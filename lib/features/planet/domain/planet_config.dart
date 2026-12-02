@@ -18,11 +18,6 @@ class PlanetConfig {
   /// grande para que al volar bajo el horizonte se vea casi recto.
   final double radius;
 
-  /// Cuántas veces más grande es este planeta que el de referencia (radio
-  /// 500). El ruido del terreno se escala con esto para que lomas, colinas
-  /// y lagos midan lo mismo en el mundo sin importar el tamaño del planeta.
-  double get scale => radius / 500;
-
   /// Altura máxima sobre (y profundidad bajo) el nivel del mar.
   final double maxElevation;
 

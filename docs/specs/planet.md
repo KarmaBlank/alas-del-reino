@@ -21,7 +21,6 @@ apunta al centro: se le puede dar la vuelta volando.
 | `maxElevation` | 28 | Altura máxima sobre (y profundidad bajo) el mar. |
 | `patchResolution` | 32 | Celdas por arista de cada parche de terreno. |
 | `maxLevel` | 8 | Subdivisiones del árbol: parche fino ~15 u, celda ~0,5 u. |
-| `scale` | `radius / 500` | Ver §3. |
 
 Con radio 2500, volando bajo el horizonte se ve casi recto; la curvatura
 se nota al subir.
@@ -31,26 +30,13 @@ se nota al subir.
 Función pura: dirección unitaria → elevación normalizada en [-1, 1]
 (0 = nivel del mar), humedad y color.
 
-Capas (todas con ruido de `flutter_scene/noise.dart`):
+Generador multi-ruido: ver **`worldgen.md`** (continentalidad, erosión,
+picos y valles, temperatura y humedad → curvas → altura y bioma; ríos,
+islas y lagos). Todas las frecuencias están en unidades del mundo, así que
+lo que mide el mundo no cambia con el radio.
 
-1. **Continentes** (fbm, frecuencia 1,1·√scale) deformados con *domain
-   warp* (costas con bahías). Sesgo leve a tierra.
-2. **Colinas** (fbm, 4,5·scale) ±0,16.
-3. **Montañas** (ridged, 2,2·scale), solo en el corazón de los continentes.
-4. Tierras bajas aplanadas (potencia 1,35).
-5. **Lomas** a escala del viajero (fbm, 26·scale), apagadas en la costa.
-6. **Lagos interiores** (3,5·scale): hunden llanuras bajo el mar.
-
-Regla de escala: los rasgos **locales** (colinas, montañas, lomas, lagos)
-se multiplican por `scale` para medir lo mismo en el mundo sin importar
-el radio; los **continentes** por `√scale` (crecen algo y hay más).
-
-`_broadElevation` es la forma grande (capas 1–4), sin lomas ni lagos. Se
-usa para saber si un agua es mar abierto o lago (ver `water.md` §4).
-
-Biomas por elevación y humedad: mar hondo, mar bajo, playa (hasta 0,005),
-prado seco / prado / prado húmedo, bosque (bajo y húmedo), colinas, roca
-(> 0,62), nieve (> 0,86). Los colores se mezclan sin bandas.
+`_broadElevation` es la forma grande (sin lomas, ríos ni lagos). Se usa
+para saber si un agua es mar abierto o agua quieta (ver `water.md` §4).
 
 ## 4. Nivel de detalle (`TerrainLod`)
 

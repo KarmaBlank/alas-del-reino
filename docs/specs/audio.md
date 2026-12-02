@@ -1,6 +1,6 @@
 # Spec: Sonido ambiental
 
-Estado: **Borrador** (pendiente de aprobación del dueño).
+Estado: **Aprobado** (2026-12-02, con las propuestas de abajo).
 
 Código previsto: `lib/features/audio/{domain,data,presentation}/`,
 sonidos en `assets/audio/`.
@@ -50,7 +50,7 @@ Bajar archivos requiere la aprobación del dueño en cada caso.
 
 Mezcla en el hilo de audio; actualizar los volúmenes ≤ 0,2 ms por cuadro.
 
-## 7. Preguntas para el dueño
+## 7. Decisiones del dueño
 
-1. ¿Te parece bien empezar solo con ambiente (sin música)?
-2. ¿Tienes sonidos propios o buscamos packs CC0?
+1. Se empieza solo con ambiente, sin música.
+2. Se buscan packs CC0; cada descarga se aprueba antes.

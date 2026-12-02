@@ -16,10 +16,10 @@ import '../domain/terrain_sampler.dart';
 class TerrainRenderer {
   TerrainRenderer(this.config)
     : _lod = TerrainLod(
-      radius: config.radius,
-      maxLevel: config.maxLevel,
-      maxElevation: config.maxElevation,
-    );
+        radius: config.radius,
+        maxLevel: config.maxLevel,
+        maxElevation: config.maxElevation,
+      );
 
   final PlanetConfig config;
   final TerrainLod _lod;

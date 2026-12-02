@@ -1,6 +1,6 @@
 # Spec: Terreno de voxels facetado
 
-Estado: **Borrador** (pendiente de aprobación del dueño).
+Estado: **Aprobado** (2026-12-02, con las propuestas de abajo).
 
 Código previsto: `lib/features/planet/domain/density_field.dart` (ya
 escrito, sin conectar), `lib/features/planet/data/voxel_patch_builder.dart`,
@@ -90,8 +90,8 @@ Excavar y construir (editar la densidad y sincronizarla en P2P), cuevas
 bajo el mar, salientes que sobresalgan de la piel (arcos, rocas
 colgantes).
 
-## 9. Preguntas para el dueño
+## 9. Decisiones del dueño
 
-1. ¿Las cuevas así (túneles anchos para volar, solo en algunas regiones)
-   te sirven para empezar?
-2. ¿Facetado también lo lejano (todo el planeta), o solo lo cercano?
+1. Las cuevas así (túneles anchos, solo en algunas regiones) sirven
+   para empezar.
+2. Facetado en todo el planeta, también lo lejano.

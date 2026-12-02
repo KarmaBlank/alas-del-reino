@@ -1,9 +1,12 @@
 # Spec: Generador de mundo (v2, estilo "multi-ruido")
 
-Estado: **Borrador** (pendiente de aprobación del dueño).
+Estado: **Aprobado** (2026-12-02). Implementada la superficie (§2, §5);
+el volumen 3D (§3) llega con los voxels.
 
-Reemplaza a `TerrainSampler` (`planet.md` §3) y le da su volumen a
-`terrain_voxels.md`. Código previsto: `lib/features/planet/domain/worldgen/`.
+Reemplaza las capas viejas de `TerrainSampler` (`planet.md` §3) y le da su
+volumen a `terrain_voxels.md`. Código: `lib/features/planet/domain/terrain_sampler.dart`
+(ruidos y montaje) y `lib/features/planet/domain/worldgen/` (curvas y tabla de
+biomas). Mapa de revisión: `tool/planet_map_test.dart`.
 
 ## 1. Referencia
 
@@ -61,16 +64,35 @@ Las frecuencias se expresan en unidades del mundo, con la regla de
 ## 5. Biomas iniciales propuestos (nombres propios)
 
 Pradera de viento, bosque de alas (árboles altos), colinas de piedra,
-cordillera nevada, playa, acantilados costeros, islas, lagos de montaña,
+cordillera nevada, playa, acantilados costeros, islas,
 valles con río, meseta seca, pantano bajo. La tabla se amplía después.
 
 ## 6. Rendimiento
 
-La generación corre en isolates. Una muestra de altura ≤ 15 µs; un parche
-de voxels ≤ 100 ms (`terrain_voxels.md` §7). Las curvas se precalculan
-como tablas.
+La generación corre en isolates. Una muestra completa (altura, bioma y
+color) ≤ 15 µs (medido: ~3 µs, test en `worldgen_test.dart`); un parche de
+voxels ≤ 100 ms (`terrain_voxels.md` §7). Las curvas se evalúan directo:
+son baratas y así se editan sin pasos extra.
 
-## 7. Criterios de aceptación
+## 7. Valores implementados
+
+Longitudes de onda (unidades del mundo): continentalidad 2600 (con *domain
+warp* de 260), erosión 1300, rareza 900, temperatura 2200, humedad 1500,
+islas 320, ríos ("lluvia") 1400, lagos 140, colinas 110, riscos 70, lomas
+19, grano de color 28.
+
+- **Temperatura**: ruido + calor del ecuador − frío de los polos (casquetes
+  de nieve) − altura × 0,85 (cumbres nevadas).
+- **Ríos**: en los ceros de la rareza, un cauce en "V" que baja a −0,03
+  (bajo el mar, así que se llena de agua quieta). Más anchos cerca de la
+  costa. Donde el ruido de lluvia es bajo queda un valle seco.
+- **Islas**: en mar medio, un ruido de 320 u levanta montes.
+- **Lagos**: solo en llanuras gastadas, hundidos bajo el nivel del mar.
+- **Biomas**: elegidos por cercanía en (temperatura, humedad, altura) con
+  los colores mezclados (sin bordes duros). Los acantilados se pintan donde
+  la costa es alta y poco erosionada.
+
+## 8. Criterios de aceptación
 
 - Determinista por semilla.
 - Desde el aire se reconocen cordilleras largas, valles con ríos que
@@ -78,8 +100,10 @@ como tablas.
 - Las curvas y la tabla de biomas se pueden ajustar sin tocar el
   algoritmo.
 
-## 8. Preguntas para el dueño
+## 9. Decisiones del dueño
 
-1. ¿Hacemos el generador v2 **antes** que los voxels? Recomendado: sí,
-   porque los voxels van a usar su volumen 3D; si no, se hacen dos veces.
-2. ¿Ríos desde el inicio? Son la parte más difícil de que queden bien.
+1. El generador v2 va **antes** que los voxels.
+2. Ríos desde el inicio, en versión sencilla: cauces en los valles a
+   nivel del mar (ver §2). Pulirlos queda para después.
+3. Los lagos de montaña quedan pendientes: el agua es una sola esfera al
+   nivel del mar, así que por ahora todo lago y río está a esa altura.

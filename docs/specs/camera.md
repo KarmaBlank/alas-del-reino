@@ -1,6 +1,6 @@
 # Spec: Cámara con mouse
 
-Estado: **Borrador** (pendiente de aprobación del dueño).
+Estado: **Aprobado** (2026-12-02, con las propuestas de abajo).
 
 Código previsto: `lib/features/flight/presentation/follow_camera.dart`,
 lectura del mouse en `world_page.dart`.
@@ -28,8 +28,7 @@ cámara alrededor del viajero sin cambiar hacia dónde vuela.
 
 Sensibilidad, invertir eje vertical, tiempo de regreso automático.
 
-## 4. Preguntas para el dueño
+## 4. Decisiones del dueño
 
-1. ¿Quieres que A/D gire hacia donde mira la cámara (estilo juego de
-   acción), o que la cámara sea solo para mirar (estilo Sky)? Este spec
-   asume **solo para mirar**.
+1. La cámara es **solo para mirar** (estilo Sky): A/D sigue girando al
+   viajero.

@@ -282,11 +282,13 @@ fragment {
     // Espuma en las crestas: donde la ola está más alta aparecen manchas
     // blancas que se deshacen y se mueven con el agua.
     float crest_h = SwellHeight(wp);
-    float crest = smoothstep(0.42, 0.7, crest_h);
+    // De lejos se apagan: si no, desde la órbita salen como puntitos.
+    float whitecap = smoothstep(0.42, 0.7, crest_h) *
+        (1.0 - smoothstep(120.0, 300.0, dist));
     float breakup2 = 0.5 + 0.5 * sin(dot(wp, vec3(1.3, 0.7, -1.1)) +
         material_params.time * 0.9) * sin(dot(wp, vec3(-0.8, 1.5, 0.6)) -
         material_params.time * 0.7);
-    float caps = crest * smoothstep(0.45, 0.6, breakup2 + crest * 0.3);
+    float caps = whitecap * smoothstep(0.45, 0.6, breakup2 + whitecap * 0.3);
     foam = max(foam, caps * 0.8);
 
     vec3 color = (below + sss) * (1.0 - fresnel) + reflection + vec3(glint);

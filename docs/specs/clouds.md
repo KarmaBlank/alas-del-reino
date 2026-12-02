@@ -1,6 +1,6 @@
 # Spec: Nubes volumétricas
 
-Estado: **Borrador** (pendiente de aprobación del dueño).
+Estado: **Aprobado** (2026-12-02, con las propuestas de abajo).
 
 Código previsto: `lib/features/sky/{domain,presentation}/`,
 `assets/materials/clouds.fmat`.
@@ -59,8 +59,7 @@ Dentro de 3 ms de GPU. Si no se alcanza: bajar la resolución del
 raymarching, los pasos, o dibujar las nubes lejanas como capa plana.
 Primero un **prototipo medido** antes de pulir.
 
-## 7. Preguntas para el dueño
+## 7. Decisiones del dueño
 
-1. ¿Altura de la capa (40–70) bien, o más bajas para que se toquen desde
-   el inicio?
-2. ¿Cuántas nubes: cielo medio cubierto, o pocas y grandes?
+1. Capa entre 40 y 70 u.
+2. Cielo medio cubierto.

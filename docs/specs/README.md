@@ -7,13 +7,13 @@ Cada sistema se describe aquí **antes** de programarse (ver `CLAUDE.md`).
 | [planet.md](planet.md) | Planeta procedural, escala, LOD del terreno | Aprobado (implementado) |
 | [flight.md](flight.md) | Caminar, planear, aletear, progresión de alas, corrientes | Aprobado (implementado) |
 | [water.md](water.md) | Mar, lagos, olas, reflejos, bucear | Aprobado (implementado) |
-| [terrain_voxels.md](terrain_voxels.md) | Terreno de voxels facetado, cuevas | Borrador |
-| [camera.md](camera.md) | Cámara de vuelo con mouse | Borrador |
-| [clouds.md](clouds.md) | Nubes volumétricas atravesables | Borrador |
-| [lighting.md](lighting.md) | Luz dinámica, sombras de nubes y hojas | Borrador |
-| [grass.md](grass.md) | Hierba que reacciona al viento y al jugador | Borrador |
-| [worldgen.md](worldgen.md) | Generador de mundo multi-ruido (cordilleras, valles, ríos, cuevas) | Borrador |
-| [audio.md](audio.md) | Sonido ambiental (olas, viento, agua, vegetación) | Borrador |
+| [terrain_voxels.md](terrain_voxels.md) | Terreno de voxels facetado, cuevas | Aprobado |
+| [camera.md](camera.md) | Cámara de vuelo con mouse | Aprobado |
+| [clouds.md](clouds.md) | Nubes volumétricas atravesables | Aprobado |
+| [lighting.md](lighting.md) | Luz dinámica, sombras de nubes y hojas | Aprobado |
+| [grass.md](grass.md) | Hierba que reacciona al viento y al jugador | Aprobado |
+| [worldgen.md](worldgen.md) | Generador de mundo multi-ruido (cordilleras, valles, ríos, cuevas) | Aprobado (superficie implementada) |
+| [audio.md](audio.md) | Sonido ambiental (olas, viento, agua, vegetación) | Aprobado |
 
 ## Presupuesto de rendimiento (60 FPS = 16,6 ms por cuadro)
 

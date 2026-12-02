@@ -59,13 +59,13 @@ class OceanRenderer {
     // Hasta que llegue el primer cálculo, todo es mar abierto.
     geometry.setCustomAttribute(
       'swell',
-      Float32List(m.positions.length ~/ 3)..fillRange(0, m.positions.length ~/ 3, 1),
+      Float32List(m.positions.length ~/ 3)
+        ..fillRange(0, m.positions.length ~/ 3, 1),
       components: 1,
     );
-    final mesh =
-        Node(name: 'ocean-mesh', mesh: Mesh(geometry, material))
-          ..shadowCastingMode = ShadowCastingMode.off
-          ..layers = _oceanLayer;
+    final mesh = Node(name: 'ocean-mesh', mesh: Mesh(geometry, material))
+      ..shadowCastingMode = ShadowCastingMode.off
+      ..layers = _oceanLayer;
 
     // El mar no se dibuja dentro de su propio reflejo: las crestas de las
     // olas sobresalen del plano del espejo y, vistas desde abajo, salían

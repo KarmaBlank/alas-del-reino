@@ -1,6 +1,6 @@
 # Spec: Hierba interactiva
 
-Estado: **Borrador** (pendiente de aprobación del dueño).
+Estado: **Aprobado** (2026-12-02, con las propuestas de abajo).
 
 Código previsto: `lib/features/vegetation/{domain,data,presentation}/`,
 `assets/materials/grass.fmat`.
@@ -45,8 +45,7 @@ al pasar. Fuera de este spec.
 2,5 ms de GPU junto con los árboles. Instancing, sin sombras propias en
 cada brizna (solo las recibe), y menos densidad si baja de 60 FPS.
 
-## 6. Preguntas para el dueño
+## 6. Decisiones del dueño
 
-1. ¿Hierba alta (hasta la cintura del viajero, como en los Zelda) o baja
-   y abundante?
-2. ¿Flores mezcladas desde el inicio?
+1. Hierba alta (hasta la cintura del viajero), como en la referencia.
+2. Flores mezcladas desde el inicio, pocas.

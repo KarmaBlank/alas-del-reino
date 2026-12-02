@@ -1,6 +1,6 @@
 # Spec: Iluminación dinámica
 
-Estado: **Borrador** (pendiente de aprobación del dueño).
+Estado: **Aprobado** (2026-12-02, con las propuestas de abajo).
 
 Código previsto: `lib/features/sky/` (sol, hora del día),
 `lib/features/world/presentation/sky_rig.dart`, materiales `.fmat`.
@@ -39,8 +39,8 @@ caben en el presupuesto; si no, se descartan primero.
 2 ms de GPU para sombras y luz. Las sombras estáticas se cachean
 (`cacheStaticShadows`).
 
-## 6. Preguntas para el dueño
+## 6. Decisiones del dueño
 
-1. ¿Ciclo de día y noche sí? ¿Cuánto debería durar un día?
-2. Los árboles todavía no existen: ¿los metemos en el spec de hierba
-   (vegetación) o aparte?
+1. Ciclo de día y noche: sí, un día completo dura 24 min.
+2. Los árboles van con la vegetación (spec de hierba, se amplía cuando
+   lleguemos).
