@@ -1,0 +1,296 @@
+// El agua del planeta.
+//
+// - Vértices: marejada (las mismas ondas que usa la física en Dart, ver
+//   SeaWaves), así el mar se mueve de verdad y flotas con él.
+// - Color: según cuánta agua hay entre la superficie y el fondo (profundidad
+//   real de la escena): transparente y turquesa en la orilla, azul hondo mar
+//   adentro, y espuma donde el agua toca la arena.
+// - Refracción: el fondo se ve doblado por las olas.
+// - Reflejo: el reflejo plano de la escena (orillas, montañas, el viajero),
+//   torcido por las olas; si no hay captura, el reflejo del cielo.
+material {
+  name: "Water",
+  shading_model: lit,
+  blending: alpha,
+  culling: none,
+  engine_inputs: [scene_color, scene_depth, planar_reflection],
+  parameters: [
+    { type: float, name: time, default: 0 },
+    { type: vec4, name: wave_dir0, default: [1, 0, 0, 0.1] },
+    { type: vec4, name: wave_dir1, default: [1, 0, 0, 0.1] },
+    { type: vec4, name: wave_dir2, default: [1, 0, 0, 0.1] },
+    { type: vec4, name: wave_dir3, default: [1, 0, 0, 0.1] },
+    { type: vec4, name: wave_dir4, default: [1, 0, 0, 0.1] },
+    { type: vec4, name: wave_dir5, default: [1, 0, 0, 0.1] },
+    { type: vec4, name: wave_dir6, default: [1, 0, 0, 0.1] },
+    { type: vec4, name: wave_dir7, default: [1, 0, 0, 0.1] },
+    { type: vec4, name: wave_par0, default: [0, 1, 0, 0] },
+    { type: vec4, name: wave_par1, default: [0, 1, 0, 0] },
+    { type: vec4, name: wave_par2, default: [0, 1, 0, 0] },
+    { type: vec4, name: wave_par3, default: [0, 1, 0, 0] },
+    { type: vec4, name: wave_par4, default: [0, 1, 0, 0] },
+    { type: vec4, name: wave_par5, default: [0, 1, 0, 0] },
+    { type: vec4, name: wave_par6, default: [0, 1, 0, 0] },
+    { type: vec4, name: wave_par7, default: [0, 1, 0, 0] },
+    { type: vec3, name: shallow_color, default: [0.22, 0.42, 0.42] },
+    { type: vec3, name: deep_color, default: [0.03, 0.11, 0.17] },
+    { type: float, name: depth_falloff, default: 0.035 },
+    { type: float, name: clarity, default: 0.035 },
+    { type: vec3, name: sun_dir, default: [0.0, 1.0, 0.0] },
+    { type: float, name: refraction_strength, default: 1.2 },
+    { type: float, name: reflection_distortion, default: 0.6 },
+  ],
+  // Cuánto oleaje del mar llega a cada vértice (1 mar abierto, 0 lago).
+  attributes: [
+    { type: float, name: swell },
+  ],
+  varyings: [
+    { type: float, name: swell_amount },
+  ],
+}
+
+vertex {
+  // Una onda: dir.xyz = hacia dónde viaja, dir.w = número de onda k.
+  // par.x = amplitud, par.y = rapidez angular, par.z = fase.
+  // Además de subir y bajar, el agua se corre un poco hacia la cresta
+  // (ola de Gerstner): las crestas quedan afiladas y los valles anchos,
+  // como en el mar de verdad, en vez de una ondulación de sábana.
+  void AddWave(highp vec3 p, vec3 up, highp vec4 dir, highp vec4 par,
+               inout highp float h, inout highp vec3 grad,
+               inout highp vec3 slide) {
+    highp float a = dir.w * dot(dir.xyz, p) - par.y * material_params.time + par.z;
+    h += par.x * sin(a);
+    grad += par.x * dir.w * cos(a) * dir.xyz;
+    vec3 along = dir.xyz - up * dot(dir.xyz, up);
+    // Cuánto se corre: repartido para que la suma de todas no pase de
+    // 0,6 (más de 1 haría que la ola se doble sobre sí misma).
+    slide -= along * (0.075 / dir.w) * cos(a);
+  }
+
+  void Vertex(inout VertexInputs vertex) {
+    highp vec3 p = vertex.world_position;
+    vec3 up = normalize(p);
+    highp float h = 0.0;
+    highp vec3 grad = vec3(0.0);
+    highp vec3 slide = vec3(0.0);
+    AddWave(p, up, material_params.wave_dir0, material_params.wave_par0, h, grad, slide);
+    AddWave(p, up, material_params.wave_dir1, material_params.wave_par1, h, grad, slide);
+    AddWave(p, up, material_params.wave_dir2, material_params.wave_par2, h, grad, slide);
+    AddWave(p, up, material_params.wave_dir3, material_params.wave_par3, h, grad, slide);
+    AddWave(p, up, material_params.wave_dir4, material_params.wave_par4, h, grad, slide);
+    AddWave(p, up, material_params.wave_dir5, material_params.wave_par5, h, grad, slide);
+    AddWave(p, up, material_params.wave_dir6, material_params.wave_par6, h, grad, slide);
+    AddWave(p, up, material_params.wave_dir7, material_params.wave_par7, h, grad, slide);
+    // En lagos y cerca de la costa la marejada se apaga.
+    h *= swell;
+    grad *= swell;
+    slide *= swell;
+    swell_amount = swell;
+    vertex.world_position = p + up * h + slide;
+    vertex.world_normal = normalize(up - (grad - up * dot(grad, up)));
+  }
+}
+
+fragment {
+  void AddWave(highp vec3 p, highp vec4 dir, highp vec4 par,
+               inout highp float h, inout highp vec3 grad) {
+    highp float a = dir.w * dot(dir.xyz, p) - par.y * material_params.time + par.z;
+    h += par.x * sin(a);
+    grad += par.x * dir.w * cos(a) * dir.xyz;
+  }
+
+  // Una onda corta de "picado": solo existe en el dibujo (es muy fina para
+  // la malla). Se apaga con la distancia antes de que se vuelva más chica
+  // que un píxel; si no, a lo lejos parpadea y hace rayas (moiré).
+  void AddChop(highp vec3 p, vec3 dir, float wavelength, float amp,
+               float speed, float phase, float dist, inout highp vec3 grad) {
+    float fade = 1.0 - smoothstep(wavelength * 12.0, wavelength * 40.0, dist);
+    if (fade <= 0.0) return;
+    float k = 6.2831853 / wavelength;
+    highp float a = k * dot(dir, p) - speed * material_params.time + phase;
+    grad += fade * amp * k * cos(a) * dir;
+  }
+
+  // Altura de la marejada en este punto (sin el picado), ya apagada en
+  // lagos y cerca de la costa.
+  float SwellHeight(highp vec3 p) {
+    highp float h = 0.0;
+    highp vec3 grad = vec3(0.0);
+    AddWave(p, material_params.wave_dir0, material_params.wave_par0, h, grad);
+    AddWave(p, material_params.wave_dir1, material_params.wave_par1, h, grad);
+    AddWave(p, material_params.wave_dir2, material_params.wave_par2, h, grad);
+    AddWave(p, material_params.wave_dir3, material_params.wave_par3, h, grad);
+    AddWave(p, material_params.wave_dir4, material_params.wave_par4, h, grad);
+    AddWave(p, material_params.wave_dir5, material_params.wave_par5, h, grad);
+    AddWave(p, material_params.wave_dir6, material_params.wave_par6, h, grad);
+    AddWave(p, material_params.wave_dir7, material_params.wave_par7, h, grad);
+    return h * swell_amount;
+  }
+
+  // Normal de la marejada más el picado. Todo en coordenadas del mundo: así
+  // no hay costuras (una textura de ondas se corta en las caras del cubo).
+  vec3 WaterNormal(highp vec3 p, vec3 up, float dist) {
+    highp float h = 0.0;
+    highp vec3 grad = vec3(0.0);
+    AddWave(p, material_params.wave_dir0, material_params.wave_par0, h, grad);
+    AddWave(p, material_params.wave_dir1, material_params.wave_par1, h, grad);
+    AddWave(p, material_params.wave_dir2, material_params.wave_par2, h, grad);
+    AddWave(p, material_params.wave_dir3, material_params.wave_par3, h, grad);
+    AddWave(p, material_params.wave_dir4, material_params.wave_par4, h, grad);
+    AddWave(p, material_params.wave_dir5, material_params.wave_par5, h, grad);
+    AddWave(p, material_params.wave_dir6, material_params.wave_par6, h, grad);
+    AddWave(p, material_params.wave_dir7, material_params.wave_par7, h, grad);
+    grad *= swell_amount;
+    // Solo tres ondas suaves de detalle, largas y bajitas: el agua se ve
+    // limpia y lisa (estilo dibujado), no cuadriculada por mil ondas finas.
+    AddChop(p, normalize(vec3(0.3, 0.9, -0.2)), 5.3, 0.035, 1.9, 0.0, dist, grad);
+    AddChop(p, normalize(vec3(-0.7, 0.1, 0.7)), 3.7, 0.022, 2.3, 1.3, dist, grad);
+    AddChop(p, normalize(vec3(0.5, -0.6, -0.6)), 2.6, 0.013, 2.8, 2.9, dist, grad);
+    return normalize(up - (grad - up * dot(grad, up)));
+  }
+
+  void Surface(inout MaterialInputs material) {
+    highp vec3 p = GetWorldPosition();
+    vec3 up = normalize(p);
+    vec3 n = WaterNormal(p, up, length(v_viewvector));
+    // Visto desde abajo (buceando), la cara de atrás mira hacia adentro.
+    if (!gl_FrontFacing) n = -n;
+    material.normal = n;
+    material.base_color = vec4(material_params.deep_color, 1.0);
+    material.roughness = 0.04;
+    material.metallic = 0.0;
+  }
+
+  // Dónde cae un punto del mundo en la captura del espejo.
+  vec3 PlanarUv(highp vec3 world) {
+    highp vec4 clip = planar_reflection_info.view_projection * vec4(world, 1.0);
+    if (clip.w <= 0.0) return vec3(0.0);
+    return vec3(0.5 + 0.5 * clip.x / clip.w, 0.5 - 0.5 * clip.y / clip.w, 1.0);
+  }
+
+  // El reflejo de la captura del espejo (un plano tangente bajo el jugador).
+  //
+  // - Curvatura: lejos, el mar se curva por debajo del plano. Se lee en la
+  //   dirección en que rebota la mirada con la normal real de la esfera
+  //   (sin olas); un punto sobre esa línea cae en el píxel correcto. Cerca
+  //   es lo mismo que el espejo plano, así que lo cercano queda en su lugar.
+  // - Olas: solo un vaivén pequeño en pantalla, para que el reflejo se
+  //   mueva sin despegarse de lo que refleja.
+  // Devuelve en .a cuánto confiar en él (0 = usar el cielo del entorno).
+  vec4 PlanarAt(vec3 v, vec3 up, vec3 tilt) {
+    if (planar_reflection_info.params.x < 0.5) return vec4(0.0);
+    highp vec3 p = GetWorldPosition();
+    vec3 base = PlanarUv(p + reflect(-v, up) * 60.0);
+    vec3 here = PlanarUv(p);
+    vec3 wobble = PlanarUv(p + tilt * material_params.reflection_distortion);
+    if (base.z < 0.5 || here.z < 0.5 || wobble.z < 0.5) return vec4(0.0);
+    vec2 uv = base.xy + (wobble.xy - here.xy);
+    // Fuera de la captura: nada que leer (estirar el borde hacía manchas).
+    vec2 edge = min(uv, 1.0 - uv);
+    float inside = smoothstep(0.0, 0.03, min(edge.x, edge.y));
+    uv = clamp(uv, vec2(0.001), vec2(0.999));
+    return vec4(texture(planar_reflection, uv).rgb, inside);
+  }
+
+  highp vec4 Composite(MaterialInputs material, LightingResult r) {
+    vec3 n = material.normal;
+    highp float dist = length(v_viewvector);
+    vec3 v = v_viewvector / dist;
+    vec3 up = normalize(GetWorldPosition());
+    vec3 sun = normalize(material_params.sun_dir);
+    float ndv = clamp(dot(n, v), 0.0, 1.0);
+    float fresnel = 0.02 + 0.98 * pow(1.0 - ndv, 5.0);
+
+    // Luz propia y estable: el sol según la hora (por ahora fijo) más el
+    // cielo. No usa la luz con sombras del motor: los bordes de las
+    // sombras en el agua salían como manchas oscuras que aparecían de golpe.
+    float sun_up = clamp(dot(up, sun), 0.0, 1.0);
+    vec3 light = vec3(0.35, 0.4, 0.48) + vec3(1.0, 0.96, 0.88) * sun_up;
+
+    // Cuánto se inclina la superficie: tuerce refracción y reflejo.
+    vec3 tilt = n - up * dot(n, up);
+    highp vec2 shift =
+        ProjectWorldOffsetToScreenUv(tilt * material_params.refraction_strength) -
+        GetScreenUv();
+    // Cerca de los bordes de la pantalla no hay nada que leer más allá: se
+    // apaga el desvío para que no salgan franjas en las orillas del cuadro.
+    vec2 suv = GetScreenUv();
+    vec2 room = min(suv, 1.0 - suv);
+    shift *= smoothstep(0.0, 0.08, min(room.x, room.y));
+    highp float surface_depth = GetFragmentViewDepth();
+    highp float behind = GetSceneDepth(shift);
+    if (behind < surface_depth) {
+      shift = vec2(0.0);
+      behind = GetSceneDepth(vec2(0.0));
+    }
+    // Agua atravesada por la mirada (largo del rayo) y profundidad vertical
+    // (cuánto hay hasta el fondo justo abajo). El color depende de la
+    // vertical, que no cambia al mover la cámara: así no salen bandas.
+    highp float ray = clamp(behind - surface_depth, 0.0, 400.0) *
+        dist / max(surface_depth, 0.001);
+    float vertical = min(ray * max(dot(v, up), 0.08), 60.0);
+
+    if (!gl_FrontFacing) {
+      // Desde abajo: se ve el cielo a través, verdoso, y a ras se vuelve
+      // un espejo (reflexión total).
+      vec3 through = GetSceneColor(shift) * vec3(0.55, 0.85, 0.9);
+      vec3 mirror = material_params.deep_color * light;
+      return vec4(mix(through, mirror, pow(1.0 - ndv, 2.0)), 1.0);
+    }
+
+    // Color del agua: turquesa claro en lo bajo, azul hondo mar adentro.
+    float deep = 1.0 - exp(-vertical * material_params.depth_falloff);
+    vec3 water_color = mix(material_params.shallow_color,
+                           material_params.deep_color, deep) * light;
+    // Cuánto del fondo se ve: agua clara, se pierde con el largo del rayo.
+    float see = exp(-ray * material_params.clarity * 0.25);
+    vec3 below = mix(water_color, GetSceneColor(shift) *
+                     mix(vec3(1.0), vec3(0.88, 1.0, 0.98), 0.5),
+                     see);
+
+    vec4 planar = PlanarAt(v, up, tilt);
+    // El espejo (orillas, el viajero, el cielo); si se sale de la captura,
+    // el cielo del entorno.
+    vec3 reflection = mix(r.indirect_specular, planar.rgb * fresnel, planar.a);
+
+    // Brillo del sol en las olas: un reflejo fino y fuerte, más un halo
+    // ancho y suave alrededor (lo que hace que el agua se vea mojada).
+    vec3 h = normalize(v + sun);
+    float nh = max(dot(n, h), 0.0);
+    float glint = (pow(nh, 900.0) * 10.0 + pow(nh, 60.0) * 0.12) * sun_up;
+
+    // Luz que atraviesa las crestas de las olas cuando miras hacia el sol:
+    // el agua se ve verde-turquesa y viva en vez de plástica.
+    float crest = clamp(dot(n - up * dot(n, up), -v) * 4.0, 0.0, 1.0);
+    float backlit = pow(max(dot(-v, sun), 0.0), 3.0);
+    vec3 sss = material_params.shallow_color * 0.9 * crest * (0.25 + backlit) *
+        sun_up;
+
+    // Espuma dibujada: una línea blanca pegada a la arena y, un poco más
+    // afuera, líneas que llegan a la orilla y se deshacen (como en los
+    // juegos de Nintendo). Bordes limpios, nada de ruido.
+    highp vec3 wp = GetWorldPosition();
+    float wobble = sin(dot(wp, vec3(0.9, 0.7, 1.1)) + material_params.time * 0.8) *
+        sin(dot(wp, vec3(-0.6, 1.2, 0.5)) - material_params.time * 0.6);
+    float d = vertical + wobble * 0.025;
+    float edge_line = 1.0 - smoothstep(0.035, 0.06, d);
+    float band = fract(d * 3.0 - material_params.time * 0.35);
+    float rings = smoothstep(0.0, 0.05, band) * (1.0 - smoothstep(0.12, 0.17, band));
+    rings *= 1.0 - smoothstep(0.12, 0.33, d);
+    float foam = max(edge_line, rings * 0.8);
+
+    // Espuma en las crestas: donde la ola está más alta aparecen manchas
+    // blancas que se deshacen y se mueven con el agua.
+    float crest_h = SwellHeight(wp);
+    float crest = smoothstep(0.42, 0.7, crest_h);
+    float breakup2 = 0.5 + 0.5 * sin(dot(wp, vec3(1.3, 0.7, -1.1)) +
+        material_params.time * 0.9) * sin(dot(wp, vec3(-0.8, 1.5, 0.6)) -
+        material_params.time * 0.7);
+    float caps = crest * smoothstep(0.45, 0.6, breakup2 + crest * 0.3);
+    foam = max(foam, caps * 0.8);
+
+    vec3 color = (below + sss) * (1.0 - fresnel) + reflection + vec3(glint);
+    color = mix(color, light * 0.95, foam * 0.85);
+    return vec4(color, 1.0);
+  }
+}

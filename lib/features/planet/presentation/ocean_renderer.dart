@@ -1,0 +1,185 @@
+import 'dart:isolate';
+import 'dart:typed_data';
+
+import 'package:flutter_scene/scene.dart';
+import 'package:vector_math/vector_math.dart' as vm;
+
+import '../data/ocean_builder.dart';
+import '../domain/planet_config.dart';
+import '../domain/sea_waves.dart';
+import '../domain/terrain_sampler.dart';
+
+/// El mar, dibujado con el material propio `assets/materials/water.fmat`.
+///
+/// Dos piezas:
+/// - El reflector plano ([root]): un espejo justo bajo la cámara, al nivel
+///   del mar. Da reflejos que coinciden con la superficie (los reflejos en
+///   espacio de pantalla no funcionan con agua transparente).
+/// - El casquete del mar: anillos densos cerca y abiertos hacia el
+///   horizonte. Se recentra cuando la cámara se aleja unos metros, y en ese
+///   momento se calcula (en otro hilo) cuánto oleaje lleva cada vértice:
+///   mar abierto con olas, lagos quietos.
+class OceanRenderer {
+  OceanRenderer._(
+    this._config,
+    this._waves,
+    this._material,
+    this.root,
+    this._reflector,
+    this._mesh,
+    this._geometry,
+    this._positions,
+  );
+
+  static Future<OceanRenderer> create(
+    PlanetConfig config,
+    SeaWaves waves, {
+    required vm.Vector3 sunDirection,
+  }) async {
+    final material = await loadFmatMaterial('assets/materials/water.fmat');
+    material.parameters.setVec3('sun_dir', sunDirection.normalized());
+    for (var i = 0; i < SeaWaves.count; i++) {
+      final w = waves.waves[i];
+      material.parameters
+        ..setVec4(
+          'wave_dir$i',
+          vm.Vector4(w.direction.x, w.direction.y, w.direction.z, w.k),
+        )
+        ..setVec4('wave_par$i', vm.Vector4(w.amplitude, w.omega, w.phase, 0));
+    }
+
+    final m = buildOceanCap(radius: config.radius);
+    final geometry = MeshGeometry.fromMeshData(
+      MeshData.build(
+        positions: m.positions,
+        normals: m.normals,
+        indices: m.indices,
+      ),
+    );
+    // Hasta que llegue el primer cálculo, todo es mar abierto.
+    geometry.setCustomAttribute(
+      'swell',
+      Float32List(m.positions.length ~/ 3)..fillRange(0, m.positions.length ~/ 3, 1),
+      components: 1,
+    );
+    final mesh =
+        Node(name: 'ocean-mesh', mesh: Mesh(geometry, material))
+          ..shadowCastingMode = ShadowCastingMode.off
+          ..layers = _oceanLayer;
+
+    // El mar no se dibuja dentro de su propio reflejo: las crestas de las
+    // olas sobresalen del plano del espejo y, vistas desde abajo, salían
+    // como manchas oscuras cortadas en escalones.
+    final reflector = PlanarReflectorComponent(
+      resolutionScale: 0.5,
+      layerMask: kRenderLayerAll & ~_oceanLayer,
+    );
+    final root = Node(name: 'planet-ocean')
+      ..addComponent(reflector)
+      ..add(mesh);
+    return OceanRenderer._(
+      config,
+      waves,
+      material,
+      root,
+      reflector,
+      mesh,
+      geometry,
+      m.positions,
+    );
+  }
+
+  /// Capa propia del mar (bit 1), para poder sacarlo del reflejo.
+  static const _oceanLayer = 2;
+
+  /// Cuánto puede alejarse la cámara del centro del casquete antes de
+  /// recentrarlo (y recalcular el oleaje de sus vértices).
+  static const _recenterDistance = 6.0;
+
+  final PlanetConfig _config;
+  final SeaWaves _waves;
+  final PreprocessedMaterial _material;
+  final PlanarReflectorComponent _reflector;
+  final Node _mesh;
+  final MeshGeometry _geometry;
+  final Float32List _positions;
+
+  /// Nodo del reflector. Su origen (bajo la cámara, al nivel del mar) y su
+  /// +Y son el plano del espejo. El casquete es su hijo.
+  final Node root;
+
+  vm.Matrix4? _capFrame;
+  vm.Vector3? _capCenter;
+  bool _computing = false;
+  bool _disposed = false;
+
+  /// Mueve las olas, pone el espejo bajo la cámara y, si hace falta,
+  /// recentra el mar.
+  void update(double time, vm.Vector3 camera, {bool underwater = false}) {
+    _material.parameters.setFloat('time', time);
+    // Bajo el agua no hay espejo: se ve el cielo a través de la superficie.
+    // Si se dejaba, la captura (hecha desde arriba) se veía corrida y
+    // saltando al cruzar la superficie.
+    _reflector.enabled = !underwater;
+
+    final up = camera.normalized();
+    final frame = _frameAt(up);
+    root.localTransform = frame;
+
+    final foot = up * _config.radius;
+    final center = _capCenter;
+    if (!_computing &&
+        (center == null || center.distanceTo(foot) > _recenterDistance)) {
+      _recenter(frame, foot);
+    }
+    final cap = _capFrame ?? frame;
+    _mesh.localTransform = vm.Matrix4.inverted(frame)..multiply(cap);
+  }
+
+  Future<void> _recenter(vm.Matrix4 frame, vm.Vector3 foot) async {
+    _computing = true;
+    final config = _config;
+    final positions = _positions;
+    final storage = List<double>.of(frame.storage);
+    final swell = await Isolate.run(
+      () => oceanSwell(TerrainSampler(config), positions, storage),
+    );
+    _computing = false;
+    if (_disposed) return;
+    _geometry.setCustomAttribute('swell', swell, components: 1);
+    _capFrame = frame;
+    _capCenter = foot;
+  }
+
+  /// Deja de aplicar cálculos pendientes (al cambiar de planeta).
+  void dispose() => _disposed = true;
+
+  /// Marco local con +Y = [up] y origen en el nivel del mar.
+  vm.Matrix4 _frameAt(vm.Vector3 up) {
+    final origin = up * _config.radius;
+    final helper = up.y.abs() < 0.9 ? vm.Vector3(0, 1, 0) : vm.Vector3(1, 0, 0);
+    final x = helper.cross(up)..normalize();
+    final z = x.cross(up)..normalize();
+    return vm.Matrix4(
+      x.x,
+      x.y,
+      x.z,
+      0, //
+      up.x,
+      up.y,
+      up.z,
+      0,
+      z.x,
+      z.y,
+      z.z,
+      0,
+      origin.x,
+      origin.y,
+      origin.z,
+      1,
+    );
+  }
+
+  /// Las olas de este mar (las mismas que usa la física).
+  SeaWaves get waves => _waves;
+}

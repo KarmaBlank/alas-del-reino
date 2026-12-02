@@ -1,0 +1,225 @@
+import 'dart:math' as math;
+
+import 'package:alas_del_reino/features/planet/data/ocean_builder.dart';
+import 'package:alas_del_reino/features/planet/data/terrain_patch_builder.dart';
+import 'package:alas_del_reino/features/planet/domain/biome.dart';
+import 'package:alas_del_reino/features/planet/domain/planet_config.dart';
+import 'package:alas_del_reino/features/planet/domain/terrain_lod.dart';
+import 'package:alas_del_reino/features/planet/domain/terrain_sampler.dart';
+import 'package:alas_del_reino/features/world/data/planet_flight_world.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:vector_math/vector_math.dart';
+
+void main() {
+  const config = PlanetConfig(seed: 42);
+  final sampler = TerrainSampler(config);
+  const res = 8;
+  const surfaceVertices = (res + 1) * (res + 1);
+
+  group('buildTerrainPatch', () {
+    final key = const PatchKey(2, 3, 5, 1);
+    final mesh = buildTerrainPatch(sampler, key, res);
+
+    test('rejilla más falda', () {
+      expect(mesh.vertexCount, surfaceVertices + 4 * res);
+      expect(mesh.colors.length, mesh.vertexCount * 4);
+      for (final i in mesh.indices) {
+        expect(i, lessThan(mesh.vertexCount));
+      }
+    });
+
+    test('los triángulos de la superficie miran hacia afuera', () {
+      final p = mesh.positions;
+      // Solo la superficie: la falda es de doble cara a propósito.
+      for (var t = 0; t < res * res * 6; t += 3) {
+        final a = mesh.indices[t] * 3;
+        final b = mesh.indices[t + 1] * 3;
+        final c = mesh.indices[t + 2] * 3;
+        final e1 = Vector3(
+          p[b] - p[a],
+          p[b + 1] - p[a + 1],
+          p[b + 2] - p[a + 2],
+        );
+        final e2 = Vector3(
+          p[c] - p[a],
+          p[c + 1] - p[a + 1],
+          p[c + 2] - p[a + 2],
+        );
+        final center = Vector3(p[a], p[a + 1], p[a + 2]);
+        expect(
+          e1.cross(e2).dot(center),
+          greaterThan(0),
+          reason: 'tri ${t ~/ 3}',
+        );
+      }
+    });
+
+    test('las normales apuntan hacia afuera', () {
+      final p = mesh.positions, n = mesh.normals;
+      for (var v = 0; v < mesh.vertexCount; v++) {
+        final dot =
+            p[v * 3] * n[v * 3] +
+            p[v * 3 + 1] * n[v * 3 + 1] +
+            p[v * 3 + 2] * n[v * 3 + 2];
+        expect(dot, greaterThan(0));
+      }
+    });
+
+    test('dos parches vecinos comparten borde y normales (sin costuras)', () {
+      final right = buildTerrainPatch(sampler, const PatchKey(2, 3, 6, 1), res);
+      for (var j = 0; j <= res; j++) {
+        final a = (j * (res + 1) + res) * 3; // borde derecho del primero
+        final b = (j * (res + 1)) * 3; // borde izquierdo del segundo
+        for (var c = 0; c < 3; c++) {
+          expect(right.positions[b + c], closeTo(mesh.positions[a + c], 1e-3));
+          expect(right.normals[b + c], closeTo(mesh.normals[a + c], 1e-3));
+        }
+      }
+    });
+
+    test('la misma semilla da el mismo parche; otra semilla, otro', () {
+      final again = buildTerrainPatch(sampler, key, res);
+      expect(again.positions, mesh.positions);
+      final other = buildTerrainPatch(
+        TerrainSampler(config.copyWith(seed: 7)),
+        key,
+        res,
+      );
+      expect(other.positions, isNot(mesh.positions));
+    });
+  });
+
+  group('TerrainLod', () {
+    final lod = TerrainLod(
+      radius: config.radius,
+      maxLevel: config.maxLevel,
+      maxElevation: config.maxElevation,
+    );
+
+    // Área en coordenadas de cara: las hojas deben cubrir las 6 caras
+    // exactamente una vez (sin huecos ni parches encimados).
+    double coverage(Set<PatchKey> leaves) =>
+        leaves.fold(0.0, (s, k) => s + k.size * k.size);
+
+    test('lo que queda tras el horizonte no se subdivide', () {
+      final camera = Vector3(0, config.radius + 2, 0);
+      final leaves = lod.leaves(camera);
+      // Del otro lado del planeta todo es tosco.
+      final farSide = leaves.where((k) => k.centerDirection.y < -0.2);
+      expect(farSide.every((k) => k.level <= 1), isTrue);
+    });
+
+    test('desde lejos, pocos parches toscos', () {
+      final leaves = lod.leaves(Vector3(0, 0, config.radius * 6));
+      expect(leaves.length, lessThanOrEqualTo(30));
+      expect(coverage(leaves), closeTo(6 * 4, 1e-9));
+    });
+
+    test('a ras del suelo, máximo detalle cerca y cobertura completa', () {
+      final camera = Vector3(0.3, 0.8, 0.5).normalized() * (config.radius + 2);
+      final leaves = lod.leaves(camera);
+      expect(coverage(leaves), closeTo(6 * 4, 1e-9));
+      expect(leaves.map((k) => k.level), contains(config.maxLevel));
+      expect(leaves.length, lessThan(400));
+
+      // El parche bajo la cámara es de los más finos.
+      final under = leaves.reduce(
+        (a, b) =>
+            a.centerDirection.distanceTo(camera.normalized()) <
+                b.centerDirection.distanceTo(camera.normalized())
+            ? a
+            : b,
+      );
+      expect(under.level, config.maxLevel);
+    });
+  });
+
+  group('TerrainSampler', () {
+    test('hay mar y tierra, y la altura queda en rango', () {
+      final biomes = <Biome>{};
+      var land = 0, total = 0;
+      for (var i = 0; i < 40; i++) {
+        for (var j = 0; j < 40; j++) {
+          final x = i / 20 - 1, y = j / 20 - 1;
+          final z2 = 1 - x * x - y * y;
+          if (z2 < 0) continue;
+          for (final z in [math.sqrt(z2), -math.sqrt(z2)]) {
+            final s = sampler.sample(x, y, z);
+            expect(s.elevation, inInclusiveRange(-1, 1));
+            biomes.add(s.biome);
+            total++;
+            if (s.elevation > 0) land++;
+          }
+        }
+      }
+      final landRatio = land / total;
+      expect(landRatio, inExclusiveRange(0.2, 0.85));
+      expect(
+        biomes,
+        containsAll([Biome.shallowSea, Biome.beach, Biome.meadow]),
+      );
+    });
+  });
+
+  group('Oleaje', () {
+    // Recorre el planeta y separa el agua en mar abierto y lagos.
+    final rng = math.Random(5);
+    final sea = <Vector3>[], lakes = <Vector3>[];
+    while (sea.length < 40 || lakes.length < 10) {
+      final d = Vector3(
+        rng.nextDouble() * 2 - 1,
+        rng.nextDouble() * 2 - 1,
+        rng.nextDouble() * 2 - 1,
+      );
+      if (d.length2 < 0.01 || d.length2 > 1) continue;
+      d.normalize();
+      final e = sampler.elevation(d.x, d.y, d.z);
+      if (e > 0) continue;
+      final s = sampler.swell(d.x, d.y, d.z);
+      if (e < -0.3 && sea.length < 40) sea.add(d);
+      // Un lago es agua hundida en tierra firme: su forma grande es tierra.
+      if (s == 0 && lakes.length < 10) lakes.add(d);
+    }
+
+    test('los lagos quedan quietos y el mar abierto se mueve', () {
+      for (final d in sea) {
+        expect(sampler.swell(d.x, d.y, d.z), 1, reason: 'mar hondo: oleaje');
+      }
+      expect(lakes, isNotEmpty);
+
+      // La física coincide: sobre un lago el agua no sube ni baja; en el
+      // mar abierto sí.
+      final world = PlanetFlightWorld(sampler);
+      double range(Vector3 d) {
+        var lo = double.infinity, hi = -double.infinity;
+        for (var t = 0.0; t < 20; t += 0.5) {
+          world.time = t;
+          final r = world.surfaceRadius(d);
+          lo = math.min(lo, r);
+          hi = math.max(hi, r);
+        }
+        return hi - lo;
+      }
+
+      for (final d in lakes) {
+        expect(range(d), 0);
+      }
+      expect(sea.map(range).reduce(math.max), greaterThan(0.1));
+    });
+
+    test('el casquete del mar calcula su oleaje rápido', () {
+      final cap = buildOceanCap(radius: config.radius);
+      final frame = Matrix4.identity()
+        ..setTranslation(sea.first * config.radius);
+      final watch = Stopwatch()..start();
+      final swell = oceanSwell(sampler, cap.positions, frame.storage);
+      watch.stop();
+      expect(swell.length, cap.positions.length ~/ 3);
+      expect(swell.every((v) => v >= 0 && v <= 1), isTrue);
+      // Corre en otro hilo, pero debe alcanzar a seguir a la cámara.
+      expect(watch.elapsedMilliseconds, lessThan(400));
+      // ignore: avoid_print
+      print('oleaje del casquete: ${watch.elapsedMilliseconds} ms');
+    });
+  });
+}

@@ -1,0 +1,166 @@
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+import '../domain/terrain_lod.dart';
+import '../domain/terrain_sampler.dart';
+
+/// Una malla como arreglos planos, sin nada del motor gráfico.
+/// Así se puede generar en un isolate y probar con tests normales.
+class MeshArrays {
+  const MeshArrays({
+    required this.positions,
+    required this.normals,
+    required this.colors,
+    required this.indices,
+  });
+
+  /// 3 floats por vértice (x, y, z).
+  final Float32List positions;
+
+  /// 3 floats por vértice, unitarios.
+  final Float32List normals;
+
+  /// 4 floats por vértice (r, g, b, a), color lineal.
+  final Float32List colors;
+
+  /// 3 índices por triángulo, en sentido antihorario visto desde afuera.
+  final Uint32List indices;
+
+  int get vertexCount => positions.length ~/ 3;
+  int get triangleCount => indices.length ~/ 3;
+}
+
+/// Construye la malla de un parche: una rejilla de `res × res` celdas sobre
+/// su trozo de cara, inflada a esfera y levantada con el relieve.
+///
+/// - Las normales salen de los vecinos, incluido un anillo extra de
+///   muestras fuera del borde: así dos parches vecinos calculan la misma
+///   normal en su borde y la luz no marca costuras.
+/// - Alrededor del borde cuelga una "falda" (una pared corta hacia
+///   adentro). Cuando un parche fino toca uno tosco, sus bordes no
+///   coinciden exactamente y quedaría una rendija; la falda la tapa.
+MeshArrays buildTerrainPatch(TerrainSampler sampler, PatchKey key, int res) {
+  final radius = sampler.config.radius;
+  final maxElevation = sampler.config.maxElevation;
+  final step = key.size / res;
+
+  // Rejilla con borde: índices -1..res+1 → 0..res+2.
+  final side = res + 3;
+  final grid = Float64List(side * side * 3);
+  final vertexCount = (res + 1) * (res + 1);
+  final colors = Float32List((vertexCount + 4 * res) * 4);
+
+  for (var j = -1; j <= res + 1; j++) {
+    for (var i = -1; i <= res + 1; i++) {
+      final d = key.direction(key.u0 + i * step, key.v0 + j * step);
+      final inside = i >= 0 && j >= 0 && i <= res && j <= res;
+      final double e;
+      if (inside) {
+        final s = sampler.sample(d.x, d.y, d.z);
+        e = s.elevation;
+        final c = (j * (res + 1) + i) * 4;
+        colors
+          ..[c] = s.color.r
+          ..[c + 1] = s.color.g
+          ..[c + 2] = s.color.b
+          ..[c + 3] = 1;
+      } else {
+        e = sampler.elevation(d.x, d.y, d.z);
+      }
+      final r = radius + e * maxElevation;
+      final g = ((j + 1) * side + i + 1) * 3;
+      grid
+        ..[g] = d.x * r
+        ..[g + 1] = d.y * r
+        ..[g + 2] = d.z * r;
+    }
+  }
+
+  final skirtVertices = 4 * res;
+  final positions = Float32List((vertexCount + skirtVertices) * 3);
+  final normals = Float32List((vertexCount + skirtVertices) * 3);
+
+  int g(int i, int j) => ((j + 1) * side + i + 1) * 3;
+
+  for (var j = 0; j <= res; j++) {
+    for (var i = 0; i <= res; i++) {
+      final v = (j * (res + 1) + i) * 3;
+      final p = g(i, j);
+      positions
+        ..[v] = grid[p]
+        ..[v + 1] = grid[p + 1]
+        ..[v + 2] = grid[p + 2];
+      // Diferencias centrales: (derecha − izquierda) × (arriba − abajo).
+      final r = g(i + 1, j), l = g(i - 1, j);
+      final u = g(i, j + 1), dn = g(i, j - 1);
+      final ax = grid[r] - grid[l],
+          ay = grid[r + 1] - grid[l + 1],
+          az = grid[r + 2] - grid[l + 2];
+      final bx = grid[u] - grid[dn],
+          by = grid[u + 1] - grid[dn + 1],
+          bz = grid[u + 2] - grid[dn + 2];
+      var nx = ay * bz - az * by;
+      var ny = az * bx - ax * bz;
+      var nz = ax * by - ay * bx;
+      final len = math.sqrt(nx * nx + ny * ny + nz * nz);
+      if (len > 0) {
+        nx /= len;
+        ny /= len;
+        nz /= len;
+      }
+      normals
+        ..[v] = nx
+        ..[v + 1] = ny
+        ..[v + 2] = nz;
+    }
+  }
+
+  final indices = <int>[];
+  for (var j = 0; j < res; j++) {
+    for (var i = 0; i < res; i++) {
+      final v00 = j * (res + 1) + i;
+      final v10 = v00 + 1;
+      final v01 = v00 + res + 1;
+      final v11 = v01 + 1;
+      indices.addAll([v00, v10, v01, v10, v11, v01]);
+    }
+  }
+
+  // Falda: el contorno del parche, recorrido en orden, con una copia de
+  // cada vértice hundida hacia el centro del planeta.
+  final ring = <int>[
+    for (var i = 0; i < res; i++) i, // abajo
+    for (var j = 0; j < res; j++) j * (res + 1) + res, // derecha
+    for (var i = res; i > 0; i--) res * (res + 1) + i, // arriba
+    for (var j = res; j > 0; j--) j * (res + 1), // izquierda
+  ];
+  final depth = math.max(0.6, step * radius * 2.5);
+  for (var k = 0; k < ring.length; k++) {
+    final src = ring[k];
+    final dst = vertexCount + k;
+    final x = positions[src * 3],
+        y = positions[src * 3 + 1],
+        z = positions[src * 3 + 2];
+    final scale = 1 - depth / math.sqrt(x * x + y * y + z * z);
+    for (var c = 0; c < 3; c++) {
+      positions[dst * 3 + c] = positions[src * 3 + c] * scale;
+      normals[dst * 3 + c] = normals[src * 3 + c];
+    }
+    for (var c = 0; c < 4; c++) {
+      colors[dst * 4 + c] = colors[src * 4 + c];
+    }
+  }
+  for (var k = 0; k < ring.length; k++) {
+    final a = ring[k], b = ring[(k + 1) % ring.length];
+    final sa = vertexCount + k, sb = vertexCount + (k + 1) % ring.length;
+    // Las dos caras de la pared, para que se vea desde cualquier lado.
+    indices.addAll([a, b, sa, b, sb, sa, a, sa, b, b, sa, sb]);
+  }
+
+  return MeshArrays(
+    positions: positions,
+    normals: normals,
+    colors: colors,
+    indices: Uint32List.fromList(indices),
+  );
+}
