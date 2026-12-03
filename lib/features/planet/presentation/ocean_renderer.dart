@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter_scene/scene.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
+import '../../../app/render_layers.dart';
 import '../data/ocean_builder.dart';
 import '../domain/planet_config.dart';
 import '../domain/sea_waves.dart';
@@ -65,14 +66,14 @@ class OceanRenderer {
     );
     final mesh = Node(name: 'ocean-mesh', mesh: Mesh(geometry, material))
       ..shadowCastingMode = ShadowCastingMode.off
-      ..layers = _oceanLayer;
+      ..layers = RenderLayers.ocean;
 
     // El mar no se dibuja dentro de su propio reflejo: las crestas de las
     // olas sobresalen del plano del espejo y, vistas desde abajo, salían
     // como manchas oscuras cortadas en escalones.
     final reflector = PlanarReflectorComponent(
       resolutionScale: 0.5,
-      layerMask: kRenderLayerAll & ~_oceanLayer,
+      layerMask: kRenderLayerAll & ~RenderLayers.ocean & ~RenderLayers.clouds,
     );
     final root = Node(name: 'planet-ocean')
       ..addComponent(reflector)
@@ -90,7 +91,6 @@ class OceanRenderer {
   }
 
   /// Capa propia del mar (bit 1), para poder sacarlo del reflejo.
-  static const _oceanLayer = 2;
 
   /// Cuánto puede alejarse la cámara del centro del casquete antes de
   /// recentrarlo (y recalcular el oleaje de sus vértices).
@@ -115,8 +115,18 @@ class OceanRenderer {
 
   /// Mueve las olas, pone el espejo bajo la cámara y, si hace falta,
   /// recentra el mar.
-  void update(double time, vm.Vector3 camera, {bool underwater = false}) {
+  void update(
+    double time,
+    vm.Vector3 camera, {
+    bool underwater = false,
+    vm.Vector3? sunDirection,
+    double daylight = 1,
+  }) {
     _material.parameters.setFloat('time', time);
+    if (sunDirection != null) {
+      _material.parameters.setVec3('sun_dir', sunDirection);
+    }
+    _material.parameters.setFloat('daylight', daylight);
     // Bajo el agua no hay espejo: se ve el cielo a través de la superficie.
     // Si se dejaba, la captura (hecha desde arriba) se veía corrida y
     // saltando al cruzar la superficie.

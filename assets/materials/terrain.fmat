@@ -1,0 +1,48 @@
+// El terreno facetado (`docs/specs/terrain_voxels.md` §6).
+//
+// Cada triángulo se ilumina con su propia normal (la de su cara), así se
+// ven los triángulos como en Astroneer, sin tener que duplicar vértices:
+// la malla sigue siendo la rejilla compartida de cada parche.
+//
+// La normal sale de cómo cambia la posición entre píxeles vecinos. A radio
+// 2500 la posición del mundo en float pierde precisión (≈0,0002 u), y cerca
+// de la cámara eso daría caras con granitos. Por eso se usa la posición
+// RELATIVA a la cámara, restada en el vertex shader (vértice por vértice el
+// error es el mismo para todo el triángulo, que sigue siendo plano) y
+// pequeña al interpolarse.
+material {
+  name: "Terrain",
+  shading_model: lit,
+  parameters: [
+    // Posición de la cámara en el mundo (se actualiza cada cuadro).
+    { type: vec3, name: camera, default: [0, 0, 0] },
+  ],
+  varyings: [
+    { type: vec3, name: relative_position },
+  ],
+}
+
+vertex {
+  void Vertex(inout VertexInputs vertex) {
+    relative_position = vertex.world_position - material_params.camera;
+  }
+}
+
+fragment {
+  void Surface(inout MaterialInputs material) {
+    highp vec3 v = relative_position;
+    highp vec3 n = cross(dFdx(v), dFdy(v));
+    highp float len = length(n);
+    // Sin derivadas útiles (bordes raros): la normal de la malla.
+    n = len > 1e-12 ? n / len : GetWorldNormal();
+    // Siempre hacia la cámara (la falda es de doble cara).
+    if (dot(n, v) > 0.0) n = -n;
+    material.base_color = vec4(GetVertexColor().rgb, 1.0);
+    material.normal = n;
+    material.roughness = 0.95;
+    // Pasto y roca casi no brillan. Con el brillo normal, mirando el suelo
+    // de canto reflejaba el cielo y se veía un velo blanquecino.
+    material.specular = 0.15;
+    material.metallic = 0.0;
+  }
+}

@@ -13,21 +13,26 @@ import '../domain/terrain_sampler.dart';
 /// Cuando la cámara se mueve, pide a un isolate los parches que faltan y,
 /// solo cuando están todos, cambia los que se ven de una vez (así nunca
 /// aparecen huecos).
+///
+/// Se dibuja con `assets/materials/terrain.fmat` (facetado), que necesita
+/// saber dónde está la cámara: [update] se lo pasa cada cuadro.
 class TerrainRenderer {
-  TerrainRenderer(this.config)
+  TerrainRenderer._(this.config, this._material)
     : _lod = TerrainLod(
         radius: config.radius,
         maxLevel: config.maxLevel,
         maxElevation: config.maxElevation,
       );
 
+  static Future<TerrainRenderer> create(PlanetConfig config) async {
+    final material = await loadFmatMaterial('assets/materials/terrain.fmat');
+    return TerrainRenderer._(config, material);
+  }
+
   final PlanetConfig config;
   final TerrainLod _lod;
   final Node root = Node(name: 'planet-terrain');
-
-  final _material = PhysicallyBasedMaterial()
-    ..roughnessFactor = 0.95
-    ..metallicFactor = 0.0;
+  final PreprocessedMaterial _material;
 
   /// Parches ya construidos (visibles o guardados por si vuelven a hacer
   /// falta pronto).
@@ -50,6 +55,7 @@ class TerrainRenderer {
   /// Llamar cada cuadro: revisa unas 5 veces por segundo si hace falta
   /// más (o menos) detalle.
   void update(vm.Vector3 camera, double dt) {
+    _material.parameters.setVec3('camera', camera);
     _sinceCheck += dt;
     if (_building || _sinceCheck < 0.2) return;
     _sinceCheck = 0;

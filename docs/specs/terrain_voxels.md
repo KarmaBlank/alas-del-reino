@@ -76,6 +76,9 @@ Normal por triángulo `normalize(cross(dFdx(v), dFdy(v)))` usando el vector
 a la cámara (pequeño cerca de ella: sin errores de precisión a radio
 2500), orientada hacia la cámara. Color de vértice. Rugosidad 0,95.
 
+Estado: **implementado para los parches de alturas** (2026-12-03). Los
+voxels usarán el mismo material.
+
 ## 7. Rendimiento
 
 - GPU: dentro de 3 ms junto con el LOD.

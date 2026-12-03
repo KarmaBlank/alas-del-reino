@@ -44,3 +44,26 @@ caben en el presupuesto; si no, se descartan primero.
 1. Ciclo de día y noche: sí, un día completo dura 24 min.
 2. Los árboles van con la vegetación (spec de hierba, se amplía cuando
    lleguemos).
+
+## 7. Implementado (2026-12-03; manda sobre los números de arriba)
+
+Estilo: **Ghibli / Breath of the Wild / Europa** (decisión del dueño):
+sol cálido y fuerte, sombras azuladas, colores saturados, neblina azul a
+lo lejos.
+
+- **Ciclo de día** (`DayCycle`): 24 min por día, empieza a las 8:30 en el
+  meridiano de referencia, eje inclinado 0,35. Determinista (mismo reloj
+  para todos en multijugador). El viajero aparece de mañana, con el sol de
+  costado.
+- **Cielo** (`SkyRig`): paletas de día, dorado y noche mezcladas por la
+  altura del sol; el cielo se rota para que su "arriba" sea el tuyo. De
+  noche alumbra la luna (del lado contrario, 0,45, sin sombras).
+- **Sol**: intensidad 4,6 de día; sombras a 220 u, 4 cascadas, mapa de
+  2048. El cielo rellena con intensidad 0,6 (si no, la luz queda plana).
+- **Imagen**: ACES, exposición 0,62 (más alta quemaba el pasto a un verde
+  blanquecino), saturación 1,2, contraste 1,12, bloom suave, viñeta.
+- **Neblina**: casi nada en el aire (0,00045, color del horizonte: lo
+  lejano se pierde en azul). Dentro de una nube, un velo blanco suave.
+- **Terreno**: material facetado con brillo especular 0,15 (pasto y roca
+  casi no brillan; con más, de canto reflejaba el cielo como un velo).
+

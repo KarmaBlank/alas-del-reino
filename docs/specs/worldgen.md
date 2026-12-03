@@ -96,6 +96,18 @@ de hasta 25 en las crestas. Pendientes medias en cordillera ~30°.
 - **Bordes irregulares**: la altura que "siente" el bioma se mueve ±14 u
   con un ruido de 90 u, para que la nieve y los biomas no salgan en
   franjas horizontales.
+- **Look alpino** (referencia del dueño, 2026-12-03: montañas de roca con
+  nieve y valles verdes, en facetado):
+  - **Aristas**: sobre la forma grande de más de ~45 u se suma un ruido
+    *ridged* de 45 u (hasta +22 u, del todo desde ~110): crestas filosas y
+    picos piramidales en vez de lomas redondas.
+  - **Nieve en las cimas**: además del bioma, desde ~78 u (que se mueve con
+    el mismo ruido de los bordes irregulares y con la temperatura), la
+    nieve se queda en lo **poco empinado** (hasta ~40°). En las paredes
+    queda la roca: cimas blancas con caras grises.
+  - **Roca con vetas**: el color de la roca cambia por capas de altura
+    (estratos de ~7 u, más claros y más oscuros, un poco más cálidos o
+    fríos), torcidas por el grano de color.
 - **Islas**: en mar medio, un ruido de 320 u levanta montes.
 - **Lagos**: solo en llanuras gastadas, hundidos bajo el nivel del mar.
 - **Biomas**: elegidos por cercanía en (temperatura, humedad, altura) con
@@ -117,3 +129,5 @@ de hasta 25 en las crestas. Pendientes medias en cordillera ~30°.
    nivel del mar (ver §2). Pulirlos queda para después.
 3. Los lagos de montaña quedan pendientes: el agua es una sola esfera al
    nivel del mar, así que por ahora todo lago y río está a esa altura.
+4. El terreno va **facetado** y con el look de la referencia (roca, nieve
+   en las cimas, valles verdes), no realista liso (2026-12-03).

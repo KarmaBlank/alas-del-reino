@@ -29,8 +29,10 @@ hasta volar libremente. Los límites son suaves (nada de muros invisibles).
   picada dura y se cambia por altura al subir (jugar con el planeo).
 - La nariz baja hasta **1,1 rad (~63°)** al picar; sube hasta 0,6. Con la
   picada a fondo se pasa de 4,5 a más de 16 en 3 s (test).
-- La cámara abre el campo de visión hasta 10° más con la rapidez y te
-  sigue más firme cuanto más rápido vas (no se queda atrás).
+- La cámara va **pegada al viajero** (1,5 u detrás en el aire, 1,3 en el
+  suelo), como en la referencia del dueño: más inmersiva. Con la rapidez
+  se acerca hasta 0,35 u más, abre el campo de visión hasta 16° y vibra
+  un poco con el viento; te sigue firme (no se queda atrás).
 - HUD: velocímetro (número y barra hasta el tope, dorada sobre 3/4).
 - W/S inclina, A/D gira (1,4 rad/s) con alabeo.
 - **Aleteo** (Espacio, gasta 1 carga): el empuje llega suave (ataque 8) y

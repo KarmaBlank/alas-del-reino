@@ -24,7 +24,7 @@ class FollowCamera {
   late final PerspectiveProjection _projection;
 
   static const _baseFov = 50 * math.pi / 180;
-  static const _maxExtraFov = 10 * math.pi / 180;
+  static const _maxExtraFov = 16 * math.pi / 180;
 
   vm.Vector3? _eye;
 
@@ -33,6 +33,9 @@ class FollowCamera {
 
   /// 0 en el suelo, 1 en el aire (suavizado): acerca la cámara al caminar.
   double _air = 0;
+
+  /// Tiempo acumulado, para la vibración del viento.
+  double _clock = 0;
 
   /// Coloca la cámara de golpe detrás del jugador (al aparecer).
   void snap(FlightState s) {
@@ -43,14 +46,26 @@ class FollowCamera {
 
   void update(FlightState s, double dt) {
     _air += ((s.isGrounded ? 0.0 : 1.0) - _air) * (1 - math.exp(-3 * dt));
-    final distance = _lerp(1.5, 2.3, _air);
-    final height = _lerp(0.55, 0.7, _air);
+    _clock += dt;
+    // 0 a rapidez de crucero, 1 a la máxima (solo en el aire).
+    final speed01 = ((s.speed.abs() - 4.5) / 17.5).clamp(0.0, 1.0) * _air;
+    // Pegada al viajero, como en la referencia del dueño (más inmersivo);
+    // a toda velocidad, todavía más cerca: el campo de visión se abre y
+    // así el viajero no se ve lejos.
+    final distance = _lerp(1.3, 1.5, _air) - 0.35 * speed01;
+    final height = _lerp(0.5, 0.45, _air) - 0.1 * speed01;
 
     final up = s.up;
-    final desired = s.position - s.forward * distance + up * height;
-    // Cuanto más rápido, más firme te sigue: si no, a rapidez alta la
-    // cámara se queda atrás y el viajero se ve lejísimos.
-    final t = 1 - math.exp(-(5 + s.speed.abs() * 0.9) * dt);
+    var desired = s.position - s.forward * distance + up * height;
+    // El viento sacude un poco la cámara a toda velocidad.
+    if (speed01 > 0) {
+      final side = s.forward.cross(up);
+      final shake = 0.012 * speed01 * speed01;
+      desired += side * (math.sin(_clock * 23) * shake) +
+          up * (math.sin(_clock * 31 + 1.7) * shake);
+    }
+    // Firme: casi no se queda atrás aunque vayas rapidísimo.
+    final t = 1 - math.exp(-(8 + s.speed.abs() * 1.4) * dt);
     final eye = _eye == null ? desired : _eye! + (desired - _eye!) * t;
 
     // Que la cámara no se meta bajo tierra al pasar cerca de colinas.
@@ -65,7 +80,6 @@ class FollowCamera {
     node.lookAtFrom(eye, target, up: up);
 
     // Más rapidez, campo de visión más abierto: sensación de velocidad.
-    final speed01 = ((s.speed.abs() - 4.5) / 17.5).clamp(0.0, 1.0) * _air;
     final fov = _baseFov + _maxExtraFov * speed01;
     _projection.fovRadiansY +=
         (fov - _projection.fovRadiansY) * (1 - math.exp(-3 * dt));

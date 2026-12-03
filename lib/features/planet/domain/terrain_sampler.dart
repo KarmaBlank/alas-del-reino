@@ -86,6 +86,10 @@ class TerrainSampler {
       ..octaves = 4
       ..frequency = 1 / 70;
     _knolls = fbm(12, 19, 4);
+    _arretes = FastNoiseLite(seed: s * 31 + 15)
+      ..fractalType = FractalType.ridged
+      ..octaves = 3
+      ..frequency = 1 / 45;
     _detail = fbm(13, 28, 3);
     _bands = fbm(14, 90, 3);
   }
@@ -104,6 +108,7 @@ class TerrainSampler {
   late final FastNoiseLite _hills;
   late final FastNoiseLite _jagged;
   late final FastNoiseLite _knolls;
+  late final FastNoiseLite _arretes;
   late final FastNoiseLite _detail;
   late final FastNoiseLite _bands;
 
@@ -151,6 +156,14 @@ class TerrainSampler {
     final jag = WorldShape.jaggedness.at(_axes);
     if (jag > 0) {
       h += (_jagged.getNoise3(wx, wy, wz) + 1) * 0.5 * jag;
+    }
+
+    // Aristas en las montañas altas: crestas filosas y picos piramidales
+    // (look alpino, `worldgen.md` §7). Al cuadrado para que lo alto sea
+    // la cresta y no una loma.
+    if (h > 45) {
+      final a = (_arretes.getNoise3(wx, wy, wz) + 1) * 0.5;
+      h += a * a * 22 * _smoothstep(45, 110, h);
     }
 
     // Islas: en mar medio, algunos montes asoman sobre el agua.
@@ -311,10 +324,18 @@ class TerrainSampler {
       color = color.lerp(BiomePalette.cliffs, cliff);
       // Lo empinado es roca desnuda (desde ~30°, del todo a ~45°): en las
       // paredes de las montañas no crece pasto ni se queda la nieve.
+      final slope = broad > 3 ? _slope(x, y, z, broad) : 0.0;
       if (broad > 3) {
-        final steep = _smoothstep(0.55, 1.0, _slope(x, y, z, broad));
-        color = color.lerp(BiomePalette.rock, steep);
+        final steep = _smoothstep(0.55, 1.0, slope);
+        color = color.lerp(_strataRock(h, grain), steep);
       }
+      // Nieve en las cimas: más baja donde hace frío. Se queda en lo poco
+      // empinado (hasta ~40°); en las paredes queda la roca.
+      final snowLine = 78 + (c.temperature - 0.35) * 40;
+      final snow =
+          _smoothstep(snowLine - 6, snowLine + 6, felt) *
+          (1 - _smoothstep(0.75, 0.95, slope));
+      if (snow > 0) color = color.lerp(BiomePalette.snow, snow);
       color = BiomePalette.beach.lerp(
         color,
         _smoothstep(beachTop * 0.4, beachTop, h),
@@ -325,6 +346,21 @@ class TerrainSampler {
       moisture: (humidity + 1) * 0.5,
       biome: biome,
       color: color.scale(1 + grain * 0.12),
+    );
+  }
+
+  /// Roca con vetas: capas de ~7 u más claras y más oscuras (un poco más
+  /// cálidas o frías), torcidas por el grano para que no sean rayas.
+  static LinearColor _strataRock(double h, double grain) {
+    const rock = BiomePalette.rock;
+    final band = math.sin((h + grain * 6) * (2 * math.pi / 7));
+    final fine = math.sin((h + grain * 4) * (2 * math.pi / 2.9) + 1.3);
+    final shade = 1 + band * 0.18 + fine * 0.07;
+    final warm = band * 0.05;
+    return LinearColor(
+      rock.r * (shade + warm),
+      rock.g * shade,
+      rock.b * (shade - warm),
     );
   }
 

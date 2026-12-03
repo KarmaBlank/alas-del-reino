@@ -63,3 +63,43 @@ Primero un **prototipo medido** antes de pulir.
 
 1. Capa entre 40 y 70 u.
 2. Cielo medio cubierto.
+
+## 8. Implementado (2026-12-03; manda sobre los números de arriba)
+
+Referencia del dueño: un video de nubes volumétricas (cúmulos en torres
+separadas, tipo coliflor, que se atraviesan). Estilo general:
+Ghibli / Breath of the Wild / Europa.
+
+- **Dibujo**: `assets/materials/clouds.fmat` sobre una esfera de radio 3
+  pegada a la cámara, en su propia capa (el espejo del agua no la ve).
+  Cada píxel recorre su rayo por la capa (cáscara entre mar + 50 y
+  mar + 150), cortado por la profundidad de la escena y por la esfera del
+  mar. Recorre **los dos tramos** del rayo: mirando al horizonte desde
+  dentro o encima de la capa, el rayo sale por abajo y vuelve a entrar más
+  lejos (si no, se ve una línea recta).
+- **Pasos**: hasta 112, de 0,8 u cerca a 28 u lejos (crecen 4,5 % con la
+  distancia); a la mitad dentro de la nube a menos de 250 u; ×2,5 en aire
+  limpio. Desfase por píxel fijo (ruido de gradiente intercalado).
+- **Forma** (igual en `CloudField` de Dart):
+  - Manchas de ruido de 220 u, cobertura 0,45, orilla de 0,2: torres
+    separadas con cielo entre ellas.
+  - Cada mancha es un **domo**: más alto en el centro; panza curva que
+    sube hacia la orilla (no hay una base plana común).
+  - Bolitas de 28 u con huecos por dentro (un racimo de nubecitas) y
+    **coliflor** de 7 u tallada en las orillas.
+- **Nivel de detalle**: de 150 a 500 u se apagan la coliflor y la octava
+  fina, y las orillas se suavizan; de 150 u a 1200 u se adelgazan y toman
+  el color del horizonte. Lejos los pasos son largos: con orillas filosas
+  se veían píxeles sueltos.
+- **Luz**: dos miradas cortas hacia el sol (3 y 8 u, reusando la mancha
+  del punto) y una larga de cobertura (30 u); luz que rebota dentro (la
+  nube no queda negra por dentro); bordes más oscuros que el corazón;
+  base gris azulada, cimas con todo el cielo; brillo plateado a
+  contraluz. De noche las alumbra la luna.
+- **Atravesarlas**: dentro, solo un velo blanco suave (0,002 + 0,01 por
+  escalón); lo demás lo dibuja el pase. El viajero abre un hueco de 6,5 u
+  que se cierra en 8 s.
+- **Sombra en el suelo**: en el mismo shader (fuerza 0,45).
+- **Pendiente**: reflejo de las nubes en el agua.
+- **Rendimiento medido**: 60 FPS en release con nubes a la vista.
+

@@ -1,38 +1,41 @@
 import 'package:flutter_scene/scene.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
-/// Cielo y sol para un mundo redondo.
+import '../../sky/domain/day_cycle.dart';
+
+/// Cielo, sol y luna para un mundo redondo con ciclo de día
+/// (`lighting.md` §2).
 ///
-/// El cielo físico del motor supone que "arriba" es siempre +Y. En un planeta,
-/// arriba es la dirección desde el centro hacia ti, así que cada cuadro se
-/// rota el cielo (`environmentTransform`) para que su +Y coincida con tu
-/// arriba local. El sol queda fijo en el mundo: al rodear el planeta ves
-/// atardeceres y noches de verdad.
+/// El cielo del motor supone que "arriba" es +Y. En un planeta, arriba es
+/// la dirección desde el centro hacia ti, así que cada cuadro se rota el
+/// cielo (`environmentTransform`) para que su +Y coincida con tu arriba.
+/// El sol gira alrededor del planeta según [DayCycle]: amanece, atardece y
+/// anochece de verdad según dónde estés.
 class SkyRig {
-  SkyRig(this.scene, {required vm.Vector3 sunDirection})
-    : sunDirection = sunDirection.normalized() {
-    // Cielo de degradado: estilizado y predecible, con colores elegidos a
-    // mano. Bajo el horizonte usa casi el mismo tono que el horizonte, porque
-    // desde el aire el horizonte real del planeta queda más abajo.
+  SkyRig(this.scene, {this.cycle = const DayCycle()}) {
+    sunDirection = cycle.sunDirection(0);
     _sky = GradientSkySource(
-      sunDirection: this.sunDirection,
-      zenithColor: vm.Vector3(0.10, 0.27, 0.68),
-      horizonColor: vm.Vector3(0.55, 0.70, 0.90),
-      groundColor: vm.Vector3(0.42, 0.55, 0.74),
+      sunDirection: sunDirection,
+      zenithColor: _day.zenith,
+      horizonColor: _day.horizon,
+      groundColor: _day.ground,
       sunColor: vm.Vector3(6.0, 5.2, 4.0),
       sunSharpness: 900,
     );
     _light = DirectionalLight(
-      direction: -this.sunDirection,
+      direction: -sunDirection,
       intensity: 3.0,
       castsShadow: true,
-      shadowMaxDistance: 60,
-      shadowSoftness: 0.15,
+      shadowMaxDistance: 220,
+      shadowCascadeCount: 4,
+      shadowMapResolution: 2048,
+      shadowSoftness: 0.25,
+      shadowFadeRange: 30,
     );
     scene
       ..skybox = Skybox(_sky)
-      // La luz ambiental se re-hornea cada medio segundo: la altura del sol
-      // cambia despacio mientras viajas.
+      // La luz ambiental se re-hornea cada medio segundo: el sol se mueve
+      // despacio.
       ..skyEnvironment = SkyEnvironment(
         _sky,
         refresh: SkyEnvironmentRefresh.interval,
@@ -42,35 +45,112 @@ class SkyRig {
   }
 
   final Scene scene;
+  final DayCycle cycle;
 
-  /// Dirección hacia el sol, en coordenadas del mundo.
-  final vm.Vector3 sunDirection;
+  /// Dirección hacia el sol ahora, en coordenadas del mundo.
+  late vm.Vector3 sunDirection;
+
+  /// Color de la luz del sol ahora (para nubes y agua).
+  vm.Vector3 sunColor = vm.Vector3(1, 0.95, 0.85);
+
+  /// Colores del cielo ahora: arriba y cerca del horizonte.
+  vm.Vector3 skyTop = vm.Vector3(0.62, 0.74, 0.92);
+  vm.Vector3 skyBottom = vm.Vector3(0.42, 0.5, 0.62);
+
+  /// Color del horizonte (para la neblina azul de lo lejano).
+  vm.Vector3 skyHorizon = vm.Vector3(0.5, 0.68, 0.92);
+
+  /// Qué tan de día es donde estás (0 noche, 1 pleno día).
+  double daylight = 1;
 
   late final GradientSkySource _sky;
   late final DirectionalLight _light;
 
   static final vm.Vector3 _yUp = vm.Vector3(0, 1, 0);
 
-  /// Orienta el cielo para quien está parado con su "arriba" en [localUp].
-  void update(vm.Vector3 localUp) {
+  // Paletas del cielo (lineales).
+  static final _day = _SkyPalette(
+    zenith: vm.Vector3(0.05, 0.19, 0.62),
+    horizon: vm.Vector3(0.48, 0.66, 0.92),
+    ground: vm.Vector3(0.42, 0.55, 0.74),
+  );
+  static final _golden = _SkyPalette(
+    zenith: vm.Vector3(0.16, 0.22, 0.48),
+    horizon: vm.Vector3(0.95, 0.55, 0.32),
+    ground: vm.Vector3(0.55, 0.40, 0.36),
+  );
+  static final _night = _SkyPalette(
+    zenith: vm.Vector3(0.006, 0.012, 0.035),
+    horizon: vm.Vector3(0.03, 0.05, 0.10),
+    ground: vm.Vector3(0.025, 0.035, 0.07),
+  );
+
+  /// Mueve el sol a la hora de [time] y orienta el cielo para quien está
+  /// parado con su "arriba" en [localUp].
+  void update(vm.Vector3 localUp, double time) {
+    sunDirection = cycle.sunDirection(time);
     final up = localUp.normalized();
     // Rotación mundo → cielo que lleva el arriba local a +Y.
     final toSky = vm.Quaternion.fromTwoVectors(up, _yUp).asRotationMatrix();
     scene.environmentTransform = toSky;
     _sky.sunDirection = toSky.transformed(sunDirection);
 
-    // Luz directa según la altura del sol en el cielo local.
     final elevation = sunDirection.dot(up);
-    final day = _smoothstep(-0.08, 0.12, elevation);
+    daylight = _smoothstep(-0.12, 0.15, elevation);
     final golden = 1 - _smoothstep(0.0, 0.35, elevation);
-    _light
-      ..intensity = 3.0 * day
-      ..color = vm.Vector3(1.0, 0.96 - 0.25 * golden, 0.9 - 0.45 * golden)
-      ..castsShadow = day > 0.05;
+
+    // Cielo: noche → dorado → día.
+    final dusk = _night.lerp(_golden, _smoothstep(-0.15, 0.02, elevation));
+    final sky = dusk.lerp(_day, _smoothstep(0.02, 0.3, elevation));
+    _sky
+      ..zenithColor = sky.zenith
+      ..horizonColor = sky.horizon
+      ..groundColor = sky.ground
+      ..sunColor =
+          vm.Vector3(6.0, 5.2 - 1.8 * golden, 4.0 - 2.6 * golden) * daylight;
+    skyTop = sky.zenith * 0.6 + sky.horizon * 0.4;
+    skyBottom = sky.horizon * 0.75;
+    skyHorizon = sky.horizon;
+
+    if (daylight > 0.02) {
+      // De día: el sol, cálido al amanecer y al atardecer.
+      sunColor = vm.Vector3(1.0, 0.96 - 0.3 * golden, 0.9 - 0.5 * golden);
+      _light
+        ..direction = -sunDirection
+        // Sol fuerte (referencia del dueño): cimas brillantes y sombras
+        // marcadas; el cielo solo rellena.
+        ..intensity = 4.6 * daylight
+        ..color = sunColor
+        ..castsShadow = daylight > 0.2;
+    } else {
+      // De noche: la luna (del lado contrario), fría y suave.
+      sunColor = vm.Vector3(0.35, 0.42, 0.6);
+      _light
+        ..direction = sunDirection
+        ..intensity = 0.45
+        ..color = sunColor
+        ..castsShadow = false;
+    }
   }
 
   static double _smoothstep(double e0, double e1, double x) {
     final t = ((x - e0) / (e1 - e0)).clamp(0.0, 1.0);
     return t * t * (3 - 2 * t);
   }
+}
+
+class _SkyPalette {
+  _SkyPalette({
+    required this.zenith,
+    required this.horizon,
+    required this.ground,
+  });
+
+  final vm.Vector3 zenith, horizon, ground;
+
+  _SkyPalette lerp(_SkyPalette o, double t) => _SkyPalette(
+    zenith: zenith + (o.zenith - zenith) * t,
+    horizon: horizon + (o.horizon - horizon) * t,
+    ground: ground + (o.ground - ground) * t,
+  );
 }

@@ -15,6 +15,9 @@ import '../../planet/domain/terrain_sampler.dart';
 import '../../planet/presentation/ocean_renderer.dart';
 import '../../planet/presentation/planet_renderer.dart';
 import '../data/planet_flight_world.dart';
+import '../../sky/domain/cloud_field.dart';
+import '../../sky/domain/day_cycle.dart';
+import '../../sky/presentation/cloud_renderer.dart';
 import 'sky_rig.dart';
 
 enum ViewMode { flight, planet }
@@ -50,10 +53,23 @@ class WorldGame {
   int _frames = 0;
   double _frameTime = 0;
 
-  static final vm.Vector3 _sunDirection = vm.Vector3(0.55, 0.35, -0.75);
+  static const _cycle = DayCycle();
+
+  /// Donde amanece al empezar: el meridiano de referencia del ciclo de día
+  /// (ahí son las 8:30 al arrancar el mundo).
+  static final vm.Vector3 _morning = _cycle.sunDirection(
+    (12 - _cycle.startHour) / 24 * _cycle.dayLength,
+  );
 
   late final OrbitCameraController orbit;
   bool _underwater = false;
+  CloudField? _cloudField;
+  CloudRenderer? _clouds;
+  final CloudTrail _cloudTrail = CloudTrail();
+
+  /// Qué tan metida está la cámara en una nube, de 0 a 4.
+  int _cloudFogLevel = 0;
+  double _lookAge = 0;
 
   /// Reloj del mundo (olas, y más adelante el día y la noche).
   double _time = 0;
@@ -78,7 +94,7 @@ class WorldGame {
   /// Prepara el motor y el ambiente. Se llama una sola vez.
   Future<void> init() async {
     await Scene.initializeStaticResources();
-    _sky = SkyRig(scene, sunDirection: _sunDirection);
+    _sky = SkyRig(scene, cycle: _cycle);
     scene.add(_flyer.root);
   }
 
@@ -89,7 +105,12 @@ class WorldGame {
     final thermals = ThermalRenderer(world.thermals);
 
     _ocean?.dispose();
-    for (final old in [_terrain?.root, _ocean?.root, _thermals?.root]) {
+    for (final old in [
+      _terrain?.root,
+      _ocean?.root,
+      _thermals?.root,
+      _clouds?.root,
+    ]) {
       if (old != null) scene.remove(old);
     }
 
@@ -106,7 +127,7 @@ class WorldGame {
     _spawn();
 
     // El terreno se arma alrededor de donde mira la cámara activa.
-    final terrain = TerrainRenderer(config)
+    final terrain = (await TerrainRenderer.create(config))
       ..detail = mode.value == ViewMode.flight ? 1 : 2.2;
     _applyMode(mode.value);
     await terrain.load(_cameraPosition);
@@ -114,14 +135,17 @@ class WorldGame {
     _ocean = await OceanRenderer.create(
       config,
       world.waves,
-      sunDirection: _sunDirection,
+      sunDirection: _sky.sunDirection,
     );
+    _cloudField = CloudField(seaRadius: config.radius, seed: config.seed);
+    _clouds = await CloudRenderer.create(_cloudField!);
     _thermals = thermals;
     thermals.root.visible = mode.value == ViewMode.flight;
     scene
       ..add(terrain.root)
       ..add(_ocean!.root)
-      ..add(thermals.root);
+      ..add(thermals.root)
+      ..add(_clouds!.root);
   }
 
   /// Nivel de alas (1–5). Por ahora se cambia con las teclas 1–5 para
@@ -171,8 +195,61 @@ class WorldGame {
     _terrain?.update(_cameraPosition, step);
     _time += step;
     _world.time = _time;
-    _ocean?.update(_time, _cameraPosition, underwater: _underwater);
-    _sky.update(_flight.up);
+    _sky.update(_flight.up, _time);
+    _ocean?.update(
+      _time,
+      _cameraPosition,
+      underwater: _underwater,
+      sunDirection: _sky.sunDirection,
+      daylight: _sky.daylight,
+    );
+    _updateClouds();
+    // El color de la neblina sigue la hora del día.
+    _lookAge += step;
+    if (_lookAge > 1) {
+      _lookAge = 0;
+      _setUpLook(mode.value);
+    }
+  }
+
+  /// Nubes: el rastro del viajero, el sol y, si la cámara quedó dentro de
+  /// una nube, niebla blanca alrededor.
+  void _updateClouds() {
+    final field = _cloudField;
+    final clouds = _clouds;
+    if (field == null || clouds == null) return;
+    _cloudTrail.record(_flight.position, _time, field);
+    final trail = _cloudTrail.active(_time);
+    clouds.update(
+      camera: _cameraPosition,
+      time: _time,
+      // De noche las alumbra la luna (del lado contrario al sol).
+      sunDirection: _sky.daylight > 0.02
+          ? _sky.sunDirection
+          : -_sky.sunDirection,
+      sunColor: _sky.daylight > 0.02
+          ? _sky.sunColor * (0.15 + 0.85 * _sky.daylight)
+          : _sky.sunColor * 0.6,
+      skyTop: _sky.skyTop,
+      skyBottom: _sky.skyBottom,
+      trail: trail,
+    );
+    // Densidad donde está la cámara, menos el hueco que abre el viajero.
+    var inside = mode.value == ViewMode.flight
+        ? field.density(_cameraPosition, _time)
+        : 0.0;
+    for (final t in trail) {
+      if (t.w <= 0) continue;
+      final r = CloudTrail.radius(t.w);
+      final d = vm.Vector3(t.x, t.y, t.z).distanceTo(_cameraPosition);
+      if (d < r) inside *= (d / r).clamp(0.0, 1.0);
+    }
+    // En escalones, para no rearmar el ambiente en cada cuadro.
+    final level = (inside * 4).round().clamp(0, 4);
+    if (level != _cloudFogLevel) {
+      _cloudFogLevel = level;
+      _setUpLook(mode.value);
+    }
   }
 
   void _countFrame(double dt) {
@@ -209,11 +286,11 @@ class WorldGame {
   void _spawn() {
     final dir = findSpawnDirection(
       elevationAt: (d) => _sampler.elevation(d.x, d.y, d.z),
-      preferred: _sunDirection,
+      preferred: _morning,
       seed: _config!.seed,
     );
     // Con el sol de costado: el paisaje se ve iluminado y con relieve.
-    var forward = dir.cross(_sunDirection);
+    var forward = dir.cross(_sky.sunDirection);
     if (forward.length2 < 1e-6) forward = dir.cross(vm.Vector3(0, 1, 0));
     _flight = FlightState(
       position:
@@ -246,6 +323,7 @@ class WorldGame {
   void _setUpLook(ViewMode m) {
     final flying = m == ViewMode.flight;
     final under = flying && _underwater;
+    final inCloud = flying ? _cloudFogLevel / 4 : 0.0;
     // Ojo: EnvironmentSettings también lleva el cielo. Si no se pasan,
     // asignarlo borra el skybox (fondo negro).
     scene.environmentSettings = EnvironmentSettings(
@@ -253,10 +331,15 @@ class WorldGame {
       skyEnvironment: scene.skyEnvironment,
       environmentTransform: scene.environmentTransform,
       toneMapping: ToneMappingMode.aces,
-      exposure: 0.9,
+      // Con el sol fuerte, más exposición quemaba el pasto a un verde
+      // blanquecino (el tonemapping desatura lo muy brillante).
+      exposure: 0.62,
+      // El cielo rellena menos que el sol: luz con contraste, no un velo
+      // gris parejo.
+      environmentIntensity: 0.6,
       colorGradingEnabled: true,
-      saturation: 1.15,
-      contrast: 1.05,
+      saturation: 1.2,
+      contrast: 1.12,
       temperature: 0.05,
       bloomEnabled: true,
       bloomThreshold: 1.0,
@@ -268,8 +351,17 @@ class WorldGame {
       fogMode: FogMode.exponential,
       fogColor: under
           ? vm.Vector3(0.03, 0.2, 0.26)
-          : vm.Vector3(0.35, 0.48, 0.68),
-      fogDensity: under ? 0.12 : 0.0035,
+          : inCloud > 0
+          ? (vm.Vector3(0.85, 0.88, 0.92) * (0.2 + 0.8 * _sky.daylight))
+          : _sky.skyHorizon,
+      // Casi sin neblina en el aire: solo un velo muy lejano para que el
+      // horizonte no corte. Dentro de una nube, apenas un velo blanco: lo
+      // demás (bolitas, huecos, luz) lo dibuja el pase de nubes.
+      fogDensity: under
+          ? 0.12
+          : inCloud > 0
+          ? 0.002 + 0.01 * inCloud
+          : 0.00045,
       ambientOcclusionEnabled: flying,
       ambientOcclusionMethod: AmbientOcclusionMethod.groundTruth,
       ambientOcclusionIntensity: 0.8,
