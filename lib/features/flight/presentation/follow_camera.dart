@@ -24,7 +24,7 @@ class FollowCamera {
   late final PerspectiveProjection _projection;
 
   static const _baseFov = 50 * math.pi / 180;
-  static const _maxExtraFov = 14 * math.pi / 180;
+  static const _maxExtraFov = 20 * math.pi / 180;
 
   vm.Vector3? _eye;
 
@@ -63,7 +63,7 @@ class FollowCamera {
     node.lookAtFrom(eye, target, up: up);
 
     // Más rapidez, campo de visión más abierto: sensación de velocidad.
-    final speed01 = ((s.speed.abs() - 4.5) / 7.5).clamp(0.0, 1.0) * _air;
+    final speed01 = ((s.speed.abs() - 4.5) / 17.5).clamp(0.0, 1.0) * _air;
     final fov = _baseFov + _maxExtraFov * speed01;
     _projection.fovRadiansY += (fov - _projection.fovRadiansY) * t;
   }

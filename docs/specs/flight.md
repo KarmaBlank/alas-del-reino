@@ -23,9 +23,14 @@ hasta volar libremente. Los límites son suaves (nada de muros invisibles).
 
 ## 3. Aire
 
-- Rapidez de crucero 4,5; mínima 1,5; máxima 12. Picar da rapidez, subir
-  la cuesta (gravedad 4, arrastre 0,6).
-- W/S inclina (hasta 0,6 rad), A/D gira (1,4 rad/s) con alabeo.
+- Rapidez de crucero 4,5; mínima 1,5; **máxima 22**. Gravedad 7: picar da
+  rapidez y subir la cuesta. Por debajo del crucero el aire te devuelve a
+  él (arrastre 0,6); **por encima frena poco (0,22)**: la rapidez de una
+  picada dura y se cambia por altura al subir (jugar con el planeo).
+- La nariz baja hasta **1,1 rad (~63°)** al picar; sube hasta 0,6. Con la
+  picada a fondo se pasa de 4,5 a más de 16 en 3 s (test).
+- La cámara abre el campo de visión hasta 20° más con la rapidez.
+- W/S inclina, A/D gira (1,4 rad/s) con alabeo.
 - **Aleteo** (Espacio, gasta 1 carga): el empuje llega suave (ataque 8) y
   se apaga solo (decaimiento 1,5). Inercia vertical 4: nada es brusco.
 - **Techo suave**, medido desde lo que hay **debajo** (suelo o agua), no

@@ -17,12 +17,14 @@ class FlightTuning {
     this.stepDownToFall = 0.35,
     this.cruiseSpeed = 4.5,
     this.minAirSpeed = 1.5,
-    this.maxSpeed = 12,
+    this.maxSpeed = 22,
     this.boostAccel = 5,
-    this.gravity = 4,
+    this.gravity = 7,
     this.drag = 0.6,
+    this.momentumDrag = 0.22,
     this.airTurnRate = 1.4,
     this.maxPitch = 0.6,
+    this.maxDivePitch = 1.1,
     this.pitchResponse = 3,
     this.liftDecay = 1.5,
     this.flapAttack = 8,
@@ -55,6 +57,15 @@ class FlightTuning {
   // Aire.
   final double cruiseSpeed, minAirSpeed, maxSpeed, boostAccel;
   final double gravity, drag, airTurnRate, maxPitch, pitchResponse;
+
+  /// Arrastre cuando vas más rápido que el crucero: bajo, para que la
+  /// rapidez ganada en picada dure y se pueda "jugar" con el planeo
+  /// (picar, ganar rapidez, subir con ella).
+  final double momentumDrag;
+
+  /// Cuánto se puede apuntar la nariz hacia abajo (más que hacia arriba):
+  /// picadas de verdad, de ~63°.
+  final double maxDivePitch;
 
   /// Qué tan rápido se desvanece el empuje de un aleteo.
   final double liftDecay;
@@ -205,13 +216,17 @@ class FlightPhysics {
     final up = s.up;
 
     _yaw(s, input.turn * t.airTurnRate * dt);
+    final pitchLimit = input.pitch < 0 ? t.maxDivePitch : t.maxPitch;
     s.pitchAngle +=
-        (input.pitch * t.maxPitch - s.pitchAngle) * _ease(t.pitchResponse, dt);
+        (input.pitch * pitchLimit - s.pitchAngle) * _ease(t.pitchResponse, dt);
 
-    // Subir cuesta rapidez y picar la da; el arrastre vuelve a crucero.
+    // Subir cuesta rapidez y picar la da. Por debajo del crucero el aire
+    // te devuelve a él; por encima frena poco: la rapidez de una picada se
+    // conserva y se puede cambiar por altura.
+    final excess = s.speed - t.cruiseSpeed;
     var accel =
         -t.gravity * math.sin(s.pitchAngle) -
-        t.drag * (s.speed - t.cruiseSpeed);
+        (excess > 0 ? t.momentumDrag : t.drag) * excess;
     if (input.boost && a.canBoost) accel += t.boostAccel;
     s.speed = (s.speed + accel * dt).clamp(t.minAirSpeed, t.maxSpeed);
 

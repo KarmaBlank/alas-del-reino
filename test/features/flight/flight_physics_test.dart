@@ -113,6 +113,27 @@ void main() {
   });
 
   group('en el aire', () {
+    test('picar acelera mucho y la rapidez se conserva al nivelar', () {
+      final p = FlightPhysics(world: FakeWorld(ground: -400));
+      final s = airborne(altitude: 300)..speed = 4.5;
+      run(p, s, const FlightInput(pitch: -1), 3);
+      expect(s.speed, greaterThan(16), reason: 'picada');
+      final fast = s.speed;
+      run(p, s, FlightInput.none, 2);
+      // Planeando recto sigue yendo rápido (no vuelve de golpe a crucero).
+      expect(s.speed, greaterThan(fast * 0.55));
+      expect(s.speed, greaterThan(p.tuning.cruiseSpeed + 4));
+    });
+
+    test('la rapidez de una picada se cambia por altura', () {
+      final p = FlightPhysics(world: FakeWorld(ground: -400));
+      final slow = airborne(altitude: 200)..speed = 4.5;
+      final fast = airborne(altitude: 200)..speed = 20;
+      run(p, slow, const FlightInput(pitch: 1), 2);
+      run(p, fast, const FlightInput(pitch: 1), 2);
+      expect(alt(fast) - alt(slow), greaterThan(8));
+    });
+
     test('el aleteo es suave: la subida crece sin tirones', () {
       final p = FlightPhysics(world: FakeWorld(ground: 0));
       final s = airborne(charges: 1);
