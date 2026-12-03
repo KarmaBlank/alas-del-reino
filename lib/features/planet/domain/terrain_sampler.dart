@@ -87,6 +87,7 @@ class TerrainSampler {
       ..frequency = 1 / 70;
     _knolls = fbm(12, 19, 4);
     _detail = fbm(13, 28, 3);
+    _bands = fbm(14, 90, 3);
   }
 
   final PlanetConfig config;
@@ -104,29 +105,36 @@ class TerrainSampler {
   late final FastNoiseLite _jagged;
   late final FastNoiseLite _knolls;
   late final FastNoiseLite _detail;
+  late final FastNoiseLite _bands;
 
   /// Hasta dónde llega la playa sobre el agua, en unidades del mundo.
   static const beachTop = 0.14;
+
+  /// La forma grande del último [_height] (evita calcularla dos veces).
+  double _lastBroad = 0;
 
   /// Arreglo reutilizable para las curvas (evita crear uno por muestra).
   final _axes = List<double>.filled(ClimateAxis.count, 0);
 
   /// Los ruidos climáticos en la dirección (x, y, z) de la esfera unitaria.
-  Climate climate(double x, double y, double z) {
+  /// Con [shapeOnly] solo calcula lo que decide la altura (temperatura y
+  /// humedad quedan en 0): sirve para medir pendientes más barato.
+  Climate climate(double x, double y, double z, {bool shapeOnly = false}) {
     final r = config.radius;
     final wx = x * r, wy = y * r, wz = z * r;
     // Deformar las coordenadas da costas con bahías y penínsulas.
     final w = _warp.domainWarp3(wx, wy, wz);
     // Los polos son más fríos: casquetes y bosques fríos hacia el norte y
     // el sur, praderas cálidas en el ecuador.
-    final latitude = math.pow(y.abs(), 1.5).toDouble();
+    final latitude = shapeOnly ? 0.0 : math.pow(y.abs(), 1.5).toDouble();
     return Climate(
       continentalness: _continents.getNoise3(w.x, w.y, w.z) * 1.6 - 0.02,
       erosion: _erosion.getNoise3(wx, wy, wz) * 1.7,
       weirdness: _weirdness.getNoise3(wx, wy, wz) * 2.2,
-      temperature:
-          _temperature.getNoise3(wx, wy, wz) * 0.7 + 0.35 - latitude * 0.9,
-      humidity: _humidity.getNoise3(wx, wy, wz) * 1.6,
+      temperature: shapeOnly
+          ? 0
+          : _temperature.getNoise3(wx, wy, wz) * 0.7 + 0.35 - latitude * 0.9,
+      humidity: shapeOnly ? 0 : _humidity.getNoise3(wx, wy, wz) * 1.6,
     );
   }
 
@@ -176,6 +184,7 @@ class TerrainSampler {
     final wx = x * r, wy = y * r, wz = z * r;
     final top = config.maxElevation;
     var h = _broadHeight(c, wx, wy, wz);
+    _lastBroad = h;
     if (h <= 0) return math.max(h, -top);
 
     // Relieve a escala del viajero, apagado en la costa (sin islotes). En
@@ -216,17 +225,63 @@ class TerrainSampler {
     return config.radius + (e > 0 ? e : 0) * config.maxElevation;
   }
 
+  /// Distancia (unidades del mundo) para medir la pendiente.
+  static const _slopeStep = 4.0;
+
+  /// Pendiente de la forma grande del terreno (tangente: 1 = 45°), medida
+  /// con dos vecinos a [_slopeStep]. Usa la forma grande (cordilleras,
+  /// riscos, mesetas) y no las lomas: es lo que hace las paredes, y es
+  /// más barata. No depende del nivel de detalle de la malla: el color es
+  /// el mismo de cerca y de lejos.
+  double _slope(double x, double y, double z, double h) {
+    // Dos direcciones tangentes cualquiera a la esfera en (x, y, z).
+    var ax = 0.0, ay = 1.0, az = 0.0;
+    if (y.abs() > 0.9) {
+      ax = 1;
+      ay = 0;
+    }
+    var t1x = ay * z - az * y, t1y = az * x - ax * z, t1z = ax * y - ay * x;
+    final l1 = math.sqrt(t1x * t1x + t1y * t1y + t1z * t1z);
+    t1x /= l1;
+    t1y /= l1;
+    t1z /= l1;
+    final t2x = y * t1z - z * t1y,
+        t2y = z * t1x - x * t1z,
+        t2z = x * t1y - y * t1x;
+    final d = _slopeStep / config.radius;
+    double at(double px, double py, double pz) {
+      final len = math.sqrt(px * px + py * py + pz * pz);
+      final nx = px / len, ny = py / len, nz = pz / len;
+      final r = config.radius;
+      return _broadHeight(
+        climate(nx, ny, nz, shapeOnly: true),
+        nx * r,
+        ny * r,
+        nz * r,
+      );
+    }
+
+    final h1 = at(x + t1x * d, y + t1y * d, z + t1z * d);
+    final h2 = at(x + t2x * d, y + t2y * d, z + t2z * d);
+    final g1 = (h1 - h) / _slopeStep, g2 = (h2 - h) / _slopeStep;
+    return math.sqrt(g1 * g1 + g2 * g2);
+  }
+
   TerrainSample sample(double x, double y, double z) {
     final c = climate(x, y, z);
     final h = _height(c, x, y, z);
+    final broad = _lastBroad;
     final r = config.radius;
     final grain = _detail.getNoise3(x * r, y * r, z * r);
     final humidity = c.humidity.clamp(-1.0, 1.0);
+    // La altura que "siente" el bioma se mueve con un ruido: así la línea
+    // de nieve y los bordes entre biomas no salen como franjas rectas.
+    final felt = math.max(h, 0) + _bands.getNoise3(x * r, y * r, z * r) * 14;
     final land = BiomeTable.pick(
       // Más frío cuanto más alto: cumbres nevadas.
-      c.temperature - math.max(h, 0) * 0.013,
+      c.temperature - math.max(felt, 0) * 0.013,
       humidity,
-      math.max(h, 0),
+      math.max(felt, 0),
     );
 
     final Biome biome;
@@ -254,6 +309,12 @@ class TerrainSampler {
           _smoothstep(0.12, 0.0, c.continentalness) *
           _smoothstep(1, 4, h);
       color = color.lerp(BiomePalette.cliffs, cliff);
+      // Lo empinado es roca desnuda (desde ~30°, del todo a ~45°): en las
+      // paredes de las montañas no crece pasto ni se queda la nieve.
+      if (broad > 3) {
+        final steep = _smoothstep(0.55, 1.0, _slope(x, y, z, broad));
+        color = color.lerp(BiomePalette.rock, steep);
+      }
       color = BiomePalette.beach.lerp(
         color,
         _smoothstep(beachTop * 0.4, beachTop, h),

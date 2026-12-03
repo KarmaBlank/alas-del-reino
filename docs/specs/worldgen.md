@@ -70,7 +70,7 @@ valles con río, meseta seca, pantano bajo. La tabla se amplía después.
 ## 6. Rendimiento
 
 La generación corre en isolates. Una muestra completa (altura, bioma y
-color) ≤ 15 µs (medido: ~3 µs, test en `worldgen_test.dart`); un parche de
+color) ≤ 15 µs (medido: ~11 µs con la pendiente, test en `worldgen_test.dart`); un parche de
 voxels ≤ 100 ms (`terrain_voxels.md` §7). Las curvas se evalúan directo:
 son baratas y así se editan sin pasos extra.
 
@@ -91,6 +91,11 @@ de hasta 25 en las crestas. Pendientes medias en cordillera ~30°.
 - **Ríos**: en los ceros de la rareza, un cauce en "V" que baja a −0,84 u
   (bajo el mar, así que se llena de agua quieta). Más anchos cerca de la
   costa. Donde el ruido de lluvia es bajo queda un valle seco.
+- **Roca en lo empinado**: la pendiente de la forma grande (medida a 4 u,
+  igual de cerca y de lejos) pinta roca desde ~30° y del todo a ~45°.
+- **Bordes irregulares**: la altura que "siente" el bioma se mueve ±14 u
+  con un ruido de 90 u, para que la nieve y los biomas no salgan en
+  franjas horizontales.
 - **Islas**: en mar medio, un ruido de 320 u levanta montes.
 - **Lagos**: solo en llanuras gastadas, hundidos bajo el nivel del mar.
 - **Biomas**: elegidos por cercanía en (temperatura, humedad, altura) con

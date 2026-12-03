@@ -119,7 +119,7 @@ abstract final class BiomeTable {
 
   /// Cuántas unidades de altura equivalen a un paso de temperatura o
   /// humedad (más chico: la altura pesa más).
-  static const _altitudeScale = 25.0;
+  static const _altitudeScale = 35.0;
 
   /// Qué tan suave es el paso de un bioma a otro (más grande, más mezcla).
   static const _softness = 0.13;
