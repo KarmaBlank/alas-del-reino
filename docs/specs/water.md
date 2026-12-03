@@ -72,6 +72,9 @@ usan **igual** la física (`PlanetFlightWorld.surfaceRadius`) y el shader
     como puntitos).
 - **Picado fino**: 3 ondas cortas (5,3 / 3,7 / 2,6 de largo, alturas
   0,045 / 0,03 / 0,02) para que el agua se mueva de cerca.
+- **Transparencia**: el fondo se ve por el largo del rayo, pero además se
+  apaga con la profundidad (×e^(−0,12·prof.)) y con la distancia (60–220 u),
+  para que los montes hundidos no se vean como manchas.
 - **Fondo**: arena clara en lo bajo y verde azulado en lo hondo, para que
   el agua se vea cristalina y no gris.
 

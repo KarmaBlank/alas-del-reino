@@ -21,7 +21,7 @@ class FlightTuning {
     this.boostAccel = 5,
     this.gravity = 7,
     this.drag = 0.6,
-    this.momentumDrag = 0.22,
+    this.momentumDrag = 0.08,
     this.airTurnRate = 1.4,
     this.maxPitch = 0.6,
     this.maxDivePitch = 1.1,

@@ -244,6 +244,10 @@ fragment {
                            material_params.deep_color, deep) * light;
     // Cuánto del fondo se ve: agua clara, se pierde con el largo del rayo.
     float see = exp(-ray * material_params.clarity * 0.25);
+    // Lo hondo y lo lejano no se transparenta: los montes hundidos y las
+    // islas bajo el agua se veían como manchas que distraían. La orilla
+    // (poca profundidad, cerca) sigue cristalina.
+    see *= exp(-vertical * 0.12) * (1.0 - smoothstep(60.0, 220.0, dist));
     vec3 below = mix(water_color, GetSceneColor(shift) *
                      mix(vec3(1.0), vec3(0.88, 1.0, 0.98), 0.5),
                      see);
