@@ -81,9 +81,14 @@ warp* de 260), erosión 1300, rareza 900, temperatura 2200, humedad 1500,
 islas 320, ríos ("lluvia") 1400, lagos 140, colinas 110, riscos 70, lomas
 19, grano de color 28.
 
+Las curvas de `WorldShape` están en **unidades del mundo**: mar hondo −25,
+plataforma −1,4, costa 0,3–12 (acantilados), llanuras 1–3, colinas hasta
+14, mesetas 25, sierras hasta 55 y **cordilleras hasta 120**, más riscos
+de hasta 25 en las crestas. Pendientes medias en cordillera ~30°.
+
 - **Temperatura**: ruido + calor del ecuador − frío de los polos (casquetes
-  de nieve) − altura × 0,85 (cumbres nevadas).
-- **Ríos**: en los ceros de la rareza, un cauce en "V" que baja a −0,03
+  de nieve) − 0,013 por unidad de altura (nieve desde ~70 en el ecuador).
+- **Ríos**: en los ceros de la rareza, un cauce en "V" que baja a −0,84 u
   (bajo el mar, así que se llena de agua quieta). Más anchos cerca de la
   costa. Donde el ruido de lluvia es bajo queda un valle seco.
 - **Islas**: en mar medio, un ruido de 320 u levanta montes.

@@ -53,8 +53,8 @@ class LinearColor {
 
 /// Paleta de fantasía clásica: prados verdes, bosques oscuros, playas claras.
 abstract final class BiomePalette {
-  static const deepSea = LinearColor(0.28, 0.27, 0.19);
-  static const shallowSea = LinearColor(0.58, 0.50, 0.30);
+  static const deepSea = LinearColor(0.14, 0.27, 0.27);
+  static const shallowSea = LinearColor(0.74, 0.66, 0.44);
   static const beach = LinearColor(0.72, 0.61, 0.30);
   static const meadow = LinearColor(0.15, 0.39, 0.065);
   static const lushMeadow = LinearColor(0.07, 0.28, 0.045);

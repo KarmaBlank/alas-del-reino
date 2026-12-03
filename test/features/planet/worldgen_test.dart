@@ -83,8 +83,10 @@ void main() {
       final heights = [
         for (final d in points) sampler.elevation(d.x, d.y, d.z),
       ].where((e) => e > 0).toList()..sort();
-      final high = heights.where((e) => e > 0.6).length / heights.length;
-      final low = heights.where((e) => e < 0.15).length / heights.length;
+      // En unidades del mundo: cordilleras de más de 70, llanuras de < 6.
+      final top = config.maxElevation;
+      final high = heights.where((e) => e * top > 70).length / heights.length;
+      final low = heights.where((e) => e * top < 6).length / heights.length;
       expect(high, inExclusiveRange(0.02, 0.3), reason: 'montañas');
       expect(low, greaterThan(0.3), reason: 'llanuras');
     });

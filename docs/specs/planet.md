@@ -18,7 +18,7 @@ apunta al centro: se le puede dar la vuelta volando.
 |---|---|---|
 | `seed` | entero | Todo el planeta sale de aquí (determinista). |
 | `radius` | 2500 | Nivel del mar. El viajero mide ~0,2. |
-| `maxElevation` | 28 | Altura máxima sobre (y profundidad bajo) el mar. |
+| `maxElevation` | 150 | Altura máxima sobre (y profundidad bajo) el mar. Las cordilleras llegan a ~120 (unas 600 veces el viajero) y pasan las nubes. |
 | `patchResolution` | 32 | Celdas por arista de cada parche de terreno. |
 | `maxLevel` | 8 | Subdivisiones del árbol: parche fino ~15 u, celda ~0,5 u. |
 

@@ -28,7 +28,9 @@ hasta volar libremente. Los límites son suaves (nada de muros invisibles).
 - W/S inclina (hasta 0,6 rad), A/D gira (1,4 rad/s) con alabeo.
 - **Aleteo** (Espacio, gasta 1 carga): el empuje llega suave (ataque 8) y
   se apaga solo (decaimiento 1,5). Inercia vertical 4: nada es brusco.
-- **Techo suave**: en la banda de 6 unidades bajo el techo, aleteos y
+- **Techo suave**, medido desde lo que hay **debajo** (suelo o agua), no
+  desde el mar: con montañas de 120 se puede aletear en cualquier ladera.
+  En la banda de 6 unidades bajo el techo, aleteos y
   corrientes rinden menos; sobre el techo, se hunde 1,5/s. En el techo el
   aleteo no gasta carga.
 - Cargas: se recargan en el suelo (2,5/s), en corrientes ascendentes

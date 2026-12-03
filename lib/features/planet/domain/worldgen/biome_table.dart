@@ -21,7 +21,7 @@ class BiomePoint {
   /// Humedad en [-1, 1].
   final double humidity;
 
-  /// Altura normalizada (0 = mar, 1 = lo más alto).
+  /// Altura sobre el mar, en unidades del mundo.
   final double altitude;
 }
 
@@ -43,35 +43,35 @@ abstract final class BiomeTable {
       BiomePalette.meadow,
       temperature: 0.1,
       humidity: 0,
-      altitude: 0.08,
+      altitude: 2,
     ),
     BiomePoint(
       Biome.meadow,
       BiomePalette.lushMeadow,
       temperature: 0.05,
       humidity: 0.32,
-      altitude: 0.08,
+      altitude: 2,
     ),
     BiomePoint(
       Biome.dryGrass,
       BiomePalette.dryGrass,
       temperature: 0.45,
       humidity: -0.35,
-      altitude: 0.08,
+      altitude: 2,
     ),
     BiomePoint(
       Biome.plateau,
       BiomePalette.plateau,
       temperature: 0.4,
       humidity: -0.5,
-      altitude: 0.3,
+      altitude: 25,
     ),
     BiomePoint(
       Biome.forest,
       BiomePalette.forest,
       temperature: 0.15,
       humidity: 0.55,
-      altitude: 0.12,
+      altitude: 4,
     ),
     BiomePoint(
       Biome.swamp,
@@ -85,40 +85,41 @@ abstract final class BiomeTable {
       BiomePalette.coldForest,
       temperature: -0.4,
       humidity: 0.35,
-      altitude: 0.2,
+      altitude: 10,
     ),
     BiomePoint(
       Biome.tundra,
       BiomePalette.tundra,
       temperature: -0.5,
       humidity: -0.3,
-      altitude: 0.15,
+      altitude: 8,
     ),
     BiomePoint(
       Biome.hills,
       BiomePalette.hills,
       temperature: 0.05,
       humidity: 0,
-      altitude: 0.42,
+      altitude: 25,
     ),
     BiomePoint(
       Biome.rock,
       BiomePalette.rock,
       temperature: -0.1,
       humidity: 0,
-      altitude: 0.68,
+      altitude: 70,
     ),
     BiomePoint(
       Biome.snow,
       BiomePalette.snow,
       temperature: -0.95,
       humidity: 0,
-      altitude: 0.6,
+      altitude: 85,
     ),
   ];
 
-  /// Cuánto pesa la altura frente a temperatura y humedad.
-  static const _altitudeWeight = 2.2;
+  /// Cuántas unidades de altura equivalen a un paso de temperatura o
+  /// humedad (más chico: la altura pesa más).
+  static const _altitudeScale = 25.0;
 
   /// Qué tan suave es el paso de un bioma a otro (más grande, más mezcla).
   static const _softness = 0.13;
@@ -130,7 +131,7 @@ abstract final class BiomeTable {
       final p = land[i];
       final dt = temperature - p.temperature;
       final dh = humidity - p.humidity;
-      final da = (altitude - p.altitude) * _altitudeWeight;
+      final da = (altitude - p.altitude) / _altitudeScale;
       d2[i] = dt * dt + dh * dh + da * da;
       if (d2[i] < d2[nearest]) nearest = i;
     }

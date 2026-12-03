@@ -105,8 +105,8 @@ class TerrainSampler {
   late final FastNoiseLite _knolls;
   late final FastNoiseLite _detail;
 
-  /// Umbral superior de la playa (en elevación normalizada).
-  static const beachTop = 0.005;
+  /// Hasta dónde llega la playa sobre el agua, en unidades del mundo.
+  static const beachTop = 0.14;
 
   /// Arreglo reutilizable para las curvas (evita crear uno por muestra).
   final _axes = List<double>.filled(ClimateAxis.count, 0);
@@ -131,18 +131,18 @@ class TerrainSampler {
   }
 
   /// La forma grande del terreno (continentes, cordilleras, islas), sin
-  /// lomas, ríos ni lagos. Sirve para saber si un punto es mar abierto o
-  /// agua encerrada entre tierras.
-  double _broadElevation(Climate c, double wx, double wy, double wz) {
+  /// lomas, ríos ni lagos, en unidades del mundo. Sirve para saber si un
+  /// punto es mar abierto o agua encerrada entre tierras.
+  double _broadHeight(Climate c, double wx, double wy, double wz) {
     _axes[ClimateAxis.continentalness] = c.continentalness;
     _axes[ClimateAxis.erosion] = c.erosion;
     _axes[ClimateAxis.peaksValleys] = c.peaksValleys;
-    var e = WorldShape.offset.at(_axes);
+    var h = WorldShape.offset.at(_axes);
 
     // Riscos en las crestas de las cordilleras.
     final jag = WorldShape.jaggedness.at(_axes);
     if (jag > 0) {
-      e += (_jagged.getNoise3(wx, wy, wz) + 1) * 0.5 * jag;
+      h += (_jagged.getNoise3(wx, wy, wz) + 1) * 0.5 * jag;
     }
 
     // Islas: en mar medio, algunos montes asoman sobre el agua.
@@ -151,9 +151,9 @@ class TerrainSampler {
         _smoothstep(-0.75, -0.45, c.continentalness);
     if (sea > 0) {
       final n = _islands.getNoise3(wx, wy, wz);
-      e += _smoothstep(0.18, 0.5, n) * sea * 0.5;
+      h += _smoothstep(0.18, 0.5, n) * sea * 20;
     }
-    return e.clamp(-1.0, 1.0);
+    return h;
   }
 
   /// Cuánto oleaje del mar llega a este punto, de 0 a 1. Mar abierto: 1.
@@ -161,25 +161,29 @@ class TerrainSampler {
   /// del mar el oleaje se va apagando, como en el agua baja de verdad.
   double swell(double x, double y, double z) {
     final r = config.radius;
-    final broad = _broadElevation(climate(x, y, z), x * r, y * r, z * r);
-    return 1 - _smoothstep(-0.08, -0.005, broad);
+    final broad = _broadHeight(climate(x, y, z), x * r, y * r, z * r);
+    return 1 - _smoothstep(-2.2, -0.14, broad);
   }
 
-  /// Altura normalizada en el punto (x, y, z) de la esfera unitaria.
+  /// Altura normalizada en el punto (x, y, z) de la esfera unitaria: 1 es
+  /// [PlanetConfig.maxElevation] sobre el mar.
   double elevation(double x, double y, double z) =>
-      _elevation(climate(x, y, z), x, y, z);
+      _height(climate(x, y, z), x, y, z) / config.maxElevation;
 
-  double _elevation(Climate c, double x, double y, double z) {
+  /// Altura sobre el nivel del mar, en unidades del mundo.
+  double _height(Climate c, double x, double y, double z) {
     final r = config.radius;
     final wx = x * r, wy = y * r, wz = z * r;
-    var e = _broadElevation(c, wx, wy, wz);
-    if (e <= 0) return e;
+    final top = config.maxElevation;
+    var h = _broadHeight(c, wx, wy, wz);
+    if (h <= 0) return math.max(h, -top);
 
-    // Relieve a escala del viajero, apagado en la costa (sin islotes).
-    final coast = _smoothstep(0.0, 0.03, e);
+    // Relieve a escala del viajero, apagado en la costa (sin islotes). En
+    // terreno abrupto, más.
+    final coast = _smoothstep(0.0, 0.84, h);
     final rugged = 1 - _smoothstep(0.1, 0.55, c.erosion);
-    e += _hills.getNoise3(wx, wy, wz) * 0.05 * coast * (0.3 + 0.7 * rugged);
-    e += _knolls.getNoise3(wx, wy, wz) * 0.035 * coast;
+    h += _hills.getNoise3(wx, wy, wz) * coast * (1.0 + 3.0 * rugged);
+    h += _knolls.getNoise3(wx, wy, wz) * 1.0 * coast;
 
     // Ríos por el fondo de los valles (ceros de la rareza), a nivel del
     // mar. Solo donde "llueve" lo bastante; si no, queda un valle seco.
@@ -188,21 +192,21 @@ class TerrainSampler {
       // Más anchos cuanto más cerca del mar.
       final width =
           0.024 + 0.024 * (1 - _smoothstep(0.0, 0.5, c.continentalness));
-      final bank = -0.03 + math.max(0.0, c.weirdness.abs() - width) * 1.3;
-      final riverBed = bank + (1 - flow) * 2;
-      if (riverBed < e) e = riverBed;
+      final bank = -0.84 + math.max(0.0, c.weirdness.abs() - width) * 36;
+      final riverBed = bank + (1 - flow) * 400;
+      if (riverBed < h) h = riverBed;
     }
 
     // Lagos en las llanuras: hunden algunos bajos bajo el nivel del mar.
-    if (e > 0 && e < 0.3) {
+    if (h > 0 && h < 8.4) {
       // Solo en tierras llanas y gastadas.
       final carve =
           _smoothstep(0.55, 0.72, _lakes.getNoise3(wx, wy, wz)) *
           _smoothstep(0.0, 0.4, c.erosion);
-      final fade = 1 - e / 0.3;
-      e = _lerp(e, -0.04, carve * fade);
+      final fade = 1 - h / 8.4;
+      h = _lerp(h, -1.1, carve * fade);
     }
-    return math.min(e, 1.0);
+    return math.min(h, top);
   }
 
   /// Distancia del centro a lo primero sólido en esa dirección: el suelo,
@@ -214,33 +218,33 @@ class TerrainSampler {
 
   TerrainSample sample(double x, double y, double z) {
     final c = climate(x, y, z);
-    final e = _elevation(c, x, y, z);
+    final h = _height(c, x, y, z);
     final r = config.radius;
     final grain = _detail.getNoise3(x * r, y * r, z * r);
     final humidity = c.humidity.clamp(-1.0, 1.0);
     final land = BiomeTable.pick(
       // Más frío cuanto más alto: cumbres nevadas.
-      c.temperature - math.max(e, 0) * 0.85,
+      c.temperature - math.max(h, 0) * 0.013,
       humidity,
-      math.max(e, 0),
+      math.max(h, 0),
     );
 
     final Biome biome;
     LinearColor color;
-    if (e < -0.25) {
+    if (h < -7) {
       biome = Biome.deepSea;
-    } else if (e < 0) {
+    } else if (h < 0) {
       biome = Biome.shallowSea;
-    } else if (e < beachTop) {
+    } else if (h < beachTop) {
       biome = Biome.beach;
     } else {
       biome = land.biome;
     }
 
-    if (e < 0) {
+    if (h < 0) {
       color = BiomePalette.shallowSea.lerp(
         BiomePalette.deepSea,
-        _smoothstep(0, 0.4, -e),
+        _smoothstep(0, 11, -h),
       );
     } else {
       color = land.color;
@@ -248,15 +252,15 @@ class TerrainSampler {
       final cliff =
           _smoothstep(-0.25, -0.55, c.erosion) *
           _smoothstep(0.12, 0.0, c.continentalness) *
-          _smoothstep(0.03, 0.08, e);
+          _smoothstep(1, 4, h);
       color = color.lerp(BiomePalette.cliffs, cliff);
       color = BiomePalette.beach.lerp(
         color,
-        _smoothstep(beachTop * 0.4, beachTop, e),
+        _smoothstep(beachTop * 0.4, beachTop, h),
       );
     }
     return TerrainSample(
-      elevation: e,
+      elevation: h / config.maxElevation,
       moisture: (humidity + 1) * 0.5,
       biome: biome,
       color: color.scale(1 + grain * 0.12),

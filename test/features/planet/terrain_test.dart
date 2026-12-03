@@ -176,7 +176,8 @@ void main() {
       final e = sampler.elevation(d.x, d.y, d.z);
       if (e > 0) continue;
       final s = sampler.swell(d.x, d.y, d.z);
-      if (e < -0.3 && sea.length < 40) sea.add(d);
+      // Mar hondo: más de 8 unidades bajo el agua.
+      if (e * config.maxElevation < -8 && sea.length < 40) sea.add(d);
       // Un lago es agua hundida en tierra firme: su forma grande es tierra.
       if (s == 0 && lakes.length < 10) lakes.add(d);
     }

@@ -143,9 +143,9 @@ fragment {
     grad *= swell_amount;
     // Solo tres ondas suaves de detalle, largas y bajitas: el agua se ve
     // limpia y lisa (estilo dibujado), no cuadriculada por mil ondas finas.
-    AddChop(p, normalize(vec3(0.3, 0.9, -0.2)), 5.3, 0.035, 1.9, 0.0, dist, grad);
-    AddChop(p, normalize(vec3(-0.7, 0.1, 0.7)), 3.7, 0.022, 2.3, 1.3, dist, grad);
-    AddChop(p, normalize(vec3(0.5, -0.6, -0.6)), 2.6, 0.013, 2.8, 2.9, dist, grad);
+    AddChop(p, normalize(vec3(0.3, 0.9, -0.2)), 5.3, 0.045, 2.2, 0.0, dist, grad);
+    AddChop(p, normalize(vec3(-0.7, 0.1, 0.7)), 3.7, 0.03, 2.7, 1.3, dist, grad);
+    AddChop(p, normalize(vec3(0.5, -0.6, -0.6)), 2.6, 0.02, 3.3, 2.9, dist, grad);
     return normalize(up - (grad - up * dot(grad, up)));
   }
 
@@ -283,12 +283,14 @@ fragment {
     // blancas que se deshacen y se mueven con el agua.
     float crest_h = SwellHeight(wp);
     // De lejos se apagan: si no, desde la órbita salen como puntitos.
-    float whitecap = smoothstep(0.42, 0.7, crest_h) *
+    // Solo en la puntita de las olas más altas, y rota en manchas chicas
+    // que se mueven rápido (antes salían parches demasiado grandes).
+    float whitecap = smoothstep(0.55, 0.78, crest_h) *
         (1.0 - smoothstep(120.0, 300.0, dist));
-    float breakup2 = 0.5 + 0.5 * sin(dot(wp, vec3(1.3, 0.7, -1.1)) +
-        material_params.time * 0.9) * sin(dot(wp, vec3(-0.8, 1.5, 0.6)) -
-        material_params.time * 0.7);
-    float caps = whitecap * smoothstep(0.45, 0.6, breakup2 + whitecap * 0.3);
+    float breakup2 = 0.5 + 0.5 * sin(dot(wp, vec3(3.9, 2.1, -3.3)) +
+        material_params.time * 2.2) * sin(dot(wp, vec3(-2.4, 4.5, 1.8)) -
+        material_params.time * 1.8);
+    float caps = whitecap * smoothstep(0.55, 0.7, breakup2 + whitecap * 0.2);
     foam = max(foam, caps * 0.8);
 
     vec3 color = (below + sss) * (1.0 - fresnel) + reflection + vec3(glint);

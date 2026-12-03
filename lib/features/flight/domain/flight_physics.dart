@@ -137,8 +137,13 @@ class FlightPhysics {
     s.charges = s.charges.clamp(0.0, abilities.flapCharges.toDouble());
   }
 
-  /// Altura sobre el nivel del mar.
-  double altitudeOf(FlightState s) => s.position.length - world.seaRadius;
+  /// Altura sobre lo que hay debajo (suelo o agua). El techo de las alas
+  /// se mide desde aquí: con montañas de más de 100 unidades, un techo
+  /// medido desde el mar no dejaría ni aletear en una ladera.
+  double altitudeOf(FlightState s) {
+    final r = s.position.length;
+    return r - world.surfaceRadius(s.position / r);
+  }
 
   /// 1 lejos del techo, 0 en el techo: cuánto rinden los aleteos y el aire.
   double ceilingFactor(FlightState s) =>

@@ -67,7 +67,13 @@ usan **igual** la física (`PlanetFlightWorld.surfaceRadius`) y el shader
 - **Espuma** dibujada, de bordes limpios:
   - una línea pegada a la arena;
   - líneas que llegan a la orilla y se deshacen;
-  - manchas en las crestas altas del mar abierto.
+  - manchas chicas y rápidas solo en la puntita de las crestas más altas
+    del mar abierto; se apagan a más de 120–300 u (desde la órbita salían
+    como puntitos).
+- **Picado fino**: 3 ondas cortas (5,3 / 3,7 / 2,6 de largo, alturas
+  0,045 / 0,03 / 0,02) para que el agua se mueva de cerca.
+- **Fondo**: arena clara en lo bajo y verde azulado en lo hondo, para que
+  el agua se vea cristalina y no gris.
 
 ## 6. Bucear (`MotionMode.diving`)
 
