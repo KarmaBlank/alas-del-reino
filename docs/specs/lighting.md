@@ -62,8 +62,17 @@ lo lejos.
   2048. El cielo rellena con intensidad 0,6 (si no, la luz queda plana).
 - **Imagen**: ACES, exposición 0,62 (más alta quemaba el pasto a un verde
   blanquecino), saturación 1,2, contraste 1,12, bloom suave, viñeta.
-- **Neblina**: casi nada en el aire (0,00045, color del horizonte: lo
+- **Neblina**: poca en el aire (0,0009, color del horizonte: lo
   lejano se pierde en azul). Dentro de una nube, un velo blanco suave.
+- **Carácter del estilo**:
+  - Sombras de color: en el terreno, el lado sin sol se rellena con el
+    azul del cielo (35 % del albedo); nunca gris ni negro.
+  - Borde de luz en los contornos (fresnel⁴, color del horizonte, más
+    fuerte del lado del sol).
+  - Sol dorado aun a mediodía; bloom suave (umbral 0,9, 0,32).
+  - Perspectiva aérea: neblina azul 0,0009 (a 1000 u, ~60 %).
+  - Color "pintado": el grano del terreno mueve el tono entre cálido y
+    frío, no solo el brillo.
 - **Terreno**: material facetado con brillo especular 0,15 (pasto y roca
   casi no brillan; con más, de canto reflejaba el cielo como un velo).
 

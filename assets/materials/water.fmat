@@ -41,6 +41,15 @@ material {
     { type: float, name: daylight, default: 1.0 },
     { type: float, name: refraction_strength, default: 1.2 },
     { type: float, name: reflection_distortion, default: 0.6 },
+    // Las nubes en el reflejo (mismos valores que `clouds.fmat`).
+    // x: radio de la base, y: radio de la cima, z: radio del mar, w: cobertura.
+    { type: vec4, name: cloud_shell, default: [2550, 2670, 2500, 0.45] },
+    { type: float, name: cloud_scale, default: 220 },
+    { type: vec3, name: cloud_wind, default: [1.0, 0.0, 0.35] },
+    { type: vec3, name: cloud_seed, default: [0, 0, 0] },
+    // Color de la nube al sol y en su sombra (según la hora).
+    { type: vec3, name: cloud_lit, default: [1.0, 1.0, 1.0] },
+    { type: vec3, name: cloud_shade, default: [0.45, 0.5, 0.6] },
   ],
   // Cuánto oleaje del mar llega a cada vértice (1 mar abierto, 0 lago).
   attributes: [
@@ -194,6 +203,52 @@ fragment {
     return vec4(texture(planar_reflection, uv).rgb, inside);
   }
 
+  // --- Ruido idéntico a CloudField / clouds.fmat ------------------------
+  highp float CloudHash(highp vec3 p) {
+    p = fract(p * 0.1031);
+    p += dot(p, p.zyx + 31.32);
+    return fract((p.x + p.y) * p.z);
+  }
+
+  highp float CloudNoise(highp vec3 p) {
+    highp vec3 i = floor(p);
+    highp vec3 f = p - i;
+    f = f * f * (3.0 - 2.0 * f);
+    float x00 = mix(CloudHash(i), CloudHash(i + vec3(1, 0, 0)), f.x);
+    float x10 = mix(CloudHash(i + vec3(0, 1, 0)), CloudHash(i + vec3(1, 1, 0)), f.x);
+    float x01 = mix(CloudHash(i + vec3(0, 0, 1)), CloudHash(i + vec3(1, 0, 1)), f.x);
+    float x11 = mix(CloudHash(i + vec3(0, 1, 1)), CloudHash(i + vec3(1, 1, 1)), f.x);
+    return mix(mix(x00, x10, f.y), mix(x01, x11, f.y), f.z);
+  }
+
+  // Las nubes que se ven en el agua: el espejo de la escena no las
+  // captura (van pegadas a la cámara), así que se sigue el rayo reflejado
+  // hasta la mitad de la capa y se pregunta si ahí hay una mancha de nube.
+  // Devuelve (color, cuánta nube).
+  vec4 CloudReflection(highp vec3 p, vec3 rd, vec3 up) {
+    float rise = dot(rd, up);
+    if (rise <= 0.02) return vec4(0.0);
+    highp float mid = mix(material_params.cloud_shell.x,
+                          material_params.cloud_shell.y, 0.35);
+    highp float rp = length(p);
+    highp float b = dot(p, rd);
+    highp float c = (rp - mid) * (rp + mid);
+    highp float t = -b + sqrt(max(b * b - c, 0.0));
+    highp vec3 q = p + rd * t + material_params.cloud_wind * material_params.time +
+        material_params.cloud_seed;
+    highp vec3 s = q / material_params.cloud_scale;
+    float n = CloudNoise(s) * 0.65 + CloudNoise(s * 2.03 + vec3(17.1)) * 0.35;
+    float cov = material_params.cloud_shell.w;
+    float spot = smoothstep(1.0 - cov, 1.0 - cov + 0.2, n);
+    // Solo el corazón de la mancha es nube de verdad; lejos se pierde en
+    // el horizonte y cerca del horizonte manda el espejo (montañas).
+    float amount = smoothstep(0.25, 0.65, spot) *
+        smoothstep(0.03, 0.22, rise) * (1.0 - smoothstep(500.0, 1300.0, t));
+    vec3 color = mix(material_params.cloud_shade, material_params.cloud_lit,
+                     0.35 + 0.5 * spot);
+    return vec4(color, amount);
+  }
+
   highp vec4 Composite(MaterialInputs material, LightingResult r) {
     vec3 n = material.normal;
     highp float dist = length(v_viewvector);
@@ -260,6 +315,8 @@ fragment {
     // El espejo (orillas, el viajero, el cielo); si se sale de la captura,
     // el cielo del entorno.
     vec3 reflection = mix(r.indirect_specular, planar.rgb * fresnel, planar.a);
+    vec4 clouds = CloudReflection(GetWorldPosition(), reflect(-v, n), up);
+    reflection = mix(reflection, clouds.rgb * fresnel, clouds.a * 0.85);
 
     // Brillo del sol en las olas: un reflejo fino y fuerte, más un halo
     // ancho y suave alrededor (lo que hace que el agua se vea mojada).

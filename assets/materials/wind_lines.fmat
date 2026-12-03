@@ -1,0 +1,54 @@
+// Líneas de viento: rayitas finas que pasan junto a la cámara cuando vas
+// rápido (sensación de velocidad, `docs/specs/flight.md`).
+//
+// La malla es fija y va pegada a la cámara: cada rayita son 4 vértices en
+// el mismo punto, y el shader la estira y la corre hacia atrás. Así no hay
+// que reconstruir nada cada cuadro.
+//
+// Color de vértice: r = fase propia (0..1), g = 0 punta / 1 cola,
+// b = −1 / +1 lado del ancho.
+material {
+  name: "WindLines",
+  shading_model: unlit,
+  blending: alpha,
+  culling: none,
+  depth_write: false,
+  parameters: [
+    { type: float, name: time, default: 0 },
+    // 0 nada (rapidez de crucero), 1 a toda velocidad.
+    { type: float, name: strength, default: 0 },
+    // Hacia dónde corre el aire (hacia atrás de la cámara) y el ancho, en
+    // el mundo.
+    { type: vec3, name: flow, default: [0, 0, -1] },
+    { type: vec3, name: side, default: [1, 0, 0] },
+  ],
+  varyings: [
+    { type: float, name: line_alpha },
+  ],
+}
+
+vertex {
+  void Vertex(inout VertexInputs vertex) {
+    float seed = vertex.color.r;
+    float tail = vertex.color.g;
+    float lateral = vertex.color.b;
+    float s = material_params.strength;
+    // Recorre 14 u (de adelante a detrás de la cámara); más rápido cuanto
+    // más rápido vas.
+    float phase = fract(seed * 7.13 + material_params.time * (0.9 + 1.6 * s) +
+                        seed);
+    float travel = phase * 14.0;
+    float len = 0.4 + 1.8 * s;
+    vertex.world_position += material_params.flow * (travel + tail * len) +
+        material_params.side * lateral * 0.0045;
+    // Aparecen y se van suaves; la cola se desvanece.
+    float fade = smoothstep(0.0, 0.15, phase) * (1.0 - smoothstep(0.75, 1.0, phase));
+    line_alpha = s * fade * (1.0 - tail) * (0.35 + 0.65 * fract(seed * 13.7));
+  }
+}
+
+fragment {
+  void Surface(inout MaterialInputs material) {
+    material.base_color = vec4(vec3(1.0, 1.0, 0.98), line_alpha * 0.55);
+  }
+}

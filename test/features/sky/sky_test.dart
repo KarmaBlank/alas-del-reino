@@ -24,7 +24,7 @@ void main() {
       for (var i = 0; i < 200; i++) {
         final d = randomDir();
         expect(field.density(d * (2500 + 20), 0), 0);
-        expect(field.density(d * (2500 + 170), 0), 0);
+        expect(field.density(d * (2500 + 185), 0), 0);
       }
     });
 

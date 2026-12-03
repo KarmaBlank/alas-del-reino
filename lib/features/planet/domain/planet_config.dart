@@ -5,7 +5,7 @@ class PlanetConfig {
   const PlanetConfig({
     required this.seed,
     this.radius = 2500,
-    this.maxElevation = 150,
+    this.maxElevation = 200,
     this.patchResolution = 32,
     this.maxLevel = 8,
   });

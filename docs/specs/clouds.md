@@ -73,7 +73,7 @@ Ghibli / Breath of the Wild / Europa.
 - **Dibujo**: `assets/materials/clouds.fmat` sobre una esfera de radio 3
   pegada a la cámara, en su propia capa (el espejo del agua no la ve).
   Cada píxel recorre su rayo por la capa (cáscara entre mar + 50 y
-  mar + 150), cortado por la profundidad de la escena y por la esfera del
+  mar + 170), cortado por la profundidad de la escena y por la esfera del
   mar. Recorre **los dos tramos** del rayo: mirando al horizonte desde
   dentro o encima de la capa, el rayo sale por abajo y vuelve a entrar más
   lejos (si no, se ve una línea recta).
@@ -83,7 +83,8 @@ Ghibli / Breath of the Wild / Europa.
 - **Forma** (igual en `CloudField` de Dart):
   - Manchas de ruido de 220 u, cobertura 0,45, orilla de 0,2: torres
     separadas con cielo entre ellas.
-  - Cada mancha es un **domo**: más alto en el centro; panza curva que
+  - Cada mancha es un **domo**: más alto en el centro, con la cima
+    redondeada antes del tope de la capa (nunca cortada plana); panza curva que
     sube hacia la orilla (no hay una base plana común).
   - Bolitas de 28 u con huecos por dentro (un racimo de nubecitas) y
     **coliflor** de 7 u tallada en las orillas.
@@ -100,6 +101,10 @@ Ghibli / Breath of the Wild / Europa.
   escalón); lo demás lo dibuja el pase. El viajero abre un hueco de 6,5 u
   que se cierra en 8 s.
 - **Sombra en el suelo**: en el mismo shader (fuerza 0,45).
-- **Pendiente**: reflejo de las nubes en el agua.
+- **Reflejo en el agua**: el espejo de la escena no captura las nubes
+  (van pegadas a la cámara), así que `water.fmat` sigue el rayo reflejado
+  hasta un tercio de la capa y mira la mancha de nube con el mismo ruido.
+  Se apaga cerca del horizonte (ahí mandan las montañas del espejo) y a lo
+  lejos.
 - **Rendimiento medido**: 60 FPS en release con nubes a la vista.
 

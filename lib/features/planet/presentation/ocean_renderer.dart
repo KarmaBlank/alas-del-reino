@@ -9,6 +9,7 @@ import '../data/ocean_builder.dart';
 import '../domain/planet_config.dart';
 import '../domain/sea_waves.dart';
 import '../domain/terrain_sampler.dart';
+import '../../sky/domain/cloud_field.dart';
 
 /// El mar, dibujado con el material propio `assets/materials/water.fmat`.
 ///
@@ -113,6 +114,23 @@ class OceanRenderer {
   bool _computing = false;
   bool _disposed = false;
 
+  /// Las nubes que se reflejan: la misma capa que dibuja [CloudRenderer].
+  void setClouds(CloudField field) {
+    _material.parameters
+      ..setVec4(
+        'cloud_shell',
+        vm.Vector4(
+          field.innerRadius,
+          field.outerRadius,
+          field.seaRadius,
+          field.coverage,
+        ),
+      )
+      ..setFloat('cloud_scale', field.coverageScale)
+      ..setVec3('cloud_wind', CloudField.wind)
+      ..setVec3('cloud_seed', field.seedOffset);
+  }
+
   /// Mueve las olas, pone el espejo bajo la cámara y, si hace falta,
   /// recentra el mar.
   void update(
@@ -121,12 +139,18 @@ class OceanRenderer {
     bool underwater = false,
     vm.Vector3? sunDirection,
     double daylight = 1,
+    vm.Vector3? cloudLit,
+    vm.Vector3? cloudShade,
   }) {
     _material.parameters.setFloat('time', time);
     if (sunDirection != null) {
       _material.parameters.setVec3('sun_dir', sunDirection);
     }
     _material.parameters.setFloat('daylight', daylight);
+    if (cloudLit != null) _material.parameters.setVec3('cloud_lit', cloudLit);
+    if (cloudShade != null) {
+      _material.parameters.setVec3('cloud_shade', cloudShade);
+    }
     // Bajo el agua no hay espejo: se ve el cielo a través de la superficie.
     // Si se dejaba, la captura (hecha desde arriba) se veía corrida y
     // saltando al cruzar la superficie.

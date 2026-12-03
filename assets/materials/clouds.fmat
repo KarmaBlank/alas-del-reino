@@ -24,7 +24,7 @@ material {
     { type: float, name: time, default: 0 },
     // x: radio de la base de la capa, y: radio de la cima, z: radio del
     // mar, w: cobertura (0..1).
-    { type: vec4, name: shell, default: [2550, 2650, 2500, 0.45] },
+    { type: vec4, name: shell, default: [2550, 2670, 2500, 0.45] },
     // x: escala de la cobertura, y: escala de la forma, zw: sin uso.
     { type: vec4, name: scales, default: [220, 28, 0, 0] },
     // Viento (unidades por segundo) y corrimiento de la semilla.
@@ -94,11 +94,13 @@ fragment {
   // lod (0 cerca, 1 lejos) suaviza las orillas: de lejos los pasos son
   // largos y con orillas filosas cada píxel "atinaba" o no (pixelado).
   float Cumulus(float c, float t, float shape, float lod) {
-    float top_edge = c * 0.95 - t + (shape - 0.5) * 0.65;
+    // La cima no llega al tope de la capa (si no, se ve cortada plana).
+    float top_edge = c * 0.82 - t + (shape - 0.5) * 0.5;
     float base_edge = t - 0.06 - (1.0 - c) * 0.4 - (0.5 - shape) * 0.3;
     // Huecos adentro: un racimo de nubecitas, no un bloque.
     float gaps = smoothstep(0.42 - 0.12 * lod, 0.54 + 0.06 * lod, shape);
     return clamp(min(top_edge, base_edge) * mix(6.0, 2.0, lod), 0.0, 1.0) *
+           smoothstep(1.0, 0.9, t) *
            clamp(c * 5.0, 0.0, 1.0) * gaps;
   }
 
@@ -261,7 +263,7 @@ fragment {
     if (seg.x < end) {
       // Pasos cortos cerca (se ven las bolitas) y largos lejos; en aire
       // limpio se salta más rápido.
-      const int kSteps = 112;
+      const int kSteps = 150;
       // Desfase por píxel con un patrón parejo y fijo (ruido de gradiente
       // intercalado): quita las bandas sin el chisporroteo del azar.
       float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy,
@@ -280,16 +282,19 @@ fragment {
         if (t >= end) break;
         // Crecen con la distancia: desde cualquier altura (aun dentro de la
         // capa) el rayo alcanza el horizonte en kSteps pasos.
-        highp float step = clamp(0.045 * t + 0.8, 0.8, 28.0);
         highp vec3 p = cam + dir * t;
         float h = length(p) - material_params.shell.z;
         float cover;
         // El detalle fino se apaga con la distancia.
         float lod = smoothstep(150.0, 500.0, t);
         float d = Density(p, h, cover, lod);
+        // En aire limpio (fuera de toda mancha) pasos largos; dentro de una
+        // mancha, finos: así cada píxel encuentra la orilla de la nube en el
+        // mismo lugar. Con pasos largos la orilla salía dentada (granitos).
+        highp float step = cover > 0.01
+            ? clamp(0.012 * t + 0.5, 0.5, 9.0)
+            : clamp(0.045 * t + 0.8, 0.8, 28.0) * 1.6;
         if (d > 0.0) {
-          // Dentro de la nube y cerca, pasos a la mitad: bordes lisos.
-          if (t < 250.0) step *= 0.5;
           d *= Carve(p);
           // Lejos se adelgazan y toman el color del horizonte (como la
           // neblina del aire): así, volando a su altura, las del fondo no
@@ -328,8 +333,6 @@ fragment {
           color += transmit * a * lit;
           transmit *= 1.0 - a;
           if (transmit < 0.03) break;
-        } else if (cover <= 0.01) {
-          step *= 2.5;
         }
         t += step;
       }

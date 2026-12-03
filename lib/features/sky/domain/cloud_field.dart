@@ -14,7 +14,7 @@ class CloudField {
   const CloudField({
     required this.seaRadius,
     this.bottom = 50,
-    this.top = 150,
+    this.top = 170,
     this.coverage = 0.45,
     this.coverageScale = 220,
     this.shapeScale = 28,
@@ -72,7 +72,8 @@ class CloudField {
   /// mancha ([c]) que en la orilla, con la base y la cima abultadas por las
   /// bolitas ([shape]) y huecos por dentro (un racimo de nubecitas). [t] es la altura dentro de la capa (0 base, 1 cima).
   static double cumulus(double c, double t, double shape) {
-    final topEdge = c * 0.95 - t + (shape - 0.5) * 0.65;
+    // La cima no llega al tope de la capa (si no, se ve cortada plana).
+    final topEdge = c * 0.82 - t + (shape - 0.5) * 0.5;
     // Panza curva: baja en el centro de la mancha y sube hacia la orilla.
     // Así las nubes no comparten una base plana, que de lejos y a su
     // altura se ve como una línea recta.
@@ -80,6 +81,7 @@ class CloudField {
     // Huecos adentro: la nube es un racimo de nubecitas, no un bloque.
     final gaps = _smoothstep(0.42, 0.54, shape);
     return (math.min(topEdge, baseEdge) * 6).clamp(0.0, 1.0) *
+        _smoothstep(1, 0.9, t) *
         (c * 5).clamp(0.0, 1.0) *
         gaps;
   }

@@ -10,6 +10,7 @@ import '../../flight/domain/spawn_point.dart';
 import '../../flight/presentation/flyer_model.dart';
 import '../../flight/presentation/follow_camera.dart';
 import '../../flight/presentation/thermal_renderer.dart';
+import '../../flight/presentation/wind_lines.dart';
 import '../../planet/domain/planet_config.dart';
 import '../../planet/domain/terrain_sampler.dart';
 import '../../planet/presentation/ocean_renderer.dart';
@@ -65,6 +66,7 @@ class WorldGame {
   bool _underwater = false;
   CloudField? _cloudField;
   CloudRenderer? _clouds;
+  WindLines? _wind;
   final CloudTrail _cloudTrail = CloudTrail();
 
   /// Qué tan metida está la cámara en una nube, de 0 a 4.
@@ -96,6 +98,8 @@ class WorldGame {
     await Scene.initializeStaticResources();
     _sky = SkyRig(scene, cycle: _cycle);
     scene.add(_flyer.root);
+    _wind = await WindLines.create();
+    scene.add(_wind!.root);
   }
 
   /// Genera (o regenera) el planeta y pone al viajero en un prado.
@@ -139,6 +143,7 @@ class WorldGame {
     );
     _cloudField = CloudField(seaRadius: config.radius, seed: config.seed);
     _clouds = await CloudRenderer.create(_cloudField!);
+    _ocean!.setClouds(_cloudField!);
     _thermals = thermals;
     thermals.root.visible = mode.value == ViewMode.flight;
     scene
@@ -175,6 +180,15 @@ class WorldGame {
     if (mode.value == ViewMode.flight) {
       _physics.step(_flight, input, step);
       _followCamera.update(_flight, step);
+      // Rayitas de viento a toda velocidad (solo volando).
+      final speed01 = _flight.isGrounded
+          ? 0.0
+          : ((_flight.speed.abs() - 4.5) / 17.5).clamp(0.0, 1.0);
+      _wind?.update(
+        camera: _followCamera.node.globalTransform,
+        time: _time,
+        speed01: speed01,
+      );
       _publishHud();
       // Al meter la cámara al agua cambia el ambiente (neblina turquesa).
       // Contra la superficie real (con sus olas), no contra el nivel del
@@ -192,7 +206,17 @@ class WorldGame {
     }
     _flyer.update(_flight, step);
     _thermals?.update(step);
-    _terrain?.update(_cameraPosition, step);
+    // Estilo Ghibli / BotW: sombras rellenas de azul del cielo y borde de
+    // luz en los contornos (de noche, la luna y casi nada de relleno).
+    _terrain?.update(
+      _cameraPosition,
+      step,
+      sunDirection: _sky.daylight > 0.02
+          ? _sky.sunDirection
+          : -_sky.sunDirection,
+      fillColor: _sky.skyTop * (0.15 + 0.85 * _sky.daylight),
+      rimColor: _sky.skyHorizon * (0.2 + 0.8 * _sky.daylight),
+    );
     _time += step;
     _world.time = _time;
     _sky.update(_flight.up, _time);
@@ -202,6 +226,8 @@ class WorldGame {
       underwater: _underwater,
       sunDirection: _sky.sunDirection,
       daylight: _sky.daylight,
+      cloudLit: _sky.sunColor * (0.9 * _sky.daylight) + _sky.skyTop * 0.35,
+      cloudShade: _sky.skyBottom * 0.75,
     );
     _updateClouds();
     // El color de la neblina sigue la hora del día.
@@ -307,6 +333,7 @@ class WorldGame {
     mode.value = m;
     // Las corrientes solo sirven de cerca; desde órbita parecen pelos.
     _thermals?.root.visible = m == ViewMode.flight;
+    if (m != ViewMode.flight) _wind?.root.visible = false;
     // Desde órbita todo está lejos: se pide más detalle para que las
     // costas no se vean escalonadas.
     _terrain?.detail = m == ViewMode.flight ? 1 : 2.2;
@@ -342,8 +369,9 @@ class WorldGame {
       contrast: 1.12,
       temperature: 0.05,
       bloomEnabled: true,
-      bloomThreshold: 1.0,
-      bloomIntensity: 0.22,
+      // Brillo suave y soñador (Ghibli).
+      bloomThreshold: 0.9,
+      bloomIntensity: 0.32,
       bloomScatter: 0.75,
       vignetteEnabled: true,
       vignetteIntensity: 0.2,
@@ -361,7 +389,8 @@ class WorldGame {
           ? 0.12
           : inCloud > 0
           ? 0.002 + 0.01 * inCloud
-          : 0.00045,
+          // Perspectiva aérea: lo lejano se pierde en azul (inmensidad).
+          : 0.0009,
       ambientOcclusionEnabled: flying,
       ambientOcclusionMethod: AmbientOcclusionMethod.groundTruth,
       ambientOcclusionIntensity: 0.8,

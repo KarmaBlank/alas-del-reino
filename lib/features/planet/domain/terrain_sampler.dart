@@ -345,7 +345,13 @@ class TerrainSampler {
       elevation: h / config.maxElevation,
       moisture: (humidity + 1) * 0.5,
       biome: biome,
-      color: color.scale(1 + grain * 0.12),
+      // Color "pintado": el grano mueve el tono entre más cálido
+      // (amarillento) y más frío (azulado), no solo el brillo.
+      color: LinearColor(
+        color.r * (1 + grain * 0.3),
+        color.g * (1 + grain * 0.1),
+        color.b * (1 - grain * 0.25),
+      ),
     );
   }
 

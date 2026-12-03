@@ -114,7 +114,8 @@ class SkyRig {
 
     if (daylight > 0.02) {
       // De día: el sol, cálido al amanecer y al atardecer.
-      sunColor = vm.Vector3(1.0, 0.96 - 0.3 * golden, 0.9 - 0.5 * golden);
+      // Sol dorado y cálido aun a mediodía (Ghibli / BotW).
+      sunColor = vm.Vector3(1.0, 0.92 - 0.3 * golden, 0.78 - 0.45 * golden);
       _light
         ..direction = -sunDirection
         // Sol fuerte (referencia del dueño): cimas brillantes y sombras

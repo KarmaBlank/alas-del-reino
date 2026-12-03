@@ -54,8 +54,19 @@ class TerrainRenderer {
 
   /// Llamar cada cuadro: revisa unas 5 veces por segundo si hace falta
   /// más (o menos) detalle.
-  void update(vm.Vector3 camera, double dt) {
+  void update(
+    vm.Vector3 camera,
+    double dt, {
+    vm.Vector3? sunDirection,
+    vm.Vector3? fillColor,
+    vm.Vector3? rimColor,
+  }) {
     _material.parameters.setVec3('camera', camera);
+    if (sunDirection != null) {
+      _material.parameters.setVec3('sun_dir', sunDirection);
+    }
+    if (fillColor != null) _material.parameters.setVec3('fill_color', fillColor);
+    if (rimColor != null) _material.parameters.setVec3('rim_color', rimColor);
     _sinceCheck += dt;
     if (_building || _sinceCheck < 0.2) return;
     _sinceCheck = 0;

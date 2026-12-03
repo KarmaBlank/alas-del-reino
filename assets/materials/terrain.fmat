@@ -16,6 +16,12 @@ material {
   parameters: [
     // Posición de la cámara en el mundo (se actualiza cada cuadro).
     { type: vec3, name: camera, default: [0, 0, 0] },
+    // Estilo Ghibli / Breath of the Wild: el lado en sombra se rellena de
+    // azul del cielo (nunca gris ni negro) y los contornos llevan un borde
+    // de luz. Se actualizan con la hora del día.
+    { type: vec3, name: sun_dir, default: [0, 1, 0] },
+    { type: vec3, name: fill_color, default: [0.35, 0.45, 0.75] },
+    { type: vec3, name: rim_color, default: [0.8, 0.85, 0.95] },
   ],
   varyings: [
     { type: vec3, name: relative_position },
@@ -37,8 +43,19 @@ fragment {
     n = len > 1e-12 ? n / len : GetWorldNormal();
     // Siempre hacia la cámara (la falda es de doble cara).
     if (dot(n, v) > 0.0) n = -n;
-    material.base_color = vec4(GetVertexColor().rgb, 1.0);
+    vec3 albedo = GetVertexColor().rgb;
+    material.base_color = vec4(albedo, 1.0);
     material.normal = n;
+    // Sombras de color: donde no da el sol, un relleno azul del cielo.
+    vec3 sun = normalize(material_params.sun_dir);
+    float lit = max(dot(n, sun), 0.0);
+    vec3 fill = albedo * material_params.fill_color * (1.0 - lit) * 0.35;
+    // Borde de luz en los contornos (colinas y crestas recortadas contra
+    // el cielo), más fuerte del lado del sol.
+    vec3 to_eye = normalize(-v);
+    float rim = pow(1.0 - clamp(dot(n, to_eye), 0.0, 1.0), 4.0);
+    float sun_side = 0.4 + 0.6 * max(dot(-to_eye, sun) * 0.5 + 0.5, 0.0);
+    material.emissive = fill + material_params.rim_color * rim * sun_side * 0.18;
     material.roughness = 0.95;
     // Pasto y roca casi no brillan. Con el brillo normal, mirando el suelo
     // de canto reflejaba el cielo y se veía un velo blanquecino.

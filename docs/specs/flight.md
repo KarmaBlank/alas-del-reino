@@ -33,6 +33,11 @@ hasta volar libremente. Los límites son suaves (nada de muros invisibles).
   suelo), como en la referencia del dueño: más inmersiva. Con la rapidez
   se acerca hasta 0,35 u más, abre el campo de visión hasta 16° y vibra
   un poco con el viento; te sigue firme (no se queda atrás).
+- **Líneas de viento** (`wind_lines.fmat`): 48 rayitas finas en un anillo
+  alrededor de la mirada (el centro libre para ver al viajero) que pasan
+  de adelante hacia atrás. Aparecen desde el 30 % de la rapidez extra y a
+  toda velocidad son más largas, rápidas y visibles. La malla es fija; el
+  shader las mueve.
 - HUD: velocímetro (número y barra hasta el tope, dorada sobre 3/4).
 - W/S inclina, A/D gira (1,4 rad/s) con alabeo.
 - **Aleteo** (Espacio, gasta 1 carga): el empuje llega suave (ataque 8) y
