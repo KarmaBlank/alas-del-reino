@@ -29,6 +29,8 @@ typedef FlightHudData = ({
   int level,
   double altitude,
   double ceiling,
+  double speed,
+  double maxSpeed,
   bool inUpdraft,
 });
 
@@ -198,6 +200,8 @@ class WorldGame {
       level: _abilities.level,
       altitude: _physics.altitudeOf(s),
       ceiling: _abilities.ceiling,
+      speed: s.speed.abs(),
+      maxSpeed: _physics.tuning.maxSpeed,
       inUpdraft: s.updraft > 0.5,
     );
   }

@@ -212,6 +212,8 @@ class _FlightHud extends StatelessWidget {
                 color: d.inUpdraft ? const Color(0xFFFFD27A) : Colors.white70,
               ),
             ),
+            const SizedBox(height: 6),
+            _Speedometer(speed: d.speed, max: d.maxSpeed),
             const SizedBox(height: 8),
             Text(
               'W/S adelante·atrás (suelo) · subir·bajar (aire)\n'
@@ -325,6 +327,48 @@ class _CenteredText extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Velocímetro: la rapidez con número y una barra que se llena hacia el
+/// tope; se pone dorada cuando vas a más de 3/4 del tope.
+class _Speedometer extends StatelessWidget {
+  const _Speedometer({required this.speed, required this.max});
+
+  final double speed;
+  final double max;
+
+  @override
+  Widget build(BuildContext context) {
+    final small = Theme.of(context).textTheme.bodySmall;
+    final fraction = (speed / max).clamp(0.0, 1.0);
+    final color = fraction > 0.75
+        ? const Color(0xFFFFD27A)
+        : const Color(0xFF9FD8FF);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox(
+          width: 92,
+          child: Text(
+            'rapidez ${speed.toStringAsFixed(1)}',
+            style: small?.copyWith(color: Colors.white70),
+          ),
+        ),
+        SizedBox(
+          width: 110,
+          height: 5,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(3),
+            child: LinearProgressIndicator(
+              value: fraction,
+              backgroundColor: Colors.white12,
+              valueColor: AlwaysStoppedAnimation(color),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

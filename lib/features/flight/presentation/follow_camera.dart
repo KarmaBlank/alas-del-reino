@@ -24,7 +24,7 @@ class FollowCamera {
   late final PerspectiveProjection _projection;
 
   static const _baseFov = 50 * math.pi / 180;
-  static const _maxExtraFov = 20 * math.pi / 180;
+  static const _maxExtraFov = 10 * math.pi / 180;
 
   vm.Vector3? _eye;
 
@@ -48,7 +48,9 @@ class FollowCamera {
 
     final up = s.up;
     final desired = s.position - s.forward * distance + up * height;
-    final t = 1 - math.exp(-5 * dt);
+    // Cuanto más rápido, más firme te sigue: si no, a rapidez alta la
+    // cámara se queda atrás y el viajero se ve lejísimos.
+    final t = 1 - math.exp(-(5 + s.speed.abs() * 0.9) * dt);
     final eye = _eye == null ? desired : _eye! + (desired - _eye!) * t;
 
     // Que la cámara no se meta bajo tierra al pasar cerca de colinas.
@@ -65,7 +67,8 @@ class FollowCamera {
     // Más rapidez, campo de visión más abierto: sensación de velocidad.
     final speed01 = ((s.speed.abs() - 4.5) / 17.5).clamp(0.0, 1.0) * _air;
     final fov = _baseFov + _maxExtraFov * speed01;
-    _projection.fovRadiansY += (fov - _projection.fovRadiansY) * t;
+    _projection.fovRadiansY +=
+        (fov - _projection.fovRadiansY) * (1 - math.exp(-3 * dt));
   }
 
   static double _lerp(double a, double b, double t) => a + (b - a) * t;
