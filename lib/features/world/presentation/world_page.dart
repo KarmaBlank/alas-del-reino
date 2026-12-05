@@ -237,13 +237,32 @@ class _WorldPageState extends State<WorldPage> {
             Positioned(
               left: 16,
               top: 16,
-              child: mode == ViewMode.flight
-                  ? _FlightHud(data: _game.hud)
-                  : _PlanetHud(
-                      seed: _game.config!.seed,
-                      generating: _generating,
-                      onNewPlanet: _generating ? null : _newPlanet,
+              bottom: 16,
+              // Info arriba y, debajo, los ajustes (Calidad primero); si la
+              // ventana es baja, los ajustes se desplazan en vez de salirse.
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  mode == ViewMode.flight
+                      ? _FlightHud(data: _game.hud)
+                      : _PlanetHud(
+                          seed: _game.config!.seed,
+                          generating: _generating,
+                          onNewPlanet: _generating ? null : _newPlanet,
+                        ),
+                  if (mode == ViewMode.flight) ...[
+                    const SizedBox(height: 8),
+                    Flexible(
+                      child: SingleChildScrollView(
+                        child: _CameraSettings(
+                          game: _game,
+                          onChanged: () => setState(() {}),
+                        ),
+                      ),
                     ),
+                  ],
+                ],
+              ),
             ),
             if (mode == ViewMode.flight)
               Positioned.fill(child: IgnorePointer(child: _Marks(game: _game))),
@@ -295,16 +314,6 @@ class _WorldPageState extends State<WorldPage> {
                 right: 16,
                 bottom: 16,
                 child: UpdateCorner(beforeExit: _coop.leave),
-              ),
-            // Con el mouse suelto (Esc): ajustes de la cámara y la hora.
-            if (mode == ViewMode.flight && !_mouse.captured && !_showStart)
-              Positioned(
-                left: 16,
-                bottom: 16,
-                child: _CameraSettings(
-                  game: _game,
-                  onChanged: () => setState(() {}),
-                ),
               ),
           ],
         ),
