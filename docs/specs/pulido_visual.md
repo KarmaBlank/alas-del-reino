@@ -76,7 +76,7 @@ vuelo de `--medir`. Cada punto pasa a su spec (`water.md`, `clouds.md`,
   (`terrain_voxels.md` v2) con su medición: los parches con huecos
   son pocos, así que el costo se limita a ellos.
 
-## 2.3 Más acuarela en todo (Borrador, pedido del 2026-12-05)
+## 2.3 Más acuarela en todo (Aprobado e implementado 2026-12-05)
 
 Pedido del dueño: «que el cel shading se aplique más, que se vea como
 pintado a acuarelas; y las nubes, más pintadas a acuarela».
@@ -111,6 +111,38 @@ como una **acuarela pintada** sin perder la profundidad:
   cambios de fórmula en los materiales. Presupuesto ≤ 0,8 ms de GPU en
   la 1060 y ningún draw nuevo. Las nubes no suben de costo: cambia la
   fórmula de luz, no los pasos.
+
+### 2.3.1 Implementado (2026-12-05; manda sobre lo de arriba)
+
+Sin pase de post nuevo: todo va dentro de los materiales que ya tienen
+cel (`terrain`, `foliage`, `grass`, `grass_tiles`) y en `clouds.fmat`.
+Así no hay draws nuevos y el costo es casi nada. Parámetro `cel_wc`
+(x bandas, y pigmento, z papel, w sangrado) y `paint` en las nubes; los
+pone `CelStyle` desde el panel, sección **Acuarela**.
+
+- **Bandas que respiran** (0,6): en `Light()`, `ndl` se corre ±0,17 con
+  un ruido de valor fijo al mundo (escala 0,035 ≈ manchas de 30 u). Se
+  calcula una vez por píxel (variable global), no una por luz: la
+  primera versión costaba +0,9 ms de noche.
+- **Borde de pigmento** (0,6): donde la luz cambia rápido en pantalla
+  (`fwidth(lit)`), el color se oscurece hasta ×(0,6; 0,58; 0,72),
+  lavanda. En el pasto, a la mitad (cada hoja cambia de tono y ensuciaba
+  el manto). Las siluetas no llevan pigmento: eso sí pediría un pase de
+  post con la profundidad (queda para después si hace falta).
+- **Papel** (0,5): ruido fijo a la pantalla (granos de 2,5 px y manchas
+  de 37 px, ±5 %) y granitos de pigmento en las sombras (hasta −12 %).
+- **Color que sangra** (0,5): en la sombra el color se satura (×1,4) y
+  toma un poco el color propio. Sin desenfoque (un material no ve a sus
+  vecinos).
+- **Nubes pintadas** (0,7): la luz del sol dentro de la nube y la altura
+  pasan a **tres tonos** (0, ½, 1 con paso suave; la panza nunca baja
+  del 22 %); los pliegues y el «powder» se aplanan (lavado parejo); la
+  silueta se afila un poco (pincelada seca).
+- **Contorno de nubes** (0,6): en la orilla (opacidad 0,04–0,85) el
+  color se oscurece hacia lavanda, más del lado en sombra (según el sol
+  promedio que vio el rayo). El papel también va encima.
+- **Medido** (Media, release): p95 17,5 ms igual que antes; ScenePass
+  +0,05–0,1 ms. Los pasos del rayo de las nubes no cambian.
 
 ## 3. Stress test (para `--medir`)
 

@@ -2,6 +2,7 @@ import 'package:flutter_scene/scene.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
 import '../domain/cloud_wake.dart';
+import 'cel_style.dart';
 
 import '../../../app/render_layers.dart';
 import '../domain/cloud_field.dart';
@@ -78,7 +79,9 @@ class CloudRenderer {
       ..setVec3('sky_bottom', skyBottom)
       // La luna se dibuja en este pase, detrás de las nubes
       // (`lighting.md`, «Noche con luna»).
-      ..setFloat('moon_glow', moonGlow);
+      ..setFloat('moon_glow', moonGlow)
+      // Acuarela (`pulido_visual.md` §2.3): los sliders del panel.
+      ..setVec4('paint', CelStyle.cloudParams);
     if (moonDirection != null) params.setVec3('moon_dir', moonDirection);
     // Estelas (`clouds.md` §4.1): los tubos vacíos con grosor 0.
     final zero = vm.Vector4.zero();

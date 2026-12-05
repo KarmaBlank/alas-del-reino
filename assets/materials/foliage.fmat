@@ -38,6 +38,9 @@ material {
     // Colores planos: solo lo usa el terreno (aquí para que todos los
     // materiales del cel shading tengan los mismos parámetros).
     { type: float, name: cel_flat, default: 0.6 },
+    // Acuarela (`pulido_visual.md` §2.3): x bandas que respiran, y borde
+    // de pigmento, z papel y granulado, w color que sangra en la sombra.
+    { type: vec4, name: cel_wc, default: [0.6, 0.6, 0.5, 0.5] },
     { type: vec3, name: camera, default: [0, 0, 0] },
     { type: float, name: time, default: 0 },
     { type: vec3, name: wind, default: [3.2, 0.0, 1.1] },
@@ -216,12 +219,44 @@ fragment {
     material.emissive = fill + albedo * material_params.sun_color * through * 0.8;
   }
 
+  // Acuarela (`pulido_visual.md` §2.3). El borde luz/sombra lo corre un
+  // ruido lento fijo al mundo (no «nada» al mover la cámara).
+  // Se calcula una vez por píxel: `Light()` corre una vez por cada luz.
+  float wc_breath = 1e9;
+  float WcBreath() {
+    if (wc_breath > 1e8) {
+      wc_breath = (CloudNoise(GetWorldPosition() * 0.035) - 0.5) * 0.35 *
+          material_params.cel_wc.x;
+    }
+    return wc_breath;
+  }
+
+  // Pintado: pigmento que se junta donde cambia el tono, papel y granos
+  // fijos a la pantalla (con poca fuerza) y la sombra que toma el color
+  // propio, como un lavado húmedo.
+  highp vec3 Watercolor(highp vec3 color, vec3 albedo, float lit) {
+    vec4 wc = material_params.cel_wc;
+    float edge = smoothstep(0.08, 0.5, fwidth(lit)) * material_params.cel;
+    color *= mix(vec3(1.0), vec3(0.6, 0.58, 0.72), edge * wc.y);
+    highp vec2 fc = gl_FragCoord.xy;
+    float paper = CloudNoise(vec3(fc / 2.5, 0.5)) * 0.6 +
+        CloudNoise(vec3(fc / 37.0, 7.5)) * 0.4;
+    float grain = smoothstep(0.55, 0.85, CloudNoise(vec3(fc / 1.6, 3.5)));
+    color *= 1.0 - wc.z * (0.1 * (paper - 0.5) + 0.12 * grain * (1.0 - lit));
+    float lum = dot(color, vec3(0.299, 0.587, 0.114));
+    float wet = wc.w * (1.0 - lit) * material_params.cel;
+    color = mix(color, mix(vec3(lum), color, 1.4), wet * 0.6);
+    color = mix(color, color * (0.5 + albedo * 1.2), wet * 0.25);
+    return max(color, vec3(0.0));
+  }
+
   // Cel shading (lighting.md): reemplaza la luz del sol del motor (Lambert
   // con degradé) por dos tonos: lleno al sol, `cel_mid` cerca del borde, y nada
   // del otro lado; la sombra proyectada también con borde limpio.
   // Copas: masa clara al sol y masa en sombra, sin degradé.
   LightTerms Light(MaterialInputs material, LightContext light) {
     float ndl = dot(light.normal, light.light_vector);
+    ndl += WcBreath();
     float lambert = max(ndl, 0.0) * light.shadow * light.cone_attenuation;
     float soft = max(material_params.cel_soft * 1.0, 0.002);
     float lit = smoothstep(0.02 - soft, 0.02 + soft, ndl) *
@@ -269,6 +304,7 @@ fragment {
     float toward_sun = clamp(dot(-to_eye, normalize(material_params.sun_dir)) * 0.5 + 0.5, 0.0, 1.0);
     color += material.base_color.rgb * frag_info.directional_light_color.rgb *
         (rim * mix(0.25, 1.0, toward_sun) * lit * material_params.cel_rim * 0.7);
+    color = Watercolor(color, material.base_color.rgb, lit);
     return vec4(color * r.alpha, r.alpha);
   }
 }

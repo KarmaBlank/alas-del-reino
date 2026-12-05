@@ -26,6 +26,29 @@ class CelStyle {
   /// Brillo de contorno (BotW) en las siluetas al sol.
   static double rim = 0.25;
 
+  /// Acuarela (`pulido_visual.md` §2.3): cuánto se corre el borde
+  /// luz/sombra con un ruido fijo al mundo (bandas que respiran).
+  static double breathe = 0.6;
+
+  /// Pigmento que se junta donde cambia el tono (borde oscuro).
+  static double pigment = 0.6;
+
+  /// Textura de papel y granulado en las sombras.
+  static double paper = 0.5;
+
+  /// La sombra toma el color propio (lavado húmedo).
+  static double bleed = 0.5;
+
+  /// Nubes pintadas: tres tonos planos y silueta neta.
+  static double cloudPaint = 0.7;
+
+  /// Contorno de pigmento en la orilla de las nubes.
+  static double cloudInk = 0.6;
+
+  /// Lo que recibe el shader de nubes (`paint` de `clouds.fmat`).
+  static vm.Vector4 get cloudParams =>
+      vm.Vector4(cloudPaint, cloudInk, paper, 0);
+
   /// Vuelve todo a los valores con los que se diseñó el juego.
   static void reset() {
     strength = 1.0;
@@ -35,6 +58,12 @@ class CelStyle {
     shadowCool = 0.7;
     flatColors = 0.6;
     rim = 0.25;
+    breathe = 0.6;
+    pigment = 0.6;
+    paper = 0.5;
+    bleed = 0.5;
+    cloudPaint = 0.7;
+    cloudInk = 0.6;
     changed();
   }
 
@@ -53,6 +82,7 @@ class CelStyle {
       ..setFloat('cel_gain', sunGain)
       ..setFloat('cel_flat', flatColors)
       ..setFloat('cel_rim', rim)
+      ..setVec4('cel_wc', vm.Vector4(breathe, pigment, paper, bleed))
       ..setVec3(
         'cel_shadow',
         vm.Vector3(1 - 0.55 * shadowCool, 1 - 0.4 * shadowCool,
