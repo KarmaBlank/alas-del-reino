@@ -123,3 +123,18 @@ Regla del dueño: la física nunca se ata a los FPS.
 - Costo: ≤ 0,2 ms por cuadro (dos pasos a 60 FPS).
 - Todo lo que se agregue y mueva cosas con física (ave montura, caída
   libre, NPCs) corre en este mismo bucle.
+
+## Opciones de control (2026-12-05, v0.1.6, pedido del dueño)
+
+En el panel de Esc (se guardan en `ajustes.json`):
+
+- **Manejar el ave: con teclas** (como siempre: A/D giran, W sube, S
+  baja) **o con la cámara**: el ave va hacia donde mira la cámara. El
+  giro es el ángulo entre el rumbo del ave y el de la cámara (×2,5,
+  hasta ±1); mirar hacia abajo pica y hacia arriba sube (inclinación de
+  la cámara ×2,5). Las teclas se suman. En este modo el rumbo de la
+  cámara no vuelve solo detrás del ave (si no, nunca giraría); la
+  inclinación sí vuelve de a poco.
+- **Invertir vuelo**: en el aire W baja y S sube (como un avión). En el
+  suelo no cambia nada.
+- **Invertir cámara**: mouse arriba mira abajo.

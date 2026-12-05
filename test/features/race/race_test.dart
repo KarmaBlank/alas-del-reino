@@ -76,4 +76,24 @@ void main() {
     expect(countdownLabel(-2), isNull);
     expect(formatRaceTime(65.37), '1:05,3');
   });
+
+  test('con nubes el circuito sube a la capa, la cruza y baja en picada', () {
+    final c = RaceCourse.around(
+      position: Vector3(0, 2500, 0),
+      forward: Vector3(0, 0, 1),
+      groundRadius: (_) => 2500,
+      cloudRadius: 2585,
+    );
+    final h = [for (final r in c.rings) r.center.length - 2500];
+    // Aros 3-4 y 7-8 en las nubes; 5-6 y la meta abajo.
+    for (final i in [2, 3, 6, 7]) {
+      expect(h[i], closeTo(85, 0.5));
+    }
+    for (final i in [4, 5, 9]) {
+      expect(h[i], lessThan(25));
+    }
+    // De las nubes al aro 5 se bajan más de 60 u: la picada.
+    expect(h[3] - h[4], greaterThan(60));
+    expect(c.rings.last.center.distanceTo(c.start), lessThan(15));
+  });
 }

@@ -102,6 +102,10 @@ class _WorldPageState extends State<WorldPage> {
     _game.setQualityMode(
         QualityMode.parse(CameraSettingsStore.loadQuality()));
     WorldGame.preferredBird = CameraSettingsStore.loadBird();
+    WorldGame.invertFlight = CameraSettingsStore.loadFlag('invertir_vuelo');
+    FollowCamera.invertY = CameraSettingsStore.loadFlag('invertir_camara');
+    FollowCamera.steerByCamera =
+        CameraSettingsStore.loadFlag('ave_con_camara');
     _coop.view.addListener(_onCoopChange);
     _race.hud; // crea el controlador de carreras (se engancha al juego)
     _start();
@@ -715,6 +719,54 @@ class _CameraSettings extends StatelessWidget {
             onChangeEnd: (_) =>
                 CameraSettingsStore.saveSensitivity(FollowCamera.sensitivity),
           ),
+          // Controles (pedido del dueño): con teclas o con la cámara, e
+          // invertir.
+          Text('Manejar el ave',
+              style: small?.copyWith(color: Colors.white)),
+          Wrap(
+            spacing: 6,
+            children: [
+              for (final (label, camera) in [
+                ('Con teclas', false),
+                ('Con la cámara', true),
+              ])
+                ChoiceChip(
+                  label: Text(label),
+                  selected: FollowCamera.steerByCamera == camera,
+                  onSelected: (_) {
+                    FollowCamera.steerByCamera = camera;
+                    CameraSettingsStore.saveFlag('ave_con_camara', camera);
+                    onChanged();
+                  },
+                ),
+            ],
+          ),
+          for (final (label, key, get, set) in [
+            (
+              'Invertir vuelo (W baja, S sube)',
+              'invertir_vuelo',
+              () => WorldGame.invertFlight,
+              (bool v) => WorldGame.invertFlight = v,
+            ),
+            (
+              'Invertir cámara (mouse arriba mira abajo)',
+              'invertir_camara',
+              () => FollowCamera.invertY,
+              (bool v) => FollowCamera.invertY = v,
+            ),
+          ])
+            SwitchListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              title: Text(label,
+                  style: small?.copyWith(color: Colors.white)),
+              value: get(),
+              onChanged: (v) {
+                set(v);
+                CameraSettingsStore.saveFlag(key, v);
+                onChanged();
+              },
+            ),
           // Hora del día en vivo (pedido del dueño): mientras se arrastra
           // cambian el sol, el cielo, la neblina y la luz.
           ValueListenableBuilder<double>(

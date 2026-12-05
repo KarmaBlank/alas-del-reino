@@ -54,6 +54,17 @@ class FollowCamera {
   static const defaultSensitivity = 0.0022;
   static const _returnAfter = 1.2; // s sin tocar el mouse
 
+  /// Opción (Esc): mouse arriba mira abajo, como en los simuladores.
+  static bool invertY = false;
+
+  /// Opción (Esc): el ave va hacia donde mira la cámara. Entonces el
+  /// rumbo de la cámara no vuelve solo detrás del ave (si no, nunca
+  /// llegaría a girar).
+  static bool steerByCamera = false;
+
+  /// Cuánto mira la cámara hacia abajo (+) o arriba (−), en radianes.
+  double get lookPitch => _lookPitch;
+
   /// Giro horizontal pendiente (lo aplica [update], que conoce el "arriba").
   double _pendingYaw = 0;
 
@@ -66,7 +77,8 @@ class FollowCamera {
     _pendingYaw += dx * sensitivity;
     // Mouse hacia abajo: la cámara sube y mira hacia abajo. Hacia arriba
     // se puede mirar casi al cielo (−1,45 rad).
-    _lookPitch = (_lookPitch + dy * sensitivity).clamp(-1.45, 1.1);
+    final y = invertY ? -dy : dy;
+    _lookPitch = (_lookPitch + y * sensitivity).clamp(-1.45, 1.1);
   }
 
   /// Rueda: [steps] > 0 aleja, < 0 acerca (de 1,2 a 8 u). Pasado el
@@ -152,7 +164,9 @@ class FollowCamera {
       final k = 1 - math.exp(-rate * dt);
       final angle = math.atan2(heading.cross(flatFwd).dot(up),
           heading.dot(flatFwd));
-      heading = _rotate(heading, up, angle * k).normalized();
+      if (!(steerByCamera && !freeLook)) {
+        heading = _rotate(heading, up, angle * k).normalized();
+      }
       _lookPitch -= _lookPitch * k;
     }
     _heading = heading;

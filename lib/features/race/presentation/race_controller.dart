@@ -231,6 +231,7 @@ class RaceController {
       position: at,
       forward: forward,
       groundRadius: game.groundRadius,
+      cloudRadius: game.raceCloudRadius,
     );
     _course = course;
     _progress = RaceProgress(course);
@@ -339,6 +340,7 @@ class RaceController {
       }
     } else if (!progress.finished) {
       _recording?.record(t, pos, body.forward);
+      final from = _prev ?? pos;
       final ring = progress.advance(_prev ?? pos, pos, t);
       if (ring != null) {
         final place = _place_();
@@ -374,7 +376,7 @@ class RaceController {
       if (_held == null) {
         for (var i = 0; i < _feathers.length; i++) {
           if (_taken.contains(i)) continue;
-          if (_feathers[i].distanceTo(pos) > RacePowers.pickRadius) continue;
+          if (!RacePowers.passes(_feathers[i], from, pos)) continue;
           _taken.add(i);
           _fadeOut(_featherNodes[i]);
           _held = RacePowers.draw(

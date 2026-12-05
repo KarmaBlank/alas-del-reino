@@ -55,4 +55,12 @@ void main() {
     expect(push.x, closeTo(1, 1e-6));
     expect(push.y.abs(), lessThan(0.01));
   });
+
+  test('a toda velocidad igual tomas la pluma que cruzaste', () {
+    final at = Vector3(0, 0, 10);
+    // Un cuadro que salta de antes a después de la pluma.
+    expect(RacePowers.passes(at, Vector3(0, 0, 0), Vector3(0, 0, 20)), isTrue);
+    expect(RacePowers.passes(at, Vector3(10, 0, 0), Vector3(10, 0, 20)),
+        isFalse);
+  });
 }

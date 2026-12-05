@@ -33,6 +33,12 @@ jugar en coop» y «un modo de carreras aéreas».
   4,5 u). Usar un poder o recibir un golpe muestra un soplo (bolitas
   blancas; violeta el remolino) y el escudo es un halo celeste alrededor
   del ave mientras dura.
+- v0.1.6: las plumas se toman revisando todo el tramo de cada cuadro
+  (a toda velocidad un cuadro salta metros), con radio 6 u. **Montaña
+  rusa entre nubes** (pedido del dueño): el circuito sube a la capa de
+  nubes (35 u sobre su base), la cruza en los aros 3–4 y 7–8 y baja en
+  picada a los aros 5 y 10 (`RaceCourse.climb`). Sin nubes, el circuito
+  bajo de siempre.
 
 Encaja con la visión: RPG chill de fantasía, **sin combate**, el vuelo es
 el centro y nunca debe ser un suplicio llegar a un lugar.

@@ -352,6 +352,9 @@ class WorldGame {
   /// planeta.
   static int? preferredBird;
 
+  /// Opción (Esc): en el aire W baja y S sube (como un avión).
+  static bool invertFlight = false;
+
   /// Elige el ave de semilla [seed] y la recuerda (también al cambiar de
   /// planeta o entrar a una sala).
   void chooseBird(int seed) {
@@ -487,6 +490,13 @@ class WorldGame {
 
   /// Distancia del centro del planeta al suelo en la dirección [dir].
   double groundRadius(vm.Vector3 dir) => _world.surfaceRadius(dir);
+
+  /// Altura de los aros que cruzan las nubes: en la parte baja de la capa,
+  /// donde los cúmulos son más espesos (`clouds.md`).
+  double? get raceCloudRadius {
+    final c = _cloudField;
+    return c == null ? null : c.seaRadius + c.bottom + 35;
+  }
 
   /// Carrera: el jugador montado en su ave, volando en [position] hacia
   /// [forward] a la rapidez de crucero (línea de salida).
@@ -691,6 +701,34 @@ class WorldGame {
         final up = body.up;
         walk = heading * input.pitch + up.cross(heading) * input.turn;
         if (walk.length > 1) walk.normalize();
+      }
+      // Opciones de control (Esc): invertir arriba/abajo en el aire y
+      // manejar el ave con la cámara (va hacia donde miras).
+      if (!body.isGrounded && !autopilot && !birdDemo) {
+        var pitch = input.pitch;
+        var turn = input.turn;
+        if (FollowCamera.steerByCamera &&
+            _sim.mounted &&
+            heading.length2 > 0.5) {
+          final up = body.up;
+          final fwd = body.forward - up * body.forward.dot(up);
+          if (fwd.length2 > 1e-6) {
+            fwd.normalize();
+            final angle = math.atan2(
+                heading.dot(up.cross(fwd)), heading.dot(fwd));
+            turn = (turn + angle * 2.5).clamp(-1.0, 1.0);
+          }
+          // Mirar abajo pica, mirar arriba sube.
+          pitch = (pitch - _followCamera.lookPitch * 2.5).clamp(-1.0, 1.0);
+        }
+        if (invertFlight) pitch = -pitch;
+        input = FlightInput(
+          turn: turn,
+          pitch: pitch,
+          action: input.action,
+          boost: input.boost,
+          interact: input.interact,
+        );
       }
       final steps = _clock.advance(dt);
       for (var i = 0; i < steps; i++) {

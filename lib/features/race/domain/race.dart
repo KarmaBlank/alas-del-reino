@@ -35,6 +35,10 @@ class RaceCourse {
   /// volando. Con 150 × 90 las carreras eran muy cortas (pedido del dueño).
   static const length = 600.0, width = 350.0;
 
+  /// Qué tan arriba va cada aro (0 abajo, 1 en las nubes); el 0 es la
+  /// salida. Sube, cruza las nubes, picada; otra vez; y baja a la meta.
+  static const climb = [0.0, 0.0, 0.5, 1.0, 1.0, 0.0, 0.0, 1.0, 1.0, 0.4, 0.0];
+
   /// Altura de la salida sobre el suelo.
   static const startHeight = 14.0;
 
@@ -44,6 +48,7 @@ class RaceCourse {
     required Vector3 position,
     required Vector3 forward,
     required double Function(Vector3 dir) groundRadius,
+    double? cloudRadius,
   }) {
     final up = position.normalized();
     final f = (forward - up * forward.dot(up)).normalized();
@@ -70,7 +75,26 @@ class RaceCourse {
     }
 
     double heightAt(double a) => 18 + 6 * math.sin(2 * a + 1);
-    Vector3 at(double a) => lift(flat(a), heightAt(a));
+
+    // Montaña rusa (pedido del dueño): con nubes, el circuito sube a la
+    // capa de nubes, la cruza y baja en picada, dos veces.
+    double level(double a) {
+      final u = (a / (2 * math.pi) * ringCount).clamp(0.0, ringCount * 1.0);
+      final i = u.floor().clamp(0, ringCount - 1);
+      final k = u - i;
+      final s = k * k * (3 - 2 * k);
+      return climb[i] * (1 - s) + climb[i + 1] * s;
+    }
+
+    Vector3 at(double a) {
+      final low = lift(flat(a), heightAt(a));
+      final cloud = cloudRadius;
+      if (cloud == null) return low;
+      final l = level(a);
+      if (l <= 0) return low;
+      final high = math.max(cloud, low.length + 30);
+      return low.normalized() * (low.length + (high - low.length) * l);
+    }
 
     final rings = <RaceRing>[];
     for (var k = 1; k <= ringCount; k++) {
@@ -253,7 +277,17 @@ abstract final class RacePowers {
   static const slapCooldown = 6.0;
 
   /// Radio para tomar una pluma.
-  static const pickRadius = 4.5;
+  static const pickRadius = 6.0;
+
+  /// Si al ir de [from] a [to] en un cuadro pasaste a menos de
+  /// [pickRadius] de la pluma [at] (a toda velocidad un cuadro salta
+  /// metros: no basta con mirar dónde quedaste).
+  static bool passes(Vector3 at, Vector3 from, Vector3 to) {
+    final d = to - from;
+    final len2 = d.length2;
+    final t = len2 < 1e-9 ? 0.0 : ((at - from).dot(d) / len2).clamp(0.0, 1.0);
+    return (from + d * t).distanceTo(at) <= pickRadius;
+  }
 
   /// Separación de las plumas de una fila.
   static const featherGap = 7.0;

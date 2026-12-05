@@ -48,4 +48,10 @@ class CameraSettingsStore {
   static int? loadBird() => (_read()['ave'] as num?)?.toInt();
 
   static void saveBird(int seed) => _write('ave', seed);
+
+  /// Controles (`flight.md`): invertir el vuelo, invertir el mouse y
+  /// manejar el ave con la cámara.
+  static bool loadFlag(String key) => _read()[key] == true;
+
+  static void saveFlag(String key, bool value) => _write(key, value);
 }
