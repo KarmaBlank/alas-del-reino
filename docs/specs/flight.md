@@ -138,3 +138,18 @@ En el panel de Esc (se guardan en `ajustes.json`):
 - **Invertir vuelo**: en el aire W baja y S sube (como un avión). En el
   suelo no cambia nada.
 - **Invertir cámara**: mouse arriba mira abajo.
+
+## Control (gamepad) (2026-12-05, pedido del dueño)
+
+Paquete `gamepads` (Flame; Windows, eventos normalizados). Se suma al
+teclado y al mouse; sin control, todo sigue igual.
+
+- Stick izquierdo: como A/D y W/S (girar, subir/bajar, caminar). Zona
+  muerta radial 0,18 reescalada (`stickDeadzone`). Invertir vuelo y
+  manejar con la cámara valen igual.
+- Stick derecho: la cámara, 2,6 rad/s a fondo (escalada por la
+  sensibilidad de Esc; invertir cámara vale igual).
+- A aletear/saltar · B o gatillo derecho impulso · X montar/bajarse/
+  llamar · Y poder · LB aletazo · View carrera · Start el panel (Esc).
+- Al conectar o desconectar sale un aviso arriba («Control conectado:
+  nombre»).

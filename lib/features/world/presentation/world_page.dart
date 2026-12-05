@@ -18,6 +18,7 @@ import '../../flight/data/camera_settings_store.dart';
 import '../../flight/domain/flight_input.dart';
 import '../../flight/presentation/flight_keyboard.dart';
 import '../../flight/presentation/follow_camera.dart';
+import '../../flight/presentation/gamepad_input.dart';
 import '../../flight/presentation/mouse_capture.dart';
 import '../../planet/domain/planet_config.dart';
 import '../../voxels/presentation/voxel_lab_page.dart';
@@ -43,6 +44,35 @@ class _WorldPageState extends State<WorldPage> {
   /// Carreras aéreas (`coop_loop.md` §3): C arma una.
   late final RaceController _race = RaceController(_game, _coop);
   final FocusNode _focus = FocusNode();
+
+  /// El control (Xbox, PlayStation…), junto con el teclado.
+  late final GamepadInput _pad = GamepadInput(onAction: _onPad);
+
+  void _onPad(PadAction action) {
+    if (!mounted || _showStart) return;
+    switch (action) {
+      case PadAction.interact:
+        _game.interact();
+      case PadAction.power:
+        _race.usePower();
+      case PadAction.slap:
+        _race.slap();
+      case PadAction.race:
+        _race.toggle();
+      case PadAction.menu:
+        _setCaptured(!_mouse.captured);
+    }
+  }
+
+  void _onPadConnected() {
+    final name = _pad.connected.value;
+    _bannerTimer?.cancel();
+    setState(() => _banner =
+        name == null ? 'Control desconectado' : 'Control conectado: $name');
+    _bannerTimer = Timer(const Duration(seconds: 4), () {
+      if (mounted) setState(() => _banner = null);
+    });
+  }
 
   /// La pantalla de inicio (jugar solo, crear sala, unirse) sobre el mundo.
   bool _showStart = !(WorldGame.autopilot ||
@@ -84,6 +114,8 @@ class _WorldPageState extends State<WorldPage> {
     _bannerTimer?.cancel();
     _coop.view.removeListener(_onCoopChange);
     _race.dispose();
+    _pad.connected.removeListener(_onPadConnected);
+    _pad.dispose();
     unawaited(_coop.dispose());
     _focus.dispose();
     super.dispose();
@@ -107,6 +139,7 @@ class _WorldPageState extends State<WorldPage> {
     FollowCamera.steerByCamera =
         CameraSettingsStore.loadFlag('ave_con_camara');
     _coop.view.addListener(_onCoopChange);
+    _pad.connected.addListener(_onPadConnected);
     _race.hud; // crea el controlador de carreras (se engancha al juego)
     _start();
   }
@@ -240,12 +273,16 @@ class _WorldPageState extends State<WorldPage> {
                       pixelRatio: View.of(context).devicePixelRatio * scale,
                       onTick: (_, dt) {
                         final (dx, dy) = _mouse.take();
-                        _game.look(dx, dy);
+                        final (px, py) =
+                            _pad.look(dt, FollowCamera.sensitivity);
+                        _game.look(dx + px, dy + py);
                         // Con el inicio abierto se escribe el nombre: las
                         // teclas no mueven al viajero.
                         _game.tick(
                           dt,
-                          _showStart ? FlightInput.none : FlightKeyboard.read(),
+                          _showStart
+                              ? FlightInput.none
+                              : _pad.merge(FlightKeyboard.read()),
                         );
                         // Si se soltó solo (otra ventana al frente).
                         if (!_mouse.captured && _wasCaptured) {
@@ -463,12 +500,12 @@ class _FlightHud extends StatelessWidget {
                   ? 'W/S subir·bajar · A/D girar · Espacio aletear\n'
                       'Shift impulso · E bajarte (también en el aire)\n'
                       'Clic: mirar con el mouse · rueda: zoom / 1ª persona · Esc: soltar\n'
-                      'T adelantar 1 hora · G hierba nueva/vieja · Tab ver el planeta · R reaparecer · B otra ave · C carrera'
+                      'T adelantar 1 hora · G hierba nueva/vieja · Tab ver el planeta · R reaparecer · B otra ave · C carrera\nControl: stick izq. volar · der. cámara · A aletear · B/RT impulso · X montar · Y poder · LB aletazo · View carrera · Start menú'
                   : 'WASD caminar (hacia donde mira la cámara) · Shift correr · Espacio saltar\n'
                       'Cayendo: W picada · S abrirse y frenar\n'
                       'E montar (junto al ave) o llamarla (te atrapa en el aire)\n'
                       'Clic: mirar con el mouse · rueda: zoom / 1ª persona · Esc: soltar\n'
-                      'T adelantar 1 hora · G hierba nueva/vieja · Tab ver el planeta · R reaparecer · B otra ave · C carrera · L voxels',
+                      'T adelantar 1 hora · G hierba nueva/vieja · Tab ver el planeta · R reaparecer · B otra ave · C carrera · L voxels\nControl: stick izq. volar · der. cámara · A aletear · B/RT impulso · X montar · Y poder · LB aletazo · View carrera · Start menú',
               style: small?.copyWith(color: Colors.white60, height: 1.4),
             ),
           ],
