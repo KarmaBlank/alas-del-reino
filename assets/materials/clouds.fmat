@@ -25,7 +25,9 @@ material {
     // x: radio de la base de la capa, y: radio de la cima, z: radio del
     // mar, w: cobertura (0..1).
     { type: vec4, name: shell, default: [12550, 12670, 12500, 0.45] },
-    // x: escala de la cobertura, y: escala de la forma, zw: sin uso.
+    // x: escala de la cobertura, y: escala de la forma, z: multiplicador
+    // del paso del rayo (calidad, `render_quality.md`; 0 o 1 = normal),
+    // w: sin uso.
     { type: vec4, name: scales, default: [220, 28, 0, 0] },
     // Viento (unidades por segundo) y corrimiento de la semilla.
     { type: vec3, name: wind, default: [1.0, 0.0, 0.35] },
@@ -272,6 +274,9 @@ fragment {
         highp float step = cover > 0.01
             ? clamp(0.012 * t + 0.5, 0.5, 9.0)
             : clamp(0.045 * t + 0.8, 0.8, 28.0) * 1.6;
+        // Calidad baja: menos muestras por píxel (misma niebla total,
+        // porque la opacidad de cada paso usa su largo).
+        step *= max(material_params.scales.z, 1.0);
         if (d > 0.0) {
           d *= Carve(p);
           // Lejos se adelgazan y toman el color del horizonte (como la

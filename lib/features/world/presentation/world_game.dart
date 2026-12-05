@@ -19,6 +19,7 @@ import '../../flight/presentation/traveler_model.dart';
 import '../../flight/presentation/follow_camera.dart';
 import '../../flight/presentation/thermal_renderer.dart';
 import '../../flight/presentation/wind_lines.dart';
+import '../domain/render_quality.dart';
 import '../../planet/domain/planet_config.dart';
 import '../../planet/domain/terrain_sampler.dart';
 import '../../planet/presentation/ocean_renderer.dart';
@@ -74,6 +75,24 @@ class WorldGame {
 
   /// Cuadros por segundo, promediados cada medio segundo. La meta es 60.
   final ValueNotifier<double> fps = ValueNotifier(0);
+
+  /// Calidad gráfica (`render_quality.md`): el modo elegido y la escala
+  /// de resolución del 3D que resulta (1 = nativa).
+  final ValueNotifier<QualityMode> qualityMode =
+      ValueNotifier(QualityMode.auto);
+  final ValueNotifier<double> renderScale = ValueNotifier(1);
+  AutoQuality _autoQuality = AutoQuality();
+
+  void setQualityMode(QualityMode m) {
+    qualityMode.value = m;
+    _autoQuality = AutoQuality();
+    _applyScale(QualityLevels.scaleFor(m));
+  }
+
+  void _applyScale(double scale) {
+    renderScale.value = scale;
+    _clouds?.stepScale = QualityLevels.cloudStepFor(scale);
+  }
 
   /// El cuadro más lento del último medio segundo, en milisegundos: el
   /// promedio de FPS esconde los tirones (un cuadro de 80 ms se siente).
@@ -154,6 +173,10 @@ class WorldGame {
   /// Invitado al entrar: la hora del anfitrión, de una vez.
   void setWorldTime(double value) => _time = value;
   vm.Vector3 get cameraPosition => _cameraPosition;
+
+  /// Hacia dónde mira la cámara en el plano del suelo (radar, `coop.md`
+  /// §6.1).
+  vm.Vector3 get cameraHeading => _followCamera.heading;
   late final SkyRig _sky;
 
   late final Node _orbitNode;
@@ -201,6 +224,17 @@ class WorldGame {
 
   /// Genera (o regenera) el planeta y pone al viajero en un prado.
   Future<void> loadPlanet(PlanetConfig config) async {
+    _loadingPlanet = true;
+    try {
+      await _loadPlanet(config);
+    } finally {
+      _loadingPlanet = false;
+    }
+  }
+
+  bool _loadingPlanet = false;
+
+  Future<void> _loadPlanet(PlanetConfig config) async {
     final sampler = TerrainSampler(config);
     final world = PlanetFlightWorld(sampler);
     final thermals = ThermalRenderer(world.thermals);
@@ -247,7 +281,8 @@ class WorldGame {
       sunDirection: _sky.sunDirection,
     );
     _cloudField = CloudField(seaRadius: config.radius, seed: config.seed);
-    _clouds = await CloudRenderer.create(_cloudField!);
+    _clouds = await CloudRenderer.create(_cloudField!)
+      ..stepScale = QualityLevels.cloudStepFor(renderScale.value);
     _ocean!.setClouds(_cloudField!);
     terrain.setClouds(_cloudField!);
     _grass = await GrassRenderer.create(config)
@@ -808,6 +843,11 @@ class WorldGame {
         );
       }
       fps.value = _frames / _frameTime;
+      if (qualityMode.value == QualityMode.auto &&
+          _autoQuality.sample(fps.value, _frameTime,
+              loading: _loadingPlanet || _config == null)) {
+        _applyScale(_autoQuality.scale);
+      }
       if (_config != null) hour.value = _cycle.localHour(_flight.up, _time);
       worstFrameMs.value = _worst * 1000;
       _worst = 0;

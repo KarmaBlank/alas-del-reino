@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../coop/presentation/coop_controller.dart';
 import '../../coop/presentation/coop_panels.dart';
+import '../../coop/presentation/coop_radar.dart';
 import '../../flight/data/camera_settings_store.dart';
 import '../../flight/domain/flight_input.dart';
 import '../../flight/presentation/flight_keyboard.dart';
@@ -16,6 +17,7 @@ import '../../flight/presentation/follow_camera.dart';
 import '../../flight/presentation/mouse_capture.dart';
 import '../../planet/domain/planet_config.dart';
 import '../../voxels/presentation/voxel_lab_page.dart';
+import '../domain/render_quality.dart';
 import 'world_game.dart';
 import '../../sky/presentation/cel_style.dart';
 import '../../update/presentation/update_corner.dart';
@@ -89,6 +91,8 @@ class _WorldPageState extends State<WorldPage> {
     super.initState();
     final saved = CameraSettingsStore.loadSensitivity();
     if (saved != null) FollowCamera.sensitivity = saved;
+    _game.setQualityMode(
+        QualityMode.parse(CameraSettingsStore.loadQuality()));
     _coop.view.addListener(_onCoopChange);
     _start();
   }
@@ -196,8 +200,13 @@ class _WorldPageState extends State<WorldPage> {
                   child: CameraControls(
                     controller: _game.orbit,
                     enabled: mode == ViewMode.planet,
-                    child: SceneView(
+                    // Resolución interna según la calidad
+                    // (`render_quality.md`).
+                    child: ValueListenableBuilder<double>(
+                      valueListenable: _game.renderScale,
+                      builder: (context, scale, _) => SceneView(
                       _game.scene,
+                      pixelRatio: View.of(context).devicePixelRatio * scale,
                       onTick: (_, dt) {
                         final (dx, dy) = _mouse.take();
                         _game.look(dx, dy);
@@ -216,6 +225,7 @@ class _WorldPageState extends State<WorldPage> {
                         }
                         _wasCaptured = _mouse.captured;
                       },
+                    ),
                     ),
                   ),
                 ),
@@ -271,6 +281,13 @@ class _WorldPageState extends State<WorldPage> {
             if (_showStart && mode == ViewMode.flight)
               Positioned.fill(
                 child: CoopStartPanel(coop: _coop, onClose: _closeStart),
+              ),
+            // Radar de los demás jugadores (`coop.md` §6.1).
+            if (mode == ViewMode.flight && !_showStart)
+              Positioned(
+                right: 16,
+                bottom: 16,
+                child: CoopRadar(blips: _coop.radar),
               ),
             // Versión, actualización y notas del parche (`distribution.md`).
             if (_showStart && mode == ViewMode.flight)
@@ -573,6 +590,36 @@ class _CameraSettings extends StatelessWidget {
       width: 300,
       child: _Panel(
         children: [
+          // Calidad gráfica (`render_quality.md`).
+          ValueListenableBuilder<double>(
+            valueListenable: game.renderScale,
+            builder: (context, scale, _) => Text(
+              'Calidad · ${game.qualityMode.value.label}'
+              ' (resolución ${(scale * 100).round()} %)',
+              style: small?.copyWith(color: Colors.white),
+            ),
+          ),
+          Text(
+              'Automática baja la resolución si no llega a 60 FPS.',
+              style: small?.copyWith(color: Colors.white60, fontSize: 10.5)),
+          const SizedBox(height: 4),
+          Wrap(
+            spacing: 4,
+            children: [
+              for (final m in QualityMode.values)
+                ChoiceChip(
+                  label: Text(m.label, style: const TextStyle(fontSize: 11)),
+                  selected: game.qualityMode.value == m,
+                  visualDensity: VisualDensity.compact,
+                  onSelected: (_) {
+                    game.setQualityMode(m);
+                    CameraSettingsStore.saveQuality(m.name);
+                    onChanged();
+                  },
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
           Text(
             'Sensibilidad de la cámara · ×${factor.toStringAsFixed(2)}',
             style: small?.copyWith(color: Colors.white),

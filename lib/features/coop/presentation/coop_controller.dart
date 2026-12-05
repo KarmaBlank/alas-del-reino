@@ -11,6 +11,7 @@ import '../data/local_udp_transport.dart';
 import '../data/webrtc_transport.dart';
 import '../domain/coop_link.dart';
 import '../domain/coop_session.dart';
+import '../domain/radar.dart';
 import '../domain/world_clock_sync.dart';
 import 'remote_avatar.dart';
 
@@ -67,6 +68,10 @@ class CoopController {
     ping: null,
     notice: null,
   ));
+
+  /// Los demás en el radar (`coop.md` §6.1); vacío fuera de una sala.
+  final ValueNotifier<List<RadarBlip>> radar = ValueNotifier(const []);
+  double _lastRadar = 0;
 
   CoopSession? _session;
   final Map<int, RemoteAvatar> _avatars = {};
@@ -216,11 +221,31 @@ class CoopController {
     for (final id in gone) {
       _avatars.remove(id)!.dispose();
     }
+    if (now - _lastRadar > 0.1) {
+      _lastRadar = now;
+      _updateRadar(s);
+    }
     // El ping cambia seguido: el panel se refresca 2 veces por segundo.
     if (s != null && now - _lastViewUpdate > 0.5) {
       _lastViewUpdate = now;
       _publish();
     }
+  }
+
+  void _updateRadar(CoopSession? s) {
+    if (s == null) {
+      if (radar.value.isNotEmpty) radar.value = const [];
+      return;
+    }
+    radar.value = Radar.blips(
+      me: game.localState.active.position,
+      heading: game.cameraHeading,
+      others: [
+        for (final p in s.players.values)
+          if (p.hasState)
+            (id: p.id, name: p.name, at: p.view.active.position),
+      ],
+    );
   }
 
   List<NameTag> _tags() {

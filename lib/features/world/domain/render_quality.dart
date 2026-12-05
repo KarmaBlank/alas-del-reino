@@ -1,0 +1,94 @@
+/// Calidad gráfica (`render_quality.md`): resolución interna del 3D y
+/// pasos de las nubes. Dart puro.
+enum QualityMode {
+  auto('Automática'),
+  high('Alta'),
+  medium('Media'),
+  low('Baja');
+
+  const QualityMode(this.label);
+  final String label;
+
+  static QualityMode parse(String? s) =>
+      values.firstWhere((m) => m.name == s, orElse: () => QualityMode.auto);
+}
+
+/// Los escalones de resolución (1 = nativa). Las nubes dan pasos más
+/// largos cuanto más baja (menos muestras por píxel).
+abstract final class QualityLevels {
+  static const scales = [1.0, 0.85, 0.7, 0.6, 0.5];
+
+  static double scaleFor(QualityMode m) => switch (m) {
+        QualityMode.high || QualityMode.auto => 1.0,
+        QualityMode.medium => 0.7,
+        QualityMode.low => 0.5,
+      };
+
+  /// Multiplicador del paso del rayo de las nubes para una escala.
+  static double cloudStepFor(double scale) =>
+      1.0 + (1.0 - scale).clamp(0.0, 0.5) * 2.0;
+}
+
+/// Baja la resolución cuando los FPS no llegan y la sube con cuidado
+/// cuando sobran (`render_quality.md` §2).
+class AutoQuality {
+  /// Por debajo de esto, se baja un escalón.
+  static const lowFps = 50.0;
+
+  /// Por encima (casi 60 con vsync), se prueba subir.
+  static const highFps = 58.5;
+
+  /// Al abrir: el mundo carga y los primeros cuadros no cuentan.
+  static const warmup = 6.0;
+
+  int _level = 0;
+  double _time = 0;
+  double _low = 0;
+  double _high = 0;
+  double _cooldown = 0;
+
+  /// Después de una subida que hizo caer los FPS: no volver a probar en
+  /// un rato (evita el sube y baja).
+  double _noRaise = 0;
+  double _sinceRaise = 1e9;
+
+  int get level => _level;
+  double get scale => QualityLevels.scales[_level];
+
+  /// Una muestra de [fps] promediada en [dt] segundos. [loading]: el
+  /// mundo se está generando (no cuenta). Devuelve si cambió la escala.
+  bool sample(double fps, double dt, {bool loading = false}) {
+    _time += dt;
+    _cooldown -= dt;
+    _noRaise -= dt;
+    _sinceRaise += dt;
+    if (loading || _time < warmup) {
+      _low = 0;
+      _high = 0;
+      return false;
+    }
+    _low = fps < lowFps ? _low + dt : 0;
+    _high = fps > highFps ? _high + dt : 0;
+    if (_low >= 1.5 &&
+        _cooldown <= 0 &&
+        _level < QualityLevels.scales.length - 1) {
+      if (_sinceRaise < 8) _noRaise = 90;
+      _level++;
+      _reset(2.5);
+      return true;
+    }
+    if (_high >= 12 && _cooldown <= 0 && _noRaise <= 0 && _level > 0) {
+      _level--;
+      _sinceRaise = 0;
+      _reset(4);
+      return true;
+    }
+    return false;
+  }
+
+  void _reset(double cooldown) {
+    _low = 0;
+    _high = 0;
+    _cooldown = cooldown;
+  }
+}

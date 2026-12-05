@@ -12,23 +12,35 @@ class CameraSettingsStore {
         '${Platform.pathSeparator}ajustes.json');
   }
 
-  static double? loadSensitivity() {
+  static Map<String, Object?> _read() {
     try {
       final f = _file;
-      if (f == null || !f.existsSync()) return null;
-      final data = jsonDecode(f.readAsStringSync()) as Map<String, Object?>;
-      return (data['sensibilidad_camara'] as num?)?.toDouble();
+      if (f == null || !f.existsSync()) return {};
+      final data = jsonDecode(f.readAsStringSync());
+      return data is Map<String, Object?> ? data : {};
     } catch (_) {
-      return null;
+      return {};
     }
   }
 
-  static void saveSensitivity(double value) {
+  static void _write(String key, Object? value) {
     try {
       final f = _file;
       if (f == null) return;
+      final data = _read()..[key] = value;
       f.parent.createSync(recursive: true);
-      f.writeAsStringSync(jsonEncode({'sensibilidad_camara': value}));
+      f.writeAsStringSync(jsonEncode(data));
     } catch (_) {}
   }
+
+  static double? loadSensitivity() =>
+      (_read()['sensibilidad_camara'] as num?)?.toDouble();
+
+  static void saveSensitivity(double value) =>
+      _write('sensibilidad_camara', value);
+
+  /// Calidad gráfica (`render_quality.md`): `auto`, `high`, `medium`, `low`.
+  static String? loadQuality() => _read()['calidad'] as String?;
+
+  static void saveQuality(String value) => _write('calidad', value);
 }

@@ -111,6 +111,30 @@ cualquier conexión.
   pantalla, una flecha en el borde, como la del ave que viene.
 - Más allá de 2 km no se dibuja (fundido) y solo queda la flecha.
 
+### 6.1 Radar (pedido del dueño, v0.1.1; implementado)
+
+«Un radar para ver dónde están los demás jugadores».
+
+- Círculo abajo a la derecha, de 150 px, **solo en una sala con al menos
+  otro jugador** y en vuelo/a pie (no en la vista de órbita). Visible
+  siempre, también con el mouse capturado; no tapa nada importante.
+- **Gira con la cámara**: arriba es hacia donde miras (en un planeta no
+  hay norte útil). Tú eres un triángulo en el centro.
+- Cada jugador es un punto de color (el mismo color siempre para el
+  mismo jugador) con su nombre. La posición sale de proyectar al otro
+  sobre el plano tangente del planeta donde estás; la distancia es la
+  del arco sobre la superficie.
+- Alcance: **600 u** al borde. Más lejos, el punto queda pegado al borde
+  (un poco más chico) en su dirección, con la distancia debajo del
+  nombre, así siempre se sabe hacia dónde ir.
+- Altura: una flechita ▲ si el otro está más de 15 u más arriba, ▼ si
+  está más abajo.
+- Distancia en metros, a la escala del viajero (0,2 u ≈ 1,7 m, o sea
+  1 u ≈ 8,5 m): «120 m», «3,4 km».
+- Se refresca 10 veces por segundo (el estado llega a 20 Hz); el dibujo
+  es un `CustomPaint`, sin costo apreciable.
+- Cálculo en `coop/domain/radar.dart` (Dart puro, con pruebas).
+
 ## 7. Pantallas
 
 Al abrir el juego, una pantalla simple con el planeta de fondo:

@@ -20,6 +20,7 @@ Cada sistema se describe aquí **antes** de programarse (ver `CLAUDE.md`).
 | [mount.md](mount.md) | Primera/tercera persona, caminar, ave montura, caída libre | Aprobado |
 | [coop.md](coop.md) | Coop por internet (WebRTC + Firestore para presentarse) | Aprobado |
 | [distribution.md](distribution.md) | Instalador, actualizaciones y notas del parche | Aprobado |
+| [render_quality.md](render_quality.md) | Calidad gráfica (resolución automática) | Implementado |
 
 ## Presupuesto de rendimiento (60 FPS = 16,6 ms por cuadro)
 

@@ -1,0 +1,44 @@
+# Spec: Calidad gráfica (resolución automática)
+
+Estado: **Implementado** (2026-12-04), arreglo urgente: un amigo con
+GTX 1060 + Ryzen 2600X (el hardware objetivo) jugaba a **10 FPS**.
+
+Código: `lib/features/world/domain/render_quality.dart`,
+`WorldGame.renderScale` / `setQualityMode`, `SceneView(pixelRatio:)` en
+`world_page.dart`, `scales.z` de `clouds.fmat`.
+
+## 1. Por qué
+
+La PC del dueño tiene una RTX 5070 (unas 4 veces una 1060). A 60 FPS en
+1080p la GPU ya trabaja al 45–58 % con el reloj al máximo: en una 1060 eso
+son 25 FPS en el mejor caso, y menos al volar entre nubes (el rayo de las
+nubes da hasta 150 pasos por píxel en toda la pantalla). Casi todo el
+costo depende de **cuántos píxeles** se dibujan.
+
+## 2. Qué hace
+
+- El 3D se dibuja a una **resolución interna** (escala 1 = nativa) y se
+  estira a la ventana; los textos y paneles siguen nítidos.
+- Las **nubes** dan pasos más largos cuando la escala baja (menos muestras
+  por píxel; la niebla total es la misma porque la opacidad usa el largo
+  del paso): escala 1 → ×1, 0,5 → ×2.
+- Modos (Esc → panel de ajustes, arriba): **Automática** (por defecto),
+  **Alta** (1), **Media** (0,7), **Baja** (0,5). Se guarda en
+  `%APPDATA%\alas_del_reino\ajustes.json` (`calidad`).
+- **Automática**: escalones 1 · 0,85 · 0,7 · 0,6 · 0,5.
+  - Los primeros 6 s y mientras se genera un planeta no cuentan.
+  - Si pasa 1,5 s seguido por debajo de 50 FPS, baja un escalón (y espera
+    2,5 s antes de volver a decidir).
+  - Si pasa 12 s seguido por encima de 58,5, sube uno; si esa subida lo
+    hace caer en menos de 8 s, no vuelve a probar en 90 s (sin sube y
+    baja).
+- El panel muestra el modo y la resolución actual («Automática
+  (resolución 70 %)»).
+
+## 3. Pendiente
+
+- Medir en una 1060 de verdad (el amigo) con qué escalón queda a 60.
+- Si a 0,5 no alcanza: bajar también la densidad del pasto y la distancia
+  de dibujo (otros escalones).
+- El cambio de escala es de golpe (un cuadro); se nota poco porque solo
+  cambia la nitidez, pero la regla de fundidos pide revisarlo.

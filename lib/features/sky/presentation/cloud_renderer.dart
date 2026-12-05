@@ -49,6 +49,11 @@ class CloudRenderer {
   /// La esfera de las nubes (se mueve con la cámara).
   final Node root;
 
+  /// Calidad (`render_quality.md`): pasos del rayo más largos (1 = los
+  /// de siempre). Va en `scales.z`.
+  set stepScale(double v) => _material.parameters.setVec4(
+      'scales', vm.Vector4(field.coverageScale, field.shapeScale, v, 0));
+
   /// Pone la esfera en la cámara y pasa al shader el tiempo, el sol, los
   /// colores del cielo y el rastro del viajero.
   void update({
