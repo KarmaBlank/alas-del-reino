@@ -1,3 +1,5 @@
+import 'dart:io';
+import 'dart:convert';
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -152,6 +154,11 @@ class _WorldPageState extends State<WorldPage> {
     try {
       await _game.init();
       await _game.loadPlanet(const PlanetConfig(seed: 42));
+      if (WorldGame.loadOnly) {
+        // `--solo-carga`: anota cuánto tardó cada etapa y se cierra.
+        File('perf_carga.json').writeAsStringSync(jsonEncode(_game.loadTimes));
+        exit(0);
+      }
       if (mounted) setState(() => _ready = true);
       if (CoopController.autoCreate) await _coop.createRoom();
       final join = CoopController.autoJoin;
@@ -248,7 +255,10 @@ class _WorldPageState extends State<WorldPage> {
       return _CenteredText('No se pudo iniciar el motor 3D:\n$_error');
     }
     if (!_ready) {
-      return const _CenteredText('Generando el mundo…', loading: true);
+      return ValueListenableBuilder<String>(
+        valueListenable: _game.loadStage,
+        builder: (context, stage, _) => _CenteredText(stage, loading: true),
+      );
     }
     return Focus(
       focusNode: _focus,
@@ -568,7 +578,7 @@ class _PlanetHud extends StatelessWidget {
     return _Panel(
       children: [
         Text(
-          'Alas del Reino',
+          'Worldloom',
           style: text.titleMedium?.copyWith(color: Colors.white),
         ),
         Text(
@@ -712,7 +722,7 @@ class _CameraSettings extends StatelessWidget {
       width: 300,
       child: _Panel(
         children: [
-          Text('Alas del Reino v$appVersion',
+          Text('Worldloom v$appVersion',
               style: small?.copyWith(color: Colors.white54, fontSize: 10.5)),
           // Si el juego ve el control (para saberlo sin esperar el aviso).
           ValueListenableBuilder<String?>(

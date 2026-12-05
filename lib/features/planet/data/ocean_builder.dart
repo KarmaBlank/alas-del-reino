@@ -146,3 +146,18 @@ Float32List oceanFloorDepth(
   }
   return out;
 }
+
+/// Distancia sobre la superficie (arco) desde el centro del casquete hasta
+/// el vértice con agua ([seabed] > 0) más cercano; infinito si no hay
+/// agua. Sirve para no capturar el reflejo tierra adentro.
+double nearestWaterArc(Float32List positions, Float32List seabed, double radius) {
+  var best = double.infinity;
+  for (var i = 0; i < seabed.length; i++) {
+    if (seabed[i] <= 0) continue;
+    // Local: y = R·cos(θ) − R.
+    final ny = ((positions[i * 3 + 1] + radius) / radius).clamp(-1.0, 1.0);
+    final arc = math.acos(ny) * radius;
+    if (arc < best) best = arc;
+  }
+  return best;
+}

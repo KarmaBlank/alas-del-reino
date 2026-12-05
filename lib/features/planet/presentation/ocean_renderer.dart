@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:isolate';
 import 'dart:typed_data';
 
@@ -168,8 +169,12 @@ class OceanRenderer {
     // Bajo el agua no hay espejo: se ve el cielo a través de la superficie.
     // Si se dejaba, la captura (hecha desde arriba) se veía corrida y
     // saltando al cruzar la superficie.
-    _reflector.enabled = !underwater;
+    // Sin agua en todo el casquete (tierra adentro) no se captura el
+    // reflejo: era un pase entero de la escena para nada
+    // (`rendimiento.md` §7.1).
+    _reflector.enabled = !underwater && _waterInView;
 
+    _altitude = camera.length - _config.radius;
     final up = camera.normalized();
     final frame = _frameAt(up);
     root.localTransform = frame;
@@ -189,11 +194,13 @@ class OceanRenderer {
     final config = _config;
     final positions = _positions;
     final storage = List<double>.of(frame.storage);
-    final (swell, seabed) = await Isolate.run(() {
+    final (swell, seabed, wetArc) = await Isolate.run(() {
       final sampler = TerrainSampler(config);
+      final seabed = oceanFloorDepth(sampler, positions, storage);
       return (
         oceanSwell(sampler, positions, storage),
-        oceanFloorDepth(sampler, positions, storage),
+        seabed,
+        nearestWaterArc(positions, seabed, config.radius),
       );
     });
     _computing = false;
@@ -203,7 +210,25 @@ class OceanRenderer {
       ..setCustomAttribute('seabed', seabed, components: 1);
     _capFrame = frame;
     _capCenter = foot;
+    _wetArc = wetArc;
   }
+
+  /// Distancia (sobre la superficie) del agua más cercana al centro del
+  /// casquete; infinito si no hay.
+  double _wetArc = 0;
+  double _altitude = 0;
+
+  /// Hay agua antes del horizonte (con margen por lo que asoma).
+  bool get _waterInView {
+    final r = _config.radius;
+    final horizon = r * math.acos(r / (r + math.max(0.0, _altitude) + 1)) +
+        _recenterDistance +
+        400;
+    return _wetArc < horizon;
+  }
+
+  /// Para la medición y las pruebas.
+  bool get reflecting => _reflector.enabled;
 
   /// Deja de aplicar cálculos pendientes (al cambiar de planeta).
   void dispose() => _disposed = true;

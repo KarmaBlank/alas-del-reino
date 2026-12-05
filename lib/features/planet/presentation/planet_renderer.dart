@@ -35,7 +35,7 @@ class TerrainRenderer {
   /// un cuarto de draw calls. Cada parche se dibujaba 4 veces por cuadro
   /// (sombras, profundidad, escena, reflejo) y armar esos ~800 draws en
   /// Dart era el cuello de botella de la CPU.
-  static const mergeLevels = 1;
+  static const mergeLevels = 2;
 
   static Future<TerrainRenderer> create(PlanetConfig config) async {
     final material = await loadFmatMaterial('assets/materials/terrain.fmat');
@@ -75,7 +75,7 @@ class TerrainRenderer {
   /// Cuántos se sueltan como mucho por revisión (5 por segundo): de a
   /// poco, sin tirones.
   static const _evictStep = 40;
-  static const _batch = 24 >> (2 * mergeLevels);
+  static const _batch = mergeLevels >= 2 ? 2 : 24 >> (2 * mergeLevels);
 
   /// Prepara el terreno visto desde [camera] y espera a tenerlo completo.
   Future<void> load(vm.Vector3 camera) async {

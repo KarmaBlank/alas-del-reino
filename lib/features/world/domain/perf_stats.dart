@@ -149,6 +149,22 @@ class PerfRecorder {
         'tick': tickSummary().toJson(),
         'flutter_build': PerfSummary.of(buildMs).toJson(),
         'flutter_raster': PerfSummary.of(rasterMs).toJson(),
+        // Los cuadros más lentos con todo su detalle (para cazar picos).
+        'peores': [
+          for (final f in (List.of(frames)
+                ..sort((a, b) => b.frameMs.compareTo(a.frameMs)))
+              .take(12))
+            {
+              'ms': f.frameMs,
+              'escenario': f.scenario,
+              'reloj': f.wallMs,
+              'tick': f.tickMs,
+              'laps': {
+                for (final e in f.laps.entries)
+                  if (e.value >= 0.5 || e.key.startsWith('#')) e.key: e.value,
+              },
+            },
+        ],
         'escenarios': [
           for (final s in scenarios)
             {

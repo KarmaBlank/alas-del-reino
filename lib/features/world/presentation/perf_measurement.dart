@@ -11,11 +11,14 @@ import '../domain/render_quality.dart';
 /// vuelo del autopiloto con su escenario y, al terminar, escribe
 /// `perf_medicion.json` y cierra el juego.
 class PerfMeasurement {
-  PerfMeasurement(this.quality) {
+  PerfMeasurement(this.quality, {this.loadTimes = const {}}) {
     SchedulerBinding.instance.addTimingsCallback(_onTimings);
   }
 
   final QualityMode quality;
+
+  /// ms de cada etapa de la carga del planeta.
+  final Map<String, int> loadTimes;
 
   /// Segundos del autopiloto que no cuentan (carga, despegue).
   static const warmup = 8.0;
@@ -89,6 +92,7 @@ class PerfMeasurement {
       'ancho': view.physicalSize.width.round(),
       'alto': view.physicalSize.height.round(),
       'cpu_nucleos': Platform.numberOfProcessors,
+      'carga_ms': loadTimes,
     });
     File('perf_medicion.json')
         .writeAsStringSync(const JsonEncoder.withIndent(' ').convert(json));

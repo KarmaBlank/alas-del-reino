@@ -124,6 +124,7 @@ class WorldGame {
   WindLines? _wind;
   WindWispsRenderer? _wisps;
   GrassRenderer? _grass;
+  bool _grassV1InScene = false;
 
   /// Hierba v2 (`grass_v2.md`), en prueba al lado de la de siempre: la
   /// tecla G alterna entre las dos para compararlas.
@@ -263,7 +264,23 @@ class WorldGame {
 
   bool _loadingPlanet = false;
 
+  /// Qué está haciendo la carga ahora (para la pantalla de carga).
+  final ValueNotifier<String> loadStage =
+      ValueNotifier('Generando el mundo…');
+
+  /// Cuánto tardó cada etapa de la última carga, en ms (`--medir`).
+  final Map<String, int> loadTimes = {};
+  final _loadWatch = Stopwatch();
+  void _loadStep(String name) {
+    loadTimes[name] = _loadWatch.elapsedMilliseconds;
+    _loadWatch.reset();
+  }
+
   Future<void> _loadPlanet(PlanetConfig config) async {
+    loadTimes.clear();
+    _loadWatch
+      ..reset()
+      ..start();
     final sampler = TerrainSampler(config);
     final world = PlanetFlightWorld(sampler);
     final thermals = ThermalRenderer(world.thermals);
@@ -275,13 +292,14 @@ class WorldGame {
       _ocean?.root,
       _thermals?.root,
       _clouds?.root,
-      _grass?.root,
+      if (_grassV1InScene) _grass?.root,
       _grassTiles?.root,
       _scenery?.root,
     ]) {
       if (old != null) scene.remove(old);
     }
 
+    _grassV1InScene = false;
     final firstLoad = _config == null;
     _config = config;
     _sampler = sampler;
@@ -302,7 +320,10 @@ class WorldGame {
     final terrain = (await TerrainRenderer.create(config))
       ..detail = mode.value == ViewMode.flight ? _flightDetail : 2.2;
     _applyMode(mode.value);
+    _loadStep('inicio');
+    loadStage.value = 'Levantando montañas y valles…';
     await terrain.load(_cameraPosition);
+    _loadStep('terreno');
     _terrain = terrain;
     _ocean = await OceanRenderer.create(
       config,
@@ -316,13 +337,20 @@ class WorldGame {
     terrain.setClouds(_cloudField!);
     _grass = await GrassRenderer.create(config)
       ..setClouds(_cloudField!);
+    _loadStep('mar y nubes');
+    loadStage.value = 'Sembrando el pasto…';
     await _grass!.load(_cameraPosition);
     _grassTiles = await GrassTilesRenderer.create(config)
       ..setClouds(_cloudField!);
     await _grassTiles!.load(_flight.position);
+    _loadStep('pasto');
     _scenery = await SceneryRenderer.create(config, world.obstacles)
       ..setClouds(_cloudField!);
+    loadStage.value = 'Poniendo árboles y piedras…';
     await _scenery!.load(_cameraPosition);
+    _loadStep('escenografia');
+    loadStage.value =
+        'Preparando los gráficos…\n(cada vez que se abre el juego, ~20 s)';
     _thermals = thermals;
     thermals.root.visible = mode.value == ViewMode.flight;
     scene
@@ -330,10 +358,10 @@ class WorldGame {
       ..add(_ocean!.root)
       ..add(thermals.root)
       ..add(_clouds!.root)
-      ..add(_grass!.root)
       ..add(_grassTiles!.root)
       ..add(_scenery!.root);
     await _warmUp();
+    _loadStep('shaders');
   }
 
   /// Compila de una vez, en la pantalla de carga, todos los shaders que el
@@ -360,11 +388,29 @@ class WorldGame {
       n.visible = true;
     }
     _thermals?.showAllForWarmUp();
-    for (var pass = 0; pass < 2; pass++) {
+    // De noche el sol no da sombra y eso pide otras variantes (el reflejo
+    // del agua compilaba una al anochecer: tirón de ~320 ms en vuelo).
+    final light = scene.directionalLight;
+    final castsShadow = light?.castsShadow ?? false;
+    if (light != null) {
+      light.castsShadow = !castsShadow;
       await scene.warmUp(
         [RenderView(camera: camera)],
         includeOffscreen: true,
         allShadingTiers: true,
+        sliceBudget: _warmUpSlice,
+      );
+      light.castsShadow = castsShadow;
+    }
+    for (var pass = 0; pass < 2; pass++) {
+      // De a tandas cortas que devuelven el control a Windows entre una y
+      // otra: compilarlo todo de un golpe bloqueaba el hilo principal
+      // tanto que Windows marcaba la ventana «No responde».
+      await scene.warmUp(
+        [RenderView(camera: camera)],
+        includeOffscreen: true,
+        allShadingTiers: true,
+        sliceBudget: _warmUpSlice,
       );
     }
     for (final n in hidden) {
@@ -456,6 +502,20 @@ class WorldGame {
   /// `--medir` (`rendimiento.md` §3): vuelo fijo del autopiloto con esta
   /// calidad; graba cada cuadro, escribe `perf_medicion.json` y se cierra.
   static QualityMode? measureQuality;
+
+  /// `--solo-carga`: carga el planeta, escribe `perf_carga.json` y se
+  /// cierra (para medir la carga sin volar).
+  static bool loadOnly = false;
+
+  /// `--precalentar N`: tope en µs de cada tanda del precalentamiento de
+  /// shaders (negativo: todo de un golpe). Con casi cero, el motor compila
+  /// **un shader por tanda**: en OpenGL la compilación real ocurre al
+  /// enviar el cuadro, no al crear el pipeline, así que un tope en ms
+  /// dejaba pasar varios juntos y la ventana se colgaba.
+  static int warmUpSliceUs = 1;
+
+  Duration? get _warmUpSlice =>
+      warmUpSliceUs < 0 ? null : Duration(microseconds: warmUpSliceUs);
   PerfMeasurement? _measure;
 
   /// `--registro`: anota los tirones en `perf_log.txt` (apagado para los
@@ -637,7 +697,7 @@ class WorldGame {
     final ms = sw.elapsedMicroseconds / 1000;
     if (ms > _worstTick) _worstTick = ms;
     if (measureQuality case final q?) {
-      final m = _measure ??= PerfMeasurement(q);
+      final m = _measure ??= PerfMeasurement(q, loadTimes: loadTimes);
       // Lo que costó en la CPU dibujar el cuadro anterior (flutter_scene
       // lo cronometra por pase) y cuántos draw calls hizo.
       if (scene.renderStats.latest case final r?) {
@@ -649,6 +709,8 @@ class WorldGame {
           for (final pass in v.passes) {
             final k = 'pase ${pass.name}';
             _frameLaps[k] = (_frameLaps[k] ?? 0) + pass.cpuMicros / 1000;
+            final d = '#d ${pass.name}';
+            _frameLaps[d] = (_frameLaps[d] ?? 0) + pass.counters.draws;
           }
         }
       }
@@ -1063,7 +1125,15 @@ class WorldGame {
     _lastGrassPlayer = _flight.position.clone();
     final flying = mode.value == ViewMode.flight;
     final tiles = _grassTiles;
-    grass.root.visible = flying && (!grassV2.value || tiles == null);
+    final v1 = flying && (!grassV2.value || tiles == null);
+    // La hierba vieja (v1, tecla de prueba) entra a la escena solo cuando
+    // se pide: si estaba siempre, su shader se compilaba al cargar
+    // (3,4 s en ANGLE, `rendimiento.md` §7) para nada.
+    if (v1 && !_grassV1InScene) {
+      _grassV1InScene = true;
+      scene.add(grass.root);
+    }
+    grass.root.visible = v1;
     tiles?.root.visible = flying && grassV2.value;
     if (!flying) return;
     // Volando a ras (< 3 u), el aire de las alas aplasta la hierba.
@@ -1112,6 +1182,14 @@ class WorldGame {
   }
 
   void _countFrame(double dt) {
+    // El cuadro más trabado mientras carga: si pasa de unos segundos,
+    // Windows marca «No responde».
+    if (_loadingPlanet) {
+      final ms = (dt * 1000).round();
+      if (ms > (loadTimes['cuadro_max_cargando'] ?? 0)) {
+        loadTimes['cuadro_max_cargando'] = ms;
+      }
+    }
     _frames++;
     _frameTime += dt;
     if (dt > _worst) _worst = dt;

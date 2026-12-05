@@ -34,6 +34,11 @@ void main(List<String> args) {
   }
   WorldGame.autopilot = args.contains('--prueba-vuelo');
   WorldGame.perfLog = args.contains('--registro');
+  WorldGame.loadOnly = args.contains('--solo-carga');
+  final slice = args.indexOf('--precalentar');
+  if (slice >= 0 && slice + 1 < args.length) {
+    WorldGame.warmUpSliceUs = int.tryParse(args[slice + 1]) ?? 1;
+  }
   if (args.contains('--medir')) {
     final q = args.indexOf('--calidad');
     WorldGame.autopilot = true;

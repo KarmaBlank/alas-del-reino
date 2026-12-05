@@ -780,6 +780,12 @@ sobre el lomo de una criatura gigante. Todo procedural.
   cielo). Cada una aporta empuje; si la base pesa más de lo que levantan,
   baja despacio hasta posarse (nunca cae ni se rompe: es chill). Comer y
   descansar en la base es su mantenimiento.
+- **Vivir sobre las nubes**: una base voladora puede subir hasta el mar de
+  nubes (`pulido_visual.md` §2.1) y quedarse ahí. Un jugador puede vivir
+  toda su historia arriba, separado del mundo de abajo: cultiva en la
+  isla, comercia con aves mercaderas, se cruza con otros pueblos del cielo
+  (los Celestes, §6.1) y nunca baja si no quiere. El juego lo permite y
+  la historia emergente lo trata como una vida válida.
 - **Ciudades sobre gigantes**: la generación del mundo crea pocas
   criaturas colosales (1–3 por planeta), cada una con un pueblo de NPCs
   en el lomo, su gremio y su tienda. Recorren rutas fijas y aparecen en

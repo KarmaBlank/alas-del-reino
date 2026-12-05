@@ -140,6 +140,47 @@ Arreglos (cada uno se mide por separado):
 3. **Efectos por calidad**: la oclusión ambiental (que obliga al pre-pase
    de profundidad) solo en Alta; los god rays se apagan en Baja.
 
+4. **Terreno de a 16** (`mergeLevels = 2`): 450 draws de día (eran
+   1690), 7,8 ms de dibujo en la CPU (eran 21,6) y el 1 % más lento a 51
+   FPS (eran 28).
+5. **Reflejo solo con agua antes del horizonte** (`nearestWaterArc`).
+
+### 7.0 La carga y el «No responde»
+
+En Windows, Flutter GPU dibuja con **ANGLE sobre Direct3D 11**, sin
+caché de shaders entre aperturas: cada vez que se abre el juego se
+compila todo con el compilador de Direct3D. Medido con
+`tool/medir_carga.ps1` (modo `--solo-carga`):
+
+| Shader | ms |
+|---|---|
+| terreno | 4700 |
+| hojas | 3700 |
+| pasto (tiles) | 3400 |
+| PBR (viajero y ave) | 2800 + 2500 + 1200 + 1200 |
+| agua | 1900 |
+| nubes | 700 |
+
+Total ~22 s, o ~50 s la primera vez después de instalar o actualizar.
+Cada material `lit` paga el sombreado completo del motor (~2,5 s).
+
+- **Precalentamiento de a un shader por tanda**
+  (`sliceBudget: 1 µs`). En OpenGL la compilación ocurre al enviar el
+  cuadro y no al crear el pipeline, así que un tope en ms dejaba pasar
+  varios juntos. Resultado: la ventana marcada «No responde» pasó de
+  13–38 s seguidos a **0 s**.
+- **Pasto v1 fuera de la carga** (solo entra si se pide con la tecla de
+  prueba): −3,4 s.
+- **Variante de noche precalentada** (sol sin sombra): el tirón de
+  ~320 ms al anochecer desaparece; el peor cuadro del recorrido baja a
+  37 ms.
+- La pantalla de carga dice en qué etapa va.
+- **Pendiente**:
+  - bajar el costo de cada shader `lit` (menos variantes; iluminación
+    cel propia en los materiales de la escenografía);
+  - pedir al motor un caché de programas de ANGLE (blob cache) entre
+    aperturas.
+
 ## 7.1 Principios (pedido del dueño: «como Nintendo»)
 
 - **No calcular lo que no se ve**: el reflejo plano solo cuando hay agua

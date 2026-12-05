@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'dart:math' as math;
 
 import 'package:alas_del_reino/features/planet/data/ocean_builder.dart';
@@ -11,6 +12,22 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:vector_math/vector_math.dart';
 
 void main() {
+  test('agua más cercana del casquete (para apagar el reflejo)', () {
+    // rendimiento.md §7.1: sin agua antes del horizonte no hay reflejo.
+    final cap = buildOceanCap(radius: 12500, rings: 60, segments: 16);
+    final n = cap.positions.length ~/ 3;
+    final dry = Float32List(n);
+    expect(nearestWaterArc(cap.positions, dry, 12500), double.infinity);
+    // Agua solo en el anillo 40: su arco es la distancia.
+    final wet = Float32List(n);
+    for (var j = 0; j < 16; j++) {
+      wet[40 * 16 + j] = 5;
+    }
+    final y = cap.positions[40 * 16 * 3 + 1];
+    final arc = math.acos((y + 12500) / 12500) * 12500;
+    expect(nearestWaterArc(cap.positions, wet, 12500), closeTo(arc, 0.5));
+  });
+
   const config = PlanetConfig(seed: 42);
   final sampler = TerrainSampler(config);
   const res = 8;

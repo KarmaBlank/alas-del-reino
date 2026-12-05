@@ -56,7 +56,7 @@ void main(List<String> args) {
     renderRows.add(
         '| ${e['nombre']} | ${_f(all['render'] ?? 0, 2)} | ${all['#draws'] ?? '-'} '
         '| ${all['#binds'] ?? '-'} | ${all['#builds'] ?? '-'} '
-        '| ${laps.where((l) => l.key.startsWith('pase ')).take(4).map((l) => '${l.key.substring(5)} ${_f(l.value, 2)}').join(', ')} |');
+        '| ${laps.where((l) => l.key.startsWith('pase ')).take(4).map((l) => '${l.key.substring(5)} ${_f(l.value, 2)} (${(all['#d ${l.key.substring(5)}'] ?? 0).round()} draws)').join(', ')} |');
     out.writeln('| ${e['nombre']} | ${c['n']} | ${_f(c['p50'])} '
         '| ${_f(c['p95'])} | ${_f(c['p99'])} | ${_f(c['max'])} '
         '| ${_f(c['low1'], 0)} | ${_f((e['tick'] as Map)['p95'], 2)} '
