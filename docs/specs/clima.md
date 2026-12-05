@@ -1,0 +1,113 @@
+# Spec: Clima, lluvia, tormentas y un mar vivo
+
+Estado: **Borrador** (2026-12-05, pedido del dueño). Amplía `water.md`
+(mar y olas), `clouds.md` (nubes y viento) y `pulido_visual.md` §2.
+
+## 1. Qué se busca
+
+- El agua se comporta como **líquido**: el mar tiene **olas que se forman
+  y rompen en la orilla**. Con calma, el oleaje es sutil (como hoy); con
+  tormenta, grande. Al entrar al mar montado en una criatura, se nota.
+- Un **sistema climático**: las nubes ya se mueven con el viento; ahora
+  además se cargan de agua, llueve y hay **tormentas** con rayos.
+- La lluvia deja **charcos** donde el terreno junta agua, como en
+  *Breath of the Wild*: no se ven llenarse en vivo, pero después de
+  llover hay agua donde antes no había. Al rato se secan.
+- Referencia de tono para el mar: *Horizon Forbidden West* o *Crimson
+  Desert*, en versión estilizada y barata.
+
+## 2. Clima (Dart puro, determinista)
+
+- El estado del clima es una función de **(semilla, tiempo, lugar)**: en
+  coop todos ven el mismo cielo sin mandar nada por la red.
+- **Celdas de clima** grandes (~2 km), cada una con humedad, presión y
+  temperatura. El viento (el que ya mueve las nubes) arrastra la
+  humedad. Una celda pasa por: despejado → nublado → lluvia → tormenta
+  → despejado. Cada etapa dura minutos y las transiciones son suaves.
+- Depende de la región: el mar y las selvas son húmedos, los desiertos
+  casi no tienen lluvia y en la montaña puede nevar (más adelante).
+- El clima maneja estos parámetros (de 0 a 1):
+  - densidad y base de las nubes (`clouds.md`);
+  - lluvia y viento;
+  - altura del oleaje;
+  - mojado del suelo y charcos;
+  - luz: más gris, con relámpagos.
+
+## 3. El mar
+
+- **Olas de Gerstner por suma de pocas ondas** (4–6) en el vértice, con
+  la amplitud y la longitud de onda que pide el clima. Ya existe
+  `SeaWaves` y un oleaje por vértice (`swell`, `seabed`): se le suma el
+  parámetro de tormenta.
+- **Olas que rompen en la orilla**: con la profundidad (`seabed`, que ya
+  existe), la ola se acorta, se empina y, al llegar a poca profundidad,
+  dibuja una cresta blanca (espuma) que avanza y se retira por la arena.
+  Se resuelve en el shader con una fase que depende de la distancia a la
+  costa: sin simulación.
+- **El agua reacciona** a la criatura y al jugador: estela, salpicaduras
+  y ondas. Es un anillo de ondas analítico por cada cosa que se mueve en
+  el agua (pocas, con tope), sin simular fluidos en todo el mar.
+- La simulación real de agua voxel (`micro_voxels.md`) queda solo para
+  lo cercano y chico: cascadas, un río que se desvía, un charco que se
+  vacía.
+
+## 4. Lluvia y tormentas
+
+- La lluvia son partículas solo alrededor de la cámara (un cilindro que
+  la sigue) y se dibujan en una sola llamada instanciada. Las gotas
+  salpican en el agua y en el suelo.
+- Tormenta:
+  - nubes oscuras y bajas;
+  - ráfagas de viento que afectan al vuelo (`flight.md`, con tope);
+  - rayos: un destello de luz y una línea emisiva; el trueno llega con
+    retraso según la distancia;
+  - olas grandes.
+- Las criaturas y la fauna se refugian. Volar en tormenta es posible
+  pero cansa más a la montura (`loop_criaturas.md` §4.2).
+
+## 5. Charcos (como BotW)
+
+- Por parche de terreno se calcula una sola vez, en el isolate que ya
+  arma la malla, una **máscara de charcos**: los puntos cóncavos y
+  planos (curvatura y pendiente del voxel), más el ruido de la semilla.
+  Va como atributo de vértice, sin costo extra por cuadro.
+- El clima lleva un nivel de **mojado** por celda: sube cuando llueve y
+  baja despacio cuando para.
+- El shader del terreno:
+  - **oscurece y da brillo** al suelo mojado;
+  - donde la máscara supera el mojado, dibuja un **charco**: superficie
+    plana que refleja el cielo y con ondas mientras llueve.
+- Si se deforma el terreno (voxels), la máscara se rehace junto con su
+  parche.
+
+## 6. Rendimiento
+
+| Parte | GPU (1060, Media) | Draws |
+|---|---|---|
+| Olas y espuma de la orilla | dentro del agua (3 ms) | 0 extra |
+| Lluvia | ≤ 0,5 ms | 1 |
+| Charcos y suelo mojado | ≤ 0,3 ms (en el shader del terreno) | 0 extra |
+| Rayos | puntual | 1 |
+
+- La CPU del clima no pasa de 0,1 ms por cuadro (se actualiza cada 0,5 s).
+- Nada de esto se calcula si no se ve: sin lluvia no hay partículas; sin
+  mar a la vista no hay espuma.
+
+## 7. Fases
+
+Va después de la fase 4 (continentes), porque las regiones dan la
+humedad.
+
+1. Clima por celdas y nubes que se cargan.
+2. Lluvia.
+3. Mar con tormenta y olas en la orilla.
+4. Charcos.
+5. Rayos y relámpagos.
+
+Cada paso lleva su medición con `--medir`.
+
+## 8. Preguntas
+
+- ¿Nieve en la montaña desde el principio, o después?
+- ¿Las tormentas son peligrosas (un rayo hace daño) o solo bonitas?
+  Recomendación: bonitas, con algo de riesgo solo al volar muy alto.
