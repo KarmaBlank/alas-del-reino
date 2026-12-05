@@ -1,0 +1,93 @@
+// Cubitos de voxel (`docs/specs/micro_voxels.md`).
+//
+// Dos escalas: el cubito de la física (voxel_size, 0,0125 u) y, encima,
+// GRANOS 10 veces más chicos (0,00125 u) dibujados aquí, cada uno con su
+// tono y una pizca de relieve: de cerca se ve como arena o tierra de
+// granitos. Se funden en un tono parejo cuando un grano mide menos de un
+// píxel (si no, titilan).
+//
+// La malla une caras iguales en rectángulos grandes (mallado greedy); aquí
+// se vuelve a ver cada cubito: cada uno con su tono propio (sacado de su
+// posición) y una línea finita y oscura en su borde. Color de vértice =
+// material; uv.x = número de material.
+material {
+  name: "Voxel",
+  shading_model: lit,
+  parameters: [
+    { type: vec3, name: sun_dir, default: [0.4, 0.8, 0.3] },
+    { type: float, name: voxel_size, default: 0.0125 },
+  ],
+  varyings: [
+    { type: float, name: material_id },
+  ],
+}
+
+vertex {
+  void Vertex(inout VertexInputs vertex) {
+    material_id = vertex.uv.x;
+  }
+}
+
+fragment {
+  highp float Hash(highp vec3 p) {
+    p = fract(p * 0.1031);
+    p += dot(p, p.zyx + 31.32);
+    return fract((p.x + p.y) * p.z);
+  }
+
+  void Surface(inout MaterialInputs material) {
+    highp vec3 wp = GetWorldPosition();
+    vec3 n = normalize(GetWorldNormal());
+    float vs = material_params.voxel_size;
+    // El cubito al que pertenece el píxel (medio voxel hacia adentro).
+    highp vec3 q = wp / vs - n * 0.5;
+    highp vec3 cell = floor(q + vec3(1e-3));
+    float h = Hash(cell + vec3(17.0));
+    float h2 = Hash(cell * 1.7 + vec3(3.0));
+    vec3 albedo = GetVertexColor().rgb;
+    float id = floor(material_id + 0.5);
+    // Cada cubito con su tono: variación de brillo y algo de tinte.
+    albedo *= 0.88 + 0.24 * h;
+    if (id == 3.0 || id == 7.0 || id == 6.0) {
+      // Pasto, briznas y hojas: más amarillos o más verdes.
+      albedo *= vec3(1.0 + 0.25 * (h2 - 0.5), 1.0, 1.0 - 0.3 * (h2 - 0.5));
+      if (id == 7.0) albedo *= 1.0 + 0.25 * h2;
+    }
+
+    // Granos: 10 por arista de cubito, en el plano de la cara. Solo se
+    // calculan donde se alcanzan a ver (un grano de un píxel o más): lo
+    // lejano se salta todo esto (costaba ~20 FPS en toda la pantalla).
+    vec3 axes = vec3(1.0) - abs(n);
+    highp vec3 g = wp / (vs * 0.1) - n * 0.5;
+    float footprint = length(fwidth(g));
+    float grains = 1.0 - smoothstep(0.5, 1.5, footprint);
+    vec3 bumped = n;
+    if (grains > 0.0) {
+      highp vec3 gcell = floor(g + vec3(1e-3));
+      float gh = Hash(gcell + vec3(5.0));
+      float gh2 = fract(gh * 37.31);
+      float loose = (id == 4.0 || id == 2.0 || id == 8.0) ? 1.0 : 0.6;
+      albedo *= mix(1.0, 0.72 + 0.56 * gh, grains * loose);
+      albedo *= mix(1.0, gh2 > 0.92 ? 0.6 : (gh2 < 0.05 ? 1.25 : 1.0), grains);
+      highp vec3 gf = fract(g) - 0.5;
+      vec3 tilt = gf * axes * 0.6 + (vec3(gh, gh2, fract(gh * 91.7)) - 0.5) * axes * 0.5;
+      bumped = normalize(n + tilt * grains * loose);
+    }
+
+    // Borde de cada cubito: oscuro y fino, de cerca.
+    highp vec3 f = fract(q);
+    vec3 edge = min(f, 1.0 - f);
+    float e = 1.0;
+    if (axes.x > 0.5) e = min(e, edge.x);
+    if (axes.y > 0.5) e = min(e, edge.y);
+    if (axes.z > 0.5) e = min(e, edge.z);
+    float dist = length(wp - frag_info.camera_position.xyz);
+    float line = (1.0 - smoothstep(0.04, 0.1, e)) *
+                 (1.0 - smoothstep(2.0, 7.0, dist));
+    albedo *= 1.0 - 0.2 * line;
+    material.base_color = vec4(albedo, 1.0);
+    material.normal = bumped;
+    material.roughness = id == 6.0 ? 0.7 : 0.92;
+    material.specular = 0.15;
+  }
+}

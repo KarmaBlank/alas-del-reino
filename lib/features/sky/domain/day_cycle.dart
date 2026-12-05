@@ -9,7 +9,7 @@ import 'package:vector_math/vector_math.dart';
 class DayCycle {
   const DayCycle({
     this.dayLength = 24 * 60,
-    this.startHour = 8.5,
+    this.startHour = 7.4,
     this.axialTilt = 0.35,
   });
 
@@ -37,4 +37,22 @@ class DayCycle {
 
   /// Hora del día (0–24) en el meridiano de referencia.
   double hourAt(double seconds) => (startHour + seconds / dayLength * 24) % 24;
+
+  /// Hora local (0–24) para quien está parado con su "arriba" en [up]: las
+  /// 12 cuando el sol pasa por su meridiano.
+  double localHour(Vector3 up, double seconds) {
+    // Se deshace la inclinación del eje: el sol gira en el plano XZ.
+    final u = Quaternion.axisAngle(Vector3(0, 0, 1), -axialTilt).rotated(up);
+    final place = math.atan2(u.z, u.x);
+    final sun = (startHour + seconds / dayLength * 24 - 12) / 24 * 2 * math.pi;
+    return (12 + (sun - place) / (2 * math.pi) * 24) % 24;
+  }
+
+  /// El tiempo del mundo más cercano a [seconds] en que en [up] son las
+  /// [hour] (para el selector de hora: se mueve lo menos posible).
+  double secondsForLocalHour(Vector3 up, double seconds, double hour) {
+    var delta = (hour - localHour(up, seconds)) % 24;
+    if (delta > 12) delta -= 24;
+    return seconds + delta / 24 * dayLength;
+  }
 }

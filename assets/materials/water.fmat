@@ -32,9 +32,11 @@ material {
     { type: vec4, name: wave_par5, default: [0, 1, 0, 0] },
     { type: vec4, name: wave_par6, default: [0, 1, 0, 0] },
     { type: vec4, name: wave_par7, default: [0, 1, 0, 0] },
-    { type: vec3, name: shallow_color, default: [0.22, 0.42, 0.42] },
-    { type: vec3, name: deep_color, default: [0.03, 0.11, 0.17] },
-    { type: float, name: depth_falloff, default: 0.035 },
+    // Más saturada y menos lechosa (el dueño la veía "aceitosa"):
+    // turquesa limpia en la orilla, azul verdoso hondo al centro.
+    { type: vec3, name: shallow_color, default: [0.08, 0.40, 0.40] },
+    { type: vec3, name: deep_color, default: [0.015, 0.085, 0.15] },
+    { type: float, name: depth_falloff, default: 0.22 },
     { type: float, name: clarity, default: 0.035 },
     { type: vec3, name: sun_dir, default: [0.0, 1.0, 0.0] },
     // 1 de día, 0 de noche (apaga el cielo que ilumina el agua).
@@ -43,20 +45,32 @@ material {
     { type: float, name: reflection_distortion, default: 0.6 },
     // Las nubes en el reflejo (mismos valores que `clouds.fmat`).
     // x: radio de la base, y: radio de la cima, z: radio del mar, w: cobertura.
-    { type: vec4, name: cloud_shell, default: [2550, 2670, 2500, 0.45] },
+    { type: vec4, name: cloud_shell, default: [12550, 12670, 12500, 0.45] },
     { type: float, name: cloud_scale, default: 220 },
     { type: vec3, name: cloud_wind, default: [1.0, 0.0, 0.35] },
     { type: vec3, name: cloud_seed, default: [0, 0, 0] },
     // Color de la nube al sol y en su sombra (según la hora).
     { type: vec3, name: cloud_lit, default: [1.0, 1.0, 1.0] },
     { type: vec3, name: cloud_shade, default: [0.45, 0.5, 0.6] },
+    // El cielo que se refleja donde el espejo no llega (los mismos colores
+    // del cielo que se ve). Antes se usaba el reflejo del entorno, que
+    // depende de la intensidad del entorno y no coincidía con el espejo:
+    // se veía un disco claro con borde alrededor del viajero.
+    // Dónde está la cámara: lejos de ella la marejada se aplana (la malla
+    // lejana es tosca: con olas salía un borde dentado y una franja oscura).
+    { type: vec3, name: camera_pos, default: [0, 0, 0] },
+    { type: vec3, name: sky_zenith, default: [0.05, 0.19, 0.62] },
+    { type: vec3, name: sky_horizon, default: [0.48, 0.66, 0.92] },
   ],
   // Cuánto oleaje del mar llega a cada vértice (1 mar abierto, 0 lago).
   attributes: [
     { type: float, name: swell },
+    // Profundidad del fondo (u), calculada del terreno para cada vértice.
+    { type: float, name: seabed },
   ],
   varyings: [
     { type: float, name: swell_amount },
+    { type: float, name: seabed_depth },
   ],
 }
 
@@ -92,11 +106,15 @@ vertex {
     AddWave(p, up, material_params.wave_dir5, material_params.wave_par5, h, grad, slide);
     AddWave(p, up, material_params.wave_dir6, material_params.wave_par6, h, grad, slide);
     AddWave(p, up, material_params.wave_dir7, material_params.wave_par7, h, grad, slide);
-    // En lagos y cerca de la costa la marejada se apaga.
-    h *= swell;
-    grad *= swell;
-    slide *= swell;
+    // En lagos y cerca de la costa la marejada se apaga; también lejos de
+    // la cámara (ahí la malla es tosca y las olas se veían dentadas).
+    float calm = swell *
+        (1.0 - smoothstep(70.0, 260.0, distance(p, material_params.camera_pos)));
+    h *= calm;
+    grad *= calm;
+    slide *= calm;
     swell_amount = swell;
+    seabed_depth = seabed;
     vertex.world_position = p + up * h + slide;
     vertex.world_normal = normalize(up - (grad - up * dot(grad, up)));
   }
@@ -151,7 +169,8 @@ fragment {
     AddWave(p, material_params.wave_dir5, material_params.wave_par5, h, grad);
     AddWave(p, material_params.wave_dir6, material_params.wave_par6, h, grad);
     AddWave(p, material_params.wave_dir7, material_params.wave_par7, h, grad);
-    grad *= swell_amount;
+    // Lejos, plana (como en el vértice): refleja el cielo parejo.
+    grad *= swell_amount * (1.0 - smoothstep(70.0, 260.0, dist));
     // Solo tres ondas suaves de detalle, largas y bajitas: el agua se ve
     // limpia y lisa (estilo dibujado), no cuadriculada por mil ondas finas.
     AddChop(p, normalize(vec3(0.3, 0.9, -0.2)), 5.3, 0.045, 2.2, 0.0, dist, grad);
@@ -198,7 +217,7 @@ fragment {
     vec2 uv = base.xy + (wobble.xy - here.xy);
     // Fuera de la captura: nada que leer (estirar el borde hacía manchas).
     vec2 edge = min(uv, 1.0 - uv);
-    float inside = smoothstep(0.0, 0.03, min(edge.x, edge.y));
+    float inside = smoothstep(0.0, 0.12, min(edge.x, edge.y));
     uv = clamp(uv, vec2(0.001), vec2(0.999));
     return vec4(texture(planar_reflection, uv).rgb, inside);
   }
@@ -242,10 +261,15 @@ fragment {
     float spot = smoothstep(1.0 - cov, 1.0 - cov + 0.2, n);
     // Solo el corazón de la mancha es nube de verdad; lejos se pierde en
     // el horizonte y cerca del horizonte manda el espejo (montañas).
+    // Volando a ras del agua, subir o bajar un poco cambiaba mucho el
+    // ángulo del reflejo y las manchas se prendían y apagaban (el dueño las
+    // veía como sombras de nubes que parpadeaban): entrada más suave, menos
+    // intensa y de color claro (nube al sol), no la sombra de la nube.
     float amount = smoothstep(0.25, 0.65, spot) *
-        smoothstep(0.03, 0.22, rise) * (1.0 - smoothstep(500.0, 1300.0, t));
+        smoothstep(0.0, 0.35, rise) * (1.0 - smoothstep(400.0, 1800.0, t)) *
+        0.6;
     vec3 color = mix(material_params.cloud_shade, material_params.cloud_lit,
-                     0.35 + 0.5 * spot);
+                     0.7 + 0.3 * spot);
     return vec4(color, amount);
   }
 
@@ -298,31 +322,49 @@ fragment {
     }
 
     // Color del agua: turquesa claro en lo bajo, azul hondo mar adentro.
-    float deep = 1.0 - exp(-vertical * material_params.depth_falloff);
+    // El color sale de la profundidad real del fondo (del terreno, por
+    // vértice), no del búfer de profundidad: ese cambiaba de golpe cuando
+    // el fondo cambiaba de detalle (manchas azules que se prendían y
+    // apagaban). El búfer queda para la espuma de la orilla, donde el
+    // terreno siempre está fino.
+    float floor_v = max(seabed_depth, 0.0);
+    highp float floor_ray = floor_v / max(dot(v, up), 0.08);
+    float deep = 1.0 - exp(-floor_v * material_params.depth_falloff);
     vec3 water_color = mix(material_params.shallow_color,
                            material_params.deep_color, deep) * light;
     // Cuánto del fondo se ve: agua clara, se pierde con el largo del rayo.
-    float see = exp(-ray * material_params.clarity * 0.25);
+    float see = exp(-min(ray, floor_ray) * material_params.clarity * 0.25);
     // Lo hondo y lo lejano no se transparenta: los montes hundidos y las
     // islas bajo el agua se veían como manchas que distraían. La orilla
     // (poca profundidad, cerca) sigue cristalina.
-    see *= exp(-vertical * 0.12) * (1.0 - smoothstep(60.0, 220.0, dist));
-    vec3 below = mix(water_color, GetSceneColor(shift) *
-                     mix(vec3(1.0), vec3(0.88, 1.0, 0.98), 0.5),
-                     see);
+    // Con lagos más hondos, el fondo de arena se apaga antes: si no, el
+    // agua se veía lechosa.
+    see *= exp(-floor_v * 0.35) * (1.0 - smoothstep(60.0, 220.0, dist));
+    // El fondo se ve teñido de turquesa (estilo Nintendo), no arena
+    // amarilla: el agua le quita rojo y le suma su color.
+    // Teñido fuerte: la arena clara a través del agua la hacía blanquecina.
+    vec3 seabed = GetSceneColor(shift) * vec3(0.32, 0.72, 0.7) +
+        material_params.shallow_color * light * 0.2;
+    vec3 below = mix(water_color, seabed, see);
 
     vec4 planar = PlanarAt(v, up, tilt);
     // El espejo (orillas, el viajero, el cielo); si se sale de la captura,
     // el cielo del entorno.
-    vec3 reflection = mix(r.indirect_specular, planar.rgb * fresnel, planar.a);
-    vec4 clouds = CloudReflection(GetWorldPosition(), reflect(-v, n), up);
+    vec3 rd = reflect(-v, n);
+    float rise = clamp(dot(rd, up), 0.0, 1.0);
+    vec3 sky = mix(material_params.sky_horizon, material_params.sky_zenith,
+                   smoothstep(0.0, 0.7, sqrt(rise)));
+    vec3 reflection = mix(sky * fresnel, planar.rgb * fresnel, planar.a);
+    vec4 clouds = CloudReflection(GetWorldPosition(), rd, up);
     reflection = mix(reflection, clouds.rgb * fresnel, clouds.a * 0.85);
 
     // Brillo del sol en las olas: un reflejo fino y fuerte, más un halo
     // ancho y suave alrededor (lo que hace que el agua se vea mojada).
     vec3 h = normalize(v + sun);
     float nh = max(dot(n, h), 0.0);
-    float glint = (pow(nh, 900.0) * 10.0 + pow(nh, 60.0) * 0.12) * sun_up;
+    // El halo ancho (pow 60) hacía una mancha blanca grande y blanda que
+    // se veía grasosa: ahora más chico y tenue.
+    float glint = (pow(nh, 900.0) * 10.0 + pow(nh, 220.0) * 0.06) * sun_up;
 
     // Luz que atraviesa las crestas de las olas cuando miras hacia el sol:
     // el agua se ve verde-turquesa y viva en vez de plástica.
@@ -338,10 +380,13 @@ fragment {
     float wobble = sin(dot(wp, vec3(0.9, 0.7, 1.1)) + material_params.time * 0.8) *
         sin(dot(wp, vec3(-0.6, 1.2, 0.5)) - material_params.time * 0.6);
     float d = vertical + wobble * 0.025;
-    float edge_line = 1.0 - smoothstep(0.035, 0.06, d);
+    // Línea fina y suave; las "líneas que llegan" solo en el mar (en
+    // lagos y ríos, paralelas a la orilla, se veían como curvas de nivel:
+    // escalones y una película aceitosa).
+    float edge_line = (1.0 - smoothstep(0.02, 0.05, d)) * 0.6;
     float band = fract(d * 3.0 - material_params.time * 0.35);
     float rings = smoothstep(0.0, 0.05, band) * (1.0 - smoothstep(0.12, 0.17, band));
-    rings *= 1.0 - smoothstep(0.12, 0.33, d);
+    rings *= (1.0 - smoothstep(0.12, 0.33, d)) * swell_amount;
     float foam = max(edge_line, rings * 0.8);
 
     // Espuma en las crestas: donde la ola está más alta aparecen manchas
@@ -352,14 +397,20 @@ fragment {
     // que se mueven rápido (antes salían parches demasiado grandes).
     float whitecap = smoothstep(0.55, 0.78, crest_h) *
         (1.0 - smoothstep(120.0, 300.0, dist));
-    float breakup2 = 0.5 + 0.5 * sin(dot(wp, vec3(3.9, 2.1, -3.3)) +
-        material_params.time * 2.2) * sin(dot(wp, vec3(-2.4, 4.5, 1.8)) -
-        material_params.time * 1.8);
+    // Manchas con ruido (con senos multiplicados salía una cuadrícula).
+    highp vec3 cap_p = wp * 1.7 + vec3(0.0, material_params.time * 0.9, 0.0);
+    float breakup2 = CloudNoise(cap_p) * 0.65 +
+        CloudNoise(cap_p * 2.3 + vec3(5.2)) * 0.35;
     float caps = whitecap * smoothstep(0.55, 0.7, breakup2 + whitecap * 0.2);
     foam = max(foam, caps * 0.8);
 
     vec3 color = (below + sss) * (1.0 - fresnel) + reflection + vec3(glint);
     color = mix(color, light * 0.95, foam * 0.85);
+    // Muy lejos, el mar se funde con el cielo del horizonte: sin la línea
+    // oscura donde se junta con el cielo.
+    float horizon = smoothstep(250.0, 1100.0, dist) *
+        (1.0 - smoothstep(0.0, 0.25, dot(v, up)));
+    color = mix(color, material_params.sky_horizon * 0.95, horizon * 0.8);
     return vec4(color, 1.0);
   }
 }

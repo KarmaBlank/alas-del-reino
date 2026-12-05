@@ -1,0 +1,281 @@
+# Spec: Primera/tercera persona y ave montura
+
+Estado: **Aprobado** (2026-12-04, con las cuatro propuestas de §8 y las
+alas hacia atrás en picada, §4).
+
+Código previsto: `lib/features/mount/{domain,presentation}` (ave y
+montar), `lib/features/flight/domain/` (caminar, saltar, caída libre),
+`flight/presentation/follow_camera.dart` (primera persona).
+
+## 1. Objetivo
+
+Recorrer el mundo a pie, en primera o en tercera persona. Volar lejos
+sobre un ave grande que es tu compañera: te espera, viene cuando la
+llamas y te atrapa en el aire. Todo se siente suave y nada castiga.
+
+## 2. Cámara: primera y tercera persona
+
+- **Rueda del mouse**: acerca la cámara como hoy. Si sigues girando la
+  rueda pasado el mínimo (≈1,2 u), la cámara entra a **primera persona**
+  (a la altura de los ojos del viajero). Girar hacia atrás la saca.
+- El paso entre las dos dura 0,25 s, con un fundido rápido del cuerpo
+  del viajero para que la cámara no lo atraviese. Nada cambia de golpe.
+- En primera persona el mouse mira (horizontal libre, vertical −85°…+85°),
+  y **W va hacia donde miras**. El cuerpo gira con la mirada.
+- Montado, en primera persona se ve la cabeza y el cuello del ave por
+  delante, y en tercera persona la cámara se aleja para que quepa el ave.
+
+## 3. A pie: caminar, correr, saltar
+
+Ya existe en el modo `grounded` (caminar 2,2, correr con Shift 4,2,
+saltar con Espacio 3,2). Se cambia lo siguiente:
+
+- En el suelo **W/S/A/D mueven en relación a la cámara** (como en
+  cualquier juego en tercera persona). El viajero gira suave hacia donde
+  camina. Hoy A/D lo giran sobre su eje.
+- Al arrancar y frenar hay aceleración (0,15 s): no se detiene en seco.
+- El salto alcanza unas 0,7 u, una vez y media la altura del viajero.
+- **¿Las alas propias se quedan?** Ver §8, pregunta 1.
+
+## 4. El ave
+
+- Un ave grande y redonda, de unas 2,5 u de punta a punta de ala (unas
+  12 veces el viajero). Se arma con primitivas, como el viajero, en
+  colores del mismo estilo (cel, contorno).
+- **Toda su animación es procedural**: aleteo según el empuje, alas
+  abiertas al planear, cuello que mira a donde va, patas que se recogen
+  al volar. En el suelo respira, mueve la cabeza, se acicala y da
+  pasitos, con un temporizador al azar para cada cosa (la semilla es
+  fija, así es determinista).
+- **En picada las alas se van hacia atrás solas** (pedido del dueño): el
+  barrido de las alas sale de la física, no de una animación fija. La
+  presión del aire (∝ rapidez², con la inclinación hacia abajo) empuja
+  las alas hacia atrás y las pliega contra el cuerpo; al salir de la
+  picada se vuelven a abrir con un resorte amortiguado. Lo mismo pasa
+  con los brazos y las alas de luz del viajero en caída libre.
+- **Física a paso fijo**: el ave corre en el mismo bucle de 120 Hz que
+  el viajero (`flight.md`, «Física a paso fijo»).
+- Montada, el ave usa la física de vuelo que ya existe (planeo, aleteo,
+  picada, techo suave), con sus propios números:
+  - crucero 7 (el viajero va a 4,5), tope 26;
+  - sin cargas de aleteo: aletea cuanto quieras;
+  - techo alto (como el nivel 5).
+  Así cruzar el planeta no es un suplicio.
+
+## 5. Montar y desmontar
+
+- **Montar**: a menos de 1,5 u del ave aparece un aviso `E Montar` sobre
+  ella. Con E el viajero salta a su lomo en una curva de 0,4 s, sin
+  teletransporte.
+  - El dueño dijo que se monta «por el lado». Propuesta: el aviso sale
+    desde cualquier lado, y si estás frente a la cabeza el viajero da la
+    vuelta solo. Ver §8, pregunta 2.
+- **Desmontar con E** en cualquier momento:
+  - En el suelo: el viajero baja a un costado.
+  - En el aire: el viajero sale con la velocidad del ave y pasa a
+    **caída libre** (§6). El ave sigue sola, planea en círculos y espera.
+
+## 6. Caída libre y clavado
+
+- Al soltarte en el aire caes con los brazos abiertos (*skydive*):
+  gravedad 7, velocidad final ≈12, y W/A/S/D te mueven un poco hacia los
+  lados.
+- **Picada (W sostenido)**: brazos pegados, cabeza abajo, velocidad
+  final ≈30. Las líneas de viento y la cámara reaccionan como en la
+  picada de vuelo.
+- Si caes al agua desde la picada, entras de clavado y buceas un poco
+  (como la zambullida de `water.md` §6).
+- Caer al suelo no hace daño (juego chill). Por encima de cierta
+  velocidad el viajero rueda, con animación procedural, y se levanta.
+
+## 7. Llamar al ave
+
+- **E** (sin el ave cerca para montar) **la llama**. El ave viene volando
+  sola desde donde esté, aunque esté lejos, y no aparece de golpe:
+  - Si está a más de 400 u, entra volando desde el borde de la niebla en
+    la dirección donde estaba.
+  - Su ruta es la física de vuelo con un piloto simple: rumbo a ti,
+    subiendo por encima del terreno.
+- **En el suelo**: aterriza a unos 2 u de ti, de frente, y espera.
+- **En caída libre**: se pone debajo de ti, igualando tu velocidad, y te
+  **atrapa**. Montas solo cuando la distancia baja de 0,8 u. El piloto
+  predice dónde estarás en 1 s, así que llega aunque caigas rápido.
+  - Si no llega antes de que toques el suelo, no pasa nada: aterriza a
+    tu lado.
+- Mientras viene, una señal suave en el borde de la pantalla dice desde
+  dónde llega.
+- Si estás sin ave y no la llamas, se queda donde la dejaste. Si te
+  alejas más de 2000 u, vuelve sola a buscarte. Ver §8, pregunta 3.
+
+## 8. Decisiones del dueño (aprobadas las propuestas)
+
+1. **Alas propias**: hoy el viajero vuela con sus alas de luz (niveles
+   1–5). Con el ave, ¿el viajero conserva su planeo propio, más corto,
+   para jugar con la caída libre, o el vuelo largo es solo con el ave?
+   Propuesta: se queda con un **planeo corto** (las alas de luz se
+   abren con Espacio en caída libre) y sin aleteo; volar lejos, con el
+   ave.
+2. **Montar por el lado**: ¿solo por los costados o desde cualquier lado?
+3. **Si te alejas del ave**: ¿vuelve sola a buscarte, o se queda
+   esperando hasta que la llames?
+4. **Primera persona**: ¿con la rueda (al pasar del acercamiento
+   mínimo, como propongo), o con una tecla aparte (V)?
+
+## 9. Multijugador (después)
+
+El estado del ave es parte del estado del jugador: posición, velocidad,
+modo (esperando, viniendo, montada, en círculos) y semilla de sus
+animaciones. Se serializa como `FlightState`.
+
+## 10. Rendimiento
+
+- Ave: unas 30 primitivas, un solo nodo raíz, sin sombra extra
+  proyectada (≤ 0,2 ms de GPU).
+- Física y piloto: un paso más del bucle fijo, ≤ 0,1 ms de CPU.
+- 60 FPS firmes en release, en la meta de GTX 1060.
+
+## 11. Criterios de aceptación
+
+- La rueda pasa de tercera a primera persona y vuelve, sin saltos.
+- En el suelo, WASD mueve en relación a la cámara.
+- Montar y desmontar con E, en el suelo y en el aire.
+- La caída libre y la picada se sienten distintas; el ave atrapa al
+  viajero en el aire (prueba: soltarse a 60 u y llamarla).
+- Prueba de dominio: el piloto atrapa a un viajero que cae, a 30 y a
+  144 FPS, con el mismo resultado.
+- Llamarla desde lejos: llega volando, sin aparecer de golpe.
+
+## 12. Implementado (2026-12-04)
+
+Código: `lib/features/mount/domain/{bird,bird_pilot,ride}.dart` (reglas,
+puras y probadas), `mount/presentation/{bird_model,wing_spring}.dart`,
+cambios en `flight_physics.dart` (modo `falling`, caminar con `walk`),
+`follow_camera.dart` (primera persona, `project`) y `world_game.dart`.
+
+- **Un solo estado del jugador** (`RideState`): viajero + ave + si va
+  montado. Corre en el bucle de 120 Hz y el dibujo interpola entre pasos.
+- **Viajero sin aleteo** (`canFly: false`): todo lo que deja el suelo
+  (saltar, caer de un risco, salir del agua) pasa a `falling`.
+  - Brazos abiertos: velocidad final 12 (arrastre ∝ v²). **W**: de
+    cabeza, hasta 30. **S**: se abre y frena (8). (El planeo con
+    Espacio se quitó en §13: el viajero ya no tiene alas.)
+  - A/D giran. Salto ≈ 0,7 u (prueba).
+  - Al agua con fuerza: clavado (buceo). Al suelo a más de 9 u/s:
+    voltereta de 0,9 s, sin control y sin daño.
+  - Las teclas 1–5 (niveles de alas) ya no existen; la progresión se
+    replanteará para el planeo y el ave.
+- **A pie, WASD según la cámara**: el cuerpo gira hacia donde camina
+  (10 rad/s; el ave, 4). En primera persona la vista no vuelve sola.
+- **Ave montada**: la física de vuelo de siempre con la física
+  del genoma (§13.2: crucero 6 + tamaño, tope 22 + 3·tamaño, cuerpo y
+  radio escalados) y
+  `birdAbilities` (aleteos sin límite, sin techo). No se zambulle: en el
+  agua flota.
+- **Ave sola** (`BirdPilot`): seguidor con aceleración ≤ 28 u/s², vuela
+  al menos 4 u sobre el suelo salvo al posarse.
+  - Llamada en el suelo: llega por arriba y se posa a ~1,7 u, mirándote.
+  - Llamada cayendo: apunta con su **lomo** (no su centro: en picada el
+    lomo va de lado) a donde estarás, a tu velocidad, y te atrapa a
+    menos de 0,8 u. En el juego: llamada a 131 u de altura, te atrapa en
+    4,5 s.
+  - Te bajas en el aire: da vueltas (radio 10, 15 u sobre el suelo como
+    mínimo) 10 s y luego se posa debajo.
+  - Más de 400 u: entra desde 380 u, del lado donde estaba, a 30 de
+    altura. Más de 2000 u: viene sola.
+- **Montar**: «E Montar» a menos de 2,2 u (sobre el suelo); E se revisa
+  antes que el salto. Sube en una curva de 0,4 s que pasa por el costado.
+- **Alas en picada**: resorte amortiguado (`WingSpring`, a 120 Hz fijos)
+  con objetivo ∝ presión (v²) × qué tan de cabeza va. Ave: hasta
+  1,15 rad hacia atrás, con la mano un 40 % más; viajero: hasta 1,3 rad.
+  Al abrirse, el resorte las devuelve con un pequeño rebote.
+- **Modelo del ave**: ~30 primitivas facetadas (crema, pizarra, rosa,
+  pico dorado) con un poco de luz propia (con solo PBR se veía gris como
+  una roca). Animación: aleteo con la mano retrasada al brazo, alas
+  plegadas en el suelo (brazo atrás, mano doblada hacia adelante), patas
+  recogidas al volar, cola que se abre y se inclina con el alabeo,
+  cabeza nivelada en vuelo, y en el suelo respira, mira alrededor, se
+  acicala y da pasitos (gestos al azar con semilla fija).
+- **Cámara**: montado, todo ×2,6 de lejos. Rueda pasado el mínimo →
+  primera persona (0,25 s); el viajero se esconde y el ave se ve
+  adelante.
+- **HUD**: estado (A pie, Caída libre, Picada, Alas de luz, Volando en
+  el ave…), «El ave viene volando…», «E Montar» sobre el ave (dentro de
+  la imagen) y una flecha en el borde mientras viene.
+- Rendimiento: 62 FPS en release, peor cuadro 17 ms, en vuelo montado.
+- Prueba: `--prueba-ave` (TEMPORAL) recorre montar, volar, soltarse,
+  llamarla y primera persona solo.
+- Pendiente: el «fundido» del cuerpo en primera persona es un corte a
+  mitad de la transición (el material no tiene transparencia).
+
+## 13. Viajero humano y aves míticas generadas (2026-12-04, pedido del dueño)
+
+Referencia del dueño: una niña agachada sobre el lomo de un águila
+gigante, de plumas en capas (bronce, cobre, pizarra), volando sobre las
+nubes al atardecer.
+
+### 13.1 El viajero: una persona, sin alas
+
+- Cuerpo con piernas, brazos, torso, cabeza y una coleta, armado con
+  primitivas. Mide ~0,28 u. **No tiene alas** (se quitan las alas de luz
+  y el planeo corto con Espacio).
+- **Todo procedural**, desde el estado de la física:
+  - Caminar y correr: zancada según la rapidez (brazos opuestos a las
+    piernas, más amplio al correr); saltar: rodillas recogidas.
+  - **Caída libre (paracaidista)**: boca abajo, brazos abiertos y
+    doblados hacia arriba, piernas abiertas con rodillas dobladas.
+  - **Picada**: la presión del aire (∝ v²) lleva los brazos **hacia
+    atrás**, pegados al cuerpo, y junta las piernas; con resorte, como
+    las alas del ave. S (frenar) abre todo.
+  - Montado: agachado sobre el lomo, rodillas dobladas, manos en las
+    plumas, inclinado hacia adelante según la rapidez.
+  - Voltereta al caer fuerte: hecho bolita; nadar y bucear: brazadas.
+  - **Saltar no es picada**: W y S solo cuentan como picada y frenado
+    cuando ya baja a más de 6 u/s (`diveFromSink`). Antes, saltar
+    caminando con W lo ponía de cabeza.
+  - **Cámara cayendo**: sigue solo un 35 % de la inclinación (montado,
+    90 %). Apuntar al suelo mareaba.
+  - La coleta es una cadena de resortes que el viento empuja hacia atrás.
+
+### 13.2 Aves míticas generadas
+
+- Un **genoma** por semilla (`BirdGenome`, dominio puro, determinista):
+  tamaño, paleta, largo de alas, cola (abanico o plumas largas de
+  fénix), penacho, cuello, pico y patrón de bandas. Mismas semillas,
+  misma ave en cualquier máquina (multijugador: solo se comparte la
+  semilla).
+- **Tamaño mínimo para montar**: el cuerpo mide al menos 0,69 u de largo
+  (2,5 veces el viajero: cabe agachado en el lomo). Rango de escala
+  0,65–1,15 (cuerpo de 2,5 a 4,5 veces el viajero, envergadura ~2,2–4 u).
+  Con 0,9–1,6 el viajero se veía diminuto. La física (altura del lomo, radio, alcance para montar,
+  distancia de la cámara) escala con el tamaño.
+- **Paletas míticas**: bronce dorado (la referencia), fénix carmesí,
+  escarcha, esmeralda, crepúsculo violeta, obsidiana y brasa, nieve y
+  oro, tormenta; con un poco de variación por ave. Algunas tienen las
+  puntas encendidas (brillo propio).
+- **Plumas en capas** (como la referencia): cada ala lleva coberteras
+  en dos filas, secundarias largas y primarias como dedos abiertos en la
+  mano; plumas escalonadas en el lomo y un collar en el cuello; cabeza
+  de rapaz con ceja marcada y pico ganchudo. Cada pluma es facetada
+  (nervio central) con color de base a punta. Las mallas se arman en
+  Dart puro (`mount/data`) y se dibujan como pocas mallas con color por
+  vértice (pocas llamadas de dibujo).
+- Plegadas en el suelo, las alas quedan de canto a los costados con las
+  plumas hacia atrás y abajo.
+- **B** (temporal): genera otra ave al lado, para ver variantes.
+
+### 13.3 Implementado (2026-12-04)
+
+Código: `mount/domain/bird_genome.dart` (genoma y paletas),
+`mount/data/{mesh_arrays,bird_mesh}.dart` (mallas en Dart puro, 800–6000
+triángulos por ave), `mount/presentation/bird_model.dart` y
+`flight/presentation/traveler_model.dart` (reemplaza al viajero alado).
+
+- Probado en el juego con `--prueba-ave`: aves de varias paletas junto
+  al viajero, montar, volar, soltarse, caída libre (brazos y piernas
+  abiertos), picada (brazos hacia atrás) y el ave que te atrapa.
+- Rendimiento: 60 FPS, peor cuadro 18–21 ms a ras de suelo y montado; a
+  más de 100 u de altura bajó a 54–58 FPS (peor 32 ms) mirando el
+  planeta desde arriba: hay que revisarlo (parece del terreno lejano, no
+  del ave).
+- Pendiente: en el aleteo cercano las primarias se ven muy largas desde
+  la cámara de atrás; las aves de prueba de B aparecen fuera de cuadro.

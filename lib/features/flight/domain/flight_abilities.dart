@@ -18,8 +18,8 @@ class FlightAbilities {
   /// Aleteos disponibles antes de tener que recargar.
   final int flapCharges;
 
-  /// Altura máxima sobre el nivel del mar. Es un techo suave: cerca de él
-  /// los aleteos rinden menos, no hay un muro invisible.
+  /// Altura máxima sobre el suelo. Es un techo suave: cerca de él los
+  /// aleteos rinden menos, no hay un muro invisible. Infinito: sin techo.
   final double ceiling;
 
   /// Cuánto se cae por segundo al planear derecho (menos = planeo más largo).
@@ -77,7 +77,8 @@ class FlightAbilities {
     FlightAbilities(
       level: 5,
       flapCharges: 10,
-      ceiling: 80,
+      // Al máximo se vuela libre: sin techo (visión del dueño).
+      ceiling: double.infinity,
       glideSink: 0.25,
       flapLift: 3.5,
       airRecharge: 0.6,

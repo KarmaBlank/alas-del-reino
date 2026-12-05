@@ -120,7 +120,8 @@ void main() {
       final leaves = lod.leaves(camera);
       expect(coverage(leaves), closeTo(6 * 4, 1e-9));
       expect(leaves.map((k) => k.level), contains(config.maxLevel));
-      expect(leaves.length, lessThan(400));
+      // Con el planeta de radio 12 500 (dos niveles más) salen ~405.
+      expect(leaves.length, lessThan(450));
 
       // El parche bajo la cámara es de los más finos.
       final under = leaves.reduce(

@@ -1,0 +1,31 @@
+import 'package:flutter_scene/scene.dart';
+import 'package:vector_math/vector_math.dart' as vm;
+
+/// Los parámetros de luz y estilo de `terrain.fmat`, que comparten el
+/// terreno, las rocas y los árboles (así todo se ve del mismo mundo).
+void setTerrainLook(
+  PreprocessedMaterial material, {
+  required vm.Vector3 camera,
+  vm.Vector3? sunDirection,
+  vm.Vector3? fillColor,
+  vm.Vector3? rimColor,
+  vm.Vector3? bounceColor,
+  double? time,
+}) {
+  final p = material.parameters
+    ..setVec3('camera', camera)
+    // Origen del moteado del pasto: la cámara redondeada a 64 u.
+    ..setVec3(
+      'pattern_origin',
+      vm.Vector3(
+        (camera.x / 64).floorToDouble() * 64,
+        (camera.y / 64).floorToDouble() * 64,
+        (camera.z / 64).floorToDouble() * 64,
+      ),
+    );
+  if (time != null) p.setFloat('time', time);
+  if (sunDirection != null) p.setVec3('sun_dir', sunDirection);
+  if (fillColor != null) p.setVec3('fill_color', fillColor);
+  if (rimColor != null) p.setVec3('rim_color', rimColor);
+  if (bounceColor != null) p.setVec3('bounce_color', bounceColor);
+}

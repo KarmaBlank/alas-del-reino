@@ -1,0 +1,111 @@
+# Hierba v2: teselas instanciadas
+
+**Estado: Aprobado** (2026-12-04). Reemplazaría la carga por parches de
+`grass.md` (lo visual y la interacción de ese spec se conservan).
+
+## Por qué
+
+La hierba actual arma cada parche del terreno (~19 u) en hilos, lo sube a
+la GPU en pedazos, lo hace crecer con materiales aparte y cambia entre
+versión cercana y lejana. Son muchas piezas móviles:
+
+- **Tirones** al subir parches, ordenar, calcular centros con el ruido
+  del mundo en el hilo principal (hasta 5 ms por cuadro).
+- **Parpadeo en la periferia**: los desvanecidos se miden desde la cámara,
+  que gira alrededor del viajero; al girar, la distancia a lo de los
+  lados cambia varios metros y las matas se prenden y se apagan.
+- **Pasto que aparece de golpe** cuando un parche llega tarde.
+- No cabe en la meta de hardware (GTX 1060, 8 GB, ver `flight.md`).
+
+## La idea (como lo resuelven los mundos abiertos)
+
+1. **Una sola malla de "tesela"** para todo el planeta: 4×4 cuadros de la
+   rejilla del terreno fino (~2,4 × 2,4 u), con las briznas y flores en
+   coordenadas de la tesela (posición 0..1, alto, rango, tipo). Se sube a
+   la GPU **una vez**.
+2. **Cada tesela del suelo es una instancia** con pocos datos: su esquina
+   y ejes, las **25 alturas** del suelo (5×5 vértices del terreno) y
+   cuánto prado hay en cada una. El shader pone cada brizna sobre la
+   **misma faceta** que dibuja el terreno: nunca flota ni se hunde.
+3. **Anillo fijo alrededor del viajero**: al moverse, solo se calculan las
+   teselas que entran por el borde (decenas por segundo, en un hilo) y se
+   escriben en su casilla. Nada se arma, sube ni crece; las que entran lo
+   hacen por el borde lejano, donde las briznas ya miden 0: **no hay
+   aparición posible**.
+4. **Nivel de detalle en el shader**, medido **desde el viajero** (no
+   desde la cámara): girar la cámara no cambia nada. Dos mallas de tesela,
+   completa y rala (20 % de las briznas), cada una con sus instancias; el
+   cambio ocurre donde la completa ya solo muestra ese 20 %.
+5. **Más allá**, el terreno ya tiene el color del prado (alfombra): el fin
+   de la hierba no se nota.
+6. **Recorte por instancia** (el motor lo trae): solo se dibuja lo que
+   está en vista.
+
+## Lo que se conserva (interacción y look)
+
+- Viento, empujón del viajero, aire de las alas y rastro: igual que hoy,
+  en el shader.
+- Cel shading, sombras del sol (recibe, no proyecta) y de las nubes.
+- Flores: son otro tipo de brizna dentro de la tesela.
+- **Futuro, ya previsto**: cortar o quemar es cambiar un número de la
+  instancia (estado + desde cuándo); el shader la dibuja cortada,
+  quemada o volviendo a crecer. Otros jugadores u objetos empujan como el
+  viajero (una zona por cada uno).
+
+## Presupuesto
+
+- **CPU: < 0,5 ms por cuadro, siempre** (solo actualizar parámetros y,
+  de vez en cuando, unas teselas nuevas).
+- **GPU: ≤ 2 ms** en la PC del dueño, con margen para una GTX 1060.
+- **Calidad** (baja / media / alta): cambia la densidad de la tesela y el
+  alcance, sin cambiar el sistema.
+
+## Plan
+
+1. Prototipo al lado del sistema actual (tecla para alternar) y medir FPS
+   y look en el mismo vuelo de prueba.
+2. Si gana, reemplazar y borrar lo viejo (`grass_workers`, versiones
+   cerca/lejos, crecimiento, centros).
+
+## Prototipo (2026-12-04)
+
+Hecho y funcionando al lado de la hierba de siempre: **G** alterna entre
+las dos (por defecto, la nueva).
+
+- **Tesela**: 2×2 cuadros del terreno fino (~1,2 u), 3 versiones de la
+  misma lista de matas: completa (todas), media (rango < 0,45) y rala
+  (rango < 0,2). `grass_tile_mesh.dart`.
+- **Instancia**: matriz (ejes de la rejilla + "arriba" + origen), 9 alturas
+  y densidad / alto / momento en que apareció en 3 `vec4`, color del prado
+  en el color de la instancia. Las briznas se arman en el shader
+  (`grass_tiles.fmat`) sobre el mismo triángulo que el terreno (probado:
+  a menos de 1 cm de sus vértices). Cada tesela gira o se refleja según su
+  posición: no se nota la repetición.
+- **Anillos** (centro de la tesela al viajero): completa < 16 u, media
+  < 36 u, rala < 52 u, con 0,6 u de histéresis. Cada rango de matas se
+  desvanece (encogiéndose a la raíz) antes del borde donde la tesela pasa
+  a una versión sin ellas: 8–15 u las de rango alto, 15–35 u las medias,
+  35–50,5 u las bajas. Lejos, las briznas se ensanchan (hasta ×2,5) para
+  que el prado siga tupido con menos matas.
+- **Nunca de golpe**: toda tesela nueva crece 0,6 s desde que aparece,
+  aunque llegue tarde. Volando alto se desvanece toda (22–36 u sobre el
+  suelo) y solo después se quitan las teselas.
+- **Un hilo aparte** (`grass_tile_manager.dart`) lleva toda la cuenta: qué
+  teselas hay, en qué anillo va cada una y los datos de las nuevas (~11 µs
+  cada una). El hilo principal solo aplica los cambios (decenas por
+  revisión). Primera versión: recorrer las ~11 000 teselas en el hilo
+  principal costaba 4–8 ms por revisión.
+
+**Medido** (vuelo de prueba, 75 s, release): 60,2 FPS de media, ningún
+cuadro de más de 34 ms; la hierba cuesta 0,0–0,1 ms por cuadro en el hilo
+principal, más 0,2–1 ms al aplicar cambios (unas 10 veces por segundo).
+La de siempre costaba 2–8 ms. ~670 / 2 700 / 3 000 teselas en los anillos.
+
+Falta: comparar el look con la de siempre (G) y, si gana, borrar la vieja.
+
+### Crecimiento con reloj propio (2026-12-04)
+
+- El crecimiento de 0,6 s de las teselas nuevas usa un reloj propio que
+  solo avanza (`grow_clock`), no la hora del mundo. Al mover la hora del
+  día el reloj del mundo salta hasta ±12 h (también hacia atrás), y el
+  pasto quedaba en altura 0: «al poner la noche desaparece el pasto».

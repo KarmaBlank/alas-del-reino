@@ -7,8 +7,8 @@
 // - se ven de lejos, se puede volar hacia ellas y atravesarlas;
 // - una montaña delante las tapa y una nube delante tapa la montaña;
 // - el viajero abre un hueco al pasar (el rastro, `trail0..7`);
-// - donde el rayo toca el suelo, se mira hacia el sol: si hay nube en
-//   medio, el suelo queda en sombra (sombras de nubes que se mueven).
+// - la sombra de las nubes en el suelo NO va aquí: la dibuja cada
+//   material del suelo (`CloudShadow`), así no depende de la cámara.
 //
 // La densidad es la MISMA función que `CloudField` en Dart: si cambias
 // una, cambia la otra.
@@ -24,7 +24,7 @@ material {
     { type: float, name: time, default: 0 },
     // x: radio de la base de la capa, y: radio de la cima, z: radio del
     // mar, w: cobertura (0..1).
-    { type: vec4, name: shell, default: [2550, 2670, 2500, 0.45] },
+    { type: vec4, name: shell, default: [12550, 12670, 12500, 0.45] },
     // x: escala de la cobertura, y: escala de la forma, zw: sin uso.
     { type: vec4, name: scales, default: [220, 28, 0, 0] },
     // Viento (unidades por segundo) y corrimiento de la semilla.
@@ -36,7 +36,6 @@ material {
     { type: vec3, name: sky_bottom, default: [0.42, 0.5, 0.62] },
     // Hasta dónde se dibujan (después se funden con el horizonte).
     { type: float, name: far_fade, default: 1200 },
-    { type: float, name: shadow_strength, default: 0.45 },
     { type: vec4, name: trail0, default: [0, 0, 0, 0] },
     { type: vec4, name: trail1, default: [0, 0, 0, 0] },
     { type: vec4, name: trail2, default: [0, 0, 0, 0] },
@@ -210,22 +209,6 @@ fragment {
     return vec2(max(outer.x, 0.0), hitsInner ? inner.x : outer.y);
   }
 
-  // Sombra de nubes sobre un punto del suelo: tres miradas baratas hacia el
-  // sol a través de la capa (solo la cobertura, sin las bolitas).
-  float GroundShadow(highp vec3 p, vec3 sun) {
-    if (length(p) > material_params.shell.x) return 0.0;
-    highp vec2 unused;
-    highp vec2 seg = ShellSegment(p, sun, unused);
-    if (seg.x > seg.y) return 0.0;
-    float sum = 0.0;
-    for (int i = 0; i < 3; i++) {
-      highp vec3 s = p + sun * mix(seg.x, seg.y, (float(i) + 0.5) / 3.0);
-      float h = length(s) - material_params.shell.z;
-      sum += CoverageAt(Drift(s), h);
-    }
-    return 1.0 - exp(-sum * 1.6);
-  }
-
   void Surface(inout MaterialInputs material) {
     highp vec3 cam = frag_info.camera_position.xyz;
     highp vec3 dir = normalize(GetWorldPosition() - cam);
@@ -236,11 +219,6 @@ fragment {
     // Hasta lo primero opaco (la escena guarda la profundidad plana).
     highp float forward = max(dot(dir, frag_info.camera_forward.xyz), 1e-3);
     highp float scene_t = GetSceneDepth(vec2(0.0)) / forward;
-    // Cielo vacío: la profundidad dice "lejísimos" (o el fondo del cuadro);
-    // solo cuenta como suelo si el punto queda cerca de la superficie.
-    highp vec3 ground = cam + dir * min(scene_t, 1.0e5);
-    bool hits_ground = scene_t < 1.0e5 &&
-        length(ground) < material_params.shell.z + 160.0;
 
     highp vec2 seg2;
     highp vec2 seg = ShellSegment(cam, dir, seg2);
@@ -317,14 +295,15 @@ fragment {
           float optical = (d1 * 3.0 + d2 * 5.0) * 0.6 + c3 * 1.2;
           // La luz que rebota dentro de la nube: lo de adentro no queda
           // negro (como en las nubes de verdad, brillan por dentro).
-          float sun_t = max(exp(-optical), 0.32 * exp(-optical * 0.22));
+          float sun_t = max(exp(-optical), 0.42 * exp(-optical * 0.2));
           // Bordes delgados más oscuros que el corazón: se ven esponjosas.
           float powder = 1.0 - exp(-d * 3.0);
-          // Base gris azulada, cimas que reciben todo el cielo.
-          vec3 ambient = mix(material_params.sky_bottom * 0.6,
-                             material_params.sky_top * 1.15, hf);
-          // Pliegues: lo más denso recibe menos cielo.
-          float crease = 1.0 - 0.4 * smoothstep(0.3, 1.0, d);
+          // Acuarela (cohesión con la pradera pintada): la sombra no es
+          // gris sino azul lavanda clara, y las cimas reciben todo el cielo.
+          vec3 ambient = mix(material_params.sky_bottom * vec3(0.82, 0.86, 1.05),
+                             material_params.sky_top * 1.2, hf);
+          // Pliegues: lo más denso recibe menos cielo (suave, sin manchas).
+          float crease = 1.0 - 0.25 * smoothstep(0.3, 1.0, d);
           vec3 lit = ambient * (0.5 + 0.5 * hf) * crease +
               material_params.sun_color * sun_up * sun_t *
               (0.5 + 0.5 * powder) * phase * 3.1;
@@ -338,16 +317,11 @@ fragment {
       }
     }
 
-    // Sombra de nubes en el suelo detrás (si el rayo llega a tocarlo).
-    float shadow = 0.0;
-    if (hits_ground && sun_up > 0.0) {
-      shadow = GroundShadow(ground, sun) *
-          material_params.shadow_strength * sun_up;
-    }
-
     float cloud_a = (1.0 - transmit) * entry_fade;
     color *= entry_fade;
-    float alpha = 1.0 - (1.0 - cloud_a) * (1.0 - shadow);
+    // La sombra de las nubes en el suelo la pone cada material (terreno,
+    // pasto, árboles): aquí dependía de la cámara (`lighting.md`).
+    float alpha = cloud_a;
     // El marco multiplica el color por alpha: se le pasa sin multiplicar.
     vec3 straight = alpha > 0.001 ? color / alpha : vec3(0.0);
     material.base_color = vec4(straight, alpha);

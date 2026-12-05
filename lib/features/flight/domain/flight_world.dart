@@ -20,4 +20,8 @@ abstract interface class FlightWorld {
   /// Velocidad vertical extra (hacia arriba) que da el aire en [position]:
   /// corrientes ascendentes. 0 en aire quieto.
   double updraft(Vector3 position);
+
+  /// Cuánto hay que mover una esfera de radio [radius] en [position] para
+  /// sacarla de rocas, troncos y copas (null si no toca nada).
+  Vector3? obstaclePush(Vector3 position, double radius);
 }

@@ -1,0 +1,18 @@
+// Pincel de la parcela: esfera translúcida que muestra dónde y de qué
+// tamaño se va a excavar o poner.
+material {
+  name: "VoxelBrush",
+  shading_model: unlit,
+  blending: alpha,
+  culling: none,
+  parameters: [
+    { type: vec4, name: tint, default: [1, 1, 1, 0.25] },
+  ],
+}
+
+fragment {
+  void Surface(inout MaterialInputs material) {
+    // Unlit no tiene la cámara: color plano translúcido.
+    material.base_color = material_params.tint;
+  }
+}

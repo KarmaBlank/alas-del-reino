@@ -45,6 +45,7 @@ class ThermalRenderer {
             ..localTransform = _frame(basis, up * (t.baseRadius + t.height / 2))
             ..shadowCastingMode = ShadowCastingMode.off;
       root.add(column);
+      _columns.add(column);
 
       for (var i = 0; i < 14; i++) {
         final angle = rng.nextDouble() * math.pi * 2;
@@ -57,7 +58,6 @@ class ThermalRenderer {
           phase: rng.nextDouble(),
           speed: 0.6 + rng.nextDouble() * 0.6,
         ));
-        _motes.addInstance(vm.Matrix4.identity());
       }
     }
     root.add(
@@ -70,14 +70,31 @@ class ThermalRenderer {
   late final Node root;
   late final InstancedMesh _motes;
   final List<_MoteSeed> _seeds = [];
-  double _time = 0;
+  final List<Node> _columns = [];
 
-  /// Mueve las motas hacia arriba en bucle.
-  void update(double dt) {
+  /// Las motas de las corrientes cercanas (las únicas que se mueven).
+  final List<_MoteSeed> _near = [];
+  double _time = 0;
+  double _sinceCheck = double.infinity;
+
+  /// Hasta dónde se ven columnas y motas. Antes se movían las ~5900 motas
+  /// del planeta entero cada cuadro (2–6 ms de CPU) aunque se vieran
+  /// unas pocas.
+  static const _reach = 700.0;
+
+  /// Mueve las motas hacia arriba en bucle (solo las cercanas a
+  /// [camera]).
+  void update(double dt, vm.Vector3 camera) {
     _time += dt;
+    _sinceCheck += dt;
+    if (_sinceCheck > 0.5) {
+      _sinceCheck = 0;
+      _pickNear(camera);
+    }
+    if (_near.isEmpty) return;
     _motes.updateInstanceTransforms((list) {
-      for (var i = 0; i < _seeds.length; i++) {
-        final s = _seeds[i];
+      for (var i = 0; i < _near.length; i++) {
+        final s = _near[i];
         final t = s.thermal;
         final cycle = (s.phase + _time * s.speed * 0.08) % 1.0;
         final h = cycle * t.height;
@@ -93,6 +110,41 @@ class ThermalRenderer {
           ..scaleByDouble(size, size, size, 1);
       }
     });
+  }
+
+  /// Todo a la vista para que el motor precompile sus materiales (luego
+  /// el primer [update] deja solo lo cercano).
+  void showAllForWarmUp() {
+    for (final c in _columns) {
+      c.visible = true;
+    }
+    if (_motes.instanceCount == 0) _motes.addInstance(vm.Matrix4.identity());
+    _near.clear();
+    _sinceCheck = double.infinity;
+  }
+
+  void _pickNear(vm.Vector3 camera) {
+    final near = <_MoteSeed>[];
+    for (var i = 0; i < _columns.length; i++) {
+      final t = _seeds[i * 14].thermal;
+      final base = t.direction * (t.baseRadius + t.height / 2);
+      final close = base.distanceToSquared(camera) < _reach * _reach;
+      if (_columns[i].visible != close) _columns[i].visible = close;
+      if (close) near.addAll(_seeds.getRange(i * 14, i * 14 + 14));
+    }
+    if (near.length != _near.length) {
+      _motes.clearInstances();
+      // Siempre al menos una (sin motas a la vista, una en el origen de
+      // tamaño cero): con cero instancias el motor no precompila su
+      // material y al aparecer la primera daba un congelón.
+      _motes.addInstance(vm.Matrix4.zero());
+      for (var i = 1; i < near.length; i++) {
+        _motes.addInstance(vm.Matrix4.identity());
+      }
+    }
+    _near
+      ..clear()
+      ..addAll(near);
   }
 
   /// Dos ejes tangentes y el normal para un punto del planeta.

@@ -13,6 +13,7 @@ class FlightTuning {
     this.swimFactor = 0.55,
     this.groundTurnRate = 2.6,
     this.groundOffset = 0.12,
+    this.bodyRadius = 0.15,
     this.jumpLift = 3.2,
     this.stepDownToFall = 0.35,
     this.cruiseSpeed = 4.5,
@@ -20,6 +21,7 @@ class FlightTuning {
     this.maxSpeed = 22,
     this.boostAccel = 5,
     this.gravity = 7,
+    this.diveFromSink = 6,
     this.drag = 0.6,
     this.momentumDrag = 0.08,
     this.airTurnRate = 1.4,
@@ -42,6 +44,14 @@ class FlightTuning {
     this.buoyancy = 1.4,
     this.waterResponse = 2.5,
     this.breachMinClimb = 1.0,
+    this.faceTurnRate = 10,
+    this.skydiveTerminal = 12,
+    this.diveTerminal = 30,
+    this.brakeTerminal = 8,
+    this.fallTurnRate = 1.6,
+    this.fallDrag = 0.6,
+    this.tumbleImpact = 9,
+    this.tumbleTime = 0.9,
   });
 
   // Suelo.
@@ -49,7 +59,14 @@ class FlightTuning {
 
   /// Altura de los pies al centro del cuerpo.
   final double groundOffset;
+
+  /// Radio del cuerpo para chocar con rocas y árboles.
+  final double bodyRadius;
   final double jumpLift;
+
+  /// Bajada mínima (u/s) para que W y S cuenten como picada y frenado
+  /// cayendo (`mount.md` §13.1): por debajo es un salto, no caída libre.
+  final double diveFromSink;
 
   /// Si el suelo baja más que esto de un paso a otro, te caes (y planeas).
   final double stepDownToFall;
@@ -105,6 +122,21 @@ class FlightTuning {
   /// Velocidad de subida mínima al salir para salir volando (si no, te
   /// quedas flotando en la superficie).
   final double breachMinClimb;
+
+  /// Qué tan rápido gira el cuerpo hacia donde se camina (rad/s) cuando
+  /// se camina en relación a la cámara.
+  final double faceTurnRate;
+
+  // Caída libre (`mount.md` §6).
+  /// Velocidad final cayendo con los brazos abiertos, en picada (W) y
+  /// frenando (S).
+  final double skydiveTerminal, diveTerminal, brakeTerminal;
+
+  /// Giro con A/D y freno de la rapidez horizontal cayendo.
+  final double fallTurnRate, fallDrag;
+
+  /// Caer más rápido que esto da una voltereta de [tumbleTime] s.
+  final double tumbleImpact, tumbleTime;
 }
 
 /// Movimiento del viajero sobre un planeta esférico: caminar, saltar,
@@ -125,6 +157,7 @@ class FlightPhysics {
       canBoost: false,
     ),
     this.tuning = const FlightTuning(),
+    this.canFly = true,
   });
 
   final FlightWorld world;
@@ -132,6 +165,10 @@ class FlightPhysics {
   /// Cambia con la progresión; se puede reemplazar en cualquier momento.
   FlightAbilities abilities;
   final FlightTuning tuning;
+
+  /// Si tiene alas que aletean (el ave). Sin ellas (el viajero) todo lo
+  /// que deja el suelo cae: caída libre, picada o planeo corto.
+  final bool canFly;
 
   /// Avanza [s] un paso de [dt] segundos (lo modifica en el lugar).
   void step(FlightState s, FlightInput input, double dt) {
@@ -142,6 +179,8 @@ class FlightPhysics {
         _ground(s, input, pressed, dt);
       case MotionMode.airborne:
         _air(s, input, pressed, dt);
+      case MotionMode.falling:
+        _fall(s, input, dt);
       case MotionMode.diving:
         _dive(s, input, pressed, dt);
     }
@@ -157,8 +196,9 @@ class FlightPhysics {
   }
 
   /// 1 lejos del techo, 0 en el techo: cuánto rinden los aleteos y el aire.
-  double ceilingFactor(FlightState s) =>
-      1 -
+  double ceilingFactor(FlightState s) => abilities.ceiling.isInfinite
+      ? 1
+      : 1 -
       _smooth(
         abilities.ceiling - tuning.ceilingBand,
         abilities.ceiling,
@@ -167,16 +207,44 @@ class FlightPhysics {
 
   void _ground(FlightState s, FlightInput input, bool pressed, double dt) {
     final t = tuning;
-    _yaw(s, input.turn * t.groundTurnRate * dt);
-
-    var target = input.pitch >= 0
-        ? input.pitch * (input.boost ? t.runSpeed : t.walkSpeed)
-        : input.pitch * t.walkSpeed * 0.6;
+    var target = 0.0;
+    final walk = input.walk;
+    if (s.tumble > 0) {
+      // Voltereta: sin control, rodando hasta pararse.
+      s.tumble = math.max(0, s.tumble - dt);
+      pressed = false;
+    } else if (walk != null) {
+      // En relación a la cámara: el cuerpo gira hacia donde se camina.
+      final up = s.up;
+      final w = walk - up * walk.dot(up);
+      final amount = math.min(1.0, w.length);
+      if (amount > 0.05) {
+        final d = w.normalized();
+        final angle = math.atan2(s.forward.cross(d).dot(up), s.forward.dot(d));
+        final most = t.faceTurnRate * dt;
+        _yaw(s, angle.clamp(-most, most));
+        // Mientras gira mucho, avanza menos (no patina de lado).
+        final facing = math.max(0.0, math.cos(angle));
+        target = amount * facing * (input.boost ? t.runSpeed : t.walkSpeed);
+      }
+    } else {
+      _yaw(s, input.turn * t.groundTurnRate * dt);
+      target = input.pitch >= 0
+          ? input.pitch * (input.boost ? t.runSpeed : t.walkSpeed)
+          : input.pitch * t.walkSpeed * 0.6;
+    }
     if (s.inWater) target *= t.swimFactor;
     s.speed += (target - s.speed) * _ease(8, dt);
 
     final before = s.position.length - t.groundOffset;
-    final moved = s.position + s.forward * (s.speed * dt);
+    var moved = s.position + s.forward * (s.speed * dt);
+    // Rocas y troncos: se resbala por el costado (solo de lado; el suelo
+    // sigue mandando en la altura).
+    final push = world.obstaclePush(moved, t.bodyRadius);
+    if (push != null) {
+      final up = moved.normalized();
+      moved = moved + push - up * push.dot(up);
+    }
     final dir = moved.normalized();
     final surface = world.surfaceRadius(dir);
 
@@ -201,6 +269,15 @@ class FlightPhysics {
   /// Un salto sí da el empujón de inmediato (las piernas empujan); al caer
   /// de un risco se empieza sin velocidad vertical y el planeo entra suave.
   void _takeOff(FlightState s, {required double lift}) {
+    if (!canFly) {
+      s
+        ..mode = MotionMode.falling
+        ..climb = lift
+        ..lift = 0
+        ..flapPower = 0
+        ..inWater = false;
+      return;
+    }
     s
       ..mode = MotionMode.airborne
       ..lift = lift
@@ -253,6 +330,18 @@ class FlightPhysics {
     s.position =
         s.position + s.forward * (horizontal * dt) + up * (s.climb * dt);
 
+    // Rocas y árboles: te sacan de ellos. Si es desde arriba, te posas
+    // (no se cae a través); si es de frente o de lado, frena.
+    final push = world.obstaclePush(s.position, t.bodyRadius);
+    if (push != null) {
+      s.position = s.position + push;
+      if (push.normalized().dot(up) > 0.6) {
+        s.climb = math.max(s.climb, 0);
+      } else {
+        s.speed = math.max(t.minAirSpeed, s.speed * math.exp(-4 * dt));
+      }
+    }
+
     // Tocar el agua con fuerza: zambullirse (sin perder la velocidad).
     final dir = s.position.normalized();
     if (world.isWater(dir) &&
@@ -291,6 +380,83 @@ class FlightPhysics {
     _reproject(s);
     s.bank += (input.turn * t.bankMax - s.bank) * _ease(4, dt);
     s.wingPhase += dt * (s.lift > 0.8 ? 16 : 2.5);
+  }
+
+  /// Caída libre del viajero (`mount.md` §6, §13.1): como paracaidista
+  /// cae hasta ~12 u/s; con W, de cabeza, hasta ~30; con S se abre y
+  /// frena. No tiene alas: no planea. La rapidez horizontal se conserva al
+  /// saltar del ave y se apaga de a poco.
+  void _fall(FlightState s, FlightInput input, double dt) {
+    final t = tuning;
+    final up = s.up;
+    _yaw(s, input.turn * t.fallTurnRate * dt);
+
+    // W solo es picada en una caída de verdad: al saltar caminando con W
+    // apretada se iba de cabeza (y la cámara miraba al suelo). Un salto o
+    // un escalón nunca pasan de ~[jumpLift] de bajada.
+    final falling = -s.climb > t.diveFromSink;
+    final dive = falling && input.pitch > 0.3;
+    final brake = falling && input.pitch < -0.3;
+    s.updraft = 0;
+    final terminal = dive
+        ? t.diveTerminal
+        : (brake ? t.brakeTerminal : t.skydiveTerminal);
+    // Gravedad contra el aire (arrastre ∝ v²): se llega solo a la
+    // velocidad final, y al abrirse desde una picada se frena firme pero
+    // sin tirón (como mucho 2 g).
+    final v = -s.climb;
+    var accel = -t.gravity + t.gravity * v * v.abs() / (terminal * terminal);
+    accel = accel.clamp(-t.gravity, 2 * t.gravity);
+    s.climb += accel * dt;
+    s.speed += -s.speed * (dive ? 0.15 : t.fallDrag) * dt;
+    final pitchTarget = dive ? -1.3 : (brake ? 0.1 : -0.05);
+    s.pitchAngle += (pitchTarget - s.pitchAngle) * _ease(3, dt);
+    s.lift = 0;
+
+    s.position = s.position + s.forward * (s.speed * dt) + up * (s.climb * dt);
+
+    final push = world.obstaclePush(s.position, t.bodyRadius);
+    if (push != null) {
+      s.position = s.position + push;
+      if (push.normalized().dot(up) > 0.6) s.climb = math.max(s.climb, 0);
+    }
+
+    // De clavado al agua (`water.md` §6): entra con toda la velocidad.
+    final dir = s.position.normalized();
+    if (world.isWater(dir) &&
+        s.position.length <= world.surfaceRadius(dir) + t.groundOffset &&
+        -s.climb >= t.diveMinSink) {
+      final total = math.sqrt(s.speed * s.speed + s.climb * s.climb);
+      s
+        ..mode = MotionMode.diving
+        ..position =
+            dir * math.min(s.position.length, world.surfaceRadius(dir) - 0.02)
+        ..pitchAngle = math.atan2(s.climb, math.max(s.speed, 0.1))
+        ..speed = math.min(total, t.waterMaxSpeed)
+        ..lift = 0
+        ..updraft = 0;
+      _reproject(s);
+      return;
+    }
+
+    final minR = world.surfaceRadius(dir) + t.groundOffset;
+    if (s.position.length <= minR) {
+      final impact = -s.climb;
+      s
+        ..position = dir * minR
+        ..mode = MotionMode.grounded
+        ..inWater = world.isWater(dir)
+        ..speed = s.speed.clamp(0.0, t.runSpeed)
+        ..lift = 0
+        ..climb = 0
+        ..updraft = 0
+        // Caer fuerte no hace daño: rueda y se levanta.
+        ..tumble = impact > t.tumbleImpact ? t.tumbleTime : 0;
+    }
+
+    _reproject(s);
+    s.bank += (input.turn * t.bankMax - s.bank) * _ease(4, dt);
+    s.wingPhase += dt * 1.5;
   }
 
   /// Bajo el agua: como volar, pero el agua frena, empuja hacia arriba y
@@ -333,6 +499,13 @@ class FlightPhysics {
         // apaga solo, igual que un aleteo grande.
         final glide = s.speed * math.sin(s.pitchAngle) - abilities.glideSink;
         final burst = math.max(0.0, s.climb - glide);
+        if (!canFly) {
+          s
+            ..mode = MotionMode.falling
+            ..position = dir * (world.surfaceRadius(dir) + t.groundOffset);
+          _reproject(s);
+          return;
+        }
         s
           ..mode = MotionMode.airborne
           ..position = dir * (world.surfaceRadius(dir) + t.groundOffset)

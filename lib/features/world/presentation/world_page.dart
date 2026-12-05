@@ -1,13 +1,23 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_scene/scene.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../coop/presentation/coop_controller.dart';
+import '../../coop/presentation/coop_panels.dart';
+import '../../flight/data/camera_settings_store.dart';
+import '../../flight/domain/flight_input.dart';
 import '../../flight/presentation/flight_keyboard.dart';
+import '../../flight/presentation/follow_camera.dart';
+import '../../flight/presentation/mouse_capture.dart';
 import '../../planet/domain/planet_config.dart';
+import '../../voxels/presentation/voxel_lab_page.dart';
 import 'world_game.dart';
+import '../../sky/presentation/cel_style.dart';
 
 /// Pantalla principal: volar sobre el planeta, o verlo desde órbita (Tab).
 class WorldPage extends StatefulWidget {
@@ -17,25 +27,68 @@ class WorldPage extends StatefulWidget {
   State<WorldPage> createState() => _WorldPageState();
 }
 
-const _levelKeys = [
-  LogicalKeyboardKey.digit1,
-  LogicalKeyboardKey.digit2,
-  LogicalKeyboardKey.digit3,
-  LogicalKeyboardKey.digit4,
-  LogicalKeyboardKey.digit5,
-];
-
 class _WorldPageState extends State<WorldPage> {
   final WorldGame _game = WorldGame();
   final math.Random _random = math.Random();
+  final MouseCapture _mouse = MouseCapture();
+  late final CoopController _coop = CoopController(_game);
+  final FocusNode _focus = FocusNode();
+
+  /// La pantalla de inicio (jugar solo, crear sala, unirse) sobre el mundo.
+  bool _showStart = !(WorldGame.autopilot ||
+      WorldGame.birdDemo ||
+      CoopController.autoCreate ||
+      CoopController.autoJoin != null);
+
+  /// Aviso del coop arriba al centro (p. ej. «El anfitrión cerró la sala»).
+  String? _banner;
+  Timer? _bannerTimer;
+  String? _lastNotice;
+
+  void _onCoopChange() {
+    final notice = _coop.view.value.notice;
+    if (notice == _lastNotice) return;
+    _lastNotice = notice;
+    if (notice == null || _showStart) return;
+    _bannerTimer?.cancel();
+    setState(() => _banner = notice);
+    _bannerTimer = Timer(const Duration(seconds: 6), () {
+      if (mounted) setState(() => _banner = null);
+    });
+  }
+
+  void _closeStart() {
+    setState(() => _showStart = false);
+    _focus.requestFocus();
+  }
+
+  void _setCaptured(bool on) {
+    if (on == _mouse.captured) return;
+    on ? _mouse.capture() : _mouse.release();
+    setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _mouse.release();
+    _bannerTimer?.cancel();
+    _coop.view.removeListener(_onCoopChange);
+    unawaited(_coop.dispose());
+    _focus.dispose();
+    super.dispose();
+  }
 
   bool _ready = false;
+  bool _wasCaptured = false;
   bool _generating = false;
   Object? _error;
 
   @override
   void initState() {
     super.initState();
+    final saved = CameraSettingsStore.loadSensitivity();
+    if (saved != null) FollowCamera.sensitivity = saved;
+    _coop.view.addListener(_onCoopChange);
     _start();
   }
 
@@ -44,8 +97,11 @@ class _WorldPageState extends State<WorldPage> {
       await _game.init();
       await _game.loadPlanet(const PlanetConfig(seed: 42));
       if (mounted) setState(() => _ready = true);
-    } catch (e) {
-      if (mounted) setState(() => _error = e);
+      if (CoopController.autoCreate) await _coop.createRoom();
+      final join = CoopController.autoJoin;
+      if (join != null) await _coop.joinRoom(join);
+    } catch (e, st) {
+      if (mounted) setState(() => _error = '$e\n$st');
     }
   }
 
@@ -57,20 +113,46 @@ class _WorldPageState extends State<WorldPage> {
   }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
-    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    if (event is! KeyDownEvent || _showStart) return KeyEventResult.ignored;
     final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.escape) {
+      _setCaptured(false);
+      return KeyEventResult.handled;
+    }
     if (key == LogicalKeyboardKey.tab) {
+      _setCaptured(false);
       _game.toggleMode();
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.keyL) {
+      // Parcela de prueba de voxels chiquititos (`micro_voxels.md` §7.1).
+      _setCaptured(false);
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => const Scaffold(body: VoxelLabPage())),
+      );
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.keyG) {
+      // Hierba v2 en prueba: alterna con la de siempre para comparar.
+      _game.toggleGrass();
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.keyT) {
+      _game.advanceHours(1);
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.keyR) {
       _game.respawn();
       return KeyEventResult.handled;
     }
-    // 1–5: probar los niveles de alas (temporal, hasta tener progresión).
-    final digit = _levelKeys.indexOf(key);
-    if (digit >= 0) {
-      _game.setLevel(digit + 1);
+    if (key == LogicalKeyboardKey.keyB) {
+      // TEMPORAL: otra ave generada, para ver variantes.
+      _game.nextBird();
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.keyE) {
+      // Montar, bajar o llamar al ave (`mount.md` §5–7).
+      _game.interact();
       return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
@@ -85,6 +167,7 @@ class _WorldPageState extends State<WorldPage> {
       return const _CenteredText('Generando el mundo…', loading: true);
     }
     return Focus(
+      focusNode: _focus,
       autofocus: true,
       onKeyEvent: _onKey,
       child: ValueListenableBuilder<ViewMode>(
@@ -92,15 +175,54 @@ class _WorldPageState extends State<WorldPage> {
         builder: (context, mode, _) => Stack(
           children: [
             Positioned.fill(
-              child: CameraControls(
-                controller: _game.orbit,
-                enabled: mode == ViewMode.planet,
-                child: SceneView(
-                  _game.scene,
-                  onTick: (_, dt) => _game.tick(dt, FlightKeyboard.read()),
+              // Volando: clic captura el mouse para mirar (Esc lo suelta) y
+              // la rueda acerca o aleja.
+              child: Listener(
+                onPointerDown: (_) {
+                  if (mode == ViewMode.flight && !_showStart) {
+                    _setCaptured(true);
+                  }
+                },
+                onPointerSignal: (e) {
+                  if (e is PointerScrollEvent && mode == ViewMode.flight) {
+                    _game.zoom(e.scrollDelta.dy / 100);
+                  }
+                },
+                child: MouseRegion(
+                  cursor: _mouse.captured
+                      ? SystemMouseCursors.none
+                      : MouseCursor.defer,
+                  child: CameraControls(
+                    controller: _game.orbit,
+                    enabled: mode == ViewMode.planet,
+                    child: SceneView(
+                      _game.scene,
+                      onTick: (_, dt) {
+                        final (dx, dy) = _mouse.take();
+                        _game.look(dx, dy);
+                        // Con el inicio abierto se escribe el nombre: las
+                        // teclas no mueven al viajero.
+                        _game.tick(
+                          dt,
+                          _showStart ? FlightInput.none : FlightKeyboard.read(),
+                        );
+                        // Si se soltó solo (otra ventana al frente).
+                        if (!_mouse.captured && _wasCaptured) {
+                          _wasCaptured = false;
+                          WidgetsBinding.instance.addPostFrameCallback(
+                            (_) => mounted ? setState(() {}) : null,
+                          );
+                        }
+                        _wasCaptured = _mouse.captured;
+                      },
+                    ),
+                  ),
                 ),
               ),
             ),
+            // El panel de info solo con el mouse suelto (Esc): jugando,
+            // la pantalla queda limpia (pedido del dueño).
+            if (mode != ViewMode.flight || !_mouse.captured)
             Positioned(
               left: 16,
               top: 16,
@@ -112,7 +234,53 @@ class _WorldPageState extends State<WorldPage> {
                       onNewPlanet: _generating ? null : _newPlanet,
                     ),
             ),
-            Positioned(right: 16, top: 16, child: _FpsBadge(fps: _game.fps)),
+            if (mode == ViewMode.flight)
+              Positioned.fill(child: IgnorePointer(child: _Marks(game: _game))),
+            Positioned(right: 16, top: 16, child: _FpsBadge(fps: _game.fps, worst: _game.worstFrameMs)),
+            // La sala (`coop.md` §7), también solo con el mouse suelto.
+            if (mode == ViewMode.flight && !_mouse.captured && !_showStart)
+              Positioned(
+                right: 16,
+                top: 56,
+                child: CoopRoomPanel(
+                  coop: _coop,
+                  onOpenStart: () => setState(() => _showStart = true),
+                ),
+              ),
+            if (_banner != null && !_showStart)
+              Positioned(
+                top: 16,
+                left: 0,
+                right: 0,
+                child: Center(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.5),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 14, vertical: 8),
+                      child: Text(_banner!,
+                          style: const TextStyle(color: Colors.white)),
+                    ),
+                  ),
+                ),
+              ),
+            if (_showStart && mode == ViewMode.flight)
+              Positioned.fill(
+                child: CoopStartPanel(coop: _coop, onClose: _closeStart),
+              ),
+            // Con el mouse suelto (Esc): ajustes de la cámara y la hora.
+            if (mode == ViewMode.flight && !_mouse.captured)
+              Positioned(
+                left: 16,
+                bottom: 16,
+                child: _CameraSettings(
+                  game: _game,
+                  onChanged: () => setState(() {}),
+                ),
+              ),
           ],
         ),
       ),
@@ -123,14 +291,17 @@ class _WorldPageState extends State<WorldPage> {
 /// Contador de cuadros por segundo: verde si va a 55+, ámbar si baja, rojo
 /// si va mal. Sirve para vigilar que todo vaya a 60.
 class _FpsBadge extends StatelessWidget {
-  const _FpsBadge({required this.fps});
+  const _FpsBadge({required this.fps, required this.worst});
   final ValueListenable<double> fps;
+  final ValueListenable<double> worst;
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<double>(
-      valueListenable: fps,
-      builder: (context, v, _) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([fps, worst]),
+      builder: (context, _) {
+        final v = fps.value;
+        final w = worst.value;
         final color = v >= 55
             ? const Color(0xFF8BE38B)
             : v >= 40
@@ -144,7 +315,8 @@ class _FpsBadge extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             child: Text(
-              '${v.round()} FPS',
+              // El peor cuadro: más de ~25 ms se siente como tirón.
+              '${v.round()} FPS · peor ${w.round()} ms',
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
                 color: color,
                 fontFeatures: const [FontFeature.tabularFigures()],
@@ -191,70 +363,47 @@ class _FlightHud extends StatelessWidget {
       valueListenable: data,
       builder: (_, d, _) {
         if (d == null) return const SizedBox.shrink();
-        final state = d.diving
-            ? 'Buceando'
-            : d.grounded
-            ? (d.inWater ? 'Nadando' : 'En tierra')
-            : (d.inUpdraft ? 'Corriente ascendente' : 'Planeando');
         return _Panel(
           children: [
             Text(
-              'Alas · nivel ${d.level}',
+              d.mounted ? 'En el ave' : 'Viajero',
               style: small?.copyWith(color: Colors.white),
             ),
-            const SizedBox(height: 6),
-            _ChargePips(charges: d.charges, max: d.maxCharges),
+            Text(
+              'Ave: ${d.bird}',
+              style: small?.copyWith(color: Colors.white60),
+            ),
             const SizedBox(height: 6),
             Text(
-              '$state · altura ${d.altitude.toStringAsFixed(1)} '
-              '/ ${d.ceiling.toStringAsFixed(0)}',
+              '${d.state} · altura ${d.altitude.toStringAsFixed(1)}',
               style: small?.copyWith(
                 color: d.inUpdraft ? const Color(0xFFFFD27A) : Colors.white70,
               ),
             ),
+            if (d.birdComing)
+              Text(
+                'El ave viene volando…',
+                style: small?.copyWith(color: const Color(0xFFFFD27A)),
+              ),
             const SizedBox(height: 6),
             _Speedometer(speed: d.speed, max: d.maxSpeed),
             const SizedBox(height: 8),
             Text(
-              'W/S adelante·atrás (suelo) · subir·bajar (aire)\n'
-              'A/D girar · Espacio saltar/aletear/brazada\n'
-              'Pica rápido al agua para bucear; sube rápido para salir\n'
-              'Shift correr/impulso · R reaparecer\n'
-              '1–5 probar nivel de alas · Tab ver el planeta',
+              d.mounted
+                  ? 'W/S subir·bajar · A/D girar · Espacio aletear\n'
+                      'Shift impulso · E bajarte (también en el aire)\n'
+                      'Clic: mirar con el mouse · rueda: zoom / 1ª persona · Esc: soltar\n'
+                      'T adelantar 1 hora · G hierba nueva/vieja · Tab ver el planeta · R reaparecer · B otra ave'
+                  : 'WASD caminar (hacia donde mira la cámara) · Shift correr · Espacio saltar\n'
+                      'Cayendo: W picada · S abrirse y frenar\n'
+                      'E montar (junto al ave) o llamarla (te atrapa en el aire)\n'
+                      'Clic: mirar con el mouse · rueda: zoom / 1ª persona · Esc: soltar\n'
+                      'T adelantar 1 hora · G hierba nueva/vieja · Tab ver el planeta · R reaparecer · B otra ave · L voxels',
               style: small?.copyWith(color: Colors.white60, height: 1.4),
             ),
           ],
         );
       },
-    );
-  }
-}
-
-/// Una pluma por aleteo disponible; la que se está recargando, a medias.
-class _ChargePips extends StatelessWidget {
-  const _ChargePips({required this.charges, required this.max});
-  final double charges;
-  final int max;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        for (var i = 0; i < max; i++)
-          Padding(
-            padding: const EdgeInsets.only(right: 4),
-            child: Icon(
-              Icons.air,
-              size: 18,
-              color: Color.lerp(
-                Colors.white24,
-                const Color(0xFFFFD27A),
-                (charges - i).clamp(0.0, 1.0),
-              ),
-            ),
-          ),
-      ],
     );
   }
 }
@@ -369,6 +518,230 @@ class _Speedometer extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Ajustes de la cámara (`camera.md` §6): aparecen con el mouse suelto.
+class _CameraSettings extends StatelessWidget {
+  const _CameraSettings({required this.game, required this.onChanged});
+  final WorldGame game;
+  final VoidCallback onChanged;
+
+  List<Widget> _celSlider(TextStyle? small, String label, double value,
+      double min, double max, String what, ValueChanged<double> set) => [
+        Text('$label · ${value.toStringAsFixed(2)}',
+            style: small?.copyWith(color: Colors.white)),
+        // Qué cambia y dónde mirarlo (pedido del dueño: "no noto nada").
+        Text(what,
+            style: small?.copyWith(color: Colors.white60, fontSize: 10.5)),
+        SizedBox(
+          height: 26,
+          child: Slider(
+            value: value.clamp(min, max),
+            min: min,
+            max: max,
+            onChanged: (v) {
+              set(v);
+              CelStyle.changed();
+              onChanged();
+            },
+          ),
+        ),
+      ];
+
+  static String _clock(double h) {
+    final minutes = (h * 60).round() % (24 * 60);
+    final hh = (minutes ~/ 60).toString().padLeft(2, '0');
+    final mm = (minutes % 60).toString().padLeft(2, '0');
+    return '$hh:$mm';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final small = Theme.of(context).textTheme.bodySmall;
+    final factor = FollowCamera.sensitivity / FollowCamera.defaultSensitivity;
+    return SizedBox(
+      width: 300,
+      child: _Panel(
+        children: [
+          Text(
+            'Sensibilidad de la cámara · ×${factor.toStringAsFixed(2)}',
+            style: small?.copyWith(color: Colors.white),
+          ),
+          Slider(
+            value: factor.clamp(0.2, 2.5),
+            min: 0.2,
+            max: 2.5,
+            onChanged: (v) {
+              FollowCamera.sensitivity = FollowCamera.defaultSensitivity * v;
+              onChanged();
+            },
+            onChangeEnd: (_) =>
+                CameraSettingsStore.saveSensitivity(FollowCamera.sensitivity),
+          ),
+          // Hora del día en vivo (pedido del dueño): mientras se arrastra
+          // cambian el sol, el cielo, la neblina y la luz.
+          ValueListenableBuilder<double>(
+            valueListenable: game.hour,
+            builder: (context, hour, _) => Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Hora del día · ${_clock(hour)}',
+                  style: small?.copyWith(color: Colors.white),
+                ),
+                Slider(
+                  value: hour.clamp(0.0, 24.0),
+                  min: 0,
+                  max: 24,
+                  onChanged: game.setHour,
+                ),
+              ],
+            ),
+          ),
+          // Cel shading en vivo (pedido del dueño: "no se nota", que se
+          // pueda ajustar).
+          Text('Cel shading', style: small?.copyWith(color: Colors.white)),
+          ..._celSlider(small, 'Intensidad', CelStyle.strength, 0, 1,
+              '0: luz realista, se ve el relieve de cada triángulo. 1: dibujo de dos tonos parejos.',
+              (v) => CelStyle.strength = v),
+          ..._celSlider(small, 'Borde (duro → suave)', CelStyle.softness,
+              0.005, 0.2,
+              'Orilla de las sombras de nubes y de árboles: nítida o difuminada.',
+              (v) => CelStyle.softness = v),
+          ..._celSlider(small, 'Tono medio', CelStyle.midTone, 0.3, 1,
+              'Cuánta luz queda bajo una nube y en las laderas de canto al sol.',
+              (v) => CelStyle.midTone = v),
+          ..._celSlider(small, 'Fuerza del sol', CelStyle.sunGain, 0.4, 1.6,
+              'Brillo de todo lo que da el sol (lo sombreado no cambia).',
+              (v) => CelStyle.sunGain = v),
+          ..._celSlider(small, 'Sombra fría', CelStyle.shadowCool, 0, 1,
+              'Color de las sombras: 0 gris, 1 azul lavanda. Míralo bajo una nube o un árbol.',
+              (v) => CelStyle.shadowCool = v),
+          ..._celSlider(small, 'Colores planos', CelStyle.flatColors, 0, 1,
+              'Moteado del pasto del suelo y vetas de rocas y troncos: 0 con textura, 1 liso.',
+              (v) => CelStyle.flatColors = v),
+          ..._celSlider(small, 'Brillo de contorno', CelStyle.rim, 0, 2,
+              'Borde claro en las siluetas de colinas y rocas al sol (más fuerte mirando al sol).',
+              (v) => CelStyle.rim = v),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              onPressed: () {
+                CelStyle.reset();
+                FollowCamera.sensitivity = FollowCamera.defaultSensitivity;
+                CameraSettingsStore.saveSensitivity(FollowCamera.sensitivity);
+                onChanged();
+              },
+              child: const Text('Valores por defecto'),
+            ),
+          ),
+          Text(
+            'Clic en el mundo para volver a mirar con el mouse',
+            style: small?.copyWith(color: Colors.white70),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Marcas sobre la imagen: «E Montar» sobre el ave y, mientras viene
+/// volando, una flecha en el borde que dice desde dónde llega.
+class _Marks extends StatelessWidget {
+  const _Marks({required this.game});
+  final WorldGame game;
+
+  @override
+  Widget build(BuildContext context) {
+    final small = Theme.of(context).textTheme.bodySmall;
+    return LayoutBuilder(
+      builder: (context, box) => ValueListenableBuilder<WorldMarks>(
+        valueListenable: game.marks,
+        builder: (context, m, _) {
+          final w = box.maxWidth, h = box.maxHeight;
+          final children = <Widget>[];
+          final prompt = m.mountPrompt;
+          if (prompt != null) {
+            final p = game.project(prompt, w, h);
+            if (!p.behind) {
+              // Dentro de la imagen aunque el ave quede alta y cerca.
+              children.add(Positioned(
+                left: p.x.clamp(60.0, w - 60) - 50,
+                top: p.y.clamp(60.0, h - 60) - 16,
+                width: 100,
+                child: Center(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.45),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 4),
+                      child: Text('E  Montar',
+                          style: small?.copyWith(color: Colors.white)),
+                    ),
+                  ),
+                ),
+              ));
+            }
+          }
+          final coming = m.birdComing;
+          if (coming != null) {
+            final p = game.project(coming, w, h);
+            const margin = 40.0;
+            final inside = !p.behind &&
+                p.x > margin && p.x < w - margin &&
+                p.y > margin && p.y < h - margin;
+            if (!inside) {
+              // En el borde, en la dirección donde está.
+              final dx = p.x - w / 2, dy = p.y - h / 2;
+              final len = math.sqrt(dx * dx + dy * dy);
+              final ux = len > 0 ? dx / len : 0.0, uy = len > 0 ? dy / len : -1.0;
+              final k = math.min(
+                (w / 2 - margin) / math.max(ux.abs(), 1e-6),
+                (h / 2 - margin) / math.max(uy.abs(), 1e-6),
+              );
+              children.add(Positioned(
+                left: w / 2 + ux * k - 18,
+                top: h / 2 + uy * k - 18,
+                width: 36,
+                height: 36,
+                child: Transform.rotate(
+                  angle: math.atan2(uy, ux) + math.pi / 2,
+                  child: Icon(Icons.navigation,
+                      color: const Color(0xFFFFD27A).withValues(alpha: 0.85),
+                      size: 30),
+                ),
+              ));
+            }
+          }
+          for (final tag in m.tags) {
+            final p = game.project(tag.at, w, h);
+            if (p.behind) continue;
+            final alpha = 1 - 0.6 * tag.far;
+            children.add(Positioned(
+              left: p.x - 80,
+              top: p.y - 26,
+              width: 160,
+              child: Center(
+                child: Text(
+                  tag.name,
+                  style: small?.copyWith(
+                    color: Colors.white.withValues(alpha: alpha),
+                    shadows: const [
+                      Shadow(blurRadius: 3, color: Colors.black54),
+                    ],
+                  ),
+                ),
+              ),
+            ));
+          }
+          return Stack(children: children);
+        },
+      ),
     );
   }
 }

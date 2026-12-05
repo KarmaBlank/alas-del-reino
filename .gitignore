@@ -46,3 +46,9 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Registros de prueba del juego y salida del instalador
+perf_log.txt
+ave_log.txt
+grass_log.txt
+/dist/

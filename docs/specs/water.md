@@ -98,3 +98,62 @@ reflejo a media resolución). Verificado: 60 FPS en release.
 - Interacción: salpicadura al entrar y salir, estela al nadar o rozar el
   agua, ondas en lagos, mecerse con la ola.
 - Reflejo de las nubes cuando existan (`clouds.md`).
+
+## Cielo reflejado fuera del espejo (2026-12-03)
+
+Donde el espejo plano no llega, el agua refleja el degradado del cielo
+visible (`sky_zenith`/`sky_horizon` de `SkyRig`, según cuánto sube el rayo
+reflejado), no el reflejo del entorno del motor: ese depende de la
+intensidad del entorno y, al bajarla a 0,38, no coincidía con el espejo y
+se veía un disco claro con borde alrededor del viajero. El paso entre
+espejo y cielo es más ancho (12 % del borde de la captura) y el espejo se
+captura a 0,75 de la resolución (a 0,5 el reflejo de las alas salía en
+escalones).
+
+Además, la marejada (altura, corrimiento y normal) se aplana de 70 a 260 u
+de la cámara: la malla lejana es tosca y con olas salía un borde dentado
+y una franja oscura (olas de cara a la cámara reflejan menos). Las
+manchas de espuma de las crestas usan ruido, no senos multiplicados (salía
+una cuadrícula de cuadritos blancos).
+
+
+## 6. Sin escalones ni aspecto aceitoso (2026-12-04)
+
+El dueño veía el agua "muy aceitosa" y con "quiebres de niveles" entre
+lagos y ríos, como una escalera. En capturas: lagos de apenas 1,1 u de
+hondo (playas anchas y planas), anillos blancos de espuma paralelos a la
+orilla cada ~0,3 u de profundidad (se leían como curvas de nivel o
+terrazas) y un color lechoso por la arena que se veía a través.
+
+- **Terreno** (`terrain_sampler.dart`): los lagos se hunden hasta **−5**
+  (antes −1,1) y el fondo de los ríos va a **−2,5** (antes −0,84), con
+  orillas algo más paradas (×48). Todo sigue al nivel del mar, así que
+  ríos y lagos se juntan sin salto.
+- **Espuma**: las "líneas que llegan a la orilla" solo en el mar
+  (`× swell`); en lagos y ríos queda solo una línea fina y suave pegada
+  a la arena (60 %).
+- **Color**: `shallow_color (0,08, 0,40, 0,40)`, `deep_color (0,015,
+  0,085, 0,15)`, `depth_falloff 0,22` (con lagos de 5 u el centro ya es
+  hondo). El fondo se transparenta menos con la profundidad
+  (×e^(−0,35·prof.)) y se tiñe más (×(0,32, 0,72, 0,7)).
+- **Brillo del sol**: el halo ancho (pow 60) era una mancha blanda que
+  parecía grasa; ahora pow 220 × 0,06.
+
+### Orillas suaves (2026-12-04)
+
+El dueño vio cortes raros en las orillas: con el agua ya transparente se
+veía bajo ella la pared del río, tan parada que los triángulos del
+terreno salían en sierra. Ahora: ríos a −2 con orillas ×22 (antes −2,5 y
+×48), lagos a −4 con el borde del ruido más ancho (0,5–0,82): el fondo
+baja de a poco.
+
+## Color del agua sin manchas que parpadean (2026-12-04)
+
+- Lo hondo del agua (turquesa → azul hondo) y cuánto se transparenta el
+  fondo salen de la **profundidad real del fondo**: se calcula del terreno
+  para cada vértice del casquete del mar (atributo `seabed`, en el mismo
+  hilo que el oleaje, hasta 60 u). Antes salían del búfer de profundidad,
+  que cambiaba de golpe cuando el terreno sumergido cambiaba de detalle:
+  manchas azul oscuro se prendían y apagaban en los lagos.
+- El búfer de profundidad queda solo para la espuma de la orilla (ahí el
+  terreno siempre está fino) y como tope de lo que se ve a través.

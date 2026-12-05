@@ -1,0 +1,39 @@
+// Agua de voxels: la superficie lisa a la altura del llenado de cada
+// celda. Transparente y limpia (no aceitosa): poco reflejo, color de lo
+// hondo solo con el ángulo.
+material {
+  name: "VoxelWater",
+  shading_model: lit,
+  blending: alpha,
+  culling: none,
+  parameters: [
+    { type: float, name: time, default: 0 },
+  ],
+}
+
+fragment {
+  void Surface(inout MaterialInputs material) {
+    highp vec3 wp = GetWorldPosition();
+    vec3 n = normalize(GetWorldNormal());
+    // Ondas suaves y anchas solo en la cara de arriba (las finas hacían
+    // rayas de moiré a lo lejos). Se apagan con la distancia.
+    float far = smoothstep(1.5, 9.0, length(frag_info.camera_position.xyz - wp));
+    if (n.y > 0.5) {
+      float t = material_params.time;
+      vec2 p = wp.xz;
+      float a = 0.035 * (1.0 - far);
+      n = normalize(vec3(
+        a * (sin(p.x * 6.2 + t * 1.1) + 0.6 * sin((p.x + p.y) * 8.6 - t * 1.4)),
+        1.0,
+        a * (sin(p.y * 5.4 - t * 0.9) + 0.6 * sin((p.x - p.y) * 7.4 + t * 1.2))));
+    }
+    vec3 v = normalize(frag_info.camera_position.xyz - wp);
+    float facing = clamp(dot(n, v), 0.0, 1.0);
+    // De frente casi no se ve (se ve el fondo); de canto, más color.
+    float alpha = mix(0.75, 0.3, facing);
+    material.base_color = vec4(GetVertexColor().rgb, alpha);
+    material.normal = n;
+    material.roughness = 0.12 + 0.2 * far;
+    material.specular = 0.35;
+  }
+}

@@ -34,17 +34,91 @@ class FollowCamera {
   /// 0 en el suelo, 1 en el aire (suavizado): acerca la cámara al caminar.
   double _air = 0;
 
+  /// Inclinación del vuelo que sigue la cámara (suavizada).
+  double _pitch = 0;
+
   /// Tiempo acumulado, para la vibración del viento.
   double _clock = 0;
+
+  // Mirar con el mouse (`camera.md` §6): la cámara tiene su PROPIO rumbo
+  // ([_heading], en el plano del suelo) que solo mueve el mouse. A/D giran
+  // al viajero, no a la cámara; si no tocas el mouse, el rumbo vuelve de a
+  // poco detrás del viajero.
+  vm.Vector3? _heading;
+  double _lookPitch = 0;
+  double _idle = 99;
+  double _zoom = 1;
+
+  /// Radianes por píxel (se ajusta en el menú, Esc).
+  static double sensitivity = defaultSensitivity;
+  static const defaultSensitivity = 0.0022;
+  static const _returnAfter = 1.2; // s sin tocar el mouse
+
+  /// Giro horizontal pendiente (lo aplica [update], que conoce el "arriba").
+  double _pendingYaw = 0;
+
+  /// El mouse se movió [dx], [dy] píxeles (y hacia abajo).
+  void look(double dx, double dy) {
+    if (dx == 0 && dy == 0) return;
+    _idle = 0;
+    // Mouse a la derecha: la vista gira a la derecha (probado en el juego;
+    // con `-=` quedaba al revés).
+    _pendingYaw += dx * sensitivity;
+    // Mouse hacia abajo: la cámara sube y mira hacia abajo. Hacia arriba
+    // se puede mirar casi al cielo (−1,45 rad).
+    _lookPitch = (_lookPitch + dy * sensitivity).clamp(-1.45, 1.1);
+  }
+
+  /// Rueda: [steps] > 0 aleja, < 0 acerca (de 1,2 a 8 u). Pasado el
+  /// acercamiento mínimo entra a primera persona; hacia atrás sale
+  /// (`mount.md` §2).
+  void zoom(double steps) {
+    if (steps < 0 && _zoom <= _minZoom + 1e-3) {
+      firstPerson = true;
+      return;
+    }
+    if (steps > 0 && firstPerson) {
+      firstPerson = false;
+      return;
+    }
+    _zoom = (_zoom * math.pow(1.12, steps)).clamp(_minZoom, 5.5).toDouble();
+  }
+
+  static const _minZoom = 0.85;
+
+  /// Si se pidió primera persona (la transición dura [_fpTime]).
+  bool firstPerson = false;
+  double _fp = 0;
+  static const _fpTime = 0.25;
+
+  /// 0 en tercera persona, 1 en primera (con la transición).
+  double get firstPersonAmount => _fp * _fp * (3 - 2 * _fp);
+
+  /// Hacia dónde mira la cámara en el plano del suelo (para caminar en
+  /// relación a ella).
+  vm.Vector3 get heading => _heading ?? vm.Vector3.zero();
 
   /// Coloca la cámara de golpe detrás del jugador (al aparecer).
   void snap(FlightState s) {
     _eye = null;
+    _heading = null;
+    _lookPitch = 0;
     _air = s.isGrounded ? 0 : 1;
     update(s, 1 / 60);
   }
 
-  void update(FlightState s, double dt) {
+  /// [size]: cuánto más grande es lo que se sigue (el ave montada: la
+  /// cámara se aleja para que quepa). [head]: dónde van los ojos en
+  /// primera persona. [freeLook]: a pie en primera persona la vista no
+  /// vuelve sola atrás (W camina hacia donde miras).
+  void update(
+    FlightState s,
+    double dt, {
+    double size = 1,
+    vm.Vector3? head,
+    bool freeLook = false,
+  }) {
+    _fp = (_fp + (firstPerson ? dt : -dt) / _fpTime).clamp(0.0, 1.0);
     _air += ((s.isGrounded ? 0.0 : 1.0) - _air) * (1 - math.exp(-3 * dt));
     _clock += dt;
     // 0 a rapidez de crucero, 1 a la máxima (solo en el aire).
@@ -52,11 +126,67 @@ class FollowCamera {
     // Pegada al viajero, como en la referencia del dueño (más inmersivo);
     // a toda velocidad, todavía más cerca: el campo de visión se abre y
     // así el viajero no se ve lejos.
-    final distance = _lerp(1.3, 1.5, _air) - 0.35 * speed01;
-    final height = _lerp(0.5, 0.45, _air) - 0.1 * speed01;
+    final distance = (_lerp(1.3, 1.5, _air) - 0.35 * speed01) * size;
+    final height = (_lerp(0.5, 0.45, _air) - 0.1 * speed01) * size;
 
     final up = s.up;
-    var desired = s.position - s.forward * distance + up * height;
+
+    // Rumbo de la cámara: en el plano del suelo de aquí (el planeta es
+    // redondo: se vuelve a aplanar cada cuadro).
+    final fwd = (s.forward - up * s.forward.dot(up));
+    final flatFwd = fwd.length2 > 1e-8 ? fwd.normalized() : _anyTangent(up);
+    var heading = _heading ?? flatFwd;
+    heading = heading - up * heading.dot(up);
+    heading = heading.length2 > 1e-8 ? heading.normalized() : flatFwd;
+    if (_pendingYaw != 0) {
+      heading = _rotate(heading, up, _pendingYaw).normalized();
+      _pendingYaw = 0;
+    }
+
+    // Sin tocar el mouse un rato, vuelve sola y suave detrás del viajero
+    // (más lento en el suelo; un poco más rápido volando rápido, para no
+    // perder de vista hacia dónde vas).
+    _idle += dt;
+    if (_idle > _returnAfter && !(freeLook && firstPerson)) {
+      final rate = 0.6 + 0.8 * _air + 1.2 * speed01;
+      final k = 1 - math.exp(-rate * dt);
+      final angle = math.atan2(heading.cross(flatFwd).dot(up),
+          heading.dot(flatFwd));
+      heading = _rotate(heading, up, angle * k).normalized();
+      _lookPitch -= _lookPitch * k;
+    }
+    _heading = heading;
+    // Qué tan desalineada está la cámara del viajero (0 detrás, 1 de lado
+    // o más): la inclinación del vuelo solo se sigue estando detrás.
+    final behind = heading.dot(flatFwd).clamp(0.0, 1.0);
+
+    // Como en la referencia del dueño: en el aire la cámara va detrás de
+    // la DIRECCIÓN DEL VUELO. En picada queda arriba y detrás, mirando
+    // hacia donde caes; al subir, abajo y detrás.
+    // Cayendo sin ave (salto, caída libre) la cámara casi no se inclina:
+    // apuntar al suelo mareaba. En picada baja un poco, para ver a dónde.
+    final follow = s.isFalling ? 0.35 : 0.9;
+    final wantedPitch =
+        s.pitchAngle.clamp(-1.3, 1.0) * follow * _air * behind;
+    _pitch += (wantedPitch - _pitch) * (1 - math.exp(-5 * dt));
+    final along = heading * math.cos(_pitch) + up * math.sin(_pitch);
+    var back = -along * (distance * _zoom) + up * (height * _zoom);
+    if (_lookPitch != 0) {
+      final side = back.cross(up);
+      if (side.length2 > 1e-8) {
+        // No pasar por encima de la cabeza (75°); por debajo sí puede ir
+        // hasta casi el suelo del viajero: el suelo la frena abajo.
+        final elevation = math.asin(
+          (back.normalized().dot(up)).clamp(-1.0, 1.0),
+        );
+        final pitch = _lookPitch.clamp(
+          -85 * math.pi / 180 - elevation,
+          75 * math.pi / 180 - elevation,
+        );
+        back = _rotate(back, side.normalized(), pitch);
+      }
+    }
+    var desired = s.position + back;
     // El viento sacude un poco la cámara a toda velocidad.
     if (speed01 > 0) {
       final side = s.forward.cross(up);
@@ -68,16 +198,38 @@ class FollowCamera {
     final t = 1 - math.exp(-(8 + s.speed.abs() * 1.4) * dt);
     final eye = _eye == null ? desired : _eye! + (desired - _eye!) * t;
 
+    // Mirando hacia otro lado, el viajero queda al centro.
+    final looking =
+        math.min(1.0, ((1 - behind) + _lookPitch.abs()) * 2);
+    final target =
+        s.position + up * (0.25 * size) + along * (0.4 * size * (1 - looking));
+    // Hacia dónde mira: desde donde QUERÍA estar la cámara. Si el suelo la
+    // empuja hacia arriba, igual sigue mirando hacia arriba (antes, en el
+    // suelo, al subir la vista la cámara chocaba y volvía a mirar abajo).
+    var view = (target - desired).normalized();
+
     // Que la cámara no se meta bajo tierra al pasar cerca de colinas.
     final dir = eye.normalized();
     // Buceando, la cámara puede bajar al agua (solo no atraviesa el fondo).
     final minR =
         (s.isDiving ? world.floorRadius(dir) : world.surfaceRadius(dir)) + 0.25;
     if (eye.length < minR) eye.setFrom(dir * minR);
-    _eye = eye;
 
-    final target = s.position + up * 0.25 + s.forward * 0.4;
-    node.lookAtFrom(eye, target, up: up);
+    // Primera persona: los ojos del viajero, mirando con el mouse.
+    final fp = firstPersonAmount;
+    if (fp > 0 && head != null) {
+      final side = up.cross(along);
+      final look = side.length2 > 1e-8
+          ? _rotate(along, side.normalized(), _lookPitch.clamp(-1.45, 1.45))
+          : along;
+      eye.setFrom(eye + (head - eye) * fp);
+      view = (view * (1 - fp) + look * fp).normalized();
+    }
+    _eye = eye;
+    _view.setFrom(view);
+    _up.setFrom(up);
+
+    node.lookAtFrom(eye, eye + view, up: up);
 
     // Más rapidez, campo de visión más abierto: sensación de velocidad.
     final fov = _baseFov + _maxExtraFov * speed01;
@@ -85,5 +237,48 @@ class FollowCamera {
         (fov - _projection.fovRadiansY) * (1 - math.exp(-3 * dt));
   }
 
+  final vm.Vector3 _view = vm.Vector3(0, 0, 1);
+  final vm.Vector3 _up = vm.Vector3(0, 1, 0);
+
+  /// Pasa un punto del mundo a píxeles de una vista de [width]×[height].
+  /// [behind]: queda detrás de la cámara (x, y apuntan hacia dónde está).
+  ({double x, double y, bool behind}) project(
+    vm.Vector3 world,
+    double width,
+    double height,
+  ) {
+    final f = _view;
+    // Con +Z adelante y +Y arriba, +X es la derecha: arriba × adelante
+    // (adelante × arriba daba la izquierda y las marcas salían en espejo).
+    final right = _up.cross(f);
+    if (right.length2 < 1e-9) return (x: width / 2, y: height / 2, behind: true);
+    right.normalize();
+    final up = f.cross(right);
+    final rel = world - eye;
+    var z = rel.dot(f);
+    final behind = z < 0.05;
+    if (behind) z = math.max(z.abs(), 0.05);
+    final t = math.tan(_projection.fovRadiansY / 2);
+    final aspect = width / math.max(height, 1);
+    var nx = rel.dot(right) / (z * t * aspect);
+    var ny = rel.dot(up) / (z * t);
+    if (behind) {
+      nx = -nx;
+      ny = -ny;
+    }
+    return (x: (nx + 1) / 2 * width, y: (1 - ny) / 2 * height, behind: behind);
+  }
+
   static double _lerp(double a, double b, double t) => a + (b - a) * t;
+
+  static vm.Vector3 _anyTangent(vm.Vector3 up) {
+    final t = up.cross(vm.Vector3(0, 1, 0));
+    return (t.length2 > 1e-6 ? t : up.cross(vm.Vector3(1, 0, 0))).normalized();
+  }
+
+  /// Gira [v] un ángulo [a] alrededor del eje unitario [k] (Rodrigues).
+  static vm.Vector3 _rotate(vm.Vector3 v, vm.Vector3 k, double a) {
+    final c = math.cos(a), s = math.sin(a);
+    return v * c + k.cross(v) * s + k * (k.dot(v) * (1 - c));
+  }
 }

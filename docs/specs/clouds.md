@@ -18,7 +18,8 @@ reflejan** en el agua.
   nivel 3 de alas, techo 36+, y con corrientes ascendentes).
 - Densidad 3D determinista por semilla: ruido de formas grandes (cúmulos)
   menos ruido de detalle (bordes deshilachados), con un mapa de cobertura
-  que se mueve despacio con el viento (~1 u/s).
+  que se mueve con el viento (~3,4 u/s; a 1 u/s no se notaba que
+  pasaban ni sus sombras).
 - Facetado no: las nubes son suaves, contrastan con el terreno.
 
 ## 3. Cómo se dibujan
@@ -44,6 +45,10 @@ reflejan** en el agua.
   aleteo al cruzarlas.
 
 ## 5. Sombras y reflejos
+
+> 2026-12-04: la sombra en el suelo la dibuja solo cada material
+> (`CloudShadow`), no el pase de nubes: dependía de la altura de la cámara
+> (ver `lighting.md`, «Una sola sombra de nubes»).
 
 - **Sombra**: los materiales de terreno, agua y hierba preguntan "¿hay
   nube entre este punto y el sol?" con una versión barata de la misma
@@ -107,4 +112,26 @@ Ghibli / Breath of the Wild / Europa.
   Se apaga cerca del horizonte (ahí mandan las montañas del espejo) y a lo
   lejos.
 - **Rendimiento medido**: 60 FPS en release con nubes a la vista.
+
+## 9. Hilos de viento (implementado 2026-12-03)
+
+Rayitas blancas finas y curvas que pasan cerca del viajero a favor del
+viento (el mismo de las nubes), al estilo de las películas de Ghibli.
+Sutiles: 8 como máximo, ~2 u de largo, 40 % de opacidad, ondulan de
+lado y de alto por un camino de 6 u y avanzan a ~2 u/s. Cada una vive
+2,6–4,4 s y descansa 0,5–4 s; nacen del lado de donde viene el viento,
+entre 0,2 y 1,6 u sobre el viajero. Se ven de día, cerca del suelo
+(se apagan entre 6 y 26 u de altura) y se apagan al ir rápido (ahí están
+las rayitas de velocidad). Código: `sky/domain/wind_wisps.dart`,
+`sky/presentation/wind_wisps_renderer.dart`, `wind_wisps.fmat`.
+
+## 10. Look acuarela (2026-12-03)
+
+Para que las nubes peguen con la pradera pintada:
+- La luz del sol dentro de la nube nunca baja del 42 % de una
+  transmisión suave (`max(exp(-d), 0,42·exp(-0,2·d))`): panzas claras,
+  sin núcleos grises duros.
+- El ambiente de abajo se tiñe de lavanda (cielo bajo × (0,82; 0,86;
+  1,05)) y el de arriba es el cielo alto × 1,2.
+- El oscurecimiento por densidad ("pliegues") se limita al 25 %.
 

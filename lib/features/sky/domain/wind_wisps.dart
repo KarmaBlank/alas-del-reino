@@ -1,0 +1,71 @@
+import 'dart:math' as math;
+
+import 'package:vector_math/vector_math.dart';
+
+/// Hilos de viento (`clouds.md` §9): rayitas blancas, finas y curvas que
+/// pasan cerca del viajero a favor del viento, como en las películas de
+/// Ghibli. Pocos y espaciados: se ve que sopla, sin llamar la atención.
+///
+/// Aquí solo se decide dónde nace cada hilo y cuánto lleva de vida; el
+/// shader (`wind_wisps.fmat`) lo dibuja y lo mueve.
+class WindWisps {
+  WindWisps({this.count = 8, int seed = 3}) : _rng = math.Random(seed) {
+    for (var i = 0; i < count; i++) {
+      // Escalonados: no nacen todos juntos.
+      _born.add(-_rng.nextDouble() * 6);
+      _life.add(_newLife());
+      _next.add(_born[i] + _life[i] + _rest());
+      _origin.add(Vector3.zero());
+    }
+  }
+
+  final int count;
+  final math.Random _rng;
+  final List<double> _born = [];
+  final List<double> _life = [];
+  final List<double> _next = [];
+  final List<Vector3> _origin = [];
+  bool _placed = false;
+
+  /// Cuánto dura un hilo y cuánto espera hasta el siguiente.
+  double _newLife() => 2.6 + _rng.nextDouble() * 1.8;
+  double _rest() => 0.5 + _rng.nextDouble() * 3.5;
+
+  /// Avanza al tiempo [time]: los hilos que terminaron renacen alrededor de
+  /// [center] (el viajero), del lado de donde viene el viento.
+  void update(double time, Vector3 center, Vector3 wind) {
+    final up = center.normalized();
+    final w = (wind - up * wind.dot(up));
+    if (w.length2 < 1e-8) return;
+    w.normalize();
+    final side = up.cross(w);
+    for (var i = 0; i < count; i++) {
+      // Lejos del viajero (se fue volando) también renace.
+      final far = _origin[i].distanceTo(center) > 14;
+      if (!_placed || far || time >= _next[i]) {
+        // Al empezar o al quedar lejos, escalonados para que no aparezcan
+        // todos a la vez.
+        _born[i] = time + (!_placed || far ? _rng.nextDouble() * 3 : 0);
+        _life[i] = _newLife();
+        _next[i] = _born[i] + _life[i] + _rest();
+        _origin[i] = center +
+            w * (-5 + _rng.nextDouble() * 5) +
+            side * (-5 + _rng.nextDouble() * 10) +
+            up * (0.2 + _rng.nextDouble() * 1.4);
+      }
+    }
+    _placed = true;
+  }
+
+  /// Cada hilo: dónde nació (xyz) y su edad de 0 a 1 (w; fuera de 0..1
+  /// no se ve).
+  List<Vector4> active(double time) => [
+    for (var i = 0; i < count; i++)
+      Vector4(
+        _origin[i].x,
+        _origin[i].y,
+        _origin[i].z,
+        (time - _born[i]) / _life[i],
+      ),
+  ];
+}

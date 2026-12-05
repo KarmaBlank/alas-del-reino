@@ -4,17 +4,18 @@
 class PlanetConfig {
   const PlanetConfig({
     required this.seed,
-    this.radius = 2500,
+    this.radius = 12500,
     this.maxElevation = 200,
     this.patchResolution = 32,
-    this.maxLevel = 8,
+    this.maxLevel = 10,
   });
 
   /// Semilla de todo el ruido del planeta.
   final int seed;
 
   /// Radio del nivel del mar, en unidades del mundo. El viajero mide ~0,2:
-  /// el planeta tiene ~78 000 viajeros de circunferencia. Lo bastante
+  /// el planeta tiene ~390 000 viajeros de circunferencia (el dueño lo
+  /// pidió 5 veces más grande el 2026-12-03). Lo bastante
   /// grande para que al volar bajo el horizonte se vea casi recto.
   final double radius;
 
@@ -25,8 +26,8 @@ class PlanetConfig {
   /// misma: un parche lejano es grande y por eso más tosco).
   final int patchResolution;
 
-  /// Cuántas veces se puede subdividir una cara del cubo. Con 8 y radio
-  /// 2500, el parche más fino mide ~15 unidades y sus celdas ~0,5.
+  /// Cuántas veces se puede subdividir una cara del cubo. Con 10 y radio
+  /// 12 500, el parche más fino mide ~19 unidades y sus celdas ~0,6.
   final int maxLevel;
 
   PlanetConfig copyWith({int? seed}) => PlanetConfig(

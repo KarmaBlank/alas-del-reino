@@ -1,0 +1,274 @@
+// Follaje de árboles y arbustos (`docs/specs/scenery.md` §3).
+//
+// Cada tarjeta (dos triángulos) lleva dibujadas, con el shader y sin
+// texturas, hojas u hojas de pino; lo demás se descarta. Así los árboles
+// tienen hojas y ramas, no bultos lisos. El recorte también vale para las
+// sombras: la sombra de un árbol sale moteada, con huecos entre las hojas.
+//
+// Atributos (los arma `scenery_builder.dart`):
+// - uv: coordenadas en la tarjeta (0..1);
+// - color.rgb: color de la hoja; color.a: tipo (1 = racimo de hojas
+//   anchas, 0 = rama de pino: uv.x a lo largo, del tronco a la punta);
+// - normal: la del VOLUMEN de la copa (desde su centro), no la de la
+//   tarjeta: toda la copa se sombrea como una sola masa suave.
+material {
+  name: "Foliage",
+  shading_model: lit,
+  culling: none,
+  // Sin esto el motor no recorta la pasada de profundidad (solo el color):
+  // el rectángulo entero de cada tarjeta tapaba el cielo y alrededor de
+  // las ramas se veían cuadros pálidos. Con esto, profundidad y sombras
+  // se cortan con el mismo alfa.
+  alpha_to_coverage: true,
+  parameters: [
+    // Cel shading (estilo BotW, pedido del dueño): 1 = luz en dos tonos con
+    // borde limpio; 0 = luz realista de antes.
+    { type: float, name: cel, default: 1.0 },
+    // Ancho del borde luz/sombra, nivel del tono medio y fuerza del sol
+    // (sliders del panel de ajustes).
+    { type: float, name: cel_soft, default: 0.04 },
+    { type: float, name: cel_mid, default: 0.7 },
+    { type: float, name: cel_gain, default: 0.8 },
+    // Color de la sombra (Wind Waker / BotW: la sombra es más fría, no solo
+    // más oscura). Blanco = sin teñir.
+    { type: vec3, name: cel_shadow, default: [0.72, 0.8, 1.05] },
+    // Brillo de contorno (BotW): borde claro en las siluetas, más fuerte
+    // mirando hacia el sol.
+    { type: float, name: cel_rim, default: 0.5 },
+    // Colores planos: solo lo usa el terreno (aquí para que todos los
+    // materiales del cel shading tengan los mismos parámetros).
+    { type: float, name: cel_flat, default: 0.6 },
+    { type: vec3, name: camera, default: [0, 0, 0] },
+    { type: float, name: time, default: 0 },
+    { type: vec3, name: wind, default: [3.2, 0.0, 1.1] },
+    { type: vec3, name: sun_dir, default: [0, 1, 0] },
+    { type: vec3, name: sun_color, default: [1, 0.9, 0.72] },
+    { type: vec3, name: fill_color, default: [0.35, 0.45, 0.75] },
+    { type: vec3, name: bounce_color, default: [0.3, 0.32, 0.16] },
+    { type: vec4, name: cloud_shell, default: [12550, 12670, 12500, 0.45] },
+    { type: float, name: cloud_scale, default: 220 },
+    { type: vec3, name: cloud_wind, default: [3.2, 0.0, 1.1] },
+    { type: vec3, name: cloud_seed, default: [0, 0, 0] },
+  ],
+  varyings: [
+    { type: vec2, name: card_uv },
+    { type: float, name: card_kind },
+    { type: vec3, name: crown_normal },
+    { type: vec3, name: leaf_color },
+  ],
+}
+
+vertex {
+  void Vertex(inout VertexInputs vertex) {
+    card_uv = vertex.uv;
+    card_kind = vertex.color.a;
+    crown_normal = vertex.world_normal;
+    leaf_color = vertex.color.rgb;
+    // Se mecen con el viento: más en las puntas (las tarjetas de arriba y
+    // las puntas de las ramas), con fase según el lugar.
+    highp vec3 wp = vertex.world_position;
+    vec3 up = normalize(wp);
+    vec3 w = material_params.wind - up * dot(material_params.wind, up);
+    w = normalize(w + vec3(1e-5));
+    float phase = dot(wp, vec3(0.37, 0.29, 0.41));
+    float reach = card_kind > 0.5 ? 0.6 + 0.4 * vertex.uv.y : vertex.uv.x;
+    float sway = sin(material_params.time * 1.6 + phase) * 0.6 +
+                 sin(material_params.time * 3.7 + phase * 1.7) * 0.25;
+    vertex.world_position = wp + (w * 0.025 + up * 0.01) * sway * reach;
+  }
+}
+
+fragment {
+  highp float CloudHash(highp vec3 p) {
+    p = fract(p * 0.1031);
+    p += dot(p, p.zyx + 31.32);
+    return fract((p.x + p.y) * p.z);
+  }
+
+  highp float CloudNoise(highp vec3 p) {
+    highp vec3 i = floor(p);
+    highp vec3 f = p - i;
+    f = f * f * (3.0 - 2.0 * f);
+    float x00 = mix(CloudHash(i), CloudHash(i + vec3(1, 0, 0)), f.x);
+    float x10 = mix(CloudHash(i + vec3(0, 1, 0)), CloudHash(i + vec3(1, 1, 0)), f.x);
+    float x01 = mix(CloudHash(i + vec3(0, 0, 1)), CloudHash(i + vec3(1, 0, 1)), f.x);
+    float x11 = mix(CloudHash(i + vec3(0, 1, 1)), CloudHash(i + vec3(1, 1, 1)), f.x);
+    return mix(mix(x00, x10, f.y), mix(x01, x11, f.y), f.z);
+  }
+
+  // Igual que en terrain.fmat.
+  float CloudShadow(highp vec3 p) {
+    vec3 sun = normalize(material_params.sun_dir);
+    highp float mid = mix(material_params.cloud_shell.x,
+                          material_params.cloud_shell.y, 0.4);
+    highp float rp = length(p);
+    float inside = 1.0 - smoothstep(material_params.cloud_shell.x - 20.0,
+                                    mid, rp);
+    if (inside <= 0.0) return 0.0;
+    highp float b = dot(p, sun);
+    highp float c = (rp - mid) * (rp + mid);
+    highp float t = -b + sqrt(max(b * b - c, 0.0));
+    highp vec3 q = p + sun * t + material_params.cloud_wind * material_params.time +
+        material_params.cloud_seed;
+    highp vec3 s = q / material_params.cloud_scale;
+    float n = CloudNoise(s) * 0.65 + CloudNoise(s * 2.03 + vec3(17.1)) * 0.35;
+    float cov = material_params.cloud_shell.w;
+    float spot = smoothstep(1.0 - cov, 1.0 - cov + 0.2, n);
+    float sun_up = dot(sun, p / rp);
+    // Orilla según el slider «Borde» (0,02 = como antes).
+    float edge = min(0.03 + material_params.cel_soft * 8.5, 0.6);
+    return smoothstep(0.35 - edge, 0.35 + edge, spot) *
+        smoothstep(0.05, 0.3, sun_up) *
+        inside;
+  }
+
+  // Una hoja: almendra con punta, a lo largo de x en su marco. Devuelve
+  // > 0 dentro (más en el centro) y la distancia a la nervadura.
+  float Leaf(vec2 p, vec2 center, float angle, float size, out float vein) {
+    vec2 d = p - center;
+    float c = cos(angle), s = sin(angle);
+    vec2 l = vec2(c * d.x + s * d.y, -s * d.x + c * d.y) / size;
+    // x de -1 a 1; ancho máximo 0,42 a un tercio, punta afilada.
+    float x = clamp(l.x, -1.0, 1.0);
+    float width = 0.42 * pow(max(1.0 - x * x, 0.0), 0.7) *
+                  (1.0 - 0.25 * x);
+    vein = abs(l.y) / max(width, 1e-3);
+    return (abs(l.x) < 1.0) ? width - abs(l.y) : -1.0;
+  }
+
+  // Racimo de 14 hojas chicas alrededor del centro de la tarjeta
+  // (posiciones fijas pero giradas por tarjeta con su color, para no
+  // repetir). Chicas y apretadas: con 8 grandes la copa se veía hecha de
+  // estrellas sueltas.
+  float LeafCluster(vec2 uv, float seed, out float shade) {
+    vec2 p = uv * 2.0 - 1.0;
+    float best = -1.0;
+    shade = 1.0;
+    for (int i = 0; i < 14; i++) {
+      float fi = float(i);
+      float a = fi * 2.39996 + seed * 6.28;
+      float r = 0.08 + 0.62 * sqrt(fract(fi * 0.618 + seed));
+      vec2 center = vec2(cos(a), sin(a)) * r;
+      float vein;
+      // Hojas que apuntan hacia afuera del racimo.
+      float inside = Leaf(p, center, a + 0.5 * sin(fi * 3.1 + seed * 9.0),
+                          0.2 + 0.07 * fract(fi * 0.37 + seed * 3.0), vein);
+      if (inside > best) {
+        best = inside;
+        // Nervadura central más oscura y hojas de distinto tono.
+        shade = (0.84 + 0.28 * fract(fi * 0.73 + seed * 5.0)) *
+                (0.8 + 0.2 * smoothstep(0.0, 0.3, vein));
+      }
+    }
+    return best;
+  }
+
+  // Rama de pino: tallo al centro y agujas en espina de pescado que se
+  // acortan hacia la punta (uv.x: del tronco a la punta).
+  float PineFrond(vec2 uv, out float shade) {
+    float x = uv.x;
+    float y = uv.y * 2.0 - 1.0;
+    // Contorno de la rama: ancha cerca del tronco, en punta al final, con
+    // el borde mordido en mechones (no un peine perfecto).
+    float lobes = 0.85 + 0.15 * sin(x * 31.0 + y * 3.0);
+    float envelope = 0.95 * pow(max(1.0 - x, 0.0), 0.5) *
+                     smoothstep(0.0, 0.1, x) * lobes;
+    float ay = abs(y);
+    float stem = 0.05 * (1.0 - x) - ay;
+    // Mechones de agujas inclinados hacia la punta; huecos chicos entre
+    // ellos (que se vea follaje, no un plano).
+    float needle_phase = fract(x * 11.0 - ay * 1.6);
+    float needle = (0.42 - abs(needle_phase - 0.5)) * 0.4;
+    float inside = min(envelope - ay, max(needle, stem));
+    // Más oscuro hacia el tallo y en el fondo de cada mechón.
+    shade = 0.7 + 0.35 * (ay / max(envelope, 1e-3)) * (0.6 + 0.4 * needle_phase) +
+            0.1 * x;
+    return inside;
+  }
+
+  void Surface(inout MaterialInputs material) {
+    float tone;
+    float inside = card_kind > 0.5
+        ? LeafCluster(card_uv, fract(dot(leaf_color, vec3(7.1, 13.3, 3.7))), tone)
+        : PineFrond(card_uv, tone);
+    float alpha = inside > 0.0 ? 1.0 : 0.0;
+    material.base_color.a = alpha;
+    if (alpha < 0.5) discard;
+
+    vec3 albedo = leaf_color * tone;
+    float shade = CloudShadow(GetWorldPosition());
+    material.base_color = vec4(albedo * (1.0 - 0.5 * shade), 1.0);
+    // La normal del volumen de la copa (la tarjeta en sí no importa).
+    vec3 n = normalize(crown_normal);
+    material.normal = n;
+    material.roughness = 0.85;
+    material.specular = 0.12;
+    vec3 sun = normalize(material_params.sun_dir);
+    float lit = max(dot(n, sun), 0.0) * (1.0 - shade);
+    vec3 up = normalize(GetWorldPosition());
+    float sky_view = dot(n, up) * 0.5 + 0.5;
+    vec3 ambient = mix(material_params.bounce_color, material_params.fill_color,
+                       smoothstep(0.2, 1.0, sky_view));
+    vec3 fill = albedo * (ambient * (0.42 - 0.28 * lit) + vec3(0.05) * (1.0 - lit));
+    // Contraluz: las hojas dejan pasar luz verde-amarilla.
+    vec3 to_frag = normalize(GetWorldPosition() - material_params.camera);
+    float through = pow(max(dot(to_frag, sun), 0.0), 4.0) * (1.0 - shade);
+    material.emissive = fill + albedo * material_params.sun_color * through * 0.8;
+  }
+
+  // Cel shading (lighting.md): reemplaza la luz del sol del motor (Lambert
+  // con degradé) por dos tonos: lleno al sol, `cel_mid` cerca del borde, y nada
+  // del otro lado; la sombra proyectada también con borde limpio.
+  // Copas: masa clara al sol y masa en sombra, sin degradé.
+  LightTerms Light(MaterialInputs material, LightContext light) {
+    float ndl = dot(light.normal, light.light_vector);
+    float lambert = max(ndl, 0.0) * light.shadow * light.cone_attenuation;
+    float soft = max(material_params.cel_soft * 1.0, 0.002);
+    float lit = smoothstep(0.02 - soft, 0.02 + soft, ndl) *
+        // Sombra proyectada con borde algo suave: con corte duro se veían
+        // los píxeles del mapa de sombras (manchas en escalera).
+        smoothstep(0.5 - clamp(0.1 + material_params.cel_soft * 15.0, 0.1, 0.49),
+                   0.5 + clamp(0.1 + material_params.cel_soft * 15.0, 0.1, 0.49),
+                   light.shadow) * light.cone_attenuation;
+    float toon = lit *
+        mix(material_params.cel_mid, 1.0, smoothstep(0.3 - soft, 0.3 + soft, ndl)) *
+        material_params.cel_gain;
+    float k = mix(lambert, toon, material_params.cel);
+    // Bajo una nube no llega el sol: sombra de verdad (con el tono frío
+    // del cel), igual que la de un árbol. Antes solo oscurecía el color y
+    // casi no se notaba; lo fuerte lo ponía el pase de nubes, que según
+    // la altura de la cámara se veía o no (`lighting.md`).
+    // Cuánto sol queda bajo la nube: el slider «Tono medio» (0,6 → 20 %).
+    k *= 1.0 - CloudShadow(GetWorldPosition()) *
+        (1.1 - 0.5 * material_params.cel_mid);
+    LightTerms terms;
+    terms.diffuse = material.base_color.rgb * (1.0 / 3.14159265) *
+        light.color * k;
+    terms.specular = vec3(0.0);
+    return terms;
+  }
+
+  // Cel shading, paso final: lo que no recibe sol (lado oscuro y sombra
+  // proyectada) se tiñe de `cel_shadow`, frío, como en Wind Waker / BotW.
+  // Cuánto sol recibe se lee de la luz directa contra el máximo posible.
+  highp vec4 Composite(MaterialInputs material, LightingResult r) {
+    highp vec3 full = material.base_color.rgb * (1.0 / 3.14159265) *
+        frag_info.directional_light_color.rgb * material_params.cel_gain;
+    float lit = clamp(dot(r.direct_diffuse, vec3(1.0)) /
+                      max(dot(full, vec3(1.0)), 1e-4), 0.0, 1.0);
+    vec3 tint = mix(vec3(1.0), material_params.cel_shadow,
+                    material_params.cel * (1.0 - lit));
+    highp vec3 color = r.direct_diffuse + r.direct_specular +
+        (r.indirect_diffuse + r.emissive) * tint + r.indirect_specular;
+    // Brillo de contorno en las siluetas que reciben sol; más fuerte
+    // mirando hacia el sol (contraluz dorado de BotW). Borde neto.
+    vec3 to_eye = normalize(material_params.camera - GetWorldPosition());
+    vec3 rim_n = material.normal;
+    float edge = 1.0 - clamp(dot(rim_n, to_eye), 0.0, 1.0);
+    float rim = smoothstep(0.72, 0.8, edge);
+    float toward_sun = clamp(dot(-to_eye, normalize(material_params.sun_dir)) * 0.5 + 0.5, 0.0, 1.0);
+    color += material.base_color.rgb * frag_info.directional_light_color.rgb *
+        (rim * mix(0.25, 1.0, toward_sun) * lit * material_params.cel_rim * 0.7);
+    return vec4(color * r.alpha, r.alpha);
+  }
+}

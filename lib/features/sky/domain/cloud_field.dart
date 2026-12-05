@@ -37,7 +37,7 @@ class CloudField {
   final int seed;
 
   /// Hacia dónde y qué tan rápido corre el viento (unidades por segundo).
-  static final Vector3 wind = Vector3(1.0, 0.0, 0.35);
+  static final Vector3 wind = Vector3(3.2, 0.0, 1.1);
 
   double get innerRadius => seaRadius + bottom;
   double get outerRadius => seaRadius + top;

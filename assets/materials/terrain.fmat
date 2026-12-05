@@ -14,27 +14,204 @@ material {
   name: "Terrain",
   shading_model: lit,
   parameters: [
+    // Cel shading (estilo BotW, pedido del dueño): 1 = luz en dos tonos con
+    // borde limpio; 0 = luz realista de antes.
+    { type: float, name: cel, default: 1.0 },
+    // Ancho del borde luz/sombra, nivel del tono medio y fuerza del sol
+    // (sliders del panel de ajustes).
+    { type: float, name: cel_soft, default: 0.04 },
+    { type: float, name: cel_mid, default: 0.7 },
+    { type: float, name: cel_gain, default: 0.8 },
+    // Color de la sombra (Wind Waker / BotW: la sombra es más fría, no solo
+    // más oscura). Blanco = sin teñir.
+    { type: vec3, name: cel_shadow, default: [0.72, 0.8, 1.05] },
+    // Brillo de contorno (BotW): borde claro en las siluetas, más fuerte
+    // mirando hacia el sol.
+    { type: float, name: cel_rim, default: 0.5 },
+    // Colores planos (Wind Waker): 1 = sin el moteado del pasto ni las
+    // vetas de la roca, cada superficie de un color casi liso.
+    { type: float, name: cel_flat, default: 0.6 },
     // Posición de la cámara en el mundo (se actualiza cada cuadro).
     { type: vec3, name: camera, default: [0, 0, 0] },
+    // 1 = caras planas (terreno facetado); menos = más redondeado (rocas
+    // y copas de árboles usan este mismo material con 0,3–0,4).
+    { type: float, name: facet, default: 1 },
+    // Origen del moteado del pasto: la cámara redondeada a múltiplos de 64
+    // (lo pone Dart). Restado en el vértice, el moteado se calcula con
+    // números chicos y precisos, y al saltar de 64 en 64 no se mueve (el
+    // ruido se repite cada 64 u).
+    { type: vec3, name: pattern_origin, default: [0, 0, 0] },
     // Estilo Ghibli / Breath of the Wild: el lado en sombra se rellena de
     // azul del cielo (nunca gris ni negro) y los contornos llevan un borde
     // de luz. Se actualizan con la hora del día.
     { type: vec3, name: sun_dir, default: [0, 1, 0] },
     { type: vec3, name: fill_color, default: [0.35, 0.45, 0.75] },
     { type: vec3, name: rim_color, default: [0.8, 0.85, 0.95] },
+    // Luz rebotada del suelo soleado (cálida, verdosa): ilumina laderas y
+    // lo que mira hacia abajo. Con el cielo arriba, es la luz global.
+    { type: vec3, name: bounce_color, default: [0.3, 0.32, 0.16] },
+    // Sombra de las nubes: la capa, el ruido y el viento (como el agua).
+    { type: float, name: time, default: 0 },
+    { type: vec4, name: cloud_shell, default: [12550, 12670, 12500, 0.45] },
+    { type: float, name: cloud_scale, default: 220 },
+    { type: vec3, name: cloud_wind, default: [3.2, 0.0, 1.1] },
+    { type: vec3, name: cloud_seed, default: [0, 0, 0] },
   ],
   varyings: [
     { type: vec3, name: relative_position },
+    { type: vec3, name: pattern_position },
   ],
 }
 
 vertex {
   void Vertex(inout VertexInputs vertex) {
     relative_position = vertex.world_position - material_params.camera;
+    pattern_position = vertex.world_position - material_params.pattern_origin;
   }
 }
 
 fragment {
+  // --- Sombra de las nubes (ruido idéntico a CloudField / clouds.fmat) ---
+  highp float CloudHash(highp vec3 p) {
+    p = fract(p * 0.1031);
+    p += dot(p, p.zyx + 31.32);
+    return fract((p.x + p.y) * p.z);
+  }
+
+  highp float CloudNoise(highp vec3 p) {
+    highp vec3 i = floor(p);
+    highp vec3 f = p - i;
+    f = f * f * (3.0 - 2.0 * f);
+    float x00 = mix(CloudHash(i), CloudHash(i + vec3(1, 0, 0)), f.x);
+    float x10 = mix(CloudHash(i + vec3(0, 1, 0)), CloudHash(i + vec3(1, 1, 0)), f.x);
+    float x01 = mix(CloudHash(i + vec3(0, 0, 1)), CloudHash(i + vec3(1, 0, 1)), f.x);
+    float x11 = mix(CloudHash(i + vec3(0, 1, 1)), CloudHash(i + vec3(1, 1, 1)), f.x);
+    return mix(mix(x00, x10, f.y), mix(x01, x11, f.y), f.z);
+  }
+
+  // 0 al sol, 1 bajo una nube: se sigue el rayo hacia el sol hasta el medio
+  // de la capa y se mira si ahí hay mancha de nube. Corre con el viento:
+  // se ven pasar las sombras por el suelo.
+  float CloudShadow(highp vec3 p) {
+    vec3 sun = normalize(material_params.sun_dir);
+    // Se mira la capa al 40 % de su alto (donde está el cuerpo de las nubes
+    // que se ven: la sombra cae bajo ellas); las cimas que suben dentro de la
+    // capa pierden la sombra de a poco (antes se cortaba de golpe a cierta
+    // altura y se veía una línea en las montañas).
+    highp float mid = mix(material_params.cloud_shell.x,
+                          material_params.cloud_shell.y, 0.4);
+    highp float rp = length(p);
+    float inside = 1.0 - smoothstep(material_params.cloud_shell.x - 20.0,
+                                    mid, rp);
+    if (inside <= 0.0) return 0.0;
+    highp float b = dot(p, sun);
+    highp float c = (rp - mid) * (rp + mid);
+    highp float t = -b + sqrt(max(b * b - c, 0.0));
+    highp vec3 q = p + sun * t + material_params.cloud_wind * material_params.time +
+        material_params.cloud_seed;
+    highp vec3 s = q / material_params.cloud_scale;
+    float n = CloudNoise(s) * 0.65 + CloudNoise(s * 2.03 + vec3(17.1)) * 0.35;
+    float cov = material_params.cloud_shell.w;
+    float spot = smoothstep(1.0 - cov, 1.0 - cov + 0.2, n);
+    // Con el sol bajo, la sombra se estira y se desdibuja: más suave.
+    float sun_up = dot(sun, p / rp);
+    // Orilla según el slider «Borde» (0,02 = como antes).
+    float edge = min(0.03 + material_params.cel_soft * 8.5, 0.6);
+    return smoothstep(0.35 - edge, 0.35 + edge, spot) *
+        smoothstep(0.05, 0.3, sun_up) *
+        inside;
+  }
+
+  // --- Manto de pasto: ruido que se repite cada 64 u -------------------
+  float CarpetHash(vec3 i, float period) {
+    i = mod(i, period);
+    vec3 p = fract(i * 0.1031);
+    p += dot(p, p.zyx + 31.32);
+    return fract((p.x + p.y) * p.z);
+  }
+
+  float CarpetNoise(vec3 p, float period) {
+    vec3 i = floor(p);
+    vec3 f = p - i;
+    f = f * f * (3.0 - 2.0 * f);
+    float x00 = mix(CarpetHash(i, period), CarpetHash(i + vec3(1, 0, 0), period), f.x);
+    float x10 = mix(CarpetHash(i + vec3(0, 1, 0), period), CarpetHash(i + vec3(1, 1, 0), period), f.x);
+    float x01 = mix(CarpetHash(i + vec3(0, 0, 1), period), CarpetHash(i + vec3(1, 0, 1), period), f.x);
+    float x11 = mix(CarpetHash(i + vec3(0, 1, 1), period), CarpetHash(i + vec3(1, 1, 1), period), f.x);
+    return mix(mix(x00, x10, f.y), mix(x01, x11, f.y), f.z);
+  }
+
+  // El suelo donde hay pasto se pinta como pasto corto y tupido: más
+  // oscuro (lo hondo del manto, donde no entra tanta luz) y moteado de
+  // luz y sombra. Entre las matas ya no se ve un suelo liso.
+  vec3 Carpet(vec3 albedo, float dist) {
+    // Pasto = el verde manda sobre el rojo y el azul.
+    float grassy = smoothstep(0.03, 0.12, albedo.g - max(albedo.r, albedo.b));
+    if (grassy <= 0.0) return albedo;
+    vec3 q = pattern_position;
+    // Dos escalas: matitas (~0,14 u) y briznas (~0,05 u). Lejos se apagan
+    // (más finas que un píxel titilan).
+    float fine = 1.0 - smoothstep(6.0, 18.0, dist);
+    float coarse = 1.0 - smoothstep(20.0, 60.0, dist);
+    float n = 0.5;
+    n += (CarpetNoise(q * 7.0, 448.0) - 0.5) * 0.9 * coarse;
+    n += (CarpetNoise(q * 19.0, 1216.0) - 0.5) * 0.7 * fine;
+    vec3 carpet = albedo * mix(0.62, 1.08, clamp(n, 0.0, 1.0));
+    // Colores planos (cel shading): el moteado se apaga hacia el tono medio.
+    carpet = mix(carpet, albedo * 0.86, material_params.cel_flat);
+    // Lo lejano: el tono medio del manto (sin el moteado).
+    carpet = mix(carpet, albedo * 0.86, 1.0 - coarse);
+    return mix(albedo, carpet, grassy);
+  }
+
+  // --- Piedra y corteza pintadas (escenografía; `scenery.md` §3) -------
+  // La escenografía marca sus vértices con alfa: 0,6 piedra, 0,3 corteza
+  // (el terreno trae 1). Todo procedural, sin texturas.
+  float StoneHeight(vec3 q, vec3 up) {
+    float big = CarpetNoise(q * 0.9, 4096.0);
+    float mid = CarpetNoise(q * 2.7 + vec3(5.1), 4096.0);
+    // Vetas: capas a lo largo del "arriba", onduladas.
+    float band = sin(dot(q, up) * 9.0 + big * 5.0);
+    // Grietas: crestas del ruido (líneas finas y hundidas).
+    float crack = 1.0 - abs(CarpetNoise(q * 1.5 + vec3(11.0), 4096.0) * 2.0 - 1.0);
+    // Grieta como surco suave: con borde duro el relieve la dibujaba como
+    // línea punteada (parecían piezas de rompecabezas).
+    return big * 0.5 + mid * 0.3 + band * 0.15 - smoothstep(0.86, 0.99, crack) * 0.12;
+  }
+
+  // Relieve sin texturas: la normal se inclina según cómo cambia la altura
+  // entre píxeles vecinos (bump mapping de Mikkelsen).
+  vec3 Bump(vec3 n, highp vec3 v, float h, float strength) {
+    vec3 dpdx = dFdx(v), dpdy = dFdy(v);
+    vec3 r1 = cross(dpdy, n), r2 = cross(n, dpdx);
+    float det = dot(dpdx, r1);
+    vec3 grad = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2);
+    return normalize(abs(det) * n - grad * strength);
+  }
+
+  vec3 Stone(vec3 albedo, vec3 q, vec3 up, vec3 n, float dist) {
+    float near = 1.0 - smoothstep(30.0, 90.0, dist);
+    float big = CarpetNoise(q * 0.9, 4096.0);
+    float band = sin(dot(q, up) * 9.0 + big * 5.0);
+    float crack = 1.0 - abs(CarpetNoise(q * 1.5 + vec3(11.0), 4096.0) * 2.0 - 1.0);
+    float lichen = smoothstep(0.62, 0.8, CarpetNoise(q * 1.7 + vec3(3.3), 4096.0));
+    // Gris azulado con manchas cálidas y vetas claras; grietas oscuras.
+    vec3 c = albedo * (0.82 + 0.36 * big);
+    // Vetas cálidas y claras (como la piedra pintada de la referencia).
+    c = mix(c, c * vec3(1.3, 1.18, 0.95), smoothstep(0.2, 0.9, band));
+    c = mix(c, vec3(0.5, 0.48, 0.36), lichen * 0.3);
+    c *= 1.0 - smoothstep(0.93, 0.995, crack) * 0.3 * near;
+    // Arriba, donde da el cielo, más clara y cálida (piedra al sol).
+    c *= 0.9 + 0.25 * smoothstep(0.2, 0.9, dot(n, up));
+    return c;
+  }
+
+  vec3 Bark(vec3 albedo, vec3 q, vec3 up) {
+    vec3 flat_q = q - up * dot(q, up);
+    float streak = CarpetNoise(flat_q * 14.0 + up * dot(q, up) * 1.2, 4096.0);
+    return albedo * (0.7 + 0.55 * streak);
+  }
+
   void Surface(inout MaterialInputs material) {
     highp vec3 v = relative_position;
     highp vec3 n = cross(dFdx(v), dFdy(v));
@@ -43,13 +220,49 @@ fragment {
     n = len > 1e-12 ? n / len : GetWorldNormal();
     // Siempre hacia la cámara (la falda es de doble cara).
     if (dot(n, v) > 0.0) n = -n;
-    vec3 albedo = GetVertexColor().rgb;
-    material.base_color = vec4(albedo, 1.0);
+    vec3 flat_n = n;
+    if (material_params.facet < 0.999) {
+      vec3 soft = GetWorldNormal();
+      if (dot(soft, v) > 0.0) soft = -soft;
+      n = normalize(mix(soft, n, material_params.facet));
+    }
+    vec4 vc = GetVertexColor();
+    vec3 up_here = normalize(GetWorldPosition());
+    vec3 albedo;
+    if (vc.a > 0.8) {
+      albedo = Carpet(vc.rgb, length(v));
+    } else if (vc.a > 0.45) {
+      vec3 q = pattern_position;
+      float near = 1.0 - smoothstep(25.0, 70.0, length(v));
+      // Piedra tallada: caras planas (como las losas de la referencia), no
+      // un huevo liso; encima, el relieve de vetas y grietas.
+      n = normalize(mix(n, flat_n, 0.75));
+      n = Bump(n, v, StoneHeight(q, up_here), 0.25 * near);
+      if (dot(n, v) > 0.0) n = -n;
+      albedo = Stone(vc.rgb, q, up_here, n, length(v));
+      albedo = mix(albedo, vc.rgb * 0.85, material_params.cel_flat * 0.7);
+    } else {
+      albedo = Bark(vc.rgb, pattern_position, up_here);
+      albedo = mix(albedo, vc.rgb * 0.85, material_params.cel_flat * 0.7);
+    }
+    // Bajo una nube no llega el sol directo: más oscuro y más azul.
+    float shade = CloudShadow(GetWorldPosition());
+    material.base_color = vec4(albedo * (1.0 - 0.5 * shade), 1.0);
     material.normal = n;
     // Sombras de color: donde no da el sol, un relleno azul del cielo.
     vec3 sun = normalize(material_params.sun_dir);
-    float lit = max(dot(n, sun), 0.0);
-    vec3 fill = albedo * material_params.fill_color * (1.0 - lit) * 0.35;
+    float lit = max(dot(n, sun), 0.0) * (1.0 - shade);
+    // Luz global de dos hemisferios: cielo azul en lo que mira hacia
+    // arriba, rebote cálido del suelo en lo que mira de lado o hacia
+    // abajo. Más fuerte donde no da el sol, sin apagarse del todo al sol.
+    vec3 up = normalize(GetWorldPosition());
+    float sky_view = dot(n, up) * 0.5 + 0.5;
+    vec3 ambient = mix(material_params.bounce_color, material_params.fill_color,
+                       smoothstep(0.2, 1.0, sky_view));
+    // Sombras claras, como lavadas en acuarela: además del cielo, un
+    // velo neutro para que la sombra conserve el color propio (una roca
+    // en sombra es gris azulada, no negra).
+    vec3 fill = albedo * (ambient * (0.46 - 0.32 * lit) + vec3(0.08) * (1.0 - lit));
     // Borde de luz en los contornos (colinas y crestas recortadas contra
     // el cielo), más fuerte del lado del sol.
     vec3 to_eye = normalize(-v);
@@ -61,5 +274,75 @@ fragment {
     // de canto reflejaba el cielo y se veía un velo blanquecino.
     material.specular = 0.15;
     material.metallic = 0.0;
+  }
+
+  // Cel shading (lighting.md): reemplaza la luz del sol del motor (Lambert
+  // con degradé) por dos tonos: lleno al sol, `cel_mid` cerca del borde, y nada
+  // del otro lado; la sombra proyectada también con borde limpio.
+  // Facetas: cada triángulo cae claro u oscuro de una vez, como pintado.
+  LightTerms Light(MaterialInputs material, LightContext light) {
+    // Terreno: con la normal de cada faceta, las bandas salían como
+    // parches de triángulos; se mezcla con el "arriba" del suelo.
+    vec3 cel_n = normalize(mix(light.normal, normalize(GetWorldPosition()), 0.85));
+    float ndl = dot(cel_n, light.light_vector);
+    // Sin cel (slider «Intensidad» en 0): luz realista con la normal de
+    // cada faceta, se ve el relieve; con cel, el manto parejo de dos tonos.
+    float lambert = max(dot(light.normal, light.light_vector), 0.0) *
+        light.shadow * light.cone_attenuation;
+    float soft = max(material_params.cel_soft * 1.0, 0.002);
+    float lit = smoothstep(0.03 - soft, 0.03 + soft, ndl) *
+        // Sombra proyectada con borde algo suave: con corte duro se veían
+        // los píxeles del mapa de sombras (manchas en escalera).
+        smoothstep(0.5 - clamp(0.1 + material_params.cel_soft * 15.0, 0.1, 0.49),
+                   0.5 + clamp(0.1 + material_params.cel_soft * 15.0, 0.1, 0.49),
+                   light.shadow) * light.cone_attenuation;
+    float toon = lit *
+        mix(material_params.cel_mid, 1.0, smoothstep(0.3 - soft, 0.3 + soft, ndl)) *
+        material_params.cel_gain;
+    float k = mix(lambert, toon, material_params.cel);
+    // Bajo una nube no llega el sol: sombra de verdad (con el tono frío
+    // del cel), igual que la de un árbol. Antes solo oscurecía el color y
+    // casi no se notaba; lo fuerte lo ponía el pase de nubes, que según
+    // la altura de la cámara se veía o no (`lighting.md`).
+    // Cuánto sol queda bajo la nube: el slider «Tono medio» (0,6 → 20 %).
+    k *= 1.0 - CloudShadow(GetWorldPosition()) *
+        (1.1 - 0.5 * material_params.cel_mid);
+    // Bajo el agua, luz difusa y sin sombra proyectada: en las paredes
+    // empinadas de los desniveles sumergidos, la sombra del mapa salía en
+    // zigzag (escalones de sus píxeles) y el agua la dejaba a la vista.
+    highp float sea = material_params.cloud_shell.z;
+    float dry = smoothstep(sea - 1.5, sea - 0.1, length(GetWorldPosition()));
+    float under = (0.55 + 0.45 * ndl) * light.cone_attenuation *
+        material_params.cel_gain;
+    k = mix(under, k, dry);
+    LightTerms terms;
+    terms.diffuse = material.base_color.rgb * (1.0 / 3.14159265) *
+        light.color * k;
+    terms.specular = vec3(0.0);
+    return terms;
+  }
+
+  // Cel shading, paso final: lo que no recibe sol (lado oscuro y sombra
+  // proyectada) se tiñe de `cel_shadow`, frío, como en Wind Waker / BotW.
+  // Cuánto sol recibe se lee de la luz directa contra el máximo posible.
+  highp vec4 Composite(MaterialInputs material, LightingResult r) {
+    highp vec3 full = material.base_color.rgb * (1.0 / 3.14159265) *
+        frag_info.directional_light_color.rgb * material_params.cel_gain;
+    float lit = clamp(dot(r.direct_diffuse, vec3(1.0)) /
+                      max(dot(full, vec3(1.0)), 1e-4), 0.0, 1.0);
+    vec3 tint = mix(vec3(1.0), material_params.cel_shadow,
+                    material_params.cel * (1.0 - lit));
+    highp vec3 color = r.direct_diffuse + r.direct_specular +
+        (r.indirect_diffuse + r.emissive) * tint + r.indirect_specular;
+    // Brillo de contorno en las siluetas que reciben sol; más fuerte
+    // mirando hacia el sol (contraluz dorado de BotW). Borde neto.
+    vec3 to_eye = normalize(material_params.camera - GetWorldPosition());
+    vec3 rim_n = normalize(mix(material.normal, normalize(GetWorldPosition()), 0.5));
+    float edge = 1.0 - clamp(dot(rim_n, to_eye), 0.0, 1.0);
+    float rim = smoothstep(0.72, 0.8, edge);
+    float toward_sun = clamp(dot(-to_eye, normalize(material_params.sun_dir)) * 0.5 + 0.5, 0.0, 1.0);
+    color += material.base_color.rgb * frag_info.directional_light_color.rgb *
+        (rim * mix(0.25, 1.0, toward_sun) * lit * material_params.cel_rim * 0.7);
+    return vec4(color * r.alpha, r.alpha);
   }
 }

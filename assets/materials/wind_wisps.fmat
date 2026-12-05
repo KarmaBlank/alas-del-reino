@@ -1,0 +1,93 @@
+// Hilos de viento (`docs/specs/clouds.md` §9): rayitas blancas finas y
+// curvas que pasan a favor del viento cerca del viajero, al estilo de las
+// películas de Ghibli. Sutiles: pocas, delgadas y medio transparentes.
+//
+// Cada hilo es una tira de vértices; el color de vértice dice cuál es
+// (r = índice 0..7), en qué punto del recorrido va (g = 0..1) y de qué
+// lado del ancho (b = −1 / +1). `WindWisps` (Dart) decide dónde nace cada
+// uno y su edad; aquí se dibuja un tramo que avanza por un camino curvo
+// fijo en el mundo, así se ve que el aire pasa.
+material {
+  name: "WindWisps",
+  shading_model: unlit,
+  blending: alpha,
+  culling: none,
+  depth_write: false,
+  parameters: [
+    { type: vec3, name: wind, default: [1.0, 0.0, 0.35] },
+    { type: vec3, name: camera, default: [0, 0, 0] },
+    // Qué tan visibles (0 de noche, menos al subir).
+    { type: float, name: strength, default: 1 },
+    // Dónde nació (xyz) y edad 0..1 (w).
+    { type: vec4, name: wisp0, default: [0, 0, 0, -1] },
+    { type: vec4, name: wisp1, default: [0, 0, 0, -1] },
+    { type: vec4, name: wisp2, default: [0, 0, 0, -1] },
+    { type: vec4, name: wisp3, default: [0, 0, 0, -1] },
+    { type: vec4, name: wisp4, default: [0, 0, 0, -1] },
+    { type: vec4, name: wisp5, default: [0, 0, 0, -1] },
+    { type: vec4, name: wisp6, default: [0, 0, 0, -1] },
+    { type: vec4, name: wisp7, default: [0, 0, 0, -1] },
+  ],
+  varyings: [
+    { type: float, name: wisp_alpha },
+  ],
+}
+
+vertex {
+  vec4 Pick(float index) {
+    if (index < 0.5) return material_params.wisp0;
+    if (index < 1.5) return material_params.wisp1;
+    if (index < 2.5) return material_params.wisp2;
+    if (index < 3.5) return material_params.wisp3;
+    if (index < 4.5) return material_params.wisp4;
+    if (index < 5.5) return material_params.wisp5;
+    if (index < 6.5) return material_params.wisp6;
+    return material_params.wisp7;
+  }
+
+  void Vertex(inout VertexInputs vertex) {
+    float index = vertex.color.r;
+    float s = vertex.color.g;
+    float lateral = vertex.color.b;
+    vec4 wisp = Pick(index);
+    float age = wisp.w;
+    highp vec3 origin = wisp.xyz;
+
+    vec3 up = normalize(origin);
+    vec3 w = material_params.wind - up * dot(material_params.wind, up);
+    w = normalize(w + vec3(1e-5));
+    vec3 side = normalize(cross(up, w));
+
+    // Camino de 6 u a favor del viento, que ondula de lado y sube y baja
+    // un poco (cada hilo distinto).
+    float seed = index * 1.37;
+    const float kLength = 6.0;
+    float a = s * 4.5 + seed;
+    float b = s * 3.1 + seed * 2.3;
+    highp vec3 p = origin + w * (s * kLength) + side * (0.22 * sin(a)) +
+                   up * (0.1 * sin(b));
+    vec3 tangent = w * kLength + side * (0.22 * 4.5 * cos(a)) +
+                   up * (0.1 * 3.1 * cos(b));
+    vec3 to_camera = material_params.camera - p;
+    vec3 across = normalize(cross(tangent, to_camera));
+    p += across * lateral * 0.007;
+
+    // Un tramo de ~2 u que recorre el camino; con puntas que se afinan.
+    float head = age * 1.45;
+    float tail = head - 0.38;
+    float inside = smoothstep(tail, tail + 0.12, s) *
+                   (1.0 - smoothstep(head - 0.12, head, s));
+    float life = clamp(age, 0.0, 1.0);
+    float show = sin(3.14159 * life) * step(0.0, age) * step(age, 1.0);
+    // Se desvanece de cerca, para que no tape la cámara.
+    float near = smoothstep(0.4, 1.2, length(to_camera));
+    wisp_alpha = inside * show * near * material_params.strength;
+    vertex.world_position = p;
+  }
+}
+
+fragment {
+  void Surface(inout MaterialInputs material) {
+    material.base_color = vec4(vec3(1.0, 1.0, 0.97), wisp_alpha * 0.4);
+  }
+}

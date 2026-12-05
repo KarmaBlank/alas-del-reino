@@ -19,8 +19,10 @@ class SkyRig {
       zenithColor: _day.zenith,
       horizonColor: _day.horizon,
       groundColor: _day.ground,
-      sunColor: vm.Vector3(6.0, 5.2, 4.0),
-      sunSharpness: 900,
+      sunColor: vm.Vector3(4.5, 3.9, 3.0),
+      // Disco más chico que antes (260): con el disco ancho, el bloom y la
+      // neblina, mirar hacia el sol dejaba la pantalla casi blanca.
+      sunSharpness: 600,
     );
     _light = DirectionalLight(
       direction: -sunDirection,
@@ -57,11 +59,19 @@ class SkyRig {
   vm.Vector3 skyTop = vm.Vector3(0.62, 0.74, 0.92);
   vm.Vector3 skyBottom = vm.Vector3(0.42, 0.5, 0.62);
 
+  /// Color del cielo en lo alto (para lo que refleja el agua).
+  vm.Vector3 skyZenith = vm.Vector3(0.05, 0.19, 0.62);
+
   /// Color del horizonte (para la neblina azul de lo lejano).
   vm.Vector3 skyHorizon = vm.Vector3(0.5, 0.68, 0.92);
 
   /// Qué tan de día es donde estás (0 noche, 1 pleno día).
   double daylight = 1;
+
+  /// Qué tan dorada es la hora (1 con el sol en el horizonte, 0 con el sol
+  /// alto o de noche): el ambiente se entibia solo al amanecer y al
+  /// atardecer, como la referencia del dueño.
+  double goldenHour = 0;
 
   late final GradientSkySource _sky;
   late final DirectionalLight _light;
@@ -69,10 +79,12 @@ class SkyRig {
   static final vm.Vector3 _yUp = vm.Vector3(0, 1, 0);
 
   // Paletas del cielo (lineales).
+  // De día, como la referencia del dueño: arriba azul turquesa, el
+  // horizonte casi blanco verdoso-cian (aire lleno de luz).
   static final _day = _SkyPalette(
-    zenith: vm.Vector3(0.05, 0.19, 0.62),
-    horizon: vm.Vector3(0.48, 0.66, 0.92),
-    ground: vm.Vector3(0.42, 0.55, 0.74),
+    zenith: vm.Vector3(0.03, 0.24, 0.58),
+    horizon: vm.Vector3(0.4, 0.7, 0.8),
+    ground: vm.Vector3(0.4, 0.55, 0.52),
   );
   static final _golden = _SkyPalette(
     zenith: vm.Vector3(0.16, 0.22, 0.48),
@@ -98,6 +110,7 @@ class SkyRig {
     final elevation = sunDirection.dot(up);
     daylight = _smoothstep(-0.12, 0.15, elevation);
     final golden = 1 - _smoothstep(0.0, 0.35, elevation);
+    goldenHour = golden * daylight;
 
     // Cielo: noche → dorado → día.
     final dusk = _night.lerp(_golden, _smoothstep(-0.15, 0.02, elevation));
@@ -111,16 +124,17 @@ class SkyRig {
     skyTop = sky.zenith * 0.6 + sky.horizon * 0.4;
     skyBottom = sky.horizon * 0.75;
     skyHorizon = sky.horizon;
+    skyZenith = sky.zenith;
 
     if (daylight > 0.02) {
       // De día: el sol, cálido al amanecer y al atardecer.
       // Sol dorado y cálido aun a mediodía (Ghibli / BotW).
-      sunColor = vm.Vector3(1.0, 0.92 - 0.3 * golden, 0.78 - 0.45 * golden);
+      sunColor = vm.Vector3(1.0, 0.9 - 0.3 * golden, 0.72 - 0.42 * golden);
       _light
         ..direction = -sunDirection
         // Sol fuerte (referencia del dueño): cimas brillantes y sombras
         // marcadas; el cielo solo rellena.
-        ..intensity = 4.6 * daylight
+        ..intensity = 5.8 * daylight
         ..color = sunColor
         ..castsShadow = daylight > 0.2;
     } else {

@@ -2,6 +2,11 @@
 
 Estado: **Aprobado (implementado)**.
 
+> **Cambio del 2026-12-04 (`mount.md`)**: el viajero ya no aletea. A pie
+> cae (caída libre, picada, planeo corto con alas de luz) y vuela lejos
+> en su ave. La física de vuelo de abajo (§3–4) ahora es la del ave
+> montada, con sus propios números. Las teclas 1–5 se quitaron.
+
 Código: `lib/features/flight/domain/*` (física pura),
 `lib/features/flight/presentation/{follow_camera,flyer_model,thermal_renderer,flight_keyboard}.dart`,
 adaptador del mundo en `lib/features/world/data/planet_flight_world.dart`.
@@ -59,7 +64,7 @@ hasta volar libremente. Los límites son suaves (nada de muros invisibles).
 | 2 | 3 | 24 | 0,50 | 2,8 | 0 | no |
 | 3 | 4 | 36 | 0,42 | 3,0 | 0,05 | sí |
 | 4 | 6 | 52 | 0,34 | 3,2 | 0,15 | sí |
-| 5 | 10 | 80 | 0,25 | 3,5 | 0,6 | sí |
+| 5 | 10 | sin techo | 0,25 | 3,5 | 0,6 | sí |
 
 ## 5. Corrientes ascendentes (`ThermalField`)
 
@@ -80,3 +85,41 @@ Cambiar a voxels amplía esta interfaz (ver `terrain_voxels.md` §5).
 
 Tests en `test/features/flight/flight_physics_test.dart`: aleteo suave,
 techo suave, aterrizaje, caída de riscos, zambullida y salida disparada.
+
+## Cambios del 2026-12-03
+
+- **Nivel 5 sin techo**: al máximo se vuela libre (el HUD ya no muestra
+  "/ 80"; antes se podía pasar de 80 con impulso y confundía).
+- **Cámara en picada** (referencia del dueño): en el aire la cámara va
+  detrás de la dirección del vuelo (rumbo + 90 % de la inclinación,
+  suavizada); en picada queda arriba y detrás mirando hacia donde caes.
+
+## Corrientes visibles solo cerca (2026-12-04)
+
+- Columnas y motas de las ~420 corrientes se muestran y mueven solo a
+  menos de 700 u de la cámara (se revisa cada 0,5 s). Antes se movían
+  las ~5900 motas del planeta cada cuadro: 2–8 ms de CPU, la mayor
+  causa de las bajadas de FPS en vuelo.
+- Meta de hardware: debe ir a 60 FPS en una PC tipo GTX 1060 + CPU de
+  esa época + 8 GB de RAM. Lo que se haga por cuadro en la CPU se limita
+  a lo cercano a la cámara.
+
+## Física a paso fijo (2026-12-04)
+
+Regla del dueño: la física nunca se ata a los FPS.
+
+- La física de vuelo corre a **120 pasos por segundo fijos**
+  (`FixedStep`, `features/flight/domain/fixed_step.dart`). Cada cuadro
+  suma su tiempo real y corre los pasos que tocan (0, 1, 2…).
+- Lo que se dibuja (viajero, cámara, pasto, rastro) es un punto **entre los
+  dos últimos pasos** (`FlightState.setLerp`): suave a 30, 60 o 144 FPS.
+- La misma entrada da **el mismo vuelo** a cualquier FPS (prueba: 30 y
+  144 FPS terminan en el mismo lugar). Hace falta para el multijugador.
+- Un toque de Espacio que cae en un cuadro sin paso de física no se
+  pierde: lo recibe el paso siguiente.
+- Una pausa de más de 0,25 s (ventana arrastrada) se descarta; hasta
+  4 FPS el juego todavía va a tiempo real (antes, bajo 20 FPS se
+  frenaba).
+- Costo: ≤ 0,2 ms por cuadro (dos pasos a 60 FPS).
+- Todo lo que se agregue y mueva cosas con física (ave montura, caída
+  libre, NPCs) corre en este mismo bucle.

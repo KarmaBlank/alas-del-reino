@@ -131,3 +131,10 @@ de hasta 25 en las crestas. Pendientes medias en cordillera ~30°.
    nivel del mar, así que por ahora todo lago y río está a esa altura.
 4. El terreno va **facetado** y con el look de la referencia (roca, nieve
    en las cimas, valles verdes), no realista liso (2026-12-03).
+
+## Relieve de los prados (2026-12-03)
+
+Antes las lomas eran de ±1 u cada ~110 u y los prados se veían planos.
+Ahora el relieve chico tiene tres escalas, apagadas en la costa: colinas
+suaves (±9 u, ~380 u), lomas (±3,2 u; hasta ±7,2 en terreno abrupto,
+~110 u) y montículos (±1,3 u, ~19 u).

@@ -1,13 +1,21 @@
+import 'dart:math' as math;
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_scene/scene.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
-import '../../flight/domain/flight_abilities.dart';
+import '../../coop/domain/world_clock_sync.dart';
 import '../../flight/domain/flight_input.dart';
+import '../../flight/domain/fixed_step.dart';
 import '../../flight/domain/flight_physics.dart';
 import '../../flight/domain/flight_state.dart';
+import '../../mount/domain/bird.dart';
+import '../../mount/domain/bird_genome.dart';
+import '../../mount/domain/ride.dart';
+import '../../mount/presentation/bird_model.dart';
 import '../../flight/domain/spawn_point.dart';
-import '../../flight/presentation/flyer_model.dart';
+import '../../flight/presentation/traveler_model.dart';
 import '../../flight/presentation/follow_camera.dart';
 import '../../flight/presentation/thermal_renderer.dart';
 import '../../flight/presentation/wind_lines.dart';
@@ -19,24 +27,39 @@ import '../data/planet_flight_world.dart';
 import '../../sky/domain/cloud_field.dart';
 import '../../sky/domain/day_cycle.dart';
 import '../../sky/presentation/cloud_renderer.dart';
+import '../../sky/presentation/wind_wisps_renderer.dart';
+import '../../scenery/presentation/scenery_renderer.dart';
+import '../../vegetation/domain/grass_trail.dart';
+import '../../vegetation/presentation/grass_tiles_renderer.dart';
+import '../../vegetation/presentation/grass_renderer.dart';
 import 'sky_rig.dart';
+import '../../sky/presentation/cel_style.dart';
 
 enum ViewMode { flight, planet }
 
 /// Lo que el HUD muestra del vuelo, en un solo valor inmutable.
 typedef FlightHudData = ({
-  bool grounded,
-  bool diving,
-  bool inWater,
-  double charges,
-  int maxCharges,
-  int level,
+  String state,
+  bool mounted,
   double altitude,
-  double ceiling,
   double speed,
   double maxSpeed,
   bool inUpdraft,
+  bool birdComing,
+  String bird,
 });
+
+/// Lo que se marca sobre la imagen (`mount.md` §5, §7): el aviso «E
+/// Montar» sobre el ave y, mientras viene, desde dónde llega.
+/// En coop, además, el nombre sobre cada jugador (`coop.md` §6).
+typedef WorldMarks = ({
+  vm.Vector3? mountPrompt,
+  vm.Vector3? birdComing,
+  List<NameTag> tags,
+});
+
+/// Un nombre flotante: dónde y qué dice; [far] de 0 (cerca) a 1 (lejos).
+typedef NameTag = ({vm.Vector3 at, String name, double far});
 
 /// Dueño de la escena 3D: cielo, luz, cámaras, el planeta y el viajero.
 ///
@@ -51,13 +74,18 @@ class WorldGame {
 
   /// Cuadros por segundo, promediados cada medio segundo. La meta es 60.
   final ValueNotifier<double> fps = ValueNotifier(0);
+
+  /// El cuadro más lento del último medio segundo, en milisegundos: el
+  /// promedio de FPS esconde los tirones (un cuadro de 80 ms se siente).
+  final ValueNotifier<double> worstFrameMs = ValueNotifier(0);
+  double _worst = 0;
   int _frames = 0;
   double _frameTime = 0;
 
   static const _cycle = DayCycle();
 
   /// Donde amanece al empezar: el meridiano de referencia del ciclo de día
-  /// (ahí son las 8:30 al arrancar el mundo).
+  /// (ahí son las 7:30 al arrancar el mundo).
   static final vm.Vector3 _morning = _cycle.sunDirection(
     (12 - _cycle.startHour) / 24 * _cycle.dayLength,
   );
@@ -67,17 +95,65 @@ class WorldGame {
   CloudField? _cloudField;
   CloudRenderer? _clouds;
   WindLines? _wind;
+  WindWispsRenderer? _wisps;
+  GrassRenderer? _grass;
+
+  /// Hierba v2 (`grass_v2.md`), en prueba al lado de la de siempre: la
+  /// tecla G alterna entre las dos para compararlas.
+  GrassTilesRenderer? _grassTiles;
+  final ValueNotifier<bool> grassV2 = ValueNotifier(true);
+  void toggleGrass() => grassV2.value = !grassV2.value;
+  SceneryRenderer? _scenery;
   final CloudTrail _cloudTrail = CloudTrail();
 
   /// Qué tan metida está la cámara en una nube, de 0 a 4.
-  int _cloudFogLevel = 0;
-  double _lookAge = 0;
+  // Densidad de nube donde está la cámara (0–1) y su versión suavizada,
+  // que es la que vela la vista.
+  double _cloudInside = 0;
+  double _cloudFog = 0;
+  double _underFog = 0;
+  int _celVersion = -1;
 
   /// Reloj del mundo (olas, y más adelante el día y la noche).
   double _time = 0;
   late final CameraComponent _orbitCamera;
   late final FollowCamera _followCamera;
-  final FlyerModel _flyer = FlyerModel();
+  final TravelerModel _traveler = TravelerModel();
+
+  /// El ave dibujada (se rehace al cambiar de ave, tecla B).
+  BirdModel? _birdModel;
+  BirdModel get _bird => _birdModel!;
+  int _birdSeed = 0;
+
+  /// Marcas sobre la imagen; [project] las pasa a la pantalla.
+  final ValueNotifier<WorldMarks> marks =
+      ValueNotifier((mountPrompt: null, birdComing: null, tags: const []));
+
+  // ── Enganches del coop (`coop.md`) ──────────────────────────────────
+
+  /// Cada cuadro, tras la física: [dt] del cuadro.
+  void Function(double dt)? onFrame;
+
+  /// Cambió nuestra ave (tecla B).
+  void Function(int seed)? onBirdChanged;
+
+  /// Nombres sobre los otros jugadores.
+  List<NameTag> Function()? nameTags;
+
+  /// Invitado: lleva la hora del mundo hacia la del anfitrión.
+  WorldClockSync? clockSync;
+
+  /// Lugar al aparecer: cada jugador un poco al lado del anterior.
+  int spawnSlot = 0;
+
+  /// El estado de la física más reciente (lo que se manda por red).
+  RideState get localState => _sim;
+  int get birdSeed => _birdSeed;
+  double get worldTime => _time;
+
+  /// Invitado al entrar: la hora del anfitrión, de una vez.
+  void setWorldTime(double value) => _time = value;
+  vm.Vector3 get cameraPosition => _cameraPosition;
   late final SkyRig _sky;
 
   late final Node _orbitNode;
@@ -87,9 +163,28 @@ class WorldGame {
   PlanetConfig? _config;
   late TerrainSampler _sampler;
   late PlanetFlightWorld _world;
-  late FlightPhysics _physics;
-  late FlightState _flight;
-  FlightAbilities _abilities = FlightAbilities.forLevel(1);
+  /// El viajero y su ave (`mount.md`).
+  late Ride _ride;
+  FlightPhysics get _physics => _ride.walker;
+
+  /// Lo que se dibuja: entre los dos últimos pasos de la física
+  /// ([_simPrev] y [_sim]), así se ve suave a cualquier FPS.
+  late RideState _view;
+
+  /// El cuerpo que se sigue y se dibuja como "el jugador": el ave montada
+  /// o el viajero.
+  FlightState get _flight => _view.active;
+
+  /// La física corre a paso fijo (120 Hz), nunca atada a los FPS
+  /// (`flight.md`, «Física a paso fijo»).
+  late RideState _sim;
+  late RideState _simPrev;
+  final FixedStep _clock = FixedStep();
+
+  /// Un toque de la acción o de E en un cuadro sin pasos de física no se
+  /// pierde: lo recibe el paso siguiente.
+  bool _actionLatch = false;
+  bool _interactLatch = false;
 
   PlanetConfig? get config => _config;
 
@@ -97,9 +192,11 @@ class WorldGame {
   Future<void> init() async {
     await Scene.initializeStaticResources();
     _sky = SkyRig(scene, cycle: _cycle);
-    scene.add(_flyer.root);
+    scene.add(_traveler.root);
     _wind = await WindLines.create();
     scene.add(_wind!.root);
+    _wisps = await WindWispsRenderer.create();
+    scene.add(_wisps!.root);
   }
 
   /// Genera (o regenera) el planeta y pone al viajero en un prado.
@@ -109,11 +206,15 @@ class WorldGame {
     final thermals = ThermalRenderer(world.thermals);
 
     _ocean?.dispose();
+    _grassTiles?.dispose();
     for (final old in [
       _terrain?.root,
       _ocean?.root,
       _thermals?.root,
       _clouds?.root,
+      _grass?.root,
+      _grassTiles?.root,
+      _scenery?.root,
     ]) {
       if (old != null) scene.remove(old);
     }
@@ -122,17 +223,21 @@ class WorldGame {
     _config = config;
     _sampler = sampler;
     _world = world;
-    _physics = FlightPhysics(world: world, abilities: _abilities);
+    _birdSeed = config.seed * 31 + 1;
+    final genome = BirdGenome.fromSeed(_birdSeed);
+    _ride = Ride(world: world, genome: genome);
+    _setBirdModel(genome);
     if (firstLoad) {
       _setUpCameras(config);
     } else {
       _followCamera.world = world;
     }
     _spawn();
+    if (firstLoad && startHour != null) setHour(startHour! % 24);
 
     // El terreno se arma alrededor de donde mira la cámara activa.
     final terrain = (await TerrainRenderer.create(config))
-      ..detail = mode.value == ViewMode.flight ? 1 : 2.2;
+      ..detail = mode.value == ViewMode.flight ? _flightDetail : 2.2;
     _applyMode(mode.value);
     await terrain.load(_cameraPosition);
     _terrain = terrain;
@@ -144,26 +249,185 @@ class WorldGame {
     _cloudField = CloudField(seaRadius: config.radius, seed: config.seed);
     _clouds = await CloudRenderer.create(_cloudField!);
     _ocean!.setClouds(_cloudField!);
+    terrain.setClouds(_cloudField!);
+    _grass = await GrassRenderer.create(config)
+      ..setClouds(_cloudField!);
+    await _grass!.load(_cameraPosition);
+    _grassTiles = await GrassTilesRenderer.create(config)
+      ..setClouds(_cloudField!);
+    await _grassTiles!.load(_flight.position);
+    _scenery = await SceneryRenderer.create(config, world.obstacles)
+      ..setClouds(_cloudField!);
+    await _scenery!.load(_cameraPosition);
     _thermals = thermals;
     thermals.root.visible = mode.value == ViewMode.flight;
     scene
       ..add(terrain.root)
       ..add(_ocean!.root)
       ..add(thermals.root)
-      ..add(_clouds!.root);
+      ..add(_clouds!.root)
+      ..add(_grass!.root)
+      ..add(_grassTiles!.root)
+      ..add(_scenery!.root);
+    await _warmUp();
   }
 
-  /// Nivel de alas (1–5). Por ahora se cambia con las teclas 1–5 para
-  /// probar cómo se siente cada etapa; luego vendrá de la progresión.
-  void setLevel(int level) {
-    _abilities = FlightAbilities.forLevel(level);
-    if (_config != null) _physics.abilities = _abilities;
+  /// Compila de una vez, en la pantalla de carga, todos los shaders que el
+  /// juego puede necesitar. Sin esto el motor los compilaba la primera vez
+  /// que algo salía en pantalla (en OpenGL, en el hilo de dibujo): al volar
+  /// y darse vuelta o picar al agua, un cuadro de más de 1 s (el contador
+  /// marcaba 1 FPS). Con las dos variantes de luz (con y sin oclusión
+  /// ambiental). Dos pasadas: la primera espera los shaders que el motor
+  /// carga a pedido y no compila nada (con una sola, el primer cuadro del
+  /// juego tardaba 18 s).
+  Future<void> _warmUp() async {
+    final camera = scene.camera;
+    if (camera == null) return;
+    _setUpLook(ViewMode.flight);
+    // El motor salta lo oculto al precompilar: lo que solo aparece al
+    // despegar (rayitas de velocidad, hilos de viento, motas de las
+    // corrientes) se compilaba la primera vez que se veía y congelaba el
+    // juego casi un segundo (el dueño: "empecé a volar y me bajó a 13").
+    final hidden = [_wind?.root, _wisps?.root]
+        .whereType<Node>()
+        .where((n) => !n.visible)
+        .toList();
+    for (final n in hidden) {
+      n.visible = true;
+    }
+    _thermals?.showAllForWarmUp();
+    for (var pass = 0; pass < 2; pass++) {
+      await scene.warmUp(
+        [RenderView(camera: camera)],
+        includeOffscreen: true,
+        allShadingTiers: true,
+      );
+    }
+    for (final n in hidden) {
+      n.visible = false;
+    }
+    _setUpLook(mode.value);
   }
+
+  /// TEMPORAL (B): cambia a otra ave generada, para ver variantes.
+  void nextBird() => setBird(_birdSeed + 1);
+
+  /// Cambia a el ave de semilla [seed].
+  void setBird(int seed) {
+    if (_config == null) return;
+    _birdSeed = seed;
+    onBirdChanged?.call(seed);
+    final genome = BirdGenome.fromSeed(_birdSeed);
+    for (final r in [_sim, _simPrev, _view]) {
+      _ride.setGenome(r, genome);
+    }
+    _setBirdModel(genome);
+  }
+
+  /// Nombre de la paleta del ave (para el HUD).
+  String get birdName {
+    final g = _view.bird.genome;
+    return '${g.palette.name} · envergadura ${g.wingspan.toStringAsFixed(1)} u';
+  }
+
+  void _setBirdModel(BirdGenome genome) {
+    final old = _birdModel;
+    if (old != null) scene.remove(old.root);
+    _birdModel = BirdModel(genome);
+    // Se coloca en el siguiente cuadro.
+    scene.add(_birdModel!.root);
+  }
+
+  /// E: montar, bajar o llamar al ave (lo recibe el siguiente paso).
+  void interact() => _interactLatch = true;
+
+  /// Pasa [world] (un punto del mundo) a la pantalla de [width]×[height]
+  /// (null si queda detrás de la cámara).
+  ({double x, double y, bool behind}) project(
+    vm.Vector3 world,
+    double width,
+    double height,
+  ) => _followCamera.project(world, width, height);
 
   /// Cambia entre volar y ver el planeta desde órbita.
   void toggleMode() => _applyMode(
     mode.value == ViewMode.flight ? ViewMode.planet : ViewMode.flight,
   );
+
+  /// Mirar con el mouse (solo volando): [dx], [dy] en píxeles.
+  void look(double dx, double dy) {
+    if (_config == null || mode.value != ViewMode.flight) return;
+    _followCamera.look(dx, dy);
+  }
+
+  /// Rueda del mouse: acercar o alejar la cámara de vuelo.
+  void zoom(double steps) {
+    if (_config == null || mode.value != ViewMode.flight) return;
+    _followCamera.zoom(steps);
+  }
+
+  /// Vuelo de prueba (`--prueba-vuelo`): vuela solo, rápido y bajo, para
+  /// medir la carga del pasto y los FPS sin nadie al teclado.
+  static bool autopilot = false;
+
+  /// Hora con la que empieza el mundo donde aparece el viajero (null: la
+  /// de siempre, de mañana). `--hora N`.
+  static double? startHour;
+
+  /// Adelanta el reloj del mundo [hours] horas (tecla T, para probar la
+  /// luz de cada hora sin esperar).
+  void advanceHours(double hours) => setHour((hour.value + hours) % 24);
+
+  /// Hora local (0–24) donde está el viajero; se actualiza 2 veces por
+  /// segundo (para el selector de hora).
+  final ValueNotifier<double> hour = ValueNotifier(7.5);
+
+  /// Pone el reloj del mundo para que donde está el viajero sean las
+  /// [value] (selector de hora: todo cambia en vivo mientras se arrastra).
+  void setHour(double value) {
+    if (_config == null) return;
+    _time = _cycle.secondsForLocalHour(_flight.up, _time, value);
+    hour.value = value;
+  }
+  int _autoFrame = 0;
+  double _autoClock = 0;
+
+  FlightInput _autopilot() {
+    _autoFrame++;
+    _autoClock += 1 / 60;
+    if (_autoFrame == 1) {
+      _ride.mountNow(_sim);
+      _simPrev.setFrom(_sim);
+      _view.setFrom(_sim);
+    }
+    final altitude = _physics.altitudeOf(_flight);
+    if (_flight.isGrounded) {
+      return FlightInput(pitch: 1, boost: true, action: _autoFrame % 20 == 0);
+    }
+    // Ciclo de 70 s (lo que hace el dueño al probar; en círculos no salía
+    // el problema): 25 s recto y bajo a toda velocidad, media vuelta,
+    // subida vertical 20 s, media vuelta arriba y picada hasta el suelo.
+    final t = _autoClock % 70;
+    final climbing = t >= 28 && t < 48;
+    final diving = t >= 51;
+    final turning = (t >= 25 && t < 28) || (t >= 48 && t < 51);
+    // Sube hasta la capa de nubes (50–170) y la cruza recto a 110: entra
+    // y sale de nubes (ahí el dueño notaba micro-tirones).
+    final pitch = climbing
+        ? (altitude < 105 ? 1.0 : ((110 - altitude) * 0.1).clamp(-1.0, 1.0))
+        : diving
+            ? (altitude > 6 ? -1.0 : ((5 - altitude) * 0.5).clamp(-1.0, 1.0))
+            : turning && altitude > 6
+                ? 0.0
+                : ((5 - altitude) * 0.5).clamp(-1.0, 1.0);
+    return FlightInput(
+      pitch: pitch,
+      boost: true,
+      turn: turning ? 1.0 : 0.0,
+      action: (climbing && altitude < 105 && _autoFrame % 10 == 0) ||
+          (altitude < 1.5 && _autoFrame % 15 == 0),
+    );
+  }
 
   /// Vuelve a aparecer en el prado inicial (por si te pierdes).
   void respawn() {
@@ -175,49 +439,210 @@ class WorldGame {
   void tick(double dt, FlightInput input) {
     _countFrame(dt);
     if (_config == null) return;
-    // Evita saltos enormes si la ventana estuvo en pausa.
-    final step = dt.clamp(0.0, 1 / 20);
+    final sw = Stopwatch()..start(); // TEMPORAL
+    _lapWatch..reset()..start();
+    _tickBody(dt, input);
+    _lap('resto');
+    final ms = sw.elapsedMicroseconds / 1000;
+    if (ms > _worstTick) _worstTick = ms;
+  }
+
+  double _worstTick = 0; // TEMPORAL
+  // TEMPORAL: lo peor de cada parte del cuadro en el último medio segundo.
+  final _lapWatch = Stopwatch();
+  final Map<String, double> _laps = {};
+  void _lap(String name) {
+    final ms = _lapWatch.elapsedMicroseconds / 1000;
+    _lapWatch.reset();
+    if (ms > (_laps[name] ?? 0)) _laps[name] = ms;
+  }
+
+  /// TEMPORAL (`--prueba-ave`): recorre solo lo del ave para verlo en
+  /// capturas: esperar a su lado, montar, subir, soltarse en picada,
+  /// llamarla, que te atrape, y primera persona.
+  static bool birdDemo = false;
+  double _demoClock = 0;
+  int _demoBirds = 0;
+  int _demoStage = 0;
+
+  FlightInput _birdDemo(double dt) {
+    _demoClock += dt;
+    final t = _demoClock;
+    var interact = false;
+    void at(double when, int stage, void Function() run) {
+      if (t >= when && _demoStage == stage) {
+        _demoStage++;
+        run();
+      }
+    }
+    at(5, 0, () => interact = true); // montar
+    at(16, 1, () => interact = true); // soltarse en el aire
+    at(17.5, 2, () => interact = true); // llamarla
+    at(30, 3, () => _followCamera.firstPerson = true);
+    at(36, 4, () => _followCamera.firstPerson = false);
+    // Para las capturas: la cámara mira al ave al empezar.
+    if (t > 1 && t < 2.2) _followCamera.look(4, 0);
+    // Y muestra otras aves generadas (como la tecla B).
+    for (final (k, at) in [(0, 2.6), (1, 3.4), (2, 4.2)]) {
+      if (t >= at && _demoBirds == k) {
+        _demoBirds++;
+        nextBird();
+      }
+    }
+    if (t < 5) return const FlightInput();
+    if (t < 16) {
+      // Despega y sube aleteando.
+      return FlightInput(
+        pitch: t < 6 ? 0 : 0.9,
+        action: (t * 4).floor().isEven,
+        boost: true,
+        interact: interact,
+      );
+    }
+    if (!_view.mounted) {
+      // Picada con W (las alas se barren hacia atrás), y luego abierto.
+      return FlightInput(
+        pitch: t > 16.4 && t < 17.6 ? 1 : 0,
+        interact: interact,
+      );
+    }
+    return FlightInput(
+      pitch: t < 26 ? 0.4 : 0,
+      turn: 0.3,
+      action: (t * 2).floor() % 3 == 0,
+      interact: interact,
+    );
+  }
+
+  void _tickBody(double dt, FlightInput input) {
+    if (autopilot) input = _autopilot();
+    if (birdDemo) {
+      input = _birdDemo(dt.clamp(0.0, _clock.maxFrame));
+      if (input.interact) _interactLatch = true;
+    }
+    // Lo visual avanza con el tiempo real (salvo una pausa larga, que se
+    // descarta igual que en el reloj de la física).
+    final step = dt.clamp(0.0, _clock.maxFrame);
     if (mode.value == ViewMode.flight) {
-      _physics.step(_flight, input, step);
-      _followCamera.update(_flight, step);
+      if (input.action) _actionLatch = true;
+      // En el suelo se camina en relación a la cámara (`mount.md` §3).
+      final heading = _followCamera.heading;
+      final body = _sim.active;
+      vm.Vector3? walk;
+      if (body.isGrounded && heading.length2 > 0.5 && !autopilot) {
+        final up = body.up;
+        walk = heading * input.pitch + up.cross(heading) * input.turn;
+        if (walk.length > 1) walk.normalize();
+      }
+      final steps = _clock.advance(dt);
+      for (var i = 0; i < steps; i++) {
+        _simPrev.setFrom(_sim);
+        _ride.step(
+          _sim,
+          input.copyWith(
+            walk: walk,
+            action: input.action || _actionLatch,
+            interact: _interactLatch,
+          ),
+          _clock.step,
+        );
+        _actionLatch = false;
+        _interactLatch = false;
+      }
+      _view.setLerp(_simPrev, _sim, _clock.alpha);
+      _lap('fisica');
+      final rider = _view.rider;
+      final riding = _view.mounted || _view.mounting;
+      _followCamera.update(
+        _flight,
+        step,
+        size: _view.mounted ? 2.5 * _view.bird.genome.size : 1,
+        head: rider.position + rider.up * 0.09,
+        freeLook: !_view.mounted,
+      );
+      // En primera persona el cuerpo del viajero se esconde (la cámara va
+      // en su cabeza); el ave se sigue viendo por delante.
+      _traveler.root.visible = _followCamera.firstPersonAmount < 0.5;
+      _traveler.update(
+        rider,
+        step,
+        riding: riding,
+        birdSpeed: _view.bird.body.speed.abs(),
+      );
+      _bird.update(_view.bird, step);
+      onFrame?.call(step);
+      _publishMarks();
       // Rayitas de viento a toda velocidad (solo volando).
       final speed01 = _flight.isGrounded
           ? 0.0
           : ((_flight.speed.abs() - 4.5) / 17.5).clamp(0.0, 1.0);
+      _lap('camara');
       _wind?.update(
         camera: _followCamera.node.globalTransform,
         time: _time,
         speed01: speed01,
       );
+      // Hilos de viento a ras del suelo: de día, cerca del suelo y sin ir
+      // rápido (ahí ya están las rayitas de velocidad).
+      final altitude = _physics.altitudeOf(_flight);
+      final low = 1 - ((altitude - 6) / 20).clamp(0.0, 1.0);
+      _wisps?.update(
+        time: _time,
+        player: _flight.position,
+        camera: _cameraPosition,
+        strength: _sky.daylight * low * (1 - speed01),
+      );
+      _lap('viento');
       _publishHud();
       // Al meter la cámara al agua cambia el ambiente (neblina turquesa).
       // Contra la superficie real (con sus olas), no contra el nivel del
       // mar: con olas de un metro, la cámara puede estar sobre el nivel y
       // aun así debajo de una cresta (o al revés), y el ambiente cambiaba
       // a destiempo.
+      _lap('hud');
       final eye = _followCamera.eye;
       final dir = eye.normalized();
+      // Con margen: rozando las olas, la cámara entraba y salía del agua
+      // cada pocos cuadros y la vista parpadeaba entre la neblina de abajo
+      // y la de arriba (el dueño: "la sombra se quitaba, se ponía").
+      final depth = _world.surfaceRadius(dir) - eye.length;
       final under =
-          _world.isWater(dir) && eye.length < _world.surfaceRadius(dir);
-      if (under != _underwater) {
-        _underwater = under;
-        _setUpLook(mode.value);
-      }
+          _world.isWater(dir) && depth > (_underwater ? -0.1 : 0.12);
+      _underwater = under;
     }
-    _flyer.update(_flight, step);
-    _thermals?.update(step);
+    _lap('agua');
+    _thermals?.update(step, _cameraPosition);
     // Estilo Ghibli / BotW: sombras rellenas de azul del cielo y borde de
     // luz en los contornos (de noche, la luna y casi nada de relleno).
+    _lap('vuelo');
     _terrain?.update(
       _cameraPosition,
       step,
       sunDirection: _sky.daylight > 0.02
           ? _sky.sunDirection
           : -_sky.sunDirection,
-      fillColor: _sky.skyTop * (0.15 + 0.85 * _sky.daylight),
+      fillColor: _fillColor,
       rimColor: _sky.skyHorizon * (0.2 + 0.8 * _sky.daylight),
+      bounceColor: _bounceColor,
+      time: _time,
     );
-    _time += step;
+    _lap('terreno');
+    _scenery?.update(
+      camera: _cameraPosition,
+      dt: step,
+      sunDirection: _sky.daylight > 0.02
+          ? _sky.sunDirection
+          : -_sky.sunDirection,
+      fillColor: _fillColor,
+      rimColor: _sky.skyHorizon * (0.2 + 0.8 * _sky.daylight),
+      bounceColor: _bounceColor,
+      time: _time,
+      sunColor: _sky.sunColor * _sky.daylight,
+    );
+    _lap('escenario');
+    _updateGrass(step);
+    _lap('pasto');
+    _time = clockSync?.advance(_time, step) ?? _time + step;
     _world.time = _time;
     _sky.update(_flight.up, _time);
     _ocean?.update(
@@ -228,13 +653,21 @@ class WorldGame {
       daylight: _sky.daylight,
       cloudLit: _sky.sunColor * (0.9 * _sky.daylight) + _sky.skyTop * 0.35,
       cloudShade: _sky.skyBottom * 0.75,
+      skyZenith: _sky.skyZenith,
+      skyHorizon: _sky.skyHorizon,
     );
+    _lap('cielo+mar');
     _updateClouds();
-    // El color de la neblina sigue la hora del día.
-    _lookAge += step;
-    if (_lookAge > 1) {
-      _lookAge = 0;
-      _setUpLook(mode.value);
+    // Neblina, exposición, bloom… siguen la hora y las nubes en cada cuadro
+    // (solo se cambian números: rearmar todo el ambiente daba tirones).
+    _lap('nubes');
+    _tuneLook(step);
+    if (_celVersion != CelStyle.version) {
+      _celVersion = CelStyle.version;
+      _terrain?.applyCel();
+      _scenery?.applyCel();
+      _grass?.applyCel();
+      _grassTiles?.applyCel();
     }
   }
 
@@ -270,19 +703,111 @@ class WorldGame {
       final d = vm.Vector3(t.x, t.y, t.z).distanceTo(_cameraPosition);
       if (d < r) inside *= (d / r).clamp(0.0, 1.0);
     }
-    // En escalones, para no rearmar el ambiente en cada cuadro.
-    final level = (inside * 4).round().clamp(0, 4);
-    if (level != _cloudFogLevel) {
-      _cloudFogLevel = level;
-      _setUpLook(mode.value);
+    _cloudInside = inside;
+  }
+
+  /// Luz que rebota del suelo soleado: el verde-ocre del pasto teñido por
+  /// el color del sol (dorado al atardecer), nada de noche.
+  // Al atardecer el rebote del suelo es más fuerte y la luz del cielo se
+  // entibia (en la referencia del dueño la sombra no es azul fría sino
+  // dorada y luminosa: todo el prado brilla con el sol bajo).
+  vm.Vector3 get _bounceColor =>
+      vm.Vector3(0.34, 0.36, 0.17)
+        ..multiply(_sky.sunColor)
+        ..scale(_sky.daylight * (1 + 0.9 * _sky.goldenHour));
+
+  vm.Vector3 get _fillColor {
+    final g = _sky.goldenHour;
+    return (_sky.skyTop * (1 - 0.45 * g) + vm.Vector3(0.95, 0.68, 0.45) * (0.45 * g)) *
+        (0.15 + 0.85 * _sky.daylight);
+  }
+
+  /// Detalle del terreno al volar (multiplica a qué distancia se parten
+  /// los parches): más alto, montañas lejanas más definidas.
+  static const _flightDetail = 1.5;
+
+  final _grassTrail = GrassTrail();
+  vm.Vector3? _lastGrassPlayer;
+
+  void _updateGrass(double dt) {
+    final grass = _grass;
+    if (grass == null) return;
+    // Hacia dónde va (para tener lista la hierba donde va a llegar).
+    final last = _lastGrassPlayer ?? _flight.position;
+    final velocity = dt > 0
+        ? (_flight.position - last) / dt
+        : vm.Vector3.zero();
+    _lastGrassPlayer = _flight.position.clone();
+    final flying = mode.value == ViewMode.flight;
+    final tiles = _grassTiles;
+    grass.root.visible = flying && (!grassV2.value || tiles == null);
+    tiles?.root.visible = flying && grassV2.value;
+    if (!flying) return;
+    // Volando a ras (< 3 u), el aire de las alas aplasta la hierba.
+    final altitude = _physics.altitudeOf(_flight);
+    final wing = _flight.isGrounded
+        ? 0.0
+        : (1 - (altitude / 3).clamp(0.0, 1.0)) *
+              (0.4 + 0.6 * (_flight.speed.abs() / 8).clamp(0.0, 1.0));
+    // El rastro: solo al tocar la hierba (caminando o rozándola al volar).
+    _grassTrail.record(_flight.position, _time,
+        touching: _flight.isGrounded || altitude < 0.15);
+    if (tiles != null && grassV2.value) {
+      tiles.update(
+        trail: _grassTrail.active(_time),
+        camera: _cameraPosition,
+        player: _flight.position,
+        time: _time,
+        wing: wing,
+        above: altitude,
+        fillColor: _fillColor,
+        sunDirection: _sky.daylight > 0.02
+            ? _sky.sunDirection
+            : -_sky.sunDirection,
+        sunColor: _sky.sunColor * _sky.daylight,
+        bounceColor: _bounceColor,
+        dt: dt,
+      );
+      return;
     }
+    grass.update(
+      trail: _grassTrail.active(_time),
+      velocity: velocity,
+      camera: _cameraPosition,
+      player: _flight.position,
+      time: _time,
+      wing: wing,
+      fillColor: _fillColor,
+      sunDirection: _sky.daylight > 0.02
+          ? _sky.sunDirection
+          : -_sky.sunDirection,
+      sunColor: _sky.sunColor * _sky.daylight,
+      bounceColor: _bounceColor,
+      dt: dt,
+    );
   }
 
   void _countFrame(double dt) {
     _frames++;
     _frameTime += dt;
+    if (dt > _worst) _worst = dt;
     if (_frameTime >= 0.5) {
+      if (autopilot || _frames / _frameTime < 30 || _worst > 0.2) {
+        // TEMPORAL: registro de rendimiento (vuelo de prueba, o tirones
+        // del dueño jugando, para cazar la caída a 1 FPS).
+        File('perf_log.txt').writeAsStringSync(
+          't=${_time.toStringAsFixed(1)} fps=${(_frames / _frameTime).toStringAsFixed(0)} '
+          'worst=${(_worst * 1000).round()} tick=${_worstTick.toStringAsFixed(1)} [${_laps.entries.map((e) => '${e.key}=${e.value.toStringAsFixed(1)}').join(' ')}] nube=${_cloudFog.toStringAsFixed(2)} v=${_flight.speed.toStringAsFixed(0)} alt=${_config == null ? 0 : _physics.altitudeOf(_flight).toStringAsFixed(0)} '
+          '${grassV2.value ? _grassTiles?.debugStats ?? '' : _grass?.debugStats ?? ''} ${_terrain?.debugStats ?? ''} ${_scenery?.debugStats ?? ''}\n',
+          mode: FileMode.append,
+        );
+      }
       fps.value = _frames / _frameTime;
+      if (_config != null) hour.value = _cycle.localHour(_flight.up, _time);
+      worstFrameMs.value = _worst * 1000;
+      _worst = 0;
+      _worstTick = 0;
+      _laps.clear();
       _frames = 0;
       _frameTime = 0;
     }
@@ -294,19 +819,52 @@ class WorldGame {
 
   void _publishHud() {
     final s = _flight;
+    final mounted = _view.mounted;
+    final String state;
+    if (_view.mounting) {
+      state = 'Subiendo al ave';
+    } else if (mounted) {
+      state = s.isGrounded
+          ? (s.inWater ? 'Ave flotando' : 'Ave caminando')
+          : (s.updraft > 0.5 ? 'Ave en corriente' : 'Volando en el ave');
+    } else if (s.isDiving) {
+      state = 'Buceando';
+    } else if (s.isFalling) {
+      state = s.pitchAngle < -0.8 ? 'Picada' : 'Caída libre';
+    } else if (s.tumble > 0) {
+      state = '¡Voltereta!';
+    } else {
+      state = s.inWater ? 'Nadando' : 'A pie';
+    }
+    final speed = mounted && !s.isGrounded
+        ? s.speed.abs()
+        : s.velocity.length;
     hud.value = (
-      grounded: s.isGrounded,
-      diving: s.isDiving,
-      inWater: s.inWater,
-      charges: s.charges,
-      maxCharges: _abilities.flapCharges,
-      level: _abilities.level,
+      state: state,
+      mounted: mounted,
       altitude: _physics.altitudeOf(s),
-      ceiling: _abilities.ceiling,
-      speed: s.speed.abs(),
-      maxSpeed: _physics.tuning.maxSpeed,
+      speed: speed,
+      maxSpeed: mounted ? _ride.flyer.tuning.maxSpeed : 30,
       inUpdraft: s.updraft > 0.5,
+      birdComing: _view.bird.mode == BirdMode.coming,
+      bird: birdName,
     );
+  }
+
+  void _publishMarks() {
+    final bird = _view.bird.body;
+    final prompt = _ride.canMount(_sim)
+        ? bird.position + bird.up * (1.2 * _view.bird.genome.size)
+        : null;
+    final coming = _view.bird.mode == BirdMode.coming ? bird.position : null;
+    final tags = nameTags?.call() ?? const <NameTag>[];
+    final old = marks.value;
+    if (prompt == null && coming == null && tags.isEmpty &&
+        old.mountPrompt == null && old.birdComing == null &&
+        old.tags.isEmpty) {
+      return;
+    }
+    marks.value = (mountPrompt: prompt, birdComing: coming, tags: tags);
   }
 
   void _spawn() {
@@ -315,16 +873,50 @@ class WorldGame {
       preferred: _morning,
       seed: _config!.seed,
     );
-    // Con el sol de costado: el paisaje se ve iluminado y con relieve.
-    var forward = dir.cross(_sky.sunDirection);
-    if (forward.length2 < 1e-6) forward = dir.cross(vm.Vector3(0, 1, 0));
-    _flight = FlightState(
+    // Con el sol adelante y a un lado (como la referencia): contraluz, el
+    // pasto brilla y el sol entra en cuadro arriba.
+    final sun = _sky.sunDirection;
+    final toSun = sun - dir * sun.dot(dir);
+    var forward = toSun.length2 < 1e-6
+        ? dir.cross(vm.Vector3(0, 1, 0))
+        : toSun.normalized() * 0.75 + dir.cross(toSun).normalized() * 0.65;
+    forward = forward.normalized();
+    // En coop, los invitados aparecen detrás del anfitrión, alternando
+    // lados, mirando hacia el mismo lado: al entrar lo ven adelante (§6).
+    if (spawnSlot > 0) {
+      final right = dir.cross(forward).normalized();
+      final side = spawnSlot.isOdd ? 1.5 : -1.5;
+      final back = 3.0 + 2.0 * ((spawnSlot - 1) ~/ 2);
+      final offset = right * side - forward * back;
+      final moved = (dir + offset / _world.surfaceRadius(dir)).normalized();
+      dir.setFrom(moved);
+      forward = (forward - dir * forward.dot(dir)).normalized();
+    }
+    final rider = FlightState(
       position:
           dir * (_world.surfaceRadius(dir) + _physics.tuning.groundOffset),
-      forward: forward.normalized(),
-      charges: _abilities.flapCharges.toDouble(),
+      forward: forward,
     );
-    _flyer.update(_flight, 1);
+    // El ave espera a un costado, mirándote.
+    final side = (rider.position +
+            rider.right * (0.6 + 1.1 * _ride.flyerGenome.size) +
+            forward * 0.5)
+        .normalized();
+    final genome = _ride.flyerGenome;
+    final bird = BirdState(
+      genome: genome,
+      body: FlightState(
+        position: side * (_world.surfaceRadius(side) + genome.groundOffset),
+        forward: forward,
+      ),
+    );
+    _ride.pilot.settle(bird, face: rider.position);
+    _sim = RideState(rider: rider, bird: bird);
+    _simPrev = _sim.copy();
+    _view = _sim.copy();
+    _clock.reset();
+    _traveler.update(_view.rider, 1);
+    _bird.update(_view.bird, 1);
     _followCamera.snap(_flight);
     _publishHud();
   }
@@ -333,10 +925,13 @@ class WorldGame {
     mode.value = m;
     // Las corrientes solo sirven de cerca; desde órbita parecen pelos.
     _thermals?.root.visible = m == ViewMode.flight;
-    if (m != ViewMode.flight) _wind?.root.visible = false;
+    if (m != ViewMode.flight) {
+      _wind?.root.visible = false;
+      _wisps?.root.visible = false;
+    }
     // Desde órbita todo está lejos: se pide más detalle para que las
     // costas no se vean escalonadas.
-    _terrain?.detail = m == ViewMode.flight ? 1 : 2.2;
+    _terrain?.detail = m == ViewMode.flight ? _flightDetail : 2.2;
     if (m == ViewMode.flight) {
       _followCamera.component.makeActive();
       _followCamera.snap(_flight);
@@ -346,11 +941,14 @@ class WorldGame {
     _setUpLook(m);
   }
 
-  /// Volando: neblina que da profundidad. Desde órbita: sin neblina.
+  /// Arma el ambiente completo (cielo, efectos, neblina). Solo al cambiar
+  /// de modo o al meter la cámara al agua: lo que cambia con la hora y las
+  /// nubes lo ajusta [_tuneLook] cada cuadro sin rearmar nada (rearmarlo al
+  /// entrar y salir de una nube daba micro-tirones). Los efectos tampoco se
+  /// prenden y apagan con la hora: se bajan a cero (prender uno nuevo puede
+  /// pedir compilar un shader en pleno vuelo).
   void _setUpLook(ViewMode m) {
     final flying = m == ViewMode.flight;
-    final under = flying && _underwater;
-    final inCloud = flying ? _cloudFogLevel / 4 : 0.0;
     // Ojo: EnvironmentSettings también lleva el cielo. Si no se pasan,
     // asignarlo borra el skybox (fondo negro).
     scene.environmentSettings = EnvironmentSettings(
@@ -358,46 +956,128 @@ class WorldGame {
       skyEnvironment: scene.skyEnvironment,
       environmentTransform: scene.environmentTransform,
       toneMapping: ToneMappingMode.aces,
-      // Con el sol fuerte, más exposición quemaba el pasto a un verde
-      // blanquecino (el tonemapping desatura lo muy brillante).
-      exposure: 0.62,
-      // El cielo rellena menos que el sol: luz con contraste, no un velo
-      // gris parejo.
-      environmentIntensity: 0.6,
       colorGradingEnabled: true,
+      // Acuarela: colores vivos pero sin contraste duro (las sombras no se
+      // van a negro, todo se lee suave y luminoso).
       saturation: 1.2,
-      contrast: 1.12,
-      temperature: 0.05,
+      contrast: 1.08,
       bloomEnabled: true,
-      // Brillo suave y soñador (Ghibli).
-      bloomThreshold: 0.9,
-      bloomIntensity: 0.32,
-      bloomScatter: 0.75,
+      // Menos: mirando al sol el bloom y la neblina lavaban todo a blanco
+      // (el dueño: "te rompe las córneas").
+      bloomThreshold: 0.95,
+      bloomScatter: 0.8,
+      // Halo suave alrededor del sol (sin fantasmas marcados).
+      lensFlareEnabled: flying,
+      lensFlareGhostCount: 2,
+      lensFlareHaloIntensity: 0.35,
+      lensFlareChromaticAberration: 0.002,
+      // Rayos de sol en el aire (luz que entra entre colinas, el viajero y
+      // los árboles), dorados y suaves; fuera del agua.
+      godRaysEnabled: flying,
+      godRaysDensity: 0.35,
+      godRaysAnisotropy: 0.75,
+      godRaysStepCount: 16,
+      godRaysMaxDistance: 160,
       vignetteEnabled: true,
       vignetteIntensity: 0.2,
       fogEnabled: flying,
       fogMode: FogMode.exponential,
-      fogColor: under
-          ? vm.Vector3(0.03, 0.2, 0.26)
-          : inCloud > 0
-          ? (vm.Vector3(0.85, 0.88, 0.92) * (0.2 + 0.8 * _sky.daylight))
-          : _sky.skyHorizon,
-      // Casi sin neblina en el aire: solo un velo muy lejano para que el
-      // horizonte no corte. Dentro de una nube, apenas un velo blanco: lo
-      // demás (bolitas, huecos, luz) lo dibuja el pase de nubes.
-      fogDensity: under
-          ? 0.12
-          : inCloud > 0
-          ? 0.002 + 0.01 * inCloud
-          // Perspectiva aérea: lo lejano se pierde en azul (inmensidad).
-          : 0.0009,
+      fogSunInScatterExponent: 9,
+      fogMaxOpacity: 0.85,
       ambientOcclusionEnabled: flying,
       ambientOcclusionMethod: AmbientOcclusionMethod.groundTruth,
-      ambientOcclusionIntensity: 0.8,
+      // Suave: con más, las briznas finas se oscurecían contra el suelo
+      // (pasto oscuro sobre suelo claro, nada que ver con la referencia).
+      ambientOcclusionIntensity: 0.45,
       // Sin reflejos en espacio de pantalla: el agua es translúcida y ese
       // efecto solo ve lo opaco (el fondo), así que reflejaba corrido. El
       // agua usa su propio reflejo plano (ver OceanRenderer).
     );
+    _tuneLook(0);
+  }
+
+  /// Lo que cambia con la hora, las nubes y el agua: solo números, cada
+  /// cuadro (`lighting.md`, hora dorada).
+  void _tuneLook(double dt) {
+    final flying = mode.value == ViewMode.flight;
+    final rate = dt <= 0 ? 1.0 : math.min(1.0, dt * 5);
+    // La niebla de nube entra y sale suave (antes iba en 4 escalones).
+    _cloudFog += ((flying ? _cloudInside : 0.0) - _cloudFog) * rate;
+    final cloud = _smooth01(_cloudFog / 0.25);
+    // Bajo el agua, también en una transición corta (antes de golpe).
+    _underFog += ((flying && _underwater ? 1.0 : 0.0) - _underFog) * rate;
+    final under = _smooth01(_underFog);
+    // La hora dorada (sol bajo): aire tibio y brumoso como la referencia
+    // del dueño (un atardecer). Al mediodía queda el aspecto de siempre.
+    final golden = _sky.goldenHour;
+    final day = _sky.daylight;
+    final sunUp = _smooth01((day - 0.1) / 0.2) * (1 - under);
+
+    // Con el sol fuerte, más exposición quemaba el pasto a un verde
+    // blanquecino; más al atardecer: con el sol rasante quedaba oscuro.
+    // (Solo se asigna si cambió: no ensuciar el motor cada cuadro.)
+    final exposure = 0.72 + 0.3 * golden;
+    if (_differs(scene.exposure, exposure)) scene.exposure = exposure;
+    // El cielo rellena mucho menos que el sol: se nota de dónde viene la luz.
+    final env = 0.38 + 0.15 * golden;
+    if (_differs(scene.environmentIntensity, env)) {
+      scene.environmentIntensity = env;
+    }
+    final post = scene.postProcess;
+    // Tibio de día; dorado al atardecer.
+    final temperature = 0.05 + 0.12 * golden;
+    if (_differs(post.colorGrading.temperature, temperature)) {
+      post.colorGrading.temperature = temperature;
+    }
+    final bloom = 0.35 + 0.15 * golden;
+    if (_differs(post.bloom.intensity, bloom)) post.bloom.intensity = bloom;
+    final flare = 0.18 * sunUp;
+    if (_differs(post.bloom.lensFlare.intensity, flare)) {
+      post.bloom.lensFlare.intensity = flare;
+    }
+    final rays = scene.godRays;
+    final raysIntensity = (0.35 + 0.25 * golden) * sunUp;
+    if (_differs(rays.intensity, raysIntensity)) rays.intensity = raysIntensity;
+    if (rays.color.distanceTo(_sky.sunColor) > 1e-3) {
+      rays.color.setFrom(_sky.sunColor);
+    }
+
+    // Perspectiva aérea: de día verde-cian claro (capas de colinas que se
+    // pierden en turquesa); al atardecer azul lavanda (la referencia: lo
+    // cercano dorado, las montañas lejanas en azul).
+    final air = _sky.skyHorizon * 0.45 +
+        (vm.Vector3(0.5, 0.78, 0.55) * (1 - golden) +
+                vm.Vector3(0.6, 0.66, 0.9) * golden) *
+            (0.55 * day);
+    // Dentro de una nube, apenas un velo blanco: lo demás (bolitas, huecos,
+    // luz) lo dibuja el pase de nubes.
+    final white = vm.Vector3(0.85, 0.88, 0.92) * (0.2 + 0.8 * day);
+    final water = vm.Vector3(0.03, 0.2, 0.26);
+    final color = (air * (1 - cloud) + white * cloud) * (1 - under) +
+        water * under;
+    // Casi sin neblina en el aire: un velo lejano para que el horizonte no
+    // corte; más brumoso al atardecer.
+    final density = ((0.0007 + 0.0005 * golden) * (1 - cloud) +
+                (0.002 + 0.01 * _cloudFog) * cloud) *
+            (1 - under) +
+        0.12 * under;
+    final open = (1 - cloud) * (1 - under);
+    final fog = scene.fog;
+    if (fog.color.distanceTo(color) > 1e-3) fog.color.setFrom(color);
+    if (_differs(fog.density, density, 1e-6)) fog.density = density;
+    // Hacia el sol la neblina se enciende (aire dorado de contraluz).
+    final sky = 0.25 * open;
+    if (_differs(fog.skyColorInfluence, sky)) fog.skyColorInfluence = sky;
+    final scatter = (0.28 + 0.3 * golden) * open;
+    if (_differs(fog.sunInScatter, scatter)) fog.sunInScatter = scatter;
+  }
+
+  static bool _differs(double a, double b, [double eps = 1e-3]) =>
+      (a - b).abs() > eps;
+
+  static double _smooth01(double x) {
+    final t = x.clamp(0.0, 1.0);
+    return t * t * (3 - 2 * t);
   }
 
   void _setUpCameras(PlanetConfig config) {

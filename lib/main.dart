@@ -1,5 +1,36 @@
 import 'package:flutter/widgets.dart';
 
 import 'app/app.dart';
+import 'features/coop/presentation/coop_controller.dart';
+import 'features/world/presentation/world_game.dart';
 
-void main() => runApp(const AlasDelReinoApp());
+/// `--parcela`: abre directo la parcela de prueba de voxels
+/// (`docs/specs/micro_voxels.md` §7.1).
+/// `--prueba-vuelo`: el viajero vuela solo, rápido y bajo (para medir).
+/// `--hora N`: empieza a la hora N (0–24) donde aparece el viajero, para
+/// ver el atardecer sin esperar.
+/// `--sala-local`: el coop usa la sala local (dos copias en esta PC).
+/// `--jugador N`: otro nombre guardado, para la segunda copia.
+/// `--crear-sala` / `--unirse CÓDIGO`: entra al coop sin pasar por el
+/// inicio (para probar).
+void main(List<String> args) {
+  CoopController.forceLocal = args.contains('--sala-local');
+  final player = args.indexOf('--jugador');
+  if (player >= 0 && player + 1 < args.length) {
+    CoopController.profile = int.tryParse(args[player + 1]) ?? 1;
+  }
+  // Para probar sin tocar la pantalla de inicio.
+  CoopController.autoCreate = args.contains('--crear-sala');
+  final join = args.indexOf('--unirse');
+  if (join >= 0) {
+    CoopController.autoJoin =
+        join + 1 < args.length ? args[join + 1] : 'LOCAL';
+  }
+  WorldGame.autopilot = args.contains('--prueba-vuelo');
+  WorldGame.birdDemo = args.contains('--prueba-ave'); // TEMPORAL
+  final hour = args.indexOf('--hora');
+  if (hour >= 0 && hour + 1 < args.length) {
+    WorldGame.startHour = double.tryParse(args[hour + 1]);
+  }
+  runApp(AlasDelReinoApp(voxelLab: args.contains('--parcela')));
+}

@@ -50,7 +50,7 @@ class OceanRenderer {
         ..setVec4('wave_par$i', vm.Vector4(w.amplitude, w.omega, w.phase, 0));
     }
 
-    final m = buildOceanCap(radius: config.radius);
+    final m = buildOceanCap(radius: config.radius, rings: 220);
     final geometry = MeshGeometry.fromMeshData(
       MeshData.build(
         positions: m.positions,
@@ -65,6 +65,12 @@ class OceanRenderer {
         ..fillRange(0, m.positions.length ~/ 3, 1),
       components: 1,
     );
+    geometry.setCustomAttribute(
+      'seabed',
+      Float32List(m.positions.length ~/ 3)
+        ..fillRange(0, m.positions.length ~/ 3, 20),
+      components: 1,
+    );
     final mesh = Node(name: 'ocean-mesh', mesh: Mesh(geometry, material))
       ..shadowCastingMode = ShadowCastingMode.off
       ..layers = RenderLayers.ocean;
@@ -73,7 +79,7 @@ class OceanRenderer {
     // olas sobresalen del plano del espejo y, vistas desde abajo, salían
     // como manchas oscuras cortadas en escalones.
     final reflector = PlanarReflectorComponent(
-      resolutionScale: 0.5,
+      resolutionScale: 0.75,
       layerMask: kRenderLayerAll & ~RenderLayers.ocean & ~RenderLayers.clouds,
     );
     final root = Node(name: 'planet-ocean')
@@ -141,8 +147,16 @@ class OceanRenderer {
     double daylight = 1,
     vm.Vector3? cloudLit,
     vm.Vector3? cloudShade,
+    vm.Vector3? skyZenith,
+    vm.Vector3? skyHorizon,
   }) {
-    _material.parameters.setFloat('time', time);
+    if (skyZenith != null) _material.parameters.setVec3('sky_zenith', skyZenith);
+    if (skyHorizon != null) {
+      _material.parameters.setVec3('sky_horizon', skyHorizon);
+    }
+    _material.parameters
+      ..setFloat('time', time)
+      ..setVec3('camera_pos', camera);
     if (sunDirection != null) {
       _material.parameters.setVec3('sun_dir', sunDirection);
     }
@@ -175,12 +189,18 @@ class OceanRenderer {
     final config = _config;
     final positions = _positions;
     final storage = List<double>.of(frame.storage);
-    final swell = await Isolate.run(
-      () => oceanSwell(TerrainSampler(config), positions, storage),
-    );
+    final (swell, seabed) = await Isolate.run(() {
+      final sampler = TerrainSampler(config);
+      return (
+        oceanSwell(sampler, positions, storage),
+        oceanFloorDepth(sampler, positions, storage),
+      );
+    });
     _computing = false;
     if (_disposed) return;
-    _geometry.setCustomAttribute('swell', swell, components: 1);
+    _geometry
+      ..setCustomAttribute('swell', swell, components: 1)
+      ..setCustomAttribute('seabed', seabed, components: 1);
     _capFrame = frame;
     _capCenter = foot;
   }

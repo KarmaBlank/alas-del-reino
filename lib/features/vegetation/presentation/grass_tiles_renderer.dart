@@ -1,0 +1,251 @@
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+import 'package:flutter_scene/scene.dart';
+import 'package:vector_math/vector_math.dart' as vm;
+
+import '../../planet/domain/planet_config.dart';
+import '../../sky/domain/cloud_field.dart';
+import '../../sky/presentation/cel_style.dart';
+import '../../sky/presentation/cloud_shadow_params.dart';
+import '../data/grass_tile_mesh.dart';
+import '../data/grass_tile_data.dart';
+import '../data/grass_tile_manager.dart';
+
+/// Hierba v2 (`grass_v2.md`): una malla de tesela para todo el planeta,
+/// dibujada en tres anillos alrededor del viajero (completa, media y
+/// rala), cada uno un solo [InstancedMesh].
+///
+/// Al moverse solo cambia qué teselas hay en cada anillo (operaciones de
+/// O(1)); nada se arma ni se sube en el hilo principal. Las teselas nuevas
+/// entran por el borde lejano, donde sus briznas aún miden 0, y además
+/// crecen 0,6 s desde que aparecen: no hay forma de que algo salga de golpe.
+class GrassTilesRenderer {
+  GrassTilesRenderer._(this.config, this._material, this._manager, this._rings);
+
+  static Future<GrassTilesRenderer> create(PlanetConfig config) async {
+    final material = await loadFmatMaterial('assets/materials/grass_tiles.fmat');
+    material.parameters
+      ..setVec3('wind', CloudField.wind)
+      ..setFloat('ground_radius', config.radius)
+      ..setFloat('far_end', grassTileRings.far - 1.5);
+    final quadSize =
+        config.radius * (math.pi / 2) / (1 << config.maxLevel) /
+            config.patchResolution;
+    final manager = await GrassTileManager.start(config);
+    final r = GrassTilesRenderer._(
+      config,
+      material,
+      manager,
+      [
+        for (final rank in [1.0, 0.45, 0.2])
+          _Ring(_geometry(buildGrassTileMesh(quadSize: quadSize, maxRank: rank)),
+              material),
+      ],
+    );
+    for (final ring in r._rings) {
+      r.root.add(Node(name: 'grass-ring')
+        ..addComponent(InstancedMeshComponent(ring.mesh))
+        ..shadowCastingMode = ShadowCastingMode.off);
+    }
+    return r;
+  }
+
+  static MeshGeometry _geometry(GrassTileMesh m) => MeshGeometry.fromArrays(
+        positions: m.positions,
+        normals: m.normals,
+        texCoords: m.uvs,
+        texCoords1: m.uvs1,
+        tangents: m.tangents,
+        colors: m.colors,
+        indices: m.indices,
+        // En unidades de la tesela (x, z: cuadros; y: u). Con margen para
+        // lo que el shader mueve (alturas del suelo, inclinación, viento,
+        // empujón): si la caja es justa, al girar se recortan teselas en el
+        // borde de la vista.
+        bounds: vm.Aabb3.minMax(vm.Vector3(-1, -1.5, -1), vm.Vector3(3, 2, 3)),
+        retainCpuData: false,
+      );
+
+  final PlanetConfig config;
+  final PreprocessedMaterial _material;
+  final GrassTileManager _manager;
+  final List<_Ring> _rings;
+  final Node root = Node(name: 'grass-v2');
+
+  /// Dónde está cada tesela que se dibuja (anillo y casilla) y sus datos.
+  final Map<int, ({int ring, int slot})> _placed = {};
+  final Map<int, Float32List> _data = {};
+
+  vm.Vector3? _lastCheck;
+  double _sinceCheck = 1;
+  /// Reloj del crecimiento (solo avanza; la hora del mundo puede saltar).
+  double _grow = 0;
+  bool _on = true;
+
+  // TEMPORAL: para el registro del vuelo de prueba.
+  double _worstApply = 0;
+  String get debugStats {
+    final s = 'v2=${_rings.map((r) => r.ids.length).join('/')} '
+        'aplicar=${_worstApply.toStringAsFixed(2)}';
+    _worstApply = 0;
+    return s;
+  }
+
+  /// Arma la hierba alrededor de [player] antes de mostrar el mundo (ya
+  /// crecida).
+  Future<void> load(vm.Vector3 player) async {
+    _apply(await _manager.check(player, on: true), born: _grow - 10);
+  }
+
+  void applyCel() => CelStyle.applyTo(_material);
+
+  void dispose() => _manager.dispose();
+
+  void setClouds(CloudField field) => setCloudShadowParams(_material, field);
+
+  void update({
+    required vm.Vector3 camera,
+    required vm.Vector3 player,
+    required double time,
+    required double wing,
+    required double above,
+    required vm.Vector3 fillColor,
+    required vm.Vector3 sunDirection,
+    vm.Vector3? sunColor,
+    required vm.Vector3 bounceColor,
+    required List<vm.Vector4> trail,
+    required double dt,
+  }) {
+    _grow += dt;
+    // Volando alto se desvanece (shader) y solo después, con margen, se
+    // quitan las teselas; al bajar se ponen antes de verse.
+    if (above > 42) _on = false;
+    if (above < 38) _on = true;
+    final reach = 1 - _smooth(22, 36, above);
+
+    var touch = wing > 0 ? 1.9 : 0.5;
+    for (final t in trail) {
+      if (t.w <= 0) continue;
+      final d = vm.Vector3(t.x, t.y, t.z).distanceTo(player) + 0.5;
+      if (d > touch) touch = d;
+    }
+    final p = _material.parameters
+      ..setFloat('time', time)
+      ..setFloat('grow_clock', _grow)
+      ..setVec3('camera', camera)
+      ..setVec3('player', player)
+      ..setFloat('wing', wing)
+      ..setFloat('reach', reach)
+      ..setVec3('fill_color', fillColor)
+      ..setVec3('sun_dir', sunDirection)
+      ..setVec3('sun_color', sunColor ?? vm.Vector3(1, 0.9, 0.72))
+      ..setVec3('bounce_color', bounceColor)
+      ..setVec4('interact', vm.Vector4(player.x, player.y, player.z, touch));
+    for (var i = 0; i < trail.length && i < 8; i++) {
+      p.setVec4('trail$i', trail[i]);
+    }
+
+    // La cuenta la lleva el hilo de la hierba; aquí solo se le avisa dónde
+    // está el viajero (una revisión a la vez).
+    _sinceCheck += dt;
+    if (_manager.busy) return;
+    final moved = _lastCheck == null || _lastCheck!.distanceTo(player) > 0.3;
+    if (!moved && _sinceCheck < 0.5) return;
+    if (_sinceCheck < 0.05) return;
+    _sinceCheck = 0;
+    _lastCheck = player.clone();
+    _manager.check(player, on: _on).then((c) => _apply(c, born: _grow));
+  }
+
+  /// Aplica lo que cambió: unas decenas de operaciones de O(1).
+  void _apply(GrassTileChanges c, {required double born}) {
+    final sw = Stopwatch()..start();
+    for (final id in c.removed) {
+      _remove(id);
+    }
+    var next = 0;
+    for (var k = 0; k < c.added.length; k++) {
+      final id = c.added[k];
+      final Float32List data;
+      if (c.fresh[k] == 1) {
+        data = Float32List.sublistView(
+          c.data,
+          next * grassTileFloats,
+          (next + 1) * grassTileFloats,
+        );
+        next++;
+        // Crece desde que aparece (0,6 s, en el shader).
+        data[27] = born;
+        _data[id] = data;
+      } else {
+        data = _data[id]!;
+      }
+      final slot = _rings[c.rings[k]].add(id, data);
+      _placed[id] = (ring: c.rings[k], slot: slot);
+    }
+    for (final id in c.removed) {
+      if (!_placed.containsKey(id)) _data.remove(id);
+    }
+    final ms = sw.elapsedMicroseconds / 1000;
+    if (ms > _worstApply) _worstApply = ms;
+  }
+
+  void _remove(int id) {
+    final at = _placed.remove(id);
+    if (at == null) return;
+    final moved = _rings[at.ring].removeAt(at.slot, _data);
+    if (moved != null) _placed[moved] = (ring: at.ring, slot: at.slot);
+  }
+
+  static double _smooth(double e0, double e1, double x) {
+    final t = ((x - e0) / (e1 - e0)).clamp(0.0, 1.0);
+    return t * t * (3 - 2 * t);
+  }
+}
+
+/// Un anillo: un [InstancedMesh] y qué tesela hay en cada casilla.
+class _Ring {
+  _Ring(MeshGeometry geometry, Material material)
+      : mesh = InstancedMesh(
+          geometry: geometry,
+          material: material,
+          cullInstances: true,
+        );
+
+  final InstancedMesh mesh;
+  final List<int> ids = [];
+
+  int add(int id, Float32List data) {
+    mesh.addInstance(
+      vm.Matrix4.fromFloat32List(Float32List.sublistView(data, 0, 16)),
+      color: vm.Vector4(data[28], data[29], data[30], 1),
+    );
+    final slot = mesh.instanceCount - 1;
+    mesh.setInstanceAttributes(slot, Float32List.sublistView(data, 16, 28));
+    ids.add(id);
+    return slot;
+  }
+
+  /// Quita la casilla [slot] pasando la última a su lugar (O(1)). Devuelve
+  /// la tesela que se movió a [slot], si hubo.
+  int? removeAt(int slot, Map<int, Float32List> data) {
+    final last = ids.length - 1;
+    int? moved;
+    if (slot != last) {
+      moved = ids[last];
+      final d = data[moved]!;
+      mesh
+        ..setInstanceTransform(
+          slot,
+          vm.Matrix4.fromFloat32List(Float32List.sublistView(d, 0, 16)),
+        )
+        ..setInstanceColor(slot, vm.Vector4(d[28], d[29], d[30], 1))
+        ..setInstanceAttributes(slot, Float32List.sublistView(d, 16, 28));
+      ids[slot] = moved;
+    }
+    mesh.removeInstanceAt(last);
+    ids.removeLast();
+    return moved;
+  }
+}

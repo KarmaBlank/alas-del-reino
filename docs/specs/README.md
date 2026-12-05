@@ -8,12 +8,18 @@ Cada sistema se describe aquí **antes** de programarse (ver `CLAUDE.md`).
 | [flight.md](flight.md) | Caminar, planear, aletear, progresión de alas, corrientes | Aprobado (implementado) |
 | [water.md](water.md) | Mar, lagos, olas, reflejos, bucear | Aprobado (implementado) |
 | [terrain_voxels.md](terrain_voxels.md) | Terreno de voxels facetado, cuevas | Aprobado |
-| [camera.md](camera.md) | Cámara de vuelo con mouse | Aprobado |
+| [micro_voxels.md](micro_voxels.md) | Voxels chiquititos, arena y agua con física | En pausa (parcela de prueba hecha) |
+| [camera.md](camera.md) | Cámara de vuelo con mouse | Aprobado (implementado) |
 | [clouds.md](clouds.md) | Nubes volumétricas atravesables | Aprobado |
 | [lighting.md](lighting.md) | Luz dinámica, sombras de nubes y hojas | Aprobado |
 | [grass.md](grass.md) | Hierba que reacciona al viento y al jugador | Aprobado |
+| [grass_v2.md](grass_v2.md) | Hierba v2: teselas instanciadas (sin tirones ni parpadeo) | Aprobado (prototipo en curso) |
+| [scenery.md](scenery.md) | Rocas y árboles (escenografía) | Aprobado (implementado) |
 | [worldgen.md](worldgen.md) | Generador de mundo multi-ruido (cordilleras, valles, ríos, cuevas) | Aprobado (superficie implementada) |
 | [audio.md](audio.md) | Sonido ambiental (olas, viento, agua, vegetación) | Aprobado |
+| [mount.md](mount.md) | Primera/tercera persona, caminar, ave montura, caída libre | Aprobado |
+| [coop.md](coop.md) | Coop por internet (WebRTC + Firestore para presentarse) | Aprobado |
+| [distribution.md](distribution.md) | Instalador, actualizaciones y notas del parche | Aprobado |
 
 ## Presupuesto de rendimiento (60 FPS = 16,6 ms por cuadro)
 

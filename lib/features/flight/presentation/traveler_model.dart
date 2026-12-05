@@ -1,0 +1,288 @@
+import 'dart:math' as math;
+
+import 'package:flutter_scene/scene.dart';
+import 'package:vector_math/vector_math.dart' as vm;
+
+import '../../mount/presentation/wing_spring.dart';
+import '../domain/flight_state.dart';
+
+/// El viajero: una persona con piernas, brazos y coleta, armada con
+/// primitivas (`mount.md` §13.1). Mide ~0,28 u. No tiene alas.
+///
+/// Toda la animación es procedural, desde el estado de la física:
+/// caminar y correr (zancada según la rapidez), salto (rodillas
+/// recogidas), caída libre como paracaidista, picada con los brazos que el
+/// aire lleva hacia atrás (resorte ∝ v²), agachado sobre el ave, voltereta,
+/// nadar y bucear. La coleta es un resorte que el viento empuja.
+///
+/// Convención: +Z hacia donde mira el pecho, +Y hacia la cabeza.
+class TravelerModel {
+  TravelerModel() {
+    PhysicallyBasedMaterial mat(double r, double g, double b) =>
+        PhysicallyBasedMaterial()
+          ..baseColorFactor = vm.Vector4(r, g, b, 1)
+          ..emissiveFactor = vm.Vector4(r * 0.12, g * 0.12, b * 0.12, 1)
+          ..roughnessFactor = 0.85;
+    final skin = mat(0.96, 0.78, 0.62);
+    final hair = mat(0.42, 0.22, 0.12);
+    final tunic = mat(0.16, 0.3, 0.58);
+    final pants = mat(0.26, 0.24, 0.32);
+    final boots = mat(0.36, 0.22, 0.12);
+    final scarf = mat(0.86, 0.3, 0.22);
+
+    Mesh capsule(double r, double h, Material m) =>
+        Mesh(CapsuleGeometry(radius: r, height: h, radialSegments: 8, capRings: 3), m);
+    Mesh sphere(double r, Material m) =>
+        Mesh(SphereGeometry(radius: r, segments: 10, rings: 7), m);
+    Mesh box(double x, double y, double z, Material m) =>
+        Mesh(CuboidGeometry(vm.Vector3(x, y, z)), m);
+
+    // Tronco: pelvis, pecho, bufanda.
+    _torso = Node(name: 'torso')
+      ..add(Node(mesh: box(0.062, 0.03, 0.04, pants))
+        ..position = vm.Vector3(0, -0.004, 0))
+      ..add(Node(mesh: capsule(0.03, 0.04, tunic))
+        ..position = vm.Vector3(0, 0.045, 0)
+        ..scale = vm.Vector3(1.1, 1, 0.8))
+      ..add(Node(mesh: Mesh(
+            TorusGeometry(radius: 0.022, tubeRadius: 0.008, radialSegments: 6, tubularSegments: 10),
+            scarf,
+          ))
+        ..position = vm.Vector3(0, 0.086, 0)
+        ..rotation = vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0), math.pi / 2));
+
+    // Cabeza, pelo y coleta.
+    _head = Node(name: 'head')..position = vm.Vector3(0, 0.098, 0);
+    _head
+      ..add(Node(mesh: sphere(0.03, skin))..position = vm.Vector3(0, 0.024, 0))
+      ..add(Node(mesh: sphere(0.032, hair))
+        ..position = vm.Vector3(0, 0.03, -0.006)
+        ..scale = vm.Vector3(1, 0.92, 1));
+    Node? parent = _head;
+    var at = vm.Vector3(0, 0.045, -0.028);
+    for (var k = 0; k < 3; k++) {
+      final seg = Node(name: 'tail$k')..position = at;
+      seg.add(Node(mesh: capsule(0.011 - k * 0.002, 0.02, hair))
+        ..position = vm.Vector3(0, -0.016, 0));
+      parent!.add(seg);
+      _ponytail.add(seg);
+      parent = seg;
+      at = vm.Vector3(0, -0.032, 0);
+    }
+    _torso.add(_head);
+
+    // Brazos y piernas: hombro/codo, cadera/rodilla.
+    for (final side in [-1.0, 1.0]) {
+      final shoulder = Node()..position = vm.Vector3(side * 0.04, 0.072, 0);
+      shoulder.add(Node(mesh: capsule(0.011, 0.026, tunic))
+        ..position = vm.Vector3(0, -0.022, 0));
+      final elbow = Node()..position = vm.Vector3(0, -0.044, 0);
+      elbow
+        ..add(Node(mesh: capsule(0.0095, 0.026, skin))
+          ..position = vm.Vector3(0, -0.02, 0))
+        ..add(Node(mesh: sphere(0.011, skin))..position = vm.Vector3(0, -0.044, 0));
+      shoulder.add(elbow);
+      _torso.add(shoulder);
+      _shoulders.add(shoulder);
+      _elbows.add(elbow);
+
+      final hip = Node()..position = vm.Vector3(side * 0.019, -0.012, 0);
+      hip.add(Node(mesh: capsule(0.014, 0.03, pants))
+        ..position = vm.Vector3(0, -0.027, 0));
+      final knee = Node()..position = vm.Vector3(0, -0.054, 0);
+      knee
+        ..add(Node(mesh: capsule(0.012, 0.03, boots))
+          ..position = vm.Vector3(0, -0.026, 0))
+        ..add(Node(mesh: box(0.024, 0.012, 0.04, boots))
+          ..position = vm.Vector3(0, -0.054, 0.009));
+      hip.add(knee);
+      _torso.add(hip);
+      _hips.add(hip);
+      _knees.add(knee);
+    }
+
+    root = Node(name: 'traveler')..add(_torso);
+  }
+
+  late final Node root;
+  late final Node _torso, _head;
+  final List<Node> _ponytail = [];
+  final List<Node> _shoulders = [], _elbows = [], _hips = [], _knees = [];
+
+  double _clock = 0;
+
+  /// Cuánto lleva el aire los brazos hacia atrás en picada.
+  final WingSpring _sweep = WingSpring(stiffness: 45, damping: 0.5);
+
+  /// Mezcla de cada pose (0..1), suavizadas.
+  double _fall = 0, _ride = 0, _swim = 0, _under = 0, _tuck = 0;
+  double _fallTime = 0;
+
+  /// La coleta: ángulo hacia atrás (resorte) y vaivén.
+  final WingSpring _hair = WingSpring(stiffness: 30, damping: 0.35);
+
+  static final _x = vm.Vector3(1, 0, 0);
+  static final _z = vm.Vector3(0, 0, 1);
+
+  /// [riding]: va sobre el ave (agachado). [birdSpeed]: para inclinarse.
+  void update(
+    FlightState s,
+    double dt, {
+    bool riding = false,
+    double birdSpeed = 0,
+  }) {
+    _clock += dt;
+    final falling = s.isFalling && !riding;
+    _fallTime = falling ? _fallTime + dt : 0;
+    double ease(double cur, double target, double rate) =>
+        cur + (target - cur) * (1 - math.exp(-rate * dt));
+    // Un salto corto no es caída libre: la pose de paracaidista entra si
+    // la caída dura.
+    final skydiving = falling && (_fallTime > 0.45 || -s.climb > 6);
+    _fall = ease(_fall, skydiving ? 1 : 0, 6);
+    _ride = ease(_ride, riding ? 1 : 0, 10);
+    _swim = ease(_swim, s.isGrounded && s.inWater && !riding ? 1 : 0, 6);
+    _under = ease(_under, s.isDiving ? 1 : 0, 6);
+    _tuck = ease(_tuck, (s.tumble > 0 || (falling && !skydiving)) ? 1 : 0, 12);
+
+    // Picada: la presión (∝ v²) y qué tan de cabeza va llevan los brazos
+    // hacia atrás.
+    final v2 = s.speed * s.speed + s.climb * s.climb;
+    final pressure = (v2 / (24 * 24)).clamp(0.0, 1.0);
+    final headDown = (-s.pitchAngle / 1.3).clamp(0.0, 1.0);
+    _sweep.step(falling ? pressure * (0.2 + 0.8 * headDown) : 0, dt);
+    final sweep = _sweep.value.clamp(0.0, 1.2);
+    final brake = falling && s.pitchAngle > 0.05 ? 1.0 : 0.0;
+
+    // ── Postura del cuerpo: inclinación β hacia adelante ──────────────
+    final speed01 = (s.speed.abs() / 4.2).clamp(0.0, 1.0);
+    var lean = 0.06 + 0.16 * speed01 * (1 - _fall);
+    lean += _fall * (math.pi / 2 + 1.15 * headDown);
+    lean += _ride * (0.75 + 0.25 * (birdSpeed / 20).clamp(0.0, 1.0));
+    lean += _under * (math.pi / 2 - s.pitchAngle);
+    lean += _swim * 1.1;
+    if (s.tumble > 0) lean += (1 - s.tumble / 0.9) * 2 * math.pi;
+    _place(s, riding ? s.pitchAngle - lean : -lean, riding);
+
+    // ── Extremidades ───────────────────────────────────────────────────
+    // Caminar/correr: zancada desde la fase de pasos de la física.
+    final ground = (1 - _fall) * (1 - _ride) * (1 - _swim) * (1 - _under);
+    final phase = s.wingPhase;
+    final stride = 0.75 * speed01 * ground * (s.isGrounded ? 1 : 0);
+    final run = ((s.speed.abs() - 2.2) / 2).clamp(0.0, 1.0);
+    final breath = math.sin(_clock * 2.2) * 0.04 * (1 - speed01);
+
+    for (var i = 0; i < 2; i++) {
+      final side = i == 0 ? -1.0 : 1.0;
+      final opp = i == 0 ? 1.0 : -1.0; // pierna izquierda adelante = brazo derecho
+      final sin = math.sin(phase) * opp;
+
+      // Brazos: (abrir hacia el costado, balanceo adelante(−)/atrás(+),
+      // codo hacia la cabeza, codo hacia adelante).
+      var abduct = 0.12 + breath;
+      var swing = -sin * stride * 0.9;
+      var elbowUp = 0.0;
+      var elbowFwd = 0.25 + 0.9 * run * ground;
+      // Paracaidista: brazos abiertos y doblados hacia la cabeza…
+      final sky = _fall * (1 - sweep.clamp(0.0, 1.0));
+      abduct = _mix(abduct, 1.35 + 0.25 * brake, sky);
+      swing = _mix(swing, -0.15, sky);
+      elbowUp = _mix(elbowUp, 1.1 - 0.4 * brake, sky);
+      elbowFwd = _mix(elbowFwd, 0.0, sky);
+      // …y en picada el aire los lleva atrás, pegados al cuerpo.
+      final back = _fall * sweep.clamp(0.0, 1.0);
+      abduct = _mix(abduct, 0.18, back);
+      swing = _mix(swing, 0.35, back);
+      elbowUp = _mix(elbowUp, 0.0, back);
+      elbowFwd = _mix(elbowFwd, 0.0, back);
+      // Agachado en el ave: manos en las plumas, adelante.
+      abduct = _mix(abduct, 0.35, _ride);
+      swing = _mix(swing, -1.1, _ride);
+      elbowFwd = _mix(elbowFwd, 0.9, _ride);
+      // Nadando: brazada de pecho; buceando: brazos adelante.
+      final stroke = math.sin(_clock * 4 + (i == 0 ? 0 : 0));
+      abduct = _mix(abduct, 0.6 + 0.5 * stroke, _swim);
+      swing = _mix(swing, -1.6, _swim);
+      abduct = _mix(abduct, 0.2, _under);
+      swing = _mix(swing, -2.9, _under);
+      // Bolita (voltereta, salto corto): brazos abrazando las rodillas.
+      swing = _mix(swing, -1.3, _tuck * (1 - _fall));
+      elbowFwd = _mix(elbowFwd, 1.4, _tuck * (1 - _fall));
+
+      _shoulders[i].rotation = vm.Quaternion.axisAngle(_z, side * abduct) *
+          vm.Quaternion.axisAngle(_x, swing);
+      _elbows[i].rotation = vm.Quaternion.axisAngle(_z, side * elbowUp) *
+          vm.Quaternion.axisAngle(_x, -elbowFwd);
+
+      // Piernas: (abrir, adelante(−)/atrás(+), rodilla).
+      var spread = 0.03;
+      var legSwing = sin * stride;
+      var knee = (0.1 + 0.9 * math.max(0.0, math.cos(phase) * opp)) *
+          stride *
+          1.4;
+      spread = _mix(spread, 0.38 + 0.2 * brake, _fall * (1 - sweep * 0.8));
+      knee = _mix(knee, 1.2, _fall * (1 - sweep * 0.8));
+      legSwing = _mix(legSwing, 0.1, _fall);
+      // Agachado sobre el lomo: muslos adelante, a horcajadas.
+      spread = _mix(spread, 0.45, _ride);
+      legSwing = _mix(legSwing, -1.5, _ride);
+      knee = _mix(knee, 2.2, _ride);
+      // Nadar: patada; bucear: piernas juntas ondulando.
+      legSwing = _mix(legSwing, 0.3 * math.sin(_clock * 4 + i * math.pi), _swim);
+      legSwing = _mix(legSwing, 0.15 * math.sin(_clock * 6 + i * math.pi), _under);
+      // Bolita.
+      legSwing = _mix(legSwing, -1.7, _tuck * (1 - _fall));
+      knee = _mix(knee, 2.3, _tuck * (1 - _fall));
+
+      _hips[i].rotation = vm.Quaternion.axisAngle(_z, side * spread) *
+          vm.Quaternion.axisAngle(_x, legSwing);
+      _knees[i].rotation = vm.Quaternion.axisAngle(_x, knee);
+    }
+
+    // Cabeza: en caída mira hacia adelante (arqueada); montado, al frente.
+    _head.rotation = vm.Quaternion.axisAngle(
+      _x,
+      -0.9 * _fall * (1 - headDown) - 0.5 * _ride - 0.9 * _under,
+    );
+
+    // Coleta: el aire la lleva hacia atrás según la rapidez, y ondea.
+    final wind = math.sqrt(v2) + (riding ? birdSpeed : 0);
+    final wind01 = (wind / 16).clamp(0.0, 1.0);
+    _hair.step(0.2 + 1.3 * wind01, dt);
+    for (var k = 0; k < _ponytail.length; k++) {
+      final wave = math.sin(_clock * (6 + 10 * wind01) - k * 0.9) *
+          (0.08 + 0.25 * wind01);
+      _ponytail[k].rotation = vm.Quaternion.axisAngle(
+            _x,
+            k == 0 ? -_hair.value : -0.15 * wind01,
+          ) *
+          vm.Quaternion.axisAngle(_z, wave);
+    }
+  }
+
+  void _place(FlightState s, double pitch, bool riding) {
+    final up = s.up;
+    final right = s.right;
+    final cp = math.cos(pitch), sp = math.sin(pitch);
+    // "Adelante" del pecho y "arriba" de la cabeza tras inclinarse.
+    final fwd = s.forward * cp + up * sp;
+    final pitchedUp = up * cp - s.forward * sp;
+    final bank = riding ? s.bank : s.bank * 0.5;
+    final cb = math.cos(bank), sb = math.sin(bank);
+    final r = right * cb - pitchedUp * sb;
+    final u = pitchedUp * cb + right * sb;
+    // Al caminar, un leve rebote de pasos; agachado, más abajo.
+    final bob = s.isGrounded && !riding
+        ? math.sin(s.wingPhase * 2).abs() * 0.008 * (s.speed.abs() / 4.2).clamp(0.0, 1.0)
+        : 0.0;
+    final p = s.position + up * (bob - 0.035 * _ride);
+    root.localTransform = vm.Matrix4(
+      r.x, r.y, r.z, 0, //
+      u.x, u.y, u.z, 0,
+      fwd.x, fwd.y, fwd.z, 0,
+      p.x, p.y, p.z, 1,
+    );
+  }
+
+  static double _mix(double a, double b, double t) => a + (b - a) * t;
+}

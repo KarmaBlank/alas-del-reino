@@ -58,11 +58,12 @@ lo lejos.
 - **Cielo** (`SkyRig`): paletas de día, dorado y noche mezcladas por la
   altura del sol; el cielo se rota para que su "arriba" sea el tuyo. De
   noche alumbra la luna (del lado contrario, 0,45, sin sombras).
-- **Sol**: intensidad 4,6 de día; sombras a 220 u, 4 cascadas, mapa de
-  2048. El cielo rellena con intensidad 0,6 (si no, la luz queda plana).
+- **Sol**: intensidad 5,8 de día; sombras a 220 u, 4 cascadas, mapa de
+  2048. El cielo rellena con intensidad 0,38: se nota de dónde viene
+  la luz (con 0,6 todo se veía plano, como con cielo gris).
 - **Imagen**: ACES, exposición 0,62 (más alta quemaba el pasto a un verde
   blanquecino), saturación 1,2, contraste 1,12, bloom suave, viñeta.
-- **Neblina**: poca en el aire (0,0009, color del horizonte: lo
+- **Neblina**: poca en el aire (0,00045, color del horizonte: lo
   lejano se pierde en azul). Dentro de una nube, un velo blanco suave.
 - **Carácter del estilo**:
   - Sombras de color: en el terreno, el lado sin sol se rellena con el
@@ -70,9 +71,238 @@ lo lejos.
   - Borde de luz en los contornos (fresnel⁴, color del horizonte, más
     fuerte del lado del sol).
   - Sol dorado aun a mediodía; bloom suave (umbral 0,9, 0,32).
-  - Perspectiva aérea: neblina azul 0,0009 (a 1000 u, ~60 %).
+  - Perspectiva aérea: neblina azul 0,00045 (a 1000 u, ~36 %).
   - Color "pintado": el grano del terreno mueve el tono entre cálido y
     frío, no solo el brillo.
 - **Terreno**: material facetado con brillo especular 0,15 (pasto y roca
   casi no brillan; con más, de canto reflejaba el cielo como un velo).
 
+## Sombras de las nubes (2026-12-03)
+
+El terreno y la hierba siguen el rayo hacia el sol hasta el medio de la
+capa de nubes y miran la mancha de nube con el mismo ruido que el cielo
+(`CloudShadow`, como el reflejo del agua): debajo, la luz del sol baja y
+el color se oscurece a la mitad y se rellena de azul. Corren con el viento,
+así se ven pasar por el suelo. Con el sol bajo se suavizan.
+
+## Luz global de dos hemisferios (2026-12-03)
+
+El relleno del terreno y la hierba ya no es un azul parejo: lo que mira
+hacia arriba recibe el cielo (azul) y lo que mira de lado o hacia abajo,
+la luz rebotada del suelo soleado (verde-ocre teñido del color del sol,
+`bounce_color`). Es más fuerte donde no da el sol, sin apagarse del todo
+al sol. Las sombras de las nubes se van apagando en las cimas que entran
+en la capa (antes se cortaban de golpe a ~98 u y se veía una línea en las
+montañas).
+
+## Hacia la referencia del dueño (2026-12-03)
+
+Referencia: una pradera de fantasía soleada (estilo propio, no copia).
+- **Rayos de sol** del motor (god rays): intensidad 0,55, densidad 0,35,
+  16 pasos hasta 160 u, del color del sol; solo de día y fuera del agua.
+- **Resplandor**: bloom desde 0,8 con intensidad 0,42 (lo claro se derrama
+  un poco, sobre todo hacia el sol).
+- **Neblina verde-azulada**: el color de la perspectiva aérea mezcla el
+  horizonte (70 %) con turquesa claro, para que las capas de montañas se
+  pierdan en verde-azul como en la referencia.
+- **Rendimiento**: el HUD muestra también el peor cuadro de cada medio
+  segundo (el promedio de FPS escondía tirones).
+
+## Cohesión acuarela (2026-12-03)
+
+El dueño pidió que todo (nubes, terreno, rocas, hierba) se vea del mismo
+cuadro, "como acuarela".
+- **Sombras claras**: el relleno del terreno y la escenografía es
+  `albedo · (ambiente · (0,5 − 0,34·sol) + 0,12·(1 − sol))`: la sombra
+  conserva el color propio (una roca en sombra es gris azulada, no negra).
+- **Terreno** con `facet` 0,75: se notan los triángulos pero sin aristas
+  duras; rocas y árboles con 0,3 (redondeados).
+- **Color**: saturación 1,14, contraste 1,02 (más suave que antes).
+- **Nubes**: ver `clouds.md` §10.
+- Segunda pasada hacia la referencia: sol más dorado (1; 0,9; 0,72),
+  saturación 1,2, contraste 1,08, bloom 0,5; relleno de sombra
+  `ambiente · (0,46 − 0,32·sol) + 0,08·(1 − sol)`. Prado más cálido
+  (0,17; 0,42; 0,04) y pastizal (0,3; 0,42; 0,07).
+
+## Tercera pasada: la imagen de referencia (2026-12-03)
+
+- **Cielo** turquesa: cenit (0,03; 0,24; 0,58), horizonte cian claro
+  (0,4; 0,7; 0,8). Disco del sol más ancho (nitidez 260) para un sol
+  grande y deslumbrante.
+- **Hora de inicio** 7,4 (sol bajo, ~20°) y el viajero aparece mirando
+  **hacia el sol y a un lado**: contraluz, el sol entra en cuadro arriba.
+- **Neblina** verde-cian (`horizonte·0,45 + (0,5; 0,78; 0,55)·0,55`),
+  densidad 0,0007, con **resplandor hacia el sol** del motor
+  (`fogSunInScatter` 0,55, exponente 5) y algo del color del cielo
+  (0,25). Opacidad máxima 0,94.
+- **Destello**: halo suave del motor (`lensFlare` 0,18, 2 fantasmas).
+- Exposición 0,72, bloom desde 0,75 con 0,6. Oclusión ambiental 0,45
+  (con más, las briznas se oscurecían contra el suelo).
+
+## Menos deslumbre hacia el sol (2026-12-03)
+
+Mirando al sol la pantalla quedaba casi blanca. Ahora: neblina hacia el
+sol 0,28 (antes 0,55) y más concentrada (exponente 9), opacidad máxima
+de la neblina 0,85, bloom desde 0,95 con intensidad 0,35, rayos 0,35,
+halo 0,35; disco del sol más chico (nitidez 600) y menos intenso en el
+cielo (4,5; 3,9; 3,0).
+
+## Prado dorado de la referencia: la hora dorada (2026-12-04)
+
+El dueño mandó una referencia (prado dorado, estilo BotW) y aclaró que es
+un **atardecer**: lo dorado viene de la luz del sol bajo, **no** se cambia
+el color del suelo. El ambiente depende de `goldenHour` (`SkyRig`: 1 con
+el sol en el horizonte, 0 con el sol alto o de noche; `golden·daylight`).
+Al mediodía queda como antes. Con `g = goldenHour`:
+- Temperatura de color `0,05 + 0,12·g`.
+- Exposición `0,72 + 0,3·g` y luz del cielo `0,38 + 0,15·g`: con el sol
+  rasante, el prado quedaba oscuro.
+- Relleno del cielo entibiado (`cielo·(1 − 0,45·g) + (0,95; 0,68; 0,45)·0,45·g`)
+  y rebote del suelo `×(1 + 0,9·g)`: las sombras doradas y luminosas, no
+  azules.
+- Neblina: de día verde-cian (`(0,5; 0,78; 0,55)`); al atardecer azul
+  lavanda (`(0,6; 0,66; 0,9)`): lo cercano dorado, lo lejano azul.
+  Densidad `0,0007 + 0,0005·g`, resplandor hacia el sol `0,28 + 0,3·g`.
+- Bloom `0,35 + 0,15·g`, rayos de sol `0,35 + 0,25·g`.
+
+Para probar: tecla **T** adelanta 1 hora; `--hora N` empieza a la hora N
+donde aparece el viajero (ahí son las 7:30 al empezar, mediodía a las 12
+y se pone el sol a las ~18:05). La hora dorada va de ~16:30 a la puesta.
+
+## Cel shading (2026-12-04)
+
+El dueño pidió llevar el estilo de la referencia (BotW) al juego. El
+terreno, las rocas, los árboles y el pasto reemplazan la luz del sol del
+motor con el hook `Light()` de sus `.fmat`:
+- **Dos tonos**: lleno al sol, `cel_mid` cerca del borde, nada del otro
+  lado (ahí queda solo el relleno del cielo y el rebote). La sombra
+  proyectada también entra con borde limpio. Sin brillo especular.
+- En el pasto el borde es el doble de suave (manto pintado).
+- **Sombra con color propio** (hook `Composite()`): lo que no recibe sol
+  (lado oscuro y sombra proyectada) se tiñe de `cel_shadow`, frío, como
+  en Wind Waker / BotW. Cuánto sol recibe se lee de la luz directa contra
+  el máximo posible.
+- **Terreno**: las bandas usan la normal mezclada al 85 % con el "arriba"
+  del suelo. Con la normal de cada faceta salían parches de triángulos
+  claros y oscuros (el dueño: "sombras medio raras").
+- **Sombra proyectada** con borde algo suave (`smoothstep(0,1; 0,9)`).
+  Con corte duro se veían los píxeles del mapa de sombras, en escalera.
+- Ajustes en vivo en el panel (Esc suelta el mouse), `CelStyle`:
+  - **Intensidad** (`cel`, 0 = luz realista de antes, 1 = cel): 1.
+  - **Borde** (`cel_soft`): 0,1 (el dueño lo eligió el 2026-12-04; antes 0,02).
+  - **Tono medio** (`cel_mid`): 0,6.
+  - **Fuerza del sol** (`cel_gain`): 0,8. Con 1, todo lo que recibe sol
+    quedaba al máximo y se veía lavado y amarillo.
+  - **Sombra fría** (0 gris … 1 azul lavanda): 0,7, que da
+    `cel_shadow = (1 − 0,55c; 1 − 0,4c; 1 − 0,02c)`.
+  - **Colores planos** (`cel_flat`, Wind Waker): 0,6. El moteado del
+    pasto del terreno se apaga hacia el tono medio, y las vetas de roca y
+    corteza al 70 % de eso. Así cada superficie se ve de un color casi
+    liso.
+  - **Brillo de contorno** (`cel_rim`, BotW): 0,5. Borde neto
+    (`smoothstep(0,72; 0,8)` de 1 − n·v) en las siluetas que reciben
+    sol, de 25 % a 100 % según se mire hacia el sol. Va en terreno (con
+    la normal mezclada al 50 % con el "arriba") y en árboles; en el pasto
+    no, porque todo el prado lejano se veía de canto.
+- Medido: no cuesta FPS (mismo resultado con y sin cel).
+- El calentamiento de shaders hace **dos pasadas**: la primera solo
+  espera los shaders que se cargan a pedido. Con una sola, el primer
+  cuadro tardaba 18 s. Carga ~25 s.
+
+## Hora del día en vivo (2026-12-04)
+
+Slider **Hora del día** en el mismo panel: mientras se arrastra cambian el
+sol, el cielo, la neblina y la luz. La hora es la **local** de donde está
+el viajero (`DayCycle.localHour`); al elegir una hora, el reloj del mundo
+se mueve lo mínimo (`secondsForLocalHour`, ±12 h). La luz ambiental del
+cielo se re-hornea cada 0,5 s, así que va medio segundo atrás.
+
+## Ambiente sin tirones (2026-12-04)
+
+El dueño notaba micro-tirones al entrar y salir de las nubes. El ambiente
+completo (`EnvironmentSettings`) se rearmaba en cada escalón de nube, al
+entrar al agua y una vez por segundo.
+- Ahora se arma **solo al cambiar de modo**. Lo que varía (exposición,
+  temperatura, bloom, destello, rayos, color y densidad de la neblina) se
+  ajusta cada cuadro, y solo si cambió.
+- Destello y rayos de sol quedan siempre prendidos volando; de noche o
+  bajo el agua bajan a 0. Prender un efecto nuevo puede pedir compilar
+  un shader en pleno vuelo.
+- La neblina de nube y la de bajo el agua entran y salen **suaves**
+  (~0,2 s); antes iban en 4 escalones y de golpe.
+- Agua con **margen**: se entra con la cámara 0,12 bajo la superficie y
+  se sale 0,1 sobre ella. Rozando las olas, la vista parpadeaba.
+
+## Reflejo de las nubes en el agua (2026-12-04)
+
+El dueño veía "sombras de nubes" que parpadeaban sobre el agua al subir y
+bajar un poco: eran los **reflejos de las nubes**, pintados con el tono de
+sombra de la nube y muy sensibles al ángulo. Ahora:
+- entran suave con el ángulo (`smoothstep(0, 0,35, subida)`, antes
+  0,03–0,22);
+- se desvanecen de 400 a 1800 u;
+- tienen la mitad de intensidad (×0,6);
+- son de color claro (nube al sol, 70–100 %).
+
+## Fondo sumergido sin sombras en zigzag (2026-12-04)
+
+- Bajo el nivel del mar (desde 1,5 u por debajo), el terreno (y rocas)
+  usa luz difusa envolvente `0,55 + 0,45·n·l` sin sombra proyectada: en
+  las paredes empinadas de los desniveles sumergidos el mapa de sombras
+  salía en escalones (zigzag) y el agua lo dejaba a la vista. Bajo el
+  agua la luz ya llega difusa, así que tampoco es "incorrecto".
+
+## Precompilar también lo oculto (2026-12-04)
+
+- El motor no precompila lo oculto. Antes de la precompilación se
+  muestran las rayitas de velocidad, los hilos de viento y las
+  corrientes (con al menos una mota), y después se vuelven a ocultar. Si
+  no, al despegar por primera vez se compilaban y el juego se congelaba
+  ~0,9 s.
+
+## Una sola sombra de nubes, igual desde cualquier cámara (2026-12-04)
+
+El dueño vio que al subir la cámara se iban las sombras de las nubes y
+al bajarla volvían. Había dos sombras que no coincidían:
+
+- la del pase de nubes (`clouds.fmat`): un velo oscuro sobre el suelo,
+  fuerte, pero que se veía mucho más con la cámara alta (el rayo cruza
+  la capa y suma bruma);
+- la de cada material (`CloudShadow`): solo oscurecía el color y no
+  apagaba el sol del cel shading, así que de cerca casi no se notaba; y
+  miraba la capa a 3/4 de su alto, por lo que caía en otro lugar.
+
+Ahora hay una sola, la de los materiales (terreno, rocas y árboles,
+hierba vieja y nueva, follaje):
+
+- bajo la nube el sol baja a 20 % (`k *= 1 − 0,8·sombra` en el hook de
+  luz), igual que en la sombra de un árbol: tono frío del cel incluido;
+- mira la capa al 40 % de su alto, donde está el cuerpo de las nubes
+  que se ven;
+- el pase de nubes ya no dibuja sombra en el suelo (también ahorra 3
+  muestras de ruido por píxel).
+
+El agua de los lagos ya no recibe la sombra del velo; si hace falta, se
+le agrega `CloudShadow` a `water.fmat` más adelante.
+
+## Sliders del cel shading que se notan (2026-12-04)
+
+El dueño casi no notaba los sliders: «Borde» y «Tono medio» solo
+actuaban en laderas de canto al sol, que en el terreno casi no hay
+(se ilumina con un "arriba" suavizado). Ahora cada uno cambia algo
+visible, y el panel dice qué y dónde mirarlo:
+
+| Slider | Qué cambia |
+|---|---|
+| Intensidad | 0: luz realista con la normal de cada faceta (se ve el relieve). 1: dos tonos parejos. |
+| Borde | Orilla de las sombras de nubes y de las proyectadas (árboles, rocas). |
+| Tono medio | Cuánto sol queda bajo una nube (0,6 → 20 %) y en las laderas de canto. |
+| Fuerza del sol | Brillo de lo que da el sol. |
+| Sombra fría | Color de toda sombra (también la de nubes), de gris a lavanda. |
+| Colores planos | Moteado del pasto del suelo y vetas de rocas y troncos. |
+| Brillo de contorno | Borde claro en las siluetas; rango ×2 (por defecto 0,25 = lo de antes). |
+
+- Botón **Valores por defecto**: vuelve todo (y la sensibilidad de la
+  cámara) a lo de diseño. Con los valores por defecto el juego se ve
+  igual que antes del cambio, salvo el Borde: el dueño fijó 0,1 (sombras
+  de nubes y árboles con orilla más suave).

@@ -1,0 +1,447 @@
+// Hierba v2: teselas instanciadas (`docs/specs/grass_v2.md`).
+//
+// Una sola malla de tesela (2×2 cuadros del terreno) para todo el planeta,
+// dibujada una vez por tesela del suelo. La malla no trae briznas hechas:
+// trae números (ver `grass_tile_mesh.dart`) y aquí se arma cada brizna
+// sobre el MISMO triángulo que dibuja el terreno, con los datos de la
+// instancia:
+// - matriz: x = un cuadro en i, y = "arriba", z = un cuadro en j, origen;
+// - ha, hb, hc.x: las 9 alturas de la rejilla 3×3 (respecto del origen);
+// - hc.y densidad, hc.z alto relativo, hc.w cuándo apareció (crece en
+//   0,6 s: nunca aparece de golpe);
+// - color de la instancia: el del prado.
+//
+// El viento, el empujón del viajero, el aire de las alas, el rastro, el
+// cel shading y las sombras son los de `grass.fmat`.
+material {
+  name: "GrassTiles",
+  shading_model: lit,
+  // Cada brizna trae sus dos lados como triángulos de frente.
+  culling: back,
+  parameters: [
+    // Cel shading (estilo BotW, pedido del dueño): 1 = luz en dos tonos con
+    // borde limpio; 0 = luz realista de antes.
+    { type: float, name: cel, default: 1.0 },
+    // Ancho del borde luz/sombra, nivel del tono medio y fuerza del sol
+    // (sliders del panel de ajustes).
+    { type: float, name: cel_soft, default: 0.04 },
+    { type: float, name: cel_mid, default: 0.7 },
+    { type: float, name: cel_gain, default: 0.8 },
+    // Color de la sombra (Wind Waker / BotW: la sombra es más fría, no solo
+    // más oscura). Blanco = sin teñir.
+    { type: vec3, name: cel_shadow, default: [0.72, 0.8, 1.05] },
+    // Brillo de contorno (BotW): borde claro en las siluetas, más fuerte
+    // mirando hacia el sol.
+    { type: float, name: cel_rim, default: 0.5 },
+    // Colores planos: solo lo usa el terreno (aquí para que todos los
+    // materiales del cel shading tengan los mismos parámetros).
+    { type: float, name: cel_flat, default: 0.6 },
+    { type: float, name: time, default: 0 },
+    // Reloj propio del crecimiento: solo avanza. El de arriba es la hora
+    // del mundo y salta (hacia atrás también) al mover la hora; con él, el
+    // pasto quedaba en altura 0 al poner la noche.
+    { type: float, name: grow_clock, default: 0 },
+    // Radio del planeta (para saber a qué altura está cada mata).
+    { type: float, name: ground_radius, default: 12500 },
+    // Hacia dónde sopla (mundo; se proyecta al suelo de cada mata).
+    { type: vec3, name: wind, default: [1.0, 0.0, 0.35] },
+    { type: vec3, name: camera, default: [0, 0, 0] },
+    { type: vec3, name: player, default: [0, 0, 0] },
+    // Zona donde alguien toca la hierba (xyz centro, w radio; w = 0: nadie).
+    // Fuera de ella no se calcula nada del viajero, rastro ni alas: antes
+    // cada vértice de todo el prado hacía esas cuentas.
+    { type: vec4, name: interact, default: [0, 0, 0, 0] },
+    // 0 nada, 1 volando a ras: el aire de las alas aplasta la hierba.
+    { type: float, name: wing, default: 0 },
+    // Hasta dónde llegan las de rango más bajo (las demás, menos: ver
+    // FadeLimit). Medido desde el viajero, no desde la cámara: al girar la
+    // cámara no cambia nada (antes parpadeaba lo de los lados).
+    { type: float, name: far_end, default: 50.5 },
+    // 0..1: se recorta todo el alcance (volando alto se desvanece antes de
+    // que el código quite las teselas).
+    { type: float, name: reach, default: 1 },
+    // Relleno azul del cielo en lo que no da el sol (como el terreno).
+    { type: vec3, name: fill_color, default: [0.35, 0.45, 0.75] },
+    { type: vec3, name: sun_dir, default: [0, 1, 0] },
+    // Color del sol: la luz que atraviesa las briznas a contraluz.
+    { type: vec3, name: sun_color, default: [1, 0.9, 0.72] },
+    { type: vec3, name: bounce_color, default: [0.3, 0.32, 0.16] },
+    // Sombra de las nubes: la capa, el ruido y el viento (como el agua).
+    { type: vec4, name: cloud_shell, default: [12550, 12670, 12500, 0.45] },
+    { type: float, name: cloud_scale, default: 220 },
+    { type: vec3, name: cloud_wind, default: [3.2, 0.0, 1.1] },
+    { type: vec3, name: cloud_seed, default: [0, 0, 0] },
+
+    // Rastro: por dónde pasó el viajero (xyz) y cuánto sigue doblada (w,
+    // 1 recién pisada, 0 ya se levantó). Lo arma `GrassTrail`.
+    { type: vec4, name: trail0, default: [0, 0, 0, 0] },
+    { type: vec4, name: trail1, default: [0, 0, 0, 0] },
+    { type: vec4, name: trail2, default: [0, 0, 0, 0] },
+    { type: vec4, name: trail3, default: [0, 0, 0, 0] },
+    { type: vec4, name: trail4, default: [0, 0, 0, 0] },
+    { type: vec4, name: trail5, default: [0, 0, 0, 0] },
+    { type: vec4, name: trail6, default: [0, 0, 0, 0] },
+    { type: vec4, name: trail7, default: [0, 0, 0, 0] },
+  ],
+  instance_attributes: [
+    { type: vec4, name: ha },
+    { type: vec4, name: hb },
+    { type: vec4, name: hc },
+  ],
+  varyings: [
+    { type: float, name: tip_v },
+    // Cuánto la dobla la ráfaga (las puntas brillan cuando pasa la ola).
+    { type: float, name: sway },
+    // Color de la brizna: de lejos, las puntas claras se apagan hacia el
+    // tono del suelo (si no, el prado lejano se ve con un velo blanco).
+    { type: vec3, name: grass_color },
+    // Hacia dónde se dobla la brizna (su normal, ya en el mundo).
+    { type: vec3, name: blade_normal },
+  ],
+}
+
+vertex {
+  // Dobla la hierba alejándola de un punto del rastro.
+  vec3 TrailBend(highp vec3 wp, vec3 up, vec4 trail) {
+    if (trail.w <= 0.0) return vec3(0.0);
+    vec3 away = wp - trail.xyz;
+    vec3 flat_away = away - up * dot(away, up);
+    float near = length(flat_away);
+    float f = trail.w * (1.0 - smoothstep(0.12, 0.4, near)) *
+              (1.0 - smoothstep(0.2, 0.6, abs(dot(away, up))));
+    return flat_away / max(near, 1e-4) * f;
+  }
+
+  highp float TileHash(highp vec3 p) {
+    p = fract(p * 0.1031);
+    p += dot(p, p.zyx + 31.32);
+    return fract((p.x + p.y) * p.z);
+  }
+
+  // Hasta dónde se ve una mata según su rango (u desde el viajero). Cada
+  // tramo termina antes del borde del anillo donde la tesela pasa a una
+  // versión sin esas matas (ver GrassRings): el cambio no se nota.
+  float FadeLimit(float rank) {
+    float l = rank <= 0.2
+        ? mix(material_params.far_end, 35.0, rank / 0.2)
+        : rank <= 0.45 ? mix(35.0, 15.0, (rank - 0.2) / 0.25)
+                       : mix(15.0, 8.0, (rank - 0.45) / 0.55);
+    return l * material_params.reach;
+  }
+
+  // −1..1, suave, manchas de 2–6 u (igual que `_clumps` del sistema viejo).
+  float Clumps(highp vec3 p) {
+    float a = sin(p.x * 0.9 + p.z * 0.4) * sin(p.y * 0.7 - p.z * 1.1);
+    float b = sin(p.x * 0.31 - p.y * 0.47 + 1.7) * sin(p.z * 0.37 + p.y * 0.23);
+    return clamp(0.6 * a + 0.6 * b, -1.0, 1.0);
+  }
+
+  void Vertex(inout VertexInputs vertex) {
+    highp vec3 ax = vertex.model_transform[0].xyz;
+    vec3 up = normalize(vertex.model_transform[1].xyz);
+    highp vec3 az = vertex.model_transform[2].xyz;
+    highp vec3 origin = vertex.model_transform[3].xyz;
+    vec4 ha = instance_ha;
+    vec4 hb = instance_hb;
+    vec4 hc = instance_hc;
+
+    // Cada tesela gira o se refleja distinto: no se nota que es la misma.
+    highp float seed = TileHash(origin);
+    float turns = floor(seed * 4.0);
+    bool mirror = fract(seed * 8.0) > 0.5;
+    vec2 c = vertex.position.xz - 1.0;
+    float angle = vertex.normal.x;
+    if (mirror) {
+      c.x = -c.x;
+      angle = 3.14159265 - angle;
+    }
+    for (int k = 0; k < 4; k++) {
+      if (float(k) < turns) c = vec2(-c.y, c.x);
+    }
+    angle += turns * 1.5707963;
+    vec2 ab = clamp(c + 1.0, 0.0, 2.0);
+
+    // El suelo: el mismo triángulo que el terreno (diagonal de (i+1, j) a
+    // (i, j+1)).
+    float H[9] = float[9](ha.x, ha.y, ha.z, ha.w, hb.x, hb.y, hb.z, hb.w, hc.x);
+    int i = int(min(floor(ab.x), 1.0));
+    int j = int(min(floor(ab.y), 1.0));
+    float fa = ab.x - float(i);
+    float fb = ab.y - float(j);
+    float h00 = H[j * 3 + i], h10 = H[j * 3 + i + 1];
+    float h01 = H[(j + 1) * 3 + i], h11 = H[(j + 1) * 3 + i + 1];
+    float hgt;
+    vec3 e1, e2;
+    if (fa + fb <= 1.0) {
+      hgt = h00 + (h10 - h00) * fa + (h01 - h00) * fb;
+      e1 = ax + up * (h10 - h00);
+      e2 = az + up * (h01 - h00);
+    } else {
+      hgt = h11 + (h01 - h11) * (1.0 - fa) + (h10 - h11) * (1.0 - fb);
+      e1 = ax + up * (h11 - h01);
+      e2 = az + up * (h11 - h10);
+    }
+    highp vec3 ground = origin + ax * ab.x + az * ab.y + up * hgt;
+    float slope = abs(dot(normalize(cross(e1, e2)), up));
+
+    float kind = vertex.position.y;
+    float side = vertex.normal.y;
+    float keep_roll = vertex.normal.z;
+    float tip = vertex.uv.x;
+    float rank = vertex.uv.y;
+    float tall = vertex.uv1.x;
+
+    // Cuánto se ve: densidad del bioma, nada en lo empinado, se desvanece
+    // con la distancia (encogiéndose hacia la raíz) y crece al aparecer.
+    float dist = distance(ground, material_params.player);
+    float limit = FadeLimit(rank);
+    float scale = 1.0 - smoothstep(limit - 4.0, limit, dist);
+    scale *= clamp((material_params.grow_clock - hc.w) / 0.6, 0.0, 1.0);
+    if (keep_roll > hc.y || slope < 0.82) scale = 0.0;
+
+    // Dos tangentes del suelo y el viento "peinando" el prado.
+    vec3 t1 = cross(up, vec3(0.0, 1.0, 0.0));
+    if (dot(t1, t1) < 1e-6) t1 = cross(up, vec3(1.0, 0.0, 0.0));
+    t1 = normalize(t1);
+    vec3 t2 = cross(up, t1);
+    vec3 w = material_params.wind - up * dot(material_params.wind, up);
+    w = normalize(w + vec3(1e-5));
+
+    float clump = Clumps(ground);
+    vec3 tint = vertex.color.rgb *
+        vec3(1.0 + 0.12 * clump, 1.0 + 0.06 * clump, 1.0 - 0.1 * clump);
+    float blade_h = (0.14 + 0.2 * tall * tall) * hc.z * (1.0 + 0.3 * clump);
+
+    highp vec3 pos;
+    vec3 color;
+    vec3 bend;
+    float squash_h;
+    vec3 radial = t1 * cos(angle) + t2 * sin(angle);
+    if (kind < 0.5) {
+      // Brizna: un triángulo en punta, inclinado hacia el viento.
+      vec3 out_dir = normalize(radial * 0.45 + w * 0.75);
+      vec3 across = normalize(cross(up, out_dir));
+      float h = blade_h * (0.55 + 0.9 * vertex.tangent.z);
+      // Lejos, más anchas: con menos matas el prado sigue tupido.
+      float half_w = (0.0045 + 0.003 * vertex.uv1.y) *
+          (rank < 0.2 ? 1.5 : 1.0) * (1.0 + 1.5 * smoothstep(15.0, 45.0, dist));
+      float lean = h * (0.28 + 0.32 * vertex.tangent.x);
+      highp vec3 base = ground + radial * (0.012 + 0.04 * vertex.tangent.y);
+      highp vec3 top = base + up * (h * 0.94) + out_dir * lean;
+      pos = side > 0.5 ? base + across * half_w
+          : side < -0.5 ? base - across * half_w : top;
+      color = tip > 0.5
+          ? tint + vec3(0.46, 0.34, 0.02) * (0.65 + 0.35 * clump)
+          : tint * vec3(0.62, 0.72, 0.8);
+      bend = normalize(up + out_dir * (tip > 0.5 ? 0.7 : 0.4));
+      squash_h = h * tip;
+    } else {
+      // Flor: centro y pétalos en copa, sobre las briznas.
+      float h = blade_h * 1.05;
+      highp vec3 center = ground + up * h;
+      int kind_i = int(vertex.tangent.w + 0.5);
+      vec3 petal = kind_i == 0 ? vec3(0.85, 0.85, 0.8)
+          : kind_i == 1 ? vec3(0.9, 0.7, 0.1)
+          : kind_i == 2 ? vec3(0.85, 0.3, 0.45) : vec3(0.5, 0.35, 0.85);
+      if (kind < 1.5) {
+        pos = center;
+        color = kind_i == 0 ? vec3(0.95, 0.78, 0.2) : petal * 0.7;
+      } else {
+        pos = center + radial * 0.01 + up * 0.005;
+        color = petal;
+      }
+      bend = up;
+      squash_h = h;
+    }
+    // Encoge hacia la raíz (lejos, al aparecer, donde no crece).
+    pos = ground + (pos - ground) * scale;
+    highp vec3 wp = pos;
+
+    // Viento: ondas que recorren el prado más un temblor fino.
+    highp float along = dot(wp, w);
+    float wave = 0.5 + 0.5 * sin(along * 0.35 - material_params.time * 1.4 +
+                                 sin(dot(wp, vec3(0.11, 0.09, 0.13))) * 1.2);
+    float swell = 0.5 + 0.5 * sin(along * 0.07 + dot(wp, vec3(0.05, 0.04, 0.06)) -
+                                  material_params.time * 0.45);
+    float gust = wave * (0.55 + 0.45 * swell);
+    float height = length(wp) - material_params.ground_radius;
+    float breeze = 0.8 + 0.6 * smoothstep(5.0, 120.0, height);
+    float flutter = sin(material_params.time * 5.0 +
+                        dot(wp, vec3(13.1, 11.7, 9.3)));
+    vec3 side_w = normalize(cross(up, w));
+    vec3 offset = (w * (0.018 + 0.03 * gust) +
+                   side_w * 0.006 * flutter) * breeze;
+    sway = gust * tip;
+    tip_v = tip;
+    blade_normal = bend;
+    float cam_dist = distance(wp, material_params.camera);
+    float far_mix = smoothstep(18.0, 60.0, cam_dist) * tip;
+    grass_color = mix(color, color * 0.68, far_mix);
+
+    float squash = 0.0;
+    vec4 zone = material_params.interact;
+    if (distance(wp, zone.xyz) < zone.w) {
+      // El viajero la aparta al pasar.
+      vec3 away = wp - material_params.player;
+      vec3 flat_away = away - up * dot(away, up);
+      float near = length(flat_away);
+      vec3 out_dir = flat_away / max(near, 1e-4);
+      float push = (1.0 - smoothstep(0.08, 0.35, near)) *
+                   (1.0 - smoothstep(0.1, 0.4, abs(dot(away, up))));
+      offset += out_dir * push * 0.09;
+      // El rastro: detrás queda doblada y se levanta de a poco.
+      vec3 trail = TrailBend(wp, up, material_params.trail0) +
+                   TrailBend(wp, up, material_params.trail1) +
+                   TrailBend(wp, up, material_params.trail2) +
+                   TrailBend(wp, up, material_params.trail3) +
+                   TrailBend(wp, up, material_params.trail4) +
+                   TrailBend(wp, up, material_params.trail5) +
+                   TrailBend(wp, up, material_params.trail6) +
+                   TrailBend(wp, up, material_params.trail7);
+      float bent = min(length(trail), 1.0);
+      offset += trail / max(length(trail), 1e-4) * bent * 0.07;
+      // Volando bajo, el aire de las alas la aplasta y la hace ondear.
+      float wash = material_params.wing * (1.0 - smoothstep(0.3, 1.8, near));
+      offset += out_dir * wash * (0.07 + 0.02 * sin(material_params.time * 12.0 - near * 6.0));
+      squash = max(0.65 * wash, 0.55 * bent);
+    }
+    // La ráfaga también la agacha un poco.
+    squash = max(squash, 0.08 * gust * breeze);
+
+    vertex.world_position = wp + (offset * scale - up * squash_h * scale * squash) * tip;
+    vertex.world_normal = up;
+  }
+}
+
+fragment {
+  // --- Sombra de las nubes (ruido idéntico a CloudField / clouds.fmat) ---
+  highp float CloudHash(highp vec3 p) {
+    p = fract(p * 0.1031);
+    p += dot(p, p.zyx + 31.32);
+    return fract((p.x + p.y) * p.z);
+  }
+
+  highp float CloudNoise(highp vec3 p) {
+    highp vec3 i = floor(p);
+    highp vec3 f = p - i;
+    f = f * f * (3.0 - 2.0 * f);
+    float x00 = mix(CloudHash(i), CloudHash(i + vec3(1, 0, 0)), f.x);
+    float x10 = mix(CloudHash(i + vec3(0, 1, 0)), CloudHash(i + vec3(1, 1, 0)), f.x);
+    float x01 = mix(CloudHash(i + vec3(0, 0, 1)), CloudHash(i + vec3(1, 0, 1)), f.x);
+    float x11 = mix(CloudHash(i + vec3(0, 1, 1)), CloudHash(i + vec3(1, 1, 1)), f.x);
+    return mix(mix(x00, x10, f.y), mix(x01, x11, f.y), f.z);
+  }
+
+  // 0 al sol, 1 bajo una nube: se sigue el rayo hacia el sol hasta el medio
+  // de la capa y se mira si ahí hay mancha de nube. Corre con el viento:
+  // se ven pasar las sombras por el suelo.
+  float CloudShadow(highp vec3 p) {
+    vec3 sun = normalize(material_params.sun_dir);
+    // Se mira la capa al 40 % de su alto (donde está el cuerpo de las nubes
+    // que se ven: la sombra cae bajo ellas); las cimas que suben dentro de la
+    // capa pierden la sombra de a poco (antes se cortaba de golpe a cierta
+    // altura y se veía una línea en las montañas).
+    highp float mid = mix(material_params.cloud_shell.x,
+                          material_params.cloud_shell.y, 0.4);
+    highp float rp = length(p);
+    float inside = 1.0 - smoothstep(material_params.cloud_shell.x - 20.0,
+                                    mid, rp);
+    if (inside <= 0.0) return 0.0;
+    highp float b = dot(p, sun);
+    highp float c = (rp - mid) * (rp + mid);
+    highp float t = -b + sqrt(max(b * b - c, 0.0));
+    highp vec3 q = p + sun * t + material_params.cloud_wind * material_params.time +
+        material_params.cloud_seed;
+    highp vec3 s = q / material_params.cloud_scale;
+    float n = CloudNoise(s) * 0.65 + CloudNoise(s * 2.03 + vec3(17.1)) * 0.35;
+    float cov = material_params.cloud_shell.w;
+    float spot = smoothstep(1.0 - cov, 1.0 - cov + 0.2, n);
+    // Con el sol bajo, la sombra se estira y se desdibuja: más suave.
+    float sun_up = dot(sun, p / rp);
+    // Orilla según el slider «Borde» (0,02 = como antes).
+    float edge = min(0.03 + material_params.cel_soft * 8.5, 0.6);
+    return smoothstep(0.35 - edge, 0.35 + edge, spot) *
+        smoothstep(0.05, 0.3, sun_up) *
+        inside;
+  }
+
+  void Surface(inout MaterialInputs material) {
+    // Las puntas que dobla la ola se aclaran: se ve la ráfaga correr.
+    vec3 albedo = grass_color * (1.0 + 0.12 * sway);
+    // Bajo las nubes, como el terreno.
+    float shade = CloudShadow(GetWorldPosition());
+    material.base_color = vec4(albedo * (1.0 - 0.5 * shade), 1.0);
+    // Se ilumina como el prado (el "arriba" del suelo), no brizna a
+    // brizna: así se ve como un manto, como en Breath of the Wild.
+    // El "arriba" del planeta y no GetWorldNormal(): esa se invierte en la
+    // cara de atrás de cada brizna y la mitad salían oscuras.
+    // Entre el "arriba" del suelo (manto parejo) y hacia dónde se dobla
+    // la brizna (mechones claros al sol, oscuros del otro lado).
+    vec3 ground_up = normalize(GetWorldPosition());
+    material.normal = normalize(mix(ground_up, normalize(blade_normal), 0.35));
+    material.roughness = 0.9;
+    material.specular = 0.1;
+    // Cielo arriba y rebote cálido entre las briznas (como el terreno).
+    vec3 ambient = mix(material_params.bounce_color,
+                       material_params.fill_color, 0.6);
+    material.emissive = albedo * ambient * (0.34 + 0.15 * shade);
+    // Contraluz: mirando hacia el sol, la luz atraviesa las puntas y el
+    // prado se enciende en verde lima (lo que más se ve en la referencia).
+    // Se mide en el plano del suelo: basta mirar hacia el lado del sol.
+    vec3 to_frag = GetWorldPosition() - material_params.camera;
+    vec3 sun = normalize(material_params.sun_dir);
+    vec3 flat_view = to_frag - ground_up * dot(to_frag, ground_up);
+    vec3 flat_sun = sun - ground_up * dot(sun, ground_up);
+    float toward = max(dot(normalize(flat_view + vec3(1e-5)),
+                           normalize(flat_sun + vec3(1e-5))), 0.0);
+    float glow = toward * toward * (0.3 + 0.7 * tip_v) * (1.0 - shade);
+    material.emissive += albedo * material_params.sun_color * glow * 0.9;
+  }
+
+  // Cel shading (lighting.md): reemplaza la luz del sol del motor (Lambert
+  // con degradé) por dos tonos: lleno al sol, `cel_mid` cerca del borde, y nada
+  // del otro lado; la sombra proyectada también con borde limpio.
+  // Pasto: borde más suave (manto pintado), pero la sombra de árboles y lomas cae limpia.
+  LightTerms Light(MaterialInputs material, LightContext light) {
+    float ndl = dot(light.normal, light.light_vector);
+    float lambert = max(ndl, 0.0) * light.shadow * light.cone_attenuation;
+    float soft = max(material_params.cel_soft * 2.0, 0.002);
+    float lit = smoothstep(0.05 - soft, 0.05 + soft, ndl) *
+        // Sombra proyectada con borde algo suave: con corte duro se veían
+        // los píxeles del mapa de sombras (manchas en escalera).
+        smoothstep(0.5 - clamp(0.1 + material_params.cel_soft * 15.0, 0.1, 0.49),
+                   0.5 + clamp(0.1 + material_params.cel_soft * 15.0, 0.1, 0.49),
+                   light.shadow) * light.cone_attenuation;
+    float toon = lit *
+        mix(material_params.cel_mid, 1.0, smoothstep(0.3 - soft, 0.3 + soft, ndl)) *
+        material_params.cel_gain;
+    float k = mix(lambert, toon, material_params.cel);
+    // Bajo una nube no llega el sol: sombra de verdad (con el tono frío
+    // del cel), igual que la de un árbol. Antes solo oscurecía el color y
+    // casi no se notaba; lo fuerte lo ponía el pase de nubes, que según
+    // la altura de la cámara se veía o no (`lighting.md`).
+    // Cuánto sol queda bajo la nube: el slider «Tono medio» (0,6 → 20 %).
+    k *= 1.0 - CloudShadow(GetWorldPosition()) *
+        (1.1 - 0.5 * material_params.cel_mid);
+    LightTerms terms;
+    terms.diffuse = material.base_color.rgb * (1.0 / 3.14159265) *
+        light.color * k;
+    terms.specular = vec3(0.0);
+    return terms;
+  }
+
+  // Cel shading, paso final: lo que no recibe sol (lado oscuro y sombra
+  // proyectada) se tiñe de `cel_shadow`, frío, como en Wind Waker / BotW.
+  // Cuánto sol recibe se lee de la luz directa contra el máximo posible.
+  highp vec4 Composite(MaterialInputs material, LightingResult r) {
+    highp vec3 full = material.base_color.rgb * (1.0 / 3.14159265) *
+        frag_info.directional_light_color.rgb * material_params.cel_gain;
+    float lit = clamp(dot(r.direct_diffuse, vec3(1.0)) /
+                      max(dot(full, vec3(1.0)), 1e-4), 0.0, 1.0);
+    vec3 tint = mix(vec3(1.0), material_params.cel_shadow,
+                    material_params.cel * (1.0 - lit));
+    highp vec3 color = r.direct_diffuse + r.direct_specular +
+        (r.indirect_diffuse + r.emissive) * tint + r.indirect_specular;
+    return vec4(color * r.alpha, r.alpha);
+  }
+}

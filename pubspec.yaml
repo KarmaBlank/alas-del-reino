@@ -38,6 +38,7 @@ dependencies:
   flutter_scene: ^0.24.6
   vector_math: ^2.4.4
   hooks: ^2.2.0
+  flutter_webrtc: ^1.7.0
 
 dev_dependencies:
   flutter_test:

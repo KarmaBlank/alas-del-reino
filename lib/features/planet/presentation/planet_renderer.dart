@@ -1,11 +1,16 @@
+import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_scene/scene.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
+import '../../sky/domain/cloud_field.dart';
+import '../../sky/presentation/cloud_shadow_params.dart';
 import '../data/terrain_patch_builder.dart';
+import 'terrain_look.dart';
 import '../domain/planet_config.dart';
 import '../domain/terrain_lod.dart';
 import '../domain/terrain_sampler.dart';
+import '../../sky/presentation/cel_style.dart';
 
 /// El terreno del planeta como un árbol de parches con nivel de detalle:
 /// finos alrededor de la cámara, toscos lejos.
@@ -26,6 +31,9 @@ class TerrainRenderer {
 
   static Future<TerrainRenderer> create(PlanetConfig config) async {
     final material = await loadFmatMaterial('assets/materials/terrain.fmat');
+    // Facetado pero suave (acuarela): se ven los triángulos sin aristas
+    // duras.
+    material.parameters.setFloat('facet', 0.75);
     return TerrainRenderer._(config, material);
   }
 
@@ -38,19 +46,39 @@ class TerrainRenderer {
   /// falta pronto).
   final Map<PatchKey, Node> _cache = {};
   Set<PatchKey> _shown = {};
+
+  /// Los parches que se ven ahora (la hierba se pone en los más finos).
+  Set<PatchKey> get shownKeys => _shown;
+
+  // TEMPORAL: registro del vuelo de prueba.
+  String get debugStats => 'terr=${_cache.length}/${_shown.length}';
   bool _building = false;
 
   /// Más de 1 para ver más detalle a lo lejos (la vista de órbita).
   double detail = 1;
   double _sinceCheck = 0;
 
-  static const _maxCached = 500;
+  /// Parches guardados que no se ven (para volver sin reconstruir). Antes
+  /// era un tope de 500 en total, pero solo lo visible ya son ~800: cada
+  /// revisión tiraba los ~400 de reserva de golpe (tirón de ~50 ms) y al
+  /// dar la vuelta había que rehacerlos todos.
+  static const _maxSpare = 700;
+
+  /// Cuántos se sueltan como mucho por revisión (5 por segundo): de a
+  /// poco, sin tirones.
+  static const _evictStep = 40;
   static const _batch = 24;
 
   /// Prepara el terreno visto desde [camera] y espera a tenerlo completo.
   Future<void> load(vm.Vector3 camera) async {
     while (!await _refresh(camera)) {}
   }
+
+  /// Las sombras de las nubes caen sobre el terreno.
+  void setClouds(CloudField field) => setCloudShadowParams(_material, field);
+
+  /// Ajustes del cel shading (panel de ajustes).
+  void applyCel() => CelStyle.applyTo(_material);
 
   /// Llamar cada cuadro: revisa unas 5 veces por segundo si hace falta
   /// más (o menos) detalle.
@@ -60,13 +88,18 @@ class TerrainRenderer {
     vm.Vector3? sunDirection,
     vm.Vector3? fillColor,
     vm.Vector3? rimColor,
+    vm.Vector3? bounceColor,
+    double? time,
   }) {
-    _material.parameters.setVec3('camera', camera);
-    if (sunDirection != null) {
-      _material.parameters.setVec3('sun_dir', sunDirection);
-    }
-    if (fillColor != null) _material.parameters.setVec3('fill_color', fillColor);
-    if (rimColor != null) _material.parameters.setVec3('rim_color', rimColor);
+    setTerrainLook(
+      _material,
+      camera: camera,
+      sunDirection: sunDirection,
+      fillColor: fillColor,
+      rimColor: rimColor,
+      bounceColor: bounceColor,
+      time: time,
+    );
     _sinceCheck += dt;
     if (_building || _sinceCheck < 0.2) return;
     _sinceCheck = 0;
@@ -104,6 +137,7 @@ class TerrainRenderer {
   }
 
   void _show(Set<PatchKey> wanted) {
+    _evict(wanted);
     if (setEquals(wanted, _shown)) return;
     for (final k in _shown.difference(wanted)) {
       root.remove(_cache[k]!);
@@ -112,16 +146,20 @@ class TerrainRenderer {
       root.add(_cache[k]!);
     }
     _shown = wanted;
-    _evict();
   }
 
   /// Olvida parches que no se ven si hay demasiados guardados.
-  void _evict() {
-    if (_cache.length <= _maxCached) return;
-    final spare = _cache.keys.where((k) => !_shown.contains(k)).toList()
+  /// Nunca los que se ven ni los que se van a mostrar ([wanted]).
+  void _evict(Set<PatchKey> wanted) {
+    final spareCount = _cache.length - _shown.union(wanted).length;
+    if (spareCount <= _maxSpare) return;
+    final spare = _cache.keys
+        .where((k) => !_shown.contains(k) && !wanted.contains(k))
+        .toList()
       ..sort((a, b) => a.level.compareTo(b.level));
     // Se tiran primero los más finos (son los más numerosos y baratos).
-    for (final k in spare.reversed.take(_cache.length - _maxCached)) {
+    final drop = math.min(spareCount - _maxSpare, _evictStep);
+    for (final k in spare.reversed.take(drop)) {
       _cache.remove(k);
     }
   }

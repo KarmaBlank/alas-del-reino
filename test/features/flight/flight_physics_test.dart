@@ -36,6 +36,21 @@ class FakeWorld implements FlightWorld {
 
   @override
   double updraft(Vector3 p) => thermals?.lift(p) ?? 0;
+
+  /// Un poste (opcional) que sale del suelo en [post], para probar choques.
+  Vector3? post;
+
+  @override
+  Vector3? obstaclePush(Vector3 p, double r) {
+    final c = post;
+    if (c == null) return null;
+    final up = c.normalized();
+    final d = p - c;
+    final lateral = d - up * d.dot(up);
+    final len = lateral.length;
+    if (len >= 0.5 + r || d.dot(up) > 20) return null;
+    return lateral.normalized() * (0.5 + r - len);
+  }
 }
 
 FlightState airborne({double altitude = 8, int charges = 0}) => FlightState(
@@ -109,6 +124,40 @@ void main() {
       run(p, s, const FlightInput(pitch: 1, boost: true), 2.5);
       expect(s.isGrounded, isFalse);
       expect(alt(s), greaterThan(2)); // sigue en el aire, planeando
+    });
+  });
+
+  group('rocas y árboles', () {
+    double gap(FlightState s, Vector3 post) {
+      final up = post.normalized();
+      final d = s.position - post;
+      return (d - up * d.dot(up)).length;
+    }
+
+    test('caminando no se atraviesa un tronco: se rodea', () {
+      final post = Vector3(0.1, radius + 1, 3);
+      final p = FlightPhysics(world: FakeWorld()..post = post);
+      final s = standing();
+      for (var t = 0.0; t < 4; t += 1 / 60) {
+        p.step(s, const FlightInput(pitch: 1), 1 / 60);
+        expect(gap(s, post), greaterThan(0.6));
+      }
+      // Lo pasó por el costado.
+      expect(s.position.z, greaterThan(4));
+    });
+
+    test('volando tampoco, y el golpe frena', () {
+      final post = Vector3(0.05, radius + 8, 4);
+      final world = FakeWorld()..post = post;
+      final p = FlightPhysics(world: world);
+      final s = airborne();
+      var hit = false;
+      for (var t = 0.0; t < 2; t += 1 / 60) {
+        p.step(s, FlightInput.none, 1 / 60);
+        expect(gap(s, post), greaterThan(0.6));
+        if (world.obstaclePush(s.position, 0.2) != null) hit = true;
+      }
+      expect(hit, isTrue);
     });
   });
 

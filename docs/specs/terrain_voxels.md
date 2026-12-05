@@ -98,3 +98,10 @@ colgantes).
 1. Las cuevas así (túneles anchos, solo en algunas regiones) sirven
    para empezar.
 2. Facetado en todo el planeta, también lo lejano.
+
+## Detalle lejano (2026-12-03)
+
+Al volar, el terreno usa detalle 1,5 (los parches se parten 1,5× más
+lejos) para que las montañas lejanas no se vean toscas. Las vetas de roca
+son anchas (16 y 6,5 u): las finas, en parches lejanos con vértices cada
+10–30 u, se mezclaban en manchas ("textura sin cargar").

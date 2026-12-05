@@ -86,6 +86,7 @@ class TerrainSampler {
       ..octaves = 4
       ..frequency = 1 / 70;
     _knolls = fbm(12, 19, 4);
+    _rolling = fbm(16, 380, 3);
     _arretes = FastNoiseLite(seed: s * 31 + 15)
       ..fractalType = FractalType.ridged
       ..octaves = 3
@@ -108,6 +109,7 @@ class TerrainSampler {
   late final FastNoiseLite _hills;
   late final FastNoiseLite _jagged;
   late final FastNoiseLite _knolls;
+  late final FastNoiseLite _rolling;
   late final FastNoiseLite _arretes;
   late final FastNoiseLite _detail;
   late final FastNoiseLite _bands;
@@ -204,8 +206,11 @@ class TerrainSampler {
     // terreno abrupto, más.
     final coast = _smoothstep(0.0, 0.84, h);
     final rugged = 1 - _smoothstep(0.1, 0.55, c.erosion);
-    h += _hills.getNoise3(wx, wy, wz) * coast * (1.0 + 3.0 * rugged);
-    h += _knolls.getNoise3(wx, wy, wz) * 1.0 * coast;
+    // Antes ±1 u en lomas de 110 u: los prados se veían planos. Ahora
+    // ondulan en tres escalas (colinas suaves, lomas y montículos).
+    h += _rolling.getNoise3(wx, wy, wz) * coast * 9.0;
+    h += _hills.getNoise3(wx, wy, wz) * coast * (3.2 + 4.0 * rugged);
+    h += _knolls.getNoise3(wx, wy, wz) * 1.3 * coast;
 
     // Ríos por el fondo de los valles (ceros de la rareza), a nivel del
     // mar. Solo donde "llueve" lo bastante; si no, queda un valle seco.
@@ -214,19 +219,25 @@ class TerrainSampler {
       // Más anchos cuanto más cerca del mar.
       final width =
           0.024 + 0.024 * (1 - _smoothstep(0.0, 0.5, c.continentalness));
-      final bank = -0.84 + math.max(0.0, c.weirdness.abs() - width) * 36;
+      // Fondo a −2 (antes −0,84: el río era una lámina sobre arena) con
+      // orillas suaves: con orillas paradas, a través del agua clara se
+      // veía una pared de triángulos en sierra.
+      final bank = -2.0 + math.max(0.0, c.weirdness.abs() - width) * 22;
       final riverBed = bank + (1 - flow) * 400;
       if (riverBed < h) h = riverBed;
     }
 
-    // Lagos en las llanuras: hunden algunos bajos bajo el nivel del mar.
+    // Lagos en las llanuras: hunden algunos bajos bajo el nivel del mar,
+    // hasta −5 en el centro (antes −1,1: eran charcos con playas anchas y
+    // la orilla se veía en terrazas).
     if (h > 0 && h < 8.4) {
       // Solo en tierras llanas y gastadas.
       final carve =
-          _smoothstep(0.55, 0.72, _lakes.getNoise3(wx, wy, wz)) *
+          // Rango ancho: el fondo baja de a poco (sin pared bajo el agua).
+          _smoothstep(0.5, 0.82, _lakes.getNoise3(wx, wy, wz)) *
           _smoothstep(0.0, 0.4, c.erosion);
       final fade = 1 - h / 8.4;
-      h = _lerp(h, -1.1, carve * fade);
+      h = _lerp(h, -4.0, carve * fade);
     }
     return math.min(h, top);
   }
@@ -359,8 +370,10 @@ class TerrainSampler {
   /// cálidas o frías), torcidas por el grano para que no sean rayas.
   static LinearColor _strataRock(double h, double grain) {
     const rock = BiomePalette.rock;
-    final band = math.sin((h + grain * 6) * (2 * math.pi / 7));
-    final fine = math.sin((h + grain * 4) * (2 * math.pi / 2.9) + 1.3);
+    // Vetas anchas: las finas, en los parches lejanos (vértices cada
+    // 10–30 u), se mezclaban en manchas sin forma ("textura sin cargar").
+    final band = math.sin((h + grain * 8) * (2 * math.pi / 16));
+    final fine = math.sin((h + grain * 5) * (2 * math.pi / 6.5) + 1.3);
     final shade = 1 + band * 0.18 + fine * 0.07;
     final warm = band * 0.05;
     return LinearColor(

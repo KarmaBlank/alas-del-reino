@@ -1,9 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../features/voxels/presentation/voxel_lab_page.dart';
 import '../features/world/presentation/world_page.dart';
 
 class AlasDelReinoApp extends StatelessWidget {
-  const AlasDelReinoApp({super.key});
+  const AlasDelReinoApp({super.key, this.voxelLab = false});
+
+  final bool voxelLab;
 
   @override
   Widget build(BuildContext context) {
@@ -14,7 +17,7 @@ class AlasDelReinoApp extends StatelessWidget {
         colorSchemeSeed: const Color(0xFF4C8C4A),
         brightness: Brightness.dark,
       ),
-      home: const Scaffold(body: WorldPage()),
+      home: Scaffold(body: voxelLab ? const VoxelLabPage() : const WorldPage()),
     );
   }
 }

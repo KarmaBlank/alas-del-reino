@@ -4,6 +4,7 @@ import '../../flight/domain/flight_world.dart';
 import '../../flight/domain/thermal_field.dart';
 import '../../planet/domain/sea_waves.dart';
 import '../../planet/domain/terrain_sampler.dart';
+import '../../scenery/domain/scenery_obstacles.dart';
 
 /// Adaptador: responde a las preguntas del vuelo usando el terreno del
 /// planeta y sus corrientes de aire.
@@ -17,6 +18,9 @@ class PlanetFlightWorld implements FlightWorld {
       );
 
   final TerrainSampler sampler;
+
+  /// Rocas y árboles cercanos (los llena la escenografía al cargarlos).
+  final SceneryObstacles obstacles = SceneryObstacles();
   final ThermalField thermals;
 
   /// La marejada del mar; [time] avanza con el juego para que el agua (y
@@ -50,4 +54,8 @@ class PlanetFlightWorld implements FlightWorld {
 
   @override
   double updraft(Vector3 position) => thermals.lift(position);
+
+  @override
+  Vector3? obstaclePush(Vector3 position, double radius) =>
+      obstacles.push(position, radius);
 }

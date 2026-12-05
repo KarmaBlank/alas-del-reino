@@ -1,8 +1,12 @@
+import 'dart:math' as math;
+
 import 'package:vector_math/vector_math.dart';
 
 /// En el suelo (caminando o nadando en la superficie), en el aire
-/// (planeando) o bajo el agua (buceando).
-enum MotionMode { grounded, airborne, diving }
+/// (planeando con alas que aletean: el ave), cayendo (el viajero: caída
+/// libre, picada o planeo corto con las alas de luz, `mount.md` §6) o bajo
+/// el agua (buceando).
+enum MotionMode { grounded, airborne, falling, diving }
 
 /// Estado del movimiento de un jugador. Es justo lo que se mandará por red.
 class FlightState {
@@ -21,6 +25,7 @@ class FlightState {
     this.actionHeld = false,
     this.inWater = false,
     this.updraft = 0,
+    this.tumble = 0,
   });
 
   /// Posición en el mundo (el centro del planeta es el origen).
@@ -67,8 +72,70 @@ class FlightState {
   /// Subida que le está dando el aire ahora mismo (para efectos y HUD).
   double updraft;
 
+  /// Segundos que le quedan a la voltereta al caer fuerte al suelo (0: de
+  /// pie). Mientras dura no se controla.
+  double tumble;
+
+  /// Una copia independiente.
+  FlightState copy() => FlightState(position: position.clone(), forward: forward.clone())
+    ..setFrom(this);
+
+  /// Copia [o] en este estado (sin crear vectores nuevos).
+  void setFrom(FlightState o) {
+    position.setFrom(o.position);
+    forward.setFrom(o.forward);
+    mode = o.mode;
+    speed = o.speed;
+    pitchAngle = o.pitchAngle;
+    bank = o.bank;
+    lift = o.lift;
+    flapPower = o.flapPower;
+    climb = o.climb;
+    charges = o.charges;
+    wingPhase = o.wingPhase;
+    actionHeld = o.actionHeld;
+    inWater = o.inWater;
+    updraft = o.updraft;
+    tumble = o.tumble;
+  }
+
+  /// Este estado pasa a ser el punto [t] (0..1) entre [a] y [b]: lo que se
+  /// dibuja entre dos pasos de la física. Lo discreto (modo, agua) es el de
+  /// [b].
+  void setLerp(FlightState a, FlightState b, double t) {
+    double mix(double x, double y) => x + (y - x) * t;
+    setFrom(b);
+    position
+      ..setFrom(a.position)
+      ..scale(1 - t)
+      ..addScaled(b.position, t);
+    // Adelante: entre los dos, tangente al "arriba" nuevo.
+    final f = (a.forward * (1 - t))..addScaled(b.forward, t);
+    final u = position.normalized();
+    f.addScaled(u, -f.dot(u));
+    if (f.length2 > 1e-12) forward.setFrom(f.normalized());
+    speed = mix(a.speed, b.speed);
+    pitchAngle = mix(a.pitchAngle, b.pitchAngle);
+    bank = mix(a.bank, b.bank);
+    lift = mix(a.lift, b.lift);
+    flapPower = mix(a.flapPower, b.flapPower);
+    climb = mix(a.climb, b.climb);
+    charges = mix(a.charges, b.charges);
+    wingPhase = mix(a.wingPhase, b.wingPhase);
+    updraft = mix(a.updraft, b.updraft);
+    tumble = mix(a.tumble, b.tumble);
+  }
+
+  /// Velocidad en el mundo (horizontal hacia adelante + vertical). En el
+  /// aire con alas, [speed] va a lo largo de la nariz inclinada.
+  Vector3 get velocity =>
+      forward *
+          (mode == MotionMode.airborne ? speed * math.cos(pitchAngle) : speed) +
+      up * climb;
+
   bool get isGrounded => mode == MotionMode.grounded;
   bool get isDiving => mode == MotionMode.diving;
+  bool get isFalling => mode == MotionMode.falling;
 
   /// "Arriba" local: desde el centro del planeta hacia el jugador.
   Vector3 get up => position.normalized();

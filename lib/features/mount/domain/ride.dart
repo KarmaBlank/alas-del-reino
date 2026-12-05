@@ -1,0 +1,399 @@
+import 'dart:math' as math;
+
+import 'package:vector_math/vector_math.dart';
+
+import '../../flight/domain/flight_input.dart';
+import '../../flight/domain/flight_physics.dart';
+import '../../flight/domain/flight_state.dart';
+import '../../flight/domain/flight_world.dart';
+import 'bird.dart';
+import 'bird_genome.dart';
+import 'bird_pilot.dart';
+
+/// El viajero y su ave: todo lo que se simula del jugador (y lo que se
+/// mandará por red en el multijugador, `mount.md` §9).
+class RideState {
+  RideState({required this.rider, required this.bird});
+
+  final FlightState rider;
+  final BirdState bird;
+
+  bool mounted = false;
+
+  /// Subiendo al lomo: de 0 a 1 en [Ride.mountTime] (−1: no).
+  double mountT = -1;
+
+  /// Desde dónde saltó al subir y por qué lado (+1 derecha del ave).
+  final Vector3 mountFrom = Vector3.zero();
+  double mountSide = 1;
+
+  /// El cuerpo que manda: el ave montada, o el viajero.
+  FlightState get active => mounted ? bird.body : rider;
+
+  bool get mounting => mountT >= 0;
+
+  RideState copy() =>
+      RideState(rider: rider.copy(), bird: bird.copy())..setFrom(this);
+
+  void setFrom(RideState o) {
+    rider.setFrom(o.rider);
+    bird.setFrom(o.bird);
+    mounted = o.mounted;
+    mountT = o.mountT;
+    mountFrom.setFrom(o.mountFrom);
+    mountSide = o.mountSide;
+  }
+
+  /// Lo que se dibuja entre dos pasos de la física.
+  void setLerp(RideState a, RideState b, double t) {
+    setFrom(b);
+    rider.setLerp(a.rider, b.rider, t);
+    bird.setLerp(a.bird, b.bird, t);
+    if (a.mountT >= 0 && b.mountT >= 0) {
+      mountT = a.mountT + (b.mountT - a.mountT) * t;
+    }
+  }
+
+  /// Dónde se dibuja al viajero mientras sube al lomo: una curva que pasa
+  /// por el costado del ave (si estaba frente a la cabeza, la rodea).
+  Vector3 mountPoint() {
+    final body = bird.body;
+    final t = mountT.clamp(0.0, 1.0);
+    final k = bird.genome.size;
+    final side = body.position +
+        body.right * (mountSide * 0.95 * k) +
+        body.up * (0.85 * k) -
+        body.forward * (0.1 * k);
+    final end = bird.saddle;
+    final a = mountFrom * ((1 - t) * (1 - t));
+    return a + side * (2 * t * (1 - t)) + end * (t * t);
+  }
+}
+
+/// Las reglas de montar, bajar, caer y llamar al ave (`mount.md` §5–7).
+/// Un paso a la vez, en el bucle fijo.
+class Ride {
+  Ride({required FlightWorld world, required BirdGenome genome})
+    : flyerGenome = genome,
+      walker = FlightPhysics(
+        world: world,
+        abilities: walkerAbilities,
+        canFly: false,
+      ),
+      flyer = FlightPhysics(
+        world: world,
+        abilities: birdAbilities,
+        tuning: genome.tuning,
+      ),
+      pilot = BirdPilot(world);
+
+  /// El viajero a pie o cayendo.
+  final FlightPhysics walker;
+
+  /// El ave montada.
+  FlightPhysics flyer;
+
+  /// El ave con la que se armó (o la última de [setGenome]).
+  BirdGenome flyerGenome;
+
+  /// Cambia de ave (otra semilla): su tamaño cambia la física.
+  void setGenome(RideState r, BirdGenome genome) {
+    r.bird.genome = genome;
+    flyerGenome = genome;
+    flyer = FlightPhysics(
+      world: flyer.world,
+      abilities: birdAbilities,
+      tuning: genome.tuning,
+    );
+    if (r.mounted) {
+      _sitOnSaddle(r);
+    } else if (r.bird.body.isGrounded) {
+      pilot.settle(r.bird);
+    }
+  }
+  final BirdPilot pilot;
+
+  static const mountTime = 0.4;
+
+  /// A esta distancia (sobre el suelo, al centro del ave) aparece «E
+  /// Montar».
+  static double mountReach(BirdGenome g) => 0.6 + 1.6 * g.size;
+
+  /// En el aire, el ave te atrapa cuando su lomo pasa a menos de esto.
+  static const catchReach = 0.8;
+
+  /// Más lejos que esto, al llamarla entra volando desde la niebla.
+  static const farCall = 400.0;
+
+  /// Si te alejas más que esto, viene sola.
+  static const tooFar = 2000.0;
+
+  /// Vueltas en el aire antes de bajar a posarse (s).
+  static const circleTime = 10.0;
+
+  /// Si el viajero puede montar ahora (para el aviso «E Montar»).
+  bool canMount(RideState r) =>
+      !r.mounted &&
+      !r.mounting &&
+      r.rider.isGrounded &&
+      r.rider.tumble <= 0 &&
+      r.bird.mode == BirdMode.waiting &&
+      _flatDistance(r.rider.position, r.bird.body.position) <
+          mountReach(r.bird.genome);
+
+  /// Distancia sobre el suelo (sin la diferencia de altura: el lomo del
+  /// ave queda más alto que el viajero).
+  static double _flatDistance(Vector3 a, Vector3 b) {
+    final up = a.normalized();
+    final d = b - a;
+    return (d - up * d.dot(up)).length;
+  }
+
+  void step(RideState r, FlightInput input, double dt) {
+    if (r.mounting) {
+      r.mountT += dt / mountTime;
+      _sitOnSaddle(r);
+      if (r.mountT >= 1) {
+        r
+          ..mountT = -1
+          ..mounted = true;
+        r.bird.mode = BirdMode.mounted;
+        r.bird.body.actionHeld = true; // la E no cuenta como salto
+      }
+      return;
+    }
+
+    if (r.mounted) {
+      flyer.step(r.bird.body, input.copyWith(interact: false), dt);
+      _sitOnSaddle(r);
+      if (input.interact) _dismount(r);
+      return;
+    }
+
+    // E antes que la física: si en el mismo paso llega Espacio, el salto
+    // no le gana a subirse.
+    if (input.interact && canMount(r)) {
+      _startMount(r);
+      return;
+    }
+    walker.step(r.rider, input, dt);
+    if (input.interact) _call(r);
+    _flyAlone(r, dt);
+  }
+
+  /// Pone al viajero en el ave de una (vuelo de prueba, multijugador).
+  void mountNow(RideState r) {
+    pilot.settle(r.bird);
+    r
+      ..mounted = true
+      ..mountT = -1;
+    r.bird.mode = BirdMode.mounted;
+    _sitOnSaddle(r);
+  }
+
+  void _startMount(RideState r) {
+    final body = r.bird.body;
+    final rel = r.rider.position - body.position;
+    r
+      ..mountT = 0
+      ..mountSide = rel.dot(body.right) >= 0 ? 1 : -1;
+    r.mountFrom.setFrom(r.rider.position);
+  }
+
+  /// El viajero va sentado: misma orientación que el ave, alas plegadas.
+  void _sitOnSaddle(RideState r) {
+    final b = r.bird.body;
+    r.rider
+      ..position = r.mounting ? r.mountPoint() : r.bird.saddle
+      ..forward = b.forward.clone()
+      ..pitchAngle = b.pitchAngle
+      ..bank = b.bank
+      ..mode = MotionMode.grounded
+      ..speed = 0
+      ..climb = 0
+      ..tumble = 0
+      ..inWater = false;
+  }
+
+  void _dismount(RideState r) {
+    final b = r.bird;
+    final body = b.body;
+    r.mounted = false;
+    final rider = r.rider;
+    if (body.isGrounded) {
+      // Baja por un costado.
+      final side = body.position + body.right * 1.1;
+      final dir = side.normalized();
+      rider
+        ..position = dir * (walker.world.surfaceRadius(dir) +
+            walker.tuning.groundOffset)
+        ..mode = MotionMode.grounded
+        ..pitchAngle = 0
+        ..bank = 0;
+      pilot.settle(b);
+    } else {
+      // En pleno vuelo: sale con la velocidad del ave, en caída libre.
+      final v = body.velocity;
+      final up = body.up;
+      final vertical = v.dot(up);
+      final horizontal = v - up * vertical;
+      rider
+        ..mode = MotionMode.falling
+        ..speed = horizontal.length
+        ..climb = vertical
+        ..pitchAngle = 0
+        ..actionHeld = false;
+      if (horizontal.length2 > 1e-6) rider.forward = horizontal.normalized();
+      b.velocity.setFrom(v);
+      b
+        ..mode = BirdMode.circling
+        ..timer = 0;
+      // Da vueltas al lado de donde te soltaste.
+      b.anchor.setFrom(body.position - body.right * 10);
+    }
+    rider.actionHeld = true;
+  }
+
+  /// E sin poder montar: el ave viene.
+  void _call(RideState r) {
+    final b = r.bird;
+    if (b.mode == BirdMode.coming) return;
+    final rider = r.rider.position;
+    final away = b.body.position - rider;
+    if (away.length > farCall) {
+      // Muy lejos: entra volando desde el borde de la niebla, del lado
+      // donde estaba (no aparece de golpe a la vista).
+      final up = rider.normalized();
+      var flat = away - up * away.dot(up);
+      if (flat.length2 < 1e-6) flat = r.rider.forward.clone();
+      final ground = walker.world.surfaceRadius(up);
+      final start = rider + flat.normalized() * (farCall * 0.95);
+      final dir = start.normalized();
+      b.body.position = dir *
+          (math.max(walker.world.surfaceRadius(dir), ground) + 30);
+      b.velocity.setFrom(-flat.normalized() * 14);
+    } else if (b.body.isGrounded) {
+      // Despega: un saltito hacia arriba.
+      b.velocity.setFrom(b.body.up * 4 + b.body.forward * 2);
+    }
+    b
+      ..mode = BirdMode.coming
+      ..timer = 0;
+  }
+
+  /// El ave sin jinete: espera, viene, da vueltas o se posa.
+  void _flyAlone(RideState r, double dt) {
+    final b = r.bird;
+    final rider = r.rider;
+    b.timer += dt;
+    final distance = rider.position.distanceTo(b.body.position);
+    switch (b.mode) {
+      case BirdMode.waiting:
+      case BirdMode.mounted:
+        b.mode = BirdMode.waiting;
+        b.body.wingPhase += dt;
+        if (distance > tooFar && !rider.isFalling) _call(r);
+      case BirdMode.circling:
+        final up = b.anchor.normalized();
+        final rel = b.body.position - b.anchor;
+        rel.addScaled(up, -rel.dot(up));
+        // Base fija del círculo (no depende de lo que haga el viajero).
+        var e1 = up.cross(Vector3(0, 1, 0));
+        if (e1.length2 < 1e-6) e1 = up.cross(Vector3(1, 0, 0));
+        e1.normalize();
+        final e2 = up.cross(e1);
+        final angle = math.atan2(rel.dot(e2), rel.dot(e1)) + 0.6;
+        const radius = 10.0;
+        // Arriba del suelo al menos 15.
+        final r0 = math.max(
+          b.anchor.length,
+          pilot.world.surfaceRadius(up) + 15,
+        );
+        final center = up * r0;
+        final target =
+            center + (e1 * math.cos(angle) + e2 * math.sin(angle)) * radius;
+        final tangent = (e2 * math.cos(angle) - e1 * math.sin(angle)) * 8;
+        pilot.fly(b, dt, target: target, targetVelocity: tangent, maxSpeed: 14);
+        if (b.timer > circleTime) {
+          final dir = b.body.position.normalized();
+          b
+            ..mode = BirdMode.landing
+            ..timer = 0;
+          b.anchor.setFrom(dir *
+              (pilot.world.surfaceRadius(dir) + b.genome.groundOffset));
+        }
+      case BirdMode.landing:
+        _approach(b, b.anchor, dt, face: null);
+      case BirdMode.coming:
+        if (rider.isFalling) {
+          // A atraparlo: apunta a donde estará, debajo, a su velocidad.
+          final v = rider.velocity;
+          final lead = (distance / 30).clamp(0.0, 1.0);
+          // Que su LOMO (no su centro) quede donde estará el viajero: en
+          // picada el lomo va de lado, no arriba.
+          final saddle = b.saddle - b.body.position;
+          final target = rider.position + v * lead - saddle;
+          pilot.fly(b, dt, target: target, targetVelocity: v, maxSpeed: 34);
+          if (b.saddle.distanceTo(rider.position) <
+              catchReach) {
+            _catch(r);
+          }
+        } else {
+          // Se posa cerca del viajero (a su alcance para montar), del lado
+          // por donde llega.
+          final up = rider.up;
+          var side = b.body.position - rider.position;
+          side.addScaled(up, -side.dot(up));
+          if (side.length2 < 1e-6) side = rider.forward.clone();
+          final spot =
+              rider.position + side.normalized() * (0.6 + 1.2 * b.genome.size);
+          final dir = spot.normalized();
+          final point =
+              dir * (pilot.world.surfaceRadius(dir) + b.genome.groundOffset);
+          _approach(b, point, dt, face: rider.position);
+        }
+    }
+  }
+
+  /// Vuela hacia [point] y, al llegar, se posa ahí.
+  void _approach(BirdState b, Vector3 point, double dt, {Vector3? face}) {
+    final up = point.normalized();
+    final rel = point - b.body.position;
+    final flat = (rel - up * rel.dot(up)).length;
+    // De lejos llega por arriba y baja al final (no a ras del suelo).
+    final target = flat > 8 ? point + up * (4 + flat * 0.12) : point;
+    pilot.fly(
+      b,
+      dt,
+      target: target,
+      targetVelocity: Vector3.zero(),
+      maxSpeed: 18,
+      landing: true,
+    );
+    if (b.body.position.distanceTo(point) < 0.4 && b.velocity.length < 2.5) {
+      pilot.settle(b, face: face);
+    }
+  }
+
+  /// El ave atrapó al viajero en el aire: sigue volando, ya montada.
+  void _catch(RideState r) {
+    final b = r.bird;
+    final body = b.body;
+    final v = b.velocity;
+    final up = body.up;
+    final vertical = v.dot(up);
+    final hs = (v - up * vertical).length;
+    body
+      ..mode = MotionMode.airborne
+      ..pitchAngle = math.atan2(vertical, math.max(hs, 0.5)).clamp(-1.1, 0.6)
+      ..speed = math.max(
+        math.sqrt(hs * hs + vertical * vertical),
+        flyer.tuning.minAirSpeed,
+      )
+      ..climb = vertical
+      ..actionHeld = true;
+    r.mounted = true;
+    b.mode = BirdMode.mounted;
+    _sitOnSaddle(r);
+  }
+}
