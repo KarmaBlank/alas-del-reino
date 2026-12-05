@@ -263,7 +263,9 @@ abstract final class RacePowers {
   static const fogLife = 8.0;
 
   /// Empujón de lado (u/s al empezar; se apaga en ~0,5 s).
-  static const pushSpeed = 9.0;
+  /// Empujón inicial (u/s) y cuánto se apaga por segundo: corre ~8 u de
+  /// lado (antes 1,5 u: casi no se notaba).
+  static const pushSpeed = 24.0, pushDecay = 3.0;
 
   /// Impulso del viento a favor (u/s).
   static const tailwindBoost = 6.0;
@@ -272,8 +274,10 @@ abstract final class RacePowers {
   static const whirlTurn = 0.7;
 
   /// Alcance de la ráfaga y del aletazo.
-  static const gustRange = 40.0;
-  static const slapRange = 5.0;
+  // Más alcance (pedido del dueño: «no le alcanza»): a la velocidad de
+  // carrera 40 u era menos de 2 s y la posición del otro llega atrasada.
+  static const gustRange = 120.0;
+  static const slapRange = 9.0;
   static const slapCooldown = 6.0;
 
   /// Radio para tomar una pluma.
@@ -350,7 +354,7 @@ abstract final class RacePowers {
       final d = at - me;
       final dist = d.length;
       if (dist < 0.5 || dist > gustRange) continue;
-      if (d.dot(forward) / dist < 0.7) continue;
+      if (d.dot(forward) / dist < 0.4) continue;
       if (dist < bestDist) {
         bestDist = dist;
         best = id;

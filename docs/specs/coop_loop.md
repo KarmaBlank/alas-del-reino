@@ -39,6 +39,11 @@ jugar en coop» y «un modo de carreras aéreas».
   nubes (35 u sobre su base), la cruza en los aros 3–4 y 7–8 y baja en
   picada a los aros 5 y 10 (`RaceCourse.climb`). Sin nubes, el circuito
   bajo de siempre.
+- v0.1.7: **N** (RB en el control) arma una carrera nueva en otro
+  circuito, también desde el podio (C sigue siendo la revancha). Los
+  poderes alcanzan más (pedido del dueño): ráfaga hasta 120 u en un cono
+  de ±66° (antes 40 u y ±45°), aletazo a 9 u (antes 5) y el empujón
+  corre ~8 u de lado (antes ~1,5 u, casi no se notaba).
 
 Encaja con la visión: RPG chill de fantasía, **sin combate**, el vuelo es
 el centro y nunca debe ser un suplicio llegar a un lugar.

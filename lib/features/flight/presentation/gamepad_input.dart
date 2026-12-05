@@ -8,7 +8,7 @@ import '../domain/stick.dart';
 
 /// Un botón del control que hace algo al apretarlo (no mientras se
 /// mantiene): montar, poderes, carrera, menú.
-enum PadAction { interact, power, slap, race, menu }
+enum PadAction { interact, power, slap, race, newRace, menu }
 
 /// Lee el control (Xbox, PlayStation y otros, paquete `gamepads`) y lo
 /// junta con el teclado (`flight.md`, control):
@@ -17,7 +17,8 @@ enum PadAction { interact, power, slap, race, menu }
 /// - Stick derecho: la cámara.
 /// - A: aletear/saltar · B o gatillo derecho: impulso.
 /// - X: montar, bajarse o llamar al ave · Y: poder · LB: aletazo.
-/// - View/Back: carrera · Start/Menú: el panel (como Esc).
+/// - View/Back: carrera (en el podio, revancha) · RB: carrera nueva ·
+///   Start/Menú: el panel (como Esc).
 ///
 /// Si el control no está o el complemento falla, no hace nada: el
 /// teclado sigue igual.
@@ -56,6 +57,7 @@ class GamepadInput {
     GamepadButton.y: PadAction.power,
     GamepadButton.leftBumper: PadAction.slap,
     GamepadButton.back: PadAction.race,
+    GamepadButton.rightBumper: PadAction.newRace,
     GamepadButton.start: PadAction.menu,
   };
 

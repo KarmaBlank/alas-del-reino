@@ -150,6 +150,7 @@ teclado y al mouse; sin control, todo sigue igual.
 - Stick derecho: la cámara, 2,6 rad/s a fondo (escalada por la
   sensibilidad de Esc; invertir cámara vale igual).
 - A aletear/saltar · B o gatillo derecho impulso · X montar/bajarse/
-  llamar · Y poder · LB aletazo · View carrera · Start el panel (Esc).
+  llamar · Y poder · LB aletazo · View carrera (revancha en el podio) ·
+  RB carrera nueva · Start el panel (Esc).
 - Al conectar o desconectar sale un aviso arriba («Control conectado:
   nombre»).

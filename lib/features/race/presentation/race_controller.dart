@@ -174,6 +174,18 @@ class RaceController {
 
   /// C: arma una carrera aquí (o la abandona si ya hay una). [clean]
   /// (Mayús+C): carrera limpia, sin plumas de poder.
+  /// N: una carrera nueva aquí, otro circuito (también desde el podio).
+  void newRace({bool clean = false}) {
+    final finished = _progress?.finished ?? false;
+    if (active && !finished) return;
+    final s = coop.session;
+    if (s != null && !s.isHost) {
+      s.sendGame({'k': 'pide', 'limpia': clean, 'revancha': false});
+      return;
+    }
+    _start(clean: clean, rematch: false);
+  }
+
   /// En el podio, C es la revancha en el mismo circuito.
   void toggle({bool clean = false}) {
     final finished = _progress?.finished ?? false;
@@ -399,7 +411,7 @@ class RaceController {
     // Empujones: se apagan en ~0,5 s.
     if (_push.length2 > 1e-4) {
       game.nudge(_push * dt);
-      _push.scale(math.exp(-6 * dt));
+      _push.scale(math.exp(-RacePowers.pushDecay * dt));
     }
     // Las nubes de neblina se van.
     _fogs.removeWhere((f) {
