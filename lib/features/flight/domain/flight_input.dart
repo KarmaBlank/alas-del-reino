@@ -10,6 +10,7 @@ class FlightInput {
     this.boost = false,
     this.walk,
     this.interact = false,
+    this.dodge = false,
   });
 
   /// -1 izquierda … +1 derecha.
@@ -33,8 +34,17 @@ class FlightInput {
   /// E: montar, desmontar o llamar al ave (cuenta al presionar).
   final bool interact;
 
-  /// La misma entrada con otra [walk] e [interact].
-  FlightInput copyWith({Vector3? walk, bool? interact, bool? action}) =>
+  /// Ctrl: esquivar (`loop_criaturas.md` §14). Cuenta al presionar: la
+  /// vista lo retiene hasta el siguiente paso de la física, como [interact].
+  final bool dodge;
+
+  /// La misma entrada con otra [walk], [interact], [action] o [dodge].
+  FlightInput copyWith({
+    Vector3? walk,
+    bool? interact,
+    bool? action,
+    bool? dodge,
+  }) =>
       FlightInput(
         turn: turn,
         pitch: pitch,
@@ -42,6 +52,7 @@ class FlightInput {
         boost: boost,
         walk: walk ?? this.walk,
         interact: interact ?? this.interact,
+        dodge: dodge ?? this.dodge,
       );
 
   static const none = FlightInput();

@@ -1,9 +1,19 @@
 # Alas del Reino — contexto para Claude Code
 
-Juego cooperativo chill de supervivencia y vuelo sobre un planeta
-procedural de fantasía (prados verdes, lagos, islas, montañas). Sensación
-inspirada en volar en *Sky: Children of the Light*, pero **original**: nada
-de copiar personajes, arte ni niveles de otros juegos. Sin combate.
+Juego cooperativo chill de exploración y vuelo sobre un planeta
+procedural de fantasía. La meta es completar el **Códice**: 151
+criaturas míticas (cada familia de una cultura) que se doman, te siguen,
+te llevan volando, corriendo o nadando y pelean a tu lado en **zonas de
+pelea por fases** (la regla de Ecos del Tiempo; nadie muere: se
+cansan). Hay aldeas, entrenadores, una liga y legendarios, sin historia
+lineal. Recolectas, talas, cazas, cocinas, construyes tu base, pescas,
+buceas y corres carreras. Survival sin lo pesado: el jugador no tiene
+hambre, sed ni enfermedades; tiene vida (caídas altas, ataques de noche)
+y reaparece en su fogata o cama sin perder nada. Solo las monturas se
+cansan y tienen hambre. Vuelo inspirado en *Sky: Children of the
+Light*, estructura de juegos de criaturas, pero todo **original**: nada
+de copiar personajes, arte ni niveles de otros juegos. Visión completa:
+`docs/specs/loop_criaturas.md`.
 
 Motor: Flutter + `flutter_scene` (Flutter GPU; en Windows corre sobre
 OpenGL ES). SDK en `C:\tools\flutter`.
@@ -51,19 +61,27 @@ OpenGL ES). SDK en `C:\tools\flutter`.
 - **Estilo visual**: terreno **facetado** (triángulos visibles, estilo
   Astroneer), agua limpia y casi incolora con reflejos (estilo Nintendo),
   cielo y luz suaves. Ver specs.
-- **Escala**: planeta de radio 2500; el viajero mide ~0,2. Todo lo que
+- **Escala**: planeta de radio 12 500; el viajero mide ~0,2. Todo lo que
   mida "en el mundo" (lomas, cuevas, olas) se expresa en unidades del
   mundo, no del planeta.
 
 ## Orden de trabajo acordado
 
-1. Mundo bonito + vuelo (hecho en lo básico).
-2. **Terreno de voxels facetado** (en curso) → cámara con mouse → nubes
-   volumétricas → iluminación dinámica → hierba interactiva.
-3. Después: supervivencia, construir casitas, pescar, multijugador.
+Desde el 2026-12-05 manda la tabla de fases de
+`docs/specs/loop_criaturas.md` §19 (antes: mundo bonito y vuelo, voxels,
+nubes, luz y hierba, que quedaron hechos o encaminados). Resumen:
 
-El dueño pidió **terminar lo visual y las físicas antes de meter más
-mecánicas**.
+0. Arreglos del jugador (cámara 1ª persona, caída, esquiva, vida).
+1. Ave pequeña con estamina y hambre de montura.
+2. Árboles, arbustos y piedras nuevos.
+3. Recursos, talar, crafteo, fogata, noche y reaparición.
+4. Puntos de interés y continentes.
+5–7. Núcleo: Códice y doma, combate por fases en zona, su coop.
+8–13. Caza y cocina, bases, resto del Códice, aldeas y liga, carreras
+   nuevas, música.
+
+Cada fase abre su spec detallado como Borrador antes de programarse y
+deja su estado serializable para el coop.
 
 ## Comandos
 

@@ -26,6 +26,9 @@ class FlightState {
     this.inWater = false,
     this.updraft = 0,
     this.tumble = 0,
+    this.dodge = 0,
+    this.dodgeCooldown = 0,
+    this.impact = 0,
   });
 
   /// Posición en el mundo (el centro del planeta es el origen).
@@ -76,6 +79,18 @@ class FlightState {
   /// pie). Mientras dura no se controla.
   double tumble;
 
+  /// Segundos que le quedan a la esquiva (0: no está esquivando,
+  /// `loop_criaturas.md` §14). Mientras dura no se controla.
+  double dodge;
+
+  /// Segundos hasta poder esquivar otra vez.
+  double dodgeCooldown;
+
+  /// Rapidez de bajada (u/s) con la que tocó el suelo en este paso, o 0
+  /// si no aterrizó. La lee el juego para el daño por caída (§14.1); no
+  /// viaja por red.
+  double impact;
+
   /// Una copia independiente.
   FlightState copy() => FlightState(position: position.clone(), forward: forward.clone())
     ..setFrom(this);
@@ -97,6 +112,9 @@ class FlightState {
     inWater = o.inWater;
     updraft = o.updraft;
     tumble = o.tumble;
+    dodge = o.dodge;
+    dodgeCooldown = o.dodgeCooldown;
+    impact = o.impact;
   }
 
   /// Este estado pasa a ser el punto [t] (0..1) entre [a] y [b]: lo que se
@@ -124,6 +142,8 @@ class FlightState {
     wingPhase = mix(a.wingPhase, b.wingPhase);
     updraft = mix(a.updraft, b.updraft);
     tumble = mix(a.tumble, b.tumble);
+    dodge = mix(a.dodge, b.dodge);
+    dodgeCooldown = mix(a.dodgeCooldown, b.dodgeCooldown);
   }
 
   /// Velocidad en el mundo (horizontal hacia adelante + vertical). En el

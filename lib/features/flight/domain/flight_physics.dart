@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 
+import 'package:vector_math/vector_math.dart';
+
 import 'flight_abilities.dart';
 import 'flight_input.dart';
 import 'flight_state.dart';
@@ -52,6 +54,11 @@ class FlightTuning {
     this.fallDrag = 0.6,
     this.tumbleImpact = 9,
     this.tumbleTime = 0.9,
+    this.eyeHeight = 0.125,
+    this.dodgeTime = 0.35,
+    this.dodgeDistance = 2,
+    this.dodgeCooldown = 0.6,
+    this.dodgeInvulnerable = 0.2,
   });
 
   // Suelo.
@@ -137,6 +144,21 @@ class FlightTuning {
 
   /// Caer más rápido que esto da una voltereta de [tumbleTime] s.
   final double tumbleImpact, tumbleTime;
+
+  /// Altura de los ojos sobre el centro del cuerpo: dónde va la cámara en
+  /// primera persona (`loop_criaturas.md` §14). Con el viajero de pie, el
+  /// centro queda a [groundOffset] del suelo.
+  final double eyeHeight;
+
+  // Esquiva (`loop_criaturas.md` §14).
+  /// Cuánto dura la rodada (s) y cuánto avanza (u).
+  final double dodgeTime, dodgeDistance;
+
+  /// Espera entre una esquiva y la siguiente (s), contada desde que termina.
+  final double dodgeCooldown;
+
+  /// Los primeros segundos de la esquiva no le pegan las técnicas (§6.6).
+  final double dodgeInvulnerable;
 }
 
 /// Movimiento del viajero sobre un planeta esférico: caminar, saltar,
@@ -174,6 +196,14 @@ class FlightPhysics {
   void step(FlightState s, FlightInput input, double dt) {
     final pressed = input.action && !s.actionHeld;
     s.actionHeld = input.action;
+    s.impact = 0;
+    s.dodgeCooldown = math.max(0, s.dodgeCooldown - dt);
+    if (!s.isGrounded && s.dodge > 0) {
+      // Se acabó el suelo a mitad de la rodada: se corta.
+      s
+        ..dodge = 0
+        ..dodgeCooldown = tuning.dodgeCooldown;
+    }
     switch (s.mode) {
       case MotionMode.grounded:
         _ground(s, input, pressed, dt);
@@ -195,6 +225,11 @@ class FlightPhysics {
     return r - world.surfaceRadius(s.position / r);
   }
 
+  /// Si está en los primeros [FlightTuning.dodgeInvulnerable] s de una
+  /// esquiva: las técnicas no le pegan (`loop_criaturas.md` §6.6).
+  bool invulnerable(FlightState s) =>
+      s.dodge > tuning.dodgeTime - tuning.dodgeInvulnerable;
+
   /// 1 lejos del techo, 0 en el techo: cuánto rinden los aleteos y el aire.
   double ceilingFactor(FlightState s) => abilities.ceiling.isInfinite
       ? 1
@@ -209,7 +244,23 @@ class FlightPhysics {
     final t = tuning;
     var target = 0.0;
     final walk = input.walk;
-    if (s.tumble > 0) {
+    if (s.dodge <= 0 &&
+        input.dodge &&
+        s.dodgeCooldown <= 0 &&
+        s.tumble <= 0 &&
+        !s.inWater) {
+      _startDodge(s, walk);
+    }
+    if (s.dodge > 0) {
+      // Esquivando: sin control. La rapidez sale de la curva de la rodada
+      // (rápida al empezar, frena al final) y conserva el sentido.
+      s.dodge = math.max(0, s.dodge - dt);
+      final u = 1 - s.dodge / t.dodgeTime;
+      final v = 1.5 * t.dodgeDistance / t.dodgeTime * (1 - u * u);
+      s.speed = s.speed.isNegative ? -v : v;
+      if (s.dodge <= 0) s.dodgeCooldown = t.dodgeCooldown;
+      pressed = false;
+    } else if (s.tumble > 0) {
       // Voltereta: sin control, rodando hasta pararse.
       s.tumble = math.max(0, s.tumble - dt);
       pressed = false;
@@ -234,7 +285,7 @@ class FlightPhysics {
           : input.pitch * t.walkSpeed * 0.6;
     }
     if (s.inWater) target *= t.swimFactor;
-    s.speed += (target - s.speed) * _ease(8, dt);
+    if (s.dodge <= 0) s.speed += (target - s.speed) * _ease(8, dt);
 
     final before = s.position.length - t.groundOffset;
     var moved = s.position + s.forward * (s.speed * dt);
@@ -264,6 +315,20 @@ class FlightPhysics {
       if (pressed) _takeOff(s, lift: t.jumpLift * (s.inWater ? 0.7 : 1));
     }
     _reproject(s);
+  }
+
+  /// Empieza una esquiva: con dirección, gira hacia ella y rueda hacia
+  /// adelante; sin dirección, da un paso atrás sin girarse.
+  void _startDodge(FlightState s, Vector3? walk) {
+    final up = s.up;
+    final w = walk == null ? null : walk - up * walk.dot(up);
+    s.dodge = tuning.dodgeTime;
+    if (w != null && w.length > 0.2) {
+      s.forward = w.normalized();
+      s.speed = 1;
+    } else {
+      s.speed = -1;
+    }
   }
 
   /// Un salto sí da el empujón de inmediato (las piernas empujan); al caer
@@ -442,10 +507,13 @@ class FlightPhysics {
     final minR = world.surfaceRadius(dir) + t.groundOffset;
     if (s.position.length <= minR) {
       final impact = -s.climb;
+      final water = world.isWater(dir);
       s
         ..position = dir * minR
         ..mode = MotionMode.grounded
-        ..inWater = world.isWater(dir)
+        ..inWater = water
+        // Caer al agua no golpea (§14.1).
+        ..impact = water ? 0 : impact
         ..speed = s.speed.clamp(0.0, t.runSpeed)
         ..lift = 0
         ..climb = 0

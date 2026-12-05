@@ -4,14 +4,18 @@ import 'package:flutter_scene/scene.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
 import '../../mount/presentation/wing_spring.dart';
+import '../domain/fall_pose.dart';
+import '../domain/flight_physics.dart';
 import '../domain/flight_state.dart';
 
 /// El viajero: una persona con piernas, brazos y coleta, armada con
 /// primitivas (`mount.md` §13.1). Mide ~0,28 u. No tiene alas.
 ///
 /// Toda la animación es procedural, desde el estado de la física:
-/// caminar y correr (zancada según la rapidez), salto (rodillas
-/// recogidas), caída libre como paracaidista, picada con los brazos que el
+/// caminar y correr (zancada según la rapidez), salto y caída normal
+/// (brazos un poco abiertos, piernas que se preparan, aterrizaje con las
+/// rodillas), caída libre como paracaidista solo desde más de 3 u
+/// (`loop_criaturas.md` §14), rodada y paso atrás de la esquiva, picada con los brazos que el
 /// aire lleva hacia atrás (resorte ∝ v²), agachado sobre el ave, voltereta,
 /// nadar y bucear. La coleta es un resorte que el viento empuja.
 ///
@@ -116,7 +120,18 @@ class TravelerModel {
 
   /// Mezcla de cada pose (0..1), suavizadas.
   double _fall = 0, _ride = 0, _swim = 0, _under = 0, _tuck = 0;
-  double _fallTime = 0;
+
+  /// Caída normal (salto, bajar una loma) y paso atrás de la esquiva.
+  double _hop = 0, _back = 0;
+
+  /// Flexión de rodillas al aterrizar: 1 al tocar el suelo, se apaga sola.
+  double _land = 0;
+  bool _wasFalling = false;
+
+  /// Paracaídas o caída normal, según cuánto lleva cayendo.
+  final FallPose _fallPose = FallPose();
+
+  static final _dodgeTime = const FlightTuning().dodgeTime;
 
   /// La coleta: ángulo hacia atrás (resorte) y vaivén.
   final WingSpring _hair = WingSpring(stiffness: 30, damping: 0.35);
@@ -133,17 +148,27 @@ class TravelerModel {
   }) {
     _clock += dt;
     final falling = s.isFalling && !riding;
-    _fallTime = falling ? _fallTime + dt : 0;
     double ease(double cur, double target, double rate) =>
         cur + (target - cur) * (1 - math.exp(-rate * dt));
-    // Un salto corto no es caída libre: la pose de paracaidista entra si
-    // la caída dura.
-    final skydiving = falling && (_fallTime > 0.45 || -s.climb > 6);
+    // Paracaidista solo si ya cayó más de 3 u; si no, caída normal.
+    _fallPose.update(s, riding: riding);
+    final skydiving = _fallPose.skydiving;
+    // Al tocar el suelo después de caer, las rodillas absorben el golpe
+    // (más fuerte cuanto más rápido bajaba).
+    if (_wasFalling && s.isGrounded && !riding) {
+      _land = math.max(_land, 0.6 + 0.4 * _hop);
+    }
+    _wasFalling = falling;
+    _land *= math.exp(-6 * dt);
+    final rolling = s.dodge > 0 && s.speed > 0;
+    final stepping = s.dodge > 0 && s.speed < 0;
     _fall = ease(_fall, skydiving ? 1 : 0, 6);
+    _hop = ease(_hop, falling && !skydiving ? 1 : 0, 10);
     _ride = ease(_ride, riding ? 1 : 0, 10);
     _swim = ease(_swim, s.isGrounded && s.inWater && !riding ? 1 : 0, 6);
     _under = ease(_under, s.isDiving ? 1 : 0, 6);
-    _tuck = ease(_tuck, (s.tumble > 0 || (falling && !skydiving)) ? 1 : 0, 12);
+    _tuck = ease(_tuck, (s.tumble > 0 || rolling) ? 1 : 0, 16);
+    _back = ease(_back, stepping ? 1 : 0, 16);
 
     // Picada: la presión (∝ v²) y qué tan de cabeza va llevan los brazos
     // hacia atrás.
@@ -162,6 +187,12 @@ class TravelerModel {
     lean += _under * (math.pi / 2 - s.pitchAngle);
     lean += _swim * 1.1;
     if (s.tumble > 0) lean += (1 - s.tumble / 0.9) * 2 * math.pi;
+    // Rodada de la esquiva: una vuelta entera hacia adelante.
+    if (rolling) lean += (1 - s.dodge / _dodgeTime) * 2 * math.pi;
+    // Paso atrás: el cuerpo se echa un poco hacia atrás.
+    lean -= 0.3 * _back;
+    // Caída normal: casi derecho, un poco adelante; al aterrizar, se dobla.
+    lean += 0.1 * _hop + 0.3 * _land;
     _place(s, riding ? s.pitchAngle - lean : -lean, riding);
 
     // ── Extremidades ───────────────────────────────────────────────────
@@ -205,7 +236,14 @@ class TravelerModel {
       swing = _mix(swing, -1.6, _swim);
       abduct = _mix(abduct, 0.2, _under);
       swing = _mix(swing, -2.9, _under);
-      // Bolita (voltereta, salto corto): brazos abrazando las rodillas.
+      // Caída normal: brazos un poco abiertos y adelante, para el
+      // equilibrio.
+      abduct = _mix(abduct, 0.55, _hop);
+      swing = _mix(swing, -0.35, _hop);
+      elbowFwd = _mix(elbowFwd, 0.5, _hop);
+      // Paso atrás: brazos adelante, como frenando.
+      swing = _mix(swing, -0.7, _back);
+      // Bolita (voltereta, rodada): brazos abrazando las rodillas.
       swing = _mix(swing, -1.3, _tuck * (1 - _fall));
       elbowFwd = _mix(elbowFwd, 1.4, _tuck * (1 - _fall));
 
@@ -230,6 +268,15 @@ class TravelerModel {
       // Nadar: patada; bucear: piernas juntas ondulando.
       legSwing = _mix(legSwing, 0.3 * math.sin(_clock * 4 + i * math.pi), _swim);
       legSwing = _mix(legSwing, 0.15 * math.sin(_clock * 6 + i * math.pi), _under);
+      // Caída normal: una pierna un poco adelante, rodillas que se
+      // preparan para el suelo.
+      legSwing = _mix(legSwing, i == 0 ? -0.4 : 0.15, _hop);
+      knee = _mix(knee, 0.6, _hop);
+      // Aterrizaje: muslos adelante y rodillas dobladas que se estiran.
+      legSwing += -0.6 * _land;
+      knee += 1.1 * _land;
+      // Paso atrás: piernas un poco dobladas.
+      knee = _mix(knee, 0.5, _back);
       // Bolita.
       legSwing = _mix(legSwing, -1.7, _tuck * (1 - _fall));
       knee = _mix(knee, 2.3, _tuck * (1 - _fall));
@@ -275,7 +322,8 @@ class TravelerModel {
     final bob = s.isGrounded && !riding
         ? math.sin(s.wingPhase * 2).abs() * 0.008 * (s.speed.abs() / 4.2).clamp(0.0, 1.0)
         : 0.0;
-    final p = s.position + up * (bob - 0.035 * _ride);
+    // Al aterrizar baja un poco (las rodillas se doblan).
+    final p = s.position + up * (bob - 0.035 * _ride - 0.025 * _land);
     root.localTransform = vm.Matrix4(
       r.x, r.y, r.z, 0, //
       u.x, u.y, u.z, 0,

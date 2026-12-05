@@ -22,6 +22,8 @@ Cada sistema se describe aquí **antes** de programarse (ver `CLAUDE.md`).
 | [distribution.md](distribution.md) | Instalador, actualizaciones y notas del parche | Aprobado |
 | [render_quality.md](render_quality.md) | Calidad gráfica (resolución automática) | Implementado |
 | [coop_loop.md](coop_loop.md) | Loop jugable en coop (carreras aéreas, plumas, santuarios) | Aprobado (fase 1 en curso) |
+| [loop_criaturas.md](loop_criaturas.md) | Rediseño del loop: Códice de 151 criaturas domables, zonas de pelea «Por fases» (Ecos) en coop, monturas con estamina y hambre, noche y reaparición, crafteo, bases, caza, cocina, pesca, aldeas y liga, carreras, música (paraguas con fases) | Aprobado (fase 0 hecha, falta probarla) |
+| [mundo_vivo.md](mundo_vivo.md) | Mundo vivo: tres reinos, criaturas que trabajan, combate de acción tipo Sekiro, equipo de 3 casillas, razas y NPCs procedurales, gremios y oficios de vida, amenazas procedurales, ser rey, romance e hijos, prehistoria del mundo, regiones culturales y armas por región | Aprobado |
 
 ## Presupuesto de rendimiento (60 FPS = 16,6 ms por cuadro)
 
@@ -32,11 +34,12 @@ tiempo de **GPU**; cada spec visual dice cómo se mantiene dentro del suyo.
 |---|---|
 | Terreno (LOD + voxels cercanos) | 3,0 |
 | Agua (incluye la captura del reflejo plano) | 3,0 |
-| Nubes | 3,0 |
+| Nubes | 2,6 |
 | Hierba y árboles | 2,5 |
 | Sombras y luz | 2,0 |
 | Post-proceso (tono, bloom, niebla, AO) | 1,5 |
-| Margen | 1,6 |
+| Criaturas, zona de pelea, efectos, fuego | 1,0 |
+| Margen | 1,0 |
 
 CPU (Dart, hilo principal) por cuadro: ≤ 4 ms. Todo lo pesado (mallas,
 voxels) se construye en isolates.

@@ -63,6 +63,8 @@ class _WorldPageState extends State<WorldPage> {
         _race.newRace();
       case PadAction.menu:
         _setCaptured(!_mouse.captured);
+      case PadAction.dodge:
+        _game.dodge();
     }
   }
 
@@ -226,6 +228,12 @@ class _WorldPageState extends State<WorldPage> {
       _race.slap();
       return KeyEventResult.handled;
     }
+    if (key == LogicalKeyboardKey.controlLeft ||
+        key == LogicalKeyboardKey.controlRight) {
+      // Esquivar (`loop_criaturas.md` §14).
+      _game.dodge();
+      return KeyEventResult.handled;
+    }
     if (key == LogicalKeyboardKey.keyE) {
       // Montar, bajar o llamar al ave (`mount.md` §5–7).
       _game.interact();
@@ -343,6 +351,26 @@ class _WorldPageState extends State<WorldPage> {
             ),
             if (mode == ViewMode.flight)
               Positioned.fill(child: IgnorePointer(child: _Marks(game: _game))),
+            // Vida junto a la mira, solo cuando no está llena (§14.1).
+            if (mode == ViewMode.flight)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: _HealthArc(fraction: _game.healthFraction),
+                ),
+              ),
+            // Blanco al quedarse sin vida y reaparecer.
+            Positioned.fill(
+              child: IgnorePointer(
+                child: ValueListenableBuilder<double>(
+                  valueListenable: _game.whiteout,
+                  builder: (context, w, _) => w <= 0
+                      ? const SizedBox.shrink()
+                      : ColoredBox(
+                          color: Color.fromRGBO(255, 252, 244, w.clamp(0.0, 1.0)),
+                        ),
+                ),
+              ),
+            ),
             Positioned(right: 16, top: 16, child: _FpsBadge(fps: _game.fps, worst: _game.worstFrameMs)),
             // Carrera: cuenta, tiempo, aro y lugar; al final, el podio.
             Positioned.fill(
@@ -994,4 +1022,63 @@ class _Marks extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Arco de vida alrededor del centro de la pantalla
+/// (`loop_criaturas.md` §14.1, §21.4): se ve solo si falta vida y se
+/// desvanece al llenarse. Se repinta solo cuando cambia el valor.
+class _HealthArc extends StatelessWidget {
+  const _HealthArc({required this.fraction});
+
+  final ValueListenable<double> fraction;
+
+  @override
+  Widget build(BuildContext context) {
+    return RepaintBoundary(
+      child: ValueListenableBuilder<double>(
+        valueListenable: fraction,
+        builder: (context, f, _) => AnimatedOpacity(
+          opacity: f < 1 ? 1 : 0,
+          duration: const Duration(milliseconds: 600),
+          child: Center(
+            child: CustomPaint(
+              size: const Size(56, 56),
+              painter: _ArcPainter(f),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ArcPainter extends CustomPainter {
+  _ArcPainter(this.fraction);
+
+  final double fraction;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    // Arco del lado izquierdo de la mira (la estamina irá a la derecha).
+    const start = math.pi * 0.6, sweep = math.pi * 0.8;
+    final back = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3
+      ..strokeCap = StrokeCap.round
+      ..color = const Color(0x55FFFFFF);
+    canvas.drawArc(rect, start, sweep, false, back);
+    final low = fraction < 0.3;
+    final fill = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3
+      ..strokeCap = StrokeCap.round
+      ..color = low ? const Color(0xFFE8705A) : const Color(0xFFF4E6C8);
+    // Se llena de abajo hacia arriba.
+    canvas.drawArc(rect, start + sweep * (1 - fraction), sweep * fraction,
+        false, fill);
+  }
+
+  @override
+  bool shouldRepaint(_ArcPainter old) => old.fraction != fraction;
 }

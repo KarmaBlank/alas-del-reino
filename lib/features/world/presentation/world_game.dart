@@ -14,6 +14,7 @@ import '../../mount/domain/bird.dart';
 import '../../mount/domain/bird_genome.dart';
 import '../../mount/domain/ride.dart';
 import '../../mount/presentation/bird_model.dart';
+import '../../player/domain/health.dart';
 import '../../flight/domain/spawn_point.dart';
 import '../../flight/presentation/traveler_model.dart';
 import '../../flight/presentation/follow_camera.dart';
@@ -213,6 +214,23 @@ class WorldGame {
   bool _actionLatch = false;
   bool _interactLatch = false;
 
+  /// Ctrl (o LT): esquivar en el siguiente paso de la física.
+  bool _dodgeLatch = false;
+
+  /// La vida del jugador (`loop_criaturas.md` §14.1).
+  final Health health = Health();
+
+  /// Vida (0..1) para el arco junto a la mira; solo cambia si cambia.
+  final ValueNotifier<double> healthFraction = ValueNotifier(1);
+
+  /// Blanco de la pantalla al quedarse sin vida (0..1): sube, reaparece
+  /// en blanco y baja.
+  final ValueNotifier<double> whiteout = ValueNotifier(0);
+
+  /// Segundos desde que se quedó sin vida (negativo: no está muriendo).
+  double _deathT = -1;
+  static const _fadeIn = 0.6, _fadeOut = 0.8;
+
   PlanetConfig? get config => _config;
 
   /// Prepara el motor y el ambiente. Se llama una sola vez.
@@ -396,6 +414,9 @@ class WorldGame {
   /// E: montar, bajar o llamar al ave (lo recibe el siguiente paso).
   void interact() => _interactLatch = true;
 
+  /// Esquivar (`loop_criaturas.md` §14).
+  void dodge() => _dodgeLatch = true;
+
   /// Pasa [world] (un punto del mundo) a la pantalla de [width]×[height]
   /// (null si queda detrás de la cámara).
   ({double x, double y, bool behind}) project(
@@ -551,6 +572,42 @@ class WorldGame {
     body.forward = q.rotated(body.forward)..normalize();
   }
 
+  /// Daño por caída alta y recuperación, un paso fijo a la vez (§14.1).
+  void _stepHealth(double dt) {
+    final rider = _sim.rider;
+    if (!_sim.mounted && rider.impact > 0 && _deathT < 0) {
+      if (health.hurt(Health.fallDamage(rider.impact, health.tuning))) {
+        _deathT = 0;
+      }
+    }
+    rider.impact = 0;
+    health.step(dt);
+    final f = (health.fraction * 100).round() / 100;
+    if (f != healthFraction.value) healthFraction.value = f;
+  }
+
+  /// Sin vida: blanco suave, reaparece en el punto de reaparición (por
+  /// ahora el prado inicial; con las fogatas, la última, §9.6) sin perder
+  /// nada, y el blanco se va.
+  void _stepDeath(double dt) {
+    if (_deathT < 0) return;
+    final before = _deathT;
+    _deathT += dt;
+    if (before < _fadeIn && _deathT >= _fadeIn) {
+      _spawn();
+      health.restore();
+      healthFraction.value = 1;
+    }
+    if (_deathT >= _fadeIn + _fadeOut) {
+      _deathT = -1;
+      whiteout.value = 0;
+      return;
+    }
+    whiteout.value = _deathT < _fadeIn
+        ? _deathT / _fadeIn
+        : 1 - (_deathT - _fadeIn) / _fadeOut;
+  }
+
   /// Vuelve a aparecer en el prado inicial (por si te pierdes).
   void respawn() {
     if (_config == null) return;
@@ -692,6 +749,8 @@ class WorldGame {
     // descarta igual que en el reloj de la física).
     final step = dt.clamp(0.0, _clock.maxFrame);
     if (mode.value == ViewMode.flight) {
+      // Sin vida: no se controla mientras la pantalla se pone blanca.
+      if (_deathT >= 0) input = FlightInput.none;
       if (input.action) _actionLatch = true;
       // En el suelo se camina en relación a la cámara (`mount.md` §3).
       final heading = _followCamera.heading;
@@ -739,12 +798,16 @@ class WorldGame {
             walk: walk,
             action: input.action || _actionLatch,
             interact: _interactLatch,
+            dodge: _dodgeLatch && _deathT < 0,
           ),
           _clock.step,
         );
         _actionLatch = false;
         _interactLatch = false;
+        _dodgeLatch = false;
+        _stepHealth(_clock.step);
       }
+      _stepDeath(step);
       _view.setLerp(_simPrev, _sim, _clock.alpha);
       _lap('fisica');
       final rider = _view.rider;
@@ -753,7 +816,7 @@ class WorldGame {
         _flight,
         step,
         size: _view.mounted ? 2.5 * _view.bird.genome.size : 1,
-        head: rider.position + rider.up * 0.09,
+        head: rider.position + rider.up * _physics.tuning.eyeHeight,
         freeLook: !_view.mounted,
       );
       // En primera persona el cuerpo del viajero se esconde (la cámara va
