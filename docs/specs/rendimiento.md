@@ -175,9 +175,33 @@ Cada material `lit` paga el sombreado completo del motor (~2,5 s).
   ~320 ms al anochecer desaparece; el peor cuadro del recorrido baja a
   37 ms.
 - La pantalla de carga dice en qué etapa va.
+
+Segunda ronda (v0.1.12):
+
+- **Iluminación que el juego no usa, fuera de los shaders**
+  (`lighting_features` en `pubspec.yaml`, para el motor y para nuestros
+  `.fmat`): campo de irradiancia, luces de área, fundido de entornos,
+  reflejo de caja y sombras de luces puntuales. El AO queda porque lo usa
+  Alta. Shaders: de 22,8 s a 15,3 s.
+- **La variante «completa» solo en Alta**: la única que la usa es la
+  oclusión ambiental. Automática, Media y Baja precalientan solo la
+  liviana. Si en plena partida se pasa a Alta, la completa se compila de
+  a tandas y el AO se enciende al terminar. Media: 13,5–14,8 s; Alta:
+  17,7–18,5 s.
+- **Terreno en paralelo al cargar**: los parches se reparten entre hasta
+  4 núcleos (antes, de a 2 en uno solo). De 5,3 s a 1,6–2,1 s.
+- **Total** (`medir_carga.ps1 -Calidad media`): de ~30 s a **16–19 s**;
+  en Alta, ~22 s. El vuelo de medición en Media no compiló ningún
+  pipeline en vuelo (peor cuadro: 25 ms).
+- Probado y **descartado**: que la luna también diera sombra, para no
+  compilar la variante sin sombra. No bajó la carga y cambiaba lo
+  visual.
 - **Pendiente**:
-  - bajar el costo de cada shader `lit` (menos variantes; iluminación
-    cel propia en los materiales de la escenografía);
+  - el motor recorre el bucle de luces puntuales aunque no haya
+    ninguna, y eso duplica `Light()` en cada shader. El `.fmat` no
+    permite quitarlo;
+  - material cel propio para el viajero y el ave, en lugar del PBR del
+    motor;
   - pedir al motor un caché de programas de ANGLE (blob cache) entre
     aperturas.
 

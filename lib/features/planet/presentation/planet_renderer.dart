@@ -1,3 +1,4 @@
+import 'dart:io' show Platform;
 import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_scene/scene.dart';
@@ -79,8 +80,36 @@ class TerrainRenderer {
 
   /// Prepara el terreno visto desde [camera] y espera a tenerlo completo.
   Future<void> load(vm.Vector3 camera) async {
+    // En la pantalla de carga no hay cuadros que cuidar: todo lo que se ve
+    // se arma de una vez, repartido entre varios núcleos (antes, de a 2
+    // parches en uno solo: ~5 s; `rendimiento.md` §7.0).
+    final missing = _lod
+        .leaves(camera, detail: detail)
+        .where((k) => !_cache.containsKey(k))
+        .toList();
+    final workers = math.max(1, math.min(4, Platform.numberOfProcessors - 1));
+    final chunks = [
+      for (var w = 0; w < workers; w++)
+        [for (var i = w; i < missing.length; i += workers) missing[i]],
+    ].where((c) => c.isNotEmpty).toList();
+    final built = await Future.wait([
+      for (final keys in chunks) compute(_buildPatches, (config: config, keys: keys)),
+    ]);
+    for (var c = 0; c < chunks.length; c++) {
+      for (var i = 0; i < chunks[c].length; i++) {
+        _cache[chunks[c][i]] = _patchNode(built[c][i]);
+      }
+    }
     while (!await _refresh(camera)) {}
   }
+
+  Node _patchNode(MeshData data) => Node(
+        name: 'patch',
+        mesh: Mesh(MeshGeometry.fromMeshData(data), _material),
+      )
+        // El terreno no se mueve: su sombra se guarda entre cuadros y
+        // solo se rehace cuando el sol da un paso o cambia la zona.
+        ..shadowStatic = true;
 
   /// Las sombras de las nubes caen sobre el terreno.
   void setClouds(CloudField field) => setCloudShadowParams(_material, field);
@@ -133,13 +162,7 @@ class TerrainRenderer {
       final job = (config: config, keys: missing.take(_batch).toList());
       final built = await compute(_buildPatches, job);
       for (var i = 0; i < job.keys.length; i++) {
-        _cache[job.keys[i]] = Node(
-          name: 'patch',
-          mesh: Mesh(MeshGeometry.fromMeshData(built[i]), _material),
-        )
-          // El terreno no se mueve: su sombra se guarda entre cuadros y
-          // solo se rehace cuando el sol da un paso o cambia la zona.
-          ..shadowStatic = true;
+        _cache[job.keys[i]] = _patchNode(built[i]);
       }
     } finally {
       _building = false;

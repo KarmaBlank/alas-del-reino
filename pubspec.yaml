@@ -110,3 +110,20 @@ flutter:
   #
   # For details regarding fonts from package dependencies,
   # see https://flutter.dev/to/font-from-package
+
+# Iluminación que el juego nunca usa, fuera de todos los shaders lit
+# (`docs/specs/rendimiento.md` §7.0): en Windows cada shader se compila con
+# ANGLE + fxc al abrir, y cada una de estas suma desde cientos de ms hasta
+# más de un segundo. El AO queda: lo usa la calidad Alta.
+# La misma lista va dos veces: la del motor y la de nuestros .fmat.
+hooks:
+  user_defines:
+    flutter_scene:
+      lighting_features: &sin_usar
+        irradiance_field: false
+        rect_area_lights: false
+        environment_blending: false
+        parallax_reflection: false
+        point_shadows: false
+    alas_del_reino:
+      flutter_scene_lighting_features: *sin_usar

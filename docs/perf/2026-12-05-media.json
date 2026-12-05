@@ -1,0 +1,763 @@
+{
+ "fecha": "2026-12-05T18:20:32.251301",
+ "calidad": "medium",
+ "escala": 0.7,
+ "ancho": 1264,
+ "alto": 681,
+ "cpu_nucleos": 12,
+ "carga_ms": {
+  "inicio": 41,
+  "terreno": 1730,
+  "mar y nubes": 2,
+  "pasto": 776,
+  "escenografia": 51,
+  "shaders": 13683
+ },
+ "total": {
+  "n": 8399,
+  "media": 16.2693870698893,
+  "p50": 16.725,
+  "p95": 17.242,
+  "p99": 17.746000000000002,
+  "max": 25.343999999999998,
+  "low1": 53.12199212529708
+ },
+ "tick": {
+  "n": 8399,
+  "media": 0.18516037623526546,
+  "p50": 0.155,
+  "p95": 0.343,
+  "p99": 0.5300200000000005,
+  "max": 6.846,
+  "low1": 785.3329718308539
+ },
+ "flutter_build": {
+  "n": 8965,
+  "media": 3.6921653095370823,
+  "p50": 3.445,
+  "p95": 6.191399999999998,
+  "p99": 7.551720000000001,
+  "max": 18.449,
+  "low1": 110.47390851778388
+ },
+ "flutter_raster": {
+  "n": 8965,
+  "media": 1.1571177914110422,
+  "p50": 1.099,
+  "p95": 1.531,
+  "p99": 1.8140800000000017,
+  "max": 4.832,
+  "low1": 497.78210418026333
+ },
+ "peores": [
+  {
+   "ms": 25.343999999999998,
+   "escenario": "noche vuelo bajo",
+   "reloj": 1796505630299,
+   "tick": 0.245,
+   "laps": {
+    "render": 4.561,
+    "#draws": 182.0,
+    "#binds": 10.0,
+    "#builds": 0.0,
+    "pase PlanarReflectionCapturePass": 1.06,
+    "#d PlanarReflectionCapturePass": 32.0,
+    "pase DepthPrepass": 1.226,
+    "#d DepthPrepass": 66.0,
+    "pase ScenePass": 1.506,
+    "#d ScenePass": 71.0,
+    "#d BloomPass": 12.0,
+    "#d ResolvePass": 1.0
+   }
+  },
+  {
+   "ms": 22.811999999999998,
+   "escenario": "noche vuelo bajo",
+   "reloj": 1796505630330,
+   "tick": 0.19,
+   "laps": {
+    "render": 4.983,
+    "#draws": 181.0,
+    "#binds": 10.0,
+    "#builds": 0.0,
+    "pase PlanarReflectionCapturePass": 0.95,
+    "#d PlanarReflectionCapturePass": 31.0,
+    "pase DepthPrepass": 1.088,
+    "#d DepthPrepass": 66.0,
+    "pase ScenePass": 2.107,
+    "#d ScenePass": 71.0,
+    "#d BloomPass": 12.0,
+    "#d ResolvePass": 1.0
+   }
+  },
+  {
+   "ms": 22.299,
+   "escenario": "día picada",
+   "reloj": 1796505536693,
+   "tick": 0.161,
+   "laps": {
+    "render": 3.77,
+    "#draws": 333.0,
+    "#binds": 8.0,
+    "#builds": 0.0,
+    "pase ShadowPass": 0.646,
+    "#d ShadowPass": 139.0,
+    "pase PlanarReflectionCapturePass": 0.523,
+    "#d PlanarReflectionCapturePass": 33.0,
+    "pase DepthPrepass": 0.564,
+    "#d DepthPrepass": 71.0,
+    "pase ScenePass": 1.375,
+    "#d ScenePass": 76.0,
+    "#d god_rays": 1.0,
+    "#d BloomPass": 12.0,
+    "#d ResolvePass": 1.0
+   }
+  },
+  {
+   "ms": 21.798000000000002,
+   "escenario": "día picada",
+   "reloj": 1796505538292,
+   "tick": 0.145,
+   "laps": {
+    "render": 3.088,
+    "#draws": 382.0,
+    "#binds": 9.0,
+    "#builds": 0.0,
+    "pase ShadowPass": 0.579,
+    "#d ShadowPass": 152.0,
+    "pase PlanarReflectionCapturePass": 0.644,
+    "#d PlanarReflectionCapturePass": 63.0,
+    "#d DepthPrepass": 74.0,
+    "pase ScenePass": 0.884,
+    "#d ScenePass": 79.0,
+    "#d god_rays": 1.0,
+    "#d BloomPass": 12.0,
+    "#d ResolvePass": 1.0
+   }
+  },
+  {
+   "ms": 21.296,
+   "escenario": "día vuelo bajo",
+   "reloj": 1796505494313,
+   "tick": 0.2,
+   "laps": {
+    "render": 4.969,
+    "#draws": 440.0,
+    "#binds": 12.0,
+    "#builds": 0.0,
+    "pase ShadowPass": 0.9,
+    "#d ShadowPass": 221.0,
+    "pase PlanarReflectionCapturePass": 0.859,
+    "#d PlanarReflectionCapturePass": 48.0,
+    "#d DepthPrepass": 75.0,
+    "pase ScenePass": 0.989,
+    "#d ScenePass": 82.0,
+    "#d god_rays": 1.0,
+    "#d BloomPass": 12.0,
+    "#d ResolvePass": 1.0
+   }
+  },
+  {
+   "ms": 21.294,
+   "escenario": "día subida a nubes",
+   "reloj": 1796505519708,
+   "tick": 0.164,
+   "laps": {
+    "render": 2.336,
+    "#draws": 289.0,
+    "#binds": 6.0,
+    "#builds": 0.0,
+    "#d ShadowPass": 135.0,
+    "#d PlanarReflectionCapturePass": 24.0,
+    "#d DepthPrepass": 55.0,
+    "pase ScenePass": 0.698,
+    "#d ScenePass": 60.0,
+    "#d god_rays": 1.0,
+    "#d BloomPass": 12.0,
+    "#d ResolvePass": 1.0
+   }
+  },
+  {
+   "ms": 21.283,
+   "escenario": "noche subida a nubes",
+   "reloj": 1796505590162,
+   "tick": 0.15,
+   "laps": {
+    "render": 1.742,
+    "#draws": 153.0,
+    "#binds": 6.0,
+    "#builds": 0.0,
+    "#d PlanarReflectionCapturePass": 23.0,
+    "#d DepthPrepass": 56.0,
+    "pase ScenePass": 0.678,
+    "#d ScenePass": 61.0,
+    "#d BloomPass": 12.0,
+    "#d ResolvePass": 1.0
+   }
+  },
+  {
+   "ms": 20.791,
+   "escenario": "noche subida a nubes",
+   "reloj": 1796505583995,
+   "tick": 0.192,
+   "laps": {
+    "render": 1.696,
+    "#draws": 147.0,
+    "#binds": 6.0,
+    "#builds": 0.0,
+    "#d PlanarReflectionCapturePass": 23.0,
+    "#d DepthPrepass": 53.0,
+    "pase ScenePass": 0.583,
+    "#d ScenePass": 58.0,
+    "#d BloomPass": 12.0,
+    "#d ResolvePass": 1.0
+   }
+  },
+  {
+   "ms": 20.78,
+   "escenario": "noche giro",
+   "reloj": 1796505602622,
+   "tick": 0.14,
+   "laps": {
+    "render": 1.73,
+    "#draws": 164.0,
+    "#binds": 6.0,
+    "#builds": 0.0,
+    "#d PlanarReflectionCapturePass": 27.0,
+    "#d DepthPrepass": 59.0,
+    "pase ScenePass": 0.72,
+    "#d ScenePass": 64.0,
+    "#d BloomPass": 12.0,
+    "#d ResolvePass": 1.0
+   }
+  },
+  {
+   "ms": 20.777,
+   "escenario": "noche subida a nubes",
+   "reloj": 1796505586206,
+   "tick": 0.129,
+   "laps": {
+    "render": 1.463,
+    "#draws": 130.0,
+    "#binds": 6.0,
+    "#builds": 0.0,
+    "#d PlanarReflectionCapturePass": 18.0,
+    "#d DepthPrepass": 47.0,
+    "pase ScenePass": 0.573,
+    "#d ScenePass": 52.0,
+    "#d BloomPass": 12.0,
+    "#d ResolvePass": 1.0
+   }
+  },
+  {
+   "ms": 20.776,
+   "escenario": "noche subida a nubes",
+   "reloj": 1796505596256,
+   "tick": 0.186,
+   "laps": {
+    "render": 1.582,
+    "#draws": 147.0,
+    "#binds": 6.0,
+    "#builds": 0.0,
+    "#d PlanarReflectionCapturePass": 21.0,
+    "#d DepthPrepass": 54.0,
+    "pase ScenePass": 0.6,
+    "#d ScenePass": 59.0,
+    "#d BloomPass": 12.0,
+    "#d ResolvePass": 1.0
+   }
+  },
+  {
+   "ms": 20.276,
+   "escenario": "noche vuelo bajo",
+   "reloj": 1796505576922,
+   "tick": 0.188,
+   "laps": {
+    "render": 2.01,
+    "#draws": 197.0,
+    "#binds": 9.0,
+    "#builds": 0.0,
+    "#d PlanarReflectionCapturePass": 41.0,
+    "#d DepthPrepass": 69.0,
+    "pase ScenePass": 0.693,
+    "#d ScenePass": 74.0,
+    "#d BloomPass": 12.0,
+    "#d ResolvePass": 1.0
+   }
+  }
+ ],
+ "escenarios": [
+  {
+   "nombre": "día vuelo bajo",
+   "cuadro": {
+    "n": 1500,
+    "media": 16.22203000000004,
+    "p50": 16.724,
+    "p95": 17.23805,
+    "p99": 17.73901,
+    "max": 21.296,
+    "low1": 55.19230839990138
+   },
+   "tick": {
+    "n": 1500,
+    "media": 0.16869000000000048,
+    "p50": 0.148,
+    "p95": 0.3,
+    "p99": 0.429,
+    "max": 1.545,
+    "low1": 1474.4913005013268
+   },
+   "laps_p95": {
+    "fisica": 0.05904999999999995,
+    "camara": 0.039,
+    "viento": 0.016049999999999953,
+    "hud": 0.01,
+    "agua": 0.007,
+    "vuelo": 0.013,
+    "terreno": 0.057,
+    "escenario": 0.046,
+    "pasto": 0.026,
+    "cielo+mar": 0.016,
+    "nubes": 0.008,
+    "resto": 0.002,
+    "render": 6.037649999999999,
+    "#draws": 448.0,
+    "#binds": 13.0,
+    "#builds": 0.0,
+    "pase ShadowPass": 0.993,
+    "#d ShadowPass": 227.0,
+    "pase PlanarReflectionCapturePass": 1.05,
+    "#d PlanarReflectionCapturePass": 48.0,
+    "pase DepthPrepass": 0.801,
+    "#d DepthPrepass": 78.0,
+    "pase ScenePass": 1.3295,
+    "#d ScenePass": 85.0,
+    "pase god_rays": 0.038,
+    "#d god_rays": 1.0,
+    "pase BloomPass": 0.2085,
+    "#d BloomPass": 12.0,
+    "pase ResolvePass": 0.025,
+    "#d ResolvePass": 1.0
+   },
+   "tramos": [
+    [
+     1796505493637,
+     1796505510187
+    ],
+    [
+     1796505554070,
+     1796505561819
+    ]
+   ]
+  },
+  {
+   "nombre": "día giro",
+   "cuadro": {
+    "n": 360,
+    "media": 16.230052777777814,
+    "p50": 16.725,
+    "p95": 17.239150000000002,
+    "p99": 18.082320000000006,
+    "max": 19.788,
+    "low1": 53.681907855005164
+   },
+   "tick": {
+    "n": 360,
+    "media": 0.17048055555555544,
+    "p50": 0.147,
+    "p95": 0.3325500000000001,
+    "p99": 0.4409200000000003,
+    "max": 1.202,
+    "low1": 1335.1134846461948
+   },
+   "laps_p95": {
+    "fisica": 0.063,
+    "camara": 0.036,
+    "viento": 0.015,
+    "hud": 0.009,
+    "agua": 0.008,
+    "vuelo": 0.010050000000000012,
+    "terreno": 0.05810000000000003,
+    "escenario": 0.047,
+    "pasto": 0.025050000000000013,
+    "cielo+mar": 0.12860000000000013,
+    "nubes": 0.010050000000000012,
+    "resto": 0.002,
+    "render": 5.25425,
+    "#draws": 404.1,
+    "#binds": 12.0,
+    "#builds": 0.0,
+    "pase ShadowPass": 0.731,
+    "#d ShadowPass": 194.25,
+    "pase PlanarReflectionCapturePass": 0.732,
+    "#d PlanarReflectionCapturePass": 44.0,
+    "pase DepthPrepass": 0.7224999999999999,
+    "#d DepthPrepass": 79.0,
+    "pase ScenePass": 1.081,
+    "#d ScenePass": 84.0,
+    "pase god_rays": 0.035,
+    "#d god_rays": 1.0,
+    "pase BloomPass": 0.20025,
+    "#d BloomPass": 12.0,
+    "pase ResolvePass": 0.024,
+    "#d ResolvePass": 1.0
+   },
+   "tramos": [
+    [
+     1796505510203,
+     1796505513137
+    ],
+    [
+     1796505532942,
+     1796505535819
+    ]
+   ]
+  },
+  {
+   "nombre": "día subida a nubes",
+   "cuadro": {
+    "n": 1200,
+    "media": 16.490829166666717,
+    "p50": 16.725,
+    "p95": 17.238,
+    "p99": 17.73902,
+    "max": 21.294,
+    "low1": 54.41806679817699
+   },
+   "tick": {
+    "n": 1200,
+    "media": 0.1873466666666671,
+    "p50": 0.156,
+    "p95": 0.3601999999999998,
+    "p99": 0.5571299999999999,
+    "max": 4.101,
+    "low1": 954.2743538767396
+   },
+   "laps_p95": {
+    "fisica": 0.063,
+    "camara": 0.038,
+    "viento": 0.017,
+    "hud": 0.01,
+    "agua": 0.007,
+    "vuelo": 0.013,
+    "terreno": 0.053,
+    "escenario": 0.050049999999999956,
+    "pasto": 0.026,
+    "cielo+mar": 0.13709999999999992,
+    "nubes": 0.012,
+    "resto": 0.002,
+    "render": 3.23,
+    "#draws": 336.0,
+    "#binds": 8.0,
+    "#builds": 0.0,
+    "pase ShadowPass": 0.6582999999999998,
+    "#d ShadowPass": 155.0,
+    "pase PlanarReflectionCapturePass": 0.474,
+    "#d PlanarReflectionCapturePass": 34.0,
+    "pase DepthPrepass": 0.413,
+    "#d DepthPrepass": 72.0,
+    "pase ScenePass": 0.8694499999999996,
+    "#d ScenePass": 77.0,
+    "pase god_rays": 0.037149999999999864,
+    "#d god_rays": 1.0,
+    "pase BloomPass": 0.228,
+    "#d BloomPass": 12.0,
+    "pase ResolvePass": 0.024,
+    "#d ResolvePass": 1.0
+   },
+   "tramos": [
+    [
+     1796505513153,
+     1796505532927
+    ]
+   ]
+  },
+  {
+   "nombre": "día picada",
+   "cuadro": {
+    "n": 1140,
+    "media": 15.994084210526362,
+    "p50": 16.722,
+    "p95": 17.23805,
+    "p99": 17.74222,
+    "max": 22.299,
+    "low1": 53.430220132506946
+   },
+   "tick": {
+    "n": 1140,
+    "media": 0.17544298245614098,
+    "p50": 0.149,
+    "p95": 0.3003499999999997,
+    "p99": 0.4716599999999994,
+    "max": 2.829,
+    "low1": 961.8467457518435
+   },
+   "laps_p95": {
+    "fisica": 0.062,
+    "camara": 0.036,
+    "viento": 0.015049999999999954,
+    "hud": 0.009,
+    "agua": 0.008,
+    "vuelo": 0.014,
+    "terreno": 0.057,
+    "escenario": 0.047099999999999906,
+    "pasto": 0.026,
+    "cielo+mar": 0.014,
+    "nubes": 0.01,
+    "resto": 0.002,
+    "render": 5.9293,
+    "#draws": 446.0,
+    "#binds": 14.0,
+    "#builds": 0.0,
+    "pase ShadowPass": 1.0299999999999998,
+    "#d ShadowPass": 235.0,
+    "pase PlanarReflectionCapturePass": 1.072,
+    "#d PlanarReflectionCapturePass": 63.0,
+    "pase DepthPrepass": 0.797,
+    "#d DepthPrepass": 81.0,
+    "pase ScenePass": 1.419,
+    "#d ScenePass": 86.0,
+    "pase god_rays": 0.036,
+    "#d god_rays": 1.0,
+    "pase BloomPass": 0.2125,
+    "#d BloomPass": 12.0,
+    "pase ResolvePass": 0.025,
+    "#d ResolvePass": 1.0
+   },
+   "tramos": [
+    [
+     1796505535836,
+     1796505554052
+    ]
+   ]
+  },
+  {
+   "nombre": "noche vuelo bajo",
+   "cuadro": {
+    "n": 1500,
+    "media": 16.243862666666747,
+    "p50": 16.725500000000004,
+    "p95": 17.247,
+    "p99": 18.24705,
+    "max": 25.343999999999998,
+    "low1": 51.36458583022292
+   },
+   "tick": {
+    "n": 1500,
+    "media": 0.1916946666666671,
+    "p50": 0.158,
+    "p95": 0.343,
+    "p99": 0.7160599999999999,
+    "max": 3.97,
+    "low1": 643.1419628692709
+   },
+   "laps_p95": {
+    "fisica": 0.073,
+    "camara": 0.039,
+    "viento": 0.018,
+    "hud": 0.011,
+    "agua": 0.008,
+    "vuelo": 0.013,
+    "terreno": 0.056049999999999954,
+    "escenario": 0.04604999999999995,
+    "pasto": 0.027,
+    "cielo+mar": 0.11734999999999969,
+    "nubes": 0.01,
+    "resto": 0.002,
+    "render": 5.4857499999999995,
+    "#draws": 212.04999999999995,
+    "#binds": 10.0,
+    "#builds": 0.0,
+    "pase PlanarReflectionCapturePass": 0.9493999999999998,
+    "#d PlanarReflectionCapturePass": 42.0,
+    "pase DepthPrepass": 0.9733999999999998,
+    "#d DepthPrepass": 76.0,
+    "pase ScenePass": 1.5199999999999994,
+    "#d ScenePass": 81.0,
+    "pase BloomPass": 0.237,
+    "#d BloomPass": 12.0,
+    "pase ResolvePass": 0.027,
+    "#d ResolvePass": 1.0
+   },
+   "tramos": [
+    [
+     1796505563803,
+     1796505578385
+    ],
+    [
+     1796505622484,
+     1796505632234
+    ]
+   ]
+  },
+  {
+   "nombre": "noche giro",
+   "cuadro": {
+    "n": 360,
+    "media": 16.433502777777793,
+    "p50": 16.726000000000003,
+    "p95": 17.25005,
+    "p99": 18.957770000000014,
+    "max": 20.78,
+    "low1": 50.59320533252384
+   },
+   "tick": {
+    "n": 360,
+    "media": 0.19301944444444452,
+    "p50": 0.1625,
+    "p95": 0.37220000000000003,
+    "p99": 0.4822800000000002,
+    "max": 2.638,
+    "low1": 916.3802978235967
+   },
+   "laps_p95": {
+    "fisica": 0.072,
+    "camara": 0.037,
+    "viento": 0.017,
+    "hud": 0.010050000000000012,
+    "agua": 0.008,
+    "vuelo": 0.01,
+    "terreno": 0.054,
+    "escenario": 0.05405000000000001,
+    "pasto": 0.026,
+    "cielo+mar": 0.14545000000000008,
+    "nubes": 0.012,
+    "resto": 0.002,
+    "render": 3.5581,
+    "#draws": 208.10000000000002,
+    "#binds": 12.0,
+    "#builds": 0.0,
+    "pase PlanarReflectionCapturePass": 0.732,
+    "#d PlanarReflectionCapturePass": 43.0,
+    "pase DepthPrepass": 0.6181,
+    "#d DepthPrepass": 74.0,
+    "pase ScenePass": 1.0560999999999996,
+    "#d ScenePass": 80.0,
+    "pase BloomPass": 0.22109999999999996,
+    "#d BloomPass": 12.0,
+    "pase ResolvePass": 0.023099999999999964,
+    "#d ResolvePass": 1.0
+   },
+   "tramos": [
+    [
+     1796505578402,
+     1796505581336
+    ],
+    [
+     1796505600858,
+     1796505603807
+    ]
+   ]
+  },
+  {
+   "nombre": "noche subida a nubes",
+   "cuadro": {
+    "n": 1200,
+    "media": 16.255136666666765,
+    "p50": 16.725,
+    "p95": 17.245,
+    "p99": 17.743009999999998,
+    "max": 21.283,
+    "low1": 52.08175098846824
+   },
+   "tick": {
+    "n": 1200,
+    "media": 0.19036083333333403,
+    "p50": 0.152,
+    "p95": 0.371,
+    "p99": 0.52611,
+    "max": 4.358,
+    "low1": 554.9902876699657
+   },
+   "laps_p95": {
+    "fisica": 0.067,
+    "camara": 0.035,
+    "viento": 0.016,
+    "hud": 0.01,
+    "agua": 0.008,
+    "vuelo": 0.011049999999999954,
+    "terreno": 0.04909999999999991,
+    "escenario": 0.051,
+    "pasto": 0.026,
+    "cielo+mar": 0.16304999999999997,
+    "nubes": 0.011,
+    "resto": 0.002,
+    "render": 2.3796999999999993,
+    "#draws": 172.0,
+    "#binds": 8.0,
+    "#builds": 0.0,
+    "pase PlanarReflectionCapturePass": 0.4477499999999993,
+    "#d PlanarReflectionCapturePass": 27.0,
+    "pase DepthPrepass": 0.4122999999999997,
+    "#d DepthPrepass": 63.0,
+    "pase ScenePass": 0.8331499999999998,
+    "#d ScenePass": 68.0,
+    "pase BloomPass": 0.221,
+    "#d BloomPass": 12.0,
+    "pase ResolvePass": 0.024,
+    "#d ResolvePass": 1.0
+   },
+   "tramos": [
+    [
+     1796505581352,
+     1796505600842
+    ]
+   ]
+  },
+  {
+   "nombre": "noche picada",
+   "cuadro": {
+    "n": 1139,
+    "media": 16.383185250219533,
+    "p50": 16.725,
+    "p95": 17.286999999999995,
+    "p99": 17.74686,
+    "max": 19.285,
+    "low1": 54.6560087449614
+   },
+   "tick": {
+    "n": 1139,
+    "media": 0.20234503950834162,
+    "p50": 0.165,
+    "p95": 0.374,
+    "p99": 0.6168799999999973,
+    "max": 6.846,
+    "low1": 626.3374915183464
+   },
+   "laps_p95": {
+    "fisica": 0.075,
+    "camara": 0.038,
+    "viento": 0.018,
+    "hud": 0.011,
+    "agua": 0.009,
+    "vuelo": 0.01209999999999991,
+    "terreno": 0.059,
+    "escenario": 0.05709999999999991,
+    "pasto": 0.027,
+    "cielo+mar": 0.015,
+    "nubes": 0.01,
+    "resto": 0.002,
+    "render": 4.4501,
+    "#draws": 220.0,
+    "#binds": 12.0,
+    "#builds": 0.0,
+    "pase PlanarReflectionCapturePass": 1.0844499999999997,
+    "#d PlanarReflectionCapturePass": 65.0,
+    "pase DepthPrepass": 0.7121499999999998,
+    "#d DepthPrepass": 72.0,
+    "pase ScenePass": 1.1191499999999999,
+    "#d ScenePass": 77.0,
+    "pase BloomPass": 0.225,
+    "#d BloomPass": 12.0,
+    "pase ResolvePass": 0.02314999999999986,
+    "#d ResolvePass": 1.0
+   },
+   "tramos": [
+    [
+     1796505603824,
+     1796505622468
+    ]
+   ]
+  }
+ ]
+}

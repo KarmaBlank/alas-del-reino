@@ -94,7 +94,36 @@ class WorldGame {
     _applyScale(QualityLevels.scaleFor(m));
     // Los efectos caros dependen del modo (no de la escala automática:
     // rearmarlos en pleno vuelo puede compilar shaders).
-    if (changed && _config != null) _setUpLook(mode.value);
+    if (changed && _config != null) {
+      _setUpLook(mode.value);
+      if (m == QualityMode.high) _warmFullTier();
+    }
+  }
+
+  /// Si la variante «completa» de los shaders lit ya está compilada. Solo
+  /// la usa la oclusión ambiental (calidad Alta); las demás calidades
+  /// dibujan con la variante liviana y no la precompilan al abrir
+  /// (`rendimiento.md` §7.0: ~1/3 menos de carga).
+  bool _fullTierWarm = false;
+  bool _warmingFull = false;
+
+  /// Al pasar a Alta en plena partida: compila la variante completa de a
+  /// tandas (la ventana sigue respondiendo) y recién entonces enciende la
+  /// oclusión ambiental, para que no congele un cuadro al despegar.
+  Future<void> _warmFullTier() async {
+    final camera = scene.camera;
+    if (_fullTierWarm || _warmingFull || camera == null) return;
+    _warmingFull = true;
+    _fullTierWarm = true; // para que el aspecto de vuelo pida el AO
+    _setUpLook(ViewMode.flight);
+    await scene.warmUp(
+      [RenderView(camera: camera)],
+      includeOffscreen: true,
+      allShadingTiers: true,
+      sliceBudget: _warmUpSlice,
+    );
+    _warmingFull = false;
+    _setUpLook(mode.value);
   }
 
   void _applyScale(double scale) {
@@ -350,7 +379,7 @@ class WorldGame {
     await _scenery!.load(_cameraPosition);
     _loadStep('escenografia');
     loadStage.value =
-        'Preparando los gráficos…\n(cada vez que se abre el juego, ~20 s)';
+        'Preparando los gráficos…\n(cada vez que se abre el juego, ~15 s)';
     _thermals = thermals;
     thermals.root.visible = mode.value == ViewMode.flight;
     scene
@@ -375,6 +404,9 @@ class WorldGame {
   Future<void> _warmUp() async {
     final camera = scene.camera;
     if (camera == null) return;
+    // La variante completa (con AO) solo si se abre en Alta.
+    final full = qualityMode.value == QualityMode.high;
+    _fullTierWarm = full;
     _setUpLook(ViewMode.flight);
     // El motor salta lo oculto al precompilar: lo que solo aparece al
     // despegar (rayitas de velocidad, hilos de viento, motas de las
@@ -397,7 +429,7 @@ class WorldGame {
       await scene.warmUp(
         [RenderView(camera: camera)],
         includeOffscreen: true,
-        allShadingTiers: true,
+        allShadingTiers: full,
         sliceBudget: _warmUpSlice,
       );
       light.castsShadow = castsShadow;
@@ -409,7 +441,7 @@ class WorldGame {
       await scene.warmUp(
         [RenderView(camera: camera)],
         includeOffscreen: true,
-        allShadingTiers: true,
+        allShadingTiers: full,
         sliceBudget: _warmUpSlice,
       );
     }
@@ -696,7 +728,7 @@ class WorldGame {
     _lap('resto');
     final ms = sw.elapsedMicroseconds / 1000;
     if (ms > _worstTick) _worstTick = ms;
-    if (measureQuality case final q?) {
+    if (measureQuality case final q? when autopilot) {
       final m = _measure ??= PerfMeasurement(q, loadTimes: loadTimes);
       // Lo que costó en la CPU dibujar el cuadro anterior (flutter_scene
       // lo cronometra por pase) y cuántos draw calls hizo.
@@ -1366,7 +1398,7 @@ class WorldGame {
     // La oclusión ambiental obliga a un pase de profundidad extra (todos
     // los objetos otra vez, ~3,5 ms de CPU en la medición): solo en Alta.
     final q = qualityMode.value;
-    final ao = flying && q == QualityMode.high;
+    final ao = flying && q == QualityMode.high && _fullTierWarm;
     final rays = flying && q != QualityMode.low;
     // Ojo: EnvironmentSettings también lleva el cielo. Si no se pasan,
     // asignarlo borra el skybox (fondo negro).

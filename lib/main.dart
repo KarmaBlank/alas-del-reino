@@ -39,21 +39,21 @@ void main(List<String> args) {
   if (slice >= 0 && slice + 1 < args.length) {
     WorldGame.warmUpSliceUs = int.tryParse(args[slice + 1]) ?? 1;
   }
+  final q = args.indexOf('--calidad');
+  final fixed = q >= 0 && q + 1 < args.length
+      ? QualityMode.parse(switch (args[q + 1]) {
+          'alta' => 'high',
+          'media' => 'medium',
+          'baja' => 'low',
+          _ => null,
+        })
+      : QualityMode.auto;
+  // `--calidad` sola fija la calidad (p. ej. con `--solo-carga`); `--medir`
+  // sin ella mide en Alta.
+  if (fixed != QualityMode.auto) WorldGame.measureQuality = fixed;
   if (args.contains('--medir')) {
-    final q = args.indexOf('--calidad');
     WorldGame.autopilot = true;
-    WorldGame.measureQuality = q >= 0 && q + 1 < args.length
-        ? QualityMode.parse(args[q + 1] == 'alta'
-            ? 'high'
-            : args[q + 1] == 'media'
-                ? 'medium'
-                : args[q + 1] == 'baja'
-                    ? 'low'
-                    : null)
-        : QualityMode.high;
-    if (WorldGame.measureQuality == QualityMode.auto) {
-      WorldGame.measureQuality = QualityMode.high;
-    }
+    WorldGame.measureQuality ??= QualityMode.high;
   }
   WorldGame.birdDemo = args.contains('--prueba-ave'); // TEMPORAL
   WorldGame.birdGallery = args.contains('--galeria-aves'); // TEMPORAL
