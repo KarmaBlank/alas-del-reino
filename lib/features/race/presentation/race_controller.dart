@@ -535,7 +535,7 @@ class RaceController {
     hud.value = (
       power: _held?.label,
       shield: _shield,
-      slapReady: _racing && now >= _slapReadyAt,
+      slapReady: _racing && _others.isNotEmpty && now >= _slapReadyAt,
       notice: now < _noticeUntil ? _notice : null,
       fogged: now < _fogUntil,
       countdown: countdownLabel(-t),
@@ -706,9 +706,20 @@ class RaceController {
     if (!_racing || (_progress?.finished ?? true) || _now < _slapReadyAt) {
       return;
     }
-    final me = game.localState.active.position;
+    final body = game.localState.active;
+    final me = body.position;
     final target = RacePowers.slapTarget(me, _otherPositions());
-    if (target == null) return;
+    if (target == null) {
+      // Igual se ve el aletazo (un soplo a tu lado), pero no gasta la
+      // recarga y avisa por qué no pegó.
+      final up = me.normalized();
+      _burst(me + up.cross(body.forward).normalized() * 2.5, _windMat,
+          size: 0.5);
+      _say(_others.isEmpty
+          ? 'El aletazo es contra otros corredores'
+          : 'Nadie al alcance del aletazo (${RacePowers.slapRange.round()} m)');
+      return;
+    }
     _slapReadyAt = _now + RacePowers.slapCooldown;
     final at = coop.session!.players[target]!.view.active.position;
     _send(target, 'aletazo', RacePowers.pushDirection(me, at));

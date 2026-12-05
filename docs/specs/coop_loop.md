@@ -44,6 +44,10 @@ jugar en coop» y «un modo de carreras aéreas».
   poderes alcanzan más (pedido del dueño): ráfaga hasta 120 u en un cono
   de ±66° (antes 40 u y ±45°), aletazo a 9 u (antes 5) y el empujón
   corre ~8 u de lado (antes ~1,5 u, casi no se notaba).
+- Aletazo («no hace nada», dueño): alcance 14 u (la posición del otro
+  llega atrasada por el ping). Si no hay nadie al alcance igual se ve un
+  soplo a tu lado y avisa por qué (no gasta la recarga); «F: aletazo»
+  solo sale si hay otros corredores.
 
 Encaja con la visión: RPG chill de fantasía, **sin combate**, el vuelo es
 el centro y nunca debe ser un suplicio llegar a un lugar.

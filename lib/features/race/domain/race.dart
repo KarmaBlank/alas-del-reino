@@ -277,7 +277,9 @@ abstract final class RacePowers {
   // Más alcance (pedido del dueño: «no le alcanza»): a la velocidad de
   // carrera 40 u era menos de 2 s y la posición del otro llega atrasada.
   static const gustRange = 120.0;
-  static const slapRange = 9.0;
+  // 14 u: la posición del otro llega atrasada por el ping, y «pegados» en
+  // una pantalla son varios metros en la otra (pedido del dueño).
+  static const slapRange = 14.0;
   static const slapCooldown = 6.0;
 
   /// Radio para tomar una pluma.
