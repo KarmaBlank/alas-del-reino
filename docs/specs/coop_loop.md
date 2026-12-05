@@ -54,6 +54,15 @@ jugar en coop» y «un modo de carreras aéreas».
   repite porque ya lo ve al recibir el golpe. El halo del escudo de cada
   jugador lo ven todos y sigue a su ave; al romperse se va con un soplo
   celeste.
+- Corte (pedido del dueño): 20 s después de que llega el primero
+  (`RaceRules.cutoff`) la carrera se corta. Mientras tanto, los que
+  siguen volando ven «Ya llegó alguien · quedan N s». Al cortar, quien no
+  llegó deja de contar aros («¡Tiempo! Quedas N.º») y el podio pone a
+  todos en orden (`RaceRules.standings`): los que llegaron por tiempo y
+  detrás los demás por aros pasados y distancia al siguiente («sin
+  llegar · aro 7/10»). El podio queda 12 s después del corte (8 s si
+  llegaron todos). Cada uno corta con su reloj: con el ping puede variar
+  unas décimas.
 
 Encaja con la visión: RPG chill de fantasía, **sin combate**, el vuelo es
 el centro y nunca debe ser un suplicio llegar a un lugar.

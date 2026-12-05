@@ -96,4 +96,16 @@ void main() {
     expect(h[3] - h[4], greaterThan(60));
     expect(c.rings.last.center.distanceTo(c.start), lessThan(15));
   });
+
+  test('al cortar, los que no llegaron quedan en el lugar que iban', () {
+    final order = RaceRules.standings([
+      (time: null, next: 6, dist: 40), // 0: iba en el aro 7, lejos
+      (time: 92.5, next: 10, dist: 0), // 1: llegó segundo
+      (time: null, next: 8, dist: 90), // 2: iba en el aro 9
+      (time: 80.0, next: 10, dist: 0), // 3: llegó primero
+      (time: null, next: 6, dist: 10), // 4: aro 7, más cerca que 0
+    ]);
+    expect(order, [3, 1, 2, 4, 0]);
+    expect(RaceRules.cutoff, 20);
+  });
 }

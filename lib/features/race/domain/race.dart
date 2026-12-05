@@ -199,6 +199,27 @@ abstract final class RaceRules {
   /// El lugar (1 = primero) de quien lleva [next] aros y está a [dist] del
   /// próximo, entre [others] (aros, distancia). Los que terminaron se
   /// ordenan aparte por tiempo.
+  /// Segundos que se espera a los demás después de que llega el primero
+  /// (pedido del dueño): después quedan en el lugar que iban.
+  static const cutoff = 20.0;
+
+  /// El orden final: los que llegaron por tiempo y detrás los que no,
+  /// por aros pasados y distancia al siguiente. Devuelve los índices.
+  static List<int> standings(
+      List<({double? time, int next, double dist})> racers) {
+    final order = List.generate(racers.length, (i) => i);
+    order.sort((ia, ib) {
+      final a = racers[ia], b = racers[ib];
+      final ta = a.time, tb = b.time;
+      if (ta != null && tb != null) return ta.compareTo(tb);
+      if (ta != null) return -1;
+      if (tb != null) return 1;
+      if (a.next != b.next) return b.next.compareTo(a.next);
+      return a.dist.compareTo(b.dist);
+    });
+    return order;
+  }
+
   static int placeOf(
     ({int next, double dist}) me,
     Iterable<({int next, double dist})> others,

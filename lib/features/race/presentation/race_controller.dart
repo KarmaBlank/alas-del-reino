@@ -76,6 +76,15 @@ class RaceController {
   double _startAt = 0;
   bool _racing = false;
   double? _finishedAt;
+
+  /// Cuándo llegó el primero (cualquiera), cuándo se cortó la carrera
+  /// ([RaceRules.cutoff] después) y si nos cortó sin llegar.
+  double? _firstFinish;
+  double? _cutAt;
+  bool _dnf = false;
+
+  /// Ya no corremos: llegamos o se acabó el tiempo.
+  bool get _over => (_progress?.finished ?? false) || _dnf;
   vm.Vector3? _prev;
   double _lastHud = 0;
 
@@ -179,7 +188,7 @@ class RaceController {
   /// (Mayús+C): carrera limpia, sin plumas de poder.
   /// N: una carrera nueva aquí, otro circuito (también desde el podio).
   void newRace({bool clean = false}) {
-    final finished = _progress?.finished ?? false;
+    final finished = _over;
     if (active && !finished) return;
     final s = coop.session;
     if (s != null && !s.isHost) {
@@ -191,7 +200,7 @@ class RaceController {
 
   /// En el podio, C es la revancha en el mismo circuito.
   void toggle({bool clean = false}) {
-    final finished = _progress?.finished ?? false;
+    final finished = _over;
     if (active && !finished) {
       _end();
       return;
@@ -253,6 +262,9 @@ class RaceController {
     _startAt = _now + delay;
     _racing = false;
     _finishedAt = null;
+    _firstFinish = null;
+    _cutAt = null;
+    _dnf = false;
     _others.clear();
     final s = coop.session;
     if (s != null) {
@@ -292,7 +304,7 @@ class RaceController {
     final s = coop.session;
     switch (d['k']) {
       case 'pide':
-        final finished = _progress?.finished ?? false;
+        final finished = _over;
         if (s != null && s.isHost && (!active || finished)) {
           _start(
               clean: d['limpia'] == true,
@@ -325,6 +337,7 @@ class RaceController {
         final o = _others[from];
         final t = d['t'];
         if (o != null && t is num) {
+          if (active) _firstFinish ??= _now;
           _others[from] =
               (name: o.name, next: _course?.rings.length ?? 0, time: t.toDouble());
         }
@@ -355,7 +368,7 @@ class RaceController {
         _racing = true;
         _prev = game.localState.active.position.clone();
       }
-    } else if (!progress.finished) {
+    } else if (!progress.finished && !_dnf) {
       _recording?.record(t, pos, body.forward);
       final from = _prev ?? pos;
       final ring = progress.advance(_prev ?? pos, pos, t);
@@ -365,6 +378,7 @@ class RaceController {
         coop.session?.sendGame({'k': 'aro', 'n': ring});
         if (progress.finished) {
           _finishedAt = now;
+          _firstFinish ??= now;
           final lap = _recording;
           final best = _best;
           if (lap != null) {
@@ -477,11 +491,24 @@ class RaceController {
     }
     _stepFades();
 
-    // Se termina cuando llegaron todos, o 40 s después de llegar uno.
+    // 20 s después de que llega el primero se corta: los que no llegaron
+    // quedan en el lugar que iban.
+    final first = _firstFinish;
+    if (first != null && _cutAt == null && now - first > RaceRules.cutoff) {
+      _cutAt = now;
+      if (!progress.finished) {
+        _dnf = true;
+        _finishedAt ??= now;
+        _say('¡Tiempo! Quedas ${_place_()}.º');
+      }
+    }
+    // Se termina cuando llegaron todos (8 s de podio) o 12 s después del
+    // corte.
     final done = _finishedAt;
     if (done != null) {
       final allIn = _others.values.every((o) => o.time != null);
-      if ((allIn && now - done > 8) || now - done > 40) {
+      final cut = _cutAt;
+      if ((allIn && now - done > 8) || (cut != null && now - cut > 12)) {
         _end();
         return;
       }
@@ -518,16 +545,47 @@ class RaceController {
   void _publish(double t, vm.Vector3 pos) {
     final progress = _progress!;
     List<({String name, String time})>? podium;
-    if (progress.finished) {
-      final rows = <({String name, double time})>[
-        (name: coop.name, time: progress.finishTime!),
-        for (final o in _others.values)
-          if (o.time != null) (name: o.name, time: o.time!),
-      ]..sort((a, b) => a.time.compareTo(b.time));
+    final rings = progress.course.rings;
+    final now = _now;
+    if (_over) {
+      final s = coop.session;
+      final rows = <({String name, double? time, int next, double dist})>[
+        (
+          name: coop.name,
+          time: progress.finishTime,
+          next: progress.next,
+          dist: progress.finished ? 0 : progress.distanceToNext(pos),
+        ),
+        for (final e in _others.entries)
+          (
+            name: e.value.name,
+            time: e.value.time,
+            next: e.value.next,
+            dist: e.value.next >= rings.length
+                ? 0
+                : (s?.players[e.key]?.view.active.position
+                        .distanceTo(rings[e.value.next].center) ??
+                    1e9),
+          ),
+      ];
+      final order = RaceRules.standings([
+        for (final r in rows) (time: r.time, next: r.next, dist: r.dist),
+      ]);
+      final first = _firstFinish;
+      final left = first == null
+          ? 0
+          : math.max(0, (RaceRules.cutoff - (now - first)).ceil());
       podium = [
-        for (final r in rows) (name: r.name, time: formatRaceTime(r.time)),
-        for (final o in _others.values)
-          if (o.time == null) (name: o.name, time: 'volando…'),
+        for (final i in order)
+          (
+            name: rows[i].name,
+            time: switch (rows[i].time) {
+              final t? => formatRaceTime(t),
+              _ when _cutAt != null =>
+                'sin llegar · aro ${math.min(rows[i].next + 1, rings.length)}/${rings.length}',
+              _ => 'volando… ${left}s',
+            },
+          ),
       ];
     }
     // Flecha: el aro proyectado en el suelo, contra el rumbo de la cámara
@@ -535,7 +593,7 @@ class RaceController {
     double? arrow;
     String? distance;
     var climb = 0;
-    if (!progress.finished) {
+    if (!_over) {
       final ring = progress.course.rings[progress.next].center;
       final up = pos.normalized();
       final d = ring - pos;
@@ -549,18 +607,26 @@ class RaceController {
       distance = '${d.length.round()} m';
       climb = height > 6 ? 1 : (height < -6 ? -1 : 0);
     }
-    final now = _now;
+    // Alguien llegó y seguimos volando: cuánto queda antes del corte.
+    var notice = now < _noticeUntil ? _notice : null;
+    final first = _firstFinish;
+    if (notice == null && first != null && !_over) {
+      final left = math.max(0, (RaceRules.cutoff - (now - first)).ceil());
+      notice = 'Ya llegó alguien · quedan $left s';
+    }
     hud.value = (
       power: _held?.label,
       shield: _shield,
       slapReady: _racing && _others.isNotEmpty && now >= _slapReadyAt,
-      notice: now < _noticeUntil ? _notice : null,
+      notice: notice,
       fogged: now < _fogUntil,
       countdown: countdownLabel(-t),
       arrow: arrow,
       distance: distance,
       climb: climb,
-      time: formatRaceTime(progress.finished ? progress.finishTime! : t),
+      time: formatRaceTime(progress.finished
+          ? progress.finishTime!
+          : (_dnf ? (_cutAt ?? now) - _startAt : t)),
       ring: math.min(progress.next + 1, progress.course.rings.length),
       rings: progress.course.rings.length,
       place: _place_(),
@@ -930,7 +996,7 @@ class RaceController {
 
   List<NameTag> _tags() {
     final progress = _progress;
-    if (progress == null || progress.finished) return const [];
+    if (progress == null || progress.finished || _dnf) return const [];
     final ring = progress.course.rings[progress.next];
     final n = progress.next + 1;
     final last = n == progress.course.rings.length;
@@ -1057,6 +1123,9 @@ class RaceController {
     _progress = null;
     _racing = false;
     _finishedAt = null;
+    _firstFinish = null;
+    _cutAt = null;
+    _dnf = false;
   }
 
   void dispose() {
