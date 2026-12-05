@@ -507,7 +507,7 @@ class _FlightHud extends StatelessWidget {
                   ? 'W/S subir·bajar · A/D girar · Espacio aletear\n'
                       'Shift impulso · E bajarte (también en el aire)\n'
                       'Clic: mirar con el mouse · rueda: zoom / 1ª persona · Esc: soltar\n'
-                      'T adelantar 1 hora · G hierba nueva/vieja · Tab ver el planeta · R reaparecer · B otra ave · C carrera\nControl: stick izq. volar · der. cámara · A aletear · B/RT impulso · X montar · Y poder · LB aletazo · View carrera · RB nueva · Start menú'
+                      'T adelantar 1 hora · G hierba nueva/vieja · Tab ver el planeta · R reaparecer · B otra ave · C carrera · N nueva\nControl: stick izq. volar · der. cámara · A aletear · B/RT impulso · X montar · Y poder · LB aletazo · View carrera · RB nueva · Start menú'
                   : 'WASD caminar (hacia donde mira la cámara) · Shift correr · Espacio saltar\n'
                       'Cayendo: W picada · S abrirse y frenar\n'
                       'E montar (junto al ave) o llamarla (te atrapa en el aire)\n'
