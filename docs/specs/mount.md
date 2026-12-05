@@ -24,6 +24,11 @@ llamas y te atrapa en el aire. Todo se siente suave y nada castiga.
   y **W va hacia donde miras**. El cuerpo gira con la mirada.
 - Montado, en primera persona se ve la cabeza y el cuello del ave por
   delante, y en tercera persona la cámara se aleja para que quepa el ave.
+  - 2026-12-05 (pedido del dueño: «hay monturas que en primera persona no
+    dejan ver»): los ojos suben hasta quedar un poco por encima de lo más
+    alto de la cabeza del ave, con la cresta (`BirdModel.headTop`, +0,08 ×
+    tamaño). La subida se suaviza (15 % por cuadro) para que el cabeceo
+    del ave no la haga saltar.
 
 ## 3. A pie: caminar, correr, saltar
 

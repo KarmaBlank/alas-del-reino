@@ -415,6 +415,11 @@ class WorldGame {
   /// ambiental). Dos pasadas: la primera espera los shaders que el motor
   /// carga a pedido y no compila nada (con una sola, el primer cuadro del
   /// juego tardaba 18 s).
+  /// Cosas que no están en la escena al cargar pero se verán después (el
+  /// escudo de las carreras): se precompilan igual, así no dan un tirón
+  /// la primera vez.
+  final List<Node> warmUpExtras = [];
+
   Future<void> _warmUp() async {
     final camera = scene.camera;
     if (camera == null) return;
@@ -457,6 +462,7 @@ class WorldGame {
         includeOffscreen: true,
         allShadingTiers: full,
         sliceBudget: _warmUpSlice,
+        extraNodes: warmUpExtras,
       );
     }
     for (final n in hidden) {
@@ -707,6 +713,25 @@ class WorldGame {
   /// Sin vida: blanco suave, reaparece en el punto de reaparición (por
   /// ahora el prado inicial; con las fogatas, la última, §9.6) sin perder
   /// nada, y el blanco se va.
+  /// Cuánto suben los ojos sobre la cabeza del ave (suavizado).
+  double _eyeLift = 0;
+
+  /// Los ojos del viajero para la primera persona. Montado, van por
+  /// encima de la cabeza y la cresta del ave: en algunas aves tapaban
+  /// toda la vista (pedido del dueño, 2026-12-05).
+  vm.Vector3 _eyes(FlightState rider) {
+    final up = rider.up;
+    final eye = rider.position + up * _physics.tuning.eyeHeight;
+    var want = 0.0;
+    if (_view.mounted && _birdModel != null) {
+      final top = _bird.headTop(up);
+      want = math.max(0.0, (top - eye).dot(up) + 0.08 * _view.bird.genome.size);
+    }
+    // Suave: la cabeza del ave se mueve y la vista no debe saltar.
+    _eyeLift += (want - _eyeLift) * 0.15;
+    return eye + up * _eyeLift;
+  }
+
   void _stepDeath(double dt) {
     if (_deathT < 0) return;
     final before = _deathT;
@@ -966,7 +991,7 @@ class WorldGame {
         _flight,
         step,
         size: _view.mounted ? 2.5 * _view.bird.genome.size : 1,
-        head: rider.position + rider.up * _physics.tuning.eyeHeight,
+        head: _eyes(rider),
         freeLook: !_view.mounted,
       );
       // En primera persona el cuerpo del viajero se esconde (la cámara va

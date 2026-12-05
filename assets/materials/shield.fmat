@@ -1,0 +1,66 @@
+// Escudo de viento de las carreras (`docs/specs/coop_loop.md` §3): una
+// burbuja de aire alrededor del ave, casi transparente. Se nota por el
+// borde (más luz donde se mira de canto) y por unas rayitas de viento que
+// giran alrededor, como los remolinos de las películas de Ghibli. Por
+// dentro no se dibuja (culling de las caras de atrás): en primera persona
+// no tapa nada.
+//
+// La esfera va con su "arriba" local alineado al arriba del planeta
+// (`race_controller.dart`), así las rayitas giran acostadas.
+material {
+  name: "WindShield",
+  shading_model: unlit,
+  blending: alpha,
+  culling: back,
+  depth_write: false,
+  parameters: [
+    { type: float, name: time, default: 0 },
+    // Dónde está la cámara (para el borde de luz).
+    { type: vec3, name: camera, default: [0, 0, 0] },
+    // Color del borde (celeste del viento).
+    { type: vec3, name: tint, default: [0.55, 0.85, 1.0] },
+  ],
+  varyings: [
+    { type: vec3, name: shield_n },
+    { type: vec3, name: shield_local },
+  ],
+}
+
+vertex {
+  void Vertex(inout VertexInputs vertex) {
+    shield_n = vertex.world_normal;
+    shield_local = normalize(vertex.position);
+  }
+}
+
+fragment {
+  void Surface(inout MaterialInputs material) {
+    vec3 n = normalize(shield_n);
+    vec3 v = normalize(material_params.camera - GetWorldPosition());
+    float ndv = clamp(dot(n, v), 0.0, 1.0);
+    // Borde suave: casi nada de frente, luz de canto.
+    float rim = pow(1.0 - ndv, 2.5);
+    // Rayitas de viento: tres bandas que dan vuelta alrededor del eje
+    // vertical, inclinadas y onduladas, que se afinan hacia los polos.
+    vec3 l = shield_local;
+    float ang = atan(l.z, l.x);
+    float h = l.y;
+    float time = material_params.time;
+    float swirl = 0.0;
+    for (int k = 0; k < 3; k++) {
+      float fk = float(k);
+      float y = 0.45 * sin(ang * (1.0 + fk) + time * (1.6 + 0.5 * fk) + fk * 2.1);
+      float d = abs(h - y);
+      // Cada rayita es un tramo (no un anillo entero) que avanza.
+      float along = fract((ang / 6.2831853) * 1.0 - time * (0.35 + 0.1 * fk) + fk * 0.37);
+      float piece = smoothstep(0.0, 0.15, along) * (1.0 - smoothstep(0.45, 0.6, along));
+      swirl = max(swirl, (1.0 - smoothstep(0.015, 0.05, d)) * piece);
+    }
+    swirl *= 1.0 - smoothstep(0.75, 0.95, abs(h));
+    // Late despacio, como si respirara.
+    float pulse = 0.85 + 0.15 * sin(time * 3.0);
+    vec3 color = mix(material_params.tint, vec3(1.0), 0.35 + 0.65 * swirl);
+    float alpha = (0.03 + rim * 0.45 * pulse + swirl * 0.6) ;
+    material.base_color = vec4(color, clamp(alpha, 0.0, 1.0));
+  }
+}

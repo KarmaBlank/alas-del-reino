@@ -33,6 +33,12 @@ jugar en coop» y «un modo de carreras aéreas».
   4,5 u). Usar un poder o recibir un golpe muestra un soplo (bolitas
   blancas; violeta el remolino) y el escudo es un halo celeste alrededor
   del ave mientras dura.
+  - 2026-12-05 (el dueño: «el escudo se ve súper mal»): ya no es un aro
+    opaco flotando encima. Es una **burbuja de viento** (`shield.fmat`,
+    esfera de 1,8 u centrada en el ave): casi transparente de frente,
+    borde celeste suave, tres rayitas blancas que giran acostadas y un
+    pulso lento. No se dibuja por dentro (no tapa la primera persona) y
+    se precompila al cargar (`WorldGame.warmUpExtras`).
 - v0.1.6: las plumas se toman revisando todo el tramo de cada cuadro
   (a toda velocidad un cuadro salta metros), con radio 6 u. **Montaña
   rusa entre nubes** (pedido del dueño): el circuito sube a la capa de

@@ -51,6 +51,7 @@ class BirdModel {
     _body = partNode('bird-body', mesh.body);
     _neck = partNode('bird-neck', mesh.neck);
     _head = partNode('bird-head', mesh.head)..position = mesh.headPivot;
+    _headTop = math.max(mesh.head.main.maxY, mesh.head.glow.maxY);
     _neck.add(_head);
     _tail = partNode('bird-tail', mesh.tail);
     // Cintas y llamas de la cola: cadenas de tramos (§14.3).
@@ -96,6 +97,15 @@ class BirdModel {
 
   late final Node root;
   late final Node _body, _neck, _head, _tail;
+  late final double _headTop;
+
+  /// Lo más alto de la cabeza (con la cresta), en el mundo: en primera
+  /// persona montado, los ojos van por encima (`mount.md`).
+  vm.Vector3 headTop(vm.Vector3 up) {
+    final m = _head.globalTransform;
+    final scale = m.getColumn(1).xyz.length;
+    return m.getTranslation() + up * (_headTop * scale);
+  }
   final List<Node> _arms = [], _hands = [], _legs = [];
   final List<List<Node>> _ribbons = [];
   final List<vm.Quaternion> _ribbonRest = [];

@@ -58,7 +58,17 @@ class RaceController {
       ..onRaceFrame = _frame
       ..raceTags = _tags;
     coop.onGame = _onGame;
+    // La burbuja del escudo (se carga una vez, la comparten todos).
+    loadFmatMaterial('assets/materials/shield.fmat').then((m) {
+      _shieldMat = m;
+      game.warmUpExtras.add(Node(
+          name: 'race-shield-warm',
+          mesh: Mesh(SphereGeometry(radius: 1.8, segments: 28, rings: 16), m)));
+    });
   }
+
+  /// Material de la burbuja del escudo (`shield.fmat`).
+  PreprocessedMaterial? _shieldMat;
 
   final WorldGame game;
   final CoopController coop;
@@ -461,11 +471,14 @@ class RaceController {
       }
       return true;
     });
-    // El escudo rodea al ave (acostado, como un halo que late).
+    // El escudo envuelve al ave; las rayitas giran acostadas.
+    _shieldMat?.parameters
+      ?..setFloat('time', now)
+      ..setVec3('camera', game.cameraPosition);
     if (_shieldNode case final n?) {
       final up = pos.normalized();
       n
-        ..position = pos + up * (0.3 + 0.15 * math.sin(now * 6))
+        ..position = pos + up * 0.15
         ..rotation = vm.Quaternion.fromTwoVectors(vm.Vector3(0, 1, 0), up);
     }
     // Los escudos de los demás siguen a su ave.
@@ -478,7 +491,7 @@ class RaceController {
       }
       final up = at.normalized();
       _remoteShields[id]!
-        ..position = at + up * (0.3 + 0.15 * math.sin(now * 6))
+        ..position = at + up * 0.15
         ..rotation = vm.Quaternion.fromTwoVectors(vm.Vector3(0, 1, 0), up);
     }
     // Las plumas giran y flotan.
@@ -944,14 +957,11 @@ class RaceController {
   Node _newShield() {
     final node = Node(
       name: 'race-shield',
-      mesh: Mesh(
-          TorusGeometry(
-              radius: 1.6,
-              tubeRadius: 0.12,
-              radialSegments: 24,
-              tubularSegments: 6),
-          _featherMat),
-    );
+      // Una burbuja de viento que envuelve al ave (antes era un aro
+      // celeste opaco flotando encima: se veía muy mal).
+      mesh: Mesh(SphereGeometry(radius: 1.8, segments: 28, rings: 16),
+          _shieldMat ?? _featherMat),
+    )..shadowCastingMode = ShadowCastingMode.off;
     game.scene.add(node);
     _fadeIn(node);
     return node;

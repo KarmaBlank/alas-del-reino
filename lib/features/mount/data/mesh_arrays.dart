@@ -11,6 +11,15 @@ class MeshArrays {
 
   int get triangleCount => _i.length ~/ 3;
 
+  /// La Y más alta de la malla (0 si está vacía).
+  double get maxY {
+    var m = 0.0;
+    for (var k = 1; k < _p.length; k += 3) {
+      if (_p[k] > m) m = _p[k];
+    }
+    return m;
+  }
+
   /// Un triángulo (a, b, c en sentido antihorario visto desde afuera).
   void tri(Vector3 a, Vector3 b, Vector3 c, Vector3 ca, Vector3 cb, Vector3 cc) {
     final n = (b - a).cross(c - a);
