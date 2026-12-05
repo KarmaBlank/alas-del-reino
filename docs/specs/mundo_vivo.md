@@ -764,6 +764,64 @@ primero nombres y ruinas con historia corta; después civilizaciones y
 guerras; al final, legados que conectan con las amenazas. Todo
 determinista por semilla y probado con tests.
 
+## 18.1 Bases que se mueven (Borrador, pedido del 2026-12-05)
+
+Idea del dueño: una base que camina como un castillo vagabundo, una
+base voladora sostenida por criaturas, y pueblos o ciudades que viven
+sobre el lomo de una criatura gigante. Todo procedural.
+
+- **Base sobre criatura** (la primera que se puede hacer): una criatura
+  gigante domada (tortuga de tierra, ballena de mar o de nubes) lleva
+  sobre el lomo una **parcela de construcción** con el mismo sistema de
+  bases (§9 de `loop_criaturas.md`). Camina o nada por rutas que eliges
+  en el mapa, despacio y sin manejarla a mano.
+- **Base voladora**: una isla de roca que construyes y que se mantiene en
+  el aire gracias a criaturas «de sustentación» (aves grandes, medusas de
+  cielo). Cada una aporta empuje; si la base pesa más de lo que levantan,
+  baja despacio hasta posarse (nunca cae ni se rompe: es chill). Comer y
+  descansar en la base es su mantenimiento.
+- **Ciudades sobre gigantes**: la generación del mundo crea pocas
+  criaturas colosales (1–3 por planeta), cada una con un pueblo de NPCs
+  en el lomo, su gremio y su tienda. Recorren rutas fijas y aparecen en
+  la historia emergente (§15: alguien las caza, alguien las protege).
+- **Que se vea pronto (RNG dirigido)**: el colosal del continente donde
+  empieza el jugador tiene una ruta que, en los primeros **10–20 min**,
+  pasa **a la vista** del punto de inicio (a 1–3 km, en el horizonte),
+  aunque el jugador no se mueva. Si el jugador viaja, la ruta se recalcula
+  hacia donde está, sin forzarlo: basta con que lo vea moverse a lo lejos
+  («¿qué es eso?»). Después de esa primera vez, el colosal vuelve a su
+  ruta normal. Una silueta enorme y lenta en el horizonte es barata: un
+  solo modelo de bajo detalle, sin sombra lejana.
+- **Inteligencia de colosal** (también cuando lo llevas tú):
+  - Busca su camino sobre un **mapa de costo** del terreno, de baja
+    resolución y calculado una vez por semilla: pendiente, agua y zonas
+    protegidas. No sube paredes ni montañas más altas que él: las rodea
+    (pendiente máxima por tamaño). El colosal de mar solo va por agua
+    profunda, entre continentes e islas.
+  - **Zonas importantes** (aldeas, santuarios, tu base, nidos de
+    legendarios) tienen costo infinito: se desvía y no pasa.
+  - A su paso **destruye** lo chico: tumba árboles y arbustos (se cortan
+    como al talar y reaparecen si queda la raíz, §10 de
+    `loop_criaturas.md`), deforma voxels (huellas, surcos) y espanta a
+    la fauna. Por eso guiarlo tiene consecuencias: la ruta que eliges
+    puede abrir un claro en el bosque.
+  - Reacciona al mundo: se detiene a beber y a comer, se aparta de una
+    amenaza grande (§15) y se calma con su gente encima.
+- **Generación del planeta**: los colosales necesitan **océanos,
+  continentes e islas** con espacio para moverse. Esto se suma a la
+  fase 4 (continentes y puntos de interés, `loop_criaturas.md` §8). El
+  generador garantiza:
+  - al menos un corredor de llanura o valle ancho por continente;
+  - una ruta oceánica que una los continentes.
+- **Técnica**: la base es una **rejilla local** pegada a un nodo que se
+  mueve. La física del jugador sobre ella usa coordenadas locales (como
+  ir parado en el ave), así nada tiembla a velocidad. Lo de encima se
+  dibuja como un solo objeto instanciado (pocos draws). En coop solo se
+  sincroniza la pose de la criatura y los cambios de la rejilla.
+- **Fase**: después de las bases fijas (fase 9) y del Códice. La base
+  sobre criatura va primero; la voladora y las ciudades sobre gigantes,
+  después.
+
 ## 19. Dónde encaja en las fases
 
 Las fases 0–7 del paraguas no cambian. Las de después se reordenan y se

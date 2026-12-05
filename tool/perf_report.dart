@@ -45,14 +45,22 @@ void main(List<String> args) {
     ..writeln('|---|---|---|---|---|---|---|---|---|');
   final total = m['total'] as Map;
   final gpuRows = <(String, PerfSummary, double)>[];
+  final renderRows = <String>[];
   for (final e in (m['escenarios'] as List).cast<Map>()) {
     final c = e['cuadro'] as Map;
-    final laps = (e['laps_p95'] as Map).cast<String, num>().entries.toList()
+    final all = (e['laps_p95'] as Map).cast<String, num>();
+    final laps = all.entries
+        .where((l) => !l.key.startsWith('#') && l.key != 'render')
+        .toList()
       ..sort((a, b) => b.value.compareTo(a.value));
+    renderRows.add(
+        '| ${e['nombre']} | ${_f(all['render'] ?? 0, 2)} | ${all['#draws'] ?? '-'} '
+        '| ${all['#binds'] ?? '-'} | ${all['#builds'] ?? '-'} '
+        '| ${laps.where((l) => l.key.startsWith('pase ')).take(4).map((l) => '${l.key.substring(5)} ${_f(l.value, 2)}').join(', ')} |');
     out.writeln('| ${e['nombre']} | ${c['n']} | ${_f(c['p50'])} '
         '| ${_f(c['p95'])} | ${_f(c['p99'])} | ${_f(c['max'])} '
         '| ${_f(c['low1'], 0)} | ${_f((e['tick'] as Map)['p95'], 2)} '
-        '| ${laps.take(3).map((l) => '${l.key} ${_f(l.value, 2)}').join(', ')} |');
+        '| ${laps.where((l) => !l.key.startsWith('pase ')).take(3).map((l) => '${l.key} ${_f(l.value, 2)}').join(', ')} |');
     // Muestras de la GPU dentro de los tramos de este escenario.
     final spans = (e['tramos'] as List)
         .map((t) => ((t as List)[0] as int, t[1] as int))
@@ -77,6 +85,14 @@ void main(List<String> args) {
         '${_f((m['flutter_raster'] as Map)['p95'], 2)} ms.')
     ..writeln();
 
+  out
+    ..writeln('## Dibujo en la CPU (flutter_scene, p95 por cuadro)')
+    ..writeln()
+    ..writeln('| Escenario | render ms | draws | binds | pipelines nuevos | pases más caros (ms) |')
+    ..writeln('|---|---|---|---|---|---|')
+    ..writeAll(renderRows, '\n')
+    ..writeln()
+    ..writeln();
   final tick95 = ((m['tick'] as Map)['p95'] as num).toDouble();
   out
     ..writeln('CPU (lógica, hilo principal) p95 escalada por núcleo: ')

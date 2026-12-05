@@ -118,6 +118,44 @@ Tabla de GPUs (especificaciones públicas de fábrica):
 - `flutter test` cubre percentiles, «1 % low», el agrupado por escenario
   y el modelo de GPU (casos calculados a mano).
 
+## 7. Lo que encontró la primera medición y qué se hizo
+
+Primera medición (2026-12-05, `docs/perf/antes/`): la lógica del juego
+cuesta 0,6 ms, pero **armar el dibujo en Dart** (flutter_scene) cuesta
+12–24 ms por cuadro en el Ryzen 5 5600. Ese es el cuello de botella, y
+no depende de la resolución: por eso bajar la calidad no quitaba los
+bajones. Hay ~1700 draw calls de día, porque cada parche de terreno
+(~770) se dibuja en 4 pases: sombras, pre-pase de profundidad, escena y
+reflejo del agua.
+
+Arreglos (cada uno se mide por separado):
+
+1. **Parches de terreno de a 4**: un nivel menos del árbol, la mitad de
+   `splitFactor` y el doble de resolución. La malla cerca de la cámara es
+   la misma (test) y hay ~3,4 veces menos draws.
+2. **Sombra del terreno en caché** (`shadowStatic`). El sol gira a pasos
+   de 0,25° (`SkyRig._stepped`): entre pasos la sombra no se rehace.
+   Cuando se deforman voxels, el parche que cambia se vuelve a registrar
+   y solo se rehace su sombra.
+3. **Efectos por calidad**: la oclusión ambiental (que obliga al pre-pase
+   de profundidad) solo en Alta; los god rays se apagan en Baja.
+
+## 7.1 Principios (pedido del dueño: «como Nintendo»)
+
+- **No calcular lo que no se ve**: el reflejo plano solo cuando hay agua
+  a la vista; nada de animar, simular ni dibujar fuera del frustum o tras
+  el horizonte; las criaturas lejanas se simulan a baja frecuencia
+  (1–4 Hz) y sin animación.
+- **Trucos baratos en lugar de simulación**: god rays y haces de luz con
+  pocas muestras y ruido azul; la luz dinámica con luces falsas
+  (emisivo + bloom) en vez de luces reales con sombra; las nubes que
+  reaccionan al paso con un campo de desplazamiento analítico (una esfera
+  que empuja), no con fluidos.
+- **El mundo es de voxels y se deforma**: todo lo que se cachea (sombras,
+  mallas, LOD) se invalida por parche, nunca entero.
+- **Presupuesto por draw call**: cada sistema nuevo dice cuántos draws
+  agrega por pase; se prefiere instanciar (un draw para muchas cosas).
+
 ## 8. Pendiente
 
 - Medir en la PC del dueño (pregunta antes) y optimizar lo que no cumpla.

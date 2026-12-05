@@ -101,6 +101,32 @@ void main() {
     double coverage(Set<PatchKey> leaves) =>
         leaves.fold(0.0, (s, k) => s + k.size * k.size);
 
+    test('juntar parches de a 4 da un cuarto de draws con el mismo detalle',
+        () {
+      // rendimiento.md §7: un nivel menos, la mitad de splitFactor y el
+      // doble de resolución por parche.
+      final merged = TerrainLod(
+        radius: config.radius,
+        maxLevel: config.maxLevel - 1,
+        splitFactor: 1.1,
+        maxElevation: config.maxElevation,
+      );
+      for (final alt in [2.0, 40.0, 150.0]) {
+        final camera = Vector3(0.3, config.radius + alt, 0.2);
+        final before = lod.leaves(camera);
+        final after = merged.leaves(camera);
+        expect(coverage(after), closeTo(6 * 4, 1e-9));
+        expect(after.length, lessThan(before.length * 0.4),
+            reason: 'altura $alt: ${before.length} → ${after.length}');
+        // La zona con el detalle más fino mide lo mismo (64 parches finos
+        // de antes = 16 juntados).
+        double fineArea(Set<PatchKey> s, int level) => coverage(
+            s.where((k) => k.level == level).toSet());
+        expect(fineArea(after, config.maxLevel - 1),
+            closeTo(fineArea(before, config.maxLevel), 1e-12));
+      }
+    });
+
     test('lo que queda tras el horizonte no se subdivide', () {
       final camera = Vector3(0, config.radius + 2, 0);
       final leaves = lod.leaves(camera);

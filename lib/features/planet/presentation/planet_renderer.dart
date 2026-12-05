@@ -25,9 +25,17 @@ class TerrainRenderer {
   TerrainRenderer._(this.config, this._material)
     : _lod = TerrainLod(
         radius: config.radius,
-        maxLevel: config.maxLevel,
+        maxLevel: config.maxLevel - mergeLevels,
+        splitFactor: 2.2 / (1 << mergeLevels),
         maxElevation: config.maxElevation,
       );
+
+  /// Cada parche dibujado junta 4 del árbol original (`rendimiento.md`
+  /// §7): un nivel menos y el doble de resolución dan la misma malla, con
+  /// un cuarto de draw calls. Cada parche se dibujaba 4 veces por cuadro
+  /// (sombras, profundidad, escena, reflejo) y armar esos ~800 draws en
+  /// Dart era el cuello de botella de la CPU.
+  static const mergeLevels = 1;
 
   static Future<TerrainRenderer> create(PlanetConfig config) async {
     final material = await loadFmatMaterial('assets/materials/terrain.fmat');
@@ -67,7 +75,7 @@ class TerrainRenderer {
   /// Cuántos se sueltan como mucho por revisión (5 por segundo): de a
   /// poco, sin tirones.
   static const _evictStep = 40;
-  static const _batch = 24;
+  static const _batch = 24 >> (2 * mergeLevels);
 
   /// Prepara el terreno visto desde [camera] y espera a tenerlo completo.
   Future<void> load(vm.Vector3 camera) async {
@@ -128,7 +136,10 @@ class TerrainRenderer {
         _cache[job.keys[i]] = Node(
           name: 'patch',
           mesh: Mesh(MeshGeometry.fromMeshData(built[i]), _material),
-        );
+        )
+          // El terreno no se mueve: su sombra se guarda entre cuadros y
+          // solo se rehace cuando el sol da un paso o cambia la zona.
+          ..shadowStatic = true;
       }
     } finally {
       _building = false;
@@ -172,7 +183,8 @@ List<MeshData> _buildPatches(_Job job) {
   final sampler = TerrainSampler(job.config);
   return [
     for (final k in job.keys)
-      _pack(buildTerrainPatch(sampler, k, job.config.patchResolution)),
+      _pack(buildTerrainPatch(
+          sampler, k, job.config.patchResolution << TerrainRenderer.mergeLevels)),
   ];
 }
 

@@ -88,9 +88,13 @@ class WorldGame {
   void setQualityMode(QualityMode m) {
     // `--medir`: la calidad la fija la medición (sin la automática).
     if (measureQuality case final q?) m = q;
+    final changed = qualityMode.value != m;
     qualityMode.value = m;
     _autoQuality = AutoQuality();
     _applyScale(QualityLevels.scaleFor(m));
+    // Los efectos caros dependen del modo (no de la escala automática:
+    // rearmarlos en pleno vuelo puede compilar shaders).
+    if (changed && _config != null) _setUpLook(mode.value);
   }
 
   void _applyScale(double scale) {
@@ -634,6 +638,20 @@ class WorldGame {
     if (ms > _worstTick) _worstTick = ms;
     if (measureQuality case final q?) {
       final m = _measure ??= PerfMeasurement(q);
+      // Lo que costó en la CPU dibujar el cuadro anterior (flutter_scene
+      // lo cronometra por pase) y cuántos draw calls hizo.
+      if (scene.renderStats.latest case final r?) {
+        _frameLaps['render'] = r.cpuMicros / 1000;
+        _frameLaps['#draws'] = r.counters.draws.toDouble();
+        _frameLaps['#binds'] = r.counters.pipelineBinds.toDouble();
+        _frameLaps['#builds'] = r.counters.pipelineBuilds.toDouble();
+        for (final v in r.views) {
+          for (final pass in v.passes) {
+            final k = 'pase ${pass.name}';
+            _frameLaps[k] = (_frameLaps[k] ?? 0) + pass.cpuMicros / 1000;
+          }
+        }
+      }
       if (m.frame(
           clock: _autoClock,
           frameMs: dt * 1000,
@@ -1267,6 +1285,11 @@ class WorldGame {
   /// pedir compilar un shader en pleno vuelo).
   void _setUpLook(ViewMode m) {
     final flying = m == ViewMode.flight;
+    // La oclusión ambiental obliga a un pase de profundidad extra (todos
+    // los objetos otra vez, ~3,5 ms de CPU en la medición): solo en Alta.
+    final q = qualityMode.value;
+    final ao = flying && q == QualityMode.high;
+    final rays = flying && q != QualityMode.low;
     // Ojo: EnvironmentSettings también lleva el cielo. Si no se pasan,
     // asignarlo borra el skybox (fondo negro).
     scene.environmentSettings = EnvironmentSettings(
@@ -1291,7 +1314,7 @@ class WorldGame {
       lensFlareChromaticAberration: 0.002,
       // Rayos de sol en el aire (luz que entra entre colinas, el viajero y
       // los árboles), dorados y suaves; fuera del agua.
-      godRaysEnabled: flying,
+      godRaysEnabled: rays,
       godRaysDensity: 0.35,
       godRaysAnisotropy: 0.75,
       godRaysStepCount: 16,
@@ -1302,7 +1325,7 @@ class WorldGame {
       fogMode: FogMode.exponential,
       fogSunInScatterExponent: 9,
       fogMaxOpacity: 0.85,
-      ambientOcclusionEnabled: flying,
+      ambientOcclusionEnabled: ao,
       ambientOcclusionMethod: AmbientOcclusionMethod.groundTruth,
       // Suave: con más, las briznas finas se oscurecían contra el suelo
       // (pasto oscuro sobre suelo claro, nada que ver con la referencia).

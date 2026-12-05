@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter_scene/scene.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
@@ -154,7 +155,7 @@ class SkyRig {
       // Sol dorado y cálido aun a mediodía (Ghibli / BotW).
       sunColor = vm.Vector3(1.0, 0.9 - 0.3 * golden, 0.72 - 0.42 * golden);
       _light
-        ..direction = -sunDirection
+        ..direction = _stepped(-sunDirection)
         // Sol fuerte (referencia del dueño): cimas brillantes y sombras
         // marcadas; el cielo solo rellena.
         // Se apaga del todo antes de pasarle la luz a la luna (si no,
@@ -173,6 +174,19 @@ class SkyRig {
         ..castsShadow = false;
     }
   }
+
+  /// La luz gira a pasos de [_sunStep] (`rendimiento.md` §7): con el sol
+  /// quieto entre pasos, la sombra del terreno (`shadowStatic`) se guarda
+  /// entre cuadros en vez de rehacerse en cada uno. Un cuarto de grado no
+  /// se nota.
+  vm.Vector3 _stepped(vm.Vector3 dir) {
+    if (_lightDir.dot(dir) < _sunStepCos) _lightDir.setFrom(dir);
+    return _lightDir;
+  }
+
+  final vm.Vector3 _lightDir = vm.Vector3.zero();
+  static const _sunStep = 0.25 * math.pi / 180;
+  static final _sunStepCos = math.cos(_sunStep);
 
   static double _smoothstep(double e0, double e1, double x) {
     final t = ((x - e0) / (e1 - e0)).clamp(0.0, 1.0);
