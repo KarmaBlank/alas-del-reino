@@ -332,6 +332,7 @@ class _WorldPageState extends State<WorldPage> {
                       child: SingleChildScrollView(
                         child: _CameraSettings(
                           game: _game,
+                          pad: _pad.connected,
                           onChanged: () => setState(() {}),
                         ),
                       ),
@@ -638,8 +639,12 @@ class _Speedometer extends StatelessWidget {
 
 /// Ajustes de la cámara (`camera.md` §6): aparecen con el mouse suelto.
 class _CameraSettings extends StatelessWidget {
-  const _CameraSettings({required this.game, required this.onChanged});
+  const _CameraSettings(
+      {required this.game, required this.pad, required this.onChanged});
   final WorldGame game;
+
+  /// El control conectado (nombre) o null.
+  final ValueListenable<String?> pad;
   final VoidCallback onChanged;
 
   List<Widget> _celSlider(TextStyle? small, String label, double value,
@@ -681,6 +686,20 @@ class _CameraSettings extends StatelessWidget {
         children: [
           Text('Alas del Reino v$appVersion',
               style: small?.copyWith(color: Colors.white54, fontSize: 10.5)),
+          // Si el juego ve el control (para saberlo sin esperar el aviso).
+          ValueListenableBuilder<String?>(
+            valueListenable: pad,
+            builder: (context, name, _) => Text(
+              name == null
+                  ? 'Control: ninguno detectado'
+                  : 'Control: $name',
+              style: small?.copyWith(
+                  color: name == null
+                      ? Colors.white38
+                      : const Color(0xFF9FF0B0),
+                  fontSize: 10.5),
+            ),
+          ),
           const SizedBox(height: 4),
           // Tu ave (`mount.md` §14.7): linaje y, dentro de él, otra.
           Text('Tu ave · ${game.birdName}',

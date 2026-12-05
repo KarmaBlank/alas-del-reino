@@ -154,3 +154,7 @@ teclado y al mouse; sin control, todo sigue igual.
   RB carrera nueva · Start el panel (Esc).
 - Al conectar o desconectar sale un aviso arriba («Control conectado:
   nombre»).
+- En Esc, debajo de la versión, una línea fija: «Control: nombre» o
+  «Control: ninguno detectado». En Windows se lee con GameInput
+  (`gamepads_windows`): si Windows no ve el control (`joy.cpl`), el
+  juego tampoco.
