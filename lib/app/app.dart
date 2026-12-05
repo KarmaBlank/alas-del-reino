@@ -11,7 +11,7 @@ class AlasDelReinoApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Alas del Reino',
+      title: 'Worldloom',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         colorSchemeSeed: const Color(0xFF4C8C4A),

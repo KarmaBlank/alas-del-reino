@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-  Arma y publica una versión de Alas del Reino para Windows (instalador +
+  Arma y publica una versión de Worldloom para Windows (instalador +
   actualización desde el juego). Ver docs/specs/distribution.md §7.
   Copiado de Ecos del Tiempo (tool/release.ps1), sin Travesía.
 
@@ -40,7 +40,7 @@ $Root = Split-Path -Parent $PSScriptRoot
 Set-Location $Root
 $Utf8NoBom = New-Object System.Text.UTF8Encoding $false
 $Repo = 'KarmaBlank/alas-del-reino'
-$GameTitle = 'Alas del Reino'
+$GameTitle = 'Worldloom'
 $SetupPrefix = 'AlasDelReino-Setup-'
 # Nunca se sube (decisión del dueño): no cuenta como árbol sucio.
 $NeverCommitted = 'lib/features/planet/domain/density_field.dart'

@@ -61,7 +61,7 @@ class _CoopStartPanelState extends State<CoopStartPanel> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text('Alas del Reino',
+                    Text('Worldloom',
                         textAlign: TextAlign.center,
                         style: theme.textTheme.headlineSmall
                             ?.copyWith(color: Colors.white)),

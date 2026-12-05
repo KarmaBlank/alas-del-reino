@@ -1,4 +1,10 @@
-# Alas del Reino — contexto para Claude Code
+# Worldloom (antes «Alas del Reino») — contexto para Claude Code
+
+El nombre del juego es **Worldloom** («Telar de Mundos»), decidido el
+2026-12-05. El repo, el paquete Dart (`alas_del_reino`), el `.exe`, el
+AppId y el archivo del instalador (`AlasDelReino-Setup-*`) conservan el
+nombre viejo para no romper las actualizaciones de quienes ya lo tienen.
+«Albor» se reserva para el momento en que nace cada mundo.
 
 Juego cooperativo chill de exploración y vuelo sobre un planeta
 procedural de fantasía. La meta es completar el **Códice**: 151

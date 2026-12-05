@@ -1,4 +1,4 @@
-﻿; Instalador de Alas del Reino (Inno Setup 6). Ver
+﻿; Instalador de Worldloom (antes «Alas del Reino»; Inno Setup 6). Ver
 ; docs/specs/distribution.md (copiado de Ecos del Tiempo).
 ;
 ; Lo compila tool/release.ps1:
@@ -30,7 +30,12 @@
   #define OutputDir "..\dist"
 #endif
 
-#define AppName "Alas del Reino"
+; El nombre visible cambió a Worldloom (2026-12-05). NO cambian el AppId,
+; el .exe ni el nombre del archivo del instalador (AlasDelReino-Setup-*):
+; los juegos ya instalados buscan ese archivo para actualizarse. Las
+; actualizaciones siguen en la carpeta de siempre (UsePreviousAppDir).
+#define AppName "Worldloom"
+#define OldAppName "Alas del Reino"
 #define AppExe "alas_del_reino.exe"
 
 [Setup]
@@ -76,6 +81,9 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 ; Una actualización reemplaza el bundle entero: sin restos de la versión
 ; anterior (assets renombrados, plugins que ya no están).
 Type: filesandordirs; Name: "{app}\data"
+; Accesos directos con el nombre viejo (si no, quedaban los dos).
+Type: files; Name: "{autoprograms}\{#OldAppName}.lnk"
+Type: files; Name: "{autodesktop}\{#OldAppName}.lnk"
 
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Excludes: "*.lib,*.exp,*.pdb,*.ilk"; Flags: ignoreversion recursesubdirs createallsubdirs

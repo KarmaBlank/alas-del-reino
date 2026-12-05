@@ -42,7 +42,9 @@ void main() {
     expect(f.existsSync(), isTrue,
         reason: 'Cada versión trae sus notas (distribution.md §6)');
     final first = parsePatchNotes(f.readAsStringSync()).first;
-    expect(first.text, 'Alas del Reino v$appVersion');
+    // El título cambió a Worldloom; las notas viejas dicen Alas del Reino.
+    expect(first.text, matches(RegExp(r'^(Worldloom|Alas del Reino) v')));
+    expect(first.text, endsWith('v$appVersion'));
   });
 
   test('guarda la versión vista', () async {
