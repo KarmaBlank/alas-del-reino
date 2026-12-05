@@ -99,6 +99,7 @@ Va después de la fase 4 (continentes), porque las regiones dan la
 humedad.
 
 1. Clima por celdas y nubes que se cargan.
+1b. Nieve que se acumula y guarda huellas.
 2. Lluvia.
 3. Mar con tormenta y olas en la orilla.
 4. Charcos.
@@ -106,8 +107,25 @@ humedad.
 
 Cada paso lleva su medición con `--medir`.
 
-## 8. Preguntas
+## 8. Nieve (decidido 2026-12-05: desde el principio)
 
-- ¿Nieve en la montaña desde el principio, o después?
-- ¿Las tormentas son peligrosas (un rayo hace daño) o solo bonitas?
-  Recomendación: bonitas, con algo de riesgo solo al volar muy alto.
+- Nieva en la montaña alta y en las regiones frías (lo decide la
+  temperatura de la celda y la altura). La nieve **se acumula** sobre el
+  terreno con un espesor por zona (sube al nevar y baja al derretirse),
+  dibujado en el shader del terreno como una capa blanca facetada.
+- **Reacciona**: el jugador, las criaturas y lo que cae (troncos, rocas)
+  **dejan huella y surco**. Se usa una textura de deformación alrededor
+  de la cámara (un «mapa de huellas» que se dibuja donde pisa algo y se
+  rellena despacio con la nieve que cae), y el shader baja la nieve ahí.
+  Es el truco habitual en juegos, sin simular partículas.
+- Lo que se mueve rápido levanta polvo de nieve (partículas, con tope).
+  El ave al rozarla deja estela. Caminar en nieve profunda es más lento.
+- Copos: como la lluvia, solo alrededor de la cámara y en una sola
+  llamada.
+
+## 9. Decisiones
+
+- **Nieve desde el principio** (§8).
+- **Tormentas bonitas y con poco riesgo**: los rayos solo son un peligro
+  al volar muy alto en plena tormenta (aviso con relámpagos cercanos
+  antes). En el suelo no hacen daño.
