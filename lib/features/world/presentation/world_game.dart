@@ -843,7 +843,7 @@ class WorldGame {
       rimColor: _sky.skyHorizon * (0.2 + 0.8 * _sky.daylight),
       bounceColor: _bounceColor,
       time: _time,
-      sunColor: _sky.sunColor * _sky.daylight,
+      sunColor: _sky.glowColor,
     );
     _lap('escenario');
     _updateGrass(step);
@@ -892,12 +892,15 @@ class WorldGame {
       sunDirection: _sky.daylight > 0.02
           ? _sky.sunDirection
           : -_sky.sunDirection,
+      // La luna entra de a poco (antes saltaban de 0,17 sol a 0,6 luna).
       sunColor: _sky.daylight > 0.02
           ? _sky.sunColor * (0.15 + 0.85 * _sky.daylight)
-          : _sky.sunColor * 0.6,
+          : _sky.sunColor * (0.7 * _sky.moonlight),
       skyTop: _sky.skyTop,
       skyBottom: _sky.skyBottom,
       trail: trail,
+      moonDirection: _sky.moonDirection,
+      moonGlow: _sky.moonGlow,
     );
     // Densidad donde está la cámara, menos el hueco que abre el viajero.
     var inside = mode.value == ViewMode.flight
@@ -917,16 +920,25 @@ class WorldGame {
   // Al atardecer el rebote del suelo es más fuerte y la luz del cielo se
   // entibia (en la referencia del dueño la sombra no es azul fría sino
   // dorada y luminosa: todo el prado brilla con el sol bajo).
+  // De noche, un rebote frío y tenue de la luna (`lighting.md`, «Noche con
+  // luna»).
   vm.Vector3 get _bounceColor =>
-      vm.Vector3(0.34, 0.36, 0.17)
-        ..multiply(_sky.sunColor)
-        ..scale(_sky.daylight * (1 + 0.9 * _sky.goldenHour));
+      (vm.Vector3(0.34, 0.36, 0.17)
+            ..multiply(_sky.sunColor)
+            ..scale(_sky.daylight * (1 + 0.9 * _sky.goldenHour))) +
+      _nightBounce * _sky.moonlight;
 
+  // De noche el cielo casi no rellena: se suma un azul de luna para que lo
+  // que no da la luz quede azul oscuro, nunca negro.
   vm.Vector3 get _fillColor {
     final g = _sky.goldenHour;
     return (_sky.skyTop * (1 - 0.45 * g) + vm.Vector3(0.95, 0.68, 0.45) * (0.45 * g)) *
-        (0.15 + 0.85 * _sky.daylight);
+            (0.15 + 0.85 * _sky.daylight) +
+        _nightFill * (1 - _sky.daylight);
   }
+
+  static final _nightFill = vm.Vector3(0.08, 0.12, 0.24);
+  static final _nightBounce = vm.Vector3(0.03, 0.04, 0.06);
 
   /// Detalle del terreno al volar (multiplica a qué distancia se parten
   /// los parches): más alto, montañas lejanas más definidas.
@@ -970,7 +982,8 @@ class WorldGame {
         sunDirection: _sky.daylight > 0.02
             ? _sky.sunDirection
             : -_sky.sunDirection,
-        sunColor: _sky.sunColor * _sky.daylight,
+        sunColor: _sky.glowColor,
+        night: _sky.moonlight,
         bounceColor: _bounceColor,
         dt: dt,
       );
@@ -987,7 +1000,7 @@ class WorldGame {
       sunDirection: _sky.daylight > 0.02
           ? _sky.sunDirection
           : -_sky.sunDirection,
-      sunColor: _sky.sunColor * _sky.daylight,
+      sunColor: _sky.glowColor,
       bounceColor: _bounceColor,
       dt: dt,
     );
@@ -1234,16 +1247,18 @@ class WorldGame {
     // Con el sol fuerte, más exposición quemaba el pasto a un verde
     // blanquecino; más al atardecer: con el sol rasante quedaba oscuro.
     // (Solo se asigna si cambió: no ensuciar el motor cada cuadro.)
-    final exposure = 0.72 + 0.3 * golden;
+    // De noche, más exposición y más cielo: la noche se lee (Ghibli).
+    final night = 1 - day;
+    final exposure = 0.72 + 0.3 * golden + 0.3 * night;
     if (_differs(scene.exposure, exposure)) scene.exposure = exposure;
     // El cielo rellena mucho menos que el sol: se nota de dónde viene la luz.
-    final env = 0.38 + 0.15 * golden;
+    final env = 0.38 + 0.15 * golden + 0.3 * night;
     if (_differs(scene.environmentIntensity, env)) {
       scene.environmentIntensity = env;
     }
     final post = scene.postProcess;
     // Tibio de día; dorado al atardecer.
-    final temperature = 0.05 + 0.12 * golden;
+    final temperature = 0.05 + 0.12 * golden - 0.08 * night;
     if (_differs(post.colorGrading.temperature, temperature)) {
       post.colorGrading.temperature = temperature;
     }

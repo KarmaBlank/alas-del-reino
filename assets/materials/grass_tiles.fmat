@@ -66,6 +66,9 @@ material {
     // Color del sol: la luz que atraviesa las briznas a contraluz.
     { type: vec3, name: sun_color, default: [1, 0.9, 0.72] },
     { type: vec3, name: bounce_color, default: [0.3, 0.32, 0.16] },
+    // 0 de día, 1 con la luna alta: brillo plateado en las puntas
+    // (`grass_v2.md`, «Pasto de noche»).
+    { type: float, name: night, default: 0 },
     // Sombra de las nubes: la capa, el ruido y el viento (como el agua).
     { type: vec4, name: cloud_shell, default: [12550, 12670, 12500, 0.45] },
     { type: float, name: cloud_scale, default: 220 },
@@ -396,6 +399,12 @@ fragment {
                            normalize(flat_sun + vec3(1e-5))), 0.0);
     float glow = toward * toward * (0.3 + 0.7 * tip_v) * (1.0 - shade);
     material.emissive += albedo * material_params.sun_color * glow * 0.9;
+    // De noche: las puntas se platean con la luna y las olas del viento
+    // corren como un brillo por el prado (se ve la forma del manto; sin
+    // esto era una pared negra). sun_color de noche es el de la luna.
+    float sheen = tip_v * tip_v * (0.35 + 0.65 * sway) * material_params.night;
+    material.emissive += (albedo + vec3(0.06, 0.09, 0.14)) *
+        material_params.sun_color * sheen * 0.8;
   }
 
   // Cel shading (lighting.md): reemplaza la luz del sol del motor (Lambert

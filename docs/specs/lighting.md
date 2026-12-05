@@ -306,3 +306,54 @@ visible, y el panel dice qué y dónde mirarlo:
   cámara) a lo de diseño. Con los valores por defecto el juego se ve
   igual que antes del cambio, salvo el Borde: el dueño fijó 0,1 (sombras
   de nubes y árboles con orilla más suave).
+
+## Noche con luna (2026-12-05)
+
+El dueño mandó una captura de noche: el pasto era una pared casi negra,
+sin forma ni relieve, y no había luna en el cielo. La causa: de noche la
+única luz era una "luna" de 0,45 × (0,35; 0,42; 0,6), el relleno del
+cielo salía de un cielo casi negro (×0,15), el rebote del suelo valía 0 y
+el contraluz del pasto también (`sunColor · daylight`).
+
+Meta: una noche **legible y bonita** (Ghibli / BotW), no realista: azul
+profunda, luz de luna fría y suave, el prado con forma y brillo plateado.
+
+- **Luna**: siempre llena y estilizada, del lado contrario al sol
+  (`SkyRig.moonDirection = −sol`). Se mueve con la hora: sale cuando se
+  pone el sol, está alta a medianoche y se pone al amanecer.
+  - **Disco** de ~2,2° (más grande que la real, como en las películas),
+    blanco tibio con mares suaves y el borde algo más oscuro. Alrededor,
+    un **halo** azulado suave. HDR: el bloom le da el resplandor.
+  - Se dibuja en el pase de nubes (`clouds.fmat`), **detrás** de ellas:
+    las nubes la tapan y se iluminan con ella. No sale delante de montañas
+    (profundidad de la escena) ni bajo el horizonte (esfera del planeta).
+    No se refleja en el agua (el pase de nubes no entra al espejo).
+  - Aparece con fundido: visible desde que el sol baja de −1° y entera a
+    los −11° (`moonGlow`).
+- **Luz de luna** (`moonlight` = `smoothstep(−0,1; −0,3; altura del
+  sol)`): color (0,62; 0,74; 1), intensidad 1,7 · moonlight. Sin sombras
+  proyectadas (como antes).
+- **Sin saltos al cambiar sol ↔ luna**: la luz direccional cambia de
+  dirección cuando `daylight` = 0,02. El sol se apaga antes de ese punto
+  (`5,8 · daylight · smoothstep(0,02; 0,1; daylight)`) y la luna empieza
+  en 0. En el crepúsculo, entre los dos, alumbra solo el cielo.
+- **Cielo de noche** azul profundo en vez de casi negro: cenit
+  (0,012; 0,03; 0,085), horizonte (0,05; 0,09; 0,17), suelo
+  (0,03; 0,05; 0,09).
+- **Relleno nocturno** (`night = 1 − daylight`): al relleno del cielo se
+  suma (0,08; 0,12; 0,24) · night; al rebote del suelo,
+  (0,03; 0,04; 0,06) · moonlight. Lo que no da la luna queda azul oscuro,
+  nunca negro.
+- **Imagen de noche**: exposición `+0,3 · night`, luz del cielo
+  `+0,3 · night`, temperatura `−0,08 · night` (más fría).
+- **Contraluz con la luna**: el pasto y las hojas reciben como
+  `sun_color` el de la luna de noche (`SkyRig.glowColor`: sol · daylight
+  de día, luna · moonlight · 0,5 de noche): mirando hacia la luna, las
+  puntas brillan en plata. Las nubes se iluminan con la luna ·
+  0,7 · moonlight (antes saltaban de 0,17 sol a 0,6 luna).
+- **Pasto de noche**: ver `grass_v2.md` (brillo plateado en las puntas).
+
+**Presupuesto**: CPU 0 ms (solo números por cuadro). GPU ≤ 0,1 ms: el
+disco cuesta un producto punto por píxel del pase de nubes y 2 muestras
+de ruido solo dentro del disco; el brillo del pasto, unas pocas
+operaciones por píxel. 60 FPS en release, igual que de día.

@@ -64,6 +64,8 @@ class CloudRenderer {
     required vm.Vector3 skyTop,
     required vm.Vector3 skyBottom,
     required List<vm.Vector4> trail,
+    vm.Vector3? moonDirection,
+    double moonGlow = 0,
   }) {
     root.localTransform = vm.Matrix4.translation(camera);
     final params = _material.parameters
@@ -71,7 +73,11 @@ class CloudRenderer {
       ..setVec3('sun_dir', sunDirection)
       ..setVec3('sun_color', sunColor)
       ..setVec3('sky_top', skyTop)
-      ..setVec3('sky_bottom', skyBottom);
+      ..setVec3('sky_bottom', skyBottom)
+      // La luna se dibuja en este pase, detrás de las nubes
+      // (`lighting.md`, «Noche con luna»).
+      ..setFloat('moon_glow', moonGlow);
+    if (moonDirection != null) params.setVec3('moon_dir', moonDirection);
     for (var i = 0; i < trail.length && i < 8; i++) {
       params.setVec4('trail$i', trail[i]);
     }

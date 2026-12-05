@@ -73,6 +73,26 @@ class SkyRig {
   /// atardecer, como la referencia del dueño.
   double goldenHour = 0;
 
+  /// Cuánto alumbra la luna (0 de día y en el crepúsculo, 1 con el sol
+  /// bien bajo el horizonte). `lighting.md`, «Noche con luna».
+  double moonlight = 0;
+
+  /// Cuánto se ve el disco de la luna en el cielo (entra antes que su
+  /// luz: se ve salir).
+  double moonGlow = 0;
+
+  /// Color de la luz de luna (fría, azulada).
+  static final vm.Vector3 moonColor = vm.Vector3(0.62, 0.74, 1.0);
+
+  /// Dirección hacia la luna: siempre llena, del lado contrario al sol.
+  vm.Vector3 get moonDirection => -sunDirection;
+
+  /// Color del contraluz (puntas del pasto, hojas): el sol de día, la luna
+  /// de noche.
+  vm.Vector3 get glowColor => daylight > 0.02
+      ? sunColor * daylight
+      : moonColor * (0.5 * moonlight);
+
   late final GradientSkySource _sky;
   late final DirectionalLight _light;
 
@@ -91,10 +111,11 @@ class SkyRig {
     horizon: vm.Vector3(0.95, 0.55, 0.32),
     ground: vm.Vector3(0.55, 0.40, 0.36),
   );
+  // Noche azul profunda (Ghibli), no negra: se lee el paisaje.
   static final _night = _SkyPalette(
-    zenith: vm.Vector3(0.006, 0.012, 0.035),
-    horizon: vm.Vector3(0.03, 0.05, 0.10),
-    ground: vm.Vector3(0.025, 0.035, 0.07),
+    zenith: vm.Vector3(0.012, 0.03, 0.085),
+    horizon: vm.Vector3(0.05, 0.09, 0.17),
+    ground: vm.Vector3(0.03, 0.05, 0.09),
   );
 
   /// Mueve el sol a la hora de [time] y orienta el cielo para quien está
@@ -111,6 +132,8 @@ class SkyRig {
     daylight = _smoothstep(-0.12, 0.15, elevation);
     final golden = 1 - _smoothstep(0.0, 0.35, elevation);
     goldenHour = golden * daylight;
+    moonlight = _smoothstep(-0.1, -0.3, elevation);
+    moonGlow = _smoothstep(-0.02, -0.2, elevation);
 
     // Cielo: noche → dorado → día.
     final dusk = _night.lerp(_golden, _smoothstep(-0.15, 0.02, elevation));
@@ -134,15 +157,18 @@ class SkyRig {
         ..direction = -sunDirection
         // Sol fuerte (referencia del dueño): cimas brillantes y sombras
         // marcadas; el cielo solo rellena.
-        ..intensity = 5.8 * daylight
+        // Se apaga del todo antes de pasarle la luz a la luna (si no,
+        // la luz saltaba de 0,1 a 0,45 al cambiar de dirección).
+        ..intensity = 5.8 * daylight * _smoothstep(0.02, 0.1, daylight)
         ..color = sunColor
         ..castsShadow = daylight > 0.2;
     } else {
-      // De noche: la luna (del lado contrario), fría y suave.
-      sunColor = vm.Vector3(0.35, 0.42, 0.6);
+      // De noche: la luna (del lado contrario), fría y suave; entra de a
+      // poco después del crepúsculo.
+      sunColor = moonColor.clone();
       _light
         ..direction = sunDirection
-        ..intensity = 0.45
+        ..intensity = 1.7 * moonlight
         ..color = sunColor
         ..castsShadow = false;
     }

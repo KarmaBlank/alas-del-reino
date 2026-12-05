@@ -109,3 +109,17 @@ Falta: comparar el look con la de siempre (G) y, si gana, borrar la vieja.
   solo avanza (`grow_clock`), no la hora del mundo. Al mover la hora del
   día el reloj del mundo salta hasta ±12 h (también hacia atrás), y el
   pasto quedaba en altura 0: «al poner la noche desaparece el pasto».
+
+### Pasto de noche (2026-12-05)
+
+De noche el prado era una pared casi negra (ver `lighting.md`, «Noche
+con luna»). Además de la luz de luna y el relleno nocturno:
+
+- Parámetro `night` (= `moonlight` del cielo, 0 de día).
+- **Brillo plateado** en las puntas: `emisivo += (albedo + (0,06; 0,09;
+  0,14)) · luna · punta² · (0,35 + 0,65 · ráfaga) · night · 0,8`. Las
+  olas del viento recorren el prado como un brillo de plata: se ve la
+  forma del manto y cada mata tiene base oscura y punta clara.
+- El contraluz de siempre (mirando hacia la luz) usa el color de la luna
+  de noche: hacia la luna, el prado brilla.
+- Presupuesto: < 0,05 ms de GPU (unas pocas operaciones por píxel).

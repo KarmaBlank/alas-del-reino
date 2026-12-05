@@ -113,6 +113,7 @@ class GrassTilesRenderer {
     required vm.Vector3 fillColor,
     required vm.Vector3 sunDirection,
     vm.Vector3? sunColor,
+    double night = 0,
     required vm.Vector3 bounceColor,
     required List<vm.Vector4> trail,
     required double dt,
@@ -141,6 +142,7 @@ class GrassTilesRenderer {
       ..setVec3('sun_dir', sunDirection)
       ..setVec3('sun_color', sunColor ?? vm.Vector3(1, 0.9, 0.72))
       ..setVec3('bounce_color', bounceColor)
+      ..setFloat('night', night)
       ..setVec4('interact', vm.Vector4(player.x, player.y, player.z, touch));
     for (var i = 0; i < trail.length && i < 8; i++) {
       p.setVec4('trail$i', trail[i]);
