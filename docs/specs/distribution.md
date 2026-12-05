@@ -10,7 +10,7 @@ Pedido del dueño: «que sea como Ecos del Tiempo: un instalador, que se
 pueda actualizar y lanzar notas del parche». Se copia lo que ya funciona
 en Ecos (`echos-release/docs/specs/distribution.md`), adaptado.
 
-Código previsto: `installer/alas_del_reino.iss`, `tool/release.ps1`,
+Código: `installer/alas_del_reino.iss`, `tool/release.ps1`,
 `lib/features/update/{domain,data,presentation}`, `docs/release_notes/`.
 
 ## 1. Objetivo
@@ -123,7 +123,7 @@ probarlo antes).
 
 - Lo temporal de pruebas no debe molestar a los jugadores: el registro
   `perf_log.txt` (escribe en la carpeta del juego cuando baja de 30 FPS)
-  se apaga en el instalador. Las teclas de prueba (B otra ave, G pasto,
+  solo se escribe con `--registro` (o en el vuelo de prueba). Las teclas de prueba (B otra ave, G pasto,
   L voxels, T hora) se quedan por ahora, salvo que el dueño diga otra
   cosa.
 - El build de release usa el Firestore de Ecos para las salas (ya
@@ -150,3 +150,32 @@ probarlo antes).
 4. **Commit**: para publicar, el código tiene que estar commiteado (hoy
    hay ~80 archivos sin commit). ¿Hago un commit con todo lo actual
    (menos `density_field.dart`) antes de la primera versión?
+
+## 10. Implementado
+
+- **Versión**: `pubspec.yaml` y `lib/app/app_version.dart`
+  (`app_version_test.dart` revisa que coincidan). El coop manda la versión
+  del juego en el saludo: si no coincide, «Tu juego es la vX y el del
+  anfitrión la vY. Actualiza el juego…».
+- **Actualizador** (`lib/features/update/`), copiado de Ecos:
+  - `domain/`: `SemVer`, `Sha256`, `ReleaseInfo` (rechaza borradores,
+    prereleases, tags que no son `vX.Y.Z`, releases sin instalador y URL
+    que no son `https`), notas del parche (lista y markdown simple).
+  - `data/update_service.dart`: consulta, descarga a
+    `%TEMP%\AlasDelReino-update\` (archivo `.part`, tamaño exacto y
+    SHA-256 obligatorios), lanza el instalador con
+    `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /RELAUNCH`
+    y cierra el juego. Antes sale de la sala del coop.
+  - `data/patch_notes_store.dart`: la última versión de notas vista, en
+    `%APPDATA%\alas_del_reino\notas.json`.
+  - `presentation/update_corner.dart`: abajo a la derecha de la pantalla
+    de inicio: versión, «Buscar actualización» (desarrollo) o búsqueda
+    sola (release), aviso «Hay una versión nueva» con sus notas y
+    «Actualizar» (barra de progreso; «Reintentar» si falla), y el botón
+    «Notas del parche» con la marca NUEVO. Las notas se abren solas la
+    primera vez que se abre una versión nueva.
+- **Instalador**: `installer/alas_del_reino.iss`, AppId fijo
+  `{CFECBD86-6190-4D18-9549-493CF4D8712B}` (no cambiarlo nunca).
+- **Publicar**: `tool/release.ps1 -Version X.Y.Z [-DryRun]`; las notas
+  salen de `docs/release_notes/vX.Y.Z.md` y las capturas de
+  `docs/release_shots/vX.Y.Z/*.png`.

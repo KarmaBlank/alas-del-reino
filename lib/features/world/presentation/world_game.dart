@@ -370,6 +370,10 @@ class WorldGame {
   /// medir la carga del pasto y los FPS sin nadie al teclado.
   static bool autopilot = false;
 
+  /// `--registro`: anota los tirones en `perf_log.txt` (apagado para los
+  /// jugadores, `distribution.md` §8).
+  static bool perfLog = false;
+
   /// Hora con la que empieza el mundo donde aparece el viajero (null: la
   /// de siempre, de mañana). `--hora N`.
   static double? startHour;
@@ -792,7 +796,8 @@ class WorldGame {
     _frameTime += dt;
     if (dt > _worst) _worst = dt;
     if (_frameTime >= 0.5) {
-      if (autopilot || _frames / _frameTime < 30 || _worst > 0.2) {
+      if (autopilot ||
+          (perfLog && (_frames / _frameTime < 30 || _worst > 0.2))) {
         // TEMPORAL: registro de rendimiento (vuelo de prueba, o tirones
         // del dueño jugando, para cazar la caída a 1 FPS).
         File('perf_log.txt').writeAsStringSync(

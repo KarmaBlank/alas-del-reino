@@ -18,6 +18,7 @@ import '../../planet/domain/planet_config.dart';
 import '../../voxels/presentation/voxel_lab_page.dart';
 import 'world_game.dart';
 import '../../sky/presentation/cel_style.dart';
+import '../../update/presentation/update_corner.dart';
 
 /// Pantalla principal: volar sobre el planeta, o verlo desde órbita (Tab).
 class WorldPage extends StatefulWidget {
@@ -222,7 +223,7 @@ class _WorldPageState extends State<WorldPage> {
             ),
             // El panel de info solo con el mouse suelto (Esc): jugando,
             // la pantalla queda limpia (pedido del dueño).
-            if (mode != ViewMode.flight || !_mouse.captured)
+            if (mode != ViewMode.flight || (!_mouse.captured && !_showStart))
             Positioned(
               left: 16,
               top: 16,
@@ -271,8 +272,15 @@ class _WorldPageState extends State<WorldPage> {
               Positioned.fill(
                 child: CoopStartPanel(coop: _coop, onClose: _closeStart),
               ),
+            // Versión, actualización y notas del parche (`distribution.md`).
+            if (_showStart && mode == ViewMode.flight)
+              Positioned(
+                right: 16,
+                bottom: 16,
+                child: UpdateCorner(beforeExit: _coop.leave),
+              ),
             // Con el mouse suelto (Esc): ajustes de la cámara y la hora.
-            if (mode == ViewMode.flight && !_mouse.captured)
+            if (mode == ViewMode.flight && !_mouse.captured && !_showStart)
               Positioned(
                 left: 16,
                 bottom: 16,

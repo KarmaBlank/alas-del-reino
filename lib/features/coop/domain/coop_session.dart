@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import '../../../app/app_version.dart';
 import '../../mount/domain/ride.dart';
 import 'coop_link.dart';
 import 'player_snapshot.dart';
@@ -153,6 +154,7 @@ class CoopSession {
     link.sendEvent(jsonEncode({
       't': 'hola',
       'v': wireVersion,
+      'juego': appVersion,
       'nombre': name,
       'ave': birdSeed,
     }));
@@ -286,8 +288,12 @@ class CoopSession {
     void reject(String why) =>
         link.sendEvent(jsonEncode({'t': 'rechazo', 'motivo': why}));
     if (m['v'] != wireVersion) {
-      reject('Tu juego es de otra versión que el del anfitrión. '
-          'Actualicen los dos al mismo.');
+      final theirs = m['juego'];
+      reject(theirs is String && theirs != appVersion
+          ? 'Tu juego es la v$theirs y el del anfitrión la v$appVersion. '
+              'Actualiza el juego (los dos a la misma versión).'
+          : 'Tu juego es de otra versión que el del anfitrión. '
+              'Actualiza el juego (los dos a la misma versión).');
       return null;
     }
     if (_links.length + 1 >= maxPlayers) {
