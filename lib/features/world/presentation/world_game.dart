@@ -21,6 +21,7 @@ import '../../flight/presentation/follow_camera.dart';
 import '../../flight/presentation/thermal_renderer.dart';
 import '../../flight/presentation/wind_lines.dart';
 import '../domain/render_quality.dart';
+import 'perf_measurement.dart';
 import '../../planet/domain/planet_config.dart';
 import '../../planet/domain/terrain_sampler.dart';
 import '../../planet/presentation/ocean_renderer.dart';
@@ -85,6 +86,8 @@ class WorldGame {
   AutoQuality _autoQuality = AutoQuality();
 
   void setQualityMode(QualityMode m) {
+    // `--medir`: la calidad la fija la medición (sin la automática).
+    if (measureQuality case final q?) m = q;
     qualityMode.value = m;
     _autoQuality = AutoQuality();
     _applyScale(QualityLevels.scaleFor(m));
@@ -446,6 +449,11 @@ class WorldGame {
   /// medir la carga del pasto y los FPS sin nadie al teclado.
   static bool autopilot = false;
 
+  /// `--medir` (`rendimiento.md` §3): vuelo fijo del autopiloto con esta
+  /// calidad; graba cada cuadro, escribe `perf_medicion.json` y se cierra.
+  static QualityMode? measureQuality;
+  PerfMeasurement? _measure;
+
   /// `--registro`: anota los tirones en `perf_log.txt` (apagado para los
   /// jugadores, `distribution.md` §8).
   static bool perfLog = false;
@@ -624,16 +632,32 @@ class WorldGame {
     _lap('resto');
     final ms = sw.elapsedMicroseconds / 1000;
     if (ms > _worstTick) _worstTick = ms;
+    if (measureQuality case final q?) {
+      final m = _measure ??= PerfMeasurement(q);
+      if (m.frame(
+          clock: _autoClock,
+          frameMs: dt * 1000,
+          tickMs: ms,
+          laps: _frameLaps,
+          renderScale: renderScale.value)) {
+        setHour(22);
+      }
+    }
+    _frameLaps.clear();
   }
 
   double _worstTick = 0; // TEMPORAL
   // TEMPORAL: lo peor de cada parte del cuadro en el último medio segundo.
   final _lapWatch = Stopwatch();
   final Map<String, double> _laps = {};
+
+  /// Lo de este cuadro (para `--medir`).
+  final Map<String, double> _frameLaps = {};
   void _lap(String name) {
     final ms = _lapWatch.elapsedMicroseconds / 1000;
     _lapWatch.reset();
     if (ms > (_laps[name] ?? 0)) _laps[name] = ms;
+    _frameLaps[name] = (_frameLaps[name] ?? 0) + ms;
   }
 
   /// TEMPORAL (`--prueba-ave`): recorre solo lo del ave para verlo en

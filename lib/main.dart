@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'app/app.dart';
 import 'features/coop/presentation/coop_controller.dart';
 import 'features/race/presentation/race_controller.dart';
+import 'features/world/domain/render_quality.dart';
 import 'features/world/presentation/world_game.dart';
 
 /// `--parcela`: abre directo la parcela de prueba de voxels
@@ -10,6 +11,8 @@ import 'features/world/presentation/world_game.dart';
 /// `--prueba-vuelo`: el viajero vuela solo, rápido y bajo (para medir).
 /// `--galeria-aves`: un ave de cada linaje frente al viajero (capturas).
 /// `--registro`: anota los tirones en `perf_log.txt`.
+/// `--medir [--calidad alta|media|baja]`: vuelo fijo que mide el
+/// rendimiento y escribe `perf_medicion.json` (`rendimiento.md` §3).
 /// `--hora N`: empieza a la hora N (0–24) donde aparece el viajero, para
 /// ver el atardecer sin esperar.
 /// `--sala-local`: el coop usa la sala local (dos copias en esta PC).
@@ -31,6 +34,22 @@ void main(List<String> args) {
   }
   WorldGame.autopilot = args.contains('--prueba-vuelo');
   WorldGame.perfLog = args.contains('--registro');
+  if (args.contains('--medir')) {
+    final q = args.indexOf('--calidad');
+    WorldGame.autopilot = true;
+    WorldGame.measureQuality = q >= 0 && q + 1 < args.length
+        ? QualityMode.parse(args[q + 1] == 'alta'
+            ? 'high'
+            : args[q + 1] == 'media'
+                ? 'medium'
+                : args[q + 1] == 'baja'
+                    ? 'low'
+                    : null)
+        : QualityMode.high;
+    if (WorldGame.measureQuality == QualityMode.auto) {
+      WorldGame.measureQuality = QualityMode.high;
+    }
+  }
   WorldGame.birdDemo = args.contains('--prueba-ave'); // TEMPORAL
   WorldGame.birdGallery = args.contains('--galeria-aves'); // TEMPORAL
   RaceController.autoStart = args.contains('--prueba-carrera'); // TEMPORAL
