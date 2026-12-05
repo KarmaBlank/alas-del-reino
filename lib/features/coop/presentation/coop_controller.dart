@@ -42,6 +42,12 @@ class CoopController {
     game.onFrame = _frame;
     game.onBirdChanged = (seed) => _session?.setBird(seed);
     game.nameTags = _tags;
+    // Los demás también apartan las nubes (`clouds.md` §4.1).
+    game.cloudMovers = () => [
+          for (final e in (_session?.players ?? const {}).entries)
+            if (e.value.hasState)
+              ...WorldGame.cloudMoversOf(e.key, e.value.view),
+        ];
   }
 
   final WorldGame game;
@@ -314,7 +320,8 @@ class CoopController {
     game
       ..onFrame = null
       ..onBirdChanged = null
-      ..nameTags = null;
+      ..nameTags = null
+      ..cloudMovers = null;
   }
 
   // ── Nombre guardado ───────────────────────────────────────────────

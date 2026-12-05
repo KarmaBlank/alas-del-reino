@@ -764,6 +764,41 @@ primero nombres y ruinas con historia corta; después civilizaciones y
 guerras; al final, legados que conectan con las amenazas. Todo
 determinista por semilla y probado con tests.
 
+### 18.0 Razas que se extinguieron (Borrador, pedido del 2026-12-05)
+
+Pedido del dueño: «tiene que haber razas en cada zona. Puede que algún
+mundo no genere una raza en alguna zona porque ya se extinguió, pero
+tiene que quedar el lore de esa raza», como la ciudad blanca de una
+epopeya de fantasía o la montaña de los enanos, de la que solo quedan
+los restos.
+
+- **Razas procedurales por zona**: además de las cinco base (§6.1),
+  cada región puede generar razas propias (variantes o pueblos nuevos
+  con su cuerpo, cultura y arquitectura, por la misma gramática de
+  §4). Cada zona tiene al menos una raza viva o los restos de una.
+- **Extinción en la prehistoria** (§18): al simular los siglos de
+  historia, una raza o un reino puede **desaparecer** (guerra, plaga,
+  el despertar de un colosal, el mar que subió). En ese mundo no hay
+  NPCs de esa raza, pero quedan:
+  - **la ciudad muerta**: muros, torres, puertas selladas, salones bajo
+    la montaña. Es grande y está a la vista (una ciudad en terrazas en
+    un risco, una fortaleza dentro de una montaña);
+  - **lore para explorar**: inscripciones, murales que cuentan su caída,
+    tumbas de sus reyes, diarios del último que quedó, mapas viejos que
+    llevan a otras ruinas;
+  - **su legado vivo**: las criaturas que domaban (salvajes o
+    legendarias que siguen custodiando el lugar), sus recetas, oficios y
+    canciones, que otras razas recuerdan a medias;
+  - **descendientes o sobrevivientes raros** (opcional): un ermitaño,
+    una caravana errante, un pueblo mezclado que conserva su sangre.
+- **Cada mundo es distinto**: la misma semilla da siempre la misma
+  historia. Otra semilla puede dejar viva a la raza que en tu mundo se
+  extinguió, y muerta a otra.
+- **La Crónica** (§18) suma una entrada por cada raza perdida que vas
+  descubriendo («Antes de tu llegada»).
+- Garantía del generador: hay como mucho **una o dos** razas extintas
+  por mundo y nunca todas las de una zona sin ruinas que lo expliquen.
+
 ## 18.1 Bases que se mueven (Borrador, pedido del 2026-12-05)
 
 Idea del dueño: una base que camina como un castillo vagabundo, una

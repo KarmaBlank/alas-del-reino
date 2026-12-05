@@ -1,6 +1,8 @@
 import 'package:flutter_scene/scene.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
+import '../domain/cloud_wake.dart';
+
 import '../../../app/render_layers.dart';
 import '../domain/cloud_field.dart';
 
@@ -63,7 +65,7 @@ class CloudRenderer {
     required vm.Vector3 sunColor,
     required vm.Vector3 skyTop,
     required vm.Vector3 skyBottom,
-    required List<vm.Vector4> trail,
+    required List<WakeSegment> wakes,
     vm.Vector3? moonDirection,
     double moonGlow = 0,
   }) {
@@ -78,8 +80,20 @@ class CloudRenderer {
       // (`lighting.md`, «Noche con luna»).
       ..setFloat('moon_glow', moonGlow);
     if (moonDirection != null) params.setVec3('moon_dir', moonDirection);
-    for (var i = 0; i < trail.length && i < 8; i++) {
-      params.setVec4('trail$i', trail[i]);
+    // Estelas (`clouds.md` §4.1): los tubos vacíos con grosor 0.
+    final zero = vm.Vector4.zero();
+    final sizes = List<double>.filled(CloudWakes.maxSegments, 0);
+    for (var i = 0; i < CloudWakes.maxSegments; i++) {
+      final s = i < wakes.length ? wakes[i] : null;
+      params
+        ..setVec4('wake${2 * i}', s?.a ?? zero)
+        ..setVec4('wake${2 * i + 1}', s?.b ?? zero);
+      sizes[i] = s?.size ?? 0;
     }
+    for (var k = 0; k < 3; k++) {
+      params.setVec4('wake_size$k', vm.Vector4(sizes[4 * k], sizes[4 * k + 1],
+          sizes[4 * k + 2], sizes[4 * k + 3]));
+    }
+    params.setVec4('wake_bounds', CloudWakes.bounds(wakes));
   }
 }

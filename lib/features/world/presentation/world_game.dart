@@ -32,6 +32,7 @@ import '../../sky/domain/day_cycle.dart';
 import '../../sky/presentation/cloud_renderer.dart';
 import '../../sky/presentation/wind_wisps_renderer.dart';
 import '../../scenery/presentation/scenery_renderer.dart';
+import '../../sky/domain/cloud_wake.dart';
 import '../../vegetation/domain/grass_trail.dart';
 import '../../vegetation/presentation/grass_tiles_renderer.dart';
 import '../../vegetation/presentation/grass_renderer.dart';
@@ -161,7 +162,7 @@ class WorldGame {
   final ValueNotifier<bool> grassV2 = ValueNotifier(true);
   void toggleGrass() => grassV2.value = !grassV2.value;
   SceneryRenderer? _scenery;
-  final CloudTrail _cloudTrail = CloudTrail();
+  final CloudWakes _cloudWakes = CloudWakes();
 
   /// Qué tan metida está la cámara en una nube, de 0 a 4.
   // Densidad de nube donde está la cámara (0–1) y su versión suavizada,
@@ -200,6 +201,19 @@ class WorldGame {
 
   /// Nombres sobre los otros jugadores.
   List<NameTag> Function()? nameTags;
+
+  /// Lo de los demás que aparta las nubes (`clouds.md` §4.1): sus
+  /// jugadores y aves, con [cloudMoversOf]. Cada PC dibuja los huecos con
+  /// las posiciones que ya recibe; no se manda nada nuevo.
+  Iterable<CloudMover> Function()? cloudMovers;
+
+  /// Quién de un viajero con su ave aparta las nubes: montado, solo el
+  /// ave; si no, el viajero (a pie o cayendo) y el ave por su lado.
+  static Iterable<CloudMover> cloudMoversOf(Object id, RideState s) => [
+        if (!s.mounted)
+          (id: (id, 'viajero'), position: s.rider.position, size: 0.8),
+        (id: (id, 'ave'), position: s.bird.body.position, size: 1.2),
+      ];
 
   /// Invitado: lleva la hora del mundo hacia la del anfitrión.
   WorldClockSync? clockSync;
@@ -1082,8 +1096,11 @@ class WorldGame {
     final field = _cloudField;
     final clouds = _clouds;
     if (field == null || clouds == null) return;
-    _cloudTrail.record(_flight.position, _time, field);
-    final trail = _cloudTrail.active(_time);
+    _cloudWakes.update([
+      ...cloudMoversOf('yo', _view),
+      ...?cloudMovers?.call(),
+    ], _time, field);
+    final wakes = _cloudWakes.segments(_cameraPosition, _time);
     clouds.update(
       camera: _cameraPosition,
       time: _time,
@@ -1097,19 +1114,18 @@ class WorldGame {
           : _sky.sunColor * (0.7 * _sky.moonlight),
       skyTop: _sky.skyTop,
       skyBottom: _sky.skyBottom,
-      trail: trail,
+      wakes: wakes,
       moonDirection: _sky.moonDirection,
       moonGlow: _sky.moonGlow,
     );
-    // Densidad donde está la cámara, menos el hueco que abre el viajero.
+    // Densidad donde está la cámara, menos los huecos que abren al pasar.
     var inside = mode.value == ViewMode.flight
         ? field.density(_cameraPosition, _time)
         : 0.0;
-    for (final t in trail) {
-      if (t.w <= 0) continue;
-      final r = CloudTrail.radius(t.w);
-      final d = vm.Vector3(t.x, t.y, t.z).distanceTo(_cameraPosition);
-      if (d < r) inside *= (d / r).clamp(0.0, 1.0);
+    if (inside > 0 && wakes.isNotEmpty) {
+      final (keep, _) = CloudWakes.carve(
+          _cameraPosition, _cameraPosition.normalized(), wakes);
+      inside *= keep;
     }
     _cloudInside = inside;
   }

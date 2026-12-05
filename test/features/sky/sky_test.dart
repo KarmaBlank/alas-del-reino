@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:alas_del_reino/features/sky/domain/cloud_field.dart';
+import 'package:alas_del_reino/features/sky/domain/cloud_wake.dart';
 import 'package:alas_del_reino/features/sky/domain/day_cycle.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vector_math/vector_math.dart';
@@ -62,18 +63,82 @@ void main() {
     });
   });
 
-  group('CloudTrail', () {
+  group('CloudWakes', () {
     const field = CloudField(seaRadius: 2500);
+    final up = Vector3(0, 1, 0);
 
     test('solo anota dentro de la capa y el hueco se cierra solo', () {
-      final trail = CloudTrail(heal: 6);
-      trail.record(Vector3(0, 2510, 0), 0, field); // bajo la capa
-      expect(trail.active(0).every((t) => t.w == 0), isTrue);
-      trail.record(Vector3(0, 2580, 0), 0, field);
-      expect(trail.active(0).last.w, 1);
-      expect(trail.active(3).last.w, closeTo(0.5, 1e-9));
-      expect(trail.active(7).last.w, 0);
-      expect(trail.active(0).length, trail.capacity);
+      final wakes = CloudWakes(heal: 8);
+      wakes.update([(id: 'a', position: Vector3(0, 2510, 0), size: 1)], 0,
+          field); // bajo la capa
+      expect(wakes.count, 0);
+      final p = Vector3(0, 2580, 0);
+      wakes.update([(id: 'a', position: p, size: 1)], 0, field);
+      final segs = wakes.segments(p, 0);
+      expect(segs, isNotEmpty);
+      final drift = CloudField.wind * 4;
+      // Recién abierto, el centro es hueco.
+      expect(CloudWakes.carve(p, up, segs).$1, closeTo(0, 1e-6));
+      // A los 4 s sigue abierto (viajó con el viento) y a los 8 se cerró.
+      expect(CloudWakes.carve(p - drift, up, wakes.segments(p, 4)).$1,
+          lessThan(0.5));
+      wakes.update(const [], 8.1, field);
+      expect(wakes.count, 0);
+    });
+
+    test('es un tubo: entre dos puntos lejanos no hay nube', () {
+      final wakes = CloudWakes();
+      final a = Vector3(0, 2580, 0);
+      for (var t = 0.0; t <= wakes.interval + 0.01; t += 0.05) {
+        // 40 u/s: puntos fijos a más de 60 u.
+        final drift = CloudField.wind * t;
+        wakes.update(
+            [(id: 'ave', position: a + Vector3(40.0 * t, 0, 0) - drift, size: 1.2)],
+            t,
+            field);
+      }
+      final now = wakes.interval + 0.01;
+      final mid = a + Vector3(40.0 * now / 2, 0, 0) - CloudField.wind * now;
+      expect(CloudWakes.carve(mid, up, wakes.segments(mid, now)).$1,
+          lessThan(0.2));
+    });
+
+    test('el ¡pum! abre más al principio y amontona nube en el borde', () {
+      expect(CloudWakes.radius(1, 1), closeTo(6.5 * 1.5, 1e-9));
+      expect(CloudWakes.radius(0.5, 1), closeTo(6.5 * 0.7071, 1e-3));
+      final seg = (a: Vector4(0, 0, 0, 1), b: Vector4(0, 0, 0, 1), size: 1.0);
+      final r = CloudWakes.radius(1, 1);
+      final c = up * (r * CloudWakes.lift(1));
+      final (keep, rim) = CloudWakes.carve(c + Vector3(r, 0, 0), up, [seg]);
+      expect(keep, closeTo(1, 1e-9));
+      expect(rim, closeTo(1, 1e-9));
+    });
+
+    test('viajero y ave por separado; montado solo el ave', () {
+      final wakes = CloudWakes();
+      final p = Vector3(0, 2580, 0);
+      wakes.update([
+        (id: 'viajero', position: p, size: 0.8),
+        (id: 'ave', position: p + Vector3(30, 0, 0), size: 1.2),
+        (id: 'otro jugador', position: p + Vector3(0, 0, 30), size: 0.8),
+      ], 0, field);
+      expect(wakes.count, 3);
+    });
+
+    test('manda como mucho 12 tubos, los más cercanos', () {
+      final wakes = CloudWakes();
+      for (var t = 0.0; t < 6; t += 0.1) {
+        wakes.update([
+          for (var i = 0; i < 4; i++)
+            (id: i, position: Vector3(i * 50.0 + t * 30, 2580, 0), size: 1.0),
+        ], t, field);
+      }
+      final segs = wakes.segments(Vector3(0, 2580, 0), 6);
+      expect(segs.length, CloudWakes.maxSegments);
+      final b = CloudWakes.bounds(segs);
+      for (final s in segs) {
+        expect(s.a.xyz.distanceTo(b.xyz), lessThanOrEqualTo(b.w));
+      }
     });
   });
 

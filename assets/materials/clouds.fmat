@@ -6,7 +6,7 @@
 // escena. Así:
 // - se ven de lejos, se puede volar hacia ellas y atravesarlas;
 // - una montaña delante las tapa y una nube delante tapa la montaña;
-// - el viajero abre un hueco al pasar (el rastro, `trail0..7`);
+// - lo que vuela abre un hueco al pasar (las estelas, `wake0..23`);
 // - la sombra de las nubes en el suelo NO va aquí: la dibuja cada
 //   material del suelo (`CloudShadow`), así no depende de la cámara.
 //
@@ -43,14 +43,37 @@ material {
     { type: float, name: moon_glow, default: 0 },
     // Hasta dónde se dibujan (después se funden con el horizonte).
     { type: float, name: far_fade, default: 1200 },
-    { type: vec4, name: trail0, default: [0, 0, 0, 0] },
-    { type: vec4, name: trail1, default: [0, 0, 0, 0] },
-    { type: vec4, name: trail2, default: [0, 0, 0, 0] },
-    { type: vec4, name: trail3, default: [0, 0, 0, 0] },
-    { type: vec4, name: trail4, default: [0, 0, 0, 0] },
-    { type: vec4, name: trail5, default: [0, 0, 0, 0] },
-    { type: vec4, name: trail6, default: [0, 0, 0, 0] },
-    { type: vec4, name: trail7, default: [0, 0, 0, 0] },
+    // Estelas de todo lo que vuela (`clouds.md` §4.1, `CloudWakes`): 12
+    // tubos, cada uno de wake(2i) a wake(2i+1) (xyz mundo, w fuerza);
+    // su grosor en wake_size (4 por vec4) y una esfera que los envuelve.
+    { type: vec4, name: wake0, default: [0, 0, 0, 0] },
+    { type: vec4, name: wake1, default: [0, 0, 0, 0] },
+    { type: vec4, name: wake2, default: [0, 0, 0, 0] },
+    { type: vec4, name: wake3, default: [0, 0, 0, 0] },
+    { type: vec4, name: wake4, default: [0, 0, 0, 0] },
+    { type: vec4, name: wake5, default: [0, 0, 0, 0] },
+    { type: vec4, name: wake6, default: [0, 0, 0, 0] },
+    { type: vec4, name: wake7, default: [0, 0, 0, 0] },
+    { type: vec4, name: wake8, default: [0, 0, 0, 0] },
+    { type: vec4, name: wake9, default: [0, 0, 0, 0] },
+    { type: vec4, name: wake10, default: [0, 0, 0, 0] },
+    { type: vec4, name: wake11, default: [0, 0, 0, 0] },
+    { type: vec4, name: wake12, default: [0, 0, 0, 0] },
+    { type: vec4, name: wake13, default: [0, 0, 0, 0] },
+    { type: vec4, name: wake14, default: [0, 0, 0, 0] },
+    { type: vec4, name: wake15, default: [0, 0, 0, 0] },
+    { type: vec4, name: wake16, default: [0, 0, 0, 0] },
+    { type: vec4, name: wake17, default: [0, 0, 0, 0] },
+    { type: vec4, name: wake18, default: [0, 0, 0, 0] },
+    { type: vec4, name: wake19, default: [0, 0, 0, 0] },
+    { type: vec4, name: wake20, default: [0, 0, 0, 0] },
+    { type: vec4, name: wake21, default: [0, 0, 0, 0] },
+    { type: vec4, name: wake22, default: [0, 0, 0, 0] },
+    { type: vec4, name: wake23, default: [0, 0, 0, 0] },
+    { type: vec4, name: wake_size0, default: [0, 0, 0, 0] },
+    { type: vec4, name: wake_size1, default: [0, 0, 0, 0] },
+    { type: vec4, name: wake_size2, default: [0, 0, 0, 0] },
+    { type: vec4, name: wake_bounds, default: [0, 0, 0, 0] },
   ],
 }
 
@@ -122,23 +145,45 @@ fragment {
            material_params.seed_offset;
   }
 
-  // El hueco que abre el viajero: cerca de su rastro la nube se aparta.
-  float Carve(highp vec3 p) {
+  // El hueco que abren al pasar (`CloudWakes.carve` en Dart, igual):
+  // un tubo por tramo de estela. Recién abierto es más grande y su centro
+  // sube (el ¡pum!); la nube apartada se amontona en el borde (`rim`).
+  float WakeTube(highp vec3 p, vec4 a, vec4 b, float size, inout float rim) {
+    highp vec3 ab = b.xyz - a.xyz;
+    float len2 = dot(ab, ab);
+    float t = len2 < 1e-6 ? 0.0 : clamp(dot(p - a.xyz, ab) / len2, 0.0, 1.0);
+    float w = mix(a.w, b.w, t);
+    if (w <= 0.0) return 1.0;
+    float burst = smoothstep(0.8, 1.0, w);
+    float r = 6.5 * size * sqrt(w) * (1.0 + 0.5 * burst);
+    highp vec3 c = a.xyz + ab * t + normalize(p) * (r * 0.3 * burst);
+    float d = distance(p, c);
+    rim = max(rim, w * smoothstep(r * 0.7, r, d) * smoothstep(r * 1.5, r, d));
+    return smoothstep(r * 0.45, r, d);
+  }
+
+  // Cuánta nube queda (1 intacta); los pasos fuera de la esfera que
+  // envuelve las estelas no miran los tubos.
+  float Carve(highp vec3 p, out float rim) {
+    rim = 0.0;
+    vec4 bounds = material_params.wake_bounds;
+    if (bounds.w <= 0.0 || distance(p, bounds.xyz) > bounds.w) return 1.0;
     float keep = 1.0;
-    vec4 trail[8];
-    trail[0] = material_params.trail0;
-    trail[1] = material_params.trail1;
-    trail[2] = material_params.trail2;
-    trail[3] = material_params.trail3;
-    trail[4] = material_params.trail4;
-    trail[5] = material_params.trail5;
-    trail[6] = material_params.trail6;
-    trail[7] = material_params.trail7;
-    for (int i = 0; i < 8; i++) {
-      if (trail[i].w <= 0.0) continue;
-      float r = 6.5 * sqrt(trail[i].w);
-      keep *= smoothstep(r * 0.45, r, distance(p, trail[i].xyz));
-    }
+    vec4 s0 = material_params.wake_size0;
+    vec4 s1 = material_params.wake_size1;
+    vec4 s2 = material_params.wake_size2;
+    if (s0.x > 0.0) keep *= WakeTube(p, material_params.wake0, material_params.wake1, s0.x, rim);
+    if (s0.y > 0.0) keep *= WakeTube(p, material_params.wake2, material_params.wake3, s0.y, rim);
+    if (s0.z > 0.0) keep *= WakeTube(p, material_params.wake4, material_params.wake5, s0.z, rim);
+    if (s0.w > 0.0) keep *= WakeTube(p, material_params.wake6, material_params.wake7, s0.w, rim);
+    if (s1.x > 0.0) keep *= WakeTube(p, material_params.wake8, material_params.wake9, s1.x, rim);
+    if (s1.y > 0.0) keep *= WakeTube(p, material_params.wake10, material_params.wake11, s1.y, rim);
+    if (s1.z > 0.0) keep *= WakeTube(p, material_params.wake12, material_params.wake13, s1.z, rim);
+    if (s1.w > 0.0) keep *= WakeTube(p, material_params.wake14, material_params.wake15, s1.w, rim);
+    if (s2.x > 0.0) keep *= WakeTube(p, material_params.wake16, material_params.wake17, s2.x, rim);
+    if (s2.y > 0.0) keep *= WakeTube(p, material_params.wake18, material_params.wake19, s2.y, rim);
+    if (s2.z > 0.0) keep *= WakeTube(p, material_params.wake20, material_params.wake21, s2.z, rim);
+    if (s2.w > 0.0) keep *= WakeTube(p, material_params.wake22, material_params.wake23, s2.w, rim);
     return keep;
   }
 
@@ -283,7 +328,8 @@ fragment {
         // porque la opacidad de cada paso usa su largo).
         step *= max(material_params.scales.z, 1.0);
         if (d > 0.0) {
-          d *= Carve(p);
+          float rim;
+          d *= Carve(p, rim) * (1.0 + 0.8 * rim);
           // Lejos se adelgazan y toman el color del horizonte (como la
           // neblina del aire): así, volando a su altura, las del fondo no
           // forman una pared cortada por la base de la capa.

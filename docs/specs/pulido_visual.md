@@ -76,6 +76,42 @@ vuelo de `--medir`. Cada punto pasa a su spec (`water.md`, `clouds.md`,
   (`terrain_voxels.md` v2) con su medición: los parches con huecos
   son pocos, así que el costo se limita a ellos.
 
+## 2.3 Más acuarela en todo (Borrador, pedido del 2026-12-05)
+
+Pedido del dueño: «que el cel shading se aplique más, que se vea como
+pintado a acuarelas; y las nubes, más pintadas a acuarela».
+
+Hoy el cel es de dos tonos con borde limpio (BotW) y las nubes son
+volumétricas suaves (`clouds.md` §10). Lo que falta para que se lea
+como una **acuarela pintada** sin perder la profundidad:
+
+- **Borde de pigmento**: donde un tono cambia (luz a sombra, siluetas),
+  el color se oscurece un poco en una franja delgada, como el agua que
+  arrastra pigmento al borde de una pincelada. En pantalla: una
+  diferencia de luminancia con la profundidad, en el pase de post.
+- **Bandas que respiran**: el borde luz/sombra no es una línea perfecta.
+  Lo corre un ruido de baja frecuencia fijo al mundo (no a la pantalla,
+  para que no «nade» al mover la cámara).
+- **Papel y granulado**: una textura de papel muy sutil, multiplicada,
+  y un granulado de pigmento que se junta en las zonas oscuras. Se fija
+  a la pantalla con poca fuerza (como Ōkami u *Okami-den*) o al mundo
+  en las superficies grandes. Hay que probar las dos.
+- **Color que sangra**: la sombra no solo es fría. Toma un poco del color
+  de al lado (el lavado húmedo), con un desenfoque de color corto en la
+  zona de sombra.
+- **Nubes pintadas**:
+  - bandas de luz más planas (3 tonos: cima, cuerpo, panza);
+  - el borde del cúmulo con el contorno oscuro de pigmento;
+  - el interior con un lavado casi plano;
+  - siguen siendo volumétricas: se pueden atravesar y abrir (§4.1 de
+    `clouds.md`).
+- **Todo con sliders** en el panel de cel (fuerza de borde, papel,
+  sangrado), para afinarlo mirando juntos.
+- **Costo**: un pase de post a resolución completa (bordes y papel) más
+  cambios de fórmula en los materiales. Presupuesto ≤ 0,8 ms de GPU en
+  la 1060 y ningún draw nuevo. Las nubes no suben de costo: cambia la
+  fórmula de luz, no los pasos.
+
 ## 3. Stress test (para `--medir`)
 
 Escenarios que se suman al recorrido fijo cuando existan:

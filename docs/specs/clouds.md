@@ -44,6 +44,48 @@ reflejan** en el agua.
 - Las nubes no frenan el vuelo. Por decidir: dar un poco de carga de
   aleteo al cruzarlas.
 
+### 4.1 Estelas de todo lo que vuela (2026-12-05, manda sobre lo de arriba)
+
+Pedido del dueño: «si paso una nube, ¡pum!, hacia arriba; y si salto
+del ave y caigo, también tengo que abrirla»; «que todos en el online
+vean cómo los demás deforman las nubes», y lo mismo para aves salvajes,
+la base voladora o lo que vuele.
+
+- **Empujadores** (`CloudWakes`, `sky/domain/cloud_wake.dart`): todo lo
+  que cruza la capa deja una estela, cada uno con su **tamaño** (1 = el
+  viajero solo):
+
+  | Empujador | Tamaño |
+  |---|---|
+  | viajero solo, a pie o cayendo | 0,8 |
+  | ave, sola o con el jugador encima | 1,2 |
+  | ave salvaje (cuando exista) | según su tamaño |
+  | base voladora, colosal | 3–6 |
+
+  Montado se anota solo el ave.
+- **Online**: cada PC dibuja las estelas a partir de las posiciones que
+  ya recibe de los demás (jugadores y sus aves). No se manda nada nuevo
+  por la red. Como todos ven a los demás en el mismo lugar, ven los
+  mismos huecos. El coop entrega esas posiciones con el enganche
+  `WorldGame.cloudMovers`.
+- **Forma**: cada estela tiene hasta 6 puntos fijos más la cabeza, que
+  va pegada al cuerpo. El hueco es un **tubo** entre puntos
+  consecutivos (cápsulas), sin cuentas sueltas a alta velocidad.
+  - Se fija un punto cada `heal / 5` s: así el más viejo ya se cerró
+    cuando sale de la lista y nada reaparece de golpe.
+  - Los puntos se guardan **en el espacio del viento**: el hueco viaja
+    con la nube en lugar de deslizarse por ella.
+- **¡Pum!**:
+  - en el primer 1,6 s el hueco es hasta 1,5 veces más grande y su
+    centro sube un poco: la nube se abre de golpe hacia arriba;
+  - después se va cerrando en 8 s (radio `6,5 · tamaño · √fuerza`);
+  - la nube apartada se amontona en el **borde** del hueco (más
+    densidad en un anillo).
+- **Rendimiento**: el shader recibe hasta **12 tubos**, los más cercanos
+  a la cámara, y una esfera que los envuelve a todos. Los pasos del rayo
+  fuera de esa esfera no miran los tubos: casi todos los píxeles no pagan
+  nada.
+
 ## 5. Sombras y reflejos
 
 > 2026-12-04: la sombra en el suelo la dibuja solo cada material
