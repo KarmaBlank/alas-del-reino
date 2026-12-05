@@ -48,6 +48,12 @@ jugar en coop» y «un modo de carreras aéreas».
   llega atrasada por el ping). Si no hay nadie al alcance igual se ve un
   soplo a tu lado y avisa por qué (no gasta la recarga); «F: aletazo»
   solo sale si hay otros corredores.
+- Efectos para toda la sala (pedido del dueño): quien usa un poder manda
+  `{'k': 'efecto', 'tipo', 'pos', 'a', 's'}` (soplo, remolino,
+  escudo, escudo-roto) y todos dibujan el soplo; el golpeado (`a`) no lo
+  repite porque ya lo ve al recibir el golpe. El halo del escudo de cada
+  jugador lo ven todos y sigue a su ave; al romperse se va con un soplo
+  celeste.
 
 Encaja con la visión: RPG chill de fantasía, **sin combate**, el vuelo es
 el centro y nunca debe ser un suplicio llegar a un lugar.

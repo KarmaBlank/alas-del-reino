@@ -124,6 +124,9 @@ class RaceController {
   /// Anillo del escudo alrededor del ave mientras dura.
   Node? _shieldNode;
 
+  /// Los escudos de los demás (por id), para que todos los vean.
+  final Map<int, Node> _remoteShields = {};
+
   // Fundidos (regla del juego: nada aparece ni desaparece de golpe). Cada
   // nodo crece o se encoge en [_fadeTime]; al encogerse del todo se
   // esconde (o se saca de la escena).
@@ -313,6 +316,8 @@ class RaceController {
         if (s == null || d['a'] != s.localId || !active) return;
         final dir = _vec(d['dir']) ?? vm.Vector3.zero();
         _hit('${d['tipo']}', dir, _nameOf(from));
+      case 'efecto':
+        _onEffect(from, d);
       case 'niebla':
         final pos = _vec(d['pos']);
         if (pos != null && active) _spawnFog(pos, from);
@@ -447,6 +452,19 @@ class RaceController {
       final up = pos.normalized();
       n
         ..position = pos + up * (0.3 + 0.15 * math.sin(now * 6))
+        ..rotation = vm.Quaternion.fromTwoVectors(vm.Vector3(0, 1, 0), up);
+    }
+    // Los escudos de los demás siguen a su ave.
+    final session = coop.session;
+    for (final id in _remoteShields.keys.toList()) {
+      final at = session?.players[id]?.view.active.position;
+      if (at == null) {
+        _dropRemoteShield(id);
+        continue;
+      }
+      final up = at.normalized();
+      _remoteShields[id]!
+        ..position = at + up * (0.3 + 0.15 * math.sin(now * 6))
         ..rotation = vm.Quaternion.fromTwoVectors(vm.Vector3(0, 1, 0), up);
     }
     // Las plumas giran y flotan.
@@ -669,7 +687,7 @@ class RaceController {
         var side = up.cross(body.forward)..normalize();
         if ((at - me).dot(side) < 0) side = -side;
         _send(target, 'rafaga', side);
-        _burst(at, _windMat);
+        _effect('soplo', at, target: target);
         _say('¡Ráfaga a ${_nameOf(target)}!');
       case RacePower.fog:
         final at = me - body.forward * 5;
@@ -687,15 +705,16 @@ class RaceController {
         }
         _send(target, 'remolino', vm.Vector3.zero());
         final at = coop.session?.players[target]?.view.active.position;
-        if (at != null) _burst(at, _whirlMat);
+        if (at != null) _effect('remolino', at, target: target);
         _say('¡Remolino a ${_nameOf(target)}!');
       case RacePower.shield:
         _shield = true;
         _showShield();
+        coop.session?.sendGame({'k': 'efecto', 'tipo': 'escudo'});
         _say('Escudo de viento listo');
       case RacePower.tailwind:
         game.addSpeed(RacePowers.tailwindBoost);
-        _burst(me - body.forward * 3, _windMat);
+        _effect('soplo', me - body.forward * 3);
         _say('¡Viento a favor!');
     }
     _held = null;
@@ -723,7 +742,7 @@ class RaceController {
     _slapReadyAt = _now + RacePowers.slapCooldown;
     final at = coop.session!.players[target]!.view.active.position;
     _send(target, 'aletazo', RacePowers.pushDirection(me, at));
-    _burst(at, _windMat, size: 0.6);
+    _effect('soplo', at, target: target, size: 0.6);
     _say('¡Aletazo a ${_nameOf(target)}!');
   }
 
@@ -767,7 +786,7 @@ class RaceController {
     if (_shield) {
       _shield = false;
       _hideShield();
-      _burst(me, _featherMat);
+      _effect('escudo-roto', me);
       _say('Tu escudo paró $label de $from');
       return;
     }
@@ -812,8 +831,51 @@ class RaceController {
     _bursts.add((until: _now + 0.5, nodes: nodes));
   }
 
-  void _showShield() {
-    _hideShield();
+  /// Un efecto que ven todos en la sala: aquí y avisando a los demás. El
+  /// golpeado ([target]) ya lo ve al recibir el golpe.
+  void _effect(String kind, vm.Vector3 at, {int? target, double size = 1}) {
+    _burst(at, _effectMat(kind), size: size);
+    coop.session?.sendGame({
+      'k': 'efecto',
+      'tipo': kind,
+      'pos': [at.x, at.y, at.z],
+      'a': ?target,
+      's': size,
+    });
+  }
+
+  Material _effectMat(String kind) => switch (kind) {
+        'remolino' => _whirlMat,
+        'escudo-roto' => _featherMat,
+        _ => _windMat,
+      };
+
+  /// Llegó un efecto de otro jugador ([from]).
+  void _onEffect(int from, Map<String, Object?> d) {
+    final s = coop.session;
+    if (s == null || !active || d['a'] == s.localId) return;
+    final kind = '${d['tipo']}';
+    if (kind == 'escudo') {
+      _dropRemoteShield(from);
+      _remoteShields[from] = _newShield();
+      return;
+    }
+    if (kind == 'escudo-roto') {
+      _dropRemoteShield(from);
+    }
+    final pos = _vec(d['pos']);
+    final size = d['s'];
+    if (pos != null) {
+      _burst(pos, _effectMat(kind), size: size is num ? size.toDouble() : 1);
+    }
+  }
+
+  void _dropRemoteShield(int id) {
+    final n = _remoteShields.remove(id);
+    if (n != null) _fadeOut(n, remove: true);
+  }
+
+  Node _newShield() {
     final node = Node(
       name: 'race-shield',
       mesh: Mesh(
@@ -826,7 +888,12 @@ class RaceController {
     );
     game.scene.add(node);
     _fadeIn(node);
-    _shieldNode = node;
+    return node;
+  }
+
+  void _showShield() {
+    _hideShield();
+    _shieldNode = _newShield();
   }
 
   void _hideShield() {
@@ -949,6 +1016,7 @@ class RaceController {
       for (final f in _fogs) ...f.nodes,
       for (final b in _bursts) ...b.nodes,
       ?_shieldNode,
+      ..._remoteShields.values,
     ];
     if (!fade) {
       for (final n in _fades.keys) {
@@ -978,6 +1046,7 @@ class RaceController {
     _fogs.clear();
     _bursts.clear();
     _shieldNode = null;
+    _remoteShields.clear();
     _fogHit.clear();
     _held = null;
     _shield = false;
