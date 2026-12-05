@@ -88,6 +88,12 @@ class CoopController {
 
   bool get inRoom => _session != null;
 
+  /// La sala actual (para las carreras).
+  CoopSession? get session => _session;
+
+  /// Mensajes de juego de la sala (carreras); se conecta al entrar.
+  void Function(int from, Map<String, Object?> data)? onGame;
+
   CoopTransport _transport() => online
       ? WebRtcTransport(
           signaling: FirestoreRestSignaling(
@@ -165,6 +171,7 @@ class CoopController {
     // El ave que ya tenemos (al entrar se cambia según el lugar).
     s.setBird(game.birdSeed);
     s
+      ..onGame = ((from, data) => onGame?.call(from, data))
       ..onChange = _publish
       ..onClosed = (reason) {
         _detach();

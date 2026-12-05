@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 
 import 'app/app.dart';
 import 'features/coop/presentation/coop_controller.dart';
+import 'features/race/presentation/race_controller.dart';
 import 'features/world/presentation/world_game.dart';
 
 /// `--parcela`: abre directo la parcela de prueba de voxels
@@ -32,6 +33,7 @@ void main(List<String> args) {
   WorldGame.perfLog = args.contains('--registro');
   WorldGame.birdDemo = args.contains('--prueba-ave'); // TEMPORAL
   WorldGame.birdGallery = args.contains('--galeria-aves'); // TEMPORAL
+  RaceController.autoStart = args.contains('--prueba-carrera'); // TEMPORAL
   final hour = args.indexOf('--hora');
   if (hour >= 0 && hour + 1 < args.length) {
     WorldGame.startHour = double.tryParse(args[hour + 1]);

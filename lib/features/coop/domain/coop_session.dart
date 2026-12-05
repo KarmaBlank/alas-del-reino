@@ -57,6 +57,10 @@ class CoopSession {
   /// Invitado: se cerró la sala (el anfitrión se fue o se cortó).
   void Function(String reason)? onClosed;
 
+  /// Llegó un mensaje de juego (carreras, `coop_loop.md` §3) del jugador
+  /// [from]. Lo que mandamos nosotros no vuelve.
+  void Function(int from, Map<String, Object?> data)? onGame;
+
   /// Anfitrión: la hora del mundo para mandar.
   double Function()? worldTime;
 
@@ -219,6 +223,14 @@ class CoopSession {
     _broadcast({'t': 'ave', 'id': localId, 'ave': seed});
   }
 
+  /// Manda un mensaje de juego a todos los de la sala (el anfitrión lo
+  /// reenvía a los demás invitados).
+  void sendGame(Map<String, Object?> data) =>
+      _broadcast({'t': 'juego', 'id': localId, 'd': data});
+
+  /// El ping con [id] en ms (invitado: siempre con el anfitrión).
+  double? pingTo(int id) => isHost ? players[id]?.pingMs : hostPingMs;
+
   /// Salir de la sala (el anfitrión la cierra).
   Future<void> leave() async {
     if (_closed) return;
@@ -336,6 +348,12 @@ class CoopSession {
       case 'pong':
         players[id]?.pingMs = _pong(m);
         onChange?.call();
+      case 'juego':
+        final data = m['d'];
+        if (data is Map<String, Object?>) {
+          _broadcast({'t': 'juego', 'id': id, 'd': data}, except: id);
+          onGame?.call(id, data);
+        }
       case 'adios':
         unawaited(link.close());
     }
@@ -383,6 +401,12 @@ class CoopSession {
       case 'pong':
         hostPingMs = _pong(m);
         onChange?.call();
+      case 'juego':
+        final data = m['d'];
+        final from = _int(m['id']);
+        if (data is Map<String, Object?> && from != localId) {
+          onGame?.call(from, data);
+        }
       case 'adios':
         _lost('El anfitrión cerró la sala');
     }

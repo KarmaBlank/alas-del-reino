@@ -7,9 +7,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_scene/scene.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../app/app_version.dart';
 import '../../coop/presentation/coop_controller.dart';
 import '../../coop/presentation/coop_panels.dart';
 import '../../coop/presentation/coop_radar.dart';
+import '../../race/presentation/race_hud.dart';
+import '../../race/presentation/race_controller.dart';
 import '../../flight/data/camera_settings_store.dart';
 import '../../flight/domain/flight_input.dart';
 import '../../flight/presentation/flight_keyboard.dart';
@@ -35,6 +38,9 @@ class _WorldPageState extends State<WorldPage> {
   final math.Random _random = math.Random();
   final MouseCapture _mouse = MouseCapture();
   late final CoopController _coop = CoopController(_game);
+
+  /// Carreras aéreas (`coop_loop.md` §3): C arma una.
+  late final RaceController _race = RaceController(_game, _coop);
   final FocusNode _focus = FocusNode();
 
   /// La pantalla de inicio (jugar solo, crear sala, unirse) sobre el mundo.
@@ -76,6 +82,7 @@ class _WorldPageState extends State<WorldPage> {
     _mouse.release();
     _bannerTimer?.cancel();
     _coop.view.removeListener(_onCoopChange);
+    _race.dispose();
     unawaited(_coop.dispose());
     _focus.dispose();
     super.dispose();
@@ -94,6 +101,7 @@ class _WorldPageState extends State<WorldPage> {
     _game.setQualityMode(
         QualityMode.parse(CameraSettingsStore.loadQuality()));
     _coop.view.addListener(_onCoopChange);
+    _race.hud; // crea el controlador de carreras (se engancha al juego)
     _start();
   }
 
@@ -105,6 +113,10 @@ class _WorldPageState extends State<WorldPage> {
       if (CoopController.autoCreate) await _coop.createRoom();
       final join = CoopController.autoJoin;
       if (join != null) await _coop.joinRoom(join);
+      if (RaceController.autoStart) {
+        await Future<void>.delayed(const Duration(seconds: 4));
+        _race.toggle();
+      }
     } catch (e, st) {
       if (mounted) setState(() => _error = '$e\n$st');
     }
@@ -153,6 +165,11 @@ class _WorldPageState extends State<WorldPage> {
     if (key == LogicalKeyboardKey.keyB) {
       // TEMPORAL: otra ave generada, para ver variantes.
       _game.nextBird();
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.keyC) {
+      // Carrera aquí (o abandonarla).
+      _race.toggle();
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.keyE) {
@@ -268,6 +285,13 @@ class _WorldPageState extends State<WorldPage> {
             if (mode == ViewMode.flight)
               Positioned.fill(child: IgnorePointer(child: _Marks(game: _game))),
             Positioned(right: 16, top: 16, child: _FpsBadge(fps: _game.fps, worst: _game.worstFrameMs)),
+            // Carrera: cuenta, tiempo, aro y lugar; al final, el podio.
+            Positioned(
+              left: 0,
+              right: 0,
+              top: 16,
+              child: IgnorePointer(child: RaceHudView(hud: _race.hud)),
+            ),
             // La sala (`coop.md` §7), también solo con el mouse suelto.
             if (mode == ViewMode.flight && !_mouse.captured && !_showStart)
               Positioned(
@@ -428,12 +452,12 @@ class _FlightHud extends StatelessWidget {
                   ? 'W/S subir·bajar · A/D girar · Espacio aletear\n'
                       'Shift impulso · E bajarte (también en el aire)\n'
                       'Clic: mirar con el mouse · rueda: zoom / 1ª persona · Esc: soltar\n'
-                      'T adelantar 1 hora · G hierba nueva/vieja · Tab ver el planeta · R reaparecer · B otra ave'
+                      'T adelantar 1 hora · G hierba nueva/vieja · Tab ver el planeta · R reaparecer · B otra ave · C carrera'
                   : 'WASD caminar (hacia donde mira la cámara) · Shift correr · Espacio saltar\n'
                       'Cayendo: W picada · S abrirse y frenar\n'
                       'E montar (junto al ave) o llamarla (te atrapa en el aire)\n'
                       'Clic: mirar con el mouse · rueda: zoom / 1ª persona · Esc: soltar\n'
-                      'T adelantar 1 hora · G hierba nueva/vieja · Tab ver el planeta · R reaparecer · B otra ave · L voxels',
+                      'T adelantar 1 hora · G hierba nueva/vieja · Tab ver el planeta · R reaparecer · B otra ave · C carrera · L voxels',
               style: small?.copyWith(color: Colors.white60, height: 1.4),
             ),
           ],
@@ -600,6 +624,9 @@ class _CameraSettings extends StatelessWidget {
       width: 300,
       child: _Panel(
         children: [
+          Text('Alas del Reino v$appVersion',
+              style: small?.copyWith(color: Colors.white54, fontSize: 10.5)),
+          const SizedBox(height: 4),
           // Calidad gráfica (`render_quality.md`).
           ValueListenableBuilder<double>(
             valueListenable: game.renderScale,

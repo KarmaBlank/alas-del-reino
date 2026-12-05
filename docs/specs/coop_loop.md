@@ -1,8 +1,17 @@
 # Spec: Loop jugable en coop (con carreras aéreas)
 
-Estado: **Borrador** (2026-12-04). Pedido del dueño: «genera un loop
-jugable para jugar en coop» y «un modo de carreras aéreas». No se
-implementa hasta que el dueño apruebe las preguntas de §8.
+Estado: **Aprobado** (2026-12-05). El dueño aprobó todas las propuestas
+de §8 («Sí, apruebo»). Pedido original: «genera un loop jugable para
+jugar en coop» y «un modo de carreras aéreas».
+
+**Fase 1 en curso** (`lib/features/race/`):
+- Hecho: circuito de 10 aros generado alrededor de donde estás (C),
+  salida montada con cuenta regresiva y largada sincronizada en la sala
+  (la da el anfitrión, con medio ping de corrección), aro siguiente
+  dorado con su marca, impulso por aro (+2,5 al último), rebufo, tiempo,
+  aro y lugar en pantalla, podio.
+- Falta: aletazo, plumas de poder, flecha al aro fuera de pantalla,
+  fantasma en contrarreloj, fundido al aparecer los aros.
 
 Encaja con la visión: RPG chill de fantasía, **sin combate**, el vuelo es
 el centro y nunca debe ser un suplicio llegar a un lugar.

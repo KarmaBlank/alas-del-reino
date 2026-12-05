@@ -153,6 +153,10 @@ class WorldGame {
   /// Cada cuadro, tras la física: [dt] del cuadro.
   void Function(double dt)? onFrame;
 
+  /// Carreras (`coop_loop.md` §3): su cuadro y sus marcas en pantalla.
+  void Function(double dt)? onRaceFrame;
+  List<NameTag> Function()? raceTags;
+
   /// Cambió nuestra ave (tecla B).
   void Function(int seed)? onBirdChanged;
 
@@ -468,6 +472,44 @@ class WorldGame {
     );
   }
 
+  /// Distancia del centro del planeta al suelo en la dirección [dir].
+  double groundRadius(vm.Vector3 dir) => _world.surfaceRadius(dir);
+
+  /// Carrera: el jugador montado en su ave, volando en [position] hacia
+  /// [forward] a la rapidez de crucero (línea de salida).
+  void placeForRace(vm.Vector3 position, vm.Vector3 forward) {
+    if (_config == null) return;
+    final up = position.normalized();
+    final f = (forward - up * forward.dot(up)).normalized();
+    // Montar primero (deja al ave posada) y después ponerla a volar.
+    _ride.mountNow(_sim);
+    final bird = _sim.bird.body;
+    bird
+      ..position = position.clone()
+      ..forward = f
+      ..mode = MotionMode.airborne
+      ..speed = _ride.flyer.tuning.cruiseSpeed
+      ..pitchAngle = 0
+      ..bank = 0
+      ..climb = 0
+      ..inWater = false;
+    _sim.bird.velocity.setFrom(f * bird.speed);
+    _sim.rider
+      ..position = _sim.bird.saddle
+      ..forward = f.clone();
+    _simPrev.setFrom(_sim);
+    _view.setFrom(_sim);
+  }
+
+  /// Carrera: suma [dv] u/s a la rapidez del ave montada (aros, rebufo).
+  void addSpeed(double dv) {
+    if (!_sim.mounted) return;
+    final body = _sim.active;
+    if (body.isGrounded) return;
+    final max = _ride.flyer.tuning.maxSpeed * 1.25;
+    body.speed = math.min(body.speed + dv, max);
+  }
+
   /// Vuelve a aparecer en el prado inicial (por si te pierdes).
   void respawn() {
     if (_config == null) return;
@@ -665,6 +707,7 @@ class WorldGame {
         model.update(state, step);
       }
       onFrame?.call(step);
+      onRaceFrame?.call(step);
       _publishMarks();
       // Rayitas de viento a toda velocidad (solo volando).
       final speed01 = _flight.isGrounded
@@ -957,7 +1000,10 @@ class WorldGame {
         ? bird.position + bird.up * (1.2 * _view.bird.genome.size)
         : null;
     final coming = _view.bird.mode == BirdMode.coming ? bird.position : null;
-    final tags = nameTags?.call() ?? const <NameTag>[];
+    final tags = [
+      ...?nameTags?.call(),
+      ...?raceTags?.call(),
+    ];
     final old = marks.value;
     if (prompt == null && coming == null && tags.isEmpty &&
         old.mountPrompt == null && old.birdComing == null &&
