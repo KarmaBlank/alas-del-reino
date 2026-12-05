@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../app/app_version.dart';
 import '../../coop/presentation/coop_controller.dart';
+import '../../mount/domain/bird_genome.dart';
 import '../../coop/presentation/coop_panels.dart';
 import '../../coop/presentation/coop_radar.dart';
 import '../../race/presentation/race_hud.dart';
@@ -100,6 +101,7 @@ class _WorldPageState extends State<WorldPage> {
     if (saved != null) FollowCamera.sensitivity = saved;
     _game.setQualityMode(
         QualityMode.parse(CameraSettingsStore.loadQuality()));
+    WorldGame.preferredBird = CameraSettingsStore.loadBird();
     _coop.view.addListener(_onCoopChange);
     _race.hud; // crea el controlador de carreras (se engancha al juego)
     _start();
@@ -632,6 +634,42 @@ class _CameraSettings extends StatelessWidget {
           Text('Alas del Reino v$appVersion',
               style: small?.copyWith(color: Colors.white54, fontSize: 10.5)),
           const SizedBox(height: 4),
+          // Tu ave (`mount.md` §14.7): linaje y, dentro de él, otra.
+          Text('Tu ave · ${game.birdName}',
+              style: small?.copyWith(color: Colors.white)),
+          const SizedBox(height: 4),
+          Wrap(
+            spacing: 4,
+            runSpacing: 4,
+            children: [
+              for (final l in BirdLineage.values)
+                ChoiceChip(
+                  label: Text(
+                      '${l.label[0].toUpperCase()}${l.label.substring(1)}',
+                      style: const TextStyle(fontSize: 11)),
+                  selected: game.birdLineage == l,
+                  visualDensity: VisualDensity.compact,
+                  onSelected: (_) {
+                    final seed = firstSeedOf(l, from: game.birdSeed + 1);
+                    game.chooseBird(seed);
+                    CameraSettingsStore.saveBird(seed);
+                    onChanged();
+                  },
+                ),
+              ActionChip(
+                label: const Text('Otra', style: TextStyle(fontSize: 11)),
+                visualDensity: VisualDensity.compact,
+                onPressed: () {
+                  final seed = firstSeedOf(game.birdLineage,
+                      from: game.birdSeed + 1);
+                  game.chooseBird(seed);
+                  CameraSettingsStore.saveBird(seed);
+                  onChanged();
+                },
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
           // Calidad gráfica (`render_quality.md`).
           ValueListenableBuilder<double>(
             valueListenable: game.renderScale,

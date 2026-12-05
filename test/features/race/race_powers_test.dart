@@ -3,17 +3,19 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:vector_math/vector_math.dart';
 
 void main() {
-  test('una pluma entre cada par de aros, a un costado', () {
+  test('una fila de tres plumas entre cada par de aros', () {
     final c = RaceCourse.around(
       position: Vector3(0, 2500, 0),
       forward: Vector3(0, 0, 1),
       groundRadius: (_) => 2500,
     );
     final f = RacePowers.feathersOf(c);
-    expect(f.length, c.rings.length - 1);
-    for (var i = 0; i < f.length; i++) {
+    expect(f.length, (c.rings.length - 1) * 3);
+    for (var i = 0; i < c.rings.length - 1; i++) {
       final mid = (c.rings[i].center + c.rings[i + 1].center) * 0.5;
-      expect(f[i].distanceTo(mid), closeTo(5, 0.01));
+      expect(f[i * 3 + 1].distanceTo(mid), closeTo(0, 0.01));
+      expect(f[i * 3].distanceTo(mid), closeTo(RacePowers.featherGap, 0.01));
+      expect(f[i * 3 + 2].distanceTo(mid), closeTo(RacePowers.featherGap, 0.01));
     }
   });
 

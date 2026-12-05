@@ -361,3 +361,11 @@ curvadas, cadenas de cintas y llamas, primitivas `_ribbon`, `_curl` y
   costo.
 - **Pendiente**: el ala plegada en el suelo, cuyo hueso se ve como una
   tabla.
+
+### 14.7 Elegir tu ave (v0.1.5)
+
+- En el panel de Esc: «Tu ave · nombre», un botón por linaje (fénix,
+  garuda, hamsa, adarna) y «Otra» para otra del mismo linaje.
+- La semilla elegida se guarda (`CameraSettingsStore`, clave `ave`) y se
+  usa al abrir el juego y al entrar a una sala (si no eligió, la de
+  siempre según el planeta y el lugar en la sala).

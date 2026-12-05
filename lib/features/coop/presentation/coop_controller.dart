@@ -149,7 +149,8 @@ class CoopController {
       // Cada uno aparece al lado del anterior y con su propia ave.
       game.spawnSlot = s.localId;
       game.respawn();
-      game.setBird(s.planetSeed * 31 + 1 + 7 * s.localId);
+      game.setBird(
+          WorldGame.preferredBird ?? s.planetSeed * 31 + 1 + 7 * s.localId);
       final sync = WorldClockSync();
       final time = s.welcomeTime;
       if (time != null) {

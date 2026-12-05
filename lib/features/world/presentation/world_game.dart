@@ -261,7 +261,7 @@ class WorldGame {
     _config = config;
     _sampler = sampler;
     _world = world;
-    _birdSeed = config.seed * 31 + 1;
+    _birdSeed = preferredBird ?? config.seed * 31 + 1;
     final genome = BirdGenome.fromSeed(_birdSeed);
     _ride = Ride(world: world, genome: genome);
     _setBirdModel(genome);
@@ -348,6 +348,17 @@ class WorldGame {
     _setUpLook(mode.value);
   }
 
+  /// El ave que eligió el jugador (`mount.md` §14.7); null: la del
+  /// planeta.
+  static int? preferredBird;
+
+  /// Elige el ave de semilla [seed] y la recuerda (también al cambiar de
+  /// planeta o entrar a una sala).
+  void chooseBird(int seed) {
+    preferredBird = seed;
+    setBird(seed);
+  }
+
   /// TEMPORAL (B): cambia a otra ave generada, para ver variantes.
   void nextBird() => setBird(_birdSeed + 1);
 
@@ -362,6 +373,8 @@ class WorldGame {
     }
     _setBirdModel(genome);
   }
+
+  BirdLineage get birdLineage => _view.bird.genome.lineage;
 
   /// Nombre de la paleta del ave (para el HUD).
   String get birdName {

@@ -253,7 +253,10 @@ abstract final class RacePowers {
   static const slapCooldown = 6.0;
 
   /// Radio para tomar una pluma.
-  static const pickRadius = 3.5;
+  static const pickRadius = 4.5;
+
+  /// Separación de las plumas de una fila.
+  static const featherGap = 7.0;
 
   /// Las plumas del circuito: una entre cada par de aros, corrida a un
   /// costado de la línea (hay que desviarse un poco para tomarla).
@@ -266,7 +269,11 @@ abstract final class RacePowers {
       final up = mid.normalized();
       final along = (b - a).normalized();
       final side = up.cross(along)..normalize();
-      out.add(mid + side * (i.isEven ? 5.0 : -5.0));
+      // Una fila de tres cruzando la ruta (como una puerta): pasando
+      // derecho al próximo aro siempre tomas una.
+      for (final k in const [-1, 0, 1]) {
+        out.add(mid + side * (k * featherGap));
+      }
     }
     return out;
   }
@@ -339,5 +346,44 @@ abstract final class RacePowers {
     final d = target - from;
     final flat = d - up * d.dot(up);
     return flat.length2 < 1e-6 ? Vector3.zero() : flat.normalized();
+  }
+}
+
+/// La vuelta grabada para el fantasma (`coop_loop.md` §3): dónde iba el
+/// ave y hacia dónde miraba cada [step] segundos desde la largada.
+class RaceGhost {
+  RaceGhost();
+
+  static const step = 0.1;
+
+  final List<Vector3> _at = [];
+  final List<Vector3> _forward = [];
+
+  /// Tiempo final de la vuelta (null mientras se graba).
+  double? time;
+
+  bool get isEmpty => _at.isEmpty;
+  double get duration => (_at.length - 1).clamp(0, 1 << 30) * step;
+
+  /// Graba hasta [t] (s desde la largada), repitiendo la última posición
+  /// si un cuadro largo se saltó muestras.
+  void record(double t, Vector3 at, Vector3 forward) {
+    while (_at.length * step <= t) {
+      _at.add(at.clone());
+      _forward.add(forward.clone());
+    }
+  }
+
+  /// Dónde iba en [t]: interpola entre muestras; null si no hay vuelta.
+  ({Vector3 at, Vector3 forward})? sample(double t) {
+    if (_at.isEmpty) return null;
+    final x = (t / step).clamp(0.0, (_at.length - 1).toDouble());
+    final i = x.floor(), j = math.min(i + 1, _at.length - 1);
+    final k = x - i;
+    final f = _forward[i] * (1 - k) + _forward[j] * k;
+    return (
+      at: _at[i] * (1 - k) + _at[j] * k,
+      forward: f.length2 > 1e-8 ? f.normalized() : _forward[i].clone(),
+    );
   }
 }

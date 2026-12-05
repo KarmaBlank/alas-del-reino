@@ -43,4 +43,9 @@ class CameraSettingsStore {
   static String? loadQuality() => _read()['calidad'] as String?;
 
   static void saveQuality(String value) => _write('calidad', value);
+
+  /// El ave que elegiste (semilla del genoma, `mount.md` §14.7).
+  static int? loadBird() => (_read()['ave'] as num?)?.toInt();
+
+  static void saveBird(int seed) => _write('ave', seed);
 }

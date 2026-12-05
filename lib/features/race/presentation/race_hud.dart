@@ -124,8 +124,15 @@ class RaceHudView extends StatelessWidget {
                         style: const TextStyle(
                             fontSize: 15, color: Colors.white),
                       ),
+                    if (h.best != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text('Tu récord aquí: ${h.best}',
+                            style: const TextStyle(
+                                fontSize: 13, color: Color(0xFF9FF0FF))),
+                      ),
                     const SizedBox(height: 6),
-                    const Text('C: salir de la carrera',
+                    const Text('C: revancha en este circuito',
                         style: TextStyle(fontSize: 11, color: Colors.white54)),
                   ],
                 ),

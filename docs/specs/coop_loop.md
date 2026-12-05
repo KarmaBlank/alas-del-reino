@@ -20,7 +20,19 @@ jugar en coop» y «un modo de carreras aéreas».
 - Arreglo: el aro dibujado estaba girado 90° respecto del que cuenta (el
   toro del motor va en el plano XZ) y casi no contaba los pasos. Ahora
   cuenta en los dos sentidos y con 30 % de margen.
-- Falta: fantasma en contrarreloj, fundido al aparecer los aros.
+- Hecho (v0.1.5): fundidos (aros, plumas, neblina, ráfagas y fantasma
+  crecen y se encogen en 0,6 s, también al terminar); **revancha**: C en
+  el podio repite el mismo circuito (en la sala la da el anfitrión);
+  **fantasma** solo: se graba tu vuelta cada 0,1 s (`RaceGhost`) y en la
+  revancha vuela tu mejor vuelta con la marca «Tu mejor vuelta»; el
+  podio muestra tu récord en ese circuito.
+- Arreglo (v0.1.5, «los poderes no se ven»): las plumas eran esferas de
+  0,7 u a 5 u de la línea con ~150 u entre aros; casi no se veían ni se
+  tomaban. Ahora son cristales de 1,5 u que giran y flotan, en **fila de
+  tres** cruzando la ruta a mitad de camino (7 u entre ellas, se toman a
+  4,5 u). Usar un poder o recibir un golpe muestra un soplo (bolitas
+  blancas; violeta el remolino) y el escudo es un halo celeste alrededor
+  del ave mientras dura.
 
 Encaja con la visión: RPG chill de fantasía, **sin combate**, el vuelo es
 el centro y nunca debe ser un suplicio llegar a un lugar.
@@ -92,7 +104,7 @@ Una sesión típica (20–40 min, 2–4 jugadores):
   - **Aletazo** (sin recoger nada): pegado al costado de otro, un botón
     da un golpe de viento que lo desvía de su línea (lo corre de lado, no
     lo frena). Se recarga en 6 s.
-  - **Plumas de poder**: flotan al costado del circuito, entre aros. Al
+  - **Plumas de poder**: flotan en fila de tres a mitad de camino entre aros. Al
     tomar una, te toca una al azar y la lanzas con otro botón:
     - **Ráfaga**: un soplo hacia adelante que empuja de lado al primero
       que alcanza.
