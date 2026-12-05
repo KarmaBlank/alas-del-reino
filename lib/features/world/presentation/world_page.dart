@@ -168,8 +168,16 @@ class _WorldPageState extends State<WorldPage> {
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.keyC) {
-      // Carrera aquí (o abandonarla).
-      _race.toggle();
+      // Carrera aquí (o abandonarla); con Mayús, limpia (sin poderes).
+      _race.toggle(clean: HardwareKeyboard.instance.isShiftPressed);
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.keyQ) {
+      _race.usePower();
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.keyF) {
+      _race.slap();
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.keyE) {
@@ -286,10 +294,7 @@ class _WorldPageState extends State<WorldPage> {
               Positioned.fill(child: IgnorePointer(child: _Marks(game: _game))),
             Positioned(right: 16, top: 16, child: _FpsBadge(fps: _game.fps, worst: _game.worstFrameMs)),
             // Carrera: cuenta, tiempo, aro y lugar; al final, el podio.
-            Positioned(
-              left: 0,
-              right: 0,
-              top: 16,
+            Positioned.fill(
               child: IgnorePointer(child: RaceHudView(hud: _race.hud)),
             ),
             // La sala (`coop.md` §7), también solo con el mouse suelto.

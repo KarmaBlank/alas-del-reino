@@ -10,8 +10,17 @@ jugar en coop» y «un modo de carreras aéreas».
   (la da el anfitrión, con medio ping de corrección), aro siguiente
   dorado con su marca, impulso por aro (+2,5 al último), rebufo, tiempo,
   aro y lugar en pantalla, podio.
-- Falta: aletazo, plumas de poder, flecha al aro fuera de pantalla,
-  fantasma en contrarreloj, fundido al aparecer los aros.
+- Hecho después: flecha al próximo aro con distancia y ▲/▼; aletazo
+  (F, cada 6 s, a menos de 5 u); plumas de poder entre aros (Q para usar
+  la que llevas; ráfaga, neblina, remolino, escudo y viento a favor,
+  repartidas según el lugar); carrera limpia con Mayús+C. El remolino va
+  directo al que está justo adelante (no al aro) para hacerlo más simple.
+- Circuito ×4 (óvalo de 600 × 350 u, ~150 u entre aros, pedido del
+  dueño) y la salida apunta al primer aro.
+- Arreglo: el aro dibujado estaba girado 90° respecto del que cuenta (el
+  toro del motor va en el plano XZ) y casi no contaba los pasos. Ahora
+  cuenta en los dos sentidos y con 30 % de margen.
+- Falta: fantasma en contrarreloj, fundido al aparecer los aros.
 
 Encaja con la visión: RPG chill de fantasía, **sin combate**, el vuelo es
 el centro y nunca debe ser un suplicio llegar a un lugar.

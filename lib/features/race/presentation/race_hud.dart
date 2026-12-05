@@ -18,7 +18,7 @@ class RaceHudView extends StatelessWidget {
         if (h == null) return const SizedBox.shrink();
         const shadow = [Shadow(blurRadius: 8, color: Colors.black54)];
         final podium = h.podium;
-        return Column(
+        final column = Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
@@ -58,6 +58,34 @@ class RaceHudView extends StatelessWidget {
                           fontSize: 14, color: Colors.white, shadows: shadow),
                     ),
                   ],
+                ),
+              ),
+            // Poder (Q), escudo y aletazo (F).
+            if (h.power != null || h.shield || h.slapReady)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  [
+                    if (h.power != null) 'Q: ${h.power}',
+                    if (h.shield) 'Escudo activo',
+                    if (h.slapReady) 'F: aletazo',
+                  ].join('   ·   '),
+                  style: const TextStyle(
+                      fontSize: 13,
+                      color: Color(0xFF9FF0FF),
+                      shadows: shadow),
+                ),
+              ),
+            if (h.notice != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  h.notice!,
+                  style: const TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.white,
+                      shadows: shadow),
                 ),
               ),
             if (h.countdown != null)
@@ -102,6 +130,24 @@ class RaceHudView extends StatelessWidget {
                   ],
                 ),
               ),
+          ],
+        );
+        return Stack(
+          children: [
+            // Neblina: la pantalla se nubla un momento.
+            Positioned.fill(
+              child: AnimatedOpacity(
+                opacity: h.fogged ? 0.55 : 0,
+                duration: const Duration(milliseconds: 250),
+                child: const ColoredBox(color: Color(0xFFE8EDF4)),
+              ),
+            ),
+            Positioned(
+              left: 0,
+              right: 0,
+              top: 16,
+              child: column,
+            ),
           ],
         );
       },

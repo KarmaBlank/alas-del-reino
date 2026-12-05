@@ -125,7 +125,12 @@ if (-not $SkipChecks) {
 
 # --- 3. Build release -------------------------------------------------------
 Step 'flutter build windows --release'
-Get-Process alas_del_reino -ErrorAction SilentlyContinue | Stop-Process -Force
+# Solo la copia de la carpeta del build (la que bloquea el exe); el juego
+# instalado puede estar abierto jugando.
+$buildExe = Join-Path $Root 'build\windows\x64\runner\Release\alas_del_reino.exe'
+Get-Process alas_del_reino -ErrorAction SilentlyContinue |
+  Where-Object { $_.Path -eq $buildExe } |
+  Stop-Process -Force
 Run $Flutter @('build', 'windows', '--release',
   '--build-name', $Version, '--build-number', "$build")
 $bundle = Join-Path $Root 'build\windows\x64\runner\Release'

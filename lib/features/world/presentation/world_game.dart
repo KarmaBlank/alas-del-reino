@@ -510,6 +510,24 @@ class WorldGame {
     body.speed = math.min(body.speed + dv, max);
   }
 
+  /// Carrera: corre al ave montada [delta] (empujones de viento), sin
+  /// salto en el dibujo.
+  void nudge(vm.Vector3 delta) {
+    if (!_sim.mounted) return;
+    for (final r in [_sim, _simPrev, _view]) {
+      r.bird.body.position = r.bird.body.position + delta;
+      r.rider.position = r.rider.position + delta;
+    }
+  }
+
+  /// Carrera: gira el rumbo del ave montada [angle] rad (remolino).
+  void turnBy(double angle) {
+    if (!_sim.mounted) return;
+    final body = _sim.active;
+    final q = vm.Quaternion.axisAngle(body.up, angle);
+    body.forward = q.rotated(body.forward)..normalize();
+  }
+
   /// Vuelve a aparecer en el prado inicial (por si te pierdes).
   void respawn() {
     if (_config == null) return;

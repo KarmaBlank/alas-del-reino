@@ -20,17 +20,24 @@ void main() {
       final h = a.rings[i].center.length - 2500;
       expect(h, inInclusiveRange(11.9, 24.1));
     }
+    // Aros bien separados (~150 u, pedido del dueño).
+    for (var i = 1; i < a.rings.length; i++) {
+      expect(a.rings[i].center.distanceTo(a.rings[i - 1].center),
+          greaterThan(100));
+    }
+    // El primer aro queda adelante de la salida (no de costado).
+    final toFirst = (a.rings[0].center - a.start)..normalize();
+    expect(toFirst.dot(forward), greaterThan(0.5));
     // La meta vuelve a la salida.
     expect(a.rings.last.center.distanceTo(a.start), lessThan(15));
   });
 
-  test('pasar por dentro cuenta; por fuera o al revés no', () {
+  test('pasar por dentro cuenta (en cualquier sentido); por fuera no', () {
     final c = course();
     final ring = c.rings[0];
     final p = RaceProgress(c);
     final before = ring.center - ring.normal * 2;
     final after = ring.center + ring.normal * 2;
-    expect(p.advance(after, before, 1), isNull); // al revés
     final side = ring.center.normalized() * 10;
     expect(p.advance(before + side, after + side, 1), isNull); // por fuera
     expect(p.advance(before, after, 3.5), 0);

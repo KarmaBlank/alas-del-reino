@@ -29,6 +29,14 @@ typedef RaceHud = ({
   String? distance,
   int climb,
 
+  /// Poder que llevas (Q), si tienes escudo, si el aletazo (F) está
+  /// listo, un aviso corto («¡Ráfaga de Ana!») y si estás en la neblina.
+  String? power,
+  bool shield,
+  bool slapReady,
+  String? notice,
+  bool fogged,
+
   /// Al terminar: el podio (nombre y tiempo, en orden).
   List<({String name, String time})>? podium,
 });
@@ -69,6 +77,24 @@ class RaceController {
 
   final List<(Node bright, Node faint)> _rings = [];
 
+  // ── Poderes (`coop_loop.md` §3) ──
+  List<vm.Vector3> _feathers = const [];
+  final Set<int> _taken = {};
+  final List<Node> _featherNodes = [];
+  RacePower? _held;
+  bool _shield = false;
+  double _slapReadyAt = 0;
+  final vm.Vector3 _push = vm.Vector3.zero();
+  double _fogUntil = 0;
+  String? _notice;
+  double _noticeUntil = 0;
+  final math.Random _random = math.Random();
+
+  /// Nubes de neblina: dónde, hasta cuándo, quién la tiró y sus nodos.
+  final List<({vm.Vector3 at, double until, int owner, List<Node> nodes})>
+      _fogs = [];
+  final Set<vm.Vector3> _fogHit = {};
+
   bool get active => _course != null;
 
   /// Cuánto se espera entre la orden y la largada (s).
@@ -76,8 +102,9 @@ class RaceController {
 
   // ── Empezar ───────────────────────────────────────────────────────
 
-  /// C: arma una carrera aquí (o la abandona si ya hay una).
-  void toggle() {
+  /// C: arma una carrera aquí (o la abandona si ya hay una). [clean]
+  /// (Mayús+C): carrera limpia, sin plumas de poder.
+  void toggle({bool clean = false}) {
     if (active) {
       _end();
       return;
@@ -85,7 +112,7 @@ class RaceController {
     final s = coop.session;
     if (s != null && !s.isHost) {
       // El invitado se la pide al anfitrión, que da la largada a todos.
-      s.sendGame({'k': 'pide'});
+      s.sendGame({'k': 'pide', 'limpia': clean});
       return;
     }
     final body = game.localState.active;
@@ -97,11 +124,13 @@ class RaceController {
       'pos': [at.x, at.y, at.z],
       'fr': [forward.x, forward.y, forward.z],
       'en': lead,
+      'poderes': !clean,
     });
-    _begin(at, forward, lead);
+    _begin(at, forward, lead, powers: !clean);
   }
 
-  void _begin(vm.Vector3 at, vm.Vector3 forward, double delay) {
+  void _begin(vm.Vector3 at, vm.Vector3 forward, double delay,
+      {bool powers = true}) {
     _clear();
     final course = RaceCourse.around(
       position: at,
@@ -123,6 +152,16 @@ class RaceController {
     for (final ring in course.rings) {
       _rings.add((_ringNode(ring, _bright), _ringNode(ring, _faint)));
     }
+    _feathers = powers ? RacePowers.feathersOf(course) : const [];
+    for (final f in _feathers) {
+      final node = Node(
+        name: 'race-feather',
+        mesh: Mesh(SphereGeometry(radius: 0.7, segments: 6, rings: 4),
+            _featherMat),
+      )..position = f;
+      game.scene.add(node);
+      _featherNodes.add(node);
+    }
     _place();
   }
 
@@ -137,20 +176,30 @@ class RaceController {
     final s = coop.session;
     switch (d['k']) {
       case 'pide':
-        if (s != null && s.isHost && !active) toggle();
+        if (s != null && s.isHost && !active) {
+          toggle(clean: d['limpia'] == true);
+        }
       case 'carrera':
         final pos = _vec(d['pos']), fr = _vec(d['fr']);
         final en = d['en'];
         if (pos == null || fr == null || en is! num) return;
         // La largada llega con medio ping de atraso.
         final late = (s?.pingTo(from) ?? 0) / 2000;
-        _begin(pos, fr, en.toDouble() - late);
+        _begin(pos, fr, en.toDouble() - late,
+            powers: d['poderes'] != false);
       case 'aro':
         final o = _others[from];
         final n = d['n'];
         if (o != null && n is num) {
           _others[from] = (name: o.name, next: n.toInt() + 1, time: o.time);
         }
+      case 'golpe':
+        if (s == null || d['a'] != s.localId || !active) return;
+        final dir = _vec(d['dir']) ?? vm.Vector3.zero();
+        _hit('${d['tipo']}', dir, _nameOf(from));
+      case 'niebla':
+        final pos = _vec(d['pos']);
+        if (pos != null && active) _spawnFog(pos, from);
       case 'meta':
         final o = _others[from];
         final t = d['t'];
@@ -201,7 +250,41 @@ class RaceController {
         if (accel > 0) game.addSpeed(accel * dt);
       }
       _prev = pos;
+      // Plumas de poder: se toma pasando cerca, si no llevas otra.
+      if (_held == null) {
+        for (var i = 0; i < _feathers.length; i++) {
+          if (_taken.contains(i)) continue;
+          if (_feathers[i].distanceTo(pos) > RacePowers.pickRadius) continue;
+          _taken.add(i);
+          _featherNodes[i].visible = false;
+          _held = RacePowers.draw(
+              place: _place_(), racers: _racers, roll: _random.nextDouble());
+          _say('Tomaste ${_held!.label} · Q para usarla');
+          break;
+        }
+      }
+      // Neblina de otros: frena y nubla al cruzarla (una vez por nube).
+      for (final f in _fogs) {
+        if (f.owner == (coop.session?.localId ?? 0)) continue;
+        if (_fogHit.contains(f.at)) continue;
+        if (f.at.distanceTo(pos) > RacePowers.fogRadius) continue;
+        _fogHit.add(f.at);
+        _hit('neblina', vm.Vector3.zero(), _nameOf(f.owner));
+      }
     }
+    // Empujones: se apagan en ~0,5 s.
+    if (_push.length2 > 1e-4) {
+      game.nudge(_push * dt);
+      _push.scale(math.exp(-6 * dt));
+    }
+    // Las nubes de neblina se van.
+    _fogs.removeWhere((f) {
+      if (now < f.until) return false;
+      for (final n in f.nodes) {
+        game.scene.remove(n);
+      }
+      return true;
+    });
 
     // Aros: el próximo brilla, los que siguen se ven tenues, los pasados
     // se esconden.
@@ -283,7 +366,13 @@ class RaceController {
       distance = '${d.length.round()} m';
       climb = height > 6 ? 1 : (height < -6 ? -1 : 0);
     }
+    final now = _now;
     hud.value = (
+      power: _held?.label,
+      shield: _shield,
+      slapReady: _racing && now >= _slapReadyAt,
+      notice: now < _noticeUntil ? _notice : null,
+      fogged: now < _fogUntil,
       countdown: countdownLabel(-t),
       arrow: arrow,
       distance: distance,
@@ -295,6 +384,177 @@ class RaceController {
       racers: _racers,
       podium: podium,
     );
+  }
+
+  // ── Poderes ───────────────────────────────────────────────────────
+
+  /// Los demás corredores con posición: (id, dónde).
+  List<(int, vm.Vector3)> _otherPositions() {
+    final s = coop.session;
+    if (s == null) return const [];
+    return [
+      for (final p in s.players.values)
+        if (p.hasState && _others.containsKey(p.id))
+          (p.id, p.view.active.position),
+    ];
+  }
+
+  String _nameOf(int id) =>
+      coop.session?.players[id]?.name ?? 'alguien';
+
+  void _say(String text) {
+    _notice = text;
+    _noticeUntil = _now + 2.5;
+  }
+
+  void _send(int target, String kind, vm.Vector3 dir) =>
+      coop.session?.sendGame({
+        'k': 'golpe',
+        'a': target,
+        'tipo': kind,
+        'dir': [dir.x, dir.y, dir.z],
+      });
+
+  /// Q: usa el poder que llevas.
+  void usePower() {
+    final power = _held;
+    if (power == null || !_racing || (_progress?.finished ?? true)) return;
+    final body = game.localState.active;
+    final me = body.position;
+    switch (power) {
+      case RacePower.gust:
+        final target =
+            RacePowers.gustTarget(me, body.forward, _otherPositions());
+        if (target == null) {
+          _say('Nadie adelante al alcance');
+          return;
+        }
+        final at = coop.session!.players[target]!.view.active.position;
+        // De lado: la dirección hacia él sin lo que va hacia adelante.
+        final up = at.normalized();
+        var side = up.cross(body.forward)..normalize();
+        if ((at - me).dot(side) < 0) side = -side;
+        _send(target, 'rafaga', side);
+        _say('¡Ráfaga a ${_nameOf(target)}!');
+      case RacePower.fog:
+        final at = me - body.forward * 5;
+        _spawnFog(at, coop.session?.localId ?? 0);
+        coop.session?.sendGame({
+          'k': 'niebla',
+          'pos': [at.x, at.y, at.z],
+        });
+        _say('Dejaste neblina detrás');
+      case RacePower.whirl:
+        final target = _justAhead();
+        if (target == null) {
+          _say('Vas primero: nadie adelante');
+          return;
+        }
+        _send(target, 'remolino', vm.Vector3.zero());
+        _say('¡Remolino a ${_nameOf(target)}!');
+      case RacePower.shield:
+        _shield = true;
+        _say('Escudo de viento listo');
+      case RacePower.tailwind:
+        game.addSpeed(RacePowers.tailwindBoost);
+        _say('¡Viento a favor!');
+    }
+    _held = null;
+  }
+
+  /// F: aletazo al que esté pegado a tu lado.
+  void slap() {
+    if (!_racing || (_progress?.finished ?? true) || _now < _slapReadyAt) {
+      return;
+    }
+    final me = game.localState.active.position;
+    final target = RacePowers.slapTarget(me, _otherPositions());
+    if (target == null) return;
+    _slapReadyAt = _now + RacePowers.slapCooldown;
+    final at = coop.session!.players[target]!.view.active.position;
+    _send(target, 'aletazo', RacePowers.pushDirection(me, at));
+    _say('¡Aletazo a ${_nameOf(target)}!');
+  }
+
+  /// El corredor que va justo adelante (el de menor ventaja).
+  int? _justAhead() {
+    final progress = _progress!;
+    final s = coop.session;
+    if (s == null) return null;
+    final pos = game.localState.active.position;
+    final myDist = progress.distanceToNext(pos);
+    int? best;
+    var bestLead = double.infinity;
+    for (final e in _others.entries) {
+      final o = e.value;
+      if (o.time != null) continue;
+      final at = s.players[e.key]?.view.active.position;
+      if (at == null) continue;
+      final ringsAhead = o.next - progress.next;
+      final dist = o.next >= progress.course.rings.length
+          ? 0.0
+          : at.distanceTo(progress.course.rings[o.next].center);
+      // Ventaja aproximada: aros de más (×100 u) y distancia que le falta.
+      final lead = ringsAhead * 100.0 + (myDist - dist);
+      if (lead > 0 && lead < bestLead) {
+        bestLead = lead;
+        best = e.key;
+      }
+    }
+    return best;
+  }
+
+  /// Nos llegó un golpe ([kind]: rafaga, aletazo, remolino, neblina).
+  void _hit(String kind, vm.Vector3 dir, String from) {
+    final (label, title) = switch (kind) {
+      'rafaga' => ('la ráfaga', 'Ráfaga'),
+      'aletazo' => ('el aletazo', 'Aletazo'),
+      'remolino' => ('el remolino', 'Remolino'),
+      _ => ('la neblina', 'Neblina'),
+    };
+    if (_shield) {
+      _shield = false;
+      _say('Tu escudo paró $label de $from');
+      return;
+    }
+    final speed = game.localState.active.speed;
+    switch (kind) {
+      case 'rafaga' || 'aletazo':
+        _push.setFrom(dir * RacePowers.pushSpeed);
+      case 'remolino':
+        game
+          ..turnBy((_random.nextBool() ? 1 : -1) * RacePowers.whirlTurn)
+          ..addSpeed(-speed * RacePowers.slowdown / 2);
+      default:
+        game.addSpeed(-speed * RacePowers.slowdown);
+        _fogUntil = _now + RacePowers.fogSeconds;
+    }
+    _say('¡$title de $from!');
+  }
+
+  void _spawnFog(vm.Vector3 at, int owner) {
+    final up = at.normalized();
+    final side = up.cross(vm.Vector3(0, 0, 1)).normalized();
+    final nodes = <Node>[];
+    for (var k = 0; k < 6; k++) {
+      final a = k / 6 * 2 * math.pi;
+      final offset = side * (math.cos(a) * 2.2) +
+          up.cross(side) * (math.sin(a) * 2.2) +
+          up * ((k % 3) - 1.0);
+      final node = Node(
+        name: 'race-fog',
+        mesh: Mesh(SphereGeometry(radius: 1.6 + 0.4 * (k % 2), segments: 8,
+            rings: 5), _fogMat),
+      )..position = at + offset;
+      game.scene.add(node);
+      nodes.add(node);
+    }
+    _fogs.add((
+      at: at,
+      until: _now + RacePowers.fogLife,
+      owner: owner,
+      nodes: nodes,
+    ));
   }
 
   List<NameTag> _tags() {
@@ -319,6 +579,14 @@ class RaceController {
     // Con más brillo se lavaba a blanco: oro que se distinga de los demás.
     ..emissiveFactor = vm.Vector4(0.9, 0.5, 0.05, 1)
     ..roughnessFactor = 0.5;
+  static final _featherMat = PhysicallyBasedMaterial()
+    ..baseColorFactor = vm.Vector4(0.4, 0.95, 1, 1)
+    ..emissiveFactor = vm.Vector4(0.25, 0.8, 0.9, 1)
+    ..roughnessFactor = 0.5;
+  static final _fogMat = PhysicallyBasedMaterial()
+    ..baseColorFactor = vm.Vector4(0.92, 0.94, 0.98, 1)
+    ..emissiveFactor = vm.Vector4(0.45, 0.47, 0.5, 1)
+    ..roughnessFactor = 1;
   static final _faint = PhysicallyBasedMaterial()
     ..baseColorFactor = vm.Vector4(0.85, 0.95, 1, 1)
     ..emissiveFactor = vm.Vector4(0.35, 0.45, 0.55, 1)
@@ -331,15 +599,17 @@ class RaceController {
         TorusGeometry(
           radius: RaceRing.radius,
           tubeRadius: 0.4,
-          radialSegments: 24,
-          tubularSegments: 24,
+          radialSegments: 32,
+          tubularSegments: 8,
         ),
         material,
       ),
     )
       ..position = ring.center
-      // El toro está en el plano XY (eje Z): el eje va al sentido del aro.
-      ..rotation = vm.Quaternion.fromTwoVectors(vm.Vector3(0, 0, 1), ring.normal);
+      // El toro de flutter_scene está en el plano XZ (eje Y): su eje va al
+      // sentido del aro. Con el eje Z, el aro dibujado quedaba a 90° del
+      // que cuenta y casi nunca contaba (lo reportó el dueño).
+      ..rotation = vm.Quaternion.fromTwoVectors(vm.Vector3(0, 1, 0), ring.normal);
     game.scene.add(node);
     return node;
   }
@@ -358,6 +628,24 @@ class RaceController {
         ..remove(b);
     }
     _rings.clear();
+    for (final n in _featherNodes) {
+      game.scene.remove(n);
+    }
+    _featherNodes.clear();
+    _feathers = const [];
+    _taken.clear();
+    for (final f in _fogs) {
+      for (final n in f.nodes) {
+        game.scene.remove(n);
+      }
+    }
+    _fogs.clear();
+    _fogHit.clear();
+    _held = null;
+    _shield = false;
+    _push.setZero();
+    _fogUntil = 0;
+    _notice = null;
     _course = null;
     _progress = null;
     _racing = false;

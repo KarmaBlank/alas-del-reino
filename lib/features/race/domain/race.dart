@@ -30,9 +30,10 @@ class RaceCourse {
 
   static const ringCount = 10;
 
-  /// Largo del circuito: un óvalo de ~150 × 90 u con curvas en S, a
-  /// 12–24 u sobre el suelo (unos 40 s volando).
-  static const length = 150.0, width = 90.0;
+  /// Largo del circuito: un óvalo de ~600 × 350 u con curvas en S, a
+  /// 12–24 u sobre el suelo: ~150 u entre aros y algo más de un minuto
+  /// volando. Con 150 × 90 las carreras eran muy cortas (pedido del dueño).
+  static const length = 600.0, width = 350.0;
 
   /// Altura de la salida sobre el suelo.
   static const startHeight = 14.0;
@@ -50,10 +51,12 @@ class RaceCourse {
     final base = position.length;
 
     // Un punto del óvalo en el plano tangente: a = 0 es la salida.
+    // Sale hacia adelante (la tangente en a = 0 es [f]) y el óvalo se
+    // abre hacia la derecha.
     Vector3 flat(double a) =>
         up * base +
-        f * (length / 2 * (1 - math.cos(a))) +
-        r * (width / 2 * math.sin(a) + 18 * math.sin(3 * a));
+        f * (width / 2 * math.sin(a) + 60 * math.sin(3 * a)) +
+        r * (length / 2 * (1 - math.cos(a)));
 
     // Lo sube sobre el suelo más alto de alrededor (sin aros en la roca).
     Vector3 lift(Vector3 p, double height) {
@@ -90,15 +93,18 @@ class RaceCourse {
     return start + r * side - forward * back;
   }
 
-  /// Si ir de [from] a [to] cruza el aro [i] por dentro y en su sentido.
+  /// Si ir de [from] a [to] cruza el plano del aro [i] por dentro (en
+  /// cualquier sentido: volver a pasarlo no cuesta nada y así nunca se
+  /// pierde un aro bien pasado). Con un margen de 30 % sobre el radio,
+  /// porque el ave es ancha.
   bool crosses(int i, Vector3 from, Vector3 to) {
     final ring = rings[i];
     final s0 = (from - ring.center).dot(ring.normal);
     final s1 = (to - ring.center).dot(ring.normal);
-    if (!(s0 < 0 && s1 >= 0)) return false;
+    if (s0 == s1 || (s0 > 0) == (s1 > 0) && s0 != 0 && s1 != 0) return false;
     final t = s0 / (s0 - s1);
     final hit = from + (to - from) * t;
-    return hit.distanceTo(ring.center) <= RaceRing.radius * 1.2;
+    return hit.distanceTo(ring.center) <= RaceRing.radius * 1.3;
   }
 }
 
@@ -199,4 +205,139 @@ String formatRaceTime(double seconds) {
   final whole = rest.floor();
   final tenth = ((rest - whole) * 10).floor();
   return '$m:${whole.toString().padLeft(2, '0')},$tenth';
+}
+
+/// Poderes de las plumas (`coop_loop.md` §3). En broma: nada te tira del
+/// ave ni te hace perder aros.
+enum RacePower {
+  /// Soplo hacia adelante: empuja de lado al primero que alcanza.
+  gust('Ráfaga'),
+
+  /// Una nube detrás: quien la cruza va más lento y ve borroso.
+  fog('Neblina'),
+
+  /// Un remolino al que va justo adelante: lo hace girar y frena un poco.
+  whirl('Remolino'),
+
+  /// Te protege del siguiente poder o aletazo.
+  shield('Escudo de viento'),
+
+  /// Un impulso para ti.
+  tailwind('Viento a favor');
+
+  const RacePower(this.label);
+  final String label;
+}
+
+/// Plumas de poder y efectos (`coop_loop.md` §3).
+abstract final class RacePowers {
+  /// Cuánto frena un golpe como máximo (fracción de la rapidez) y cuánto
+  /// dura la neblina.
+  static const slowdown = 0.3;
+  static const fogSeconds = 1.5;
+  static const fogRadius = 5.0;
+  static const fogLife = 8.0;
+
+  /// Empujón de lado (u/s al empezar; se apaga en ~0,5 s).
+  static const pushSpeed = 9.0;
+
+  /// Impulso del viento a favor (u/s).
+  static const tailwindBoost = 6.0;
+
+  /// Giro del remolino (rad).
+  static const whirlTurn = 0.7;
+
+  /// Alcance de la ráfaga y del aletazo.
+  static const gustRange = 40.0;
+  static const slapRange = 5.0;
+  static const slapCooldown = 6.0;
+
+  /// Radio para tomar una pluma.
+  static const pickRadius = 3.5;
+
+  /// Las plumas del circuito: una entre cada par de aros, corrida a un
+  /// costado de la línea (hay que desviarse un poco para tomarla).
+  static List<Vector3> feathersOf(RaceCourse course) {
+    final out = <Vector3>[];
+    final rings = course.rings;
+    for (var i = 1; i < rings.length; i++) {
+      final a = rings[i - 1].center, b = rings[i].center;
+      final mid = (a + b) * 0.5;
+      final up = mid.normalized();
+      final along = (b - a).normalized();
+      final side = up.cross(along)..normalize();
+      out.add(mid + side * (i.isEven ? 5.0 : -5.0));
+    }
+    return out;
+  }
+
+  /// Qué poder te toca según tu lugar (`coop_loop.md` §3, «justo»): el
+  /// primero saca más escudos, el último más impulsos. [roll] en [0, 1).
+  static RacePower draw({
+    required int place,
+    required int racers,
+    required double roll,
+  }) {
+    // 0 = va primero, 1 = va último.
+    final behind = racers <= 1 ? 0.5 : (place - 1) / (racers - 1);
+    final weights = <RacePower, double>{
+      RacePower.gust: 1.0,
+      RacePower.fog: 1.0,
+      RacePower.whirl: 0.4 + 0.8 * behind,
+      RacePower.shield: 1.6 - 1.2 * behind,
+      RacePower.tailwind: 0.4 + 1.6 * behind,
+    };
+    final total = weights.values.fold(0.0, (a, b) => a + b);
+    var x = roll.clamp(0.0, 0.999999) * total;
+    for (final e in weights.entries) {
+      if (x < e.value) return e.key;
+      x -= e.value;
+    }
+    return RacePower.tailwind;
+  }
+
+  /// El primero de [others] (id, posición) que alcanza una ráfaga lanzada
+  /// desde [me] hacia [forward]: adelante, en un cono, el más cercano.
+  static int? gustTarget(
+    Vector3 me,
+    Vector3 forward,
+    Iterable<(int, Vector3)> others,
+  ) {
+    int? best;
+    var bestDist = double.infinity;
+    for (final (id, at) in others) {
+      final d = at - me;
+      final dist = d.length;
+      if (dist < 0.5 || dist > gustRange) continue;
+      if (d.dot(forward) / dist < 0.7) continue;
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = id;
+      }
+    }
+    return best;
+  }
+
+  /// El más cercano a menos de [slapRange] (aletazo).
+  static int? slapTarget(Vector3 me, Iterable<(int, Vector3)> others) {
+    int? best;
+    var bestDist = slapRange;
+    for (final (id, at) in others) {
+      final dist = at.distanceTo(me);
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = id;
+      }
+    }
+    return best;
+  }
+
+  /// Hacia dónde empujar a quien está en [target] desde [from]: de lado
+  /// (en el plano del suelo), alejándolo.
+  static Vector3 pushDirection(Vector3 from, Vector3 target) {
+    final up = target.normalized();
+    final d = target - from;
+    final flat = d - up * d.dot(up);
+    return flat.length2 < 1e-6 ? Vector3.zero() : flat.normalized();
+  }
 }
