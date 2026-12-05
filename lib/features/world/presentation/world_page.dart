@@ -233,7 +233,8 @@ class _WorldPageState extends State<WorldPage> {
             ),
             // El panel de info solo con el mouse suelto (Esc): jugando,
             // la pantalla queda limpia (pedido del dueño).
-            if (mode != ViewMode.flight || (!_mouse.captured && !_showStart))
+            if (mode != ViewMode.flight ||
+                (!_mouse.captured && !_showStart && !WorldGame.birdGallery))
             Positioned(
               left: 16,
               top: 16,

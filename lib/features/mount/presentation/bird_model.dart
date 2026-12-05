@@ -28,7 +28,7 @@ class BirdModel {
       ..baseColorFactor = vm.Vector4(1, 1, 1, 1)
       ..vertexColorWeight = 1
       // Un poco de luz propia: con solo PBR, a contraluz se veía gris.
-      ..emissiveFactor = vm.Vector4(0.06, 0.055, 0.05, 1)
+      ..emissiveFactor = vm.Vector4(0.03, 0.028, 0.025, 1)
       ..roughnessFactor = 0.8;
     final tip = genome.tint(genome.palette.tip);
     final glow = PhysicallyBasedMaterial()
@@ -38,7 +38,9 @@ class BirdModel {
       ..roughnessFactor = 0.6;
 
     Node partNode(String name, BirdPart part) {
-      final node = Node(name: name)..position = part.pivot;
+      final node = Node(name: name)
+        ..position = part.pivot
+        ..rotation = part.rest;
       for (final (arrays, material) in [(part.main, body), (part.glow, glow)]) {
         if (arrays.triangleCount == 0) continue;
         node.add(Node(mesh: Mesh(_geometry(arrays), material)));
@@ -51,6 +53,19 @@ class BirdModel {
     _head = partNode('bird-head', mesh.head)..position = mesh.headPivot;
     _neck.add(_head);
     _tail = partNode('bird-tail', mesh.tail);
+    // Cintas y llamas de la cola: cadenas de tramos (§14.3).
+    for (final chain in mesh.ribbons) {
+      var parent = _tail;
+      final nodes = <Node>[];
+      for (final part in chain) {
+        final node = partNode('bird-ribbon', part);
+        parent.add(node);
+        parent = node;
+        nodes.add(node);
+        _ribbonRest.add(part.rest);
+      }
+      _ribbons.add(nodes);
+    }
     for (var i = 0; i < 2; i++) {
       final arm = partNode('bird-arm', mesh.arms[i]);
       final hand = partNode('bird-hand', mesh.hands[i]);
@@ -82,6 +97,8 @@ class BirdModel {
   late final Node root;
   late final Node _body, _neck, _head, _tail;
   final List<Node> _arms = [], _hands = [], _legs = [];
+  final List<List<Node>> _ribbons = [];
+  final List<vm.Quaternion> _ribbonRest = [];
 
   final math.Random _random;
 
@@ -163,7 +180,36 @@ class BirdModel {
           -0.1 + 0.15 * breath * (1 - _air) + s.pitchAngle * 0.25,
         );
 
+    _animateRibbons(s, v);
     _animateHead(s, grounded, dt);
+  }
+
+  /// Las cintas ondean (`mount.md` §14.3): una onda de la base a la punta,
+  /// más fuerte y rápida cuanto más rápido vuela; al subir se arquean
+  /// hacia abajo y al bajar hacia arriba; al girar se abren hacia afuera.
+  /// En el suelo apenas se mecen y caen un poco.
+  void _animateRibbons(FlightState s, double speed) {
+    if (_ribbons.isEmpty) return;
+    final fast = (speed / 15).clamp(0.0, 1.0) * _air;
+    final freq = 1.6 + 4.5 * fast;
+    final amp = 0.05 + 0.2 * fast;
+    final ground = 1 - _air;
+    var r = 0;
+    for (var j = 0; j < _ribbons.length; j++) {
+      final chain = _ribbons[j];
+      for (var k = 0; k < chain.length; k++) {
+        final phase = _clock * freq - k * 0.9 - j * 1.7;
+        final grow = 0.6 + 0.4 * k / (chain.length - 1);
+        final pitch = amp * grow * math.sin(phase) -
+            s.pitchAngle * 0.12 * _air +
+            ground * (k == 0 ? -0.18 : 0.04);
+        final yaw = amp * 0.5 * grow * math.cos(phase * 0.8 + j) +
+            s.bank * 0.12 * _air;
+        chain[k].rotation = _ribbonRest[r++] *
+            vm.Quaternion.axisAngle(_y, yaw) *
+            vm.Quaternion.axisAngle(_x, pitch);
+      }
+    }
   }
 
   void _place(FlightState s, bool grounded) {

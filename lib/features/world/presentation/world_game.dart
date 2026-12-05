@@ -500,6 +500,51 @@ class WorldGame {
   /// capturas: esperar a su lado, montar, subir, soltarse en picada,
   /// llamarla, que te atrape, y primera persona.
   static bool birdDemo = false;
+
+  /// TEMPORAL (`--galeria-aves`, `mount.md` §14.5): un ave de cada linaje
+  /// en fila frente al viajero, de perfil, para capturas.
+  static bool birdGallery = false;
+  final List<(BirdModel, BirdState)> _gallery = [];
+
+  void _setUpGallery(FlightState rider) {
+    for (final (model, _) in _gallery) {
+      scene.remove(model.root);
+    }
+    _gallery.clear();
+    final right = rider.right;
+    for (var i = 0; i < BirdLineage.values.length; i++) {
+      final genome =
+          BirdGenome.fromSeed(firstSeedOf(BirdLineage.values[i], from: 3));
+      // Volando en el lugar, de perfil y un poco de espaldas, a distintas
+      // alturas: se ven las alas abiertas y las cintas ondeando.
+      final at = rider.position +
+          rider.forward * 9 +
+          right * (i * 5.0 - 7.5) +
+          rider.up * (i.isEven ? 0.4 : 1.3);
+      final dir = at.normalized();
+      final heading = right * 0.95 - rider.forward * 0.3;
+      final state = BirdState(
+        genome: genome,
+        body: FlightState(
+          position: at,
+          forward: (heading - dir * heading.dot(dir)).normalized(),
+          mode: MotionMode.airborne,
+          speed: 10,
+          lift: 2.2,
+          wingPhase: i * 1.3,
+        ),
+      );
+      final model = BirdModel(genome);
+      scene.add(model.root);
+      model.update(state, 1);
+      _gallery.add((model, state));
+    }
+    // La cámara se aleja y mira un poco hacia abajo para que quepan todas.
+    // El ave propia estorbaba en la foto: la galería la esconde.
+    _birdModel?.root.visible = false;
+    _followCamera.zoom(4);
+    setQualityMode(QualityMode.high);
+  }
   double _demoClock = 0;
   int _demoBirds = 0;
   int _demoStage = 0;
@@ -609,6 +654,10 @@ class WorldGame {
         birdSpeed: _view.bird.body.speed.abs(),
       );
       _bird.update(_view.bird, step);
+      for (final (model, state) in _gallery) {
+        state.body.wingPhase += step * 5;
+        model.update(state, step);
+      }
       onFrame?.call(step);
       _publishMarks();
       // Rayitas de viento a toda velocidad (solo volando).
@@ -926,6 +975,8 @@ class WorldGame {
         ? dir.cross(vm.Vector3(0, 1, 0))
         : toSun.normalized() * 0.75 + dir.cross(toSun).normalized() * 0.65;
     forward = forward.normalized();
+    // Galería: de espaldas al sol, para ver las aves iluminadas de frente.
+    if (birdGallery) forward = -forward;
     // En coop, los invitados aparecen detrás del anfitrión, alternando
     // lados, mirando hacia el mismo lado: al entrar lo ven adelante (§6).
     if (spawnSlot > 0) {
@@ -963,6 +1014,7 @@ class WorldGame {
     _traveler.update(_view.rider, 1);
     _bird.update(_view.bird, 1);
     _followCamera.snap(_flight);
+    if (birdGallery) _setUpGallery(rider);
     _publishHud();
   }
 

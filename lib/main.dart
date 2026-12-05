@@ -7,6 +7,7 @@ import 'features/world/presentation/world_game.dart';
 /// `--parcela`: abre directo la parcela de prueba de voxels
 /// (`docs/specs/micro_voxels.md` §7.1).
 /// `--prueba-vuelo`: el viajero vuela solo, rápido y bajo (para medir).
+/// `--galeria-aves`: un ave de cada linaje frente al viajero (capturas).
 /// `--registro`: anota los tirones en `perf_log.txt`.
 /// `--hora N`: empieza a la hora N (0–24) donde aparece el viajero, para
 /// ver el atardecer sin esperar.
@@ -30,6 +31,7 @@ void main(List<String> args) {
   WorldGame.autopilot = args.contains('--prueba-vuelo');
   WorldGame.perfLog = args.contains('--registro');
   WorldGame.birdDemo = args.contains('--prueba-ave'); // TEMPORAL
+  WorldGame.birdGallery = args.contains('--galeria-aves'); // TEMPORAL
   final hour = args.indexOf('--hora');
   if (hour >= 0 && hour + 1 < args.length) {
     WorldGame.startHour = double.tryParse(args[hour + 1]);

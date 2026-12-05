@@ -65,10 +65,37 @@ Una sesión típica (20–40 min, 2–4 jugadores):
   adorno del santuario (p. ej. estela de color del ave).
 - **Fantasma**: en las contrarreloj solo, el recorrido de tu mejor
   vuelta se ve como un ave translúcida.
+- **Meterse con los demás** (pedido del dueño, 2026-12-05: «empujarse o
+  tirar habilidades para frenar a los demás»). Siempre en broma: **nada
+  te tira del ave ni te hace perder aros**, y lo peor que te pueden hacer
+  es frenarte un poco (−30 % de rapidez, 1,5 s como máximo).
+  - **Rebufo**: volar justo detrás de alguien te da impulso. Premia
+    perseguir, sin botones.
+  - **Aletazo** (sin recoger nada): pegado al costado de otro, un botón
+    da un golpe de viento que lo desvía de su línea (lo corre de lado, no
+    lo frena). Se recarga en 6 s.
+  - **Plumas de poder**: flotan al costado del circuito, entre aros. Al
+    tomar una, te toca una al azar y la lanzas con otro botón:
+    - **Ráfaga**: un soplo hacia adelante que empuja de lado al primero
+      que alcanza.
+    - **Neblina**: dejas una nube detrás; quien la cruza va más lento y
+      ve borroso 1,5 s.
+    - **Remolino**: una corriente en el siguiente aro del de adelante que
+      lo hace girar un poco al pasar.
+    - **Escudo de viento**: te protege del siguiente poder.
+    - **Viento a favor**: un impulso para ti.
+  - **Justo**: el que va primero saca más escudos y menos poderes de
+    ataque; el último, más impulsos (se suma a la ayuda al último).
+  - **Carrera limpia**: al empezar, el que la arma puede quitar los poderes
+    (quedan solo el rebufo y el aletazo, o nada).
+  - Todo se ve venir: cada poder tiene su color y su sonido, y una
+    flechita avisa si algo viene por detrás.
 - **Red**: eventos por el canal `eventos` (`carrera` con circuito y hora
-  de salida, `aro` con índice y tiempo, `meta` con el total). Cada uno
-  mide su propio tiempo con la hora de la sala; el anfitrión arma el
-  podio.
+  de salida, `aro` con índice y tiempo, `meta` con el total, `poder` con
+  tipo, objetivo y hora). Cada uno mide su propio tiempo con la hora de
+  la sala; el anfitrión arma el podio. El efecto de un poder lo aplica
+  **quien lo recibe**, en su propia física: así el ping no produce saltos
+  raros.
 
 ## 4. Santuarios dormidos (lo cooperativo)
 
@@ -124,3 +151,6 @@ para todos los de la sala; el estado del mundo lo guarda el anfitrión
    categoría a pie planeando?
 5. **Rubber band**: ¿ayuda suave al que va último (propuesta) o carrera
    pura?
+6. **Meterse con los demás** (§3): ¿rebufo + aletazo + plumas de poder
+   como propongo, o algo más fuerte (p. ej. que un golpe sí te haga perder
+   el aro)? ¿Qué poderes te gustan de la lista y cuál agregarías?

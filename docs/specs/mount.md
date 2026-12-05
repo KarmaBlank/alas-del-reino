@@ -279,3 +279,81 @@ triángulos por ave), `mount/presentation/bird_model.dart` y
   del ave).
 - Pendiente: en el aleteo cercano las primarias se ven muy largas desde
   la cámara de atrás; las aves de prueba de B aparecen fuera de cuadro.
+
+## 14. Linajes de aves míticas asiáticas (2026-12-05, pedido del dueño)
+
+Pedido: «que las aves se parezcan a esto», con una lámina de aves
+míticas de Asia (Fenghuang de China, Garuda de Indonesia e India, Hongsa
+de Tailandia, Hō-ō de Japón, Ibong Adarna de Filipinas). Se toman las
+**ideas de los mitos** (dominio público): siluetas, adornos y colores.
+**No se copia el dibujo de la lámina**: las aves siguen siendo
+facetadas, generadas por semilla y con el estilo del juego.
+
+### 14.1 Cuatro linajes
+
+Cada genoma elige primero un **linaje** y, dentro de él, una paleta y las
+proporciones. Todas siguen siendo montables (§13.2: tamaño, cuerpo y
+física no cambian).
+
+| Linaje | Inspirado en | Silueta | Adornos |
+|---|---|---|---|
+| **Fénix** | Fenghuang, Hō-ō | cuerpo esbelto, cuello largo, pico corto | penacho en abanico con puntas de ojo; **3–5 cintas largas** en la cola (2–3 veces el cuerpo) que ondean, con bandas de color y un ojo en la punta |
+| **Garuda** | Garuda | rapaz grande y ancha, pico ganchudo | **corona** de puntas doradas; alas en franjas de colores (rojo, oro, verde o azul); cola en abanico con puntas de oro |
+| **Hamsa** | Hongsa | cisne redondo, **cuello en S**, pico recto | penacho que se **enrosca** hacia atrás; puntas de las primarias curvadas hacia arriba; cola de llamas que se enroscan hacia arriba |
+| **Adarna** | Ibong Adarna | ave cantora mediana | plumaje **arcoíris** (cada fila del ala de otro color); cola larga de plumas de llama en abanico, que ondean; penacho |
+
+### 14.2 Colores
+
+- Paletas por linaje, varias por cada uno (p. ej. fénix: carmesí y jade,
+  bermellón y turquesa; garuda: oro y carmín, oro y esmeralda, bronce;
+  hamsa: violeta y turquesa, nieve y oro; adarna: arcoíris cálido,
+  arcoíris frío).
+- Las alas pueden llevar **un color por fila** (coberteras chicas,
+  grandes, secundarias) y las primarias en degradado.
+- Las puntas encendidas (brillo propio) siguen como hoy en las paletas de
+  fuego.
+
+### 14.3 Animación (procedural, `alas-del-reino-animacion-procedural`)
+
+- Las **cintas** y las plumas largas de la cola son cadenas de 4
+  tramos. Una onda las recorre de la base a la punta. Su fuerza crece
+  con la rapidez y se calma en el suelo. Al subir, se arquean hacia
+  abajo; al bajar, hacia arriba. Al girar, se abren hacia afuera de la
+  curva. Todo sale de fórmulas, sin cuadros clave.
+- Lo demás se mueve como en §12 (alas, cabeza, patas, cola).
+
+### 14.4 Presupuesto
+
+- 1 500–9 000 triángulos por ave (antes 800–6 000).
+- Hasta 4 cintas de 4 tramos: +16 nodos y llamadas de dibujo por ave (se
+  ven 1–4 aves: < 70 llamadas extra). Sin texturas nuevas.
+- Sigue a 60 FPS en la PC del dueño; en la 1060 la calidad automática
+  (`render_quality.md`) no debe tener que bajar por las aves.
+
+### 14.5 Pruebas
+
+- `--galeria-aves` (TEMPORAL): un ave de cada linaje en fila frente al
+  viajero, para capturas.
+- Pruebas de dominio: misma semilla, mismo linaje y paleta; con 300
+  semillas salen los 4 linajes y todas las paletas; la malla cabe en el
+  presupuesto.
+
+### 14.6 Implementado (2026-12-05)
+
+Código: `mount/domain/bird_genome.dart` (`BirdLineage`, 14 paletas en 4
+linajes, `rainbowColor`, `firstSeedOf`), `mount/data/bird_mesh.dart`
+(cuello de cisne como tubo continuo, picos por linaje, corona, penacho en
+abanico y en voluta, alas con franjas y primarias arcoíris, puntas
+curvadas, cadenas de cintas y llamas, primitivas `_ribbon`, `_curl` y
+`_disc`), `mount/presentation/bird_model.dart` (`_animateRibbons`).
+
+- Colores: la luz del cielo y el rebote del pasto lavaban los rojos y los
+  oros hacia el oliva (medido: carmín c8361f se veía de8a25). Los
+  colores del ave se saturan ×1,4 y el brillo propio gris bajó a la
+  mitad.
+- Las cintas, planas, de perfil se veían como hilos: ahora son más
+  anchas y se tuercen ±0,5 rad por tramo.
+- Galería probada en el juego (`--galeria-aves`, en vuelo y de perfil).
+- **Pendiente**: medir FPS. La última medición no vale porque había otro
+  juego usando la GPU al 100 %. Revisar también el ala plegada en el
+  suelo: el hueso se ve como una tabla.
