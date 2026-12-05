@@ -926,12 +926,12 @@ class _CameraSettings extends StatelessWidget {
           ..._celSlider(small, 'Color que sangra', CelStyle.bleed, 0, 1,
               'La sombra conserva y aviva el color propio, como un lavado húmedo.',
               (v) => CelStyle.bleed = v),
-          ..._celSlider(small, 'Nubes pintadas', CelStyle.cloudPaint, 0, 1,
-              '0: nubes realistas. 1: tres tonos planos (cima, cuerpo, panza) y silueta neta.',
-              (v) => CelStyle.cloudPaint = v),
-          ..._celSlider(small, 'Contorno de nubes', CelStyle.cloudInk, 0, 1,
-              'Pigmento en la orilla de cada nube, más marcado del lado en sombra.',
-              (v) => CelStyle.cloudInk = v),
+          ..._celSlider(small, 'Nubes blandas', CelStyle.cloudSoft, 0, 1,
+              '0: con todas las bolitas. 1: bultos grandes y suaves, como pintados.',
+              (v) => CelStyle.cloudSoft = v),
+          ..._celSlider(small, 'Nubes cálidas', CelStyle.cloudWarm, 0, 1,
+              'Lado al sol dorado y lado en sombra azul (0: blanco y gris).',
+              (v) => CelStyle.cloudWarm = v),
           Align(
             alignment: Alignment.centerLeft,
             child: TextButton(

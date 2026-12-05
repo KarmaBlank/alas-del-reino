@@ -39,15 +39,14 @@ class CelStyle {
   /// La sombra toma el color propio (lavado húmedo).
   static double bleed = 0.5;
 
-  /// Nubes pintadas: tres tonos planos y silueta neta.
-  static double cloudPaint = 0.7;
+  /// Nubes blandas: bultos grandes sin el detalle fino (estilo TotK).
+  static double cloudSoft = 0.6;
 
-  /// Contorno de pigmento en la orilla de las nubes.
-  static double cloudInk = 0.6;
+  /// Nubes cálidas: sol dorado y sombra azul.
+  static double cloudWarm = 0.7;
 
   /// Lo que recibe el shader de nubes (`paint` de `clouds.fmat`).
-  static vm.Vector4 get cloudParams =>
-      vm.Vector4(cloudPaint, cloudInk, paper, 0);
+  static vm.Vector4 get cloudParams => vm.Vector4(cloudSoft, cloudWarm, 0, 0);
 
   /// Vuelve todo a los valores con los que se diseñó el juego.
   static void reset() {
@@ -62,8 +61,8 @@ class CelStyle {
     pigment = 0.6;
     paper = 0.5;
     bleed = 0.5;
-    cloudPaint = 0.7;
-    cloudInk = 0.6;
+    cloudSoft = 0.6;
+    cloudWarm = 0.7;
     changed();
   }
 

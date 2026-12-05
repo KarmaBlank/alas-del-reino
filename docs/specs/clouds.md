@@ -150,9 +150,13 @@ Ghibli / Breath of the Wild / Europa.
 - **Sombra en el suelo**: en el mismo shader (fuerza 0,45).
 - **Reflejo en el agua**: el espejo de la escena no captura las nubes
   (van pegadas a la cámara), así que `water.fmat` sigue el rayo reflejado
-  hasta un tercio de la capa y mira la mancha de nube con el mismo ruido.
-  Se apaga cerca del horizonte (ahí mandan las montañas del espejo) y a lo
-  lejos.
+  hasta **dos alturas** de la capa (22 % y 48 %) y mira si ahí está el
+  **domo** de una nube (la forma de `Cumulus`, sin bolitas). Se apaga
+  cerca del horizonte (ahí mandan las montañas del espejo) y a lo lejos.
+  - 2026-12-05: con el Fresnel de verdad, una nube a 30° sobre el
+    horizonte se reflejaba al 5 % y el dueño no la veía. Las nubes tienen
+    un **piso propio** en el agua: 22 % + 50 % × (1 − cos del ángulo),
+    menos donde el agua deja ver el fondo.
 - **Rendimiento medido**: 60 FPS en release con nubes a la vista.
 
 ## 9. Hilos de viento (implementado 2026-12-03)

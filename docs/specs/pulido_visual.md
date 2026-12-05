@@ -132,17 +132,32 @@ pone `CelStyle` desde el panel, sección **Acuarela**.
 - **Papel** (0,5): ruido fijo a la pantalla (granos de 2,5 px y manchas
   de 37 px, ±5 %) y granitos de pigmento en las sombras (hasta −12 %).
 - **Color que sangra** (0,5): en la sombra el color se satura (×1,4) y
-  toma un poco el color propio. Sin desenfoque (un material no ve a sus
-  vecinos).
-- **Nubes pintadas** (0,7): la luz del sol dentro de la nube y la altura
-  pasan a **tres tonos** (0, ½, 1 con paso suave; la panza nunca baja
-  del 22 %); los pliegues y el «powder» se aplanan (lavado parejo); la
-  silueta se afila un poco (pincelada seca).
-- **Contorno de nubes** (0,6): en la orilla (opacidad 0,04–0,85) el
-  color se oscurece hacia lavanda, más del lado en sombra (según el sol
-  promedio que vio el rayo). El papel también va encima.
-- **Medido** (Media, release): p95 17,5 ms igual que antes; ScenePass
-  +0,05–0,1 ms. Los pasos del rayo de las nubes no cambian.
+  toma un poco el color propio, **con el mismo brillo**. Sin desenfoque
+  (un material no ve a sus vecinos). La primera versión también
+  oscurecía: las sombras de nubes salían verde casi negro.
+
+### 2.3.2 Nubes: suaves, no de pincel (2026-12-05, manda sobre §2.3)
+
+Se probaron nubes en tres tonos planos, con contorno de pigmento,
+papel y luego con trazos de pincel y cerdas. Al dueño **no le gustaron
+para nada**. Su referencia: las nubes de Zelda *Tears of the Kingdom*
+(masas grandes y blandas, lado al sol dorado, lado en sombra azul, sin
+contornos). Quedó así (`paint` en `clouds.fmat`):
+
+- **Nubes blandas** (0,6): el detalle fino se apaga como si estuvieran a
+  media distancia (`lod ≥ 0,36`): bultos grandes y suaves. El «powder»
+  (orillas delgadas más oscuras) baja a la mitad.
+- **Nubes cálidas** (0,7): el sol dentro de la nube × (1,08; 1; 0,84) y
+  el cielo de abajo × (0,74; 0,84; 1,14): dorado contra azul.
+- Nada de tonos planos, contornos, papel ni trazos en las nubes.
+- **Medido** (Media, release, con la primera versión de las nubes):
+  p95 17,5 ms igual que antes; ScenePass +0,05–0,1 ms.
+
+### 2.3.3 Rayitas de velocidad que se cortaban (2026-12-05)
+
+Las rayitas de viento (`wind_lines.fmat`) pasaban por al lado de la
+cámara y el plano cercano las cortaba de golpe. Ahora nacen 16 u
+delante y se apagan antes de que la cola quede a 1–4 u de la cámara.
 
 ## 3. Stress test (para `--medir`)
 

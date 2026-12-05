@@ -30,7 +30,7 @@ class WindLines {
       final radius = 0.9 + rng.nextDouble() * 2.6;
       final x = math.cos(angle) * radius;
       final y = math.sin(angle) * radius * 0.7;
-      const z = 10.0;
+      const z = 16.0;
       final seed = rng.nextDouble();
       for (var k = 0; k < 4; k++) {
         final v = i * 4 + k;

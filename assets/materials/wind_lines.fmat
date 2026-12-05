@@ -33,7 +33,7 @@ vertex {
     float tail = vertex.color.g;
     float lateral = vertex.color.b;
     float s = material_params.strength;
-    // Recorre 14 u (de adelante a detrás de la cámara); más rápido cuanto
+    // Recorre 14 u hacia la cámara (y se apaga antes de llegar); más rápido cuanto
     // más rápido vas.
     float phase = fract(seed * 7.13 + material_params.time * (0.9 + 1.6 * s) +
                         seed);
@@ -42,7 +42,11 @@ vertex {
     vertex.world_position += material_params.flow * (travel + tail * len) +
         material_params.side * lateral * 0.0045;
     // Aparecen y se van suaves; la cola se desvanece.
-    float fade = smoothstep(0.0, 0.15, phase) * (1.0 - smoothstep(0.75, 1.0, phase));
+    // Nacen 16 u delante de la cámara (`wind_lines.dart`): se apagan antes de que la cola
+    // llegue a su lado. Si no, pasaban por el plano cercano y se veían
+    // cortarse de golpe (pedido del dueño, 2026-12-05).
+    float tail_depth = 16.0 - travel - len;
+    float fade = smoothstep(0.0, 0.15, phase) * smoothstep(1.0, 4.0, tail_depth);
     line_alpha = s * fade * (1.0 - tail) * (0.35 + 0.65 * fract(seed * 13.7));
   }
 }

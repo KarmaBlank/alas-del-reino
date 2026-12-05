@@ -242,34 +242,44 @@ fragment {
 
   // Las nubes que se ven en el agua: el espejo de la escena no las
   // captura (van pegadas a la cámara), así que se sigue el rayo reflejado
-  // hasta la mitad de la capa y se pregunta si ahí hay una mancha de nube.
-  // Devuelve (color, cuánta nube).
+  // hasta dos alturas de la capa y se pregunta si ahí está el domo de una
+  // nube (la misma forma que `Cumulus` en `clouds.fmat`, sin bolitas).
+  // Antes se miraba una sola altura y la mancha plana no coincidía con la
+  // nube que se ve arriba. Devuelve (color, cuánta nube).
   vec4 CloudReflection(highp vec3 p, vec3 rd, vec3 up) {
     float rise = dot(rd, up);
     if (rise <= 0.02) return vec4(0.0);
-    highp float mid = mix(material_params.cloud_shell.x,
-                          material_params.cloud_shell.y, 0.35);
     highp float rp = length(p);
     highp float b = dot(p, rd);
-    highp float c = (rp - mid) * (rp + mid);
-    highp float t = -b + sqrt(max(b * b - c, 0.0));
-    highp vec3 q = p + rd * t + material_params.cloud_wind * material_params.time +
-        material_params.cloud_seed;
-    highp vec3 s = q / material_params.cloud_scale;
-    float n = CloudNoise(s) * 0.65 + CloudNoise(s * 2.03 + vec3(17.1)) * 0.35;
     float cov = material_params.cloud_shell.w;
-    float spot = smoothstep(1.0 - cov, 1.0 - cov + 0.2, n);
-    // Solo el corazón de la mancha es nube de verdad; lejos se pierde en
-    // el horizonte y cerca del horizonte manda el espejo (montañas).
+    float amount = 0.0, spot = 0.0;
+    highp float first = 0.0;
+    for (int k = 0; k < 2; k++) {
+      float layer = k == 0 ? 0.22 : 0.48;
+      highp float r = mix(material_params.cloud_shell.x,
+                          material_params.cloud_shell.y, layer);
+      highp float c2 = (rp - r) * (rp + r);
+      highp float t = -b + sqrt(max(b * b - c2, 0.0));
+      if (k == 0) first = t;
+      highp vec3 q = p + rd * t + material_params.cloud_wind * material_params.time +
+          material_params.cloud_seed;
+      highp vec3 s = q / material_params.cloud_scale;
+      float n = CloudNoise(s) * 0.65 + CloudNoise(s * 2.03 + vec3(17.1)) * 0.35;
+      float c = smoothstep(1.0 - cov, 1.0 - cov + 0.2, n);
+      // Dentro del domo: entre la panza y la cima a esta altura.
+      float dome = clamp(min(c * 0.82 - layer, layer - 0.06 - (1.0 - c) * 0.4) * 6.0,
+                         0.0, 1.0) * clamp(c * 5.0, 0.0, 1.0);
+      amount = max(amount, dome);
+      spot = max(spot, c);
+    }
+    // Lejos se pierde en el horizonte; muy al ras manda el espejo.
     // Volando a ras del agua, subir o bajar un poco cambiaba mucho el
-    // ángulo del reflejo y las manchas se prendían y apagaban (el dueño las
-    // veía como sombras de nubes que parpadeaban): entrada más suave, menos
-    // intensa y de color claro (nube al sol), no la sombra de la nube.
-    float amount = smoothstep(0.25, 0.65, spot) *
-        smoothstep(0.0, 0.35, rise) * (1.0 - smoothstep(400.0, 1800.0, t)) *
-        0.6;
+    // ángulo del reflejo y las manchas se prendían y apagaban: entrada
+    // suave y de color claro (nube al sol).
+    amount = smoothstep(0.05, 0.6, amount) * smoothstep(0.0, 0.2, rise) *
+        (1.0 - smoothstep(500.0, 2000.0, first));
     vec3 color = mix(material_params.cloud_shade, material_params.cloud_lit,
-                     0.7 + 0.3 * spot);
+                     0.65 + 0.35 * spot);
     return vec4(color, amount);
   }
 
@@ -357,6 +367,11 @@ fragment {
     vec3 reflection = mix(sky * fresnel, planar.rgb * fresnel, planar.a);
     vec4 clouds = CloudReflection(GetWorldPosition(), rd, up);
     reflection = mix(reflection, clouds.rgb * fresnel, clouds.a * 0.85);
+    // Con el Fresnel de verdad, una nube a 30° sobre el horizonte se
+    // reflejaba al 5 % y no se veía. El agua quieta de las acuarelas
+    // (y de los lagos de montaña) sí las muestra: piso propio.
+    float cloud_mirror = clouds.a * (0.22 + 0.5 * (1.0 - ndv)) *
+        (1.0 - see * 0.6);
 
     // Brillo del sol en las olas: un reflejo fino y fuerte, más un halo
     // ancho y suave alrededor (lo que hace que el agua se vea mojada).
@@ -405,6 +420,7 @@ fragment {
     foam = max(foam, caps * 0.8);
 
     vec3 color = (below + sss) * (1.0 - fresnel) + reflection + vec3(glint);
+    color = mix(color, clouds.rgb, cloud_mirror);
     color = mix(color, light * 0.95, foam * 0.85);
     // Muy lejos, el mar se funde con el cielo del horizonte: sin la línea
     // oscura donde se junta con el cielo.

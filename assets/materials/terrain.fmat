@@ -303,10 +303,15 @@ fragment {
         CloudNoise(vec3(fc / 37.0, 7.5)) * 0.4;
     float grain = smoothstep(0.55, 0.85, CloudNoise(vec3(fc / 1.6, 3.5)));
     color *= 1.0 - wc.z * (0.1 * (paper - 0.5) + 0.12 * grain * (1.0 - lit));
-    float lum = dot(color, vec3(0.299, 0.587, 0.114));
+    // Mismo brillo, más color: la sombra de acuarela es un lavado claro.
+    // (La primera versión también oscurecía y las sombras de las nubes
+    // salían verde oscuro.)
+    const vec3 kLuma = vec3(0.299, 0.587, 0.114);
+    float lum = dot(color, kLuma);
     float wet = wc.w * (1.0 - lit) * material_params.cel;
-    color = mix(color, mix(vec3(lum), color, 1.4), wet * 0.6);
-    color = mix(color, color * (0.5 + albedo * 1.2), wet * 0.25);
+    highp vec3 washed = mix(vec3(lum), color, 1.4) * (0.6 + albedo);
+    washed *= lum / max(dot(washed, kLuma), 1e-4);
+    color = mix(color, washed, wet * 0.6);
     return max(color, vec3(0.0));
   }
 
