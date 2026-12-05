@@ -133,8 +133,11 @@ En el panel de Esc (se guardan en `ajustes.json`):
   giro es el ángulo entre el rumbo del ave y el de la cámara (×2,5,
   hasta ±1); mirar hacia abajo pica y hacia arriba sube (inclinación de
   la cámara ×2,5). Las teclas se suman. En este modo el rumbo de la
-  cámara no vuelve solo detrás del ave (si no, nunca giraría); la
-  inclinación sí vuelve de a poco.
+  cámara no vuelve solo detrás del ave (si no, nunca giraría).
+  2026-12-05 (pedido del dueño): tampoco vuelve la inclinación ni sigue
+  la inclinación del vuelo; la cámara solo se mueve con el mouse o el
+  stick. Antes, al soltar el mouse el ave se enderezaba sola, y en
+  picada la cámara bajaba con el ave y la hacía picar más.
 - **Invertir vuelo**: en el aire W baja y S sube (como un avión). En el
   suelo no cambia nada.
 - **Invertir cámara**: mouse arriba mira abajo.

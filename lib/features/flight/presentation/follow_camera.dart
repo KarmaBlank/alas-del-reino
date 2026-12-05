@@ -159,14 +159,16 @@ class FollowCamera {
     // (más lento en el suelo; un poco más rápido volando rápido, para no
     // perder de vista hacia dónde vas).
     _idle += dt;
-    if (_idle > _returnAfter && !(freeLook && firstPerson)) {
+    // Manejando con la cámara, la cámara es el timón: no vuelve sola
+    // detrás ni se endereza (pedido del dueño, 2026-12-05). Si no, al
+    // soltar el mouse el ave cambiaba de rumbo por su cuenta.
+    final steering = steerByCamera && !freeLook;
+    if (_idle > _returnAfter && !(freeLook && firstPerson) && !steering) {
       final rate = 0.6 + 0.8 * _air + 1.2 * speed01;
       final k = 1 - math.exp(-rate * dt);
       final angle = math.atan2(heading.cross(flatFwd).dot(up),
           heading.dot(flatFwd));
-      if (!(steerByCamera && !freeLook)) {
-        heading = _rotate(heading, up, angle * k).normalized();
-      }
+      heading = _rotate(heading, up, angle * k).normalized();
       _lookPitch -= _lookPitch * k;
     }
     _heading = heading;
@@ -179,7 +181,10 @@ class FollowCamera {
     // hacia donde caes; al subir, abajo y detrás.
     // Cayendo sin ave (salto, caída libre) la cámara casi no se inclina:
     // apuntar al suelo mareaba. En picada baja un poco, para ver a dónde.
-    final follow = s.isFalling ? 0.35 : 0.9;
+    // Manejando con la cámara tampoco sigue la inclinación del vuelo: la
+    // cámara manda y el ave la sigue (si no, mirar abajo hacía picar,
+    // la cámara bajaba con el ave y picaba más).
+    final follow = steering ? 0.0 : (s.isFalling ? 0.35 : 0.9);
     final wantedPitch =
         s.pitchAngle.clamp(-1.3, 1.0) * follow * _air * behind;
     _pitch += (wantedPitch - _pitch) * (1 - math.exp(-5 * dt));
