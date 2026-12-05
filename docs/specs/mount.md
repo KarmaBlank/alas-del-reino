@@ -354,6 +354,10 @@ curvadas, cadenas de cintas y llamas, primitivas `_ribbon`, `_curl` y
 - Las cintas, planas, de perfil se veían como hilos: ahora son más
   anchas y se tuercen ±0,5 rad por tramo.
 - Galería probada en el juego (`--galeria-aves`, en vuelo y de perfil).
-- **Pendiente**: medir FPS. La última medición no vale porque había otro
-  juego usando la GPU al 100 %. Revisar también el ala plegada en el
-  suelo: el hueso se ve como una tabla.
+- **Rendimiento**: en la galería, las 4 aves extra se muestran y se
+  esconden cada 15 s con la misma vista. Los FPS no cambian (12–14 en las
+  dos fases). La medición se hizo con Deadlock abierto, que compartía la
+  GPU: sin las aves el juego también caía de 60 a ~15. Las aves no son el
+  costo.
+- **Pendiente**: el ala plegada en el suelo, cuyo hueso se ve como una
+  tabla.

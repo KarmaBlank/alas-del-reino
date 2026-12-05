@@ -505,6 +505,7 @@ class WorldGame {
   /// en fila frente al viajero, de perfil, para capturas.
   static bool birdGallery = false;
   final List<(BirdModel, BirdState)> _gallery = [];
+  double _galleryClock = 0;
 
   void _setUpGallery(FlightState rider) {
     for (final (model, _) in _gallery) {
@@ -654,7 +655,12 @@ class WorldGame {
         birdSpeed: _view.bird.body.speed.abs(),
       );
       _bird.update(_view.bird, step);
+      // Galería: las aves se muestran y se esconden cada 15 s, para medir
+      // cuánto cuestan con la misma vista (`mount.md` §14.5).
+      _galleryClock += step;
+      final showGallery = (_galleryClock ~/ 15).isEven;
       for (final (model, state) in _gallery) {
+        model.root.visible = showGallery;
         state.body.wingPhase += step * 5;
         model.update(state, step);
       }
