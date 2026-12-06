@@ -1,7 +1,8 @@
 # Spec: Generador de mundo (v2, estilo "multi-ruido")
 
-Estado: **Aprobado** (2026-12-02). Implementada la superficie (§2, §5);
-el volumen 3D (§3) llega con los voxels.
+Estado: **Aprobado** (2026-12-02) la parte 1 (§1–§9). Implementada la superficie (§2, §5);
+el volumen 3D (§3) llega con los voxels. La parte 2 (§10–§20, continentes
+y puntos de interés, fase 4) está en **Borrador**.
 
 Reemplaza las capas viejas de `TerrainSampler` (`planet.md` §3) y le da su
 volumen a `terrain_voxels.md`. Código: `lib/features/planet/domain/terrain_sampler.dart`
@@ -138,3 +139,295 @@ Antes las lomas eran de ±1 u cada ~110 u y los prados se veían planos.
 Ahora el relieve chico tiene tres escalas, apagadas en la costa: colinas
 suaves (±9 u, ~380 u), lomas (±3,2 u; hasta ±7,2 en terreno abrupto,
 ~110 u) y montículos (±1,3 u, ~19 u).
+
+---
+
+# Parte 2: Continentes y puntos de interés (fase 4) — Borrador
+
+Estado: **Borrador** (2026-12-05). No se implementa hasta que el dueño
+lo apruebe. Viene de `loop_criaturas.md` §8 y §19 (fase 4). La parte 1
+(§1–§9) sigue igual y aprobada: esto va **encima** de ella.
+
+Código previsto: `lib/features/planet/domain/worldgen/continents.dart`
+(placas y su carácter), `lib/features/planet/domain/worldgen/landmarks/`
+(colocación y modificadores de cada punto de interés),
+`lib/features/planet/domain/world_atlas.dart` (la tabla y la API de
+consulta), `lib/features/planet/data/landmark_mesh_builder.dart` (arcos y
+cascadas) y `lib/features/planet/presentation/landmark_renderer.dart`.
+**No se toca** `density_field.dart`.
+
+## 10. Qué se busca
+
+- Que el planeta tenga **continentes con carácter**: al cruzar el mar se
+  nota que llegaste a otra tierra (otro relieve, otra paleta, otras
+  criaturas después).
+- Que **desde cualquier lugar alto se vea al menos un punto de interés**
+  y que su silueta te invite a ir (el «¿qué es eso?» de BotW).
+- Dejar **huecos marcados** para lo que viene: santuarios y plumas
+  (`coop_loop.md`, sesión de `lib/features/loop/`), nidos y legendarios
+  (fase 5), aldeas, ciudades, ruinas de razas extintas
+  (`mundo_vivo.md` §6.0, §6.2, §18.0), pistas y arenas (fase 12). Esta
+  fase **no** dibuja ni aldeas ni ruinas: solo reserva dónde irían.
+- Todo **determinista por semilla**: en el coop solo se comparte la
+  semilla, como hoy.
+
+## 11. Continentes: placas con carácter
+
+Hoy la tierra sale de un solo ruido de continentalidad (2600 u) y da
+~30 manchas parecidas. Se agrega una capa más grande encima:
+
+- **Placas**: 9–11 puntos repartidos sobre la esfera (Fibonacci con
+  sacudida por semilla). Cada dirección pertenece a la placa más cercana,
+  con un borde **suave y ondulado** (Voronoi suave, pesos
+  `exp(−k·(1−cos))`, dirección torcida con un *domain warp* de ~900 u).
+  El borde mezcla dos caracteres en ~1500 u: no hay líneas rectas.
+- Cada placa tiene un **carácter** que **empuja** los ruidos climáticos
+  de §2 (no los reemplaza) y tiñe la paleta:
+
+| Carácter | Cuántas | Empuje (contin., erosión, temp., humedad) | Paleta | Puntos de interés típicos |
+|---|---|---|---|---|
+| **Praderas del inicio** (praderas y bosques suaves) | 1 | +0,25 · +0,30 · +0,10 · +0,20 | Verdes cálidos (la de hoy) | Lagos, cascadas suaves, arcos chicos, islas cerca de la costa |
+| **Cordillera alta** (picos-nido y niebla) | 2 | +0,20 · −0,55 · −0,10 · +0,10 | Roca azul grisácea, nieve | Agujas, lagos de montaña, cascadas altas, cañones glaciares |
+| **Archipiélago** (arcos, lagunas, arrecifes) | 2 | −0,45 · +0,10 · +0,20 · +0,30 | Arena clara, agua turquesa | Islas insignia, farallones, arcos marinos |
+| **Tierras volcánicas suaves** | 1 | +0,10 · −0,20 · +0,30 · −0,30 | Roca oscura, ocre, pasto amarillento | Volcanes con lago cráter, arcos de basalto |
+| **Mesetas y cañones** (seco) | 1 | +0,15 · → 0,5 · +0,20 · −0,55 | Estratos rojos y ocres | Cañones, arcos de roca, agujas de arenisca |
+| **Fiordos fríos** (hacia un polo) | 1–2 | +0,05 · −0,35 · −0,35 · +0,15 | Pinos oscuros, roca gris, nieve | Cascadas al mar, farallones, lagos de montaña |
+| **Mar abierto** | 2 | −0,80 · 0 · 0 · 0 | Azul hondo | Islotes sueltos (y, en la fase 5, criaturas grandes) |
+
+- **Reparto** (determinista): la placa que contiene la dirección
+  preferida de aparición (`_morning` en `world_game.dart`) es la de
+  **inicio**. Sus vecinas inmediatas no son mar abierto (al primer vuelo
+  se ve otra tierra al otro lado del agua). Los fiordos van a la placa
+  más cercana a un polo. El resto se reparte con la semilla.
+- **Aparición**: `findSpawnDirection` además exige que el punto esté en
+  la placa de inicio.
+- Cada continente se guarda con: id, centro, carácter, nombre por semilla
+  (placeholder hasta el generador de nombres de `mundo_vivo.md` §4) y
+  **1–3 regiones culturales libres** (`mundo_vivo.md` §6.0 las llenará).
+- **Costo por muestra**: 9–11 productos punto + el warp: ≤ 0,5 µs. No
+  necesita tablas.
+- Nota: esto **cambia todos los mundos** (la misma semilla da otro
+  planeta). No hay partidas guardadas que dependan del terreno; los
+  cambios de los jugadores (voxels, bases) aún no se guardan.
+
+## 12. Puntos de interés
+
+Dos clases:
+
+- **Mayores** (se ven de lejos, cambian el terreno o tienen malla
+  propia): los de la tabla siguiente.
+- **Sitios reservados** (no se dibujan en esta fase): lugares con buenas
+  condiciones para que otras features pongan algo encima (§14).
+
+| Tipo | Cómo se hace | Tamaño | Dónde | Cómo se ve de lejos |
+|---|---|---|---|---|
+| **Aguja / pico-nido** | Modificador de altura: cono facetado (ruido *ridged* para las aristas) sumado sobre un máximo local de la forma grande | +40–80 u sobre el pico, radio 120–220 u (tope 195 u, bajo `maxElevation`) | Cordillera, fiordos; en mesetas, agujas de arenisca más bajas | Silueta que sobresale de la cordillera; nieve en la punta |
+| **Arco de roca** | Malla propia (§13): sección irregular barrida por media elipse, facetada, con estratos; patas metidas en el terreno | Luz 30–90 u, alto 25–70 u | Costa (arco marino), mesetas, archipiélago, volcánico | Hueco recortado contra el cielo o el mar; se puede volar por debajo |
+| **Cascada** | Malla propia: cinta curva de agua blanca que cae por un borde + niebla al pie + poza | Caída 20–90 u, ancho 4–18 u | Borde de un lago de montaña, de una meseta o de un acantilado costero | Franja blanca brillante sobre roca oscura y una nube de niebla |
+| **Isla insignia** | Modificador: meseta-isla de paredes casi verticales (o farallón alto y delgado) en mar medio | Isla 150–400 u de ancho, 30–70 u de alto; farallón 20–60 u de ancho y 30–80 u de alto | Archipiélago, mar abierto, costas | Bloque alto solo en el mar, visible desde la costa |
+| **Cañón** | Modificador: tallar a lo largo de una polilínea (5–8 tramos que giran por semilla), paredes en terrazas (escalones de ~7 u que coinciden con los estratos) | 800–2000 u de largo, 30–90 u de ancho, 25–45 u de hondo | Mesetas, cordillera (glaciar), volcánico | Tajo oscuro con estratos de colores; se vuela por dentro |
+| **Lago de montaña** | Modificador: cuenca (circo o cráter) en una ladera alta + **disco de agua a su propia altura** (§13.3) | Radio 40–160 u, a 30–150 u sobre el mar | Cordillera, fiordos; en un volcán, lago cráter | Espejo turquesa entre roca y nieve |
+| **Volcán suave** | Modificador: cono ancho con cráter (y lago cráter) | Alto 60–110 u, base 500–900 u | Volcánico | Cono solitario; humo suave más adelante |
+
+- **Combinaciones**: un lago de montaña puede tener una cascada que sale
+  de su borde (la mitad de las veces si el borde da a una pared de más de
+  20 u). Un arco puede quedar sobre un cañón. Una aguja puede ser
+  **pico-nido** (marca para la fase 5).
+- Los modificadores se suman **después** de la forma grande y **antes**
+  de las lomas, ríos y lagos de §7. Así el color (roca en lo empinado,
+  nieve, estratos) les queda igual que al resto del terreno, sin reglas
+  nuevas.
+- Los arcos y cascadas son mallas aparte (el terreno es una altura por
+  punto: no puede tener huecos debajo).
+
+### 12.1 Cuántos y cómo se reparten
+
+- **Rejilla sobre el cubo-esfera**: cada cara del cubo se parte en
+  28 × 28 celdas (~700 u de lado, 4704 celdas en total). Cada celda tira
+  su semilla (`hash(seed, cara, i, j)`).
+- En cada celda se buscan **candidatos** con una rejilla de 5 × 5
+  muestras de la forma grande (sin lomas): el punto más alto, el borde
+  más empinado, el agua más honda, lo más llano. Cada tipo tiene su
+  prueba (p. ej., aguja: máximo local > 60 u; isla: mar entre −8 y −20 u
+  y nada de tierra a 250 u; lago de montaña: ladera a 30–150 u con
+  pendiente < 0,5).
+- La celda se queda con **un mayor como mucho**. La probabilidad depende
+  del carácter del continente (tabla de §11) y de que el candidato pase
+  su prueba.
+- **Distancia mínima** entre mayores: 600 u (900 u entre dos del mismo
+  tipo). Se resuelve en orden de celda (determinista), descartando el que
+  llega después.
+- **Garantía de vista**: después de colocar, se revisan 2000 puntos de
+  tierra al azar (por semilla) a 60 u sobre el suelo; si alguno no ve
+  ningún mayor a ≤ 1500 u (contando su altura sobre el horizonte), se
+  fuerza el mejor candidato de su celda. Meta: **≥ 98 %** de los puntos
+  ven uno (test).
+- **Cifras esperadas**: 1500–2500 mayores en el planeta (≈1 cada
+  700–900 u de tierra), unos 4–8 a la vista desde lo alto. Los sitios
+  reservados: 3000–6000.
+
+## 13. Cómo se ven y se dibujan
+
+### 13.1 Modificadores de terreno (agujas, islas, cañones, lagos, volcanes)
+
+- Los dibuja el terreno de siempre: sin costo extra de GPU.
+- Cada modificador se registra en las celdas que toca su caja; una
+  muestra mira solo los de su celda (lista corta).
+- Lejos, la malla gruesa del terreno (vértices cada 30–80 u) muestrea la
+  aguja con pocos puntos: se ve como un pico más tosco, pero se ve. Al
+  acercarse, el LOD del terreno ya tiene fundido.
+- **Agua en el cañón**: si el fondo baja del nivel del mar y el cañón
+  llega a la costa, se llena (es mar quieto, como los ríos de §7). Si
+  no, el fondo queda seco a ≥ 1,5 u.
+
+### 13.2 Arcos y cascadas (mallas propias)
+
+- Se arman en un isolate (`data/`), facetados, con el material del
+  terreno (arco) y uno nuevo de agua que cae (cascada: bandas blancas y
+  turquesa que corren hacia abajo, `waterfall.fmat`).
+- **LOD con fundido** (regla fija): completo (< 600 u, ~2000–4000
+  triángulos el arco, ~600 la cascada) → simple (< 3000 u, ~200
+  triángulos) → nada. Cada cambio con dithering, igual que la
+  escenografía.
+- **Choques**: cada arco aporta 8–14 cápsulas a `SceneryObstacles`
+  cuando está a < 500 u del jugador (no cambia `FlightWorld`).
+- **Niebla de la cascada**: 6–10 discos suaves que se abren y suben
+  despacio, con el tono de las nubes (`nubes estilo TotK`: luz dorada,
+  sombra azul, nada plano).
+
+### 13.3 Lagos de montaña
+
+- Hoy toda el agua está a nivel del mar (§9, decisión 3). Esta fase
+  agrega **discos de agua planos** a la altura de cada lago (malla de
+  abanico que sigue la orilla, un poco más grande que la cuenca: el
+  terreno tapa el borde).
+- Se ven con el material del agua pero **sin la captura del reflejo
+  plano** (solo cielo y fresnel): un segundo reflejo costaría otra
+  captura. Desde lejos se ven como espejos turquesa.
+- `PlanetFlightWorld` (`world/data/`) pregunta al atlas: si el punto
+  cae dentro de un lago y el fondo queda bajo su nivel, `isWater` es
+  verdadero y `surfaceRadius` es el nivel del lago. La física no cambia.
+
+## 14. API de consulta (para que otras features pongan cosas encima)
+
+```dart
+// lib/features/planet/domain/world_atlas.dart (Dart puro)
+enum LandmarkKind { spire, arch, waterfall, flagshipIsland, seaStack,
+  canyon, mountainLake, volcano }
+enum SiteKind { settlement, ruin, sanctuary, nest, track, arena, giantTree }
+
+class Landmark {            // un punto de interés mayor
+  final int id;             // estable para la misma semilla y versión
+  final LandmarkKind kind;
+  final Vector3 direction;  // centro, dirección unitaria
+  final double radius;      // alcance en unidades del mundo
+  final double topHeight;   // altura de lo más alto sobre el mar
+  final int continentId;
+  final List<Anchor> anchors; // cima, ojo del arco, pie de la cascada,
+                              // orilla del lago, mirador…
+}
+class Site { final int id; final SiteKind kind; final Vector3 direction;
+  final double radius; final double flatness; final int? landmarkId; }
+
+class WorldAtlas {
+  Continent continentAt(Vector3 dir);
+  List<Landmark> landmarksNear(Vector3 dir, double radius,
+      {Set<LandmarkKind>? kinds});
+  List<Site> sitesNear(Vector3 dir, double radius, {Set<SiteKind>? kinds});
+  Landmark? nearestLandmark(Vector3 dir, {Set<LandmarkKind>? kinds});
+  Landmark landmark(int id); Site site(int id);
+  Iterable<Continent> get continents;
+}
+```
+
+- **Sitios reservados** (`SiteKind`), elegidos con las mismas celdas:
+  - `settlement`: llano (pendiente < 0,15 en el radio), cerca de agua
+    dulce o costa, con tres tamaños por radio (campamento/aldea 60 u,
+    pueblo 120 u, ciudad 200 u). Garantía: **5–8 sitios de ciudad** en el
+    planeta, al menos uno en el continente de inicio (`mundo_vivo.md`
+    §6.2).
+  - `ruin`: lugares dramáticos para ciudades muertas (`mundo_vivo.md`
+    §18.0): terraza en un risco, falda de una aguja (la «fortaleza en la
+    montaña»), isla insignia, borde de cañón. Al menos 2 por continente
+    con tierra.
+  - `sanctuary`, `nest`: anclas en cimas de agujas, ojos de arco e islas
+    (para la sesión de plumas y santuarios y para la fase 5).
+  - `track`, `arena`, `giantTree`: llanos largos, hoyas y valles
+    húmedos (fases 2, 11 y 12).
+- **Nadie pinta encima de un mayor sin pedirlo**: un sitio guarda el
+  `landmarkId` si está pegado a uno; la feature que lo use decide.
+- **Estado**: el atlas es función pura de la semilla y de
+  `WorldAtlas.version`; no tiene estado que guardar. Lo que los jugadores
+  hagan en un punto (descubrirlo, construir) lo guarda la feature que lo
+  hace, con el `id`. En el coop todos tienen el mismo atlas; la versión
+  entra en el saludo de la sala para no mezclar mundos distintos.
+
+## 15. Cómo se construye y se reparte entre isolates
+
+- El atlas se arma **una vez** al cargar el mundo, en isolates (las 6
+  caras del cubo en paralelo), y se empaqueta en `Float32List` (~200 KB).
+- Viaja dentro de `PlanetConfig` (campo opcional `atlas`): así cada
+  `compute` que ya crea un `TerrainSampler(config)` (terreno, océano,
+  escenografía, pasto) lo recibe sin tocar esas features.
+- Se guarda en disco por semilla y versión (`%TEMP%`/caché del juego):
+  la segunda carga del mismo mundo no lo recalcula.
+
+## 16. Rendimiento
+
+| Qué | Presupuesto |
+|---|---|
+| Armar el atlas (primera vez, 4–6 isolates) | ≤ 0,4 s de reloj sobre la carga de hoy (`medir_carga.ps1`); ≤ 1,2 s de CPU sumada |
+| Armar el atlas (con caché en disco) | ≤ 30 ms |
+| Muestra de terreno con placas y modificadores | ≤ 15 µs (igual que §6; el extra ≤ 1 µs) |
+| `landmarksNear` / `sitesNear` (radio ≤ 3000 u) | ≤ 20 µs |
+| CPU del hilo principal por cuadro (LOD de arcos y cascadas, choques) | ≤ 0,15 ms |
+| GPU: arcos | ≤ 0,2 ms, dentro de «Terreno» (3,0) |
+| GPU: cascadas, niebla y lagos de montaña | ≤ 0,3 ms, dentro de «Agua» (3,0) |
+| Memoria | ≤ 1 MB el atlas; mallas de arcos y cascadas solo a < 3000 u |
+
+Se mide en release en la PC del dueño (preguntando antes) y se escala a
+la GTX 1060 con el modelo de `rendimiento.md`: volando sobre la
+cordillera con 2 cascadas y un lago a la vista, y en el archipiélago
+pasando por un arco. Si no da 60 FPS, se recorta antes de seguir.
+
+## 17. Mapa de revisión
+
+`tool/planet_map_test.dart` agrega una vista con los continentes
+coloreados por carácter y los puntos de interés como íconos, para que el
+dueño revise el reparto **sin abrir el juego**.
+
+## 18. Criterios de aceptación
+
+- Misma semilla → mismo atlas, byte a byte (test con dos construcciones
+  en isolates distintos).
+- Cada carácter de §11 aparece en el planeta en la cantidad de la tabla;
+  el inicio no tiene mar abierto al lado (test).
+- ≥ 98 % de los puntos altos de tierra ven un mayor a ≤ 1500 u (test).
+- Distancias mínimas respetadas (test).
+- 5–8 sitios de ciudad; ≥ 2 de ruina por continente con tierra (test).
+- Muestra de terreno ≤ 15 µs y consultas ≤ 20 µs (test de tiempo, como
+  `worldgen_test.dart`).
+- En el juego: se vuela por debajo de un arco, se ve una cascada caer a
+  una poza, se aterriza en un lago de montaña (agua) y se recorre un
+  cañón; 60 FPS medidos y la carga dentro de §16.
+
+## 19. Fuera de esta fase
+
+Aldeas, ciudades y ruinas dibujadas (`mundo_vivo.md`), nombres de
+verdad, criaturas propias de cada continente (fase 5), ríos que bajan
+de los lagos de montaña, árbol gigante (fase 2), humo de volcanes,
+cuevas luminosas (con los voxels), arrecifes bajo el agua.
+
+## 20. Preguntas al dueño (con mi recomendación)
+
+1. **Placas con carácter** (§11) en vez de dejar los continentes como
+   salen del ruido. Cambia todos los mundos actuales. Recomiendo sí.
+2. **Los siete caracteres y cuántos** de la tabla de §11. ¿Agregarías o
+   quitarías alguno (p. ej., selva, desierto de dunas)?
+3. **Lagos de montaña con agua a su altura pero sin reflejo plano**
+   (§13.3): se ven bien de lejos; de cerca no reflejan los árboles.
+   Recomiendo sí (el reflejo completo costaría ~1 ms más).
+4. **Densidad**: un punto mayor cada ~700–900 u y la garantía de ver uno
+   desde lo alto. ¿Más juntos o más espaciados?
+5. **Sitios reservados** para ciudades y ruinas (§14), sin dibujarlos
+   todavía. Recomiendo sí: así `mundo_vivo.md` §18.0 tiene dónde caer.
