@@ -42,6 +42,8 @@ class VerletChain {
     this.straighten = 0.0,
     this.buoyancy = 1.0,
     this.pinned = true,
+    this.maxSpeed = 10,
+    this.relativeDrag = 0,
   }) : count = radii.length,
        lengths = Float64List.fromList(segmentLengths),
        radii = Float64List.fromList(radii),
@@ -63,6 +65,13 @@ class VerletChain {
   /// Ángulo máximo entre dos tramos seguidos (rad): rigidez del gen.
   final double maxBend;
   late final double _cosMaxBend, _sinMaxBend;
+  final Float64List _rootPrev = Float64List(3);
+
+  /// Dirección del cuerpo del que cuelga la raíz (unitaria). Si
+  /// [useRootDir], el primer tramo tampoco puede doblarse más de
+  /// [maxBend] respecto de ella: una cola no se mete bajo la panza.
+  final Float64List rootDir = Float64List(3);
+  bool useRootDir = false;
 
   /// Arrastre por paso (0–1) en el aire; en el agua se multiplica ×4.
   final double drag;
@@ -74,6 +83,15 @@ class VerletChain {
   /// Densidad relativa al agua: < 1 flota, > 1 se hunde.
   final double buoyancy;
   final bool pinned;
+
+  /// Tope de velocidad de cada eslabón (u/s) relativo a la raíz: las
+  /// restricciones meten energía cuando la raíz da un tirón, y sin tope
+  /// una cola o una cinta se «dispara».
+  final double maxSpeed;
+
+  /// Arrastre por paso (0–1) de lo que se mueve distinto de la raíz: la
+  /// cola conserva su inercia sin rebotar ni latiguear.
+  final double relativeDrag;
 
   /// Pone la cadena recta desde [root] en la dirección [dir], quieta.
   void layOut(Vector3 root, Vector3 dir) {
@@ -89,6 +107,24 @@ class VerletChain {
       pos[i * 3 + 1] = prev[i * 3 + 1] = y;
       pos[i * 3 + 2] = prev[i * 3 + 2] = z;
     }
+    _rootPrev[0] = pos[0];
+    _rootPrev[1] = pos[1];
+    _rootPrev[2] = pos[2];
+  }
+
+  /// Mueve toda la cadena (sin velocidad), al teletransportar el cuerpo.
+  void shift(double dx, double dy, double dz) {
+    for (var i = 0; i < count; i++) {
+      pos[i * 3] += dx;
+      prev[i * 3] += dx;
+      pos[i * 3 + 1] += dy;
+      prev[i * 3 + 1] += dy;
+      pos[i * 3 + 2] += dz;
+      prev[i * 3 + 2] += dz;
+    }
+    _rootPrev[0] += dx;
+    _rootPrev[1] += dy;
+    _rootPrev[2] += dz;
   }
 
   /// Mueve la raíz (eslabón 0) a [p]; su velocidad sale de la diferencia.
@@ -113,6 +149,13 @@ class VerletChain {
     final up = ground.normal;
     final g = gravity * dt * dt;
     final start = pinned ? 1 : 0;
+    // Velocidad de la raíz en este paso (la fija quien posee la cadena).
+    final rootVx = pinned ? pos[0] - _rootPrev[0] : 0.0;
+    final rootVy = pinned ? pos[1] - _rootPrev[1] : 0.0;
+    final rootVz = pinned ? pos[2] - _rootPrev[2] : 0.0;
+    _rootPrev[0] = pos[0];
+    _rootPrev[1] = pos[1];
+    _rootPrev[2] = pos[2];
     for (var i = start; i < count; i++) {
       final k = i * 3;
       final h = ground.heightOf(pos[k], pos[k + 1], pos[k + 2]);
@@ -120,14 +163,32 @@ class VerletChain {
       final damp = 1 - (inWater ? math.min(0.6, drag * 4) : drag);
       // En el agua la gravedad se compensa con el empuje.
       final gEff = inWater ? g * (buoyancy - 1) : g;
-      for (var a = 0; a < 3; a++) {
-        final cur = pos[k + a];
-        final vel = (cur - prev[k + a]) * damp;
-        prev[k + a] = cur;
-        final upA = a == 0 ? up.x : (a == 1 ? up.y : up.z);
-        final windA = a == 0 ? windX : (a == 1 ? windY : windZ);
-        pos[k + a] = cur + vel - upA * gEff + windA * dt * dt;
+      var vx = (pos[k] - prev[k]) * damp;
+      var vy = (pos[k + 1] - prev[k + 1]) * damp;
+      var vz = (pos[k + 2] - prev[k + 2]) * damp;
+      // La velocidad se mide contra la de la raíz (la cola viaja con el
+      // cuerpo); solo se acota lo que va de más.
+      final keep = 1 - relativeDrag;
+      final rx = (vx - rootVx) * keep, ry = (vy - rootVy) * keep;
+      final rz = (vz - rootVz) * keep;
+      vx = rootVx + rx;
+      vy = rootVy + ry;
+      vz = rootVz + rz;
+      final rl = math.sqrt(rx * rx + ry * ry + rz * rz);
+      final cap = maxSpeed * dt;
+      if (rl > cap) {
+        final f = cap / rl;
+        vx = rootVx + rx * f;
+        vy = rootVy + ry * f;
+        vz = rootVz + rz * f;
       }
+      prev[k] = pos[k];
+      prev[k + 1] = pos[k + 1];
+      prev[k + 2] = pos[k + 2];
+      final dt2 = dt * dt;
+      pos[k] += vx - up.x * gEff + windX * dt2;
+      pos[k + 1] += vy - up.y * gEff + windY * dt2;
+      pos[k + 2] += vz - up.z * gEff + windZ * dt2;
     }
     for (var it = 0; it < iterations; it++) {
       _distanceAndBend();
@@ -151,10 +212,18 @@ class VerletChain {
       dy /= len;
       dz /= len;
       // Ángulo con el tramo anterior: si pasa del tope, se rota hacia él.
-      if (i >= 2) {
-        final p = (i - 2) * 3;
-        var px = pos[a] - pos[p], py = pos[a + 1] - pos[p + 1];
-        var pz = pos[a + 2] - pos[p + 2];
+      if (i >= 2 || (useRootDir && pinned)) {
+        double px, py, pz;
+        if (i >= 2) {
+          final p = (i - 2) * 3;
+          px = pos[a] - pos[p];
+          py = pos[a + 1] - pos[p + 1];
+          pz = pos[a + 2] - pos[p + 2];
+        } else {
+          px = rootDir[0];
+          py = rootDir[1];
+          pz = rootDir[2];
+        }
         final pl = math.sqrt(px * px + py * py + pz * pz);
         if (pl > 1e-9) {
           px /= pl;
@@ -223,10 +292,15 @@ class VerletChain {
         pos[k] += n.x * push;
         pos[k + 1] += n.y * push;
         pos[k + 2] += n.z * push;
-        // Roce con el suelo: la velocidad tangencial se frena.
-        prev[k] += (pos[k] - prev[k]) * 0.3;
-        prev[k + 1] += (pos[k + 1] - prev[k + 1]) * 0.3;
-        prev[k + 2] += (pos[k + 2] - prev[k + 2]) * 0.3;
+        // El empujón no es velocidad (si no, la cola rebota en el suelo):
+        // lo que iba hacia abajo se pierde y el roce frena lo tangencial.
+        final vx = pos[k] - prev[k], vy = pos[k + 1] - prev[k + 1];
+        final vz = pos[k + 2] - prev[k + 2];
+        final vn = vx * n.x + vy * n.y + vz * n.z;
+        final keepN = math.max(0.0, vn - push);
+        prev[k] = pos[k] - ((vx - n.x * vn) * 0.7 + n.x * keepN);
+        prev[k + 1] = pos[k + 1] - ((vy - n.y * vn) * 0.7 + n.y * keepN);
+        prev[k + 2] = pos[k + 2] - ((vz - n.z * vn) * 0.7 + n.z * keepN);
       }
     }
   }

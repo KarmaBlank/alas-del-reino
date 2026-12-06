@@ -296,6 +296,23 @@ huesos** (muslo y pierna) y **pie**.
   Al planear bajo el agua la ola se calma.
 - **Tortuga**: patas-aleta que reman en el agua (barren hacia atrás en
   el plano del cuerpo) y caminan torpes en tierra (mismo IK, paso corto).
+- **Siempre casi horizontal en el agua** (corrección del dueño: las
+  serpientes quedaban verticales, con la cabeza abajo):
+  - La velocidad pedida se aplana: lo vertical no pasa de
+    `0,25·|horizontal| + 0,08·tamaño` (rampa de ~15°, nunca en picada),
+    aunque el cerebro pida huir hacia arriba.
+  - Hay una franja cómoda de profundidad (ni rozando el fondo ni
+    asomada). Dentro de ella no hay empuje, así que en reposo no deriva;
+    fuera, vuelve despacio.
+  - Flotación y arrastre por eslabón: cada eslabón sumergido va hacia la
+    altura de la cabeza (resorte de 20/s), pierde la mitad de su
+    velocidad vertical y casi todo lo que se mueve distinto de la
+    cabeza. El cuerpo sigue el camino de la cabeza, sin latigazos.
+  - La ondulación es solo de lado (en el plano), nunca hacia arriba.
+  - La mirada de las acuáticas tiene topes más chicos (±70° de lado,
+    ±20° arriba y abajo).
+  - Test: 30 s con órdenes muy verticales; ningún tramo a más de 20° de
+    la horizontal y la cola nunca sobre la cabeza.
 - **Cardumen**: los peces chicos usan *boids* (separación, alineación,
   cohesión, huir del jugador) a 10 Hz y solo ondulan; no tienen esqueleto
   completo (§4.8).
@@ -316,6 +333,33 @@ huesos** (muslo y pierna) y **pie**.
   dormir enroscada (la columna se curva con un resorte hacia un círculo),
   sacudirse al salir del agua (la columna oscila rápido 0,6 s), apoyar la
   cabeza en la mano del viajero (§6.3).
+
+### 4.5.1 El mismo cuidado que las aves (en cada plano de cuerpo)
+
+- **Peso al pisar**: mientras una pata va en el aire, el cuerpo baja un
+  poco (hasta 6 % del alto, más a mitad del paso).
+- **Patas con peso**: un animal grande mueve las patas más despacio (el
+  paso dura hasta 1,6× más con patas largas).
+- **Rodillas**: el polo del IK está en el plano de la pata (perpendicular
+  a cadera→pie), así que la rodilla no da la vuelta cuando el pie pasa
+  muy adelante al galope. La rodilla nunca baja del suelo.
+- **Lomo**: va con el cuerpo. Se amortigua lo que se mueve distinto de la
+  cabeza, así que al girar el anca no se bambolea.
+- **Colas con inercia que no se disparan**:
+  - Tope de velocidad relativo a la raíz y arrastre relativo (35 % por
+    paso).
+  - Rigidez suave: un resorte de posición sin amortiguar bombea energía.
+  - Salen del anca con un ángulo máximo, así que nunca se meten bajo la
+    panza.
+  - Al tocar el suelo no rebotan.
+- **Cabeza en reposo**: sube y baja apenas con la respiración.
+- **Marcos**: si un tramo queda casi vertical se usa la derecha del
+  cuerpo, así que nunca se dan vuelta.
+- Test por plano (bípedo, cuadrúpedos, pez, manta, tortuga, serpiente):
+  - En reposo: quieto y sin temblor.
+  - Caminando o nadando 12 s con arranques, giros y frenadas: nada bajo
+    el suelo y ninguna articulación salta más de unas veces lo que el
+    cuerpo avanza en un paso.
 
 ### 4.6 De los eslabones a la malla: *skinning*
 
@@ -787,6 +831,10 @@ Diferencias con lo escrito arriba (decididas al implementar):
 - **Cambiar de montura** (§7.4): montado, **V** guarda la actual y saca
   debajo la siguiente montable del grupo que pueda estar ahí (en vez de
   la rueda, que llega con la UI de la fase 3).
+
+- **Calidad del movimiento** (§4.4 y §4.5.1, tras probarlo el dueño):
+  acuáticas siempre casi horizontales y el cuidado de las aves en cada
+  plano, con tests en `body_quality_test.dart`.
 
 Falta:
 - Estamina y hambre de las monturas de tierra y agua (las trae la fase

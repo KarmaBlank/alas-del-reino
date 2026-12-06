@@ -53,6 +53,9 @@ class FootState {
 
   bool get swinging => _swinging;
 
+  /// Avance del paso en curso (0–1); 0 si está apoyado.
+  double get swingProgress => _swinging ? _t.clamp(0.0, 1.0) : 0;
+
   /// Empieza un paso hacia [target].
   void lift(Vector3 target, double duration, double arc) {
     from.setFrom(planted);
@@ -119,9 +122,12 @@ class StepPlanner {
   double strideFor(double speed) =>
       legLength * (0.45 + 0.25 * math.min(speed / legLength, 3.0));
 
-  /// Tiempo en el aire de un paso: baja con la velocidad.
+  /// Tiempo en el aire de un paso: baja con la velocidad y crece con el
+  /// largo de la pata (un animal grande mueve las patas más despacio, con
+  /// peso; si no, la pata «salta» de un cuadro a otro al galope).
   double swingTimeFor(double speed) =>
-      (0.32 - 0.05 * math.min(speed / legLength, 3.0)).clamp(0.12, 0.32);
+      (0.32 - 0.05 * math.min(speed / legLength, 3.0)).clamp(0.12, 0.32) *
+      math.sqrt(legLength / 0.6).clamp(1.0, 1.6);
 
   /// Pata que tiene que estar apoyada para que [leg] pueda levantar.
   /// Patas en orden: 0 delantera izq., 1 delantera der., 2 trasera izq.,

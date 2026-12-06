@@ -90,8 +90,10 @@ class CreatureBody {
         maxBend: 0.15 + (1 - sp.tailStiffness) * 0.6,
         drag: 0.06,
         gravity: 9.8 * (1 - sp.tailStiffness * 0.8),
-        straighten: sp.tailStiffness * 0.25,
-        buoyancy: 0.9,
+        straighten: sp.tailStiffness * 0.1,
+        buoyancy: 1.0,
+        maxSpeed: 3 + 3 * genome.size,
+        relativeDrag: 0.35,
       );
       final spread = sp.tailCount == 1
           ? 0.0
@@ -136,6 +138,7 @@ class CreatureBody {
 
     _forward.setFrom(fwd);
     _lookDir.setFrom(fwd);
+    _tailDir.setFrom(-fwd);
     frames = Float64List(joints.length * 12);
     _prevFrames = Float64List(joints.length * 12);
     _writeFrames(frames);
@@ -181,6 +184,10 @@ class CreatureBody {
   final Vector3 velocity = Vector3.zero();
   final Vector3 _forward = Vector3(0, 0, 1);
   final Vector3 _lookDir = Vector3(0, 0, 1);
+
+  /// De dónde sale la cola: sigue al anca con giro limitado, para que un
+  /// giro brusco del cuerpo no la barra de golpe.
+  final Vector3 _tailDir = Vector3(0, 0, -1);
   double _standHeight = 0.3;
   double _swimPhase = 0, _breath = 0, _shake = 0;
 
@@ -207,7 +214,11 @@ class CreatureBody {
     // ── Locomoción: la cabeza sigue la velocidad pedida ───────────────
     final maxAccel = (4.0 + 6 * genome.size) * accelScale;
     var want = desiredVelocity.clone();
-    if (!_isSwimmer) want = _tangentKeep(want, up);
+    if (!_isSwimmer) {
+      want = _tangentKeep(want, up);
+    } else {
+      want = _swimPlane(want, up);
+    }
     final dv = want - velocity;
     final dvl = dv.length;
     if (dvl > maxAccel * dt) dv.scale(maxAccel * dt / dvl);
@@ -232,7 +243,8 @@ class CreatureBody {
           ground0 +
           _standHeight * (1 - lower - tiredness * 0.12) +
           spine.radii[0] * 0.5 -
-          (gesture == BodyGesture.eat ? _standHeight * 0.55 : 0);
+          (gesture == BodyGesture.eat ? _standHeight * 0.55 : 0) -
+          _stepDip();
       final h = ground.heightOf(head.x, head.y, head.z);
       head.addScaled(up, (targetH - h) * math.min(1.0, 12 * dt));
     } else if (_isSwimmer) {
@@ -248,11 +260,22 @@ class CreatureBody {
 
     // Apoyo: el lomo se sostiene sobre las patas (no se hunde al suelo).
     if (_legged) _supportSpine(dt, up);
+    // En el agua: cada eslabón flota a la altura de la cabeza (resorte al
+    // plano del nado). Sin esto la cola quedaba colgando o subía sola.
+    if (_isSwimmer) _levelInWater(dt, up);
 
     // ── Colas ─────────────────────────────────────────────────────────
     final tailRoot = spine.point(spine.count - 1);
+    final hipDir = (tailRoot - spine.point(spine.count - 2))..normalize();
+    _turnToward(_tailDir, hipDir, 3 * dt);
+    final tailDir = _tailDir;
     for (final t in tails) {
       t.setRoot(tailRoot.x, tailRoot.y, tailRoot.z);
+      // Sale del lomo hacia atrás: nunca se dobla bajo el cuerpo.
+      t.useRootDir = true;
+      t.rootDir[0] = tailDir.x;
+      t.rootDir[1] = tailDir.y;
+      t.rootDir[2] = tailDir.z;
       t.step(dt, ground, windX: wind.x, windY: wind.y, windZ: wind.z);
     }
 
@@ -288,7 +311,10 @@ class CreatureBody {
     final wantLook = look == null
         ? _forward.clone()
         : (look - spine.point(0)).normalized();
-    if (_legged) {
+    if (_isSwimmer) {
+      _clampLook(wantLook, up, maxYaw: 1.2, maxPitch: 0.35);
+      wantLook.normalize();
+    } else if (_legged) {
       // Tope: ±100° de lado y ±50° arriba o abajo respecto del cuerpo.
       _clampLook(wantLook, up);
       if (gesture == BodyGesture.eat) wantLook.addScaled(up, -1.2);
@@ -319,12 +345,7 @@ class CreatureBody {
   void teleport(Vector3 to) {
     final delta = to - center;
     for (final c in [spine, ...tails]) {
-      for (var i = 0; i < c.count * 3; i++) {
-        final a = i % 3;
-        final d = a == 0 ? delta.x : (a == 1 ? delta.y : delta.z);
-        c.pos[i] += d;
-        c.prev[i] += d;
-      }
+      c.shift(delta.x, delta.y, delta.z);
     }
     for (final f in feet) {
       f.snap(f.planted + delta);
@@ -335,6 +356,59 @@ class CreatureBody {
   }
 
   // ── Internos ────────────────────────────────────────────────────────
+
+  /// Velocidad de nado en un plano (`criaturas.md` §4.4): lo vertical se
+  /// limita a una fracción de lo horizontal y un resorte lleva a la
+  /// profundidad preferida (mitad del agua, lejos del fondo y de la
+  /// superficie). Así huir de alguien que está arriba no la pone vertical.
+  Vector3 _swimPlane(Vector3 want, Vector3 up) {
+    final vUp = want.dot(up);
+    final horiz = want - up * vUp;
+    // Sube o baja en rampa suave (≤ ~15°), nunca en picada.
+    final maxV = 0.25 * horiz.length + 0.08 * genome.size;
+    var v = vUp.clamp(-maxV, maxV);
+    final p = spine.point(0);
+    final h = ground.heightOf(p.x, p.y, p.z);
+    final r = spine.radii.reduce(math.max);
+    // Franja cómoda: ni rozando el fondo ni asomada. Dentro de ella no
+    // tira (en reposo no deriva); fuera, vuelve despacio.
+    final lo = r * 2.5;
+    final hi = math.max(lo, ground.waterHeight - r * 3);
+    if (ground.waterHeight > 0) {
+      final edge = h < lo ? lo : (h > hi ? hi : h);
+      v += ((edge - h) * 2).clamp(-maxV, maxV);
+    }
+    return horiz..addScaled(up, v.clamp(-maxV * 1.5, maxV * 1.5));
+  }
+
+  /// Lleva cada eslabón a la altura de la cabeza, sin sumarle velocidad, y
+  /// frena lo vertical (flotación y arrastre del agua por eslabón).
+  void _levelInWater(double dt, Vector3 up) {
+    final k = 1 - math.exp(-20 * dt);
+    final pos = spine.pos, prev = spine.prev;
+    final h0 = ground.heightOf(pos[0], pos[1], pos[2]);
+    for (var i = 1; i < spine.count; i++) {
+      final o = i * 3;
+      final h = ground.heightOf(pos[o], pos[o + 1], pos[o + 2]);
+      if (h > ground.waterHeight) continue; // fuera del agua: gravedad
+      final d = (h0 - h) * k;
+      final vy =
+          (pos[o] - prev[o]) * up.x +
+          (pos[o + 1] - prev[o + 1]) * up.y +
+          (pos[o + 2] - prev[o + 2]) * up.z;
+      for (var a = 0; a < 3; a++) {
+        final u = a == 0 ? up.x : (a == 1 ? up.y : up.z);
+        pos[o + a] += u * d;
+        // El arrastre del agua se come la mitad de lo vertical por paso.
+        prev[o + a] += u * (d + vy * 0.5);
+        // Y casi todo lo que va distinto de la cabeza: en el agua el cuerpo
+        // sigue el camino de la cabeza, sin latigazos.
+        final rootV = (a == 0 ? velocity.x : (a == 1 ? velocity.y : velocity.z)) * dt;
+        final rel = pos[o + a] - prev[o + a] - rootV;
+        prev[o + a] += rel * 0.7;
+      }
+    }
+  }
 
   Vector3 _hip(int leg, Vector3 up, Vector3 fwd) {
     final i = _hipIndex[leg];
@@ -355,6 +429,17 @@ class CreatureBody {
 
   /// Sostiene cada eslabón a la altura de pie, interpolando entre los
   /// pies de adelante y los de atrás (en una loma el cuerpo se inclina).
+  /// Peso al pisar: mientras una pata va en el aire el cuerpo baja un
+  /// poco (más a mitad del paso), como un animal que carga el peso.
+  double _stepDip() {
+    if (feet.isEmpty) return 0;
+    var dip = 0.0;
+    for (final f in feet) {
+      dip += math.sin(f.swingProgress * math.pi);
+    }
+    return dip / feet.length * _standHeight * 0.06;
+  }
+
   void _supportSpine(double dt, Vector3 up) {
     final n = spine.count;
     double avg(int from, int to) {
@@ -394,17 +479,29 @@ class CreatureBody {
       spine.prev[o] += up.x * vy;
       spine.prev[o + 1] += up.y * vy;
       spine.prev[o + 2] += up.z * vy;
+      // El lomo va con el cuerpo: lo que se mueve distinto de la cabeza se
+      // amortigua (si no, al girar el anca se bambolea y la cola latiguea).
+      spine.prev[o] += (spine.pos[o] - spine.prev[o] - velocity.x * dt) * 0.5;
+      spine.prev[o + 1] +=
+          (spine.pos[o + 1] - spine.prev[o + 1] - velocity.y * dt) * 0.5;
+      spine.prev[o + 2] +=
+          (spine.pos[o + 2] - spine.prev[o + 2] - velocity.z * dt) * 0.5;
     }
   }
 
-  void _clampLook(Vector3 dir, Vector3 up) {
+  void _clampLook(
+    Vector3 dir,
+    Vector3 up, {
+    double maxYaw = 1.75,
+    double maxPitch = 0.87,
+  }) {
     final fwd = _forward;
     final right = up.cross(fwd)..normalize();
     var yaw = math.atan2(dir.dot(right), dir.dot(fwd));
     final flat = math.sqrt(math.pow(dir.dot(right), 2) + math.pow(dir.dot(fwd), 2));
     var pitch = math.atan2(dir.dot(up), flat);
-    yaw = yaw.clamp(-1.75, 1.75);
-    pitch = pitch.clamp(-0.87, 0.87);
+    yaw = yaw.clamp(-maxYaw, maxYaw);
+    pitch = pitch.clamp(-maxPitch, maxPitch);
     dir
       ..setFrom(fwd * (math.cos(yaw) * math.cos(pitch)))
       ..addScaled(right, math.sin(yaw) * math.cos(pitch))
@@ -445,15 +542,21 @@ class CreatureBody {
       p.addScaled(right0, wave(s));
       // Respiración: el pecho se infla un poco (lo lleva la escala en Y).
       final breathe = i == 1 ? 1 + 0.03 * math.sin(_breath * 2 * math.pi * 0.3) : 1.0;
-      _frame(out, j++, p, fwd, up, scaleY: breathe);
+      _frame(out, j++, p, fwd, up, scaleY: breathe, fallbackRight: right0);
     }
-    // Cabeza: en el eslabón 0, mirando a donde mira.
+    // Cabeza: en el eslabón 0, mirando a donde mira. En reposo sube y
+    // baja apenas con la respiración (como las aves).
     p.setValues(spine.pos[0], spine.pos[1], spine.pos[2]);
+    final rest = (1 - speed / math.max(0.2, genome.size)).clamp(0.0, 1.0);
+    p.addScaled(
+      up,
+      math.sin(_breath * 2 * math.pi * 0.3) * 0.012 * genome.size * rest,
+    );
     final shake = gesture == BodyGesture.shake
         ? math.sin(_shake * 40) * 0.5 * (1 - _shake / 0.6)
         : 0.0;
     final lookFwd = _lookDir.clone()..addScaled(right0, shake);
-    _frame(out, j++, p, lookFwd..normalize(), up);
+    _frame(out, j++, p, lookFwd..normalize(), up, fallbackRight: right0);
 
     // Colas.
     for (final t in tails) {
@@ -462,7 +565,7 @@ class CreatureBody {
         a.setValues(t.pos[(i - 1) * 3], t.pos[(i - 1) * 3 + 1], t.pos[(i - 1) * 3 + 2]);
         // El marco de la cola mira hacia su raíz (como la columna).
         final fwd = (a - p)..normalize();
-        _frame(out, j++, p, fwd, up);
+        _frame(out, j++, p, fwd, up, fallbackRight: right0);
       }
     }
 
@@ -473,8 +576,20 @@ class CreatureBody {
       final upper = genome.legLength * 0.52, lower = genome.legLength * 0.48;
       // Delanteras doblan hacia atrás; traseras hacia adelante (§4.3).
       final isFront = feet.length == 4 && l < 2;
-      final pole = _forward * (isFront ? -1.0 : 1.0);
+      // El polo se toma en el plano de la pata (perpendicular a la
+      // dirección cadera→pie): así la rodilla no da la vuelta cuando el pie
+      // pasa muy adelante o atrás al galope.
+      final legRight = up.cross(_forward);
+      final legDir = foot - hip;
+      final pole = legDir.length2 > 1e-12 && legRight.length2 > 1e-12
+          ? (legDir.normalized().cross(legRight.normalized())
+              ..scale(isFront ? -1.0 : 1.0))
+          : _forward * (isFront ? -1.0 : 1.0);
       final knee = solveTwoBone(hip, foot, upper, lower, pole);
+      // La rodilla nunca bajo el suelo.
+      final kh = ground.heightOf(knee.x, knee.y, knee.z);
+      final minK = genome.legLength * 0.08;
+      if (kh < minK) knee.addScaled(up, minK - kh);
       _boneFrame(out, j++, hip, knee, _forward);
       _boneFrame(out, j++, knee, foot, _forward);
     }
@@ -515,9 +630,13 @@ class CreatureBody {
     Vector3 fwd,
     Vector3 up, {
     double scaleY = 1,
+    Vector3? fallbackRight,
   }) {
     var x = up.cross(fwd);
-    if (x.length2 < 1e-10) x = Vector3(1, 0, 0);
+    if (x.length2 < 1e-4) {
+      // Casi vertical: se usa la derecha del cuerpo (nunca se da vuelta).
+      x = fallbackRight?.clone() ?? Vector3(1, 0, 0);
+    }
     x.normalize();
     final y = fwd.cross(x)..normalize();
     final o = j * 12;
