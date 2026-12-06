@@ -15,17 +15,22 @@ principal: cada vez que una sesión termina algo, se actualiza aquí.
 - El dueño prueba cuando algo está listo y manda sus notas a la sesión
   principal. Ella las reparte.
 
-## En curso (noche del 2026-12-06, el dueño durmiendo: «sigue con todo lo que queda»)
+## Para el dueño al despertar (2026-12-07)
 
-| Tema | Spec | Sesión | Estado |
-|---|---|---|---|
-| Fase 10: resto del Códice hasta 151, huevos y crías | `criaturas.md` | Fase 5 (criaturas) | En curso |
-| Fase 12: carreras terrestres y acuáticas, cristales, altar, arenas | `coop_loop.md` | Fase 4 (mundo) | En curso |
-| Fase 13: música sintetizada con melodías de Ecos | `audio.md` | Fase 2 (escenografía) | En curso |
-| Migrar toda la UI al sistema «Cuaderno de viaje» | `ui.md`, `docs/design/` | UI y diseño | En curso |
-| **Nubes: más de la mitad de la GPU en Media** | `docs/perf/2026-12-06-gpu-por-sistema.md` | principal | **Decide el dueño** (4 opciones) |
+| Tema | Dónde | Estado |
+|---|---|---|
+| **Nubes: más de la mitad de la GPU en Media** | `docs/perf/2026-12-06-gpu-por-sistema.md` | **Decide el dueño** (4 opciones) |
+| Probar v0.2.2 jugando (nada de la noche se vio en pantalla) | — | Pendiente |
+| Sistema de UI «Cuaderno de viaje» y su muestra | `docs/design/` | Para revisar |
+| Pendientes anotados: panel del altar tierra/agua, cuerpo del guardián de arena, pueblo sobre el colosal | specs de cada fase | Siguiente |
 
 ### Publicado esta noche
+
+- **v0.2.2**: Códice hasta #143, huevos y crías, carreras de tierra y
+  agua con cristales y arenas, música sintetizada, UI entera en
+  «Cuaderno de viaje», y recortes de costo. Medida en limpio: Media y
+  Alta p95 17,7 ms, 1 % low 45–46 FPS, lógica 1,8 ms
+  (`docs/perf/2026-12-06-*-v022.md`).
 
 - **v0.2.0** (todo lo de hoy) y **v0.2.1**: fauna viva, tortuga
   colosal, árboles de la referencia y bosques, criaturas con peso,
