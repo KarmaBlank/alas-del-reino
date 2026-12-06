@@ -344,3 +344,125 @@ Tope de la fase 8: **≤ 15 draws más en ScenePass**, instanciado, y
 - **Lógica**: dibujar 24 animales arma ~240 matrices por cuadro (sin
   `new`). Si la medición pasa de 0,3 ms, lo siguiente es animar a 30 Hz
   los que están a más de 15 u.
+
+## 13. Fauna viva (ampliación)
+
+**Estado: Aprobado** (2026-12-06, por el pedido del dueño: «ver más
+fauna salvaje»). Más especies y más vida a la vista, que reaccionen a
+ti y al ave, con horario de día y de noche, y animadas con el mismo
+cuidado que el ave. Todo sigue siendo piezas instanciadas (§2.1).
+
+### 13.1 Especies de caza nuevas y cambios
+
+| Especie | Largo (u) | Hábitat | Grupo | Alerta (u) | Huye a (u/s) | Golpes | Botín | Horario |
+|---|---|---|---|---|---|---|---|---|
+| Uro (manada) | 0,32 | pradera | 4–7 | 5,0 | 4,5 | 4 | carne 4, cuero 3, hueso 2 | día |
+| Zorro | 0,12 | bosque, borde | 1 | 3,0 | 5,5 | 2 | carne 1, cuero 2 | noche |
+| Ciervo | igual | **borde** y bosque | 2–4 | igual | igual | igual | igual | día |
+| Conejo | igual | bosque, pradera, borde | igual | igual | igual | igual | igual | siempre |
+| Jabalí, cangrejo | igual | igual | igual | igual | igual | igual | igual | siempre |
+| Faisán | igual | pradera, borde | igual | igual | igual | igual | igual | día |
+
+- **Borde del bosque**: hábitat nuevo entre pradera y bosque. Por el
+  número de la celda: pradera < 0,30, borde 0,30–0,45 y bosque desde ahí.
+- Tope de animales de caza activos: **28** (antes 24).
+
+### 13.2 Fauna de ambiente (no se caza, no se guarda)
+
+Sale por semilla y celda como la de caza, pero no da botín ni se
+sincroniza: cada máquina ve la suya.
+
+- **Gorriones**: bandadas de 6–12 en pradera y borde (35 % de las
+  celdas), de día. Picotean el suelo dando saltitos. Si el jugador pasa
+  a < 3 u (a < 6 u el ave), **despegan juntos**: el más cercano
+  primero y los demás en cadena (0–0,25 s), vuelan en un arco de
+  8–14 u alejándose, dan una vuelta y se vuelven a posar cerca de su
+  casa a los 6–12 s. Al anochecer se van volando y se desvanecen.
+- **Patos**: grupos de 2–5 en agua dulce y bahía, cerca de la orilla.
+  Nadan despacio, cabecean y a veces se zambullen con la cola arriba
+  (~1,5 s). A < 3 u se alejan nadando; si el jugador corre o el ave
+  pasa a < 2,5 u, **despegan** aleteando sobre el agua y vuelven a
+  posarse a ~10 u. De noche duermen flotando con la cabeza bajo el ala.
+- **Peces que saltan**: en agua dulce y bahía a 6–25 u del jugador, un
+  salto cada 2–6 s (más seguido al amanecer y al atardecer). Arco de
+  0,45 s y 0,15–0,35 u de alto, con salpicadura (un anillo que crece y
+  se hunde en 0,6 s) al salir y al caer.
+- **Mariposas** (partículas): de día en pradera y borde, ≤ 14 a ≤ 14 u.
+  Revolotean en curvas a 0,2–1 u del suelo y se posan 2–5 s abriendo y
+  cerrando las alas despacio. Se apartan si pasas a < 0,8 u.
+- **Luciérnagas** (partículas): de noche en bosque, borde y pradera,
+  ≤ 40 a ≤ 16 u. Flotan lento a 0,1–1,2 u del suelo y parpadean (brillo
+  que sube y baja en 1–3 s, con ratos apagadas). Brillan solas (bloom),
+  sin luz real. Se apartan del jugador.
+- Todo entra y sale con fundido (nada de golpe): aparecer, irse de
+  rango, el amanecer y el anochecer.
+
+### 13.3 Reacciones al jugador y al ave
+
+- **Amenazas**: el viajero a pie y el ave. El ave asusta más: su alerta
+  es **1,6×** la de la especie si vuela a > 4 u/s; montado, solo cuenta
+  el ave. Ir despacio (< 1 u/s) sigue dando la mitad de alerta.
+- **Mirar**: al entrar en alerta el animal gira primero la cabeza (hasta
+  ~70°) y después el cuerpo hacia la amenaza; orejas paradas.
+- **Huir o no**: huye si la amenaza se sigue acercando o está a < 0,6×
+  la alerta. Si se queda quieta, mira hasta 4 s y vuelve a comer
+  levantando la cabeza a ratos (ojeadas).
+- **Volver**: pasado el susto (lejos 3× la alerta), **vuelve caminando a
+  su casa** y retoma el paseo. Así la pradera se vuelve a llenar.
+- **Manada**: cuando uno huye, los de su grupo a < 10 u huyen también
+  0,1–0,4 s después, en la misma dirección aproximada.
+
+### 13.4 Horario de día y de noche
+
+- Cada especie es de **día**, de **noche** o de **siempre**. El cambio
+  usa la noche del campamento (`nightFactor`) con un umbral propio por
+  individuo (0,35–0,65), para que no cambien todos a la vez.
+- **Dormir** (los de día por la noche, los de noche por el día si ya
+  estaban fuera): se echan (patas plegadas, cuerpo al suelo, cabeza
+  baja) y respiran lento. Su alerta baja a **0,35×**; si los despiertas
+  se levantan en 0,5 s y huyen.
+- **Nocturnos de día** (zorro): no salen. Si ya estaban, caminan a su
+  casa y se desvanecen. De noche aparecen con fundido.
+
+### 13.5 Animación (el mismo cuidado que el ave)
+
+Todo por fórmulas y resortes, suavizado (nada salta de un cuadro a
+otro):
+
+- **Andares**: paso de 4 tiempos al caminar; **galope** al huir (patas
+  de delante juntas y de atrás juntas, el cuerpo cabecea y se estira);
+  el conejo y el zorro saltan; el uro trota pesado. La mezcla entre
+  andares sigue a la velocidad.
+- **Peso**: el cuerpo sube y baja con cada paso, **se inclina en las
+  curvas** y se agacha un poco antes de huir (anticipación).
+- **Respirar**: el torso se ensancha un 2 % con un seno lento (más
+  lento dormido).
+- **Cabeza**: mira a la amenaza con giro propio (resorte), cabecea al
+  caminar, baja a comer; **orejas** que se paran en alerta, van hacia
+  atrás al huir y tiemblan a ratos. **Cola** que se mueve sola y se
+  alza al huir (el ciervo enseña lo blanco).
+- **Aves** (gorriones y patos): alas con resorte (como las del ave:
+  aleteo con inercia y rebote al plegarse), cuerpo que sube con cada
+  aletazo, se inclina en los giros y planea entre aletazos; al posarse,
+  frenan con las alas abiertas. Saltitos y picoteo en el suelo.
+- **Mariposas**: dos alas que baten rápido al volar y abren y cierran
+  despacio posadas; el cuerpo sigue una curva con ruido.
+
+### 13.6 Presupuesto
+
+| Qué | Scene | Sombra | Reflejo |
+|---|---|---|---|
+| Animales de tierra, gorriones, patos y trampas llenas (piezas) | 1 | 1 | 0 |
+| Peces, mariposas, salpicaduras, boya y línea (piezas) | 1 | 0 | 0 |
+| Luciérnagas (piezas sin luz, brillan) | 1 | 0 | 0 |
+| Trampas colocadas y caña (como antes) | 2 | 0 | 0 |
+| **Total de la fase 8** | **≤ 5** | **1** | **0** |
+
+- **Lógica ≤ 0,3 ms** para toda la fauna, y solo cerca: caza ≤ 36 u,
+  gorriones y patos ≤ 30 u, peces que saltan ≤ 25 u, insectos ≤ 16 u.
+- Topes: 28 de caza, 3 bandadas (≤ 36 gorriones), 12 patos, 14
+  mariposas, 40 luciérnagas, 3 saltos a la vez.
+- Detalle por distancia: a > 18 u las aves y los animales chicos no
+  dibujan patas, pico ni orejas (piezas de detalle), con fundido de
+  escala de 1 u; a > 24 u la pose se recalcula a 30 Hz.
+- Sin `Vector3` ni matrices nuevas por cuadro en los bucles calientes.
