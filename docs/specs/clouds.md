@@ -156,7 +156,11 @@ Ghibli / Breath of the Wild / Europa.
   - 2026-12-05: con el Fresnel de verdad, una nube a 30° sobre el
     horizonte se reflejaba al 5 % y el dueño no la veía. Las nubes tienen
     un **piso propio** en el agua: 22 % + 50 % × (1 − cos del ángulo),
-    menos donde el agua deja ver el fondo.
+    menos donde el agua deja ver el fondo. Ese piso solo vale con la
+    cámara **debajo de la capa** y a menos de 250–700 u del agua: desde
+    arriba (primera persona, campo de visión amplio) quedaban manchas
+    blancas planas en el mar, cortadas por la costa, sin su nube. La
+    orilla del domo es más blanda y el reflejo se apaga a 400–1200 u.
 - **Rendimiento medido**: 60 FPS en release con nubes a la vista.
 
 ## 9. Hilos de viento (implementado 2026-12-03)

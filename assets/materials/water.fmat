@@ -267,8 +267,9 @@ fragment {
       float n = CloudNoise(s) * 0.65 + CloudNoise(s * 2.03 + vec3(17.1)) * 0.35;
       float c = smoothstep(1.0 - cov, 1.0 - cov + 0.2, n);
       // Dentro del domo: entre la panza y la cima a esta altura.
-      float dome = clamp(min(c * 0.82 - layer, layer - 0.06 - (1.0 - c) * 0.4) * 6.0,
-                         0.0, 1.0) * clamp(c * 5.0, 0.0, 1.0);
+      // Orilla blanda (con ×6 salían manchas de borde duro).
+      float dome = clamp(min(c * 0.82 - layer, layer - 0.06 - (1.0 - c) * 0.4) * 3.0,
+                         0.0, 1.0) * clamp(c * 3.0, 0.0, 1.0);
       amount = max(amount, dome);
       spot = max(spot, c);
     }
@@ -276,8 +277,8 @@ fragment {
     // Volando a ras del agua, subir o bajar un poco cambiaba mucho el
     // ángulo del reflejo y las manchas se prendían y apagaban: entrada
     // suave y de color claro (nube al sol).
-    amount = smoothstep(0.05, 0.6, amount) * smoothstep(0.0, 0.2, rise) *
-        (1.0 - smoothstep(500.0, 2000.0, first));
+    amount = smoothstep(0.0, 0.8, amount) * smoothstep(0.0, 0.2, rise) *
+        (1.0 - smoothstep(400.0, 1200.0, first));
     vec3 color = mix(material_params.cloud_shade, material_params.cloud_lit,
                      0.65 + 0.35 * spot);
     return vec4(color, amount);
@@ -370,8 +371,16 @@ fragment {
     // Con el Fresnel de verdad, una nube a 30° sobre el horizonte se
     // reflejaba al 5 % y no se veía. El agua quieta de las acuarelas
     // (y de los lagos de montaña) sí las muestra: piso propio.
+    // Solo mirando desde abajo de la capa y no muy lejos: desde arriba
+    // las nubes de verdad tapan el agua, y lejos el pase de nubes ya se
+    // apagó; si no, quedaban manchas blancas planas en el mar sin su
+    // nube (el dueño, en primera persona a 100°).
+    float cam_h = length(material_params.camera_pos) - material_params.cloud_shell.z;
+    float cloud_base = material_params.cloud_shell.x - material_params.cloud_shell.z;
+    float from_below = 1.0 - smoothstep(cloud_base - 25.0, cloud_base, cam_h);
     float cloud_mirror = clouds.a * (0.22 + 0.5 * (1.0 - ndv)) *
-        (1.0 - see * 0.6);
+        (1.0 - see * 0.6) * from_below *
+        (1.0 - smoothstep(250.0, 700.0, dist));
 
     // Brillo del sol en las olas: un reflejo fino y fuerte, más un halo
     // ancho y suave alrededor (lo que hace que el agua se vea mojada).
