@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:alas_del_reino/features/villages/domain/culture.dart';
 import 'package:alas_del_reino/features/creatures/domain/codex.dart';
 import 'package:alas_del_reino/features/creatures/domain/companion.dart';
 import 'package:alas_del_reino/features/creatures/domain/creature_brain.dart';
@@ -39,10 +40,15 @@ void main() {
       }
     });
 
-    test('el Códice tiene 15 especies hechas y números únicos', () {
+    test('el Códice va del #001 al #143, con números únicos', () {
       final nums = codexSpecies.map((s) => s.number).toList();
       expect(nums.toSet().length, nums.length);
-      expect(codexSpecies.where((s) => s.implemented).length, 15);
+      expect(nums.toSet(), {for (var n = 1; n <= 143; n++) n});
+      // Fase 10 (§16.4): todas hechas salvo las aves #005–#011.
+      expect(
+        codexSpecies.where((s) => !s.implemented).map((s) => s.number),
+        [5, 6, 7, 8, 9, 10, 11],
+      );
     });
   });
 
@@ -131,7 +137,7 @@ void main() {
     });
 
     test('las reservadas se ven como ???', () {
-      expect(Codex.displayName(speciesByNumber(18)!, CodexLevel.bonded), '???');
+      expect(Codex.displayName(speciesByNumber(7)!, CodexLevel.bonded), '???');
       expect(Codex.displayName(speciesByNumber(15)!, CodexLevel.seen),
           'Nuevefaroles');
     });
@@ -151,18 +157,25 @@ void main() {
       }
     });
 
-    test('de noche salen zorros; nunca más de 48 activas', () {
+    test('en un bosque de tierra japonesa salen sobre todo zorros; '
+        'nunca más de 48 activas', () {
       final pop = WildPopulation(SpawnTable(7));
       final (added, _) = pop.update(
         [Vector3(0, 0, 0), Vector3(900, 0, 0)],
         0,
         DayPhase.night,
         forest,
+        cultureAt: (_) => CultureId.japan,
       );
       expect(pop.active.length, lessThanOrEqualTo(48));
       expect(added, isNotEmpty);
+      final foxes = added
+          .where((p) => p.species.family == CreatureFamilyId.foxSpirits)
+          .length;
+      expect(foxes / added.length, greaterThan(0.5));
+      // Y las de otras tierras también salen, raras.
       expect(
-        added.every((p) => p.species.family == CreatureFamilyId.foxSpirits),
+        added.every((p) => p.species.habitats.contains(Habitat.forest)),
         isTrue,
       );
     });

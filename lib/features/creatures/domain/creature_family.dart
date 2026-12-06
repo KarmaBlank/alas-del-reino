@@ -3,6 +3,7 @@
 library;
 
 import '../../villages/domain/legendaries.dart';
+import 'codex_phase10.dart';
 
 /// Plano de cuerpo (`criaturas.md` §2.2): decide qué cadenas tiene el
 /// esqueleto y cómo se mueve.
@@ -16,7 +17,19 @@ enum CreatureFamilyId {
   foxSpirits('Zorros y espíritus del bosque', 'Japón'),
 
   /// Mantas, guardianes y peces del arrecife (Polinesia).
-  reef('Mantas, guardianes y peces del arrecife', 'Polinesia');
+  reef('Mantas, guardianes y peces del arrecife', 'Polinesia'),
+
+  // ── Fase 10 (§16.1) ──
+  frost('Lobos, renos y cabras de escarcha', 'Nórdica'),
+  jade('Jaguares y serpientes de jade', 'Mesoamérica'),
+  sun('Gatos, chacales y escarabajos del sol', 'Egipto'),
+  bronze('Caballos alados, grifos y toros de bronce', 'Grecia'),
+  moss('Ciervos de musgo, selkies y perros de colina', 'Celta'),
+  andes('Llamas, vizcachas y osos de anteojos', 'Andina'),
+  savanna('Tortugas, camaleones y antílopes', 'África occidental'),
+  temple('Elefantes, tigres y nāgas', 'India'),
+  river('Carpas-dragón, kappas y qilin', 'China y Japón'),
+  winged('Leones y toros alados', 'Persia');
 
   const CreatureFamilyId(this.label, this.culture);
   final String label, culture;
@@ -41,8 +54,34 @@ enum EarStyle { none, pointed, round, droopy }
 /// Patrón de la piel; los dos últimos son motivos de cultura (§2.4).
 enum SkinPattern { gradient, stripes, spots, rings, shrineMarks, zigzagBands }
 
-/// Dónde vive (hasta que la fase 4 reparta regiones, §3.2).
-enum Habitat { forest, peaks, shallowSea, bay }
+/// Dónde vive (§3.2 y §16.2: desde el bioma del planeta).
+enum Habitat {
+  forest,
+  peaks,
+  shallowSea,
+  bay,
+
+  /// Pradera verde.
+  meadow,
+
+  /// Pradera seca y meseta.
+  dryland,
+
+  /// Bosque frío, tundra y nieve.
+  frost,
+
+  /// Pantano y orillas de lago.
+  wetland,
+
+  /// Colinas, roca y acantilados.
+  rocky,
+}
+
+/// Cuernos (§16.3).
+enum HornStyle { none, nubs, curved, straight, antlers }
+
+/// Melena alrededor del cuello o púas en el lomo (§16.3).
+enum ManeStyle { none, mane, spikes }
 
 /// Comidas (`loop_criaturas.md` §4.3). La favorita suma mucho al domar.
 enum Food { berries, fruit, fish, seeds, kelp, mushrooms, honey }
@@ -105,6 +144,12 @@ class SpeciesDef {
     this.mount = MountKind.none,
     this.habitats = const [Habitat.forest],
     this.birdLineage,
+    this.horns = HornStyle.none,
+    this.mane = ManeStyle.none,
+    this.shell = false,
+    this.wings = false,
+    this.bounds = false,
+    this.adult,
   });
 
   /// Número fijo del Códice (#001–#151).
@@ -157,6 +202,17 @@ class SpeciesDef {
 
   /// Para las aves: índice del linaje en `BirdLineage` (usa ese genoma).
   final int? birdLineage;
+
+  /// Silueta (§16.3): cuernos, melena o púas, caparazón y alas de plumas.
+  final HornStyle horns;
+  final ManeStyle mane;
+  final bool shell, wings;
+
+  /// Anda a saltos: traseras juntas y delanteras juntas (§16.3).
+  final bool bounds;
+
+  /// La etapa siguiente en el Códice (la cría crece hacia ella, §16.5).
+  final int? adult;
 
   bool get rideable => mount != MountKind.none;
   bool get aquatic =>
@@ -489,24 +545,8 @@ final List<SpeciesDef> codexSpecies = [
     favorite: Food.seeds,
     mount: MountKind.land,
   ),
-  SpeciesDef(
-    number: 18,
-    name: 'Filoviento',
-    mythIdea: 'comadreja de viento (kamaitachi)',
-    family: CreatureFamilyId.foxSpirits,
-    plan: BodyPlan.quadruped,
-    elements: [CreatureElement.wind],
-    implemented: false,
-  ),
-  for (final n in [19, 20, 21, 22])
-    SpeciesDef(
-      number: n,
-      name: '???',
-      family: CreatureFamilyId.foxSpirits,
-      plan: BodyPlan.quadruped,
-      elements: [CreatureElement.plant],
-      implemented: false,
-    ),
+  // #018–#022: fase 10 (`codex_phase10.dart`).
+  ...foxSpiritsRest,
 
   // ── Familia 3: Mantas, guardianes y peces del arrecife (#023–#033) ───
   SpeciesDef(
@@ -686,24 +726,9 @@ final List<SpeciesDef> codexSpecies = [
     mount: MountKind.water,
     habitats: [Habitat.bay],
   ),
-  SpeciesDef(
-    number: 28,
-    name: 'Tejecoral',
-    mythIdea: 'pulpo que teje arrecifes',
-    family: CreatureFamilyId.reef,
-    plan: BodyPlan.tentacled,
-    elements: [CreatureElement.water, CreatureElement.plant],
-    implemented: false,
-  ),
-  for (final n in [29, 30, 31, 32, 33])
-    SpeciesDef(
-      number: n,
-      name: '???',
-      family: CreatureFamilyId.reef,
-      plan: BodyPlan.fish,
-      elements: [CreatureElement.water],
-      implemented: false,
-    ),
+  // #028–#033 y las familias 4–13: fase 10 (`codex_phase10.dart`).
+  ...reefRest,
+  ...phase10Families,
 ];
 
 /// La especie con ese número (o null si no está en la lista todavía).

@@ -614,6 +614,7 @@ class CreatureController {
       game.worldTime,
       phase,
       world.habitatAt,
+      cultureAt: world.cultureAt,
     );
     for (final id in leaving) {
       for (final l in _live.values) {

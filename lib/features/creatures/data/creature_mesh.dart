@@ -197,6 +197,8 @@ class CreatureMesh {
       BodyPlan.fish || BodyPlan.serpent || BodyPlan.manta => _Cover.scales,
       BodyPlan.quadruped when sp.family == CreatureFamilyId.reef =>
         _Cover.shell,
+      // Caparazón (§16.3): tortugas, escarabajos, armadillos, kappas.
+      _ when sp.shell => _Cover.shell,
       BodyPlan.biped => _Cover.leaves,
       _ => _Cover.fur,
     };
@@ -249,6 +251,11 @@ class CreatureMesh {
     _head(headJ);
     _tails(joints, n);
     _legs(joints);
+    // Silueta de la fase 10 (§16.3).
+    if (sp.horns != HornStyle.none) _horns(headJ);
+    if (sp.mane == ManeStyle.mane) _mane(rings);
+    if (sp.mane == ManeStyle.spikes) _spikes(rings);
+    if (sp.wings && sp.plan != BodyPlan.manta) _featherWings(joints);
 
     // Alas de manta: una hoja de la columna a cada articulación del ala,
     // con degradé (el centro como el lomo, la punta hacia las marcas).
@@ -305,6 +312,251 @@ class CreatureMesh {
         final down = _local(last, 0, -r, -r * 1.2);
         main.tri2(root, up, mid, _marks, last, last, last);
         main.tri2(root, mid, down, _marks * 0.9, last, last, last);
+      }
+    }
+  }
+
+  // ── Cuernos, melena, púas y alas (§16.3) ───────────────────────────
+
+  /// Un tubo fino de [pts] con radios [radii] pegado a [j] (cuernos,
+  /// astas): se afina hasta la punta.
+  void _thinTube(
+    List<Vector3> pts,
+    List<double> radii,
+    int j,
+    Vector3 col,
+    Vector3 tipCol,
+  ) {
+    final sides = reduced ? 3 : 5;
+    final rings = <List<Vector3>>[];
+    for (var q = 0; q < pts.length; q++) {
+      final along = q + 1 < pts.length
+          ? pts[q + 1] - pts[q]
+          : pts[q] - pts[q - 1];
+      along.normalize();
+      var ref = Vector3(0, 1, 0);
+      if (along.dot(ref).abs() > 0.9) ref = Vector3(1, 0, 0);
+      final u = along.cross(ref)..normalize();
+      final v = u.cross(along)..normalize();
+      rings.add([
+        for (var k = 0; k < sides; k++)
+          pts[q] +
+              u * (math.cos(k / sides * 2 * math.pi) * radii[q]) +
+              v * (math.sin(k / sides * 2 * math.pi) * radii[q]),
+      ]);
+    }
+    for (var q = 0; q + 1 < rings.length; q++) {
+      final mid = (pts[q] + pts[q + 1]) * 0.5;
+      final t0 = q / (rings.length - 1), t1 = (q + 1) / (rings.length - 1);
+      final c0 = _mixC(col, tipCol, t0), c1 = _mixC(col, tipCol, t1);
+      for (var k = 0; k < sides; k++) {
+        final k1 = (k + 1) % sides;
+        final a = rings[q][k], b = rings[q][k1];
+        final c = rings[q + 1][k], d = rings[q + 1][k1];
+        final out = (a + d) * 0.5 - mid;
+        _triFacing(a, c, b, c0, c1, c0, j, out);
+        _triFacing(b, c, d, c0, c1, c1, j, out);
+      }
+    }
+    final tip =
+        pts.last +
+        (pts.last - pts[pts.length - 2]).normalized() * radii.last * 2;
+    for (var k = 0; k < sides; k++) {
+      final a = rings.last[k], b = rings.last[(k + 1) % sides];
+      _triFacing(a, b, tip, tipCol, tipCol, tipCol, j, tip - pts.last);
+    }
+  }
+
+  /// Cuernos en la cabeza: botones, curvos (carnero), rectos (antílope)
+  /// o astas ramificadas (ciervo).
+  void _horns(int j) {
+    final sp = genome.species;
+    final r = body.spine.radii[0] * 1.15;
+    final ivory = _mixC(_white, _base, 0.25);
+    final dark = _mixC(_base, _dark, 0.45);
+    for (final side in [-1.0, 1.0]) {
+      Vector3 p(double x, double y, double z) => _local(j, side * x, y, z);
+      switch (sp.horns) {
+        case HornStyle.none:
+          break;
+        case HornStyle.nubs:
+          _thinTube(
+            [p(r * 0.4, r * 0.7, r * 0.15), p(r * 0.48, r * 1.15, r * 0.0)],
+            [r * 0.16, r * 0.07],
+            j,
+            dark,
+            ivory,
+          );
+        case HornStyle.curved:
+          // Espiral de carnero: atrás, abajo y adelante.
+          final pts = <Vector3>[], radii = <double>[];
+          final steps = reduced ? 3 : 6;
+          for (var q = 0; q <= steps; q++) {
+            final t = q / steps;
+            final a = t * math.pi * 1.25;
+            pts.add(
+              p(
+                r * (0.45 + 0.45 * t),
+                r * (0.7 + 0.55 * math.sin(a)),
+                r * (0.1 - 0.75 * math.sin(a * 0.8) + 0.3 * t),
+              ),
+            );
+            radii.add(r * (0.24 - 0.17 * t));
+          }
+          _thinTube(pts, radii, j, ivory, dark);
+        case HornStyle.straight:
+          _thinTube(
+            [
+              p(r * 0.32, r * 0.7, r * 0.1),
+              p(r * 0.42, r * 1.6, -r * 0.45),
+              p(r * 0.5, r * 2.5, -r * 1.0),
+            ],
+            [r * 0.13, r * 0.08, r * 0.03],
+            j,
+            dark,
+            ivory,
+          );
+        case HornStyle.antlers:
+          final antler = _mixC(_base, _white, 0.35);
+          final beam = [
+            p(r * 0.35, r * 0.75, r * 0.05),
+            p(r * 0.75, r * 1.5, -r * 0.3),
+            p(r * 1.05, r * 2.3, -r * 0.55),
+            p(r * 1.1, r * 3.0, -r * 0.4),
+          ];
+          _thinTube(
+            beam,
+            [r * 0.12, r * 0.09, r * 0.07, r * 0.04],
+            j,
+            antler * 0.8,
+            antler,
+          );
+          if (!reduced) {
+            // Puntas hacia adelante y arriba.
+            for (var t = 0; t < 3; t++) {
+              final b = beam[t + 1];
+              _thinTube(
+                [
+                  b,
+                  b +
+                      _local(j, side * r * 0.1, r * 0.55, r * 0.45) -
+                      _framePos(j),
+                ],
+                [r * 0.06, r * 0.03],
+                j,
+                antler * 0.9,
+                antler,
+              );
+            }
+          }
+      }
+    }
+  }
+
+  /// Melena: mechones largos alrededor del cuello y el pecho, hacia atrás.
+  void _mane(List<_Ring> rings) {
+    final take = math.min(rings.length, reduced ? 2 : 3);
+    final col = _mixC(_marks, _base, 0.45);
+    final tip = _mixC(col, _white, 0.2);
+    for (var q = 0; q < take; q++) {
+      final ring = rings[q];
+      final back =
+          (_framePos(math.min(ring.joint + 1, body.spine.count - 1)) -
+          ring.center);
+      if (back.length2 < 1e-12) continue;
+      back.normalize();
+      final step = reduced ? 2 : 1;
+      for (var k = 0; k < ring.pts.length; k += step) {
+        if (ring.ups[k] < -0.35) continue; // no por debajo del cuello
+        final a = ring.pts[k], b = ring.pts[(k + 1) % ring.pts.length];
+        final out = ((a + b) * 0.5 - ring.center)..normalize();
+        final len = ring.radius * (1.1 - 0.25 * q);
+        final c = (a + b) * 0.5 + out * len * 0.7 + back * len * 0.8;
+        _triFacing(a, b, c, col, col, tip, ring.joint, out);
+        main.tri(
+          a,
+          c,
+          b,
+          col * 0.8,
+          tip * 0.8,
+          col * 0.8,
+          ring.joint,
+          ring.joint,
+          ring.joint,
+        );
+      }
+    }
+  }
+
+  /// Púas en el lomo: conos hacia arriba y atrás.
+  void _spikes(List<_Ring> rings) {
+    final col = _mixC(_base, _dark, 0.3);
+    final tip = _mixC(_white, _base, 0.2);
+    for (var q = 1; q < rings.length - 1; q += reduced ? 3 : 1) {
+      final ring = rings[q];
+      final back =
+          (_framePos(math.min(ring.joint + 1, body.spine.count - 1)) -
+          ring.center);
+      if (back.length2 < 1e-12) continue;
+      back.normalize();
+      for (var k = 0; k < ring.pts.length; k += 2) {
+        if (ring.ups[k] < 0.25) continue;
+        final base = ring.pts[k];
+        final out = (base - ring.center)..normalize();
+        final len = ring.radius * 0.9;
+        final w = ring.radius * 0.12;
+        final side = out.cross(back)..normalize();
+        final peak = base + out * len + back * len * 0.5;
+        final a = base + side * w,
+            b = base - side * w,
+            c = base + back * w * 1.5;
+        _triFacing(a, b, peak, col, col, tip, ring.joint, out - back);
+        _triFacing(b, c, peak, col, col, tip, ring.joint, out + side);
+        _triFacing(c, a, peak, col, col, tip, ring.joint, out - side);
+      }
+    }
+  }
+
+  /// Alas de plumas: un panel de la raíz al codo y plumas largas del codo a
+  /// la punta (las dos caras), pegados a las articulaciones del ala.
+  void _featherWings(List<JointDef> joints) {
+    final feather = _mixC(_base, _white, 0.35);
+    final tipC = _mixC(_marks, _white, 0.15);
+    final span = body.wingSpan;
+    for (final side in [-1, 1]) {
+      final ids = [
+        for (var k = 0; k < joints.length; k++)
+          if (joints[k].kind == JointKind.wing && joints[k].side == side) k,
+      ];
+      if (ids.length < 2) continue;
+      final root = ids[0], elbow = ids[1];
+      // En el marco del ala: z a lo largo, x hacia el borde de atrás (con
+      // el lado, para que las dos alas queden iguales).
+      Vector3 at(int j, double z, double x) => _local(j, x * side, 0, z);
+      final chord = span * 0.42;
+      final p0 = at(root, 0, 0), p1 = at(elbow, 0, 0);
+      final q0 = at(root, span * 0.05, chord * 0.7);
+      final q1 = at(elbow, 0, chord);
+      main.tri2(p0, p1, q1, feather, root, elbow, elbow);
+      main.tri2(p0, q1, q0, feather * 0.95, root, elbow, root);
+      // Plumas primarias: del codo hacia la punta, abiertas en abanico.
+      final count = reduced ? 3 : 6;
+      for (var f = 0; f < count; f++) {
+        final t = f / (count - 1);
+        final len = span * (0.55 - 0.2 * t);
+        final baseZ = span * 0.02;
+        final b0 = at(elbow, baseZ, chord * t);
+        final b1 = at(elbow, baseZ, chord * (t + 0.9 / count));
+        final tip = at(elbow, len, chord * (t * 1.25 + 0.05));
+        main.tri2(
+          b0,
+          tip,
+          b1,
+          _mixC(feather, tipC, 0.4 + 0.6 * t),
+          elbow,
+          elbow,
+          elbow,
+        );
       }
     }
   }

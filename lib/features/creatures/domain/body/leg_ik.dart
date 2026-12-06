@@ -135,10 +135,18 @@ enum Gait { walk, trot, gallop }
 /// galope) no esté en el aire. El andar sale de la velocidad relativa al
 /// largo de la pata.
 class StepPlanner {
-  StepPlanner({required this.legCount, required this.legLength});
+  StepPlanner({
+    required this.legCount,
+    required this.legLength,
+    this.bounds = false,
+  });
 
   final int legCount;
   final double legLength;
+
+  /// Anda a saltos (`criaturas.md` §16.3): al trotar también van juntas
+  /// las delanteras y juntas las traseras (liebres, ranas, gacelas).
+  final bool bounds;
 
   /// Andar actual según la última velocidad.
   Gait gait = Gait.walk;
@@ -180,6 +188,8 @@ class StepPlanner {
       case Gait.walk:
         // De a una: ninguna otra puede estar en el aire.
         return _walk[leg];
+      case Gait.trot when bounds:
+        return leg < 2 ? const [2, 3] : const [0, 1];
       case Gait.trot:
         // En diagonal: 0 con 3 y 1 con 2. Bloquean las de la otra diagonal.
         return leg == 0 || leg == 3 ? const [1, 2] : const [0, 3];

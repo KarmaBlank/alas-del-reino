@@ -111,7 +111,11 @@ class CreatureBody {
     // Patas: pares adelante y atrás (o un par, en las bípedas).
     final legs = sp.legCount;
     if (legs > 0) {
-      planner = StepPlanner(legCount: legs, legLength: genome.legLength);
+      planner = StepPlanner(
+        legCount: legs,
+        legLength: genome.legLength,
+        bounds: sp.bounds,
+      );
       final front = legs == 4 ? math.max(1, (n * 0.25).round()) : n - 1;
       final hind = n - 1;
       for (var l = 0; l < legs; l++) {
@@ -134,6 +138,15 @@ class CreatureBody {
         for (var i = 1; i <= 3; i++) {
           joints.add(JointDef(JointKind.wing, index: i, side: side));
         }
+      }
+    }
+
+    // Alas de plumas (§16.3): raíz y punta por lado, después de las de
+    // manta y antes de las orejas.
+    if (sp.wings && sp.plan != BodyPlan.manta) {
+      for (final side in [-1, 1]) {
+        joints.add(JointDef(JointKind.wing, index: 1, side: side));
+        joints.add(JointDef(JointKind.wing, index: 2, side: side));
       }
     }
 
@@ -432,6 +445,7 @@ class CreatureBody {
     }
     _turnToward(_lookDir, wantLook, 5 * dt);
     _breath += dt * (1.2 + 1.5 * tiredness);
+    if (genome.species.wings) _stepWings(dt);
     _swimPhase += dt * (2.5 + 3.0 * sp2 / math.max(0.3, genome.size));
     _stepEars(dt, up);
     // El cabeceo al pisar, suavizado (si no, la cabeza salta al levantar
@@ -865,7 +879,63 @@ class CreatureBody {
       }
     }
 
+    if (sp.wings && sp.plan != BodyPlan.manta) j = _writeWings(out, j, up);
+
     if (sp.ears != EarStyle.none) _writeEars(out, j);
+  }
+
+  /// Cuánto abre las alas de plumas (0 plegadas, 1 abiertas) y su fase de
+  /// batido.
+  double _wingOpen = 0, _wingPhase = 0;
+
+  void _stepWings(double dt) {
+    final rel = speed / math.max(0.2, genome.legLength);
+    var want = rel > 1.8 ? 0.8 : (rel > 0.8 ? 0.35 : 0.05);
+    if (gesture == BodyGesture.shake) want = 1;
+    _wingOpen += (want - _wingOpen) * (1 - math.exp(-4 * dt));
+    _wingPhase += dt * (1.2 + 3 * _wingOpen);
+  }
+
+  /// Ancho de un ala (u), de la raíz a la punta.
+  double get wingSpan =>
+      genome.size * (genome.species.plan == BodyPlan.biped ? 1.1 : 0.85);
+
+  /// Alas de plumas (§16.3): plegadas sobre el lomo respiran; al trotar
+  /// se entreabren, al galopar baten despacio y al sacudirse se abren.
+  int _writeWings(Float64List out, int j, Vector3 up) {
+    final sp = genome.species;
+    final n = spine.count;
+    final at = sp.plan == BodyPlan.serpent
+        ? math.min(2, n - 1)
+        : math.min(1, n - 1);
+    final c = spine.point(at);
+    final fwd =
+        (spine.point(math.max(0, at - 1)) -
+        spine.point(math.min(n - 1, at + 1)));
+    if (fwd.length2 < 1e-12) fwd.setFrom(_forward);
+    fwd.normalize();
+    final right = up.cross(fwd)..normalize();
+    final r = spine.radii[at];
+    final flap = math.sin(_wingPhase * 2 * math.pi) * 0.45 * _wingOpen;
+    final breath = math.sin(_breath * 1.3) * 0.03;
+    final span = wingSpan;
+    for (final side in [-1.0, 1.0]) {
+      final root = c + right * (side * r * 0.55) + up * (r * 0.75);
+      // Plegada: hacia atrás sobre el lomo; abierta: hacia el lado.
+      final folded = (-fwd + right * (side * 0.25) + up * (0.12 + breath))
+        ..normalize();
+      final ang = 0.15 + flap;
+      final open = (right * (side * math.cos(ang)) + up * math.sin(ang))
+        ..normalize();
+      final dir = (folded * (1 - _wingOpen) + open * _wingOpen)..normalize();
+      _frame(out, j++, root, dir, up, fallbackRight: right);
+      final elbow = root + dir * (span * 0.45);
+      final tipDir =
+          (dir + up * (-0.25 * _wingOpen) + fwd * (-0.15 * _wingOpen))
+            ..normalize();
+      _frame(out, j++, elbow, tipDir, up, fallbackRight: right);
+    }
+    return j;
   }
 
   final Vector3 _headP = Vector3.zero(),

@@ -2,8 +2,10 @@ import 'dart:math' as math;
 
 import 'package:vector_math/vector_math.dart';
 
+import '../../villages/domain/culture.dart';
 import 'creature_family.dart';
 import 'creature_genome.dart';
+import 'creature_regions.dart';
 
 /// Hora del día para la tabla de aparición.
 enum DayPhase { day, dusk, night }
@@ -58,7 +60,13 @@ class SpawnTable {
   static int cycleAt(double worldSeconds) => (worldSeconds / cycleSeconds).floor();
 
   /// Las especies que pueden salir en [habitat] a esa hora, con su peso.
-  static List<(SpeciesDef, double)> candidates(Habitat habitat, DayPhase phase) {
+  /// [culture]: la del continente (§16.1); cada familia pesa más en el
+  /// suyo.
+  static List<(SpeciesDef, double)> candidates(
+    Habitat habitat,
+    DayPhase phase, [
+    CultureId? culture,
+  ]) {
     final out = <(SpeciesDef, double)>[];
     for (final s in codexSpecies) {
       if (!s.implemented || s.plan == BodyPlan.bird) continue;
@@ -73,7 +81,8 @@ class SpawnTable {
       };
       // Las grandes y montables son más raras.
       final rarity = s.rideable ? 0.35 : 1.0;
-      if (w > 0) out.add((s, w * rarity));
+      final home = CreatureRegions.weight(s.family, culture);
+      if (w > 0) out.add((s, w * rarity * home));
     }
     return out;
   }
@@ -87,8 +96,9 @@ class SpawnTable {
     int slot,
     int cycle,
     DayPhase phase,
-    Habitat? Function(Vector3 p) habitatAt,
-  ) {
+    Habitat? Function(Vector3 p) habitatAt, {
+    CultureId? Function(Vector3 p)? cultureAt,
+  }) {
     final key = cellKey(cx, cy, cz);
     final seed = mixSeed(planetSeed, key, slot, cycle);
     final r = math.Random(seed);
@@ -100,7 +110,7 @@ class SpawnTable {
     );
     final habitat = habitatAt(pos);
     if (habitat == null) return null;
-    final options = candidates(habitat, phase);
+    final options = candidates(habitat, phase, cultureAt?.call(pos));
     if (options.isEmpty) return null;
     var total = 0.0;
     for (final o in options) {
@@ -153,8 +163,9 @@ class WildPopulation {
     List<Vector3> players,
     double worldSeconds,
     DayPhase phase,
-    Habitat? Function(Vector3 p) habitatAt,
-  ) {
+    Habitat? Function(Vector3 p) habitatAt, {
+    CultureId? Function(Vector3 p)? cultureAt,
+  }) {
     final cycle = SpawnTable.cycleAt(worldSeconds);
     final wanted = <int, (SpawnPlan, double)>{};
     final reach = (activateRadius / SpawnTable.cellSize).ceil();
@@ -166,6 +177,7 @@ class WildPopulation {
             for (var s = 0; s < SpawnTable.slotsPerCell; s++) {
               final plan = table.slot(
                 cx + dx, cy + dy, cz + dz, s, cycle, phase, habitatAt,
+                cultureAt: cultureAt,
               );
               if (plan == null || spent.contains(plan.id)) continue;
               final d = _nearest(plan.position, players);

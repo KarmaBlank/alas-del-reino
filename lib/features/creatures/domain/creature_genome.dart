@@ -36,17 +36,27 @@ class CreatureGenome {
     required this.temperament,
     required this.rare,
     required this.statPotentials,
+    required this.growth,
+    required this.rareOdds,
   });
 
-  factory CreatureGenome(SpeciesDef species, int seed) {
+  /// [growth] (0,4–1): tamaño de cría (§16.5); [rareOdds], la
+  /// probabilidad de la variante rara (las crías la sacan más seguido).
+  factory CreatureGenome(
+    SpeciesDef species,
+    int seed, {
+    double growth = 1,
+    double rareOdds = rareChance,
+  }) {
     final r = math.Random(mixSeed(species.number, seed, 0x5eed));
     double vary(double amount) => 1 + (r.nextDouble() * 2 - 1) * amount;
     final size =
-        species.minSize + (species.maxSize - species.minSize) * r.nextDouble();
+        (species.minSize + (species.maxSize - species.minSize) * r.nextDouble()) *
+        growth;
     // 70 % el temperamento típico de la especie; si no, otro al azar.
     final typical = r.nextDouble() < 0.7;
     final other = Temperament.values[r.nextInt(Temperament.values.length)];
-    final rare = r.nextDouble() < rareChance;
+    final rare = r.nextDouble() < rareOdds;
     final stats = [for (var i = 0; i < 4; i++) 1 + r.nextInt(5)];
     return CreatureGenome._(
       species: species,
@@ -61,6 +71,8 @@ class CreatureGenome {
       temperament: typical ? species.temperament : other,
       rare: rare,
       statPotentials: species.rideable ? stats : const [],
+      growth: growth,
+      rareOdds: rareOdds,
     );
   }
 
@@ -82,12 +94,42 @@ class CreatureGenome {
   final Temperament temperament;
   final bool rare;
 
+  /// Cuánto creció (0,4–1; 1 = adulta). [size] ya lo incluye.
+  final double growth;
+
+  /// Con qué probabilidad salió rara (para rearmarla igual).
+  final double rareOdds;
+
+  /// Se monta si la especie se monta y ya es adulta (§16.5).
+  bool get rideable => species.rideable && growth >= 1;
+
   /// Potencial (1–5) de rapidez, aguante, apetito y brío (§4.6 del
   /// paraguas). Vacío si no se monta.
   final List<int> statPotentials;
 
-  CreaturePalette get palette =>
-      rare && species.rarePalette != null ? species.rarePalette! : species.palette;
+  CreaturePalette get palette {
+    if (!rare) return species.palette;
+    return species.rarePalette ?? _derivedRare(species.palette);
+  }
+
+  /// Variante rara sin paleta propia (§16.4): la base y las marcas se
+  /// cambian por tonos claros y brillantes (un «albino dorado»).
+  static CreaturePalette _derivedRare(CreaturePalette p) {
+    int lift(int hex, double k, int towards) {
+      int ch(int s) => (hex >> s) & 255;
+      int to(int s) => (towards >> s) & 255;
+      int mix(int s) => (ch(s) + (to(s) - ch(s)) * k).round().clamp(0, 255);
+      return (mix(16) << 16) | (mix(8) << 8) | mix(0);
+    }
+
+    return CreaturePalette(
+      base: lift(p.base, 0.7, 0xf4ecd8),
+      belly: lift(p.belly, 0.5, 0xffffff),
+      marks: lift(p.marks, 0.75, 0xe8b040),
+      eye: p.eye,
+      glow: p.glow ?? 0xffe08a,
+    );
+  }
 
   /// Largo de la columna (u), de la nariz a la base de la cola.
   double get spineLength => size * species.bodyLength * lengthScale;

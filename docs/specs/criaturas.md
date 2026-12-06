@@ -974,3 +974,172 @@ Falta:
   fruta o pez cerca de una criatura.
 - Dibujo de cada entrada del Códice (§8.2) y la rueda de compañeras.
 - Medición en release con `--medir criaturas` (§12.3).
+
+## 16. Fase 10: el resto del Códice, huevos y crías (2026-12-06)
+
+Estado: **Aprobado** (tareas de la noche: «sigue con todo lo que queda»,
+fase 10 de `loop_criaturas.md` §19, con las recomendaciones de esta
+sección). Prioridad: **variedad visible ya**.
+
+### 16.1 Las 13 familias y su tierra
+
+Cada familia vive sobre todo en el continente cuya cultura
+(`aldeas_y_liga.md`, `Culture.forContinent`) es la suya: allí pesa ×1;
+en los demás continentes, ×0,12 (rara, para que viajar valga la pena).
+Las familias sin continente propio en un mundo salen igual, raras.
+
+| # | Familia | Cultura | Números | Hábitats propios |
+|---|---|---|---|---|
+| 1 | Aves míticas | China | #001–#011 | picos (las salvajes son del ave, `mount.md`) |
+| 2 | Zorros y espíritus del bosque | Japón | #012–#022 | bosque, bosque frío |
+| 3 | Mantas, guardianes y peces del arrecife | Polinesia | #023–#033 | mar bajo, bahía |
+| 4 | Lobos, renos y cabras de escarcha | Nórdica | #034–#044 | escarcha, roca |
+| 5 | Jaguares y serpientes de jade | Mesoamérica | #045–#055 | bosque, humedal |
+| 6 | Gatos, chacales y escarabajos del sol | Egipto | #056–#066 | seco, humedal |
+| 7 | Caballos alados, grifos y toros de bronce | Grecia | #067–#077 | pradera, roca |
+| 8 | Ciervos de musgo, selkies y perros de colina | Celta | #078–#088 | bosque, pradera, bahía |
+| 9 | Llamas, vizcachas y osos de anteojos | Andina | #089–#099 | roca, picos, seco |
+| 10 | Tortugas, camaleones y antílopes | África occidental | #100–#110 | seco, pradera |
+| 11 | Elefantes, tigres y nāgas | India | #111–#121 | bosque, humedal, pradera |
+| 12 | Carpas-dragón, kappas y qilin | China / Japón (río) | #122–#132 | humedal, bahía |
+| 13 | Leones y toros alados | Persia | #133–#143 | seco, roca |
+
+Las culturas sin familia propia (Europa occidental) toman la celta y
+la griega. #144–#151 son los legendarios (fase 11, ya hechos).
+
+### 16.2 Hábitats desde los biomas
+
+`Habitat` suma **pradera** (pradera), **seco** (pradera seca y meseta),
+**escarcha** (bosque frío, tundra y nieve), **humedal** (pantano y
+orillas de lago) y **roca** (colinas, roca y acantilados), además de
+bosque, picos, mar bajo y bahía. `FlightCreatureWorld.habitatAt` los
+saca del bioma del muestreador (`TerrainSample.biome`) cuando el mundo es
+el planeta; si no, por altura como antes. Picos sigue siendo por altura
+(> 140 u).
+
+### 16.3 Genes nuevos de silueta (y de andar)
+
+Para que cada especie se reconozca de lejos, el genoma suma (todo
+facetado y en la misma malla, sin draws nuevos):
+
+- **Cuernos** (`HornStyle`): botones, curvos (carnero), rectos
+  (antílope), astas ramificadas (ciervo, reno). En la cabeza.
+- **Melena o púas** (`ManeStyle`): melena de mechones alrededor del
+  cuello (león, caballo, qilin) o púas en el lomo (erizo, puercoespín).
+- **Caparazón** (`shell`): domo de placas sobre el lomo (tortugas,
+  escarabajos, armadillo, pangolín, kappa).
+- **Alas de plumas** (`wings`) en cuadrúpedos y serpientes: dos
+  articulaciones por lado. Plegadas junto al cuerpo respiran; al trotar
+  se entreabren, al galopar baten despacio y al sacudirse se abren del
+  todo. Todavía no vuelan (§16.7).
+- **Andar a saltos** (`bounds`): liebres, vizcachas, ranas y gacelas
+  apoyan las dos traseras juntas y las dos delanteras juntas al trotar y
+  galopar (en vez de en diagonal).
+- **Cuello largo** (llamas, camellos) y **trompa** (elefantes): con los
+  genes de siempre (`neckLength`, `snout`).
+
+### 16.4 La lista (nombres de trabajo, originales)
+
+La tabla completa, con plano, tamaño, elemento, temperamento, hora,
+grupo, comida, montura y hábitat, vive en el código
+(`creature_family.dart` y `codex_phase10.dart`) y la prueba
+`codex_test.dart` revisa que esté entera. Resumen por familia (●
+montable):
+
+- **2** (resto): Filoviento, Tejón de musgo, Luciérnaga del cedro
+  (bípedo con alas), Ciervo de cedro ●, Mono de las nieves.
+- **3** (resto): Tejecoral (tentáculos), Cangrejo-concha, Pez globo,
+  Pulpo de tinta, Morena del arrecife, Ballena guardiana (pez enorme).
+- **4**: Copito, Lobo de ventisca, Aullador del norte ●, Cervatillo de
+  escarcha, Reno de aurora ●, Cabra del trueno, Carnero de tormenta ●,
+  Liebre de nieve, Lemming rúnico, Oso de escarcha ●, Serpiente del
+  fiordo.
+- **5**: Cachorro de jade, Jaguar de jade ●, Ocelote nocturno,
+  Culebrilla de plumas, Serpiente emplumada (alas), Ajolote de cenote,
+  Tapir de musgo ●, Mono del alba, Iguana de obsidiana, Rana de lluvia,
+  Armadillo del sol.
+- **6**: Gatito solar, Gato del sol, Esfinge menor ●, Chacal del ocaso,
+  Chacal guía ●, Escarabajo solar, Escarabajo de bronce, Guardián del
+  juncal ● (anfibio), Cobra de arena, Hipopótamo de loto ● (anfibio),
+  Fénec de duna.
+- **7**: Potrillo de nube, Caballo alado ●, Grifillo, Grifo ●, Ternero
+  de bronce, Toro de bronce ●, Cabra del olivo, Perro del umbral, Hidra
+  del pantano, Erizo de laurel, Delfín del Egeo.
+- **8**: Cervato de musgo, Ciervo de musgo ●, Perro de las colinas,
+  Selkie cachorro, Selkie ● (anfibia), Liebre lunar, Jabalí del roble,
+  Gato de la colina, Nutria del arroyo, Caballo del lago ●, Tejón de
+  turba.
+- **9**: Llamita, Llama de carga ●, Vicuña dorada, Vizcacha, Osezno,
+  Oso de anteojos ●, Puma de cumbre, Chinchilla de nube, Cuy de piedra,
+  Lagarto de terraza, Serpiente arcoíris.
+- **10**: Tortuguita astuta, Tortuga sabia, Tortuga gigante ●, Araña
+  tejedora, Camaleón de hoja, Camaleón real, Antílope de rayas ●,
+  Gacela saltarina, Mangosta de cobre, Puercoespín de lanzas, Leopardo
+  de sombra.
+- **11**: Elefantito, Elefante blanco ●, Cachorro de tigre, Tigre de
+  brasas ●, Nāga joven, Nāga del templo ● (agua), Mono del templo, Ciervo
+  moteado, Búfalo de agua ● (anfibio), Pangolín de bronce, Delfín de
+  río.
+- **12**: Alevín de carpa, Carpa dorada, Carpa-dragón ● (agua), Kappa,
+  Tortuga de río, Salamandra gigante, Oso del bambú ●, Qilin joven,
+  Qilin ●, Anguila farol, Cangrejo de río.
+- **13**: Cachorro alado, León alado ●, Toro alado ●, Gacela del oasis,
+  Camello de dunas ●, Onagro ●, Lince del desierto, Serpiente del oasis,
+  Erizo del desierto, Mantícora menor, Peri (bípedo con alas).
+
+Las aves #005–#011 siguen reservadas: las salvajes del cielo son las del
+ave (`mount.md`) y se suman cuando ese sistema saque linajes nuevos.
+
+- **Variante rara**: las especies sin paleta rara propia la sacan de la
+  suya, clara y dorada, con brillo (1 de cada 256).
+
+**Hecho (parte 1, 2026-12-06)**: 132 especies salvajes nuevas o
+completadas (todas salvo las aves #005–#011), los cinco genes de
+silueta, los hábitats desde el bioma con caché por punto y el peso por
+cultura del continente. La malla más grande queda en ~3000 triángulos.
+Pruebas: `codex_test.dart` (cada especie arma cuerpo y malla, camina y
+corre sin romperse; alas; saltos; rara) y `rules_test.dart`.
+
+### 16.5 Huevos y crías (`loop_criaturas.md` §7.4)
+
+- **Nidos**: cada celda de aparición (§5.1) con un sitio del atlas cerca
+  (santuario, nido, árbol gigante, ruinas, < 600 u) puede tener un nido
+  en el suelo (1 de cada 3 ciclos de 20 min), con **un huevo** de una
+  especie de esa familia y hábitat (determinista por semilla, celda y
+  ciclo). Se ve como un nido de ramitas con el huevo del color de la
+  especie (pintas de sus marcas): instanciado, 2 draws en total.
+- **Tomarlo**: E sobre el nido. El huevo va al inventario como
+  `huevo_criatura` con su especie y semilla (no se apila con otro: cada
+  uno es único; en el inventario de hoy, un objeto por especie con la
+  lista de semillas).
+- **Incubar**: E con el huevo sobre un **nido incubador** de tu base (o
+  a < 3 u de una fogata). Eclosiona tras **15 min de juego** (sigue
+  contando lejos; en coop, en el anfitrión). Se guarda en
+  `creatures/huevos.json`.
+- **La cría**: sale del huevo con un saltito y un aviso. Entra al grupo
+  con **confianza 100**, nivel 1 y **tamaño de cría** (40 % del mínimo
+  de su especie, con la cabeza y los ojos un poco más grandes). Crece
+  sola: **cría → joven** a los 30 min de juego con ella y **joven →
+  adulta** a las 90 (se agranda despacio, sin saltos). La variante rara
+  sale 1 de cada 64 (más que en la salvaje, 1 de 256). Del huevo nace la
+  primera especie de su línea (la cría de la familia, por ejemplo
+  Copito → Lobo de ventisca) y, al ser adulta, pasa a la siguiente
+  etapa del Códice si la tiene: el Códice la marca vinculada en las dos.
+- Una cría no se monta hasta que es adulta.
+
+### 16.6 Presupuesto
+
+Sin cambios: ≤ 30 draws de criaturas (§10.2.1), las especies nuevas
+caben en el mismo tope (cada una sigue costando 1). Los genes nuevos
+agregan ≤ 1500 triángulos al cuerpo detallado y ≤ 200 al reducido. Los
+nidos: 2 draws instanciados. Lógica: las alas suman 4 marcos por
+cuerpo, nada por cuadro sin alas.
+
+### 16.7 Pendiente (Borrador)
+
+- Monturas que vuelan sin ser aves (caballo alado, grifo, león alado,
+  serpiente emplumada): hoy se montan por tierra.
+- Las aves salvajes #005–#011.
+- Insectos de seis y ocho patas (hoy escarabajos y arañas tienen
+  cuatro).
+- Padres: criar de dos compañeras (hoy solo huevos salvajes).

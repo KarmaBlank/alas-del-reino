@@ -1,17 +1,47 @@
 import 'package:vector_math/vector_math.dart';
 
 import '../../flight/domain/flight_world.dart';
+import '../../planet/domain/biome.dart';
+import '../../villages/domain/culture.dart';
+import '../../world/data/planet_flight_world.dart';
 import '../domain/body/verlet_chain.dart';
 import '../domain/creature_family.dart';
 import '../domain/creature_world.dart';
 
 /// Adaptador (`criaturas.md` §4.7): responde a las criaturas con las
-/// mismas preguntas que ya hace el vuelo (`FlightWorld`). Cuando la fase 4
-/// traiga regiones y biomas, [habitatAt] los usa; hoy decide por altura.
+/// mismas preguntas que ya hace el vuelo (`FlightWorld`). En el planeta,
+/// [habitatAt] sale del bioma y [cultureAt] de la cultura del continente
+/// (§16.1–§16.2); si no, decide por altura.
 class FlightCreatureWorld implements CreatureWorld {
   FlightCreatureWorld(this.world);
 
   final FlightWorld world;
+
+  /// Bioma y cultura ya preguntados, por punto (las ranuras de aparición
+  /// caen siempre en los mismos puntos dentro de un ciclo).
+  final Map<int, (Biome, CultureId)> _cache = {};
+
+  (Biome, CultureId)? _region(Vector3 d) {
+    final w = world;
+    if (w is! PlanetFlightWorld) return null;
+    final key = Object.hash(
+      (d.x * 4096).round(),
+      (d.y * 4096).round(),
+      (d.z * 4096).round(),
+    );
+    final hit = _cache[key];
+    if (hit != null) return hit;
+    if (_cache.length > 6000) _cache.clear();
+    final s = w.sampler;
+    final biome = s.sample(d.x, d.y, d.z).biome;
+    final c = s.plates.continentAt(d.x, d.y, d.z);
+    final r = (biome, Culture.forContinent(c, s.config.seed));
+    _cache[key] = r;
+    return r;
+  }
+
+  /// La cultura del continente en [p] (null fuera del planeta).
+  CultureId? cultureAt(Vector3 p) => _region(p.normalized())?.$2;
 
   /// Hondura máxima del mar con arrecife (u) y de una bahía.
   static const reefDepth = 25.0;
@@ -67,7 +97,18 @@ class FlightCreatureWorld implements CreatureWorld {
     }
     final h = floor - sea;
     if (h > peaksAbove) return Habitat.peaks;
-    if (h > 1.5) return Habitat.forest;
-    return null;
+    if (h <= 1.5) return null;
+    final region = _region(d);
+    if (region == null) return Habitat.forest;
+    return switch (region.$1) {
+      Biome.forest => Habitat.forest,
+      Biome.meadow => Habitat.meadow,
+      Biome.dryGrass || Biome.plateau => Habitat.dryland,
+      Biome.coldForest || Biome.tundra || Biome.snow => Habitat.frost,
+      Biome.swamp => Habitat.wetland,
+      Biome.hills || Biome.rock || Biome.cliffs => Habitat.rocky,
+      // Playa y orillas de lago: humedal.
+      _ => Habitat.wetland,
+    };
   }
 }
