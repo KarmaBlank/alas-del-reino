@@ -28,6 +28,41 @@ class LandmarkMesh {
   final Float32List obstacles;
 
   static const arch = 0, waterfall = 1, lake = 2;
+
+  /// Junta varias mallas del mismo material en una sola (un solo draw por
+  /// pase, `presupuesto_fps`: «lo fijo, fusionado»). Sin cápsulas.
+  static LandmarkMesh merge(int kind, List<LandmarkMesh> parts) {
+    var verts = 0, idx = 0;
+    for (final m in parts) {
+      verts += m.positions.length ~/ 3;
+      idx += m.indices.length;
+    }
+    final pos = Float32List(verts * 3), nor = Float32List(verts * 3);
+    final col = Float32List(verts * 4), uv = Float32List(verts * 2);
+    final ind = Uint32List(idx);
+    var v = 0, i = 0;
+    for (final m in parts) {
+      final n = m.positions.length ~/ 3;
+      pos.setRange(v * 3, (v + n) * 3, m.positions);
+      nor.setRange(v * 3, (v + n) * 3, m.normals);
+      col.setRange(v * 4, (v + n) * 4, m.colors);
+      uv.setRange(v * 2, (v + n) * 2, m.uvs);
+      for (var k = 0; k < m.indices.length; k++) {
+        ind[i + k] = m.indices[k] + v;
+      }
+      v += n;
+      i += m.indices.length;
+    }
+    return LandmarkMesh(
+      kind: kind,
+      positions: pos,
+      normals: nor,
+      colors: col,
+      uvs: uv,
+      indices: ind,
+      obstacles: Float32List(0),
+    );
+  }
 }
 
 /// Arma las mallas de los puntos de interés que no son terreno

@@ -275,6 +275,32 @@ void main() {
     }
   });
 
+  test('mallas fusionadas: una por material, índices corridos', () {
+    final sampler = TerrainSampler(config.withAtlas(atlas));
+    final builder = LandmarkMeshBuilder(sampler);
+    final arches = [
+      for (final l in atlas.landmarks
+          .where((l) => l.kind == LandmarkKind.arch)
+          .take(3))
+        builder.build(l).single,
+    ];
+    final m = LandmarkMesh.merge(LandmarkMesh.arch, arches);
+    var verts = 0, idx = 0;
+    for (final a in arches) {
+      verts += a.positions.length ~/ 3;
+      idx += a.indices.length;
+    }
+    expect(m.positions.length, verts * 3);
+    expect(m.colors.length, verts * 4);
+    expect(m.uvs.length, verts * 2);
+    expect(m.indices.length, idx);
+    expect(m.indices.reduce(math.max), verts - 1);
+    // La segunda pieza apunta a sus propios vértices, corridos.
+    final n0 = arches[0].positions.length ~/ 3;
+    expect(m.indices[arches[0].indices.length], arches[1].indices[0] + n0);
+    expect(m.positions[n0 * 3], arches[1].positions[0]);
+  });
+
   test('nada queda liso como mesa: relieve mínimo en ventanas de 100 u', () {
     final sampler = TerrainSampler(config.withAtlas(atlas));
     final r = config.radius;

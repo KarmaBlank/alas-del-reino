@@ -315,6 +315,12 @@ Dos clases:
   altura el horizonte queda a ~2700 u, más ~1400 u por la altura del
   arco), así que entran y salen sin verse. Cumple «nada aparece de golpe»
   sin fundido.
+- **Fusionadas por material** (presupuesto de FPS del 2026-12-05: ≤ 15
+  draws en escena, ≤ 10 en sombra, ≤ 5 en reflejo): todo lo cargado se
+  junta en a lo sumo 4 mallas (arcos a < 1500 u con sombra, arcos lejanos
+  sin sombra, cascadas, lagos), es decir ≤ 4 draws por pase y 1 de
+  sombra. Solo se rehace la fusionada del tipo que cambió, cada 0,5 s
+  como mucho.
 - **Choques**: cada arco aporta 8–14 cápsulas a `SceneryObstacles`
   cuando está a < 500 u del jugador (no cambia `FlightWorld`).
 - **Niebla de la cascada**: 6–10 discos suaves que se abren y suben
