@@ -15,19 +15,27 @@ principal: cada vez que una sesión termina algo, se actualiza aquí.
 - El dueño prueba cuando algo está listo y manda sus notas a la sesión
   principal. Ella las reparte.
 
-## En curso (desde 2026-12-06)
+## En curso (noche del 2026-12-06, el dueño durmiendo: «sigue con todo lo que queda»)
 
-| Fase | Qué es | Spec | Sesión | Estado |
-|---|---|---|---|---|
-| 6–7 | Combate por fases en zona, arco y espada, nocturnas, y su coop | `combate.md` | Fase 5 (criaturas) | Lista para probar (bfd6a74) |
-| 8 | Caza, pesca, buceo y cocina | `pesca_y_cocina.md` | Fase 3 (recursos) | Lista para probar (d51f37f, en bfd6a74/6b406d4) |
-| 9 | Bases, construcción, establo, viaje rápido | `construccion.md` | Fase 2 (escenografía) | Lista para probar (6b406d4) |
-| 11 | Aldeas, entrenadores, liga y legendarios | `aldeas_y_liga.md` | Fase 4 (mundo) | Lista para probar (adcdfc4, 149feeb, 0ea9a6f) |
-| — | GPU de la acuarela y las nubes en Alta | `pulido_visual.md`, `clouds.md` | principal | Papel más barato (c2c24dd); nubes sin tocar |
-| — | Medir en Media con la PC libre | — | principal | Esperando que el dueño avise |
+| Tema | Spec | Sesión | Estado |
+|---|---|---|---|
+| Árboles más cerca de la referencia, pinos nuevos, bosques frondosos, LOD sin popping | `scenery_v2.md` | Fase 2 (escenografía) | En curso |
+| Animación de criaturas al nivel del ave; colosales (gigantes) a la vista del inicio | `criaturas.md`, `mundo_vivo.md` §18.1 | Fase 5 (criaturas) | En curso |
+| Mapa de costo y corredores para colosales; revisión y pulido de la construcción | `mundo_vivo.md` §18.1, `construccion.md` | Fase 4 (mundo) | En curso |
+| Más fauna salvaje (manadas, bandadas, peces, luciérnagas) | `pesca_y_cocina.md` | Fase 3 (recursos) | En curso |
+| Estudio de UI y sistema de diseño (como Ecos del Tiempo) | `docs/design/`, `ui.md` | UI y diseño | En curso |
+| Publicar versiones, compilar, medir, tablero | — | principal | v0.2.0 publicándose |
+| Medir en Media con la PC libre | — | principal | Pendiente |
 
-Ya hechas y probadas por el dueño: fases 2, 3, 4 y 5, plumas, santuarios y
-carreras en santuarios (ver abajo).
+### Hecho hoy (2026-12-06), en v0.2.0
+
+Guía «Primeros pasos» + F1 controles (d046040) · árboles lejanos sin
+puntitos (e34e354) · caminar con peso (e60f9f1) · E con objetivo único y
+brillo (ed0961e) · avisos de botín (98c8665) · antorcha desde la barra,
+derecha y con luz real (a720ed1, e808436, cfe06c7) · montar criaturas
+sentado, rueda de compañeras, criaturas detalladas (f90a342) · farallones
+en el mar (29044d8) · guardianes de santuario (f17451c) · medición en
+Alta con luces: p95 17,7 ms, 1 % low 49 FPS (`docs/perf/2026-12-06-alta-luces.md`).
 
 ## Urgente: 60 FPS (2026-12-05)
 
