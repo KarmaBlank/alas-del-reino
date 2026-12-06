@@ -48,8 +48,8 @@ typedef RaceHud = ({
   String? best,
 });
 
-/// Carreras aéreas (`coop_loop.md` §3, fase 1): C arma una carrera donde
-/// estás. En una sala corren todos: el anfitrión da la largada con la
+/// Carreras aéreas (`coop_loop.md` §3, §3.1): C arma la carrera del
+/// santuario despierto donde estás (su circuito sale de su semilla). En una sala corren todos: el anfitrión da la largada con la
 /// hora y cada uno mide su tiempo; al pasar un aro se avisa y al terminar
 /// se manda el tiempo para el podio.
 class RaceController {
@@ -66,6 +66,14 @@ class RaceController {
           mesh: Mesh(SphereGeometry(radius: 1.8, segments: 28, rings: 16), m)));
     });
   }
+
+  /// Dónde se puede largar una carrera (`coop_loop.md` §3.1): el
+  /// santuario despierto en el que estás. null: aquí no hay carrera.
+  /// Lo pone `LoopController`.
+  ({vm.Vector3 at, vm.Vector3 forward})? Function()? startPoint;
+
+  /// Se pidió una carrera lejos de un santuario despierto.
+  void Function()? onNoStart;
 
   /// Material de la burbuja del escudo (`shield.fmat`).
   PreprocessedMaterial? _shieldMat;
@@ -194,19 +202,33 @@ class RaceController {
 
   // ── Empezar ───────────────────────────────────────────────────────
 
-  /// C: arma una carrera aquí (o la abandona si ya hay una). [clean]
-  /// (Mayús+C): carrera limpia, sin plumas de poder.
-  /// N: una carrera nueva aquí, otro circuito (también desde el podio).
+  /// C: arma la carrera del santuario (o la abandona si ya hay una).
+  /// [clean] (Mayús+C): carrera limpia, sin plumas de poder.
+  /// N: desde el podio, la carrera del santuario donde estás ahora.
   void newRace({bool clean = false}) {
     final finished = _over;
     if (active && !finished) return;
+    final from = _startHere();
+    if (from == null) return;
     final s = coop.session;
     if (s != null && !s.isHost) {
-      s.sendGame({'k': 'pide', 'limpia': clean, 'revancha': false});
+      s.sendGame({'k': 'pide', 'limpia': clean, 'revancha': false, ..._wire(from)});
       return;
     }
-    _start(clean: clean, rematch: false);
+    _start(clean: clean, rematch: false, from: from);
   }
+
+  /// La salida del santuario donde estás, o avisa que aquí no hay.
+  ({vm.Vector3 at, vm.Vector3 forward})? _startHere() {
+    final from = startPoint?.call();
+    if (from == null) onNoStart?.call();
+    return from;
+  }
+
+  static Map<String, Object?> _wire(({vm.Vector3 at, vm.Vector3 forward}) f) => {
+        'pos': [f.at.x, f.at.y, f.at.z],
+        'fr': [f.forward.x, f.forward.y, f.forward.z],
+      };
 
   /// En el podio, C es la revancha en el mismo circuito.
   void toggle({bool clean = false}) {
@@ -216,27 +238,37 @@ class RaceController {
       return;
     }
     final rematch = finished && _last != null;
+    final from = rematch ? null : _startHere();
+    if (!rematch && from == null) return;
     final s = coop.session;
     if (s != null && !s.isHost) {
       // El invitado se la pide al anfitrión, que da la largada a todos.
-      s.sendGame({'k': 'pide', 'limpia': clean, 'revancha': rematch});
+      s.sendGame({
+        'k': 'pide',
+        'limpia': clean,
+        'revancha': rematch,
+        if (from != null) ..._wire(from),
+      });
       return;
     }
-    _start(clean: clean, rematch: rematch);
+    _start(clean: clean, rematch: rematch, from: from);
   }
 
-  void _start({required bool clean, required bool rematch}) {
+  void _start({
+    required bool clean,
+    required bool rematch,
+    ({vm.Vector3 at, vm.Vector3 forward})? from,
+  }) {
     final last = _last;
     late final vm.Vector3 at, forward;
     late final bool powers;
     if (rematch && last != null) {
       (at, forward, powers) = (last.at, last.forward, last.powers);
+    } else if (from != null) {
+      // El circuito del santuario: siempre el mismo para todos.
+      (at, forward, powers) = (from.at, from.forward, !clean);
     } else {
-      final body = game.localState.active;
-      final heading = game.cameraHeading;
-      forward = heading.length2 > 0.5 ? heading : body.forward;
-      at = body.position.clone();
-      powers = !clean;
+      return;
     }
     coop.session?.sendGame({
       'k': 'carrera',
@@ -316,9 +348,11 @@ class RaceController {
       case 'pide':
         final finished = _over;
         if (s != null && s.isHost && (!active || finished)) {
+          final pos = _vec(d['pos']), fr = _vec(d['fr']);
           _start(
               clean: d['limpia'] == true,
-              rematch: d['revancha'] == true && _last != null);
+              rematch: d['revancha'] == true && _last != null,
+              from: pos == null || fr == null ? null : (at: pos, forward: fr));
         }
       case 'carrera':
         final pos = _vec(d['pos']), fr = _vec(d['fr']);

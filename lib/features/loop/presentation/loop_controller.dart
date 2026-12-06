@@ -6,6 +6,7 @@ import 'package:flutter_scene/scene.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
 import '../../coop/presentation/coop_controller.dart';
+import '../../race/presentation/race_controller.dart';
 import '../../world/presentation/world_game.dart';
 import '../data/progress_store.dart';
 import '../domain/feather_field.dart';
@@ -18,11 +19,16 @@ typedef LoopHud = ({String line, String? detail, bool levelUp});
 /// Plumas de luz, nivel de vuelo, estela y santuarios dormidos
 /// (`coop_loop.md` §2, §4, §5). Se engancha al juego como las carreras.
 class LoopController {
-  LoopController(this.game, this.coop, {ProgressStore? store})
+  LoopController(this.game, this.coop, {this.race, ProgressStore? store})
       : _store = store ?? ProgressStore() {
     game
       ..onLoopFrame = _frame
       ..loopTags = _tags;
+    // Las carreras salen de los santuarios despiertos (`coop_loop.md` §3.1).
+    race
+      ?..startPoint = _raceStart
+      ..onNoStart = () => _say('Las carreras salen de los santuarios',
+          detail: 'Despierta uno (sus 3 faroles) y vuelve a él con C');
     // Las carreras ya escuchan los eventos de la sala: se encadena.
     final previous = coop.onGame;
     coop.onGame = (from, data) {
@@ -41,6 +47,10 @@ class LoopController {
 
   final WorldGame game;
   final CoopController coop;
+  final RaceController? race;
+
+  /// Hasta dónde del santuario se puede largar su carrera.
+  static const raceReach = 120.0;
   final ProgressStore _store;
 
   /// Contador de plumas y avisos (null: escondido).
@@ -101,6 +111,9 @@ class LoopController {
   static const _trailPoints = 16;
 
   void dispose() {
+    race
+      ?..startPoint = null
+      ..onNoStart = null;
     game
       ..onLoopFrame = null
       ..loopTags = null
@@ -430,6 +443,28 @@ class LoopController {
         levelUp: true);
   }
 
+  /// La salida del santuario despierto más cercano (a menos de
+  /// [raceReach]): 14 u sobre el pedestal, mirando hacia un rumbo que
+  /// sale de su semilla. Todos los jugadores arman el mismo circuito.
+  ({vm.Vector3 at, vm.Vector3 forward})? _raceStart() {
+    final pos = game.localState.active.position;
+    for (final v in _shrineViews.values) {
+      final s = v.shrine;
+      if (!_progress.shrines.contains(s.id)) continue;
+      if (s.position.distanceTo(pos) > raceReach) continue;
+      final up = s.position.normalized();
+      final ref = up.x.abs() < 0.9 ? vm.Vector3(1, 0, 0) : vm.Vector3(0, 0, 1);
+      final a = up.cross(ref)..normalize();
+      final b = up.cross(a)..normalize();
+      final angle = ((s.id * 0.6180339887) % 1.0) * 2 * math.pi;
+      return (
+        at: s.position + up * 14,
+        forward: a * math.cos(angle) + b * math.sin(angle),
+      );
+    }
+    return null;
+  }
+
   // ── Marcas en pantalla ─────────────────────────────────────────────
 
   List<NameTag> _tags() {
@@ -450,8 +485,8 @@ class LoopController {
       final up = s.position.normalized();
       final String name;
       if (awake) {
-        name = best < 80
-            ? 'Santuario despierto · C: carrera'
+        name = best < raceReach
+            ? 'Santuario despierto · C: su carrera'
             : 'Santuario despierto · ${best.round()} u';
       } else if (best < 80) {
         final rules = _rulesOf(s);

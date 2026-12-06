@@ -175,6 +175,24 @@ Una sesión típica (20–40 min, 2–4 jugadores):
   **quien lo recibe**, en su propia física: así el ping no produce saltos
   raros.
 
+### 3.1 Dónde se corre (implementado 2026-12-05)
+
+El dueño pidió que la carrera sea un minijuego del mundo y no algo que
+se lanza en cualquier parte. Por eso:
+
+- Ya no hay C libre. C (o View) solo arma una carrera a menos de
+  **120 u de un santuario despierto**. Lejos de uno, sale el aviso «Las
+  carreras salen de los santuarios».
+- Cada santuario tiene **su circuito**. La salida queda 14 u sobre el
+  pedestal y el rumbo sale de su id (razón áurea). Así es siempre el
+  mismo circuito, igual para todos, y el mejor tiempo sirve para la
+  revancha.
+- El invitado manda su salida junto con el pedido `pide`, y el anfitrión
+  da la largada a todos desde ahí.
+- Después vienen las **pistas de carreras** (punto de interés,
+  `worldgen.md`) y el **altar de carreras** de la base
+  (`loop_criaturas.md` §12.1).
+
 ## 4. Santuarios dormidos (lo cooperativo)
 
 Uno por región (cada ~1,5 km), en un lugar destacado. Para despertarlo

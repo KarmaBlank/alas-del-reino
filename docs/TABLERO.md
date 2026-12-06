@@ -37,7 +37,8 @@ nuevas · 13. Música.
 
 ## Pendientes conocidos
 
-- La carrera de un santuario despierto usa el circuito C de siempre,
-  alrededor del jugador; todavía no tiene un circuito propio del santuario.
+- Las carreras ya salen de los santuarios despiertos, cada uno con su
+  circuito. Faltan las pistas de carreras (fase 4) y el altar de la base
+  (fase 12).
 - En coop, la estela del ave solo la ve quien la lleva; falta mandarla a
   los demás.

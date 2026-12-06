@@ -132,7 +132,7 @@ class RaceHudView extends StatelessWidget {
                                 fontSize: 13, color: Color(0xFF9FF0FF))),
                       ),
                     const SizedBox(height: 6),
-                    const Text('C: revancha aquí · N: carrera nueva',
+                    const Text('C: revancha · N: otra vez desde el santuario',
                         style: TextStyle(fontSize: 11, color: Colors.white54)),
                   ],
                 ),

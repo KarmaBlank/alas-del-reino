@@ -55,7 +55,7 @@ class _WorldPageState extends State<WorldPage> {
   /// Carreras aéreas (`coop_loop.md` §3): C arma una.
   late final RaceController _race = RaceController(_game, _coop);
   // Después de las carreras: encadena su escucha de eventos de la sala.
-  late final LoopController _loop = LoopController(_game, _coop);
+  late final LoopController _loop = LoopController(_game, _coop, race: _race);
   final FocusNode _focus = FocusNode();
 
   /// El control (Xbox, PlayStation…), junto con el teclado.
@@ -577,12 +577,12 @@ class _FlightHud extends StatelessWidget {
                   ? 'W/S subir·bajar · A/D girar · Espacio aletear\n'
                       'Shift impulso · E bajarte (también en el aire)\n'
                       'Clic: mirar con el mouse · rueda: zoom / 1ª persona · Esc: soltar\n'
-                      'T adelantar 1 hora · G hierba nueva/vieja · Tab ver el planeta · R reaparecer · B otra ave · C carrera · N nueva\nControl: stick izq. volar · der. cámara · A aletear · B/RT impulso · X montar · Y poder · LB aletazo · View carrera · RB nueva · Start menú'
+                      'T adelantar 1 hora · G hierba nueva/vieja · Tab ver el planeta · R reaparecer · B otra ave · C carrera (en un santuario despierto)\nControl: stick izq. volar · der. cámara · A aletear · B/RT impulso · X montar · Y poder · LB aletazo · View carrera · RB nueva · Start menú'
                   : 'WASD caminar (hacia donde mira la cámara) · Shift correr · Espacio saltar\n'
                       'Cayendo: W picada · S abrirse y frenar\n'
                       'E montar (junto al ave) o llamarla (te atrapa en el aire)\n'
                       'Clic: mirar con el mouse · rueda: zoom / 1ª persona · Esc: soltar\n'
-                      'T adelantar 1 hora · G hierba nueva/vieja · Tab ver el planeta · R reaparecer · B otra ave · C carrera · N nueva · L voxels\nControl: stick izq. volar · der. cámara · A aletear · B/RT impulso · X montar · Y poder · LB aletazo · View carrera · RB nueva · Start menú',
+                      'T adelantar 1 hora · G hierba nueva/vieja · Tab ver el planeta · R reaparecer · B otra ave · C carrera (en un santuario despierto) · L voxels\nControl: stick izq. volar · der. cámara · A aletear · B/RT impulso · X montar · Y poder · LB aletazo · View carrera · RB nueva · Start menú',
               style: small?.copyWith(color: Colors.white60, height: 1.4),
             ),
           ],
