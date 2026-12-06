@@ -1,3 +1,4 @@
+import 'dart:isolate';
 import 'dart:math' as math;
 
 import 'package:alas_del_reino/features/planet/data/landmark_mesh_builder.dart';
@@ -273,6 +274,42 @@ void main() {
       expect(h, lessThanOrEqualTo(last + 0.5));
       last = h;
     }
+  });
+
+  test('copiar la config con atlas a un isolate cuesta < 0,2 ms', () async {
+    final full = config.withAtlas(atlas);
+    // Lo que paga el hilo principal en cada Isolate.run es copiar lo
+    // capturado: send() copia el mensaje en el acto.
+    final port = ReceivePort();
+    var best = double.infinity;
+    for (var i = 0; i < 20; i++) {
+      final sw = Stopwatch()..start();
+      port.sendPort.send(full);
+      best = math.min(best, sw.elapsedMicroseconds.toDouble());
+    }
+    port.close();
+    // ignore: avoid_print
+    print('copiar config con atlas: $best µs, '
+        '${atlas.encode().lengthInBytes ~/ 1024} KB');
+    expect(best, lessThan(200));
+
+    // Y el atlas copiado da el mismo terreno que el original.
+    final probe = [
+      for (final l in atlas.landmarks.take(60)) l.direction,
+    ];
+    double sum(PlanetConfig c, List<Vector3> ds) {
+      final sampler = TerrainSampler(c);
+      var t = 0.0;
+      for (final d in ds) {
+        t += sampler.elevation(d.x, d.y, d.z) +
+            (c.atlas!.lakeLevel(d.x, d.y, d.z) ?? 0) +
+            c.atlas!.landmarksNear(d, 2000).length;
+      }
+      return t;
+    }
+
+    final there = await Isolate.run(() => sum(full, probe));
+    expect(there, sum(full, probe));
   });
 
   test('mallas fusionadas: una por material, índices corridos', () {

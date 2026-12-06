@@ -142,32 +142,52 @@ class Site {
 ///
 /// Función pura de la semilla y de [version]: no tiene estado que guardar.
 /// Lo arma `AtlasBuilder` al cargar y viaja dentro de `PlanetConfig`.
+///
+/// **Barato de copiar entre isolates** (`worldgen.md` §13.4): sus campos son
+/// solo arreglos planos (los números de [encode], dónde empieza cada
+/// registro y el índice de celdas). Los objetos [Landmark] y [Site] y las
+/// rejillas de búsqueda se arman a pedido en cada isolate y se guardan
+/// fuera del objeto (en un caché estático), así que `Isolate.run` copia
+/// unos cientos de KB con memcpy en vez de miles de objetos.
 class WorldAtlas {
   WorldAtlas({
     required this.seed,
     required this.radius,
-    required this.landmarks,
-    required this.sites,
+    required List<Landmark> landmarks,
+    required List<Site> sites,
     required this.continents,
-  }) {
+  }) : _data = _encode(landmarks, sites) {
     for (var i = 0; i < landmarks.length; i++) {
       landmarks[i].id = i;
     }
     for (var i = 0; i < sites.length; i++) {
       sites[i].id = i;
     }
-    _shapeCells = _index(
+    _offsets = _scan(_data);
+    _landmarkCount = _data[1].toInt();
+    // Este isolate ya tiene los objetos: no hace falta rearmarlos.
+    final live = _Live(_landmarkCount, _offsets.length - _landmarkCount)
+      ..landmarks.setAll(0, landmarks)
+      ..sites.setAll(0, sites);
+    _remember(live);
+    final (start, ids) = _index(
       [for (final l in landmarks) if (l.shapesTerrain) l],
-      (l) => _reach(l),
+      _reach,
     );
-    _allHash = SpatialHash(radius);
-    for (final l in landmarks) {
-      _allHash.add(l.id, l.x, l.y, l.z);
-    }
-    _siteHash = SpatialHash(radius);
-    for (final st in sites) {
-      _siteHash.add(st.id, st.x, st.y, st.z);
-    }
+    _cellStart = start;
+    _cellIds = ids;
+  }
+
+  WorldAtlas._decoded(this.seed, this.radius, this.continents, this._data) {
+    _offsets = _scan(_data);
+    _landmarkCount = _data[1].toInt();
+    final ls = [for (var i = 0; i < _landmarkCount; i++) landmark(i)];
+    final (start, ids) = _index(
+      [for (final l in ls) if (l.shapesTerrain) l],
+      _reach,
+    );
+    _cellStart = start;
+    _cellIds = ids;
   }
 
   /// Sube cuando cambia el algoritmo: entra en el saludo del coop.
@@ -179,12 +199,75 @@ class WorldAtlas {
 
   final int seed;
   final double radius;
-  final List<Landmark> landmarks;
-  final List<Site> sites;
   final Continents continents;
 
-  late final List<Int32List?> _shapeCells;
-  late final SpatialHash _allHash, _siteHash;
+  /// Todo el atlas en números (ver [encode]).
+  final Float64List _data;
+
+  /// Dónde empieza en [_data] cada punto de interés y luego cada sitio.
+  late final Int32List _offsets;
+  late final int _landmarkCount;
+
+  /// Puntos de interés que cambian el terreno, por celda (CSR: los de la
+  /// celda c son `_cellIds[_cellStart[c] .. _cellStart[c + 1]]`).
+  late final Int32List _cellStart, _cellIds;
+
+  int get landmarkCount => _landmarkCount;
+  int get siteCount => _offsets.length - _landmarkCount;
+
+  /// Todos los puntos de interés (se arman en este isolate la primera vez).
+  List<Landmark> get landmarks {
+    final live = _live;
+    for (var i = 0; i < _landmarkCount; i++) {
+      if (live.landmarks[i] == null) landmark(i);
+    }
+    return live.landmarks.cast<Landmark>();
+  }
+
+  /// Todos los sitios reservados.
+  List<Site> get sites {
+    final live = _live;
+    for (var i = 0; i < siteCount; i++) {
+      if (live.sites[i] == null) site(i);
+    }
+    return live.sites.cast<Site>();
+  }
+
+  // ---------------------------------------------------------------------
+  // Objetos por isolate, fuera del atlas (no viajan al copiarlo).
+
+  static WorldAtlas? _lastAtlas;
+  static _Live? _lastLive;
+  static final _lives = Expando<_Live>('atlas');
+
+  _Live get _live {
+    if (identical(_lastAtlas, this)) return _lastLive!;
+    final live = _lives[this] ??=
+        _Live(_landmarkCount, _offsets.length - _landmarkCount);
+    _lastAtlas = this;
+    _lastLive = live;
+    return live;
+  }
+
+  /// Rejillas de búsqueda (se arman de los números, sin objetos).
+  SpatialHash get _allHash => _live.all ??= _hash(0, _landmarkCount);
+  SpatialHash get _siteHash =>
+      _live.site ??= _hash(_landmarkCount, _offsets.length);
+
+  SpatialHash _hash(int from, int to) {
+    final h = SpatialHash(radius);
+    for (var i = from; i < to; i++) {
+      final k = _offsets[i];
+      h.add(i - from, _data[k + 1], _data[k + 2], _data[k + 3]);
+    }
+    return h;
+  }
+
+  void _remember(_Live live) {
+    _lives[this] = live;
+    _lastAtlas = this;
+    _lastLive = live;
+  }
 
   // ---------------------------------------------------------------------
   // Consultas (API de §14).
@@ -194,8 +277,15 @@ class WorldAtlas {
     return continents.continentAt(n.x, n.y, n.z);
   }
 
-  Landmark landmark(int id) => landmarks[id];
-  Site site(int id) => sites[id];
+  Landmark landmark(int id) {
+    final live = _live;
+    return live.landmarks[id] ??= _readLandmark(id);
+  }
+
+  Site site(int id) {
+    final live = _live;
+    return live.sites[id] ??= _readSite(id);
+  }
 
   /// Puntos de interés cuyo centro está a ≤ [range] u de [dir], del más
   /// cercano al más lejano.
@@ -204,7 +294,7 @@ class WorldAtlas {
     final n = dir.normalized();
     final found = <(double, Landmark)>[];
     _allHash.visit(n.x, n.y, n.z, range, (i) {
-      final l = landmarks[i];
+      final l = landmark(i);
       if (kinds != null && !kinds.contains(l.kind)) return;
       final d = _dist(n.x, n.y, n.z, l.x, l.y, l.z);
       if (d <= range) found.add((d, l));
@@ -218,7 +308,7 @@ class WorldAtlas {
     final n = dir.normalized();
     final found = <(double, Site)>[];
     _siteHash.visit(n.x, n.y, n.z, range, (i) {
-      final s = sites[i];
+      final s = site(i);
       if (kinds != null && !kinds.contains(s.kind)) return;
       final d = _dist(n.x, n.y, n.z, s.x, s.y, s.z);
       if (d <= range) found.add((d, s));
@@ -242,10 +332,13 @@ class WorldAtlas {
   /// Nivel (altura sobre el mar) del lago de montaña en esa dirección, si
   /// la dirección cae dentro de su disco de agua; si no, null.
   double? lakeLevel(double x, double y, double z) {
-    final list = _shapeCells[cellOf(x, y, z)];
-    if (list == null) return null;
-    for (final i in list) {
-      final l = landmarks[i];
+    final c = cellOf(x, y, z);
+    final end = _cellStart[c + 1];
+    if (_cellStart[c] == end) return null;
+    final ls = _live.landmarks;
+    for (var k = _cellStart[c]; k < end; k++) {
+      final i = _cellIds[k];
+      final l = ls[i] ?? landmark(i);
       if (l.kind != LandmarkKind.mountainLake) continue;
       if (_dist(x, y, z, l.x, l.y, l.z) < l.radius) return l.a;
     }
@@ -255,11 +348,14 @@ class WorldAtlas {
   /// Cuánto apagar el relieve chico en (x, y, z), de 0 a 1: el fondo y el
   /// borde de un lago, la canaleta de una cascada, el fondo de un cañón.
   double calm(double x, double y, double z) {
-    final list = _shapeCells[cellOf(x, y, z)];
-    if (list == null) return 0;
+    final c = cellOf(x, y, z);
+    final end = _cellStart[c + 1];
+    if (_cellStart[c] == end) return 0;
+    final ls = _live.landmarks;
     var calm = 0.0;
-    for (final i in list) {
-      final l = landmarks[i];
+    for (var k = _cellStart[c]; k < end; k++) {
+      final i = _cellIds[k];
+      final l = ls[i] ?? landmark(i);
       switch (l.kind) {
         case LandmarkKind.mountainLake:
           final dist = _dist(x, y, z, l.x, l.y, l.z);
@@ -293,10 +389,13 @@ class WorldAtlas {
   /// Aplica los modificadores de forma a la altura del suelo [h] en
   /// (x, y, z) (unitaria) y devuelve la altura nueva.
   double shape(double x, double y, double z, double h) {
-    final list = _shapeCells[cellOf(x, y, z)];
-    if (list == null) return h;
-    for (final i in list) {
-      final l = landmarks[i];
+    final c = cellOf(x, y, z);
+    final end = _cellStart[c + 1];
+    if (_cellStart[c] == end) return h;
+    final ls = _live.landmarks;
+    for (var k = _cellStart[c]; k < end; k++) {
+      final i = _cellIds[k];
+      final l = ls[i] ?? landmark(i);
       final dist = _dist(x, y, z, l.x, l.y, l.z);
       switch (l.kind) {
         case LandmarkKind.spire:
@@ -569,19 +668,33 @@ class WorldAtlas {
     return _cellsAround(l.x, l.y, l.z, reach).toSet();
   }
 
-  List<Int32List?> _index(List<Landmark> list, double Function(Landmark) r) {
+  (Int32List, Int32List) _index(
+      List<Landmark> list, double Function(Landmark) r) {
     final cells = List<List<int>?>.filled(cellCount, null);
     for (final l in list) {
       for (final c in _cellsOf(l, r(l))) {
         (cells[c] ??= []).add(l.id);
       }
     }
-    return [for (final c in cells) c == null ? null : Int32List.fromList(c)];
+    final start = Int32List(cellCount + 1);
+    for (var c = 0; c < cellCount; c++) {
+      start[c + 1] = start[c] + (cells[c]?.length ?? 0);
+    }
+    final ids = Int32List(start[cellCount]);
+    for (var c = 0; c < cellCount; c++) {
+      final l = cells[c];
+      if (l != null) ids.setAll(start[c], l);
+    }
+    return (start, ids);
   }
 
+
   /// Todo el atlas en números (para comparar mundos byte a byte y para
-  /// guardarlo en caché).
-  Float64List encode() {
+  /// guardarlo en caché). Es el mismo arreglo que viaja entre isolates: no
+  /// lo modifiques.
+  Float64List encode() => _data;
+
+  static Float64List _encode(List<Landmark> landmarks, List<Site> sites) {
     final out = <double>[version.toDouble(), landmarks.length.toDouble()];
     for (final l in landmarks) {
       out.addAll([
@@ -603,46 +716,77 @@ class WorldAtlas {
     return Float64List.fromList(out);
   }
 
+  /// Dónde empieza cada registro (puntos de interés y luego sitios).
+  static Int32List _scan(Float64List data) {
+    final nl = data[1].toInt();
+    final out = <int>[];
+    var k = 2;
+    for (var n = 0; n < nl; n++) {
+      out.add(k);
+      k += 12;
+      k += data[k].toInt() + 1; // polilínea
+      k += data[k].toInt() * 5 + 1; // anclas
+    }
+    final ns = data[k++].toInt();
+    for (var n = 0; n < ns; n++) {
+      out.add(k);
+      k += 8;
+    }
+    return Int32List.fromList(out);
+  }
+
+  Landmark _readLandmark(int id) {
+    final data = _data;
+    var k = _offsets[id];
+    double next() => data[k++];
+    final kind = LandmarkKind.values[next().toInt()];
+    final x = next(), y = next(), z = next(), r = next(), top = next();
+    final cont = next().toInt();
+    final a = next(), b = next(), c = next(), d = next();
+    final parent = next().toInt();
+    final pl = next().toInt();
+    final path = Float64List.fromList(data.sublist(k, k + pl));
+    k += pl;
+    final anchors = <Anchor>[
+      for (var m = next().toInt(); m > 0; m--)
+        Anchor(AnchorKind.values[next().toInt()], next(), next(), next(),
+            next()),
+    ];
+    return Landmark(
+      kind: kind, x: x, y: y, z: z, radius: r, topHeight: top,
+      continentId: cont, a: a, b: b, c: c, d: d, path: path,
+      parent: parent, anchors: anchors,
+    )..id = id;
+  }
+
+  Site _readSite(int id) {
+    final data = _data;
+    var k = _offsets[_landmarkCount + id];
+    double next() => data[k++];
+    return Site(
+      kind: SiteKind.values[next().toInt()], x: next(), y: next(),
+      z: next(), radius: next(), flatness: next(), height: next(),
+      landmarkId: next().toInt(),
+    )..id = id;
+  }
+
   /// Lo inverso de [encode] (null si la versión no coincide).
   static WorldAtlas? decode(
       Float64List data, int seed, double radius, Continents continents) {
-    var k = 0;
-    double next() => data[k++];
-    if (data.isEmpty || next().toInt() != version) return null;
-    final ls = <Landmark>[];
-    for (var n = next().toInt(); n > 0; n--) {
-      final kind = LandmarkKind.values[next().toInt()];
-      final x = next(), y = next(), z = next(), r = next(), top = next();
-      final cont = next().toInt();
-      final a = next(), b = next(), c = next(), d = next();
-      final parent = next().toInt();
-      final pl = next().toInt();
-      final path = Float64List.fromList(data.sublist(k, k + pl));
-      k += pl;
-      final anchors = <Anchor>[
-        for (var m = next().toInt(); m > 0; m--)
-          Anchor(AnchorKind.values[next().toInt()], next(), next(), next(),
-              next()),
-      ];
-      ls.add(Landmark(
-        kind: kind, x: x, y: y, z: z, radius: r, topHeight: top,
-        continentId: cont, a: a, b: b, c: c, d: d, path: path,
-        parent: parent, anchors: anchors,
-      ));
-    }
-    final ss = <Site>[];
-    for (var n = next().toInt(); n > 0; n--) {
-      ss.add(Site(
-        kind: SiteKind.values[next().toInt()], x: next(), y: next(),
-        z: next(), radius: next(), flatness: next(), height: next(),
-        landmarkId: next().toInt(),
-      ));
-    }
-    return WorldAtlas(
-      seed: seed, radius: radius, landmarks: ls, sites: ss,
-      continents: continents,
-    );
+    if (data.length < 2 || data[0].toInt() != version) return null;
+    return WorldAtlas._decoded(seed, radius, continents, data);
   }
+}
+
+/// Los objetos de un atlas armados en un isolate (no viajan con él).
+class _Live {
+  _Live(int landmarks, int sites)
+    : landmarks = List<Landmark?>.filled(landmarks, null),
+      sites = List<Site?>.filled(sites, null);
+
+  final List<Landmark?> landmarks;
+  final List<Site?> sites;
+  SpatialHash? all, site;
 }
 
 /// Rejilla 3D de cubos de [size] u para buscar por cercanía (sin los

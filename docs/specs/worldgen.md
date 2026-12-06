@@ -340,6 +340,19 @@ Dos clases:
   cae dentro de un lago y el fondo queda bajo su nivel, `isWater` es
   verdadero y `surfaceRadius` es el nivel del lago. La física no cambia.
 
+### 13.4 El atlas viaja barato a los isolates
+
+`PlanetConfig` lleva el atlas, y cada `Isolate.run`/`compute` que captura
+la config lo copia en el hilo principal. Por eso `WorldAtlas` guarda solo
+arreglos planos: los números de `encode()` (~600 KB), dónde empieza cada
+registro y el índice de celdas en formato CSR. Copiarlo es un memcpy:
+**< 0,2 ms** (medido: 0,12 ms; antes, con miles de objetos, ~1,3 ms y
+2+ ms en el juego). Los `Landmark`, `Site` y las rejillas de búsqueda se
+arman a pedido en cada isolate (solo los que se tocan) y viven en un
+caché estático fuera del objeto, así que no viajan. Test: copiar la
+config con `SendPort.send` cuesta < 0,2 ms y el atlas copiado da el mismo
+terreno.
+
 ## 14. API de consulta (para que otras features pongan cosas encima)
 
 ```dart
