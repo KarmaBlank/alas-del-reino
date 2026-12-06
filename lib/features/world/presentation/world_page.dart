@@ -18,6 +18,8 @@ import '../../race/presentation/race_hud.dart';
 import '../../race/presentation/race_controller.dart';
 import '../../loop/presentation/loop_controller.dart';
 import '../../loop/presentation/loop_hud.dart';
+import '../../creatures/presentation/codex_view.dart';
+import '../../creatures/presentation/creature_controller.dart';
 import '../../flight/data/camera_settings_store.dart';
 import '../../flight/domain/flight_input.dart';
 import '../../flight/presentation/flight_keyboard.dart';
@@ -56,6 +58,9 @@ class _WorldPageState extends State<WorldPage> {
   late final RaceController _race = RaceController(_game, _coop);
   // Después de las carreras: encadena su escucha de eventos de la sala.
   late final LoopController _loop = LoopController(_game, _coop, race: _race);
+
+  /// Criaturas, doma y Códice (`criaturas.md`): J, H, V y X.
+  late final CreatureController _creatures = CreatureController(_game);
   final FocusNode _focus = FocusNode();
 
   /// El control (Xbox, PlayStation…), junto con el teclado.
@@ -132,6 +137,7 @@ class _WorldPageState extends State<WorldPage> {
     _bannerTimer?.cancel();
     _coop.view.removeListener(_onCoopChange);
     _loop.dispose();
+    _creatures.dispose();
     _race.dispose();
     _pad.connected.removeListener(_onPadConnected);
     _pad.dispose();
@@ -163,6 +169,7 @@ class _WorldPageState extends State<WorldPage> {
     _pad.connected.addListener(_onPadConnected);
     _race.hud; // crea el controlador de carreras (se engancha al juego)
     _loop.hud; // plumas y santuarios (`coop_loop.md` §2, §4)
+    _creatures.hud; // criaturas y Códice (`criaturas.md`)
     _start();
   }
 
@@ -196,8 +203,26 @@ class _WorldPageState extends State<WorldPage> {
   }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    // H se mantiene para vincularse (`criaturas.md` §6.3).
+    if (event.logicalKey == LogicalKeyboardKey.keyH && !_showStart) {
+      if (event is KeyDownEvent) _creatures.setBondHeld(true);
+      if (event is KeyUpEvent) _creatures.setBondHeld(false);
+      return KeyEventResult.handled;
+    }
     if (event is! KeyDownEvent || _showStart) return KeyEventResult.ignored;
     final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.keyJ) {
+      _creatures.toggleCodex();
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.keyV) {
+      _creatures.toggleCompanion();
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.keyX) {
+      _creatures.whistle();
+      return KeyEventResult.handled;
+    }
     if (key == LogicalKeyboardKey.escape) {
       _setCaptured(false);
       return KeyEventResult.handled;
@@ -415,6 +440,17 @@ class _WorldPageState extends State<WorldPage> {
               top: 120,
               child: IgnorePointer(
                   child: Center(child: LoopHudView(hud: _loop.hud))),
+            ),
+            // Criaturas: avisos abajo al centro y el Códice (J).
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 110,
+              child: IgnorePointer(
+                  child: Center(child: CreatureHudView(hud: _creatures.hud))),
+            ),
+            Positioned.fill(
+              child: IgnorePointer(child: CodexView(controller: _creatures)),
             ),
             // La sala (`coop.md` §7), también solo con el mouse suelto.
             if (mode == ViewMode.flight && !_mouse.captured && !_showStart)

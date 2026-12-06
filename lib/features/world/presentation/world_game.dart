@@ -200,6 +200,10 @@ class WorldGame {
   void Function(double dt)? onLoopFrame;
   List<NameTag> Function()? loopTags;
 
+  /// Criaturas del Códice (`criaturas.md`): su cuadro y sus marcas.
+  void Function(double dt)? onCreatureFrame;
+  List<NameTag> Function()? creatureTags;
+
   /// Lo que dan las plumas al ave (`FlightProgress`).
   double boostScale = 1, topSpeedScale = 1;
 
@@ -1032,6 +1036,7 @@ class WorldGame {
       onFrame?.call(step);
       onRaceFrame?.call(step);
       onLoopFrame?.call(step);
+      onCreatureFrame?.call(step);
       _ride.flyer
         ..boostScale = boostScale
         ..topSpeedScale = topSpeedScale;
@@ -1362,6 +1367,7 @@ class WorldGame {
       ...?nameTags?.call(),
       ...?raceTags?.call(),
       ...?loopTags?.call(),
+      ...?creatureTags?.call(),
     ];
     final old = marks.value;
     if (prompt == null && coming == null && tags.isEmpty &&

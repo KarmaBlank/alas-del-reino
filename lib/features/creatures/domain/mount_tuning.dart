@@ -1,0 +1,93 @@
+import '../../flight/domain/flight_physics.dart';
+import 'creature_family.dart';
+import 'creature_genome.dart';
+
+/// Física del viajero montado en una criatura de tierra o agua
+/// (`criaturas.md` §7.3). Se usa la del viajero a pie (camina, nada y
+/// bucea) con los números de la montura: así el agua, el buceo y los
+/// choques ya funcionan y no hay una física nueva que mantener.
+///
+/// Rapidez (§4.6 del paraguas): la terrestre llega al 65 % del aire y la
+/// acuática al 55 %; la peor (1 estrella) va un 25 % más lenta que la mejor.
+abstract final class MountTuning {
+  /// Sprint de la mejor ave (u/s), la referencia de §4.6.
+  static const airTop = 22.0;
+
+  static double _rapidity(CreatureGenome g) {
+    final stars = g.statPotentials.isEmpty ? 3 : g.statPotentials[0];
+    return 0.75 + 0.25 * (stars - 1) / 4; // 1★ = 75 %, 5★ = 100 %
+  }
+
+  /// Altura del lomo sobre el suelo (donde va el viajero).
+  static double saddleHeight(CreatureGenome g) {
+    final r = g.spineRadii();
+    final back = r[r.length ~/ 2];
+    return switch (g.species.plan) {
+      BodyPlan.quadruped || BodyPlan.biped => g.legLength * 0.85 + back * 1.6,
+      _ => back * 1.2,
+    };
+  }
+
+  /// Los números del viajero mientras la monta (null: no se monta así).
+  static FlightTuning? forGenome(CreatureGenome g) {
+    final kind = g.species.mount;
+    final k = _rapidity(g);
+    final seat = saddleHeight(g) + 0.12;
+    switch (kind) {
+      case MountKind.land:
+        final top = airTop * 0.65 * k;
+        return FlightTuning(
+          walkSpeed: top * 0.45,
+          runSpeed: top,
+          // En el agua avanza cada vez más lento (§4.4): con el agua al
+          // pecho, ~35 %.
+          swimFactor: 0.35 * 0.45,
+          groundTurnRate: 2.2 / g.size.clamp(0.8, 2.0),
+          groundOffset: seat,
+          bodyRadius: 0.3 * g.size,
+          jumpLift: 4.5,
+          stepDownToFall: 0.5 * g.size,
+          faceTurnRate: 5,
+          eyeHeight: 0.125,
+        );
+      case MountKind.water:
+        final top = airTop * 0.55 * k;
+        return FlightTuning(
+          // En tierra se arrastra al 15 %.
+          walkSpeed: top * 0.15 * 0.5,
+          runSpeed: top * 0.15,
+          swimFactor: 2.2,
+          groundOffset: seat,
+          bodyRadius: 0.3 * g.size,
+          jumpLift: 1,
+          swimCruise: top * 0.5,
+          waterMaxSpeed: top,
+          strokeBoost: top * 0.25,
+          waterDrag: 0.8,
+          // Se bucea con el viajero encima; sale sola a flote despacio.
+          buoyancy: 0.6,
+          diveMinSink: 0.6,
+          faceTurnRate: 4,
+        );
+      case MountKind.amphibious:
+        final top = airTop * 0.45 * k;
+        return FlightTuning(
+          walkSpeed: top * 0.4,
+          runSpeed: top * 0.6,
+          swimFactor: 1.4,
+          groundOffset: seat,
+          bodyRadius: 0.3 * g.size,
+          jumpLift: 1.5,
+          swimCruise: top * 0.4,
+          waterMaxSpeed: top * 0.6,
+          strokeBoost: top * 0.15,
+          buoyancy: 0.8,
+          diveMinSink: 0.8,
+          faceTurnRate: 3,
+        );
+      case MountKind.air:
+      case MountKind.none:
+        return null;
+    }
+  }
+}

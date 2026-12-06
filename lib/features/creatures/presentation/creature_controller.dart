@@ -1,0 +1,602 @@
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart';
+import 'package:vector_math/vector_math.dart' as vm;
+
+import '../../world/presentation/world_game.dart';
+import '../data/creature_store.dart';
+import '../data/creature_world_adapter.dart';
+import '../domain/body/creature_body.dart';
+import '../domain/codex.dart';
+import '../domain/companion.dart';
+import '../domain/creature_brain.dart';
+import '../domain/creature_family.dart';
+import '../domain/creature_genome.dart';
+import '../domain/spawn_table.dart';
+import '../domain/trust.dart';
+import 'creature_model.dart';
+
+/// Lo que muestra el HUD de criaturas (abajo al centro, unos segundos).
+typedef CreatureHud = ({String line, String? detail});
+
+/// Una criatura viva en la escena: genoma, cuerpo, cerebro y dibujo.
+class _Live {
+  _Live({
+    required this.key,
+    required this.genome,
+    required this.body,
+    required this.brain,
+    required this.reduced,
+    this.planId,
+  });
+
+  /// «id:índice» del grupo (o «compañera»).
+  final String key;
+  final int? planId;
+  final CreatureGenome genome;
+  final CreatureBody body;
+  final CreatureBrain brain;
+  final bool reduced;
+  CreatureModel? model;
+  final TrustState trust = TrustState();
+  double fade = 0;
+  bool leaving = false;
+  double stepAcc = 0, brainAcc = 0, groundAcc = 0, seenFor = 0;
+  late final Float64List shown = Float64List(body.frames.length);
+}
+
+/// Criaturas en el mundo (`criaturas.md` §4.8, §5–§8): aparición alrededor
+/// del jugador, LOD por frecuencia de simulación, cerebro a 10 Hz, cuerpo
+/// procedural a paso fijo, confianza, Códice y la compañera que te sigue.
+/// Se engancha al juego como las plumas y las carreras.
+class CreatureController {
+  CreatureController(this.game, {CreatureStore? store})
+    : _store = store ?? CreatureStore() {
+    game
+      ..onCreatureFrame = _frame
+      ..creatureTags = _tags;
+  }
+
+  final WorldGame game;
+  final CreatureStore _store;
+
+  /// Avisos del HUD (null: nada).
+  final ValueNotifier<CreatureHud?> hud = ValueNotifier(null);
+  double _hudUntil = 0;
+
+  /// El Códice abierto (tecla J) y su contenido.
+  final ValueNotifier<bool> codexOpen = ValueNotifier(false);
+  Codex codex = Codex();
+  CompanionParty party = CompanionParty();
+  final Set<String> _tamed = {};
+
+  WildPopulation? _population;
+  FlightCreatureWorld? _world;
+  int? _seed;
+  final Map<String, _Live> _live = {};
+  _Live? _companion;
+  double _clock = 0, _popAcc = 1e9;
+  bool _bondHeld = false;
+  double _bondTime = 0;
+
+  /// Niveles de LOD (§4.8): distancias a la cámara.
+  static const lodA = 45.0, lodB = 150.0, lodC = 400.0;
+  static const fadeTime = 0.5;
+
+  /// Cuántas criaturas hay y en qué nivel (para la medición).
+  ({int a, int b, int c}) get lodCounts {
+    var a = 0, b = 0, c = 0;
+    final cam = game.cameraPosition;
+    for (final l in _live.values) {
+      final d = l.body.center.distanceTo(cam);
+      if (d < lodA) {
+        a++;
+      } else if (d < lodB) {
+        b++;
+      } else {
+        c++;
+      }
+    }
+    return (a: a, b: b, c: c);
+  }
+
+  void dispose() {
+    _saveNow();
+    for (final l in _live.values) {
+      l.model?.dispose();
+    }
+    _live.clear();
+    _companion?.model?.dispose();
+    game
+      ..onCreatureFrame = null
+      ..creatureTags = null;
+  }
+
+  // ── Teclas ──────────────────────────────────────────────────────────
+
+  /// J: abre o cierra el Códice.
+  void toggleCodex() => codexOpen.value = !codexOpen.value;
+
+  /// H (mantener): extiende la mano para vincularse (§6.3).
+  void setBondHeld(bool held) {
+    _bondHeld = held;
+    if (!held) _bondTime = 0;
+  }
+
+  /// V: saca o guarda la compañera (§7.1).
+  void toggleCompanion() {
+    if (_companion != null) {
+      _companion!.leaving = true;
+      party.outIndex = null;
+      _say('${_companion!.genome.species.name} descansa');
+      return;
+    }
+    final c = party.toggle();
+    if (c == null) {
+      _say('Todavía no tienes compañeras', detail: 'Acércate con calma a una criatura');
+      return;
+    }
+    _spawnCompanion(c);
+  }
+
+  /// X: silbido, la compañera viene corriendo (§7.2).
+  void whistle() {
+    final c = _companion;
+    if (c == null) return;
+    final me = game.localState.rider.position;
+    if (c.body.center.distanceTo(me) > 150) {
+      c.body.teleport(_groundNear(me, 2));
+      c.fade = 0;
+    }
+    c.brain.state = BrainState.follow;
+    _say('¡Fiu!');
+  }
+
+  // ── Cuadro ──────────────────────────────────────────────────────────
+
+  void _frame(double dt) {
+    final seed = game.planetSeed;
+    if (seed == null) return;
+    if (_seed != seed) _load(seed);
+    _clock += dt;
+    if (hud.value != null && _clock > _hudUntil) hud.value = null;
+
+    final me = game.localState.rider.position;
+    final cam = game.cameraPosition;
+    final night = _nightness(game.hour.value);
+    final phase = night > 0.75
+        ? DayPhase.night
+        : (night > 0.25 ? DayPhase.dusk : DayPhase.day);
+
+    // Población: se recalcula cada 2 s (no cada cuadro).
+    _popAcc += dt;
+    if (_popAcc > 2) {
+      _popAcc = 0;
+      _updatePopulation(me, phase);
+    }
+
+    final sighting = _sighting();
+    for (final l in [..._live.values, ?_companion]) {
+      _tickLive(l, dt, cam, me, sighting, night);
+    }
+    _live.removeWhere((_, l) {
+      if (l.leaving && l.fade <= 0) {
+        l.model?.dispose();
+        return true;
+      }
+      return false;
+    });
+    if (_companion != null && _companion!.leaving && _companion!.fade <= 0) {
+      _companion!.model?.dispose();
+      _companion = null;
+    }
+    _tickBond(dt, me);
+  }
+
+  void _load(int seed) {
+    for (final l in _live.values) {
+      l.model?.dispose();
+    }
+    _live.clear();
+    _seed = seed;
+    _world = FlightCreatureWorld(game.flightWorld);
+    _population = WildPopulation(SpawnTable(seed));
+    final (c, p, t) = _store.load(seed);
+    codex = c;
+    party = p..outIndex = null;
+    _tamed
+      ..clear()
+      ..addAll(t);
+  }
+
+  void _saveNow() {
+    final s = _seed;
+    if (s != null) _store.save(s, codex, party, _tamed);
+  }
+
+  void _updatePopulation(vm.Vector3 me, DayPhase phase) {
+    final pop = _population!, world = _world!;
+    final (added, leaving) = pop.update(
+      [me],
+      game.worldTime,
+      phase,
+      world.habitatAt,
+    );
+    for (final id in leaving) {
+      for (final l in _live.values) {
+        if (l.planId == id) l.leaving = true;
+      }
+    }
+    final cam = game.cameraPosition;
+    for (final plan in added) {
+      final n = plan.species.plan == BodyPlan.fish
+          ? math.min(plan.groupSize, 8)
+          : math.min(plan.groupSize, 3);
+      for (var i = 0; i < n; i++) {
+        final key = '${plan.id}:$i';
+        if (_tamed.contains(key) || _live.containsKey(key)) continue;
+        final genome = CreatureGenome(plan.species, plan.seed + i * 7919);
+        final spot = _spawnSpot(plan, i, genome);
+        if (spot == null) continue;
+        final far = spot.distanceTo(cam) > lodB;
+        _live[key] = _makeLive(key, genome, spot, reduced: far, planId: plan.id);
+      }
+    }
+  }
+
+  vm.Vector3? _spawnSpot(SpawnPlan plan, int i, CreatureGenome g) {
+    final world = _world!;
+    final r = math.Random(plan.seed + i);
+    final base = world.groundPoint(plan.position);
+    final up = base.normalized();
+    var t = up.cross(vm.Vector3(0, 1, 0));
+    if (t.length2 < 1e-6) t = up.cross(vm.Vector3(1, 0, 0));
+    t.normalize();
+    final b = up.cross(t)..normalize();
+    final spread = 1.5 + g.size * 2;
+    final p = base +
+        t * ((r.nextDouble() * 2 - 1) * spread) +
+        b * ((r.nextDouble() * 2 - 1) * spread);
+    final ground = world.groundPoint(p);
+    final lg = world.localGround(ground);
+    final aquatic = g.species.aquatic;
+    if (aquatic != (lg.waterHeight > 0) && g.species.mount != MountKind.amphibious) {
+      return null;
+    }
+    if (aquatic) {
+      return ground + lg.normal * (lg.waterHeight * 0.5);
+    }
+    // Nunca frente a la cara del jugador (§5.1).
+    if (ground.distanceTo(game.localState.rider.position) < 30) return null;
+    return ground;
+  }
+
+  _Live _makeLive(
+    String key,
+    CreatureGenome genome,
+    vm.Vector3 spot, {
+    required bool reduced,
+    int? planId,
+  }) {
+    final world = _world!;
+    final ground = world.localGround(spot);
+    final up = ground.normal;
+    var heading = up.cross(vm.Vector3(0, 1, 0));
+    if (heading.length2 < 1e-6) heading = up.cross(vm.Vector3(1, 0, 0));
+    final body = CreatureBody(
+      genome,
+      position: spot,
+      heading: heading,
+      ground: ground,
+      reduced: reduced,
+    )..footQuery = world.groundPoint;
+    final brain = CreatureBrain(
+      temperament: genome.temperament,
+      active: genome.species.active,
+      home: spot.clone(),
+      size: genome.size,
+      seed: genome.seed,
+      up: spot.normalized(),
+    );
+    final live = _Live(
+      key: key,
+      genome: genome,
+      body: body,
+      brain: brain,
+      reduced: reduced,
+      planId: planId,
+    );
+    final glow = genome.palette.glow ?? genome.palette.marks;
+    CreatureMeshData.buildAsync(genome.species.number, genome.seed, reduced)
+        .then((data) {
+          if (live.leaving && live.fade <= 0) return;
+          final model = CreatureModel(
+            data,
+            glowColor: vm.Vector3(
+              ((glow >> 16) & 255) / 255,
+              ((glow >> 8) & 255) / 255,
+              (glow & 255) / 255,
+            ),
+          );
+          live.model = model;
+          game.scene.add(model.root);
+        });
+    return live;
+  }
+
+  PlayerSighting _sighting() {
+    final s = game.localState;
+    final a = s.active;
+    final speed = a.speed.abs();
+    final PlayerMotion motion;
+    if (s.mounted && !a.isGrounded) {
+      final alt = a.position.length - game.flightWorld.surfaceRadius(a.up);
+      motion = alt < 20 ? PlayerMotion.flyingLow : PlayerMotion.still;
+    } else if (!a.isGrounded) {
+      motion = PlayerMotion.running; // saltando o cayendo: brusco
+    } else if (speed < 0.3) {
+      motion = PlayerMotion.still;
+    } else if (speed < 1.6) {
+      // Aún no hay agacharse: caminar despacio cuenta como «con calma».
+      motion = PlayerMotion.crouched;
+    } else if (speed < 3.5) {
+      motion = PlayerMotion.walking;
+    } else {
+      motion = PlayerMotion.running;
+    }
+    return PlayerSighting(position: s.rider.position.clone(), motion: motion);
+  }
+
+  void _tickLive(
+    _Live l,
+    double dt,
+    vm.Vector3 cam,
+    vm.Vector3 me,
+    PlayerSighting sighting,
+    double night,
+  ) {
+    final world = _world!;
+    final center = l.body.center;
+    final dist = center.distanceTo(cam);
+    final isCompanion = identical(l, _companion);
+
+    // Fundido de aparición y salida (§4.8): nada aparece de golpe.
+    final target = l.leaving || l.model == null ? 0.0 : 1.0;
+    l.fade = (l.fade + (target > l.fade ? dt : -dt) / fadeTime).clamp(0.0, 1.0);
+
+    // Suelo local a 10 Hz (§4.7).
+    l.groundAcc += dt;
+    if (l.groundAcc >= 0.1) {
+      l.groundAcc = 0;
+      final g = world.localGround(center);
+      l.body.ground.point.setFrom(g.point);
+      l.body.ground.normal.setFrom(g.normal);
+      l.body.ground.waterHeight = g.waterHeight;
+    }
+
+    // Cerebro a 10 Hz (en el nivel C, a 2 Hz).
+    final brainHz = dist < lodB ? 10.0 : 2.0;
+    l.brainAcc += dt;
+    if (l.brainAcc >= 1 / brainHz) {
+      final bdt = l.brainAcc;
+      l.brainAcc = 0;
+      if (isCompanion) {
+        _companionBrain(l, me);
+      } else {
+        final ctx = _trustContext(l, sighting, me);
+        final reaction = TrustRules.tick(l.trust, l.genome.temperament, ctx, bdt);
+        if (reaction == TrustReaction.flee) l.brain.state = BrainState.flee;
+        l.brain.decide(bdt, center, l.body.forward, [sighting], nightness: night);
+        l.body.desiredVelocity.setFrom(l.brain.desiredVelocity);
+        l.body.lookTarget = l.brain.lookAt;
+        l.body.gesture = switch (l.brain.state) {
+          BrainState.sleep => BodyGesture.sleep,
+          BrainState.warn => BodyGesture.stand,
+          _ => l.brain.eating ? BodyGesture.eat : BodyGesture.stand,
+        };
+        _codexTick(l, cam, me, bdt);
+      }
+    }
+
+    // Cuerpo a paso fijo: 60 Hz cerca, 30 Hz medio, 10 Hz lejos (§4.8).
+    final hz = dist < lodA ? 60.0 : (dist < lodB ? 30.0 : 10.0);
+    final step = 1 / hz;
+    l.stepAcc += dt;
+    var steps = 0;
+    while (l.stepAcc >= step && steps < 4) {
+      l.body.step(step);
+      l.stepAcc -= step;
+      steps++;
+    }
+    if (l.stepAcc > step) l.stepAcc = 0; // nunca la espiral de la muerte
+
+    final model = l.model;
+    if (model != null) {
+      final visible = dist < lodC && l.fade > 0;
+      model.root.visible = visible;
+      if (visible) {
+        l.body.interpolatedFrames(l.stepAcc / step, l.shown);
+        final ease = l.fade * l.fade * (3 - 2 * l.fade);
+        model.pose(l.shown, ease, center);
+      }
+    }
+  }
+
+  TrustContext _trustContext(_Live l, PlayerSighting s, vm.Vector3 me) {
+    final to = me - l.body.center;
+    final d = to.length;
+    final behind = d > 0.01 &&
+        (to / d).dot(l.body.forward) < math.cos(CreatureBrain.viewAngle / 2);
+    return TrustContext(
+      distance: d,
+      crouched: s.motion == PlayerMotion.crouched ||
+          s.motion == PlayerMotion.still,
+      behind: behind,
+      abrupt: s.motion == PlayerMotion.running ||
+          s.motion == PlayerMotion.flyingLow,
+      asleep: l.brain.state == BrainState.sleep,
+    );
+  }
+
+  void _codexTick(_Live l, vm.Vector3 cam, vm.Vector3 me, double dt) {
+    final n = l.genome.species.number;
+    final d = l.body.center.distanceTo(cam);
+    final toC = (l.body.center - cam)..normalize();
+    final inFront = toC.dot(game.cameraHeading) > 0.3;
+    if (d < Codex.seenRadius && inFront) {
+      l.seenFor += dt;
+      if (l.seenFor >= 1 &&
+          codex.markSeen(
+            n,
+            at: [l.body.center.x, l.body.center.y, l.body.center.z],
+            rare: l.genome.rare,
+          )) {
+        _say('Códice: viste ${l.genome.species.name}', detail: '#${_num(n)}');
+        _saveNow();
+      }
+    }
+    if (l.body.center.distanceTo(me) < Codex.knownRadius &&
+        codex.markKnown(n, sawEating: l.brain.eating)) {
+      _say('Códice: conoces ${l.genome.species.name}',
+          detail: 'Acércate con calma para ganar su confianza');
+      _saveNow();
+    }
+  }
+
+  /// La más cercana con confianza completa, a < 3 u, recibe la mano (§6.3).
+  void _tickBond(double dt, vm.Vector3 me) {
+    if (!_bondHeld) return;
+    _Live? best;
+    var bd = 3.0;
+    for (final l in _live.values) {
+      if (l.leaving || !l.trust.ready) continue;
+      final d = l.body.center.distanceTo(me);
+      if (d < bd) {
+        bd = d;
+        best = l;
+      }
+    }
+    if (best == null) {
+      _bondTime = 0;
+      return;
+    }
+    // La criatura se acerca y baja la cabeza hacia la mano.
+    best.body
+      ..lookTarget = me
+      ..gesture = BodyGesture.eat;
+    best.brain.state = BrainState.calm;
+    _bondTime += dt;
+    if (_bondTime < 1.5) return;
+    _bondTime = 0;
+    _bondHeld = false;
+    final s = best.genome.species;
+    final milestone = codex.markBonded(s.number);
+    party.add(Companion(genome: best.genome, name: s.name));
+    _tamed.add(best.key);
+    best.leaving = true;
+    _saveNow();
+    _say(
+      '${s.name} es tu compañera',
+      detail: milestone != null
+          ? '¡$milestone especies vinculadas en el Códice!'
+          : 'V la saca o la guarda · X la llama',
+    );
+  }
+
+  void _spawnCompanion(Companion c) {
+    final me = game.localState.rider.position;
+    final spot = _groundNear(me, 2);
+    final g = _world!.localGround(spot);
+    final here = g.waterHeight <= 0
+        ? Terrain.dry
+        : (g.waterHeight < 1 ? Terrain.shallowWater : Terrain.deepWater);
+    if (!CompanionParty.canBeAt(c.species, here)) {
+      party.outIndex = null;
+      _say('${c.species.name} no puede estar aquí',
+          detail: c.species.aquatic ? 'Sácala en el agua' : 'Sácala en tierra');
+      return;
+    }
+    final pos = c.species.aquatic
+        ? spot + g.normal * (g.waterHeight * 0.5)
+        : spot;
+    _companion = _makeLive('compañera', c.genome, pos, reduced: false);
+    _companion!.brain.state = BrainState.follow;
+    _say('${c.name} sale', detail: 'Te sigue · X la llama');
+  }
+
+  /// La compañera va a un punto detrás y al costado del jugador (§7.2).
+  void _companionBrain(_Live l, vm.Vector3 me) {
+    final b = l.body;
+    final up = me.normalized();
+    final a = game.localState.active;
+    final back = -a.forward + up * -a.forward.dot(up);
+    if (back.length2 < 1e-6) back.setValues(0, 0, -1);
+    back.normalize();
+    final side = up.cross(back)..normalize();
+    final dist = l.genome.size * 1.2 + 1.5;
+    final goal = me + back * dist + side * (dist * 0.5);
+    final to = goal - b.center;
+    to.sub(up * to.dot(up));
+    final d = to.length;
+    if (b.center.distanceTo(me) > 150) {
+      b.teleport(_groundNear(me, 2));
+      l.fade = 0;
+      return;
+    }
+    final run = l.brain.state == BrainState.follow && d > 6;
+    final speed = d < 0.4
+        ? 0.0
+        : (run ? l.brain.runSpeed : l.brain.walkSpeed * math.min(2, d / 2));
+    b.desiredVelocity.setFrom(d > 1e-6 ? to / d * speed : vm.Vector3.zero());
+    b.lookTarget = d < 3 ? me : null;
+    b.gesture = BodyGesture.stand;
+  }
+
+  vm.Vector3 _groundNear(vm.Vector3 me, double off) {
+    final up = me.normalized();
+    var t = up.cross(vm.Vector3(0, 1, 0));
+    if (t.length2 < 1e-6) t = up.cross(vm.Vector3(1, 0, 0));
+    t.normalize();
+    return _world!.groundPoint(me + t * off);
+  }
+
+  // ── HUD ─────────────────────────────────────────────────────────────
+
+  /// Círculo de confianza (§6.1): sobre las cercanas mientras vas con
+  /// calma, con «Mantén H» al llegar a 100.
+  List<NameTag> _tags() {
+    final me = game.localState.rider.position;
+    final out = <NameTag>[];
+    for (final l in _live.values) {
+      if (l.leaving || l.fade < 0.5) continue;
+      final d = l.body.center.distanceTo(me);
+      if (d > TrustRules.showRadius || l.trust.value <= 0) continue;
+      final up = l.body.center.normalized();
+      final label = l.trust.ready
+          ? '♥ Mantén H'
+          : '♡ ${l.trust.value.round()}';
+      out.add((
+        at: l.body.headPosition + up * (l.genome.size * 0.6 + 0.2),
+        name: label,
+        far: d,
+      ));
+    }
+    return out;
+  }
+
+  void _say(String line, {String? detail}) {
+    hud.value = (line: line, detail: detail);
+    _hudUntil = _clock + 3.5;
+  }
+
+  static String _num(int n) => n.toString().padLeft(3, '0');
+
+  /// 0 de día, 1 de noche (con el crepúsculo en el medio).
+  static double _nightness(double hour) {
+    // Sale el sol ~6, se pone ~19.
+    if (hour >= 7 && hour <= 18) return 0;
+    if (hour >= 20 || hour <= 5) return 1;
+    if (hour < 7) return (7 - hour) / 2;
+    return (hour - 18) / 2;
+  }
+}
