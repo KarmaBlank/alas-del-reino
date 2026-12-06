@@ -127,6 +127,14 @@ Ghibli / Breath of the Wild / Europa.
 - **Pasos**: hasta 112, de 0,8 u cerca a 28 u lejos (crecen 4,5 % con la
   distancia); a la mitad dentro de la nube a menos de 250 u; ×2,5 en aire
   limpio. Desfase por píxel fijo (ruido de gradiente intercalado).
+  - 2026-12-05: si un paso largo de aire limpio cae dentro de una mancha,
+    el rayo vuelve atrás el 95 % de ese paso y recorre el tramo con
+    pasos finos. Desde lo alto se saltaba pedazos de nube y quedaban
+    huecos de borde duro.
+  - 2026-12-05: el pase de nubes se dibuja **después del agua**
+    (`renderOrder = 100`). Si no, mirando desde arriba de la capa el mar
+    se pintaba encima de la nube y esta solo quedaba sobre la tierra
+    (parecía transparente y la tierra «color nube»).
 - **Forma** (igual en `CloudField` de Dart):
   - Manchas de ruido de 220 u, cobertura 0,45, orilla de 0,2: torres
     separadas con cielo entre ellas.

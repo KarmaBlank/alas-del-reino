@@ -310,6 +310,13 @@ fragment {
       float g = 0.55;
       float phase = 0.35 + 0.65 * (1.0 - g * g) /
           pow(1.0 + g * g - 2.0 * g * mu, 1.5) * 0.25;
+      // Pasos largos en aire limpio: al caer dentro de una mancha, se
+      // vuelve atrás y se recorre ese tramo con pasos finos. Sin esto, desde
+      // lo alto el rayo saltaba por encima de pedazos de nube y
+      // «desaparecían» partes con borde duro (el dueño, 2026-12-05).
+      highp float last_step = 0.0;
+      bool was_coarse = false;
+      highp float fine_until = -1.0;
       for (int i = 0; i < kSteps; i++) {
         // Bajo la capa entre los dos tramos no hay nube: se salta.
         if (t >= seg.y && t < seg2.x) t = seg2.x;
@@ -323,12 +330,20 @@ fragment {
         // Pintadas: bultos grandes y blandos, sin el detalle fino.
         float lod = max(smoothstep(150.0, 500.0, t), material_params.paint.x * 0.6);
         float d = Density(p, h, cover, lod);
+        if (cover > 0.01 && was_coarse && last_step > 2.0) {
+          fine_until = t;
+          t -= last_step * 0.95;
+          was_coarse = false;
+          continue;
+        }
         // En aire limpio (fuera de toda mancha) pasos largos; dentro de una
         // mancha, finos: así cada píxel encuentra la orilla de la nube en el
         // mismo lugar. Con pasos largos la orilla salía dentada (granitos).
-        highp float step = cover > 0.01
+        bool fine = cover > 0.01 || t < fine_until;
+        highp float step = fine
             ? clamp(0.012 * t + 0.5, 0.5, 9.0)
             : clamp(0.045 * t + 0.8, 0.8, 28.0) * 1.6;
+        was_coarse = !fine;
         // Calidad baja: menos muestras por píxel (misma niebla total,
         // porque la opacidad de cada paso usa su largo).
         step *= max(material_params.scales.z, 1.0);
@@ -379,6 +394,7 @@ fragment {
           transmit *= 1.0 - a;
           if (transmit < 0.03) break;
         }
+        last_step = step;
         t += step;
       }
     }

@@ -42,6 +42,10 @@ class CloudRenderer {
             ),
           )
           ..shadowCastingMode = ShadowCastingMode.off
+          // Después del agua (también transparente): si no, mirando desde
+          // arriba de la capa el mar se pintaba encima de la nube y esta
+          // solo quedaba sobre la tierra (el dueño, 2026-12-05).
+          ..renderOrder = 100
           ..layers = RenderLayers.clouds;
     return CloudRenderer._(field, material, node);
   }
