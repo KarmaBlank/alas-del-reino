@@ -3,6 +3,9 @@
 Estado: **Aprobado** (2026-12-03; el dueño pidió "el manto" con rocas y
 pinos de su imagen de referencia).
 
+> En revisión: [scenery_v2.md](scenery_v2.md) (Borrador) reemplaza §2–§5
+> y §8 cuando se apruebe.
+
 Código: `lib/features/scenery/{data,presentation}/`, reutiliza
 `assets/materials/terrain.fmat`. Pruebas:
 `test/features/scenery/scenery_test.dart`.

@@ -15,7 +15,8 @@ Cada sistema se describe aquí **antes** de programarse (ver `CLAUDE.md`).
 | [grass.md](grass.md) | Hierba que reacciona al viento y al jugador | Aprobado |
 | [grass_v2.md](grass_v2.md) | Hierba v2: teselas instanciadas (sin tirones ni parpadeo) | Aprobado (prototipo en curso) |
 | [scenery.md](scenery.md) | Rocas y árboles (escenografía) | Aprobado (implementado) |
-| [worldgen.md](worldgen.md) | Generador de mundo multi-ruido (cordilleras, valles, ríos, cuevas); parte 2: continentes con carácter y puntos de interés (agujas, arcos, cascadas, islas, cañones, lagos de montaña, volcanes) con API de consulta | Parte 1 aprobada (superficie implementada); parte 2 (fase 4) Borrador |
+| [scenery_v2.md](scenery_v2.md) | Escenografía v2: árboles, arbustos y piedras nuevos, LOD con fundido e impostores para bosques frondosos (fase 2) | Borrador |
+| [worldgen.md](worldgen.md) | Generador de mundo multi-ruido (cordilleras, valles, ríos, cuevas) | Aprobado (superficie implementada) |
 | [audio.md](audio.md) | Sonido ambiental (olas, viento, agua, vegetación) | Aprobado |
 | [mount.md](mount.md) | Primera/tercera persona, caminar, ave montura, caída libre | Aprobado |
 | [coop.md](coop.md) | Coop por internet (WebRTC + Firestore para presentarse) | Aprobado |
