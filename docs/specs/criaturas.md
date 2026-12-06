@@ -478,6 +478,9 @@ Sigue §5 del paraguas al pie de la letra; aquí van los números.
 
 ### 6.2 La territorial en la fase 5
 
+**Fase 6 hecha** (`combate.md` §2): con compañera fuera (o montado)
+su advertencia abre la zona en emboscada; sin ninguna, sigue amagando.
+
 Hasta que exista la pelea (fase 6), la territorial que advierte **amaga**
 (avanza 2 u, se planta, gruñe) y, si el jugador no retrocede en 3 s, se
 **aparta**: no hace daño. Se puede domar solo con comida y calma (más

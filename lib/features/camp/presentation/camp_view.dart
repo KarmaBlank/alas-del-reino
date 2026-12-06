@@ -160,6 +160,7 @@ class CampView {
     _notches = _Layer(_geo(ResourceMeshes.notch()), _lit);
     _fires = _Layer(_geo(ResourceMeshes.campfire()), _lit, shadow: true);
     _beds = _Layer(_geo(ResourceMeshes.bed()), _lit, shadow: true);
+    _traps = _Layer(_geo(ResourceMeshes.trap()), _lit);
     final poolMat = UnlitMaterial()
       ..alphaMode = AlphaMode.blend
       ..baseColorFactor = vm.Vector4(1, 1, 1, 1);
@@ -170,6 +171,7 @@ class CampView {
       _notches,
       _fires,
       _beds,
+      _traps,
       _pools,
     ]) {
       root.add(l.node);
@@ -189,7 +191,7 @@ class CampView {
   final ParticleSystem particles = ParticleSystem();
   late final PhysicallyBasedMaterial _lit;
   late final Map<NodeKind, _Layer> _small;
-  late final _Layer _logs, _notches, _fires, _beds, _pools;
+  late final _Layer _logs, _notches, _fires, _beds, _traps, _pools;
   final Map<String, _Layer> _drops = {};
   final Map<int, String> _dropItem = {};
 
@@ -349,6 +351,7 @@ class CampView {
       _placedIds.remove(id);
       _fires.remove(id);
       _beds.remove(id);
+      _traps.remove(id);
       if (_fireAt.remove(id) != null) _pools.remove(id);
     }
     for (final p in placed.values) {
@@ -360,6 +363,9 @@ class CampView {
         _fireAt[p.id] = _Fire(p.id, p.position, p.up);
         _pools.add(p.id, _poolMatrix(p.position, p.up, FireLook.poolRadius),
             color: vm.Vector4(1, 0.6, 0.28, 0));
+      } else if (p.type == Items.trampa) {
+        // Trampa (fase 8): sin sombra, es chica.
+        _traps.add(p.id, m, fadeFrom: _now);
       } else {
         _beds.add(p.id, m, fadeFrom: _now);
       }

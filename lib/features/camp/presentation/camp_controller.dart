@@ -407,6 +407,9 @@ class CampController implements InventoryUiModel {
     _updateSleep(dt);
     _updatePrompt();
     _updateToasts();
+    for (final h in frameHooks) {
+      h(dt);
+    }
 
     view.update(dt, game.cameraPosition, _night,
         torchAt: _torchFlameAt, torchUp: _up, torchLean: _fwd * -0.05);
@@ -604,6 +607,7 @@ class CampController implements InventoryUiModel {
     if (open.value || _sleepT >= 0) return;
     _standUp();
     final hand = _inHand;
+    if (onUse?.call(hand) ?? false) return;
     if (_placing) {
       _place();
       return;
@@ -629,6 +633,7 @@ class CampController implements InventoryUiModel {
 
   /// Clic derecho / B: cancela colocar.
   void cancel() {
+    if (onCancel?.call() ?? false) return;
     if (_placing) {
       selected.value = (selected.value + 1) % Inventory.hotbarSize;
       _invChanged();
@@ -641,7 +646,11 @@ class CampController implements InventoryUiModel {
     if (!_swingHit && _swingT >= _impactAt) {
       _swingHit = true;
       final t = _swingTarget;
-      if (t != null && t.same(_target)) _hit(t);
+      if (onSwingImpact?.call(_pos + _fwd * 0.12 + _up * 0.08) ?? false) {
+        // Le pegó a un animal (fase 8).
+      } else if (t != null && t.same(_target)) {
+        _hit(t);
+      }
     }
     if (_swingT >= _swingTime) _swingT = -1;
   }
@@ -708,6 +717,7 @@ class CampController implements InventoryUiModel {
   /// montar o llamar al ave).
   bool interactDown() {
     if (open.value || _sleepT >= 0) return false;
+    if (onInteractFirst?.call() ?? false) return true;
     if (_sittingAt != null || _lyingOn != null) {
       _standUp();
       return true;
@@ -736,8 +746,10 @@ class CampController implements InventoryUiModel {
       final p = t.placed!;
       if (p.type == Items.fogata) {
         _sit(p);
-      } else {
+      } else if (p.type == Items.lecho) {
         _lie(p);
+      } else {
+        onPlacedTap?.call(p);
       }
     }
     _holdT = -1;
@@ -784,7 +796,13 @@ class CampController implements InventoryUiModel {
         _pickDrop(t.drop!);
       case _TargetKind.placed:
         final p = t.placed!;
-        p.type == Items.fogata ? _sit(p) : _lie(p);
+        if (p.type == Items.fogata) {
+          _sit(p);
+        } else if (p.type == Items.lecho) {
+          _lie(p);
+        } else {
+          onPlacedTap?.call(p);
+        }
       case _TargetKind.stump:
       case _TargetKind.log:
         _toast(_axeInHand ? 'Clic para cortar' : 'Necesitas un hacha');
@@ -1070,8 +1088,7 @@ class CampController implements InventoryUiModel {
       _toast('Aquí no se puede');
       return;
     }
-    final cap =
-        type == Items.fogata ? WorldChanges.maxCampfires : WorldChanges.maxBeds;
+    final cap = WorldChanges.capOf(type);
     if (_world.count(type) >= cap) {
       _toast('Ya hay demasiadas en este mundo');
       return;
@@ -1172,7 +1189,8 @@ class CampController implements InventoryUiModel {
       view.torchPool(_pos, _up, _night);
     } else {
       _torchFlameAt = null;
-      view.torchPool(null, _up, _night);
+      // Plato para ver de noche (fase 8): el mismo charco, sin antorcha.
+      view.torchPool(nightSight && _night > 0.05 ? _pos : null, _up, _night);
     }
   }
 
@@ -1262,9 +1280,12 @@ class CampController implements InventoryUiModel {
         return 'E  Recoger ${Items.of(d.item).name}'
             '${d.count > 1 ? ' ×${d.count}' : ''}';
       case _TargetKind.placed:
-        return t.placed!.type == Items.fogata
-            ? 'E  Descansar  ·  Mantén E  Desarmar'
-            : 'E  Acostarte  ·  Mantén E  Desarmar';
+        return switch (t.placed!.type) {
+          Items.fogata => 'E  Descansar  ·  Mantén E  Desarmar',
+          Items.lecho => 'E  Acostarte  ·  Mantén E  Desarmar',
+          Items.trampa => 'E  Revisar trampa  ·  Mantén E  Desarmar',
+          _ => 'Mantén E  Desarmar',
+        };
     }
   }
 
@@ -1338,6 +1359,82 @@ class CampController implements InventoryUiModel {
       }
     }
   }
+
+  /// Suma [items] al inventario con sus avisos y recetas nuevas; lo que no
+  /// cabe cae a los pies (lo usa también la fase 9).
+  void receive(Map<String, int> items) {
+    if (items.isEmpty) return;
+    final spill = <String, int>{};
+    for (final e in items.entries) {
+      final left = inventory.add(e.key, e.value);
+      final got = e.value - left;
+      if (got > 0) _toast('+$got ${Items.of(e.key).name}');
+      if (left > 0) spill[e.key] = left;
+      for (final r in _crafting.learnFrom(e.key)) {
+        _toast('Receta nueva: ${Items.of(r.result).name}');
+      }
+    }
+    _invChanged();
+    if (spill.isNotEmpty) {
+      _toast('Mochila llena');
+      for (final e in spill.entries) {
+        _dropAtFeet(e.key, e.value);
+      }
+    }
+  }
+
+  /// Quita [items] del inventario (lo que cobra la fase 9).
+  void spend(Map<String, int> items) {
+    if (items.isEmpty) return;
+    for (final e in items.entries) {
+      inventory.remove(e.key, e.value);
+    }
+    _invChanged();
+  }
+
+  /// Un aviso corto abajo (lo usa también la fase 9).
+  void say(String text) => _toast(text);
+
+  /// Las fogatas y lechos del mundo (fase 9: fundar bases y viajar).
+  Iterable<PlacedRecord> get placed => _world.placed.values;
+  PlacedRecord? placedById(int id) => _world.placed[id];
+
+  // ── Puertas de la fase 8 (`pesca_y_cocina.md`) ─────────────────────
+
+  /// Cada cuadro, después de lo de la fase 3.
+  final List<void Function(double dt)> frameHooks = [];
+
+  /// Clic: true si la fase 8 lo usó (caña, platos, dar de comer).
+  bool Function(ItemStack? hand)? onUse;
+
+  /// Soltar el clic (cargar el lance).
+  void Function()? onUseUp;
+
+  /// Clic derecho: true si lo usó (recoger la línea).
+  bool Function()? onCancel;
+
+  /// Golpe del hacha en [at]: true si pegó a un animal (antes que a los
+  /// árboles).
+  bool Function(vm.Vector3 at)? onSwingImpact;
+
+  /// E corto sobre una pieza que no es fogata ni lecho (la trampa).
+  void Function(PlacedRecord p)? onPlacedTap;
+
+  /// E antes que todo lo demás (agarrar un pez buceando).
+  bool Function()? onInteractFirst;
+
+  /// Halo para ver de noche (un plato).
+  bool nightSight = false;
+
+  void useUp() => onUseUp?.call();
+
+  /// Reloj del mundo (s): el de la tala, igual en toda la sala.
+  double get worldAge => _age;
+  double get nightFactor => _night;
+  CampView? get campView => _view;
+  ItemStack? get inHand => _inHand;
+  bool get groundedOnFoot => _grounded;
+  bool get busy => open.value || _sleepT >= 0;
 
   void _dropAtFeet(String item, int count) {
     final at = _pos + _fwd * 0.2;

@@ -1,3 +1,6 @@
+import '../../cooking/domain/cooking.dart';
+import '../../fishing/domain/fish_catalog.dart';
+
 /// Qué tipo de objeto es (`recursos.md` §4.1).
 enum ItemKind { material, food, tool, light, placeable }
 
@@ -40,26 +43,48 @@ abstract final class Items {
   static const fogata = 'fogata';
   static const lecho = 'lecho';
 
-  static const List<ItemDef> all = [
-    ItemDef(madera, 'Madera', ItemKind.material),
-    ItemDef(palo, 'Palo', ItemKind.material),
-    ItemDef(hoja, 'Hoja', ItemKind.material),
-    ItemDef(fibra, 'Fibra', ItemKind.material),
-    ItemDef(piedra, 'Piedra', ItemKind.material),
-    ItemDef(pedernal, 'Pedernal', ItemKind.material),
-    ItemDef(resina, 'Resina', ItemKind.material),
-    ItemDef(cuerda, 'Cuerda', ItemKind.material),
-    ItemDef(baya, 'Bayas', ItemKind.food),
-    ItemDef(hacha, 'Hacha de piedra', ItemKind.tool),
-    ItemDef(antorcha, 'Antorcha', ItemKind.light),
-    ItemDef(fogata, 'Fogata', ItemKind.placeable),
-    ItemDef(lecho, 'Lecho', ItemKind.placeable),
+  // Fase 8 (`pesca_y_cocina.md` §7).
+  static const cana = 'cana';
+  static const trampa = 'trampa';
+  static const carne = 'carne';
+  static const cuero = 'cuero';
+  static const hueso = 'hueso';
+  static const pluma = 'pluma';
+  static const concha = 'concha';
+  static const huevo = 'huevo';
+
+  static final List<ItemDef> all = [
+    const ItemDef(madera, 'Madera', ItemKind.material),
+    const ItemDef(palo, 'Palo', ItemKind.material),
+    const ItemDef(hoja, 'Hoja', ItemKind.material),
+    const ItemDef(fibra, 'Fibra', ItemKind.material),
+    const ItemDef(piedra, 'Piedra', ItemKind.material),
+    const ItemDef(pedernal, 'Pedernal', ItemKind.material),
+    const ItemDef(resina, 'Resina', ItemKind.material),
+    const ItemDef(cuerda, 'Cuerda', ItemKind.material),
+    const ItemDef(baya, 'Bayas', ItemKind.food),
+    const ItemDef(hacha, 'Hacha de piedra', ItemKind.tool),
+    const ItemDef(antorcha, 'Antorcha', ItemKind.light),
+    const ItemDef(fogata, 'Fogata', ItemKind.placeable),
+    const ItemDef(lecho, 'Lecho', ItemKind.placeable),
+    const ItemDef(cana, 'Caña de pesca', ItemKind.tool),
+    const ItemDef(trampa, 'Trampa', ItemKind.placeable),
+    const ItemDef(carne, 'Carne cruda', ItemKind.food),
+    const ItemDef(cuero, 'Cuero', ItemKind.material),
+    const ItemDef(hueso, 'Hueso', ItemKind.material),
+    const ItemDef(pluma, 'Pluma', ItemKind.material),
+    const ItemDef(concha, 'Concha', ItemKind.material),
+    const ItemDef(huevo, 'Huevo silvestre', ItemKind.food, stack: 20),
+    for (final f in FishCatalog.all)
+      ItemDef(f.itemId, f.name, ItemKind.food, stack: 20),
+    for (final d in Dishes.all) ...[
+      ItemDef(d.id, d.name, ItemKind.food, stack: 10),
+      ItemDef(d.fineId, '${d.name} (fino)', ItemKind.food, stack: 10),
+    ],
   ];
 
   /// Ids reservados (sin fuente aún).
-  static const reserved = [
-    'pluma', 'escama', 'concha', 'cristal', 'pico_piedra', 'arco', 'flecha',
-  ];
+  static const reserved = ['escama', 'cristal', 'pico_piedra', 'arco', 'flecha'];
 
   static final Map<String, ItemDef> _byId = {for (final d in all) d.id: d};
 

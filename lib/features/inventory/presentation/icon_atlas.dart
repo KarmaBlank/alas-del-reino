@@ -3,6 +3,9 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
 
+import '../../cooking/domain/cooking.dart';
+import '../../fishing/domain/fish_catalog.dart';
+import '../../building/presentation/building_icons.dart';
 import '../domain/item_catalog.dart';
 
 /// Íconos de los objetos (`recursos.md` §8.4): se dibujan **una vez** al
@@ -100,8 +103,91 @@ class IconAtlas {
     _shape(c, [a + n, b + n, b - n, a - n], col);
   }
 
+  /// Un pez de perfil del color [col] (fase 8).
+  static void _fish(Canvas c, Color col) {
+    _shape(c, [const Offset(8, 32), const Offset(22, 20), const Offset(42, 22),
+        const Offset(50, 32), const Offset(42, 42), const Offset(22, 44)],
+        col, shade: Color.lerp(col, const Color(0xFF000000), 0.25));
+    _shape(c, [const Offset(48, 32), const Offset(60, 20), const Offset(60, 44)],
+        col);
+    c.drawCircle(const Offset(17, 30), 2.6, _fill(_ink));
+  }
+
+  /// Un plato hondo con [food] encima (fase 8); fino con borde dorado.
+  static void _dish(Canvas c, Color food, {bool fine = false}) {
+    _shape(c, _circle(const Offset(32, 30), 13, 9, 2), food);
+    _shape(c, [const Offset(6, 34), const Offset(58, 34), const Offset(48, 52),
+        const Offset(16, 52)], const Color(0xFFE6D3B0),
+        shade: const Color(0xFFC9B48E));
+    if (fine) {
+      c.drawLine(const Offset(10, 36), const Offset(54, 36),
+          Paint()..color = const Color(0xFFE3B23C)..strokeWidth = 3);
+    }
+  }
+
   static void _draw(Canvas c, String id) {
+    if (BuildingIcons.draw(c, id)) return;
+    final fishDef = FishCatalog.byItem(id);
+    if (fishDef != null) {
+      _fish(c, Color(0xFF000000 | fishDef.color));
+      return;
+    }
+    final dish = Dishes.ofItem(id);
+    if (dish != null) {
+      final col = switch (dish.$1.id) {
+        'pescado_asado' => const Color(0xFFC98B4E),
+        'brocheta' => const Color(0xFF8E4A32),
+        'sopa_pescador' => const Color(0xFFB7C99A),
+        'guiso_cazador' => const Color(0xFF9C4F3A),
+        'caldo_hueso' => const Color(0xFFE2C98E),
+        _ => const Color(0xFFF2CF5A),
+      };
+      _dish(c, col, fine: dish.$2);
+      return;
+    }
     switch (id) {
+      case Items.cana:
+        _stick(c, const Offset(10, 56), const Offset(54, 8), 2.6, const Color(0xFF8A5A32));
+        c.drawLine(const Offset(54, 8), const Offset(56, 46),
+            Paint()..color = _ink..strokeWidth = 1.2);
+        _shape(c, _circle(const Offset(56, 48), 4, 6), const Color(0xFFD8403A));
+      case Items.trampa:
+        _shape(c, [const Offset(8, 46), const Offset(56, 46), const Offset(56, 54), const Offset(8, 54)],
+            const Color(0xFF9A6A3E));
+        _stick(c, const Offset(32, 46), const Offset(30, 24), 2, const Color(0xFF8A5A32));
+        _shape(c, [const Offset(8, 22), const Offset(56, 14), const Offset(58, 22), const Offset(10, 30)],
+            const Color(0xFFA8A398), shade: const Color(0xFF85807A));
+      case Items.carne:
+        _shape(c, _circle(const Offset(30, 34), 17, 9, 2), const Color(0xFFC8505A),
+            shade: const Color(0xFFA63C48));
+        _stick(c, const Offset(44, 22), const Offset(56, 10), 3, const Color(0xFFF2EADB));
+      case Items.cuero:
+        _shape(c, [const Offset(12, 14), const Offset(30, 18), const Offset(52, 12),
+            const Offset(50, 36), const Offset(54, 54), const Offset(30, 48),
+            const Offset(10, 54), const Offset(14, 34)], const Color(0xFFB07A48),
+            shade: const Color(0xFF8E5F36));
+      case Items.hueso:
+        _stick(c, const Offset(16, 48), const Offset(48, 16), 4, const Color(0xFFF2EADB));
+        for (final o in const [Offset(13, 46), Offset(18, 52), Offset(46, 12), Offset(51, 18)]) {
+          _shape(c, _circle(o, 5, 7), const Color(0xFFF2EADB));
+        }
+      case Items.pluma:
+        _shape(c, [const Offset(14, 54), const Offset(24, 24), const Offset(46, 8),
+            const Offset(40, 34)], const Color(0xFFB4552F), shade: const Color(0xFF2F6B55));
+        c.drawLine(const Offset(14, 54), const Offset(44, 12), _stroke);
+      case Items.concha:
+        _shape(c, [const Offset(32, 12), const Offset(54, 40), const Offset(32, 52),
+            const Offset(10, 40)], const Color(0xFFF0C8B0), shade: const Color(0xFFD9A58C));
+        for (final x in const [24.0, 32.0, 40.0]) {
+          c.drawLine(const Offset(32, 14), Offset(x, 50), _stroke..strokeWidth = 1.4);
+        }
+        _stroke.strokeWidth = 2.6;
+      case Items.huevo:
+        _shape(c, [const Offset(32, 10), const Offset(46, 26), const Offset(44, 48),
+            const Offset(32, 54), const Offset(20, 48), const Offset(18, 26)],
+            const Color(0xFFF0E6CF), shade: const Color(0xFFD9CBAC));
+        c.drawCircle(const Offset(28, 30), 2, _fill(const Color(0xFFA08A68)));
+        c.drawCircle(const Offset(36, 40), 2, _fill(const Color(0xFFA08A68)));
       case Items.madera:
         _shape(c, [const Offset(10, 26), const Offset(46, 18), const Offset(50, 40), const Offset(14, 48)],
             const Color(0xFF9A6A3E), shade: const Color(0xFF7A5030));

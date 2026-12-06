@@ -466,6 +466,7 @@ class _InventoryPanelState extends State<InventoryPanel> {
           RecipeGroup.fire => 'Luz y fuego',
           RecipeGroup.materials => 'Materiales',
           RecipeGroup.rest => 'Descanso',
+          RecipeGroup.cooking => 'Cocina',
         };
     return SizedBox(
       width: 330 * k,

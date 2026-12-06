@@ -593,6 +593,14 @@ class WorldGame {
   /// Esquivar (`loop_criaturas.md` §14).
   void dodge() => _dodgeLatch = true;
 
+  /// En la ventana de esquiva (las marcas no le pegan, `combate.md` §7.1).
+  bool get dodging => _physics.invulnerable(_sim.rider);
+
+  /// Un golpe de una criatura (`combate.md` §7, §9): sin vida, reaparece.
+  void hurtPlayer(double amount) {
+    if (health.hurt(amount) && _deathT < 0) _deathT = 0;
+  }
+
   /// Pasa [world] (un punto del mundo) a la pantalla de [width]×[height]
   /// (null si queda detrás de la cámara).
   ({double x, double y, bool behind}) project(

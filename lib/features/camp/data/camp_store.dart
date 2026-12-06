@@ -52,6 +52,12 @@ class CampStore {
     } catch (_) {}
   }
 
+  /// Un archivo cualquiera bajo la carpeta del juego (lo usa la fase 8:
+  /// `comidas.json` y `mundos/<semilla>/fauna.json`).
+  Map<String, Object?>? readJson(List<String> parts) => _read(parts);
+  void writeJson(List<String> parts, Map<String, Object?> data) =>
+      _write(parts, data);
+
   Map<String, Object?>? loadPlayer() => _read(['jugador.json']);
   void savePlayer(Map<String, Object?> data) =>
       _write(['jugador.json'], {'version': 1, ...data});

@@ -274,10 +274,9 @@ class WorldAuthority {
   void _place(Map<String, Object?> req, String who,
       void Function(Map<String, Object?>) emit) {
     final type = req['o'] as String?;
-    if (type != Items.fogata && type != Items.lecho) return;
-    final cap =
-        type == Items.fogata ? WorldChanges.maxCampfires : WorldChanges.maxBeds;
-    if (world.count(type!) >= cap) return;
+    // Fogata, lecho y trampa (fase 8, `pesca_y_cocina.md` §3.5).
+    if (type == null || WorldChanges.capOf(type) == 0) return;
+    if (world.count(type) >= WorldChanges.capOf(type)) return;
     final p = vecFromJson(req['p']);
     for (final o in world.placed.values) {
       if (o.position.distanceTo(p) < PlaceRules.minGap) return;

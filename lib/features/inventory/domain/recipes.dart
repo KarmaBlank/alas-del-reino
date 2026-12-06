@@ -1,3 +1,6 @@
+import '../../cooking/domain/cooking.dart';
+import '../../cooking/domain/fase8_recipes.dart';
+import '../../fishing/domain/fish_catalog.dart';
 import 'inventory.dart';
 import 'item_catalog.dart';
 
@@ -5,7 +8,7 @@ import 'item_catalog.dart';
 enum Station { hand, campfire }
 
 /// Grupos del crafteo (pestañas, §8.2).
-enum RecipeGroup { tools, fire, materials, rest }
+enum RecipeGroup { tools, fire, materials, rest, cooking }
 
 /// Una receta: datos puros, la UI solo la muestra.
 class Recipe {
@@ -32,37 +35,39 @@ class Recipe {
 
 /// Las recetas de la fase 3 (§7.1).
 abstract final class Recipes {
-  static const List<Recipe> all = [
-    Recipe(
+  static final List<Recipe> all = [
+    const Recipe(
       result: Items.hacha,
       ingredients: {Items.palo: 3, Items.pedernal: 2, Items.fibra: 2},
       learnedBy: {Items.pedernal},
       group: RecipeGroup.tools,
     ),
-    Recipe(
+    const Recipe(
       result: Items.cuerda,
       ingredients: {Items.fibra: 3},
       learnedBy: {Items.fibra},
       group: RecipeGroup.materials,
     ),
-    Recipe(
+    const Recipe(
       result: Items.antorcha,
       ingredients: {Items.palo: 1, Items.fibra: 2},
       learnedBy: {Items.palo, Items.fibra},
       group: RecipeGroup.fire,
     ),
-    Recipe(
+    const Recipe(
       result: Items.fogata,
       ingredients: {Items.piedra: 5, Items.madera: 3},
       learnedBy: {Items.madera, Items.piedra},
       group: RecipeGroup.fire,
     ),
-    Recipe(
+    const Recipe(
       result: Items.lecho,
       ingredients: {Items.madera: 4, Items.hoja: 10, Items.cuerda: 2},
       learnedBy: {Items.hoja},
       group: RecipeGroup.rest,
     ),
+    // Fase 8 (`pesca_y_cocina.md`): caña, trampa y platos.
+    ...Fase8Recipes.all,
   ];
 
   static Recipe? byId(String id) {
@@ -84,7 +89,8 @@ class Crafting {
   List<Recipe> learnFrom(String item) {
     final fresh = <Recipe>[];
     for (final r in Recipes.all) {
-      if (!known.contains(r.id) && r.learnedBy.contains(item)) {
+      final tagged = FishCatalog.isFish(item) && r.learnedBy.contains(Dishes.fishTag);
+      if (!known.contains(r.id) && (r.learnedBy.contains(item) || tagged)) {
         known.add(r.id);
         fresh.add(r);
       }
@@ -97,7 +103,26 @@ class Crafting {
 
   /// Le alcanzan los materiales.
   static bool hasIngredients(Recipe r, Inventory inv) =>
-      r.ingredients.entries.every((e) => inv.count(e.key) >= e.value);
+      r.ingredients.entries.every((e) => countOf(e.key, inv) >= e.value);
+
+  /// Ids que cumplen [key]: él mismo, o todos los peces para `#pez`
+  /// (primero los más comunes: se gastan antes).
+  static List<String> membersOf(String key) => key == Dishes.fishTag
+      ? [
+          for (final r in FishRarity.values)
+            for (final f in FishCatalog.all)
+              if (f.rarity == r) f.itemId,
+        ]
+      : [key];
+
+  /// Cuántos hay de [key] (sumando los peces para `#pez`).
+  static int countOf(String key, Inventory inv) {
+    var n = 0;
+    for (final id in membersOf(key)) {
+      n += inv.count(id);
+    }
+    return n;
+  }
 
   /// Está en la estación que pide.
   static bool atStation(Recipe r, {required bool nearCampfire}) =>
@@ -111,9 +136,26 @@ class Crafting {
   /// se pudo fabricar.
   static int? craft(Recipe r, Inventory inv, {required bool nearCampfire}) {
     if (!canCraft(r, inv, nearCampfire: nearCampfire)) return null;
+    // `#pez` gasta primero los peces más comunes; un plato sale fino si
+    // se usó uno raro o mejor (`pesca_y_cocina.md` §2.6).
+    var fine = false;
     for (final e in r.ingredients.entries) {
-      inv.remove(e.key, e.value);
+      var need = e.value;
+      for (final id in membersOf(e.key)) {
+        if (need == 0) break;
+        final have = inv.count(id);
+        final take = need < have ? need : have;
+        if (take == 0) continue;
+        inv.remove(id, take);
+        need -= take;
+        final f = FishCatalog.byItem(id);
+        if (f != null && f.rarity != FishRarity.common) fine = true;
+      }
     }
-    return inv.add(r.result, r.count);
+    final dish = Dishes.ofItem(r.result);
+    final result = dish != null && (fine || dish.$1.alwaysFine)
+        ? dish.$1.fineId
+        : r.result;
+    return inv.add(result, r.count);
   }
 }

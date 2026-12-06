@@ -1,6 +1,11 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+/// Una salvaje en el mensaje de la sala (`combate.md` §10): su clave en
+/// el controlador, especie y semilla (así el invitado arma el mismo
+/// cuerpo) y su estado de 16 bytes.
+typedef WildEntry = ({String key, int species, int seed, WildCreatureState state});
+
 /// Banderas de una salvaje (§9.1).
 abstract final class WildFlags {
   static const asleep = 1, calm = 2, rare = 4, tamed = 8;

@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
 import '../../world/presentation/world_game.dart';
+import '../domain/creature_state_codec.dart';
 import '../data/creature_store.dart';
 import '../data/creature_world_adapter.dart';
 import '../domain/body/creature_body.dart';
@@ -17,6 +18,8 @@ import '../domain/spawn_table.dart';
 import '../domain/mount_tuning.dart';
 import '../domain/trust.dart';
 import 'creature_model.dart';
+
+part 'creature_link.dart';
 
 /// Lo que muestra el HUD de criaturas (abajo al centro, unos segundos).
 typedef CreatureHud = ({String line, String? detail});
@@ -49,6 +52,16 @@ class _Live {
   /// Su lugar en el presupuesto de dibujo (`CreatureLod`).
   final LodCandidate lod = LodCandidate();
   double distance = 0;
+
+  /// En una pelea: el combate la mueve (`combate.md`); sin cerebro.
+  CombatDrive? drive;
+
+  /// En la sala, como invitado: la manda el anfitrión (o es la compañera
+  /// de otro jugador). Sin cerebro: sigue esta meta.
+  _NetTarget? net;
+
+  /// Ventana de calma tras pelear (`criaturas.md` §6): hasta este reloj.
+  double calmUntil = 0;
 }
 
 /// Criaturas en el mundo (`criaturas.md` §4.8, §5–§8): aparición alrededor
@@ -84,6 +97,18 @@ class CreatureController {
   final List<LodCandidate> _lodItems = [];
   double _clock = 0, _popAcc = 1e9;
   bool _bondHeld = false;
+
+  // ── Enganches del combate y de la sala (`combate.md`, `creature_link`) ──
+
+  /// Una territorial empezó a advertir al jugador (abre zona, §2).
+  void Function(String key)? onWarn;
+
+  /// Marcas extra sobre la imagen (la línea de tiempo desde fuera).
+  List<NameTag> Function()? extraTags;
+
+  /// Invitado en una sala: las salvajes las manda el anfitrión.
+  bool mirrorWilds = false;
+  final Map<int, _Live> _remoteCompanions = {};
 
   /// Montado en la compañera (tierra o agua, §7.3).
   bool _riding = false;
@@ -297,7 +322,11 @@ class CreatureController {
     _popAcc += dt;
     if (_popAcc > 2) {
       _popAcc = 0;
-      _updatePopulation(me, phase);
+      if (mirrorWilds) {
+        _dropStaleNet();
+      } else {
+        _updatePopulation(me, phase);
+      }
     }
 
     final sighting = _sighting();
@@ -307,6 +336,16 @@ class CreatureController {
     }
     final comp = _companion;
     if (comp != null) _tickLive(comp, dt, cam, me, sighting, night);
+    for (final r in _remoteCompanions.values) {
+      _tickLive(r, dt, cam, me, sighting, night);
+    }
+    _remoteCompanions.removeWhere((_, l) {
+      if (l.leaving && l.fade <= 0) {
+        l.model?.dispose();
+        return true;
+      }
+      return false;
+    });
     _live.removeWhere((_, l) {
       if (l.leaving && l.fade <= 0) {
         l.model?.dispose();
@@ -341,6 +380,9 @@ class CreatureController {
     }
 
     for (final l in _live.values) {
+      add(l, l.drive != null);
+    }
+    for (final l in _remoteCompanions.values) {
       add(l, false);
     }
     final comp = _companion;
@@ -379,7 +421,7 @@ class CreatureController {
     );
     for (final id in leaving) {
       for (final l in _live.values) {
-        if (l.planId == id) l.leaving = true;
+        if (l.planId == id && l.drive == null) l.leaving = true;
       }
     }
     final cam = game.cameraPosition;
@@ -539,7 +581,11 @@ class CreatureController {
     // Cerebro a 10 Hz (lejos, a 1 Hz).
     final brainHz = isCompanion ? 10.0 : CreatureLod.brainHz(dist);
     l.brainAcc += dt;
-    if (l.brainAcc >= 1 / brainHz) {
+    if (l.drive != null) {
+      _applyDrive(l);
+    } else if (l.net != null) {
+      _applyNet(l);
+    } else if (l.brainAcc >= 1 / brainHz) {
       final bdt = l.brainAcc;
       l.brainAcc = 0;
       if (isCompanion) {
@@ -548,7 +594,16 @@ class CreatureController {
         final ctx = _trustContext(l, sighting, me);
         final reaction = TrustRules.tick(l.trust, l.genome.temperament, ctx, bdt);
         if (reaction == TrustReaction.flee) l.brain.state = BrainState.flee;
-        l.brain.decide(bdt, center, l.body.forward, [sighting], nightness: night);
+        final wasWarn = l.brain.state == BrainState.warn;
+        l.brain.decide(
+          bdt,
+          center,
+          l.body.forward,
+          [sighting],
+          nightness: night,
+          calmWindow: _clock < l.calmUntil,
+        );
+        if (!wasWarn && l.brain.state == BrainState.warn) onWarn?.call(l.key);
         l.body.desiredVelocity.setFrom(l.brain.desiredVelocity);
         l.body.lookTarget = l.brain.lookAt;
         l.body.gesture = switch (l.brain.state) {
@@ -561,7 +616,7 @@ class CreatureController {
     }
 
     // Montada: sigue al jinete en cada cuadro (no a 10 Hz).
-    if (isCompanion && _riding) _carry(l);
+    if (isCompanion && _riding && l.drive == null) _carry(l);
 
     // Cuerpo a paso fijo: 60 Hz cerca, 30 y 15 Hz más lejos; fuera de lo
     // que se dibuja, quieto (§4.8 y §10).
@@ -767,7 +822,7 @@ class CreatureController {
   /// calma, con «Mantén H» al llegar a 100.
   List<NameTag> _tags() {
     final me = game.localState.rider.position;
-    final out = <NameTag>[];
+    final out = <NameTag>[...?extraTags?.call()];
     final c = _companion;
     if (c != null &&
         !_riding &&

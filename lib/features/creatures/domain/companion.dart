@@ -11,6 +11,7 @@ class Companion {
     required this.name,
     this.level = 1,
     this.satiety = 100,
+    this.xp = 0,
   });
 
   final CreatureGenome genome;
@@ -19,6 +20,22 @@ class Companion {
 
   /// Saciedad de montura (0–100, §4.3 del paraguas).
   double satiety;
+
+  /// Experiencia de pelea (`combate.md` §6.4): sube de nivel con 20 ×
+  /// nivel.
+  int xp;
+
+  /// Suma [points]. Devuelve los niveles nuevos alcanzados.
+  List<int> gainXp(int points) {
+    xp += points;
+    final reached = <int>[];
+    while (xp >= 20 * level) {
+      xp -= 20 * level;
+      level++;
+      reached.add(level);
+    }
+    return reached;
+  }
 
   SpeciesDef get species => genome.species;
 
@@ -31,6 +48,7 @@ class Companion {
     'name': name,
     'lv': level,
     'sat': satiety,
+    'xp': xp,
   };
 
   factory Companion.fromJson(Map<String, Object?> j) => Companion(
@@ -41,6 +59,7 @@ class Companion {
     name: j['name'] as String? ?? '',
     level: (j['lv'] as num?)?.toInt() ?? 1,
     satiety: (j['sat'] as num?)?.toDouble() ?? 100,
+    xp: (j['xp'] as num?)?.toInt() ?? 0,
   );
 }
 

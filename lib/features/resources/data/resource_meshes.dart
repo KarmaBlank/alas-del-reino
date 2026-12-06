@@ -136,6 +136,32 @@ abstract final class ResourceMeshes {
   }
 
   /// Lecho: marco de troncos y colchón de hojas (0,24 × 0,11).
+  /// Trampa (`pesca_y_cocina.md` §3.5): un marco de palos atados, una
+  /// piedra plana alzada en un palo (la que cae) y un cebo. ~0,1 u.
+  static MeshArrays trap() {
+    final m = MeshArrays();
+    const h = 0.05;
+    for (final (a, b) in [
+      (Vector3(-h, 0.004, -h), Vector3(h, 0.004, -h)),
+      (Vector3(h, 0.004, -h), Vector3(h, 0.004, h)),
+      (Vector3(h, 0.004, h), Vector3(-h, 0.004, h)),
+      (Vector3(-h, 0.004, h), Vector3(-h, 0.004, -h)),
+    ]) {
+      _prism(m, a, b, 0.004, 5, _wood, _bark);
+    }
+    // El palo que sostiene la piedra.
+    _prism(m, Vector3(0, 0, 0.01), Vector3(0, 0.045, -0.005), 0.0025, 4,
+        _wood, _bark);
+    // Piedra plana, inclinada sobre el marco.
+    _box(m, Vector3(-0.045, 0.04, -0.05), Vector3(0.045, 0.05, 0.03), _stone);
+    // Cebo: tres bayas.
+    for (var k = 0; k < 3; k++) {
+      _box(m, Vector3(-0.012 + k * 0.009, 0.004, -0.004),
+          Vector3(-0.006 + k * 0.009, 0.01, 0.002), Vector3(0.7, 0.12, 0.2));
+    }
+    return m;
+  }
+
   static MeshArrays bed() {
     final m = MeshArrays();
     const l = 0.12, w = 0.055;
@@ -271,6 +297,13 @@ abstract final class ResourceMeshes {
         return MeshArrays()..addAll(campfire(), Matrix4.diagonal3Values(0.5, 0.5, 0.5));
       case Items.lecho:
         return MeshArrays()..addAll(bed(), Matrix4.diagonal3Values(0.4, 0.4, 0.4));
+      case Items.trampa:
+        return MeshArrays()..addAll(trap(), Matrix4.diagonal3Values(0.6, 0.6, 0.6));
+      case Items.cana:
+        final m = MeshArrays();
+        _prism(m, Vector3(-0.07, 0.006, 0), Vector3(0.07, 0.006, 0), 0.0035, 5,
+            _wood, _bark);
+        return m;
       default:
         return pebble(seed: 9);
     }

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:vector_math/vector_math.dart';
 
+import '../../inventory/domain/item_catalog.dart';
 import 'chopping.dart';
 import 'resource_nodes.dart';
 
@@ -103,6 +104,17 @@ class WorldChanges implements NodeStateView {
 
   /// Topes de fogatas y lechos por mundo (§7.4).
   static const maxCampfires = 40, maxBeds = 20;
+
+  /// Trampas por mundo (fase 8, `pesca_y_cocina.md` §3.5).
+  static const maxTraps = 30;
+
+  /// Tope de [type] por mundo (0: no se coloca por aquí).
+  static int capOf(String type) => switch (type) {
+        Items.fogata => maxCampfires,
+        Items.lecho => maxBeds,
+        Items.trampa => maxTraps,
+        _ => 0,
+      };
 
   // ── Cómo se ve cada nodo ───────────────────────────────────────────
 

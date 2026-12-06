@@ -320,4 +320,27 @@ Tope de la fase 8: **≤ 15 draws más en ScenePass**, instanciado, y
 
 ## 12. Decisiones al implementar
 
-(Se anotan aquí las dudas resueltas al programar.)
+- **Archivos propios para no chocar**: las recetas de la fase 8 viven en
+  `cooking/domain/fase8_recipes.dart`; `recipes.dart` solo las suma
+  (`...Fase8Recipes.all`), igual que la fase 9. El campamento expone
+  **puertas** (`frameHooks`, `onUse`, `onUseUp`, `onCancel`,
+  `onSwingImpact`, `onPlacedTap`, `onInteractFirst`, `nightSight`) y
+  `WildController` (`wildlife/presentation/`) se engancha ahí.
+- **Efectos de comida** se guardan en `comidas.json` (al lado de
+  `jugador.json`), no dentro de él: así la fase 3 no cambia de forma.
+- **Hábitat de la fauna**: por la altura del suelo sobre el mar (playa
+  0–1,5 u; pradera o bosque más arriba, 35 % / 65 % por celda; nada sobre
+  140 u). Cuando la fase 4 dé biomas, se cambia aquí.
+- **Celdas**: caras del cubo proyectadas a la esfera (≈ 16 u). En las
+  aristas del cubo puede faltar una franja de fauna; no se nota.
+- **Trampa recién puesta**: cuenta desde que alguien la ve por primera
+  vez a < 40 u (o al revisarla); al vaciarla se rearma con la edad actual.
+- **Aliento vacío**: empuje hacia arriba de 1,8 u/s directo sobre la
+  posición del jugador hasta salir; sin tocar la física del vuelo.
+- **Ver de noche**: reutiliza el charco de luz de la antorcha (mismo
+  radio), sin antorcha en la mano.
+- **Caña**: en 3.ª persona cuelga del antebrazo derecho como el hacha;
+  en 1.ª persona va delante de la cámara y sube al cargar.
+- **Lógica**: dibujar 24 animales arma ~240 matrices por cuadro (sin
+  `new`). Si la medición pasa de 0,3 ms, lo siguiente es animar a 30 Hz
+  los que están a más de 15 u.
