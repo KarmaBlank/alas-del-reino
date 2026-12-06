@@ -92,7 +92,8 @@ class SkyRig {
   /// de noche.
   vm.Vector3 get glowColor => daylight > 0.02
       ? sunColor * daylight
-      : moonColor * (0.5 * moonlight);
+      // De noche más tenue: las puntas brillaban verde lima.
+      : moonColor * (0.25 * moonlight);
 
   late final GradientSkySource _sky;
   late final DirectionalLight _light;

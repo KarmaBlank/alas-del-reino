@@ -331,8 +331,12 @@ class LoopController {
     final root = Node(name: 'santuario')
       ..position = s.position
       ..rotation = vm.Quaternion.fromTwoVectors(vm.Vector3(0, 1, 0), up);
+    // Lo de cerca (pedestal, columnas, aros) va en [detail]: de lejos
+    // solo se dibuja la columna de luz (cada nodo cuesta en 4 pases).
+    final detail = Node(name: 'santuario-detalle');
+    root.add(detail);
     // Pedestal de piedra con un anillo de columnas bajas.
-    root.add(Node(
+    detail.add(Node(
       mesh: Mesh(
           CylinderGeometry(bottomRadius: 3.2, topRadius: 2.6, height: 1.2,
               radialSegments: 8),
@@ -340,7 +344,7 @@ class LoopController {
     )..position = vm.Vector3(0, 0.3, 0));
     for (var k = 0; k < 6; k++) {
       final a = k / 6 * 2 * math.pi;
-      root.add(Node(
+      detail.add(Node(
         mesh: Mesh(CuboidGeometry(vm.Vector3(0.45, 2.4, 0.45)), _stoneMat),
       )..position = vm.Vector3(math.cos(a) * 2.6, 1.9, math.sin(a) * 2.6));
     }
@@ -403,16 +407,20 @@ class LoopController {
         ..shadowCastingMode = ShadowCastingMode.off
         ..position = local - vm.Vector3(0, (ringLift + ringRadius) / 2, 0)
         ..scale = vm.Vector3(1, ringLift - ringRadius, 1);
-      root
+      detail
         ..add(thread)
         ..add(off)
         ..add(on);
       lamps.add((off: off, on: on));
     }
-    final view = _ShrineView(s, root, beamDormant, beamAwake, lamps);
+    final view = _ShrineView(s, root, beamDormant, beamAwake, lamps)
+      ..detail = detail;
     view.setAwake(_progress.shrines.contains(s.id));
     return view;
   }
+
+  /// Hasta dónde se dibuja el santuario entero (más lejos, solo la luz).
+  static const detailRange = 500.0;
 
   /// Radio de los aros de los faroles y cuánto flotan sobre el suelo.
   static const ringRadius = 4.0, ringLift = 9.0;
@@ -449,7 +457,15 @@ class LoopController {
       _rules.putIfAbsent(
           s.id, () => LanternRules(s.lanterns.length, window: ringWindow));
 
+  double _shrineStepAt = 0;
+
   void _stepShrines(vm.Vector3 pos, double now) {
+    final last = _shrineStepAt;
+    _shrineStepAt = now;
+    _stepShrineViews(pos, now, last);
+  }
+
+  void _stepShrineViews(vm.Vector3 pos, double now, double last) {
     final camera = game.cameraPosition;
     for (final m in [_beamDormant, _beamAwake]) {
       m?.parameters
@@ -458,6 +474,15 @@ class LoopController {
     }
     for (final v in _shrineViews.values) {
       final s = v.shrine;
+      final near = s.position.distanceToSquared(pos) < detailRange * detailRange;
+      // Fundido de escala al cruzar el borde (nada aparece de golpe).
+      final step = (now - last).clamp(0.0, 0.1) / _fadeTime;
+      v.detailK = (v.detailK + (near ? step : -step)).clamp(0.0, 1.0);
+      final k = v.detailK * v.detailK * (3 - 2 * v.detailK);
+      v.detail
+        ?..visible = k > 0.01
+        ..scale = vm.Vector3.all(math.max(k, 0.001));
+      if (!near) continue;
       if (_progress.shrines.contains(s.id)) continue;
       final rules = _rulesOf(s);
       for (var i = 0; i < s.lanterns.length; i++) {
@@ -766,6 +791,8 @@ class _ShrineView {
       this.lamps);
   final Shrine shrine;
   final Node root, beamDormant, beamAwake;
+  Node? detail;
+  double detailK = 0;
   final List<({Node off, Node on})> lamps;
 
   void setAwake(bool awake) {

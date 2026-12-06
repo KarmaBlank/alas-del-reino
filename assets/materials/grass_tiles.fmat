@@ -441,6 +441,8 @@ fragment {
     const vec3 kLuma = vec3(0.299, 0.587, 0.114);
     float lum = dot(color, kLuma);
     float wet = wc.w * (1.0 - lit) * material_params.cel;
+    // De noche no satura (el pasto brillaba lima): solo con luz de día.
+    wet *= smoothstep(0.04, 0.18, lum);
     highp vec3 washed = mix(vec3(lum), color, 1.4) * (0.6 + albedo);
     washed *= lum / max(dot(washed, kLuma), 1e-4);
     color = mix(color, washed, wet * 0.6);

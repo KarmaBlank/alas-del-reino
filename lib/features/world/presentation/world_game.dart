@@ -1074,11 +1074,16 @@ class WorldGame {
         state.body.wingPhase += step * 5;
         model.update(state, step);
       }
+      _lap('camara');
       onFrame?.call(step);
       onRaceFrame?.call(step);
+      _lap('carreras');
       onLoopFrame?.call(step);
+      _lap('plumas');
       onCampFrame?.call(step);
+      _lap('recursos');
       onCreatureFrame?.call(step);
+      _lap('criaturas');
       _ride.flyer
         ..boostScale = boostScale
         ..topSpeedScale = topSpeedScale;
@@ -1087,7 +1092,7 @@ class WorldGame {
       final speed01 = _flight.isGrounded
           ? 0.0
           : ((_flight.speed.abs() - 4.5) / 17.5).clamp(0.0, 1.0);
-      _lap('camara');
+      _lap('marcas');
       _wind?.update(
         camera: _followCamera.node.globalTransform,
         time: _time,
@@ -1171,6 +1176,7 @@ class WorldGame {
     _time = clockSync?.advance(_time, step) ?? _time + step;
     _world.time = _time;
     _sky.update(_flight.up, _time);
+    _lap('cielo');
     _ocean?.update(
       _time,
       _cameraPosition,
