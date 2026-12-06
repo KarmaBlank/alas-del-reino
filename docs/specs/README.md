@@ -28,6 +28,7 @@ Cada sistema se describe aquí **antes** de programarse (ver `CLAUDE.md`).
 | [pesca_y_cocina.md](pesca_y_cocina.md) | Fase 8: fauna de caza que huye (piezas instanciadas), trampas, pesca con el minijuego de Ecos en 3D, buceo con cardúmenes y aliento, cocina en la fogata con calidad y efectos | Aprobado (en curso) |
 | [clima.md](clima.md) | Clima por celdas, lluvia, tormentas, olas que rompen en la orilla, charcos como BotW | Borrador |
 | [pulido_visual.md](pulido_visual.md) | Observaciones del dueño: parpadeo del agua en nubes, fundido de escenografía, ave en el agua, nubes reactivas, pasto, cascadas, bosques, stress test | Borrador |
+| [guia.md](guia.md) | Primeros pasos (tutorial que avanza solo) y panel de controles F1 | Aprobado (implementado) |
 | [rendimiento.md](rendimiento.md) | Rendimiento en PCs gama baja-media: hardware objetivo de Steam, modo `--medir`, modelo de GPU | Aprobado |
 | [mundo_vivo.md](mundo_vivo.md) | Mundo vivo: tres reinos, criaturas que trabajan, combate de acción tipo Sekiro, equipo de 3 casillas, razas y NPCs procedurales, gremios y oficios de vida, amenazas procedurales, ser rey, romance e hijos, prehistoria del mundo, regiones culturales y armas por región | Aprobado |
 | [criaturas.md](criaturas.md) | Fase 5: genoma de criaturas, cuerpo procedural (cadenas de Verlet, IK de patas con pasos planificados, nado), familias de partida, vida salvaje, doma por vínculo, compañeras y monturas de tierra y agua, Códice, coop y presupuesto con 48 criaturas | Aprobado (en curso) |

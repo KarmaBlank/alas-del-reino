@@ -44,6 +44,11 @@ import '../../wildlife/presentation/wild_controller.dart';
 import '../../wildlife/presentation/wild_hud.dart';
 import '../../building/presentation/building_controller.dart';
 import '../../building/presentation/building_ui.dart';
+import '../../creatures/domain/codex.dart';
+import '../../guide/domain/guide.dart';
+import '../../guide/presentation/guide_controller.dart';
+import '../../guide/presentation/guide_views.dart';
+import '../../inventory/domain/item_catalog.dart';
 
 /// Pantalla principal: volar sobre el planeta, o verlo desde órbita (Tab).
 class WorldPage extends StatefulWidget {
@@ -97,6 +102,34 @@ class _WorldPageState extends State<WorldPage> {
   /// Bases, construcción, viaje rápido y equipo del ave (`construccion.md`).
   late final BuildingController _building =
       BuildingController(_game, _coop, _camp, _creatures);
+
+  /// Primeros pasos y panel de controles (`guia.md`).
+  late final GuideController _guide = GuideController(
+    riderPosition: () {
+      final s = _game.localState;
+      return s.mounted ? null : s.rider.position;
+    },
+    flying: () {
+      final s = _game.localState;
+      return s.mounted && !s.bird.body.isGrounded;
+    },
+    snapshot: (walked, flown) {
+      final inv = _camp.inventory;
+      return GuideSnapshot(
+        walked: walked,
+        flownSeconds: flown,
+        feathers: _loop.featherCount,
+        shrines: _loop.shrineCount,
+        wood: inv.count(Items.madera),
+        stone: inv.count(Items.piedra),
+        hasCampfireItem: inv.count(Items.fogata) > 0,
+        campfirePlaced: _camp.placed.any((p) => p.type == Items.fogata),
+        seen: _creatures.codex.countAtLeast(CodexLevel.seen),
+        bonded: _creatures.codex.bondedSpecies,
+        bases: _building.baseCount,
+      );
+    },
+  );
 
   /// El control (Xbox, PlayStation…), junto con el teclado.
   late final GamepadInput _pad = GamepadInput(onAction: _onPad);
@@ -211,6 +244,7 @@ class _WorldPageState extends State<WorldPage> {
     _camp.dispose();
     unawaited(_panel.close());
     _loop.dispose();
+    _guide.dispose();
     _combat.dispose();
     _creatures.dispose();
     _villages.dispose();
@@ -253,6 +287,7 @@ class _WorldPageState extends State<WorldPage> {
     _villages.hud; // aldeas y liga (`aldeas_y_liga.md`)
     _villages.duels = _combat; // los duelos pelean de verdad (`combate.md`)
     _building.active; // bases y viaje (`construccion.md`)
+    _guide.view; // primeros pasos (`guia.md`)
     _start();
   }
 
@@ -300,6 +335,18 @@ class _WorldPageState extends State<WorldPage> {
     if (event is! KeyDownEvent || _showStart) return KeyEventResult.ignored;
     final key = event.logicalKey;
     final shift = HardwareKeyboard.instance.isShiftPressed;
+    // Guía (`guia.md`): F1 controles, F2 primeros pasos; Esc cierra F1.
+    if (key == LogicalKeyboardKey.f1) {
+      _guide.toggleControls();
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.f2) {
+      _guide.toggleHidden();
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.escape && _guide.closeControls()) {
+      return KeyEventResult.handled;
+    }
     // Bases, viaje y equipo del ave (`construccion.md` §5, §13).
     if (_onBuildKey(key, shift)) return KeyEventResult.handled;
     // Inventario (`recursos.md` §8.3): Tab abre y cierra; abierto, Esc
@@ -580,10 +627,17 @@ class _WorldPageState extends State<WorldPage> {
                 onPointerSignal: (e) {
                   if (e is PointerScrollEvent && mode == ViewMode.flight) {
                     // A pie la rueda recorre la barra; si no, la cámara.
-                    if (_building.active.value) {
-                      _building.wheel(e.scrollDelta.dy / 100);
-                    } else if (!_camp.wheel(e.scrollDelta.dy / 100)) {
-                      _game.zoom(e.scrollDelta.dy / 100);
+                    // Mayús + rueda: zoom siempre (`guia.md` §4). Windows
+                    // manda la rueda con Mayús como horizontal (dx).
+                    final dy = e.scrollDelta.dy != 0
+                        ? e.scrollDelta.dy
+                        : e.scrollDelta.dx;
+                    if (HardwareKeyboard.instance.isShiftPressed) {
+                      _game.zoom(dy / 100);
+                    } else if (_building.active.value) {
+                      _building.wheel(dy / 100);
+                    } else if (!_camp.wheel(dy / 100)) {
+                      _game.zoom(dy / 100);
                     }
                   }
                 },
@@ -719,7 +773,11 @@ class _WorldPageState extends State<WorldPage> {
                 child: Center(child: HotbarView(model: _camp)),
               ),
               Positioned.fill(
-                child: IgnorePointer(child: PromptView(model: _camp)),
+                // Align: sin él la tarjeta se estira a toda la pantalla.
+                child: IgnorePointer(
+                    child: Align(
+                        alignment: const Alignment(0, 0.16),
+                        child: PromptView(model: _camp))),
               ),
               Positioned.fill(child: WildHudView(_wild)),
               Positioned(
@@ -796,6 +854,23 @@ class _WorldPageState extends State<WorldPage> {
                   ),
                 ),
               ),
+            // Primeros pasos (`guia.md`): arriba a la derecha, debajo de
+            // los FPS; fuera de la pantalla de inicio y de construir.
+            if (mode == ViewMode.flight && !_showStart)
+              Positioned(
+                right: 16,
+                top: 56,
+                child: IgnorePointer(
+                  child: ValueListenableBuilder<bool>(
+                    valueListenable: _building.active,
+                    builder: (_, building, _) => building
+                        ? const SizedBox.shrink()
+                        : GuideCard(guide: _guide),
+                  ),
+                ),
+              ),
+            if (mode == ViewMode.flight && !_showStart)
+              Positioned.fill(child: ControlsPanel(guide: _guide)),
             if (_showStart && mode == ViewMode.flight)
               Positioned.fill(
                 child: CoopStartPanel(coop: _coop, onClose: _closeStart),
@@ -925,14 +1000,11 @@ class _FlightHud extends StatelessWidget {
             Text(
               d.mounted
                   ? 'W/S subir·bajar · A/D girar · Espacio aletear\n'
-                      'Shift impulso · E bajarte (también en el aire)\n'
-                      'Clic: mirar con el mouse · rueda: zoom / 1ª persona · Esc: soltar\n'
-                      'T adelantar 1 hora · G hierba nueva/vieja · Tab ver el planeta · R reaparecer · B otra ave · C carrera (en un santuario despierto)\nControl: stick izq. volar · der. cámara · A aletear · B/RT impulso · X montar · Y poder · LB aletazo · View carrera · RB nueva · Start menú'
-                  : 'WASD caminar (hacia donde mira la cámara) · Shift correr · Espacio saltar\n'
-                      'Cayendo: W picada · S abrirse y frenar\n'
-                      'E montar (junto al ave) o llamarla (te atrapa en el aire)\n'
-                      'Clic: mirar con el mouse · rueda: zoom / 1ª persona · Esc: soltar\n'
-                      'T adelantar 1 hora · G hierba nueva/vieja · Tab ver el planeta · R reaparecer · B otra ave · C carrera (en un santuario despierto) · L voxels\nControl: stick izq. volar · der. cámara · A aletear · B/RT impulso · X montar · Y poder · LB aletazo · View carrera · RB nueva · Start menú',
+                      'Shift impulso · E bajarte\n'
+                      'F1: todos los controles · F2: primeros pasos'
+                  : 'WASD caminar · Shift correr · Espacio saltar\n'
+                      'E montar o llamar al ave · Tab inventario\n'
+                      'F1: todos los controles · F2: primeros pasos',
               style: small?.copyWith(color: Colors.white60, height: 1.4),
             ),
           ],

@@ -183,7 +183,8 @@ borra), para que un guardado de una versión más nueva no pierda nada.
 
 - 8 casillas abajo al centro. **1–8** eligen; **rueda del mouse** pasa
   a la siguiente o la anterior (solo a pie; volando la rueda sigue
-  siendo de la cámara); en el control **LB / RB** (§8.3).
+  siendo de la cámara; **Mayús + rueda** hace zoom siempre, `guia.md`
+  §4); en el control **LB / RB** (§8.3).
 - La casilla elegida se resalta; si es una herramienta, aparece en la
   mano del viajero (§5.2); si es comida, **clic** come (bayas: hoy no
   hacen nada al jugador; montado, se las da a la montura, fase 1);

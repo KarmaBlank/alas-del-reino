@@ -662,6 +662,9 @@ class BuildingController {
 
   int get undoCount => _state.undo.length;
 
+  /// Cuántas bases hay fundadas (para la guía, `guia.md`).
+  int get baseCount => _state.bases.length;
+
   // ── Usar piezas a pie (E) ──────────────────────────────────────────
 
   PieceRecord? _usable;

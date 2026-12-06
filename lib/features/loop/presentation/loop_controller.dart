@@ -72,6 +72,10 @@ class LoopController {
   PlanetProgress _progress = PlanetProgress();
   FlightProgress get flight => FlightProgress(_progress.total);
 
+  /// Plumas juntadas y santuarios despiertos en este mundo (`guia.md`).
+  int get featherCount => _progress.feathers.length;
+  int get shrineCount => _progress.shrines.length;
+
   vm.Vector3? _last;
   double _scanAt = -1, _shrineScanAt = -1;
 
