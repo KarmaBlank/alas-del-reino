@@ -146,7 +146,18 @@ class TravelerModel {
   final WingSpring _hair = WingSpring(stiffness: 30, damping: 0.35);
 
   static final _x = vm.Vector3(1, 0, 0);
+  static final _y = vm.Vector3(0, 1, 0);
   static final _z = vm.Vector3(0, 0, 1);
+
+  /// Rumbo que se dibuja a pie: sigue al de la física con un resorte, para
+  /// que el cuerpo gire en curva y no de golpe (`flight.md`, «Caminar con
+  /// peso»).
+  final vm.Vector3 _fwd = vm.Vector3.zero();
+
+  /// Fase del paso (una vuelta = dos pasos), inclinación en las curvas y
+  /// al acelerar, y la rapidez anterior.
+  double _gait = 0, _turnLean = 0, _accLean = 0, _lastSpeed = 0;
+  double _walkAmt = 0, _runAmt = 0;
 
   /// [riding]: va sobre el ave (agachado). [birdSpeed]: para inclinarse.
   void update(
@@ -171,6 +182,42 @@ class TravelerModel {
     _land *= math.exp(-6 * dt);
     final rolling = s.dodge > 0 && s.speed > 0;
     final stepping = s.dodge > 0 && s.speed < 0;
+
+    // Rumbo visual: a pie gira con un resorte (no de golpe); en el aire o
+    // montado, el de la física tal cual.
+    final onFoot = s.isGrounded && !riding;
+    final upV = s.up;
+    var yawRate = 0.0;
+    final flat = _fwd - upV * _fwd.dot(upV);
+    final want = s.forward - upV * s.forward.dot(upV);
+    if (!onFoot || flat.length2 < 1e-8 || want.length2 < 1e-8 || dt <= 0) {
+      _fwd.setFrom(s.forward);
+    } else {
+      flat.normalize();
+      want.normalize();
+      final angle =
+          math.atan2(flat.cross(want).dot(upV), flat.dot(want));
+      final turn = angle * (1 - math.exp(-(s.dodge > 0 ? 30 : 14) * dt));
+      yawRate = turn / dt;
+      final side = upV.cross(flat);
+      _fwd.setFrom(flat * math.cos(turn) + side * math.sin(turn));
+      _fwd.normalize();
+    }
+    final speedAbs = s.speed.abs();
+    // Paso: cadencia que sube con la rapidez (1,7 vueltas/s caminando,
+    // 2,7 corriendo).
+    if (onFoot) _gait += dt * 2 * math.pi * (0.6 + 0.5 * speedAbs);
+    _walkAmt = ease(_walkAmt, onFoot ? (speedAbs / 2.2).clamp(0.0, 1.0) : 0, 12);
+    _runAmt = ease(_runAmt, onFoot ? ((speedAbs - 2.2) / 2).clamp(0.0, 1.0) : 0, 8);
+    // Se inclina hacia dentro de la curva y hacia adelante al arrancar.
+    _turnLean = ease(
+        _turnLean,
+        onFoot ? (yawRate * 0.05 * (0.3 + _runAmt)).clamp(-0.3, 0.3) : 0,
+        10);
+    final accel = dt > 0 ? (speedAbs - _lastSpeed) / dt : 0.0;
+    _lastSpeed = speedAbs;
+    _accLean = ease(
+        _accLean, onFoot && s.dodge <= 0 ? (accel * 0.025).clamp(-0.12, 0.15) : 0, 8);
     _fall = ease(_fall, skydiving ? 1 : 0, 6);
     _hop = ease(_hop, falling && !skydiving ? 1 : 0, 10);
     _ride = ease(_ride, riding ? 1 : 0, 10);
@@ -202,14 +249,15 @@ class TravelerModel {
     lean -= 0.3 * _back;
     // Caída normal: casi derecho, un poco adelante; al aterrizar, se dobla.
     lean += 0.1 * _hop + 0.3 * _land;
+    lean += _accLean;
     _place(s, riding ? s.pitchAngle - lean : -lean, riding);
 
     // ── Extremidades ───────────────────────────────────────────────────
     // Caminar/correr: zancada desde la fase de pasos de la física.
     final ground = (1 - _fall) * (1 - _ride) * (1 - _swim) * (1 - _under);
-    final phase = s.wingPhase;
-    final stride = 0.75 * speed01 * ground * (s.isGrounded ? 1 : 0);
-    final run = ((s.speed.abs() - 2.2) / 2).clamp(0.0, 1.0);
+    final phase = _gait;
+    final run = _runAmt;
+    final stride = (0.45 + 0.35 * run) * _walkAmt * ground;
     final breath = math.sin(_clock * 2.2) * 0.04 * (1 - speed01);
 
     for (var i = 0; i < 2; i++) {
@@ -219,10 +267,13 @@ class TravelerModel {
 
       // Brazos: (abrir hacia el costado, balanceo adelante(−)/atrás(+),
       // codo hacia la cabeza, codo hacia adelante).
-      var abduct = 0.12 + breath;
-      var swing = -sin * stride * 0.9;
+      var abduct = 0.12 + breath + 0.1 * run * ground;
+      var swing = -sin * stride * (0.75 + 0.35 * run);
       var elbowUp = 0.0;
-      var elbowFwd = 0.25 + 0.9 * run * ground;
+      // El codo se dobla más al correr y en el vaivén hacia adelante.
+      var elbowFwd = 0.3 +
+          (0.25 + 1.0 * run) * ground * _walkAmt +
+          0.25 * math.max(0.0, sin) * stride;
       // Paracaidista: brazos abiertos y doblados hacia la cabeza…
       final sky = _fall * (1 - sweep.clamp(0.0, 1.0));
       abduct = _mix(abduct, 1.35 + 0.25 * brake, sky);
@@ -264,9 +315,11 @@ class TravelerModel {
       // Piernas: (abrir, adelante(−)/atrás(+), rodilla).
       var spread = 0.03;
       var legSwing = sin * stride;
-      var knee = (0.1 + 0.9 * math.max(0.0, math.cos(phase) * opp)) *
-          stride *
-          1.4;
+      // La rodilla se dobla cuando la pierna va por el aire hacia adelante
+      // (la cadera avanza: el balanceo decrece), y apenas al apoyar.
+      final lift = math.max(0.0, -math.cos(phase) * opp);
+      var knee = stride * (0.25 + 0.3 * run) +
+          stride * (1.6 + 1.2 * run) * lift * lift;
       spread = _mix(spread, 0.38 + 0.2 * brake, _fall * (1 - sweep * 0.8));
       knee = _mix(knee, 1.2, _fall * (1 - sweep * 0.8));
       legSwing = _mix(legSwing, 0.1, _fall);
@@ -295,11 +348,21 @@ class TravelerModel {
       _knees[i].rotation = vm.Quaternion.axisAngle(_x, knee);
     }
 
+    // Tronco: los hombros giran con los brazos, el peso pasa de una
+    // pierna a otra y, quieto, se mece apenas.
+    final twist = math.sin(phase) * 0.14 * stride;
+    final sway = math.cos(phase) * 0.05 * stride * (1 - run) +
+        math.sin(_clock * 0.7) * 0.015 * (1 - _walkAmt) * ground;
+    _torso.rotation = vm.Quaternion.axisAngle(_y, twist) *
+        vm.Quaternion.axisAngle(_z, sway);
+
     // Cabeza: en caída mira hacia adelante (arqueada); montado, al frente.
-    _head.rotation = vm.Quaternion.axisAngle(
-      _x,
-      -0.9 * _fall * (1 - headDown) - 0.5 * _ride - 0.9 * _under,
-    );
+    // A pie compensa el giro del tronco y mira al frente.
+    _head.rotation = vm.Quaternion.axisAngle(_y, -twist * 0.8) *
+        vm.Quaternion.axisAngle(
+          _x,
+          -0.9 * _fall * (1 - headDown) - 0.5 * _ride - 0.9 * _under,
+        );
 
     // Coleta: el aire la lleva hacia atrás según la rapidez, y ondea.
     final wind = math.sqrt(v2) + (riding ? birdSpeed : 0);
@@ -318,18 +381,22 @@ class TravelerModel {
 
   void _place(FlightState s, double pitch, bool riding) {
     final up = s.up;
-    final right = s.right;
+    // A pie, el rumbo suavizado (gira en curva); si no, el de la física.
+    final heading = _fwd.length2 > 0.5 ? _fwd : s.forward;
+    final right = up.cross(heading)..normalize();
     final cp = math.cos(pitch), sp = math.sin(pitch);
     // "Adelante" del pecho y "arriba" de la cabeza tras inclinarse.
-    final fwd = s.forward * cp + up * sp;
-    final pitchedUp = up * cp - s.forward * sp;
-    final bank = riding ? s.bank : s.bank * 0.5;
+    final fwd = heading * cp + up * sp;
+    final pitchedUp = up * cp - heading * sp;
+    final bank = (riding ? s.bank : s.bank * 0.5) + _turnLean;
     final cb = math.cos(bank), sb = math.sin(bank);
     final r = right * cb - pitchedUp * sb;
     final u = pitchedUp * cb + right * sb;
-    // Al caminar, un leve rebote de pasos; agachado, más abajo.
+    // Rebote suave de los pasos: caminando sube al pasar sobre la pierna
+    // de apoyo; corriendo es al revés (vuela entre pasos). Dos por vuelta.
+    final c2 = math.cos(2 * _gait);
     final bob = s.isGrounded && !riding
-        ? math.sin(s.wingPhase * 2).abs() * 0.008 * (s.speed.abs() / 4.2).clamp(0.0, 1.0)
+        ? _walkAmt * (0.003 * (1 - _runAmt) * c2 - 0.006 * _runAmt * c2)
         : 0.0;
     // Al aterrizar baja un poco (las rodillas se doblan).
     final p = s.position + up * (bob - 0.035 * _ride - 0.025 * _land);

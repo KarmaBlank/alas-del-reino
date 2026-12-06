@@ -161,3 +161,24 @@ teclado y al mouse; sin control, todo sigue igual.
   «Control: ninguno detectado». En Windows se lee con GameInput
   (`gamepads_windows`): si Windows no ve el control (`joy.cpl`), el
   juego tampoco.
+
+## Caminar con peso (2026-12-06, pedido del dueño: «el movimiento sigue siendo ortopédico»)
+
+Solo en el dibujo del viajero (`traveler_model.dart`). La física no
+cambia: sigue respondiendo al instante.
+
+- **Giro en curva**: a pie, el cuerpo sigue el rumbo de la física con un
+  resorte (tasa 14/s; 30/s esquivando). Ya no gira de golpe. Se inclina
+  hacia dentro de la curva, más al correr (máx. 0,3 rad).
+- **Arranque y frenada**: se echa adelante al acelerar y atrás al frenar
+  (máx. 0,15 rad).
+- **Paso**: cadencia propia de 0,6 + 0,5·rapidez vueltas/s (1,7
+  caminando, 2,7 corriendo). La rodilla se dobla cuando la pierna va por
+  el aire hacia adelante; antes se doblaba al apoyar, que era el defecto
+  principal. Zancada de 0,45 rad caminando y 0,8 corriendo. Los codos se
+  doblan más al correr.
+- **Tronco**: los hombros giran con los brazos y la cabeza compensa para
+  mirar al frente. El peso pasa de pierna a pierna y, quieto, se mece
+  apenas.
+- **Rebote**: suave, sin picos (antes era un `abs(sin)`). Caminando sube
+  al pasar sobre la pierna de apoyo; corriendo baja ahí.
