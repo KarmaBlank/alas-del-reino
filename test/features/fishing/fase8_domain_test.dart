@@ -247,6 +247,32 @@ void main() {
     });
   });
 
+  group('sin NaN (red de seguridad)', () {
+    test('un animal sin número vuelve a su casa', () {
+      final home = Vector3(0, 100, 0);
+      final a = AnimalAgent(
+          id: 1, def: Animals.rabbit, home: home, size: 1, seed: 1);
+      a.position.setValues(double.nan, 0, 0);
+      a.step(1 / 60, Vector3(50, 100, 0), 0, _Flat(100));
+      expect(a.position.x.isFinite, isTrue);
+      expect(a.position.distanceTo(home), lessThan(0.5));
+    });
+
+    test('un pez sin número vuelve a la casa del cardumen', () {
+      final home = Vector3(0, 95, 0);
+      final s = FishSchool(
+        def: FishCatalog.all.first,
+        home: home,
+        length: 0.05,
+        fish: [SchoolFish(0, Vector3(double.nan, 95, 0), Vector3(0.3, 0, 0))],
+      )
+        ..floor = 90
+        ..surface = 100;
+      s.step(1 / 60, Vector3(50, 95, 0), 0);
+      expect(s.fish.first.position.x.isFinite, isTrue);
+    });
+  });
+
   group('cardumen y aliento (§5)', () {
     FishSchool school() {
       final home = Vector3(0, 95, 0);

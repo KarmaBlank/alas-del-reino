@@ -782,6 +782,8 @@ class WildController {
 
   final List<PartPose> _fishPose = [PartPose(), PartPose(), PartPose()];
   final Map<AnimalKind, List<PartPose>> _trapPoses = {};
+  static final vm.Vector3 _xAxis = vm.Vector3(1, 0, 0),
+      _zAxis = vm.Vector3(0, 0, 1);
 
   void _draw() {
     final view = _view!;
@@ -925,9 +927,8 @@ class WildController {
       _f
         ..setValues(math.cos(p.yaw), 0, math.sin(p.yaw))
         ..addScaled(_u, -_f.dot(_u));
-      if (_f.length2 < 1e-9) {
-        _u.crossInto(vm.Vector3(1, 0, 0), _f);
-      }
+      if (_f.length2 < 1e-9) _u.crossInto(_xAxis, _f);
+      if (_f.length2 < 1e-9) _u.crossInto(_zAxis, _f);
       _f.normalize();
       _f.crossInto(_u, _r);
       _r.negate();

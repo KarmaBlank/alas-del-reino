@@ -123,6 +123,16 @@ class FishSchool {
       if (sp > top) f.velocity.scale(top / sp);
       if (sp < cruise * 0.3 && sp > 1e-9) f.velocity.scale(cruise * 0.3 / sp);
       f.position.addScaled(f.velocity, dt);
+      if (!(f.position.x.isFinite &&
+          f.position.y.isFinite &&
+          f.position.z.isFinite &&
+          f.velocity.x.isFinite &&
+          f.velocity.y.isFinite &&
+          f.velocity.z.isFinite)) {
+        // Red de seguridad: nunca dejar un pez sin número.
+        f.position.setFrom(home);
+        f.velocity.setZero();
+      }
       f.phase += dt * (1 + f.velocity.length * 2);
     }
   }

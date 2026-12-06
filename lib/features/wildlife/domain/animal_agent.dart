@@ -215,7 +215,25 @@ class AnimalAgent {
       ..normalize();
     heading.addScaled(_up, -heading.dot(_up));
     if (heading.length2 > 1e-12) heading.normalize();
+    _recover();
   }
+
+  /// Red de seguridad: si algo dejó la posición o el rumbo sin número
+  /// (NaN o infinito), vuelve a su casa en vez de contagiar al mundo.
+  void _recover() {
+    if (_finite(position) && _finite(heading) && heading.length2 > 0.5) return;
+    position.setFrom(home);
+    _radius = 0;
+    _radiusTarget = 0;
+    speed = 0;
+    final up = home.normalized();
+    var t = up.cross(Vector3(0, 1, 0));
+    if (t.length2 < 1e-6) t = up.cross(Vector3(1, 0, 0));
+    heading.setFrom(t..normalize());
+  }
+
+  static bool _finite(Vector3 v) =>
+      v.x.isFinite && v.y.isFinite && v.z.isFinite;
 
   void _enter(AnimalState s, double t) {
     state = s;
