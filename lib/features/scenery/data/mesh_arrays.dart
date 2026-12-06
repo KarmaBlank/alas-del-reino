@@ -1,15 +1,17 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:vector_math/vector_math.dart';
 
-/// Una malla en arreglos planos (posición, normal, color rgba, índices),
-/// para armarse en un isolate y probarse sin motor gráfico.
+/// Una malla en arreglos planos (posición, normal, color rgba, uv,
+/// índices), para armarse en un isolate y probarse sin motor gráfico.
 ///
 /// El alfa del color le dice a `scenery.fmat` qué es cada vértice:
-/// 1 color liso (bayas), 0,9 hojas (copa), 0,6 piedra, 0,3 corteza.
+/// 1 color liso (bayas), 0,9 hojas (tarjetas de la copa), 0,6 piedra,
+/// 0,3 corteza. En las hojas, el uv dice qué recortar ([leafKeeps]).
 class MeshArrays {
-  MeshArrays(this.positions, this.normals, this.colors, this.indices);
-  final Float32List positions, normals, colors;
+  MeshArrays(this.positions, this.normals, this.colors, this.uvs, this.indices);
+  final Float32List positions, normals, colors, uvs;
   final Uint32List indices;
   int get vertexCount => positions.length ~/ 3;
   int get triangleCount => indices.length ~/ 3;
@@ -29,18 +31,69 @@ abstract final class SurfaceMark {
   static const bark = 0.3;
 }
 
+/// Formas de recorte de una tarjeta de hojas (`scenery_v2.md` §12).
+abstract final class LeafShape {
+  /// Racimo de hoja ancha: borde festoneado de hojas.
+  static const cluster = 0;
+
+  /// Rama de pino: larga, aserrada y en punta.
+  static const needles = 1;
+
+  /// Fronda de helecho: larga, con folíolos.
+  static const frond = 2;
+}
+
+/// Variantes de recorte por forma (se guardan en el uv).
+const leafSeeds = 16;
+
+/// uv de la esquina ([x], [y] en −1..1) de una tarjeta de forma [shape]
+/// con variante [seed] (0..[leafSeeds) − 1): la parte entera lleva la
+/// forma y la variante, la fracción la esquina. Igual en `scenery.fmat`.
+(double, double) leafUv(double x, double y, int shape, int seed) =>
+    (x + 4.0 * seed, y + 4.0 * shape);
+
+/// Si el punto (u, v) de una tarjeta de hojas queda dentro del recorte.
+/// La misma cuenta que `LeafKeeps` en `scenery.fmat` (el impostor la usa
+/// para pintarse igual).
+bool leafKeeps(double u, double v) {
+  final si = ((u + 2) / 4).floorToDouble();
+  final shape = ((v + 2) / 4).floorToDouble();
+  final x = u - 4 * si, y = v - 4 * shape;
+  final s = si / leafSeeds;
+  if (shape < 0.5) {
+    final r = math.sqrt(x * x + y * y);
+    final a = math.atan2(y, x);
+    final edge = 0.78 +
+        0.1 * math.sin(5 * a + 6.283 * s) +
+        0.07 * math.sin(9 * a + 13.7 * s) +
+        0.05 * math.sin(17 * a + 29.3 * s);
+    return r < edge;
+  }
+  // A lo largo de x: de la base (−1) a la punta (1).
+  final t = x * 0.5 + 0.5;
+  if (shape < 1.5) {
+    final w = 0.75 * (1 - math.pow(t, 2.2)) *
+        (0.7 + 0.3 * math.sin(x * 14 + s * 6.283).abs());
+    return y.abs() < w;
+  }
+  final w = 0.58 * (1 - t * t) * (0.55 + 0.45 * math.sin(x * 9 + s * 6.283).abs());
+  return y.abs() < w;
+}
+
 /// Arma una [MeshArrays] de a vértices y triángulos.
 class MeshBuilder {
-  final _pos = <double>[], _nor = <double>[], _col = <double>[];
+  final _pos = <double>[], _nor = <double>[], _col = <double>[], _uv = <double>[];
   final _idx = <int>[];
 
   int get vertexCount => _pos.length ~/ 3;
   int get triangleCount => _idx.length ~/ 3;
 
-  int vertex(Vector3 p, Vector3 n, Vector3 c, double mark) {
+  int vertex(Vector3 p, Vector3 n, Vector3 c, double mark,
+      {double u = 0, double v = 0}) {
     _pos.addAll([p.x, p.y, p.z]);
     _nor.addAll([n.x, n.y, n.z]);
     _col.addAll([c.x, c.y, c.z, mark]);
+    _uv.addAll([u, v]);
     return vertexCount - 1;
   }
 
@@ -54,6 +107,7 @@ class MeshBuilder {
     _pos.addAll(m.positions);
     _nor.addAll(m.normals);
     _col.addAll(m.colors);
+    _uv.addAll(m.uvs);
     _idx.addAll(m.indices.map((i) => i + first));
   }
 
@@ -61,6 +115,7 @@ class MeshBuilder {
     Float32List.fromList(_pos),
     Float32List.fromList(_nor),
     Float32List.fromList(_col),
+    Float32List.fromList(_uv),
     Uint32List.fromList(_idx),
   );
 }

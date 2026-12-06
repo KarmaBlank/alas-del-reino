@@ -2,7 +2,8 @@
 
 Estado: **Aprobado** (2026-12-05, con las recomendaciones de §9). Pasos
 1–7 de §8 implementados juntos (el dueño pidió la fase completa para
-probarla de una vez): ver §10 y §11. Falta la alfombra (paso 8). Fase 2 de `loop_criaturas.md` §19
+probarla de una vez): ver §10 y §11. Tras probarla, copas de racimos
+pintados y sin popping: §12. Falta la alfombra (paso 8). Fase 2 de `loop_criaturas.md` §19
 (detalla §16). Al aprobarse reemplaza §2–§5 y §8 de `scenery.md`; la
 colisión (§6) se conserva.
 
@@ -220,3 +221,62 @@ ajustes).
     los hace la sesión principal (comparte `build/`);
   - `foliage.fmat` ya no lo usa nadie (se puede borrar);
   - el `scenery.md` viejo sigue describiendo las tarjetas de hojas.
+
+## 12. Segunda vuelta (2026-12-05): racimos pintados y nada de golpe
+
+El dueño probó §11: no le gustaron los árboles («los pinos siguen siendo
+los mismos»), vio **popping** («aparecen de la nada») y los arbustos le
+parecieron «más o menos igual». Su referencia: copa estilizada de muchos
+racimos de hojas recortados, degradado de luz (arriba y al sol amarillo
+verdoso, abajo verde azulado), sin contorno, tronco liso, torcido y
+cálido con ramas que asoman, y la sombra de la silueta recortada.
+
+- **Copas de racimos** (reemplaza la malla cerrada de surface nets de
+  §11): cada racimo es una **tarjeta de doble cara** sobre la superficie
+  de las masas de la copa, girada al azar, recortada en el shader con un
+  borde de hojas (`leafKeeps` en `mesh_arrays.dart` y `LeafKeeps` en los
+  `.fmat`, la misma cuenta). El uv de cada tarjeta lleva la esquina, la
+  forma (racimo, agujas de pino, fronda de helecho) y una de 16
+  variantes del borde. Todas las tarjetas llevan la **normal del
+  elipsoide de la copa**: la luz pinta la masa entera con un degradado
+  (`LeafTone`: al sol × (1,22; 1,12; 0,62), a la sombra × (0,78; 0,95;
+  1,12)) y la banda del cel se ensancha (borde 0,3) solo en las hojas.
+  Las sombras salen del mismo recorte (`alpha_to_coverage`): la silueta
+  recortada en el suelo. Las hojas además tiemblan un poco por racimo.
+- **Cantidades** (topes de §3 cumplidos): árboles de hoja ancha 300
+  racimos de cerca (≈ 1 500–1 760 tri con las ramas) y 38 grandes en
+  LOD1 (≈ 232 tri); matas 66 / 9; helecho 2 / 1 frondas por hoja.
+- **Pinos nuevos**: 7–9 pisos de ramas que salen del tronco y caen
+  (ramas de verdad en el esqueleto, con radios de Leonardo); cada rama
+  lleva 3 tarjetas de agujas a lo largo más 2 cruzadas; relleno de
+  tarjetas alrededor del tronco y una punta. Verde azulado oscuro,
+  más claro arriba. ≈ 1 130 tri de cerca, 212 en LOD1.
+- **Tronco**: liso y cálido (vetas suaves, sin rayado) y torcido con una
+  onda senoidal por especie (`twist`: árbol alto 0,12, roble 0,2,
+  sauce 0,15, abedul 0,06, pino 0,03).
+- **Impostores**: pintan el mismo recorte; las hojas guardan la normal
+  de la copa (sin voltear). Cada píxel elige una de las **4 vistas
+  vecinas** (dos alturas × dos giros) con dithering según cuánto pesa
+  cada una, y la esquina se reproyecta a cada vista: al girar alrededor
+  de un árbol la imagen se funde en vez de saltar. La vista de arriba
+  es la cuarta altura.
+- **Sin popping** (regla fija del juego): nada entra ni sale dentro de lo
+  que se ve.
+  - Los parches se buscan bajando por el árbol de parches de cada cara
+    (ya no con el LOD del terreno: al subir o bajar la cámara los
+    parches cambiaban de nivel y los árboles se iban de golpe y volvían
+    con fundido).
+  - La distancia de un parche es a su centro **sobre el terreno** (con su
+    altura); cada umbral deja todos sus objetos (a ≤ 95 u del centro)
+    fuera de lo que se ve: entran a 1 040 u y se olvidan a 1 080 u
+    (impostores hasta 900); detalle a 160 / 190 u (se ve hasta 45);
+    nivel simple a 280 / 310 u (se ve hasta 160); sotobosque y formas
+    sólidas a 220 u (matas hasta 110).
+  - Al cargar se arma todo el anillo en tandas de 32 antes de mostrar
+    el mundo. Lo que igual llegue tarde (un salto de la cámara) entra
+    con el fundido de 0,5 s; las matas que llegan después que su
+    parche nacen al llegar, no con el parche.
+- **Pendiente** además de lo de §11: medir el costo de las tarjetas
+  (más píxeles por árbol que la malla cerrada, también en las 4
+  cascadas de sombra). Si no llega a 60, primero menos racimos de cerca
+  (300 → 200) y la banda LOD0 → LOD1 más corta.

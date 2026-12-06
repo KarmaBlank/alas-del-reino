@@ -41,12 +41,7 @@ class SceneryRenderer {
     this._impostors,
     this._measures,
   ) : _level = sceneryPatchLevel(config),
-      _lod = TerrainLod(
-        radius: config.radius,
-        maxLevel: sceneryPatchLevel(config),
-        // Parches de este nivel hasta ~960 u (los impostores, a 900).
-        splitFactor: 12.6,
-      ) {
+      _sampler = TerrainSampler(config) {
     root
       ..add(_rocks.root)
       ..add(_trees.root)
@@ -116,7 +111,15 @@ class SceneryRenderer {
   /// entrada, `scenery_v2.md` §4).
   double _clock = 0;
   final int _level;
-  final TerrainLod _lod;
+  final TerrainSampler _sampler;
+
+  /// Centro de cada parche sobre el terreno (con su altura: en una ladera
+  /// el centro sin altura engaña por cientos de u).
+  final Map<PatchKey, vm.Vector3> _centers = {};
+
+  /// Cuándo aparecieron las matas de cada parche (llegan con la versión
+  /// cercana, a veces después que el parche).
+  final Map<PatchKey, double> _bushBorn = {};
   final Node root = Node(name: 'scenery');
 
   /// Lo repartido de cada parche (y si trae lo cercano).
@@ -141,21 +144,35 @@ class SceneryRenderer {
 
   static const _treePrototypes = 5 * plantVariantsPerKind;
 
-  /// Parches que traen lo cercano (sotobosque y formas sólidas); sus
-  /// formas se sueltan pasado [_solidOut].
-  static const _nearIn = 150.0;
-  static const _solidOut = 200.0;
-  static const _farReach = 960.0;
+  // Nada aparece ni se va a la vista (`scenery_v2.md` §12): cada umbral
+  // deja todos los objetos del parche fuera del alcance de lo que carga.
+  // Un objeto está a lo sumo a [_patchSlack] del centro del parche (medio
+  // parche de ~77 u + lo que sube o baja el terreno dentro de él).
+  static const _patchSlack = 95.0;
 
-  /// Distancias de [PatchTier] (centro del parche), con histéresis.
-  static const _detailIn = 120.0, _detailOut = 150.0;
-  static const _midIn = 240.0, _midOut = 270.0;
+  /// Parches que traen lo cercano (sotobosque y formas sólidas): las
+  /// matas se ven hasta 110 u. Las formas se sueltan pasado [_solidOut].
+  static const _nearIn = 110.0 + _patchSlack + 15;
+  static const _solidOut = 250.0;
+
+  /// Los parches entran más allá del fin de los impostores (900 u) y se
+  /// olvidan algo más lejos.
+  static const _farIn = 900.0 + _patchSlack + 45;
+  static const _farOut = _farIn + 40;
+
+  /// Distancias de [PatchTier] (centro del parche), con histéresis: el
+  /// detalle se ve hasta 45 u; el nivel simple, hasta 160 u.
+  static const _detailIn = 45.0 + _patchSlack + 20, _detailOut = _detailIn + 30;
+  static const _midIn = 160.0 + _patchSlack + 25, _midOut = _midIn + 30;
 
   /// Hasta dónde se vuelve a preguntar por lo talado.
   static const _presenceReach = 300.0;
 
-  static const _maxCache = 620;
+  static const _maxCache = 900;
   static const _batch = 6;
+
+  /// Al cargar se arma todo el anillo de una vez, en tandas grandes.
+  static const _loadBatch = 32;
 
   /// Ajustes del cel shading (panel de ajustes).
   void applyCel() {
@@ -172,7 +189,7 @@ class SceneryRenderer {
 
   /// Arma lo cercano antes de mostrar el mundo.
   Future<void> load(vm.Vector3 camera) async {
-    for (var i = 0; i < 60; i++) {
+    for (var i = 0; i < 80; i++) {
       final wanted = _wanted(camera);
       final ready = wanted.entries.every(
         (e) => e.value > _nearIn
@@ -180,7 +197,7 @@ class SceneryRenderer {
             : _built[e.key]?.near ?? false,
       );
       if (ready) break;
-      await _refresh(wanted, camera);
+      await _refresh(wanted, camera, batch: _loadBatch);
     }
   }
 
@@ -219,21 +236,44 @@ class SceneryRenderer {
   }
 
   double _distance(PatchKey k, vm.Vector3 camera) =>
-      (k.centerDirection * config.radius).distanceTo(camera);
+      _center(k).distanceTo(camera);
 
-  /// Parches que tocan y su distancia.
+  vm.Vector3 _center(PatchKey k) => _centers.putIfAbsent(k, () {
+    final d = k.centerDirection..normalize();
+    final s = _sampler.sample(d.x, d.y, d.z);
+    return d * (config.radius + s.elevation * config.maxElevation);
+  });
+
+  /// Parches que tocan y su distancia: los que se muestran, hasta
+  /// [_farOut]; los nuevos, hasta [_farIn]. Se buscan bajando por el árbol
+  /// de parches de cada cara (sin el LOD del terreno: con él, al subir o
+  /// bajar la cámara los parches cambiaban de nivel y los árboles se iban
+  /// y volvían de golpe).
   Map<PatchKey, double> _wanted(vm.Vector3 camera) {
-    final ground = camera.normalized() * config.radius;
     final out = <PatchKey, double>{};
-    for (final k in _lod.leaves(ground)) {
-      if (k.level != _level) continue;
-      final d = _distance(k, camera);
-      if (d < _farReach) out[k] = d;
+    void visit(PatchKey k) {
+      if (k.level == _level) {
+        final d = _distance(k, camera);
+        if (d < (_born.containsKey(k) ? _farOut : _farIn)) out[k] = d;
+        return;
+      }
+      final c = k.centerDirection..normalize();
+      final reach = k.size * config.radius + config.maxElevation;
+      if (c.scaled(config.radius).distanceTo(camera) - reach > _farOut) return;
+      k.children.forEach(visit);
+    }
+
+    for (var f = 0; f < 6; f++) {
+      visit(PatchKey(f, 0, 0, 0));
+    }
+    if (_centers.length > _maxCache * 2) {
+      _centers.removeWhere((k, _) => !out.containsKey(k));
     }
     return out;
   }
 
-  Future<void> _refresh(Map<PatchKey, double> wanted, vm.Vector3 camera) async {
+  Future<void> _refresh(Map<PatchKey, double> wanted, vm.Vector3 camera,
+      {int batch = _batch}) async {
     // Lo que falta: primero lo cercano sin su versión cercana.
     final missing = [
       for (final e in wanted.entries)
@@ -245,7 +285,7 @@ class SceneryRenderer {
     if (missing.isNotEmpty) {
       _building = true;
       try {
-        final pieces = missing.take(_batch).toList();
+        final pieces = missing.take(batch).toList();
         final built = await compute(_place, (
           config: config,
           measures: _measures,
@@ -260,7 +300,7 @@ class SceneryRenderer {
         }
       } finally {
         _building = false;
-        if (missing.length > _batch) _sinceCheck = 1;
+        if (missing.length > batch) _sinceCheck = 1;
       }
     }
     _show(wanted, camera);
@@ -269,6 +309,7 @@ class SceneryRenderer {
   void _show(Map<PatchKey, double> wanted, vm.Vector3 camera) {
     for (final k in _born.keys.where((k) => !wanted.containsKey(k)).toList()) {
       _born.remove(k);
+      _bushBorn.remove(k);
       _tiers.remove(k);
       for (final l in _layers) {
         l.remove(k);
@@ -304,8 +345,12 @@ class SceneryRenderer {
     _rocks.put(k, data.rocks, data.rockIds, born: born, tier: tier, presence: p);
     _trees.put(k, data.plants, data.plantIds,
         born: born, tier: tier, presence: p);
+    // Las matas nacen con el parche, o al llegar si llegan después.
+    final bushBorn = data.understoryCount == 0
+        ? born
+        : _bushBorn.putIfAbsent(k, () => born == _clock ? born : _clock);
     _bushes.put(k, data.understory, data.understoryIds,
-        born: born, tier: tier, presence: p);
+        born: bushBorn, tier: tier, presence: p);
     _impostors.put(k, data.plants, data.plantIds, born: born);
     if (b.near && d <= _solidOut) {
       obstacles.put(k, _solids(data));
@@ -370,6 +415,8 @@ MeshData _meshData(MeshArrays m) => MeshData.build(
   positions: m.positions,
   normals: m.normals,
   colors: m.colors,
+  // Hojas: la esquina y el recorte de cada tarjeta.
+  texCoords: m.uvs,
   indices: m.indices,
 );
 

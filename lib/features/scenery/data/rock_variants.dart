@@ -175,7 +175,7 @@ class _RockShape {
       idx[k++] = t[1];
       idx[k++] = t[2];
     }
-    return RockMesh(pos, nor, col, idx);
+    return RockMesh(pos, nor, col, Float32List(pos.length ~/ 3 * 2), idx);
   }
 }
 

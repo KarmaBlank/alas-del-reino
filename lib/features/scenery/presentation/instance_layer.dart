@@ -14,8 +14,10 @@ import '../domain/scenery_presence.dart';
 ///   enormes: fin del fundido > [farOutEnd]).
 enum PatchTier { detail, mid, far }
 
-/// Registros con el fin del fundido más allá de esto siguen en [PatchTier.far].
-const farOutEnd = 240.0;
+/// Registros con el fin del fundido más allá de esto siguen en [PatchTier.far]
+/// (que empieza a 280 u del centro del parche: lo de menos alcance ya no se
+/// ve ahí).
+const farOutEnd = 180.0;
 
 /// Una capa de objetos instanciados de `scenery.fmat` (piedras, árboles o
 /// matas): un [InstancedMesh] por prototipo y nivel, con los objetos de

@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:vector_math/vector_math.dart';
 
+import 'mesh_arrays.dart';
 import 'plant_generator.dart';
 
 /// Impostores de los árboles (`scenery_v2.md` §5): cada variante vista
@@ -13,6 +14,8 @@ import 'plant_generator.dart';
 ///   shader lo eleva al cuadrado), a = cobertura;
 /// - **normal**: rgb = normal en el espacio de la planta (× 0,5 + 0,5),
 ///   a = marca de superficie (0,9 hojas, 0,3 corteza).
+///
+/// Las tarjetas de hojas se recortan con [leafKeeps], como en el juego.
 ///
 /// Vistas: 8 alrededor × 3 alturas (0°, 30°, 60°) + 1 desde arriba = 25,
 /// en un cuadro de 5 × 5 por variante. `impostor.fmat` elige la vista con
@@ -126,8 +129,11 @@ void _bakeFrame(PlantVariant plant, Vector3 dir, int frame, Uint8List color,
   final tri = Int32List(s * s)..fillRange(0, s * s, -1);
   final bu = Float64List(s * s), bv = Float64List(s * s);
   final idx = m.indices;
+  final uv = m.uvs;
   for (var t = 0; t < idx.length; t += 3) {
     final a = idx[t], b = idx[t + 1], e = idx[t + 2];
+    // Tarjeta de hojas: se recorta como en el shader.
+    final leaf = (m.colors[a * 4 + 3] - SurfaceMark.leaves).abs() < 0.01;
     final area = (sx[b] - sx[a]) * (sy[e] - sy[a]) - (sx[e] - sx[a]) * (sy[b] - sy[a]);
     if (area.abs() < 1e-12) continue;
     final x0 = math.max(0, math.min(sx[a], math.min(sx[b], sx[e])).floor());
@@ -145,6 +151,11 @@ void _bakeFrame(PlantVariant plant, Vector3 dir, int frame, Uint8List color,
         final z = w0 * sz[a] + w1 * sz[b] + w2 * sz[e];
         final k = y * s + x;
         if (z <= depth[k]) continue;
+        if (leaf &&
+            !leafKeeps(w0 * uv[a * 2] + w1 * uv[b * 2] + w2 * uv[e * 2],
+                w0 * uv[a * 2 + 1] + w1 * uv[b * 2 + 1] + w2 * uv[e * 2 + 1])) {
+          continue;
+        }
         depth[k] = z;
         tri[k] = t;
         bu[k] = w1;
@@ -187,7 +198,9 @@ void _bakeFrame(PlantVariant plant, Vector3 dir, int frame, Uint8List color,
         col.scale(1 / hits);
         if (nor.length2 > 1e-12) nor.normalize();
         // Las caras de atrás (vistas por un hueco) no deben verse claras.
-        if (nor.dot(d) < 0) nor.sub(d * (2 * nor.dot(d)));
+        // Las hojas no: llevan la normal de la copa entera.
+        final leafPx = (mark / hits - SurfaceMark.leaves).abs() < 0.05;
+        if (!leafPx && nor.dot(d) < 0) nor.sub(d * (2 * nor.dot(d)));
         mean.add(col);
         meanN++;
         px

@@ -74,19 +74,72 @@ void main() {
       }
     });
 
+    test('la copa son racimos de doble cara, recortados con borde de hoja', () {
+      for (final MapEntry(key: k, value: p) in plants.entries) {
+        if (k == PlantKind.dryBush) continue;
+        final m = p.lod0;
+        final faces = <String>{};
+        var leafTris = 0;
+        for (var t = 0; t < m.indices.length; t += 3) {
+          final a = m.indices[t], b = m.indices[t + 1], c = m.indices[t + 2];
+          if ((m.colors[a * 4 + 3] - SurfaceMark.leaves).abs() > 0.01) continue;
+          leafTris++;
+          faces.add('$a,$b,$c');
+        }
+        expect(leafTris, greaterThan(0), reason: k.name);
+        // Cada triángulo de hoja tiene su gemelo al revés.
+        for (var t = 0; t < m.indices.length; t += 3) {
+          final a = m.indices[t], b = m.indices[t + 1], c = m.indices[t + 2];
+          if ((m.colors[a * 4 + 3] - SurfaceMark.leaves).abs() > 0.01) continue;
+          expect(
+            faces.contains('$a,$c,$b') ||
+                faces.contains('$c,$b,$a') ||
+                faces.contains('$b,$a,$c'),
+            isTrue,
+            reason: k.name,
+          );
+        }
+      }
+    });
+
+    test('recortes de hojas: ni llenos ni vacíos, y variados', () {
+      for (final shape in [LeafShape.cluster, LeafShape.needles, LeafShape.frond]) {
+        final fills = <double>[];
+        for (var seed = 0; seed < leafSeeds; seed++) {
+          var kept = 0;
+          const n = 40;
+          for (var j = 0; j < n; j++) {
+            for (var i = 0; i < n; i++) {
+              final (u, v) = leafUv(
+                  (i + 0.5) / n * 2 - 1, (j + 0.5) / n * 2 - 1, shape, seed);
+              if (leafKeeps(u, v)) kept++;
+            }
+          }
+          fills.add(kept / (n * n));
+        }
+        for (final f in fills) {
+          expect(f, inInclusiveRange(0.2, 0.75), reason: 'forma $shape');
+        }
+      }
+      // Las esquinas nunca: el borde de la tarjeta no se ve.
+      expect(leafKeeps(0.99, 0.99), isFalse);
+      expect(leafKeeps(0, 0), isTrue);
+    });
+
     test('las medidas baratas coinciden con la malla', () {
       for (final k in PlantKind.values) {
         final m = measurePlant(k, config.seed, 0);
         final p = plants[k]!;
         expect(m.height, closeTo(p.height, 1e-6), reason: k.name);
-        // La copa real, cerca del alto de la especie (las manchas de
-        // hojas sobresalen algo).
+        expect(m.trunkRadius, closeTo(p.trunkRadius, 1e-6), reason: k.name);
+        // La copa real de un árbol, cerca del alto de la especie (los
+        // racimos de hojas sobresalen algo).
+        if (!k.isTree) continue;
         var top = 0.0;
         for (var i = 0; i < p.lod0.vertexCount; i++) {
           top = math.max(top, p.lod0.position(i).y);
         }
-        expect(top, closeTo(p.height, p.height * 0.2), reason: k.name);
-        expect(m.trunkRadius, closeTo(p.trunkRadius, 1e-6), reason: k.name);
+        expect(top, closeTo(p.height, p.height * 0.25), reason: k.name);
       }
     });
 
