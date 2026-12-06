@@ -196,17 +196,51 @@ borra), para que un guardado de una versión más nueva no pierda nada.
 
 ## 5. Tala estilo Valheim y recolección
 
-### 5.1 Apuntar y avisar
+### 5.1 Apuntar y avisar: un solo objetivo de interacción
 
-- **Qué miras**: en 1ª persona, el nodo que toca un rayo desde la mira
-  hasta **alcance = 0,35 u + radio del nodo** (el viajero mide 0,2).
-  En 3ª persona, el nodo más cercano dentro de un cono de 70° frente al
-  viajero y del mismo alcance desde su pecho (la cámara está lejos).
-- El nodo apuntado muestra un **aviso pequeño** junto a la mira con el
-  nombre y la acción («Pino · Clic: talar», «Guijarro · E: tomar»). Sin
-  contornos ni brillos caros: el aviso basta.
-- **E** con un nodo apuntado lo recoge; sin nodo apuntado, E hace lo de
-  hoy (montar, bajar o llamar al ave). Lo mismo **X** en el control.
+**Aprobado por pedido del dueño (2026-12-06)**, a la manera de Ecos del
+Tiempo (`nearestPickable`: un solo objeto elegible y la E actúa solo
+sobre él). Reemplaza al rayo de 1ª persona y al cono de 70° de 3ª.
+
+- **Uno por cuadro.** Cada sistema ofrece sus candidatos (punto, radio,
+  alcance y acción). Un selector único (`InteractPicker`,
+  `features/interaction/domain/`) elige **uno solo**, en 1ª y en 3ª
+  persona por igual:
+  - Desde la cámara, el candidato debe caer en un **cono angosto de 15°**
+    (7,5° a cada lado del centro de la vista). Al ángulo se le descuenta
+    lo que mide el objeto visto desde la cámara: algo grande se toma por
+    el borde.
+  - Su punto debe estar a **≤ 3,5 u del viajero** y delante de la
+    cámara.
+  - **Gana el más centrado en pantalla.** Si dos tocan el centro, gana
+    el más cercano a la cámara.
+  - Para que no parpadee, el objetivo de antes sigue mientras esté a
+    menos de 1° del mejor.
+- **Entran todos**: nodos y objetos sueltos de recursos (§2, §6), lo
+  colocado (fogata, lecho, trampas), muebles con uso (cofre, maceta,
+  establo; `bases.md`), aldeanos y legendarios (`aldeas.md`), la
+  compañera montable (`criaturas.md` §7.3) y el ave (`mount.md`).
+- **Contorno**: el objetivo lleva un **brillo de borde suave**: un aro
+  de luz cálida, siempre de cara a la cámara, que rodea su silueta. Entra
+  con fundido (0,2 s) y sale con fundido (0,15 s). Al cambiar de
+  objetivo, el viejo se apaga mientras el nuevo se enciende: nunca de
+  golpe. Va en la capa sin reflejo.
+  - Presupuesto: **2 draws como máximo** (el que entra y el que sale) y
+    menos de 0,05 ms. No hay contornos por objeto: solo uno a la vez.
+- **Aviso bajo la mira** con la acción del objetivo: «E  Recoger rama»,
+  «E  Abrir cofre», «E  Hablar con Ana», «E  Montar». Si el objetivo
+  está lejos para su acción (cada candidato trae su **alcance**, el de
+  siempre: 0,35 u + radio para nodos, 1,2 u para hablar, el de montar
+  para monturas), el aviso dice solo el nombre con «acércate»
+  («Rama  ·  acércate») y la E no lo toca.
+- **La E hace solo la acción del objetivo** (a su alcance). Sin
+  objetivo a su alcance, la E solo sirve para el ave: la monta si está a
+  **≤ 2 u**, o la llama si está más lejos (como siempre). Lo mismo con
+  **X** en el control. Montado, la E baja como siempre. Las invitaciones
+  a duelo y los paneles abiertos siguen teniendo la E primero.
+- Las acciones de mano (clic: talar, golpear) usan el mismo objetivo si
+  es un nodo de recurso; si no, la mano actúa delante del viajero como
+  antes.
 
 ### 5.2 El golpe (animación procedural)
 
@@ -473,7 +507,7 @@ dorado. Nada de paneles oscuros, neón, sombras grandes ni desenfoques.
 | Abrir / cerrar inventario | **Tab** (Esc también cierra) | **Y** fuera de carrera (ver §15) |
 | Elegir casilla de la barra | **1–8**, rueda (a pie) | **Cruceta ← / →** (ver §15) |
 | Usar lo de la mano | Clic izquierdo | **RT** |
-| Recoger / interactuar | **E** (mantener: arrancar, desarmar, descansar) | **X** |
+| Recoger / interactuar (solo el objetivo, §5.1) | **E** (mantener: arrancar, desarmar, descansar) | **X** |
 | Antorcha | **T** | **Cruceta ↑** |
 | Comer lo de la mano | Clic izquierdo | RT |
 | En el inventario: tomar / soltar pila | Clic izquierdo (arrastrar también) | **A** |
@@ -484,6 +518,10 @@ dorado. Nada de paneles oscuros, neón, sombras grandes ni desenfoques.
 | … ir al crafteo y volver | Mouse | **LT / RT** cambian de panel |
 | … fabricar (mantener: varias) | Clic en «Fabricar» | **A** (mantener) |
 | Cerrar | Tab / Esc | **B** |
+
+**E y X con un solo objetivo** (§5.1): actúan solo sobre lo que tiene el
+brillo de borde y el aviso «E …» bajo la mira. Sin objetivo a su alcance,
+montan el ave si está a ≤ 2 u o la llaman si está lejos.
 
 Con el control, el foco se mueve por casillas y recetas con el stick
 izquierdo o la cruceta (repetición a 0,18 s), y la casilla con foco se

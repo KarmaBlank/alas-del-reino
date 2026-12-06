@@ -48,6 +48,7 @@ import '../../creatures/domain/codex.dart';
 import '../../guide/domain/guide.dart';
 import '../../guide/presentation/guide_controller.dart';
 import '../../guide/presentation/guide_views.dart';
+import '../../interaction/presentation/bird_offer.dart';
 import '../../inventory/domain/item_catalog.dart';
 
 /// Pantalla principal: volar sobre el planeta, o verlo desde órbita (Tab).
@@ -140,10 +141,8 @@ class _WorldPageState extends State<WorldPage> {
       case PadAction.interact:
         if (_camp.open.value) {
           _panel.add(PanelCommand.split);
-        } else if (_camp.interactDown()) {
+        } else if (_interact()) {
           _padHolding = true;
-        } else {
-          _game.interact();
         }
       case PadAction.power:
         // Y: poder en carrera; si no, el inventario (`recursos.md` §8.3).
@@ -287,6 +286,13 @@ class _WorldPageState extends State<WorldPage> {
     _villages.hud; // aldeas y liga (`aldeas_y_liga.md`)
     _villages.duels = _combat; // los duelos pelean de verdad (`combate.md`)
     _building.active; // bases y viaje (`construccion.md`)
+    // Objetivo único de la E (`recursos.md` §5.1): lo de cada sistema.
+    _camp.offerSources.addAll([
+      _building.interactOffers,
+      _villages.interactOffers,
+      _creatures.interactOffers,
+      () => birdOffers(_game),
+    ]);
     _guide.view; // primeros pasos (`guia.md`)
     _start();
   }
@@ -474,16 +480,32 @@ class _WorldPageState extends State<WorldPage> {
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.keyE) {
-      // Montar o bajar de la compañera (`criaturas.md` §7.3); si no,
-      // montar, bajar o llamar al ave (`mount.md` §5–7).
-      if (!_villages.interact() &&
-          !_creatures.tryMount() &&
-          !_camp.interactDown()) {
-        _game.interact();
-      }
+      _interact();
       return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
+  }
+
+  /// E o X (`recursos.md` §5.1): la invitación o el panel de la aldea
+  /// primero; montado en la compañera, bajar; si no, solo la acción del
+  /// objetivo único. Sin objetivo a su alcance, el ave (montar si está al
+  /// lado, llamarla si está lejos; `mount.md` §5–7). true: la fase 3
+  /// quedó esperando que se suelte (mantener E).
+  bool _interact() {
+    if (_villages.wantsE) {
+      _villages.interact();
+      return false;
+    }
+    if (_creatures.riding) {
+      _creatures.tryMount();
+      return false;
+    }
+    if (_camp.interactDown()) {
+      if (_building.panel.value != null) _setCaptured(false);
+      return true;
+    }
+    _game.interact();
+    return false;
   }
 
   /// Teclas de la fase 9. Construyendo o con un panel abierto se queda
@@ -534,10 +556,6 @@ class _WorldPageState extends State<WorldPage> {
     }
     if (key == LogicalKeyboardKey.keyG && b.nearBird) {
       b.openGear();
-      openPanel();
-      return true;
-    }
-    if (key == LogicalKeyboardKey.keyE && !shift && b.interact()) {
       openPanel();
       return true;
     }
@@ -1496,32 +1514,8 @@ class _Marks extends StatelessWidget {
         builder: (context, m, _) {
           final w = box.maxWidth, h = box.maxHeight;
           final children = <Widget>[];
-          final prompt = m.mountPrompt;
-          if (prompt != null) {
-            final p = game.project(prompt, w, h);
-            if (!p.behind) {
-              // Dentro de la imagen aunque el ave quede alta y cerca.
-              children.add(Positioned(
-                left: p.x.clamp(60.0, w - 60) - 50,
-                top: p.y.clamp(60.0, h - 60) - 16,
-                width: 100,
-                child: Center(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.45),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 10, vertical: 4),
-                      child: Text('E  Montar',
-                          style: small?.copyWith(color: Colors.white)),
-                    ),
-                  ),
-                ),
-              ));
-            }
-          }
+          // «E  Montar» ya no flota sobre el ave: va en el aviso bajo la
+          // mira, con el objetivo único (`recursos.md` §5.1).
           final coming = m.birdComing;
           if (coming != null) {
             final p = game.project(coming, w, h);

@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
+import '../../interaction/domain/interact_target.dart';
 import '../../world/presentation/world_game.dart';
 import '../domain/creature_state_codec.dart';
 import '../data/creature_store.dart';
@@ -196,6 +197,26 @@ class CreatureController {
   }
 
   static double _mountReach(_Live c) => 1.2 + 1.6 * c.genome.size;
+
+  /// La compañera montable como objetivo único de la E (`recursos.md`
+  /// §5.1): se monta solo si es el objetivo.
+  Iterable<InteractOffer> interactOffers() sync* {
+    final c = _companion;
+    if (_riding || c == null || c.leaving || !c.genome.species.rideable) {
+      return;
+    }
+    if (c.genome.species.mount == MountKind.air || game.birdBusy) return;
+    final r = 0.5 * c.genome.size;
+    yield InteractOffer(
+      key: 'compañera',
+      point: c.body.center.clone(),
+      radius: r,
+      reach: _mountReach(c) - r,
+      label: 'E  Montar',
+      name: c.genome.species.name,
+      act: tryMount,
+    );
+  }
 
   void _mount(_Live c) {
     final tuning = MountTuning.forGenome(c.genome);
@@ -823,20 +844,8 @@ class CreatureController {
   List<NameTag> _tags() {
     final me = game.localState.rider.position;
     final out = <NameTag>[...?extraTags?.call()];
-    final c = _companion;
-    if (c != null &&
-        !_riding &&
-        !c.leaving &&
-        c.genome.species.rideable &&
-        c.genome.species.mount != MountKind.air &&
-        c.body.center.distanceTo(me) < _mountReach(c)) {
-      out.add((
-        at: c.body.headPosition +
-            c.body.center.normalized() * (c.genome.size * 0.6 + 0.3),
-        name: 'E Montar',
-        far: c.body.center.distanceTo(me),
-      ));
-    }
+    // «E Montar» ya no flota sobre la compañera: va en el aviso del
+    // objetivo único, bajo la mira (`recursos.md` §5.1).
     for (final l in _live.values) {
       if (l.leaving || l.fade < 0.5) continue;
       final d = l.body.center.distanceTo(me);

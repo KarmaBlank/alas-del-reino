@@ -14,6 +14,7 @@ import '../../creatures/domain/creature_family.dart';
 import '../../creatures/domain/creature_genome.dart';
 import '../../creatures/presentation/creature_controller.dart';
 import '../../creatures/presentation/creature_model.dart';
+import '../../interaction/domain/interact_target.dart';
 import '../../inventory/domain/inventory.dart';
 import '../../inventory/domain/item_catalog.dart';
 import '../../planet/domain/planet_config.dart';
@@ -397,6 +398,8 @@ class VillageController {
         final dx = me.x - _p.x, dy = me.y - _p.y, dz = me.z - _p.z;
         final dist = math.sqrt(dx * dx + dy * dy + dz * dz);
         s.distance = dist;
+        // Para el objetivo único de la E (`recursos.md` §5.1).
+        s.at.setFrom(_p);
         s.visible = _pose.visible;
         final target = _pose.visible && dist < peopleReach ? 1.0 : 0.0;
         s.fade = (s.fade + (target > s.fade ? dt : -dt) * 2).clamp(0.0, 1.0);
@@ -534,6 +537,52 @@ class VillageController {
     if (s == null) return false;
     _open(s, talk: true);
     return true;
+  }
+
+  /// Hay una invitación a duelo o un panel abierto: la E es de ellos
+  /// antes que del objetivo único (`recursos.md` §5.1).
+  bool get wantsE => _invite != null || panel.value != null;
+
+  /// Aldeanos y legendarios que la E puede tomar como objetivo único
+  /// (`recursos.md` §5.1).
+  Iterable<InteractOffer> interactOffers() sync* {
+    if (_world == null) return;
+    for (final l in _legends.values) {
+      final body = l.body;
+      if (body == null || l.fade <= 0.9) continue;
+      final size = body.genome.size;
+      final r = size * 0.8;
+      yield InteractOffer(
+        key: ('legendario', l.legend.number),
+        point: body.center.clone(),
+        radius: r,
+        reach: legendTalk + size - r,
+        label: 'E  Enfrentar a ${l.legend.species.name}',
+        name: l.legend.species.name,
+        act: () {
+          _duelLegend(l);
+          return true;
+        },
+      );
+    }
+    for (final s in _people) {
+      if (!s.visible || s.fade < 0.9 || s.distance > InteractPicker.maxRange + 1) {
+        continue;
+      }
+      final up = s.at.normalized();
+      yield InteractOffer(
+        key: ('aldeano', s.person.id),
+        point: s.at + up * 0.11,
+        radius: 0.08,
+        reach: talkReach,
+        label: 'E  Hablar con ${s.person.name}',
+        name: s.person.name,
+        act: () {
+          _open(s, talk: true);
+          return true;
+        },
+      );
+    }
   }
 
   /// Esc: rechaza la invitación o cierra el panel. True si lo atendió.
@@ -1019,6 +1068,9 @@ class _Person {
   final Villager person;
   final vm.Vector3 e1, e2;
   final double seed;
+
+  /// Dónde está parado (pies), al día con el cuadro.
+  final vm.Vector3 at = vm.Vector3.zero();
   double fade = 0, phase = 0, distance = 1e9;
   bool visible = false;
 }

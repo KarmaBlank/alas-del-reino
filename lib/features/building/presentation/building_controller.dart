@@ -11,6 +11,7 @@ import '../../coop/presentation/coop_controller.dart';
 import '../../creatures/data/creature_world_adapter.dart';
 import '../../creatures/presentation/creature_controller.dart';
 import '../../flight/domain/flight_input.dart';
+import '../../interaction/domain/interact_target.dart';
 import '../../inventory/domain/inventory.dart';
 import '../../inventory/domain/item_catalog.dart';
 import '../../loop/data/progress_store.dart';
@@ -693,7 +694,12 @@ class BuildingController {
       }
     }
     final u = _usable;
-    if (u != null) text = _promptFor(u);
+    if (u != null) {
+      // Las acciones con E van en el aviso del objetivo único
+      // (`recursos.md` §5.1); aquí quedan solo los avisos sin E.
+      final t = _promptFor(u);
+      if (t != null && !t.startsWith('E  ')) text = t;
+    }
     if (text == null && _canTravelHere() != null) text = 'Y  Viaje rápido';
     if (text == null && _nearBird()) text = 'G  Equipo del ave';
     if (hint.value != text) hint.value = text;
@@ -733,6 +739,33 @@ class BuildingController {
   }
 
   String? get _handItem => inventory.slots[camp.selected.value]?.id;
+
+  /// Los muebles con uso que la E puede tomar como objetivo único
+  /// (`recursos.md` §5.1): cofre, maceta y establo.
+  Iterable<InteractOffer> interactOffers() sync* {
+    if (active.value || panel.value != null || !camp.freeOnFoot) return;
+    final base = _state.baseAt(_pos, extra: InteractPicker.maxRange);
+    if (base == null) return;
+    for (final p in _state.piecesOf(base.id)) {
+      if (p.def.use == PieceUse.none) continue;
+      final label = _promptFor(p);
+      if (label == null || !label.startsWith('E  ')) continue;
+      final at = base.frame.toWorld(p.x, p.z, p.h);
+      final r = p.def.radius;
+      yield InteractOffer(
+        key: ('pieza', p.id),
+        point: at + at.normalized() * (r * 0.6),
+        radius: r,
+        reach: 0.6,
+        label: label,
+        name: p.def.name,
+        act: () {
+          _usable = p;
+          return interact();
+        },
+      );
+    }
+  }
 
   /// E a pie: usa la pieza de delante. true si la usó.
   bool interact() {

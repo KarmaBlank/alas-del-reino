@@ -27,6 +27,8 @@ import '../../world/presentation/world_game.dart';
 import '../data/camp_store.dart';
 import '../domain/night.dart';
 import '../domain/respawn.dart';
+import '../../interaction/domain/interact_target.dart';
+import '../../interaction/presentation/target_outline.dart';
 import 'camp_view.dart';
 
 /// Lo que se mira para actuar (§5.1).
@@ -347,6 +349,7 @@ class CampController implements InventoryUiModel {
     if (_worldDirty) _saveWorld();
     _detachTools();
     _view?.dispose();
+    _outline?.dispose();
     if (identical(SceneryRenderer.presence, _presence)) {
       SceneryRenderer.presence = null;
     }
@@ -392,10 +395,10 @@ class CampController implements InventoryUiModel {
     _scan();
     _pickT -= dt;
     if (!_grounded || open.value || _sleepT >= 0) {
-      _target = null;
+      _clearFocus();
     } else if (_pickT <= 0) {
       _pickT = 0.05;
-      _target = _pick();
+      _pick();
     }
     _updateHold(dt);
     _updateSwing(dt);
@@ -407,6 +410,13 @@ class CampController implements InventoryUiModel {
     _updateSleep(dt);
     _updatePrompt();
     _updateToasts();
+    // El brillo de borde del objetivo único (§5.1).
+    final focus = _focus;
+    (_outline ??= TargetOutline(game.scene)).update(dt,
+        key: focus?.key,
+        point: focus?.point,
+        radius: focus?.radius ?? 0.1,
+        camera: game.cameraPosition);
     for (final h in frameHooks) {
       h(dt);
     }
@@ -513,84 +523,176 @@ class CampController implements InventoryUiModel {
 
   // ── Apuntar (§5.1) ─────────────────────────────────────────────────
 
-  _Target? _pick() {
-    final cands = <_Target>[];
+  /// Elige el objetivo único de la E (§5.1): lo propio (nodos, tocones,
+  /// troncos, objetos sueltos y lo colocado) y lo que ofrecen los demás
+  /// sistemas en [offerSources]; gana lo más centrado en la vista.
+  void _pick() {
+    final eye = game.cameraPosition;
+    final m = game.cameraNode.globalTransform;
+    final f = vm.Vector3(m[8], m[9], m[10]);
+    if (f.length2 < 1e-12) {
+      _clearFocus();
+      return;
+    }
+    f.normalize();
+    final me = _pos + _up * 0.1;
+    final range = InteractPicker.maxRange;
+    final prevKey = _focus?.key;
+
+    // Lo propio: se filtra con el cono antes de armar nada.
+    _Target? best;
+    var bestOff = double.infinity, bestDist = double.infinity;
+    _Target? kept;
+    var keptOff = double.infinity;
+    void consider(_TargetKind kind, int id, vm.Vector3 point, double radius,
+        _Target Function() make) {
+      final off = InteractPicker.offCenterAt(point, radius,
+          eye: eye, forward: f, traveler: me);
+      if (off == null) return;
+      final d = eye.distanceTo(point);
+      final better =
+          off < bestOff - 1e-9 || (off <= bestOff + 1e-9 && d < bestDist);
+      final isPrev = prevKey == (kind, id);
+      if (!better && !isPrev) return;
+      final t = make();
+      if (isPrev) {
+        kept = t;
+        keptOff = off;
+      }
+      if (better) {
+        best = t;
+        bestOff = off;
+        bestDist = d;
+      }
+    }
+
     for (final n in _small.values) {
-      if (n.base.distanceTo(_pos) > 1.5) continue;
-      cands.add(_Target.node(n, n.base + n.up * 0.02, n.pickRadius));
+      if (n.base.distanceTo(_pos) > range + 0.5) continue;
+      consider(_TargetKind.node, n.id, n.base + n.up * 0.02, n.pickRadius,
+          () => _Target.node(n, n.base + n.up * 0.02, n.pickRadius));
     }
     for (final n in _trees.values) {
-      if (n.base.distanceTo(_pos) > 2) continue;
+      if (n.base.distanceTo(_pos) > range + 1) continue;
       final p = _world.presenceOf(n.id, _age);
       if (n.kind == NodeKind.tree) {
         if (!_world.treeStanding(n.id, _age)) continue;
-        cands.add(_Target.node(
-            n, n.base + n.up * n.hitHeight, n.trunkRadius * n.scale));
+        final at = n.base + n.up * n.hitHeight, r = n.trunkRadius * n.scale;
+        consider(_TargetKind.node, n.id, at, r, () => _Target.node(n, at, r));
       } else if (p.show == NodeShow.present) {
-        cands.add(_Target.node(n, n.base + n.up * 0.1, n.pickRadius));
+        final at = n.base + n.up * 0.1;
+        consider(_TargetKind.node, n.id, at, n.pickRadius,
+            () => _Target.node(n, at, n.pickRadius));
       }
     }
     for (final e in _world.felled.entries) {
-      final f = e.value;
-      if (f.base.distanceTo(_pos) > 2) continue;
+      final fl = e.value;
+      if (fl.base.distanceTo(_pos) > range + 0.5) continue;
       if (_world.presenceOf(e.key, _age).show != NodeShow.stump) continue;
-      cands.add(_Target.stump(e.key, f, f.base + f.up * 0.06, f.radius));
+      final at = fl.base + fl.up * 0.06;
+      consider(_TargetKind.stump, e.key, at, fl.radius,
+          () => _Target.stump(e.key, fl, at, fl.radius));
     }
     for (final l in _world.logs.values) {
-      if (l.center.distanceTo(_pos) > l.length / 2 + 1.5) continue;
+      if (l.center.distanceTo(_pos) > l.length / 2 + range) continue;
       final sim = _sims[l.id];
       final c = sim?.center ?? l.center, a = sim?.axis ?? l.axis;
-      // El punto del eje más cercano al jugador.
-      final t = (_pos - c).dot(a).clamp(-l.length / 2, l.length / 2);
-      cands.add(_Target.log(l, c + a * t, l.radius));
+      // El punto del eje más cercano al rayo de la vista.
+      final t = (eye + f * (c - eye).dot(f) - c)
+          .dot(a)
+          .clamp(-l.length / 2, l.length / 2);
+      final at = c + a * t;
+      consider(_TargetKind.log, l.id, at, l.radius,
+          () => _Target.log(l, at, l.radius));
     }
     for (final d in _world.drops.values) {
-      if (d.position.distanceTo(_pos) > 1.2) continue;
-      cands.add(_Target.drop(d, d.position, 0.05));
+      if (d.position.distanceTo(_pos) > range + 0.2) continue;
+      consider(_TargetKind.drop, d.id, d.position, 0.05,
+          () => _Target.drop(d, d.position, 0.05));
     }
     for (final p in _world.placed.values) {
-      if (p.position.distanceTo(_pos) > 2) continue;
-      cands.add(_Target.placed(
-          p, p.position + p.up * 0.04, p.type == Items.lecho ? 0.18 : 0.15));
+      if (p.position.distanceTo(_pos) > range + 0.5) continue;
+      final at = p.position + p.up * 0.04;
+      final r = p.type == Items.lecho ? 0.18 : 0.15;
+      consider(_TargetKind.placed, p.id, at, r, () => _Target.placed(p, at, r));
     }
-    if (cands.isEmpty) return null;
+    final own = (kept != null && keptOff <= bestOff + InteractPicker.keepMargin)
+        ? kept!
+        : best;
 
-    final first = game.firstPersonAmount > 0.5;
-    _Target? best;
-    var bestScore = double.infinity;
-    if (first) {
-      final cam = game.cameraPosition;
-      final m = game.cameraNode.globalTransform;
-      final f = vm.Vector3(m[8], m[9], m[10])..normalize();
-      final eye = cam.distanceTo(_pos);
-      for (final c in cands) {
-        final rel = c.point - cam;
-        final along = rel.dot(f);
-        if (along <= 0 || along > eye + 0.35 + c.radius + 0.1) continue;
-        final off = (rel - f * along).length;
-        if (off > c.radius + 0.06) continue;
-        if (along < bestScore) {
-          bestScore = along;
-          best = c;
-        }
-      }
-    } else {
-      final chest = _pos + _up * 0.1;
-      final cosHalf = math.cos(35 * math.pi / 180);
-      for (final c in cands) {
-        final rel = c.point - chest;
-        final flat = rel - _up * rel.dot(_up);
-        final dist = flat.length;
-        if (dist - c.radius > 0.35) continue;
-        if (dist > 0.05 && flat.normalized().dot(_fwd) < cosHalf) continue;
-        if (dist < bestScore) {
-          bestScore = dist;
-          best = c;
-        }
-      }
-    }
-    return best;
+    final offers = <InteractOffer>[
+      if (own != null) _offerFor(own),
+      for (final src in offerSources) ...src(),
+    ];
+    final focus = InteractPicker.pick(offers,
+        eye: eye, forward: f, traveler: me, previous: prevKey);
+    _focus = focus;
+    _focusInReach = focus != null && focus.inReach(me);
+    _target = (focus != null &&
+            own != null &&
+            focus.key == (own.kind, own.id) &&
+            _focusInReach)
+        ? own
+        : null;
   }
+
+  void _clearFocus() {
+    _focus = null;
+    _focusInReach = false;
+    _target = null;
+  }
+
+  /// Lo propio como oferta (§5.1): alcance 0,35 u desde el pecho hasta el
+  /// borde, el de siempre.
+  InteractOffer _offerFor(_Target t) => InteractOffer(
+        key: (t.kind, t.id),
+        point: t.point,
+        radius: t.radius,
+        reach: 0.35,
+        label: _promptFor(t),
+        name: _nameFor(t),
+        // Lo propio lo atiende interactDown con _target.
+        act: () => false,
+      );
+
+  String _nameFor(_Target t) {
+    switch (t.kind) {
+      case _TargetKind.node:
+        final n = t.node!;
+        return switch (n.kind) {
+          NodeKind.tree => 'Árbol',
+          NodeKind.bush => 'Arbusto',
+          NodeKind.branch => 'Rama',
+          NodeKind.pebble =>
+            Yields.isFlint(rollOf(n.id, 2)) ? 'Pedernal' : 'Piedra',
+          NodeKind.flint => 'Pedernal',
+          NodeKind.tallGrass => 'Hierba alta',
+        };
+      case _TargetKind.stump:
+        return 'Tocón';
+      case _TargetKind.log:
+        return 'Tronco';
+      case _TargetKind.drop:
+        return Items.of(t.drop!.item).name;
+      case _TargetKind.placed:
+        return Items.of(t.placed!.type).name;
+    }
+  }
+
+  // ── Objetivo único (§5.1) ──────────────────────────────────────────
+
+  /// Los demás sistemas que ofrecen objetivos para la E: muebles,
+  /// aldeanos, la compañera y el ave. Los registra la página del mundo.
+  final List<Iterable<InteractOffer> Function()> offerSources = [];
+
+  /// El objetivo de ahora (con contorno) y si está a su alcance.
+  InteractOffer? _focus;
+  bool _focusInReach = false;
+
+  /// El brillo de borde del objetivo.
+  TargetOutline? _outline;
+
+  /// Si la E de ahora tiene a qué ir (para quien decide si llama al ave).
+  bool get hasTarget => _focus != null && _focusInReach;
 
   // ── Lo de la mano ──────────────────────────────────────────────────
 
@@ -723,7 +825,13 @@ class CampController implements InventoryUiModel {
       return true;
     }
     final t = _target;
-    if (t == null) return false;
+    if (t == null) {
+      // El objetivo es de otro sistema (§5.1): solo su acción.
+      final f = _focus;
+      if (f == null || !_focusInReach) return false;
+      f.act();
+      return true;
+    }
     final needsHold = (t.kind == _TargetKind.node &&
             t.node!.kind == NodeKind.tallGrass) ||
         t.kind == _TargetKind.placed;
@@ -1242,6 +1350,15 @@ class CampController implements InventoryUiModel {
           : 'No se puede colocar aquí';
     } else if (t != null) {
       text = _promptFor(t);
+    } else if (_focus != null && _focusInReach) {
+      // Lo de otro sistema (§5.1).
+      text = _focus!.label;
+    } else if (game.marks.value.mountPrompt != null) {
+      // Sin objetivo a su alcance y con el ave al lado: la E la monta.
+      text = 'E  Montar';
+    } else if (_focus case final f?) {
+      // Algo lejos para su acción.
+      text = '${f.name}  ·  acércate';
     }
     if (_holdTarget != null && _holdT >= 0 && !_holdDone) {
       final need = _holdTarget!.kind == _TargetKind.placed ? 1.0 : 0.5;
