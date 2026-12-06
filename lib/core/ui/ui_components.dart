@@ -59,9 +59,10 @@ class UiKey extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final k = UiScale.of(context);
+    // Sin `alignment` en el Container: con él la píldora se estira a todo
+    // el alto que le dé una fila (se veía como una columna).
     return Container(
       constraints: BoxConstraints(minWidth: 26 * k, minHeight: 26 * k),
-      alignment: Alignment.center,
       padding: EdgeInsets.symmetric(horizontal: 7 * k, vertical: 3 * k),
       decoration: BoxDecoration(
         color: UiColors.paperSolid,
@@ -72,7 +73,11 @@ class UiKey extends StatelessWidget {
           BoxShadow(color: UiColors.inkSoft, offset: Offset(0, 2 * k)),
         ],
       ),
-      child: Text(label, style: UiText.key(k)),
+      child: Align(
+        widthFactor: 1,
+        heightFactor: 1,
+        child: Text(label, style: UiText.key(k)),
+      ),
     );
   }
 }
@@ -435,4 +440,114 @@ class UiEnter extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Tema de Material sobre papel: campos, botones, deslizadores e
+/// interruptores toman la tinta, el oro y los tamaños del sistema. Va
+/// alrededor de los paneles que usan widgets de Material (inicio, sala,
+/// ajustes) para que no salgan con el tema oscuro de la app.
+class UiPaperTheme extends StatelessWidget {
+  const UiPaperTheme({super.key, required this.child});
+  final Widget child;
+
+  static ThemeData of(BuildContext context) {
+    final k = UiScale.of(context);
+    final scheme = ColorScheme.fromSeed(
+      seedColor: UiColors.gold,
+      brightness: Brightness.light,
+    ).copyWith(
+      primary: UiColors.goldInk,
+      onPrimary: UiColors.paperSolid,
+      primaryContainer: UiColors.gold,
+      onPrimaryContainer: UiColors.ink,
+      secondaryContainer: UiColors.paperDeep,
+      onSecondaryContainer: UiColors.ink,
+      surface: UiColors.paperSolid,
+      onSurface: UiColors.ink,
+      onSurfaceVariant: UiColors.inkMuted,
+      outline: UiColors.inkSoft,
+      outlineVariant: UiColors.inkFaint,
+      error: UiColors.ember,
+    );
+    final base = ThemeData(colorScheme: scheme, brightness: Brightness.light);
+    final body = UiText.body(k);
+    final detail = UiText.detail(k);
+    return base.copyWith(
+      textTheme: base.textTheme.copyWith(
+        headlineSmall: UiText.title(k),
+        titleLarge: UiText.title(k),
+        titleMedium: UiText.subtitle(k),
+        titleSmall: UiText.body(k).copyWith(fontWeight: FontWeight.w700),
+        bodyLarge: body,
+        bodyMedium: body,
+        bodySmall: detail,
+        labelLarge: body.copyWith(fontWeight: FontWeight.w700),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: UiColors.paperSolid,
+        labelStyle: detail,
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(UiRadius.md * k),
+          borderSide: const BorderSide(color: UiColors.inkSoft),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(UiRadius.md * k),
+          borderSide: const BorderSide(color: UiColors.inkSoft),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(UiRadius.md * k),
+          borderSide: const BorderSide(color: UiColors.gold, width: 2),
+        ),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          backgroundColor: UiColors.gold,
+          foregroundColor: UiColors.ink,
+          textStyle: body.copyWith(fontWeight: FontWeight.w700),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(UiRadius.md * k),
+            side: const BorderSide(color: UiColors.ink, width: 1.4),
+          ),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: UiColors.ink,
+          textStyle: body.copyWith(fontWeight: FontWeight.w700),
+          side: const BorderSide(color: UiColors.ink, width: 1.4),
+          shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(UiRadius.md * k)),
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          foregroundColor: UiColors.goldInk,
+          textStyle: body.copyWith(fontWeight: FontWeight.w700),
+        ),
+      ),
+      sliderTheme: const SliderThemeData(
+        activeTrackColor: UiColors.goldInk,
+        inactiveTrackColor: UiColors.paperDeep,
+        thumbColor: UiColors.gold,
+      ),
+      switchTheme: SwitchThemeData(
+        thumbColor: WidgetStateProperty.resolveWith((s) =>
+            s.contains(WidgetState.selected)
+                ? UiColors.gold
+                : UiColors.paperSolid),
+        trackColor: WidgetStateProperty.resolveWith((s) =>
+            s.contains(WidgetState.selected)
+                ? UiColors.goldInk
+                : UiColors.paperDeep),
+      ),
+      progressIndicatorTheme:
+          const ProgressIndicatorThemeData(color: UiColors.goldInk),
+      iconTheme: const IconThemeData(color: UiColors.ink),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      Theme(data: of(context), child: child);
 }

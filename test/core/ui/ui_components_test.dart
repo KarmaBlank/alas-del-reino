@@ -112,4 +112,15 @@ void main() {
     expect(s.width, greaterThanOrEqualTo(26));
     expect(s.height, greaterThanOrEqualTo(26));
   });
+
+  testWidgets('UiKey no se estira dentro de una fila alta', (tester) async {
+    tester.view.physicalSize = const Size(1920, 1080);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(const MaterialApp(
+        home: Scaffold(
+            body: Align(child: UiPrompt('E  Recoger piedra')))));
+    expect(tester.getSize(find.byType(UiKey)).height, lessThan(40));
+    expect(tester.getSize(find.byType(UiPrompt)).height, lessThan(60));
+  });
 }

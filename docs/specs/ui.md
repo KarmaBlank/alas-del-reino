@@ -71,7 +71,35 @@ Los valores están en `ui_tokens.dart` y en `sistema_ui.md` §3–§5:
 | `UiPanel` | panel modal con velo, título y pista de cierre |
 | `UiSectionTitle` | título de sección con línea fina |
 | `UiFade` | mostrar u ocultar con fundido |
+| `UiEnter` | entrar con fundido y deslizamiento corto al montarse |
+| `UiButton` | botón de papel; `primary` con relleno de oro (uno por panel) |
+| `UiChip` | pestaña o filtro en píldora |
+| `UiKeyLegend` | fila de pistas `[tecla] acción` al pie de un panel |
+| `UiPaperTheme` | tema de Material sobre papel para campos, botones, deslizadores e interruptores |
 | `parseKeyHints` | parte `'E  Recoger  ·  Clic  Cortar'` en teclas y acciones |
+
+## 4.1 Zonas en `world_page.dart`
+
+Cada zona es **una columna**: lo que comparte zona se apila, nunca se
+superpone (R6). `test/core/ui/zones_test.dart` arma el HUD con las
+mismas posiciones y el peor contenido (explorando, en carrera, peleando,
+con un aldeano) y revisa a 1280×720 y 1920×1080 que ninguna zona pise a
+otra ni se salga de la pantalla.
+
+| Zona | Posición | Contenido, de arriba abajo |
+|---|---|---|
+| B | arriba al centro, `top: 16` | aviso del sistema, carrera (`RaceTopView`), línea de tiempo de la pelea, avisos cortos, plumas y faroles, avisos de aldeas |
+| C | arriba a la derecha, `top: 56` | guía; con el mouse suelto, la sala coop |
+| D | centro, `Alignment(0, 0.16)` | aviso de interacción; **se aparta** (fundido) si la zona E tiene un panel (aldeano o pelea) |
+| E | abajo al centro, `bottom: 24 + 80 × escala` | panel de la pelea, panel del aldeano, avisos de criaturas, pista de construir |
+| — | abajo al centro, `bottom: 18` | la barra; se oculta construyendo (va la barra de piezas) |
+| F | abajo a la derecha | compañera afuera y radar |
+| G | abajo a la izquierda | avisos de botín |
+| — | a la izquierda, al medio | registro de la pelea |
+| Centro | modal | inventario, Códice, F1, hojas de construcción, inicio, podio y cuenta de la carrera |
+
+Pendiente conocido: con el mouse suelto, el panel de info y ajustes
+(zona A, toda la altura) puede tapar el botín de los últimos 3 s.
 
 ## 5. Rendimiento
 
@@ -93,6 +121,8 @@ títulos del Códice, Atkinson Hyperlegible como opción de lectura
 - `test/core/ui/ui_components_test.dart`: `parseKeyHints`, que los
   componentes se armen sin desbordes a 720p, 1080p y 1440p, y el
   contraste de los colores de texto contra el papel (R4).
+- `test/core/ui/zones_test.dart`: zonas sin pisarse a 720p y 1080p
+  (§4.1).
 
 ## 8. Fuera de alcance
 
@@ -103,17 +133,14 @@ de los íconos (`recursos.md` §8.4).
 
 1. **Fuente propia** (§6), si el dueño la aprueba.
 2. **Rueda de compañeras** en papel, con borde de tinta.
-3. **Radar** en papel y con inicial de cada jugador.
-4. **Códice** con los tokens (hoy tiene su propio papel y marrón),
-   búsqueda y progreso por familia (estudio §3.6).
-5. **Pelea y aldeas** de oscuro cálido a papel.
-6. **Panel de info y ajustes**: separar lo de jugador (ajustes) de lo de
-   desarrollo (semilla, datos de vuelo).
-7. **Ajustes de UI**: Tamaño del texto (100 / 125 / 150 %), HUD
+3. **Ajustes de UI**: Tamaño del texto (100 / 125 / 150 %), HUD
    Completo / Mínimo / Nada.
-8. **Glifos de mando** en `UiKey` cuando se juega con control.
-9. **Columna de avisos de abajo al centro**: aviso de criatura y pista
-   de construcción en una sola columna (hoy en alturas fijas).
+4. **Panel de info y ajustes**: separar lo de jugador (ajustes) de lo de
+   desarrollo (semilla, datos de vuelo, cel shading).
+5. **Glifos de mando** en `UiKey` cuando se juega con control.
+6. **Códice**: búsqueda y filtros (estudio §3.6).
+7. **Pesca y buceo** (`wild_hud.dart`, pintado a mano): pasar sus
+   colores a los tokens.
 
 ## 10. Hecho (2026-12-06)
 
@@ -130,3 +157,37 @@ de los íconos (`recursos.md` §8.4).
   (`CompanionOutView`, con `[V] mantén`) en papel.
 - La guía y la sala coop van en una columna arriba a la derecha (antes
   se superponían con el mouse suelto).
+
+## 11. Migración del resto (2026-12-06, noche)
+
+- **Inventario y crafteo**: panel modal con velo y fundido (antes la
+  tarjeta se estiraba a toda la pantalla y aparecía de golpe); `UiChip`
+  en las pestañas, `UiButton` primario «Fabricar», ingredientes que
+  faltan en teja, teclas al pie con `UiKeyLegend`.
+- **Códice**: `UiPanel` con fundido; progreso por familia («3 / 12»);
+  fichas de papel: «???» en papel hundido si no la viste, mancha de su
+  color y nombre si la viste, datos si la conoces, borde de oro y
+  «Vinculada» si es tuya (antes: texto blanco sobre su color, 11 px).
+- **Aldeas**: avisos en la zona B (`VillageNoticeView`) y panel del
+  aldeano en la zona E (`VillagePanelView`) con opciones como `[1] …`.
+- **Construcción**: pista como `UiPrompt` (zona E fuera del modo, sobre
+  la barra de piezas dentro); título, costo y leyenda de teclas del
+  sistema; hojas de cofre, viaje y equipo del ave como panel modal con
+  `UiButton`.
+- **Carrera**: `RaceTopView` (tiempo, aro, lugar, flecha, `[Q]` poder,
+  `[F]` aletazo) en la zona B; cuenta grande y podio en el centro.
+- **Plumas y santuarios**: tarjeta en la zona B, borde de oro al subir de
+  nivel; se va con fundido (antes desaparecía de golpe).
+- **Pelea**: `CombatTimelineView` (zona B), `CombatBottomView` (zona E,
+  técnicas con `[tecla]`, Pulso con «3/5», ancho máx. 520) y
+  `CombatLogView` (izquierda). Barras de vida (musgo) y quiebre (azul,
+  oro fisurada, teja quebrada) con el estado también en texto.
+- **Radar**: papel con borde de tinta, nombres en tinta; crece con la
+  ventana.
+- **Inicio, sala coop y actualización**: papel con `UiPaperTheme`
+  (campos, botones y avisos en tinta, oro y teja); notas del parche en
+  papel.
+- **Ajustes y panel de info**: `_Panel` de papel con `UiPaperTheme`;
+  texto a 16 px (antes 10,5–12) y anchos que crecen con la ventana.
+- `UiKey` ya no se estira a todo el alto dentro de una fila (se veía
+  como una columna en el aviso bajo la mira).

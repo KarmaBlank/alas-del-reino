@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/ui/ui_tokens.dart';
 import '../domain/radar.dart';
 
 /// Radar de los demás jugadores (`coop.md` §6.1): arriba es hacia donde
@@ -26,37 +27,51 @@ class CoopRadar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Crece con la ventana (`ui.md` R3); `size` es a 1080 p.
+    final k = UiScale.of(context);
     return ValueListenableBuilder<List<RadarBlip>>(
       valueListenable: blips,
-      builder: (context, list, _) {
-        if (list.isEmpty) return const SizedBox.shrink();
-        return IgnorePointer(
-          child: SizedBox(
-            width: size,
-            height: size,
-            child: CustomPaint(painter: _RadarPainter(list)),
-          ),
-        );
-      },
+      builder: (context, list, _) => AnimatedSwitcher(
+        duration: UiMotion.change,
+        child: list.isEmpty
+            ? const SizedBox.shrink()
+            : IgnorePointer(
+                child: SizedBox(
+                  width: size * k,
+                  height: size * k,
+                  child: CustomPaint(painter: _RadarPainter(list, k)),
+                ),
+              ),
+      ),
     );
   }
 }
 
 class _RadarPainter extends CustomPainter {
-  _RadarPainter(this.blips);
+  _RadarPainter(this.blips, this.k);
   final List<RadarBlip> blips;
+  final double k;
 
   @override
   void paint(Canvas canvas, Size size) {
     final c = size.center(Offset.zero);
     final r = size.shortestSide / 2;
-    // Fondo y anillos.
-    canvas.drawCircle(c, r, Paint()..color = const Color(0x8C000000));
+    // Papel del cuaderno (`ui.md`): fondo, borde de tinta y anillos tenues.
+    canvas.drawCircle(c + Offset(0, 3 * k), r - 1, Paint()
+      ..color = UiColors.shadow
+      ..maskFilter = MaskFilter.blur(BlurStyle.normal, 5 * k));
+    canvas.drawCircle(c, r - 1, Paint()..color = UiColors.paper);
+    canvas.drawCircle(
+        c,
+        r - 1,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.6 * k
+          ..color = UiColors.inkSoft);
     final ring = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1
-      ..color = const Color(0x40FFFFFF);
-    canvas.drawCircle(c, r - 0.5, ring);
+      ..color = UiColors.inkFaint;
     canvas.drawCircle(c, r * 0.5, ring);
     canvas.drawLine(c - Offset(0, r - 6), c + Offset(0, r - 6), ring);
     canvas.drawLine(c - Offset(r - 6, 0), c + Offset(r - 6, 0), ring);
@@ -68,7 +83,7 @@ class _RadarPainter extends CustomPainter {
       ..lineTo(c.dx, c.dy + 2)
       ..lineTo(c.dx - 5, c.dy + 5)
       ..close();
-    canvas.drawPath(me, Paint()..color = Colors.white);
+    canvas.drawPath(me, Paint()..color = UiColors.ink);
 
     final inner = r - 8;
     for (final b in blips) {
@@ -85,8 +100,8 @@ class _RadarPainter extends CustomPainter {
           b.edge ? 4 : 5,
           Paint()
             ..style = PaintingStyle.stroke
-            ..strokeWidth = 1
-            ..color = Colors.black54);
+            ..strokeWidth = 1.2
+            ..color = UiColors.ink);
       final arrow = switch (b.height) { 1 => ' ▲', -1 => ' ▼', _ => '' };
       final label = b.edge
           ? '${b.name}$arrow\n${Radar.formatDistance(b.distance)}'
@@ -94,16 +109,18 @@ class _RadarPainter extends CustomPainter {
       final tp = TextPainter(
         text: TextSpan(
           text: label,
+          // Tinta sobre papel; el color del jugador va en el punto.
           style: TextStyle(
-            color: color,
-            fontSize: 10,
+            color: UiColors.ink,
+            fontSize: UiFontSize.tiny * k,
+            fontWeight: FontWeight.w700,
             height: 1.1,
-            shadows: const [Shadow(blurRadius: 2, color: Colors.black)],
+            shadows: const [Shadow(blurRadius: 3, color: UiColors.paperSolid)],
           ),
         ),
         textAlign: TextAlign.center,
         textDirection: TextDirection.ltr,
-      )..layout(maxWidth: 90);
+      )..layout(maxWidth: 90 * k);
       // Debajo del punto, o arriba si queda en la parte de abajo.
       final below = p.dy < c.dy + r * 0.45;
       var x = p.dx - tp.width / 2;
@@ -114,5 +131,6 @@ class _RadarPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_RadarPainter old) => !identical(old.blips, blips);
+  bool shouldRepaint(_RadarPainter old) =>
+      !identical(old.blips, blips) || old.k != k;
 }

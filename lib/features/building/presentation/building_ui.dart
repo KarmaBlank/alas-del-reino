@@ -1,5 +1,7 @@
 import 'package:flutter/widgets.dart';
 
+import '../../../core/ui/ui_components.dart';
+import '../../../core/ui/ui_tokens.dart';
 import '../../inventory/domain/inventory.dart';
 import '../../inventory/presentation/icon_atlas.dart';
 import '../../inventory/presentation/inventory_ui.dart';
@@ -34,9 +36,11 @@ class BuildingOverlay extends StatelessWidget {
       Positioned.fill(
         child: ValueListenableBuilder<bool>(
           valueListenable: c.active,
+          // Fuera del modo construcción, la pista va en la columna de
+          // abajo al centro de `world_page` (`BuildingHintView`, zona E).
           builder: (context, active, _) => active
               ? IgnorePointer(child: _BuildBar(c))
-              : IgnorePointer(child: _Hint(c, bottom: 150)),
+              : const SizedBox.shrink(),
         ),
       ),
       Positioned.fill(
@@ -58,32 +62,22 @@ class BuildingOverlay extends StatelessWidget {
   }
 }
 
-class _Hint extends StatelessWidget {
-  const _Hint(this.c, {required this.bottom});
-  final BuildingController c;
-  final double bottom;
+/// La pista de construir (`'B  Fundar una base aquí'`, …) como aviso de
+/// interacción con teclas (`ui.md` R8), con fundido.
+class BuildingHintView extends StatelessWidget {
+  const BuildingHintView({super.key, required this.controller});
+  final BuildingController controller;
 
   @override
-  Widget build(BuildContext context) {
-    final k = uiScale(context);
-    return ValueListenableBuilder<String?>(
-      valueListenable: c.hint,
-      builder: (context, text, _) => text == null
-          ? const SizedBox.shrink()
-          : Align(
-              alignment: Alignment.bottomCenter,
-              child: Padding(
-                padding: EdgeInsets.only(bottom: bottom * k),
-                child: Container(
-                  padding:
-                      EdgeInsets.symmetric(horizontal: 10 * k, vertical: 5 * k),
-                  decoration: Notebook.card(radius: 10),
-                  child: Text(text, style: Notebook.text(15 * k)),
-                ),
-              ),
-            ),
-    );
-  }
+  Widget build(BuildContext context) => ValueListenableBuilder<String?>(
+        valueListenable: controller.hint,
+        builder: (context, text, _) => AnimatedSwitcher(
+          duration: UiMotion.quick,
+          child: text == null
+              ? const SizedBox.shrink()
+              : UiPrompt(text, key: ValueKey(text)),
+        ),
+      );
 }
 
 /// La barra de piezas: la página de 9, con el costo de la elegida.
@@ -128,16 +122,13 @@ class _BuildBar extends StatelessWidget {
           Align(
             alignment: Alignment.topCenter,
             child: Padding(
-              padding: EdgeInsets.only(top: 18 * k),
-              child: Container(
-                padding:
-                    EdgeInsets.symmetric(horizontal: 12 * k, vertical: 6 * k),
-                decoration: Notebook.card(radius: 10),
+              padding: EdgeInsets.only(top: UiSpace.edge * k),
+              child: UiCard(
                 child: Text(
                   base == null
                       ? 'Modo construcción'
                       : '${base.name}  ·  ${c.state.countOf(base.id)} piezas',
-                  style: Notebook.text(16 * k, bold: true),
+                  style: UiText.subtitle(k),
                 ),
               ),
             ),
@@ -145,29 +136,27 @@ class _BuildBar extends StatelessWidget {
           Align(
             alignment: Alignment.bottomCenter,
             child: Padding(
-              padding: EdgeInsets.only(bottom: 20 * k),
+              padding: EdgeInsets.only(bottom: UiSpace.edge * k),
               child: Column(mainAxisSize: MainAxisSize.min, children: [
-                _Hint(c, bottom: 0),
-                SizedBox(height: 8 * k),
-                Container(
-                  padding: EdgeInsets.all(8 * k),
-                  decoration: Notebook.card(),
+                BuildingHintView(controller: c),
+                SizedBox(height: UiSpace.sm * k),
+                UiCard(
+                  padding: EdgeInsets.all(UiSpace.md * k),
                   child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    Text(def.name, style: Notebook.text(16 * k, bold: true)),
-                    SizedBox(height: 4 * k),
+                    Text(def.name, style: UiText.subtitle(k)),
+                    SizedBox(height: UiSpace.xs * k),
                     Row(mainAxisSize: MainAxisSize.min, children: [
                       for (final e in def.cost.entries) ...[
                         ItemIcon(e.key, size: 22 * k),
                         Text(' ${have(e.key)}/${e.value}   ',
-                            style: Notebook.text(14 * k,
+                            style: UiText.body(k,
                                 color: have(e.key) >= e.value
-                                    ? Notebook.ink
-                                    : const Color(0xFFB0412E))),
+                                    ? UiColors.ink
+                                    : UiColors.ember)),
                       ],
                       if (def.stone)
                         Text('· pide mesa de trabajo',
-                            style: Notebook.text(13 * k,
-                                color: Notebook.inkSoft)),
+                            style: UiText.detail(k)),
                     ]),
                     SizedBox(height: 6 * k),
                     Row(mainAxisSize: MainAxisSize.min, children: [
@@ -184,12 +173,13 @@ class _BuildBar extends StatelessWidget {
                             ),
                           ),
                     ]),
-                    SizedBox(height: 4 * k),
-                    Text(
-                      'Página ${page + 1}/$pages (F)  ·  WASD, E/Q, Mayús  ·  '
-                      'Rueda  Acercar  ·  B  Salir',
-                      style: Notebook.text(12 * k, color: Notebook.inkSoft),
-                    ),
+                    SizedBox(height: UiSpace.sm * k),
+                    UiKeyLegend([
+                      ('F', 'página ${page + 1}/$pages'),
+                      ('WASD · E/Q · Mayús', 'mover'),
+                      ('Rueda', 'acercar'),
+                      ('B', 'salir'),
+                    ]),
                   ]),
                 ),
               ]),
@@ -252,30 +242,37 @@ class _Sheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final k = uiScale(context);
+    // Panel modal del sistema (`ui.md` R10).
     return Stack(children: [
       Positioned.fill(
         child: GestureDetector(
           onTap: c.closePanel,
-          child: const ColoredBox(color: Color(0x33000000)),
+          child: const ColoredBox(color: UiColors.scrim),
         ),
       ),
       Center(
-        child: Container(
-          padding: EdgeInsets.all(16 * k),
-          decoration: Notebook.card(),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Row(mainAxisSize: MainAxisSize.min, children: [
-              Text(title, style: Notebook.text(20 * k, bold: true)),
-              SizedBox(width: 24 * k),
-              GestureDetector(
-                onTap: c.closePanel,
-                child: Text('Esc  Cerrar',
-                    style: Notebook.text(14 * k, color: Notebook.inkSoft)),
-              ),
+        child: UiEnter(
+          child: Container(
+            padding: EdgeInsets.all(UiSpace.xl * k),
+            decoration: BoxDecoration(
+              color: UiColors.paperSolid,
+              borderRadius: BorderRadius.circular(UiRadius.lg * k),
+              border: Border.all(color: UiColors.inkSoft, width: 1.6 * k),
+              boxShadow: UiShadows.card(k),
+            ),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Row(mainAxisSize: MainAxisSize.min, children: [
+                Text(title, style: UiText.title(k)),
+                SizedBox(width: UiSpace.xl * k),
+                GestureDetector(
+                  onTap: c.closePanel,
+                  child: const UiKeyHint(keyLabel: 'Esc', action: 'cerrar'),
+                ),
+              ]),
+              SizedBox(height: UiSpace.md * k),
+              child,
             ]),
-            SizedBox(height: 10 * k),
-            child,
-          ]),
+          ),
         ),
       ),
     ]);
@@ -358,16 +355,13 @@ class _ChestPanel extends StatelessWidget {
           Column(mainAxisSize: MainAxisSize.min, children: [
             _Grid(chest, columns: 6, onTap: c.takeFromChest),
             SizedBox(height: 8 * k),
-            GestureDetector(
-              onTap: c.depositMatching,
-              child: Text('Dejar lo que ya hay aquí',
-                  style: Notebook.text(14 * k, bold: true)),
-            ),
+            UiButton(
+                label: 'Dejar lo que ya hay aquí', onTap: c.depositMatching),
           ]),
           SizedBox(width: 18 * k),
           Column(mainAxisSize: MainAxisSize.min, children: [
-            Text('Mochila', style: Notebook.text(15 * k, bold: true)),
-            SizedBox(height: 6 * k),
+            Text('Mochila', style: UiText.subtitle(k)),
+            SizedBox(height: UiSpace.sm * k),
             _Grid(c.inventory, columns: 8, onTap: c.putInChest),
           ]),
         ],
@@ -394,13 +388,13 @@ class _TravelPanel extends StatelessWidget {
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Row(children: [
             ItemIcon(TravelRules.crystal, size: 24 * k),
-            Text('  Tienes $have', style: Notebook.text(15 * k)),
+            Text('  Tienes $have', style: UiText.body(k)),
           ]),
           SizedBox(height: 8 * k),
           if (list.isEmpty)
             Text('Aún no hay otro lugar al que viajar: enciende fogatas o '
                 'despierta santuarios.',
-                style: Notebook.text(14 * k, color: Notebook.inkSoft)),
+                style: UiText.detail(k)),
           ConstrainedBox(
             constraints: BoxConstraints(maxHeight: 360 * k),
             child: ListView(shrinkWrap: true, children: [
@@ -412,22 +406,23 @@ class _TravelPanel extends StatelessWidget {
                     padding: EdgeInsets.symmetric(
                         horizontal: 10 * k, vertical: 6 * k),
                     decoration: BoxDecoration(
-                      color: Notebook.paperSolid,
-                      borderRadius: BorderRadius.circular(8 * k),
-                      border: Border.all(color: Notebook.inkSoft),
+                      color: UiColors.paperDeep,
+                      borderRadius: BorderRadius.circular(UiRadius.md * k),
+                      border: Border.all(
+                          color: UiColors.inkFaint, width: 1.2 * k),
                     ),
                     child: Row(children: [
                       Expanded(
                         child: Text(
                             '${spot.name}  ·  ${(c.distanceTo(spot) / 1000).toStringAsFixed(1)} km',
-                            style: Notebook.text(15 * k)),
+                            style: UiText.body(k)),
                       ),
                       Text('$cost',
-                          style: Notebook.text(15 * k,
-                              bold: true,
-                              color: have >= cost
-                                  ? Notebook.ink
-                                  : const Color(0xFFB0412E))),
+                          style: UiText.body(k,
+                                  color: have >= cost
+                                      ? UiColors.ink
+                                      : UiColors.ember)
+                              .copyWith(fontWeight: FontWeight.w700)),
                       ItemIcon(TravelRules.crystal, size: 20 * k),
                     ]),
                   ),
@@ -475,28 +470,24 @@ class _GearPanel extends StatelessWidget {
                           : ItemStack(c.gear.worn[s]!, 1),
                       size: 60 * k),
                   SizedBox(height: 4 * k),
-                  Text(label(s), style: Notebook.text(14 * k)),
+                  Text(label(s), style: UiText.detail(k, color: UiColors.ink)),
                 ]),
               ),
           ]),
           SizedBox(height: 8 * k),
           Text(c.gear.describe(),
               textAlign: TextAlign.center,
-              style: Notebook.text(13 * k, color: Notebook.inkSoft)),
+              style: UiText.detail(k)),
           SizedBox(height: 10 * k),
           if (c.gear.hasBags)
-            GestureDetector(
-              onTap: c.openBags,
-              child: Text('Abrir alforjas',
-                  style: Notebook.text(15 * k, bold: true)),
-            ),
+            UiButton(label: 'Abrir alforjas', onTap: c.openBags),
           SizedBox(height: 10 * k),
           Text(
               wearable.isEmpty
                   ? 'Fabrica equipo en la mesa de trabajo.'
                   : 'Clic para ponerlo (clic en un hueco lo quita):',
-              style: Notebook.text(14 * k)),
-          SizedBox(height: 6 * k),
+              style: UiText.detail(k, color: UiColors.ink)),
+          SizedBox(height: UiSpace.sm * k),
           Wrap(spacing: 4 * k, children: [
             for (final i in wearable)
               GestureDetector(

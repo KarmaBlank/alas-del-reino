@@ -1,10 +1,13 @@
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/ui/ui_components.dart';
+import '../../../core/ui/ui_tokens.dart';
 import 'loop_controller.dart';
 
-/// Arriba al centro, bajo la carrera: contador de plumas, faroles y avisos de nivel
-/// (`coop_loop.md` §2). Aparece unos segundos y se va.
+/// Plumas, faroles y avisos de nivel (`coop_loop.md` §2), en la columna de
+/// arriba al centro (zona B, `ui.md` §6). Tarjeta de papel que aparece
+/// unos segundos y se va con fundido; al subir de nivel, borde de oro.
 class LoopHudView extends StatelessWidget {
   const LoopHudView({super.key, required this.hud});
 
@@ -12,48 +15,41 @@ class LoopHudView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final k = UiScale.of(context);
     return ValueListenableBuilder<LoopHud?>(
       valueListenable: hud,
-      builder: (context, h, _) {
-        const shadow = [Shadow(blurRadius: 8, color: Colors.black54)];
-        return AnimatedOpacity(
-          opacity: h == null ? 0 : 1,
-          duration: const Duration(milliseconds: 300),
-          child: h == null
-              ? const SizedBox.shrink()
-              : Column(
+      builder: (context, h, _) => AnimatedSwitcher(
+        duration: UiMotion.change,
+        child: h == null
+            ? const SizedBox.shrink()
+            : UiCard(
+                key: ValueKey(h.levelUp),
+                highlight: h.levelUp ? 1 : 0,
+                child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(Icons.auto_awesome,
-                            size: 22, color: Color(0xFFFFD36B), shadows: shadow),
-                        const SizedBox(width: 6),
+                        Icon(Icons.auto_awesome,
+                            size: 22 * k, color: UiColors.gold),
+                        SizedBox(width: UiSpace.sm * k),
                         Text(
                           h.line,
-                          style: TextStyle(
-                            fontSize: h.levelUp ? 24 : 17,
-                            fontWeight: FontWeight.w600,
-                            color: h.levelUp
-                                ? const Color(0xFFFFE29A)
-                                : Colors.white,
-                            shadows: shadow,
-                          ),
+                          style: h.levelUp
+                              ? UiText.subtitle(k, color: UiColors.goldInk)
+                              : UiText.body(k)
+                                  .copyWith(fontWeight: FontWeight.w700),
                         ),
                       ],
                     ),
                     if (h.detail != null)
-                      Text(
-                        h.detail!,
-                        style: const TextStyle(
-                            fontSize: 14, color: Colors.white, shadows: shadow),
-                      ),
+                      Text(h.detail!, style: UiText.detail(k)),
                   ],
                 ),
-        );
-      },
+              ),
+      ),
     );
   }
 }

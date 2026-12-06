@@ -1,5 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/ui/ui_components.dart';
+import '../../../core/ui/ui_tokens.dart';
+
 /// Una criatura en el HUD.
 class CombatUnit {
   const CombatUnit({
@@ -109,229 +112,250 @@ class CombatView {
   int get hashCode => Object.hash(phase, round, seconds, pulse, myTurn);
 }
 
-/// El HUD: línea de tiempo arriba (salvajes y fase), tu criatura y sus
-/// técnicas abajo. Se reconstruye solo cuando cambia [view].
+/// El HUD de la pelea en tres piezas, cada una en su zona (`ui.md` §6):
+/// la línea de tiempo arriba al centro ([CombatTimelineView], zona B), tu
+/// criatura y sus técnicas abajo al centro ([CombatBottomView], zona E) y
+/// el registro a la izquierda ([CombatLogView]). Papel del cuaderno; cada
+/// pieza entra y sale con fundido.
+class CombatTimelineView extends StatelessWidget {
+  const CombatTimelineView({super.key, required this.view});
+  final ValueNotifier<CombatView?> view;
+
+  @override
+  Widget build(BuildContext context) => _Switch(view, (v, k) => _timeline(v, k));
+}
+
+class CombatBottomView extends StatelessWidget {
+  const CombatBottomView({super.key, required this.view});
+  final ValueNotifier<CombatView?> view;
+
+  @override
+  Widget build(BuildContext context) => _Switch(view, (v, k) => _bottom(v, k));
+}
+
+class CombatLogView extends StatelessWidget {
+  const CombatLogView({super.key, required this.view});
+  final ValueNotifier<CombatView?> view;
+
+  @override
+  Widget build(BuildContext context) => _Switch(
+        view,
+        (v, k) => v.log.isEmpty
+            ? const SizedBox.shrink()
+            : UiCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (final l in v.log) Text(l, style: UiText.detail(k)),
+                  ],
+                ),
+              ),
+      );
+}
+
+/// Las tres piezas juntas en una capa (como antes). `world_page` las pone
+/// por separado, cada una en su zona.
 class CombatHudView extends StatelessWidget {
   const CombatHudView({super.key, required this.view});
 
   final ValueNotifier<CombatView?> view;
 
   @override
-  Widget build(BuildContext context) => ValueListenableBuilder<CombatView?>(
-    valueListenable: view,
-    builder: (context, v, _) => AnimatedSwitcher(
-      duration: const Duration(milliseconds: 400),
-      child: v == null ? const SizedBox.shrink() : _Hud(v),
-    ),
-  );
-}
-
-class _Hud extends StatelessWidget {
-  const _Hud(this.v);
-  final CombatView v;
-
-  static const _ink = Color(0xFFF7EFD8);
-  static const _panel = Color(0x8C1E1A14);
-
-  @override
-  Widget build(BuildContext context) {
-    final style = const TextStyle(color: _ink, fontSize: 13, height: 1.2);
-    return DefaultTextStyle(
-      style: style,
-      child: Stack(
+  Widget build(BuildContext context) => Stack(
         children: [
           Positioned(
             top: 14,
             left: 0,
             right: 0,
-            child: Center(child: _timeline()),
+            child: Center(child: CombatTimelineView(view: view)),
           ),
           Positioned(
             bottom: 96,
             left: 0,
             right: 0,
-            child: Center(child: _bottom()),
+            child: Center(child: CombatBottomView(view: view)),
           ),
-          if (v.log.isNotEmpty)
-            Positioned(
-              top: 120,
-              right: 18,
-              child: _box(
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [for (final l in v.log) Text(l)],
-                ),
-              ),
-            ),
+          Positioned(
+            left: 16,
+            top: 0,
+            bottom: 0,
+            child: Center(child: CombatLogView(view: view)),
+          ),
         ],
+      );
+}
+
+class _Switch extends StatelessWidget {
+  const _Switch(this.view, this.build1);
+  final ValueNotifier<CombatView?> view;
+  final Widget Function(CombatView v, double k) build1;
+
+  @override
+  Widget build(BuildContext context) {
+    final k = UiScale.of(context);
+    return ValueListenableBuilder<CombatView?>(
+      valueListenable: view,
+      builder: (context, v, _) => AnimatedSwitcher(
+        duration: UiMotion.change,
+        child: v == null
+            ? const SizedBox.shrink()
+            : KeyedSubtree(key: const ValueKey('pelea'), child: build1(v, k)),
       ),
     );
   }
+}
 
-  Widget _box(Widget child) => DecoratedBox(
-    decoration: BoxDecoration(
-      color: _panel,
-      borderRadius: BorderRadius.circular(10),
-    ),
-    child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      child: child,
-    ),
-  );
-
-  Widget _timeline() => _box(
-    Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          'Ronda ${v.round} · ${v.phase}'
-          '${v.seconds >= 0 ? ' · ${v.seconds} s' : ''}',
-          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
-        ),
-        const SizedBox(height: 6),
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final w in v.wild)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6),
-                child: _unit(w),
-              ),
-          ],
-        ),
-      ],
-    ),
-  );
-
-  Widget _unit(CombatUnit u) => Opacity(
-    opacity: u.tired ? 0.45 : 1,
-    child: SizedBox(
-      width: 132,
+Widget _timeline(CombatView v, double k) => UiCard(
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            '${u.acting ? '▶ ' : ''}${u.name} · Nv ${u.level}'
-            '${u.tired ? ' (cansada)' : ''}',
-            overflow: TextOverflow.ellipsis,
-          ),
-          const SizedBox(height: 3),
-          _bar(u.hp, const Color(0xFF9FD86B)),
-          const SizedBox(height: 2),
-          _bar(
-            u.breakFill,
-            u.broken
-                ? const Color(0xFFFF7A4D)
-                : (u.fissured
-                      ? const Color(0xFFFFC94D)
-                      : const Color(0xFF8FB8E8)),
-            height: 3,
-          ),
-          if (u.statuses.isNotEmpty || u.fissured || u.broken)
-            Text(
-              [
-                if (u.broken) 'Quebrada',
-                if (u.fissured) 'Fisurada',
-                if (u.statuses.isNotEmpty) u.statuses,
-              ].join(' · '),
-              style: const TextStyle(fontSize: 11, color: Color(0xFFE8D9B0)),
-            ),
-        ],
-      ),
-    ),
-  );
-
-  Widget _bar(double f, Color c, {double height = 5}) => ClipRRect(
-    borderRadius: BorderRadius.circular(3),
-    child: SizedBox(
-      height: height,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          const ColoredBox(color: Color(0x33FFFFFF)),
-          FractionallySizedBox(
-            alignment: Alignment.centerLeft,
-            widthFactor: f.clamp(0.0, 1.0),
-            child: ColoredBox(color: c),
-          ),
-        ],
-      ),
-    ),
-  );
-
-  Widget _bottom() {
-    final mine = v.mine;
-    return _box(
-      Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (mine != null)
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _unit(mine),
-                const SizedBox(width: 12),
-                Text('Pulso ', style: const TextStyle(fontSize: 12)),
-                for (var i = 0; i < 5; i++)
-                  Padding(
-                    padding: const EdgeInsets.only(left: 3),
-                    child: Icon(
-                      i < v.pulse ? Icons.circle : Icons.circle_outlined,
-                      size: 11,
-                      color: const Color(0xFFFFD36B),
-                    ),
-                  ),
-              ],
-            ),
-          if (v.hint.isNotEmpty) ...[
-            const SizedBox(height: 4),
-            Text(v.hint, style: const TextStyle(color: Color(0xFFFFE7A6))),
-          ],
-          if (v.myTurn) ...[
-            const SizedBox(height: 6),
-            Wrap(
-              spacing: 6,
-              runSpacing: 4,
-              children: [for (final b in v.buttons) _button(b)],
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _button(CombatButton b) => Opacity(
-    opacity: b.enabled ? 1 : 0.4,
-    child: DecoratedBox(
-      decoration: BoxDecoration(
-        border: Border.all(color: const Color(0x66F7EFD8)),
-        borderRadius: BorderRadius.circular(6),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        child: Text.rich(
-          TextSpan(
+          Text(
+            'Ronda ${v.round} · ${v.phase}'
+            '${v.seconds >= 0 ? ' · ${v.seconds} s' : ''}',
+            style: UiText.body(k).copyWith(fontWeight: FontWeight.w700),
+          ),
+          SizedBox(height: UiSpace.xs * k),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              TextSpan(
-                text: '${b.key} ',
-                style: const TextStyle(
-                  fontWeight: FontWeight.w700,
-                  color: Color(0xFFFFD36B),
-                ),
-              ),
-              TextSpan(text: b.label),
-              if (b.detail.isNotEmpty)
-                TextSpan(
-                  text: '  ${b.detail}',
-                  style: const TextStyle(
-                    fontSize: 11,
-                    color: Color(0xFFD8CBA8),
-                  ),
+              for (final w in v.wild)
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: UiSpace.sm * k),
+                  child: _unit(w, k),
                 ),
             ],
           ),
+        ],
+      ),
+    );
+
+/// Una criatura: nombre y nivel, vida (musgo), quiebre (azul; oro si está
+/// fisurada; teja si quebrada) y su estado en texto (R5: nunca solo color).
+Widget _unit(CombatUnit u, double k) => Opacity(
+      opacity: u.tired ? 0.5 : 1,
+      child: SizedBox(
+        width: 160 * k,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              '${u.acting ? '▶ ' : ''}${u.name} · Nv ${u.level}'
+              '${u.tired ? ' (cansada)' : ''}',
+              overflow: TextOverflow.ellipsis,
+              style: UiText.detail(k, color: UiColors.ink).copyWith(
+                  fontWeight: u.acting ? FontWeight.w700 : FontWeight.w500),
+            ),
+            SizedBox(height: 3 * k),
+            _bar(u.hp, UiColors.moss, k),
+            SizedBox(height: 2 * k),
+            _bar(
+              u.breakFill,
+              u.broken
+                  ? UiColors.ember
+                  : (u.fissured ? UiColors.gold : UiColors.sky),
+              k,
+              height: 4,
+            ),
+            if (u.statuses.isNotEmpty || u.fissured || u.broken)
+              Text(
+                [
+                  if (u.broken) 'Quebrada',
+                  if (u.fissured) 'Fisurada',
+                  if (u.statuses.isNotEmpty) u.statuses,
+                ].join(' · '),
+                overflow: TextOverflow.ellipsis,
+                style: UiText.detail(k),
+              ),
+          ],
         ),
       ),
+    );
+
+Widget _bar(double f, Color c, double k, {double height = 6}) => Container(
+      height: height * k,
+      decoration: BoxDecoration(
+        color: UiColors.paperDeep,
+        borderRadius: BorderRadius.circular(height * k),
+        border: Border.all(color: UiColors.inkFaint, width: 0.8 * k),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: FractionallySizedBox(
+        alignment: Alignment.centerLeft,
+        widthFactor: f.clamp(0.0, 1.0),
+        child: ColoredBox(color: c),
+      ),
+    );
+
+Widget _bottom(CombatView v, double k) {
+  final mine = v.mine;
+  return UiCard(
+    padding: EdgeInsets.all(UiSpace.md * k),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (mine != null)
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _unit(mine, k),
+              SizedBox(width: UiSpace.md * k),
+              Text('Pulso ', style: UiText.detail(k)),
+              for (var i = 0; i < 5; i++)
+                Padding(
+                  padding: EdgeInsets.only(left: 3 * k),
+                  child: Container(
+                    width: 12 * k,
+                    height: 12 * k,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: i < v.pulse ? UiColors.gold : Colors.transparent,
+                      border: Border.all(color: UiColors.goldInk, width: 1.2 * k),
+                    ),
+                  ),
+                ),
+              SizedBox(width: UiSpace.xs * k),
+              Text('${v.pulse}/5', style: UiText.detail(k)),
+            ],
+          ),
+        if (v.hint.isNotEmpty) ...[
+          SizedBox(height: UiSpace.xs * k),
+          Text(v.hint, style: UiText.body(k, color: UiColors.goldInk)),
+        ],
+        if (v.myTurn) ...[
+          SizedBox(height: UiSpace.sm * k),
+          // Con tope de ancho: a 720p, en una sola fila, pisaba la zona F.
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: 520 * k),
+            child: Wrap(
+              spacing: UiSpace.md * k,
+              runSpacing: UiSpace.xs * k,
+              alignment: WrapAlignment.center,
+              children: [for (final b in v.buttons) _button(b, k)],
+            ),
+          ),
+        ],
+      ],
     ),
   );
 }
+
+/// Una técnica: su tecla en píldora, el nombre y el dato en Detalle.
+/// Desactivada: tenue (y el motivo lo dice el dato).
+Widget _button(CombatButton b, double k) => Opacity(
+      opacity: b.enabled ? 1 : 0.45,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          UiKey(b.key),
+          SizedBox(width: UiSpace.xs * k),
+          Text(b.label, style: UiText.body(k)),
+          if (b.detail.isNotEmpty) ...[
+            SizedBox(width: UiSpace.xs * k),
+            Text(b.detail, style: UiText.detail(k)),
+          ],
+        ],
+      ),
+    );

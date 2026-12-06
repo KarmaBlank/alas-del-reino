@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_scene/scene.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/ui/ui_components.dart';
 import '../../../core/ui/ui_tokens.dart';
 import '../../colossi/presentation/colossus_controller.dart';
 import '../../../app/app_version.dart';
@@ -796,18 +797,39 @@ class _WorldPageState extends State<WorldPage> {
               ),
             ),
             Positioned(right: 16, top: 16, child: _FpsBadge(fps: _game.fps, worst: _game.worstFrameMs)),
-            // Carrera: cuenta, tiempo, aro y lugar; al final, el podio.
+            // Carrera en el centro: neblina, cuenta y podio.
             Positioned.fill(
               child: IgnorePointer(child: RaceHudView(hud: _race.hud)),
             ),
-            // Plumas, faroles y nivel de vuelo: debajo de la carrera, al
-            // centro (arriba a la izquierda va el panel de info).
+            // Zona B (`ui.md` §6): una sola columna arriba al centro, así
+            // nada se tapa: aviso del sistema, carrera, avisos cortos,
+            // plumas y faroles, y avisos de las aldeas.
             Positioned(
               left: 0,
               right: 0,
-              top: 120,
+              top: 16,
               child: IgnorePointer(
-                  child: Center(child: LoopHudView(hud: _loop.hud))),
+                child: Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (_banner != null && !_showStart)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: UiToast(_banner!, accent: UiColors.sky),
+                        ),
+                      RaceTopView(hud: _race.hud),
+                      CombatTimelineView(view: _combat.hud),
+                      const SizedBox(height: 8),
+                      if (mode == ViewMode.flight && !_showStart)
+                        ToastView(model: _camp),
+                      LoopHudView(hud: _loop.hud),
+                      const SizedBox(height: 8),
+                      VillageNoticeView(controller: _villages),
+                    ],
+                  ),
+                ),
+              ),
             ),
             // Recursos (`recursos.md` §8): barra, aviso junto a la mira,
             // avisos arriba, el inventario y el negro al dormir.
@@ -816,14 +838,31 @@ class _WorldPageState extends State<WorldPage> {
                 left: 0,
                 right: 0,
                 bottom: 18,
-                child: Center(child: HotbarView(model: _camp)),
+                child: Center(
+                  child: ValueListenableBuilder<bool>(
+                    valueListenable: _building.active,
+                    builder: (_, building, child) =>
+                        UiFade(visible: !building, child: child!),
+                    child: HotbarView(model: _camp),
+                  ),
+                ),
               ),
               Positioned.fill(
                 // Align: sin él la tarjeta se estira a toda la pantalla.
                 child: IgnorePointer(
                     child: Align(
                         alignment: const Alignment(0, 0.16),
-                        child: PromptView(model: _camp))),
+                        // Con un panel en la zona E (aldeano o pelea), el
+                        // aviso se aparta: a 720p se pisaban (`ui.md` §6).
+                        child: ListenableBuilder(
+                          listenable: Listenable.merge(
+                              [_villages.panel, _combat.hud]),
+                          builder: (_, child) => UiFade(
+                              visible: _villages.panel.value == null &&
+                                  _combat.hud.value == null,
+                              child: child!),
+                          child: PromptView(model: _camp),
+                        ))),
               ),
               Positioned.fill(child: WildHudView(_wild)),
               // Avisos de botín abajo a la izquierda (`recursos.md` §8.2).
@@ -837,13 +876,6 @@ class _WorldPageState extends State<WorldPage> {
                     clock: () => _camp.lootClock,
                   ),
                 ),
-              ),
-              Positioned(
-                left: 0,
-                right: 0,
-                top: 64,
-                child: IgnorePointer(
-                    child: Center(child: ToastView(model: _camp))),
               ),
               Positioned.fill(child: BuildingOverlay(controller: _building)),
               Positioned.fill(
@@ -879,50 +911,51 @@ class _WorldPageState extends State<WorldPage> {
                   ),
                 ),
               ),
-              Positioned(
-                right: 16,
-                bottom: 176,
-                child: IgnorePointer(
-                  child: CompanionOutView(out: _creatures.outNow),
-                ),
-              ),
             ],
-            // Criaturas: avisos abajo al centro y el Códice (J).
+            // Zona E (`ui.md` §6): una columna abajo al centro, sobre la
+            // barra (la barra mide ~70 px × escala): panel del aldeano,
+            // avisos de criaturas y la pista de construir.
             Positioned(
               left: 0,
               right: 0,
-              bottom: 110,
+              bottom: 24 + 80 * UiScale.of(context),
               child: IgnorePointer(
-                  child: Center(child: CreatureHudView(hud: _creatures.hud))),
+                child: Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      CombatBottomView(view: _combat.hud),
+                      const SizedBox(height: 8),
+                      VillagePanelView(controller: _villages),
+                      const SizedBox(height: 8),
+                      CreatureHudView(hud: _creatures.hud),
+                      if (mode == ViewMode.flight && !_showStart) ...[
+                        const SizedBox(height: 8),
+                        ValueListenableBuilder<bool>(
+                          valueListenable: _building.active,
+                          builder: (_, building, _) => building
+                              ? const SizedBox.shrink()
+                              : BuildingHintView(controller: _building),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
             ),
-            Positioned.fill(
-              child: IgnorePointer(child: CombatHudView(view: _combat.hud)),
+            // Registro de la pelea: a la izquierda, al medio (la zona A
+            // solo se usa con el mouse suelto).
+            Positioned(
+              left: 16,
+              top: 0,
+              bottom: 0,
+              child: IgnorePointer(
+                child: Center(child: CombatLogView(view: _combat.hud)),
+              ),
             ),
             Positioned.fill(
               child: IgnorePointer(child: CodexView(controller: _creatures)),
             ),
-            // Aldeas: avisos, invitaciones y el panel de un aldeano.
-            Positioned.fill(child: VillageView(controller: _villages)),
-            if (_banner != null && !_showStart)
-              Positioned(
-                top: 16,
-                left: 0,
-                right: 0,
-                child: Center(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.5),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 14, vertical: 8),
-                      child: Text(_banner!,
-                          style: const TextStyle(color: Colors.white)),
-                    ),
-                  ),
-                ),
-              ),
             // Primeros pasos (`guia.md`): arriba a la derecha, debajo de
             // los FPS; fuera de la pantalla de inicio y de construir. Con
             // el mouse suelto, la sala (`coop.md` §7) va debajo, en la
@@ -959,12 +992,22 @@ class _WorldPageState extends State<WorldPage> {
               Positioned.fill(
                 child: CoopStartPanel(coop: _coop, onClose: _closeStart),
               ),
-            // Radar de los demás jugadores (`coop.md` §6.1).
+            // Zona F (`ui.md` §6): abajo a la derecha, en columna, quién
+            // está afuera y el radar de los demás (`coop.md` §6.1).
             if (mode == ViewMode.flight && !_showStart)
               Positioned(
                 right: 16,
                 bottom: 16,
-                child: CoopRadar(blips: _coop.radar),
+                child: IgnorePointer(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      CompanionOutView(out: _creatures.outNow),
+                      const SizedBox(height: 8),
+                      CoopRadar(blips: _coop.radar),
+                    ],
+                  ),
+                ),
               ),
             // Versión, actualización y notas del parche (`distribution.md`).
             if (_showStart && mode == ViewMode.flight)
@@ -1026,15 +1069,14 @@ class _Panel extends StatelessWidget {
   const _Panel({required this.children});
   final List<Widget> children;
 
+  // Papel del cuaderno (`ui.md` R2), con el tema de papel para los
+  // deslizadores, interruptores y botones de los ajustes.
   @override
   Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.35),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
+    final k = UiScale.of(context);
+    return UiPaperTheme(
+      child: UiCard(
+        padding: EdgeInsets.all(UiSpace.md * k),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
@@ -1051,7 +1093,7 @@ class _FlightHud extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final small = Theme.of(context).textTheme.bodySmall;
+    final small = UiPaperTheme.of(context).textTheme.bodySmall;
     return ValueListenableBuilder<FlightHudData?>(
       valueListenable: data,
       builder: (_, d, _) {
@@ -1060,23 +1102,23 @@ class _FlightHud extends StatelessWidget {
           children: [
             Text(
               d.mounted ? 'En el ave' : 'Viajero',
-              style: small?.copyWith(color: Colors.white),
+              style: small?.copyWith(color: UiColors.ink),
             ),
             Text(
               'Ave: ${d.bird}',
-              style: small?.copyWith(color: Colors.white60),
+              style: small?.copyWith(color: UiColors.inkMuted),
             ),
             const SizedBox(height: 6),
             Text(
               '${d.state} · altura ${d.altitude.toStringAsFixed(1)}',
               style: small?.copyWith(
-                color: d.inUpdraft ? const Color(0xFFFFD27A) : Colors.white70,
+                color: d.inUpdraft ? UiColors.goldInk : UiColors.inkMuted,
               ),
             ),
             if (d.birdComing)
               Text(
                 'El ave viene volando…',
-                style: small?.copyWith(color: const Color(0xFFFFD27A)),
+                style: small?.copyWith(color: UiColors.goldInk),
               ),
             const SizedBox(height: 6),
             _Speedometer(speed: d.speed, max: d.maxSpeed),
@@ -1089,7 +1131,7 @@ class _FlightHud extends StatelessWidget {
                   : 'WASD caminar · Shift correr · Espacio saltar\n'
                       'E montar o llamar al ave · Tab inventario\n'
                       'F1: todos los controles · F2: primeros pasos',
-              style: small?.copyWith(color: Colors.white60, height: 1.4),
+              style: small?.copyWith(color: UiColors.inkMuted, height: 1.4),
             ),
           ],
         );
@@ -1111,21 +1153,21 @@ class _PlanetHud extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
+    final text = UiPaperTheme.of(context).textTheme;
     return _Panel(
       children: [
         Text(
           'Worldloom',
-          style: text.titleMedium?.copyWith(color: Colors.white),
+          style: text.titleMedium?.copyWith(color: UiColors.ink),
         ),
         Text(
           'Semilla $seed',
-          style: text.bodySmall?.copyWith(color: Colors.white70),
+          style: text.bodySmall?.copyWith(color: UiColors.inkMuted),
         ),
         const SizedBox(height: 4),
         Text(
           'Arrastra para girar · rueda para acercar · Tab volar',
-          style: text.bodySmall?.copyWith(color: Colors.white54),
+          style: text.bodySmall?.copyWith(color: UiColors.inkMuted),
         ),
         const SizedBox(height: 8),
         FilledButton.tonalIcon(
@@ -1180,29 +1222,29 @@ class _Speedometer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final small = Theme.of(context).textTheme.bodySmall;
+    final small = UiPaperTheme.of(context).textTheme.bodySmall;
     final fraction = (speed / max).clamp(0.0, 1.0);
     final color = fraction > 0.75
-        ? const Color(0xFFFFD27A)
-        : const Color(0xFF9FD8FF);
+        ? UiColors.goldInk
+        : UiColors.sky;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         SizedBox(
-          width: 92,
+          width: 130 * UiScale.of(context),
           child: Text(
             'rapidez ${speed.toStringAsFixed(1)}',
-            style: small?.copyWith(color: Colors.white70),
+            style: small?.copyWith(color: UiColors.inkMuted),
           ),
         ),
         SizedBox(
-          width: 110,
-          height: 5,
+          width: 110 * UiScale.of(context),
+          height: 6,
           child: ClipRRect(
             borderRadius: BorderRadius.circular(3),
             child: LinearProgressIndicator(
               value: fraction,
-              backgroundColor: Colors.white12,
+              backgroundColor: UiColors.paperDeep,
               valueColor: AlwaysStoppedAnimation(color),
             ),
           ),
@@ -1236,10 +1278,10 @@ class _CameraSettings extends StatelessWidget {
   List<Widget> _celSlider(TextStyle? small, String label, double value,
       double min, double max, String what, ValueChanged<double> set) => [
         Text('$label · ${value.toStringAsFixed(2)}',
-            style: small?.copyWith(color: Colors.white)),
+            style: small?.copyWith(color: UiColors.ink)),
         // Qué cambia y dónde mirarlo (pedido del dueño: "no noto nada").
         Text(what,
-            style: small?.copyWith(color: Colors.white60, fontSize: 10.5)),
+            style: small?.copyWith(color: UiColors.inkMuted)),
         SizedBox(
           height: 26,
           child: Slider(
@@ -1264,14 +1306,14 @@ class _CameraSettings extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final small = Theme.of(context).textTheme.bodySmall;
+    final small = UiPaperTheme.of(context).textTheme.bodySmall;
     final factor = FollowCamera.sensitivity / FollowCamera.defaultSensitivity;
     return SizedBox(
-      width: 300,
+      width: 360 * UiScale.of(context),
       child: _Panel(
         children: [
           Text('Worldloom v$appVersion',
-              style: small?.copyWith(color: Colors.white54, fontSize: 10.5)),
+              style: small?.copyWith(color: UiColors.inkMuted)),
           // Si el juego ve el control (para saberlo sin esperar el aviso).
           ValueListenableBuilder<String?>(
             valueListenable: pad,
@@ -1281,15 +1323,14 @@ class _CameraSettings extends StatelessWidget {
                   : 'Control: $name',
               style: small?.copyWith(
                   color: name == null
-                      ? Colors.white38
-                      : const Color(0xFF9FF0B0),
-                  fontSize: 10.5),
+                      ? UiColors.inkMuted
+                      : UiColors.moss),
             ),
           ),
           const SizedBox(height: 4),
           // Tu ave (`mount.md` §14.7): linaje y, dentro de él, otra.
           Text('Tu ave · ${game.birdName}',
-              style: small?.copyWith(color: Colors.white)),
+              style: small?.copyWith(color: UiColors.ink)),
           const SizedBox(height: 4),
           Wrap(
             spacing: 4,
@@ -1299,7 +1340,7 @@ class _CameraSettings extends StatelessWidget {
                 ChoiceChip(
                   label: Text(
                       '${l.label[0].toUpperCase()}${l.label.substring(1)}',
-                      style: const TextStyle(fontSize: 11)),
+                      style: const TextStyle(fontSize: UiFontSize.tiny)),
                   selected: game.birdLineage == l,
                   visualDensity: VisualDensity.compact,
                   onSelected: (_) {
@@ -1310,7 +1351,7 @@ class _CameraSettings extends StatelessWidget {
                   },
                 ),
               ActionChip(
-                label: const Text('Otra', style: TextStyle(fontSize: 11)),
+                label: const Text('Otra', style: TextStyle(fontSize: UiFontSize.tiny)),
                 visualDensity: VisualDensity.compact,
                 onPressed: () {
                   final seed = firstSeedOf(game.birdLineage,
@@ -1329,19 +1370,19 @@ class _CameraSettings extends StatelessWidget {
             builder: (context, scale, _) => Text(
               'Calidad · ${game.qualityMode.value.label}'
               ' (resolución ${(scale * 100).round()} %)',
-              style: small?.copyWith(color: Colors.white),
+              style: small?.copyWith(color: UiColors.ink),
             ),
           ),
           Text(
               'Automática baja la resolución si no llega a 60 FPS.',
-              style: small?.copyWith(color: Colors.white60, fontSize: 10.5)),
+              style: small?.copyWith(color: UiColors.inkMuted)),
           const SizedBox(height: 4),
           Wrap(
             spacing: 4,
             children: [
               for (final m in QualityMode.values)
                 ChoiceChip(
-                  label: Text(m.label, style: const TextStyle(fontSize: 11)),
+                  label: Text(m.label, style: const TextStyle(fontSize: UiFontSize.tiny)),
                   selected: game.qualityMode.value == m,
                   visualDensity: VisualDensity.compact,
                   onSelected: (_) {
@@ -1356,7 +1397,7 @@ class _CameraSettings extends StatelessWidget {
           // Volumen de la música (`audio.md` §8.4).
           Text(
             'Música · ${(MusicController.volume * 100).round()} %',
-            style: small?.copyWith(color: Colors.white),
+            style: small?.copyWith(color: UiColors.ink),
           ),
           Slider(
             value: MusicController.volume,
@@ -1368,7 +1409,7 @@ class _CameraSettings extends StatelessWidget {
           ),
           Text(
             'Sensibilidad de la cámara · ×${factor.toStringAsFixed(2)}',
-            style: small?.copyWith(color: Colors.white),
+            style: small?.copyWith(color: UiColors.ink),
           ),
           Slider(
             value: factor.clamp(0.2, 2.5),
@@ -1384,7 +1425,7 @@ class _CameraSettings extends StatelessWidget {
           Text(
             'Campo de visión en primera persona · '
             '${FollowCamera.firstPersonFov.round()}°',
-            style: small?.copyWith(color: Colors.white),
+            style: small?.copyWith(color: UiColors.ink),
           ),
           Slider(
             value: FollowCamera.firstPersonFov.clamp(40.0, 100.0),
@@ -1399,7 +1440,7 @@ class _CameraSettings extends StatelessWidget {
           // Controles (pedido del dueño): con teclas o con la cámara, e
           // invertir.
           Text('Manejar el ave',
-              style: small?.copyWith(color: Colors.white)),
+              style: small?.copyWith(color: UiColors.ink)),
           Wrap(
             spacing: 6,
             children: [
@@ -1436,7 +1477,7 @@ class _CameraSettings extends StatelessWidget {
               dense: true,
               contentPadding: EdgeInsets.zero,
               title: Text(label,
-                  style: small?.copyWith(color: Colors.white)),
+                  style: small?.copyWith(color: UiColors.ink)),
               value: get(),
               onChanged: (v) {
                 set(v);
@@ -1453,7 +1494,7 @@ class _CameraSettings extends StatelessWidget {
               children: [
                 Text(
                   'Hora del día · ${_clock(hour)}',
-                  style: small?.copyWith(color: Colors.white),
+                  style: small?.copyWith(color: UiColors.ink),
                 ),
                 Slider(
                   value: hour.clamp(0.0, 24.0),
@@ -1466,7 +1507,7 @@ class _CameraSettings extends StatelessWidget {
           ),
           // Cel shading en vivo (pedido del dueño: "no se nota", que se
           // pueda ajustar).
-          Text('Cel shading', style: small?.copyWith(color: Colors.white)),
+          Text('Cel shading', style: small?.copyWith(color: UiColors.ink)),
           ..._celSlider(small, 'Intensidad', CelStyle.strength, 0, 1,
               '0: luz realista, se ve el relieve de cada triángulo. 1: dibujo de dos tonos parejos.',
               (v) => CelStyle.strength = v),
@@ -1489,7 +1530,7 @@ class _CameraSettings extends StatelessWidget {
           ..._celSlider(small, 'Brillo de contorno', CelStyle.rim, 0, 2,
               'Borde claro en las siluetas de colinas y rocas al sol (más fuerte mirando al sol).',
               (v) => CelStyle.rim = v),
-          Text('Acuarela', style: small?.copyWith(color: Colors.white)),
+          Text('Acuarela', style: small?.copyWith(color: UiColors.ink)),
           ..._celSlider(small, 'Bandas que respiran', CelStyle.breathe, 0, 1,
               'El borde entre luz y sombra se ondula como pincelada (fijo al mundo). Mira una ladera.',
               (v) => CelStyle.breathe = v),
@@ -1543,7 +1584,7 @@ class _CameraSettings extends StatelessWidget {
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(status, style: small?.copyWith(color: Colors.white70)),
+                  Text(status, style: small?.copyWith(color: UiColors.inkMuted)),
                   Wrap(
                     spacing: 8,
                     children: [
@@ -1570,7 +1611,7 @@ class _CameraSettings extends StatelessWidget {
           const SizedBox(height: 6),
           Text(
             'Clic en el mundo para volver a mirar con el mouse',
-            style: small?.copyWith(color: Colors.white70),
+            style: small?.copyWith(color: UiColors.inkMuted),
           ),
         ],
       ),

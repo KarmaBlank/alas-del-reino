@@ -189,7 +189,7 @@ Un pulso de oro de 0,3 s marca lo que cambió (botín que se suma).
 | B | arriba centro | avisos de progreso (receta nueva, Códice), plumas, carrera | **uno a la vez** en lo posible; máx. 4 apilados |
 | C | arriba derecha | FPS; debajo, en una columna: guía y sala coop | la columna crece hacia abajo; nada se superpone |
 | D | centro, bajo la mira | aviso de interacción; rueda de compañeras; arco de vida | uno solo; nunca un panel |
-| E | abajo centro, sobre la barra | avisos de criaturas, pista de construcción | uno a la vez |
+| E | abajo centro, sobre la barra | panel de la pelea, panel del aldeano, avisos de criaturas, pista de construcción | columna; con un panel, la zona D se aparta |
 | — | abajo centro | barra de 8 casillas, barra de piezas | fija |
 | F | abajo derecha | radar y, encima, la compañera afuera | columna |
 | G | abajo izquierda | avisos de botín | máx. 5, los nuevos abajo |
@@ -257,9 +257,9 @@ Entra con fundido `enter`, sale con `quick`.
 
 ### 7.9 Radar (`CoopRadar`)
 
-Círculo abajo a la derecha. Pendiente: papel al 80 % con borde de
-tinta en vez de negro; cada punto con la inicial del jugador además del
-color.
+Círculo de papel abajo a la derecha, con borde de tinta y anillos
+tenues; cada punto lleva el nombre del jugador en tinta además del
+color. Crece con la ventana.
 
 ### 7.10 Íconos
 

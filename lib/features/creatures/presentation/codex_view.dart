@@ -49,111 +49,154 @@ class CodexView extends StatelessWidget {
   const CodexView({super.key, required this.controller});
   final CreatureController controller;
 
-  static const _paper = Color(0xfff3e6c8);
-  static const _ink = Color(0xff3a2a1a);
-
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<bool>(
     valueListenable: controller.codexOpen,
-    builder: (context, open, _) {
-      if (!open) return const SizedBox.shrink();
-      final codex = controller.codex;
-      return Center(
-        child: Container(
-          width: 760,
-          height: 520,
-          decoration: BoxDecoration(
-            color: _paper,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: const Color(0xff6b4a2a), width: 6),
-          ),
-          padding: const EdgeInsets.all(18),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Códice — ${codex.bondedSpecies} vinculadas · '
-                '${codex.countAtLeast(CodexLevel.seen)} vistas de ${Codex.total}',
-                style: const TextStyle(
-                  color: _ink,
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 10),
-              Expanded(
-                child: ListView(
-                  children: [
-                    for (final f in CreatureFamilyId.values) ...[
-                      Padding(
-                        padding: const EdgeInsets.only(top: 8, bottom: 4),
-                        child: Text(
-                          '${f.label} · ${f.culture}',
-                          style: const TextStyle(
-                            color: _ink,
-                            fontSize: 15,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          for (final s in codexSpecies.where(
-                            (s) => s.family == f,
-                          ))
-                            _cell(s, codex),
-                        ],
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              const Text(
-                'J cierra · V saca o guarda la compañera · X la llama',
-                style: TextStyle(color: _ink, fontSize: 12),
-              ),
-            ],
-          ),
-        ),
-      );
-    },
+    // Panel modal del sistema (`ui.md` R10): entra y sale con fundido.
+    // Cerrado no se arma (no cuesta nada, §21.5 del paraguas).
+    builder: (context, open, _) => AnimatedSwitcher(
+      duration: UiMotion.quick,
+      child: open ? UiEnter(child: _book(context)) : const SizedBox.shrink(),
+    ),
   );
 
-  Widget _cell(SpeciesDef s, Codex codex) {
+  Widget _book(BuildContext context) {
+    final k = UiScale.of(context);
+    final codex = controller.codex;
+    return UiPanel(
+      open: true,
+      title: 'Códice',
+      closeHint: 'J cerrar',
+      maxWidth: 1180,
+      maxHeight: 820,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            '${codex.bondedSpecies} vinculadas · '
+            '${codex.countAtLeast(CodexLevel.seen)} vistas de ${Codex.total}',
+            style: UiText.detail(k),
+          ),
+          SizedBox(height: UiSpace.md * k),
+          Flexible(
+            child: ListView(
+              shrinkWrap: true,
+              children: [
+                for (final f in CreatureFamilyId.values) ...[
+                  _familyTitle(f, codex, k),
+                  Wrap(
+                    spacing: UiSpace.sm * k,
+                    runSpacing: UiSpace.sm * k,
+                    children: [
+                      for (final s in codexSpecies.where(
+                        (s) => s.family == f,
+                      ))
+                        _cell(s, codex, k),
+                    ],
+                  ),
+                  SizedBox(height: UiSpace.lg * k),
+                ],
+              ],
+            ),
+          ),
+          SizedBox(height: UiSpace.sm * k),
+          const UiKeyLegend([
+            ('J', 'cerrar'),
+            ('V', 'sacar o guardar la compañera'),
+            ('X', 'llamarla'),
+          ]),
+        ],
+      ),
+    );
+  }
+
+  /// Título de familia con su progreso («3 / 12 vistas»).
+  Widget _familyTitle(CreatureFamilyId f, Codex codex, double k) {
+    final all = codexSpecies.where((s) => s.family == f).toList();
+    final seen = all
+        .where((s) => codex.levelOf(s.number).index >= CodexLevel.seen.index)
+        .length;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.baseline,
+      textBaseline: TextBaseline.alphabetic,
+      children: [
+        Expanded(child: UiSectionTitle('${f.label} · ${f.culture}')),
+        Padding(
+          padding: EdgeInsets.only(left: UiSpace.sm * k),
+          child: Text('$seen / ${all.length}', style: UiText.detail(k)),
+        ),
+      ],
+    );
+  }
+
+  /// Una ficha: «???» si no la viste; el nombre si la viste; los datos si
+  /// la conoces; borde de oro y su color si está vinculada. El nivel
+  /// también va en texto o forma, nunca solo en el color (R5).
+  Widget _cell(SpeciesDef s, Codex codex, double k) {
     final level = codex.levelOf(s.number);
     final e = codex.entry(s.number);
-    final color = switch (level) {
-      CodexLevel.unknown => const Color(0x22000000),
-      CodexLevel.seen => const Color(0x553a2a1a),
-      CodexLevel.known => const Color(0x88b08850),
-      CodexLevel.bonded => Color(0xff000000 | s.palette.base),
-    };
-    final lines = <String>[
-      '#${s.number.toString().padLeft(3, '0')} ${Codex.displayName(s, level)}',
+    final unknown = level == CodexLevel.unknown;
+    final bonded = level == CodexLevel.bonded;
+    final details = <String>[
       if (level.index >= CodexLevel.known.index) ...[
         s.elements.map(_element).join(' / '),
         if (e.favoriteKnown) 'Le gusta: ${_food(s.favorite)}',
         _temper(s.temperament),
       ],
-      if (level == CodexLevel.bonded && s.rideable) 'Se monta',
+      if (bonded && s.rideable) 'Se monta',
       if (e.rareSeen) '✦ viste la rara',
     ];
     return Container(
-      width: 170,
-      height: 78,
-      padding: const EdgeInsets.all(6),
+      width: 210 * k,
+      constraints: BoxConstraints(minHeight: 64 * k),
+      padding: EdgeInsets.all(UiSpace.sm * k),
       decoration: BoxDecoration(
-        color: color,
-        borderRadius: BorderRadius.circular(6),
-      ),
-      child: Text(
-        lines.join('\n'),
-        style: TextStyle(
-          color: level == CodexLevel.bonded ? Colors.white : _ink,
-          fontSize: 11,
+        color: unknown ? UiColors.paperDeep : UiColors.paper,
+        borderRadius: BorderRadius.circular(UiRadius.md * k),
+        border: Border.all(
+          color: bonded ? UiColors.gold : UiColors.inkFaint,
+          width: (bonded ? 2.4 : 1.2) * k,
         ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(children: [
+            // Mancha de su color (silueta tenue si no la viste).
+            Container(
+              width: 14 * k,
+              height: 14 * k,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: unknown
+                    ? UiColors.inkFaint
+                    : Color(0xff000000 | s.palette.base),
+                border: Border.all(color: UiColors.ink, width: 1 * k),
+              ),
+            ),
+            SizedBox(width: UiSpace.xs * k),
+            Text('#${s.number.toString().padLeft(3, '0')}',
+                style: UiText.detail(k)),
+            SizedBox(width: UiSpace.xs * k),
+            Expanded(
+              child: Text(
+                Codex.displayName(s, level),
+                overflow: TextOverflow.ellipsis,
+                style: UiText.body(k,
+                        color: unknown ? UiColors.missing : UiColors.ink)
+                    .copyWith(
+                        fontWeight:
+                            bonded ? FontWeight.w700 : FontWeight.w500),
+              ),
+            ),
+          ]),
+          for (final d in details)
+            Text(d, style: UiText.detail(k)),
+          if (bonded)
+            Text('Vinculada', style: UiText.detail(k, color: UiColors.moss)),
+        ],
       ),
     );
   }
