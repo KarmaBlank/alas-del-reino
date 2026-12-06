@@ -2,7 +2,7 @@
 
 Un solo lugar para ver todo el trabajo en curso. Lo mantiene la sesión
 principal: cada vez que una sesión termina algo, se actualiza aquí.
-Última actualización: 2026-12-05.
+Última actualización: 2026-12-05 (noche).
 
 ## Cómo se trabaja
 
@@ -24,6 +24,21 @@ principal: cada vez que una sesión termina algo, se actualiza aquí.
 | 3 | Recursos, talar, crafteo, fogata, noche y reaparición | `recursos.md` | Fase 3 | Lista para probar (803f782, 57deff3) |
 | 4 | Continentes y puntos de interés | `worldgen.md` §10–§20 | Fase 4 | Lista para probar (16cfc63, 2bb624b) |
 | 5 | Criaturas procedurales (estilo Rain World), Códice y doma | `criaturas.md` | Fase 5 | Lista para probar (797f85a) |
+
+## Urgente: 60 FPS (2026-12-05)
+
+Con todo junto, el juego no llega a 60 en Alta: p95 27 ms y 1 % low de
+29 FPS. La medición está en `docs/perf/2026-12-05-alta-fases.md`.
+
+- La causa es la CPU dibujando: unos 1.600 draws por cuadro, cuando
+  antes eran 429.
+- Cada fase tiene su tope de draws y de milisegundos.
+- Arreglos en curso:
+  - Fase 2, escenografía: instanciar y menos sombra.
+  - Fase 3, recursos: instanciar.
+  - Fase 4, puntos de interés: fusionar mallas.
+  - Fase 5, criaturas: menos draws y menos lógica (hoy 2,2 ms).
+  - Principal: santuarios, hecho en b28e071.
 
 ## Listo para que el dueño pruebe
 
