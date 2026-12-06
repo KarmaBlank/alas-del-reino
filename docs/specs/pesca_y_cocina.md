@@ -404,8 +404,8 @@ sincroniza: cada máquina ve la suya.
   el ave. Ir despacio (< 1 u/s) sigue dando la mitad de alerta.
 - **Mirar**: al entrar en alerta el animal gira primero la cabeza (hasta
   ~70°) y después el cuerpo hacia la amenaza; orejas paradas.
-- **Huir o no**: huye si la amenaza se sigue acercando o está a < 0,6×
-  la alerta. Si se queda quieta, mira hasta 4 s y vuelve a comer
+- **Huir o no**: huye si la amenaza se sigue acercando, corre (> 3 u/s)
+  o está a < 0,6× la alerta (tras 0,6 s mirando). Si se queda quieta, mira hasta 4 s y vuelve a comer
   levantando la cabeza a ratos (ojeadas).
 - **Volver**: pasado el susto (lejos 3× la alerta), **vuelve caminando a
   su casa** y retoma el paseo. Así la pradera se vuelve a llenar.
@@ -462,7 +462,23 @@ otro):
   gorriones y patos ≤ 30 u, peces que saltan ≤ 25 u, insectos ≤ 16 u.
 - Topes: 28 de caza, 3 bandadas (≤ 36 gorriones), 12 patos, 14
   mariposas, 40 luciérnagas, 3 saltos a la vez.
-- Detalle por distancia: a > 18 u las aves y los animales chicos no
-  dibujan patas, pico ni orejas (piezas de detalle), con fundido de
-  escala de 1 u; a > 24 u la pose se recalcula a 30 Hz.
+- Detalle por distancia: a > 18 u los gorriones y los patos no dibujan
+  patas ni pico (piezas de detalle), con fundido de escala de 1 u.
 - Sin `Vector3` ni matrices nuevas por cuadro en los bucles calientes.
+
+### 13.7 Decisiones al implementar
+
+- **Archivos**: `sparrow_flock.dart`, `pond_life.dart` (patos y peces
+  que saltan), `insects.dart`, `ambient_rig.dart` y
+  `ambient_spawner.dart` en `wildlife/domain/`; `WildAmbient`
+  (`wildlife/presentation/wild_ambient.dart`) los corre y dibuja, y
+  `WildController` lo llama en su cuadro.
+- **Medición** (lógica y poses en el peor caso: 28 animales, 36
+  gorriones, 12 patos, 40 luciérnagas; `flutter test`, JIT): ~0,08 ms
+  por cuadro. Por eso no hace falta animar a 30 Hz lo lejano; si la
+  medición en release con las matrices pasa de 0,3 ms, es lo siguiente.
+- **Ids**: la celda reserva 16 ids de caza (antes 8) para manadas de
+  hasta 10; las muertes guardadas con los ids viejos vuelven a nacer
+  antes, sin más efecto.
+- **Alas de resorte**: `SmallSpring` en el dominio (paso fijo de 1/120 s,
+  como `WingSpring` del ave), para no depender de la presentación.
