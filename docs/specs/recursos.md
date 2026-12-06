@@ -221,7 +221,11 @@ sobre él). Reemplaza al rayo de 1ª persona y al cono de 70° de 3ª.
   establo; `bases.md`), aldeanos y legendarios (`aldeas.md`), la
   compañera montable (`criaturas.md` §7.3) y el ave (`mount.md`).
 - **Contorno**: el objetivo lleva un **brillo de borde suave**: un aro
-  de luz cálida, siempre de cara a la cámara, que rodea su silueta. Entra
+  fino de luz cálida (alfa 0,42 como máximo), siempre de cara a la
+  cámara, que rodea su silueta. Va **detrás** del objeto (a 0,9 × su
+  radio, agrandado por la perspectiva): el objeto lo tapa donde se
+  cruzan y solo se ve el borde, sin cubrir el cuerpo (antes, sobre el
+  ave, era un aro blanco grueso que tapaba medio cuerpo). Entra
   con fundido (0,2 s) y sale con fundido (0,15 s). Al cambiar de
   objetivo, el viejo se apaga mientras el nuevo se enciende: nunca de
   golpe. Va en la capa sin reflejo.
@@ -441,12 +445,19 @@ del agua.
   (su alfa es 0,5 × noche), con fundido. 1 draw, se rearma a lo sumo 30
   veces por segundo. Cuevas: cuando haya un dato de «está oscuro aquí»
   (hoy no existe), la misma regla.
+- **Que se vea de día** (pedido del dueño, 2026-12-06: «la llama casi no
+  se ve»): llama un 45 % más grande, 42 cartas por segundo, color más
+  brillante que el blanco (×1,6 de noche, ×2,2 de día; el bloom la abre)
+  y un **halo** suave de cara a la cámara (radio 0,11 u, alfa 0,38 de
+  día y 0,55 de noche, titila), 1 draw.
 - **Llama procedural**: 3 capas de cartas que miran a la cámara
   (núcleo amarillo blanco, cuerpo naranja, punta roja) deformadas con
   ruido que sube; se **inclinan** con `−velocidad + viento` (hasta 60°)
   y se estiran con la velocidad. 20 chispas vivas como máximo.
-- **Luz local** (§9.2): radio 6 u, color (1,0; 0,62; 0,3), intensidad
-  que titila con dos senos y ruido (±12 %, 6–9 Hz).
+- **Luz local** (§9.2): una **luz puntual de verdad** en la llama,
+  alcance 6 u, color (1,0; 0,62; 0,3), intensidad 5 de noche y 2,5 de
+  día (el sol es 5,8), que titila con dos senos (±12 %, 6–9 Hz).
+  Alumbra el terreno, el pasto, los árboles, al viajero y al ave.
 - **Se apaga al bucear** (bocanada de vapor, 12 partículas) y se
   **vuelve a prender en una fogata** (acercarse a < 2 u con la antorcha
   guardada y apretar T) o sola al salir del agua si llevas resina
@@ -615,27 +626,39 @@ carga de disco.
 
 ### 9.2 Luces locales (fogatas y antorchas)
 
-Hoy el motor solo tiene el sol y la luna. Se agregan **luces
-puntuales** a los materiales que se ven de cerca:
+**Luces puntuales de verdad** (pedido del dueño, 2026-12-06: «la
+antorcha no genera luz, tiene que generar luz»). Reemplazan a los
+charcos de luz (discos pegados al suelo) de la antorcha y las fogatas.
 
-- Hasta **4 luces** a la vez: las de mayor `intensidad / distancia²` a
-  la cámara. Cuando una entra o sale del grupo, su intensidad hace
-  **fundido** de 0,5 s (nada se prende de golpe).
-- Se pasan como un bloque de uniformes (posición + radio, color ×
-  intensidad) al terreno, a la escenografía, a la hierba, al jugador, al
-  ave y a los troncos. Caída `(1 − (d/r)²)²`, solo difusa (sin brillo
-  especular ni sombras: barato y suave).
-- Afectan más de noche: de día su aporte se multiplica por 0,25 (el
-  fuego se ve, pero no ilumina el prado al sol).
-- **Hoy (ver §15) son charcos de luz**, no luces en el shader. El de la
-  antorcha se cortaba con un borde duro: era un disco plano y las lomas
-  lo enterraban a medias. Desde el 2026-12-06 es una **mancha pegada al
-  terreno** (`GroundDecalMesh`): 5 anillos × 18 vértices, cada uno
-  apoyado en el suelo (+0,02 u), con alfa `(1 − (d/r)²)²` que llega a 0
-  en el radio, sin escalón. Se rearma cuando el viajero se mueve más de
-  0,03 u (a lo sumo 30 veces por segundo, ~90 muestras del suelo) y
-  entra y sale con fundido. Los charcos de las fogatas siguen siendo el
-  disco plano instanciado (están quietos; pendiente pasarlos a lo mismo).
+- Son las `PointLight` del motor (`flutter_scene`), en vez de un bloque
+  de uniformes propio: el motor ya las reparte por objeto (las descarta
+  donde no llegan) y así alumbran también al **viajero, el ave y las
+  criaturas** (materiales PBR) sin tocar sus materiales.
+- Hasta **4 luces** a la vez (`LocalLightPicker`): las de mayor
+  `intensidad / distancia²` a la cámara. Cuando una entra o sale del
+  grupo, su intensidad hace **fundido** de 0,5 s; si se apaga (guardar
+  la antorcha), se apaga con fundido en su lugar.
+- En los materiales del mundo (terreno, pasto, pasto en losas, follaje,
+  escenografía, impostores; las cuevas de voxels usan la luz del motor
+  tal cual), el gancho `Light()` atiende las luces locales aparte: solo
+  difusa, **envuelta** (alumbra suave también de costado: pasto 1,0,
+  follaje 0,8, impostor 0,6, rocas 0,4, terreno 0,3), sin cel, sin
+  sombra de nube y sin especular. Lo demás (acuarela, papel, `wet`,
+  pasto de noche) queda igual y se aplica encima, en `Composite()`.
+- **Caída**: la del motor, `ventana² / max(d, 0,35)^0,5` con
+  `ventana = 1 − (d/alcance)⁴`: baja suave con la distancia (no es un
+  foco parejo) y llega a 0 en el alcance sin escalón. El radio de la
+  fuente (0,35 u) evita que pegado a la llama se queme.
+- **Números**: antorcha alcance 6 u, intensidad 5 de noche y 2,5 de día;
+  fogata alcance 8 u, 7 de noche y 3 de día (el sol de día es 5,8 y la
+  luna 1,7). Entre día y noche se mezcla con el factor de noche.
+  Cuevas: cuando haya un dato de «está oscuro aquí», la intensidad de
+  noche.
+- Sin sombras de estas luces (mapa cúbico: fuera del presupuesto). La
+  sombra del viajero con la antorcha es la falsa de §7.3.
+- Presupuesto: ≤ 0,3 ms de GPU en Alta (lo mide el dueño en release).
+- El charco pegado al suelo (`GroundDecalMesh`) queda solo para el plato
+  de ver de noche (fase 8).
 - Coop: las antorchas de los demás también alumbran (su estado viaja en
   el snapshot, §10).
 
@@ -874,8 +897,8 @@ más simple». Manda sobre lo de arriba donde lo contradiga.
 - **Luces locales**: en vez de luces puntuales en el shader (archivos
   compartidos de la escena) se dibujan **charcos de luz**: discos sin
   luz con alfa, pegados al terreno (fogata) o planos bajo el jugador
-  (antorcha), que titilan y se notan más de noche. Las luces de verdad
-  quedan para cuando el shader del terreno las admita.
+  (antorcha), que titilan y se notan más de noche. **Reemplazado el
+  2026-12-06** por luces puntuales de verdad (§9.2).
 - **Antorchas de otros jugadores**: todavía no se ven prendidas (solo
   la propia). Pendiente para el coop de la fase 7.
 - **Control**: Y abre el inventario fuera de carrera (en carrera sigue

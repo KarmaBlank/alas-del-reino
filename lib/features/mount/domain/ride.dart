@@ -129,7 +129,19 @@ class Ride {
 
   /// A esta distancia (sobre el suelo, al centro del ave) aparece «E
   /// Montar».
-  static double mountReach(BirdGenome g) => 0.6 + 1.6 * g.size;
+  ///
+  /// Al menos [mountNear]: con el ave al lado, E la monta en vez de
+  /// llamarla (`recursos.md` §5.1).
+  static double mountReach(BirdGenome g) =>
+      math.max(0.6 + 1.6 * g.size, mountNear);
+
+  /// Con el ave a esta distancia o menos, la E siempre la monta.
+  static const mountNear = 2.0;
+
+  /// Cuánto dura subirse desde [from]: [mountTime] al lado; desde más de
+  /// 1,5 u, un salto algo más largo.
+  static double mountDuration(Vector3 from, Vector3 saddle) =>
+      mountTime + 0.15 * math.max(0.0, from.distanceTo(saddle) - 1.5);
 
   /// En el aire, el ave te atrapa cuando su lomo pasa a menos de esto.
   static const catchReach = 0.8;
@@ -163,7 +175,7 @@ class Ride {
 
   void step(RideState r, FlightInput input, double dt) {
     if (r.mounting) {
-      r.mountT += dt / mountTime;
+      r.mountT += dt / mountDuration(r.mountFrom, r.bird.saddle);
       _sitOnSaddle(r);
       if (r.mountT >= 1) {
         r

@@ -26,6 +26,7 @@ import '../../sky/domain/day_cycle.dart';
 import '../../world/data/planet_flight_world.dart';
 import '../../world/presentation/world_game.dart';
 import '../data/camp_store.dart';
+import '../domain/local_lights.dart';
 import '../domain/night.dart';
 import '../domain/respawn.dart';
 import '../../interaction/domain/interact_target.dart';
@@ -453,6 +454,7 @@ class CampController implements InventoryUiModel {
 
     view.update(dt, game.cameraPosition, _night,
         torchAt: _torchFlameAt, torchUp: _up, torchLean: _fwd * -0.05);
+    _updateLights(dt);
 
     // Guardados (no en cada cuadro).
     if (_playerDirty && _clock - _playerSaveAt > 5) {
@@ -1336,23 +1338,59 @@ class CampController implements InventoryUiModel {
             vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0), math.pi - 0.3);
     }
 
-    if (_torchOn) {
-      _torchFlameAt = first
-          ? camPos - r * 0.06 - u * 0.0 + f * 0.13
-          : view.torchFlameAnchor.globalTransform.getTranslation();
-      view.torchPool(_pos, _up, _night, dt: dt);
-    } else {
-      _torchFlameAt = null;
-      // Plato para ver de noche (fase 8): el mismo charco, sin antorcha.
-      view.torchPool(nightSight && _night > 0.05 ? _pos : null, _up, _night,
-          dt: dt);
-    }
+    // La antorcha alumbra con una luz de verdad (§9.2, `_updateLights`).
+    _torchFlameAt = !_torchOn
+        ? null
+        : first
+            ? camPos - r * 0.06 - u * 0.0 + f * 0.13
+            : view.torchFlameAnchor.globalTransform.getTranslation();
+    // Plato para ver de noche (fase 8): el charco pegado al suelo, sin
+    // antorcha.
+    view.torchPool(
+        !_torchOn && nightSight && _night > 0.05 ? _pos : null, _up, _night,
+        dt: dt);
     // Sombra falsa del viajero de noche (§7.3): a pie y con la antorcha.
     view.torchShadow(_torchOn && _onFoot ? _pos : null, _torchFlameAt, _up,
         _night, dt);
   }
 
   double _torchGait = 0, _torchSway = 0;
+
+  /// Luces de verdad de la antorcha y las fogatas (§9.2): hasta 4, las de
+  /// mayor intensidad / distancia² a la cámara, con fundido.
+  final LocalLightPicker _lightPicker = LocalLightPicker();
+
+  void _updateLights(double dt) {
+    final view = _view;
+    if (view == null) return;
+    final cam = game.cameraPosition;
+    double byHour(double day, double night) => day + (night - day) * _night;
+    final flame = _torchFlameAt;
+    if (flame != null) {
+      _lightPicker.submit(
+          'antorcha',
+          LocalLightRequest(
+              flame.clone(),
+              FireLook.torchRange,
+              vm.Vector3(1, 0.62, 0.3),
+              byHour(FireLook.torchDay, FireLook.torchNight) *
+                  FireLook.flicker(_clock * 1.3)));
+    }
+    for (final p in _world.placed.values) {
+      if (p.type != Items.fogata) continue;
+      if (p.position.distanceToSquared(cam) > 80 * 80) continue;
+      _lightPicker.submit(
+          ('fogata', p.id),
+          LocalLightRequest(
+              p.position + p.up * 0.08,
+              FireLook.fireRange,
+              vm.Vector3(1, 0.58, 0.26),
+              byHour(FireLook.fireDay, FireLook.fireNight) *
+                  FireLook.flicker(_clock + p.position.x)));
+    }
+    _lightPicker.step(dt, cam);
+    view.showLights(_lightPicker.slots);
+  }
 
   /// Pone la antorcha de la mano izquierda en el mundo: la llama (el −Y de
   /// la malla) hacia arriba, apenas inclinada con el paso, y la mano

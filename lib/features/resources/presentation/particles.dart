@@ -154,7 +154,10 @@ class ParticleSystem {
   }
 
   /// Llama de fuego o antorcha: [scale] 1 = fogata.
-  void flame(vm.Vector3 at, vm.Vector3 up, double scale, {vm.Vector3? lean}) {
+  /// [bright] > 1 la hace más brillante que el blanco (el bloom la abre;
+  /// la antorcha de día, `recursos.md` §7.3).
+  void flame(vm.Vector3 at, vm.Vector3 up, double scale,
+      {vm.Vector3? lean, double bright = 1}) {
     final p = _take(true)
       ..alive = true
       ..age = 0
@@ -167,7 +170,8 @@ class ParticleSystem {
     p.pos.setFrom(at + _randUnit() * (0.01 * scale));
     p.vel.setFrom(up * (0.08 * scale) + (lean ?? vm.Vector3.zero()));
     final hot = _rng.nextDouble();
-    p.color.setValues(1, 0.45 + 0.45 * hot, 0.12 + 0.3 * hot, 0.85);
+    p.color.setValues(
+        bright, (0.45 + 0.45 * hot) * bright, (0.12 + 0.3 * hot) * bright, 0.85);
   }
 
   void spark(vm.Vector3 at, vm.Vector3 up, double scale) {

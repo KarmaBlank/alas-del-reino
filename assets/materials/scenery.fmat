@@ -483,6 +483,18 @@ fragment {
   // del otro lado; la sombra proyectada también con borde limpio.
   // Facetas: cada triángulo cae claro u oscuro de una vez, como pintado.
   LightTerms Light(MaterialInputs material, LightContext light) {
+    // Luces locales (antorcha y fogata, `recursos.md` §9.2): solo difusa,
+    // envuelta para que alumbre suave, sin cel ni sombra de nube. La caída
+    // la da el motor: llega a 0 en el alcance, sin escalón.
+    if (light.type > 0.5) {
+      LightTerms local;
+      float local_ndl = dot(light.normal, light.light_vector);
+      local.diffuse = material.base_color.rgb * (1.0 / 3.14159265) *
+          light.color * light.distance_attenuation *
+          clamp((local_ndl + 0.4) / 1.4, 0.0, 1.0);
+      local.specular = vec3(0.0);
+      return local;
+    }
     // Terreno: con la normal de cada faceta, las bandas salían como
     // parches de triángulos; se mezcla con el "arriba" del suelo.
     vec3 cel_n = normalize(mix(light.normal, normalize(GetWorldPosition()),

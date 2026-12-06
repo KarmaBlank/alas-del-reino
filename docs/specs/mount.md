@@ -187,8 +187,11 @@ cambios en `flight_physics.dart` (modo `falling`, caminar con `walk`),
     mínimo) 10 s y luego se posa debajo.
   - Más de 400 u: entra desde 380 u, del lado donde estaba, a 30 de
     altura. Más de 2000 u: viene sola.
-- **Montar**: «E Montar» a menos de 2,2 u (sobre el suelo); E se revisa
-  antes que el salto. Sube en una curva de 0,4 s que pasa por el costado.
+- **Montar**: «E Montar» a menos de `0,6 + 1,6·tamaño` u (sobre el
+  suelo) y **nunca menos de 2 u** (`Ride.mountNear`, 2026-12-06: con el
+  ave chica a ~1 u, la E la llamaba en vez de montarla; `recursos.md`
+  §5.1); E se revisa antes que el salto. Sube en una curva de 0,4 s que
+  pasa por el costado; desde más de 1,5 u, 0,15 s más por cada u extra.
 - **Alas en picada**: resorte amortiguado (`WingSpring`, a 120 Hz fijos)
   con objetivo ∝ presión (v²) × qué tan de cabeza va. Ave: hasta
   1,15 rad hacia atrás, con la mano un 40 % más; viajero: hasta 1,3 rad.

@@ -14,6 +14,7 @@ import '../../resources/domain/world_authority.dart';
 import '../../resources/domain/world_changes.dart';
 import '../../resources/presentation/particles.dart';
 import '../data/ground_decal_mesh.dart';
+import '../domain/local_lights.dart';
 
 final _y = vm.Vector3(0, 1, 0);
 
@@ -362,8 +363,7 @@ class CampView {
       if (p.type == Items.fogata) {
         _fires.add(p.id, m, fadeFrom: _now);
         _fireAt[p.id] = _Fire(p.id, p.position, p.up);
-        _pools.add(p.id, _poolMatrix(p.position, p.up, FireLook.poolRadius),
-            color: vm.Vector4(1, 0.6, 0.28, 0));
+        // Sin charco plano: la alumbra una luz de verdad (§9.2).
       } else if (p.type == Items.trampa) {
         // Trampa (fase 8): sin sombra, es chica.
         _traps.add(p.id, m, fadeFrom: _now);
@@ -392,11 +392,6 @@ class CampView {
     );
   }
 
-  vm.Matrix4 _poolMatrix(vm.Vector3 at, vm.Vector3 up, double radius) {
-    final d = at.normalized();
-    return vm.Matrix4.compose(d * (surfaceRadius(d) + 0.03), _orient(up),
-        vm.Vector3(radius, 1, radius));
-  }
 
   // ── Herramientas en la mano y vista de 1ª persona ──────────────────
 
@@ -486,12 +481,8 @@ class CampView {
     _fires.fade(_now);
     _beds.fade(_now);
     // Fuego de las fogatas cercanas (lejos no se emite nada).
-    final glow = 0.25 + 0.75 * night;
     for (final f in _fireAt.values) {
       if (f.at.distanceToSquared(camera) > 60 * 60) continue;
-      final flick = FireLook.flicker(_now + f.at.x);
-      _pools.color(
-          f.id, vm.Vector4(1, 0.6, 0.28, FireLook.poolAlpha * glow * flick));
       f.emit += dt * FireLook.flamesPerSecond;
       while (f.emit >= 1) {
         f.emit -= 1;
@@ -509,13 +500,90 @@ class CampView {
       }
     }
     if (torchAt != null && torchUp != null) {
-      _torchEmit += dt * 30;
+      // Llama más grande y más brillante, para que se vea de día (§7.3).
+      _torchEmit += dt * 42;
       while (_torchEmit >= 1) {
         _torchEmit -= 1;
-        particles.flame(torchAt, torchUp, 0.45, lean: torchLean);
+        particles.flame(torchAt, torchUp, 0.65,
+            lean: torchLean, bright: 1.6 + 0.6 * (1 - night));
       }
     }
+    _updateHalo(dt, camera, night, torchAt, torchUp);
     particles.update(dt, camera);
+  }
+
+  // ── Halo de la llama y luces de verdad (§7.3, §9.2) ────────────────
+
+  /// Halo suave alrededor de la llama de la antorcha: un disco de cara a
+  /// la cámara, con alfa que cae hasta 0 en el borde. 1 draw.
+  late final UnlitMaterial _haloMat = UnlitMaterial()
+    ..alphaMode = AlphaMode.blend
+    ..baseColorFactor = vm.Vector4(1, 0.7, 0.35, 0);
+  late final Node _halo = (() {
+    final n = Node(name: 'halo-llama', mesh: Mesh(_poolGeo(), _haloMat))
+      ..layers = noReflection
+      ..shadowCastingMode = ShadowCastingMode.off
+      ..visible = false;
+    root.add(n);
+    return n;
+  })();
+  double _haloAlpha = 0;
+  final vm.Vector3 _haloAt = vm.Vector3.zero();
+
+  void _updateHalo(double dt, vm.Vector3 camera, double night,
+      vm.Vector3? at, vm.Vector3? up) {
+    final want = at == null ? 0.0 : 0.38 + 0.17 * night;
+    _haloAlpha += (want - _haloAlpha) * (1 - math.exp(-8 * dt));
+    if (at != null && up != null) _haloAt.setFrom(at + up * 0.025);
+    if (_haloAlpha < 0.004) {
+      if (_halo.visible) _halo.visible = false;
+      return;
+    }
+    final toCam = camera - _haloAt;
+    if (toCam.length2 < 1e-10) return;
+    toCam.normalize();
+    final flick = FireLook.flicker(_now * 1.7);
+    // Más brillante que 1: el bloom lo abre como luz.
+    _haloMat.baseColorFactor =
+        vm.Vector4(1.8, 1.15, 0.5, _haloAlpha * flick);
+    _halo
+      ..visible = true
+      ..localTransform = vm.Matrix4.compose(
+        _haloAt,
+        vm.Quaternion.fromTwoVectors(vm.Vector3(0, 1, 0), toCam),
+        vm.Vector3.all(FireLook.haloRadius * (0.95 + 0.05 * flick)),
+      );
+  }
+
+  /// Nodos de las luces locales (a lo sumo 4), uno por lugar ocupado.
+  final List<(Node, PointLight)> _lights = [];
+
+  /// Pone las luces locales elegidas (`LocalLightPicker`, §9.2).
+  void showLights(List<LocalLightSlot> slots) {
+    while (_lights.length < slots.length) {
+      final light = PointLight(
+        // Cae suave con la distancia (no es un foco) y el motor la lleva
+        // a 0 en el alcance, sin escalón.
+        falloffExponent: FireLook.lightFalloff,
+        radius: FireLook.lightSourceRadius,
+      );
+      final node = Node(name: 'luz-local')
+        ..addComponent(PointLightComponent(light));
+      root.add(node);
+      _lights.add((node, light));
+    }
+    while (_lights.length > slots.length) {
+      root.remove(_lights.removeLast().$1);
+    }
+    for (var i = 0; i < slots.length; i++) {
+      final s = slots[i];
+      final (node, light) = _lights[i];
+      node.position = s.light.position;
+      light
+        ..color = s.light.color
+        ..range = s.light.range
+        ..intensity = s.shownIntensity;
+    }
   }
 
   double _torchEmit = 0;
@@ -583,6 +651,18 @@ class CampView {
 /// Números del fuego (§7.3, §7.5, §9.2), a la escala del viajero.
 abstract final class FireLook {
   static const poolRadius = 2.5, torchRadius = 1.4;
+
+  /// Luces de verdad (§9.2): alcance, intensidad de noche y de día.
+  static const torchRange = 6.0, fireRange = 8.0;
+  static const torchNight = 5.0, torchDay = 2.5;
+  static const fireNight = 7.0, fireDay = 3.0;
+
+  /// Caída con la distancia (exponente) y el radio de la fuente (no se
+  /// pasa de su brillo pegado a la llama).
+  static const lightFalloff = 0.5, lightSourceRadius = 0.35;
+
+  /// Halo de la llama de la antorcha (u).
+  static const haloRadius = 0.11;
   static const poolAlpha = 0.42;
   static const flamesPerSecond = 45.0;
 

@@ -30,7 +30,10 @@ class TargetOutline {
   static const fadeIn = 0.2, fadeOut = 0.15;
 
   /// Cuánto más grande que el objeto va la cresta del aro.
-  static const _grow = 1.2;
+  static const _grow = 1.08;
+
+  /// Alfa máximo: sutil, nunca opaco.
+  static const _maxAlpha = 0.42;
 
   double _clock = 0;
 
@@ -85,11 +88,11 @@ class TargetOutline {
     }
   }
 
-  /// Un anillo plano en XY (normal +Z) de radio 1, con la cresta opaca en
-  /// 1 y bordes que se desvanecen hacia 0,78 y 1,32.
+  /// Un anillo plano en XY (normal +Z) de radio 1, fino: la cresta en 1 y
+  /// bordes que se desvanecen hacia 0,9 y 1,12.
   static MeshGeometry _ringGeometry() {
     const segments = 40;
-    const radii = [0.78, 1.0, 1.32];
+    const radii = [0.9, 1.0, 1.12];
     const alphas = [0.0, 1.0, 0.0];
     final pos = <double>[], nor = <double>[], col = <double>[];
     for (var r = 0; r < radii.length; r++) {
@@ -163,16 +166,28 @@ class _Slot {
     _pos.add((_want - _pos)..scale(k));
     _radius += (_wantRadius - _radius) * k;
     final toCam = camera - _pos;
-    if (toCam.length2 < 1e-10) return;
-    toCam.normalize();
+    final dist = toCam.length;
+    if (dist < 1e-5) return;
+    toCam.scale(1 / dist);
+    // El aro va detrás del objeto (lejos de la cámara): el propio objeto
+    // lo tapa donde se cruzan y solo se ve el borde alrededor de la
+    // silueta, sin cubrir el cuerpo. Se agranda para verse del mismo
+    // tamaño desde la cámara.
+    final back = math.min(_radius * 0.9, dist * 0.5);
+    final at = _pos - toCam * back;
+    final persp = (dist + back) / dist;
     // Respira apenas, para que se lea como luz y no como calcomanía.
-    final s = _radius * TargetOutline._grow * (1 + 0.04 * math.sin(clock * 3));
+    final s = _radius *
+        TargetOutline._grow *
+        persp *
+        (1 + 0.03 * math.sin(clock * 3));
     final smooth = alpha * alpha * (3 - 2 * alpha);
-    material.baseColorFactor = vm.Vector4(1, 0.88, 0.6, 0.75 * smooth);
+    material.baseColorFactor =
+        vm.Vector4(1, 0.9, 0.65, TargetOutline._maxAlpha * smooth);
     node
       ..visible = true
       ..localTransform = vm.Matrix4.compose(
-        _pos,
+        at,
         vm.Quaternion.fromTwoVectors(vm.Vector3(0, 0, 1), toCam),
         vm.Vector3.all(s),
       );

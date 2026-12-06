@@ -13,7 +13,8 @@ Iterable<InteractOffer> birdOffers(WorldGame game) sync* {
   yield InteractOffer(
     key: 'ave',
     point: bird.body.position.clone(),
-    radius: 0.35 * size,
+    // Más o menos la silueta del ave posada (para el cono y el contorno).
+    radius: 0.45 * size,
     // Llamarla sirve a cualquier distancia: siempre al alcance.
     reach: double.infinity,
     label: canMount ? 'E  Montar' : 'E  Llamar al ave',

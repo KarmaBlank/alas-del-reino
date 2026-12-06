@@ -338,6 +338,18 @@ fragment {
   // del otro lado; la sombra proyectada también con borde limpio.
   // Pasto: borde más suave (manto pintado), pero la sombra de árboles y lomas cae limpia.
   LightTerms Light(MaterialInputs material, LightContext light) {
+    // Luces locales (antorcha y fogata, `recursos.md` §9.2): solo difusa,
+    // envuelta para que alumbre suave, sin cel ni sombra de nube. La caída
+    // la da el motor: llega a 0 en el alcance, sin escalón.
+    if (light.type > 0.5) {
+      LightTerms local;
+      float local_ndl = dot(light.normal, light.light_vector);
+      local.diffuse = material.base_color.rgb * (1.0 / 3.14159265) *
+          light.color * light.distance_attenuation *
+          clamp((local_ndl + 1.0) / 2.0, 0.0, 1.0);
+      local.specular = vec3(0.0);
+      return local;
+    }
     float ndl = dot(light.normal, light.light_vector);
     ndl += WcBreath();
     float lambert = max(ndl, 0.0) * light.shadow * light.cone_attenuation;
