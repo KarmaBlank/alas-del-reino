@@ -2,6 +2,8 @@
 /// iguales en todos los mundos. Agregar una especie es agregar una fila.
 library;
 
+import '../../villages/domain/legendaries.dart';
+
 /// Plano de cuerpo (`criaturas.md` §2.2): decide qué cadenas tiene el
 /// esqueleto y cómo se mueve.
 enum BodyPlan { bird, quadruped, biped, serpent, fish, manta, tentacled }
@@ -708,6 +710,10 @@ final List<SpeciesDef> codexSpecies = [
 SpeciesDef? speciesByNumber(int number) {
   for (final s in codexSpecies) {
     if (s.number == number) return s;
+  }
+  // Los legendarios (#144–#151) viven en la fase 11 (aldeas).
+  for (final l in legends) {
+    if (l.number == number) return l.species;
   }
   return null;
 }
