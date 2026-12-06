@@ -12,6 +12,7 @@ import '../domain/companion.dart';
 import '../domain/creature_brain.dart';
 import '../domain/creature_family.dart';
 import '../domain/creature_genome.dart';
+import '../domain/creature_lod.dart';
 import '../domain/spawn_table.dart';
 import '../domain/mount_tuning.dart';
 import '../domain/trust.dart';
@@ -44,6 +45,10 @@ class _Live {
   bool leaving = false;
   double stepAcc = 0, brainAcc = 0, groundAcc = 0, seenFor = 0;
   late final Float64List shown = Float64List(body.frames.length);
+
+  /// Su lugar en el presupuesto de dibujo (`CreatureLod`).
+  final LodCandidate lod = LodCandidate();
+  double distance = 0;
 }
 
 /// Criaturas en el mundo (`criaturas.md` §4.8, §5–§8): aparición alrededor
@@ -76,6 +81,7 @@ class CreatureController {
   int? _seed;
   final Map<String, _Live> _live = {};
   _Live? _companion;
+  final List<LodCandidate> _lodItems = [];
   double _clock = 0, _popAcc = 1e9;
   bool _bondHeld = false;
 
@@ -295,9 +301,12 @@ class CreatureController {
     }
 
     final sighting = _sighting();
-    for (final l in [..._live.values, ?_companion]) {
+    _selectDrawn(cam);
+    for (final l in _live.values) {
       _tickLive(l, dt, cam, me, sighting, night);
     }
+    final comp = _companion;
+    if (comp != null) _tickLive(comp, dt, cam, me, sighting, night);
     _live.removeWhere((_, l) {
       if (l.leaving && l.fade <= 0) {
         l.model?.dispose();
@@ -311,6 +320,32 @@ class CreatureController {
       _companion = null;
     }
     _tickBond(dt, me);
+  }
+
+  /// Presupuesto de dibujo (§10): ≤ 30 draws, sombra solo cerca.
+  void _selectDrawn(vm.Vector3 cam) {
+    _lodItems.clear();
+    void add(_Live l, bool priority) {
+      l.distance = l.body.center.distanceTo(cam);
+      final c = l.lod
+        ..distance = l.distance
+        ..priority = priority
+        ..cost = l.model?.drawCost ?? (l.genome.palette.glow != null ? 2 : 1)
+        ..shownNow = l.model != null && l.fade > 0;
+      if (l.leaving) {
+        // Se está yendo: cuenta si todavía se ve, pero no vuelve.
+        c.priority = false;
+        c.distance = double.infinity;
+      }
+      _lodItems.add(c);
+    }
+
+    for (final l in _live.values) {
+      add(l, false);
+    }
+    final comp = _companion;
+    if (comp != null) add(comp, true);
+    CreatureLod.select(_lodItems);
   }
 
   void _load(int seed) {
@@ -426,6 +461,11 @@ class CreatureController {
       reduced: reduced,
       planId: planId,
     );
+    // Cada una piensa y mira el suelo en un cuadro distinto (sin picos).
+    final phase = (genome.seed & 1023) / 1024;
+    live
+      ..brainAcc = phase * 0.1
+      ..groundAcc = phase * 0.1;
     final glow = genome.palette.glow ?? genome.palette.marks;
     CreatureMeshData.buildAsync(genome.species.number, genome.seed, reduced)
         .then((data) {
@@ -477,16 +517,18 @@ class CreatureController {
   ) {
     final world = _world!;
     final center = l.body.center;
-    final dist = center.distanceTo(cam);
+    final dist = l.distance;
     final isCompanion = identical(l, _companion);
+    final hz = l.lod.hz;
 
-    // Fundido de aparición y salida (§4.8): nada aparece de golpe.
-    final target = l.leaving || l.model == null ? 0.0 : 1.0;
+    // Fundido de aparición, salida y presupuesto (§4.8): nada aparece ni
+    // se va de golpe.
+    final target = l.leaving || l.model == null || !l.lod.draw ? 0.0 : 1.0;
     l.fade = (l.fade + (target > l.fade ? dt : -dt) / fadeTime).clamp(0.0, 1.0);
 
-    // Suelo local a 10 Hz (§4.7).
+    // Suelo local a 10 Hz (§4.7); congelada, cada 2 s.
     l.groundAcc += dt;
-    if (l.groundAcc >= 0.1) {
+    if (l.groundAcc >= (hz > 0 ? 0.1 : 2.0)) {
       l.groundAcc = 0;
       final g = world.localGround(center);
       l.body.ground.point.setFrom(g.point);
@@ -494,8 +536,8 @@ class CreatureController {
       l.body.ground.waterHeight = g.waterHeight;
     }
 
-    // Cerebro a 10 Hz (en el nivel C, a 2 Hz).
-    final brainHz = dist < lodB ? 10.0 : 2.0;
+    // Cerebro a 10 Hz (lejos, a 1 Hz).
+    final brainHz = isCompanion ? 10.0 : CreatureLod.brainHz(dist);
     l.brainAcc += dt;
     if (l.brainAcc >= 1 / brainHz) {
       final bdt = l.brainAcc;
@@ -521,24 +563,31 @@ class CreatureController {
     // Montada: sigue al jinete en cada cuadro (no a 10 Hz).
     if (isCompanion && _riding) _carry(l);
 
-    // Cuerpo a paso fijo: 60 Hz cerca, 30 Hz medio, 10 Hz lejos (§4.8).
-    final hz = dist < lodA ? 60.0 : (dist < lodB ? 30.0 : 10.0);
-    final step = 1 / hz;
-    l.stepAcc += dt;
-    var steps = 0;
-    while (l.stepAcc >= step && steps < 4) {
-      l.body.step(step);
-      l.stepAcc -= step;
-      steps++;
-    }
-    if (l.stepAcc > step) l.stepAcc = 0; // nunca la espiral de la muerte
-
+    // Cuerpo a paso fijo: 60 Hz cerca, 30 y 15 Hz más lejos; fuera de lo
+    // que se dibuja, quieto (§4.8 y §10).
     final model = l.model;
+    var alpha = 1.0;
+    if (hz <= 0) {
+      l.stepAcc = 0; // quieta; si aún se desvanece, se posa igual
+    } else {
+      final step = 1 / hz;
+      l.stepAcc += dt;
+      var steps = 0;
+      while (l.stepAcc >= step && steps < 4) {
+        l.body.step(step);
+        l.stepAcc -= step;
+        steps++;
+      }
+      if (l.stepAcc > step) l.stepAcc = 0; // nunca la espiral de la muerte
+      alpha = l.stepAcc / step;
+    }
+
     if (model != null) {
-      final visible = dist < lodC && l.fade > 0;
+      final visible = l.fade > 0;
       model.root.visible = visible;
       if (visible) {
-        l.body.interpolatedFrames(l.stepAcc / step, l.shown);
+        model.castShadow = l.lod.shadow;
+        l.body.interpolatedFrames(alpha, l.shown);
         final ease = l.fade * l.fade * (3 - 2 * l.fade);
         model.pose(l.shown, ease, center);
       }

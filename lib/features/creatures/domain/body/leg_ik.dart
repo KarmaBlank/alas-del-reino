@@ -14,11 +14,21 @@ Vector3 solveTwoBone(
   Vector3 target,
   double upper,
   double lower,
-  Vector3 pole,
-) {
-  final toTarget = target - hip;
-  var dist = toTarget.length;
-  final dir = dist > 1e-9 ? toTarget / dist : Vector3(0, -1, 0);
+  Vector3 pole, [
+  Vector3? out,
+]) {
+  // Todo en escalares: sin Vector3 nuevos por paso (§10, sin basura).
+  var dx = target.x - hip.x, dy = target.y - hip.y, dz = target.z - hip.z;
+  var dist = math.sqrt(dx * dx + dy * dy + dz * dz);
+  if (dist > 1e-9) {
+    dx /= dist;
+    dy /= dist;
+    dz /= dist;
+  } else {
+    dx = 0;
+    dy = -1;
+    dz = 0;
+  }
   final reach = upper + lower;
   dist = dist.clamp(math.max(1e-6, (upper - lower).abs() + 1e-6), reach);
   // Ángulo en la cadera entre la dirección al pie y el muslo.
@@ -27,13 +37,33 @@ Vector3 solveTwoBone(
           .clamp(-1.0, 1.0);
   final sinA = math.sqrt(1 - cosA * cosA);
   // Dirección hacia la que dobla: el polo sin su parte a lo largo de dir.
-  var bend = pole - dir * pole.dot(dir);
-  if (bend.length2 < 1e-12) {
+  final pd = pole.x * dx + pole.y * dy + pole.z * dz;
+  var bx = pole.x - dx * pd, by = pole.y - dy * pd, bz = pole.z - dz * pd;
+  var bl = bx * bx + by * by + bz * bz;
+  if (bl < 1e-12) {
     // El polo es paralelo: cualquier perpendicular sirve.
-    bend = dir.cross(dir.x.abs() < 0.9 ? Vector3(1, 0, 0) : Vector3(0, 0, 1));
+    if (dx.abs() < 0.9) {
+      bx = 0;
+      by = dz;
+      bz = -dy; // dir × (1, 0, 0)
+    } else {
+      bx = dy;
+      by = -dx;
+      bz = 0; // dir × (0, 0, 1)
+    }
+    bl = bx * bx + by * by + bz * bz;
   }
-  bend.normalize();
-  return hip + (dir * cosA + bend * sinA) * upper;
+  bl = math.sqrt(bl);
+  bx /= bl;
+  by /= bl;
+  bz /= bl;
+  final o = out ?? Vector3.zero();
+  return o
+    ..setValues(
+      hip.x + (dx * cosA + bx * sinA) * upper,
+      hip.y + (dy * cosA + by * sinA) * upper,
+      hip.z + (dz * cosA + bz * sinA) * upper,
+    );
 }
 
 /// Estado de un pie (`criaturas.md` §4.3): apoyado (quieto en el suelo) o
@@ -133,7 +163,7 @@ class StepPlanner {
   /// Patas en orden: 0 delantera izq., 1 delantera der., 2 trasera izq.,
   /// 3 trasera der. (las bípedas solo 0 y 1).
   List<int> blockers(int leg) {
-    if (legCount == 2) return [1 - leg];
+    if (legCount == 2) return _pair[leg & 1];
     if (legCount != 4) {
       // Muchas patas: los vecinos.
       return [(leg + 1) % legCount, (leg + legCount - 1) % legCount];
@@ -141,15 +171,27 @@ class StepPlanner {
     switch (gait) {
       case Gait.walk:
         // De a una: ninguna otra puede estar en el aire.
-        return [for (var i = 0; i < 4; i++) if (i != leg) i];
+        return _walk[leg];
       case Gait.trot:
         // En diagonal: 0 con 3 y 1 con 2. Bloquean las de la otra diagonal.
-        return leg == 0 || leg == 3 ? [1, 2] : [0, 3];
+        return leg == 0 || leg == 3 ? const [1, 2] : const [0, 3];
       case Gait.gallop:
         // Delanteras juntas y traseras juntas.
-        return leg < 2 ? [2, 3] : [0, 1];
+        return leg < 2 ? const [2, 3] : const [0, 1];
     }
   }
+
+  static const _pair = [
+    [1],
+    [0],
+  ];
+  static const _walk = [
+    [1, 2, 3],
+    [0, 2, 3],
+    [0, 1, 3],
+    [0, 1, 2],
+  ];
+  final List<int> _order = [];
 
   /// Decide qué pies levantan este paso. [ideal] es el punto ideal de cada
   /// pie ya proyectado al suelo; [pickTarget] elige el apoyo final (puede
@@ -169,12 +211,27 @@ class StepPlanner {
       feet[i].advance(dt, up);
     }
     // El pie más atrasado respecto de su ideal elige primero.
-    final order = List<int>.generate(feet.length, (i) => i)
-      ..sort(
-        (a, b) => feet[b].planted
-            .distanceToSquared(ideal[b])
-            .compareTo(feet[a].planted.distanceToSquared(ideal[a])),
-      );
+    // (Orden por inserción sobre una lista fija: sin basura por paso.)
+    final order = _order;
+    if (order.length != feet.length) {
+      order
+        ..clear()
+        ..addAll(List<int>.generate(feet.length, (i) => i));
+    }
+    for (var k = 0; k < order.length; k++) {
+      order[k] = k;
+    }
+    for (var k = 1; k < order.length; k++) {
+      final v = order[k];
+      final dv = feet[v].planted.distanceToSquared(ideal[v]);
+      var m = k - 1;
+      while (m >= 0 &&
+          feet[order[m]].planted.distanceToSquared(ideal[order[m]]) < dv) {
+        order[m + 1] = order[m];
+        m--;
+      }
+      order[m + 1] = v;
+    }
     for (final i in order) {
       final f = feet[i];
       if (f.swinging) continue;

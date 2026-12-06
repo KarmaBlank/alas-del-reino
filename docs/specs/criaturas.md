@@ -672,6 +672,29 @@ README (queda 0,4 para la zona de pelea y efectos de la fase 6).
   hilo principal (solo subirla).
 - Memoria: ≤ 40 mallas distintas vivas (~6 MB).
 
+### 10.2.1 Presupuesto duro tras juntar las fases (2026-12-05)
+
+La medición en Alta, con todas las fases juntas, no llegaba a 60 FPS:
+1 600 draws por cuadro y 2,2 ms p95 de lógica de criaturas. La sesión
+principal fijó el tope por sistema, que manda sobre las tablas de arriba.
+
+| | Tope | Cómo (`domain/creature_lod.dart`) |
+|---|---|---|
+| Draws en la escena | ≤ 30 | Se dibujan las más cercanas a < 110 u; cada una cuesta 1 (2 si brilla). Las que ya se ven siguen contando mientras se desvanecen. Una nueva más cercana hace irse a la más lejana. Se guardan 2 para la compañera. |
+| Sombra | ≤ 8, solo a < 40 u | Las 8 más cercanas que se dibujan, con histéresis de 38 a 42 u. El resto tiene `ShadowCastingMode.off`. |
+| Reflejo del agua | 0 | Las mallas van en la capa que el espejo excluye. |
+| Lógica | ≤ 0,8 ms | Solo se simula el cuerpo de las que se dibujan o se desvanecen. Las 8 más cercanas van a 60 Hz, hasta 20 a 30 Hz y el resto a 15 Hz: ≤ 17 pasos por cuadro (0,14 ms en el test del peor caso). El cerebro va a 10 Hz cerca y a 1 Hz lejos, y el suelo se consulta a 10 Hz (cada 2 s si está quieta). Ambos se reparten entre cuadros con la semilla. |
+| Basura | Sin `Vector3` nuevos en el IK, los pasos ni las caderas | Escritura en vectores de trabajo. Posar no crea cierres ni matrices. |
+
+Test: `test/features/creatures/budget_test.dart`.
+- Simula 20 s con 60 criaturas: una pradera, un cardumen pegado a la
+  cámara y un vuelo rápido.
+- Comprueba que nunca pasan de 30 draws ni de 8 sombras, que lo lejano
+  no gasta cuerpo y que el peor caso de cuerpos cabe.
+
+Pendiente: las siluetas instanciadas del nivel C, que hoy no se
+dibujan. Sin ellas no hay criaturas a más de 110 u.
+
 ### 10.3 Si no alcanza
 
 En orden: bajar el tope de A a 8, B a 30 Hz → 20 Hz, triángulos de A a
@@ -835,6 +858,9 @@ Diferencias con lo escrito arriba (decididas al implementar):
 - **Calidad del movimiento** (§4.4 y §4.5.1, tras probarlo el dueño):
   acuáticas siempre casi horizontales y el cuidado de las aves en cada
   plano, con tests en `body_quality_test.dart`.
+
+- **Presupuesto de FPS** (§10.2.1): ≤ 30 draws, sombra solo cerca, nada
+  en el reflejo y lógica acotada, con su test.
 
 Falta:
 - Estamina y hambre de las monturas de tierra y agua (las trae la fase

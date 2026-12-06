@@ -119,8 +119,9 @@ class CreatureBody {
         final side = l.isEven ? -1 : 1;
         _hipIndex.add(attach);
         _side.add(side);
-        final hip = _hip(l, up, fwd);
+        final hip = _hip(l, up, fwd, Vector3.zero());
         final foot = hip - up * this.ground.heightOf(hip.x, hip.y, hip.z);
+        _ideal.add(foot.clone());
         feet.add(FootState(foot));
         joints.add(JointDef(JointKind.thigh, chain: l, side: side));
         joints.add(JointDef(JointKind.shin, chain: l, side: side));
@@ -283,15 +284,15 @@ class CreatureBody {
     final pl = planner;
     if (pl != null) {
       final fwd = _forward;
-      final ideal = <Vector3>[];
+      final ideal = _ideal;
       final stance = 0.5 * pl.swingTimeFor(sp2);
       for (var l = 0; l < feet.length; l++) {
-        final hip = _hip(l, up, fwd);
+        final hip = _hip(l, up, fwd, _sHip);
         final h = ground.heightOf(hip.x, hip.y, hip.z);
-        ideal.add(
-          (hip - up * h)
-            ..addScaled(velocity, stance + pl.swingTimeFor(sp2) * 0.5),
-        );
+        ideal[l]
+          ..setFrom(hip)
+          ..addScaled(up, -h)
+          ..addScaled(velocity, stance + pl.swingTimeFor(sp2) * 0.5);
       }
       final stepping = gesture != BodyGesture.sleep;
       if (stepping) {
@@ -410,12 +411,24 @@ class CreatureBody {
     }
   }
 
-  Vector3 _hip(int leg, Vector3 up, Vector3 fwd) {
+  /// Cadera de [leg], escrita en [out] (sin Vector3 nuevos).
+  Vector3 _hip(int leg, Vector3 up, Vector3 fwd, Vector3 out) {
     final i = _hipIndex[leg];
-    final p = spine.point(i);
-    final right = up.cross(fwd)..normalize();
-    return p..addScaled(right, _side[leg] * spine.radii[i] * 0.75);
+    final o = i * 3;
+    up.crossInto(fwd, _sRight);
+    _sRight.normalize();
+    return out
+      ..setValues(spine.pos[o], spine.pos[o + 1], spine.pos[o + 2])
+      ..addScaled(_sRight, _side[leg] * spine.radii[i] * 0.75);
   }
+
+  // Vectores de trabajo reutilizados en cada paso (cero basura).
+  final List<Vector3> _ideal = [];
+  final Vector3 _sHip = Vector3.zero(),
+      _sRight = Vector3.zero(),
+      _sKnee = Vector3.zero(),
+      _sLegDir = Vector3.zero(),
+      _sPole = Vector3.zero();
 
   double _feetHeight() {
     if (feet.isEmpty) return 0;
@@ -571,7 +584,7 @@ class CreatureBody {
 
     // Patas: muslo en la cadera, pierna en la rodilla.
     for (var l = 0; l < feet.length; l++) {
-      final hip = _hip(l, up, _forward);
+      final hip = _hip(l, up, _forward, _sHip);
       final foot = feet[l].position;
       final upper = genome.legLength * 0.52, lower = genome.legLength * 0.48;
       // Delanteras doblan hacia atrás; traseras hacia adelante (§4.3).
@@ -579,13 +592,22 @@ class CreatureBody {
       // El polo se toma en el plano de la pata (perpendicular a la
       // dirección cadera→pie): así la rodilla no da la vuelta cuando el pie
       // pasa muy adelante o atrás al galope.
-      final legRight = up.cross(_forward);
-      final legDir = foot - hip;
-      final pole = legDir.length2 > 1e-12 && legRight.length2 > 1e-12
-          ? (legDir.normalized().cross(legRight.normalized())
-              ..scale(isFront ? -1.0 : 1.0))
-          : _forward * (isFront ? -1.0 : 1.0);
-      final knee = solveTwoBone(hip, foot, upper, lower, pole);
+      final legRight = up.crossInto(_forward, _sRight);
+      final legDir = _sLegDir
+        ..setFrom(foot)
+        ..sub(hip);
+      final sign = isFront ? -1.0 : 1.0;
+      final Vector3 pole;
+      if (legDir.length2 > 1e-12 && legRight.length2 > 1e-12) {
+        legDir.normalize();
+        legRight.normalize();
+        pole = legDir.crossInto(legRight, _sPole)..scale(sign);
+      } else {
+        pole = _sPole
+          ..setFrom(_forward)
+          ..scale(sign);
+      }
+      final knee = solveTwoBone(hip, foot, upper, lower, pole, _sKnee);
       // La rodilla nunca bajo el suelo.
       final kh = ground.heightOf(knee.x, knee.y, knee.z);
       final minK = genome.legLength * 0.08;

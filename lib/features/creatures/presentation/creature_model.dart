@@ -5,6 +5,7 @@ import 'package:flutter_scene/gpu.dart' as gpu;
 import 'package:flutter_scene/scene.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
+import '../../../app/render_layers.dart';
 import '../data/creature_mesh.dart';
 import '../domain/creature_family.dart';
 import '../domain/creature_genome.dart';
@@ -79,7 +80,13 @@ class CreatureModel {
           idx,
           indexType: idx is Uint16List ? gpu.IndexType.int16 : gpu.IndexType.int32,
         );
-      final node = Node(mesh: Mesh(geometry, material))..skin = skin;
+      final node = Node(mesh: Mesh(geometry, material))
+        ..skin = skin
+        // Presupuesto (§10): sin sombra salvo las cercanas ([castShadow])
+        // y fuera del reflejo del agua (esa capa no entra en el espejo).
+        ..shadowCastingMode = ShadowCastingMode.off
+        ..layers = RenderLayers.clouds;
+      _meshes.add(node);
       root.add(node);
     }
   }
@@ -87,14 +94,31 @@ class CreatureModel {
   final CreatureMeshData data;
   final Node root = Node(name: 'criatura');
   final List<Node> _joints = [];
+  final List<Node> _meshes = [];
+  bool _shadow = false;
+
+  /// Llamadas de dibujo por pase (1, o 2 si tiene partes que brillan).
+  int get drawCost => _meshes.length;
+
+  /// Sombra solo para las cercanas (`CreatureLod`).
+  set castShadow(bool on) {
+    if (on == _shadow) return;
+    _shadow = on;
+    for (final m in _meshes) {
+      m.shadowCastingMode = on ? ShadowCastingMode.on : ShadowCastingMode.off;
+    }
+  }
 
   /// Pone cada articulación en su marco. [fade] (0–1) achica todo hacia
   /// [center]: así aparece y se va sin saltos (como los avatares del coop).
   void pose(Float64List frames, double fade, vm.Vector3 center) {
+    // Sin cierres ni matrices nuevas por cuadro: se escribe en la matriz
+    // del nodo y se reasigna (eso la marca sucia).
     for (var j = 0; j < _joints.length; j++) {
-      _joints[j].mutateLocalTransform(
-        (m) => _matrix(frames, j, fade, center, m),
-      );
+      final node = _joints[j];
+      final m = node.localTransform;
+      _matrix(frames, j, fade, center, m);
+      node.localTransform = m;
     }
   }
 
