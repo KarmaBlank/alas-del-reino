@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'creature_family.dart';
 import 'creature_genome.dart';
+import 'eggs.dart';
 
 /// Una criatura domada (`criaturas.md` §7). Se guarda en la partida del
 /// jugador.
@@ -12,9 +13,69 @@ class Companion {
     this.level = 1,
     this.satiety = 100,
     this.xp = 0,
+    this.age,
+    this.hatched = false,
   });
 
-  final CreatureGenome genome;
+  /// Una cría recién salida de [egg] (§16.5): confianza plena, nivel 1,
+  /// tamaño de cría y la variante rara 1 de cada 64.
+  factory Companion.hatch(CreatureEgg egg, {String? name}) => Companion(
+    genome: CreatureGenome(
+      egg.def,
+      egg.seed,
+      growth: Growth.step(0),
+      rareOdds: Growth.rareChance,
+    ),
+    name: name ?? egg.def.name,
+    age: 0,
+    hatched: true,
+  );
+
+  /// Cambia al crecer (tamaño y, al ser adulta, la etapa del Códice).
+  CreatureGenome genome;
+
+  /// Segundos de juego con ella desde que nació; null si ya es adulta.
+  double? age;
+
+  /// Salió de un huevo (su variante rara se sorteó 1 de 64).
+  final bool hatched;
+
+  bool get isYoung => age != null;
+
+  /// Una cría no se monta hasta que es adulta (§16.5).
+  bool get canRide => genome.rideable;
+
+  /// 'cría', 'joven' o 'adulta'.
+  String get stage => Growth.stage(age ?? Growth.adultAt);
+
+  /// Pasa [dt] s de juego. Devuelve true si cambió lo que se dibuja (un
+  /// paso de 5 % de tamaño o la etapa siguiente): hay que rearmar la
+  /// malla.
+  bool grow(double dt) {
+    final a = age;
+    if (a == null) return false;
+    final now = a + dt;
+    if (now >= Growth.adultAt) {
+      age = null;
+      final next = speciesByNumber(species.adult ?? -1);
+      genome = CreatureGenome(
+        next ?? species,
+        genome.seed,
+        rareOdds: genome.rareOdds,
+      );
+      return true;
+    }
+    age = now;
+    final step = Growth.step(now);
+    if (step == genome.growth) return false;
+    genome = CreatureGenome(
+      species,
+      genome.seed,
+      growth: step,
+      rareOdds: genome.rareOdds,
+    );
+    return true;
+  }
   String name;
   int level;
 
@@ -49,18 +110,28 @@ class Companion {
     'lv': level,
     'sat': satiety,
     'xp': xp,
+    'age': ?age,
+    if (hatched) 'h': 1,
   };
 
-  factory Companion.fromJson(Map<String, Object?> j) => Companion(
-    genome: CreatureGenome(
-      speciesByNumber((j['n'] as num).toInt())!,
-      (j['s'] as num).toInt(),
-    ),
-    name: j['name'] as String? ?? '',
-    level: (j['lv'] as num?)?.toInt() ?? 1,
-    satiety: (j['sat'] as num?)?.toDouble() ?? 100,
-    xp: (j['xp'] as num?)?.toInt() ?? 0,
-  );
+  factory Companion.fromJson(Map<String, Object?> j) {
+    final age = (j['age'] as num?)?.toDouble();
+    final hatched = j['h'] != null;
+    return Companion(
+      genome: CreatureGenome(
+        speciesByNumber((j['n'] as num).toInt())!,
+        (j['s'] as num).toInt(),
+        growth: age == null ? 1 : Growth.step(age),
+        rareOdds: hatched ? Growth.rareChance : rareChance,
+      ),
+      name: j['name'] as String? ?? '',
+      level: (j['lv'] as num?)?.toInt() ?? 1,
+      satiety: (j['sat'] as num?)?.toDouble() ?? 100,
+      xp: (j['xp'] as num?)?.toInt() ?? 0,
+      age: age,
+      hatched: hatched,
+    );
+  }
 }
 
 /// Dónde está parada (o montada) una criatura, para saber si puede salir.

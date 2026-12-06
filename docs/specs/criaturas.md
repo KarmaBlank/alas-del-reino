@@ -1108,14 +1108,16 @@ corre sin romperse; alas; saltos; rara) y `rules_test.dart`.
   especie de esa familia y hábitat (determinista por semilla, celda y
   ciclo). Se ve como un nido de ramitas con el huevo del color de la
   especie (pintas de sus marcas): instanciado, 2 draws en total.
-- **Tomarlo**: E sobre el nido. El huevo va al inventario como
-  `huevo_criatura` con su especie y semilla (no se apila con otro: cada
-  uno es único; en el inventario de hoy, un objeto por especie con la
-  lista de semillas).
+- **Tomarlo**: E sobre el nido. El huevo se lleva encima (hasta **3**),
+  con su especie y semilla: cada uno es único, así que no pasa por el
+  inventario de objetos apilables; lo guarda la partida de criaturas.
 - **Incubar**: E con el huevo sobre un **nido incubador** de tu base (o
   a < 3 u de una fogata). Eclosiona tras **15 min de juego** (sigue
-  contando lejos; en coop, en el anfitrión). Se guarda en
-  `creatures/huevos.json`.
+  contando lejos; en coop, en el anfitrión). Uno por lugar. Se guarda en
+  la partida de criaturas (`criaturas.json`, clave `huevos`: los que
+  llevas, los que se incuban con su punto, y los nidos vaciados del
+  ciclo). Si el reloj del mundo vuelve atrás (otra partida), el huevo
+  sigue desde ahí.
 - **La cría**: sale del huevo con un saltito y un aviso. Entra al grupo
   con **confianza 100**, nivel 1 y **tamaño de cría** (40 % del mínimo
   de su especie, con la cabeza y los ojos un poco más grandes). Crece
@@ -1126,6 +1128,15 @@ corre sin romperse; alas; saltos; rara) y `rules_test.dart`.
   Copito → Lobo de ventisca) y, al ser adulta, pasa a la siguiente
   etapa del Códice si la tiene: el Códice la marca vinculada en las dos.
 - Una cría no se monta hasta que es adulta.
+
+**Hecho (parte 2, 2026-12-06)**: nidos deterministas cerca de
+santuarios, nidos, árboles gigantes y ruinas (`eggs.dart`), dibujados en
+2 draws instanciados con fundido de escala (`egg_nest_view.dart`); E
+«Tomar el huevo»; E en el nido incubador de la base o junto a una
+fogata; nace a los 15 min con aviso y entra al grupo; las crías del
+grupo crecen en pasos de 5 % (se rearma la malla con fundido) y al ser
+adultas pasan a la etapa siguiente y se pueden montar. Pruebas en
+`eggs_test.dart`.
 
 ### 16.6 Presupuesto
 
@@ -1143,3 +1154,6 @@ cuerpo, nada por cuadro sin alas.
 - Insectos de seis y ocho patas (hoy escarabajos y arañas tienen
   cuatro).
 - Padres: criar de dos compañeras (hoy solo huevos salvajes).
+- Crías: la cabeza y los ojos más grandes, el saltito al nacer, y que en
+  la sala los demás las vean de su tamaño (hoy las ven adultas). Las del
+  establo no crecen (crecen contigo, en el grupo).

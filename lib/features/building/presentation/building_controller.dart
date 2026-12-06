@@ -60,6 +60,11 @@ class BuildingController {
     final previousSpawn = game.spawnSpot;
     game.spawnSpot = () => _travelTo ?? previousSpawn?.call();
     camp.workbenchNear = _workbenchNear;
+    // Se incuba junto a una fogata (`criaturas.md` §16.5).
+    creatures.campfires = () => [
+          for (final p in camp.placed)
+            if (p.type == Items.fogata) (p.id, p.position),
+        ];
     final previous = coop.onGame;
     coop.onGame = (from, data) {
       if (!_onGame(from, data)) previous?.call(from, data);
@@ -737,7 +742,7 @@ class BuildingController {
       case PieceUse.workbench:
         return 'Tab  Fabricar en la mesa de trabajo';
       case PieceUse.nest:
-        return 'Nido incubador (los huevos llegan pronto)';
+        return creatures.incubatorPrompt('nido:${p.id}');
       case PieceUse.altar:
         return 'Altar de carreras (llega con las carreras nuevas)';
       case PieceUse.lantern:
@@ -810,6 +815,11 @@ class BuildingController {
           camp.say('Tus compañeras del establo vivirán aquí');
         }
         return true;
+      case PieceUse.nest:
+        final b = _state.bases[p.base];
+        if (b == null) return false;
+        return creatures.incubateAt(
+            'nido:${p.id}', b.frame.toWorld(p.x, p.z, p.h) + b.up * 0.15);
       default:
         return false;
     }

@@ -20,8 +20,19 @@ class CreatureMeshData {
   final Float64List rest;
   final int jointCount;
 
-  static CreatureMeshData build(int species, int seed, bool reduced) {
-    final g = CreatureGenome(speciesByNumber(species)!, seed);
+  static CreatureMeshData build(
+    int species,
+    int seed,
+    bool reduced, [
+    double growth = 1,
+    double rareOdds = rareChance,
+  ]) {
+    final g = CreatureGenome(
+      speciesByNumber(species)!,
+      seed,
+      growth: growth,
+      rareOdds: rareOdds,
+    );
     final m = CreatureMesh(g, reduced: reduced);
     return CreatureMeshData(
       m.main.interleaved(),
@@ -37,8 +48,10 @@ class CreatureMeshData {
   static Future<CreatureMeshData> buildAsync(
     int species,
     int seed,
-    bool reduced,
-  ) => Isolate.run(() => build(species, seed, reduced));
+    bool reduced, [
+    double growth = 1,
+    double rareOdds = rareChance,
+  ]) => Isolate.run(() => build(species, seed, reduced, growth, rareOdds));
 }
 
 /// Una criatura dibujada (`criaturas.md` §4.6): una malla con skinning

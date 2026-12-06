@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
 import '../../interaction/domain/interact_target.dart';
+import '../../planet/domain/world_atlas.dart';
 import '../../world/presentation/world_game.dart';
 import '../domain/creature_state_codec.dart';
 import '../data/creature_store.dart';
@@ -17,10 +18,12 @@ import '../domain/creature_brain.dart';
 import '../domain/creature_family.dart';
 import '../domain/creature_genome.dart';
 import '../domain/creature_lod.dart';
+import '../domain/eggs.dart';
 import '../domain/spawn_table.dart';
 import '../domain/mount_tuning.dart';
 import '../domain/trust.dart';
 import 'creature_model.dart';
+import 'egg_nest_view.dart';
 
 part 'creature_link.dart';
 
@@ -106,6 +109,19 @@ class CreatureController {
   double _clock = 0, _popAcc = 1e9;
   bool _bondHeld = false;
 
+  // ── Huevos y crías (§16.5) ──────────────────────────────────────────
+
+  /// Los huevos del jugador (los que lleva, los que se incuban).
+  EggState eggs = EggState();
+  final EggNestView _nestView = EggNestView();
+  List<EggNest> _nests = const [];
+  final Map<int, (vm.Vector3, vm.Vector3)> _nestGround = {};
+  double _growAcc = 0;
+
+  /// Las fogatas puestas (id, punto): se incuba a < 3 u de una.
+  Iterable<(int, vm.Vector3)> Function()? campfires;
+  static const campfireReach = 3.0;
+
   // ── Enganches del combate y de la sala (`combate.md`, `creature_link`) ──
 
   /// Una territorial empezó a advertir al jugador (abre zona, §2).
@@ -151,6 +167,7 @@ class CreatureController {
     }
     _live.clear();
     _companion?.model?.dispose();
+    _nestView.dispose();
     game
       ..onCreatureFrame = null
       ..creatureTags = null;
@@ -227,7 +244,7 @@ class CreatureController {
           available: CompanionParty.canBeAt(party.party[i].species, here),
           out: out == i,
           rideable:
-              party.party[i].species.rideable &&
+              party.party[i].canRide &&
               party.party[i].species.mount != MountKind.air,
         ),
     ];
@@ -342,7 +359,7 @@ class CreatureController {
       return true;
     }
     final c = _companion;
-    if (c == null || c.leaving || !c.genome.species.rideable) return false;
+    if (c == null || c.leaving || !c.genome.rideable) return false;
     if (c.genome.species.mount == MountKind.air || game.birdBusy) return false;
     final me = game.localState.rider.position;
     if (c.body.center.distanceTo(me) > _mountReach(c)) return false;
@@ -356,7 +373,8 @@ class CreatureController {
   /// §5.1): se monta solo si es el objetivo.
   Iterable<InteractOffer> interactOffers() sync* {
     final c = _companion;
-    if (_riding || c == null || c.leaving || !c.genome.species.rideable) {
+    yield* _eggOffers();
+    if (_riding || c == null || c.leaving || !c.genome.rideable) {
       return;
     }
     if (c.genome.species.mount == MountKind.air || game.birdBusy) return;
@@ -405,7 +423,7 @@ class CreatureController {
       final c = party.party[i];
       final kind = c.species.mount;
       if (kind == MountKind.none || kind == MountKind.air) continue;
-      if (identical(c.genome, cur?.genome)) continue;
+      if (!c.canRide || identical(c.genome, cur?.genome)) continue;
       if (!CompanionParty.canBeAt(c.species, here)) continue;
       _mountInstead(i);
       return;
@@ -555,6 +573,7 @@ class CreatureController {
       _companion = null;
     }
     _tickBond(dt, me);
+    _eggFrame(dt, me);
   }
 
   /// Presupuesto de dibujo (§10): ≤ 30 draws, sombra solo cerca.
@@ -600,11 +619,20 @@ class CreatureController {
     _tamed
       ..clear()
       ..addAll(t);
+    final e = _store.loadEggs(seed);
+    try {
+      eggs = e == null ? EggState() : EggState.fromJson(e);
+    } catch (_) {
+      eggs = EggState();
+    }
+    _nests = const [];
+    _nestGround.clear();
+    if (_nestView.root.parent == null) game.scene.add(_nestView.root);
   }
 
   void _saveNow() {
     final s = _seed;
-    if (s != null) _store.save(s, codex, party, _tamed);
+    if (s != null) _store.save(s, codex, party, _tamed, eggs: eggs.toJson());
   }
 
   void _updatePopulation(vm.Vector3 me, DayPhase phase) {
@@ -718,6 +746,8 @@ class CreatureController {
       genome.species.number,
       genome.seed,
       reduced,
+      genome.growth,
+      genome.rareOdds,
     ).then((data) {
       if (live.leaving && live.fade <= 0) return;
       final model = CreatureModel(
@@ -947,6 +977,256 @@ class CreatureController {
           ? '¡$milestone especies vinculadas en el Códice!'
           : 'V la saca o la guarda · X la llama',
     );
+  }
+
+  // ── Huevos y crías (§16.5) ──────────────────────────────────────────
+
+  static const _nestKinds = {
+    SiteKind.sanctuary,
+    SiteKind.nest,
+    SiteKind.giantTree,
+    SiteKind.ruin,
+  };
+  double _nestAcc = 1e9;
+
+  /// Alto del huevo de [s] (u): crece con la especie.
+  static double _eggHeight(SpeciesDef s) =>
+      (s.minSize * 0.25).clamp(0.06, 0.25);
+
+  void _eggFrame(double dt, vm.Vector3 me) {
+    final now = game.worldTime;
+    eggs.enterCycle(EggNests.cycleAt(now));
+    _nestAcc += dt;
+    if (_nestAcc > 2) {
+      _nestAcc = 0;
+      _refreshNests(me);
+    }
+    for (final egg in eggs.hatch(now)) {
+      _hatch(egg);
+    }
+    _growAcc += dt;
+    if (_growAcc >= 1) {
+      final step = _growAcc;
+      _growAcc = 0;
+      _grow(step);
+    }
+    _nestView.update(dt, _nestDraws());
+  }
+
+  void _refreshNests(vm.Vector3 me) {
+    final atlas = game.config?.atlas;
+    final world = _world, seed = _seed;
+    if (atlas == null || world == null || seed == null) {
+      _nests = const [];
+      return;
+    }
+    final sites = atlas.sitesNear(
+      me,
+      EggNests.reach + 200,
+      kinds: _nestKinds,
+    );
+    final found = EggNests.near(
+      planetSeed: seed,
+      sites: [
+        for (final s in sites)
+          (
+            index: s.id,
+            direction: s.direction.normalized(),
+            radius: s.radius,
+          ),
+      ],
+      me: me,
+      planetRadius: atlas.radius,
+      cycle: eggs.cycle,
+      habitatAt: world.habitatAt,
+      cultureAt: world.cultureAt,
+      taken: eggs.taken,
+    );
+    _nests = [
+      for (final n in found)
+        if (_groundFor(n, atlas.radius) != null) n,
+    ];
+    final keep = {for (final n in _nests) n.id};
+    _nestGround.removeWhere((id, _) => !keep.contains(id));
+  }
+
+  /// El suelo del nido (punto y normal), o null si cae al agua.
+  (vm.Vector3, vm.Vector3)? _groundFor(EggNest n, double radius) {
+    final have = _nestGround[n.id];
+    if (have != null) return have;
+    final w = _world!;
+    final p = w.groundPoint(n.direction * radius);
+    final g = w.localGround(p);
+    if (g.waterHeight > 0) return null;
+    return _nestGround[n.id] = (p, g.normal.clone());
+  }
+
+  Iterable<NestDraw> _nestDraws() sync* {
+    for (final n in _nests) {
+      final g = _nestGround[n.id];
+      if (g == null) continue;
+      final sp = n.egg.def;
+      yield (
+        id: n.id,
+        position: g.$1,
+        up: g.$2,
+        eggHeight: _eggHeight(sp),
+        eggColor: sp.palette.base,
+      );
+    }
+    for (final e in eggs.incubating) {
+      final at = e.at;
+      if (at == null) continue;
+      yield (
+        id: -1 - (e.place.hashCode & 0x3fffffff),
+        position: at,
+        up: at.normalized(),
+        eggHeight: _eggHeight(e.egg.def),
+        eggColor: e.egg.def.palette.base,
+      );
+    }
+  }
+
+  /// E sobre un nido salvaje o junto a una fogata con huevos.
+  Iterable<InteractOffer> _eggOffers() sync* {
+    if (_riding) return;
+    final me = game.localState.rider.position;
+    for (final n in _nests) {
+      final g = _nestGround[n.id];
+      if (g == null || g.$1.distanceTo(me) > InteractPicker.maxRange) {
+        continue;
+      }
+      final sp = n.egg.def;
+      final h = _eggHeight(sp);
+      yield InteractOffer(
+        key: ('nido-huevo', n.id),
+        point: g.$1 + g.$2 * (h * 0.6),
+        radius: h * 1.2,
+        reach: 0.8,
+        label: 'E  Tomar el huevo',
+        name: 'Huevo de ${sp.name}',
+        act: () => _takeEgg(n),
+      );
+    }
+    final fires = campfires?.call();
+    if (fires == null || (eggs.carried.isEmpty && eggs.incubating.isEmpty)) {
+      return;
+    }
+    for (final (id, at) in fires) {
+      if (at.distanceTo(me) > campfireReach) continue;
+      final place = 'fogata:$id';
+      final label = incubatorPrompt(place);
+      if (!label.startsWith('E  ')) continue;
+      final up = at.normalized();
+      yield InteractOffer(
+        key: ('fogata-huevo', id),
+        point: at + up * 0.3,
+        radius: 0.3,
+        reach: campfireReach,
+        label: label,
+        name: 'Fogata',
+        act: () => incubateAt(place, at + up * 0.05),
+      );
+    }
+  }
+
+  bool _takeEgg(EggNest n) {
+    final sp = n.egg.def;
+    if (!eggs.take(n)) {
+      _say(
+        'Ya llevas ${EggState.maxCarried} huevos',
+        detail: 'Incúbalos en un nido incubador o junto a una fogata',
+      );
+      return true;
+    }
+    _nests = [
+      for (final o in _nests)
+        if (o.id != n.id) o,
+    ];
+    codex.markSeen(sp.number);
+    _saveNow();
+    _say(
+      'Llevas un huevo de ${sp.name}',
+      detail: 'Incúbalo en un nido incubador o junto a una fogata',
+    );
+    return true;
+  }
+
+  /// Lo que dice la E en un lugar de incubar ([place]: `nido:<id>` o
+  /// `fogata:<id>`). Empieza con «E  » si se puede hacer algo.
+  String incubatorPrompt(String place) {
+    final e = eggs.at(place);
+    if (e != null) {
+      final pct = (e.progress(game.worldTime) * 100).round();
+      return 'Huevo de ${e.egg.def.name}  $pct %';
+    }
+    if (eggs.carried.isNotEmpty) {
+      return 'E  Incubar el huevo de ${eggs.carried.first.def.name}';
+    }
+    return place.startsWith('nido:')
+        ? 'Nido incubador: trae un huevo de un nido salvaje'
+        : '';
+  }
+
+  /// E en un lugar de incubar: deja ahí el primer huevo que lleva.
+  bool incubateAt(String place, vm.Vector3 at) {
+    final e = eggs.incubate(place, game.worldTime, at);
+    if (e == null) {
+      if (eggs.carried.isEmpty) return false;
+      _say('Ya hay un huevo aquí');
+      return true;
+    }
+    _saveNow();
+    _say(
+      'El huevo de ${e.egg.def.name} se incuba',
+      detail: 'Nace en ${(IncubatingEgg.hatchSeconds / 60).round()} min',
+    );
+    return true;
+  }
+
+  void _hatch(CreatureEgg egg) {
+    final c = Companion.hatch(egg);
+    final milestone = codex.markBonded(c.species.number);
+    party.add(c);
+    _saveNow();
+    _say(
+      '¡Nació una cría de ${c.species.name}!',
+      detail: milestone != null
+          ? '¡$milestone especies vinculadas en el Códice!'
+          : c.genome.rare
+          ? '¡Es de la variante rara!'
+          : 'Ya está en tu grupo · crece contigo',
+    );
+  }
+
+  /// Las crías del grupo crecen con el tiempo que pasan contigo.
+  void _grow(double dt) {
+    var changed = false;
+    for (var i = 0; i < party.party.length; i++) {
+      final c = party.party[i];
+      if (!c.isYoung) continue;
+      final before = c.species.number;
+      if (!c.grow(dt)) continue;
+      changed = true;
+      if (c.species.number != before) {
+        codex.markBonded(c.species.number);
+        _say(
+          '${c.name} creció: ahora es ${c.species.name}',
+          detail: c.canRide ? 'Ya se puede montar' : null,
+        );
+      } else if (!c.isYoung) {
+        _say('${c.name} ya es adulta');
+      }
+      // La que está afuera se rearma con el tamaño nuevo, con fundido.
+      final live = _companion;
+      if (party.outIndex == i && live != null && !live.leaving && !_riding) {
+        final pos = live.body.center.clone();
+        _retireCompanion();
+        _companion = _makeLive('compañera', c.genome, pos, reduced: false)
+          ..brain.state = BrainState.follow;
+      }
+    }
+    if (changed) _saveNow();
   }
 
   void _spawnCompanion(Companion c) {
