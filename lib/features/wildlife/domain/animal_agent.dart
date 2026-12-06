@@ -316,7 +316,9 @@ class AnimalAgent {
     }
     _groundT -= dt;
     if (_groundT <= 0) {
-      _groundT = 0.2;
+      // 5 Hz cerca o huyendo; lejos y tranquilo, 2,5 Hz (cada consulta
+      // es ruido completo, §13.6).
+      _groundT = dist > 12 && state != AnimalState.flee ? 0.4 : 0.2;
       _ahead
         ..setFrom(position)
         ..addScaled(heading, 0.4)

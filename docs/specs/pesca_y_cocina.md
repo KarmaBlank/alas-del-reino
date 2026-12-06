@@ -465,6 +465,16 @@ otro):
 - Detalle por distancia: a > 18 u los gorriones y los patos no dibujan
   patas ni pico (piezas de detalle), con fundido de escala de 1 u.
 - Sin `Vector3` ni matrices nuevas por cuadro en los bucles calientes.
+- **Ritmo por distancia**: a > 18 u los animales de caza que no huyen
+  dan un paso cada 2 cuadros (con el tiempo junto, escalonados por id) y
+  solo entonces rehacen la pose; a > 15 u del jugador y del ave, las
+  bandadas posadas y los patos que no vuelan, igual.
+- **Consultas al suelo** (cada una es ruido completo, ~3–4 µs en JIT):
+  animales a 5 Hz cerca o huyendo y 2,5 Hz lejos (> 12 u); patos a 5 Hz
+  (agua adelante y superficie juntas); mariposas a 1 Hz. Las
+  luciérnagas son partículas: su lugar es una fórmula alrededor de donde
+  nacieron (deriva ≤ 0,9 u), sin velocidad ni suelo. Meta: ≤ 6
+  consultas por cuadro en el peor caso.
 
 ### 13.7 Decisiones al implementar
 
@@ -475,8 +485,13 @@ otro):
   `WildController` lo llama en su cuadro.
 - **Medición** (lógica y poses en el peor caso: 28 animales, 36
   gorriones, 12 patos, 40 luciérnagas; `flutter test`, JIT): ~0,08 ms
-  por cuadro. Por eso no hace falta animar a 30 Hz lo lejano; si la
-  medición en release con las matrices pasa de 0,3 ms, es lo siguiente.
+  por cuadro. Medido en el juego (release), la vuelta «recursos» (que
+  incluye la fauna) pasó de 0,54 a 0,92–1,21 ms p95: el peso estaba en
+  ~18 consultas al suelo por cuadro (patos mirando el agua en cada
+  cuadro) y en recorrer todo para la E. Arreglo (2026-12-06): el ritmo y
+  las consultas de §13.6 (banco en JIT: 18 → 6 consultas, lógica p50
+  120 → 55 µs, p95 266 → 134 µs) y la rejilla de la E (`recursos.md`
+  §5.1).
 - **Ids**: la celda reserva 16 ids de caza (antes 8) para manadas de
   hasta 10; las muertes guardadas con los ids viejos vuelven a nacer
   antes, sin más efecto.

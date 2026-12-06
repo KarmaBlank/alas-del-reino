@@ -167,20 +167,25 @@ class Duck {
         : 0.0;
     wing.step(open, dt);
 
-    // Avanza; en el agua no sale a la orilla.
+    // Avanza; en el agua no sale a la orilla. El suelo se consulta a
+    // 5 Hz (cada consulta es ruido completo, §13.6): nadando va a ≤ 0,8
+    // u/s, así que en 0,2 s no pasa de los 0,3 u que mira adelante.
+    _surfaceT -= dt;
+    final probe = _surfaceT <= 0 || _surface == 0;
     if (speed > 1e-4) {
-      _tmp
-        ..setFrom(position)
-        ..addScaled(heading, 0.3)
-        ..normalize();
-      if (!flying && !g.isWater(_tmp)) {
-        heading.negate();
-        _pickGoal();
+      if (probe && !flying) {
+        _tmp
+          ..setFrom(position)
+          ..addScaled(heading, 0.3)
+          ..normalize();
+        if (!g.isWater(_tmp)) {
+          heading.negate();
+          _pickGoal();
+        }
       }
       position.addScaled(heading, speed * dt);
     }
-    _surfaceT -= dt;
-    if (_surfaceT <= 0 || _surface == 0) {
+    if (probe) {
       _surfaceT = 0.2;
       _tmp
         ..setFrom(position)

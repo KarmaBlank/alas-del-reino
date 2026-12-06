@@ -87,9 +87,14 @@ class PartBatch {
   void part(PartPose p, vm.Vector3 at, vm.Vector3 r, vm.Vector3 u,
       vm.Vector3 f, double k, int rgb, double shade) {
     // O = Y(yaw)·X(pitch)·Z(roll), columnas en el marco del animal.
-    final cy = math.cos(p.yaw), sy = math.sin(p.yaw);
-    final cx = math.cos(p.pitch), sx = math.sin(p.pitch);
-    final cz = math.cos(p.roll), sz = math.sin(p.roll);
+    // Muchas piezas no giran en algún eje: sin seno ni coseno ahí.
+    final yaw = p.yaw, pitch = p.pitch, roll = p.roll;
+    final cy = yaw == 0 ? 1.0 : math.cos(yaw),
+        sy = yaw == 0 ? 0.0 : math.sin(yaw);
+    final cx = pitch == 0 ? 1.0 : math.cos(pitch),
+        sx = pitch == 0 ? 0.0 : math.sin(pitch);
+    final cz = roll == 0 ? 1.0 : math.cos(roll),
+        sz = roll == 0 ? 0.0 : math.sin(roll);
     // X·Z
     final a00 = cz, a01 = -sz, a02 = 0.0;
     final a10 = cx * sz, a11 = cx * cz, a12 = -sx;

@@ -28,6 +28,9 @@ class _Ducks {
   _Ducks(this.ducks);
   final List<Duck> ducks;
   bool leaving = false;
+
+  /// Tiempo sin pasar (lejos van a medio ritmo, §13.6).
+  double pending = 0;
 }
 
 /// La fauna de ambiente (`pesca_y_cocina.md` §13.2): gorriones, patos,
@@ -62,6 +65,11 @@ class WildAmbient {
   static const detailRange = 18.0;
 
   final Map<int, SparrowFlock> _flocks = {};
+  final Map<int, double> _flockPending = {};
+
+  /// Más allá, bandadas posadas y patos van a medio ritmo (§13.6).
+  static const halfRateRange = 15.0;
+  int _frameNo = 0;
   final Set<int> _flockWanted = {};
   final Map<int, _Ducks> _ducks = {};
   vm.Vector3? _cellsAt;
@@ -96,19 +104,37 @@ class WildAmbient {
       _refresh(fr.player);
     }
 
+    _frameNo++;
+    const far2 = halfRateRange * halfRateRange;
     List<int>? gone;
     _flocks.forEach((id, f) {
       final visible = _flockWanted.contains(id);
-      f.step(dt, fr.player, fr.playerSpeed, fr.bird, fr.night, ground,
+      var stepDt = (_flockPending[id] ?? 0) + dt;
+      if (f.state == FlockState.feeding &&
+          f.spot.distanceToSquared(fr.player) > far2 &&
+          (fr.bird == null || f.spot.distanceToSquared(fr.bird!) > far2) &&
+          ((_frameNo + id) & 1) == 1) {
+        _flockPending[id] = stepDt;
+        return;
+      }
+      _flockPending[id] = 0;
+      f.step(stepDt, fr.player, fr.playerSpeed, fr.bird, fr.night, ground,
           visible: visible);
       if (!visible && f.fade <= 0) (gone ??= []).add(id);
     });
     for (final id in gone ?? const <int>[]) {
       _flocks.remove(id);
+      _flockPending.remove(id);
     }
 
     gone = null;
     _ducks.forEach((id, g) {
+      g.pending += dt;
+      if (!g.leaving && ((_frameNo + id) & 1) == 1 && _calmFar(g, fr, far2)) {
+        return;
+      }
+      final dt2 = g.pending;
+      g.pending = 0;
       var all = true;
       for (final d in g.ducks) {
         if (g.leaving) {
@@ -117,7 +143,7 @@ class WildAmbient {
           continue;
         }
         all = false;
-        d.step(dt, fr.player, fr.playerSpeed, fr.bird, fr.birdSpeed,
+        d.step(dt2, fr.player, fr.playerSpeed, fr.bird, fr.birdSpeed,
             fr.night, ground,
             mounted: fr.mounted);
       }
@@ -129,8 +155,22 @@ class WildAmbient {
 
     // Más saltos al amanecer y al atardecer.
     final dusk = (1 - (fr.night - 0.5).abs() * 2).clamp(0.0, 1.0);
-    jumps.step(dt, (r) => _jumpPoint(fr.player, r), dusk);
-    insects.step(dt, fr.player, fr.night, ground, _insectPoint);
+    _jumpAround.setFrom(fr.player);
+    jumps.step(dt, _jumpAt, dusk);
+    insects.step(dt, fr.player, fr.night, ground, _insectAt);
+  }
+
+  /// El grupo está lejos del jugador y del ave y ninguno vuela.
+  static bool _calmFar(_Ducks g, AmbientFrame fr, double far2) {
+    for (final d in g.ducks) {
+      if (d.state == DuckState.fly ||
+          d.position.distanceToSquared(fr.player) <= far2) {
+        return false;
+      }
+      final b = fr.bird;
+      if (b != null && d.position.distanceToSquared(b) <= far2) return false;
+    }
+    return true;
   }
 
   void _refresh(vm.Vector3 player) {
@@ -214,12 +254,21 @@ class WildAmbient {
   }
 
   /// Agua dulce o bahía (no mar abierto).
-  bool _calm(vm.Vector3 dir) {
-    final surf = ground.surfaceRadius(dir), floor = ground.floorRadius(dir);
+  bool _calm(vm.Vector3 dir) =>
+      _calmAt(ground.surfaceRadius(dir), ground.floorRadius(dir));
+
+  bool _calmAt(double surf, double floor) {
     final w = FishCatalog.waterOf(
         surfaceAboveSea: surf - seaRadius, depth: surf - floor);
     return w == FishWater.fresh || w == FishWater.bay;
   }
+
+  // Funciones guardadas: sin cierres nuevos en cada cuadro.
+  final vm.Vector3 _jumpAround = vm.Vector3.zero();
+  late final vm.Vector3? Function(math.Random) _jumpAt = _jumpNearPlayer;
+  vm.Vector3? _jumpNearPlayer(math.Random r) => _jumpPoint(_jumpAround, r);
+  late final vm.Vector3? Function(vm.Vector3, double, double, bool)
+      _insectAt = _insectPoint;
 
   vm.Vector3? _jumpPoint(vm.Vector3 player, math.Random r) {
     final up = player.normalized();
@@ -233,9 +282,9 @@ class WildAmbient {
         ..addScaled(_f, math.sin(a) * d)
         ..normalize();
       if (!ground.isWater(p)) continue;
-      if (ground.surfaceRadius(p) - ground.floorRadius(p) < 0.5) continue;
-      if (!_calm(p)) continue;
-      return p..scale(ground.surfaceRadius(p));
+      final surf = ground.surfaceRadius(p), floor = ground.floorRadius(p);
+      if (surf - floor < 0.5 || !_calmAt(surf, floor)) continue;
+      return p..scale(surf);
     }
     return null;
   }

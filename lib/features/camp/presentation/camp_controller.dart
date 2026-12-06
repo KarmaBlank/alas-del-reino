@@ -30,6 +30,7 @@ import '../domain/local_lights.dart';
 import '../domain/night.dart';
 import '../domain/respawn.dart';
 import '../../interaction/domain/interact_target.dart';
+import '../../interaction/domain/point_grid.dart';
 import '../../interaction/presentation/target_outline.dart';
 import 'camp_view.dart';
 
@@ -231,8 +232,15 @@ class CampController implements InventoryUiModel {
 
   vm.Vector3? _scanAt;
   int _scanWorldRev = -1, _scanFieldRev = -1, _scanTreeRev = -1;
+  double _scanClock = -1;
   final Map<int, ResourceNode> _small = {};
   final Map<int, ResourceNode> _trees = {};
+
+  /// Lo mismo en rejillas de 4 u (y los tocones cercanos), para que la E
+  /// mire solo lo que está cerca (§5.1). Se arman en `_scan`.
+  final PointGrid<ResourceNode> _smallGrid = PointGrid(4), _treeGrid =
+      PointGrid(4);
+  final List<int> _nearStumps = [];
 
   _Target? _target;
 
@@ -496,13 +504,17 @@ class CampController implements InventoryUiModel {
   void _scan() {
     final field = _field!;
     final view = _view!;
-    final moved = _scanAt == null || _scanAt!.distanceTo(_pos) > 1;
+    // Al moverse, a lo sumo 10 veces por segundo (volando rápido pasaba
+    // 1 u en cada cuadro); los cambios del mundo se ven enseguida.
+    final moved = _scanAt == null ||
+        (_scanAt!.distanceTo(_pos) > 1 && _clock - _scanClock >= 0.1);
     if (!moved &&
         _scanWorldRev == _world.revision &&
         _scanFieldRev == field.revision &&
         _scanTreeRev == _treesV2!.revision) {
       return;
     }
+    _scanClock = _clock;
     if (moved) {
       _scanAt = _pos.clone();
       field.forgetFar(_pos, 200);
@@ -519,10 +531,16 @@ class CampController implements InventoryUiModel {
       }
     }
     view.syncSmall(_small);
+    _smallGrid.clear();
+    for (final n in _small.values) {
+      _smallGrid.add(n, n.base);
+    }
 
     _trees.clear();
+    _treeGrid.clear();
     for (final n in _treeSource.near(_pos, 30)) {
       _trees[n.id] = n;
+      _treeGrid.add(n, n.base);
     }
     final stumps = <int, Felled>{};
     for (final e in _world.felled.entries) {
@@ -531,6 +549,9 @@ class CampController implements InventoryUiModel {
         stumps[e.key] = e.value;
       }
     }
+    _nearStumps
+      ..clear()
+      ..addAll(stumps.keys);
     view
       ..syncStumps(stumps)
       ..syncPlaced(_world.placed);
@@ -598,16 +619,20 @@ class CampController implements InventoryUiModel {
       }
     }
 
-    for (final n in _small.values) {
-      if (n.base.distanceTo(_pos) > range + 0.5) continue;
-      consider(_TargetKind.node, n.id, n.base + n.up * 0.02, n.pickRadius,
-          () => _Target.node(n, n.base + n.up * 0.02, n.pickRadius));
-    }
-    for (final n in _trees.values) {
-      if (n.base.distanceTo(_pos) > range + 1) continue;
+    // Solo las celdas de la rejilla cerca del jugador (§5.1).
+    _smallGrid.near(_pos, range + 0.5, (n) {
+      if (n.base.distanceTo(_pos) > range + 0.5) return;
+      if (!_small.containsKey(n.id)) return;
+      final at = n.base + n.up * 0.02;
+      consider(_TargetKind.node, n.id, at, n.pickRadius,
+          () => _Target.node(n, at, n.pickRadius));
+    });
+    _treeGrid.near(_pos, range + 1, (n) {
+      if (n.base.distanceTo(_pos) > range + 1) return;
+      if (!_trees.containsKey(n.id)) return;
       final p = _world.presenceOf(n.id, _age);
       if (n.kind == NodeKind.tree) {
-        if (!_world.treeStanding(n.id, _age)) continue;
+        if (!_world.treeStanding(n.id, _age)) return;
         final at = n.base + n.up * n.hitHeight, r = n.trunkRadius * n.scale;
         consider(_TargetKind.node, n.id, at, r, () => _Target.node(n, at, r));
       } else if (p.show == NodeShow.present) {
@@ -615,14 +640,14 @@ class CampController implements InventoryUiModel {
         consider(_TargetKind.node, n.id, at, n.pickRadius,
             () => _Target.node(n, at, n.pickRadius));
       }
-    }
-    for (final e in _world.felled.entries) {
-      final fl = e.value;
-      if (fl.base.distanceTo(_pos) > range + 0.5) continue;
-      if (_world.presenceOf(e.key, _age).show != NodeShow.stump) continue;
+    });
+    for (final id in _nearStumps) {
+      final fl = _world.felled[id];
+      if (fl == null || fl.base.distanceTo(_pos) > range + 0.5) continue;
+      if (_world.presenceOf(id, _age).show != NodeShow.stump) continue;
       final at = fl.base + fl.up * 0.06;
-      consider(_TargetKind.stump, e.key, at, fl.radius,
-          () => _Target.stump(e.key, fl, at, fl.radius));
+      consider(_TargetKind.stump, id, at, fl.radius,
+          () => _Target.stump(id, fl, at, fl.radius));
     }
     for (final l in _world.logs.values) {
       if (l.center.distanceTo(_pos) > l.length / 2 + range) continue;
@@ -1367,26 +1392,23 @@ class CampController implements InventoryUiModel {
     double byHour(double day, double night) => day + (night - day) * _night;
     final flame = _torchFlameAt;
     if (flame != null) {
-      _lightPicker.submit(
-          'antorcha',
-          LocalLightRequest(
-              flame.clone(),
-              FireLook.torchRange,
-              vm.Vector3(1, 0.62, 0.3),
-              byHour(FireLook.torchDay, FireLook.torchNight) *
-                  FireLook.flicker(_clock * 1.3)));
+      _lightPicker.ask('antorcha')
+        ..position.setFrom(flame)
+        ..range = FireLook.torchRange
+        ..color.setValues(1, 0.62, 0.3)
+        ..intensity = byHour(FireLook.torchDay, FireLook.torchNight) *
+            FireLook.flicker(_clock * 1.3);
     }
     for (final p in _world.placed.values) {
       if (p.type != Items.fogata) continue;
       if (p.position.distanceToSquared(cam) > 80 * 80) continue;
-      _lightPicker.submit(
-          ('fogata', p.id),
-          LocalLightRequest(
-              p.position + p.up * 0.08,
-              FireLook.fireRange,
-              vm.Vector3(1, 0.58, 0.26),
-              byHour(FireLook.fireDay, FireLook.fireNight) *
-                  FireLook.flicker(_clock + p.position.x)));
+      _lightPicker.ask(p.id)
+        ..position.setFrom(p.position)
+        ..position.addScaled(p.up, 0.08)
+        ..range = FireLook.fireRange
+        ..color.setValues(1, 0.58, 0.26)
+        ..intensity = byHour(FireLook.fireDay, FireLook.fireNight) *
+            FireLook.flicker(_clock + p.position.x);
     }
     _lightPicker.step(dt, cam);
     view.showLights(_lightPicker.slots);

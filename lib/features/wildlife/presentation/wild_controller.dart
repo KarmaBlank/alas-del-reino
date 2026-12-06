@@ -48,6 +48,11 @@ class _Live {
   /// Se va (lejos): se encoge y se quita.
   bool leaving = false;
   final List<PartPose> poses = [];
+
+  /// Lejos va a medio ritmo (§13.6): el tiempo que le falta pasar y si
+  /// dio un paso este cuadro (solo entonces se rehace la pose).
+  double pending = 0;
+  bool stepped = true;
 }
 
 /// Lo que se muestra en el HUD de la fase 8 (barra de pesca, aliento y
@@ -399,6 +404,10 @@ class WildController {
     }
   }
 
+  /// Más allá de 18 u los animales van a medio ritmo (§13.6).
+  static const _halfRateRange2 = 18.0 * 18.0;
+  int _frameNo = 0;
+
   void _updateAnimals(double dt) {
     _cellsT -= dt;
     if (_cellsAt == null || _cellsAt!.distanceTo(_pos) > 4 || _cellsT <= 0) {
@@ -412,8 +421,10 @@ class WildController {
     final bird = ride.bird.body;
     final night = camp.nightFactor;
     List<int>? gone;
+    _frameNo++;
     for (final l in _live.values) {
       final a = l.agent;
+      l.stepped = true;
       if (l.leaving || a.hidden) {
         a.fade -= dt / 0.8;
         if (a.fade <= 0) (gone ??= []).add(a.id);
@@ -423,7 +434,19 @@ class WildController {
         // Lo cazó otro jugador.
         a.hit(99);
       }
-      a.step(dt, _pos, _speed, g,
+      // Lejos y sin huir: un paso cada 2 cuadros con el tiempo junto,
+      // escalonados por id para repartir el costo.
+      l.pending += dt;
+      if (a.state != AnimalState.flee &&
+          !a.dead &&
+          a.position.distanceToSquared(_pos) > _halfRateRange2 &&
+          ((_frameNo + a.id) & 1) == 1) {
+        l.stepped = false;
+        continue;
+      }
+      final stepDt = l.pending;
+      l.pending = 0;
+      a.step(stepDt, _pos, _speed, g,
           bird: bird.position,
           birdSpeed: bird.speed.abs(),
           mounted: ride.mounted,
@@ -857,17 +880,19 @@ class WildController {
       final k = _fadeK(a);
       if (k <= 0.001) continue;
       final len = a.def.length * a.size;
-      AnimalRig.pose(a.def,
-          len: len,
-          speed: a.speed,
-          gait: a.gait,
-          headDown: a.headDown,
-          alertness: a.alertness,
-          t: _clock + a.id % 97,
-          out: l.poses,
-          lookYaw: a.lookYaw,
-          sleep: a.sleepK,
-          crouch: a.crouch);
+      if (l.stepped) {
+        AnimalRig.pose(a.def,
+            len: len,
+            speed: a.speed,
+            gait: a.gait,
+            headDown: a.headDown,
+            alertness: a.alertness,
+            t: _clock + a.id % 97,
+            out: l.poses,
+            lookYaw: a.lookYaw,
+            sleep: a.sleepK,
+            crouch: a.crouch);
+      }
       _u
         ..setFrom(a.position)
         ..normalize();

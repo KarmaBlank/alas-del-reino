@@ -71,9 +71,8 @@ class TargetOutline {
     }
     _b.alpha = math.max(0, _b.alpha - dt / fadeOut);
     if (_b.alpha <= 0) _b.key = null;
-    for (final s in [_a, _b]) {
-      s.draw(dt, camera, _clock);
-    }
+    _a.draw(dt, camera, _clock);
+    _b.draw(dt, camera, _clock);
   }
 
   void _swap() {
@@ -144,6 +143,14 @@ class _Slot {
   double alpha = 0;
   bool placed = false;
   final vm.Vector3 _pos = vm.Vector3.zero(), _want = vm.Vector3.zero();
+
+  // De trabajo: sin reservar memoria en cada cuadro.
+  final vm.Vector3 _toCam = vm.Vector3.zero(),
+      _at = vm.Vector3.zero(),
+      _scale = vm.Vector3.zero();
+  final vm.Quaternion _rot = vm.Quaternion.identity();
+  final vm.Matrix4 _m = vm.Matrix4.identity();
+  static final vm.Vector3 _zAxis = vm.Vector3(0, 0, 1);
   double _radius = 0.1, _wantRadius = 0.1;
 
   void target(vm.Vector3 point, double radius) {
@@ -163,9 +170,13 @@ class _Slot {
     }
     // Sigue al objetivo con suavidad (los puntos llegan a 20 Hz).
     final k = 1 - math.exp(-18 * dt);
-    _pos.add((_want - _pos)..scale(k));
+    _pos.x += (_want.x - _pos.x) * k;
+    _pos.y += (_want.y - _pos.y) * k;
+    _pos.z += (_want.z - _pos.z) * k;
     _radius += (_wantRadius - _radius) * k;
-    final toCam = camera - _pos;
+    final toCam = _toCam
+      ..setFrom(camera)
+      ..sub(_pos);
     final dist = toCam.length;
     if (dist < 1e-5) return;
     toCam.scale(1 / dist);
@@ -174,7 +185,9 @@ class _Slot {
     // silueta, sin cubrir el cuerpo. Se agranda para verse del mismo
     // tamaño desde la cámara.
     final back = math.min(_radius * 0.9, dist * 0.5);
-    final at = _pos - toCam * back;
+    _at
+      ..setFrom(_pos)
+      ..addScaled(toCam, -back);
     final persp = (dist + back) / dist;
     // Respira apenas, para que se lea como luz y no como calcomanía.
     final s = _radius *
@@ -182,14 +195,25 @@ class _Slot {
         persp *
         (1 + 0.03 * math.sin(clock * 3));
     final smooth = alpha * alpha * (3 - 2 * alpha);
-    material.baseColorFactor =
-        vm.Vector4(1, 0.9, 0.65, TargetOutline._maxAlpha * smooth);
+    material.baseColorFactor
+        .setValues(1, 0.9, 0.65, TargetOutline._maxAlpha * smooth);
+    _setFromTwo(_rot, toCam);
+    _scale.setValues(s, s, s);
+    _m.setFromTranslationRotationScale(_at, _rot, _scale);
     node
       ..visible = true
-      ..localTransform = vm.Matrix4.compose(
-        at,
-        vm.Quaternion.fromTwoVectors(vm.Vector3(0, 0, 1), toCam),
-        vm.Vector3.all(s),
-      );
+      ..localTransform = _m;
+  }
+
+  /// Gira +Z hasta [to] (unitario) sin reservar memoria.
+  static void _setFromTwo(vm.Quaternion q, vm.Vector3 to) {
+    // q = (Z × to, 1 + Z·to), normalizado; con to ≈ −Z, media vuelta en X.
+    final w = 1 + to.dot(_zAxis);
+    if (w < 1e-6) {
+      q.setValues(1, 0, 0, 0);
+      return;
+    }
+    q.setValues(-to.y, to.x, 0, w);
+    q.normalize();
   }
 }

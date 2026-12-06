@@ -10,6 +10,11 @@ class Insect {
 
   /// Hacia dónde mira (tangente), para la mariposa posada.
   final Vector3 heading = Vector3(1, 0, 0);
+
+  /// Luciérnaga: punto del suelo donde nació y su otra tangente. Es una
+  /// partícula: su lugar sale de una fórmula sobre ese punto, sin
+  /// integrar velocidad ni consultar el suelo (§13.6).
+  final Vector3 anchor = Vector3.zero(), side = Vector3.zero();
   double phase = 0, seed = 0, fade = 0;
 
   /// Alto buscado sobre el suelo (u) y radio del suelo debajo.
@@ -79,7 +84,7 @@ class Insects {
       if (b.alive) _stepButterfly(b, dt, player, g);
     }
     for (final f in fireflies) {
-      if (f.alive) _stepFirefly(f, dt, player, g);
+      if (f.alive) _stepFirefly(f, dt);
     }
   }
 
@@ -110,6 +115,14 @@ class Insects {
       ..setFrom(p)
       ..scale((p.length + slot.height) / p.length);
     slot.velocity.setZero();
+    if (!bfly) {
+      slot.anchor.setFrom(p);
+      _up
+        ..setFrom(p)
+        ..normalize();
+      _anyTangent(_up, slot.heading);
+      _up.crossInto(slot.heading, slot.side);
+    }
   }
 
   void _cull(List<Insect> list, int want, Vector3 player, double range) {
@@ -132,10 +145,12 @@ class Insects {
     }
   }
 
+  /// El suelo bajo la mariposa, a 1 Hz (cada consulta es ruido
+  /// completo).
   void _ground(Insect i, double dt, AnimalGround g) {
     i._groundT -= dt;
     if (i._groundT > 0 && i.groundR > 0) return;
-    i._groundT = 0.5;
+    i._groundT = 1.0;
     _tmp
       ..setFrom(i.position)
       ..normalize();
@@ -208,35 +223,19 @@ class Insects {
     }
   }
 
-  /// Flota lento a poca altura y parpadea; se aparta del jugador.
-  void _stepFirefly(Insect f, double dt, Vector3 player, AnimalGround g) {
+  /// Flota lento a poca altura y parpadea: deriva en curvas suaves
+  /// (≤ 0,9 u) alrededor de donde nació, sin lógica propia.
+  void _stepFirefly(Insect f, double dt) {
     _fadeStep(f, dt);
-    _ground(f, dt, g);
-    _up
-      ..setFrom(f.position)
-      ..normalize();
     final t = _clock + f.phase;
-    _anyTangent(_up, _tmp);
-    _up.crossInto(_tmp, _side);
-    final a = math.sin(t * 0.3 + f.seed) * 3;
-    _want
-      ..setFrom(_tmp)
-      ..scale(math.cos(a) * 0.15)
-      ..addScaled(_side, math.sin(a) * 0.15);
-    final h = f.position.length - f.groundR;
-    _want.addScaled(
-        _up, (f.height + 0.2 * math.sin(t * 0.8 + f.seed) - h) * 0.8);
-    final dp = f.position.distanceTo(player);
-    if (dp < 1.0) {
-      _tmp
-        ..setFrom(f.position)
-        ..sub(player)
-        ..normalize();
-      _want.addScaled(_tmp, (1 - dp) * 0.8);
-    }
-    final k = 1 - math.exp(-2 * dt);
-    f.velocity.addScaled(_want..sub(f.velocity), k);
-    f.position.addScaled(f.velocity, dt);
+    final a = math.sin(t * 0.23 + f.seed) * 0.9;
+    final b = math.sin(t * 0.31 + f.seed * 2) * 0.9;
+    final h = f.height + 0.2 * math.sin(t * 0.8 + f.seed);
+    final p = f.position
+      ..setFrom(f.anchor)
+      ..addScaled(f.heading, a)
+      ..addScaled(f.side, b);
+    p.scale((f.groundR + h) / p.length);
     // Parpadeo: un pulso cada 1–3 s, con ratos largos apagada.
     final period = 1 + 2 * ((f.seed * 7.3) % 1);
     final pulse = math.max(0.0, math.sin(t * 2 * math.pi / period));

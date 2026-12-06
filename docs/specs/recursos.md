@@ -788,6 +788,15 @@ abierto.
 | Cambios del mundo y presencia de nodos (solo al cambiar `revision`) | 0,05 |
 | HUD jugando / inventario abierto | 0,5 / 1,0 (§21.5 del paraguas) |
 
+- **Cómo se cumple** (2026-12-06, tras medir la vuelta «recursos» en
+  0,92–1,21 ms p95; meta ≤ 0,5 ms p95 con la fauna): la E mira solo las
+  celdas de 4 u cerca del jugador (`PointGrid`, armada en `_scan`, no en
+  cada cuadro) y los tocones cercanos de `_scan`; `_scan` se rehace al
+  moverse a lo sumo 10 veces por segundo (volando rápido era en cada
+  cuadro); las luces locales salen de una pasada (las mejores 4, sin
+  ordenar listas) con pedidos reusados, y el brillo de borde no reserva
+  memoria por cuadro.
+
 **GPU**:
 
 | Parte | ms | Sale de |
