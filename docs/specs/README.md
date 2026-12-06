@@ -25,11 +25,14 @@ Cada sistema se describe aquí **antes** de programarse (ver `CLAUDE.md`).
 | [coop_loop.md](coop_loop.md) | Loop jugable en coop (carreras aéreas, plumas, santuarios) | Aprobado (fase 1 en curso) |
 | [loop_criaturas.md](loop_criaturas.md) | Rediseño del loop: Códice de 151 criaturas domables, zonas de pelea «Por fases» (Ecos) en coop, monturas con estamina y hambre, noche y reaparición, crafteo, bases, caza, cocina, pesca, aldeas y liga, carreras, música (paraguas con fases) | Aprobado (fase 0 hecha, falta probarla) |
 | [recursos.md](recursos.md) | Fase 3: recursos, inventario, barra, crafteo y UI; tala estilo Valheim, fogata, antorcha, lecho, dormir, noche con luces locales, reaparición, guardado y coop | Aprobado (en curso) |
+| [pesca_y_cocina.md](pesca_y_cocina.md) | Fase 8: fauna de caza que huye (piezas instanciadas), trampas, pesca con el minijuego de Ecos en 3D, buceo con cardúmenes y aliento, cocina en la fogata con calidad y efectos | Aprobado (en curso) |
 | [clima.md](clima.md) | Clima por celdas, lluvia, tormentas, olas que rompen en la orilla, charcos como BotW | Borrador |
 | [pulido_visual.md](pulido_visual.md) | Observaciones del dueño: parpadeo del agua en nubes, fundido de escenografía, ave en el agua, nubes reactivas, pasto, cascadas, bosques, stress test | Borrador |
 | [rendimiento.md](rendimiento.md) | Rendimiento en PCs gama baja-media: hardware objetivo de Steam, modo `--medir`, modelo de GPU | Aprobado |
 | [mundo_vivo.md](mundo_vivo.md) | Mundo vivo: tres reinos, criaturas que trabajan, combate de acción tipo Sekiro, equipo de 3 casillas, razas y NPCs procedurales, gremios y oficios de vida, amenazas procedurales, ser rey, romance e hijos, prehistoria del mundo, regiones culturales y armas por región | Aprobado |
 | [criaturas.md](criaturas.md) | Fase 5: genoma de criaturas, cuerpo procedural (cadenas de Verlet, IK de patas con pasos planificados, nado), familias de partida, vida salvaje, doma por vínculo, compañeras y monturas de tierra y agua, Códice, coop y presupuesto con 48 criaturas | Aprobado (en curso) |
+| [combate.md](combate.md) | Fases 6 y 7: zona de pelea (tierra, aire, agua), regla «Por fases» de Ecos con Pulso, quiebre y reacciones, esquiva, arco, espada, mesa de trabajo, nocturnas que atacan y coop de criaturas y peleas (el anfitrión manda) | Aprobado (en curso) |
+| [aldeas_y_liga.md](aldeas_y_liga.md) | Fase 11: aldeas por cultura, ciudad de la liga, aldeanos con rutina, trueque, enseñanzas y encargos, entrenadores, liga de 8 maestros con consejo y campeón, 8 legendarios con hogar y condición, enganche de duelos con el combate | Aprobado (2026-12-06, en curso) |
 
 ## Presupuesto de rendimiento (60 FPS = 16,6 ms por cuadro)
 
