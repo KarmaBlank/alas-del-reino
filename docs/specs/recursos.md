@@ -1,0 +1,759 @@
+# Spec: Recursos, inventario, crafteo, tala, fogata, antorcha, cama y noche (fase 3)
+
+Estado: **Borrador** (2026-12-05). No se implementa hasta que el dueño
+lo apruebe (preguntas en §14).
+
+Paraguas: `loop_criaturas.md` §9.1–9.4, §9.6, §10, §14.1, §15, §17,
+§19 (fase 3) y §21. Este spec baja esas secciones a números, datos,
+controles y presupuesto. Si algo choca, manda este spec para la fase 3 y
+se corrige el paraguas en el mismo cambio.
+
+Rama: `fase3-recursos`. Código nuevo en tres features:
+
+| Feature | Qué tiene |
+|---|---|
+| `lib/features/inventory/` | Objetos, inventario, barra, recetas, crafteo, su UI y el atlas de íconos |
+| `lib/features/resources/` | Nodos de recurso (árboles, arbustos, guijarros, palos, matas), tala, recolección, objetos sueltos, cambios del mundo |
+| `lib/features/camp/` | Fogata, antorcha, cama, dormir, noche, punto de reaparición, luces locales |
+
+`world_game.dart` y `world_page.dart` solo los conectan (como hoy con la
+vida y la carrera).
+
+---
+
+## 1. Qué hay en la fase 3 y qué no
+
+**Entra**: recursos de la tierra (madera, palos, hojas, fibra, piedra,
+pedernal, resina, bayas), inventario de 40 + barra de 8, menú de
+crafteo a mano, hacha de piedra, cuerda, antorcha, fogata, lecho
+(cama), tala estilo Valheim con tocón y rebrote, objetos sueltos,
+dormir, punto de reaparición, noche jugable con luces locales y
+guardado de todo. Todo pensado para la sala (§10).
+
+**No entra** (queda nombrado para no cerrar puertas): mesa de trabajo,
+pico, espada y arco (fase 6), cofres, construcción y bases (fase 9),
+cocina (fase 8), peces, plumas de criatura, escamas, conchas y cristal
+(fases 4, 5 y 8), criaturas nocturnas que atacan (fases 5–6). Los ids
+de esos objetos se reservan en el catálogo para que los guardados no
+cambien de forma.
+
+## 2. Recursos y de dónde salen
+
+Todos los nodos se reparten **deterministas por semilla** (misma regla
+que `scenery.md` §2): el mismo mundo tiene los mismos árboles, guijarros
+y matas en cualquier PC. Lo que los jugadores cambian se guarda como
+**cambios sobre la semilla** (§10).
+
+| Recurso (id) | Pila | De dónde (fase 3) | Cómo |
+|---|---|---|---|
+| Madera (`madera`) | 50 | Troncos de árboles talados (§5) y tocones rotos | Hacha |
+| Palo (`palo`) | 50 | **Ramas sueltas** al pie de los árboles; copa de un árbol talado; arbustos talados | Mano (E) / hacha |
+| Hoja (`hoja`) | 50 | Copa de un árbol talado; arbustos talados | Hacha |
+| Fibra (`fibra`) | 50 | **Matas de pasto alto** en prados, pastizales y bordes de bosque | Mano (mantener E 0,5 s) o un golpe de hacha |
+| Piedra (`piedra`) | 50 | **Guijarros** sueltos junto a las rocas, en orillas y lechos de río | Mano (E) |
+| Pedernal (`pedernal`) | 50 | 1 de cada 4 guijarros es de pedernal (se ve más oscuro y con brillo) | Mano (E) |
+| Resina (`resina`) | 50 | Tocones de **pino** al romperlos (1–2); 1 de cada 5 pinos la suelta al caer | Hacha |
+| Bayas (`baya`) | 50 | Arbustos con bayas visibles (se coordinan con la fase 1: son las mismas que comen las monturas) | Mano (E) sacude el arbusto |
+
+Densidades (por celda de la rejilla de 24 × 24 de la escenografía, o
+sea ~3,2 u de lado):
+
+- **Ramas sueltas**: 1–3 al pie de cada árbol, a 0,3–1,2 u del tronco.
+- **Guijarros**: 2–5 alrededor de cada roca; en orillas y lechos, 0,15
+  por celda. Nunca bajo el agua.
+- **Matas de pasto alto**: prado 0,25 por celda (agrupadas con el mismo
+  ruido de bosquecillos, al revés: donde no hay árboles), pastizal
+  0,35, bosque 0,05, nada en tundra y roca.
+
+**Reaparecen** (chill: el mundo no se agota):
+
+| Nodo | Vuelve a los | Cómo vuelve |
+|---|---|---|
+| Rama, guijarro, mata | 1 día de juego (24 min) | Crece con fundido de tamaño en 3 s, solo si ningún jugador está a menos de 8 u |
+| Bayas de un arbusto | 1 día | Las bayas reaparecen en el arbusto con fundido |
+| Arbusto talado | 1 día | Igual que un árbol (brote → arbusto) |
+| Árbol talado con tocón | Brote a los **2 días**, árbol completo al **3.º** | §5.6 |
+| Tocón roto | **Nunca** | El árbol ya no reaparece |
+
+El momento del regreso **se calcula** desde la hora en que se tomó (la
+guarda el cambio), así que no hay que sincronizar nada más.
+
+## 3. Interfaz con la escenografía (para no depender de las mallas)
+
+La fase 2 está rehaciendo árboles, arbustos y piedras. La tala y la
+recolección **no tocan sus mallas**: hablan con una interfaz de Dart
+puro en `resources/domain/resource_nodes.dart`:
+
+```dart
+/// Un objeto del mundo que se puede talar o recoger. Su id es estable:
+/// sale de la semilla y de su lugar en la rejilla, igual en todas las PCs.
+class ResourceNode {
+  final NodeId id;          // (parche, capa, celda) de scenery_v2 §2
+  final NodeKind kind;      // tree, bush, branch, pebble, flint, tallGrass
+  final int species;        // pino, roble, abedul… (lo define la fase 2)
+  final Vector3 base;       // donde toca el suelo
+  final Vector3 up;
+  final double height;      // alto total
+  final double trunkRadius; // radio del tronco a la altura del golpe
+  final double scale;
+  final bool hasBerries;
+}
+
+abstract interface class ResourceNodeSource {
+  /// Los nodos cuyo pie está a menos de [radius] de [p] (solo parches
+  /// cargados; no construye nada nuevo).
+  Iterable<ResourceNode> near(Vector3 p, double radius);
+}
+
+/// Lo que la escenografía necesita saber para dibujar: si un nodo no
+/// está, si quedó el tocón o si está creciendo (0..1).
+abstract interface class NodeStateView {
+  NodePresence presenceOf(NodeId id, double worldTime);
+  int get revision; // sube con cada cambio: el renderer rearma solo entonces
+}
+```
+
+- **La fase 2 implementa `ResourceNodeSource`** con un adaptador en
+  `scenery/data/` a partir de lo que ya reparte (mismo `_seedFor` y
+  celda), y **lee `NodeStateView`** para no dibujar los árboles
+  talados, dibujar el tocón o escalar el que crece. Hasta que la fase 2
+  lo haga, hay un adaptador mínimo sobre la escenografía actual
+  (`scenery_builder.dart`), para poder probar.
+- `scenery_v2.md` (Borrador de la fase 2) ya da a cada objeto un id
+  `(parche, capa, celda)`: ese es el `NodeId`. Sus árboles miden 5–12 u
+  y sus arbustos incluyen la mata de bayas de la fase 1; la tala escala
+  todo con `height` y `trunkRadius`, no con números fijos.
+- Las ramas sueltas y las matas de pasto alto son de esta fase
+  (`resources/data/`): mallas propias chiquitas, instanciadas, con la
+  misma rejilla y su propio `NodeKind`. Los **guijarros** los da la
+  fase 2 (su piedra más chica) si los reparte cerca de las rocas y
+  orillas como pide §2; si no, los reparte esta fase con la misma regla.
+- **Visual de la tala**: para el tronco que cae y la copa que se
+  deshace se pide a la escenografía, si la tiene, una malla separada de
+  tronco y copa (`TreeParts? partsOf(ResourceNode)`). Si no la da, se
+  usa un tronco genérico (cilindro facetado de 7 lados con el color de
+  la especie) y la copa se deshace solo en partículas. Así la tala
+  funciona con cualquier árbol.
+
+## 4. Objetos, inventario y barra
+
+### 4.1 Catálogo de objetos
+
+Datos en `inventory/domain/item_catalog.dart`: id (texto estable, nunca
+cambia: el guardado lo usa), nombre, categoría, pila, ícono, y si va en
+la mano o se coloca.
+
+| Categoría | Objetos fase 3 | Pila |
+|---|---|---|
+| Material | madera, palo, hoja, fibra, piedra, pedernal, resina, cuerda | 50 |
+| Comida | baya | 50 |
+| Herramienta | hacha de piedra | 1 |
+| Luz | antorcha | 1 |
+| Colocable | fogata, lecho | 5 |
+
+Ids reservados (sin fuente aún): `pluma`, `escama`, `concha`,
+`cristal`, `pez_*`, `pico_piedra`, `espada_*`, `arco`, `flecha`,
+`huevo_*`. Un id desconocido al cargar se conserva tal cual (no se
+borra), para que un guardado de una versión más nueva no pierda nada.
+
+### 4.2 Inventario
+
+- **40 casillas** (8 × 5). **La fila de arriba es la barra** (como en
+  Valheim): no son casillas aparte. Mochilas (fase 6) suben a 64; las
+  alforjas de la montura suman una sección propia debajo (fase 9).
+- Sin peso. Materiales de a 50; herramientas y antorcha de a 1.
+- **Las herramientas no se gastan**.
+- **Al recoger**: (1) se suma a pilas que ya existen, primero en la
+  barra; (2) si es herramienta o luz, a la primera casilla libre de la
+  barra; (3) a la primera libre de la mochila; (4) si no cabe, queda en
+  el suelo como **objeto suelto** (§6) y aparece un aviso «Mochila
+  llena».
+- Reglas en `inventory/domain/inventory.dart` (Dart puro): sumar,
+  quitar, mover, partir, juntar, ordenar, contar. Inmutable por
+  operación (devuelve el cambio) para poder probarlo y guardarlo fácil.
+- **Ordenar** (botón o R en el inventario): por categoría y luego por
+  id, juntando pilas. No toca la barra.
+
+### 4.3 Barra de herramientas (en juego)
+
+- 8 casillas abajo al centro. **1–8** eligen; **rueda del mouse** pasa
+  a la siguiente o la anterior (solo a pie; volando la rueda sigue
+  siendo de la cámara); en el control **LB / RB** (§8.3).
+- La casilla elegida se resalta; si es una herramienta, aparece en la
+  mano del viajero (§5.2); si es comida, **clic** come (bayas: hoy no
+  hacen nada al jugador; montado, se las da a la montura, fase 1);
+  si es colocable, entra el **modo colocar** (§7.4).
+- **Clic izquierdo** usa lo de la mano. Montado o volando, la barra se
+  ve más tenue y solo sirve para la antorcha y la comida.
+- Con la casilla elegida vacía, clic con la mano recoge lo que mira
+  (igual que E).
+
+## 5. Tala estilo Valheim y recolección
+
+### 5.1 Apuntar y avisar
+
+- **Qué miras**: en 1ª persona, el nodo que toca un rayo desde la mira
+  hasta **alcance = 0,35 u + radio del nodo** (el viajero mide 0,2).
+  En 3ª persona, el nodo más cercano dentro de un cono de 70° frente al
+  viajero y del mismo alcance desde su pecho (la cámara está lejos).
+- El nodo apuntado muestra un **aviso pequeño** junto a la mira con el
+  nombre y la acción («Pino · Clic: talar», «Guijarro · E: tomar»). Sin
+  contornos ni brillos caros: el aviso basta.
+- **E** con un nodo apuntado lo recoge; sin nodo apuntado, E hace lo de
+  hoy (montar, bajar o llamar al ave). Lo mismo **X** en el control.
+
+### 5.2 El golpe (animación procedural)
+
+El viajero ya tiene hombro y codo (`traveler_model.dart`); el hacha se
+cuelga de la mano derecha. Todo es fórmula, sin animaciones grabadas:
+
+- **Golpe** = 0,65 s en tres tramos con resortes críticos:
+  1. **Anticipación** (0–0,25 s): hombro atrás y arriba, torso gira 25°
+     hacia el lado del hacha, peso al pie de atrás.
+  2. **Golpe** (0,25–0,35 s): el brazo baja en arco (curva *ease-in*
+     cúbica), el torso devuelve el giro, el peso pasa adelante. El
+     **impacto** ocurre a los 0,33 s: ahí se aplica el golpe.
+  3. **Rebote** (0,35–0,65 s): el hacha rebota un 15 % del arco (resorte
+     con amortiguación 0,5) y vuelve a la guardia.
+- Mantener clic encadena golpes. Caminar durante el golpe se permite a
+  la mitad de la velocidad (no se queda clavado).
+- **En 1ª persona** se dibuja el antebrazo derecho y el hacha como
+  modelo de vista (cerca de la cámara, mismo movimiento) y la cámara
+  hace una sacudida de 0,04 rad al impacto que se apaga en 0,15 s.
+- **Fallar** (golpe sin nodo): el arco termina sin rebote y sin
+  partículas.
+- **Con la mano** (sin herramienta): recoger es agacharse (cadera y
+  rodillas bajan 30 % en 0,2 s, la mano va al punto del nodo con IK de
+  dos huesos, y sube en 0,25 s). Sacudir un arbusto: el arbusto se mece
+  con un resorte (amplitud 8°, se apaga en 1 s) y caen las bayas.
+
+### 5.3 Golpes por árbol
+
+- **Golpes para derribar** = `clamp(round(5 + 40·(trunkRadius·scale −
+  0,06)), 5, 15)`: un árbol chico 5, uno grande 10–15. Hacha de piedra
+  = 1 de daño por golpe; hachas mejores (fase 6) quitarán 1,5 y 2.
+- Sin hacha, golpear un árbol con la mano no hace nada (aviso «Necesitas
+  un hacha»). Las matas de fibra sí se toman a mano.
+- **Muesca**: guarda el lado de cada golpe (ángulo alrededor del tronco,
+  desde donde está el jugador). Se dibuja como una **cuña oscura** en el
+  tronco a la altura del golpe (0,25 × alto del viajero sobre el suelo,
+  a escala), centrada en el promedio de los lados golpeados y con
+  hondura `golpes / golpes_para_derribar` del radio. Malla pequeña
+  aparte, sin tocar la del árbol.
+- **Astillas**: 6–10 partículas por golpe (§5.7), del color de la
+  madera, salen del lado del golpe.
+- **El árbol tiembla** con cada golpe: la copa se mece con un resorte
+  (amplitud 1,5°, más en el último tercio) por encima del viento.
+- Si nadie lo golpea en **60 s**, la muesca se cierra (vuelve a 0 con
+  fundido), como en Valheim.
+
+### 5.4 La caída (física a paso fijo)
+
+- Al llegar a los golpes, el árbol se separa: queda el **tocón** (alto
+  = altura del golpe) y el resto pasa a ser un **tronco con copa** que
+  cae **hacia el lado opuesto a la muesca** (con ±10° al azar por la
+  semilla del árbol, el mismo en todas las PCs).
+- **Fase 1, bisagra** (sin rebotes): gira alrededor del borde del tocón
+  con `θ¨ = (3g / 2L)·sin θ` (barra que cae), empujón inicial de 0,15
+  rad/s. Dura ~1,5–3 s según el alto.
+- **Fase 2, cuerpo rígido**: cuando la punta toca el suelo, el tronco
+  pasa a ser una **cápsula** con masa y giro, que choca con el terreno
+  (`FlightWorld`), con las rocas (`SceneryObstacles`) y con otros
+  troncos. Rebote 0,2, fricción 0,6; rueda en pendientes.
+- **Se duerme** cuando su velocidad < 0,05 u/s durante 1 s, o si ningún
+  jugador está a menos de 80 u (queda donde iba). Paso fijo de 1/60 s
+  con el reloj que ya usa el juego, nunca atado al cuadro.
+- **Empuja al jugador** si le cae encima, pero **no hace daño** (chill).
+- La **copa** se deshace al tocar el suelo: 120–200 hojas (partículas)
+  que vuelan con el viento y caen en 2–3 s, y la malla de la copa se
+  achica a 0 en 0,4 s.
+- **Sueltos de la copa**: hojas 3–6, palos 2–4 (y resina 1 en 1 de cada
+  5 pinos) como **objetos sueltos** (§6) donde estaba la copa.
+
+### 5.5 Partir el tronco
+
+- El tronco caído se golpea con el hacha: **4 golpes** lo parten en
+  **troncos cortos** de ~1 u de largo (2–4 según el alto del árbol).
+  Cada corte se ve como una muesca que crece y luego se separan las dos
+  partes (cada una sigue con su física).
+- Un **tronco corto** se golpea **3 veces** y se deshace en madera:
+  **4–6 madera** por tronco (con astillas y un «pop» de virutas).
+- Total aproximado: árbol chico ≈ 10 madera, grande ≈ 25.
+- Los troncos caídos **no se guardan con física** al cerrar: se guardan
+  su forma y su pose final; al volver están donde quedaron, dormidos.
+
+### 5.6 Tocón y rebrote
+
+- Tocón = la base del tronco, de la altura del golpe, con la cara de
+  arriba más clara (los anillos se insinúan con dos tonos).
+- **Rebrote**: a los **2 días de juego** (48 min) del corte aparece un
+  brote (0,05 del alto final, con fundido de 1 s). Crece hasta el árbol
+  completo durante el **día siguiente** (escala = `smoothstep` del
+  tiempo), y al terminar desaparece el tocón (fundido de 1 s). Mientras
+  crece **no se puede talar** (es un brote) hasta pasar el 50 %.
+- **Romper el tocón**: 5 golpes más de hacha. Suelta madera 2 (y resina
+  1–2 si era pino) y el árbol **no vuelve nunca**. Queda un poco de
+  tierra removida que se borra con fundido en 1 día.
+
+### 5.7 Arbustos, ramas, guijarros y matas
+
+- **Arbusto**: E lo sacude (bayas si tiene); 2 golpes de hacha lo
+  cortan: palos 1–2, hojas 2–3, bayas que tuviera. Vuelve en 1 día.
+- **Rama suelta, guijarro**: E lo toma (agacharse §5.2) y entra directo
+  al inventario.
+- **Mata de pasto alto**: mantener E 0,5 s (la arranca) o un golpe de
+  hacha: fibra 1–2. La hierba de `grass_v2` alrededor **no** se toca en
+  esta fase (ver pregunta 2).
+
+### 5.8 Partículas
+
+Un solo sistema de partículas instanciado (`resources/presentation/`)
+para astillas, hojas, virutas, chispas y humo: **≤ 600 vivas**, un
+draw call por material, simulado en CPU a paso fijo (posición,
+velocidad, giro, gravedad, viento de `wind_wisps`). Si se pasa del
+tope, las más viejas se desvanecen antes. Nada aparece ni desaparece de
+golpe: toda partícula nace y muere con fundido de tamaño o alfa.
+
+## 6. Objetos sueltos (en el suelo)
+
+- Lo que suelta un árbol, lo que no cabe en la mochila y lo que tiras
+  desde el inventario. Un objeto suelto = id, objeto, cantidad, posición
+  y hora en que cayó.
+- Se ven como una versión chica del ícono en 3D (troncos, piedras,
+  hojas…) que gira lento y **brilla suave** (brillo en el color del
+  objeto, sin luz real).
+- **Imán**: a menos de **1,2 u** de un jugador a pie, vuela hacia él en
+  0,25 s y entra al inventario (si cabe). Montado no atrae (no se
+  recoge sin querer al pasar volando).
+- **Duran 10 min** de juego y se desvanecen en 2 s. Lo que suelta la
+  tala dura igual. Al cerrar el juego se guardan con su tiempo restante.
+- Tope de **200 objetos sueltos** en el mundo; al pasarse, los más
+  viejos se juntan con el más cercano del mismo tipo (no se pierden).
+
+## 7. Crafteo, fogata, antorcha, lecho y colocar
+
+### 7.1 Recetas de la fase 3
+
+Datos en `inventory/domain/recipe_catalog.dart` (ingredientes, estación,
+resultado, cantidad, cómo se aprende), probados con tests.
+
+| Receta | Ingredientes | Dónde | Se aprende al recoger |
+|---|---|---|---|
+| Hacha de piedra | 3 palo · 2 pedernal · 2 fibra | A mano | pedernal |
+| Cuerda | 3 fibra | A mano | fibra |
+| Antorcha | 1 palo · 1 fibra · 1 resina | A mano | palo (se ve; falta la resina hasta talar un pino) |
+| Fogata | 5 piedra · 3 madera | A mano | madera o piedra |
+| Lecho (cama) | 4 madera · 10 hoja · 2 cuerda | A mano o junto a una fogata | hoja |
+
+**Arranque** sin nada: ramas sueltas (palos) + guijarros (piedra y
+pedernal) + matas (fibra) → hacha → talar → madera, hojas, resina →
+fogata, antorcha, lecho. Unos 5–8 min de juego tranquilo.
+
+Variante (pregunta 4): antorcha sin resina (1 palo · 2 fibra) para que
+la primera noche no dependa de talar un pino.
+
+### 7.2 Cómo se craftea (UI en §8)
+
+- Las recetas aparecen **solo cuando se conocen**. Se aprenden al
+  recoger por primera vez cualquiera de los objetos de la columna; las
+  aldeas y el Códice darán otras después.
+- Cada receta muestra ingredientes con **tengo / necesito**, en tinta
+  oscura si alcanza y gris si falta, y su estación. «A mano» siempre se
+  puede; «junto a una fogata» pide una a menos de **4 u**.
+- **Clic** fabrica 1 al instante; **mantener clic** fabrica una más
+  cada 0,25 s mientras alcance. Lo fabricado entra con la regla de
+  §4.2 (si no cabe, cae al suelo junto al jugador).
+- Fabricar es **local**: no pasa por el anfitrión (el inventario es
+  tuyo, §10).
+
+### 7.3 Antorcha
+
+- Va en la **mano izquierda** y **no ocupa la barra para usarse**:
+  **T** (control: **cruceta ↑**) la prende o la guarda si tienes al
+  menos una en el inventario. La mano derecha sigue con lo de la barra.
+- Montado, la mano libre se agarra del cuello del ave (IK) y la
+  antorcha va en la otra: con antorcha, montado no hay herramienta.
+- **Llama procedural**: 3 capas de cartas que miran a la cámara
+  (núcleo amarillo blanco, cuerpo naranja, punta roja) deformadas con
+  ruido que sube; se **inclinan** con `−velocidad + viento` (hasta 60°)
+  y se estiran con la velocidad. 20 chispas vivas como máximo.
+- **Luz local** (§9.2): radio 6 u, color (1,0; 0,62; 0,3), intensidad
+  que titila con dos senos y ruido (±12 %, 6–9 Hz).
+- **Se apaga al bucear** (bocanada de vapor, 12 partículas) y se
+  **vuelve a prender en una fogata** (acercarse a < 2 u con la antorcha
+  guardada y apretar T) o sola al salir del agua si llevas resina
+  (gasta 1). Sin durabilidad.
+- El arco (fase 6) la guardará al tensar; se deja dicho.
+
+### 7.4 Colocar (fogata y lecho)
+
+- Elegir en la barra un colocable entra el **modo colocar**: una vista
+  **fantasma** sigue la mira a 1,5–4 u, apoyada en el terreno y
+  alineada con su normal; **verde** si se puede, **roja** si no (pendiente
+  > 0,45, agua, choca con un árbol, roca o jugador, o a menos de 2 u de
+  otra fogata o lecho).
+- **Rueda** (o **LB/RB** con la cruceta ↓ apretada) gira de a 15°.
+  **Clic** coloca (gasta 1, polvo y fundido de escala 0,3 s), **clic
+  derecho / B** cancela.
+- **Desarmar**: mirar la pieza y **mantener E 1 s** devuelve todos los
+  materiales. Lo puede hacer cualquiera de la sala (todos editan,
+  §9.8 del paraguas).
+- Sin bases en esta fase: fogata y lecho se colocan **en cualquier
+  lado**. Tope de **40 fogatas y 20 lechos por mundo** (memoria y
+  guardado); al pasarse, el aviso lo dice y no deja colocar.
+
+### 7.5 Fogata
+
+- Siempre prendida (sin leña, pregunta 5). Fuego como la antorcha pero
+  más grande (5 capas, 40 chispas), **humo** que sube y se tuerce con
+  el viento (30 partículas grandes, alfa bajo), **brasas** que brillan
+  en la base y piedras en círculo.
+- **Luz local**: radio 10 u, más cálida y titilante.
+- **Descansar**: mantener **E 1 s** junto a ella (< 2 u) sienta al
+  viajero (piernas cruzadas, manos al fuego, procedural). Sentado:
+  recupera vida 3× más rápido y, a los **3 s**, la fogata pasa a ser tu
+  **punto de reaparición** (aviso suave «Reaparecerás aquí»). Cualquier
+  movimiento lo levanta.
+- **Menú de la fogata** (E corto): «Descansar», «Fijar reaparición
+  aquí», «Prender antorcha», «Desarmar». Cocinar e incubar llegan en
+  otras fases.
+- La fogata no es base todavía (§9.5 del paraguas, fase 9). Sus datos
+  ya dejan lugar para el radio de base.
+
+### 7.6 Lecho (cama)
+
+- Un lecho de hojas sobre un marco de madera, bajito, colocable en
+  cualquier lado (sin base, pregunta 1).
+- **E** sobre él: el viajero se acuesta (procedural: se sienta y se
+  recuesta en 0,8 s, brazos al pecho). Acostado, el lecho pasa a ser tu
+  **punto de reaparición** y **pides dormir** (§9.3). E otra vez o
+  moverte te levanta.
+- De día se puede acostar (reaparición), pero no pasa la hora (aviso
+  «Solo se puede dormir de noche»).
+
+## 8. UI
+
+### 8.1 Estilo
+
+Cuaderno de viaje (§21.4 del paraguas): papel crema (0,96; 0,92; 0,82)
+con 92 % de opacidad, tinta marrón oscura (0,24; 0,18; 0,12), bordes
+de línea suave dibujados con un trazo levemente irregular, letra grande
+(16 px mínimo a 1080p, escalada con la resolución). Casillas como
+recuadros de tinta con esquinas redondeadas; la elegida, con un halo
+dorado. Nada de paneles oscuros, neón, sombras grandes ni desenfoques.
+
+### 8.2 Pantallas
+
+- **Jugando**: barra abajo al centro (8 casillas de 52 px a 1080p,
+  cantidad abajo a la derecha de cada una), arco de vida junto a la mira
+  (ya existe), aviso del nodo apuntado y avisos cortos arriba al centro
+  («+3 madera», «Receta nueva: hacha de piedra»), que se apilan (máx 3)
+  y se desvanecen en 2,5 s.
+- **Inventario + crafteo (Tab)**: a la izquierda la cuadrícula 8 × 5
+  (fila de arriba marcada como barra); a la derecha el crafteo: pestañas
+  por grupo (herramientas, luz y fuego, materiales, descanso; las de
+  construcción, comida, monturas y viaje aparecen cuando tengan
+  recetas), lista de recetas y el detalle de la elegida con botón
+  «Fabricar». El mundo sigue dibujándose detrás, y **el juego no se
+  pausa** (es coop): el viajero se queda quieto.
+- **Menú de la fogata** y **del lecho**: un círculo de 2–4 opciones
+  junto a la mira (rueda radial), no una ventana.
+
+### 8.3 Controles
+
+| Acción | Teclado y mouse | Control |
+|---|---|---|
+| Abrir / cerrar inventario | **Tab** (Esc también cierra) | **Select / Back** |
+| Elegir casilla de la barra | **1–8**, rueda (a pie) | **LB / RB** |
+| Usar lo de la mano | Clic izquierdo | **RT** |
+| Recoger / interactuar | **E** (mantener: arrancar, desarmar, descansar) | **X** |
+| Antorcha | **T** | **Cruceta ↑** |
+| Comer lo de la mano | Clic izquierdo | RT |
+| En el inventario: tomar / soltar pila | Clic izquierdo (arrastrar también) | **A** |
+| … partir la pila a la mitad | Clic derecho | **X** |
+| … mover rápido barra ↔ mochila | Mayús + clic | **Y** |
+| … tirar al suelo | Arrastrar fuera / **Q** | **cruceta ↓** |
+| … ordenar | **R** | **stick derecho (clic)** |
+| … ir al crafteo y volver | Mouse | **LT / RT** cambian de panel |
+| … fabricar (mantener: varias) | Clic en «Fabricar» | **A** (mantener) |
+| Cerrar | Tab / Esc | **B** |
+
+Con el control, el foco se mueve por casillas y recetas con el stick
+izquierdo o la cruceta (repetición a 0,18 s), y la casilla con foco se
+resalta igual que con el mouse. Al abrir el inventario se **suelta el
+mouse**; al cerrarlo vuelve a capturarse si estaba capturado.
+
+**Teclas que cambian** (pregunta 3):
+
+- **Tab** hoy alterna la vista del planeta: pasa a **M** (mapa).
+- **T** hoy adelanta una hora (prueba): pasa a **Mayús + T**.
+- **B** hoy cambia de ave (prueba): pasa a **Mayús + B** (la B queda
+  para el menú de construcción de la fase 9).
+- **LB / RB** hoy son palmada y carrera nueva: solo **durante una
+  carrera** hacen eso; fuera de carrera recorren la barra. La carrera
+  nueva pasa a **Back mantenido**.
+- **R** hoy reaparece en el prado (prueba): pasa a **Mayús + R** (con el
+  inventario abierto R ordena).
+
+### 8.4 Íconos
+
+Dibujados **una vez** al iniciar, de forma procedural, en un atlas
+`ui.Image` de 1024 × 1024 (casillas de 64 px): madera (tronco cortado
+con anillos), palo, hoja, fibra (manojo), piedra, pedernal (con
+brillo), resina (gota ámbar), cuerda, baya, hacha, antorcha, fogata,
+lecho. Trazo de tinta + relleno de acuarela plana (2–3 tonos). Se dibujan
+con `drawAtlas` / `drawImageRect` desde ese atlas: ninguna imagen se
+carga de disco.
+
+## 9. Noche, luces locales, dormir y reaparición
+
+### 9.1 La noche
+
+- Un día dura 24 min (`DayCycle`, `lighting.md`). **Noche** = el sol a
+  menos de −3° del horizonte local (≈ 19:30 a 5:30, ~10 min reales).
+  Ya está la luna y la noche legible de `lighting.md`; esta fase no
+  cambia el cielo.
+- Lo nuevo de noche en la fase 3: las **luces locales** (fogatas y
+  antorchas) importan, se puede **dormir**, y el HUD muestra la hora
+  como un pequeño sol / luna sobre la barra solo al abrir el inventario.
+- Más criaturas y las que atacan llegan en las fases 5–6 (§9.6 del
+  paraguas); `camp/domain/night.dart` expone `isNight(up, t)` y
+  `nightFactor` (0..1, con transición de 20 min de juego ≈ 20 s reales)
+  para que lo usen.
+
+### 9.2 Luces locales (fogatas y antorchas)
+
+Hoy el motor solo tiene el sol y la luna. Se agregan **luces
+puntuales** a los materiales que se ven de cerca:
+
+- Hasta **4 luces** a la vez: las de mayor `intensidad / distancia²` a
+  la cámara. Cuando una entra o sale del grupo, su intensidad hace
+  **fundido** de 0,5 s (nada se prende de golpe).
+- Se pasan como un bloque de uniformes (posición + radio, color ×
+  intensidad) al terreno, a la escenografía, a la hierba, al jugador, al
+  ave y a los troncos. Caída `(1 − (d/r)²)²`, solo difusa (sin brillo
+  especular ni sombras: barato y suave).
+- Afectan más de noche: de día su aporte se multiplica por 0,25 (el
+  fuego se ve, pero no ilumina el prado al sol).
+- Coop: las antorchas de los demás también alumbran (su estado viaja en
+  el snapshot, §10).
+
+### 9.3 Dormir
+
+- Solo de noche, acostado en un lecho.
+- **Solo**: apenas te acuestas empieza un fundido a negro suave de 1,5
+  s, la hora avanza hasta las **6:00 locales** de tu lugar, y vuelve la
+  imagen en 2,5 s (≈ 5 s en total, §9.6 del paraguas). El salto de hora
+  se hace con la pantalla negra (el cielo no gira a la vista).
+- **Coop**: cada uno avisa si está acostado. Si **todos** los de la sala
+  lo están, el anfitrión adelanta la hora (a las 6:00 en el lugar del
+  anfitrión) y la manda como hoy (`world_clock_sync`, con un salto
+  marcado como «dormir» para que los invitados lo hagan también con el
+  fundido y no con la corrección lenta). Si falta alguien, a los demás
+  les aparece un aviso suave «Nico quiere dormir (1 de 2)», sin
+  obligar a nadie.
+- Despiertas con la vida llena.
+
+### 9.4 Punto de reaparición
+
+- Es **el último** de: el lecho donde te acostaste, la fogata donde
+  descansaste o la que fijaste con «Fijar reaparición aquí».
+- Si esa fogata o lecho se desarma (o lo desarma un amigo), vuelve al
+  anterior que siga en pie; si no queda ninguno, al prado inicial.
+  Se guarda la lista de los últimos 5.
+- **Sin vida** (§14.1): el blanco que ya existe y **despiertas sentado
+  junto a la fogata** (o acostado en el lecho), a 1,2 u, mirando al
+  fuego, con tu ave al lado. No pierdes nada.
+- **Al abrir el juego**: apareces en tu punto de reaparición del mundo
+  (pregunta 9 del paraguas, ya aprobada).
+- La lógica es Dart puro (`camp/domain/respawn.dart`) y se prueba sola;
+  `world_game.dart` solo cambia `_spawn()` para preguntarle.
+
+## 10. Guardado y coop
+
+### 10.1 Qué es de quién
+
+| Estado | Quién manda | Dónde se guarda |
+|---|---|---|
+| Inventario, recetas conocidas, casilla elegida, antorcha prendida | Tú | Tu PC (archivo del jugador) |
+| Punto de reaparición (por mundo) | Tú | Tu PC, por semilla de mundo |
+| Árboles golpeados, caídos, troncos, tocones, rebrotes, nodos tomados, objetos sueltos, fogatas y lechos | **Anfitrión** | PC del anfitrión, por semilla |
+| Hora del mundo (y el salto de dormir) | Anfitrión | Como hoy |
+| Acostado, antorcha prendida, golpe en curso | Tú | Tu snapshot (para que los demás lo vean) |
+
+### 10.2 Cambios del mundo
+
+`resources/domain/world_changes.dart`: una lista de **cambios sobre la
+semilla**, cada uno con número de orden del anfitrión (`seq`) y hora del
+mundo:
+
+- `golpe(nodo, lado, daño)` → el anfitrión suma; al llegar al tope
+  emite `caida(nodo, dirección)`.
+- `tronco(id, forma, pose)` (al dormirse) · `parte(id, …)` ·
+  `madera(id)` (se deshizo).
+- `tomado(nodo)` (rama, guijarro, mata, bayas, arbusto) — el regreso se
+  calcula con la hora.
+- `toconRoto(nodo)`.
+- `suelto(id, objeto, cantidad, pos, hora)` · `recogido(id, jugador)`.
+- `colocado(id, tipo, pos, giro, autor)` · `desarmado(id)`.
+
+Reglas:
+
+- **Solo el anfitrión escribe** la lista. Los invitados mandan pedidos
+  (`pedir golpe`, `pedir tomar`, `pedir colocar`…) y el anfitrión los
+  valida (el nodo existe, no lo tomó otro, el lugar sirve) y emite el
+  cambio a todos, incluido quien lo pidió. **El primero que llega,
+  gana**; al segundo le llega «ya no está» y su animación termina sin
+  premio (no se pierde nada).
+- Para que no se sienta lento, el invitado **muestra al instante** la
+  animación, las astillas y la muesca; el premio entra al inventario
+  cuando llega la confirmación (~50–150 ms). Si el anfitrión lo
+  rechaza, la muesca local se deshace con fundido.
+- **La caída se simula en cada PC** desde los mismos datos (dirección,
+  semilla, terreno igual), a paso fijo. Al dormirse, el anfitrión manda
+  la pose final y cada PC lleva su tronco hacia ella en 0,5 s si
+  difiere (casi nunca se nota).
+- **Recoger un objeto suelto** pasa por el anfitrión (el imán lo atrae
+  en todas las PCs; entra a quien confirmó).
+- **Al entrar** a la sala, el anfitrión manda la lista entera comprimida
+  (se compacta: un nodo con muchos cambios queda en su último estado;
+  los tomados que ya volvieron se borran). Después, cambio por cambio.
+- Mensajes nuevos de `CoopSession` dentro de `{'t': 'juego'}` con un
+  campo `'k': 'mundo'`, sin tocar el protocolo actual.
+- **Si el anfitrión se va**, cada uno sigue con su copia y la guarda
+  como su propio mundo (como hoy, §15 del paraguas).
+- Ancho de banda: un golpe ≈ 24 bytes; aun con 4 jugadores talando a la
+  vez, < 1 KB/s.
+
+### 10.3 Archivos
+
+En `%APPDATA%\alas_del_reino\` (formato JSON con `version`, escritura
+atómica: archivo temporal y renombrar; se guarda al cambiar algo, como
+mucho cada 5 s, y al cerrar):
+
+- `jugador.json`: inventario, recetas conocidas, casilla elegida.
+  **Se coordina con `progreso.json`** de la sesión de plumas y
+  santuarios (`lib/features/loop/`): propuesta en la pregunta 8.
+- `mundos/<semilla>/cambios.json`: los cambios del mundo (solo los
+  escribe quien es anfitrión o juega solo).
+- `mundos/<semilla>/reaparicion.json`: tus puntos de reaparición en ese
+  mundo.
+
+Tamaño esperado: < 200 KB después de horas de juego (los cambios se
+compactan al guardar).
+
+## 11. Rendimiento
+
+Meta: 60 FPS en GTX 1060 medidos en release (`flutter build windows
+--release`, modo `--medir` de `rendimiento.md`), en dos escenas: (a) de
+día en un bosque talando con 3 árboles cayendo a la vez y 600
+partículas; (b) de noche con 4 fogatas y la antorcha, con el inventario
+abierto.
+
+**CPU** (hilo principal, por cuadro):
+
+| Parte | ms |
+|---|---|
+| Buscar el nodo apuntado (rejilla por parche, ≤ 60 nodos revisados) | 0,05 |
+| Física de troncos (≤ 6 despiertos, cápsulas) | 0,3 |
+| Partículas (≤ 600, un buffer instanciado) | 0,3 |
+| Objetos sueltos (≤ 200, imán solo los cercanos) | 0,05 |
+| Cambios del mundo y presencia de nodos (solo al cambiar `revision`) | 0,05 |
+| HUD jugando / inventario abierto | 0,5 / 1,0 (§21.5 del paraguas) |
+
+**GPU**:
+
+| Parte | ms | Sale de |
+|---|---|---|
+| Fuego, humo, partículas, troncos, objetos sueltos | 0,5 | «Criaturas, zona de pelea, efectos, fuego» (1,0) |
+| Luces locales en los materiales (4 luces, solo difusa) | 0,3 | Margen (1,0 → 0,7) |
+| Ramas, guijarros y matas (instanciados, con la escenografía) | 0,2 | «Hierba y árboles» (2,5) |
+| HUD | ≤ 0,5 | Ya contado en §17 del paraguas |
+
+- Ramas, guijarros y matas: se dibujan a < 60 u con **fundido por
+  dithering** al entrar y salir (nada aparece de golpe), un draw call
+  por tipo.
+- Partículas: un draw call por material; sin luces ni sombras propias.
+- La UI sigue §21.5 del paraguas: `ValueListenable` por pieza,
+  `RepaintBoundary`, sin `BackdropFilter`, listas bajo demanda, íconos
+  de un atlas. Hay una opción oculta (F10) para apagar el HUD y
+  comparar.
+- Si un caso baja de 60, primero se recortan partículas y hojas de la
+  copa, después las luces (de 4 a 2).
+
+## 12. Pruebas
+
+`flutter test` (Dart puro, sin ventana):
+
+- Inventario: apilar, partir, mover, ordenar, mochila llena (cae al
+  suelo), herramientas de a 1, id desconocido se conserva.
+- Recetas: ingredientes, conocer al recoger, fogata cerca o no,
+  fabricar varias, lo que no cabe cae al suelo.
+- Tala: golpes por tamaño, muesca y su promedio de lados, la muesca se
+  cierra a los 60 s, dirección de caída opuesta a la muesca, bisagra
+  que termina en el suelo, cápsula que se duerme, partir en troncos y
+  madera, rebrote a los 2 días y crecimiento, tocón roto no vuelve.
+- Reaparición de nodos por tiempo.
+- Cambios del mundo: el primero gana, compactar, serializar ida y
+  vuelta, invitado que reproduce la lista llega al mismo estado.
+- Dormir: solo y en sala (todos acostados; uno no), salto a las 6:00.
+- Reaparición: último lugar, cae al anterior si se desarma, prado si no
+  queda nada.
+- Física: el tronco a paso fijo da lo mismo a 30, 60 y 144 FPS.
+- UI: un test de widget por pantalla (abre, navega con teclas, fabrica).
+
+`flutter analyze` limpio. Medición en release (§11), preguntando antes
+al dueño si se puede abrir el juego.
+
+## 13. Orden de trabajo (dentro de la fase)
+
+1. Dominio puro: catálogo, inventario, recetas, nodos, cambios del
+   mundo, tala, reaparición, noche, dormir (con tests).
+2. Adaptador mínimo de nodos sobre la escenografía actual + ramas,
+   guijarros y matas.
+3. Barra, inventario y crafteo (UI) con teclado, mouse y control.
+4. Tala con animación, muesca, caída, troncos, partículas.
+5. Fogata, antorcha, lecho, luces locales, colocar.
+6. Dormir, reaparición, guardado.
+7. Coop (cambios del mundo por la sala).
+8. Medición en release y notas.
+
+## 14. Preguntas al dueño (con mi recomendación)
+
+1. **Cama sin base**: el paraguas dice que la cama «se construye en tu
+   base», pero las bases llegan en la fase 9. Propongo un **lecho de
+   hojas** crafteable a mano y colocable donde quieras; en la fase 9
+   se suman camas de base más bonitas. Recomiendo sí.
+2. **Fibra**: de **matas de pasto alto** visibles (nodos propios) en
+   vez de cortar la hierba instanciada de `grass_v2`. No ata esta fase
+   a la hierba y se ve claro qué se puede tomar. Cortar la hierba común
+   queda como efecto para después. Recomiendo matas.
+3. **Teclas** (§8.3): Tab pasa a ser el inventario (la vista del
+   planeta va a M), T la antorcha (la hora de prueba a Mayús+T), las
+   teclas de prueba B y R con Mayús, y LB/RB recorren la barra fuera de
+   las carreras. Recomiendo sí.
+4. **Antorcha con resina** (hay que talar un pino antes de la primera
+   noche) **o sin resina** (1 palo + 2 fibra, más fácil). Recomiendo
+   **sin resina** para la primera; la resina queda para volver a
+   prenderla sola al salir del agua.
+5. **Fogata sin leña**: siempre prendida, sin combustible (chill).
+   Recomiendo sí.
+6. **Recursos que vuelven** (§2): ramas, guijarros, matas, bayas y
+   arbustos en 1 día; árboles rebrotan del tocón en 2–3 días; el tocón
+   roto no vuelve. Recomiendo sí.
+7. **Objetos sueltos compartidos** en coop (los de un árbol los puede
+   tomar cualquiera; el anfitrión decide quién llegó primero) y que
+   duren 10 min como dice el paraguas. Alternativa más chill: que **no
+   desaparezcan nunca** (con el tope de 200 que junta los viejos).
+   Recomiendo **que no desaparezcan** (nadie pierde cosas por ir a
+   buscar más).
+8. **Guardado**: un archivo por sistema (`jugador.json` con
+   inventario y recetas, y por mundo `cambios.json` y
+   `reaparicion.json`), sin mezclar con `progreso.json` de plumas y
+   santuarios, para que dos sistemas no se pisen al escribir. Si la
+   sesión de plumas ya armó un formato común, me sumo a ese.
+   Recomiendo archivos separados.
+9. **Juego sin pausa con el inventario abierto** (es coop): el viajero
+   queda quieto pero el mundo sigue. Recomiendo sí.
+10. **Daño del tronco que cae**: ninguno (te empuja). Recomiendo
+    ninguno (chill).
