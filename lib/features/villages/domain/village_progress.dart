@@ -35,6 +35,10 @@ class VillageProgress {
   final Set<int> legendSeen = {};
   final Set<int> legendDefeated = {};
 
+  /// Arenas (id de la aldea) → último día del mundo en que se le ganó a
+  /// su guardián (`carreras_tierra_agua.md` §6).
+  final Map<String, int> arenaDay = {};
+
   int friendOf(String villager) => friendship[villager] ?? 0;
 
   void addFriend(String villager, int amount) {
@@ -55,6 +59,7 @@ class VillageProgress {
     'entrenadores': trainersBeaten,
     'vistos': legendSeen.toList()..sort(),
     'vencidos': legendDefeated.toList()..sort(),
+    'arenas': arenaDay,
   };
 
   factory VillageProgress.fromJson(Map<String, Object?> j) {
@@ -93,6 +98,7 @@ class VillageProgress {
     p.trainersBeaten.addAll(intMap(j['entrenadores']));
     p.legendSeen.addAll(ints(j['vistos']));
     p.legendDefeated.addAll(ints(j['vencidos']));
+    p.arenaDay.addAll(intMap(j['arenas']));
     return p;
   }
 }

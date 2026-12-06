@@ -56,7 +56,8 @@ class VillagePlanner {
   /// Pendiente máxima bajo una casa.
   static const maxSlope = 0.35;
 
-  static VillageWorld build(PlanetConfig config) => VillagePlanner(config).plan();
+  static VillageWorld build(PlanetConfig config) =>
+      VillagePlanner(config).plan();
 
   double ground(Vector3 d) =>
       sampler.elevation(d.x, d.y, d.z) * sampler.config.maxElevation;
@@ -122,8 +123,16 @@ class VillagePlanner {
       final culture = kind == VillageKind.city
           ? Culture.forCity(seed)
           : Culture.forContinent(plates[cid], seed);
-      villages.add(_layout(villages.length, site.direction, kind, culture, cid,
-          _zoneLevel(site.direction, start)));
+      villages.add(
+        _layout(
+          villages.length,
+          site.direction,
+          kind,
+          culture,
+          cid,
+          _zoneLevel(site.direction, start),
+        ),
+      );
     }
 
     // 4. La liga: 8 maestros en continentes distintos (luego repite).
@@ -143,29 +152,42 @@ class VillagePlanner {
       if (picked.length == 8) break;
       if (!picked.contains(v)) picked.add(v);
     }
-    picked.sort((a, b) => atlas
-        .distance(a.direction, start)
-        .compareTo(atlas.distance(b.direction, start)));
+    picked.sort(
+      (a, b) => atlas
+          .distance(a.direction, start)
+          .compareTo(atlas.distance(b.direction, start)),
+    );
     final elements = [
-      'fire', 'wind', 'water', 'plant', 'earth', 'stone', 'light', 'arrecife',
+      'fire',
+      'wind',
+      'water',
+      'plant',
+      'earth',
+      'stone',
+      'light',
+      'arrecife',
     ]..shuffle(rng);
     final masters = <LeagueMember>[];
     for (var i = 0; i < picked.length; i++) {
       final v = picked[i];
       final level = (8 + 32 * i / math.max(1, picked.length - 1)).round();
-      final hall = v.buildings.indexWhere((b) => b.kind == BuildingKind.masterHall);
+      final hall = v.buildings.indexWhere(
+        (b) => b.kind == BuildingKind.masterHall,
+      );
       final person = _addMaster(v, i, elements[i], level, hall);
       v.masterSlot = i;
-      masters.add(LeagueMember(
-        slot: i,
-        kind: DuelKind.master,
-        name: person.name,
-        villageId: v.id,
-        villagerId: person.id,
-        element: elements[i],
-        level: level,
-        team: person.team,
-      ));
+      masters.add(
+        LeagueMember(
+          slot: i,
+          kind: DuelKind.master,
+          name: person.name,
+          villageId: v.id,
+          villagerId: person.id,
+          element: elements[i],
+          level: level,
+          team: person.team,
+        ),
+      );
     }
     // Las aldeas sin maestro usan su casa grande como vivienda.
     for (final v in candidates) {
@@ -186,8 +208,14 @@ class VillagePlanner {
     final stadium = city.buildings
         .where((b) => b.kind == BuildingKind.stadium)
         .firstOrNull;
-    Villager stand(String id, String name, int k, int level, String element,
-        List<DuelCreature> team) {
+    Villager stand(
+      String id,
+      String name,
+      int k,
+      int level,
+      String element,
+      List<DuelCreature> team,
+    ) {
       final ang = k / 5 * math.pi * 2;
       final cu = (stadium?.u ?? 0) + math.cos(ang) * 1.6;
       final cv = (stadium?.v ?? 0) + math.sin(ang) * 1.6;
@@ -220,22 +248,36 @@ class VillagePlanner {
     for (var i = 0; i < 4; i++) {
       final level = 45 + i * 2;
       final team = _team(rng, 3, level, element: councilElements[i]);
-      final p = stand('liga:consejo:$i', cityNames.name(long: true), i, level,
-          councilElements[i], team);
-      council.add(LeagueMember(
-        slot: i,
-        kind: DuelKind.council,
-        name: p.name,
-        villageId: city.id,
-        villagerId: p.id,
-        element: councilElements[i],
-        level: level,
-        team: team,
-      ));
+      final p = stand(
+        'liga:consejo:$i',
+        cityNames.name(long: true),
+        i,
+        level,
+        councilElements[i],
+        team,
+      );
+      council.add(
+        LeagueMember(
+          slot: i,
+          kind: DuelKind.council,
+          name: p.name,
+          villageId: city.id,
+          villagerId: p.id,
+          element: councilElements[i],
+          level: level,
+          team: team,
+        ),
+      );
     }
     final champTeam = _team(rng, 3, 56);
-    final champ = stand('liga:campeon', cityNames.name(long: true), 4, 56,
-        elements[4], champTeam);
+    final champ = stand(
+      'liga:campeon',
+      cityNames.name(long: true),
+      4,
+      56,
+      elements[4],
+      champTeam,
+    );
     final champion = LeagueMember(
       slot: 0,
       kind: DuelKind.champion,
@@ -281,7 +323,10 @@ class VillagePlanner {
   // Hogares de los legendarios (§9).
 
   List<LegendHome> _legendHomes(
-      List<Village> villages, Village city, Vector3 start) {
+    List<Village> villages,
+    Village city,
+    Vector3 start,
+  ) {
     final plates = atlas.continents.plates;
     final startId = atlas.continents.startId;
     ContinentCharacter charOf(Vector3 d) => atlas.continentAt(d).character;
@@ -291,13 +336,17 @@ class VillagePlanner {
     ];
     double far(Vector3 d) => atlas.distance(d, start);
     final used = <int>{};
-    Site? pick(List<Site> list, {bool Function(Site)? where,
-        bool farthest = false}) {
+    Site? pick(
+      List<Site> list, {
+      bool Function(Site)? where,
+      bool farthest = false,
+    }) {
       Site? best;
       for (final s in list) {
         if (used.contains(s.id) || (where != null && !where(s))) continue;
         if (best == null ||
-            (farthest ? far(s.direction) > far(best.direction)
+            (farthest
+                ? far(s.direction) > far(best.direction)
                 : far(s.direction) < far(best.direction))) {
           best = s;
         }
@@ -323,34 +372,73 @@ class VillagePlanner {
     }
 
     LegendHome home(int n, Vector3 d, {bool melody = false, double lift = 0}) =>
-        LegendHome(n, d.x, d.y, d.z, math.max(ground(d), 0) + lift,
-            teacherVillage: melody ? teacher(d) : null);
+        LegendHome(
+          n,
+          d.x,
+          d.y,
+          d.z,
+          math.max(ground(d), 0) + lift,
+          teacherVillage: melody ? teacher(d) : null,
+        );
     Vector3 orStart(Site? s) => s?.direction ?? start;
 
     final out = <LegendHome>[];
     // 144: santuario del continente de inicio.
-    out.add(home(144, orStart(pick(sanct,
-        where: (s) => atlas.continentAt(s.direction).id == startId) ??
-        pick(sanct))));
+    out.add(
+      home(
+        144,
+        orStart(
+          pick(
+                sanct,
+                where: (s) => atlas.continentAt(s.direction).id == startId,
+              ) ??
+              pick(sanct),
+        ),
+      ),
+    );
     // 145: santuario de montaña.
-    out.add(home(145, orStart(pick(sanct, where: (s) {
-          final c = charOf(s.direction);
-          return c == ContinentCharacter.highlands ||
-              c == ContinentCharacter.fjords;
-        }) ??
-        pick(sanct))));
+    out.add(
+      home(
+        145,
+        orStart(
+          pick(
+                sanct,
+                where: (s) {
+                  final c = charOf(s.direction);
+                  return c == ContinentCharacter.highlands ||
+                      c == ContinentCharacter.fjords;
+                },
+              ) ??
+              pick(sanct),
+        ),
+      ),
+    );
     // 146 y 147: ruinas (mesetas o volcánico; luego otro continente).
-    final r146 = pick(ruins, where: (s) {
-          final c = charOf(s.direction);
-          return c == ContinentCharacter.mesas ||
-              c == ContinentCharacter.volcanic;
-        }) ??
+    final r146 =
+        pick(
+          ruins,
+          where: (s) {
+            final c = charOf(s.direction);
+            return c == ContinentCharacter.mesas ||
+                c == ContinentCharacter.volcanic;
+          },
+        ) ??
         pick(ruins);
     out.add(home(146, orStart(r146), melody: true));
     final c146 = r146 == null ? -1 : atlas.continentAt(r146.direction).id;
-    out.add(home(147, orStart(pick(ruins,
-            where: (s) => atlas.continentAt(s.direction).id != c146) ??
-        pick(ruins)), melody: true));
+    out.add(
+      home(
+        147,
+        orStart(
+          pick(
+                ruins,
+                where: (s) => atlas.continentAt(s.direction).id != c146,
+              ) ??
+              pick(ruins),
+        ),
+        melody: true,
+      ),
+    );
     // 148: un farallón del mar abierto, flotando sobre él.
     Landmark? stack;
     for (final l in atlas.landmarks) {
@@ -358,7 +446,8 @@ class VillagePlanner {
           l.kind != LandmarkKind.flagshipIsland) {
         continue;
       }
-      final open = plates[atlas.continentAt(l.direction).id].character ==
+      final open =
+          plates[atlas.continentAt(l.direction).id].character ==
           ContinentCharacter.openSea;
       if (stack == null ||
           (open &&
@@ -368,11 +457,13 @@ class VillagePlanner {
       }
     }
     final d148 = stack?.direction ?? start;
-    out.add(LegendHome(148, d148.x, d148.y, d148.z,
-        (stack?.topHeight ?? 0) + 12));
+    out.add(
+      LegendHome(148, d148.x, d148.y, d148.z, (stack?.topHeight ?? 0) + 12),
+    );
     // 149: el estadio de la ciudad.
-    final stadium =
-        city.buildings.where((b) => b.kind == BuildingKind.stadium).firstOrNull;
+    final stadium = city.buildings
+        .where((b) => b.kind == BuildingKind.stadium)
+        .firstOrNull;
     final d149 = stadium == null
         ? city.direction
         : city.at(stadium.u, stadium.v, radius);
@@ -399,8 +490,12 @@ class VillagePlanner {
       if (s.implemented) s,
   ];
 
-  List<DuelCreature> _team(math.Random rng, int size, int level,
-      {String? element}) {
+  List<DuelCreature> _team(
+    math.Random rng,
+    int size,
+    int level, {
+    String? element,
+  }) {
     var pool = _implemented;
     if (element == 'arrecife') {
       pool = [
@@ -427,8 +522,14 @@ class VillagePlanner {
   // ---------------------------------------------------------------------
   // Trazado de una aldea (§5).
 
-  Village _layout(int id, Vector3 center, VillageKind kind, CultureId cid,
-      int continentId, int level) {
+  Village _layout(
+    int id,
+    Vector3 center,
+    VillageKind kind,
+    CultureId cid,
+    int continentId,
+    int level,
+  ) {
     final culture = Culture.of(cid);
     final rng = math.Random(seed * 7919 + id * 104729 + 1);
     final names = NameGen(culture, seed * 31 + id * 977);
@@ -448,8 +549,14 @@ class VillagePlanner {
         });
 
     /// Intenta poner un edificio en el anillo [ring]; null si no cabe.
-    Building? place(BuildingKind bk, double ring, double w, double d,
-        double ht, {int color = 0}) {
+    Building? place(
+      BuildingKind bk,
+      double ring,
+      double w,
+      double d,
+      double ht, {
+      int color = 0,
+    }) {
       for (var t = 0; t < 14; t++) {
         final ang = rng.nextDouble() * math.pi * 2;
         final r = ring + (rng.nextDouble() - 0.5) * 0.8;
@@ -461,8 +568,13 @@ class VillagePlanner {
         final cy = math.cos(yaw), sy = math.sin(yaw);
         var lo = double.infinity, hi = -double.infinity;
         var ok = true;
-        for (final (a, b) in const [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0),
-            (-1.0, 1.0), (0.0, 0.0)]) {
+        for (final (a, b) in const [
+          (-1.0, -1.0),
+          (1.0, -1.0),
+          (1.0, 1.0),
+          (-1.0, 1.0),
+          (0.0, 0.0),
+        ]) {
           final lu = a * d / 2, lv = b * w / 2;
           final pu = u + lu * cy - lv * sy, pv = v + lu * sy + lv * cy;
           final p = at(pu, pv);
@@ -504,14 +616,26 @@ class VillagePlanner {
       (BuildingKind.market, culture.cloth[0]),
       (BuildingKind.sage, culture.trim),
     ]) {
-      final b = place(bk, ring0, size(0.7, 0.9), size(0.6, 0.8), size(0.5, 0.6),
-          color: color);
+      final b = place(
+        bk,
+        ring0,
+        size(0.7, 0.9),
+        size(0.6, 0.8),
+        size(0.5, 0.6),
+        color: color,
+      );
       if (b != null) buildings.add(b);
     }
     if (!city) {
       // Reserva para el maestro (si a la aldea le toca uno, §4).
-      final b = place(BuildingKind.masterHall, ring0 + 1.6, 1.3, 1.1, 0.8,
-          color: culture.cloth[1]);
+      final b = place(
+        BuildingKind.masterHall,
+        ring0 + 1.6,
+        1.3,
+        1.1,
+        0.8,
+        color: culture.cloth[1],
+      );
       if (b != null) buildings.add(b);
     }
     final want = city ? 26 + rng.nextInt(9) : 8 + rng.nextInt(7);
@@ -521,8 +645,13 @@ class VillagePlanner {
     var ri = 0;
     var misses = 0;
     while (buildings.length < want && misses < 60) {
-      final b = place(BuildingKind.house, rings[ri % rings.length],
-          size(0.6, 1.1), size(0.55, 0.9), size(0.45, 0.7));
+      final b = place(
+        BuildingKind.house,
+        rings[ri % rings.length],
+        size(0.6, 1.1),
+        size(0.55, 0.9),
+        size(0.45, 0.7),
+      );
       ri++;
       if (b == null) {
         misses++;
@@ -546,7 +675,8 @@ class VillagePlanner {
 
     Float32List leg(Vector3 a, Vector3 b) {
       final len = math.sqrt(
-          (b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y));
+        (b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y),
+      );
       final n = math.max(1, (len / 0.5).ceil());
       final out = Float32List((n + 1) * 3);
       for (var i = 0; i <= n; i++) {
@@ -592,8 +722,7 @@ class VillagePlanner {
       } else if (role == VillagerRole.sage) {
         own = buildings.where((b) => b.kind == BuildingKind.sage).firstOrNull;
       }
-      final homeB = own ??
-          (houses.isEmpty ? null : houses[i % houses.length]);
+      final homeB = own ?? (houses.isEmpty ? null : houses[i % houses.length]);
       final home = homeB == null ? freeSpot(2, 4) : door(homeB);
       final work = switch (role) {
         VillagerRole.trainer => freeSpot(reach + 0.6, reach + 4),
@@ -609,23 +738,27 @@ class VillagePlanner {
           VillagerRole.neighbor => 1,
           _ => 1 + rng.nextInt(2),
         },
-        role == VillagerRole.trainer ? math.max(3, (level * 0.9).round()) : level,
+        role == VillagerRole.trainer
+            ? math.max(3, (level * 0.9).round())
+            : level,
       );
-      people.add(Villager(
-        id: pid,
-        name: names.name(),
-        role: role,
-        temper: Temper.values[rng.nextInt(Temper.values.length)],
-        home: home,
-        work: work,
-        plaza: plaza,
-        legs: [leg(home, work), leg(work, plaza), leg(plaza, home)],
-        team: team,
-        level: level,
-        shift: (rng.nextDouble() - 0.5) * 0.8,
-        tint: culture.cloth[rng.nextInt(culture.cloth.length)],
-        quest: _quest(rng, pid, role, culture, continentId, center),
-      ));
+      people.add(
+        Villager(
+          id: pid,
+          name: names.name(),
+          role: role,
+          temper: Temper.values[rng.nextInt(Temper.values.length)],
+          home: home,
+          work: work,
+          plaza: plaza,
+          legs: [leg(home, work), leg(work, plaza), leg(plaza, home)],
+          team: team,
+          level: level,
+          shift: (rng.nextDouble() - 0.5) * 0.8,
+          tint: culture.cloth[rng.nextInt(culture.cloth.length)],
+          quest: _quest(rng, pid, role, culture, continentId, center),
+        ),
+      );
     }
 
     return Village(
@@ -646,7 +779,13 @@ class VillagePlanner {
   }
 
   /// Pone al maestro en la aldea [v] (en su casa grande, o en la plaza).
-  Villager _addMaster(Village v, int slot, String element, int level, int hall) {
+  Villager _addMaster(
+    Village v,
+    int slot,
+    String element,
+    int level,
+    int hall,
+  ) {
     final rng = math.Random(seed * 409 + slot * 31 + v.id);
     final culture = Culture.of(v.culture);
     final names = NameGen(culture, seed * 53 + slot);
@@ -730,8 +869,14 @@ class VillagePlanner {
 
   static const _bring = ['madera', 'piedra', 'fibra', 'baya', 'hoja', 'resina'];
 
-  QuestDef? _quest(math.Random rng, String pid, VillagerRole role,
-      Culture culture, int continentId, Vector3 center) {
+  QuestDef? _quest(
+    math.Random rng,
+    String pid,
+    VillagerRole role,
+    Culture culture,
+    int continentId,
+    Vector3 center,
+  ) {
     if (role != VillagerRole.neighbor && role != VillagerRole.sage) return null;
     if (rng.nextDouble() > 0.6) return null;
     final reward = culture.trades[rng.nextInt(culture.trades.length)];
@@ -785,8 +930,14 @@ class VillagePlanner {
     final d = to - from;
     final ang = math.atan2(d.dot(east), d.dot(north));
     const names = [
-      'al norte', 'al noreste', 'al este', 'al sureste',
-      'al sur', 'al suroeste', 'al oeste', 'al noroeste',
+      'al norte',
+      'al noreste',
+      'al este',
+      'al sureste',
+      'al sur',
+      'al suroeste',
+      'al oeste',
+      'al noroeste',
     ];
     final k = ((ang / (math.pi / 4)).round() % 8 + 8) % 8;
     return names[k];

@@ -25,8 +25,12 @@ class Routine {
 
   /// Escribe en [out] la pose de [p] a la hora local [hour] (0–24), con
   /// [secondsPerHour] segundos de juego por hora.
-  static void pose(Villager p, double hour, double secondsPerHour,
-      VillagerPose out) {
+  static void pose(
+    Villager p,
+    double hour,
+    double secondsPerHour,
+    VillagerPose out,
+  ) {
     final hh = ((hour - p.shift) % 24 + 24) % 24;
     final int leg;
     final double since;

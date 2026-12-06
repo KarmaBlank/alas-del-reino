@@ -37,6 +37,7 @@ Cada sistema se describe aquí **antes** de programarse (ver `CLAUDE.md`).
 | [combate.md](combate.md) | Fases 6 y 7: zona de pelea (tierra, aire, agua), regla «Por fases» de Ecos con Pulso, quiebre y reacciones, esquiva, arco y espada (en la mesa de la fase 9), duelos de la fase 11, nocturnas que atacan y coop de criaturas y peleas (el anfitrión manda) | Aprobado (implementado; falta probarlo jugando y medirlo) |
 | [aldeas_y_liga.md](aldeas_y_liga.md) | Fase 11: aldeas por cultura, ciudad de la liga, aldeanos con rutina, trueque, enseñanzas y encargos, entrenadores, liga de 8 maestros con consejo y campeón, 8 legendarios con hogar y condición, enganche de duelos con el combate | Aprobado (2026-12-06; implementado, duelos conectados al combate) |
 | [construccion.md](construccion.md) | Fase 9: bases que crecen (hasta 5), modo construcción con cámara libre, piezas instanciadas de madera y piedra, deshacer de la sala, cofres, viaje rápido con cristales, establo con compañeras que ayudan, equipo del ave y plantas de Ecos en macetas | Aprobado (2026-12-06; implementado, falta probarlo jugando y medirlo) |
+| [carreras_tierra_agua.md](carreras_tierra_agua.md) | Fase 12: carreras terrestres y acuáticas con compañeras montadas (circuitos sobre el terreno desde las pistas del atlas), cristales de habilidad por montura, altar de carreras y arenas de duelos junto a las aldeas | Aprobado (2026-12-06; dominio implementado, presentación en curso) |
 
 ## Presupuesto de rendimiento (60 FPS = 16,6 ms por cuadro)
 

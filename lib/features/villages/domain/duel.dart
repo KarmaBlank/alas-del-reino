@@ -1,7 +1,16 @@
 import 'package:vector_math/vector_math.dart';
 
 /// Quién pelea del otro lado (`aldeas_y_liga.md` §8).
-enum DuelKind { trainer, master, council, champion, guardian }
+enum DuelKind {
+  trainer,
+  master,
+  council,
+  champion,
+  guardian,
+
+  /// El guardián de la arena de una aldea (`carreras_tierra_agua.md` §6).
+  arena,
+}
 
 /// Una criatura del equipo rival: número del Códice, nivel y semilla del
 /// individuo (para su cuerpo y sus colores).

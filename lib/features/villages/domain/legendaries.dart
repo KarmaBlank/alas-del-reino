@@ -13,7 +13,14 @@ class Moon {
 }
 
 /// Qué hace falta para que aparezca (§9).
-enum LegendCondition { fullMoon, melody, cloudyNight, leagueWon, companion, codex }
+enum LegendCondition {
+  fullMoon,
+  melody,
+  cloudyNight,
+  leagueWon,
+  companion,
+  codex,
+}
 
 /// Lo que mira una condición. Lo arma el controlador cada segundo.
 class LegendContext {
@@ -80,14 +87,21 @@ class Legend {
     LegendCondition.leagueWon => 'Solo baja ante quien ganó la liga.',
     LegendCondition.companion =>
       'Se acerca de día a quien anda con una de los suyos.',
-    LegendCondition.codex => 'Busca a quien se vinculó con $bondedNeeded especies.',
+    LegendCondition.codex =>
+      'Busca a quien se vinculó con $bondedNeeded especies.',
   };
 }
 
 /// Dónde vive cada uno (lo coloca `VillagePlanner`).
 class LegendHome {
-  const LegendHome(this.number, this.x, this.y, this.z, this.height,
-      {this.teacherVillage});
+  const LegendHome(
+    this.number,
+    this.x,
+    this.y,
+    this.z,
+    this.height, {
+    this.teacherVillage,
+  });
   final int number;
   final double x, y, z, height;
 

@@ -13,7 +13,8 @@ class TradeOffer {
   final String get;
   final int getCount;
 
-  String get label => '${Items.of(give).name} ×$giveCount → '
+  String get label =>
+      '${Items.of(give).name} ×$giveCount → '
       '${Items.of(get).name} ×$getCount';
 }
 
@@ -34,8 +35,13 @@ class VillageRules {
     final c = Culture.of(v.culture);
     return [
       for (var i = 0; i < c.trades.length; i++)
-        TradeOffer('${trader.id}:t$i', c.trades[i].$1, c.trades[i].$2,
-            c.trades[i].$3, c.trades[i].$4),
+        TradeOffer(
+          '${trader.id}:t$i',
+          c.trades[i].$1,
+          c.trades[i].$2,
+          c.trades[i].$3,
+          c.trades[i].$4,
+        ),
     ];
   }
 
@@ -52,7 +58,11 @@ class VillageRules {
 
   /// Por qué no se puede (o null si se puede).
   static String? tradeBlocked(
-      TradeOffer o, VillageProgress p, Inventory inv, int day) {
+    TradeOffer o,
+    VillageProgress p,
+    Inventory inv,
+    int day,
+  ) {
     if (usesLeft(o, p, day) <= 0) return 'Ya no le queda por hoy';
     if (inv.count(o.give) < o.giveCount) {
       return 'Te faltan ${o.giveCount - inv.count(o.give)} '
@@ -63,8 +73,13 @@ class VillageRules {
   }
 
   /// Hace el trueque; true si se hizo.
-  static bool trade(TradeOffer o, Villager trader, VillageProgress p,
-      Inventory inv, int day) {
+  static bool trade(
+    TradeOffer o,
+    Villager trader,
+    VillageProgress p,
+    Inventory inv,
+    int day,
+  ) {
     if (tradeBlocked(o, p, inv, day) != null) return false;
     inv.remove(o.give, o.giveCount);
     inv.add(o.get, o.getCount);
@@ -76,8 +91,13 @@ class VillageRules {
 
   /// Charla: una línea según el carácter, la hora y la amistad. La
   /// primera del día sube la amistad.
-  static String talk(Villager who, Village v, VillageProgress p, int day,
-      double hour) {
+  static String talk(
+    Villager who,
+    Village v,
+    VillageProgress p,
+    int day,
+    double hour,
+  ) {
     if (p.talkedDay[who.id] != day) {
       p.talkedDay[who.id] = day;
       p.addFriend(who.id, talkGain);
@@ -157,8 +177,12 @@ class VillageRules {
   /// Entrega el encargo si se cumple. [companion]: (especie, familia) de
   /// la compañera que está afuera y cerca, o null. Devuelve el texto de
   /// la recompensa, o null si todavía no.
-  static String? turnIn(Villager who, VillageProgress p, Inventory inv,
-      (int, String)? companion) {
+  static String? turnIn(
+    Villager who,
+    VillageProgress p,
+    Inventory inv,
+    (int, String)? companion,
+  ) {
     final q = who.quest;
     if (q == null || p.quests[q.id] != QuestStatus.accepted) return null;
     if (q.isShow) {

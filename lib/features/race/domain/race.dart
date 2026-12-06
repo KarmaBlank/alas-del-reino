@@ -22,6 +22,10 @@ class RaceRing {
 class RaceCourse {
   RaceCourse._(this.rings, this.start, this.forward);
 
+  /// Un circuito ya armado (las carreras de tierra y agua,
+  /// `carreras_tierra_agua.md` §2).
+  RaceCourse.custom(this.rings, this.start, this.forward);
+
   final List<RaceRing> rings;
 
   /// Centro de la línea de salida (en el aire) y hacia dónde se sale.
