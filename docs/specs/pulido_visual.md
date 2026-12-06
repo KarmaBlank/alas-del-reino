@@ -96,6 +96,9 @@ como una **acuarela pintada** sin perder la profundidad:
   y un granulado de pigmento que se junta en las zonas oscuras. Se fija
   a la pantalla con poca fuerza (como Ōkami u *Okami-den*) o al mundo
   en las superficies grandes. Hay que probar las dos.
+  Quedó fijo a la pantalla, con `WcNoise2`: un ruido 2D de 4 hashes en
+  lugar del 3D de 8 (2026-12-06). El pasto lo paga en cada capa de
+  briznas.
 - **Color que sangra**: la sombra no solo es fría. Toma un poco del color
   de al lado (el lavado húmedo), con un desenfoque de color corto en la
   zona de sombra.

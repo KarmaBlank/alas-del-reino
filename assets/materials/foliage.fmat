@@ -87,6 +87,20 @@ fragment {
     p += dot(p, p.zyx + 31.32);
     return fract((p.x + p.y) * p.z);
   }
+  // Ruido 2D barato para el papel y el grano de la acuarela (fijos a la
+  // pantalla): 4 hashes en vez de los 8 del 3D (el pasto lo paga en cada
+  // capa de briznas).
+  highp float WcNoise2(highp vec2 p) {
+    highp vec2 i = floor(p);
+    highp vec2 f = p - i;
+    f = f * f * (3.0 - 2.0 * f);
+    float a = CloudHash(vec3(i, 0.0));
+    float b = CloudHash(vec3(i + vec2(1.0, 0.0), 0.0));
+    float c = CloudHash(vec3(i + vec2(0.0, 1.0), 0.0));
+    float d = CloudHash(vec3(i + vec2(1.0, 1.0), 0.0));
+    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+  }
+
 
   highp float CloudNoise(highp vec3 p) {
     highp vec3 i = floor(p);
@@ -239,9 +253,9 @@ fragment {
     float edge = smoothstep(0.08, 0.5, fwidth(lit)) * material_params.cel;
     color *= mix(vec3(1.0), vec3(0.6, 0.58, 0.72), edge * wc.y);
     highp vec2 fc = gl_FragCoord.xy;
-    float paper = CloudNoise(vec3(fc / 2.5, 0.5)) * 0.6 +
-        CloudNoise(vec3(fc / 37.0, 7.5)) * 0.4;
-    float grain = smoothstep(0.55, 0.85, CloudNoise(vec3(fc / 1.6, 3.5)));
+    float paper = WcNoise2(fc / 2.5 + vec2(6.85)) * 0.6 +
+        WcNoise2(fc / 37.0 + vec2(102.75)) * 0.4;
+    float grain = smoothstep(0.55, 0.85, WcNoise2(fc / 1.6 + vec2(47.95)));
     color *= 1.0 - wc.z * (0.1 * (paper - 0.5) + 0.12 * grain * (1.0 - lit));
     // Mismo brillo, más color: la sombra de acuarela es un lavado claro.
     // (La primera versión también oscurecía y las sombras de las nubes
