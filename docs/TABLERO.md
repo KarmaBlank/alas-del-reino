@@ -20,9 +20,9 @@ principal: cada vez que una sesión termina algo, se actualiza aquí.
 | Fase | Qué es | Spec | Sesión | Estado |
 |---|---|---|---|---|
 | Loop coop | Plumas de luz, nivel de vuelo con impulso y estela, santuarios con faroles | `coop_loop.md` §2, §4, §5 | principal | Listo para probar |
-| 2 | Árboles, arbustos y piedras nuevos | `scenery_v2.md` | Fase 2 | Aprobado, programando |
-| 3 | Recursos, talar, crafteo, fogata, noche y reaparición | `recursos.md` | Fase 3 | Aprobado, programando |
-| 4 | Continentes y puntos de interés | `worldgen.md` §10–§20 | Fase 4 | Aprobado, programando |
+| 2 | Árboles, arbustos y piedras nuevos | `scenery_v2.md` | Fase 2 | Lista para probar (4b0c664) |
+| 3 | Recursos, talar, crafteo, fogata, noche y reaparición | `recursos.md` | Fase 3 | Lista para probar (803f782, 57deff3) |
+| 4 | Continentes y puntos de interés | `worldgen.md` §10–§20 | Fase 4 | Lista para probar (16cfc63, 2bb624b) |
 | 5 | Criaturas procedurales (estilo Rain World), Códice y doma | `criaturas.md` | Fase 5 | Lista para probar (797f85a) |
 
 ## Listo para que el dueño pruebe
@@ -33,6 +33,15 @@ principal: cada vez que una sesión termina algo, se actualiza aquí.
   Abierta para el dueño el 2026-12-05.
 - **Loop coop** (4065a3f, 6fb5f72): plumas, nivel de vuelo, santuarios y
   carreras en los santuarios. Abierto para el dueño el 2026-12-05.
+
+- **Fase 2, escenografía** (4b0c664): árboles, arbustos y piedras v2 con
+  impostores y fundido.
+- **Fase 3, recursos** (803f782, 57deff3): inventario, barra, crafteo,
+  tala conectada a los árboles v2, troncos, fogata, lecho, antorcha,
+  noche, dormir y reaparecer.
+- **Fase 4, mundo** (16cfc63, 2bb624b): continentes, puntos de interés,
+  lagos de montaña y carreras desde las pistas.
+- Falta medir los 60 FPS con todo junto.
 
 ## Después (tabla de `loop_criaturas.md` §19)
 
