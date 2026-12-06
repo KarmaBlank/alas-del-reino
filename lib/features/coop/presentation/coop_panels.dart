@@ -1,16 +1,14 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/ui/ui_components.dart';
+import '../../../core/ui/ui_tokens.dart';
 import 'coop_controller.dart';
 
 /// Pantalla de inicio sobre el mundo (`coop.md` §7): jugar solo, crear
 /// sala o unirse con un código.
 class CoopStartPanel extends StatefulWidget {
-  const CoopStartPanel({
-    super.key,
-    required this.coop,
-    required this.onClose,
-  });
+  const CoopStartPanel({super.key, required this.coop, required this.onClose});
 
   final CoopController coop;
 
@@ -22,8 +20,9 @@ class CoopStartPanel extends StatefulWidget {
 }
 
 class _CoopStartPanelState extends State<CoopStartPanel> {
-  late final TextEditingController _name =
-      TextEditingController(text: widget.coop.name);
+  late final TextEditingController _name = TextEditingController(
+    text: widget.coop.name,
+  );
   final TextEditingController _code = TextEditingController();
 
   @override
@@ -41,122 +40,149 @@ class _CoopStartPanelState extends State<CoopStartPanel> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final online = CoopController.online;
     return ValueListenableBuilder<CoopView>(
       valueListenable: widget.coop.view,
       builder: (context, v, _) {
         final busy = v.busy != null;
+        // Panel modal de papel (`ui.md` R10) con el tema de papel para
+        // los campos y botones.
+        final k = UiScale.of(context);
         return Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 380),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: Colors.black.withValues(alpha: 0.55),
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(20),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text('Worldloom',
-                        textAlign: TextAlign.center,
-                        style: theme.textTheme.headlineSmall
-                            ?.copyWith(color: Colors.white)),
-                    const SizedBox(height: 16),
-                    TextField(
-                      controller: _name,
-                      enabled: !busy,
-                      maxLength: 20,
-                      decoration: const InputDecoration(
-                        labelText: 'Tu nombre',
-                        counterText: '',
+          child: UiEnter(
+            child: UiPaperTheme(
+              child: Builder(
+                builder: (context) {
+                  final theme = Theme.of(context);
+                  return Container(
+                    constraints: BoxConstraints(maxWidth: 420 * k),
+                    decoration: BoxDecoration(
+                      color: UiColors.paperSolid,
+                      borderRadius: BorderRadius.circular(UiRadius.lg * k),
+                      border: Border.all(
+                        color: UiColors.inkSoft,
+                        width: 1.6 * k,
                       ),
-                      onSubmitted: (t) => widget.coop.name = t,
+                      boxShadow: UiShadows.card(k),
                     ),
-                    const SizedBox(height: 16),
-                    FilledButton(
-                      onPressed: busy
-                          ? null
-                          : () {
-                              widget.coop.name = _name.text;
-                              widget.onClose();
-                            },
-                      child: const Text('Jugar solo'),
-                    ),
-                    const SizedBox(height: 8),
-                    FilledButton.tonal(
-                      onPressed:
-                          busy ? null : () => _run(widget.coop.createRoom),
-                      child: const Text('Crear sala'),
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        if (online)
-                          Expanded(
-                            child: TextField(
-                              controller: _code,
-                              enabled: !busy,
-                              textCapitalization:
-                                  TextCapitalization.characters,
-                              decoration: const InputDecoration(
-                                labelText: 'Código de la sala',
-                              ),
-                              onSubmitted: (_) => _run(
-                                  () => widget.coop.joinRoom(_code.text)),
-                            ),
+                    child: Padding(
+                      padding: EdgeInsets.all(UiSpace.xl * k),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            'Worldloom',
+                            textAlign: TextAlign.center,
+                            style: UiText.title(k).copyWith(fontSize: 34 * k),
                           ),
-                        if (online) const SizedBox(width: 8),
-                        Expanded(
-                          flex: online ? 0 : 1,
-                          child: OutlinedButton(
+                          const SizedBox(height: 16),
+                          TextField(
+                            controller: _name,
+                            enabled: !busy,
+                            maxLength: 20,
+                            decoration: const InputDecoration(
+                              labelText: 'Tu nombre',
+                              counterText: '',
+                            ),
+                            onSubmitted: (t) => widget.coop.name = t,
+                          ),
+                          const SizedBox(height: 16),
+                          FilledButton(
                             onPressed: busy
                                 ? null
-                                : () => _run(
-                                    () => widget.coop.joinRoom(_code.text)),
-                            child: Text(online
-                                ? 'Unirse'
-                                : 'Unirse a la sala local'),
+                                : () {
+                                    widget.coop.name = _name.text;
+                                    widget.onClose();
+                                  },
+                            child: const Text('Jugar solo'),
                           ),
-                        ),
-                      ],
-                    ),
-                    if (!online) ...[
-                      const SizedBox(height: 8),
-                      Text(
-                        'Sala local: para probar con dos copias del juego '
-                        'en esta PC (el coop por internet se activa con el '
-                        'proyecto de Firebase).',
-                        style: theme.textTheme.bodySmall
-                            ?.copyWith(color: Colors.white60),
+                          const SizedBox(height: 8),
+                          FilledButton.tonal(
+                            onPressed: busy
+                                ? null
+                                : () => _run(widget.coop.createRoom),
+                            child: const Text('Crear sala'),
+                          ),
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
+                              if (online)
+                                Expanded(
+                                  child: TextField(
+                                    controller: _code,
+                                    enabled: !busy,
+                                    textCapitalization:
+                                        TextCapitalization.characters,
+                                    decoration: const InputDecoration(
+                                      labelText: 'Código de la sala',
+                                    ),
+                                    onSubmitted: (_) => _run(
+                                      () => widget.coop.joinRoom(_code.text),
+                                    ),
+                                  ),
+                                ),
+                              if (online) const SizedBox(width: 8),
+                              Expanded(
+                                flex: online ? 0 : 1,
+                                child: OutlinedButton(
+                                  onPressed: busy
+                                      ? null
+                                      : () => _run(
+                                          () =>
+                                              widget.coop.joinRoom(_code.text),
+                                        ),
+                                  child: Text(
+                                    online
+                                        ? 'Unirse'
+                                        : 'Unirse a la sala local',
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          if (!online) ...[
+                            const SizedBox(height: 8),
+                            Text(
+                              'Sala local: para probar con dos copias del juego '
+                              'en esta PC (el coop por internet se activa con el '
+                              'proyecto de Firebase).',
+                              style: theme.textTheme.bodySmall,
+                            ),
+                          ],
+                          if (v.busy != null) ...[
+                            const SizedBox(height: 12),
+                            Row(
+                              children: [
+                                const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    v.busy!,
+                                    style: theme.textTheme.bodySmall,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                          if (v.notice != null) ...[
+                            const SizedBox(height: 12),
+                            Text(
+                              v.notice!,
+                              style: UiText.detail(k, color: UiColors.ember),
+                            ),
+                          ],
+                        ],
                       ),
-                    ],
-                    if (v.busy != null) ...[
-                      const SizedBox(height: 12),
-                      Row(children: [
-                        const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2)),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(v.busy!,
-                              style: theme.textTheme.bodySmall
-                                  ?.copyWith(color: Colors.white70)),
-                        ),
-                      ]),
-                    ],
-                    if (v.notice != null) ...[
-                      const SizedBox(height: 12),
-                      Text(v.notice!,
-                          style: theme.textTheme.bodySmall
-                              ?.copyWith(color: const Color(0xFFFFB38A))),
-                    ],
-                  ],
-                ),
+                    ),
+                  );
+                },
               ),
             ),
           ),
@@ -180,18 +206,16 @@ class CoopRoomPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final small = Theme.of(context).textTheme.bodySmall;
+    final k = UiScale.of(context);
+    final small = UiText.detail(k);
+    // Tarjeta de papel en la columna de arriba a la derecha (zona C).
     return ValueListenableBuilder<CoopView>(
       valueListenable: coop.view,
       builder: (context, v, _) {
         final code = v.code;
-        return DecoratedBox(
-          decoration: BoxDecoration(
-            color: Colors.black.withValues(alpha: 0.35),
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(12),
+        return UiPaperTheme(
+          child: UiCard(
+            padding: EdgeInsets.all(UiSpace.md * k),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
@@ -203,46 +227,47 @@ class CoopRoomPanel extends StatelessWidget {
                       ),
                       if (v.notice != null)
                         SizedBox(
-                          width: 260,
-                          child: Text(v.notice!,
-                              style: small?.copyWith(
-                                  color: const Color(0xFFFFB38A))),
+                          width: 260 * k,
+                          child: Text(
+                            v.notice!,
+                            style: UiText.detail(k, color: UiColors.ember),
+                          ),
                         ),
                     ]
                   : [
-                      Row(mainAxisSize: MainAxisSize.min, children: [
-                        Text('Sala ',
-                            style: small?.copyWith(color: Colors.white70)),
-                        SelectableText(code,
-                            style: Theme.of(context)
-                                .textTheme
-                                .titleMedium
-                                ?.copyWith(
-                                    color: Colors.white, letterSpacing: 3)),
-                        const SizedBox(width: 6),
-                        IconButton(
-                          tooltip: 'Copiar código',
-                          icon: const Icon(Icons.copy, size: 16),
-                          onPressed: () =>
-                              Clipboard.setData(ClipboardData(text: code)),
-                        ),
-                      ]),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text('Sala ', style: small),
+                          SelectableText(
+                            code,
+                            style: UiText.subtitle(k)
+                                .copyWith(letterSpacing: 3),
+                          ),
+                          const SizedBox(width: 6),
+                          IconButton(
+                            tooltip: 'Copiar código',
+                            icon: const Icon(Icons.copy, size: 16),
+                            onPressed: () =>
+                                Clipboard.setData(ClipboardData(text: code)),
+                          ),
+                        ],
+                      ),
                       Text(
                         '${v.isHost ? 'Eres el anfitrión' : 'Invitado'}'
                         '${v.ping == null ? '' : ' · ping ${v.ping} ms'}',
-                        style: small?.copyWith(color: Colors.white60),
+                        style: small,
                       ),
-                      const SizedBox(height: 6),
+                      SizedBox(height: UiSpace.xs * k),
                       if (v.players.isEmpty)
-                        Text('Esperando a los demás…',
-                            style: small?.copyWith(color: Colors.white60)),
+                        Text('Esperando a los demás…', style: small),
                       for (final p in v.players)
                         Text(
                           '${p.name}'
                           '${v.isHost && p.ping != null ? ' · ${p.ping} ms' : ''}',
-                          style: small?.copyWith(color: Colors.white),
+                          style: UiText.body(k),
                         ),
-                      const SizedBox(height: 6),
+                      SizedBox(height: UiSpace.xs * k),
                       TextButton(
                         onPressed: coop.leave,
                         child: const Text('Salir de la sala'),
