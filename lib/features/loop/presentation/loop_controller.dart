@@ -6,6 +6,7 @@ import 'package:flutter_scene/scene.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
 import '../../coop/presentation/coop_controller.dart';
+import '../../planet/domain/world_atlas.dart';
 import '../../race/presentation/race_controller.dart';
 import '../../world/presentation/world_game.dart';
 import '../data/progress_store.dart';
@@ -27,8 +28,10 @@ class LoopController {
     // Las carreras salen de los santuarios despiertos (`coop_loop.md` §3.1).
     race
       ?..startPoint = _raceStart
-      ..onNoStart = () => _say('Las carreras salen de los santuarios',
-          detail: 'Despierta uno (sus 3 faroles) y vuelve a él con C');
+      ..onNoStart = () => _say(
+          'Las carreras salen de los santuarios y de las pistas',
+          detail: 'Despierta un santuario (sus 3 faroles) o busca una pista '
+              'en un llano, y vuelve con C');
     // Las carreras ya escuchan los eventos de la sala: se encadena.
     final previous = coop.onGame;
     coop.onGame = (from, data) {
@@ -461,6 +464,27 @@ class LoopController {
         at: s.position + up * 14,
         forward: a * math.cos(angle) + b * math.sin(angle),
       );
+    }
+    // Las pistas del atlas (`worldgen.md` §14): siempre abiertas, con una
+    // salida fija por pista.
+    final atlas = game.config?.atlas;
+    if (atlas != null) {
+      final tracks = atlas.sitesNear(pos, raceReach + 150,
+          kinds: const {SiteKind.track});
+      for (final t in tracks) {
+        final ground = atlas.radius + math.max(t.height, 0.0);
+        final at = t.direction * ground;
+        if (at.distanceTo(pos) > raceReach + t.radius) continue;
+        final up = t.direction;
+        final ref = up.x.abs() < 0.9 ? vm.Vector3(1, 0, 0) : vm.Vector3(0, 0, 1);
+        final a = up.cross(ref)..normalize();
+        final b = up.cross(a)..normalize();
+        final angle = ((t.id * 0.6180339887) % 1.0) * 2 * math.pi;
+        return (
+          at: at + up * 14,
+          forward: a * math.cos(angle) + b * math.sin(angle),
+        );
+      }
     }
     return null;
   }

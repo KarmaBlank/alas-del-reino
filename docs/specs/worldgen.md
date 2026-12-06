@@ -144,7 +144,8 @@ suaves (±9 u, ~380 u), lomas (±3,2 u; hasta ±7,2 en terreno abrupto,
 
 # Parte 2: Continentes y puntos de interés (fase 4) — Borrador
 
-Estado: **Aprobado** (2026-12-05), implementado. Viene de
+Estado: **Aprobado** (2026-12-05, «con las recomendaciones» de §20),
+implementado. Viene de
 `loop_criaturas.md` §8 y §19 (fase 4). La parte 1 (§1–§9) sigue igual y
 aprobada: esto va **encima** de ella.
 
@@ -263,6 +264,11 @@ Dos clases:
 - **Distancia mínima** entre mayores: 600 u (900 u entre dos del mismo
   tipo). Se resuelve en orden de celda (determinista), descartando el que
   llega después.
+- **Plumas y santuarios** (`lib/features/loop/`) siguen saliendo de la
+  semilla con sus ids de siempre; como preguntan por
+  `FlightWorld.surfaceRadius`, quedan sobre el suelo con los puntos de
+  interés (un santuario puede quedar en la punta de una aguja, que es su
+  lugar más alto). Los arcos no cuentan como suelo.
 - **Monolito de reserva**: toda celda con tierra tiene además un
   candidato de aguja chica (+28–45 u), para la garantía de vista.
 - **Garantía de vista**: después de colocar, se revisan 2000 puntos de
@@ -364,6 +370,11 @@ class WorldAtlas {
     (para la sesión de plumas y santuarios y para la fase 5).
   - `track`, `arena`, `giantTree`: llanos largos, hoyas y valles
     húmedos (fases 2, 11 y 12).
+  - **Pistas ya jugables**: `LoopController._raceStart` (`coop_loop.md`
+    §3.1) también larga la carrera desde una pista a ≤ 120 u (más su
+    radio), con una salida fija por pista. Todavía no tienen marca
+    visible: se encuentran por el aviso al pulsar C en un llano (decisión
+    simple para esta fase; la marca llega con la fase 12).
 - **Nadie pinta encima de un mayor sin pedirlo**: un sitio guarda el
   `landmarkId` si está pegado a uno; la feature que lo use decide.
 - **Estado**: el atlas es función pura de la semilla y de
@@ -428,7 +439,7 @@ dueño revise el reparto **sin abrir el juego**.
 
 ## 19. Fuera de esta fase
 
-Aldeas, ciudades y ruinas dibujadas (`mundo_vivo.md`), nombres de
+Marcas visibles de las pistas, aldeas, ciudades y ruinas dibujadas (`mundo_vivo.md`), nombres de
 verdad, criaturas propias de cada continente (fase 5), ríos que bajan
 de los lagos de montaña, árbol gigante (fase 2), humo de volcanes,
 cuevas luminosas (con los voxels), arrecifes bajo el agua.
