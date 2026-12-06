@@ -1,0 +1,10 @@
+{
+  "CloudsRaymarchFragment": {
+    "type": "fragment",
+    "file": "shaders/clouds_raymarch.frag"
+  },
+  "CloudsCompositeFragment": {
+    "type": "fragment",
+    "file": "shaders/clouds_composite.frag"
+  }
+}

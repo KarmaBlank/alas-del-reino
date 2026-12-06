@@ -165,6 +165,21 @@ class WorldGame {
   GrassTilesRenderer? _grassTiles;
   final ValueNotifier<bool> grassV2 = ValueNotifier(true);
   void toggleGrass() => grassV2.value = !grassV2.value;
+
+  /// F9 (`clouds.md` §8.1): nubes a media resolución o las de siempre, en
+  /// el mismo cuadro, para compararlas. Null hasta que se usa la tecla.
+  final ValueNotifier<String?> cloudsLabel = ValueNotifier(null);
+  void toggleCloudResolution() {
+    final clouds = _clouds;
+    if (clouds == null) return;
+    if (!clouds.hasHalfResolution) {
+      cloudsLabel.value = 'nubes completas (sin pase ½)';
+      return;
+    }
+    clouds.halfResolution = !clouds.halfResolution;
+    cloudsLabel.value =
+        clouds.halfResolution ? 'nubes ½ resolución' : 'nubes completas';
+  }
   SceneryRenderer? _scenery;
 
   /// Materiales de otros sistemas con la luz de la escenografía (las
@@ -420,7 +435,6 @@ class WorldGame {
       _terrain?.root,
       _ocean?.root,
       _thermals?.root,
-      _clouds?.root,
       if (_grassV1InScene) _grass?.root,
       _grassTiles?.root,
       _scenery?.root,
@@ -428,6 +442,7 @@ class WorldGame {
     ]) {
       if (old != null) scene.remove(old);
     }
+    _clouds?.removeFrom(scene);
 
     _grassV1InScene = false;
     final firstLoad = _config == null;
@@ -496,9 +511,9 @@ class WorldGame {
       ..add(terrain.root)
       ..add(_ocean!.root)
       ..add(thermals.root)
-      ..add(_clouds!.root)
       ..add(_grassTiles!.root)
       ..add(_scenery!.root);
+    _clouds!.addTo(scene);
     if (_landmarks != null) scene.add(_landmarks!.root);
     await _warmUp();
     // Para aislar costos al medir (`rendimiento.md` §3): WL_SIN=arboles,
@@ -507,7 +522,7 @@ class WorldGame {
     if (off.contains('arboles')) _scenery!.root.visible = false;
     if (off.contains('puntos')) _landmarks?.root.visible = false;
     if (off.contains('pasto')) _grassTiles!.root.visible = false;
-    if (off.contains('nubes')) _clouds!.root.visible = false;
+    if (off.contains('nubes')) _clouds!.visible = false;
     if (off.contains('mar')) _ocean!.root.visible = false;
     _loadStep('shaders');
   }

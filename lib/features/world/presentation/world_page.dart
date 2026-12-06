@@ -460,6 +460,10 @@ class _WorldPageState extends State<WorldPage> {
       _camp.select(digit);
       return KeyEventResult.handled;
     }
+    if (key == LogicalKeyboardKey.f9) {
+      _game.toggleCloudResolution();
+      return KeyEventResult.handled;
+    }
     if (key == LogicalKeyboardKey.f10) {
       _camp.toggleHud();
       return KeyEventResult.handled;
@@ -836,7 +840,7 @@ class _WorldPageState extends State<WorldPage> {
                 ),
               ),
             ),
-            Positioned(right: 16, top: 16, child: _FpsBadge(fps: _game.fps, worst: _game.worstFrameMs)),
+            Positioned(right: 16, top: 16, child: _FpsBadge(fps: _game.fps, worst: _game.worstFrameMs, clouds: _game.cloudsLabel)),
             // Carrera en el centro: neblina, cuenta y podio.
             Positioned.fill(
               child: IgnorePointer(child: RaceHudView(hud: _race.hud)),
@@ -1067,17 +1071,20 @@ class _WorldPageState extends State<WorldPage> {
 /// Contador de cuadros por segundo: verde si va a 55+, ámbar si baja, rojo
 /// si va mal. Sirve para vigilar que todo vaya a 60.
 class _FpsBadge extends StatelessWidget {
-  const _FpsBadge({required this.fps, required this.worst});
+  const _FpsBadge(
+      {required this.fps, required this.worst, required this.clouds});
   final ValueListenable<double> fps;
   final ValueListenable<double> worst;
+  final ValueListenable<String?> clouds;
 
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([fps, worst]),
+      listenable: Listenable.merge([fps, worst, clouds]),
       builder: (context, _) {
         final v = fps.value;
         final w = worst.value;
+        final c = clouds.value;
         final color = v >= 55
             ? const Color(0xFF8BE38B)
             : v >= 40
@@ -1092,7 +1099,8 @@ class _FpsBadge extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             child: Text(
               // El peor cuadro: más de ~25 ms se siente como tirón.
-              '${v.round()} FPS · peor ${w.round()} ms',
+              '${v.round()} FPS · peor ${w.round()} ms'
+              '${c == null ? '' : ' · $c'}',
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
                 color: color,
                 fontFeatures: const [FontFeature.tabularFigures()],

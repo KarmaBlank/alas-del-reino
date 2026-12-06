@@ -11,5 +11,15 @@ void main(List<String> args) async {
     // loadFmatMaterial (and hot-reloadable). A no-op when there are none.
     await buildMaterials(buildInput: input, buildOutput: output);
 // flutter_scene:init:end
+    // Shaders propios de pantalla: las nubes a media resolución
+    // (`docs/specs/clouds.md` §3, `CloudPass`).
+    await buildTargetShaderBundleJson(
+      buildInput: input,
+      buildOutput: output,
+      manifestFileName: 'shaders/clouds.shaderbundle.json',
+      // El mismo dialecto que los shaders del motor (GLSL ES 3.00): si no,
+      // OpenGL no enlaza el fragmento con su vértice de pantalla completa.
+      glesLanguageVersion: 300,
+    );
   });
 }

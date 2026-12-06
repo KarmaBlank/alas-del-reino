@@ -356,19 +356,19 @@ fragment {
           float haze = smoothstep(150.0, material_params.far_fade, t);
           d *= (1.0 - haze) * (1.0 - haze);
           float hf = clamp((h - bottom) / (top - bottom), 0.0, 1.0);
-          // Sombra propia: cuánta nube hay entre este punto y el sol (dos
-          // miradas cortas con la forma completa y una larga con la
-          // cobertura). Es lo que da volumen a las bolitas.
-          highp vec3 s1 = p + sun * 3.0;
-          highp vec3 s2 = p + sun * 8.0;
+          // Sombra propia: cuánta nube hay entre este punto y el sol (una
+          // mirada corta con la forma y una larga con la cobertura). Es lo
+          // que da volumen a las bolitas. Antes eran dos miradas con la
+          // forma (a 3 y 8 u); una a 5 u con el mismo peso total se ve
+          // casi igual y cuesta un tercio menos (`clouds.md` §6).
+          highp vec3 s2 = p + sun * 5.0;
           highp vec3 s3 = p + sun * 30.0;
-          float d1 = LightDensity(s1, cover);
           float d2 = LightDensity(s2, cover);
           float t3 = LayerT(length(s3) - material_params.shell.z);
           float c3 = cover * smoothstep(cover + 0.12, cover - 0.08, t3);
           // Fuerte a propósito: cada bolita le hace sombra a la de atrás y
           // se notan los contornos; por los huecos entra el sol.
-          float optical = (d1 * 3.0 + d2 * 5.0) * 0.6 + c3 * 1.2;
+          float optical = d2 * 4.8 + c3 * 1.2;
           // La luz que rebota dentro de la nube: lo de adentro no queda
           // negro (como en las nubes de verdad, brillan por dentro).
           float sun_t = max(exp(-optical), 0.42 * exp(-optical * 0.2));
@@ -390,9 +390,15 @@ fragment {
               (0.5 + 0.5 * powder) * phase * 3.1;
           float a = 1.0 - exp(-d * step * 0.35);
           lit = mix(lit, material_params.sky_bottom * 1.25, haze * 0.85);
+          // Corte temprano: casi opaca, lo que falta se pinta con esta misma
+          // luz y se termina (lo de atrás ya no se vería).
+          if (transmit * (1.0 - a) < 0.06) {
+            color += transmit * lit;
+            transmit = 0.0;
+            break;
+          }
           color += transmit * a * lit;
           transmit *= 1.0 - a;
-          if (transmit < 0.03) break;
         }
         last_step = step;
         t += step;

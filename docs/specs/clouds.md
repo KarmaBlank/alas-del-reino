@@ -171,6 +171,54 @@ Ghibli / Breath of the Wild / Europa.
     orilla del domo es más blanda y el reflejo se apaga a 400–1200 u.
 - **Rendimiento medido**: 60 FPS en release con nubes a la vista.
 
+### 8.1 Nubes baratas (2026-12-06, el dueño aprobó; manda sobre lo de arriba)
+
+Medido en la RTX 5070 en Media, las nubes eran 1–3,5 ms de 2–5 ms de
+GPU: una GTX 1060 no llegaba a 60 (`docs/perf/2026-12-06-gpu-por-sistema.md`).
+El dueño pidió los trucos de los juegos grandes (su referencia: las nubes
+de Zelda TotK, que se ven muy bien sin costar mucho): **lo bonito está en
+el color** (sol dorado, sombra azul, borde plateado) y eso no se toca;
+lo que se abarata es el cálculo del volumen.
+
+1. **Sombra propia con una mirada**: una a 5 u con la forma (antes dos,
+   a 3 y 8 u) más la larga de cobertura a 30 u, con el mismo peso total.
+2. **Corte temprano**: cuando a la nube le falta menos del 6 % para ser
+   opaca, lo que falta se pinta con la luz de ese paso y el rayo termina.
+3. **Media resolución** (`CloudPass`, `shaders/clouds_raymarch.frag` y
+   `clouds_composite.frag`): el mismo rayo corre en un pase de pantalla
+   sobre una textura de la mitad de ancho y alto (la cuarta parte de
+   los píxeles), después de la escena. Se pega encima con un reescalado
+   **bilateral**: cada píxel pesa los 4 texeles de nube más cercanos
+   según cuánto se parece su profundidad, así el borde de una montaña
+   delante de una nube queda nítido.
+   - El material `clouds.fmat` queda de **respaldo** (si el pase no
+     carga, se dibuja como antes). Densidad y luz deben ser iguales en
+     los dos y en `CloudField`.
+   - Pendiente si hace falta: repartir el rayo entre cuadros (como
+     Horizon Zero Dawn: 1 de cada 16 píxeles por cuadro, el resto
+     reusado del anterior).
+   - Los shaders del pase se compilan en GLSL ES **3.00**
+     (`glesLanguageVersion: 300` en `hook/build.dart`), el mismo dialecto
+     que el vértice de pantalla del motor: con el de por omisión (1.00)
+     OpenGL no enlaza el programa y el dibujo falla. Si el pase falla
+     igual, se apaga solo, vuelve la esfera y deja el error en
+     `nubes_error.txt` (las nubes nunca tumban el juego).
+   - **F9** alterna media resolución / completas para comparar.
+4. **Medido** (RTX 5070, Media, ms de GPU media por cuadro; reportes
+   `docs/perf/2026-12-06-media-nubes-paso1.md` y `-paso2.md`):
+
+   | Escenario | v0.2.2 | Pasos 1–2 | + media resolución |
+   |---|---|---|---|
+   | día, subida a nubes | 5,38 | 4,36 | 3,08 |
+   | noche, subida a nubes | 3,44 | 2,84 | 1,55 |
+   | día, vuelo bajo | 2,94 | 3,15 | 2,37 |
+   | noche, vuelo bajo | 2,16 | 2,38 | 1,60 |
+
+   El pase cuesta 0,07–0,11 ms de CPU por cuadro. Defectos que vio el
+   dueño: granulado en el borde (el ruido que reparte los pasos del rayo,
+   a 2×2 píxeles) y un «slime» que se mueve dentro al acercarse. Siguiente
+   paso: §8.2 (Borrador).
+
 ## 9. Hilos de viento (implementado 2026-12-03)
 
 Rayitas blancas finas y curvas que pasan cerca del viajero a favor del
