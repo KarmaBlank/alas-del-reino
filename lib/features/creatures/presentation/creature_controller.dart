@@ -227,6 +227,37 @@ class CreatureController {
         : (g.waterHeight < 1 ? Terrain.shallowWater : Terrain.deepWater);
   }
 
+  /// Da comida a la salvaje más cercana (§6.1): en la mano a < 2 u o
+  /// lanzada a < 8 u. Para que el inventario de la fase 3 la llame al usar
+  /// una baya, una fruta o un pez. Devuelve si alguna la comió.
+  bool offerFood(Food food) {
+    final me = game.localState.rider.position;
+    _Live? best;
+    var bd = 8.0;
+    for (final l in _live.values) {
+      if (l.leaving) continue;
+      final d = l.body.center.distanceTo(me);
+      if (d < bd) {
+        bd = d;
+        best = l;
+      }
+    }
+    if (best == null) return false;
+    final s = best.genome.species;
+    final gain = TrustRules.feed(best.trust, food, s.favorite,
+        calmWindow: best.brain.state == BrainState.calm);
+    if (gain <= 0) return false;
+    best.brain.state = BrainState.graze;
+    best.body
+      ..gesture = BodyGesture.eat
+      ..lookTarget = me;
+    final fav = food == s.favorite;
+    if (codex.markKnown(s.number, sawEating: fav) || fav) _saveNow();
+    _say(fav ? '¡A ${s.name} le encanta!' : '${s.name} lo come',
+        detail: 'Confianza ${best.trust.value.round()}');
+    return true;
+  }
+
   /// X: silbido, la compañera viene corriendo (§7.2).
   void whistle() {
     final c = _companion;

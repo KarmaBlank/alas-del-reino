@@ -791,6 +791,8 @@ Diferencias con lo escrito arriba (decididas al implementar):
 Falta:
 - Estamina y hambre de las monturas de tierra y agua (las trae la fase
   1; hoy las criaturas montadas no se cansan).
-- Dar comida (§6.1): necesita el inventario de la fase 3.
+- Dar comida (§6.1): la regla y `CreatureController.offerFood(Food)`
+  están; falta que el inventario de la fase 3 la llame al usar una baya,
+  fruta o pez cerca de una criatura.
 - Dibujo de cada entrada del Códice (§8.2) y la rueda de compañeras.
 - Medición en release con `--medir criaturas` (§12.3).
