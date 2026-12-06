@@ -15,15 +15,19 @@ principal: cada vez que una sesión termina algo, se actualiza aquí.
 - El dueño prueba cuando algo está listo y manda sus notas a la sesión
   principal. Ella las reparte.
 
-## En curso
+## En curso (desde 2026-12-06)
 
 | Fase | Qué es | Spec | Sesión | Estado |
 |---|---|---|---|---|
-| Loop coop | Plumas de luz, nivel de vuelo con impulso y estela, santuarios con faroles | `coop_loop.md` §2, §4, §5 | principal | Listo para probar |
-| 2 | Árboles, arbustos y piedras nuevos | `scenery_v2.md` | Fase 2 | Lista para probar (4b0c664) |
-| 3 | Recursos, talar, crafteo, fogata, noche y reaparición | `recursos.md` | Fase 3 | Lista para probar (803f782, 57deff3) |
-| 4 | Continentes y puntos de interés | `worldgen.md` §10–§20 | Fase 4 | Lista para probar (16cfc63, 2bb624b) |
-| 5 | Criaturas procedurales (estilo Rain World), Códice y doma | `criaturas.md` | Fase 5 | Lista para probar (797f85a) |
+| 6–7 | Combate por fases en zona, arco y espada, nocturnas, y su coop | `combate.md` | Fase 5 (criaturas) | Escribiendo spec y programando |
+| 8 | Caza, pesca, buceo y cocina | `pesca_y_cocina.md` | Fase 3 (recursos) | Escribiendo spec y programando |
+| 9 | Bases, construcción, establo, viaje rápido | `construccion.md` | Fase 2 (escenografía) | Escribiendo spec y programando |
+| 11 | Aldeas, entrenadores, liga y legendarios | `aldeas_y_liga.md` | Fase 4 (mundo) | Escribiendo spec y programando |
+| — | GPU de la acuarela y las nubes en Alta | `pulido_visual.md`, `clouds.md` | principal | Optimizando |
+| — | Medir en Media con la PC libre | — | principal | Esperando que el dueño avise |
+
+Ya hechas y probadas por el dueño: fases 2, 3, 4 y 5, plumas, santuarios y
+carreras en santuarios (ver abajo).
 
 ## Urgente: 60 FPS (2026-12-05)
 
