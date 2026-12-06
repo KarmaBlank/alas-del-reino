@@ -186,6 +186,10 @@ class VillageController {
 
   void _changed() => _dirty = true;
 
+  /// Otro sistema cambió el progreso (las arenas,
+  /// `carreras_tierra_agua.md` §6): se guarda con lo demás.
+  void markChanged() => _changed();
+
   void _clearScene() {
     for (final n in _villageNodes.values) {
       if (n != null) _root.remove(n);

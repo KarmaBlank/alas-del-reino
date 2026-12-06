@@ -744,12 +744,18 @@ class BuildingController {
       case PieceUse.nest:
         return creatures.incubatorPrompt('nido:${p.id}');
       case PieceUse.altar:
-        return 'Altar de carreras (llega con las carreras nuevas)';
+        return onAltar == null
+            ? 'Altar de carreras'
+            : 'E  Altar de carreras: abrir pistas y correr';
       case PieceUse.lantern:
       case PieceUse.none:
         return null;
     }
   }
+
+  /// El altar de carreras (`carreras_tierra_agua.md` §5): abre las pistas
+  /// cercanas y larga una carrera. Lo engancha la página.
+  void Function(vm.Vector3 at)? onAltar;
 
   String? get _handItem => inventory.slots[camp.selected.value]?.id;
 
@@ -820,6 +826,12 @@ class BuildingController {
         if (b == null) return false;
         return creatures.incubateAt(
             'nido:${p.id}', b.frame.toWorld(p.x, p.z, p.h) + b.up * 0.15);
+      case PieceUse.altar:
+        final b = _state.bases[p.base];
+        final open = onAltar;
+        if (b == null || open == null) return false;
+        open(b.frame.toWorld(p.x, p.z, p.h));
+        return true;
       default:
         return false;
     }

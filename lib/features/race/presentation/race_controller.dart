@@ -10,7 +10,11 @@ import '../../mount/domain/bird.dart';
 import '../../mount/domain/bird_genome.dart';
 import '../../mount/presentation/bird_model.dart';
 import '../../world/presentation/world_game.dart';
+import '../../scenery/data/mesh_arrays.dart';
+import '../data/gate_meshes.dart';
 import '../domain/race.dart';
+import '../domain/skill_crystals.dart';
+import '../domain/terrain_course.dart';
 
 /// Lo que la pantalla muestra de la carrera.
 typedef RaceHud = ({
@@ -75,6 +79,21 @@ class RaceController {
   /// Se pidió una carrera lejos de un santuario despierto.
   void Function()? onNoStart;
 
+  // ── Fase 12 (`carreras_tierra_agua.md`) ──
+  /// El suelo para armar los circuitos de tierra y agua.
+  CourseGround? ground;
+
+  /// El cristal de la montura con que se larga (§4).
+  RaceEffects Function()? effects;
+
+  /// Terminaste: tipo, pista (o null) y tiempo (s).
+  void Function(RaceKind kind, String? track, double time)? onFinish;
+
+  RaceKind _kind = RaceKind.air;
+  String? _track;
+  RaceEffects _fx = RaceEffects.none;
+  RaceKind get kind => _kind;
+
   /// Material de la burbuja del escudo (`shield.fmat`).
   PreprocessedMaterial? _shieldMat;
 
@@ -113,7 +132,14 @@ class RaceController {
 
   // ── Revancha y fantasma ──
   /// La última largada: la revancha la repite tal cual (mismo circuito).
-  ({vm.Vector3 at, vm.Vector3 forward, bool powers})? _last;
+  ({
+    vm.Vector3 at,
+    vm.Vector3 forward,
+    bool powers,
+    RaceKind kind,
+    String? track,
+  })?
+  _last;
 
   /// Solo: la mejor vuelta en este circuito y la que se graba ahora.
   RaceGhost? _best;
@@ -197,6 +223,9 @@ class RaceController {
 
   bool get active => _course != null;
 
+  /// Ya llegamos (o se cortó): en el podio.
+  bool get finishedRace => _over;
+
   /// Cuánto se espera entre la orden y la largada (s).
   static const lead = 5.0;
 
@@ -254,16 +283,44 @@ class RaceController {
     _start(clean: clean, rematch: rematch, from: from);
   }
 
+  /// Fase 12: larga una carrera de tierra o agua (§3, §5) desde [at] con
+  /// rumbo [forward]; [track] es la clave de la pista (null: el altar).
+  void startCourse({
+    required vm.Vector3 at,
+    required vm.Vector3 forward,
+    required RaceKind kind,
+    String? track,
+  }) {
+    if (active && !_over) return;
+    final from = (at: at, forward: forward);
+    final s = coop.session;
+    if (s != null && !s.isHost) {
+      s.sendGame({
+        'k': 'pide',
+        'limpia': false,
+        'revancha': false,
+        'tipo': kind.index,
+        'pista': ?track,
+        ..._wire(from),
+      });
+      return;
+    }
+    _start(clean: false, rematch: false, from: from, kind: kind, track: track);
+  }
+
   void _start({
     required bool clean,
     required bool rematch,
     ({vm.Vector3 at, vm.Vector3 forward})? from,
+    RaceKind kind = RaceKind.air,
+    String? track,
   }) {
     final last = _last;
     late final vm.Vector3 at, forward;
     late final bool powers;
     if (rematch && last != null) {
       (at, forward, powers) = (last.at, last.forward, last.powers);
+      (kind, track) = (last.kind, last.track);
     } else if (from != null) {
       // El circuito del santuario: siempre el mismo para todos.
       (at, forward, powers) = (from.at, from.forward, !clean);
@@ -276,29 +333,49 @@ class RaceController {
       'fr': [forward.x, forward.y, forward.z],
       'en': lead,
       'poderes': powers,
+      'tipo': kind.index,
+      'pista': ?track,
     });
-    _begin(at, forward, lead, powers: powers);
+    _begin(at, forward, lead, powers: powers, kind: kind, track: track);
   }
 
   void _begin(vm.Vector3 at, vm.Vector3 forward, double delay,
-      {bool powers = true}) {
+      {bool powers = true, RaceKind kind = RaceKind.air, String? track}) {
+    // Tierra y agua: el circuito sobre el terreno (§2). Si no cabe, no se
+    // larga (la pista no aparece si no cabe, así que es raro).
+    final g = ground;
+    final RaceCourse? course = kind == RaceKind.air
+        ? RaceCourse.around(
+            position: at,
+            forward: forward,
+            groundRadius: game.groundRadius,
+            cloudRadius: game.raceCloudRadius,
+          )
+        : (g == null
+              ? null
+              : TerrainCourse.build(
+                  at: at, forward: forward, kind: kind, ground: g));
+    if (course == null) return;
     _clear();
+    _kind = kind;
+    _track = track;
     // Otro circuito: la mejor vuelta guardada ya no sirve.
     final last = _last;
     final same = last != null &&
         last.at.distanceTo(at) < 0.01 &&
         last.forward.distanceTo(forward) < 1e-4 &&
-        last.powers == powers;
+        last.powers == powers &&
+        last.kind == kind;
     if (!same) _best = null;
-    _last = (at: at.clone(), forward: forward.clone(), powers: powers);
+    _last = (
+      at: at.clone(),
+      forward: forward.clone(),
+      powers: powers,
+      kind: kind,
+      track: track,
+    );
     _recording = coop.session == null ? RaceGhost() : null;
     if (coop.session == null && _best != null) _showGhost();
-    final course = RaceCourse.around(
-      position: at,
-      forward: forward,
-      groundRadius: game.groundRadius,
-      cloudRadius: game.raceCloudRadius,
-    );
     _course = course;
     _progress = RaceProgress(course);
     _startAt = _now + delay;
@@ -315,7 +392,8 @@ class RaceController {
       }
     }
     for (final ring in course.rings) {
-      final bright = _ringNode(ring, _bright), faint = _ringNode(ring, _faint);
+      final bright = _ringNode(ring, _bright),
+          faint = kind == RaceKind.air ? _ringNode(ring, _faint) : _gateNode(ring);
       bright.visible = false;
       _fadeIn(faint);
       _rings.add((bright, faint));
@@ -332,10 +410,20 @@ class RaceController {
       _fadeIn(node);
       _featherNodes.add(node);
     }
+    // El cristal de la montura (§4).
+    _fx = effects?.call() ?? RaceEffects.none;
+    _held = _fx.startPower;
+    if (_fx.startShield) {
+      _shield = true;
+      _showShield();
+    }
     _place();
   }
 
   void _place() {
+    // En tierra y agua no hay teletransporte (§3): cada uno sale de donde
+    // está.
+    if (_kind != RaceKind.air) return;
     final course = _course!;
     game.placeForRace(course.slot(coop.session?.localId ?? 0), course.forward);
   }
@@ -349,10 +437,13 @@ class RaceController {
         final finished = _over;
         if (s != null && s.isHost && (!active || finished)) {
           final pos = _vec(d['pos']), fr = _vec(d['fr']);
+          final track = d['pista'];
           _start(
               clean: d['limpia'] == true,
               rematch: d['revancha'] == true && _last != null,
-              from: pos == null || fr == null ? null : (at: pos, forward: fr));
+              from: pos == null || fr == null ? null : (at: pos, forward: fr),
+              kind: RaceKind.of(d['tipo']),
+              track: track is String ? track : null);
         }
       case 'carrera':
         final pos = _vec(d['pos']), fr = _vec(d['fr']);
@@ -360,8 +451,11 @@ class RaceController {
         if (pos == null || fr == null || en is! num) return;
         // La largada llega con medio ping de atraso.
         final late = (s?.pingTo(from) ?? 0) / 2000;
+        final track = d['pista'];
         _begin(pos, fr, en.toDouble() - late,
-            powers: d['poderes'] != false);
+            powers: d['poderes'] != false,
+            kind: RaceKind.of(d['tipo']),
+            track: track is String ? track : null);
       case 'aro':
         final o = _others[from];
         final n = d['n'];
@@ -418,7 +512,12 @@ class RaceController {
       final ring = progress.advance(_prev ?? pos, pos, t);
       if (ring != null) {
         final place = _place_();
-        game.addSpeed(RaceRules.boostFor(place: place, racers: _racers));
+        game.addSpeed(
+            RaceRules.boostFor(place: place, racers: _racers) * _fx.ringBoost);
+        if (_fx.tailwindEvery case final n? when (ring + 1) % n == 0) {
+          game.addSpeed(RacePowers.tailwindBoost);
+          _say('¡Viento a favor del cristal!');
+        }
         coop.session?.sendGame({'k': 'aro', 'n': ring});
         if (progress.finished) {
           _finishedAt = now;
@@ -434,6 +533,7 @@ class RaceController {
           }
           _recording = null;
           coop.session?.sendGame({'k': 'meta', 't': progress.finishTime});
+          onFinish?.call(_kind, _track, progress.finishTime!);
         }
       }
       // Rebufo detrás de otro corredor.
@@ -443,7 +543,11 @@ class RaceController {
           for (final p in s.players.values)
             if (p.hasState) p.view.active.position,
         ];
-        final accel = RaceRules.draft(pos, body.forward, others);
+        // Cristal de estela: los demás cuentan como más cerca.
+        final range = _fx.draftRange;
+        final accel = RaceRules.draft(pos, body.forward, [
+          for (final o in others) pos + (o - pos) / range,
+        ]);
         if (accel > 0) game.addSpeed(accel * dt);
       }
       _prev = pos;
@@ -909,14 +1013,14 @@ class RaceController {
     final speed = game.localState.active.speed;
     switch (kind) {
       case 'rafaga' || 'aletazo':
-        _push.setFrom(dir * RacePowers.pushSpeed);
+        _push.setFrom(dir * RacePowers.pushSpeed * _fx.hitTime);
       case 'remolino':
         game
           ..turnBy((_random.nextBool() ? 1 : -1) * RacePowers.whirlTurn)
-          ..addSpeed(-speed * RacePowers.slowdown / 2);
+          ..addSpeed(-speed * RacePowers.slowdown / 2 * _fx.hitTime);
       default:
-        game.addSpeed(-speed * RacePowers.slowdown);
-        _fogUntil = _now + RacePowers.fogSeconds;
+        game.addSpeed(-speed * RacePowers.slowdown * _fx.hitTime);
+        _fogUntil = _now + RacePowers.fogSeconds * _fx.hitTime;
     }
     _say('¡$title de $from!');
   }
@@ -1054,7 +1158,7 @@ class RaceController {
         ),
       (
         at: ring.center + ring.center.normalized() * (RaceRing.radius + 1),
-        name: last ? 'Meta' : 'Aro $n',
+        name: last ? 'Meta' : (_kind == RaceKind.air ? 'Aro $n' : 'Puerta $n'),
         far: 0.0,
       ),
     ];
@@ -1106,6 +1210,42 @@ class RaceController {
       // sentido del aro. Con el eje Z, el aro dibujado quedaba a 90° del
       // que cuenta y casi nunca contaba (lo reportó el dueño).
       ..rotation = vm.Quaternion.fromTwoVectors(vm.Vector3(0, 1, 0), ring.normal);
+    game.scene.add(node);
+    return node;
+  }
+
+  // ── Puertas de tierra y agua (§1) ──
+  static final _gateMat = PhysicallyBasedMaterial()
+    ..baseColorFactor = vm.Vector4(1, 1, 1, 1)
+    ..vertexColorWeight = 1
+    ..emissiveFactor = vm.Vector4(0.05, 0.045, 0.04, 1)
+    ..roughnessFactor = 0.9;
+  static MeshGeometry? _archGeo, _buoyGeo;
+
+  static MeshGeometry _geo(MeshArrays m) =>
+      MeshGeometry.fromMeshData(MeshData.build(
+        positions: m.positions,
+        normals: m.normals,
+        colors: m.colors,
+        texCoords: m.uvs,
+        indices: m.indices,
+      ));
+
+  /// Arco de piedra o par de boyas, de pie en el suelo (o el agua) bajo
+  /// la puerta y de cara a donde va el circuito.
+  Node _gateNode(RaceRing ring) {
+    final land = _kind == RaceKind.land;
+    final geo = land
+        ? (_archGeo ??= _geo(GateMeshes.arch()))
+        : (_buoyGeo ??= _geo(GateMeshes.buoys()));
+    final up = ring.center.normalized();
+    final z = (ring.normal - up * ring.normal.dot(up))..normalize();
+    final x = up.cross(z)..normalize();
+    final lift =
+        land ? TerrainCourse.landGateHeight : TerrainCourse.waterGateHeight;
+    final node = Node(name: 'race-gate', mesh: Mesh(geo, _gateMat))
+      ..position = ring.center - up * lift
+      ..rotation = vm.Quaternion.fromRotation(vm.Matrix3.columns(x, up, z));
     game.scene.add(node);
     return node;
   }

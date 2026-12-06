@@ -75,14 +75,18 @@ tipo).
   chica), tienen además un **muelle de salida** y su circuito acuático,
   que empieza en esa agua. El rumbo sale del id del sitio (razón áurea), como en los
   santuarios.
-- Los postes se ven a ≤ 1500 u con su nombre («Pista de tierra» o
-  «Pista de agua»), y su circuito se arma en un isolate al acercarse a
-  ≤ 800 u (como mucho uno a la vez, < 0,5 s).
-  - Si el circuito no cabe, el poste no aparece. Aparece y se va con
-    fundido.
-- **E** a ≤ 6 u del poste, montado como corresponde, larga la carrera
-  (en la sala, para todos: el invitado la pide y el anfitrión da la
-  largada).
+- El circuito de cada pista a ≤ 1500 u se arma en un isolate (la más
+  cercana primero, una a la vez, ~20 ms). Su poste aparece con fundido
+  cuando el circuito está listo, con su nombre («Pista de tierra» o
+  «Pista de agua»); si no cabe, no aparece. Se va con fundido.
+- **E** a ≤ 6 u del poste (≤ 9 u del muelle), **montado** en una
+  compañera, larga la carrera (en la sala, para todos: el invitado la
+  pide y el anfitrión da la largada). Montado, esa E va antes que
+  bajarse; a pie la E sigue siendo para montar. Con la compañera que no
+  es («Monta una compañera de agua para correr aquí») no larga.
+- Al largar, cada PC arma el mismo circuito (~20 ms, dentro de la cuenta
+  regresiva de 5 s). Las puertas son el arco o las boyas y, en la que
+  toca, el aro dorado de siempre (el dintel queda sobre él).
 - La salida es la línea junto al poste. No hay teletransporte: cada uno
   corre desde donde está, y los que estén a ≤ 40 u del poste entran.
   Mover una criatura montada de un salto es de la fase 5, así que se
@@ -110,8 +114,9 @@ dan estilo, no ganan solos (regla «Justo» de `coop_loop.md` §3).
   - además, **cada 3 carreras terminadas** (de cualquier tipo, también
     las aéreas), uno al azar.
 - Los repetidos se juntan (hasta 9 de cada uno). Equipar no gasta.
-- **Equipar**: en el panel del poste, del muelle o del altar, con 1–6 se
-  pone ese cristal en la montura actual (otra vez lo saca). Se guarda en
+- **Equipar**: junto a un poste o muelle, con 1–6 se pone ese cristal en
+  la montura actual (otra vez lo saca); a pie o en el ave es el del ave.
+  El nombre del poste lo recuerda («E largar · 1–6 cristal»). Se guarda en
   `jugador_carreras.json`, junto con las pistas terminadas y los mejores
   tiempos. Es del jugador, no del mundo.
 - En coop cada uno aplica sus cristales en su propia física, como los
@@ -119,14 +124,11 @@ dan estilo, no ganan solos (regla «Justo» de `coop_loop.md` §3).
 
 ## 5. Altar de carreras (pieza de la fase 9)
 
-- **E** sobre el altar abre su panel:
-  - **1 Carrera aérea aquí**: el circuito aéreo, saliendo del altar;
-  - **2 Carrera terrestre aquí**: el `TerrainCourse` terrestre desde el
-    altar;
-  - **3 Carrera acuática**: desde el agua honda más cercana a ≤ 400 u,
-    si la hay;
-  - los cristales para equipar (4–9, con F se cambia de página si hay
-    más).
+- **E** sobre el altar (a pie) abre las pistas cercanas y larga la
+  **carrera aérea** desde ahí, como un santuario.
+- Pendiente (siguiente paso): el panel del altar con la carrera
+  terrestre y la acuática desde la base. Hoy esas salen de los postes y
+  muelles, que el altar deja a la vista desde 3000 u.
 - **Abre los circuitos cercanos**: las pistas a ≤ 3000 u del altar
   quedan marcadas para siempre (en ese mundo). Su poste se ve desde
   3000 u y sale en la brújula. El panel las lista, con la distancia y
@@ -144,11 +146,13 @@ dan estilo, no ganan solos (regla «Justo» de `coop_loop.md` §3).
   estandartes del color de la cultura de la aldea. Es una malla por
   arena, cargada con la aldea.
 - **El guardián**: una criatura grande (×1,5 de tamaño) que descansa
-  echada en el centro. La especie sale del Códice por la semilla de la
+  echada en el centro. Su cuerpo en la arena es de la fase 5 y queda
+  pendiente: hoy el nombre sobre la arena dice especie y nivel, y el
+  cuerpo aparece en el duelo. La especie sale del Códice por la semilla de la
   aldea, entre las de tierra que viven en ese bioma (si no hay, una
   cualquiera de tierra). Su nivel es el de la región + 5: 10 cerca del
   inicio, hasta 45 lejos.
-- **E** en el borde: «Retar al guardián». Abre un duelo de zona
+- **E** en el borde (a ± 4 u del círculo): «Retar al guardián». Abre un duelo de zona
   (`DuelKind.arena`, por el `DuelHost` del combate) con la regla de
   siempre (§6: nadie muere, se cansan). Es coop: entran todos los que
   estén en la zona.
@@ -164,7 +168,7 @@ dan estilo, no ganan solos (regla «Justo» de `coop_loop.md` §3).
 | Qué | Dibujos |
 |---|---|
 | Puertas de una carrera (10 × 2 nodos, brillante y tenue) | igual que los aros de hoy: ≤ 20, solo corriendo |
-| Postes y muelles cercanos | 1 (instanciados) |
+| Postes y muelles cercanos | 1 por poste a ≤ 1500 u (son pocos: 0–3) |
 | Arena cercana (≤ 1500 u, como la aldea) | 1 por arena, a lo sumo 2 |
 | Guardián de la arena | el cuerpo de la fase 5 (1–2) |
 

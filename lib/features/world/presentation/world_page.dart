@@ -19,6 +19,8 @@ import '../../coop/presentation/coop_panels.dart';
 import '../../coop/presentation/coop_radar.dart';
 import '../../race/presentation/race_hud.dart';
 import '../../race/presentation/race_controller.dart';
+import '../../race/presentation/track_controller.dart';
+import '../../villages/presentation/arena_controller.dart';
 import '../../loop/presentation/loop_controller.dart';
 import '../../loop/presentation/loop_hud.dart';
 import '../../camp/presentation/camp_controller.dart';
@@ -78,6 +80,20 @@ class _WorldPageState extends State<WorldPage> {
 
   /// Carreras aéreas (`coop_loop.md` §3): C arma una.
   late final RaceController _race = RaceController(_game, _coop);
+
+  /// Pistas de tierra y agua, cristales y altar
+  /// (`carreras_tierra_agua.md`): se engancha a [_race].
+  late final TrackController _tracks = TrackController(
+    _game,
+    _race,
+    mountKind: () => _creatures.riding
+        ? _creatures.party.out?.genome.species.mount
+        : null,
+    mountKey: () => _creatures.riding
+        ? 'c${_creatures.party.out?.genome.seed}'
+        : 'ave',
+    say: (t) => _camp.say(t),
+  );
   // Después de las carreras: encadena su escucha de eventos de la sala.
   late final LoopController _loop = LoopController(_game, _coop, race: _race);
 
@@ -104,6 +120,10 @@ class _WorldPageState extends State<WorldPage> {
     inventory: () => _camp.inventory,
     creatures: _creatures,
   );
+
+  /// Arenas de duelos junto a las aldeas (`carreras_tierra_agua.md` §6).
+  late final ArenaController _arenas =
+      ArenaController(_game, _villages, say: (t) => _camp.say(t));
   final FocusNode _focus = FocusNode();
 
   /// La tortuga colosal del continente de inicio (`colosales.md` §7).
@@ -263,10 +283,12 @@ class _WorldPageState extends State<WorldPage> {
     _guide.dispose();
     _combat.dispose();
     _creatures.dispose();
+    _arenas.dispose();
     _villages.dispose();
     _colossus.dispose();
     _building.dispose();
     _music.dispose();
+    _tracks.dispose();
     _race.dispose();
     _pad.connected.removeListener(_onPadConnected);
     _pad.dispose();
@@ -297,12 +319,17 @@ class _WorldPageState extends State<WorldPage> {
     _coop.view.addListener(_onCoopChange);
     _pad.connected.addListener(_onPadConnected);
     _race.hud; // crea el controlador de carreras (se engancha al juego)
+    _tracks.crystals; // pistas de tierra y agua, después de las carreras
+    _building.onAltar = (at) {
+      _tracks.openFromAltar(at);
+    };
     _loop.hud; // plumas y santuarios (`coop_loop.md` §2, §4)
     _camp.revision; // recursos e inventario (`recursos.md`)
     _wild.hud; // caza, pesca y cocina (`pesca_y_cocina.md`)
     _creatures.hud; // criaturas y Códice (`criaturas.md`)
     _combat.hud; // peleas (`combate.md`), después de las criaturas
     _villages.hud; // aldeas y liga (`aldeas_y_liga.md`)
+    _arenas.wantsE; // arenas junto a las aldeas, después de ellas
     _colossus.walker; // la tortuga colosal (`colosales.md` §7)
     _villages.duels = _combat; // los duelos pelean de verdad (`combate.md`)
     _building.active; // bases y viaje (`construccion.md`)
@@ -413,6 +440,9 @@ class _WorldPageState extends State<WorldPage> {
     } else if (key == LogicalKeyboardKey.escape && _villages.cancel()) {
       return KeyEventResult.handled;
     }
+    // Junto a un poste de carrera: 1–6 ponen un cristal
+    // (`carreras_tierra_agua.md` §4).
+    if (_tracks.equip(_digits.indexOf(key))) return KeyEventResult.handled;
     // Rueda de compañeras abierta: 1–5 eligen.
     if (_creatures.wheelNumber(_digits.indexOf(key) + 1)) {
       return KeyEventResult.handled;
@@ -521,6 +551,16 @@ class _WorldPageState extends State<WorldPage> {
   bool _interact() {
     if (_villages.wantsE) {
       _villages.interact();
+      return false;
+    }
+    // Junto a un poste o muelle de carrera, montado: la E larga antes que
+    // bajarse (`carreras_tierra_agua.md` §3).
+    if (_tracks.wantsE) {
+      _tracks.interact();
+      return false;
+    }
+    if (_arenas.wantsE) {
+      _arenas.interact();
       return false;
     }
     if (_creatures.riding) {
