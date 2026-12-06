@@ -1,14 +1,17 @@
 # Spec: Recursos, inventario, crafteo, tala, fogata, antorcha, cama y noche (fase 3)
 
-Estado: **Borrador** (2026-12-05). No se implementa hasta que el dueño
-lo apruebe (preguntas en §14).
+Estado: **Aprobado** (2026-12-05, «con las recomendaciones» de §14:
+lecho sin base, matas de fibra, teclas nuevas, primera antorcha sin
+resina, fogata sin leña, recursos que vuelven, objetos sueltos que no
+desaparecen, guardado en archivos aparte, sin pausa con el inventario y
+troncos que no hacen daño). Implementación en curso en `main`.
 
 Paraguas: `loop_criaturas.md` §9.1–9.4, §9.6, §10, §14.1, §15, §17,
 §19 (fase 3) y §21. Este spec baja esas secciones a números, datos,
 controles y presupuesto. Si algo choca, manda este spec para la fase 3 y
 se corrige el paraguas en el mismo cambio.
 
-Rama: `fase3-recursos`. Código nuevo en tres features:
+Código nuevo en tres features:
 
 | Feature | Qué tiene |
 |---|---|
@@ -325,8 +328,8 @@ golpe: toda partícula nace y muere con fundido de tamaño o alfa.
 - **Imán**: a menos de **1,2 u** de un jugador a pie, vuela hacia él en
   0,25 s y entra al inventario (si cabe). Montado no atrae (no se
   recoge sin querer al pasar volando).
-- **Duran 10 min** de juego y se desvanecen en 2 s. Lo que suelta la
-  tala dura igual. Al cerrar el juego se guardan con su tiempo restante.
+- **No desaparecen** (pregunta 7, aprobada; cambia el «10 min» de §21.1
+  del paraguas). Se guardan al cerrar.
 - Tope de **200 objetos sueltos** en el mundo; al pasarse, los más
   viejos se juntan con el más cercano del mismo tipo (no se pierden).
 
@@ -341,7 +344,7 @@ resultado, cantidad, cómo se aprende), probados con tests.
 |---|---|---|---|
 | Hacha de piedra | 3 palo · 2 pedernal · 2 fibra | A mano | pedernal |
 | Cuerda | 3 fibra | A mano | fibra |
-| Antorcha | 1 palo · 1 fibra · 1 resina | A mano | palo (se ve; falta la resina hasta talar un pino) |
+| Antorcha | 1 palo · 2 fibra | A mano | palo o fibra |
 | Fogata | 5 piedra · 3 madera | A mano | madera o piedra |
 | Lecho (cama) | 4 madera · 10 hoja · 2 cuerda | A mano o junto a una fogata | hoja |
 
@@ -349,8 +352,9 @@ resultado, cantidad, cómo se aprende), probados con tests.
 pedernal) + matas (fibra) → hacha → talar → madera, hojas, resina →
 fogata, antorcha, lecho. Unos 5–8 min de juego tranquilo.
 
-Variante (pregunta 4): antorcha sin resina (1 palo · 2 fibra) para que
-la primera noche no dependa de talar un pino.
+La antorcha no pide resina (pregunta 4, aprobada): la primera noche no
+depende de talar un pino. La resina sirve para prenderla sola al salir
+del agua.
 
 ### 7.2 Cómo se craftea (UI en §8)
 
