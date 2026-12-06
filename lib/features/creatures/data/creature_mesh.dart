@@ -833,6 +833,11 @@ class CreatureMesh {
             : base + Vector3(side * h * 0.3, h, -h * 0.25);
         final pf = place(f), pb = place(b), po = place(o), pt = place(tipL);
         final mid = place(base);
+        // Cada oreja en su articulación (con resorte, `CreatureBody`).
+        final ej = body.joints.indexWhere(
+          (q) => q.kind == JointKind.ear && q.side == side.toInt(),
+        );
+        final ea = ej < 0 ? j : ej;
         _triFacing(
           pf,
           po,
@@ -840,10 +845,19 @@ class CreatureMesh {
           inner,
           inner,
           _mixC(inner, tipC, 0.5),
-          j,
+          ea,
           (pf + po + pt) / 3 - mid + fwdL,
         );
-        _triFacing(pb, pf, pt, outer, outer, tipC, j, (pb + pf + pt) / 3 - mid);
+        _triFacing(
+          pb,
+          pf,
+          pt,
+          outer,
+          outer,
+          tipC,
+          ea,
+          (pb + pf + pt) / 3 - mid,
+        );
         _triFacing(
           po,
           pb,
@@ -851,7 +865,7 @@ class CreatureMesh {
           outer * 0.9,
           outer * 0.9,
           tipC,
-          j,
+          ea,
           (po + pb + pt) / 3 - mid,
         );
       }

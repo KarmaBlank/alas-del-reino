@@ -9,7 +9,7 @@ import 'leg_ik.dart';
 import 'verlet_chain.dart';
 
 /// Qué parte del cuerpo mueve una articulación (para armar la malla).
-enum JointKind { spine, head, tail, thigh, shin, wing }
+enum JointKind { spine, head, tail, thigh, shin, wing, ear }
 
 /// Una articulación del esqueleto: qué es y de qué cadena.
 class JointDef {
@@ -137,9 +137,18 @@ class CreatureBody {
       }
     }
 
+    // Orejas con resorte (§4.5): al final, para no correr los índices.
+    if (sp.ears != EarStyle.none) {
+      joints.add(const JointDef(JointKind.ear, side: -1));
+      joints.add(const JointDef(JointKind.ear, side: 1));
+    }
+
     _forward.setFrom(fwd);
+    _prevForward.setFrom(fwd);
     _lookDir.setFrom(fwd);
     _tailDir.setFrom(-fwd);
+    _rng = genome.seed * 2654435761 + 1;
+    _pickIdleLook();
     frames = Float64List(joints.length * 12);
     _prevFrames = Float64List(joints.length * 12);
     _writeFrames(frames);
@@ -176,7 +185,7 @@ class CreatureBody {
   /// Cuánto más rápido acelera que lo normal (montada, sigue al jinete).
   double accelScale = 1;
 
-    /// Viento del clima que mece colas y bigotes.
+  /// Viento del clima que mece colas y bigotes.
   final Vector3 wind = Vector3.zero();
 
   /// Puntos del terreno exactos para los apoyos (si no, el plano local).
@@ -191,6 +200,53 @@ class CreatureBody {
   final Vector3 _tailDir = Vector3(0, 0, -1);
   double _standHeight = 0.3;
   double _swimPhase = 0, _breath = 0, _shake = 0;
+
+  // ── Peso y gesto (`criaturas.md` §4.5, «Animación con peso») ─────────
+
+  /// Aceleración hacia adelante suavizada (−1 frena, 1 arranca): el anca
+  /// se agacha al arrancar y el pecho baja al frenar.
+  double _surge = 0, _lastSpeed = 0;
+
+  /// Anticipación: un instante agachada antes de arrancar desde quieta.
+  double _windup = 0;
+  bool _wanted = false;
+
+  /// Inclinación hacia dentro de la curva (rad, + hacia la derecha).
+  double _bank = 0;
+
+  /// Bajada del paso, suavizada (cabeza y jinete).
+  double _dipS = 0;
+  final Vector3 _prevForward = Vector3(0, 0, 1);
+
+  /// Mirada de reposo (sin [lookTarget]): a los lados, a veces arriba.
+  double _idleYaw = 0, _idlePitch = 0, _idleLeft = 0;
+  int _rng = 1;
+
+  /// Orejas: ángulo hacia atrás y hacia afuera con su velocidad, y la
+  /// próxima sacudida en reposo.
+  final List<double> _earBack = [0, 0], _earBackV = [0, 0];
+  final List<double> _earOut = [0, 0], _earOutV = [0, 0];
+  double _earTwitch = 2;
+  final Vector3 _headVel = Vector3.zero(), _lastHead = Vector3.zero();
+  bool _headInit = false;
+
+  double _rand() {
+    _rng = (_rng * 1103515245 + 12345) & 0x7fffffff;
+    return _rng / 0x7fffffff;
+  }
+
+  void _pickIdleLook() {
+    _idleLeft = 2.0 + _rand() * 3.5;
+    _idleYaw = (_rand() * 2 - 1) * 1.1;
+    _idlePitch = _rand() < 0.2 ? 0.3 : (_rand() - 0.6) * 0.4;
+  }
+
+  /// Cuánto sube y baja el lomo con los pasos (u): para que el jinete
+  /// sienta la montura (`criaturas.md` §7.3).
+  double get riderBob => -_dipS * 1.4 - _surge.abs() * _standHeight * 0.02;
+
+  /// Inclinación actual en la curva (rad), para el jinete.
+  double get bank => _bank;
 
   bool get _legged => genome.species.legCount > 0;
   bool get _isSwimmer => switch (genome.species.plan) {
@@ -215,6 +271,28 @@ class CreatureBody {
     // ── Locomoción: la cabeza sigue la velocidad pedida ───────────────
     final maxAccel = (4.0 + 6 * genome.size) * accelScale;
     var want = desiredVelocity.clone();
+    // Anticipación: quieta y le piden andar, se agacha 0,08–0,16 s antes
+    // de arrancar (no montada: ahí manda el jinete).
+    final wants = want.length > 0.15 * math.max(0.5, genome.size);
+    // Las chicas salen disparadas; las grandes se preparan más.
+    if (_legged &&
+        genome.size >= 0.3 &&
+        accelScale <= 1.5 &&
+        wants &&
+        !_wanted &&
+        speed < 0.05) {
+      _windup = 0.08 + 0.08 * math.min(1.0, genome.size);
+    }
+    _wanted = wants;
+    if (_windup > 0) {
+      _windup -= dt;
+      // Gira hacia donde va a salir y apenas avanza (si se quedara quieta,
+      // las patas tendrían que alcanzarla después a saltos).
+      if (want.length2 > 1e-8) {
+        _turnToward(_forward, _tangent(want, up), 3 * dt);
+      }
+      want.scale(0.25);
+    }
     if (!_isSwimmer) {
       want = _tangentKeep(want, up);
     } else {
@@ -231,6 +309,22 @@ class CreatureBody {
       final turn = (6 / math.max(0.6, genome.size)) * dt;
       _turnToward(_forward, dir, turn);
     }
+    // Peso: aceleración hacia adelante, suavizada.
+    final accel = dt > 0 ? (sp2 - _lastSpeed) / dt : 0.0;
+    _lastSpeed = sp2;
+    // (En la anticipación solo se agacha: el anca baja con el arranque.)
+    final surgeWant = _windup > 0
+        ? 0.0
+        : (accel / math.max(1e-6, maxAccel / accelScale)).clamp(-1.0, 1.0);
+    _surge += (surgeWant - _surge) * math.min(1.0, 8 * dt);
+    // Curva: se inclina hacia dentro (aceleración centrípeta = giro × v).
+    final turnSin = up.dot(_prevForward.cross(_forward));
+    final yawRate = dt > 0 ? math.asin(turnSin.clamp(-1.0, 1.0)) / dt : 0.0;
+    _prevForward.setFrom(_forward);
+    final bankWant = _isSwimmer
+        ? (yawRate * sp2 / 9.8 * 0.6).clamp(-0.35, 0.35)
+        : (yawRate * sp2 / 9.8 * 1.2).clamp(-0.3, 0.3);
+    _bank += (bankWant - _bank) * math.min(1.0, 6 * dt);
 
     final head = spine.point(0)..addScaled(velocity, dt);
     if (_legged) {
@@ -242,7 +336,8 @@ class CreatureBody {
       };
       final targetH =
           ground0 +
-          _standHeight * (1 - lower - tiredness * 0.12) +
+          _standHeight *
+              (1 - lower - tiredness * 0.12 - (_windup > 0 ? 0.04 : 0)) +
           spine.radii[0] * 0.5 -
           (gesture == BodyGesture.eat ? _standHeight * 0.55 : 0) -
           _stepDip();
@@ -309,9 +404,22 @@ class CreatureBody {
 
     // ── Mirada, respiración, nado ─────────────────────────────────────
     final look = lookTarget;
-    final wantLook = look == null
-        ? _forward.clone()
-        : (look - spine.point(0)).normalized();
+    final Vector3 wantLook;
+    if (look != null) {
+      wantLook = (look - spine.point(0)).normalized();
+    } else if (sp2 < 0.2 * math.max(0.5, genome.size) && _legged) {
+      // Quieta y sin nada que mirar: mira alrededor, a ratos.
+      _idleLeft -= dt;
+      if (_idleLeft <= 0) _pickIdleLook();
+      final right = up.cross(_forward)..normalize();
+      wantLook =
+          (_forward * math.cos(_idleYaw) +
+                right * math.sin(_idleYaw) +
+                up * _idlePitch)
+            ..normalize();
+    } else {
+      wantLook = _forward.clone();
+    }
     if (_isSwimmer) {
       _clampLook(wantLook, up, maxYaw: 1.2, maxPitch: 0.35);
       wantLook.normalize();
@@ -325,6 +433,10 @@ class CreatureBody {
     _turnToward(_lookDir, wantLook, 5 * dt);
     _breath += dt * (1.2 + 1.5 * tiredness);
     _swimPhase += dt * (2.5 + 3.0 * sp2 / math.max(0.3, genome.size));
+    _stepEars(dt, up);
+    // El cabeceo al pisar, suavizado (si no, la cabeza salta al levantar
+    // una pata).
+    _dipS += (_stepDip() - _dipS) * math.min(1.0, 10 * dt);
     if (gesture == BodyGesture.shake) {
       _shake += dt;
       if (_shake > 0.6) {
@@ -333,6 +445,50 @@ class CreatureBody {
       }
     }
     _writeFrames(frames);
+  }
+
+  /// Orejas con resorte: se van hacia atrás cuando la cabeza acelera
+  /// hacia adelante, hacia afuera en las curvas y, en reposo, una sacudida
+  /// de vez en cuando (`criaturas.md` §4.5).
+  void _stepEars(double dt, Vector3 up) {
+    if (genome.species.ears == EarStyle.none || dt <= 0) return;
+    final head = spine.point(0);
+    if (!_headInit) {
+      _lastHead.setFrom(head);
+      _headInit = true;
+    }
+    final v = (head - _lastHead) / dt;
+    final acc = (v - _headVel) / dt;
+    _headVel.setFrom(v);
+    _lastHead.setFrom(head);
+    final fwdAcc = acc.dot(_lookDir) / math.max(0.5, genome.size);
+    final rest = speed < 0.15 * math.max(0.5, genome.size);
+    _earTwitch -= dt;
+    var kick = 0.0;
+    var kickSide = 0;
+    if (rest && _earTwitch <= 0) {
+      _earTwitch = 3 + _rand() * 5;
+      kick = 9;
+      kickSide = _rand() < 0.5 ? 0 : 1;
+    }
+    for (var e = 0; e < 2; e++) {
+      final side = e == 0 ? -1.0 : 1.0;
+      // Hacia atrás: con la rapidez (viento) y con el tirón al arrancar.
+      final backWant =
+          (0.25 * math.min(1.0, speed / math.max(0.5, genome.size)) +
+                  0.04 * fwdAcc)
+              .clamp(-0.3, 0.7);
+      // Hacia afuera: la de afuera de la curva se abre.
+      final outWant = (-side * _bank * 1.5).clamp(-0.4, 0.4);
+      const k = 90.0, damp = 9.0;
+      _earBackV[e] += ((backWant - _earBack[e]) * k - _earBackV[e] * damp) * dt;
+      _earOutV[e] += ((outWant - _earOut[e]) * k - _earOutV[e] * damp) * dt;
+      if (kick > 0 && e == kickSide) _earOutV[e] += kick;
+      _earBack[e] += _earBackV[e] * dt;
+      _earOut[e] += _earOutV[e] * dt;
+      _earBack[e] = _earBack[e].clamp(-0.5, 0.9);
+      _earOut[e] = _earOut[e].clamp(-0.6, 0.6);
+    }
   }
 
   /// Marcos interpolados entre los dos últimos pasos ([alpha] 0–1).
@@ -432,7 +588,8 @@ class CreatureBody {
         prev[o + a] += u * (d + vy * 0.5);
         // Y casi todo lo que va distinto de la cabeza: en el agua el cuerpo
         // sigue el camino de la cabeza, sin latigazos.
-        final rootV = (a == 0 ? velocity.x : (a == 1 ? velocity.y : velocity.z)) * dt;
+        final rootV =
+            (a == 0 ? velocity.x : (a == 1 ? velocity.y : velocity.z)) * dt;
         final rel = pos[o + a] - prev[o + a] - rootV;
         prev[o + a] += rel * 0.7;
       }
@@ -503,10 +660,19 @@ class CreatureBody {
     for (var i = 1; i < n; i++) {
       final t = i / (n - 1);
       final base = frontH + (hindH - frontH) * t;
+      // Peso: al arrancar el anca baja y el pecho sube; al frenar, al
+      // revés (lo marca [_surge]).
+      final surge = -_surge * 0.09 * _standHeight * (2 * t - 1);
       final target =
-          base + _standHeight * (1 - lower(t) - tiredness * 0.12) * (1 - 0.1 * t);
+          base +
+          _standHeight * (1 - lower(t) - tiredness * 0.12) * (1 - 0.1 * t) +
+          surge;
       final o = i * 3;
-      final h = ground.heightOf(spine.pos[o], spine.pos[o + 1], spine.pos[o + 2]);
+      final h = ground.heightOf(
+        spine.pos[o],
+        spine.pos[o + 1],
+        spine.pos[o + 2],
+      );
       final d = (target - h) * k;
       spine.pos[o] += up.x * d;
       spine.pos[o + 1] += up.y * d;
@@ -539,7 +705,9 @@ class CreatureBody {
     final fwd = _forward;
     final right = up.cross(fwd)..normalize();
     var yaw = math.atan2(dir.dot(right), dir.dot(fwd));
-    final flat = math.sqrt(math.pow(dir.dot(right), 2) + math.pow(dir.dot(fwd), 2));
+    final flat = math.sqrt(
+      math.pow(dir.dot(right), 2) + math.pow(dir.dot(fwd), 2),
+    );
     var pitch = math.atan2(dir.dot(up), flat);
     yaw = yaw.clamp(-maxYaw, maxYaw);
     pitch = pitch.clamp(-maxPitch, maxPitch);
@@ -563,7 +731,8 @@ class CreatureBody {
     double wave(double s) {
       if (!swims || sp.plan == BodyPlan.manta) return 0;
       final amp = genome.size * 0.08 * (s / math.max(1e-6, total));
-      return amp * math.sin(s / math.max(1e-6, total) * 2 * math.pi - _swimPhase);
+      return amp *
+          math.sin(s / math.max(1e-6, total) * 2 * math.pi - _swimPhase);
     }
 
     final p = Vector3.zero(), a = Vector3.zero(), b = Vector3.zero();
@@ -576,14 +745,31 @@ class CreatureBody {
         a.setFrom(p);
         b.setValues(spine.pos[3], spine.pos[4], spine.pos[5]);
       } else {
-        a.setValues(spine.pos[(i - 1) * 3], spine.pos[(i - 1) * 3 + 1], spine.pos[(i - 1) * 3 + 2]);
+        a.setValues(
+          spine.pos[(i - 1) * 3],
+          spine.pos[(i - 1) * 3 + 1],
+          spine.pos[(i - 1) * 3 + 2],
+        );
         b.setFrom(p);
       }
       final fwd = (a - b)..normalize();
       p.addScaled(right0, wave(s));
       // Respiración: el pecho se infla un poco (lo lleva la escala en Y).
-      final breathe = i == 1 ? 1 + 0.03 * math.sin(_breath * 2 * math.pi * 0.3) : 1.0;
-      _frame(out, j++, p, fwd, up, scaleY: breathe, fallbackRight: right0);
+      final breathe = i == 1
+          ? 1 + 0.03 * math.sin(_breath * 2 * math.pi * 0.3)
+          : 1.0;
+      // Curva: el lomo se inclina hacia dentro, más en el medio.
+      final lean =
+          _bank * (0.5 + 0.5 * math.sin(math.pi * i / math.max(1, n - 1)));
+      _frame(
+        out,
+        j++,
+        p,
+        fwd,
+        _banked(up, right0, lean),
+        scaleY: breathe,
+        fallbackRight: right0,
+      );
     }
     // Cabeza: en el eslabón 0, mirando a donde mira. En reposo sube y
     // baja apenas con la respiración (como las aves).
@@ -593,17 +779,31 @@ class CreatureBody {
       up,
       math.sin(_breath * 2 * math.pi * 0.3) * 0.012 * genome.size * rest,
     );
+    // Al pisar, la cabeza acompaña el peso: baja un poco y cabecea.
+    final dip = _dipS;
+    p.addScaled(up, -dip * 1.2);
     final shake = gesture == BodyGesture.shake
         ? math.sin(_shake * 40) * 0.5 * (1 - _shake / 0.6)
         : 0.0;
-    final lookFwd = _lookDir.clone()..addScaled(right0, shake);
-    _frame(out, j++, p, lookFwd..normalize(), up, fallbackRight: right0);
+    final lookFwd = _lookDir.clone()
+      ..addScaled(right0, shake)
+      ..addScaled(up, -dip / math.max(1e-6, _standHeight) * 0.5);
+    lookFwd.normalize();
+    final headUp = _banked(up, right0, _bank * 0.5);
+    _frame(out, j++, p, lookFwd, headUp, fallbackRight: right0);
+    _headP.setFrom(p);
+    _headZ.setFrom(lookFwd);
+    _headUp.setFrom(headUp);
 
     // Colas.
     for (final t in tails) {
       for (var i = 1; i < t.count; i++) {
         p.setValues(t.pos[i * 3], t.pos[i * 3 + 1], t.pos[i * 3 + 2]);
-        a.setValues(t.pos[(i - 1) * 3], t.pos[(i - 1) * 3 + 1], t.pos[(i - 1) * 3 + 2]);
+        a.setValues(
+          t.pos[(i - 1) * 3],
+          t.pos[(i - 1) * 3 + 1],
+          t.pos[(i - 1) * 3 + 2],
+        );
         // El marco de la cola mira hacia su raíz (como la columna).
         final fwd = (a - p)..normalize();
         _frame(out, j++, p, fwd, up, fallbackRight: right0);
@@ -663,6 +863,52 @@ class CreatureBody {
           _frame(out, j++, q, fwd, up);
         }
       }
+    }
+
+    if (sp.ears != EarStyle.none) _writeEars(out, j);
+  }
+
+  final Vector3 _headP = Vector3.zero(),
+      _headZ = Vector3(0, 0, 1),
+      _headUp = Vector3(0, 1, 0);
+
+  /// [up] inclinado [angle] rad hacia [right] (la curva).
+  static Vector3 _banked(Vector3 up, Vector3 right, double angle) {
+    if (angle.abs() < 1e-5) return up;
+    return (up * math.cos(angle) + right * math.sin(angle))..normalize();
+  }
+
+  /// Marcos de las orejas: en su base sobre el cráneo, girados por sus
+  /// resortes (hacia atrás y hacia afuera).
+  void _writeEars(Float64List out, int j) {
+    final r = spine.radii[0] * 1.15;
+    final z = _headZ;
+    final x = _headUp.cross(z)..normalize();
+    final y = z.cross(x)..normalize();
+    for (var e = 0; e < 2; e++) {
+      final side = e == 0 ? -1.0 : 1.0;
+      final base =
+          _headP + x * (side * r * 0.5) + y * (r * 0.72) - z * (r * 0.1);
+      // Hacia atrás: gira alrededor de X; hacia afuera: alrededor de Z.
+      final b = _earBack[e], o = _earOut[e] * side;
+      final cb = math.cos(b), sb = math.sin(b);
+      final y1 = y * cb - z * sb, z1 = z * cb + y * sb;
+      final co = math.cos(o), so = math.sin(o);
+      final y2 = y1 * co + x * so;
+      final x2 = z1.cross(y2)..normalize();
+      final o12 = (j + e) * 12;
+      out[o12] = base.x;
+      out[o12 + 1] = base.y;
+      out[o12 + 2] = base.z;
+      out[o12 + 3] = -x2.x;
+      out[o12 + 4] = -x2.y;
+      out[o12 + 5] = -x2.z;
+      out[o12 + 6] = y2.x;
+      out[o12 + 7] = y2.y;
+      out[o12 + 8] = y2.z;
+      out[o12 + 9] = z1.x;
+      out[o12 + 10] = z1.y;
+      out[o12 + 11] = z1.z;
     }
   }
 

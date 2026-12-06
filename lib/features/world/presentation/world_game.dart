@@ -639,6 +639,10 @@ class WorldGame {
   /// Montado en una criatura: el viajero va sentado a horcajadas.
   bool _onCreature = false;
 
+  /// Rebote de la montura bajo el jinete (u, lo da el cuerpo de la
+  /// criatura cada cuadro): solo se dibuja, la física no lo ve.
+  double creatureBob = 0;
+
   /// El ave montada o llegando (para no subir a una criatura a la vez).
   bool get birdBusy => _sim.mounted || _sim.mounting;
 
@@ -1117,6 +1121,9 @@ class WorldGame {
       _view.setLerp(_simPrev, _sim, _clock.alpha);
       _lap('fisica');
       final rider = _view.rider;
+      if (_onCreature && creatureBob != 0) {
+        rider.position.addScaled(rider.position.normalized(), creatureBob);
+      }
       final riding = _view.mounted || _view.mounting;
       _followCamera.update(
         _flight,

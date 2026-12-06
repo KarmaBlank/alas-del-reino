@@ -387,6 +387,7 @@ class CreatureController {
 
   void _dismount() {
     game.setCreatureMount(null);
+    game.creatureBob = 0;
     _riding = false;
     _companion?.body.accelScale = 1;
     _say('Bajaste');
@@ -1025,6 +1026,8 @@ class CreatureController {
     b.desiredVelocity.setFrom(v + err * 6);
     b.lookTarget = b.headPosition + fwd * 5;
     b.gesture = BodyGesture.stand;
+    // El jinete siente la montura: sube y baja con sus pasos.
+    game.creatureBob = b.riderBob;
   }
 
   vm.Vector3 _groundNear(vm.Vector3 me, double off) {

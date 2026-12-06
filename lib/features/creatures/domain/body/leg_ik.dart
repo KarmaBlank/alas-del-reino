@@ -58,18 +58,20 @@ Vector3 solveTwoBone(
   by /= bl;
   bz /= bl;
   final o = out ?? Vector3.zero();
-  return o
-    ..setValues(
-      hip.x + (dx * cosA + bx * sinA) * upper,
-      hip.y + (dy * cosA + by * sinA) * upper,
-      hip.z + (dz * cosA + bz * sinA) * upper,
-    );
+  return o..setValues(
+    hip.x + (dx * cosA + bx * sinA) * upper,
+    hip.y + (dy * cosA + by * sinA) * upper,
+    hip.z + (dz * cosA + bz * sinA) * upper,
+  );
 }
 
 /// Estado de un pie (`criaturas.md` §4.3): apoyado (quieto en el suelo) o
 /// en vuelo de un apoyo al siguiente en un arco.
 class FootState {
-  FootState(Vector3 at) : planted = at.clone(), from = at.clone(), to = at.clone();
+  FootState(Vector3 at)
+    : planted = at.clone(),
+      from = at.clone(),
+      to = at.clone();
 
   /// Dónde está el pie ahora.
   Vector3 get position => _swinging ? _swingPos : planted;
@@ -141,10 +143,16 @@ class StepPlanner {
   /// Andar actual según la última velocidad.
   Gait gait = Gait.walk;
 
-  static Gait gaitFor(double speed, double legLength) {
+  static Gait gaitFor(double speed, double legLength, [Gait? current]) {
     final r = speed / math.max(1e-6, legLength);
-    if (r > 1.8) return Gait.gallop;
-    if (r > 0.8) return Gait.trot;
+    // Histéresis del 12 %: cerca del borde no salta de un andar a otro
+    // en cada paso (las transiciones se ven suaves).
+    final up = current == null ? 1.0 : 1.06,
+        down = current == null ? 1.0 : 0.94;
+    double edge(double e, Gait above) =>
+        current != null && current.index >= above.index ? e * down : e * up;
+    if (r > edge(1.8, Gait.gallop)) return Gait.gallop;
+    if (r > edge(0.8, Gait.trot)) return Gait.trot;
     return Gait.walk;
   }
 
@@ -204,7 +212,7 @@ class StepPlanner {
     Vector3 up, {
     Vector3 Function(int leg, Vector3 ideal)? pickTarget,
   }) {
-    gait = gaitFor(speed, legLength);
+    gait = gaitFor(speed, legLength, gait);
     final stride = strideFor(speed);
     final swing = swingTimeFor(speed);
     for (var i = 0; i < feet.length; i++) {

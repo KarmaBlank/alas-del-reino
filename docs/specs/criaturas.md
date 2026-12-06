@@ -361,6 +361,46 @@ huesos** (muslo y pierna) y **pie**.
     el suelo y ninguna articulación salta más de unas veces lo que el
     cuerpo avanza en un paso.
 
+### 4.5.2 Animación con peso, al nivel del ave (2026-12-06)
+
+Pedido del dueño: «Las animaciones un poco más». Todo es procedural, a
+paso fijo y sin basura por cuadro (`CreatureBody`):
+
+- **Anticipación**: quieta y le piden andar, se agacha un instante (4 %
+  del alto, 0,08–0,16 s según el tamaño; las menores de 0,3 salen
+  disparadas) y apenas avanza (25 %) mientras gira hacia donde va a
+  salir. Montada no: manda el jinete. (Si se queda del todo quieta en la
+  anticipación, las patas tienen que alcanzarla después a saltos: la
+  prueba de estabilidad lo detecta.)
+- **Peso al arrancar y frenar**: la aceleración hacia adelante,
+  suavizada (`_surge`, −1 a 1), inclina el lomo: al arrancar el anca baja
+  y el pecho sube; al frenar, al revés (hasta 9 % del alto en cada
+  punta).
+- **Curvas**: se inclina hacia dentro según la aceleración centrípeta
+  (giro × rapidez / g × 1,2, tope 0,3 rad; nadando × 0,6, tope 0,35),
+  con resorte. Más en el medio del lomo, la mitad en la cabeza.
+- **Orejas con resorte**: dos articulaciones propias (al final de la
+  lista, ≤ 64 en total). Se van hacia atrás con la rapidez y con el
+  tirón al arrancar, la de afuera de la curva se abre, y en reposo una
+  se sacude cada 3–8 s. La cola sigue con su cadena Verlet; las aletas
+  van en la columna (nado e inclinación).
+- **Reposo**: respira (ya estaba) y, si el cerebro no da adónde mirar,
+  **mira alrededor** cada 2–5,5 s (a los lados, a veces arriba).
+- **Cabeza al pisar**: baja y cabecea con el peso del paso (suavizado,
+  para que no salte al levantar una pata).
+- **Andares sin saltos**: histéresis del 6 % en los bordes paso ↔ trote
+  ↔ galope; la duración y el arco del paso ya cambiaban de forma
+  continua con la rapidez.
+- **Patas sin deslizarse**: el pie apoyado queda fijo (IK de dos huesos)
+  y, quieta, vuelve a buscar el suelo real (`settleFeet`).
+- **Montura**: el jinete sube y baja con los pasos de la criatura
+  (`riderBob`: la bajada del paso × 1,4 más un poco con el arranque y el
+  frenado). Solo se dibuja (`WorldGame.creatureBob`); la física no lo
+  ve. La cabeza de la montura cabecea con el paso.
+- Pruebas: `animation_test.dart` (arranque y frenado, curva, orejas,
+  mirada en reposo, rebote del jinete e histéresis) y las de estabilidad
+  de siempre (ninguna articulación salta).
+
 ### 4.6 De los eslabones a la malla: *skinning*
 
 - Cada eslabón y hueso es una **articulación**. La malla se arma una sola
