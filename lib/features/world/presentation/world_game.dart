@@ -233,6 +233,9 @@ class WorldGame {
 
   /// Aldeas, liga y legendarios (`aldeas_y_liga.md`): su cuadro y marcas.
   void Function(double dt)? onVillageFrame;
+
+  /// La tortuga colosal (`colosales.md` §7), cada cuadro.
+  void Function(double dt)? onColossusFrame;
   List<NameTag> Function()? villageTags;
   (vm.Vector3, vm.Vector3)? Function()? spawnSpot;
 
@@ -1167,6 +1170,8 @@ class WorldGame {
       _lap('criaturas');
       _guard('aldeas', onVillageFrame, step);
       _lap('aldeas');
+      _guard('colosal', onColossusFrame, step);
+      _lap('colosal');
       _guard('bases', onBuildFrame, step);
       _lap('bases');
       _ride.flyer

@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_scene/scene.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../colossi/presentation/colossus_controller.dart';
 import '../../../app/app_version.dart';
 import '../../coop/presentation/coop_controller.dart';
 import '../../mount/domain/bird_genome.dart';
@@ -101,6 +102,13 @@ class _WorldPageState extends State<WorldPage> {
     creatures: _creatures,
   );
   final FocusNode _focus = FocusNode();
+
+  /// La tortuga colosal del continente de inicio (`colosales.md` §7).
+  late final ColossusController _colossus = ColossusController(
+    _game,
+    villages: () => _villages.world,
+    scare: _wild.scareFrom,
+  );
 
   /// Bases, construcción, viaje rápido y equipo del ave (`construccion.md`).
   late final BuildingController _building =
@@ -249,6 +257,7 @@ class _WorldPageState extends State<WorldPage> {
     _combat.dispose();
     _creatures.dispose();
     _villages.dispose();
+    _colossus.dispose();
     _building.dispose();
     _race.dispose();
     _pad.connected.removeListener(_onPadConnected);
@@ -286,6 +295,7 @@ class _WorldPageState extends State<WorldPage> {
     _creatures.hud; // criaturas y Códice (`criaturas.md`)
     _combat.hud; // peleas (`combate.md`), después de las criaturas
     _villages.hud; // aldeas y liga (`aldeas_y_liga.md`)
+    _colossus.walker; // la tortuga colosal (`colosales.md` §7)
     _villages.duels = _combat; // los duelos pelean de verdad (`combate.md`)
     _building.active; // bases y viaje (`construccion.md`)
     // Objetivo único de la E (`recursos.md` §5.1): lo de cada sistema.

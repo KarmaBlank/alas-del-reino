@@ -801,6 +801,12 @@ los restos.
 
 ## 18.1 Bases que se mueven (Borrador, pedido del 2026-12-05)
 
+> **Aprobado en parte (2026-12-06)**: el dueño dijo «sigue con todo lo que
+> queda» y pidió «ver los gigantes». Pasa a Aprobado el **colosal
+> terrestre del continente de inicio** que camina y se ve pronto
+> (detalle en `colosales.md` §7–§8). El pueblo en el lomo, la base sobre
+> él, la base voladora y el colosal de mar siguen en Borrador.
+
 Idea del dueño: una base que camina como un castillo vagabundo, una
 base voladora sostenida por criaturas, y pueblos o ciudades que viven
 sobre el lomo de una criatura gigante. Todo procedural.

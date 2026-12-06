@@ -1,0 +1,461 @@
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+import 'package:vector_math/vector_math.dart';
+
+import '../../creatures/data/creature_mesh.dart';
+import '../domain/colossus_walker.dart';
+
+/// La malla de la tortuga colosal (`colosales.md` §7.2), con *skinning*:
+/// cada vértice pegado a una de las 12 articulaciones de
+/// [ColossusWalker]. Se arma en el marco del cuerpo en reposo (suelo en
+/// y = 0). [reduced]: la de lejos (~10 % de los triángulos, sin pasto ni
+/// garras). Sin motor: corre en un isolate y se prueba.
+class ColossusMesh {
+  ColossusMesh({this.reduced = false}) : rest = ColossusWalker.restFrames() {
+    _shell();
+    _body();
+    _neckAndHead();
+    _tail();
+    for (var k = 0; k < 4; k++) {
+      _leg(k);
+    }
+    if (!reduced) _shellLife();
+  }
+
+  final bool reduced;
+  final Float64List rest;
+  final SkinnedArrays arrays = SkinnedArrays();
+  final math.Random _rng = math.Random(151);
+
+  // Medidas del caparazón: semiejes, borde y cima.
+  static const _w = 122.0, _l = 168.0, _rimY = 92.0, _topY = 200.0;
+
+  // Colores (Ghibli/BotW: cálidos, la sombra la tiñe el material).
+  static final _plate = Vector3(0.44, 0.37, 0.24),
+      _groove = Vector3(0.27, 0.22, 0.15),
+      _moss = Vector3(0.36, 0.5, 0.22),
+      _skin = Vector3(0.47, 0.49, 0.39),
+      _belly = Vector3(0.66, 0.6, 0.45),
+      _bone = Vector3(0.78, 0.72, 0.6),
+      _eye = Vector3(0.07, 0.06, 0.05),
+      _rock = Vector3(0.55, 0.53, 0.5),
+      _grass = Vector3(0.45, 0.62, 0.25);
+
+  double _jit(double a) => (_rng.nextDouble() * 2 - 1) * a;
+
+  Vector3 _tint(Vector3 c, double a) {
+    final k = 1 + _jit(a);
+    return Vector3(c.x * k, c.y * k, c.z * k);
+  }
+
+  /// Un triángulo con la cara hacia afuera de [inside].
+  void _t(
+    Vector3 inside,
+    Vector3 a,
+    Vector3 b,
+    Vector3 c,
+    Vector3 col,
+    int ja,
+    int jb,
+    int jc,
+  ) {
+    final n = (b - a).cross(c - a);
+    if (n.dot((a + b + c) / 3 - inside) >= 0) {
+      arrays.tri(a, b, c, col, col, col, ja, jb, jc);
+    } else {
+      arrays.tri(a, c, b, col, col, col, ja, jc, jb);
+    }
+  }
+
+  /// Punto del marco de reposo de la articulación [j].
+  Vector3 _on(int j, double x, double y, double z) {
+    final o = j * 12;
+    final f = rest;
+    return Vector3(
+      f[o] + f[o + 3] * x + f[o + 6] * y + f[o + 9] * z,
+      f[o + 1] + f[o + 4] * x + f[o + 7] * y + f[o + 10] * z,
+      f[o + 2] + f[o + 5] * x + f[o + 8] * y + f[o + 11] * z,
+    );
+  }
+
+  Vector3 _axis(int j, int a) {
+    final o = j * 12 + 3 + a * 3;
+    return Vector3(rest[o], rest[o + 1], rest[o + 2]);
+  }
+
+  // ── Caparazón ───────────────────────────────────────────────────────
+
+  Vector3 _shellAt(double theta, double phi, [double bump = 0]) {
+    final s = math.sin(theta);
+    return Vector3(
+      (_w + bump) * s * math.sin(phi),
+      _rimY + (_topY - _rimY + bump) * math.cos(theta),
+      (_l + bump) * s * math.cos(phi),
+    );
+  }
+
+  void _shell() {
+    final rings = reduced ? 5 : 16, segs = reduced ? 16 : 48;
+    final inside = Vector3(0, _rimY, 0);
+    // Vértices con un poco de relieve (placas facetadas).
+    final grid = List.generate(
+      rings + 1,
+      (r) => List.generate(segs, (s) {
+        final th = (r / rings) * math.pi / 2;
+        final ph = s / segs * 2 * math.pi;
+        return _shellAt(th, ph, r == 0 || reduced ? 0 : _jit(2.5));
+      }),
+    );
+    for (var r = 0; r < rings; r++) {
+      for (var s = 0; s < segs; s++) {
+        final s1 = (s + 1) % segs;
+        final a = grid[r][s], b = grid[r][s1];
+        final c = grid[r + 1][s], d = grid[r + 1][s1];
+        // Placas: grupos de 2 anillos × 3 segmentos, corridos en filas
+        // alternas; el borde de cada placa, más oscuro (surco).
+        final row = r ~/ 2;
+        final shift = row.isOdd ? 1 : 0;
+        final groove = !reduced && (r % 2 == 1 || (s + shift) % 3 == 2);
+        final top = 1 - r / rings; // 1 en la cima
+        var col = groove ? _groove : _plate;
+        // Musgo arriba (más en la cima, con manchas).
+        final moss = (top - 0.45 + _jit(0.25)).clamp(0.0, 1.0);
+        col = col * (1 - moss) + _moss * moss;
+        col = _tint(col, 0.07);
+        if (r == 0) {
+          _t(inside, a, c, d, col, 0, 0, 0);
+        } else {
+          _t(inside, a, c, b, col, 0, 0, 0);
+          _t(inside, b, c, d, col, 0, 0, 0);
+        }
+      }
+    }
+    // Borde dentado (escudos marginales) y la cara de abajo del borde.
+    final rim = grid[rings];
+    for (var s = 0; s < segs; s++) {
+      final s1 = (s + 1) % segs;
+      final a = rim[s], b = rim[s1];
+      final mid = (a + b) * 0.5;
+      final out = Vector3(mid.x, 0, mid.z)..normalize();
+      final tip = mid + out * 9 + Vector3(0, -12, 0);
+      final col = _tint(_groove * 1.25, 0.08);
+      arrays.tri2(a, b, tip, col, 0, 0, 0);
+      final inA = Vector3(a.x * 0.82, _rimY + 14, a.z * 0.82);
+      final inB = Vector3(b.x * 0.82, _rimY + 14, b.z * 0.82);
+      final under = _groove * 0.7;
+      _t(Vector3(0, _topY, 0), a, inA, b, under, 0, 0, 0);
+      _t(Vector3(0, _topY, 0), b, inA, inB, under, 0, 0, 0);
+    }
+  }
+
+  /// Rocas y matas de pasto sobre el lomo (lo que más adelante será el
+  /// suelo del pueblo, §8).
+  void _shellLife() {
+    for (var i = 0; i < 34; i++) {
+      final th = math.sqrt(_rng.nextDouble()) * 0.75;
+      final ph = _rng.nextDouble() * 2 * math.pi;
+      final base = _shellAt(th, ph, -1);
+      final up = (_shellAt(th, ph, 10) - base)..normalize();
+      final size = 4 + _rng.nextDouble() * 9;
+      final t = up.cross(Vector3(0, 0, 1))..normalize();
+      final b = up.cross(t)..normalize();
+      final pts = [
+        for (var k = 0; k < 5; k++)
+          base +
+              t * (math.cos(k * 1.2566) * size * (0.8 + _jit(0.3))) +
+              b * (math.sin(k * 1.2566) * size * (0.8 + _jit(0.3))),
+      ];
+      final peak = base + up * size * (0.8 + _rng.nextDouble() * 0.6);
+      final col = _tint(_rock, 0.12);
+      for (var k = 0; k < 5; k++) {
+        _t(base, pts[k], pts[(k + 1) % 5], peak, col, 0, 0, 0);
+      }
+    }
+    for (var i = 0; i < 90; i++) {
+      final th = math.sqrt(_rng.nextDouble()) * 0.95;
+      final ph = _rng.nextDouble() * 2 * math.pi;
+      final base = _shellAt(th, ph, -0.5);
+      final up = (_shellAt(th, ph, 10) - base)..normalize();
+      final h = 5 + _rng.nextDouble() * 7;
+      for (var k = 0; k < 3; k++) {
+        final a = k * 2.094 + _jit(0.4);
+        final side = Vector3(math.cos(a), 0, math.sin(a)) * 2.2;
+        final lean = Vector3(math.cos(a), 0, math.sin(a)) * (h * 0.35);
+        arrays.tri2(
+          base - side,
+          base + side,
+          base + up * h + lean,
+          _tint(_grass, 0.15),
+          0,
+          0,
+          0,
+        );
+      }
+    }
+  }
+
+  // ── Cuerpo, cuello, cabeza y cola ───────────────────────────────────
+
+  void _body() {
+    // La piel que asoma entre el caparazón y el peto.
+    final rings = reduced ? 4 : 10, segs = reduced ? 10 : 28;
+    final c = Vector3(0, 70, 0);
+    const rx = 112.0, ry = 32.0, rz = 152.0;
+    final grid = List.generate(
+      rings + 1,
+      (r) => List.generate(segs, (s) {
+        final th = r / rings * math.pi;
+        final ph = s / segs * 2 * math.pi;
+        return Vector3(
+          c.x + rx * math.sin(th) * math.sin(ph),
+          c.y + ry * math.cos(th),
+          c.z + rz * math.sin(th) * math.cos(ph),
+        );
+      }),
+    );
+    for (var r = 0; r < rings; r++) {
+      for (var s = 0; s < segs; s++) {
+        final s1 = (s + 1) % segs;
+        final col = _tint(r > rings / 2 ? _belly : _skin, 0.06);
+        final a = grid[r][s], b = grid[r][s1];
+        final cc = grid[r + 1][s], d = grid[r + 1][s1];
+        _t(c, a, cc, b, col, 0, 0, 0);
+        _t(c, b, cc, d, col, 0, 0, 0);
+      }
+    }
+  }
+
+  /// Un tubo por [centers] (anillos perpendiculares), con su articulación
+  /// por anillo. Arrugas: los anillos alternan un poco el radio.
+  void _tube(
+    List<Vector3> centers,
+    List<double> radii,
+    List<int> joints,
+    Vector3 color, {
+    int? sides,
+    bool wrinkles = true,
+  }) {
+    final n = sides ?? (reduced ? 6 : 12);
+    final rings = <List<Vector3>>[];
+    for (var q = 0; q < centers.length; q++) {
+      final along = q + 1 < centers.length
+          ? centers[q + 1] - centers[q]
+          : centers[q] - centers[q - 1];
+      along.normalize();
+      var ref = Vector3(0, 1, 0);
+      if (along.dot(ref).abs() > 0.9) ref = Vector3(0, 0, 1);
+      final u = along.cross(ref)..normalize();
+      final v = u.cross(along)..normalize();
+      final r =
+          radii[q] *
+          (wrinkles && !reduced && q > 0 && q < centers.length - 1
+              ? (q.isEven ? 1.06 : 0.95)
+              : 1);
+      rings.add([
+        for (var k = 0; k < n; k++)
+          centers[q] +
+              u * (math.cos(k / n * 2 * math.pi) * r) +
+              v * (math.sin(k / n * 2 * math.pi) * r),
+      ]);
+    }
+    for (var q = 0; q + 1 < rings.length; q++) {
+      final mid = (centers[q] + centers[q + 1]) * 0.5;
+      for (var k = 0; k < n; k++) {
+        final k1 = (k + 1) % n;
+        final col = _tint(color, 0.05);
+        _t(
+          mid,
+          rings[q][k],
+          rings[q + 1][k],
+          rings[q][k1],
+          col,
+          joints[q],
+          joints[q + 1],
+          joints[q],
+        );
+        _t(
+          mid,
+          rings[q][k1],
+          rings[q + 1][k],
+          rings[q + 1][k1],
+          col,
+          joints[q],
+          joints[q + 1],
+          joints[q + 1],
+        );
+      }
+    }
+  }
+
+  void _neckAndHead() {
+    const nj = ColossusShape.neckJ, hj = ColossusShape.headJ;
+    final steps = reduced ? 2 : 6;
+    final pts = <Vector3>[], radii = <double>[], joints = <int>[];
+    // Empieza dentro del cuerpo (no se ve la unión al girar).
+    pts.add(_on(nj, 0, -4, -30));
+    radii.add(32);
+    joints.add(ColossusShape.body);
+    for (var q = 0; q <= steps; q++) {
+      final t = q / steps;
+      pts.add(_on(nj, 0, 0, t * ColossusShape.neck));
+      radii.add(31 - 8 * t);
+      joints.add(q == steps ? hj : nj);
+    }
+    _tube(pts, radii, joints, _skin);
+    // Cabeza: un bloque facetado, más ancho atrás, con pico y ojos.
+    final segs = reduced ? 6 : 10;
+    const len = ColossusShape.head;
+    final sections = reduced ? [0.0, 0.6, 1.0] : [0.0, 0.25, 0.55, 0.8, 1.0];
+    final widths = reduced ? [21.0, 18.0, 8.0] : [21.0, 22.0, 18.0, 13.0, 6.0];
+    final heights = reduced ? [19.0, 15.0, 6.0] : [19.0, 19.0, 15.0, 11.0, 5.0];
+    final rings = <List<Vector3>>[];
+    for (var q = 0; q < sections.length; q++) {
+      rings.add([
+        for (var k = 0; k < segs; k++)
+          _on(
+            hj,
+            math.cos(k / segs * 2 * math.pi) * widths[q],
+            math.sin(k / segs * 2 * math.pi) * heights[q] + 2,
+            sections[q] * len,
+          ),
+      ]);
+    }
+    final hc = _on(hj, 0, 2, len * 0.45);
+    for (var q = 0; q + 1 < rings.length; q++) {
+      for (var k = 0; k < segs; k++) {
+        final k1 = (k + 1) % segs;
+        // Pico (último tramo) del color del hueso; arriba más oscuro.
+        final lower = k > segs / 2;
+        final col = q == rings.length - 2
+            ? _bone
+            : _tint(lower ? _belly : _skin * 0.92, 0.05);
+        _t(hc, rings[q][k], rings[q + 1][k], rings[q][k1], col, hj, hj, hj);
+        _t(
+          hc,
+          rings[q][k1],
+          rings[q + 1][k],
+          rings[q + 1][k1],
+          col,
+          hj,
+          hj,
+          hj,
+        );
+      }
+    }
+    // Punta del pico.
+    final tip = _on(hj, 0, -2, len + 8);
+    final last = rings.last;
+    for (var k = 0; k < segs; k++) {
+      _t(hc, last[k], last[(k + 1) % segs], tip, _bone, hj, hj, hj);
+    }
+    // Ojos: un rombo oscuro a cada lado, apenas afuera de la piel.
+    for (final side in [-1.0, 1.0]) {
+      final c = _on(hj, side * 20.5, 8, len * 0.42);
+      final out = _axis(hj, 0) * side;
+      final up = _axis(hj, 1), fwd = _axis(hj, 2);
+      final e = c + out * 1.2;
+      final pts = [e + up * 3.2, e + fwd * 4.5, e - up * 3.2, e - fwd * 4.5];
+      for (var k = 0; k < 4; k++) {
+        _t(c, pts[k], pts[(k + 1) % 4], e + out * 0.6, _eye, hj, hj, hj);
+      }
+    }
+  }
+
+  void _tail() {
+    const tj = ColossusShape.tailJ;
+    final steps = reduced ? 2 : 4;
+    _tube(
+      [
+        _on(tj, 0, 0, -20),
+        for (var q = 0; q <= steps; q++)
+          _on(tj, 0, 0, q / steps * ColossusShape.tail),
+      ],
+      [20, for (var q = 0; q <= steps; q++) 19 * (1 - q / steps) + 0.5],
+      [ColossusShape.body, for (var q = 0; q <= steps; q++) tj],
+      _skin,
+      sides: reduced ? 5 : 9,
+      wrinkles: false,
+    );
+  }
+
+  void _leg(int leg) {
+    final th = ColossusShape.thigh(leg), sh = th + 1;
+    final hip = _on(th, 0, 0, 0);
+    final knee = _on(sh, 0, 0, 0);
+    final foot = _on(sh, 0, ColossusShape.lower, 0);
+    final steps = reduced ? 1 : 3;
+    final pts = <Vector3>[], radii = <double>[], joints = <int>[];
+    // Desde dentro del cuerpo: la unión no se ve al mover la pata.
+    pts.add(hip + (hip - knee).normalized() * 18);
+    radii.add(30);
+    joints.add(th);
+    for (var q = 0; q <= steps; q++) {
+      pts.add(hip + (knee - hip) * (q / steps));
+      radii.add(29 - 3 * q / steps);
+      joints.add(q == steps ? sh : th);
+    }
+    for (var q = 1; q <= steps; q++) {
+      // Termina dentro del pie (la columna), sin bajar del suelo.
+      pts.add(knee + (foot - knee) * (0.78 * q / steps));
+      radii.add(26 + 3 * q / steps);
+      joints.add(sh);
+    }
+    _tube(pts, radii, joints, _skin);
+    // Pie: una columna ancha y baja (como de elefante) con garras.
+    final n = reduced ? 6 : 12;
+    final top = foot + Vector3(0, 15, 0);
+    final ringTop = <Vector3>[], ringBot = <Vector3>[];
+    for (var k = 0; k < n; k++) {
+      final a = k / n * 2 * math.pi;
+      final d = Vector3(math.cos(a), 0, math.sin(a));
+      ringTop.add(top + d * 30);
+      ringBot.add(foot + d * 33);
+    }
+    final mid = (top + foot) * 0.5;
+    for (var k = 0; k < n; k++) {
+      final k1 = (k + 1) % n;
+      final col = _tint(_skin * 0.85, 0.05);
+      _t(mid, ringTop[k], ringBot[k], ringTop[k1], col, sh, sh, sh);
+      _t(mid, ringTop[k1], ringBot[k], ringBot[k1], col, sh, sh, sh);
+      _t(mid, ringTop[k], ringTop[k1], top, col, sh, sh, sh);
+      _t(mid, ringBot[k1], ringBot[k], foot, _skin * 0.6, sh, sh, sh);
+    }
+    if (reduced) return;
+    // Garras hacia adelante y afuera.
+    final side = ColossusShape.side(leg);
+    for (var c = 0; c < 4; c++) {
+      // De adelante (0) hacia afuera (~1 rad).
+      final a = c * 0.33;
+      final d = Vector3(side * math.sin(a), 0, math.cos(a));
+      final base = foot + d * 31 + Vector3(0, 3, 0);
+      final t = d.cross(Vector3(0, 1, 0))..normalize();
+      final tip = base + d * 10 + Vector3(0, -2.5, 0);
+      final p = [base + t * 4, base + Vector3(0, 6, 0), base - t * 4];
+      for (var k = 0; k < 3; k++) {
+        _t(base - d * 3, p[k], p[(k + 1) % 3], tip, _bone, sh, sh, sh);
+      }
+    }
+  }
+}
+
+/// Lo que sale del isolate: las dos mallas intercaladas y los marcos de
+/// reposo.
+class ColossusMeshData {
+  ColossusMeshData(this.near, this.nearIdx, this.far, this.farIdx, this.rest);
+  final Float32List near, far;
+  final TypedData nearIdx, farIdx;
+  final Float64List rest;
+
+  static ColossusMeshData build() {
+    final n = ColossusMesh();
+    final f = ColossusMesh(reduced: true);
+    return ColossusMeshData(
+      n.arrays.interleaved(),
+      n.arrays.indices(),
+      f.arrays.interleaved(),
+      f.arrays.indices(),
+      n.rest,
+    );
+  }
+}

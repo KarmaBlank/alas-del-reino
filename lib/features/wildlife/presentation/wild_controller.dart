@@ -159,6 +159,16 @@ class WildController {
     hudTick.dispose();
   }
 
+  /// Algo enorme pisó en [at] (la tortuga colosal, `colosales.md` §7.3):
+  /// la fauna a menos de [radius] u huye hacia el otro lado.
+  void scareFrom(vm.Vector3 at, double radius) {
+    for (final l in _live.values) {
+      final a = l.agent;
+      if (a.position.distanceTo(at) > radius) continue;
+      a.panic(at, 0.1 + 0.5 * _rand.nextDouble());
+    }
+  }
+
   // ── Cuadro ─────────────────────────────────────────────────────────
 
   void _frame(double dt) {

@@ -121,3 +121,88 @@ Después de esa primera vez vuelve a su ruta normal, con `findPath`.
   pasa a ~2 km entre los 14 y los 17 min, y se calcula en 3–18 ms.
   `approach` también da una ruta caminable.
 - El colosal de mar solo pisa agua honda.
+
+## 7. El colosal que camina: la tortuga del continente de inicio
+
+Estado: **Aprobado** (2026-12-06, «ver los gigantes», `mundo_vivo.md`
+§18.1). Es lo mínimo visible: uno por planeta, de tierra, en el
+continente de inicio. El pueblo en el lomo y la base sobre él vienen
+después (§8).
+
+### 7.1 Tamaño y paso
+
+- **Una tortuga de montaña**: caparazón de ~200 u de alto (el planeta
+  tiene montañas de hasta 200 u), ~330 u de largo y ~240 u de ancho;
+  patas de ~75 u; cuello y cabeza adelante, a ~95 u del suelo. A 2 km,
+  la caída del horizonte es de ~160 u: desde el suelo asoma el lomo, como
+  una loma que se mueve; desde una loma o volando se ve entera.
+- Va a **3 u/s** (`colosales.md` §4) y su ruta es la de
+  `firstSighting` desde donde está el jugador al cargar el mundo:
+  aparece a ≥ 4 km, pasa a 1–3 km entre los 10 y los 20 min y se va a
+  5–7 km. Al terminar la ruta sigue con `findPath` hasta un punto al azar
+  (determinista) de un corredor de su continente, y así siempre.
+- `ColossusGait.land(200)` (pendiente máxima 0,3).
+- **Paso lento y pesado** (Dart puro, `ColossusWalker`): ciclo de 20 s
+  con una pata a la vez (secuencia lateral: trasera izquierda, delantera
+  izquierda, trasera derecha, delantera derecha). Cada pata vuela 1/4 del
+  ciclo (5 s), sube ~12 u y avanza ~60 u. **El pie apoyado no se
+  desliza**: queda clavado en el suelo hasta que le toca levantarse
+  (IK de dos huesos, la rodilla hacia afuera, como una tortuga). Al
+  apoyarse baja el cuerpo un poco (~1,5 u) con resorte y la cabeza se
+  mece con el paso; la cola sigue con retraso.
+- El cuerpo va a la altura del suelo bajo él (promedio de las cuatro
+  pisadas) y se inclina con la pendiente (de las pisadas). Gira despacio
+  hacia el rumbo de la ruta (≤ 0,04 rad/s), nunca de golpe.
+- Todo a paso fijo de 1/30 s (un solo cuerpo: < 0,05 ms por paso).
+
+### 7.2 Cómo se ve (≤ 6 llamadas de dibujo en total)
+
+- **Cerca** (< 1000 u): una malla con *skinning* detallada (caparazón
+  de placas facetadas con bordes, musgo y pasto arriba, piel con
+  arrugas, garras), con sombra. Una llamada (y su pase de sombra).
+- **Lejos** (1000–3800 u): la misma silueta de bajo detalle (~10 % de
+  los triángulos), **sin sombra**, con las mismas articulaciones: sigue
+  caminando de lejos. Una llamada.
+- **Sin saltos**: entre 1000 y 1200 u se funden (las dos con alfa; dos
+  llamadas solo mientras dura). Lejos se desvanece entre 3500 y 3800 u
+  (antes del plano lejano de 4000 u) y aparece igual al acercarse.
+- **Polvo al pisar**: cada pisada levanta una nube (14 bolas que crecen,
+  suben y se desvanecen en ~4 s), una tanda instanciada (1 llamada). Solo
+  si la pisada está a < 1500 u.
+- Total: ≤ 2 mallas + 1 polvo + 1 sombra = **≤ 4 llamadas**, y casi
+  siempre 1 (de lejos). CPU: el paso del cuerpo, < 0,05 ms.
+- Fuera del reflejo del agua (capa de las criaturas, como ellas).
+
+### 7.3 La fauna se espanta
+
+- Cada pisada asusta a la fauna de caza (`AnimalAgent.panic`) que esté a
+  < 160 u: huye hacia el otro lado con un retraso de 0,1–0,6 s.
+- Pendiente: que también tumbe árboles y espante a las criaturas del
+  Códice (§18.1).
+
+### 7.4 Coop y guardado
+
+- Todo sale de la semilla y del punto de partida; hoy no se guarda (al
+  volver a entrar, vuelve a pasar a la vista en 10–20 min). Pendiente
+  con el pueblo: guardar la distancia recorrida y compartir la pose en el
+  coop (solo el anfitrión la calcula).
+
+### 7.5 Pruebas
+
+- La ruta del colosal de 200 u desde el inicio existe y pasa a 1–3 km en
+  10–20 min (las semillas de §6).
+- Ningún pie apoyado se mueve mientras está apoyado (< 0,01 u).
+- Hay una pisada por pata en cada ciclo de 20 s y nunca dos patas en el
+  aire a la vez.
+- El cuerpo avanza a 3 u/s por la ruta y no gira más rápido que su tope.
+- Las mallas: cerca entre 4000 y 20 000 triángulos, lejos < 2000, las
+  dos con las mismas articulaciones (≤ 16).
+
+## 8. Lo que sigue (Borrador)
+
+- Un **pueblo de NPCs en el lomo** (gremio y tienda) sobre una rejilla
+  local pegada al caparazón (`mundo_vivo.md` §18.1, Técnica).
+- **Base sobre él** al domarlo.
+- Tumbar árboles y arbustos a su paso, huellas en los voxels.
+- Choque con el jugador (pararse en el lomo, no atravesarlo).
+- Detenerse a beber y comer; colosal de mar por la ruta oceánica.
