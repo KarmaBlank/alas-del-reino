@@ -21,18 +21,22 @@ import '../../world/presentation/world_game.dart';
 import '../domain/animal_agent.dart';
 import '../domain/animal_rig.dart';
 import '../domain/game_animals.dart';
+import '../domain/pond_life.dart' show WaterGround;
 import '../domain/surface_cells.dart';
 import '../domain/wild_spawner.dart';
+import 'wild_ambient.dart';
 import 'wild_view.dart';
 
 /// El suelo de los animales, preguntado al planeta.
-class _Ground implements AnimalGround {
+class _Ground implements WaterGround {
   _Ground(this.world);
   final PlanetFlightWorld world;
   @override
   double floorRadius(vm.Vector3 d) => world.floorRadius(d);
   @override
   bool isWater(vm.Vector3 d) => world.isWater(d);
+  @override
+  double surfaceRadius(vm.Vector3 d) => world.surfaceRadius(d);
 }
 
 /// Un animal vivo con su celda (para olvidarlo al alejarse).
@@ -108,6 +112,10 @@ class WildController {
   SurfaceGrid? _grid;
   _Ground? _ground;
   int? _seed;
+
+  /// Gorriones, patos, peces que saltan e insectos (§13.2).
+  WildAmbient? _ambient;
+  final AmbientFrame _ambientFrame = AmbientFrame();
   double _clock = 0;
 
   static const _animalRange = 36.0, _maxAnimals = 28;
@@ -172,6 +180,7 @@ class WildController {
     _updateMeals(dt);
     _updateBreath(dt);
     _updateAnimals(dt);
+    _updateAmbient(dt);
     _updateFishing(dt);
     _updateSchools(dt);
     _draw();
@@ -193,6 +202,14 @@ class WildController {
     final w = game.flightWorld;
     _grid = SurfaceGrid(w.seaRadius);
     _ground = _Ground(w);
+    _ambient = WildAmbient(
+      seed: seed,
+      grid: _grid!,
+      ground: _ground!,
+      seaRadius: w.seaRadius,
+      habitatAt: (d) => Animals.habitatAt(w.floorRadius(d) - w.seaRadius,
+          WildSpawner.cellRoll(seed, _grid!.cellOf(d))),
+    );
     _live.clear();
     _cellSpawns.clear();
     _schools.clear();
@@ -417,6 +434,18 @@ class WildController {
     for (final id in gone ?? const <int>[]) {
       _live.remove(id);
     }
+  }
+
+  void _updateAmbient(double dt) {
+    final ride = game.localState;
+    final fr = _ambientFrame
+      ..playerSpeed = _speed
+      ..bird = ride.bird.body.position
+      ..birdSpeed = ride.bird.body.speed.abs()
+      ..mounted = ride.mounted
+      ..night = camp.nightFactor;
+    fr.player.setFrom(_pos);
+    _ambient?.update(dt, fr);
   }
 
   /// Pega al animal más cercano a [at] a ≤ [radius] u (más su tamaño).
@@ -847,9 +876,12 @@ class WildController {
       _drawBody(land, l.poses, a.position, a.def, k, l.spawn.shade);
     }
     _drawTraps(land);
+    final water = view.water..begin();
+    final glow = view.glow..begin();
+    _ambient?.draw(land, water, glow, _pos);
+    glow.end();
     land.end();
 
-    final water = view.water..begin();
     if (_schoolsFade > 0) {
       for (final list in _schools.values) {
         for (final s in list) {

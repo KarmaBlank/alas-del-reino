@@ -151,7 +151,7 @@ void main() {
             crouch: crouch);
         for (final p in out) {
           for (final v in [p.x, p.y, p.z, p.yaw, p.pitch, p.roll, p.sx, p.sy]) {
-            expect(v.isFinite, isTrue, reason: '${d.name}');
+            expect(v.isFinite, isTrue, reason: d.name);
           }
           expect(p.sy, greaterThan(0));
         }

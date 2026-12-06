@@ -1,0 +1,373 @@
+import 'dart:math' as math;
+
+import 'package:vector_math/vector_math.dart';
+
+import 'animal_agent.dart';
+import 'sparrow_flock.dart' show SmallSpring;
+
+/// El agua para los patos y los peces que saltan: también sabe dónde está
+/// la superficie (`pesca_y_cocina.md` §13.2).
+abstract interface class WaterGround implements AnimalGround {
+  /// Radio de la superficie del agua en la dirección unitaria [d].
+  double surfaceRadius(Vector3 d);
+}
+
+/// Qué hace un pato (§13.2).
+enum DuckState { paddle, dabble, swimAway, fly, sleep }
+
+/// Un pato que nada en la superficie: cabecea, se zambulle con la cola
+/// arriba, se aleja nadando o despega si lo asustan, y de noche duerme
+/// flotando con la cabeza bajo el ala.
+class Duck {
+  Duck({
+    required this.id,
+    required this.home,
+    required int seed,
+    this.length = 0.09,
+  }) : _rand = math.Random(seed) {
+    position.setFrom(home);
+    _goal.setFrom(home);
+    _anyTangent(home.normalized(), heading);
+    sleepThreshold = 0.4 + 0.25 * _rand.nextDouble();
+    _dabbleIn = 4 + _rand.nextDouble() * 10;
+    _stateT = _rand.nextDouble() * 3;
+    shade = 0.92 + 0.16 * _rand.nextDouble();
+    drake = _rand.nextDouble() < 0.5;
+  }
+
+  final int id;
+
+  /// Casa sobre la superficie del agua.
+  final Vector3 home;
+  final double length;
+  final math.Random _rand;
+  late final double sleepThreshold, shade;
+
+  /// Macho (cabeza verde) o hembra (parda).
+  late final bool drake;
+
+  final Vector3 position = Vector3.zero(), heading = Vector3(1, 0, 0);
+  DuckState state = DuckState.paddle;
+  double speed = 0, fade = 0;
+
+  /// Alto sobre el agua al volar (u), zambullida (0–1), dormido (0–1),
+  /// paleo (fase) y giro (rad/s).
+  double height = 0, dabbleK = 0, sleepK = 0, paddle = 0, turnRate = 0;
+
+  /// Alas (resorte), fase del aleteo y cuánto bate.
+  final SmallSpring wing = SmallSpring(700, 0.4);
+  double flap = 0, beat = 0;
+
+  double _stateT = 0, _dabbleIn = 0, _surfaceT = 0, _surface = 0;
+  double _flyT = 0, _flyTime = 2.5;
+  final Vector3 _goal = Vector3.zero(),
+      _flyFrom = Vector3.zero(),
+      _flyTo = Vector3.zero(),
+      _up = Vector3.zero(),
+      _want = Vector3.zero(),
+      _tmp = Vector3.zero(),
+      _prev = Vector3.zero();
+  static final Vector3 _xAxis = Vector3(1, 0, 0), _zAxis = Vector3(0, 0, 1);
+
+  void step(double dt, Vector3 player, double playerSpeed, Vector3? bird,
+      double birdSpeed, double night, WaterGround g,
+      {bool mounted = false}) {
+    fade = math.min(1, fade + dt / 0.8);
+    _up
+      ..setFrom(position)
+      ..normalize();
+    _prev.setFrom(heading);
+    final dp = mounted ? double.infinity : position.distanceTo(player);
+    final db = bird == null ? double.infinity : position.distanceTo(bird);
+    final near = math.min(dp, db);
+    final from = dp <= db ? player : bird!;
+    _stateT -= dt;
+
+    switch (state) {
+      case DuckState.paddle:
+      case DuckState.dabble:
+        if ((dp < 2.5 && playerSpeed > 3) || db < 2.5) {
+          _takeOff(from, g);
+        } else if (near < 3) {
+          state = DuckState.swimAway;
+          _stateT = 3;
+        } else if (night > sleepThreshold) {
+          state = DuckState.sleep;
+        } else if (state == DuckState.dabble) {
+          speed = _ease(speed, 0, 3, dt);
+          if (_stateT <= 0) {
+            state = DuckState.paddle;
+            _dabbleIn = 6 + _rand.nextDouble() * 9;
+          }
+        } else {
+          _dabbleIn -= dt;
+          if (_dabbleIn <= 0) {
+            state = DuckState.dabble;
+            _stateT = 1.5;
+          } else {
+            _want
+              ..setFrom(_goal)
+              ..sub(position);
+            if (_want.length < 0.1 || _stateT <= 0) {
+              _pickGoal();
+              _stateT = 4 + _rand.nextDouble() * 4;
+            }
+            speed = _ease(speed, 0.22, 2, dt);
+            _turnToward(_want, 1.5, dt);
+          }
+        }
+      case DuckState.swimAway:
+        if ((dp < 2.5 && playerSpeed > 3) || db < 2.5) {
+          _takeOff(from, g);
+        } else {
+          speed = _ease(speed, 0.8, 3, dt);
+          _want
+            ..setFrom(position)
+            ..sub(from);
+          _turnToward(_want, 4, dt);
+          if (near > 5 && _stateT <= 0) state = DuckState.paddle;
+        }
+      case DuckState.fly:
+        _flyT += dt;
+        final u = (_flyT / _flyTime).clamp(0.0, 1.0);
+        // Corre sobre el agua aleteando, sube, planea y se posa patinando.
+        height = math.sin(math.pi * u) * 1.4 * math.min(1, _flyT / 0.6);
+        _want
+          ..setFrom(_flyTo)
+          ..sub(position);
+        _turnToward(_want, 5, dt);
+        speed = _ease(speed, u < 0.9 ? 4.5 : 1.0, 3, dt);
+        if (u >= 1) {
+          height = 0;
+          state = DuckState.paddle;
+          _goal.setFrom(position);
+          _stateT = 2;
+        }
+      case DuckState.sleep:
+        speed = _ease(speed, 0.02, 1, dt); // deriva despacio
+        if (near < 1.5) {
+          state = DuckState.swimAway;
+          _stateT = 3;
+        } else if (night < sleepThreshold - 0.05) {
+          state = DuckState.paddle;
+        }
+    }
+
+    dabbleK = _ease(dabbleK, state == DuckState.dabble ? 1.0 : 0.0, 5, dt);
+    sleepK = _ease(sleepK, state == DuckState.sleep ? 1.0 : 0.0, 1.5, dt);
+    paddle += dt * (2 + speed * 10);
+
+    // Alas: plegadas nadando; al volar baten y al final planean.
+    final flying = state == DuckState.fly;
+    final u = flying ? _flyT / _flyTime : 1.0;
+    beat = _ease(beat, flying ? (u < 0.6 ? 1.0 : 0.2) : 0.0, 5, dt);
+    flap += dt * 9 * beat;
+    final open = flying
+        ? 0.55 + 0.45 * math.sin(flap * 2 * math.pi) * beat + (1 - beat) * 0.4
+        : 0.0;
+    wing.step(open, dt);
+
+    // Avanza; en el agua no sale a la orilla.
+    if (speed > 1e-4) {
+      _tmp
+        ..setFrom(position)
+        ..addScaled(heading, 0.3)
+        ..normalize();
+      if (!flying && !g.isWater(_tmp)) {
+        heading.negate();
+        _pickGoal();
+      }
+      position.addScaled(heading, speed * dt);
+    }
+    _surfaceT -= dt;
+    if (_surfaceT <= 0 || _surface == 0) {
+      _surfaceT = 0.2;
+      _tmp
+        ..setFrom(position)
+        ..normalize();
+      final r = g.surfaceRadius(_tmp);
+      if (r.isFinite && r > 0) _surface = r;
+    }
+    final len = position.length;
+    if (len > 0 && _surface > 0) {
+      position.scale((_surface + height) / len);
+    }
+    _up
+      ..setFrom(position)
+      ..normalize();
+    heading.addScaled(_up, -heading.dot(_up));
+    if (heading.length2 > 1e-12) heading.normalize();
+    if (dt > 0) {
+      _prev.crossInto(heading, _tmp);
+      final rate = math.asin(_tmp.dot(_up).clamp(-1.0, 1.0)) / dt;
+      turnRate = _ease(turnRate, rate.clamp(-5.0, 5.0), 5, dt);
+    }
+    if (!position.x.isFinite || !position.y.isFinite || !position.z.isFinite) {
+      position.setFrom(home);
+      speed = 0;
+      height = 0;
+      state = DuckState.paddle;
+    }
+  }
+
+  void _takeOff(Vector3 from, WaterGround g) {
+    state = DuckState.fly;
+    _flyT = 0;
+    _flyFrom.setFrom(position);
+    _want
+      ..setFrom(position)
+      ..sub(from);
+    _want.addScaled(_up, -_want.dot(_up));
+    if (_want.length2 < 1e-8) _want.setFrom(heading);
+    _want.normalize();
+    // A ~10 u, en agua; si no hay, de vuelta a la casa.
+    _flyTo
+      ..setFrom(position)
+      ..addScaled(_want, 10);
+    _tmp
+      ..setFrom(_flyTo)
+      ..normalize();
+    if (!g.isWater(_tmp)) _flyTo.setFrom(home);
+    final d = _flyTo.distanceTo(position);
+    _flyTime = (d / 4).clamp(1.5, 3.5);
+    heading.setFrom(_want);
+  }
+
+  void _pickGoal() {
+    final up = home.normalized();
+    _anyTangent(up, _tmp);
+    up.crossInto(_tmp, _want);
+    final a = _rand.nextDouble() * 2 * math.pi;
+    final r = 2.5 * math.sqrt(_rand.nextDouble());
+    _goal
+      ..setFrom(home)
+      ..addScaled(_tmp, math.cos(a) * r)
+      ..addScaled(_want, math.sin(a) * r);
+  }
+
+  void _turnToward(Vector3 want, double rate, double dt) {
+    want.addScaled(_up, -want.dot(_up));
+    if (want.length2 < 1e-10) return;
+    want.normalize();
+    final k = 1 - math.exp(-rate * dt);
+    heading
+      ..scale(1 - k)
+      ..addScaled(want, k);
+    if (heading.length2 < 1e-10) heading.setFrom(want);
+    heading.normalize();
+  }
+
+  static void _anyTangent(Vector3 up, Vector3 out) {
+    up.crossInto(up.x.abs() < 0.9 ? _xAxis : _zAxis, out);
+    out.normalize();
+  }
+
+  static double _ease(double v, double to, double rate, double dt) =>
+      v + (to - v) * (1 - math.exp(-rate * dt));
+}
+
+/// Un salto de pez (§13.2): un arco sobre el agua.
+class FishJump {
+  final Vector3 from = Vector3.zero(), dir = Vector3.zero(), up = Vector3.zero();
+  double t = 0, duration = 0.45, height = 0.25, reach = 0.4, length = 0.1;
+  int color = 0x9aa8a0;
+  bool active = false;
+
+  /// Avance 0–1.
+  double get u => (t / duration).clamp(0.0, 1.0);
+
+  /// Dónde está a [u] (0–1) y hacia dónde apunta (tangente del arco).
+  void at(double u, Vector3 out, Vector3 forward) {
+    out
+      ..setFrom(from)
+      ..addScaled(dir, reach * u)
+      ..addScaled(up, 4 * height * u * (1 - u));
+    forward
+      ..setFrom(dir)
+      ..scale(reach)
+      ..addScaled(up, 4 * height * (1 - 2 * u));
+    forward.normalize();
+  }
+}
+
+/// Una salpicadura: un anillo que crece y se hunde, y unas gotas.
+class Splash {
+  final Vector3 at = Vector3.zero(), up = Vector3.zero();
+  double t = 0, size = 1;
+  bool active = false;
+  static const duration = 0.6;
+}
+
+/// Los peces que saltan cerca del jugador (§13.2): uno cada 2–6 s (más
+/// seguido al amanecer y al atardecer), hasta 3 a la vez, cada uno con su
+/// salpicadura al salir y al caer.
+class FishJumps {
+  FishJumps(int seed) : _rand = math.Random(seed);
+
+  final math.Random _rand;
+  final List<FishJump> jumps = List.generate(3, (_) => FishJump());
+  final List<Splash> splashes = List.generate(6, (_) => Splash());
+  double _next = 2;
+  final Vector3 _tmp = Vector3.zero(), _fwd = Vector3.zero();
+
+  /// [pick]: un punto de la superficie (agua dulce o bahía, a 6–25 u del
+  /// jugador) o null si no hay; [dusk]: 0–1, cuánto es amanecer o
+  /// atardecer.
+  void step(double dt, Vector3? Function(math.Random r) pick, double dusk) {
+    for (final j in jumps) {
+      if (!j.active) continue;
+      j.t += dt;
+      if (j.t >= j.duration) {
+        j.active = false;
+        j.at(1, _tmp, _fwd);
+        _splash(_tmp, j.up, 1);
+      }
+    }
+    for (final s in splashes) {
+      if (!s.active) continue;
+      s.t += dt;
+      if (s.t >= Splash.duration) s.active = false;
+    }
+    _next -= dt * (1 + 1.5 * dusk);
+    if (_next > 0) return;
+    _next = 2 + 4 * _rand.nextDouble();
+    final free = jumps.where((j) => !j.active).firstOrNull;
+    if (free == null) return;
+    final p = pick(_rand);
+    if (p == null) return;
+    free
+      ..active = true
+      ..t = 0
+      ..height = 0.15 + 0.2 * _rand.nextDouble()
+      ..reach = 0.3 + 0.3 * _rand.nextDouble()
+      ..length = 0.06 + 0.06 * _rand.nextDouble()
+      ..color = const [0x9aa8a0, 0xb8a27a, 0x8fa6b8][_rand.nextInt(3)];
+    free.duration = 0.3 + 0.35 * math.sqrt(free.height / 0.35);
+    free.from.setFrom(p);
+    free.up
+      ..setFrom(p)
+      ..normalize();
+    final up = free.up;
+    up.crossInto(up.x.abs() < 0.9 ? Vector3(1, 0, 0) : Vector3(0, 0, 1),
+        free.dir);
+    free.dir.normalize();
+    final a = _rand.nextDouble() * 2 * math.pi;
+    up.crossInto(free.dir, _tmp);
+    free.dir
+      ..scale(math.cos(a))
+      ..addScaled(_tmp, math.sin(a))
+      ..normalize();
+    _splash(p, up, 0.8);
+  }
+
+  void _splash(Vector3 at, Vector3 up, double size) {
+    final s = splashes.where((s) => !s.active).firstOrNull ??
+        (splashes.toList()..sort((a, b) => b.t.compareTo(a.t))).first;
+    s
+      ..active = true
+      ..t = 0
+      ..size = size;
+    s.at.setFrom(at);
+    s.up.setFrom(up);
+  }
+}

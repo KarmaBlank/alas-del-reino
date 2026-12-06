@@ -1,0 +1,473 @@
+import 'dart:math' as math;
+
+import 'package:vector_math/vector_math.dart' as vm;
+
+import '../../fishing/domain/fish_catalog.dart';
+import '../domain/ambient_rig.dart';
+import '../domain/ambient_spawner.dart';
+import '../domain/animal_rig.dart';
+import '../domain/game_animals.dart';
+import '../domain/insects.dart';
+import '../domain/pond_life.dart';
+import '../domain/sparrow_flock.dart';
+import '../domain/surface_cells.dart';
+import 'wild_view.dart';
+
+/// Lo que la fauna de ambiente pregunta del mundo y del jugador en cada
+/// cuadro (lo arma `WildController`).
+class AmbientFrame {
+  vm.Vector3 player = vm.Vector3.zero();
+  double playerSpeed = 0;
+  vm.Vector3? bird;
+  double birdSpeed = 0;
+  bool mounted = false;
+  double night = 0;
+}
+
+class _Ducks {
+  _Ducks(this.ducks);
+  final List<Duck> ducks;
+  bool leaving = false;
+}
+
+/// La fauna de ambiente (`pesca_y_cocina.md` §13.2): gorriones, patos,
+/// peces que saltan, mariposas y luciérnagas. No se caza ni se guarda;
+/// sale por semilla y celda y vive solo cerca del jugador.
+class WildAmbient {
+  WildAmbient({
+    required this.seed,
+    required this.grid,
+    required this.ground,
+    required this.seaRadius,
+    required this.habitatAt,
+  })  : jumps = FishJumps(seed ^ 0x1e),
+        insects = Insects(seed ^ 0x1f5);
+
+  final int seed;
+  final SurfaceGrid grid;
+  final WaterGround ground;
+  final double seaRadius;
+
+  /// Hábitat del suelo en una dirección unitaria (null: agua o picos).
+  final AnimalHabitat? Function(vm.Vector3 dir) habitatAt;
+
+  final FishJumps jumps;
+  final Insects insects;
+
+  static const flockRange = 30.0, duckRange = 30.0, jumpMin = 6.0,
+      jumpMax = 25.0;
+  static const maxFlocks = 3, maxDucks = 12;
+
+  /// Más allá, las aves no dibujan pico ni patas (con fundido de 1 u).
+  static const detailRange = 18.0;
+
+  final Map<int, SparrowFlock> _flocks = {};
+  final Set<int> _flockWanted = {};
+  final Map<int, _Ducks> _ducks = {};
+  vm.Vector3? _cellsAt;
+  double _cellsT = 0, _clock = 0;
+
+  final List<PartPose> _poses = List.generate(9, (_) => PartPose());
+  final vm.Vector3 _r = vm.Vector3.zero(),
+      _u = vm.Vector3.zero(),
+      _f = vm.Vector3.zero(),
+      _tmp = vm.Vector3.zero(),
+      _tmp2 = vm.Vector3.zero();
+
+  static const _sparrowColors = [0x8a6a4a, 0xd8c8b0, 0x3a3028, 0x6b5440];
+  static const _drakeColors = [0x8f8a80, 0x7a4a36, 0x2f6b4a, 0xd8a43a];
+  static const _henColors = [0x8a6a4e, 0xa88a6a, 0x7a5c42, 0xc08a3a];
+
+  /// Cuántos hay vivos (para medir).
+  int get birdCount =>
+      _flocks.values.fold(0, (n, f) => n + f.birds.length) +
+      _ducks.values.fold(0, (n, d) => n + d.ducks.length);
+
+  // ── Simulación ─────────────────────────────────────────────────────
+
+  void update(double dt, AmbientFrame fr) {
+    _clock += dt;
+    _cellsT -= dt;
+    if (_cellsAt == null ||
+        _cellsAt!.distanceTo(fr.player) > 4 ||
+        _cellsT <= 0) {
+      _cellsAt = fr.player.clone();
+      _cellsT = 2;
+      _refresh(fr.player);
+    }
+
+    List<int>? gone;
+    _flocks.forEach((id, f) {
+      final visible = _flockWanted.contains(id);
+      f.step(dt, fr.player, fr.playerSpeed, fr.bird, fr.night, ground,
+          visible: visible);
+      if (!visible && f.fade <= 0) (gone ??= []).add(id);
+    });
+    for (final id in gone ?? const <int>[]) {
+      _flocks.remove(id);
+    }
+
+    gone = null;
+    _ducks.forEach((id, g) {
+      var all = true;
+      for (final d in g.ducks) {
+        if (g.leaving) {
+          d.fade -= dt / 0.8;
+          if (d.fade > 0) all = false;
+          continue;
+        }
+        all = false;
+        d.step(dt, fr.player, fr.playerSpeed, fr.bird, fr.birdSpeed,
+            fr.night, ground,
+            mounted: fr.mounted);
+      }
+      if (g.leaving && all) (gone ??= []).add(id);
+    });
+    for (final id in gone ?? const <int>[]) {
+      _ducks.remove(id);
+    }
+
+    // Más saltos al amanecer y al atardecer.
+    final dusk = (1 - (fr.night - 0.5).abs() * 2).clamp(0.0, 1.0);
+    jumps.step(dt, (r) => _jumpPoint(fr.player, r), dusk);
+    insects.step(dt, fr.player, fr.night, ground, _insectPoint);
+  }
+
+  void _refresh(vm.Vector3 player) {
+    // Bandadas: las 3 celdas más cercanas que tengan.
+    final cands = <(double, int, AmbientGroupSpawn, SurfaceCell)>[];
+    for (final c in grid.cellsNear(player, flockRange)) {
+      final center = grid.direction(c, 0.5, 0.5, _tmp);
+      final s = AmbientSpawner.flockIn(seed, c, habitatAt(center));
+      if (s == null) continue;
+      final d = grid.direction(c, s.fu, s.fv, _tmp2);
+      if (ground.isWater(d)) continue;
+      final dist = d.scaled(seaRadius).distanceTo(player);
+      if (dist > flockRange) continue;
+      cands.add((dist, s.id, s, c));
+    }
+    cands.sort((a, b) => a.$1.compareTo(b.$1));
+    _flockWanted
+      ..clear()
+      ..addAll(cands.take(maxFlocks).map((e) => e.$2));
+    for (final (_, id, s, c) in cands.take(maxFlocks)) {
+      if (_flocks.containsKey(id)) continue;
+      final dir = grid.direction(c, s.fu, s.fv);
+      final home = dir * ground.floorRadius(dir);
+      _flocks[id] = SparrowFlock(
+          id: id, home: home, count: s.count, seed: s.seed);
+    }
+
+    // Patos: celdas de agua dulce o bahía, hasta 12.
+    final want = <int>{};
+    var total = 0;
+    for (final g in _ducks.values) {
+      if (!g.leaving) total += g.ducks.length;
+    }
+    final cells = grid.cellsNear(player, duckRange)
+      ..sort((a, b) => grid
+          .direction(a, 0.5, 0.5)
+          .distanceTo(player.normalized())
+          .compareTo(grid.direction(b, 0.5, 0.5).distanceTo(
+              player.normalized())));
+    for (final c in cells) {
+      final probe = grid.direction(c, 0.5, 0.5, _tmp);
+      if (!ground.isWater(probe)) continue;
+      final s = AmbientSpawner.ducksIn(seed, c, calm: _calm(probe));
+      if (s == null) continue;
+      final dir = grid.direction(c, s.fu, s.fv);
+      if (!ground.isWater(dir) ||
+          ground.surfaceRadius(dir) - ground.floorRadius(dir) < 0.3) {
+        continue;
+      }
+      if (dir.scaled(seaRadius).distanceTo(player) > duckRange) continue;
+      want.add(s.id);
+      if (_ducks.containsKey(s.id)) {
+        _ducks[s.id]!.leaving = false;
+        continue;
+      }
+      if (total + s.count > maxDucks) continue;
+      final rand = math.Random(s.seed);
+      final list = <Duck>[];
+      final up = dir.normalized();
+      _anyTangent(up, _r);
+      up.crossInto(_r, _f);
+      for (var k = 0; k < s.count; k++) {
+        final p = dir.clone()
+          ..scale(seaRadius)
+          ..addScaled(_r, (rand.nextDouble() * 2 - 1) * 1.2)
+          ..addScaled(_f, (rand.nextDouble() * 2 - 1) * 1.2);
+        final pd = p.normalized();
+        if (!ground.isWater(pd)) continue;
+        list.add(Duck(
+            id: s.id + k,
+            home: pd * ground.surfaceRadius(pd),
+            seed: rand.nextInt(1 << 30)));
+      }
+      if (list.isEmpty) continue;
+      total += list.length;
+      _ducks[s.id] = _Ducks(list);
+    }
+    _ducks.forEach((id, g) {
+      if (!want.contains(id)) g.leaving = true;
+    });
+  }
+
+  /// Agua dulce o bahía (no mar abierto).
+  bool _calm(vm.Vector3 dir) {
+    final surf = ground.surfaceRadius(dir), floor = ground.floorRadius(dir);
+    final w = FishCatalog.waterOf(
+        surfaceAboveSea: surf - seaRadius, depth: surf - floor);
+    return w == FishWater.fresh || w == FishWater.bay;
+  }
+
+  vm.Vector3? _jumpPoint(vm.Vector3 player, math.Random r) {
+    final up = player.normalized();
+    _anyTangent(up, _r);
+    up.crossInto(_r, _f);
+    for (var tries = 0; tries < 4; tries++) {
+      final a = r.nextDouble() * 2 * math.pi;
+      final d = jumpMin + (jumpMax - jumpMin) * r.nextDouble();
+      final p = player.clone()
+        ..addScaled(_r, math.cos(a) * d)
+        ..addScaled(_f, math.sin(a) * d)
+        ..normalize();
+      if (!ground.isWater(p)) continue;
+      if (ground.surfaceRadius(p) - ground.floorRadius(p) < 0.5) continue;
+      if (!_calm(p)) continue;
+      return p..scale(ground.surfaceRadius(p));
+    }
+    return null;
+  }
+
+  vm.Vector3? _insectPoint(
+      vm.Vector3 around, double dist, double angle, bool butterfly) {
+    final up = around.normalized();
+    _anyTangent(up, _r);
+    up.crossInto(_r, _f);
+    final p = around.clone()
+      ..addScaled(_r, math.cos(angle) * dist)
+      ..addScaled(_f, math.sin(angle) * dist)
+      ..normalize();
+    if (ground.isWater(p)) return null;
+    final h = habitatAt(p);
+    final ok = butterfly
+        ? h == AnimalHabitat.meadow || h == AnimalHabitat.edge
+        : h == AnimalHabitat.meadow ||
+            h == AnimalHabitat.edge ||
+            h == AnimalHabitat.forest;
+    if (!ok) return null;
+    return p..scale(ground.floorRadius(p));
+  }
+
+  // ── Dibujo ─────────────────────────────────────────────────────────
+
+  /// Gorriones y patos a [land] (con sombra); mariposas, peces que saltan
+  /// y salpicaduras a [water]; luciérnagas a [glow].
+  void draw(PartBatch land, PartBatch water, PartBatch glow, vm.Vector3 eye) {
+    for (final f in _flocks.values) {
+      if (f.fade <= 0.001) continue;
+      final k = _smooth(f.fade);
+      for (final b in f.birds) {
+        final dist = b.position.distanceTo(eye);
+        final flyK = b.onGround ? 0.0 : 1.0;
+        AmbientRig.sparrowPose(f.length, b.wing.value, flyK, b.peck, b.hop,
+            _clock + b.seed, _poses);
+        _u
+          ..setFrom(b.position)
+          ..normalize();
+        if (b.onGround || b.velocity.length2 < 1e-6) {
+          _f.setFrom(b.heading);
+        } else {
+          _f
+            ..setFrom(b.velocity)
+            ..normalize();
+          // Arriba perpendicular al vuelo (cabecea al subir y bajar).
+          _u.addScaled(_f, -_u.dot(_f));
+          if (_u.length2 < 1e-8) _u.setFrom(b.position.normalized());
+          _u.normalize();
+        }
+        _basis();
+        if (!b.onGround) _bank(b.turnRate * 0.12);
+        _drawParts(land, AmbientRig.sparrowParts, AmbientRig.sparrowDetail,
+            b.position, k, dist, _sparrowColors, 1);
+      }
+    }
+    for (final g in _ducks.values) {
+      for (final d in g.ducks) {
+        if (d.fade <= 0.001) continue;
+        final dist = d.position.distanceTo(eye);
+        final flyK = d.state == DuckState.fly ? math.min(1.0, d.height * 4) : 0.0;
+        AmbientRig.duckPose(d.length, d.wing.value, flyK, d.sleepK, d.paddle,
+            _clock + d.id % 53, _poses);
+        _u
+          ..setFrom(d.position)
+          ..normalize();
+        _f.setFrom(d.heading);
+        _basis();
+        // Zambullida: la nariz abajo y la cola arriba; vuelo: un poco
+        // inclinado en las curvas.
+        _pitch(d.dabbleK * 1.25);
+        _bank(d.turnRate * 0.1 * flyK);
+        _drawParts(land, AmbientRig.duckParts, AmbientRig.duckDetail,
+            d.position, _smooth(d.fade), dist,
+            d.drake ? _drakeColors : _henColors, d.shade);
+      }
+    }
+
+    for (final b in insects.butterflies) {
+      if (!b.alive || b.fade <= 0.001) continue;
+      AmbientRig.butterflyPose(0.05, b.flap, b.restFor >= 0, _poses);
+      _u
+        ..setFrom(b.position)
+        ..normalize();
+      _f.setFrom(b.heading);
+      _basis();
+      final k = _smooth(b.fade);
+      for (var i = 0; i < AmbientRig.butterflyParts; i++) {
+        final p = _poses[i];
+        water.part(p, b.position, _r, _u, _f, k,
+            p.slot == 0 ? b.color : 0x2e2620, 1);
+      }
+    }
+
+    for (final j in jumps.jumps) {
+      if (!j.active) continue;
+      j.at(j.u, _tmp, _f);
+      _u.setFrom(j.up);
+      _u.addScaled(_f, -_u.dot(_f));
+      if (_u.length2 < 1e-8) continue;
+      _u.normalize();
+      _f.crossInto(_u, _r);
+      _r.negate();
+      AnimalRig.fishPose(j.length, j.t * 3, 1, _poses);
+      for (var i = 0; i < 3; i++) {
+        final p = _poses[i];
+        water.part(p, _tmp, _r, _u, _f, 1, p.slot == 0 ? j.color : 0xd8dde0,
+            1);
+      }
+    }
+    for (final s in jumps.splashes) {
+      if (!s.active) continue;
+      _drawSplash(water, s);
+    }
+
+    for (final f in insects.fireflies) {
+      if (!f.alive || f.fade <= 0.001) continue;
+      final g = f.glow * _smooth(f.fade);
+      if (g < 0.02) continue;
+      final p = _poses[0]
+        ..x = 0
+        ..y = 0
+        ..z = 0
+        ..yaw = 0
+        ..pitch = 0
+        ..roll = 0
+        ..sx = 0.008 + 0.004 * g
+        ..sy = 0.008 + 0.004 * g
+        ..sz = 0.008 + 0.004 * g;
+      _u
+        ..setFrom(f.position)
+        ..normalize();
+      _anyTangent(_u, _f);
+      _basis();
+      // Brillo sobre 1 para que el bloom lo haga resplandecer.
+      glow.part(p, f.position, _r, _u, _f, 1, 0xd8f070, 0.3 + 5 * g);
+    }
+  }
+
+  void _drawSplash(PartBatch water, Splash s) {
+    final t = s.t / Splash.duration;
+    _u.setFrom(s.up);
+    _anyTangent(_u, _f);
+    _basis();
+    // Espuma: un disco que crece y se hunde (el agua lo va tapando).
+    final p = _poses[0]
+      ..x = 0
+      ..y = -0.03 * t
+      ..z = 0
+      ..yaw = 0
+      ..pitch = 0
+      ..roll = 0
+      ..sx = (0.03 + 0.15 * t) * s.size
+      ..sy = 0.006
+      ..sz = (0.03 + 0.15 * t) * s.size
+      ..slot = 0;
+    water.part(p, s.at, _r, _u, _f, 1, 0xeef4f4, 1);
+    // Gotas que saltan y caen.
+    if (t > 0.7) return;
+    final tt = s.t;
+    for (var k = 0; k < 4; k++) {
+      final a = k * math.pi / 2 + s.size;
+      final h = 1.2 * tt - 4.9 * tt * tt;
+      if (h < -0.02) continue;
+      p
+        ..x = math.cos(a) * 0.25 * tt * s.size
+        ..y = h * s.size
+        ..z = math.sin(a) * 0.25 * tt * s.size
+        ..sx = 0.008
+        ..sy = 0.008
+        ..sz = 0.008;
+      water.part(p, s.at, _r, _u, _f, 1, 0xf4f8f8, 1);
+    }
+  }
+
+  void _drawParts(PartBatch b, int count, int detail, vm.Vector3 at, double k,
+      double dist, List<int> colors, double shade) {
+    final detailK = (detailRange + 1 - dist).clamp(0.0, 1.0);
+    for (var i = 0; i < count; i++) {
+      var kk = k;
+      if (i >= count - detail) {
+        if (detailK <= 0) continue;
+        kk *= detailK;
+      }
+      final p = _poses[i];
+      b.part(p, at, _r, _u, _f, kk, colors[p.slot], shade);
+    }
+  }
+
+  /// Derecha a partir de arriba y adelante; adelante queda perpendicular.
+  void _basis() {
+    _f.addScaled(_u, -_f.dot(_u));
+    if (_f.length2 < 1e-10) _anyTangent(_u, _f);
+    _f.normalize();
+    _u.crossInto(_f, _r);
+  }
+
+  /// Gira la base alrededor de adelante (+ baja el lado derecho).
+  void _bank(double roll) {
+    if (roll == 0) return;
+    final c = math.cos(roll), s = math.sin(roll);
+    _tmp2
+      ..setFrom(_u)
+      ..scale(c)
+      ..addScaled(_r, s);
+    _r
+      ..scale(c)
+      ..addScaled(_u, -s);
+    _u.setFrom(_tmp2);
+  }
+
+  /// Gira la base alrededor de la derecha (+ baja la nariz).
+  void _pitch(double a) {
+    if (a == 0) return;
+    final c = math.cos(a), s = math.sin(a);
+    _tmp2
+      ..setFrom(_u)
+      ..scale(c)
+      ..addScaled(_f, s);
+    _f
+      ..scale(c)
+      ..addScaled(_u, -s);
+    _u.setFrom(_tmp2);
+  }
+
+  static final vm.Vector3 _xAxis = vm.Vector3(1, 0, 0),
+      _zAxis = vm.Vector3(0, 0, 1);
+  static void _anyTangent(vm.Vector3 up, vm.Vector3 out) {
+    up.crossInto(up.x.abs() < 0.9 ? _xAxis : _zAxis, out);
+    out.normalize();
+  }
+
+  static double _smooth(double k) => k * k * (3 - 2 * k);
+}

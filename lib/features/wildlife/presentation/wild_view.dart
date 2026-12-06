@@ -172,8 +172,9 @@ class PartBatch {
   }
 }
 
-/// La vista de la fase 8: animales de tierra (1 draw, con sombra), peces,
-/// boya y línea (1 draw, sin sombra) y la caña en la mano.
+/// La vista de la fase 8: animales de tierra y aves (1 draw, con sombra),
+/// peces, mariposas, boya y línea (1 draw, sin sombra), luciérnagas
+/// (1 draw sin luz) y la caña en la mano (§10 y §13.6).
 class WildView {
   WildView(Scene scene) {
     final geo = _geo(PartMesh.ellipsoid());
@@ -183,9 +184,13 @@ class WildView {
       ..roughnessFactor = 0.9;
     land = PartBatch(geo, mat, shadow: true);
     water = PartBatch(geo, mat, shadow: false);
+    // Luciérnagas (§13.2): sin luz, brillan solas con el bloom.
+    final glowMat = UnlitMaterial()..vertexColorWeight = 1;
+    glow = PartBatch(geo, glowMat, shadow: false);
     root
       ..add(land.node)
-      ..add(water.node);
+      ..add(water.node)
+      ..add(glow.node);
     // La caña: la misma malla, estirada (una vara fina de ~0,13 u).
     rodInHand = Node(name: 'cana', mesh: Mesh(geo, _rodMat))
       ..shadowCastingMode = ShadowCastingMode.off
@@ -209,7 +214,7 @@ class WildView {
     ..roughnessFactor = 0.8;
 
   final Node root = Node(name: 'fase8-raiz');
-  late final PartBatch land, water;
+  late final PartBatch land, water, glow;
   late final Node rodInHand, rodTip, rodView;
 
   void dispose() => root.parent?.remove(root);
