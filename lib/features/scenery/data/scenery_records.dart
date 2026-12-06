@@ -47,12 +47,14 @@ PatchKey sceneryPatchOf(int id, int level) {
 }
 
 /// Escribe en [out] la matriz de un objeto con ejes [x], [up], [z] (de
-/// mano derecha), escala [scale] y base [base].
+/// mano derecha), escala [scale] (en el alto, [upScale] si se da) y base
+/// [base].
 void addMatrix(List<double> out, Vector3 x, Vector3 up, Vector3 z,
-    double scale, Vector3 base) {
+    double scale, Vector3 base, {double? upScale}) {
+  final sy = upScale ?? scale;
   out
     ..addAll([x.x * scale, x.y * scale, x.z * scale, 0])
-    ..addAll([up.x * scale, up.y * scale, up.z * scale, 0])
+    ..addAll([up.x * sy, up.y * sy, up.z * sy, 0])
     ..addAll([z.x * scale, z.y * scale, z.z * scale, 0])
     ..addAll([base.x, base.y, base.z, 1]);
 }
@@ -72,7 +74,7 @@ Vector3 upOf(Float32List records, int offset) => Vector3(
   records[offset + 6],
 ).normalized();
 
-/// Escala del registro en [offset].
+/// Escala (de lado) del registro en [offset].
 double scaleOf(Float32List records, int offset) => Vector3(
   records[offset],
   records[offset + 1],

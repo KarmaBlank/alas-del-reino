@@ -130,15 +130,16 @@ vertex {
   void Vertex(inout VertexInputs vertex) {
     vec4 f = instance_fade;
     highp mat3 m = mat3(vertex.model_transform);
-    float s = length(m[0]);
-    highp vec3 ax = m[0] / s, ay = m[1] / s, az = m[2] / s;
+    // Escala de lado y de alto (cada planta viene algo estirada).
+    float s = length(m[0]), sy = length(m[1]);
+    highp vec3 ax = m[0] / s, ay = m[1] / sy, az = m[2] / s;
     highp vec3 center = vertex.model_transform[3].xyz + m * instance_center.xyz;
-    float radius = f.y * s;
     highp vec3 to_cam = material_params.camera - center;
     float d = length(to_cam);
     to_cam /= max(d, 1e-4);
-    // La cámara vista desde la planta.
-    vec3 dl = vec3(dot(to_cam, ax), dot(to_cam, ay), dot(to_cam, az));
+    // La cámara vista desde la planta (sin su estirado).
+    vec3 dl = normalize(vec3(dot(to_cam, ax) / s, dot(to_cam, ay) / sy,
+                             dot(to_cam, az) / s));
     // El cuadro mira a la cámara.
     vec3 right = cross(vec3(0.0, 1.0, 0.0), dl);
     right = dot(right, right) > 1e-6 ? normalize(right) : vec3(1.0, 0.0, 0.0);
@@ -147,7 +148,7 @@ vertex {
     // que el motor usa para recortar el bloque).
     vec2 q = vertex.uv;
     vec3 rq = right * q.x + up * q.y;
-    vec3 local = rq * radius;
+
     // Las vistas vecinas (las de `impostorViewDir`): alturas de 0°, 30°,
     // 60° y la de arriba; giros de 45°. Cada una con la esquina vista
     // desde ella (se reproyecta: al pasar de una a otra no salta).
@@ -171,7 +172,9 @@ vertex {
     }
     c *= Ramp(material_params.clock - f.x, 0.0, 0.5);
     coverage = c;
-    vertex.world_position = center + ax * local.x + ay * local.y + az * local.z;
+    // El cuadro, en la planta, pasa por la matriz entera: se estira igual
+    // que la malla del árbol.
+    vertex.world_position = center + m * (rq * f.y);
     if (abs(c) < 0.002) vertex.world_position = center;
     plant_tint = instance_look.rgb;
     axis_x = ax;

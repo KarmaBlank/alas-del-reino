@@ -69,25 +69,29 @@ class SceneryRenderer {
     }
 
     final assets = await compute(_buildAssets, config.seed);
+    // Presupuesto de dibujos (`scenery_v2.md` §13): cada malla viva es un
+    // dibujo por pase. Piedras y matas, un solo nivel (banda de detalle
+    // vacía), sin sombra y fuera del reflejo; los árboles dan sombra con
+    // sus dos niveles y solo el simple entra en el reflejo.
     final rocks = InstanceLayer(
-      await material(24, 30),
+      await material(-2, -1),
       assets.rocks,
       name: 'rocks',
-      shadows: true,
+      singleLod: true,
     );
     final trees = InstanceLayer(
       await material(37, 45),
-      assets.plants.sublist(0, _treePrototypes),
+      assets.plants.sublist(0, treePrototypeCount),
       name: 'trees',
-      shadows: true,
+      shadowLods: const {0, 1},
+      reflectLods: const {1},
     );
-    // Las matas no dan sombra (cuesta en las 4 cascadas y casi no se nota).
     final bushes = InstanceLayer(
-      await material(20, 25),
-      assets.plants.sublist(_treePrototypes),
+      await material(-2, -1),
+      assets.plants.sublist(treePrototypeCount),
       name: 'bushes',
-      shadows: false,
-      firstPrototype: _treePrototypes,
+      singleLod: true,
+      firstPrototype: treePrototypeCount,
     );
     final impostors = await ImpostorLayer.create(assets.atlas);
     return SceneryRenderer._(config, obstacles, rocks, trees, bushes,
@@ -140,9 +144,8 @@ class SceneryRenderer {
 
   String get debugStats =>
       'scen=${_built.length}/${_born.length} arb=${_trees.count} '
-      'imp=${_impostors.count} mat=${_bushes.count} rocas=${_rocks.count}';
-
-  static const _treePrototypes = 5 * plantVariantsPerKind;
+      'imp=${_impostors.count} mat=${_bushes.count} rocas=${_rocks.count} '
+      'mallas=${_trees.liveMeshes + _bushes.liveMeshes + _rocks.liveMeshes + 1}';
 
   // Nada aparece ni se va a la vista (`scenery_v2.md` §12): cada umbral
   // deja todos los objetos del parche fuera del alcance de lo que carga.
@@ -330,7 +333,6 @@ class SceneryRenderer {
       }
       if (d > _solidOut && _solid.remove(k)) obstacles.remove(k);
     }
-    _impostors.flush(presence);
     _trim();
   }
 
@@ -351,7 +353,7 @@ class SceneryRenderer {
         : _bushBorn.putIfAbsent(k, () => born == _clock ? born : _clock);
     _bushes.put(k, data.understory, data.understoryIds,
         born: bushBorn, tier: tier, presence: p);
-    _impostors.put(k, data.plants, data.plantIds, born: born);
+    _impostors.put(k, data.plants, data.plantIds, born: born, presence: p);
     if (b.near && d <= _solidOut) {
       obstacles.put(k, _solids(data));
       _solid.add(k);
@@ -385,10 +387,9 @@ class SceneryRenderer {
       for (final l in _layers) {
         l.refresh(k, presence);
       }
-      _impostors.refresh(k);
+      _impostors.refresh(k, presence);
       if (_solid.contains(k)) obstacles.put(k, _solids(_built[k]!.data));
     }
-    _impostors.flush(presence);
   }
 
   /// Olvida lo repartido que no se muestra, si hay demasiado.

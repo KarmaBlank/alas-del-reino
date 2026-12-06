@@ -9,16 +9,28 @@ import '../../planet/domain/terrain_lod.dart';
 import '../data/impostor_baker.dart';
 import '../data/scenery_records.dart';
 import '../domain/scenery_presence.dart';
+import 'instance_layer.dart' show sceneryMatrix;
 
 /// Impostores de los árboles (`scenery_v2.md` §5): un cuadro por árbol
 /// con su imagen del atlas (`impostor.fmat`), de los 140–160 u (donde
 /// sale el árbol simple) hasta los 820–900 u.
 ///
-/// Se agrupan en bloques de 4 × 4 parches, un [InstancedMesh] por bloque
-/// y sin recorte por instancia (son decenas de miles y cada una cuesta
-/// dos triángulos): el motor recorta el bloque entero.
+/// **Una sola** [InstancedMesh] para todos (§13: cada malla es un dibujo
+/// por pase), sin recorte por instancia (son decenas de miles y cada una
+/// cuesta dos triángulos) y sin sombra. Los parches se agregan y se
+/// quitan de a uno (las últimas instancias pasan a los lugares libres),
+/// sin rearmar la malla.
 class ImpostorLayer {
-  ImpostorLayer._(this.material, this._geometry, this._tiles);
+  ImpostorLayer._(this.material, this._tiles, MeshGeometry geometry)
+    : _mesh = _AlwaysVisibleMesh(geometry, material) {
+    root.add(
+      Node(name: 'impostors')
+        ..addComponent(InstancedMeshComponent(_mesh))
+        // De canto al sol, la sombra de un cuadro sería una raya; la
+        // sombra lejana ya la da la copa oscura de la imagen.
+        ..shadowCastingMode = ShadowCastingMode.off,
+    );
+  }
 
   /// [atlas]: los impostores de los prototipos de árbol, en orden (el
   /// prototipo es el índice de su cuadro).
@@ -55,7 +67,7 @@ class ImpostorLayer {
         t.center.z,
       ]));
     }
-    // La posición solo da el volumen para recortar; la esquina va en uv.
+    // La esquina va en uv; la posición solo da un volumen (no se recorta).
     final r = reach;
     final geometry = MeshGeometry.fromMeshData(MeshData.build(
       positions: Float32List.fromList(
@@ -64,85 +76,51 @@ class ImpostorLayer {
       texCoords: Float32List.fromList([-1, -1, 1, -1, 1, 1, -1, 1]),
       indices: const [0, 1, 2, 0, 2, 3],
     ));
-    return ImpostorLayer._(material, geometry, tiles);
+    return ImpostorLayer._(material, tiles, geometry);
   }
 
   final PreprocessedMaterial material;
-  final MeshGeometry _geometry;
+  final _AlwaysVisibleMesh _mesh;
 
   /// Por prototipo: radio, esquina (uv) y centro de la esfera.
   final List<Float32List> _tiles;
-  final Node root = Node(name: 'impostors');
+  final Node root = Node(name: 'impostor-layer');
 
   final Map<PatchKey, ({Float32List records, Int64List ids, double born})>
       _patches = {};
-  final Map<_Block, _BlockMesh> _blocks = {};
-  final Set<_Block> _dirty = {};
+
+  /// De qué parche es cada instancia (en el orden de la malla).
+  final List<PatchKey> _owner = [];
+  final List<Float32List> _attrsOf = [];
+  final List<vm.Matrix4> _matrices = [];
   final Float32List _attrs = Float32List(12);
 
-  int get count => _blocks.values.fold(0, (n, b) => n + b.mesh.instanceCount);
+  int get count => _mesh.instanceCount;
 
   bool contains(PatchKey key) => _patches.containsKey(key);
 
   Iterable<PatchKey> get keys => _patches.keys;
 
   void put(PatchKey key, Float32List records, Int64List ids,
-      {required double born}) {
+      {required double born, SceneryPresence? presence}) {
+    _drop(key);
     _patches[key] = (records: records, ids: ids, born: born);
-    _dirty.add(_Block.of(key));
+    _add(key, presence);
   }
 
   void remove(PatchKey key) {
-    if (_patches.remove(key) != null) _dirty.add(_Block.of(key));
+    if (_patches.remove(key) != null) _drop(key);
   }
 
-  /// Hay que volver a preguntar qué queda en pie en [key].
-  void refresh(PatchKey key) {
-    if (_patches.containsKey(key)) _dirty.add(_Block.of(key));
+  /// Vuelve a preguntar qué queda en pie en [key].
+  void refresh(PatchKey key, SceneryPresence? presence) {
+    if (!_patches.containsKey(key)) return;
+    _drop(key);
+    _add(key, presence);
   }
 
-  /// Rearma los bloques que cambiaron.
-  void flush(SceneryPresence? presence) {
-    if (_dirty.isEmpty) return;
-    final members = <_Block, List<PatchKey>>{};
-    for (final k in _patches.keys) {
-      final b = _Block.of(k);
-      if (_dirty.contains(b)) (members[b] ??= []).add(k);
-    }
-    for (final b in _dirty) {
-      final keys = members[b];
-      var block = _blocks[b];
-      if (keys == null) {
-        if (block != null) {
-          root.remove(block.node);
-          _blocks.remove(b);
-        }
-        continue;
-      }
-      if (block == null) {
-        final mesh = InstancedMesh(geometry: _geometry, material: material);
-        block = _BlockMesh(
-          mesh,
-          Node(name: 'impostor-block')
-            ..addComponent(InstancedMeshComponent(mesh))
-            // De canto al sol, la sombra de un cuadro sería una raya; la
-            // sombra lejana ya la da la copa oscura de la imagen.
-            ..shadowCastingMode = ShadowCastingMode.off,
-        );
-        _blocks[b] = block;
-        root.add(block.node);
-      }
-      block.mesh.clearInstances();
-      for (final k in keys) {
-        _addPatch(block.mesh, _patches[k]!, presence);
-      }
-    }
-    _dirty.clear();
-  }
-
-  void _addPatch(InstancedMesh mesh,
-      ({Float32List records, Int64List ids, double born}) p,
-      SceneryPresence? presence) {
+  void _add(PatchKey key, SceneryPresence? presence) {
+    final p = _patches[key]!;
     final r = p.records;
     for (var i = 0; i < p.ids.length; i++) {
       final off = i * recordStride;
@@ -150,51 +128,52 @@ class ImpostorLayer {
       if (proto >= _tiles.length) continue;
       final k = presence?.scaleOf(p.ids[i]) ?? 1.0;
       if (k <= 0) continue;
-      final m = vm.Matrix4.fromFloat32List(
-          Float32List.fromList(Float32List.sublistView(r, off, off + 16)));
-      if (k != 1) {
-        for (var j = 0; j < 12; j++) {
-          m.storage[j] *= k;
-        }
-      }
       final t = _tiles[proto];
-      _attrs
-        ..[0] = p.born
-        ..[1] = t[0]
-        ..[2] = t[1]
-        ..[3] = t[2]
-        ..[4] = r[off + 20]
-        ..[5] = r[off + 21]
-        ..[6] = r[off + 22]
-        ..[7] = 0
-        ..[8] = t[3]
-        ..[9] = t[4]
-        ..[10] = t[5]
-        ..[11] = 0;
-      final slot = mesh.addInstance(m);
-      mesh.setInstanceAttributes(slot, _attrs);
+      final a = Float32List.fromList([
+        p.born, t[0], t[1], t[2],
+        r[off + 20], r[off + 21], r[off + 22], 0,
+        t[3], t[4], t[5], 0,
+      ]);
+      final m = sceneryMatrix(r, off, k);
+      final slot = _mesh.addInstance(m);
+      _mesh.setInstanceAttributes(slot, a);
+      _owner.add(key);
+      _attrsOf.add(a);
+      _matrices.add(m);
+    }
+  }
+
+  /// Quita las instancias de [key]: las últimas pasan a sus lugares.
+  void _drop(PatchKey key) {
+    for (var slot = _owner.length - 1; slot >= 0; slot--) {
+      if (_owner[slot] != key) continue;
+      final last = _owner.length - 1;
+      if (slot != last) {
+        _owner[slot] = _owner[last];
+        _attrsOf[slot] = _attrsOf[last];
+        _matrices[slot] = _matrices[last];
+        _mesh.setInstanceTransform(slot, _matrices[slot]);
+        _attrs.setAll(0, _attrsOf[slot]);
+        _mesh.setInstanceAttributes(slot, _attrs);
+      }
+      _mesh.removeInstanceAt(last);
+      _owner.removeLast();
+      _attrsOf.removeLast();
+      _matrices.removeLast();
     }
   }
 }
 
-class _BlockMesh {
-  _BlockMesh(this.mesh, this.node);
-  final InstancedMesh mesh;
-  final Node node;
-}
+/// Una malla que el motor nunca recorta: los impostores rodean a la
+/// cámara, y así no recalcula la caja de decenas de miles de instancias
+/// cada vez que cambia un parche.
+class _AlwaysVisibleMesh extends InstancedMesh {
+  _AlwaysVisibleMesh(MeshGeometry geometry, PreprocessedMaterial material)
+    : super(geometry: geometry, material: material);
 
-/// Bloque de 4 × 4 parches.
-class _Block {
-  const _Block(this.face, this.x, this.y);
-
-  factory _Block.of(PatchKey k) => _Block(k.face, k.x >> 2, k.y >> 2);
-
-  final int face, x, y;
+  static final _everything = vm.Aabb3.minMax(
+      vm.Vector3.all(-1e6), vm.Vector3.all(1e6));
 
   @override
-  bool operator ==(Object other) =>
-      other is _Block && other.face == face && other.x == x && other.y == y;
-
-  @override
-  int get hashCode => Object.hash(face, x, y);
+  vm.Aabb3? get aggregateBounds => _everything;
 }

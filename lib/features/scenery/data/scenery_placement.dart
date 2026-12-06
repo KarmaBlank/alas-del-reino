@@ -69,7 +69,7 @@ typedef PlantMeasures = List<
 
 PlantMeasures measureAllPlants(int seed) => [
   for (final k in PlantKind.values)
-    for (var v = 0; v < plantVariantsPerKind; v++) measurePlant(k, seed, v),
+    for (var v = 0; v < plantVariantsOf(k); v++) measurePlant(k, seed, v),
 ];
 
 /// Reparte el parche [key]. [near]: también el sotobosque y las formas
@@ -137,7 +137,7 @@ SceneryPatch placeScenery(
       final treeChance = (_treeChance[s.biome] ?? 0) * density;
       if (r[2] < treeChance && slopeAt(i, j) <= 0.55) {
         final kind = _pickTree(s.biome, r[5], density, elev[c]);
-        final variant = (r[6] * plantVariantsPerKind).floor() % plantVariantsPerKind;
+        final variant = (r[6] * plantVariantsOf(kind)).floor() % plantVariantsOf(kind);
         var scale = 0.8 + 0.4 * r[3];
         if (kind == PlantKind.pine && s.biome == Biome.tundra) scale *= 0.45;
         final id = sceneryObjectId(key, SceneryLayer.canopy, c);
@@ -195,7 +195,7 @@ SceneryPatch placeScenery(
         final density = _forestDensity(p, s.biome);
         final kind = _pickBush(s.biome, r[2], density);
         if (kind == null) continue;
-        final variant = (r[5] * plantVariantsPerKind).floor() % plantVariantsPerKind;
+        final variant = (r[5] * plantVariantsOf(kind)).floor() % plantVariantsOf(kind);
         _addPlant(under, solid, m, kind, variant, p, p.normalized(),
             r[4] * 2 * math.pi, 0.8 + 0.45 * r[3], seed,
             near: false,
@@ -242,28 +242,32 @@ void _addPlant(
   // Cada planta, de un verde algo distinto.
   final tint = Vector3(0.92 + 0.16 * rng.nextDouble(),
       0.92 + 0.16 * rng.nextDouble(), 0.92 + 0.12 * rng.nextDouble());
+  // Estirada a lo alto o achatada: con una o dos variantes por especie,
+  // así no hay dos iguales (`scenery_v2.md` §13).
+  final stretch = 0.85 + 0.3 * rng.nextDouble();
+  final sy = scale * stretch;
   // Se hunde un poco: en una ladera el pie no queda en el aire.
   final base = p - u * (0.05 * scale);
-  addMatrix(out, x, u, z, scale, base);
+  addMatrix(out, x, u, z, scale, base, upScale: sy);
   out
     ..addAll([0, outStart, outEnd, 0])
     ..addAll([tint.x, tint.y, tint.z, 0])
     ..addAll([0, 0, 0, sway])
     ..addAll([
       proto.toDouble(),
-      m.height * scale,
+      m.height * sy,
       m.trunkRadius * scale,
       kind == PlantKind.berryBush ? 1 : 0,
     ]);
   if (!near || !kind.isTree) return;
   // Tronco (algo más angosto que lo visible) y la copa.
-  final crownLow = (m.crownCenter.y - m.crownRadii.y) * scale;
+  final crownLow = (m.crownCenter.y - m.crownRadii.y) * sy;
   Obstacle(base + u * (crownLow * 0.5), u, m.trunkRadius * scale * 0.9,
           halfLength: math.max(0, crownLow * 0.5 - m.trunkRadius * scale))
       .writeTo(solid);
   final cr = math.max(m.crownRadii.x, m.crownRadii.z) * 0.8 * scale;
-  Obstacle(base + u * (m.crownCenter.y * scale), u, cr,
-          squash: m.crownRadii.y * 0.8 * scale / cr)
+  Obstacle(base + u * (m.crownCenter.y * sy), u, cr,
+          squash: m.crownRadii.y * 0.8 * sy / cr)
       .writeTo(solid);
 }
 

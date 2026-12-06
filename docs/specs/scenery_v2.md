@@ -3,7 +3,7 @@
 Estado: **Aprobado** (2026-12-05, con las recomendaciones de §9). Pasos
 1–7 de §8 implementados juntos (el dueño pidió la fase completa para
 probarla de una vez): ver §10 y §11. Tras probarla, copas de racimos
-pintados y sin popping: §12. Falta la alfombra (paso 8). Fase 2 de `loop_criaturas.md` §19
+pintados y sin popping: §12. Presupuesto de dibujos tras juntar fases: §13. Falta la alfombra (paso 8). Fase 2 de `loop_criaturas.md` §19
 (detalla §16). Al aprobarse reemplaza §2–§5 y §8 de `scenery.md`; la
 colisión (§6) se conserva.
 
@@ -280,3 +280,35 @@ cálido con ramas que asoman, y la sombra de la silueta recortada.
   (más píxeles por árbol que la malla cerrada, también en las 4
   cascadas de sombra). Si no llega a 60, primero menos racimos de cerca
   (300 → 200) y la banda LOD0 → LOD1 más corta.
+
+## 13. Presupuesto de dibujos (2026-12-05)
+
+Al juntar las fases 2–5 el juego pasó de 429 a ~1 600 dibujos por cuadro
+(sombra 820–950). En flutter_scene cada malla cuesta ~15 µs de CPU por
+pase (escena, profundidad, sombra, reflejo): **lo que cuenta son las
+mallas, no los triángulos**. Tope de la escenografía v2: **≤ 30 dibujos
+en la escena, ≤ 30 en sombra, ≤ 8 en el reflejo del agua**.
+
+- **Menos prototipos**: 2 variantes de árbol alto y de pino, 1 de cada
+  otra especie (antes 3 de todo); la variedad la da un estirón de cada
+  árbol en el alto (0,85–1,15, guardado en la matriz; el impostor lo
+  deshace al elegir vista). Piedras: 4 variantes (2 redondas, 1 peñasco,
+  1 laja).
+- **Matas y piedras: un solo nivel** (la malla de cerca, con
+  `lod_band` −2..−1: solo se desvanece a lo lejos), **sin sombra y fuera
+  del reflejo**.
+- **Árboles**: dan sombra el nivel 0 y el 1; al reflejo solo entra el
+  nivel 1.
+- **Impostores: una sola malla** para todos, que el motor nunca recorta
+  (caja infinita), sin sombra y en el reflejo. Los parches se agregan y
+  se quitan de a uno sin rearmarla.
+- **Una malla sin instancias sale de la escena** (no cuesta dibujos).
+- Lo que queda fuera del reflejo usa la capa `RenderLayers.clouds` (la
+  que el espejo no mira, como las criaturas).
+- Esperado en bosque: escena ~8 de árboles + ~3 matas + ≤ 4 piedras + 1
+  impostor ≈ 16; sombra ≈ 24 (nivel 0 ≤ 5 prototipos × ~2 cascadas +
+  nivel 1 × 4 cascadas); reflejo ≤ 6. `debugStats` muestra `mallas=`.
+- **Tarjetas**: se quedan en 300 por copa de cerca. El costo de sombra en
+  píxeles no se pudo medir en esta sesión (no abre el juego); si la
+  sombra sigue cara tras este cambio, la primera palanca es 300 → 200 y
+  luego la banda LOD0 → LOD1 más corta.

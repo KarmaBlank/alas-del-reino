@@ -265,12 +265,12 @@ void main() {
           expect(m.determinant(), greaterThan(0));
           expect(baseOf(p.plants, o).length, greaterThan(config.radius));
           final proto = prototypeOf(p.plants, o);
-          expect(PlantKind.values[proto ~/ plantVariantsPerKind].isTree, isTrue);
+          expect(plantKindOf(proto).isTree, isTrue);
           expect(p.plants[o + 18], treeOutEnd);
         }
         for (var o = 0; o < p.understory.length; o += recordStride) {
           final proto = prototypeOf(p.understory, o);
-          expect(PlantKind.values[proto ~/ plantVariantsPerKind].isTree, isFalse);
+          expect(plantKindOf(proto).isTree, isFalse);
         }
         expect(p.obstacleIds.length * Obstacle.stride, p.obstacles.length);
       }

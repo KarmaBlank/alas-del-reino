@@ -1,5 +1,4 @@
 import 'dart:math' as math;
-import 'dart:typed_data';
 
 import 'package:vector_math/vector_math.dart';
 
@@ -35,13 +34,39 @@ enum PlantKind {
   bool get isTree => index <= PlantKind.willow.index;
 }
 
-/// Variantes por especie (`scenery_v2.md` §10: 4 en vez de 6, para tener
-/// menos mallas que dibujar).
-const plantVariantsPerKind = 4;
+/// Variantes por especie (`scenery_v2.md` §13): cada variante es un
+/// dibujo más por cuadro y por pase, así que solo los árboles que forman
+/// el dosel (árbol alto y pino) tienen dos; el resto, una. La variedad la
+/// dan el giro, el estirado y el tono de cada instancia.
+int plantVariantsOf(PlantKind kind) =>
+    kind == PlantKind.tallForest || kind == PlantKind.pine ? 2 : 1;
 
-/// Índice de prototipo de la variante [variant] de [kind].
+final List<int> _firstPrototype = () {
+  final out = <int>[];
+  var n = 0;
+  for (final k in PlantKind.values) {
+    out.add(n);
+    n += plantVariantsOf(k);
+  }
+  return out..add(n);
+}();
+
+/// Índice de prototipo de la variante [variant] de [kind] (primero todos
+/// los árboles, luego las matas).
 int plantPrototype(PlantKind kind, int variant) =>
-    kind.index * plantVariantsPerKind + variant;
+    _firstPrototype[kind.index] + variant;
+
+/// Cuántos prototipos hay en total y cuántos son árboles.
+int get plantPrototypeCount => _firstPrototype.last;
+int get treePrototypeCount => _firstPrototype[PlantKind.roundBush.index];
+
+/// La especie del prototipo [proto].
+PlantKind plantKindOf(int proto) {
+  for (final k in PlantKind.values.reversed) {
+    if (proto >= _firstPrototype[k.index]) return k;
+  }
+  return PlantKind.values.first;
+}
 
 /// Una variante: [lod0] completa, [lod1] simple; medidas sin la escala de
 /// la instancia.
@@ -78,7 +103,7 @@ class PlantVariant {
 /// [plantPrototype].
 List<PlantVariant> buildPlantVariants(int seed) => [
   for (final k in PlantKind.values)
-    for (var v = 0; v < plantVariantsPerKind; v++) buildPlant(k, seed, v),
+    for (var v = 0; v < plantVariantsOf(k); v++) buildPlant(k, seed, v),
 ];
 
 /// Una variante de [kind] (determinista por [seed] y [variant]).

@@ -13,17 +13,20 @@ import 'mesh_arrays.dart';
 /// la instancia la escala por el ancho. El origen queda en el suelo: la
 /// base se hunde un poco para que se asiente y no flote.
 
-/// Cuántas variantes hay y cuáles son de cada tipo.
-const rockVariantCount = 8;
+/// Cuántas variantes hay y cuáles son de cada tipo. Cuatro (no ocho):
+/// cada variante es un dibujo más por cuadro y por pase
+/// (`scenery_v2.md` §13); la variedad la dan el giro, la inclinación,
+/// la escala y el tono.
+const rockVariantCount = 4;
 
 /// Redondeadas chicas y medianas (detalle normal).
-const roundRockVariants = [0, 1, 2, 3];
+const roundRockVariants = [0, 1];
 
 /// Peñones (más detalle).
-const boulderVariants = [4, 5];
+const boulderVariants = [2];
 
 /// Losas en estratos (anchas y bajas).
-const slabVariants = [6, 7];
+const slabVariants = [3];
 
 /// Malla de una piedra (la misma forma que árboles y arbustos).
 typedef RockMesh = MeshArrays;

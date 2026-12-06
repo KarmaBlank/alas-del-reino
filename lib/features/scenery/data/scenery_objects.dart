@@ -72,7 +72,7 @@ Iterable<SceneryObject> _decode(Float32List r, Int64List ids,
     final o = i * recordStride;
     final proto = prototypeOf(r, o);
     final species = plant
-        ? PlantKind.values[proto ~/ plantVariantsPerKind]
+        ? plantKindOf(proto)
         : null;
     assert(plant || proto < rockVariantCount);
     yield SceneryObject(

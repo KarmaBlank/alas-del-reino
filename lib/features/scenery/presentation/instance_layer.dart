@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter_scene/scene.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
+import '../../../app/render_layers.dart';
 import '../data/scenery_records.dart';
 import '../domain/scenery_presence.dart';
 
@@ -25,57 +26,77 @@ const farOutEnd = 180.0;
 /// se ve (fundido por distancia y de entrada); aquí solo se agregan y se
 /// quitan objetos cuando un parche aparece, cambia de [PatchTier] o se
 /// olvida, o cuando cambia lo talado ([SceneryPresence]).
+///
+/// Cada malla es un dibujo por pase (escena, profundidad, sombras,
+/// reflejo; `scenery_v2.md` §13), así que:
+/// - una malla sin instancias sale de la escena;
+/// - con un solo nivel ([singleLod]) todo va a una malla que solo se
+///   desvanece a lo lejos (matas y piedras);
+/// - [shadowLods] y [reflectLods] dicen qué niveles dan sombra y entran en
+///   el reflejo del agua.
 class InstanceLayer {
   InstanceLayer(
     this.material,
     List<({MeshData lod0, MeshData lod1})> meshes, {
     required String name,
-    required bool shadows,
+    this.singleLod = false,
+    Set<int> shadowLods = const {},
+    Set<int> reflectLods = const {},
     this.firstPrototype = 0,
   }) : _prototypes = meshes.length,
        root = Node(name: name) {
     for (var lod = 0; lod < 2; lod++) {
       for (final m in meshes) {
-        final slots = _Slots(
-          InstancedMesh(
-            geometry: MeshGeometry.fromMeshData(lod == 0 ? m.lod0 : m.lod1),
-            material: material,
-            cullInstances: true,
-          ),
-          lod,
+        // Con un solo nivel, las mallas del nivel 0 hacen de nivel 1 (el
+        // que se va a lo lejos) y el nivel 0 queda sin mallas.
+        final geometry = singleLod
+            ? (lod == 1 ? m.lod0 : null)
+            : (lod == 0 ? m.lod0 : m.lod1);
+        if (geometry == null) {
+          _slots.add(null);
+          continue;
+        }
+        final mesh = InstancedMesh(
+          geometry: MeshGeometry.fromMeshData(geometry),
+          material: material,
+          cullInstances: true,
         );
-        _slots.add(slots);
-        root.add(
-          Node(name: '$name-lod$lod')
-            ..addComponent(InstancedMeshComponent(slots.mesh))
-            ..shadowCastingMode =
-                shadows ? ShadowCastingMode.on : ShadowCastingMode.off,
-        );
+        final node = Node(name: '$name-lod$lod')
+          ..addComponent(InstancedMeshComponent(mesh))
+          ..shadowCastingMode = shadowLods.contains(lod)
+              ? ShadowCastingMode.on
+              : ShadowCastingMode.off;
+        // Fuera del reflejo del agua (la capa que el espejo no mira, como
+        // las criaturas).
+        if (!reflectLods.contains(lod)) node.layers = RenderLayers.clouds;
+        _slots.add(_Slots(mesh, node, root, lod));
       }
     }
   }
 
   final PreprocessedMaterial material;
   final Node root;
+  final bool singleLod;
 
   /// Prototipo (de los registros) de la primera malla de [meshes].
   final int firstPrototype;
   final int _prototypes;
 
-  /// [_prototypes] del nivel 0 y luego los del nivel 1.
-  final List<_Slots> _slots = [];
+  /// [_prototypes] del nivel 0 y luego los del nivel 1 (null: sin malla).
+  final List<_Slots?> _slots = [];
   final Map<Object, _Entry> _entries = {};
 
   /// Objetos del nivel 1 cargados.
   int get count => _slots
       .skip(_prototypes)
-      .fold(0, (n, s) => n + s.mesh.instanceCount);
+      .fold(0, (n, s) => n + (s?.mesh.instanceCount ?? 0));
+
+  /// Mallas en la escena ahora (cada una, un dibujo por pase).
+  int get liveMeshes => _slots.where((s) => s?.attached ?? false).length;
 
   Iterable<Object> get keys => _entries.keys;
 
   bool contains(Object key) => _entries.containsKey(key);
-
-  PatchTier? tierOf(Object key) => _entries[key]?.tier;
 
   /// Agrega los objetos [records] (con sus [ids]) del parche [key],
   /// nacidos en [born] (reloj `clock`).
@@ -93,8 +114,11 @@ class InstanceLayer {
   void setTier(Object key, PatchTier tier, SceneryPresence? presence) {
     final e = _entries[key];
     if (e == null || e.tier == tier) return;
-    _clear(key, e);
+    // Con un solo nivel, detalle y medio cargan lo mismo.
+    final same = singleLod && e.tier != PatchTier.far && tier != PatchTier.far;
     e.tier = tier;
+    if (same) return;
+    _clear(key, e);
     _add(key, e, presence);
   }
 
@@ -115,23 +139,26 @@ class InstanceLayer {
     final r = e.records;
     for (var i = 0; i < e.ids.length; i++) {
       final off = i * recordStride;
-      final k = presence?.scaleOf(e.ids[i]) ?? 1.0;
-      if (k <= 0) continue;
       final proto = prototypeOf(r, off) - firstPrototype;
       if (proto < 0 || proto >= _prototypes) continue;
       if (e.tier == PatchTier.far && r[off + 18] <= farOutEnd) continue;
+      final k = presence?.scaleOf(e.ids[i]) ?? 1.0;
+      if (k <= 0) continue;
       if (e.tier == PatchTier.detail) {
-        _slots[proto].add(key, r, off, e.born, k);
-        e.used.add(proto);
+        final s0 = _slots[proto];
+        if (s0 != null) {
+          s0.add(key, r, off, e.born, k);
+          e.used.add(proto);
+        }
       }
-      _slots[_prototypes + proto].add(key, r, off, e.born, k);
+      _slots[_prototypes + proto]!.add(key, r, off, e.born, k);
       e.used.add(_prototypes + proto);
     }
   }
 
   void _clear(Object key, _Entry e) {
     for (final s in e.used) {
-      _slots[s].removeKey(key);
+      _slots[s]!.removeKey(key);
     }
     e.used.clear();
   }
@@ -151,10 +178,12 @@ class _Entry {
 
 /// Las instancias de una malla y de qué parche es cada una.
 class _Slots {
-  _Slots(this.mesh, this.lod);
+  _Slots(this.mesh, this.node, this.parent, this.lod);
 
   final InstancedMesh mesh;
+  final Node node, parent;
   final int lod;
+  bool attached = false;
   final List<Object> _keys = [];
   final List<Float32List> _records = [];
   final List<int> _offsets = [];
@@ -163,13 +192,17 @@ class _Slots {
   final Float32List _attrs = Float32List(recordAttributesLength);
 
   void add(Object key, Float32List r, int off, double born, double scale) {
-    mesh.addInstance(_matrix(r, off, scale));
+    mesh.addInstance(sceneryMatrix(r, off, scale));
     _keys.add(key);
     _records.add(r);
     _offsets.add(off);
     _borns.add(born);
     _scales.add(scale);
     _setAttributes(mesh.instanceCount - 1);
+    if (!attached) {
+      parent.add(node);
+      attached = true;
+    }
   }
 
   /// Quita las instancias de [key] pasando las últimas a sus lugares.
@@ -184,7 +217,7 @@ class _Slots {
         _borns[slot] = _borns[last];
         _scales[slot] = _scales[last];
         mesh.setInstanceTransform(
-            slot, _matrix(_records[slot], _offsets[slot], _scales[slot]));
+            slot, sceneryMatrix(_records[slot], _offsets[slot], _scales[slot]));
         _setAttributes(slot);
       }
       mesh.removeInstanceAt(last);
@@ -193,6 +226,10 @@ class _Slots {
       _offsets.removeLast();
       _borns.removeLast();
       _scales.removeLast();
+    }
+    if (attached && _keys.isEmpty) {
+      parent.remove(node);
+      attached = false;
     }
   }
 
@@ -209,7 +246,7 @@ class _Slots {
 
 /// La matriz del registro en [off], achicada [scale] alrededor de su pie
 /// (lo que rebrota).
-vm.Matrix4 _matrix(Float32List r, int off, double scale) {
+vm.Matrix4 sceneryMatrix(Float32List r, int off, double scale) {
   final m = vm.Matrix4.fromFloat32List(
       Float32List.fromList(Float32List.sublistView(r, off, off + 16)));
   if (scale != 1) {

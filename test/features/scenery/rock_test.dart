@@ -17,7 +17,7 @@ void main() {
   final variants = buildRockVariants(config.seed);
 
   group('variantes', () {
-    test('hay 8 y la misma semilla da las mismas', () {
+    test('hay 4 y la misma semilla da las mismas', () {
       expect(variants, hasLength(rockVariantCount));
       final again = buildRockVariants(config.seed);
       for (var v = 0; v < rockVariantCount; v++) {
