@@ -213,8 +213,21 @@ para todos los de la sala; el estado del mundo lo guarda el anfitrión
 **Implementado (2026-12-05), primera versión** (`shrine_field.dart`,
 `loop_controller.dart`):
 
-- Solo están los **faroles**: 3 por santuario, en un anillo de 16 u, con
-  una ventana de 5 s. El viento compartido y la ofrenda quedan para
+- Solo están los **faroles**, que se ven como **aros de luz**:
+  - El dueño no entendía qué hacer con los postes (2026-12-05), así que
+    ahora son 3 aros de radio 4 que flotan 9 u sobre el suelo, en un
+    anillo de 24 u.
+  - Cada aro queda de canto hacia el santuario y tiene un hilo de luz
+    que baja al suelo.
+  - Apagados son celestes. Encendidos son dorados y se encogen mientras
+    se les acaba el tiempo.
+  - La ventana es de **8 s**, para que se pueda solo.
+  - La primera vez que llegas a menos de 450 u sale el aviso «Vuela por
+    sus 3 aros de luz…».
+  - Mientras haya aros encendidos, el aviso cuenta cuántos van y cuánto
+    le queda al primero que se apaga.
+  - El pedestal y sus columnas **chocan**: van como obstáculos en
+    `SceneryObstacles`. El viento compartido y la ofrenda quedan para
   después.
 - Hay uno por celda de 1,5 km, puesto en el punto más alto de 14 muestras
   (a más de 6 u sobre el mar).

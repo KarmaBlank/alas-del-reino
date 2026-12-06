@@ -66,7 +66,7 @@ void main() {
         expect(s.position.length, greaterThan(sea + 6));
         expect(s.lanterns.length, 3);
         for (final l in s.lanterns) {
-          expect(l.distanceTo(s.position), lessThan(40));
+          expect(l.distanceTo(s.position), lessThan(60));
         }
       }
     });

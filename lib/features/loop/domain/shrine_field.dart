@@ -17,7 +17,7 @@ class ShrineField {
     this.cell = 1500,
     this.samples = 14,
     this.lanternCount = 3,
-    this.lanternRing = 16,
+    this.lanternRing = 24,
   });
 
   final int seed;
