@@ -25,6 +25,10 @@ import 'scenery_records.dart';
 const canopyGrid = 16;
 const understoryGrid = 32;
 
+/// Pendiente máxima (tangente) para piedras y sotobosque: más empinado,
+/// la malla del terreno se aparta del punto y quedarían flotando.
+const maxPropSlope = 0.6;
+
 /// Distancias del fundido de salida (u desde la cámara): árboles hacia
 /// el impostor; arbustos, hasta desaparecer (`scenery_v2.md` §4).
 const treeOutStart = 110.0, treeOutEnd = 125.0;
@@ -152,7 +156,10 @@ SceneryPatch placeScenery(
       // Piedras: su propia tirada (la de antes era por celdas de ~3,2 u).
       final rockRoll = (r[2] - treeChance) / math.max(1e-9, 1 - treeChance);
       final rockChance = (_rocks[s.biome] ?? 0) * 2.25;
-      if (r[2] >= treeChance && rockRoll < rockChance) {
+      // En una pared la malla no pasa por la altura exacta del punto: lo
+      // puesto ahí flotaría (`scenery_v2.md` §2).
+      if (r[2] >= treeChance && rockRoll < rockChance &&
+          slopeAt(i, j) <= maxPropSlope) {
         // La mayoría medianas; de vez en cuando una roca enorme.
         final size = r[3];
         final big = size > 0.88;
@@ -189,6 +196,10 @@ SceneryPatch placeScenery(
           key.u0 + (i + r[0]) * ucell,
           key.v0 + (j + r[1]) * ucell,
         )..normalize();
+        // La pendiente de su celda del dosel: sin matas en las paredes.
+        final ci = math.min(((i + r[0]) * ucell / cell).floor(), n - 1);
+        final cj = math.min(((j + r[1]) * ucell / cell).floor(), n - 1);
+        if (slopeAt(ci, cj) > maxPropSlope) continue;
         final s = sampler.sample(dir.x, dir.y, dir.z);
         if (s.elevation * top <= 0.6) continue;
         final p = dir * (config.radius + s.elevation * top);

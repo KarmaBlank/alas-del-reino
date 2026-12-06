@@ -38,7 +38,10 @@ acuarela de `foliage.fmat`; corteza y piedra pintadas como hoy.
 - **Reparto** determinista por parche: dosel en rejilla de 4,8 u,
   sotobosque de 2,4 u. Un ruido de ~300 u da bosque cerrado (0,85),
   abierto (0,45) y claros. Sin árboles bajo el agua ni en pendiente
-  > 0,55. Cada objeto tiene un id = (parche, capa, celda), para talar en
+  > 0,55; sin piedras ni sotobosque en pendiente > 0,6 (2026-12-06: en una
+  pared la malla del terreno no pasa por la altura exacta del punto y lo
+  puesto ahí flotaba; el sotobosque usa la pendiente de su celda del
+  dosel). Cada objeto tiene un id = (parche, capa, celda), para talar en
   la fase 3 y para el coop.
 
 ## 3. Generación (isolate, al cargar)

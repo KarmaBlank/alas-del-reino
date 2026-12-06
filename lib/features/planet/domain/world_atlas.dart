@@ -402,12 +402,21 @@ class WorldAtlas {
           if (dist >= l.radius) continue;
           final t = 1 - dist / l.radius;
           h += l.a * math.pow(t, 1.8);
-        case LandmarkKind.flagshipIsland:
         case LandmarkKind.seaStack:
+          // Núcleo de roca (75 % del alto) y talud (25 %) que ensancha la
+          // base y la une al fondo: nunca un cilindro (§13.5).
           final reach = _outline(l, x, y, z, dist);
           if (dist >= reach) continue;
-          final wall = l.kind == LandmarkKind.seaStack ? 0.12 : 0.2;
-          final s = _smooth(reach, reach * (1 - wall), dist);
+          final s = 0.75 * _smooth(reach * 0.75, reach * 0.25, dist) +
+              0.25 * _smooth(reach, reach * 0.6, dist);
+          final top = l.a + 2 * (1 - (dist / reach) * (dist / reach));
+          h = math.max(h, h + (top - h) * s);
+        case LandmarkKind.flagshipIsland:
+          final reach = _outline(l, x, y, z, dist);
+          if (dist >= reach) continue;
+          // La pared ocupa al menos la mitad del alto en horizontal (§13.5).
+          final wall = math.min(math.max(0.2 * reach, 0.5 * l.a), 0.6 * reach);
+          final s = _smooth(reach, reach - wall, dist);
           final top = l.a + 3 * (1 - (dist / reach) * (dist / reach));
           h = math.max(h, h + (top - h) * s);
         case LandmarkKind.volcano:

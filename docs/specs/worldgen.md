@@ -229,7 +229,7 @@ Dos clases:
 | **Aguja / pico-nido** | Modificador de altura: cono facetado (ruido *ridged* para las aristas) sumado sobre un máximo local de la forma grande | +40–80 u sobre el pico, radio 120–220 u (tope 195 u, bajo `maxElevation`) | Cordillera, fiordos; en mesetas, agujas de arenisca más bajas | Silueta que sobresale de la cordillera; nieve en la punta |
 | **Arco de roca** | Malla propia (§13): sección irregular barrida por media elipse, facetada, con estratos; patas metidas en el terreno | Luz 30–90 u, alto 25–70 u | Costa (arco marino), mesetas, archipiélago, volcánico | Hueco recortado contra el cielo o el mar; se puede volar por debajo |
 | **Cascada** | Malla propia: cinta de agua blanca que baja por una canaleta siguiendo la pendiente + niebla al pie + poza | Caída 18–90 u, ancho 4–14 u | Siempre sale de un lago de montaña (necesita de dónde salir): el borde del lago baja hasta el agua en la salida | Franja blanca brillante sobre roca oscura y una nube de niebla |
-| **Isla insignia** | Modificador: meseta-isla de paredes casi verticales (o farallón alto y delgado) en mar medio | Isla 150–400 u de ancho, 30–70 u de alto; farallón 20–60 u de ancho y 30–80 u de alto | Archipiélago, mar abierto, costas | Bloque alto solo en el mar, visible desde la costa |
+| **Isla insignia** | Modificador: meseta-isla de paredes empinadas (o farallón alto con talud, siempre rodeado de mar; §13.5) en mar medio | Isla 150–400 u de ancho, 30–70 u de alto; farallón 60–100 u de ancho y 25–55 u de alto (≤ 1,1 radios) | Archipiélago, mar abierto, costas | Bloque alto solo en el mar, visible desde la costa |
 | **Cañón** | Modificador: tallar a lo largo de una polilínea (5–8 tramos que giran por semilla), paredes en terrazas (escalones de ~7 u que coinciden con los estratos) | 800–2000 u de largo, 30–90 u de ancho, 25–45 u de hondo | Mesetas, cordillera (glaciar), volcánico | Tajo oscuro con estratos de colores; se vuela por dentro |
 | **Lago de montaña** | Modificador: cuenca (circo o cráter) en una ladera alta + **disco de agua a su propia altura** (§13.3) | Radio 40–160 u, a 30–150 u sobre el mar | Cordillera, fiordos; en un volcán, lago cráter | Espejo turquesa entre roca y nieve |
 | **Volcán suave** | Modificador: cono ancho con cráter (y lago cráter) | Alto 60–110 u, base 500–900 u | Volcánico | Cono solitario; humo suave más adelante |
@@ -352,6 +352,51 @@ arman a pedido en cada isolate (solo los que se tocan) y viven en un
 caché estático fuera del objeto, así que no viajan. Test: copiar la
 config con `SendPort.send` cuesta < 0,2 ms y el atlas copiado da el mismo
 terreno.
+
+### 13.5 Farallones e islas: roca natural, nunca un cilindro
+
+Corregido el 2026-12-06 (el dueño: «BUG DE GENERACIÓN DE MUNDO», una
+columna gigante con vetas verticales estiradas, sin transición en la
+base, con una roca y matas flotando pegadas a la pared, junto al pasto).
+
+**Qué era**: un farallón (`seaStack`). Medía 18–34 u de radio y 30–80 u
+de alto, y su pared ocupaba solo el 12 % del radio (2–4 u). En la
+semilla 42 su pendiente llegaba a 66 (casi vertical). El terreno es una
+rejilla de alturas: una pared así son triángulos de 60 u de alto y 2 u
+de ancho, con los colores de cada vértice estirados de arriba abajo (las
+vetas) y normales casi horizontales. Además, el farallón se elegía mirando
+solo su centro (mar de −12 a −2 u), así que 25 de 291 quedaban casi
+rodeados de tierra, en medio del pasto.
+
+**Regla nueva**:
+
+- **Dónde**: el centro a −12…−4 u y la tierra cerca (< 220 u), pero los 8
+  puntos a 75 u alrededor (1,5 veces el radio más grande) también bajo el
+  mar (< −1 u), medidos sin relieve fino. Si alguno
+  es tierra, se prueba el siguiente candidato. Un farallón sale siempre
+  del agua.
+- **Forma**: 30–50 u de radio; alto sorteado en 30–80 u, pero nunca
+  más que su radio (25–50 u). El perfil es un núcleo de roca (75 % del
+  alto, entre 0,25 y 0,75 del contorno) más un **talud** (25 %, de 0,6
+  al borde): la base se ensancha y se une al fondo sin escalón. El
+  contorno sigue irregular (senos de 3 y 5 lóbulos) y el terreno lo
+  dibuja facetado, con los estratos de roca que ya pinta en lo empinado
+  (`strataRock`).
+- **Islas insignia**: la pared ocupa al menos la mitad del alto en
+  horizontal (antes, el 20 % del radio, 15–38 u, para 30–70 u de alto).
+- **El relieve fino sobre lo que el atlas levanta del mar** entra de a
+  poco en los primeros 14 u de altura. Antes entraba entero en 0,84 u
+  (la rampa de la costa), y al pie de un farallón o una isla se volvía
+  un escalón de hasta 17 u justo en la línea del agua.
+- **Test** (semilla 42): se mide cada 1 u, con el relieve fino incluido,
+  por 16 rayos desde el centro hasta 1,5 radios. Para cada punto se toma
+  la pendiente más alta. En los farallones la mediana queda bajo 4,5 y
+  la máxima bajo 8; en las islas, bajo 6 y bajo 9. Medido: farallones 3,7
+  y 6,5 (antes 34 y 67); islas 5,2 y 7,8 (antes 8,6 y 15). Ningún
+  farallón tiene más de 4 de los 16 rayos acabando en tierra (antes, 25
+  tenían más). El alto nunca pasa del radio.
+
+La escenografía tampoco flota en paredes: ver `scenery_v2.md` §2.
 
 ## 14. API de consulta (para que otras features pongan cosas encima)
 

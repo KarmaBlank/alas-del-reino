@@ -318,8 +318,11 @@ class TerrainSampler {
       if (shaped != base || bumps != 0) {
         var detail = bumps;
         // Lo que el atlas levantó del mar (islas) no tenía relieve.
+        // Entra de a poco en los primeros 14 u: con la rampa normal (0,84 u)
+        // el pie de un farallón o una isla se volvía un escalón de hasta
+        // 17 u en la línea del agua (`worldgen.md` §13.5).
         if (relief && base <= 0 && shaped > 0) {
-          detail = _bumps(c, wx, wy, wz, shaped);
+          detail = _bumps(c, wx, wy, wz, shaped) * _smoothstep(0, 14, shaped);
         }
         final calm = a.calm(x, y, z);
         h = (shaped + detail * (1 - calm)).clamp(-top, top);

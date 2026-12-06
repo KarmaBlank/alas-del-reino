@@ -567,7 +567,7 @@ class _Cell {
   LandmarkGroup? seaStack() {
     if (land < 2) return null;
     for (var i = 0; i < 25; i++) {
-      if (hs[i] < -12 || hs[i] > -2) continue;
+      if (hs[i] < -12 || hs[i] > -4) continue;
       var nearLand = false;
       for (var j = 0; j < 25; j++) {
         if (hs[j] > 0 && (dirs[j] - dirs[i]).length * radius < 220) {
@@ -576,9 +576,22 @@ class _Cell {
         }
       }
       if (!nearLand) continue;
-      final top = range(30, 80);
+      // Siempre sale del agua: nada de columnas en medio del pasto
+      // (`worldgen.md` §13.5). El contorno llega a ~1,25 radios.
+      const reach = 1.5 * 50;
+      var wet = true;
+      for (var k = 0; k < 8 && wet; k++) {
+        if (h(move(dirs[i], tangent(dirs[i], k * math.pi / 4), reach)) > -1) {
+          wet = false;
+        }
+      }
+      if (!wet) continue;
+      // Ancho y con talud: nunca más alto que su radio.
+      final drawn = range(30, 80);
+      final r = range(30, 50);
+      final top = math.min(drawn, r);
       return LandmarkGroup([
-        make(LandmarkKind.seaStack, dirs[i], radius: range(18, 34), top: top,
+        make(LandmarkKind.seaStack, dirs[i], radius: r, top: top,
             a: top, b: range(0, 6.28),
             anchors: [anchor(AnchorKind.top, dirs[i], top)]),
       ]);

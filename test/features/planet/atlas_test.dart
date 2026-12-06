@@ -436,4 +436,50 @@ void main() {
       expect(e.value, greaterThan(0.25), reason: e.key);
     }
   });
+
+  // `worldgen.md` §13.5: el dueño vio una columna lisa de paredes verticales
+  // en medio del pasto (un farallón). Ahora sale del agua, con talud.
+  test('farallones e islas: sin paredes verticales y rodeados de mar', () {
+    final sampler = TerrainSampler(config.withAtlas(atlas));
+    final r = config.radius;
+    final worst = <LandmarkKind, List<double>>{};
+    for (final l in atlas.landmarks) {
+      if (l.kind != LandmarkKind.seaStack &&
+          l.kind != LandmarkKind.flagshipIsland) {
+        continue;
+      }
+      final n = l.direction;
+      final helper = n.y.abs() < 0.9 ? Vector3(0, 1, 0) : Vector3(1, 0, 0);
+      final e1 = n.cross(helper)..normalize();
+      final e2 = n.cross(e1)..normalize();
+      var steepest = 0.0, dry = 0;
+      for (var k = 0; k < 16; k++) {
+        final ang = k * math.pi / 8;
+        final ray = e1 * math.cos(ang) + e2 * math.sin(ang);
+        double? prev;
+        for (var t = 0.0; t <= l.radius * 1.5; t += 1) {
+          final p = (n + ray * (t / r))..normalize();
+          final h = sampler.elevation(p.x, p.y, p.z) * config.maxElevation;
+          if (prev != null) steepest = math.max(steepest, (h - prev).abs());
+          prev = h;
+        }
+        if (prev! > 1) dry++;
+      }
+      worst.putIfAbsent(l.kind, () => []).add(steepest);
+      if (l.kind == LandmarkKind.seaStack) {
+        expect(dry, lessThanOrEqualTo(4), reason: 'farallón en tierra');
+        expect(l.a, lessThanOrEqualTo(l.radius + 1e-9));
+      }
+    }
+    for (final e in worst.entries) {
+      e.value.sort();
+      final median = e.value[e.value.length ~/ 2];
+      // ignore: avoid_print
+      print('pendiente ${e.key.name}: mediana ${median.toStringAsFixed(1)}, '
+          'máxima ${e.value.last.toStringAsFixed(1)} (${e.value.length})');
+      final stack = e.key == LandmarkKind.seaStack;
+      expect(median, lessThan(stack ? 4.5 : 6.0), reason: e.key.name);
+      expect(e.value.last, lessThan(stack ? 8.0 : 9.0), reason: e.key.name);
+    }
+  });
 }
