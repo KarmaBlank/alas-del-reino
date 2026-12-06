@@ -1,0 +1,1461 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart';
+import 'package:vector_math/vector_math.dart' as vm;
+
+import '../../coop/presentation/coop_controller.dart';
+import '../../flight/domain/flight_input.dart';
+import '../../flight/presentation/traveler_model.dart';
+import '../../inventory/domain/inventory.dart';
+import '../../inventory/domain/item_catalog.dart';
+import '../../inventory/domain/recipes.dart';
+import '../../inventory/presentation/icon_atlas.dart';
+import '../../inventory/presentation/inventory_ui.dart';
+import '../../resources/data/obstacle_tree_source.dart';
+import '../../resources/data/small_node_field.dart';
+import '../../resources/domain/chopping.dart';
+import '../../resources/domain/falling_log.dart';
+import '../../resources/domain/resource_nodes.dart';
+import '../../resources/domain/scenery_link.dart';
+import '../../resources/domain/world_authority.dart';
+import '../../resources/domain/world_changes.dart';
+import '../../sky/domain/day_cycle.dart';
+import '../../world/data/planet_flight_world.dart';
+import '../../world/presentation/world_game.dart';
+import '../data/camp_store.dart';
+import '../domain/night.dart';
+import '../domain/respawn.dart';
+import 'camp_view.dart';
+
+/// Lo que se mira para actuar (§5.1).
+class _Target {
+  _Target.node(this.node, this.point, this.radius)
+      : kind = _TargetKind.node,
+        id = node!.id,
+        log = null,
+        drop = null,
+        placed = null,
+        felled = null;
+  _Target.stump(this.id, Felled this.felled, this.point, this.radius)
+      : kind = _TargetKind.stump,
+        node = null,
+        log = null,
+        drop = null,
+        placed = null;
+  _Target.log(LogRecord this.log, this.point, this.radius)
+      : kind = _TargetKind.log,
+        id = log.id,
+        node = null,
+        drop = null,
+        placed = null,
+        felled = null;
+  _Target.drop(DropRecord this.drop, this.point, this.radius)
+      : kind = _TargetKind.drop,
+        id = drop.id,
+        node = null,
+        log = null,
+        placed = null,
+        felled = null;
+  _Target.placed(PlacedRecord this.placed, this.point, this.radius)
+      : kind = _TargetKind.placed,
+        id = placed.id,
+        node = null,
+        log = null,
+        drop = null,
+        felled = null;
+
+  final _TargetKind kind;
+  final int id;
+  final ResourceNode? node;
+  final Felled? felled;
+  final LogRecord? log;
+  final DropRecord? drop;
+  final PlacedRecord? placed;
+  final vm.Vector3 point;
+  final double radius;
+
+  bool same(_Target? o) => o != null && o.kind == kind && o.id == id;
+}
+
+enum _TargetKind { node, stump, log, drop, placed }
+
+/// El suelo para los troncos: el terreno y, si la escenografía ya da sus
+/// árboles, sus formas de choque (con el respaldo, los troncos tocarían
+/// el árbol talado que sigue dibujado: se ignoran).
+class _Ground implements LogGround {
+  _Ground(this.world, {required this.obstacles});
+  final PlanetFlightWorld world;
+  final bool obstacles;
+
+  @override
+  double surfaceRadius(vm.Vector3 d) => world.surfaceRadius(d);
+
+  @override
+  vm.Vector3? obstaclePush(vm.Vector3 p, double r) =>
+      obstacles ? world.obstaclePush(p, r) : null;
+}
+
+/// La fase 3 en el juego (`recursos.md`): inventario, barra, recoger,
+/// talar, troncos, fogatas, lechos, antorcha, noche, dormir y reaparecer.
+/// Se engancha al juego como el loop de plumas (`onCampFrame`).
+class CampController implements InventoryUiModel {
+  CampController(this.game, this.coop, {CampStore? store})
+      : _store = store ?? CampStore() {
+    game
+      ..onCampFrame = _frame
+      ..spawnSpot = _spawnSpot;
+    final previous = coop.onGame;
+    coop.onGame = (from, data) {
+      if (!_onGame(from, data)) previous?.call(from, data);
+    };
+    _loadPlayer();
+    unawaited(IconAtlas.load());
+  }
+
+  final WorldGame game;
+  final CoopController coop;
+  final CampStore _store;
+  static const _cycle = DayCycle();
+
+  // ── Estado del jugador ─────────────────────────────────────────────
+
+  @override
+  final Inventory inventory = Inventory();
+  final Crafting _crafting = Crafting();
+
+  @override
+  final ValueNotifier<int> revision = ValueNotifier(0);
+  @override
+  final ValueNotifier<int> selected = ValueNotifier(0);
+  @override
+  final ValueNotifier<bool> open = ValueNotifier(false);
+  @override
+  final ValueNotifier<String?> prompt = ValueNotifier(null);
+  @override
+  final ValueNotifier<List<String>> toasts = ValueNotifier(const []);
+  @override
+  final ValueNotifier<bool> hudVisible = ValueNotifier(true);
+  @override
+  final ValueNotifier<bool> barDimmed = ValueNotifier(false);
+
+  /// 0..1: negro al dormir (§9.3).
+  final ValueNotifier<double> sleepFade = ValueNotifier(0);
+
+  bool _playerDirty = false;
+  double _playerSaveAt = 0;
+
+  // ── Mundo ──────────────────────────────────────────────────────────
+
+  WorldChanges _world = WorldChanges();
+  late WorldAuthority _authority = WorldAuthority(_world);
+  int? _seed;
+  SmallNodeField? _field;
+  ObstacleTreeSource? _fallbackTrees;
+  CampView? _view;
+  RespawnBook _respawn = RespawnBook();
+
+  /// Reloj del mundo para tala y rebrote (s): se guarda con los cambios y
+  /// no vuelve a 0 al abrir el juego (el del cielo sí).
+  double _age = 0;
+  bool _worldDirty = false;
+  double _worldSaveAt = 0, _ageSentAt = 0;
+
+  /// Invitado: ya llegó el estado del anfitrión.
+  bool _gotWorld = false;
+  Object? _sessionSeen;
+
+  double _clock = 0;
+  final List<(String, double)> _toastList = [];
+
+  // ── Cuadro a cuadro ────────────────────────────────────────────────
+
+  vm.Vector3 _pos = vm.Vector3.zero(), _up = vm.Vector3(0, 1, 0);
+  vm.Vector3 _fwd = vm.Vector3(1, 0, 0);
+  bool _onFoot = false, _grounded = false;
+  double _night = 0;
+
+  vm.Vector3? _scanAt;
+  int _scanWorldRev = -1, _scanFieldRev = -1;
+  final Map<int, ResourceNode> _small = {};
+  final Map<int, ResourceNode> _trees = {};
+
+  _Target? _target;
+
+  // Golpe (§5.2): anticipación, golpe a 0,33 s, rebote.
+  static const _swingTime = 0.65, _impactAt = 0.33;
+  double _swingT = -1;
+  bool _swingHit = false;
+  _Target? _swingTarget;
+
+  // Agacharse a recoger.
+  double _crouchT = -1;
+
+  // Mantener E.
+  _Target? _holdTarget;
+  double _holdT = -1;
+  bool _holdDone = false;
+
+  // Sentado junto al fuego / acostado.
+  int? _sittingAt, _lyingOn;
+  double _restT = 0;
+  bool _restSet = false;
+  final SleepVote _votes = SleepVote();
+  double _sleepT = -1;
+  double _sleepTo = 0;
+
+  // Antorcha.
+  bool _torchOn = false;
+
+  // Colocar.
+  double _placeYaw = 0;
+  vm.Vector3? _ghostAt;
+  bool _ghostOk = false;
+
+  // Troncos que caen (física a paso fijo, §5.4).
+  final Map<int, FallingLog> _sims = {};
+  double _logAcc = 0;
+  final Set<int> _logSent = {};
+
+  // Sueltos que vuelan hacia el jugador.
+  final Map<int, double> _asked = {};
+
+  String get _me => '${coop.session?.localId ?? 0}';
+  bool get _authorityHere => coop.session == null || coop.session!.isHost;
+
+  // ── Guardado del jugador ───────────────────────────────────────────
+
+  void _loadPlayer() {
+    final d = _store.loadPlayer();
+    if (d == null) return;
+    inventory.loadJson(d['inventario']);
+    for (final r in (d['recetas'] as List?) ?? const []) {
+      _crafting.known.add('$r');
+    }
+    selected.value = ((d['barra'] as num?)?.toInt() ?? 0)
+        .clamp(0, Inventory.hotbarSize - 1);
+    revision.value++;
+  }
+
+  void _savePlayer() {
+    _playerDirty = false;
+    _store.savePlayer({
+      'inventario': inventory.toJson(),
+      'recetas': _crafting.known.toList(),
+      'barra': selected.value,
+    });
+  }
+
+  void _invChanged() {
+    _playerDirty = true;
+    revision.value++;
+  }
+
+  void _loadPlanet(int seed) {
+    if (_seed != null) _saveWorld();
+    _seed = seed;
+    _detachTools();
+    _view?.dispose();
+    _view = CampView(game.scene, game.flightWorld.surfaceRadius);
+    _field = SmallNodeField(game.flightWorld.sampler);
+    _fallbackTrees = ObstacleTreeSource(
+        game.flightWorld.obstacles, game.flightWorld.surfaceRadius);
+    _resetWorld();
+    final d = _store.loadWorld(seed);
+    if (d != null && coop.session == null) {
+      _world.loadJson(d);
+      _age = (d['edad'] as num?)?.toDouble() ?? 0;
+    }
+    _respawn = RespawnBook.fromJson(_store.loadRespawn(seed));
+    _attachTools();
+  }
+
+  void _resetWorld() {
+    _world = WorldChanges();
+    _authority = WorldAuthority(_world);
+    SceneryLink.state = _world;
+    _sims.clear();
+    _logSent.clear();
+    _asked.clear();
+    _scanAt = null;
+    final v = _view;
+    if (v != null) {
+      for (final id in v.logIds.toList()) {
+        v.removeLog(id);
+      }
+    }
+  }
+
+  void _saveWorld() {
+    final seed = _seed;
+    _worldDirty = false;
+    if (seed == null || !_authorityHere) return;
+    _store.saveWorld(seed, {..._world.toJson(_age), 'edad': _age});
+  }
+
+  void _attachTools() {
+    final v = _view!;
+    final t = game.traveler;
+    t.elbows[0].add(v.axeInHand);
+    t.elbows[1].add(v.torchInHand);
+    v.root
+      ..add(v.viewArm)
+      ..add(v.viewTorch);
+  }
+
+  void _detachTools() {
+    final v = _view;
+    if (v == null) return;
+    final t = game.traveler;
+    t.elbows[0].remove(v.axeInHand);
+    t.elbows[1].remove(v.torchInHand);
+  }
+
+  void dispose() {
+    if (_playerDirty) _savePlayer();
+    if (_worldDirty) _saveWorld();
+    _detachTools();
+    _view?.dispose();
+    if (identical(SceneryLink.state, _world)) SceneryLink.state = null;
+    game
+      ..onCampFrame = null
+      ..spawnSpot = null;
+    for (final n in [
+      revision,
+      selected,
+      open,
+      prompt,
+      toasts,
+      hudVisible,
+      barDimmed,
+      sleepFade,
+    ]) {
+      n.dispose();
+    }
+  }
+
+  // ── El cuadro ──────────────────────────────────────────────────────
+
+  void _frame(double dt) {
+    final seed = game.planetSeed;
+    if (seed == null) return;
+    if (seed != _seed) _loadPlanet(seed);
+    final view = _view!;
+    _clock += dt;
+    _age += dt;
+    _watchSession();
+
+    final ride = game.localState;
+    final rider = ride.rider;
+    _pos = rider.position.clone();
+    _up = rider.up;
+    _fwd = rider.forward.clone();
+    _onFoot = !ride.mounted && !ride.mounting;
+    _grounded = _onFoot && rider.isGrounded && !rider.inWater;
+    barDimmed.value = !_grounded;
+    _night = Night.factor(_cycle, _up, game.worldTime);
+
+    _scan();
+    _target = _grounded && !open.value && _sleepT < 0 ? _pick() : null;
+    _updateHold(dt);
+    _updateSwing(dt);
+    _updateRest(dt);
+    _updateLogs(dt);
+    _updateDrops();
+    _updatePlacing();
+    _updateTools(dt);
+    _updateSleep(dt);
+    _updatePrompt();
+    _updateToasts();
+
+    view.update(dt, game.cameraPosition, _night,
+        torchAt: _torchFlameAt, torchUp: _up, torchLean: _fwd * -0.05);
+
+    // Guardados (no en cada cuadro).
+    if (_playerDirty && _clock - _playerSaveAt > 5) {
+      _playerSaveAt = _clock;
+      _savePlayer();
+    }
+    if (_worldDirty && _clock - _worldSaveAt > 20) {
+      _worldSaveAt = _clock;
+      _saveWorld();
+    }
+    final s = coop.session;
+    if (s != null && s.isHost && _clock - _ageSentAt > 10) {
+      _ageSentAt = _clock;
+      s.sendGame({'k': 'f3edad', 'edad': _age});
+    }
+  }
+
+  // ── Qué hay cerca ──────────────────────────────────────────────────
+
+  static const _showRadius = 25.0;
+
+  ResourceNodeSource get _treeSource => SceneryLink.trees ?? _fallbackTrees!;
+
+  void _scan() {
+    final field = _field!;
+    final view = _view!;
+    final moved = _scanAt == null || _scanAt!.distanceTo(_pos) > 1;
+    if (!moved &&
+        _scanWorldRev == _world.revision &&
+        _scanFieldRev == field.revision) {
+      return;
+    }
+    if (moved) {
+      _scanAt = _pos.clone();
+      field.forgetFar(_pos, 200);
+    }
+    _scanWorldRev = _world.revision;
+    _scanFieldRev = field.revision;
+
+    _small.clear();
+    for (final n in field.near(_pos, _showRadius)) {
+      if (_world.presenceOf(n.id, _age).show == NodeShow.present) {
+        _small[n.id] = n;
+      }
+    }
+    view.syncSmall(_small);
+
+    _trees.clear();
+    for (final n in _treeSource.near(_pos, 30)) {
+      _trees[n.id] = n;
+    }
+    final stumps = <int, Felled>{};
+    for (final e in _world.felled.entries) {
+      if (e.value.base.distanceTo(_pos) > 40) continue;
+      if (_world.presenceOf(e.key, _age).show == NodeShow.stump) {
+        stumps[e.key] = e.value;
+      }
+    }
+    view.syncStumps(stumps);
+    _syncNotches();
+  }
+
+  void _syncNotches() {
+    final m = <int, ({ResourceNode node, double depth, double side})>{};
+    for (final e in _world.hits.entries) {
+      final n = _trees[e.key];
+      if (n == null || n.kind != NodeKind.tree) continue;
+      if (e.value.healed(_age)) continue;
+      if (!_world.treeStanding(n.id, _age)) continue;
+      m[e.key] = (
+        node: n,
+        depth: e.value.depth(hitsFor(n)),
+        side: e.value.side,
+      );
+    }
+    _view!.syncNotches(m);
+  }
+
+  // ── Apuntar (§5.1) ─────────────────────────────────────────────────
+
+  _Target? _pick() {
+    final cands = <_Target>[];
+    for (final n in _small.values) {
+      if (n.base.distanceTo(_pos) > 1.5) continue;
+      cands.add(_Target.node(n, n.base + n.up * 0.02, n.pickRadius));
+    }
+    for (final n in _trees.values) {
+      if (n.base.distanceTo(_pos) > 2) continue;
+      final p = _world.presenceOf(n.id, _age);
+      if (n.kind == NodeKind.tree) {
+        if (!_world.treeStanding(n.id, _age)) continue;
+        cands.add(_Target.node(
+            n, n.base + n.up * n.hitHeight, n.trunkRadius * n.scale));
+      } else if (p.show == NodeShow.present) {
+        cands.add(_Target.node(n, n.base + n.up * 0.1, n.pickRadius));
+      }
+    }
+    for (final e in _world.felled.entries) {
+      final f = e.value;
+      if (f.base.distanceTo(_pos) > 2) continue;
+      if (_world.presenceOf(e.key, _age).show != NodeShow.stump) continue;
+      cands.add(_Target.stump(e.key, f, f.base + f.up * 0.06, f.radius));
+    }
+    for (final l in _world.logs.values) {
+      if (l.center.distanceTo(_pos) > l.length / 2 + 1.5) continue;
+      final sim = _sims[l.id];
+      final c = sim?.center ?? l.center, a = sim?.axis ?? l.axis;
+      // El punto del eje más cercano al jugador.
+      final t = (_pos - c).dot(a).clamp(-l.length / 2, l.length / 2);
+      cands.add(_Target.log(l, c + a * t, l.radius));
+    }
+    for (final d in _world.drops.values) {
+      if (d.position.distanceTo(_pos) > 1.2) continue;
+      cands.add(_Target.drop(d, d.position, 0.05));
+    }
+    for (final p in _world.placed.values) {
+      if (p.position.distanceTo(_pos) > 2) continue;
+      cands.add(_Target.placed(
+          p, p.position + p.up * 0.04, p.type == Items.lecho ? 0.18 : 0.15));
+    }
+    if (cands.isEmpty) return null;
+
+    final first = game.firstPersonAmount > 0.5;
+    _Target? best;
+    var bestScore = double.infinity;
+    if (first) {
+      final cam = game.cameraPosition;
+      final m = game.cameraNode.globalTransform;
+      final f = vm.Vector3(m[8], m[9], m[10])..normalize();
+      final eye = cam.distanceTo(_pos);
+      for (final c in cands) {
+        final rel = c.point - cam;
+        final along = rel.dot(f);
+        if (along <= 0 || along > eye + 0.35 + c.radius + 0.1) continue;
+        final off = (rel - f * along).length;
+        if (off > c.radius + 0.06) continue;
+        if (along < bestScore) {
+          bestScore = along;
+          best = c;
+        }
+      }
+    } else {
+      final chest = _pos + _up * 0.1;
+      final cosHalf = math.cos(35 * math.pi / 180);
+      for (final c in cands) {
+        final rel = c.point - chest;
+        final flat = rel - _up * rel.dot(_up);
+        final dist = flat.length;
+        if (dist - c.radius > 0.35) continue;
+        if (dist > 0.05 && flat.normalized().dot(_fwd) < cosHalf) continue;
+        if (dist < bestScore) {
+          bestScore = dist;
+          best = c;
+        }
+      }
+    }
+    return best;
+  }
+
+  // ── Lo de la mano ──────────────────────────────────────────────────
+
+  ItemStack? get _inHand => inventory.slots[selected.value];
+  bool get _axeInHand => _inHand?.id == Items.hacha;
+  bool get _placing =>
+      _grounded &&
+      !open.value &&
+      _inHand != null &&
+      _inHand!.def.kind == ItemKind.placeable;
+
+  /// Clic izquierdo / RT: usar lo de la mano (§4.3).
+  void use() {
+    if (open.value || _sleepT >= 0) return;
+    _standUp();
+    final hand = _inHand;
+    if (_placing) {
+      _place();
+      return;
+    }
+    if (hand != null && hand.def.kind == ItemKind.food) {
+      if (inventory.remove(hand.id, 1)) {
+        _invChanged();
+        _toast('Ñam: ${hand.def.name}');
+      }
+      return;
+    }
+    if (!_onFoot || !_grounded) return;
+    if (_axeInHand) {
+      if (_swingT >= 0) return;
+      _swingT = 0;
+      _swingHit = false;
+      _swingTarget = _target;
+      return;
+    }
+    // Mano vacía: recoge lo que mira, igual que E.
+    if (hand == null && _target != null) _interactTap(_target!);
+  }
+
+  /// Clic derecho / B: cancela colocar.
+  void cancel() {
+    if (_placing) {
+      selected.value = (selected.value + 1) % Inventory.hotbarSize;
+      _invChanged();
+    }
+  }
+
+  void _updateSwing(double dt) {
+    if (_swingT < 0) return;
+    _swingT += dt;
+    if (!_swingHit && _swingT >= _impactAt) {
+      _swingHit = true;
+      final t = _swingTarget;
+      if (t != null && t.same(_target)) _hit(t);
+    }
+    if (_swingT >= _swingTime) _swingT = -1;
+  }
+
+  void _hit(_Target t) {
+    final view = _view!;
+    final out = (_pos - t.point)..sub(_up * (_pos - t.point).dot(_up));
+    if (out.length2 > 1e-8) out.normalize();
+    switch (t.kind) {
+      case _TargetKind.node:
+        final n = t.node!;
+        if (n.kind == NodeKind.branch ||
+            n.kind == NodeKind.pebble ||
+            n.kind == NodeKind.flint) {
+          _interactTap(t);
+          return;
+        }
+        view.particles.chips(t.point, out, _up,
+            color: n.kind == NodeKind.tree ? null : vm.Vector3(0.35, 0.5, 0.22));
+        _request({
+          'k': 'golpe',
+          'n': n.id,
+          'node': nodeJson(n),
+          'a': angleAround(n.base, n.up, _pos),
+          'd': 1,
+        });
+      case _TargetKind.stump:
+        final f = t.felled!;
+        view.particles.chips(t.point, out, _up);
+        _request({
+          'k': 'golpe',
+          'n': t.id,
+          'node': nodeJson(ResourceNode(
+            id: t.id,
+            kind: NodeKind.tree,
+            base: f.base,
+            up: f.up,
+            height: f.height,
+            trunkRadius: f.radius,
+            species: f.pine ? 0 : 1,
+          )),
+          'a': angleAround(f.base, f.up, _pos),
+          'd': 1,
+        });
+      case _TargetKind.log:
+        final l = t.log!;
+        view.particles.chips(t.point, out, _up);
+        _sims[l.id]?.wake();
+        _request({
+          'k': 'golpeTronco',
+          'l': l.id,
+          'a': angleAround(t.point, t.point.normalized(), _pos),
+          'd': 1,
+        });
+      case _TargetKind.drop:
+      case _TargetKind.placed:
+        break;
+    }
+  }
+
+  // ── E: recoger, arrancar, sentarse, acostarse, desarmar ───────────
+
+  /// E apretada: devuelve true si la fase 3 la usó (si no, sigue siendo
+  /// montar o llamar al ave).
+  bool interactDown() {
+    if (open.value || _sleepT >= 0) return false;
+    if (_sittingAt != null || _lyingOn != null) {
+      _standUp();
+      return true;
+    }
+    final t = _target;
+    if (t == null) return false;
+    final needsHold = (t.kind == _TargetKind.node &&
+            t.node!.kind == NodeKind.tallGrass) ||
+        t.kind == _TargetKind.placed;
+    if (needsHold) {
+      _holdTarget = t;
+      _holdT = 0;
+      _holdDone = false;
+      return true;
+    }
+    _interactTap(t);
+    return true;
+  }
+
+  void interactUp() {
+    final t = _holdTarget;
+    _holdTarget = null;
+    if (t == null || _holdDone) return;
+    // E corto sobre una pieza: sentarse o acostarse.
+    if (t.kind == _TargetKind.placed) {
+      final p = t.placed!;
+      if (p.type == Items.fogata) {
+        _sit(p);
+      } else {
+        _lie(p);
+      }
+    }
+    _holdT = -1;
+  }
+
+  void _updateHold(double dt) {
+    final t = _holdTarget;
+    if (t == null || _holdDone) return;
+    if (!t.same(_target)) {
+      _holdTarget = null;
+      _holdT = -1;
+      return;
+    }
+    _holdT += dt;
+    final need = t.kind == _TargetKind.placed ? 1.0 : 0.5;
+    if (_holdT < need) return;
+    _holdDone = true;
+    _holdT = -1;
+    if (t.kind == _TargetKind.placed) {
+      _request({'k': 'desarmar', 'i': t.id});
+    } else {
+      _crouchT = 0;
+      _request({'k': 'tomar', 'n': t.id, 'node': nodeJson(t.node!)});
+    }
+  }
+
+  void _interactTap(_Target t) {
+    switch (t.kind) {
+      case _TargetKind.node:
+        final n = t.node!;
+        _crouchT = 0;
+        if (n.kind == NodeKind.bush) {
+          if (!n.hasBerries || !_world.hasBerries(n.id, _age)) {
+            _toast('No tiene bayas');
+            return;
+          }
+        } else if (n.kind == NodeKind.tree) {
+          _toast(_axeInHand ? 'Clic para talar' : 'Necesitas un hacha');
+          return;
+        }
+        _request({'k': 'tomar', 'n': n.id, 'node': nodeJson(n)});
+      case _TargetKind.drop:
+        _crouchT = 0;
+        _pickDrop(t.drop!);
+      case _TargetKind.placed:
+        final p = t.placed!;
+        p.type == Items.fogata ? _sit(p) : _lie(p);
+      case _TargetKind.stump:
+      case _TargetKind.log:
+        _toast(_axeInHand ? 'Clic para cortar' : 'Necesitas un hacha');
+    }
+  }
+
+  void _pickDrop(DropRecord d) {
+    if (inventory.roomFor(d.item) <= 0) {
+      _toast('Mochila llena');
+      return;
+    }
+    final at = _asked[d.id];
+    if (at != null && _clock - at < 2) return;
+    _asked[d.id] = _clock;
+    _request({'k': 'recoger', 'i': d.id});
+  }
+
+  // ── Fogata y lecho (§7.5, §7.6, §9.3) ─────────────────────────────
+
+  void _sit(PlacedRecord p) {
+    _sittingAt = p.id;
+    _restT = 0;
+    _restSet = false;
+  }
+
+  void _lie(PlacedRecord p) {
+    _lyingOn = p.id;
+    _setRespawn(p);
+    _sendBed(true);
+    if (!Night.isNight(_cycle, _up, game.worldTime)) {
+      _toast('Solo se puede dormir de noche');
+    }
+  }
+
+  void _standUp() {
+    _sittingAt = null;
+    if (_lyingOn != null) {
+      _lyingOn = null;
+      _sendBed(false);
+    }
+  }
+
+  void _setRespawn(PlacedRecord p) {
+    final seed = _seed;
+    if (seed == null) return;
+    if (_respawn.isCurrent(p.id, _world.placed.containsKey)) return;
+    _respawn.set(RespawnSpot(p.id, p.type, p.position, p.up));
+    _store.saveRespawn(seed, _respawn.toJson());
+    _toast('Reaparecerás aquí');
+  }
+
+  void _updateRest(double dt) {
+    final sit = _sittingAt, lie = _lyingOn;
+    if (sit != null) {
+      final p = _world.placed[sit];
+      if (p == null || p.position.distanceTo(_pos) > 2 || !_grounded) {
+        _sittingAt = null;
+      } else {
+        _restT += dt;
+        game.health.step(dt * 2); // 3× más rápido (el juego ya suma 1×)
+        if (!_restSet && _restT >= 3) {
+          _restSet = true;
+          _setRespawn(p);
+        }
+      }
+    }
+    if (lie != null && !_world.placed.containsKey(lie)) _standUp();
+    _checkSleep();
+  }
+
+  void _sendBed(bool on) {
+    _votes.set(_me, on);
+    coop.session?.sendGame({'k': 'f3cama', 'j': _me, 'on': on});
+  }
+
+  Iterable<String> get _room => [
+        _me,
+        for (final id in coop.session?.players.keys ?? const <int>[]) '$id',
+      ];
+
+  /// Anfitrión (o solo): si todos están acostados y es de noche, pasa la
+  /// noche.
+  void _checkSleep() {
+    if (!_authorityHere || _sleepT >= 0) return;
+    if (!_votes.everyone(_room)) return;
+    if (!Night.isNight(_cycle, _up, game.worldTime)) return;
+    final to = Night.wakeTime(_cycle, _up, game.worldTime);
+    final delta = to - game.worldTime;
+    coop.session?.sendGame({'k': 'f3dormir', 'tiempo': to, 'delta': delta});
+    _startSleep(to, delta);
+  }
+
+  double _sleepDelta = 0;
+
+  void _startSleep(double to, double delta) {
+    _sleepT = 0;
+    _sleepTo = to;
+    _sleepDelta = delta;
+  }
+
+  void _updateSleep(double dt) {
+    if (_sleepT < 0) return;
+    final before = _sleepT;
+    _sleepT += dt;
+    // 1,5 s a negro, 2 s quieto, 1,5 s de vuelta (§9.3).
+    if (before < 1.5 && _sleepT >= 1.5) {
+      game.setWorldTime(_sleepTo);
+      _age += _sleepDelta;
+      _worldDirty = true;
+      _votes.inBed.clear();
+      _lyingOn = null;
+      _scanAt = null;
+    }
+    sleepFade.value = _sleepT < 1.5
+        ? _sleepT / 1.5
+        : _sleepT < 3.5
+            ? 1
+            : (1 - (_sleepT - 3.5) / 1.5).clamp(0.0, 1.0);
+    if (_sleepT >= 5) {
+      _sleepT = -1;
+      sleepFade.value = 0;
+      _toast('Buenos días');
+    }
+  }
+
+  /// Dónde se reaparece (lo pide el juego al reaparecer).
+  (vm.Vector3, vm.Vector3)? _spawnSpot() {
+    final s = _respawn.current(_world.placed.containsKey);
+    if (s == null) return null;
+    final (t1, _) = tangentFrame(s.up);
+    final at = s.position + t1 * 0.45;
+    return (at, s.position);
+  }
+
+  // ── Troncos (§5.4–5.5) ─────────────────────────────────────────────
+
+  void _updateLogs(double dt) {
+    final view = _view!;
+    final ground = _Ground(game.flightWorld,
+        obstacles: SceneryLink.trees != null);
+    // Quita lo que ya no está.
+    for (final id in view.logIds.toList()) {
+      if (!_world.logs.containsKey(id)) {
+        final l = _sims.remove(id);
+        view.removeLog(id);
+        if (l != null) view.particles.dust(l.center, l.center.normalized());
+      }
+    }
+    _sims.removeWhere((id, _) => !_world.logs.containsKey(id));
+
+    for (final l in _world.logs.values) {
+      if (l.center.distanceTo(_pos) > 60) {
+        if (view.logIds.contains(l.id)) view.removeLog(l.id);
+        continue;
+      }
+      if (!l.settled && !_sims.containsKey(l.id)) {
+        final fall = l.fall;
+        _sims[l.id] = fall != null
+            ? FallingLog.standing(
+                pivot: l.center - l.axis * (l.length / 2),
+                up: l.axis,
+                fall: fall,
+                length: l.length,
+                radius: l.radius)
+            : FallingLog.lying(
+                center: l.center.clone(),
+                axis: l.axis.clone(),
+                length: l.length,
+                radius: l.radius);
+      }
+    }
+
+    _logAcc = math.min(_logAcc + dt, 0.1);
+    const step = 1 / 120;
+    while (_logAcc >= step) {
+      _logAcc -= step;
+      for (final s in _sims.values) {
+        s.step(step, ground);
+      }
+    }
+
+    for (final l in _world.logs.values) {
+      if (l.center.distanceTo(_pos) > 60) continue;
+      final s = _sims[l.id];
+      if (s == null) {
+        view.showLog(l.id, l.center, l.axis, l.length, l.radius);
+        continue;
+      }
+      view.showLog(l.id, s.center, s.axis, l.length, l.radius);
+      if (s.landedNow) {
+        final tip = s.center + s.axis * (l.length / 2);
+        view.particles
+          ..dust(tip, tip.normalized())
+          ..leaves(tip, 0.4, tip.normalized(), 40);
+      }
+      // Quieto: el anfitrión fija la pose para todos.
+      if (s.asleep && !l.settled && _authorityHere && _logSent.add(l.id)) {
+        _request({
+          'k': 'tronco',
+          'l': l.id,
+          'c': vecJson(s.center),
+          'x': vecJson(s.axis),
+        });
+      }
+    }
+  }
+
+  // ── Sueltos: imán y recoger (§6) ───────────────────────────────────
+
+  void _updateDrops() {
+    final view = _view!;
+    view.syncDrops(_world.drops, _pos, 30);
+    final pull = <int, vm.Vector3>{};
+    if (_grounded && _sleepT < 0) {
+      final chest = _pos + _up * 0.08;
+      for (final d in _world.drops.values) {
+        final dist = d.position.distanceTo(_pos);
+        if (dist > 0.4) continue;
+        if (inventory.roomFor(d.item) <= 0) continue;
+        final k = (1 - dist / 0.4).clamp(0.0, 1.0);
+        pull[d.id] = d.position + (chest - d.position) * (k * 0.8);
+        if (dist < 0.25) _pickDrop(d);
+      }
+    }
+    view.animateDrops(_world.drops, pull);
+    _asked.removeWhere((id, at) => _clock - at > 5);
+  }
+
+  // ── Colocar (§7.4) ─────────────────────────────────────────────────
+
+  void rotatePlacing(double steps) => _placeYaw += steps * math.pi / 12;
+
+  void _updatePlacing() {
+    final view = _view!;
+    if (!_placing) {
+      view.showGhost(null, _pos, _up, 0, false);
+      _ghostAt = null;
+      return;
+    }
+    final type = _inHand!.id;
+    final ahead = _pos + _fwd * 0.6;
+    final d = ahead.normalized();
+    final at = d * game.flightWorld.surfaceRadius(d);
+    final n = _normalAt(at);
+    final slope = math.acos(n.dot(d).clamp(-1.0, 1.0));
+    var ok = slope < PlaceRules.maxSlope && !game.flightWorld.isWater(d);
+    for (final p in _world.placed.values) {
+      if (p.position.distanceTo(at) < PlaceRules.minGap) ok = false;
+    }
+    if (game.flightWorld.obstaclePush(at + n * 0.05, 0.08) != null) ok = false;
+    final yaw = _yawToward(n) + _placeYaw;
+    _ghostAt = at;
+    _ghostOk = ok;
+    view.showGhost(type, at, n, yaw, ok);
+  }
+
+  /// Ángulo para que la pieza mire al jugador.
+  double _yawToward(vm.Vector3 up) {
+    final (t1, t2) = tangentFrame(up);
+    final back = -_fwd;
+    return math.atan2(back.dot(t1), back.dot(t2));
+  }
+
+  vm.Vector3 _normalAt(vm.Vector3 at) {
+    final up = at.normalized();
+    final (t1, t2) = tangentFrame(up);
+    vm.Vector3 s(vm.Vector3 p) {
+      final d = p.normalized();
+      return d * game.flightWorld.surfaceRadius(d);
+    }
+
+    const e = 0.1;
+    final a = s(at + t1 * e) - s(at - t1 * e);
+    final b = s(at + t2 * e) - s(at - t2 * e);
+    final n = a.cross(b)..normalize();
+    return n.dot(up) < 0 ? -n : n;
+  }
+
+  void _place() {
+    final at = _ghostAt;
+    final type = _inHand?.id;
+    if (at == null || type == null) return;
+    if (!_ghostOk) {
+      _toast('Aquí no se puede');
+      return;
+    }
+    final cap =
+        type == Items.fogata ? WorldChanges.maxCampfires : WorldChanges.maxBeds;
+    if (_world.count(type) >= cap) {
+      _toast('Ya hay demasiadas en este mundo');
+      return;
+    }
+    final n = _normalAt(at);
+    _request({
+      'k': 'colocar',
+      'o': type,
+      'p': vecJson(at),
+      'u': vecJson(n),
+      'g': _yawToward(n) + _placeYaw,
+    });
+  }
+
+  // ── Herramientas, brazos y antorcha ────────────────────────────────
+
+  vm.Vector3? _torchFlameAt;
+
+  /// T: prende o apaga la antorcha (si tienes una).
+  void toggleTorch() {
+    if (!_torchOn && inventory.count(Items.antorcha) == 0) {
+      _toast('No tienes antorcha');
+      return;
+    }
+    _torchOn = !_torchOn;
+  }
+
+  void _updateTools(double dt) {
+    final view = _view!;
+    final t = game.traveler;
+    final first = game.firstPersonAmount > 0.5;
+    if (_torchOn && inventory.count(Items.antorcha) == 0) _torchOn = false;
+    final rider = game.localState.rider;
+    if (_torchOn && rider.isDiving) {
+      _torchOn = false;
+      view.particles.steam(_pos + _up * 0.15, _up);
+      _toast('Se apagó la antorcha');
+    }
+
+    final axe = _axeInHand && _onFoot;
+    view.axeInHand.visible = axe && !first;
+    view.torchInHand.visible = _torchOn && !first;
+
+    // Brazo derecho: hacha (golpe) o agacharse a recoger.
+    if (_crouchT >= 0) {
+      _crouchT += dt;
+      if (_crouchT > 0.45) _crouchT = -1;
+    }
+    if (_onFoot && !first) {
+      if (_swingT >= 0) {
+        final a = _swingAngle(_swingT);
+        t.shoulders[0].rotation =
+            vm.Quaternion.axisAngle(vm.Vector3(0, 0, 1), -0.25) *
+                vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0), a);
+        t.elbows[0].rotation =
+            vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0), -0.4);
+      } else if (_crouchT >= 0) {
+        final k = math.sin(_crouchT / 0.45 * math.pi);
+        t.shoulders[0].rotation =
+            vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0), -1.1 * k);
+      }
+      if (_torchOn) {
+        t.shoulders[1].rotation =
+            vm.Quaternion.axisAngle(vm.Vector3(0, 0, 1), 0.2) *
+                vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0), -0.9);
+        t.elbows[1].rotation =
+            vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0), -0.7);
+      }
+      _restPose(t);
+    }
+
+    // 1ª persona: el antebrazo con el hacha y la antorcha delante.
+    final cam = game.cameraNode.globalTransform;
+    final f = vm.Vector3(cam[8], cam[9], cam[10])..normalize();
+    final u = vm.Vector3(cam[4], cam[5], cam[6])..normalize();
+    final r = f.cross(u)..normalize();
+    final camPos = game.cameraPosition;
+    final camRot = vm.Quaternion.fromRotation(vm.Matrix3.columns(-r, u, f));
+    view.viewArm.visible = first && axe;
+    if (view.viewArm.visible) {
+      final a = _swingT >= 0 ? _swingAngle(_swingT) + 0.3 : -0.3;
+      view.viewArm
+        ..position = camPos + r * 0.06 - u * 0.05 + f * 0.11
+        ..rotation = camRot * vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0), a);
+    }
+    view.viewTorch.visible = first && _torchOn;
+    if (view.viewTorch.visible) {
+      view.viewTorch
+        ..position = camPos - r * 0.06 - u * 0.05 + f * 0.12
+        ..rotation = camRot *
+            vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0), math.pi - 0.3);
+    }
+
+    if (_torchOn) {
+      _torchFlameAt = first
+          ? camPos - r * 0.06 - u * 0.0 + f * 0.13
+          : view.torchFlameAnchor.globalTransform.getTranslation();
+      view.torchPool(_pos, _up, _night);
+    } else {
+      _torchFlameAt = null;
+      view.torchPool(null, _up, _night);
+    }
+  }
+
+  /// Ángulo del hombro durante el golpe: sube (anticipación), baja de
+  /// golpe en el impacto y rebota.
+  static double _swingAngle(double t) {
+    double ease(double x) => x * x * (3 - 2 * x);
+    if (t < 0.25) return -0.3 - 2.4 * ease(t / 0.25);
+    if (t < _impactAt) return -2.7 + 2.1 * ease((t - 0.25) / (_impactAt - 0.25));
+    final k = ((t - _impactAt) / (_swingTime - _impactAt)).clamp(0.0, 1.0);
+    return -0.6 + 0.3 * ease(k) - 0.12 * math.sin(k * math.pi);
+  }
+
+  /// Sentado o acostado: piernas y cuerpo (procedural, simple).
+  void _restPose(TravelerModel t) {
+    final sitting = _sittingAt != null, lying = _lyingOn != null;
+    if (!sitting && !lying) return;
+    final x = vm.Vector3(1, 0, 0), z = vm.Vector3(0, 0, 1);
+    for (var i = 0; i < 2; i++) {
+      final side = i == 0 ? -1.0 : 1.0;
+      t.hips[i].rotation = vm.Quaternion.axisAngle(z, side * 0.5) *
+          vm.Quaternion.axisAngle(x, lying ? -0.2 : -1.45);
+      t.knees[i].rotation = vm.Quaternion.axisAngle(x, lying ? 0.3 : 2.3);
+      t.shoulders[i].rotation = vm.Quaternion.axisAngle(z, side * 0.3) *
+          vm.Quaternion.axisAngle(x, lying ? -0.4 : -1.0);
+      t.elbows[i].rotation = vm.Quaternion.axisAngle(x, lying ? -1.6 : -0.6);
+    }
+    final root = game.traveler.root;
+    final m = root.localTransform.clone()
+      ..translateByVector3(vm.Vector3(0, -0.075, 0));
+    if (lying) m.rotateX(-1.45);
+    root.localTransform = m;
+  }
+
+  // ── Avisos ─────────────────────────────────────────────────────────
+
+  void _updatePrompt() {
+    String? text;
+    final t = _target;
+    if (_sleepT >= 0) {
+      text = null;
+    } else if (_lyingOn != null) {
+      text = 'E  Levantarte';
+    } else if (_sittingAt != null) {
+      text = 'E  Levantarte';
+    } else if (_placing) {
+      text = _ghostOk
+          ? 'Clic  Colocar ${_inHand!.def.name}  ·  Rueda  Girar'
+          : 'No se puede colocar aquí';
+    } else if (t != null) {
+      text = _promptFor(t);
+    }
+    if (_holdTarget != null && _holdT >= 0 && !_holdDone) {
+      final need = _holdTarget!.kind == _TargetKind.placed ? 1.0 : 0.5;
+      final dots = '●' * (1 + (_holdT / need * 4).floor().clamp(0, 4));
+      text = '${text ?? ''}  $dots';
+    }
+    if (prompt.value != text) prompt.value = text;
+  }
+
+  String _promptFor(_Target t) {
+    final axe = _axeInHand;
+    switch (t.kind) {
+      case _TargetKind.node:
+        final n = t.node!;
+        return switch (n.kind) {
+          NodeKind.tree => axe ? 'Clic  Talar' : 'Necesitas un hacha',
+          NodeKind.bush => n.hasBerries && _world.hasBerries(n.id, _age)
+              ? 'E  Sacudir (bayas)${axe ? '  ·  Clic  Cortar' : ''}'
+              : axe
+                  ? 'Clic  Cortar arbusto'
+                  : 'Arbusto',
+          NodeKind.branch => 'E  Recoger rama',
+          NodeKind.pebble =>
+            Yields.isFlint(rollOf(n.id, 2)) ? 'E  Recoger pedernal' : 'E  Recoger piedra',
+          NodeKind.flint => 'E  Recoger pedernal',
+          NodeKind.tallGrass => 'Mantén E  Arrancar hierba',
+        };
+      case _TargetKind.stump:
+        return axe ? 'Clic  Sacar tocón' : 'Tocón';
+      case _TargetKind.log:
+        return axe
+            ? (t.log!.short ? 'Clic  Hacer leña' : 'Clic  Partir tronco')
+            : 'Tronco';
+      case _TargetKind.drop:
+        final d = t.drop!;
+        return 'E  Recoger ${Items.of(d.item).name}'
+            '${d.count > 1 ? ' ×${d.count}' : ''}';
+      case _TargetKind.placed:
+        return t.placed!.type == Items.fogata
+            ? 'E  Descansar  ·  Mantén E  Desarmar'
+            : 'E  Acostarte  ·  Mantén E  Desarmar';
+    }
+  }
+
+  void _toast(String text) {
+    _toastList.add((text, _clock));
+    if (_toastList.length > 4) _toastList.removeAt(0);
+    toasts.value = [for (final t in _toastList) t.$1];
+  }
+
+  void _updateToasts() {
+    final before = _toastList.length;
+    _toastList.removeWhere((t) => _clock - t.$2 > 2.5);
+    if (_toastList.length != before) {
+      toasts.value = [for (final t in _toastList) t.$1];
+    }
+  }
+
+  // ── Pedidos y cambios (§10.2) ──────────────────────────────────────
+
+  /// Pide algo al mundo: solo o anfitrión lo decide aquí; el invitado se
+  /// lo manda al anfitrión.
+  void _request(Map<String, Object?> req) {
+    final r = {...req, 'j': _me};
+    final s = coop.session;
+    if (s == null || s.isHost) {
+      final changes = _authority.handle(r, _age);
+      _applyAll(changes);
+      if (s != null && changes.isNotEmpty) {
+        s.sendGame({'k': 'f3cambios', 'c': changes});
+      }
+    } else {
+      s.sendGame({'k': 'f3pedido', 'r': r});
+    }
+  }
+
+  void _applyAll(List<Map<String, Object?>> changes) {
+    for (final c in changes) {
+      final s = (c['s'] as num?)?.toInt();
+      if (s != null && s <= _world.seq) continue;
+      _apply(c);
+    }
+  }
+
+  void _apply(Map<String, Object?> c) {
+    final gained = _world.apply(c, me: _me);
+    _worldDirty = true;
+    if (c['k'] == 'colocado' && c['j'] == _me) {
+      inventory.remove(c['o'] as String, 1);
+      _invChanged();
+      _view?.particles.dust(vecFromJson(c['p']), vecFromJson(c['u']));
+    }
+    if (c['k'] == 'caida') {
+      _toast('¡Cae el árbol!');
+    }
+    if (gained.isEmpty) return;
+    final spill = <String, int>{};
+    for (final e in gained.entries) {
+      final left = inventory.add(e.key, e.value);
+      final got = e.value - left;
+      if (got > 0) _toast('+$got ${Items.of(e.key).name}');
+      if (left > 0) spill[e.key] = left;
+      for (final r in _crafting.learnFrom(e.key)) {
+        _toast('Receta nueva: ${Items.of(r.result).name}');
+      }
+    }
+    _invChanged();
+    if (spill.isNotEmpty) {
+      _toast('Mochila llena');
+      for (final e in spill.entries) {
+        _dropAtFeet(e.key, e.value);
+      }
+    }
+  }
+
+  void _dropAtFeet(String item, int count) {
+    final at = _pos + _fwd * 0.2;
+    final d = at.normalized();
+    _request({
+      'k': 'soltar',
+      'o': item,
+      'c': count,
+      'p': vecJson(d * (game.flightWorld.surfaceRadius(d) + 0.02)),
+    });
+  }
+
+  void _watchSession() {
+    final s = coop.session;
+    if (identical(s, _sessionSeen)) return;
+    _sessionSeen = s;
+    _votes.inBed.clear();
+    if (s == null) {
+      // Se salió de la sala: se sigue con lo que había.
+      _gotWorld = false;
+      return;
+    }
+    if (!s.isHost) {
+      _gotWorld = false;
+      s.sendGame({'k': 'f3hola', 'j': '${s.localId}'});
+    }
+  }
+
+  bool _onGame(int from, Map<String, Object?> d) {
+    final k = d['k'];
+    if (k is! String || !k.startsWith('f3')) return false;
+    final s = coop.session;
+    if (s == null) return true;
+    switch (k) {
+      case 'f3pedido':
+        if (!s.isHost) return true;
+        final r = (d['r'] as Map?)?.cast<String, Object?>();
+        if (r == null) return true;
+        final changes = _authority.handle({...r, 'j': '$from'}, _age);
+        _applyAll(changes);
+        if (changes.isNotEmpty) s.sendGame({'k': 'f3cambios', 'c': changes});
+      case 'f3cambios':
+        if (s.isHost) return true;
+        _applyAll([
+          for (final c in (d['c'] as List?) ?? const [])
+            (c as Map).cast<String, Object?>(),
+        ]);
+      case 'f3hola':
+        if (!s.isHost) return true;
+        s.sendGame({
+          'k': 'f3mundo',
+          'para': '$from',
+          'w': _world.toJson(_age),
+          'edad': _age,
+        });
+      case 'f3mundo':
+        if (s.isHost || d['para'] != '${s.localId}' || _gotWorld) return true;
+        _gotWorld = true;
+        _resetWorld();
+        final w = (d['w'] as Map?)?.cast<String, Object?>();
+        if (w != null) _world.loadJson(w);
+        _age = (d['edad'] as num?)?.toDouble() ?? _age;
+      case 'f3edad':
+        if (s.isHost) return true;
+        final a = (d['edad'] as num?)?.toDouble();
+        if (a != null && (a - _age).abs() > 2) _age = a;
+      case 'f3cama':
+        _votes.set('${d['j']}', d['on'] == true);
+      case 'f3dormir':
+        if (s.isHost) return true;
+        _startSleep((d['tiempo'] as num).toDouble(),
+            (d['delta'] as num).toDouble());
+    }
+    return true;
+  }
+
+  // ── Teclas y botones (los llama la página) ────────────────────────
+
+  void toggleInventory() {
+    open.value = !open.value;
+    if (open.value) _standUp();
+  }
+
+  @override
+  void closeInventory() => open.value = false;
+
+  void toggleHud() => hudVisible.value = !hudVisible.value;
+
+  /// Rueda: a pie recorre la barra (o gira lo que se coloca). Devuelve
+  /// true si la usó.
+  bool wheel(double steps) {
+    if (!_grounded || open.value) return false;
+    if (_placing) {
+      rotatePlacing(steps.sign);
+      return true;
+    }
+    final n = Inventory.hotbarSize;
+    select((selected.value + (steps > 0 ? 1 : -1)) % n);
+    return true;
+  }
+
+  /// Ajusta lo que manda el jugador: con el inventario abierto o
+  /// durmiendo, quieto; sentado o acostado, moverse lo levanta.
+  FlightInput filterInput(FlightInput i) {
+    if (open.value || _sleepT >= 0) return const FlightInput();
+    if (_sittingAt != null || _lyingOn != null) {
+      final moving = i.pitch.abs() > 0.1 ||
+          i.turn.abs() > 0.1 ||
+          (i.walk?.length2 ?? 0) > 0.01 ||
+          i.action;
+      if (!moving) return const FlightInput();
+      _standUp();
+    }
+    return i;
+  }
+
+  // ── InventoryUiModel ───────────────────────────────────────────────
+
+  @override
+  List<Recipe> get knownRecipes => _crafting.knownRecipes;
+
+  @override
+  bool nearCampfire() => _world.placed.values.any(
+      (p) => p.type == Items.fogata && p.position.distanceTo(_pos) < 2);
+
+  @override
+  void craft(Recipe r) {
+    final left = Crafting.craft(r, inventory, nearCampfire: nearCampfire());
+    if (left == null) return;
+    _toast('+${r.count - left} ${Items.of(r.result).name}');
+    for (final x in _crafting.learnFrom(r.result)) {
+      _toast('Receta nueva: ${Items.of(x.result).name}');
+    }
+    if (left > 0) {
+      _toast('Mochila llena');
+      _dropAtFeet(r.result, left);
+    }
+    _invChanged();
+  }
+
+  @override
+  void select(int slot) {
+    if (slot < 0 || slot >= Inventory.hotbarSize) return;
+    if (selected.value != slot) _placeYaw = 0;
+    selected.value = slot;
+    _playerDirty = true;
+  }
+
+  @override
+  void moveSlot(int from, int to) {
+    inventory.move(from, to);
+    _invChanged();
+  }
+
+  @override
+  void splitSlot(int i) {
+    inventory.split(i);
+    _invChanged();
+  }
+
+  @override
+  void quickMoveSlot(int i) {
+    inventory.quickMove(i);
+    _invChanged();
+  }
+
+  @override
+  void dropSlot(int i) {
+    final s = inventory.takeSlot(i);
+    if (s == null) return;
+    _invChanged();
+    _dropAtFeet(s.id, s.count);
+  }
+
+  @override
+  void sortBag() {
+    inventory.sort();
+    _invChanged();
+  }
+}

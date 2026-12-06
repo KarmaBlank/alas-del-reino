@@ -18,6 +18,8 @@ import '../../race/presentation/race_hud.dart';
 import '../../race/presentation/race_controller.dart';
 import '../../loop/presentation/loop_controller.dart';
 import '../../loop/presentation/loop_hud.dart';
+import '../../camp/presentation/camp_controller.dart';
+import '../../inventory/presentation/inventory_ui.dart';
 import '../../creatures/presentation/codex_view.dart';
 import '../../creatures/presentation/creature_controller.dart';
 import '../../flight/data/camera_settings_store.dart';
@@ -59,6 +61,12 @@ class _WorldPageState extends State<WorldPage> {
   // Después de las carreras: encadena su escucha de eventos de la sala.
   late final LoopController _loop = LoopController(_game, _coop, race: _race);
 
+  /// Recursos, inventario, fogata y noche (`recursos.md`).
+  late final CampController _camp = CampController(_game, _coop);
+  final StreamController<PanelCommand> _panel =
+      StreamController<PanelCommand>.broadcast();
+  bool _padHolding = false, _padUse = false;
+
   /// Criaturas, doma y Códice (`criaturas.md`): J, H, V y X.
   late final CreatureController _creatures = CreatureController(_game);
   final FocusNode _focus = FocusNode();
@@ -70,9 +78,16 @@ class _WorldPageState extends State<WorldPage> {
     if (!mounted || _showStart) return;
     switch (action) {
       case PadAction.interact:
-        _game.interact();
+        if (_camp.open.value) {
+          _panel.add(PanelCommand.split);
+        } else if (_camp.interactDown()) {
+          _padHolding = true;
+        } else {
+          _game.interact();
+        }
       case PadAction.power:
-        _race.usePower();
+        // Y: poder en carrera; si no, el inventario (`recursos.md` §8.3).
+        _race.active ? _race.usePower() : _toggleInventory();
       case PadAction.slap:
         _race.slap();
       case PadAction.race:
@@ -83,7 +98,36 @@ class _WorldPageState extends State<WorldPage> {
         _setCaptured(!_mouse.captured);
       case PadAction.dodge:
         _game.dodge();
+      case PadAction.up:
+        _camp.open.value ? _panel.add(PanelCommand.up) : _camp.toggleTorch();
+      case PadAction.down:
+        if (_camp.open.value) _panel.add(PanelCommand.down);
+      case PadAction.left:
+        _camp.open.value
+            ? _panel.add(PanelCommand.left)
+            : _camp.select((_camp.selected.value + 7) % 8);
+      case PadAction.right:
+        _camp.open.value
+            ? _panel.add(PanelCommand.right)
+            : _camp.select((_camp.selected.value + 1) % 8);
+      case PadAction.confirm:
+        if (_camp.open.value) _panel.add(PanelCommand.confirm);
+      case PadAction.cancel:
+        _camp.open.value ? _toggleInventory() : _camp.cancel();
     }
+  }
+
+  /// Abre o cierra el inventario: suelta el mouse al abrir y lo vuelve a
+  /// capturar al cerrar si estaba capturado (`recursos.md` §8.3).
+  bool _capturedBeforeInventory = false;
+  void _toggleInventory() {
+    if (!_camp.open.value) {
+      _capturedBeforeInventory = _mouse.captured;
+      _setCaptured(false);
+    }
+    _camp.toggleInventory();
+    if (!_camp.open.value && _capturedBeforeInventory) _setCaptured(true);
+    setState(() {});
   }
 
   void _onPadConnected() {
@@ -136,6 +180,8 @@ class _WorldPageState extends State<WorldPage> {
     _mouse.release();
     _bannerTimer?.cancel();
     _coop.view.removeListener(_onCoopChange);
+    _camp.dispose();
+    unawaited(_panel.close());
     _loop.dispose();
     _creatures.dispose();
     _race.dispose();
@@ -169,6 +215,7 @@ class _WorldPageState extends State<WorldPage> {
     _pad.connected.addListener(_onPadConnected);
     _race.hud; // crea el controlador de carreras (se engancha al juego)
     _loop.hud; // plumas y santuarios (`coop_loop.md` §2, §4)
+    _camp.revision; // recursos e inventario (`recursos.md`)
     _creatures.hud; // criaturas y Códice (`criaturas.md`)
     _start();
   }
@@ -209,8 +256,45 @@ class _WorldPageState extends State<WorldPage> {
       if (event is KeyUpEvent) _creatures.setBondHeld(false);
       return KeyEventResult.handled;
     }
+    // E se suelta: termina lo que se mantenía (arrancar, desarmar).
+    if (event is KeyUpEvent && event.logicalKey == LogicalKeyboardKey.keyE) {
+      _camp.interactUp();
+      return KeyEventResult.ignored;
+    }
     if (event is! KeyDownEvent || _showStart) return KeyEventResult.ignored;
     final key = event.logicalKey;
+    final shift = HardwareKeyboard.instance.isShiftPressed;
+    // Inventario (`recursos.md` §8.3): Tab abre y cierra; abierto, Esc
+    // cierra, Q tira y R ordena (lo atiende el panel).
+    if (key == LogicalKeyboardKey.tab) {
+      _toggleInventory();
+      return KeyEventResult.handled;
+    }
+    if (_camp.open.value) {
+      if (key == LogicalKeyboardKey.escape) {
+        _toggleInventory();
+      } else if (key == LogicalKeyboardKey.keyQ) {
+        _panel.add(PanelCommand.drop);
+      } else if (key == LogicalKeyboardKey.keyR) {
+        _panel.add(PanelCommand.sort);
+      }
+      return KeyEventResult.handled;
+    }
+    final digit = _digits.indexOf(key);
+    if (digit >= 0) {
+      _camp.select(digit);
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.f10) {
+      _camp.toggleHud();
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.keyM) {
+      // La vista del planeta (antes Tab).
+      _setCaptured(false);
+      _game.toggleMode();
+      return KeyEventResult.handled;
+    }
     if (key == LogicalKeyboardKey.keyJ) {
       _creatures.toggleCodex();
       return KeyEventResult.handled;
@@ -227,11 +311,6 @@ class _WorldPageState extends State<WorldPage> {
       _setCaptured(false);
       return KeyEventResult.handled;
     }
-    if (key == LogicalKeyboardKey.tab) {
-      _setCaptured(false);
-      _game.toggleMode();
-      return KeyEventResult.handled;
-    }
     if (key == LogicalKeyboardKey.keyL) {
       // Parcela de prueba de voxels chiquititos (`micro_voxels.md` §7.1).
       _setCaptured(false);
@@ -246,14 +325,15 @@ class _WorldPageState extends State<WorldPage> {
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.keyT) {
-      _game.advanceHours(1);
+      // T: antorcha; Mayús + T adelanta una hora (prueba).
+      shift ? _game.advanceHours(1) : _camp.toggleTorch();
       return KeyEventResult.handled;
     }
-    if (key == LogicalKeyboardKey.keyR) {
+    if (key == LogicalKeyboardKey.keyR && shift) {
       _game.respawn();
       return KeyEventResult.handled;
     }
-    if (key == LogicalKeyboardKey.keyB) {
+    if (key == LogicalKeyboardKey.keyB && shift) {
       // TEMPORAL: otra ave generada, para ver variantes.
       _game.nextBird();
       return KeyEventResult.handled;
@@ -285,10 +365,33 @@ class _WorldPageState extends State<WorldPage> {
     if (key == LogicalKeyboardKey.keyE) {
       // Montar o bajar de la compañera (`criaturas.md` §7.3); si no,
       // montar, bajar o llamar al ave (`mount.md` §5–7).
-      if (!_creatures.tryMount()) _game.interact();
+      if (!_creatures.tryMount() && !_camp.interactDown()) _game.interact();
       return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
+  }
+
+  static const _digits = [
+    LogicalKeyboardKey.digit1,
+    LogicalKeyboardKey.digit2,
+    LogicalKeyboardKey.digit3,
+    LogicalKeyboardKey.digit4,
+    LogicalKeyboardKey.digit5,
+    LogicalKeyboardKey.digit6,
+    LogicalKeyboardKey.digit7,
+    LogicalKeyboardKey.digit8,
+  ];
+
+  /// Control: RT usa lo de la mano (al apretarlo) y soltar X termina lo
+  /// que se mantenía.
+  void _padCamp() {
+    final rt = _pad.rightTriggerHeld;
+    if (rt && !_padUse) _camp.use();
+    _padUse = rt;
+    if (_padHolding && !_pad.interactHeld) {
+      _padHolding = false;
+      _camp.interactUp();
+    }
   }
 
   @override
@@ -314,14 +417,25 @@ class _WorldPageState extends State<WorldPage> {
               // Volando: clic captura el mouse para mirar (Esc lo suelta) y
               // la rueda acerca o aleja.
               child: Listener(
-                onPointerDown: (_) {
+                onPointerDown: (e) {
                   if (mode == ViewMode.flight && !_showStart) {
+                    // Ya capturado: clic izquierdo usa lo de la mano y el
+                    // derecho cancela (`recursos.md` §4.3).
+                    if (_mouse.captured) {
+                      if (e.buttons & kPrimaryMouseButton != 0) _camp.use();
+                      if (e.buttons & kSecondaryMouseButton != 0) {
+                        _camp.cancel();
+                      }
+                    }
                     _setCaptured(true);
                   }
                 },
                 onPointerSignal: (e) {
                   if (e is PointerScrollEvent && mode == ViewMode.flight) {
-                    _game.zoom(e.scrollDelta.dy / 100);
+                    // A pie la rueda recorre la barra; si no, la cámara.
+                    if (!_camp.wheel(e.scrollDelta.dy / 100)) {
+                      _game.zoom(e.scrollDelta.dy / 100);
+                    }
                   }
                 },
                 child: MouseRegion(
@@ -349,8 +463,10 @@ class _WorldPageState extends State<WorldPage> {
                           dt,
                           _showStart
                               ? FlightInput.none
-                              : _pad.merge(FlightKeyboard.read()),
+                              : _camp.filterInput(
+                                  _pad.merge(FlightKeyboard.read())),
                         );
+                        _padCamp();
                         // Si se soltó solo (otra ventana al frente).
                         if (!_mouse.captured && _wasCaptured) {
                           _wasCaptured = false;
@@ -442,6 +558,45 @@ class _WorldPageState extends State<WorldPage> {
               child: IgnorePointer(
                   child: Center(child: LoopHudView(hud: _loop.hud))),
             ),
+            // Recursos (`recursos.md` §8): barra, aviso junto a la mira,
+            // avisos arriba, el inventario y el negro al dormir.
+            if (mode == ViewMode.flight && !_showStart) ...[
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 18,
+                child: Center(child: HotbarView(model: _camp)),
+              ),
+              Positioned.fill(
+                child: IgnorePointer(child: PromptView(model: _camp)),
+              ),
+              Positioned(
+                left: 0,
+                right: 0,
+                top: 64,
+                child: IgnorePointer(
+                    child: Center(child: ToastView(model: _camp))),
+              ),
+              Positioned.fill(
+                child: ValueListenableBuilder<bool>(
+                  valueListenable: _camp.open,
+                  builder: (context, open, _) => open
+                      ? InventoryPanel(model: _camp, commands: _panel.stream)
+                      : const SizedBox.shrink(),
+                ),
+              ),
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: ValueListenableBuilder<double>(
+                    valueListenable: _camp.sleepFade,
+                    builder: (context, f, _) => f <= 0
+                        ? const SizedBox.shrink()
+                        : ColoredBox(
+                            color: Color.fromRGBO(8, 10, 24, f.clamp(0.0, 1.0))),
+                  ),
+                ),
+              ),
+            ],
             // Criaturas: avisos abajo al centro y el Códice (J).
             Positioned(
               left: 0,

@@ -297,10 +297,10 @@ class WorldAuthority {
       {'i': _newId(), 'o': item, 'c': count, 'p': vecJson(at)};
 }
 
-/// Reglas de colocar (§7.4).
+/// Reglas de colocar (§7.4), a la escala del viajero (mide 0,2).
 abstract final class PlaceRules {
-  static const minGap = 2.0;
-  static const minReach = 1.5, maxReach = 4.0;
+  static const minGap = 0.5;
+  static const minReach = 0.3, maxReach = 1.2;
   static const maxSlope = 0.45;
 }
 

@@ -8,7 +8,11 @@ import '../domain/stick.dart';
 
 /// Un botón del control que hace algo al apretarlo (no mientras se
 /// mantiene): montar, poderes, carrera, menú.
-enum PadAction { interact, power, slap, race, newRace, menu, dodge }
+enum PadAction {
+  interact, power, slap, race, newRace, menu, dodge,
+  // Recursos e inventario (`recursos.md` §8.3).
+  up, down, left, right, confirm, cancel,
+}
 
 /// Lee el control (Xbox, PlayStation y otros, paquete `gamepads`) y lo
 /// junta con el teclado (`flight.md`, control):
@@ -61,7 +65,25 @@ class GamepadInput {
     GamepadButton.rightBumper: PadAction.newRace,
     GamepadButton.start: PadAction.menu,
     GamepadButton.leftTrigger: PadAction.dodge,
+    GamepadButton.dpadUp: PadAction.up,
+    GamepadButton.dpadDown: PadAction.down,
+    GamepadButton.dpadLeft: PadAction.left,
+    GamepadButton.dpadRight: PadAction.right,
+    GamepadButton.a: PadAction.confirm,
+    GamepadButton.b: PadAction.cancel,
   };
+
+  /// Si el botón [b] está apretado (mantener X, gatillo derecho para usar
+  /// la herramienta: `recursos.md` §8.3).
+  bool isHeld(GamepadButton b) => _held.contains(b);
+
+  /// X apretada (mantener para arrancar o desarmar).
+  bool get interactHeld => _held.contains(GamepadButton.x);
+
+  /// El gatillo derecho a fondo (analógico o digital).
+  bool get rightTriggerHeld =>
+      _held.contains(GamepadButton.rightTrigger) ||
+      _axis(GamepadAxis.rightTrigger) > 0.5;
 
   void _onEvent(NormalizedGamepadEvent e) {
     final axis = e.axis;

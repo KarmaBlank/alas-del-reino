@@ -1,0 +1,610 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
+
+import '../domain/inventory.dart';
+import '../domain/item_catalog.dart';
+import '../domain/recipes.dart';
+import 'icon_atlas.dart';
+
+/// Lo que la UI del inventario necesita del juego (`recursos.md` §8). La
+/// UI no conoce el mundo: solo lee estos valores y llama estas acciones.
+abstract interface class InventoryUiModel {
+  Inventory get inventory;
+
+  /// Sube cuando cambia el inventario o las recetas (rearmar).
+  ValueListenable<int> get revision;
+  ValueListenable<int> get selected;
+  ValueListenable<bool> get open;
+  ValueListenable<String?> get prompt;
+  ValueListenable<List<String>> get toasts;
+  ValueListenable<bool> get hudVisible;
+
+  /// 0..1: barra tenue montado o volando.
+  ValueListenable<bool> get barDimmed;
+
+  List<Recipe> get knownRecipes;
+  bool nearCampfire();
+  void craft(Recipe r);
+  void select(int slot);
+  void moveSlot(int from, int to);
+  void splitSlot(int i);
+  void quickMoveSlot(int i);
+  void dropSlot(int i);
+  void sortBag();
+  void closeInventory();
+}
+
+// ── Estilo cuaderno de viaje (§8.1) ──────────────────────────────────
+
+abstract final class Notebook {
+  static const paper = Color(0xEBF5EBD1);
+  static const paperSolid = Color(0xFFF5EBD1);
+  static const ink = Color(0xFF3D2E1F);
+  static const inkSoft = Color(0x993D2E1F);
+  static const gold = Color(0xFFE0A63A);
+  static const missing = Color(0xFF9A9083);
+
+  static TextStyle text(double size, {bool bold = false, Color? color}) =>
+      TextStyle(
+        color: color ?? ink,
+        fontSize: size,
+        fontWeight: bold ? FontWeight.w700 : FontWeight.w500,
+        height: 1.15,
+      );
+
+  static BoxDecoration card({double radius = 14}) => BoxDecoration(
+        color: paper,
+        borderRadius: BorderRadius.circular(radius),
+        border: Border.all(color: inkSoft, width: 1.6),
+      );
+}
+
+/// Escala de la UI con el alto de la ventana (1 a 1080 p).
+double uiScale(BuildContext context) =>
+    (MediaQuery.sizeOf(context).height / 1080).clamp(0.7, 1.6);
+
+// ── Una casilla ──────────────────────────────────────────────────────
+
+class _Slot extends StatelessWidget {
+  const _Slot({
+    required this.stack,
+    required this.size,
+    this.selected = false,
+    this.focused = false,
+    this.dim = false,
+  });
+
+  final ItemStack? stack;
+  final double size;
+  final bool selected, focused, dim;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = stack;
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: Notebook.paper.withValues(alpha: dim ? 0.45 : 0.85),
+        borderRadius: BorderRadius.circular(size * 0.18),
+        border: Border.all(
+          color: selected
+              ? Notebook.gold
+              : focused
+                  ? Notebook.ink
+                  : Notebook.inkSoft,
+          width: selected || focused ? 3 : 1.4,
+        ),
+      ),
+      child: s == null
+          ? null
+          : Opacity(
+              opacity: dim ? 0.55 : 1,
+              child: Stack(children: [
+                Center(child: ItemIcon(s.id, size: size * 0.78)),
+                if (s.count > 1)
+                  Positioned(
+                    right: size * 0.08,
+                    bottom: size * 0.02,
+                    child: Text('${s.count}',
+                        style: Notebook.text(size * 0.28, bold: true)),
+                  ),
+              ]),
+            ),
+    );
+  }
+}
+
+// ── Barra de herramientas (§4.3, §8.2) ───────────────────────────────
+
+class HotbarView extends StatelessWidget {
+  const HotbarView({super.key, required this.model});
+  final InventoryUiModel model;
+
+  @override
+  Widget build(BuildContext context) {
+    final k = uiScale(context);
+    return ValueListenableBuilder<bool>(
+      valueListenable: model.hudVisible,
+      builder: (context, visible, _) => !visible
+          ? const SizedBox.shrink()
+          : RepaintBoundary(
+              child: AnimatedBuilder(
+                animation: Listenable.merge(
+                    [model.revision, model.selected, model.barDimmed]),
+                builder: (context, _) {
+                  final inv = model.inventory;
+                  final sel = model.selected.value;
+                  final dim = model.barDimmed.value;
+                  return Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (var i = 0; i < Inventory.hotbarSize; i++)
+                        Padding(
+                          padding: EdgeInsets.all(3 * k),
+                          child: Column(mainAxisSize: MainAxisSize.min, children: [
+                            _Slot(
+                              stack: inv.slots[i],
+                              size: 52 * k,
+                              selected: i == sel,
+                              dim: dim,
+                            ),
+                            Text('${i + 1}',
+                                style: Notebook.text(11 * k,
+                                    color: Colors.white.withValues(alpha: 0.85))),
+                          ]),
+                        ),
+                    ],
+                  );
+                },
+              ),
+            ),
+    );
+  }
+}
+
+/// Aviso del nodo apuntado junto a la mira (§5.1).
+class PromptView extends StatelessWidget {
+  const PromptView({super.key, required this.model});
+  final InventoryUiModel model;
+
+  @override
+  Widget build(BuildContext context) {
+    final k = uiScale(context);
+    return RepaintBoundary(
+      child: ValueListenableBuilder<String?>(
+        valueListenable: model.prompt,
+        builder: (context, text, _) => text == null
+            ? const SizedBox.shrink()
+            : Container(
+                padding: EdgeInsets.symmetric(horizontal: 10 * k, vertical: 5 * k),
+                decoration: Notebook.card(radius: 10),
+                child: Text(text, style: Notebook.text(15 * k)),
+              ),
+      ),
+    );
+  }
+}
+
+/// Avisos cortos arriba al centro («+3 madera»), máx. 3 (§8.2).
+class ToastView extends StatelessWidget {
+  const ToastView({super.key, required this.model});
+  final InventoryUiModel model;
+
+  @override
+  Widget build(BuildContext context) {
+    final k = uiScale(context);
+    return RepaintBoundary(
+      child: ValueListenableBuilder<List<String>>(
+        valueListenable: model.toasts,
+        builder: (context, list, _) => Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final t in list)
+              Padding(
+                padding: EdgeInsets.only(bottom: 4 * k),
+                child: Container(
+                  padding:
+                      EdgeInsets.symmetric(horizontal: 12 * k, vertical: 5 * k),
+                  decoration: Notebook.card(radius: 10),
+                  child: Text(t, style: Notebook.text(15 * k)),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ── Inventario + crafteo (Tab) ───────────────────────────────────────
+
+/// Pide al panel que mueva el foco o actúe (control y teclado).
+enum PanelCommand { up, down, left, right, confirm, split, quick, drop, sort }
+
+class InventoryPanel extends StatefulWidget {
+  const InventoryPanel({super.key, required this.model, required this.commands});
+  final InventoryUiModel model;
+
+  /// Órdenes del control o del teclado (cruceta, A, X…).
+  final Stream<PanelCommand> commands;
+
+  @override
+  State<InventoryPanel> createState() => _InventoryPanelState();
+}
+
+class _InventoryPanelState extends State<InventoryPanel> {
+  /// Casilla tomada con un clic (el próximo clic la suelta ahí).
+  int? _held;
+
+  /// Foco del control: casilla (0..39) o receta (1000 + índice).
+  int _focus = 0;
+  int? _hover;
+  RecipeGroup? _tab;
+  Recipe? _recipe;
+  Timer? _repeat;
+  StreamSubscription<PanelCommand>? _sub;
+
+  static const _cols = 8;
+
+  @override
+  void initState() {
+    super.initState();
+    _sub = widget.commands.listen(_command);
+  }
+
+  @override
+  void dispose() {
+    _repeat?.cancel();
+    _sub?.cancel();
+    super.dispose();
+  }
+
+  InventoryUiModel get m => widget.model;
+
+  List<Recipe> get _recipes {
+    final known = m.knownRecipes;
+    final tab = _tab;
+    return tab == null ? known : known.where((r) => r.group == tab).toList();
+  }
+
+  void _clickSlot(int i) {
+    final shift = HardwareKeyboard.instance.isShiftPressed;
+    if (shift) {
+      m.quickMoveSlot(i);
+      _held = null;
+    } else if (_held == null) {
+      if (m.inventory.slots[i] != null) _held = i;
+      if (i < Inventory.hotbarSize) m.select(i);
+    } else {
+      m.moveSlot(_held!, i);
+      _held = null;
+    }
+    setState(() => _focus = i);
+  }
+
+  void _command(PanelCommand c) {
+    if (!mounted) return;
+    final size = m.inventory.size;
+    final inRecipes = _focus >= 1000;
+    final recipes = _recipes;
+    setState(() {
+      switch (c) {
+        case PanelCommand.up:
+          if (inRecipes) {
+            _focus = 1000 + ((_focus - 1000 - 1).clamp(0, recipes.length - 1));
+          } else if (_focus >= _cols) {
+            _focus -= _cols;
+          }
+        case PanelCommand.down:
+          if (inRecipes) {
+            _focus = 1000 + ((_focus - 1000 + 1).clamp(0, recipes.length - 1));
+          } else if (_focus + _cols < size) {
+            _focus += _cols;
+          }
+        case PanelCommand.left:
+          if (inRecipes) {
+            _focus = _cols - 1;
+          } else if (_focus % _cols > 0) {
+            _focus--;
+          }
+        case PanelCommand.right:
+          if (!inRecipes && _focus % _cols == _cols - 1 && recipes.isNotEmpty) {
+            _focus = 1000;
+          } else if (!inRecipes) {
+            _focus++;
+          }
+        case PanelCommand.confirm:
+          if (inRecipes) {
+            if (recipes.isNotEmpty) {
+              final r = recipes[(_focus - 1000).clamp(0, recipes.length - 1)];
+              _recipe = r;
+              m.craft(r);
+            }
+          } else {
+            _clickSlot(_focus);
+          }
+        case PanelCommand.split:
+          if (!inRecipes) m.splitSlot(_hover ?? _focus);
+        case PanelCommand.quick:
+          if (!inRecipes) m.quickMoveSlot(_hover ?? _focus);
+        case PanelCommand.drop:
+          if (!inRecipes) m.dropSlot(_hover ?? _focus);
+        case PanelCommand.sort:
+          m.sortBag();
+      }
+      if (_focus >= 1000 && recipes.isNotEmpty) {
+        _recipe = recipes[(_focus - 1000).clamp(0, recipes.length - 1)];
+      }
+    });
+  }
+
+  void _startRepeat(Recipe r) {
+    m.craft(r);
+    _repeat?.cancel();
+    _repeat = Timer.periodic(const Duration(milliseconds: 250), (_) {
+      if (!Crafting.canCraft(r, m.inventory, nearCampfire: m.nearCampfire())) {
+        _repeat?.cancel();
+        return;
+      }
+      m.craft(r);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final k = uiScale(context);
+    return RepaintBoundary(
+      child: ValueListenableBuilder<int>(
+        valueListenable: m.revision,
+        builder: (context, _, _) => Container(
+          padding: EdgeInsets.all(16 * k),
+          decoration: Notebook.card(radius: 18),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _grid(k),
+              SizedBox(width: 18 * k),
+              _crafting(k),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _grid(double k) {
+    final inv = m.inventory;
+    final slot = 54 * k;
+    Widget cell(int i) {
+      final s = inv.slots[i];
+      final view = _Slot(
+        stack: s,
+        size: slot,
+        selected: i == _held || (i < Inventory.hotbarSize && i == m.selected.value && _held == null),
+        focused: i == _focus || i == _hover,
+      );
+      return MouseRegion(
+        onEnter: (_) => _hover = i,
+        onExit: (_) => _hover = _hover == i ? null : _hover,
+        child: DragTarget<int>(
+          onAcceptWithDetails: (d) {
+            m.moveSlot(d.data, i);
+            setState(() => _held = null);
+          },
+          builder: (context, cand, _) => Listener(
+            onPointerDown: (e) {
+              if (e.buttons == kSecondaryMouseButton) {
+                m.splitSlot(i);
+              }
+            },
+            child: GestureDetector(
+              onTap: () => _clickSlot(i),
+              child: s == null
+                  ? view
+                  : Draggable<int>(
+                      data: i,
+                      feedback: Material(
+                        color: Colors.transparent,
+                        child: ItemIcon(s.id, size: slot * 0.8),
+                      ),
+                      childWhenDragging: _Slot(stack: null, size: slot),
+                      onDragEnd: (d) {
+                        // Soltado fuera de cualquier casilla: al suelo.
+                        if (!d.wasAccepted) m.dropSlot(i);
+                      },
+                      child: view,
+                    ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    final rows = inv.size ~/ _cols;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text('Mochila', style: Notebook.text(20 * k, bold: true)),
+        SizedBox(height: 8 * k),
+        for (var r = 0; r < rows; r++) ...[
+          Row(mainAxisSize: MainAxisSize.min, children: [
+            for (var c = 0; c < _cols; c++)
+              Padding(padding: EdgeInsets.all(2.5 * k), child: cell(r * _cols + c)),
+          ]),
+          if (r == 0)
+            Padding(
+              padding: EdgeInsets.symmetric(vertical: 4 * k),
+              child: Container(
+                  height: 1.4, width: (slot + 5 * k) * _cols, color: Notebook.inkSoft),
+            ),
+        ],
+        SizedBox(height: 8 * k),
+        Text(
+          'Clic: tomar y soltar · Arrastra fuera o Q: tirar · Clic derecho: partir · '
+          'Mayús+clic: barra ↔ mochila · R: ordenar',
+          style: Notebook.text(12 * k, color: Notebook.inkSoft),
+        ),
+      ],
+    );
+  }
+
+  Widget _crafting(double k) {
+    final recipes = _recipes;
+    final known = m.knownRecipes;
+    final groups = {for (final r in known) r.group}.toList()
+      ..sort((a, b) => a.index.compareTo(b.index));
+    final chosen = _recipe != null && recipes.contains(_recipe) ? _recipe : null;
+    String groupName(RecipeGroup g) => switch (g) {
+          RecipeGroup.tools => 'Herramientas',
+          RecipeGroup.fire => 'Luz y fuego',
+          RecipeGroup.materials => 'Materiales',
+          RecipeGroup.rest => 'Descanso',
+        };
+    return SizedBox(
+      width: 330 * k,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text('Crafteo', style: Notebook.text(20 * k, bold: true)),
+          SizedBox(height: 6 * k),
+          Wrap(spacing: 6 * k, runSpacing: 4 * k, children: [
+            _tabChip('Todo', _tab == null, () => setState(() => _tab = null), k),
+            for (final g in groups)
+              _tabChip(groupName(g), _tab == g, () => setState(() => _tab = g), k),
+          ]),
+          SizedBox(height: 8 * k),
+          if (known.isEmpty)
+            Text('Recoge cosas del mundo para aprender recetas: '
+                'ramas, guijarros y pasto alto.',
+                style: Notebook.text(14 * k, color: Notebook.inkSoft)),
+          SizedBox(
+            height: 210 * k,
+            child: ListView.builder(
+              itemCount: recipes.length,
+              itemBuilder: (context, i) {
+                final r = recipes[i];
+                final ok = Crafting.canCraft(r, m.inventory,
+                    nearCampfire: m.nearCampfire());
+                final focused = _focus == 1000 + i;
+                return GestureDetector(
+                  onTap: () => setState(() {
+                    _recipe = r;
+                    _focus = 1000 + i;
+                  }),
+                  child: Container(
+                    margin: EdgeInsets.only(bottom: 4 * k),
+                    padding: EdgeInsets.all(5 * k),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(10),
+                      color: r == chosen
+                          ? Notebook.gold.withValues(alpha: 0.25)
+                          : Colors.transparent,
+                      border: Border.all(
+                          color: focused ? Notebook.ink : Colors.transparent,
+                          width: 2),
+                    ),
+                    child: Row(children: [
+                      ItemIcon(r.result, size: 34 * k),
+                      SizedBox(width: 8 * k),
+                      Expanded(
+                        child: Text(Items.of(r.result).name,
+                            style: Notebook.text(16 * k,
+                                color: ok ? Notebook.ink : Notebook.missing)),
+                      ),
+                    ]),
+                  ),
+                );
+              },
+            ),
+          ),
+          if (chosen != null) _detail(chosen, k),
+        ],
+      ),
+    );
+  }
+
+  Widget _tabChip(String label, bool on, VoidCallback tap, double k) =>
+      GestureDetector(
+        onTap: tap,
+        child: Container(
+          padding: EdgeInsets.symmetric(horizontal: 9 * k, vertical: 3 * k),
+          decoration: BoxDecoration(
+            color: on ? Notebook.gold.withValues(alpha: 0.35) : Colors.transparent,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: Notebook.inkSoft),
+          ),
+          child: Text(label, style: Notebook.text(13 * k)),
+        ),
+      );
+
+  Widget _detail(Recipe r, double k) {
+    final inv = m.inventory;
+    final near = m.nearCampfire();
+    final atStation = Crafting.atStation(r, nearCampfire: near);
+    final ok = Crafting.canCraft(r, inv, nearCampfire: near);
+    return Container(
+      padding: EdgeInsets.all(8 * k),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Notebook.inkSoft),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(Items.of(r.result).name, style: Notebook.text(17 * k, bold: true)),
+          SizedBox(height: 4 * k),
+          for (final e in r.ingredients.entries)
+            Padding(
+              padding: EdgeInsets.symmetric(vertical: 1.5 * k),
+              child: Row(children: [
+                ItemIcon(e.key, size: 24 * k),
+                SizedBox(width: 6 * k),
+                Text(
+                  '${Items.of(e.key).name}  ${inv.count(e.key)} / ${e.value}',
+                  style: Notebook.text(14 * k,
+                      color: inv.count(e.key) >= e.value
+                          ? Notebook.ink
+                          : Notebook.missing),
+                ),
+              ]),
+            ),
+          SizedBox(height: 4 * k),
+          Text(
+            r.station == Station.hand
+                ? 'Se hace a mano'
+                : atStation
+                    ? 'Junto a la fogata'
+                    : 'Necesitas estar junto a una fogata',
+            style: Notebook.text(13 * k, color: Notebook.inkSoft),
+          ),
+          SizedBox(height: 6 * k),
+          GestureDetector(
+            onTapDown: ok ? (_) => _startRepeat(r) : null,
+            onTapUp: (_) => _repeat?.cancel(),
+            onTapCancel: () => _repeat?.cancel(),
+            child: Container(
+              padding: EdgeInsets.symmetric(horizontal: 18 * k, vertical: 7 * k),
+              decoration: BoxDecoration(
+                color: ok
+                    ? Notebook.gold.withValues(alpha: 0.8)
+                    : Notebook.missing.withValues(alpha: 0.3),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: Notebook.ink, width: 1.4),
+              ),
+              child: Text('Fabricar (mantén para varias)',
+                  style: Notebook.text(15 * k, bold: true)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

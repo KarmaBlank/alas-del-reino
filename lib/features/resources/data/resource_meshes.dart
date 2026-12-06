@@ -1,0 +1,348 @@
+import 'dart:math' as math;
+
+import 'package:vector_math/vector_math.dart';
+
+import '../../inventory/domain/item_catalog.dart';
+import '../../mount/data/mesh_arrays.dart';
+
+/// Mallas procedurales de la fase 3 (`recursos.md` §5–7), facetadas y con
+/// color por vértice. Todas miden en unidades del mundo (el viajero mide
+/// 0,2), con el pie en el origen y +Y hacia arriba. Sin motor gráfico.
+abstract final class ResourceMeshes {
+  static final _bark = Vector3(0.36, 0.22, 0.12);
+  static final _barkDark = Vector3(0.24, 0.14, 0.08);
+  static final _wood = Vector3(0.78, 0.6, 0.38);
+  static final _stone = Vector3(0.52, 0.5, 0.46);
+  static final _flint = Vector3(0.2, 0.22, 0.27);
+
+  /// Guijarro: octaedro aplastado con algo de ruido.
+  static MeshArrays pebble({bool flint = false, int seed = 0}) {
+    final m = MeshArrays();
+    final rng = math.Random(seed);
+    final c = flint ? _flint : _stone;
+    final pts = <Vector3>[
+      Vector3(0, 0.035, 0),
+      for (var k = 0; k < 6; k++)
+        Vector3(math.cos(k * math.pi / 3) * (0.03 + rng.nextDouble() * 0.01),
+            0.012 + rng.nextDouble() * 0.006,
+            math.sin(k * math.pi / 3) * (0.026 + rng.nextDouble() * 0.01)),
+      Vector3(0, -0.004, 0),
+    ];
+    for (var k = 0; k < 6; k++) {
+      final a = pts[1 + k], b = pts[1 + (k + 1) % 6];
+      m.tri(pts[0], b, a, c * 1.1, c, c);
+      m.tri(pts[7], a, b, c * 0.7, c * 0.8, c * 0.8);
+    }
+    return m;
+  }
+
+  /// Rama suelta: un palo con una ramita.
+  static MeshArrays branch() {
+    final m = MeshArrays();
+    _prism(m, Vector3(-0.08, 0.008, 0), Vector3(0.08, 0.01, 0.01), 0.008, 5,
+        _bark, _barkDark);
+    _prism(m, Vector3(0.02, 0.01, 0.005), Vector3(0.06, 0.02, 0.04), 0.004, 4,
+        _bark, _barkDark);
+    return m;
+  }
+
+  /// Mata de pasto alto: hojas largas por las dos caras.
+  static MeshArrays tallGrass() {
+    final m = MeshArrays();
+    final base = Vector3(0.36, 0.44, 0.16), tip = Vector3(0.78, 0.74, 0.38);
+    for (var k = 0; k < 9; k++) {
+      final a = k * 2.4;
+      final lean = 0.04 + (k % 3) * 0.02;
+      final h = 0.14 + (k % 4) * 0.025;
+      final d = Vector3(math.cos(a), 0, math.sin(a));
+      final side = Vector3(-d.z, 0, d.x) * 0.012;
+      final root = d * 0.012;
+      final top = d * lean + Vector3(0, h, 0);
+      m.tri2(root - side, root + side, top, base, base, tip);
+    }
+    return m;
+  }
+
+  /// Tronco: cilindro de 7 lados, de largo 1 y radio 1 en el eje Y (se
+  /// escala por instancia), con anillos claros en las puntas.
+  static MeshArrays log() {
+    final m = MeshArrays();
+    _prism(m, Vector3(0, -0.5, 0), Vector3(0, 0.5, 0), 1, 7, _bark, _barkDark,
+        caps: _wood);
+    return m;
+  }
+
+  /// Muesca: cuña oscura que mira a +Z (se escala por hondura).
+  static MeshArrays notch() {
+    final m = MeshArrays();
+    final c = Vector3(0.5, 0.34, 0.18), d = Vector3(0.3, 0.2, 0.1);
+    final a = Vector3(-0.5, 0, 1), b = Vector3(0.5, 0, 1);
+    final top = Vector3(0, 0.6, 1), bot = Vector3(0, -0.4, 1);
+    final back = Vector3(0, 0.1, 0);
+    m.tri(a, top, back, c, c, d);
+    m.tri(top, b, back, c, c, d);
+    m.tri(b, bot, back, c, c, d);
+    m.tri(bot, a, back, c, c, d);
+    return m;
+  }
+
+  /// Hacha de piedra (en la mano: el mango a lo largo de −Y).
+  static MeshArrays axe() {
+    final m = MeshArrays();
+    _prism(m, Vector3(0, 0.01, 0), Vector3(0, -0.075, 0), 0.0045, 5, _wood,
+        _bark);
+    _box(m, Vector3(-0.004, -0.086, -0.006), Vector3(0.03, -0.054, 0.006),
+        _flint * 1.4);
+    return m;
+  }
+
+  /// Antorcha (en la mano: el palo a lo largo de −Y, la llama arriba).
+  static MeshArrays torch() {
+    final m = MeshArrays();
+    _prism(m, Vector3(0, 0.005, 0), Vector3(0, -0.07, 0), 0.004, 5, _wood,
+        _bark);
+    _prism(m, Vector3(0, -0.068, 0), Vector3(0, -0.085, 0), 0.007, 6,
+        Vector3(0.55, 0.48, 0.3), Vector3(0.3, 0.26, 0.16));
+    return m;
+  }
+
+  /// Fogata: círculo de piedras y leños cruzados (radio ~0,07).
+  static MeshArrays campfire() {
+    final m = MeshArrays();
+    for (var k = 0; k < 9; k++) {
+      final a = k * 2 * math.pi / 9;
+      final p = pebble(seed: k);
+      m.addAll(
+          p,
+          Matrix4.translation(Vector3(math.cos(a) * 0.065, 0, math.sin(a) * 0.065))
+            ..rotateY(a)
+            ..scaleByDouble(0.75, 0.9, 0.75, 1));
+    }
+    for (var k = 0; k < 3; k++) {
+      final a = k * 2 * math.pi / 3;
+      final out = Vector3(math.cos(a) * 0.045, 0.004, math.sin(a) * 0.045);
+      _prism(m, out, Vector3(0, 0.035, 0), 0.007, 5, _bark, _barkDark,
+          caps: _wood);
+    }
+    // Brasas.
+    final ember = Vector3(1.0, 0.36, 0.08);
+    for (var k = 0; k < 5; k++) {
+      final a = k * 1.3;
+      final c = Vector3(math.cos(a) * 0.02, 0.003, math.sin(a) * 0.02);
+      m.tri(c + Vector3(-0.008, 0, 0), c + Vector3(0, 0.008, 0),
+          c + Vector3(0.008, 0, 0), ember, ember * 1.2, ember);
+    }
+    return m;
+  }
+
+  /// Lecho: marco de troncos y colchón de hojas (0,24 × 0,11).
+  static MeshArrays bed() {
+    final m = MeshArrays();
+    const l = 0.12, w = 0.055;
+    for (final z in [-w, w]) {
+      _prism(m, Vector3(-l, 0.01, z), Vector3(l, 0.01, z), 0.01, 6, _bark,
+          _barkDark, caps: _wood);
+    }
+    for (final x in [-l, l]) {
+      _prism(m, Vector3(x, 0.014, -w - 0.01), Vector3(x, 0.014, w + 0.01),
+          0.009, 6, _bark, _barkDark, caps: _wood);
+    }
+    final leaf = Vector3(0.3, 0.46, 0.18), leafDark = Vector3(0.2, 0.32, 0.12);
+    _box(m, Vector3(-l + 0.008, 0.008, -w + 0.004),
+        Vector3(l - 0.008, 0.028, w - 0.004), leaf, dark: leafDark);
+    // Almohada de hojas.
+    _box(m, Vector3(-l + 0.012, 0.026, -w + 0.01),
+        Vector3(-l + 0.05, 0.039, w - 0.01), leaf * 1.15, dark: leaf);
+    return m;
+  }
+
+  /// Llama o chispa: octaedro alargado (se dibuja sin luz).
+  static MeshArrays flame() {
+    final m = MeshArrays();
+    final w = Vector3(1, 1, 1);
+    final top = Vector3(0, 1, 0), bot = Vector3(0, -0.4, 0);
+    final ring = [
+      for (var k = 0; k < 4; k++)
+        Vector3(math.cos(k * math.pi / 2) * 0.4, 0,
+            math.sin(k * math.pi / 2) * 0.4),
+    ];
+    for (var k = 0; k < 4; k++) {
+      final a = ring[k], b = ring[(k + 1) % 4];
+      m.tri(top, b, a, w, w, w);
+      m.tri(bot, a, b, w, w, w);
+    }
+    return m;
+  }
+
+  /// Charco de luz: disco con alfa que baja hacia el borde (radio 1), en
+  /// el plano XZ. El color va en la instancia.
+  static ({List<double> pos, List<double> col, List<int> idx}) lightPool(
+      int segments) {
+    final pos = <double>[0, 0, 0];
+    final col = <double>[1, 1, 1, 1];
+    for (var ring = 1; ring <= 3; ring++) {
+      final r = ring / 3;
+      final a = math.pow(1 - r, 2).toDouble();
+      for (var k = 0; k < segments; k++) {
+        final t = k * 2 * math.pi / segments;
+        pos.addAll([math.cos(t) * r, 0, math.sin(t) * r]);
+        col.addAll([1, 1, 1, a]);
+      }
+    }
+    final idx = <int>[];
+    for (var k = 0; k < segments; k++) {
+      final n = (k + 1) % segments;
+      idx.addAll([0, 1 + n, 1 + k]);
+    }
+    for (var ring = 0; ring < 2; ring++) {
+      final o = 1 + ring * segments, p = o + segments;
+      for (var k = 0; k < segments; k++) {
+        final n = (k + 1) % segments;
+        idx.addAll([o + k, o + n, p + k, o + n, p + n, p + k]);
+      }
+    }
+    return (pos: pos, col: col, idx: idx);
+  }
+
+  /// El objeto [id] suelto en el suelo (o en la mano, para la barra).
+  static MeshArrays item(String id) {
+    switch (id) {
+      case Items.madera:
+        final m = MeshArrays();
+        m.addAll(log(),
+            Matrix4.translation(Vector3(0, 0.018, 0))
+              ..rotateZ(math.pi / 2)
+              ..scaleByDouble(0.018, 0.07, 0.018, 1));
+        return m;
+      case Items.palo:
+        return branch();
+      case Items.hoja:
+        final m = MeshArrays();
+        final g = Vector3(0.3, 0.52, 0.2), d = Vector3(0.2, 0.36, 0.12);
+        for (var k = 0; k < 3; k++) {
+          final a = k * 2.1;
+          final dir = Vector3(math.cos(a), 0, math.sin(a));
+          final side = Vector3(-dir.z, 0, dir.x) * 0.018;
+          final tip = dir * 0.06 + Vector3(0, 0.012, 0);
+          final mid = dir * 0.03 + Vector3(0, 0.008, 0);
+          m.tri2(Vector3(0, 0.004, 0), mid + side, tip, g, g, d);
+          m.tri2(Vector3(0, 0.004, 0), tip, mid - side, g, d, g);
+        }
+        return m;
+      case Items.fibra:
+        final m = MeshArrays()
+          ..addAll(tallGrass(),
+              Matrix4.rotationZ(math.pi / 2.2)..scaleByDouble(0.5, 0.5, 0.5, 1));
+        return m;
+      case Items.piedra:
+        return pebble(seed: 3);
+      case Items.pedernal:
+        return pebble(flint: true, seed: 5);
+      case Items.resina:
+        final m = MeshArrays()
+          ..addAll(flame(),
+              Matrix4.translation(Vector3(0, 0.012, 0))..scaleByDouble(0.02, 0.02, 0.02, 1));
+        return _tint(m, Vector3(0.9, 0.55, 0.12));
+      case Items.cuerda:
+        final m = MeshArrays();
+        for (var k = 0; k < 8; k++) {
+          final a = k * math.pi / 4, b = (k + 1) * math.pi / 4;
+          _prism(m, Vector3(math.cos(a) * 0.03, 0.006, math.sin(a) * 0.03),
+              Vector3(math.cos(b) * 0.03, 0.006, math.sin(b) * 0.03), 0.005, 4,
+              Vector3(0.7, 0.6, 0.38), Vector3(0.5, 0.42, 0.26));
+        }
+        return m;
+      case Items.baya:
+        final m = MeshArrays();
+        for (var k = 0; k < 3; k++) {
+          final p = pebble(seed: 10 + k);
+          m.addAll(_tint(p, Vector3(0.75, 0.12, 0.2)),
+              Matrix4.translation(Vector3(k * 0.02 - 0.02, 0, (k % 2) * 0.015))
+                ..scaleByDouble(0.4, 0.6, 0.4, 1));
+        }
+        return m;
+      case Items.hacha:
+        return MeshArrays()
+          ..addAll(axe(), Matrix4.rotationZ(math.pi / 2)..translateByDouble(0.0, 0.04, 0.0, 1));
+      case Items.antorcha:
+        return MeshArrays()
+          ..addAll(torch(), Matrix4.rotationZ(math.pi / 2)..translateByDouble(0.0, 0.04, 0.0, 1));
+      case Items.fogata:
+        return MeshArrays()..addAll(campfire(), Matrix4.diagonal3Values(0.5, 0.5, 0.5));
+      case Items.lecho:
+        return MeshArrays()..addAll(bed(), Matrix4.diagonal3Values(0.4, 0.4, 0.4));
+      default:
+        return pebble(seed: 9);
+    }
+  }
+
+  // ── Piezas ─────────────────────────────────────────────────────────
+
+  /// Prisma de [sides] lados de [a] a [b] con radio [r].
+  static void _prism(MeshArrays m, Vector3 a, Vector3 b, double r, int sides,
+      Vector3 c, Vector3 dark, {Vector3? caps}) {
+    final axis = b - a;
+    final dir = axis.normalized();
+    final helper =
+        dir.y.abs() < 0.9 ? Vector3(0, 1, 0) : Vector3(1, 0, 0);
+    final u = dir.cross(helper)..normalize();
+    final v = dir.cross(u)..normalize();
+    final ring = [
+      for (var k = 0; k < sides; k++)
+        (u * math.cos(k * 2 * math.pi / sides) +
+                v * math.sin(k * 2 * math.pi / sides)) *
+            r,
+    ];
+    for (var k = 0; k < sides; k++) {
+      final p = ring[k], q = ring[(k + 1) % sides];
+      final shade = k.isEven ? c : dark;
+      m.tri(a + p, b + q, b + p, shade, shade, shade);
+      m.tri(a + p, a + q, b + q, shade, shade, shade);
+    }
+    final cap = caps ?? dark;
+    for (var k = 0; k < sides; k++) {
+      final p = ring[k], q = ring[(k + 1) % sides];
+      m.tri(b, b + p, b + q, cap * 1.1, cap, cap);
+      m.tri(a, a + q, a + p, cap * 1.1, cap, cap);
+    }
+  }
+
+  /// Caja alineada a los ejes de [lo] a [hi], con las caras hacia afuera.
+  static void _box(MeshArrays m, Vector3 lo, Vector3 hi, Vector3 c,
+      {Vector3? dark}) {
+    final d = dark ?? c * 0.7;
+    Vector3 p(int x, int y, int z) =>
+        Vector3(x == 0 ? lo.x : hi.x, y == 0 ? lo.y : hi.y, z == 0 ? lo.z : hi.z);
+    final mid = (lo + hi) * 0.5;
+    void quad(Vector3 a, Vector3 b, Vector3 cc, Vector3 dd, Vector3 col) {
+      final n = (b - a).cross(cc - a);
+      final out = (a + cc) * 0.5 - mid;
+      if (n.dot(out) < 0) {
+        m.tri(a, cc, b, col, col, col);
+        m.tri(a, dd, cc, col, col, col);
+      } else {
+        m.tri(a, b, cc, col, col, col);
+        m.tri(a, cc, dd, col, col, col);
+      }
+    }
+
+    quad(p(0, 0, 0), p(1, 0, 0), p(1, 1, 0), p(0, 1, 0), d); // −Z
+    quad(p(0, 0, 1), p(1, 0, 1), p(1, 1, 1), p(0, 1, 1), d); // +Z
+    quad(p(0, 1, 0), p(1, 1, 0), p(1, 1, 1), p(0, 1, 1), c); // +Y
+    quad(p(0, 0, 0), p(1, 0, 0), p(1, 0, 1), p(0, 0, 1), d * 0.8); // −Y
+    quad(p(0, 0, 0), p(0, 1, 0), p(0, 1, 1), p(0, 0, 1), d); // −X
+    quad(p(1, 0, 0), p(1, 1, 0), p(1, 1, 1), p(1, 0, 1), c * 0.9); // +X
+  }
+
+  static MeshArrays _tint(MeshArrays src, Vector3 color) {
+    // Recolorea una malla gris a [color] conservando su sombreado.
+    final out = MeshArrays();
+    final pos = src.positions, idx = src.indices;
+    for (var k = 0; k < idx.length; k += 3) {
+      Vector3 v(int i) => Vector3(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]);
+      out.tri(v(idx[k]), v(idx[k + 1]), v(idx[k + 2]), color, color * 0.9,
+          color * 0.8);
+    }
+    return out;
+  }
+}

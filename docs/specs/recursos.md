@@ -392,10 +392,10 @@ del agua.
 ### 7.4 Colocar (fogata y lecho)
 
 - Elegir en la barra un colocable entra el **modo colocar**: una vista
-  **fantasma** sigue la mira a 1,5–4 u, apoyada en el terreno y
+  **fantasma** va 0,6 u delante del viajero (§15), apoyada en el terreno y
   alineada con su normal; **verde** si se puede, **roja** si no (pendiente
   > 0,45, agua, choca con un árbol, roca o jugador, o a menos de 2 u de
-  otra fogata o lecho).
+  otra pieza; ver §15).
 - **Rueda** (o **LB/RB** con la cruceta ↓ apretada) gira de a 15°.
   **Clic** coloca (gasta 1, polvo y fundido de escala 0,3 s), **clic
   derecho / B** cancela.
@@ -467,8 +467,8 @@ dorado. Nada de paneles oscuros, neón, sombras grandes ni desenfoques.
 
 | Acción | Teclado y mouse | Control |
 |---|---|---|
-| Abrir / cerrar inventario | **Tab** (Esc también cierra) | **Select / Back** |
-| Elegir casilla de la barra | **1–8**, rueda (a pie) | **LB / RB** |
+| Abrir / cerrar inventario | **Tab** (Esc también cierra) | **Y** fuera de carrera (ver §15) |
+| Elegir casilla de la barra | **1–8**, rueda (a pie) | **Cruceta ← / →** (ver §15) |
 | Usar lo de la mano | Clic izquierdo | **RT** |
 | Recoger / interactuar | **E** (mantener: arrancar, desarmar, descansar) | **X** |
 | Antorcha | **T** | **Cruceta ↑** |
@@ -761,3 +761,53 @@ al dueño si se puede abrir el juego.
    queda quieto pero el mundo sigue. Recomiendo sí.
 10. **Daño del tronco que cae**: ninguno (te empuja). Recomiendo
     ninguno (chill).
+
+## 15. Decisiones al implementar (2026-12-05)
+
+Lo que cambió al programar, por escala del viajero (0,2 u), por no tocar
+archivos de otras fases o por la regla «si una duda bloquea, la opción
+más simple». Manda sobre lo de arriba donde lo contradiga.
+
+- **Escala**: colocar a 0,6 u delante (alcance 0,3–1,2 u), separación
+  mínima entre piezas 0,5 u (`PlaceRules`). Charco de luz de la fogata
+  2,5 u de radio y de la antorcha 1,4 u. El imán de sueltos atrae desde
+  0,4 u y recoge a 0,25 u (solo a pie).
+- **Golpes para derribar**: `5 + 75·(r − 0,07)`, entre 5 y 15, con `r`
+  el radio del tronco en unidades del mundo.
+- **Luces locales**: en vez de luces puntuales en el shader (archivos
+  compartidos de la escena) se dibujan **charcos de luz**: discos sin
+  luz con alfa, pegados al terreno (fogata) o planos bajo el jugador
+  (antorcha), que titilan y se notan más de noche. Las luces de verdad
+  quedan para cuando el shader del terreno las admita.
+- **Antorchas de otros jugadores**: todavía no se ven prendidas (solo
+  la propia). Pendiente para el coop de la fase 7.
+- **Control**: Y abre el inventario fuera de carrera (en carrera sigue
+  siendo el poder); la cruceta ← / → recorre la barra (LB / RB siguen
+  siendo de la carrera); RT usa lo de la mano; cruceta ↑ antorcha; X
+  recoge y, mantenida, arranca o desarma; B cancela colocar o cierra el
+  inventario.
+- **Menús radiales** de fogata y lecho: no se hicieron. E corto sobre la
+  fogata **sienta** (a los 3 s fija la reaparición) y sobre el lecho
+  **acuesta**; mantener E 1 s **desarma** (devuelve la pieza, no sus
+  materiales sueltos).
+- **Árboles mientras la escenografía v2 no los conecte**: la fase 2 pone
+  su fuente en `SceneryLink.trees` y lee `SceneryLink.state` para
+  ocultar lo talado (§3). Hasta entonces, `ObstacleTreeSource` reconoce
+  los troncos entre las formas de choque: se pueden talar y sueltan
+  todo, pero **el árbol talado sigue dibujado y con choque** hasta que
+  la fase 2 lea el estado. En ese modo los troncos que caen no chocan
+  con la escenografía (para no trabarse en el árbol que sigue ahí).
+- **Ramas, guijarros y matas** salen de una rejilla propia por bioma
+  (celdas de 3,2 u, trozos de 16 × 16 armados en un isolate), no al pie
+  de cada árbol.
+- **Reloj del mundo**: la tala y el rebrote usan su propio reloj
+  (`edad`, guardado en `cambios.json`), porque el del cielo vuelve a 0
+  al abrir el juego. En coop manda el del anfitrión (`f3edad` cada
+  10 s); dormir adelanta los dos relojes lo mismo.
+- **Mensajes del coop** (por `sendGame`): `f3pedido` (invitado →
+  anfitrión), `f3cambios` (anfitrión → todos), `f3hola` / `f3mundo`
+  (estado completo al entrar), `f3cama` (acostado o no), `f3dormir`
+  (pasa la noche) y `f3edad`. El invitado no guarda el mundo.
+- **Inventario**: la clase es mutable (más simple para la UI y el
+  guardado); las pruebas cubren sus reglas.
+- **Comer** bayas no hace nada todavía (solo el aviso), como dice §4.3.

@@ -1,0 +1,280 @@
+import 'dart:math' as math;
+
+import 'package:flutter_scene/scene.dart';
+import 'package:vector_math/vector_math.dart' as vm;
+
+import '../../mount/data/mesh_arrays.dart';
+import '../data/resource_meshes.dart';
+
+/// Una partícula: astilla, hoja, viruta, chispa, llama o humo.
+class _P {
+  final vm.Vector3 pos = vm.Vector3.zero(), vel = vm.Vector3.zero();
+  final vm.Vector4 color = vm.Vector4.zero();
+  double age = 0, life = 0, size = 0, spin = 0, angle = 0;
+  double gravity = 0, drag = 0, grow = 0;
+  bool alive = false;
+}
+
+/// Partículas de la fase 3 (`recursos.md` §5.8): un solo sistema con dos
+/// tandas instanciadas (sólidas con luz, y brillantes sin luz: chispas,
+/// llamas y humo). Tope de [maxEach] vivas por tanda; las más viejas se
+/// reciclan antes. Todo nace y muere con fundido de tamaño o alfa.
+class ParticleSystem {
+  ParticleSystem() {
+    _solid = InstancedMesh(
+      geometry: _geo(ResourceMeshes.flame()),
+      material: PhysicallyBasedMaterial()
+        ..baseColorFactor = vm.Vector4(1, 1, 1, 1)
+        ..roughnessFactor = 0.9,
+    );
+    _glowMat = UnlitMaterial()
+      ..alphaMode = AlphaMode.blend
+      ..baseColorFactor = vm.Vector4(1, 1, 1, 1);
+    _glow = InstancedMesh(
+      geometry: _geo(ResourceMeshes.flame()),
+      material: _glowMat,
+    );
+    for (var i = 0; i < maxEach; i++) {
+      _solid.addInstance(_zero, color: vm.Vector4.zero());
+      _glow.addInstance(_zero, color: vm.Vector4.zero());
+      _solidP.add(_P());
+      _glowP.add(_P());
+    }
+    root
+      ..add(Node(name: 'particulas')
+        ..addComponent(InstancedMeshComponent(_solid))
+        ..shadowCastingMode = ShadowCastingMode.off)
+      ..add(Node(name: 'brillos')
+        ..addComponent(InstancedMeshComponent(_glow))
+        ..shadowCastingMode = ShadowCastingMode.off);
+  }
+
+  static const maxEach = 300;
+  static final _zero = vm.Matrix4.zero();
+  static final _y = vm.Vector3(0, 1, 0);
+
+  final Node root = Node(name: 'particulas-fase3');
+  late final InstancedMesh _solid, _glow;
+  late final UnlitMaterial _glowMat;
+  final List<_P> _solidP = [], _glowP = [];
+  int _nextSolid = 0, _nextGlow = 0;
+  final math.Random _rng = math.Random(7);
+
+  /// Viento (u/s) que empuja hojas y humo.
+  vm.Vector3 wind = vm.Vector3.zero();
+
+  int get alive =>
+      _solidP.where((p) => p.alive).length + _glowP.where((p) => p.alive).length;
+
+  static MeshGeometry _geo(MeshArrays m) => MeshGeometry.fromArrays(
+        positions: m.positions,
+        normals: m.normals,
+        colors: m.colors,
+        indices: m.indices,
+        bounds: m.bounds,
+        retainCpuData: false,
+      );
+
+  _P _take(bool glow) {
+    final list = glow ? _glowP : _solidP;
+    final i = glow ? _nextGlow : _nextSolid;
+    // Busca una libre cerca del cursor; si no hay, recicla la siguiente
+    // (la más vieja en orden de nacimiento).
+    for (var k = 0; k < 8; k++) {
+      final j = (i + k) % maxEach;
+      if (!list[j].alive) {
+        if (glow) {
+          _nextGlow = (j + 1) % maxEach;
+        } else {
+          _nextSolid = (j + 1) % maxEach;
+        }
+        return list[j];
+      }
+    }
+    if (glow) {
+      _nextGlow = (i + 1) % maxEach;
+    } else {
+      _nextSolid = (i + 1) % maxEach;
+    }
+    return list[i];
+  }
+
+  vm.Vector3 _randUnit() {
+    final z = _rng.nextDouble() * 2 - 1;
+    final a = _rng.nextDouble() * 2 * math.pi;
+    final r = math.sqrt(1 - z * z);
+    return vm.Vector3(r * math.cos(a), r * math.sin(a), z);
+  }
+
+  /// Astillas de un golpe (6–10), saliendo hacia [out].
+  void chips(vm.Vector3 at, vm.Vector3 out, vm.Vector3 up,
+      {vm.Vector3? color, int count = 8, double speed = 0.6}) {
+    final c = color ?? vm.Vector3(0.78, 0.6, 0.38);
+    for (var k = 0; k < count; k++) {
+      final p = _take(false)
+        ..alive = true
+        ..age = 0
+        ..life = 0.6 + _rng.nextDouble() * 0.5
+        ..size = 0.006 + _rng.nextDouble() * 0.006
+        ..gravity = 7
+        ..drag = 0.5
+        ..grow = 0
+        ..spin = (_rng.nextDouble() - 0.5) * 20;
+      p.pos.setFrom(at);
+      p.vel.setFrom((out + _randUnit() * 0.6 + up * 0.5).normalized() *
+          (speed * (0.6 + _rng.nextDouble() * 0.8)));
+      final shade = 0.8 + _rng.nextDouble() * 0.3;
+      p.color.setValues(c.x * shade, c.y * shade, c.z * shade, 1);
+    }
+  }
+
+  /// Hojas que caen y vuelan con el viento (la copa que se deshace).
+  void leaves(vm.Vector3 center, double radius, vm.Vector3 up, int count,
+      {vm.Vector3? color}) {
+    final c = color ?? vm.Vector3(0.3, 0.5, 0.2);
+    for (var k = 0; k < count; k++) {
+      final p = _take(false)
+        ..alive = true
+        ..age = 0
+        ..life = 2 + _rng.nextDouble()
+        ..size = 0.012 + _rng.nextDouble() * 0.01
+        ..gravity = 1.2
+        ..drag = 2.5
+        ..grow = 0
+        ..spin = (_rng.nextDouble() - 0.5) * 8;
+      p.pos.setFrom(center + _randUnit() * (radius * _rng.nextDouble()));
+      p.vel.setFrom(_randUnit() * 0.4 + up * 0.3);
+      final shade = 0.75 + _rng.nextDouble() * 0.4;
+      p.color.setValues(c.x * shade, c.y * shade, c.z * shade, 1);
+    }
+  }
+
+  /// Llama de fuego o antorcha: [scale] 1 = fogata.
+  void flame(vm.Vector3 at, vm.Vector3 up, double scale, {vm.Vector3? lean}) {
+    final p = _take(true)
+      ..alive = true
+      ..age = 0
+      ..life = 0.45 + _rng.nextDouble() * 0.3
+      ..size = (0.018 + _rng.nextDouble() * 0.012) * scale
+      ..gravity = -0.6 * scale
+      ..drag = 1.5
+      ..grow = -0.6
+      ..spin = (_rng.nextDouble() - 0.5) * 3;
+    p.pos.setFrom(at + _randUnit() * (0.01 * scale));
+    p.vel.setFrom(up * (0.08 * scale) + (lean ?? vm.Vector3.zero()));
+    final hot = _rng.nextDouble();
+    p.color.setValues(1, 0.45 + 0.45 * hot, 0.12 + 0.3 * hot, 0.85);
+  }
+
+  void spark(vm.Vector3 at, vm.Vector3 up, double scale) {
+    final p = _take(true)
+      ..alive = true
+      ..age = 0
+      ..life = 0.8 + _rng.nextDouble() * 0.8
+      ..size = 0.003 * scale
+      ..gravity = -0.25
+      ..drag = 0.8
+      ..grow = 0
+      ..spin = 0;
+    p.pos.setFrom(at);
+    p.vel.setFrom(up * (0.15 + _rng.nextDouble() * 0.15) * scale +
+        _randUnit() * 0.05);
+    p.color.setValues(1, 0.7, 0.25, 1);
+  }
+
+  void smoke(vm.Vector3 at, vm.Vector3 up) {
+    final p = _take(true)
+      ..alive = true
+      ..age = 0
+      ..life = 3 + _rng.nextDouble() * 1.5
+      ..size = 0.02
+      ..gravity = -0.12
+      ..drag = 0.6
+      ..grow = 1.4
+      ..spin = (_rng.nextDouble() - 0.5);
+    p.pos.setFrom(at);
+    p.vel.setFrom(up * 0.06);
+    p.color.setValues(0.55, 0.55, 0.58, 0.16);
+  }
+
+  /// Vapor de la antorcha al bucear.
+  void steam(vm.Vector3 at, vm.Vector3 up) {
+    for (var k = 0; k < 12; k++) {
+      final p = _take(true)
+        ..alive = true
+        ..age = 0
+        ..life = 1 + _rng.nextDouble()
+        ..size = 0.01
+        ..gravity = -0.4
+        ..drag = 1
+        ..grow = 1.2
+        ..spin = 0;
+      p.pos.setFrom(at);
+      p.vel.setFrom(up * 0.15 + _randUnit() * 0.1);
+      p.color.setValues(0.92, 0.94, 0.96, 0.35);
+    }
+  }
+
+  /// Polvo al colocar algo.
+  void dust(vm.Vector3 at, vm.Vector3 up) {
+    for (var k = 0; k < 10; k++) {
+      final p = _take(true)
+        ..alive = true
+        ..age = 0
+        ..life = 0.8
+        ..size = 0.012
+        ..gravity = 0.3
+        ..drag = 2
+        ..grow = 0.8
+        ..spin = 0;
+      p.pos.setFrom(at);
+      final out = _randUnit();
+      p.vel.setFrom((out - up * out.dot(up)) * 0.3 + up * 0.05);
+      p.color.setValues(0.7, 0.62, 0.5, 0.35);
+    }
+  }
+
+  final vm.Matrix4 _m = vm.Matrix4.identity();
+
+  /// Avanza [dt] y sube las instancias que cambiaron.
+  void update(double dt, vm.Vector3 camera) {
+    _step(_solidP, _solid, dt, camera);
+    _step(_glowP, _glow, dt, camera);
+  }
+
+  void _step(List<_P> list, InstancedMesh mesh, double dt, vm.Vector3 camera) {
+    for (var i = 0; i < list.length; i++) {
+      final p = list[i];
+      if (!p.alive) continue;
+      p.age += dt;
+      if (p.age >= p.life) {
+        p.alive = false;
+        mesh.setInstanceTransform(i, _zero);
+        continue;
+      }
+      final down = -p.pos.normalized();
+      p.vel
+        ..add(down * (p.gravity * dt))
+        ..add((wind - p.vel) * (p.drag * dt * 0.3));
+      p.pos.add(p.vel * dt);
+      p.angle += p.spin * dt;
+      final t = p.age / p.life;
+      // Nace y muere con fundido de tamaño.
+      final fade = math.min(1.0, math.min(t * 6, (1 - t) * 3));
+      final s = p.size * (1 + p.grow * t) * fade;
+      _m
+        ..setFromTranslationRotation(
+            p.pos,
+            vm.Quaternion.fromTwoVectors(_y, p.pos.normalized()) *
+                vm.Quaternion.axisAngle(_y, p.angle))
+        ..scaleByDouble(s, s * 1.4, s, 1);
+      mesh.setInstanceTransform(i, _m);
+      if (p.color.w < 1) {
+        mesh.setInstanceColor(
+            i, vm.Vector4(p.color.x, p.color.y, p.color.z, p.color.w * fade));
+      } else {
+        mesh.setInstanceColor(i, p.color);
+      }
+    }
+  }
+}

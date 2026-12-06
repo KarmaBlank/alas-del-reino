@@ -171,7 +171,7 @@ void main() {
             'g': 0.0,
           };
       _play(a, place(0), 0);
-      _play(a, place(1), 0);
+      _play(a, place(0.3), 0);
       expect(w.placed.length, 1);
       _play(a, place(3), 0);
       expect(w.placed.length, 2);

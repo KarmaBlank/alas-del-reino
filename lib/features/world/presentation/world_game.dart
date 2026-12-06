@@ -205,9 +205,19 @@ class WorldGame {
   void Function(double dt)? onLoopFrame;
   List<NameTag> Function()? loopTags;
 
+  /// Recursos, fogatas y noche (`recursos.md`): su cuadro, tras las poses
+  /// del viajero; y dónde reaparecer (dirección y hacia dónde mirar).
+  void Function(double dt)? onCampFrame;
+
   /// Criaturas del Códice (`criaturas.md`): su cuadro y sus marcas.
   void Function(double dt)? onCreatureFrame;
   List<NameTag> Function()? creatureTags;
+  (vm.Vector3, vm.Vector3)? Function()? spawnSpot;
+
+  /// El viajero (para las poses de talar y la antorcha) y la cámara.
+  TravelerModel get traveler => _traveler;
+  Node get cameraNode => _followCamera.node;
+  double get firstPersonAmount => _followCamera.firstPersonAmount;
 
   /// Lo que dan las plumas al ave (`FlightProgress`).
   double boostScale = 1, topSpeedScale = 1;
@@ -1067,6 +1077,7 @@ class WorldGame {
       onFrame?.call(step);
       onRaceFrame?.call(step);
       onLoopFrame?.call(step);
+      onCampFrame?.call(step);
       onCreatureFrame?.call(step);
       _ride.flyer
         ..boostScale = boostScale
@@ -1426,7 +1437,9 @@ class WorldGame {
   }
 
   void _spawn() {
-    final dir = findSpawnDirection(
+    // Fogata o lecho donde descansaste (`recursos.md` §9.4).
+    final spot = spawnSpot?.call();
+    final dir = spot?.$1.normalized() ?? findSpawnDirection(
       elevationAt: (d) => _sampler.elevation(d.x, d.y, d.z),
       preferred: _morning,
       seed: _config!.seed,
@@ -1445,9 +1458,13 @@ class WorldGame {
     forward = forward.normalized();
     // Galería: de espaldas al sol, para ver las aves iluminadas de frente.
     if (birdGallery) forward = -forward;
+    if (spot != null) {
+      final look = spot.$2 - dir * spot.$2.dot(dir);
+      if (look.length2 > 1e-8) forward = look.normalized();
+    }
     // En coop, los invitados aparecen detrás del anfitrión, alternando
     // lados, mirando hacia el mismo lado: al entrar lo ven adelante (§6).
-    if (spawnSlot > 0) {
+    if (spawnSlot > 0 && spot == null) {
       final right = dir.cross(forward).normalized();
       final side = spawnSlot.isOdd ? 1.5 : -1.5;
       final back = 3.0 + 2.0 * ((spawnSlot - 1) ~/ 2);

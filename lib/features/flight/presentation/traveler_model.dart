@@ -110,6 +110,15 @@ class TravelerModel {
 
   late final Node root;
   late final Node _torso, _head;
+
+  /// Para poses de fuera (talar, recoger, antorcha, sentarse:
+  /// `recursos.md` §5.2): se aplican después de [update]. Índice 0, el
+  /// lado derecho; 1, el izquierdo. La mano queda a 0,044 bajo el codo.
+  Node get torso => _torso;
+  List<Node> get shoulders => _shoulders;
+  List<Node> get elbows => _elbows;
+  List<Node> get hips => _hips;
+  List<Node> get knees => _knees;
   final List<Node> _ponytail = [];
   final List<Node> _shoulders = [], _elbows = [], _hips = [], _knees = [];
 
