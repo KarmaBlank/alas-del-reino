@@ -110,7 +110,7 @@ class WildController {
   int? _seed;
   double _clock = 0;
 
-  static const _animalRange = 36.0, _maxAnimals = 24;
+  static const _animalRange = 36.0, _maxAnimals = 28;
 
   final Map<int, _Live> _live = {};
   final Map<SurfaceCell, List<AnimalSpawn>> _cellSpawns = {};
@@ -343,8 +343,14 @@ class WildController {
     }
     cands.sort((a, b) => a.$1.compareTo(b.$1));
     var active = _live.values.where((l) => !l.leaving).length;
+    final night = camp.nightFactor;
     for (final (dist, s) in cands) {
       if (active >= _maxAnimals || dist > _animalRange) break;
+      // Los nocturnos de día no salen de su madriguera (§13.4).
+      if (!Animals.awake(s.def, night, 0.5) &&
+          s.def.activity == AnimalActivity.night) {
+        continue;
+      }
       final dir = grid.direction(s.cell, s.fu, s.fv);
       if (w.isWater(dir)) continue;
       final home = dir * w.floorRadius(dir);
@@ -355,6 +361,7 @@ class WildController {
         size: s.size,
         seed: s.seed,
         groundPhase: (active % 5) * 0.04,
+        group: Animals.herds(s.def) ? s.group : -1,
       );
       final l = _Live(a, s);
       for (var i = 0; i < AnimalRig.count(s.def.kind); i++) {
@@ -374,10 +381,13 @@ class WildController {
     }
     final g = _ground!;
     final age = camp.worldAge;
+    final ride = game.localState;
+    final bird = ride.bird.body;
+    final night = camp.nightFactor;
     List<int>? gone;
     for (final l in _live.values) {
       final a = l.agent;
-      if (l.leaving) {
+      if (l.leaving || a.hidden) {
         a.fade -= dt / 0.8;
         if (a.fade <= 0) (gone ??= []).add(a.id);
         continue;
@@ -386,8 +396,23 @@ class WildController {
         // Lo cazó otro jugador.
         a.hit(99);
       }
-      a.step(dt, _pos, _speed, g);
+      a.step(dt, _pos, _speed, g,
+          bird: bird.position,
+          birdSpeed: bird.speed.abs(),
+          mounted: ride.mounted,
+          night: night);
       if (a.dead && a.dyingT > 1.2) (gone ??= []).add(a.id);
+    }
+    // Manada: al huir uno, huyen los de su grupo cerca (§13.3).
+    for (final l in _live.values) {
+      final a = l.agent;
+      if (!a.startedFleeing || a.group < 0) continue;
+      for (final o in _live.values) {
+        final b = o.agent;
+        if (b.group != a.group || identical(b, a)) continue;
+        if (b.position.distanceTo(a.position) > 10) continue;
+        b.panic(a.threat, 0.1 + 0.3 * _rand.nextDouble());
+      }
     }
     for (final id in gone ?? const <int>[]) {
       _live.remove(id);
@@ -800,7 +825,10 @@ class WildController {
           headDown: a.headDown,
           alertness: a.alertness,
           t: _clock + a.id % 97,
-          out: l.poses);
+          out: l.poses,
+          lookYaw: a.lookYaw,
+          sleep: a.sleepK,
+          crouch: a.crouch);
       _u
         ..setFrom(a.position)
         ..normalize();
@@ -812,6 +840,9 @@ class WildController {
       }
       _f.crossInto(_u, _r); // derecha = adelante × arriba (mano derecha)
       _r.negate();
+      final tilt = AnimalRig.bodyTilt(a.def,
+          speed: a.speed, gait: a.gait, turnRate: a.turnRate);
+      _tilt(tilt.roll, tilt.pitch);
       _lieDown(a.dyingT);
       _drawBody(land, l.poses, a.position, a.def, k, l.spawn.shade);
     }
@@ -866,6 +897,34 @@ class WildController {
       }
     }
     water.end();
+  }
+
+  /// Inclina la base: [roll] gira alrededor de adelante (+ baja el lado
+  /// derecho, hacia adentro de una curva a la derecha) y [pitch]
+  /// alrededor de la derecha (+ baja la nariz) (§13.5).
+  void _tilt(double roll, double pitch) {
+    if (roll != 0) {
+      final c = math.cos(roll), s = math.sin(roll);
+      _tmp
+        ..setFrom(_u)
+        ..scale(c)
+        ..addScaled(_r, s);
+      _r
+        ..scale(c)
+        ..addScaled(_u, -s);
+      _u.setFrom(_tmp);
+    }
+    if (pitch != 0) {
+      final c = math.cos(pitch), s = math.sin(pitch);
+      _tmp
+        ..setFrom(_u)
+        ..scale(c)
+        ..addScaled(_f, s);
+      _f
+        ..scale(c)
+        ..addScaled(_u, -s);
+      _u.setFrom(_tmp);
+    }
   }
 
   /// Al morir se tumba de lado (gira la base alrededor de adelante).

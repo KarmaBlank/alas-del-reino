@@ -1,10 +1,13 @@
 /// Fauna de caza (`pesca_y_cocina.md` §3.1). Datos puros.
 library;
 
-/// Dónde vive cada especie (§3.1).
-enum AnimalHabitat { forest, meadow, beach }
+/// Dónde vive cada especie (§3.1). [edge]: el borde del bosque (§13.1).
+enum AnimalHabitat { forest, meadow, beach, edge }
 
-enum AnimalKind { rabbit, deer, boar, pheasant, crab }
+enum AnimalKind { rabbit, deer, boar, pheasant, crab, aurochs, fox }
+
+/// Cuándo anda despierta una especie (§13.4).
+enum AnimalActivity { day, night, always }
 
 /// Una especie de fauna común: no se doma ni pelea, huye.
 class AnimalDef {
@@ -23,6 +26,7 @@ class AnimalDef {
     required this.colors,
     this.eggChance = 0,
     this.small = false,
+    this.activity = AnimalActivity.always,
   });
 
   final AnimalKind kind;
@@ -51,6 +55,9 @@ class AnimalDef {
 
   /// Cabe en una trampa (§3.5).
   final bool small;
+
+  /// De día, de noche o siempre (§13.4).
+  final AnimalActivity activity;
 }
 
 abstract final class Animals {
@@ -58,7 +65,7 @@ abstract final class Animals {
     kind: AnimalKind.rabbit,
     name: 'Conejo',
     length: 0.06,
-    habitats: {AnimalHabitat.forest, AnimalHabitat.meadow},
+    habitats: {AnimalHabitat.forest, AnimalHabitat.meadow, AnimalHabitat.edge},
     groupMin: 1,
     groupMax: 2,
     alert: 2.5,
@@ -73,15 +80,16 @@ abstract final class Animals {
     kind: AnimalKind.deer,
     name: 'Ciervo',
     length: 0.26,
-    habitats: {AnimalHabitat.forest},
+    habitats: {AnimalHabitat.edge, AnimalHabitat.forest},
     groupMin: 2,
-    groupMax: 3,
+    groupMax: 4,
     alert: 4,
     fleeSpeed: 6,
     walkSpeed: 0.7,
     hits: 2,
     loot: {'carne': 3, 'cuero': 2, 'hueso': 2},
     colors: [0xa8703e, 0xe9d3b0, 0x4a3524],
+    activity: AnimalActivity.day,
   );
   static const boar = AnimalDef(
     kind: AnimalKind.boar,
@@ -101,7 +109,7 @@ abstract final class Animals {
     kind: AnimalKind.pheasant,
     name: 'Faisán',
     length: 0.07,
-    habitats: {AnimalHabitat.meadow},
+    habitats: {AnimalHabitat.meadow, AnimalHabitat.edge},
     groupMin: 1,
     groupMax: 3,
     alert: 2.5,
@@ -112,6 +120,7 @@ abstract final class Animals {
     eggChance: 0.5,
     colors: [0xb4552f, 0x2f6b55, 0xd9b23f],
     small: true,
+    activity: AnimalActivity.day,
   );
   static const crab = AnimalDef(
     kind: AnimalKind.crab,
@@ -129,7 +138,45 @@ abstract final class Animals {
     small: true,
   );
 
-  static const all = [rabbit, deer, boar, pheasant, crab];
+  /// Uro: el herbívoro grande de las praderas, en manada (§13.1).
+  static const aurochs = AnimalDef(
+    kind: AnimalKind.aurochs,
+    name: 'Uro',
+    length: 0.32,
+    habitats: {AnimalHabitat.meadow},
+    groupMin: 4,
+    groupMax: 7,
+    alert: 5,
+    fleeSpeed: 4.5,
+    walkSpeed: 0.45,
+    hits: 4,
+    loot: {'carne': 4, 'cuero': 3, 'hueso': 2},
+    colors: [0x6b4a33, 0xcdb59a, 0xe6dcc4],
+    activity: AnimalActivity.day,
+  );
+
+  /// Zorro: de noche, en el bosque y su borde (§13.1).
+  static const fox = AnimalDef(
+    kind: AnimalKind.fox,
+    name: 'Zorro',
+    length: 0.12,
+    habitats: {AnimalHabitat.forest, AnimalHabitat.edge},
+    groupMin: 1,
+    groupMax: 1,
+    alert: 3,
+    fleeSpeed: 5.5,
+    walkSpeed: 0.6,
+    hits: 2,
+    loot: {'carne': 1, 'cuero': 2},
+    colors: [0xc8642a, 0xf2e8d8, 0x2e2420],
+    activity: AnimalActivity.night,
+  );
+
+  static const all = [rabbit, deer, boar, pheasant, crab, aurochs, fox];
+
+  /// Va en manada: al huir uno, huyen los de su grupo (§13.3).
+  static bool herds(AnimalDef a) =>
+      a.kind == AnimalKind.aurochs || a.kind == AnimalKind.deer;
 
   static AnimalDef of(AnimalKind k) => all[k.index];
 
@@ -145,12 +192,22 @@ abstract final class Animals {
       };
 
   /// Hábitat por la altura del suelo sobre el mar (u) y un número de la
-  /// celda en [0, 1) que elige bosque o pradera. Null: ahí no hay fauna
-  /// (agua o picos).
+  /// celda en [0, 1) que elige pradera (< 0,30), borde del bosque
+  /// (0,30–0,45) o bosque (§13.1). Null: ahí no hay fauna (agua o picos).
   static AnimalHabitat? habitatAt(double heightAboveSea, double cellRoll) {
     if (heightAboveSea <= 0) return null;
     if (heightAboveSea <= 1.5) return AnimalHabitat.beach;
     if (heightAboveSea > 140) return null;
-    return cellRoll < 0.35 ? AnimalHabitat.meadow : AnimalHabitat.forest;
+    if (cellRoll < 0.30) return AnimalHabitat.meadow;
+    return cellRoll < 0.45 ? AnimalHabitat.edge : AnimalHabitat.forest;
   }
+
+  /// Despierta con la noche en [night] (0 día, 1 noche) y el umbral propio
+  /// del individuo [threshold] (0,35–0,65, §13.4).
+  static bool awake(AnimalDef a, double night, double threshold) =>
+      switch (a.activity) {
+        AnimalActivity.always => true,
+        AnimalActivity.day => night < threshold,
+        AnimalActivity.night => night >= threshold,
+      };
 }

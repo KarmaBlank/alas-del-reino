@@ -3,7 +3,9 @@ import 'dart:math' as math;
 import 'game_animals.dart';
 
 /// Papel de una pieza en la animación (`pesca_y_cocina.md` §3.3).
-enum PartRole { body, head, leg, legSide, tail, wing }
+/// [ear]: cuelga de la cabeza y se mueve sola (alerta, huida, temblor).
+/// [detail]: pieza chica que se deja de dibujar lejos (§13.6).
+enum PartRole { body, head, ear, leg, legSide, tail, wing }
 
 /// Una pieza de un animal: un elipsoide (radios en múltiplos del largo)
 /// colgado de un pivote. Unidades del animal: x derecha, y arriba, z
@@ -74,7 +76,7 @@ abstract final class AnimalRig {
       const PartDef(PartRole.body, py: 0.3, rx: 0.2, ry: 0.2, rz: 0.3),
       const PartDef(PartRole.head,
           py: 0.4, pz: 0.2, oy: 0.1, oz: 0.12, rx: 0.13, ry: 0.13, rz: 0.16),
-      ..._pair(const PartDef(PartRole.head,
+      ..._pair(const PartDef(PartRole.ear,
           px: 0, py: 0.4, pz: 0.2, ox: 0.06, oy: 0.3, oz: 0.06,
           rx: 0.035, ry: 0.15, rz: 0.025, pitch: -0.3)),
       const PartDef(PartRole.tail,
@@ -96,7 +98,7 @@ abstract final class AnimalRig {
       const PartDef(PartRole.head,
           py: 0.72, pz: 0.32, oy: 0.3, oz: 0.14,
           rx: 0.07, ry: 0.08, rz: 0.15),
-      ..._pair(const PartDef(PartRole.head,
+      ..._pair(const PartDef(PartRole.ear,
           px: 0, py: 0.72, pz: 0.32, ox: 0.08, oy: 0.37, oz: 0.08,
           rx: 0.06, ry: 0.025, rz: 0.03)),
       ..._pair(const PartDef(PartRole.head,
@@ -124,7 +126,7 @@ abstract final class AnimalRig {
       ..._pair(const PartDef(PartRole.head,
           px: 0, py: 0.36, pz: 0.36, ox: 0.05, oy: -0.08, oz: 0.28,
           rx: 0.012, ry: 0.03, rz: 0.012, slot: 2, pitch: -0.6)),
-      ..._pair(const PartDef(PartRole.head,
+      ..._pair(const PartDef(PartRole.ear,
           px: 0, py: 0.36, pz: 0.36, ox: 0.08, oy: 0.1, oz: 0.06,
           rx: 0.04, ry: 0.06, rz: 0.02)),
       const PartDef(PartRole.tail,
@@ -169,14 +171,96 @@ abstract final class AnimalRig {
             px: 0.4, py: 0.25, pz: z, ox: 0.25, oy: -0.1,
             rx: 0.25, ry: 0.035, rz: 0.035, roll: -0.4, phase: ph)),
     ],
+    // Uro (§13.1): grande y pesado, giba, cuernos hacia arriba y afuera.
+    AnimalKind.aurochs: [
+      const PartDef(PartRole.body, py: 0.55, rx: 0.2, ry: 0.22, rz: 0.42),
+      const PartDef(PartRole.body,
+          py: 0.68, pz: 0.16, rx: 0.15, ry: 0.14, rz: 0.22),
+      const PartDef(PartRole.body,
+          py: 0.48, pz: 0.02, rx: 0.15, ry: 0.13, rz: 0.3, slot: 1),
+      const PartDef(PartRole.head,
+          py: 0.62, pz: 0.38, oy: -0.04, oz: 0.12,
+          rx: 0.1, ry: 0.11, rz: 0.16, pitch: 0.2),
+      const PartDef(PartRole.head,
+          py: 0.62, pz: 0.38, oy: -0.09, oz: 0.25,
+          rx: 0.07, ry: 0.06, rz: 0.06, slot: 1),
+      ..._pair(const PartDef(PartRole.head,
+          px: 0, py: 0.62, pz: 0.38, ox: 0.11, oy: 0.06, oz: 0.08,
+          rx: 0.1, ry: 0.022, rz: 0.022, slot: 2, roll: 0.5)),
+      ..._pair(const PartDef(PartRole.ear,
+          px: 0, py: 0.62, pz: 0.38, ox: 0.11, oy: -0.01, oz: 0.04,
+          rx: 0.05, ry: 0.02, rz: 0.03)),
+      const PartDef(PartRole.tail,
+          py: 0.62, pz: -0.42, oy: -0.12, rx: 0.015, ry: 0.14, rz: 0.015),
+      const PartDef(PartRole.tail,
+          py: 0.62, pz: -0.42, oy: -0.27, rx: 0.03, ry: 0.04, rz: 0.03,
+          slot: 2),
+      ..._pair(const PartDef(PartRole.leg,
+          px: 0.12, py: 0.42, pz: 0.27, oy: -0.2,
+          rx: 0.05, ry: 0.21, rz: 0.05)),
+      ..._pair(const PartDef(PartRole.leg,
+          px: 0.12, py: 0.42, pz: -0.27, oy: -0.2,
+          rx: 0.055, ry: 0.21, rz: 0.055, phase: 0.5)),
+    ],
+    // Zorro (§13.1): hocico fino, orejas paradas y cola tupida.
+    AnimalKind.fox: [
+      const PartDef(PartRole.body, py: 0.3, rx: 0.12, ry: 0.12, rz: 0.34),
+      const PartDef(PartRole.body,
+          py: 0.27, pz: 0.17, rx: 0.1, ry: 0.1, rz: 0.12, slot: 1),
+      const PartDef(PartRole.head,
+          py: 0.36, pz: 0.3, oy: 0.05, oz: 0.06,
+          rx: 0.11, ry: 0.1, rz: 0.12),
+      const PartDef(PartRole.head,
+          py: 0.36, pz: 0.3, oy: 0.02, oz: 0.19,
+          rx: 0.045, ry: 0.04, rz: 0.1, slot: 1),
+      const PartDef(PartRole.head,
+          py: 0.36, pz: 0.3, oy: 0.03, oz: 0.29,
+          rx: 0.018, ry: 0.016, rz: 0.016, slot: 2),
+      ..._pair(const PartDef(PartRole.ear,
+          px: 0, py: 0.36, pz: 0.3, ox: 0.06, oy: 0.15, oz: 0.03,
+          rx: 0.04, ry: 0.08, rz: 0.02)),
+      const PartDef(PartRole.tail,
+          py: 0.34, pz: -0.32, oy: -0.06, oz: -0.22,
+          rx: 0.08, ry: 0.08, rz: 0.25, pitch: -0.35),
+      const PartDef(PartRole.tail,
+          py: 0.34, pz: -0.32, oy: -0.2, oz: -0.44,
+          rx: 0.05, ry: 0.05, rz: 0.08, slot: 1, pitch: -0.35),
+      ..._pair(const PartDef(PartRole.leg,
+          px: 0.07, py: 0.2, pz: 0.2, oy: -0.1,
+          rx: 0.03, ry: 0.11, rz: 0.03, slot: 2)),
+      ..._pair(const PartDef(PartRole.leg,
+          px: 0.07, py: 0.2, pz: -0.2, oy: -0.1,
+          rx: 0.035, ry: 0.11, rz: 0.035, slot: 2, phase: 0.5)),
+    ],
   };
 
   /// Cuántas piezas tiene la especie.
   static int count(AnimalKind k) => parts[k]!.length;
 
+  /// Cuadrúpedos con paso de 4 tiempos al caminar y galope al huir.
+  static bool _quadruped(AnimalKind k) =>
+      k == AnimalKind.deer ||
+      k == AnimalKind.boar ||
+      k == AnimalKind.aurochs ||
+      k == AnimalKind.fox;
+
+  /// Fase (0–1) de una pata de cuadrúpedo: al caminar, secuencia lateral
+  /// (atrás izq., delante izq., atrás der., delante der.); al galopar, las
+  /// de delante casi juntas y las de atrás casi juntas (§13.5).
+  static double _legPhase(PartDef d, double runK) {
+    final front = d.pz > 0, left = d.px < 0;
+    final walk = front ? (left ? 0.25 : 0.75) : (left ? 0.0 : 0.5);
+    final gallop = (front ? 0.0 : 0.5) + (left ? 0.0 : 0.1);
+    // Mezcla por el camino corto del círculo.
+    var delta = gallop - walk;
+    delta -= delta.roundToDouble();
+    return walk + delta * runK;
+  }
+
   /// Escribe la pose de cada pieza en [out] (tantas como [count]).
-  /// [len] es el largo del animal (u), [walk] su paso de caminar y [t] el
-  /// reloj (s).
+  /// [len] es el largo del animal (u), [gait] su paso y [t] el reloj (s).
+  /// [lookYaw]: giro de la cabeza (+ a la derecha); [sleep]: echado (0–1);
+  /// [crouch]: agachado antes de huir (0–1) (§13.5).
   static void pose(
     AnimalDef def, {
     required double len,
@@ -186,46 +270,101 @@ abstract final class AnimalRig {
     required double alertness,
     required double t,
     required List<PartPose> out,
+    double lookYaw = 0,
+    double sleep = 0,
+    double crouch = 0,
   }) {
     final list = parts[def.kind]!;
     final walkK = (speed / def.walkSpeed).clamp(0.0, 1.0);
     final runK = ((speed - def.walkSpeed) /
             math.max(0.01, def.fleeSpeed - def.walkSpeed))
         .clamp(0.0, 1.0);
-    final amp = 0.45 * walkK + 0.35 * runK;
+    final quad = _quadruped(def.kind);
+    final heavy = def.kind == AnimalKind.aurochs;
+    final amp = (0.45 * walkK + 0.35 * runK) * (heavy ? 0.8 : 1);
     final cyc = 2 * math.pi * gait;
-    // El conejo salta; los demás se mecen un poco.
+    // Peso: el cuerpo sube y baja con cada paso (dos veces por ciclo al
+    // caminar, una al galopar); el conejo y el zorro saltan al huir.
+    final hop = def.kind == AnimalKind.rabbit ||
+        (def.kind == AnimalKind.fox && runK > 0);
     final bounce = def.kind == AnimalKind.rabbit
         ? (math.sin(cyc / 2)).abs() * 0.35 * walkK
-        : (math.sin(cyc * 2)).abs() * 0.03 * walkK;
-    final headPitch = headDown * 0.9 - alertness * 0.25;
+        : (math.sin(cyc * 2)).abs() * (heavy ? 0.04 : 0.03) * walkK * (1 - runK) +
+            (hop ? (math.sin(cyc)).abs() * 0.12 : math.sin(cyc).abs() * 0.06) *
+                runK;
+    // Respira: el torso se ensancha un 2 % (más lento dormido).
+    final breath =
+        1 + 0.02 * math.sin(t * (sleep > 0.5 ? 1.6 : 2.6 + 2 * runK));
+    // Echado: el cuerpo baja hasta casi apoyar el vientre.
+    final drop = sleep * 0.55 + crouch * 0.06;
+    final headPitch = headDown * 0.9 - alertness * 0.25 + sleep * 0.35;
     final bob = def.kind == AnimalKind.pheasant
         ? math.sin(cyc) * 0.05 * walkK
         : 0.0;
+    // Cabeceo al caminar (cuadrúpedos) y temblor de orejas a ratos.
+    final nod = quad ? math.sin(cyc * 2) * 0.06 * walkK : 0.0;
+    final twitch = math.pow(math.max(0.0, math.sin(t * 0.7)), 40).toDouble() *
+        math.sin(t * 40);
+    final earBack = math.max(runK, sleep);
+    final cy = math.cos(lookYaw), sy = math.sin(lookYaw);
 
     for (var i = 0; i < list.length; i++) {
       final d = list[i];
       final o = out[i];
-      var pitch = d.pitch, roll = d.roll;
+      var pitch = d.pitch, roll = d.roll, yaw = 0.0;
       var ox = d.ox, oy = d.oy, oz = d.oz;
       var py = d.py + bounce;
+      var sx = d.rx, syk = d.ry, sz = d.rz;
+      var pivotPitch = 0.0;
+      var turnsWithHead = false;
       switch (d.role) {
         case PartRole.head:
-          pitch += headPitch;
+          pitch += headPitch + nod;
+          pivotPitch = headPitch + nod;
           oz += bob;
+          py -= drop * d.py * 0.7;
+          turnsWithHead = true;
+        case PartRole.ear:
+          pivotPitch = headPitch + nod;
+          // Paradas en alerta, hacia atrás al huir y al dormir.
+          pitch += headPitch + nod + alertness * 0.15 - earBack * 0.9;
+          roll += (d.px + d.ox >= 0 ? -1 : 1) *
+              (twitch * 0.3 * (1 - sleep) + earBack * 0.25);
+          py -= drop * d.py * 0.7;
+          turnsWithHead = true;
         case PartRole.leg:
-          pitch += math.sin(cyc + d.phase * 2 * math.pi) * amp;
-          py -= bounce; // las patas siguen en el suelo
+          final ph = quad ? _legPhase(d, runK) : d.phase;
+          final a = cyc + ph * 2 * math.pi;
+          pitch += math.sin(a) * amp * (1 - sleep);
+          // La pata se acorta al levantarse (rodilla), y se pliega echada.
+          final lift = math.max(0.0, math.cos(a)) * amp * (1 - sleep);
+          syk *= 1 - 0.25 * lift - 0.45 * sleep - 0.08 * crouch;
+          oy *= 1 - 0.25 * lift - 0.45 * sleep - 0.08 * crouch;
+          pitch += sleep * (d.pz > 0 ? 1.3 : -1.3);
+          pivotPitch = pitch - d.pitch;
+          py -= bounce + drop * d.py * 0.6; // las patas siguen en el suelo
         case PartRole.legSide:
           roll += math.sin(cyc + d.phase * 2 * math.pi) * amp * 0.6 *
               (d.px >= 0 ? 1 : -1);
           py -= bounce;
         case PartRole.tail:
-          pitch += -alertness * 0.8 + math.sin(t * 3 + d.pz) * 0.08;
+          // Se mueve sola, se alza al huir y se recoge al dormir (+ alza la
+          // punta: atrás si cuelga, arriba si va hacia atrás).
+          pitch += alertness * 0.5 +
+              runK * 0.7 -
+              sleep * 0.5 +
+              math.sin(t * 3 + d.pz) * 0.08 +
+              twitch * 0.2;
+          yaw = math.sin(t * 1.7 + d.pz * 3) * 0.15 * (1 - runK);
+          pivotPitch = pitch - d.pitch;
+          py -= drop * d.py;
         case PartRole.wing:
           roll += runK * math.sin(t * 30) * 0.5 * (d.px >= 0 ? -1 : 1);
+          py -= drop * d.py;
         case PartRole.body:
-          break;
+          sx *= breath;
+          syk *= breath;
+          py -= drop * d.py;
       }
       if (d.role == PartRole.legSide) {
         // Patas de costado: giran en Z alrededor de su cadera.
@@ -234,27 +373,48 @@ abstract final class AnimalRig {
         oy = ox * s + oy * c;
         ox = rx;
       }
-      // Centro = pivote + X(pitch del pivote) · desplazamiento.
-      final pp = switch (d.role) {
-        PartRole.head => headPitch,
-        PartRole.legSide => 0.0,
-        _ => pitch - d.pitch,
-      };
-      final c = math.cos(pp), s = math.sin(pp);
+      // Centro = pivote + Y(yaw)·X(pitch del pivote)·desplazamiento.
+      final c = math.cos(pivotPitch), s = math.sin(pivotPitch);
       final ry = oy * c - oz * s;
-      final rz = oy * s + oz * c;
+      var rz = oy * s + oz * c;
+      if (yaw != 0) {
+        final cyw = math.cos(yaw), syw = math.sin(yaw);
+        final nx = ox * cyw + rz * syw;
+        rz = -ox * syw + rz * cyw;
+        ox = nx;
+      }
+      if (turnsWithHead && lookYaw != 0) {
+        final nx = ox * cy + rz * sy;
+        rz = -ox * sy + rz * cy;
+        ox = nx;
+        yaw += lookYaw;
+      }
       o
         ..x = (d.px + ox) * len
         ..y = (py + ry) * len
         ..z = (d.pz + rz) * len
-        ..yaw = 0
+        ..yaw = yaw
         ..pitch = pitch
         ..roll = roll
-        ..sx = d.rx * len
-        ..sy = d.ry * len
-        ..sz = d.rz * len
+        ..sx = sx * len
+        ..sy = syk * len
+        ..sz = sz * len
         ..slot = d.slot;
     }
+  }
+
+  /// Inclinación de todo el cuerpo (rad): [roll] hacia adentro de la curva
+  /// y [pitch] (+ nariz abajo) que cabecea al galopar (§13.5).
+  static ({double roll, double pitch}) bodyTilt(AnimalDef def,
+      {required double speed, required double gait, required double turnRate}) {
+    final runK = ((speed - def.walkSpeed) /
+            math.max(0.01, def.fleeSpeed - def.walkSpeed))
+        .clamp(0.0, 1.0);
+    final lean = (turnRate * speed / def.fleeSpeed * 0.18).clamp(-0.35, 0.35);
+    final rock = _quadruped(def.kind) || def.kind == AnimalKind.rabbit
+        ? math.cos(2 * math.pi * gait) * 0.12 * runK
+        : 0.0;
+    return (roll: lean, pitch: rock);
   }
 
   /// Un pez de tres piezas (cabeza, cuerpo, cola) que ondula a lo largo

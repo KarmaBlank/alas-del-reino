@@ -16,6 +16,7 @@ class AnimalSpawn {
     required this.size,
     required this.shade,
     required this.seed,
+    this.group = -1,
   });
 
   /// Id estable (para la caza en coop y el guardado).
@@ -29,6 +30,10 @@ class AnimalSpawn {
   /// Tamaño relativo (±10 %) y tono (±8 % de brillo).
   final double size, shade;
   final int seed;
+
+  /// Id del primero de su grupo: los de una manada comparten el número
+  /// (§13.3).
+  final int group;
 }
 
 abstract final class WildSpawner {
@@ -62,16 +67,19 @@ abstract final class WildSpawner {
     final g = r.nextDouble();
     var groups = g < 0.45 ? 0 : (g < 0.85 ? 1 : 2);
     if (nearBase && r.nextDouble() >= nearBaseChance) groups = 0;
-    final base = (mixSeed(worldSeed, c.face, c.i, c.j) & 0x3ffffff) * 8;
+    final base = (mixSeed(worldSeed, c.face, c.i, c.j) & 0x3ffffff) * 16;
     final out = <AnimalSpawn>[];
     for (var gi = 0; gi < groups; gi++) {
       final def = kinds[r.nextInt(kinds.length)];
       final n = def.groupMin + r.nextInt(def.groupMax - def.groupMin + 1);
       final cu = 0.2 + 0.6 * r.nextDouble(), cv = 0.2 + 0.6 * r.nextDouble();
-      for (var k = 0; k < n && out.length < 8; k++) {
+      final group = base + out.length;
+      // Las manadas grandes se abren más (≤ ~2,5 u del centro).
+      final spread = n > 4 ? 0.15 : 0.09;
+      for (var k = 0; k < n && out.length < 10; k++) {
         // Los del grupo, a ≤ ~1,5 u del centro del grupo (celda de 16 u).
-        final ou = (r.nextDouble() * 2 - 1) * 0.09;
-        final ov = (r.nextDouble() * 2 - 1) * 0.09;
+        final ou = (r.nextDouble() * 2 - 1) * spread;
+        final ov = (r.nextDouble() * 2 - 1) * spread;
         out.add(AnimalSpawn(
           id: base + out.length,
           def: def,
@@ -81,6 +89,7 @@ abstract final class WildSpawner {
           size: 0.9 + 0.2 * r.nextDouble(),
           shade: 0.92 + 0.16 * r.nextDouble(),
           seed: r.nextInt(1 << 30),
+          group: group,
         ));
       }
     }
