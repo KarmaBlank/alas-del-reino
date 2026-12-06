@@ -56,10 +56,16 @@ class PieceDef {
   /// Choca con el viajero.
   final bool solid;
 
-  /// Ángulo de cada giro con R.
-  double get yawStep => snap == Snap.free ? _deg15 : _deg90;
+  /// Ángulo de cada giro con R. Las de borde se dan vuelta (180°, §15).
+  double get yawStep => switch (snap) {
+    Snap.free => _deg15,
+    Snap.edge => _deg180,
+    _ => _deg90,
+  };
 
-  static const _deg15 = 0.2617993877991494, _deg90 = 1.5707963267948966;
+  static const _deg15 = 0.2617993877991494,
+      _deg90 = 1.5707963267948966,
+      _deg180 = 3.141592653589793;
 }
 
 /// Las piezas de la fase 9, en el orden de la barra (`construccion.md` §4).
@@ -80,40 +86,113 @@ abstract final class Pieces {
   static const maceta = 'maceta';
   static const farol = 'farol';
   static const altar = 'altar_carreras';
+  static const hastial = 'hastial';
 
   static const List<PieceDef> all = [
-    PieceDef(suelo, 'Suelo de madera', Snap.cell, {'madera': 2},
-        height: 0.04, solid: false),
+    PieceDef(
+      suelo,
+      'Suelo de madera',
+      Snap.cell,
+      {'madera': 2},
+      height: 0.04,
+      solid: false,
+    ),
     PieceDef(pared, 'Pared de madera', Snap.edge, {'madera': 2, 'palo': 1}),
     PieceDef(ventana, 'Ventana', Snap.edge, {'madera': 2, 'palo': 2}),
     PieceDef(puerta, 'Puerta', Snap.edge, {'madera': 3, 'cuerda': 1}),
-    PieceDef(techo, 'Techo de paja', Snap.cell, {'fibra': 3, 'palo': 2},
-        layer: CellLayer.roof, height: 0.3, solid: false),
-    PieceDef(cerca, 'Cerca', Snap.edge, {'palo': 3, 'fibra': 1},
-        height: 0.2),
-    PieceDef(mesa, 'Mesa de trabajo', Snap.free,
-        {'madera': 6, 'piedra': 2, 'cuerda': 2},
-        radius: 0.14, height: 0.16, use: PieceUse.workbench),
-    PieceDef(cofre, 'Cofre', Snap.free, {'madera': 5, 'cuerda': 1},
-        radius: 0.1, height: 0.12, use: PieceUse.chest),
-    PieceDef(maceta, 'Maceta', Snap.free, {'piedra': 2, 'fibra': 1},
-        radius: 0.06, height: 0.08, use: PieceUse.pot, solid: false),
-    PieceDef(farol, 'Farol', Snap.free,
-        {'palo': 2, 'resina': 1, 'fibra': 1},
-        radius: 0.05, height: 0.32, use: PieceUse.lantern, solid: false),
-    PieceDef(establo, 'Establo', Snap.vertex,
-        {'madera': 12, 'fibra': 8, 'cuerda': 3},
-        radius: 0.9, height: 0.85, use: PieceUse.stable),
-    PieceDef(nido, 'Nido incubador', Snap.free,
-        {'hoja': 6, 'fibra': 4, 'palo': 2},
-        radius: 0.1, height: 0.08, use: PieceUse.nest, solid: false),
-    PieceDef(altar, 'Altar de carreras', Snap.free,
-        {'piedra': 6, 'madera': 2},
-        radius: 0.15, height: 0.36, use: PieceUse.altar),
-    PieceDef(sueloPiedra, 'Suelo de piedra', Snap.cell, {'piedra': 3},
-        stone: true, height: 0.04, solid: false),
-    PieceDef(paredPiedra, 'Pared de piedra', Snap.edge, {'piedra': 4},
-        stone: true),
+    PieceDef(
+      techo,
+      'Techo de paja',
+      Snap.cell,
+      {'fibra': 3, 'palo': 2},
+      layer: CellLayer.roof,
+      height: 0.3,
+      solid: false,
+    ),
+    PieceDef(cerca, 'Cerca', Snap.edge, {'palo': 3, 'fibra': 1}, height: 0.2),
+    PieceDef(
+      mesa,
+      'Mesa de trabajo',
+      Snap.free,
+      {'madera': 6, 'piedra': 2, 'cuerda': 2},
+      radius: 0.14,
+      height: 0.16,
+      use: PieceUse.workbench,
+    ),
+    PieceDef(
+      cofre,
+      'Cofre',
+      Snap.free,
+      {'madera': 5, 'cuerda': 1},
+      radius: 0.1,
+      height: 0.12,
+      use: PieceUse.chest,
+    ),
+    PieceDef(
+      maceta,
+      'Maceta',
+      Snap.free,
+      {'piedra': 2, 'fibra': 1},
+      radius: 0.06,
+      height: 0.08,
+      use: PieceUse.pot,
+      solid: false,
+    ),
+    PieceDef(
+      farol,
+      'Farol',
+      Snap.free,
+      {'palo': 2, 'resina': 1, 'fibra': 1},
+      radius: 0.05,
+      height: 0.32,
+      use: PieceUse.lantern,
+      solid: false,
+    ),
+    PieceDef(
+      establo,
+      'Establo',
+      Snap.vertex,
+      {'madera': 12, 'fibra': 8, 'cuerda': 3},
+      radius: 0.9,
+      height: 0.85,
+      use: PieceUse.stable,
+    ),
+    PieceDef(
+      nido,
+      'Nido incubador',
+      Snap.free,
+      {'hoja': 6, 'fibra': 4, 'palo': 2},
+      radius: 0.1,
+      height: 0.08,
+      use: PieceUse.nest,
+      solid: false,
+    ),
+    PieceDef(
+      altar,
+      'Altar de carreras',
+      Snap.free,
+      {'piedra': 6, 'madera': 2},
+      radius: 0.15,
+      height: 0.36,
+      use: PieceUse.altar,
+    ),
+    PieceDef(
+      sueloPiedra,
+      'Suelo de piedra',
+      Snap.cell,
+      {'piedra': 3},
+      stone: true,
+      height: 0.04,
+      solid: false,
+    ),
+    PieceDef(paredPiedra, 'Pared de piedra', Snap.edge, {
+      'piedra': 4,
+    }, stone: true),
+    // Al final: los índices de las demás (su malla) no cambian.
+    PieceDef(hastial, 'Hastial de madera', Snap.edge, {
+      'madera': 2,
+      'palo': 2,
+    }, height: 0.64),
   ];
 
   static final Map<String, PieceDef> _byId = {for (final p in all) p.id: p};

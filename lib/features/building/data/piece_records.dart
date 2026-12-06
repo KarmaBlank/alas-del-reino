@@ -108,7 +108,10 @@ abstract final class PieceRecords {
       final d = p.def;
       if (!d.solid) continue;
       switch (d.id) {
-        case Pieces.pared || Pieces.paredPiedra || Pieces.ventana:
+        case Pieces.pared ||
+              Pieces.paredPiedra ||
+              Pieces.ventana ||
+              Pieces.hastial:
           for (final y in [0.09, 0.27]) {
             capsule(p, 0, 0, y, 0.05, 0.16);
           }

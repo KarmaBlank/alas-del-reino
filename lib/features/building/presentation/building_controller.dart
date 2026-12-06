@@ -701,6 +701,14 @@ class BuildingController {
       if (t != null && !t.startsWith('E  ')) text = t;
     }
     if (text == null && _canTravelHere() != null) text = 'Y  Viaje rápido';
+    // Junto a una fogata y fuera de toda base: cómo fundar (§15).
+    if (text == null && base == null && _state.bases.length < BaseRules.maxBases &&
+        _state.baseAt(_pos, extra: 2) == null &&
+        camp.placed.any((p) =>
+            p.type == Items.fogata &&
+            p.position.distanceTo(_pos) < BaseRules.foundReach)) {
+      text = 'B  Fundar una base aquí';
+    }
     if (text == null && _nearBird()) text = 'G  Equipo del ave';
     if (hint.value != text) hint.value = text;
   }

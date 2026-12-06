@@ -54,8 +54,7 @@ class BaseFrame {
       center + east * x + north * z + up * h;
 
   /// El giro [yaw] (radianes, desde el este hacia el norte) como dirección.
-  Vector3 direction(double yaw) =>
-      east * math.cos(yaw) + north * math.sin(yaw);
+  Vector3 direction(double yaw) => east * math.cos(yaw) + north * math.sin(yaw);
 }
 
 /// Dónde cae una pieza en la grilla: su punto (x, z), su giro y la clave
@@ -83,10 +82,12 @@ abstract final class GridSnap {
         );
       case Snap.edge:
         final (i, j, o) = nearestEdge(x, z);
+        // R la da vuelta (§15): media vuelta más, el mismo lugar.
+        final flip = quarter(yaw) >= 2 ? math.pi : 0.0;
         return (
           x: o == 0 ? (i + 0.5) * c : i * c,
           z: o == 0 ? j * c : (j + 0.5) * c,
-          yaw: o == 0 ? 0 : math.pi / 2,
+          yaw: (o == 0 ? 0 : math.pi / 2) + flip,
           slot: 'e:$i:$j:$o',
         );
       case Snap.vertex:
@@ -130,6 +131,5 @@ abstract final class GridSnap {
   }
 
   /// Cuartos de vuelta (0..3) de [yaw].
-  static int quarter(double yaw) =>
-      ((yaw / (math.pi / 2)).round() % 4 + 4) % 4;
+  static int quarter(double yaw) => ((yaw / (math.pi / 2)).round() % 4 + 4) % 4;
 }

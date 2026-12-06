@@ -92,6 +92,7 @@ la escenografía, con su luz Ghibli, acuarela y fundido), una
 | Puerta | borde (se pasa) | madera 3, cuerda 1 |
 | Techo de paja | celda, gira de a 90° (dos enfrentados = techo a dos aguas) | fibra 3, palo 2 |
 | Cerca | borde | palo 3, fibra 1 |
+| Hastial de madera (§15) | borde | madera 2, palo 2 |
 | Establo | 4×4 celdas (1,6 u: caben las criaturas, que miden hasta 1,4 u) | madera 12, fibra 8, cuerda 3 |
 | Nido incubador | libre | hoja 6, fibra 4, palo 2 |
 | Mesa de trabajo | libre | madera 6, piedra 2, cuerda 2 |
@@ -374,3 +375,53 @@ crecimiento. Los precios y la XP de Ecos no se usan.
 - Equipo: un amuleto a la vez y efectos.
 - Guardado: el estado de ida y vuelta por JSON.
 - Mallas: cada pieza tiene triángulos y entra en su celda.
+
+## 15. Pulido para quien empieza (2026-12-06)
+
+Pedido del dueño: «falta el tema de construcción». Se revisó la fase 9
+como un jugador nuevo, con cuatro preguntas: ¿se entiende cómo fundar?
+¿las piezas encajan solas con un fantasma claro? ¿hay piezas suficientes
+y se ven bien? ¿sale una casita bonita en 5 minutos? Estos cambios mandan
+sobre lo de arriba.
+
+- **Fundar se entiende**: a pie, junto a una fogata (< 3 u) y fuera de
+  toda base, el aviso de abajo dice «B  Fundar una base aquí». Antes había
+  que adivinar la B. Al entrar, el aviso ya decía «Clic  Fundar una base
+  aquí».
+- **Encaje y fantasma**: ya encajaban solas (celda, borde, esquina) con
+  el fantasma verde o rojo claro y el motivo en el aviso. Nuevo: **R da
+  vuelta las piezas de borde** (giro de 180°). La puerta abre hacia el
+  otro lado, la ventana pone los postigos afuera y el hastial cae hacia el
+  otro lado. El lugar que ocupan es el mismo, así que nada cambia en lo
+  guardado. Las piezas viejas (giro 0° o 90°) quedan igual.
+- **Pieza nueva: Hastial de madera** (borde; madera 2, palo 2). Es la
+  pared del costado bajo el techo: tablas hasta el alto de pared y un
+  triángulo de tablas que sube 0,22 u siguiendo el faldón de paja, más
+  una viga. Cierra los extremos del techo a dos aguas, que antes quedaban
+  abiertos. Con R se elige hacia qué lado sube. Choca como una pared.
+  Son 16 tipos de pieza: 16 + 2 de plantas = 18 mallas, el mismo tope de
+  §11.
+- **Se ven del mundo, nada de cubos planos**. Las mallas siguen siendo
+  facetadas, con las marcas de `scenery.fmat`, y cada cara cae plana:
+  - postes: troncos de 6 caras, un poco más finos arriba;
+  - tablas: cada una apenas torcida, de ancho y tono distintos, con las
+    juntas del suelo salteadas;
+  - pared y suelo de piedra: piedras irregulares (cajas con las esquinas
+    movidas hacia adentro, por semilla fija) sobre un fondo de mortero
+    hundido;
+  - techo de paja: un fleco de mechones colgando en el alero;
+  - cerca: postes de tronco con punta.
+
+  Cada pieza queda en 60–360 triángulos (medido), instanciada: el costo
+  de GPU no cambia de forma visible. Tests (`piece_meshes_test.dart`):
+  - cada malla de borde o celda entra en su celda (más 0,1 u de alero, y
+    0,15 u hacia adentro para la hoja entreabierta de la puerta);
+  - las normales miden 1;
+  - el hastial queda bajo la cara de arriba del faldón que cierra;
+  - R da vuelta una pieza de borde sin cambiar su lugar.
+- **Una casita en 5 minutos**: una de 2 × 2 celdas lleva 4 suelos y
+  4 techos (dos filas enfrentadas, caballete al medio). En los lados
+  largos van 2 paredes, 1 ventana y 1 puerta; en los extremos,
+  4 hastiales (dos por lado, uno dado vuelta). Son 16 clics y cuesta
+  madera 25, palo 20, fibra 12 y cuerda 1. Se junta en unos minutos, con
+  el hacha y recogiendo palos y fibra.

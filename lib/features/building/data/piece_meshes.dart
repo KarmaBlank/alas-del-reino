@@ -63,6 +63,8 @@ abstract final class PieceMeshes {
         _lantern(b);
       case Pieces.altar:
         _altar(b);
+      case Pieces.hastial:
+        _gable(b);
     }
     return b.build();
   }
@@ -72,111 +74,277 @@ abstract final class PieceMeshes {
   static void _floor(MeshBuilder b, {required bool stone}) {
     const half = _c / 2, top = 0.03;
     if (stone) {
-      box(b, Vector3(-half, -skirt, -half), Vector3(half, 0.0, half),
-          _stone * 0.85, SurfaceMark.stone);
-      for (var i = 0; i < 2; i++) {
-        for (var j = 0; j < 2; j++) {
-          final x0 = -half + i * half + 0.006, z0 = -half + j * half + 0.006;
-          final t = top - 0.008 * ((i + 2 * j) % 3);
-          box(b, Vector3(x0, 0, z0), Vector3(x0 + half - 0.012, t, z0 + half - 0.012),
-              _stone * (0.95 + 0.05 * ((i + j) % 2)), SurfaceMark.stone);
-        }
+      // Mortero hundido y losas irregulares encima (§15).
+      box(
+        b,
+        Vector3(-half, -skirt, -half),
+        Vector3(half, top - 0.012, half),
+        _stone * 0.62,
+        SurfaceMark.stone,
+      );
+      const cuts = [
+        [-0.2, -0.2, -0.04, 0.02],
+        [-0.04, -0.2, 0.2, -0.06],
+        [-0.2, 0.02, -0.06, 0.2],
+        [-0.06, -0.06, 0.08, 0.2],
+        [0.08, -0.06, 0.2, 0.2],
+      ];
+      for (var k = 0; k < cuts.length; k++) {
+        final q = cuts[k];
+        _rough(
+          b,
+          Vector3(q[0] + 0.006, 0, q[1] + 0.006),
+          Vector3(q[2] - 0.006, top - 0.004 * (k % 3), q[3] - 0.006),
+          _stone * (0.9 + 0.06 * (k % 3)),
+          SurfaceMark.stone,
+          31 + k,
+          jitter: 0.22,
+          keepBottom: true,
+        );
       }
       return;
     }
-    // Tablas a lo largo de x, con una viga debajo que llega al suelo.
-    box(b, Vector3(-half, -skirt, -half + 0.02), Vector3(half, 0, -half + 0.06),
-        _woodDark, SurfaceMark.bark);
-    box(b, Vector3(-half, -skirt, half - 0.06), Vector3(half, 0, half - 0.02),
-        _woodDark, SurfaceMark.bark);
-    const n = 4;
+    // Vigas debajo y tablas a lo largo de x con las juntas salteadas.
+    box(
+      b,
+      Vector3(-half, -skirt, -half + 0.02),
+      Vector3(half, 0, -half + 0.06),
+      _woodDark,
+      SurfaceMark.bark,
+    );
+    box(
+      b,
+      Vector3(-half, -skirt, half - 0.06),
+      Vector3(half, 0, half - 0.02),
+      _woodDark,
+      SurfaceMark.bark,
+    );
+    const n = 5;
     for (var k = 0; k < n; k++) {
-      final z0 = -half + k * _c / n + 0.003;
-      final tint = k.isEven ? _wood : _woodLight;
-      box(b, Vector3(-half, 0, z0), Vector3(half, top - 0.004 * (k % 2), z0 + _c / n - 0.006),
-          tint, SurfaceMark.bark);
+      final z0 = -half + k * _c / n + 0.003, z1 = z0 + _c / n - 0.006;
+      final cut = -0.12 + 0.24 * _hash(k, 7);
+      final t = top - 0.004 * (k % 2);
+      for (final (x0, x1, seg) in [
+        (-half, cut - 0.003, 0),
+        (cut + 0.003, half, 1),
+      ]) {
+        _rough(
+          b,
+          Vector3(x0, 0, z0),
+          Vector3(x1, t, z1),
+          _plankTint(k * 2 + seg),
+          SurfaceMark.bark,
+          k * 2 + seg,
+          jitter: 0.08,
+          keepBottom: true,
+        );
+      }
     }
   }
 
-  static void _post(MeshBuilder b, double x, double z, double top,
-      {double w = 0.028, Vector3? color}) {
-    box(b, Vector3(x - w, -skirt, z - w), Vector3(x + w, top, z + w),
-        color ?? _woodDark, SurfaceMark.bark);
+  /// Un poste de tronco: prisma de 6 caras, más fino arriba (§15).
+  static void _post(
+    MeshBuilder b,
+    double x,
+    double z,
+    double top, {
+    double w = 0.028,
+    Vector3? color,
+    bool pointed = false,
+  }) {
+    final col = color ?? _woodDark;
+    final b2 = MeshBuilder();
+    _cylinder(b2, w * 1.1, w * 0.92, -skirt, top, 6, col, SurfaceMark.bark);
+    if (pointed) {
+      for (var k = 0; k < 6; k++) {
+        final a0 = k * math.pi / 3, a1 = (k + 1) * math.pi / 3;
+        final p0 = Vector3(
+          math.cos(a0) * w * 0.92,
+          top,
+          math.sin(a0) * w * 0.92,
+        );
+        final p1 = Vector3(
+          math.cos(a1) * w * 0.92,
+          top,
+          math.sin(a1) * w * 0.92,
+        );
+        _triOut(
+          b2,
+          p0,
+          p1,
+          Vector3(0, top + w * 1.6, 0),
+          Vector3(0, top, 0),
+          col * 1.08,
+          SurfaceMark.bark,
+        );
+      }
+    }
+    _appendTransformed(b, b2.build(), Matrix4.translationValues(x, 0, z));
   }
 
-  static void _planks(MeshBuilder b, double x0, double x1, double y0, double y1,
-      {double t = 0.022}) {
+  /// Tablas horizontales de [y0] a [y1]: cada una apenas torcida, de
+  /// tono distinto (§15).
+  static void _planks(
+    MeshBuilder b,
+    double x0,
+    double x1,
+    double y0,
+    double y1, {
+    double t = 0.022,
+    int seed = 0,
+  }) {
     const rows = 5;
     final dy = (y1 - y0) / rows;
     for (var k = 0; k < rows; k++) {
-      final ya = y0 + k * dy, yb = ya + dy - 0.004;
+      final ya = y0 + k * dy, yb = ya + dy - 0.005;
       final off = (k.isEven ? 0.003 : -0.003);
-      box(b, Vector3(x0, ya, -t + off), Vector3(x1, yb, t + off),
-          k.isEven ? _wood : _woodLight, SurfaceMark.bark);
+      _rough(
+        b,
+        Vector3(x0, ya, -t + off),
+        Vector3(x1, yb, t + off),
+        _plankTint(k + seed * 5),
+        SurfaceMark.bark,
+        k + seed * 5,
+        jitter: 0.1,
+      );
     }
+  }
+
+  /// Tono de la tabla [k]: entre madera clara y oscura, sin repetirse.
+  static Vector3 _plankTint(int k) {
+    final h = _hash(k, 3);
+    return _wood * (1 - h) * 0.9 + _woodLight * h * 0.9 + _woodDark * 0.1;
   }
 
   static void _wall(MeshBuilder b) {
     const half = _c / 2;
-    box(b, Vector3(-half, -skirt, -0.03), Vector3(half, 0.02, 0.03), _woodDark,
-        SurfaceMark.bark);
+    box(
+      b,
+      Vector3(-half, -skirt, -0.03),
+      Vector3(half, 0.02, 0.03),
+      _woodDark,
+      SurfaceMark.bark,
+    );
     _planks(b, -half + 0.02, half - 0.02, 0.02, _h - 0.03);
     _post(b, -half, 0, _h);
     _post(b, half, 0, _h);
-    box(b, Vector3(-half - 0.01, _h - 0.035, -0.032),
-        Vector3(half + 0.01, _h, 0.032), _woodDark, SurfaceMark.bark);
+    box(
+      b,
+      Vector3(-half - 0.01, _h - 0.035, -0.032),
+      Vector3(half + 0.01, _h, 0.032),
+      _woodDark,
+      SurfaceMark.bark,
+    );
   }
 
   static void _stoneWall(MeshBuilder b) {
     const half = _c / 2, rows = 5, t = 0.034;
-    box(b, Vector3(-half, -skirt, -t), Vector3(half, 0, t), _stone * 0.8,
-        SurfaceMark.stone);
+    // Mortero hundido y piedras irregulares por hileras (§15).
+    box(
+      b,
+      Vector3(-half, -skirt, -t + 0.006),
+      Vector3(half, _h - 0.01, t - 0.006),
+      _stone * 0.58,
+      SurfaceMark.stone,
+    );
     final dy = _h / rows;
     for (var k = 0; k < rows; k++) {
       final ya = k * dy, yb = ya + dy - 0.006;
-      final split = k.isEven ? -0.05 : 0.07;
-      final shade = 0.9 + 0.1 * (k % 3) / 2;
-      box(b, Vector3(-half, ya, -t), Vector3(split - 0.004, yb, t),
-          _stone * shade, SurfaceMark.stone);
-      box(b, Vector3(split + 0.004, ya, -t + 0.004), Vector3(half, yb, t - 0.002),
-          _stone * (1.9 - shade), SurfaceMark.stone);
+      // 3 o 4 piedras por hilera, de largos distintos y juntas salteadas.
+      final n = 3 + (k % 2);
+      final cuts = <double>[-half];
+      for (var i = 1; i < n; i++) {
+        cuts.add(-half + _c * (i + (_hash(k * 7 + i, 5) - 0.5) * 0.5) / n);
+      }
+      cuts.add(half);
+      for (var i = 0; i < n; i++) {
+        final sh = 0.86 + 0.16 * _hash(k * 11 + i, 9);
+        _rough(
+          b,
+          Vector3(cuts[i] + 0.004, ya, -t),
+          Vector3(cuts[i + 1] - 0.004, yb, t),
+          _stone * sh,
+          SurfaceMark.stone,
+          k * 13 + i,
+          jitter: 0.2,
+        );
+      }
     }
   }
 
   static void _window(MeshBuilder b) {
     const half = _c / 2, lo = 0.16, hi = 0.33, side = 0.09;
-    box(b, Vector3(-half, -skirt, -0.03), Vector3(half, 0.02, 0.03), _woodDark,
-        SurfaceMark.bark);
-    _planks(b, -half + 0.02, half - 0.02, 0.02, lo);
-    _planks(b, -half + 0.02, half - 0.02, hi, _h - 0.03);
-    _planks(b, -half + 0.02, -side, lo, hi);
-    _planks(b, side, half - 0.02, lo, hi);
+    box(
+      b,
+      Vector3(-half, -skirt, -0.03),
+      Vector3(half, 0.02, 0.03),
+      _woodDark,
+      SurfaceMark.bark,
+    );
+    _planks(b, -half + 0.02, half - 0.02, 0.02, lo, seed: 1);
+    _planks(b, -half + 0.02, half - 0.02, hi, _h - 0.03, seed: 2);
+    _planks(b, -half + 0.02, -side, lo, hi, seed: 3);
+    _planks(b, side, half - 0.02, lo, hi, seed: 4);
     // Marco y cruz del vidrio (abierto: se ve adentro).
-    box(b, Vector3(-side, lo - 0.012, -0.034), Vector3(side, lo, 0.034),
-        _woodLight, SurfaceMark.bark);
-    box(b, Vector3(-0.006, lo, -0.008), Vector3(0.006, hi, 0.008), _woodDark,
-        SurfaceMark.bark);
-    box(b, Vector3(-side, (lo + hi) / 2 - 0.006, -0.008),
-        Vector3(side, (lo + hi) / 2 + 0.006, 0.008), _woodDark,
-        SurfaceMark.bark);
+    box(
+      b,
+      Vector3(-side, lo - 0.012, -0.034),
+      Vector3(side, lo, 0.034),
+      _woodLight,
+      SurfaceMark.bark,
+    );
+    box(
+      b,
+      Vector3(-0.006, lo, -0.008),
+      Vector3(0.006, hi, 0.008),
+      _woodDark,
+      SurfaceMark.bark,
+    );
+    box(
+      b,
+      Vector3(-side, (lo + hi) / 2 - 0.006, -0.008),
+      Vector3(side, (lo + hi) / 2 + 0.006, 0.008),
+      _woodDark,
+      SurfaceMark.bark,
+    );
     // Postigos abiertos a los lados.
     for (final s in [-1.0, 1.0]) {
       final x0 = s * (side + 0.002), x1 = s * (side + 0.07);
-      box(b, Vector3(math.min(x0, x1), lo, 0.03), Vector3(math.max(x0, x1), hi, 0.042),
-          _shutter, SurfaceMark.plain);
+      box(
+        b,
+        Vector3(math.min(x0, x1), lo, 0.03),
+        Vector3(math.max(x0, x1), hi, 0.042),
+        _shutter,
+        SurfaceMark.plain,
+      );
     }
     _post(b, -half, 0, _h);
     _post(b, half, 0, _h);
-    box(b, Vector3(-half - 0.01, _h - 0.035, -0.032),
-        Vector3(half + 0.01, _h, 0.032), _woodDark, SurfaceMark.bark);
+    box(
+      b,
+      Vector3(-half - 0.01, _h - 0.035, -0.032),
+      Vector3(half + 0.01, _h, 0.032),
+      _woodDark,
+      SurfaceMark.bark,
+    );
   }
 
   static void _door(MeshBuilder b) {
     const half = _c / 2, open = 0.11, top = 0.32;
-    box(b, Vector3(-half, -skirt, -0.03), Vector3(-open, 0.02, 0.03), _woodDark,
-        SurfaceMark.bark);
-    box(b, Vector3(open, -skirt, -0.03), Vector3(half, 0.02, 0.03), _woodDark,
-        SurfaceMark.bark);
+    box(
+      b,
+      Vector3(-half, -skirt, -0.03),
+      Vector3(-open, 0.02, 0.03),
+      _woodDark,
+      SurfaceMark.bark,
+    );
+    box(
+      b,
+      Vector3(open, -skirt, -0.03),
+      Vector3(half, 0.02, 0.03),
+      _woodDark,
+      SurfaceMark.bark,
+    );
     _planks(b, -half + 0.02, -open, 0.02, _h - 0.03);
     _planks(b, open, half - 0.02, 0.02, _h - 0.03);
     _planks(b, -open, open, top, _h - 0.03);
@@ -184,16 +352,34 @@ abstract final class PieceMeshes {
     _post(b, open, 0, top, w: 0.016, color: _woodLight);
     _post(b, -half, 0, _h);
     _post(b, half, 0, _h);
-    box(b, Vector3(-half - 0.01, _h - 0.035, -0.032),
-        Vector3(half + 0.01, _h, 0.032), _woodDark, SurfaceMark.bark);
+    box(
+      b,
+      Vector3(-half - 0.01, _h - 0.035, -0.032),
+      Vector3(half + 0.01, _h, 0.032),
+      _woodDark,
+      SurfaceMark.bark,
+    );
     // La hoja de la puerta, entreabierta hacia adentro (−z).
     final panel = MeshBuilder();
-    box(panel, Vector3(0, 0.005, -0.009), Vector3(2 * open - 0.01, top - 0.006, 0.009),
-        _cloth * 0.55 + _wood * 0.5, SurfaceMark.plain);
-    box(panel, Vector3(2 * open - 0.04, 0.15, 0.009), Vector3(2 * open - 0.028, 0.17, 0.018),
-        _iron, SurfaceMark.plain);
-    _appendTransformed(b, panel.build(),
-        Matrix4.translationValues(-open, 0, 0)..rotateY(0.7));
+    box(
+      panel,
+      Vector3(0, 0.005, -0.009),
+      Vector3(2 * open - 0.01, top - 0.006, 0.009),
+      _cloth * 0.55 + _wood * 0.5,
+      SurfaceMark.plain,
+    );
+    box(
+      panel,
+      Vector3(2 * open - 0.04, 0.15, 0.009),
+      Vector3(2 * open - 0.028, 0.17, 0.018),
+      _iron,
+      SurfaceMark.plain,
+    );
+    _appendTransformed(
+      b,
+      panel.build(),
+      Matrix4.translationValues(-open, 0, 0)..rotateY(0.7),
+    );
   }
 
   static void _roof(MeshBuilder b) {
@@ -213,26 +399,121 @@ abstract final class PieceMeshes {
       final za = z0 + (z1 - z0) * l / layers - 0.02,
           zb = z0 + (z1 - z0) * (l + 1) / layers;
       final col = l.isEven ? _straw : _straw * 0.93 + _strawDark * 0.07;
-      _slab(b, [
-        p(-half - 0.02, za, 0.012 * (layers - l)),
-        p(half + 0.02, za, 0.012 * (layers - l)),
-        p(half + 0.02, zb, 0),
-        p(-half - 0.02, zb, 0),
-      ], t, col);
+      _slab(
+        b,
+        [
+          p(-half - 0.02, za, 0.012 * (layers - l)),
+          p(half + 0.02, za, 0.012 * (layers - l)),
+          p(half + 0.02, zb, 0),
+          p(-half - 0.02, zb, 0),
+        ],
+        t,
+        col,
+      );
     }
     // Viga del caballete.
-    box(b, Vector3(-half - 0.02, highY - 0.01, half - 0.025),
-        Vector3(half + 0.02, highY + 0.035, half + 0.005), _woodDark,
-        SurfaceMark.bark);
+    box(
+      b,
+      Vector3(-half - 0.02, highY - 0.01, half - 0.025),
+      Vector3(half + 0.02, highY + 0.035, half + 0.005),
+      _woodDark,
+      SurfaceMark.bark,
+    );
+    // Fleco de mechones colgando del alero, de largos distintos (§15).
+    const tufts = 9;
+    final eave = p(0, z0, 0.012 * layers);
+    for (var k = 0; k < tufts; k++) {
+      final xa = -half - 0.02 + (_c + 0.04) * k / tufts;
+      final xb = xa + (_c + 0.04) / tufts;
+      final drop = 0.035 + 0.03 * _hash(k, 21);
+      final a = Vector3(xa, eave.y, z0), c = Vector3(xb, eave.y, z0);
+      final tip = Vector3(
+        (xa + xb) / 2 + 0.006 * (_hash(k, 4) - 0.5),
+        eave.y - drop,
+        z0 - 0.012,
+      );
+      final back = Vector3((xa + xb) / 2, eave.y - 0.01, z0 + 0.03);
+      final col = _straw * (0.9 + 0.12 * _hash(k, 8));
+      _triOut(b, a, c, tip, back, col, SurfaceMark.bark);
+      _triOut(b, a, tip, back, c, col * 0.85, SurfaceMark.bark);
+      _triOut(b, c, back, tip, a, col * 0.85, SurfaceMark.bark);
+    }
+  }
+
+  /// Hastial: la pared del costado bajo el techo (§15). Tablas hasta el
+  /// alto de pared y un triángulo que sube de −x a +x siguiendo el faldón
+  /// de paja (que sube de −z a +z en su celda).
+  static void _gable(MeshBuilder b) {
+    const half = _c / 2, rise = 0.22, t = 0.02;
+    _wall(b);
+    // Tablas del triángulo: cada una un trapecio, más corta cuanto más
+    // arriba.
+    const rows = 4;
+    double topAt(double x) => _h + rise * (x + half) / _c;
+    for (var k = 0; k < rows; k++) {
+      final ya = _h + rise * k / rows, yb = _h + rise * (k + 1) / rows - 0.004;
+      final xa = -half + _c * k / rows + 0.01; // donde la tabla toca el faldón
+      final xb = -half + _c * (k + 1) / rows;
+      final col = _plankTint(40 + k);
+      final f = [
+        Vector3(xa, ya, -t),
+        Vector3(half - 0.02, ya, -t),
+        Vector3(half - 0.02, yb, -t),
+        Vector3(math.min(xb, half - 0.03), math.min(yb, topAt(xb)), -t),
+      ];
+      final bk = [for (final v in f) Vector3(v.x, v.y, t)];
+      final center = Vector3((xa + half) / 2, (ya + yb) / 2, 0);
+      _quadOut(b, f, center, col, SurfaceMark.bark);
+      _quadOut(b, bk, center, col, SurfaceMark.bark);
+      for (var i = 0; i < 4; i++) {
+        final j = (i + 1) % 4;
+        _quadOut(
+          b,
+          [f[i], f[j], bk[j], bk[i]],
+          center,
+          col * 0.85,
+          SurfaceMark.bark,
+        );
+      }
+    }
+    // Viga inclinada bajo el faldón y poste del lado alto.
+    final lo = Vector3(-half - 0.01, _h, 0),
+        hi = Vector3(half + 0.01, _h + rise, 0);
+    final up = Vector3(-rise, _c, 0)..normalize();
+    const w = 0.022;
+    final side = Vector3(0, 0, 0.026);
+    final beam = [lo - side, hi - side, hi + side, lo + side];
+    final top = [for (final v in beam) v + up * w];
+    final mid = (lo + hi) * 0.5 + up * (w / 2);
+    _quadOut(b, top, mid, _woodDark * 1.05, SurfaceMark.bark);
+    _quadOut(b, beam, mid, _woodDark * 0.8, SurfaceMark.bark);
+    for (var i = 0; i < 4; i++) {
+      final j = (i + 1) % 4;
+      _quadOut(
+        b,
+        [beam[i], beam[j], top[j], top[i]],
+        mid,
+        _woodDark,
+        SurfaceMark.bark,
+      );
+    }
+    _post(b, half, 0, _h + rise);
   }
 
   static void _fence(MeshBuilder b) {
     const half = _c / 2;
-    _post(b, -half + 0.02, 0, 0.2, w: 0.018);
-    _post(b, half - 0.02, 0, 0.2, w: 0.018);
-    for (final y in [0.08, 0.16]) {
-      box(b, Vector3(-half, y - 0.012, -0.01), Vector3(half, y + 0.012, 0.01),
-          _wood, SurfaceMark.bark);
+    _post(b, -half + 0.02, 0, 0.2, w: 0.018, pointed: true);
+    _post(b, half - 0.02, 0, 0.2, w: 0.018, pointed: true);
+    for (final (k, y) in [(0, 0.08), (1, 0.16)]) {
+      _rough(
+        b,
+        Vector3(-half, y - 0.012, -0.01),
+        Vector3(half, y + 0.012, 0.01),
+        _plankTint(60 + k),
+        SurfaceMark.bark,
+        60 + k,
+        jitter: 0.25,
+      );
     }
   }
 
@@ -247,77 +528,165 @@ abstract final class PieceMeshes {
     // Paredes bajas atrás y a los lados; el frente (+z) abierto.
     final back = MeshBuilder();
     _planks(back, -s + 0.03, s - 0.03, 0.0, 0.3, t: 0.018);
-    _appendTransformed(b, back.build(), Matrix4.translationValues(0, 0, -s + 0.03));
+    _appendTransformed(
+      b,
+      back.build(),
+      Matrix4.translationValues(0, 0, -s + 0.03),
+    );
     for (final x in [-s + 0.03, s - 0.03]) {
-      _appendTransformed(b, back.build(),
-          Matrix4.translationValues(x, 0, 0)..rotateY(math.pi / 2));
+      _appendTransformed(
+        b,
+        back.build(),
+        Matrix4.translationValues(x, 0, 0)..rotateY(math.pi / 2),
+      );
     }
     // Techo a dos aguas de paja, con el caballete a lo largo de x.
     const over = 0.1, rise = 0.32;
     for (final side in [-1.0, 1.0]) {
       final zEdge = side * (s + over), zTop = 0.0;
-      _slab(b, [
-        Vector3(-s - 0.05, h - 0.03, zEdge),
-        Vector3(s + 0.05, h - 0.03, zEdge),
-        Vector3(s + 0.05, h + rise, zTop),
-        Vector3(-s - 0.05, h + rise, zTop),
-      ], 0.05, side < 0 ? _straw : _straw * 0.95);
+      _slab(
+        b,
+        [
+          Vector3(-s - 0.05, h - 0.03, zEdge),
+          Vector3(s + 0.05, h - 0.03, zEdge),
+          Vector3(s + 0.05, h + rise, zTop),
+          Vector3(-s - 0.05, h + rise, zTop),
+        ],
+        0.05,
+        side < 0 ? _straw : _straw * 0.95,
+      );
     }
-    box(b, Vector3(-s - 0.05, h + rise - 0.02, -0.02),
-        Vector3(s + 0.05, h + rise + 0.03, 0.02), _woodDark, SurfaceMark.bark);
+    box(
+      b,
+      Vector3(-s - 0.05, h + rise - 0.02, -0.02),
+      Vector3(s + 0.05, h + rise + 0.03, 0.02),
+      _woodDark,
+      SurfaceMark.bark,
+    );
     // Heno y un comedero.
-    box(b, Vector3(-s + 0.06, 0, -s + 0.06), Vector3(s - 0.06, 0.035, s - 0.2),
-        _straw * 1.05, SurfaceMark.bark);
-    box(b, Vector3(-0.3, 0.0, s - 0.24), Vector3(0.3, 0.1, s - 0.1),
-        _woodLight, SurfaceMark.bark);
+    box(
+      b,
+      Vector3(-s + 0.06, 0, -s + 0.06),
+      Vector3(s - 0.06, 0.035, s - 0.2),
+      _straw * 1.05,
+      SurfaceMark.bark,
+    );
+    box(
+      b,
+      Vector3(-0.3, 0.0, s - 0.24),
+      Vector3(0.3, 0.1, s - 0.1),
+      _woodLight,
+      SurfaceMark.bark,
+    );
   }
 
   static void _nest(MeshBuilder b) {
     const n = 10;
     for (var k = 0; k < n; k++) {
       final a = k * 2 * math.pi / n;
-      final m = Matrix4.translationValues(math.cos(a) * 0.075, 0.025, math.sin(a) * 0.075)
-        ..rotateY(-a)
-        ..rotateX(0.35);
+      final m =
+          Matrix4.translationValues(
+              math.cos(a) * 0.075,
+              0.025,
+              math.sin(a) * 0.075,
+            )
+            ..rotateY(-a)
+            ..rotateX(0.35);
       final stick = MeshBuilder();
-      box(stick, Vector3(-0.012, -0.02, -0.035), Vector3(0.012, 0.02, 0.035),
-          k.isEven ? _strawDark : _wood, SurfaceMark.bark);
+      box(
+        stick,
+        Vector3(-0.012, -0.02, -0.035),
+        Vector3(0.012, 0.02, 0.035),
+        k.isEven ? _strawDark : _wood,
+        SurfaceMark.bark,
+      );
       _appendTransformed(b, stick.build(), m);
     }
-    box(b, Vector3(-0.06, 0, -0.06), Vector3(0.06, 0.03, 0.06), _straw,
-        SurfaceMark.bark);
+    box(
+      b,
+      Vector3(-0.06, 0, -0.06),
+      Vector3(0.06, 0.03, 0.06),
+      _straw,
+      SurfaceMark.bark,
+    );
   }
 
   static void _workbench(MeshBuilder b) {
     const hx = 0.13, hz = 0.08, top = 0.14;
-    box(b, Vector3(-hx, top - 0.025, -hz), Vector3(hx, top, hz), _woodLight,
-        SurfaceMark.bark);
+    box(
+      b,
+      Vector3(-hx, top - 0.025, -hz),
+      Vector3(hx, top, hz),
+      _woodLight,
+      SurfaceMark.bark,
+    );
     for (final x in [-hx + 0.02, hx - 0.02]) {
       for (final z in [-hz + 0.02, hz - 0.02]) {
-        box(b, Vector3(x - 0.012, -0.05, z - 0.012), Vector3(x + 0.012, top - 0.025, z + 0.012),
-            _woodDark, SurfaceMark.bark);
+        box(
+          b,
+          Vector3(x - 0.012, -0.05, z - 0.012),
+          Vector3(x + 0.012, top - 0.025, z + 0.012),
+          _woodDark,
+          SurfaceMark.bark,
+        );
       }
     }
-    box(b, Vector3(-hx + 0.02, 0.04, -hz + 0.02), Vector3(hx - 0.02, 0.05, hz - 0.02),
-        _wood, SurfaceMark.bark);
+    box(
+      b,
+      Vector3(-hx + 0.02, 0.04, -hz + 0.02),
+      Vector3(hx - 0.02, 0.05, hz - 0.02),
+      _wood,
+      SurfaceMark.bark,
+    );
     // Herramientas: un mazo y una sierra.
-    box(b, Vector3(0.03, top, -0.03), Vector3(0.09, top + 0.025, 0.0), _iron,
-        SurfaceMark.plain);
-    box(b, Vector3(-0.1, top, 0.01), Vector3(-0.02, top + 0.006, 0.05), _iron * 1.6,
-        SurfaceMark.plain);
+    box(
+      b,
+      Vector3(0.03, top, -0.03),
+      Vector3(0.09, top + 0.025, 0.0),
+      _iron,
+      SurfaceMark.plain,
+    );
+    box(
+      b,
+      Vector3(-0.1, top, 0.01),
+      Vector3(-0.02, top + 0.006, 0.05),
+      _iron * 1.6,
+      SurfaceMark.plain,
+    );
   }
 
   static void _chest(MeshBuilder b) {
     const hx = 0.09, hz = 0.06, h = 0.08;
-    box(b, Vector3(-hx, -0.02, -hz), Vector3(hx, h, hz), _wood, SurfaceMark.bark);
-    box(b, Vector3(-hx - 0.004, h, -hz - 0.004), Vector3(hx + 0.004, h + 0.035, hz + 0.004),
-        _woodLight, SurfaceMark.bark);
+    box(
+      b,
+      Vector3(-hx, -0.02, -hz),
+      Vector3(hx, h, hz),
+      _wood,
+      SurfaceMark.bark,
+    );
+    box(
+      b,
+      Vector3(-hx - 0.004, h, -hz - 0.004),
+      Vector3(hx + 0.004, h + 0.035, hz + 0.004),
+      _woodLight,
+      SurfaceMark.bark,
+    );
     for (final x in [-hx + 0.03, hx - 0.03]) {
-      box(b, Vector3(x - 0.008, -0.02, -hz - 0.006), Vector3(x + 0.008, h + 0.04, hz + 0.006),
-          _iron, SurfaceMark.plain);
+      box(
+        b,
+        Vector3(x - 0.008, -0.02, -hz - 0.006),
+        Vector3(x + 0.008, h + 0.04, hz + 0.006),
+        _iron,
+        SurfaceMark.plain,
+      );
     }
-    box(b, Vector3(-0.012, h - 0.02, hz + 0.004), Vector3(0.012, h + 0.01, hz + 0.01),
-        _glow * 0.8, SurfaceMark.plain);
+    box(
+      b,
+      Vector3(-0.012, h - 0.02, hz + 0.004),
+      Vector3(0.012, h + 0.01, hz + 0.01),
+      _glow * 0.8,
+      SurfaceMark.plain,
+    );
   }
 
   static void _pot(MeshBuilder b) {
@@ -328,30 +697,75 @@ abstract final class PieceMeshes {
 
   static void _lantern(MeshBuilder b) {
     _post(b, 0, 0, 0.3, w: 0.014);
-    box(b, Vector3(-0.004, 0.27, -0.01), Vector3(0.07, 0.285, 0.01), _woodDark,
-        SurfaceMark.bark);
-    box(b, Vector3(0.04, 0.19, -0.024), Vector3(0.088, 0.25, 0.024), _glow,
-        SurfaceMark.plain);
-    box(b, Vector3(0.036, 0.25, -0.028), Vector3(0.092, 0.262, 0.028), _iron,
-        SurfaceMark.plain);
-    box(b, Vector3(0.036, 0.18, -0.028), Vector3(0.092, 0.19, 0.028), _iron,
-        SurfaceMark.plain);
+    box(
+      b,
+      Vector3(-0.004, 0.27, -0.01),
+      Vector3(0.07, 0.285, 0.01),
+      _woodDark,
+      SurfaceMark.bark,
+    );
+    box(
+      b,
+      Vector3(0.04, 0.19, -0.024),
+      Vector3(0.088, 0.25, 0.024),
+      _glow,
+      SurfaceMark.plain,
+    );
+    box(
+      b,
+      Vector3(0.036, 0.25, -0.028),
+      Vector3(0.092, 0.262, 0.028),
+      _iron,
+      SurfaceMark.plain,
+    );
+    box(
+      b,
+      Vector3(0.036, 0.18, -0.028),
+      Vector3(0.092, 0.19, 0.028),
+      _iron,
+      SurfaceMark.plain,
+    );
   }
 
   static void _altar(MeshBuilder b) {
-    box(b, Vector3(-0.14, -0.05, -0.1), Vector3(0.14, 0.04, 0.1), _stone * 0.85,
-        SurfaceMark.stone);
-    box(b, Vector3(-0.1, 0.04, -0.07), Vector3(0.1, 0.09, 0.07), _stone,
-        SurfaceMark.stone);
+    box(
+      b,
+      Vector3(-0.14, -0.05, -0.1),
+      Vector3(0.14, 0.04, 0.1),
+      _stone * 0.85,
+      SurfaceMark.stone,
+    );
+    box(
+      b,
+      Vector3(-0.1, 0.04, -0.07),
+      Vector3(0.1, 0.09, 0.07),
+      _stone,
+      SurfaceMark.stone,
+    );
     for (final x in [-0.08, 0.08]) {
-      box(b, Vector3(x - 0.02, 0.09, -0.02), Vector3(x + 0.02, 0.33, 0.02),
-          _stone * 0.95, SurfaceMark.stone);
+      box(
+        b,
+        Vector3(x - 0.02, 0.09, -0.02),
+        Vector3(x + 0.02, 0.33, 0.02),
+        _stone * 0.95,
+        SurfaceMark.stone,
+      );
     }
-    box(b, Vector3(-0.11, 0.33, -0.025), Vector3(0.11, 0.37, 0.025), _stone,
-        SurfaceMark.stone);
+    box(
+      b,
+      Vector3(-0.11, 0.33, -0.025),
+      Vector3(0.11, 0.37, 0.025),
+      _stone,
+      SurfaceMark.stone,
+    );
     // Banderines de carrera.
-    box(b, Vector3(-0.06, 0.24, -0.004), Vector3(0.06, 0.32, 0.004), _cloth,
-        SurfaceMark.plain);
+    box(
+      b,
+      Vector3(-0.06, 0.24, -0.004),
+      Vector3(0.06, 0.32, 0.004),
+      _cloth,
+      SurfaceMark.plain,
+    );
   }
 
   // ── Plantas (§10) ──────────────────────────────────────────────────
@@ -369,7 +783,10 @@ abstract final class PieceMeshes {
       final dir = Vector3(math.cos(a), 0, math.sin(a));
       final side = Vector3(-dir.z, 0, dir.x);
       final base = Vector3(0, 0.07, 0);
-      final tip = base + dir * (len * math.cos(tilt)) + Vector3(0, len * math.sin(tilt), 0);
+      final tip =
+          base +
+          dir * (len * math.cos(tilt)) +
+          Vector3(0, len * math.sin(tilt), 0);
       final w = side * 0.025;
       final up = (tip - base).cross(side)..normalize();
       final seed = k % leafSeeds;
@@ -381,9 +798,14 @@ abstract final class PieceMeshes {
       ];
       final ids = [
         for (final (p, x, y) in corners)
-          b.vertex(p, up, green * (0.9 + 0.1 * (k % 2)), SurfaceMark.leaves,
-              u: leafUv(x, y, LeafShape.frond, seed).$1,
-              v: leafUv(x, y, LeafShape.frond, seed).$2),
+          b.vertex(
+            p,
+            up,
+            green * (0.9 + 0.1 * (k % 2)),
+            SurfaceMark.leaves,
+            u: leafUv(x, y, LeafShape.frond, seed).$1,
+            v: leafUv(x, y, LeafShape.frond, seed).$2,
+          ),
       ];
       b
         ..triangle(ids[0], ids[1], ids[2])
@@ -403,7 +825,11 @@ abstract final class PieceMeshes {
     final white = Vector3(1, 1, 1);
     for (var k = 0; k < 3; k++) {
       final a = k * 2.1;
-      final c = Vector3(math.cos(a) * 0.022, 0.12 + 0.012 * k, math.sin(a) * 0.022);
+      final c = Vector3(
+        math.cos(a) * 0.022,
+        0.12 + 0.012 * k,
+        math.sin(a) * 0.022,
+      );
       _gem(b, c, 0.016, white);
     }
     return b.build();
@@ -412,12 +838,20 @@ abstract final class PieceMeshes {
   // ── Ayudas ─────────────────────────────────────────────────────────
 
   /// Una caja con sus seis caras planas.
-  static void box(MeshBuilder b, Vector3 lo, Vector3 hi, Vector3 color,
-      double mark) {
+  static void box(
+    MeshBuilder b,
+    Vector3 lo,
+    Vector3 hi,
+    Vector3 color,
+    double mark,
+  ) {
     final p = [
       for (var i = 0; i < 8; i++)
-        Vector3(i & 1 == 0 ? lo.x : hi.x, i & 2 == 0 ? lo.y : hi.y,
-            i & 4 == 0 ? lo.z : hi.z),
+        Vector3(
+          i & 1 == 0 ? lo.x : hi.x,
+          i & 2 == 0 ? lo.y : hi.y,
+          i & 4 == 0 ? lo.z : hi.z,
+        ),
     ];
     // Caras (antihorario visto desde afuera) y su normal.
     const faces = [
@@ -439,6 +873,90 @@ abstract final class PieceMeshes {
     }
   }
 
+  /// Un número fijo en [0, 1) para (k, salt): la misma pieza sale igual
+  /// siempre.
+  static double _hash(int k, int salt) {
+    var h = (k * 374761393 + salt * 668265263) & 0x7fffffff;
+    h = ((h ^ (h >> 13)) * 1274126177) & 0x7fffffff;
+    return (h & 0xffff) / 0x10000;
+  }
+
+  /// Una caja irregular (§15): cada esquina se mete hacia adentro hasta
+  /// [jitter] × su lado (nunca sale de la caja), y cada triángulo lleva su
+  /// propia normal: se ve facetada, como las piedras y los troncos del
+  /// mundo. Con [keepBottom] la base queda plana (apoya en el suelo).
+  static void _rough(
+    MeshBuilder b,
+    Vector3 lo,
+    Vector3 hi,
+    Vector3 color,
+    double mark,
+    int seed, {
+    double jitter = 0.15,
+    bool keepBottom = false,
+  }) {
+    final size = hi - lo;
+    final p = <Vector3>[];
+    for (var i = 0; i < 8; i++) {
+      final sx = i & 1 == 0 ? 1.0 : -1.0;
+      final sy = i & 2 == 0 ? 1.0 : -1.0;
+      final sz = i & 4 == 0 ? 1.0 : -1.0;
+      final base = Vector3(
+        i & 1 == 0 ? lo.x : hi.x,
+        i & 2 == 0 ? lo.y : hi.y,
+        i & 4 == 0 ? lo.z : hi.z,
+      );
+      final m = math.min(size.x, math.min(size.y, size.z));
+      // Hacia adentro en los tres ejes, en proporción al lado más corto.
+      final a = jitter * m;
+      base.x += sx * a * _hash(seed * 8 + i, 1);
+      if (!(keepBottom && i & 2 == 0)) {
+        base.y += sy * a * _hash(seed * 8 + i, 2);
+      }
+      base.z += sz * a * _hash(seed * 8 + i, 3);
+      p.add(base);
+    }
+    final center = (lo + hi) * 0.5;
+    const faces = [
+      [0, 4, 6, 2],
+      [1, 3, 7, 5],
+      [0, 1, 5, 4],
+      [2, 6, 7, 3],
+      [0, 2, 3, 1],
+      [4, 5, 7, 6],
+    ];
+    for (var f = 0; f < 6; f++) {
+      final q = faces[f];
+      final shade = f == 3 ? 1.06 : (f == 2 ? 0.8 : 1.0);
+      _triOut(b, p[q[0]], p[q[1]], p[q[2]], center, color * shade, mark);
+      _triOut(b, p[q[0]], p[q[2]], p[q[3]], center, color * shade, mark);
+    }
+  }
+
+  /// Un triángulo con la cara hacia afuera de [center] y su normal propia.
+  static void _triOut(
+    MeshBuilder b,
+    Vector3 a,
+    Vector3 c,
+    Vector3 d,
+    Vector3 center,
+    Vector3 color,
+    double mark,
+  ) {
+    var n = (c - a).cross(d - a);
+    if (n.length2 < 1e-16) return;
+    final mid = (a + c + d) / 3;
+    final flip = n.dot(mid - center) < 0;
+    if (flip) n = -n;
+    n.normalize();
+    final ids = [
+      b.vertex(a, n, color, mark),
+      b.vertex(flip ? d : c, n, color, mark),
+      b.vertex(flip ? c : d, n, color, mark),
+    ];
+    b.triangle(ids[0], ids[1], ids[2]);
+  }
+
   /// Una losa de grosor [t] bajo el cuadrilátero [top].
   static void _slab(MeshBuilder b, List<Vector3> top, double t, Vector3 color) {
     final n = (top[1] - top[0]).cross(top[3] - top[0])..normalize();
@@ -452,14 +970,24 @@ abstract final class PieceMeshes {
     _quadOut(b, bot, center, color * 0.7, SurfaceMark.bark);
     for (var i = 0; i < 4; i++) {
       final j = (i + 1) % 4;
-      _quadOut(b, [top[i], top[j], bot[j], bot[i]], center, color * 0.85,
-          SurfaceMark.bark);
+      _quadOut(
+        b,
+        [top[i], top[j], bot[j], bot[i]],
+        center,
+        color * 0.85,
+        SurfaceMark.bark,
+      );
     }
   }
 
   /// Un cuadrilátero con la cara hacia afuera de [center].
-  static void _quadOut(MeshBuilder b, List<Vector3> q, Vector3 center,
-      Vector3 color, double mark) {
+  static void _quadOut(
+    MeshBuilder b,
+    List<Vector3> q,
+    Vector3 center,
+    Vector3 color,
+    double mark,
+  ) {
     var n = (q[1] - q[0]).cross(q[2] - q[0]);
     if (n.length2 < 1e-14) n = (q[2] - q[0]).cross(q[3] - q[0]);
     if (n.length2 < 1e-14) return;
@@ -473,8 +1001,16 @@ abstract final class PieceMeshes {
       ..triangle(ids[0], ids[2], ids[3]);
   }
 
-  static void _cylinder(MeshBuilder b, double r0, double r1, double y0,
-      double y1, int sides, Vector3 color, double mark) {
+  static void _cylinder(
+    MeshBuilder b,
+    double r0,
+    double r1,
+    double y0,
+    double y1,
+    int sides,
+    Vector3 color,
+    double mark,
+  ) {
     for (var k = 0; k < sides; k++) {
       final a0 = k * 2 * math.pi / sides, a1 = (k + 1) * 2 * math.pi / sides;
       final p00 = Vector3(math.cos(a0) * r0, y0, math.sin(a0) * r0);
@@ -482,8 +1018,14 @@ abstract final class PieceMeshes {
       final p10 = Vector3(math.cos(a0) * r1, y1, math.sin(a0) * r1);
       final p11 = Vector3(math.cos(a1) * r1, y1, math.sin(a1) * r1);
       final n = (p11 - p00).cross(p01 - p00)..normalize();
-      final out = n.dot(Vector3(math.cos(a0 + 0.5 * (a1 - a0)), 0,
-                  math.sin(a0 + 0.5 * (a1 - a0)))) <
+      final out =
+          n.dot(
+                Vector3(
+                  math.cos(a0 + 0.5 * (a1 - a0)),
+                  0,
+                  math.sin(a0 + 0.5 * (a1 - a0)),
+                ),
+              ) <
               0
           ? -n
           : n;
@@ -499,7 +1041,8 @@ abstract final class PieceMeshes {
       // Tapa de arriba.
       final up = Vector3(0, 1, 0);
       final c = b.vertex(Vector3(0, y1, 0), up, color, mark);
-      final t0 = b.vertex(p10, up, color, mark), t1 = b.vertex(p11, up, color, mark);
+      final t0 = b.vertex(p10, up, color, mark),
+          t1 = b.vertex(p11, up, color, mark);
       b.triangle(c, t1, t0);
     }
   }
@@ -535,14 +1078,16 @@ abstract final class PieceMeshes {
         final i = m.indices[k + j];
         final p = t.transformed3(m.position(i));
         final n = rot.transformed(m.normal(i))..normalize();
-        ids.add(b.vertex(
-          p,
-          n,
-          Vector3(m.colors[i * 4], m.colors[i * 4 + 1], m.colors[i * 4 + 2]),
-          m.colors[i * 4 + 3],
-          u: m.uvs[i * 2],
-          v: m.uvs[i * 2 + 1],
-        ));
+        ids.add(
+          b.vertex(
+            p,
+            n,
+            Vector3(m.colors[i * 4], m.colors[i * 4 + 1], m.colors[i * 4 + 2]),
+            m.colors[i * 4 + 3],
+            u: m.uvs[i * 2],
+            v: m.uvs[i * 2 + 1],
+          ),
+        );
       }
       b.triangle(ids[0], ids[1], ids[2]);
     }

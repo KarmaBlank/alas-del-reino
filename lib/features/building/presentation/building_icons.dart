@@ -132,6 +132,12 @@ class PieceIconPainter extends CustomPainter {
         _rect(c, 8, 12, 56, 54, _wood);
         _rect(c, 22, 22, 42, 54, _woodDark);
         _dot(c, const Offset(37, 39), 2, _gold);
+      case Pieces.hastial:
+        _poly(c, const [Offset(8, 54), Offset(8, 34), Offset(56, 10),
+            Offset(56, 54)], _wood);
+        for (final y in [30.0, 42.0]) {
+          c.drawLine(Offset(8 + (y < 34 ? 16 : 0), y), Offset(56, y), _line);
+        }
       case Pieces.techo:
         _poly(c, const [Offset(4, 46), Offset(32, 12), Offset(60, 46)],
             _straw);
