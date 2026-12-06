@@ -423,6 +423,24 @@ del agua.
   Se guarda que ya se avisó (`avisoAntorcha` en el jugador).
 - Montado, la mano libre se agarra del cuello del ave (IK) y la
   antorcha va en la otra: con antorcha, montado no hay herramienta.
+- **Pose** (arreglo del 2026-12-06: iba horizontal, hacia atrás, con el
+  brazo estirado): codo doblado (hombro −0,35 rad adelante y 0,3 al
+  costado, codo −1,6), la mano a la altura del pecho y al costado. La
+  antorcha va **siempre derecha, con la llama arriba**: cada cuadro se
+  orienta en el mundo (el arriba del planeta) y se pasa al espacio del
+  codo, así no depende de la pose de caminar de `traveler_model.dart`.
+  La mano la toma a un cuarto del palo. Al caminar, hombro y codo se
+  mecen con el paso (±0,1 rad) y la antorcha se inclina ±0,12 rad hacia
+  adelante y atrás.
+- **Sombra falsa del viajero** (pedido del dueño: «que mi personaje
+  genere sombra»): una sombra de punto de verdad (mapa cúbico) no entra
+  en el presupuesto. Se dibuja una **mancha oscura suave** pegada al
+  terreno, desde los pies hacia el lado contrario a la llama; se estira
+  cuanto más de lado y más baja está la llama (0,08–0,26 u de largo,
+  0,055 de ancho). Solo **a pie, con la antorcha prendida y de noche**
+  (su alfa es 0,5 × noche), con fundido. 1 draw, se rearma a lo sumo 30
+  veces por segundo. Cuevas: cuando haya un dato de «está oscuro aquí»
+  (hoy no existe), la misma regla.
 - **Llama procedural**: 3 capas de cartas que miran a la cámara
   (núcleo amarillo blanco, cuerpo naranja, punta roja) deformadas con
   ruido que sube; se **inclinan** con `−velocidad + viento` (hasta 60°)
@@ -609,6 +627,15 @@ puntuales** a los materiales que se ven de cerca:
   especular ni sombras: barato y suave).
 - Afectan más de noche: de día su aporte se multiplica por 0,25 (el
   fuego se ve, pero no ilumina el prado al sol).
+- **Hoy (ver §15) son charcos de luz**, no luces en el shader. El de la
+  antorcha se cortaba con un borde duro: era un disco plano y las lomas
+  lo enterraban a medias. Desde el 2026-12-06 es una **mancha pegada al
+  terreno** (`GroundDecalMesh`): 5 anillos × 18 vértices, cada uno
+  apoyado en el suelo (+0,02 u), con alfa `(1 − (d/r)²)²` que llega a 0
+  en el radio, sin escalón. Se rearma cuando el viajero se mueve más de
+  0,03 u (a lo sumo 30 veces por segundo, ~90 muestras del suelo) y
+  entra y sale con fundido. Los charcos de las fogatas siguen siendo el
+  disco plano instanciado (están quietos; pendiente pasarlos a lo mismo).
 - Coop: las antorchas de los demás también alumbran (su estado viaja en
   el snapshot, §10).
 

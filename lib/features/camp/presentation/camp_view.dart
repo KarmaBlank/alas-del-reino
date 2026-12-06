@@ -13,6 +13,7 @@ import '../../resources/domain/resource_nodes.dart';
 import '../../resources/domain/world_authority.dart';
 import '../../resources/domain/world_changes.dart';
 import '../../resources/presentation/particles.dart';
+import '../data/ground_decal_mesh.dart';
 
 final _y = vm.Vector3(0, 1, 0);
 
@@ -521,26 +522,57 @@ class CampView {
 
   /// El charco de luz de la antorcha (se mueve con el jugador): una
   /// instancia más de la tanda de charcos.
-  static const _torchPoolId = -1;
-  void torchPool(vm.Vector3? at, vm.Vector3 up, double night) {
-    if (at == null) {
-      _pools.remove(_torchPoolId);
+  /// El charco de luz de la antorcha (§9.2) y la sombra falsa del
+  /// viajero (§7.3): manchas pegadas al terreno, 1 draw cada una.
+  late final _Decal _torchLight =
+      _Decal(root, vm.Vector3(1, 0.62, 0.3), rings: 5, segments: 18);
+  late final _Decal _torchShadow =
+      _Decal(root, vm.Vector3(0.05, 0.045, 0.09), rings: 3, segments: 14);
+
+  /// Charco de luz de la antorcha en [at] (null: se apaga con fundido).
+  void torchPool(vm.Vector3? at, vm.Vector3 up, double night,
+      {double dt = 1 / 60}) {
+    final alpha = at == null
+        ? 0.0
+        : FireLook.poolAlpha *
+            0.8 *
+            (0.25 + 0.75 * night) *
+            FireLook.flicker(_now * 1.3);
+    _torchLight.update(dt, surfaceRadius,
+        center: at,
+        up: up,
+        major: null,
+        rMajor: FireLook.torchRadius,
+        rMinor: FireLook.torchRadius,
+        alpha: alpha);
+  }
+
+  /// Sombra falsa del viajero con la antorcha (§7.3): una mancha oscura
+  /// suave desde los pies [feet], en sentido contrario a la llama
+  /// [flame], que se estira cuanto más de lado está la llama. Solo de
+  /// noche ([night] la escala); null: se apaga con fundido.
+  void torchShadow(vm.Vector3? feet, vm.Vector3? flame, vm.Vector3 up,
+      double night, double dt) {
+    if (feet == null || flame == null || night <= 0.02) {
+      _torchShadow.update(dt, surfaceRadius,
+          center: null, up: up, major: null, rMajor: 0, rMinor: 0, alpha: 0);
       return;
     }
-    final m = _poolMatrix(at, up, FireLook.torchRadius);
-    _pools.has(_torchPoolId)
-        ? _pools.move(_torchPoolId, m)
-        : _pools.add(_torchPoolId, m);
-    _pools.color(
-        _torchPoolId,
-        vm.Vector4(
-            1,
-            0.62,
-            0.3,
-            FireLook.poolAlpha *
-                0.8 *
-                (0.25 + 0.75 * night) *
-                FireLook.flicker(_now * 1.3)));
+    final u = up.normalized();
+    final away = feet - flame;
+    final height = math.max(0.03, flame.dot(u) - feet.dot(u));
+    away.sub(u * away.dot(u));
+    final side = away.length;
+    // Largo: más de lado y más baja la llama, más larga la sombra.
+    final rMajor = 0.08 + 0.12 * (side / height).clamp(0.0, 1.5);
+    final dir = side > 1e-5 ? away / side : vm.Vector3.zero();
+    _torchShadow.update(dt, surfaceRadius,
+        center: feet + dir * (rMajor * 0.75),
+        up: u,
+        major: side > 1e-5 ? dir : null,
+        rMajor: rMajor,
+        rMinor: 0.055,
+        alpha: 0.5 * night.clamp(0.0, 1.0));
   }
 
   void dispose() {
@@ -559,4 +591,84 @@ abstract final class FireLook {
       1 +
       0.07 * math.sin(t * 6.3 * 2 * math.pi / 6) +
       0.05 * math.sin(t * 8.7 * 2 * math.pi / 6 + 1.3);
+}
+
+/// Una mancha pegada al terreno (`GroundDecalMesh`): se rearma cuando el
+/// centro se mueve (a lo sumo 30 veces por segundo) y su alfa entra y
+/// sale con fundido.
+class _Decal {
+  _Decal(Node parent, this.tint, {required this.rings, required this.segments})
+      : material = UnlitMaterial()
+          ..alphaMode = AlphaMode.blend
+          ..baseColorFactor = vm.Vector4(tint.x, tint.y, tint.z, 0) {
+    node = Node(name: 'mancha')
+      ..layers = noReflection
+      ..shadowCastingMode = ShadowCastingMode.off
+      ..visible = false;
+    parent.add(node);
+  }
+
+  final vm.Vector3 tint;
+  final int rings, segments;
+  final UnlitMaterial material;
+  late final Node node;
+  vm.Vector3? _at;
+  final vm.Vector3 _major = vm.Vector3.zero();
+  double _rMajor = 0, _since = 1, _shown = 0;
+
+  void update(
+    double dt,
+    double Function(vm.Vector3) surface, {
+    required vm.Vector3? center,
+    required vm.Vector3 up,
+    required vm.Vector3? major,
+    required double rMajor,
+    required double rMinor,
+    required double alpha,
+  }) {
+    _since += dt;
+    final want = center == null ? 0.0 : alpha;
+    _shown += (want - _shown) * (1 - math.exp(-8 * dt));
+    if (center != null && _since >= 1 / 30) {
+      final m = major ?? vm.Vector3.zero();
+      final moved = _at == null ||
+          _at!.distanceTo(center) > 0.03 ||
+          m.distanceTo(_major) > 0.1 ||
+          (rMajor - _rMajor).abs() > 0.01;
+      if (moved) {
+        _since = 0;
+        _at = center.clone();
+        _major.setFrom(m);
+        _rMajor = rMajor;
+        final d = GroundDecalMesh.build(
+          center: center,
+          up: up,
+          major: m,
+          rMajor: rMajor,
+          rMinor: rMinor,
+          surface: surface,
+          rings: rings,
+          segments: segments,
+        );
+        final n = d.pos.length ~/ 3;
+        final u = up.normalized();
+        node
+          ..mesh = Mesh(
+              MeshGeometry.fromArrays(
+                positions: Float32List.fromList(d.pos),
+                normals: Float32List.fromList(
+                    [for (var i = 0; i < n; i++) ...[u.x, u.y, u.z]]),
+                colors: Float32List.fromList(d.col),
+                indices: d.idx,
+                bounds: vm.Aabb3.minMax(
+                    vm.Vector3.all(-rMajor - 0.5), vm.Vector3.all(rMajor + 0.5)),
+                retainCpuData: false,
+              ),
+              material)
+          ..position = center.clone();
+      }
+    }
+    material.baseColorFactor = vm.Vector4(tint.x, tint.y, tint.z, _shown);
+    node.visible = _at != null && _shown > 0.003;
+  }
 }

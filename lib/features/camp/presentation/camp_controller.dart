@@ -1295,14 +1295,24 @@ class CampController implements InventoryUiModel {
             vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0), -1.1 * k);
       }
       if (_torchOn) {
+        // Antorcha (§7.3): codo doblado, la mano a la altura del pecho y
+        // un poco al costado; se mece con el paso.
+        final speed = rider.speed.abs();
+        _torchGait += dt * 2 * math.pi * (0.6 + 0.5 * speed);
+        final walk = (speed / 2.2).clamp(0.0, 1.0);
+        final sway = math.sin(_torchGait) * walk;
         t.shoulders[1].rotation =
-            vm.Quaternion.axisAngle(vm.Vector3(0, 0, 1), 0.2) *
-                vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0), -0.9);
+            vm.Quaternion.axisAngle(vm.Vector3(0, 0, 1), 0.3) *
+                vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0), -0.35 - 0.1 * sway);
         t.elbows[1].rotation =
-            vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0), -0.7);
+            vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0), -1.6 + 0.08 * sway);
+        _torchSway = sway;
       }
       _restPose(t);
     }
+    // La antorcha siempre derecha, con la llama arriba (§7.3): se ubica en
+    // el mundo y se pasa al espacio del codo, sea cual sea la pose.
+    if (view.torchInHand.visible) _uprightTorch(view, t);
 
     // 1ª persona: el antebrazo con el hacha y la antorcha delante.
     final cam = game.cameraNode.globalTransform;
@@ -1330,12 +1340,38 @@ class CampController implements InventoryUiModel {
       _torchFlameAt = first
           ? camPos - r * 0.06 - u * 0.0 + f * 0.13
           : view.torchFlameAnchor.globalTransform.getTranslation();
-      view.torchPool(_pos, _up, _night);
+      view.torchPool(_pos, _up, _night, dt: dt);
     } else {
       _torchFlameAt = null;
       // Plato para ver de noche (fase 8): el mismo charco, sin antorcha.
-      view.torchPool(nightSight && _night > 0.05 ? _pos : null, _up, _night);
+      view.torchPool(nightSight && _night > 0.05 ? _pos : null, _up, _night,
+          dt: dt);
     }
+    // Sombra falsa del viajero de noche (§7.3): a pie y con la antorcha.
+    view.torchShadow(_torchOn && _onFoot ? _pos : null, _torchFlameAt, _up,
+        _night, dt);
+  }
+
+  double _torchGait = 0, _torchSway = 0;
+
+  /// Pone la antorcha de la mano izquierda en el mundo: la llama (el −Y de
+  /// la malla) hacia arriba, apenas inclinada con el paso, y la mano
+  /// agarrándola a un cuarto del palo.
+  void _uprightTorch(CampView view, TravelerModel t) {
+    final g = t.elbows[1].globalTransform;
+    final cx = vm.Vector3(g[0], g[1], g[2]),
+        cy = vm.Vector3(g[4], g[5], g[6]),
+        cz = vm.Vector3(g[8], g[9], g[10]);
+    if (cx.length2 < 1e-12 || cy.length2 < 1e-12 || cz.length2 < 1e-12) return;
+    final elbowRot = vm.Quaternion.fromRotation(vm.Matrix3.columns(
+        cx..normalize(), cy..normalize(), cz..normalize()));
+    final want = (_up + _fwd * (0.12 * _torchSway))..normalize();
+    final world = vm.Quaternion.fromTwoVectors(vm.Vector3(0, -1, 0), want);
+    final local = elbowRot.conjugated() * world;
+    view.torchInHand
+      ..rotation = local
+      ..position = vm.Vector3(0, -0.044, 0) +
+          local.rotated(vm.Vector3(0, 0.02, 0));
   }
 
   /// Ángulo del hombro durante el golpe: sube (anticipación), baja de
