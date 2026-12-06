@@ -239,8 +239,8 @@ para todos los de la sala; el estado del mundo lo guarda el anfitrión
 - Al despertar se ganan **5 plumas de premio**.
 - Cada uno guarda en su archivo los santuarios que despertó.
 - En la sala se mandan `farol` y `despierta`.
-- Todavía falta: el estado lo guarda cada jugador y no el anfitrión, no
-  la carrera es el circuito C normal.
+- Todavía falta que el estado lo guarde el anfitrión: hoy lo guarda cada
+  jugador. La carrera ya es la del santuario (§3.1).
 
 ## 5. Progresión (usa la del vuelo, `flight.md`)
 
