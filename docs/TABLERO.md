@@ -40,6 +40,18 @@ Con todo junto, el juego no llega a 60 en Alta: p95 27 ms y 1 % low de
   - Fase 5, criaturas: menos draws y menos lógica (hoy 2,2 ms).
   - Principal: santuarios, hecho en b28e071.
 
+Después de los arreglos (f58604a, `docs/perf/2026-12-05-alta-presupuesto.md`):
+
+- Los draws bajaron de ~1.600 a 589.
+- p50 de 16,7 ms (60 FPS), p95 de 19,5 ms y 1 % low de 37 FPS. Todavía no
+  son 60 firmes.
+
+Falta:
+- **GPU** de 2,5 a 9,3 ms por las tarjetas de las copas: lo arregla la
+  fase 2.
+- **Copia del atlas** en cada isolate, que cuesta unos 2 ms en el hilo
+  principal: lo arregla la fase 4.
+
 ## Listo para que el dueño pruebe
 
 - **Fase 5, criaturas** (797f85a): criaturas salvajes animadas con física,
