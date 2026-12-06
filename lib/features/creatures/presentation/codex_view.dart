@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/ui/ui_components.dart';
+import '../../../core/ui/ui_tokens.dart';
 import '../domain/codex.dart';
 import '../domain/creature_family.dart';
 import 'creature_controller.dart';
@@ -12,32 +14,30 @@ class CreatureHudView extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<CreatureHud?>(
     valueListenable: hud,
-    builder: (context, h, _) => AnimatedOpacity(
-      opacity: h == null ? 0 : 1,
-      duration: const Duration(milliseconds: 300),
-      child: h == null
-          ? const SizedBox.shrink()
-          : DecoratedBox(
-              decoration: BoxDecoration(
-                color: Colors.black.withValues(alpha: 0.45),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+    builder: (context, h, _) {
+      final k = UiScale.of(context);
+      // Papel del cuaderno (`ui.md`); entra y sale con fundido.
+      return AnimatedSwitcher(
+        duration: UiMotion.change,
+        child: h == null
+            ? const SizedBox.shrink()
+            : UiCard(
+                key: ValueKey(h.line),
+                padding: EdgeInsets.symmetric(
+                  horizontal: UiSpace.lg * k,
+                  vertical: UiSpace.sm * k,
+                ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(h.line,
-                        style: const TextStyle(color: Colors.white, fontSize: 16)),
+                    Text(h.line, style: UiText.body(k)),
                     if (h.detail != null)
-                      Text(h.detail!,
-                          style: const TextStyle(
-                              color: Colors.white70, fontSize: 12)),
+                      Text(h.detail!, style: UiText.detail(k)),
                   ],
                 ),
               ),
-            ),
-    ),
+      );
+    },
   );
 }
 
@@ -75,7 +75,10 @@ class CodexView extends StatelessWidget {
                 'Códice — ${codex.bondedSpecies} vinculadas · '
                 '${codex.countAtLeast(CodexLevel.seen)} vistas de ${Codex.total}',
                 style: const TextStyle(
-                    color: _ink, fontSize: 20, fontWeight: FontWeight.bold),
+                  color: _ink,
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
               const SizedBox(height: 10),
               Expanded(
@@ -84,17 +87,22 @@ class CodexView extends StatelessWidget {
                     for (final f in CreatureFamilyId.values) ...[
                       Padding(
                         padding: const EdgeInsets.only(top: 8, bottom: 4),
-                        child: Text('${f.label} · ${f.culture}',
-                            style: const TextStyle(
-                                color: _ink,
-                                fontSize: 15,
-                                fontWeight: FontWeight.w600)),
+                        child: Text(
+                          '${f.label} · ${f.culture}',
+                          style: const TextStyle(
+                            color: _ink,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
                       ),
                       Wrap(
                         spacing: 8,
                         runSpacing: 8,
                         children: [
-                          for (final s in codexSpecies.where((s) => s.family == f))
+                          for (final s in codexSpecies.where(
+                            (s) => s.family == f,
+                          ))
                             _cell(s, codex),
                         ],
                       ),
@@ -102,8 +110,10 @@ class CodexView extends StatelessWidget {
                   ],
                 ),
               ),
-              const Text('J cierra · V saca o guarda la compañera · X la llama',
-                  style: TextStyle(color: _ink, fontSize: 12)),
+              const Text(
+                'J cierra · V saca o guarda la compañera · X la llama',
+                style: TextStyle(color: _ink, fontSize: 12),
+              ),
             ],
           ),
         ),
@@ -138,10 +148,13 @@ class CodexView extends StatelessWidget {
         color: color,
         borderRadius: BorderRadius.circular(6),
       ),
-      child: Text(lines.join('\n'),
-          style: TextStyle(
-              color: level == CodexLevel.bonded ? Colors.white : _ink,
-              fontSize: 11)),
+      child: Text(
+        lines.join('\n'),
+        style: TextStyle(
+          color: level == CodexLevel.bonded ? Colors.white : _ink,
+          fontSize: 11,
+        ),
+      ),
     );
   }
 

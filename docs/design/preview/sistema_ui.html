@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Worldloom · Sistema de UI «Cuaderno de viaje»</title>
+<!-- Fuentes recomendadas (OFL). Solo para esta muestra; el juego aún usa la del sistema. -->
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;700;800&family=Alegreya:wght@700&display=swap" rel="stylesheet">
+<style>
+/* Tokens: los mismos valores que lib/core/ui/ui_tokens.dart */
+:root{
+  --paper:rgba(245,235,209,.92); --paperSolid:#F5EBD1; --paperDeep:#E9DCBC;
+  --ink:#3D2E1F; --inkMuted:#6E5C48; --inkSoft:rgba(61,46,31,.6); --inkFaint:rgba(61,46,31,.4);
+  --missing:#857868; --gold:#E0A63A; --goldInk:#8A5A12; --sky:#2F5E7E; --moss:#436B31; --ember:#B0412E;
+  --shadow:rgba(43,58,85,.25); --scrim:rgba(20,30,46,.4); --onWorld:#FFF8EA;
+  --title:26px; --subtitle:20px; --body:18px; --detail:16px;
+  --xs:4px; --sm:8px; --md:12px; --lg:16px; --xl:24px;
+  --rsm:6px; --rmd:10px; --rlg:16px;
+  --ui:"Nunito","Segoe UI",system-ui,sans-serif; --book:"Alegreya",Georgia,serif;
+}
+*{box-sizing:border-box}
+body{margin:0;background:#EFE6D2;color:var(--ink);font:500 var(--body)/1.35 var(--ui)}
+main{max-width:1180px;margin:0 auto;padding:40px 24px 80px}
+h1{font:700 40px/1.1 var(--book);margin:0 0 6px}
+h2{font:700 var(--subtitle)/1.2 var(--ui);color:var(--goldInk);margin:48px 0 14px;padding-bottom:6px;border-bottom:1px solid var(--inkFaint)}
+p.lead{color:var(--inkMuted);max-width:70ch;margin:0}
+.note{color:var(--inkMuted);font-size:var(--detail)}
+code{font-size:.85em;background:var(--paperDeep);padding:1px 5px;border-radius:4px}
+
+/* Componentes */
+.card{background:var(--paper);border:1.6px solid var(--inkSoft);border-radius:var(--rmd);padding:var(--sm) var(--md);box-shadow:0 3px 10px var(--shadow)}
+.card.hl{border:2.8px solid var(--gold)}
+.key{display:inline-flex;align-items:center;justify-content:center;min-width:26px;min-height:26px;padding:3px 7px;background:var(--paperSolid);border:1.4px solid var(--ink);border-radius:var(--rsm);box-shadow:0 2px 0 var(--inkSoft);font:700 var(--detail)/1 var(--ui);color:var(--ink);white-space:nowrap}
+.hint{display:inline-flex;align-items:center;gap:var(--sm)}
+.prompt{display:inline-flex;gap:var(--lg);align-items:center;padding:5px var(--md)}
+.toast{display:inline-flex;align-items:stretch;padding:0}
+.toast i{width:4px;margin:4px 0;border-radius:2px;background:var(--gold)}
+.toast span{padding:var(--xs) var(--md) var(--xs) var(--sm)}
+.label{font:700 var(--detail)/1.2 var(--ui);color:var(--goldInk)}
+.sub{font:700 var(--subtitle)/1.2 var(--ui)}
+.detail{font-size:var(--detail);color:var(--inkMuted)}
+.row{display:flex;flex-wrap:wrap;gap:18px;align-items:flex-start}
+
+/* Paleta */
+.sw{width:170px;border-radius:var(--rmd);overflow:hidden;border:1.6px solid var(--inkSoft);background:var(--paperSolid)}
+.sw div{height:64px}
+.sw p{margin:0;padding:8px 10px;font-size:14px;line-height:1.3}
+.sw b{display:block;font-size:15px}
+
+/* Tipografía */
+.type td{padding:6px 14px 6px 0;vertical-align:baseline}
+.type td:first-child{color:var(--inkMuted);font-size:14px;width:120px}
+
+/* Pantalla de juego simulada (1280×720) */
+.screen{position:relative;width:100%;aspect-ratio:16/9;border-radius:14px;overflow:hidden;border:1.6px solid var(--inkSoft);
+  background:
+   radial-gradient(ellipse at 70% 18%,rgba(255,236,190,.9),transparent 40%),
+   linear-gradient(180deg,#9CC8E6 0%,#BFDDF0 40%,#E8DDBE 58%,#8DB36E 59%,#6E9A58 75%,#5B8749 100%);
+  font-size:calc(var(--body)*.66)}
+.screen .hill{position:absolute;bottom:30%;width:60%;height:22%;background:#7FA6C4;opacity:.55;clip-path:polygon(0 100%,20% 30%,35% 60%,55% 10%,75% 55%,100% 100%)}
+.z{position:absolute}
+.screen .card{padding:5px 9px;box-shadow:0 2px 6px var(--shadow)}
+.screen .key{min-width:18px;min-height:18px;padding:2px 5px;font-size:11px}
+.screen .detail{font-size:11px}
+.screen .label{font-size:11px}
+.slot{width:34px;height:34px;border-radius:6px;background:rgba(245,235,209,.85);border:1.2px solid var(--inkSoft);display:inline-block;margin:0 2px;position:relative}
+.slot.sel{border:2.4px solid var(--gold)}
+.slot small{position:absolute;bottom:-15px;left:0;right:0;text-align:center;color:var(--onWorld);font:800 10px var(--ui);text-shadow:0 0 5px rgba(43,58,85,.7),0 1px 2px rgba(43,58,85,.5)}
+.slot em{position:absolute;inset:6px;border-radius:50%;opacity:.8}
+.cross{position:absolute;left:50%;top:50%;width:8px;height:8px;margin:-4px;border-radius:50%;border:1.5px solid var(--onWorld);box-shadow:0 0 4px rgba(43,58,85,.6)}
+.zonelbl{position:absolute;font:800 11px var(--ui);color:#fff;background:rgba(43,58,85,.55);padding:1px 6px;border-radius:8px}
+.screen.zones .zonelbl{display:block}.zonelbl{display:none}
+.radar{width:70px;height:70px;border-radius:50%;background:rgba(245,235,209,.8);border:1.4px solid var(--inkSoft);position:relative}
+.radar i{position:absolute;width:8px;height:8px;border-radius:50%;border:1px solid var(--ink)}
+button{font:700 15px var(--ui);color:var(--ink);background:var(--paperSolid);border:1.4px solid var(--ink);border-radius:var(--rsm);padding:5px 12px;box-shadow:0 2px 0 var(--inkSoft);cursor:pointer}
+
+/* Modal */
+.modal{background:var(--paperSolid);border:1.6px solid var(--inkSoft);border-radius:var(--rlg);padding:var(--xl);box-shadow:0 3px 10px var(--shadow)}
+.modal header{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:var(--md)}
+.modal header b{font:700 var(--title)/1.1 var(--ui)}
+.cols{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:var(--lg) var(--xl)}
+.sec{font:700 var(--subtitle)/1.2 var(--ui);color:var(--goldInk);border-bottom:1px solid var(--inkFaint);padding-bottom:4px;margin-bottom:8px}
+.ctl{display:grid;grid-template-columns:128px 1fr;gap:8px;align-items:center;margin-bottom:4px;font-size:var(--detail)}
+
+/* Antes / después */
+.dark{background:rgba(20,26,36,.75);color:#fff;border-radius:10px;padding:10px 14px;border:1px solid rgba(255,210,122,.4);font-family:"Segoe UI",sans-serif;width:320px}
+.dark .a{color:#FFD27A;font-size:12px}.dark .t{font-size:14px;font-weight:600}.dark .b{color:rgba(255,255,255,.7);font-size:12px}.dark .k{color:#B8E0FF;font-size:12px}.dark .f{color:rgba(255,255,255,.38);font-size:10px;margin-top:6px}
+.cmp{display:grid;grid-template-columns:1fr 1fr;gap:24px;background:linear-gradient(180deg,#A8D0EA,#D9E8EE);padding:24px;border-radius:14px}
+.cmp h3{margin:0 0 10px;font-size:15px;color:var(--ink)}
+@media (max-width:760px){.cmp{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main>
+  <h1>Cuaderno de viaje</h1>
+  <p class="lead">El sistema de UI de Worldloom. La interfaz es el cuaderno del viajero: papel cálido, tinta marrón, un toque de oro y sombras azuladas. Aparece con un fundido cuando hace falta y se va cuando no. Spec: <code>docs/specs/ui.md</code> · código: <code>lib/core/ui/</code>.</p>
+
+  <h2>Así queda jugando</h2>
+  <p class="note" style="margin:-4px 0 12px">Maqueta a escala de 1280×720. <button id="zbtn" type="button">Ver zonas</button></p>
+  <div class="screen" id="screen">
+    <div class="hill" style="left:-5%"></div><div class="hill" style="left:45%;height:16%;opacity:.4"></div>
+    <!-- C: FPS + guía -->
+    <div class="z" style="right:2%;top:2.5%;font:600 10px 'Segoe UI';color:#8BE38B;background:rgba(0,0,0,.35);padding:3px 7px;border-radius:6px">60 FPS · peor 18 ms</div>
+    <div class="z card" style="right:2%;top:9%;width:30%">
+      <div class="label">Primeros pasos · 5 de 9</div>
+      <div class="sub" style="font-size:14px;margin:2px 0">Junta madera y piedra</div>
+      <div style="font-size:12.5px">Golpea árboles y rocas para sacar materiales.</div>
+      <div class="detail" style="color:var(--sky);margin-top:5px">Clic: golpear · E recoger · Tab inventario</div>
+      <div style="display:flex;gap:10px;margin-top:6px"><span class="hint"><span class="key">F1</span><span class="detail">controles</span></span><span class="hint"><span class="key">F2</span><span class="detail">ocultar</span></span></div>
+    </div>
+    <!-- B: aviso de progreso -->
+    <div class="z" style="left:50%;top:9%;transform:translateX(-50%)"><div class="card toast"><i></i><span style="font-size:12.5px">Receta nueva: hacha de piedra</span></div></div>
+    <div class="cross"></div>
+    <!-- D: aviso de interacción -->
+    <div class="z" style="left:50%;top:58%;transform:translateX(-50%)"><div class="card prompt" style="gap:14px"><span class="hint"><span class="key">E</span><span style="font-size:12.5px">Sacudir (bayas)</span></span><span class="hint"><span class="key">Clic</span><span style="font-size:12.5px">Cortar</span></span></div></div>
+    <!-- E: aviso de criatura -->
+    <div class="z" style="left:50%;bottom:17%;transform:translateX(-50%);text-align:center"><div class="card"><div style="font-size:12.5px">Códice: viste Lumbrecola</div><div class="detail">#017</div></div></div>
+    <!-- barra -->
+    <div class="z" style="left:50%;bottom:4.5%;transform:translateX(-50%);white-space:nowrap">
+      <span class="slot sel"><em style="background:#9B6B3D"></em><small>1</small></span><span class="slot"><em style="background:#8E8E86"></em><small>2</small></span><span class="slot"><em style="background:#E07B39"></em><small>3</small></span><span class="slot"><small>4</small></span><span class="slot"><small>5</small></span><span class="slot"><small>6</small></span><span class="slot"><small>7</small></span><span class="slot"><small>8</small></span>
+    </div>
+    <!-- G: botín -->
+    <div class="z" style="left:2%;bottom:5%;display:flex;flex-direction:column;gap:4px">
+      <div class="card" style="display:flex;gap:7px;align-items:center"><span style="width:18px;height:18px;border-radius:4px;background:#9B6B3D;display:inline-block"></span><b style="font-size:12.5px">+2 Piedra</b><span class="detail">7</span></div>
+      <div class="card hl" style="display:flex;gap:7px;align-items:center"><span style="width:18px;height:18px;border-radius:4px;background:#B5824F;display:inline-block"></span><b style="font-size:12.5px">+5 Madera</b><span class="detail">12</span></div>
+    </div>
+    <!-- F: compañera + radar -->
+    <div class="z" style="right:2%;bottom:3%;display:flex;flex-direction:column;align-items:flex-end;gap:8px">
+      <div class="card" style="border-radius:16px;display:flex;gap:6px;align-items:center;padding:4px 9px"><span style="width:14px;height:14px;border-radius:50%;background:#6FA7C9;border:1.4px solid var(--ink)"></span><span style="font-size:12.5px">Afuera: Bruma</span><span class="key">V</span><span class="detail">mantén</span></div>
+      <div class="radar"><i style="left:31px;top:31px;background:#FFC94D"></i><i style="left:48px;top:18px;background:#7FD8FF"></i><i style="left:15px;top:45px;background:#FF8FAB"></i></div>
+    </div>
+    <span class="zonelbl" style="left:1%;top:2%">A info (Esc)</span>
+    <span class="zonelbl" style="left:46%;top:3%">B progreso</span>
+    <span class="zonelbl" style="right:12%;top:3%">C FPS · guía · sala</span>
+    <span class="zonelbl" style="left:46%;top:52%">D interacción · rueda</span>
+    <span class="zonelbl" style="left:44%;bottom:27%">E criaturas</span>
+    <span class="zonelbl" style="left:2%;bottom:20%">G botín</span>
+    <span class="zonelbl" style="right:2%;bottom:30%">F compañera · radar</span>
+  </div>
+
+  <h2>Paleta</h2>
+  <div class="row">
+    <div class="sw"><div style="background:#F5EBD1"></div><p><b>paper</b>#F5EBD1 · 92 %<br>tarjetas</p></div>
+    <div class="sw"><div style="background:#E9DCBC"></div><p><b>paperDeep</b>#E9DCBC<br>elegido, hundido</p></div>
+    <div class="sw"><div style="background:#3D2E1F"></div><p><b>ink</b>#3D2E1F · 11,0:1<br>texto principal</p></div>
+    <div class="sw"><div style="background:#6E5C48"></div><p><b>inkMuted</b>#6E5C48 · 5,4:1<br>texto secundario</p></div>
+    <div class="sw"><div style="background:#E0A63A"></div><p><b>gold</b>#E0A63A<br>borde elegido, pulso</p></div>
+    <div class="sw"><div style="background:#8A5A12"></div><p><b>goldInk</b>#8A5A12 · 5,0:1<br>rótulos, secciones</p></div>
+    <div class="sw"><div style="background:#2F5E7E"></div><p><b>sky</b>#2F5E7E · 5,9:1<br>teclas, acciones</p></div>
+    <div class="sw"><div style="background:#436B31"></div><p><b>moss</b>#436B31 · 5,2:1<br>logro, vínculo</p></div>
+    <div class="sw"><div style="background:#B0412E"></div><p><b>ember</b>#B0412E · 4,9:1<br>peligro, falta</p></div>
+    <div class="sw"><div style="background:#857868"></div><p><b>missing</b>#857868 · 3,6:1<br>desactivado</p></div>
+    <div class="sw"><div style="background:linear-gradient(135deg,#F5EBD1 50%,rgba(43,58,85,.35))"></div><p><b>shadow</b>#2B3A55 · 25 %<br>sombra azulada</p></div>
+    <div class="sw"><div style="background:#9CC8E6;display:flex;align-items:center;justify-content:center;font:800 26px var(--ui);color:#FFF8EA;text-shadow:0 0 6px rgba(43,58,85,.6),0 1px 2px rgba(43,58,85,.4)">3</div><p><b>onWorld</b>#FFF8EA + sombra<br>texto sobre el mundo</p></div>
+  </div>
+  <p class="note">El contraste es contra el papel. El oro es acento y no se usa para texto: para eso está <code>goldInk</code>.</p>
+
+  <h2>Tipografía</h2>
+  <table class="type">
+    <tr><td>Título · 26</td><td style="font:700 26px var(--ui)">Controles</td></tr>
+    <tr><td>Subtítulo · 20</td><td style="font:700 20px var(--ui)">Junta madera y piedra</td></tr>
+    <tr><td>Cuerpo · 18</td><td>Golpea árboles y rocas para sacar materiales.</td></tr>
+    <tr><td>Detalle · 16</td><td class="detail">Llevas 12 · se va en 3 s</td></tr>
+    <tr><td>Rótulo · 16</td><td class="label">Primeros pasos · 5 de 9</td></tr>
+    <tr><td>Libro (Alegreya)</td><td style="font:700 26px var(--book)">Códice de las criaturas</td></tr>
+  </table>
+  <p class="note">Tamaños a 1080p; todo escala con el alto de la ventana (0,7–1,6). Aquí se ve <b>Nunito</b> (UI) y <b>Alegreya</b> (títulos del libro), las fuentes recomendadas con licencia libre (OFL). El juego todavía usa Segoe UI hasta que se aprueben.</p>
+
+  <h2>Componentes</h2>
+  <div class="row" style="align-items:center">
+    <div><p class="note">UiKey</p><span class="key">E</span> <span class="key">Tab</span> <span class="key">F1</span> <span class="key">Mantén clic</span></div>
+    <div><p class="note">UiPrompt</p><div class="card prompt"><span class="hint"><span class="key">E</span>Recoger piedra</span><span class="hint"><span class="key">Clic</span>Cortar</span></div></div>
+    <div><p class="note">UiToast (oro · musgo · teja)</p>
+      <div style="display:flex;flex-direction:column;gap:6px">
+        <div class="card toast"><i></i><span>Receta nueva: hacha de piedra</span></div>
+        <div class="card toast"><i style="background:var(--moss)"></i><span>¡Bruma confía en ti!</span></div>
+        <div class="card toast"><i style="background:var(--ember)"></i><span>Mochila llena</span></div>
+      </div></div>
+    <div><p class="note">UiCard · normal y elegida</p><div class="row"><div class="card">Normal</div><div class="card hl">Elegida</div></div></div>
+  </div>
+
+  <h2>Panel modal (F1)</h2>
+  <div style="background:var(--scrim);padding:28px;border-radius:14px">
+    <div class="modal">
+      <header><b>Controles</b><span class="detail">F1 o Esc cerrar</span></header>
+      <div class="cols">
+        <div><div class="sec">A pie</div>
+          <div class="ctl"><span><span class="key">WASD</span></span><span>caminar hacia donde mira la cámara</span></div>
+          <div class="ctl"><span><span class="key">Shift</span></span><span>correr</span></div>
+          <div class="ctl"><span><span class="key">Espacio</span></span><span>saltar</span></div>
+          <div class="ctl"><span><span class="key">E</span></span><span>montar el ave o llamarla</span></div></div>
+        <div><div class="sec">Volando</div>
+          <div class="ctl"><span><span class="key">W / S</span></span><span>subir / bajar</span></div>
+          <div class="ctl"><span><span class="key">Espacio</span></span><span>aletear</span></div>
+          <div class="ctl"><span><span class="key">Shift</span></span><span>impulso</span></div></div>
+        <div><div class="sec">Criaturas</div>
+          <div class="ctl"><span><span class="key">Mantén H</span></span><span>vincularte</span></div>
+          <div class="ctl"><span><span class="key">Mantén V</span></span><span>rueda de compañeras</span></div>
+          <div class="ctl"><span><span class="key">J</span></span><span>Códice</span></div></div>
+      </div>
+    </div>
+  </div>
+
+  <h2>Antes y después: la guía</h2>
+  <div class="cmp">
+    <div><h3>Antes (panel oscuro, 10–14 px, teclas en texto)</h3>
+      <div class="dark"><div class="a">Primeros pasos · 5 de 9</div><div class="t">Junta madera y piedra</div><div class="b">Golpea árboles y rocas para sacar materiales.</div><div class="k">Clic: golpear con lo que tienes en la mano · E recoger · Tab inventario</div><div class="f">F1 controles · F2 ocultar</div></div></div>
+    <div><h3>Después (papel, 16–20 px, teclas dibujadas)</h3>
+      <div class="card" style="width:340px;padding:12px 16px">
+        <div class="label">Primeros pasos · 5 de 9</div>
+        <div class="sub" style="margin:4px 0">Junta madera y piedra</div>
+        <div>Golpea árboles y rocas para sacar materiales.</div>
+        <div class="detail" style="color:var(--sky);margin-top:8px">Clic: golpear con lo que tienes en la mano · E recoger · Tab inventario</div>
+        <div style="display:flex;gap:12px;margin-top:8px"><span class="hint"><span class="key">F1</span><span class="detail">controles</span></span><span class="hint"><span class="key">F2</span><span class="detail">ocultar</span></span></div>
+      </div></div>
+  </div>
+
+  <h2>Movimiento</h2>
+  <p>Nada aparece de golpe. <b>Entrar</b> 250 ms (fundido + deslizamiento corto) · <b>salir</b> 400 ms · <b>cambiar</b> 300 ms · <b>respuesta</b> 140 ms. <button id="demo" type="button">Probar un aviso</button></p>
+  <div style="height:56px;position:relative"><div id="toast" class="card toast" style="position:absolute;opacity:0;transform:translateX(-14px);transition:opacity .25s cubic-bezier(.215,.61,.355,1),transform .25s cubic-bezier(.215,.61,.355,1)"><i></i><span>+3 Madera</span></div></div>
+</main>
+<script>
+const s=document.getElementById('screen');
+document.getElementById('zbtn').onclick=()=>s.classList.toggle('zones');
+const t=document.getElementById('toast');let h;
+document.getElementById('demo').onclick=()=>{clearTimeout(h);t.style.transition='opacity .25s cubic-bezier(.215,.61,.355,1),transform .25s cubic-bezier(.215,.61,.355,1)';t.style.opacity=1;t.style.transform='none';
+ h=setTimeout(()=>{t.style.transition='opacity .4s cubic-bezier(.55,.055,.675,.19)';t.style.opacity=0;setTimeout(()=>t.style.transform='translateX(-14px)',400)},3000)};
+</script>
+</body>
+</html>

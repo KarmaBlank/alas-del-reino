@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/ui/ui_components.dart';
+import '../../../core/ui/ui_tokens.dart';
 import '../domain/companion_wheel.dart';
 
 /// La rueda de compañeras (`criaturas.md` §7.4), mientras se mantiene V:
@@ -136,40 +138,38 @@ class CompanionOutView extends StatelessWidget {
       final what = s.kind == WheelSlotKind.bird
           ? (s.rideable ? 'En tu ave' : 'Tu ave')
           : (s.rideable ? 'Montas a ${s.name}' : 'Afuera: ${s.name}');
+      final k = UiScale.of(context);
+      // Píldora de papel con la tecla de la rueda (`ui.md`).
       return AnimatedSwitcher(
-        duration: const Duration(milliseconds: 250),
-        child: DecoratedBox(
+        duration: UiMotion.enter,
+        child: UiCard(
           key: ValueKey(what),
-          decoration: BoxDecoration(
-            color: Colors.black.withValues(alpha: 0.4),
-            borderRadius: BorderRadius.circular(16),
+          radius: UiRadius.lg,
+          padding: EdgeInsets.fromLTRB(
+            UiSpace.sm * k,
+            UiSpace.xs * k,
+            UiSpace.md * k,
+            UiSpace.xs * k,
           ),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(6, 4, 12, 4),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 20,
-                  height: 20,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: color,
-                    border: Border.all(color: Colors.white70, width: 1.5),
-                  ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 20 * k,
+                height: 20 * k,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: color,
+                  border: Border.all(color: UiColors.ink, width: 1.5 * k),
                 ),
-                const SizedBox(width: 8),
-                Text(
-                  what,
-                  style: const TextStyle(color: Colors.white, fontSize: 13),
-                ),
-                const SizedBox(width: 8),
-                const Text(
-                  'mantén V',
-                  style: TextStyle(color: Colors.white54, fontSize: 11),
-                ),
-              ],
-            ),
+              ),
+              SizedBox(width: UiSpace.sm * k),
+              Text(what, style: UiText.body(k)),
+              SizedBox(width: UiSpace.md * k),
+              const UiKey('V'),
+              SizedBox(width: UiSpace.xs * k),
+              Text('mantén', style: UiText.detail(k)),
+            ],
           ),
         ),
       );

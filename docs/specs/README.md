@@ -29,6 +29,7 @@ Cada sistema se describe aquí **antes** de programarse (ver `CLAUDE.md`).
 | [clima.md](clima.md) | Clima por celdas, lluvia, tormentas, olas que rompen en la orilla, charcos como BotW | Borrador |
 | [pulido_visual.md](pulido_visual.md) | Observaciones del dueño: parpadeo del agua en nubes, fundido de escenografía, ave en el agua, nubes reactivas, pasto, cascadas, bosques, stress test | Borrador |
 | [guia.md](guia.md) | Primeros pasos (tutorial que avanza solo) y panel de controles F1 | Aprobado (implementado) |
+| [ui.md](ui.md) | Sistema de UI «Cuaderno de viaje»: tokens, zonas de la pantalla, tres canales de aviso, teclas como píldoras, fundidos; estudio y sistema en `docs/design/` | Aprobado (base implementada; migración en curso) |
 | [rendimiento.md](rendimiento.md) | Rendimiento en PCs gama baja-media: hardware objetivo de Steam, modo `--medir`, modelo de GPU | Aprobado |
 | [mundo_vivo.md](mundo_vivo.md) | Mundo vivo: tres reinos, criaturas que trabajan, combate de acción tipo Sekiro, equipo de 3 casillas, razas y NPCs procedurales, gremios y oficios de vida, amenazas procedurales, ser rey, romance e hijos, prehistoria del mundo, regiones culturales y armas por región | Aprobado |
 | [colosales.md](colosales.md) | Colosales: mapa de costo del terreno, corredores anchos por continente, rutas (A\*) y paso a la vista del inicio en 10–20 min | Aprobado |

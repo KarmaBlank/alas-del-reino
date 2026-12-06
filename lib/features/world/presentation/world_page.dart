@@ -881,16 +881,6 @@ class _WorldPageState extends State<WorldPage> {
             ),
             // Aldeas: avisos, invitaciones y el panel de un aldeano.
             Positioned.fill(child: VillageView(controller: _villages)),
-            // La sala (`coop.md` §7), también solo con el mouse suelto.
-            if (mode == ViewMode.flight && !_mouse.captured && !_showStart)
-              Positioned(
-                right: 16,
-                top: 56,
-                child: CoopRoomPanel(
-                  coop: _coop,
-                  onOpenStart: () => setState(() => _showStart = true),
-                ),
-              ),
             if (_banner != null && !_showStart)
               Positioned(
                 top: 16,
@@ -912,18 +902,33 @@ class _WorldPageState extends State<WorldPage> {
                 ),
               ),
             // Primeros pasos (`guia.md`): arriba a la derecha, debajo de
-            // los FPS; fuera de la pantalla de inicio y de construir.
+            // los FPS; fuera de la pantalla de inicio y de construir. Con
+            // el mouse suelto, la sala (`coop.md` §7) va debajo, en la
+            // misma columna: antes se dibujaban una encima de la otra
+            // (`ui.md` §6, zonas).
             if (mode == ViewMode.flight && !_showStart)
               Positioned(
                 right: 16,
                 top: 56,
-                child: IgnorePointer(
-                  child: ValueListenableBuilder<bool>(
-                    valueListenable: _building.active,
-                    builder: (_, building, _) => building
-                        ? const SizedBox.shrink()
-                        : GuideCard(guide: _guide),
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    IgnorePointer(
+                      child: ValueListenableBuilder<bool>(
+                        valueListenable: _building.active,
+                        builder: (_, building, _) => building
+                            ? const SizedBox.shrink()
+                            : GuideCard(guide: _guide),
+                      ),
+                    ),
+                    if (!_mouse.captured) ...[
+                      const SizedBox(height: 8),
+                      CoopRoomPanel(
+                        coop: _coop,
+                        onOpenStart: () => setState(() => _showStart = true),
+                      ),
+                    ],
+                  ],
                 ),
               ),
             if (mode == ViewMode.flight && !_showStart)

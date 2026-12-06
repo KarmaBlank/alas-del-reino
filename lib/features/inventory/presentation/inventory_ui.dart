@@ -5,6 +5,8 @@ import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
+import '../../../core/ui/ui_components.dart';
+import '../../../core/ui/ui_tokens.dart';
 import '../domain/inventory.dart';
 import '../domain/item_catalog.dart';
 import '../domain/recipes.dart';
@@ -43,13 +45,15 @@ abstract interface class InventoryUiModel {
 
 // ── Estilo cuaderno de viaje (§8.1) ──────────────────────────────────
 
+/// Atajo histórico: los colores salen de `UiColors` (`docs/specs/ui.md`).
+/// Lo nuevo usa `lib/core/ui/` directamente.
 abstract final class Notebook {
-  static const paper = Color(0xEBF5EBD1);
-  static const paperSolid = Color(0xFFF5EBD1);
-  static const ink = Color(0xFF3D2E1F);
-  static const inkSoft = Color(0x993D2E1F);
-  static const gold = Color(0xFFE0A63A);
-  static const missing = Color(0xFF9A9083);
+  static const paper = UiColors.paper;
+  static const paperSolid = UiColors.paperSolid;
+  static const ink = UiColors.ink;
+  static const inkSoft = UiColors.inkSoft;
+  static const gold = UiColors.gold;
+  static const missing = UiColors.missing;
 
   static TextStyle text(double size, {bool bold = false, Color? color}) =>
       TextStyle(
@@ -67,8 +71,7 @@ abstract final class Notebook {
 }
 
 /// Escala de la UI con el alto de la ventana (1 a 1080 p).
-double uiScale(BuildContext context) =>
-    (MediaQuery.sizeOf(context).height / 1080).clamp(0.7, 1.6);
+double uiScale(BuildContext context) => UiScale.of(context);
 
 // ── Una casilla ──────────────────────────────────────────────────────
 
@@ -156,9 +159,12 @@ class HotbarView extends StatelessWidget {
                               selected: i == sel,
                               dim: dim,
                             ),
+                            // Sobre el mundo: claro y con sombra azulada
+                            // (`ui.md` §4), si no, se pierde en el cielo.
                             Text('${i + 1}',
-                                style: Notebook.text(11 * k,
-                                    color: Colors.white.withValues(alpha: 0.85))),
+                                style: Notebook.text(13 * k,
+                                        bold: true, color: UiColors.onWorld)
+                                    .copyWith(shadows: UiShadows.text)),
                           ]),
                         ),
                     ],
@@ -177,17 +183,16 @@ class PromptView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final k = uiScale(context);
+    // Entra y sale con fundido corto (`docs/specs/ui.md` §5).
     return RepaintBoundary(
       child: ValueListenableBuilder<String?>(
         valueListenable: model.prompt,
-        builder: (context, text, _) => text == null
-            ? const SizedBox.shrink()
-            : Container(
-                padding: EdgeInsets.symmetric(horizontal: 10 * k, vertical: 5 * k),
-                decoration: Notebook.card(radius: 10),
-                child: Text(text, style: Notebook.text(15 * k)),
-              ),
+        builder: (context, text, _) => AnimatedSwitcher(
+          duration: UiMotion.quick,
+          child: text == null
+              ? const SizedBox.shrink()
+              : UiPrompt(text, key: ValueKey(text)),
+        ),
       ),
     );
   }
@@ -211,12 +216,7 @@ class ToastView extends StatelessWidget {
             for (final t in list)
               Padding(
                 padding: EdgeInsets.only(bottom: 4 * k),
-                child: Container(
-                  padding:
-                      EdgeInsets.symmetric(horizontal: 12 * k, vertical: 5 * k),
-                  decoration: Notebook.card(radius: 10),
-                  child: Text(t, style: Notebook.text(15 * k)),
-                ),
+                child: UiToast(t),
               ),
           ],
         ),

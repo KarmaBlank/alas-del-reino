@@ -514,6 +514,9 @@ del agua.
 
 ### 8.1 Estilo
 
+> Desde el 2026-12-06 el estilo de toda la UI lo manda [`ui.md`](ui.md)
+> (tokens en `lib/core/ui/`). Esta sección queda como origen.
+
 Cuaderno de viaje (§21.4 del paraguas): papel crema (0,96; 0,92; 0,82)
 con 92 % de opacidad, tinta marrón oscura (0,24; 0,18; 0,12), bordes
 de línea suave dibujados con un trazo levemente irregular, letra grande
