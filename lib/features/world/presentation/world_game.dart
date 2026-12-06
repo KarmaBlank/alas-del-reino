@@ -212,6 +212,10 @@ class WorldGame {
   /// Criaturas del Códice (`criaturas.md`): su cuadro y sus marcas.
   void Function(double dt)? onCreatureFrame;
   List<NameTag> Function()? creatureTags;
+
+  /// Aldeas, liga y legendarios (`aldeas_y_liga.md`): su cuadro y marcas.
+  void Function(double dt)? onVillageFrame;
+  List<NameTag> Function()? villageTags;
   (vm.Vector3, vm.Vector3)? Function()? spawnSpot;
 
   /// El viajero (para las poses de talar y la antorcha) y la cámara.
@@ -1090,6 +1094,8 @@ class WorldGame {
       _lap('recursos');
       onCreatureFrame?.call(step);
       _lap('criaturas');
+      onVillageFrame?.call(step);
+      _lap('aldeas');
       _ride.flyer
         ..boostScale = boostScale
         ..topSpeedScale = topSpeedScale;
@@ -1438,6 +1444,7 @@ class WorldGame {
       ...?raceTags?.call(),
       ...?loopTags?.call(),
       ...?creatureTags?.call(),
+      ...?villageTags?.call(),
     ];
     final old = marks.value;
     if (prompt == null && coming == null && tags.isEmpty &&

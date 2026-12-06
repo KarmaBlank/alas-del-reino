@@ -22,6 +22,8 @@ import '../../camp/presentation/camp_controller.dart';
 import '../../inventory/presentation/inventory_ui.dart';
 import '../../creatures/presentation/codex_view.dart';
 import '../../creatures/presentation/creature_controller.dart';
+import '../../villages/presentation/village_controller.dart';
+import '../../villages/presentation/village_view.dart';
 import '../../flight/data/camera_settings_store.dart';
 import '../../flight/domain/flight_input.dart';
 import '../../flight/presentation/flight_keyboard.dart';
@@ -69,6 +71,13 @@ class _WorldPageState extends State<WorldPage> {
 
   /// Criaturas, doma y Códice (`criaturas.md`): J, H, V y X.
   late final CreatureController _creatures = CreatureController(_game);
+
+  /// Aldeas, entrenadores, liga y legendarios (`aldeas_y_liga.md`).
+  late final VillageController _villages = VillageController(
+    _game,
+    inventory: () => _camp.inventory,
+    creatures: _creatures,
+  );
   final FocusNode _focus = FocusNode();
 
   /// El control (Xbox, PlayStation…), junto con el teclado.
@@ -184,6 +193,7 @@ class _WorldPageState extends State<WorldPage> {
     unawaited(_panel.close());
     _loop.dispose();
     _creatures.dispose();
+    _villages.dispose();
     _race.dispose();
     _pad.connected.removeListener(_onPadConnected);
     _pad.dispose();
@@ -217,6 +227,7 @@ class _WorldPageState extends State<WorldPage> {
     _loop.hud; // plumas y santuarios (`coop_loop.md` §2, §4)
     _camp.revision; // recursos e inventario (`recursos.md`)
     _creatures.hud; // criaturas y Códice (`criaturas.md`)
+    _villages.hud; // aldeas y liga (`aldeas_y_liga.md`)
     _start();
   }
 
@@ -278,6 +289,21 @@ class _WorldPageState extends State<WorldPage> {
       } else if (key == LogicalKeyboardKey.keyR) {
         _panel.add(PanelCommand.sort);
       }
+      return KeyEventResult.handled;
+    }
+    // Panel de un aldeano: 1–6 eligen, Esc cierra; Esc también dice que
+    // no a un entrenador (`aldeas_y_liga.md` §11).
+    if (_villages.panelOpen) {
+      final pick = _digits.indexOf(key);
+      if (pick >= 0) {
+        _villages.choose(pick);
+        return KeyEventResult.handled;
+      }
+      if (key == LogicalKeyboardKey.escape) {
+        _villages.cancel();
+        return KeyEventResult.handled;
+      }
+    } else if (key == LogicalKeyboardKey.escape && _villages.cancel()) {
       return KeyEventResult.handled;
     }
     final digit = _digits.indexOf(key);
@@ -365,7 +391,11 @@ class _WorldPageState extends State<WorldPage> {
     if (key == LogicalKeyboardKey.keyE) {
       // Montar o bajar de la compañera (`criaturas.md` §7.3); si no,
       // montar, bajar o llamar al ave (`mount.md` §5–7).
-      if (!_creatures.tryMount() && !_camp.interactDown()) _game.interact();
+      if (!_villages.interact() &&
+          !_creatures.tryMount() &&
+          !_camp.interactDown()) {
+        _game.interact();
+      }
       return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
@@ -608,6 +638,8 @@ class _WorldPageState extends State<WorldPage> {
             Positioned.fill(
               child: IgnorePointer(child: CodexView(controller: _creatures)),
             ),
+            // Aldeas: avisos, invitaciones y el panel de un aldeano.
+            Positioned.fill(child: VillageView(controller: _villages)),
             // La sala (`coop.md` §7), también solo con el mouse suelto.
             if (mode == ViewMode.flight && !_mouse.captured && !_showStart)
               Positioned(

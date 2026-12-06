@@ -1,0 +1,416 @@
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+import 'package:vector_math/vector_math.dart';
+
+import '../domain/culture.dart';
+import '../domain/village.dart';
+
+/// Una malla en arreglos planos (cruza isolates sin copias de objetos).
+class VillageMesh {
+  const VillageMesh({
+    required this.positions,
+    required this.normals,
+    required this.colors,
+    required this.uvs,
+    required this.indices,
+  });
+
+  final Float32List positions, normals, colors, uvs;
+  final Uint32List indices;
+
+  int get vertexCount => positions.length ~/ 3;
+  int get triangleCount => indices.length ~/ 3;
+}
+
+/// Las dos mallas de una aldea (`aldeas_y_liga.md` §10): todo lo sólido
+/// fusionado (material del terreno, facetado) y las ventanas que brillan
+/// de noche.
+class VillageMeshes {
+  const VillageMeshes(this.solid, this.windows);
+  final VillageMesh solid, windows;
+}
+
+/// Arma las casas de una aldea: zócalo, paredes, techo de su cultura,
+/// puerta, ventanas, toldos, estandartes, la pieza de la plaza y el
+/// estadio. Corre en un isolate.
+class VillageMeshBuilder {
+  VillageMeshBuilder(this.planetRadius);
+
+  final double planetRadius;
+
+  VillageMeshes build(Village v) {
+    final culture = Culture.of(v.culture);
+    final solid = _Builder(), glow = _Builder();
+    final rng = math.Random(v.id * 7717 + 3);
+    final (e1, e2) = v.basis;
+    for (final b in v.buildings) {
+      final up = v.at(b.u, b.v, planetRadius);
+      final origin = up * planetRadius;
+      var f = e1 * math.cos(b.yaw) + e2 * math.sin(b.yaw);
+      f = (f - up * f.dot(up))..normalize();
+      final s = up.cross(f)..normalize();
+      final frame = _Frame(origin, f, s, up);
+      final tone = 0.92 + rng.nextDouble() * 0.12;
+      if (b.kind == BuildingKind.stadium) {
+        _stadium(frame, b, culture, solid);
+        continue;
+      }
+      _house(frame, b, culture, tone, solid, glow, rng);
+    }
+    if (v.kind != VillageKind.camp) {
+      final up = v.direction;
+      var f = e1 - up * e1.dot(up);
+      f.normalize();
+      final s = up.cross(f)..normalize();
+      _plaza(_Frame(up * planetRadius, f, s, up), v.ground, culture, solid);
+    }
+    return VillageMeshes(solid.finish(), glow.finish());
+  }
+
+  // ---------------------------------------------------------------------
+
+  void _house(_Frame fr, Building b, Culture c, double tone, _Builder out,
+      _Builder glow, math.Random rng) {
+    final wall = _rgb(c.wall, tone), roof = _rgb(c.roof, tone);
+    final trim = _rgb(c.trim, tone);
+    final plinth = _mix(_rgb(0x8a8478, tone), wall, 0.3);
+    final big = b.kind == BuildingKind.masterHall;
+    final hd = b.depth / 2, hw = b.width / 2;
+    var floor = b.floor;
+    if (c.roofStyle == RoofStyle.stilts) {
+      // Palafito: pilotes y el piso más arriba.
+      floor += 0.22;
+      for (final (a, w) in [(-1, -1), (1, -1), (1, 1), (-1, 1)]) {
+        out.box(fr, a * (hd - 0.04), w * (hw - 0.04), 0.03, 0.03, b.base,
+            floor, trim);
+      }
+      out.box(fr, 0, 0, hd + 0.04, hw + 0.04, floor - 0.04, floor, trim);
+    } else {
+      out.box(fr, 0, 0, hd + 0.03, hw + 0.03, b.base, floor, plinth);
+    }
+    final top = floor + b.height;
+    out.box(fr, 0, 0, hd, hw, floor, top, wall);
+    // Puerta (al frente, +f) y ventanas a los lados.
+    out.box(fr, hd + 0.005, 0, 0.012, 0.07, floor, floor + b.height * 0.62,
+        _rgb(0x3a2a1c, 1));
+    for (var k = 0; k < b.windows; k++) {
+      final side = k.isEven ? 1.0 : -1.0;
+      final along = b.windows == 1 ? 0.0 : (k ~/ 2 == 0 ? -0.3 : 0.3) * hd;
+      final wy = floor + b.height * 0.55;
+      glow.quadFacing(fr, along, side * (hw + 0.006), wy, 0.06, 0.05,
+          side > 0 ? fr.s : -fr.s, const [1.0, 0.78, 0.42]);
+    }
+    // Techo.
+    final over = 0.07;
+    switch (c.roofStyle) {
+      case RoofStyle.gable:
+      case RoofStyle.stilts:
+        out.gable(fr, hd + over, hw + over, top, b.depth * 0.5, roof);
+      case RoofStyle.hip:
+        out.hip(fr, hd + over, hw + over, top, b.depth * 0.45, roof);
+      case RoofStyle.pagoda:
+        out.hip(fr, hd + over * 2, hw + over * 2, top, b.depth * 0.25, roof);
+        out.box(fr, 0, 0, hd * 0.6, hw * 0.6, top + b.depth * 0.18,
+            top + b.depth * 0.34, wall);
+        out.hip(fr, hd * 0.75, hw * 0.75, top + b.depth * 0.34,
+            b.depth * 0.3, roof);
+      case RoofStyle.flat:
+        out.box(fr, 0, 0, hd + 0.03, hw + 0.03, top, top + 0.04, roof);
+        out.box(fr, 0, 0, hd * 0.95, hw * 0.95, top + 0.04, top + 0.07,
+            trim);
+      case RoofStyle.dome:
+        out.box(fr, 0, 0, hd + 0.02, hw + 0.02, top, top + 0.04, trim);
+        out.dome(fr, top + 0.04, math.min(hd, hw) * 0.9, roof);
+      case RoofStyle.cone:
+        out.cone(fr, top, math.max(hd, hw) * 1.25, b.height * 0.95, roof);
+    }
+    // Toldo del puesto de trueque y estandarte del maestro.
+    if (b.kind == BuildingKind.market) {
+      final awning = _rgb(b.color == 0 ? c.cloth[0] : b.color, 1);
+      out.slope(fr, hd, hd + 0.32, hw * 0.9, floor + b.height * 0.8,
+          floor + b.height * 0.55, awning);
+      out.box(fr, hd + 0.22, 0, 0.06, hw * 0.6, floor, floor + 0.12, trim);
+    }
+    if (big) {
+      final flag = _rgb(b.color == 0 ? c.cloth[1] : b.color, 1);
+      out.box(fr, hd + 0.12, hw * 0.7, 0.015, 0.015, floor, top + 0.55, trim);
+      out.box(fr, hd + 0.12, hw * 0.7 - 0.13, 0.008, 0.12, top + 0.3,
+          top + 0.52, flag);
+    }
+  }
+
+  void _stadium(_Frame fr, Building b, Culture c, _Builder out) {
+    final stone = _rgb(c.wall, 0.95), trim = _rgb(c.trim, 1);
+    final sand = _rgb(0xd8c8a0, 1);
+    const segs = 20;
+    const rIn = 2.5, rOut = 3.1;
+    for (var k = 0; k < segs; k++) {
+      final a0 = k / segs * math.pi * 2, a1 = (k + 1) / segs * math.pi * 2;
+      // Una entrada al frente.
+      if (k == 0) continue;
+      out.ringSegment(fr, a0, a1, rIn, rOut, b.base, b.floor + 0.35,
+          b.floor + 0.6, k.isEven ? stone : _mix(stone, trim, 0.25));
+    }
+    out.disc(fr, rIn, b.floor + 0.01, sand, b.base);
+  }
+
+  void _plaza(_Frame fr, double ground, Culture c, _Builder out) {
+    final stone = _rgb(0x9a948a, 1), trim = _rgb(c.trim, 1);
+    final g = ground;
+    switch (c.plaza) {
+      case PlazaPiece.well:
+        out.ringSegments(fr, 0.16, 0.22, g - 0.1, g + 0.14, stone, 8);
+        out.box(fr, 0, 0.2, 0.015, 0.015, g, g + 0.4, trim);
+        out.box(fr, 0, -0.2, 0.015, 0.015, g, g + 0.4, trim);
+        out.gable(fr, 0.12, 0.26, g + 0.4, 0.12, _rgb(c.roof, 1));
+      case PlazaPiece.fountain:
+        out.ringSegments(fr, 0.3, 0.36, g - 0.1, g + 0.1, stone, 10);
+        out.box(fr, 0, 0, 0.05, 0.05, g - 0.1, g + 0.35, stone);
+        out.disc(fr, 0.3, g + 0.06, _rgb(0x6aa8c8, 1), g - 0.1);
+      case PlazaPiece.totem:
+        for (var k = 0; k < 4; k++) {
+          final col = _rgb(c.cloth[k % c.cloth.length], 1);
+          out.box(fr, 0, 0, 0.06 - k * 0.006, 0.06 - k * 0.006,
+              g - 0.1 + k * 0.16, g + 0.06 + k * 0.16, col);
+        }
+      case PlazaPiece.obelisk:
+        out.box(fr, 0, 0, 0.12, 0.12, g - 0.1, g + 0.06, stone);
+        out.taper(fr, 0.07, 0.03, g + 0.06, g + 0.9, _rgb(c.wall, 1));
+      case PlazaPiece.menhir:
+        out.taper(fr, 0.09, 0.05, g - 0.1, g + 0.55, stone);
+    }
+  }
+}
+
+// -------------------------------------------------------------------------
+
+/// Marco de un edificio: origen al nivel del mar, frente [f], costado
+/// [s] y arriba [up] (unitarios).
+class _Frame {
+  _Frame(this.origin, this.f, this.s, this.up);
+  final Vector3 origin, f, s, up;
+
+  Vector3 p(double a, double b, double h) =>
+      origin + f * a + s * b + up * h;
+}
+
+Vector3 _rgb(int hex, double tone) {
+  double lin(int c) => math.pow(c / 255, 2.2).toDouble() * tone;
+  return Vector3(lin((hex >> 16) & 255), lin((hex >> 8) & 255), lin(hex & 255));
+}
+
+Vector3 _mix(Vector3 a, Vector3 b, double t) => a + (b - a) * t;
+
+class _Builder {
+  final _pos = <double>[], _nor = <double>[], _col = <double>[];
+  final _uv = <double>[];
+  final _idx = <int>[];
+
+  int get _count => _pos.length ~/ 3;
+
+  int _vertex(Vector3 p, Vector3 n, List<double> c) {
+    _pos.addAll([p.x, p.y, p.z]);
+    _nor.addAll([n.x, n.y, n.z]);
+    _col.addAll([c[0], c[1], c[2], 1]);
+    _uv.addAll([0, 0]);
+    return _count - 1;
+  }
+
+  /// Un polígono plano (3 o 4 puntos) con su normal hacia [outward]: si
+  /// el orden queda al revés, se da vuelta.
+  void face(List<Vector3> pts, Vector3 outward, Vector3 color) {
+    final n = (pts[1] - pts[0]).cross(pts[2] - pts[0]);
+    if (n.length2 < 1e-14) return;
+    n.normalize();
+    var order = pts;
+    if (n.dot(outward) < 0) {
+      order = pts.reversed.toList();
+      n.negate();
+    }
+    final c = [color.x, color.y, color.z];
+    final first = _count;
+    for (final p in order) {
+      _vertex(p, n, c);
+    }
+    for (var k = 1; k < order.length - 1; k++) {
+      _idx.addAll([first, first + k, first + k + 1]);
+    }
+  }
+
+  /// Caja alineada al marco: centro (a, b), medias medidas (ha, hb),
+  /// de la altura [h0] a [h1] (sin cara de abajo).
+  void box(_Frame fr, double a, double b, double ha, double hb, double h0,
+      double h1, Vector3 color) {
+    Vector3 p(double x, double y, double h) => fr.p(a + x, b + y, h);
+    final x0 = -ha, x1 = ha, y0 = -hb, y1 = hb;
+    face([p(x0, y0, h1), p(x1, y0, h1), p(x1, y1, h1), p(x0, y1, h1)], fr.up,
+        color);
+    face([p(x1, y0, h0), p(x1, y1, h0), p(x1, y1, h1), p(x1, y0, h1)], fr.f,
+        color);
+    face([p(x0, y0, h0), p(x0, y1, h0), p(x0, y1, h1), p(x0, y0, h1)], -fr.f,
+        color);
+    face([p(x0, y1, h0), p(x1, y1, h0), p(x1, y1, h1), p(x0, y1, h1)], fr.s,
+        color);
+    face([p(x0, y0, h0), p(x1, y0, h0), p(x1, y0, h1), p(x0, y0, h1)], -fr.s,
+        color);
+  }
+
+  /// Techo a dos aguas: la cumbrera corre a lo ancho (eje s).
+  void gable(_Frame fr, double hd, double hw, double base, double rise,
+      Vector3 color) {
+    final front = [fr.p(hd, -hw, base), fr.p(hd, hw, base), fr.p(0, hw, base + rise),
+      fr.p(0, -hw, base + rise)];
+    final back = [fr.p(-hd, -hw, base), fr.p(-hd, hw, base),
+      fr.p(0, hw, base + rise), fr.p(0, -hw, base + rise)];
+    face(front, fr.f + fr.up, color);
+    face(back, -fr.f + fr.up, color);
+    face([fr.p(hd * 0.95, hw * 0.98, base), fr.p(-hd * 0.95, hw * 0.98, base),
+      fr.p(0, hw * 0.98, base + rise)], fr.s, color);
+    face([fr.p(hd * 0.95, -hw * 0.98, base), fr.p(-hd * 0.95, -hw * 0.98, base),
+      fr.p(0, -hw * 0.98, base + rise)], -fr.s, color);
+  }
+
+  /// Techo a cuatro aguas (cumbrera corta).
+  void hip(_Frame fr, double hd, double hw, double base, double rise,
+      Vector3 color) {
+    final rw = hw * 0.45;
+    final top = base + rise;
+    final a = fr.p(hd, -hw, base), b = fr.p(hd, hw, base);
+    final c = fr.p(-hd, hw, base), d = fr.p(-hd, -hw, base);
+    final r0 = fr.p(0, -rw, top), r1 = fr.p(0, rw, top);
+    face([a, b, r1, r0], fr.f + fr.up, color);
+    face([c, d, r0, r1], -fr.f + fr.up, color);
+    face([b, c, r1], fr.s + fr.up, color);
+    face([d, a, r0], -fr.s + fr.up, color);
+  }
+
+  /// Cúpula facetada.
+  void dome(_Frame fr, double base, double r, Vector3 color) {
+    const segs = 8, rings = 3;
+    for (var i = 0; i < rings; i++) {
+      final t0 = i / rings * math.pi / 2, t1 = (i + 1) / rings * math.pi / 2;
+      for (var k = 0; k < segs; k++) {
+        final a0 = k / segs * math.pi * 2, a1 = (k + 1) / segs * math.pi * 2;
+        Vector3 p(double t, double a) => fr.p(math.cos(a) * math.cos(t) * r,
+            math.sin(a) * math.cos(t) * r, base + math.sin(t) * r);
+        final mid = (a0 + a1) / 2, tm = (t0 + t1) / 2;
+        final out = fr.f * (math.cos(mid) * math.cos(tm)) +
+            fr.s * (math.sin(mid) * math.cos(tm)) +
+            fr.up * math.sin(tm);
+        if (i == rings - 1) {
+          face([p(t0, a0), p(t0, a1), p(t1, 0)], out, color);
+        } else {
+          face([p(t0, a0), p(t0, a1), p(t1, a1), p(t1, a0)], out, color);
+        }
+      }
+    }
+  }
+
+  /// Techo cónico de paja (8 lados).
+  void cone(_Frame fr, double base, double r, double rise, Vector3 color) {
+    const segs = 8;
+    final apex = fr.p(0, 0, base + rise);
+    for (var k = 0; k < segs; k++) {
+      final a0 = k / segs * math.pi * 2, a1 = (k + 1) / segs * math.pi * 2;
+      final mid = (a0 + a1) / 2;
+      face([
+        fr.p(math.cos(a0) * r, math.sin(a0) * r, base),
+        fr.p(math.cos(a1) * r, math.sin(a1) * r, base),
+        apex,
+      ], fr.f * math.cos(mid) + fr.s * math.sin(mid) + fr.up, color);
+      // Por debajo (se ve desde cerca).
+      face([
+        fr.p(math.cos(a0) * r, math.sin(a0) * r, base),
+        fr.p(math.cos(a1) * r, math.sin(a1) * r, base),
+        fr.p(0, 0, base + 0.01),
+      ], -fr.up, color * 0.6);
+    }
+  }
+
+  /// Plano inclinado (toldo) que sale del frente.
+  void slope(_Frame fr, double from, double to, double hw, double h0,
+      double h1, Vector3 color) {
+    face([fr.p(from, -hw, h0), fr.p(from, hw, h0), fr.p(to, hw, h1),
+      fr.p(to, -hw, h1)], fr.up + fr.f * 0.3, color);
+    face([fr.p(from, -hw, h0 - 0.01), fr.p(from, hw, h0 - 0.01),
+      fr.p(to, hw, h1 - 0.01), fr.p(to, -hw, h1 - 0.01)], -fr.up, color * 0.7);
+  }
+
+  /// Tronco de pirámide (obelisco, menhir).
+  void taper(_Frame fr, double r0, double r1, double h0, double h1,
+      Vector3 color) {
+    final lo = [fr.p(r0, -r0, h0), fr.p(r0, r0, h0), fr.p(-r0, r0, h0),
+      fr.p(-r0, -r0, h0)];
+    final hi = [fr.p(r1, -r1, h1), fr.p(r1, r1, h1), fr.p(-r1, r1, h1),
+      fr.p(-r1, -r1, h1)];
+    final outs = [fr.f, fr.s, -fr.f, -fr.s];
+    for (var k = 0; k < 4; k++) {
+      face([lo[k], lo[(k + 1) % 4], hi[(k + 1) % 4], hi[k]], outs[k] + fr.up * 0.1,
+          color);
+    }
+    face([hi[0], hi[1], hi[2], hi[3]], fr.up, color);
+  }
+
+  /// Un tramo de anillo (gradas): techo inclinado hacia adentro.
+  void ringSegment(_Frame fr, double a0, double a1, double rIn, double rOut,
+      double h0, double hIn, double hOut, Vector3 color) {
+    Vector3 p(double r, double a, double h) =>
+        fr.p(math.cos(a) * r, math.sin(a) * r, h);
+    final mid = (a0 + a1) / 2;
+    final radial = fr.f * math.cos(mid) + fr.s * math.sin(mid);
+    face([p(rIn, a0, hIn), p(rIn, a1, hIn), p(rOut, a1, hOut), p(rOut, a0, hOut)],
+        fr.up - radial * 0.3, color);
+    face([p(rOut, a0, h0), p(rOut, a1, h0), p(rOut, a1, hOut), p(rOut, a0, hOut)],
+        radial, color);
+    face([p(rIn, a0, h0), p(rIn, a1, h0), p(rIn, a1, hIn), p(rIn, a0, hIn)],
+        -radial, color * 0.85);
+  }
+
+  /// Anillo cerrado (pozo, fuente).
+  void ringSegments(_Frame fr, double rIn, double rOut, double h0, double h1,
+      Vector3 color, int segs) {
+    for (var k = 0; k < segs; k++) {
+      ringSegment(fr, k / segs * math.pi * 2, (k + 1) / segs * math.pi * 2,
+          rIn, rOut, h0, h1, h1, color);
+    }
+  }
+
+  /// Disco plano con faldón hasta [skirt] (ruedo, agua de la fuente).
+  void disc(_Frame fr, double r, double h, Vector3 color, double skirt) {
+    const segs = 16;
+    final c = fr.p(0, 0, h);
+    for (var k = 0; k < segs; k++) {
+      final a0 = k / segs * math.pi * 2, a1 = (k + 1) / segs * math.pi * 2;
+      final p0 = fr.p(math.cos(a0) * r, math.sin(a0) * r, h);
+      final p1 = fr.p(math.cos(a1) * r, math.sin(a1) * r, h);
+      face([c, p0, p1], fr.up, color);
+      final mid = (a0 + a1) / 2;
+      face([p0, p1, fr.p(math.cos(a1) * r, math.sin(a1) * r, skirt),
+        fr.p(math.cos(a0) * r, math.sin(a0) * r, skirt)],
+          fr.f * math.cos(mid) + fr.s * math.sin(mid), color * 0.8);
+    }
+  }
+
+  /// Un rectángulo vertical que mira a [normal] (ventana), centrado en
+  /// (a, b) a la altura [h].
+  void quadFacing(_Frame fr, double a, double b, double h, double hw,
+      double hh, Vector3 normal, List<double> rgb) {
+    final along = fr.f;
+    final o = fr.p(a, b, h);
+    face([
+      o - along * hw - fr.up * hh,
+      o + along * hw - fr.up * hh,
+      o + along * hw + fr.up * hh,
+      o - along * hw + fr.up * hh,
+    ], normal, Vector3(rgb[0], rgb[1], rgb[2]));
+  }
+
+  VillageMesh finish() => VillageMesh(
+    positions: Float32List.fromList(_pos),
+    normals: Float32List.fromList(_nor),
+    colors: Float32List.fromList(_col),
+    uvs: Float32List.fromList(_uv),
+    indices: Uint32List.fromList(_idx),
+  );
+}

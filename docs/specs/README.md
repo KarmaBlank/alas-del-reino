@@ -32,7 +32,7 @@ Cada sistema se describe aquí **antes** de programarse (ver `CLAUDE.md`).
 | [mundo_vivo.md](mundo_vivo.md) | Mundo vivo: tres reinos, criaturas que trabajan, combate de acción tipo Sekiro, equipo de 3 casillas, razas y NPCs procedurales, gremios y oficios de vida, amenazas procedurales, ser rey, romance e hijos, prehistoria del mundo, regiones culturales y armas por región | Aprobado |
 | [criaturas.md](criaturas.md) | Fase 5: genoma de criaturas, cuerpo procedural (cadenas de Verlet, IK de patas con pasos planificados, nado), familias de partida, vida salvaje, doma por vínculo, compañeras y monturas de tierra y agua, Códice, coop y presupuesto con 48 criaturas | Aprobado (en curso) |
 | [combate.md](combate.md) | Fases 6 y 7: zona de pelea (tierra, aire, agua), regla «Por fases» de Ecos con Pulso, quiebre y reacciones, esquiva, arco, espada, mesa de trabajo, nocturnas que atacan y coop de criaturas y peleas (el anfitrión manda) | Aprobado (en curso) |
-| [aldeas_y_liga.md](aldeas_y_liga.md) | Fase 11: aldeas por cultura, ciudad de la liga, aldeanos con rutina, trueque, enseñanzas y encargos, entrenadores, liga de 8 maestros con consejo y campeón, 8 legendarios con hogar y condición, enganche de duelos con el combate | Aprobado (2026-12-06, en curso) |
+| [aldeas_y_liga.md](aldeas_y_liga.md) | Fase 11: aldeas por cultura, ciudad de la liga, aldeanos con rutina, trueque, enseñanzas y encargos, entrenadores, liga de 8 maestros con consejo y campeón, 8 legendarios con hogar y condición, enganche de duelos con el combate | Aprobado (2026-12-06; implementado, los duelos esperan el combate de la fase 6) |
 
 ## Presupuesto de rendimiento (60 FPS = 16,6 ms por cuadro)
 

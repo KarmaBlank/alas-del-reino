@@ -1,0 +1,1062 @@
+import 'dart:isolate';
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter_scene/scene.dart';
+import 'package:vector_math/vector_math.dart' as vm;
+
+import '../../../app/render_layers.dart';
+import '../../creatures/data/creature_mesh.dart';
+import '../../creatures/data/creature_world_adapter.dart';
+import '../../creatures/domain/body/creature_body.dart';
+import '../../creatures/domain/body/verlet_chain.dart';
+import '../../creatures/domain/creature_family.dart';
+import '../../creatures/domain/creature_genome.dart';
+import '../../creatures/presentation/creature_controller.dart';
+import '../../creatures/presentation/creature_model.dart';
+import '../../inventory/domain/inventory.dart';
+import '../../inventory/domain/item_catalog.dart';
+import '../../planet/domain/planet_config.dart';
+import '../../sky/domain/day_cycle.dart';
+import '../../world/presentation/world_game.dart';
+import '../data/person_mesh.dart';
+import '../data/village_mesh_builder.dart';
+import '../data/village_store.dart';
+import '../domain/culture.dart';
+import '../domain/duel.dart';
+import '../domain/league.dart';
+import '../domain/legendaries.dart';
+import '../domain/routine.dart';
+import '../domain/village.dart';
+import '../domain/village_planner.dart';
+import '../domain/village_progress.dart';
+import '../domain/village_rules.dart';
+
+/// Un aviso arriba (se va solo) o una invitación (queda hasta responder).
+class VillageHud {
+  const VillageHud(this.line, {this.detail});
+  final String line;
+  final String? detail;
+}
+
+/// El panel de un aldeano (§11): quién es, qué dice y sus opciones
+/// numeradas.
+class VillagePanel {
+  const VillagePanel({
+    required this.title,
+    required this.subtitle,
+    required this.talk,
+    required this.options,
+    this.message,
+  });
+  final String title, subtitle, talk;
+  final List<String> options;
+  final String? message;
+}
+
+/// Aldeas, aldeanos, liga y legendarios en el juego (`aldeas_y_liga.md`).
+///
+/// Presupuesto (§10): 2 draws por aldea cercana, 2 para todos los
+/// aldeanos (instanciados) y 1–2 por legendario visible; nada en el
+/// reflejo del agua; la lógica por cuadro solo mueve a la gente cercana.
+class VillageController {
+  VillageController(
+    this.game, {
+    required this.inventory,
+    required this.creatures,
+    VillageStore? store,
+    DuelHost? duels,
+  }) : _store = store ?? VillageStore() {
+    this.duels = duels ?? PendingDuelHost((l) => _notice(l));
+    game
+      ..onVillageFrame = _frame
+      ..villageTags = _tags;
+  }
+
+  final WorldGame game;
+
+  /// El inventario del jugador (lo tiene el campamento).
+  final Inventory Function() inventory;
+  final CreatureController creatures;
+  final VillageStore _store;
+
+  /// El combate (fase 6) lo reemplaza cuando exista (§8).
+  late DuelHost duels;
+
+  /// Ganaste la pelea de guardián de un legendario: para la doma (fase
+  /// 5/10).
+  void Function(int species)? onLegendaryDefeated;
+
+  final ValueNotifier<VillageHud?> hud = ValueNotifier(null);
+  final ValueNotifier<VillagePanel?> panel = ValueNotifier(null);
+  double _hudUntil = 0;
+
+  int? _seed;
+  bool _loading = false;
+  VillageWorld? _world;
+  VillageProgress _progress = VillageProgress();
+  bool _dirty = false;
+  double _clock = 0, _scanAt = 0, _legendAt = 0, _saveAt = 0;
+
+  VillageWorld? get world => _world;
+  VillageProgress get progress => _progress;
+
+  static const _cycle = DayCycle();
+  static double get secondsPerHour => _cycle.dayLength / 24;
+
+  /// Distancias (§10).
+  static const loadReach = 1500.0, forget = 1800.0, shadowReach = 300.0;
+  static const peopleReach = 120.0, talkReach = 1.2, inviteReach = 5.0;
+  static const legendReach = 400.0, legendTalk = 6.0;
+
+  final Node _root = Node(name: 'aldeas');
+  bool _rootAdded = false;
+
+  void dispose() {
+    _save();
+    game.scene.remove(_root);
+    game
+      ..onVillageFrame = null
+      ..villageTags = null;
+  }
+
+  int get day =>
+      (game.worldTime / _cycle.dayLength + _cycle.startHour / 24).floor();
+  double get hour => game.hour.value;
+  vm.Vector3 get _me => game.localState.active.position;
+
+  // ── Cuadro ─────────────────────────────────────────────────────────
+
+  void _frame(double dt) {
+    final config = game.config;
+    if (config?.atlas == null) return;
+    if (config!.seed != _seed && !_loading) _load(config);
+    final world = _world;
+    if (world == null) return;
+    if (!_rootAdded) {
+      game.scene.add(_root);
+      _rootAdded = true;
+    }
+    _clock += dt;
+    if (_clock >= _scanAt) {
+      _scanAt = _clock + 0.5;
+      _scanVillages(world);
+      _scanPeople(world);
+      _scanInvite();
+    }
+    if (_clock >= _legendAt) {
+      _legendAt = _clock + 1;
+      _scanLegends(world);
+    }
+    _animatePeople(dt);
+    _stepLegends(dt);
+    _windows.emissiveFactor = _windowGlow();
+    if (hud.value != null && _invite == null && _clock > _hudUntil) {
+      hud.value = null;
+    }
+    if (_dirty && _clock > _saveAt) {
+      _saveAt = _clock + 5;
+      _save();
+    }
+  }
+
+  Future<void> _load(PlanetConfig config) async {
+    _loading = true;
+    _save();
+    _clearScene();
+    _seed = config.seed;
+    _world = null;
+    _progress = _store.load(config.seed);
+    try {
+      final world = await _plan(config);
+      if (_seed == config.seed) _world = world;
+    } finally {
+      _loading = false;
+    }
+  }
+
+  void _save() {
+    final seed = _seed;
+    if (seed == null || !_dirty) return;
+    _dirty = false;
+    _store.save(seed, _progress);
+  }
+
+  void _changed() => _dirty = true;
+
+  void _clearScene() {
+    for (final n in _villageNodes.values) {
+      if (n != null) _root.remove(n);
+    }
+    _villageNodes.clear();
+    _people.clear();
+    _bodies?.clearInstances();
+    _heads?.clearInstances();
+    for (final l in _legends.values) {
+      l.model?.dispose();
+    }
+    _legends.clear();
+    _invite = null;
+    panel.value = null;
+  }
+
+  void _notice(String line, {String? detail, double secs = 4}) {
+    hud.value = VillageHud(line, detail: detail);
+    _hudUntil = _clock + secs;
+  }
+
+  // ── Casas (§10) ────────────────────────────────────────────────────
+
+  final Map<int, Node?> _villageNodes = {};
+  final Set<int> _building = {};
+  final _solid = PhysicallyBasedMaterial()
+    ..baseColorFactor = vm.Vector4(1, 1, 1, 1)
+    ..vertexColorWeight = 1
+    ..emissiveFactor = vm.Vector4(0.03, 0.028, 0.025, 1)
+    ..roughnessFactor = 0.9;
+  final _windows = PhysicallyBasedMaterial()
+    ..baseColorFactor = vm.Vector4(0.3, 0.3, 0.34, 1)
+    ..vertexColorWeight = 1
+    ..roughnessFactor = 0.3;
+
+  vm.Vector4 _windowGlow() {
+    final h = hour;
+    // 0 de día, 1 de noche, con fundido al atardecer y al amanecer.
+    final dusk = ((h - 17.5) / 1.5).clamp(0.0, 1.0);
+    final dawn = ((6.5 - h) / 1.5).clamp(0.0, 1.0);
+    final n = math.max(dusk, h < 12 ? dawn : 0.0);
+    return vm.Vector4(1.0 * n * 1.4, 0.72 * n * 1.4, 0.38 * n * 1.4, 1);
+  }
+
+  double _distanceTo(Village v) {
+    final d = _me.normalized();
+    final dot = (d.x * v.x + d.y * v.y + d.z * v.z).clamp(-1.0, 1.0);
+    return math.acos(dot) * game.config!.radius;
+  }
+
+  void _scanVillages(VillageWorld world) {
+    final r = game.config!.radius;
+    for (final v in world.near(_me, forget, r)) {
+      if (v.buildings.isEmpty && v.kind == VillageKind.camp) continue;
+      if (_villageNodes.containsKey(v.id) || _building.contains(v.id)) continue;
+      if (_distanceTo(v) > loadReach) continue;
+      _buildVillage(v, r);
+    }
+    final gone = <int>[];
+    for (final e in _villageNodes.entries) {
+      final d = _distanceTo(world.village(e.key));
+      if (d > forget) {
+        gone.add(e.key);
+      } else {
+        final solid = e.value?.children.firstOrNull;
+        solid?.shadowCastingMode =
+            d < shadowReach ? ShadowCastingMode.on : ShadowCastingMode.off;
+      }
+    }
+    for (final id in gone) {
+      final n = _villageNodes.remove(id);
+      if (n != null) _root.remove(n);
+    }
+  }
+
+  Future<void> _buildVillage(Village v, double radius) async {
+    _building.add(v.id);
+    final seed = _seed;
+    try {
+      final meshes = await compute(_villageMeshes, (radius: radius, village: v));
+      if (seed != _seed) return;
+      final node = Node(name: 'aldea-${v.id}');
+      for (final (m, mat) in [(meshes.solid, _solid), (meshes.windows, _windows)]) {
+        if (m.indices.isEmpty) continue;
+        node.add(Node(
+          name: 'aldea-malla',
+          mesh: Mesh(
+            MeshGeometry.fromMeshData(MeshData.build(
+              positions: m.positions,
+              normals: m.normals,
+              colors: m.colors,
+              texCoords: m.uvs,
+              indices: m.indices,
+            )),
+            mat,
+          ),
+        )
+          ..shadowCastingMode = ShadowCastingMode.off
+          ..layers = RenderLayers.clouds);
+      }
+      _villageNodes[v.id] = node;
+      _root.add(node);
+    } finally {
+      _building.remove(v.id);
+    }
+  }
+
+  /// Draws de las aldeas en escena (para el presupuesto).
+  int get villageDraws => _villageNodes.values
+      .fold(0, (n, node) => n + (node?.children.length ?? 0));
+
+  // ── Aldeanos (§6, §10) ─────────────────────────────────────────────
+
+  final List<_Person> _people = [];
+
+  /// Una matriz por aldeano (se escriben una vez y van a las dos mallas).
+  final List<vm.Matrix4> _mats = [];
+  InstancedMesh? _bodies, _heads;
+  final Set<int> _activeVillages = {};
+  final VillagerPose _pose = VillagerPose();
+  final vm.Vector3 _p = vm.Vector3.zero(),
+      _up = vm.Vector3.zero(),
+      _fwd = vm.Vector3.zero(),
+      _side = vm.Vector3.zero();
+
+  void _ensurePeopleMeshes() {
+    if (_bodies != null) return;
+    final (body, head) = PersonMesh.build();
+    InstancedMesh make(VillageMesh m) => InstancedMesh(
+      geometry: MeshGeometry.fromMeshData(MeshData.build(
+        positions: m.positions,
+        normals: m.normals,
+        colors: m.colors,
+        texCoords: m.uvs,
+        indices: m.indices,
+      )),
+      material: PhysicallyBasedMaterial()
+        ..baseColorFactor = vm.Vector4(1, 1, 1, 1)
+        ..vertexColorWeight = 1
+        ..emissiveFactor = vm.Vector4(0.04, 0.035, 0.03, 1)
+        ..roughnessFactor = 0.85,
+      cullInstances: true,
+    );
+    _bodies = make(body);
+    _heads = make(head);
+    for (final (mesh, name) in [(_bodies!, 'aldeanos'), (_heads!, 'cabezas')]) {
+      _root.add(Node(name: name)
+        ..addComponent(InstancedMeshComponent(mesh))
+        ..shadowCastingMode = ShadowCastingMode.off
+        ..layers = RenderLayers.clouds);
+    }
+  }
+
+  void _scanPeople(VillageWorld world) {
+    final r = game.config!.radius;
+    final now = <int>{
+      for (final v in world.near(_me, peopleReach + 30, r))
+        if (_distanceTo(v) - v.radius < peopleReach) v.id,
+    };
+    if (setEquals(now, _activeVillages)) return;
+    _activeVillages
+      ..clear()
+      ..addAll(now);
+    _ensurePeopleMeshes();
+    final old = {for (final p in _people) p.person.id: p.fade};
+    _people.clear();
+    _bodies!.clearInstances();
+    _heads!.clearInstances();
+    final zero = vm.Matrix4.zero();
+    for (final id in now) {
+      final v = world.village(id);
+      final (e1, e2) = v.basis;
+      for (final p in v.people) {
+        final c = _linear(p.tint);
+        _bodies!.addInstance(zero, color: vm.Vector4(c.x, c.y, c.z, 1));
+        _heads!.addInstance(zero);
+        _people.add(_Person(v, p, e1, e2)..fade = old[p.id] ?? 0);
+        if (_mats.length < _people.length) _mats.add(vm.Matrix4.zero());
+      }
+    }
+  }
+
+  static vm.Vector3 _linear(int hex) {
+    double lin(int c) => math.pow(c / 255, 2.2).toDouble();
+    return vm.Vector3(lin((hex >> 16) & 255), lin((hex >> 8) & 255), lin(hex & 255));
+  }
+
+  void _animatePeople(double dt) {
+    final bodies = _bodies, heads = _heads;
+    if (bodies == null || heads == null || _people.isEmpty) return;
+    final r = game.config!.radius;
+    final me = _me;
+    final h = hour;
+    final sph = secondsPerHour;
+    {
+      final ms = _mats;
+      for (var i = 0; i < _people.length; i++) {
+        final s = _people[i];
+        final p = s.person, v = s.village;
+        Routine.pose(p, h, sph, _pose);
+        // Dirección del punto (u, v) y posición sobre el suelo.
+        _up
+          ..setValues(
+            v.x + (s.e1.x * _pose.u + s.e2.x * _pose.v) / r,
+            v.y + (s.e1.y * _pose.u + s.e2.y * _pose.v) / r,
+            v.z + (s.e1.z * _pose.u + s.e2.z * _pose.v) / r,
+          )
+          ..normalize();
+        _p.setFrom(_up);
+        _p.scale(r + _pose.h);
+        final dx = me.x - _p.x, dy = me.y - _p.y, dz = me.z - _p.z;
+        final dist = math.sqrt(dx * dx + dy * dy + dz * dz);
+        s.distance = dist;
+        s.visible = _pose.visible;
+        final target = _pose.visible && dist < peopleReach ? 1.0 : 0.0;
+        s.fade = (s.fade + (target > s.fade ? dt : -dt) * 2).clamp(0.0, 1.0);
+        final m = ms[i];
+        if (s.fade <= 0) {
+          m.setZero();
+          continue;
+        }
+        // Hacia dónde mira: su camino, o hacia ti si está quieto y cerca.
+        final heading = _pose.heading;
+        _fwd.setValues(
+          s.e1.x * math.cos(heading) + s.e2.x * math.sin(heading),
+          s.e1.y * math.cos(heading) + s.e2.y * math.sin(heading),
+          s.e1.z * math.cos(heading) + s.e2.z * math.sin(heading),
+        );
+        if (!_pose.moving && dist < 3) {
+          _fwd.setValues(dx, dy, dz);
+        }
+        final along = _fwd.dot(_up);
+        _fwd
+          ..x -= _up.x * along
+          ..y -= _up.y * along
+          ..z -= _up.z * along;
+        if (_fwd.length2 < 1e-10) _fwd.setFrom(s.e1);
+        _fwd.normalize();
+        // Vaivén quieto y paso al caminar.
+        s.phase += dt * (_pose.moving ? 9 : 0.8);
+        final sway = _pose.moving ? 0.0 : math.sin(s.phase + s.seed) * 0.12;
+        if (sway != 0) {
+          _side.setFrom(_up);
+          _side.crossInto(_fwd, _side);
+          _fwd.scale(math.cos(sway));
+          _fwd.addScaled(_side, math.sin(sway));
+          _fwd.normalize();
+        }
+        final bob = _pose.moving ? (math.sin(s.phase)).abs() * 0.008 : 0.0;
+        _side.setFrom(_up);
+        _side.crossInto(_fwd, _side); // derecha = arriba × frente
+        final k = s.fade * s.fade * (3 - 2 * s.fade);
+        final st = m.storage;
+        st[0] = _side.x * k;
+        st[1] = _side.y * k;
+        st[2] = _side.z * k;
+        st[3] = 0;
+        st[4] = _up.x * k;
+        st[5] = _up.y * k;
+        st[6] = _up.z * k;
+        st[7] = 0;
+        st[8] = _fwd.x * k;
+        st[9] = _fwd.y * k;
+        st[10] = _fwd.z * k;
+        st[11] = 0;
+        st[12] = _p.x + _up.x * bob;
+        st[13] = _p.y + _up.y * bob;
+        st[14] = _p.z + _up.z * bob;
+        st[15] = 1;
+      }
+    }
+
+    void copy(List<vm.Matrix4> out) {
+      for (var i = 0; i < out.length && i < _mats.length; i++) {
+        out[i].setFrom(_mats[i]);
+      }
+    }
+
+    bodies.updateInstanceTransforms(copy, recomputeWinding: false);
+    heads.updateInstanceTransforms(copy, recomputeWinding: false);
+  }
+
+  /// Aldeanos dibujándose ahora (para la medición).
+  int get peopleShown => _people.where((p) => p.fade > 0).length;
+
+  _Person? _nearestPerson(double reach) {
+    _Person? best;
+    for (final s in _people) {
+      if (!s.visible || s.fade < 0.9 || s.distance > reach) continue;
+      if (best == null || s.distance < best.distance) best = s;
+    }
+    return best;
+  }
+
+  // ── Invitaciones de entrenadores (§8) ──────────────────────────────
+
+  _Person? _invite;
+  final Map<String, double> _declined = {};
+
+  void _scanInvite() {
+    final current = _invite;
+    if (current != null) {
+      if (current.distance > inviteReach + 3 || !current.visible) {
+        _invite = null;
+        hud.value = null;
+      }
+      return;
+    }
+    if (panel.value != null || duels.busy) return;
+    for (final s in _people) {
+      final p = s.person;
+      if (p.role != VillagerRole.trainer || !s.visible || s.fade < 1) continue;
+      if (s.distance > inviteReach) continue;
+      if (_progress.trainersBeaten[p.id] == day) continue;
+      if ((_declined[p.id] ?? -1e9) > _clock - 120) continue;
+      _invite = s;
+      hud.value = VillageHud(
+        '${p.name} te invita a un duelo (Nv ${p.team.last.level})',
+        detail: 'E: aceptar · Esc: no, gracias',
+      );
+      return;
+    }
+  }
+
+  // ── Teclas (§11) ───────────────────────────────────────────────────
+
+  /// E: acepta una invitación, habla con el aldeano cercano o enfrenta a
+  /// un legendario. True si lo atendió.
+  bool interact() {
+    if (_world == null) return false;
+    final inv = _invite;
+    if (inv != null) {
+      _invite = null;
+      hud.value = null;
+      _duelTrainer(inv);
+      return true;
+    }
+    if (panel.value != null) {
+      close();
+      return true;
+    }
+    final legend = _nearestLegend();
+    if (legend != null) {
+      _duelLegend(legend);
+      return true;
+    }
+    final s = _nearestPerson(talkReach);
+    if (s == null) return false;
+    _open(s, talk: true);
+    return true;
+  }
+
+  /// Esc: rechaza la invitación o cierra el panel. True si lo atendió.
+  bool cancel() {
+    final inv = _invite;
+    if (inv != null) {
+      _declined[inv.person.id] = _clock;
+      _invite = null;
+      hud.value = null;
+      return true;
+    }
+    if (panel.value != null) {
+      close();
+      return true;
+    }
+    return false;
+  }
+
+  bool get panelOpen => panel.value != null;
+
+  void close() {
+    panel.value = null;
+    _options = const [];
+  }
+
+  /// 1–6 con el panel abierto: elige una opción.
+  bool choose(int index) {
+    if (panel.value == null) return false;
+    if (index >= 0 && index < _options.length) _options[index].run();
+    return true;
+  }
+
+  // ── El panel de un aldeano ─────────────────────────────────────────
+
+  String _talkLine = '';
+  List<_Option> _options = const [];
+
+  static const _roleLabel = {
+    VillagerRole.trader: 'comerciante',
+    VillagerRole.sage: 'sabio',
+    VillagerRole.master: 'maestro de la liga',
+    VillagerRole.trainer: 'entrenador',
+    VillagerRole.neighbor: 'vecino',
+  };
+
+  void _open(_Person s, {bool talk = false, String? message}) {
+    final p = s.person, v = s.village;
+    if (talk) {
+      _talkLine = VillageRules.talk(p, v, _progress, day, hour);
+      _changed();
+    }
+    final opts = <_Option>[];
+    final inv = inventory();
+    switch (p.role) {
+      case VillagerRole.trader:
+        final offers = VillageRules.offers(p, v);
+        final n = VillageRules.visibleOffers(p, _progress);
+        for (var i = 0; i < n; i++) {
+          final o = offers[i];
+          opts.add(_Option(
+            'Trueque: ${o.label} (quedan ${VillageRules.usesLeft(o, _progress, day)})',
+            () {
+              final why = VillageRules.tradeBlocked(o, _progress, inv, day);
+              if (why == null) {
+                VillageRules.trade(o, p, _progress, inv, day);
+                _changed();
+              }
+              _open(s, message: why ?? 'Hecho: recibes ${Items.of(o.get).name} ×${o.getCount}');
+            },
+          ));
+        }
+        if (n < offers.length) {
+          opts.add(_Option('(más ofertas con más confianza)',
+              () => _open(s, message: 'Vuelve a charlar otro día')));
+        }
+      case VillagerRole.sage:
+        final melody = _melodyFor(v);
+        for (final t in VillageRules.teachings(v, melody: melody)) {
+          if (_progress.learned.contains(t)) continue;
+          opts.add(_Option('Aprender: ${_pretty(t)}', () {
+            final why = VillageRules.teachBlocked(p, _progress, t);
+            if (why == null) {
+              VillageRules.teach(p, _progress, t);
+              _changed();
+            }
+            _open(s, message: why ?? 'Aprendiste ${_pretty(t)}');
+          }));
+        }
+      case VillagerRole.trainer:
+        if (_progress.trainersBeaten[p.id] != day) {
+          opts.add(_Option('Duelo (Nv ${p.team.last.level})', () {
+            close();
+            _duelTrainer(s);
+          }));
+        }
+      case VillagerRole.master:
+        final m = _memberFor(p);
+        if (m != null) {
+          final why = _world!.league.blocked(m, _progress);
+          opts.add(_Option(
+            why ?? 'Retar: ${m.title} · Nv ${m.level}',
+            () {
+              if (why != null) return _open(s, message: why);
+              close();
+              _duelLeague(m, s);
+            },
+          ));
+        }
+      case VillagerRole.neighbor:
+        break;
+    }
+    final q = p.quest;
+    if (q != null) {
+      final st = VillageRules.questStatus(p, _progress);
+      final text = VillageRules.questText(q, speciesName: _speciesName);
+      if (st == QuestStatus.offered) {
+        opts.add(_Option('Encargo: $text', () {
+          VillageRules.accept(p, _progress);
+          _changed();
+          _open(s, message: 'Aceptaste: $text');
+        }));
+      } else if (st == QuestStatus.accepted) {
+        opts.add(_Option('Entregar: $text', () {
+          final out = VillageRules.turnIn(p, _progress, inv, _companion());
+          if (out != null) _changed();
+          _open(s, message: out == null ? 'Todavía no: $text' : 'Gracias. Recibes $out');
+        }));
+      }
+    }
+    _options = opts;
+    final friend = _progress.friendOf(p.id);
+    panel.value = VillagePanel(
+      title: p.name,
+      subtitle: '${_roleLabel[p.role]} de ${v.name} · amistad $friend',
+      talk: _talkLine,
+      options: [for (final o in opts) o.label],
+      message: message,
+    );
+  }
+
+  String _pretty(String id) {
+    if (id.startsWith('melodia_')) {
+      final l = legendByNumber(int.tryParse(id.substring(8)) ?? 0);
+      return 'la melodía ${_progress.legendSeen.contains(l?.number) ? 'de ${l?.species.name}' : 'antigua'}';
+    }
+    final words = id.split('_').skip(1).join(' ');
+    return id.startsWith('receta_') ? 'receta: $words' : 'pieza: $words';
+  }
+
+  String? _melodyFor(Village v) {
+    final w = _world!;
+    for (var i = 0; i < legends.length; i++) {
+      if (legends[i].condition == LegendCondition.melody &&
+          w.legendHomes[i].teacherVillage == v.id) {
+        return legends[i].melody;
+      }
+    }
+    return null;
+  }
+
+  String _speciesName(int n) {
+    final level = creatures.codex.levelOf(n);
+    final s = speciesOf(n);
+    return s == null ? '#$n' : (level.index >= 1 ? s : 'una criatura rara (#$n)');
+  }
+
+  /// Nombre de la especie (del Códice o de los legendarios).
+  static String? speciesOf(int n) =>
+      legendByNumber(n)?.species.name ?? speciesByNumber(n)?.name;
+
+  (int, String)? _companion() {
+    final c = creatures.party.out;
+    if (c == null) return null;
+    return (c.genome.species.number, c.genome.species.family.name);
+  }
+
+  LeagueMember? _memberFor(Villager p) {
+    final league = _world!.league;
+    for (final m in [...league.masters, ...league.council, league.champion]) {
+      if (m.villagerId == p.id) return m;
+    }
+    return null;
+  }
+
+  // ── Duelos (§8) ────────────────────────────────────────────────────
+
+  void _duelTrainer(_Person s) {
+    final p = s.person;
+    duels.requestDuel(
+      DuelRequest(
+        id: 'entrenador:${p.id}',
+        kind: DuelKind.trainer,
+        title: 'Entrenador ${p.name}',
+        center: _worldPos(s),
+        zoneRadius: 6,
+        team: p.team,
+        coop: false,
+      ),
+      (out) {
+        if (!out.won) return _notice('${p.name}: ¡buen duelo! Vuelve cuando quieras');
+        _progress.trainersBeaten[p.id] = day;
+        _progress.addFriend(p.id, 10);
+        final c = Culture.of(s.village.culture);
+        final reward = c.trades[p.name.length % c.trades.length].$3;
+        inventory().add(reward, 2);
+        _changed();
+        _notice('Venciste a ${p.name}', detail: 'Recibes ${Items.of(reward).name} ×2');
+      },
+    );
+  }
+
+  void _duelLeague(LeagueMember m, _Person s) {
+    final league = _world!.league;
+    duels.requestDuel(
+      DuelRequest(
+        id: m.id,
+        kind: m.kind,
+        title: m.title,
+        center: _worldPos(s),
+        zoneRadius: m.kind == DuelKind.master ? 8 : 10,
+        team: m.team,
+      ),
+      (out) {
+        if (!out.won) return _notice('${m.title}: entrena y vuelve');
+        league.win(m, _progress);
+        _changed();
+        switch (m.kind) {
+          case DuelKind.master:
+            _notice('¡Insignia de ${m.elementLabel}!',
+                detail: '${_progress.badges.length}/${League.badgesNeeded} insignias');
+          case DuelKind.council:
+            _notice('Venciste a ${m.name} del consejo',
+                detail: '${_progress.council.length}/${league.council.length}');
+          default:
+            _notice('¡Eres campeón de la liga!',
+                detail: 'Algo despertó en el estadio, a mediodía…', secs: 8);
+        }
+      },
+    );
+  }
+
+  vm.Vector3 _worldPos(_Person s) {
+    final r = game.config!.radius;
+    Routine.pose(s.person, hour, secondsPerHour, _pose);
+    final d = s.village.at(_pose.u, _pose.v, r);
+    return d * (r + _pose.h);
+  }
+
+  // ── Legendarios (§9) ───────────────────────────────────────────────
+
+  final Map<int, _LegendLive> _legends = {};
+  FlightCreatureWorld? _creatureWorld;
+
+  void _scanLegends(VillageWorld world) {
+    final me = _me;
+    final r = game.config!.radius;
+    final dir = me.normalized();
+    final clouds = game.cloudField;
+    for (var i = 0; i < legends.length; i++) {
+      final legend = legends[i];
+      final home = world.legendHomes[i];
+      final hd = home.direction;
+      final dist = math.acos(dir.dot(hd).clamp(-1.0, 1.0)) * r;
+      final near = dist < legendReach;
+      var wanted = false;
+      if (near && !_progress.legendDefeated.contains(legend.number)) {
+        var cover = 0.0;
+        if (clouds != null) {
+          final mid = (clouds.innerRadius + clouds.outerRadius) / 2;
+          cover = clouds.patch(hd * mid);
+        }
+        final c = creatures.party.out;
+        wanted = legend.met(LegendContext(
+          day: day,
+          hour: hour,
+          cloudCover: cover,
+          leagueWon: _progress.leagueWon,
+          learned: _progress.learned,
+          companionFamily: c?.genome.species.family.name,
+          bondedSpecies: creatures.codex.bondedSpecies,
+        ));
+      }
+      final live = _legends[legend.number];
+      if (wanted && live == null) {
+        _spawnLegend(legend, home, r);
+      } else if (live != null) {
+        live.wanted = wanted;
+      }
+    }
+  }
+
+  void _spawnLegend(Legend legend, LegendHome home, double r) {
+    final live = _LegendLive(legend, home)..wanted = true;
+    _legends[legend.number] = live;
+    final seed = (_seed ?? 0) * 31 + legend.number;
+    _legendMeshAsync(legend.number, seed).then((data) {
+      if (!identical(_legends[legend.number], live)) return;
+      final g = CreatureGenome(legend.species, seed);
+      final world = _creatureWorld ??= FlightCreatureWorld(game.flightWorld);
+      final up = home.direction;
+      final swimmer = legend.species.plan != BodyPlan.quadruped;
+      final at = up * (r + home.height);
+      final LocalGround ground;
+      if (swimmer) {
+        // Flota: una columna de «agua» de mentira bajo él.
+        ground = LocalGround(point: up * (r + home.height - 2), normal: up,
+            waterHeight: 4);
+      } else {
+        ground = world.localGround(world.groundPoint(at));
+      }
+      var heading = _me - at;
+      heading -= up * heading.dot(up);
+      if (heading.length2 < 1e-6) heading = up.cross(vm.Vector3(0, 1, 0));
+      live
+        ..swimmer = swimmer
+        ..body = (CreatureBody(g,
+                position: swimmer ? at : ground.point,
+                heading: heading.normalized(),
+                ground: ground)
+              ..footQuery = swimmer ? null : world.groundPoint)
+        ..model = CreatureModel(
+          data,
+          glowColor: _linear(legend.species.palette.glow ?? 0xffffff),
+        );
+      live.shown = Float64List(live.body!.joints.length * 12);
+      _root.add(live.model!.root);
+    });
+  }
+
+  void _stepLegends(double dt) {
+    if (_legends.isEmpty) return;
+    final me = _me;
+    final gone = <int>[];
+    for (final live in _legends.values) {
+      final body = live.body, model = live.model;
+      if (body == null || model == null) {
+        if (!live.wanted) gone.add(live.legend.number);
+        continue;
+      }
+      final target = live.wanted ? 1.0 : 0.0;
+      live.fade = (live.fade + (target > live.fade ? dt : -dt) / 2).clamp(0.0, 1.0);
+      if (live.fade <= 0 && !live.wanted) {
+        gone.add(live.legend.number);
+        continue;
+      }
+      // Suelo a 10 Hz (los que flotan, no).
+      live.groundAcc += dt;
+      if (!live.swimmer && live.groundAcc > 0.1) {
+        live.groundAcc = 0;
+        final g = _creatureWorld!.localGround(body.center);
+        body.ground.point.setFrom(g.point);
+        body.ground.normal.setFrom(g.normal);
+      }
+      body.desiredVelocity.setZero();
+      body.lookTarget = me;
+      const step = 1 / 60;
+      live.stepAcc += dt;
+      var n = 0;
+      while (live.stepAcc >= step && n < 4) {
+        body.step(step);
+        live.stepAcc -= step;
+        n++;
+      }
+      if (live.stepAcc > step) live.stepAcc = 0;
+      body.interpolatedFrames(live.stepAcc / step, live.shown!);
+      final ease = live.fade * live.fade * (3 - 2 * live.fade);
+      model.root.visible = live.fade > 0;
+      final dist = body.center.distanceTo(me);
+      model.castShadow = dist < 60;
+      model.pose(live.shown!, ease, body.center);
+      live.distance = dist;
+      if (live.fade > 0.5 && dist < 150 &&
+          _progress.legendSeen.add(live.legend.number)) {
+        _changed();
+        _notice('Algo enorme te observa…', detail: live.legend.clue, secs: 6);
+      }
+    }
+    for (final n in gone) {
+      _legends.remove(n)?.model?.dispose();
+    }
+  }
+
+  _LegendLive? _nearestLegend() {
+    for (final l in _legends.values) {
+      final reach = legendTalk + (l.body?.genome.size ?? 0);
+      if (l.fade > 0.9 && l.distance < reach) return l;
+    }
+    return null;
+  }
+
+  void _duelLegend(_LegendLive l) {
+    final legend = l.legend;
+    final lvl = 60 + legends.indexOf(legend) * 2;
+    duels.requestDuel(
+      DuelRequest(
+        id: 'guardian:${legend.number}',
+        kind: DuelKind.guardian,
+        title: legend.species.name,
+        center: l.body!.center.clone(),
+        zoneRadius: 14,
+        team: [DuelCreature(legend.number, lvl, (_seed ?? 0) * 31 + legend.number)],
+      ),
+      (out) {
+        if (!out.won) return _notice('${legend.species.name} se aleja… por ahora');
+        _progress.legendDefeated.add(legend.number);
+        _changed();
+        l.wanted = false;
+        _notice('Venciste a ${legend.species.name}',
+            detail: 'Ahora puedes vincularte con su ofrenda', secs: 8);
+        onLegendaryDefeated?.call(legend.number);
+      },
+    );
+  }
+
+  /// Legendarios a la vista (para la medición).
+  int get legendsShown => _legends.values.where((l) => l.fade > 0).length;
+
+  // ── Marcas en pantalla (§11) ───────────────────────────────────────
+
+  List<NameTag> _tags() {
+    final world = _world;
+    if (world == null) return const [];
+    final out = <NameTag>[];
+    final r = game.config!.radius;
+    for (final id in _activeVillages) {
+      final v = world.village(id);
+      if (v.kind == VillageKind.camp) continue;
+      final d = _distanceTo(v);
+      if (d > 60 || d < 4) continue;
+      final up = v.direction;
+      out.add((
+        at: up * (r + v.ground + 2.2),
+        name: v.kind == VillageKind.city ? '${v.name} · ciudad de la liga' : v.name,
+        far: (d / 60).clamp(0.0, 1.0),
+      ));
+    }
+    for (final s in _people) {
+      if (s.fade < 0.9 || s.distance > 25) continue;
+      final p = s.person;
+      String? label;
+      if (p.role == VillagerRole.master) {
+        final m = _memberFor(p);
+        if (m != null) label = '${m.title} · Nv ${m.level}';
+      } else if (s.distance < talkReach * 2.5) {
+        label = '${p.name} · E: hablar';
+      }
+      if (label == null) continue;
+      final pos = _worldPos(s);
+      out.add((
+        at: pos + pos.normalized() * 0.32,
+        name: label,
+        far: (s.distance / 25).clamp(0.0, 1.0),
+      ));
+    }
+    for (final l in _legends.values) {
+      final body = l.body;
+      if (body == null || l.fade < 0.5 || l.distance > 200) continue;
+      final seen = _progress.legendSeen.contains(l.legend.number);
+      out.add((
+        at: body.center + body.center.normalized() * (body.genome.size * 0.8),
+        name: seen
+            ? (l.distance < legendTalk + body.genome.size
+                ? '${l.legend.species.name} · E: enfrentar'
+                : l.legend.species.name)
+            : '???',
+        far: (l.distance / 200).clamp(0.0, 1.0),
+      ));
+    }
+    return out;
+  }
+}
+
+class _Option {
+  const _Option(this.label, this.run);
+  final String label;
+  final void Function() run;
+}
+
+class _Person {
+  _Person(this.village, this.person, this.e1, this.e2)
+    : seed = (person.id.hashCode & 0xffff) / 0xffff * 6.28;
+  final Village village;
+  final Villager person;
+  final vm.Vector3 e1, e2;
+  final double seed;
+  double fade = 0, phase = 0, distance = 1e9;
+  bool visible = false;
+}
+
+class _LegendLive {
+  _LegendLive(this.legend, this.home);
+  final Legend legend;
+  final LegendHome home;
+  CreatureBody? body;
+  CreatureModel? model;
+  Float64List? shown;
+  bool wanted = false, swimmer = false;
+  double fade = 0, stepAcc = 0, groundAcc = 0, distance = 1e9;
+}
+
+typedef _VillageJob = ({double radius, Village village});
+
+// Fuera de la clase: el cierre no debe capturar el controlador.
+Future<VillageWorld> _plan(PlanetConfig config) =>
+    Isolate.run(() => VillagePlanner.build(config));
+
+Future<CreatureMeshData> _legendMeshAsync(int number, int seed) =>
+    Isolate.run(() => _legendMesh(number, seed));
+
+// Corre en un isolate.
+VillageMeshes _villageMeshes(_VillageJob job) =>
+    VillageMeshBuilder(job.radius).build(job.village);
+
+// Corre en un isolate: la malla con skinning de un legendario (fase 5).
+CreatureMeshData _legendMesh(int number, int seed) {
+  final g = CreatureGenome(legendByNumber(number)!.species, seed);
+  final m = CreatureMesh(g);
+  return CreatureMeshData(
+    m.main.interleaved(),
+    m.main.indices(),
+    m.glow.interleaved(),
+    m.glow.indices(),
+    Float64List.fromList(m.restFrames),
+    m.body.joints.length,
+  );
+}
