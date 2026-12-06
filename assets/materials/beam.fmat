@@ -1,0 +1,42 @@
+// Columna de luz de un santuario (`coop_loop.md` §4): un cilindro alto,
+// sin luz, que se desvanece hacia arriba y hacia los bordes. Dormido es
+// tenue y celeste; despierto, dorado y más fuerte.
+material {
+  name: "ShrineBeam",
+  shading_model: unlit,
+  blending: alpha,
+  culling: none,
+  depth_write: false,
+  parameters: [
+    { type: vec4, name: tint, default: [0.6, 0.8, 1.0, 0.25] },
+    { type: float, name: time, default: 0 },
+    { type: vec3, name: camera, default: [0, 0, 0] },
+  ],
+  varyings: [
+    { type: float, name: beam_y },
+    { type: vec3, name: beam_n },
+  ],
+}
+
+vertex {
+  void Vertex(inout VertexInputs vertex) {
+    // El cilindro va de −0,5 a 0,5 en Y.
+    beam_y = vertex.position.y + 0.5;
+    beam_n = vertex.world_normal;
+  }
+}
+
+fragment {
+  void Surface(inout MaterialInputs material) {
+    vec3 v = normalize(material_params.camera - GetWorldPosition());
+    // De canto se ve transparente: la columna parece de luz, no de vidrio.
+    float face = pow(clamp(abs(dot(normalize(beam_n), v)), 0.0, 1.0), 1.5);
+    float y = beam_y;
+    float fade = (1.0 - smoothstep(0.35, 1.0, y)) * smoothstep(0.0, 0.04, y);
+    // Motas que suben despacio.
+    float rise = fract(y * 6.0 - material_params.time * 0.25);
+    float motes = smoothstep(0.85, 1.0, rise) * 0.5;
+    float a = material_params.tint.a * face * fade * (0.8 + motes);
+    material.base_color = vec4(mix(material_params.tint.rgb, vec3(1.0), motes), a);
+  }
+}

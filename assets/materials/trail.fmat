@@ -1,0 +1,98 @@
+// Estela del ave (`coop_loop.md` §5): una cinta de luz detrás del ave
+// desde el nivel 2 de plumas. Los puntos (pt0 el más nuevo … pt15 el más
+// viejo) los pone `TrailRenderer`; la cinta mira a la cámara y se afina y
+// apaga hacia la cola.
+//
+// Color de vértice: r = índice del punto / 15, b = −1 / +1 (lado).
+material {
+  name: "BirdTrail",
+  shading_model: unlit,
+  blending: alpha,
+  culling: none,
+  depth_write: false,
+  parameters: [
+    { type: vec4, name: pt0, default: [0, 0, 0, 0] },
+    { type: vec4, name: pt1, default: [0, 0, 0, 0] },
+    { type: vec4, name: pt2, default: [0, 0, 0, 0] },
+    { type: vec4, name: pt3, default: [0, 0, 0, 0] },
+    { type: vec4, name: pt4, default: [0, 0, 0, 0] },
+    { type: vec4, name: pt5, default: [0, 0, 0, 0] },
+    { type: vec4, name: pt6, default: [0, 0, 0, 0] },
+    { type: vec4, name: pt7, default: [0, 0, 0, 0] },
+    { type: vec4, name: pt8, default: [0, 0, 0, 0] },
+    { type: vec4, name: pt9, default: [0, 0, 0, 0] },
+    { type: vec4, name: pt10, default: [0, 0, 0, 0] },
+    { type: vec4, name: pt11, default: [0, 0, 0, 0] },
+    { type: vec4, name: pt12, default: [0, 0, 0, 0] },
+    { type: vec4, name: pt13, default: [0, 0, 0, 0] },
+    { type: vec4, name: pt14, default: [0, 0, 0, 0] },
+    { type: vec4, name: pt15, default: [0, 0, 0, 0] },
+    { type: vec3, name: camera, default: [0, 0, 0] },
+    // Color (rgb) y cuánto se ve (a).
+    { type: vec4, name: tint, default: [0.5, 0.9, 1.0, 1.0] },
+    // 1 = arcoíris a lo largo.
+    { type: float, name: rainbow, default: 0 },
+    { type: float, name: width, default: 0.35 },
+  ],
+  varyings: [
+    { type: float, name: trail_t },
+    { type: float, name: trail_side },
+  ],
+}
+
+vertex {
+  vec4 Pick(float i) {
+    if (i < 0.5) return material_params.pt0;
+    if (i < 1.5) return material_params.pt1;
+    if (i < 2.5) return material_params.pt2;
+    if (i < 3.5) return material_params.pt3;
+    if (i < 4.5) return material_params.pt4;
+    if (i < 5.5) return material_params.pt5;
+    if (i < 6.5) return material_params.pt6;
+    if (i < 7.5) return material_params.pt7;
+    if (i < 8.5) return material_params.pt8;
+    if (i < 9.5) return material_params.pt9;
+    if (i < 10.5) return material_params.pt10;
+    if (i < 11.5) return material_params.pt11;
+    if (i < 12.5) return material_params.pt12;
+    if (i < 13.5) return material_params.pt13;
+    if (i < 14.5) return material_params.pt14;
+    return material_params.pt15;
+  }
+
+  void Vertex(inout VertexInputs vertex) {
+    float i = floor(vertex.color.r * 15.0 + 0.5);
+    float side = vertex.color.b;
+    vec4 p = Pick(i);
+    vec4 a = Pick(max(i - 1.0, 0.0));
+    vec4 b = Pick(min(i + 1.0, 15.0));
+    vec3 tangent = a.xyz - b.xyz;
+    if (dot(tangent, tangent) < 1e-8) tangent = vec3(0.0, 0.0, 1.0);
+    vec3 to_cam = material_params.camera - p.xyz;
+    vec3 across = cross(normalize(tangent), normalize(to_cam + vec3(1e-4)));
+    if (dot(across, across) < 1e-8) across = vec3(1.0, 0.0, 0.0);
+    float t = i / 15.0;
+    float w = material_params.width * (1.0 - 0.85 * t);
+    vertex.world_position = p.xyz + normalize(across) * side * w;
+    trail_t = t;
+    trail_side = side;
+  }
+}
+
+fragment {
+  vec3 Hue(float h) {
+    vec3 k = abs(fract(vec3(h) + vec3(0.0, 0.6667, 0.3333)) * 6.0 - 3.0);
+    return clamp(k - 1.0, 0.0, 1.0);
+  }
+
+  void Surface(inout MaterialInputs material) {
+    float t = trail_t;
+    // Centro más brillante, orillas suaves.
+    float core = 1.0 - smoothstep(0.2, 1.0, abs(trail_side));
+    vec3 color = mix(material_params.tint.rgb, Hue(t * 0.9 + 0.05) * 0.8 + 0.25,
+                     material_params.rainbow);
+    color = mix(color, vec3(1.0), core * 0.35);
+    float alpha = core * (1.0 - t) * (1.0 - t) * 0.7 * material_params.tint.a;
+    material.base_color = vec4(color, alpha);
+  }
+}

@@ -186,6 +186,10 @@ class FlightPhysics {
 
   /// Cambia con la progresión; se puede reemplazar en cualquier momento.
   FlightAbilities abilities;
+
+  /// Plumas de luz (`coop_loop.md` §5): cuánto rinde el impulso y cuánto
+  /// sube la rapidez máxima con impulso (1 = sin plumas).
+  double boostScale = 1, topSpeedScale = 1;
   final FlightTuning tuning;
 
   /// Si tiene alas que aletean (el ave). Sin ellas (el viajero) todo lo
@@ -369,8 +373,10 @@ class FlightPhysics {
     var accel =
         -t.gravity * math.sin(s.pitchAngle) -
         (excess > 0 ? t.momentumDrag : t.drag) * excess;
-    if (input.boost && a.canBoost) accel += t.boostAccel;
-    s.speed = (s.speed + accel * dt).clamp(t.minAirSpeed, t.maxSpeed);
+    final boosting = input.boost && a.canBoost;
+    if (boosting) accel += t.boostAccel * boostScale;
+    s.speed = (s.speed + accel * dt).clamp(
+        t.minAirSpeed, t.maxSpeed * (boosting ? topSpeedScale : 1));
 
     final ceiling = ceilingFactor(s);
 

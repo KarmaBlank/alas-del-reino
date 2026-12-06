@@ -196,6 +196,22 @@ class WorldGame {
   void Function(double dt)? onRaceFrame;
   List<NameTag> Function()? raceTags;
 
+  /// Plumas y santuarios (`coop_loop.md` §2, §4): su cuadro y marcas.
+  void Function(double dt)? onLoopFrame;
+  List<NameTag> Function()? loopTags;
+
+  /// Lo que dan las plumas al ave (`FlightProgress`).
+  double boostScale = 1, topSpeedScale = 1;
+
+  /// El mundo para consultar el suelo (plumas, santuarios).
+  PlanetFlightWorld get flightWorld => _world;
+
+  /// La semilla del planeta cargado (null antes de cargar).
+  int? get planetSeed => _config?.seed;
+
+  /// La capa de nubes (null antes de cargar).
+  CloudField? get cloudField => _cloudField;
+
   /// Cambió nuestra ave (tecla B).
   void Function(int seed)? onBirdChanged;
 
@@ -1015,6 +1031,10 @@ class WorldGame {
       }
       onFrame?.call(step);
       onRaceFrame?.call(step);
+      onLoopFrame?.call(step);
+      _ride.flyer
+        ..boostScale = boostScale
+        ..topSpeedScale = topSpeedScale;
       _publishMarks();
       // Rayitas de viento a toda velocidad (solo volando).
       final speed01 = _flight.isGrounded
@@ -1341,6 +1361,7 @@ class WorldGame {
     final tags = [
       ...?nameTags?.call(),
       ...?raceTags?.call(),
+      ...?loopTags?.call(),
     ];
     final old = marks.value;
     if (prompt == null && coming == null && tags.isEmpty &&

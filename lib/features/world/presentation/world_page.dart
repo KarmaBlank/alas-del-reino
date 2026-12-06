@@ -16,6 +16,8 @@ import '../../coop/presentation/coop_panels.dart';
 import '../../coop/presentation/coop_radar.dart';
 import '../../race/presentation/race_hud.dart';
 import '../../race/presentation/race_controller.dart';
+import '../../loop/presentation/loop_controller.dart';
+import '../../loop/presentation/loop_hud.dart';
 import '../../flight/data/camera_settings_store.dart';
 import '../../flight/domain/flight_input.dart';
 import '../../flight/presentation/flight_keyboard.dart';
@@ -52,6 +54,8 @@ class _WorldPageState extends State<WorldPage> {
 
   /// Carreras aéreas (`coop_loop.md` §3): C arma una.
   late final RaceController _race = RaceController(_game, _coop);
+  // Después de las carreras: encadena su escucha de eventos de la sala.
+  late final LoopController _loop = LoopController(_game, _coop);
   final FocusNode _focus = FocusNode();
 
   /// El control (Xbox, PlayStation…), junto con el teclado.
@@ -127,6 +131,7 @@ class _WorldPageState extends State<WorldPage> {
     _mouse.release();
     _bannerTimer?.cancel();
     _coop.view.removeListener(_onCoopChange);
+    _loop.dispose();
     _race.dispose();
     _pad.connected.removeListener(_onPadConnected);
     _pad.dispose();
@@ -157,6 +162,7 @@ class _WorldPageState extends State<WorldPage> {
     _coop.view.addListener(_onCoopChange);
     _pad.connected.addListener(_onPadConnected);
     _race.hud; // crea el controlador de carreras (se engancha al juego)
+    _loop.hud; // plumas y santuarios (`coop_loop.md` §2, §4)
     _start();
   }
 
@@ -400,6 +406,15 @@ class _WorldPageState extends State<WorldPage> {
             // Carrera: cuenta, tiempo, aro y lugar; al final, el podio.
             Positioned.fill(
               child: IgnorePointer(child: RaceHudView(hud: _race.hud)),
+            ),
+            // Plumas, faroles y nivel de vuelo: debajo de la carrera, al
+            // centro (arriba a la izquierda va el panel de info).
+            Positioned(
+              left: 0,
+              right: 0,
+              top: 120,
+              child: IgnorePointer(
+                  child: Center(child: LoopHudView(hud: _loop.hud))),
             ),
             // La sala (`coop.md` §7), también solo con el mouse suelto.
             if (mode == ViewMode.flight && !_mouse.captured && !_showStart)

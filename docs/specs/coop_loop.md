@@ -106,6 +106,18 @@ Una sesión típica (20–40 min, 2–4 jugadores):
   (por planeta). En la sala solo se manda «tomé la pluma N» para un
   destello que ven todos.
 
+**Implementado (2026-12-05)**, en `lib/features/loop/`:
+
+- Reparto (`feather_field.dart`): el planeta se divide en celdas de
+  170 u y cada celda tiene un 45 % de probabilidad de tener una pluma.
+  Va en el suelo, en una cima (más de 25 u sobre el mar) o, si debajo
+  el suelo queda por debajo de la capa de nubes, entre las nubes (22 %).
+- Se ven hasta 420 u. Aparecen y se van creciendo y encogiendo (0,6 s).
+  Son un rombo dorado que gira y sube y baja.
+- Se toman pasando a menos de 4,5 u. Se mide todo el tramo recorrido en
+  el cuadro, para que a toda velocidad no se salten.
+- Archivo: `{"<semilla>": {"plumas": [...], "santuarios": [...], "premio": n}}`.
+
 ## 3. Carreras aéreas
 
 - **Circuito**: 8–14 **aros de viento** (anillos de luz) entre puntos del
@@ -180,10 +192,36 @@ zona cambia un poco y queda marcado en el radar para siempre. Despierto
 para todos los de la sala; el estado del mundo lo guarda el anfitrión
 (`coop.md` §2: «cambios de los jugadores»).
 
+**Implementado (2026-12-05), primera versión** (`shrine_field.dart`,
+`loop_controller.dart`):
+
+- Solo están los **faroles**: 3 por santuario, en un anillo de 16 u, con
+  una ventana de 5 s. El viento compartido y la ofrenda quedan para
+  después.
+- Hay uno por celda de 1,5 km, puesto en el punto más alto de 14 muestras
+  (a más de 6 u sobre el mar).
+- Se ve un pedestal de piedra con 6 columnas y una columna de luz
+  (`beam.fmat`): azul pálida mientras duerme, dorada y más alta al
+  despertar. Se ve desde 2,5 km.
+- Se marcan en pantalla con una etiqueta: «Santuario dormido · N u»,
+  «Faroles n/3», «Santuario despierto · C: carrera».
+- Al despertar se ganan **5 plumas de premio**.
+- Cada uno guarda en su archivo los santuarios que despertó.
+- En la sala se mandan `farol` y `despierta`.
+- Todavía falta: el estado lo guarda cada jugador y no el anfitrión, no
+  aparece en el radar y la carrera es el circuito C normal.
+
 ## 5. Progresión (usa la del vuelo, `flight.md`)
 
-- Las plumas suben el **nivel de vuelo** ya previsto: más techo y más
-  cargas de impulso, hasta volar libre.
+- **Decidido por el dueño (2026-12-05): «Impulso y estela».** El ave
+  ya vuela libre (sin techo ni cargas). Cada nivel da:
+  - **Impulso**: el impulso (Shift) acelera un +20 % más que el nivel
+    anterior y deja pasar un +4 % de velocidad máxima mientras se usa
+    (`FlightPhysics.boostScale` / `topSpeedScale`).
+  - **Estela**: una cinta que sale de la cola del ave (`trail.fmat`,
+    16 puntos cada 0,05 s, mirando a la cámara). Es celeste en el
+    nivel 2, verde en el 3, dorada en el 4 y arcoíris en el 5. Solo se ve
+    volando montado.
 - Umbrales propuestos: nivel 2 con 10 plumas, 3 con 30, 4 con 60, 5
   (libre) con 100. En una sesión de 30 min se juntan unas 15–25.
 - Nunca se pierde nada. Sin inventario ni hambre por ahora (la
