@@ -136,6 +136,9 @@ class CreatureController {
   /// Una territorial empezó a advertir al jugador (abre zona, §2).
   void Function(String key)? onWarn;
 
+  /// Sin peleas (`--medir`, `combate.md` §2): la territorial no advierte.
+  bool noFights = false;
+
   /// Marcas extra sobre la imagen (la línea de tiempo desde fuera).
   List<NameTag> Function()? extraTags;
 
@@ -871,6 +874,7 @@ class CreatureController {
           [sighting],
           nightness: night,
           calmWindow: _clock < l.calmUntil,
+          peaceful: noFights,
         );
         if (!wasWarn && l.brain.state == BrainState.warn) onWarn?.call(l.key);
         l.body.desiredVelocity.setFrom(l.brain.desiredVelocity);

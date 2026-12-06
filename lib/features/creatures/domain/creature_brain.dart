@@ -80,7 +80,8 @@ class CreatureBrain {
   };
 
   /// Un tick de decisión (10 Hz). [forward] es hacia dónde mira el
-  /// cuerpo; [position] dónde está.
+  /// cuerpo; [position] dónde está. [peaceful]: sin peleas (`--medir`,
+  /// `combate.md` §2): la territorial no advierte.
   void decide(
     double dt,
     Vector3 position,
@@ -88,6 +89,7 @@ class CreatureBrain {
     List<PlayerSighting> players, {
     double nightness = 0,
     bool calmWindow = false,
+    bool peaceful = false,
   }) {
     _timer -= dt;
     eating = false;
@@ -120,10 +122,10 @@ class CreatureBrain {
     } else if (abrupt) {
       state = switch (temperament) {
         Temperament.shy || Temperament.curious => BrainState.flee,
-        Temperament.territorial => BrainState.warn,
+        Temperament.territorial => peaceful ? state : BrainState.warn,
         Temperament.sleepy => state,
       };
-      _timer = 3;
+      if (!peaceful || temperament != Temperament.territorial) _timer = 3;
     } else if (state == BrainState.flee) {
       if (near == null || nearD > 40) state = BrainState.graze;
     } else if (state == BrainState.warn) {

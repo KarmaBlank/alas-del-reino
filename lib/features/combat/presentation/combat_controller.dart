@@ -21,6 +21,7 @@ import '../domain/fight_zone.dart';
 import '../domain/night_stalker.dart';
 import '../domain/phase_battle.dart';
 import '../domain/techniques.dart';
+import '../domain/wild_strike.dart';
 import 'combat_hud.dart';
 import 'fight_zone_view.dart';
 
@@ -75,7 +76,8 @@ class CombatController implements DuelHost {
     };
     creatures
       ..onWarn = _onWarn
-      ..extraTags = _tags;
+      ..extraTags = _tags
+      ..noFights = _peaceful;
     game.scene.add(view.root);
   }
 
@@ -102,6 +104,13 @@ class CombatController implements DuelHost {
 
   final List<_MyThreat> _threats = [];
   final Map<String, NightStalker> _stalkers = {};
+
+  /// Tajos en curso (territoriales y nocturnas con compañera, §2.1), con
+  /// la meta que se reusa cada cuadro.
+  final Map<String, (WildStrike, CombatDrive)> _strikes = {};
+
+  /// `--medir`: sin peleas (§2), para medir siempre lo mismo.
+  static bool get _peaceful => WorldGame.autopilot;
 
   /// Aguante de las compañeras fuera de pelea (por semilla), §6.4.
   final Map<int, double> _hp = {};
@@ -198,13 +207,15 @@ class CombatController implements DuelHost {
     if (_mine != null) return false;
     final eye = game.cameraPosition;
     final dir = _lookDir();
-    final key = creatures.aimedWild(eye, dir, 25);
+    final key =
+        creatures.aimedWild(eye, dir, 25) ?? _aimedStrike(eye, dir, 25);
     if (key == null) return false;
     if (!creatures.hasFighter && !game.localState.mounted) {
       creatures.say('Saca a tu compañera para desafiarla', detail: 'V la saca');
       return true;
     }
     if (zones.at(creatures.centerOf(key)!) != null) return true;
+    _dropStrike(key);
     if (_host) {
       _open(key, ambush: false, opener: _me, openerCreature: _myCombatant());
     } else {
@@ -233,12 +244,132 @@ class CombatController implements DuelHost {
 
   // ── Abrir, entrar, salir y terminar ──────────────────────────────────
 
-  /// Una territorial empezó a advertir: emboscada si tengo con qué (§2).
+  /// Una territorial empezó a advertir: si tengo con qué pelear, advierte,
+  /// carga y lanza un tajo; la zona se abre solo si conecta (§2.1). Sin
+  /// compañera ni montura, su cerebro amaga y se aparta como siempre.
   void _onWarn(String key) {
-    if (_mine != null) return;
+    if (_peaceful || _mine != null || !_host) return;
     if (!creatures.hasFighter && !game.localState.mounted) return;
+    _startStrike(key, hunting: false);
+  }
+
+  void _startStrike(String key, {required bool hunting}) {
+    if (_strikes.containsKey(key) ||
+        _strikes.length >= WildStrike.maxAtOnce) {
+      return;
+    }
+    final g = creatures.genomeOf(key);
+    final p = creatures.centerOf(key);
+    if (g == null || p == null) return;
+    final s = WildStrike(key, size: g.size, hunting: hunting);
+    _strikes[key] = (s, CombatDrive(goal: p.clone(), look: _myPos.clone()));
+  }
+
+  /// Altura del jugador (o su montura) sobre el suelo.
+  double _myAltitude() {
+    final a = game.localState.active;
+    return math.max(
+      0,
+      a.position.length - game.flightWorld.surfaceRadius(a.up),
+    );
+  }
+
+  /// Radio de lo que el tajo puede tocar: a pie, en una criatura o en el
+  /// ave (§2.1).
+  double _myRadius() {
+    if (creatures.riding) {
+      final g = creatures.genomeOf(CreatureLink.companionKey);
+      return 0.5 * (g?.size ?? 1);
+    }
+    return game.localState.mounted ? 0.6 : 0.3;
+  }
+
+  void _tickStrikes(double dt) {
+    if (_strikes.isEmpty) return;
+    final me = _myPos;
+    final up = me.normalized();
+    final alt = _myAltitude();
+    final fighter = creatures.hasFighter || game.localState.mounted;
+    final night = _nightness(game.hour.value);
+    for (final (s, drive) in _strikes.values.toList()) {
+      final p = creatures.centerOf(s.key);
+      if (p == null || _mine != null || !fighter || _peaceful) {
+        s.cancel();
+      } else if (s.hunting && night < 0.5) {
+        s.cancel();
+      } else {
+        final struck = s.step(
+          dt,
+          p,
+          me,
+          alt,
+          up,
+          creatures.runSpeedOf(s.key),
+        );
+        drive.goal.setFrom(s.goal);
+        drive
+          ..look = me
+          ..speed = math.max(0.5, s.speed)
+          // Anticipa agachada (el anca baja) y se lanza.
+          ..gesture = s.crouched ? BodyGesture.sit : BodyGesture.stand;
+        creatures.drive(s.key, drive);
+        if (s.phase == StrikePhase.windup) {
+          view.mark(s.mark, WildStrike.markRadius, s.windupProgress);
+        }
+        if (struck) {
+          final hit = s.hits(
+            me,
+            alt,
+            up,
+            dodging: _dodging,
+            targetRadius: _myRadius(),
+          );
+          s.resolve(hit: hit);
+          view.burst(s.mark, vm.Vector3(1.2, 0.5, 1.6), big: hit);
+          if (hit) {
+            // Primero la zona: así su cuerpo pasa directo a la pelea.
+            _ambush(s.key);
+            _dropStrike(s.key);
+            continue;
+          }
+        }
+      }
+      if (s.finished) _dropStrike(s.key);
+    }
+  }
+
+  /// Quita el tajo de [key] y suelta su cuerpo (salvo que ya pelee en una
+  /// zona: ahí lo mueve la pelea).
+  void _dropStrike(String key) {
+    if (_strikes.remove(key) == null) return;
+    final fighting = _fights.values.any(
+      (f) => !f.finished && f.wildKeys.containsValue(key),
+    );
+    if (!fighting) creatures.drive(key, null);
+  }
+
+  /// La que me carga y miro (clic derecho a media advertencia: si yo
+  /// pego primero, empiezo yo, §2).
+  String? _aimedStrike(vm.Vector3 eye, vm.Vector3 dir, double range) {
+    for (final (s, _) in _strikes.values) {
+      final c = creatures.centerOf(s.key);
+      if (c == null) continue;
+      final to = c - eye;
+      final along = to.dot(dir);
+      if (along <= 0 || along > range) continue;
+      if ((to - dir * along).length <= s.size * 0.8 + 1.0) return s.key;
+    }
+    return null;
+  }
+
+  /// Su tajo conectó: la zona se abre en emboscada (§2).
+  void _ambush(String key) {
     if (_host) {
       _open(key, ambush: true, opener: _me, openerCreature: _myCombatant());
+    } else {
+      coop.session?.sendGame(
+        CombatNet.challenge(key, _myCombatant().toJson(), ambush: true),
+      );
     }
   }
 
@@ -628,6 +759,7 @@ class CombatController implements DuelHost {
     });
     _tickThreats(dt);
     _tickNight(dt);
+    _tickStrikes(dt);
     _recover(dt);
     _net(dt);
     view.update(dt, game.cameraPosition);
@@ -933,6 +1065,7 @@ class CombatController implements DuelHost {
   double _nightAcc = 0;
 
   void _tickNight(double dt) {
+    if (_peaceful) return;
     final me = _myPos;
     final night = _nightness(game.hour.value);
     _nightAcc += dt;
@@ -943,24 +1076,10 @@ class CombatController implements DuelHost {
         final fighter = creatures.hasFighter || game.localState.mounted;
         for (final h in hunters) {
           if (fighter) {
-            // Con compañera: emboscada en zona.
-            if (_host) {
-              _open(
-                h.key,
-                ambush: true,
-                opener: _me,
-                openerCreature: _myCombatant(),
-              );
-            } else {
-              coop.session?.sendGame(
-                CombatNet.challenge(
-                  h.key,
-                  _myCombatant().toJson(),
-                  ambush: true,
-                ),
-              );
-            }
-            break;
+            // Con compañera: te carga y la zona se abre si su tajo
+            // conecta (§2.1 y §9).
+            _startStrike(h.key, hunting: true);
+            continue;
           }
           if (_stalkers.length >= NightStalker.maxAtOnce) break;
           _stalkers.putIfAbsent(h.key, () => NightStalker(h.key));

@@ -563,8 +563,14 @@ Sigue §5 del paraguas al pie de la letra; aquí van los números.
 
 ### 6.2 La territorial en la fase 5
 
-**Fase 6 hecha** (`combate.md` §2): con compañera fuera (o montado)
-su advertencia abre la zona en emboscada; sin ninguna, sigue amagando.
+**Fase 6 hecha** (`combate.md` §2 y §2.1, regla del 2026-12-06): con
+compañera fuera (o montado) la territorial advierte 3 s (gruñe y amaga);
+si sigues a ≤ 8 u y a su altura, **carga y lanza un tajo** (anticipa
+0,7 s con una marca, tajo 0,3 s). La zona se abre en emboscada **solo
+si el tajo conecta**; si te alejas a > 12 u durante la advertencia, si
+esquivas o si vuelas más alto que su tajo (1,2 + 0,8 × tamaño u), no
+pasa nada. Sin compañera ni montura, sigue amagando y se aparta. En
+`--medir` no advierte (las peleas van apagadas).
 
 Hasta que exista la pelea (fase 6), la territorial que advierte **amaga**
 (avanza 2 u, se planta, gruñe) y, si el jugador no retrocede en 3 s, se

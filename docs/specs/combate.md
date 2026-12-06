@@ -26,6 +26,7 @@ juego solo se toca con enganches chicos.
 | `domain/phase_battle.dart` | La regla «Por fases» (rondas, comandos, unirse, salir, fin) |
 | `domain/battle_clock.dart` | El reloj del anfitrión: pausa de planificación, 30 s, esperas, cola por orden de llegada, marcas sobre el jugador |
 | `domain/night_stalker.dart` | Nocturnas que atacan al jugador sin compañera (tiempo real) |
+| `domain/wild_strike.dart` | El tajo que abre la emboscada: advierte, carga, anticipa y conecta o no (§2.1) |
 | `domain/combat_net.dart` | Mensajes de la sala (zonas, batalla, comandos, criaturas) |
 | `domain/combat_items.dart` | Espada, arco, flechas y escama, con sus recetas de mesa |
 | `presentation/combat_controller.dart` | Lo conecta al juego: abrir zonas, mover cuerpos, teclas, sala |
@@ -49,9 +50,13 @@ juego solo se toca con enganches chicos.
 4. **Desafiar** es **clic derecho mirando** a una salvaje a < 25 u con
    la compañera fuera (o montado en una). Es siempre **primer golpe**: tu
    compañera llega primero.
-5. **La territorial que amaga** (fase 5) abre la zona en **emboscada** si
-   tienes compañera fuera o vienes montado en una criatura (o en tu ave,
-   que pelea con sus técnicas de viento). Sin ninguna, sigue como hoy:
+5. **«Si yo pego, empiezo yo; si ella me pega, empieza ella, con un
+   tajo»** (dueño, 2026-12-06). La territorial asustada **advierte** y,
+   si sigues cerca, **carga y lanza un tajo**: la zona se abre en
+   **emboscada solo si el tajo conecta** contigo o tu montura (§2.1).
+   Pasar de largo, alejarte, esquivar o volar por encima nunca abre
+   pelea. Hace falta compañera fuera o venir montado (criatura o ave,
+   que pelea con sus técnicas de viento); sin ninguna, sigue como antes:
    amaga y se aparta.
 6. **Nadie muere**: aguante 0 = cansada (se sienta). La salvaje queda en
    **calma** 30 s (la ventana de doma de `criaturas.md` §6).
@@ -64,14 +69,53 @@ juego solo se toca con enganches chicos.
 | Cómo | Iniciativa | Quién entra |
 |---|---|---|
 | Clic derecho mirando a una salvaje (< 25 u, con compañera fuera o montado en una criatura o en el ave) | **Primer golpe**: se salta la fase enemiga de la ronda 1 | Ella y su manada a < 15 u |
-| Territorial que advierte (fase 5) y tienes con qué pelear | **Emboscada**: empieza la fase enemiga, la más rápida primero | Ella y su manada a < 15 u |
-| Nocturna territorial que te busca (de noche, §9) con compañera | **Emboscada** | Ella sola |
+| Territorial asustada que **te conecta un tajo** (§2.1) y tienes con qué pelear | **Emboscada**: empieza la fase enemiga, la más rápida primero | Ella y su manada a < 15 u |
+| Nocturna territorial que te busca (de noche, §9) y **te conecta un tajo**, con compañera | **Emboscada** | Ella sola |
 
 - Después de abierta, **no entra ninguna salvaje más**.
 - **Sin compañera ni montura**: la territorial te espanta (rugido y
   empujón suave, como hoy) y basta con alejarte. Nunca hay pelea contra
   el jugador solo. La nocturna sí te ataca en tiempo real (§9).
 - Una salvaje en calma, dormida o domada no se puede desafiar.
+- **Nunca por cercanía**: estar cerca, pasar corriendo o volar bajo no
+  abre una zona; solo un golpe (el tuyo o el de ella).
+- **En `--medir` las peleas van apagadas**: la territorial no advierte
+  (sigue a lo suyo), no hay nocturnas que busquen, ni tajos ni zonas.
+  Así el vuelo fijo mide siempre lo mismo.
+
+### 2.1 El tajo de la territorial (`WildStrike`)
+
+Dart puro (`domain/wild_strike.dart`); el controlador le pasa
+posiciones y mueve el cuerpo con lo que pide. Una por criatura, **como
+mucho 2 a la vez** (sumando nocturnas, §9).
+
+| Fase | Qué hace | Cuánto | Sale |
+|---|---|---|---|
+| **Advierte** | Se planta mirándote, gruñe y **amaga** (avanza 1,5 u y se queda) | 3 s | Te alejas a **> 12 u** → se calma (nada). Al terminar: si estás a **≤ 8 u** (distancia de carga) y **a su altura** → carga; si no, se aparta como antes |
+| **Carga** | Corre hacia ti a su rapidez de carrera | hasta 4 s | Llega a su **alcance** → anticipa. Te alejas a **> 16 u** o se acaba el tiempo → se rinde (nada) |
+| **Anticipa** | Se frena, retrocede 0,3 u y se agacha; marca en el suelo donde estabas (radio 1,6) | **0,7 s** | → tajo |
+| **Tajo** | Se lanza hacia la marca a 8 u/s (embestida procedural, como en la zona) | 0,3 s | Al final se decide si conecta |
+| **Se repone** | Se aparta despacio | 1,5 s | Termina (la territorial vuelve a lo suyo y se aparta) |
+
+- **Alcance** horizontal: **1,6 + 0,6 × tamaño** u desde su centro.
+- **Altura del tajo**: **1,2 + 0,8 × tamaño** u sobre el suelo. Si
+  vuelas (o tu ave vuela) **más alto**, ella **solo gruñe**: no carga y
+  el tajo no te alcanza.
+- **Conecta** si al final del tajo estás a ≤ **1,6 + tu radio** de la
+  marca (en el plano del suelo), a su altura y **sin esquivar** (Ctrl, a
+  pie o montado). Tu radio: 0,3 a pie, 0,5 × tamaño montado en una
+  criatura, 0,6 en el ave.
+- Anticipación + tajo = **1 s** desde que aparece la marca: el mismo
+  aviso que las nocturnas (§9), suficiente para esquivar o salir.
+- **Conecta → zona en emboscada** (la del §2). El tajo **no quita
+  vida**: es el primer golpe de la pelea, que es entre criaturas. **No
+  conecta → no pasa nada**: se repone y se aparta.
+- Si guardas a la compañera o bajas de la montura a media carga, ella
+  desiste (sin con qué pelear no hay zona; amaga y se aparta).
+- Física a paso fijo: `WildStrike.step` avanza con el dt del cuadro en
+  pasos de ≤ 1/30 s; el cuerpo sigue su meta a paso fijo como siempre.
+- En coop, la territorial carga y abre zona solo en el anfitrión (§10),
+  contra el jugador del anfitrión.
 
 ## 3. La zona de pelea (paraguas §6.2 y §6.4)
 
@@ -364,8 +408,10 @@ base y estación `Station.workbench`). Aquí solo lo que se hace en ella
 
 - De noche (nocturnidad > 0,75), las especies **nocturnas
   territoriales** te **buscan** a < 30 u.
-- **Con compañera** (o montado en criatura o ave): abren zona en
-  **emboscada** (§2).
+- **Con compañera** (o montado en criatura o ave): te **cargan sin
+  advertir** y lanzan el **tajo** de §2.1 (mismos números); solo si
+  **conecta** se abre la zona en **emboscada** (§2). Si falla, se
+  reponen y vuelven a cargar mientras estés a < 30 u y siga de noche.
 - **Sin compañera**: te atacan **en tiempo real** (`NightStalker`):
   - se acercan a 2,5 u; **cargan 1 s** con una marca en el suelo; tajo;
     descansan 2 s; repiten;
@@ -448,7 +494,7 @@ lógica.
   lleva; no tiene reacción, como en Ecos.
 - Sin **sacudida de cámara** todavía (el juego no tiene una): el golpe se
   nota con el estallido, el aviso y la vida. Queda para el pulido.
-- En coop, la **territorial que amaga** abre zona solo con el anfitrión
+- En coop, la **territorial que te conecta un tajo** abre zona solo con el anfitrión
   (las salvajes de los invitados no piensan: las manda él). Los
   invitados pueden **desafiar** (clic derecho), entrar a cualquier zona
   y las **nocturnas** también los cazan (cada PC mueve a la que la caza).
@@ -474,12 +520,20 @@ lógica.
   convergencias, afinidades y zona de agua.
 - Zona: radio, dentro/fuera en las tres formas, separación de 30 u.
 - Nocturnas: marca, esquiva, luz que las aleja, espada que las ahuyenta.
+- Tajo (§2.1): se calma si te alejas en la advertencia; carga solo a
+  ≤ 8 u y a su altura; volando alto solo gruñe; esquivar o salir de la
+  marca no conecta; conecta → emboscada; nocturna repite tras fallar.
 - Sala: ida y vuelta de zona, batalla y comandos; dos comandos del mismo
   jugador en la misma fase (el segundo se descarta).
 - Recetas nuevas (en la mesa de trabajo de la fase 9).
 - Presupuesto: lógica de 3 zonas con 4 salvajes cada una < 0,05 ms.
 
 ## 14. Cambios
+
+- 2026-12-06: **cuándo empieza** (§2, §2.1, §9): la emboscada ya no se
+  abre por cercanía; la territorial advierte, carga y lanza un tajo, y
+  la zona se abre solo si conecta. Igual las nocturnas con compañera.
+  En `--medir` no hay peleas.
 
 - 2026-12-06: spec nuevo y aprobado; implementación de las fases 6 y 7
   (dominio con tests, zona, HUD, teclas, nocturnas, sala). Falta probarlo
