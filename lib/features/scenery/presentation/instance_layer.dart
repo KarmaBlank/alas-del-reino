@@ -145,6 +145,9 @@ class InstanceLayer {
     _add(key, e, presence);
   }
 
+  /// Cuántas instancias pondría [records] (para repartir el trabajo).
+  static int costOf(Float32List records) => records.length ~/ recordStride;
+
   void remove(Object key) {
     final e = _entries.remove(key);
     if (e != null) _clear(key, e);
@@ -216,7 +219,7 @@ class _Slots {
   final Float32List _attrs = Float32List(recordAttributesLength);
 
   void add(Object key, Float32List r, int off, double born, double scale) {
-    mesh.addInstance(sceneryMatrix(r, off, scale));
+    mesh.addInstance(sceneryMatrix(r, off, scale, sceneryScratch));
     _keys.add(key);
     _records.add(r);
     _offsets.add(off);
@@ -247,8 +250,8 @@ class _Slots {
         _offsets[slot] = _offsets[last];
         _borns[slot] = _borns[last];
         _scales[slot] = _scales[last];
-        mesh.setInstanceTransform(
-            slot, sceneryMatrix(_records[slot], _offsets[slot], _scales[slot]));
+        mesh.setInstanceTransform(slot,
+            sceneryMatrix(_records[slot], _offsets[slot], _scales[slot], sceneryScratch));
         _setAttributes(slot);
       }
       mesh.removeInstanceAt(last);
@@ -276,14 +279,17 @@ class _Slots {
 }
 
 /// La matriz del registro en [off], achicada [scale] alrededor de su pie
-/// (lo que rebrota).
-vm.Matrix4 sceneryMatrix(Float32List r, int off, double scale) {
-  final m = vm.Matrix4.fromFloat32List(
-      Float32List.fromList(Float32List.sublistView(r, off, off + 16)));
-  if (scale != 1) {
-    for (var i = 0; i < 12; i++) {
-      m.storage[i] *= scale;
-    }
+/// (lo que rebrota). Con [into] la escribe ahí sin reservar nada (el
+/// motor copia la matriz al recibirla).
+vm.Matrix4 sceneryMatrix(Float32List r, int off, double scale,
+    [vm.Matrix4? into]) {
+  final m = into ?? vm.Matrix4.zero();
+  final st = m.storage;
+  for (var i = 0; i < 16; i++) {
+    st[i] = i < 12 ? r[off + i] * scale : r[off + i];
   }
   return m;
 }
+
+/// Matriz de paso para [sceneryMatrix] (un solo hilo).
+final vm.Matrix4 sceneryScratch = vm.Matrix4.zero();

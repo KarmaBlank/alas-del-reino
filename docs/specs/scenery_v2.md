@@ -477,3 +477,21 @@ Pruebas (`plants_test.dart`): masas entre 6 y 12 en cada árbol de hoja;
 el pino tiene ≥ 6 pisos y su variante 1 se inclina; el tronco caído
 tiene corteza y musgo y no pasa los topes; el bosque cerrado sigue
 ≥ 0,03 árboles por u² y aparecen troncos caídos en un bosque.
+
+### 16.5 Costo en el hilo principal (2026-12-06)
+
+Con más sotobosque la vuelta `escenario` subió de 0,76–0,98 a
+1,13–1,31 ms p95 (meta ≤ 0,7). El fundido por escala no cuesta CPU: va
+en el vertex shader. Lo caro era poner un parche nuevo: todas sus capas
+en el mismo cuadro y hasta 6 parches juntos, con dos reservas por
+instancia.
+
+- **Cola de puestas**: cada parche que llega (o cambia) se pone por
+  capa (piedras, árboles, matas, impostores, formas sólidas) desde una
+  cola, con un tope de **450 instancias por cuadro** (al menos una capa
+  por cuadro). Al cargar el mundo se pone todo de una vez. El fundido de
+  entrada sigue siendo el del parche.
+- **Sin reservas por instancia**: la matriz se arma en una de paso
+  (`sceneryScratch`; el motor la copia), y los impostores ya no guardan
+  una matriz y una lista de atributos por instancia: al mover una se
+  rearma desde su registro.

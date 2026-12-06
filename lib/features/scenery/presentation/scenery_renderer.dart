@@ -1,3 +1,4 @@
+import 'dart:collection';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_scene/scene.dart';
@@ -139,6 +140,16 @@ class SceneryRenderer {
   /// Parches con sus formas sólidas cargadas.
   final Set<PatchKey> _solid = {};
 
+  /// Lo que falta poner de cada parche, por capa (0 piedras, 1 árboles,
+  /// 2 matas, 3 impostores, 4 formas sólidas): se pone de a poco, con un
+  /// tope de instancias por cuadro ([_putBudget]), para que un parche que
+  /// llega no se pague entero en un cuadro.
+  final ListQueue<(PatchKey, int)> _pending = ListQueue();
+
+  /// Instancias por cuadro que se ponen en las capas (al menos una capa
+  /// de un parche por cuadro, aunque se pase).
+  static const _putBudget = 450;
+
   int _presenceRevision = -1;
   bool _building = false;
   double _sinceCheck = 0;
@@ -203,6 +214,8 @@ class SceneryRenderer {
       if (ready) break;
       await _refresh(wanted, camera, batch: _loadBatch);
     }
+    // Al cargar todo de una vez (todavía no se ve el mundo).
+    _pump(1 << 30, camera);
   }
 
   void update({
@@ -233,6 +246,7 @@ class SceneryRenderer {
       _presenceRevision = p.revision;
       _applyPresence(camera);
     }
+    _pump(_putBudget, camera);
     _sinceCheck += dt;
     if (_building || _sinceCheck < 0.3) return;
     _sinceCheck = 0;
@@ -337,27 +351,55 @@ class SceneryRenderer {
     _trim();
   }
 
-  /// Pone (o vuelve a poner) el parche [k] en todas las capas.
+  /// Pone (o vuelve a poner) el parche [k] en todas las capas: lo anota
+  /// en la cola y [_pump] lo pone de a poco.
   void _put(PatchKey k, vm.Vector3 camera) {
-    final b = _built[k]!;
-    final born = _born[k]!;
-    final d = _distance(k, camera);
-    final tier = _tiers[k] = _tier(_tiers[k], d);
-    final p = presence;
-    final data = b.data;
-    _rocks.put(k, data.rocks, data.rockIds, born: born, tier: tier, presence: p);
-    _trees.put(k, data.plants, data.plantIds,
-        born: born, tier: tier, presence: p);
+    _tiers[k] = _tier(_tiers[k], _distance(k, camera));
     // Las matas nacen con el parche, o al llegar si llegan después.
-    final bushBorn = data.understoryCount == 0
-        ? born
-        : _bushBorn.putIfAbsent(k, () => born == _clock ? born : _clock);
-    _bushes.put(k, data.understory, data.understoryIds,
-        born: bushBorn, tier: tier, presence: p);
-    _impostors.put(k, data.plants, data.plantIds, born: born, presence: p);
-    if (b.near && d <= _solidOut) {
-      obstacles.put(k, _solids(data));
-      _solid.add(k);
+    final born = _born[k]!;
+    if (_built[k]!.data.understoryCount > 0) {
+      _bushBorn.putIfAbsent(k, () => born == _clock ? born : _clock);
+    }
+    _pending.removeWhere((e) => e.$1 == k);
+    for (var stage = 0; stage < 5; stage++) {
+      _pending.add((k, stage));
+    }
+  }
+
+  /// Pone capas pendientes hasta gastar [budget] instancias.
+  void _pump(int budget, vm.Vector3 camera) {
+    var spent = 0;
+    while (_pending.isNotEmpty && spent < budget) {
+      final (k, stage) = _pending.removeFirst();
+      final b = _built[k];
+      final born = _born[k];
+      // Ya no se muestra (o se olvidó): nada que poner.
+      if (b == null || born == null) continue;
+      final tier = _tiers[k] ?? PatchTier.far;
+      final p = presence;
+      final data = b.data;
+      switch (stage) {
+        case 0:
+          _rocks.put(k, data.rocks, data.rockIds,
+              born: born, tier: tier, presence: p);
+          spent += data.rockCount;
+        case 1:
+          _trees.put(k, data.plants, data.plantIds,
+              born: born, tier: tier, presence: p);
+          spent += data.plantCount * (tier == PatchTier.detail ? 3 : 2);
+        case 2:
+          _bushes.put(k, data.understory, data.understoryIds,
+              born: _bushBorn[k] ?? born, tier: tier, presence: p);
+          spent += data.understoryCount;
+        case 3:
+          _impostors.put(k, data.plants, data.plantIds, born: born, presence: p);
+          spent += data.plantCount;
+        default:
+          if (b.near && _distance(k, camera) <= _solidOut) {
+            obstacles.put(k, _solids(data));
+            _solid.add(k);
+          }
+      }
     }
   }
 

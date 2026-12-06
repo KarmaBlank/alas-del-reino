@@ -10,7 +10,7 @@ import '../data/impostor_baker.dart';
 import '../data/scenery_placement.dart' show treeOutEnd, treeOutStart;
 import '../data/scenery_records.dart';
 import '../domain/scenery_presence.dart';
-import 'instance_layer.dart' show sceneryMatrix;
+import 'instance_layer.dart' show sceneryMatrix, sceneryScratch;
 
 /// Impostores de los árboles (`scenery_v2.md` §5): un cuadro por árbol
 /// con su imagen del atlas (`impostor.fmat`), de los 110–125 u (donde
@@ -92,10 +92,12 @@ class ImpostorLayer {
   final Map<PatchKey, ({Float32List records, Int64List ids, double born})>
       _patches = {};
 
-  /// De qué parche es cada instancia (en el orden de la malla).
+  /// De qué parche es cada instancia (en el orden de la malla), y su
+  /// registro y escala: al moverla se rearma de ahí (sin guardar una
+  /// matriz ni una lista por instancia).
   final List<PatchKey> _owner = [];
-  final List<Float32List> _attrsOf = [];
-  final List<vm.Matrix4> _matrices = [];
+  final List<int> _offOf = [];
+  final List<double> _scaleOf = [];
 
   /// Dónde está cada instancia de cada parche.
   final Map<PatchKey, List<int>> _where = {};
@@ -134,18 +136,11 @@ class ImpostorLayer {
       if (proto >= _tiles.length) continue;
       final k = presence?.scaleOf(p.ids[i]) ?? 1.0;
       if (k <= 0) continue;
-      final t = _tiles[proto];
-      final a = Float32List.fromList([
-        p.born, t[0], t[1], t[2],
-        r[off + 20], r[off + 21], r[off + 22], 0,
-        t[3], t[4], t[5], 0,
-      ]);
-      final m = sceneryMatrix(r, off, k);
-      final slot = _mesh.addInstance(m);
-      _mesh.setInstanceAttributes(slot, a);
+      final slot = _mesh.addInstance(sceneryMatrix(r, off, k, sceneryScratch));
       _owner.add(key);
-      _attrsOf.add(a);
-      _matrices.add(m);
+      _offOf.add(off);
+      _scaleOf.add(k);
+      _setAttributes(slot, p.records, off, p.born);
       (_where[key] ??= []).add(slot);
     }
   }
@@ -160,18 +155,45 @@ class ImpostorLayer {
       if (slot != last) {
         final moved = _where[_owner[last]]!;
         moved[moved.indexOf(last)] = slot;
-        _owner[slot] = _owner[last];
-        _attrsOf[slot] = _attrsOf[last];
-        _matrices[slot] = _matrices[last];
-        _mesh.setInstanceTransform(slot, _matrices[slot]);
-        _attrs.setAll(0, _attrsOf[slot]);
-        _mesh.setInstanceAttributes(slot, _attrs);
+        final owner = _owner[slot] = _owner[last];
+        final off = _offOf[slot] = _offOf[last];
+        final k = _scaleOf[slot] = _scaleOf[last];
+        // La que se mueve nunca es de [key]: su dueño sigue cargado.
+        final rec = _records(owner);
+        _mesh.setInstanceTransform(
+            slot, sceneryMatrix(rec.records, off, k, sceneryScratch));
+        _setAttributes(slot, rec.records, off, rec.born);
       }
       _mesh.removeInstanceAt(last);
       _owner.removeLast();
-      _attrsOf.removeLast();
-      _matrices.removeLast();
+      _offOf.removeLast();
+      _scaleOf.removeLast();
     }
+  }
+}
+
+extension on ImpostorLayer {
+  ({Float32List records, double born}) _records(PatchKey key) {
+    final p = _patches[key]!;
+    return (records: p.records, born: p.born);
+  }
+
+  void _setAttributes(int slot, Float32List r, int off, double born) {
+    final t = _tiles[prototypeOf(r, off)];
+    _attrs
+      ..[0] = born
+      ..[1] = t[0]
+      ..[2] = t[1]
+      ..[3] = t[2]
+      ..[4] = r[off + 20]
+      ..[5] = r[off + 21]
+      ..[6] = r[off + 22]
+      ..[7] = 0
+      ..[8] = t[3]
+      ..[9] = t[4]
+      ..[10] = t[5]
+      ..[11] = 0;
+    _mesh.setInstanceAttributes(slot, _attrs);
   }
 }
 
