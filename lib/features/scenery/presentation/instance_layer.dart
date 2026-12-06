@@ -33,7 +33,11 @@ const farOutEnd = 180.0;
 /// - con un solo nivel ([singleLod]) todo va a una malla que solo se
 ///   desvanece a lo lejos (matas y piedras);
 /// - [shadowLods] y [reflectLods] dicen qué niveles dan sombra y entran en
-///   el reflejo del agua.
+///   el reflejo del agua;
+/// - con [shadowProxy], la sombra la da un sustituto: la malla simple
+///   (pocas tarjetas grandes) que solo se dibuja en el mapa de sombras,
+///   entera de cerca (§14). Así la copa de cerca, con sus cientos de
+///   tarjetas, no se paga en las cuatro cascadas.
 class InstanceLayer {
   InstanceLayer(
     this.material,
@@ -43,15 +47,19 @@ class InstanceLayer {
     Set<int> shadowLods = const {},
     Set<int> reflectLods = const {},
     this.firstPrototype = 0,
+    this.shadowProxy = false,
   }) : _prototypes = meshes.length,
        root = Node(name: name) {
-    for (var lod = 0; lod < 2; lod++) {
+    for (var lod = 0; lod < 3; lod++) {
       for (final m in meshes) {
         // Con un solo nivel, las mallas del nivel 0 hacen de nivel 1 (el
-        // que se va a lo lejos) y el nivel 0 queda sin mallas.
-        final geometry = singleLod
-            ? (lod == 1 ? m.lod0 : null)
-            : (lod == 0 ? m.lod0 : m.lod1);
+        // que se va a lo lejos) y el nivel 0 queda sin mallas. El nivel 2
+        // es el sustituto de sombra.
+        final geometry = switch (lod) {
+          0 => singleLod ? null : m.lod0,
+          1 => singleLod ? m.lod0 : m.lod1,
+          _ => shadowProxy ? m.lod1 : null,
+        };
         if (geometry == null) {
           _slots.add(null);
           continue;
@@ -63,12 +71,16 @@ class InstanceLayer {
         );
         final node = Node(name: '$name-lod$lod')
           ..addComponent(InstancedMeshComponent(mesh))
-          ..shadowCastingMode = shadowLods.contains(lod)
+          ..shadowCastingMode = lod == 2
+              ? ShadowCastingMode.shadowsOnly
+              : shadowLods.contains(lod)
               ? ShadowCastingMode.on
               : ShadowCastingMode.off;
         // Fuera del reflejo del agua (la capa que el espejo no mira, como
         // las criaturas).
-        if (!reflectLods.contains(lod)) node.layers = RenderLayers.clouds;
+        if (lod == 2 || !reflectLods.contains(lod)) {
+          node.layers = RenderLayers.clouds;
+        }
         _slots.add(_Slots(mesh, node, root, lod));
       }
     }
@@ -77,18 +89,21 @@ class InstanceLayer {
   final PreprocessedMaterial material;
   final Node root;
   final bool singleLod;
+  final bool shadowProxy;
 
   /// Prototipo (de los registros) de la primera malla de [meshes].
   final int firstPrototype;
   final int _prototypes;
 
-  /// [_prototypes] del nivel 0 y luego los del nivel 1 (null: sin malla).
+  /// [_prototypes] del nivel 0, los del 1 y los sustitutos de sombra
+  /// (null: sin malla).
   final List<_Slots?> _slots = [];
   final Map<Object, _Entry> _entries = {};
 
   /// Objetos del nivel 1 cargados.
   int get count => _slots
       .skip(_prototypes)
+      .take(_prototypes)
       .fold(0, (n, s) => n + (s?.mesh.instanceCount ?? 0));
 
   /// Mallas en la escena ahora (cada una, un dibujo por pase).
@@ -153,6 +168,11 @@ class InstanceLayer {
       }
       _slots[_prototypes + proto]!.add(key, r, off, e.born, k);
       e.used.add(_prototypes + proto);
+      final shadow = _slots[2 * _prototypes + proto];
+      if (shadow != null && e.tier != PatchTier.far) {
+        shadow.add(key, r, off, e.born, k);
+        e.used.add(2 * _prototypes + proto);
+      }
     }
   }
 
@@ -185,6 +205,10 @@ class _Slots {
   final int lod;
   bool attached = false;
   final List<Object> _keys = [];
+
+  /// Dónde está cada instancia de cada parche (para quitarlas sin
+  /// recorrer la malla entera).
+  final Map<Object, List<int>> _where = {};
   final List<Float32List> _records = [];
   final List<int> _offsets = [];
   final List<double> _borns = [];
@@ -198,6 +222,7 @@ class _Slots {
     _offsets.add(off);
     _borns.add(born);
     _scales.add(scale);
+    (_where[key] ??= []).add(_keys.length - 1);
     _setAttributes(mesh.instanceCount - 1);
     if (!attached) {
       parent.add(node);
@@ -207,10 +232,16 @@ class _Slots {
 
   /// Quita las instancias de [key] pasando las últimas a sus lugares.
   void removeKey(Object key) {
-    for (var slot = _keys.length - 1; slot >= 0; slot--) {
-      if (_keys[slot] != key) continue;
+    final mine = _where.remove(key);
+    if (mine == null) return;
+    // De la última a la primera: la que pasa a un lugar libre nunca es
+    // de [key] (las de más atrás ya se quitaron).
+    mine.sort();
+    for (final slot in mine.reversed) {
       final last = _keys.length - 1;
       if (slot != last) {
+        final moved = _where[_keys[last]]!;
+        moved[moved.indexOf(last)] = slot;
         _keys[slot] = _keys[last];
         _records[slot] = _records[last];
         _offsets[slot] = _offsets[last];

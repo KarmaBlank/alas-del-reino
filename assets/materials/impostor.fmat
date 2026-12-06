@@ -69,7 +69,7 @@ material {
     // Reloj que solo avanza (s): el de los nacimientos de las instancias.
     { type: float, name: clock, default: 0 },
     // Entrada (sale el árbol simple) y salida a lo lejos (u).
-    { type: vec2, name: near_band, default: [140, 160] },
+    { type: vec2, name: near_band, default: [110, 125] },
     { type: vec2, name: far_band, default: [820, 900] },
     // Lado de una vista en el atlas (uv).
     { type: vec2, name: frame_uv, default: [0.05, 0.05] },

@@ -352,7 +352,9 @@ class _Grower {
         break;
       default:
         final tree = kind.isTree;
-        fine.append(_clusterCards(tree ? 300 : 66, s.card));
+        // Cada tarjeta se paga en píxeles en la escena y la profundidad
+        // (§14): de cerca, 150 racimos algo más grandes y más afuera.
+        fine.append(_clusterCards(tree ? 150 : 50, s.card * (tree ? 1.2 : 1.15)));
         coarse.append(_clusterCards(tree ? 38 : 9, s.card * (tree ? 2.1 : 1.8)));
     }
     final berries = kind == PlantKind.berryBush;
@@ -697,11 +699,11 @@ class _Grower {
       }
       final bl = _blobs[bi];
       final dir = _randomDir();
-      final depth = 0.6 + 0.4 * rng.nextDouble();
+      final depth = 0.66 + 0.26 * rng.nextDouble();
       final p = bl.c +
           Vector3(dir.x * bl.r.x, dir.y * bl.r.y, dir.z * bl.r.z) * depth;
       // Lo muy hondo no se ve: mejor gastar la tarjeta en el borde.
-      if (_field(p.x, p.y, p.z) < -size * 0.9) continue;
+      if (_field(p.x, p.y, p.z) < -size * 0.6) continue;
       if (bl.curtain) {
         // Cortina de sauce: tiras que cuelgan, mirando hacia afuera.
         final out = Vector3(p.x, 0, p.z);
@@ -731,17 +733,17 @@ class _Grower {
       final dir = tip - base;
       final len = dir.length;
       dir.normalize();
-      final steps = coarse ? 1 : 3;
+      final steps = coarse ? 1 : 2;
       final out = Vector3(dir.x, 0, dir.z)..normalize();
       for (var k = 0; k < steps; k++) {
-        final t = coarse ? 0.55 : 0.28 + 0.3 * k;
+        final t = coarse ? 0.55 : 0.32 + 0.36 * k;
         final p = base + dir * (len * t);
         // Casi horizontal, mirando arriba y algo hacia afuera; de cerca,
         // una segunda tarjeta cruzada da volumen a la rama.
-        final hx = len * (coarse ? 0.66 : 0.4) * (1.1 - 0.2 * k / 2);
+        final hx = len * (coarse ? 0.66 : 0.46) * (1.1 - 0.2 * k);
         final face = Vector3(0, 1, 0) + out * 0.35 + _randomDir() * 0.25;
         _card(b, p, face, hx, hx * 0.62, LeafShape.needles, along: dir);
-        if (!coarse && k < 2) {
+        if (!coarse && k < 1) {
           final side = out.cross(Vector3(0, 1, 0)) + Vector3(0, 0.5, 0);
           _card(b, p - Vector3(0, 0.08 * rt, 0), side, hx * 0.85, hx * 0.5,
               LeafShape.needles, along: dir);
@@ -750,7 +752,7 @@ class _Grower {
     }
     // Relleno del cono: tarjetas paradas alrededor del tronco.
     final h = s.height;
-    final ring = coarse ? 1 : 4;
+    final ring = coarse ? 1 : 3;
     for (final (y, rt) in _pineTierLevels) {
       for (var k = 0; k < ring; k++) {
         final a = rng.nextDouble() * 2 * math.pi;

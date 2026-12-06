@@ -80,10 +80,11 @@ class SceneryRenderer {
       singleLod: true,
     );
     final trees = InstanceLayer(
-      await material(37, 45),
+      await material(30, 38),
       assets.plants.sublist(0, treePrototypeCount),
       name: 'trees',
-      shadowLods: const {0, 1},
+      // La sombra la da el sustituto (nivel simple, solo sombra; §14).
+      shadowProxy: true,
       reflectLods: const {1},
     );
     final bushes = InstanceLayer(
@@ -164,9 +165,9 @@ class SceneryRenderer {
   static const _farOut = _farIn + 40;
 
   /// Distancias de [PatchTier] (centro del parche), con histéresis: el
-  /// detalle se ve hasta 45 u; el nivel simple, hasta 160 u.
-  static const _detailIn = 45.0 + _patchSlack + 20, _detailOut = _detailIn + 30;
-  static const _midIn = 160.0 + _patchSlack + 25, _midOut = _midIn + 30;
+  /// detalle se ve hasta 38 u; el nivel simple, hasta [treeOutEnd].
+  static const _detailIn = 38.0 + _patchSlack + 20, _detailOut = _detailIn + 30;
+  static const _midIn = treeOutEnd + _patchSlack + 25, _midOut = _midIn + 30;
 
   /// Hasta dónde se vuelve a preguntar por lo talado.
   static const _presenceReach = 300.0;

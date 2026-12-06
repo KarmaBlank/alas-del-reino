@@ -3,7 +3,7 @@
 Estado: **Aprobado** (2026-12-05, con las recomendaciones de §9). Pasos
 1–7 de §8 implementados juntos (el dueño pidió la fase completa para
 probarla de una vez): ver §10 y §11. Tras probarla, copas de racimos
-pintados y sin popping: §12. Presupuesto de dibujos tras juntar fases: §13. Falta la alfombra (paso 8). Fase 2 de `loop_criaturas.md` §19
+pintados y sin popping: §12. Presupuesto de dibujos tras juntar fases: §13; de GPU: §14. Falta la alfombra (paso 8). Fase 2 de `loop_criaturas.md` §19
 (detalla §16). Al aprobarse reemplaza §2–§5 y §8 de `scenery.md`; la
 colisión (§6) se conserva.
 
@@ -312,3 +312,42 @@ en la escena, ≤ 30 en sombra, ≤ 8 en el reflejo del agua**.
   píxeles no se pudo medir en esta sesión (no abre el juego); si la
   sombra sigue cara tras este cambio, la primera palanca es 300 → 200 y
   luego la banda LOD0 → LOD1 más corta.
+
+## 14. Presupuesto de GPU (2026-12-05)
+
+Con §13 los dibujos bajaron a 589, pero la GPU pasó de 2,5 a 9,3 ms p95
+(RTX 5070 normalizada; 15 ms en el giro): el sobredibujo de las tarjetas
+con recorte en la escena, la profundidad y las 4 cascadas de sombra.
+Meta: ~3 ms en esa máquina sin perder el look de la referencia.
+
+- **Sombra con sustituto**: los árboles ya no dan sombra con sus
+  niveles 0 y 1. La da una tercera malla por prototipo, la del nivel
+  simple (38 tarjetas grandes), en `ShadowCastingMode.shadowsOnly`
+  (nivel 2 en `fade.w`): entera de cerca y se va con el nivel simple. Se
+  carga en los parches de detalle y medios. Sombra ≈ prototipos de árbol
+  × 4 cascadas (≤ 28 dibujos).
+- **Menos tarjetas de cerca**: hoja ancha 300 → 150 racimos (× 1,2 de
+  tamaño, más hacia la superficie de la copa: lo hondo no se ve), matas
+  66 → 50; pino 2 tarjetas por tramo de rama (antes 3) y 3 de relleno
+  por piso (antes 4).
+- **Hojas más baratas en `scenery.fmat`**: la sombra de las nubes se
+  calcula una vez por píxel (antes dos, en Surface y en Light); las hojas
+  se saltan el ruido de la acuarela (respiración del borde, papel y
+  grano), que se pagaba en cada tarjeta superpuesta. Piedra y corteza la
+  conservan. (`foliage.fmat` no lo usa la escenografía v2.)
+- **Distancias más cortas**: nivel 0 → 1 a 30–38 u (antes 37–45); el
+  impostor entra a 110–125 u (antes 140–160; `treeOutStart/End`, y el
+  `near_band` de `impostor.fmat` se pone desde Dart con lo mismo).
+  Umbrales de parche: detalle 38 u, medio `treeOutEnd`.
+- **CPU**: quitar un parche de una capa ya no recorre todas las
+  instancias de la malla (cada capa guarda dónde está cada instancia de
+  cada parche).
+- **Sin cambiar**: las tarjetas siguen en el DepthPrepass (el motor no
+  deja sacar un material opaco de él sin tocar `flutter_scene`; además
+  evita sombrear lo tapado en la escena).
+- **Pendiente** (medir en la sesión principal): si sigue alto, bajar a
+  100 racimos y acercar más el impostor (con cuadros del atlas de 96 px
+  en vez de 64, para que no se vea borroso tan cerca). Al cambiar un
+  parche, el motor reempaqueta todas las instancias de la malla
+  (impostores: decenas de miles): si eso pesa en la CPU, partir los
+  impostores en pocas mallas por región.

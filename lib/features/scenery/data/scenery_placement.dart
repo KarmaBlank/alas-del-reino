@@ -27,7 +27,7 @@ const understoryGrid = 32;
 
 /// Distancias del fundido de salida (u desde la cámara): árboles hacia
 /// el impostor; arbustos, hasta desaparecer (`scenery_v2.md` §4).
-const treeOutStart = 140.0, treeOutEnd = 160.0;
+const treeOutStart = 110.0, treeOutEnd = 125.0;
 const bushOutStart = 95.0, bushOutEnd = 110.0;
 
 /// Lo que hay en un parche.

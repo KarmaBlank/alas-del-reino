@@ -7,13 +7,14 @@ import 'package:vector_math/vector_math.dart' as vm;
 
 import '../../planet/domain/terrain_lod.dart';
 import '../data/impostor_baker.dart';
+import '../data/scenery_placement.dart' show treeOutEnd, treeOutStart;
 import '../data/scenery_records.dart';
 import '../domain/scenery_presence.dart';
 import 'instance_layer.dart' show sceneryMatrix;
 
 /// Impostores de los árboles (`scenery_v2.md` §5): un cuadro por árbol
-/// con su imagen del atlas (`impostor.fmat`), de los 140–160 u (donde
-/// sale el árbol simple) hasta los 820–900 u.
+/// con su imagen del atlas (`impostor.fmat`), de los 110–125 u (donde
+/// sale el árbol simple, [treeOutStart]–[treeOutEnd]) hasta los 820–900 u.
 ///
 /// **Una sola** [InstancedMesh] para todos (§13: cada malla es un dibujo
 /// por pase), sin recorte por instancia (son decenas de miles y cada una
@@ -53,7 +54,9 @@ class ImpostorLayer {
           sampler: normal.sampledSampler)
       ..setVec2('frame_uv',
           vm.Vector2(atlas.frame / atlas.width, atlas.frame / atlas.height))
-      ..setFloat('facet', 0.3);
+      ..setFloat('facet', 0.3)
+      // Entra donde se va el árbol simple.
+      ..setVec2('near_band', vm.Vector2(treeOutStart, treeOutEnd));
     var reach = 1.0;
     final tiles = <Float32List>[];
     for (final t in atlas.tiles) {
@@ -93,6 +96,9 @@ class ImpostorLayer {
   final List<PatchKey> _owner = [];
   final List<Float32List> _attrsOf = [];
   final List<vm.Matrix4> _matrices = [];
+
+  /// Dónde está cada instancia de cada parche.
+  final Map<PatchKey, List<int>> _where = {};
   final Float32List _attrs = Float32List(12);
 
   int get count => _mesh.instanceCount;
@@ -140,15 +146,20 @@ class ImpostorLayer {
       _owner.add(key);
       _attrsOf.add(a);
       _matrices.add(m);
+      (_where[key] ??= []).add(slot);
     }
   }
 
   /// Quita las instancias de [key]: las últimas pasan a sus lugares.
   void _drop(PatchKey key) {
-    for (var slot = _owner.length - 1; slot >= 0; slot--) {
-      if (_owner[slot] != key) continue;
+    final mine = _where.remove(key);
+    if (mine == null) return;
+    mine.sort();
+    for (final slot in mine.reversed) {
       final last = _owner.length - 1;
       if (slot != last) {
+        final moved = _where[_owner[last]]!;
+        moved[moved.indexOf(last)] = slot;
         _owner[slot] = _owner[last];
         _attrsOf[slot] = _attrsOf[last];
         _matrices[slot] = _matrices[last];
