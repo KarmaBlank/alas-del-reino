@@ -1,0 +1,433 @@
+import 'dart:math' as math;
+
+import 'package:vector_math/vector_math.dart';
+
+import 'chopping.dart';
+import 'resource_nodes.dart';
+
+/// Un árbol derribado: lo que queda (tocón) y lo que hace falta para el
+/// rebrote (§5.6).
+class Felled {
+  Felled({
+    required this.time,
+    required this.base,
+    required this.up,
+    required this.height,
+    required this.radius,
+    required this.pine,
+    this.stumpBroken = false,
+    HitState? stumpHits,
+  }) : stumpHits = stumpHits ?? HitState();
+
+  final double time;
+  final Vector3 base, up;
+  final double height, radius;
+  final bool pine;
+  bool stumpBroken;
+  final HitState stumpHits;
+}
+
+/// Un tronco caído (entero o corto). Su pose la mueve la física de cada
+/// PC; el anfitrión manda la final al dormirse (§10.2).
+class LogRecord {
+  LogRecord({
+    required this.id,
+    required this.tree,
+    required this.center,
+    required this.axis,
+    required this.length,
+    required this.radius,
+    required this.short,
+    this.settled = false,
+    this.fall,
+    HitState? hits,
+  }) : hits = hits ?? HitState();
+
+  final int id, tree;
+  Vector3 center, axis;
+  final double length, radius;
+
+  /// Corto: se deshace en madera; si no, se parte en troncos cortos.
+  final bool short;
+  bool settled;
+
+  /// Hacia dónde cae (solo el tronco entero recién derribado, de pie).
+  final Vector3? fall;
+  final HitState hits;
+}
+
+/// Un objeto suelto en el suelo (§6). No desaparece.
+class DropRecord {
+  DropRecord(this.id, this.item, this.count, this.position);
+  final int id;
+  final String item;
+  int count;
+  final Vector3 position;
+}
+
+/// Una fogata o un lecho colocado (§7.4).
+class PlacedRecord {
+  PlacedRecord(this.id, this.type, this.position, this.up, this.yaw,
+      this.author);
+  final int id;
+  final String type;
+  final Vector3 position, up;
+  final double yaw;
+  final String author;
+}
+
+/// Los cambios de los jugadores sobre la semilla (§10.2). Todas las PCs
+/// tienen una copia; **solo el anfitrión** decide qué cambios hay
+/// ([WorldAuthority]) y los demás los aplican con [apply] en el orden en
+/// que llegan.
+class WorldChanges implements NodeStateView {
+  final Map<int, HitState> hits = {};
+  final Map<int, double> taken = {};
+  final Map<int, double> berries = {};
+  final Map<int, Felled> felled = {};
+  final Map<int, LogRecord> logs = {};
+  final Map<int, DropRecord> drops = {};
+  final Map<int, PlacedRecord> placed = {};
+
+  /// El próximo id para troncos, sueltos y piezas (lo usa el anfitrión).
+  int nextId = 1;
+
+  /// Último número de orden aplicado.
+  int seq = 0;
+
+  @override
+  int revision = 0;
+
+  /// Tope de objetos sueltos (§6): al pasarse, los viejos se juntan.
+  static const maxDrops = 200;
+
+  /// Topes de fogatas y lechos por mundo (§7.4).
+  static const maxCampfires = 40, maxBeds = 20;
+
+  // ── Cómo se ve cada nodo ───────────────────────────────────────────
+
+  @override
+  NodePresence presenceOf(int id, double worldTime) {
+    final f = felled[id];
+    if (f != null) {
+      if (f.stumpBroken) return NodePresence.gone;
+      final age = worldTime - f.time;
+      if (age < ChopTuning.sproutAt) return NodePresence.stump;
+      if (age < ChopTuning.grownAt) {
+        final k = (age - ChopTuning.sproutAt) /
+            (ChopTuning.grownAt - ChopTuning.sproutAt);
+        // Del brote (5 %) al árbol completo, suave al final.
+        final s = k * k * (3 - 2 * k);
+        return NodePresence(NodeShow.growing, 0.05 + 0.95 * s);
+      }
+      return NodePresence.present;
+    }
+    final t = taken[id];
+    if (t != null) {
+      final age = worldTime - t;
+      if (age < ChopTuning.smallRegrow) return NodePresence.gone;
+    }
+    return NodePresence.present;
+  }
+
+  /// Las bayas del arbusto [id] están puestas.
+  bool hasBerries(int id, double worldTime) {
+    final t = berries[id];
+    return t == null || worldTime - t >= ChopTuning.smallRegrow;
+  }
+
+  /// Se puede golpear el árbol [id] (está, o creció más de la mitad).
+  bool treeStanding(int id, double worldTime) {
+    final p = presenceOf(id, worldTime);
+    return p.show == NodeShow.present ||
+        (p.show == NodeShow.growing && p.growth > 0.5);
+  }
+
+  int count(String type) =>
+      placed.values.where((p) => p.type == type).length;
+
+  // ── Aplicar ────────────────────────────────────────────────────────
+
+  /// Aplica un cambio del anfitrión. Devuelve los objetos que entran al
+  /// inventario de [me] (si el cambio es para mí).
+  Map<String, int> apply(Map<String, Object?> c, {String? me}) {
+    final s = (c['s'] as num?)?.toInt();
+    if (s != null) seq = math.max(seq, s);
+    final gained = <String, int>{};
+    void gain(Object? items) {
+      if (items is! Map) return;
+      for (final e in items.entries) {
+        final n = (e.value as num).toInt();
+        gained[e.key as String] = (gained[e.key as String] ?? 0) + n;
+      }
+    }
+
+    final now = (c['t'] as num?)?.toDouble() ?? 0;
+    switch (c['k']) {
+      case 'golpe':
+        final n = _int(c['n']);
+        (hits[n] ??= HitState()).hit(_d(c['a']), _d(c['d']), now);
+      case 'caida':
+        final n = _int(c['n']);
+        hits.remove(n);
+        felled[n] = Felled(
+          time: now,
+          base: _v(c['b']),
+          up: _v(c['u']),
+          height: _d(c['h']),
+          radius: _d(c['r']),
+          pine: c['p'] == true,
+        );
+        final l = _int(c['l']);
+        logs[l] = LogRecord(
+          id: l,
+          tree: n,
+          center: _v(c['lc']),
+          axis: _v(c['la']),
+          length: _d(c['ll']),
+          radius: _d(c['r']),
+          short: false,
+          fall: _v(c['fd']),
+        );
+        _bump(l);
+      case 'tocon':
+        final f = felled[_int(c['n'])];
+        f?.stumpHits.hit(_d(c['a']), _d(c['d']), now);
+      case 'toconRoto':
+        felled[_int(c['n'])]?.stumpBroken = true;
+      case 'golpeTronco':
+        logs[_int(c['l'])]?.hits.hit(_d(c['a']), _d(c['d']), now);
+      case 'tronco':
+        final log = logs[_int(c['l'])];
+        if (log != null) {
+          log
+            ..center = _v(c['c'])
+            ..axis = _v(c['x'])
+            ..settled = true;
+        }
+      case 'partir':
+        final old = logs.remove(_int(c['l']));
+        for (final p in (c['nuevos'] as List?) ?? const []) {
+          final m = p as Map;
+          final id = _int(m['l']);
+          logs[id] = LogRecord(
+            id: id,
+            tree: old?.tree ?? 0,
+            center: _v(m['c']),
+            axis: _v(m['x']),
+            length: _d(m['ll']),
+            radius: old?.radius ?? _d(m['r']),
+            short: true,
+          );
+          _bump(id);
+        }
+      case 'deshecho':
+        logs.remove(_int(c['l']));
+      case 'tomado':
+        taken[_int(c['n'])] = now;
+        if (c['j'] == me) gain(c['o']);
+      case 'bayas':
+        berries[_int(c['n'])] = now;
+        if (c['j'] == me) gain(c['o']);
+      case 'suelto':
+        final id = _int(c['i']);
+        drops[id] = DropRecord(id, c['o'] as String, _int(c['c']), _v(c['p']));
+        _bump(id);
+        _capDrops();
+      case 'recogido':
+        final d = drops.remove(_int(c['i']));
+        if (d != null && c['j'] == me) gain({d.item: d.count});
+      case 'colocado':
+        final id = _int(c['i']);
+        placed[id] = PlacedRecord(id, c['o'] as String, _v(c['p']),
+            _v(c['u']), _d(c['g']), (c['j'] as String?) ?? '');
+        _bump(id);
+      case 'desarmado':
+        final p = placed.remove(_int(c['i']));
+        if (p != null && c['j'] == me) gain(c['o']);
+    }
+    // Lo que se suelta junto con otro cambio (la copa al caer, la madera
+    // de un tronco, el tocón roto).
+    for (final d in (c['sueltos'] as List?) ?? const []) {
+      apply({...(d as Map).cast<String, Object?>(), 'k': 'suelto'});
+    }
+    revision++;
+    return gained;
+  }
+
+  void _bump(int id) {
+    if (id >= nextId) nextId = id + 1;
+  }
+
+  /// Más de [maxDrops]: el más viejo se suma al más cercano del mismo
+  /// objeto (no se pierde nada).
+  void _capDrops() {
+    while (drops.length > maxDrops) {
+      final oldest = drops.keys.reduce(math.min);
+      final d = drops.remove(oldest)!;
+      DropRecord? best;
+      var bestD = double.infinity;
+      for (final o in drops.values) {
+        if (o.item != d.item) continue;
+        final dist = o.position.distanceToSquared(d.position);
+        if (dist < bestD) {
+          bestD = dist;
+          best = o;
+        }
+      }
+      if (best != null) {
+        best.count += d.count;
+      } else {
+        // No hay otro igual: vuelve a entrar como el más nuevo.
+        final id = nextId++;
+        drops[id] = DropRecord(id, d.item, d.count, d.position);
+        break;
+      }
+    }
+  }
+
+  // ── Guardado y envío al entrar ─────────────────────────────────────
+
+  /// Todo el estado, compacto: lo que ya volvió a crecer no se guarda.
+  Map<String, Object> toJson(double now) => {
+        'v': 1,
+        'seq': seq,
+        'next': nextId,
+        'golpes': {
+          for (final e in hits.entries)
+            if (!e.value.healed(now)) '${e.key}': e.value.toJson(),
+        },
+        'tomados': {
+          for (final e in taken.entries)
+            if (now - e.value < ChopTuning.smallRegrow) '${e.key}': e.value,
+        },
+        'bayas': {
+          for (final e in berries.entries)
+            if (now - e.value < ChopTuning.smallRegrow) '${e.key}': e.value,
+        },
+        'talados': {
+          for (final e in felled.entries)
+            if (e.value.stumpBroken || now - e.value.time < ChopTuning.grownAt)
+              '${e.key}': {
+                't': e.value.time,
+                'b': _j(e.value.base),
+                'u': _j(e.value.up),
+                'h': e.value.height,
+                'r': e.value.radius,
+                'p': e.value.pine,
+                'roto': e.value.stumpBroken,
+                'g': e.value.stumpHits.toJson(),
+              },
+        },
+        'troncos': [
+          for (final l in logs.values)
+            {
+              'l': l.id,
+              'n': l.tree,
+              'c': _j(l.center),
+              'x': _j(l.axis),
+              'll': l.length,
+              'r': l.radius,
+              'corto': l.short,
+              'g': l.hits.toJson(),
+            },
+        ],
+        'sueltos': [
+          for (final d in drops.values)
+            {'i': d.id, 'o': d.item, 'c': d.count, 'p': _j(d.position)},
+        ],
+        'piezas': [
+          for (final p in placed.values)
+            {
+              'i': p.id,
+              'o': p.type,
+              'p': _j(p.position),
+              'u': _j(p.up),
+              'g': p.yaw,
+              'j': p.author,
+            },
+        ],
+      };
+
+  void loadJson(Map<String, Object?> m) {
+    hits.clear();
+    taken.clear();
+    berries.clear();
+    felled.clear();
+    logs.clear();
+    drops.clear();
+    placed.clear();
+    seq = _int(m['seq']);
+    nextId = math.max(1, _int(m['next']));
+    for (final e in ((m['golpes'] as Map?) ?? const {}).entries) {
+      hits[int.parse(e.key as String)] =
+          HitState.fromJson((e.value as Map).cast());
+    }
+    for (final e in ((m['tomados'] as Map?) ?? const {}).entries) {
+      taken[int.parse(e.key as String)] = _d(e.value);
+    }
+    for (final e in ((m['bayas'] as Map?) ?? const {}).entries) {
+      berries[int.parse(e.key as String)] = _d(e.value);
+    }
+    for (final e in ((m['talados'] as Map?) ?? const {}).entries) {
+      final f = e.value as Map;
+      felled[int.parse(e.key as String)] = Felled(
+        time: _d(f['t']),
+        base: _v(f['b']),
+        up: _v(f['u']),
+        height: _d(f['h']),
+        radius: _d(f['r']),
+        pine: f['p'] == true,
+        stumpBroken: f['roto'] == true,
+        stumpHits: HitState.fromJson(((f['g'] as Map?) ?? const {}).cast()),
+      );
+    }
+    for (final l in (m['troncos'] as List?) ?? const []) {
+      final r = l as Map;
+      final id = _int(r['l']);
+      logs[id] = LogRecord(
+        id: id,
+        tree: _int(r['n']),
+        center: _v(r['c']),
+        axis: _v(r['x']),
+        length: _d(r['ll']),
+        radius: _d(r['r']),
+        short: r['corto'] == true,
+        settled: true,
+        hits: HitState.fromJson(((r['g'] as Map?) ?? const {}).cast()),
+      );
+      _bump(id);
+    }
+    for (final d in (m['sueltos'] as List?) ?? const []) {
+      final r = d as Map;
+      final id = _int(r['i']);
+      drops[id] = DropRecord(id, r['o'] as String, _int(r['c']), _v(r['p']));
+      _bump(id);
+    }
+    for (final p in (m['piezas'] as List?) ?? const []) {
+      final r = p as Map;
+      final id = _int(r['i']);
+      placed[id] = PlacedRecord(id, r['o'] as String, _v(r['p']), _v(r['u']),
+          _d(r['g']), (r['j'] as String?) ?? '');
+      _bump(id);
+    }
+    revision++;
+  }
+}
+
+// ── Ayudas de JSON ───────────────────────────────────────────────────
+
+int _int(Object? v) => (v as num?)?.toInt() ?? 0;
+double _d(Object? v) => (v as num?)?.toDouble() ?? 0;
+Vector3 _v(Object? v) {
+  if (v is List && v.length == 3) {
+    return Vector3(_d(v[0]), _d(v[1]), _d(v[2]));
+  }
+  return Vector3.zero();
+}
+
+List<double> _j(Vector3 v) => [v.x, v.y, v.z];
+
+/// Para armar cambios fuera de este archivo.
+List<double> vecJson(Vector3 v) => _j(v);
+Vector3 vecFromJson(Object? v) => _v(v);

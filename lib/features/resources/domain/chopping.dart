@@ -1,0 +1,140 @@
+import 'dart:math' as math;
+
+import 'resource_nodes.dart';
+
+/// Números de la tala (`recursos.md` §5).
+abstract final class ChopTuning {
+  /// Un día de juego (s), como `DayCycle.dayLength`.
+  static const day = 24 * 60.0;
+
+  /// Sin golpes en este tiempo, la muesca se cierra (§5.3).
+  static const notchHeal = 60.0;
+
+  /// El tocón rebrota a los 2 días y es árbol completo al 3.º (§5.6).
+  static const sproutAt = 2 * day, grownAt = 3 * day;
+
+  /// Ramas, guijarros, matas, bayas y arbustos vuelven al día (§2).
+  static const smallRegrow = day;
+
+  /// Golpes para partir un tronco caído y para deshacer un tronco corto.
+  static const splitHits = 4, logHits = 3;
+
+  /// Golpes extra para romper el tocón y para cortar un arbusto.
+  static const stumpHits = 5, bushHits = 2;
+
+  /// Largo de un tronco corto (a escala del árbol de hoy).
+  static const logLength = 1.0;
+
+  /// Golpes para derribar un árbol de tronco [radius] (§5.3): 5 a 15.
+  /// Calibrado al grosor de los árboles de hoy (radio 0,1–0,22).
+  static int hitsToFell(double radius) =>
+      (5 + 75 * (radius - 0.07)).round().clamp(5, 15);
+}
+
+/// Los golpes que lleva un árbol (o un tronco o un tocón): cuánto daño,
+/// desde qué lados y cuándo fue el último.
+class HitState {
+  HitState({this.damage = 0, List<double>? sides, this.lastHit = 0})
+      : sides = sides ?? [];
+
+  double damage;
+
+  /// Ángulo de cada golpe alrededor del tronco (rad).
+  final List<double> sides;
+  double lastHit;
+
+  /// El lado promedio de los golpes (media circular).
+  double get side {
+    if (sides.isEmpty) return 0;
+    var x = 0.0, y = 0.0;
+    for (final a in sides) {
+      x += math.cos(a);
+      y += math.sin(a);
+    }
+    return math.atan2(y, x);
+  }
+
+  /// Hondura de la muesca (0..1) para un total de [needed].
+  double depth(int needed) => (damage / needed).clamp(0.0, 1.0);
+
+  /// La muesca ya se cerró (nadie la golpeó en [ChopTuning.notchHeal]).
+  bool healed(double now) => now - lastHit > ChopTuning.notchHeal;
+
+  void hit(double angle, double amount, double now) {
+    if (healed(now)) {
+      damage = 0;
+      sides.clear();
+    }
+    damage += amount;
+    sides.add(angle);
+    if (sides.length > 16) sides.removeAt(0);
+    lastHit = now;
+  }
+
+  Map<String, Object> toJson() =>
+      {'d': damage, 'l': sides, 't': lastHit};
+
+  static HitState fromJson(Map<String, Object?> m) => HitState(
+        damage: (m['d'] as num?)?.toDouble() ?? 0,
+        sides: [
+          for (final v in (m['l'] as List?) ?? const [])
+            if (v is num) v.toDouble(),
+        ],
+        lastHit: (m['t'] as num?)?.toDouble() ?? 0,
+      );
+}
+
+/// Hacia dónde cae un árbol (§5.4): al lado opuesto de la muesca, con
+/// ±10° que salen del id (los mismos en todas las PCs).
+double fallAngle(double notchSide, int nodeId) {
+  final jitter = (((nodeId * 2654435761) >> 7) % 2001 - 1000) / 1000;
+  return notchSide + math.pi + jitter * 10 * math.pi / 180;
+}
+
+/// Cuánto sueltan las cosas (§5.4–5.7). [roll] es un número fijo por nodo
+/// (0..1) para que todas las PCs den lo mismo.
+abstract final class Yields {
+  /// Troncos cortos que salen de un árbol de alto [height].
+  static int logsFor(double height) =>
+      (height / ChopTuning.logLength * 0.8).round().clamp(2, 4);
+
+  /// Madera de un tronco corto.
+  static int woodPerLog(double roll) => 4 + (roll * 3).floor().clamp(0, 2);
+
+  static ({int leaves, int sticks, int resin}) crown(
+          double roll, bool pine) =>
+      (
+        leaves: 3 + (roll * 4).floor().clamp(0, 3),
+        sticks: 2 + (roll * 7 % 3).floor().clamp(0, 2),
+        resin: pine && roll < 0.2 ? 1 : 0,
+      );
+
+  static ({int wood, int resin}) stump(double roll, bool pine) =>
+      (wood: 2, resin: pine ? 1 + (roll * 2).floor().clamp(0, 1) : 0);
+
+  static ({int sticks, int leaves}) bush(double roll) => (
+        sticks: 1 + (roll * 2).floor().clamp(0, 1),
+        leaves: 2 + (roll * 2).floor().clamp(0, 1),
+      );
+
+  static int fiber(double roll) => 1 + (roll * 2).floor().clamp(0, 1);
+
+  /// 1 de cada 4 guijarros es pedernal.
+  static bool isFlint(double roll) => roll < 0.25;
+}
+
+/// Un número fijo 0..1 por id (para lo que debe salir igual en todas las
+/// PCs).
+double rollOf(int id, [int salt = 0]) {
+  var h = (id ^ (salt * 0x9E3779B9)) & 0x7FFFFFFFFFFFFFFF;
+  h = (h ^ (h >> 33)) * 0x7f51afd7ed558ccd;
+  h = h ^ (h >> 29);
+  return (h & 0xFFFFFF) / 0x1000000;
+}
+
+/// Lo que pasa al golpear un nodo con [kind]: cuántos golpes pide.
+int hitsFor(ResourceNode n) => switch (n.kind) {
+      NodeKind.tree => ChopTuning.hitsToFell(n.trunkRadius * n.scale),
+      NodeKind.bush => ChopTuning.bushHits,
+      _ => 1,
+    };

@@ -1,0 +1,308 @@
+import 'dart:math' as math;
+
+import 'package:vector_math/vector_math.dart';
+
+import '../../inventory/domain/item_catalog.dart';
+import 'chopping.dart';
+import 'resource_nodes.dart';
+import 'world_changes.dart';
+
+/// Dos ejes de lado fijos para un "arriba" (los mismos en todas las PCs):
+/// los ángulos de los golpes y de la caída se miden en este marco.
+(Vector3, Vector3) tangentFrame(Vector3 up) {
+  final u = up.normalized();
+  final t1 = u.cross(u.y.abs() < 0.9 ? Vector3(0, 1, 0) : Vector3(1, 0, 0))
+    ..normalize();
+  final t2 = u.cross(t1)..normalize();
+  return (t1, t2);
+}
+
+/// Ángulo de [p] alrededor del eje que pasa por [base] con [up].
+double angleAround(Vector3 base, Vector3 up, Vector3 p) {
+  final (t1, t2) = tangentFrame(up);
+  final d = p - base;
+  return math.atan2(d.dot(t2), d.dot(t1));
+}
+
+Vector3 dirAt(Vector3 up, double angle) {
+  final (t1, t2) = tangentFrame(up);
+  return (t1 * math.cos(angle) + t2 * math.sin(angle))..normalize();
+}
+
+/// Describe un nodo dentro de un pedido (el anfitrión puede no tener ese
+/// lugar cargado).
+Map<String, Object> nodeJson(ResourceNode n) => {
+      'k': n.kind.index,
+      'b': vecJson(n.base),
+      'u': vecJson(n.up),
+      'h': n.height,
+      'r': n.trunkRadius * n.scale,
+      'sp': n.species,
+      'be': n.hasBerries,
+    };
+
+/// Quien decide (§10.2): el anfitrión, o uno mismo jugando solo. Recibe
+/// **pedidos** y devuelve los **cambios** que todos aplican. El primero que
+/// llega gana: un pedido que ya no vale devuelve una lista vacía.
+class WorldAuthority {
+  WorldAuthority(this.world);
+
+  final WorldChanges world;
+
+  /// Arma los cambios de un pedido hecho a la hora [now]. Cada cambio sale
+  /// con su número de orden `s` y su hora `t`, pero **no** se aplica aquí:
+  /// lo aplica quien los recibe (incluido el anfitrión).
+  List<Map<String, Object?>> handle(Map<String, Object?> req, double now) {
+    final out = <Map<String, Object?>>[];
+    var seq = world.seq;
+    void emit(Map<String, Object?> c) {
+      out.add({...c, 's': ++seq, 't': now});
+    }
+
+    final who = req['j'] as String? ?? '';
+    switch (req['k']) {
+      case 'golpe':
+        _hitNode(req, now, who, emit);
+      case 'tomar':
+        _take(req, now, who, emit);
+      case 'golpeTronco':
+        _hitLog(req, now, emit);
+      case 'tronco':
+        if (world.logs.containsKey(_int(req['l']))) {
+          emit({'k': 'tronco', 'l': req['l'], 'c': req['c'], 'x': req['x']});
+        }
+      case 'recoger':
+        if (world.drops.containsKey(_int(req['i']))) {
+          emit({'k': 'recogido', 'i': req['i'], 'j': who});
+        }
+      case 'soltar':
+        final n = _int(req['c']);
+        if (n > 0) {
+          emit({
+            'k': 'suelto',
+            'i': _newId(),
+            'o': req['o'],
+            'c': n,
+            'p': req['p'],
+          });
+        }
+      case 'colocar':
+        _place(req, who, emit);
+      case 'desarmar':
+        final p = world.placed[_int(req['i'])];
+        if (p != null) {
+          emit({
+            'k': 'desarmado',
+            'i': p.id,
+            'j': who,
+            'o': {p.type: 1},
+          });
+        }
+    }
+    return out;
+  }
+
+  int _ids = 0;
+  int _newId() {
+    // Ids nuevos sin repetir aunque varios cambios salgan del mismo pedido.
+    final id = math.max(world.nextId, _ids);
+    _ids = id + 1;
+    return id;
+  }
+
+  void _hitNode(Map<String, Object?> req, double now, String who,
+      void Function(Map<String, Object?>) emit) {
+    final id = _int(req['n']);
+    final node = (req['node'] as Map?)?.cast<String, Object?>() ?? const {};
+    final kind = NodeKind.values[_int(node['k']).clamp(0, 5)];
+    final angle = _d(req['a']);
+    final dmg = _d(req['d']);
+    final base = vecFromJson(node['b']), up = vecFromJson(node['u']);
+    final height = _d(node['h']), radius = _d(node['r']);
+    final pine = _int(node['sp']) == 0;
+
+    if (kind == NodeKind.bush) {
+      if (world.presenceOf(id, now).show != NodeShow.present) return;
+      final h = world.hits[id];
+      final total = (h == null || h.healed(now) ? 0 : h.damage) + dmg;
+      emit({'k': 'golpe', 'n': id, 'a': angle, 'd': dmg});
+      if (total >= ChopTuning.bushHits) {
+        final y = Yields.bush(rollOf(id));
+        final berries =
+            node['be'] == true && world.hasBerries(id, now) ? 3 : 0;
+        emit({
+          'k': 'tomado',
+          'n': id,
+          'j': who,
+          'o': {
+            Items.palo: y.sticks,
+            Items.hoja: y.leaves,
+            if (berries > 0) Items.baya: berries,
+          },
+        });
+      }
+      return;
+    }
+    if (kind == NodeKind.tallGrass) {
+      _take(req, now, who, emit);
+      return;
+    }
+    if (kind != NodeKind.tree) return;
+
+    final f = world.felled[id];
+    if (f != null && !world.treeStanding(id, now)) {
+      // El tocón: 5 golpes más y ya no vuelve.
+      if (f.stumpBroken) return;
+      final total =
+          (f.stumpHits.healed(now) ? 0 : f.stumpHits.damage) + dmg;
+      emit({'k': 'tocon', 'n': id, 'a': angle, 'd': dmg});
+      if (total >= ChopTuning.stumpHits) {
+        final y = Yields.stump(rollOf(id, 3), f.pine);
+        emit({
+          'k': 'toconRoto',
+          'n': id,
+          'sueltos': [
+            _drop(Items.madera, y.wood, f.base + f.up * 0.05),
+            if (y.resin > 0) _drop(Items.resina, y.resin, f.base + f.up * 0.08),
+          ],
+        });
+      }
+      return;
+    }
+    if (!world.treeStanding(id, now)) return;
+    final h = world.hits[id];
+    final prev = h == null || h.healed(now) ? 0.0 : h.damage;
+    final sides = [if (h != null && !h.healed(now)) ...h.sides, angle];
+    emit({'k': 'golpe', 'n': id, 'a': angle, 'd': dmg});
+    final need = ChopTuning.hitsToFell(radius);
+    if (prev + dmg < need) return;
+
+    // ¡Cae! Del lado opuesto a la muesca.
+    final side = HitState(sides: sides).side;
+    final fall = dirAt(up, fallAngle(side, id));
+    final cut = math.min(0.12, height * 0.2);
+    final length = math.max(0.3, height - cut);
+    final center = base + up * (cut + length / 2);
+    final crown = base + fall * (height * 0.7) + up * 0.1;
+    final y = Yields.crown(rollOf(id, 1), pine);
+    emit({
+      'k': 'caida',
+      'n': id,
+      'b': vecJson(base),
+      'u': vecJson(up),
+      'h': height,
+      'r': radius,
+      'p': pine,
+      'l': _newId(),
+      'lc': vecJson(center),
+      'la': vecJson(up),
+      'll': length,
+      'fd': vecJson(fall),
+      'sueltos': [
+        _drop(Items.hoja, y.leaves, crown),
+        _drop(Items.palo, y.sticks, crown + fall * 0.4),
+        if (y.resin > 0) _drop(Items.resina, y.resin, crown - fall * 0.4),
+      ],
+    });
+  }
+
+  void _take(Map<String, Object?> req, double now, String who,
+      void Function(Map<String, Object?>) emit) {
+    final id = _int(req['n']);
+    final node = (req['node'] as Map?)?.cast<String, Object?>() ?? const {};
+    final kind = NodeKind.values[_int(node['k']).clamp(0, 5)];
+    if (kind == NodeKind.bush) {
+      if (node['be'] != true || !world.hasBerries(id, now)) return;
+      if (world.presenceOf(id, now).show != NodeShow.present) return;
+      emit({'k': 'bayas', 'n': id, 'j': who, 'o': {Items.baya: 3}});
+      return;
+    }
+    if (world.presenceOf(id, now).show != NodeShow.present) return;
+    final roll = rollOf(id, 2);
+    final Map<String, int> items = switch (kind) {
+      NodeKind.branch => {Items.palo: 1},
+      NodeKind.pebble =>
+        Yields.isFlint(roll) ? {Items.pedernal: 1} : {Items.piedra: 1},
+      NodeKind.flint => {Items.pedernal: 1},
+      NodeKind.tallGrass => {Items.fibra: Yields.fiber(roll)},
+      _ => const {},
+    };
+    if (items.isEmpty) return;
+    emit({'k': 'tomado', 'n': id, 'j': who, 'o': items});
+  }
+
+  void _hitLog(Map<String, Object?> req, double now,
+      void Function(Map<String, Object?>) emit) {
+    final log = world.logs[_int(req['l'])];
+    if (log == null) return;
+    final dmg = _d(req['d']);
+    final prev = log.hits.healed(now) ? 0.0 : log.hits.damage;
+    emit({'k': 'golpeTronco', 'l': log.id, 'a': req['a'], 'd': dmg});
+    final need = log.short ? ChopTuning.logHits : ChopTuning.splitHits;
+    if (prev + dmg < need) return;
+    if (log.short) {
+      emit({
+        'k': 'deshecho',
+        'l': log.id,
+        'sueltos': [
+          _drop(Items.madera, Yields.woodPerLog(rollOf(log.id, 4)),
+              log.center + log.center.normalized() * log.radius),
+        ],
+      });
+      return;
+    }
+    // Se parte en troncos cortos a lo largo del eje.
+    final n = math.max(2, (log.length / ChopTuning.logLength).round());
+    final piece = log.length / n;
+    final axis = log.axis.normalized();
+    emit({
+      'k': 'partir',
+      'l': log.id,
+      'nuevos': [
+        for (var i = 0; i < n; i++)
+          {
+            'l': _newId(),
+            'c': vecJson(log.center + axis * ((i + 0.5) * piece - log.length / 2)),
+            'x': vecJson(axis),
+            'll': piece * 0.96,
+            'r': log.radius,
+          },
+      ],
+    });
+  }
+
+  void _place(Map<String, Object?> req, String who,
+      void Function(Map<String, Object?>) emit) {
+    final type = req['o'] as String?;
+    if (type != Items.fogata && type != Items.lecho) return;
+    final cap =
+        type == Items.fogata ? WorldChanges.maxCampfires : WorldChanges.maxBeds;
+    if (world.count(type!) >= cap) return;
+    final p = vecFromJson(req['p']);
+    for (final o in world.placed.values) {
+      if (o.position.distanceTo(p) < PlaceRules.minGap) return;
+    }
+    emit({
+      'k': 'colocado',
+      'i': _newId(),
+      'o': type,
+      'p': req['p'],
+      'u': req['u'],
+      'g': req['g'],
+      'j': who,
+    });
+  }
+
+  Map<String, Object> _drop(String item, int count, Vector3 at) =>
+      {'i': _newId(), 'o': item, 'c': count, 'p': vecJson(at)};
+}
+
+/// Reglas de colocar (§7.4).
+abstract final class PlaceRules {
+  static const minGap = 2.0;
+  static const minReach = 1.5, maxReach = 4.0;
+  static const maxSlope = 0.45;
+}
+
+int _int(Object? v) => (v as num?)?.toInt() ?? 0;
+double _d(Object? v) => (v as num?)?.toDouble() ?? 0;
