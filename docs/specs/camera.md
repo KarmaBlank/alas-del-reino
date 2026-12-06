@@ -72,3 +72,9 @@ mover al personaje").
   hacia atrás sale. A pie la vista no vuelve sola atrás y WASD camina
   hacia donde miras.
 - Montado en el ave, la cámara se aleja ×2,6.
+
+- 2026-12-05 (pedido del dueño): slider **Campo de visión en primera
+  persona** en el panel (40°–100° vertical, 50° por defecto; se guarda
+  en `ajustes.json` como `fov_primera_persona`). La tercera persona
+  sigue en 50°; al entrar y salir de la primera persona el campo de
+  visión pasa suave. A toda velocidad se le suman los mismos 16°.

@@ -52,6 +52,11 @@ class FollowCamera {
   /// Radianes por píxel (se ajusta en el menú, Esc).
   static double sensitivity = defaultSensitivity;
   static const defaultSensitivity = 0.0022;
+
+  /// Campo de visión vertical en primera persona, en grados (slider del
+  /// panel, pedido del dueño). En tercera persona sigue en 50°.
+  static double firstPersonFov = defaultFirstPersonFov;
+  static const defaultFirstPersonFov = 50.0;
   static const _returnAfter = 1.2; // s sin tocar el mouse
 
   /// Opción (Esc): mouse arriba mira abajo, como en los simuladores.
@@ -251,7 +256,9 @@ class FollowCamera {
     node.lookAtFrom(eye, eye + view, up: up);
 
     // Más rapidez, campo de visión más abierto: sensación de velocidad.
-    final fov = _baseFov + _maxExtraFov * speed01;
+    final base = _baseFov +
+        (firstPersonFov * math.pi / 180 - _baseFov) * firstPersonAmount;
+    final fov = base + _maxExtraFov * speed01;
     _projection.fovRadiansY +=
         (fov - _projection.fovRadiansY) * (1 - math.exp(-3 * dt));
   }

@@ -51,7 +51,12 @@ class UpdateCorner extends StatefulWidget {
     this.autoCheck,
     this.autoOpenNotes = true,
     this.store,
+    this.controller,
   });
+
+  /// Si viene de afuera (el panel de ajustes también busca), lo comparte
+  /// y no lo libera.
+  final UpdateController? controller;
 
   /// Antes de cerrar para instalar: salir de la sala del coop.
   final Future<void> Function()? beforeExit;
@@ -73,9 +78,10 @@ class UpdateCorner extends StatefulWidget {
 }
 
 class _UpdateCornerState extends State<UpdateCorner> {
-  late final UpdateController _c = UpdateController(widget.service ??
-      GitHubUpdateService(
-          currentVersion: appVersion, beforeExit: widget.beforeExit));
+  late final UpdateController _c = widget.controller ??
+      UpdateController(widget.service ??
+          GitHubUpdateService(
+              currentVersion: appVersion, beforeExit: widget.beforeExit));
   late final PatchNotesStore _store = widget.store ?? PatchNotesStore();
   List<PatchNoteEntry> _notes = const [];
   bool _unseen = false;
@@ -83,7 +89,10 @@ class _UpdateCornerState extends State<UpdateCorner> {
   @override
   void initState() {
     super.initState();
-    if (widget.autoCheck ?? kReleaseMode) _c.check();
+    if ((widget.autoCheck ?? kReleaseMode) &&
+        _c.phase == UpdatePhase.idle) {
+      _c.check();
+    }
     _loadNotes();
   }
 
@@ -104,7 +113,7 @@ class _UpdateCornerState extends State<UpdateCorner> {
 
   @override
   void dispose() {
-    _c.dispose();
+    if (widget.controller == null) _c.dispose();
     super.dispose();
   }
 

@@ -39,6 +39,13 @@ class CameraSettingsStore {
   static void saveSensitivity(double value) =>
       _write('sensibilidad_camara', value);
 
+  /// Campo de visión en primera persona (grados).
+  static double? loadFirstPersonFov() =>
+      (_read()['fov_primera_persona'] as num?)?.toDouble();
+
+  static void saveFirstPersonFov(double value) =>
+      _write('fov_primera_persona', value);
+
   /// Calidad gráfica (`render_quality.md`): `auto`, `high`, `medium`, `low`.
   static String? loadQuality() => _read()['calidad'] as String?;
 

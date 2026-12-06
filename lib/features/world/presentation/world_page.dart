@@ -27,6 +27,8 @@ import '../../voxels/presentation/voxel_lab_page.dart';
 import '../domain/render_quality.dart';
 import 'world_game.dart';
 import '../../sky/presentation/cel_style.dart';
+import '../../update/data/update_service.dart';
+import '../../update/presentation/update_controller.dart';
 import '../../update/presentation/update_corner.dart';
 
 /// Pantalla principal: volar sobre el planeta, o verlo desde órbita (Tab).
@@ -42,6 +44,11 @@ class _WorldPageState extends State<WorldPage> {
   final math.Random _random = math.Random();
   final MouseCapture _mouse = MouseCapture();
   late final CoopController _coop = CoopController(_game);
+
+  /// El buscador de versiones (lo comparten la esquina del inicio y el
+  /// panel de ajustes).
+  late final UpdateController _updates = UpdateController(
+      GitHubUpdateService(currentVersion: appVersion, beforeExit: _coop.leave));
 
   /// Carreras aéreas (`coop_loop.md` §3): C arma una.
   late final RaceController _race = RaceController(_game, _coop);
@@ -116,6 +123,7 @@ class _WorldPageState extends State<WorldPage> {
 
   @override
   void dispose() {
+    _updates.dispose();
     _mouse.release();
     _bannerTimer?.cancel();
     _coop.view.removeListener(_onCoopChange);
@@ -137,6 +145,8 @@ class _WorldPageState extends State<WorldPage> {
     super.initState();
     final saved = CameraSettingsStore.loadSensitivity();
     if (saved != null) FollowCamera.sensitivity = saved;
+    final fov = CameraSettingsStore.loadFirstPersonFov();
+    if (fov != null) FollowCamera.firstPersonFov = fov.clamp(40.0, 100.0);
     _game.setQualityMode(
         QualityMode.parse(CameraSettingsStore.loadQuality()));
     WorldGame.preferredBird = CameraSettingsStore.loadBird();
@@ -350,6 +360,11 @@ class _WorldPageState extends State<WorldPage> {
                       child: SingleChildScrollView(
                         child: _CameraSettings(
                           game: _game,
+                          updates: _updates,
+                          onQuit: () async {
+                            await _coop.leave();
+                            exit(0);
+                          },
                           pad: _pad.connected,
                           onChanged: () => setState(() {}),
                         ),
@@ -432,7 +447,8 @@ class _WorldPageState extends State<WorldPage> {
               Positioned(
                 right: 16,
                 bottom: 16,
-                child: UpdateCorner(beforeExit: _coop.leave),
+                child: UpdateCorner(
+                    beforeExit: _coop.leave, controller: _updates),
               ),
           ],
         ),
@@ -677,9 +693,20 @@ class _Speedometer extends StatelessWidget {
 
 /// Ajustes de la cámara (`camera.md` §6): aparecen con el mouse suelto.
 class _CameraSettings extends StatelessWidget {
-  const _CameraSettings(
-      {required this.game, required this.pad, required this.onChanged});
+  const _CameraSettings({
+    required this.game,
+    required this.pad,
+    required this.onChanged,
+    required this.updates,
+    required this.onQuit,
+  });
   final WorldGame game;
+
+  /// Buscar e instalar versiones nuevas (`distribution.md`).
+  final UpdateController updates;
+
+  /// Cierra el juego (sale de la sala del coop antes).
+  final Future<void> Function() onQuit;
 
   /// El control conectado (nombre) o null.
   final ValueListenable<String?> pad;
@@ -820,6 +847,21 @@ class _CameraSettings extends StatelessWidget {
             onChangeEnd: (_) =>
                 CameraSettingsStore.saveSensitivity(FollowCamera.sensitivity),
           ),
+          Text(
+            'Campo de visión en primera persona · '
+            '${FollowCamera.firstPersonFov.round()}°',
+            style: small?.copyWith(color: Colors.white),
+          ),
+          Slider(
+            value: FollowCamera.firstPersonFov.clamp(40.0, 100.0),
+            min: 40,
+            max: 100,
+            onChanged: (v) {
+              FollowCamera.firstPersonFov = v;
+              onChanged();
+            },
+            onChangeEnd: (v) => CameraSettingsStore.saveFirstPersonFov(v),
+          ),
           // Controles (pedido del dueño): con teclas o con la cámara, e
           // invertir.
           Text('Manejar el ave',
@@ -921,7 +963,7 @@ class _CameraSettings extends StatelessWidget {
               'Franja oscura donde cambia el tono: orilla de sombras de árboles y nubes.',
               (v) => CelStyle.pigment = v),
           ..._celSlider(small, 'Papel', CelStyle.paper, 0, 1,
-              'Textura de papel y granitos de pigmento en las sombras (también en las nubes).',
+              'Textura de papel y granitos de pigmento en las sombras.',
               (v) => CelStyle.paper = v),
           ..._celSlider(small, 'Color que sangra', CelStyle.bleed, 0, 1,
               'La sombra conserva y aviva el color propio, como un lavado húmedo.',
@@ -938,12 +980,60 @@ class _CameraSettings extends StatelessWidget {
               onPressed: () {
                 CelStyle.reset();
                 FollowCamera.sensitivity = FollowCamera.defaultSensitivity;
+                FollowCamera.firstPersonFov = FollowCamera.defaultFirstPersonFov;
+                CameraSettingsStore.saveFirstPersonFov(
+                    FollowCamera.firstPersonFov);
                 CameraSettingsStore.saveSensitivity(FollowCamera.sensitivity);
                 onChanged();
               },
               child: const Text('Valores por defecto'),
             ),
           ),
+          // Versión nueva y salir (pedido del dueño).
+          ListenableBuilder(
+            listenable: updates,
+            builder: (context, _) {
+              final status = switch (updates.phase) {
+                UpdatePhase.idle => 'Versión $appVersion',
+                UpdatePhase.checking => 'Buscando…',
+                UpdatePhase.upToDate =>
+                  updates.message ?? 'Tienes la última versión ($appVersion).',
+                UpdatePhase.available =>
+                  'Hay una versión nueva: ${updates.release?.version}',
+                UpdatePhase.downloading =>
+                  'Descargando… ${(updates.progress * 100).round()} %',
+                UpdatePhase.installing => 'Instalando (el juego se cierra)…',
+                UpdatePhase.failed =>
+                  'No se pudo: ${updates.message ?? 'sin conexión'}',
+              };
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(status, style: small?.copyWith(color: Colors.white70)),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      if (updates.phase == UpdatePhase.available)
+                        FilledButton(
+                          onPressed: updates.update,
+                          child: const Text('Actualizar'),
+                        )
+                      else
+                        OutlinedButton(
+                          onPressed: updates.busy ? null : updates.check,
+                          child: const Text('Buscar actualización'),
+                        ),
+                      OutlinedButton(
+                        onPressed: onQuit,
+                        child: const Text('Salir del juego'),
+                      ),
+                    ],
+                  ),
+                ],
+              );
+            },
+          ),
+          const SizedBox(height: 6),
           Text(
             'Clic en el mundo para volver a mirar con el mouse',
             style: small?.copyWith(color: Colors.white70),

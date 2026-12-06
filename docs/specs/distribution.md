@@ -85,6 +85,11 @@ la pantalla de inicio.
   «Reintentar». **Nunca bloquea el juego**: siempre se puede jugar con
   la versión instalada.
 
+- 2026-12-05 (pedido del dueño): el panel de ajustes (mouse suelto)
+  tiene **Buscar actualización** (o **Actualizar** si hay una) y **Salir
+  del juego**, que sale de la sala del coop antes de cerrar. Usa el
+  mismo buscador que la esquina del inicio (no busca dos veces).
+
 ## 6. Notas del parche
 
 - Se escriben en `docs/release_notes/vX.Y.Z.md`, en español y para
