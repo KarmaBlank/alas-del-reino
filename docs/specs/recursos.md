@@ -412,6 +412,15 @@ del agua.
 - Va en la **mano izquierda** y **no ocupa la barra para usarse**:
   **T** (control: **cruceta ↑**) la prende o la guarda si tienes al
   menos una en el inventario. La mano derecha sigue con lo de la barra.
+- **También desde la barra** (pedido del dueño, 2026-12-06: «la elijo en
+  la barra de herramientas y no hace nada»): con la antorcha elegida,
+  **clic** (control: **RT**) la prende o la guarda, igual que la T.
+  Mientras está elegida, el aviso bajo la mira dice **«Clic / T:
+  prender antorcha»** (o «guardar», si está prendida), salvo que haya un
+  objetivo de la E (§5.1).
+- La **primera vez** que una antorcha entra a la mochila (fabricada o
+  recogida), un aviso: **«Antorcha: T la prende; alumbra de noche»**.
+  Se guarda que ya se avisó (`avisoAntorcha` en el jugador).
 - Montado, la mano libre se agarra del cuello del ave (IK) y la
   antorcha va en la otra: con antorcha, montado no hay herramienta.
 - **Llama procedural**: 3 capas de cartas que miran a la cámara

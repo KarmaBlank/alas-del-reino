@@ -133,8 +133,14 @@ class CampController implements InventoryUiModel {
     };
     _loadPlayer();
     // Todo lo que entra a la mochila avisa abajo a la izquierda (§8.2).
-    inventory.onGained = (id, n) =>
-        lootFeed.add(id, n, inventory.count(id), _clock);
+    inventory.onGained = (id, n) {
+      lootFeed.add(id, n, inventory.count(id), _clock);
+      if (id == Items.antorcha && !_torchTipShown) {
+        _torchTipShown = true;
+        _playerDirty = true;
+        _toast('Antorcha: T la prende; alumbra de noche');
+      }
+    };
     unawaited(IconAtlas.load());
   }
 
@@ -254,6 +260,9 @@ class CampController implements InventoryUiModel {
   // Antorcha.
   bool _torchOn = false;
 
+  /// Ya se avisó qué hace la antorcha (la primera vez que la tienes, §7.3).
+  bool _torchTipShown = false;
+
   // Colocar.
   double _placeYaw = 0;
   vm.Vector3? _ghostAt;
@@ -279,6 +288,7 @@ class CampController implements InventoryUiModel {
     for (final r in (d['recetas'] as List?) ?? const []) {
       _crafting.known.add('$r');
     }
+    _torchTipShown = d['avisoAntorcha'] == true;
     selected.value = ((d['barra'] as num?)?.toInt() ?? 0)
         .clamp(0, Inventory.hotbarSize - 1);
     revision.value++;
@@ -290,6 +300,7 @@ class CampController implements InventoryUiModel {
       'inventario': inventory.toJson(),
       'recetas': _crafting.known.toList(),
       'barra': selected.value,
+      'avisoAntorcha': _torchTipShown,
     });
   }
 
@@ -729,6 +740,12 @@ class CampController implements InventoryUiModel {
     _standUp();
     final hand = _inHand;
     if (onUse?.call(hand) ?? false) return;
+    // La antorcha elegida en la barra: clic la prende o la guarda, igual
+    // que la T (§7.3).
+    if (hand?.id == Items.antorcha) {
+      toggleTorch();
+      return;
+    }
     if (_placing) {
       _place();
       return;
@@ -1378,6 +1395,11 @@ class CampController implements InventoryUiModel {
     } else if (_focus case final f?) {
       // Algo lejos para su acción.
       text = '${f.name}  ·  acércate';
+    } else if (_inHand?.id == Items.antorcha) {
+      // La antorcha en la mano elegida dice qué hace (§7.3).
+      text = _torchOn
+          ? 'Clic / T: guardar antorcha'
+          : 'Clic / T: prender antorcha';
     }
     if (_holdTarget != null && _holdT >= 0 && !_holdDone) {
       final need = _holdTarget!.kind == _TargetKind.placed ? 1.0 : 0.5;
