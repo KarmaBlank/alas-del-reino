@@ -1,0 +1,741 @@
+# Spec: Criaturas — genoma, cuerpo procedural, vida salvaje, doma y Códice
+
+Estado: **Borrador** (2026-12-05). Fase 5 del paraguas
+(`loop_criaturas.md` §19), que detalla §4.4, §5, §5.1 y §7.0–7.3. No se
+implementa sin la aprobación del dueño (preguntas en §14).
+
+Pedido del dueño (2026-12-05): **algoritmos de generación de organismos
+como en *Rain World***. Cada individuo sale de un genoma, con variación
+dentro de su familia. El cuerpo se anima solo: cadenas de segmentos con
+física, patas con cinemática inversa que buscan dónde pisar, columnas y
+colas que ondulan, cabeza que mira. **Nada de animaciones hechas a
+mano.** Se toma la *técnica* (cuerpos de círculos unidos por
+restricciones, pasos que se planifican, cadenas de Verlet), nunca sus
+criaturas ni su arte.
+
+Base que ya existe y se reutiliza:
+- `mount/domain/bird_genome.dart`: genoma de aves por linaje (semilla →
+  ave), paletas, tinte y saturación.
+- `mount/data/bird_mesh.dart`: mallas facetadas como arreglos planos
+  (`MeshArrays`), con helpers de elipsoides, troncos y plumas.
+- `mount/presentation/bird_model.dart` y `wing_spring.dart`: partes que
+  se mueven con fórmulas y resortes.
+
+---
+
+## 1. Qué entra en la fase 5 (y qué no)
+
+Entra:
+1. El **genoma de criaturas** (§2) y las **tres familias de partida**
+   (§3), con su lista del Códice reservada.
+2. El **cuerpo procedural** (§4): esqueleto de cadenas, IK de patas con
+   planificación de pasos, columnas y colas que ondulan, nado, cabeza que
+   mira, respiración; malla con *skinning* desde el genoma.
+3. **Vida salvaje** (§5): aparición por zonas, IA simple a 10 Hz,
+   temperamentos, día y noche, LOD con fundido.
+4. **Doma por vínculo** (§6) y **compañeras** (§7): seguir, llamar,
+   sacar y guardar, montar, cambiar de montura sin bajarse; terrestres y
+   acuáticas en el agua (§4.4 del paraguas).
+5. El **Códice** (§8).
+6. Estado serializable y pensado para la sala (§9).
+
+No entra (va en otra fase):
+- Pelear (zona, técnicas, elementos en uso): fase 6. Aquí cada especie
+  ya **declara** su elemento y su temperamento, pero la territorial que
+  desafía todavía no abre una zona: solo amaga y se aparta (§6.2).
+- Sincronizar de verdad por la red: fase 7. Aquí se deja el formato y
+  los tests de ida y vuelta (§9).
+- Huevos y crías, resto del Códice hasta 151: fase 10.
+- Trabajo en la base (`mundo_vivo.md` §5): fase 9. El genoma ya trae
+  las aptitudes para no rehacerlo.
+- **Habilidades del ave** (§4.5 del paraguas): la tabla de fases las
+  puso en la 5, pero son otro sistema (efectos y física de vuelo). Mi
+  recomendación es sacarlas a una **fase 5b** justo después (pregunta 4
+  de §14).
+
+## 2. El genoma
+
+### 2.1 Tres niveles de semilla
+
+Igual que las aves, todo sale de semillas; nunca se guarda una malla.
+
+| Nivel | Semilla | Qué decide | Dónde vive |
+|---|---|---|---|
+| **Familia** | fija en el código | plano de cuerpo, motivos de su cultura (patrones, adornos), paletas posibles, rangos de cada rasgo | `CreatureFamily` (tabla de datos) |
+| **Especie** | fija por número del Códice (`speciesSeed = hash(familia, número)`) | proporciones, número de patas y colas, forma de cabeza, paleta, elemento, temperamento típico, comida favorita, montura o no, aptitudes | `SpeciesGenome` (igual en todos los mundos) |
+| **Individuo** | `hash(semilla del planeta, celda, ranura, ciclo)` o la del huevo | variación chica: ±8 % en proporciones, ±0,03 vueltas de tono, dónde caen las manchas, temperamento propio (70 % el típico), stats al azar (§4.6 del paraguas), **variante rara** (1 de cada 256: paleta alternativa de la familia) | `CreatureGenome` (16 bytes: especie + semilla) |
+
+Regla: **dos lobos de la misma especie se reconocen como la misma
+especie** y a la vez se distinguen. La variación del individuo nunca
+cambia la silueta grande (número de patas, colas, tipo de cabeza): eso
+es de la especie.
+
+### 2.2 Plano de cuerpo
+
+Cada familia elige uno o dos **planos de cuerpo**; el plano decide qué
+cadenas tiene el esqueleto (§4) y cómo se mueve.
+
+| Plano | Columna | Patas | Apéndices | Se mueve |
+|---|---|---|---|---|
+| `quadruped` | 5–9 eslabones | 4, de 2 huesos + pie | 1–9 colas (cadenas), orejas, bigotes | camina, trota, galopa; algunos trepan |
+| `biped` (chicos) | 3–4 | 2 | brazos cortos, cabeza grande | camina a saltitos |
+| `serpent` | 12–24 | 0 (o 2–4 cortas) | aletas o crestas a lo largo | ondula en S, nada |
+| `fish` | 6–10 | 0 | aletas (cadenas cortas), bigotes | nada ondulando de lado |
+| `manta` | 3–4 + 2 alas planas (rejilla de 3×4) | 0 | cola-látigo | aletea en ola, planea bajo el agua |
+| `tentacled` | 2 (manto) | 6–8 tentáculos (cadenas de 8) | — | camina con los tentáculos o nada a chorro |
+| `bird` | la de `bird_genome.dart` | 2 | alas, cola | lo de hoy (§3.1) |
+
+### 2.3 Rasgos (genes)
+
+Todos son números en rangos de la familia (como `BirdGenome`):
+
+- **Tamaño** (`size`): de 0,15 u (un espíritu chico) a 4 u (una ballena
+  guardiana). Las montables miden ≥ 0,9 u de lomo (el viajero mide 0,2).
+- **Perfil de la columna**: radio de cada eslabón, como una curva de 4
+  puntos de control (cuello, pecho, cadera, base de la cola). Da
+  barrigones, esbeltos o de pecho ancho con el mismo código.
+- **Patas**: largo del muslo y la pierna, grosor, ancho del paso,
+  forma del pie (almohadilla, pezuña, garra, aleta).
+- **Colas**: cuántas (1–9), largo en eslabones, rigidez (0 = cinta
+  suelta, 1 = cola tiesa), grosor en la punta, punta especial (llama,
+  mechón, aleta, farol).
+- **Cabeza**: largo del hocico, ancho, orejas (puntiagudas, redondas,
+  caídas, ninguna), cuernos o astas (cadena rígida ramificada), bigotes
+  (cadenas sueltas), ojos (tamaño y separación).
+- **Piel**: paleta (base, vientre, marcas, ojos, brillo), patrón
+  (degradé lomo-vientre, franjas, manchas, anillos, motivo de la
+  cultura), cuánto brillo propio y dónde (colas, ojos, marcas).
+- **Comportamiento**: temperamento (tímida, curiosa, territorial,
+  dormilona), hora activa (día, noche, crepúsculo, siempre), si va en
+  grupo (solitaria, pareja, manada de 3–6, cardumen de 6–20).
+- **Juego**: elemento, comida favorita, montable (y de qué tipo: tierra,
+  agua, aire), aptitudes de trabajo (`mundo_vivo.md` §5.1), stats base de
+  la especie (los techos de §4.6 del paraguas).
+
+### 2.4 Cómo se ve: facetado, de su cultura, nunca copiado
+
+- Facetado como el terreno y las aves: anillos de 6–8 lados alrededor de
+  cada eslabón, caras planas con color por cara, sin texturas.
+- El **motivo de la cultura** se pinta en los vértices (colores por cara)
+  con reglas de la familia: p. ej. marcas rojas de santuario en la cara
+  y las patas (Japón), bandas geométricas en zigzag (Polinesia).
+- Ninguna especie se basa en un diseño de otro juego o película. Se
+  parte del **mito** (un zorro de varias colas, un guardián de agua) y la
+  forma la decide el genoma. Antes de cerrar cada especie se le muestra
+  al dueño una lámina con 6 individuos (§12, galería).
+
+## 3. Las familias de partida
+
+Recomiendo tres familias que cubren **los tres reinos** (aire, tierra,
+mar) y **los planos de cuerpo** que más prueban la técnica (§2.2), cada
+una de una cultura distinta.
+
+| # | Familia | Cultura | Reino | Planos | Por qué esta |
+|---|---|---|---|---|---|
+| 1 | **Aves míticas** | Asia oriental (China, Filipinas, India) | Aire | `bird` | Ya existe; se suma al Códice como salvaje |
+| 2 | **Zorros y espíritus del bosque** | Japón | Tierra | `quadruped`, `biped` | Cuadrúpedos con IK y colas múltiples: la prueba más dura del cuerpo procedural |
+| 3 | **Mantas, guardianes y peces del arrecife** | Polinesia | Mar | `manta`, `serpent`, `fish`, `tentacled`, `quadruped` (tortuga) | Nado, buceo y montura acuática; anfibia (tortuga) para el agua ↔ tierra |
+
+Alternativa para la 3: **Criaturas de río** (Japón/China: carpas-dragón,
+tortugas de río), que vive en lagos y ríos cerca del inicio pero repite
+cultura con la 2 (pregunta 1 de §14).
+
+### 3.1 Lista reservada en el Códice (propuesta)
+
+Los números son fijos en todos los mundos. En la fase 5 se hacen las
+marcadas con **●** (14 entradas); las demás quedan reservadas con su
+silueta y se hacen en la fase 10. Los nombres son de trabajo y
+originales; el dueño puede cambiarlos.
+
+**Familia 1 — Aves míticas (#001–#011)**
+
+| # | Nombre | Idea del mito | Elemento | Montura | Fase |
+|---|---|---|---|---|---|
+| 001 | Pichón de brasa | cría del fénix | Fuego | Aire (pichón) | ● |
+| 002 | Fénix de cintas | Fenghuang / Hō-ō | Fuego | Aire | ● |
+| 003 | Pichón de corona | cría de garuda | Viento | Aire (pichón) | ● |
+| 004 | Garuda | rey de las aves | Viento | Aire | ● |
+| 005 | Hamsa | cisne de los lagos | Agua | Aire | 10 |
+| 006 | Adarna | ave cantora | Luz | Aire | 10 |
+| 007–011 | Aves chicas (golondrina de nube, garza de niebla…) | — | varios | no | 10 |
+
+**Familia 2 — Zorros y espíritus del bosque (#012–#022)**
+
+| # | Nombre | Idea del mito | Plano | Elemento | Montura | Fase |
+|---|---|---|---|---|---|---|
+| 012 | Brote | espíritu de árbol (kodama) | `biped` 0,15 u, cabeza que traquetea | Planta | no | ● |
+| 013 | Colafarol | zorro joven, 1 cola con fuego frío | `quadruped` 0,35 u | Fuego | no | ● |
+| 014 | Trifarol | zorro de 3 colas | `quadruped` 0,7 u | Fuego | no | ● |
+| 015 | Nuevefaroles | zorro de 9 colas, sabio | `quadruped` 1,3 u | Fuego/Luz | **Tierra** | ● |
+| 016 | Tamborín | tanuki barrigón que tamborilea | `quadruped` 0,5 u | Tierra | no | ● |
+| 017 | Guardasantuario | perro-león de los templos (komainu) | `quadruped` 1,4 u | Piedra | **Tierra** | ● |
+| 018 | Filoviento | comadreja de viento (kamaitachi), columna larga | `quadruped` 0,4 u, 9 eslabones | Viento | no | 10 |
+| 019–022 | tejón de musgo, mariposa-farol, ciervo de cedro… | — | — | — | — | 10 |
+
+**Familia 3 — Mantas, guardianes y peces del arrecife (#023–#033)**
+
+| # | Nombre | Idea del mito | Plano | Elemento | Montura | Fase |
+|---|---|---|---|---|---|---|
+| 023 | Chispa de arrecife | peces que van en cardumen | `fish` 0,12 u, cardumen de 10–20 | Agua | no | ● |
+| 024 | Raya de marea | manta joven | `manta` 0,8 u | Agua | no | ● |
+| 025 | Manta del velo | manta grande que lleva al viajero | `manta` 2,4 u | Agua/Viento | **Agua** (nada y bucea) | ● |
+| 026 | Honu anciana | tortuga sabia que guía a los navegantes | `quadruped` 1,2 u, patas-aleta | Agua/Tierra | **Agua y tierra** (lenta en ambas) | ● |
+| 027 | Guardián de la bahía | guardián de agua (taniwha) | `serpent` 3,5 u, 18 eslabones | Agua | **Agua** (rápida, bucea hondo) | ● |
+| 028 | Tejecoral | pulpo que teje arrecifes | `tentacled` 0,6 u | Agua/Planta | no | 10 |
+| 029–033 | cangrejo-concha, ballena guardiana… | — | — | — | — | 10 |
+
+Así la fase 5 deja: **2 monturas de tierra** (zorro de 9 colas,
+guardasantuario), **3 de agua** (manta, honu, guardián) y las aves que
+ya vuelan. Seis planos de cuerpo probados: `bird`, `quadruped`,
+`biped`, `fish`, `manta`, `serpent`.
+
+### 3.2 Dónde viven
+
+Hasta que la fase 4 reparta continentes y regiones, cada familia usa el
+bioma: zorros y espíritus en **bosques y sus claros** (de noche, más
+faroles); aves en **picos y acantilados**; las del arrecife en **mar
+poco profundo cerca de la costa** (≤ 25 u de hondo) y el guardián en
+**bahías y desembocaduras**. Cuando exista la región cultural
+(`mundo_vivo.md` §6.0), la familia vive en la suya y, más rara, en las
+vecinas.
+
+## 4. El cuerpo procedural
+
+### 4.1 La idea (la técnica de *Rain World*, en 3D)
+
+Una criatura **no tiene animaciones**: tiene un **cuerpo físico** hecho
+de **eslabones** (esferas con masa y radio) unidos por restricciones, y
+un **cerebro** que solo decide *a dónde* quiere ir y *a dónde mira*. El
+resto sale solo:
+
+```
+cerebro (10 Hz) ──► meta: posición, rumbo, velocidad, punto de mirada
+        │
+        ▼
+locomoción (60 Hz fijo) ──► empuja la cabeza/pecho hacia la meta
+        │
+        ▼
+cuerpo (Verlet, 60 Hz fijo) ──► la columna sigue, la cola arrastra,
+        │                         las patas buscan dónde pisar (IK)
+        ▼
+huesos ──► matrices de skinning ──► una malla por criatura en la GPU
+```
+
+### 4.2 Cadenas de eslabones (Verlet)
+
+- Cada cadena (columna, cola, cuello, tentáculo, bigote, cinta) es una
+  lista de puntos con **integración de Verlet** (posición actual y
+  anterior, sin velocidades guardadas).
+- Paso fijo de **60 Hz** (`dt = 1/60`), independiente de los FPS, con
+  **interpolación** entre los dos últimos pasos al dibujar (regla de la
+  física a paso fijo). Más de 4 pasos atrasados → se descartan (nunca se
+  acumula la espiral de la muerte).
+- Restricciones, en este orden, **3 iteraciones** por paso:
+  1. **Distancia** entre eslabones vecinos (largo fijo).
+  2. **Ángulo** máximo entre tramos (rigidez del gen, p. ej. 25° una
+     cola tiesa, 70° una cinta).
+  3. **Suelo y agua**: ningún eslabón por debajo del terreno + su radio
+     (consulta a `FlightWorld`, ver §4.7); en el agua, empuje hacia
+     arriba según la densidad de la especie y arrastre ×4.
+- Fuerzas: gravedad, arrastre del aire, **viento** del clima (las colas y
+  bigotes se mecen con él) y un **resorte hacia la pose de reposo**
+  (cuánto quiere la cola volver a su curva natural).
+- La **columna** no es libre: el pecho lo mueve la locomoción y los
+  demás eslabones lo siguen («sigue al líder» con las restricciones). Por
+  eso al girar el cuerpo se curva solo y la cola barre detrás.
+
+### 4.3 Patas: IK de dos huesos y pasos que se planifican
+
+Cada pata tiene **cadera** (pegada a un eslabón de la columna), **dos
+huesos** (muslo y pierna) y **pie**.
+
+- **IK analítica de dos huesos** (ley del coseno): dada la cadera y el
+  objetivo del pie, la rodilla queda en el plano que apunta hacia
+  adelante (codo hacia atrás en las delanteras de los cuadrúpedos, como
+  los animales de verdad). Si el objetivo no alcanza, la pata se estira
+  recta hacia él.
+- **Planificación de pasos** (lo que hace que *busque dónde pisar*):
+  - Cada pie tiene un **punto ideal**: debajo de la cadera, adelantado
+    según la velocidad (`v × tiempo de apoyo / 2`).
+  - Mientras está apoyado, el pie **no se mueve** del suelo. Cuando el
+    punto ideal se aleja más que el **largo de paso** (gen ×
+    velocidad), el pie **levanta**.
+  - Elige el nuevo apoyo: proyecta el punto ideal al terreno (consulta
+    de altura y normal). Si cae en agua honda, en una pendiente de más
+    de 50° o dentro de una roca, prueba 4 puntos cercanos y toma el
+    mejor. Así los pies se apoyan en las piedras y suben escalones.
+  - El pie viaja en **arco** (altura del arco ∝ largo de paso) en un
+    tiempo de vuelo que baja con la velocidad.
+  - **Coordinación**: una pata no levanta si su pareja diagonal (o la
+    del mismo lado, según el andar) está en el aire. De ahí sale el
+    andar sin programarlo: al paso, de a una; al trote, en diagonal; al
+    galope, delanteras y traseras juntas (la regla cambia con la
+    velocidad: `v / largo de pata` > 1,8 → galope).
+- **El cuerpo se apoya en las patas**: la altura y la inclinación del
+  pecho y la cadera salen del promedio de los pies apoyados (en una loma
+  el cuerpo se inclina con ella; al subir una piedra se levanta).
+- **Cansada o con hambre** (§4.2–4.3 del paraguas): paso más corto,
+  cabeza baja (sale del mismo IK con otros números).
+
+### 4.4 Nado y ondulación
+
+- **Peces, serpientes y el guardián**: a cada eslabón de la columna se le
+  suma un desvío lateral
+  `A(s) · sin(k·s − ω·t)`, con `s` la distancia desde la cabeza,
+  amplitud `A` que crece hacia la cola y `ω` proporcional a la
+  velocidad. En tierra, la serpiente avanza **en S** siguiendo el
+  camino de la cabeza (sigue al líder sobre un rastro de puntos).
+- **Mantas**: las dos alas son rejillas de 3×4 puntos; el borde hace una
+  ola de adelante hacia atrás `sin(k·x − ω·t)`; el centro queda firme.
+  Al planear bajo el agua la ola se calma.
+- **Tortuga**: patas-aleta que reman en el agua (barren hacia atrás en
+  el plano del cuerpo) y caminan torpes en tierra (mismo IK, paso corto).
+- **Cardumen**: los peces chicos usan *boids* (separación, alineación,
+  cohesión, huir del jugador) a 10 Hz y solo ondulan; no tienen esqueleto
+  completo (§4.8).
+
+### 4.5 Cabeza que mira, respiración y detalles vivos
+
+- **Mirada**: el cerebro da un punto de interés (jugador, comida, otra
+  criatura, ruido). El cuello gira hacia él con un **resorte** (rápido
+  pero sin saltos) y con topes (±100° de lado, ±50° arriba y abajo); si
+  pasa del tope, gira el cuerpo. Los ojos van primero, la cabeza
+  después.
+- **Respiración**: el pecho se infla y desinfla (escala del eslabón ±3 %)
+  a un ritmo que sube con el cansancio.
+- **Orejas, bigotes, colas y cintas**: cadenas sueltas con poca rigidez:
+  reaccionan solas al giro, al viento y a los saltos.
+- **Gestos** (no son animaciones: son metas para el mismo cuerpo): bajar
+  la cabeza a comer, sentarse (la cadera baja, las traseras se pliegan),
+  dormir enroscada (la columna se curva con un resorte hacia un círculo),
+  sacudirse al salir del agua (la columna oscila rápido 0,6 s), apoyar la
+  cabeza en la mano del viajero (§6.3).
+
+### 4.6 De los eslabones a la malla: *skinning*
+
+- Cada eslabón y hueso es una **articulación**. La malla se arma una sola
+  vez desde el genoma (anillos facetados alrededor de cada eslabón,
+  troncos en las patas, triángulos para orejas y aletas) con **pesos de
+  skinning**: cada vértice se pega a 1–2 articulaciones vecinas.
+- `flutter_scene` 0,24 ya trae `SkinnedGeometry` y `Skin` (matrices en
+  una textura). Cada cuadro se escriben las matrices de las
+  articulaciones (≤ 40 por criatura) y la criatura entera se dibuja en
+  **1 llamada** (2 si tiene partes que brillan).
+- Las caras siguen viéndose facetadas: las normales son por cara al
+  armar la malla y el skinning solo las rota.
+- **Riesgo**: no se ha usado aún el skinning de `flutter_scene` con
+  nuestros materiales en OpenGL ES (Windows). Lo primero que se programa
+  es una **prueba de una criatura con skinning medida en release**. Si
+  falla o es lento, el plan B es el de las aves: una malla rígida por
+  eslabón (más llamadas de dibujo; se compensa bajando el detalle
+  cercano a 8 criaturas).
+
+### 4.7 Cómo pregunta por el suelo (sin conocer el mundo)
+
+Como la física de vuelo: a través de una interfaz chica,
+`CreatureWorld` (altura y normal del terreno en un punto, nivel y hondura
+del agua, viento). El planeta la implementa con un adaptador en
+`features/world/data/`, igual que `FlightWorld` (pueden compartir
+adaptador). Para que sea barato:
+- Las consultas de los pies se hacen **solo al elegir un apoyo** (no
+  cada paso de física).
+- Los eslabones chocan contra un **plano local** (altura y normal bajo
+  la criatura, recalculado a 10 Hz), no contra el terreno exacto.
+
+### 4.8 LOD del cuerpo (con fundido)
+
+| Nivel | Distancia (cerca de la cámara) | Cuántas | Cuerpo | Dibujo |
+|---|---|---|---|---|
+| **A** | < 45 u | ≤ 12 | esqueleto completo, Verlet 60 Hz, IK con apoyos | malla completa (1 500–5 000 triángulos), proyecta sombra |
+| **B** | 45–150 u | ≤ 24 | mitad de eslabones, Verlet 30 Hz, pies con el plano local (sin buscar apoyo) | malla media (~800), sin sombra |
+| **C** | 150–400 u | ≤ 40 | sin esqueleto: solo posición, rumbo y un vaivén con fórmula | silueta instanciada (~150), 1 llamada por especie |
+| **D** | > 400 u | — | solo el cerebro a 2 Hz (o nada si no hay jugador cerca) | no se dibuja |
+
+- Cada cambio de nivel es un **fundido de dithering de 0,5 s** (nada
+  aparece de golpe), con histéresis de 10 % en las distancias para que no
+  parpadee en el borde.
+- Al subir de C a B se arma el esqueleto en la pose que dice la fórmula
+  (sin saltos).
+- Las compañeras propias van siempre en A mientras estén a la vista.
+
+## 5. Vida salvaje
+
+### 5.1 Aparición (determinista)
+
+- El planeta se reparte en **celdas de 256 u**. Cada celda tiene, según
+  su bioma, hasta 6 **ranuras** de aparición; la semilla de cada ranura
+  es `hash(semilla del planeta, celda, ranura, ciclo)`, con `ciclo` que
+  avanza cada 20 min de juego (las criaturas cambian, no se acaban).
+- Qué especie sale lo decide una **tabla por bioma y hora** (día,
+  crepúsculo, noche), con pesos. Así dos PCs con la misma semilla ven las
+  mismas criaturas sin mandarse nada (§9).
+- Se **activan** las ranuras de las celdas a < 400 u de algún jugador
+  (tope **48 criaturas activas**, cardúmenes cuentan como 1) y se
+  desactivan a > 450 u con fundido. Una criatura domada o en calma sale
+  de la tabla de su ranura (la lista de cambios lo recuerda).
+- Las salvajes no entran a una base (radio de la fogata) ni aparecen a
+  < 30 u del jugador (nunca frente a la cara).
+
+### 5.2 Cerebro (IA barata)
+
+Máquina de estados chica, decidida a **10 Hz**, con las criaturas
+repartidas en 6 grupos para que cada cuadro piense solo una parte:
+
+| Estado | Qué hace | Sale de ahí cuando… |
+|---|---|---|
+| **Pastar / buscar** | camina despacio entre puntos al azar cerca de su ranura, baja la cabeza a comer | se cansa del lugar, ve algo, llega su hora de dormir |
+| **Pasear** | va a otro punto de su zona; la manada sigue al guía | llega |
+| **Dormir** | se enrosca en un lugar protegido (bajo un árbol, en un hueco) | amanece (o anochece, si es nocturna), ruido fuerte cerca |
+| **Curiosear** | se acerca hasta 6 u del jugador y lo mira, ladea la cabeza | el jugador se mueve brusco, pasa el tiempo |
+| **Huir** | se aleja corriendo, nadando o volando, mirando atrás | está a > 40 u, o la calma el canto o la comida |
+| **Advertir** (territorial) | se planta, baja la cabeza, eriza la cola | el jugador retrocede, o en la fase 6 abre zona |
+| **Cardumen / manada** | boids (peces) o seguir al guía (lobos, zorros) | — |
+| **Calma** (tras pelear, fase 6) | sentada, cansada, se deja acercar | 30 s |
+
+- **Percepción**: vista en un cono de 220° y 35 u (menos de noche), oído
+  según cómo se mueve el jugador (agachado 4 u, caminando 12, corriendo
+  25, volando bajo 40). El temperamento cambia los umbrales.
+- **Movimiento**: *steering* (buscar, huir, deambular, separarse,
+  rodear obstáculos con 3 rayos cortos hacia adelante a 10 Hz). Las
+  acuáticas en 3D dentro del agua, sin salir del agua; las terrestres
+  esquivan el agua honda.
+- **Día y noche**: cada especie tiene su hora. De noche salen los
+  faroles (los zorros brillan) y algunas nocturnas son territoriales
+  (las que atacan de noche, fase 6).
+
+## 6. Doma por vínculo
+
+Sigue §5 del paraguas al pie de la letra; aquí van los números.
+
+### 6.1 Confianza
+
+- Medidor **0–100 por jugador y por criatura** (en coop, cada uno el
+  suyo). Se ve como un círculo suave sobre su cabeza solo si estás a
+  < 12 u **y agachado**.
+- **Acercarse con calma**: agachado, a < 8 u, sin correr ni volar y no a
+  sus espaldas (fuera del cono de 220°): **+2/s** (curiosa +3, tímida
+  +1,5 y solo si estás a > 3 u, dormilona +4 mientras duerme).
+- **Comida**: la favorita **+25** (una vez cada 10 s), otra comida **+5**.
+  Se lanza (cae cerca y la come con el gesto de comer) o se da en la
+  mano a < 2 u.
+- **Canto** de la adarna o melodías que calman: **+1/s** a todas a < 20 u.
+- **Calma tras pelear** (fase 6): todo lo anterior ×4 durante 30 s.
+- **Sustos**: correr, volar o saltar a < 10 u: tímida **huye** y pierde
+  15; curiosa pierde 5; territorial **advierte**; dormilona nada.
+- **Alejarse**: a > 30 u baja **−0,5/s**, nunca por debajo de lo que
+  recuerda. Si llegó a ≥ 70, **recuerda 30**: la próxima vez empieza
+  ahí (también si cambia de ciclo: el recuerdo va por su semilla).
+
+### 6.2 La territorial en la fase 5
+
+Hasta que exista la pelea (fase 6), la territorial que advierte **amaga**
+(avanza 2 u, se planta, gruñe) y, si el jugador no retrocede en 3 s, se
+**aparta**: no hace daño. Se puede domar solo con comida y calma (más
+lento). En la fase 6 su advertencia abre la zona de pelea.
+
+### 6.3 El gesto final
+
+- Al llegar a 100, aparece **«Mantén E»**. Mientras lo mantienes (1,5 s)
+  el viajero **extiende la mano** (brazo con IK de dos huesos hacia la
+  frente de la criatura) y la criatura **se acerca y apoya la cabeza**
+  (su cuello con el mismo IK de mirada, hacia la mano).
+- Al soltar antes, no se pierde nada: se puede repetir.
+- Al terminar: luz suave, la entrada del Códice pasa a **vinculada** y se
+  pide un nombre (con uno sugerido por el generador de nombres de su
+  cultura; se puede dejar).
+
+## 7. Compañeras
+
+### 7.1 Grupo, sacar y guardar
+
+- Grupo de **4** además del ave (§5.1 del paraguas). Si el grupo está
+  lleno, la nueva va al **establo** (hasta la fase 9, el establo es una
+  lista en el inventario de criaturas).
+- **R**: saca o guarda la última. **Mantener R**: rueda con las 4. Al
+  salir, **fundido de luz de 0,4 s** a 2 u del jugador (o debajo de él,
+  si la sacas montado, §7.4).
+- Una sola fuera a la vez (más el ave, si es la montura de ese momento).
+
+### 7.2 Seguir y llamar
+
+- **Seguir**: va a un punto detrás y al costado del jugador, a
+  `1,5 + 1,2 × tamaño` u. Si el jugador se para, ella se para cerca y
+  hace gestos (olfatea, se sienta, mira lo que mira el jugador).
+  Esquiva al jugador con un radio de separación (nunca se le mete
+  debajo).
+- Va **a pie, nadando o volando** según su tipo y lo que hay: una
+  terrestre no entra al agua honda (espera en la orilla y la rodea si
+  puede); una acuática que no puede seguir por tierra **se guarda sola**
+  con un fundido a > 60 u y vuelve a salir al acercarte al agua.
+- **Llamar (G, silbido)**: viene a la carrera. A > 150 u (o sin camino)
+  aparece a tu lado con el fundido de luz.
+
+### 7.3 Montar
+
+- **E cerca** de una montable: el viajero sube (salto corto hacia la
+  montura de 0,35 s; IK de las piernas a los costados del lomo).
+- Cada tipo usa su física (todas a paso fijo, con `FlightTuning` o el
+  equivalente de su tipo, escaladas por tamaño y stats de §4.6 del
+  paraguas):
+  - **Tierra**: correr como el viajero pero más rápido; salto según la
+    especie; sprint = galope (gasta estamina, §4.2 del paraguas).
+  - **Agua**: nada en la superficie; **C** o mirar abajo con sprint
+    **bucea** con el jugador encima (el jugador respira mientras va
+    montado); el guardián baja más hondo que la manta.
+  - **Anfibia** (honu): nada y camina, las dos lentas.
+- **En el agua** (§4.4 del paraguas): la terrestre va al 70 % con el
+  agua a las patas, 35 % al pecho, 10 % al lomo, con el aviso suave «Tu
+  montura no nada bien». La acuática en tierra se arrastra al 15 %.
+- Bajarse (E) deja al jugador de pie o nadando.
+
+### 7.4 Cambiar de montura sin bajarse
+
+- Montado, **mantener R** abre la rueda; al elegir, la actual se guarda
+  y la nueva aparece **debajo** del jugador con un fundido de 0,4 s, a
+  la velocidad de la anterior (limitada a la de la nueva).
+- Es lo que permite pasar de la terrestre a la acuática al llegar al
+  agua (o al ave en un acantilado) sin hundirse.
+- Si la nueva no puede estar ahí (una acuática en tierra seca), la rueda
+  la muestra en gris.
+
+### 7.5 Estamina, hambre y stats
+
+Cada compañera montable usa la **estamina, la saciedad y las cuatro
+stats** de la fase 1 (§4.2–4.3 y §4.6 del paraguas). Si la fase 1 aún no
+dejó esas piezas en `domain/`, aquí se usa su interfaz y se completa
+después; no se duplica.
+
+## 8. El Códice
+
+### 8.1 Datos
+
+- **Entrada fija** (en el código, igual en todos los mundos): número,
+  especie, familia, nombre, plano, elemento, temperamento típico, hora,
+  biomas, comida favorita, tipo de montura, aptitudes.
+- **Progreso por jugador** (en su partida): por número, el nivel
+  (**vista**, **conocida**, **vinculada**), dónde y cuándo la vio por
+  primera vez, si vio la variante rara, cuántas tiene.
+- Pasos:
+  - **Vista**: estuvo en tu pantalla a < 60 u (o a < 60 u de un amigo,
+    en coop) al menos 1 s.
+  - **Conocida**: te acercaste a < 8 u, la viste comer (se anota la
+    favorita) o peleaste con ella.
+  - **Vinculada**: la domaste (§6.3) o nació de un huevo tuyo (fase 10).
+- Premios por hitos (10, 25, 50, 100, 151) los define la fase 9–11; aquí
+  queda el contador y el evento.
+
+### 8.2 Cómo se ve
+
+- Tecla **J** (diario; C, R, G y E ya están usadas). Un libro de cuero en
+  pantalla, dos páginas, con las 151 casillas por familia.
+- El **dibujo** de cada entrada es la propia criatura generada, en una
+  pose de reposo, dibujada **una vez** a una textura chica (256×256) al
+  abrir la página y guardada en memoria:
+  - vista: **silueta** oscura con «dónde la viste»;
+  - conocida: dibujo en **sepia** con sus datos;
+  - vinculada: a **color**, con sus técnicas (fase 6) y cómo crece.
+- Las reservadas de la fase 10 muestran solo el número y «???».
+- Con el libro abierto el juego sigue (coop) y la UI respeta su
+  presupuesto (§21.5 del paraguas: ≤ 1 ms con la UI abierta).
+
+## 9. Estado serializable y coop
+
+Se cumple la tabla de §15 del paraguas: las **salvajes las manda el
+anfitrión**, las **compañeras las manda su dueño**, y **la animación la
+calcula cada PC sola** (el cuerpo procedural no viaja nunca).
+
+### 9.1 Criatura salvaje: 16 bytes
+
+| Campo | Bytes | Nota |
+|---|---|---|
+| id (celda + ranura + ciclo) | 4 | sale de la aparición determinista; cualquier PC lo reconstruye |
+| posición | 6 | 3 × int16, relativa al centro de la celda, en pasos de 1/64 u |
+| rumbo y velocidad | 2 | 8 bits cada uno |
+| estado del cerebro + mirada | 2 | estado (4 bits), objetivo de mirada (12 bits: id local o jugador) |
+| confianza del que más tiene | 1 | para el círculo de los demás; la de cada uno viaja aparte |
+| banderas | 1 | dormida, en calma, rara, domada |
+
+- A **5 Hz** las de < 150 u de algún jugador, a 1 Hz las de 150–400 u.
+  48 × 16 bytes × 5 Hz ≈ **3,8 KB/s** (dentro de lo previsto en §15).
+- El invitado **interpola** posición y rumbo; su cuerpo procedural
+  sigue esa meta como si fuera su propio cerebro (por eso se ve igual de
+  vivo aunque lleguen 5 por segundo).
+- La **confianza** es de cada jugador: el invitado manda sus eventos
+  («le di comida favorita a X», «estoy agachado cerca de X») y el
+  anfitrión los aplica y le devuelve su valor. Si dos llegan a 100, doma
+  el primero que el anfitrión procese; la otra sigue salvaje para el
+  segundo como otra de la misma especie más adelante.
+
+### 9.2 Compañera: en el snapshot del jugador
+
+Se suman **12 bytes** al estado del jugador (`coop.md` §4): especie (2),
+semilla del individuo (4), estado (1: fuera, montada, siguiendo,
+llamada), posición relativa al jugador (3 × int8 en 1/16 u → 3) y rumbo
+(1), 1 libre. Los demás la dibujan con su propio cuerpo procedural.
+
+### 9.3 Partida guardada
+
+- Por jugador: compañeras (especie, semilla, nombre, nivel, stats
+  actuales, saciedad), establo, Códice. JSON con versión.
+- Del mundo (anfitrión): ranuras «gastadas» (domadas) y recuerdos de
+  confianza, en la lista de cambios sobre la semilla.
+- Todo con test de **ida y vuelta** (serializar → leer → igual).
+
+## 10. Rendimiento (30–50 criaturas en pantalla)
+
+Meta fija: **60 FPS en GTX 1060**, medidos en release con el escenario
+de §12.3. Caso de prueba: **48 activas** (12 en A, 24 en B, 12 en C, más
+un cardumen de 20 peces).
+
+### 10.1 CPU (hilo principal, ms por cuadro)
+
+| Parte | ms | Cómo |
+|---|---|---|
+| Cerebros (10 Hz, en 6 grupos) | 0,25 | ~8 criaturas por cuadro, sin asignar memoria |
+| Cuerpos nivel A (12 × ~40 puntos × 3 iteraciones × 1 paso) | 0,35 | `Float32List` planos, sin objetos `Vector3` en el bucle |
+| Cuerpos nivel B (24, la mitad de puntos, 30 Hz) | 0,15 | |
+| Matrices de skinning y subida (36 criaturas) | 0,25 | ≤ 40 matrices por criatura, escritas directo al buffer |
+| Nivel C (instancias) y fundidos | 0,05 | |
+| Cardúmenes (boids 10 Hz) | 0,05 | rejilla espacial |
+| **Total criaturas** | **≤ 1,1** | dentro de los 4 ms de CPU del README |
+
+Esto reemplaza en §17 del paraguas «IA ≤ 0,6 ms» y la parte de criaturas
+de «física ≤ 0,5 ms» por este reparto (mismo total, más criaturas).
+
+### 10.2 GPU
+
+| Parte | ms |
+|---|---|
+| Nivel A: 12 × ≤ 5 000 triángulos, skinning, con sombra | 0,35 |
+| Nivel B: 24 × ~800 | 0,15 |
+| Nivel C: ≤ 40 siluetas instanciadas | 0,05 |
+| Brillos (colas de farol, marcas) | 0,05 |
+| **Total criaturas** | **≤ 0,6** |
+
+Cabe en la línea «Criaturas, zona de pelea, efectos, fuego: 1,0 ms» del
+README (queda 0,4 para la zona de pelea y efectos de la fase 6).
+
+- Llamadas de dibujo: ≤ 36 skinned (+ ≤ 12 de brillo) + 1 por especie
+  en C ≈ **55**. Sombras solo nivel A (+12).
+- Mallas armadas en un **isolate** (`data/`), con caché por (especie,
+  semilla, nivel). Armar una nueva no puede tardar más de 1 cuadro en el
+  hilo principal (solo subirla).
+- Memoria: ≤ 40 mallas distintas vivas (~6 MB).
+
+### 10.3 Si no alcanza
+
+En orden: bajar el tope de A a 8, B a 30 Hz → 20 Hz, triángulos de A a
+3 000, sombras solo de las compañeras. Nunca subir el número de pasos de
+física para «arreglar» algo visual.
+
+## 11. Dónde va el código
+
+```
+lib/features/creatures/
+  domain/
+    creature_family.dart      familias y especies (tablas de datos)
+    creature_genome.dart      especie + individuo → rasgos
+    codex.dart                entradas fijas y progreso por jugador
+    trust.dart                reglas de confianza (§6)
+    creature_brain.dart       estados y percepción (§5.2)
+    spawn_table.dart          aparición determinista (§5.1)
+    creature_world.dart       interfaz con el mundo (§4.7)
+    body/
+      verlet_chain.dart       cadenas y restricciones
+      leg_ik.dart             IK de dos huesos y planificación de pasos
+      creature_body.dart      arma el cuerpo de un plano y lo simula
+      swim.dart               ondulación, mantas, remo
+    companion.dart            grupo, seguir, llamar, montar, cambiar
+    creature_state_codec.dart 16 bytes de la salvaje, 12 de la compañera
+  data/
+    creature_mesh.dart        malla facetada con pesos de skinning
+    creature_world_adapter.dart (o en features/world/data/)
+  presentation/
+    creature_model.dart       Skin + SkinnedGeometry, fundidos
+    creature_crowd.dart       LOD A/B/C, instancias, presupuesto
+    codex_page.dart           el libro
+```
+
+Las aves salvajes reutilizan `BirdGenome` y `BirdModel` tal cual; el
+Códice las ve a través de un adaptador. No se toca `mount/` salvo para
+exponer lo que haga falta (sin cambiar cómo vuela el ave).
+
+## 12. Pruebas y medición
+
+### 12.1 Tests (`flutter test`)
+
+- **Genoma**: misma semilla → mismo genoma; 1 000 individuos de una
+  especie dentro de sus rangos; la variación nunca cambia patas ni
+  colas; la rara sale ~1/256.
+- **Verlet**: tras 600 pasos, los largos de una cadena no se desvían más
+  de 2 %; ningún eslabón bajo el suelo; mismo resultado con 30 o 144 FPS
+  de entrada (paso fijo).
+- **IK**: la pata alcanza un objetivo alcanzable con error < 1 mm; la
+  rodilla dobla hacia el lado correcto; un objetivo lejano estira la
+  pata sin NaN.
+- **Pasos**: en 10 s de caminar recto nunca hay más de 2 pies en el aire
+  (cuadrúpedo al trote); un pie apoyado no se desliza; el andar cambia a
+  galope por encima del umbral.
+- **Cerebro**: la tímida huye del jugador que corre; la dormilona no se
+  despierta con el jugador agachado.
+- **Confianza**: cada regla de §6.1 con números; el recuerdo de 30.
+- **Aparición**: misma semilla y celda → mismas especies en dos
+  «máquinas»; nunca más de 48 activas.
+- **Códice**: vista → conocida → vinculada; nunca baja.
+- **Coop**: ida y vuelta de los 16 y 12 bytes y de la partida guardada.
+- **Rendimiento en test** (orientativo, no reemplaza la medición): 48
+  cuerpos simulados 600 pasos en < 1,5 ms por paso en debug.
+
+### 12.2 Galería
+
+Una pantalla de prueba (como la galería de aves) con **6 individuos de
+cada especie** caminando en círculo sobre una loma y un estanque, para
+mostrársela al dueño antes de cerrar cada especie.
+
+### 12.3 Medición en release
+
+Escenario `--medir criaturas`: claro de bosque en la costa al mediodía
+con 48 activas (§10). Se mide con `tool/medir.ps1` (`rendimiento.md`),
+**preguntando antes al dueño** si se puede abrir el juego. El resultado
+va a `rendimiento.md`.
+
+## 13. Orden de trabajo dentro de la fase
+
+1. **Prueba de skinning** en release (una criatura con 20 articulaciones
+   moviéndose). Decide plan A o B (§4.6).
+2. Cadenas de Verlet + IK + pasos, con tests (solo `domain/`).
+3. Genoma y malla del **zorro** (Colafarol → Nuevefaroles) en la
+   galería. Mostrar al dueño.
+4. Mantas, guardián y peces (nado). Mostrar.
+5. Brote, Tamborín, Guardasantuario, Honu. Mostrar.
+6. Aparición, cerebro, LOD A/B/C con fundido. Medir.
+7. Confianza, gesto final, Códice.
+8. Compañeras: seguir, llamar, montar tierra y agua, cambiar de montura.
+9. Formatos de coop y partida guardada con tests.
+10. Medición final en release y actualización de este spec.
+
+## 14. Preguntas al dueño (con mi recomendación)
+
+1. **Familias de partida**: aves (Asia oriental, ya hechas), **zorros y
+   espíritus** (Japón) y **mantas y guardianes del arrecife**
+   (Polinesia). ¿O prefieres **criaturas de río** (carpas-dragón,
+   tortugas) en lugar de Polinesia, que viven en lagos cerca del inicio
+   pero repiten la cultura de Japón? Recomiendo Polinesia: cubre el mar,
+   el buceo y cuatro planos de cuerpo distintos.
+2. **Alcance**: 14 entradas del Códice en la fase 5 (§3.1) y el resto de
+   las 33 reservadas para la fase 10. Recomiendo sí: es lo justo para
+   probar cada plano de cuerpo, cada tipo de montura y la doma.
+3. **Nombres de trabajo** (Colafarol, Nuevefaroles, Guardasantuario,
+   Manta del velo, Honu anciana, Guardián de la bahía…): ¿te gustan o
+   prefieres otro estilo? Recomiendo nombres en español que describan,
+   como estos.
+4. **Habilidades del ave** (§4.5 del paraguas): sacarlas a una **fase
+   5b** justo después, para no mezclar el cuerpo procedural con efectos
+   de vuelo. Recomiendo sí.
+5. **Skinning de `flutter_scene`** como plan A (1 llamada por criatura) y
+   partes rígidas como el ave de plan B. Recomiendo probar A primero.
+6. **Tope de 48 activas** con 12 en detalle completo (A) para la GTX
+   1060 (§4.8 y §10). Recomiendo sí; si en tu PC sobra, se sube.
+7. **Tecla del Códice**: **J** (diario). ¿Otra?
+8. **Sin pelea todavía**: en la fase 5 la territorial solo amaga y se
+   aparta (§6.2). Recomiendo sí; la pelea llega con la fase 6.
