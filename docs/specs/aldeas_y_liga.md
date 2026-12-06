@@ -295,12 +295,13 @@ abstract interface class DuelHost {
 
 ## 12.2 Enganche con otras fases
 
-- **Fase 6 (combate)**: implementa `DuelHost` y lo asigna a
-  `VillageController.duels`.
+- **Fase 6 (combate)**: conectado desde `bfd6a74`. `CombatController`
+  implementa `DuelHost` y `world_page` hace `_villages.duels = _combat`.
+  `PendingDuelHost` queda solo como valor inicial del controlador.
 - **Fase 5/10 (doma)**: escucha `onLegendaryDefeated`.
-- **Códice**: puede sumar `legends` (en `villages/domain/legendaries.dart`)
-  a su lista de especies; las especies #144–#151 no tocan
-  `creature_family.dart`.
+- **Códice**: desde `149feeb`, `speciesByNumber` también busca en
+  `legends` (`villages/domain/legendaries.dart`), así que el Códice ve
+  #144–#151.
 - **Fase 9 (bases)**: lee las piezas aprendidas en
   `VillageProgress.learned`.
 - **Coop**: `VillageProgress` es JSON plano; la sala puede mandarlo tal
