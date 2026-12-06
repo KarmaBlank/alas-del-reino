@@ -19,15 +19,20 @@ principal: cada vez que una sesión termina algo, se actualiza aquí.
 
 | Fase | Qué es | Spec | Sesión | Estado |
 |---|---|---|---|---|
-| Loop coop | Plumas de luz, nivel de vuelo con impulso y estela, santuarios con faroles | `coop_loop.md` §2, §4, §5 | principal | Programado, falta compilar y probar |
+| Loop coop | Plumas de luz, nivel de vuelo con impulso y estela, santuarios con faroles | `coop_loop.md` §2, §4, §5 | principal | Listo para probar |
 | 2 | Árboles, arbustos y piedras nuevos | `scenery_v2.md` | Fase 2 | Aprobado, programando |
 | 3 | Recursos, talar, crafteo, fogata, noche y reaparición | `recursos.md` | Fase 3 | Aprobado, programando |
 | 4 | Continentes y puntos de interés | `worldgen.md` §10–§20 | Fase 4 | Aprobado, programando |
-| 5 | Criaturas procedurales (estilo Rain World), Códice y doma | `criaturas.md` | Fase 5 | Aprobado, programando |
+| 5 | Criaturas procedurales (estilo Rain World), Códice y doma | `criaturas.md` | Fase 5 | Lista para probar (797f85a) |
 
 ## Listo para que el dueño pruebe
 
-- (nada todavía: cuando una fase termine, va aquí con su commit)
+- **Fase 5, criaturas** (797f85a): criaturas salvajes animadas con física,
+  confianza y vínculo, Códice (J), compañera (V la saca, X la llama),
+  montar de tierra o agua (E) y cambiar de montura (V montado).
+  Abierta para el dueño el 2026-12-05.
+- **Loop coop** (4065a3f, 6fb5f72): plumas, nivel de vuelo, santuarios y
+  carreras en los santuarios. Abierto para el dueño el 2026-12-05.
 
 ## Después (tabla de `loop_criaturas.md` §19)
 
