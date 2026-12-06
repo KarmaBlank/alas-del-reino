@@ -240,7 +240,7 @@ para todos los de la sala; el estado del mundo lo guarda el anfitrión
 - Cada uno guarda en su archivo los santuarios que despertó.
 - En la sala se mandan `farol` y `despierta`.
 - Todavía falta: el estado lo guarda cada jugador y no el anfitrión, no
-  aparece en el radar y la carrera es el circuito C normal.
+  la carrera es el circuito C normal.
 
 ## 5. Progresión (usa la del vuelo, `flight.md`)
 
@@ -264,6 +264,10 @@ para todos los de la sala; el estado del mundo lo guarda el anfitrión
   una, luego se esconde, como el resto del HUD).
 - Santuarios en el radar (ícono de luz; dormido apagado, despierto
   dorado).
+  **Implementado (2026-12-06):** el santuario dormido más cercano entre
+  los cargados (hasta 2,5 km) sale como punto dorado con su distancia.
+  Lejos va pegado al borde. Se ve también jugando solo
+  (`CoopController.extraBlips`).
 - Carrera: tiempo grande arriba al centro, aro actual/total y posición.
 
 ## 7. Fases de entrega (cada una se juega sola)

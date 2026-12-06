@@ -20,7 +20,9 @@ class CoopRadar extends StatelessWidget {
     Color(0xFFD7A6FF),
   ];
 
-  static Color colorOf(int id) => palette[id % palette.length];
+  static Color colorOf(int id) =>
+      // Negativos: lugares (santuarios), dorados.
+      id < 0 ? const Color(0xFFFFC94D) : palette[id % palette.length];
 
   @override
   Widget build(BuildContext context) {

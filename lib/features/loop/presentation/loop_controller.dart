@@ -33,6 +33,8 @@ class LoopController {
           'Las carreras salen de los santuarios y de las pistas',
           detail: 'Despierta un santuario (sus 3 faroles) o busca una pista '
               'en un llano, y vuelve con C');
+    // El santuario dormido más cercano, en el radar (dorado).
+    coop.extraBlips = _radarShrine;
     // Las carreras ya escuchan los eventos de la sala: se encadena.
     final previous = coop.onGame;
     coop.onGame = (from, data) {
@@ -118,6 +120,7 @@ class LoopController {
   static const _trailPoints = 16;
 
   void dispose() {
+    coop.extraBlips = null;
     race
       ?..startPoint = null
       ..onNoStart = null;
@@ -594,6 +597,24 @@ class LoopController {
       }
     }
     return null;
+  }
+
+  /// Para el radar: el santuario dormido más cercano de los cargados
+  /// (se ven hasta 2,5 km; lejos va pegado al borde con su distancia).
+  List<({int id, String name, vm.Vector3 at})> _radarShrine() {
+    final pos = game.localState.active.position;
+    Shrine? best;
+    var bestD = double.infinity;
+    for (final v in _shrineViews.values) {
+      if (_progress.shrines.contains(v.shrine.id)) continue;
+      final d = v.shrine.position.distanceToSquared(pos);
+      if (d < bestD) {
+        bestD = d;
+        best = v.shrine;
+      }
+    }
+    if (best == null) return const [];
+    return [(id: -1, name: 'Santuario', at: best.position)];
   }
 
   // ── Marcas en pantalla ─────────────────────────────────────────────
