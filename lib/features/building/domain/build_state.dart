@@ -1,0 +1,510 @@
+import 'dart:math' as math;
+
+import 'package:vector_math/vector_math.dart';
+
+import '../../inventory/domain/inventory.dart';
+import 'base_grid.dart';
+import 'pieces.dart';
+import 'plants.dart';
+
+/// Una base (`construccion.md` §3).
+class BuildBase {
+  BuildBase(this.id, Vector3 center, Vector3 up, this.name, {this.campfire})
+      : frame = BaseFrame(center, up);
+
+  final int id;
+  final String name;
+  final BaseFrame frame;
+
+  /// La fogata que la fundó (puede ya no estar).
+  final int? campfire;
+
+  Vector3 get center => frame.center;
+  Vector3 get up => frame.up;
+}
+
+/// Una pieza construida, en la grilla de su base.
+class PieceRecord {
+  PieceRecord({
+    required this.id,
+    required this.base,
+    required this.type,
+    required this.x,
+    required this.z,
+    required this.h,
+    required this.yaw,
+    required this.author,
+    required this.born,
+  });
+
+  final int id, base;
+  final String type;
+
+  /// Punto en el plano de la base, alto sobre su centro y giro.
+  final double x, z, h, yaw;
+  final String author;
+
+  /// Hora del mundo en que se colocó.
+  final double born;
+
+  PieceDef get def => Pieces.of(type)!;
+
+  /// El lugar de la grilla que ocupa (null: libres y de esquina).
+  String? get slot => GridSnap.snap(def, x, z, yaw).slot;
+
+  Map<String, Object?> toJson() => {
+        'i': id,
+        'b': base,
+        'o': type,
+        'x': x,
+        'z': z,
+        'h': h,
+        'g': yaw,
+        'j': author,
+        't': born,
+      };
+
+  static PieceRecord? fromJson(Object? m) {
+    if (m is! Map) return null;
+    final type = m['o'];
+    if (type is! String || Pieces.of(type) == null) return null;
+    return PieceRecord(
+      id: _int(m['i']),
+      base: _int(m['b']),
+      type: type,
+      x: _d(m['x']),
+      z: _d(m['z']),
+      h: _d(m['h']),
+      yaw: _d(m['g']),
+      author: (m['j'] as String?) ?? '',
+      born: _d(m['t']),
+    );
+  }
+}
+
+/// Una acción que se puede deshacer (§6): colocar o desarmar.
+class UndoEntry {
+  UndoEntry(this.id, this.placed, this.piece);
+
+  final int id;
+
+  /// true: se colocó [piece] (deshacer la desarma); false: se desarmó
+  /// (deshacer la vuelve a poner).
+  final bool placed;
+  final PieceRecord piece;
+
+  Map<String, Object?> toJson() =>
+      {'e': id, 'c': placed, 'p': piece.toJson()};
+
+  static UndoEntry? fromJson(Object? m) {
+    if (m is! Map) return null;
+    final p = PieceRecord.fromJson(m['p']);
+    if (p == null) return null;
+    return UndoEntry(_int(m['e']), m['c'] == true, p);
+  }
+}
+
+/// Cómo se paga algo: del inventario y de los cofres de la base.
+typedef PayPlan = ({Map<String, int> inv, Map<int, Map<String, int>> chests});
+
+/// Lo que un cambio hace en mi inventario.
+class BuildEffect {
+  final Map<String, int> gained = {}, spent = {};
+  bool get isEmpty => gained.isEmpty && spent.isEmpty;
+}
+
+/// Todo lo construido de un mundo (`construccion.md` §12). Como
+/// `WorldChanges` de la fase 3: todas las PCs tienen una copia, **solo el
+/// anfitrión** decide (`BuildAuthority`) y todos aplican los cambios con
+/// [apply] en el orden en que llegan. Dart puro.
+class BuildState {
+  final Map<int, BuildBase> bases = {};
+  final Map<int, PieceRecord> pieces = {};
+  final Map<int, Inventory> chests = {};
+  final Map<int, PotState> pots = {};
+
+  /// Las últimas acciones de la sala, de la más vieja a la más nueva.
+  final List<UndoEntry> undo = [];
+
+  int nextId = 1;
+  int seq = 0;
+
+  /// Sube con cada cambio (la vista se rearma solo entonces).
+  int revision = 0;
+
+  static const undoKeep = 20;
+  static const chestSlots = 24;
+
+  static const names = [
+    'Hogar del Viento',
+    'Claro Dorado',
+    'Nido de Musgo',
+    'Loma Azul',
+    'Rincón del Farol',
+  ];
+
+  // ── Preguntas ──────────────────────────────────────────────────────
+
+  Iterable<PieceRecord> piecesOf(int base) =>
+      pieces.values.where((p) => p.base == base);
+
+  int countOf(int base) {
+    var n = 0;
+    for (final p in pieces.values) {
+      if (p.base == base) n++;
+    }
+    return n;
+  }
+
+  double radiusOf(int base) => BaseRules.radius(countOf(base));
+
+  /// La base que contiene [p] (la más cercana si hay dos), o null.
+  BuildBase? baseAt(Vector3 p, {double extra = 0}) {
+    BuildBase? best;
+    var bestD = double.infinity;
+    for (final b in bases.values) {
+      final d = b.center.distanceTo(p);
+      if (d <= radiusOf(b.id) + extra && d < bestD) {
+        bestD = d;
+        best = b;
+      }
+    }
+    return best;
+  }
+
+  /// Dentro de una base (para la fase 6: de noche no entran criaturas que
+  /// atacan).
+  bool inside(Vector3 p) => baseAt(p) != null;
+
+  bool hasUse(int base, PieceUse use) =>
+      piecesOf(base).any((p) => p.def.use == use);
+
+  /// Los cofres de [base], del más viejo al más nuevo.
+  List<(int, Inventory)> chestsOf(int base) => [
+        for (final p in piecesOf(base).toList()
+          ..sort((a, b) => a.id.compareTo(b.id)))
+          if (chests[p.id] case final c?) (p.id, c),
+      ];
+
+  /// Por qué no se puede poner [type] en (x, z, yaw) de [base] (null: se
+  /// puede). Lo del terreno (agua, pendiente) lo mira quien construye.
+  String? placementProblem(int base, String type, double x, double z,
+      double yaw) {
+    final b = bases[base];
+    final def = Pieces.of(type);
+    if (b == null || def == null) return 'No hay base aquí';
+    if (countOf(base) >= BaseRules.maxPieces) return 'La base está llena';
+    if (def.stone && !hasUse(base, PieceUse.workbench)) {
+      return 'Primero una mesa de trabajo';
+    }
+    final s = GridSnap.snap(def, x, z, yaw);
+    if (math.sqrt(s.x * s.x + s.z * s.z) > radiusOf(base)) {
+      return 'Fuera de la base';
+    }
+    final r = _footprint(def);
+    for (final p in piecesOf(base)) {
+      if (s.slot != null) {
+        if (p.slot == s.slot) return 'Ya hay algo aquí';
+        continue;
+      }
+      // Libres y de esquina solo chocan entre ellas.
+      if (p.def.snap != Snap.free && p.def.snap != Snap.vertex) continue;
+      final dx = p.x - s.x, dz = p.z - s.z;
+      if (math.sqrt(dx * dx + dz * dz) <
+          r + _footprint(p.def) + BaseRules.freeGap) {
+        return 'Muy cerca: ${p.def.name.toLowerCase()}';
+      }
+    }
+    return null;
+  }
+
+  static double _footprint(PieceDef d) =>
+      d.snap == Snap.free || d.snap == Snap.vertex ? d.radius : 0;
+
+  /// El tope de la lista de deshacer que todavía vale y cuántas entradas
+  /// (las que ya no valen, más esa) salen al deshacerla.
+  ({UndoEntry entry, int pop})? undoTarget() {
+    for (var i = undo.length - 1; i >= 0; i--) {
+      final e = undo[i];
+      if (_undoValid(e)) return (entry: e, pop: undo.length - i);
+    }
+    return null;
+  }
+
+  bool _undoValid(UndoEntry e) {
+    final p = e.piece;
+    if (e.placed) {
+      final live = pieces[p.id];
+      if (live == null) return false;
+      return chests[p.id]?.isEmpty ?? true;
+    }
+    if (!bases.containsKey(p.base)) return false;
+    return placementProblem(p.base, p.type, p.x, p.z, p.yaw) == null;
+  }
+
+  // ── Pagar ──────────────────────────────────────────────────────────
+
+  /// Cómo pagar [cost]: primero del inventario, lo que falte de los
+  /// [chests] (en orden). null si no alcanza.
+  static PayPlan? planPayment(Map<String, int> cost, Inventory inv,
+      Iterable<(int, Inventory)> chests) {
+    final fromInv = <String, int>{};
+    final fromChests = <int, Map<String, int>>{};
+    for (final e in cost.entries) {
+      var left = e.value;
+      final mine = math.min(left, inv.count(e.key));
+      if (mine > 0) fromInv[e.key] = mine;
+      left -= mine;
+      for (final (id, c) in chests) {
+        if (left <= 0) break;
+        final take = math.min(left, c.count(e.key));
+        if (take <= 0) continue;
+        (fromChests[id] ??= {})[e.key] = take;
+        left -= take;
+      }
+      if (left > 0) return null;
+    }
+    return (inv: fromInv, chests: fromChests);
+  }
+
+  /// Cuánto hay de [item] en el inventario y los cofres de [base].
+  int available(String item, Inventory inv, int? base) {
+    var n = inv.count(item);
+    if (base != null) {
+      for (final (_, c) in chestsOf(base)) {
+        n += c.count(item);
+      }
+    }
+    return n;
+  }
+
+  // ── Aplicar ────────────────────────────────────────────────────────
+
+  /// Aplica un cambio del anfitrión. Devuelve lo que gana o gasta [me].
+  BuildEffect apply(Map<String, Object?> c, {String? me}) {
+    final s = (c['s'] as num?)?.toInt();
+    if (s != null) seq = math.max(seq, s);
+    final fx = BuildEffect();
+    final mine = c['j'] == me && me != null;
+    void gain(Object? m) {
+      if (!mine || m is! Map) return;
+      for (final e in m.entries) {
+        final n = _int(e.value);
+        if (n > 0) fx.gained[e.key as String] = (fx.gained[e.key] ?? 0) + n;
+      }
+    }
+
+    void spend(Object? m) {
+      if (!mine || m is! Map) return;
+      for (final e in m.entries) {
+        final n = _int(e.value);
+        if (n > 0) fx.spent[e.key as String] = (fx.spent[e.key] ?? 0) + n;
+      }
+    }
+
+    final now = _d(c['t']);
+    switch (c['k']) {
+      case 'fundada':
+        final id = _int(c['b']);
+        bases[id] = BuildBase(id, _v(c['c']), _v(c['u']),
+            (c['nombre'] as String?) ?? names[id % names.length],
+            campfire: (c['f'] as num?)?.toInt());
+        _bump(id);
+        gain(c['o']);
+      case 'construida':
+        final p = PieceRecord(
+          id: _int(c['i']),
+          base: _int(c['b']),
+          type: c['o'] as String,
+          x: _d(c['x']),
+          z: _d(c['z']),
+          h: _d(c['h']),
+          yaw: _d(c['g']),
+          author: (c['j'] as String?) ?? '',
+          born: now,
+        );
+        pieces[p.id] = p;
+        _bump(p.id);
+        if (p.def.use == PieceUse.chest) {
+          chests[p.id] = Inventory(size: chestSlots);
+        }
+        if (p.def.use == PieceUse.pot) pots[p.id] = PotState();
+        _takeFromChests(c['cofres']);
+        spend(c['inv']);
+        _log(c, () => UndoEntry(_int(c['e']), true, p));
+      case 'desarmada':
+        final p = pieces.remove(_int(c['i']));
+        chests.remove(_int(c['i']));
+        pots.remove(_int(c['i']));
+        gain(c['o']);
+        if (p != null) _log(c, () => UndoEntry(_int(c['e']), false, p));
+      case 'borrada':
+        final id = _int(c['b']);
+        bases.remove(id);
+        final gone = [
+          for (final p in pieces.values)
+            if (p.base == id) p.id,
+        ];
+        for (final g in gone) {
+          pieces.remove(g);
+          chests.remove(g);
+          pots.remove(g);
+        }
+      case 'cofre':
+        final chest = chests[_int(c['c'])];
+        final item = c['o'] as String? ?? '';
+        final n = _int(c['n']);
+        if (chest != null && n > 0) {
+          chest.add(item, n);
+          spend({item: n});
+        } else if (chest != null && n < 0) {
+          chest.remove(item, -n);
+          gain({item: -n});
+        }
+      case 'plantada':
+        final pot = pots[_int(c['m'])];
+        final plant = Plants.of(c['p'] as String? ?? '');
+        if (pot != null && plant != null) {
+          pot.plantNow(plant.id, now);
+          spend({plant.seed: 1});
+        }
+      case 'regada':
+        for (final m in (c['m'] as List?) ?? const []) {
+          pots[_int(m)]?.water(now);
+        }
+      case 'cosechada':
+        pots[_int(c['m'])]?.clear();
+        gain(c['o']);
+      case 'ayuda':
+        final chest = chests[_int(c['c'])];
+        final items = c['o'];
+        if (chest != null && items is Map) {
+          for (final e in items.entries) {
+            chest.add(e.key as String, _int(e.value));
+          }
+        }
+        for (final m in (c['m'] as List?) ?? const []) {
+          pots[_int(m)]?.water(now);
+        }
+    }
+    revision++;
+    return fx;
+  }
+
+  void _takeFromChests(Object? m) {
+    if (m is! Map) return;
+    for (final e in m.entries) {
+      final chest = chests[int.tryParse('${e.key}') ?? -1];
+      final items = e.value;
+      if (chest == null || items is! Map) continue;
+      for (final i in items.entries) {
+        chest.remove(i.key as String, _int(i.value));
+      }
+    }
+  }
+
+  /// Anota en la lista de deshacer; si el cambio es un deshacer (`u`),
+  /// saca las entradas que dice `pop`.
+  void _log(Map<String, Object?> c, UndoEntry Function() entry) {
+    if (c['u'] == true) {
+      final n = math.min(_int(c['pop']), undo.length);
+      undo.removeRange(undo.length - n, undo.length);
+      return;
+    }
+    undo.add(entry());
+    _bump(_int(c['e']));
+    while (undo.length > undoKeep) {
+      undo.removeAt(0);
+    }
+  }
+
+  void _bump(int id) {
+    if (id >= nextId) nextId = id + 1;
+  }
+
+  // ── Guardado ───────────────────────────────────────────────────────
+
+  Map<String, Object?> toJson() => {
+        'v': 1,
+        'seq': seq,
+        'next': nextId,
+        'bases': [
+          for (final b in bases.values)
+            {
+              'b': b.id,
+              'c': _j(b.center),
+              'u': _j(b.up),
+              'f': b.campfire,
+              'nombre': b.name,
+            },
+        ],
+        'piezas': [for (final p in pieces.values) p.toJson()],
+        'cofres': {
+          for (final e in chests.entries) '${e.key}': e.value.toJson(),
+        },
+        'macetas': {
+          for (final e in pots.entries) '${e.key}': e.value.toJson(),
+        },
+        'deshacer': [for (final u in undo) u.toJson()],
+      };
+
+  void loadJson(Map<String, Object?> m) {
+    bases.clear();
+    pieces.clear();
+    chests.clear();
+    pots.clear();
+    undo.clear();
+    seq = _int(m['seq']);
+    nextId = math.max(1, _int(m['next']));
+    for (final b in (m['bases'] as List?) ?? const []) {
+      if (b is! Map) continue;
+      final id = _int(b['b']);
+      bases[id] = BuildBase(id, _v(b['c']), _v(b['u']),
+          (b['nombre'] as String?) ?? names[id % names.length],
+          campfire: (b['f'] as num?)?.toInt());
+      _bump(id);
+    }
+    for (final p in (m['piezas'] as List?) ?? const []) {
+      final r = PieceRecord.fromJson(p);
+      if (r == null || !bases.containsKey(r.base)) continue;
+      pieces[r.id] = r;
+      _bump(r.id);
+      if (r.def.use == PieceUse.chest) {
+        chests[r.id] = Inventory(size: chestSlots);
+      }
+      if (r.def.use == PieceUse.pot) pots[r.id] = PotState();
+    }
+    for (final e in ((m['cofres'] as Map?) ?? const {}).entries) {
+      chests[int.tryParse('${e.key}') ?? -1]?.loadJson(e.value);
+    }
+    for (final e in ((m['macetas'] as Map?) ?? const {}).entries) {
+      final id = int.tryParse('${e.key}') ?? -1;
+      if (pots.containsKey(id)) pots[id] = PotState.fromJson(e.value);
+    }
+    for (final u in (m['deshacer'] as List?) ?? const []) {
+      final e = UndoEntry.fromJson(u);
+      if (e != null) {
+        undo.add(e);
+        _bump(e.id);
+      }
+    }
+    revision++;
+  }
+}
+
+// ── Ayudas de JSON ───────────────────────────────────────────────────
+
+int _int(Object? v) => (v as num?)?.toInt() ?? 0;
+double _d(Object? v) => (v as num?)?.toDouble() ?? 0;
+Vector3 _v(Object? v) {
+  if (v is List && v.length == 3) {
+    return Vector3(_d(v[0]), _d(v[1]), _d(v[2]));
+  }
+  return Vector3(0, 1, 0);
+}
+
+List<double> _j(Vector3 v) => [v.x, v.y, v.z];
+
+/// Para armar pedidos fuera de este archivo.
+List<double> buildVecJson(Vector3 v) => _j(v);
+Vector3 buildVecFromJson(Object? v) => _v(v);

@@ -1341,23 +1341,7 @@ class CampController implements InventoryUiModel {
       _toast('¡Cae el árbol!');
     }
     if (gained.isEmpty) return;
-    final spill = <String, int>{};
-    for (final e in gained.entries) {
-      final left = inventory.add(e.key, e.value);
-      final got = e.value - left;
-      if (got > 0) _toast('+$got ${Items.of(e.key).name}');
-      if (left > 0) spill[e.key] = left;
-      for (final r in _crafting.learnFrom(e.key)) {
-        _toast('Receta nueva: ${Items.of(r.result).name}');
-      }
-    }
-    _invChanged();
-    if (spill.isNotEmpty) {
-      _toast('Mochila llena');
-      for (final e in spill.entries) {
-        _dropAtFeet(e.key, e.value);
-      }
-    }
+    receive(gained);
   }
 
   /// Suma [items] al inventario con sus avisos y recetas nuevas; lo que no
@@ -1399,6 +1383,19 @@ class CampController implements InventoryUiModel {
   Iterable<PlacedRecord> get placed => _world.placed.values;
   PlacedRecord? placedById(int id) => _world.placed[id];
 
+  /// La fogata donde estás sentado (null: ninguna).
+  int? get sittingAt => _sittingAt;
+
+  /// Reloj del mundo (s): el de la tala, igual en toda la sala.
+  double get worldAge => _age;
+
+  /// Sin inventario abierto, sin dormir, a pie y en el suelo.
+  bool get freeOnFoot => _grounded && !open.value && _sleepT < 0;
+
+  /// Mesa de trabajo a menos de 2 u de [at] (la pone la fase 9,
+  /// `construccion.md` §4).
+  bool Function(vm.Vector3 at)? workbenchNear;
+
   // ── Puertas de la fase 8 (`pesca_y_cocina.md`) ─────────────────────
 
   /// Cada cuadro, después de lo de la fase 3.
@@ -1427,9 +1424,6 @@ class CampController implements InventoryUiModel {
   bool nightSight = false;
 
   void useUp() => onUseUp?.call();
-
-  /// Reloj del mundo (s): el de la tala, igual en toda la sala.
-  double get worldAge => _age;
   double get nightFactor => _night;
   CampView? get campView => _view;
   ItemStack? get inHand => _inHand;
@@ -1556,13 +1550,25 @@ class CampController implements InventoryUiModel {
   @override
   List<Recipe> get knownRecipes => _crafting.knownRecipes;
 
+  /// Luces que alejan a las nocturnas (`combate.md` §9): fogatas a 8 u y
+  /// tu antorcha encendida a 5 u.
+  List<(vm.Vector3, double)> get creatureLights => [
+        for (final p in _world.placed.values)
+          if (p.type == Items.fogata) (p.position, 8.0),
+        if (_torchOn) (_pos, 5.0),
+      ];
+
   @override
   bool nearCampfire() => _world.placed.values.any(
       (p) => p.type == Items.fogata && p.position.distanceTo(_pos) < 2);
 
   @override
+  bool nearWorkbench() => workbenchNear?.call(_pos) ?? false;
+
+  @override
   void craft(Recipe r) {
-    final left = Crafting.craft(r, inventory, nearCampfire: nearCampfire());
+    final left = Crafting.craft(r, inventory,
+        nearCampfire: nearCampfire(), nearWorkbench: nearWorkbench());
     if (left == null) return;
     _toast('+${r.count - left} ${Items.of(r.result).name}');
     for (final x in _crafting.learnFrom(r.result)) {

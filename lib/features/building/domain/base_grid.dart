@@ -1,0 +1,135 @@
+import 'dart:math' as math;
+
+import 'package:vector_math/vector_math.dart';
+
+import 'pieces.dart';
+
+/// Números de la grilla y de las bases (`construccion.md` §2).
+abstract final class BaseRules {
+  /// Lado de una celda (u).
+  static const cell = 0.4;
+
+  /// Alto de una pared (u): los techos van encima.
+  static const wallHeight = 0.42;
+
+  static const startRadius = 12.0, perPiece = 0.2, maxRadius = 40.0;
+  static const maxBases = 5;
+  static const maxPieces = 400;
+
+  /// Para fundar: a menos de esto de una fogata.
+  static const foundReach = 3.0;
+
+  /// Pendiente máxima bajo una pieza (25°).
+  static const maxSlope = 0.4363323129985824;
+
+  /// Distancia mínima entre piezas libres (además de sus radios).
+  static const freeGap = 0.15;
+
+  /// Radio de una base con [pieces] piezas.
+  static double radius(int pieces) =>
+      math.min(maxRadius, startRadius + perPiece * pieces);
+}
+
+/// El marco de una base: centro en el suelo, «arriba» y dos ejes del
+/// plano (x este, z norte, de mano derecha con y arriba). Pasa del mundo
+/// a la grilla y de vuelta.
+class BaseFrame {
+  BaseFrame(this.center, Vector3 up) : up = up.normalized() {
+    final ref = this.up.y.abs() < 0.9 ? Vector3(0, 1, 0) : Vector3(1, 0, 0);
+    east = this.up.cross(ref)..normalize();
+    // z = x × y: (x, y, z) de mano derecha.
+    north = east.cross(this.up)..normalize();
+  }
+
+  final Vector3 center, up;
+  late final Vector3 east, north;
+
+  /// (x, z, h) del punto [p]: sobre el plano y alto sobre el centro.
+  ({double x, double z, double h}) toLocal(Vector3 p) {
+    final d = p - center;
+    return (x: d.dot(east), z: d.dot(north), h: d.dot(up));
+  }
+
+  Vector3 toWorld(double x, double z, [double h = 0]) =>
+      center + east * x + north * z + up * h;
+
+  /// El giro [yaw] (radianes, desde el este hacia el norte) como dirección.
+  Vector3 direction(double yaw) =>
+      east * math.cos(yaw) + north * math.sin(yaw);
+}
+
+/// Dónde cae una pieza en la grilla: su punto (x, z), su giro y la clave
+/// del lugar que ocupa (dos piezas no comparten clave).
+typedef SnapResult = ({double x, double z, double yaw, String? slot});
+
+/// El encaje de §4 (Dart puro).
+abstract final class GridSnap {
+  static const c = BaseRules.cell;
+
+  static int _f(double v) => (v / c).floor();
+
+  /// Encaja una pieza [def] apuntando a (x, z) con el giro pedido [yaw].
+  static SnapResult snap(PieceDef def, double x, double z, double yaw) {
+    switch (def.snap) {
+      case Snap.cell:
+        final i = _f(x), j = _f(z);
+        final q = quarter(yaw);
+        return (
+          x: (i + 0.5) * c,
+          z: (j + 0.5) * c,
+          // El techo gira (dos enfrentados hacen el caballete); el suelo no.
+          yaw: def.layer == CellLayer.roof ? q * math.pi / 2 : 0,
+          slot: 'c:$i:$j:${def.layer.index}',
+        );
+      case Snap.edge:
+        final (i, j, o) = nearestEdge(x, z);
+        return (
+          x: o == 0 ? (i + 0.5) * c : i * c,
+          z: o == 0 ? j * c : (j + 0.5) * c,
+          yaw: o == 0 ? 0 : math.pi / 2,
+          slot: 'e:$i:$j:$o',
+        );
+      case Snap.vertex:
+        final i = (x / c).round(), j = (z / c).round();
+        return (
+          x: i * c,
+          z: j * c,
+          yaw: quarter(yaw) * math.pi / 2,
+          slot: null,
+        );
+      case Snap.free:
+        final step = def.yawStep;
+        return (
+          x: (x / 0.1).round() * 0.1,
+          z: (z / 0.1).round() * 0.1,
+          yaw: (yaw / step).round() * step,
+          slot: null,
+        );
+    }
+  }
+
+  /// El lado de celda más cercano a (x, z): (i, j, o). o = 0 es el lado
+  /// horizontal (corre en x) en z = j·c; o = 1 el vertical en x = i·c.
+  static (int, int, int) nearestEdge(double x, double z) {
+    final i = _f(x), j = _f(z);
+    final fx = x / c - i, fz = z / c - j;
+    var best = (i, j, 1);
+    var d = fx;
+    if (1 - fx < d) {
+      d = 1 - fx;
+      best = (i + 1, j, 1);
+    }
+    if (fz < d) {
+      d = fz;
+      best = (i, j, 0);
+    }
+    if (1 - fz < d) {
+      best = (i, j + 1, 0);
+    }
+    return best;
+  }
+
+  /// Cuartos de vuelta (0..3) de [yaw].
+  static int quarter(double yaw) =>
+      ((yaw / (math.pi / 2)).round() % 4 + 4) % 4;
+}

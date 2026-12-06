@@ -39,7 +39,9 @@ import '../../vegetation/domain/grass_trail.dart';
 import '../../vegetation/presentation/grass_tiles_renderer.dart';
 import '../../vegetation/presentation/grass_renderer.dart';
 import 'sky_rig.dart';
+import '../../planet/presentation/terrain_look.dart';
 import '../../sky/presentation/cel_style.dart';
+import '../../sky/presentation/cloud_shadow_params.dart';
 
 enum ViewMode { flight, planet }
 
@@ -165,6 +167,19 @@ class WorldGame {
   void toggleGrass() => grassV2.value = !grassV2.value;
   SceneryRenderer? _scenery;
 
+  /// Materiales de otros sistemas con la luz de la escenografía (las
+  /// piezas de las bases, `construccion.md` §11).
+  final List<PreprocessedMaterial> _sharedLook = [];
+
+  /// Suma [m] a la luz de la escenografía: cámara, sol, cel y nubes.
+  void shareSceneryLook(PreprocessedMaterial m) {
+    if (_sharedLook.contains(m)) return;
+    _sharedLook.add(m);
+    CelStyle.applyTo(m);
+    final clouds = _cloudField;
+    if (clouds != null) setCloudShadowParams(m, clouds);
+  }
+
   /// Arcos, cascadas y lagos de montaña (`worldgen.md` §13).
   LandmarkRenderer? _landmarks;
   final CloudWakes _cloudWakes = CloudWakes();
@@ -211,6 +226,9 @@ class WorldGame {
 
   /// Criaturas del Códice (`criaturas.md`): su cuadro y sus marcas.
   void Function(double dt)? onCreatureFrame;
+
+  /// Las bases y la construcción (`construccion.md`), cada cuadro.
+  void Function(double dt)? onBuildFrame;
   List<NameTag> Function()? creatureTags;
 
   /// Aldeas, liga y legendarios (`aldeas_y_liga.md`): su cuadro y marcas.
@@ -221,6 +239,16 @@ class WorldGame {
   /// El viajero (para las poses de talar y la antorcha) y la cámara.
   TravelerModel get traveler => _traveler;
   Node get cameraNode => _followCamera.node;
+
+  /// Cámara libre de la fase 9: mezcla [amount] (0..1) hacia [eye] mirando
+  /// hacia [view] (`construccion.md` §5).
+  void followOverride(vm.Vector3? eye, vm.Vector3? view, double amount) {
+    _followCamera
+      ..overrideEye = eye
+      ..overrideView = view
+      ..overrideAmount = amount;
+  }
+
   double get firstPersonAmount => _followCamera.firstPersonAmount;
 
   /// Lo que dan las plumas al ave (`FlightProgress`).
@@ -262,6 +290,9 @@ class WorldGame {
 
   /// El estado de la física más reciente (lo que se manda por red).
   RideState get localState => _sim;
+
+  /// El estado que se dibuja (interpolado): para pegar cosas al ave.
+  RideState get viewState => _view;
   int get birdSeed => _birdSeed;
   double get worldTime => _time;
 
@@ -1104,6 +1135,8 @@ class WorldGame {
       _lap('criaturas');
       onVillageFrame?.call(step);
       _lap('aldeas');
+      onBuildFrame?.call(step);
+      _lap('bases');
       _ride.flyer
         ..boostScale = boostScale
         ..topSpeedScale = topSpeedScale;
@@ -1175,6 +1208,18 @@ class WorldGame {
       time: _time,
       sunColor: _sky.glowColor,
     );
+    for (final m in _sharedLook) {
+      setTerrainLook(
+        m,
+        camera: _cameraPosition,
+        sunDirection:
+            _sky.daylight > 0.02 ? _sky.sunDirection : -_sky.sunDirection,
+        fillColor: _fillColor,
+        rimColor: _sky.skyHorizon * (0.2 + 0.8 * _sky.daylight),
+        bounceColor: _bounceColor,
+        time: _time,
+      );
+    }
     _landmarks?.update(
       camera: _cameraPosition,
       dt: step,
@@ -1218,6 +1263,9 @@ class WorldGame {
       _celVersion = CelStyle.version;
       _terrain?.applyCel();
       _scenery?.applyCel();
+      for (final m in _sharedLook) {
+        CelStyle.applyTo(m);
+      }
       _landmarks?.applyCel();
       _grass?.applyCel();
       _grassTiles?.applyCel();

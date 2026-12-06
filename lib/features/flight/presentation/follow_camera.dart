@@ -28,8 +28,18 @@ class FollowCamera {
 
   vm.Vector3? _eye;
 
+  /// Lo que se muestra (con la cámara libre mezclada, si hay).
+  vm.Vector3? _shownEye;
+
+  /// Cámara libre del modo construcción (`construccion.md` §5): con
+  /// [overrideAmount] > 0 la cámara se mezcla hacia [overrideEye] mirando
+  /// hacia [overrideView] (el seguimiento sigue corriendo debajo, así al
+  /// volver no salta).
+  vm.Vector3? overrideEye, overrideView;
+  double overrideAmount = 0;
+
   /// Dónde está la cámara ahora (para decidir el detalle del terreno).
-  vm.Vector3 get eye => _eye ?? vm.Vector3.zero();
+  vm.Vector3 get eye => _shownEye ?? _eye ?? vm.Vector3.zero();
 
   /// 0 en el suelo, 1 en el aire (suavizado): acerca la cámara al caminar.
   double _air = 0;
@@ -250,10 +260,20 @@ class FollowCamera {
       view = (view * (1 - fp) + look * fp).normalized();
     }
     _eye = eye;
+    var shown = eye;
+    final free = overrideAmount.clamp(0.0, 1.0);
+    final oEye = overrideEye, oView = overrideView;
+    if (free > 0 && oEye != null && oView != null) {
+      final k = free * free * (3 - 2 * free);
+      shown = eye + (oEye - eye) * k;
+      final mixed = view * (1 - k) + oView * k;
+      if (mixed.length2 > 1e-8) view = mixed.normalized();
+    }
+    _shownEye = shown;
     _view.setFrom(view);
     _up.setFrom(up);
 
-    node.lookAtFrom(eye, eye + view, up: up);
+    node.lookAtFrom(shown, shown + view, up: up);
 
     // Más rapidez, campo de visión más abierto: sensación de velocidad.
     final base = _baseFov +

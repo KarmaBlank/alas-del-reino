@@ -28,6 +28,9 @@ abstract interface class InventoryUiModel {
 
   List<Recipe> get knownRecipes;
   bool nearCampfire();
+
+  /// Junto a una mesa de trabajo (`construccion.md` §4).
+  bool nearWorkbench();
   void craft(Recipe r);
   void select(int slot);
   void moveSlot(int from, int to);
@@ -347,7 +350,7 @@ class _InventoryPanelState extends State<InventoryPanel> {
     m.craft(r);
     _repeat?.cancel();
     _repeat = Timer.periodic(const Duration(milliseconds: 250), (_) {
-      if (!Crafting.canCraft(r, m.inventory, nearCampfire: m.nearCampfire())) {
+      if (!Crafting.canCraft(r, m.inventory, nearCampfire: m.nearCampfire(), nearWorkbench: m.nearWorkbench())) {
         _repeat?.cancel();
         return;
       }
@@ -467,6 +470,8 @@ class _InventoryPanelState extends State<InventoryPanel> {
           RecipeGroup.materials => 'Materiales',
           RecipeGroup.rest => 'Descanso',
           RecipeGroup.cooking => 'Cocina',
+          RecipeGroup.mounts => 'Monturas',
+          RecipeGroup.travel => 'Viaje',
         };
     return SizedBox(
       width: 330 * k,
@@ -493,7 +498,7 @@ class _InventoryPanelState extends State<InventoryPanel> {
               itemBuilder: (context, i) {
                 final r = recipes[i];
                 final ok = Crafting.canCraft(r, m.inventory,
-                    nearCampfire: m.nearCampfire());
+                    nearCampfire: m.nearCampfire(), nearWorkbench: m.nearWorkbench());
                 final focused = _focus == 1000 + i;
                 return GestureDetector(
                   onTap: () => setState(() {
@@ -548,9 +553,11 @@ class _InventoryPanelState extends State<InventoryPanel> {
 
   Widget _detail(Recipe r, double k) {
     final inv = m.inventory;
-    final near = m.nearCampfire();
-    final atStation = Crafting.atStation(r, nearCampfire: near);
-    final ok = Crafting.canCraft(r, inv, nearCampfire: near);
+    final near = m.nearCampfire(), bench = m.nearWorkbench();
+    final atStation =
+        Crafting.atStation(r, nearCampfire: near, nearWorkbench: bench);
+    final ok =
+        Crafting.canCraft(r, inv, nearCampfire: near, nearWorkbench: bench);
     return Container(
       padding: EdgeInsets.all(8 * k),
       decoration: BoxDecoration(
@@ -579,11 +586,14 @@ class _InventoryPanelState extends State<InventoryPanel> {
             ),
           SizedBox(height: 4 * k),
           Text(
-            r.station == Station.hand
-                ? 'Se hace a mano'
-                : atStation
-                    ? 'Junto a la fogata'
-                    : 'Necesitas estar junto a una fogata',
+            switch ((r.station, atStation)) {
+              (Station.hand, _) => 'Se hace a mano',
+              (Station.campfire, true) => 'Junto a la fogata',
+              (Station.campfire, false) => 'Necesitas estar junto a una fogata',
+              (Station.workbench, true) => 'En la mesa de trabajo',
+              (Station.workbench, false) =>
+                'Necesitas estar junto a una mesa de trabajo',
+            },
             style: Notebook.text(13 * k, color: Notebook.inkSoft),
           ),
           SizedBox(height: 6 * k),

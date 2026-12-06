@@ -1,0 +1,236 @@
+import 'dart:typed_data';
+
+import 'package:flutter_scene/scene.dart' hide ParticleSystem;
+import 'package:vector_math/vector_math.dart' as vm;
+
+import '../../../app/render_layers.dart';
+import '../../mount/data/mesh_arrays.dart' as mount;
+import '../../resources/presentation/particles.dart';
+import '../../scenery/data/mesh_arrays.dart';
+import '../../scenery/presentation/instance_layer.dart';
+import '../data/piece_meshes.dart';
+import '../domain/mount_gear.dart';
+import '../domain/pieces.dart';
+
+/// Lo que se dibuja de la fase 9 (`construccion.md` §11): las piezas de
+/// todas las bases en una `InstancedMesh` por tipo (el material pintado
+/// de la escenografía), las plantas, el fantasma, el equipo del ave y el
+/// polvo. Recibe qué mostrar; no decide nada.
+class BuildingView {
+  BuildingView._(this.scene, this.material, this.near, this.far) {
+    root
+      ..add(near.root)
+      ..add(far.root);
+    particles.root.layers = RenderLayers.clouds;
+    for (final c in particles.root.children) {
+      c.layers = RenderLayers.clouds;
+    }
+    root.add(particles.root);
+    scene.add(root);
+    _buildGear();
+  }
+
+  static Future<BuildingView> create(Scene scene) async {
+    final material = await loadFmatMaterial('assets/materials/scenery.fmat');
+    // Caras planas (tallado de madera y piedra) y un solo nivel.
+    material.parameters
+      ..setFloat('facet', 0.85)
+      ..setVec2('lod_band', vm.Vector2(-2, -1));
+    final meshes = [
+      for (final p in Pieces.all) _pair(PieceMeshes.build(p.id)),
+      _pair(PieceMeshes.plantLeaves()),
+      _pair(PieceMeshes.plantFruit()),
+    ];
+    // Cerca, con sombra; lejos, sin sombra (§11). Ninguna entra al reflejo.
+    final near = InstanceLayer(material, meshes,
+        name: 'bases-cerca', singleLod: true, shadowLods: const {1});
+    final far = InstanceLayer(material, meshes,
+        name: 'bases-lejos', singleLod: true);
+    return BuildingView._(scene, material, near, far);
+  }
+
+  static ({MeshData lod0, MeshData lod1}) _pair(MeshArrays m) {
+    final d = _data(m);
+    return (lod0: d, lod1: d);
+  }
+
+  static MeshData _data(MeshArrays m) => MeshData.build(
+        positions: m.positions,
+        normals: m.normals,
+        colors: m.colors,
+        texCoords: m.uvs,
+        indices: m.indices,
+      );
+
+  final Scene scene;
+  final PreprocessedMaterial material;
+  final InstanceLayer near, far;
+  final Node root = Node(name: 'fase9');
+  final ParticleSystem particles = ParticleSystem();
+
+  /// Reloj del material (nacimientos de las instancias).
+  double clock = 0;
+
+  void update(double dt, vm.Vector3 camera) {
+    clock += dt;
+    material.parameters.setFloat('clock', clock);
+    particles.update(dt, camera);
+  }
+
+  /// Pone (o cambia) una pieza o planta [key] en la capa cercana o lejana.
+  void put(Object key, Float32List record, {required bool shadow,
+      required double born}) {
+    (shadow ? far : near).remove(key);
+    (shadow ? near : far).put(key, record, Int64List.fromList(const [0]),
+        born: born, tier: PatchTier.detail);
+  }
+
+  /// Pone varios registros ([count]) bajo una sola clave (la planta).
+  void putMany(Object key, Float32List records, int count,
+      {required bool shadow, required double born}) {
+    (shadow ? far : near).remove(key);
+    (shadow ? near : far).put(key, records, Int64List(count),
+        born: born, tier: PatchTier.detail);
+  }
+
+  void remove(Object key) {
+    near.remove(key);
+    far.remove(key);
+  }
+
+  int get liveMeshes => near.liveMeshes + far.liveMeshes;
+
+  // ── Fantasma (§5) ──────────────────────────────────────────────────
+
+  Node? _ghost;
+  String? _ghostType;
+  bool? _ghostOk;
+  final Map<String, MeshGeometry> _ghostGeo = {};
+  static final _good = UnlitMaterial()
+    ..alphaMode = AlphaMode.blend
+    ..baseColorFactor = vm.Vector4(0.45, 1, 0.5, 0.45);
+  static final _bad = UnlitMaterial()
+    ..alphaMode = AlphaMode.blend
+    ..baseColorFactor = vm.Vector4(1, 0.35, 0.3, 0.45);
+
+  /// Muestra el fantasma de [type] con la matriz [m] (null: lo esconde).
+  void showGhost(String? type, vm.Matrix4? m, bool ok) {
+    if (type == null || m == null) {
+      if (_ghost != null) root.remove(_ghost!);
+      _ghost = null;
+      _ghostType = null;
+      return;
+    }
+    if (_ghost == null || _ghostType != type || _ghostOk != ok) {
+      if (_ghost != null) root.remove(_ghost!);
+      final geo = _ghostGeo.putIfAbsent(
+          type, () => MeshGeometry.fromMeshData(_data(PieceMeshes.build(type))));
+      _ghost = Node(name: 'fantasma', mesh: Mesh(geo, ok ? _good : _bad))
+        ..shadowCastingMode = ShadowCastingMode.off
+        ..layers = RenderLayers.clouds;
+      root.add(_ghost!);
+      _ghostType = type;
+      _ghostOk = ok;
+    }
+    _ghost!.localTransform = m;
+  }
+
+  // ── Equipo del ave (§8) ────────────────────────────────────────────
+
+  late final Map<GearSlot, Node> gear;
+
+  /// El amuleto tiene su propio material: su piedra cambia de color.
+  final PhysicallyBasedMaterial _amulet = PhysicallyBasedMaterial()
+    ..baseColorFactor = vm.Vector4(1, 1, 1, 1)
+    ..roughnessFactor = 0.4;
+
+  void setAmuletColor(vm.Vector4 c) => _amulet.baseColorFactor = c;
+
+  void _buildGear() {
+    final lit = PhysicallyBasedMaterial()
+      ..baseColorFactor = vm.Vector4(1, 1, 1, 1)
+      ..roughnessFactor = 0.85;
+    MeshGeometry geo(mount.MeshArrays m) => MeshGeometry.fromArrays(
+          positions: m.positions,
+          normals: m.normals,
+          colors: m.colors,
+          indices: m.indices,
+          bounds: m.bounds,
+        );
+    Node node(String name, mount.MeshArrays m,
+            [PhysicallyBasedMaterial? mat]) =>
+        Node(name: name, mesh: Mesh(geo(m), mat ?? lit))
+          ..visible = false
+          ..layers = RenderLayers.clouds;
+    gear = {
+      GearSlot.saddle: node('silla', GearMeshes.saddle()),
+      GearSlot.bags: node('alforjas', GearMeshes.bags()),
+      GearSlot.amulet: node('amuleto', GearMeshes.amulet(), _amulet),
+    };
+    for (final n in gear.values) {
+      root.add(n);
+    }
+  }
+
+  void dispose() {
+    scene.remove(root);
+  }
+}
+
+/// Las mallas del equipo del ave, en el marco del lomo (x derecha, y
+/// arriba, z adelante), para un ave de tamaño 1.
+abstract final class GearMeshes {
+  static final _leather = vm.Vector3(0.55, 0.32, 0.18);
+  static final _cloth = vm.Vector3(0.78, 0.3, 0.26);
+  static final _gold = vm.Vector3(0.95, 0.78, 0.35);
+
+  static void _box(mount.MeshArrays m, vm.Vector3 lo, vm.Vector3 hi,
+      vm.Vector3 c) {
+    final p = [
+      for (var i = 0; i < 8; i++)
+        vm.Vector3(i & 1 == 0 ? lo.x : hi.x, i & 2 == 0 ? lo.y : hi.y,
+            i & 4 == 0 ? lo.z : hi.z),
+    ];
+    const faces = [
+      [0, 4, 6, 2], [1, 3, 7, 5], [0, 1, 5, 4],
+      [2, 6, 7, 3], [0, 2, 3, 1], [4, 5, 7, 6],
+    ];
+    for (final q in faces) {
+      m
+        ..tri(p[q[0]], p[q[1]], p[q[2]], c, c, c)
+        ..tri(p[q[0]], p[q[2]], p[q[3]], c, c, c);
+    }
+  }
+
+  static mount.MeshArrays saddle() {
+    final m = mount.MeshArrays();
+    _box(m, vm.Vector3(-0.12, -0.01, -0.16), vm.Vector3(0.12, 0.03, 0.16), _cloth);
+    _box(m, vm.Vector3(-0.09, 0.03, -0.13), vm.Vector3(0.09, 0.06, 0.1), _leather);
+    _box(m, vm.Vector3(-0.07, 0.06, -0.13), vm.Vector3(0.07, 0.1, -0.09), _leather);
+    _box(m, vm.Vector3(-0.03, 0.06, 0.06), vm.Vector3(0.03, 0.11, 0.1), _gold);
+    return m;
+  }
+
+  static mount.MeshArrays bags() {
+    final m = mount.MeshArrays();
+    for (final s in [-1.0, 1.0]) {
+      final x0 = s * 0.13, x1 = s * 0.21;
+      _box(m, vm.Vector3(x0 < x1 ? x0 : x1, -0.16, -0.12),
+          vm.Vector3(x0 < x1 ? x1 : x0, -0.01, 0.0), _leather);
+      _box(m, vm.Vector3((x0 < x1 ? x0 : x1) - 0.005, -0.04, -0.125),
+          vm.Vector3((x0 < x1 ? x1 : x0) + 0.005, -0.01, 0.005), _leather * 0.8);
+    }
+    _box(m, vm.Vector3(-0.21, -0.012, -0.08), vm.Vector3(0.21, 0.0, -0.04),
+        _leather * 0.7);
+    return m;
+  }
+
+  static mount.MeshArrays amulet() {
+    final m = mount.MeshArrays();
+    _box(m, vm.Vector3(-0.004, -0.06, -0.004), vm.Vector3(0.004, 0.0, 0.004),
+        _leather * 0.6);
+    _box(m, vm.Vector3(-0.025, -0.1, -0.012), vm.Vector3(0.025, -0.055, 0.012),
+        vm.Vector3(1, 1, 1));
+    return m;
+  }
+}

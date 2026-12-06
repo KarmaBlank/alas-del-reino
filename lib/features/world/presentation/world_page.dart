@@ -22,6 +22,10 @@ import '../../camp/presentation/camp_controller.dart';
 import '../../inventory/presentation/inventory_ui.dart';
 import '../../creatures/presentation/codex_view.dart';
 import '../../creatures/presentation/creature_controller.dart';
+import '../../combat/presentation/combat_controller.dart';
+import '../../combat/presentation/combat_hud.dart';
+import '../../villages/presentation/village_controller.dart';
+import '../../villages/presentation/village_view.dart';
 import '../../flight/data/camera_settings_store.dart';
 import '../../flight/domain/flight_input.dart';
 import '../../flight/presentation/flight_keyboard.dart';
@@ -38,6 +42,8 @@ import '../../update/presentation/update_controller.dart';
 import '../../update/presentation/update_corner.dart';
 import '../../wildlife/presentation/wild_controller.dart';
 import '../../wildlife/presentation/wild_hud.dart';
+import '../../building/presentation/building_controller.dart';
+import '../../building/presentation/building_ui.dart';
 
 /// Pantalla principal: volar sobre el planeta, o verlo desde órbita (Tab).
 class WorldPage extends StatefulWidget {
@@ -75,7 +81,22 @@ class _WorldPageState extends State<WorldPage> {
 
   /// Criaturas, doma y Códice (`criaturas.md`): J, H, V y X.
   late final CreatureController _creatures = CreatureController(_game);
+
+  /// Peleas por fases en zona y su coop (`combate.md`): 1–6, Intro, clic.
+  late final CombatController _combat =
+      CombatController(_game, _coop, _creatures, _camp);
+
+  /// Aldeas, entrenadores, liga y legendarios (`aldeas_y_liga.md`).
+  late final VillageController _villages = VillageController(
+    _game,
+    inventory: () => _camp.inventory,
+    creatures: _creatures,
+  );
   final FocusNode _focus = FocusNode();
+
+  /// Bases, construcción, viaje rápido y equipo del ave (`construccion.md`).
+  late final BuildingController _building =
+      BuildingController(_game, _coop, _camp, _creatures);
 
   /// El control (Xbox, PlayStation…), junto con el teclado.
   late final GamepadInput _pad = GamepadInput(onAction: _onPad);
@@ -190,7 +211,10 @@ class _WorldPageState extends State<WorldPage> {
     _camp.dispose();
     unawaited(_panel.close());
     _loop.dispose();
+    _combat.dispose();
     _creatures.dispose();
+    _villages.dispose();
+    _building.dispose();
     _race.dispose();
     _pad.connected.removeListener(_onPadConnected);
     _pad.dispose();
@@ -225,6 +249,10 @@ class _WorldPageState extends State<WorldPage> {
     _camp.revision; // recursos e inventario (`recursos.md`)
     _wild.hud; // caza, pesca y cocina (`pesca_y_cocina.md`)
     _creatures.hud; // criaturas y Códice (`criaturas.md`)
+    _combat.hud; // peleas (`combate.md`), después de las criaturas
+    _villages.hud; // aldeas y liga (`aldeas_y_liga.md`)
+    _villages.duels = _combat; // los duelos pelean de verdad (`combate.md`)
+    _building.active; // bases y viaje (`construccion.md`)
     _start();
   }
 
@@ -272,6 +300,8 @@ class _WorldPageState extends State<WorldPage> {
     if (event is! KeyDownEvent || _showStart) return KeyEventResult.ignored;
     final key = event.logicalKey;
     final shift = HardwareKeyboard.instance.isShiftPressed;
+    // Bases, viaje y equipo del ave (`construccion.md` §5, §13).
+    if (_onBuildKey(key, shift)) return KeyEventResult.handled;
     // Inventario (`recursos.md` §8.3): Tab abre y cierra; abierto, Esc
     // cierra, Q tira y R ordena (lo atiende el panel).
     if (key == LogicalKeyboardKey.tab) {
@@ -287,6 +317,29 @@ class _WorldPageState extends State<WorldPage> {
         _panel.add(PanelCommand.sort);
       }
       return KeyEventResult.handled;
+    }
+    // Panel de un aldeano: 1–6 eligen, Esc cierra; Esc también dice que
+    // no a un entrenador (`aldeas_y_liga.md` §11).
+    if (_villages.panelOpen) {
+      final pick = _digits.indexOf(key);
+      if (pick >= 0) {
+        _villages.choose(pick);
+        return KeyEventResult.handled;
+      }
+      if (key == LogicalKeyboardKey.escape) {
+        _villages.cancel();
+        return KeyEventResult.handled;
+      }
+    } else if (key == LogicalKeyboardKey.escape && _villages.cancel()) {
+      return KeyEventResult.handled;
+    }
+    // En tu turno de una pelea, 1–6 e Intro son de la pelea (`combate.md`).
+    if (_combat.myTurn) {
+      final d = _digits.indexOf(key);
+      if (d >= 0 && _combat.key(d)) return KeyEventResult.handled;
+      if (key == LogicalKeyboardKey.enter && _combat.endTurn()) {
+        return KeyEventResult.handled;
+      }
     }
     final digit = _digits.indexOf(key);
     if (digit >= 0) {
@@ -366,17 +419,82 @@ class _WorldPageState extends State<WorldPage> {
     }
     if (key == LogicalKeyboardKey.controlLeft ||
         key == LogicalKeyboardKey.controlRight) {
-      // Esquivar (`loop_criaturas.md` §14).
-      _game.dodge();
+      // Esquivar (`loop_criaturas.md` §14); aturdido no (`combate.md`).
+      if (!_combat.stunned) {
+        _game.dodge();
+        _combat.dodge();
+      }
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.keyE) {
       // Montar o bajar de la compañera (`criaturas.md` §7.3); si no,
       // montar, bajar o llamar al ave (`mount.md` §5–7).
-      if (!_creatures.tryMount() && !_camp.interactDown()) _game.interact();
+      if (!_villages.interact() &&
+          !_creatures.tryMount() &&
+          !_camp.interactDown()) {
+        _game.interact();
+      }
       return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
+  }
+
+  /// Teclas de la fase 9. Construyendo o con un panel abierto se queda
+  /// con todas (WASD, E y Q mueven la cámara libre).
+  bool _onBuildKey(LogicalKeyboardKey key, bool shift) {
+    final b = _building;
+    if (b.panel.value != null) {
+      if (key == LogicalKeyboardKey.escape ||
+          key == LogicalKeyboardKey.tab ||
+          key == LogicalKeyboardKey.keyY ||
+          key == LogicalKeyboardKey.keyG ||
+          key == LogicalKeyboardKey.keyE) {
+        b.closePanel();
+      }
+      return true;
+    }
+    if (b.active.value) {
+      final ctrl = HardwareKeyboard.instance.isControlPressed;
+      final digit = _digits.indexOf(key);
+      if (key == LogicalKeyboardKey.escape ||
+          (key == LogicalKeyboardKey.keyB && !shift)) {
+        b.toggleBuild();
+      } else if (ctrl && key == LogicalKeyboardKey.keyZ) {
+        b.undo();
+      } else if (digit >= 0 || key == LogicalKeyboardKey.digit9) {
+        b.selectSlot(digit >= 0 ? digit : 8);
+      } else if (key == LogicalKeyboardKey.keyF) {
+        b.nextPage();
+      } else if (key == LogicalKeyboardKey.keyR) {
+        b.rotate(shift ? -1 : 1);
+      }
+      return true;
+    }
+    if (_camp.open.value) return false;
+    void openPanel() {
+      if (b.panel.value != null) _setCaptured(false);
+    }
+
+    if (key == LogicalKeyboardKey.keyB && !shift) {
+      b.toggleBuild();
+      if (b.active.value) _setCaptured(true);
+      return true;
+    }
+    if (key == LogicalKeyboardKey.keyY) {
+      b.openTravel();
+      openPanel();
+      return true;
+    }
+    if (key == LogicalKeyboardKey.keyG && b.nearBird) {
+      b.openGear();
+      openPanel();
+      return true;
+    }
+    if (key == LogicalKeyboardKey.keyE && !shift && b.interact()) {
+      openPanel();
+      return true;
+    }
+    return false;
   }
 
   static const _digits = [
@@ -394,7 +512,11 @@ class _WorldPageState extends State<WorldPage> {
   /// que se mantenía.
   void _padCamp() {
     final rt = _pad.rightTriggerHeld;
-    if (rt && !_padUse) _camp.use();
+    if (rt && !_padUse && _building.active.value) {
+      _building.primary();
+    } else if (rt && !_padUse && !_combat.use()) {
+      _camp.use();
+    }
     if (!rt && _padUse) _camp.useUp();
     _padUse = rt;
     if (_padHolding && !_pad.interactHeld) {
@@ -430,9 +552,21 @@ class _WorldPageState extends State<WorldPage> {
                   if (mode == ViewMode.flight && !_showStart) {
                     // Ya capturado: clic izquierdo usa lo de la mano y el
                     // derecho cancela (`recursos.md` §4.3).
-                    if (_mouse.captured) {
-                      if (e.buttons & kPrimaryMouseButton != 0) _camp.use();
+                    if (_mouse.captured && _building.active.value) {
+                      // Construyendo: colocar y desarmar (§5).
+                      if (e.buttons & kPrimaryMouseButton != 0) {
+                        _building.primary();
+                      }
                       if (e.buttons & kSecondaryMouseButton != 0) {
+                        _building.secondary();
+                      }
+                    } else if (_mouse.captured) {
+                      if (e.buttons & kPrimaryMouseButton != 0 &&
+                          !_combat.use()) {
+                        _camp.use();
+                      }
+                      if (e.buttons & kSecondaryMouseButton != 0 &&
+                          !_combat.challenge()) {
                         _camp.cancel();
                       }
                     }
@@ -446,7 +580,9 @@ class _WorldPageState extends State<WorldPage> {
                 onPointerSignal: (e) {
                   if (e is PointerScrollEvent && mode == ViewMode.flight) {
                     // A pie la rueda recorre la barra; si no, la cámara.
-                    if (!_camp.wheel(e.scrollDelta.dy / 100)) {
+                    if (_building.active.value) {
+                      _building.wheel(e.scrollDelta.dy / 100);
+                    } else if (!_camp.wheel(e.scrollDelta.dy / 100)) {
                       _game.zoom(e.scrollDelta.dy / 100);
                     }
                   }
@@ -469,15 +605,17 @@ class _WorldPageState extends State<WorldPage> {
                         final (dx, dy) = _mouse.take();
                         final (px, py) =
                             _pad.look(dt, FollowCamera.sensitivity);
-                        _game.look(dx + px, dy + py);
+                        _building.active.value
+                            ? _building.look(dx + px, dy + py)
+                            : _game.look(dx + px, dy + py);
                         // Con el inicio abierto se escribe el nombre: las
                         // teclas no mueven al viajero.
                         _game.tick(
                           dt,
                           _showStart
                               ? FlightInput.none
-                              : _camp.filterInput(
-                                  _pad.merge(FlightKeyboard.read())),
+                              : _building.filterInput(_camp.filterInput(
+                                  _pad.merge(FlightKeyboard.read()))),
                         );
                         _padCamp();
                         // Si se soltó solo (otra ventana al frente).
@@ -591,6 +729,7 @@ class _WorldPageState extends State<WorldPage> {
                 child: IgnorePointer(
                     child: Center(child: ToastView(model: _camp))),
               ),
+              Positioned.fill(child: BuildingOverlay(controller: _building)),
               Positioned.fill(
                 child: ValueListenableBuilder<bool>(
                   valueListenable: _camp.open,
@@ -620,8 +759,13 @@ class _WorldPageState extends State<WorldPage> {
                   child: Center(child: CreatureHudView(hud: _creatures.hud))),
             ),
             Positioned.fill(
+              child: IgnorePointer(child: CombatHudView(view: _combat.hud)),
+            ),
+            Positioned.fill(
               child: IgnorePointer(child: CodexView(controller: _creatures)),
             ),
+            // Aldeas: avisos, invitaciones y el panel de un aldeano.
+            Positioned.fill(child: VillageView(controller: _villages)),
             // La sala (`coop.md` §7), también solo con el mouse suelto.
             if (mode == ViewMode.flight && !_mouse.captured && !_showStart)
               Positioned(

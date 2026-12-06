@@ -1,0 +1,183 @@
+import 'package:flutter/widgets.dart';
+
+import '../domain/building_items.dart';
+import '../domain/mount_gear.dart';
+import '../domain/pieces.dart';
+import '../domain/plants.dart';
+import '../domain/travel.dart';
+
+const _ink = Color(0xFF3D2E1F);
+const _wood = Color(0xFFB07A48);
+const _woodDark = Color(0xFF7F5432);
+const _stone = Color(0xFFA9A49A);
+const _straw = Color(0xFFD9B865);
+const _leather = Color(0xFF8C5230);
+const _gold = Color(0xFFE3B23C);
+
+final Paint _line = Paint()
+  ..color = _ink
+  ..style = PaintingStyle.stroke
+  ..strokeWidth = 2.2
+  ..strokeJoin = StrokeJoin.round;
+
+void _poly(Canvas c, List<Offset> pts, Color fill) {
+  final p = Path()..addPolygon(pts, true);
+  c
+    ..drawPath(p, Paint()..color = fill)
+    ..drawPath(p, _line);
+}
+
+void _rect(Canvas c, double l, double t, double r, double b, Color fill) =>
+    _poly(c, [Offset(l, t), Offset(r, t), Offset(r, b), Offset(l, b)], fill);
+
+void _dot(Canvas c, Offset at, double r, Color fill) {
+  c
+    ..drawCircle(at, r, Paint()..color = fill)
+    ..drawCircle(at, r, _line);
+}
+
+/// Íconos de los objetos de la fase 9 en el atlas (celda de 64): semillas,
+/// cosechas, cristales y equipo del ave (`construccion.md` §8–§10).
+abstract final class BuildingIcons {
+  /// Dibuja [id] si es de la fase 9; false si no lo conoce.
+  static bool draw(Canvas c, String id) {
+    final seed = Plants.ofSeed(id);
+    if (seed != null) {
+      _poly(c, const [Offset(14, 24), Offset(50, 24), Offset(46, 54),
+          Offset(18, 54)], const Color(0xFFE6D3B0));
+      _dot(c, const Offset(32, 18), 8, Color(0xFF000000 | seed.color));
+      return true;
+    }
+    final crop = Plants.of(id);
+    if (crop != null) {
+      _poly(c, const [Offset(32, 6), Offset(40, 18), Offset(32, 22),
+          Offset(24, 18)], const Color(0xFF6DA34A));
+      _dot(c, const Offset(32, 38), 16, Color(0xFF000000 | crop.color));
+      return true;
+    }
+    switch (id) {
+      case BuildingItems.cristal:
+        _crystal(c, const Color(0xFF9FD8E8));
+      case TravelRules.crystal:
+        _crystal(c, const Color(0xFFB79CF0));
+        _dot(c, const Offset(32, 32), 4, const Color(0xFFFFF6D8));
+      case GearItems.silla:
+        _rect(c, 10, 30, 54, 42, const Color(0xFFC6503F));
+        _poly(c, const [Offset(16, 30), Offset(20, 18), Offset(44, 18),
+            Offset(48, 30)], _leather);
+        _rect(c, 28, 10, 36, 18, _gold);
+      case GearItems.alforjas:
+        _rect(c, 8, 22, 28, 50, _leather);
+        _rect(c, 36, 22, 56, 50, _leather);
+        _rect(c, 8, 16, 56, 22, _woodDark);
+      case GearItems.amuletoSaciedad:
+        _amulet(c, const Color(0xFFE5596A));
+      case GearItems.amuletoAliento:
+        _amulet(c, const Color(0xFF73CBEF));
+      case GearItems.amuletoPlaneo:
+        _amulet(c, const Color(0xFF99E673));
+      default:
+        return false;
+    }
+    return true;
+  }
+
+  static void _crystal(Canvas c, Color col) => _poly(c, const [
+        Offset(32, 6), Offset(48, 26), Offset(32, 58), Offset(16, 26),
+      ], col);
+
+  static void _amulet(Canvas c, Color col) {
+    c.drawLine(const Offset(20, 8), const Offset(32, 30), _line);
+    c.drawLine(const Offset(44, 8), const Offset(32, 30), _line);
+    _poly(c, const [Offset(32, 26), Offset(44, 40), Offset(32, 56),
+        Offset(20, 40)], col);
+  }
+}
+
+/// El dibujo de una pieza en la barra del modo construcción.
+class PieceIconPainter extends CustomPainter {
+  const PieceIconPainter(this.id);
+  final String id;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.scale(size.width / 64, size.height / 64);
+    _draw(canvas);
+    canvas.restore();
+  }
+
+  void _draw(Canvas c) {
+    switch (id) {
+      case Pieces.suelo:
+        _poly(c, const [Offset(4, 40), Offset(32, 26), Offset(60, 40),
+            Offset(32, 54)], _wood);
+      case Pieces.sueloPiedra:
+        _poly(c, const [Offset(4, 40), Offset(32, 26), Offset(60, 40),
+            Offset(32, 54)], _stone);
+      case Pieces.pared:
+        _rect(c, 8, 12, 56, 54, _wood);
+        for (final y in [26.0, 40.0]) {
+          c.drawLine(Offset(8, y), Offset(56, y), _line);
+        }
+      case Pieces.paredPiedra:
+        _rect(c, 8, 12, 56, 54, _stone);
+        c.drawLine(const Offset(8, 33), const Offset(56, 33), _line);
+        c.drawLine(const Offset(30, 12), const Offset(30, 33), _line);
+        c.drawLine(const Offset(40, 33), const Offset(40, 54), _line);
+      case Pieces.ventana:
+        _rect(c, 8, 12, 56, 54, _wood);
+        _rect(c, 22, 22, 42, 40, const Color(0xFFBFE3F0));
+      case Pieces.puerta:
+        _rect(c, 8, 12, 56, 54, _wood);
+        _rect(c, 22, 22, 42, 54, _woodDark);
+        _dot(c, const Offset(37, 39), 2, _gold);
+      case Pieces.techo:
+        _poly(c, const [Offset(4, 46), Offset(32, 12), Offset(60, 46)],
+            _straw);
+      case Pieces.cerca:
+        for (final x in [12.0, 32.0, 52.0]) {
+          _rect(c, x - 3, 22, x + 3, 54, _wood);
+        }
+        _rect(c, 6, 30, 58, 35, _woodDark);
+      case Pieces.establo:
+        _rect(c, 8, 30, 56, 54, _wood);
+        _poly(c, const [Offset(4, 32), Offset(32, 10), Offset(60, 32)],
+            _straw);
+      case Pieces.nido:
+        _poly(c, const [Offset(8, 34), Offset(56, 34), Offset(48, 50),
+            Offset(16, 50)], _straw);
+        _dot(c, const Offset(32, 30), 7, const Color(0xFFF3EBDD));
+      case Pieces.mesa:
+        _rect(c, 6, 24, 58, 32, _wood);
+        _rect(c, 10, 32, 16, 54, _woodDark);
+        _rect(c, 48, 32, 54, 54, _woodDark);
+        _rect(c, 22, 16, 34, 24, _stone);
+      case Pieces.cofre:
+        _rect(c, 10, 28, 54, 52, _wood);
+        _poly(c, const [Offset(10, 28), Offset(14, 16), Offset(50, 16),
+            Offset(54, 28)], _woodDark);
+        _rect(c, 29, 26, 35, 34, _gold);
+      case Pieces.maceta:
+        _poly(c, const [Offset(16, 30), Offset(48, 30), Offset(42, 54),
+            Offset(22, 54)], const Color(0xFFC0714A));
+        _poly(c, const [Offset(32, 30), Offset(22, 14), Offset(30, 20)],
+            const Color(0xFF6DA34A));
+        _poly(c, const [Offset(32, 30), Offset(42, 12), Offset(36, 22)],
+            const Color(0xFF6DA34A));
+      case Pieces.farol:
+        _rect(c, 30, 20, 34, 58, _woodDark);
+        _poly(c, const [Offset(24, 10), Offset(40, 10), Offset(38, 26),
+            Offset(26, 26)], const Color(0xFFFFD27A));
+      case Pieces.altar:
+        _rect(c, 18, 26, 46, 54, _stone);
+        _poly(c, const [Offset(32, 6), Offset(40, 18), Offset(32, 26),
+            Offset(24, 18)], const Color(0xFF9FD8E8));
+      default:
+        _dot(c, const Offset(32, 32), 14, _stone);
+    }
+  }
+
+  @override
+  bool shouldRepaint(PieceIconPainter old) => old.id != id;
+}

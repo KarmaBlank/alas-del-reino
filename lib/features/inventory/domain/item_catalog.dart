@@ -1,3 +1,5 @@
+import '../../building/domain/building_items.dart';
+import '../../combat/domain/combat_items.dart';
 import '../../cooking/domain/cooking.dart';
 import '../../fishing/domain/fish_catalog.dart';
 
@@ -77,6 +79,10 @@ abstract final class Items {
     const ItemDef(huevo, 'Huevo silvestre', ItemKind.food, stack: 20),
     for (final f in FishCatalog.all)
       ItemDef(f.itemId, f.name, ItemKind.food, stack: 20),
+    // Fase 9 (`construccion.md` §7, §8, §10).
+    ...BuildingItems.all,
+    // Fase 6 (`combate.md` §8): espada, arco, flechas y escama.
+    ...CombatItems.all,
     for (final d in Dishes.all) ...[
       ItemDef(d.id, d.name, ItemKind.food, stack: 10),
       ItemDef(d.fineId, '${d.name} (fino)', ItemKind.food, stack: 10),
@@ -84,7 +90,7 @@ abstract final class Items {
   ];
 
   /// Ids reservados (sin fuente aún).
-  static const reserved = ['escama', 'cristal', 'pico_piedra', 'arco', 'flecha'];
+  static const reserved = ['pico_piedra'];
 
   static final Map<String, ItemDef> _byId = {for (final d in all) d.id: d};
 

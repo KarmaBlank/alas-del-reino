@@ -1,14 +1,17 @@
+import '../../building/domain/building_items.dart';
+import '../../combat/domain/combat_items.dart';
 import '../../cooking/domain/cooking.dart';
 import '../../cooking/domain/fase8_recipes.dart';
 import '../../fishing/domain/fish_catalog.dart';
 import 'inventory.dart';
 import 'item_catalog.dart';
 
-/// Dónde se hace una receta (`recursos.md` §7.1).
-enum Station { hand, campfire }
+/// Dónde se hace una receta (`recursos.md` §7.1; la mesa de trabajo es de
+/// la fase 9, `construccion.md` §4).
+enum Station { hand, campfire, workbench }
 
 /// Grupos del crafteo (pestañas, §8.2).
-enum RecipeGroup { tools, fire, materials, rest, cooking }
+enum RecipeGroup { tools, fire, materials, rest, mounts, travel, cooking }
 
 /// Una receta: datos puros, la UI solo la muestra.
 class Recipe {
@@ -33,7 +36,8 @@ class Recipe {
   String get id => result;
 }
 
-/// Las recetas de la fase 3 (§7.1).
+/// Las recetas de la fase 3 (§7.1) y de la fase 8 (`pesca_y_cocina.md`
+/// §4.1, §3.5 y §6.1).
 abstract final class Recipes {
   static final List<Recipe> all = [
     const Recipe(
@@ -66,8 +70,12 @@ abstract final class Recipes {
       learnedBy: {Items.hoja},
       group: RecipeGroup.rest,
     ),
+    // Fase 9 (`construccion.md` §7–§8): en la mesa de trabajo.
+    ...BuildingItems.recipes,
     // Fase 8 (`pesca_y_cocina.md`): caña, trampa y platos.
     ...Fase8Recipes.all,
+    // Fase 6 (`combate.md` §8): en la mesa de trabajo.
+    ...CombatItems.recipes,
   ];
 
   static Recipe? byId(String id) {
@@ -125,17 +133,28 @@ class Crafting {
   }
 
   /// Está en la estación que pide.
-  static bool atStation(Recipe r, {required bool nearCampfire}) =>
-      r.station == Station.hand || nearCampfire;
+  static bool atStation(Recipe r,
+          {required bool nearCampfire, bool nearWorkbench = false}) =>
+      switch (r.station) {
+        Station.hand => true,
+        Station.campfire => nearCampfire,
+        Station.workbench => nearWorkbench,
+      };
 
-  static bool canCraft(Recipe r, Inventory inv, {required bool nearCampfire}) =>
-      hasIngredients(r, inv) && atStation(r, nearCampfire: nearCampfire);
+  static bool canCraft(Recipe r, Inventory inv,
+          {required bool nearCampfire, bool nearWorkbench = false}) =>
+      hasIngredients(r, inv) &&
+      atStation(r, nearCampfire: nearCampfire, nearWorkbench: nearWorkbench);
 
   /// Fabrica una vez: quita los ingredientes y suma el resultado.
   /// Devuelve lo que no cupo (cae al suelo junto al jugador), o null si no
   /// se pudo fabricar.
-  static int? craft(Recipe r, Inventory inv, {required bool nearCampfire}) {
-    if (!canCraft(r, inv, nearCampfire: nearCampfire)) return null;
+  static int? craft(Recipe r, Inventory inv,
+      {required bool nearCampfire, bool nearWorkbench = false}) {
+    if (!canCraft(r, inv,
+        nearCampfire: nearCampfire, nearWorkbench: nearWorkbench)) {
+      return null;
+    }
     // `#pez` gasta primero los peces más comunes; un plato sale fino si
     // se usó uno raro o mejor (`pesca_y_cocina.md` §2.6).
     var fine = false;
