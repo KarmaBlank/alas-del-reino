@@ -921,34 +921,64 @@ class CreatureBody {
         ? math.min(2, n - 1)
         : math.min(1, n - 1);
     final c = spine.point(at);
-    final fwd =
-        (spine.point(math.max(0, at - 1)) -
-        spine.point(math.min(n - 1, at + 1)));
+    final fwd = _wF
+      ..setFrom(spine.point(math.max(0, at - 1)))
+      ..sub(spine.point(math.min(n - 1, at + 1)));
     if (fwd.length2 < 1e-12) fwd.setFrom(_forward);
     fwd.normalize();
-    final right = up.cross(fwd)..normalize();
+    final right = _wR;
+    up.crossInto(fwd, right).normalize();
     final r = spine.radii[at];
     final flap = math.sin(_wingPhase * 2 * math.pi) * 0.45 * _wingOpen;
     final breath = math.sin(_breath * 1.3) * 0.03;
     final span = wingSpan;
-    for (final side in [-1.0, 1.0]) {
-      final root = c + right * (side * r * 0.55) + up * (r * 0.75);
+    final ang = 0.15 + flap;
+    for (var e = 0; e < 2; e++) {
+      final side = e == 0 ? -1.0 : 1.0;
+      final root = _wRoot
+        ..setFrom(c)
+        ..addScaled(right, side * r * 0.55)
+        ..addScaled(up, r * 0.75);
       // Plegada: hacia atrás sobre el lomo; abierta: hacia el lado.
-      final folded = (-fwd + right * (side * 0.25) + up * (0.12 + breath))
+      final folded = _wFold
+        ..setFrom(fwd)
+        ..negate()
+        ..addScaled(right, side * 0.25)
+        ..addScaled(up, 0.12 + breath)
         ..normalize();
-      final ang = 0.15 + flap;
-      final open = (right * (side * math.cos(ang)) + up * math.sin(ang))
+      final open = _wOpen
+        ..setZero()
+        ..addScaled(right, side * math.cos(ang))
+        ..addScaled(up, math.sin(ang))
         ..normalize();
-      final dir = (folded * (1 - _wingOpen) + open * _wingOpen)..normalize();
+      final dir = _wDir
+        ..setZero()
+        ..addScaled(folded, 1 - _wingOpen)
+        ..addScaled(open, _wingOpen)
+        ..normalize();
       _frame(out, j++, root, dir, up, fallbackRight: right);
-      final elbow = root + dir * (span * 0.45);
-      final tipDir =
-          (dir + up * (-0.25 * _wingOpen) + fwd * (-0.15 * _wingOpen))
-            ..normalize();
+      final elbow = _wElbow
+        ..setFrom(root)
+        ..addScaled(dir, span * 0.45);
+      final tipDir = _wTip
+        ..setFrom(dir)
+        ..addScaled(up, -0.25 * _wingOpen)
+        ..addScaled(fwd, -0.15 * _wingOpen)
+        ..normalize();
       _frame(out, j++, elbow, tipDir, up, fallbackRight: right);
     }
     return j;
   }
+
+  // Sin basura en el paso fijo (alas).
+  final Vector3 _wF = Vector3.zero(),
+      _wR = Vector3.zero(),
+      _wRoot = Vector3.zero(),
+      _wFold = Vector3.zero(),
+      _wOpen = Vector3.zero(),
+      _wDir = Vector3.zero(),
+      _wElbow = Vector3.zero(),
+      _wTip = Vector3.zero();
 
   final Vector3 _headP = Vector3.zero(),
       _headZ = Vector3(0, 0, 1),
@@ -1039,6 +1069,11 @@ class CreatureBody {
 
   static const blinkTime = 0.16;
 
+  // Sin basura en el paso fijo.
+  final Vector3 _eyeTo = Vector3.zero(),
+      _eyeX = Vector3.zero(),
+      _eyeY = Vector3.zero();
+
   void _stepEyes(double dt) {
     if (dt <= 0) return;
     // Parpadeo: cada 2–6 s, a veces doble.
@@ -1068,9 +1103,13 @@ class CreatureBody {
     final target = lookTarget ?? gazeTarget;
     var yaw = 0.0, pitch = 0.0;
     if (target != null) {
-      final to = target - _headP;
-      final x = _headUp.cross(_headZ)..normalize();
-      final y = _headZ.cross(x)..normalize();
+      final to = _eyeTo
+        ..setFrom(target)
+        ..sub(_headP);
+      final x = _eyeX;
+      _headUp.crossInto(_headZ, x).normalize();
+      final y = _eyeY;
+      _headZ.crossInto(x, y).normalize();
       final fz = to.dot(_headZ);
       yaw = math.atan2(to.dot(x), math.max(1e-6, fz.abs()));
       pitch = math.atan2(to.dot(y), math.max(1e-6, fz.abs()));

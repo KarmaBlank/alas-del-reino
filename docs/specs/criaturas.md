@@ -822,6 +822,28 @@ En orden: bajar el tope de A a 8, B a 30 Hz → 20 Hz, triángulos de A a
 3 000, sombras solo de las compañeras. Nunca subir el número de pasos de
 física para «arreglar» algo visual.
 
+### 10.4 Costo por cuadro tras la fase 10 (2026-12-06)
+
+Con 132 especies, alas, ocho colas, ojos y crías la vuelta «criaturas»
+subió a 0,74–0,97 ms p95 (antes 0,36). Meta: ≤ 0,5 ms p95. Reglas:
+
+- **Pasos repartidos**: cada cuerpo lleva su `StepClock`, desfasado por
+  la semilla; las de 15 y 30 Hz no dan el paso en el mismo cuadro.
+- **Poses a la frecuencia del cuerpo**: a más de 30 u (30 Hz o menos)
+  la malla se posa solo en el cuadro en que el cuerpo da su paso, sin
+  interpolar. En cada cuadro solo las de 60 Hz, la compañera, las que
+  aparecen o se van y la cría que da saltitos.
+- **Sin basura en el paso fijo**: ojos, mirada y alas usan vectores
+  propios; el punto que miran los ojos se calcula una vez por cuadro.
+- **Huevos**: nacer y crecer se revisan una vez por segundo; los nidos
+  quietos no se tocan; como mucho **un** rearmado de malla de cría por
+  segundo (si a otra le toca, espera al siguiente).
+- El hábitat (bioma y cultura) se pide solo al repoblar (cada 2 s) y
+  queda en caché por punto: nada por cuadro.
+- Prueba: `body_cost_test.dart` (reparto de pasos y p95 del cuerpo con
+  la selección de LOD real: 30 criaturas variadas, ~16 pasos por cuadro,
+  ~0,3 ms p95 en el JIT de pruebas).
+
 ## 11. Dónde va el código
 
 ```

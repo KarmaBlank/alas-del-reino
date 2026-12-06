@@ -55,7 +55,13 @@ class _Live {
 
   /// Saltitos que le quedan (s): la cría al salir del huevo (§16.5).
   double hop = 0;
-  double stepAcc = 0, brainAcc = 0, groundAcc = 0, seenFor = 0;
+
+  /// Ya se posó al menos una vez (las lejanas se posan solo al dar paso).
+  bool posed = false;
+  double brainAcc = 0, groundAcc = 0, seenFor = 0;
+
+  /// Paso fijo del cuerpo, desfasado por la semilla (§4.8).
+  late final StepClock clock = StepClock(genome.seed);
   late final Float64List shown = Float64List(body.frames.length);
 
   /// Su lugar en el presupuesto de dibujo (`CreatureLod`).
@@ -551,6 +557,12 @@ class CreatureController {
     }
 
     final sighting = _sighting();
+    // La cara del jugador: lo que miran los ojos (una vez por cuadro).
+    _gazeAt
+      ..setFrom(me)
+      ..normalize()
+      ..scale(0.12)
+      ..add(me);
     _selectDrawn(cam);
     for (final l in _live.values) {
       _tickLive(l, dt, cam, me, sighting, night);
@@ -827,7 +839,7 @@ class CreatureController {
 
     // Los ojos siguen al jugador si está cerca y no huye de él (§4.5.3).
     l.body.gazeTarget = dist < gazeReach && l.brain.state != BrainState.flee
-        ? (_gazeAt..setFrom(me)..addScaled(me.normalized(), 0.12))
+        ? _gazeAt
         : null;
 
     // Cerebro a 10 Hz (lejos, a 1 Hz).
@@ -878,26 +890,26 @@ class CreatureController {
     // Cuerpo a paso fijo: 60 Hz cerca, 30 y 15 Hz más lejos; fuera de lo
     // que se dibuja, quieto (§4.8 y §10).
     final model = l.model;
-    var alpha = 1.0;
-    if (hz <= 0) {
-      l.stepAcc = 0; // quieta; si aún se desvanece, se posa igual
-    } else {
-      final step = 1 / hz;
-      l.stepAcc += dt;
-      var steps = 0;
-      while (l.stepAcc >= step && steps < 4) {
-        l.body.step(step);
-        l.stepAcc -= step;
-        steps++;
-      }
-      if (l.stepAcc > step) l.stepAcc = 0; // nunca la espiral de la muerte
-      alpha = l.stepAcc / step;
+    // (StepClock: las lejanas dan el paso en cuadros distintos.)
+    final steps = l.clock.advance(dt, hz);
+    final step = hz > 0 ? 1 / hz : 0.0;
+    for (var i = 0; i < steps; i++) {
+      l.body.step(step);
     }
+    var alpha = l.clock.alpha;
 
     if (model != null) {
       final visible = l.fade > 0;
       model.root.visible = visible;
-      if (visible) {
+      // Las de 30 Hz o menos (> 30 u) se posan solo en el cuadro en que
+      // dan su paso, sin interpolar: la mitad o la cuarta parte del costo
+      // de mover sus articulaciones (§10). Las que aparecen o se van, la
+      // compañera y la que da saltitos, en cada cuadro.
+      final everyFrame =
+          hz > 30 || l.fade < 1 || l.hop > 0 || isCompanion || !l.posed;
+      if (visible && (everyFrame || steps > 0)) {
+        if (!everyFrame) alpha = 1;
+        l.posed = true;
         model.castShadow = l.lod.shadow;
         l.body.interpolatedFrames(alpha, l.shown);
         if (l.hop > 0) _hopOffset(l, dt);
@@ -1014,16 +1026,22 @@ class CreatureController {
       _nestAcc = 0;
       _refreshNests(me);
     }
-    for (final e in eggs.hatch(now)) {
-      _hatch(e, me);
-    }
+    // Nacer y crecer: una vez por segundo, no en cada cuadro.
     _growAcc += dt;
     if (_growAcc >= 1) {
       final step = _growAcc;
       _growAcc = 0;
+      if (eggs.incubating.isNotEmpty) {
+        for (final e in eggs.hatch(now)) {
+          _hatch(e, me);
+        }
+      }
       _grow(step);
     }
-    _nestView.update(dt, _nestDraws());
+    // Sin nidos ni huevos cerca, la vista no hace nada.
+    if (_nests.isNotEmpty || eggs.incubating.isNotEmpty || _nestView.busy) {
+      _nestView.update(dt, _nestDraws());
+    }
   }
 
   void _refreshNests(vm.Vector3 me) {
@@ -1246,11 +1264,19 @@ class CreatureController {
   }
 
   /// Las crías crecen con el tiempo que pasan contigo: en el grupo y en
-  /// el establo de tu base.
+  /// el establo de tu base. Como mucho **un** rearmado de malla por
+  /// segundo: si a otra también le toca, espera al siguiente (no caen
+  /// todas en el mismo cuadro).
   void _grow(double dt) {
     var changed = false;
+    var rebuilt = 0;
+    bool turn(Companion c) {
+      if (!c.wouldChange(dt)) return true;
+      return rebuilt++ == 0;
+    }
+
     for (final c in party.stable) {
-      if (!c.isYoung) continue;
+      if (!c.isYoung || !turn(c)) continue;
       final before = c.species.number;
       if (!c.grow(dt)) continue;
       changed = true;
@@ -1258,7 +1284,7 @@ class CreatureController {
     }
     for (var i = 0; i < party.party.length; i++) {
       final c = party.party[i];
-      if (!c.isYoung) continue;
+      if (!c.isYoung || !turn(c)) continue;
       final before = c.species.number;
       if (!c.grow(dt)) continue;
       changed = true;

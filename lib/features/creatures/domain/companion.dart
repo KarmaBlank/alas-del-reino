@@ -48,6 +48,13 @@ class Companion {
   /// 'cría', 'joven' o 'adulta'.
   String get stage => Growth.stage(age ?? Growth.adultAt);
 
+  /// Si [grow] con [dt] cambiaría lo que se dibuja (sin crecer).
+  bool wouldChange(double dt) {
+    final a = age;
+    if (a == null) return false;
+    return a + dt >= Growth.adultAt || Growth.step(a + dt) != genome.growth;
+  }
+
   /// Pasa [dt] s de juego. Devuelve true si cambió lo que se dibuja (un
   /// paso de 5 % de tamaño o la etapa siguiente): hay que rearmar la
   /// malla.

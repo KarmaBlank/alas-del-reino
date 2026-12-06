@@ -154,3 +154,37 @@ class LodCandidate {
   bool shadow;
   double hz = 0;
 }
+
+/// Reloj de paso fijo de un cuerpo (§4.8, `fisica-paso-fijo`): junta el
+/// tiempo del cuadro y dice cuántos pasos dar. Arranca desfasado por la
+/// semilla, así las lejanas (15–30 Hz) no dan el paso todas en el mismo
+/// cuadro (sin picos en el p95).
+class StepClock {
+  StepClock(int seed) : acc = (seed & 1023) / 1024 / 15;
+
+  /// Tiempo juntado (s) desde el último paso.
+  double acc;
+
+  /// Entre el último paso y el próximo (0–1), para interpolar.
+  double alpha = 1;
+
+  /// Suma [dt] a [hz] Hz (0: quieto). Devuelve los pasos a dar (≤ 4:
+  /// nunca la espiral de la muerte).
+  int advance(double dt, double hz) {
+    if (hz <= 0) {
+      acc = 0;
+      alpha = 1;
+      return 0;
+    }
+    final step = 1 / hz;
+    acc += dt;
+    var n = 0;
+    while (acc >= step && n < 4) {
+      acc -= step;
+      n++;
+    }
+    if (acc > step) acc = 0;
+    alpha = acc / step;
+    return n;
+  }
+}

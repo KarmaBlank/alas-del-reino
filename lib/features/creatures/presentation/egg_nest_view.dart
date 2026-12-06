@@ -57,8 +57,18 @@ class EggNestView {
   int get drawCost => _nodes.where((n) => n.visible).length;
 
   /// Pone los nidos de [want]; los que faltan se encogen y se van.
+  /// Algo se está fundiendo (hay que seguir llamando a [update]).
+  bool get busy => _slots.isNotEmpty;
+
+  // Sin basura por cuadro.
+  final Set<int> _seen = {};
+  final List<int> _gone = [];
+  final vm.Matrix4 _m = vm.Matrix4.identity();
+  final vm.Vector4 _c = vm.Vector4.zero();
+  final vm.Vector3 _p = vm.Vector3.zero();
+
   void update(double dt, Iterable<NestDraw> want) {
-    final seen = <int>{};
+    final seen = _seen..clear();
     for (final w in want) {
       seen.add(w.id);
       var s = _slots[w.id];
@@ -67,15 +77,21 @@ class EggNestView {
         if (free == null) continue;
         s = _slots[w.id] = _Slot(free);
       }
+      if (s.settled && !_same(s.draw, w)) s.settled = false;
       s.draw = w;
     }
-    final m = vm.Matrix4.identity();
-    final c = vm.Vector4.zero();
-    var any = false;
-    final gone = <int>[];
+    final m = _m, c = _c;
+    var any = false, anyEgg = false;
+    final gone = _gone..clear();
     for (final e in _slots.entries) {
       final s = e.value;
       final target = seen.contains(e.key) ? 1.0 : 0.0;
+      // Quieto y entero: no se toca (lo común con nidos cerca).
+      if (s.settled && target == 1) {
+        any = true;
+        anyEgg = anyEgg || s.egg > 0;
+        continue;
+      }
       s.show = (s.show + (target > s.show ? dt : -dt) / fadeTime).clamp(
         0.0,
         1.0,
@@ -97,7 +113,11 @@ class EggNestView {
       _frame(m, d.position, d.up, h * 1.5 * _ease(s.show));
       _nests.setInstanceTransform(s.index, m);
       if (s.egg > 0) {
-        _frame(m, d.position + d.up * (h * 0.25), d.up, h * _ease(s.egg));
+        _p
+          ..setFrom(d.up)
+          ..scale(h * 0.25)
+          ..add(d.position);
+        _frame(m, _p, d.up, h * _ease(s.egg));
         _eggs.setInstanceTransform(s.index, m);
         final col = d.eggColor ?? 0xffffff;
         c.setValues(
@@ -110,11 +130,20 @@ class EggNestView {
       } else {
         _eggs.setInstanceTransform(s.index, _zero);
       }
+      anyEgg = anyEgg || s.egg > 0;
+      s.settled = s.show >= 1 && (s.egg >= 1 || (s.egg <= 0 && eggTarget == 0));
     }
     gone.forEach(_slots.remove);
     _nodes[0].visible = any;
-    _nodes[1].visible = _slots.values.any((s) => s.egg > 0);
+    _nodes[1].visible = anyEgg;
   }
+
+  static bool _same(NestDraw a, NestDraw b) =>
+      a.eggColor == b.eggColor &&
+      a.eggHeight == b.eggHeight &&
+      a.position.x == b.position.x &&
+      a.position.y == b.position.y &&
+      a.position.z == b.position.z;
 
   int? _freeIndex() {
     final used = {for (final s in _slots.values) s.index};
@@ -210,5 +239,6 @@ class _Slot {
   _Slot(this.index);
   final int index;
   double show = 0, egg = 0;
+  bool settled = false;
   late NestDraw draw;
 }
