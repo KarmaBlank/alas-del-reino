@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_scene/scene.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/ui/ui_tokens.dart';
 import '../../colossi/presentation/colossus_controller.dart';
 import '../../../app/app_version.dart';
 import '../../coop/presentation/coop_controller.dart';
@@ -841,9 +842,13 @@ class _WorldPageState extends State<WorldPage> {
               Positioned.fill(
                 child: ValueListenableBuilder<bool>(
                   valueListenable: _camp.open,
-                  builder: (context, open, _) => open
-                      ? InventoryPanel(model: _camp, commands: _panel.stream)
-                      : const SizedBox.shrink(),
+                  // Sale con fundido (`ui.md` R7); entra con el suyo.
+                  builder: (context, open, _) => AnimatedSwitcher(
+                    duration: UiMotion.quick,
+                    child: open
+                        ? InventoryPanel(model: _camp, commands: _panel.stream)
+                        : const SizedBox.shrink(),
+                  ),
                 ),
               ),
               Positioned.fill(

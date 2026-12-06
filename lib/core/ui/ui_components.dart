@@ -280,3 +280,159 @@ class UiFade extends StatelessWidget {
         child: child,
       );
 }
+
+/// Botón de papel. `primary`: relleno de oro (la acción principal del
+/// panel, una sola); si no, papel con borde de tinta. Desactivado: tinta
+/// de `missing` y sin relleno (el motivo va en texto al lado, R5).
+class UiButton extends StatelessWidget {
+  const UiButton({
+    super.key,
+    required this.label,
+    this.primary = false,
+    this.enabled = true,
+    this.onTapDown,
+    this.onTapUp,
+    this.onTapCancel,
+    this.onTap,
+  });
+
+  final String label;
+  final bool primary, enabled;
+  final GestureTapDownCallback? onTapDown;
+  final GestureTapUpCallback? onTapUp;
+  final VoidCallback? onTapCancel;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final k = UiScale.of(context);
+    final fill = !enabled
+        ? Colors.transparent
+        : primary
+            ? UiColors.gold.withValues(alpha: 0.85)
+            : UiColors.paperSolid;
+    return MouseRegion(
+      cursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
+      child: GestureDetector(
+        onTapDown: enabled ? onTapDown : null,
+        onTapUp: enabled ? onTapUp : null,
+        onTapCancel: enabled ? onTapCancel : null,
+        onTap: enabled ? onTap : null,
+        child: AnimatedContainer(
+          duration: UiMotion.quick,
+          padding: EdgeInsets.symmetric(
+              horizontal: UiSpace.lg * k, vertical: UiSpace.sm * k),
+          decoration: BoxDecoration(
+            color: fill,
+            borderRadius: BorderRadius.circular(UiRadius.md * k),
+            border: Border.all(
+                color: enabled ? UiColors.ink : UiColors.missing,
+                width: 1.4 * k),
+            boxShadow: enabled
+                ? [BoxShadow(color: UiColors.inkSoft, offset: Offset(0, 2 * k))]
+                : null,
+          ),
+          child: Text(label,
+              style: UiText.body(k,
+                      color: enabled ? UiColors.ink : UiColors.missing)
+                  .copyWith(fontWeight: FontWeight.w700)),
+        ),
+      ),
+    );
+  }
+}
+
+/// Pestaña o filtro en forma de píldora; la elegida con fondo de oro
+/// suave y borde de oro.
+class UiChip extends StatelessWidget {
+  const UiChip({
+    super.key,
+    required this.label,
+    required this.selected,
+    this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final k = UiScale.of(context);
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: UiMotion.quick,
+          padding: EdgeInsets.symmetric(
+              horizontal: UiSpace.md * k, vertical: UiSpace.xs * k),
+          decoration: BoxDecoration(
+            color: selected
+                ? UiColors.gold.withValues(alpha: 0.3)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(UiRadius.lg * k),
+            border: Border.all(
+                color: selected ? UiColors.gold : UiColors.inkSoft,
+                width: (selected ? 2 : 1.2) * k),
+          ),
+          child: Text(label, style: UiText.detail(k, color: UiColors.ink)),
+        ),
+      ),
+    );
+  }
+}
+
+/// Fila de pistas de teclas al pie de un panel:
+/// `[Clic] tomar  [Q] tirar …` en Detalle. Reemplaza las líneas largas
+/// de texto con teclas (R8).
+class UiKeyLegend extends StatelessWidget {
+  const UiKeyLegend(this.items, {super.key});
+
+  /// (tecla, acción).
+  final List<(String, String)> items;
+
+  @override
+  Widget build(BuildContext context) {
+    final k = UiScale.of(context);
+    return Wrap(
+      spacing: UiSpace.md * k,
+      runSpacing: UiSpace.xs * k,
+      children: [
+        for (final (key, what) in items)
+          Row(mainAxisSize: MainAxisSize.min, children: [
+            UiKey(key),
+            SizedBox(width: UiSpace.xs * k),
+            Text(what, style: UiText.detail(k)),
+          ]),
+      ],
+    );
+  }
+}
+
+/// Entra con fundido y un deslizamiento corto al montarse (para piezas
+/// que el padre agrega y quita; la salida la hace un `AnimatedSwitcher`
+/// del padre).
+class UiEnter extends StatelessWidget {
+  const UiEnter({super.key, required this.child, this.offset = 14});
+  final Widget child;
+
+  /// Píxeles a 1080p que se desliza hacia arriba al entrar.
+  final double offset;
+
+  @override
+  Widget build(BuildContext context) {
+    final k = UiScale.of(context);
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: UiMotion.enter,
+      curve: UiMotion.curveIn,
+      child: child,
+      builder: (context, t, child) => Opacity(
+        opacity: t,
+        child: Transform.translate(
+            offset: Offset(0, offset * k * (1 - t)), child: child),
+      ),
+    );
+  }
+}

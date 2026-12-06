@@ -365,17 +365,31 @@ class _InventoryPanelState extends State<InventoryPanel> {
     return RepaintBoundary(
       child: ValueListenableBuilder<int>(
         valueListenable: m.revision,
-        builder: (context, _, _) => Container(
-          padding: EdgeInsets.all(16 * k),
-          decoration: Notebook.card(radius: 18),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _grid(k),
-              SizedBox(width: 18 * k),
-              _crafting(k),
-            ],
+        // Panel modal del sistema (`ui.md` R10): velo azul noche, papel
+        // sólido al centro y entrada con fundido.
+        builder: (context, _, _) => ColoredBox(
+          color: UiColors.scrim,
+          child: Center(
+            child: UiEnter(
+              child: Container(
+                padding: EdgeInsets.all(UiSpace.xl * k),
+                decoration: BoxDecoration(
+                  color: UiColors.paperSolid,
+                  borderRadius: BorderRadius.circular(UiRadius.lg * k),
+                  border: Border.all(color: UiColors.inkSoft, width: 1.6 * k),
+                  boxShadow: UiShadows.card(k),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _grid(k),
+                    SizedBox(width: UiSpace.xl * k),
+                    _crafting(k),
+                  ],
+                ),
+              ),
+            ),
           ),
         ),
       ),
@@ -435,8 +449,8 @@ class _InventoryPanelState extends State<InventoryPanel> {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text('Mochila', style: Notebook.text(20 * k, bold: true)),
-        SizedBox(height: 8 * k),
+        Text('Mochila', style: UiText.title(k)),
+        SizedBox(height: UiSpace.sm * k),
         for (var r = 0; r < rows; r++) ...[
           Row(mainAxisSize: MainAxisSize.min, children: [
             for (var c = 0; c < _cols; c++)
@@ -446,14 +460,23 @@ class _InventoryPanelState extends State<InventoryPanel> {
             Padding(
               padding: EdgeInsets.symmetric(vertical: 4 * k),
               child: Container(
-                  height: 1.4, width: (slot + 5 * k) * _cols, color: Notebook.inkSoft),
+                  height: 1.4 * k,
+                  width: (slot + 5 * k) * _cols,
+                  color: UiColors.inkFaint),
             ),
         ],
-        SizedBox(height: 8 * k),
-        Text(
-          'Clic: tomar y soltar · Arrastra fuera o Q: tirar · Clic derecho: partir · '
-          'Mayús+clic: barra ↔ mochila · R: ordenar',
-          style: Notebook.text(12 * k, color: Notebook.inkSoft),
+        SizedBox(height: UiSpace.md * k),
+        // Las teclas como teclas (`ui.md` R8).
+        SizedBox(
+          width: (slot + 5 * k) * _cols,
+          child: const UiKeyLegend([
+            ('Clic', 'tomar / soltar'),
+            ('Clic der.', 'partir'),
+            ('Mayús + clic', 'barra ↔ mochila'),
+            ('Q', 'tirar'),
+            ('R', 'ordenar'),
+            ('Tab', 'cerrar'),
+          ]),
         ),
       ],
     );
@@ -480,18 +503,18 @@ class _InventoryPanelState extends State<InventoryPanel> {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text('Crafteo', style: Notebook.text(20 * k, bold: true)),
-          SizedBox(height: 6 * k),
-          Wrap(spacing: 6 * k, runSpacing: 4 * k, children: [
+          Text('Crafteo', style: UiText.title(k)),
+          SizedBox(height: UiSpace.sm * k),
+          Wrap(spacing: UiSpace.sm * k, runSpacing: UiSpace.xs * k, children: [
             _tabChip('Todo', _tab == null, () => setState(() => _tab = null), k),
             for (final g in groups)
               _tabChip(groupName(g), _tab == g, () => setState(() => _tab = g), k),
           ]),
-          SizedBox(height: 8 * k),
+          SizedBox(height: UiSpace.sm * k),
           if (known.isEmpty)
             Text('Recoge cosas del mundo para aprender recetas: '
                 'ramas, guijarros y pasto alto.',
-                style: Notebook.text(14 * k, color: Notebook.inkSoft)),
+                style: UiText.detail(k)),
           SizedBox(
             height: 210 * k,
             child: ListView.builder(
@@ -507,24 +530,28 @@ class _InventoryPanelState extends State<InventoryPanel> {
                     _focus = 1000 + i;
                   }),
                   child: Container(
-                    margin: EdgeInsets.only(bottom: 4 * k),
+                    margin: EdgeInsets.only(bottom: UiSpace.xs * k),
                     padding: EdgeInsets.all(5 * k),
                     decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(UiRadius.md * k),
                       color: r == chosen
-                          ? Notebook.gold.withValues(alpha: 0.25)
+                          ? UiColors.paperDeep
                           : Colors.transparent,
                       border: Border.all(
-                          color: focused ? Notebook.ink : Colors.transparent,
-                          width: 2),
+                          color: r == chosen
+                              ? UiColors.gold
+                              : focused
+                                  ? UiColors.ink
+                                  : Colors.transparent,
+                          width: 2 * k),
                     ),
                     child: Row(children: [
                       ItemIcon(r.result, size: 34 * k),
                       SizedBox(width: 8 * k),
                       Expanded(
                         child: Text(Items.of(r.result).name,
-                            style: Notebook.text(16 * k,
-                                color: ok ? Notebook.ink : Notebook.missing)),
+                            style: UiText.body(k,
+                                color: ok ? UiColors.ink : UiColors.missing)),
                       ),
                     ]),
                   ),
@@ -539,18 +566,7 @@ class _InventoryPanelState extends State<InventoryPanel> {
   }
 
   Widget _tabChip(String label, bool on, VoidCallback tap, double k) =>
-      GestureDetector(
-        onTap: tap,
-        child: Container(
-          padding: EdgeInsets.symmetric(horizontal: 9 * k, vertical: 3 * k),
-          decoration: BoxDecoration(
-            color: on ? Notebook.gold.withValues(alpha: 0.35) : Colors.transparent,
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: Notebook.inkSoft),
-          ),
-          child: Text(label, style: Notebook.text(13 * k)),
-        ),
-      );
+      UiChip(label: label, selected: on, onTap: tap);
 
   Widget _detail(Recipe r, double k) {
     final inv = m.inventory;
@@ -560,16 +576,17 @@ class _InventoryPanelState extends State<InventoryPanel> {
     final ok =
         Crafting.canCraft(r, inv, nearCampfire: near, nearWorkbench: bench);
     return Container(
-      padding: EdgeInsets.all(8 * k),
+      padding: EdgeInsets.all(UiSpace.md * k),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Notebook.inkSoft),
+        color: UiColors.paperDeep.withValues(alpha: 0.5),
+        borderRadius: BorderRadius.circular(UiRadius.md * k),
+        border: Border.all(color: UiColors.inkSoft, width: 1.2 * k),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(Items.of(r.result).name, style: Notebook.text(17 * k, bold: true)),
-          SizedBox(height: 4 * k),
+          Text(Items.of(r.result).name, style: UiText.subtitle(k)),
+          SizedBox(height: UiSpace.xs * k),
           for (final e in r.ingredients.entries)
             Padding(
               padding: EdgeInsets.symmetric(vertical: 1.5 * k),
@@ -578,10 +595,10 @@ class _InventoryPanelState extends State<InventoryPanel> {
                 SizedBox(width: 6 * k),
                 Text(
                   '${Items.of(e.key).name}  ${inv.count(e.key)} / ${e.value}',
-                  style: Notebook.text(14 * k,
+                  style: UiText.detail(k,
                       color: inv.count(e.key) >= e.value
-                          ? Notebook.ink
-                          : Notebook.missing),
+                          ? UiColors.ink
+                          : UiColors.ember),
                 ),
               ]),
             ),
@@ -595,25 +612,17 @@ class _InventoryPanelState extends State<InventoryPanel> {
               (Station.workbench, false) =>
                 'Necesitas estar junto a una mesa de trabajo',
             },
-            style: Notebook.text(13 * k, color: Notebook.inkSoft),
+            style: UiText.detail(k,
+                color: atStation ? UiColors.inkMuted : UiColors.ember),
           ),
-          SizedBox(height: 6 * k),
-          GestureDetector(
-            onTapDown: ok ? (_) => _startRepeat(r) : null,
+          SizedBox(height: UiSpace.sm * k),
+          UiButton(
+            label: 'Fabricar (mantén para varias)',
+            primary: true,
+            enabled: ok,
+            onTapDown: (_) => _startRepeat(r),
             onTapUp: (_) => _repeat?.cancel(),
             onTapCancel: () => _repeat?.cancel(),
-            child: Container(
-              padding: EdgeInsets.symmetric(horizontal: 18 * k, vertical: 7 * k),
-              decoration: BoxDecoration(
-                color: ok
-                    ? Notebook.gold.withValues(alpha: 0.8)
-                    : Notebook.missing.withValues(alpha: 0.3),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: Notebook.ink, width: 1.4),
-              ),
-              child: Text('Fabricar (mantén para varias)',
-                  style: Notebook.text(15 * k, bold: true)),
-            ),
           ),
         ],
       ),
