@@ -493,11 +493,13 @@ class WorldGame {
     if (_landmarks != null) scene.add(_landmarks!.root);
     await _warmUp();
     // Para aislar costos al medir (`rendimiento.md` §3): WL_SIN=arboles,
-    // puntos,pasto apaga esos sistemas (solo se dibujan; la lógica sigue).
+    // puntos,pasto,nubes,mar apaga esos sistemas (solo se dibujan; la lógica sigue).
     final off = (Platform.environment['WL_SIN'] ?? '').split(',');
     if (off.contains('arboles')) _scenery!.root.visible = false;
     if (off.contains('puntos')) _landmarks?.root.visible = false;
     if (off.contains('pasto')) _grassTiles!.root.visible = false;
+    if (off.contains('nubes')) _clouds!.root.visible = false;
+    if (off.contains('mar')) _ocean!.root.visible = false;
     _loadStep('shaders');
   }
 
