@@ -1,0 +1,67 @@
+// Cascadas de los puntos de interés (`docs/specs/worldgen.md` §13.2).
+//
+// La cinta baja por la canaleta del terreno: bandas blancas y turquesa
+// que corren hacia abajo (uv.y = distancia a lo largo, en u). Al pie, tres
+// tarjetas cruzadas de niebla suave (color.g = 1) que respiran despacio,
+// con la luz dorada del sol y la sombra azul (como las nubes).
+material {
+  name: "Waterfall",
+  shading_model: unlit,
+  blending: alpha,
+  culling: none,
+  depth_write: false,
+  parameters: [
+    { type: float, name: time, default: 0 },
+    { type: vec3, name: sun_dir, default: [0.0, 1.0, 0.0] },
+    { type: vec3, name: sun_color, default: [1.0, 0.94, 0.82] },
+    { type: vec3, name: shade_color, default: [0.52, 0.62, 0.78] },
+    // 1 de día, 0 de noche.
+    { type: float, name: daylight, default: 1.0 },
+  ],
+  varyings: [
+    { type: vec2, name: fall_uv },
+    { type: float, name: fall_kind },
+    { type: float, name: fall_seed },
+    { type: float, name: fall_light },
+  ],
+}
+
+vertex {
+  void Vertex(inout VertexInputs vertex) {
+    fall_uv = vertex.uv;
+    fall_kind = vertex.color.g;
+    fall_seed = vertex.color.b;
+    vec3 n = normalize(vertex.world_normal);
+    fall_light = clamp(dot(n, material_params.sun_dir) * 0.5 + 0.5, 0.0, 1.0);
+  }
+}
+
+fragment {
+  void Surface(inout MaterialInputs material) {
+    float day = mix(0.22, 1.0, material_params.daylight);
+    vec3 lit = mix(material_params.shade_color, material_params.sun_color,
+                   fall_light) * day;
+    if (fall_kind > 0.5) {
+      // Niebla: un puff redondo que se abre y se cierra.
+      vec2 p = fall_uv * 2.0 - 1.0;
+      float breathe = 0.85 + 0.15 * sin(material_params.time * 0.9 +
+                                        fall_seed * 6.28);
+      float r = length(p) / breathe;
+      float puff = smoothstep(1.0, 0.15, r);
+      float wisp = 0.8 + 0.2 * sin(p.x * 5.0 + material_params.time * 0.6 +
+                                   fall_seed * 3.0);
+      material.base_color = vec4(lit * vec3(0.96, 0.98, 1.0),
+                                 puff * wisp * 0.42);
+      return;
+    }
+    float v = fall_uv.y * 0.11 - material_params.time * 1.4;
+    float bands = 0.5 + 0.5 * sin(v * 6.2832 + sin(fall_uv.x * 9.0 + v) * 1.4);
+    float streak = 0.5 + 0.5 * sin(fall_uv.x * 21.0 + bands * 2.2);
+    float foam = mix(0.45, 1.0, bands * streak);
+    vec3 teal = vec3(0.55, 0.84, 0.86);
+    vec3 col = mix(teal, vec3(1.0), foam) * lit;
+    float edge = smoothstep(0.0, 0.16, fall_uv.x) *
+                 smoothstep(1.0, 0.84, fall_uv.x);
+    material.base_color = vec4(col, (0.55 + 0.4 * foam) * edge);
+  }
+}

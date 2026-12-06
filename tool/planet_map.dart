@@ -3,6 +3,9 @@
 //
 // Uso: ver tool/planet_map_test.dart. Argumentos: semilla ancho salida.png
 // y, opcional, un acercamiento cuadrado: lado_en_unidades lon lat (grados).
+// Con la variable MAP_ATLAS=1 arma el atlas (`worldgen.md` §17): el terreno
+// sale con los puntos de interés y, en el mapa entero, se marcan los
+// bordes de los continentes y cada punto de interés con un color por tipo.
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
@@ -10,6 +13,8 @@ import 'dart:typed_data';
 import 'package:alas_del_reino/features/planet/domain/biome.dart';
 import 'package:alas_del_reino/features/planet/domain/planet_config.dart';
 import 'package:alas_del_reino/features/planet/domain/terrain_sampler.dart';
+import 'package:alas_del_reino/features/planet/domain/world_atlas.dart';
+import 'package:alas_del_reino/features/planet/domain/worldgen/atlas_builder.dart';
 
 void main(List<String> args) {
   final seed = args.isNotEmpty ? int.parse(args[0]) : 42;
@@ -18,7 +23,14 @@ void main(List<String> args) {
   final span = args.length > 3 ? double.parse(args[3]) : null;
   final height = span == null ? width ~/ 2 : width;
 
-  final config = PlanetConfig(seed: seed);
+  var config = PlanetConfig(seed: seed);
+  final withAtlas = Platform.environment['MAP_ATLAS'] == '1';
+  if (withAtlas) {
+    final w = Stopwatch()..start();
+    config = config.withAtlas(AtlasBuilder.build(config));
+    stdout.writeln('atlas: ${w.elapsedMilliseconds} ms, '
+        '${config.atlas!.landmarks.length} puntos de interés');
+  }
   final sampler = TerrainSampler(config);
 
   // Acercamiento: un cuadrado tangente a la esfera alrededor de (lon, lat).
@@ -104,6 +116,9 @@ void main(List<String> args) {
     }
   }
 
+  final atlas = config.atlas;
+  if (atlas != null && span == null) _overlay(atlas, sampler, rgb, width, height);
+
   File(out).writeAsBytesSync(_png(width, height, rgb));
   stdout
     ..writeln('mapa: $out ($width×$height, semilla $seed)')
@@ -118,6 +133,66 @@ void main(List<String> args) {
       '  ${e.key.name.padRight(12)} ${(e.value / total * 100).toStringAsFixed(1)} %',
     );
   }
+}
+
+/// Bordes de los continentes y puntos de interés sobre el mapa entero.
+void _overlay(WorldAtlas atlas, TerrainSampler sampler, Uint8List rgb,
+    int width, int height) {
+  (double, double, double) dirAt(int i, int j) {
+    final lat = math.pi / 2 - (j + 0.5) / height * math.pi;
+    final lon = (i + 0.5) / width * 2 * math.pi - math.pi;
+    return (math.cos(lat) * math.cos(lon), math.sin(lat),
+        math.cos(lat) * math.sin(lon));
+  }
+
+  final plate = Int32List(width * height);
+  for (var j = 0; j < height; j++) {
+    for (var i = 0; i < width; i++) {
+      final (x, y, z) = dirAt(i, j);
+      plate[j * width + i] = sampler.plates.continentAt(x, y, z).id;
+    }
+  }
+  for (var j = 0; j < height - 1; j++) {
+    for (var i = 0; i < width - 1; i++) {
+      final k = j * width + i;
+      if (plate[k] != plate[k + 1] || plate[k] != plate[k + width]) {
+        for (var c = 0; c < 3; c++) {
+          rgb[k * 3 + c] = 250;
+        }
+      }
+    }
+  }
+  const colors = {
+    LandmarkKind.spire: [255, 255, 255],
+    LandmarkKind.arch: [255, 140, 0],
+    LandmarkKind.waterfall: [0, 255, 255],
+    LandmarkKind.flagshipIsland: [255, 0, 200],
+    LandmarkKind.seaStack: [200, 120, 255],
+    LandmarkKind.canyon: [255, 40, 40],
+    LandmarkKind.mountainLake: [0, 120, 255],
+    LandmarkKind.volcano: [255, 230, 0],
+  };
+  for (final l in atlas.landmarks) {
+    final lat = math.asin(l.y.clamp(-1.0, 1.0));
+    final lon = math.atan2(l.z, l.x);
+    final ci = ((lon + math.pi) / (2 * math.pi) * width).floor();
+    final cj = ((math.pi / 2 - lat) / math.pi * height).floor();
+    final col = colors[l.kind]!;
+    for (var dj = -1; dj <= 1; dj++) {
+      for (var di = -1; di <= 1; di++) {
+        final i = (ci + di) % width, j = cj + dj;
+        if (j < 0 || j >= height) continue;
+        final k = (j * width + i) * 3;
+        rgb[k] = col[0];
+        rgb[k + 1] = col[1];
+        rgb[k + 2] = col[2];
+      }
+    }
+  }
+  final names = [
+    for (final c in atlas.continents.plates) '${c.id}:${c.character.name}',
+  ];
+  stdout.writeln('continentes: ${names.join(' ')} (inicio ${atlas.continents.startId})');
 }
 
 int _srgb(double linear) {

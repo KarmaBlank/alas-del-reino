@@ -1,8 +1,8 @@
 # Spec: Generador de mundo (v2, estilo "multi-ruido")
 
 Estado: **Aprobado** (2026-12-02) la parte 1 (§1–§9). Implementada la superficie (§2, §5);
-el volumen 3D (§3) llega con los voxels. La parte 2 (§10–§20, continentes
-y puntos de interés, fase 4) está en **Borrador**.
+el volumen 3D (§3) llega con los voxels. La parte 2 (§10–§21, continentes
+y puntos de interés, fase 4) está **Aprobada** (2026-12-05) e implementada.
 
 Reemplaza las capas viejas de `TerrainSampler` (`planet.md` §3) y le da su
 volumen a `terrain_voxels.md`. Código: `lib/features/planet/domain/terrain_sampler.dart`
@@ -144,17 +144,21 @@ suaves (±9 u, ~380 u), lomas (±3,2 u; hasta ±7,2 en terreno abrupto,
 
 # Parte 2: Continentes y puntos de interés (fase 4) — Borrador
 
-Estado: **Borrador** (2026-12-05). No se implementa hasta que el dueño
-lo apruebe. Viene de `loop_criaturas.md` §8 y §19 (fase 4). La parte 1
-(§1–§9) sigue igual y aprobada: esto va **encima** de ella.
+Estado: **Aprobado** (2026-12-05), implementado. Viene de
+`loop_criaturas.md` §8 y §19 (fase 4). La parte 1 (§1–§9) sigue igual y
+aprobada: esto va **encima** de ella.
 
-Código previsto: `lib/features/planet/domain/worldgen/continents.dart`
-(placas y su carácter), `lib/features/planet/domain/worldgen/landmarks/`
-(colocación y modificadores de cada punto de interés),
-`lib/features/planet/domain/world_atlas.dart` (la tabla y la API de
-consulta), `lib/features/planet/data/landmark_mesh_builder.dart` (arcos y
-cascadas) y `lib/features/planet/presentation/landmark_renderer.dart`.
-**No se toca** `density_field.dart`.
+Código: `lib/features/planet/domain/worldgen/continents.dart` (placas y
+su carácter), `lib/features/planet/domain/worldgen/atlas_builder.dart`
+(colocación), `lib/features/planet/domain/world_atlas.dart` (la tabla, los
+modificadores del terreno y la API de consulta),
+`lib/features/planet/data/landmark_mesh_builder.dart` (arcos, cascadas y
+lagos), `lib/features/planet/data/atlas_loader.dart` (isolates y caché),
+`lib/features/planet/presentation/landmark_renderer.dart`,
+`assets/materials/{waterfall,lake}.fmat`. Tests:
+`test/features/planet/atlas_test.dart`,
+`test/features/planet/landmark_materials_test.dart`. **No se toca**
+`density_field.dart`.
 
 ## 10. Qué se busca
 
@@ -176,7 +180,7 @@ cascadas) y `lib/features/planet/presentation/landmark_renderer.dart`.
 Hoy la tierra sale de un solo ruido de continentalidad (2600 u) y da
 ~30 manchas parecidas. Se agrega una capa más grande encima:
 
-- **Placas**: 9–11 puntos repartidos sobre la esfera (Fibonacci con
+- **Placas**: 10–11 puntos repartidos sobre la esfera (Fibonacci con
   sacudida por semilla). Cada dirección pertenece a la placa más cercana,
   con un borde **suave y ondulado** (Voronoi suave, pesos
   `exp(−k·(1−cos))`, dirección torcida con un *domain warp* de ~900 u).
@@ -223,7 +227,7 @@ Dos clases:
 |---|---|---|---|---|
 | **Aguja / pico-nido** | Modificador de altura: cono facetado (ruido *ridged* para las aristas) sumado sobre un máximo local de la forma grande | +40–80 u sobre el pico, radio 120–220 u (tope 195 u, bajo `maxElevation`) | Cordillera, fiordos; en mesetas, agujas de arenisca más bajas | Silueta que sobresale de la cordillera; nieve en la punta |
 | **Arco de roca** | Malla propia (§13): sección irregular barrida por media elipse, facetada, con estratos; patas metidas en el terreno | Luz 30–90 u, alto 25–70 u | Costa (arco marino), mesetas, archipiélago, volcánico | Hueco recortado contra el cielo o el mar; se puede volar por debajo |
-| **Cascada** | Malla propia: cinta curva de agua blanca que cae por un borde + niebla al pie + poza | Caída 20–90 u, ancho 4–18 u | Borde de un lago de montaña, de una meseta o de un acantilado costero | Franja blanca brillante sobre roca oscura y una nube de niebla |
+| **Cascada** | Malla propia: cinta de agua blanca que baja por una canaleta siguiendo la pendiente + niebla al pie + poza | Caída 18–90 u, ancho 4–14 u | Siempre sale de un lago de montaña (necesita de dónde salir): el borde del lago baja hasta el agua en la salida | Franja blanca brillante sobre roca oscura y una nube de niebla |
 | **Isla insignia** | Modificador: meseta-isla de paredes casi verticales (o farallón alto y delgado) en mar medio | Isla 150–400 u de ancho, 30–70 u de alto; farallón 20–60 u de ancho y 30–80 u de alto | Archipiélago, mar abierto, costas | Bloque alto solo en el mar, visible desde la costa |
 | **Cañón** | Modificador: tallar a lo largo de una polilínea (5–8 tramos que giran por semilla), paredes en terrazas (escalones de ~7 u que coinciden con los estratos) | 800–2000 u de largo, 30–90 u de ancho, 25–45 u de hondo | Mesetas, cordillera (glaciar), volcánico | Tajo oscuro con estratos de colores; se vuela por dentro |
 | **Lago de montaña** | Modificador: cuenca (circo o cráter) en una ladera alta + **disco de agua a su propia altura** (§13.3) | Radio 40–160 u, a 30–150 u sobre el mar | Cordillera, fiordos; en un volcán, lago cráter | Espejo turquesa entre roca y nieve |
@@ -246,7 +250,9 @@ Dos clases:
   28 × 28 celdas (~700 u de lado, 4704 celdas en total). Cada celda tira
   su semilla (`hash(seed, cara, i, j)`).
 - En cada celda se buscan **candidatos** con una rejilla de 5 × 5
-  muestras de la forma grande (sin lomas): el punto más alto, el borde
+  muestras del **suelo sin relieve chico** (forma grande + ríos y lagos
+  de llanura; los modificadores se aplican sobre ese mismo suelo, así un
+  lago nunca queda en un pedestal): el punto más alto, el borde
   más empinado, el agua más honda, lo más llano. Cada tipo tiene su
   prueba (p. ej., aguja: máximo local > 60 u; isla: mar entre −8 y −20 u
   y nada de tierra a 250 u; lago de montaña: ladera a 30–150 u con
@@ -257,14 +263,17 @@ Dos clases:
 - **Distancia mínima** entre mayores: 600 u (900 u entre dos del mismo
   tipo). Se resuelve en orden de celda (determinista), descartando el que
   llega después.
+- **Monolito de reserva**: toda celda con tierra tiene además un
+  candidato de aguja chica (+28–45 u), para la garantía de vista.
 - **Garantía de vista**: después de colocar, se revisan 2000 puntos de
   tierra al azar (por semilla) a 60 u sobre el suelo; si alguno no ve
   ningún mayor a ≤ 1500 u (contando su altura sobre el horizonte), se
   fuerza el mejor candidato de su celda. Meta: **≥ 98 %** de los puntos
   ven uno (test).
-- **Cifras esperadas**: 1500–2500 mayores en el planeta (≈1 cada
-  700–900 u de tierra), unos 4–8 a la vista desde lo alto. Los sitios
-  reservados: 3000–6000.
+- **Cifras** (medidas, semilla 42): 2070 puntos de interés (490 agujas,
+  550 arcos, 410 lagos, 150 cascadas, 110 islas, 290 farallones, 24
+  cañones, 40 volcanes); 2780 sitios reservados. Vista garantizada en el
+  100 % de 1500 puntos de prueba.
 
 ## 13. Cómo se ven y se dibujan
 
@@ -276,19 +285,20 @@ Dos clases:
 - Lejos, la malla gruesa del terreno (vértices cada 30–80 u) muestrea la
   aguja con pocos puntos: se ve como un pico más tosco, pero se ve. Al
   acercarse, el LOD del terreno ya tiene fundido.
-- **Agua en el cañón**: si el fondo baja del nivel del mar y el cañón
-  llega a la costa, se llena (es mar quieto, como los ríos de §7). Si
-  no, el fondo queda seco a ≥ 1,5 u.
+- **Fondo del cañón**: queda seco a ≥ 1,5 u (los cañones se trazan solo
+  sobre tierra de más de 10 u). Un río por dentro queda para después.
 
 ### 13.2 Arcos y cascadas (mallas propias)
 
 - Se arman en un isolate (`data/`), facetados, con el material del
   terreno (arco) y uno nuevo de agua que cae (cascada: bandas blancas y
   turquesa que corren hacia abajo, `waterfall.fmat`).
-- **LOD con fundido** (regla fija): completo (< 600 u, ~2000–4000
-  triángulos el arco, ~600 la cascada) → simple (< 3000 u, ~200
-  triángulos) → nada. Cada cambio con dithering, igual que la
-  escenografía.
+- **Una sola versión, sin LOD**: son de pocos triángulos (~360 el arco,
+  ~100 la cascada, 40 el lago). Se cargan a ≤ 4500 u y se sueltan pasado
+  5200 u: a esa distancia ya están bajo el horizonte (desde 300 u de
+  altura el horizonte queda a ~2700 u, más ~1400 u por la altura del
+  arco), así que entran y salen sin verse. Cumple «nada aparece de golpe»
+  sin fundido.
 - **Choques**: cada arco aporta 8–14 cápsulas a `SceneryObstacles`
   cuando está a < 500 u del jugador (no cambia `FlightWorld`).
 - **Niebla de la cascada**: 6–10 discos suaves que se abren y suben
@@ -369,19 +379,24 @@ class WorldAtlas {
 - Viaja dentro de `PlanetConfig` (campo opcional `atlas`): así cada
   `compute` que ya crea un `TerrainSampler(config)` (terreno, océano,
   escenografía, pasto) lo recibe sin tocar esas features.
-- Se guarda en disco por semilla y versión (`%TEMP%`/caché del juego):
-  la segunda carga del mismo mundo no lo recalcula.
+- Se guarda en disco por semilla y versión
+  (`%TEMP%/alas_atlas/s<semilla>_r<radio>_v<versión>.bin`): la segunda
+  carga del mismo mundo no lo recalcula. **Cualquier cambio del algoritmo
+  sube `WorldAtlas.version`** (si no, se leería un atlas viejo).
+- Las consultas usan una rejilla 3D de cubos de 2500 u (las celdas del
+  cubo-esfera se angostan en las esquinas y se saltaban vecinos); el
+  terreno usa las celdas del cubo-esfera, registradas con paso de 110 u.
 
 ## 16. Rendimiento
 
 | Qué | Presupuesto |
 |---|---|
-| Armar el atlas (primera vez, 4–6 isolates) | ≤ 0,4 s de reloj sobre la carga de hoy (`medir_carga.ps1`); ≤ 1,2 s de CPU sumada |
+| Armar el atlas (primera vez, 6 isolates) | ≤ 0,4 s de reloj sobre la carga de hoy (`medir_carga.ps1`); ≤ 1,2 s de CPU sumada (medido: 0,7–1,0 s en un hilo) |
 | Armar el atlas (con caché en disco) | ≤ 30 ms |
-| Muestra de terreno con placas y modificadores | ≤ 15 µs (igual que §6; el extra ≤ 1 µs) |
-| `landmarksNear` / `sitesNear` (radio ≤ 3000 u) | ≤ 20 µs |
+| Muestra de terreno con placas y modificadores | ≤ 15 µs (igual que §6; medido 5–7 µs con la PC ocupada por otros tests) |
+| `landmarksNear` / `sitesNear` (radio ≤ 3000 u) | ≤ 20 µs (medido ~7 µs a 3000 u, ~1,4 µs a 1000 u) |
 | CPU del hilo principal por cuadro (LOD de arcos y cascadas, choques) | ≤ 0,15 ms |
-| GPU: arcos | ≤ 0,2 ms, dentro de «Terreno» (3,0) |
+| GPU: arcos (con sombra) | ≤ 0,2 ms, dentro de «Terreno» (3,0) |
 | GPU: cascadas, niebla y lagos de montaña | ≤ 0,3 ms, dentro de «Agua» (3,0) |
 | Memoria | ≤ 1 MB el atlas; mallas de arcos y cascadas solo a < 3000 u |
 
@@ -431,3 +446,14 @@ cuevas luminosas (con los voxels), arrecifes bajo el agua.
    desde lo alto. ¿Más juntos o más espaciados?
 5. **Sitios reservados** para ciudades y ruinas (§14), sin dibujarlos
    todavía. Recomiendo sí: así `mundo_vivo.md` §18.0 tiene dónde caer.
+
+## 21. Hallazgo al implementar (para el dueño)
+
+Los **ríos de la parte 1 (§7) recortan las cumbres** donde llueve: el
+cauce en «V» sube solo `22 × |rareza|` u, y en las crestas la rareza vale
+~0,66, así que en la mitad lluviosa del planeta las montañas quedan a
+≤ ~12–45 u aunque la forma grande pida 190 (medido: un pico de 190 u
+queda en 12,7 u). Esta fase no lo cambia (cambiaría todos los valles);
+los puntos de interés se colocan sobre el suelo ya recortado, así que se
+ven bien igual. Arreglarlo (que el cauce solo talle cerca del valle) es
+una tarea aparte de la parte 1.

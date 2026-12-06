@@ -4,12 +4,14 @@ import 'package:vector_math/vector_math.dart';
 
 /// Busca dónde aparecer: tierra firme baja (prados, no montaña ni agua),
 /// cerca de [preferred] para empezar de día. Determinista por [seed], así
-/// todos los amigos aparecen en el mismo lugar.
+/// todos los amigos aparecen en el mismo lugar. [accept] puede pedir más
+/// (p. ej., que sea el continente de inicio, `worldgen.md` §11).
 Vector3 findSpawnDirection({
   required double Function(Vector3 unitDirection) elevationAt,
   required Vector3 preferred,
   required int seed,
   double coneRadians = 0.9,
+  bool Function(Vector3 unitDirection)? accept,
 }) {
   final rng = math.Random(seed);
   final base = preferred.normalized();
@@ -28,7 +30,7 @@ Vector3 findSpawnDirection({
                 (a * math.cos(angle) + b * math.sin(angle)) * math.sin(dist))
             .normalized();
     final e = elevationAt(d);
-    if (e > 0.04 && e < 0.3) return d;
+    if (e > 0.04 && e < 0.3 && (accept == null || accept(d))) return d;
   }
   return base;
 }

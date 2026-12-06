@@ -38,7 +38,13 @@ class PlanetFlightWorld implements FlightWorld {
   double surfaceRadius(Vector3 d) {
     final e = sampler.elevation(d.x, d.y, d.z);
     final r = sampler.config.radius;
-    if (e > 0) return r + e * sampler.config.maxElevation;
+    if (e > 0) {
+      final h = e * sampler.config.maxElevation;
+      // Lago de montaña (`worldgen.md` §13.3): el agua está a su nivel.
+      final lake = sampler.lakeLevel(d.x, d.y, d.z);
+      if (lake != null && h < lake) return r + lake;
+      return r + h;
+    }
     final swell = sampler.swell(d.x, d.y, d.z);
     if (swell <= 0) return r;
     return r + waves.height(d * r, time) * swell;
@@ -50,7 +56,12 @@ class PlanetFlightWorld implements FlightWorld {
       sampler.elevation(d.x, d.y, d.z) * sampler.config.maxElevation;
 
   @override
-  bool isWater(Vector3 d) => sampler.elevation(d.x, d.y, d.z) <= 0;
+  bool isWater(Vector3 d) {
+    final e = sampler.elevation(d.x, d.y, d.z);
+    if (e <= 0) return true;
+    final lake = sampler.lakeLevel(d.x, d.y, d.z);
+    return lake != null && e * sampler.config.maxElevation < lake;
+  }
 
   @override
   double updraft(Vector3 position) => thermals.lift(position);

@@ -24,6 +24,8 @@ import '../domain/render_quality.dart';
 import 'perf_measurement.dart';
 import '../../planet/domain/planet_config.dart';
 import '../../planet/domain/terrain_sampler.dart';
+import '../../planet/data/atlas_loader.dart';
+import '../../planet/presentation/landmark_renderer.dart';
 import '../../planet/presentation/ocean_renderer.dart';
 import '../../planet/presentation/planet_renderer.dart';
 import '../data/planet_flight_world.dart';
@@ -162,6 +164,9 @@ class WorldGame {
   final ValueNotifier<bool> grassV2 = ValueNotifier(true);
   void toggleGrass() => grassV2.value = !grassV2.value;
   SceneryRenderer? _scenery;
+
+  /// Arcos, cascadas y lagos de montaña (`worldgen.md` §13).
+  LandmarkRenderer? _landmarks;
   final CloudWakes _cloudWakes = CloudWakes();
 
   /// Qué tan metida está la cámara en una nube, de 0 a 4.
@@ -344,6 +349,13 @@ class WorldGame {
     _loadWatch
       ..reset()
       ..start();
+    // Continentes y puntos de interés (`worldgen.md` §15): una vez por
+    // semilla, en isolates, con caché en disco.
+    if (config.atlas == null) {
+      loadStage.value = 'Dibujando continentes…';
+      config = config.withAtlas(await AtlasLoader.load(config));
+      _loadStep('atlas');
+    }
     final sampler = TerrainSampler(config);
     final world = PlanetFlightWorld(sampler);
     final thermals = ThermalRenderer(world.thermals);
@@ -358,6 +370,7 @@ class WorldGame {
       if (_grassV1InScene) _grass?.root,
       _grassTiles?.root,
       _scenery?.root,
+      _landmarks?.root,
     ]) {
       if (old != null) scene.remove(old);
     }
@@ -412,6 +425,15 @@ class WorldGame {
     loadStage.value = 'Poniendo árboles y piedras…';
     await _scenery!.load(_cameraPosition);
     _loadStep('escenografia');
+    _landmarks = await LandmarkRenderer.create(
+      config,
+      onSolids: (key, solids) => solids == null
+          ? world.obstacles.remove(key)
+          : world.obstacles.put(key, solids),
+    );
+    _landmarks?.setClouds(_cloudField!);
+    await _landmarks?.load(_cameraPosition);
+    _loadStep('puntos de interes');
     loadStage.value =
         'Preparando los gráficos…\n(cada vez que se abre el juego, ~15 s)';
     _thermals = thermals;
@@ -423,6 +445,7 @@ class WorldGame {
       ..add(_clouds!.root)
       ..add(_grassTiles!.root)
       ..add(_scenery!.root);
+    if (_landmarks != null) scene.add(_landmarks!.root);
     await _warmUp();
     _loadStep('shaders');
   }
@@ -1116,6 +1139,21 @@ class WorldGame {
       time: _time,
       sunColor: _sky.glowColor,
     );
+    _landmarks?.update(
+      camera: _cameraPosition,
+      dt: step,
+      time: _time,
+      sunDirection: _sky.daylight > 0.02
+          ? _sky.sunDirection
+          : -_sky.sunDirection,
+      daylight: _sky.daylight,
+      skyZenith: _sky.skyZenith,
+      skyHorizon: _sky.skyHorizon,
+      fillColor: _fillColor,
+      rimColor: _sky.skyHorizon * (0.2 + 0.8 * _sky.daylight),
+      bounceColor: _bounceColor,
+      sunColor: _sky.glowColor,
+    );
     _lap('escenario');
     _updateGrass(step);
     _lap('pasto');
@@ -1143,6 +1181,7 @@ class WorldGame {
       _celVersion = CelStyle.version;
       _terrain?.applyCel();
       _scenery?.applyCel();
+      _landmarks?.applyCel();
       _grass?.applyCel();
       _grassTiles?.applyCel();
     }
@@ -1391,6 +1430,10 @@ class WorldGame {
       elevationAt: (d) => _sampler.elevation(d.x, d.y, d.z),
       preferred: _morning,
       seed: _config!.seed,
+      // En el continente de inicio (`worldgen.md` §11).
+      accept: (d) =>
+          _sampler.plates.continentAt(d.x, d.y, d.z).id ==
+          _sampler.plates.startId,
     );
     // Con el sol adelante y a un lado (como la referencia): contraluz, el
     // pasto brilla y el sol entra en cuadro arriba.

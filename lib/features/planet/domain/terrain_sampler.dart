@@ -4,9 +4,12 @@ import 'package:flutter_scene/noise.dart';
 
 import 'biome.dart';
 import 'planet_config.dart';
+import 'world_atlas.dart';
 import 'worldgen/biome_table.dart';
+import 'worldgen/continents.dart';
 import 'worldgen/terrain_spline.dart';
 import 'worldgen/world_shape.dart';
+import '../../sky/domain/day_cycle.dart';
 
 /// Lo que el planeta "es" en un punto de su superficie.
 class TerrainSample {
@@ -60,7 +63,14 @@ class Climate {
 /// cualquier máquina, que es lo que permite el multijugador sin enviar el
 /// mundo por la red.
 class TerrainSampler {
-  TerrainSampler(this.config) {
+  TerrainSampler(this.config)
+    : plates = Continents(
+        config.seed,
+        startX: startDirection.x,
+        startY: startDirection.y,
+        startZ: startDirection.z,
+      ),
+      atlas = config.atlas {
     final s = config.seed;
     FastNoiseLite fbm(int seed, double wavelength, int octaves) =>
         FastNoiseLite(seed: s * 31 + seed)
@@ -96,6 +106,22 @@ class TerrainSampler {
   }
 
   final PlanetConfig config;
+
+  /// Los continentes (`worldgen.md` §11): siempre están, son baratos.
+  final Continents plates;
+
+  /// Los puntos de interés (§12), si la configuración trae el atlas.
+  final WorldAtlas? atlas;
+
+  /// Donde amanece al empezar (la dirección preferida de aparición, la
+  /// misma que usa el mundo): su placa es la de inicio.
+  static final startDirection = () {
+    const cycle = DayCycle();
+    return cycle.sunDirection((12 - cycle.startHour) / 24 * cycle.dayLength);
+  }();
+
+  /// El empuje de los continentes del último [climate].
+  final _mix = ContinentMix();
 
   late final FastNoiseLite _continents;
   late final FastNoiseLite _warp;
@@ -134,14 +160,26 @@ class TerrainSampler {
     // Los polos son más fríos: casquetes y bosques fríos hacia el norte y
     // el sur, praderas cálidas en el ecuador.
     final latitude = shapeOnly ? 0.0 : math.pow(y.abs(), 1.5).toDouble();
+    // Cada continente empuja los ruidos con su carácter (§11).
+    final m = _mix;
+    plates.at(x, y, z, m);
+    var erosion = _erosion.getNoise3(wx, wy, wz) * 1.7 + m.erosion;
+    if (m.erosionPull > 0) {
+      erosion += (m.erosionTarget - erosion) * m.erosionPull;
+    }
     return Climate(
-      continentalness: _continents.getNoise3(w.x, w.y, w.z) * 1.6 - 0.02,
-      erosion: _erosion.getNoise3(wx, wy, wz) * 1.7,
+      continentalness:
+          _continents.getNoise3(w.x, w.y, w.z) * 1.6 - 0.02 + m.continentalness,
+      erosion: erosion,
       weirdness: _weirdness.getNoise3(wx, wy, wz) * 2.2,
       temperature: shapeOnly
           ? 0
-          : _temperature.getNoise3(wx, wy, wz) * 0.7 + 0.35 - latitude * 0.9,
-      humidity: shapeOnly ? 0 : _humidity.getNoise3(wx, wy, wz) * 1.6,
+          : _temperature.getNoise3(wx, wy, wz) * 0.7 +
+                0.35 -
+                latitude * 0.9 +
+                m.temperature,
+      humidity:
+          shapeOnly ? 0 : _humidity.getNoise3(wx, wy, wz) * 1.6 + m.humidity,
     );
   }
 
@@ -174,10 +212,21 @@ class TerrainSampler {
         _smoothstep(-0.75, -0.45, c.continentalness);
     if (sea > 0) {
       final n = _islands.getNoise3(wx, wy, wz);
-      h += _smoothstep(0.18, 0.5, n) * sea * 20;
+      h += _smoothstep(0.18, 0.5, n) * sea * 20 * _mix.islands;
     }
+
     return h;
   }
+
+  /// La altura del suelo sin el relieve chico ni los puntos de interés
+  /// (forma grande, ríos y lagos de llanura). Sobre ella se colocan los
+  /// puntos de interés al armar el atlas (§12.1).
+  double groundHeight(double x, double y, double z) =>
+      _height(climate(x, y, z, shapeOnly: true), x, y, z, relief: false);
+
+  /// Nivel del lago de montaña en esa dirección (null si no hay).
+  double? lakeLevel(double x, double y, double z) =>
+      atlas?.lakeLevel(x, y, z);
 
   /// Cuánto oleaje del mar llega a este punto, de 0 a 1. Mar abierto: 1.
   /// Lagos y ríos (agua rodeada de tierra): 0, quietos. Cerca de la costa
@@ -193,53 +242,76 @@ class TerrainSampler {
   double elevation(double x, double y, double z) =>
       _height(climate(x, y, z), x, y, z) / config.maxElevation;
 
-  /// Altura sobre el nivel del mar, en unidades del mundo.
-  double _height(Climate c, double x, double y, double z) {
+  /// Altura sobre el nivel del mar, en unidades del mundo. Sin [relief]
+  /// no suma lomas ni montículos (lo que usa el atlas para colocar).
+  double _height(Climate c, double x, double y, double z,
+      {bool relief = true}) {
     final r = config.radius;
     final wx = x * r, wy = y * r, wz = z * r;
     final top = config.maxElevation;
     var h = _broadHeight(c, wx, wy, wz);
     _lastBroad = h;
-    if (h <= 0) return math.max(h, -top);
+    var bumps = 0.0;
+    if (h <= 0) {
+      h = math.max(h, -top);
+    } else {
+      if (relief) {
+        // Relieve a escala del viajero, apagado en la costa (sin islotes).
+        // En terreno abrupto, más.
+        final coast = _smoothstep(0.0, 0.84, h);
+        final rugged = 1 - _smoothstep(0.1, 0.55, c.erosion);
+        // Antes ±1 u en lomas de 110 u: los prados se veían planos. Ahora
+        // ondulan en tres escalas (colinas suaves, lomas y montículos).
+        bumps = _rolling.getNoise3(wx, wy, wz) * coast * 9.0 +
+            _hills.getNoise3(wx, wy, wz) * coast * (3.2 + 4.0 * rugged) +
+            _knolls.getNoise3(wx, wy, wz) * 1.3 * coast;
+        h += bumps;
+      }
 
-    // Relieve a escala del viajero, apagado en la costa (sin islotes). En
-    // terreno abrupto, más.
-    final coast = _smoothstep(0.0, 0.84, h);
-    final rugged = 1 - _smoothstep(0.1, 0.55, c.erosion);
-    // Antes ±1 u en lomas de 110 u: los prados se veían planos. Ahora
-    // ondulan en tres escalas (colinas suaves, lomas y montículos).
-    h += _rolling.getNoise3(wx, wy, wz) * coast * 9.0;
-    h += _hills.getNoise3(wx, wy, wz) * coast * (3.2 + 4.0 * rugged);
-    h += _knolls.getNoise3(wx, wy, wz) * 1.3 * coast;
+      // Ríos por el fondo de los valles (ceros de la rareza), a nivel del
+      // mar. Solo donde "llueve" lo bastante; si no, queda un valle seco.
+      final flow = _smoothstep(-0.15, 0.15, _rivers.getNoise3(wx, wy, wz));
+      if (flow > 0) {
+        // Más anchos cuanto más cerca del mar.
+        final width =
+            0.024 + 0.024 * (1 - _smoothstep(0.0, 0.5, c.continentalness));
+        // Fondo a −2 (antes −0,84: el río era una lámina sobre arena) con
+        // orillas suaves: con orillas paradas, a través del agua clara se
+        // veía una pared de triángulos en sierra.
+        final bank = -2.0 + math.max(0.0, c.weirdness.abs() - width) * 22;
+        final riverBed = bank + (1 - flow) * 400;
+        if (riverBed < h) {
+          h = riverBed;
+          bumps = 0;
+        }
+      }
 
-    // Ríos por el fondo de los valles (ceros de la rareza), a nivel del
-    // mar. Solo donde "llueve" lo bastante; si no, queda un valle seco.
-    final flow = _smoothstep(-0.15, 0.15, _rivers.getNoise3(wx, wy, wz));
-    if (flow > 0) {
-      // Más anchos cuanto más cerca del mar.
-      final width =
-          0.024 + 0.024 * (1 - _smoothstep(0.0, 0.5, c.continentalness));
-      // Fondo a −2 (antes −0,84: el río era una lámina sobre arena) con
-      // orillas suaves: con orillas paradas, a través del agua clara se
-      // veía una pared de triángulos en sierra.
-      final bank = -2.0 + math.max(0.0, c.weirdness.abs() - width) * 22;
-      final riverBed = bank + (1 - flow) * 400;
-      if (riverBed < h) h = riverBed;
+      // Lagos en las llanuras: hunden algunos bajos bajo el nivel del mar,
+      // hasta −5 en el centro (antes −1,1: eran charcos con playas anchas y
+      // la orilla se veía en terrazas).
+      if (h > 0 && h < 8.4) {
+        // Solo en tierras llanas y gastadas.
+        final carve =
+            // Rango ancho: el fondo baja de a poco (sin pared bajo el agua).
+            _smoothstep(0.5, 0.82, _lakes.getNoise3(wx, wy, wz)) *
+            _smoothstep(0.0, 0.4, c.erosion);
+        final fade = 1 - h / 8.4;
+        h = _lerp(h, -4.0, carve * fade);
+      }
+      h = math.min(h, top);
     }
 
-    // Lagos en las llanuras: hunden algunos bajos bajo el nivel del mar,
-    // hasta −5 en el centro (antes −1,1: eran charcos con playas anchas y
-    // la orilla se veía en terrazas).
-    if (h > 0 && h < 8.4) {
-      // Solo en tierras llanas y gastadas.
-      final carve =
-          // Rango ancho: el fondo baja de a poco (sin pared bajo el agua).
-          _smoothstep(0.5, 0.82, _lakes.getNoise3(wx, wy, wz)) *
-          _smoothstep(0.0, 0.4, c.erosion);
-      final fade = 1 - h / 8.4;
-      h = _lerp(h, -4.0, carve * fade);
+    // Puntos de interés (§12): agujas, islas, cañones, lagos, volcanes.
+    // Van sobre el suelo ya tallado por ríos y lagos (el mismo con el que
+    // se colocaron). Donde hay agua de montaña o una cascada, sin relieve
+    // chico: el agua tiene que quedar encerrada como se diseñó.
+    final a = atlas;
+    if (a != null) {
+      final calm = a.calm(x, y, z);
+      if (calm > 0) h -= bumps * calm;
+      h = a.shape(x, y, z, h).clamp(-top, top);
     }
-    return math.min(h, top);
+    return h;
   }
 
   /// Distancia del centro a lo primero sólido en esa dirección: el suelo,
@@ -277,12 +349,13 @@ class TerrainSampler {
       final len = math.sqrt(px * px + py * py + pz * pz);
       final nx = px / len, ny = py / len, nz = pz / len;
       final r = config.radius;
-      return _broadHeight(
+      final b = _broadHeight(
         climate(nx, ny, nz, shapeOnly: true),
         nx * r,
         ny * r,
         nz * r,
       );
+      return atlas?.shape(nx, ny, nz, b) ?? b;
     }
 
     final h1 = at(x + t1x * d, y + t1y * d, z + t1z * d);
@@ -294,7 +367,9 @@ class TerrainSampler {
   TerrainSample sample(double x, double y, double z) {
     final c = climate(x, y, z);
     final h = _height(c, x, y, z);
-    final broad = _lastBroad;
+    // La forma grande con los puntos de interés: las paredes de una aguja
+    // o de un cañón son roca.
+    final broad = atlas?.shape(x, y, z, _lastBroad) ?? _lastBroad;
     final r = config.radius;
     final grain = _detail.getNoise3(x * r, y * r, z * r);
     final humidity = c.humidity.clamp(-1.0, 1.0);
@@ -310,9 +385,11 @@ class TerrainSampler {
 
     final Biome biome;
     LinearColor color;
+    final lake = h > 0 ? lakeLevel(x, y, z) : null;
+    final underLake = lake != null && h < lake;
     if (h < -7) {
       biome = Biome.deepSea;
-    } else if (h < 0) {
+    } else if (h < 0 || underLake) {
       biome = Biome.shallowSea;
     } else if (h < beachTop) {
       biome = Biome.beach;
@@ -320,13 +397,24 @@ class TerrainSampler {
       biome = land.biome;
     }
 
-    if (h < 0) {
+    if (underLake) {
+      color = BiomePalette.shallowSea.lerp(
+        BiomePalette.deepSea,
+        _smoothstep(0, 11, lake - h),
+      );
+    } else if (h < 0) {
       color = BiomePalette.shallowSea.lerp(
         BiomePalette.deepSea,
         _smoothstep(0, 11, -h),
       );
     } else {
-      color = land.color;
+      final m = _mix;
+      color = LinearColor(
+        land.color.r * m.landR,
+        land.color.g * m.landG,
+        land.color.b * m.landB,
+      );
+      final rockR = m.rockR, rockG = m.rockG, rockB = m.rockB;
       // Acantilados: costa alta y poco erosionada.
       final cliff =
           _smoothstep(-0.25, -0.55, c.erosion) *
@@ -338,7 +426,11 @@ class TerrainSampler {
       final slope = broad > 3 ? _slope(x, y, z, broad) : 0.0;
       if (broad > 3) {
         final steep = _smoothstep(0.55, 1.0, slope);
-        color = color.lerp(_strataRock(h, grain), steep);
+        final rock = strataRock(h, grain);
+        color = color.lerp(
+          LinearColor(rock.r * rockR, rock.g * rockG, rock.b * rockB),
+          steep,
+        );
       }
       // Nieve en las cimas: más baja donde hace frío. Se queda en lo poco
       // empinado (hasta ~40°); en las paredes queda la roca.
@@ -368,7 +460,7 @@ class TerrainSampler {
 
   /// Roca con vetas: capas de ~7 u más claras y más oscuras (un poco más
   /// cálidas o frías), torcidas por el grano para que no sean rayas.
-  static LinearColor _strataRock(double h, double grain) {
+  static LinearColor strataRock(double h, double grain) {
     const rock = BiomePalette.rock;
     // Vetas anchas: las finas, en los parches lejanos (vértices cada
     // 10–30 u), se mezclaban en manchas sin forma ("textura sin cargar").
