@@ -4,9 +4,9 @@ import 'package:alas_del_reino/features/planet/domain/biome.dart';
 import 'package:alas_del_reino/features/planet/domain/planet_config.dart';
 import 'package:alas_del_reino/features/planet/domain/terrain_lod.dart';
 import 'package:alas_del_reino/features/planet/domain/terrain_sampler.dart';
-import 'package:alas_del_reino/features/scenery/data/rock_instances.dart';
 import 'package:alas_del_reino/features/scenery/data/rock_variants.dart';
-import 'package:alas_del_reino/features/scenery/data/scenery_builder.dart';
+import 'package:alas_del_reino/features/scenery/data/scenery_placement.dart';
+import 'package:alas_del_reino/features/scenery/data/scenery_records.dart';
 import 'package:alas_del_reino/features/scenery/domain/scenery_fade.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vector_math/vector_math.dart';
@@ -158,23 +158,23 @@ void main() {
 
     test('las colinas tienen piedras; cerca y lejos, las mismas', () {
       final k = find((b) => b == Biome.hills);
-      final near = buildScenery(sampler, k);
-      final far = buildScenery(sampler, k, far: true);
+      final near = placeScenery(sampler, k, near: true);
+      final far = placeScenery(sampler, k, near: false);
       expect(near.rockCount, greaterThan(5));
       expect(far.rocks, near.rocks);
-      expect(buildScenery(sampler, k).rocks, near.rocks);
+      expect(placeScenery(sampler, k, near: true).rocks, near.rocks);
     });
 
     test('cada piedra: matriz sin espejar, sobre la tierra, datos válidos',
         () {
       final k = find((b) => b == Biome.hills);
-      final r = buildScenery(sampler, k).rocks;
-      for (var off = 0; off < r.length; off += rockStride) {
+      final r = placeScenery(sampler, k, near: false).rocks;
+      for (var off = 0; off < r.length; off += recordStride) {
         final m = Matrix4.fromList(r.sublist(off, off + 16));
         expect(m.determinant(), greaterThan(0));
         final origin = Vector3(r[off + 12], r[off + 13], r[off + 14]);
         expect(origin.length, greaterThan(config.radius));
-        final v = rockVariantOf(r, off);
+        final v = prototypeOf(r, off);
         expect(v, inInclusiveRange(0, rockVariantCount - 1));
         // Fundido de salida en orden; musgo entre 0 y 1.
         expect(r[off + 18], greaterThan(r[off + 17]));
@@ -192,7 +192,7 @@ void main() {
 
     test('nada bajo el agua', () {
       final k = find((b) => b == Biome.deepSea);
-      expect(buildScenery(sampler, k).rockCount, 0);
+      expect(placeScenery(sampler, k, near: true).rockCount, 0);
     });
   });
 }

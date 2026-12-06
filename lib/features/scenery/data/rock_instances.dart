@@ -1,5 +1,4 @@
 import 'dart:math' as math;
-import 'dart:typed_data';
 
 import 'package:vector_math/vector_math.dart';
 
@@ -7,21 +6,8 @@ import '../../planet/domain/biome.dart';
 import '../domain/scenery_fade.dart';
 import 'rock_variants.dart';
 
-/// Registro de una piedra instanciada (`scenery_v2.md` §5), de a
-/// [rockStride] números en un `Float32List`:
-///
-/// - 0..15: la matriz (columnas): ejes de la piedra × ancho y su base;
-/// - 16..19 `fade`: nacimiento (lo pone quien la muestra), inicio y fin
-///   de su fundido de salida, nivel (0 o 1, lo pone quien la muestra);
-/// - 20..23 `look`: tono de la piedra (rgb) y cuánto musgo (a);
-/// - 24..26: color del musgo; 27: índice de la variante.
-const rockStride = 28;
-
-/// Primer número de los atributos de instancia (`scenery.fmat`).
-const rockAttributesOffset = 16;
-
-/// Cuántos números de atributos (fade, look, moss).
-const rockAttributesLength = 12;
+// Las piedras usan el registro común de `scenery_records.dart`: el
+// prototipo (28) es la variante, el alto (29) su cima sobre el suelo.
 
 /// Arma el registro de una piedra de [width] de ancho en [ground] (sobre
 /// el suelo, con "arriba" [up]) y lo agrega a [out]. Todo lo demás sale
@@ -35,7 +21,9 @@ const rockAttributesLength = 12;
   required double width,
   required Biome biome,
   required int seed,
+  required int worldSeed,
 }) {
+  final seed0 = worldSeed;
   final rng = math.Random(seed);
   final big = width >= SceneryFade.bigRockWidth;
   final variant = _pickVariant(rng, biome, big: big);
@@ -70,7 +58,14 @@ const rockAttributesLength = 12;
     ])
     // Gris azulado (0,25; 0,28; 0,32), como las losas de `scenery.md` §8.
     ..addAll([0.25 * tone, 0.28 * tone, 0.32 * tone, mossAmount])
-    ..addAll([moss.color.x, moss.color.y, moss.color.z, variant.toDouble()]);
+    // Las piedras no se mecen con el viento (w = 0).
+    ..addAll([moss.color.x, moss.color.y, moss.color.z, 0])
+    ..addAll([
+      variant.toDouble(),
+      rockVariantHeight(seed0, variant) * width,
+      0,
+      0,
+    ]);
   return (up: rockUp, variant: variant);
 }
 
@@ -113,7 +108,3 @@ final Map<Biome, _Moss> _moss = {
   Biome.cliffs: (color: Vector3(0.45, 0.42, 0.28), amount: 0.2),
   Biome.tundra: (color: Vector3(0.4, 0.42, 0.3), amount: 0.12),
 };
-
-/// Índice de variante de la piedra que empieza en [offset] de [records].
-int rockVariantOf(Float32List records, int offset) =>
-    records[offset + 27].round();

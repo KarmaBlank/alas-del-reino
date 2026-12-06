@@ -3,6 +3,8 @@ import 'dart:typed_data';
 
 import 'package:vector_math/vector_math.dart';
 
+import 'mesh_arrays.dart';
+
 /// Piedras de la escenografía v2 (`scenery_v2.md` §2–§4): unas pocas
 /// **variantes** hechas una vez desde una semilla; cada piedra del mundo
 /// es una instancia de una de ellas (giro, inclinación, escala, tono).
@@ -23,14 +25,8 @@ const boulderVariants = [4, 5];
 /// Losas en estratos (anchas y bajas).
 const slabVariants = [6, 7];
 
-/// Una malla en arreglos planos (posición, normal, color rgba, índices).
-class RockMesh {
-  RockMesh(this.positions, this.normals, this.colors, this.indices);
-  final Float32List positions, normals, colors;
-  final Uint32List indices;
-  int get vertexCount => positions.length ~/ 3;
-  int get triangleCount => indices.length ~/ 3;
-}
+/// Malla de una piedra (la misma forma que árboles y arbustos).
+typedef RockMesh = MeshArrays;
 
 /// Una variante: [lod0] (de cerca) y [lod1] (simple, de lejos), con la
 /// misma forma; [height] es su alto sobre el suelo (para la colisión).

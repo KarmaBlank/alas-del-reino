@@ -1,4 +1,4 @@
-// Piedras (y luego árboles) instanciadas de la escenografía v2
+// Piedras, árboles y arbustos instanciados de la escenografía v2
 // (`docs/specs/scenery_v2.md`).
 //
 // Es la luz de `terrain.fmat` (cel shading, acuarela, sombras de nubes,
@@ -7,13 +7,15 @@
 //   y entrada de los parches nuevos, con el dithering de `lod_fade.glsl`
 //   del motor. La cuenta es la de `scenery_fade.dart` (la prueban sus
 //   tests); si cambia una, cambia la otra;
-// - el tono de cada piedra y su **musgo** arriba, según la normal.
+// - el tono de cada piedra y su **musgo** arriba, según la normal;
+// - las **hojas** (marca 0,9) con manchas de follaje, y el **viento**:
+//   la planta se mece más cuanto más alto está el vértice.
 //
-// Atributos de instancia (los arma `rock_instances.dart`):
+// Atributos de instancia (`scenery_records.dart`):
 // - fade: x nacimiento (reloj `clock`), y–z inicio y fin del fundido de
 //   salida, w nivel (0 cerca, 1 simple);
 // - look: rgb tono, a cuánto musgo;
-// - moss: rgb color del musgo (w: variante, no se usa aquí).
+// - moss: rgb color del musgo, w cuánto lo mece el viento (0 piedras).
 material {
   name: "Scenery",
   shading_model: lit,
@@ -112,6 +114,16 @@ vertex {
     // no pinta triángulos sin área, ni en las sombras).
     if (abs(c) < 0.002) {
       vertex.world_position = origin;
+    } else if (instance_moss.w > 0.0) {
+      // Viento: vaivén lento con una fase por planta; lo de arriba se
+      // mueve, el pie no (cuadrático en la altura dentro de la planta).
+      float h = max(vertex.position.y, 0.0) * 0.1;
+      float phase = fract(sin(dot(origin, vec3(0.013, 0.017, 0.011))) * 43758.5);
+      float t = material_params.time * 1.1 + phase * 6.2831;
+      float bend = instance_moss.w * h * h * 0.06;
+      vec3 side = vec3(sin(t) + 0.35 * sin(t * 2.3 + 1.0), 0.0,
+                       0.6 * cos(t * 0.8 + phase * 3.0));
+      vertex.world_position += (vertex.model_transform * vec4(side * bend, 0.0)).xyz;
     }
     relative_position = vertex.world_position - material_params.camera;
     pattern_position = vertex.world_position - material_params.pattern_origin;
@@ -189,27 +201,16 @@ fragment {
     return mix(mix(x00, x10, f.y), mix(x01, x11, f.y), f.z);
   }
 
-  // El suelo donde hay pasto se pinta como pasto corto y tupido: más
-  // oscuro (lo hondo del manto, donde no entra tanta luz) y moteado de
-  // luz y sombra. Entre las matas ya no se ve un suelo liso.
-  vec3 Carpet(vec3 albedo, float dist) {
-    // Pasto = el verde manda sobre el rojo y el azul.
-    float grassy = smoothstep(0.03, 0.12, albedo.g - max(albedo.r, albedo.b));
-    if (grassy <= 0.0) return albedo;
-    vec3 q = pattern_position;
-    // Dos escalas: matitas (~0,14 u) y briznas (~0,05 u). Lejos se apagan
-    // (más finas que un píxel titilan).
-    float fine = 1.0 - smoothstep(6.0, 18.0, dist);
-    float coarse = 1.0 - smoothstep(20.0, 60.0, dist);
-    float n = 0.5;
-    n += (CarpetNoise(q * 7.0, 448.0) - 0.5) * 0.9 * coarse;
-    n += (CarpetNoise(q * 19.0, 1216.0) - 0.5) * 0.7 * fine;
-    vec3 carpet = albedo * mix(0.62, 1.08, clamp(n, 0.0, 1.0));
-    // Colores planos (cel shading): el moteado se apaga hacia el tono medio.
-    carpet = mix(carpet, albedo * 0.86, material_params.cel_flat);
-    // Lo lejano: el tono medio del manto (sin el moteado).
-    carpet = mix(carpet, albedo * 0.86, 1.0 - coarse);
-    return mix(albedo, carpet, grassy);
+  // Follaje: manchas de hojas en grupos (dos escalas) y algo de luz
+  // entre ellas; lejos, el tono medio.
+  vec3 Leaf(vec3 albedo, vec3 q, float dist) {
+    float near = 1.0 - smoothstep(25.0, 90.0, dist);
+    float clump = CarpetNoise(q * 1.4, 4096.0);
+    float fine = CarpetNoise(q * 4.6 + vec3(2.7), 4096.0);
+    vec3 c = albedo * (0.8 + 0.4 * clump + (fine - 0.5) * 0.3 * near);
+    // Las manchas claras, algo más amarillas (sol en las hojas de arriba).
+    c = mix(c, c * vec3(1.08, 1.05, 0.85), smoothstep(0.6, 0.9, clump) * 0.5);
+    return mix(c, albedo * 0.95, material_params.cel_flat * 0.5);
   }
 
   // --- Piedra y corteza pintadas (escenografía; `scenery.md` §3) -------
@@ -295,8 +296,11 @@ fragment {
     vc.rgb *= rock_look.rgb;
     vec3 up_here = normalize(GetWorldPosition());
     vec3 albedo;
-    if (vc.a > 0.8) {
-      albedo = Carpet(vc.rgb, length(v));
+    if (vc.a > 0.97) {
+      // Color liso (bayas).
+      albedo = vc.rgb;
+    } else if (vc.a > 0.8) {
+      albedo = Leaf(vc.rgb, pattern_position, length(v));
     } else if (vc.a > 0.45) {
       vec3 q = pattern_position;
       float near = 1.0 - smoothstep(25.0, 70.0, length(v));

@@ -1,0 +1,251 @@
+import 'dart:math' as math;
+
+import 'package:alas_del_reino/features/planet/domain/biome.dart';
+import 'package:alas_del_reino/features/planet/domain/planet_config.dart';
+import 'package:alas_del_reino/features/planet/domain/terrain_lod.dart';
+import 'package:alas_del_reino/features/planet/domain/terrain_sampler.dart';
+import 'package:alas_del_reino/features/scenery/data/impostor_baker.dart';
+import 'package:alas_del_reino/features/scenery/data/mesh_arrays.dart';
+import 'package:alas_del_reino/features/scenery/data/plant_generator.dart';
+import 'package:alas_del_reino/features/scenery/data/scenery_objects.dart';
+import 'package:alas_del_reino/features/scenery/data/scenery_placement.dart';
+import 'package:alas_del_reino/features/scenery/data/scenery_records.dart';
+import 'package:alas_del_reino/features/scenery/domain/scenery_obstacles.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:vector_math/vector_math.dart';
+
+/// Árboles, arbustos, impostores y reparto de la escenografía v2
+/// (`docs/specs/scenery_v2.md`).
+void main() {
+  const config = PlanetConfig(seed: 42);
+
+  group('plantas', () {
+    final plants = {
+      for (final k in PlantKind.values) k: buildPlant(k, config.seed, 0),
+    };
+
+    test('la misma semilla da la misma planta', () {
+      final again = buildPlant(PlantKind.oak, config.seed, 0);
+      expect(again.lod0.positions, plants[PlantKind.oak]!.lod0.positions);
+      expect(again.lod1.indices, plants[PlantKind.oak]!.lod1.indices);
+      expect(buildPlant(PlantKind.oak, config.seed, 1).lod0.positions,
+          isNot(plants[PlantKind.oak]!.lod0.positions));
+    });
+
+    test('presupuesto de triángulos (§3)', () {
+      for (final MapEntry(key: k, value: p) in plants.entries) {
+        if (k.isTree) {
+          expect(p.lod0.triangleCount, lessThanOrEqualTo(2500), reason: k.name);
+          expect(p.lod1.triangleCount, lessThanOrEqualTo(250), reason: k.name);
+        } else {
+          // Las bayas suman unos 70.
+          expect(p.lod0.triangleCount, lessThanOrEqualTo(400), reason: k.name);
+          expect(p.lod1.triangleCount, lessThanOrEqualTo(70), reason: k.name);
+        }
+        expect(p.lod0.triangleCount, greaterThan(p.lod1.triangleCount));
+      }
+    });
+
+    test('las hojas miran hacia afuera de la copa', () {
+      for (final MapEntry(key: k, value: p) in plants.entries) {
+        final m = p.lod0;
+        var leaves = 0, out = 0;
+        for (var i = 0; i < m.vertexCount; i++) {
+          if ((m.colors[i * 4 + 3] - SurfaceMark.leaves).abs() > 0.01) continue;
+          leaves++;
+          final away = m.position(i) - p.crownCenter;
+          if (m.normal(i).dot(away) > 0) out++;
+        }
+        // La mata seca es solo ramitas.
+        if (k == PlantKind.dryBush) continue;
+        expect(leaves, greaterThan(0), reason: k.name);
+        expect(out / leaves, greaterThan(0.75), reason: k.name);
+      }
+    });
+
+    test('los árboles tienen tronco y ramas; las bayas, en su mata', () {
+      for (final MapEntry(key: k, value: p) in plants.entries) {
+        var bark = 0;
+        for (var i = 0; i < p.lod0.vertexCount; i++) {
+          if ((p.lod0.colors[i * 4 + 3] - SurfaceMark.bark).abs() < 0.01) bark++;
+        }
+        if (k.isTree) expect(bark, greaterThan(50), reason: k.name);
+        expect(p.berries, k == PlantKind.berryBush, reason: k.name);
+      }
+    });
+
+    test('las medidas baratas coinciden con la malla', () {
+      for (final k in PlantKind.values) {
+        final m = measurePlant(k, config.seed, 0);
+        final p = plants[k]!;
+        expect(m.height, closeTo(p.height, 1e-6), reason: k.name);
+        // La copa real, cerca del alto de la especie (las manchas de
+        // hojas sobresalen algo).
+        var top = 0.0;
+        for (var i = 0; i < p.lod0.vertexCount; i++) {
+          top = math.max(top, p.lod0.position(i).y);
+        }
+        expect(top, closeTo(p.height, p.height * 0.2), reason: k.name);
+        expect(m.trunkRadius, closeTo(p.trunkRadius, 1e-6), reason: k.name);
+      }
+    });
+
+    test('alturas: dosel de 9–14 u (§3), matas bajas', () {
+      for (final MapEntry(key: k, value: p) in plants.entries) {
+        if (k == PlantKind.tallForest) {
+          expect(p.height, inInclusiveRange(9, 14));
+        }
+        if (!k.isTree) expect(p.height, lessThan(2.5), reason: k.name);
+      }
+    });
+  });
+
+  group('impostores', () {
+    test('cada vista se reconoce desde su dirección', () {
+      for (var f = 0; f < impostorFrames; f++) {
+        expect(impostorFrameFor(impostorViewDir(f)), f);
+      }
+      // Casi desde arriba: la vista de arriba.
+      expect(impostorFrameFor(Vector3(0.1, 1, 0)), impostorFrames - 1);
+    });
+
+    test('los ejes de cada vista: de mano derecha y mirando a la cámara', () {
+      for (var f = 0; f < impostorFrames; f++) {
+        final d = impostorViewDir(f);
+        final (right, up) = impostorAxes(d);
+        expect(right.dot(up).abs(), lessThan(1e-6));
+        expect(right.cross(up).dot(d), closeTo(1, 1e-6));
+      }
+    });
+
+    test('todas las vistas pintan la planta, con normales hacia la vista', () {
+      final oak = buildPlant(PlantKind.oak, config.seed, 0);
+      final atlas = bakeImpostors([oak], frame: 24);
+      expect(atlas.tiles, hasLength(1));
+      for (var f = 0; f < impostorFrames; f++) {
+        final d = impostorViewDir(f);
+        final fx = (f % impostorFramesPerSide) * atlas.frame;
+        final fy = (f ~/ impostorFramesPerSide) * atlas.frame;
+        var covered = 0;
+        var facing = 0.0;
+        for (var y = 0; y < atlas.frame; y++) {
+          for (var x = 0; x < atlas.frame; x++) {
+            final q = ((fy + y) * atlas.width + fx + x) * 4;
+            if (atlas.color[q + 3] < 128) continue;
+            covered++;
+            final n = Vector3(atlas.normal[q] / 255 * 2 - 1,
+                atlas.normal[q + 1] / 255 * 2 - 1,
+                atlas.normal[q + 2] / 255 * 2 - 1);
+            facing += n.dot(d);
+          }
+        }
+        final area = atlas.frame * atlas.frame;
+        expect(covered, greaterThan(area * 0.15), reason: 'vista $f');
+        expect(facing / covered, greaterThan(0.3), reason: 'vista $f');
+      }
+    });
+  });
+
+  group('reparto', () {
+    final sampler = TerrainSampler(config);
+    final level = sceneryPatchLevel(config);
+    final measures = measureAllPlants(config.seed);
+
+    List<PatchKey> find(bool Function(Biome) wanted, int count) {
+      final rng = math.Random(7);
+      final n = 1 << level;
+      final out = <PatchKey>[];
+      for (var i = 0; i < 20000 && out.length < count; i++) {
+        final k =
+            PatchKey(rng.nextInt(6), level, rng.nextInt(n), rng.nextInt(n));
+        final d = k.centerDirection;
+        if (wanted(sampler.sample(d.x, d.y, d.z).biome)) out.add(k);
+      }
+      return out;
+    }
+
+    double area(PatchKey k) {
+      final a = k.direction(k.u0, k.v0).normalized();
+      final b = k.direction(k.u0 + k.size, k.v0).normalized();
+      final c = k.direction(k.u0, k.v0 + k.size).normalized();
+      return (b - a).length * (c - a).length * config.radius * config.radius;
+    }
+
+    test('el mismo parche da siempre lo mismo', () {
+      final k = find((b) => b == Biome.forest, 1).single;
+      final a = placeScenery(sampler, k, near: true, measures: measures);
+      final b = placeScenery(sampler, k, near: true, measures: measures);
+      expect(b.plants, a.plants);
+      expect(b.plantIds, a.plantIds);
+      expect(b.understory, a.understory);
+      expect(b.obstacles, a.obstacles);
+      // Lejos: el mismo dosel, sin sotobosque ni formas sólidas.
+      final far = placeScenery(sampler, k, near: false, measures: measures);
+      expect(far.plants, a.plants);
+      expect(far.rocks, a.rocks);
+      expect(far.understoryCount, 0);
+      expect(far.obstacles, isEmpty);
+    });
+
+    test('hay bosque cerrado (≥ 0,03 árboles por u²) y sotobosque', () {
+      var best = 0.0;
+      var under = 0;
+      for (final k in find((b) => b == Biome.forest, 12)) {
+        final p = placeScenery(sampler, k, near: true, measures: measures);
+        best = math.max(best, p.plantCount / area(k));
+        under += p.understoryCount;
+      }
+      expect(best, greaterThanOrEqualTo(0.03));
+      expect(under, greaterThan(0));
+    });
+
+    test('ids únicos y de su parche; registros válidos', () {
+      for (final k in find((b) => b == Biome.forest || b == Biome.hills, 4)) {
+        final p = placeScenery(sampler, k, near: true, measures: measures);
+        final ids = [...p.plantIds, ...p.understoryIds, ...p.rockIds];
+        expect(ids.toSet(), hasLength(ids.length));
+        for (final id in ids) {
+          expect(sceneryPatchOf(id, level), k);
+        }
+        for (var o = 0; o < p.plants.length; o += recordStride) {
+          final m = Matrix4.fromList(p.plants.sublist(o, o + 16));
+          expect(m.determinant(), greaterThan(0));
+          expect(baseOf(p.plants, o).length, greaterThan(config.radius));
+          final proto = prototypeOf(p.plants, o);
+          expect(PlantKind.values[proto ~/ plantVariantsPerKind].isTree, isTrue);
+          expect(p.plants[o + 18], treeOutEnd);
+        }
+        for (var o = 0; o < p.understory.length; o += recordStride) {
+          final proto = prototypeOf(p.understory, o);
+          expect(PlantKind.values[proto ~/ plantVariantsPerKind].isTree, isFalse);
+        }
+        expect(p.obstacleIds.length * Obstacle.stride, p.obstacles.length);
+      }
+    });
+
+    test('nada bajo el agua', () {
+      for (final k in find((b) => b == Biome.deepSea, 3)) {
+        final p = placeScenery(sampler, k, near: true, measures: measures);
+        expect(p.plantCount + p.rockCount + p.understoryCount, 0);
+      }
+    });
+
+    test('sceneryObjects: lo mismo que el reparto, legible', () {
+      final k = find((b) => b == Biome.forest, 1).single;
+      final p = placeScenery(sampler, k, near: true, measures: measures);
+      final objects = sceneryObjects(sampler, k, measures: measures);
+      expect(objects, hasLength(p.plantCount + p.understoryCount + p.rockCount));
+      final trees = objects.where((o) => o.kind == SceneryObjectKind.tree);
+      expect(trees.map((o) => o.id), p.plantIds);
+      for (final t in trees) {
+        expect(t.species!.isTree, isTrue);
+        expect(t.height, greaterThan(2));
+        expect(t.trunkRadius, greaterThan(0));
+        expect(t.up.dot(t.base.normalized()), greaterThan(0.95));
+      }
+      for (final o in objects.where((o) => o.kind == SceneryObjectKind.rock)) {
+        expect(o.species, isNull);
+      }
+    });
+  });
+}

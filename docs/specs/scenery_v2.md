@@ -1,7 +1,8 @@
 # Spec: Escenografía v2 — bosques frondosos con impostores
 
-Estado: **Aprobado** (2026-12-05, con las recomendaciones de §9; paso 1
-de §8 implementado, ver §10). Fase 2 de `loop_criaturas.md` §19
+Estado: **Aprobado** (2026-12-05, con las recomendaciones de §9). Pasos
+1–7 de §8 implementados juntos (el dueño pidió la fase completa para
+probarla de una vez): ver §10 y §11. Falta la alfombra (paso 8). Fase 2 de `loop_criaturas.md` §19
 (detalla §16). Al aprobarse reemplaza §2–§5 y §8 de `scenery.md`; la
 colisión (§6) se conserva.
 
@@ -150,3 +151,72 @@ no rehechas siguen con el arte de hoy.
     se conecta con los árboles;
   - el dithering es el patrón del motor, sin ruido por instancia.
 
+## 11. Pasos 2–7 implementados (2026-12-05): árboles, arbustos e impostores
+
+El dueño pidió la fase entera sin parar, para probarla y pedir cambios
+después; por eso no hubo vitrina por especie (§9.4 queda para los
+ajustes).
+
+- **Plantas** (`data/plant_generator.dart`): 9 especies (árbol alto,
+  roble, pino, abedul, sauce; mata redonda, de bayas, helecho y mata
+  seca), **4 variantes** cada una (no 6: mitad de memoria y de dibujos).
+  Ramas por colonización de espacio con la regla de Leonardo (exponente
+  2,5); copa = unión suave de elipsoides en las puntas (`smin` con k
+  proporcional al tamaño de la mancha) más ruido, pasada a malla con
+  **surface nets** (no marching cubes: con el mismo tope salían 3 ×
+  triángulos), con una rejilla que se agranda hasta entrar en el
+  presupuesto. Sauce con cortinas; pino con pisos. Medidos (semilla 42):
+  árboles 1 700–2 320 tri en LOD0 y 210–250 en LOD1; matas 216–368 / 32–64
+  (las bayas son octaedros aparte). El alto de cada planta es el de su
+  especie (`measurePlant`, sin armar la malla; la copa real queda a
+  ≤ 20 %). Marcas de superficie en el alfa del color de vértice: 1 color
+  liso (bayas), 0,9 hojas, 0,6 piedra, 0,3 corteza (`mesh_arrays.dart`).
+- **Reparto** (`data/scenery_placement.dart`): dosel en rejilla de 16²
+  por parche (~4,8 u) y sotobosque de 32² (~2,4 u; solo en parches
+  cercanos). Las piedras comparten las celdas del dosel (con su propia
+  tirada × 2,25 para quedar como antes). Densidad por ruido de ~300 u
+  (+ uno de 90 u): claro, abierto y cerrado; en prados y colinas,
+  arboledas. Sauces junto al agua (< 4 u de alto). Semillas por
+  aritmética fija (no `Object.hash`). Registro común de 32 números por
+  objeto (`scenery_records.dart`) e id estable = (parche, capa, celda).
+  Formas sólidas: cápsula del tronco + elipsoide de la copa, cada una
+  con el id de su objeto.
+- **Fundidos** (`scenery.fmat`): bandas LOD0→LOD1 de 24–30 u (piedras),
+  37–45 u (árboles) y 20–25 u (matas); árbol LOD1 → impostor a 140–160 u;
+  matas fuera a 95–110 u; impostores fuera a 820–900 u. Mismo dithering
+  complementario en todos los cambios. Hojas con manchas de follaje
+  (dos escalas de ruido) y viento en el vertex shader: vaivén con fase
+  por planta, cuadrático en la altura (helechos 0,6, matas 0,35).
+- **Impostores** (`data/impostor_baker.dart`, `impostor.fmat`,
+  `presentation/impostor_layer.dart`): 25 vistas por variante (8
+  alrededor × 3 alturas de 0°, 30° y 60° + 1 desde arriba) en un cuadro
+  de 5 × 5, en vez del mapa octaédrico N × N (más simple de elegir y
+  sin vistas desde abajo). Rasterizador propio con z-buffer y 2 × 2
+  muestras; vistas de 64 px; los 20 árboles en un atlas de 1 280 × 1 600
+  (color = √albedo y cobertura; normal en la planta y marca), ~16 MB con
+  mipmaps (4 niveles, para que las vistas no se mezclen). La vista más
+  cercana, sin mezclar 3 (como Media). Bloques de 4 × 4 parches, sin
+  recorte por instancia y sin sombras.
+- **Dibujo** (`presentation/instance_layer.dart`,
+  `scenery_renderer.dart`): un `InstancedMesh` por prototipo y nivel
+  (piedras 8 × 2, árboles 20 × 2, matas 16 × 2) con recorte por
+  instancia. Cada parche carga según su distancia: detalle (< 120 u,
+  sale a 150), medio (< 240 u, sale a 270) o lejos (solo lo que se ve
+  más allá de 240 u: los peñones). Parches de escenografía hasta 960 u.
+  Las matas no dan sombra.
+- **Tala** (fase 3): `domain/scenery_presence.dart` (`SceneryPresence`:
+  `revision` y `scaleOf(id)`: 1 entero, 0 talado, entre medio rebrotando)
+  se conecta con `SceneryRenderer.presence`; al cambiar la revisión se
+  rearman los parches a < 300 u (instancias, impostores y formas
+  sólidas). `data/scenery_objects.dart`: `sceneryObjects(sampler, key)`
+  da los objetos de un parche (id, tipo, especie, pie, arriba, alto,
+  radio del tronco, escala, bayas), función pura.
+- **Pendiente** (se anota para no olvidarlo):
+  - **alfombra** lejana (paso 8): pasados los 900 u no hay copas;
+  - **caché en disco** del atlas (§9.3): hoy se arma al cargar (unos
+    segundos, en un isolate);
+  - **calidades**: todas usan las distancias de Media;
+  - escenario «bosque frondoso» de `--medir` y la medición de la 1060:
+    los hace la sesión principal (comparte `build/`);
+  - `foliage.fmat` ya no lo usa nadie (se puede borrar);
+  - el `scenery.md` viejo sigue describiendo las tarjetas de hojas.
