@@ -274,4 +274,103 @@ void main() {
       last = h;
     }
   });
+
+  test('nada queda liso como mesa: relieve mínimo en ventanas de 100 u', () {
+    final sampler = TerrainSampler(config.withAtlas(atlas));
+    final r = config.radius;
+    double hAt(Vector3 d) => sampler.elevation(d.x, d.y, d.z) * 200;
+    bool wet(Vector3 d) {
+      final h = hAt(d);
+      final lake = sampler.lakeLevel(d.x, d.y, d.z);
+      return h <= 0.5 || (lake != null && h < lake + 0.5);
+    }
+
+    // Desviación de la altura en una ventana de 100 u (5 × 5 muestras cada
+    // 25 u), quitando la pendiente media: lo que queda es el relieve.
+    double? roughness(Vector3 d) {
+      final helper = d.y.abs() < 0.9 ? Vector3(0, 1, 0) : Vector3(1, 0, 0);
+      final e1 = d.cross(helper)..normalize();
+      final e2 = d.cross(e1)..normalize();
+      final hs = <double>[];
+      for (var a = -2; a <= 2; a++) {
+        for (var b = -2; b <= 2; b++) {
+          final p = (d + (e1 * (a * 25.0) + e2 * (b * 25.0)) / r)..normalize();
+          if (wet(p)) return null;
+          hs.add(hAt(p));
+        }
+      }
+      final mean = hs.reduce((a, b) => a + b) / 25;
+      var ga = 0.0, gb = 0.0, i = 0;
+      for (var a = -2; a <= 2; a++) {
+        for (var b = -2; b <= 2; b++) {
+          ga += a * hs[i];
+          gb += b * hs[i];
+          i++;
+        }
+      }
+      ga /= 50;
+      gb /= 50;
+      var res = 0.0;
+      i = 0;
+      for (var a = -2; a <= 2; a++) {
+        for (var b = -2; b <= 2; b++) {
+          final e = hs[i] - mean - ga * a - gb * b;
+          res += e * e;
+          i++;
+        }
+      }
+      return math.sqrt(res / 25);
+    }
+
+    // Puntos comunes y encima de cada tipo de punto de interés.
+    final points = <(String, Vector3)>[];
+    final rng = math.Random(11);
+    while (points.length < 2000) {
+      final d = Vector3(rng.nextDouble() * 2 - 1, rng.nextDouble() * 2 - 1,
+          rng.nextDouble() * 2 - 1);
+      if (d.length2 < 0.01 || d.length2 > 1) continue;
+      points.add(('común', d..normalize()));
+    }
+    Vector3 off(Landmark l, double dist) {
+      final n = l.direction;
+      final helper = n.y.abs() < 0.9 ? Vector3(0, 1, 0) : Vector3(1, 0, 0);
+      final e1 = n.cross(helper)..normalize();
+      return (n + e1 * (dist / r))..normalize();
+    }
+
+    for (final l in atlas.landmarks.take(800)) {
+      switch (l.kind) {
+        case LandmarkKind.flagshipIsland:
+          points.add(('cima de isla', l.direction));
+        case LandmarkKind.volcano:
+          points.add(('ladera de volcán', off(l, l.radius * 0.5)));
+        case LandmarkKind.canyon:
+          final a = l.anchors.first;
+          points.add(('fondo de cañón', a.direction));
+        case LandmarkKind.mountainLake when l.c > 0:
+          points.add((
+            'orilla de lago',
+            off(l, l.radius * 1.05 + WorldAtlas.lakeBlend(l) * 0.7),
+          ));
+        case LandmarkKind.spire:
+          points.add(('aguja', off(l, l.radius * 0.5)));
+        default:
+          break;
+      }
+    }
+    final worst = <String, double>{};
+    for (final (kind, d) in points) {
+      if (wet(d)) continue;
+      final v = roughness(d);
+      if (v == null) continue;
+      worst[kind] = math.min(worst[kind] ?? double.infinity, v);
+    }
+    // ignore: avoid_print
+    print('relieve mínimo (u): ${{
+      for (final e in worst.entries) e.key: e.value.toStringAsFixed(2),
+    }}');
+    for (final e in worst.entries) {
+      expect(e.value, greaterThan(0.25), reason: e.key);
+    }
+  });
 }

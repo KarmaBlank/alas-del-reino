@@ -263,8 +263,11 @@ class WorldAtlas {
       switch (l.kind) {
         case LandmarkKind.mountainLake:
           final dist = _dist(x, y, z, l.x, l.y, l.z);
-          if (dist >= l.radius * 1.7) continue;
-          calm = math.max(calm, _smooth(l.radius * 1.7, l.radius * 1.25, dist));
+          final edge = l.radius * 1.05;
+          final fade = edge + lakeBlend(l) * 0.6;
+          if (dist >= fade) continue;
+          // Sin relieve en el agua y su orilla; vuelve de a poco afuera.
+          calm = math.max(calm, _smooth(fade, edge, dist));
         case LandmarkKind.volcano:
           final dist = _dist(x, y, z, l.x, l.y, l.z);
           if (dist < l.c * 1.2) {
@@ -278,7 +281,7 @@ class WorldAtlas {
         case LandmarkKind.canyon:
           if (_dist(x, y, z, l.x, l.y, l.z) > l.radius) continue;
           final (side, _, _) = _toPath(l, x, y, z);
-          calm = math.max(calm, 0.75 * _smooth(l.a / 2 + l.b * 0.8, l.a / 2, side));
+          calm = math.max(calm, 0.8 * _smooth(l.a / 2 + l.b * 0.8, l.a / 2, side));
         default:
           break;
       }
@@ -321,7 +324,9 @@ class WorldAtlas {
           }
         case LandmarkKind.mountainLake:
           final r = l.radius;
-          if (dist >= r * 1.7) continue;
+          final edge = r * 1.05;
+          final blendRun = lakeBlend(l);
+          if (dist >= edge + blendRun) continue;
           var rim = l.c;
           if (l.d > 0) {
             // La salida: el borde baja hasta el nivel del agua.
@@ -329,12 +334,20 @@ class WorldAtlas {
             rim *= 1 - _smooth(0.9, 0.99, dot);
           }
           final level = l.a;
-          final q = math.min(dist / (r * 1.05), 1.0);
+          final q = math.min(dist / edge, 1.0);
           final inside = level - l.b + (l.b + rim) * q * q;
-          final ring = _smooth(r * 1.6, r * 1.05, dist);
-          final outside = math.max(h, h + (level + rim - h) * ring);
-          final blend = _smooth(r * 1.3, r * 0.9, dist);
-          h = outside + (inside - outside) * blend;
+          if (l.c <= 0) {
+            // Lago cráter: las paredes del volcán ya lo encierran.
+            final blend = _smooth(r * 1.3, r * 0.9, dist);
+            h = math.max(h, inside) + (inside - math.max(h, inside)) * blend;
+          } else if (dist <= edge) {
+            h = inside;
+          } else {
+            // Afuera se funde con el terreno en una franja ancha (nunca un
+            // escalón ni una terraza plana): pendiente suave de la orilla.
+            final t = _smooth(edge + blendRun, edge, dist);
+            h += (level + rim - h) * t;
+          }
         case LandmarkKind.canyon:
           if (dist > l.radius) continue;
           final (side, along, total) = _toPath(l, x, y, z);
@@ -351,7 +364,9 @@ class WorldAtlas {
           // Se cierra suave en las puntas.
           f *= _smooth(0, 150, along) * _smooth(0, 150, total - along);
           if (f <= 0) continue;
-          final carved = math.max(h - l.b * f, 1.5);
+          // Fondo a ≥ 4 u: con el relieve chico que vuelve encima (20 %)
+          // no baja del mar.
+          final carved = math.max(h - l.b * f, 4.0);
           if (carved < h) h = carved;
         case LandmarkKind.waterfall:
           if (dist > l.radius) continue;
@@ -445,6 +460,10 @@ class WorldAtlas {
     );
   }
 
+  /// Ancho de la franja en que un lago se funde con el terreno: el doble
+  /// de su radio, entre 40 u (pozas) y 300 u.
+  static double lakeBlend(Landmark l) => (l.radius * 2).clamp(40.0, 300.0);
+
   static double _smooth(double e0, double e1, double v) {
     final t = ((v - e0) / (e1 - e0)).clamp(0.0, 1.0);
     return t * t * (3 - 2 * t);
@@ -453,7 +472,7 @@ class WorldAtlas {
   /// Hasta dónde llega un punto de interés (para las celdas).
   double _reach(Landmark l) => switch (l.kind) {
     LandmarkKind.flagshipIsland || LandmarkKind.seaStack => l.radius * 1.3,
-    LandmarkKind.mountainLake => l.radius * 1.75,
+    LandmarkKind.mountainLake => l.radius * 1.05 + lakeBlend(l),
     LandmarkKind.canyon || LandmarkKind.waterfall => l.radius + 20,
     _ => l.radius,
   };

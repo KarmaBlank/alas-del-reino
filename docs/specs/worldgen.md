@@ -291,8 +291,18 @@ Dos clases:
 - Lejos, la malla gruesa del terreno (vértices cada 30–80 u) muestrea la
   aguja con pocos puntos: se ve como un pico más tosco, pero se ve. Al
   acercarse, el LOD del terreno ya tiene fundido.
-- **Fondo del cañón**: queda seco a ≥ 1,5 u (los cañones se trazan solo
+- **Fondo del cañón**: queda seco a ≥ 4 u (los cañones se trazan solo
   sobre tierra de más de 10 u). Un río por dentro queda para después.
+- **Nada liso como mesa** (corregido el 2026-12-05, el dueño vio llanos
+  «de repente super planos»): los modificadores cambian solo la forma
+  grande; el relieve fino (ondulación, lomas de 1–3 u, granito) se suma
+  **después**, apagado solo por `calm` (que nunca pasa de 0,8 en cañones
+  y vale 1 solo bajo el agua de un lago). Las islas nacidas del mar
+  reciben relieve propio. Los lagos se funden con el terreno en una
+  franja de `2 × radio` (40–300 u) con curva suave, sin terraza ni borde.
+  Test: la desviación de altura (quitando la pendiente) en una ventana de
+  100 u no baja de 0,25 u en tierra común, cimas de isla, laderas de
+  volcán, fondos de cañón, orillas de lago y agujas (medido: ≥ 0,67 u).
 
 ### 13.2 Arcos y cascadas (mallas propias)
 

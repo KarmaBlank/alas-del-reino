@@ -224,6 +224,18 @@ class TerrainSampler {
   double groundHeight(double x, double y, double z) =>
       _height(climate(x, y, z, shapeOnly: true), x, y, z, relief: false);
 
+  /// Relieve a escala del viajero, apagado en la costa (sin islotes). En
+  /// terreno abrupto, más. Antes ±1 u en lomas de 110 u: los prados se
+  /// veían planos. Ahora ondulan en tres escalas (colinas suaves, lomas y
+  /// montículos).
+  double _bumps(Climate c, double wx, double wy, double wz, double h) {
+    final coast = _smoothstep(0.0, 0.84, h);
+    final rugged = 1 - _smoothstep(0.1, 0.55, c.erosion);
+    return _rolling.getNoise3(wx, wy, wz) * coast * 9.0 +
+        _hills.getNoise3(wx, wy, wz) * coast * (3.2 + 4.0 * rugged) +
+        _knolls.getNoise3(wx, wy, wz) * 1.3 * coast;
+  }
+
   /// Nivel del lago de montaña en esa dirección (null si no hay).
   double? lakeLevel(double x, double y, double z) =>
       atlas?.lakeLevel(x, y, z);
@@ -256,15 +268,7 @@ class TerrainSampler {
       h = math.max(h, -top);
     } else {
       if (relief) {
-        // Relieve a escala del viajero, apagado en la costa (sin islotes).
-        // En terreno abrupto, más.
-        final coast = _smoothstep(0.0, 0.84, h);
-        final rugged = 1 - _smoothstep(0.1, 0.55, c.erosion);
-        // Antes ±1 u en lomas de 110 u: los prados se veían planos. Ahora
-        // ondulan en tres escalas (colinas suaves, lomas y montículos).
-        bumps = _rolling.getNoise3(wx, wy, wz) * coast * 9.0 +
-            _hills.getNoise3(wx, wy, wz) * coast * (3.2 + 4.0 * rugged) +
-            _knolls.getNoise3(wx, wy, wz) * 1.3 * coast;
+        bumps = _bumps(c, wx, wy, wz, h);
         h += bumps;
       }
 
@@ -302,14 +306,24 @@ class TerrainSampler {
     }
 
     // Puntos de interés (§12): agujas, islas, cañones, lagos, volcanes.
-    // Van sobre el suelo ya tallado por ríos y lagos (el mismo con el que
-    // se colocaron). Donde hay agua de montaña o una cascada, sin relieve
-    // chico: el agua tiene que quedar encerrada como se diseñó.
+    // Se aplican al suelo SIN el relieve chico y el relieve vuelve encima:
+    // así la cima de una isla, el cono de un volcán o el fondo de un cañón
+    // tienen lomas como todo lo demás y nada queda liso como una mesa
+    // (pedido del dueño, 2026-12-05). Solo el agua de un lago y su orilla,
+    // y la canaleta de una cascada, apagan el relieve ([WorldAtlas.calm]).
     final a = atlas;
     if (a != null) {
-      final calm = a.calm(x, y, z);
-      if (calm > 0) h -= bumps * calm;
-      h = a.shape(x, y, z, h).clamp(-top, top);
+      final base = h - bumps;
+      final shaped = a.shape(x, y, z, base);
+      if (shaped != base || bumps != 0) {
+        var detail = bumps;
+        // Lo que el atlas levantó del mar (islas) no tenía relieve.
+        if (relief && base <= 0 && shaped > 0) {
+          detail = _bumps(c, wx, wy, wz, shaped);
+        }
+        final calm = a.calm(x, y, z);
+        h = (shaped + detail * (1 - calm)).clamp(-top, top);
+      }
     }
     return h;
   }
