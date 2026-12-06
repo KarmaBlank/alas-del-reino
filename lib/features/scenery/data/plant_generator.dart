@@ -29,7 +29,10 @@ enum PlantKind {
   roundBush,
   berryBush,
   fern,
-  dryBush;
+  dryBush,
+
+  /// Tronco caído del sotobosque (`scenery_v2.md` §16.3).
+  log;
 
   bool get isTree => index <= PlantKind.willow.index;
 }
@@ -82,6 +85,8 @@ class PlantVariant {
     required this.boundsCenter,
     required this.boundsRadius,
     required this.berries,
+    this.masses = 0,
+    this.tiers = 0,
   });
 
   final PlantKind kind;
@@ -97,6 +102,9 @@ class PlantVariant {
   final Vector3 boundsCenter;
   final double boundsRadius;
   final bool berries;
+
+  /// Masas de la copa (hoja ancha, §16.1) y pisos (pino, §16.2).
+  final int masses, tiers;
 }
 
 /// Todas las variantes de todas las especies, en orden de
@@ -109,7 +117,7 @@ List<PlantVariant> buildPlantVariants(int seed) => [
 /// Una variante de [kind] (determinista por [seed] y [variant]).
 PlantVariant buildPlant(PlantKind kind, int seed, int variant) {
   final rng = math.Random(seed * 31337 + kind.index * 7907 + variant * 613);
-  final spec = _specFor(kind, rng);
+  final spec = _specFor(kind, rng, variant);
   return _Grower(kind, spec, rng, seed ^ (kind.index << 8) ^ variant).grow();
 }
 
@@ -119,7 +127,7 @@ PlantVariant buildPlant(PlantKind kind, int seed, int variant) {
 ({double height, double trunkRadius, Vector3 crownCenter, Vector3 crownRadii})
     measurePlant(PlantKind kind, int seed, int variant) {
   final rng = math.Random(seed * 31337 + kind.index * 7907 + variant * 613);
-  final s = _specFor(kind, rng);
+  final s = _specFor(kind, rng, variant);
   return (
     height: s.height,
     trunkRadius: s.trunkRadius,
@@ -165,7 +173,7 @@ class _Spec {
   final double twist, card;
 }
 
-_Spec _specFor(PlantKind kind, math.Random rng) {
+_Spec _specFor(PlantKind kind, math.Random rng, int variant) {
   double between(double a, double b) => a + (b - a) * rng.nextDouble();
   Vector3 hue(Vector3 c) => c * between(0.9, 1.1);
   switch (kind) {
@@ -193,15 +201,20 @@ _Spec _specFor(PlantKind kind, math.Random rng) {
         card: 0.85,
       );
     case PlantKind.pine:
-      final h = between(7, 12), r = between(1.9, 2.6);
+      // §16.2: la variante 0 alta y derecha; la 1 más baja y torcida.
+      final crooked = variant.isOdd;
+      final h = crooked ? between(6, 9) : between(8, 12);
+      final r = between(1.9, 2.6) * (crooked ? 1.1 : 1);
       return _Spec(
         height: h, trunkRadius: between(0.15, 0.2), trunkTop: 0.9 * h,
         crownCenter: Vector3(0, 0.52 * h, 0),
         crownRadii: Vector3(r, 0.42 * h, r),
         attractors: 0, step: 0.5, influence: 0, kill: 0,
         blob: 0, blobFlat: 0.3, minBranch: 0.05,
-        dark: hue(Vector3(0.025, 0.08, 0.075)), light: hue(Vector3(0.14, 0.26, 0.12)),
+        // Verde azulado (más que antes).
+        dark: hue(Vector3(0.02, 0.07, 0.09)), light: hue(Vector3(0.12, 0.24, 0.2)),
         bark: Vector3(0.36, 0.2, 0.12),
+        lean: crooked ? 0.09 : 0.015, twist: crooked ? 0.12 : 0.03,
       );
     case PlantKind.birch:
       final h = between(6, 9), r = between(1.25, 1.75);
@@ -260,17 +273,46 @@ _Spec _specFor(PlantKind kind, math.Random rng) {
         dark: Vector3.zero(), light: Vector3.zero(),
         bark: hue(Vector3(0.42, 0.33, 0.18)), maxBranches: 36,
       );
+    case PlantKind.log:
+      // Acostado a lo largo de x: [crownRadii].x es medio largo.
+      final len = between(2.2, 3.2), rad = between(0.18, 0.26);
+      return _Spec(
+        height: rad * 2, trunkRadius: rad, trunkTop: 0,
+        crownCenter: Vector3(0, rad, 0),
+        crownRadii: Vector3(len / 2, rad, rad),
+        attractors: 0, step: 0, influence: 0, kill: 0,
+        blob: rad, blobFlat: 1, minBranch: 0,
+        // El musgo de encima.
+        dark: hue(Vector3(0.06, 0.15, 0.06)), light: hue(Vector3(0.3, 0.44, 0.12)),
+        bark: hue(Vector3(0.4, 0.28, 0.17)), card: rad * 1.1,
+      );
   }
 }
 
 // --- Crecimiento ---------------------------------------------------------
 
 class _Blob {
-  _Blob(this.c, this.r, {this.curtain = false});
+  _Blob(this.c, this.r,
+      {this.curtain = false, this.core = false, this.loose = false});
   final Vector3 c, r;
 
   /// Cortina de sauce (tiras que cuelgan).
   final bool curtain;
+
+  /// Núcleo de la copa: tapa el cielo del centro; pocas tarjetas y sin
+  /// luz propia.
+  final bool core;
+
+  /// Mata suelta del borde (silueta irregular).
+  final bool loose;
+
+  /// Normal del elipsoide en [q].
+  Vector3 normalAt(Vector3 q) {
+    final n = Vector3((q.x - c.x) / (r.x * r.x), (q.y - c.y) / (r.y * r.y),
+        (q.z - c.z) / (r.z * r.z));
+    if (n.length2 < 1e-10) return Vector3(0, 1, 0);
+    return n..normalize();
+  }
 }
 
 /// Una tangente cualquiera a [n].
@@ -291,10 +333,15 @@ class _Grower {
   final _radius = <double>[];
   final _blobs = <_Blob>[];
 
-  /// Pino: ramas de cada piso (pie, punta, radio del piso) y los pisos
-  /// (alto, radio).
-  final _pineBranches = <(Vector3, Vector3, double)>[];
-  final _pineTierLevels = <(double, double)>[];
+  /// Pino: ramas de cada piso (pie, medio, punta, radio del piso, piso) y
+  /// los pisos (alto, radio, nodo del tronco).
+  final _pineBranches = <(Vector3, Vector3, Vector3, double, int)>[];
+  final _pineTierLevels = <(double, double, int)>[];
+  var _pineTrunkTop = -1;
+
+  /// Puntas de rama dentro de la copa (las cortinas del sauce cuelgan de
+  /// ellas).
+  final _tips = <Vector3>[];
 
   /// Helecho: ángulo y cuánto sube cada fronda.
   final _fronds = <(double, double)>[];
@@ -327,8 +374,10 @@ class _Grower {
         _fernFronds();
       case PlantKind.dryBush:
         break;
+      case PlantKind.log:
+        break;
       default:
-        _tipBlobs();
+        _masses();
         if (kind == PlantKind.willow) _curtains();
     }
 
@@ -338,7 +387,11 @@ class _Grower {
       coarse.append(_branches(
           sides: 4,
           minRadius: kind == PlantKind.dryBush ? s.minBranch * 3 : s.trunkRadius * 0.45,
-          max: kind == PlantKind.dryBush ? 8 : 10));
+          max: 8));
+    }
+    if (kind.isTree) {
+      fine.append(_roots(coarse: false));
+      coarse.append(_roots(coarse: true));
     }
     // Racimos (topes de triángulos de §3: cada tarjeta son 4, doble cara).
     switch (kind) {
@@ -350,6 +403,9 @@ class _Grower {
         coarse.append(_fernCards(coarse: true));
       case PlantKind.dryBush:
         break;
+      case PlantKind.log:
+        fine.append(_logMesh(coarse: false));
+        coarse.append(_logMesh(coarse: true));
       default:
         final tree = kind.isTree;
         // Cada tarjeta se paga en píxeles en la escena y la profundidad
@@ -374,6 +430,10 @@ class _Grower {
       boundsCenter: center,
       boundsRadius: radius,
       berries: berries,
+      masses: kind.isTree
+          ? _blobs.where((b) => !b.core && !b.curtain && !b.loose).length
+          : 0,
+      tiers: _pineTierLevels.length,
     );
   }
 
@@ -479,69 +539,134 @@ class _Grower {
     return c;
   }
 
-  /// Copa: un elipsoide en cada punta de rama (o en una de cada tantas).
-  void _tipBlobs() {
+  /// Copa de hoja ancha (§16.1): pocas **masas** grandes elegidas entre
+  /// las puntas de las ramas (la más alta primero y luego siempre la más
+  /// lejos de las elegidas: bien repartidas, en varias alturas), unas
+  /// matas sueltas chicas en el borde y un núcleo chico. Entre masas
+  /// quedan huecos por donde asoman las ramas.
+  void _masses() {
     final children = _children();
     final tips = [
       for (var i = 0; i < _count; i++)
         if (_isTip(i, children) && _py[i] > s.trunkTop * 0.8) i,
     ];
-    final every = math.max(1, tips.length ~/ 120);
-    for (var k = 0; k < tips.length; k += every) {
-      final b = s.blob * (0.75 + 0.5 * rng.nextDouble());
-      _blobs.add(_Blob(_at(tips[k]), Vector3(b, b * s.blobFlat, b)));
+    for (final t in tips) {
+      _tips.add(_at(t));
     }
-    // Un núcleo para que no se vea el cielo a través de la copa.
-    _blobs.add(_Blob(s.crownCenter, s.crownRadii * 0.6));
+    final c = s.crownCenter, r = s.crownRadii;
+    if (tips.isEmpty) {
+      _blobs.add(_Blob(c, r * 0.8));
+      return;
+    }
+    final (lo, hi, grow) = switch (kind) {
+      PlantKind.tallForest => (9, 12, 1.45),
+      PlantKind.oak => (8, 11, 1.45),
+      PlantKind.birch => (6, 8, 1.5),
+      _ => (7, 9, 1.4),
+    };
+    final want = math.min(tips.length, lo + rng.nextInt(hi - lo + 1));
+    // Muestreo del más lejano (con algo de azar para que no sea una
+    // rejilla).
+    final near = List<double>.filled(tips.length, double.infinity);
+    var pick = 0;
+    for (var k = 1; k < tips.length; k++) {
+      if (_py[tips[k]] > _py[tips[pick]]) pick = k;
+    }
+    final chosen = <int>[];
+    while (chosen.length < want) {
+      chosen.add(pick);
+      final a = _at(tips[pick]);
+      var best = -1.0;
+      for (var k = 0; k < tips.length; k++) {
+        near[k] = math.min(near[k], _at(tips[k]).distanceTo(a));
+        final score = near[k] * (0.8 + 0.2 * rng.nextDouble());
+        if (score > best) {
+          best = score;
+          pick = k;
+        }
+      }
+      if (best <= 1e-6) break;
+    }
+    // Cada masa, en su punta pero corrida hacia la superficie de la copa.
+    Vector3 toSurface(Vector3 p, double depth) {
+      final q = Vector3((p.x - c.x) / r.x, (p.y - c.y) / r.y, (p.z - c.z) / r.z);
+      if (q.length2 < 1e-6) q.setValues(0, 1, 0);
+      q.normalize();
+      final onShell = c + Vector3(q.x * r.x, q.y * r.y, q.z * r.z) * depth;
+      return p * 0.45 + onShell * 0.55;
+    }
+    for (final k in chosen) {
+      final b = s.blob * grow * (0.8 + 0.45 * rng.nextDouble());
+      _blobs.add(_Blob(toSurface(_at(tips[k]), 0.62),
+          Vector3(b, b * s.blobFlat, b)));
+    }
+    // Matas sueltas en el borde: la silueta irregular de la referencia.
+    final loose = 2 + rng.nextInt(4);
+    for (var n = 0; n < loose; n++) {
+      final t = _at(tips[rng.nextInt(tips.length)]);
+      final b = s.blob * (0.5 + 0.25 * rng.nextDouble());
+      _blobs.add(_Blob(toSurface(t, 0.95), Vector3(b, b * s.blobFlat, b),
+          loose: true));
+    }
+    // Un núcleo chico para que no se vea el cielo por el medio.
+    _blobs.add(_Blob(c, r * 0.45, core: true));
   }
 
   /// Sauce: cortinas que cuelgan de las puntas altas.
   void _curtains() {
-    final tips = List.of(_blobs.take(_blobs.length - 1));
-    // Las cortinas no llevan núcleo: sus tarjetas son tiras.
     final floor = s.height * 0.15;
-    for (var k = 0; k < tips.length; k += 2) {
-      final t = tips[k];
-      final out = Vector3(t.c.x, 0, t.c.z);
+    final every = math.max(1, _tips.length ~/ 26);
+    for (var k = 0; k < _tips.length; k += every) {
+      final t = _tips[k];
+      final out = Vector3(t.x, 0, t.z);
       if (out.length < s.crownRadii.x * 0.45) continue;
-      final drop = (t.c.y - floor) * (0.55 + 0.3 * rng.nextDouble());
+      final drop = (t.y - floor) * (0.55 + 0.3 * rng.nextDouble());
       _blobs.add(_Blob(
-        Vector3(t.c.x * 1.08, t.c.y - drop * 0.5, t.c.z * 1.08),
+        Vector3(t.x * 1.08, t.y - drop * 0.5, t.z * 1.08),
         Vector3(0.38, drop * 0.5, 0.38),
         curtain: true,
       ));
     }
   }
 
-  /// Pino: pisos de ramas que salen del tronco y caen, más cortas hacia
-  /// la punta (se agregan al esqueleto antes de los radios).
+  /// Pino (§16.2): 6–9 pisos con separación irregular, cada uno una
+  /// falda de ramas que salen del tronco y caen; a veces falta una rama.
+  /// Cada piso gira medio paso respecto del de abajo (escalonados). Se
+  /// agregan al esqueleto antes de los radios.
   void _pineSkeleton() {
     final h = s.height, r = s.crownRadii.x;
     final trunk = _count;
-    final tiers = 7 + rng.nextInt(3);
-    final y0 = 0.2 * h, y1 = 0.84 * h;
+    _pineTrunkTop = trunk - 1;
+    final tiers = 6 + rng.nextInt(4);
+    final y0 = 0.18 * h, y1 = 0.82 * h;
+    final gap = (y1 - y0) / (tiers - 1);
+    var turn = rng.nextDouble() * math.pi;
     for (var t = 0; t < tiers; t++) {
-      final f = t / (tiers - 1);
-      final y = y0 + (y1 - y0) * f;
-      final rt = r * math.pow(1 - f * 0.85, 0.9).toDouble() + 0.25;
-      _pineTierLevels.add((y, rt));
+      final jitter = t > 0 && t < tiers - 1 ? (rng.nextDouble() - 0.5) * 0.5 : 0.0;
+      final y = y0 + gap * (t + jitter);
+      final f = ((y - y0) / (y1 - y0)).clamp(0.0, 1.0);
+      final rt = (r * math.pow(1 - f * 0.85, 0.9).toDouble() + 0.25) *
+          (0.85 + 0.3 * rng.nextDouble());
       // El nodo del tronco más cercano a esta altura.
       var at = 0;
       for (var i = 0; i < trunk; i++) {
         if ((_py[i] - y).abs() < (_py[at] - y).abs()) at = i;
       }
+      _pineTierLevels.add((y, rt, at));
       final base = _at(at);
-      final n = f > 0.7 ? 4 : 5 + rng.nextInt(2);
-      final turn = rng.nextDouble() * math.pi;
+      final n = f > 0.75 ? 4 + rng.nextInt(2) : 5 + rng.nextInt(3);
+      turn += math.pi / n;
       for (var k = 0; k < n; k++) {
-        final a = turn + (k + 0.3 * (rng.nextDouble() - 0.5)) * 2 * math.pi / n;
-        final len = rt * (0.85 + 0.25 * rng.nextDouble());
-        final tip = Vector3(base.x + math.cos(a) * len, y - 0.3 * rt,
-            base.z + math.sin(a) * len);
-        final mid = base + (tip - base) * 0.5 + Vector3(0, 0.08 * rt, 0);
+        if (n > 4 && rng.nextDouble() < 0.1) continue;
+        final a = turn + (k + 0.35 * (rng.nextDouble() - 0.5)) * 2 * math.pi / n;
+        final len = rt * (0.75 + 0.4 * rng.nextDouble());
+        final droop = 0.45 * rt * (0.8 + 0.4 * rng.nextDouble());
+        final dx = math.cos(a), dz = math.sin(a);
+        final tip = base + Vector3(dx * len, -droop, dz * len);
+        final mid = base + Vector3(dx * len * 0.5, -droop * 0.2, dz * len * 0.5);
         final m = _addNode(mid.x, mid.y, mid.z, at);
         _addNode(tip.x, tip.y, tip.z, m);
-        _pineBranches.add((base, tip, rt));
+        _pineBranches.add((base, mid, tip, rt, t));
       }
     }
   }
@@ -561,7 +686,7 @@ class _Grower {
         Vector3(b, b * s.blobFlat, b),
       ));
     }
-    _blobs.add(_Blob(c, r * 0.45));
+    _blobs.add(_Blob(c, r * 0.45, core: true));
   }
 
   /// Helecho: frondas que salen en abanico y se arquean.
@@ -590,30 +715,124 @@ class _Grower {
       final p = _parent[i];
       final a = _at(p), c = _at(i);
       final dir = c - a;
-      final len = dir.length;
-      if (len < 1e-6) continue;
-      dir.scale(1 / len);
+      if (dir.length2 < 1e-12) continue;
+      dir.normalize();
       // Empieza algo antes, dentro del padre: sin huecos en las uniones.
-      final start = a - dir * (_radius[p] * 0.5);
-      final t1 = (dir.cross(dir.y.abs() < 0.9 ? Vector3(0, 1, 0) : Vector3(1, 0, 0)))
+      _tube(b, a - dir * (_radius[p] * 0.5), _radius[p], c, _radius[i], sides);
+    }
+    return b.build();
+  }
+
+  /// Un tramo de tubo con corteza de [a] (radio [ra]) a [c] (radio [rc]).
+  void _tube(MeshBuilder b, Vector3 a, double ra, Vector3 c, double rc,
+      int sides, {Vector3? color}) {
+    final dir = c - a;
+    if (dir.length2 < 1e-12) return;
+    dir.normalize();
+    final t1 = (dir.cross(dir.y.abs() < 0.9 ? Vector3(0, 1, 0) : Vector3(1, 0, 0)))
+      ..normalize();
+    final t2 = dir.cross(t1);
+    final tone = 0.9 + 0.15 * rng.nextDouble();
+    final col = color ?? s.bark;
+    final low = <int>[], high = <int>[];
+    for (var k = 0; k < sides; k++) {
+      final ang = k * 2 * math.pi / sides;
+      final n = t1 * math.cos(ang) + t2 * math.sin(ang);
+      low.add(b.vertex(a + n * ra, n, col * (tone * 0.9), SurfaceMark.bark));
+      high.add(b.vertex(c + n * rc, n, col * tone, SurfaceMark.bark));
+    }
+    for (var k = 0; k < sides; k++) {
+      final k1 = (k + 1) % sides;
+      // Antihorario visto desde afuera.
+      b
+        ..triangle(low[k], low[k1], high[k1])
+        ..triangle(low[k], high[k1], high[k]);
+    }
+  }
+
+  /// Raíces (§16.1): 4–5 que salen del pie, se abren y se hunden; en el
+  /// nivel simple, 3 de un tramo.
+  MeshArrays _roots({required bool coarse}) {
+    final b = MeshBuilder();
+    final R = s.trunkRadius;
+    final n = coarse ? 3 : 4 + rng.nextInt(2);
+    final turn = rng.nextDouble() * 2 * math.pi;
+    for (var k = 0; k < n; k++) {
+      final a = turn + (k + 0.3 * (rng.nextDouble() - 0.5)) * 2 * math.pi / n;
+      final d = Vector3(math.cos(a), 0, math.sin(a));
+      final reach = R * (2.6 + 0.6 * rng.nextDouble());
+      final p0 = d * (R * 0.2) + Vector3(0, R * 2.2, 0);
+      final p1 = d * (R * 1.5) + Vector3(0, R * 0.5, 0);
+      final p2 = d * reach + Vector3(0, -0.12, 0);
+      if (coarse) {
+        _tube(b, p0, R * 0.5, p2, R * 0.12, 4);
+      } else {
+        _tube(b, p0, R * 0.5, p1, R * 0.38, 4);
+        _tube(b, p1, R * 0.38, p2, R * 0.1, 4);
+      }
+    }
+    return b.build();
+  }
+
+  /// Tronco caído (§16.3): acostado a lo largo de x, algo curvo, con el
+  /// corte claro en las puntas, muñones de ramas y musgo encima.
+  MeshArrays _logMesh({required bool coarse}) {
+    final b = MeshBuilder();
+    final half = s.crownRadii.x, rad = s.trunkRadius;
+    final sides = coarse ? 4 : 6, segs = coarse ? 1 : 3;
+    final bend = (rng.nextDouble() - 0.5) * 0.25;
+    Vector3 axis(double t) => Vector3(-half + 2 * half * t,
+        rad * 0.75 + 0.05 * math.sin(math.pi * t),
+        bend * math.sin(math.pi * t));
+    double radius(double t) => rad * (1 - 0.2 * t);
+    for (var k = 0; k < segs; k++) {
+      _tube(b, axis(k / segs), radius(k / segs), axis((k + 1) / segs),
+          radius((k + 1) / segs), sides);
+    }
+    // Las puntas cortadas, de madera clara.
+    final wood = Vector3(0.78, 0.62, 0.42);
+    for (final t in [0.0, 1.0]) {
+      final c = axis(t);
+      final out = (axis(t == 0 ? 0.0 : 1.0) - axis(t == 0 ? 0.05 : 0.95))
         ..normalize();
-      final t2 = dir.cross(t1);
-      final tone = 0.9 + 0.15 * rng.nextDouble();
-      final low = <int>[], high = <int>[];
+      final t1 = tangentTo(out), t2 = out.cross(t1);
+      final first = b.vertexCount;
       for (var k = 0; k < sides; k++) {
         final ang = k * 2 * math.pi / sides;
-        final n = t1 * math.cos(ang) + t2 * math.sin(ang);
-        low.add(b.vertex(start + n * _radius[p], n, s.bark * (tone * 0.9),
-            SurfaceMark.bark));
-        high.add(b.vertex(c + n * _radius[i], n, s.bark * tone, SurfaceMark.bark));
+        b.vertex(c + (t1 * math.cos(ang) + t2 * math.sin(ang)) * radius(t),
+            out, wood, SurfaceMark.bark);
       }
-      for (var k = 0; k < sides; k++) {
-        final k1 = (k + 1) % sides;
-        // Antihorario visto desde afuera.
-        b
-          ..triangle(low[k], low[k1], high[k1])
-          ..triangle(low[k], high[k1], high[k]);
+      for (var k = 1; k < sides - 1; k++) {
+        // Antihorario visto desde afuera (desde [out]).
+        final pa = b.positionOf(first), pb = b.positionOf(first + k);
+        final pc = b.positionOf(first + k + 1);
+        if ((pb - pa).cross(pc - pa).dot(out) >= 0) {
+          b.triangle(first, first + k, first + k + 1);
+        } else {
+          b.triangle(first, first + k + 1, first + k);
+        }
       }
+    }
+    if (!coarse) {
+      // Muñones de ramas rotas.
+      final stubs = 2 + rng.nextInt(2);
+      for (var k = 0; k < stubs; k++) {
+        final t = 0.2 + 0.6 * rng.nextDouble();
+        final a = (rng.nextDouble() - 0.5) * math.pi * 1.2;
+        final d = Vector3(0.3, math.cos(a), math.sin(a))..normalize();
+        final p = axis(t);
+        _tube(b, p, rad * 0.35, p + d * (rad * (1.4 + rng.nextDouble())),
+            rad * 0.15, 4);
+      }
+    }
+    // Musgo encima: matas de hojas (con la luz de las copas).
+    final moss = coarse ? 2 : 4;
+    for (var k = 0; k < moss; k++) {
+      final t = (k + 0.5) / moss + (rng.nextDouble() - 0.5) * 0.15;
+      final p = axis(t) + Vector3(0, radius(t) * 0.85, 0);
+      final size = s.card * (coarse ? 1.3 : 0.8 + 0.4 * rng.nextDouble());
+      _card(b, p, Vector3(0, 1, 0) + _randomDir() * 0.3, size * 1.3, size,
+          LeafShape.cluster, along: Vector3(1, 0, 0));
     }
     return b.build();
   }
@@ -649,8 +868,14 @@ class _Grower {
   /// Una tarjeta de hojas de doble cara centrada en [p], que mira hacia
   /// [face], con medio largo [hx] (a lo largo de [along], si se da) y
   /// medio ancho [hy]; recorte [shape].
+  ///
+  /// Luz (§16): con [mass], la normal es 60 % la de esa masa y 40 % la de
+  /// la copa (cada masa redondeada, el árbol entero como un todo); con
+  /// [lightN] (los pisos del pino), 55 % esa y 45 % la de la copa.
+  /// [local]: dónde queda dentro de su masa o piso (0 abajo, 1 arriba).
   void _card(MeshBuilder b, Vector3 p, Vector3 face, double hx, double hy,
-      int shape, {Vector3? along}) {
+      int shape, {Vector3? along, _Blob? mass, Vector3? lightN,
+      double? local}) {
     face = face.normalized();
     Vector3 right;
     if (along != null) {
@@ -664,13 +889,20 @@ class _Grower {
     }
     final up = face.cross(right)..normalize();
     final seed = rng.nextInt(leafSeeds);
-    final color = _leafColor(p);
+    final color = _leafColor(p, mass: mass, local: local);
+    final ownMass = mass != null && !mass.core && !mass.curtain;
+    Vector3 baseNormal(Vector3 q) {
+      final crown = _sphereNormal(q);
+      if (ownMass) return (mass.normalAt(q) * 0.6 + crown * 0.4)..normalize();
+      if (lightN != null) return (lightN * 0.55 + crown * 0.45)..normalize();
+      return crown;
+    }
     final first = b.vertexCount;
     for (final (cx, cy) in const [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)]) {
       final q = p + right * (cx * hx) + up * (cy * hy);
       // La normal de la masa, algo abierta hacia la esquina: cada
       // racimo se ve redondeado.
-      final n = (_sphereNormal(q) * 0.85 + (right * cx + up * cy) * 0.15)
+      final n = (baseNormal(q) * 0.85 + (right * cx + up * cy) * 0.15)
         ..normalize();
       final (u, v) = leafUv(cx, cy, shape, seed);
       b.vertex(q, n, color, SurfaceMark.leaves, u: u, v: v);
@@ -683,11 +915,14 @@ class _Grower {
   }
 
   /// Copa de hoja ancha (o mata): [count] racimos de medio lado [size]
-  /// sobre la superficie de las masas.
+  /// sobre la superficie de las masas (el núcleo, pocos).
   MeshArrays _clusterCards(int count, double size) {
     final b = MeshBuilder();
     if (_blobs.isEmpty) return b.build();
-    final weights = [for (final bl in _blobs) bl.r.x * bl.r.z + bl.r.y * bl.r.x];
+    final weights = [
+      for (final bl in _blobs)
+        (bl.r.x * bl.r.z + bl.r.y * bl.r.x) * (bl.core ? 0.3 : 1),
+    ];
     final total = weights.fold(0.0, (a, w) => a + w);
     var placed = 0;
     for (var tries = 0; placed < count && tries < count * 30; tries++) {
@@ -710,64 +945,94 @@ class _Grower {
         if (out.length2 < 1e-6) out.setValues(1, 0, 0);
         out.normalize();
         _card(b, p, out + _randomDir() * 0.4, size * 1.3, size * 0.45,
-            LeafShape.needles, along: Vector3(0, -1, 0));
+            LeafShape.needles, along: Vector3(0, -1, 0), mass: bl);
       } else {
-        // Mira hacia afuera de la masa, con un giro al azar.
-        final face = _sphereNormal(p) + _randomDir() * 0.9;
+        // Mira hacia afuera de su masa, con un giro al azar.
+        final face = (bl.core ? _sphereNormal(p) : bl.normalAt(p)) +
+            _randomDir() * 0.9;
         final k = 0.8 + 0.4 * rng.nextDouble();
-        _card(b, p, face, size * k, size * k, LeafShape.cluster);
+        _card(b, p, face, size * k, size * k, LeafShape.cluster, mass: bl);
       }
       placed++;
     }
     return b.build();
   }
 
-  /// Pino: tarjetas de agujas a lo largo de cada rama de piso, caídas, y
-  /// unas pocas alrededor del tronco y en la punta. [coarse]: menos y más
-  /// grandes.
+  /// Pino (§16.2): por rama de cada piso, 2 tarjetas de agujas a lo largo
+  /// y una franja que cuelga de la punta (el borde caído del piso); unas
+  /// pocas alrededor del tronco y 2–3 mechones en la punta. [coarse]: 4
+  /// tarjetas grandes por piso y la punta.
   MeshArrays _pineCards({required bool coarse}) {
     final b = MeshBuilder();
+    final upY = Vector3(0, 1, 0);
+    final byTier = <int, List<int>>{};
     for (var i = 0; i < _pineBranches.length; i++) {
-      if (coarse && i.isOdd) continue;
-      final (base, tip, rt) = _pineBranches[i];
-      final dir = tip - base;
-      final len = dir.length;
-      dir.normalize();
-      final steps = coarse ? 1 : 2;
-      final out = Vector3(dir.x, 0, dir.z)..normalize();
-      for (var k = 0; k < steps; k++) {
-        final t = coarse ? 0.55 : 0.32 + 0.36 * k;
-        final p = base + dir * (len * t);
-        // Casi horizontal, mirando arriba y algo hacia afuera; de cerca,
-        // una segunda tarjeta cruzada da volumen a la rama.
-        final hx = len * (coarse ? 0.66 : 0.46) * (1.1 - 0.2 * k);
-        final face = Vector3(0, 1, 0) + out * 0.35 + _randomDir() * 0.25;
-        _card(b, p, face, hx, hx * 0.62, LeafShape.needles, along: dir);
-        if (!coarse && k < 1) {
-          final side = out.cross(Vector3(0, 1, 0)) + Vector3(0, 0.5, 0);
-          _card(b, p - Vector3(0, 0.08 * rt, 0), side, hx * 0.85, hx * 0.5,
-              LeafShape.needles, along: dir);
+      (byTier[_pineBranches[i].$5] ??= []).add(i);
+    }
+    for (final list in byTier.values) {
+      final use = coarse && list.length > 4
+          ? [for (var k = 0; k < 4; k++) list[(k * list.length) ~/ 4]]
+          : list;
+      for (final i in use) {
+        final (base, mid, tip, rt, _) = _pineBranches[i];
+        final dir = tip - base;
+        final len = dir.length;
+        dir.normalize();
+        final out = Vector3(dir.x, 0, dir.z)..normalize();
+        // La falda del piso: su cara de arriba mira arriba y afuera.
+        final skirt = (out * 0.8 + upY)..normalize();
+        if (coarse) {
+          final hx = len * 0.62;
+          _card(b, base + dir * (len * 0.55), upY + out * 0.5, hx, hx * 0.7,
+              LeafShape.needles, along: dir, lightN: skirt, local: 0.6);
+          continue;
         }
+        for (var k = 0; k < 2; k++) {
+          final t = 0.3 + 0.38 * k;
+          final p = t < 0.5
+              ? base + (mid - base) * (t / 0.5)
+              : mid + (tip - mid) * ((t - 0.5) / 0.5);
+          final hx = len * 0.42 * (1.1 - 0.2 * k);
+          final face = upY + out * 0.35 + _randomDir() * 0.25;
+          _card(b, p, face, hx, hx * 0.62, LeafShape.needles,
+              along: dir, lightN: skirt, local: 0.8);
+        }
+        // La franja que cuelga: el borde caído, más a la sombra.
+        final hang = (out * 0.35 - upY)..normalize();
+        _card(b, tip - upY * (0.12 * rt), out + Vector3(0, -0.2, 0),
+            len * 0.34, 0.3 * rt, LeafShape.needles,
+            along: hang, lightN: (out + upY * 0.35)..normalize(), local: 0.15);
       }
     }
     // Relleno del cono: tarjetas paradas alrededor del tronco.
-    final h = s.height;
-    final ring = coarse ? 1 : 3;
-    for (final (y, rt) in _pineTierLevels) {
-      for (var k = 0; k < ring; k++) {
-        final a = rng.nextDouble() * 2 * math.pi;
-        final out = Vector3(math.cos(a), 0, math.sin(a));
-        final p = Vector3(0, y - 0.15 * rt, 0) + out * (0.4 * rt);
-        _card(b, p, out, 0.55 * rt, 0.42 * rt, LeafShape.needles,
-            along: out - Vector3(0, 0.6, 0));
+    if (!coarse) {
+      for (final (y, rt, at) in _pineTierLevels) {
+        final c = _at(at);
+        for (var k = 0; k < 3; k++) {
+          final a = rng.nextDouble() * 2 * math.pi;
+          final out = Vector3(math.cos(a), 0, math.sin(a));
+          final p = Vector3(c.x, y - 0.15 * rt, c.z) + out * (0.4 * rt);
+          _card(b, p, out, 0.55 * rt, 0.42 * rt, LeafShape.needles,
+              along: out - Vector3(0, 0.6, 0), lightN: out, local: 0.4);
+        }
       }
     }
-    // La punta: dos tarjetas cruzadas.
-    for (var k = 0; k < 2; k++) {
-      final a = k * math.pi / 2 + rng.nextDouble() * 0.3;
+    // La punta: 2–3 mechones a distintas alturas, algo corridos y
+    // ladeados (punta irregular).
+    final h = s.height;
+    // El último nodo del tronco (torcido: no siempre en el eje).
+    final top = _pineTrunkTop >= 0 ? _at(_pineTrunkTop) : Vector3(0, 0.9 * h, 0);
+    final tufts = coarse ? 2 : 2 + rng.nextInt(2);
+    for (var k = 0; k < tufts; k++) {
+      final a = k * math.pi / tufts + rng.nextDouble() * 0.5;
       final face = Vector3(math.cos(a), 0, math.sin(a));
-      _card(b, Vector3(0, 0.89 * h, 0), face, 0.07 * h, 0.05 * h,
-          LeafShape.needles, along: Vector3(0, 1, 0));
+      final lean = Vector3((rng.nextDouble() - 0.5) * 0.5, 1,
+          (rng.nextDouble() - 0.5) * 0.5);
+      final p = top +
+          Vector3((rng.nextDouble() - 0.5) * 0.06 * h, -k * 0.045 * h,
+              (rng.nextDouble() - 0.5) * 0.06 * h);
+      _card(b, p, face, 0.08 * h * (1 - 0.2 * k), 0.05 * h,
+          LeafShape.needles, along: lean, local: 1);
     }
     return b.build();
   }
@@ -802,15 +1067,27 @@ class _Grower {
     }
   }
 
-  /// Oscuro abajo y adentro, claro arriba y afuera, con manchas.
-  Vector3 _leafColor(Vector3 p) {
+  /// Oscuro abajo y adentro, claro arriba y afuera, con manchas (§16.1):
+  /// claro arriba de cada masa (o piso) y oscuro abajo; lo hondo dentro
+  /// de la copa, además, más oscuro y frío (la sombra azul verdosa).
+  Vector3 _leafColor(Vector3 p, {_Blob? mass, double? local}) {
     final c = s.crownCenter, r = s.crownRadii;
     final h = ((p.y - (c.y - r.y)) / (2 * r.y)).clamp(0.0, 1.0);
     final q = Vector3((p.x - c.x) / r.x, (p.y - c.y) / r.y, (p.z - c.z) / r.z);
     final out = q.length.clamp(0.0, 1.0);
     final spot = _noise(p.x * 1.7, p.y * 1.7, p.z * 1.7);
-    final t = (0.05 + 0.5 * h + 0.3 * out + 0.2 * (spot - 0.5)).clamp(0.0, 1.0);
-    return s.dark + (s.light - s.dark) * t;
+    final own = local ??
+        (mass != null && !mass.core && !mass.curtain
+            ? ((p.y - (mass.c.y - mass.r.y)) / (2 * mass.r.y)).clamp(0.0, 1.0)
+            : h);
+    final t = (0.05 + 0.25 * h + 0.3 * own + 0.25 * out + 0.2 * (spot - 0.5))
+        .clamp(0.0, 1.0);
+    final col = s.dark + (s.light - s.dark) * t;
+    if (_blobs.isEmpty) return col;
+    final deep = (-_field(p.x, p.y, p.z) / math.max(s.blob * 0.8, 0.05))
+        .clamp(0.0, 1.0);
+    return Vector3(col.x * (1 - 0.28 * deep), col.y * (1 - 0.16 * deep),
+        col.z * (1 - 0.05 * deep));
   }
 
   /// Bayas: octaedros chicos sobre la superficie de la mata.

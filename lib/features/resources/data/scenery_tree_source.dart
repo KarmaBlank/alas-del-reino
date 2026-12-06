@@ -96,7 +96,8 @@ List<ResourceNode> _buildPatch(({TerrainSampler sampler, PatchKey key}) job) =>
 /// recurso en esta fase). El pino es la especie 0 (resina).
 ResourceNode? nodeFromScenery(SceneryObject o) {
   final species = o.species;
-  if (species == null) return null;
+  // Los troncos caídos aún no son recurso (`scenery_v2.md` §16.3).
+  if (species == null || species == PlantKind.log) return null;
   final tree = o.kind == SceneryObjectKind.tree;
   if (tree && o.trunkRadius <= 0) return null;
   return ResourceNode(

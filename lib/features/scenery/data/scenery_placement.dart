@@ -206,13 +206,23 @@ SceneryPatch placeScenery(
         final density = _forestDensity(p, s.biome);
         final kind = _pickBush(s.biome, r[2], density);
         if (kind == null) continue;
+        final log = kind == PlantKind.log;
+        // Un tronco largo en una ladera quedaría con una punta en el aire.
+        if (log && slopeAt(ci, cj) > 0.3) continue;
         final variant = (r[5] * plantVariantsOf(kind)).floor() % plantVariantsOf(kind);
+        final id = sceneryObjectId(key, SceneryLayer.understory, j * un + i);
         _addPlant(under, solid, m, kind, variant, p, p.normalized(),
             r[4] * 2 * math.pi, 0.8 + 0.45 * r[3], seed,
-            near: false,
-            sway: kind == PlantKind.fern ? 0.6 : 0.35,
+            // Solo el tronco caído tiene forma sólida.
+            near: log,
+            // El tronco casi no se mece (pero cuenta como planta para
+            // encogerse al irse: `scenery.fmat`, §16.4).
+            sway: kind == PlantKind.fern ? 0.6 : log ? 0.02 : 0.35,
             outStart: bushOutStart, outEnd: bushOutEnd);
-        underIds.add(sceneryObjectId(key, SceneryLayer.understory, j * un + i));
+        underIds.add(id);
+        while (solidIds.length * Obstacle.stride < solid.length) {
+          solidIds.add(id);
+        }
       }
     }
   }
@@ -270,6 +280,15 @@ void _addPlant(
       m.trunkRadius * scale,
       kind == PlantKind.berryBush ? 1 : 0,
     ]);
+  if (near && kind == PlantKind.log) {
+    // Cápsula acostada a lo largo del tronco (§16.3).
+    final rad = m.trunkRadius * scale;
+    final half = m.crownRadii.x * scale;
+    Obstacle(base + u * (rad * 0.8 * stretch), x, rad,
+            halfLength: math.max(0, half - rad))
+        .writeTo(solid);
+    return;
+  }
   if (!near || !kind.isTree) return;
   // Tronco (algo más angosto que lo visible) y la copa.
   final crownLow = (m.crownCenter.y - m.crownRadii.y) * sy;
@@ -286,8 +305,8 @@ void _addPlant(
 
 /// Probabilidad de árbol por celda del dosel (antes de la densidad).
 const _treeChance = <Biome, double>{
-  Biome.forest: 0.85,
-  Biome.coldForest: 0.8,
+  Biome.forest: 0.93,
+  Biome.coldForest: 0.9,
   Biome.swamp: 0.2,
   Biome.hills: 0.09,
   Biome.meadow: 0.06,
@@ -316,9 +335,9 @@ double _forestDensity(Vector3 p, Biome biome) {
   switch (biome) {
     case Biome.forest:
     case Biome.coldForest:
-      // < 0,3 claro, 0,3–0,55 abierto, > 0,55 cerrado.
+      // < 0,3 claro, 0,3–0,5 abierto, > 0,5 cerrado (§16.3).
       if (n < 0.3) return _smooth(0.24, 0.3, n) * 0.53;
-      if (n < 0.55) return 0.53 + _smooth(0.5, 0.58, n) * 0.47;
+      if (n < 0.5) return 0.53 + _smooth(0.42, 0.5, n) * 0.47;
       return 1;
     case Biome.meadow:
     case Biome.dryGrass:
@@ -370,20 +389,23 @@ PlantKind _pickTree(Biome biome, double roll, double density, double height) {
   }
 }
 
-const _maxBushChance = 0.2;
+const _maxBushChance = 0.34;
 
 PlantKind? _pickBush(Biome biome, double roll, double density) {
-  // Tiradas acumuladas por bioma: helecho, mata, bayas, seca.
-  final (fern, round, berry, dry) = switch (biome) {
-    Biome.forest => (0.12 * density, 0.04, 0.03, 0.0),
-    Biome.coldForest => (0.06 * density, 0.02, 0.0, 0.0),
-    Biome.swamp => (0.1, 0.03, 0.0, 0.0),
-    Biome.meadow => (0.0, 0.025, 0.02, 0.0),
-    Biome.hills => (0.0, 0.03, 0.01, 0.0),
-    Biome.dryGrass => (0.0, 0.0, 0.0, 0.04),
-    Biome.plateau => (0.0, 0.0, 0.0, 0.03),
-    Biome.tundra => (0.0, 0.0, 0.0, 0.02),
-    _ => (0.0, 0.0, 0.0, 0.0),
+  // Tiradas acumuladas por bioma: helecho, mata, bayas, seca y tronco
+  // caído (§16.3). En el bosque abierto y el borde de los claros llega
+  // más luz: más matas.
+  final open = 1 - density.clamp(0.0, 1.0);
+  final (fern, round, berry, dry, log) = switch (biome) {
+    Biome.forest => (0.04 + 0.14 * density, 0.05 + 0.06 * open, 0.03, 0.0, 0.012),
+    Biome.coldForest => (0.03 + 0.08 * density, 0.03 + 0.04 * open, 0.0, 0.0, 0.015),
+    Biome.swamp => (0.12, 0.04, 0.0, 0.0, 0.01),
+    Biome.meadow => (0.0, 0.025, 0.02, 0.0, 0.0),
+    Biome.hills => (0.0, 0.03, 0.01, 0.0, 0.0),
+    Biome.dryGrass => (0.0, 0.0, 0.0, 0.04, 0.0),
+    Biome.plateau => (0.0, 0.0, 0.0, 0.03, 0.0),
+    Biome.tundra => (0.0, 0.0, 0.0, 0.02, 0.0),
+    _ => (0.0, 0.0, 0.0, 0.0, 0.0),
   };
   var acc = fern;
   if (roll < acc) return PlantKind.fern;
@@ -393,6 +415,8 @@ PlantKind? _pickBush(Biome biome, double roll, double density) {
   if (roll < acc) return PlantKind.berryBush;
   acc += dry;
   if (roll < acc) return PlantKind.dryBush;
+  acc += log;
+  if (roll < acc) return PlantKind.log;
   return null;
 }
 

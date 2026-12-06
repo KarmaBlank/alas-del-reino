@@ -143,6 +143,51 @@ void main() {
       }
     });
 
+    test('hoja ancha: la copa son 6–12 masas (§16.1)', () {
+      for (final k in [PlantKind.tallForest, PlantKind.oak, PlantKind.birch,
+          PlantKind.willow]) {
+        expect(plants[k]!.masses, inInclusiveRange(6, 12), reason: k.name);
+      }
+    });
+
+    test('pinos: ≥ 6 pisos; la variante 1 más baja y torcida (§16.2)', () {
+      final straight = buildPlant(PlantKind.pine, config.seed, 0);
+      final crooked = buildPlant(PlantKind.pine, config.seed, 1);
+      expect(straight.tiers, inInclusiveRange(6, 9));
+      expect(crooked.tiers, inInclusiveRange(6, 9));
+      expect(crooked.height, lessThan(straight.height));
+      // Cuánto se corre del eje la punta del tronco.
+      double offTop(PlantVariant p) {
+        var top = -1.0, off = 0.0;
+        final m = p.lod0;
+        for (var i = 0; i < m.vertexCount; i++) {
+          if ((m.colors[i * 4 + 3] - SurfaceMark.bark).abs() > 0.01) continue;
+          final q = m.position(i);
+          if (q.y > top) {
+            top = q.y;
+            off = math.sqrt(q.x * q.x + q.z * q.z);
+          }
+        }
+        return off;
+      }
+      expect(offTop(crooked), greaterThan(offTop(straight)));
+      expect(offTop(crooked), greaterThan(0.25));
+    });
+
+    test('tronco caído: corteza, musgo y acostado (§16.3)', () {
+      final p = plants[PlantKind.log]!;
+      var bark = 0, moss = 0;
+      for (var i = 0; i < p.lod0.vertexCount; i++) {
+        final mark = p.lod0.colors[i * 4 + 3];
+        if ((mark - SurfaceMark.bark).abs() < 0.01) bark++;
+        if ((mark - SurfaceMark.leaves).abs() < 0.01) moss++;
+      }
+      expect(bark, greaterThan(30));
+      expect(moss, greaterThan(0));
+      expect(p.crownRadii.x, greaterThan(p.height * 2));
+      expect(p.kind.isTree, isFalse);
+    });
+
     test('alturas: dosel de 9–14 u (§3), matas bajas', () {
       for (final MapEntry(key: k, value: p) in plants.entries) {
         if (k == PlantKind.tallForest) {
@@ -278,6 +323,22 @@ void main() {
       }
       expect(best, greaterThanOrEqualTo(0.03));
       expect(under, greaterThan(0));
+    });
+
+    test('el bosque trae troncos caídos, con su forma sólida (§16.3)', () {
+      var logs = 0;
+      for (final k in find((b) => b == Biome.forest, 12)) {
+        final p = placeScenery(sampler, k, near: true, measures: measures);
+        final ids = p.understoryIds.toSet();
+        for (var i = 0; i < p.understoryCount; i++) {
+          final proto = p.understory[i * recordStride + 28].round();
+          if (plantKindOf(proto) != PlantKind.log) continue;
+          logs++;
+          expect(p.obstacleIds, contains(p.understoryIds[i]));
+        }
+        expect(ids, hasLength(p.understoryCount));
+      }
+      expect(logs, greaterThan(0));
     });
 
     test('ids únicos y de su parche; registros válidos', () {

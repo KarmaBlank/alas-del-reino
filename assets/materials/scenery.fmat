@@ -119,6 +119,15 @@ vertex {
     leaf_uv = vertex.uv;
     // Nada que dibujar: todos los vértices al mismo punto (el rasterizador
     // no pinta triángulos sin área, ni en las sombras).
+    // Lo que se va sin sucesor (matas, helechos y troncos caídos: capa de
+    // un solo nivel, banda de detalle negativa) además se encoge al irse y
+    // crece al nacer (`scenery_v2.md` §16.4). Los árboles no: sus niveles
+    // se reparten los píxeles y encoger uno abriría un hueco.
+    if (material_params.lod_band.y < 0.0 && instance_moss.w > 0.0 &&
+        abs(c) < 0.999) {
+      float k = mix(0.35, 1.0, smoothstep(0.0, 1.0, abs(c)));
+      vertex.world_position = origin + (vertex.world_position - origin) * k;
+    }
     if (abs(c) < 0.002) {
       vertex.world_position = origin;
     } else if (instance_moss.w > 0.0) {

@@ -174,7 +174,12 @@ vertex {
     coverage = c;
     // El cuadro, en la planta, pasa por la matriz entera: se estira igual
     // que la malla del árbol.
-    vertex.world_position = center + m * (rq * f.y);
+    // Al irse a lo lejos (sin sucesor) además se encoge (§16.4); en la
+    // banda cercana no: ahí se reparte los píxeles con el árbol simple.
+    float shrink = d < material_params.near_band.y
+        ? 1.0
+        : mix(0.35, 1.0, smoothstep(0.0, 1.0, abs(c)));
+    vertex.world_position = center + m * (rq * (f.y * shrink));
     if (abs(c) < 0.002) vertex.world_position = center;
     plant_tint = instance_look.rgb;
     axis_x = ax;

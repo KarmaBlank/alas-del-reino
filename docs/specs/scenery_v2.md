@@ -3,7 +3,7 @@
 Estado: **Aprobado** (2026-12-05, con las recomendaciones de §9). Pasos
 1–7 de §8 implementados juntos (el dueño pidió la fase completa para
 probarla de una vez): ver §10 y §11. Tras probarla, copas de racimos
-pintados y sin popping: §12. Presupuesto de dibujos tras juntar fases: §13; de GPU: §14. Falta la alfombra (paso 8). Fase 2 de `loop_criaturas.md` §19
+pintados y sin popping: §12. Presupuesto de dibujos tras juntar fases: §13; de GPU: §14; puntitos lejanos: §15; árboles de la referencia, pinos, bosque y LOD: §16 de este spec. Falta la alfombra (paso 8). Fase 2 de `loop_criaturas.md` §19
 (detalla §16). Al aprobarse reemplaza §2–§5 y §8 de `scenery.md`; la
 colisión (§6) se conserva.
 
@@ -386,3 +386,94 @@ Causas y arreglo, sin draws nuevos:
 - Prueba: `plants_test.dart` («la copa es una masa»): ninguna vista
   horneada deja un hueco suelto rodeado de 7 u 8 píxeles llenos.
 
+
+## 16. Tercera vuelta (2026-12-06): árboles de la referencia, pinos, bosque y LOD
+
+Pedido del dueño (noche del 2026-12-06): «bosques frondosos, los pinos y
+los árboles, los LODs todavía no me convencen. Acércate más los árboles a
+la referencia que te di». Se aprueba con el pedido. Presupuesto igual que
+§13–§14: **un solo prototipo nuevo** (tronco caído, +1 dibujo en la
+escena, 0 en sombra y reflejo); escenografía ≤ 30 dibujos en ScenePass.
+
+### 16.1 Árboles de hoja (roble, árbol alto, abedul, sauce)
+
+La referencia es una copa hecha de **masas redondeadas que se agrupan**,
+cada una con su propio degradado (arriba al sol cálida, abajo azul
+verdosa), huecos entre masas por donde asoman ramas, silueta irregular
+con matas sueltas en el borde y un tronco torcido que se abre en raíces.
+
+- **Masas**: en vez de un elipsoide en cada punta de rama (decenas de
+  manchas chicas que se fundían en una bola), la copa son **6–12 masas
+  grandes** elegidas entre las puntas de las ramas por muestreo del más
+  lejano (bien repartidas, en varias alturas: capas), más **2–5 matas
+  sueltas** chicas en el borde (silueta irregular) y un núcleo chico
+  (45 %, antes 60 %) que tapa el cielo en el centro pero deja huecos
+  entre masas. Árbol alto 9–12 masas, roble 8–11, abedul 6–8, sauce 7–9.
+- **Luz por masa**: la normal de cada tarjeta es 60 % la de su masa y
+  40 % la de la copa entera: cada masa se ve redondeada con su lado al
+  sol y su lado a la sombra (el `LeafTone` cálido/azulado ya existente),
+  y el árbol sigue leyéndose como un todo.
+- **Color**: claro arriba de cada masa y oscuro abajo; además, lo hondo
+  dentro de la copa (campo de las masas muy negativo) se oscurece y se
+  enfría (× (0,72; 0,84; 0,95)): la sombra azul verdosa de adentro.
+- **Raíces**: 4–5 raíces que salen del pie y se hunden (tubos de 4 lados
+  en 2 tramos, ≈ 64 tri); el tronco ya torcido de §12.
+- Mismos topes: 150 tarjetas de cerca, 38 en el nivel simple (que caen
+  sobre las mismas masas: la silueta del nivel simple y del impostor es
+  la del árbol cercano).
+
+### 16.2 Pinos nuevos
+
+- **Pisos que se escalonan**: 6–9 pisos con separación irregular
+  (± 25 %), cada uno una **falda** de 5–7 ramas que salen del tronco y
+  **caen** (punta a −0,45 del radio del piso); de vez en cuando falta
+  una rama (10 %): silueta irregular. Cada rama lleva 2 tarjetas de
+  agujas a lo largo y una **franja colgante** en la punta, que dibuja el
+  borde caído de cada piso.
+- **Luz por piso**: normal = 55 % la del cono de la falda (arriba y
+  afuera) + 45 % la de la copa: la cara de arriba de cada piso al sol y
+  la franja de abajo a la sombra, como escalones de luz.
+- **Punta irregular**: el líder se tuerce y lleva 2–3 mechones a
+  distintas alturas, algo corridos.
+- **Variedad**: la variante 0 es alta y derecha (8–12 u), la 1 más baja
+  y **torcida** (6–9 u, tronco inclinado y ondulado). Con el estirón y
+  la escala de cada instancia salen tamaños muy distintos.
+- **Tono azulado**: oscuro (0,02; 0,07; 0,09), claro (0,12; 0,24; 0,2).
+- Topes: ≤ 2 500 tri de cerca, ≤ 250 el nivel simple (4 tarjetas
+  grandes por piso + la punta).
+
+### 16.3 Bosque frondoso
+
+- **Más dosel**: probabilidad de árbol por celda 0,85 → 0,93 (bosque) y
+  0,8 → 0,9 (bosque frío); el bosque cerrado empieza antes (ruido > 0,5
+  en vez de 0,55): desde el aire, masas continuas de copas.
+- **Claros naturales**: los mismos del ruido de 300 u; en el borde de un
+  claro y en el bosque abierto hay **más matas** (llega luz).
+- **Sotobosque**: tirada máxima 0,2 → 0,32; en bosque helechos
+  0,04 + 0,14 × densidad, matas 0,05 + 0,06 × (1 − densidad), bayas 0,03
+  y **troncos caídos** 0,012 (bosque frío y pantano 0,015 y 0,01).
+- **Tronco caído** (`PlantKind.log`, especie nueva de una variante, en la
+  capa de matas): tronco acostado de 2,2–3,2 u, algo curvo, con muñones
+  de ramas, el corte claro en las puntas y 3–4 matas de musgo encima.
+  ≤ 400 tri de cerca, ≤ 70 el simple. Tiene forma sólida (cápsula a lo
+  largo). No da recurso en esta fase.
+
+### 16.4 LOD sin popping
+
+- **Por escala, lo que se va sin sucesor**: matas, helechos y troncos
+  caídos (capa de un solo nivel) además del dithering se **encogen**
+  hasta el 35 % al irse (95–110 u) y crecen al nacer con su parche. Los
+  impostores hacen lo mismo al irse a lo lejos (820–900 u). El cambio
+  entre niveles de un árbol (cerca ↔ simple ↔ impostor) sigue con el
+  dithering complementario: los dos niveles se reparten los píxeles
+  (encoger uno abriría un hueco).
+- **Impostor parecido al árbol cercano**: se hornea del nivel de cerca
+  (con las normales por masa de §16.1, así lleva el mismo degradado) y
+  el nivel simple se arma sobre las mismas masas: la silueta y el color
+  se mantienen en los tres niveles.
+- Piedras y piezas de construcción: sin cambio (solo dithering).
+
+Pruebas (`plants_test.dart`): masas entre 6 y 12 en cada árbol de hoja;
+el pino tiene ≥ 6 pisos y su variante 1 se inclina; el tronco caído
+tiene corteza y musgo y no pasa los topes; el bosque cerrado sigue
+≥ 0,03 árboles por u² y aparecen troncos caídos en un bosque.
