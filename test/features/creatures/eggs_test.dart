@@ -82,7 +82,7 @@ void main() {
       // Otra partida con el reloj en 10: sigue desde ahí.
       expect(back.hatch(10), isEmpty);
       expect(
-        back.hatch(10 + IncubatingEgg.hatchSeconds).single.species,
+        back.hatch(10 + IncubatingEgg.hatchSeconds).single.egg.species,
         e.egg.species,
       );
       expect(back.incubating, isEmpty);

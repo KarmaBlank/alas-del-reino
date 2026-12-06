@@ -401,6 +401,23 @@ paso fijo y sin basura por cuadro (`CreatureBody`):
   mirada en reposo, rebote del jinete e histéresis) y las de estabilidad
   de siempre (ninguna articulación salta).
 
+### 4.5.3 Ojos con expresión (2026-12-06)
+
+- Cada ojo tiene su articulación (2 más por criatura, al final de la
+  lista): el iris, la pupila y el brillo van en ella; el párpado y la
+  ceja, en la cabeza. Si no caben en el tope de 64 articulaciones
+  (Nuevefaroles, con nueve colas), quedan fijos en la cabeza.
+- **Parpadeo**: cada 2–6 s, a veces doble, en 0,16 s (cierra rápido y
+  abre más despacio). El marco del ojo se aplasta en su Y: el iris se
+  vuelve una rendija y se ve el párpado. Dormida, cerrados; comiendo,
+  entornados; cansada, caídos (hasta 40 %).
+- **Mirada**: los ojos miran a lo que mira la cabeza o, si no hay, al
+  jugador cuando está a < 10 u y la criatura no huye. Sin nada que
+  mirar, saltitos chicos de la mirada cada 0,6–2,4 s. Tope ±0,45 rad de
+  lado y ±0,25 arriba o abajo; los ojos llegan casi de golpe (18/s) pero
+  sin teletransportarse.
+- Costo: dos marcos más por cuerpo y un poco de lógica en el paso fijo.
+
 ### 4.6 De los eslabones a la malla: *skinning*
 
 - Cada eslabón y hueso es una **articulación**. La malla se arma una sola
@@ -1138,6 +1155,15 @@ grupo crecen en pasos de 5 % (se rearma la malla con fundido) y al ser
 adultas pasan a la etapa siguiente y se pueden montar. Pruebas en
 `eggs_test.dart`.
 
+**Hecho (parte 3, 2026-12-06)**: la cría tiene la cabeza +30 % y los
+ojos +20 % al nacer (se van igualando al crecer); si estás a < 60 u y no
+hay otra afuera, sale del huevo con dos saltitos y te sigue; las del
+establo también crecen (su malla se rearma con fundido); en la sala, el
+byte 11 de la compañera lleva su tamaño de cría (5 bits, 0 = adulta,
+compatible con las versiones viejas) y si salió de un huevo (bit 7),
+así los demás la ven de su tamaño y color. Pruebas en
+`expression_test.dart`.
+
 ### 16.6 Presupuesto
 
 Sin cambios: ≤ 30 draws de criaturas (§10.2.1), las especies nuevas
@@ -1154,6 +1180,5 @@ cuerpo, nada por cuadro sin alas.
 - Insectos de seis y ocho patas (hoy escarabajos y arañas tienen
   cuatro).
 - Padres: criar de dos compañeras (hoy solo huevos salvajes).
-- Crías: la cabeza y los ojos más grandes, el saltito al nacer, y que en
-  la sala los demás las vean de su tamaño (hoy las ven adultas). Las del
-  establo no crecen (crecen contigo, en el grupo).
+- Crías de otros jugadores que nacen en la sala: el saltito solo lo ve
+  quien la incubó.

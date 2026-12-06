@@ -9,7 +9,7 @@ import 'leg_ik.dart';
 import 'verlet_chain.dart';
 
 /// Qué parte del cuerpo mueve una articulación (para armar la malla).
-enum JointKind { spine, head, tail, thigh, shin, wing, ear }
+enum JointKind { spine, head, tail, thigh, shin, wing, ear, eye }
 
 /// Una articulación del esqueleto: qué es y de qué cadena.
 class JointDef {
@@ -154,6 +154,13 @@ class CreatureBody {
     if (sp.ears != EarStyle.none) {
       joints.add(const JointDef(JointKind.ear, side: -1));
       joints.add(const JointDef(JointKind.ear, side: 1));
+    }
+    // Ojos (§4.5.3): parpadean y miran por su cuenta. Si no caben en el
+    // tope de 64 articulaciones (Nuevefaroles y sus nueve colas), quedan
+    // fijos en la cabeza.
+    if (joints.length + 2 <= maxJoints) {
+      joints.add(const JointDef(JointKind.eye, side: -1));
+      joints.add(const JointDef(JointKind.eye, side: 1));
     }
 
     _forward.setFrom(fwd);
@@ -448,6 +455,7 @@ class CreatureBody {
     if (genome.species.wings) _stepWings(dt);
     _swimPhase += dt * (2.5 + 3.0 * sp2 / math.max(0.3, genome.size));
     _stepEars(dt, up);
+    _stepEyes(dt);
     // El cabeceo al pisar, suavizado (si no, la cabeza salta al levantar
     // una pata).
     _dipS += (_stepDip() - _dipS) * math.min(1.0, 10 * dt);
@@ -881,7 +889,11 @@ class CreatureBody {
 
     if (sp.wings && sp.plan != BodyPlan.manta) j = _writeWings(out, j, up);
 
-    if (sp.ears != EarStyle.none) _writeEars(out, j);
+    if (sp.ears != EarStyle.none) {
+      _writeEars(out, j);
+      j += 2;
+    }
+    if (j + 2 <= joints.length) _writeEyes(out, j);
   }
 
   /// Cuánto abre las alas de plumas (0 plegadas, 1 abiertas) y su fase de
@@ -951,7 +963,7 @@ class CreatureBody {
   /// Marcos de las orejas: en su base sobre el cráneo, girados por sus
   /// resortes (hacia atrás y hacia afuera).
   void _writeEars(Float64List out, int j) {
-    final r = spine.radii[0] * 1.15;
+    final r = headRadius;
     final z = _headZ;
     final x = _headUp.cross(z)..normalize();
     final y = z.cross(x)..normalize();
@@ -981,6 +993,151 @@ class CreatureBody {
       out[o12 + 11] = z1.z;
     }
   }
+
+  /// Radio del cráneo (u): la malla y los marcos usan el mismo.
+  double get headRadius => spine.radii[0] * 1.15 * genome.headScale;
+
+  /// Dónde va el ojo de [side] en el marco de la cabeza (§4.5.3), con
+  /// cráneo de radio [r]: el centro del iris, la normal del cráneo ahí y
+  /// el radio del ojo. La malla y el marco del ojo usan lo mismo.
+  static ({Vector3 center, Vector3 normal, Vector3 onSkull, double radius})
+  eyeSpot(CreatureGenome g, double r, double side) {
+    final er =
+        r * (g.species.plan == BodyPlan.biped ? 0.3 : 0.2) * g.eyeScale;
+    final skullC = Vector3(0, r * 0.08, 0);
+    final skullR = Vector3(r * 0.92, r * 0.86, r * 1.0);
+    final d = Vector3(side * 0.62, 0.34, 0.7)..normalize();
+    final onSkull = Vector3(
+      skullC.x + d.x * skullR.x,
+      skullC.y + d.y * skullR.y,
+      skullC.z + d.z * skullR.z,
+    );
+    final n = Vector3(d.x / skullR.x, d.y / skullR.y, d.z / skullR.z)
+      ..normalize();
+    return (
+      center: onSkull + n * (er * 0.1),
+      normal: n,
+      onSkull: onSkull,
+      radius: er,
+    );
+  }
+
+  // ── Ojos: parpadeo y mirada (§4.5.3) ────────────────────────────────
+
+  /// Tope de articulaciones por criatura (§10.2).
+  static const maxJoints = 64;
+
+  /// Lo que miran los ojos sin girar la cabeza (el jugador cerca). Si hay
+  /// [lookTarget], miran eso.
+  Vector3? gazeTarget;
+
+  /// Apertura del párpado (0 cerrado, 1 abierto) y giro de los ojos.
+  double eyeOpen = 1;
+  double _blinkIn = 1.5, _blinkT = -1, _eyeYaw = 0, _eyePitch = 0;
+  double _saccadeIn = 1, _sacYaw = 0, _sacPitch = 0;
+  bool _doubleBlink = false;
+
+  static const blinkTime = 0.16;
+
+  void _stepEyes(double dt) {
+    if (dt <= 0) return;
+    // Parpadeo: cada 2–6 s, a veces doble.
+    _blinkIn -= dt;
+    if (_blinkT < 0 && _blinkIn <= 0) {
+      _blinkT = 0;
+      _blinkIn = _doubleBlink ? 0.22 : 2 + _rand() * 4;
+      _doubleBlink = !_doubleBlink && _rand() < 0.2;
+    }
+    var blink = 0.0;
+    if (_blinkT >= 0) {
+      _blinkT += dt;
+      final t = _blinkT / blinkTime;
+      blink = t < 0.4 ? t / 0.4 : math.max(0.0, 1 - (t - 0.4) / 0.6);
+      if (t >= 1) _blinkT = -1;
+    }
+    // Dormida, cerrados; comiendo, entornados; cansada, caídos.
+    final rest = switch (gesture) {
+      BodyGesture.sleep => 0.05,
+      BodyGesture.eat => 0.55,
+      _ => 1.0 - 0.4 * tiredness,
+    };
+    final want = rest * (1 - blink);
+    eyeOpen += (want - eyeOpen) * math.min(1.0, (want < eyeOpen ? 40 : 14) * dt);
+
+    // Mirada: a lo que mira la cabeza, al jugador, o saltitos en reposo.
+    final target = lookTarget ?? gazeTarget;
+    var yaw = 0.0, pitch = 0.0;
+    if (target != null) {
+      final to = target - _headP;
+      final x = _headUp.cross(_headZ)..normalize();
+      final y = _headZ.cross(x)..normalize();
+      final fz = to.dot(_headZ);
+      yaw = math.atan2(to.dot(x), math.max(1e-6, fz.abs()));
+      pitch = math.atan2(to.dot(y), math.max(1e-6, fz.abs()));
+    } else {
+      _saccadeIn -= dt;
+      if (_saccadeIn <= 0) {
+        _saccadeIn = 0.6 + _rand() * 1.8;
+        _sacYaw = (_rand() * 2 - 1) * 0.25;
+        _sacPitch = (_rand() * 2 - 1) * 0.12;
+      }
+      yaw = _sacYaw;
+      pitch = _sacPitch;
+    }
+    yaw = yaw.clamp(-0.45, 0.45);
+    pitch = pitch.clamp(-0.25, 0.25);
+    // Los ojos son rápidos: casi un salto, pero sin teletransportarse.
+    final k = math.min(1.0, 18 * dt);
+    _eyeYaw += (yaw - _eyeYaw) * k;
+    _eyePitch += (pitch - _eyePitch) * k;
+  }
+
+  /// Marcos de los ojos: la base de la cabeza en el centro del iris,
+  /// girada por la mirada y aplastada en Y por el párpado.
+  void _writeEyes(Float64List out, int j) {
+    final h = _headIndex * 12;
+    final px = out[h], py = out[h + 1], pz = out[h + 2];
+    final xx = out[h + 3], xy = out[h + 4], xz = out[h + 5];
+    final yx = out[h + 6], yy = out[h + 7], yz = out[h + 8];
+    final zx = out[h + 9], zy = out[h + 10], zz = out[h + 11];
+    final cy = math.cos(_eyeYaw), sy = math.sin(_eyeYaw);
+    final cp = math.cos(_eyePitch), spp = math.sin(_eyePitch);
+    // Giro sobre Y (Z hacia X con yaw > 0) y luego sobre X (Z hacia Y
+    // con pitch > 0), como se mide en [_stepEyes].
+    final x1x = xx * cy - zx * sy, x1y = xy * cy - zy * sy;
+    final x1z = xz * cy - zz * sy;
+    final z1x = zx * cy + xx * sy, z1y = zy * cy + xy * sy;
+    final z1z = zz * cy + xz * sy;
+    final z2x = z1x * cp + yx * spp, z2y = z1y * cp + yy * spp;
+    final z2z = z1z * cp + yz * spp;
+    final y2x = yx * cp - z1x * spp, y2y = yy * cp - z1y * spp;
+    final y2z = yz * cp - z1z * spp;
+    final open = math.max(0.06, eyeOpen);
+    for (var e = 0; e < 2; e++) {
+      final c = _eyeLocal[e];
+      final o = (j + e) * 12;
+      out[o] = px + xx * c.x + yx * c.y + zx * c.z;
+      out[o + 1] = py + xy * c.x + yy * c.y + zy * c.z;
+      out[o + 2] = pz + xz * c.x + yz * c.y + zz * c.z;
+      out[o + 3] = x1x;
+      out[o + 4] = x1y;
+      out[o + 5] = x1z;
+      out[o + 6] = y2x * open;
+      out[o + 7] = y2y * open;
+      out[o + 8] = y2z * open;
+      out[o + 9] = z2x;
+      out[o + 10] = z2y;
+      out[o + 11] = z2z;
+    }
+  }
+
+  late final List<Vector3> _eyeLocal = [
+    for (final side in [-1.0, 1.0]) eyeSpot(genome, headRadius, side).center,
+  ];
+
+  late final int _headIndex = joints.indexWhere(
+    (q) => q.kind == JointKind.head,
+  );
 
   bool _inWater() {
     final c = center;

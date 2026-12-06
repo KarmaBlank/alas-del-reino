@@ -100,6 +100,14 @@ class CreatureGenome {
   /// Con qué probabilidad salió rara (para rearmarla igual).
   final double rareOdds;
 
+  /// Qué tan cría es (1 recién nacida, 0 adulta).
+  double get youth => ((1 - growth) / 0.6).clamp(0.0, 1.0);
+
+  /// La cría tiene la cabeza y los ojos más grandes (§16.5): +30 % la
+  /// cabeza y +20 % los ojos al nacer, nada de adulta.
+  double get headScale => 1 + 0.3 * youth;
+  double get eyeScale => 1 + 0.2 * youth;
+
   /// Se monta si la especie se monta y ya es adulta (§16.5).
   bool get rideable => species.rideable && growth >= 1;
 

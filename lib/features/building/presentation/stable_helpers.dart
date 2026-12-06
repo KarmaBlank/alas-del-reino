@@ -56,7 +56,8 @@ class StableWalkers {
             plan == BodyPlan.serpent) {
           continue;
         }
-        want['${c.species.number}:${c.genome.seed}'] = c;
+        // Con el tamaño: si una cría crece, se rearma con fundido.
+        want['${c.species.number}:${c.genome.seed}:${c.genome.growth}'] = c;
       }
     }
     for (final e in want.entries) {

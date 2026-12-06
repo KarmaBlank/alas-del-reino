@@ -52,6 +52,9 @@ class _Live {
   final TrustState trust = TrustState();
   double fade = 0;
   bool leaving = false;
+
+  /// Saltitos que le quedan (s): la cría al salir del huevo (§16.5).
+  double hop = 0;
   double stepAcc = 0, brainAcc = 0, groundAcc = 0, seenFor = 0;
   late final Float64List shown = Float64List(body.frames.length);
 
@@ -141,6 +144,10 @@ class CreatureController {
 
   /// Niveles de LOD (§4.8): distancias a la cámara.
   static const lodA = 45.0, lodB = 150.0, lodC = 400.0;
+
+  /// A cuánto miran los ojos al jugador (u) y el punto (su cara).
+  static const gazeReach = 10.0;
+  final vm.Vector3 _gazeAt = vm.Vector3.zero();
   static const fadeTime = 0.5;
 
   /// Cuántas criaturas hay y en qué nivel (para la medición).
@@ -818,6 +825,11 @@ class CreatureController {
       if (l.distance < lodA && l.body.speed < 0.2) l.body.settleFeet();
     }
 
+    // Los ojos siguen al jugador si está cerca y no huye de él (§4.5.3).
+    l.body.gazeTarget = dist < gazeReach && l.brain.state != BrainState.flee
+        ? (_gazeAt..setFrom(me)..addScaled(me.normalized(), 0.12))
+        : null;
+
     // Cerebro a 10 Hz (lejos, a 1 Hz).
     final brainHz = isCompanion ? 10.0 : CreatureLod.brainHz(dist);
     l.brainAcc += dt;
@@ -888,6 +900,7 @@ class CreatureController {
       if (visible) {
         model.castShadow = l.lod.shadow;
         l.body.interpolatedFrames(alpha, l.shown);
+        if (l.hop > 0) _hopOffset(l, dt);
         final ease = l.fade * l.fade * (3 - 2 * l.fade);
         model.pose(l.shown, ease, center);
       }
@@ -1001,8 +1014,8 @@ class CreatureController {
       _nestAcc = 0;
       _refreshNests(me);
     }
-    for (final egg in eggs.hatch(now)) {
-      _hatch(egg);
+    for (final e in eggs.hatch(now)) {
+      _hatch(e, me);
     }
     _growAcc += dt;
     if (_growAcc >= 1) {
@@ -1184,10 +1197,23 @@ class CreatureController {
     return true;
   }
 
-  void _hatch(CreatureEgg egg) {
-    final c = Companion.hatch(egg);
+  void _hatch(IncubatingEgg e, vm.Vector3 me) {
+    final c = Companion.hatch(e.egg);
     final milestone = codex.markBonded(c.species.number);
     party.add(c);
+    // Si estás cerca y no hay otra afuera, sale del huevo con un saltito.
+    final at = e.at, i = party.party.indexOf(c);
+    if (at != null &&
+        at.distanceTo(me) < 60 &&
+        i >= 0 &&
+        _companion == null &&
+        !_riding &&
+        _world != null) {
+      party.outIndex = i;
+      _companion = _makeLive('compañera', c.genome, at, reduced: false)
+        ..brain.state = BrainState.follow
+        ..hop = hopTime;
+    }
     _saveNow();
     _say(
       '¡Nació una cría de ${c.species.name}!',
@@ -1199,9 +1225,37 @@ class CreatureController {
     );
   }
 
-  /// Las crías del grupo crecen con el tiempo que pasan contigo.
+  /// Dos saltitos en [hopTime] s: sube todo el cuerpo y cae.
+  static const hopTime = 0.9;
+
+  void _hopOffset(_Live l, double dt) {
+    l.hop = math.max(0.0, l.hop - dt);
+    final t = 1 - l.hop / hopTime;
+    // Dos arcos: el primero más alto.
+    final arc = t < 0.55
+        ? math.sin(t / 0.55 * math.pi)
+        : 0.6 * math.sin((t - 0.55) / 0.45 * math.pi);
+    final h = arc * 0.5 * l.genome.size;
+    final up = l.body.center.normalized();
+    final f = l.shown;
+    for (var o = 0; o + 2 < f.length; o += 12) {
+      f[o] += up.x * h;
+      f[o + 1] += up.y * h;
+      f[o + 2] += up.z * h;
+    }
+  }
+
+  /// Las crías crecen con el tiempo que pasan contigo: en el grupo y en
+  /// el establo de tu base.
   void _grow(double dt) {
     var changed = false;
+    for (final c in party.stable) {
+      if (!c.isYoung) continue;
+      final before = c.species.number;
+      if (!c.grow(dt)) continue;
+      changed = true;
+      if (c.species.number != before) codex.markBonded(c.species.number);
+    }
     for (var i = 0; i < party.party.length; i++) {
       final c = party.party[i];
       if (!c.isYoung) continue;

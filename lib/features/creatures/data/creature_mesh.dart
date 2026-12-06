@@ -371,7 +371,7 @@ class CreatureMesh {
   /// o astas ramificadas (ciervo).
   void _horns(int j) {
     final sp = genome.species;
-    final r = body.spine.radii[0] * 1.15;
+    final r = body.headRadius;
     final ivory = _mixC(_white, _base, 0.25);
     final dark = _mixC(_base, _dark, 0.45);
     for (final side in [-1.0, 1.0]) {
@@ -865,7 +865,7 @@ class CreatureMesh {
   /// la articulación de la cabeza (+Z adelante).
   void _head(int j) {
     final sp = genome.species;
-    final r = body.spine.radii[0] * 1.15;
+    final r = body.headRadius;
     final s = genome.size;
     Vector3 place(Vector3 p) => _local(j, p.x, p.y, p.z);
     final skullC = Vector3(0, r * 0.08, 0);
@@ -983,19 +983,20 @@ class CreatureMesh {
     }
 
     // Ojos sobre la superficie del cráneo: párpado, iris con degradé,
-    // pupila y un brillo blanco.
-    final er = r * (sp.plan == BodyPlan.biped ? 0.3 : 0.2);
+    // pupila y un brillo blanco. El iris, la pupila y el brillo van en la
+    // articulación del ojo (parpadea y mira, §4.5.3); el párpado y la
+    // ceja, en la cabeza.
     for (final side in [-1.0, 1.0]) {
-      final d = Vector3(side * 0.62, 0.34, 0.7)..normalize();
-      final onSkull = Vector3(
-        skullC.x + d.x * skullR.x,
-        skullC.y + d.y * skullR.y,
-        skullC.z + d.z * skullR.z,
+      final spot = CreatureBody.eyeSpot(genome, r, side);
+      final er = spot.radius;
+      final onSkull = spot.onSkull;
+      final nL = spot.normal;
+      var ej = body.joints.indexWhere(
+        (q) => q.kind == JointKind.eye && q.side == side.toInt(),
       );
-      final nL = Vector3(d.x / skullR.x, d.y / skullR.y, d.z / skullR.z)
-        ..normalize();
+      if (ej < 0) ej = j;
       if (reduced) {
-        _diamond(place(onSkull), er, _eye, j);
+        _diamond(place(onSkull), er, _eye, ej);
         continue;
       }
       _ellipsoid(
@@ -1007,13 +1008,13 @@ class CreatureMesh {
         segs: 8,
         rows: 4,
       );
-      final iris = onSkull + nL * (er * 0.1);
+      final iris = spot.center;
       final irisLight = _mixC(_eye, _white, 0.3);
       _ellipsoid(
         iris,
         Vector3.all(er),
         (n) => _mixC(_eye * 0.75, irisLight, 0.5 - n.y * 0.5),
-        j,
+        ej,
         place: place,
         segs: 8,
         rows: 6,
@@ -1022,7 +1023,7 @@ class CreatureMesh {
         iris + nL * (er * 0.62),
         Vector3.all(er * 0.48),
         (_) => _dark,
-        j,
+        ej,
         place: place,
         segs: 6,
         rows: 4,
@@ -1032,7 +1033,7 @@ class CreatureMesh {
         shine,
         Vector3.all(er * 0.18),
         (_) => _white,
-        j,
+        ej,
         place: place,
         segs: 5,
         rows: 3,

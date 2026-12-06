@@ -98,10 +98,17 @@ class CompanionSnapshot {
     required this.dy,
     required this.dz,
     required this.heading,
+    this.growth = 1,
+    this.hatched = false,
   });
 
   static const byteLength = 12;
   static const posStep = 1 / 16;
+
+  /// Tamaño de cría (0,4–1, en pasos de 5 %) y si salió de un huevo
+  /// (`criaturas.md` §16.5): los demás la ven de su tamaño y color.
+  final double growth;
+  final bool hatched;
 
   /// Número del Códice (0 = ninguna fuera) y semilla del individuo.
   final int species, seed;
@@ -122,6 +129,11 @@ class CompanionSnapshot {
     b.setInt8(8, _q(dy));
     b.setInt8(9, _q(dz));
     b.setUint8(10, ((heading + math.pi) / (2 * math.pi) * 256).round() & 255);
+    // Byte 11: 0 = adulta salvaje (lo que mandaban las versiones viejas).
+    b.setUint8(
+      11,
+      (hatched ? 0x80 : 0) | (growth < 1 ? (growth * 20).round() & 0x1f : 0),
+    );
     return b.buffer.asUint8List();
   }
 
@@ -135,6 +147,11 @@ class CompanionSnapshot {
       dy: b.getInt8(8) * posStep,
       dz: b.getInt8(9) * posStep,
       heading: b.getUint8(10) / 256 * 2 * math.pi - math.pi,
+      growth: switch (b.getUint8(11) & 0x1f) {
+        0 => 1.0,
+        final g => g / 20,
+      },
+      hatched: b.getUint8(11) & 0x80 != 0,
     );
   }
 

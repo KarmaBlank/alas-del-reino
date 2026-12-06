@@ -366,6 +366,8 @@ extension CreatureLink on CreatureController {
       dy: rel.y.clamp(-7.9, 7.9),
       dz: rel.z.clamp(-7.9, 7.9),
       heading: _headingOf(c.body.center.normalized(), c.body.forward),
+      growth: c.genome.growth,
+      hatched: c.genome.rareOdds != rareChance,
     );
   }
 
@@ -379,7 +381,10 @@ extension CreatureLink on CreatureController {
     final sp = speciesByNumber(s.species);
     if (sp == null) return;
     final pos = playerPos + vm.Vector3(s.dx, s.dy, s.dz);
-    if (l == null || l.genome.seed != s.seed || l.genome.species != sp) {
+    if (l == null ||
+        l.genome.seed != s.seed ||
+        l.genome.species != sp ||
+        l.genome.growth != s.growth) {
       l?.leaving = true;
       if (l != null) {
         l.model?.dispose();
@@ -387,7 +392,12 @@ extension CreatureLink on CreatureController {
       }
       l = _remoteCompanions[id] = _makeLive(
         'r:$id',
-        CreatureGenome(sp, s.seed),
+        CreatureGenome(
+          sp,
+          s.seed,
+          growth: s.growth,
+          rareOdds: s.hatched ? Growth.rareChance : rareChance,
+        ),
         pos,
         reduced: false,
       );

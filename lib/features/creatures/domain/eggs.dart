@@ -228,12 +228,12 @@ class EggState {
 
   /// Saca los que ya nacen a [now]. Si el reloj volvió atrás (otra
   /// partida), el huevo sigue desde ahí sin perder lo que llevaba.
-  List<CreatureEgg> hatch(double now) {
-    final out = <CreatureEgg>[];
+  List<IncubatingEgg> hatch(double now) {
+    final out = <IncubatingEgg>[];
     incubating.removeWhere((e) {
       if (now < e.startedAt) e.startedAt = now;
       if (!e.ready(now)) return false;
-      out.add(e.egg);
+      out.add(e);
       return true;
     });
     return out;
