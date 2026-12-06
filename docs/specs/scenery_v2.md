@@ -1,6 +1,7 @@
 # Spec: Escenografía v2 — bosques frondosos con impostores
 
-Estado: **Borrador** (2026-12-05). Fase 2 de `loop_criaturas.md` §19
+Estado: **Aprobado** (2026-12-05, con las recomendaciones de §9; paso 1
+de §8 implementado, ver §10). Fase 2 de `loop_criaturas.md` §19
 (detalla §16). Al aprobarse reemplaza §2–§5 y §8 de `scenery.md`; la
 colisión (§6) se conserva.
 
@@ -121,3 +122,31 @@ no rehechas siguen con el arte de hoy.
 3. ¿Caché de impostores en disco (~30 MB)? **Sí.**
 4. ¿Una vitrina (`--vitrina roble`) para mostrarte cada especie, abierta
    solo cuando me digas? **Sí.**
+
+## 10. Paso 1 implementado (2026-12-05): base y piedras
+
+- **Variantes** (`data/rock_variants.dart`): 8 piedras de la semilla del
+  mundo: 4 redondeadas (LOD0 320 tri), 2 peñones y 2 losas (LOD0 1 280
+  tri); LOD1 de 80 tri con la misma función de forma (la silueta
+  coincide). Icosaedro subdividido + ruido + estratos inclinados + cima
+  recortada; base hundida.
+- **Instancias** (`data/rock_instances.dart`): el reparto de siempre
+  (mismas celdas y números: los árboles no se mueven) arma un registro
+  por piedra (matriz, fundido, tono, musgo por bioma, variante). Las dos
+  versiones del parche traen las mismas piedras; las formas sólidas
+  salen del alto de la variante.
+- **Dibujo** (`presentation/rock_layer.dart`, `scenery.fmat`): 16
+  `InstancedMesh` (8 variantes × 2 niveles) con recorte por instancia. El
+  nivel 0 solo se carga en parches a < 120 u (se suelta a > 150 u).
+  `scenery.fmat` es la luz de `terrain.fmat` más el fundido por
+  instancia (misma cuenta que `domain/scenery_fade.dart`, con el
+  dithering de `lod_fade.glsl` del motor) y el musgo arriba según la
+  normal. Lo invisible se colapsa en el vertex shader (no se rasteriza).
+- **Diferencias con §4** (hasta los pasos siguientes):
+  - los peñones se van entre 480 y 560 u, porque los parches de
+    escenografía llegan a 620 u; llegan a 900 u cuando el anillo lejano
+    crezca con los impostores (paso 3);
+  - las distancias son las de Media en todas las calidades; la calidad
+    se conecta con los árboles;
+  - el dithering es el patrón del motor, sin ruido por instancia.
+

@@ -10,6 +10,7 @@ import '../../sky/domain/cloud_field.dart';
 import '../../sky/presentation/cloud_shadow_params.dart';
 import '../data/scenery_builder.dart';
 import '../domain/scenery_obstacles.dart';
+import 'rock_layer.dart';
 import '../../sky/presentation/cel_style.dart';
 
 /// Rocas y árboles alrededor de la cámara (`scenery.md`), por parches de
@@ -20,14 +21,21 @@ import '../../sky/presentation/cel_style.dart';
 /// Usa el material del terreno (misma luz, sombras de nubes y colores):
 /// todo se ve del mismo mundo.
 class SceneryRenderer {
-  SceneryRenderer._(this.config, this._material, this._leaves, this.obstacles)
-    : _level = config.maxLevel - 2,
+  SceneryRenderer._(
+    this.config,
+    this._material,
+    this._leaves,
+    this.obstacles,
+    this._rocks,
+  ) : _level = config.maxLevel - 2,
       _lod = TerrainLod(
         radius: config.radius,
         maxLevel: config.maxLevel - 2,
         // Parches de este nivel hasta ~650 u.
         splitFactor: 8.5,
-      );
+      ) {
+    root.add(_rocks.root);
+  }
 
   /// [obstacles]: donde se anotan las formas sólidas de lo cercano, para
   /// que el viajero choque con ellas.
@@ -41,13 +49,20 @@ class SceneryRenderer {
     // Hojas y ramas de pino (tarjetas recortadas por el shader).
     final leaves = await loadFmatMaterial('assets/materials/foliage.fmat');
     leaves.parameters.setVec3('wind', CloudField.wind);
-    return SceneryRenderer._(config, material, leaves, obstacles);
+    // Piedras v2: instancias de unas pocas variantes (`scenery_v2.md`).
+    final rocks = await RockLayer.create(config.seed);
+    return SceneryRenderer._(config, material, leaves, obstacles, rocks);
   }
 
   final PlanetConfig config;
   final PreprocessedMaterial _material;
   final PreprocessedMaterial _leaves;
   final SceneryObstacles obstacles;
+  final RockLayer _rocks;
+
+  /// Reloj que solo avanza (s): nacimiento de lo que aparece (fundido de
+  /// entrada, `scenery_v2.md` §4).
+  double _clock = 0;
   final int _level;
   final TerrainLod _lod;
   final Node root = Node(name: 'scenery');
@@ -56,7 +71,8 @@ class SceneryRenderer {
   Set<_Piece> _shown = {};
 
   // TEMPORAL: registro del vuelo de prueba.
-  String get debugStats => 'scen=${_cache.length}/${_shown.length}';
+  String get debugStats =>
+      'scen=${_cache.length}/${_shown.length} rocas=${_rocks.rockCount}';
   bool _building = false;
   double _sinceCheck = 0;
 
@@ -66,15 +82,23 @@ class SceneryRenderer {
   static const _maxFar = 260;
   static const _batch = 4;
 
+  /// Parches cuyo centro está a menos de esto cargan las piedras de
+  /// detalle (y las sueltan pasado [_detailOut]). Cubre el fundido de
+  /// 30 u, medio parche (~55 u) y lo que se vuela entre revisiones.
+  static const _detailIn = 120.0;
+  static const _detailOut = 150.0;
+
   /// Ajustes del cel shading (panel de ajustes).
   void applyCel() {
     CelStyle.applyTo(_material);
     CelStyle.applyTo(_leaves);
+    CelStyle.applyTo(_rocks.material);
   }
 
   void setClouds(CloudField field) {
     setCloudShadowParams(_material, field);
     setCloudShadowParams(_leaves, field);
+    setCloudShadowParams(_rocks.material, field);
   }
 
   /// Arma lo cercano antes de mostrar el mundo.
@@ -102,20 +126,27 @@ class SceneryRenderer {
     if (fillColor != null) leaves.setVec3('fill_color', fillColor);
     if (bounceColor != null) leaves.setVec3('bounce_color', bounceColor);
     if (sunColor != null) leaves.setVec3('sun_color', sunColor);
-    setTerrainLook(
-      _material,
-      camera: camera,
-      sunDirection: sunDirection,
-      fillColor: fillColor,
-      rimColor: rimColor,
-      bounceColor: bounceColor,
-      time: time,
-    );
+    for (final m in [_material, _rocks.material]) {
+      setTerrainLook(
+        m,
+        camera: camera,
+        sunDirection: sunDirection,
+        fillColor: fillColor,
+        rimColor: rimColor,
+        bounceColor: bounceColor,
+        time: time,
+      );
+    }
+    _clock += dt;
+    _rocks.material.parameters.setFloat('clock', _clock);
     _sinceCheck += dt;
     if (_building || _sinceCheck < 0.3) return;
     _sinceCheck = 0;
     _refresh(_wanted(camera), camera);
   }
+
+  double _distance(PatchKey k, vm.Vector3 camera) =>
+      (k.centerDirection * config.radius).distanceTo(camera);
 
   Set<_Piece> _wanted(vm.Vector3 camera) {
     final ground = camera.normalized() * config.radius;
@@ -148,6 +179,9 @@ class SceneryRenderer {
         );
         final built = await compute(_buildScenery, job);
         for (var i = 0; i < pieces.length; i++) {
+          final key = pieces[i].key;
+          _rocks.put(key, built[i].rocks,
+              born: _clock, detailed: _distance(key, camera) < _detailIn);
           final data = built[i].mesh;
           final leafData = built[i].leaves;
           if (!pieces[i].far) obstacles.put(pieces[i].key, built[i].solids);
@@ -180,10 +214,10 @@ class SceneryRenderer {
         if (missing.length > _batch) _sinceCheck = 1;
       }
     }
-    _show(wanted);
+    _show(wanted, camera);
   }
 
-  void _show(Set<_Piece> wanted) {
+  void _show(Set<_Piece> wanted, vm.Vector3 camera) {
     // Mientras falta la versión que toca, se deja la otra: nunca un hueco.
     final shown = <_Piece>{};
     for (final p in wanted) {
@@ -203,6 +237,19 @@ class SceneryRenderer {
       if (n != null) root.add(n);
     }
     _shown = shown;
+    // Piedras: las de los parches que se ven; detalle solo cerca.
+    final keys = {for (final p in shown) p.key};
+    for (final k in _rocks.keys.where((k) => !keys.contains(k)).toList()) {
+      _rocks.remove(k);
+    }
+    for (final k in _rocks.keys) {
+      final d = _distance(k, camera);
+      if (d < _detailIn) {
+        _rocks.setDetailed(k, true);
+      } else if (d > _detailOut) {
+        _rocks.setDetailed(k, false);
+      }
+    }
     _trim(far: false, max: _maxNear);
     _trim(far: true, max: _maxFar);
   }
@@ -238,7 +285,8 @@ typedef _Job = ({
 });
 
 // Corre en un isolate.
-List<({MeshData? mesh, MeshData? leaves, Float32List solids})> _buildScenery(
+List<({MeshData? mesh, MeshData? leaves, Float32List solids, Float32List rocks})>
+    _buildScenery(
   _Job job,
 ) {
   final sampler = TerrainSampler(job.config);
@@ -266,6 +314,7 @@ List<({MeshData? mesh, MeshData? leaves, Float32List solids})> _buildScenery(
                   indices: m.indices,
                 ),
           solids: m.obstacles,
+          rocks: m.rocks,
         );
       }(),
   ];

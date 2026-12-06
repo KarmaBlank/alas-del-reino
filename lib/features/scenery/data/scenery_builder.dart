@@ -7,13 +7,15 @@ import '../../planet/domain/biome.dart';
 import '../../planet/domain/terrain_lod.dart';
 import '../../planet/domain/terrain_sampler.dart';
 import '../domain/scenery_obstacles.dart';
+import 'rock_instances.dart';
+import 'rock_variants.dart';
 
 /// Rocas y árboles de un parche del terreno (`scenery.md`), como arreglos
 /// planos (para armarse en un isolate). Todo sale de la semilla: el mismo
 /// árbol en el mismo lugar para todos.
 class SceneryMesh {
   SceneryMesh(this.positions, this.normals, this.colors, this.indices,
-      this.obstacles, this.leaves);
+      this.obstacles, this.leaves, this.rocks);
 
   final Float32List positions;
   final Float32List normals;
@@ -30,7 +32,14 @@ class SceneryMesh {
   /// Hojas y ramas de pino: tarjetas para `foliage.fmat` (solo cerca).
   final LeafCards leaves;
 
-  bool get isEmpty => indices.isEmpty && leaves.isEmpty;
+  /// Piedras instanciadas (`scenery_v2.md`): de a [rockStride] números
+  /// (ver `rock_instances.dart`). Las dos versiones del parche (cerca y
+  /// lejos) traen las mismas: el material decide cuánto se ve cada una.
+  final Float32List rocks;
+
+  int get rockCount => rocks.length ~/ rockStride;
+
+  bool get isEmpty => indices.isEmpty && leaves.isEmpty && rocks.isEmpty;
   int get vertexCount => positions.length ~/ 3;
 }
 
@@ -135,9 +144,8 @@ SceneryMesh buildScenery(TerrainSampler sampler, PatchKey key, {bool far = false
       } else if (roll < treeChance + rockChance) {
         // La mayoría medianas; de vez en cuando una roca enorme.
         final big = size > 0.88;
-        if (far && !big && size < 0.6) continue;
         final width = big ? 1.8 + (size - 0.88) * 14 : 0.35 + size * 1.2;
-        _rock(b, p, dir, yaw, width, s.color, shapeSeed, far: far);
+        _rock(b, p, dir, yaw, width, s.biome, shapeSeed, config.seed);
       } else if (!far &&
           roll < treeChance + rockChance +
               (_bushes[s.biome] ?? 0) * (0.5 + grove)) {
@@ -475,65 +483,14 @@ void _foliage(_Builder b, _Frame f, Vector3 c, double radius, Vector3 center,
 /// Roca en losa (como la referencia): ancha y baja, algo inclinada, con la
 /// cara de arriba casi plana; gris azulado con poco musgo. Las vetas,
 /// grietas y el relieve los pinta el material (alfa 0,6 = piedra).
+/// Piedra (`scenery_v2.md` §2): una instancia de una de las variantes
+/// de `rock_variants.dart`, más su forma sólida si es la versión cercana.
 void _rock(_Builder b, Vector3 p, Vector3 up, double yaw, double width,
-    LinearColor ground, int seed, {required bool far}) {
-  final rng = math.Random(seed);
-  final level = _Frame(p, up, yaw);
-  final tilt = (rng.nextDouble() - 0.5) * 0.6;
-  final f = _Frame(p, (level.up * math.cos(tilt) + level.x * math.sin(tilt)),
-      yaw);
-  final tone = 0.85 + rng.nextDouble() * 0.3;
-  final stone = Vector3(0.25, 0.28, 0.32) * tone;
-  final moss = Vector3(0.2, 0.36, 0.08);
-  final height = width * (0.36 + rng.nextDouble() * 0.24);
-  b.ellipsoid(f, height * 0.2, width * 0.95, height * 0.9);
-  _blob(b, f, 0, height * 0.2, 0, width, height, stone, moss, seed,
-      far ? 1 : (width > 1.4 ? 3 : 2), 0.2,
-      mossOnTop: true, flatTop: 0.62 + 0.2 * rng.nextDouble(), alpha: 0.6);
-}
-
-/// Una bola deformada (octaedro subdividido). [top] tiñe lo que mira
-/// hacia arriba (luz pintada en copas, musgo en rocas).
-void _blob(_Builder b, _Frame f, double cx, double cy, double cz,
-    double radius, double height, Vector3 color, Vector3 top, int seed,
-    int subdivisions, double lumpiness,
-    {bool mossOnTop = false, double flatTop = 1, double alpha = 1}) {
-  final sphere = _spheres[subdivisions];
-  final rng = math.Random(seed);
-  final axes = [
-    for (var k = 0; k < 3; k++)
-      Vector3(rng.nextDouble() - 0.5, rng.nextDouble() - 0.5,
-              rng.nextDouble() - 0.5)
-          .normalized(),
-  ];
-  final phases = [for (var k = 0; k < 3; k++) rng.nextDouble() * 6.3];
-  final first = b.vertexCount;
-  for (final v in sphere.vertices) {
-    var bump = 1.0;
-    for (var k = 0; k < 3; k++) {
-      bump += lumpiness * math.sin(v.dot(axes[k]) * (2.5 + k) + phases[k]) /
-          (k + 1);
-    }
-    final lx = v.x * radius * bump, lz = v.z * radius * bump;
-    // Cara de arriba recortada: losa, no bola.
-    final ly = math.min(v.y * height * bump, height * flatTop);
-    final up = v.y;
-    var c = mossOnTop
-        ? _mix(color, top, _smooth(0.6, 0.95, up) * 0.5)
-        : _mix(color, top, _smooth(-0.2, 1.0, up));
-    // Más oscuro abajo (donde toca el suelo): asienta la roca y no flota.
-    if (mossOnTop) c = c * (0.45 + 0.55 * _smooth(-0.5, 0.45, up));
-    // En la cara recortada, la normal mira hacia arriba.
-    final cutTop = v.y * height * bump > height * flatTop;
-    b.vertex(f.at(cx + lx, cy + ly, cz + lz),
-        cutTop
-            ? f.dir(v.x * 0.25 / radius, 1 / height, v.z * 0.25 / radius)
-            : f.dir(v.x / radius, v.y / height, v.z / radius),
-        c, alpha: alpha);
-  }
-  for (final t in sphere.triangles) {
-    b.triangle(first + t[0], first + t[1], first + t[2]);
-  }
+    Biome biome, int seed, int worldSeed) {
+  final rock = addRock(b.rocks,
+      ground: p, up: up, yaw: yaw, width: width, biome: biome, seed: seed);
+  final top = rockVariantHeight(worldSeed, rock.variant) * width;
+  b.ellipsoid(_Frame(p, rock.up, yaw), top * 0.4, width * 0.9, top * 0.6);
 }
 
 Vector3 _mix(Vector3 a, Vector3 b, double t) => a + (b - a) * t;
@@ -634,6 +591,7 @@ class _Builder {
           color);
 
   final _solid = <double>[];
+  final rocks = <double>[];
   bool solids = true;
 
   /// Una forma sólida a lo largo del "arriba" de [f], de [y0] a [y1].
@@ -662,5 +620,6 @@ class _Builder {
       Float32List.fromList(_lc),
       Uint32List.fromList(_li),
     ),
+    Float32List.fromList(rocks),
   );
 }

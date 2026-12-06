@@ -1,0 +1,198 @@
+import 'dart:math' as math;
+
+import 'package:alas_del_reino/features/planet/domain/biome.dart';
+import 'package:alas_del_reino/features/planet/domain/planet_config.dart';
+import 'package:alas_del_reino/features/planet/domain/terrain_lod.dart';
+import 'package:alas_del_reino/features/planet/domain/terrain_sampler.dart';
+import 'package:alas_del_reino/features/scenery/data/rock_instances.dart';
+import 'package:alas_del_reino/features/scenery/data/rock_variants.dart';
+import 'package:alas_del_reino/features/scenery/data/scenery_builder.dart';
+import 'package:alas_del_reino/features/scenery/domain/scenery_fade.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:vector_math/vector_math.dart';
+
+/// Piedras de la escenografía v2 (`docs/specs/scenery_v2.md`).
+void main() {
+  const config = PlanetConfig(seed: 42);
+  final variants = buildRockVariants(config.seed);
+
+  group('variantes', () {
+    test('hay 8 y la misma semilla da las mismas', () {
+      expect(variants, hasLength(rockVariantCount));
+      final again = buildRockVariants(config.seed);
+      for (var v = 0; v < rockVariantCount; v++) {
+        expect(again[v].lod0.positions, variants[v].lod0.positions);
+      }
+      final other = buildRockVariants(7);
+      expect(other[0].lod0.positions, isNot(variants[0].lod0.positions));
+    });
+
+    test('triángulos dentro del tope (§3): LOD0 ≤ 1 280, LOD1 = 80', () {
+      for (var v = 0; v < rockVariantCount; v++) {
+        final fine = slabVariants.contains(v) || boulderVariants.contains(v);
+        expect(variants[v].lod0.triangleCount, fine ? 1280 : 320);
+        expect(variants[v].lod1.triangleCount, 80);
+      }
+    });
+
+    test('mallas cerradas: cada arista la comparten dos caras', () {
+      for (final v in variants) {
+        for (final m in [v.lod0, v.lod1]) {
+          final edges = <int, int>{};
+          for (var t = 0; t < m.indices.length; t += 3) {
+            for (var e = 0; e < 3; e++) {
+              final a = m.indices[t + e], b = m.indices[t + (e + 1) % 3];
+              final key = a < b ? a * 100000 + b : b * 100000 + a;
+              edges[key] = (edges[key] ?? 0) + 1;
+            }
+          }
+          expect(edges.values.every((n) => n == 2), isTrue);
+        }
+      }
+    });
+
+    test('las caras miran hacia afuera (antihorario, como el terreno)', () {
+      for (final v in variants) {
+        for (final m in [v.lod0, v.lod1]) {
+          Vector3 at(int i) => Vector3(m.positions[i * 3],
+              m.positions[i * 3 + 1], m.positions[i * 3 + 2]);
+          Vector3 normal(int i) => Vector3(m.normals[i * 3],
+              m.normals[i * 3 + 1], m.normals[i * 3 + 2]);
+          var outward = 0;
+          final faces = m.triangleCount;
+          for (var t = 0; t < m.indices.length; t += 3) {
+            final a = m.indices[t], b = m.indices[t + 1], c = m.indices[t + 2];
+            final fn = (at(b) - at(a)).cross(at(c) - at(a));
+            if (fn.dot(normal(a) + normal(b) + normal(c)) > 0) outward++;
+          }
+          // Los escalones de los estratos pueden doblar alguna cara chica.
+          expect(outward, greaterThan(faces * 0.97));
+        }
+      }
+    });
+
+    test('se asienta: la base bajo el suelo y la cima a su alto', () {
+      for (var v = 0; v < rockVariantCount; v++) {
+        final p = variants[v].lod0.positions;
+        var lo = double.infinity, hi = -double.infinity;
+        for (var i = 1; i < p.length; i += 3) {
+          lo = math.min(lo, p[i]);
+          hi = math.max(hi, p[i]);
+        }
+        expect(lo, lessThan(0));
+        expect(hi, greaterThan(0));
+        final h = rockVariantHeight(config.seed, v);
+        expect(h, closeTo(variants[v].height, 1e-9));
+        expect(hi, lessThan(h * 1.15));
+        expect(hi, greaterThan(h * 0.6));
+      }
+    });
+
+    test('las losas son más bajas que las redondeadas', () {
+      double tall(int v) => variants[v].height;
+      final slabs = slabVariants.map(tall).reduce(math.max);
+      final round = roundRockVariants.map(tall).reduce(math.min);
+      expect(slabs, lessThan(round));
+    });
+  });
+
+  group('fundido (§4)', () {
+    double cov(int lod, double d, {double age = 1e9, bool big = false}) =>
+        SceneryFade.rockCoverage(
+          lod: lod,
+          distance: d,
+          outStart: big
+              ? SceneryFade.bigRockOutStart
+              : SceneryFade.smallRockOutStart,
+          outEnd:
+              big ? SceneryFade.bigRockOutEnd : SceneryFade.smallRockOutEnd,
+          age: age,
+        );
+
+    test('entre LOD0 y LOD1 nunca hay hueco ni doble', () {
+      for (var d = 0.0; d <= 60; d += 0.25) {
+        final c0 = cov(0, d), c1 = cov(1, d);
+        expect(SceneryFade.visible(c0) + SceneryFade.visible(c1),
+            closeTo(1, 1e-9), reason: 'a $d u');
+        // Patrones complementarios: uno positivo y el otro negativo.
+        if (c0 > 0 && c0 < 1) expect(c1, lessThan(0));
+      }
+    });
+
+    test('cerca, solo el detalle; pasada la banda, solo el simple', () {
+      expect(cov(0, 10), 1);
+      expect(SceneryFade.visible(cov(1, 10)), 0);
+      expect(cov(0, 40), 0);
+      expect(cov(1, 40), 1);
+    });
+
+    test('las chicas se van antes que los peñones, de a poco', () {
+      expect(cov(1, 110), closeTo(0.5, 1e-9));
+      expect(cov(1, 130), 0);
+      expect(cov(1, 130, big: true), 1);
+      expect(cov(1, 520, big: true), closeTo(0.5, 1e-9));
+      expect(cov(1, 600, big: true), 0);
+    });
+
+    test('lo que aparece entra con fundido', () {
+      expect(cov(1, 50, age: 0), 0);
+      expect(cov(1, 50, age: 0.25), closeTo(0.5, 1e-9));
+      expect(cov(1, 50, age: 0.5), 1);
+    });
+  });
+
+  group('reparto', () {
+    final sampler = TerrainSampler(config);
+    final level = config.maxLevel - 2;
+
+    PatchKey find(bool Function(Biome) wanted) {
+      final rng = math.Random(3);
+      final n = 1 << level;
+      while (true) {
+        final k =
+            PatchKey(rng.nextInt(6), level, rng.nextInt(n), rng.nextInt(n));
+        final d = k.centerDirection;
+        if (wanted(sampler.sample(d.x, d.y, d.z).biome)) return k;
+      }
+    }
+
+    test('las colinas tienen piedras; cerca y lejos, las mismas', () {
+      final k = find((b) => b == Biome.hills);
+      final near = buildScenery(sampler, k);
+      final far = buildScenery(sampler, k, far: true);
+      expect(near.rockCount, greaterThan(5));
+      expect(far.rocks, near.rocks);
+      expect(buildScenery(sampler, k).rocks, near.rocks);
+    });
+
+    test('cada piedra: matriz sin espejar, sobre la tierra, datos válidos',
+        () {
+      final k = find((b) => b == Biome.hills);
+      final r = buildScenery(sampler, k).rocks;
+      for (var off = 0; off < r.length; off += rockStride) {
+        final m = Matrix4.fromList(r.sublist(off, off + 16));
+        expect(m.determinant(), greaterThan(0));
+        final origin = Vector3(r[off + 12], r[off + 13], r[off + 14]);
+        expect(origin.length, greaterThan(config.radius));
+        final v = rockVariantOf(r, off);
+        expect(v, inInclusiveRange(0, rockVariantCount - 1));
+        // Fundido de salida en orden; musgo entre 0 y 1.
+        expect(r[off + 18], greaterThan(r[off + 17]));
+        expect(r[off + 23], inInclusiveRange(0, 1.1));
+        // Los peñones (anchos) llegan más lejos.
+        final width = Vector3(r[off], r[off + 1], r[off + 2]).length;
+        expect(
+          r[off + 18],
+          width >= SceneryFade.bigRockWidth
+              ? SceneryFade.bigRockOutEnd
+              : SceneryFade.smallRockOutEnd,
+        );
+      }
+    });
+
+    test('nada bajo el agua', () {
+      final k = find((b) => b == Biome.deepSea);
+      expect(buildScenery(sampler, k).rockCount, 0);
+    });
+  });
+}
