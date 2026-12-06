@@ -45,6 +45,7 @@ import '../../update/presentation/update_controller.dart';
 import '../../update/presentation/update_corner.dart';
 import '../../wildlife/presentation/wild_controller.dart';
 import '../../wildlife/presentation/wild_hud.dart';
+import '../../audio/presentation/music_controller.dart';
 import '../../building/presentation/building_controller.dart';
 import '../../building/presentation/building_ui.dart';
 import '../../creatures/domain/codex.dart';
@@ -110,6 +111,10 @@ class _WorldPageState extends State<WorldPage> {
     villages: () => _villages.world,
     scare: _wild.scareFrom,
   );
+
+  /// La música sintetizada (`audio.md` §8).
+  late final MusicController _music =
+      MusicController(_game, fighting: () => _combat.busy);
 
   /// Bases, construcción, viaje rápido y equipo del ave (`construccion.md`).
   late final BuildingController _building =
@@ -260,6 +265,7 @@ class _WorldPageState extends State<WorldPage> {
     _villages.dispose();
     _colossus.dispose();
     _building.dispose();
+    _music.dispose();
     _race.dispose();
     _pad.connected.removeListener(_onPadConnected);
     _pad.dispose();
@@ -299,6 +305,7 @@ class _WorldPageState extends State<WorldPage> {
     _colossus.walker; // la tortuga colosal (`colosales.md` §7)
     _villages.duels = _combat; // los duelos pelean de verdad (`combate.md`)
     _building.active; // bases y viaje (`construccion.md`)
+    _game.onMusicFrame = _music.frame; // música (`audio.md` §8)
     // Objetivo único de la E (`recursos.md` §5.1): lo de cada sistema.
     _camp.offerSources.addAll([
       _building.interactOffers,
@@ -1346,6 +1353,19 @@ class _CameraSettings extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 8),
+          // Volumen de la música (`audio.md` §8.4).
+          Text(
+            'Música · ${(MusicController.volume * 100).round()} %',
+            style: small?.copyWith(color: Colors.white),
+          ),
+          Slider(
+            value: MusicController.volume,
+            onChanged: (v) {
+              MusicController.volume = v;
+              onChanged();
+            },
+            onChangeEnd: (_) => MusicController.saveVolume(),
+          ),
           Text(
             'Sensibilidad de la cámara · ×${factor.toStringAsFixed(2)}',
             style: small?.copyWith(color: Colors.white),

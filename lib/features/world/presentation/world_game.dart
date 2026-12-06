@@ -229,6 +229,9 @@ class WorldGame {
 
   /// Las bases y la construcción (`construccion.md`), cada cuadro.
   void Function(double dt)? onBuildFrame;
+
+  /// La música (`audio.md` §8), cada cuadro.
+  void Function(double dt)? onMusicFrame;
   List<NameTag> Function()? creatureTags;
 
   /// Aldeas, liga y legendarios (`aldeas_y_liga.md`): su cuadro y marcas.
@@ -298,6 +301,9 @@ class WorldGame {
   RideState get viewState => _view;
   int get birdSeed => _birdSeed;
   double get worldTime => _time;
+
+  /// Cuánto día hay (0 noche cerrada, 1 pleno día): para la música.
+  double get daylight => _sky.daylight;
 
   /// Invitado al entrar: la hora del anfitrión, de una vez.
   void setWorldTime(double value) => _time = value;
@@ -1174,6 +1180,8 @@ class WorldGame {
       _lap('colosal');
       _guard('bases', onBuildFrame, step);
       _lap('bases');
+      _guard('musica', onMusicFrame, step);
+      _lap('musica');
       _ride.flyer
         ..boostScale = boostScale
         ..topSpeedScale = topSpeedScale;
