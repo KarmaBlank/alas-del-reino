@@ -487,9 +487,29 @@ dorado. Nada de paneles oscuros, neón, sombras grandes ni desenfoques.
 
 - **Jugando**: barra abajo al centro (8 casillas de 52 px a 1080p,
   cantidad abajo a la derecha de cada una), arco de vida junto a la mira
-  (ya existe), aviso del nodo apuntado y avisos cortos arriba al centro
-  («+3 madera», «Receta nueva: hacha de piedra»), que se apilan (máx 3)
-  y se desvanecen en 2,5 s.
+  (ya existe), aviso del objetivo bajo la mira (§5.1) y avisos cortos
+  arriba al centro («Receta nueva: hacha de piedra», «Mochila llena»),
+  que se apilan (máx 4) y se desvanecen en 2,5 s.
+- **Avisos de botín** (aprobado por pedido del dueño, 2026-12-06: «tiene
+  que salir alguna notificación de las cosas que voy looteando»): cada
+  vez que algo **entra a la mochila** sale un aviso **abajo a la
+  izquierda**, al estilo de los juegos de supervivencia:
+  - Ícono del objeto, «**+N Nombre**» y, más tenue, **el total** que
+    llevas («+3 Madera  ·  12»).
+  - Entra con fundido y un deslizamiento corto (0,25 s), se queda
+    **3 s** y se va con fundido (0,4 s). Nada aparece ni se va de golpe.
+  - **El mismo objeto seguido se suma** al aviso que ya está («+3
+    Madera» → «+5 Madera»), con un pulso corto, y reinicia sus 3 s; no
+    se duplica.
+  - **Máximo 5 a la vez**: si llega un sexto, el más viejo se va con un
+    fundido rápido (0,2 s). Los nuevos se apilan abajo.
+  - Cuenta todo lo que entra por `Inventory.add`: recoger, talar, cazar,
+    pescar, trampas, cofres y alforjas, lo que deja una pelea y lo
+    fabricado. No cuentan las plumas de los santuarios (no van a la
+    mochila) ni mover cosas dentro de la mochila.
+  - Antes iba como «+3 madera» entre los avisos de arriba al centro: se
+    perdía entre los demás avisos, duraba 2,5 s y lo que salía de cofres,
+    alforjas y peleas no avisaba.
 - **Inventario + crafteo (Tab)**: a la izquierda la cuadrícula 8 × 5
   (fila de arriba marcada como barra); a la derecha el crafteo: pestañas
   por grupo (herramientas, luz y fuego, materiales, descanso; las de

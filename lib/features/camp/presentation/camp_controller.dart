@@ -9,6 +9,7 @@ import '../../flight/domain/flight_input.dart';
 import '../../flight/presentation/traveler_model.dart';
 import '../../inventory/domain/inventory.dart';
 import '../../inventory/domain/item_catalog.dart';
+import '../../inventory/domain/loot_feed.dart';
 import '../../inventory/domain/recipes.dart';
 import '../../inventory/presentation/icon_atlas.dart';
 import '../../inventory/presentation/inventory_ui.dart';
@@ -131,6 +132,9 @@ class CampController implements InventoryUiModel {
       if (!_onGame(from, data)) previous?.call(from, data);
     };
     _loadPlayer();
+    // Todo lo que entra a la mochila avisa abajo a la izquierda (§8.2).
+    inventory.onGained = (id, n) =>
+        lootFeed.add(id, n, inventory.count(id), _clock);
     unawaited(IconAtlas.load());
   }
 
@@ -143,6 +147,16 @@ class CampController implements InventoryUiModel {
 
   @override
   final Inventory inventory = Inventory();
+
+  /// Avisos de botín abajo a la izquierda (`recursos.md` §8.2).
+  final LootFeed lootFeed = LootFeed();
+
+  /// Sube cuando hay que redibujar los avisos de botín (cada cuadro
+  /// mientras haya alguno).
+  final ValueNotifier<int> lootFrame = ValueNotifier(0);
+
+  /// El reloj de los avisos de botín.
+  double get lootClock => _clock;
   final Crafting _crafting = Crafting();
 
   @override
@@ -362,6 +376,7 @@ class CampController implements InventoryUiModel {
       open,
       prompt,
       toasts,
+      lootFrame,
       hudVisible,
       barDimmed,
       sleepFade,
@@ -410,6 +425,10 @@ class CampController implements InventoryUiModel {
     _updateSleep(dt);
     _updatePrompt();
     _updateToasts();
+    if (lootFeed.entries.isNotEmpty) {
+      lootFeed.step(_clock);
+      lootFrame.value++;
+    }
     // El brillo de borde del objetivo único (§5.1).
     final focus = _focus;
     (_outline ??= TargetOutline(game.scene)).update(dt,
@@ -1468,8 +1487,7 @@ class CampController implements InventoryUiModel {
     final spill = <String, int>{};
     for (final e in items.entries) {
       final left = inventory.add(e.key, e.value);
-      final got = e.value - left;
-      if (got > 0) _toast('+$got ${Items.of(e.key).name}');
+      // El «+N» lo avisa la pila de botín (Inventory.onGained, §8.2).
       if (left > 0) spill[e.key] = left;
       for (final r in _crafting.learnFrom(e.key)) {
         _toast('Receta nueva: ${Items.of(r.result).name}');

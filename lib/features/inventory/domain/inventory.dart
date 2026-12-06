@@ -36,6 +36,10 @@ class Inventory {
   /// Sube cada vez que algo cambia (la UI se rearma solo entonces).
   int revision = 0;
 
+  /// Entró [n] de [id] por [add] (para los avisos de botín,
+  /// `recursos.md` §8.2). Mover dentro de la mochila no avisa.
+  void Function(String id, int n)? onGained;
+
   bool get isEmpty => slots.every((s) => s == null);
 
   /// Cuántos [id] hay en total.
@@ -88,7 +92,10 @@ class Inventory {
       slots[i] = ItemStack(id, put);
       left -= put;
     }
-    if (left != n) revision++;
+    if (left != n) {
+      revision++;
+      onGained?.call(id, n - left);
+    }
     return left;
   }
 

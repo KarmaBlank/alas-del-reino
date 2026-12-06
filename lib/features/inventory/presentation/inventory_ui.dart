@@ -193,7 +193,8 @@ class PromptView extends StatelessWidget {
   }
 }
 
-/// Avisos cortos arriba al centro («+3 madera»), máx. 3 (§8.2).
+/// Avisos cortos arriba al centro («Receta nueva…», «Mochila llena»),
+/// máx. 4 (§8.2). Lo que entra a la mochila va en `LootFeedView`.
 class ToastView extends StatelessWidget {
   const ToastView({super.key, required this.model});
   final InventoryUiModel model;

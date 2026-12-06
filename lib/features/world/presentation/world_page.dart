@@ -50,6 +50,7 @@ import '../../guide/presentation/guide_controller.dart';
 import '../../guide/presentation/guide_views.dart';
 import '../../interaction/presentation/bird_offer.dart';
 import '../../inventory/domain/item_catalog.dart';
+import '../../inventory/presentation/loot_feed_view.dart';
 
 /// Pantalla principal: volar sobre el planeta, o verlo desde órbita (Tab).
 class WorldPage extends StatefulWidget {
@@ -798,6 +799,18 @@ class _WorldPageState extends State<WorldPage> {
                         child: PromptView(model: _camp))),
               ),
               Positioned.fill(child: WildHudView(_wild)),
+              // Avisos de botín abajo a la izquierda (`recursos.md` §8.2).
+              Positioned(
+                left: 16,
+                bottom: 24,
+                child: IgnorePointer(
+                  child: LootFeedView(
+                    feed: _camp.lootFeed,
+                    frame: _camp.lootFrame,
+                    clock: () => _camp.lootClock,
+                  ),
+                ),
+              ),
               Positioned(
                 left: 0,
                 right: 0,
