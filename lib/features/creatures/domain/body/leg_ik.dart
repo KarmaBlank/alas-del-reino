@@ -1,0 +1,194 @@
+import 'dart:math' as math;
+
+import 'package:vector_math/vector_math.dart';
+
+/// IK analítica de dos huesos (`criaturas.md` §4.3), ley del coseno.
+///
+/// Dada la cadera, el objetivo del pie, el largo del muslo [upper] y de la
+/// pierna [lower], devuelve la rodilla. La rodilla queda en el plano que
+/// contiene [pole] (hacia dónde dobla: adelante en las traseras, atrás en
+/// las delanteras de un cuadrúpedo). Si el objetivo no alcanza, la pata
+/// se estira recta hacia él. Nunca devuelve NaN.
+Vector3 solveTwoBone(
+  Vector3 hip,
+  Vector3 target,
+  double upper,
+  double lower,
+  Vector3 pole,
+) {
+  final toTarget = target - hip;
+  var dist = toTarget.length;
+  final dir = dist > 1e-9 ? toTarget / dist : Vector3(0, -1, 0);
+  final reach = upper + lower;
+  dist = dist.clamp(math.max(1e-6, (upper - lower).abs() + 1e-6), reach);
+  // Ángulo en la cadera entre la dirección al pie y el muslo.
+  final cosA =
+      ((upper * upper + dist * dist - lower * lower) / (2 * upper * dist))
+          .clamp(-1.0, 1.0);
+  final sinA = math.sqrt(1 - cosA * cosA);
+  // Dirección hacia la que dobla: el polo sin su parte a lo largo de dir.
+  var bend = pole - dir * pole.dot(dir);
+  if (bend.length2 < 1e-12) {
+    // El polo es paralelo: cualquier perpendicular sirve.
+    bend = dir.cross(dir.x.abs() < 0.9 ? Vector3(1, 0, 0) : Vector3(0, 0, 1));
+  }
+  bend.normalize();
+  return hip + (dir * cosA + bend * sinA) * upper;
+}
+
+/// Estado de un pie (`criaturas.md` §4.3): apoyado (quieto en el suelo) o
+/// en vuelo de un apoyo al siguiente en un arco.
+class FootState {
+  FootState(Vector3 at) : planted = at.clone(), from = at.clone(), to = at.clone();
+
+  /// Dónde está el pie ahora.
+  Vector3 get position => _swinging ? _swingPos : planted;
+
+  /// Último apoyo firme.
+  final Vector3 planted;
+  final Vector3 from, to;
+  final Vector3 _swingPos = Vector3.zero();
+  bool _swinging = false;
+  double _t = 0, _duration = 0.2, _arc = 0.1;
+
+  bool get swinging => _swinging;
+
+  /// Empieza un paso hacia [target].
+  void lift(Vector3 target, double duration, double arc) {
+    from.setFrom(planted);
+    to.setFrom(target);
+    _swingPos.setFrom(planted);
+    _t = 0;
+    _duration = math.max(0.05, duration);
+    _arc = arc;
+    _swinging = true;
+  }
+
+  /// Avanza el vuelo del pie; [up] es la normal del suelo.
+  void advance(double dt, Vector3 up) {
+    if (!_swinging) return;
+    _t += dt / _duration;
+    if (_t >= 1) {
+      planted.setFrom(to);
+      _swinging = false;
+      return;
+    }
+    // Suave al despegar y al llegar; arco senoidal.
+    final s = _t * _t * (3 - 2 * _t);
+    _swingPos
+      ..setFrom(from)
+      ..scale(1 - s)
+      ..addScaled(to, s)
+      ..addScaled(up, math.sin(_t * math.pi) * _arc);
+  }
+
+  /// Pone el pie en [p] sin paso (al armar el cuerpo o al teletransportar).
+  void snap(Vector3 p) {
+    planted.setFrom(p);
+    _swinging = false;
+  }
+}
+
+/// Andares que salen solos de la regla de coordinación (§4.3).
+enum Gait { walk, trot, gallop }
+
+/// Planifica los pasos de un juego de patas (`criaturas.md` §4.3).
+///
+/// Cada pie tiene un punto ideal (bajo su cadera, adelantado según la
+/// velocidad). Si el apoyado queda más lejos que el largo de paso, levanta,
+/// siempre que su pareja (diagonal al trote y al paso, la del mismo par al
+/// galope) no esté en el aire. El andar sale de la velocidad relativa al
+/// largo de la pata.
+class StepPlanner {
+  StepPlanner({required this.legCount, required this.legLength});
+
+  final int legCount;
+  final double legLength;
+
+  /// Andar actual según la última velocidad.
+  Gait gait = Gait.walk;
+
+  static Gait gaitFor(double speed, double legLength) {
+    final r = speed / math.max(1e-6, legLength);
+    if (r > 1.8) return Gait.gallop;
+    if (r > 0.8) return Gait.trot;
+    return Gait.walk;
+  }
+
+  /// Largo de paso con el que un pie levanta.
+  double strideFor(double speed) =>
+      legLength * (0.45 + 0.25 * math.min(speed / legLength, 3.0));
+
+  /// Tiempo en el aire de un paso: baja con la velocidad.
+  double swingTimeFor(double speed) =>
+      (0.32 - 0.05 * math.min(speed / legLength, 3.0)).clamp(0.12, 0.32);
+
+  /// Pata que tiene que estar apoyada para que [leg] pueda levantar.
+  /// Patas en orden: 0 delantera izq., 1 delantera der., 2 trasera izq.,
+  /// 3 trasera der. (las bípedas solo 0 y 1).
+  List<int> blockers(int leg) {
+    if (legCount == 2) return [1 - leg];
+    if (legCount != 4) {
+      // Muchas patas: los vecinos.
+      return [(leg + 1) % legCount, (leg + legCount - 1) % legCount];
+    }
+    switch (gait) {
+      case Gait.walk:
+        // De a una: ninguna otra puede estar en el aire.
+        return [for (var i = 0; i < 4; i++) if (i != leg) i];
+      case Gait.trot:
+        // En diagonal: 0 con 3 y 1 con 2. Bloquean las de la otra diagonal.
+        return leg == 0 || leg == 3 ? [1, 2] : [0, 3];
+      case Gait.gallop:
+        // Delanteras juntas y traseras juntas.
+        return leg < 2 ? [2, 3] : [0, 1];
+    }
+  }
+
+  /// Decide qué pies levantan este paso. [ideal] es el punto ideal de cada
+  /// pie ya proyectado al suelo; [pickTarget] elige el apoyo final (puede
+  /// corregirlo para evitar agua honda o rocas).
+  void update(
+    double dt,
+    List<FootState> feet,
+    List<Vector3> ideal,
+    double speed,
+    Vector3 up, {
+    Vector3 Function(int leg, Vector3 ideal)? pickTarget,
+  }) {
+    gait = gaitFor(speed, legLength);
+    final stride = strideFor(speed);
+    final swing = swingTimeFor(speed);
+    for (var i = 0; i < feet.length; i++) {
+      feet[i].advance(dt, up);
+    }
+    // El pie más atrasado respecto de su ideal elige primero.
+    final order = List<int>.generate(feet.length, (i) => i)
+      ..sort(
+        (a, b) => feet[b].planted
+            .distanceToSquared(ideal[b])
+            .compareTo(feet[a].planted.distanceToSquared(ideal[a])),
+      );
+    for (final i in order) {
+      final f = feet[i];
+      if (f.swinging) continue;
+      final far = f.planted.distanceTo(ideal[i]);
+      if (far < stride) continue;
+      var blocked = false;
+      for (final b in blockers(i)) {
+        if (b < feet.length && feet[b].swinging) {
+          blocked = true;
+          break;
+        }
+      }
+      // Si se quedó muy atrás (un tirón), levanta igual: nunca arrastra.
+      if (blocked && far < stride * 2.2) continue;
+      final target = pickTarget?.call(i, ideal[i]) ?? ideal[i];
+      f.lift(target, swing, legLength * 0.18 + far * 0.15);
+    }
+  }
+
+  /// Cuántos pies van en el aire.
+  static int airborne(List<FootState> feet) =>
+      feet.where((f) => f.swinging).length;
+}

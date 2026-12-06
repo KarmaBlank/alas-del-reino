@@ -1,0 +1,122 @@
+import 'creature_family.dart';
+
+/// Nivel de una entrada del Códice (§8.1). Nunca baja.
+enum CodexLevel { unknown, seen, known, bonded }
+
+/// Lo que un jugador sabe de una especie.
+class CodexEntryProgress {
+  CodexEntryProgress({
+    this.level = CodexLevel.unknown,
+    this.firstSeenAt,
+    this.firstSeenDay = 0,
+    this.favoriteKnown = false,
+    this.rareSeen = false,
+    this.bondedCount = 0,
+  });
+
+  CodexLevel level;
+
+  /// Dónde la vio por primera vez (x, y, z) y en qué día del mundo.
+  List<double>? firstSeenAt;
+  int firstSeenDay;
+  bool favoriteKnown, rareSeen;
+  int bondedCount;
+
+  Map<String, Object?> toJson() => {
+    'l': level.index,
+    if (firstSeenAt != null) 'at': firstSeenAt,
+    'd': firstSeenDay,
+    'f': favoriteKnown,
+    'r': rareSeen,
+    'b': bondedCount,
+  };
+
+  factory CodexEntryProgress.fromJson(Map<String, Object?> j) =>
+      CodexEntryProgress(
+        level: CodexLevel.values[(j['l'] as num?)?.toInt() ?? 0],
+        firstSeenAt: (j['at'] as List?)
+            ?.map((e) => (e as num).toDouble())
+            .toList(),
+        firstSeenDay: (j['d'] as num?)?.toInt() ?? 0,
+        favoriteKnown: j['f'] == true,
+        rareSeen: j['r'] == true,
+        bondedCount: (j['b'] as num?)?.toInt() ?? 0,
+      );
+}
+
+/// El Códice de un jugador (`criaturas.md` §8). Se guarda en su PC.
+class Codex {
+  Codex();
+
+  static const total = 151;
+  static const milestones = [10, 25, 50, 100, 151];
+
+  /// Distancia para marcarla «vista» y para «conocida» (§8.1).
+  static const seenRadius = 60.0;
+  static const knownRadius = 8.0;
+
+  final Map<int, CodexEntryProgress> _entries = {};
+
+  CodexEntryProgress entry(int number) =>
+      _entries[number] ?? CodexEntryProgress();
+
+  CodexLevel levelOf(int number) => _entries[number]?.level ?? CodexLevel.unknown;
+
+  int countAtLeast(CodexLevel level) =>
+      _entries.values.where((e) => e.level.index >= level.index).length;
+
+  int get bondedSpecies => countAtLeast(CodexLevel.bonded);
+
+  /// La vio (en su pantalla o cerca de un amigo, a < 60 u, 1 s).
+  bool markSeen(int number, {List<double>? at, int day = 0, bool rare = false}) {
+    final e = _entries.putIfAbsent(number, CodexEntryProgress.new);
+    if (rare) e.rareSeen = true;
+    if (e.level.index >= CodexLevel.seen.index) return false;
+    e
+      ..level = CodexLevel.seen
+      ..firstSeenAt = at
+      ..firstSeenDay = day;
+    return true;
+  }
+
+  /// Se acercó a < 8 u, la vio comer o peleó con ella.
+  bool markKnown(int number, {bool sawEating = false}) {
+    markSeen(number);
+    final e = _entries[number]!;
+    if (sawEating) e.favoriteKnown = true;
+    if (e.level.index >= CodexLevel.known.index) return false;
+    e.level = CodexLevel.known;
+    return true;
+  }
+
+  /// La domó. Devuelve el hito alcanzado (10, 25, …) o null.
+  int? markBonded(int number) {
+    markKnown(number);
+    final e = _entries[number]!;
+    e.bondedCount++;
+    if (e.level == CodexLevel.bonded) return null;
+    e.level = CodexLevel.bonded;
+    final n = bondedSpecies;
+    return milestones.contains(n) ? n : null;
+  }
+
+  /// Qué se muestra de una entrada (§8.2): «???» si está reservada.
+  static String displayName(SpeciesDef s, CodexLevel level) =>
+      !s.implemented || level == CodexLevel.unknown ? '???' : s.name;
+
+  Map<String, Object?> toJson() => {
+    'v': 1,
+    'e': {for (final e in _entries.entries) '${e.key}': e.value.toJson()},
+  };
+
+  factory Codex.fromJson(Map<String, Object?> j) {
+    final c = Codex();
+    final m = (j['e'] as Map?) ?? const {};
+    for (final e in m.entries) {
+      c._entries[int.parse(e.key as String)] = CodexEntryProgress.fromJson(
+        (e.value as Map).cast<String, Object?>(),
+      );
+    }
+    return c;
+  }
+}

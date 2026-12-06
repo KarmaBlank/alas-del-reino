@@ -1,8 +1,12 @@
 # Spec: Criaturas — genoma, cuerpo procedural, vida salvaje, doma y Códice
 
-Estado: **Borrador** (2026-12-05). Fase 5 del paraguas
-(`loop_criaturas.md` §19), que detalla §4.4, §5, §5.1 y §7.0–7.3. No se
-implementa sin la aprobación del dueño (preguntas en §14).
+Estado: **Aprobado** (2026-12-05, «Sí, apruébalo»), con todas las
+recomendaciones de §14: familias aves, zorros (Japón) y arrecife
+(Polinesia); 15 entradas en esta fase; nombres de trabajo; habilidades
+del ave en una fase 5b; skinning como plan A; tope de 48 activas con 12
+en detalle; tecla J; la territorial solo amaga hasta la fase 6. Fase 5
+del paraguas (`loop_criaturas.md` §19), que detalla §4.4, §5, §5.1 y
+§7.0–7.3.
 
 Pedido del dueño (2026-12-05): **algoritmos de generación de organismos
 como en *Rain World***. Cada individuo sale de un genoma, con variación
@@ -143,7 +147,7 @@ cultura con la 2 (pregunta 1 de §14).
 ### 3.1 Lista reservada en el Códice (propuesta)
 
 Los números son fijos en todos los mundos. En la fase 5 se hacen las
-marcadas con **●** (14 entradas); las demás quedan reservadas con su
+marcadas con **●** (15 entradas); las demás quedan reservadas con su
 silueta y se hacen en la fase 10. Los nombres son de trabajo y
 originales; el dueño puede cambiarlos.
 
@@ -285,8 +289,10 @@ huesos** (muslo y pierna) y **pie**.
   amplitud `A` que crece hacia la cola y `ω` proporcional a la
   velocidad. En tierra, la serpiente avanza **en S** siguiendo el
   camino de la cabeza (sigue al líder sobre un rastro de puntos).
-- **Mantas**: las dos alas son rejillas de 3×4 puntos; el borde hace una
-  ola de adelante hacia atrás `sin(k·x − ω·t)`; el centro queda firme.
+- **Mantas**: cada ala tiene 3 articulaciones de la raíz a la punta,
+  puestas con fórmula (no con Verlet: no hace falta física para una ola
+  regular): la altura es `sin(ω·t − k·x)` con amplitud que crece hacia la
+  punta; el centro queda firme.
   Al planear bajo el agua la ola se calma.
 - **Tortuga**: patas-aleta que reman en el agua (barren hacia atrás en
   el plano del cuerpo) y caminan torpes en tierra (mismo IK, paso corto).
@@ -319,7 +325,7 @@ huesos** (muslo y pierna) y **pie**.
   skinning**: cada vértice se pega a 1–2 articulaciones vecinas.
 - `flutter_scene` 0,24 ya trae `SkinnedGeometry` y `Skin` (matrices en
   una textura). Cada cuadro se escriben las matrices de las
-  articulaciones (≤ 40 por criatura) y la criatura entera se dibuja en
+  articulaciones (≤ 64 por criatura: el máximo es Nuevefaroles, con 9 colas de 5 eslabones = 62) y la criatura entera se dibuja en
   **1 llamada** (2 si tiene partes que brillan).
 - Las caras siguen viéndose facetadas: las normales son por cara al
   armar la malla y el skinning solo las rota.
@@ -594,7 +600,7 @@ un cardumen de 20 peces).
 | Cerebros (10 Hz, en 6 grupos) | 0,25 | ~8 criaturas por cuadro, sin asignar memoria |
 | Cuerpos nivel A (12 × ~40 puntos × 3 iteraciones × 1 paso) | 0,35 | `Float32List` planos, sin objetos `Vector3` en el bucle |
 | Cuerpos nivel B (24, la mitad de puntos, 30 Hz) | 0,15 | |
-| Matrices de skinning y subida (36 criaturas) | 0,25 | ≤ 40 matrices por criatura, escritas directo al buffer |
+| Matrices de skinning y subida (36 criaturas) | 0,25 | ≤ 64 matrices por criatura (casi todas < 30) |
 | Nivel C (instancias) y fundidos | 0,05 | |
 | Cardúmenes (boids 10 Hz) | 0,05 | rejilla espacial |
 | **Total criaturas** | **≤ 1,1** | dentro de los 4 ms de CPU del README |
@@ -722,7 +728,7 @@ va a `rendimiento.md`.
    tortugas) en lugar de Polinesia, que viven en lagos cerca del inicio
    pero repiten la cultura de Japón? Recomiendo Polinesia: cubre el mar,
    el buceo y cuatro planos de cuerpo distintos.
-2. **Alcance**: 14 entradas del Códice en la fase 5 (§3.1) y el resto de
+2. **Alcance**: 15 entradas del Códice en la fase 5 (§3.1) y el resto de
    las 33 reservadas para la fase 10. Recomiendo sí: es lo justo para
    probar cada plano de cuerpo, cada tipo de montura y la doma.
 3. **Nombres de trabajo** (Colafarol, Nuevefaroles, Guardasantuario,

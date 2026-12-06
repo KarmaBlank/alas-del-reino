@@ -1,0 +1,608 @@
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+import 'package:vector_math/vector_math.dart';
+
+import '../creature_family.dart';
+import '../creature_genome.dart';
+import 'leg_ik.dart';
+import 'verlet_chain.dart';
+
+/// Qué parte del cuerpo mueve una articulación (para armar la malla).
+enum JointKind { spine, head, tail, thigh, shin, wing }
+
+/// Una articulación del esqueleto: qué es y de qué cadena.
+class JointDef {
+  const JointDef(this.kind, {this.chain = 0, this.index = 0, this.side = 0});
+  final JointKind kind;
+
+  /// Cola o pata a la que pertenece; eslabón dentro de ella.
+  final int chain, index;
+
+  /// −1 izquierda, 1 derecha, 0 al centro.
+  final int side;
+}
+
+/// Gestos (`criaturas.md` §4.5): metas para el mismo cuerpo, no clips.
+enum BodyGesture { stand, eat, sit, sleep, shake }
+
+/// Devuelve el punto del terreno bajo [p] (para elegir un apoyo, §4.7).
+typedef FootGroundQuery = Vector3 Function(Vector3 p);
+
+/// El cuerpo procedural de una criatura (`criaturas.md` §4): columna,
+/// colas, patas con IK y pasos planificados, cabeza que mira, nado.
+///
+/// El cerebro solo da [desiredVelocity], [lookTarget] y [gesture]; el
+/// resto sale de la física a paso fijo ([step], 60 Hz o 30 Hz en el nivel
+/// B). Las articulaciones se escriben como marcos (posición y tres ejes)
+/// para el skinning; el orden lo fija [joints] al construirse.
+///
+/// Convención local: +Z adelante, +Y arriba (normal del suelo), +X derecha.
+class CreatureBody {
+  CreatureBody(
+    this.genome, {
+    Vector3? position,
+    Vector3? heading,
+    LocalGround? ground,
+    this.reduced = false,
+  }) : ground = ground ?? LocalGround() {
+    assert(genome.species.plan != BodyPlan.bird, 'Las aves usan BirdModel');
+    final sp = genome.species;
+    final up = this.ground.normal;
+    final fwd = _tangent(heading ?? Vector3(0, 0, 1), up);
+    final pos0 = position ?? Vector3.zero();
+
+    // Columna: el eslabón 0 es la cabeza; la cadena va hacia atrás.
+    var n = sp.spineCount;
+    if (reduced) n = math.max(3, (n + 1) ~/ 2);
+    final radii = _resample(genome.spineRadii(), n);
+    final segLen = genome.spineLength / math.max(1, n - 1);
+    spine = VerletChain(
+      segmentLengths: List.filled(n - 1, segLen),
+      radii: radii,
+      maxBend: _isSwimmer ? 0.5 : 0.45,
+      drag: 0.08,
+      straighten: _isSwimmer ? 0.05 : 0.12,
+      buoyancy: _isSwimmer ? 1.0 : 2.0,
+    );
+    _standHeight = _legged ? genome.legLength * 0.85 : radii[n ~/ 2];
+    final head = pos0 + up * (_standHeight + radii[0] * 0.5);
+    spine.layOut(head, -fwd);
+
+    for (var i = 0; i < n; i++) {
+      joints.add(JointDef(JointKind.spine, index: i));
+    }
+    joints.add(const JointDef(JointKind.head));
+
+    // Colas: cuelgan del último eslabón, abiertas en abanico.
+    final tailSegs = reduced
+        ? math.max(2, sp.tailSegments ~/ 2)
+        : sp.tailSegments;
+    for (var t = 0; t < sp.tailCount; t++) {
+      final tl = genome.tailLength / tailSegs;
+      final tipR = radii.last * 0.35;
+      final chain = VerletChain(
+        segmentLengths: List.filled(tailSegs, tl),
+        radii: [
+          for (var i = 0; i <= tailSegs; i++)
+            radii.last * (1 - i / tailSegs) * 0.8 + tipR * i / tailSegs,
+        ],
+        maxBend: 0.15 + (1 - sp.tailStiffness) * 0.6,
+        drag: 0.06,
+        gravity: 9.8 * (1 - sp.tailStiffness * 0.8),
+        straighten: sp.tailStiffness * 0.25,
+        buoyancy: 0.9,
+      );
+      final spread = sp.tailCount == 1
+          ? 0.0
+          : (t / (sp.tailCount - 1) - 0.5) * 1.6;
+      final right = up.cross(fwd)..normalize();
+      final dir = (-fwd + up * (0.6 * sp.tailStiffness) + right * spread)
+        ..normalize();
+      chain.layOut(spine.point(n - 1), dir);
+      tails.add(chain);
+      for (var i = 1; i <= tailSegs; i++) {
+        joints.add(JointDef(JointKind.tail, chain: t, index: i));
+      }
+    }
+
+    // Patas: pares adelante y atrás (o un par, en las bípedas).
+    final legs = sp.legCount;
+    if (legs > 0) {
+      planner = StepPlanner(legCount: legs, legLength: genome.legLength);
+      final front = legs == 4 ? math.max(1, (n * 0.25).round()) : n - 1;
+      final hind = n - 1;
+      for (var l = 0; l < legs; l++) {
+        final attach = l < 2 ? front : hind;
+        final side = l.isEven ? -1 : 1;
+        _hipIndex.add(attach);
+        _side.add(side);
+        final hip = _hip(l, up, fwd);
+        final foot = hip - up * this.ground.heightOf(hip.x, hip.y, hip.z);
+        feet.add(FootState(foot));
+        joints.add(JointDef(JointKind.thigh, chain: l, side: side));
+        joints.add(JointDef(JointKind.shin, chain: l, side: side));
+      }
+    }
+
+    // Alas de manta: tres articulaciones por lado, movidas con fórmula.
+    if (sp.plan == BodyPlan.manta) {
+      for (final side in [-1, 1]) {
+        for (var i = 1; i <= 3; i++) {
+          joints.add(JointDef(JointKind.wing, index: i, side: side));
+        }
+      }
+    }
+
+    _forward.setFrom(fwd);
+    _lookDir.setFrom(fwd);
+    frames = Float64List(joints.length * 12);
+    _prevFrames = Float64List(joints.length * 12);
+    _writeFrames(frames);
+    _prevFrames.setAll(0, frames);
+  }
+
+  final CreatureGenome genome;
+  final LocalGround ground;
+
+  /// Nivel B de LOD: la mitad de eslabones (§4.8).
+  final bool reduced;
+
+  late final VerletChain spine;
+  final List<VerletChain> tails = [];
+  final List<FootState> feet = [];
+  StepPlanner? planner;
+  final List<int> _hipIndex = [], _side = [];
+
+  /// Orden de las articulaciones (el mismo para la malla y la pose).
+  final List<JointDef> joints = [];
+
+  /// Marcos de cada articulación: posición y ejes X, Y, Z (12 por una).
+  late final Float64List frames;
+  late final Float64List _prevFrames;
+
+  // Lo que pide el cerebro.
+  final Vector3 desiredVelocity = Vector3.zero();
+  Vector3? lookTarget;
+  BodyGesture gesture = BodyGesture.stand;
+
+  /// 0 = descansada; 1 = agotada (paso corto, cabeza baja, §4.3).
+  double tiredness = 0;
+
+  /// Viento del clima que mece colas y bigotes.
+  final Vector3 wind = Vector3.zero();
+
+  /// Puntos del terreno exactos para los apoyos (si no, el plano local).
+  FootGroundQuery? footQuery;
+
+  final Vector3 velocity = Vector3.zero();
+  final Vector3 _forward = Vector3(0, 0, 1);
+  final Vector3 _lookDir = Vector3(0, 0, 1);
+  double _standHeight = 0.3;
+  double _swimPhase = 0, _breath = 0, _shake = 0;
+
+  bool get _legged => genome.species.legCount > 0;
+  bool get _isSwimmer => switch (genome.species.plan) {
+    BodyPlan.fish || BodyPlan.manta || BodyPlan.serpent => true,
+    _ => false,
+  };
+
+  /// Posición de la cabeza (eslabón 0).
+  Vector3 get headPosition => spine.point(0);
+
+  /// Centro aproximado del cuerpo.
+  Vector3 get center => spine.point(spine.count ~/ 2);
+  Vector3 get forward => _forward;
+  double get speed => velocity.length;
+  Gait? get gait => planner?.gait;
+
+  /// Un paso fijo de física (`dt` = 1/60 en el nivel A, 1/30 en el B).
+  void step(double dt) {
+    _prevFrames.setAll(0, frames);
+    final up = ground.normal;
+
+    // ── Locomoción: la cabeza sigue la velocidad pedida ───────────────
+    final maxAccel = 4.0 + 6 * genome.size;
+    var want = desiredVelocity.clone();
+    if (!_isSwimmer) want = _tangentKeep(want, up);
+    final dv = want - velocity;
+    final dvl = dv.length;
+    if (dvl > maxAccel * dt) dv.scale(maxAccel * dt / dvl);
+    velocity.add(dv);
+    final sp2 = velocity.length;
+    if (sp2 > 0.05) {
+      final dir = _isSwimmer ? velocity.normalized() : _tangent(velocity, up);
+      // Gira con un tope: las grandes giran más despacio.
+      final turn = (6 / math.max(0.6, genome.size)) * dt;
+      _turnToward(_forward, dir, turn);
+    }
+
+    final head = spine.point(0)..addScaled(velocity, dt);
+    if (_legged) {
+      final ground0 = _feetHeight();
+      final lower = switch (gesture) {
+        BodyGesture.sit => 0.25,
+        BodyGesture.sleep => 0.6,
+        _ => 0.0,
+      };
+      final targetH =
+          ground0 +
+          _standHeight * (1 - lower - tiredness * 0.12) +
+          spine.radii[0] * 0.5 -
+          (gesture == BodyGesture.eat ? _standHeight * 0.55 : 0);
+      final h = ground.heightOf(head.x, head.y, head.z);
+      head.addScaled(up, (targetH - h) * math.min(1.0, 12 * dt));
+    } else if (_isSwimmer) {
+      // Debajo de la superficie y sobre el fondo.
+      final h = ground.heightOf(head.x, head.y, head.z);
+      final r = spine.radii[0];
+      final top = math.max(r, ground.waterHeight - r * 1.5);
+      if (h > top) head.addScaled(up, top - h);
+      if (h < r) head.addScaled(up, r - h);
+    }
+    spine.setRoot(head.x, head.y, head.z);
+    spine.step(dt, ground, windX: wind.x, windY: wind.y, windZ: wind.z);
+
+    // Apoyo: el lomo se sostiene sobre las patas (no se hunde al suelo).
+    if (_legged) _supportSpine(dt, up);
+
+    // ── Colas ─────────────────────────────────────────────────────────
+    final tailRoot = spine.point(spine.count - 1);
+    for (final t in tails) {
+      t.setRoot(tailRoot.x, tailRoot.y, tailRoot.z);
+      t.step(dt, ground, windX: wind.x, windY: wind.y, windZ: wind.z);
+    }
+
+    // ── Patas ─────────────────────────────────────────────────────────
+    final pl = planner;
+    if (pl != null) {
+      final fwd = _forward;
+      final ideal = <Vector3>[];
+      final stance = 0.5 * pl.swingTimeFor(sp2);
+      for (var l = 0; l < feet.length; l++) {
+        final hip = _hip(l, up, fwd);
+        final h = ground.heightOf(hip.x, hip.y, hip.z);
+        ideal.add(
+          (hip - up * h)
+            ..addScaled(velocity, stance + pl.swingTimeFor(sp2) * 0.5),
+        );
+      }
+      final stepping = gesture != BodyGesture.sleep;
+      if (stepping) {
+        pl.update(
+          dt,
+          feet,
+          ideal,
+          sp2 * (1 - tiredness * 0.3),
+          up,
+          pickTarget: footQuery == null ? null : (l, p) => footQuery!(p),
+        );
+      }
+    }
+
+    // ── Mirada, respiración, nado ─────────────────────────────────────
+    final look = lookTarget;
+    final wantLook = look == null
+        ? _forward.clone()
+        : (look - spine.point(0)).normalized();
+    if (_legged) {
+      // Tope: ±100° de lado y ±50° arriba o abajo respecto del cuerpo.
+      _clampLook(wantLook, up);
+      if (gesture == BodyGesture.eat) wantLook.addScaled(up, -1.2);
+      wantLook.addScaled(up, -0.4 * tiredness);
+      wantLook.normalize();
+    }
+    _turnToward(_lookDir, wantLook, 5 * dt);
+    _breath += dt * (1.2 + 1.5 * tiredness);
+    _swimPhase += dt * (2.5 + 3.0 * sp2 / math.max(0.3, genome.size));
+    if (gesture == BodyGesture.shake) {
+      _shake += dt;
+      if (_shake > 0.6) {
+        _shake = 0;
+        gesture = BodyGesture.stand;
+      }
+    }
+    _writeFrames(frames);
+  }
+
+  /// Marcos interpolados entre los dos últimos pasos ([alpha] 0–1).
+  void interpolatedFrames(double alpha, Float64List out) {
+    for (var i = 0; i < frames.length; i++) {
+      out[i] = _prevFrames[i] + (frames[i] - _prevFrames[i]) * alpha;
+    }
+  }
+
+  /// Mueve el cuerpo entero (al aparecer o al llamarla, §7.2).
+  void teleport(Vector3 to) {
+    final delta = to - center;
+    for (final c in [spine, ...tails]) {
+      for (var i = 0; i < c.count * 3; i++) {
+        final a = i % 3;
+        final d = a == 0 ? delta.x : (a == 1 ? delta.y : delta.z);
+        c.pos[i] += d;
+        c.prev[i] += d;
+      }
+    }
+    for (final f in feet) {
+      f.snap(f.planted + delta);
+    }
+    velocity.setZero();
+    _writeFrames(frames);
+    _prevFrames.setAll(0, frames);
+  }
+
+  // ── Internos ────────────────────────────────────────────────────────
+
+  Vector3 _hip(int leg, Vector3 up, Vector3 fwd) {
+    final i = _hipIndex[leg];
+    final p = spine.point(i);
+    final right = up.cross(fwd)..normalize();
+    return p..addScaled(right, _side[leg] * spine.radii[i] * 0.75);
+  }
+
+  double _feetHeight() {
+    if (feet.isEmpty) return 0;
+    var s = 0.0;
+    for (final f in feet) {
+      final p = f.planted;
+      s += ground.heightOf(p.x, p.y, p.z);
+    }
+    return s / feet.length;
+  }
+
+  /// Sostiene cada eslabón a la altura de pie, interpolando entre los
+  /// pies de adelante y los de atrás (en una loma el cuerpo se inclina).
+  void _supportSpine(double dt, Vector3 up) {
+    final n = spine.count;
+    double avg(int from, int to) {
+      var s = 0.0, c = 0;
+      for (var l = from; l < to && l < feet.length; l++) {
+        final p = feet[l].planted;
+        s += ground.heightOf(p.x, p.y, p.z);
+        c++;
+      }
+      return c == 0 ? 0 : s / c;
+    }
+
+    final frontH = avg(0, 2), hindH = feet.length > 2 ? avg(2, 4) : frontH;
+    final lower = switch (gesture) {
+      BodyGesture.sit => (double t) => 0.5 * t,
+      BodyGesture.sleep => (double t) => 0.75,
+      _ => (double t) => 0.0,
+    };
+    final k = math.min(1.0, 20 * dt);
+    for (var i = 1; i < n; i++) {
+      final t = i / (n - 1);
+      final base = frontH + (hindH - frontH) * t;
+      final target =
+          base + _standHeight * (1 - lower(t) - tiredness * 0.12) * (1 - 0.1 * t);
+      final o = i * 3;
+      final h = ground.heightOf(spine.pos[o], spine.pos[o + 1], spine.pos[o + 2]);
+      final d = (target - h) * k;
+      spine.pos[o] += up.x * d;
+      spine.pos[o + 1] += up.y * d;
+      spine.pos[o + 2] += up.z * d;
+      // Las patas sostienen: se quita la velocidad vertical (si no, la
+      // gravedad la acumula y el lomo se hunde).
+      final vy =
+          (spine.pos[o] - spine.prev[o]) * up.x +
+          (spine.pos[o + 1] - spine.prev[o + 1]) * up.y +
+          (spine.pos[o + 2] - spine.prev[o + 2]) * up.z;
+      spine.prev[o] += up.x * vy;
+      spine.prev[o + 1] += up.y * vy;
+      spine.prev[o + 2] += up.z * vy;
+    }
+  }
+
+  void _clampLook(Vector3 dir, Vector3 up) {
+    final fwd = _forward;
+    final right = up.cross(fwd)..normalize();
+    var yaw = math.atan2(dir.dot(right), dir.dot(fwd));
+    final flat = math.sqrt(math.pow(dir.dot(right), 2) + math.pow(dir.dot(fwd), 2));
+    var pitch = math.atan2(dir.dot(up), flat);
+    yaw = yaw.clamp(-1.75, 1.75);
+    pitch = pitch.clamp(-0.87, 0.87);
+    dir
+      ..setFrom(fwd * (math.cos(yaw) * math.cos(pitch)))
+      ..addScaled(right, math.sin(yaw) * math.cos(pitch))
+      ..addScaled(up, math.sin(pitch));
+  }
+
+  /// Escribe el marco de cada articulación en [out].
+  void _writeFrames(Float64List out) {
+    final up = ground.normal;
+    final sp = genome.species;
+    final n = spine.count;
+    final right0 = up.cross(_forward)..normalize();
+    var j = 0;
+
+    // Desvío lateral del nado (§4.4): A(s)·sin(k·s − ω·t).
+    final swims = _isSwimmer || (sp.plan == BodyPlan.quadruped && _inWater());
+    final total = spine.restLength;
+    double wave(double s) {
+      if (!swims || sp.plan == BodyPlan.manta) return 0;
+      final amp = genome.size * 0.08 * (s / math.max(1e-6, total));
+      return amp * math.sin(s / math.max(1e-6, total) * 2 * math.pi - _swimPhase);
+    }
+
+    final p = Vector3.zero(), a = Vector3.zero(), b = Vector3.zero();
+    var s = 0.0;
+    for (var i = 0; i < n; i++) {
+      p.setValues(spine.pos[i * 3], spine.pos[i * 3 + 1], spine.pos[i * 3 + 2]);
+      if (i > 0) s += spine.lengths[i - 1];
+      // Adelante: hacia el eslabón anterior (la cabeza).
+      if (i == 0) {
+        a.setFrom(p);
+        b.setValues(spine.pos[3], spine.pos[4], spine.pos[5]);
+      } else {
+        a.setValues(spine.pos[(i - 1) * 3], spine.pos[(i - 1) * 3 + 1], spine.pos[(i - 1) * 3 + 2]);
+        b.setFrom(p);
+      }
+      final fwd = (a - b)..normalize();
+      p.addScaled(right0, wave(s));
+      // Respiración: el pecho se infla un poco (lo lleva la escala en Y).
+      final breathe = i == 1 ? 1 + 0.03 * math.sin(_breath * 2 * math.pi * 0.3) : 1.0;
+      _frame(out, j++, p, fwd, up, scaleY: breathe);
+    }
+    // Cabeza: en el eslabón 0, mirando a donde mira.
+    p.setValues(spine.pos[0], spine.pos[1], spine.pos[2]);
+    final shake = gesture == BodyGesture.shake
+        ? math.sin(_shake * 40) * 0.5 * (1 - _shake / 0.6)
+        : 0.0;
+    final lookFwd = _lookDir.clone()..addScaled(right0, shake);
+    _frame(out, j++, p, lookFwd..normalize(), up);
+
+    // Colas.
+    for (final t in tails) {
+      for (var i = 1; i < t.count; i++) {
+        p.setValues(t.pos[i * 3], t.pos[i * 3 + 1], t.pos[i * 3 + 2]);
+        a.setValues(t.pos[(i - 1) * 3], t.pos[(i - 1) * 3 + 1], t.pos[(i - 1) * 3 + 2]);
+        // El marco de la cola mira hacia su raíz (como la columna).
+        final fwd = (a - p)..normalize();
+        _frame(out, j++, p, fwd, up);
+      }
+    }
+
+    // Patas: muslo en la cadera, pierna en la rodilla.
+    for (var l = 0; l < feet.length; l++) {
+      final hip = _hip(l, up, _forward);
+      final foot = feet[l].position;
+      final upper = genome.legLength * 0.52, lower = genome.legLength * 0.48;
+      // Delanteras doblan hacia atrás; traseras hacia adelante (§4.3).
+      final isFront = feet.length == 4 && l < 2;
+      final pole = _forward * (isFront ? -1.0 : 1.0);
+      final knee = solveTwoBone(hip, foot, upper, lower, pole);
+      _boneFrame(out, j++, hip, knee, _forward);
+      _boneFrame(out, j++, knee, foot, _forward);
+    }
+
+    // Alas de manta: ola de adelante hacia atrás (§4.4).
+    if (sp.plan == BodyPlan.manta) {
+      final c = spine.point(1);
+      final fwd = (spine.point(0) - spine.point(2))..normalize();
+      final right = up.cross(fwd)..normalize();
+      final span = genome.size * 0.55;
+      final calm = (speed / math.max(0.3, genome.size)).clamp(0.25, 1.0);
+      for (final side in [-1.0, 1.0]) {
+        for (var i = 1; i <= 3; i++) {
+          final x = i / 3;
+          final lift =
+              math.sin(_swimPhase * 0.6 - x * 1.8) * span * 0.35 * x * calm;
+          final q = c.clone()
+            ..addScaled(right, side * span * x)
+            ..addScaled(up, lift)
+            ..addScaled(fwd, -span * 0.15 * x);
+          _frame(out, j++, q, fwd, up);
+        }
+      }
+    }
+  }
+
+  bool _inWater() {
+    final c = center;
+    return ground.waterHeight > 0 &&
+        ground.heightOf(c.x, c.y, c.z) < ground.waterHeight;
+  }
+
+  /// Marco con Z = [fwd], Y lo más cerca posible de [up], X = Y × Z.
+  static void _frame(
+    Float64List out,
+    int j,
+    Vector3 p,
+    Vector3 fwd,
+    Vector3 up, {
+    double scaleY = 1,
+  }) {
+    var x = up.cross(fwd);
+    if (x.length2 < 1e-10) x = Vector3(1, 0, 0);
+    x.normalize();
+    final y = fwd.cross(x)..normalize();
+    final o = j * 12;
+    out[o] = p.x;
+    out[o + 1] = p.y;
+    out[o + 2] = p.z;
+    out[o + 3] = x.x;
+    out[o + 4] = x.y;
+    out[o + 5] = x.z;
+    out[o + 6] = y.x * scaleY;
+    out[o + 7] = y.y * scaleY;
+    out[o + 8] = y.z * scaleY;
+    out[o + 9] = fwd.x;
+    out[o + 10] = fwd.y;
+    out[o + 11] = fwd.z;
+  }
+
+  /// Marco de un hueso de pata: Y apunta del extremo al origen (hacia
+  /// arriba en reposo), Z hacia adelante del cuerpo.
+  static void _boneFrame(
+    Float64List out,
+    int j,
+    Vector3 from,
+    Vector3 to,
+    Vector3 bodyFwd,
+  ) {
+    var y = from - to;
+    if (y.length2 < 1e-12) y = Vector3(0, 1, 0);
+    y.normalize();
+    var z = bodyFwd - y * bodyFwd.dot(y);
+    if (z.length2 < 1e-10) z = Vector3(0, 0, 1);
+    z.normalize();
+    final x = y.cross(z)..normalize();
+    final o = j * 12;
+    out[o] = from.x;
+    out[o + 1] = from.y;
+    out[o + 2] = from.z;
+    out[o + 3] = x.x;
+    out[o + 4] = x.y;
+    out[o + 5] = x.z;
+    out[o + 6] = y.x;
+    out[o + 7] = y.y;
+    out[o + 8] = y.z;
+    out[o + 9] = z.x;
+    out[o + 10] = z.y;
+    out[o + 11] = z.z;
+  }
+
+  static Vector3 _tangent(Vector3 v, Vector3 up) {
+    final t = v - up * v.dot(up);
+    if (t.length2 < 1e-10) {
+      return (up.cross(Vector3(1, 0, 0)).length2 > 1e-6
+              ? up.cross(Vector3(1, 0, 0))
+              : up.cross(Vector3(0, 0, 1)))
+          .normalized();
+    }
+    return t.normalized();
+  }
+
+  /// La parte tangente de [v], con su largo.
+  static Vector3 _tangentKeep(Vector3 v, Vector3 up) => v - up * v.dot(up);
+
+  /// Gira [v] (unitario) hacia [target] como mucho [maxAngle] rad.
+  static void _turnToward(Vector3 v, Vector3 target, double maxAngle) {
+    final dot = v.dot(target).clamp(-1.0, 1.0);
+    final ang = math.acos(dot);
+    if (ang <= maxAngle || ang < 1e-6) {
+      v.setFrom(target);
+      v.normalize();
+      return;
+    }
+    final t = maxAngle / ang;
+    v
+      ..scale(1 - t)
+      ..addScaled(target, t)
+      ..normalize();
+  }
+
+  static List<double> _resample(List<double> src, int n) {
+    if (src.length == n) return src;
+    return [
+      for (var i = 0; i < n; i++)
+        () {
+          final t = n == 1 ? 0.0 : i / (n - 1) * (src.length - 1);
+          final k = t.floor().clamp(0, src.length - 2);
+          final f = t - k;
+          return src[k] * (1 - f) + src[k + 1] * f;
+        }(),
+    ];
+  }
+}

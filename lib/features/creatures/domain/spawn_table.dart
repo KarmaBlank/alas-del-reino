@@ -1,0 +1,210 @@
+import 'dart:math' as math;
+
+import 'package:vector_math/vector_math.dart';
+
+import 'creature_family.dart';
+import 'creature_genome.dart';
+
+/// Hora del día para la tabla de aparición.
+enum DayPhase { day, dusk, night }
+
+/// Una ranura que tiene criatura (`criaturas.md` §5.1).
+class SpawnPlan {
+  SpawnPlan({
+    required this.id,
+    required this.species,
+    required this.seed,
+    required this.position,
+    required this.groupSize,
+  });
+
+  /// Id de 32 bits (celda + ranura + ciclo): cualquier PC lo reconstruye.
+  final int id;
+  final SpeciesDef species;
+  final int seed;
+
+  /// Punto de aparición (en la celda; el que llama lo baja al suelo).
+  final Vector3 position;
+
+  /// Cuántas en el grupo (1 si va sola; el cardumen cuenta como una).
+  final int groupSize;
+
+  CreatureGenome get genome => CreatureGenome(species, seed);
+}
+
+/// Aparición determinista por celdas (`criaturas.md` §5.1).
+class SpawnTable {
+  SpawnTable(this.planetSeed);
+
+  final int planetSeed;
+
+  static const cellSize = 256.0;
+  static const slotsPerCell = 6;
+
+  /// Cada cuánto cambian las criaturas de una ranura (s de juego).
+  static const cycleSeconds = 20 * 60.0;
+
+  /// Probabilidad de que una ranura esté vacía.
+  static const emptyChance = 0.35;
+
+  static (int, int, int) cellOf(Vector3 p) => (
+    (p.x / cellSize).floor(),
+    (p.y / cellSize).floor(),
+    (p.z / cellSize).floor(),
+  );
+
+  static int cellKey(int cx, int cy, int cz) => mixSeed(cx, cy, cz);
+
+  static int cycleAt(double worldSeconds) => (worldSeconds / cycleSeconds).floor();
+
+  /// Las especies que pueden salir en [habitat] a esa hora, con su peso.
+  static List<(SpeciesDef, double)> candidates(Habitat habitat, DayPhase phase) {
+    final out = <(SpeciesDef, double)>[];
+    for (final s in codexSpecies) {
+      if (!s.implemented || s.plan == BodyPlan.bird) continue;
+      if (!s.habitats.contains(habitat)) continue;
+      final w = switch ((s.active, phase)) {
+        (ActiveTime.always, _) => 1.0,
+        (ActiveTime.day, DayPhase.day) => 1.0,
+        (ActiveTime.night, DayPhase.night) => 1.0,
+        (ActiveTime.dusk, DayPhase.dusk) => 1.0,
+        (ActiveTime.dusk, _) => 0.25,
+        _ => 0.0,
+      };
+      // Las grandes y montables son más raras.
+      final rarity = s.rideable ? 0.35 : 1.0;
+      if (w > 0) out.add((s, w * rarity));
+    }
+    return out;
+  }
+
+  /// Lo que hay en la ranura [slot] de la celda (o null si está vacía).
+  /// [habitatAt] dice el hábitat en un punto (null: nada vive ahí).
+  SpawnPlan? slot(
+    int cx,
+    int cy,
+    int cz,
+    int slot,
+    int cycle,
+    DayPhase phase,
+    Habitat? Function(Vector3 p) habitatAt,
+  ) {
+    final key = cellKey(cx, cy, cz);
+    final seed = mixSeed(planetSeed, key, slot, cycle);
+    final r = math.Random(seed);
+    if (r.nextDouble() < emptyChance) return null;
+    final pos = Vector3(
+      (cx + r.nextDouble()) * cellSize,
+      (cy + r.nextDouble()) * cellSize,
+      (cz + r.nextDouble()) * cellSize,
+    );
+    final habitat = habitatAt(pos);
+    if (habitat == null) return null;
+    final options = candidates(habitat, phase);
+    if (options.isEmpty) return null;
+    var total = 0.0;
+    for (final o in options) {
+      total += o.$2;
+    }
+    var pick = r.nextDouble() * total;
+    var species = options.last.$1;
+    for (final o in options) {
+      pick -= o.$2;
+      if (pick <= 0) {
+        species = o.$1;
+        break;
+      }
+    }
+    final group = species.groupMin +
+        r.nextInt(species.groupMax - species.groupMin + 1);
+    return SpawnPlan(
+      id: idFor(key, slot, cycle),
+      species: species,
+      seed: r.nextInt(1 << 31),
+      position: pos,
+      groupSize: group,
+    );
+  }
+
+  /// Id compacto: 24 bits de celda, 3 de ranura y 5 de ciclo.
+  static int idFor(int cellKey, int slot, int cycle) =>
+      ((cellKey & 0xffffff) << 8) | ((slot & 7) << 5) | (cycle & 31);
+}
+
+/// Qué ranuras están activas cerca de los jugadores (§5.1): a < 400 u se
+/// activan, a > 450 u se apagan (con fundido, lo hace la presentación);
+/// tope de 48, primero las más cercanas. Las domadas no vuelven.
+class WildPopulation {
+  WildPopulation(this.table);
+
+  final SpawnTable table;
+
+  static const activateRadius = 400.0;
+  static const deactivateRadius = 450.0;
+  static const maxActive = 48;
+
+  /// Ids que ya no aparecen (domadas), de la lista de cambios del mundo.
+  final Set<int> spent = {};
+
+  final Map<int, SpawnPlan> active = {};
+
+  /// Recalcula las activas. Devuelve (nuevas, que se van).
+  (List<SpawnPlan>, List<int>) update(
+    List<Vector3> players,
+    double worldSeconds,
+    DayPhase phase,
+    Habitat? Function(Vector3 p) habitatAt,
+  ) {
+    final cycle = SpawnTable.cycleAt(worldSeconds);
+    final wanted = <int, (SpawnPlan, double)>{};
+    final reach = (activateRadius / SpawnTable.cellSize).ceil();
+    for (final p in players) {
+      final (cx, cy, cz) = SpawnTable.cellOf(p);
+      for (var dx = -reach; dx <= reach; dx++) {
+        for (var dy = -reach; dy <= reach; dy++) {
+          for (var dz = -reach; dz <= reach; dz++) {
+            for (var s = 0; s < SpawnTable.slotsPerCell; s++) {
+              final plan = table.slot(
+                cx + dx, cy + dy, cz + dz, s, cycle, phase, habitatAt,
+              );
+              if (plan == null || spent.contains(plan.id)) continue;
+              final d = _nearest(plan.position, players);
+              final keep = active.containsKey(plan.id)
+                  ? d < deactivateRadius
+                  : d < activateRadius;
+              if (!keep) continue;
+              final prev = wanted[plan.id];
+              if (prev == null || d < prev.$2) wanted[plan.id] = (plan, d);
+            }
+          }
+        }
+      }
+    }
+    final sorted = wanted.values.toList()..sort((a, b) => a.$2.compareTo(b.$2));
+    final keepIds = <int>{
+      for (final w in sorted.take(maxActive)) w.$1.id,
+    };
+    final leaving = [
+      for (final id in active.keys)
+        if (!keepIds.contains(id)) id,
+    ];
+    for (final id in leaving) {
+      active.remove(id);
+    }
+    final added = <SpawnPlan>[];
+    for (final w in sorted.take(maxActive)) {
+      if (active.containsKey(w.$1.id)) continue;
+      active[w.$1.id] = w.$1;
+      added.add(w.$1);
+    }
+    return (added, leaving);
+  }
+
+  static double _nearest(Vector3 p, List<Vector3> players) {
+    var best = double.infinity;
+    for (final q in players) {
+      best = math.min(best, p.distanceTo(q));
+    }
+    return best;
+  }
+}
