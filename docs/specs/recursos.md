@@ -121,7 +121,9 @@ abstract interface class NodeStateView {
   celda), y **lee `NodeStateView`** para no dibujar los árboles
   talados, dibujar el tocón o escalar el que crece. Hasta que la fase 2
   lo haga, hay un adaptador mínimo sobre la escenografía actual
-  (`scenery_builder.dart`), para poder probar.
+  (`scenery_builder.dart`), para poder probar. **Cómo quedó**: la fase 2
+  da `sceneryObjects` y `SceneryPresence`, y el adaptador es de esta
+  fase (§15).
 - `scenery_v2.md` (Borrador de la fase 2) ya da a cada objeto un id
   `(parche, capa, celda)`: ese es el `NodeId`. Sus árboles miden 5–12 u
   y sus arbustos incluyen la mata de bayas de la fase 1; la tala escala
@@ -790,13 +792,15 @@ más simple». Manda sobre lo de arriba donde lo contradiga.
   fogata **sienta** (a los 3 s fija la reaparición) y sobre el lecho
   **acuesta**; mantener E 1 s **desarma** (devuelve la pieza, no sus
   materiales sueltos).
-- **Árboles mientras la escenografía v2 no los conecte**: la fase 2 pone
-  su fuente en `SceneryLink.trees` y lee `SceneryLink.state` para
-  ocultar lo talado (§3). Hasta entonces, `ObstacleTreeSource` reconoce
-  los troncos entre las formas de choque: se pueden talar y sueltan
-  todo, pero **el árbol talado sigue dibujado y con choque** hasta que
-  la fase 2 lea el estado. En ese modo los troncos que caen no chocan
-  con la escenografía (para no trabarse en el árbol que sigue ahí).
+- **Árboles y arbustos** salen de `sceneryObjects` de la escenografía
+  v2 (`scenery_v2.md` §8), con el mismo id, parche a parche en un
+  isolate (`SceneryTreeSource`). Lo talado se le avisa con
+  `SceneryRenderer.presence` (`SceneryPresence.scaleOf`: 1 entero, 0
+  talado o tocón, entre 0 y 1 rebrotando); la escenografía quita su
+  dibujo y su choque, y el tocón lo pinta esta fase. La revisión sube con
+  cada cambio del mundo y cada 5 s mientras algo rebrota (el choque del
+  que rebrota queda entero; el tocón no tiene choque). Las piedras
+  grandes no son recurso en esta fase.
 - **Ramas, guijarros y matas** salen de una rejilla propia por bioma
   (celdas de 3,2 u, trozos de 16 × 16 armados en un isolate), no al pie
   de cada árbol.

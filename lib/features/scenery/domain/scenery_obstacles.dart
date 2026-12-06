@@ -85,12 +85,6 @@ class SceneryObstacles {
     _patches[key] = (center: center, reach: reach, data: data);
   }
 
-  /// Las formas de cada parche cargado, de solo lectura (la tala de la
-  /// fase 3 reconoce los troncos aquí mientras la escenografía v2 no da
-  /// sus árboles: `recursos.md` §3).
-  Iterable<(Object, Float32List)> get entries =>
-      _patches.entries.map((e) => (e.key, e.value.data));
-
   void remove(Object key) => _patches.remove(key);
   void clear() => _patches.clear();
 

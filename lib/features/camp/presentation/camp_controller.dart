@@ -12,14 +12,15 @@ import '../../inventory/domain/item_catalog.dart';
 import '../../inventory/domain/recipes.dart';
 import '../../inventory/presentation/icon_atlas.dart';
 import '../../inventory/presentation/inventory_ui.dart';
-import '../../resources/data/obstacle_tree_source.dart';
+import '../../resources/data/scenery_tree_source.dart';
 import '../../resources/data/small_node_field.dart';
 import '../../resources/domain/chopping.dart';
 import '../../resources/domain/falling_log.dart';
 import '../../resources/domain/resource_nodes.dart';
-import '../../resources/domain/scenery_link.dart';
 import '../../resources/domain/world_authority.dart';
 import '../../resources/domain/world_changes.dart';
+import '../../scenery/domain/scenery_presence.dart';
+import '../../scenery/presentation/scenery_renderer.dart';
 import '../../sky/domain/day_cycle.dart';
 import '../../world/data/planet_flight_world.dart';
 import '../../world/presentation/world_game.dart';
@@ -80,20 +81,38 @@ class _Target {
 
 enum _TargetKind { node, stump, log, drop, placed }
 
-/// El suelo para los troncos: el terreno y, si la escenografía ya da sus
-/// árboles, sus formas de choque (con el respaldo, los troncos tocarían
-/// el árbol talado que sigue dibujado: se ignoran).
+/// El suelo para los troncos: el terreno y las formas de choque de la
+/// escenografía (las de lo talado ya no están).
 class _Ground implements LogGround {
-  _Ground(this.world, {required this.obstacles});
+  _Ground(this.world);
   final PlanetFlightWorld world;
-  final bool obstacles;
 
   @override
   double surfaceRadius(vm.Vector3 d) => world.surfaceRadius(d);
 
   @override
   vm.Vector3? obstaclePush(vm.Vector3 p, double r) =>
-      obstacles ? world.obstaclePush(p, r) : null;
+      world.obstaclePush(p, r);
+}
+
+/// Lo talado, para la escenografía (`scenery_v2.md` §8): 1 entero, 0 no
+/// se dibuja (el tocón lo pinta la fase 3), entre 0 y 1 rebrotando.
+class _Presence implements SceneryPresence {
+  _Presence(this.camp);
+  final CampController camp;
+
+  @override
+  int get revision => camp._presenceRev;
+
+  @override
+  double scaleOf(int id) {
+    final p = camp._world.presenceOf(id, camp._age);
+    return switch (p.show) {
+      NodeShow.present => 1,
+      NodeShow.growing => p.growth,
+      NodeShow.stump || NodeShow.gone => 0,
+    };
+  }
 }
 
 /// La fase 3 en el juego (`recursos.md`): inventario, barra, recoger,
@@ -151,7 +170,14 @@ class CampController implements InventoryUiModel {
   late WorldAuthority _authority = WorldAuthority(_world);
   int? _seed;
   SmallNodeField? _field;
-  ObstacleTreeSource? _fallbackTrees;
+  SceneryTreeSource? _treesV2;
+
+  /// Para la escenografía: sube con cada cambio del mundo y, mientras
+  /// algo rebrota, cada 5 s.
+  int _presenceRev = 0;
+  int _presenceWorldRev = -1;
+  double _presenceTickAt = 0;
+  late final _Presence _presence = _Presence(this);
   CampView? _view;
   RespawnBook _respawn = RespawnBook();
 
@@ -176,7 +202,7 @@ class CampController implements InventoryUiModel {
   double _night = 0;
 
   vm.Vector3? _scanAt;
-  int _scanWorldRev = -1, _scanFieldRev = -1;
+  int _scanWorldRev = -1, _scanFieldRev = -1, _scanTreeRev = -1;
   final Map<int, ResourceNode> _small = {};
   final Map<int, ResourceNode> _trees = {};
 
@@ -258,8 +284,8 @@ class CampController implements InventoryUiModel {
     _view?.dispose();
     _view = CampView(game.scene, game.flightWorld.surfaceRadius);
     _field = SmallNodeField(game.flightWorld.sampler);
-    _fallbackTrees = ObstacleTreeSource(
-        game.flightWorld.obstacles, game.flightWorld.surfaceRadius);
+    _treesV2 = SceneryTreeSource(game.flightWorld.sampler);
+    SceneryRenderer.presence = _presence;
     _resetWorld();
     final d = _store.loadWorld(seed);
     if (d != null && coop.session == null) {
@@ -273,7 +299,7 @@ class CampController implements InventoryUiModel {
   void _resetWorld() {
     _world = WorldChanges();
     _authority = WorldAuthority(_world);
-    SceneryLink.state = _world;
+    _presenceRev++;
     _sims.clear();
     _logSent.clear();
     _asked.clear();
@@ -316,7 +342,9 @@ class CampController implements InventoryUiModel {
     if (_worldDirty) _saveWorld();
     _detachTools();
     _view?.dispose();
-    if (identical(SceneryLink.state, _world)) SceneryLink.state = null;
+    if (identical(SceneryRenderer.presence, _presence)) {
+      SceneryRenderer.presence = null;
+    }
     game
       ..onCampFrame = null
       ..spawnSpot = null;
@@ -355,6 +383,7 @@ class CampController implements InventoryUiModel {
     barDimmed.value = !_grounded;
     _night = Night.factor(_cycle, _up, game.worldTime);
 
+    _updatePresence();
     _scan();
     _target = _grounded && !open.value && _sleepT < 0 ? _pick() : null;
     _updateHold(dt);
@@ -391,7 +420,22 @@ class CampController implements InventoryUiModel {
 
   static const _showRadius = 25.0;
 
-  ResourceNodeSource get _treeSource => SceneryLink.trees ?? _fallbackTrees!;
+  ResourceNodeSource get _treeSource => _treesV2!;
+
+  void _updatePresence() {
+    if (_world.revision != _presenceWorldRev) {
+      _presenceWorldRev = _world.revision;
+      _presenceRev++;
+    }
+    if (_clock - _presenceTickAt < 5) return;
+    _presenceTickAt = _clock;
+    for (final id in _world.felled.keys) {
+      if (_world.presenceOf(id, _age).show == NodeShow.growing) {
+        _presenceRev++;
+        return;
+      }
+    }
+  }
 
   void _scan() {
     final field = _field!;
@@ -399,15 +443,18 @@ class CampController implements InventoryUiModel {
     final moved = _scanAt == null || _scanAt!.distanceTo(_pos) > 1;
     if (!moved &&
         _scanWorldRev == _world.revision &&
-        _scanFieldRev == field.revision) {
+        _scanFieldRev == field.revision &&
+        _scanTreeRev == _treesV2!.revision) {
       return;
     }
     if (moved) {
       _scanAt = _pos.clone();
       field.forgetFar(_pos, 200);
+      _treesV2!.forgetFar(_pos, 300);
     }
     _scanWorldRev = _world.revision;
     _scanFieldRev = field.revision;
+    _scanTreeRev = _treesV2!.revision;
 
     _small.clear();
     for (final n in field.near(_pos, _showRadius)) {
@@ -863,8 +910,7 @@ class CampController implements InventoryUiModel {
 
   void _updateLogs(double dt) {
     final view = _view!;
-    final ground = _Ground(game.flightWorld,
-        obstacles: SceneryLink.trees != null);
+    final ground = _Ground(game.flightWorld);
     // Quita lo que ya no está.
     for (final id in view.logIds.toList()) {
       if (!_world.logs.containsKey(id)) {
