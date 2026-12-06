@@ -18,21 +18,28 @@ abstract final class MountTuning {
     return 0.75 + 0.25 * (stars - 1) / 4; // 1★ = 75 %, 5★ = 100 %
   }
 
-  /// Altura del lomo sobre el suelo (donde va el viajero).
+  /// Altura del lomo sobre el suelo: la cadera del viajero va ahí, sentada
+  /// a horcajadas (`criaturas.md` §7.3). El centro de la columna queda a
+  /// la altura de pie del cuerpo (`CreatureBody`): patas × 0,85 con patas,
+  /// su radio sin ellas; el lomo es ese centro más el radio.
   static double saddleHeight(CreatureGenome g) {
     final r = g.spineRadii();
     final back = r[r.length ~/ 2];
     return switch (g.species.plan) {
-      BodyPlan.quadruped || BodyPlan.biped => g.legLength * 0.85 + back * 1.6,
-      _ => back * 1.2,
+      BodyPlan.quadruped || BodyPlan.biped =>
+        g.legLength * 0.85 + back + seatGap,
+      _ => back * 2 + seatGap,
     };
   }
+
+  /// Lo que queda entre el lomo y la cadera del viajero (montura, ropa).
+  static const seatGap = 0.015;
 
   /// Los números del viajero mientras la monta (null: no se monta así).
   static FlightTuning? forGenome(CreatureGenome g) {
     final kind = g.species.mount;
     final k = _rapidity(g);
-    final seat = saddleHeight(g) + 0.12;
+    final seat = saddleHeight(g);
     switch (kind) {
       case MountKind.land:
         final top = airTop * 0.65 * k;

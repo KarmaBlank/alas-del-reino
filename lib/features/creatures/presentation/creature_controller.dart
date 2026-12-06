@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
 import '../../interaction/domain/interact_target.dart';
@@ -11,6 +12,7 @@ import '../data/creature_world_adapter.dart';
 import '../domain/body/creature_body.dart';
 import '../domain/codex.dart';
 import '../domain/companion.dart';
+import '../domain/companion_wheel.dart';
 import '../domain/creature_brain.dart';
 import '../domain/creature_family.dart';
 import '../domain/creature_genome.dart';
@@ -86,6 +88,11 @@ class CreatureController {
 
   /// El Códice abierto (tecla J) y su contenido.
   final ValueNotifier<bool> codexOpen = ValueNotifier(false);
+
+  /// Rueda de compañeras (mantener V, §7.4) y quién está afuera (HUD).
+  final CompanionWheel wheel = CompanionWheel();
+  final ValueNotifier<WheelView?> wheelView = ValueNotifier(null);
+  final ValueNotifier<WheelSlot?> outNow = ValueNotifier(null);
   Codex codex = Codex();
   CompanionParty party = CompanionParty();
   final Set<String> _tamed = {};
@@ -160,6 +167,150 @@ class CreatureController {
     if (!held) _bondTime = 0;
   }
 
+  // ── Rueda de compañeras (§7.4) ──────────────────────────────────────
+
+  /// V bajó: un toque saca o guarda; mantenida abre la rueda.
+  void pressCompanionKey() => wheel.press();
+
+  /// V se soltó: sale la apuntada (o lo de siempre si fue un toque).
+  void releaseCompanionKey() {
+    final r = wheel.release();
+    wheelView.value = null;
+    switch (r) {
+      case WheelTap():
+        toggleCompanion();
+      case WheelPick(:final slot):
+        _choose(slot);
+      case WheelCancel():
+        break;
+    }
+  }
+
+  /// Ratón con la rueda abierta: apunta (true: la cámara no gira).
+  bool wheelAim(double dx, double dy) => wheel.aim(dx, dy);
+
+  /// 1–5 con la rueda abierta.
+  bool wheelNumber(int n) => wheel.pickNumber(n);
+
+  void _wheelFrame(double dt) {
+    // Sin el «soltar» (otra ventana al frente): se cierra sin elegir.
+    if (wheel.held &&
+        !HardwareKeyboard.instance.isLogicalKeyPressed(
+          LogicalKeyboardKey.keyV,
+        )) {
+      wheel.cancel();
+    }
+    wheel.step(dt, _wheelSlots);
+    wheelView.value = wheel.open ? wheel.view : null;
+    final out = _outSlot();
+    if (outNow.value != out) outNow.value = out;
+  }
+
+  /// El ave arriba y luego el grupo, en orden (§7.4).
+  List<WheelSlot> _wheelSlots() {
+    final here = _terrainAt(game.localState.rider.position);
+    final out = party.outIndex;
+    return [
+      WheelSlot(
+        kind: WheelSlotKind.bird,
+        name: 'Tu ave',
+        color: _birdColor(),
+        out: out == null,
+        rideable: true,
+      ),
+      for (var i = 0; i < party.party.length; i++)
+        WheelSlot(
+          kind: WheelSlotKind.companion,
+          index: i,
+          name: party.party[i].name,
+          color: party.party[i].species.palette.base,
+          available: CompanionParty.canBeAt(party.party[i].species, here),
+          out: out == i,
+          rideable:
+              party.party[i].species.rideable &&
+              party.party[i].species.mount != MountKind.air,
+        ),
+    ];
+  }
+
+  /// Quién está afuera, para la esquina del HUD (null: el inicio).
+  WheelSlot? _outSlot() {
+    final c = _companion;
+    final i = party.outIndex;
+    if (c == null || c.leaving || i == null || i >= party.party.length) {
+      return WheelSlot(
+        kind: WheelSlotKind.bird,
+        name: 'Tu ave',
+        color: _birdColor(),
+        out: true,
+        rideable: game.birdBusy,
+      );
+    }
+    final p = party.party[i];
+    return WheelSlot(
+      kind: WheelSlotKind.companion,
+      index: i,
+      name: p.name,
+      color: p.species.palette.base,
+      out: true,
+      rideable: _riding,
+    );
+  }
+
+  /// El lomo del ave como 0xRRGGBB (icono de la rueda).
+  int _birdColor() {
+    final c = game.localState.bird.genome.palette.back;
+    int ch(double v) => (v.clamp(0.0, 1.0) * 255).round();
+    return ch(c.x) << 16 | ch(c.y) << 8 | ch(c.z);
+  }
+
+  /// Saca lo elegido en la rueda.
+  void _choose(WheelSlot slot) {
+    if (slot.kind == WheelSlotKind.bird) {
+      if (_riding) _dismount();
+      final cur = _companion;
+      if (cur != null && !cur.leaving) {
+        cur.leaving = true;
+        party.outIndex = null;
+      }
+      // Lejos, la llama (la E sin objetivo); cerca ya está ahí y la E la
+      // montaría, así que no.
+      final bird = game.localState.bird.body.position;
+      if (bird.distanceTo(game.localState.rider.position) > 8) {
+        game.interact();
+      }
+      _say('Va tu ave', detail: 'E la monta');
+      return;
+    }
+    final i = slot.index;
+    if (i < 0 || i >= party.party.length) return;
+    if (party.outIndex == i && _companion != null && !_companion!.leaving) {
+      return; // ya está afuera
+    }
+    final c = party.party[i];
+    final here = _terrainAt(game.localState.rider.position);
+    if (_riding) {
+      final kind = c.species.mount;
+      if (kind != MountKind.none &&
+          kind != MountKind.air &&
+          CompanionParty.canBeAt(c.species, here)) {
+        _mountInstead(i);
+        return;
+      }
+      _dismount();
+    }
+    _retireCompanion();
+    if (!party.choose(i, here)) {
+      party.outIndex = null;
+      _say(
+        '${c.species.name} no puede estar aquí',
+        detail: c.species.aquatic ? 'Sácala en el agua' : 'Sácala en tierra',
+      );
+      return;
+    }
+    _spawnCompanion(c);
+  }
+
   /// V: saca o guarda la compañera (§7.1).
   void toggleCompanion() {
     if (_riding) {
@@ -174,7 +325,10 @@ class CreatureController {
     }
     final c = party.toggle();
     if (c == null) {
-      _say('Todavía no tienes compañeras', detail: 'Acércate con calma a una criatura');
+      _say(
+        'Todavía no tienes compañeras',
+        detail: 'Acércate con calma a una criatura',
+      );
       return;
     }
     _spawnCompanion(c);
@@ -225,8 +379,10 @@ class CreatureController {
     _riding = true;
     c.body.accelScale = 6;
     c.brain.state = BrainState.follow;
-    _say('Vas en ${c.genome.species.name}',
-        detail: 'E baja · V cambia de montura');
+    _say(
+      'Vas en ${c.genome.species.name}',
+      detail: 'E baja · V cambia de montura',
+    );
   }
 
   void _dismount() {
@@ -250,26 +406,37 @@ class CreatureController {
       if (kind == MountKind.none || kind == MountKind.air) continue;
       if (identical(c.genome, cur?.genome)) continue;
       if (!CompanionParty.canBeAt(c.species, here)) continue;
-      if (cur != null) {
-        cur.leaving = true;
-        cur.fade = 0;
-        cur.model?.dispose();
-        cur.model = null;
-      }
-      party.outIndex = i;
-      _companion = null;
-      final me = game.localState.rider.position;
-      final spot = _world!.groundPoint(me);
-      final g = _world!.localGround(spot);
-      final pos = c.species.aquatic
-          ? spot + g.normal * (g.waterHeight * 0.5)
-          : spot;
-      _companion = _makeLive('compañera', c.genome, pos, reduced: false)
-        ..fade = 0.6;
-      _mount(_companion!);
+      _mountInstead(i);
       return;
     }
     _say('No hay otra montura que pueda ir aquí');
+  }
+
+  /// Montado: guarda la actual y monta la [i] del grupo, debajo del
+  /// jugador (§7.4).
+  void _mountInstead(int i) {
+    final c = party.party[i];
+    _retireCompanion();
+    party.outIndex = i;
+    final me = game.localState.rider.position;
+    final spot = _world!.groundPoint(me);
+    final g = _world!.localGround(spot);
+    final pos = c.species.aquatic
+        ? spot + g.normal * (g.waterHeight * 0.5)
+        : spot;
+    _companion = _makeLive('compañera', c.genome, pos, reduced: false)
+      ..fade = 0.6;
+    _mount(_companion!);
+  }
+
+  /// La compañera de ahora se va desvaneciendo (nada se quita de golpe)
+  /// mientras otra ocupa su lugar: pasa a la lista de las que se van.
+  void _retireCompanion() {
+    final cur = _companion;
+    _companion = null;
+    if (cur == null) return;
+    cur.leaving = true;
+    _live['compañera-se-va-${_clock.toStringAsFixed(3)}'] = cur;
   }
 
   Terrain _terrainAt(vm.Vector3 p) {
@@ -296,8 +463,12 @@ class CreatureController {
     }
     if (best == null) return false;
     final s = best.genome.species;
-    final gain = TrustRules.feed(best.trust, food, s.favorite,
-        calmWindow: best.brain.state == BrainState.calm);
+    final gain = TrustRules.feed(
+      best.trust,
+      food,
+      s.favorite,
+      calmWindow: best.brain.state == BrainState.calm,
+    );
     if (gain <= 0) return false;
     best.brain.state = BrainState.graze;
     best.body
@@ -305,8 +476,10 @@ class CreatureController {
       ..lookTarget = me;
     final fav = food == s.favorite;
     if (codex.markKnown(s.number, sawEating: fav) || fav) _saveNow();
-    _say(fav ? '¡A ${s.name} le encanta!' : '${s.name} lo come',
-        detail: 'Confianza ${best.trust.value.round()}');
+    _say(
+      fav ? '¡A ${s.name} le encanta!' : '${s.name} lo come',
+      detail: 'Confianza ${best.trust.value.round()}',
+    );
     return true;
   }
 
@@ -331,6 +504,7 @@ class CreatureController {
     if (_seed != seed) _load(seed);
     _clock += dt;
     if (hud.value != null && _clock > _hudUntil) hud.value = null;
+    _wheelFrame(dt);
 
     final me = game.localState.rider.position;
     final cam = game.cameraPosition;
@@ -457,7 +631,13 @@ class CreatureController {
         final spot = _spawnSpot(plan, i, genome);
         if (spot == null) continue;
         final far = spot.distanceTo(cam) > lodB;
-        _live[key] = _makeLive(key, genome, spot, reduced: far, planId: plan.id);
+        _live[key] = _makeLive(
+          key,
+          genome,
+          spot,
+          reduced: far,
+          planId: plan.id,
+        );
       }
     }
   }
@@ -472,13 +652,15 @@ class CreatureController {
     t.normalize();
     final b = up.cross(t)..normalize();
     final spread = 1.5 + g.size * 2;
-    final p = base +
+    final p =
+        base +
         t * ((r.nextDouble() * 2 - 1) * spread) +
         b * ((r.nextDouble() * 2 - 1) * spread);
     final ground = world.groundPoint(p);
     final lg = world.localGround(ground);
     final aquatic = g.species.aquatic;
-    if (aquatic != (lg.waterHeight > 0) && g.species.mount != MountKind.amphibious) {
+    if (aquatic != (lg.waterHeight > 0) &&
+        g.species.mount != MountKind.amphibious) {
       return null;
     }
     if (aquatic) {
@@ -530,20 +712,23 @@ class CreatureController {
       ..brainAcc = phase * 0.1
       ..groundAcc = phase * 0.1;
     final glow = genome.palette.glow ?? genome.palette.marks;
-    CreatureMeshData.buildAsync(genome.species.number, genome.seed, reduced)
-        .then((data) {
-          if (live.leaving && live.fade <= 0) return;
-          final model = CreatureModel(
-            data,
-            glowColor: vm.Vector3(
-              ((glow >> 16) & 255) / 255,
-              ((glow >> 8) & 255) / 255,
-              (glow & 255) / 255,
-            ),
-          );
-          live.model = model;
-          game.scene.add(model.root);
-        });
+    CreatureMeshData.buildAsync(
+      genome.species.number,
+      genome.seed,
+      reduced,
+    ).then((data) {
+      if (live.leaving && live.fade <= 0) return;
+      final model = CreatureModel(
+        data,
+        glowColor: vm.Vector3(
+          ((glow >> 16) & 255) / 255,
+          ((glow >> 8) & 255) / 255,
+          (glow & 255) / 255,
+        ),
+      );
+      live.model = model;
+      game.scene.add(model.root);
+    });
     return live;
   }
 
@@ -613,7 +798,12 @@ class CreatureController {
         _companionBrain(l, me);
       } else {
         final ctx = _trustContext(l, sighting, me);
-        final reaction = TrustRules.tick(l.trust, l.genome.temperament, ctx, bdt);
+        final reaction = TrustRules.tick(
+          l.trust,
+          l.genome.temperament,
+          ctx,
+          bdt,
+        );
         if (reaction == TrustReaction.flee) l.brain.state = BrainState.flee;
         final wasWarn = l.brain.state == BrainState.warn;
         l.brain.decide(
@@ -673,14 +863,16 @@ class CreatureController {
   TrustContext _trustContext(_Live l, PlayerSighting s, vm.Vector3 me) {
     final to = me - l.body.center;
     final d = to.length;
-    final behind = d > 0.01 &&
+    final behind =
+        d > 0.01 &&
         (to / d).dot(l.body.forward) < math.cos(CreatureBrain.viewAngle / 2);
     return TrustContext(
       distance: d,
-      crouched: s.motion == PlayerMotion.crouched ||
-          s.motion == PlayerMotion.still,
+      crouched:
+          s.motion == PlayerMotion.crouched || s.motion == PlayerMotion.still,
       behind: behind,
-      abrupt: s.motion == PlayerMotion.running ||
+      abrupt:
+          s.motion == PlayerMotion.running ||
           s.motion == PlayerMotion.flyingLow,
       asleep: l.brain.state == BrainState.sleep,
     );
@@ -705,8 +897,10 @@ class CreatureController {
     }
     if (l.body.center.distanceTo(me) < Codex.knownRadius &&
         codex.markKnown(n, sawEating: l.brain.eating)) {
-      _say('Códice: conoces ${l.genome.species.name}',
-          detail: 'Acércate con calma para ganar su confianza');
+      _say(
+        'Códice: conoces ${l.genome.species.name}',
+        detail: 'Acércate con calma para ganar su confianza',
+      );
       _saveNow();
     }
   }
@@ -760,8 +954,10 @@ class CreatureController {
         : (g.waterHeight < 1 ? Terrain.shallowWater : Terrain.deepWater);
     if (!CompanionParty.canBeAt(c.species, here)) {
       party.outIndex = null;
-      _say('${c.species.name} no puede estar aquí',
-          detail: c.species.aquatic ? 'Sácala en el agua' : 'Sácala en tierra');
+      _say(
+        '${c.species.name} no puede estar aquí',
+        detail: c.species.aquatic ? 'Sácala en el agua' : 'Sácala en tierra',
+      );
       return;
     }
     final pos = c.species.aquatic
@@ -811,7 +1007,7 @@ class CreatureController {
     final a = game.localState.rider;
     final up = a.position.normalized();
     final seat = MountTuning.saddleHeight(l.genome);
-    final target = a.position - up * (seat + 0.12);
+    final target = a.position - up * seat;
     // La columna se mide desde la cabeza: el lomo va un poco atrás.
     final fwd = a.forward - up * a.forward.dot(up);
     if (fwd.length2 > 1e-8) fwd.normalize();
@@ -851,9 +1047,7 @@ class CreatureController {
       final d = l.body.center.distanceTo(me);
       if (d > TrustRules.showRadius || l.trust.value <= 0) continue;
       final up = l.body.center.normalized();
-      final label = l.trust.ready
-          ? '♥ Mantén H'
-          : '♡ ${l.trust.value.round()}';
+      final label = l.trust.ready ? '♥ Mantén H' : '♡ ${l.trust.value.round()}';
       out.add((
         at: l.body.headPosition + up * (l.genome.size * 0.6 + 0.2),
         name: label,

@@ -13,7 +13,7 @@ void main() {
         final a = CreatureMesh(g);
         final b = CreatureMesh(g, reduced: true);
         final tris = a.main.triangleCount + a.glow.triangleCount;
-        expect(tris, inInclusiveRange(40, 5000));
+        expect(tris, inInclusiveRange(900, 5000));
         expect(
           b.main.triangleCount + b.glow.triangleCount,
           lessThan(tris + 1),

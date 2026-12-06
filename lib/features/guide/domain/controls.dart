@@ -35,6 +35,7 @@ const List<(String, List<(String, String)>)> controlSections = [
   ('Criaturas', [
     ('Mantener H', 'extender la mano (vincularte)'),
     ('V', 'sacar / guardar la compañera'),
+    ('Mantener V', 'rueda: elegir ave o compañera (ratón o 1–5)'),
     ('X', 'llamarla'),
     ('E', 'montarla'),
     ('J', 'Códice'),

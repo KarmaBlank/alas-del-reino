@@ -373,6 +373,34 @@ huesos** (muslo y pierna) y **pie**.
   **1 llamada** (2 si tiene partes que brillan).
 - Las caras siguen viéndose facetadas: las normales son por cara al
   armar la malla y el skinning solo las rota.
+- **Detalle como el del ave** (pedido del dueño, 2026-12-06: «debería
+  estar igual de detallada que la ave»), todo en la misma malla (no
+  suma llamadas de dibujo):
+  - Columna de 14 lados (6 en la media) con un **anillo abombado entre
+    cada par de eslabones**: el lomo se ve redondo, el vientre un poco
+    más chato y una cresta suave arriba.
+  - **Color por vértice con degradé**: lomo algo más oscuro, flancos,
+    vientre claro con paso suave, cara y pecho más claros, el patrón de
+    la especie encima; patas que oscurecen hacia la pata («calcetín») y
+    colas que van hacia el color de las marcas.
+  - **Cubierta por capas** (sale del plano y la familia, sin dato
+    nuevo): **pelaje** (mechones en filas alternadas que se montan,
+    punta más clara) en zorros y espíritus; **escamas** (placas en rombo
+    con el borde de atrás alzado y brillante) en peces, mantas y
+    serpientes; **caparazón** de placas con borde oscuro en la tortuga
+    (su cima queda a la altura del lomo: ahí va el viajero); **hojas**
+    en Brote.
+  - **Cabeza**: cráneo elipsoidal, hocico de tres anillos que se afina,
+    nariz oscura con brillo, línea de la boca, **ojos con párpado, iris
+    con degradé, pupila y un punto de brillo blanco**, cejas, orejas
+    con volumen (pirámide de tres caras, el interior claro) y la gota
+    que brilla pegada a la frente.
+  - **Patas articuladas**: muslo con músculo, bola de rodilla, canilla
+    que se afina, almohadilla y tres dedos con uñas claras. La pata
+    queda bajo el tobillo para que, rígida con la canilla, no se hunda
+    al girar.
+  - La malla media (nivel B) no lleva pelaje, escamas, dedos ni ojos
+    con capas (~150–720 triángulos).
 - **Riesgo**: no se ha usado aún el skinning de `flutter_scene` con
   nuestros materiales en OpenGL ES (Windows). Lo primero que se programa
   es una **prueba de una criatura con skinning medida en release**. Si
@@ -396,7 +424,7 @@ adaptador). Para que sea barato:
 
 | Nivel | Distancia (cerca de la cámara) | Cuántas | Cuerpo | Dibujo |
 |---|---|---|---|---|
-| **A** | < 45 u | ≤ 12 | esqueleto completo, Verlet 60 Hz, IK con apoyos | malla completa (1 500–5 000 triángulos), proyecta sombra |
+| **A** | < 45 u | ≤ 12 | esqueleto completo, Verlet 60 Hz, IK con apoyos | malla completa (1 000–5 000 triángulos; hoy 1 000–3 000), proyecta sombra |
 | **B** | 45–150 u | ≤ 24 | mitad de eslabones, Verlet 30 Hz, pies con el plano local (sin buscar apoyo) | malla media (~800), sin sombra |
 | **C** | 150–400 u | ≤ 40 | sin esqueleto: solo posición, rumbo y un vaivén con fórmula | silueta instanciada (~150), 1 llamada por especie |
 | **D** | > 400 u | — | solo el cerebro a 2 Hz (o nada si no hay jugador cerca) | no se dibuja |
@@ -504,9 +532,16 @@ lento). En la fase 6 su advertencia abre la zona de pelea.
 - Grupo de **4** además del ave (§5.1 del paraguas). Si el grupo está
   lleno, la nueva va al **establo** (hasta la fase 9, el establo es una
   lista en el inventario de criaturas).
-- **R**: saca o guarda la última. **Mantener R**: rueda con las 4. Al
-  salir, **fundido de luz de 0,4 s** a 2 u del jugador (o debajo de él,
-  si la sacas montado, §7.4).
+- **V** (un toque): saca o guarda la última; montado, cambia a la
+  siguiente montura. **Mantener V** (más de 0,22 s): la **rueda** de
+  §7.4. Al salir, **fundido de luz de 0,4 s** a 2 u del jugador (o
+  debajo de él, si la sacas montado). (Antes decía R; R quedó en el
+  inventario y la tecla real es V desde la fase 5.)
+- **Quién está afuera**, siempre a la vista: abajo a la derecha, sobre
+  el radar, un rótulo con el icono de color y «Tu ave», «En tu ave»,
+  «Afuera: Nombre» o «Montas a Nombre», y «mantén V» para recordar la
+  rueda (pedido del dueño, 2026-12-06: «¿cómo elijo qué criatura tengo
+  afuera?»).
 - Una sola fuera a la vez (más el ave, si es la montura de ese momento).
 
 ### 7.2 Seguir y llamar
@@ -527,6 +562,15 @@ lento). En la fase 6 su advertencia abre la zona de pelea.
 
 - **E cerca** de una montable: el viajero sube (salto corto hacia la
   montura de 0,35 s; IK de las piernas a los costados del lomo).
+- **Va sentado a horcajadas**, con la misma pose que en el ave
+  (`TravelerModel.update(riding: true)`: piernas abiertas a los
+  costados, rodillas dobladas, inclinado adelante según la rapidez), y
+  la cadera pegada al lomo: `MountTuning.saddleHeight` es la altura de
+  pie del cuerpo (patas × 0,85; el radio sin patas) más el radio del
+  lomo y 0,015 u de montura. La física del viajero montado usa esa
+  altura como `groundOffset`, y la montura lo sigue con el centro de
+  la columna justo debajo. Una prueba lo comprueba con el cuerpo de pie
+  de cada montable (2026-12-06: antes iba parado 0,12 u por encima).
 - Cada tipo usa su física (todas a paso fijo, con `FlightTuning` o el
   equivalente de su tipo, escaladas por tamaño y stats de §4.6 del
   paraguas):
@@ -543,9 +587,26 @@ lento). En la fase 6 su advertencia abre la zona de pelea.
 
 ### 7.4 Cambiar de montura sin bajarse
 
-- Montado, **mantener R** abre la rueda; al elegir, la actual se guarda
-  y la nueva aparece **debajo** del jugador con un fundido de 0,4 s, a
-  la velocidad de la anterior (limitada a la de la nueva).
+- **La rueda** (mantener V, a pie o montado): el ave arriba y las
+  compañeras del grupo alrededor, en el sentido del reloj, cada una con
+  un **icono de color** (su lomo; el del ave, su plumaje), su nombre y
+  su número. El ratón apunta (zona muerta de 36 px; la cámara no gira
+  mientras está abierta) o **1–5** eligen; **al soltar V sale esa**.
+  Soltar en el centro no cambia nada. La que está afuera lleva el borde
+  dorado y la apuntada crece un poco. Aparece y se va con un fundido de
+  0,14 s. Dart puro en `CompanionWheel` (`domain/companion_wheel.dart`).
+- Elegir **el ave**: guarda la compañera (bajándote si ibas montado) y,
+  si está a más de 8 u, la llama (como la E sin objetivo); cerca no,
+  porque la E la montaría.
+- Elegir **una compañera**: a pie, la de ahora se va con su fundido y
+  sale la elegida; montado, si la nueva es montura y puede estar ahí,
+  aparece **debajo** del jugador y la montas; si no, te bajas y sale a
+  tu lado.
+- La anterior nunca desaparece de golpe: se desvanece mientras la nueva
+  aparece (`_retireCompanion`).
+- Al elegir montado, la actual se guarda y la nueva aparece **debajo**
+  del jugador con un fundido de 0,4 s, a la velocidad de la anterior
+  (limitada a la de la nueva).
 - Es lo que permite pasar de la terrestre a la acuática al llegar al
   agua (o al ave en un acantilado) sin hundirse.
 - Si la nueva no puede estar ahí (una acuática en tierra seca), la rueda

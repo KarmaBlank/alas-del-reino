@@ -631,8 +631,13 @@ class WorldGame {
 
   /// Montado en una criatura de tierra o agua (`criaturas.md` §7.3): el
   /// viajero usa los números de la montura (null: vuelve a pie).
-  void setCreatureMount(FlightTuning? tuning) =>
-      _ride.setWalkerTuning(tuning);
+  void setCreatureMount(FlightTuning? tuning) {
+    _ride.setWalkerTuning(tuning);
+    _onCreature = tuning != null;
+  }
+
+  /// Montado en una criatura: el viajero va sentado a horcajadas.
+  bool _onCreature = false;
 
   /// El ave montada o llegando (para no subir a una criatura a la vez).
   bool get birdBusy => _sim.mounted || _sim.mounting;
@@ -1126,8 +1131,10 @@ class WorldGame {
       _traveler.update(
         rider,
         step,
-        riding: riding,
-        birdSpeed: _view.bird.body.speed.abs(),
+        riding: riding || _onCreature,
+        birdSpeed: _onCreature
+            ? rider.speed.abs()
+            : _view.bird.body.speed.abs(),
       );
       _bird.update(_view.bird, step);
       // Galería: las aves se muestran y se esconden cada 15 s, para medir

@@ -20,6 +20,7 @@ import '../../loop/presentation/loop_controller.dart';
 import '../../loop/presentation/loop_hud.dart';
 import '../../camp/presentation/camp_controller.dart';
 import '../../inventory/presentation/inventory_ui.dart';
+import '../../creatures/presentation/companion_wheel_view.dart';
 import '../../creatures/presentation/codex_view.dart';
 import '../../creatures/presentation/creature_controller.dart';
 import '../../combat/presentation/combat_controller.dart';
@@ -334,6 +335,12 @@ class _WorldPageState extends State<WorldPage> {
       if (event is KeyUpEvent) _creatures.setBondHeld(false);
       return KeyEventResult.handled;
     }
+    // V: un toque saca o guarda; mantenida, la rueda (`criaturas.md` §7.4).
+    if (event.logicalKey == LogicalKeyboardKey.keyV && !_showStart) {
+      if (event is KeyDownEvent) _creatures.pressCompanionKey();
+      if (event is KeyUpEvent) _creatures.releaseCompanionKey();
+      return KeyEventResult.handled;
+    }
     // E se suelta: termina lo que se mantenía (arrancar, desarmar).
     if (event is KeyUpEvent && event.logicalKey == LogicalKeyboardKey.keyE) {
       _camp.interactUp();
@@ -387,6 +394,10 @@ class _WorldPageState extends State<WorldPage> {
     } else if (key == LogicalKeyboardKey.escape && _villages.cancel()) {
       return KeyEventResult.handled;
     }
+    // Rueda de compañeras abierta: 1–5 eligen.
+    if (_creatures.wheelNumber(_digits.indexOf(key) + 1)) {
+      return KeyEventResult.handled;
+    }
     // En tu turno de una pelea, 1–6 e Intro son de la pelea (`combate.md`).
     if (_combat.myTurn) {
       final d = _digits.indexOf(key);
@@ -412,10 +423,6 @@ class _WorldPageState extends State<WorldPage> {
     }
     if (key == LogicalKeyboardKey.keyJ) {
       _creatures.toggleCodex();
-      return KeyEventResult.handled;
-    }
-    if (key == LogicalKeyboardKey.keyV) {
-      _creatures.toggleCompanion();
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.keyX) {
@@ -678,9 +685,11 @@ class _WorldPageState extends State<WorldPage> {
                         final (dx, dy) = _mouse.take();
                         final (px, py) =
                             _pad.look(dt, FollowCamera.sensitivity);
-                        _building.active.value
-                            ? _building.look(dx + px, dy + py)
-                            : _game.look(dx + px, dy + py);
+                        if (_building.active.value) {
+                          _building.look(dx + px, dy + py);
+                        } else if (!_creatures.wheelAim(dx, dy)) {
+                          _game.look(dx + px, dy + py);
+                        }
                         // Con el inicio abierto se escribe el nombre: las
                         // teclas no mueven al viajero.
                         _game.tick(
@@ -836,6 +845,23 @@ class _WorldPageState extends State<WorldPage> {
                         : ColoredBox(
                             color: Color.fromRGBO(8, 10, 24, f.clamp(0.0, 1.0))),
                   ),
+                ),
+              ),
+            ],
+            // Rueda de compañeras (mantener V) y quién está afuera.
+            if (mode == ViewMode.flight && !_showStart) ...[
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: Center(
+                    child: CompanionWheelView(view: _creatures.wheelView),
+                  ),
+                ),
+              ),
+              Positioned(
+                right: 16,
+                bottom: 176,
+                child: IgnorePointer(
+                  child: CompanionOutView(out: _creatures.outNow),
                 ),
               ),
             ],

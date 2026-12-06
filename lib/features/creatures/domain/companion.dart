@@ -78,7 +78,7 @@ class CompanionParty {
   /// Índice en [party] de la que está fuera (null: ninguna).
   int? outIndex;
 
-  /// La última que salió (R la saca o la guarda).
+  /// La última que salió (V la saca o la guarda).
   int _last = 0;
 
   Companion? get out => outIndex == null ? null : party[outIndex!];
@@ -92,7 +92,7 @@ class CompanionParty {
     }
   }
 
-  /// R: saca la última o guarda la que está fuera.
+  /// V: saca la última o guarda la que está fuera.
   Companion? toggle() {
     if (outIndex != null) {
       outIndex = null;
@@ -103,7 +103,7 @@ class CompanionParty {
     return out;
   }
 
-  /// Elige una de la rueda (mantener R). Devuelve false si no puede
+  /// Elige una de la rueda (mantener V). Devuelve false si no puede
   /// estar ahí (en gris en la rueda, §7.4).
   bool choose(int index, Terrain here) {
     if (index < 0 || index >= party.length) return false;

@@ -1,7 +1,9 @@
+import 'package:alas_del_reino/features/creatures/domain/body/creature_body.dart';
 import 'package:alas_del_reino/features/creatures/domain/creature_family.dart';
 import 'package:alas_del_reino/features/creatures/domain/creature_genome.dart';
 import 'package:alas_del_reino/features/creatures/domain/mount_tuning.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:vector_math/vector_math.dart';
 
 void main() {
   CreatureGenome withStars(int number, int stars) {
@@ -38,6 +40,22 @@ void main() {
       final g = CreatureGenome(speciesByNumber(n)!, 3);
       expect(MountTuning.saddleHeight(g), greaterThan(0.05));
       expect(MountTuning.forGenome(g)!.groundOffset, greaterThan(0.15));
+    }
+  });
+
+  test('la cadera del viajero va sobre el lomo del cuerpo de pie (§7.3)', () {
+    for (final n in [15, 17, 26]) {
+      final g = CreatureGenome(speciesByNumber(n)!, 3);
+      final body = CreatureBody(g, position: Vector3.zero());
+      for (var i = 0; i < 180; i++) {
+        body.step(1 / 60);
+      }
+      final r = g.spineRadii();
+      final back = body.center.y + r[r.length ~/ 2];
+      final seat = MountTuning.saddleHeight(g);
+      // Encima del lomo, sin flotar: a lo más un 15 % del alto.
+      expect(seat, greaterThan(back - 0.05 * seat), reason: '#$n');
+      expect(seat, lessThan(back + 0.15 * seat), reason: '#$n');
     }
   });
 }
