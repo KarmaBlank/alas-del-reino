@@ -19,11 +19,11 @@ principal: cada vez que una sesión termina algo, se actualiza aquí.
 
 | Fase | Qué es | Spec | Sesión | Estado |
 |---|---|---|---|---|
-| 6–7 | Combate por fases en zona, arco y espada, nocturnas, y su coop | `combate.md` | Fase 5 (criaturas) | Escribiendo spec y programando |
-| 8 | Caza, pesca, buceo y cocina | `pesca_y_cocina.md` | Fase 3 (recursos) | Escribiendo spec y programando |
-| 9 | Bases, construcción, establo, viaje rápido | `construccion.md` | Fase 2 (escenografía) | Escribiendo spec y programando |
-| 11 | Aldeas, entrenadores, liga y legendarios | `aldeas_y_liga.md` | Fase 4 (mundo) | Escribiendo spec y programando |
-| — | GPU de la acuarela y las nubes en Alta | `pulido_visual.md`, `clouds.md` | principal | Optimizando |
+| 6–7 | Combate por fases en zona, arco y espada, nocturnas, y su coop | `combate.md` | Fase 5 (criaturas) | Lista para probar (bfd6a74) |
+| 8 | Caza, pesca, buceo y cocina | `pesca_y_cocina.md` | Fase 3 (recursos) | Lista para probar (d51f37f, en bfd6a74/6b406d4) |
+| 9 | Bases, construcción, establo, viaje rápido | `construccion.md` | Fase 2 (escenografía) | Lista para probar (6b406d4) |
+| 11 | Aldeas, entrenadores, liga y legendarios | `aldeas_y_liga.md` | Fase 4 (mundo) | Lista para probar (adcdfc4, 149feeb, 0ea9a6f) |
+| — | GPU de la acuarela y las nubes en Alta | `pulido_visual.md`, `clouds.md` | principal | Papel más barato (c2c24dd); nubes sin tocar |
 | — | Medir en Media con la PC libre | — | principal | Esperando que el dueño avise |
 
 Ya hechas y probadas por el dueño: fases 2, 3, 4 y 5, plumas, santuarios y
