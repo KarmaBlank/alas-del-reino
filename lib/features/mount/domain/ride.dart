@@ -87,8 +87,20 @@ class Ride {
       ),
       pilot = BirdPilot(world);
 
-  /// El viajero a pie o cayendo.
-  final FlightPhysics walker;
+  /// El viajero a pie o cayendo (o montado en una criatura de tierra o
+  /// agua, con los números de la montura: [setWalkerTuning]).
+  FlightPhysics walker;
+
+  /// Pone los números de una montura de tierra o agua al viajero (null:
+  /// vuelve a ser el viajero a pie). `criaturas.md` §7.3.
+  void setWalkerTuning(FlightTuning? tuning) {
+    walker = FlightPhysics(
+      world: walker.world,
+      abilities: walkerAbilities,
+      canFly: false,
+      tuning: tuning ?? const FlightTuning(),
+    );
+  }
 
   /// El ave montada.
   FlightPhysics flyer;

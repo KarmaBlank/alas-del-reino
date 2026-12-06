@@ -169,7 +169,10 @@ class CreatureBody {
   /// 0 = descansada; 1 = agotada (paso corto, cabeza baja, §4.3).
   double tiredness = 0;
 
-  /// Viento del clima que mece colas y bigotes.
+  /// Cuánto más rápido acelera que lo normal (montada, sigue al jinete).
+  double accelScale = 1;
+
+    /// Viento del clima que mece colas y bigotes.
   final Vector3 wind = Vector3.zero();
 
   /// Puntos del terreno exactos para los apoyos (si no, el plano local).
@@ -202,7 +205,7 @@ class CreatureBody {
     final up = ground.normal;
 
     // ── Locomoción: la cabeza sigue la velocidad pedida ───────────────
-    final maxAccel = 4.0 + 6 * genome.size;
+    final maxAccel = (4.0 + 6 * genome.size) * accelScale;
     var want = desiredVelocity.clone();
     if (!_isSwimmer) want = _tangentKeep(want, up);
     final dv = want - velocity;

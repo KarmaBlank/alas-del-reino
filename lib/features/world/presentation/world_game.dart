@@ -539,6 +539,14 @@ class WorldGame {
   /// E: montar, bajar o llamar al ave (lo recibe el siguiente paso).
   void interact() => _interactLatch = true;
 
+  /// Montado en una criatura de tierra o agua (`criaturas.md` §7.3): el
+  /// viajero usa los números de la montura (null: vuelve a pie).
+  void setCreatureMount(FlightTuning? tuning) =>
+      _ride.setWalkerTuning(tuning);
+
+  /// El ave montada o llegando (para no subir a una criatura a la vez).
+  bool get birdBusy => _sim.mounted || _sim.mounting;
+
   /// Esquivar (`loop_criaturas.md` §14).
   void dodge() => _dodgeLatch = true;
 

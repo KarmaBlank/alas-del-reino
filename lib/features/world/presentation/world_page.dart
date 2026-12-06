@@ -283,8 +283,9 @@ class _WorldPageState extends State<WorldPage> {
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.keyE) {
-      // Montar, bajar o llamar al ave (`mount.md` §5–7).
-      _game.interact();
+      // Montar o bajar de la compañera (`criaturas.md` §7.3); si no,
+      // montar, bajar o llamar al ave (`mount.md` §5–7).
+      if (!_creatures.tryMount()) _game.interact();
       return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;

@@ -745,3 +745,52 @@ va a `rendimiento.md`.
 7. **Tecla del Códice**: **J** (diario). ¿Otra?
 8. **Sin pelea todavía**: en la fase 5 la territorial solo amaga y se
    aparta (§6.2). Recomiendo sí; la pelea llega con la fase 6.
+
+## 15. Estado de la implementación (2026-12-05)
+
+Hecho (con tests en `test/features/creatures/`):
+- Dominio completo: cadenas de Verlet, IK de dos huesos, planificador de
+  pasos (paso, trote y galope salen solos), cuerpo por plano (cuadrúpedo,
+  bípedo, pez, manta, serpiente), genoma de tres niveles, las 33 entradas
+  reservadas con 15 hechas, confianza, Códice, aparición determinista,
+  cerebro, grupo de compañeras, formatos de 16 y 12 bytes y partida en
+  `%APPDATA%\alas_del_reino\criaturas.json`.
+- Malla con skinning de `flutter_scene` (plan A), armada en un isolate.
+- En el juego: salvajes alrededor del jugador, LOD, cerebro a 10 Hz,
+  círculo de confianza sobre la cabeza, vínculo, Códice y la compañera
+  que te sigue y viene al silbido.
+
+Diferencias con lo escrito arriba (decididas al implementar):
+- **Teclas**: R (reaparecer), G (hierba v2) y E (el ave) ya estaban
+  tomadas. Por ahora: **H** (mantener) extiende la mano, **V** saca o
+  guarda la compañera, **X** la llama, **J** abre el Códice. Se pasan a
+  R/G/E cuando esas pruebas se retiren.
+- **Agacharse** todavía no existe: caminar despacio (< 1,6 u/s) o estar
+  quieto cuenta como «con calma».
+- **LOD**: el nivel lo da la frecuencia de la física (60, 30 y 10 Hz) y
+  la malla (completa o reducida) se elige al aparecer; el fundido es de
+  escala (como los avatares del coop), no de dithering. Las siluetas
+  instanciadas del nivel C quedan para después de medir.
+- **Gesto final**: la criatura se acerca y baja la cabeza a la mano; el
+  brazo del viajero con IK falta (el modelo del viajero lo está tocando
+  otra fase).
+- **Grupos**: se dibujan hasta 3 (8 en un cardumen) por ranura.
+- **Montar** (§7.3): **E** cerca de la compañera montable sube y
+  montado baja (si no hay compañera, E sigue siendo del ave). El jinete
+  usa la física del viajero a pie con los números de la montura
+  (`MountTuning`: tope de tierra 65 % y de agua 55 % del aire, la peor
+  25 % más lenta), así que nadar, bucear con el jinete encima y chocar ya
+  funcionan; el cuerpo procedural va debajo y lo sigue con su andar. La
+  terrestre en el agua va al 35 % fijo (no según la hondura todavía).
+  El viajero va de pie en el lomo (la pose sentada espera al modelo del
+  viajero).
+- **Cambiar de montura** (§7.4): montado, **V** guarda la actual y saca
+  debajo la siguiente montable del grupo que pueda estar ahí (en vez de
+  la rueda, que llega con la UI de la fase 3).
+
+Falta:
+- Estamina y hambre de las monturas de tierra y agua (las trae la fase
+  1; hoy las criaturas montadas no se cansan).
+- Dar comida (§6.1): necesita el inventario de la fase 3.
+- Dibujo de cada entrada del Códice (§8.2) y la rueda de compañeras.
+- Medición en release con `--medir criaturas` (§12.3).

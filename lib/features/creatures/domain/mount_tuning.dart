@@ -41,7 +41,7 @@ abstract final class MountTuning {
           runSpeed: top,
           // En el agua avanza cada vez más lento (§4.4): con el agua al
           // pecho, ~35 %.
-          swimFactor: 0.35 * 0.45,
+          swimFactor: 0.35,
           groundTurnRate: 2.2 / g.size.clamp(0.8, 2.0),
           groundOffset: seat,
           bodyRadius: 0.3 * g.size,
@@ -56,7 +56,8 @@ abstract final class MountTuning {
           // En tierra se arrastra al 15 %.
           walkSpeed: top * 0.15 * 0.5,
           runSpeed: top * 0.15,
-          swimFactor: 2.2,
+          // En la superficie: swimFactor × runSpeed = su tope.
+          swimFactor: 1 / 0.15,
           groundOffset: seat,
           bodyRadius: 0.3 * g.size,
           jumpLift: 1,

@@ -13,6 +13,7 @@ import '../domain/creature_brain.dart';
 import '../domain/creature_family.dart';
 import '../domain/creature_genome.dart';
 import '../domain/spawn_table.dart';
+import '../domain/mount_tuning.dart';
 import '../domain/trust.dart';
 import 'creature_model.dart';
 
@@ -77,6 +78,10 @@ class CreatureController {
   _Live? _companion;
   double _clock = 0, _popAcc = 1e9;
   bool _bondHeld = false;
+
+  /// Montado en la compañera (tierra o agua, §7.3).
+  bool _riding = false;
+  bool get riding => _riding;
   double _bondTime = 0;
 
   /// Niveles de LOD (§4.8): distancias a la cámara.
@@ -125,6 +130,10 @@ class CreatureController {
 
   /// V: saca o guarda la compañera (§7.1).
   void toggleCompanion() {
+    if (_riding) {
+      _swapMount();
+      return;
+    }
     if (_companion != null) {
       _companion!.leaving = true;
       party.outIndex = null;
@@ -137,6 +146,85 @@ class CreatureController {
       return;
     }
     _spawnCompanion(c);
+  }
+
+  /// E cerca de la compañera montable: sube; montado, baja. Devuelve false
+  /// si no hizo nada (entonces E es del ave).
+  bool tryMount() {
+    if (_riding) {
+      _dismount();
+      return true;
+    }
+    final c = _companion;
+    if (c == null || c.leaving || !c.genome.species.rideable) return false;
+    if (c.genome.species.mount == MountKind.air || game.birdBusy) return false;
+    final me = game.localState.rider.position;
+    if (c.body.center.distanceTo(me) > _mountReach(c)) return false;
+    _mount(c);
+    return true;
+  }
+
+  static double _mountReach(_Live c) => 1.2 + 1.6 * c.genome.size;
+
+  void _mount(_Live c) {
+    final tuning = MountTuning.forGenome(c.genome);
+    if (tuning == null) return;
+    game.setCreatureMount(tuning);
+    _riding = true;
+    c.body.accelScale = 6;
+    c.brain.state = BrainState.follow;
+    _say('Vas en ${c.genome.species.name}',
+        detail: 'E baja · V cambia de montura');
+  }
+
+  void _dismount() {
+    game.setCreatureMount(null);
+    _riding = false;
+    _companion?.body.accelScale = 1;
+    _say('Bajaste');
+  }
+
+  /// Cambia de montura sin bajarse (§7.4): guarda la actual y saca la
+  /// siguiente montable del grupo que pueda estar aquí, debajo del jugador.
+  void _swapMount() {
+    final cur = _companion;
+    final here = _terrainAt(game.localState.rider.position);
+    final n = party.party.length;
+    final start = party.outIndex ?? 0;
+    for (var k = 1; k <= n; k++) {
+      final i = (start + k) % n;
+      final c = party.party[i];
+      final kind = c.species.mount;
+      if (kind == MountKind.none || kind == MountKind.air) continue;
+      if (identical(c.genome, cur?.genome)) continue;
+      if (!CompanionParty.canBeAt(c.species, here)) continue;
+      if (cur != null) {
+        cur.leaving = true;
+        cur.fade = 0;
+        cur.model?.dispose();
+        cur.model = null;
+      }
+      party.outIndex = i;
+      _companion = null;
+      final me = game.localState.rider.position;
+      final spot = _world!.groundPoint(me);
+      final g = _world!.localGround(spot);
+      final pos = c.species.aquatic
+          ? spot + g.normal * (g.waterHeight * 0.5)
+          : spot;
+      _companion = _makeLive('compañera', c.genome, pos, reduced: false)
+        ..fade = 0.6;
+      _mount(_companion!);
+      return;
+    }
+    _say('No hay otra montura que pueda ir aquí');
+  }
+
+  Terrain _terrainAt(vm.Vector3 p) {
+    final g = _world!.localGround(p);
+    return g.waterHeight <= 0
+        ? Terrain.dry
+        : (g.waterHeight < 1 ? Terrain.shallowWater : Terrain.deepWater);
   }
 
   /// X: silbido, la compañera viene corriendo (§7.2).
@@ -186,6 +274,7 @@ class CreatureController {
       }
       return false;
     });
+    if (_riding && (_companion == null || _companion!.leaving)) _dismount();
     if (_companion != null && _companion!.leaving && _companion!.fade <= 0) {
       _companion!.model?.dispose();
       _companion = null;
@@ -398,6 +487,9 @@ class CreatureController {
       }
     }
 
+    // Montada: sigue al jinete en cada cuadro (no a 10 Hz).
+    if (isCompanion && _riding) _carry(l);
+
     // Cuerpo a paso fijo: 60 Hz cerca, 30 Hz medio, 10 Hz lejos (§4.8).
     final hz = dist < lodA ? 60.0 : (dist < lodB ? 30.0 : 10.0);
     final step = 1 / hz;
@@ -527,6 +619,10 @@ class CreatureController {
   /// La compañera va a un punto detrás y al costado del jugador (§7.2).
   void _companionBrain(_Live l, vm.Vector3 me) {
     final b = l.body;
+    if (_riding) {
+      _carry(l);
+      return;
+    }
     final up = me.normalized();
     final a = game.localState.active;
     final back = -a.forward + up * -a.forward.dot(up);
@@ -552,6 +648,31 @@ class CreatureController {
     b.gesture = BodyGesture.stand;
   }
 
+  /// Montada: el cuerpo va debajo del jinete (§7.3). La física manda al
+  /// jinete; el cuerpo procedural lo sigue con su propio andar.
+  void _carry(_Live l) {
+    final b = l.body;
+    final a = game.localState.rider;
+    final up = a.position.normalized();
+    final seat = MountTuning.saddleHeight(l.genome);
+    final target = a.position - up * (seat + 0.12);
+    // La columna se mide desde la cabeza: el lomo va un poco atrás.
+    final fwd = a.forward - up * a.forward.dot(up);
+    if (fwd.length2 > 1e-8) fwd.normalize();
+    final want = b.center.clone();
+    final err = target - want;
+    if (!l.genome.species.aquatic) err.sub(up * err.dot(up));
+    if (err.length > 3) {
+      b.teleport(target);
+      return;
+    }
+    final v = a.velocity.clone();
+    if (!l.genome.species.aquatic) v.sub(up * v.dot(up));
+    b.desiredVelocity.setFrom(v + err * 6);
+    b.lookTarget = b.headPosition + fwd * 5;
+    b.gesture = BodyGesture.stand;
+  }
+
   vm.Vector3 _groundNear(vm.Vector3 me, double off) {
     final up = me.normalized();
     var t = up.cross(vm.Vector3(0, 1, 0));
@@ -567,6 +688,20 @@ class CreatureController {
   List<NameTag> _tags() {
     final me = game.localState.rider.position;
     final out = <NameTag>[];
+    final c = _companion;
+    if (c != null &&
+        !_riding &&
+        !c.leaving &&
+        c.genome.species.rideable &&
+        c.genome.species.mount != MountKind.air &&
+        c.body.center.distanceTo(me) < _mountReach(c)) {
+      out.add((
+        at: c.body.headPosition +
+            c.body.center.normalized() * (c.genome.size * 0.6 + 0.3),
+        name: 'E Montar',
+        far: c.body.center.distanceTo(me),
+      ));
+    }
     for (final l in _live.values) {
       if (l.leaving || l.fade < 0.5) continue;
       final d = l.body.center.distanceTo(me);
