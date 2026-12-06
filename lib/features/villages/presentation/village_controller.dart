@@ -25,6 +25,7 @@ import '../data/village_mesh_builder.dart';
 import '../data/village_store.dart';
 import '../domain/culture.dart';
 import '../domain/duel.dart';
+import '../domain/guardian_mood.dart';
 import '../domain/league.dart';
 import '../domain/legendaries.dart';
 import '../domain/routine.dart';
@@ -883,15 +884,27 @@ class VillageController {
       final g = CreatureGenome(legend.species, seed);
       final world = _creatureWorld ??= FlightCreatureWorld(game.flightWorld);
       final up = home.direction;
-      final swimmer = legend.species.plan != BodyPlan.quadruped;
-      final at = up * (r + home.height);
+      // Solo la manta flota en el aire (sobre su roca, §9). Las demás,
+      // serpientes incluidas, se apoyan en el suelo de verdad (o nadan en
+      // el agua de verdad): antes las serpientes flotaban a la altura del
+      // atlas y quedaban medio enterradas (pedido del dueño, 2026-12-06).
+      final swimmer = legend.species.plan == BodyPlan.manta;
       final LocalGround ground;
+      final vm.Vector3 at;
       if (swimmer) {
+        at = up * (r + home.height);
         // Flota: una columna de «agua» de mentira bajo él.
         ground = LocalGround(point: up * (r + home.height - 2), normal: up,
             waterHeight: 4);
       } else {
-        ground = world.localGround(world.groundPoint(at));
+        ground = _broadGround(world, world.groundPoint(up * r), g.size);
+        final lying = legend.species.plan != BodyPlan.quadruped;
+        at = lying
+            ? ground.point +
+                up * (ground.waterHeight > 0
+                    ? ground.waterHeight * 0.5
+                    : g.spineRadii()[0])
+            : ground.point;
       }
       var heading = _me - at;
       heading -= up * heading.dot(up);
@@ -899,7 +912,7 @@ class VillageController {
       live
         ..swimmer = swimmer
         ..body = (CreatureBody(g,
-                position: swimmer ? at : ground.point,
+                position: at,
                 heading: heading.normalized(),
                 ground: ground)
               ..footQuery = swimmer ? null : world.groundPoint)
@@ -908,6 +921,8 @@ class VillageController {
           glowColor: _linear(legend.species.palette.glow ?? 0xffffff),
         );
       live.shown = Float64List(live.body!.joints.length * 12);
+      live.homePos.setFrom(at);
+      if (!swimmer) live.body!.settleFeet();
       _root.add(live.model!.root);
     });
   }
@@ -932,12 +947,14 @@ class VillageController {
       live.groundAcc += dt;
       if (!live.swimmer && live.groundAcc > 0.1) {
         live.groundAcc = 0;
-        final g = _creatureWorld!.localGround(body.center);
+        final g = _broadGround(
+            _creatureWorld!, body.center, body.genome.size);
         body.ground.point.setFrom(g.point);
         body.ground.normal.setFrom(g.normal);
+        body.ground.waterHeight = g.waterHeight;
+        body.settleFeet();
       }
-      body.desiredVelocity.setZero();
-      body.lookTarget = me;
+      _guardianStep(live, body, me, dt);
       const step = 1 / 60;
       live.stepAcc += dt;
       var n = 0;
@@ -962,6 +979,81 @@ class VillageController {
     }
     for (final n in gone) {
       _legends.remove(n)?.model?.dispose();
+    }
+  }
+
+  /// Un plano de suelo que abarca el cuerpo (§9.4): de cuatro puntos del
+  /// suelo de verdad a los lados del centro, no de un punto. Así una
+  /// serpiente larga o un ciervo en una loma se apoyan sin hundirse.
+  static LocalGround _broadGround(
+      FlightCreatureWorld world, vm.Vector3 at, double size) {
+    final local = world.localGround(at);
+    final up = at.normalized();
+    var t = up.cross(vm.Vector3(0, 1, 0));
+    if (t.length2 < 1e-6) t = up.cross(vm.Vector3(1, 0, 0));
+    t.normalize();
+    final b = up.cross(t)..normalize();
+    final span = math.max(0.6, size * 0.5);
+    final pf = world.groundPoint(at + t * span);
+    final pb = world.groundPoint(at - t * span);
+    final pr = world.groundPoint(at + b * span);
+    final pl = world.groundPoint(at - b * span);
+    final n = (pf - pb).cross(pr - pl);
+    if (n.dot(up) < 0) n.negate();
+    if (n.length2 < 1e-12) return local;
+    n.normalize();
+    // El punto: el más alto entre el centro y el promedio (que nada quede
+    // bajo el suelo en una loma convexa).
+    final mid = (pf + pb + pr + pl) / 4;
+    final point = mid.dot(up) > local.point.dot(up) ? mid : local.point;
+    return LocalGround(
+        point: point, normal: n, waterHeight: local.waterHeight);
+  }
+
+  /// La conducta del guardián (`aldeas_y_liga.md` §9.4): reposo con
+  /// respiración y mirada; al acercarte se alza, se sacuden y te mira;
+  /// gira el cuerpo hacia ti con pasos cortos sin dejar su lugar.
+  void _guardianStep(
+      _LegendLive live, CreatureBody body, vm.Vector3 me, double dt) {
+    final up = body.center.normalized();
+    final toMe = me - body.center;
+    final flat = toMe - up * toMe.dot(up);
+    final fwd = body.forward;
+    final err = flat.length2 < 1e-8
+        ? 0.0
+        : math.acos(flat.normalized().dot(fwd).clamp(-1.0, 1.0));
+    final want = live.mood.step(dt, live.distance, err);
+    final legged = body.genome.species.legCount > 0;
+    if (legged) {
+      if (want.shake) {
+        body.gesture = BodyGesture.shake;
+      } else if (body.gesture != BodyGesture.shake) {
+        body.gesture = want.resting ? BodyGesture.sit : BodyGesture.stand;
+      }
+    }
+    if (want.noticed && live.fade > 0.5 &&
+        _progress.legendSeen.contains(live.legend.number)) {
+      _notice('${live.legend.species.name} se alza y te mira',
+          detail: 'Acércate y pulsa E para enfrentarlo', secs: 4);
+    }
+    if (want.lookAtPlayer) {
+      body.lookTarget = me + up * 0.15;
+    } else {
+      final side = up.cross(fwd)..normalize();
+      final dir = fwd * math.cos(want.idleYaw) +
+          side * math.sin(want.idleYaw) +
+          up * want.idlePitch;
+      body.lookTarget = body.headPosition + dir * 8;
+    }
+    // Girar hacia ti: pasos cortos, sin alejarse más de 2,5 u de su
+    // lugar ni echarse encima del jugador.
+    final size = body.genome.size;
+    if (want.facePlayer &&
+        flat.length > legendTalk * 0.6 &&
+        body.center.distanceTo(live.homePos) < 2.5 + size) {
+      body.desiredVelocity.setFrom(flat.normalized() * (0.3 * size));
+    } else {
+      body.desiredVelocity.setZero();
     }
   }
 
@@ -1076,9 +1168,15 @@ class _Person {
 }
 
 class _LegendLive {
-  _LegendLive(this.legend, this.home);
+  _LegendLive(this.legend, this.home) : mood = GuardianMood(legend.number);
   final Legend legend;
   final LegendHome home;
+
+  /// Reposo, alzarse y mirarte (§9.4).
+  final GuardianMood mood;
+
+  /// Dónde apareció (no se aleja de ahí al girar hacia el jugador).
+  final vm.Vector3 homePos = vm.Vector3.zero();
   CreatureBody? body;
   CreatureModel? model;
   Float64List? shown;

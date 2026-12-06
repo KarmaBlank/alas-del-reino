@@ -231,6 +231,43 @@ abstract interface class DuelHost {
 - Uno por mundo y por jugador: en coop vuelve a aparecer para el
   siguiente.
 
+### 9.4 Guardianes vivos y bien apoyados (2026-12-06)
+
+Pedido del dueño: «Los dueños de los santuarios no reaccionan a nada y
+como que algunos están medio enterrados». Aprobado por ese pedido.
+
+- **Reposo** (nadie a < 28 u): echado (los de patas, gesto `sit`; las
+  serpientes, tendidas en el suelo), respira (lo hace el cuerpo) y
+  **mira alrededor**: cada 2,5–5,5 s cambia adónde mira (a los lados,
+  a veces al cielo).
+- **Al acercarte** (< 28 u): se **alza** y a los 0,4 s se **sacude**
+  (1,2 s en total), con el aviso «*Nombre* se alza y te mira · Acércate
+  y pulsa E para enfrentarlo» (solo si ya lo viste; la primera vez
+  manda «Algo enorme te observa…»).
+- **Te mira** y, si el cuerpo apunta a más de 0,5 rad de ti, **gira
+  hacia ti** con pasos cortos (0,3 × tamaño u/s), sin alejarse más de
+  2,5 u + tamaño de su lugar ni echarse encima (para a 0,6 × 6 u).
+- Lejos de nuevo (> 42 u, histéresis): vuelve a echarse.
+- La E y el objetivo único (`recursos.md` §5.1) lo apuntan como antes
+  («E Enfrentar a *Nombre*», a ≤ 6 u + tamaño).
+- **Pegados al suelo de verdad**:
+  - El suelo del cuerpo es un **plano ancho**: cuatro puntos del suelo
+    real (`floorRadius`) a ±½ tamaño del centro, no el de un punto ni la
+    altura del atlas. Se recalcula a 10 Hz con el agua de verdad.
+  - Las **serpientes** (#147, #151) ya no flotan sobre una columna de
+    agua de mentira a la altura del atlas: se tienden en el suelo real
+    (o nadan si ahí hay agua de verdad). Solo la **manta** (#148) sigue
+    flotando sobre su farallón.
+  - Cada pata apoyada vuelve a buscar el suelo real
+    (`CreatureBody.settleFeet`) al aparecer y a 10 Hz: quieta, una
+    pata no da pasos y se quedaba donde se apoyó al aparecer (con el
+    terreno a medio cargar o en una loma, hundida). Si el apoyo real
+    está a más de 3 % del tamaño, da un paso corto hasta él; muy lejos
+    o dormida, se apoya de una. Lo mismo hacen las salvajes cercanas
+    (< 45 u) cuando están quietas.
+- Lógica en `GuardianMood` (`domain/guardian_mood.dart`, Dart puro con
+  pruebas).
+
 ## 10. Dibujo y presupuesto
 
 | | Draws en escena | Sombra | Reflejo | Lógica |

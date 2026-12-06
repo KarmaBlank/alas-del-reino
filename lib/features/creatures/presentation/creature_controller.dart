@@ -782,6 +782,8 @@ class CreatureController {
       l.body.ground.point.setFrom(g.point);
       l.body.ground.normal.setFrom(g.normal);
       l.body.ground.waterHeight = g.waterHeight;
+      // Quieta, sus patas no dan pasos: que sigan pegadas al suelo real.
+      if (l.distance < lodA && l.body.speed < 0.2) l.body.settleFeet();
     }
 
     // Cerebro a 10 Hz (lejos, a 1 Hz).

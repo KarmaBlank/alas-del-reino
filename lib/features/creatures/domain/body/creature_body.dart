@@ -342,6 +342,34 @@ class CreatureBody {
     }
   }
 
+  /// Vuelve a buscar el suelo de verdad bajo cada pie apoyado (§4.7):
+  /// quieta, una pata nunca da un paso y se quedaría donde se apoyó al
+  /// aparecer (con el terreno a medio cargar, o en una loma, quedaba
+  /// hundida). Si el apoyo real está a más de [tolerance] × tamaño, da un
+  /// paso corto hasta él (nada salta de golpe). Usa [footQuery]; sin ella
+  /// no hace nada. Devuelve cuántas patas se movieron.
+  int settleFeet({double tolerance = 0.03}) {
+    final q = footQuery;
+    if (q == null || feet.isEmpty) return 0;
+    var moved = 0;
+    final tol = tolerance * genome.size;
+    for (final f in feet) {
+      if (f.swinging) continue;
+      final real = q(f.planted);
+      final d = real.distanceTo(f.planted);
+      if (d <= tol) continue;
+      // Muy lejos (el terreno recién cargó) o dormida (sus patas no dan
+      // pasos): se apoya de una.
+      if (d > _standHeight * 2 || gesture == BodyGesture.sleep) {
+        f.snap(real);
+      } else {
+        f.lift(real, 0.25, math.min(d, _standHeight * 0.3));
+      }
+      moved++;
+    }
+    return moved;
+  }
+
   /// Mueve el cuerpo entero (al aparecer o al llamarla, §7.2).
   void teleport(Vector3 to) {
     final delta = to - center;
