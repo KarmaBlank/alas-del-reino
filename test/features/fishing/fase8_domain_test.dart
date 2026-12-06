@@ -197,6 +197,24 @@ void main() {
       expect(a.position.length, closeTo(r, 0.01));
     });
 
+    test('con el suelo desfasado no termina en NaN (congelaba el juego)',
+        () {
+      const r = 50.0;
+      final a = AnimalAgent(
+          id: 2,
+          def: Animals.rabbit,
+          home: Vector3(0, r, 0),
+          size: 1,
+          seed: 7,
+          groundPhase: 0.15);
+      final g = _Flat(r);
+      for (var i = 0; i < 300; i++) {
+        a.step(1 / 60, Vector3(30, r, 0), 0, g);
+        expect(a.position.x.isNaN || a.position.y.isNaN, isFalse);
+      }
+      expect(a.position.length, closeTo(r, 0.01));
+    });
+
     test('golpes: el ciervo cae al segundo', () {
       final a = AnimalAgent(
           id: 1, def: Animals.deer, home: Vector3(0, 50, 0), size: 1, seed: 1);

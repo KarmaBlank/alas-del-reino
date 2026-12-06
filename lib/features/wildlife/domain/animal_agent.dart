@@ -197,9 +197,18 @@ class AnimalAgent {
       _radiusTarget = g.floorRadius(_tmp);
       if (_radius == 0) _radius = _radiusTarget;
     }
+    // Hasta la primera consulta del suelo (_groundT empieza desfasado)
+    // _radius vale 0: escalar con eso llevaba al animal al centro del
+    // planeta y de ahí a NaN, que congelaba el juego entero.
+    if (_radius == 0) {
+      _radiusTarget = g.floorRadius(_tmp
+        ..setFrom(position)
+        ..normalize());
+      _radius = _radiusTarget;
+    }
     _radius = _ease(_radius, _radiusTarget, 10, dt);
     final len = position.length;
-    if (len > 0) position.scale(_radius / len);
+    if (len > 0 && _radius > 0) position.scale(_radius / len);
     // Que la cabeza siga tangente al nuevo arriba.
     _up
       ..setFrom(position)

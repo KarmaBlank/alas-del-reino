@@ -514,6 +514,22 @@ class WorldGame {
   /// la primera vez.
   final List<Node> warmUpExtras = [];
 
+  /// Corre el cuadro de una fase sin que un error suyo congele todo el
+  /// juego (pasó: un NaN en la fauna dejó el juego en 0 FPS). El error se
+  /// anota una vez por sistema y el resto sigue.
+  final Set<String> _failed = {};
+  void _guard(String name, void Function(double)? fn, double step) {
+    if (fn == null) return;
+    try {
+      fn(step);
+    } catch (e, st) {
+      if (_failed.add(name)) {
+        debugPrint('Error en el cuadro de «$name»: $e');
+        debugPrint('$st');
+      }
+    }
+  }
+
   Future<void> _warmUp() async {
     final camera = scene.camera;
     if (camera == null) return;
@@ -1124,18 +1140,18 @@ class WorldGame {
         model.update(state, step);
       }
       _lap('camara');
-      onFrame?.call(step);
-      onRaceFrame?.call(step);
+      _guard('frame', onFrame, step);
+      _guard('carreras', onRaceFrame, step);
       _lap('carreras');
-      onLoopFrame?.call(step);
+      _guard('plumas', onLoopFrame, step);
       _lap('plumas');
-      onCampFrame?.call(step);
+      _guard('recursos', onCampFrame, step);
       _lap('recursos');
-      onCreatureFrame?.call(step);
+      _guard('criaturas', onCreatureFrame, step);
       _lap('criaturas');
-      onVillageFrame?.call(step);
+      _guard('aldeas', onVillageFrame, step);
       _lap('aldeas');
-      onBuildFrame?.call(step);
+      _guard('bases', onBuildFrame, step);
       _lap('bases');
       _ride.flyer
         ..boostScale = boostScale
