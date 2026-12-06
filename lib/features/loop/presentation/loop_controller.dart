@@ -597,7 +597,9 @@ class LoopController {
       ..visible = false;
     _trail = node;
     game.scene.add(node);
-    game.warmUpExtras.add(node);
+    // Para precompilar va un nodo aparte: uno con padre no se puede
+    // meter en la escena de calentamiento.
+    game.warmUpExtras.add(Node(name: 'estela-warm', mesh: node.mesh));
     _applyLevel();
   }
 
