@@ -35,8 +35,8 @@ void _engineMain(SendPort reply) {
   }
   final rx = ReceivePort();
   reply.send(rx.sendPort);
-  // La pelea, +2 dB (§8.4).
-  final mixer = MusicMixer(musicThemes, extraGain: const {'fight': 1.26});
+  // Sin tema de pelea (§8.8.4): en la pelea el director manda silencio.
+  final mixer = MusicMixer(musicThemes);
   Timer? timer;
   rx.listen((m) {
     if (m is! Map) return;

@@ -1,38 +1,36 @@
-/// Qué tema suena según lo que pasa en el juego (`audio.md` §8.2, §8.4).
-/// Dart puro: lo prueba `flutter test`.
+/// Qué tema suena según lo que pasa en el juego (`audio.md` §8.8.3,
+/// §8.8.4). Dart puro: lo prueba `flutter test`.
 library;
 
+import 'music/pieces/day.dart';
+import 'music/pieces/flight.dart';
+import 'music/pieces/forest.dart';
+import 'music/pieces/night.dart';
+import 'music/pieces/shrine.dart';
 import 'music/score.dart';
-import 'music/tracks/battle_theme.dart';
-import 'music/tracks/overworld_theme.dart';
-import 'music/tracks/title_theme.dart';
-import 'music/tracks/zone10_corazon.dart';
-import 'music/tracks/zone1_pradera.dart';
-import 'music/tracks/zone2_bosque.dart';
 
-/// Los temas de la música.
+/// Los temas de la música. La pelea no tiene: allí solo suenan los
+/// efectos (§8.8.4).
 enum MusicTheme {
   day,
   night,
   flight,
   forest,
-  shrine,
-  fight;
+  shrine;
 
-  /// La pieza de Ecos de cada tema.
-  Song Function() get song => switch (this) {
-        MusicTheme.day => overworldTheme,
-        MusicTheme.night => titleTheme,
-        MusicTheme.flight => zone1Pradera,
-        MusicTheme.forest => zone2Bosque,
-        MusicTheme.shrine => zone10Corazon,
-        MusicTheme.fight => battleTheme,
+  /// La pieza propia de cada tema.
+  Piece Function() get piece => switch (this) {
+        MusicTheme.day => dayPiece,
+        MusicTheme.night => nightPiece,
+        MusicTheme.flight => flightPiece,
+        MusicTheme.forest => forestPiece,
+        MusicTheme.shrine => shrinePiece,
       };
 }
 
 /// Todas las piezas por nombre de tema (lo que arma el mezclador).
-Map<String, Song Function()> get musicThemes => {
-      for (final t in MusicTheme.values) t.name: t.song,
+Map<String, Piece Function()> get musicThemes => {
+      for (final t in MusicTheme.values) t.name: t.piece,
     };
 
 /// Lo que el director mira del juego.
@@ -63,10 +61,10 @@ class MusicContext {
   final bool fighting;
 }
 
-/// Un cambio de tema con sus fundidos (s).
-typedef MusicChange = ({MusicTheme theme, double fadeIn, double fadeOut});
+/// Un cambio de tema (null: silencio) con sus fundidos (s).
+typedef MusicChange = ({MusicTheme? theme, double fadeIn, double fadeOut});
 
-/// Elige el tema con prioridad e histéresis (`audio.md` §8.2, §8.4).
+/// Elige el tema con prioridad e histéresis (`audio.md` §8.4, §8.8).
 class MusicDirector {
   /// Alto desde el que el vuelo es «alto».
   static const highFlight = 45.0;
@@ -80,15 +78,24 @@ class MusicDirector {
   /// Segundos que un tema nuevo tiene que seguir elegido.
   static const hold = 2.0;
 
+  /// Al empezar una pelea la música se apaga en este tiempo (s).
+  static const fightFadeOut = 1.5;
+
+  /// Al volver de la pelea el tema sube en este tiempo (s).
+  static const afterFightFadeIn = 4.0;
+
   MusicTheme? _current;
+  bool _started = false;
+  bool _silencedByFight = false;
   MusicTheme? _pending;
   double _pendingFor = 0;
 
+  /// El tema que suena (null: silencio).
   MusicTheme? get current => _current;
 
-  /// El tema que corresponde a [c] (sin histéresis).
-  static MusicTheme pick(MusicContext c) {
-    if (c.fighting) return MusicTheme.fight;
+  /// El tema que corresponde a [c] (sin histéresis); null en la pelea.
+  static MusicTheme? pick(MusicContext c) {
+    if (c.fighting) return null;
     if (c.nearShrine) return MusicTheme.shrine;
     if (c.flying && c.heightAboveGround > highFlight) return MusicTheme.flight;
     if (c.forest) return MusicTheme.forest;
@@ -99,12 +106,20 @@ class MusicDirector {
   /// Pasaron [dt] s y el juego está así: el cambio a hacer, o null.
   MusicChange? update(MusicContext c, double dt) {
     final want = pick(c);
-    if (want == _current) {
+    if (_started && want == _current) {
       _pending = null;
       return null;
     }
-    // La pelea entra al instante; lo demás tiene que sostenerse.
-    if (_current != null && want != MusicTheme.fight) {
+    // La pelea apaga al instante; lo demás tiene que sostenerse.
+    if (want == null) {
+      final was = _started;
+      _started = true;
+      _current = null;
+      _pending = null;
+      _silencedByFight = true;
+      return was ? (theme: null, fadeIn: 0, fadeOut: fightFadeOut) : null;
+    }
+    if (_started) {
       if (_pending != want) {
         _pending = want;
         _pendingFor = 0;
@@ -112,13 +127,15 @@ class MusicDirector {
       _pendingFor += dt;
       if (_pendingFor < hold) return null;
     }
-    final from = _current;
+    final afterFight = _silencedByFight;
+    _started = true;
+    _silencedByFight = false;
     _current = want;
     _pending = null;
     return (
       theme: want,
-      fadeIn: want == MusicTheme.fight ? 1.2 : 3,
-      fadeOut: from == MusicTheme.fight ? 4 : want == MusicTheme.fight ? 1.2 : 3,
+      fadeIn: afterFight ? afterFightFadeIn : 3,
+      fadeOut: 3,
     );
   }
 }

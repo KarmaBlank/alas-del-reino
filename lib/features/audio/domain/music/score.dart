@@ -1,12 +1,11 @@
-/// Formato de partitura de la música (tracker de texto), portado de Ecos
-/// del Tiempo (`core/audio/music/music_score.dart`, su `music.md` §1–§2).
-/// Ver `audio.md` §8 de este proyecto.
+/// Formato de partitura de la música (tracker de texto; el formato viene
+/// de Ecos del Tiempo, las piezas son propias). Ver `audio.md` §8.8.
 library;
 
 import 'dart:math' as math;
 
-/// Voz de un canal: instrumentos **sintetizados** (`audio.md` §8), no
-/// los pulsos de 8 bits de Ecos.
+/// Voz de un canal: instrumentos **sintetizados** (`audio.md` §8). Las
+/// piezas de §8.8 usan solo [piano] y [strings] (el colchón).
 enum Voice {
   /// Seno con soplo (ruido filtrado), vibrato retrasado y "scoop".
   ocarina,
@@ -21,7 +20,9 @@ enum Voice {
   /// desafinadas y ataque lento.
   strings,
 
-  /// Piano suave / campana: FM de dos operadores con caída.
+  /// Piano suave (`audio.md` §8.8.5): FM con dos cuerdas por nota,
+  /// caída en dos etapas (golpe y cola de [Instrument.decay] s), martillo
+  /// y toque humano.
   piano,
 
   /// Bajo redondo: seno con un poco de segundo armónico.
@@ -61,7 +62,8 @@ class Instrument {
   /// Ganancia pico de una nota.
   final double volume;
 
-  /// ADSR lineal (s; [sustain] es nivel 0..1).
+  /// ADSR lineal (s; [sustain] es nivel 0..1). En el piano, [decay] es
+  /// la cola larga (s) de una nota media.
   final double attack, decay, sustain, release;
 
   /// Fracción de la nota que se sostiene antes del release (articula
@@ -354,4 +356,45 @@ class Song {
     }
     return h.toRadixString(16).padLeft(8, '0');
   }
+}
+
+/// Un tema de §8.8: frases cortas que se eligen al azar, con silencios
+/// al azar entre ellas (`audio.md` §8.8.2).
+class Piece {
+  Piece({
+    required this.id,
+    required this.title,
+    required this.phrases,
+    required this.gapMin,
+    required this.gapMax,
+    this.startMin = 2,
+    this.startMax = 5,
+    this.seed = 1,
+  }) {
+    if (phrases.isEmpty) throw ArgumentError('$id: sin frases');
+    for (final p in phrases) {
+      if (p.steps <= 0 || p.loop) {
+        throw ArgumentError('$id: la frase ${p.id} tiene que medir algo y no '
+            'ser un bucle');
+      }
+    }
+    if (gapMax < gapMin || startMax < startMin) {
+      throw ArgumentError('$id: rango de silencio al revés');
+    }
+  }
+
+  final String id;
+  final String title;
+
+  /// Las frases (canciones sin bucle).
+  final List<Song> phrases;
+
+  /// Silencio (s) entre el final de una frase y la siguiente.
+  final double gapMin, gapMax;
+
+  /// Silencio (s) antes de la primera frase.
+  final double startMin, startMax;
+
+  /// Semilla del azar (determinista).
+  final int seed;
 }

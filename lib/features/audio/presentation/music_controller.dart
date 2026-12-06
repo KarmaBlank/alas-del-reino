@@ -9,9 +9,9 @@ import '../data/music_engine.dart';
 import '../data/music_settings_store.dart';
 import '../domain/music_director.dart';
 
-/// La música del mundo (`audio.md` §8): cada 0,5 s mira dónde estás y
-/// qué pasa, elige el tema y, si cambia, se lo dice al isolate que la
-/// sintetiza. En el hilo del juego cuesta casi nada.
+/// La música del mundo (`audio.md` §8, §8.8): cada 0,5 s mira dónde
+/// estás y qué pasa, elige el tema (o el silencio de la pelea) y, si
+/// cambia, se lo dice al isolate que la sintetiza. En el hilo del juego cuesta casi nada.
 class MusicController {
   MusicController(this.game, {required this.fighting}) {
     _live = this;
@@ -59,7 +59,7 @@ class MusicController {
     final change = _director.update(c, step);
     if (change == null) return;
     _lastPlay = {
-      'play': change.theme.name,
+      'play': change.theme?.name,
       'in': change.fadeIn,
       'out': change.fadeOut,
     };
