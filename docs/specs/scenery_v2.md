@@ -255,10 +255,10 @@ cálido con ramas que asoman, y la sombra de la silueta recortada.
   onda senoidal por especie (`twist`: árbol alto 0,12, roble 0,2,
   sauce 0,15, abedul 0,06, pino 0,03).
 - **Impostores**: pintan el mismo recorte; las hojas guardan la normal
-  de la copa (sin voltear). Cada píxel elige una de las **4 vistas
-  vecinas** (dos alturas × dos giros) con dithering según cuánto pesa
-  cada una, y la esquina se reproyecta a cada vista: al girar alrededor
-  de un árbol la imagen se funde en vez de saltar. La vista de arriba
+  de la copa (sin voltear). Las **4 vistas vecinas** (dos alturas × dos
+  giros) se **mezclan** con pesos bilineales (antes cada píxel sorteaba
+  una con dithering: ver §15), y la esquina se reproyecta a cada vista:
+  al girar alrededor de un árbol la imagen se funde en vez de saltar. La vista de arriba
   es la cuarta altura.
 - **Sin popping** (regla fija del juego): nada entra ni sale dentro de lo
   que se ve.
@@ -351,3 +351,35 @@ Meta: ~3 ms en esa máquina sin perder el look de la referencia.
   parche, el motor reempaqueta todas las instancias de la malla
   (impostores: decenas de miles): si eso pesa en la CPU, partir los
   impostores en pocas mallas por región.
+
+## 15. Árboles lejanos sin puntitos (2026-12-06)
+
+Observación del dueño (captura en Alta a 60 FPS): de lejos las copas se
+veían «pixeladas», como manchas de puntitos o cuadros; de cerca bien.
+Causas y arreglo, sin draws nuevos:
+
+- **Vistas del impostor sorteadas por píxel**: cada píxel elegía una de
+  las 4 vistas vecinas con dithering, casi siempre con pesos intermedios.
+  En OpenGL (Windows, sin MSAA) eso es ruido de sal y pimienta en toda
+  copa lejana. Ahora se **mezclan** las 4 (color y normal pesados por la
+  cobertura; 8 lecturas de textura por píxel en vez de 2).
+- **Silueta que se afina en los mips**: con el corte fijo en 0,5, el
+  promedio de los mips chicos dejaba la copa llena de huecos a cuadros.
+  El corte baja de 0,5 a 0,3 según el mip (de 1 a 8 px por vista).
+- **Huecos de un píxel en el horneado**: entre tarjetas de hojas quedaban
+  agujeritos que de lejos chispeaban. `impostor_baker.dart` los cierra
+  (un hueco con 6 de 8 vecinas llenas toma su promedio, hasta que no
+  quede ninguno) y suaviza el color de las hojas a medias con sus
+  vecinas: la copa se lee como **masa pintada** (la referencia), con la
+  luz cálida al sol y el lado azulado de `LeafTone`.
+- **Hojas del árbol cercano (hasta 125 u)**: el recorte de cada tarjeta
+  (`LeafKeeps` de `scenery.fmat`) engorda la hoja cuando un píxel ya
+  ocupa mucho de la tarjeta (`fwidth` del uv, hasta 0,35): de lejos las
+  hojas se juntan en masas en vez de chispear. De cerca no cambia.
+- **Se queda igual**: el fundido entre niveles sigue siendo el dithering
+  complementario del motor (patrón de 1 px, IGN), porque el árbol simple
+  y el impostor tienen que repartirse los mismos píxeles. Si al medir
+  todavía se nota la franja de 110–125 u, el siguiente paso es acortarla.
+- Prueba: `plants_test.dart` («la copa es una masa»): ninguna vista
+  horneada deja un hueco suelto rodeado de 7 u 8 píxeles llenos.
+

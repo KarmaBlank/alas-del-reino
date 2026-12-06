@@ -197,6 +197,34 @@ void main() {
         expect(facing / covered, greaterThan(0.3), reason: 'vista $f');
       }
     });
+
+    test('la copa es una masa: sin huecos sueltos rodeados de hojas', () {
+      // De lejos un hueco de un píxel en la copa se veía como puntitos.
+      final oak = buildPlant(PlantKind.oak, config.seed, 0);
+      final atlas = bakeImpostors([oak], frame: 64);
+      bool solid(int x, int y) =>
+          atlas.color[(y * atlas.width + x) * 4 + 3] >= 128;
+      for (var f = 0; f < impostorFrames; f++) {
+        final fx = (f % impostorFramesPerSide) * atlas.frame;
+        final fy = (f ~/ impostorFramesPerSide) * atlas.frame;
+        var pinholes = 0;
+        for (var y = 1; y < atlas.frame - 1; y++) {
+          for (var x = 1; x < atlas.frame - 1; x++) {
+            if (solid(fx + x, fy + y)) continue;
+            var around = 0;
+            for (var j = -1; j <= 1; j++) {
+              for (var i = -1; i <= 1; i++) {
+                if ((i != 0 || j != 0) && solid(fx + x + i, fy + y + j)) {
+                  around++;
+                }
+              }
+            }
+            if (around >= 7) pinholes++;
+          }
+        }
+        expect(pinholes, 0, reason: 'vista $f');
+      }
+    });
   });
 
   group('reparto', () {

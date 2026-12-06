@@ -217,6 +217,7 @@ void _bakeFrame(PlantVariant plant, Vector3 dir, int frame, Uint8List color,
       }
     }
   }
+  _softenCanopy(px, frame);
   if (meanN > 0) mean.scale(1 / meanN);
   int byte(double v) => (v.clamp(0.0, 1.0) * 255).round();
   for (var y = 0; y < frame; y++) {
@@ -249,3 +250,82 @@ void _bakeFrame(PlantVariant plant, Vector3 dir, int frame, Uint8List color,
     }
   }
 }
+
+/// Hojas de una vista [px] (8 canales por píxel; cobertura −1 = vacío):
+/// cierra los agujeritos dentro de la copa y suaviza su color a medias con
+/// las vecinas. De lejos la copa se lee como una masa pintada (la
+/// referencia del dueño) y no como puntitos que chispean al achicarse.
+void _softenCanopy(Float64List px, int frame) {
+  // Hasta que no quede hueco por cerrar (un hueco de varios píxeles se
+  // cierra de afuera hacia adentro); el color se suaviza una sola vez.
+  for (var pass = 0; pass < 4; pass++) {
+    if (!_softenPass(px, frame, smooth: pass == 0) && pass > 0) break;
+  }
+}
+
+/// Una pasada; true si llenó algún hueco.
+bool _softenPass(Float64List px, int frame, {required bool smooth}) {
+  var filled = false;
+  bool leafAt(int x, int y) {
+    if (x < 0 || y < 0 || x >= frame || y >= frame) return false;
+    final o = (y * frame + x) * 8;
+    return px[o + 3] >= 0.5 &&
+        (px[o + 7] - SurfaceMark.leaves).abs() < 0.05;
+  }
+
+  bool solidAt(int x, int y) {
+    if (x < 0 || y < 0 || x >= frame || y >= frame) return false;
+    return px[(y * frame + x) * 8 + 3] >= 0.5;
+  }
+
+  final src = Float64List.fromList(px);
+  final solid = [
+    for (var y = 0; y < frame; y++)
+      for (var x = 0; x < frame; x++) solidAt(x, y),
+  ];
+  final leaf = [
+    for (var y = 0; y < frame; y++)
+      for (var x = 0; x < frame; x++) leafAt(x, y),
+  ];
+  for (var y = 0; y < frame; y++) {
+    for (var x = 0; x < frame; x++) {
+      final o = (y * frame + x) * 8;
+      final sumAll = Float64List(8), sumLeaf = Float64List(8);
+      var nAll = 0, nLeaf = 0;
+      for (var j = -1; j <= 1; j++) {
+        for (var i = -1; i <= 1; i++) {
+          final xx = x + i, yy = y + j;
+          if ((i == 0 && j == 0) ||
+              xx < 0 || yy < 0 || xx >= frame || yy >= frame) {
+            continue;
+          }
+          final k = yy * frame + xx;
+          if (!solid[k]) continue;
+          for (var ch = 0; ch < 8; ch++) {
+            sumAll[ch] += src[k * 8 + ch];
+            if (leaf[k]) sumLeaf[ch] += src[k * 8 + ch];
+          }
+          nAll++;
+          if (leaf[k]) nLeaf++;
+        }
+      }
+      final k = y * frame + x;
+      if (!solid[k]) {
+        // Hueco rodeado (6 de 8 vecinas con algo): se llena con ellas.
+        if (nAll < 6) continue;
+        for (var ch = 0; ch < 8; ch++) {
+          px[o + ch] = sumAll[ch] / nAll;
+        }
+        filled = true;
+        continue;
+      }
+      // Hoja: la mitad de su color, la otra mitad el de las hojas vecinas.
+      if (!smooth || !leaf[k] || nLeaf == 0) continue;
+      for (var ch = 0; ch < 3; ch++) {
+        px[o + ch] = src[o + ch] * 0.5 + sumLeaf[ch] / nLeaf * 0.5;
+      }
+    }
+  }
+  return filled;
+}
+

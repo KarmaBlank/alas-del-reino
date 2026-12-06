@@ -373,34 +373,64 @@ fragment {
     return dither < c;
   }
 
+  // Dónde cae la esquina [corner] de la vista [frame] en el atlas.
+  highp vec2 ViewUv(float frame, vec2 corner) {
+    frame = floor(frame + 0.5);
+    corner = clamp(corner, vec2(-1.0), vec2(1.0));
+    return tile_origin +
+        (vec2(mod(frame, 5.0), floor(frame / 5.0)) +
+         vec2(corner.x * 0.5 + 0.5, 0.5 - corner.y * 0.5)) *
+        material_params.frame_uv;
+  }
+
+  // Suma la vista [frame] con peso [w]: color y normal pesados por su
+  // cobertura (a de [sum_c] junta la cobertura; a de [sum_n] la marca).
+  void TakeView(float frame, vec2 corner, float w, inout vec4 sum_c,
+                inout vec4 sum_n) {
+    highp vec2 uv = ViewUv(frame, corner);
+    vec4 tc = texture(impostor_color, uv);
+    vec4 tn = texture(impostor_normal, uv);
+    float k = tc.a * w;
+    sum_c += vec4(tc.rgb * k, k);
+    sum_n += vec4((tn.rgb * 2.0 - 1.0) * k, tn.a * k);
+  }
+
   void Surface(inout MaterialInputs material) {
     if (!FadeKeeps(coverage)) {
       material.base_color = vec4(0.0);
       discard;
     }
-    // Una de las 4 vistas vecinas por píxel, con dithering según cuánto
-    // pesa cada una: al girar alrededor del árbol la imagen se funde.
-    highp vec2 fc = gl_FragCoord.xy;
-    float d1 = fract(fc.x * 0.7548777 + fc.y * 0.5698403);
-    float d2 = fract(52.9829189 * fract(dot(fc, vec2(0.00583715, 0.06711056))));
-    bool second_az = d1 < frame_mix.x;
-    bool second_el = d2 < frame_mix.y;
-    vec4 pair = second_el ? corner_b : corner_a;
-    vec2 corner = second_az ? pair.zw : pair.xy;
-    float frame = second_el ? (second_az ? frames.w : frames.z)
-                            : (second_az ? frames.y : frames.x);
-    frame = floor(frame + 0.5);
-    corner = clamp(corner, vec2(-1.0), vec2(1.0));
-    vec2 atlas_uv = tile_origin +
-        (vec2(mod(frame, 5.0), floor(frame / 5.0)) +
-         vec2(corner.x * 0.5 + 0.5, 0.5 - corner.y * 0.5)) *
-        material_params.frame_uv;
-    vec4 tc = texture(impostor_color, atlas_uv);
-    if (tc.a < 0.5) {
+    // Las 4 vistas vecinas se mezclan de verdad (pesos bilineales de giro y
+    // altura). Antes cada píxel sorteaba una sola con dithering: de lejos
+    // la copa se veía a puntitos. Color y normal se pesan por la cobertura,
+    // así lo vacío de una vista no aclara el borde de otra.
+    vec4 w4 = vec4((1.0 - frame_mix.x) * (1.0 - frame_mix.y),
+                   frame_mix.x * (1.0 - frame_mix.y),
+                   (1.0 - frame_mix.x) * frame_mix.y,
+                   frame_mix.x * frame_mix.y);
+    vec4 sum_c = vec4(0.0), sum_n = vec4(0.0);
+    // Siempre las 4 (sin saltos): el muestreo con mips pide derivadas en
+    // un flujo parejo entre píxeles vecinos.
+    TakeView(frames.x, corner_a.xy, w4.x, sum_c, sum_n);
+    TakeView(frames.y, corner_a.zw, w4.y, sum_c, sum_n);
+    TakeView(frames.z, corner_b.xy, w4.z, sum_c, sum_n);
+    TakeView(frames.w, corner_b.zw, w4.w, sum_c, sum_n);
+    float alpha = sum_c.a;
+    // Nivel del mip (una vista mide 64 px), con la vista principal.
+    highp vec2 uv0 = ViewUv(frames.x, corner_a.xy);
+    highp vec2 du = dFdx(uv0), dv = dFdy(uv0);
+    float lod = 0.5 * log2(max(max(dot(du, du), dot(dv, dv)) * 4096.0 /
+        (material_params.frame_uv.x * material_params.frame_uv.x), 1.0));
+    // Corte de la silueta: 0,5 de cerca; más bajo en los mips chicos, donde
+    // el promedio afina la copa y la llenaba de huecos a cuadros.
+    float cut = mix(0.5, 0.3, clamp(lod / 3.0, 0.0, 1.0));
+    if (alpha < cut) {
       material.base_color = vec4(0.0);
       discard;
     }
-    vec4 tn = texture(impostor_normal, atlas_uv);
+    vec4 tc = vec4(sum_c.rgb / max(sum_c.a, 1e-4), alpha);
+    vec4 tn = vec4(sum_n.rgb * 0.5 / max(sum_c.a, 1e-4) + 0.5,
+                   sum_n.a / max(sum_c.a, 1e-4));
     highp vec3 v = relative_position;
     vec3 nl = tn.rgb * 2.0 - 1.0;
     vec3 n = normalize(axis_x * nl.x + axis_y * nl.y + axis_z * nl.z);

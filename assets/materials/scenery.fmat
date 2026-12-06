@@ -235,8 +235,10 @@ fragment {
   // --- Hojas (`scenery_v2.md` §12) -------------------------------------
   // Recorte de una tarjeta de hojas: la misma cuenta que `leafKeeps` de
   // `mesh_arrays.dart`. La parte entera del uv trae la forma (v) y la
-  // variante (u); la fracción, la esquina (−1..1).
-  bool LeafKeeps(vec2 uv) {
+  // variante (u); la fracción, la esquina (−1..1). [grow] engorda la hoja
+  // (en unidades de la esquina) cuando ya mide pocos píxeles: de lejos las
+  // hojas se juntan en una masa en vez de chispear a puntitos.
+  bool LeafKeeps(vec2 uv, float grow) {
     float si = floor((uv.x + 2.0) / 4.0);
     float shape = floor((uv.y + 2.0) / 4.0);
     float x = uv.x - 4.0 * si, y = uv.y - 4.0 * shape;
@@ -246,7 +248,7 @@ fragment {
       float a = atan(y, x);
       float edge = 0.78 + 0.1 * sin(5.0 * a + 6.283 * s) +
           0.07 * sin(9.0 * a + 13.7 * s) + 0.05 * sin(17.0 * a + 29.3 * s);
-      return r < edge;
+      return r < edge + grow;
     }
     float t = x * 0.5 + 0.5;
     float w;
@@ -255,7 +257,7 @@ fragment {
     } else {
       w = 0.58 * (1.0 - t * t) * (0.55 + 0.45 * abs(sin(x * 9.0 + s * 6.283)));
     }
-    return abs(y) < w;
+    return abs(y) < w + grow;
   }
 
   // Degradado de la copa (la referencia del dueño): lo que mira al sol,
@@ -353,7 +355,11 @@ fragment {
     bool leaf = vc.a > 0.8 && vc.a < 0.97;
     // Racimo de hojas: fuera del recorte no hay nada (tampoco en las
     // sombras: la del suelo es la de la silueta recortada).
-    if (leaf && !LeafKeeps(leaf_uv)) {
+    // Cuánto mide un píxel en la tarjeta: de cerca casi nada (hoja tal
+    // cual); de lejos la hoja crece hasta 0,35 y la tarjeta se llena.
+    highp vec2 leaf_px = fwidth(leaf_uv);
+    float grow = clamp(max(leaf_px.x, leaf_px.y) * 0.75 - 0.03, 0.0, 0.35);
+    if (leaf && !LeafKeeps(leaf_uv, grow)) {
       material.base_color = vec4(0.0);
       discard;
     }
