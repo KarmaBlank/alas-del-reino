@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter_scene/scene.dart' hide ParticleSystem;
 import 'package:vector_math/vector_math.dart' as vm;
 
+import '../../../app/render_layers.dart';
 import '../../inventory/domain/item_catalog.dart';
 import '../../mount/data/mesh_arrays.dart';
 import '../../resources/data/resource_meshes.dart';
@@ -30,31 +31,63 @@ MeshGeometry _geo(MeshArrays m) => MeshGeometry.fromArrays(
       retainCpuData: false,
     );
 
-/// Un tipo de nodo chico dibujado con instancias (§11: un draw call por
-/// tipo). Quitar mueve la última instancia al hueco.
+/// Nada de la fase 3 entra al reflejo del agua (presupuesto de FPS: son
+/// cosas chicas). Es la capa que el reflejo ya excluye (nubes y rayas de
+/// viento).
+const noReflection = RenderLayers.clouds;
+
+/// Una tanda instanciada: un draw por tipo, sin importar cuántos haya
+/// (`recursos.md` §11). Quitar mueve la última instancia al hueco. Sin
+/// instancias, el nodo se esconde (no cuesta un draw).
 class _Layer {
-  _Layer(MeshArrays mesh, Material mat)
-      : mesh = InstancedMesh(geometry: _geo(mesh), material: mat) {
-    node = Node(name: 'nodos')
-      ..addComponent(InstancedMeshComponent(this.mesh))
-      ..shadowCastingMode = ShadowCastingMode.off;
+  _Layer(MeshGeometry geo, Material mat, {bool shadow = false})
+      : mesh = InstancedMesh(geometry: geo, material: mat) {
+    node = Node(name: 'fase3')
+      ..addComponent(InstancedMeshComponent(mesh))
+      ..shadowCastingMode =
+          shadow ? ShadowCastingMode.on : ShadowCastingMode.off
+      ..layers = noReflection
+      ..visible = false;
   }
 
   final InstancedMesh mesh;
   late final Node node;
   final List<int> ids = [];
   final List<vm.Matrix4> full = [];
+  final List<vm.Vector4> cols = [];
   final Map<int, int> slot = {};
 
-  /// Nacimiento (s) de los que entran con fundido.
+  /// Nacimiento (s) de los que entran con fundido de escala.
   final Map<int, double> born = {};
 
-  void add(int id, vm.Matrix4 m, double now) {
+  bool has(int id) => slot.containsKey(id);
+
+  void add(int id, vm.Matrix4 m, {double? fadeFrom, vm.Vector4? color}) {
     slot[id] = ids.length;
     ids.add(id);
     full.add(m);
-    mesh.addInstance(m.clone()..scaleByDouble(0.001, 0.001, 0.001, 1));
-    born[id] = now;
+    cols.add(color?.clone() ?? vm.Vector4(1, 1, 1, 1));
+    if (fadeFrom != null) {
+      mesh.addInstance(_scaled(m, 0.001), color: color);
+      born[id] = fadeFrom;
+    } else {
+      mesh.addInstance(m, color: color);
+    }
+    node.visible = true;
+  }
+
+  void move(int id, vm.Matrix4 m) {
+    final i = slot[id];
+    if (i == null) return;
+    full[i] = m;
+    if (!born.containsKey(id)) mesh.setInstanceTransform(i, m);
+  }
+
+  void color(int id, vm.Vector4 c) {
+    final i = slot[id];
+    if (i == null) return;
+    cols[i].setFrom(c);
+    mesh.setInstanceColor(i, c);
   }
 
   void remove(int id) {
@@ -63,62 +96,88 @@ class _Layer {
     born.remove(id);
     final last = ids.length - 1;
     if (i != last) {
+      // La última pasa al hueco, con su color.
       ids[i] = ids[last];
       full[i] = full[last];
+      cols[i] = cols[last];
       slot[ids[i]] = i;
-      mesh.setInstanceTransform(i, full[i]);
+      mesh
+        ..setInstanceTransform(i, full[i])
+        ..setInstanceColor(i, cols[i]);
     }
     ids.removeLast();
     full.removeLast();
+    cols.removeLast();
     mesh.removeInstanceAt(last);
+    node.visible = ids.isNotEmpty;
   }
+
+  static vm.Matrix4 _scaled(vm.Matrix4 m, double k) =>
+      m.clone()..scaleByDouble(k, k, k, 1);
 
   /// Fundido de entrada (0,4 s, escala).
   void fade(double now) {
     if (born.isEmpty) return;
-    final done = <int>[];
+    List<int>? done;
     born.forEach((id, t0) {
       final i = slot[id]!;
       final t = ((now - t0) / 0.4).clamp(0.0, 1.0);
       final k = t * t * (3 - 2 * t);
-      mesh.setInstanceTransform(i, full[i].clone()..scaleByDouble(math.max(k, 0.001), math.max(k, 0.001), math.max(k, 0.001), 1));
-      if (t >= 1) done.add(id);
+      mesh.setInstanceTransform(i, _scaled(full[i], math.max(k, 0.001)));
+      if (t >= 1) (done ??= []).add(id);
     });
-    for (final id in done) {
+    for (final id in done ?? const <int>[]) {
       born.remove(id);
     }
   }
 }
 
-/// Una fogata colocada: piezas, llamas y charco de luz.
+/// Una fogata colocada (para sus llamas y su charco de luz).
 class _Fire {
-  _Fire(this.root, this.pool, this.poolMat, this.at, this.up);
-  final Node root;
-  final Node pool;
-  final UnlitMaterial poolMat;
+  _Fire(this.id, this.at, this.up);
+  final int id;
   final vm.Vector3 at, up;
   double emit = 0, sparkT = 0, smokeT = 0;
 }
 
-/// Lo que se dibuja de la fase 3 (`recursos.md` §5–7, §9.2). Recibe el
-/// estado y lo muestra; no decide nada.
+/// Lo que se dibuja de la fase 3 (`recursos.md` §5–7, §9.2, §11). Recibe
+/// el estado y lo muestra; no decide nada. Todo lo que se repite va
+/// instanciado (un draw por tipo); solo troncos, tocones y piezas
+/// colocadas hacen sombra, y nada entra al reflejo.
 class CampView {
   CampView(this.scene, this.surfaceRadius) {
-    final lit = PhysicallyBasedMaterial()
+    _lit = PhysicallyBasedMaterial()
       ..baseColorFactor = vm.Vector4(1, 1, 1, 1)
       ..roughnessFactor = 0.9;
-    _lit = lit;
-    _layers = {
-      NodeKind.tallGrass: _Layer(ResourceMeshes.tallGrass(), lit),
-      NodeKind.pebble: _Layer(ResourceMeshes.pebble(seed: 1), lit),
-      NodeKind.flint: _Layer(ResourceMeshes.pebble(flint: true, seed: 2), lit),
-      NodeKind.branch: _Layer(ResourceMeshes.branch(), lit),
+    _small = {
+      NodeKind.tallGrass: _Layer(_geo(ResourceMeshes.tallGrass()), _lit),
+      NodeKind.pebble: _Layer(_geo(ResourceMeshes.pebble(seed: 1)), _lit),
+      NodeKind.flint:
+          _Layer(_geo(ResourceMeshes.pebble(flint: true, seed: 2)), _lit),
+      NodeKind.branch: _Layer(_geo(ResourceMeshes.branch()), _lit),
     };
-    for (final l in _layers.values) {
+    _logs = _Layer(_geo(ResourceMeshes.log()), _lit, shadow: true);
+    _notches = _Layer(_geo(ResourceMeshes.notch()), _lit);
+    _fires = _Layer(_geo(ResourceMeshes.campfire()), _lit, shadow: true);
+    _beds = _Layer(_geo(ResourceMeshes.bed()), _lit, shadow: true);
+    final poolMat = UnlitMaterial()
+      ..alphaMode = AlphaMode.blend
+      ..baseColorFactor = vm.Vector4(1, 1, 1, 1);
+    _pools = _Layer(_poolGeo(), poolMat);
+    for (final l in [
+      ..._small.values,
+      _logs,
+      _notches,
+      _fires,
+      _beds,
+      _pools,
+    ]) {
       root.add(l.node);
     }
-    _logGeo = _geo(ResourceMeshes.log());
-    _notchGeo = _geo(ResourceMeshes.notch());
+    particles.root.layers = noReflection;
+    for (final c in particles.root.children) {
+      c.layers = noReflection;
+    }
     root.add(particles.root);
     scene.add(root);
     _buildTools();
@@ -129,21 +188,27 @@ class CampView {
   final Node root = Node(name: 'fase3');
   final ParticleSystem particles = ParticleSystem();
   late final PhysicallyBasedMaterial _lit;
-  late final Map<NodeKind, _Layer> _layers;
-  late final MeshGeometry _logGeo, _notchGeo;
+  late final Map<NodeKind, _Layer> _small;
+  late final _Layer _logs, _notches, _fires, _beds, _pools;
+  final Map<String, _Layer> _drops = {};
+  final Map<int, String> _dropItem = {};
 
-  final Map<int, Node> _logs = {}, _stumps = {}, _notches = {}, _drops = {};
-  final Map<int, Node> _placed = {};
-  final Map<int, _Fire> _fires = {};
-  final Map<String, MeshGeometry> _itemGeo = {};
+  /// Pose ya subida de cada tronco (para no resubirla si no cambió).
+  final Map<int, (vm.Vector3, vm.Vector3)> _logPose = {};
+  final Set<int> _stumps = {};
+  final Map<int, _Fire> _fireAt = {};
+  final Set<int> _placedIds = {};
 
   double _now = 0;
+
+  // Reusado en cada cuadro (sin basura en los bucles calientes).
+  final vm.Vector3 _tmp = vm.Vector3.zero();
 
   // ── Nodos chicos ───────────────────────────────────────────────────
 
   /// Deja dibujados exactamente [want] (los que están presentes y cerca).
   void syncSmall(Map<int, ResourceNode> want) {
-    for (final entry in _layers.entries) {
+    for (final entry in _small.entries) {
       final layer = entry.value;
       for (final id in layer.ids.toList()) {
         final n = want[id];
@@ -151,12 +216,12 @@ class CampView {
       }
     }
     for (final n in want.values) {
-      final layer = _layers[_kindOf(n)];
-      if (layer == null || layer.slot.containsKey(n.id)) continue;
+      final layer = _small[_kindOf(n)];
+      if (layer == null || layer.has(n.id)) continue;
       final yaw = rollOf(n.id, 9) * 2 * math.pi;
       final m = vm.Matrix4.compose(
           n.base, _orient(n.up, yaw), vm.Vector3.all(n.scale));
-      layer.add(n.id, m, _now);
+      layer.add(n.id, m, fadeFrom: _now);
     }
   }
 
@@ -165,181 +230,165 @@ class CampView {
       ? NodeKind.flint
       : n.kind;
 
-  // ── Troncos, tocones y muescas ─────────────────────────────────────
+  // ── Troncos, tocones y muescas (troncos y tocones: una tanda) ──────
 
-  Node _logNode(double length, double radius, double scaleLen) {
-    final n = Node(name: 'tronco')
-      ..shadowCastingMode = ShadowCastingMode.on;
-    n.add(Node(mesh: Mesh(_logGeo, _lit))
-      ..scale = vm.Vector3(radius, length * scaleLen, radius));
-    return n;
-  }
+  /// Los tocones usan ids negativos para no chocar con los de troncos.
+  static int _stumpKey(int treeId) => -1 - treeId;
 
-  /// Pone el tronco [id] con su eje [axis] centrado en [center].
+  /// Pone el tronco [id] con su eje [axis] centrado en [center] (si no
+  /// se movió, no hace nada).
   void showLog(int id, vm.Vector3 center, vm.Vector3 axis, double length,
       double radius) {
-    final n = _logs[id] ??= () {
-      final node = _logNode(length, radius, 1);
-      root.add(node);
-      return node;
-    }();
-    n
-      ..position = center
-      ..rotation = vm.Quaternion.fromTwoVectors(_y, axis.normalized());
+    final last = _logPose[id];
+    if (last != null && last.$1 == center && last.$2 == axis) return;
+    _logPose[id] = (center.clone(), axis.clone());
+    final m = vm.Matrix4.compose(
+        center,
+        vm.Quaternion.fromTwoVectors(_y, axis.normalized()),
+        vm.Vector3(radius, length, radius));
+    _logs.has(id) ? _logs.move(id, m) : _logs.add(id, m);
   }
 
   void removeLog(int id) {
-    final n = _logs.remove(id);
-    if (n != null) root.remove(n);
+    _logPose.remove(id);
+    _logs.remove(id);
   }
 
-  Iterable<int> get logIds => _logs.keys;
+  Iterable<int> get logIds => _logPose.keys;
 
   void syncStumps(Map<int, Felled> stumps) {
-    for (final id in _stumps.keys.toList()) {
-      if (!stumps.containsKey(id)) root.remove(_stumps.remove(id)!);
+    for (final id in _stumps.toList()) {
+      if (!stumps.containsKey(id)) {
+        _stumps.remove(id);
+        _logs.remove(_stumpKey(id));
+      }
     }
     for (final e in stumps.entries) {
-      if (_stumps.containsKey(e.key)) continue;
+      if (!_stumps.add(e.key)) continue;
       final f = e.value;
       final h = math.min(0.12, f.height * 0.2);
-      final node = _logNode(h, f.radius, 1)
-        ..position = f.base + f.up * (h / 2 - 0.01)
-        ..rotation = _orient(f.up);
-      _stumps[e.key] = node;
-      root.add(node);
+      _logs.add(
+          _stumpKey(e.key),
+          vm.Matrix4.compose(f.base + f.up * (h / 2 - 0.01), _orient(f.up),
+              vm.Vector3(f.radius, h, f.radius)));
     }
   }
 
   /// Muescas de los árboles golpeados: [depth] 0..1, del lado [side].
-  void syncNotches(Map<int, ({ResourceNode node, double depth, double side})> m) {
-    for (final id in _notches.keys.toList()) {
-      if (!m.containsKey(id)) root.remove(_notches.remove(id)!);
+  void syncNotches(
+      Map<int, ({ResourceNode node, double depth, double side})> m) {
+    for (final id in _notches.ids.toList()) {
+      if (!m.containsKey(id)) _notches.remove(id);
     }
     for (final e in m.entries) {
       final n = e.value.node;
-      final node = _notches[e.key] ??= () {
-        final x = Node(name: 'muesca', mesh: Mesh(_notchGeo, _lit));
-        root.add(x);
-        return x;
-      }();
       final r = n.trunkRadius * n.scale;
       final dir = dirAt(n.up, e.value.side);
       final depth = (0.15 + 0.85 * e.value.depth) * r;
       // La cuña mira hacia afuera del tronco, del lado de los golpes.
-      final frame = vm.Matrix3.columns(n.up.cross(dir)..normalize(), n.up, dir);
-      node
-        ..position = n.base + n.up * n.hitHeight + dir * (r - depth)
-        ..rotation = vm.Quaternion.fromRotation(frame)
-        ..scale = vm.Vector3(r * 1.1, r * 0.9, depth * 1.05);
+      final frame =
+          vm.Matrix3.columns(n.up.cross(dir)..normalize(), n.up, dir);
+      final mat = vm.Matrix4.compose(
+          n.base + n.up * n.hitHeight + dir * (r - depth),
+          vm.Quaternion.fromRotation(frame),
+          vm.Vector3(r * 1.1, r * 0.9, depth * 1.05));
+      _notches.has(e.key)
+          ? _notches.move(e.key, mat)
+          : _notches.add(e.key, mat);
     }
   }
 
-  // ── Objetos sueltos ────────────────────────────────────────────────
+  // ── Objetos sueltos (una tanda por objeto) ─────────────────────────
 
-  MeshGeometry _item(String id) =>
-      _itemGeo[id] ??= _geo(ResourceMeshes.item(id));
+  _Layer _dropLayer(String item) => _drops[item] ??= () {
+        final l = _Layer(_geo(ResourceMeshes.item(item)), _lit);
+        root.add(l.node);
+        return l;
+      }();
 
   void syncDrops(Map<int, DropRecord> drops, vm.Vector3 near, double radius) {
     final r2 = radius * radius;
-    for (final id in _drops.keys.toList()) {
+    for (final id in _dropItem.keys.toList()) {
       final d = drops[id];
       if (d == null || d.position.distanceToSquared(near) > r2) {
-        root.remove(_drops.remove(id)!);
+        _drops[_dropItem.remove(id)]!.remove(id);
       }
     }
     for (final d in drops.values) {
-      if (_drops.containsKey(d.id) ||
+      if (_dropItem.containsKey(d.id) ||
           d.position.distanceToSquared(near) > r2) {
         continue;
       }
-      final node = Node(name: 'suelto', mesh: Mesh(_item(d.item), _lit))
-        ..shadowCastingMode = ShadowCastingMode.off
-        ..position = d.position;
-      _drops[d.id] = node;
-      root.add(node);
+      _dropItem[d.id] = d.item;
+      _dropLayer(d.item).add(d.id, vm.Matrix4.translation(d.position));
     }
   }
 
   /// Gira y sube y baja; [pull] los que vuelan hacia el jugador.
   void animateDrops(Map<int, DropRecord> drops, Map<int, vm.Vector3> pull) {
-    _drops.forEach((id, node) {
+    _dropItem.forEach((id, item) {
       final d = drops[id];
       if (d == null) return;
       final up = d.position.normalized();
       final bob = 0.012 + 0.008 * math.sin(_now * 2.5 + id);
-      final at = pull[id] ?? d.position;
-      node
-        ..position = at + up * bob
-        ..rotation = _orient(up, _now * 1.2 + id)
-        ..scale = vm.Vector3.all(1.6);
+      _tmp
+        ..setFrom(pull[id] ?? d.position)
+        ..addScaled(up, bob);
+      _drops[item]!.move(
+          id,
+          vm.Matrix4.compose(
+              _tmp, _orient(up, _now * 1.2 + id), vm.Vector3.all(1.6)));
     });
   }
 
   // ── Fogatas y lechos ───────────────────────────────────────────────
 
   void syncPlaced(Map<int, PlacedRecord> placed) {
-    for (final id in _placed.keys.toList()) {
-      if (!placed.containsKey(id)) {
-        root.remove(_placed.remove(id)!);
-        final f = _fires.remove(id);
-        if (f != null) root.remove(f.pool);
-      }
+    for (final id in _placedIds.toList()) {
+      if (placed.containsKey(id)) continue;
+      _placedIds.remove(id);
+      _fires.remove(id);
+      _beds.remove(id);
+      if (_fireAt.remove(id) != null) _pools.remove(id);
     }
     for (final p in placed.values) {
-      if (_placed.containsKey(p.id)) continue;
-      final mesh = p.type == Items.fogata
-          ? ResourceMeshes.campfire()
-          : ResourceMeshes.bed();
-      final node = Node(name: p.type, mesh: Mesh(_geo(mesh), _lit))
-        ..position = p.position
-        ..rotation = _orient(p.up, p.yaw);
-      _placed[p.id] = node;
-      root.add(node);
-      particles.dust(p.position, p.up);
+      if (!_placedIds.add(p.id)) continue;
+      final m = vm.Matrix4.compose(
+          p.position, _orient(p.up, p.yaw), vm.Vector3.all(1));
       if (p.type == Items.fogata) {
-        final (pool, mat) = _lightPool(p.position, p.up, FireLook.poolRadius);
-        root.add(pool);
-        _fires[p.id] = _Fire(node, pool, mat, p.position, p.up);
+        _fires.add(p.id, m, fadeFrom: _now);
+        _fireAt[p.id] = _Fire(p.id, p.position, p.up);
+        _pools.add(p.id, _poolMatrix(p.position, p.up, FireLook.poolRadius),
+            color: vm.Vector4(1, 0.6, 0.28, 0));
+      } else {
+        _beds.add(p.id, m, fadeFrom: _now);
       }
+      particles.dust(p.position, p.up);
     }
   }
 
-  /// Charco de luz (§9.2): disco con alfa que baja al borde, pegado al
-  /// terreno (se arma una vez).
-  (Node, UnlitMaterial) _lightPool(vm.Vector3 at, vm.Vector3 up, double radius,
-      {bool conform = true}) {
+  /// Charco de luz (§9.2): disco plano de radio 1 con alfa que baja al
+  /// borde; cada fuego es una instancia escalada y orientada a su arriba.
+  static MeshGeometry _poolGeo() {
     final disk = ResourceMeshes.lightPool(16);
-    final (t1, t2) = tangentFrame(up);
-    final pos = <double>[];
-    for (var k = 0; k < disk.pos.length; k += 3) {
-      final off = t1 * (disk.pos[k] * radius) + t2 * (disk.pos[k + 2] * radius);
-      if (!conform) {
-        pos.addAll([off.x, off.y, off.z]);
-        continue;
-      }
-      final d = (at + off).normalized();
-      final g = d * (surfaceRadius(d) + 0.012) - at;
-      pos.addAll([g.x, g.y, g.z]);
-    }
     final normals = <double>[
-      for (var k = 0; k < pos.length; k += 3) ...[up.x, up.y, up.z],
+      for (var k = 0; k < disk.pos.length; k += 3) ...[0, 1, 0],
     ];
-    final mat = UnlitMaterial()
-      ..alphaMode = AlphaMode.blend
-      ..baseColorFactor = vm.Vector4(1, 0.6, 0.28, 0);
-    final geo = MeshGeometry.fromArrays(
-      positions: Float32List.fromList(pos),
+    return MeshGeometry.fromArrays(
+      positions: Float32List.fromList(disk.pos),
       normals: Float32List.fromList(normals),
       colors: Float32List.fromList(disk.col),
       indices: disk.idx,
-      bounds: vm.Aabb3.minMax(vm.Vector3.all(-radius - 1), vm.Vector3.all(radius + 1)),
+      bounds:
+          vm.Aabb3.minMax(vm.Vector3(-1, -0.1, -1), vm.Vector3(1, 0.1, 1)),
       retainCpuData: false,
     );
-    final node = Node(name: 'charco-luz', mesh: Mesh(geo, mat))
-      ..shadowCastingMode = ShadowCastingMode.off
-      ..position = at;
-    return (node, mat);
+  }
+
+  vm.Matrix4 _poolMatrix(vm.Vector3 at, vm.Vector3 up, double radius) {
+    final d = at.normalized();
+    return vm.Matrix4.compose(d * (surfaceRadius(d) + 0.03), _orient(up),
+        vm.Vector3(radius, 1, radius));
   }
 
   // ── Herramientas en la mano y vista de 1ª persona ──────────────────
@@ -350,10 +399,14 @@ class CampView {
   void _buildTools() {
     final axe = _geo(ResourceMeshes.axe());
     final torch = _geo(ResourceMeshes.torch());
-    axeInHand = Node(name: 'hacha', mesh: Mesh(axe, _lit))
+    Node tool(String name, MeshGeometry g, Material m) =>
+        Node(name: name, mesh: Mesh(g, m))
+          ..shadowCastingMode = ShadowCastingMode.off
+          ..layers = noReflection;
+    axeInHand = tool('hacha', axe, _lit)
       ..position = vm.Vector3(0, -0.044, 0)
       ..visible = false;
-    torchInHand = Node(name: 'antorcha', mesh: Mesh(torch, _lit))
+    torchInHand = tool('antorcha', torch, _lit)
       ..position = vm.Vector3(0, -0.044, 0)
       ..rotation = vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0), math.pi)
       ..visible = false;
@@ -364,13 +417,15 @@ class CampView {
       ..baseColorFactor = vm.Vector4(0.96, 0.78, 0.62, 1)
       ..roughnessFactor = 0.85;
     viewArm = Node(name: 'brazo-vista')..visible = false;
-    viewArm.add(Node(
-        mesh: Mesh(CapsuleGeometry(radius: 0.0095, height: 0.05,
-            radialSegments: 8, capRings: 2), skin)));
-    viewAxe = Node(mesh: Mesh(axe, _lit))..position = vm.Vector3(0, -0.03, 0);
+    viewArm.add(tool(
+        'antebrazo',
+        CapsuleGeometry(
+            radius: 0.0095, height: 0.05, radialSegments: 8, capRings: 2),
+        skin));
+    viewAxe = tool('hacha-vista', axe, _lit)
+      ..position = vm.Vector3(0, -0.03, 0);
     viewArm.add(viewAxe);
-    viewTorch = Node(name: 'antorcha-vista', mesh: Mesh(torch, _lit))
-      ..visible = false;
+    viewTorch = tool('antorcha-vista', torch, _lit)..visible = false;
   }
 
   // ── Fantasma al colocar (§7.4) ─────────────────────────────────────
@@ -385,7 +440,8 @@ class CampView {
     ..alphaMode = AlphaMode.blend
     ..baseColorFactor = vm.Vector4(1, 0.35, 0.3, 0.45);
 
-  void showGhost(String? type, vm.Vector3 at, vm.Vector3 up, double yaw, bool ok) {
+  void showGhost(
+      String? type, vm.Vector3 at, vm.Vector3 up, double yaw, bool ok) {
     if (type == null) {
       if (_ghost != null) root.remove(_ghost!);
       _ghost = null;
@@ -397,9 +453,11 @@ class CampView {
       final mesh = type == Items.fogata
           ? ResourceMeshes.campfire()
           : ResourceMeshes.bed();
-      _ghost = Node(name: 'fantasma',
+      _ghost = Node(
+          name: 'fantasma',
           mesh: Mesh(_geo(mesh), ok ? _ghostGood : _ghostBad))
-        ..shadowCastingMode = ShadowCastingMode.off;
+        ..shadowCastingMode = ShadowCastingMode.off
+        ..layers = noReflection;
       root.add(_ghost!);
       _ghostType = type;
       _ghostOk = ok;
@@ -415,17 +473,18 @@ class CampView {
   void update(double dt, vm.Vector3 camera, double night,
       {vm.Vector3? torchAt, vm.Vector3? torchUp, vm.Vector3? torchLean}) {
     _now += dt;
-    for (final l in _layers.values) {
+    for (final l in _small.values) {
       l.fade(_now);
     }
+    _fires.fade(_now);
+    _beds.fade(_now);
     // Fuego de las fogatas cercanas (lejos no se emite nada).
     final glow = 0.25 + 0.75 * night;
-    for (final f in _fires.values) {
-      final far = f.at.distanceTo(camera) > 60;
+    for (final f in _fireAt.values) {
+      if (f.at.distanceToSquared(camera) > 60 * 60) continue;
       final flick = FireLook.flicker(_now + f.at.x);
-      f.poolMat.baseColorFactor =
-          vm.Vector4(1, 0.6, 0.28, FireLook.poolAlpha * glow * flick);
-      if (far) continue;
+      _pools.color(
+          f.id, vm.Vector4(1, 0.6, 0.28, FireLook.poolAlpha * glow * flick));
       f.emit += dt * FireLook.flamesPerSecond;
       while (f.emit >= 1) {
         f.emit -= 1;
@@ -454,27 +513,28 @@ class CampView {
 
   double _torchEmit = 0;
 
-  /// Para el charco de luz de la antorcha (se mueve con el jugador).
-  (Node, UnlitMaterial)? _torchPool;
+  /// El charco de luz de la antorcha (se mueve con el jugador): una
+  /// instancia más de la tanda de charcos.
+  static const _torchPoolId = -1;
   void torchPool(vm.Vector3? at, vm.Vector3 up, double night) {
     if (at == null) {
-      _torchPool?.$1.visible = false;
+      _pools.remove(_torchPoolId);
       return;
     }
-    final pool = _torchPool ??= () {
-      final (n, m) = _lightPool(vm.Vector3.zero(), _y, FireLook.torchRadius,
-          conform: false);
-      root.add(n);
-      return (n, m);
-    }();
-    // El disco se arma plano; sigue al jugador orientado a su "arriba".
-    final d = at.normalized();
-    pool.$1
-      ..visible = true
-      ..position = d * (surfaceRadius(d) + 0.012)
-      ..rotation = _orient(up);
-    pool.$2.baseColorFactor = vm.Vector4(1, 0.62, 0.3,
-        FireLook.poolAlpha * 0.8 * (0.25 + 0.75 * night) * FireLook.flicker(_now * 1.3));
+    final m = _poolMatrix(at, up, FireLook.torchRadius);
+    _pools.has(_torchPoolId)
+        ? _pools.move(_torchPoolId, m)
+        : _pools.add(_torchPoolId, m);
+    _pools.color(
+        _torchPoolId,
+        vm.Vector4(
+            1,
+            0.62,
+            0.3,
+            FireLook.poolAlpha *
+                0.8 *
+                (0.25 + 0.75 * night) *
+                FireLook.flicker(_now * 1.3)));
   }
 
   void dispose() {
@@ -490,6 +550,7 @@ abstract final class FireLook {
 
   /// Titileo: dos senos y algo de ruido (±12 %, 6–9 Hz).
   static double flicker(double t) =>
-      1 + 0.07 * math.sin(t * 6.3 * 2 * math.pi / 6) +
+      1 +
+      0.07 * math.sin(t * 6.3 * 2 * math.pi / 6) +
       0.05 * math.sin(t * 8.7 * 2 * math.pi / 6 + 1.3);
 }

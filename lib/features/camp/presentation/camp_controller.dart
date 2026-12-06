@@ -196,8 +196,13 @@ class CampController implements InventoryUiModel {
 
   // ── Cuadro a cuadro ────────────────────────────────────────────────
 
-  vm.Vector3 _pos = vm.Vector3.zero(), _up = vm.Vector3(0, 1, 0);
-  vm.Vector3 _fwd = vm.Vector3(1, 0, 0);
+  final vm.Vector3 _pos = vm.Vector3.zero();
+  vm.Vector3 _up = vm.Vector3(0, 1, 0);
+  final vm.Vector3 _fwd = vm.Vector3(1, 0, 0);
+
+  /// Apuntar se recalcula a 20 Hz (presupuesto de lógica, §11).
+  double _pickT = 0;
+  final Map<int, vm.Vector3> _pull = {};
   bool _onFoot = false, _grounded = false;
   double _night = 0;
 
@@ -375,9 +380,9 @@ class CampController implements InventoryUiModel {
 
     final ride = game.localState;
     final rider = ride.rider;
-    _pos = rider.position.clone();
+    _pos.setFrom(rider.position);
     _up = rider.up;
-    _fwd = rider.forward.clone();
+    _fwd.setFrom(rider.forward);
     _onFoot = !ride.mounted && !ride.mounting;
     _grounded = _onFoot && rider.isGrounded && !rider.inWater;
     barDimmed.value = !_grounded;
@@ -385,7 +390,13 @@ class CampController implements InventoryUiModel {
 
     _updatePresence();
     _scan();
-    _target = _grounded && !open.value && _sleepT < 0 ? _pick() : null;
+    _pickT -= dt;
+    if (!_grounded || open.value || _sleepT >= 0) {
+      _target = null;
+    } else if (_pickT <= 0) {
+      _pickT = 0.05;
+      _target = _pick();
+    }
     _updateHold(dt);
     _updateSwing(dt);
     _updateRest(dt);
@@ -475,7 +486,9 @@ class CampController implements InventoryUiModel {
         stumps[e.key] = e.value;
       }
     }
-    view.syncStumps(stumps);
+    view
+      ..syncStumps(stumps)
+      ..syncPlaced(_world.placed);
     _syncNotches();
   }
 
@@ -983,7 +996,7 @@ class CampController implements InventoryUiModel {
   void _updateDrops() {
     final view = _view!;
     view.syncDrops(_world.drops, _pos, 30);
-    final pull = <int, vm.Vector3>{};
+    final pull = _pull..clear();
     if (_grounded && _sleepT < 0) {
       final chest = _pos + _up * 0.08;
       for (final d in _world.drops.values) {

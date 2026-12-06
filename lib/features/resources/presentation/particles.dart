@@ -40,20 +40,24 @@ class ParticleSystem {
       _solidP.add(_P());
       _glowP.add(_P());
     }
+    _solidNode = Node(name: 'particulas')
+      ..addComponent(InstancedMeshComponent(_solid))
+      ..shadowCastingMode = ShadowCastingMode.off
+      ..visible = false;
+    _glowNode = Node(name: 'brillos')
+      ..addComponent(InstancedMeshComponent(_glow))
+      ..shadowCastingMode = ShadowCastingMode.off
+      ..visible = false;
     root
-      ..add(Node(name: 'particulas')
-        ..addComponent(InstancedMeshComponent(_solid))
-        ..shadowCastingMode = ShadowCastingMode.off)
-      ..add(Node(name: 'brillos')
-        ..addComponent(InstancedMeshComponent(_glow))
-        ..shadowCastingMode = ShadowCastingMode.off);
+      ..add(_solidNode)
+      ..add(_glowNode);
   }
 
   static const maxEach = 300;
   static final _zero = vm.Matrix4.zero();
-  static final _y = vm.Vector3(0, 1, 0);
 
   final Node root = Node(name: 'particulas-fase3');
+  late final Node _solidNode, _glowNode;
   late final InstancedMesh _solid, _glow;
   late final UnlitMaterial _glowMat;
   final List<_P> _solidP = [], _glowP = [];
@@ -238,11 +242,18 @@ class ParticleSystem {
 
   /// Avanza [dt] y sube las instancias que cambiaron.
   void update(double dt, vm.Vector3 camera) {
-    _step(_solidP, _solid, dt, camera);
-    _step(_glowP, _glow, dt, camera);
+    _solidNode.visible = _step(_solidP, _solid, dt, camera);
+    _glowNode.visible = _step(_glowP, _glow, dt, camera);
   }
 
-  void _step(List<_P> list, InstancedMesh mesh, double dt, vm.Vector3 camera) {
+  // Reusados (sin basura por partícula y cuadro).
+  final vm.Vector3 _up = vm.Vector3.zero(), _d = vm.Vector3.zero();
+  final vm.Quaternion _q = vm.Quaternion.identity();
+  final vm.Vector4 _c = vm.Vector4.zero();
+
+  /// Devuelve si queda alguna viva (si no, la tanda no se dibuja).
+  bool _step(List<_P> list, InstancedMesh mesh, double dt, vm.Vector3 camera) {
+    var any = false;
     for (var i = 0; i < list.length; i++) {
       final p = list[i];
       if (!p.alive) continue;
@@ -252,29 +263,54 @@ class ParticleSystem {
         mesh.setInstanceTransform(i, _zero);
         continue;
       }
-      final down = -p.pos.normalized();
-      p.vel
-        ..add(down * (p.gravity * dt))
-        ..add((wind - p.vel) * (p.drag * dt * 0.3));
-      p.pos.add(p.vel * dt);
+      any = true;
+      _up
+        ..setFrom(p.pos)
+        ..normalize();
+      // Gravedad hacia el centro y arrastre hacia el viento.
+      p.vel.addScaled(_up, -p.gravity * dt);
+      _d
+        ..setFrom(wind)
+        ..sub(p.vel);
+      p.vel.addScaled(_d, p.drag * dt * 0.3);
+      p.pos.addScaled(p.vel, dt);
       p.angle += p.spin * dt;
       final t = p.age / p.life;
       // Nace y muere con fundido de tamaño.
       final fade = math.min(1.0, math.min(t * 6, (1 - t) * 3));
       final s = p.size * (1 + p.grow * t) * fade;
+      _setFromTwo(_q, _up);
+      _spinY(_q, p.angle);
       _m
-        ..setFromTranslationRotation(
-            p.pos,
-            vm.Quaternion.fromTwoVectors(_y, p.pos.normalized()) *
-                vm.Quaternion.axisAngle(_y, p.angle))
+        ..setFromTranslationRotation(p.pos, _q)
         ..scaleByDouble(s, s * 1.4, s, 1);
       mesh.setInstanceTransform(i, _m);
       if (p.color.w < 1) {
-        mesh.setInstanceColor(
-            i, vm.Vector4(p.color.x, p.color.y, p.color.z, p.color.w * fade));
+        _c.setValues(p.color.x, p.color.y, p.color.z, p.color.w * fade);
+        mesh.setInstanceColor(i, _c);
       } else {
         mesh.setInstanceColor(i, p.color);
       }
     }
+    return any;
+  }
+
+  /// q = q · giro de [angle] en su Y local (sin reservar memoria).
+  static void _spinY(vm.Quaternion q, double angle) {
+    final s = math.sin(angle / 2), c = math.cos(angle / 2);
+    final x = q.x, y = q.y, z = q.z, w = q.w;
+    q.setValues(c * x - s * z, c * y + s * w, c * z + s * x, c * w - s * y);
+  }
+
+  /// Gira +Y hasta [to] (unitario) sin reservar memoria.
+  static void _setFromTwo(vm.Quaternion q, vm.Vector3 to) {
+    // q = (Y × to, 1 + Y·to), normalizado; con to ≈ −Y, media vuelta en X.
+    final w = 1 + to.y;
+    if (w < 1e-6) {
+      q.setValues(1, 0, 0, 0);
+      return;
+    }
+    q.setValues(to.z, 0, -to.x, w);
+    q.normalize();
   }
 }

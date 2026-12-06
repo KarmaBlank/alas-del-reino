@@ -815,3 +815,12 @@ más simple». Manda sobre lo de arriba donde lo contradiga.
 - **Inventario**: la clase es mutable (más simple para la UI y el
   guardado); las pruebas cubren sus reglas.
 - **Comer** bayas no hace nada todavía (solo el aviso), como dice §4.3.
+- **Presupuesto de FPS (2026-12-05, tras juntar las fases 2–5)**: tope
+  de la fase 3 ≤ 15 draws en la escena, ≤ 8 en sombra, 0 en el reflejo
+  y lógica ≤ 0,3 ms. Todo lo que se repite va instanciado: nodos chicos
+  (4 tandas), troncos y tocones (1), muescas (1), sueltos (1 por tipo de
+  objeto), fogatas (1), lechos (1), charcos de luz con la antorcha (1) y
+  partículas (2); una tanda sin instancias se esconde. Solo troncos,
+  tocones, fogatas y lechos hacen sombra (≤ 3). Nada entra al reflejo
+  (capa `RenderLayers.clouds`, la que el reflejo ya excluye). Apuntar se
+  recalcula a 20 Hz y las partículas no reservan memoria por cuadro.
