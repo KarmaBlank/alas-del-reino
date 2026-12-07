@@ -2,15 +2,18 @@ import '../score.dart';
 import 'phrase.dart';
 
 /// Noche (`audio.md` §8.8.3): más lenta, menos notas, más grave, con un
-/// colchón casi inaudible. La menor eólico, 54 bpm, silencios de 12 a
-/// 26 s. Pieza propia.
+/// colchón casi inaudible. La menor eólico, 54 bpm, silencios de 20 a
+/// 40 s. Pieza propia.
 Piece nightPiece() {
   const bpm = 54.0;
   return Piece(
     id: 'night',
     title: 'Noche',
-    gapMin: 12,
-    gapMax: 26,
+    // Silencios más largos (§10.7).
+    gapMin: 20,
+    gapMax: 40,
+    startMin: 4,
+    startMax: 9,
     seed: 23,
     phrases: [
       phrase('noche-1', bpm: bpm, steps: 20,

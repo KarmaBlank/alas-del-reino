@@ -3,14 +3,17 @@ import 'phrase.dart';
 
 /// Vuelo alto (`audio.md` §8.8.3): arpegios lentos que suben y quedan
 /// flotando sobre un colchón abierto. Mi mayor (sus2 / add9), 60 bpm,
-/// silencios de 5 a 12 s. Pieza propia.
+/// silencios de 8 a 18 s. Pieza propia.
 Piece flightPiece() {
   const bpm = 60.0;
   return Piece(
     id: 'flight',
     title: 'Vuelo alto',
-    gapMin: 5,
-    gapMax: 12,
+    // Silencios más largos (§10.7).
+    gapMin: 8,
+    gapMax: 18,
+    startMin: 4,
+    startMax: 9,
     seed: 37,
     phrases: [
       phrase('vuelo-1', bpm: bpm, steps: 16,

@@ -62,6 +62,12 @@ class WindWispsRenderer {
   /// Se pone sobre el viajero (el shader calcula cada punto en el mundo).
   final Node root;
 
+  /// Fuerza con la que se ven ahora (0..1).
+  double strength = 0;
+
+  /// Vida (s) de los hilos que empezaron a verse (`audio.md` §10.4).
+  List<double> takeBirths() => _wisps.takeBirths();
+
   /// [strength]: 0..1 (de noche y muy arriba se apagan).
   void update({
     required double time,
@@ -71,6 +77,7 @@ class WindWispsRenderer {
   }) {
     root.localTransform = vm.Matrix4.translation(player);
     root.visible = strength > 0.01;
+    this.strength = strength;
     _wisps.update(time, player, CloudField.wind);
     final active = _wisps.active(time);
     _material.parameters

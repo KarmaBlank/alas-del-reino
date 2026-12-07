@@ -336,6 +336,9 @@ class WorldGame {
   /// para apagar el viento, `audio.md` §9.1).
   double get cloudInside => _cloudInside;
 
+  /// Los hilos de viento (su soplo suena, `audio.md` §10.4).
+  WindWispsRenderer? get windWisps => _wisps;
+
   /// Invitado al entrar: la hora del anfitrión, de una vez.
   void setWorldTime(double value) => _time = value;
   vm.Vector3 get cameraPosition => _cameraPosition;

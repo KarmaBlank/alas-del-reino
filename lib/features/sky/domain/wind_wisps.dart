@@ -16,6 +16,7 @@ class WindWisps {
       _life.add(_newLife());
       _next.add(_born[i] + _life[i] + _rest());
       _origin.add(Vector3.zero());
+      _wasLive.add(false);
     }
   }
 
@@ -25,7 +26,17 @@ class WindWisps {
   final List<double> _life = [];
   final List<double> _next = [];
   final List<Vector3> _origin = [];
+  final List<bool> _wasLive = [];
+  final List<double> _births = [];
   bool _placed = false;
+
+  /// La vida (s) de cada hilo que empezó a verse desde la última vez, y
+  /// los olvida (el soplo de `audio.md` §10.4).
+  List<double> takeBirths() {
+    final out = List<double>.of(_births);
+    _births.clear();
+    return out;
+  }
 
   /// Cuánto dura un hilo y cuánto espera hasta el siguiente.
   double _newLife() => 2.6 + _rng.nextDouble() * 1.8;
@@ -55,6 +66,12 @@ class WindWisps {
       }
     }
     _placed = true;
+    for (var i = 0; i < count; i++) {
+      final age = (time - _born[i]) / _life[i];
+      final live = age >= 0 && age < 1;
+      if (live && !_wasLive[i] && _births.length < 16) _births.add(_life[i]);
+      _wasLive[i] = live;
+    }
   }
 
   /// Cada hilo: dónde nació (xyz) y su edad de 0 a 1 (w; fuera de 0..1

@@ -4,6 +4,7 @@ import 'dart:isolate';
 
 import '../domain/ambient_director.dart';
 import '../domain/music/synth.dart';
+import '../domain/sfx_rules.dart';
 import '../domain/music_director.dart';
 import 'wave_out.dart';
 
@@ -14,7 +15,8 @@ import 'wave_out.dart';
 /// - `{'volume': 0..1}`;
 /// - `{'ambient': [viento, ráfagas, hojas, nube]}`: niveles buscados del
 ///   ambiente (`audio.md` §9), cada uno 0..1;
-/// - `{'ambientVolume': 0..1}`;
+/// - `{'ambientVolume': 0..1}`: también el de los efectos (§10.8);
+/// - `{'sfx': [...]}`: un efecto (`SfxEvent.toList`);
 /// - `{'stop': true}`: cierra la salida y termina.
 ///
 /// Devuelve su puerto, o null si no hay salida (otra plataforma).
@@ -32,7 +34,8 @@ Future<SendPort?> spawnMusicEngine() async {
 }
 
 void _engineMain(SendPort reply) {
-  final out = WaveOut.open(rate: musicRate);
+  // 6 × 1 024 (≈ 0,14 s): que el paso caiga con el pie (§10.8).
+  final out = WaveOut.open(rate: musicRate, frames: 1024, buffers: 6);
   if (out == null) {
     reply.send(null);
     return;
@@ -47,7 +50,15 @@ void _engineMain(SendPort reply) {
     final v = m['volume'];
     if (v is num) mixer.volume = v.toDouble();
     final av = m['ambientVolume'];
-    if (av is num) mixer.ambient.volume = av.toDouble();
+    if (av is num) {
+      mixer.ambient.volume = av.toDouble();
+      mixer.sfx.volume = av.toDouble();
+    }
+    final fx = m['sfx'];
+    if (fx is List) {
+      final e = SfxEvent.fromList(fx);
+      if (e != null) mixer.sfx.play(e);
+    }
     final amb = m['ambient'];
     if (amb is List) mixer.ambient.target = AmbientLevels.fromList(amb);
     if (m.containsKey('play')) {
@@ -61,7 +72,7 @@ void _engineMain(SendPort reply) {
       rx.close();
     }
   });
-  // Llena cada búfer libre; con 8 de ~46 ms hay ~0,37 s de colchón.
+  // Llena cada búfer libre; con 6 de ~23 ms hay ~0,14 s de colchón.
   void pump() {
     for (var b = out.freeBuffer(); b != null; b = out.freeBuffer()) {
       mixer.render(b, out.frames);

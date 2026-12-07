@@ -4,14 +4,17 @@ import 'phrase.dart';
 
 /// Santuario (`audio.md` §8.8.3): misterioso y quieto. Acordes de 4.ª,
 /// notas con eco y un colchón grave sostenido. Do lidio y tonos enteros,
-/// 50 bpm, silencios de 4 a 10 s. Pieza propia.
+/// 50 bpm, silencios de 7 a 16 s. Pieza propia.
 Piece shrinePiece() {
   const bpm = 50.0;
   return Piece(
     id: 'shrine',
     title: 'Santuario',
-    gapMin: 4,
-    gapMax: 10,
+    // Silencios más largos (§10.7).
+    gapMin: 7,
+    gapMax: 16,
+    startMin: 4,
+    startMax: 9,
     seed: 53,
     phrases: [
       phrase('santuario-1', bpm: bpm, steps: 16, rightHand: Inst.pianoEcho,

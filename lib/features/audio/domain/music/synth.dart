@@ -7,6 +7,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'ambient_synth.dart';
+import 'sfx_synth.dart';
 import 'score.dart';
 
 /// Muestras por segundo de toda la música.
@@ -526,8 +527,9 @@ class Reverb {
   }
 }
 
-/// Valor eficaz que busca la normalización (−23 dBFS, §8.8.6).
-const musicTargetRms = 0.0708;
+/// Valor eficaz que busca la normalización (−27 dBFS: más sutil frente
+/// al ambiente, §10.7).
+const musicTargetRms = 0.0447;
 
 /// Ganancia que lleva [piece] a [musicTargetRms], midiendo sus primeras
 /// frases seguidas, **sin** los silencios de entre ellas, hasta juntar
@@ -674,6 +676,9 @@ class MusicMixer {
 
   /// El ambiente (`audio.md` §9): sin reverb y con su propio volumen.
   final AmbientSynth ambient = AmbientSynth();
+
+  /// Los efectos (`audio.md` §10): sin reverb, con el volumen de Ambiente.
+  final SfxSynth sfx = SfxSynth();
   Float64List _l = Float64List(0), _r = Float64List(0);
   Float64List _tl = Float64List(0), _tr = Float64List(0);
 
@@ -758,6 +763,7 @@ class MusicMixer {
       r[i] *= v;
     }
     ambient.render(l, r, frames);
+    sfx.render(l, r, frames);
     for (var i = 0; i < frames; i++) {
       out[2 * i] = (_limit(l[i]) * 32767).round();
       out[2 * i + 1] = (_limit(r[i]) * 32767).round();

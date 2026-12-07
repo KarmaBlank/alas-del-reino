@@ -3,14 +3,17 @@ import 'phrase.dart';
 
 /// Día (`audio.md` §8.8.3): abierto y tranquilo. Notas sueltas en el
 /// agudo sobre una nota grave que resuena. Re mayor (con Sol# lidio a
-/// veces), 66 bpm, silencios de 8 a 18 s. Pieza propia.
+/// veces), 66 bpm, silencios de 14 a 30 s. Pieza propia.
 Piece dayPiece() {
   const bpm = 66.0;
   return Piece(
     id: 'day',
     title: 'Día',
-    gapMin: 8,
-    gapMax: 18,
+    // Silencios más largos (§10.7).
+    gapMin: 14,
+    gapMax: 30,
+    startMin: 4,
+    startMax: 9,
     seed: 11,
     phrases: [
       phrase('día-1', bpm: bpm, steps: 18,

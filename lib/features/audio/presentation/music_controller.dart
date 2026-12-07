@@ -1,4 +1,5 @@
 import 'dart:isolate';
+import 'dart:math' as math;
 
 import 'package:vector_math/vector_math.dart' as vm;
 
@@ -9,10 +10,14 @@ import '../data/music_engine.dart';
 import '../data/music_settings_store.dart';
 import '../domain/ambient_director.dart';
 import '../domain/music_director.dart';
+import '../domain/sfx_rules.dart';
+import 'game_sounds.dart';
 
 /// La música del mundo (`audio.md` §8, §8.8): cada 0,5 s mira dónde
 /// estás y qué pasa, elige el tema (o el silencio de la pelea) y, si
-/// cambia, se lo dice al isolate que la sintetiza. En el hilo del juego cuesta casi nada.
+/// cambia, se lo dice al isolate que la sintetiza. Cada cuadro cuenta
+/// los pasos y los hilos de viento (§10). En el hilo del juego cuesta
+/// casi nada.
 class MusicController {
   MusicController(this.game, {required this.fighting}) {
     _live = this;
@@ -34,6 +39,11 @@ class MusicController {
   static double? _volume;
   static double? _ambientVolume;
   AmbientLevels? _lastAmbient;
+  final StepClock _steps = StepClock();
+  final math.Random _rng = math.Random(5);
+
+  /// Manda un efecto al isolate (`audio.md` §10); sin isolate, nada.
+  static void playSfx(SfxEvent e) => _live?._send({'sfx': e.toList()});
 
   /// Volumen de la música (0..1; por defecto 0,6), guardado en ajustes.
   static double get volume =>
@@ -61,6 +71,7 @@ class MusicController {
 
   /// Un cuadro del juego.
   void frame(double dt) {
+    _effects(dt);
     _acc += dt;
     if (_acc < 0.5) return;
     final step = _acc;
@@ -88,6 +99,60 @@ class MusicController {
       'out': change.fadeOut,
     };
     _send(_lastPlay!);
+  }
+
+  /// Pasos, roce de hierbas y soplo de los hilos (§10.2–§10.4).
+  void _effects(double dt) {
+    if (_port == null) return;
+    try {
+      final s = game.localState;
+      final body = s.active;
+      final speed = body.speed.abs();
+      final moving = body.isGrounded &&
+          !body.inWater &&
+          speed > SfxRules.minStepSpeed;
+      final cycles =
+          s.mounted ? SfxRules.birdCycles : SfxRules.travelerCycles(speed);
+      if (_steps.advance(dt, cycles, moving: moving) > 0) {
+        _footstep(body.position, mounted: s.mounted);
+      }
+      final wisps = game.windWisps;
+      if (wisps != null) {
+        for (final life in wisps.takeBirths()) {
+          if (wisps.strength < 0.05) continue;
+          final side = _rng.nextBool();
+          playSfx(SfxEvent(
+            SfxKind.whoosh,
+            gain: wisps.strength * (0.6 + 0.4 * _rng.nextDouble()),
+            pan: side ? 0.15 : 0.85,
+            length: life,
+          ));
+        }
+      }
+    } catch (_) {
+      // El mundo todavía no está.
+    }
+  }
+
+  void _footstep(vm.Vector3 pos, {required bool mounted}) {
+    final dir = pos.normalized();
+    final world = game.flightWorld;
+    final ground = world.surfaceRadius(dir);
+    final sample = world.sampler.sample(dir.x, dir.y, dir.z);
+    final c = sample.color;
+    final surface = SfxRules.surface(sample.biome,
+        r: c.r, g: c.g, b: c.b, underSea: ground < world.seaRadius);
+    // El viajero (1,8 ×) pisa grave; la montura, más grave y fuerte.
+    final pitch = mounted ? 0.65 : 0.85;
+    final pan = 0.5 + (_steps.foot == 0 ? -0.06 : 0.06);
+    playSfx(SfxEvent(SfxKind.step,
+        surface: surface, gain: mounted ? 1.2 : 0.9, pitch: pitch, pan: pan));
+    final tall = GameSounds.tallPlantsNear?.call(pos, SfxRules.brushRadius) ??
+        false;
+    final brush = SfxRules.brush(tallPlants: tall, surface: surface);
+    if (brush > 0) {
+      playSfx(SfxEvent(SfxKind.brush, gain: brush, pitch: pitch, pan: pan));
+    }
   }
 
   void dispose() {

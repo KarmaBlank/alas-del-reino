@@ -4,14 +4,17 @@ import 'phrase.dart';
 
 /// Bosque (`audio.md` §8.8.3): gotas, notas cortas y separadas; pregunta
 /// arriba y respuesta abajo. Mi menor pentatónica (con Do# dórico), 72
-/// bpm, silencios de 10 a 22 s. Pieza propia.
+/// bpm, silencios de 16 a 34 s. Pieza propia.
 Piece forestPiece() {
   const bpm = 72.0;
   return Piece(
     id: 'forest',
     title: 'Bosque',
-    gapMin: 10,
-    gapMax: 22,
+    // Silencios más largos (§10.7).
+    gapMin: 16,
+    gapMax: 34,
+    startMin: 4,
+    startMax: 9,
     seed: 41,
     phrases: [
       phrase('bosque-1', bpm: bpm, steps: 16, rightHand: Inst.pianoDrop,

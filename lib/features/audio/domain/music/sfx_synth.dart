@@ -1,0 +1,276 @@
+/// Los efectos sintetizados (`audio.md` §10): pasos según el suelo, roce
+/// de hierbas, soplo de los hilos de viento, recoger y el ¡pum! de los
+/// colosos. Ruido filtrado y senos, sin archivos. Dart puro: corre en el
+/// isolate de la música y se prueba con `flutter test`.
+library;
+
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+import '../sfx_rules.dart';
+import 'synth.dart';
+
+const _twoPi = 2 * math.pi;
+
+/// Ruido blanco determinista (xorshift de 32 bits), en −1..1.
+class _White {
+  _White(int seed) : _s = (seed & 0xffffffff) | 1;
+  int _s;
+
+  double next() {
+    var x = _s;
+    x ^= (x << 13) & 0xffffffff;
+    x ^= x >> 17;
+    x ^= (x << 5) & 0xffffffff;
+    _s = x == 0 ? 1 : x;
+    return _s / 0x7fffffff - 1;
+  }
+
+  /// 0..1.
+  double unit() => (next() + 1) / 2;
+}
+
+/// Pasabanda de estado variable (Chamberlin).
+class _Band {
+  _Band(double hz, {this.q = 1.2}) {
+    tune(hz);
+  }
+  double _low = 0, _band = 0, _f = 0.1;
+  final double q;
+
+  void tune(double hz) =>
+      _f = 2 * math.sin(math.pi * math.min(hz, musicRate / 6) / musicRate);
+
+  double run(double x) {
+    _low += _f * _band;
+    final high = x - _low - q * _band;
+    _band += _f * high;
+    return _band;
+  }
+}
+
+/// Pasabajos de un polo.
+class _Low {
+  _Low(double hz) {
+    tune(hz);
+  }
+  double _y = 0, _k = 1;
+
+  void tune(double hz) => _k = 1 - math.exp(-_twoPi * hz / musicRate);
+
+  double run(double x) => _y += (x - _y) * _k;
+}
+
+/// Un efecto sonando.
+class _Voice {
+  _Voice(this.e, int seed)
+      : _n = _White(seed),
+        _delay = (e.delay * musicRate).round() {
+    final p = e.pan.clamp(0.0, 1.0) * math.pi / 2;
+    _gl = math.cos(p);
+    _gr = math.sin(p);
+    // Variación de cada paso: ±15 % de tono y fuerza (§10.2).
+    final vary = e.kind == SfxKind.step || e.kind == SfxKind.brush;
+    _pitch = e.pitch * (vary ? 0.85 + 0.3 * _n.unit() : 1);
+    _gain = e.gain * (vary ? 0.85 + 0.3 * _n.unit() : 1);
+    _length = switch (e.kind) {
+      SfxKind.step => switch (e.surface) {
+          Surface.rock => 0.15,
+          Surface.water => 0.5,
+          _ => 0.35,
+        },
+      SfxKind.brush => 0.3,
+      SfxKind.whoosh => math.max(0.5, e.length),
+      SfxKind.pickup => 0.8,
+      SfxKind.colossus => 2.2,
+    };
+    final p1 = _pitch;
+    _b1 = switch (e.kind) {
+      SfxKind.step => switch (e.surface) {
+          Surface.grass => _Band(3000 * p1, q: 1.0),
+          Surface.rock => _Band(1800 * p1, q: 0.8),
+          Surface.water => _Band(600 * p1, q: 0.9),
+          Surface.snow => _Band(2600 * p1, q: 1.1),
+          _ => _Band(400 * p1),
+        },
+      SfxKind.brush => _Band(4200 * p1, q: 1.4),
+      SfxKind.whoosh => _Band(400, q: 1.0),
+      _ => _Band(300),
+    };
+    _lp = switch (e.kind) {
+      SfxKind.step => _Low(switch (e.surface) {
+          Surface.sand => 900 * p1,
+          Surface.snow => 450 * p1,
+          _ => 500 * p1,
+        }),
+      SfxKind.colossus => _Low(120 + 500 * e.bright),
+      _ => _Low(8000),
+    };
+    if (e.kind == SfxKind.step && e.surface == Surface.water) {
+      _bubble = 550 + 500 * _n.unit();
+    }
+  }
+
+  final SfxEvent e;
+  final _White _n;
+  int _delay;
+  int _age = 0;
+  bool done = false;
+  late final double _gl, _gr, _pitch, _gain, _length;
+  late final _Band _b1;
+  late final _Low _lp;
+  double _ph = 0, _ph2 = 0, _bubble = 0, _gate = 1;
+
+  /// Nivel de cada tipo frente al ambiente (~−30 dBFS) y a la música
+  /// (−27): los pasos y el roce, sutiles (pico ≈ −22 dBFS al 100 %).
+  double get _level => switch (e.kind) {
+        SfxKind.step => 0.2,
+        SfxKind.brush => 0.2,
+        SfxKind.whoosh => 0.5,
+        SfxKind.pickup => 1,
+        SfxKind.colossus => 0.7,
+      };
+
+  void render(Float64List l, Float64List r, int frames, double volume) {
+    var i = 0;
+    if (_delay > 0) {
+      final skip = math.min(_delay, frames);
+      _delay -= skip;
+      i = skip;
+    }
+    final total = (_length * musicRate).round();
+    for (; i < frames; i++) {
+      if (_age >= total) {
+        done = true;
+        return;
+      }
+      final t = _age / musicRate;
+      // Ajustes lentos cada 32 muestras (barrido del soplo).
+      if (_age & 31 == 0) _tune(t);
+      _age++;
+      final s = _sample(t) * _gain * volume * _level;
+      if (e.kind == SfxKind.whoosh) {
+        // El soplo cruza el estéreo de un lado al otro (§10.4).
+        final k = t / _length;
+        final p = (e.pan + (1 - 2 * e.pan) * k).clamp(0.0, 1.0) * math.pi / 2;
+        l[i] += s * math.cos(p);
+        r[i] += s * math.sin(p);
+      } else {
+        l[i] += s * _gl;
+        r[i] += s * _gr;
+      }
+    }
+  }
+
+  void _tune(double t) {
+    switch (e.kind) {
+      case SfxKind.whoosh:
+        _b1.tune(350 + 900 * math.sin(math.pi * (t / _length).clamp(0.0, 1.0)));
+      case SfxKind.step when e.surface == Surface.water:
+        _b1.tune((600 + 1600 * math.min(1.0, t / 0.15)) * _pitch);
+      case SfxKind.step when e.surface == Surface.snow:
+        // Crujido granulado: el ruido se abre y se cierra a saltos.
+        _gate = _n.unit() < 0.55 ? 1 : 0.15;
+      default:
+    }
+  }
+
+  double _sin(double hz) {
+    _ph += hz / musicRate;
+    if (_ph > 1) _ph -= 1;
+    return math.sin(_twoPi * _ph);
+  }
+
+  double _sample(double t) {
+    final w = _n.next();
+    switch (e.kind) {
+      case SfxKind.step:
+        // Golpe del pie: seno grave que cae.
+        final thump = _sin(80 * _pitch * (1 + 0.6 * math.exp(-t * 60))) *
+            math.exp(-t / 0.035);
+        switch (e.surface) {
+          case Surface.dirt:
+            return thump * 0.55 + _lp.run(w) * math.exp(-t / 0.05) * 0.9;
+          case Surface.grass:
+            return thump * 0.35 +
+                _b1.run(w) * math.exp(-t / 0.06) * 0.35 +
+                _lp.run(w) * math.exp(-t / 0.04) * 0.4;
+          case Surface.rock:
+            return thump * 0.3 + _b1.run(w) * math.exp(-t / 0.012) * 0.9;
+          case Surface.sand:
+            final env = t < 0.02 ? t / 0.02 : math.exp(-(t - 0.02) / 0.07);
+            return _lp.run(w) * env * 1.1 + thump * 0.15;
+          case Surface.water:
+            final env = (t < 0.01 ? t / 0.01 : 1) * math.exp(-t / 0.12);
+            final bubble = math.sin(_twoPi * _bubble * (1 + 2 * t) * t) *
+                math.exp(-math.pow((t - 0.1) / 0.025, 2)) *
+                0.25;
+            return _b1.run(w) * env * 0.8 + bubble + thump * 0.15;
+          case Surface.snow:
+            final env = (t < 0.015 ? t / 0.015 : 1) * math.exp(-t / 0.1);
+            return _b1.run(w) * _gate * env * 0.6 +
+                _lp.run(w) * env * 0.5 +
+                thump * 0.2;
+        }
+      case SfxKind.brush:
+        final env = math.sin(math.pi * math.min(1.0, t / 0.28));
+        return _b1.run(w) * env * env * 0.5;
+      case SfxKind.whoosh:
+        final k = math.sin(math.pi * (t / _length).clamp(0.0, 1.0));
+        return _b1.run(w) * k * k * 0.12;
+      case SfxKind.pickup:
+        // Dos notas de campanita, la 2.ª una 5.ª arriba a los 70 ms.
+        double note(double ph, double t0) {
+          if (t0 < 0) return 0;
+          final env = (t0 < 0.003 ? t0 / 0.003 : 1) * math.exp(-t0 / 0.18);
+          return (math.sin(_twoPi * ph) + 0.2 * math.sin(2 * _twoPi * ph)) * env;
+        }
+        _ph += 1318.5 / musicRate;
+        if (t >= 0.07) _ph2 += 1975.5 / musicRate;
+        return (note(_ph, t) + 0.8 * note(_ph2, t - 0.07)) * 0.08;
+      case SfxKind.colossus:
+        // Seno que cae de 55 a 32 Hz (más grave si es más grande) y
+        // retumbo de ruido grave; de lejos, apagado.
+        final f = (32 + 23 * math.exp(-t * 3)) * _pitch;
+        final body = _sin(f) * math.exp(-t / 0.35);
+        final env = (t < 0.05 ? t / 0.05 : 1) * math.exp(-t / 0.6);
+        final rumble = _lp.run(w) * env * 2.2;
+        final knock = _b1.run(w) * math.exp(-t / 0.04) * 0.6 * e.bright;
+        return (body * 0.8 + rumble + knock) * 0.5;
+    }
+  }
+}
+
+/// Los efectos que suenan, con su volumen (el de Ambiente, §10.8).
+class SfxSynth {
+  /// Tope de efectos a la vez (se roba el más viejo).
+  static const maxVoices = 24;
+
+  final List<_Voice> _voices = [];
+  int _seed = 1;
+
+  /// Volumen (0..1).
+  double volume = 0.6;
+
+  int get voices => _voices.length;
+
+  void play(SfxEvent e) {
+    if (e.gain <= 0) return;
+    if (_voices.length >= maxVoices) _voices.removeAt(0);
+    _voices.add(_Voice(e, (_seed++ * 2654435761) & 0x7fffffff));
+  }
+
+  /// Suma [frames] muestras en [l] y [r].
+  void render(Float64List l, Float64List r, int frames) {
+    if (_voices.isEmpty) return;
+    final v = volume.clamp(0.0, 1.0);
+    if (v <= 0) {
+      _voices.clear();
+      return;
+    }
+    for (final voice in _voices) {
+      voice.render(l, r, frames, v);
+    }
+    _voices.removeWhere((x) => x.done);
+  }
+}

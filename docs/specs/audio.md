@@ -309,3 +309,103 @@ hojas solo de día en bosque y cerca del suelo, aquieta la noche y apaga
 dentro de la nube; la síntesis suena sin NaN ni pasarse y queda bajo la
 música; los cambios de nivel van en rampa (ningún salto entre muestras
 mayor que un tope); el volumen en 0 calla el ambiente.
+
+## 10. Efectos y música más sutil (2026-12-07)
+
+Estado: **Aprobado** (pedido del dueño del 2026-12-07; lo que dijo
+cuenta como aprobado). Todo sintetizado en el mismo isolate (§8.1,
+§9): nada descargado. Código: `domain/sfx_rules.dart` (qué y cuánto),
+`domain/music/sfx_synth.dart` (síntesis), `presentation/game_sounds.dart`
+(la puerta para el resto del juego) y `MusicController` (pasos, roce e
+hilos). Pruebas: `test/features/audio/sfx_test.dart`.
+
+### 10.1 Pedido del dueño
+
+1. **Pasos según el suelo**: tierra, pasto, roca, arena, agua poco honda
+   y nieve; con la zancada real del viajero y de la montura. El viajero
+   es 1,8 veces más grande y la vista por defecto es en 1.ª persona.
+2. **Roce de hierbas** al cruzar pasto alto o arbustos.
+3. **Soplo** cuando pasan los hilos de viento (`clouds.md` §9).
+4. **Música más ambiental y sutil** («ahí, por ahí, sutil la
+   musiquita»): más baja respecto al ambiente y frases más espaciadas.
+5. **Recoger**: un sonido suave al recoger algo.
+6. **Colosos**: un ¡pum! grave por pisada, más suave cuanto más lejos.
+
+### 10.2 Pasos
+
+- **Cuándo**: con la misma fase de pasos que anima al viajero
+  (`traveler_model.dart`: la zancada avanza `0,6 + 0,5·rapidez` ciclos por
+  segundo; dos pasos por ciclo), y con la del ave en el suelo (8 rad/s,
+  dos pasos por ciclo). Se cuentan aunque el modelo no se dibuje (1.ª
+  persona). Solo pisando el suelo y moviéndose (> 0,2 u/s).
+- **Suelo**, en este orden: pies bajo el nivel del mar → **agua**;
+  color del suelo casi blanco de nieve → **nieve**; playa → **arena**;
+  roca, acantilados, colinas y cordillera → **roca**; pradera, pradera
+  seca y tundra → **pasto**; lo demás (bosques, pantano, meseta) →
+  **tierra** (hojarasca y barro).
+- **Cómo suena** (cada paso varía ±15 % de tono y fuerza):
+  tierra, golpe sordo con un poco de ruido grave; pasto, golpe suave y
+  crujido agudo corto; roca, clic seco; arena, roce grave sin golpe;
+  agua, chapoteo con burbujas; nieve, crujido granulado.
+- El viajero (1,8 ×) pisa más grave que antes; la montura, más grave y
+  fuerte según su tamaño. Izquierda y derecha alternan un poco en el
+  estéreo. En 1.ª persona igual se oyen (son los pies propios).
+
+### 10.3 Roce de hierbas
+
+En pasto alto (nodos de hierba alta o arbustos a menos de 0,8 u) o en
+pradera, cada paso suma un roce de hojas (ruido agudo de 0,25 s); más
+fuerte con nodos cerca que con solo el bioma. A caballo de la montura,
+lo mismo con sus pasos.
+
+### 10.4 Soplo de los hilos de viento
+
+Cuando nace un hilo que se ve (fuerza > 0,05), suena un soplo que dura
+lo que el hilo vive (2,6–4,4 s): ruido por un pasabanda que sube y baja,
+y que cruza el estéreo de un lado al otro. Bajo: pico ≈ −33 dBFS.
+
+### 10.5 Recoger
+
+Dos notas de campanita suave (seno con un poco de 2.º armónico), la
+segunda una 5.ª arriba a los 70 ms, que se apagan en ~0,5 s. Suena una
+vez por recogida (lo que entra al inventario), no por objeto.
+
+### 10.6 Colosos
+
+- API: `GameSounds.colossusStep(distance: d, size: s)` (u, y tamaño
+  relativo: 1 el coloso normal). La llama la sesión de colosos por cada
+  pisada; el temblor de cámara es aparte (fase 4).
+- Sonido: seno grave que cae de 55 a 32 Hz y se apaga en ~1 s, más un
+  retumbo de ruido grave de 1,5 s. Los grandes, más graves.
+- Por distancia: fuerza `s / (1 + (d / (40·s))²)`, se calla más allá de
+  `600·s` u; de lejos, más apagado (menos agudos); y llega con el
+  retraso del sonido (d / 340 s).
+
+### 10.7 Música más sutil
+
+- La normalización baja de −23 a **−27 dBFS** (≈ 4 dB menos frente al
+  ambiente y los efectos).
+- Silencios entre frases ~×1,6: día 14–30 s, noche 20–40, vuelo alto
+  8–18, bosque 16–34, santuario 7–16; silencio inicial 4–9 s.
+
+### 10.8 Mezcla y latencia
+
+- Los efectos van con el volumen de **Ambiente** (§9.2), sin reverb de
+  sala y antes del limitador. Tope 24 efectos a la vez (se roba el más
+  viejo).
+- Para que el paso caiga con el pie, la salida pasa de 8 búferes de
+  2 048 muestras (0,37 s) a **6 de 1 024 (≈ 0,14 s)**. Si se entrecorta en
+  alguna PC, volver a 8 × 1 024.
+- Niveles medidos (pico, volumen al 100 %): pasos −22 a −26 dBFS
+  (tierra y roca los más fuertes, nieve el más suave), roce −26, soplo
+  −33, recoger −21, coloso −10 a 15 u, −27 a 100 u y −51 a 350 u.
+  Debajo de la música (−27 dBFS eficaz) y cerca del viento (§9.2).
+- Los pasos, el roce y los hilos se miran **cada cuadro** (barato: unas
+  sumas); el resto del ambiente y la música, cada 0,5 s como antes.
+
+### 10.9 Pruebas
+
+Suelo según bioma, agua y nieve; la zancada da dos pasos por ciclo y
+ninguno quieto ni en el aire; cada efecto suena sin NaN ni pasarse; el
+pum del coloso baja con la distancia, se calla lejos y llega con
+retraso; la música queda más baja y con silencios más largos.
