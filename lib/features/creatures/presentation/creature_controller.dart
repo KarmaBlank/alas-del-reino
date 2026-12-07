@@ -14,6 +14,8 @@ import '../data/creature_world_adapter.dart';
 import '../domain/body/creature_body.dart';
 import '../domain/codex.dart';
 import '../domain/companion.dart';
+import '../domain/companion_sheet.dart';
+import '../domain/creature_upgrades.dart';
 import '../domain/companion_wheel.dart';
 import '../domain/creature_brain.dart';
 import '../domain/creature_family.dart';
@@ -198,8 +200,66 @@ class CreatureController {
 
   // ── Teclas ──────────────────────────────────────────────────────────
 
-  /// J: abre o cierra el Códice.
-  void toggleCodex() => codexOpen.value = !codexOpen.value;
+  /// J: abre o cierra el libro (`menu_criaturas.md` §1). La primera vez
+  /// abre en «Tus criaturas» si ya tienes alguna; después, en la última
+  /// página que miraste.
+  void toggleCodex() {
+    if (!codexOpen.value && !_pageChosen) {
+      codexPage.value = party.party.isEmpty ? 1 : 0;
+    }
+    codexOpen.value = !codexOpen.value;
+  }
+
+  /// Página del libro: 0 Tus criaturas, 1 Códice.
+  final ValueNotifier<int> codexPage = ValueNotifier(0);
+  bool _pageChosen = false;
+
+  /// La criatura elegida en «Tus criaturas».
+  final ValueNotifier<int> menuIndex = ValueNotifier(0);
+
+  /// Q / E con el libro abierto: página anterior o siguiente.
+  void turnPage(int delta) {
+    _pageChosen = true;
+    codexPage.value = (codexPage.value + delta).clamp(0, 1);
+  }
+
+  /// ← / → con el libro abierto: criatura anterior o siguiente.
+  void pickCreature(int delta) {
+    final n = party.party.length;
+    if (n == 0 || codexPage.value != 0) return;
+    menuIndex.value = (menuIndex.value + delta) % n;
+  }
+
+  /// La mejora elegida (↑ / ↓) en la ficha (`menu_criaturas.md` §4).
+  final ValueNotifier<int> menuRow = ValueNotifier(0);
+
+  /// Sube cuando cambia una ficha (una mejora subida): el libro se rearma.
+  final ValueNotifier<int> menuTick = ValueNotifier(0);
+
+  /// ↑ / ↓ con el libro abierto: mejora anterior o siguiente.
+  void pickUpgrade(int delta) {
+    if (codexPage.value != 0) return;
+    final n = CreatureStat.values.length;
+    menuRow.value = (menuRow.value + delta) % n;
+  }
+
+  /// Enter con el libro abierto: sube un rango la mejora elegida de la
+  /// criatura elegida (`criaturas.md` §17.6). Devuelve si se pudo.
+  bool raiseSelected() {
+    if (codexPage.value != 0 || party.party.isEmpty) return false;
+    final c = party.party[menuIndex.value.clamp(0, party.party.length - 1)];
+    final ok = c.raise(CreatureStat.values[menuRow.value]);
+    if (ok) {
+      menuTick.value++;
+      _saveNow();
+    }
+    return ok;
+  }
+
+  /// Las fichas del grupo para el menú (`criaturas.md` §17.9).
+  List<CompanionSheet> sheets() => [
+    for (final c in party.party) CompanionSheet.of(c),
+  ];
 
   /// H (mantener): extiende la mano para vincularse (§6.3).
   void setBondHeld(bool held) {

@@ -451,6 +451,34 @@ class _WorldPageState extends State<WorldPage> {
       }
       return KeyEventResult.handled;
     }
+    // Libro de la J abierto (`menu_criaturas.md` §1): Q y E pasan
+    // página, ← y → eligen criatura, ↑ y ↓ la mejora, Enter la sube y
+    // Esc cierra.
+    if (_creatures.codexOpen.value) {
+      if (key == LogicalKeyboardKey.escape) {
+        _creatures.toggleCodex();
+        return KeyEventResult.handled;
+      }
+      if (key == LogicalKeyboardKey.keyQ || key == LogicalKeyboardKey.keyE) {
+        _creatures.turnPage(key == LogicalKeyboardKey.keyQ ? -1 : 1);
+        return KeyEventResult.handled;
+      }
+      if (key == LogicalKeyboardKey.arrowLeft ||
+          key == LogicalKeyboardKey.arrowRight) {
+        _creatures.pickCreature(key == LogicalKeyboardKey.arrowLeft ? -1 : 1);
+        return KeyEventResult.handled;
+      }
+      if (key == LogicalKeyboardKey.arrowUp ||
+          key == LogicalKeyboardKey.arrowDown) {
+        _creatures.pickUpgrade(key == LogicalKeyboardKey.arrowUp ? -1 : 1);
+        return KeyEventResult.handled;
+      }
+      if (key == LogicalKeyboardKey.enter ||
+          key == LogicalKeyboardKey.numpadEnter) {
+        _creatures.raiseSelected();
+        return KeyEventResult.handled;
+      }
+    }
     // Panel de un aldeano: 1–6 eligen, Esc cierra; Esc también dice que
     // no a un entrenador (`aldeas_y_liga.md` §11).
     if (_villages.panelOpen) {
@@ -1029,7 +1057,12 @@ class _WorldPageState extends State<WorldPage> {
               ),
             ),
             Positioned.fill(
-              child: IgnorePointer(child: CodexView(controller: _creatures)),
+              child: IgnorePointer(
+                child: CodexView(
+                  controller: _creatures,
+                  trinket: () => _combat.equipment.trinket,
+                ),
+              ),
             ),
             // Primeros pasos (`guia.md`): arriba a la derecha, debajo de
             // los FPS; fuera de la pantalla de inicio y de construir. Con

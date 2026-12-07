@@ -5,6 +5,7 @@ import '../../../core/ui/ui_tokens.dart';
 import '../domain/codex.dart';
 import '../domain/creature_family.dart';
 import 'creature_controller.dart';
+import 'creature_menu_view.dart';
 
 /// Aviso de criaturas (abajo al centro): Códice, doma y compañeras.
 class CreatureHudView extends StatelessWidget {
@@ -41,28 +42,39 @@ class CreatureHudView extends StatelessWidget {
   );
 }
 
-/// El Códice (`criaturas.md` §8.2), tecla J: un libro con las entradas
-/// por familia. Solo se arma al abrirlo (no cuesta nada cerrado, §21.5
-/// del paraguas). El dibujo de cada criatura llega en una versión
-/// siguiente; por ahora, nombre, nivel y datos que ya conoces.
+/// El libro de la J (`criaturas.md` §8.2, `menu_criaturas.md`): dos
+/// páginas, «Tus criaturas» y el Códice, con las entradas por familia.
+/// Solo se arma al abrirlo (no cuesta nada cerrado, §21.5 del paraguas).
+/// El dibujo de cada criatura llega en una versión siguiente.
 class CodexView extends StatelessWidget {
-  const CodexView({super.key, required this.controller});
+  const CodexView({super.key, required this.controller, this.trinket});
   final CreatureController controller;
 
+  /// El complemento que lleva el jugador (`combate.md` §6.2).
+  final String? Function()? trinket;
+
   @override
-  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
-    valueListenable: controller.codexOpen,
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([
+      controller.codexOpen,
+      controller.codexPage,
+      controller.menuIndex,
+      controller.menuRow,
+      controller.menuTick,
+    ]),
     // Panel modal del sistema (`ui.md` R10): entra y sale con fundido.
     // Cerrado no se arma (no cuesta nada, §21.5 del paraguas).
-    builder: (context, open, _) => AnimatedSwitcher(
+    builder: (context, _) => AnimatedSwitcher(
       duration: UiMotion.quick,
-      child: open ? UiEnter(child: _book(context)) : const SizedBox.shrink(),
+      child: controller.codexOpen.value
+          ? UiEnter(child: _book(context))
+          : const SizedBox.shrink(),
     ),
   );
 
   Widget _book(BuildContext context) {
     final k = UiScale.of(context);
-    final codex = controller.codex;
+    final page = controller.codexPage.value;
     return UiPanel(
       open: true,
       title: 'Códice',
@@ -73,41 +85,87 @@ class CodexView extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
-            '${codex.bondedSpecies} vinculadas · '
-            '${codex.countAtLeast(CodexLevel.seen)} vistas de ${Codex.total}',
-            style: UiText.detail(k),
+          // Pestañas (`menu_criaturas.md` §1): Q y E pasan página.
+          Row(
+            children: [
+              const UiKey('Q'),
+              SizedBox(width: UiSpace.sm * k),
+              UiChip(label: 'Tus criaturas', selected: page == 0),
+              SizedBox(width: UiSpace.sm * k),
+              UiChip(label: 'Códice', selected: page == 1),
+              SizedBox(width: UiSpace.sm * k),
+              const UiKey('E'),
+            ],
           ),
           SizedBox(height: UiSpace.md * k),
           Flexible(
-            child: ListView(
-              shrinkWrap: true,
-              children: [
-                for (final f in CreatureFamilyId.values) ...[
-                  _familyTitle(f, codex, k),
-                  Wrap(
-                    spacing: UiSpace.sm * k,
-                    runSpacing: UiSpace.sm * k,
-                    children: [
-                      for (final s in codexSpecies.where(
-                        (s) => s.family == f,
-                      ))
-                        _cell(s, codex, k),
-                    ],
-                  ),
-                  SizedBox(height: UiSpace.lg * k),
-                ],
-              ],
+            child: AnimatedSwitcher(
+              duration: UiMotion.change,
+              child: page == 0
+                  ? CreatureMenuPage(
+                      key: const ValueKey('criaturas'),
+                      sheets: controller.sheets(),
+                      selected: controller.menuIndex.value,
+                      out: controller.party.outIndex,
+                      row: controller.menuRow.value,
+                      stable: controller.party.stable.length,
+                      trinket: trinket?.call(),
+                    )
+                  : KeyedSubtree(
+                      key: const ValueKey('codice'),
+                      child: _codexPage(k),
+                    ),
             ),
           ),
           SizedBox(height: UiSpace.sm * k),
-          const UiKeyLegend([
+          UiKeyLegend([
+            ('Q E', 'página'),
+            if (page == 0) ...[
+              ('← →', 'criatura'),
+              ('↑ ↓', 'mejora'),
+              ('Enter', 'subir'),
+            ],
             ('J', 'cerrar'),
             ('V', 'sacar o guardar la compañera'),
             ('X', 'llamarla'),
           ]),
         ],
       ),
+    );
+  }
+
+  Widget _codexPage(double k) {
+    final codex = controller.codex;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          '${codex.bondedSpecies} vinculadas · '
+          '${codex.countAtLeast(CodexLevel.seen)} vistas de ${Codex.total}',
+          style: UiText.detail(k),
+        ),
+        SizedBox(height: UiSpace.md * k),
+        Flexible(
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              for (final f in CreatureFamilyId.values) ...[
+                _familyTitle(f, codex, k),
+                Wrap(
+                  spacing: UiSpace.sm * k,
+                  runSpacing: UiSpace.sm * k,
+                  children: [
+                    for (final s in codexSpecies.where((s) => s.family == f))
+                      _cell(s, codex, k),
+                  ],
+                ),
+                SizedBox(height: UiSpace.lg * k),
+              ],
+            ],
+          ),
+        ),
+      ],
     );
   }
 
@@ -163,37 +221,42 @@ class CodexView extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Row(children: [
-            // Mancha de su color (silueta tenue si no la viste).
-            Container(
-              width: 14 * k,
-              height: 14 * k,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: unknown
-                    ? UiColors.inkFaint
-                    : Color(0xff000000 | s.palette.base),
-                border: Border.all(color: UiColors.ink, width: 1 * k),
+          Row(
+            children: [
+              // Mancha de su color (silueta tenue si no la viste).
+              Container(
+                width: 14 * k,
+                height: 14 * k,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: unknown
+                      ? UiColors.inkFaint
+                      : Color(0xff000000 | s.palette.base),
+                  border: Border.all(color: UiColors.ink, width: 1 * k),
+                ),
               ),
-            ),
-            SizedBox(width: UiSpace.xs * k),
-            Text('#${s.number.toString().padLeft(3, '0')}',
-                style: UiText.detail(k)),
-            SizedBox(width: UiSpace.xs * k),
-            Expanded(
-              child: Text(
-                Codex.displayName(s, level),
-                overflow: TextOverflow.ellipsis,
-                style: UiText.body(k,
-                        color: unknown ? UiColors.missing : UiColors.ink)
-                    .copyWith(
-                        fontWeight:
-                            bonded ? FontWeight.w700 : FontWeight.w500),
+              SizedBox(width: UiSpace.xs * k),
+              Text(
+                '#${s.number.toString().padLeft(3, '0')}',
+                style: UiText.detail(k),
               ),
-            ),
-          ]),
-          for (final d in details)
-            Text(d, style: UiText.detail(k)),
+              SizedBox(width: UiSpace.xs * k),
+              Expanded(
+                child: Text(
+                  Codex.displayName(s, level),
+                  overflow: TextOverflow.ellipsis,
+                  style:
+                      UiText.body(
+                        k,
+                        color: unknown ? UiColors.missing : UiColors.ink,
+                      ).copyWith(
+                        fontWeight: bonded ? FontWeight.w700 : FontWeight.w500,
+                      ),
+                ),
+              ),
+            ],
+          ),
+          for (final d in details) Text(d, style: UiText.detail(k)),
           if (bonded)
             Text('Vinculada', style: UiText.detail(k, color: UiColors.moss)),
         ],
