@@ -1,7 +1,8 @@
 # Circuito tutorial de combate
 
-Estado: **Borrador** (pedido del dueño por el orquestador de la fase 6,
-2026-12-07; lo aprueba el orquestador en su nombre). Depende de
+Estado: **Aprobado** (2026-12-07; pedido del dueño por el orquestador
+de la fase 6, que lo aprueba en su nombre: «cuando se aparece… que
+elija de primera y ya está… facilito»). Depende de
 `combate.md` (§4, §17, §18) y de `guia.md` §2.
 
 ## 1. Qué resuelve
@@ -28,11 +29,13 @@ despacio, y te deja **elegir tu primer estilo**.
   - Sirve el primero en tierra firme (no agua) con pendiente < 15° en
     un radio de 6 u.
   - Si ninguno sirve, se usa el punto de inicio (siempre hay suelo ahí).
-- **Despejado**: la escenografía no pone árboles, arbustos ni piedras a
-  menos de 6 u de su centro. Se usa una exclusión por círculo, como la
-  de las bases (`construccion.md`). Si la escenografía no tiene ese
-  gancho, se agrega en `scenery/` con su test.
-- **En `--prueba`**: el claro aparece a 4 u al costado de la fogata del
+- **Despejado**: el claro no tiene árboles, arbustos ni piedras a
+  menos de 6 u de su centro. En vez de una exclusión nueva en la
+  escenografía, se **elige un lugar que ya está vacío**: de los
+  candidatos que sirven, el primero sin nada de la escenografía
+  (`sceneryObjects`) a 6 u; si ninguno está vacío, el que tenga menos.
+  Así la escenografía no cambia y el claro sigue saliendo de la semilla.
+- **En `--prueba`**: el claro aparece a 6 u al costado de la fogata del
   kit (`guia.md` §6), en vez de buscarlo.
 - **Qué hay**, mirando desde el centro hacia el inicio:
 
@@ -139,9 +142,10 @@ la mesa (§17.2)» durante 6 s y se esconde.
 - `lib/features/guide/domain/combat_course.dart`: los subpasos, el
   avance y las reglas de elegir y cambiar el arma. Dart puro, con tests.
 - `lib/features/guide/domain/practice_clearing.dart`: dónde va el claro
-  según la semilla y el terreno (por `FlightWorld`). Dart puro.
-- `lib/features/combat/domain/training_dummy.dart`: el brazo con ritmo
-  (reusa el compás de §18.10).
+  según la semilla y el terreno (el suelo, el agua y la escenografía
+  entran como funciones). Dart puro.
+- `lib/features/combat/domain/arm_dummy.dart`: el brazo con ritmo
+  (el mismo compás de §18.10).
 - `lib/features/guide/presentation/`: el armero (la tira de 4), las
   piezas en la escena y la tarjeta.
 
@@ -150,7 +154,7 @@ la mesa (§17.2)» durante 6 s y se esconde.
 - **El claro**:
   - la misma semilla da el mismo lugar;
   - siempre en tierra, entre 12 y 24 u, o en el inicio;
-  - nada de escenografía a menos de 6 u.
+  - prefiere el candidato sin escenografía a 6 u.
 - **Los subpasos**:
   - avanzan con los hechos de su estilo y no con los de otro;
   - un recorrido simulado de cada estilo termina en ≤ 3 min;
@@ -164,14 +168,9 @@ la mesa (§17.2)» durante 6 s y se esconde.
   - no baja la vida;
   - bloquear, el parry, la Barrera y esquivar dan su resultado.
 
-## 10. Preguntas para aprobar
+## 10. Decisiones (al aprobar, 2026-12-07)
 
-1. **¿Se empieza sin arma?** La partida nueva hoy no trae arma (solo
-   `--prueba` trae el kit). El circuito sería la forma de tener la
-   primera. Si el dueño prefiere empezar con la espada de madera, el
-   armero da el **segundo** estilo en vez del primero.
-2. **¿El circuito va antes del santuario?** Propongo que sea el paso 2
-   (lo primero después de caminar), porque la montura de cerca del
-   inicio se doma rendida tras una pelea.
-3. **¿El muñeco de brazo de verdad no hace daño?** Propongo que solo
-   gaste estamina, para que se pueda practicar sin miedo.
+1. **Se empieza sin arma**: el armero da la primera.
+2. **El circuito es el paso 2 de la guía**: justo después de caminar y
+   antes del santuario.
+3. **El muñeco de brazo no quita vida**: solo estamina.
