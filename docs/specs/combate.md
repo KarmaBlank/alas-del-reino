@@ -1128,8 +1128,9 @@ el hombro.**
   persona, la cámara se acerca un 45 % y se corre 0,4 u a la derecha
   (`FollowCamera.shoulderAim`). El punto al que mira se corre igual, así
   la mira queda al centro. En 1.ª persona no cambia nada.
-- **Falta** (parte 2, con §17.10): el jinete que dispara o lanza sobre la
-  montura. La esquiva ya rueda con el cuerpo (`TravelerModel`).
+- **Parte 2 (con §17.10)**: montado con arco o bastón, el cuerpo del
+  jinete usa las mismas metas (tensar, palma con la luz). La esquiva ya
+  rueda con el cuerpo (`TravelerModel`).
 - **Test**: `arm_ik_test` (la mano llega, el codo al polo, el objeto
   apunta) y `body_arms_test` (guardia, tajo de derecha a izquierda,
   arco, escudo y mandoble). La vista de prueba está en
@@ -1171,6 +1172,42 @@ Reglas: mismas teclas de siempre; el dominio es el tiempo; equilibrado
 con §17.8 (los extras no pasan del +25 %); 60 FPS; el estado (cayendo
 de la montura, tiempo bala usado, ave en camino) se serializa para el
 coop. `--prueba` trae el ave domada y un **volador de práctica**.
+
+**Cómo quedó (parte 1, 2026-12-07).**
+
+- **Ya estaba en `Ride`** (`mount.md`): E en vuelo te suelta con la
+  velocidad del ave, que da vueltas a tu lado; X cayendo la llama y te
+  atrapa en el aire sin daño de caída. Nuevo: si viene de lejos acelera
+  (hasta 60 u/s) para llegar a tiempo, y X cayendo llama siempre al ave,
+  aunque tengas una compañera afuera.
+- **`AerialCombo`** (Dart puro, se serializa: `cae`, `bala`, `silbo`,
+  `extra`) lleva la caída, el tiempo bala, el silbido y el +25 %.
+  - **Tiempo bala**: al empezar a tensar o cargar cayendo, 0,5 s a 0,4×,
+    cuesta 20 de estamina, una vez por caída, si quedan ≥ 0,8 s de caída.
+  - **Silbido**: el tiempo hasta el suelo sale de la misma caída libre
+    de `FlightPhysics` (gravedad 7, velocidad final 12). Con ≥ 1,7 s es
+    normal; entre 1,2 y 1,7 s, o con una salvaje debajo (a < 4 u de
+    lado), es el **rescate justo**; con < 1,2 s, tarde. Cuenta el primer
+    silbido.
+  - **Rescate justo**: destello, campanada, cámara lenta 0,3 s y el
+    +25 % al siguiente golpe.
+- **Flechas cayendo**: heredan tu velocidad. Si aciertan, es un **tiro
+  en el aire** (+25 % al siguiente golpe).
+- **Golpe en caída**: un tajo bajando a > 3 u/s pega ×1,5 (aguante
+  ×1,3). Si toca, +25 % al siguiente golpe. Los +25 % no se suman: es
+  uno a la vez y se gasta en el siguiente golpe que da.
+- **Jinete con arco o bastón**: montado con arco o bastón en la mano,
+  el clic y el clic derecho son del jinete (tensar y apuntar, cargar y
+  la Barrera). Q sigue siendo de la montura. Con otra arma, la montura
+  pelea como siempre (§9).
+- **Embestir**: dentro de una pelea tuya, la montura a > 8 u/s pega
+  peso × rapidez × 0,9 a lo que toca, una vez por segundo a cada salvaje.
+- **Falta** (parte 2):
+  - los voladores salvajes que persiguen en el aire;
+  - el jinete con espada (tajos laterales);
+  - en tierra, que la montura te recoja al correr;
+  - en el agua, volver a montar nadando con X;
+  - el volador de práctica de `--prueba`.
 
 ### 17.7 Partes (un commit cada una)
 

@@ -454,7 +454,10 @@ class Ride {
           // picada el lomo va de lado, no arriba.
           final saddle = b.saddle - b.body.position;
           final target = rider.position + v * lead - saddle;
-          pilot.fly(b, dt, target: target, targetVelocity: v, maxSpeed: 34);
+          // Llega a tiempo si la llamaste con caída por delante
+          // (`combate.md` §17.10.3): de lejos acelera más.
+          final fast = (distance * 1.1).clamp(34.0, 60.0);
+          pilot.fly(b, dt, target: target, targetVelocity: v, maxSpeed: fast);
           if (b.saddle.distanceTo(rider.position) <
               catchReach) {
             _catch(r);

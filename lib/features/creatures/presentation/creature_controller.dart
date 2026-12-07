@@ -642,7 +642,8 @@ class CreatureController {
   /// volando (`mount.md` §15).
   void whistle() {
     final c = _companion;
-    if (c == null || c.leaving) {
+    // Cayendo, siempre el ave: te atrapa en el aire (`combate.md` §17.10).
+    if (c == null || c.leaving || game.localState.rider.isFalling) {
       // Sin compañera afuera viene el ave (si es tuya, §7.1).
       game.callBird();
       _say('¡Fiu!', detail: _birdWild ? 'Aún no tienes ave' : null);

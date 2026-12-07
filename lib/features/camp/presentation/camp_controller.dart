@@ -1533,7 +1533,11 @@ class CampController implements InventoryUiModel {
     }
     // El arma en el cuerpo en 3.ª persona (`combate.md` §17.9).
     final held = _inHand?.id;
-    if (_onFoot &&
+    // Montado con arco o bastón, el jinete dispara o lanza (§17.10).
+    final heldKind = Weapons.of(held).kind;
+    final riderRanged = !_onFoot &&
+        (heldKind == WeaponKind.bow || heldKind == WeaponKind.caster);
+    if ((_onFoot || riderRanged) &&
         !first &&
         _swingT < 0 &&
         tool == null &&
@@ -1545,7 +1549,8 @@ class CampController implements InventoryUiModel {
         itemFor: view.bodyItem,
         shield: view.bodyShield,
         orb: view.bodyOrb,
-      )).apply(t, kind, held, weaponPose, pitch: game.lookPitch);
+      )).apply(t, riderRanged ? heldKind : kind, held, weaponPose,
+          pitch: game.lookPitch);
     } else {
       _bodyWeapon?.hide();
     }

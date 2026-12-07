@@ -44,6 +44,7 @@ import '../domain/mount_moves.dart';
 import '../domain/spells.dart';
 import '../domain/surrender.dart';
 import '../domain/training_dummy.dart';
+import '../domain/aerial_combo.dart';
 import '../domain/arm_dummy.dart';
 import '../../guide/domain/combat_course.dart';
 import '../domain/techniques.dart';
@@ -285,6 +286,34 @@ class CombatController implements DuelHost {
   /// Montado en algo (criatura o ave).
   bool get _riding => creatures.riding || game.localState.mounted;
 
+  /// Montado con arco o bastón en la mano: el jinete dispara o lanza
+  /// con las teclas de siempre (§17.10.4); la montura sigue con Q.
+  bool get _riderRanged {
+    if (!_riding) return false;
+    final w = Weapons.of(_held);
+    return w.isBow || w.isCaster;
+  }
+
+  /// Montado sin arma a distancia: clic y clic derecho son de la montura.
+  bool get _mountFights => _riding && !_riderRanged;
+
+  /// Los combos con tu montura (§17.10): la caída, el tiempo bala, el
+  /// rescate del ave y el +25 %. Se serializa para el coop.
+  final AerialCombo air = AerialCombo();
+
+  /// Flechas soltadas cayendo (su acierto es un tiro en el aire).
+  final Set<int> _airShots = {};
+
+  /// El tajo de ahora es un golpe en caída (y aún no dio la recompensa).
+  bool _cutPlunge = false;
+
+  /// Embestidas: la última a cada salvaje y dónde iba la montura.
+  final Map<String, double> _rammedAt = {};
+  vm.Vector3? _ramFrom;
+
+  /// Tensando o cargando en el paso anterior (para el tiempo bala).
+  bool _wasCharging = false;
+
   /// Guardia rota (§4.1): no esquiva.
   bool get stunned => melee.guardBroken && melee.stagger > 0;
 
@@ -409,7 +438,7 @@ class CombatController implements DuelHost {
       _takeOff();
       return true;
     }
-    if (_riding) {
+    if (_mountFights) {
       final reach = MountMoves.basicReach(_mountSize) + 1;
       if (_mine == null && _candidates(_mountPos, reach).isEmpty) return false;
       _mountPress(MountMove.basic);
@@ -442,7 +471,7 @@ class CombatController implements DuelHost {
   /// tensado, cancelar). Devuelve true si es del combate.
   bool challenge() {
     if (_peaceful) return false;
-    if (_riding) {
+    if (_mountFights) {
       if (_mine == null &&
           _candidates(_mountPos, MountMoves.secondRange).isEmpty) {
         return false;
@@ -1489,7 +1518,7 @@ class CombatController implements DuelHost {
       dz: -0.03 * bounce - 0.05 * knock,
       dPitch: 0.1 * bounce + 0.12 * tired,
     );
-    camp.weaponPose = _riding ? WeaponPose.rest : pose;
+    camp.weaponPose = _mountFights ? WeaponPose.rest : pose;
     // Las clavadas siguen a su criatura; la mira y el zoom del arco.
     if (arrows.arrows.isNotEmpty) {
       arrows.follow(
@@ -1501,7 +1530,7 @@ class CombatController implements DuelHost {
       view.trail(b.position, spellColor(b.spell),
           size: 0.09 + 0.05 * b.charge, core: spellCore(b.spell));
     }
-    final aiming = w.isBow && !_riding;
+    final aiming = w.isBow && !_mountFights;
     if (!aiming) _aiming = false;
     final zoom = math.max(bow.draw, _aiming ? 0.7 : 0.0);
     game.aimZoom = aiming ? zoom : 0;
@@ -1538,8 +1567,97 @@ class CombatController implements DuelHost {
     }
   }
 
+  // ── Combos con la montura (§17.10) ──────────────────────────────────
+
+  /// La caída, el rescate del ave y la embestida, a paso fijo.
+  void _tickAir(double dt) {
+    final rider = game.localState.rider;
+    final r = air.step(dt, airborne: rider.isFalling, mounted: _riding);
+    if (r == Rescue.just) {
+      // El rescate justo: destello, campanada y el +25 % (§17.10.3).
+      flash.value++;
+      view.burst(_myPos, vm.Vector3(2.4, 2.1, 1.2), big: true);
+      GameSounds.combat(SfxKind.parry, pitch: 1.3);
+      game.slowTime(0.3, 0.3);
+      _say('¡Rescate justo!', detail: '+25 % al siguiente golpe');
+    }
+    _ram(dt);
+  }
+
+  /// Cuánto falta (s) para tocar el suelo cayendo.
+  double _fallLeft() {
+    final rider = game.localState.rider;
+    final p = rider.position;
+    final up = p.normalized();
+    final h = p.length - game.flightWorld.surfaceRadius(up);
+    return AerialCombo.fallTime(h, -rider.velocity.dot(up));
+  }
+
+  /// Rapidez hacia abajo del viajero (u/s).
+  double _downSpeed() {
+    final rider = game.localState.rider;
+    return -rider.velocity.dot(rider.position.normalized());
+  }
+
+  /// Un combo bien hecho: el +25 % al siguiente golpe (§17.10.6).
+  void _airReward(String what) {
+    air.reward();
+    _say(what, detail: '+25 % al siguiente golpe');
+    GameSounds.combat(SfxKind.clang, gain: 0.5, pitch: 1.6);
+  }
+
+  /// X cayendo (§17.10.3): se anota cómo silbaste (el ave la llama
+  /// `Ride`). Llamar antes de que el ave salga.
+  void whistled() {
+    final r = air.whistled(_fallLeft(), overEnemy: _enemyBelow());
+    if (r == Rescue.late) _logLine('Silbaste tarde');
+  }
+
+  /// Hay una salvaje debajo de ti (a menos de 4 u de lado).
+  bool _enemyBelow() {
+    final me = _myPos;
+    final up = me.normalized();
+    for (final c in _candidates(me, 40)) {
+      if (_props.containsKey(c.key)) continue;
+      final to = c.center - me;
+      final down = -to.dot(up);
+      if (down > 0 && (to + up * down).length < 4) return true;
+    }
+    return false;
+  }
+
+  /// Embestir con la montura a más de 8 u/s (§17.10.4): daño por peso ×
+  /// rapidez a lo que toque, solo dentro de una pelea tuya.
+  void _ram(double dt) {
+    if (!_riding || _mine == null) {
+      _ramFrom = null;
+      return;
+    }
+    final at = _mountPos;
+    final from = _ramFrom;
+    _ramFrom = at.clone();
+    if (from == null || dt <= 0) return;
+    final v = (at - from) / dt;
+    final speed = v.length;
+    final dmg = AerialCombo.ramDamage(_mountSize, speed);
+    if (dmg <= 0) return;
+    for (final c in _candidates(at, _mountSize + 1)) {
+      if (_props.containsKey(c.key)) continue;
+      if (c.center.distanceTo(at) > _mountSize * 0.6 + c.radius) continue;
+      final last = _rammedAt[c.key];
+      if (last != null && _clock - last < AerialCombo.ramEvery) continue;
+      _rammedAt[c.key] = _clock;
+      _myHit(c.key, PlayerHit(base: dmg, poise: 2 + speed * 0.2, heavy: true));
+      creatures.hitReaction(c.key, v, HitFeedback.recoil(SwingKind.heavy));
+      view.burst(c.center, vm.Vector3(2.0, 1.5, 0.9), big: true);
+      GameSounds.combat(SfxKind.thump, gain: 0.9, pitch: 0.8);
+      _kick(0.0, 0.03);
+    }
+  }
+
   /// Un paso fijo: el arma, el arco, las flechas y las peleas.
   void _fixed(double dt) {
+    _tickAir(dt);
     for (final p in _props.values) {
       p.dummy.step(dt);
     }
@@ -1554,13 +1672,13 @@ class CombatController implements DuelHost {
     final w = melee.weapon;
     final attack = _attackHeld || _attackTap;
     _attackTap = false;
-    if (_riding || !w.isCaster) {
+    if (_mountFights || !w.isCaster) {
       mana.step(dt);
       spellHand
         ..charging = false
         ..barrier = false;
     }
-    if (_riding) {
+    if (_mountFights) {
       melee.step(dt, attack: false, block: false);
     } else if (w.isCaster) {
       // Carga y suelta (§17.4); sin maná para nada, el bastón pincha.
@@ -1608,6 +1726,18 @@ class CombatController implements DuelHost {
         _sweepBlade();
       }
     }
+    // Tiempo bala al empezar a tensar o cargar cayendo (§17.10.2).
+    final charging = bow.draw > 0 || spellHand.charging;
+    if (charging && !_wasCharging && air.falling &&
+        air.tryBulletTime(
+          stamina: melee.stamina.value,
+          timeLeft: _fallLeft(),
+        )) {
+      melee.stamina.spend(AerialCombo.bulletCost);
+      game.slowTime(AerialCombo.bulletTime, AerialCombo.bulletScale);
+      GameSounds.combat(SfxKind.cloth, gain: 0.7, pitch: 0.6);
+    }
+    _wasCharging = charging;
     if (arrows.arrows.isNotEmpty) {
       for (final h in arrows.step(
         dt,
@@ -1750,6 +1880,11 @@ class CombatController implements DuelHost {
       burn: w.burns,
       twoHand: w.kind == WeaponKind.twoHand,
     );
+    // Golpe en caída (§17.10.5): bajando rápido, hacia abajo ×1,5.
+    _cutPlunge = air.plunging(_downSpeed());
+    if (_cutPlunge) {
+      _cutHit = _cutHit!.scaled(AerialCombo.plungeMult, 1.3);
+    }
     _cutTouched.clear();
     final (h, t) = _bladeWorld(WeaponPose.of(melee));
     _cutHand = h;
@@ -1829,6 +1964,10 @@ class CombatController implements DuelHost {
         first: _cutTouched.isEmpty,
         part: got.part,
       );
+      if (_cutPlunge) {
+        _cutPlunge = false;
+        _airReward('Golpe en caída');
+      }
       _cutTouched.add(c.key);
     }
     _cutHand = h1;
@@ -1938,6 +2077,9 @@ class CombatController implements DuelHost {
   /// Mi golpe a la salvaje [key] (criatura): en mi pelea cuenta; fuera,
   /// la abre (§2).
   void _myHit(String key, PlayerHit hit) {
+    // El +25 % de un combo bien hecho (§17.10.6), al siguiente golpe.
+    final bonus = air.takeBonus();
+    if (bonus != 1) hit = hit.scaled(bonus, 1);
     if (_props.containsKey(key)) {
       _hitProp(key, hit);
       return;
@@ -1985,6 +2127,12 @@ class CombatController implements DuelHost {
       draw,
       gravityScale: equipment.hawkEye ? 0.5 : 1,
     );
+    // Cayendo, la flecha hereda tu caída (§17.10.2) y su acierto es un
+    // tiro en el aire.
+    if (air.falling) {
+      a.velocity.add(game.localState.rider.velocity);
+      _airShots.add(a.id);
+    }
     final target = creatures.aimedWild(eye, look, 80);
     if (target != null) _arrowAim[a.id] = target;
     GameSounds.combat(SfxKind.bowString, pitch: 0.85 + 0.3 * draw);
@@ -2004,7 +2152,10 @@ class CombatController implements DuelHost {
   void _arrowHit(ArrowHit h) {
     _arrowAim.remove(h.arrow.id);
     final key = h.key;
-    if (key == null) return;
+    if (key == null) {
+      _airShots.remove(h.arrow.id);
+      return;
+    }
     // Acierto (§17.3): chispas y sonido del material y el hit-marker.
     final mat = _materialOf(key);
     view.burst(h.at, _sparkColor(mat, h.arrow.draw >= 0.95));
@@ -2036,6 +2187,7 @@ class CombatController implements DuelHost {
       arrow: true,
     ).scaled(part.damage, part.poise);
     _myHit(key, hit);
+    if (_airShots.remove(h.arrow.id)) _airReward('Tiro en el aire');
     creatures.hitReaction(
       key,
       h.arrow.velocity,
@@ -2072,7 +2224,7 @@ class CombatController implements DuelHost {
   /// R (+1) o Mayús+R (−1): el siguiente hechizo conocido (§17.5).
   /// Devuelve true si es del combate.
   bool cycleSpell(int dir) {
-    if (_peaceful || !Weapons.of(_held).isCaster || _riding) return false;
+    if (_peaceful || !Weapons.of(_held).isCaster || _mountFights) return false;
     final known = knownSpells;
     if (known.isEmpty) {
       creatures.say('No conoces hechizos', detail: 'Los pergaminos se hacen en la mesa');
@@ -3281,11 +3433,11 @@ class CombatController implements DuelHost {
     final stamina = _q(melee.stamina.fraction, 40);
     final tiredOut = melee.stamina.exhausted;
     // Flechas a la vista con el arco en la mano (§17.3).
-    final quiver = Weapons.of(_held).isBow && !_riding
+    final quiver = Weapons.of(_held).isBow && !_mountFights
         ? camp.inventory.count(CombatItems.flecha)
         : -1;
     // Maná y hechizo con bastón o varita, o si no está lleno (§17.5).
-    final caster = Weapons.of(_held).isCaster && !_riding;
+    final caster = Weapons.of(_held).isCaster && !_mountFights;
     final manaShown = caster || mana.value < Mana.max ? _q(mana.fraction, 40) : -1.0;
     final chosen = caster ? _chosen : null;
     final spellText = !caster

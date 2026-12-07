@@ -607,6 +607,7 @@ class _WorldPageState extends State<WorldPage> {
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.keyX) {
+      _combat.whistled(); // cayendo: cómo silbaste (`combate.md` §17.10)
       _creatures.whistle();
       return KeyEventResult.handled;
     }
