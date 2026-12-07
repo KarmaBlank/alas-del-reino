@@ -1455,6 +1455,19 @@ class _CameraSettings extends StatelessWidget {
             },
             onChangeEnd: (_) => MusicController.saveVolume(),
           ),
+          // Volumen del ambiente: viento y hojas (`audio.md` §9.2).
+          Text(
+            'Ambiente · ${(MusicController.ambientVolume * 100).round()} %',
+            style: small?.copyWith(color: UiColors.ink),
+          ),
+          Slider(
+            value: MusicController.ambientVolume,
+            onChanged: (v) {
+              MusicController.ambientVolume = v;
+              onChanged();
+            },
+            onChangeEnd: (_) => MusicController.saveAmbientVolume(),
+          ),
           Text(
             'Sensibilidad de la cámara · ×${factor.toStringAsFixed(2)}',
             style: small?.copyWith(color: UiColors.ink),

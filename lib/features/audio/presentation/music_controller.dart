@@ -7,6 +7,7 @@ import '../../planet/domain/biome.dart';
 import '../../world/presentation/world_game.dart';
 import '../data/music_engine.dart';
 import '../data/music_settings_store.dart';
+import '../domain/ambient_director.dart';
 import '../domain/music_director.dart';
 
 /// La música del mundo (`audio.md` §8, §8.8): cada 0,5 s mira dónde
@@ -31,6 +32,8 @@ class MusicController {
 
   static MusicController? _live;
   static double? _volume;
+  static double? _ambientVolume;
+  AmbientLevels? _lastAmbient;
 
   /// Volumen de la música (0..1; por defecto 0,6), guardado en ajustes.
   static double get volume =>
@@ -43,6 +46,19 @@ class MusicController {
 
   static void saveVolume() => MusicSettingsStore.saveVolume(volume);
 
+  /// Volumen del ambiente (0..1; por defecto 0,6), guardado en ajustes
+  /// (`audio.md` §9.2).
+  static double get ambientVolume => _ambientVolume ??=
+      (MusicSettingsStore.loadAmbientVolume() ?? 0.6).clamp(0.0, 1.0);
+
+  static set ambientVolume(double v) {
+    _ambientVolume = v.clamp(0.0, 1.0);
+    _live?._send({'ambientVolume': _ambientVolume});
+  }
+
+  static void saveAmbientVolume() =>
+      MusicSettingsStore.saveAmbientVolume(ambientVolume);
+
   /// Un cuadro del juego.
   void frame(double dt) {
     _acc += dt;
@@ -51,10 +67,18 @@ class MusicController {
     _acc = 0;
     _start();
     final MusicContext c;
+    final AmbientContext a;
     try {
-      c = _context();
+      (c, a) = _context();
     } catch (_) {
       return; // El mundo todavía no está.
+    }
+    // Ambiente (§9): se manda si algo cambió; el isolate funde.
+    final levels = AmbientDirector.levels(a);
+    final last = _lastAmbient;
+    if (last == null || !last.near(levels)) {
+      _lastAmbient = levels;
+      _send({'ambient': levels.toList()});
     }
     final change = _director.update(c, step);
     if (change == null) return;
@@ -82,6 +106,9 @@ class MusicController {
       }
       _port = port;
       port.send({'volume': volume});
+      port.send({'ambientVolume': ambientVolume});
+      final amb = _lastAmbient;
+      if (amb != null) port.send({'ambient': amb.toList()});
       final play = _lastPlay;
       if (play != null) port.send(play);
     });
@@ -89,7 +116,7 @@ class MusicController {
 
   void _send(Map<String, Object?> m) => _port?.send(m);
 
-  MusicContext _context() {
+  (MusicContext, AmbientContext) _context() {
     final s = game.localState;
     final pos = s.active.position;
     final dir = pos.normalized();
@@ -105,16 +132,28 @@ class MusicController {
       );
     }
     final shrines = _shrines;
-    return MusicContext(
+    final forest = biome == Biome.forest ||
+        biome == Biome.coldForest ||
+        biome == Biome.swamp;
+    final height = pos.length - ground;
+    final music = MusicContext(
       daylight: game.daylight,
       flying: s.mounted && !s.bird.body.isGrounded,
-      heightAboveGround: pos.length - ground,
-      forest: biome == Biome.forest ||
-          biome == Biome.coldForest ||
-          biome == Biome.swamp,
+      heightAboveGround: height,
+      forest: forest,
       nearShrine: shrines != null &&
           shrines.near(vm.Vector3.copy(pos), MusicDirector.shrineRadius).isNotEmpty,
       fighting: fighting(),
+    );
+    return (
+      music,
+      AmbientContext(
+        heightAboveGround: height,
+        speed: s.active.velocity.length,
+        daylight: game.daylight,
+        forest: forest,
+        cloud: game.cloudInside,
+      ),
     );
   }
 }

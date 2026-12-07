@@ -320,6 +320,10 @@ class WorldGame {
   /// Cuánto día hay (0 noche cerrada, 1 pleno día): para la música.
   double get daylight => _sky.daylight;
 
+  /// Densidad de nube donde está la cámara, 0..1 (el ambiente la usa
+  /// para apagar el viento, `audio.md` §9.1).
+  double get cloudInside => _cloudInside;
+
   /// Invitado al entrar: la hora del anfitrión, de una vez.
   void setWorldTime(double value) => _time = value;
   vm.Vector3 get cameraPosition => _cameraPosition;

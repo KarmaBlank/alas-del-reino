@@ -6,6 +6,7 @@ library;
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'ambient_synth.dart';
 import 'score.dart';
 
 /// Muestras por segundo de toda la música.
@@ -670,6 +671,9 @@ class MusicMixer {
   /// Cambio de nivel por muestra de cada tema mientras se funde.
   final _step = <String, double>{};
   final Reverb _reverb = Reverb();
+
+  /// El ambiente (`audio.md` §9): sin reverb y con su propio volumen.
+  final AmbientSynth ambient = AmbientSynth();
   Float64List _l = Float64List(0), _r = Float64List(0);
   Float64List _tl = Float64List(0), _tr = Float64List(0);
 
@@ -750,8 +754,13 @@ class MusicMixer {
     _reverb.process(l, r, frames);
     final v = volume.clamp(0.0, 1.0);
     for (var i = 0; i < frames; i++) {
-      out[2 * i] = (_limit(l[i] * v) * 32767).round();
-      out[2 * i + 1] = (_limit(r[i] * v) * 32767).round();
+      l[i] *= v;
+      r[i] *= v;
+    }
+    ambient.render(l, r, frames);
+    for (var i = 0; i < frames; i++) {
+      out[2 * i] = (_limit(l[i]) * 32767).round();
+      out[2 * i + 1] = (_limit(r[i]) * 32767).round();
     }
   }
 

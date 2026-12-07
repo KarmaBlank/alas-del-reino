@@ -1,11 +1,13 @@
 import 'dart:convert';
 import 'dart:io';
 
-/// El volumen de la música entre partidas (`audio.md` §8.4), en el mismo
+/// Los volúmenes de la música y del ambiente entre partidas (`audio.md`
+/// §8.4, §9.2), en el mismo
 /// `%APPDATA%\alas_del_reino\ajustes.json` de la cámara, con su propia
 /// clave. Si no se puede leer o escribir, sigue con el de siempre.
 abstract final class MusicSettingsStore {
   static const _key = 'volumen_musica';
+  static const _ambientKey = 'volumen_ambiente';
 
   static File? get _file {
     final base = Platform.environment['APPDATA'];
@@ -28,11 +30,19 @@ abstract final class MusicSettingsStore {
   /// 0..1, o null si nunca se cambió.
   static double? loadVolume() => (_read()[_key] as num?)?.toDouble();
 
-  static void saveVolume(double value) {
+  static void saveVolume(double value) => _save(_key, value);
+
+  /// Volumen del ambiente: 0..1, o null si nunca se cambió.
+  static double? loadAmbientVolume() =>
+      (_read()[_ambientKey] as num?)?.toDouble();
+
+  static void saveAmbientVolume(double value) => _save(_ambientKey, value);
+
+  static void _save(String key, double value) {
     try {
       final f = _file;
       if (f == null) return;
-      final data = _read()..[_key] = value;
+      final data = _read()..[key] = value;
       f.parent.createSync(recursive: true);
       f.writeAsStringSync(jsonEncode(data));
     } catch (_) {}

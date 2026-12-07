@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
 
+import '../domain/ambient_director.dart';
 import '../domain/music/synth.dart';
 import '../domain/music_director.dart';
 import 'wave_out.dart';
@@ -11,6 +12,9 @@ import 'wave_out.dart';
 ///
 /// - `{'play': tema o null, 'in': s, 'out': s}`: cambio de tema;
 /// - `{'volume': 0..1}`;
+/// - `{'ambient': [viento, ráfagas, hojas, nube]}`: niveles buscados del
+///   ambiente (`audio.md` §9), cada uno 0..1;
+/// - `{'ambientVolume': 0..1}`;
 /// - `{'stop': true}`: cierra la salida y termina.
 ///
 /// Devuelve su puerto, o null si no hay salida (otra plataforma).
@@ -42,6 +46,10 @@ void _engineMain(SendPort reply) {
     if (m is! Map) return;
     final v = m['volume'];
     if (v is num) mixer.volume = v.toDouble();
+    final av = m['ambientVolume'];
+    if (av is num) mixer.ambient.volume = av.toDouble();
+    final amb = m['ambient'];
+    if (amb is List) mixer.ambient.target = AmbientLevels.fromList(amb);
     if (m.containsKey('play')) {
       mixer.play(m['play'] as String?,
           fadeIn: (m['in'] as num?)?.toDouble() ?? 3,
