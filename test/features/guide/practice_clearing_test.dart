@@ -71,7 +71,7 @@ void main() {
     expect(PracticeClearing.inSight(start, l.center.normalized(), hill),
         isTrue);
     // Si ninguno se ve, el primero en tierra y plano igual.
-    final all = find(3, surface: (d) => _arc(start, d) > 1 && _arc(start, d) < 8
+    final all = find(3, surface: (d) => _arc(start, d) > 1 && _arc(start, d) < 5
         ? _r + 4
         : _r);
     expect(_same(all.center, first), isTrue);
@@ -82,14 +82,42 @@ void main() {
     expect(_same(l.center, start), isTrue);
   });
 
-  test('las piezas: armero de cara al inicio, muñecos a 3, diana a 12', () {
+  test('elige el más plano (no el primero que sirve)', () {
+    final cands = PracticeClearing.candidates(start, 3);
+    // Un montículo suave (~10°) en cada candidato, salvo los de la
+    // dirección del 7.
+    final flat = cands[7];
+    final bumps = [
+      for (var i = 0; i < cands.length; i++)
+        if (i % 8 != 7) cands[i],
+    ];
+    double slope(Vector3 d) {
+      var h = 0.0;
+      for (final c in bumps) {
+        h = math.max(h, 0.18 * (6 - _arc(c, d)));
+      }
+      return _r + h;
+    }
+    final l = find(3, surface: slope);
+    // Uno de la dirección plana (el 7 o los de más afuera), no el 0.
+    expect(_same(l.center, cands.first), isFalse);
+    expect(
+        [for (var i = 7; i < cands.length; i += 8) cands[i]]
+            .any((c) => _same(c, l.center)),
+        isTrue);
+    expect(PracticeClearing.slopeAt(flat, slope),
+        lessThan(PracticeClearing.slopeAt(cands.first, slope)));
+  });
+
+  test('las piezas, juntas: todo a ≤ 6 u del armero, de cara al inicio',
+      () {
     final l = find(5);
     final toStart = start - l.center;
     expect(l.forward.dot(toStart.normalized()), greaterThan(0.99));
-    expect((l.dummyA - l.rack).length, closeTo(3, 1e-3));
-    expect((l.dummyB - l.rack).length, closeTo(3, 1e-3));
-    expect((l.armDummy - l.rack).length, closeTo(4, 1e-3));
-    expect((l.target - l.rack).length, closeTo(12, 1e-3));
+    expect((l.dummyA - l.rack).length, closeTo(2.5, 1e-3));
+    expect((l.dummyB - l.rack).length, closeTo(2.5, 1e-3));
+    expect((l.armDummy - l.rack).length, closeTo(3.5, 1e-3));
+    expect((l.target - l.rack).length, closeTo(5.5, 1e-3));
     expect(l.forward.dot(l.up).abs(), lessThan(1e-6));
     expect(l.side.dot(l.forward).abs(), lessThan(1e-6));
   });

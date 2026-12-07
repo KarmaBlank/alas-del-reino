@@ -106,4 +106,80 @@ void main() {
     expect(RhythmResult.values.map((v) => v.label),
         ['bloqueado', 'parry', 'esquivado', 'recibido', 'fuera de alcance']);
   });
+
+  test('si te alejas, se pone a 3 u de ti y vuelve a pegarte (§18.15)', () {
+    final f = ActionFight(zoneId: 1, wild: [rhythmWild()], seed: 1)
+      ..firstStrikePending = false;
+    f.join('a');
+    final w = f.fighters['w0']!;
+    w.pos.setValues(0, r, 3);
+    // Te fuiste a 7 u del otro lado.
+    final me = Vector3(0, r, -4);
+    var inReach = 0;
+    for (var i = 0; i < 60 * 6; i++) {
+      f.players['a']!.pos.setFrom(me);
+      f.step(dt);
+      final to = w.goal - w.pos;
+      final step = w.speed * dt;
+      w.pos.add(to.length > step ? to.normalized() * step : to);
+      for (final e in f.events) {
+        if (e.kind == FightEventKind.impact &&
+            w.pos.distanceTo(me) <= ActionFight.rhythmReach) {
+          inReach++;
+        }
+      }
+      f.events.clear();
+    }
+    expect(w.pos.distanceTo(me), closeTo(ActionFight.rhythmGap, 0.1));
+    expect(inReach, greaterThanOrEqualTo(2));
+  });
+
+  test('nunca se cansa: a la de ritmo se le repone el aguante', () {
+    final f = ActionFight(zoneId: 1, wild: [rhythmWild()], seed: 1)
+      ..firstStrikePending = false;
+    f.join('a');
+    final w = f.fighters['w0']!;
+    w.pos.setValues(0, r, 3);
+    f.players['a']!.pos.setValues(0, r, 0);
+    for (var i = 0; i < 200; i++) {
+      f.playerHit('a', 'w0', const PlayerHit(base: 60));
+      f.step(dt);
+      expect(w.tired, isFalse);
+    }
+    expect(f.result, isNull);
+  });
+
+  test('el registro dice cuánto hacía que alzaste el escudo', () {
+    final base = (
+      t: 5.0,
+      result: RhythmResult.parried,
+      damage: 0.0,
+      staminaBefore: 80.0,
+      staminaAfter: 80.0,
+    );
+    expect(
+      RhythmLog.line(
+        t: base.t,
+        result: base.result,
+        damage: base.damage,
+        staminaBefore: base.staminaBefore,
+        staminaAfter: base.staminaAfter,
+        guard: 0.12,
+        armed: true,
+        withGuard: true,
+      ),
+      endsWith(', escudo arriba hace 0.12 s (parry armado)'),
+    );
+    expect(
+      RhythmLog.line(
+        t: base.t,
+        result: RhythmResult.hit,
+        damage: 2,
+        staminaBefore: 80,
+        staminaAfter: 80,
+        withGuard: true,
+      ),
+      endsWith(', escudo abajo'),
+    );
+  });
 }

@@ -26,8 +26,8 @@ despacio, y te deja **elegir tu primer estilo**.
   guardar nada del mundo.
   - Se buscan candidatos en anillos de 12 a 24 u del punto de inicio. El
     ángulo de partida sale del hash de la semilla.
-  - Sirve el primero en tierra firme (no agua), con pendiente < 15° en
-    un radio de 6 u y **a la vista desde el inicio**: ninguna loma tapa
+  - Sirve, en tierra firme (no agua), con pendiente < 15° en un radio
+    de 6 u, el más plano (§2.1) **a la vista desde el inicio**: ninguna loma tapa
     la línea de los ojos (0,45 u sobre el suelo) al armero
     (`PracticeClearing.inSight`). Si ninguno está a la vista, el primero
     en tierra y plano.
@@ -46,9 +46,9 @@ despacio, y te deja **elegir tu primer estilo**.
 | Pieza | Dónde | Qué es |
 |---|---|---|
 | **Armero** | al centro, de cara al inicio | un estante de madera con los **4 estilos** colgados: espada y escudo, mandoble, arco (con 20 flechas) y bastón |
-| **Muñeco 1 y 2** | a 3 u a cada lado del armero | el muñeco de práctica (`TrainingDummy`, §18.5): muestra el daño, se mece |
-| **Muñeco de brazo** | a 4 u al frente | un muñeco con un brazo que barre lento, con ritmo fijo (§3) |
-| **Diana** | a 12 u al fondo | un blanco redondo para el arco y los hechizos; marca dónde pegó |
+| **Muñeco 1 y 2** | a 2,5 u a cada lado del armero (§2.1) | el muñeco de práctica (`TrainingDummy`, §18.5): muestra el daño, se mece |
+| **Muñeco de brazo** | a 3,5 u al frente (§2.1) | un muñeco con un brazo que barre lento, con ritmo fijo (§3) |
+| **Diana** | a 5,5 u al fondo (§2.1) | un blanco redondo para el arco y los hechizos; marca dónde pegó |
 
 - **Presupuesto**: todo junto ≤ 12 draws y < 0,3 ms por cuadro. Se
   dibuja solo a menos de 60 u. Las piezas no se rompen ni se recogen.
@@ -68,6 +68,22 @@ El dueño dio una vuelta completa desde el inicio y no vio el claro:
   resto del claro sigue a 60 u).
 - **La tarjeta** dice: «Sigue la marca ⟡ en la brújula hasta el claro
   de práctica (su estandarte se ve de lejos)».
+
+**Segunda prueba** (el dueño llegó al estandarte, pero el claro estaba
+en una ladera, las piezas desparramadas y perdió de vista el armero; E
+no avisaba nada y la brújula, de cerca, no guía):
+
+- **Plano**: de los candidatos se toma **el más plano** a la vista (la
+  pendiente más fuerte en 8 direcciones, a 3 y a 6 u), no el primero
+  que sirve; a igual pendiente (por grado), el primero. No se allana el
+  terreno: el claro sale del terreno natural, igual en todas las PCs.
+- **Compacto**: todo a **≤ 6 u** del armero y del estandarte: muñecos a
+  2,5 u a cada lado, el de brazo a 3,5 u al frente, la diana a 5,5 u
+  al fondo.
+- **El armero avisa desde 3 u**: «E Elegir estilo» (antes 1,6 u).
+- **Mientras toca elegir estilo**, una marca en pantalla sobre el
+  armero: «⟡ Armero · E elegir estilo» (se ve a < 60 u, más tenue
+  lejos). Adentro del claro la brújula ya no guía; esta marca sí.
 
 ## 3. El muñeco de brazo
 

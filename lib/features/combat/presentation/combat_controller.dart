@@ -551,9 +551,23 @@ class CombatController implements DuelHost {
   /// entra en pelea contigo. Devuelve true si la tecla es del combate.
   bool practice({bool rhythm = false}) {
     if (!TestMode.on || _peaceful) return false;
-    if (_mine != null) {
-      _say('Ya estás peleando', detail: 'Termina esta pelea primero');
-      return true;
+    final cur = _mine;
+    if (cur != null) {
+      final key = CreatureLink.practiceKey;
+      if (!cur.wildKeys.containsValue(key)) {
+        _say('Ya estás peleando', detail: 'Termina esta pelea primero');
+        return true;
+      }
+      // La de práctica se quita siempre (§18.15): F8 con la de ritmo la
+      // guarda; si no, se cambia por la nueva.
+      final wasRhythm = cur.fight.wild.any((w) => w.rhythm);
+      _finish(cur, FightResult.defeat);
+      _practice = null;
+      if (rhythm && wasRhythm) {
+        creatures.dismiss(key);
+        _say('Salvaje de ritmo guardada', detail: 'F8 la vuelve a poner');
+        return true;
+      }
     }
     final me = _myPos;
     final up = me.normalized();
@@ -589,13 +603,23 @@ class CombatController implements DuelHost {
   /// Anota una mordida de la de ritmo en el depurador y en
   /// `%APPDATA%/alas_del_reino/prueba_ritmo.log` (en `--prueba`, la
   /// carpeta del sandbox).
-  void _rhythmLog(Fighter w, RhythmResult r, double dmg, double before) {
+  void _rhythmLog(
+    Fighter w,
+    RhythmResult r,
+    double dmg,
+    double before, {
+    double? guard,
+    bool armed = false,
+  }) {
     final line = RhythmLog.line(
       t: w.rhythmT,
       result: r,
       damage: dmg,
       staminaBefore: before,
       staminaAfter: melee.stamina.value,
+      guard: guard,
+      armed: armed,
+      withGuard: true,
     );
     debugPrint('[ritmo] $line');
     final base = Platform.environment['APPDATA'];
@@ -794,6 +818,24 @@ class CombatController implements DuelHost {
     }
   }
 
+  /// La de ritmo no te sigue lejos (§18.15): si te alejas más de
+  /// [rhythmLeash] u de donde apareció, se guarda sola.
+  static const rhythmLeash = 15.0;
+
+  void _leashRhythm() {
+    final spot = _practiceSpot;
+    final f = _mine;
+    if (spot == null || f == null) return;
+    final key = CreatureLink.practiceKey;
+    if (!f.wildKeys.containsValue(key)) return;
+    if (!f.fight.wild.any((w) => w.rhythm)) return;
+    if (_flat(_myPos, spot) <= rhythmLeash) return;
+    _finish(f, FightResult.defeat);
+    creatures.dismiss(key);
+    _practiceSpot = null;
+    _say('Salvaje de ritmo guardada', detail: 'Te alejaste · F8 la vuelve a poner');
+  }
+
   /// Ctrl: montado, la esquiva es de la montura.
   void dodge() {
     if (_riding) _mountDodge = 0.35;
@@ -921,8 +963,9 @@ class CombatController implements DuelHost {
   /// Devuelve (clave de criatura, centro, radio).
   List<({String key, vm.Vector3 center, double radius})> _candidates(
     vm.Vector3 p,
-    double range,
-  ) {
+    double range, {
+    bool tired = false,
+  }) {
     final out = <({String key, vm.Vector3 center, double radius})>[];
     for (final e in _props.entries) {
       final c = e.value.center, r = e.value.radius;
@@ -933,7 +976,8 @@ class CombatController implements DuelHost {
     final f = _mine;
     if (f != null) {
       for (final w in f.fight.wild) {
-        if (w.tired) continue;
+        // Cansada no se le pega, pero su cuerpo sigue ahí (el choque).
+        if (w.tired && !tired) continue;
         final k = f.wildKeys[w.id];
         final c = k == null ? null : creatures.centerOf(k);
         if (c == null || c.distanceTo(p) > range + w.radius) continue;
@@ -1481,6 +1525,7 @@ class CombatController implements DuelHost {
     _watchBird();
     _watchDodge();
     _tickPractice(dt);
+    _leashRhythm();
     if (_knock.isNotEmpty) _knock.removeWhere((_, k) => _clock >= k.until);
     zones.step(dt);
     _membership();
@@ -1811,7 +1856,7 @@ class CombatController implements DuelHost {
     final move = vm.Vector3.zero();
     if (_clock < _shoveUntil) move.addScaled(_shoveVel, dt);
     final spheres = <(vm.Vector3, double)>[];
-    for (final c in _candidates(me + move, 4)) {
+    for (final c in _candidates(me + move, 4, tired: true)) {
       spheres.add((c.center, c.radius));
       if (_props.containsKey(c.key)) continue;
       // Todo el cuerpo que se ve: cabeza, columna, patas y cola.
@@ -1831,6 +1876,20 @@ class CombatController implements DuelHost {
         down: BodyContact.below,
         rise: BodyContact.above,
       ));
+      // En 3.ª persona la cámara va detrás: si entra en un cuerpo, el
+      // viajero se aparta lo mismo (la cámara lo sigue) (§18.15).
+      if (game.firstPersonAmount < 0.5) {
+        final cam = game.cameraPosition;
+        final camUp = cam.normalized();
+        final out = BodyContact.pushAll(
+          cam + move,
+          BodyContact.cameraMargin,
+          spheres,
+          camUp,
+          fallback: _lookDir(),
+        );
+        if (out.length2 > 1e-12) move.add(out);
+      }
     }
     if (move.length2 > 1e-12) game.carry(move);
   }
@@ -2709,11 +2768,16 @@ class CombatController implements DuelHost {
       }
     }
     if (b.events.isNotEmpty) {
-      for (final e in b.events) {
+      // Se sacan antes de jugarlos: jugar uno puede sumar otros (el parry
+      // tambalea a la salvaje). Antes se agregaban a la lista que se
+      // recorría, la vuelta se cortaba sin limpiarla y el mismo golpe se
+      // jugaba otra vez al cuadro siguiente (§18.15).
+      final evs = List.of(b.events);
+      b.events.clear();
+      if (f.host) f.unsent.addAll(evs);
+      for (final e in evs) {
         _play(f, e);
       }
-      if (f.host) f.unsent.addAll(b.events);
-      b.events.clear();
     }
     // Anfitrión: el estado a 10 Hz mientras dura.
     if (f.host && coop.session != null && _clock - f.sentAt >= 0.1) {
@@ -2837,7 +2901,8 @@ class CombatController implements DuelHost {
       // y su salto no cae encima.
       if (x.wild) {
         final extra = _longer(key, x);
-        _keepOff(d.goal, (x.lunging ? x.touchGap : x.minGap) + extra);
+        _keepOff(d.goal, (x.lunging ? x.touchGap : x.minGap) + extra,
+            from: x.pos);
       }
       d.dash = x.lunging;
       d
@@ -2881,11 +2946,33 @@ class CombatController implements DuelHost {
     return math.max(0.0, e - x.radius);
   }
 
-  void _keepOff(vm.Vector3 goal, double gap) {
+  /// Corre [goal] para que quede a ≥ [gap] de mí sobre el suelo. Con
+  /// [from] (donde está la salvaje), tampoco deja que el camino de ahí
+  /// a la meta me cruce: el salto o el tirón frena de su lado y no pasa
+  /// por encima (§18.15).
+  void _keepOff(vm.Vector3 goal, double gap, {vm.Vector3? from}) {
     final me = _myPos;
     final up = me.normalized();
-    final away = goal - me;
-    away.sub(up * away.dot(up));
+    vm.Vector3 flat(vm.Vector3 v) => v - up * v.dot(up);
+    if (from != null) {
+      final a = flat(from - me), b = flat(goal - me);
+      final ab = b - a;
+      final len2 = ab.length2;
+      if (len2 > 1e-8) {
+        final t = (-a.dot(ab) / len2).clamp(0.0, 1.0);
+        final near = a + ab * t;
+        if (near.length < gap && t > 0 && t < 1 && a.length > 1e-4) {
+          // Me cruzaría: la meta, a [gap] de mí, del lado de donde viene.
+          final h = goal.dot(up) - me.dot(up);
+          goal
+            ..setFrom(me)
+            ..addScaled(a.normalized(), gap)
+            ..addScaled(up, h);
+          return;
+        }
+      }
+    }
+    final away = flat(goal - me);
     final d = away.length;
     if (d >= gap) return;
     final dir = d > 1e-4 ? away / d : _flatLook(up, game.localState.rider.forward);
@@ -3066,9 +3153,16 @@ class CombatController implements DuelHost {
   }
 
   /// El golpe de una salvaje cae sobre mí: mi PC decide (§4.4, §11).
+  /// Cuándo me resolví el último golpe de cada salvaje (por su id): cada
+  /// golpe se resuelve una sola vez (§18.15).
+  final Map<String, double> _impactAt = {};
+
   void _impactOnMe(_Fight f, FightEvent e) {
     final w = f.fight.fighters[e.actor];
     if (w == null || e.at == null) return;
+    final last = _impactAt[w.id];
+    if (last != null && _clock - last < 0.3) return;
+    _impactAt[w.id] = _clock;
     final k = f.wildKeys[w.id];
     final wpos = (k == null ? null : creatures.centerOf(k)) ?? w.pos;
     final technique = e.text.isNotEmpty;
@@ -3092,8 +3186,10 @@ class CombatController implements DuelHost {
     }
     final me = _myPos;
     final st0 = melee.stamina.value;
+    // La guardia antes de resolver (al contacto, en tiempo de juego).
+    final guard0 = melee.guardFor, armed0 = melee.parryArmed;
     void logR(RhythmResult r, [double dmg = 0]) {
-      if (w.rhythm) _rhythmLog(w, r, dmg, st0);
+      if (w.rhythm) _rhythmLog(w, r, dmg, st0, guard: guard0, armed: armed0);
     }
     if (game.dodging) {
       _logLine('Esquivado');

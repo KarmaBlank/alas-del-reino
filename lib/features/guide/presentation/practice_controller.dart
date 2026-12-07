@@ -38,8 +38,9 @@ class PracticeController {
   /// La tira de 4 estilos abierta (E en el armero).
   final ValueNotifier<bool> choosing = ValueNotifier(false);
 
-  /// Se toma el armero a menos de esto (u) y la tira se cierra lejos.
-  static const reach = 1.6, closeAt = 3.0;
+  /// Se toma el armero a menos de esto (u) y la tira se cierra lejos
+  /// (§2.1: el aviso desde 3 u).
+  static const reach = 3.0, closeAt = 4.5;
 
   Timer? _timer;
   ClearingLayout? _layout;
@@ -62,7 +63,7 @@ class PracticeController {
       point: r + r.normalized() * 0.35,
       radius: 0.45,
       reach: reach,
-      label: 'E  Elegir arma',
+      label: 'E  Elegir estilo',
       name: 'Armero',
       act: () {
         choosing.value = !choosing.value;
@@ -81,6 +82,23 @@ class PracticeController {
   }
 
   static const radarId = -2;
+
+  /// Una marca en pantalla sobre el armero mientras toca elegir estilo
+  /// (§2.1): adentro del claro la brújula ya no guía.
+  List<({vm.Vector3 at, String name, double far})> tags() {
+    final r = rackAt, me = _me;
+    if (r == null || me == null || !guide.inCourse) return const [];
+    if (guide.course.step != CourseStep.pick) return const [];
+    final d = me.distanceTo(r);
+    if (d > 60) return const [];
+    return [
+      (
+        at: r + r.normalized() * 1.1,
+        name: '⟡ Armero · E elegir estilo',
+        far: (d / 60).clamp(0.0, 1.0),
+      ),
+    ];
+  }
 
   /// Esc cierra la tira.
   bool close() {

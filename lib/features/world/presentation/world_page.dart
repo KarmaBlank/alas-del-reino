@@ -456,6 +456,12 @@ class _WorldPageState extends State<WorldPage> {
           ...?shrineBlips?.call(),
           ..._practice.radarBlips(),
         ];
+    // Y, de cerca, la marca sobre el armero (`tutorial_combate.md` §2.1).
+    final villageTags = _game.villageTags;
+    _game.villageTags = () => [
+          ...?villageTags?.call(),
+          ..._practice.tags(),
+        ];
     // Sin manos en la pantalla de inicio (el juego corre detrás, pero no
     // estás jugando) ni en la vista de obra (cámara libre, B):
     // `primera_persona.md` §4.

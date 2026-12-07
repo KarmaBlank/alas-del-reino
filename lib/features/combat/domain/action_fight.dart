@@ -518,6 +518,10 @@ class ActionFight {
   /// Cuánto se corre de lado al rondarte (u): poco, para no rodearte.
   static const circleSide = 0.3;
 
+  /// La de ritmo se queda a esto de ti (u) y se reacomoda si la
+  /// distancia cambia más de [rhythmSlack] (§18.15).
+  static const rhythmGap = 3.0, rhythmSlack = 0.75;
+
   static const rhythmReach = 3.6;
 
   /// Rapidez con la que vuelve a su sitio si la sacaron (u/s).
@@ -736,6 +740,8 @@ class ActionFight {
   void _damage(Fighter f, double amount, {required String source}) {
     if (f.tired || amount <= 0) return;
     f.c.hp = math.max(0, f.c.hp - amount);
+    // La de ritmo es para medir: nunca se cansa, se repone (§18.15).
+    if (f.rhythm && f.c.hp < f.c.maxHp * 0.2) f.c.hp = f.c.maxHp.toDouble();
     if (f.wild && source.isNotEmpty) {
       final first = !f.attention.containsKey(source);
       f.attention[source] = (f.attention[source] ?? 0) + amount + (first ? 5 : 0);
@@ -1283,6 +1289,27 @@ class ActionFight {
       return;
     }
     w.look.setFrom(tp);
+    // Si te alejaste (o te le metiste encima), su sitio pasa a
+    // [rhythmGap] de ti, del lado en que está, y camina hasta ahí
+    // (§18.15): siempre queda a su distancia de golpe.
+    final gap = _flatDist(w.home, tp);
+    if ((gap - rhythmGap).abs() > rhythmSlack) {
+      final up = tp.normalized();
+      var side = w.pos - tp;
+      side -= up * side.dot(up);
+      if (side.length2 < 1e-6) {
+        side = w.home - tp;
+        side -= up * side.dot(up);
+      }
+      if (side.length2 > 1e-6) {
+        side.normalize();
+        final h = w.home.length - tp.length;
+        w.home
+          ..setFrom(tp + side * rhythmGap)
+          ..normalize()
+          ..scale(tp.length + h);
+      }
+    }
     final crossed =
         (w.rhythmT / rhythmPeriod).floor() > (before / rhythmPeriod).floor();
     if (crossed) {
@@ -1323,6 +1350,12 @@ class ActionFight {
         ..timer = rhythmPeriod - toHit
         ..speed = away ? rhythmReturn : 0;
     }
+  }
+
+  static double _flatDist(Vector3 a, Vector3 b) {
+    final up = b.normalized();
+    final d = a - b;
+    return (d - up * d.dot(up)).length;
   }
 
   /// Si el blanco quedó más cerca que [Fighter.minGap], retrocede.

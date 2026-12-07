@@ -286,8 +286,13 @@ class Melee {
       } *
       (stamina.exhausted ? PlayerStamina.exhaustedWalk : 1.0);
 
-  /// Un golpe de una salvaje llega. [frontal]: dentro del cono de 120° de
-  /// donde miras. [weight]: el peso del golpe (§8.2). [relief]: la Pluma
+  /// Cuánto hace que alzaste la guardia (s de juego), o null si no
+  /// bloqueas; y si el parry está armado (§18.15, el registro de F8).
+  double? get guardFor => phase == MeleePhase.blocking ? t : null;
+  bool get parryArmed => _parryArmed;
+
+  /// Un golpe de una salvaje llega. [frontal]: dentro del cono de 140° de
+  /// donde miras (sobre el suelo). [weight]: el peso del golpe (§8.2). [relief]: la Pluma
   /// ligera (0,3). Aplica el tambaleo y la postura.
   GuardResult receive({
     required bool frontal,

@@ -13,11 +13,12 @@ class ClearingLayout {
 
   /// Las piezas, con los pies al ras del centro (el que pone el mundo
   /// las baja o sube al suelo).
+  /// Compacto (§2.1): todo a ≤ 6 u del armero y del estandarte.
   Vector3 get rack => center.clone();
-  Vector3 get dummyA => center + side * 3;
-  Vector3 get dummyB => center - side * 3;
-  Vector3 get armDummy => center + forward * 4;
-  Vector3 get target => center - forward * 12;
+  Vector3 get dummyA => center + side * 2.5;
+  Vector3 get dummyB => center - side * 2.5;
+  Vector3 get armDummy => center + forward * 3.5;
+  Vector3 get target => center - forward * 5.5;
 }
 
 /// El claro de práctica: determinista por la semilla, en tierra firme, de
@@ -60,11 +61,11 @@ abstract final class PracticeClearing {
     ];
   }
 
-  /// El claro cerca de [start]: el primer candidato en tierra, con
-  /// pendiente < 15° a [clearRadius] y **a la vista** desde el inicio (sin
-  /// una loma en medio); si ninguno está a la vista, el primero en tierra
-  /// y plano; si ninguno sirve, el inicio. La escenografía no pone nada
-  /// en él (`SceneryKeepout`).
+  /// El claro cerca de [start]: de los candidatos en tierra con
+  /// pendiente < 15° a [clearRadius], **el más plano a la vista** desde
+  /// el inicio (sin una loma en medio); si ninguno está a la vista, el
+  /// más plano; si ninguno sirve, el inicio. A igual pendiente, el
+  /// primero. La escenografía no pone nada en él (`SceneryKeepout`).
   /// [surface]: radio del suelo en una dirección; [water]: si es agua.
   static ClearingLayout find({
     required Vector3 start,
@@ -74,14 +75,21 @@ abstract final class PracticeClearing {
   }) {
     final ok = [
       for (final dir in candidates(start, seed))
-        if (!water(dir) && _gentle(dir, surface)) dir,
-    ];
-    for (final dir in ok) {
-      if (inSight(start, dir, surface)) {
-        return layout(dir * surface(dir), start);
+        if (!water(dir)) (dir, slopeAt(dir, surface)),
+    ].where((c) => c.$2 <= maxSlope).toList();
+    Vector3? best(Iterable<(Vector3, double)> cs) {
+      (Vector3, double)? b;
+      for (final c in cs) {
+        // Por pasos de 1°: casi igual de plano cuenta igual (gana el
+        // primero, determinista).
+        if (b == null || _deg(c.$2) < _deg(b.$2)) b = c;
       }
+      return b?.$1;
     }
-    if (ok.isNotEmpty) return layout(ok.first * surface(ok.first), start);
+
+    final dir = best(ok.where((c) => inSight(start, c.$1, surface))) ??
+        best(ok);
+    if (dir != null) return layout(dir * surface(dir), start);
     return layout(start.clone(), start);
   }
 
@@ -117,17 +125,25 @@ abstract final class PracticeClearing {
     return ClearingLayout(center, f, up);
   }
 
-  /// La pendiente en un radio de [clearRadius]: 4 muestras alrededor.
-  static bool _gentle(Vector3 dir, double Function(Vector3) surface) {
+  static int _deg(double tan) => (math.atan(tan) * 180 / math.pi).floor();
+
+  /// La pendiente (tangente) más fuerte del claro: 8 direcciones, a 3 y
+  /// a [clearRadius] u del centro.
+  static double slopeAt(Vector3 dir, double Function(Vector3) surface) {
     final h0 = surface(dir);
     var e1 = dir.cross(Vector3(0, 1, 0));
     if (e1.length2 < 1e-6) e1 = dir.cross(Vector3(1, 0, 0));
     e1.normalize();
     final e2 = dir.cross(e1)..normalize();
-    for (final e in [e1, -e1, e2, -e2]) {
-      final d = (dir + e * (clearRadius / h0)).normalized();
-      if ((surface(d) - h0).abs() / clearRadius > maxSlope) return false;
+    var worst = 0.0;
+    for (var k = 0; k < 8; k++) {
+      final a = k * math.pi / 4;
+      final e = e1 * math.cos(a) + e2 * math.sin(a);
+      for (final r in [3.0, clearRadius]) {
+        final d = (dir + e * (r / h0)).normalized();
+        worst = math.max(worst, (surface(d) - h0).abs() / r);
+      }
     }
-    return true;
+    return worst;
   }
 }

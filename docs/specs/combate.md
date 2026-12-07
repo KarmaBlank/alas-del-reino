@@ -1611,7 +1611,8 @@ k².
 parry y esquiva con un compás conocido:
 
 - Aparece a 3 u delante, al ras del suelo, y entra en pelea. No se
-  mueve de su sitio: solo gira (§18.14).
+  mueve de su sitio: solo gira (§18.14); si te alejas, su sitio pasa a
+  3 u de ti (§18.15).
 - Suelta **solo la mordida de frente**, nunca técnica, con un golpe
   cada **2,5 s exactos** desde que aparece (`rhythmPeriod`):
   - **preparación de 0,8 s** (`rhythmWindup`);
@@ -1826,3 +1827,70 @@ bloquea; con el izquierdo apretado no bloquea»).
 - Llegue por donde llegue, el clic derecho se usa **una vez** por
   apretón.
 - El clic que captura el mouse sigue sin hacer nada más.
+
+### 18.15 Bloqueo y parry contra F8 (prueba de 2a42101, 2026-12-07)
+
+**Un golpe contaba dos veces** (registro: «parry» y, en el mismo
+golpe, «bloqueado» cobrando estamina).
+
+- **Causa**: al resolver el parry, la pelea tambalea a la salvaje y
+  agrega eventos a la lista que el controlador estaba recorriendo. La
+  vuelta se cortaba sin limpiarla y el mismo impacto se jugaba otra vez
+  al cuadro siguiente, ya sin el parry armado.
+- **Ahora**: los eventos se sacan de la lista antes de jugarlos. Además
+  cada golpe de una salvaje se resuelve **una sola vez** por víctima:
+  otro impacto de la misma salvaje en menos de 0,3 s no cuenta.
+
+**La ventana del parry y el compás.**
+
+- Todo cuenta en **tiempo de juego**: el compás de F8, la guardia y la
+  ventana del parry (0,22 s con escudo, 0,10 con el mandoble). La
+  ventana se mide **contra el contacto**: el impacto y el registro son
+  el mismo instante (el mismo paso). Entra si alzaste la guardia hace
+  ≤ la ventana y el parry estaba armado (no se arma si la soltaste hace
+  < 0,35 s: sin spam).
+- La cámara lenta del parry (0,2 s a 0,25) y el parón del bloqueo
+  frenan el tiempo de juego. Por eso, **en tiempo real**, el compás se
+  corre ~0,15 s después de cada parry (y un poco tras cada bloqueo). Un
+  desfase medido en tiempo real no sirve: mide con el registro.
+- **El registro** suma, al contacto: «escudo arriba hace X s (parry
+  armado | sin armar)» o «escudo abajo».
+
+**F8 se quedaba quieta y no se podía reiniciar.**
+
+- Se cansaba (sin aguante) y quedaba al lado tuyo sin pegar, con la
+  pelea abierta. Ahora **nunca se cansa**: bajo el 20 % de su aguante
+  se repone entera.
+- **F8 siempre**: con la de ritmo en pelea, F8 la **quita** («Salvaje de
+  ritmo guardada»); otra vez F8 la pone. F6 con una de práctica la
+  cambia por otra. Con una pelea de verdad sigue «Ya estás peleando».
+
+**F8 se quedaba lejos** («fuera de alcance» 40 veces, a 6–8 u).
+
+- Si la distancia de su sitio a ti cambia más de **0,75 u** de **3 u**
+  (`rhythmGap`, `rhythmSlack`), su sitio pasa a 3 u de ti, del lado en
+  que está, y camina hasta ahí (6 u/s). Siempre queda a su distancia
+  de golpe; el compás no cambia.
+
+**La cámara dentro del lomo.**
+
+- El choque no contaba a las salvajes **cansadas** (se saltaban como
+  blanco y también como cuerpo): la F8 cansada quedaba atravesable.
+  Ahora el cuerpo de una cansada también empuja.
+- En **3.ª persona** la cámara, detrás del viajero, también se prueba
+  contra las esferas (con margen 0,12 u): si entra en un cuerpo, el
+  viajero se aparta lo mismo.
+
+**F8 no te sigue lejos**: si te alejas más de **15 u** de donde
+apareció, se guarda sola («te alejaste · F8 la vuelve a poner»). Antes
+te seguía hasta el claro de práctica.
+
+**El salto no te cruza**: si te acercas durante su preparación, la
+marca queda detrás de ti y el tirón o el salto te pasaba por encima.
+Ahora, si el camino de la salvaje a su meta pasa a menos de su
+distancia de ti, la meta queda a esa distancia **del lado de donde
+viene**.
+
+**Tests** (`rhythm_wild_test`): si te alejas a 7 u, se pone a 3 u y te
+vuelve a alcanzar; 200 golpes fuertes no la cansan; la línea del
+registro con el escudo.
