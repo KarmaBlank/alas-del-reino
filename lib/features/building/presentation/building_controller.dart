@@ -945,6 +945,8 @@ class BuildingController {
       seed: seed,
       seaRadius: game.flightWorld.seaRadius,
       surfaceRadius: game.flightWorld.surfaceRadius,
+      // Los de agua también: se puede viajar a ellos (`coop_loop.md` §4.3).
+      seabed: game.flightWorld.floorRadius,
     );
     return [
       for (final id in _awake)
