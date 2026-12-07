@@ -21,14 +21,12 @@ void main() {
     int seed, {
     double Function(Vector3)? surface,
     bool Function(Vector3)? water,
-    int Function(Vector3)? objects,
   }) =>
       PracticeClearing.find(
         start: start,
         seed: seed,
         surface: surface ?? (_) => _r,
         water: water ?? (_) => false,
-        objectsNear: objects ?? (_) => 0,
       );
 
   test('la misma semilla da el mismo claro; otra, otro', () {
@@ -58,22 +56,6 @@ void main() {
     );
     expect(bad.any((b) => _same(b, l.center)), isFalse);
     expect(_same(l.center, cands[5]), isTrue);
-  });
-
-  test('prefiere un lugar vacío y si no, el de menos cosas', () {
-    final cands = PracticeClearing.candidates(start, 9);
-    int count(Vector3 at) {
-      final d = at.normalized();
-      for (var i = 0; i < cands.length; i++) {
-        if (_same(cands[i], d)) return i == 7 ? 0 : 5 + i % 3;
-      }
-      return 9;
-    }
-
-    final l = find(9, objects: count);
-    expect(_same(l.center, cands[7]), isTrue);
-    final full = find(9, objects: (at) => count(at) == 0 ? 2 : count(at));
-    expect(count(full.center) == 0 ? 2 : count(full.center), 2);
   });
 
   test('sin candidato bueno, el inicio', () {

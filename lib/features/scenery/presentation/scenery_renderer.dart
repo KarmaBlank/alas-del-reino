@@ -21,6 +21,8 @@ import '../domain/scenery_obstacles.dart';
 import '../domain/scenery_presence.dart';
 import 'impostor_layer.dart';
 import 'instance_layer.dart';
+import '../../guide/data/practice_site.dart';
+import '../domain/scenery_keepout.dart';
 
 /// Escenografía v2 alrededor de la cámara (`scenery_v2.md`): árboles,
 /// matas y piedras instanciados por parches de ~77 u (dos niveles más
@@ -307,6 +309,8 @@ class SceneryRenderer {
         final built = await compute(_place, (
           config: config,
           measures: _measures,
+          // El claro de práctica queda despejado (`tutorial_combate.md` §2).
+          keepouts: PracticeSite.keepoutsFor(config),
           pieces: [for (final p in pieces) (key: p.key, near: p.near)],
         ));
         for (var i = 0; i < pieces.length; i++) {
@@ -494,6 +498,7 @@ _Assets _buildAssets(int seed) {
 typedef _Job = ({
   PlanetConfig config,
   PlantMeasures measures,
+  List<SceneryKeepout> keepouts,
   List<({PatchKey key, bool near})> pieces,
 });
 
@@ -501,7 +506,8 @@ List<SceneryPatch> _place(_Job job) {
   final sampler = TerrainSampler(job.config);
   return [
     for (final p in job.pieces)
-      placeScenery(sampler, p.key, near: p.near, measures: job.measures),
+      placeScenery(sampler, p.key,
+          near: p.near, measures: job.measures, keepouts: job.keepouts),
   ];
 }
 

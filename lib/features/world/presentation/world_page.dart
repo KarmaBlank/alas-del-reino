@@ -63,6 +63,7 @@ import '../../creatures/domain/codex.dart';
 import '../../guide/domain/guide.dart';
 import '../../guide/presentation/guide_controller.dart';
 import '../../guide/presentation/guide_views.dart';
+import '../../guide/presentation/practice_controller.dart';
 import '../../interaction/presentation/bird_offer.dart';
 import '../../inventory/domain/item_catalog.dart';
 import '../../inventory/presentation/loot_feed_view.dart';
@@ -202,6 +203,14 @@ class _WorldPageState extends State<WorldPage> {
     },
   );
 
+  /// El claro de práctica y su armero (`tutorial_combate.md`).
+  late final PracticeController _practice = PracticeController(
+    game: _game,
+    combat: _combat,
+    camp: _camp,
+    guide: _guide,
+  );
+
   /// El control (Xbox, PlayStation…), junto con el teclado.
   late final GamepadInput _pad = GamepadInput(onAction: _onPad);
 
@@ -316,6 +325,7 @@ class _WorldPageState extends State<WorldPage> {
     _camp.dispose();
     unawaited(_panel.close());
     _loop.dispose();
+    _practice.dispose();
     _guide.dispose();
     _combat.dispose();
     _creatures.dispose();
@@ -392,6 +402,7 @@ class _WorldPageState extends State<WorldPage> {
       _villages.interactOffers,
       _creatures.interactOffers,
       () => birdOffers(_game, feed: _combat.feedBird),
+      _practice.interactOffers,
     ]);
     // Sin manos en la pantalla de inicio (el juego corre detrás, pero no
     // estás jugando) ni en la vista de obra (cámara libre, B):
@@ -528,6 +539,12 @@ class _WorldPageState extends State<WorldPage> {
         _creatures.raiseSelected();
         return KeyEventResult.handled;
       }
+    }
+    // El armero del claro de práctica: 1–4 eligen, Esc cierra
+    // (`tutorial_combate.md` §5).
+    if (_practice.choose(_digits.indexOf(key)) ||
+        (key == LogicalKeyboardKey.escape && _practice.close())) {
+      return KeyEventResult.handled;
     }
     // Panel de un aldeano: 1–6 eligen, Esc cierra; Esc también dice que
     // no a un entrenador (`aldeas_y_liga.md` §11).
@@ -1265,6 +1282,13 @@ class _WorldPageState extends State<WorldPage> {
               ),
             if (mode == ViewMode.flight && !_showStart)
               Positioned.fill(child: ControlsPanel(guide: _guide)),
+            if (mode == ViewMode.flight && !_showStart)
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 150,
+                child: RackStrip(practice: _practice),
+              ),
             if (_showStart && mode == ViewMode.flight)
               Positioned.fill(
                 child: CoopStartPanel(coop: _coop, onClose: _closeStart),

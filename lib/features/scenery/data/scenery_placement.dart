@@ -10,6 +10,7 @@ import '../domain/scenery_obstacles.dart';
 import 'plant_generator.dart';
 import 'rock_instances.dart';
 import 'scenery_records.dart';
+import '../domain/scenery_keepout.dart';
 
 /// Reparto de la escenografía v2 de un parche (`scenery_v2.md` §2), en
 /// arreglos planos para armarse en un isolate.
@@ -83,6 +84,7 @@ SceneryPatch placeScenery(
   PatchKey key, {
   required bool near,
   PlantMeasures? measures,
+  List<SceneryKeepout> keepouts = const [],
 }) {
   final config = sampler.config;
   final m = measures ?? measureAllPlants(config.seed);
@@ -135,6 +137,8 @@ SceneryPatch placeScenery(
       if (elev[c] <= 1.0) continue;
       final r = rolls[c];
       final p = ground[c]!;
+      // Los lugares despejados (el claro de práctica): nada.
+      if (keepouts.isNotEmpty && SceneryKeepout.any(keepouts, p)) continue;
       final up = p.normalized();
       final yaw = r[4] * 2 * math.pi;
       final density = _forestDensity(p, s.biome);
@@ -203,6 +207,7 @@ SceneryPatch placeScenery(
         final s = sampler.sample(dir.x, dir.y, dir.z);
         if (s.elevation * top <= 0.6) continue;
         final p = dir * (config.radius + s.elevation * top);
+        if (keepouts.isNotEmpty && SceneryKeepout.any(keepouts, p)) continue;
         final density = _forestDensity(p, s.biome);
         final kind = _pickBush(s.biome, r[2], density);
         if (kind == null) continue;

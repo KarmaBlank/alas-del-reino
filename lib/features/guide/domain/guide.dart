@@ -1,3 +1,5 @@
+import 'combat_course.dart';
+
 /// Lo que la guía necesita saber del juego para ver si cumpliste un paso
 /// (`guia.md` §2). Lo arma la presentación; aquí no se toca el mundo.
 class GuideSnapshot {
@@ -63,6 +65,15 @@ final List<GuideStep> guideSteps = [
     'Da unos pasos por el mundo.',
     'WASD caminar · Shift correr · Espacio saltar · clic: mirar con el mouse',
     (s) => s.walked >= 15,
+  ),
+  // El circuito de combate (`tutorial_combate.md` §6): sus subpasos los
+  // lleva [Guide.course]; la tarjeta los muestra en su lugar.
+  GuideStep(
+    Guide.combat,
+    'Aprende a pelear',
+    'Ve al claro de práctica, cerca del inicio.',
+    'E en el armero',
+    (s) => false,
   ),
   GuideStep(
     'santuario',
@@ -145,12 +156,27 @@ final List<GuideStep> guideSteps = [
 
 /// El avance por los pasos. [index] == número de pasos: guía terminada.
 class Guide {
-  Guide({this.index = 0, this.hidden = false, List<GuideStep>? steps})
-    : steps = steps ?? guideSteps;
+  Guide({
+    this.index = 0,
+    this.hidden = false,
+    List<GuideStep>? steps,
+    CombatCourse? course,
+  }) : steps = steps ?? guideSteps,
+       course = course ?? CombatCourse();
 
   final List<GuideStep> steps;
   int index;
   bool hidden;
+
+  /// El circuito de combate (`tutorial_combate.md`), que es el paso
+  /// [combat] de la guía.
+  final CombatCourse course;
+
+  /// Id del paso del circuito.
+  static const combat = 'combate';
+
+  /// Se está en el circuito ahora.
+  bool get inCourse => current?.id == combat && course.active;
 
   bool get finished => index >= steps.length;
   GuideStep? get current => finished ? null : steps[index];
@@ -159,17 +185,23 @@ class Guide {
   /// el paso.
   bool update(GuideSnapshot s) {
     final from = index;
-    while (!finished && steps[index].done(s)) {
+    while (!finished && _done(steps[index], s)) {
       index++;
     }
     return index != from;
   }
+
+  /// El circuito se cumple terminándolo o saltándolo; un guardado viejo
+  /// no lo fuerza (§6).
+  bool _done(GuideStep st, GuideSnapshot s) =>
+      st.id == combat ? course.over || course.legacy : st.done(s);
 
   /// Se guarda el **id** del paso (el orden cambió el 2026-12-07).
   Map<String, Object?> toJson() => {
     'paso': index,
     'id': current?.id ?? fin,
     'oculta': hidden,
+    'combate': course.toJson(),
   };
 
   /// Id guardado cuando la guía terminó.
@@ -181,18 +213,32 @@ class Guide {
   static Guide fromJson(Map<String, Object?> j) {
     final hidden = j['oculta'] == true;
     final id = j['id'];
+    final int index;
     if (id is String) {
-      if (id == fin) return Guide(index: guideSteps.length, hidden: hidden);
-      final i = guideSteps.indexWhere((s) => s.id == id);
-      return Guide(index: i < 0 ? 0 : i, hidden: hidden);
+      if (id == fin) {
+        index = guideSteps.length;
+      } else {
+        final i = guideSteps.indexWhere((s) => s.id == id);
+        index = i < 0 ? 0 : i;
+      }
+    } else {
+      // Guardado viejo (solo el número, con el orden de antes): si la había
+      // terminado sigue terminada; si no, vuelve al principio y [update]
+      // salta sola lo que ya está hecho.
+      final old = (j['paso'] as num?)?.toInt() ?? 0;
+      index = old >= legacyLength ? guideSteps.length : 0;
     }
-    // Guardado viejo (solo el número, con el orden de antes): si la había
-    // terminado sigue terminada; si no, vuelve al principio y [update]
-    // salta sola lo que ya está hecho.
-    final old = (j['paso'] as num?)?.toInt() ?? 0;
+    // Sin `combate`: si aún no pasó del circuito, lo hace entero; si no,
+    // es un guardado viejo (`tutorial_combate.md` §5).
+    final c = j['combate'];
+    final atStart = index <= guideSteps.indexWhere((s) => s.id == combat);
     return Guide(
-      index: old >= legacyLength ? guideSteps.length : 0,
+      index: index,
       hidden: hidden,
+      course: CombatCourse.fromJson(
+        c is Map<String, Object?> ? c : null,
+        fresh: atStart,
+      ),
     );
   }
 }

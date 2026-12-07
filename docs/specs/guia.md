@@ -29,23 +29,29 @@ que se hace a pie y con esa montura; el ave y el vuelo, después.
 | # | Paso | Se cumple cuando |
 |---|---|---|
 | 1 | Camina y mira (WASD, clic para el mouse) | caminaste 15 u a pie |
-| 2 | Despierta un santuario (corre por sus 3 puertas de luz; los de cerca del inicio son de tierra, `coop_loop.md` §4.1) | 1 santuario despierto |
-| 3 | Encuentra una criatura (la montura de cerca del inicio; J abre el Códice) | 1 especie vista |
-| 4 | Dómala (su comida favorita hasta 3 corazones, o rendida tras una pelea; luego mantén H, `criaturas.md` §17) | 1 especie vinculada |
-| 5 | Móntala (E) | 3 s montado en una criatura, o ya volaste |
-| 6 | Junta madera y piedra (clic a árboles y rocas, E recoge) | 3 de madera y 5 de piedra, o ya tienes la fogata |
-| 7 | Arma y pon una fogata (Tab inventario, clic para ponerla) | hay una fogata puesta |
-| 8 | Doma el ave de su nido (3 bayas, E junto a ella) | el ave es tuya, o ya volaste |
-| 9 | Monta el ave y vuela (E, Espacio aletea) | 4 s en el aire montado |
-| 10 | Junta plumas doradas (vuela a través de ellas) | 3 plumas |
-| 11 | Funda tu base (B junto a la fogata) | 1 base |
+| 2 | Aprende a pelear: el circuito del claro de práctica (`tutorial_combate.md`; la tarjeta muestra sus 6 subpasos) | lo terminaste o lo saltaste (F2), o es un guardado de antes del circuito |
+| 3 | Despierta un santuario (corre por sus 3 puertas de luz; los de cerca del inicio son de tierra, `coop_loop.md` §4.1) | 1 santuario despierto |
+| 4 | Encuentra una criatura (la montura de cerca del inicio; J abre el Códice) | 1 especie vista |
+| 5 | Dómala (su comida favorita hasta 3 corazones, o rendida tras una pelea; luego mantén H, `criaturas.md` §17) | 1 especie vinculada |
+| 6 | Móntala (E) | 3 s montado en una criatura, o ya volaste |
+| 7 | Junta madera y piedra (clic a árboles y rocas, E recoge) | 3 de madera y 5 de piedra, o ya tienes la fogata |
+| 8 | Arma y pon una fogata (Tab inventario, clic para ponerla) | hay una fogata puesta |
+| 9 | Doma el ave de su nido (3 bayas, E junto a ella) | el ave es tuya, o ya volaste |
+| 10 | Monta el ave y vuela (E, Espacio aletea) | 4 s en el aire montado |
+| 11 | Junta plumas doradas (vuela a través de ellas) | 3 plumas |
+| 12 | Funda tu base (B junto a la fogata) | 1 base |
 
-- Cada paso tiene un **id** (`camina`, `santuario`, `criatura`,
+- Cada paso tiene un **id** (`camina`, `combate`, `santuario`, `criatura`,
   `vinculo`, `montar`, `materiales`, `fogata`, `ave`, `volar`, `plumas`,
   `base`) y se guarda el id, no el número, así el orden puede cambiar.
 - Un guardado viejo (solo el número, orden de 9 pasos): si estaba
   terminada sigue terminada; si no, vuelve al paso 1 y salta solo lo ya
   hecho.
+- El circuito (`combate`, desde el 2026-12-07) guarda en `guia.json`,
+  bajo `combate`, su subpaso, el estilo elegido y si usó el cambio
+  (`tutorial_combate.md` §7). Sin `combate`: si la guía iba por
+  `camina`, hace el circuito; si iba más adelante, es un guardado viejo
+  y el paso queda hecho.
 
 Al terminar dice «¡Listo! Ya sabes lo básico» 6 s y se esconde.
 

@@ -15,6 +15,18 @@ abstract final class TrainingDummyLook {
   static const sackY = 0.36;
 }
 
+/// Las piezas del claro de práctica (`tutorial_combate.md` §2).
+enum PropKind { sack, arm, target }
+
+/// Medidas de la diana y del armero a la vista.
+abstract final class PropLook {
+  /// Centro del disco de la diana sobre los pies y su radio.
+  static const targetY = 0.5, targetRadius = 0.32;
+
+  /// Se dibujan a menos de esto de la cámara (§2).
+  static const drawRange = 60.0;
+}
+
 /// Lo que se dibuja de las peleas (`combate.md` §3.5 y §11): pared de cada
 /// zona (≤ 2 a la vez, la más cercana primero), marcas en el suelo (1
 /// draw), efectos (1 draw) y flechas (1 draw). Sin sombra y fuera del
@@ -427,6 +439,174 @@ class FightZoneView {
     n.rotation = _dummyBase * vm.Quaternion.axisAngle(_dummySwayAxis, a);
   }
 
+  // ── Piezas del claro de práctica (`tutorial_combate.md` §2) ─────────
+
+  final Map<String, _PropNode> _propNodes = {};
+
+  static PhysicallyBasedMaterial _mat(double r, double g, double b) =>
+      PhysicallyBasedMaterial()
+        ..baseColorFactor = vm.Vector4(r, g, b, 1)
+        ..roughnessFactor = 0.95
+        ..metallicFactor = 0;
+
+  static Node _part(Geometry g, Material m, double x, double y, double z) =>
+      Node(mesh: Mesh(g, m))..position = vm.Vector3(x, y, z);
+
+  /// De +Y al «arriba» de [at], girado para que +Z mire a [facing].
+  vm.Quaternion _place(vm.Vector3 at, vm.Vector3? facing) {
+    final up = at.normalized();
+    final q = _orient(up);
+    if (facing != null) {
+      final f = facing - up * facing.dot(up);
+      if (f.length2 > 1e-6) {
+        final localF = q.conjugated().rotated(f.normalized());
+        q.setFrom(q * vm.Quaternion.axisAngle(
+            vm.Vector3(0, 1, 0), math.atan2(localF.x, localF.z)));
+      }
+    }
+    return q;
+  }
+
+  /// Pone la pieza [key] de clase [kind] con los pies en [at], de cara a
+  /// [facing]; [kind] null la quita.
+  void prop(String key, PropKind? kind, {vm.Vector3? at, vm.Vector3? facing}) {
+    final old = _propNodes.remove(key);
+    if (old != null) root.remove(old.node);
+    if (kind == null || at == null) return;
+    final wood = _mat(0.36, 0.23, 0.13), straw = _mat(0.86, 0.72, 0.38);
+    final n = Node(name: key);
+    Node? arm;
+    switch (kind) {
+      case PropKind.sack:
+      case PropKind.arm:
+        n
+          ..add(_part(CuboidGeometry(vm.Vector3(0.32, 0.03, 0.32)), wood, 0, 0.015, 0))
+          ..add(_part(
+              CylinderGeometry(
+                  bottomRadius: 0.025, topRadius: 0.022, height: 0.5, radialSegments: 6),
+              wood, 0, 0.25, 0))
+          ..add(_part(
+              CylinderGeometry(
+                  bottomRadius: 0.12, topRadius: 0.14, height: 0.26, radialSegments: 8),
+              straw, 0, TrainingDummyLook.sackY, 0))
+          ..add(_part(SphereGeometry(radius: 0.08, segments: 8, rings: 6), straw, 0, 0.55, 0));
+        if (kind == PropKind.arm) {
+          // El brazo: un listón que gira en el hombro (derecho del muñeco).
+          arm = Node(name: '$key-brazo')..position = vm.Vector3(-0.15, 0.46, 0);
+          arm.add(_part(CuboidGeometry(vm.Vector3(0.04, 0.04, 0.42)), wood, 0, 0, 0.19));
+          n.add(arm);
+        }
+      case PropKind.target:
+        // Un caballete con el disco: paja, anillo rojo y centro.
+        n
+          ..add(_part(CuboidGeometry(vm.Vector3(0.04, 0.62, 0.04)), wood, -0.22, 0.31, -0.05))
+          ..add(_part(CuboidGeometry(vm.Vector3(0.04, 0.62, 0.04)), wood, 0.22, 0.31, -0.05))
+          ..add(Node(
+              mesh: Mesh(
+                  CylinderGeometry(
+                      bottomRadius: PropLook.targetRadius,
+                      topRadius: PropLook.targetRadius,
+                      height: 0.05,
+                      radialSegments: 14),
+                  straw))
+            ..position = vm.Vector3(0, PropLook.targetY, 0)
+            ..rotation = vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0), math.pi / 2))
+          ..add(Node(
+              mesh: Mesh(
+                  CylinderGeometry(
+                      bottomRadius: 0.16, topRadius: 0.16, height: 0.055, radialSegments: 12),
+                  _mat(0.75, 0.18, 0.14)))
+            ..position = vm.Vector3(0, PropLook.targetY, 0)
+            ..rotation = vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0), math.pi / 2))
+          ..add(Node(
+              mesh: Mesh(
+                  CylinderGeometry(
+                      bottomRadius: 0.06, topRadius: 0.06, height: 0.06, radialSegments: 10),
+                  _mat(0.95, 0.85, 0.5)))
+            ..position = vm.Vector3(0, PropLook.targetY, 0)
+            ..rotation = vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0), math.pi / 2));
+    }
+    final q = _place(at, facing);
+    n
+      ..position = at
+      ..rotation = q;
+    root.add(n);
+    _propNodes[key] = _PropNode(n, q, arm);
+  }
+
+  /// El armero (`tutorial_combate.md` §2): un estante con los 4 estilos
+  /// colgados; null lo quita. No se golpea.
+  void rack(vm.Vector3? at, {vm.Vector3? facing}) {
+    final old = _propNodes.remove(_rackKey);
+    if (old != null) root.remove(old.node);
+    if (at == null) return;
+    final wood = _mat(0.36, 0.23, 0.13), steel = _mat(0.62, 0.66, 0.7);
+    final n = Node(name: _rackKey)
+      ..add(_part(CuboidGeometry(vm.Vector3(0.05, 0.6, 0.05)), wood, -0.38, 0.3, 0))
+      ..add(_part(CuboidGeometry(vm.Vector3(0.05, 0.6, 0.05)), wood, 0.38, 0.3, 0))
+      ..add(_part(CuboidGeometry(vm.Vector3(0.84, 0.05, 0.06)), wood, 0, 0.56, 0))
+      // Espada y escudo, mandoble, arco y bastón (de izquierda a derecha
+      // vistos de frente).
+      ..add(_part(CuboidGeometry(vm.Vector3(0.03, 0.3, 0.015)), steel, 0.27, 0.38, 0.05))
+      ..add(_part(
+          CylinderGeometry(bottomRadius: 0.09, topRadius: 0.09, height: 0.03, radialSegments: 10)
+            ,
+          _mat(0.55, 0.35, 0.2), 0.2, 0.35, 0.06)
+        ..rotation = vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0), math.pi / 2))
+      ..add(_part(CuboidGeometry(vm.Vector3(0.04, 0.46, 0.015)), steel, 0.07, 0.3, 0.05))
+      ..add(_part(CuboidGeometry(vm.Vector3(0.025, 0.44, 0.025)), _mat(0.5, 0.32, 0.16), -0.09, 0.32, 0.05))
+      ..add(_part(CuboidGeometry(vm.Vector3(0.025, 0.46, 0.025)), wood, -0.25, 0.3, 0.05))
+      ..add(_part(SphereGeometry(radius: 0.045, segments: 8, rings: 6), _mat(0.4, 0.65, 1.0), -0.25, 0.55, 0.05));
+    final q = _place(at, facing);
+    n
+      ..position = at
+      ..rotation = q;
+    root.add(n);
+    _propNodes[_rackKey] = _PropNode(n, q, null);
+  }
+
+  static const _rackKey = 'armero';
+
+  /// La pieza [key] recibió un golpe que viene en [dir]: se mece.
+  void propHit(String key, vm.Vector3 dir) {
+    final p = _propNodes[key];
+    if (p == null) return;
+    final local = p.base.conjugated().rotated(dir);
+    p.axis.setValues(local.z, 0, -local.x);
+    if (p.axis.length2 < 1e-6) p.axis.setValues(1, 0, 0);
+    p.axis.normalize();
+    p.sway = 1;
+  }
+
+  /// El brazo del muñeco [key]: [raise] 0–1 (alzado, brilla en ámbar) y
+  /// [swing] 0–1 (el barrido de lado a lado al frente).
+  void armPose(String key, double raise, double swing) {
+    final arm = _propNodes[key]?.arm;
+    if (arm == null) return;
+    // Alzado: hacia atrás y arriba; barriendo: de su derecha al frente
+    // y a su izquierda.
+    final yaw = swing > 0 ? -math.pi / 2 + math.pi * swing : -math.pi / 2;
+    final pitch = swing > 0 ? 0.0 : -1.1 * raise;
+    arm.rotation = vm.Quaternion.axisAngle(vm.Vector3(0, 1, 0), yaw) *
+        vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0), pitch);
+    // El destello ámbar del aviso (como la mordida, §3).
+    if (raise > 0.6 && _rng.nextDouble() < 0.25) {
+      final g = arm.globalTransform;
+      trail(vm.Vector3(g[12], g[13], g[14]), vm.Vector3(2.4, 1.6, 0.4), size: 0.03);
+    }
+  }
+
+  void _tickProps(double dt) {
+    for (final p in _propNodes.values) {
+      p.node.visible = p.node.position.distanceTo(_camera) < PropLook.drawRange;
+      if (p.sway <= 0) continue;
+      p.sway = math.max(0, p.sway - dt / 0.8);
+      final t = 1 - p.sway;
+      final a = 0.28 * p.sway * math.sin(t * math.pi * 4);
+      p.node.rotation = p.base * vm.Quaternion.axisAngle(p.axis, a);
+    }
+  }
+
   // ── Cuadro ───────────────────────────────────────────────────────────
 
   final vm.Vector3 _camera = vm.Vector3.zero();
@@ -440,6 +620,7 @@ class FightZoneView {
     _time += dt;
     _camera.setFrom(camera);
     _tickDummy(dt);
+    _tickProps(dt);
     // Paredes: fundido de la zona y latido suave de las runas.
     final walls = _walls.values.toList()
       ..sort(
@@ -596,4 +777,15 @@ class _Arrow {
   final vm.Vector3 from = vm.Vector3.zero(), to = vm.Vector3.zero();
   double t = 0, speed = 0;
   bool alive = false;
+}
+
+/// Una pieza del claro a la vista: su nodo, su giro de base, el brazo (si
+/// tiene) y el mecerse tras un golpe.
+class _PropNode {
+  _PropNode(this.node, this.base, this.arm);
+  final Node node;
+  final vm.Quaternion base;
+  final Node? arm;
+  final vm.Vector3 axis = vm.Vector3(1, 0, 0);
+  double sway = 0;
 }

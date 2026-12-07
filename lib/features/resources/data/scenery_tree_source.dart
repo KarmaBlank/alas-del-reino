@@ -8,6 +8,8 @@ import '../../planet/domain/terrain_sampler.dart';
 import '../../scenery/data/plant_generator.dart';
 import '../../scenery/data/scenery_objects.dart';
 import '../domain/resource_nodes.dart';
+import '../../guide/data/practice_site.dart';
+import '../../scenery/domain/scenery_keepout.dart';
 
 /// Árboles y arbustos de la escenografía v2 como nodos de recursos
 /// (`recursos.md` §3): sale del mismo reparto que se dibuja
@@ -78,7 +80,10 @@ class SceneryTreeSource implements ResourceNodeSource {
 
   void _build(PatchKey key) {
     if (!_pending.add(key)) return;
-    unawaited(compute(_buildPatch, (sampler: sampler, key: key)).then((list) {
+    final keepouts = PracticeSite.keepoutsOf(sampler);
+    unawaited(compute(
+            _buildPatch, (sampler: sampler, key: key, keepouts: keepouts))
+        .then((list) {
       _pending.remove(key);
       _patches[key] = list;
       revision++;
@@ -86,9 +91,11 @@ class SceneryTreeSource implements ResourceNodeSource {
   }
 }
 
-List<ResourceNode> _buildPatch(({TerrainSampler sampler, PatchKey key}) job) =>
-    [
-      for (final o in sceneryObjects(job.sampler, job.key))
+List<ResourceNode> _buildPatch(
+  ({TerrainSampler sampler, PatchKey key, List<SceneryKeepout> keepouts}) job,
+) => [
+      for (final o
+          in sceneryObjects(job.sampler, job.key, keepouts: job.keepouts))
         ?nodeFromScenery(o),
     ];
 

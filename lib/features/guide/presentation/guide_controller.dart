@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
 import '../data/guide_store.dart';
+import '../domain/combat_course.dart';
 import '../domain/guide.dart';
 
 /// Qué ve la tarjeta: el paso (o null si no hay que mostrar nada).
@@ -14,6 +15,8 @@ typedef GuideView = ({
   String body,
   String keys,
   bool done,
+  // Encabezado propio (el circuito de combate); null: «Primeros pasos».
+  String? header,
 });
 
 /// Revisa la guía 4 veces por segundo (`guia.md` §3) y guarda el avance.
@@ -51,13 +54,63 @@ class GuideController {
   double _walked = 0, _flown = 0, _ridden = 0;
   double _doneFor = 0;
 
+  /// El aviso del circuito (terminado o saltado) y cuánto le queda.
+  CourseCard? _note;
+  double _noteFor = 0;
+
   bool get hidden => _guide.hidden;
 
+  /// El circuito de combate (`tutorial_combate.md`): el armero y el claro
+  /// le cuentan lo que haces.
+  CombatCourse get course => _guide.course;
+
+  /// Se está en el circuito (paso 2 de la guía).
+  bool get inCourse => _guide.inCourse;
+
+  /// Resaltar las barras de vida, estamina y maná (último subpaso, §4).
+  final ValueNotifier<bool> highlightBars = ValueNotifier(false);
+
   void toggleHidden() {
+    // Durante el circuito, F2 además lo salta y lo dice (§6).
+    if (_guide.inCourse) {
+      course.skip();
+      _showNote((
+        title: 'Circuito saltado',
+        body: 'El claro sigue ahí.',
+        keys: '',
+      ), 3);
+      _guide.hidden = true;
+      _guide.update(_snap());
+      GuideStore.save(_guide);
+      _publish();
+      return;
+    }
     _guide.hidden = !_guide.hidden;
     GuideStore.save(_guide);
     _publish();
   }
+
+  /// El circuito avanzó (o se eligió arma): guardar y mostrar. Si
+  /// terminó, el aviso de §4 durante 6 s.
+  void courseChanged() {
+    if (course.done && _note == null && _guide.current?.id == Guide.combat) {
+      _showNote((
+        title: '¡Listo para pelear!',
+        body: 'Los otros estilos se fabrican en la mesa.',
+        keys: '',
+      ), 6);
+    }
+    _guide.update(_snap());
+    GuideStore.save(_guide);
+    _publish();
+  }
+
+  void _showNote(CourseCard c, double seconds) {
+    _note = c;
+    _noteFor = seconds;
+  }
+
+  GuideSnapshot _snap() => snapshot(_walked, _flown).withRidden(_ridden);
 
   void toggleControls() => controlsOpen.value = !controlsOpen.value;
 
@@ -84,13 +137,23 @@ class GuideController {
     if (flying()) _flown += dt;
     if (ridingCreature?.call() ?? false) _ridden += dt;
 
+    if (_noteFor > 0) {
+      _noteFor -= dt;
+      if (_noteFor <= 0) {
+        _note = null;
+        _publish();
+      }
+    }
+    if (_guide.inCourse && course.tick(dt)) courseChanged();
+    final bars = _guide.inCourse && course.step == CourseStep.bars;
+    if (highlightBars.value != bars) highlightBars.value = bars;
     if (_doneFor > 0) {
       _doneFor -= dt;
       if (_doneFor <= 0) _publish();
       return;
     }
     if (_guide.finished) return;
-    if (_guide.update(snapshot(_walked, _flown).withRidden(_ridden))) {
+    if (_guide.update(_snap())) {
       GuideStore.save(_guide);
       if (_guide.finished) _doneFor = 6;
       _publish();
@@ -99,7 +162,18 @@ class GuideController {
 
   void _publish() {
     final n = _guide.steps.length;
-    if (_guide.hidden) {
+    final note = _note;
+    if (note != null) {
+      view.value = (
+        number: 0,
+        total: 0,
+        title: note.title,
+        body: note.body,
+        keys: note.keys,
+        done: true,
+        header: 'Combate',
+      );
+    } else if (_guide.hidden) {
       view.value = null;
     } else if (_doneFor > 0) {
       view.value = (
@@ -111,9 +185,24 @@ class GuideController {
             'F1: todos los controles.',
         keys: '',
         done: true,
+        header: null,
       );
     } else {
       final s = _guide.current;
+      if (_guide.inCourse) {
+        final c = course.card();
+        view.value = (
+          number: _guide.index + 1,
+          total: n,
+          title: c.title,
+          body: c.body,
+          keys: c.keys,
+          done: false,
+          header: 'Combate · ${course.step.index + 1} de '
+              '${CourseStep.values.length}',
+        );
+        return;
+      }
       view.value = s == null
           ? null
           : (
@@ -123,6 +212,7 @@ class GuideController {
               body: s.body,
               keys: s.keys,
               done: false,
+              header: null,
             );
     }
   }
@@ -131,5 +221,6 @@ class GuideController {
     _timer?.cancel();
     view.dispose();
     controlsOpen.dispose();
+    highlightBars.dispose();
   }
 }

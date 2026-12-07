@@ -818,11 +818,16 @@ class PlayerBars {
     this.mana = -1,
     this.exhausted = false,
     this.inFight = false,
+    this.highlight = false,
   });
 
   /// Vida, estamina y maná (0–1; maná −1 si no se muestra).
   final double hp, stamina, mana;
   final bool exhausted, inFight;
+
+  /// Resaltadas con un borde dorado que late (el circuito de combate,
+  /// `tutorial_combate.md` §4, paso «Mira tus barras»).
+  final bool highlight;
 
   @override
   bool operator ==(Object other) =>
@@ -831,10 +836,12 @@ class PlayerBars {
       other.stamina == stamina &&
       other.mana == mana &&
       other.exhausted == exhausted &&
-      other.inFight == inFight;
+      other.inFight == inFight &&
+      other.highlight == highlight;
 
   @override
-  int get hashCode => Object.hash(hp, stamina, mana, exhausted, inFight);
+  int get hashCode =>
+      Object.hash(hp, stamina, mana, exhausted, inFight, highlight);
 }
 
 /// Una barra animada: lo lleno sigue rápido, lo gastado queda blanco
@@ -911,7 +918,8 @@ class _PlayerBarsViewState extends State<PlayerBarsView>
     _mp.step(dt, math.max(0, b.mana), inFight: b.inFight, shown: b.mana >= 0);
     setState(() {});
     // Quieta e invisible o entera: se duerme hasta el próximo cambio.
-    final blink = b.exhausted || (b.hp < 0.25 && _hp.alpha > 0.01);
+    final blink =
+        b.exhausted || b.highlight || (b.hp < 0.25 && _hp.alpha > 0.01);
     if (!blink && _hp.settled && _st.settled && _mp.settled) _ticker.stop();
   }
 
@@ -939,6 +947,7 @@ class _PlayerBarsViewState extends State<PlayerBarsView>
               (_mp, const Color(0xFF4A9BF0), false),
             ],
             exhausted: b.exhausted,
+            highlight: b.highlight,
           ),
         ),
       ),
@@ -952,11 +961,12 @@ class _BarsPainter extends CustomPainter {
     required this.time,
     required this.rows,
     required this.exhausted,
+    this.highlight = false,
   });
 
   final double k, time;
   final List<(BarAnim, Color, bool)> rows;
-  final bool exhausted;
+  final bool exhausted, highlight;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -1002,6 +1012,16 @@ class _BarsPainter extends CustomPainter {
           ..strokeWidth = 1.2 * k
           ..color = Color.fromRGBO(26, 20, 16, 0.85 * a),
       );
+      if (highlight) {
+        final g = 0.55 + 0.45 * math.sin(time * 2 * math.pi * 1.2);
+        canvas.drawRRect(
+          r.inflate(2.5 * k),
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2 * k
+            ..color = Color.fromRGBO(255, 214, 110, g * a),
+        );
+      }
       y -= h + gap;
     }
   }

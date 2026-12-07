@@ -29,14 +29,15 @@ despacio, y te deja **elegir tu primer estilo**.
   - Sirve el primero en tierra firme (no agua) con pendiente < 15° en
     un radio de 6 u.
   - Si ninguno sirve, se usa el punto de inicio (siempre hay suelo ahí).
-- **Despejado**: el claro no tiene árboles, arbustos ni piedras a
-  menos de 6 u de su centro. En vez de una exclusión nueva en la
-  escenografía, se **elige un lugar que ya está vacío**: de los
-  candidatos que sirven, el primero sin nada de la escenografía
-  (`sceneryObjects`) a 6 u; si ninguno está vacío, el que tenga menos.
-  Así la escenografía no cambia y el claro sigue saliendo de la semilla.
-- **En `--prueba`**: el claro aparece a 6 u al costado de la fogata del
-  kit (`guia.md` §6), en vez de buscarlo.
+- **Despejado**: la escenografía no pone árboles, arbustos ni piedras
+  en el claro ni en la línea de tiro: una cápsula de **6 u** de radio
+  del muñeco de brazo a la diana (`SceneryKeepout`, en
+  `scenery/domain/`). El claro sale solo del terreno y la semilla
+  (`PracticeSite`), así que cada isolate de la escenografía lo calcula
+  igual y no hace falta guardar nada.
+  - Se probó elegir un lugar que ya estuviera vacío: en un pinar cerrado
+    (semilla 7) no hay ninguno a 12–24 u, por eso se despeja.
+- **En `--prueba`**: el mismo claro (queda a 12–24 u del inicio).
 - **Qué hay**, mirando desde el centro hacia el inicio:
 
 | Pieza | Dónde | Qué es |
@@ -142,19 +143,23 @@ la mesa (§17.2)» durante 6 s y se esconde.
 - `lib/features/guide/domain/combat_course.dart`: los subpasos, el
   avance y las reglas de elegir y cambiar el arma. Dart puro, con tests.
 - `lib/features/guide/domain/practice_clearing.dart`: dónde va el claro
-  según la semilla y el terreno (el suelo, el agua y la escenografía
-  entran como funciones). Dart puro.
+  según la semilla y el terreno (el suelo y el agua entran como
+  funciones). Dart puro.
+- `lib/features/guide/data/practice_site.dart`: el claro del planeta y
+  lo que despeja la escenografía (`scenery/domain/scenery_keepout.dart`).
 - `lib/features/combat/domain/arm_dummy.dart`: el brazo con ritmo
   (el mismo compás de §18.10).
-- `lib/features/guide/presentation/`: el armero (la tira de 4), las
-  piezas en la escena y la tarjeta.
+- `lib/features/guide/presentation/practice_controller.dart`: pone las
+  piezas, el armero (E, la tira de 4) y le pasa al circuito lo que pasa
+  en el combate. Las piezas se dibujan en `FightZoneView`; los golpes
+  y el brazo los atiende `CombatController`.
 
 ## 9. Pruebas
 
 - **El claro**:
   - la misma semilla da el mismo lugar;
   - siempre en tierra, entre 12 y 24 u, o en el inicio;
-  - prefiere el candidato sin escenografía a 6 u.
+  - la escenografía no pone nada en el claro ni en la línea de tiro.
 - **Los subpasos**:
   - avanzan con los hechos de su estilo y no con los de otro;
   - un recorrido simulado de cada estilo termina en ≤ 3 min;

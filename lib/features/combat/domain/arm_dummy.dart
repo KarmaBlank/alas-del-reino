@@ -12,6 +12,10 @@ class ArmDummy {
   /// Su peso para la guardia (como una salvaje de nivel 1).
   static const weight = 1.0, level = 1;
 
+  /// Lo que cuesta de estamina un barrido que te da de lleno (la vida no
+  /// baja, §3): lo de un bloqueo y un poco más.
+  static const hitStamina = 18.0;
+
   /// Reloj desde que te vio (s); 0 mientras está quieto.
   double t = 0;
 

@@ -30,9 +30,6 @@ abstract final class PracticeClearing {
   /// Pendiente máxima (tangente de 15°).
   static final maxSlope = math.tan(15 * math.pi / 180);
 
-  /// En `--prueba`: a esto al costado de la fogata del kit.
-  static const besideFire = 6.0;
-
   /// Un número de 0 a 1 de la semilla (el ángulo de partida).
   static double _hash01(int seed) {
     var x = (seed * 0x9E3779B1 + 0x7F4A7C15) & 0xFFFFFFFF;
@@ -63,33 +60,21 @@ abstract final class PracticeClearing {
     ];
   }
 
-  /// El claro cerca de [start]: el primer candidato en tierra, con
-  /// pendiente < 15° y sin escenografía a [clearRadius]; si ninguno está
-  /// vacío, el de menos cosas; si ninguno sirve, el inicio.
-  /// [surface]: radio del suelo en una dirección; [water]: si es agua;
-  /// [objectsNear]: cuántas cosas de la escenografía hay a 6 u de un
-  /// punto.
+  /// El claro cerca de [start]: el primer candidato en tierra y con
+  /// pendiente < 15° a [clearRadius]; si ninguno sirve, el inicio. La
+  /// escenografía no pone nada en él (`SceneryKeepout`).
+  /// [surface]: radio del suelo en una dirección; [water]: si es agua.
   static ClearingLayout find({
     required Vector3 start,
     required int seed,
     required double Function(Vector3 dir) surface,
     required bool Function(Vector3 dir) water,
-    required int Function(Vector3 at) objectsNear,
   }) {
-    Vector3? best;
-    var bestCount = 1 << 30;
     for (final dir in candidates(start, seed)) {
       if (water(dir) || !_gentle(dir, surface)) continue;
-      final at = dir * surface(dir);
-      final n = objectsNear(at);
-      if (n < bestCount) {
-        bestCount = n;
-        best = at;
-        if (n == 0) break;
-      }
+      return layout(dir * surface(dir), start);
     }
-    final c = best ?? start.clone();
-    return layout(c, start);
+    return layout(start.clone(), start);
   }
 
   /// Las piezas alrededor de [center], el armero mirando a [toward].

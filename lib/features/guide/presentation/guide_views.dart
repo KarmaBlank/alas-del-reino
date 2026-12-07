@@ -2,8 +2,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/ui/ui_components.dart';
 import '../../../core/ui/ui_tokens.dart';
+import '../domain/combat_course.dart';
 import '../domain/controls.dart';
 import 'guide_controller.dart';
+import 'practice_controller.dart';
 
 /// La tarjeta de «Primeros pasos» (`guia.md` §1), en papel del cuaderno
 /// (`ui.md`). Cambia de paso en dos tiempos: el paso viejo se desvanece
@@ -31,7 +33,7 @@ class GuideCard extends StatelessWidget {
         child: v == null
             ? const SizedBox.shrink()
             : UiCard(
-                key: ValueKey('${v.number}-${v.done}'),
+                key: ValueKey('${v.number}-${v.done}-${v.header}'),
                 width: 340,
                 padding: EdgeInsets.fromLTRB(
                   UiSpace.lg * k,
@@ -44,9 +46,10 @@ class GuideCard extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      v.done
-                          ? 'Primeros pasos'
-                          : 'Primeros pasos · ${v.number} de ${v.total}',
+                      v.header ??
+                          (v.done
+                              ? 'Primeros pasos'
+                              : 'Primeros pasos · ${v.number} de ${v.total}'),
                       style: UiText.label(k),
                     ),
                     SizedBox(height: UiSpace.xs * k),
@@ -156,6 +159,82 @@ class ControlsPanel extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// La tira del armero (`tutorial_combate.md` §5): los 4 estilos con su
+/// número y su línea; el que llevas, marcado.
+class RackStrip extends StatelessWidget {
+  const RackStrip({super.key, required this.practice});
+  final PracticeController practice;
+
+  @override
+  Widget build(BuildContext context) {
+    final k = UiScale.of(context);
+    return ValueListenableBuilder<bool>(
+      valueListenable: practice.choosing,
+      builder: (_, open, _) {
+        if (!open) return const SizedBox.shrink();
+        final course = practice.guide.course;
+        return Center(
+          child: UiCard(
+            padding: EdgeInsets.all(UiSpace.md * k),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('Armero · elige tu estilo', style: UiText.label(k)),
+                SizedBox(height: UiSpace.sm * k),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (final (i, s) in CourseStyle.values.indexed)
+                      Padding(
+                        padding: EdgeInsets.symmetric(horizontal: UiSpace.xs * k),
+                        child: SizedBox(
+                          width: 132 * k,
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              UiKey('${i + 1}'),
+                              SizedBox(height: UiSpace.xs * k),
+                              Text(
+                                s.label,
+                                style: UiText.subtitle(k),
+                                textAlign: TextAlign.center,
+                              ),
+                              Text(
+                                course.style == s ? 'lo llevas' : s.line,
+                                style: UiText.detail(
+                                  k,
+                                  color: course.style == s
+                                      ? UiColors.sky
+                                      : UiColors.inkMuted,
+                                ),
+                                textAlign: TextAlign.center,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+                SizedBox(height: UiSpace.sm * k),
+                Text(
+                  course.active
+                      ? 'Durante el circuito puedes cambiar cuando quieras'
+                      : course.style == null
+                      ? 'Los otros estilos se fabrican después'
+                      : course.swapUsed
+                      ? 'Ya usaste tu cambio'
+                      : 'Puedes cambiar una vez',
+                  style: UiText.detail(k),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }

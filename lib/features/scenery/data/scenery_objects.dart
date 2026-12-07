@@ -9,6 +9,7 @@ import 'plant_generator.dart';
 import 'rock_variants.dart';
 import 'scenery_placement.dart';
 import 'scenery_records.dart';
+import '../domain/scenery_keepout.dart';
 
 /// Qué es un objeto de la escenografía.
 enum SceneryObjectKind { tree, bush, rock }
@@ -57,8 +58,9 @@ int sceneryPatchLevel(PlanetConfig config) => config.maxLevel - 2;
 /// con lo cercano incluido (matas y helechos). Función pura: el mismo
 /// parche da siempre lo mismo.
 List<SceneryObject> sceneryObjects(TerrainSampler sampler, PatchKey key,
-    {PlantMeasures? measures}) {
-  final p = placeScenery(sampler, key, near: true, measures: measures);
+    {PlantMeasures? measures, List<SceneryKeepout> keepouts = const []}) {
+  final p = placeScenery(sampler, key,
+      near: true, measures: measures, keepouts: keepouts);
   return [
     ..._decode(p.plants, p.plantIds, plant: true),
     ..._decode(p.understory, p.understoryIds, plant: true),

@@ -44,6 +44,8 @@ import '../domain/mount_moves.dart';
 import '../domain/spells.dart';
 import '../domain/surrender.dart';
 import '../domain/training_dummy.dart';
+import '../domain/arm_dummy.dart';
+import '../../guide/domain/combat_course.dart';
 import '../domain/techniques.dart';
 import '../domain/weapon_pose.dart';
 import '../domain/weapons.dart';
@@ -155,14 +157,23 @@ class CombatController implements DuelHost {
     ];
   }
 
-  /// El muñeco de práctica de `--prueba` (F7, §18.5) y su lugar (los
-  /// pies, en el suelo).
-  TrainingDummy? _dummy;
-  vm.Vector3? _dummyAt;
+  /// Las piezas de práctica por clave: el muñeco de F7 (§18.5) y las
+  /// del claro de práctica (`tutorial_combate.md` §2). No entran en
+  /// ninguna pelea ni en la red.
+  final Map<String, _Prop> _props = {};
 
-  vm.Vector3? get _dummyCenter {
-    final at = _dummyAt;
-    return at == null ? null : at + at.normalized() * TrainingDummy.center;
+  /// El circuito de combate (lo da la guía) y a quién avisar si avanzó.
+  CombatCourse? Function()? course;
+  VoidCallback? onCourse;
+
+  /// Resaltar las barras (el último paso del circuito).
+  bool Function()? highlightBars;
+
+  vm.Vector3? _propCenter(String key) => _props[key]?.center;
+
+  void _courseDid(bool Function(CombatCourse c) act) {
+    final c = course?.call();
+    if (c != null && act(c)) onCourse?.call();
   }
 
   /// El último acierto fue a tope (el hit-marker sale dorado).
@@ -566,9 +577,7 @@ class CombatController implements DuelHost {
   /// combate.
   bool dummy() {
     if (!TestMode.on) return false;
-    if (_dummy != null) {
-      _dummy = null;
-      _dummyAt = null;
+    if (_props.remove(TrainingDummy.key) != null) {
       view.dummy(null);
       _say('Muñeco guardado');
       return true;
@@ -581,20 +590,147 @@ class CombatController implements DuelHost {
     flat.normalize();
     final dir = (me + flat * 3).normalized();
     final g = game.flightWorld.surfaceRadius(dir);
-    _dummy = TrainingDummy();
-    _dummyAt = dir * g;
-    view.dummy(_dummyAt, facing: -flat);
+    _props[TrainingDummy.key] = _Prop(PropKind.sack, dir * g, -flat);
+    view.dummy(dir * g, facing: -flat);
     _say('Muñeco de práctica', detail: 'Cada golpe muestra su daño · F7 lo quita');
     return true;
   }
 
-  /// Un golpe al muñeco: su número, chispas y que se mece.
-  void _hitDummy(PlayerHit hit) {
-    final d = _dummy, c = _dummyCenter;
-    if (d == null || c == null) return;
-    final dmg = d.hit(hit);
-    _pop(dmg, strong: d.hits.last.reaction || hit.charge >= 0.99);
-    view.dummyHit(c - _myPos);
+  /// Pone las piezas del claro de práctica (null las quita): los dos
+  /// muñecos, el de brazo y la diana, con los pies en el suelo y de cara
+  /// a [facing]. El armero lo pone el mundo (no se golpea).
+  void clearing(
+    ({
+      vm.Vector3 dummyA,
+      vm.Vector3 dummyB,
+      vm.Vector3 arm,
+      vm.Vector3 target,
+      vm.Vector3 facing,
+    })?
+    c,
+  ) {
+    for (final k in _clearingKeys) {
+      if (_props.remove(k) != null) view.prop(k, null);
+    }
+    if (c == null) return;
+    void put(String k, PropKind kind, vm.Vector3 at, vm.Vector3 facing) {
+      _props[k] = _Prop(kind, at, facing);
+      view.prop(k, kind, at: at, facing: facing);
+    }
+
+    put(_clearingKeys[0], PropKind.sack, c.dummyA, c.facing);
+    put(_clearingKeys[1], PropKind.sack, c.dummyB, c.facing);
+    // El de brazo mira al armero; la diana, también (de frente al tiro).
+    put(_clearingKeys[2], PropKind.arm, c.arm, -c.facing);
+    put(_clearingKeys[3], PropKind.target, c.target, c.facing);
+  }
+
+  static const _clearingKeys = [
+    'claro_muneco_a',
+    'claro_muneco_b',
+    'claro_brazo',
+    'claro_diana',
+  ];
+
+  /// Un golpe a una pieza: su número, chispas, que se mece y el circuito.
+  void _hitProp(String key, PlayerHit hit) {
+    final p = _props[key];
+    if (p == null) return;
+    final dmg = p.dummy.hit(hit);
+    _pop(dmg, strong: p.dummy.hits.last.reaction || hit.charge >= 0.99);
+    if (key == TrainingDummy.key) {
+      view.dummyHit(p.center - _myPos);
+    } else {
+      view.propHit(key, p.center - _myPos);
+    }
+    final dist = _myPos.distanceTo(p.center);
+    _courseDid((c) => c.hit(CourseHit(
+          target: p.kind == PropKind.target,
+          heavy: hit.heavy,
+          charge: hit.charge,
+          arrow: hit.arrow,
+          spell: hit.spell != null,
+          distance: dist,
+        )));
+  }
+
+  /// Si hay una pieza de práctica a menos de [range] (las barras se ven
+  /// como en pelea, §4.1.1).
+  bool _nearProp(double range) {
+    final me = _myPos;
+    for (final p in _props.values) {
+      if (p.at.distanceTo(me) <= range) return true;
+    }
+    return false;
+  }
+
+  /// El muñeco de brazo (`tutorial_combate.md` §3): barre con su ritmo
+  /// si estás cerca y de frente; te pega como una salvaje de nivel 1,
+  /// pero solo quita estamina.
+  void _tickArms(double dt) {
+    for (final e in _props.entries) {
+      final p = e.value, a = p.arm;
+      if (a == null) continue;
+      final me = _myPos;
+      final to = me - p.at;
+      final up = p.at.normalized();
+      final flat = to - up * to.dot(up);
+      final d = flat.length;
+      final awake = !_riding &&
+          d < ArmDummy.wakeRange &&
+          d > 1e-6 &&
+          flat.dot(p.facing) / d > math.cos(math.pi / 3);
+      if (a.step(dt, awake: awake)) _armSweep(p, flat, d);
+      view.armPose(e.key, a.raise, a.swing);
+    }
+  }
+
+  void _armSweep(_Prop p, vm.Vector3 flat, double d) {
+    if (d > ArmDummy.reach + _myRadius()) return;
+    final c = flat.dot(p.facing) / d;
+    if (c < math.cos(ArmDummy.arcDeg / 2 * math.pi / 180)) return;
+    final me = _myPos;
+    final from = p.center;
+    final toW = (from - me)..normalize();
+    final look = _lookDir();
+    final front = Melee.frontal(look.x, look.y, look.z, toW.x, toW.y, toW.z);
+    final ArmOutcome out;
+    if (game.dodging) {
+      out = ArmOutcome.dodged;
+      _logLine('Esquivado');
+    } else if (spellHand.barrier && front) {
+      out = ArmOutcome.barrier;
+      _blockKick = 1;
+      view.burst(me + look * 0.7 + me.normalized() * 0.3,
+          vm.Vector3(0.9, 1.6, 2.4));
+      GameSounds.combat(SfxKind.clang, gain: 0.8, pitch: 1.5);
+      _kick(0.01, 0.012);
+    } else {
+      final r = melee.receive(
+        frontal: front,
+        weight: ArmDummy.weight,
+        relief: equipment.postureRelief,
+      );
+      // Nunca baja la vida: un golpe limpio cuesta estamina (§3).
+      if (r == GuardResult.hit) melee.stamina.spend(ArmDummy.hitStamina);
+      if (r != GuardResult.parried) {
+        final k = r == GuardResult.hit || r == GuardResult.guardBroken
+            ? 0.22
+            : 0.1;
+        _shoveMe(me - from, k * ArmDummy.weight);
+      }
+      _guardEffects(r, me + look * 0.6 + me.normalized() * 0.3);
+      if (r == GuardResult.hit) {
+        GameSounds.combat(SfxKind.hitFlesh, gain: 0.6, pitch: 0.8);
+        _kick(-0.02, 0.025);
+      }
+      out = switch (r) {
+        GuardResult.parried => ArmOutcome.parried,
+        GuardResult.blocked => ArmOutcome.blocked,
+        GuardResult.guardBroken || GuardResult.hit => ArmOutcome.hit,
+      };
+    }
+    _courseDid((c) => c.arm(out));
   }
 
   /// La de práctica entra en pelea en cuanto su cuerpo está (§4.8).
@@ -630,6 +766,7 @@ class CombatController implements DuelHost {
     final dodging = !_riding && game.dodging;
     if (dodging && !_wasDodging) {
       melee.dodged();
+      _courseDid((c) => c.dodge());
       if (bow.drawing) _cancelBow = true; // la esquiva suelta la cuerda
       spellHand.interrupt(); // la esquiva corta la carga (§17.8)
       GameSounds.combat(SfxKind.cloth);
@@ -733,9 +870,11 @@ class CombatController implements DuelHost {
     double range,
   ) {
     final out = <({String key, vm.Vector3 center, double radius})>[];
-    final dc = _dummyCenter;
-    if (dc != null && dc.distanceTo(p) <= range + TrainingDummy.radius) {
-      out.add((key: TrainingDummy.key, center: dc, radius: TrainingDummy.radius));
+    for (final e in _props.entries) {
+      final c = e.value.center, r = e.value.radius;
+      if (c.distanceTo(p) <= range + r) {
+        out.add((key: e.key, center: c, radius: r));
+      }
     }
     final f = _mine;
     if (f != null) {
@@ -1354,7 +1493,7 @@ class CombatController implements DuelHost {
     // Las clavadas siguen a su criatura; la mira y el zoom del arco.
     if (arrows.arrows.isNotEmpty) {
       arrows.follow(
-        (k) => k == TrainingDummy.key ? _dummyCenter : creatures.centerOf(k),
+        (k) => _propCenter(k) ?? creatures.centerOf(k),
       );
     }
     view.arrows(arrows.arrows);
@@ -1401,7 +1540,10 @@ class CombatController implements DuelHost {
 
   /// Un paso fijo: el arma, el arco, las flechas y las peleas.
   void _fixed(double dt) {
-    _dummy?.step(dt);
+    for (final p in _props.values) {
+      p.dummy.step(dt);
+    }
+    _tickArms(dt);
     // Correr a pie gasta; agotado no se corre (§4.1).
     final st = melee.stamina;
     if (game.runningOnFoot && !_riding) st.drain(PlayerStamina.sprint, dt);
@@ -1516,7 +1658,7 @@ class CombatController implements DuelHost {
     final spheres = <(vm.Vector3, double)>[];
     for (final c in _candidates(me + move, 4)) {
       spheres.add((c.center, c.radius));
-      if (c.key == TrainingDummy.key) continue;
+      if (_props.containsKey(c.key)) continue;
       final head = creatures.headOf(c.key);
       final hr = creatures.headRadiusOf(c.key);
       if (head != null && hr != null) spheres.add((head, hr));
@@ -1697,7 +1839,7 @@ class CombatController implements DuelHost {
   /// Las esferas del cuerpo de [key] (§18.12); sin cuerpo cargado (o el
   /// muñeco), una sola: [center] y [radius].
   List<PartSphere> _partsOf(String key, vm.Vector3 center, double radius) {
-    final raw = key == TrainingDummy.key ? null : creatures.partsOf(key);
+    final raw = _props.containsKey(key) ? null : creatures.partsOf(key);
     if (raw == null || raw.isEmpty) {
       return [(part: BodyPart.torso, center: center, radius: radius)];
     }
@@ -1796,8 +1938,8 @@ class CombatController implements DuelHost {
   /// Mi golpe a la salvaje [key] (criatura): en mi pelea cuenta; fuera,
   /// la abre (§2).
   void _myHit(String key, PlayerHit hit) {
-    if (key == TrainingDummy.key) {
-      _hitDummy(hit);
+    if (_props.containsKey(key)) {
+      _hitProp(key, hit);
       return;
     }
     final f = _mine;
@@ -2100,14 +2242,11 @@ class CombatController implements DuelHost {
         _arrowTargets = _targetsForArrows();
       case Spells.rayo:
         // Instantáneo: a lo que miras, hasta 18 u.
-        final key = _aimsDummy(eye, look, Spells.boltRange)
-            ? TrainingDummy.key
-            : creatures.aimedWild(eye, look, Spells.boltRange);
+        final key = _aimedProp(eye, look, Spells.boltRange) ??
+            creatures.aimedWild(eye, look, Spells.boltRange);
         final at = (key == null
                 ? null
-                : key == TrainingDummy.key
-                ? _dummyCenter
-                : creatures.centerOf(key)) ??
+                : _propCenter(key) ?? creatures.centerOf(key)) ??
             eye + look * Spells.boltRange;
         view.bolt(hand, at, color, time: 0.06);
         view.bolt(hand, at, spellCore(s), time: 0.05);
@@ -2141,14 +2280,20 @@ class CombatController implements DuelHost {
     view.trail(hand, color, size: 0.05);
   }
 
-  /// Si la mira cae en el muñeco a menos de [range].
-  bool _aimsDummy(vm.Vector3 eye, vm.Vector3 look, double range) {
-    final c = _dummyCenter;
-    if (c == null) return false;
-    final to = c - eye;
-    final along = to.dot(look);
-    if (along < 0 || along > range) return false;
-    return (to - look * along).length <= TrainingDummy.radius + 0.1;
+  /// La pieza de práctica en la mira a menos de [range] (la más cerca).
+  String? _aimedProp(vm.Vector3 eye, vm.Vector3 look, double range) {
+    String? best;
+    var bestAlong = range;
+    for (final e in _props.entries) {
+      final to = e.value.center - eye;
+      final along = to.dot(look);
+      if (along < 0 || along > bestAlong) continue;
+      if ((to - look * along).length <= e.value.radius + 0.1) {
+        best = e.key;
+        bestAlong = along;
+      }
+    }
+    return best;
   }
 
   vm.Vector3 _flatLook(vm.Vector3 up, vm.Vector3 fallback) {
@@ -3153,13 +3298,15 @@ class CombatController implements DuelHost {
     final ready = chosen != null &&
         mana.value + 1e-9 >= chosen.mana &&
         spellHand.cooldownOf(chosen.id) <= 0;
+    final glow = highlightBars?.call() ?? false;
     final nextBars = PlayerBars(
       hp: _q(game.health.fraction, 100),
       stamina: _q(melee.stamina.fraction, 100),
       mana: manaShown < 0 ? -1 : _q(mana.fraction, 100),
       exhausted: tiredOut,
       // El muñeco de práctica cuenta como pelea para las barras (§4.1.1).
-      inFight: f != null || _dummy != null,
+      inFight: f != null || _nearProp(10) || glow,
+      highlight: glow,
     );
     if (bars.value != nextBars) bars.value = nextBars;
     if (f == null) {
@@ -3234,4 +3381,29 @@ class CombatController implements DuelHost {
     t.normalize();
     return (t, up.cross(t)..normalize());
   }
+}
+
+/// Una pieza de práctica (`tutorial_combate.md` §2): los pies en [at],
+/// de cara a [facing]; su saco cuenta los golpes como el muñeco (§18.5).
+class _Prop {
+  _Prop(this.kind, this.at, vm.Vector3 facing)
+    : facing = _flat(at, facing),
+      arm = kind == PropKind.arm ? ArmDummy() : null;
+
+  final PropKind kind;
+  final vm.Vector3 at, facing;
+  final TrainingDummy dummy = TrainingDummy();
+  final ArmDummy? arm;
+
+  static vm.Vector3 _flat(vm.Vector3 at, vm.Vector3 f) {
+    final up = at.normalized();
+    final v = f - up * f.dot(up);
+    return v.length2 < 1e-8 ? vm.Vector3(0, 0, 0) : v.normalized();
+  }
+
+  /// Centro y radio para los golpes: el saco, o el disco de la diana.
+  vm.Vector3 get center => at + at.normalized() *
+      (kind == PropKind.target ? PropLook.targetY : TrainingDummy.center);
+  double get radius =>
+      kind == PropKind.target ? PropLook.targetRadius : TrainingDummy.radius;
 }

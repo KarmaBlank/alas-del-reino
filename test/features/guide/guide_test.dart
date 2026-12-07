@@ -1,3 +1,4 @@
+import 'package:alas_del_reino/features/guide/domain/combat_course.dart';
 import 'package:alas_del_reino/features/guide/domain/controls.dart';
 import 'package:alas_del_reino/features/guide/domain/guide.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,7 +15,35 @@ void main() {
     final g = Guide();
     expect(g.update(const GuideSnapshot(shrines: 1)), isFalse);
     expect(g.update(const GuideSnapshot(walked: 20, shrines: 1)), isTrue);
+    // El circuito de combate (paso 2) espera a que lo hagas o lo saltes.
+    expect(g.current!.id, Guide.combat);
+    expect(g.inCourse, isTrue);
+    g.course.skip();
+    expect(g.update(const GuideSnapshot(walked: 20, shrines: 1)), isTrue);
     expect(g.current!.title, 'Encuentra una criatura');
+  });
+
+  test('el circuito es el paso 2 y se guarda con la guía', () {
+    expect(guideSteps[1].id, Guide.combat);
+    final g = Guide(index: 1)..course.pick(CourseStyle.bow);
+    final back = Guide.fromJson(g.toJson());
+    expect(back.inCourse, isTrue);
+    expect(back.course.style, CourseStyle.bow);
+  });
+
+  test('un guardado de antes del circuito no lo fuerza', () {
+    // Iba por el santuario, sin `combate`: guardado viejo.
+    final g = Guide.fromJson({'id': 'santuario'});
+    expect(g.course.legacy, isTrue);
+    expect(g.current!.id, 'santuario');
+    // Iba caminando: hace el circuito entero.
+    final n = Guide.fromJson({'id': 'camina'});
+    expect(n.course.legacy, isFalse);
+    expect(n.update(const GuideSnapshot(walked: 20)), isTrue);
+    expect(n.current!.id, Guide.combat);
+    // Con la guía terminada, el circuito viejo da por hecho el paso.
+    final legacy = Guide(index: 1, course: CombatCourse(legacy: true));
+    expect(legacy.update(const GuideSnapshot()), isTrue);
   });
 
   test('se empieza sin ave: todo lo de a pie va antes de volar', () {
@@ -34,7 +63,8 @@ void main() {
   });
 
   test('salta los pasos ya hechos de otra partida', () {
-    final g = Guide();
+    // Otra partida: el circuito no se fuerza (guardado viejo).
+    final g = Guide(course: CombatCourse(legacy: true));
     g.update(
       const GuideSnapshot(
         walked: 20,
