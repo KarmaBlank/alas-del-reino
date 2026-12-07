@@ -31,7 +31,7 @@ que se hace a pie y con esa montura; el ave y el vuelo, después.
 | 1 | Camina y mira (WASD, clic para el mouse) | caminaste 15 u a pie |
 | 2 | Despierta un santuario (corre por sus 3 puertas de luz; los de cerca del inicio son de tierra, `coop_loop.md` §4.1) | 1 santuario despierto |
 | 3 | Encuentra una criatura (la montura de cerca del inicio; J abre el Códice) | 1 especie vista |
-| 4 | Gánate su confianza (mantén H con la mano extendida) | 1 especie vinculada |
+| 4 | Dómala (su comida favorita hasta 3 corazones, o rendida tras una pelea; luego mantén H, `criaturas.md` §17) | 1 especie vinculada |
 | 5 | Móntala (E) | 3 s montado en una criatura, o ya volaste |
 | 6 | Junta madera y piedra (clic a árboles y rocas, E recoge) | 3 de madera y 5 de piedra, o ya tienes la fogata |
 | 7 | Arma y pon una fogata (Tab inventario, clic para ponerla) | hay una fogata puesta |
@@ -46,8 +46,6 @@ que se hace a pie y con esa montura; el ave y el vuelo, después.
 - Un guardado viejo (solo el número, orden de 9 pasos): si estaba
   terminada sigue terminada; si no, vuelve al paso 1 y salta solo lo ya
   hecho.
-- Cuando fase5 cambie la doma (pelea o comida), se ajusta el texto del
-  paso 4; lo que cuenta (especie vinculada) es el mismo.
 
 Al terminar dice «¡Listo! Ya sabes lo básico» 6 s y se esconde.
 

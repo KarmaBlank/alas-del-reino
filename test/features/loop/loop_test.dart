@@ -14,11 +14,12 @@ void main() {
 
   group('FeatherField', () {
     FeatherField field(int seed) => FeatherField(
-        seed: seed,
-        seaRadius: sea,
-        surfaceRadius: ground,
-        cloudBottom: sea + 50,
-        cloudTop: sea + 170);
+      seed: seed,
+      seaRadius: sea,
+      surfaceRadius: ground,
+      cloudBottom: sea + 50,
+      cloudTop: sea + 170,
+    );
     final here = Vector3(0, sea, 0);
 
     test('misma semilla, mismas plumas; otra semilla, otras', () {
@@ -39,8 +40,10 @@ void main() {
           expect(h, inInclusiveRange(50, 170));
         } else {
           final floor = ground(f.position.normalized());
-          expect(f.position.length - (floor > sea ? floor : sea),
-              inInclusiveRange(2, 6));
+          expect(
+            f.position.length - (floor > sea ? floor : sea),
+            inInclusiveRange(2, 6),
+          );
         }
       }
     });
@@ -65,8 +68,10 @@ void main() {
       for (final s in list) {
         // Los de vuelo, a más de 6 u sobre el mar; los de tierra, a más
         // de 3 (`coop_loop.md` §4.1).
-        expect(s.position.length,
-            greaterThan(sea + (s.kind == ShrineKind.vuelo ? 6 : 3)));
+        expect(
+          s.position.length,
+          greaterThan(sea + (s.kind == ShrineKind.vuelo ? 6 : 3)),
+        );
         expect(s.lanterns.length, 3);
         for (final l in s.lanterns) {
           expect(l.distanceTo(s.position), lessThan(60));

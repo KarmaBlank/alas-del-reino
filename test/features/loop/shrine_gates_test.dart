@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:alas_del_reino/features/loop/domain/shrine_field.dart';
+import 'package:alas_del_reino/features/scenery/domain/scenery_obstacles.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vector_math/vector_math.dart';
 
@@ -186,6 +187,141 @@ void main() {
         expect(t.kind, s.kind);
         for (var i = 0; i < 3; i++) {
           expect(t.gates[i].center, s.gates[i].center);
+        }
+      }
+    });
+  });
+
+  group('Pedestal firme (§4.2)', () {
+    final up = Vector3(0.3, 0.8, 0.5)..normalize();
+    final s = Shrine(
+      id: 1,
+      kind: ShrineKind.tierra,
+      position: up * (_sea + 20),
+      gates: [],
+    );
+    final (a, b) = (
+      up.cross(Vector3(1, 0, 0)).normalized(),
+      up.cross(up.cross(Vector3(1, 0, 0))).normalized(),
+    );
+    Vector3 at(double x, double y, double h) =>
+        s.position + a * x + b * y + up * h;
+
+    test('arriba es un plano: misma altura en todo el disco', () {
+      for (final (x, y) in [(0.0, 0.0), (2.0, 0.0), (-1.5, 1.5), (0.3, -2.4)]) {
+        final dir = at(x, y, 0).normalized();
+        final r = ShrinePedestal.floorAt(s, dir)!;
+        final h = (dir * r - s.position).dot(up);
+        expect(h, closeTo(ShrinePedestal.top, 1e-3), reason: '($x, $y)');
+      }
+      // Fuera del disco, nada.
+      expect(ShrinePedestal.floorAt(s, at(3.5, 0, 0).normalized()), isNull);
+    });
+
+    test('quien va encima no es empujado; de costado, sí', () {
+      const body = 0.15, offset = 0.12;
+      final side = Obstacle(
+        s.position,
+        up,
+        ShrinePedestal.sideRadius,
+        squash: ShrinePedestal.sideTop / ShrinePedestal.sideRadius,
+      );
+      for (final (x, y) in [(0.0, 0.0), (2.5, 0.0), (0.0, -2.5), (1.8, 1.8)]) {
+        final p = at(x, y, ShrinePedestal.top + offset);
+        expect(side.push(p, body), isNull, reason: '($x, $y)');
+        expect(ShrinePedestal.above(s, p), isTrue);
+      }
+      expect(side.push(at(2.95, 0, 0.2), body), isNotNull);
+      // A su lado en el suelo no cuenta como encima.
+      expect(ShrinePedestal.above(s, at(1, 0, 0.1)), isFalse);
+      expect(ShrinePedestal.above(s, at(3, 0, 1.0)), isFalse);
+    });
+  });
+
+  group('Santuarios de agua (§4.3)', () {
+    final home = Vector3(0.1, 1, 0.3)..normalize();
+    // Una isla: tierra alta al centro, costa a 1,5–4,5 km y mar hondo.
+    double bed(Vector3 d) =>
+        _sea + 30 - math.acos(d.dot(home).clamp(-1.0, 1.0)) * _sea * 0.02;
+    double surface(Vector3 d) => math.max(bed(d), _sea);
+    final field = ShrineField(
+      seed: 3,
+      seaRadius: _sea,
+      surfaceRadius: surface,
+      seabed: bed,
+      home: home,
+    );
+    final water = field
+        .near(home * _sea, 7000)
+        .where((s) => s.kind == ShrineKind.agua)
+        .toList();
+
+    test('hay en la costa, no en el mar hondo', () {
+      expect(water, isNotEmpty);
+      for (final s in water) {
+        final depth = _sea - s.position.length;
+        expect(
+          depth,
+          inInclusiveRange(
+            ShrineField.minDepth - 0.01,
+            ShrineField.maxDepth + 0.01,
+          ),
+        );
+      }
+      // Sin fondo (seabed null), ninguno.
+      final dry = ShrineField(
+        seed: 3,
+        seaRadius: _sea,
+        surfaceRadius: surface,
+        home: home,
+      );
+      expect(
+        dry.near(home * _sea, 7000).where((s) => s.kind == ShrineKind.agua),
+        isEmpty,
+      );
+    });
+
+    test('los aros asoman del agua y el fondo queda debajo', () {
+      for (final s in water) {
+        expect(s.gates.length, 3);
+        for (final g in s.gates) {
+          final up = g.center.normalized();
+          expect((g.center + up * g.radius).length, greaterThan(_sea + 1));
+          for (final p in _ring(g)) {
+            expect(p.length, greaterThan(bed(p.normalized()) + 0.9));
+          }
+        }
+        expect(s.window, 32);
+      }
+    });
+
+    test('nadando por arriba o buceando por abajo pasa a tiempo', () {
+      for (final depth in [0.1, 2.6]) {
+        for (final s in water) {
+          final up = s.position.normalized();
+          final c0 = s.gates[0].center - up * _sea;
+          final x = (c0 - up * c0.dot(up))..normalize();
+          final y = up.cross(x)..normalize();
+          final lit = LanternRules(3, window: s.window);
+          const speed = 4.2 * 0.55, dt = 1 / 30.0;
+          var t = 0.0, awake = false;
+          Vector3? last;
+          for (var a = -0.1; a < 2 * math.pi && !awake; t += dt) {
+            a += speed * dt / ShrineField.waterRing;
+            final flat =
+                (x * math.cos(a) + y * math.sin(a)) * ShrineField.waterRing;
+            final p = (up * _sea + flat).normalized() * (_sea - depth);
+            if (last != null) {
+              for (var i = 0; i < 3; i++) {
+                if (s.gates[i].crossed(last, p, slack: s.slack)) {
+                  awake = lit.light(i, t) || awake;
+                }
+              }
+            }
+            last = p;
+          }
+          expect(awake, isTrue, reason: 'hondo $depth, santuario ${s.id}');
+          expect(t, lessThan(s.window));
         }
       }
     });

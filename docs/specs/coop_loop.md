@@ -291,6 +291,51 @@ criatura.
 - Mismo id por celda (lo guardado sigue valiendo); el de tierra puede
   estar en otro punto de la celda que antes.
 
+### 4.2 El pedestal es suelo firme (Aprobado, 2026-12-07)
+
+Pedido del dueño: «cuando te subes encima del santuario, empiezas a
+deslizarte».
+
+- **La causa**: el pedestal chocaba como un elipsoide achatado (techo
+  redondo a 1,1 u). Para el suelo no existía: el suelo seguía siendo el
+  terreno de abajo, y el empuje del elipsoide (solo de costado a pie) te
+  sacaba por la curva.
+- **Ahora**: arriba es un **disco plano** de radio 2,6 a 0,9 u del pie
+  (lo dibujado), que se le da a la física como piso
+  (`PlanetFlightWorld.floors`, `ShrinePedestal.floorAt`): un plano de
+  verdad, sin pendiente falsa ni normal rara.
+  - Cuenta solo mientras vas encima (dentro del disco y a no más de 0,35
+    u por debajo del piso). Así, de costado no te sube de golpe; con un
+    salto que llega al borde te paras.
+  - El costado choca con un elipsoide **más bajo que el piso** (hasta 0,5
+    u): empuja a quien llega de lado y nunca a quien está parado arriba.
+    Las 6 columnas chocan como antes.
+- `floors` es un mapa general de pisos chicos (cada controlador pone el
+  suyo con su clave); el lomo de los colosales sigue en `deck`.
+
+### 4.3 Santuarios de agua (Aprobado, 2026-12-07)
+
+Pedido del dueño: aros en el agua o bajo ella, para pasar nadando o con
+una montura acuática que bucea (fase5 hace el buceo).
+
+- **Dónde**: en las celdas de costa **sin tierra alta** (donde no cabe uno
+  de vuelo ni de tierra). Va en el primer lugar donde el fondo queda a
+  6–60 u bajo el mar, bajo el pie y bajo los 3 aros. En el mar hondo no
+  hay. Se usa el fondo (`FlightWorld.floorRadius`): no depende de las
+  olas.
+- **Cómo**: 3 **aros de agua** de radio 3 en un círculo de 12 u, con el
+  centro 0,8 u bajo el mar. Asoman 2,2 u: se pasan **nadando por arriba**
+  o **buceando por abajo**. El fondo queda al menos 1 u bajo el aro.
+  - La ventana es de **32 s** (una vuelta nadando a ~2,3 u/s tarda ~22
+    s); la holgura, 0,8 u.
+  - El pedestal y el rayo están en el fondo: el rayo sale del agua y se ve
+    de lejos.
+  - La etiqueta y la salida de la carrera van sobre el agua.
+- Los avisos dicen «Nada o bucea por sus 3 aros de agua…» y
+  «Aros de agua n/3».
+- La música y la construcción arman sus santuarios sin el fondo: para
+  ellos no hay de agua. Hay que pasarles `seabed:` si deben verlos.
+
 ## 5. Progresión (usa la del vuelo, `flight.md`)
 
 - **Decidido por el dueño (2026-12-05): «Impulso y estela».** El ave

@@ -12,6 +12,10 @@ enum ShrineKind {
   /// Tres puertas de luz en el suelo, en un círculo transitable: se pasan
   /// a pie o en montura terrestre.
   tierra,
+
+  /// Tres aros de agua a flor del mar, en la costa: se pasan nadando (por
+  /// arriba) o buceando (por abajo), a nado o en montura acuática.
+  agua,
 }
 
 /// Un aro o una puerta de un santuario: un anillo de [radius] u con
@@ -61,10 +65,56 @@ class Shrine {
 
   /// Tiempo para pasar por todos (s): volando se da la vuelta rápido; a
   /// pie hay que correr el círculo.
-  double get window => kind == ShrineKind.vuelo ? 8 : 24;
+  double get window => switch (kind) {
+    ShrineKind.vuelo => 8,
+    ShrineKind.tierra => 24,
+    ShrineKind.agua => 32,
+  };
 
   /// Holgura al cruzar (u): volando se perdona más.
-  double get slack => kind == ShrineKind.vuelo ? 1 : 0.6;
+  double get slack => switch (kind) {
+    ShrineKind.vuelo => 1,
+    ShrineKind.tierra => 0.6,
+    ShrineKind.agua => 0.8,
+  };
+}
+
+/// El pedestal como **suelo firme** (`coop_loop.md` §4.2): arriba es un
+/// disco plano de [radius] u a [top] u del pie; el costado choca solo
+/// hasta [sideTop] (más bajo que el piso, así no empuja ni hace resbalar
+/// a quien está parado encima).
+abstract final class ShrinePedestal {
+  static const top = 0.9, radius = 2.6, sideTop = 0.5, sideRadius = 3.2;
+
+  /// Cuánto por debajo del piso todavía cuenta como «encima» (un salto
+  /// que llega al borde se para).
+  static const below = 0.35;
+
+  /// Distancia de [p] al eje del pedestal y su altura sobre el pie.
+  static (double, double) _local(Shrine s, Vector3 p) {
+    final up = s.position.normalized();
+    final rel = p - s.position;
+    final h = rel.dot(up);
+    return ((rel - up * h).length, h);
+  }
+
+  /// Si [p] va sobre el piso del pedestal.
+  static bool above(Shrine s, Vector3 p) {
+    final (r, h) = _local(s, p);
+    return r <= radius && h >= top - below;
+  }
+
+  /// Radio (desde el centro del planeta) del piso en la dirección [dir],
+  /// o null fuera del disco. Un plano de verdad: sin pendiente falsa.
+  static double? floorAt(Shrine s, Vector3 dir) {
+    final up = s.position.normalized();
+    final c = dir.dot(up);
+    if (c <= 0) return null;
+    final plane = s.position.length + top;
+    final t = plane / c; // dónde la recta del centro corta el plano
+    final (r, _) = _local(s, dir * t);
+    return r <= radius ? t : null;
+  }
 }
 
 /// Pasa entre el mundo y el marco de un nodo girado con
@@ -105,8 +155,13 @@ class ShrineField {
     this.samples = 14,
     this.lanternCount = 3,
     this.lanternRing = 24,
+    this.seabed,
     Vector3? home,
   }) : home = (home ?? TerrainSampler.startDirection).normalized();
+
+  /// El fondo del mar (`FlightWorld.floorRadius`): con él hay santuarios
+  /// de agua en la costa; sin él, no.
+  final double Function(Vector3 unitDirection)? seabed;
 
   final int seed;
   final double seaRadius;
@@ -129,6 +184,12 @@ class ShrineField {
 
   /// Pendiente máxima del círculo de tierra (alto por u recorrida).
   static const maxSlope = 0.45;
+
+  /// Aros de agua: radio, círculo y cuánto se hunde el centro bajo el
+  /// mar; el fondo debe quedar entre [minDepth] y [maxDepth] (la costa,
+  /// no el mar abierto).
+  static const waterRadius = 3.0, waterRing = 12.0, waterSink = 0.8;
+  static const minDepth = 6.0, maxDepth = 60.0;
 
   /// Celdas a menos de esto (× [cell]) del inicio son de tierra.
   static const homeCells = 1.6;
@@ -175,7 +236,7 @@ class ShrineField {
     final c = Vector3((x + 0.5) * cell, (y + 0.5) * cell, (z + 0.5) * cell);
     final r = c.length;
     if (r < seaRadius - cell || r > seaRadius + cell) return null;
-    final spots = <Vector3>[];
+    final spots = <Vector3>[], sea = <Vector3>[];
     var h = _hash(x, y, z);
     final ground = wantsGround(x, y, z);
     // Para la de tierra se prueban más lugares (buscar llano cuesta más).
@@ -194,12 +255,51 @@ class ShrineField {
           (pos.y / cell).floor() == y &&
           (pos.z / cell).floor() == z;
       if (inCell) spots.add(pos);
+      final wet = dir * seaRadius;
+      if ((wet.x / cell).floor() == x &&
+          (wet.y / cell).floor() == y &&
+          (wet.z / cell).floor() == z) {
+        sea.add(dir);
+      }
     }
     if (ground) {
       final s = _groundShrine(id, spots);
       if (s != null) return s;
     }
-    return _flightShrine(id, spots.take(samples));
+    return _flightShrine(id, spots.take(samples)) ?? _waterShrine(id, sea);
+  }
+
+  /// En la costa (celdas sin tierra alta): el primer lugar donde el fondo
+  /// queda entre [minDepth] y [maxDepth] bajo el pie y bajo los 3 aros.
+  Shrine? _waterShrine(int id, List<Vector3> dirs) {
+    final floor = seabed;
+    if (floor == null) return null;
+    double depth(Vector3 d) => seaRadius - floor(d);
+    for (final dir in dirs) {
+      final d0 = depth(dir);
+      if (d0 < minDepth || d0 > maxDepth) continue;
+      final up = dir;
+      final (side, other) = _tangents(up);
+      final gates = <ShrineGate>[];
+      for (var k = 0; k < lanternCount; k++) {
+        final a = k / lanternCount * 2 * math.pi + 0.4;
+        final radial = side * math.cos(a) + other * math.sin(a);
+        final g = (up * seaRadius + radial * waterRing).normalized();
+        // Que el fondo quede bajo todo el aro (+1 u).
+        if (depth(g) < waterRadius + waterSink + 1) break;
+        final center = g * (seaRadius - waterSink);
+        final axis = g.cross(radial)..normalize();
+        gates.add(ShrineGate(center, axis, waterRadius));
+      }
+      if (gates.length < lanternCount) continue;
+      return Shrine(
+        id: id,
+        kind: ShrineKind.agua,
+        position: dir * floor(dir),
+        gates: gates,
+      );
+    }
+    return null;
   }
 
   /// Ejes del plano tangente en [up] (fijos por dirección).

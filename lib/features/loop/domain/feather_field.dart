@@ -51,9 +51,12 @@ class FeatherField {
   /// Las plumas a menos de [radius] de [p].
   List<FeatherSpot> near(Vector3 p, double radius) {
     final out = <FeatherSpot>[];
-    final lo = ((p.x - radius) / cell).floor(), hi = ((p.x + radius) / cell).floor();
-    final loY = ((p.y - radius) / cell).floor(), hiY = ((p.y + radius) / cell).floor();
-    final loZ = ((p.z - radius) / cell).floor(), hiZ = ((p.z + radius) / cell).floor();
+    final lo = ((p.x - radius) / cell).floor(),
+        hi = ((p.x + radius) / cell).floor();
+    final loY = ((p.y - radius) / cell).floor(),
+        hiY = ((p.y + radius) / cell).floor();
+    final loZ = ((p.z - radius) / cell).floor(),
+        hiZ = ((p.z + radius) / cell).floor();
     final r2 = radius * radius;
     for (var x = lo; x <= hi; x++) {
       for (var y = loY; y <= hiY; y++) {
@@ -74,8 +77,12 @@ class FeatherField {
     if (r < seaRadius - 400 || r > seaRadius + 600) return null;
     final h = _hash(x, y, z);
     if (_unit(h) > chance) return null;
-    final jitter = Vector3(_unit(h * 7 + 1) - 0.5, _unit(h * 7 + 2) - 0.5,
-            _unit(h * 7 + 3) - 0.5) *
+    final jitter =
+        Vector3(
+          _unit(h * 7 + 1) - 0.5,
+          _unit(h * 7 + 2) - 0.5,
+          _unit(h * 7 + 3) - 0.5,
+        ) *
         (cell * 0.8);
     final dir = (c + jitter).normalized();
     final ground = surfaceRadius(dir);

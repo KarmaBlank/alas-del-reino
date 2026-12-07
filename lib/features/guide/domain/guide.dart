@@ -83,10 +83,10 @@ final List<GuideStep> guideSteps = [
   ),
   GuideStep(
     'vinculo',
-    'Gánate su confianza',
-    'Acércate despacio y extiende la mano hasta que confíe en ti '
-        '(el Códice dice qué le gusta).',
-    'Mantén H · V sacarla o guardarla · X llamarla',
+    'Dómala',
+    'Dale la comida que le gusta hasta 3 corazones (el Códice dice cuál), '
+        'o gánale una pelea: rendida, se deja. Luego mantén H.',
+    'Comida en la mano: dásela o lánzala · Mantén H domarla · X llamarla',
     (s) => s.bonded >= 1,
   ),
   GuideStep(

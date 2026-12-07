@@ -172,6 +172,7 @@ class LoopController {
     for (final e in _shrineViews.entries) {
       game.scene.remove(e.value.root);
       game.flightWorld.obstacles.remove(('santuario', e.key));
+      game.flightWorld.floors.remove(('santuario', e.key));
     }
     _shrineViews.clear();
     _rules.clear();
@@ -189,6 +190,7 @@ class LoopController {
       seed: seed,
       seaRadius: world.seaRadius,
       surfaceRadius: world.surfaceRadius,
+      seabed: world.floorRadius,
     );
     _progress = _store.load(seed);
     _applyLevel();
@@ -319,6 +321,7 @@ class LoopController {
       if (!want.containsKey(id)) {
         _fadeOut(_shrineViews.remove(id)!.root, remove: true);
         game.flightWorld.obstacles.remove(('santuario', id));
+        game.flightWorld.floors.remove(('santuario', id));
       }
     }
     for (final s in want.values) {
@@ -437,12 +440,16 @@ class LoopController {
   /// Hasta dónde se dibuja el santuario entero (más lejos, solo la luz).
   static const detailRange = 500.0;
 
-  /// Lo sólido del santuario (`scenery_obstacles.dart`): el pedestal
-  /// (elipsoide achatado) y sus 6 columnas.
+  /// Lo sólido del santuario (`scenery_obstacles.dart`): el costado del
+  /// pedestal (elipsoide achatado **más bajo que el piso**: no empuja a
+  /// quien está arriba, `coop_loop.md` §4.2) y sus 6 columnas. Arriba, el
+  /// piso firme lo da [ShrinePedestal.floorAt].
   static Float32List _solids(Shrine s) {
     final up = s.position.normalized();
     final out = <double>[];
-    Obstacle(s.position + up * 0.3, up, 3.2, squash: 0.25).writeTo(out);
+    Obstacle(s.position, up, ShrinePedestal.sideRadius,
+            squash: ShrinePedestal.sideTop / ShrinePedestal.sideRadius)
+        .writeTo(out);
     for (var k = 0; k < 6; k++) {
       final a = k / 6 * 2 * math.pi;
       final local = vm.Vector3(math.cos(a) * 2.6, 1.9, math.sin(a) * 2.6);
@@ -457,8 +464,11 @@ class LoopController {
       _rules.putIfAbsent(
           s.id, () => LanternRules(s.gates.length, window: s.window));
 
-  static String _gateWord(Shrine s) =>
-      s.kind == ShrineKind.tierra ? 'Puertas' : 'Aros';
+  static String _gateWord(Shrine s) => switch (s.kind) {
+        ShrineKind.tierra => 'Puertas',
+        ShrineKind.agua => 'Aros de agua',
+        ShrineKind.vuelo => 'Aros',
+      };
 
   double _shrineStepAt = 0;
 
@@ -485,6 +495,14 @@ class LoopController {
       v.detail
         ?..visible = k > 0.01
         ..scale = vm.Vector3.all(math.max(k, 0.001));
+      // Parado en el pedestal: su piso plano manda (no resbala).
+      final floorKey = ('santuario', s.id);
+      if (near && ShrinePedestal.above(s, pos)) {
+        game.flightWorld.floors[floorKey] =
+            (d) => ShrinePedestal.floorAt(s, d);
+      } else {
+        game.flightWorld.floors.remove(floorKey);
+      }
       if (!near) continue;
       if (_progress.shrines.contains(s.id)) {
         _stepBeamGate(s, pos);
@@ -521,11 +539,16 @@ class LoopController {
       if (!_explained.contains(s.id) && s.position.distanceTo(pos) < 450) {
         _explained.add(s.id);
         _say('Santuario dormido',
-            detail: s.kind == ShrineKind.tierra
-                ? 'Pasa por sus 3 puertas de luz, a pie o en montura, en '
-                    'menos de ${s.window.round()} s para despertarlo'
-                : 'Vuela por sus 3 aros de luz en menos de '
+            detail: switch (s.kind) {
+              ShrineKind.tierra =>
+                'Pasa por sus 3 puertas de luz, a pie o en montura, en '
+                    'menos de ${s.window.round()} s para despertarlo',
+              ShrineKind.agua =>
+                'Nada o bucea por sus 3 aros de agua en menos de '
                     '${s.window.round()} s para despertarlo',
+              ShrineKind.vuelo => 'Vuela por sus 3 aros de luz en menos de '
+                  '${s.window.round()} s para despertarlo',
+            },
             levelUp: true);
       }
     }
@@ -599,8 +622,12 @@ class LoopController {
       final a = up.cross(ref)..normalize();
       final b = up.cross(a)..normalize();
       final angle = ((s.id * 0.6180339887) % 1.0) * 2 * math.pi;
+      // En uno de agua el pedestal está en el fondo: se sale del mar.
+      final base = s.kind == ShrineKind.agua
+          ? up * math.max(s.position.length, game.flightWorld.seaRadius)
+          : s.position;
       return (
-        at: s.position + up * 14,
+        at: base + up * 14,
         forward: a * math.cos(angle) + b * math.sin(angle),
       );
     }
@@ -675,15 +702,22 @@ class LoopController {
           for (var i = 0; i < s.lanterns.length; i++)
             if (rules.isLit(i, _now)) i,
         ].length;
-        name = s.kind == ShrineKind.tierra
-            ? 'Puertas $lit/${s.gates.length} · pasa a pie o en montura'
-            : 'Aros $lit/${s.gates.length} · vuela a través de ellos';
+        name = switch (s.kind) {
+          ShrineKind.tierra =>
+            'Puertas $lit/${s.gates.length} · pasa a pie o en montura',
+          ShrineKind.agua =>
+            'Aros de agua $lit/${s.gates.length} · nada o bucea por ellos',
+          ShrineKind.vuelo =>
+            'Aros $lit/${s.gates.length} · vuela a través de ellos',
+        };
       } else {
-        name = s.kind == ShrineKind.tierra
-            ? 'Santuario dormido · ${best.round()} u · pasa por sus 3 puertas'
-            : 'Santuario dormido · ${best.round()} u · pasa por sus 3 aros';
+        name = 'Santuario dormido · ${best.round()} u · pasa por sus 3 '
+            '${_gateWord(s).toLowerCase()}';
       }
-      out.add((at: s.position + up * 8, name: name, far: 0.0));
+      final tagBase = s.kind == ShrineKind.agua
+          ? up * math.max(s.position.length, game.flightWorld.seaRadius)
+          : s.position;
+      out.add((at: tagBase + up * 8, name: name, far: 0.0));
     }
     return out;
   }

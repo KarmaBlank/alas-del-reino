@@ -21,8 +21,7 @@ class FlightProgress {
   }
 
   /// Cuántas faltan para el siguiente nivel (0 al máximo).
-  int get toNext =>
-      level >= maxLevel ? 0 : thresholds[level] - feathers;
+  int get toNext => level >= maxLevel ? 0 : thresholds[level] - feathers;
 
   /// Cuánto rinde el impulso: +20 % de aceleración por nivel.
   double get boostScale => 1 + 0.2 * (level - 1);
