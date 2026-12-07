@@ -346,7 +346,8 @@ class _WorldPageState extends State<WorldPage> {
     if (saved != null) FollowCamera.sensitivity = saved;
     final fov = CameraSettingsStore.loadFirstPersonFov();
     if (fov != null) FollowCamera.firstPersonFov = fov.clamp(40.0, 100.0);
-    _game.setQualityMode(
+    // `--calidad` manda al arrancar; después, los botones de Esc.
+    _game.setQualityMode(WorldGame.measureQuality ??
         QualityMode.parse(CameraSettingsStore.loadQuality()));
     WorldGame.preferredBird = CameraSettingsStore.loadBird();
     WorldGame.invertFlight = CameraSettingsStore.loadFlag('invertir_vuelo');
@@ -937,9 +938,14 @@ class _WorldPageState extends State<WorldPage> {
               ),
             ),
             // El panel de info solo con el mouse suelto (Esc): jugando,
-            // la pantalla queda limpia (pedido del dueño).
+            // la pantalla queda limpia (pedido del dueño). Con el
+            // inventario (Tab) abierto no: su velo lo tapa y los clics no
+            // le llegaban (se veía pero no respondía).
             if (mode != ViewMode.flight ||
-                (!_mouse.captured && !_showStart && !WorldGame.birdGallery))
+                (!_mouse.captured &&
+                    !_showStart &&
+                    !_camp.open.value &&
+                    !WorldGame.birdGallery))
             Positioned(
               left: 16,
               top: 16,
@@ -1533,6 +1539,18 @@ class _CameraSettings extends StatelessWidget {
   Widget build(BuildContext context) {
     final small = UiPaperTheme.of(context).textTheme.bodySmall;
     final factor = FollowCamera.sensitivity / FollowCamera.defaultSensitivity;
+    // Los clics en el papel no pasan al mundo (no capturan el mouse), y
+    // los controles no se quedan con el teclado: si no, Espacio (aletear)
+    // volvía a apretar el último botón o interruptor tocado.
+    return Listener(
+      behavior: HitTestBehavior.opaque,
+      child: ExcludeFocus(
+        child: _settings(context, small, factor),
+      ),
+    );
+  }
+
+  Widget _settings(BuildContext context, TextStyle? small, double factor) {
     return SizedBox(
       width: 360 * UiScale.of(context),
       child: _Panel(
@@ -1589,34 +1607,44 @@ class _CameraSettings extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 8),
-          // Calidad gráfica (`render_quality.md`).
-          ValueListenableBuilder<double>(
-            valueListenable: game.renderScale,
-            builder: (context, scale, _) => Text(
-              'Calidad · ${game.qualityMode.value.label}'
-              ' (resolución ${(scale * 100).round()} %)',
-              style: small?.copyWith(color: UiColors.ink),
-            ),
-          ),
-          Text(
-              'Automática baja la resolución si no llega a 60 FPS.',
-              style: small?.copyWith(color: UiColors.inkMuted)),
-          const SizedBox(height: 4),
-          Wrap(
-            spacing: 4,
-            children: [
-              for (final m in QualityMode.values)
-                ChoiceChip(
-                  label: Text(m.label, style: const TextStyle(fontSize: UiFontSize.tiny)),
-                  selected: game.qualityMode.value == m,
-                  visualDensity: VisualDensity.compact,
-                  onSelected: (_) {
-                    game.setQualityMode(m);
-                    CameraSettingsStore.saveQuality(m.name);
-                    onChanged();
-                  },
+          // Calidad gráfica (`render_quality.md`). Escucha la calidad del
+          // juego: el botón elegido se marca aunque nadie más reconstruya.
+          ListenableBuilder(
+            listenable: Listenable.merge([game.renderScale, game.qualityMode]),
+            builder: (context, _) => Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Calidad · ${game.qualityMode.value.label}'
+                  ' (resolución ${(game.renderScale.value * 100).round()} %)',
+                  style: small?.copyWith(color: UiColors.ink),
                 ),
-            ],
+                Text(
+                    WorldGame.autopilot && WorldGame.measureQuality != null
+                        ? 'Fijada por la medición (--medir).'
+                        : 'Automática baja la resolución si no llega a 60 FPS.',
+                    style: small?.copyWith(color: UiColors.inkMuted)),
+                const SizedBox(height: 4),
+                Wrap(
+                  spacing: 4,
+                  children: [
+                    for (final m in QualityMode.values)
+                      ChoiceChip(
+                        label: Text(m.label,
+                            style:
+                                const TextStyle(fontSize: UiFontSize.tiny)),
+                        selected: game.qualityMode.value == m,
+                        visualDensity: VisualDensity.compact,
+                        onSelected: (_) {
+                          CameraSettingsStore.saveQuality(m.name);
+                          game.setQualityMode(m);
+                          onChanged();
+                        },
+                      ),
+                  ],
+                ),
+              ],
+            ),
           ),
           const SizedBox(height: 8),
           // Volumen de la música (`audio.md` §8.4).

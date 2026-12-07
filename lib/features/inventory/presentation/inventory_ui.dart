@@ -25,6 +25,9 @@ abstract interface class InventoryUiModel {
   ValueListenable<bool> get open;
   ValueListenable<String?> get prompt;
   ValueListenable<List<String>> get toasts;
+
+  /// Lo elegido en la barra y qué hace, un momento (o null).
+  ValueListenable<String?> get slotHint;
   ValueListenable<bool> get hudVisible;
 
   /// 0..1: barra tenue montado o volando.
@@ -149,7 +152,7 @@ class HotbarView extends StatelessWidget {
                   final inv = model.inventory;
                   final sel = model.selected.value;
                   final dim = model.barDimmed.value;
-                  return Row(
+                  final row = Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       for (var i = 0; i < Inventory.hotbarSize; i++)
@@ -172,6 +175,31 @@ class HotbarView extends StatelessWidget {
                         ),
                     ],
                   );
+                  return Column(mainAxisSize: MainAxisSize.min, children: [
+                    // Lo elegido, un momento, sobre la barra (no en el
+                    // centro): entra y sale con fundido (`ui.md` §5).
+                    IgnorePointer(
+                      child: ValueListenableBuilder<String?>(
+                        valueListenable: model.slotHint,
+                        builder: (context, hint, _) => AnimatedSwitcher(
+                          duration: UiMotion.change,
+                          child: hint == null
+                              ? SizedBox(height: 26 * k)
+                              : SizedBox(
+                                  key: ValueKey(hint),
+                                  height: 26 * k,
+                                  child: Text(hint,
+                                      style: Notebook.text(14 * k,
+                                              bold: true,
+                                              color: UiColors.onWorld)
+                                          .copyWith(
+                                              shadows: UiShadows.text)),
+                                ),
+                        ),
+                      ),
+                    ),
+                    row,
+                  ]);
                 },
               ),
             ),

@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import '../../../core/session/test_mode.dart';
+
 /// Guardado de la fase 3 (`recursos.md` §10.3), en
 /// `%APPDATA%\alas_del_reino\`:
 ///
@@ -41,6 +43,9 @@ class CampStore {
   }
 
   void _write(List<String> parts, Map<String, Object?> data) {
+    // `--prueba` no guarda nada de aquí (jugador, mundo, granja, voxels,
+    // agua, fauna): la partida de siempre queda igual (`guia.md` §6).
+    if (TestMode.on) return;
     try {
       final f = _file(parts);
       if (f == null) return;

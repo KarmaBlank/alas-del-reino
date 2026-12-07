@@ -6,7 +6,8 @@ import '../domain/controls.dart';
 import 'guide_controller.dart';
 
 /// La tarjeta de «Primeros pasos» (`guia.md` §1), en papel del cuaderno
-/// (`ui.md`). Cambia de paso con un fundido corto.
+/// (`ui.md`). Cambia de paso en dos tiempos: el paso viejo se desvanece
+/// del todo y recién entonces aparece el nuevo (nunca se superponen).
 class GuideCard extends StatelessWidget {
   const GuideCard({super.key, required this.guide});
   final GuideController guide;
@@ -17,7 +18,16 @@ class GuideCard extends StatelessWidget {
     return ValueListenableBuilder<GuideView?>(
       valueListenable: guide.view,
       builder: (_, v, _) => AnimatedSwitcher(
-        duration: UiMotion.change,
+        // La mitad del tiempo para irse y la otra mitad para entrar.
+        duration: UiMotion.change * 2,
+        switchInCurve: const Interval(0.5, 1, curve: Curves.easeOut),
+        switchOutCurve: const Interval(0.5, 1, curve: Curves.easeIn),
+        // Arriba a la derecha, como la columna donde va (sin saltar al
+        // cambiar de alto).
+        layoutBuilder: (current, previous) => Stack(
+          alignment: Alignment.topRight,
+          children: [...previous, ?current],
+        ),
         child: v == null
             ? const SizedBox.shrink()
             : UiCard(

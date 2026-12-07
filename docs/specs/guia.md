@@ -58,8 +58,10 @@ Al terminar dice «¡Listo! Ya sabes lo básico» 6 s y se esconde.
   guía: es del jugador, no del planeta.
 - La guía se revisa 4 veces por segundo con un temporizador, fuera del
   cuadro del juego. Costo: 0 draws, < 0,05 ms.
-- Al cambiar de paso, la tarjeta hace un fundido corto (nada aparece de
-  golpe).
+- Al cambiar de paso, la tarjeta hace un fundido en dos tiempos: el
+  paso viejo se desvanece del todo (0,3 s) y recién entonces aparece el
+  nuevo (0,3 s). Nunca se ven los dos textos encima (revisión del
+  2026-12-07).
 - La tarjeta no se muestra en la pantalla de inicio, en la vista del
   planeta ni construyendo.
 - El texto largo de teclas del panel de info se reemplaza por un resumen
@@ -67,10 +69,19 @@ Al terminar dice «¡Listo! Ya sabes lo básico» 6 s y se esconde.
 
 ## 4. Panel de controles (F1)
 
-Secciones: A pie · Volando · Recursos e inventario · Criaturas · Pelea ·
-Construir y viajar · Pesca · Carreras · Otras. Cada tecla de
-`recursos.md` §8.3, `criaturas.md`, `combate.md`, `construccion.md` y
-`coop_loop.md` aparece una vez.
+Secciones: A pie · Volando · Cámara · Recursos e inventario ·
+Herramientas · Granja · Criaturas · Pelea (tiempo real) · Construir
+(martillo) · Cofres y viaje · Pesca · Carreras · Otras · Control. Cada
+tecla de `recursos.md` §8.3, `picar.md`, `water.md` §12.4, `granja.md`,
+`criaturas.md`, `menu_criaturas.md`, `combate.md`, `construccion.md`,
+`inventario.md` y `coop_loop.md` aparece en su sección.
+
+**Revisión del 2026-12-07** (primera prueba del build): la Pelea es en
+tiempo real (clic ataca, mantener clic carga, clic derecho bloquea, Q
+habilidad, Ctrl esquiva; ya no hay turnos ni 1–5 ni Intro). X **silba**:
+viene la compañera y, sin ella afuera, el ave. El panel se escribe con
+las teclas que atiende el código (`world_page.dart` y `hammerKey`), no
+de memoria.
 
 **C agacha** (pedido del dueño, 2026-12-07; `primera_persona.md` §10):
 mantener C agacha (A pie). Las carreras ya no van con C: se largan
@@ -90,3 +101,35 @@ cambia también aquí (`lib/features/guide/domain/controls.dart`).
 - `lib/features/guide/domain/controls.dart`: la lista de controles.
 - `lib/features/guide/data/guide_store.dart`: guardar el progreso.
 - `lib/features/guide/presentation/`: controlador, tarjeta y panel.
+
+## 6. Modo de prueba (`--prueba`)
+
+Para verificar rápido cada sistema sin juntar materiales (pedido de la
+primera prueba del build, 2026-12-07). Se lanza como `--medir`:
+
+```
+alas_del_reino.exe --prueba
+```
+
+- **Mochila del kit** (`lib/features/camp/domain/test_kit.dart`,
+  `TestKit`), que reemplaza la de la partida en memoria:
+  - Barra: hacha, pico, martillo de obra, azada, regadera, espada,
+    antorcha y balde.
+  - Mochila: caña, arco y 30 flechas, 3 jaulas, 20 dardos de sueño, 3
+    fogatas, madera, piedra, palos, cuerda, fibra, todos los materiales
+    de obra (arcilla, sillar, ladrillo, teja, adobe, vidrio, grava,
+    cemento), tierra, 10 semillas de cada cultivo común, **cebo** (10 de
+    cada cosecha común y 20 bayas: la comida de los animales de granja).
+- **Una fogata** a 1,2 u delante del viajero la primera vez que pisa
+  suelo (si no hay otra a menos de 6 u): sirve para descansar, la vista
+  de obra (B) y el viaje.
+- **Una criatura domada** (si no tienes ninguna): la primera especie
+  hecha que se puede montar, siempre la misma (semilla 7). V la saca.
+- **No guarda** el jugador, sus criaturas, el combate, la guía ni lo que
+  escribe `CampStore` (cambios del mundo, granja, cubitos, agua, fauna,
+  reaparición): al volver a abrir sin `--prueba`, la partida está como
+  estaba. Lo que guardan otros sistemas con su propio archivo (bases de
+  `construccion.md`, aldeas, carreras, progreso de plumas) sí se guarda:
+  en `--prueba`, no construir en una base que importe.
+- Sin el argumento no cambia nada (`TestMode.on` es false).
+- Se combina con los demás (`--hora 21 --prueba`, `--calidad baja`).

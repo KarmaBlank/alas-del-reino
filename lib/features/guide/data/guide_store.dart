@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import '../../../core/session/test_mode.dart';
 import '../domain/guide.dart';
 
 /// Guarda el avance de la guía en `%APPDATA%\alas_del_reino\guia.json`
@@ -25,6 +26,8 @@ class GuideStore {
   }
 
   static void save(Guide g) {
+    // `--prueba` no toca el avance de la guía de siempre.
+    if (TestMode.on) return;
     try {
       final f = _file;
       if (f == null) return;

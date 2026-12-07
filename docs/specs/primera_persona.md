@@ -83,7 +83,18 @@ El viajero es diminuto para el mundo (que ya está hecho a su escala de
   (comida, un objeto para colocar) la mano va vacía y cerrada, baja.
   Con la mano vacía no se ve (aparece al recoger: baja hacia el objeto).
 - **Mano izquierda**: la antorcha si está prendida (§7.3 de recursos); si
-  no, no se ve.
+  no, no se ve. Con la derecha libre, la antorcha va **abajo a la
+  derecha** (donde iría una herramienta); con algo en la derecha, abajo a
+  la izquierda, en espejo.
+- **Dónde y de qué tamaño** (revisión del 2026-12-07: la antorcha salía en
+  el centro, alta, tapando media vista, y el puño era un bulto): como en
+  los juegos de 1.ª persona, lo que llevas va **abajo a la derecha**, a
+  (0,085; −0,092; 0,15) u de la cámara (derecha, arriba, adelante),
+  medio fuera del borde, con brazos y objeto a **× 0,72**. Herramientas y
+  antorcha van inclinadas hacia adelante (0,75 y 0,6 rad) y hacia afuera:
+  la punta queda bajo el centro de la vista, nunca encima.
+- **Mano reconocible**: palma, dedos doblados al frente (un tono más
+  oscuro) y pulgar del lado de adentro; muñeca más fina que la manga.
 - **Movimiento procedural** (fórmulas, `alas-del-reino-animacion-
   procedural`):
   - Respiración: sube y baja 3 mm a 0,25 Hz.

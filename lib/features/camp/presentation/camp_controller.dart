@@ -6,6 +6,7 @@ import 'package:flutter_scene/scene.dart' show Node;
 import 'package:vector_math/vector_math.dart' as vm;
 
 import '../../../core/math/node_rotation.dart';
+import '../../../core/session/test_mode.dart';
 import '../../audio/presentation/game_sounds.dart';
 import '../../coop/presentation/coop_controller.dart';
 import '../../flight/domain/flight_input.dart';
@@ -36,6 +37,7 @@ import '../data/camp_store.dart';
 import '../domain/local_lights.dart';
 import '../domain/night.dart';
 import '../domain/respawn.dart';
+import '../domain/test_kit.dart';
 import '../../interaction/domain/interact_target.dart';
 import '../../interaction/domain/point_grid.dart';
 import '../../interaction/presentation/target_outline.dart';
@@ -141,6 +143,7 @@ class CampController implements InventoryUiModel {
       if (!_onGame(from, data)) previous?.call(from, data);
     };
     _loadPlayer();
+    if (TestMode.on) _loadTestKit();
     // Todo lo que entra a la mochila avisa abajo a la izquierda (§8.2).
     inventory.onGained = (id, n) {
       lootFeed.add(id, n, inventory.count(id), _clock);
@@ -184,6 +187,13 @@ class CampController implements InventoryUiModel {
   final ValueNotifier<String?> prompt = ValueNotifier(null);
   @override
   final ValueNotifier<List<String>> toasts = ValueNotifier(const []);
+
+  /// Qué llevas y qué hace, sobre la barra, un momento al elegir la
+  /// casilla (§8.2): nunca en el centro ni volando.
+  @override
+  final ValueNotifier<String?> slotHint = ValueNotifier(null);
+  double _slotHintUntil = 0;
+  static const slotHintSeconds = 2.2;
   @override
   final ValueNotifier<bool> hudVisible = ValueNotifier(true);
   @override
@@ -350,8 +360,44 @@ class CampController implements InventoryUiModel {
     revision.value++;
   }
 
+  /// `--prueba` (`guia.md` §6): la mochila del kit (sin guardarla).
+  void _loadTestKit() {
+    inventory.loadJson(null);
+    for (final (id, n) in TestKit.all) {
+      inventory.add(id, n);
+    }
+    _torchTipShown = true;
+    selected.value = 0;
+    revision.value++;
+  }
+
+  /// `--prueba`: ya se puso la fogata de al lado.
+  bool _testFireDone = false;
+
+  /// `--prueba`: una fogata a 1,2 u delante del viajero, la primera vez
+  /// que pisa suelo (si no hay otra a menos de 6 u).
+  void _testCampfire() {
+    _testFireDone = true;
+    for (final p in _world.placed.values) {
+      if (p.type == Items.fogata && p.position.distanceTo(_pos) < 6) return;
+    }
+    final d = (_pos + _fwd * 1.2).normalized();
+    if (game.flightWorld.isWater(d)) return;
+    final at = d * game.flightWorld.surfaceRadius(d);
+    final n = _normalAt(at);
+    _request({
+      'k': 'colocar',
+      'o': Items.fogata,
+      'p': vecJson(at),
+      'u': vecJson(n),
+      'g': _yawToward(n),
+    });
+  }
+
   void _savePlayer() {
     _playerDirty = false;
+    // `--prueba` no guarda: la partida de siempre queda como estaba.
+    if (TestMode.on) return;
     _store.savePlayer({
       'inventario': inventory.toJson(),
       'recetas': _crafting.known.toList(),
@@ -410,7 +456,7 @@ class CampController implements InventoryUiModel {
   void _saveWorld() {
     final seed = _seed;
     _worldDirty = false;
-    if (seed == null || !_authorityHere) return;
+    if (seed == null || !_authorityHere || TestMode.on) return;
     _store.saveWorld(seed, {..._world.toJson(_age), 'edad': _age});
   }
 
@@ -477,6 +523,9 @@ class CampController implements InventoryUiModel {
     _onFoot = !ride.mounted && !ride.mounting;
     _grounded = _onFoot && rider.isGrounded && !rider.inWater;
     barDimmed.value = !_grounded;
+    if (TestMode.on && !_testFireDone && _grounded && _clock > 1.5) {
+      _testCampfire();
+    }
     _night = Night.factor(_cycle, _up, game.worldTime);
 
     _updatePresence();
@@ -1388,6 +1437,7 @@ class CampController implements InventoryUiModel {
       return;
     }
     _torchOn = !_torchOn;
+    if (slotHint.value != null) _showSlotHint();
   }
 
   void _updateTools(double dt) {
@@ -1598,11 +1648,10 @@ class CampController implements InventoryUiModel {
     } else if (_focus case final f?) {
       // Algo lejos para su acción.
       text = '${f.name}  ·  acércate';
-    } else if (_inHand?.id == Items.antorcha) {
-      // La antorcha en la mano elegida dice qué hace (§7.3).
-      text = _torchOn
-          ? 'Clic / T: guardar antorcha'
-          : 'Clic / T: prender antorcha';
+    }
+    // Lo de la casilla elegida va sobre la barra un momento (no aquí).
+    if (slotHint.value != null && (!_onFoot || _clock > _slotHintUntil)) {
+      slotHint.value = null;
     }
     if (_holdTarget != null && _holdT >= 0 && !_holdDone) {
       final need = _holdTarget!.kind == _TargetKind.placed ? 1.0 : 0.5;
@@ -1964,6 +2013,22 @@ class CampController implements InventoryUiModel {
     if (selected.value != slot) _placeYaw = 0;
     selected.value = slot;
     _playerDirty = true;
+    _showSlotHint();
+  }
+
+  /// El nombre de lo elegido y qué hace (la antorcha: cómo prenderla),
+  /// sobre la barra por [slotHintSeconds]; a pie solamente.
+  void _showSlotHint() {
+    final hand = _inHand;
+    if (hand == null || !_onFoot) {
+      slotHint.value = null;
+      return;
+    }
+    final name = hand.def.name;
+    slotHint.value = hand.id == Items.antorcha
+        ? '$name  ·  Clic / T: ${_torchOn ? 'guardar' : 'prender'}'
+        : name;
+    _slotHintUntil = _clock + slotHintSeconds;
   }
 
   @override

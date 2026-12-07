@@ -21,6 +21,8 @@ import '../domain/companion_wheel.dart';
 import '../domain/creature_brain.dart';
 import '../domain/creature_family.dart';
 import '../domain/creature_genome.dart';
+import '../../../core/session/test_mode.dart';
+import '../../camp/domain/test_kit.dart';
 import '../domain/creature_lod.dart';
 import '../domain/eggs.dart';
 import '../domain/spawn_table.dart';
@@ -766,6 +768,16 @@ class CreatureController {
     _tamed
       ..clear()
       ..addAll(t);
+    // `--prueba` (`guia.md` §6): una criatura domada, en memoria.
+    if (TestMode.on && party.party.isEmpty) {
+      final sp = TestKit.companionSpecies();
+      codex.markBonded(sp.number);
+      party.add(Companion(
+        genome: CreatureGenome(sp, TestKit.companionSeed),
+        name: sp.name,
+        bond: BondRules.absorbed,
+      ));
+    }
     final e = _store.loadEggs(seed);
     try {
       eggs = e == null ? EggState() : EggState.fromJson(e);
@@ -778,6 +790,7 @@ class CreatureController {
   }
 
   void _saveNow() {
+    if (TestMode.on) return; // `--prueba` no guarda.
     final s = _seed;
     if (s != null) _store.save(s, codex, party, _tamed, eggs: eggs.toJson());
   }

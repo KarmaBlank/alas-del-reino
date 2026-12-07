@@ -469,9 +469,11 @@ del agua.
 - **También desde la barra** (pedido del dueño, 2026-12-06: «la elijo en
   la barra de herramientas y no hace nada»): con la antorcha elegida,
   **clic** (control: **RT**) la prende o la guarda, igual que la T.
-  Mientras está elegida, el aviso bajo la mira dice **«Clic / T:
-  prender antorcha»** (o «guardar», si está prendida), salvo que haya un
-  objetivo de la E (§5.1).
+  Al elegirla, **sobre la barra** sale un momento (2,2 s, con fundido)
+  **«Antorcha · Clic / T: prender»** (o «guardar»). Nunca bajo la mira
+  ni volando (revisión del 2026-12-07: quedaba fija en el centro todo el
+  tiempo, también en vuelo). Lo mismo con cualquier casilla: su nombre
+  sale un momento sobre la barra al elegirla, solo a pie.
 - La **primera vez** que una antorcha entra a la mochila (fabricada o
   recogida), un aviso: **«Antorcha: T la prende; alumbra de noche»**.
   Se guarda que ya se avisó (`avisoAntorcha` en el jugador).

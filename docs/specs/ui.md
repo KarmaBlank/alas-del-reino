@@ -189,5 +189,12 @@ de los íconos (`recursos.md` §8.4).
   papel.
 - **Ajustes y panel de info**: `_Panel` de papel con `UiPaperTheme`;
   texto a 16 px (antes 10,5–12) y anchos que crecen con la ventana.
+  Revisión del 2026-12-07 (los botones de calidad no respondían): el
+  panel sale con Esc (mouse suelto) y **no con el inventario abierto**
+  (su velo lo tapaba y se comía los clics); sus clics no pasan al mundo;
+  sus controles no toman el foco del teclado (Espacio volvía a apretar el
+  último botón tocado); la calidad se marca escuchando al juego; y
+  `--calidad` sola ya no deja los botones sin efecto (solo `--medir` fija
+  la calidad, y lo dice en el panel).
 - `UiKey` ya no se estira a todo el alto dentro de una fila (se veía
   como una columna en el aviso bajo la mira).

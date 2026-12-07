@@ -191,7 +191,75 @@ class BirdModel {
         );
 
     _animateRibbons(s, v);
+    _keepTailFromCamera(dt, spread);
     _animateHead(s, grounded, dt);
+  }
+
+  /// Dónde está la cámara (en el mundo), o null. Con la cámara pegada a
+  /// la cola (girando en 3.ª persona), las cintas y la cola se recogen
+  /// hacia su base con fundido, en vez de cruzar la pantalla como barras
+  /// de colores (`mount.md` §14.3).
+  vm.Vector3? camera;
+
+  /// 0..1 por cinta y para la cola: 1 enteras, 0 recogidas.
+  final List<double> _ribbonFade = [];
+  double _tailFade = 1;
+
+  /// Cerca de la cámara (× tamaño del ave): por debajo de [tailHideNear]
+  /// la cinta se recoge del todo; desde [tailHideFar], entera.
+  static const tailHideNear = 0.18, tailHideFar = 0.5;
+
+  // De trabajo (sin reservas por cuadro).
+  final vm.Vector3 _a = vm.Vector3.zero(), _b = vm.Vector3.zero();
+
+  void _keepTailFromCamera(double dt, double spread) {
+    final cam = camera;
+    if (cam == null) return;
+    final k = genome.size;
+    final follow = 1 - math.exp(-12 * dt);
+    double fadeFor(double d) =>
+        ((d / k - tailHideNear) / (tailHideFar - tailHideNear))
+            .clamp(0.0, 1.0);
+    // La base de la cola (de este cuadro de la pose anterior: basta).
+    _at(_tail, _a);
+    var tailTarget = fadeFor(_a.distanceTo(cam));
+    while (_ribbonFade.length < _ribbons.length) {
+      _ribbonFade.add(1);
+    }
+    for (var j = 0; j < _ribbons.length; j++) {
+      final chain = _ribbons[j];
+      // Lo más cerca de la cámara de la cinta: el tramo de su base a la
+      // punta.
+      _at(chain.first, _a);
+      _at(chain.last, _b);
+      final target = fadeFor(_segmentDistance(cam, _a, _b));
+      tailTarget = math.min(tailTarget, 0.4 + 0.6 * target);
+      final f = _ribbonFade[j] += (target - _ribbonFade[j]) * follow;
+      final first = chain.first;
+      first.visible = f > 0.02;
+      first.scale = vm.Vector3.all(math.max(f, 0.02));
+    }
+    // La cola se acorta (no desaparece): hasta un 40 % de su largo.
+    _tailFade += (tailTarget - _tailFade) * follow;
+    final len = 0.4 + 0.6 * _tailFade;
+    _tail.scale = vm.Vector3(spread * len, len, len);
+  }
+
+  static void _at(Node n, vm.Vector3 out) {
+    final m = n.globalTransform;
+    out.setValues(m[12], m[13], m[14]);
+  }
+
+  /// Distancia de [p] al tramo [a]–[b].
+  static double _segmentDistance(vm.Vector3 p, vm.Vector3 a, vm.Vector3 b) {
+    final abx = b.x - a.x, aby = b.y - a.y, abz = b.z - a.z;
+    final apx = p.x - a.x, apy = p.y - a.y, apz = p.z - a.z;
+    final len2 = abx * abx + aby * aby + abz * abz;
+    final t = len2 < 1e-12
+        ? 0.0
+        : ((apx * abx + apy * aby + apz * abz) / len2).clamp(0.0, 1.0);
+    final dx = apx - abx * t, dy = apy - aby * t, dz = apz - abz * t;
+    return math.sqrt(dx * dx + dy * dy + dz * dz);
   }
 
   /// Las cintas ondean (`mount.md` §14.3): una onda de la base a la punta,

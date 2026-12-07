@@ -17,7 +17,11 @@ import '../domain/traveler_body.dart';
 class HandView {
   HandView(Node parent) {
     final skin = PhysicallyBasedMaterial()
-      ..baseColorFactor = vm.Vector4(0.96, 0.78, 0.62, 1)
+      ..baseColorFactor = vm.Vector4(0.86, 0.66, 0.52, 1)
+      ..roughnessFactor = 0.85;
+    // Los dedos un poco más oscuros: se lee la mano cerrada (no un bulto).
+    final fingers = PhysicallyBasedMaterial()
+      ..baseColorFactor = vm.Vector4(0.78, 0.57, 0.44, 1)
       ..roughnessFactor = 0.85;
     final sleeve = PhysicallyBasedMaterial()
       ..baseColorFactor = vm.Vector4(0.16, 0.3, 0.58, 1)
@@ -28,16 +32,31 @@ class HandView {
       ..layers = RenderLayers.clouds;
     for (var i = 0; i < 2; i++) {
       final arm = Node(name: i == 0 ? 'mano-der' : 'mano-izq')
-        ..visible = false;
-      final fist = part(
-          SphereGeometry(radius: 0.012 * s, segments: 8, rings: 6), skin)
-        ..scale = vm.Vector3(1, 0.9, 1.15);
+        ..visible = false
+        ..scale = vm.Vector3.all(handScale);
+      // Mano cerrada facetada (§4): palma, dedos doblados al frente y el
+      // pulgar por el lado de adentro (+X es la izquierda en la mano).
+      final thumbSide = i == 0 ? 1.0 : -1.0;
+      final fist = Node(name: 'puño')
+        ..add(part(CuboidGeometry(vm.Vector3(0.018, 0.02, 0.02) * s), skin))
+        ..add(part(CuboidGeometry(vm.Vector3(0.019, 0.011, 0.009) * s),
+            fingers)
+          ..position = vm.Vector3(0, 0.003 * s, 0.012 * s))
+        ..add(part(
+            CapsuleGeometry(
+                radius: 0.0042 * s,
+                height: 0.011 * s,
+                radialSegments: 6,
+                capRings: 1),
+            skin)
+          ..position = vm.Vector3(thumbSide * 0.0105 * s, 0.002 * s, 0.006 * s)
+          ..rotation = vm.Quaternion.axisAngle(_x, math.pi / 2 - 0.4));
       _fists.add(fist);
       // El antebrazo va del puño (origen) hacia atrás (−Z), hacia el codo.
       arm
         ..add(part(
             CapsuleGeometry(
-                radius: 0.0095 * s,
+                radius: 0.0085 * s,
                 height: 0.03 * s,
                 radialSegments: 8,
                 capRings: 2),
@@ -61,6 +80,15 @@ class HandView {
       parent.add(arm);
     }
   }
+
+  /// Tamaño de los brazos de la vista (y de lo que llevan): chicos y
+  /// abajo, como en los juegos de 1.ª persona (§4).
+  static const handScale = 0.72;
+
+  /// Dónde va la mano que lleva algo, en el espacio de la cámara (x a la
+  /// derecha, y arriba, z adelante): abajo a la derecha, en el tercio de
+  /// abajo de la vista y medio fuera del borde.
+  static const double holdX = 0.085, holdY = -0.092, holdZ = 0.15;
 
   static final vm.Vector3 _x = vm.Vector3(1, 0, 0),
       _y = vm.Vector3(0, 1, 0),
@@ -127,16 +155,20 @@ class HandView {
       // en +X. Guardia: mango arriba, filo adelante, la punta hacia
       // adelante. Tajo: mango adelante, filo a la izquierda (hacia donde
       // barre).
-      _guard = vm.Quaternion.axisAngle(_x, 0.4) *
+      // (Guardia inclinada 0,75 rad: la cabeza no tapa el centro.)
+      _guard = vm.Quaternion.axisAngle(_x, 0.75) *
           vm.Quaternion.axisAngle(_y, -math.pi / 2) *
           vm.Quaternion.axisAngle(_x, math.pi),
       _strike = vm.Quaternion.axisAngle(_x, -math.pi / 2),
       // Golpe de arriba abajo: mango adelante y la cabeza (+X) abajo.
       _strikeDown = vm.Quaternion.axisAngle(_x, -math.pi / 2) *
           vm.Quaternion.axisAngle(_y, math.pi / 2),
-      // Antorcha: el palo arriba (la llama en +Y), un poco hacia afuera.
-      _torch = vm.Quaternion.axisAngle(_z, -0.2) *
-          vm.Quaternion.axisAngle(_x, math.pi + 0.25);
+      // Antorcha: el palo arriba (la llama en +Y), inclinada hacia
+      // adelante y hacia afuera; en la izquierda o en la derecha.
+      _torchLeft = vm.Quaternion.axisAngle(_z, -0.25) *
+          vm.Quaternion.axisAngle(_x, math.pi + 0.6),
+      _torchRight = vm.Quaternion.axisAngle(_z, 0.25) *
+          vm.Quaternion.axisAngle(_x, math.pi + 0.6);
   final vm.Matrix3 _m3 = vm.Matrix3.zero();
   bool _hasPrev = false;
 
@@ -234,9 +266,13 @@ class HandView {
       final pitch = overhead ? (sweep - ChopSwing.guard) * 0.9 : 0.0;
       final yaw = (overhead ? ChopSwing.guard : sweep) * 0.8 + sway.lagYaw;
       // Hombro (en el espacio de la cámara: x derecha, y arriba, z
-      // adelante) y la mano a 0,14 u de él, girada por el barrido.
+      // adelante) y la mano a 0,14 u de él, girada por el barrido: en
+      // guardia queda en [holdX], [holdY], [holdZ].
       const reach = 0.14;
-      _pivot.setValues(0.05, -0.045 + 0.03 * raise, 0);
+      _pivot.setValues(
+          holdX - math.sin(ChopSwing.guard * 0.8) * reach,
+          holdY + 0.04 * raise,
+          holdZ - math.cos(ChopSwing.guard * 0.8) * reach);
       final cp = math.cos(pitch);
       _local.setValues(
           _pivot.x + math.sin(yaw) * reach * cp + sway.x,
@@ -262,24 +298,28 @@ class HandView {
       }
     }
 
-    // Izquierda: la antorcha, quieta al frente a la izquierda.
+    // Izquierda: la antorcha. Con la derecha libre va abajo a la derecha
+    // (donde iría una herramienta); si la derecha lleva algo, abajo a la
+    // izquierda, en espejo.
     final left = _arms[1];
     final grabLeft = _grabT >= 0 && _grabHand == 1;
     left.visible = _shownLeft != null || grabLeft;
     if (left.visible) {
-      _local.setValues(-0.06 - sway.x * 0.7 - sway.lagYaw * 0.1,
-          -0.05 + sway.y * 0.8 - hide, 0.13);
+      final torchRight = _shownLeft != null && !right.visible;
+      final side = torchRight ? 1.0 : -1.0;
+      _local.setValues(side * holdX - sway.x * 0.7 - sway.lagYaw * 0.1,
+          holdY + sway.y * 0.8 - hide, holdZ);
       // Sin antorcha la izquierda solo sale a agarrar: sube desde abajo.
       if (grabLeft && _shownLeft == null) {
         _local.y -= 0.1 * (1 - grabReach);
       }
       if (grabLeft) _reachOut(_local, grabReach, -0.02);
       _place(left, eye, _local);
-      final rot = _camRot * _torch;
+      final rot = _camRot * (torchRight ? _torchRight : _torchLeft);
       left.rotation = rot;
       // La llama: el extremo del palo (−Y en la malla), que queda arriba.
       flameAt
-        ..setValues(0, -flameOffset, 0)
+        ..setValues(0, -flameOffset * handScale, 0)
         ..applyQuaternion(rot)
         ..add(left.position);
     }
@@ -313,7 +353,7 @@ class HandView {
       final open = mine ? reach * (1 - close) : 0.0;
       final shut = mine ? close : 0.0;
       _fists[i].scale = vm.Vector3(1 + 0.25 * open - 0.12 * shut,
-          0.9 - 0.3 * open - 0.08 * shut, 1.15 + 0.2 * open - 0.15 * shut);
+          1 - 0.3 * open - 0.08 * shut, 1 + 0.2 * open - 0.15 * shut);
     }
   }
 

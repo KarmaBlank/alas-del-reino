@@ -95,8 +95,10 @@ class WorldGame {
   AutoQuality _autoQuality = AutoQuality();
 
   void setQualityMode(QualityMode m) {
-    // `--medir`: la calidad la fija la medición (sin la automática).
-    if (measureQuality case final q?) m = q;
+    // `--medir`: la calidad la fija la medición (sin la automática). Con
+    // `--calidad` sola, esa es la de arranque y los botones de los ajustes
+    // la siguen cambiando (antes la dejaba fija: no respondían).
+    if (measureQuality case final q? when autopilot) m = q;
     final changed = qualityMode.value != m;
     qualityMode.value = m;
     _autoQuality = AutoQuality();
@@ -1413,7 +1415,10 @@ class WorldGame {
             ? rider.speed.abs()
             : _view.bird.body.speed.abs(),
       );
-      _bird.update(_view.bird, step);
+      // Con la cámara pegada a la cola, la cola se recoge (`mount.md`).
+      _bird
+        ..camera = _cameraPosition
+        ..update(_view.bird, step);
       if (!birdGallery) _bird.root.visible = !Ride.hidden(_view);
       // Galería: las aves se muestran y se esconden cada 15 s, para medir
       // cuánto cuestan con la misma vista (`mount.md` §14.5).

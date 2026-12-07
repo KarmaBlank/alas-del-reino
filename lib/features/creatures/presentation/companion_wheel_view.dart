@@ -168,7 +168,7 @@ class CompanionOutView extends StatelessWidget {
               SizedBox(width: UiSpace.md * k),
               const UiKey('V'),
               SizedBox(width: UiSpace.xs * k),
-              Text('mantén', style: UiText.detail(k)),
+              Text('cambiar', style: UiText.detail(k)),
             ],
           ),
         ),

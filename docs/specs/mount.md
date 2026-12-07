@@ -334,6 +334,12 @@ física no cambian).
   con la rapidez y se calma en el suelo. Al subir, se arquean hacia
   abajo; al bajar, hacia arriba. Al girar, se abren hacia afuera de la
   curva. Todo sale de fórmulas, sin cuadros clave.
+- **Lejos de la cámara** (revisión del 2026-12-07: al girar volando en
+  3.ª persona, las plumas largas cruzaban la pantalla de cerca como
+  barras de colores): cada cinta mide su distancia a la cámara (del tramo
+  base–punta); a menos de **0,5 × tamaño** se recoge hacia su base y a
+  **0,18 × tamaño** ya no se ve, con fundido (≈ 0,1 s). La cola se acorta
+  igual, hasta el 40 % de su largo (no desaparece).
 - Lo demás se mueve como en §12 (alas, cabeza, patas, cola).
 
 ### 14.4 Presupuesto

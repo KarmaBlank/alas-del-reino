@@ -42,7 +42,8 @@ Ryzen 2600X jugaba a 10 FPS antes de `render_quality.md`.
    (uso de GPU %, reloj gráfico, VRAM, potencia) a un CSV.
 3. El juego, con `--medir`:
    - fija la calidad (por defecto **Alta**, `--calidad media|baja` para
-     las otras), sin la automática;
+     las otras), sin la automática. `--calidad` sin `--medir` solo elige
+     la calidad de arranque: los botones de Esc la siguen cambiando;
    - hace el vuelo fijo del autopiloto: 8 s de calentamiento (no cuentan),
      un ciclo de 70 s de día y otro de 70 s de noche (`setHour(22)`);
    - etiqueta cada cuadro con su **escenario**: `vuelo bajo`, `giro`,

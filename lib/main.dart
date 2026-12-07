@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import 'app/app.dart';
+import 'core/session/test_mode.dart';
 import 'features/coop/presentation/coop_controller.dart';
 import 'features/race/presentation/race_controller.dart';
 import 'features/world/domain/render_quality.dart';
@@ -19,7 +20,11 @@ import 'features/world/presentation/world_game.dart';
 /// `--jugador N`: otro nombre guardado, para la segunda copia.
 /// `--crear-sala` / `--unirse CÓDIGO`: entra al coop sin pasar por el
 /// inicio (para probar).
+/// `--prueba`: arranca con todas las herramientas, materiales de obra,
+/// semillas, cebo, una fogata al lado y una criatura domada, sin guardar
+/// nada del jugador (`guia.md` §6).
 void main(List<String> args) {
+  TestMode.on = args.contains('--prueba');
   CoopController.forceLocal = args.contains('--sala-local');
   final player = args.indexOf('--jugador');
   if (player >= 0 && player + 1 < args.length) {

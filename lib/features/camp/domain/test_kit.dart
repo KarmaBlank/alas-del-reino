@@ -1,0 +1,70 @@
+import '../../building/domain/build_materials.dart';
+import '../../building/domain/plants.dart';
+import '../../combat/domain/combat_items.dart';
+import '../../creatures/domain/creature_family.dart';
+import '../../digging/domain/dig_materials.dart';
+import '../../farm/domain/farm_items.dart';
+import '../../inventory/domain/item_catalog.dart';
+import '../../liquid/domain/liquid_items.dart';
+
+/// Lo que trae la mochila en `--prueba` (`guia.md` §6), en orden: las 8
+/// primeras van a la barra. Todas las herramientas, materiales de obra,
+/// semillas, cebo (la comida de los animales de granja) y algo de cada
+/// cosa para armar.
+abstract final class TestKit {
+  static const List<(String, int)> hotbar = [
+    (Items.hacha, 1),
+    (DigItems.pico, 1),
+    (BuildMaterials.martillo, 1),
+    (FarmItems.azada, 1),
+    (FarmItems.regadera, 1),
+    (CombatItems.espada, 1),
+    (Items.antorcha, 1),
+    (LiquidItems.balde, 1),
+  ];
+
+  /// Las semillas comunes (las que se ven crecer rápido).
+  static final List<String> seeds = [
+    for (final p in Plants.all.take(5)) p.seed,
+  ];
+
+  static final List<(String, int)> bag = [
+    (Items.cana, 1),
+    (CombatItems.arco, 1),
+    (CombatItems.flecha, 30),
+    (FarmItems.jaula, 3),
+    (FarmItems.dardo, 20),
+    (Items.fogata, 3),
+    (Items.madera, 50),
+    (Items.piedra, 50),
+    (Items.palo, 50),
+    (Items.cuerda, 20),
+    (Items.fibra, 20),
+    (BuildMaterials.arcilla, 30),
+    (BuildMaterials.sillar, 30),
+    (BuildMaterials.ladrillo, 30),
+    (BuildMaterials.teja, 30),
+    (BuildMaterials.adobe, 30),
+    (BuildMaterials.vidrio, 20),
+    (BuildMaterials.grava, 30),
+    (BuildMaterials.cemento, 20),
+    (DigItems.tierra, 50),
+    for (final s in seeds) (s, 10),
+    // Cebo: lo que comen los animales de granja (atraer y criar).
+    for (final p in Plants.all.take(5)) (p.crop, 10),
+    (Items.baya, 20),
+  ];
+
+  /// Toda la mochila: barra y luego el resto.
+  static List<(String, int)> get all => [...hotbar, ...bag];
+
+  /// La criatura domada de prueba: la primera especie hecha que se puede
+  /// montar (si no hay, la primera hecha).
+  static SpeciesDef companionSpecies() => codexSpecies.firstWhere(
+        (s) => s.implemented && s.rideable,
+        orElse: () => codexSpecies.firstWhere((s) => s.implemented),
+      );
+
+  /// Semilla fija del genoma (siempre la misma criatura).
+  static const companionSeed = 7;
+}

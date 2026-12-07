@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import '../../../core/session/test_mode.dart';
 import '../../mount/domain/ride.dart';
 import '../domain/equipment.dart';
 
@@ -103,6 +104,7 @@ class CombatStore {
   }
 
   Future<void> save(CombatSave s) async {
+    if (TestMode.on) return; // `--prueba` no guarda (`guia.md` §6).
     try {
       final f = _file;
       if (f == null) return;
