@@ -147,9 +147,15 @@ void main() {
       final r = m.receive(frontal: true, weight: 1);
       expect(r, GuardResult.blocked);
       expect(m.damageThrough(r, 10), closeTo(2, 1e-9));
+      // Mantener el bloqueo también gasta (3/s, §4.1).
       expect(
         m.stamina.value,
-        closeTo(PlayerStamina.max - PlayerStamina.blockCost, 1e-9),
+        closeTo(
+          PlayerStamina.max -
+              PlayerStamina.blockCost -
+              PlayerStamina.blockHold * 0.4,
+          0.1,
+        ),
       );
     });
 
@@ -219,7 +225,32 @@ void main() {
     test('la estocada cuesta más y el fuerte según la carga', () {
       expect(PlayerStamina.thrustCost, greaterThan(PlayerStamina.lightCost));
       expect(PlayerStamina.heavyCost(0), PlayerStamina.heavyBase);
-      expect(PlayerStamina.heavyCost(1), closeTo(35, 1e-9));
+      expect(PlayerStamina.heavyCost(1), closeTo(24, 1e-9));
+    });
+
+    test('cargar el fuerte gasta mientras; agotado sale con lo que tenía', () {
+      final m = Melee(Weapons.of(CombatItems.espada));
+      run(m, 0.6, attack: true);
+      expect(m.phase, MeleePhase.charging);
+      expect(m.stamina.value, lessThan(PlayerStamina.max - 2));
+      m.stamina.value = 0.5;
+      run(m, 0.1, attack: true);
+      expect(m.phase, isNot(MeleePhase.charging));
+      expect(m.charge, greaterThan(0));
+    });
+
+    test('mantener el bloqueo baja la estamina y no la recupera', () {
+      final m = Melee(Weapons.of(CombatItems.espada));
+      m.stamina.spend(50);
+      run(m, 2, block: true);
+      expect(m.stamina.value, lessThan(50));
+      expect(m.stamina.value, closeTo(50 - PlayerStamina.blockHold * 2, 0.1));
+    });
+
+    test('agotado camina al 70 %', () {
+      final m = Melee(Weapons.of(CombatItems.espada));
+      m.stamina.spend(PlayerStamina.max);
+      expect(m.moveFactor, closeTo(PlayerStamina.exhaustedWalk, 1e-9));
     });
 
     test('agotado no ataca ni esquiva hasta volver a 30', () {

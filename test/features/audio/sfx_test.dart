@@ -171,6 +171,7 @@ void main() {
         SfxKind.spellHeal,
         SfxKind.spellWind,
         SfxKind.hurt,
+        SfxKind.pant,
       ]) {
         for (final pitch in [0.7, 1.0, 1.3]) {
           final (peak, rms, _) =

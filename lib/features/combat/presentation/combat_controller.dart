@@ -23,6 +23,7 @@ import '../../world/presentation/world_game.dart';
 import '../data/combat_store.dart';
 import '../domain/action_fight.dart';
 import '../domain/bow.dart';
+import '../domain/posture.dart';
 import '../domain/combat_items.dart';
 import '../domain/combat_net.dart';
 import '../domain/combatant.dart';
@@ -118,6 +119,9 @@ class CombatController implements DuelHost {
   /// Cada parry suma uno: el HUD hace el destello blanco (§4.4).
   final ValueNotifier<int> flash = ValueNotifier(0);
 
+  /// Las barras grandes de abajo a la izquierda (§4.1.1).
+  final ValueNotifier<PlayerBars> bars = ValueNotifier(const PlayerBars());
+
   /// La tensión del arco para la mira que se cierra (−1 sin arco en la
   /// mano, §17.3). Cambia cada cuadro, sin reconstruir el HUD entero.
   final ValueNotifier<double> aim = ValueNotifier(-1);
@@ -209,6 +213,9 @@ class CombatController implements DuelHost {
   /// El arma rebota al conectar y la mano se desacomoda al recibir
   /// (§4.6.1): 1 → 0.
   double _bounce = 0, _knockHand = 0;
+
+  /// Agotado, con fundido (0–1), y la próxima respiración (s).
+  double _tired = 0, _pantT = 0;
 
   /// El tirón del arco al soltar (1 → 0, §4.6).
   double _bowRelease = 0;
@@ -1186,6 +1193,18 @@ class CombatController implements DuelHost {
     _mountDodge = math.max(0, _mountDodge - dt);
     _blockKick = math.max(0, _blockKick - dt * 6);
     _bounce = math.max(0, _bounce - dt / HitFeedback.bounceTime);
+    // Agotado (§4.1): la mano baja con fundido y se oye la respiración.
+    final out = melee.stamina.exhausted && !_riding;
+    _tired += ((out ? 1.0 : 0.0) - _tired) * (1 - math.exp(-6 * dt));
+    if (out) {
+      _pantT -= dt;
+      if (_pantT <= 0) {
+        _pantT = 0.8;
+        GameSounds.combat(SfxKind.pant, gain: 0.8);
+      }
+    } else {
+      _pantT = 0;
+    }
     _knockHand = math.max(0, _knockHand - dt / HitFeedback.knockTime);
     _shove = math.max(0, _shove - dt * 4);
     _bowRelease = math.max(0, _bowRelease - dt / WeaponPose.bowReleaseTime);
@@ -1267,12 +1286,15 @@ class CombatController implements DuelHost {
       ).withOff(0, sweep: w.sweepScale);
     }
     // La mano de la vista la dibuja (§4.6, `HandView.weapon`).
-    // Rebote al conectar y desacomodo al recibir (§4.6.1), con fundido.
+    // Rebote al conectar y desacomodo al recibir (§4.6.1), con fundido;
+    // agotado, la mano baja y tiembla (§4.1).
     final bounce = _bounce * _bounce, knock = _knockHand * _knockHand;
+    final tired = _tired;
+    final shake = tired * 0.004 * math.sin(_clock * 47);
     pose = pose.nudged(
-      dy: -0.04 * knock,
+      dy: -0.04 * knock - 0.03 * tired + shake,
       dz: -0.03 * bounce - 0.05 * knock,
-      dPitch: 0.1 * bounce,
+      dPitch: 0.1 * bounce + 0.12 * tired,
     );
     camp.weaponPose = _riding ? WeaponPose.rest : pose;
     // Las clavadas siguen a su criatura; la mira y el zoom del arco.
@@ -1305,6 +1327,10 @@ class CombatController implements DuelHost {
   /// Un paso fijo: el arma, el arco, las flechas y las peleas.
   void _fixed(double dt) {
     _dummy?.step(dt);
+    // Correr a pie gasta; agotado no se corre (§4.1).
+    final st = melee.stamina;
+    if (game.runningOnFoot && !_riding) st.drain(PlayerStamina.sprint, dt);
+    game.runAllowed = st.canAct;
     for (final f in _fights.values) {
       if (!f.finished) _syncPositions(f);
     }
@@ -1336,6 +1362,8 @@ class CombatController implements DuelHost {
         speed: w.castSpeed,
       );
       if (cast != null) _cast(cast);
+      // Cargar un hechizo no deja recuperar estamina (§4.1).
+      if (spellHand.charging) melee.stamina.hold();
     } else if (w.isBow) {
       melee.step(dt, attack: false, block: false);
       final shot = bow.step(
@@ -1344,6 +1372,7 @@ class CombatController implements DuelHost {
         cancel: _cancelBow,
         hasArrows: camp.inventory.count(CombatItems.flecha) > 0,
         quick: equipment.hawkEye,
+        stamina: melee.stamina,
       );
       _cancelBow = false;
       if (shot != null) {
@@ -1554,6 +1583,16 @@ class CombatController implements DuelHost {
     if (!camp.inventory.remove(CombatItems.flecha, 1)) return;
     final eye = game.cameraPosition;
     final look = _lookDir();
+    // Agotado, la flecha sale torcida (§4.1).
+    if (melee.stamina.exhausted) {
+      final up = eye.normalized();
+      final side = up.cross(look)..normalize();
+      final a = (_clock * 13.7) % 1 * 2 - 1, b = (_clock * 7.9) % 1 * 2 - 1;
+      look
+        ..addScaled(side, a * BowDraw.tiredSpread)
+        ..addScaled(up, b * BowDraw.tiredSpread)
+        ..normalize();
+    }
     final a = arrows.shoot(
       eye + look * 0.3,
       look,
@@ -2736,6 +2775,14 @@ class CombatController implements DuelHost {
     final ready = chosen != null &&
         mana.value + 1e-9 >= chosen.mana &&
         spellHand.cooldownOf(chosen.id) <= 0;
+    final nextBars = PlayerBars(
+      hp: _q(game.health.fraction, 100),
+      stamina: _q(melee.stamina.fraction, 100),
+      mana: manaShown < 0 ? -1 : _q(mana.fraction, 100),
+      exhausted: tiredOut,
+      inFight: f != null,
+    );
+    if (bars.value != nextBars) bars.value = nextBars;
     if (f == null) {
       final idle = game.health.fraction >= 1 &&
           draw == 0 &&

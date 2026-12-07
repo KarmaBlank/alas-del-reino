@@ -1046,6 +1046,12 @@ class WorldGame {
   /// combate cada cuadro.
   double walkScale = 1;
 
+  /// Correr a pie gasta estamina (`combate.md` §4.1): el combate lo
+  /// prohíbe agotado ([runAllowed]) y lee si se corrió en el cuadro
+  /// ([runningOnFoot]).
+  bool runAllowed = true;
+  bool runningOnFoot = false;
+
   /// Agacharse (`primera_persona.md` §10): la C mantenida lo pide.
   bool crouchHeld = false;
   final Crouch crouch = Crouch();
@@ -1320,13 +1326,16 @@ class WorldGame {
       final heading = _followCamera.heading;
       final body = _sim.active;
       vm.Vector3? walk;
+      runningOnFoot = false;
       if (body.isGrounded && heading.length2 > 0.5 && !autopilot) {
         final up = body.up;
         walk = heading * input.pitch + up.cross(heading) * input.turn;
         if (walk.length > 1) walk.normalize();
+        final run = input.boost && runAllowed && !_sim.mounted;
+        runningOnFoot = run && walk.length2 > 0.04;
         walk.scale(walkScale *
             crouch.walkScale(
-                boost: input.boost,
+                boost: run,
                 walkSpeed: _physics.tuning.walkSpeed,
                 runSpeed: _physics.tuning.runSpeed));
       }

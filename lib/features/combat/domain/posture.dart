@@ -8,10 +8,22 @@ import 'dart:math' as math;
 class PlayerStamina {
   static const max = 100.0;
   static const lightCost = 10.0, thrustCost = 12.0;
-  static const heavyBase = 22.0, heavyPerCharge = 13.0;
+  static const heavyBase = 16.0, heavyPerCharge = 8.0;
   static const dodgeCost = 20.0;
   static const blockCost = 14.0, parryRefund = 10.0;
-  static const regenDelay = 0.7, regen = 35.0, regenBlocking = 12.0;
+  static const regenDelay = 0.7, regen = 35.0;
+
+  /// Lo que se gasta por segundo (§4.1): cargar el fuerte, mantener el
+  /// bloqueo, tensar el arco y correr. Soltar la flecha cuesta
+  /// [bowRelease].
+  static const heavyHold = 12.0,
+      blockHold = 3.0,
+      bowHold = 5.0,
+      bowRelease = 3.0,
+      sprint = 10.0;
+
+  /// Agotado: se camina al 70 % (§4.1).
+  static const exhaustedWalk = 0.7;
   static const recoverAt = 30.0;
   static const brokenStagger = 1.0;
 
@@ -34,6 +46,18 @@ class PlayerStamina {
     if (value <= 0) exhausted = true;
   }
 
+  /// Gasta [perSecond] durante [dt] (lo que se mantiene: tensar,
+  /// cargar, correr, bloquear). Mientras, no se recupera.
+  void drain(double perSecond, double dt) {
+    if (perSecond <= 0 || dt <= 0) return;
+    value = math.max(0, value - perSecond * dt);
+    _quiet = 0;
+    if (value <= 0) exhausted = true;
+  }
+
+  /// No se recupera en este paso (cargar un hechizo, §4.1).
+  void hold() => _quiet = 0;
+
   /// El costo del fuerte con [charge] (0–1).
   static double heavyCost(double charge) =>
       heavyBase + heavyPerCharge * charge.clamp(0.0, 1.0);
@@ -50,10 +74,12 @@ class PlayerStamina {
     value = math.min(max, value + parryRefund);
   }
 
+  /// Avanza [dt]; [blocking]: mantener el bloqueo gasta [blockHold].
   void step(double dt, {bool blocking = false}) {
+    if (blocking) drain(blockHold, dt);
     _quiet += dt;
     if (_quiet >= regenDelay) {
-      value = math.min(max, value + (blocking ? regenBlocking : regen) * dt);
+      value = math.min(max, value + regen * dt);
     }
     if (exhausted && value >= recoverAt) exhausted = false;
   }

@@ -169,7 +169,8 @@ abstract final class Weapons {
     // Espada y escudo (§17.2): combo rápido, el escudo bloquea mejor.
     WeaponProfile(
       id: CombatItems.espadaEscudo,
-      damage: 7,
+      // 8 desde §4.1 (cargar el fuerte gasta): seguía en la media.
+      damage: 8,
       speed: 1.15,
       reach: 1.7,
       arcDeg: 100,
@@ -183,7 +184,9 @@ abstract final class Weapons {
     // Mandoble (§17.2): lento, pesado, más daño y alcance; peor parry.
     WeaponProfile(
       id: CombatItems.mandoble,
-      damage: 10,
+      // 9 desde §4.1 (era 10): con el arco pagando estamina, quedaba
+      // arriba de la media.
+      damage: 9,
       speed: 0.7,
       reach: 2.6,
       arcDeg: 130,

@@ -147,26 +147,59 @@ igual a 30 y a 144 FPS.
 tenía estamina sino postura (como Sekiro). Ahora tiene **estamina**,
 como Skyrim o Tainted Grail: la gastan atacar, esquivar y bloquear.
 
-**Tu estamina** (0–100, `PlayerStamina`):
+**Tu estamina** (0–100, `PlayerStamina`). Pedido del dueño
+(2026-12-07): «Si esquivas, se te va la resistencia. Si el arquero tensa
+el arco, se le quita. Cuando bloqueas, te baja. Si haces parry, no te
+baja».
 
 | Qué | Gasta |
 |---|---|
 | Débil 1 o 2 | **10** |
 | Estocada (débil 3) | **12** |
-| Fuerte | **22 + 13 × carga** (35 a tope), al soltarlo |
+| Cargar el fuerte | **12/s** mientras cargas |
+| Soltar el fuerte | **16 + 8 × carga** (24 a tope) |
 | Esquiva | **20** |
+| Mantener el bloqueo | **3/s** (y no se recupera mientras) |
 | Bloquear un golpe | **14 × peso del golpe** (§8.2) × (1 − alivio de la Pluma ligera) |
 | Parry | **nada**: te devuelve **10** |
+| Tensar el arco | **5/s** mientras tensas (con 8/s el arco quedaba 24 % bajo la media de §17.8) |
+| Soltar la flecha | **3** |
+| Correr a pie (Shift) | **10/s** (no se recupera mientras corres) |
+| Cargar un hechizo | nada, pero **no se recupera** mientras cargas (el hechizo gasta maná) |
+| La Barrera | maná (12/s), no estamina |
 
-- **Se recupera** 35/s tras **0,7 s** sin gastar (bloqueando, 12/s).
+- **Se recupera** 35/s tras **0,7 s** sin gastar.
 - **Con lo que quede**: una acción sale si te queda algo (> 0) y baja
-  hasta 0; no hace falta tener el costo entero (se siente ágil).
-- **Agotado** (llega a 0): no atacas ni esquivas hasta volver a **30**.
-  Puedes bloquear, pero un golpe bloqueado sin estamina **rompe la
-  guardia**: tambaleado **1 s**.
-- **HUD**: una barra fina bajo la mira, verde (`CombatCrossView`); se
-  ve en pelea o si no está llena, y se pone teja agotado (con el aviso
-  «Sin estamina» abajo en pelea).
+  hasta 0. No hace falta tener el costo entero (se siente ágil).
+- **Agotado** (llega a 0), hasta volver a **30**:
+  - No atacas, no esquivas ni corres. Te mueves al **70 %**.
+  - El fuerte que cargabas sale con la carga que tenía.
+  - El arco no tensa más: la tensión baja sola (1,2/s) y la flecha sale
+    torcida (hasta 0,04 rad).
+  - La mano y el arma bajan (0,03) y tiemblan.
+  - Se oye una respiración agitada (`SfxKind.pant`, cada 0,8 s).
+  - Puedes bloquear, pero un golpe bloqueado sin estamina **rompe la
+    guardia**: tambaleado **1 s**.
+- **HUD (§4.1.1)**: las barras grandes, abajo a la izquierda.
+
+### 4.1.1 Barras de vida, estamina y maná (pedido del dueño, 2026-12-07)
+
+Las rayitas bajo la mira no se veían. Ahora van como en Skyrim o Tainted
+Grail (`PlayerBarsView`):
+
+- **Dónde**: abajo a la izquierda, sobre las casillas de equipo.
+- **Medidas**: 220 × 8 px (× escala de la interfaz), con borde oscuro y
+  fondo translúcido, una sobre otra con 5 px entre ellas.
+- **Colores**: vida roja (#D9473F), estamina verde (#7BC25A) y maná azul
+  (#4A9BF0). El maná se ve con bastón o varita, o si no está lleno.
+- **Cuándo**: siempre en pelea. Fuera de pelea cada barra se ve mientras
+  no esté llena y se desvanece 1,5 s después de llenarse.
+- **Retraso al gastar** (como en los Souls): lo gastado queda en
+  blanco 0,4 s y luego baja a 0,8 de la barra por segundo. Así se lee
+  cuánto costó.
+- **Agotado**: la estamina parpadea (3 Hz, de teja a verde). Con la vida
+  < 25 %, la vida parpadea suave.
+- Las rayitas bajo la mira se quitan.
 
 **La postura de una salvaje** (su barra de quiebre, se ve sobre su
 barra de aguante):
@@ -843,7 +876,7 @@ sola con el aviso «Necesitas la mano izquierda».
 
 | | Espada | **Espada y escudo** | **Mandoble** |
 |---|---|---|---|
-| Daño base | 8 | **7** | **10** (era 14; §17.8) |
+| Daño base | 8 | **8** (era 7; §4.1) | **9** (era 14, luego 10; §17.8 y §4.1) |
 | Velocidad | 1,0 | **1,15** (combo rápido) | **0,7** (lento y pesado) |
 | Alcance | 1,8 u | 1,7 u | **2,6 u** |
 | Arco | 100° | 100° | **130°** |
@@ -1013,11 +1046,11 @@ agotarse y recuperar estamina o maná):
 
 | Estilo | Daño/s sostenido | Alcance | Defensa | Riesgo | Costo |
 |---|---|---|---|---|---|
-| Espada y escudo | **15,4** (fuertes; débiles 12,1) | 1,7 u | la mejor: pasa 5 %, estamina ×0,5, parry 0,22 s | bajo: siempre puede cubrirse | estamina ×0,9 |
-| Mandoble | **17,6** (fuertes; débiles 13,1) | 2,6 u, arco 130° | floja: pasa 30 %, parry 0,10 s | alto: lento, se compromete | estamina ×1,4 |
-| Arco | **16,8** (a tope cada 0,8 s) | hasta ~60 u | ninguna: esquivar | medio: cerca es débil | flechas (1 de 2 vuelve) |
+| Espada y escudo | **14,1** (fuertes; débiles 13,8) | 1,7 u | la mejor: pasa 5 %, estamina ×0,5, parry 0,22 s | bajo: siempre puede cubrirse | estamina ×0,9 |
+| Mandoble | **15,8** (fuertes; débiles 11,8) | 2,6 u, arco 130° | floja: pasa 30 %, parry 0,10 s | alto: lento, se compromete | estamina ×1,4 |
+| Arco | **13,0** (a tope cada 0,8 s, y espera cuando se agota) | hasta ~60 u | ninguna: esquivar | medio: cerca es débil | flechas (1 de 2 vuelve) |
 | Bastón y magia | **14,1** (Ola a tope mientras alcance + pinchar) | 22–40 u (hechizos), 1,8 u (palo) | Barrera (maná) y esquivar; sin parry | alto: cargar te frena ×0,5 y un golpe corta la carga | maná: 6/s y +8 por golpe |
-| Media | **16,0** | | | | |
+| Media | **14,2** (2026-12-07, con la estamina de §4.1: cargar el fuerte y tensar gastan) | | | | |
 
 Un test (`style_balance_test.dart`) pide que **ningún estilo se
 aleje más de ±15 %** de la media. Si se cambia un número de arma,
@@ -1262,3 +1295,53 @@ de dirección** en el borde que indica de dónde vino.
   - La embestida y el salto también paran ahí, así que el jugador le
     sigue viendo la cabeza.
 
+
+### 18.7 El arco se lee y la manga no se estira (prueba de 01d8d37, 2026-12-07)
+
+**El arco**. Seguía viéndose como un palo recto vertical y el dueño vio
+que «al tensar, es como si el modelo girara a la izquierda».
+
+- **Causa**: la curva y la cuerda iban en el plano de la vista (hacia la
+  cámara); de atrás era una raya. Además, la mano izquierda se corría con
+  la tensión.
+- **Brazo izquierdo**:
+  - Tendido, con el arco a la izquierda del centro: x = −0,07, arriba
+    0,06 y adelante 0,08, × `depth`.
+  - **Quieto**: no se mueve ni gira con la tensión.
+- **Inclinación fija** de 10° (la punta de arriba hacia la izquierda).
+- **El plano del arco**:
+  - Va hacia la mano derecha (unos 37° hacia la derecha y atrás). Así
+    se ve la curva de costado.
+  - Se curva más cuanto más tensas.
+- **La mano derecha**:
+  - En reposo, en la cuerda (0,02 a la derecha y 0,03 atrás del puño
+    izquierdo).
+  - A tope, en la mejilla (0,075 a la derecha, 0,005 abajo y 0,1 atrás).
+  - La cuerda forma una **V** de las puntas a esa mano.
+- **La flecha**:
+  - Sale de la cuerda hacia la mira (la dirección del ojo a un punto
+    30 u al frente, desde la cuerda).
+  - Mide 0,36, con astil de 0,0018 y punta y plumas visibles.
+  - Cuerda de 0,0012 (× escala del viajero).
+
+**La manga** se estiraba como un papel («un plano azul enorme»):
+
+- **Causa**: las poses del tajo giraban el antebrazo hacia la cámara.
+  La manga, larga, pasaba por el ojo y la cortaba el plano cercano.
+- **Arreglo**: el codo queda siempre en un cono seguro: hacia la
+  derecha (x ≥ 0,2), hacia abajo (y ≤ −0,25) y no adelante (z ≤ 0,2),
+  en los ejes de la vista.
+  - Si una pose lo saca, el antebrazo (con la manga) gira lo mínimo
+    hasta el borde del cono (`HandView.sleeveFix`).
+  - El arma recibe el giro inverso en el puño: la muñeca se dobla, y la
+    punta y el barrido del golpe quedan iguales.
+  - Afuera estaban el final del preparado del débil 1, el débil 2 y el
+    fuerte (codo hasta 0,7 fuera del cono).
+  - Probado en todas las poses de todos los golpes
+    (`test/features/combat/sleeve_test.dart`).
+  - El «giro de cámara» que se veía en el tajo era esa manga cruzando
+    la vista; la cámara solo da el sacudón chico del acierto (§4.6.1).
+
+**Las flechas en `--prueba`**: no son infinitas. Cada tiro gasta una y
+vuelve 1 de cada 2 que aciertan en algo (§5.1). Contra el muñeco, que
+siempre se acierta, bajan despacio.

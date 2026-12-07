@@ -36,6 +36,8 @@ enum SfxKind {
   spellWind,
   // Recibir un golpe (`combate.md` §4.6.1): golpe sordo y resoplido.
   hurt,
+  // Agotado (`combate.md` §4.1): respiración agitada.
+  pant,
 }
 
 /// Un efecto para el isolate (se manda como lista).

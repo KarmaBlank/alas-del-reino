@@ -37,12 +37,15 @@ void main() {
 
   test('el escudo bloquea con la mitad de estamina y deja pasar poco', () {
     final a = Melee(shield), b = Melee(Weapons.of(CombatItems.espada));
+    // Solo lo del golpe (mantener el bloqueo gasta igual con los dos).
+    final spent = <double>[];
     for (final m in [a, b]) {
       hold(m, 0.4, block: true);
+      final before = m.stamina.value;
       m.receive(frontal: true, weight: 1);
+      spent.add(before - m.stamina.value);
     }
-    final spentA = PlayerStamina.max - a.stamina.value;
-    final spentB = PlayerStamina.max - b.stamina.value;
+    final spentA = spent[0], spentB = spent[1];
     expect(spentA, closeTo(spentB * 0.5, 1e-9));
     expect(a.damageThrough(GuardResult.blocked, 20), closeTo(1, 1e-9));
   });

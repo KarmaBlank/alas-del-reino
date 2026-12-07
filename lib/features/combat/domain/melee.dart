@@ -155,6 +155,20 @@ class Melee {
       }
     }
 
+    // Cargar el fuerte gasta mientras (§4.1); agotado, sale con la carga
+    // que tenía.
+    if (phase == MeleePhase.charging) {
+      stamina.drain(PlayerStamina.heavyHold * weapon.staminaMult, dt);
+      if (stamina.exhausted) {
+        charge = ((_hold - chargeStart) / (chargeFull - chargeStart)).clamp(
+          0.0,
+          1.0,
+        );
+        _start(SwingKind.heavy);
+        _wantHeavy = false;
+      }
+    }
+
     // Avanza la fase.
     t += dt;
     final (w, a, r) = _timing(swing);
@@ -263,11 +277,13 @@ class Melee {
   }
 
   /// Cuánto camina mientras (carga 60 %, bloqueo 50 %).
-  double get moveFactor => switch (phase) {
-    MeleePhase.charging => 0.6,
-    MeleePhase.blocking => 0.5,
-    _ => 1.0,
-  };
+  double get moveFactor =>
+      switch (phase) {
+        MeleePhase.charging => 0.6,
+        MeleePhase.blocking => 0.5,
+        _ => 1.0,
+      } *
+      (stamina.exhausted ? PlayerStamina.exhaustedWalk : 1.0);
 
   /// Un golpe de una salvaje llega. [frontal]: dentro del cono de 120° de
   /// donde miras. [weight]: el peso del golpe (§8.2). [relief]: la Pluma

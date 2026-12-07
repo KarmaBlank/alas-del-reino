@@ -188,16 +188,17 @@ class HandView {
             topRadius: 0.0042 * s,
             height: 0.022 * s,
             radialSegments: 6),
-        grip));
+        grip)
+      ..rotation = vm.Quaternion.axisAngle(_z, bowCant));
     for (var k = 0; k < 2; k++) {
       _bowLimbs
         ..add(seg(0.0034, 0.0028, wood))
         ..add(seg(0.0028, 0.0018, wood));
     }
     for (var k = 0; k < 2; k++) {
-      _bowString.add(seg(0.0007, 0.0007, string));
+      _bowString.add(seg(0.0012, 0.0012, string));
     }
-    _arrow = seg(0.0011, 0.0011, shaft);
+    _arrow = seg(0.0018, 0.0018, shaft);
     // La punta y las plumas, en el espacio de la flecha (y de 0 a 1 a lo
     // largo; las escala [_segment] con el largo, así que van chatas).
     _arrow
@@ -241,38 +242,57 @@ class HandView {
       ..scale = vm.Vector3(1, len, 1);
   }
 
-  /// Arma el arco con la tensión [d] (0–1) y la cuerda en [hand] (el
-  /// puño derecho en los ejes del arco; null: la cuerda en reposo).
-  void _poseBow(double d, vm.Vector3? hand) {
-    final tipZ = -bowBrace - bowFlex * d;
+  /// Inclinación fija del arco (§18.7): la punta de arriba hacia la
+  /// izquierda. No cambia al tensar.
+  static const bowCant = 10 * math.pi / 180;
+
+  /// Hacia dónde se doblan las puntas y va la cuerda (en los ejes de la
+  /// cámara): atrás y a la derecha, hacia la mano que tira (§18.7).
+  static final vm.Vector3 _bowBack = vm.Vector3(0.075, 0, -0.1).normalized();
+
+  /// El eje del arco: arriba con la inclinación, recto contra [_bowBack].
+  static final vm.Vector3 _bowUp = () {
+    final u = vm.Vector3(-math.sin(bowCant), math.cos(bowCant), 0);
+    return (u - _bowBack * u.dot(_bowBack))..normalize();
+  }();
+
+  /// Arma el arco con la tensión [d] (0–1), la cuerda en [hand] (el puño
+  /// derecho en los ejes del arco; null: la cuerda en reposo) y la flecha
+  /// apuntando a [aim] (en los mismos ejes).
+  void _poseBow(double d, vm.Vector3? hand, vm.Vector3 aim) {
+    final back = bowBrace + bowFlex * d;
     final tipY = bowHalf * (1 - 0.1 * d);
     for (var side = 0; side < 2; side++) {
       final sy = side == 0 ? 1.0 : -1.0;
-      _ba.setValues(0, sy * 0.011 * TravelerBody.scale, 0);
-      _bb.setValues(0, sy * tipY * 0.55, tipZ * 0.3);
-      _bc.setValues(0, sy * tipY, tipZ);
+      _ba.setFrom(_bowUp * (sy * 0.011 * TravelerBody.scale));
+      _bb
+        ..setFrom(_bowUp * (sy * tipY * 0.55))
+        ..addScaled(_bowBack, back * 0.3);
+      _bc
+        ..setFrom(_bowUp * (sy * tipY))
+        ..addScaled(_bowBack, back);
       _segment(_bowLimbs[side * 2], _ba, _bb);
       _segment(_bowLimbs[side * 2 + 1], _bb, _bc);
     }
-    // La cuerda: recta entre las puntas o hasta la mano que tira.
-    final k = hand == null ? 0.0 : (d * 4).clamp(0.0, 1.0);
-    _nock.setValues(0, 0, tipZ);
+    // La cuerda: recta entre las puntas o en V hasta la mano que tira.
+    _nock.setFrom(_bowBack * back);
     if (hand != null) {
+      final k = (d * 4).clamp(0.0, 1.0);
       _nock
         ..x += (hand.x - _nock.x) * k
         ..y += (hand.y - _nock.y) * k
         ..z += (hand.z - _nock.z) * k;
     }
     for (var side = 0; side < 2; side++) {
-      _bc.setValues(0, (side == 0 ? 1 : -1) * tipY, tipZ);
+      _bc
+        ..setFrom(_bowUp * ((side == 0 ? 1 : -1) * tipY))
+        ..addScaled(_bowBack, back);
       _segment(_bowString[side], _bc, _nock);
     }
-    // La flecha: de la cuerda, por el lado del agarre, hacia adelante.
+    // La flecha: de la cuerda hacia la mira (un punto lejos al frente).
     if (d > 0.02) {
-      _ba.setValues(-0.005 * TravelerBody.scale, 0.006 * TravelerBody.scale,
-          0.004 * TravelerBody.scale);
       _bb
-        ..setFrom(_ba)
+        ..setFrom(aim)
         ..sub(_nock)
         ..normalize()
         ..scale(arrowLength)
@@ -501,6 +521,39 @@ class HandView {
         q;
   }
 
+  /// Cuánto le falta al codo (la manga, −Z del brazo) para quedar en su
+  /// cono (§18.7): a la derecha (x ≥ 0,2), abajo (y ≤ −0,25) y sin ir
+  /// hacia adelante (z ≤ 0,2). ≥ 0: dentro; así la manga sale por abajo a
+  /// la derecha y nunca cruza la vista ni el plano cercano.
+  static double sleeveMargin(vm.Vector3 e) =>
+      math.min(e.x - 0.2, math.min(-0.25 - e.y, 0.2 - e.z));
+
+  static final vm.Vector3 _elbow = vm.Vector3.zero(), _cone = vm.Vector3.zero();
+
+  /// El giro mínimo que lleva el codo de [arm] a su cono (identidad si ya
+  /// está). Se aplica al antebrazo (con la manga) y el arma recibe el
+  /// inverso en el puño: la muñeca se dobla y la punta y el barrido del
+  /// golpe no cambian.
+  static vm.Quaternion sleeveFix(vm.Quaternion arm) {
+    _elbow
+      ..setValues(0, 0, -1)
+      ..applyQuaternion(arm);
+    if (sleeveMargin(_elbow) >= 0) return vm.Quaternion.identity();
+    // El punto del cono más cercano: recortar y normalizar converge.
+    _cone.setFrom(_elbow);
+    for (var i = 0; i < 32 && sleeveMargin(_cone) < 0; i++) {
+      _cone
+        ..x = math.max(_cone.x, 0.2 + 0.01)
+        ..y = math.min(_cone.y, -0.25 - 0.01)
+        ..z = math.min(_cone.z, 0.2 - 0.01)
+        ..normalize();
+    }
+    // Medio ángulo (eje e×c, w = 1 + e·c): exacto también en giros chicos
+    // (`Quaternion.fromTwoVectors` toma < 2° como cero).
+    final c = _elbow.cross(_cone);
+    return vm.Quaternion(c.x, c.y, c.z, 1 + _elbow.dot(_cone))..normalize();
+  }
+
   /// La herramienta dentro del puño, para medir la punta en los tests.
   @visibleForTesting
   static vm.Quaternion get itemInFist => _itemInFist;
@@ -666,7 +719,12 @@ class HandView {
         // Guardia o pose del arma (en reposo es la misma guardia).
         _q2.setAxisAngle(_y, sway.lagYaw);
         _q3.setAxisAngle(_z, sway.roll);
-        right.rotation = _camRot * _q3 * _q2 * weaponArm(w);
+        // La manga en su cono (§18.7): el antebrazo se corrige y el
+        // arma, con el inverso en el puño, sigue apuntando igual.
+        final arm = weaponArm(w);
+        final fixed = sleeveFix(arm) * arm;
+        right.rotation = _camRot * _q3 * _q2 * fixed;
+        _items[0].rotation = fixed.conjugated() * arm * _itemInFist;
       } else if (overhead) {
         _q3.setAxisAngle(_x, -pitch);
         right.rotation = _camRot * _q2 * _q3 * _q;
@@ -793,24 +851,25 @@ class HandView {
     left.rotation = q;
     _p
       ..setValues(0, pommelOffset * handScale, 0)
-      ..applyQuaternion(q * _itemInFist)
+      // Con la muñeca de la manga (§18.7): el mango, no el antebrazo.
+      ..applyQuaternion(q * _items[0].rotation)
       ..add(right.position);
     left.position = _p;
-    _items[1].rotation = _itemInFist;
+    _items[1].rotation = _items[0].rotation;
     _thumbInside(1, 1);
   }
 
-  /// El arco (§17.3): en la izquierda, al centro y vertical (la curva
-  /// hacia adelante); la derecha toma la cuerda y la lleva hacia la
-  /// mejilla con la tensión ([WeaponPose.off]); al soltar, un tirón.
+  /// El arco (§17.3, §18.7): en la izquierda, tendido al frente un poco
+  /// a la izquierda y quieto (con inclinación fija); la derecha toma la
+  /// cuerda y la lleva a la mejilla con la tensión ([WeaponPose.off]);
+  /// al soltar, un tirón. Solo se mueven la derecha y la cuerda.
   void _bow(Node left, Node right, vm.Vector3 eye, double hide) {
     final d = weapon.off.clamp(0.0, 1.0);
     final sx = (sway.x * 0.6 + sway.lagYaw * 0.1) * depth;
     final sy = (sway.y * 0.7 + sway.lagPitch * 0.1) * depth - hide;
-    // La izquierda con el arco: tendida al frente, un poco a la izquierda.
-    final lx = (-0.04 + 0.015 * d) * depth - sx;
-    final ly = holdY + (0.05 + 0.01 * d) * depth + sy;
-    final lz = holdZ + 0.06 * depth;
+    final lx = -0.07 * depth - sx;
+    final ly = holdY + 0.06 * depth + sy;
+    final lz = holdZ + 0.08 * depth;
     _local.setValues(lx, ly, lz);
     _place(left, eye, _local);
     _q4.setFrom(_armGuard);
@@ -821,18 +880,27 @@ class HandView {
     _thumbInside(1, -1);
     // La derecha: de la cuerda junto al arco a la mejilla.
     final release = math.max(0.0, weapon.z);
-    final hx = (0.012 + 0.03 * d) * depth,
-        hy = -0.004 * depth,
-        hz = -(0.01 + 0.075 * d) * depth + release * depth;
+    final hx = (bowHandRest.x + (bowHandFull.x - bowHandRest.x) * d) * depth,
+        hy = (bowHandRest.y + (bowHandFull.y - bowHandRest.y) * d) * depth,
+        hz = (bowHandRest.z + (bowHandFull.z - bowHandRest.z) * d) * depth +
+            release * depth;
     _local.setValues(lx + hx, ly + hy, lz + hz);
     _place(right, eye, _local);
     right.rotation = _camRot * _armGuard;
     _thumbInside(0, 1);
-    // La cuerda va al puño derecho: lo mismo en los ejes del arco (los de
-    // la cámara, a la escala del brazo).
+    // La cuerda va al puño derecho y la flecha a la mira: lo mismo en los
+    // ejes del arco (los de la cámara, a la escala del brazo).
     _nockHand.setValues(hx / handScale, hy / handScale, hz / handScale);
-    _poseBow(d, release > 0 ? null : _nockHand);
+    _bowAim.setValues(-lx / handScale, -ly / handScale, (30 - lz) / handScale);
+    _poseBow(d, release > 0 ? null : _nockHand, _bowAim);
   }
+
+  /// La derecha respecto del puño del arco, en reposo y tensado del todo
+  /// (× [depth], ejes de la cámara; §18.7).
+  static final bowHandRest = vm.Vector3(0.02, 0, -0.03),
+      bowHandFull = vm.Vector3(0.075, -0.005, -0.1);
+
+  final vm.Vector3 _bowAim = vm.Vector3.zero();
 
   final vm.Vector3 _nockHand = vm.Vector3.zero();
 

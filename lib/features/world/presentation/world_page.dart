@@ -1077,7 +1077,18 @@ class _WorldPageState extends State<WorldPage> {
               Positioned(
                 left: 16,
                 bottom: 18,
-                child: IgnorePointer(child: GearSlotsView(gear: _combat.gear)),
+                child: IgnorePointer(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Vida, estamina y maná grandes (§4.1.1).
+                      PlayerBarsView(bars: _combat.bars),
+                      const SizedBox(height: 8),
+                      GearSlotsView(gear: _combat.gear),
+                    ],
+                  ),
+                ),
               ),
               Positioned.fill(
                 // Align: sin él la tarjeta se estira a toda la pantalla.

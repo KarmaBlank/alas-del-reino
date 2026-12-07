@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/scheduler.dart' show Ticker;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/ui/ui_components.dart';
@@ -354,66 +355,7 @@ class _CombatCrossViewState extends State<CombatCrossView>
     return IgnorePointer(
       child: Stack(
         children: [
-          Center(
-            child: Padding(
-              padding: EdgeInsets.only(top: 44 * k),
-              child: ValueListenableBuilder<CombatView?>(
-                valueListenable: widget.view,
-                builder: (context, v, _) {
-                  final show = v != null &&
-                      (v.inFight || v.stamina < 1 || v.hp < 1);
-                  final hp = v?.hp ?? 1;
-                  return AnimatedOpacity(
-                    opacity: show ? 1 : 0,
-                    duration: UiMotion.change,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        // Tu vida (§18.1), sobre la estamina.
-                        _bar(
-                          hp,
-                          hp < 0.3
-                              ? const Color(0xFFE8705A)
-                              : const Color(0xFFF4E6C8),
-                          k,
-                          height: 6,
-                          width: 110,
-                        ),
-                        SizedBox(height: 3 * k),
-                        _bar(
-                          v?.stamina ?? 1,
-                          (v?.exhausted ?? false) ? UiColors.ember : UiColors.moss,
-                          k,
-                          height: 4,
-                          width: 90,
-                        ),
-                      ],
-                    ),
-                  );
-                },
-              ),
-            ),
-          ),
-          // El maná, azul, bajo la estamina (§17.5).
-          Center(
-            child: Padding(
-              padding: EdgeInsets.only(top: 76 * k),
-              child: ValueListenableBuilder<CombatView?>(
-                valueListenable: widget.view,
-                builder: (context, v, _) => AnimatedOpacity(
-                  opacity: (v?.mana ?? -1) >= 0 ? 1 : 0,
-                  duration: UiMotion.change,
-                  child: _bar(
-                    math.max(0, v?.mana ?? 0),
-                    const Color(0xFF5AA8FF),
-                    k,
-                    height: 4,
-                    width: 90,
-                  ),
-                ),
-              ),
-            ),
-          ),
+          // Vida, estamina y maná viven abajo a la izquierda (§4.1.1).
           // El hechizo elegido, a la izquierda de la mira (R lo cambia).
           Center(
             child: Padding(
@@ -865,4 +807,205 @@ class CombatDamageView extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Lo que muestran las barras grandes (§4.1.1). Cambia como mucho 10
+/// veces por segundo; la animación la hace [PlayerBarsView].
+class PlayerBars {
+  const PlayerBars({
+    this.hp = 1,
+    this.stamina = 1,
+    this.mana = -1,
+    this.exhausted = false,
+    this.inFight = false,
+  });
+
+  /// Vida, estamina y maná (0–1; maná −1 si no se muestra).
+  final double hp, stamina, mana;
+  final bool exhausted, inFight;
+
+  @override
+  bool operator ==(Object other) =>
+      other is PlayerBars &&
+      other.hp == hp &&
+      other.stamina == stamina &&
+      other.mana == mana &&
+      other.exhausted == exhausted &&
+      other.inFight == inFight;
+
+  @override
+  int get hashCode => Object.hash(hp, stamina, mana, exhausted, inFight);
+}
+
+/// Una barra animada: lo lleno sigue rápido, lo gastado queda blanco
+/// [ghostHold] s y luego baja a [ghostSpeed]/s (como en los Souls), y se
+/// desvanece fuera de pelea [fadeAfter] s después de llenarse.
+class BarAnim {
+  static const ghostHold = 0.4, ghostSpeed = 0.8, fadeAfter = 1.5;
+
+  double fill = 1, ghost = 1, alpha = 0;
+  double _hold = 0, _full = fadeAfter, _last = 1;
+
+  /// Avanza [dt] hacia [target]; [shown]: se quiere a la vista (en pelea
+  /// o con sentido); fuera de pelea solo mientras no esté llena.
+  void step(double dt, double target, {required bool inFight, bool shown = true}) {
+    target = target.clamp(0.0, 1.0);
+    if (target < _last - 1e-4) _hold = ghostHold;
+    _last = target;
+    fill += (target - fill) * (1 - math.exp(-20 * dt));
+    if (fill > ghost) ghost = fill;
+    if (_hold > 0) {
+      _hold -= dt;
+    } else {
+      ghost = math.max(fill, ghost - ghostSpeed * dt);
+    }
+    // En pelea no cuenta: al salir, aún se ve [fadeAfter] s.
+    _full = target >= 0.999 && !inFight ? _full + dt : 0;
+    final want = shown && (inFight || _full < fadeAfter) ? 1.0 : 0.0;
+    alpha += (want - alpha) * (1 - math.exp(-8 * dt));
+  }
+
+  bool get settled => (ghost - fill).abs() < 1e-3 && (alpha < 0.01 || alpha > 0.99);
+}
+
+/// Abajo a la izquierda: vida, estamina y maná grandes (§4.1.1), 220 × 8
+/// con borde, sobre las casillas de equipo.
+class PlayerBarsView extends StatefulWidget {
+  const PlayerBarsView({super.key, required this.bars});
+  final ValueNotifier<PlayerBars> bars;
+
+  @override
+  State<PlayerBarsView> createState() => _PlayerBarsViewState();
+}
+
+class _PlayerBarsViewState extends State<PlayerBarsView>
+    with SingleTickerProviderStateMixin {
+  final _hp = BarAnim(), _st = BarAnim(), _mp = BarAnim();
+  late final Ticker _ticker = createTicker(_tick);
+  Duration _prev = Duration.zero;
+  double _time = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.bars.addListener(_wake);
+    _ticker.start();
+  }
+
+  void _wake() {
+    if (!_ticker.isActive) {
+      _prev = Duration.zero;
+      _ticker.start();
+    }
+  }
+
+  void _tick(Duration now) {
+    final dt = _prev == Duration.zero
+        ? 1 / 60
+        : ((now - _prev).inMicroseconds / 1e6).clamp(0.0, 0.1);
+    _prev = now;
+    _time += dt;
+    final b = widget.bars.value;
+    _hp.step(dt, b.hp, inFight: b.inFight);
+    _st.step(dt, b.stamina, inFight: b.inFight);
+    _mp.step(dt, math.max(0, b.mana), inFight: b.inFight, shown: b.mana >= 0);
+    setState(() {});
+    // Quieta e invisible o entera: se duerme hasta el próximo cambio.
+    final blink = b.exhausted || (b.hp < 0.25 && _hp.alpha > 0.01);
+    if (!blink && _hp.settled && _st.settled && _mp.settled) _ticker.stop();
+  }
+
+  @override
+  void dispose() {
+    widget.bars.removeListener(_wake);
+    _ticker.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final k = UiScale.of(context);
+    final b = widget.bars.value;
+    return IgnorePointer(
+      child: RepaintBoundary(
+        child: CustomPaint(
+          size: Size(220 * k, (8 * 3 + 5 * 2) * k),
+          painter: _BarsPainter(
+            k: k,
+            time: _time,
+            rows: [
+              (_hp, const Color(0xFFD9473F), b.hp < 0.25),
+              (_st, const Color(0xFF7BC25A), false),
+              (_mp, const Color(0xFF4A9BF0), false),
+            ],
+            exhausted: b.exhausted,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _BarsPainter extends CustomPainter {
+  _BarsPainter({
+    required this.k,
+    required this.time,
+    required this.rows,
+    required this.exhausted,
+  });
+
+  final double k, time;
+  final List<(BarAnim, Color, bool)> rows;
+  final bool exhausted;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final h = 8 * k, gap = 5 * k, w = size.width;
+    // De abajo arriba: maná (si está), estamina y vida.
+    var y = size.height - h;
+    for (final (i, row) in rows.reversed.indexed) {
+      final (bar, color, low) = row;
+      if (bar.alpha < 0.01) {
+        if (i == 0) continue; // sin maná, las otras bajan
+        y -= h + gap;
+        continue;
+      }
+      var a = bar.alpha;
+      var c = color;
+      // Agotado: la estamina parpadea (3 Hz, teja ↔ verde).
+      if (i == 1 && exhausted) {
+        final t = 0.5 + 0.5 * math.sin(time * 2 * math.pi * 3);
+        c = Color.lerp(const Color(0xFFE07A3A), color, t)!;
+      }
+      // Poca vida: late suave.
+      if (low) a *= 0.75 + 0.25 * math.sin(time * 2 * math.pi * 1.5);
+      final r = RRect.fromRectAndRadius(
+        Rect.fromLTWH(0, y, w, h),
+        Radius.circular(h / 2),
+      );
+      canvas.drawRRect(r, Paint()..color = Color.fromRGBO(10, 8, 6, 0.45 * a));
+      canvas.save();
+      canvas.clipRRect(r);
+      canvas.drawRect(
+        Rect.fromLTWH(0, y, w * bar.ghost, h),
+        Paint()..color = Color.fromRGBO(255, 255, 255, 0.85 * a),
+      );
+      canvas.drawRect(
+        Rect.fromLTWH(0, y, w * bar.fill, h),
+        Paint()..color = c.withValues(alpha: a),
+      );
+      canvas.restore();
+      canvas.drawRRect(
+        r,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.2 * k
+          ..color = Color.fromRGBO(26, 20, 16, 0.85 * a),
+      );
+      y -= h + gap;
+    }
+  }
+
+  @override
+  bool shouldRepaint(_BarsPainter old) => true;
 }

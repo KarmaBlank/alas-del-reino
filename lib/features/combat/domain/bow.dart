@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:vector_math/vector_math.dart';
 
+import 'posture.dart';
+
 /// Tensar y soltar el arco (`combate.md` §5). Dart puro, a paso fijo.
 class BowDraw {
   static const fullTime = 0.8, minShot = 0.2;
@@ -21,6 +23,7 @@ class BowDraw {
     bool cancel = false,
     bool hasArrows = true,
     bool quick = false,
+    PlayerStamina? stamina,
   }) {
     final pressed = attack && !_was;
     final released = !attack && _was;
@@ -30,22 +33,38 @@ class BowDraw {
       draw = 0;
       return null;
     }
-    if (pressed && hasArrows) {
+    // Sin estamina no se empieza a tensar (§4.1).
+    if (pressed && hasArrows && (stamina?.canAct ?? true)) {
       drawing = true;
       draw = 0;
     }
     if (drawing && attack) {
-      final full = quick ? fullTime * 0.7 : fullTime;
-      draw = math.min(1, draw + dt / full);
+      // Tensar gasta mientras; agotado, la tensión baja sola.
+      stamina?.drain(PlayerStamina.bowHold, dt);
+      if (stamina != null && stamina.exhausted) {
+        draw = math.max(0, draw - tiredSag * dt);
+      } else {
+        final full = quick ? fullTime * 0.7 : fullTime;
+        draw = math.min(1, draw + dt / full);
+      }
     }
     if (released && drawing) {
       drawing = false;
       final d = draw;
       draw = 0;
-      if (d >= minShot) return d;
+      if (d >= minShot) {
+        stamina?.spend(PlayerStamina.bowRelease);
+        return d;
+      }
     }
     return null;
   }
+
+  /// Cuánto baja la tensión por segundo, agotado (§4.1).
+  static const tiredSag = 1.2;
+
+  /// Lo más que se tuerce la flecha agotado (rad, §4.1).
+  static const tiredSpread = 0.04;
 
   /// Cuánto camina tensando (55 %).
   double get moveFactor => drawing ? 0.55 : 1;

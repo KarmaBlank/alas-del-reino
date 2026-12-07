@@ -2,6 +2,7 @@ import 'bow.dart';
 import 'combat_items.dart';
 import 'fixed_step.dart';
 import 'melee.dart';
+import 'posture.dart';
 import 'spells.dart';
 import 'weapons.dart';
 
@@ -61,15 +62,19 @@ abstract final class StyleBalance {
     return dmg / seconds;
   }
 
+  /// Arco: tensa a tope y suelta; tensar gasta estamina (§4.1), así que
+  /// cuando se agota espera a recuperarla.
   static double _bow() {
     final b = BowDraw();
+    final st = PlayerStamina();
     var dmg = 0.0;
     final n = (seconds / dt).round();
     var held = 0.0;
     for (var i = 0; i < n; i++) {
-      final hold = held < BowDraw.fullTime + dt;
+      st.step(dt);
+      final hold = !st.exhausted && held < BowDraw.fullTime + dt;
       held = hold ? held + dt : 0;
-      final shot = b.step(dt, attack: hold);
+      final shot = b.step(dt, attack: hold, stamina: st);
       if (shot != null) dmg += ArrowFlight.damageFor(shot);
     }
     return dmg / seconds;

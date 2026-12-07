@@ -99,6 +99,7 @@ class _Voice {
       SfxKind.spellHeal => 0.9,
       SfxKind.spellWind => 0.5,
       SfxKind.hurt => 0.4,
+      SfxKind.pant => 0.55,
     };
     final p1 = _pitch;
     _b1 = switch (e.kind) {
@@ -124,6 +125,7 @@ class _Voice {
       SfxKind.spellWater || SfxKind.spellWind => _Band(500 * p1, q: 0.8),
       // El resoplido: aire en la banda de la voz.
       SfxKind.hurt => _Band(1100 * p1, q: 1.3),
+      SfxKind.pant => _Band(900 * p1, q: 1.1),
       _ => _Band(300),
     };
     _lp = switch (e.kind) {
@@ -176,6 +178,7 @@ class _Voice {
         SfxKind.spellWind =>
           0.7,
         SfxKind.hurt => 0.9,
+        SfxKind.pant => 0.5,
       };
 
   void render(Float64List l, Float64List r, int frames, double volume) {
@@ -377,6 +380,16 @@ class _Voice {
       case SfxKind.spellWind:
         final k = math.sin(math.pi * (t / _length).clamp(0.0, 1.0));
         return _b1.run(w) * k * k * 0.6;
+      case SfxKind.pant:
+        // Inspira corto y exhala más largo: aire en la banda de la voz.
+        final inhale = t < 0.15
+            ? math.sin(math.pi * t / 0.15) * 0.45
+            : 0.0;
+        final et = t - 0.2;
+        final exhale = et <= 0
+            ? 0.0
+            : (et < 0.05 ? et / 0.05 : math.exp(-(et - 0.05) / 0.12));
+        return _b1.run(w) * (inhale + exhale) * 0.5;
       case SfxKind.hurt:
         // Golpe sordo en el pecho y, apenas después, un resoplido corto
         // (aire filtrado en la banda de la voz que sube y se apaga).
