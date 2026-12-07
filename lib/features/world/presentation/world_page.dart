@@ -50,6 +50,7 @@ import '../../update/presentation/update_controller.dart';
 import '../../update/presentation/update_corner.dart';
 import '../../wildlife/presentation/wild_controller.dart';
 import '../../wildlife/presentation/wild_hud.dart';
+import '../../audio/presentation/game_sounds.dart';
 import '../../audio/presentation/music_controller.dart';
 import '../../building/presentation/building_controller.dart';
 import '../../building/presentation/building_ui.dart';
@@ -143,6 +144,8 @@ class _WorldPageState extends State<WorldPage> {
       for (final p in _camp.placed)
         ProtectedZone.at(p.position.normalized(), ProtectedZones.margin),
     ],
+    // El ¡pum! de cada pisada, más suave lejos (`colosales.md` §9.5).
+    step: (d, s) => GameSounds.colossusStep(distance: d, size: s),
   );
 
   /// La música sintetizada (`audio.md` §8).
