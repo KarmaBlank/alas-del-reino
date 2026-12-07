@@ -100,6 +100,7 @@ class _Voice {
       SfxKind.spellWind => 0.5,
       SfxKind.hurt => 0.4,
       SfxKind.pant => 0.55,
+      SfxKind.thump => 0.32,
     };
     final p1 = _pitch;
     _b1 = switch (e.kind) {
@@ -136,6 +137,7 @@ class _Voice {
         }),
       SfxKind.colossus => _Low(120 + 500 * e.bright),
       SfxKind.hitFlesh || SfxKind.hitWet || SfxKind.hurt => _Low(700 * p1),
+      SfxKind.thump => _Low(220 * p1),
       SfxKind.spellFire => _Low(1200 * p1),
       SfxKind.spellEarth => _Low(260 * p1),
       _ => _Low(8000),
@@ -179,6 +181,7 @@ class _Voice {
           0.7,
         SfxKind.hurt => 0.9,
         SfxKind.pant => 0.5,
+        SfxKind.thump => 1,
       };
 
   void render(Float64List l, Float64List r, int frames, double volume) {
@@ -403,6 +406,14 @@ class _Voice {
                 (bt < 0.04 ? bt / 0.04 : math.exp(-(bt - 0.04) / 0.08)) *
                 0.7;
         return (thump * 0.7 + muffle * 1.2 + breath) * 0.5;
+      case SfxKind.thump:
+        // La capa grave: un seno que cae de ~95 a 48 Hz en 0,3 s y un
+        // golpe de ruido muy apagado (se siente más que se oye).
+        final sub = _sin(48 * _pitch * (1 + 1.0 * math.exp(-t * 30))) *
+            (t < 0.004 ? t / 0.004 : 1) *
+            math.exp(-t / 0.11);
+        final knock = _lp.run(w) * math.exp(-t / 0.02);
+        return (sub * 0.85 + knock * 1.5) * 0.5;
       case SfxKind.colossus:
         // Seno que cae de 55 a 32 Hz (más grave si es más grande) y
         // retumbo de ruido grave; de lejos, apagado.

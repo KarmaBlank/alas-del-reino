@@ -427,6 +427,7 @@ lista: los números viejos no cambian):
 | `spellWind` | Impulso, paso fugaz, caída lenta | Soplo que sube y baja (0,4–1,8 kHz), 0,5 s |
 | `hurt` | Te pegan (`combate.md` §4.6.1) | Golpe sordo en el pecho (55 Hz que cae) y un resoplido corto en la banda de la voz (1,1 kHz) a los 50 ms, 0,4 s |
 | `pant` | Agotado (`combate.md` §4.1), cada 0,8 s | Inspira corto (0,15 s) y exhala más largo, aire en la banda de la voz (0,9 kHz), 0,55 s |
+| `thump` | La capa grave del peso (`combate.md` §18.11) | Seno que cae de ~95 a 48 Hz en 0,3 s + golpe de ruido muy apagado (pasabajos 220 Hz) |
 
 `pitch` cambia el tono (el fuerte suena más grave) y `gain` la fuerza.
 Pico de cada uno por debajo de −6 dBFS al 100 %.

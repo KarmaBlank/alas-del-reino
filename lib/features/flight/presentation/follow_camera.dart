@@ -69,6 +69,16 @@ class FollowCamera {
 
   /// Zoom de apuntar (0–1): la tensión del arco (`combate.md` §17.3).
   double aimZoom = 0;
+
+  /// Cuánto cierra el campo de visión [aimZoom] a tope (`combate.md`
+  /// §18.11).
+  static const aimFovClose = 0.2;
+
+  /// La vista con peso del golpe (`combate.md` §18.11): inclinación (rad,
+  /// + baja la derecha), cabeceo (rad, + abajo) y avance (u). Las pide el
+  /// combate cada cuadro; la cámara las sigue suave.
+  double leanRoll = 0, leanPitch = 0, leanPush = 0;
+  double _roll = 0, _leanP = 0, _push = 0;
   static const defaultFirstPersonFov = 50.0;
   static const _returnAfter = 1.2; // s sin tocar el mouse
 
@@ -297,18 +307,36 @@ class FollowCamera {
       if (_kickYaw.abs() < 1e-5) _kickYaw = 0;
       if (_kickPitch.abs() < 1e-5) _kickPitch = 0;
     }
+    // La vista con peso: sigue lo pedido en ~0,04 s; en 3.ª persona, la
+    // mitad.
+    final lk = 1 - math.exp(-25 * dt);
+    final share = 0.5 + 0.5 * firstPersonAmount;
+    _roll += (leanRoll * share - _roll) * lk;
+    _leanP += (leanPitch * share - _leanP) * lk;
+    _push += (leanPush * share - _push) * lk;
+    var camUp = up;
+    if (_roll.abs() > 1e-5 || _leanP.abs() > 1e-5) {
+      final side = view.cross(up);
+      if (side.length2 > 1e-8) {
+        side.normalize();
+        view = _rotate(view, side, _leanP).normalized();
+        camUp = _rotate(up, view, -_roll);
+      }
+    }
+    if (_push.abs() > 1e-5) shown = shown + view * _push;
     _shownEye = shown;
     _view.setFrom(view);
     _up.setFrom(up);
 
-    node.lookAtFrom(shown, shown + view, up: up);
+    node.lookAtFrom(shown, shown + view, up: camUp);
 
     // Más rapidez, campo de visión más abierto: sensación de velocidad.
     final base = _baseFov +
         (firstPersonFov * math.pi / 180 - _baseFov) * firstPersonAmount;
-    // Apuntar con el arco cierra la vista hasta 15 % (`combate.md` §17.3).
+    // Apuntar con el arco cierra la vista hasta 20 % (`combate.md` §17.3,
+    // §18.11).
     final fov = (base + _maxExtraFov * speed01) *
-        (1 - 0.15 * aimZoom.clamp(0.0, 1.0));
+        (1 - aimFovClose * aimZoom.clamp(0.0, 1.0));
     _projection.fovRadiansY +=
         (fov - _projection.fovRadiansY) * (1 - math.exp(-3 * dt));
   }

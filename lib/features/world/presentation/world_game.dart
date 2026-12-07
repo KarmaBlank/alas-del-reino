@@ -287,6 +287,12 @@ class WorldGame {
   /// Zoom leve al tensar el arco (0–1, `combate.md` §17.3).
   set aimZoom(double v) => _followCamera.aimZoom = v;
 
+  /// La vista con peso del golpe (`combate.md` §18.11).
+  void cameraLean(double roll, double pitch, double push) => _followCamera
+    ..leanRoll = roll
+    ..leanPitch = pitch
+    ..leanPush = push;
+
   /// Que el mundo avance a [scale] del tiempo real durante [seconds]
   /// (0: parón de impacto; 0,25: cámara lenta del parry, `combate.md`
   /// §4.6). Si ya hay uno, gana el más largo y el más lento.

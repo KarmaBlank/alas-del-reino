@@ -38,6 +38,8 @@ enum SfxKind {
   hurt,
   // Agotado (`combate.md` §4.1): respiración agitada.
   pant,
+  // La capa grave de cada impacto (`combate.md` §18.11): el peso.
+  thump,
 }
 
 /// Un efecto para el isolate (se manda como lista).

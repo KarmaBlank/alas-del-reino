@@ -31,6 +31,7 @@ import '../domain/posture.dart';
 import '../domain/rhythm_log.dart';
 import '../domain/combat_items.dart';
 import '../domain/combat_net.dart';
+import '../domain/weighty_view.dart';
 import '../domain/combatant.dart';
 import '../domain/elements.dart';
 import '../domain/equipment.dart';
@@ -1363,6 +1364,20 @@ class CombatController implements DuelHost {
     if (!aiming) _aiming = false;
     final zoom = math.max(bow.draw, _aiming ? 0.7 : 0.0);
     game.aimZoom = aiming ? zoom : 0;
+    // La vista con peso (§18.11): el golpe inclina y empuja la cámara (y
+    // con ella los brazos).
+    final lean = _riding || aiming
+        ? CombatLean.none
+        : WeightyView.of(
+            kind: w.kind,
+            phase: melee.phase,
+            swing: melee.swing,
+            progress: melee.progress,
+            charge: melee.phase == MeleePhase.charging
+                ? melee.chargeNow
+                : melee.charge,
+          );
+    game.cameraLean(lean.roll, lean.pitch, lean.push);
     final a = aiming ? zoom : -1.0;
     if ((a - aim.value).abs() > 0.01 || (a == -1) != (aim.value == -1)) {
       aim.value = a;
@@ -1589,11 +1604,8 @@ class CombatController implements DuelHost {
     _cutHand = h;
     _cutTip = t;
     // El silbido siempre; el choque se suma si toca (§18.8).
-    GameSounds.combat(
-      SfxKind.swish,
-      gain: s.heavy ? 1.0 : 0.75,
-      pitch: s.heavy ? 0.7 : (s.kind == SwingKind.light3 ? 1.2 : 1),
-    );
+    final sw = ImpactLayers.swish(s.kind, melee.weapon.kind);
+    GameSounds.combat(SfxKind.swish, gain: sw.gain, pitch: sw.pitch);
     _sweepBlade();
   }
 
@@ -1704,15 +1716,20 @@ class CombatController implements DuelHost {
     _bounce = 1;
     final (yaw, pitch) = HitFeedback.kick(s.kind);
     _kick(yaw, pitch);
+    // En capas (§18.11): el choque del material y la capa grave del peso.
+    final wk = melee.weapon.kind;
+    final hm = ImpactLayers.material(s.kind, wk);
     GameSounds.combat(
       switch (mat) {
         HitMaterial.flesh => SfxKind.hitFlesh,
         HitMaterial.hard => SfxKind.hitHard,
         HitMaterial.wet => SfxKind.hitWet,
       },
-      gain: s.heavy ? 1.3 : 1,
-      pitch: s.heavy ? 0.75 : (s.kind == SwingKind.light3 ? 1.1 : 1),
+      gain: hm.gain,
+      pitch: hm.pitch,
     );
+    final th = ImpactLayers.thump(s.kind, wk, charge: s.charge);
+    GameSounds.combat(SfxKind.thump, gain: th.gain, pitch: th.pitch);
   }
 
   HitMaterial _materialOf(String key) {
@@ -2678,6 +2695,10 @@ class CombatController implements DuelHost {
       _shoveMe(me - wpos, k * weight);
     }
     _guardEffects(r, me + look * 0.6 + me.normalized() * 0.3, attacker: k);
+    final low = ImpactLayers.received(r, weight);
+    if (low != null) {
+      GameSounds.combat(SfxKind.thump, gain: low.gain, pitch: low.pitch);
+    }
     if (f.host) {
       f.fight.guardOutcome(_me, w.id, r);
     } else {

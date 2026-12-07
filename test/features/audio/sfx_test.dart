@@ -172,6 +172,7 @@ void main() {
         SfxKind.spellWind,
         SfxKind.hurt,
         SfxKind.pant,
+        SfxKind.thump,
       ]) {
         for (final pitch in [0.7, 1.0, 1.3]) {
           final (peak, rms, _) =

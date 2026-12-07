@@ -1553,3 +1553,58 @@ parry y esquiva con un compás conocido:
   - la preparación empieza 0,98 s antes;
   - solo el tirón la acerca;
   - su compás viaja en la sala.
+
+### 18.11 La vista con peso y el sonido en capas (vara Skyrim / Tainted Grail, 2026-12-07)
+
+**La vista con peso** (`WeightyView.of`, Dart puro). El combate pide
+cada cuadro una inclinación, un cabeceo y un avance. La cámara los
+sigue en ~0,04 s; en 3.ª persona, la mitad. Los brazos van pegados a la
+cámara, así que el cuerpo se inclina con ella.
+
+- **El tajo** lleva el peso al lado donde se alza la hoja. En la
+  preparación, 70 % de la inclinación (el 1.º a la derecha, el 2.º a la
+  izquierda). En el golpe cruza al otro lado y en el reposo vuelve.
+  - **A dos manos**: 4° de inclinación.
+  - **Una mano y escudo**: 40 % de eso.
+  - **La estocada** no se inclina; avanza 0,04 u.
+- **El fuerte**:
+  - al cargar se recoge (0,03 u atrás, el lado del arma abajo);
+  - al soltarse empuja la cámara al frente, hasta 0,11·(0,6 + 0,4·carga)
+    u, y cabecea 0,045 rad hacia abajo;
+  - inclinación de 6°;
+  - a dos manos, el avance ×1,3, con un tope de ~0,115 u, dentro del
+    margen de la cámara de §18.10.
+- **El arco tenso** cierra el campo de visión hasta un **20 %** (antes
+  15 %).
+- Bastón y varita, bloqueo, aturdido y montado: la vista quieta.
+- Sin saltos: de un paso al otro (60 por fase) cambia menos de 0,03.
+
+**El sonido en capas** (`ImpactLayers`). Cada golpe del jugador suma
+tres capas:
+
+1. **El silbido** al soltar el tajo. A dos manos suena ×0,82 de tono y
+   ×1,15 de fuerza.
+2. **El choque según el material** (carne, duro, mojado), si toca. A
+   dos manos, ×0,9 de tono.
+3. **La capa grave** (`SfxKind.thump`, `audio.md` §10.8.1), que crece
+   con el peso:
+
+| Golpe | Fuerza | Tono |
+|---|---|---|
+| Tajo ligero | 0,35 | 1 |
+| Estocada | 0,5 | 1 |
+| Fuerte | 0,8 + 0,4·carga | 0,8 |
+
+A dos manos, ×1,3 de fuerza (tope 1,4) y ×0,85 de tono.
+
+**Lo que te llega** también tiene su capa grave, que crece con el peso
+del golpe:
+
+| Resultado | Fuerza | Tono |
+|---|---|---|
+| Bloqueado | 0,45·peso | 1,1 |
+| Recibido | 0,7·peso | 0,9 |
+| Guardia rota | 0,9·peso | 0,85 |
+| Parry | — (solo la campanada) | — |
+
+**Test**: `weighty_view_test`.
