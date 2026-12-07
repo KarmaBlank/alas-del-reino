@@ -194,6 +194,18 @@ class FarmAuthority {
           ...change,
           'cr': {'a': id, 'p': mate.id, 'sd': mixRoll(penId, id, now.floor())},
         };
+      case 'recoger':
+        final penId = _int(r['pen']);
+        final ids = <int>[];
+        final loot = <String, int>{};
+        for (final a in state.penAnimals(penId).values) {
+          final n = ProductRules.ready(a, now);
+          if (n <= 0) continue;
+          ids.add(a.id);
+          loot[a.species.product] = (loot[a.species.product] ?? 0) + n;
+        }
+        if (ids.isEmpty) return null;
+        return out('recogido', {'pen': penId, 'as': ids, 'o': loot});
       case 'sacar':
         final penId = _int(r['pen']);
         final a = _int(r['a']);

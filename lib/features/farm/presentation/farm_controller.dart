@@ -568,6 +568,29 @@ class FarmController {
         return;
       }
     }
+    // Recoger lo listo (§8): huevos, lana, leche y trufas.
+    final pen = here ?? _penHere();
+    final base = pen == null ? null : build().bases[pen.base];
+    if (pen != null && base != null) {
+      final loot = ProductRules.of(_state.penAnimals(pen.id).values, _age);
+      if (loot.isNotEmpty) {
+        final n = loot.values.fold(0, (a, b) => a + b);
+        final at = base.frame.toWorld(pen.x, pen.z, pen.h);
+        final what = loot.keys.map((k) => Items.of(k).name.toLowerCase());
+        yield InteractOffer(
+          key: 'granja-recoger:${pen.id}',
+          point: at + at.normalized() * 0.1,
+          radius: PenRules.half,
+          reach: 1.0,
+          label: 'E  Recoger ($n): ${what.join(', ')}',
+          name: 'Corral',
+          act: () {
+            _request({'k': 'recoger', 'pen': pen.id});
+            return true;
+          },
+        );
+      }
+    }
     // Cargar uno del corral a la mano (para llevarlo a otro, §6).
     for (final m in pens.bodies.entries) {
       for (final b in m.value.values) {

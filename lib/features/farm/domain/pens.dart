@@ -52,6 +52,29 @@ abstract final class BreedRules {
   static const feedCut = 120.0, babySize = 0.55;
 }
 
+/// Productos del corral (`granja.md` §8): salen de la hora.
+abstract final class ProductRules {
+  static const maxStored = 3;
+
+  /// Cuántos productos tiene listos [a] a la hora [now] (0 si es cría).
+  static int ready(PenAnimal a, double now) {
+    if (!a.adult(now)) return 0;
+    final from = math.max(a.since, a.adultAt);
+    final n = ((now - from) / a.species.every).floor();
+    return n.clamp(0, maxStored);
+  }
+
+  /// Lo listo de todo un corral: producto → cantidad.
+  static Map<String, int> of(Iterable<PenAnimal> all, double now) {
+    final out = <String, int>{};
+    for (final a in all) {
+      final n = ready(a, now);
+      if (n > 0) out[a.species.product] = (out[a.species.product] ?? 0) + n;
+    }
+    return out;
+  }
+}
+
 /// Lo que la granja le prohíbe a la construcción (`construccion.md`
 /// §16). Lo consulta `BuildState` (anfitrión y avisos).
 abstract final class FarmGuards {

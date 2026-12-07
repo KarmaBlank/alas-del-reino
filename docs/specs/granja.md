@@ -255,8 +255,11 @@ dentro de un corral».
 
 - Cada adulto **acumula** su producto: listo = ⌊(ahora − desde) / cada⌋,
   **hasta 3** guardados. Sale de la hora: nada avanza cuadro a cuadro.
-- **Recoger** (E sobre el corral) da todo lo listo de ese corral y pone
-  «desde» en ahora. La oveja se ve esquilada hasta que vuelve a tener
+- Una cría empieza a juntar al hacerse adulta (desde `max(desde,
+  adulta)`), así que el tope de 3 no se llena mientras crece.
+- **Recoger** (E dentro del corral, «Recoger (N): huevo, lana») da todo
+  lo listo de ese corral y pone «desde» en ahora (cambio `recogido` con
+  los ids). Implementación: `ProductRules` en `farm/domain/pens.dart`. La oveja se ve esquilada hasta que vuelve a tener
   lana; la gallina deja huevos en el heno (bolitas que se ven).
 - Objetos: **huevo** (el de la fase 8, `huevo`), **lana** (material
   nuevo), **leche** (comida nueva, cura un poco), **trufa** (comida

@@ -220,6 +220,34 @@ void main() {
     });
   });
 
+  group('productos', () {
+    test('se juntan con la hora hasta 3, se recogen y la cría no da', () {
+      final build = _build();
+      final state = FarmState();
+      final host = FarmAuthority(state, () => build);
+      for (final sp in ['gallina', 'oveja']) {
+        state.apply(host.decide({'k': 'soltar', 'pen': 20, 'sp': sp},
+            now: 0, who: 'yo')!);
+      }
+      final pen = state.penAnimals(20).values.toList();
+      expect(ProductRules.of(pen, 299), isEmpty);
+      expect(host.decide({'k': 'recoger', 'pen': 20}, now: 299, who: 'yo'),
+          isNull);
+      expect(ProductRules.of(pen, 650), {'huevo': 2, 'lana': 1});
+      expect(ProductRules.of(pen, 10000), {'huevo': 3, 'lana': 3});
+      final fx = state.apply(
+          host.decide({'k': 'recoger', 'pen': 20}, now: 650, who: 'yo')!,
+          me: 'yo');
+      expect(fx.gained, {'huevo': 2, 'lana': 1});
+      expect(ProductRules.of(pen, 700), isEmpty);
+      expect(ProductRules.ready(pen[0], 950), 1);
+      final baby = PenAnimal(id: 99, species: FarmAnimals.hen, seed: 1,
+          born: 0, since: 0);
+      expect(ProductRules.ready(baby, 1100), 0);
+      expect(ProductRules.ready(baby, BreedRules.growSec + 300), 1);
+    });
+  });
+
   test('el corral cabe en 4×4 celdas', () {
     expect(PenRules.half * 2, lessThan(4 * BaseRules.cell));
   });

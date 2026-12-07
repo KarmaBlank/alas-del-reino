@@ -14,7 +14,8 @@ class PenBody {
   PenBody(this.animal, this.walker, int parts)
       : poses = [for (var i = 0; i < parts; i++) PartPose()];
 
-  final PenAnimal animal;
+  /// Se refresca cada cuadro desde el estado (puede recargarse entero).
+  PenAnimal animal;
   final PenWalker walker;
   final List<PartPose> poses;
   double px = 0, pz = 0, ph = 0;
@@ -59,6 +60,7 @@ class FarmPens {
         continue;
       }
       for (final a in e.value.animals.values) {
+        m[a.id]?.animal = a;
         m.putIfAbsent(
             a.id,
             () => PenBody(
@@ -131,7 +133,23 @@ class FarmPens {
             out: b.poses,
             sleep: w.sleepK);
         out.frame(at, f.direction(piece.yaw + heading));
-        out.body(b.poses, at, def, k, 0.9 + (b.animal.seed % 21) / 100);
+        final ready = ProductRules.ready(b.animal, now);
+        // La oveja se ve esquilada hasta que vuelve a tener lana (§8).
+        final shorn = b.animal.species.id == 'oveja' &&
+            b.animal.adult(now) &&
+            ready == 0;
+        out.body(b.poses, at, def, k, 0.9 + (b.animal.seed % 21) / 100,
+            shorn: shorn);
+        // Los huevos de la gallina, en el heno junto al comedero.
+        if (b.animal.species.id == 'gallina') {
+          for (var i = 0; i < ready; i++) {
+            final ex = -PenRules.half + 0.1 + ((b.animal.id * 3 + i) % 7) * 0.045;
+            final ez = -PenRules.half + 0.26 + ((b.animal.id + i) % 3) * 0.04;
+            final eg = PenRules.toBase(piece, ex, ez);
+            final ed = f.toWorld(eg.x, eg.z, piece.h).normalized();
+            out.ball(ed * (world.floorRadius(ed) + 0.012), 0.012, 0xf4ead8);
+          }
+        }
         // Enamorado (§7): dos corazones (bolitas rojas) que suben.
         if (b.animal.inLove(now)) {
           final up = d;

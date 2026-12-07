@@ -164,6 +164,12 @@ class FarmState {
             ..coolUntil = now + BreedRules.coolSec;
         }
         births++;
+      case 'recogido':
+        final pen = pens[_int(c['pen'])];
+        for (final id in (c['as'] as List?) ?? const []) {
+          pen?.animals[_int(id)]?.since = now;
+        }
+        add(fx.gained, c['o']);
       case 'sale':
         final pen = pens[_int(c['pen'])];
         final a = pen?.animals.remove(_int(c['a']));
