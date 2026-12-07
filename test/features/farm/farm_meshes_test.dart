@@ -26,4 +26,14 @@ void main() {
   });
 
   test('la jaula es chica', () => check(FarmMeshes.cage(), 0.17));
+
+  test('el cantero asoma sobre el suelo (no lo tapa el terreno)', () {
+    final m = FarmMeshes.soil();
+    var top = -1.0;
+    for (var i = 0; i < m.vertexCount; i++) {
+      top = top > m.position(i).y ? top : m.position(i).y;
+    }
+    expect(top, greaterThanOrEqualTo(FarmMeshes.soilTop + 0.02));
+    expect(FarmMeshes.soilTop, greaterThanOrEqualTo(0.04));
+  });
 }

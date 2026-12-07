@@ -18,28 +18,33 @@ abstract final class FarmMeshes {
   static final _woodDark = Vector3(0.42, 0.28, 0.17);
   static final _straw = Vector3(0.86, 0.72, 0.4);
 
-  /// Tierra arada: un cantero apenas alto con tres surcos a lo largo de x
-  /// y bordes irregulares (por semilla fija), bajo tierra 0,08 u para que
-  /// no se vean huecos en pendientes suaves.
+  /// Alto de la cara de arriba del cantero (sobre el suelo): las plantas
+  /// nacen ahí.
+  static const soilTop = 0.04;
+
+  /// Tierra arada: un cantero apenas alzado ([soilTop]) con tres surcos a
+  /// lo largo de x, que baja 0,12 u bajo tierra para que no se vean huecos
+  /// en pendientes suaves. Alzado para que el terreno facetado (que puede
+  /// pasar unos centímetros sobre el suelo medido) no lo tape.
   static MeshArrays soil() {
     final b = MeshBuilder();
-    const h = _c / 2 - 0.01;
-    PieceMeshes.box(b, Vector3(-h, -0.08, -h), Vector3(h, 0.006, h), _soilDark,
+    const h = _c / 2 - 0.01, y0 = soilTop;
+    PieceMeshes.box(b, Vector3(-h, -0.12, -h), Vector3(h, y0, h), _soilDark,
         SurfaceMark.stone);
     // Tres lomos (surcos) con las caras de arriba inclinadas.
     for (var k = 0; k < 3; k++) {
       final z = -h + (k + 0.5) * (2 * h / 3);
-      const w = 0.045, top = 0.028;
+      const w = 0.045, top = y0 + 0.024;
       final c = _soil * (0.94 + 0.04 * k);
       final p = [
-        Vector3(-h + 0.01, 0.004, z - w),
-        Vector3(h - 0.01, 0.004, z - w),
+        Vector3(-h + 0.01, y0 - 0.002, z - w),
+        Vector3(h - 0.01, y0 - 0.002, z - w),
         Vector3(h - 0.01, top, z - w * 0.25),
         Vector3(-h + 0.01, top, z - w * 0.25),
         Vector3(-h + 0.01, top, z + w * 0.25),
         Vector3(h - 0.01, top, z + w * 0.25),
-        Vector3(h - 0.01, 0.004, z + w),
-        Vector3(-h + 0.01, 0.004, z + w),
+        Vector3(h - 0.01, y0 - 0.002, z + w),
+        Vector3(-h + 0.01, y0 - 0.002, z + w),
       ];
       _quad(b, [p[0], p[1], p[2], p[3]], c, Vector3(0, 1, -1));
       _quad(b, [p[3], p[2], p[5], p[4]], c * 1.05, Vector3(0, 1, 0));
@@ -54,7 +59,8 @@ abstract final class FarmMeshes {
       final x = (r.nextDouble() - 0.5) * 2 * (h - 0.03);
       final z = (r.nextDouble() - 0.5) * 2 * (h - 0.03);
       const s = 0.012;
-      PieceMeshes.box(b, Vector3(x - s, 0, z - s), Vector3(x + s, 0.02, z + s),
+      PieceMeshes.box(b, Vector3(x - s, y0 - 0.004, z - s),
+          Vector3(x + s, y0 + 0.016, z + s),
           _soil * 0.9, SurfaceMark.stone);
     }
     return b.build();

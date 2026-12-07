@@ -106,6 +106,17 @@ void main() {
     });
   });
 
+  test('una celda arada esconde la tesela de hierba donde está', () {
+    final k = PlotRules.key(3, -2);
+    final (cx, cz) = PlotRules.center(3, -2);
+    // Teselas de ~1,2 u con la celda en cualquier lugar adentro.
+    for (final (dx, dz) in [(0.0, 0.0), (0.55, 0.5), (-0.5, 0.3)]) {
+      expect(PlotRules.coversTile([k], cx + dx, cz + dz), isTrue);
+    }
+    expect(PlotRules.coversTile([k], cx + 0.7, cz), isFalse);
+    expect(PlotRules.coversTile(const [], cx, cz), isFalse);
+  });
+
   group('autoridad y estado', () {
     test('el cambio decidido es nuevo para quien lo aplica (seq)', () {
       final build = BuildState();

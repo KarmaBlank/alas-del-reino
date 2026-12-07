@@ -38,6 +38,24 @@ abstract final class PlotRules {
       );
 
   /// Centro (x, z) de la celda en el plano de la base.
+  /// Lado aproximado de una tesela de hierba (2×2 cuadros del terreno
+  /// más fino, ~1,2 u; `grass_v2.md`).
+  static const grassTile = 1.2;
+
+  /// Si una tesela de hierba con centro (x, z) en la grilla de la base se
+  /// esconde por las celdas aradas [keys] (`granja.md` §4.2): si el
+  /// centro de alguna cae dentro de la tesela. Así una sola celda arada
+  /// siempre aplasta la tesela donde está.
+  static bool coversTile(Iterable<int> keys, double x, double z) {
+    const reach = grassTile / 2;
+    for (final k in keys) {
+      final (i, j) = unkey(k);
+      final (cx, cz) = center(i, j);
+      if ((cx - x).abs() < reach && (cz - z).abs() < reach) return true;
+    }
+    return false;
+  }
+
   static (double, double) center(int i, int j) =>
       ((i + 0.5) * BaseRules.cell, (j + 0.5) * BaseRules.cell);
 

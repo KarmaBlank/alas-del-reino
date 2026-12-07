@@ -25,6 +25,7 @@ import '../../player/domain/traveler_body.dart';
 import '../../world/presentation/world_game.dart';
 import '../../wildlife/domain/animal_rig.dart';
 import '../../wildlife/domain/game_animals.dart';
+import '../data/farm_meshes.dart';
 import '../data/tool_meshes.dart';
 import '../domain/farm_animals.dart';
 import '../domain/farm_authority.dart';
@@ -1296,14 +1297,7 @@ class FarmController {
       if (base == null) continue;
       if (base.center.distanceTo(center) > 40) continue;
       final l = base.frame.toLocal(center);
-      // La tesela se esconde si su centro o un poco alrededor cae en lo
-      // arado (las teselas son más grandes que una celda).
-      for (final (dx, dz) in const [
-        (0.0, 0.0), (0.25, 0.0), (-0.25, 0.0), (0.0, 0.25), (0.0, -0.25)
-      ]) {
-        final (i, j) = PlotRules.cellOf(l.x + dx, l.z + dz);
-        if (e.value.containsKey(PlotRules.key(i, j))) return true;
-      }
+      if (PlotRules.coversTile(e.value.keys, l.x, l.z)) return true;
     }
     return false;
   }
@@ -1403,13 +1397,14 @@ class FarmController {
       // todas iguales.
       final yaw = (PlotRules.key(i, j) * 2.399963) % (2 * math.pi);
       final leaves = (0.25 + 0.75 * g) * 1.5;
-      out.add(_record(c, leaves, FarmView.leaves, yaw: yaw, lift: 0.012));
+      const soil = FarmMeshes.soilTop;
+      out.add(_record(c, leaves, FarmView.leaves, yaw: yaw, lift: soil));
       if (g > 0.5) {
         final k = ((g - 0.5) / 0.5).clamp(0.05, 1.0);
         final col = def.color;
         out.add(_record(c, leaves * k, FarmView.fruit,
             yaw: yaw,
-            lift: 0.012 + 0.12 * leaves * (1 - k),
+            lift: soil + 0.12 * leaves * (1 - k),
             tint: vm.Vector3(((col >> 16) & 255) / 255,
                 ((col >> 8) & 255) / 255, (col & 255) / 255)));
       }
