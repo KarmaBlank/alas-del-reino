@@ -42,8 +42,11 @@ void main() {
     for (var i = 0; i < m.vertexCount; i++) {
       // Marca lisa (alfa 1): sin vetas de piedra.
       expect(m.colors[i * 4 + 3], 1.0);
-      // Oscura: nada más claro que el #5a3d26.
-      expect(m.colors[i * 4], lessThanOrEqualTo(0x5a / 255 * 1.09 + 1e-6));
+      // Oscura y en lineal: nada más claro que el #5a3d26 pasado a
+      // lineal (en sRGB salía tostado claro en pantalla).
+      expect(m.colors[i * 4],
+          lessThanOrEqualTo(FarmMeshes.soilColor.x * 1.09 + 1e-6));
+      expect(m.colors[i * 4], lessThan(0.12));
       // Sobre el suelo no hay paredes verticales: solo taludes.
       final p = m.position(i), n = m.normal(i);
       if (n.y.abs() < 0.05) {

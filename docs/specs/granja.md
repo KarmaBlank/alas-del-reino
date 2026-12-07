@@ -96,6 +96,9 @@ Las dos van en la mano derecha (herramienta, de a 1).
   tres lomos (hasta 0,064 u). Sus bordes **bajan en talud** al suelo
   (sin escalón de losa) y siguen 0,12 u bajo tierra. Al ras lo tapaban el
   terreno facetado y la hierba. Lo sembrado nace sobre el cantero.
+  Los colores de vértice de `scenery.fmat` son **lineales**: el #5a3d26
+  se pasa a lineal (×0,72, porque la luz cel al sol aclara ×1,1–1,7).
+  Escrito en sRGB se veía tostado claro (~#c8a070).
 - **Regada** se ve bien más oscura (`FarmMeshes.wetTint`, ×0,5).
 - Sobre lo arado **no crece pasto**: se esconde la tesela de hierba
   (~1,2 u, 2×2 cuadros del terreno) donde cae el centro de alguna celda

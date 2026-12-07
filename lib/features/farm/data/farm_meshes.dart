@@ -12,9 +12,13 @@ import '../../scenery/data/mesh_arrays.dart';
 abstract final class FarmMeshes {
   static const _c = BaseRules.cell;
 
-  /// Tierra húmeda (#5a3d26) y el fondo de los surcos, más oscuro.
-  static final _soil = Vector3(0x5a / 255, 0x3d / 255, 0x26 / 255);
-  static final _soilDark = Vector3(0.27, 0.18, 0.11);
+  /// Tierra húmeda (#5a3d26 en pantalla al sol) y el fondo de los surcos,
+  /// más oscuro. Los colores de vértice son **lineales** (`biome.dart`):
+  /// escrito en sRGB salía tostado claro (~#c8a070). Al sol la luz cel
+  /// aclara ×1,1–1,7 (más el rojo), de ahí el ×0,72.
+  static final soilColor = linear(0x5a3d26, 0.72);
+  static final _soil = soilColor;
+  static final _soilDark = linear(0x5a3d26, 0.5);
   static final _wood = Vector3(0.62, 0.44, 0.27);
   static final _woodDark = Vector3(0.42, 0.28, 0.17);
   static final _straw = Vector3(0.86, 0.72, 0.4);
@@ -22,6 +26,14 @@ abstract final class FarmMeshes {
   /// Alto de la cara de arriba del cantero (sobre el suelo): las plantas
   /// nacen ahí.
   static const soilTop = 0.04;
+
+  /// Un color sRGB #rrggbb pasado a lineal (lo que espera el motor) y
+  /// multiplicado por [tone].
+  static Vector3 linear(int hex, [double tone = 1]) {
+    double lin(int c) => math.pow(c / 255, 2.2).toDouble() * tone;
+    return Vector3(
+        lin((hex >> 16) & 255), lin((hex >> 8) & 255), lin(hex & 255));
+  }
 
   /// Tono de la tierra regada (multiplica el color): bien oscura.
   static final wetTint = Vector3(0.5, 0.45, 0.47);
