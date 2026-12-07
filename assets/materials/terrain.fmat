@@ -59,6 +59,10 @@ material {
     { type: float, name: cloud_scale, default: 220 },
     { type: vec3, name: cloud_wind, default: [3.2, 0.0, 1.1] },
     { type: vec3, name: cloud_seed, default: [0, 0, 0] },
+    // Clima (`clima.md` §10.6): x = mojado del suelo (0..1), y = lluvia
+    // que cae ahora (ondas en los charcos). La máscara de charcos viene en
+    // el alfa del color de vértice (1 a 0,85).
+    { type: vec4, name: weather_wet, default: [0, 0, 0, 0] },
   ],
   varyings: [
     { type: vec3, name: relative_position },
@@ -229,6 +233,39 @@ fragment {
     return albedo * (0.7 + 0.55 * streak);
   }
 
+  // Cuánto charco hay en este píxel (0..1); lo usa `Composite` para el
+  // brillo del sol.
+  float puddle_amount = 0.0;
+
+  // Ondas de gotas en un charco: anillos que nacen y se abren, uno por
+  // celda de 0,35 u (posición del centro y fase al azar). Devuelve la
+  // inclinación de la normal en el plano del suelo.
+  vec3 RainRipples(highp vec3 q, vec3 up, float rain) {
+    vec3 ax = normalize(cross(up, abs(up.y) < 0.9 ? vec3(0.0, 1.0, 0.0)
+                                                  : vec3(1.0, 0.0, 0.0)));
+    vec3 ay = cross(up, ax);
+    highp vec2 uv = vec2(dot(q, ax), dot(q, ay)) / 0.35;
+    vec3 tilt = vec3(0.0);
+    for (int k = 0; k < 2; k++) {
+      highp vec2 g = uv + vec2(float(k) * 0.5);
+      highp vec2 cell = floor(g);
+      highp vec2 f = g - cell;
+      float h = CloudHash(vec3(cell, float(k) * 7.0));
+      float h2 = CloudHash(vec3(cell + vec2(13.0), 3.0));
+      // Solo algunas celdas tienen gota (más con más lluvia).
+      if (h2 > rain) continue;
+      vec2 c = vec2(0.25 + 0.5 * h, 0.25 + 0.5 * h2);
+      vec2 d = f - c;
+      float r = length(d);
+      float age = fract(material_params.time * 0.9 + h * 7.0);
+      float ring = age * 0.42;
+      float w = exp(-(r - ring) * (r - ring) * 900.0) * (1.0 - age);
+      vec2 dir = r > 1e-4 ? d / r : vec2(0.0);
+      tilt += (ax * dir.x + ay * dir.y) * w * 0.6;
+    }
+    return tilt;
+  }
+
   void Surface(inout MaterialInputs material) {
     highp vec3 v = relative_position;
     highp vec3 n = cross(dFdx(v), dFdy(v));
@@ -246,8 +283,21 @@ fragment {
     vec4 vc = GetVertexColor();
     vec3 up_here = normalize(GetWorldPosition());
     vec3 albedo;
+    float wet = 0.0;
     if (vc.a > 0.8) {
       albedo = Carpet(vc.rgb, length(v));
+      // Suelo mojado: más oscuro y algo más brillante (`clima.md` §10.6).
+      wet = material_params.weather_wet.x;
+      if (wet > 0.001) {
+        albedo *= 1.0 - 0.3 * wet;
+        // Charco donde la máscara supera lo que falta de mojado; borde
+        // con algo de ruido para que no siga las aristas de la malla.
+        float mask = clamp((1.0 - vc.a) / 0.15, 0.0, 1.0);
+        float edge = CarpetNoise(pattern_position * 2.3, 4096.0) * 0.12;
+        float th = 1.02 - 0.95 * wet;
+        puddle_amount = smoothstep(th, th + 0.06, mask + edge - 0.06) *
+            (1.0 - smoothstep(60.0, 120.0, length(v)));
+      }
     } else if (vc.a > 0.45) {
       vec3 q = pattern_position;
       float near = 1.0 - smoothstep(25.0, 70.0, length(v));
@@ -261,6 +311,17 @@ fragment {
     } else {
       albedo = Bark(vc.rgb, pattern_position, up_here);
       albedo = mix(albedo, vc.rgb * 0.85, material_params.cel_flat * 0.7);
+    }
+    // Charco: agua quieta y plana sobre el suelo (refleja el cielo), con
+    // ondas mientras llueve.
+    if (puddle_amount > 0.0) {
+      vec3 flat_up = up_here;
+      float rain = material_params.weather_wet.y;
+      if (rain > 0.01 && length(v) < 25.0) {
+        flat_up = normalize(flat_up + RainRipples(pattern_position, up_here, rain));
+      }
+      n = normalize(mix(n, flat_up, puddle_amount));
+      albedo = mix(albedo, albedo * 0.35 + vec3(0.01, 0.015, 0.02), puddle_amount);
     }
     // Bajo una nube no llega el sol directo: más oscuro y más azul.
     float shade = CloudShadow(GetWorldPosition());
@@ -290,6 +351,10 @@ fragment {
     // Pasto y roca casi no brillan. Con el brillo normal, mirando el suelo
     // de canto reflejaba el cielo y se veía un velo blanquecino.
     material.specular = 0.15;
+    // Mojado: un poco más de brillo (sin llegar al velo); el charco es un
+    // espejo (refleja el cielo del entorno).
+    material.roughness = mix(0.95 - 0.3 * wet, 0.05, puddle_amount);
+    material.specular = mix(0.15 + 0.12 * wet, 1.0, puddle_amount);
     material.metallic = 0.0;
   }
 
@@ -419,6 +484,12 @@ fragment {
     color += material.base_color.rgb * frag_info.directional_light_color.rgb *
         (rim * mix(0.25, 1.0, toward_sun) * lit * material_params.cel_rim * 0.7);
     color = Watercolor(color, material.base_color.rgb, lit);
+    // Destello del sol en los charcos.
+    if (puddle_amount > 0.0) {
+      vec3 rd = reflect(-to_eye, material.normal);
+      float glint = pow(max(dot(rd, normalize(material_params.sun_dir)), 0.0), 600.0);
+      color += frag_info.directional_light_color.rgb * glint * 4.0 * puddle_amount;
+    }
     return vec4(color * r.alpha, r.alpha);
   }
 }

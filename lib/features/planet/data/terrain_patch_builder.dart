@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import '../../weather/domain/puddles.dart';
 import '../domain/terrain_lod.dart';
 import '../domain/terrain_sampler.dart';
 
@@ -112,6 +113,26 @@ MeshArrays buildTerrainPatch(TerrainSampler sampler, PatchKey key, int res) {
         ..[v] = nx
         ..[v + 1] = ny
         ..[v + 2] = nz;
+      // Charcos (`clima.md` §10.6): lo plano y hundido, en el alfa.
+      double hAt(int q) =>
+          math.sqrt(grid[q] * grid[q] +
+              grid[q + 1] * grid[q + 1] +
+              grid[q + 2] * grid[q + 2]) -
+          radius;
+      final h = hAt(p);
+      final dip = (hAt(r) + hAt(l) + hAt(u) + hAt(dn)) * 0.25 - h;
+      final px = grid[p], py = grid[p + 1], pz = grid[p + 2];
+      final pl = h + radius;
+      colors[(j * (res + 1) + i) * 4 + 3] = Puddles.encode(Puddles.mask(
+        dip: dip,
+        cell: step * radius,
+        flatness: (nx * px + ny * py + nz * pz) / pl,
+        height: h,
+        x: px,
+        y: py,
+        z: pz,
+        seed: sampler.config.seed,
+      ));
     }
   }
 

@@ -114,6 +114,18 @@ class TerrainRenderer {
   /// Las sombras de las nubes caen sobre el terreno.
   void setClouds(CloudField field) => setCloudShadowParams(_material, field);
 
+  double _wet = -1, _rain = -1;
+
+  /// El clima en el suelo (`clima.md` §10.6): [wetness] oscurece y hace
+  /// brillar el suelo y llena los charcos; [rain] (0..1) les pone ondas.
+  void setWeather({required double wetness, required double rain}) {
+    if ((wetness - _wet).abs() < 0.003 && (rain - _rain).abs() < 0.01) return;
+    _wet = wetness;
+    _rain = rain;
+    _material.parameters
+        .setVec4('weather_wet', vm.Vector4(wetness, rain, 0, 0));
+  }
+
   /// Ajustes del cel shading (panel de ajustes).
   void applyCel() => CelStyle.applyTo(_material);
 

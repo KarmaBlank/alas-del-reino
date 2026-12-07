@@ -281,3 +281,31 @@ lleva su porqué.
   fondo, donde ya se camina).
 - **Pendiente** (§3, sin fase en este pedido): estela, salpicaduras y
   anillos de ondas de lo que se mueve en el agua.
+
+### 10.6 Charcos y suelo mojado (fase 6)
+
+- **Máscara** (`Puddles.mask`, Dart puro): en el isolate que arma cada
+  parche (`buildTerrainPatch`), por vértice: plano (pendiente < ~8°),
+  hundido (cuánto más bajo que el promedio de sus 4 vecinos, relativo a
+  la celda) y un ruido de la semilla en manchas de ~3,5 u. Nada bajo
+  0,4 u sobre el mar. Semilla 42: ~5 % de los vértices de tierra.
+- **Sin atributo nuevo**: viaja en el alfa del color de vértice, de 1 a
+  0,85 (el shader ya distinguía terreno > 0,8, piedra 0,6 y corteza 0,3;
+  los puntos de interés que comparten `terrain.fmat` no cambian). Así
+  no cambia el formato de la malla y no cuesta nada por cuadro. Si se
+  deforma el terreno, la máscara se rehace con su parche.
+- **Shader del terreno** (`weather_wet`: x mojado, y lluvia): el suelo
+  mojado se oscurece 30 % y brilla un poco más (sin llegar al velo
+  blanco que el dueño ya rechazó). Hay charco donde la máscara supera
+  1,02 − 0,95·mojado, con borde de ruido: agua oscura y plana, espejo
+  del cielo (rugosidad 0,05), destello del sol, y **ondas de gotas**
+  (anillos analíticos por celdas de 0,35 u) mientras llueve, hasta 25 u.
+  Se apagan de 60 a 120 u.
+- El mojado es el del clima donde está la cámara (§10.1): sube en ~1 min
+  de lluvia y se seca con `exp(−t / 8 min)`. Los charcos no se ven
+  llenarse en vivo: aparecen con el mojado y se secan de a poco.
+- Las mismas ondas de gotas van en el mar y los lagos del casquete
+  (`water.fmat`, hasta 30 u de la cámara).
+- **Pendiente**: la nieve que se acumula y guarda huellas (§8) es su
+  propia fase (1b en §7); el clima ya calcula `snow` y la lluvia ya cae
+  como copos con frío.

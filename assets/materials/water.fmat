@@ -197,10 +197,48 @@ fragment {
     return normalize(up - (grad - up * dot(grad, up)));
   }
 
+  // Gotas de lluvia en el agua (`clima.md` §10.6): anillos que nacen y se
+  // abren, uno por celda de 0,35 u. Devuelve la inclinación de la normal.
+  highp float RippleHash(highp vec3 p) {
+    p = fract(p * 0.1031);
+    p += dot(p, p.zyx + 31.32);
+    return fract((p.x + p.y) * p.z);
+  }
+
+  vec3 RainRipples(highp vec3 p, vec3 up, float rain) {
+    vec3 ax = normalize(cross(up, abs(up.y) < 0.9 ? vec3(0.0, 1.0, 0.0)
+                                                  : vec3(1.0, 0.0, 0.0)));
+    vec3 ay = cross(up, ax);
+    // Relativo a la cámara: números chicos y precisos.
+    highp vec3 q = p - floor(material_params.camera_pos / 64.0) * 64.0;
+    highp vec2 uv = vec2(dot(q, ax), dot(q, ay)) / 0.35;
+    vec3 tilt = vec3(0.0);
+    for (int k = 0; k < 2; k++) {
+      highp vec2 g = uv + vec2(float(k) * 0.5);
+      highp vec2 cell = floor(g);
+      highp vec2 f = g - cell;
+      float h = RippleHash(vec3(cell, float(k) * 7.0));
+      float h2 = RippleHash(vec3(cell + vec2(13.0), 3.0));
+      if (h2 > rain) continue;
+      vec2 d = f - vec2(0.25 + 0.5 * h, 0.25 + 0.5 * h2);
+      float r = length(d);
+      float age = fract(material_params.time * 0.9 + h * 7.0);
+      float w = exp(-(r - age * 0.42) * (r - age * 0.42) * 900.0) * (1.0 - age);
+      vec2 dir = r > 1e-4 ? d / r : vec2(0.0);
+      tilt += (ax * dir.x + ay * dir.y) * w * 0.5;
+    }
+    return tilt;
+  }
+
   void Surface(inout MaterialInputs material) {
     highp vec3 p = GetWorldPosition();
     vec3 up = normalize(p);
     vec3 n = WaterNormal(p, up, length(v_viewvector));
+    float rain = material_params.sea_weather.y;
+    if (rain > 0.01 && length(v_viewvector) < 30.0) {
+      n = normalize(n + RainRipples(p, up, rain) *
+                        (1.0 - smoothstep(15.0, 30.0, length(v_viewvector))));
+    }
     // Visto desde abajo (buceando), la cara de atrás mira hacia adentro.
     if (!gl_FrontFacing) n = -n;
     material.normal = n;
