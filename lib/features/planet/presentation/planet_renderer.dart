@@ -6,6 +6,7 @@ import 'package:vector_math/vector_math.dart' as vm;
 
 import '../../sky/domain/cloud_field.dart';
 import '../../sky/presentation/cloud_shadow_params.dart';
+import '../../digging/domain/voxel_grid.dart';
 import '../data/terrain_patch_builder.dart';
 import 'terrain_look.dart';
 import '../domain/planet_config.dart';
@@ -59,6 +60,65 @@ class TerrainRenderer {
   /// Los parches que se ven ahora (la hierba se pone en los más finos).
   Set<PatchKey> get shownKeys => _shown;
 
+  // ── Trozos de voxels (`picar.md` §5) ───────────────────────────────
+
+  /// Trozos de voxels: bajo ellos el terreno se hunde.
+  Set<int> _sinks = const {};
+
+  /// Parches que hay que rehacer con los trozos nuevos.
+  final Set<PatchKey> _dirty = {};
+
+  /// Pone los trozos de voxels (los que dibuja `DigController`). Los
+  /// parches que tocan un trozo nuevo o quitado se rehacen de a poco, en
+  /// un isolate; hasta entonces se ve el de antes (nunca un hueco: los
+  /// cubitos tapan el terreno sin hundir).
+  void setSinks(Set<int> chunks) {
+    final changed = chunks.difference(_sinks).union(_sinks.difference(chunks));
+    _sinks = Set.of(chunks);
+    if (changed.isEmpty) return;
+    for (final k in _cache.keys) {
+      if (_touches(k, changed)) _dirty.add(k);
+    }
+  }
+
+  static bool _touches(PatchKey k, Set<int> chunks) {
+    for (final c in chunks) {
+      if (VoxelGrid.faceOfChunk(c) != k.face) continue;
+      const w = 2 / VoxelGrid.chunks;
+      final u = -1 + VoxelGrid.ciOf(c) * w, v = -1 + VoxelGrid.cjOf(c) * w;
+      if (u + w > k.u0 && u < k.u0 + k.size && v + w > k.v0 &&
+          v < k.v0 + k.size) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// Rehace hasta 2 parches sucios (los que se ven primero).
+  Future<void> _rebuildDirty() async {
+    final keys = [
+      ..._dirty.where(_shown.contains),
+      ..._dirty.where((k) => !_shown.contains(k)),
+    ].take(2).toList();
+    _dirty.removeAll(keys);
+    _building = true;
+    try {
+      final built = await compute(
+          _buildPatches, (config: config, keys: keys, sinks: _sinks));
+      for (var i = 0; i < keys.length; i++) {
+        final old = _cache[keys[i]];
+        final node = _patchNode(built[i]);
+        _cache[keys[i]] = node;
+        if (_shown.contains(keys[i])) {
+          if (old != null) root.remove(old);
+          root.add(node);
+        }
+      }
+    } finally {
+      _building = false;
+    }
+  }
+
   // TEMPORAL: registro del vuelo de prueba.
   String get debugStats => 'terr=${_cache.length}/${_shown.length}';
   bool _building = false;
@@ -93,7 +153,8 @@ class TerrainRenderer {
         [for (var i = w; i < missing.length; i += workers) missing[i]],
     ].where((c) => c.isNotEmpty).toList();
     final built = await Future.wait([
-      for (final keys in chunks) compute(_buildPatches, (config: config, keys: keys)),
+      for (final keys in chunks)
+        compute(_buildPatches, (config: config, keys: keys, sinks: _sinks)),
     ]);
     for (var c = 0; c < chunks.length; c++) {
       for (var i = 0; i < chunks[c].length; i++) {
@@ -150,7 +211,12 @@ class TerrainRenderer {
       time: time,
     );
     _sinceCheck += dt;
-    if (_building || _sinceCheck < 0.2) return;
+    if (_building) return;
+    if (_dirty.isNotEmpty) {
+      _rebuildDirty();
+      return;
+    }
+    if (_sinceCheck < 0.2) return;
     _sinceCheck = 0;
     _refresh(camera);
   }
@@ -171,7 +237,8 @@ class TerrainRenderer {
     );
     _building = true;
     try {
-      final job = (config: config, keys: missing.take(_batch).toList());
+      final job =
+          (config: config, keys: missing.take(_batch).toList(), sinks: _sinks);
       final built = await compute(_buildPatches, job);
       for (var i = 0; i < job.keys.length; i++) {
         _cache[job.keys[i]] = _patchNode(built[i]);
@@ -211,7 +278,7 @@ class TerrainRenderer {
   }
 }
 
-typedef _Job = ({PlanetConfig config, List<PatchKey> keys});
+typedef _Job = ({PlanetConfig config, List<PatchKey> keys, Set<int> sinks});
 
 // Corre en un isolate: genera los parches y los empaqueta para la GPU.
 List<MeshData> _buildPatches(_Job job) {
@@ -219,7 +286,8 @@ List<MeshData> _buildPatches(_Job job) {
   return [
     for (final k in job.keys)
       _pack(buildTerrainPatch(
-          sampler, k, job.config.patchResolution << TerrainRenderer.mergeLevels)),
+          sampler, k, job.config.patchResolution << TerrainRenderer.mergeLevels,
+          sinkChunks: job.sinks)),
   ];
 }
 

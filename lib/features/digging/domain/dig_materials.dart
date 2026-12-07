@@ -1,0 +1,131 @@
+import '../../inventory/domain/item_catalog.dart';
+import '../../inventory/domain/recipes.dart';
+import '../../planet/domain/biome.dart';
+
+/// De qué es un cubito (`picar.md` §3). El índice es el código que se
+/// guarda: no reordenar; se agrega al final.
+enum DigMaterial {
+  /// Aire (picado). Código 0.
+  air,
+
+  /// La capa de arriba de las praderas y bosques: tierra con pasto.
+  sod,
+  soil,
+  sand,
+  stone,
+  snow,
+
+  /// Barro del pantano.
+  mud,
+}
+
+/// Lo que se recoge y lo que se pone (`picar.md` §3).
+abstract final class DigItems {
+  static const pico = 'pico_piedra';
+  static const tierra = 'tierra';
+  static const arena = 'arena';
+  static const nieve = 'nieve';
+  static const barro = 'barro';
+
+  static final List<ItemDef> all = [
+    const ItemDef(pico, 'Pico de piedra', ItemKind.tool),
+    // Materiales que se ponen con clic como cubitos ([blocks]); no son
+    // «placeable» (esos son piezas con fantasma, `recursos.md` §7).
+    const ItemDef(tierra, 'Tierra', ItemKind.material),
+    const ItemDef(arena, 'Arena', ItemKind.material),
+    const ItemDef(nieve, 'Nieve', ItemKind.material),
+    const ItemDef(barro, 'Barro', ItemKind.material),
+  ];
+
+  /// Lo que se puede poner como cubito: el objeto y su material. La
+  /// piedra (que ya existe para fogatas) también se pone.
+  static const blocks = <String, DigMaterial>{
+    tierra: DigMaterial.soil,
+    arena: DigMaterial.sand,
+    nieve: DigMaterial.snow,
+    barro: DigMaterial.mud,
+    Items.piedra: DigMaterial.stone,
+  };
+
+  static bool isBlock(String id) => blocks.containsKey(id);
+
+  /// El pico se hace a mano y se aprende al recoger piedra.
+  static const List<Recipe> recipes = [
+    Recipe(
+      result: pico,
+      ingredients: {Items.palo: 3, Items.piedra: 3, Items.fibra: 2},
+      learnedBy: {Items.piedra},
+      group: RecipeGroup.tools,
+    ),
+  ];
+}
+
+/// Reglas de cada material (Dart puro).
+abstract final class DigRules {
+  /// Golpes de pico para romper un cubito.
+  static int hits(DigMaterial m) => switch (m) {
+        DigMaterial.air => 0,
+        DigMaterial.sod || DigMaterial.soil || DigMaterial.sand => 1,
+        DigMaterial.snow || DigMaterial.mud => 1,
+        DigMaterial.stone => 3,
+      };
+
+  /// Lo que da al romperse (un objeto).
+  static String? yieldOf(DigMaterial m) => switch (m) {
+        DigMaterial.air => null,
+        DigMaterial.sod || DigMaterial.soil => DigItems.tierra,
+        DigMaterial.sand => DigItems.arena,
+        DigMaterial.stone => Items.piedra,
+        DigMaterial.snow => DigItems.nieve,
+        DigMaterial.mud => DigItems.barro,
+      };
+
+  /// Material natural a [depth] capas bajo la superficie (0 la de
+  /// arriba) en el bioma [b]: el perfil del suelo de cada bioma.
+  static DigMaterial natural(Biome b, int depth) {
+    switch (b) {
+      case Biome.beach:
+      case Biome.deepSea:
+      case Biome.shallowSea:
+        return depth < 6 ? DigMaterial.sand : DigMaterial.stone;
+      case Biome.meadow:
+      case Biome.forest:
+      case Biome.dryGrass:
+      case Biome.plateau:
+        return depth == 0
+            ? DigMaterial.sod
+            : depth < 5
+                ? DigMaterial.soil
+                : DigMaterial.stone;
+      case Biome.coldForest:
+      case Biome.tundra:
+        return depth == 0
+            ? DigMaterial.sod
+            : depth < 3
+                ? DigMaterial.soil
+                : DigMaterial.stone;
+      case Biome.swamp:
+        return depth < 4 ? DigMaterial.mud : DigMaterial.soil;
+      case Biome.hills:
+        return depth == 0 ? DigMaterial.sod : DigMaterial.stone;
+      case Biome.rock:
+      case Biome.cliffs:
+        return DigMaterial.stone;
+      case Biome.snow:
+        return depth < 2 ? DigMaterial.snow : DigMaterial.stone;
+    }
+  }
+
+  /// Color lineal del cubito: [top] es el color del bioma en la superficie
+  /// (el del terreno), para que el pasto de un cubito sea el del prado.
+  static (double, double, double) color(DigMaterial m, LinearColor top) =>
+      switch (m) {
+        DigMaterial.sod => (top.r, top.g, top.b),
+        DigMaterial.soil => (0.30, 0.2, 0.12),
+        DigMaterial.sand => (0.78, 0.68, 0.46),
+        DigMaterial.stone => (0.46, 0.45, 0.43),
+        DigMaterial.snow => (0.92, 0.94, 0.97),
+        DigMaterial.mud => (0.24, 0.19, 0.12),
+        DigMaterial.air => (0, 0, 0),
+      };
+}

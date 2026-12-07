@@ -1,6 +1,7 @@
 import '../../building/domain/building_items.dart';
 import '../../combat/domain/combat_items.dart';
 import '../../cooking/domain/cooking.dart';
+import '../../digging/domain/dig_materials.dart';
 import '../../farm/domain/farm_items.dart';
 import '../../fishing/domain/fish_catalog.dart';
 
@@ -86,6 +87,8 @@ abstract final class Items {
     ...CombatItems.all,
     // Granja (`granja.md`): azada, regadera, jaula, dardos y productos.
     ...FarmItems.all,
+    // El pico y los cubitos (`picar.md` §3).
+    ...DigItems.all,
     for (final d in Dishes.all) ...[
       ItemDef(d.id, d.name, ItemKind.food, stack: 10),
       ItemDef(d.fineId, '${d.name} (fino)', ItemKind.food, stack: 10),
@@ -93,7 +96,7 @@ abstract final class Items {
   ];
 
   /// Ids reservados (sin fuente aún).
-  static const reserved = ['pico_piedra'];
+  static const reserved = <String>[];
 
   static final Map<String, ItemDef> _byId = {for (final d in all) d.id: d};
 

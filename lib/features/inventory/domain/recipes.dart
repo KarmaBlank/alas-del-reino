@@ -2,6 +2,7 @@ import '../../building/domain/building_items.dart';
 import '../../combat/domain/combat_items.dart';
 import '../../cooking/domain/cooking.dart';
 import '../../cooking/domain/fase8_recipes.dart';
+import '../../digging/domain/dig_materials.dart';
 import '../../farm/domain/farm_items.dart';
 import '../../fishing/domain/fish_catalog.dart';
 import 'inventory.dart';
@@ -75,6 +76,8 @@ abstract final class Recipes {
     ...BuildingItems.recipes,
     // Granja (`granja.md` §4.1, §5.4): a mano.
     ...FarmItems.recipes,
+    // El pico (`picar.md` §6): a mano.
+    ...DigItems.recipes,
     // Fase 8 (`pesca_y_cocina.md`): caña, trampa y platos.
     ...Fase8Recipes.all,
     // Fase 6 (`combate.md` §8): en la mesa de trabajo.

@@ -89,7 +89,10 @@ voxels usarán el mismo material.
 
 ## 8. Fuera de este spec (después)
 
-Excavar y construir (editar la densidad y sincronizarla en P2P), cuevas
+Excavar y construir: el primer paso está en `picar.md` (una rejilla de
+columnas sobre la superficie, cambios guardados y compartidos en coop,
+trozos de cubitos donde hay cambios). Editar la densidad de las cuevas
+sigue pendiente. Cuevas
 bajo el mar, salientes que sobresalgan de la piel (arcos, rocas
 colgantes).
 

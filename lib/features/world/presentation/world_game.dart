@@ -167,6 +167,10 @@ class WorldGame {
   /// Hierba v2 (`grass_v2.md`), en prueba al lado de la de siempre: la
   /// tecla G alterna entre las dos para compararlas.
   GrassTilesRenderer? _grassTiles;
+
+  /// La hierba v2 (null hasta cargar): el picado esconde sus teselas
+  /// sobre los trozos de voxels (`picar.md` §5).
+  GrassTilesRenderer? get grassTiles => _grassTiles;
   final ValueNotifier<bool> grassV2 = ValueNotifier(true);
   void toggleGrass() => grassV2.value = !grassV2.value;
 
@@ -384,6 +388,10 @@ class WorldGame {
 
   late final Node _orbitNode;
   TerrainRenderer? _terrain;
+
+  /// El terreno dibujado (null hasta cargar): el picado lo hunde bajo los
+  /// trozos de voxels (`picar.md` §5).
+  TerrainRenderer? get terrain => _terrain;
   OceanRenderer? _ocean;
   ThermalRenderer? _thermals;
   PlanetConfig? _config;

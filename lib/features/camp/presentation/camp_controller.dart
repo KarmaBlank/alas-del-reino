@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter_scene/scene.dart' show Node;
 import 'package:vector_math/vector_math.dart' as vm;
 
 import '../../../core/math/node_rotation.dart';
@@ -816,6 +817,11 @@ class CampController implements InventoryUiModel {
 
   ItemStack? get _inHand => inventory.slots[selected.value];
   bool get _axeInHand => _inHand?.id == Items.hacha;
+
+  /// Herramientas de otros sistemas que se blanden con el mismo tajo que
+  /// el hacha (el pico, `picar.md` §6): id del objeto → herramienta.
+  final Map<String, SwingTool> swingTools = {};
+  SwingTool? get _swingTool => swingTools[_inHand?.id];
   bool get _placing =>
       _grounded &&
       !open.value &&
@@ -846,7 +852,7 @@ class CampController implements InventoryUiModel {
       return;
     }
     if (!_onFoot || !_grounded) return;
-    if (_axeInHand) {
+    if (_axeInHand || _swingTool != null) {
       if (_swingT >= 0) return;
       _swingT = 0;
       _swingHit = false;
@@ -873,7 +879,19 @@ class CampController implements InventoryUiModel {
     if (!_swingHit && _swingT >= _impactAt) {
       _swingHit = true;
       final t = _swingTarget;
-      if (onSwingImpact?.call(_pos +
+      final tool = _swingTool;
+      if (tool != null) {
+        // Herramienta de otro sistema: ella decide a qué pegó.
+        final m = game.cameraNode.globalTransform;
+        final look = vm.Vector3(m[8], m[9], m[10]);
+        if (look.length2 > 1e-12) look.normalize();
+        _swingLanded = tool.impact(game.cameraPosition, look);
+        if (_swingLanded) {
+          tool.overhead
+              ? game.cameraKick(0.004, -0.035)
+              : game.cameraKick(-0.035, 0.02);
+        }
+      } else if (onSwingImpact?.call(_pos +
               _fwd * TravelerBody.strikeForward +
               _up * TravelerBody.strikeUp) ??
           false) {
@@ -884,7 +902,7 @@ class CampController implements InventoryUiModel {
         _hit(t);
       }
       // Sacudida de la cámara al pegar (`primera_persona.md` §3).
-      if (_swingLanded) game.cameraKick(-0.035, 0.02);
+      if (_swingLanded && tool == null) game.cameraKick(-0.035, 0.02);
     }
     if (_swingT >= _swingTime) _swingT = -1;
   }
@@ -1385,6 +1403,10 @@ class CampController implements InventoryUiModel {
 
     final axe = _axeInHand && _onFoot;
     view.axeInHand.visible = axe && !first;
+    final tool = _onFoot ? _swingTool : null;
+    for (final s in swingTools.values) {
+      s.inHand.visible = identical(s, tool) && !first;
+    }
     view.torchInHand.visible = _torchOn && !first;
 
     // Brazo derecho: hacha (golpe) o agacharse a recoger.
@@ -1398,8 +1420,12 @@ class CampController implements InventoryUiModel {
         // frente y barre de derecha a izquierda (en el modelo, +X es la
         // izquierda); el torso acompaña el giro.
         ChopSwing.pose(_swingT, _swingLanded, _chop);
-        t.shoulders[0].rotation =
-            vm.Quaternion.axisAngle(vm.Vector3(0, 1, 0), -_chop.sweep) *
+        t.shoulders[0].rotation = tool != null && tool.overhead
+            // Golpe de arriba abajo (el pico, `picar.md` §6): el brazo
+            // sube por encima de la cabeza y baja al frente.
+            ? vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0),
+                -(math.pi / 2 + 0.9 * _chop.sweep) * _chop.raise - 0.2)
+            : vm.Quaternion.axisAngle(vm.Vector3(0, 1, 0), -_chop.sweep) *
                 vm.Quaternion.axisAngle(
                     vm.Vector3(1, 0, 0), -math.pi / 2 * _chop.raise - 0.2);
         t.elbows[0].rotation =
@@ -1440,7 +1466,8 @@ class CampController implements InventoryUiModel {
       final speed = rider.speed.abs();
       if (_onFoot) _handGait += dt * 2 * math.pi * (0.6 + 0.5 * speed);
       hands
-        ..rightItem = axe ? view.handAxe : null
+        ..rightItem = axe ? view.handAxe : tool?.firstPerson
+        ..overhead = tool?.overhead ?? false
         ..leftItem = _torchOn ? view.handTorch : null
         ..update(dt, cam, game.firstPersonAmount,
             gait: _handGait,
@@ -1965,4 +1992,29 @@ class CampController implements InventoryUiModel {
     inventory.sort();
     _invChanged();
   }
+}
+
+/// Una herramienta que se blande con el tajo de la tala (`picar.md` §6):
+/// su malla en la mano del viajero (3.ª persona, colgada del codo), su
+/// malla en la vista (1.ª persona) y qué pasa al pegar.
+class SwingTool {
+  SwingTool({
+    required this.inHand,
+    required this.firstPerson,
+    required this.impact,
+    this.overhead = true,
+  });
+
+  /// En la mano del modelo (lo cuelga quien la registra).
+  final Node inHand;
+
+  /// En la mano de la vista (`HandView.rightItem`).
+  final Node firstPerson;
+
+  /// En el instante del golpe: desde [eye] mirando a [look] (unitario).
+  /// Devuelve si pegó (rebote, sacudida).
+  final bool Function(vm.Vector3 eye, vm.Vector3 look) impact;
+
+  /// De arriba abajo (pico) en vez de horizontal (hacha).
+  final bool overhead;
 }

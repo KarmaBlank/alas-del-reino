@@ -173,7 +173,7 @@ la mano o se coloca.
 | Colocable | fogata, lecho | 5 |
 
 Ids reservados (sin fuente aún): `pluma`, `escama`, `concha`,
-`cristal`, `pez_*`, `pico_piedra`, `espada_*`, `arco`, `flecha`,
+`cristal`, `pez_*`, `espada_*`, `arco`, `flecha`,
 `huevo_*`. Un id desconocido al cargar se conserva tal cual (no se
 borra), para que un guardado de una versión más nueva no pierda nada.
 

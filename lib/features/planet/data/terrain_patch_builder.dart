@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import '../../digging/domain/voxel_grid.dart';
 import '../../weather/domain/puddles.dart';
 import '../domain/terrain_lod.dart';
 import '../domain/terrain_sampler.dart';
@@ -40,7 +41,12 @@ class MeshArrays {
 /// - Alrededor del borde cuelga una "falda" (una pared corta hacia
 ///   adentro). Cuando un parche fino toca uno tosco, sus bordes no
 ///   coinciden exactamente y quedaría una rendija; la falda la tapa.
-MeshArrays buildTerrainPatch(TerrainSampler sampler, PatchKey key, int res) {
+///
+/// [sinkChunks]: trozos de voxels (`picar.md` §5): los vértices con todo
+/// su alrededor dentro de esos trozos se hunden [VoxelGrid.sink] para que
+/// el terreno de alturas quede bajo los cubitos (y no tape los hoyos).
+MeshArrays buildTerrainPatch(TerrainSampler sampler, PatchKey key, int res,
+    {Set<int>? sinkChunks}) {
   final radius = sampler.config.radius;
   final maxElevation = sampler.config.maxElevation;
   final step = key.size / res;
@@ -68,7 +74,13 @@ MeshArrays buildTerrainPatch(TerrainSampler sampler, PatchKey key, int res) {
       } else {
         e = sampler.elevation(d.x, d.y, d.z);
       }
-      final r = radius + e * maxElevation;
+      var r = radius + e * maxElevation;
+      if (sinkChunks != null &&
+          sinkChunks.isNotEmpty &&
+          _sunk(sinkChunks, key.face, key.u0 + i * step, key.v0 + j * step,
+              step)) {
+        r -= VoxelGrid.sink;
+      }
       final g = ((j + 1) * side + i + 1) * 3;
       grid
         ..[g] = d.x * r
@@ -184,4 +196,18 @@ MeshArrays buildTerrainPatch(TerrainSampler sampler, PatchKey key, int res) {
     colors: colors,
     indices: Uint32List.fromList(indices),
   );
+}
+
+/// Si el vértice (u, v) y sus 8 vecinos a [step] caen en [chunks]: así
+/// ningún triángulo hundido asoma fuera de los trozos de voxels.
+bool _sunk(Set<int> chunks, int face, double u, double v, double step) {
+  for (var dj = -1; dj <= 1; dj++) {
+    for (var di = -1; di <= 1; di++) {
+      if (!chunks.contains(
+          VoxelGrid.chunkAtUv(face, u + di * step, v + dj * step))) {
+        return false;
+      }
+    }
+  }
+  return true;
 }

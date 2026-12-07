@@ -102,6 +102,10 @@ class HandView {
   /// Mostrar la mano derecha aunque vaya vacía (al recoger).
   bool rightBare = false;
 
+  /// El golpe va de arriba abajo (el pico, `picar.md` §6) en vez de
+  /// horizontal.
+  bool overhead = false;
+
   /// Cuánto se ve (0 escondidas abajo, 1 a la vista): sigue a la 1.ª
   /// persona con fundido.
   double _shown = 0;
@@ -117,6 +121,7 @@ class HandView {
   final vm.Quaternion _camRot = vm.Quaternion.identity(),
       _q = vm.Quaternion.identity(),
       _q2 = vm.Quaternion.identity(),
+      _q3 = vm.Quaternion.identity(),
       // En el espacio de la vista +X es la izquierda (columnas −derecha,
       // arriba, adelante). Las herramientas traen el mango en −Y y el filo
       // en +X. Guardia: mango arriba, filo adelante, la punta hacia
@@ -126,6 +131,9 @@ class HandView {
           vm.Quaternion.axisAngle(_y, -math.pi / 2) *
           vm.Quaternion.axisAngle(_x, math.pi),
       _strike = vm.Quaternion.axisAngle(_x, -math.pi / 2),
+      // Golpe de arriba abajo: mango adelante y la cabeza (+X) abajo.
+      _strikeDown = vm.Quaternion.axisAngle(_x, -math.pi / 2) *
+          vm.Quaternion.axisAngle(_y, math.pi / 2),
       // Antorcha: el palo arriba (la llama en +Y), un poco hacia afuera.
       _torch = vm.Quaternion.axisAngle(_z, -0.2) *
           vm.Quaternion.axisAngle(_x, math.pi + 0.25);
@@ -222,23 +230,36 @@ class HandView {
       final active = swingT >= 0;
       final sweep = active ? _chop.sweep : ChopSwing.guard;
       final raise = active ? _chop.raise : 0.0;
-      final yaw = sweep * 0.8 + sway.lagYaw;
+      // De arriba abajo: el barrido se vuelve cabeceo (la carga, arriba).
+      final pitch = overhead ? (sweep - ChopSwing.guard) * 0.9 : 0.0;
+      final yaw = (overhead ? ChopSwing.guard : sweep) * 0.8 + sway.lagYaw;
       // Hombro (en el espacio de la cámara: x derecha, y arriba, z
       // adelante) y la mano a 0,14 u de él, girada por el barrido.
       const reach = 0.14;
       _pivot.setValues(0.05, -0.045 + 0.03 * raise, 0);
+      final cp = math.cos(pitch);
       _local.setValues(
-          _pivot.x + math.sin(yaw) * reach + sway.x,
-          _pivot.y + sway.y - hide - 0.1 * sway.lower + sway.lagPitch * 0.1,
-          _pivot.z + math.cos(yaw) * reach);
+          _pivot.x + math.sin(yaw) * reach * cp + sway.x,
+          _pivot.y +
+              math.sin(pitch) * reach +
+              sway.y -
+              hide -
+              0.1 * sway.lower +
+              sway.lagPitch * 0.1,
+          _pivot.z + math.cos(yaw) * reach * cp);
       if (grabRight) _reachOut(_local, grabReach, 0.02);
       _place(right, eye, _local);
       // Objeto: de la guardia (mango arriba) al tajo (mango adelante,
       // filo hacia la izquierda), girado con el barrido.
       _q.setFrom(_guard);
-      _slerp(_q, _strike, raise);
+      _slerp(_q, overhead ? _strikeDown : _strike, raise);
       _q2.setAxisAngle(_y, -yaw);
-      right.rotation = _camRot * _q2 * _q;
+      if (overhead) {
+        _q3.setAxisAngle(_x, -pitch);
+        right.rotation = _camRot * _q2 * _q3 * _q;
+      } else {
+        right.rotation = _camRot * _q2 * _q;
+      }
     }
 
     // Izquierda: la antorcha, quieta al frente a la izquierda.

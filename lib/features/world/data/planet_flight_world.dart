@@ -41,6 +41,11 @@ class PlanetFlightWorld implements FlightWorld {
   /// encima (así, de costado no te sube de golpe).
   final Map<Object, double? Function(Vector3 unitDirection)> floors = {};
 
+  /// Suelo de voxels picados o puestos (`picar.md` §5): el radio de la
+  /// tapa de la columna en esa dirección, o null donde el terreno es el
+  /// natural. Lo pone el controlador del picado.
+  double? Function(Vector3 unitDirection)? voxelGround;
+
   /// Lo más alto de [deck] y [floors] en [d], o null.
   double? _raised(Vector3 d) {
     var top = deck?.call(d);
@@ -65,6 +70,7 @@ class PlanetFlightWorld implements FlightWorld {
   }
 
   double _ground(Vector3 d) {
+    if (voxelGround?.call(d) case final v?) return v;
     final e = sampler.elevation(d.x, d.y, d.z);
     final r = sampler.config.radius;
     if (e > 0) {
@@ -86,8 +92,9 @@ class PlanetFlightWorld implements FlightWorld {
 
   @override
   double floorRadius(Vector3 d) =>
+      voxelGround?.call(d) ??
       sampler.config.radius +
-      sampler.elevation(d.x, d.y, d.z) * sampler.config.maxElevation;
+          sampler.elevation(d.x, d.y, d.z) * sampler.config.maxElevation;
 
   @override
   bool isWater(Vector3 d) {

@@ -20,6 +20,7 @@ import '../../mount/domain/bird_genome.dart';
 import '../../mount/domain/ride.dart' show BirdStatus;
 import '../../coop/presentation/coop_panels.dart';
 import '../../coop/presentation/coop_radar.dart';
+import '../../digging/presentation/dig_controller.dart';
 import '../../race/presentation/race_hud.dart';
 import '../../race/presentation/race_controller.dart';
 import '../../race/presentation/track_controller.dart';
@@ -109,6 +110,9 @@ class _WorldPageState extends State<WorldPage> {
   /// Caza, trampas, pesca, buceo y comidas (`pesca_y_cocina.md`).
   late final WildController _wild = WildController(_game, _camp, _coop)
     ..offerToCreature = _creatures.offerFood;
+
+  /// Picar y rearmar el terreno con voxels (`picar.md`).
+  late final DigController _dig = DigController(_game, _coop, _camp);
   final StreamController<PanelCommand> _panel =
       StreamController<PanelCommand>.broadcast();
   bool _padHolding = false, _padUse = false;
@@ -303,6 +307,7 @@ class _WorldPageState extends State<WorldPage> {
     _bannerTimer?.cancel();
     _coop.view.removeListener(_onCoopChange);
     _wild.dispose();
+    _dig.dispose();
     _camp.dispose();
     unawaited(_panel.close());
     _loop.dispose();
@@ -353,6 +358,7 @@ class _WorldPageState extends State<WorldPage> {
     _loop.hud; // plumas y santuarios (`coop_loop.md` §2, §4)
     _camp.revision; // recursos e inventario (`recursos.md`)
     _wild.hud; // caza, pesca y cocina (`pesca_y_cocina.md`)
+    _dig.edits; // pico y cubitos (`picar.md`)
     _creatures.hud; // criaturas y Códice (`criaturas.md`)
     _combat.hud; // peleas (`combate.md`), después de las criaturas
     _villages.hud; // aldeas y liga (`aldeas_y_liga.md`)

@@ -77,6 +77,44 @@ class GrassTilesRenderer {
   final Map<int, ({int ring, int slot})> _placed = {};
   final Map<int, Float32List> _data = {};
 
+  /// Teselas que no se dibujan: las que caen en un trozo de voxels
+  /// (`picar.md` §5; sobre los cubitos no crece el prado). Recibe el
+  /// centro de la tesela.
+  bool Function(vm.Vector3 center)? hiddenAt;
+
+  /// Vuelve a mirar [hiddenAt] en todas las teselas (al cambiar los
+  /// trozos de voxels; unas miles de cuentas, no por cuadro).
+  void refreshHidden() {
+    for (final e in _placed.entries) {
+      final d = _data[e.key];
+      if (d == null) continue;
+      _rings[e.value.ring].mesh.setInstanceTransform(e.value.slot,
+          _transformOf(d));
+    }
+  }
+
+  static final vm.Vector3 _center = vm.Vector3.zero();
+  static final vm.Matrix4 _collapsed = vm.Matrix4.zero();
+
+  /// La transformación de la tesela, o una vacía si está escondida.
+  vm.Matrix4 _transformOf(Float32List d) {
+    final hide = hiddenAt;
+    if (hide != null) {
+      // Centro: origen + mitad de cada lado (columnas 0 y 2 = medio lado).
+      _center.setValues(d[12] + d[0] + d[8], d[13] + d[1] + d[9],
+          d[14] + d[2] + d[10]);
+      if (hide(_center)) return _collapsed..setFrom(_zeroAt(d));
+    }
+    return vm.Matrix4.fromFloat32List(Float32List.sublistView(d, 0, 16));
+  }
+
+  /// Matriz que aplasta la tesela en su origen (no se ve, no cuesta).
+  static vm.Matrix4 _zeroAt(Float32List d) => vm.Matrix4.zero()
+    ..[12] = d[12]
+    ..[13] = d[13]
+    ..[14] = d[14]
+    ..[15] = 1;
+
   vm.Vector3? _lastCheck;
   double _sinceCheck = 1;
   /// Reloj del crecimiento (solo avanza; la hora del mundo puede saltar).
@@ -183,7 +221,7 @@ class GrassTilesRenderer {
       } else {
         data = _data[id]!;
       }
-      final slot = _rings[c.rings[k]].add(id, data);
+      final slot = _rings[c.rings[k]].add(id, data, _transformOf(data));
       _placed[id] = (ring: c.rings[k], slot: slot);
     }
     for (final id in c.removed) {
@@ -196,7 +234,7 @@ class GrassTilesRenderer {
   void _remove(int id) {
     final at = _placed.remove(id);
     if (at == null) return;
-    final moved = _rings[at.ring].removeAt(at.slot, _data);
+    final moved = _rings[at.ring].removeAt(at.slot, _data, _transformOf);
     if (moved != null) _placed[moved] = (ring: at.ring, slot: at.slot);
   }
 
@@ -218,9 +256,9 @@ class _Ring {
   final InstancedMesh mesh;
   final List<int> ids = [];
 
-  int add(int id, Float32List data) {
+  int add(int id, Float32List data, vm.Matrix4 transform) {
     mesh.addInstance(
-      vm.Matrix4.fromFloat32List(Float32List.sublistView(data, 0, 16)),
+      transform,
       color: vm.Vector4(data[28], data[29], data[30], 1),
     );
     final slot = mesh.instanceCount - 1;
@@ -231,17 +269,15 @@ class _Ring {
 
   /// Quita la casilla [slot] pasando la última a su lugar (O(1)). Devuelve
   /// la tesela que se movió a [slot], si hubo.
-  int? removeAt(int slot, Map<int, Float32List> data) {
+  int? removeAt(int slot, Map<int, Float32List> data,
+      vm.Matrix4 Function(Float32List d) transformOf) {
     final last = ids.length - 1;
     int? moved;
     if (slot != last) {
       moved = ids[last];
       final d = data[moved]!;
       mesh
-        ..setInstanceTransform(
-          slot,
-          vm.Matrix4.fromFloat32List(Float32List.sublistView(d, 0, 16)),
-        )
+        ..setInstanceTransform(slot, transformOf(d))
         ..setInstanceColor(slot, vm.Vector4(d[28], d[29], d[30], 1))
         ..setInstanceAttributes(slot, Float32List.sublistView(d, 16, 28));
       ids[slot] = moved;
