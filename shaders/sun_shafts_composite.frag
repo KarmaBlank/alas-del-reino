@@ -22,11 +22,15 @@ out vec4 frag_color;
 void main() {
   vec4 scene = texture(input_color, v_uv);
   float s = texture(shafts, v_uv).r * sc.color.w;
+  // Los rayos viven en el aire lejano: sobre el pasto y lo cercano no
+  // dejan velo (con el cielo despejado se volvía una niebla lechosa).
+  highp float depth = texture(input_depth, v_uv).r;
+  s *= smoothstep(40.0, 450.0, depth);
   // Suma suave: lo ya brillante sube menos (no quema el blanco).
   vec3 add = sc.color.rgb * s;
   vec3 color = scene.rgb + add * (1.0 - scene.rgb * 0.6);
   if (sc.veil.w > 0.0) {
-    highp float d = texture(input_depth, v_uv).r;
+    highp float d = depth;
     // Lo pegado a ti apenas; a ~40 u ya casi todo el velo.
     float v = sc.veil.w * (0.35 + 0.65 * (1.0 - exp(-d * 0.05)));
     color = mix(color, sc.veil.rgb, v);

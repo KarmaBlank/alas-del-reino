@@ -256,14 +256,14 @@ de resolución**:
    - La capa se mira con `coverageAt` en 4 puntos del tramo dentro de la
      capa (los primeros 700 u). Es la misma cuenta de las sombras en el
      suelo, así que los rayos salen de los huecos que se ven.
-   - La luz se refuerza cerca del sol: `0,8·μ⁸ + 1,2·μ⁶⁴`.
+   - La luz se refuerza cerca del sol: `0,35·μ³² + 1·μ¹⁶⁰` (2026-12-07: con μ⁸ el cielo despejado alrededor del sol se volvía un velo lechoso sobre el pasto al mirar al sol).
 2. **Desenfoque radial** (`sun_shafts_blur.frag`): 24 muestras hacia el
    sol en pantalla.
    - Largo 0,85 del camino y caída 0,965 por muestra.
    - Desfase fijo por píxel, sin chisporroteo.
    - Se apaga de espaldas al sol o con el sol muy fuera de cuadro.
 3. **Suma dorada** (`sun_shafts_composite.frag`): solo aclara.
-   - Fuerza `0,6 × día`.
+   - Fuerza `0,6 × día`; en la suma se desvanecen con la profundidad (nada a menos de 40 u, todo desde 450 u) para no dejar velo sobre el pasto y lo cercano.
    - Color del sol × (1; 0,88; 0,62).
 
 **Cuándo se apaga:** de noche (sol bajo el horizonte), en calidad Baja

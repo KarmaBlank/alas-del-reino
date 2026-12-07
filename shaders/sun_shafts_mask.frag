@@ -124,6 +124,6 @@ void main() {
 
   // Más fuerte cerca del sol (de ahí salen los rayos).
   float mu = max(dot(dir, sun), 0.0);
-  float glow = pow(mu, 8.0) * 0.8 + pow(mu, 64.0) * 1.2;
+  float glow = pow(mu, 32.0) * 0.35 + pow(mu, 160.0) * 1.0;
   frag_color = vec4(vec3(pass_light * glow), 1.0);
 }
