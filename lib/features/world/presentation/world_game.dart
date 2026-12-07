@@ -15,6 +15,7 @@ import '../../mount/domain/bird_genome.dart';
 import '../../mount/domain/ride.dart';
 import '../../mount/presentation/bird_model.dart';
 import '../../player/domain/health.dart';
+import '../../player/domain/traveler_body.dart';
 import '../../flight/domain/spawn_point.dart';
 import '../../flight/presentation/traveler_model.dart';
 import '../../flight/presentation/follow_camera.dart';
@@ -270,6 +271,12 @@ class WorldGame {
   }
 
   double get firstPersonAmount => _followCamera.firstPersonAmount;
+
+  /// Sacudida de la cámara al golpear (`primera_persona.md` §3).
+  void cameraKick(double yaw, double pitch) => _followCamera.kick(yaw, pitch);
+
+  /// Lo que la cámara tenía a pie antes de montar (para volver al bajar).
+  bool _footFirstPerson = true, _cameraRiding = false;
 
   /// Lo que dan las plumas al ave (`FlightProgress`).
   double boostScale = 1, topSpeedScale = 1;
@@ -891,7 +898,12 @@ class WorldGame {
   /// toda la vista (pedido del dueño, 2026-12-05).
   vm.Vector3 _eyes(FlightState rider) {
     final up = rider.up;
-    final eye = rider.position + up * _physics.tuning.eyeHeight;
+    // Ojos del viajero dibujado × 1,8 (`primera_persona.md` §2-3).
+    final eye = rider.position +
+        up *
+            TravelerBody.eyeAboveCenter(
+                eyeHeight: _physics.tuning.eyeHeight,
+                seated: _view.mounted ? 1 : 0);
     var want = 0.0;
     if (_view.mounted && _birdModel != null) {
       final top = _bird.headTop(up);
@@ -1164,10 +1176,23 @@ class WorldGame {
         rider.position.addScaled(rider.position.normalized(), creatureBob);
       }
       final riding = _view.mounted || _view.mounting;
+      // 1.ª persona a pie por defecto; al montar, 3.ª (y al bajar, lo que
+      // tenías a pie) (`primera_persona.md` §3).
+      if (riding != _cameraRiding) {
+        _cameraRiding = riding;
+        if (riding) {
+          _footFirstPerson = _followCamera.firstPerson;
+          _followCamera.firstPerson = false;
+        } else {
+          _followCamera.firstPerson = _footFirstPerson;
+        }
+      }
       _followCamera.update(
         _flight,
         step,
-        size: _view.mounted ? 2.5 * _view.bird.genome.size : 1,
+        size: _view.mounted
+            ? 2.5 * _view.bird.genome.size
+            : TravelerBody.cameraSize,
         head: _eyes(rider),
         freeLook: !_view.mounted,
       );

@@ -65,7 +65,8 @@ abstract final class Animals {
   static const rabbit = AnimalDef(
     kind: AnimalKind.rabbit,
     name: 'Conejo',
-    length: 0.07,
+    // Escala del viajero ×1,8 (`primera_persona.md` §2).
+    length: 0.12,
     habitats: {AnimalHabitat.forest, AnimalHabitat.meadow, AnimalHabitat.edge},
     groupMin: 1,
     groupMax: 2,
@@ -95,7 +96,8 @@ abstract final class Animals {
   static const boar = AnimalDef(
     kind: AnimalKind.boar,
     name: 'Jabalí',
-    length: 0.24,
+    // Escala del viajero ×1,8 (`primera_persona.md` §2).
+    length: 0.36,
     habitats: {AnimalHabitat.forest},
     groupMin: 1,
     groupMax: 2,
@@ -109,7 +111,8 @@ abstract final class Animals {
   static const pheasant = AnimalDef(
     kind: AnimalKind.pheasant,
     name: 'Faisán',
-    length: 0.08,
+    // Escala del viajero ×1,8 (`primera_persona.md` §2).
+    length: 0.14,
     habitats: {AnimalHabitat.meadow, AnimalHabitat.edge},
     groupMin: 1,
     groupMax: 3,
@@ -143,7 +146,8 @@ abstract final class Animals {
   static const aurochs = AnimalDef(
     kind: AnimalKind.aurochs,
     name: 'Uro',
-    length: 0.43,
+    // Escala del viajero ×1,8 (`primera_persona.md` §2).
+    length: 0.75,
     habitats: {AnimalHabitat.meadow},
     groupMin: 4,
     groupMax: 7,
@@ -160,7 +164,8 @@ abstract final class Animals {
   static const fox = AnimalDef(
     kind: AnimalKind.fox,
     name: 'Zorro',
-    length: 0.16,
+    // Escala del viajero ×1,8 (`primera_persona.md` §2).
+    length: 0.2,
     habitats: {AnimalHabitat.forest, AnimalHabitat.edge},
     groupMin: 1,
     groupMax: 1,

@@ -1,0 +1,273 @@
+import 'dart:math' as math;
+
+import 'package:flutter_scene/scene.dart';
+import 'package:vector_math/vector_math.dart' as vm;
+
+import '../../../app/render_layers.dart';
+import '../../resources/domain/chop_swing.dart';
+import '../domain/hand_sway.dart';
+import '../domain/traveler_body.dart';
+
+/// Las manos a la vista en 1.ª persona (`primera_persona.md` §4): dos
+/// antebrazos con manga y puño pegados a la cámara, con lo que llevas en
+/// cada mano. Se mueven con fórmulas ([HandSway], [ChopSwing]). Fuera de
+/// la 1.ª persona bajan por debajo de la vista (no desaparecen de golpe).
+/// Sin reservas de memoria por cuadro.
+class HandView {
+  HandView(Node parent) {
+    final skin = PhysicallyBasedMaterial()
+      ..baseColorFactor = vm.Vector4(0.96, 0.78, 0.62, 1)
+      ..roughnessFactor = 0.85;
+    final sleeve = PhysicallyBasedMaterial()
+      ..baseColorFactor = vm.Vector4(0.16, 0.3, 0.58, 1)
+      ..roughnessFactor = 0.9;
+    const s = TravelerBody.scale;
+    Node part(Geometry g, Material m) => Node(mesh: Mesh(g, m))
+      ..shadowCastingMode = ShadowCastingMode.off
+      ..layers = RenderLayers.clouds;
+    for (var i = 0; i < 2; i++) {
+      final arm = Node(name: i == 0 ? 'mano-der' : 'mano-izq')
+        ..visible = false;
+      // El antebrazo va del puño (origen) hacia atrás (−Z), hacia el codo.
+      arm
+        ..add(part(
+            CapsuleGeometry(
+                radius: 0.0095 * s,
+                height: 0.03 * s,
+                radialSegments: 8,
+                capRings: 2),
+            skin)
+          ..position = vm.Vector3(0, 0, -0.028 * s)
+          ..rotation = vm.Quaternion.axisAngle(_x, math.pi / 2))
+        ..add(part(
+            CapsuleGeometry(
+                radius: 0.0125 * s,
+                height: 0.03 * s,
+                radialSegments: 8,
+                capRings: 2),
+            sleeve)
+          ..position = vm.Vector3(0, -0.002 * s, -0.065 * s)
+          ..rotation = vm.Quaternion.axisAngle(_x, math.pi / 2))
+        ..add(part(SphereGeometry(radius: 0.012 * s, segments: 8, rings: 6),
+            skin)
+          ..scale = vm.Vector3(1, 0.9, 1.15));
+      final item = Node(name: 'objeto');
+      arm.add(item);
+      _arms.add(arm);
+      _items.add(item);
+      parent.add(arm);
+    }
+  }
+
+  static final vm.Vector3 _x = vm.Vector3(1, 0, 0),
+      _y = vm.Vector3(0, 1, 0),
+      _z = vm.Vector3(0, 0, 1);
+  final vm.Vector3 _eye = vm.Vector3.zero();
+
+  final List<Node> _arms = [];
+  final List<Node> _items = [];
+  final HandSway sway = HandSway();
+  final ChopPose _chop = ChopPose();
+
+  /// Lo que se ve en cada mano (un nodo con su malla, en el espacio de la
+  /// mano: el mango a lo largo de −Y como las herramientas de
+  /// `ResourceMeshes`). null: la mano no se ve. El combate puede poner el
+  /// arma en la derecha (`combate.md`).
+  Node? rightItem, leftItem;
+  Node? _shownRight, _shownLeft;
+
+  /// Mostrar la mano derecha aunque vaya vacía (al recoger).
+  bool rightBare = false;
+
+  /// Cuánto se ve (0 escondidas abajo, 1 a la vista): sigue a la 1.ª
+  /// persona con fundido.
+  double _shown = 0;
+
+  // De trabajo.
+  final vm.Vector3 _p = vm.Vector3.zero(),
+      _r = vm.Vector3.zero(),
+      _u = vm.Vector3.zero(),
+      _f = vm.Vector3.zero(),
+      _local = vm.Vector3.zero(),
+      _pivot = vm.Vector3.zero(),
+      _prevF = vm.Vector3.zero();
+  final vm.Quaternion _camRot = vm.Quaternion.identity(),
+      _q = vm.Quaternion.identity(),
+      _q2 = vm.Quaternion.identity(),
+      // En el espacio de la vista +X es la izquierda (columnas −derecha,
+      // arriba, adelante). Las herramientas traen el mango en −Y y el filo
+      // en +X. Guardia: mango arriba, filo adelante, la punta hacia
+      // adelante. Tajo: mango adelante, filo a la izquierda (hacia donde
+      // barre).
+      _guard = vm.Quaternion.axisAngle(_x, 0.4) *
+          vm.Quaternion.axisAngle(_y, -math.pi / 2) *
+          vm.Quaternion.axisAngle(_x, math.pi),
+      _strike = vm.Quaternion.axisAngle(_x, -math.pi / 2),
+      // Antorcha: el palo arriba (la llama en +Y), un poco hacia afuera.
+      _torch = vm.Quaternion.axisAngle(_z, -0.2) *
+          vm.Quaternion.axisAngle(_x, math.pi + 0.25);
+  final vm.Matrix3 _m3 = vm.Matrix3.zero();
+  bool _hasPrev = false;
+
+  /// El punto de la llama de la antorcha de la izquierda (en el mundo),
+  /// para su luz. Vale lo de [leftItem] + [flameOffset].
+  final vm.Vector3 flameAt = vm.Vector3.zero();
+  static const flameOffset = 0.085 * TravelerBody.scale;
+
+  /// Avanza y ubica las manos. [cam]: transformación de la cámara;
+  /// [firstPerson] 0–1; [gait] fase del paso del cuerpo; [walk], [run]
+  /// 0–1; [swingT] tiempo del tajo (−1 sin tajo) y si pegó.
+  void update(
+    double dt,
+    vm.Matrix4 cam,
+    double firstPerson, {
+    double gait = 0,
+    double walk = 0,
+    double run = 0,
+    bool grounded = true,
+    double swingT = -1,
+    bool swingHit = false,
+  }) {
+    // Cámara: derecha, arriba, adelante (el motor mira por −Z de la
+    // matriz de vista; el nodo de la cámara apunta con +Z, como
+    // `CampController`).
+    _f.setValues(cam[8], cam[9], cam[10]);
+    _u.setValues(cam[4], cam[5], cam[6]);
+    if (_f.length2 < 1e-12 || _u.length2 < 1e-12) return;
+    _f.normalize();
+    _u.normalize();
+    _f.crossInto(_u, _r);
+    _r.normalize();
+
+    // Giro de la vista para la inercia.
+    var yawRate = 0.0, pitchRate = 0.0;
+    if (_hasPrev && dt > 0) {
+      yawRate = _prevF.dot(_r) / dt;
+      pitchRate = -_prevF.dot(_u) / dt;
+    }
+    _prevF.setFrom(_f);
+    _hasPrev = true;
+
+    // Cambio de lo que llevas: baja, cambia y sube.
+    if (!identical(rightItem, _shownRight) && !sway.swapping) {
+      sway.startSwap();
+    }
+    final swapNow = sway.step(dt,
+        gait: gait,
+        walk: walk,
+        run: run,
+        grounded: grounded,
+        yawRate: yawRate,
+        pitchRate: pitchRate);
+    if (swapNow || (_shown < 0.01 && !identical(rightItem, _shownRight))) {
+      _setItem(0, rightItem);
+      _shownRight = rightItem;
+    }
+    if (!identical(leftItem, _shownLeft)) {
+      _setItem(1, leftItem);
+      _shownLeft = leftItem;
+    }
+
+    _shown += ((firstPerson > 0.5 ? 1.0 : 0.0) - _shown) *
+        (1 - math.exp(-14 * dt));
+    if (_shown < 0.002) {
+      for (final a in _arms) {
+        if (a.visible) a.visible = false;
+      }
+      return;
+    }
+    // Rotación de la cámara (columnas: −derecha, arriba, adelante, como
+    // la vista de la antorcha de hoy).
+    _m3.setValues(-_r.x, -_r.y, -_r.z, _u.x, _u.y, _u.z, _f.x, _f.y, _f.z);
+    _camRot.setFromRotation(_m3);
+    final eye = _eye..setValues(cam[12], cam[13], cam[14]);
+    final hide = (1 - _shown) * 0.12;
+
+    // Derecha: con el tajo, gira alrededor del hombro.
+    final right = _arms[0];
+    right.visible = _shownRight != null || rightBare;
+    if (right.visible) {
+      ChopSwing.pose(swingT, swingHit, _chop);
+      final active = swingT >= 0;
+      final sweep = active ? _chop.sweep : ChopSwing.guard;
+      final raise = active ? _chop.raise : 0.0;
+      final yaw = sweep * 0.8 + sway.lagYaw;
+      // Hombro (en el espacio de la cámara: x derecha, y arriba, z
+      // adelante) y la mano a 0,14 u de él, girada por el barrido.
+      const reach = 0.14;
+      _pivot.setValues(0.05, -0.045 + 0.03 * raise, 0);
+      _local.setValues(
+          _pivot.x + math.sin(yaw) * reach + sway.x,
+          _pivot.y + sway.y - hide - 0.1 * sway.lower + sway.lagPitch * 0.1,
+          _pivot.z + math.cos(yaw) * reach);
+      _place(right, eye, _local);
+      // Objeto: de la guardia (mango arriba) al tajo (mango adelante,
+      // filo hacia la izquierda), girado con el barrido.
+      _q.setFrom(_guard);
+      _slerp(_q, _strike, raise);
+      _q2.setAxisAngle(_y, -yaw);
+      right.rotation = _camRot * _q2 * _q;
+    }
+
+    // Izquierda: la antorcha, quieta al frente a la izquierda.
+    final left = _arms[1];
+    left.visible = _shownLeft != null;
+    if (left.visible) {
+      _local.setValues(-0.06 - sway.x * 0.7 - sway.lagYaw * 0.1,
+          -0.05 + sway.y * 0.8 - hide, 0.13);
+      _place(left, eye, _local);
+      final rot = _camRot * _torch;
+      left.rotation = rot;
+      // La llama: el extremo del palo (−Y en la malla), que queda arriba.
+      flameAt
+        ..setValues(0, -flameOffset, 0)
+        ..applyQuaternion(rot)
+        ..add(left.position);
+    }
+  }
+
+  /// Pone [arm] en [eye] + el punto [local] del espacio de la cámara.
+  void _place(Node arm, vm.Vector3 eye, vm.Vector3 local) {
+    _p
+      ..setFrom(eye)
+      ..addScaled(_r, local.x)
+      ..addScaled(_u, local.y)
+      ..addScaled(_f, local.z);
+    arm.position = _p;
+  }
+
+  void _setItem(int hand, Node? item) {
+    final slot = _items[hand];
+    for (final c in slot.children.toList()) {
+      slot.remove(c);
+    }
+    if (item != null) slot.add(item);
+  }
+
+  /// [a] ← slerp(a, b, t), sin reservar.
+  static void _slerp(vm.Quaternion a, vm.Quaternion b, double t) {
+    if (t <= 0) return;
+    var bx = b.x, by = b.y, bz = b.z, bw = b.w;
+    var d = a.x * bx + a.y * by + a.z * bz + a.w * bw;
+    if (d < 0) {
+      d = -d;
+      bx = -bx;
+      by = -by;
+      bz = -bz;
+      bw = -bw;
+    }
+    double ka, kb;
+    if (d > 0.9995) {
+      ka = 1 - t;
+      kb = t;
+    } else {
+      final th = math.acos(d.clamp(-1.0, 1.0));
+      final sn = math.sin(th);
+      ka = math.sin((1 - t) * th) / sn;
+      kb = math.sin(t * th) / sn;
+    }
+    a.setValues(a.x * ka + bx * kb, a.y * ka + by * kb, a.z * ka + bz * kb,
+        a.w * ka + bw * kb);
+    a.normalize();
+  }
+}

@@ -86,6 +86,15 @@ abstract final class ResourceMeshes {
     return m;
   }
 
+  /// Cubito blanco de lado 1 centrado (los voxels del corte,
+  /// `primera_persona.md` §5.3): el color va por instancia.
+  static MeshArrays voxel() {
+    final m = MeshArrays();
+    _box(m, Vector3.all(-0.5), Vector3.all(0.5), Vector3.all(1),
+        dark: Vector3.all(0.78));
+    return m;
+  }
+
   /// Hacha de piedra (en la mano: el mango a lo largo de −Y).
   static MeshArrays axe() {
     final m = MeshArrays();

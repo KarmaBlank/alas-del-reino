@@ -253,6 +253,9 @@ sobre él). Reemplaza al rayo de 1ª persona y al cono de 70° de 3ª.
 
 ### 5.2 El golpe (animación procedural)
 
+> 2026-12-07: el tajo ahora es horizontal, con manos en 1.ª persona,
+> sacudida, hojas y franja de voxels: manda `primera_persona.md` §5.
+
 El viajero ya tiene hombro y codo (`traveler_model.dart`); el hacha se
 cuelga de la mano derecha. Todo es fórmula, sin animaciones grabadas:
 

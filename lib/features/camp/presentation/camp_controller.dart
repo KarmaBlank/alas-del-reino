@@ -13,8 +13,11 @@ import '../../inventory/domain/loot_feed.dart';
 import '../../inventory/domain/recipes.dart';
 import '../../inventory/presentation/icon_atlas.dart';
 import '../../inventory/presentation/inventory_ui.dart';
+import '../../player/domain/traveler_body.dart';
+import '../../player/presentation/hand_view.dart';
 import '../../resources/data/scenery_tree_source.dart';
 import '../../resources/data/small_node_field.dart';
+import '../../resources/domain/chop_swing.dart';
 import '../../resources/domain/chopping.dart';
 import '../../resources/domain/falling_log.dart';
 import '../../resources/domain/resource_nodes.dart';
@@ -245,9 +248,18 @@ class CampController implements InventoryUiModel {
   _Target? _target;
 
   // Golpe (§5.2): anticipación, golpe a 0,33 s, rebote.
-  static const _swingTime = 0.65, _impactAt = 0.33;
+  static const _swingTime = ChopSwing.duration, _impactAt = ChopSwing.impactAt;
   double _swingT = -1;
   bool _swingHit = false;
+
+  /// El tajo pegó en algo (rebota) o siguió de largo (§5.1 de
+  /// `primera_persona.md`).
+  bool _swingLanded = false;
+  final ChopPose _chop = ChopPose();
+
+  /// Las manos a la vista en 1.ª persona (`primera_persona.md` §4).
+  HandView? _hands;
+  double _handGait = 0;
   _Target? _swingTarget;
 
   // Agacharse a recoger.
@@ -365,9 +377,7 @@ class CampController implements InventoryUiModel {
     final t = game.traveler;
     t.elbows[0].add(v.axeInHand);
     t.elbows[1].add(v.torchInHand);
-    v.root
-      ..add(v.viewArm)
-      ..add(v.viewTorch);
+    _hands = HandView(v.root);
   }
 
   void _detachTools() {
@@ -588,7 +598,7 @@ class CampController implements InventoryUiModel {
       return;
     }
     f.normalize();
-    final me = _pos + _up * 0.1;
+    final me = _pos + _up * TravelerBody.chestAboveCenter;
     final range = InteractPicker.maxRange;
     final prevKey = _focus?.key;
 
@@ -645,7 +655,7 @@ class CampController implements InventoryUiModel {
       final fl = _world.felled[id];
       if (fl == null || fl.base.distanceTo(_pos) > range + 0.5) continue;
       if (_world.presenceOf(id, _age).show != NodeShow.stump) continue;
-      final at = fl.base + fl.up * 0.06;
+      final at = fl.base + fl.up * (ResourceNode.cutHeight(fl.height) / 2);
       consider(_TargetKind.stump, id, at, fl.radius,
           () => _Target.stump(id, fl, at, fl.radius));
     }
@@ -704,7 +714,7 @@ class CampController implements InventoryUiModel {
         key: (t.kind, t.id),
         point: t.point,
         radius: t.radius,
-        reach: 0.35,
+        reach: TravelerBody.reach,
         label: _promptFor(t),
         name: _nameFor(t),
         // Lo propio lo atiende interactDown con _target.
@@ -789,6 +799,7 @@ class CampController implements InventoryUiModel {
       if (_swingT >= 0) return;
       _swingT = 0;
       _swingHit = false;
+      _swingLanded = false;
       _swingTarget = _target;
       return;
     }
@@ -811,11 +822,18 @@ class CampController implements InventoryUiModel {
     if (!_swingHit && _swingT >= _impactAt) {
       _swingHit = true;
       final t = _swingTarget;
-      if (onSwingImpact?.call(_pos + _fwd * 0.12 + _up * 0.08) ?? false) {
+      if (onSwingImpact?.call(_pos +
+              _fwd * TravelerBody.strikeForward +
+              _up * TravelerBody.strikeUp) ??
+          false) {
         // Le pegó a un animal (fase 8).
+        _swingLanded = true;
       } else if (t != null && t.same(_target)) {
+        _swingLanded = true;
         _hit(t);
       }
+      // Sacudida de la cámara al pegar (`primera_persona.md` §3).
+      if (_swingLanded) game.cameraKick(-0.035, 0.02);
     }
     if (_swingT >= _swingTime) _swingT = -1;
   }
@@ -835,6 +853,15 @@ class CampController implements InventoryUiModel {
         }
         view.particles.chips(t.point, out, _up,
             color: n.kind == NodeKind.tree ? null : vm.Vector3(0.35, 0.5, 0.22));
+        if (n.kind == NodeKind.tree) {
+          // La copa acusa el golpe: caen 4–8 hojas, el doble en el último
+          // tercio de los golpes (`primera_persona.md` §5.2).
+          final depth = _world.hits[n.id]?.depth(hitsFor(n)) ?? 0;
+          final h = n.height;
+          view.particles.leaves(n.base + n.up * (h * 0.7), h * 0.25, n.up,
+              (4 + (n.id + (depth * 97).round()) % 5) * (depth > 0.66 ? 2 : 1),
+              color: n.isPine ? vm.Vector3(0.2, 0.38, 0.2) : null);
+        }
         _request({
           'k': 'golpe',
           'n': n.id,
@@ -1313,12 +1340,19 @@ class CampController implements InventoryUiModel {
     }
     if (_onFoot && !first) {
       if (_swingT >= 0) {
-        final a = _swingAngle(_swingT);
+        // Tajo horizontal (`primera_persona.md` §5.1): el brazo sube al
+        // frente y barre de derecha a izquierda (en el modelo, +X es la
+        // izquierda); el torso acompaña el giro.
+        ChopSwing.pose(_swingT, _swingLanded, _chop);
         t.shoulders[0].rotation =
-            vm.Quaternion.axisAngle(vm.Vector3(0, 0, 1), -0.25) *
-                vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0), a);
+            vm.Quaternion.axisAngle(vm.Vector3(0, 1, 0), -_chop.sweep) *
+                vm.Quaternion.axisAngle(
+                    vm.Vector3(1, 0, 0), -math.pi / 2 * _chop.raise - 0.2);
         t.elbows[0].rotation =
-            vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0), -0.4);
+            vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0), -0.25);
+        t.torso.rotation = vm.Quaternion.axisAngle(
+                vm.Vector3(0, 1, 0), -_chop.twist) *
+            t.torso.rotation;
       } else if (_crouchT >= 0) {
         final k = math.sin(_crouchT / 0.45 * math.pi);
         t.shoulders[0].rotation =
@@ -1344,33 +1378,30 @@ class CampController implements InventoryUiModel {
     // el mundo y se pasa al espacio del codo, sea cual sea la pose.
     if (view.torchInHand.visible) _uprightTorch(view, t);
 
-    // 1ª persona: el antebrazo con el hacha y la antorcha delante.
     final cam = game.cameraNode.globalTransform;
-    final f = vm.Vector3(cam[8], cam[9], cam[10])..normalize();
-    final u = vm.Vector3(cam[4], cam[5], cam[6])..normalize();
-    final r = f.cross(u)..normalize();
-    final camPos = game.cameraPosition;
-    final camRot = vm.Quaternion.fromRotation(vm.Matrix3.columns(-r, u, f));
-    view.viewArm.visible = first && axe;
-    if (view.viewArm.visible) {
-      final a = _swingT >= 0 ? _swingAngle(_swingT) + 0.3 : -0.3;
-      view.viewArm
-        ..position = camPos + r * 0.06 - u * 0.05 + f * 0.11
-        ..rotation = camRot * vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0), a);
-    }
-    view.viewTorch.visible = first && _torchOn;
-    if (view.viewTorch.visible) {
-      view.viewTorch
-        ..position = camPos - r * 0.06 - u * 0.05 + f * 0.12
-        ..rotation = camRot *
-            vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0), math.pi - 0.3);
+    // Las manos a la vista (`primera_persona.md` §4): el hacha en la
+    // derecha, la antorcha en la izquierda.
+    final hands = _hands;
+    if (hands != null) {
+      final speed = rider.speed.abs();
+      if (_onFoot) _handGait += dt * 2 * math.pi * (0.6 + 0.5 * speed);
+      hands
+        ..rightItem = axe ? view.handAxe : null
+        ..leftItem = _torchOn ? view.handTorch : null
+        ..update(dt, cam, game.firstPersonAmount,
+            gait: _handGait,
+            walk: _onFoot ? (speed / 2.2).clamp(0.0, 1.0) : 0,
+            run: _onFoot ? ((speed - 2.2) / 2).clamp(0.0, 1.0) : 0,
+            grounded: rider.isGrounded,
+            swingT: _swingT,
+            swingHit: _swingLanded);
     }
 
     // La antorcha alumbra con una luz de verdad (§9.2, `_updateLights`).
     _torchFlameAt = !_torchOn
         ? null
-        : first
-            ? camPos - r * 0.06 - u * 0.0 + f * 0.13
+        : first && hands != null
+            ? hands.flameAt
             : view.torchFlameAnchor.globalTransform.getTranslation();
     // Plato para ver de noche (fase 8): el charco pegado al suelo, sin
     // antorcha.
@@ -1435,16 +1466,6 @@ class CampController implements InventoryUiModel {
       ..rotation = local
       ..position = vm.Vector3(0, -0.044, 0) +
           local.rotated(vm.Vector3(0, 0.02, 0));
-  }
-
-  /// Ángulo del hombro durante el golpe: sube (anticipación), baja de
-  /// golpe en el impacto y rebota.
-  static double _swingAngle(double t) {
-    double ease(double x) => x * x * (3 - 2 * x);
-    if (t < 0.25) return -0.3 - 2.4 * ease(t / 0.25);
-    if (t < _impactAt) return -2.7 + 2.1 * ease((t - 0.25) / (_impactAt - 0.25));
-    final k = ((t - _impactAt) / (_swingTime - _impactAt)).clamp(0.0, 1.0);
-    return -0.6 + 0.3 * ease(k) - 0.12 * math.sin(k * math.pi);
   }
 
   /// Sentado o acostado: piernas y cuerpo (procedural, simple).

@@ -15,6 +15,9 @@ llamas y te atrapa en el aire. Todo se siente suave y nada castiga.
 
 ## 2. Cámara: primera y tercera persona
 
+> 2026-12-07: a pie se empieza en 1.ª persona y al montar se pasa a 3.ª;
+> escala del viajero y ojos en `primera_persona.md` §2–3.
+
 - **Rueda del mouse**: acerca la cámara como hoy. Si sigues girando la
   rueda pasado el mínimo (≈1,2 u), la cámara entra a **primera persona**
   (a la altura de los ojos del viajero). Girar hacia atrás la saca.

@@ -7,8 +7,10 @@ import 'package:vector_math/vector_math.dart' as vm;
 import '../../../app/render_layers.dart';
 import '../../inventory/domain/item_catalog.dart';
 import '../../mount/data/mesh_arrays.dart';
+import '../../player/domain/traveler_body.dart';
 import '../../resources/data/resource_meshes.dart';
 import '../../resources/domain/chopping.dart';
+import '../../resources/domain/notch_voxels.dart';
 import '../../resources/domain/resource_nodes.dart';
 import '../../resources/domain/world_authority.dart';
 import '../../resources/domain/world_changes.dart';
@@ -160,6 +162,7 @@ class CampView {
     };
     _logs = _Layer(_geo(ResourceMeshes.log()), _lit, shadow: true);
     _notches = _Layer(_geo(ResourceMeshes.notch()), _lit);
+    _voxels = _Layer(_geo(ResourceMeshes.voxel()), _lit);
     _fires = _Layer(_geo(ResourceMeshes.campfire()), _lit, shadow: true);
     _beds = _Layer(_geo(ResourceMeshes.bed()), _lit, shadow: true);
     _traps = _Layer(_geo(ResourceMeshes.trap()), _lit);
@@ -171,6 +174,7 @@ class CampView {
       ..._small.values,
       _logs,
       _notches,
+      _voxels,
       _fires,
       _beds,
       _traps,
@@ -193,7 +197,7 @@ class CampView {
   final ParticleSystem particles = ParticleSystem();
   late final PhysicallyBasedMaterial _lit;
   late final Map<NodeKind, _Layer> _small;
-  late final _Layer _logs, _notches, _fires, _beds, _traps, _pools;
+  late final _Layer _logs, _notches, _voxels, _fires, _beds, _traps, _pools;
   final Map<String, _Layer> _drops = {};
   final Map<int, String> _dropItem = {};
 
@@ -270,7 +274,7 @@ class CampView {
     for (final e in stumps.entries) {
       if (!_stumps.add(e.key)) continue;
       final f = e.value;
-      final h = math.min(0.12, f.height * 0.2);
+      final h = ResourceNode.cutHeight(f.height);
       _logs.add(
           _stumpKey(e.key),
           vm.Matrix4.compose(f.base + f.up * (h / 2 - 0.01), _orient(f.up),
@@ -299,6 +303,93 @@ class CampView {
       _notches.has(e.key)
           ? _notches.move(e.key, mat)
           : _notches.add(e.key, mat);
+    }
+    _syncBand(m);
+  }
+
+  // ── Franja de voxels del corte (`primera_persona.md` §5.3) ─────────
+
+  /// Hondura con la que se armó la franja de cada árbol (para no
+  /// rehacerla si no cambió) y estado de cada columna (capas que faltan).
+  final Map<int, double> _bandDepth = {};
+  final Map<int, int> _bandState = {};
+  static final vm.Vector4 _bark = vm.Vector4(0.36, 0.25, 0.16, 1),
+      _woodLight = vm.Vector4(0.86, 0.72, 0.5, 1),
+      _woodDark = vm.Vector4(0.55, 0.4, 0.25, 1);
+
+  /// 12 × 3 columnas alrededor del tronco a la altura del tajo. Cada una
+  /// muestra cuántas capas faltan: 0 corteza (apenas saliente), 1 madera
+  /// clara un poco hundida, 2 madera oscura al ras del corte. Al subir de
+  /// estado salta un cubito de astilla. Solo se rehace al cambiar la
+  /// hondura (en cada golpe), no por cuadro.
+  void _syncBand(Map<int, ({ResourceNode node, double depth, double side})> m) {
+    for (final id in _bandDepth.keys.toList()) {
+      if (m.containsKey(id)) continue;
+      _bandDepth.remove(id);
+      for (var c = 0; c < NotchVoxels.around * NotchVoxels.rows; c++) {
+        _voxels.remove((id << 6) | c);
+        _bandState.remove((id << 6) | c);
+      }
+    }
+    for (final e in m.entries) {
+      final depth = e.value.depth;
+      final first = !_bandDepth.containsKey(e.key);
+      if (!first && _bandDepth[e.key] == depth) continue;
+      _bandDepth[e.key] = depth;
+      final n = e.value.node;
+      final r = n.trunkRadius * n.scale;
+      final side = e.value.side;
+      for (var row = 0; row < NotchVoxels.rows; row++) {
+        for (var a = 0; a < NotchVoxels.around; a++) {
+          var state = 0;
+          for (var l = 0; l < NotchVoxels.layers; l++) {
+            if (NotchVoxels.missing(
+                NotchVoxels.index(a, row, l), depth, side, e.key)) {
+              state++;
+            }
+          }
+          final col = row * NotchVoxels.around + a;
+          final id = (e.key << 6) | col;
+          final before = _bandState[id] ?? 0;
+          _bandState[id] = state;
+          if (!first && state == before && _voxels.has(id)) continue;
+          // Radio de adentro y de afuera según lo que falta.
+          final (lo, hi) = switch (state) {
+            0 => (0.9, 1.08),
+            1 => (0.86, 1.02),
+            _ => (0.8, 1.0),
+          };
+          final dir = dirAt(n.up, NotchVoxels.angleOf(
+              NotchVoxels.index(a, row, 0)));
+          final at = n.base +
+              n.up * (n.hitHeight + (row - 1) * 0.45 * r) +
+              dir * ((lo + hi) / 2 * r);
+          final frame =
+              vm.Matrix3.columns(n.up.cross(dir)..normalize(), n.up, dir);
+          final mat = vm.Matrix4.compose(at, vm.Quaternion.fromRotation(frame),
+              vm.Vector3(0.52 * r, 0.45 * r, (hi - lo) * r));
+          final color = switch (state) {
+            0 => _bark,
+            1 => _woodLight,
+            _ => _woodDark,
+          };
+          if (_voxels.has(id)) {
+            _voxels
+              ..move(id, mat)
+              ..color(id, color);
+          } else {
+            _voxels.add(id, mat, fadeFrom: _now, color: color);
+          }
+          if (!first && state > before) {
+            // El cubito que se va salta como astilla grande.
+            particles.chips(at + dir * (0.1 * r), dir, n.up,
+                color: (state == 1 ? _bark : _woodLight).rgb,
+                count: 1,
+                speed: 0.5,
+                size: (0.3 * r / 0.009).clamp(1.0, 4.0));
+          }
+        }
+      }
     }
   }
 
@@ -395,7 +486,11 @@ class CampView {
 
   // ── Herramientas en la mano y vista de 1ª persona ──────────────────
 
-  late final Node axeInHand, torchInHand, viewArm, viewAxe, viewTorch;
+  late final Node axeInHand, torchInHand;
+
+  /// El hacha y la antorcha de las manos de la vista (1.ª persona,
+  /// `primera_persona.md` §4), a la escala del viajero.
+  late final Node handAxe, handTorch;
   late final Node torchFlameAnchor;
 
   void _buildTools() {
@@ -414,20 +509,10 @@ class CampView {
       ..visible = false;
     torchFlameAnchor = Node(name: 'llama')..position = vm.Vector3(0, -0.09, 0);
     torchInHand.add(torchFlameAnchor);
-    // 1ª persona: antebrazo y herramienta delante de la cámara.
-    final skin = PhysicallyBasedMaterial()
-      ..baseColorFactor = vm.Vector4(0.96, 0.78, 0.62, 1)
-      ..roughnessFactor = 0.85;
-    viewArm = Node(name: 'brazo-vista')..visible = false;
-    viewArm.add(tool(
-        'antebrazo',
-        CapsuleGeometry(
-            radius: 0.0095, height: 0.05, radialSegments: 8, capRings: 2),
-        skin));
-    viewAxe = tool('hacha-vista', axe, _lit)
-      ..position = vm.Vector3(0, -0.03, 0);
-    viewArm.add(viewAxe);
-    viewTorch = tool('antorcha-vista', torch, _lit)..visible = false;
+    handAxe = tool('hacha-vista', axe, _lit)
+      ..scale = vm.Vector3.all(TravelerBody.scale);
+    handTorch = tool('antorcha-vista', torch, _lit)
+      ..scale = vm.Vector3.all(TravelerBody.scale);
   }
 
   // ── Fantasma al colocar (§7.4) ─────────────────────────────────────
@@ -479,6 +564,7 @@ class CampView {
       l.fade(_now);
     }
     _fires.fade(_now);
+    _voxels.fade(_now);
     _beds.fade(_now);
     // Fuego de las fogatas cercanas (lejos no se emite nada).
     for (final f in _fireAt.values) {

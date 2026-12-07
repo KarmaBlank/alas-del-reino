@@ -112,14 +112,14 @@ class ParticleSystem {
 
   /// Astillas de un golpe (6–10), saliendo hacia [out].
   void chips(vm.Vector3 at, vm.Vector3 out, vm.Vector3 up,
-      {vm.Vector3? color, int count = 8, double speed = 0.6}) {
+      {vm.Vector3? color, int count = 8, double speed = 0.6, double size = 1}) {
     final c = color ?? vm.Vector3(0.78, 0.6, 0.38);
     for (var k = 0; k < count; k++) {
       final p = _take(false)
         ..alive = true
         ..age = 0
         ..life = 0.6 + _rng.nextDouble() * 0.5
-        ..size = 0.006 + _rng.nextDouble() * 0.006
+        ..size = (0.006 + _rng.nextDouble() * 0.006) * size
         ..gravity = 7
         ..drag = 0.5
         ..grow = 0

@@ -113,9 +113,20 @@ class FollowCamera {
 
   static const _minZoom = 0.85;
 
-  /// Si se pidió primera persona (la transición dura [_fpTime]).
-  bool firstPerson = false;
-  double _fp = 0;
+  /// Si se pidió primera persona (la transición dura [_fpTime]). El juego
+  /// empieza en 1.ª persona (`primera_persona.md` §3).
+  bool firstPerson = true;
+  double _fp = 1;
+
+  /// Sacudida al golpear (rad): giro y cabeceo que se apagan en ~0,15 s.
+  double _kickYaw = 0, _kickPitch = 0;
+
+  /// Suma una sacudida (`primera_persona.md` §3): en 3.ª persona, la mitad.
+  void kick(double yaw, double pitch) {
+    final k = firstPerson ? 1.0 : 0.5;
+    _kickYaw += yaw * k;
+    _kickPitch += pitch * k;
+  }
   static const _fpTime = 0.25;
 
   /// 0 en tercera persona, 1 en primera (con la transición).
@@ -268,6 +279,20 @@ class FollowCamera {
       shown = eye + (oEye - eye) * k;
       final mixed = view * (1 - k) + oView * k;
       if (mixed.length2 > 1e-8) view = mixed.normalized();
+    }
+    // Sacudida del golpe: gira la vista un poco y se apaga sola.
+    if (_kickYaw != 0 || _kickPitch != 0) {
+      final side = view.cross(up);
+      if (side.length2 > 1e-8) {
+        side.normalize();
+        view = _rotate(_rotate(view, up, _kickYaw), side, _kickPitch)
+            .normalized();
+      }
+      final decay = math.exp(-20 * dt);
+      _kickYaw *= decay;
+      _kickPitch *= decay;
+      if (_kickYaw.abs() < 1e-5) _kickYaw = 0;
+      if (_kickPitch.abs() < 1e-5) _kickPitch = 0;
     }
     _shownEye = shown;
     _view.setFrom(view);

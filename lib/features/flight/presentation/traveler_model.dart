@@ -4,6 +4,7 @@ import 'package:flutter_scene/scene.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
 import '../../mount/presentation/wing_spring.dart';
+import '../../player/domain/traveler_body.dart';
 import '../domain/fall_pose.dart';
 import '../domain/flight_physics.dart';
 import '../domain/flight_state.dart';
@@ -398,12 +399,17 @@ class TravelerModel {
     final bob = s.isGrounded && !riding
         ? _walkAmt * (0.003 * (1 - _runAmt) * c2 - 0.006 * _runAmt * c2)
         : 0.0;
-    // Al aterrizar baja un poco (las rodillas se doblan).
-    final p = s.position + up * (bob - 0.035 * _ride - 0.025 * _land);
+    // Al aterrizar baja un poco (las rodillas se doblan). Se dibuja × 1,8
+    // desde los pies (`primera_persona.md` §2): la raíz sube para que no
+    // se hundan; montado no sube (la pelvis queda en la montura).
+    const k = TravelerBody.scale;
+    final p = s.position +
+        up * (bob - 0.035 * _ride - 0.025 * _land) +
+        u * TravelerBody.rootLift(_ride);
     root.localTransform = vm.Matrix4(
-      r.x, r.y, r.z, 0, //
-      u.x, u.y, u.z, 0,
-      fwd.x, fwd.y, fwd.z, 0,
+      r.x * k, r.y * k, r.z * k, 0, //
+      u.x * k, u.y * k, u.z * k, 0,
+      fwd.x * k, fwd.y * k, fwd.z * k, 0,
       p.x, p.y, p.z, 1,
     );
   }

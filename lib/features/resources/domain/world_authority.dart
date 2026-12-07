@@ -180,7 +180,7 @@ class WorldAuthority {
     // ¡Cae! Del lado opuesto a la muesca.
     final side = HitState(sides: sides).side;
     final fall = dirAt(up, fallAngle(side, id));
-    final cut = math.min(0.12, height * 0.2);
+    final cut = ResourceNode.cutHeight(height);
     final length = math.max(0.3, height - cut);
     final center = base + up * (cut + length / 2);
     final crown = base + fall * (height * 0.7) + up * 0.1;

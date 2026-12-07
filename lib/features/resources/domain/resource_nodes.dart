@@ -1,4 +1,8 @@
+import 'dart:math' as math;
+
 import 'package:vector_math/vector_math.dart';
+
+import '../../player/domain/traveler_body.dart';
 
 /// Qué es un nodo de recurso (`recursos.md` §2–3).
 enum NodeKind { tree, bush, branch, pebble, flint, tallGrass }
@@ -32,9 +36,14 @@ class ResourceNode {
 
   bool get isPine => kind == NodeKind.tree && species == 0;
 
-  /// Altura del golpe sobre el suelo (§5.3): a la altura del pecho del
-  /// viajero (0,2) pero nunca más de un quinto del árbol.
-  double get hitHeight => (0.12).clamp(0.0, height * 0.2);
+  /// Altura del golpe sobre el suelo (§5.3): a la cintura del viajero
+  /// (`primera_persona.md` §2, 0,2 u) pero nunca más de un quinto del
+  /// árbol.
+  double get hitHeight => cutHeight(height);
+
+  /// Altura del corte (y del tocón) de un árbol de [height] u.
+  static double cutHeight(double height) =>
+      math.min(TravelerBody.chopHeight, height * 0.2);
 
   /// Radio para apuntar (§5.1).
   double get pickRadius => switch (kind) {
