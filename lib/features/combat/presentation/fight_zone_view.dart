@@ -293,8 +293,12 @@ class FightZoneView {
       );
     for (var i = 0; i < walls.length; i++) {
       final w = walls[i];
-      final f = w.zone.fade;
-      final show = i < maxWalls && f > 0;
+      // Sin sala (§18.1): la pared solo asoma a < 3 u del borde.
+      final edge = (1 -
+              (w.zone.radius - w.zone.flatDistance(camera)).abs() / 3)
+          .clamp(0.0, 1.0);
+      final f = w.zone.fade * edge * 0.7;
+      final show = i < maxWalls && f > 0.01;
       w.node.visible = show;
       if (show) {
         final pulse = 0.85 + 0.15 * math.sin(_time * 1.3 + w.zone.id);

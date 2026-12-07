@@ -10,6 +10,7 @@ import 'mount_moves.dart';
 import 'posture.dart';
 import 'spells.dart';
 import 'techniques.dart';
+import 'wild_moves.dart';
 
 /// En qué anda el cerebro de una criatura en la pelea (`combate.md` §8.2,
 /// §7.2).
@@ -140,9 +141,36 @@ class Fighter {
   /// Punto del golpe (zarpazo) o la marca (técnica).
   final Vector3 aim = Vector3.zero();
 
-  /// Este ataque es una técnica de su elemento (cada 3.º, §8.2).
+  /// Este ataque es una técnica de su elemento (cierra cada vuelta del
+  /// patrón, §18.2).
   bool technique = false;
   int attacks = 0;
+
+  /// Sus ataques propios, en orden (§18.2).
+  late final List<WildMove> pattern = WildMoves.patternOf(c.species, size);
+
+  /// El ataque que viene (o el que prepara).
+  WildMove get move => pattern[attacks % (pattern.length + 1) % pattern.length];
+
+  /// Le toca la técnica de su elemento: después de cada vuelta.
+  bool get techniqueNext =>
+      c.elements.isNotEmpty && attacks % (pattern.length + 1) == pattern.length;
+
+  /// El último ataque que soltó (para resolverlo contra el jugador). Sale
+  /// de [attacks]: igual en todas las PCs.
+  WildMove get lastMove {
+    final i = (attacks - 1) % (pattern.length + 1);
+    return pattern[i < pattern.length ? i : 0];
+  }
+
+  /// Va en plena embestida o salto: el golpe se resuelve al llegar.
+  bool lunging = false;
+
+  /// Hasta dónde llega el ataque que viene.
+  double get moveRange => move.rangeFor(reach);
+
+  /// Lo más cerca que se pone de su blanco (§18.2: no se pega).
+  double get minGap => radius + 0.6;
 
   /// Atención por blanco (§8.1): `j:id` del jugador o el id de una
   /// compañera.
@@ -212,6 +240,7 @@ class Fighter {
     'cu': crouch,
     'te': technique,
     'at': attacks,
+    if (lunging) 'lg': 1,
     'sg': stagger,
     'br': broken,
     'ex': exposed,
@@ -239,6 +268,7 @@ class Fighter {
       ..target = j['tg'] as String?
       ..technique = j['te'] == true
       ..attacks = (j['at'] as num?)?.toInt() ?? 0
+      ..lunging = j['lg'] != null
       ..stagger = (j['sg'] as num?)?.toDouble() ?? 0
       ..broken = (j['br'] as num?)?.toDouble() ?? 0
       ..exposed = (j['ex'] as num?)?.toDouble() ?? 0
@@ -424,6 +454,9 @@ class ActionFight {
   static const techniqueRange = 10.0, markRadius = 2.0;
   static const swapLockTime = 8.0;
   static const strikeTime = 0.2;
+
+  /// Lo que dura el lanzarse de la embestida o el salto (§18.2).
+  static const dashTime = 0.35;
 
   Iterable<Fighter> get wild => fighters.values.where((f) => f.wild);
   Iterable<Fighter> get party => fighters.values.where((f) => !f.wild);
@@ -984,9 +1017,13 @@ class ActionFight {
 
   double _windupTime(Fighter w) {
     final k = ((w.rel - 0.75) / 0.55).clamp(0.0, 1.0);
-    final base = 1.0 - 0.3 * k;
-    return w.technique ? math.max(base, 1.0) : base;
+    if (w.technique) return 1.0;
+    // La preparación de su ataque (§18.2), más corta si es rápida.
+    return w.move.windup * (1.1 - 0.25 * k);
   }
+
+  /// Lo que dura la preparación de [w] (para la pose, §18.2).
+  double windupOf(Fighter w) => _windupTime(w);
 
   void _wildBrain(Fighter w, double dt) {
     w.timer += dt;
@@ -1016,9 +1053,8 @@ class ActionFight {
     final dist = tp.distanceTo(w.pos);
     switch (w.state) {
       case BrainState.approach:
-        w.technique =
-            w.attacks % 3 == 2 && w.c.elements.isNotEmpty;
-        final range = w.technique ? techniqueRange : w.reach;
+        w.technique = w.techniqueNext;
+        final range = w.technique ? techniqueRange : w.moveRange;
         if (dist <= range * 0.95) {
           if (_windingOn(key!) >= maxWindingOnTarget) {
             w
@@ -1028,52 +1064,80 @@ class ActionFight {
             _beginWindup(w, key, tp);
           }
         } else {
+          // Hasta su alcance, de frente; nunca más cerca que [minGap].
           final dir = (w.pos - tp);
           final len = dir.length;
-          w.goal.setFrom(len > 1e-6 ? tp + dir / len * (range * 0.8) : tp);
+          final keep = math.max(range * 0.8, w.minGap);
+          w.goal.setFrom(len > 1e-6 ? tp + dir / len * keep : tp);
           w
             ..speed = w.runSpeed
             ..crouch = false;
         }
       case BrainState.windup:
         final dur = _windupTime(w);
-        // El zarpazo sigue al blanco el 60 % de la preparación; la
-        // técnica marca donde estaba al empezar.
-        if (!w.technique && w.timer < dur * 0.6) w.aim.setFrom(tp);
-        w.goal.setFrom(w.pos);
+        // Sigue al blanco parte de la preparación (60 %; la embestida y
+        // el salto, 70 %); la técnica marca donde estaba al empezar.
+        final follow = w.move.dash > 0 ? 0.7 : 0.6;
+        if (!w.technique && w.timer < dur * follow) w.aim.setFrom(tp);
+        // Quieta y de cara (§18.2); si el blanco se le metió encima, se
+        // aparta.
+        _holdGap(w, tp);
         w
           ..speed = 0.5
           ..crouch = true;
-        if (w.timer >= dur) _impact(w, key!);
+        if (w.timer >= dur) {
+          if (!w.technique && w.move.dash > 0) {
+            // Embestida o salto: el golpe se resuelve al llegar.
+            w
+              ..state = BrainState.strike
+              ..timer = 0
+              ..lunging = true;
+          } else {
+            _impact(w, key!);
+          }
+        }
       case BrainState.strike:
         if (!w.technique) {
+          // Va hacia la marca y frena antes de pegarse (§18.2).
           final dir = w.aim - w.pos;
           final len = dir.length;
-          w.goal.setFrom(len > 1e-6 ? w.aim - dir / len * 0.5 : w.aim);
-          w.speed = 8;
+          final gap = w.minGap;
+          w.goal.setFrom(len > gap ? w.aim - dir / len * gap : w.pos);
+          w.speed = w.lunging ? math.max(8, w.move.dash / dashTime) : 8;
         }
         w.crouch = false;
-        if (w.timer >= strikeTime) {
+        if (w.lunging) {
+          if (w.timer >= dashTime) {
+            w.lunging = false;
+            _impact(w, key!);
+          }
+        } else if (w.timer >= strikeTime) {
           w
             ..state = BrainState.recover
             ..timer = 0;
         }
       case BrainState.recover:
+        // La ventana para castigar (§18.2).
         _restGoal(w);
-        if (w.timer >= 0.8 / w.rel) {
+        if (w.timer >= w.lastMove.recover / w.rel) {
           w
             ..state = BrainState.circle
             ..timer = 0;
         }
       case BrainState.circle:
-        // Ronda: se aparta un poco de costado mirando a su blanco.
+        // Paso lateral lento, de cara y a la distancia de su próximo
+        // ataque (§18.2).
         final away = w.pos - tp;
         final up = w.pos.normalized();
         final side = up.cross(away)..normalize();
         final want = 0.6 + 1.0 * ((w.attacks * 7 + w.c.seed) % 10) / 10;
-        w.goal.setFrom(w.pos + side * 1.2 + away.normalized() * 0.4);
+        final sign = (w.attacks + w.c.seed).isEven ? 1.0 : -1.0;
+        final keep = math.max(w.moveRange * 0.85, w.minGap);
+        final flat = away - up * away.dot(up);
+        final out = flat.length2 > 1e-9 ? flat.normalized() : side;
+        w.goal.setFrom(tp + out * keep + side * (0.8 * sign));
         w
-          ..speed = w.runSpeed * 0.4
+          ..speed = w.runSpeed * 0.25
           ..crouch = false;
         if (w.timer >= want) {
           w
@@ -1121,12 +1185,23 @@ class ActionFight {
     }
   }
 
+  /// Si el blanco quedó más cerca que [Fighter.minGap], retrocede.
+  void _holdGap(Fighter w, Vector3 tp) {
+    final away = w.pos - tp;
+    final d = away.length;
+    if (d < w.minGap && d > 1e-6) {
+      w.goal.setFrom(tp + away / d * w.minGap);
+    } else {
+      w.goal.setFrom(w.pos);
+    }
+  }
+
   void _impact(Fighter w, String key) {
     w
       ..state = BrainState.strike
       ..timer = 0
       ..attacks = w.attacks + 1;
-    final weight = w.technique ? 1.5 : 1.0;
+    final weight = w.technique ? 1.5 : w.lastMove.weight;
     events.add(
       FightEvent(
         FightEventKind.impact,
@@ -1142,7 +1217,7 @@ class ActionFight {
     if (t == null || t.wild || t.tired) return;
     final hit = w.technique
         ? t.pos.distanceTo(w.aim) <= markRadius + t.radius * 0.5
-        : t.pos.distanceTo(w.pos) <= w.reach + t.radius;
+        : t.pos.distanceTo(w.pos) <= w.reach * w.lastMove.reach + t.radius;
     if (hit) {
       _creatureStrike(
         w,

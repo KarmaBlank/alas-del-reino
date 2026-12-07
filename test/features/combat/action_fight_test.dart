@@ -107,7 +107,7 @@ void main() {
       );
     });
 
-    test('la preparación dura 0,7–1,0 s', () {
+    test('la preparación es la de su primer ataque (mordida, §18.2)', () {
       final g = fight();
       double? windAt, hitAt;
       var t = 0.0;
@@ -119,7 +119,8 @@ void main() {
         });
         t += dt;
       }
-      expect(hitAt! - windAt!, inInclusiveRange(0.69, 1.01));
+      // Mordida: 0,45 s × (0,85–1,1) según la rapidez.
+      expect(hitAt! - windAt!, inInclusiveRange(0.38, 0.5));
     });
 
     test('tambaleada corta la preparación', () {

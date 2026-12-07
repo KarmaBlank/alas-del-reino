@@ -202,6 +202,8 @@ class SpawnTable {
     if (habitat != null) {
       for (final (sp, w) in candidates(habitat, DayPhase.day, culture)) {
         if (sp.aquatic || sp.plan == BodyPlan.fish) continue;
+        // Mediana (`combate.md` §18.2): ni chica ni gigante.
+        if (sp.maxSize < 0.8 || sp.minSize > 1.3) continue;
         if (w > bestW) {
           best = sp;
           bestW = w;

@@ -1157,6 +1157,8 @@ class _WorldPageState extends State<WorldPage> {
                   aim: _combat.aim,
                   hitMark: _combat.hitMark,
                   hitMarkFull: () => _combat.hitMarkFull,
+                  hurt: _combat.hurt,
+                  hurtAngle: () => _combat.hurtAngle,
                 ),
               ),
             // barra (la barra mide ~70 px × escala): panel del aldeano,

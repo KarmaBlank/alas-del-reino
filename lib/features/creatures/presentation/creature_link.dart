@@ -60,9 +60,12 @@ extension CreatureLink on CreatureController {
     if (species == null) return null;
     _live.remove(practiceKey)?.model?.dispose();
     final seed = DateTime.now().microsecondsSinceEpoch & 0x7fffffff;
+    // Tamaño mediano (`combate.md` §18.2): si sale grande, más joven.
+    final natural = CreatureGenome(species, seed).size;
+    final growth = natural > 1.3 ? 1.1 / natural : 1.0;
     _live[practiceKey] = _makeLive(
       practiceKey,
-      CreatureGenome(species, seed),
+      CreatureGenome(species, seed, growth: growth),
       ground,
       reduced: false,
     );

@@ -80,8 +80,12 @@ class CombatView {
     this.mana = -1,
     this.spell = '',
     this.spellReady = true,
+    this.hp = 1,
   });
   final bool inFight;
+
+  /// Tu vida (0–1, §18.1).
+  final double hp;
   final List<CombatUnit> wild;
   final CombatUnit? mine;
 
@@ -120,6 +124,7 @@ class CombatView {
       other.heavy == heavy &&
       other.hint == hint &&
       other.mana == mana &&
+      other.hp == hp &&
       other.spell == spell &&
       other.spellReady == spellReady &&
       _same(other.wild, wild) &&
@@ -136,7 +141,7 @@ class CombatView {
   @override
   int get hashCode =>
       Object.hash(inFight, charge, stamina, exhausted, arrows, draw, heavy, hint,
-          mana, spell, spellReady);
+          mana, spell, spellReady, hp);
 }
 
 /// Las 3 casillas (§6): armadura, mano y complemento.
@@ -161,24 +166,35 @@ class CombatTimelineView extends StatelessWidget {
   final ValueNotifier<CombatView?> view;
 
   @override
-  Widget build(BuildContext context) => _Switch(
-    view,
-    (v, k) => !v.inFight || v.wild.isEmpty
-        ? const SizedBox.shrink()
-        : UiCard(
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                for (final w in v.wild)
-                  Padding(
-                    padding: EdgeInsets.symmetric(horizontal: UiSpace.sm * k),
-                    child: _unit(w, k),
-                  ),
-              ],
+  Widget build(BuildContext context) => _Switch(view, (v, k) {
+    // Una barra discreta, sin tarjeta (§18.1): la que te ataca o a la que
+    // le pegaste; si no, la primera en pie.
+    if (!v.inFight || v.wild.isEmpty) return const SizedBox.shrink();
+    final up = v.wild.where((w) => !w.tired).toList();
+    if (up.isEmpty) return const SizedBox.shrink();
+    final u = up.firstWhere(
+      (w) => w.onMe || w.hit > 0,
+      orElse: () => up.first,
+    );
+    return SizedBox(
+      width: 220 * k,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            u.broken ? '${u.name} · Quebrada' : u.name,
+            style: UiText.detail(k, color: Colors.white70).copyWith(
+              shadows: const [Shadow(blurRadius: 3, color: Colors.black54)],
             ),
           ),
-  );
+          SizedBox(height: 2 * k),
+          _bar(u.hp, const Color(0xFFD9534F), k, height: 4),
+          SizedBox(height: 2 * k),
+          _bar(u.posture, u.broken ? UiColors.ember : Colors.white70, k, height: 2),
+        ],
+      ),
+    );
+  });
 }
 
 /// Abajo al centro: tu criatura y su carga (Q), el arco y el fuerte. Cambia como mucho 10 veces por segundo.
@@ -264,9 +280,15 @@ class CombatCrossView extends StatefulWidget {
     this.aim,
     this.hitMark,
     this.hitMarkFull,
+    this.hurt,
+    this.hurtAngle,
   });
   final ValueNotifier<CombatView?> view;
   final ValueNotifier<int> flash;
+
+  /// Cada golpe recibido (§18.4) y de dónde vino (radianes, NaN sin dato).
+  final ValueNotifier<int>? hurt;
+  final double Function()? hurtAngle;
 
   /// La tensión del arco (−1 sin arco): la mira que se cierra (§17.3).
   final ValueNotifier<double>? aim;
@@ -292,18 +314,32 @@ class _CombatCrossViewState extends State<CombatCrossView>
     duration: const Duration(milliseconds: 250),
     value: 1,
   );
+  late final AnimationController _hurt = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 350),
+    value: 1,
+  );
+  double _hurtAngle = double.nan;
 
   @override
   void initState() {
     super.initState();
     widget.flash.addListener(_onFlash);
     widget.hitMark?.addListener(_onMark);
+    widget.hurt?.addListener(_onHurt);
+  }
+
+  void _onHurt() {
+    _hurtAngle = widget.hurtAngle?.call() ?? double.nan;
+    _hurt.forward(from: 0);
   }
 
   @override
   void dispose() {
     widget.flash.removeListener(_onFlash);
     widget.hitMark?.removeListener(_onMark);
+    widget.hurt?.removeListener(_onHurt);
+    _hurt.dispose();
     _flash.dispose();
     _mark.dispose();
     super.dispose();
@@ -324,16 +360,34 @@ class _CombatCrossViewState extends State<CombatCrossView>
               child: ValueListenableBuilder<CombatView?>(
                 valueListenable: widget.view,
                 builder: (context, v, _) {
-                  final show = v != null && (v.inFight || v.stamina < 1);
+                  final show = v != null &&
+                      (v.inFight || v.stamina < 1 || v.hp < 1);
+                  final hp = v?.hp ?? 1;
                   return AnimatedOpacity(
                     opacity: show ? 1 : 0,
                     duration: UiMotion.change,
-                    child: _bar(
-                      v?.stamina ?? 1,
-                      (v?.exhausted ?? false) ? UiColors.ember : UiColors.moss,
-                      k,
-                      height: 4,
-                      width: 90,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        // Tu vida (§18.1), sobre la estamina.
+                        _bar(
+                          hp,
+                          hp < 0.3
+                              ? const Color(0xFFE8705A)
+                              : const Color(0xFFF4E6C8),
+                          k,
+                          height: 6,
+                          width: 110,
+                        ),
+                        SizedBox(height: 3 * k),
+                        _bar(
+                          v?.stamina ?? 1,
+                          (v?.exhausted ?? false) ? UiColors.ember : UiColors.moss,
+                          k,
+                          height: 4,
+                          width: 90,
+                        ),
+                      ],
                     ),
                   );
                 },
@@ -343,7 +397,7 @@ class _CombatCrossViewState extends State<CombatCrossView>
           // El maná, azul, bajo la estamina (§17.5).
           Center(
             child: Padding(
-              padding: EdgeInsets.only(top: 56 * k),
+              padding: EdgeInsets.only(top: 76 * k),
               child: ValueListenableBuilder<CombatView?>(
                 valueListenable: widget.view,
                 builder: (context, v, _) => AnimatedOpacity(
@@ -430,10 +484,22 @@ class _CombatCrossViewState extends State<CombatCrossView>
               ),
             ),
           ),
+          // Golpe recibido (§18.4): viñeta roja en el borde y la marca de
+          // dónde vino; nunca un velo en toda la pantalla.
+          AnimatedBuilder(
+            animation: _hurt,
+            builder: (context, _) => _hurt.value >= 1
+                ? const SizedBox.shrink()
+                : Positioned.fill(
+                    child: CustomPaint(
+                      painter: _HurtPainter(1 - _hurt.value, _hurtAngle),
+                    ),
+                  ),
+          ),
           AnimatedBuilder(
             animation: _flash,
             builder: (context, _) {
-              final a = (1 - _flash.value) * 0.45;
+              final a = (1 - _flash.value) * 0.25;
               return a <= 0.001
                   ? const SizedBox.shrink()
                   : Positioned.fill(
@@ -451,6 +517,49 @@ class _CombatCrossViewState extends State<CombatCrossView>
 
 /// Las 4 marcas de la mira del arco: de 26 px a 4 px con la tensión
 /// [d] (doradas a tope).
+/// La viñeta roja del borde y la cuña de dirección (§18.4).
+class _HurtPainter extends CustomPainter {
+  _HurtPainter(this.a, this.angle);
+  final double a, angle;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    final c = rect.center;
+    final r = size.longestSide * 0.62;
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = RadialGradient(
+          colors: [
+            const Color(0x00C0281E),
+            const Color(0x00C0281E),
+            Color.fromRGBO(190, 30, 20, 0.45 * a),
+          ],
+          stops: const [0, 0.72, 1],
+        ).createShader(Rect.fromCircle(center: c, radius: r)),
+    );
+    if (angle.isNaN) return;
+    // La cuña: en el borde de un óvalo, hacia donde vino (0 = arriba).
+    final rx = size.width * 0.36, ry = size.height * 0.36;
+    final dir = Offset(math.sin(angle), -math.cos(angle));
+    final at = c + Offset(dir.dx * rx, dir.dy * ry);
+    final side = Offset(-dir.dy, dir.dx);
+    final path = Path()
+      ..moveTo(at.dx + dir.dx * 22, at.dy + dir.dy * 22)
+      ..lineTo(at.dx + side.dx * 26, at.dy + side.dy * 26)
+      ..lineTo(at.dx - side.dx * 26, at.dy - side.dy * 26)
+      ..close();
+    canvas.drawPath(
+      path,
+      Paint()..color = Color.fromRGBO(230, 60, 40, 0.85 * a),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_HurtPainter old) => old.a != a || old.angle != angle;
+}
+
 class _AimPainter extends CustomPainter {
   _AimPainter(this.d, this.k);
   final double d, k;

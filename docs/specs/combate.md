@@ -953,7 +953,7 @@ modestos (Curar +20, Aura 15 de escudo).
 
 **Fácil de entrar: los mismos controles para todos los estilos.**
 Clic ataca o lanza · mantener carga (el fuerte, el arco, el hechizo) ·
-clic derecho bloquea, cancela el tiro o levanta la Barrera · Ctrl
+clic derecho bloquea, apunta (arco) o levanta la Barrera · Ctrl
 esquiva · R cambia de hechizo (solo con bastón o varita). Nada más:
 un novato pelea bien al minuto.
 
@@ -968,7 +968,7 @@ un novato pelea bien al minuto.
   (Cortocircuito), y las técnicas de tu criatura sobre lo que dejan.
 - **Mezclar**: el bastón pincha entre hechizos para recuperar maná.
 
-### 17.9 Tercera persona (pedido del dueño, 2026-12-07) — **Borrador**
+### 17.9 Tercera persona (pedido del dueño, 2026-12-07) — **Aprobado**
 
 El juego es en 1.ª persona, pero al **montar** pasa a 3.ª y todo el
 combate tiene que verse y sentirse igual de bien ahí.
@@ -990,7 +990,7 @@ combate tiene que verse y sentirse igual de bien ahí.
   lanzar sobre la montura.
 - `--prueba`: la tecla de cámara (la de siempre) deja probarlo a pie.
 
-### 17.10 Combos con tu criatura en el aire, en tierra y en el agua (pedido del dueño, 2026-12-07) — **Borrador**
+### 17.10 Combos con tu criatura en el aire, en tierra y en el agua (pedido del dueño, 2026-12-07) — **Aprobado**
 
 El ejemplo del dueño: vuelas en el ave, ves un volador debajo, **te
 sueltas en pleno vuelo**, caes en picada **disparando hacia abajo**, el
@@ -1037,3 +1037,74 @@ coop. `--prueba` trae el ave domada y un **volador de práctica**.
    la mochila (39 de 40 casillas ya iban ocupadas), así que en
    `--prueba` los hechizos se conocen sin pergamino, y la mochila tiene
    48 casillas (una fila más) para que entren las armas y quede lugar.
+
+## 18. Encuentro continuo y ataques que se ven venir (pedido del dueño, 2026-12-07)
+
+«Sigue mostrándose como si estuviéramos en el combate por turnos.» La
+pelea es un **encuentro continuo en el mundo**, no una sala. La zona
+(§3) sigue existiendo por dentro (quién está, el coop), pero no se
+anuncia.
+
+### 18.1 Sin carteles de turnos
+
+- Fuera: los carteles «¡Pelea!», «¡Emboscada!», «Entraste a la pelea»,
+  «Te retiraste», «¡Ganaste!», «La pelea terminó», «¡Combo!»,
+  «¡Parry!», «¡Guardia rota!» y las pistas de estado («Peleas solo · V
+  saca a tu criatura»…). El registro de la izquierda tampoco se
+  muestra.
+- La **pared de la zona** no se ve; solo aparece tenue cuando estás a
+  menos de 3 u del borde (para que sepas que de ahí no pasa).
+- Arriba, en vez de una tarjeta con nombres y niveles: una **barra
+  discreta** (aguante y postura, sin tarjeta) de la salvaje que te
+  ataca o a la que le pegaste; «Quebrada» solo cuando lo está.
+- Lo demás se lee **en el cuerpo**: la pose de la preparación (§18.2),
+  el destello, el retroceso, las chispas y los números de daño.
+- **Tus barras** bajo la mira: vida (crema, roja si baja), estamina
+  (verde) y maná (azul, con bastón o varita); se ven en pelea o cuando
+  no están llenas.
+
+### 18.2 Patrones por especie (como Monster Hunter, en 1.ª persona)
+
+Cada salvaje tiene **2 o 3 ataques propios** que repite en un orden
+fijo (su patrón): el jugador lo aprende y reacciona. Cada ataque tiene
+**preparación legible en el cuerpo → golpe → recuperación** (la
+ventana para castigar).
+
+| Ataque | Preparación (s) | En el cuerpo | Alcance | Peso | Recuperación (s) |
+|---|---|---|---|---|---|
+| **Mordida** | 0,45 | echa la cabeza atrás; brillo blanco en la boca | su zarpazo ×1 | 0,8 | 0,55 |
+| **Zarpazo en barrido** | 0,65 | se agacha y se carga a un lado; brillo naranja en las garras | ×1,25, arco 160° | 1,1 | 0,7 |
+| **Embestida** | 0,9 | baja la cabeza y raspa el suelo; brillo rojo | se lanza 4 u | 1,4 | 1,0 |
+| **Salto** | 0,8 | se agacha hondo; brillo violeta | cae a 5,5 u | 1,3 | 1,1 |
+
+- Patrón por especie (fijo por especie, igual en todas las PCs): la
+  mordida siempre; las de tamaño ≥ 1 suman el zarpazo; según la especie,
+  la embestida o el salto. Ej.: mordida → zarpazo → embestida.
+- Las preparaciones se escalan con la rapidez (`rel`) como antes; la
+  técnica elemental (cada 3.º, §7.4) sigue y prepara con su brillo del
+  elemento.
+- **De frente y en cuadro**: la salvaje se acerca hasta su alcance (no
+  más), prepara quieta y de cara al blanco, y entre ataques da un **paso
+  lateral lento** manteniendo la distancia. **Nunca** se mete a menos
+  de su radio + 0,6 u del jugador (ni en la embestida: frena antes), así
+  no se pega a la cámara ni lo atraviesa.
+- La salvaje de práctica (F6) es de **tamaño mediano** (0,8–1,3) y usa
+  su patrón de 2–3 ataques.
+
+### 18.3 El golpe se resuelve contra lo que llevas
+
+| Estilo | Defensa | Se ve y se oye |
+|---|---|---|
+| Espada y escudo | bloqueo (pasa 5 %) y parry 0,22 s | el golpe pega en el **escudo**, que se sacude; chispas y madera. El parry **empuja con el escudo** |
+| Mandoble | bloqueo flojo (pasa 30 %) y parry 0,10 s | el golpe choca contra la **hoja**, que retrocede; chispas de metal |
+| Arco | **sin bloqueo ni parry**: esquiva (paso rápido con invulnerabilidad) | clic derecho **apunta** (zoom y mira); la esquiva suelta la cuerda sin gastar la flecha (antes lo hacía el clic derecho) |
+| Bastón / varita | **sin parry**: esquiva o Barrera | la Barrera absorbe con destello azul |
+
+El HUD y las pistas no ofrecen la defensa que no aplica.
+
+### 18.4 Recibir un golpe
+
+Sin tapar la escena: **sacudida** de cámara y mano, **viñeta roja breve
+en el borde** (0,35 s; nunca un velo en toda la pantalla) y una **marca
+de dirección** en el borde que indica de dónde vino.
+
