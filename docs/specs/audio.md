@@ -254,3 +254,58 @@ histéresis de 2 s, la reverb, el limitador y el volumen de Ajustes
    dos etapas y toque humano ya suena a piano de sala.
 3. Para escuchar sin abrir el juego, se dejan WAV de cada tema (≈ 60 s,
    con sus silencios) en la carpeta de notas, como en la fase 13.
+
+## 9. Ambiente sintetizado: viento (2026-12-06)
+
+Estado: **Aprobado** por el dueño el 2026-12-06, tal cual. Pedido del
+dueño (2026-12-06): «sonidos quizás
+ambientales de viento, algo así, porque todo es muy ambiental». Es la
+primera capa de §2 (Viento, Vegetación, Dentro de nube) y reemplaza,
+para estas capas, el plan de §4–§5 de usar archivos: aquí rige la regla
+de §8.1, **nada descargado**, todo sintetizado (ruido filtrado) en el
+mismo isolate y la misma salida de la música. Código:
+`domain/ambient_director.dart` (niveles), `domain/music/ambient_synth.dart`
+(síntesis), `MusicMixer.ambient`, `MusicController` (contexto y volumen)
+y `WorldGame.cloudInside`. Pruebas: `test/features/audio/ambient_test.dart`.
+
+### 9.1 Qué se oye
+
+| Capa | Cómo se hace | Cuándo y cuánto |
+|---|---|---|
+| Viento | ruido rosado estéreo (dos ruidos distintos, uno por oído) por un pasabanda suave que se mueve con las ráfagas | siempre un poco; sube con el alto sobre el suelo (pleno a ≥ 120 u) y con la rapidez (pleno a 30 u/s, el tope de un ave grande) |
+| Ráfagas | una curva lenta al azar (cada 4 a 10 s) que sube volumen y brillo del viento | más hondas en lo alto y volando; de noche, la mitad |
+| Hojas | ruido agudo (2–6 kHz) con un temblor rápido al azar que sigue a las ráfagas | de día, en bosque, bosque frío o pantano, cerca del suelo (< 20 u); se va al anochecer |
+| Dentro de nube | el viento pasa por un pasabajos que baja a ~600 Hz y suena un poco más bajo | según la densidad de nube donde está la cámara |
+
+- **De noche, más quieto**: el viento baja a 60 %, las ráfagas a la
+  mitad y no hay hojas.
+- En la pelea el ambiente sigue (solo la música se calla, §8.8.4).
+
+### 9.2 Mezcla
+
+- **Bajo la música**: a pleno viento ronda −30 dBFS, unos 5 dB debajo de
+  las frases de piano (§8.8.6). No pasa por la reverb de sala; sí por el
+  limitador final.
+- Medido con el volumen de Ambiente en 60 % (WAV de muestra): suelo de
+  día −47 dBFS, bosque de día −43, noche a 60 u −46, nube −43, vuelo alto
+  y rápido −35 (−30 al 100 %).
+- **Sin cortes**: el hilo del juego manda cada 0,5 s los niveles
+  buscados; el isolate los sigue con un fundido exponencial de ~1,5 s
+  (0,8 s al entrar o salir de una nube, para que se note).
+- Volumen propio en Ajustes: **«Ambiente»** (0–100 %, por defecto 60 %),
+  guardado en `ajustes.json` (`volumen_ambiente`), aparte del de la
+  música.
+
+### 9.3 Rendimiento
+
+En el isolate de la música: tres filtros de estado variable y unos
+pocos ruidos por muestra, ≪ 1 % de un núcleo. En el hilo del juego, solo
+calcular los niveles cada 0,5 s (vuelta `musica` de `--medir`).
+
+### 9.4 Pruebas
+
+El director de ambiente sube el viento con el alto y la rapidez, pone
+hojas solo de día en bosque y cerca del suelo, aquieta la noche y apaga
+dentro de la nube; la síntesis suena sin NaN ni pasarse y queda bajo la
+música; los cambios de nivel van en rampa (ningún salto entre muestras
+mayor que un tope); el volumen en 0 calla el ambiente.
