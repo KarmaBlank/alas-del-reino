@@ -91,6 +91,13 @@ class _Voice {
       SfxKind.parry => 0.8,
       SfxKind.cloth => 0.22,
       SfxKind.bowString => 0.3,
+      SfxKind.spellFire => 0.6,
+      SfxKind.spellIce => 0.6,
+      SfxKind.spellZap => 0.45,
+      SfxKind.spellEarth => 0.7,
+      SfxKind.spellWater => 0.5,
+      SfxKind.spellHeal => 0.9,
+      SfxKind.spellWind => 0.5,
     };
     final p1 = _pitch;
     _b1 = switch (e.kind) {
@@ -109,6 +116,11 @@ class _Voice {
       SfxKind.clang || SfxKind.parry => _Band(5000, q: 0.8),
       SfxKind.cloth => _Band(900 * p1, q: 0.9),
       SfxKind.bowString => _Band(1400 * p1, q: 0.6),
+      SfxKind.spellFire => _Band(900 * p1, q: 0.7),
+      SfxKind.spellIce => _Band(6000 * p1, q: 1.2),
+      SfxKind.spellZap => _Band(3500 * p1, q: 0.7),
+      SfxKind.spellEarth => _Band(250 * p1, q: 0.8),
+      SfxKind.spellWater || SfxKind.spellWind => _Band(500 * p1, q: 0.8),
       _ => _Band(300),
     };
     _lp = switch (e.kind) {
@@ -119,6 +131,8 @@ class _Voice {
         }),
       SfxKind.colossus => _Low(120 + 500 * e.bright),
       SfxKind.hitFlesh || SfxKind.hitWet => _Low(700 * p1),
+      SfxKind.spellFire => _Low(1200 * p1),
+      SfxKind.spellEarth => _Low(260 * p1),
       _ => _Low(8000),
     };
     if (e.kind == SfxKind.step && e.surface == Surface.water) {
@@ -150,6 +164,14 @@ class _Voice {
         SfxKind.parry => 0.8,
         SfxKind.cloth => 0.6,
         SfxKind.bowString => 0.8,
+        SfxKind.spellFire ||
+        SfxKind.spellIce ||
+        SfxKind.spellZap ||
+        SfxKind.spellEarth ||
+        SfxKind.spellWater ||
+        SfxKind.spellHeal ||
+        SfxKind.spellWind =>
+          0.7,
       };
 
   void render(Float64List l, Float64List r, int frames, double volume) {
@@ -194,6 +216,16 @@ class _Voice {
         _b1.tune((600 + 1800 * (t / _length).clamp(0.0, 1.0)) * _pitch);
       case SfxKind.hitWet:
         _b1.tune((500 + 1500 * math.min(1.0, t / 0.2)) * _pitch);
+      case SfxKind.spellWater:
+        // El chapoteo sube de 500 a 2 000 Hz.
+        _b1.tune((500 + 1500 * (t / _length).clamp(0.0, 1.0)) * _pitch);
+      case SfxKind.spellWind:
+        // Soplo que sube y baja (los de movimiento).
+        _b1.tune((400 + 1400 * math.sin(math.pi * (t / _length).clamp(0.0, 1.0))) *
+            _pitch);
+      case SfxKind.spellZap:
+        // El chisporroteo del rayo: el ruido se corta a saltos.
+        _gate = _n.unit() < 0.5 ? 1 : 0.1;
       case SfxKind.step when e.surface == Surface.snow:
         // Crujido granulado: el ruido se abre y se cierra a saltos.
         _gate = _n.unit() < 0.55 ? 1 : 0.15;
@@ -298,6 +330,49 @@ class _Voice {
         final hum = _sin(180 * _pitch * (1 + 0.3 * math.exp(-t * 20))) *
             math.exp(-t / 0.09);
         return (snap + hum * 0.5) * 0.45;
+      case SfxKind.spellFire:
+        // Llamarada: ruido grave que sopla y chasquidos sueltos.
+        final env = (t < 0.04 ? t / 0.04 : 1) * math.exp(-t / 0.22);
+        final crackle = _n.unit() < 0.02 ? w * math.exp(-t / 0.3) : 0.0;
+        return (_lp.run(w) * env * 1.3 + _b1.run(w) * env * 0.5 + crackle * 0.6) *
+            0.4;
+      case SfxKind.spellIce:
+        // Cristal: parciales altos que titilan y un siseo.
+        double p(double hz, double decay) =>
+            math.sin(_twoPi * hz * _pitch * t) * math.exp(-t / decay);
+        final shimmer = 0.6 + 0.4 * math.sin(_twoPi * 18 * t);
+        final glass =
+            (p(2093, 0.25) + 0.7 * p(3136, 0.18) + 0.5 * p(4186, 0.12)) *
+                shimmer;
+        return (glass * 0.18 + _b1.run(w) * math.exp(-t / 0.08) * 0.4) * 0.5;
+      case SfxKind.spellZap:
+        // Rayo: zumbido áspero de 110 Hz y chispazos agudos.
+        final buzz = (_sin(110 * _pitch) > 0 ? 1.0 : -1.0) * math.exp(-t / 0.12);
+        final sparks = _b1.run(w) * _gate * math.exp(-t / 0.15);
+        return (buzz * 0.25 + sparks * 1.2) * 0.4;
+      case SfxKind.spellEarth:
+        // Tierra: golpe muy grave y retumbo.
+        final body = _sin(45 * _pitch * (1 + 0.8 * math.exp(-t * 25))) *
+            math.exp(-t / 0.18);
+        final rumble = _lp.run(w) * (t < 0.03 ? t / 0.03 : 1) * math.exp(-t / 0.3);
+        return (body * 0.8 + rumble * 2) * 0.45;
+      case SfxKind.spellWater:
+        final env = (t < 0.03 ? t / 0.03 : 1) * math.exp(-t / 0.15);
+        final bubble = math.sin(_twoPi * 700 * _pitch * (1 + 3 * t) * t) *
+            math.exp(-t / 0.1);
+        return (_b1.run(w) * env * 0.9 + bubble * 0.2) * 0.45;
+      case SfxKind.spellHeal:
+        // Tres notas que suben (sol, si, re), suaves y largas.
+        double note(double hz, double t0) {
+          if (t0 < 0) return 0;
+          final env = (t0 < 0.01 ? t0 / 0.01 : 1) * math.exp(-t0 / 0.3);
+          return math.sin(_twoPi * hz * _pitch * t0) * env;
+        }
+        return (note(784, t) + note(988, t - 0.08) + note(1175, t - 0.16)) *
+            0.09;
+      case SfxKind.spellWind:
+        final k = math.sin(math.pi * (t / _length).clamp(0.0, 1.0));
+        return _b1.run(w) * k * k * 0.6;
       case SfxKind.colossus:
         // Seno que cae de 55 a 32 Hz (más grave si es más grande) y
         // retumbo de ruido grave; de lejos, apagado.

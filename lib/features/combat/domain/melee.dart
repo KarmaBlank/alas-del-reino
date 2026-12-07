@@ -268,7 +268,7 @@ class Melee {
     double relief = 0,
   }) {
     if (phase == MeleePhase.blocking && frontal) {
-      if (_parryArmed && t <= weapon.parryWindow) {
+      if (_parryArmed && weapon.parryWindow > 0 && t <= weapon.parryWindow) {
         stamina.parry();
         _parryArmed = false;
         return GuardResult.parried;

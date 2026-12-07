@@ -18,6 +18,7 @@ import '../../creatures/presentation/creature_controller.dart';
 import '../../villages/domain/duel.dart';
 import '../../inventory/domain/item_catalog.dart';
 import '../../mount/domain/ride.dart';
+import '../../flight/domain/flight_state.dart';
 import '../../world/presentation/world_game.dart';
 import '../data/combat_store.dart';
 import '../domain/action_fight.dart';
@@ -32,6 +33,7 @@ import '../domain/fixed_step.dart';
 import '../domain/hit_feedback.dart';
 import '../domain/melee.dart';
 import '../domain/mount_moves.dart';
+import '../domain/spells.dart';
 import '../domain/techniques.dart';
 import '../domain/weapon_pose.dart';
 import '../domain/weapons.dart';
@@ -149,6 +151,20 @@ class CombatController implements DuelHost {
   final Melee melee = Melee();
   final BowDraw bow = BowDraw();
   final ArrowFlight arrows = ArrowFlight();
+
+  // La magia (§17.4–17.6).
+  final Mana mana = Mana();
+  final SpellHand spellHand = SpellHand();
+  final SpellBolts bolts = SpellBolts();
+
+  /// El hechizo elegido (R / Mayús+R).
+  String? spell;
+
+  /// El Aura escudo: lo que absorbe y cuánto le queda (s).
+  double aura = 0, auraLeft = 0;
+
+  /// La Caída lenta: cuánto le queda (s).
+  double _slowFall = 0;
   Equipment equipment = Equipment();
   final CombatStep _step = CombatStep();
   final CombatStore _store = CombatStore();
@@ -238,6 +254,10 @@ class CombatController implements DuelHost {
     }
     equipment = saved!.equipment;
     _hp.addAll(saved!.hp);
+    mana.value = saved!.mana ?? Mana.max;
+    spell = saved!.spell;
+    aura = saved!.aura;
+    auraLeft = saved!.auraTime;
     onLoaded?.call(s);
     _syncGear();
   }
@@ -273,7 +293,15 @@ class CombatController implements DuelHost {
   }
 
   void _save() => _store.save(
-    CombatSave(equipment: equipment, hp: Map.of(_hp), bird: saved?.bird),
+    CombatSave(
+      equipment: equipment,
+      hp: Map.of(_hp),
+      bird: saved?.bird,
+      mana: mana.value,
+      spell: spell,
+      aura: aura,
+      auraTime: auraLeft,
+    ),
   );
 
   // ── Botones (los llama la página) ───────────────────────────────────
@@ -324,6 +352,11 @@ class CombatController implements DuelHost {
       _attackHeld = _attackTap = true;
       return true;
     }
+    // Bastón o varita: el clic carga el hechizo (§17.4).
+    if (w.isCaster) {
+      _attackHeld = _attackTap = true;
+      return true;
+    }
     final takes =
         _mine != null ||
         _pureWeapons.contains(held) ||
@@ -349,6 +382,15 @@ class CombatController implements DuelHost {
     if (Weapons.of(held).isBow) {
       if (!bow.drawing) return false;
       _cancelBow = true;
+      return true;
+    }
+    // Con bastón o varita, la Barrera (§17.4).
+    if (Weapons.of(held).isCaster) {
+      if (!_knowsBarrier) {
+        creatures.say('No conoces la Barrera', detail: 'Su pergamino, en la mesa');
+        return true;
+      }
+      _blockHeld = true;
       return true;
     }
     final takes =
@@ -708,7 +750,7 @@ class CombatController implements DuelHost {
               _openByHit(key);
             } else {
               _ambush(key);
-              if (dmg > 0) game.hurtPlayer(dmg);
+              if (dmg > 0) _hurt(dmg);
             }
             continue;
           }
@@ -1071,6 +1113,7 @@ class CombatController implements DuelHost {
     _mountDodge = math.max(0, _mountDodge - dt);
     _blockKick = math.max(0, _blockKick - dt * 6);
     _bowRelease = math.max(0, _bowRelease - dt / WeaponPose.bowReleaseTime);
+    _tickSpells(dt);
     final s = coop.session;
     if (s != null && !s.isHost && !creatures.mirrorWilds) {
       creatures.mirrorWilds = true;
@@ -1100,7 +1143,9 @@ class CombatController implements DuelHost {
     zones.step(dt);
     _membership();
     _swapCheck();
-    _arrowTargets = arrows.arrows.isEmpty ? const [] : _targetsForArrows();
+    _arrowTargets = arrows.arrows.isEmpty && bolts.bolts.isEmpty
+        ? const []
+        : _targetsForArrows();
     for (var i = _step.take(dt); i > 0; i--) {
       _fixed(CombatStep.dt);
     }
@@ -1120,8 +1165,18 @@ class CombatController implements DuelHost {
     _brote(dt);
     _net(dt);
     final w = Weapons.of(held);
+    camp
+      ..spellColor = spellColor(_chosen)
+      ..spellBarrier = spellHand.barrier;
     if (w.isBow) {
       pose = WeaponPose.bow(bow.draw, release: _bowRelease);
+    } else if (w.isCaster) {
+      // La izquierda carga (§17.4): la derecha en guardia o pinchando.
+      pose = WeaponPose.of(
+        melee,
+        time: _clock,
+        blockKick: _blockKick,
+      ).withOff(spellHand.shown, sweep: 1);
     } else if (w.kind == WeaponKind.shield && melee.blocking) {
       // Con escudo bloquea la izquierda: la espada queda en guardia
       // (§17.2); el golpe bloqueado empuja el escudo.
@@ -1138,6 +1193,9 @@ class CombatController implements DuelHost {
     // Las clavadas siguen a su criatura; la mira y el zoom del arco.
     if (arrows.arrows.isNotEmpty) arrows.follow(creatures.centerOf);
     view.arrows(arrows.arrows);
+    for (final b in bolts.bolts) {
+      view.trail(b.position, spellColor(b.spell), size: 0.09 + 0.05 * b.charge);
+    }
     final aiming = w.isBow && !_riding;
     game.aimZoom = aiming ? bow.draw : 0;
     final a = aiming ? bow.draw : -1.0;
@@ -1160,8 +1218,31 @@ class CombatController implements DuelHost {
     final w = melee.weapon;
     final attack = _attackHeld || _attackTap;
     _attackTap = false;
+    if (_riding || !w.isCaster) {
+      mana.step(dt);
+      spellHand
+        ..charging = false
+        ..barrier = false;
+    }
     if (_riding) {
       melee.step(dt, attack: false, block: false);
+    } else if (w.isCaster) {
+      // Carga y suelta (§17.4); sin maná para nada, el bastón pincha.
+      final sp = _chosen;
+      final canCast = sp != null && mana.value + 1e-9 >= sp.mana;
+      final poke = !spellHand.charging && !canCast;
+      final s = melee.step(dt, attack: poke && attack, block: false);
+      if (s != null) _swing(s);
+      final cast = spellHand.step(
+        dt,
+        attack: attack && !poke,
+        block: _blockHeld,
+        spell: sp,
+        mana: mana,
+        knowsBarrier: _knowsBarrier,
+        speed: w.castSpeed,
+      );
+      if (cast != null) _cast(cast);
     } else if (w.isBow) {
       melee.step(dt, attack: false, block: false);
       final shot = bow.step(
@@ -1187,6 +1268,15 @@ class CombatController implements DuelHost {
         targets: _arrowTargets,
       )) {
         _arrowHit(h);
+      }
+    }
+    if (bolts.bolts.isNotEmpty) {
+      for (final h in bolts.step(
+        dt,
+        ground: game.flightWorld.surfaceRadius,
+        targets: _arrowTargets,
+      )) {
+        _boltHit(h);
       }
     }
     for (final f in _fights.values) {
@@ -1410,6 +1500,322 @@ class CombatController implements DuelHost {
     _myHit(key, hit);
     // 1 de cada 2 se recupera (§5.1).
     if (h.arrow.id.isEven) camp.inventory.add(CombatItems.flecha, 1);
+  }
+
+  // ── La magia (§17.4–17.6) ────────────────────────────────────────────
+
+  bool get _knowsBarrier =>
+      camp.inventory.count(Spells.byId(Spells.barrera)!.scroll) > 0;
+
+  /// Los hechizos que conoces (tienes su pergamino), sin la Barrera.
+  List<SpellDef> get knownSpells => [
+    for (final s in Spells.all)
+      if (s.kind != SpellKind.defense && camp.inventory.count(s.scroll) > 0) s,
+  ];
+
+  /// El elegido (si ya no lo conoces, el primero que conozcas).
+  SpellDef? get _chosen {
+    final known = knownSpells;
+    if (known.isEmpty) return null;
+    return known.firstWhere((s) => s.id == spell, orElse: () => known.first);
+  }
+
+  /// R (+1) o Mayús+R (−1): el siguiente hechizo conocido (§17.5).
+  /// Devuelve true si es del combate.
+  bool cycleSpell(int dir) {
+    if (_peaceful || !Weapons.of(_held).isCaster || _riding) return false;
+    final known = knownSpells;
+    if (known.isEmpty) {
+      creatures.say('No conoces hechizos', detail: 'Los pergaminos se hacen en la mesa');
+      return true;
+    }
+    final at = known.indexWhere((s) => s.id == _chosen?.id);
+    final next = known[(at + dir) % known.length];
+    spell = next.id;
+    creatures.say(
+      next.name,
+      detail: '${next.mana.round()} de maná · R cambia',
+    );
+    GameSounds.combat(SfxKind.cloth, gain: 0.5, pitch: 1.4);
+    _save();
+    return true;
+  }
+
+  /// El color de [s] (chispas, luz de la mano, estela).
+  static vm.Vector3 spellColor(SpellDef? s) => switch (s?.id) {
+    Spells.fuego => vm.Vector3(2.4, 1.0, 0.3),
+    Spells.hielo => vm.Vector3(0.8, 1.7, 2.4),
+    Spells.rayo => vm.Vector3(2.2, 2.1, 0.7),
+    Spells.tierra => vm.Vector3(1.4, 0.95, 0.5),
+    Spells.agua => vm.Vector3(0.35, 1.0, 2.3),
+    Spells.curar || Spells.sanar => vm.Vector3(0.8, 2.1, 0.9),
+    Spells.aura || Spells.vigor => vm.Vector3(2.2, 1.8, 0.7),
+    _ => vm.Vector3(1.5, 1.8, 2.2),
+  };
+
+  static SfxKind _spellSound(SpellDef s) => switch (s.id) {
+    Spells.fuego => SfxKind.spellFire,
+    Spells.hielo => SfxKind.spellIce,
+    Spells.rayo => SfxKind.spellZap,
+    Spells.tierra => SfxKind.spellEarth,
+    Spells.agua => SfxKind.spellWater,
+    _ when s.kind == SpellKind.movement => SfxKind.spellWind,
+    _ => SfxKind.spellHeal,
+  };
+
+  /// Cada cuadro: el aura, la caída lenta y las chispas de la carga.
+  void _tickSpells(double dt) {
+    if (auraLeft > 0) {
+      auraLeft = math.max(0, auraLeft - dt);
+      if (auraLeft <= 0 || aura <= 0) {
+        auraLeft = 0;
+        aura = 0;
+      }
+    }
+    if (_slowFall > 0) {
+      _slowFall = math.max(0, _slowFall - dt);
+      final r = game.localState.rider;
+      if (r.mode == MotionMode.falling && r.climb < -Spells.slowFallSpeed) {
+        r.climb = -Spells.slowFallSpeed;
+      }
+      game.fallScale = 0;
+      if (_clock % 0.15 < dt) {
+        view.trail(r.position, vm.Vector3(1.4, 1.7, 2.0), size: 0.06);
+      }
+    }
+  }
+
+  /// Daño que me llega: primero lo absorbe el Aura (§17.6).
+  void _hurt(double dmg) {
+    if (aura > 0 && auraLeft > 0) {
+      final a = math.min(aura, dmg);
+      aura -= a;
+      dmg -= a;
+      view.burst(_myPos + _myPos.normalized() * 0.15, vm.Vector3(2.2, 1.8, 0.7));
+    }
+    if (dmg > 0) game.hurtPlayer(dmg);
+  }
+
+  /// Salió un hechizo (§17.6).
+  void _cast(SpellCast c) {
+    final s = c.spell;
+    final eye = _eye;
+    final look = _lookDir();
+    final up = _myPos.normalized();
+    final color = spellColor(s);
+    final hand = eye + look * 0.4 + up * -0.08;
+    var ok = true;
+    switch (s.id) {
+      case Spells.impulso:
+        final r = game.localState.rider;
+        r
+          ..forward = _flatLook(up, r.forward)
+          ..mode = MotionMode.falling
+          ..climb = Spells.launchUp
+          ..speed = Spells.launchAhead;
+        view.burst(_myPos, color, big: true);
+      case Spells.pasoFugaz:
+        ok = _blink(up);
+      case Spells.caidaLenta:
+        _slowFall = Spells.slowFallTime;
+        view.burst(_myPos + up * 0.2, color);
+      case Spells.curar:
+        _healMe(Spells.healPlayers);
+        _sendSpell(s, c.charge);
+      case Spells.aura:
+        aura = Spells.auraAbsorb;
+        auraLeft = Spells.auraTime;
+        view.burst(_myPos + up * 0.2, color, big: true);
+        _sendSpell(s, c.charge);
+      case Spells.sanar || Spells.vigor:
+        ok = _supportCreature(s, c.charge);
+      case Spells.fuego || Spells.hielo || Spells.agua:
+        bolts.shoot(s, c.charge, hand, look,
+            extraReach: melee.weapon.spellReach);
+        _arrowTargets = _targetsForArrows();
+      case Spells.rayo:
+        // Instantáneo: a lo que miras, hasta 18 u.
+        final key = creatures.aimedWild(eye, look, Spells.boltRange);
+        final at = (key == null ? null : creatures.centerOf(key)) ??
+            eye + look * Spells.boltRange;
+        view.bolt(hand, at, color, time: 0.06);
+        view.bolt(hand, at, vm.Vector3(2.4, 2.4, 2.4), time: 0.05);
+        if (key != null) _spellHit(key, s, c.charge, at);
+      case Spells.tierra:
+        // Cono de 60° y 5 u: empuja y quiebra.
+        for (final t in _candidates(eye, Spells.quakeRange + 1)) {
+          final to = t.center - eye;
+          final d = to.length;
+          if (d - t.radius > Spells.quakeRange) continue;
+          if (d > 1e-6 && to.dot(look) / d < Spells.quakeCosHalf) continue;
+          _spellHit(t.key, s, c.charge, t.center);
+          final away = to..sub(up * to.dot(up));
+          if (away.length2 > 1e-6) {
+            _knock[t.key] = (
+              dir: away.normalized(),
+              speed: Spells.pushDistance / 0.25,
+              until: _clock + 0.25,
+            );
+          }
+        }
+        view.burst(_myPos + _flatLook(up, look) * 1.5, color, big: true);
+    }
+    if (!ok) {
+      // No tenía a quién: el maná vuelve.
+      mana.value = math.min(Mana.max, mana.value + s.mana);
+      return;
+    }
+    GameSounds.combat(_spellSound(s), pitch: 0.9 + 0.2 * c.charge);
+    _kick(0.008, 0.012 + 0.01 * c.charge);
+    view.trail(hand, color);
+  }
+
+  vm.Vector3 _flatLook(vm.Vector3 up, vm.Vector3 fallback) {
+    final look = _lookDir();
+    final flat = look - up * look.dot(up);
+    if (flat.length2 < 1e-6) return fallback.normalized();
+    return flat..normalize();
+  }
+
+  /// Paso fugaz: hasta 6 u adelante, sin atravesar lomas ni cosas.
+  bool _blink(vm.Vector3 up) {
+    final r = game.localState.rider;
+    final flat = _flatLook(up, r.forward);
+    final from = r.position.clone();
+    vm.Vector3? best;
+    for (var d = 0.5; d <= Spells.blinkDistance + 1e-9; d += 0.5) {
+      final p = from + flat * d;
+      final dir = p.normalized();
+      final g = game.flightWorld.surfaceRadius(dir);
+      if (g > p.length + 0.6) break; // una loma o una pared
+      if (game.flightWorld.obstaclePush(p, 0.2) != null) break;
+      best = r.isGrounded || p.length < g + 0.05 ? dir * (g + 0.02) : p;
+    }
+    if (best == null) {
+      creatures.say('No hay lugar', detail: 'Algo te tapa');
+      return false;
+    }
+    view.burst(from + up * 0.15, vm.Vector3(1.5, 1.8, 2.2));
+    r.position = best;
+    view.burst(best + up * 0.15, vm.Vector3(1.5, 1.8, 2.2), big: true);
+    return true;
+  }
+
+  void _healMe(double amount) {
+    final h = game.health;
+    if (h.isDead) return;
+    h.value = math.min(h.tuning.max, h.value + amount);
+    view.burst(_myPos + _myPos.normalized() * 0.2, vm.Vector3(0.8, 2.1, 0.9), big: true);
+  }
+
+  void _sendSpell(SpellDef s, double charge, {int? zoneId}) {
+    final p = _myPos;
+    coop.session?.sendGame(
+      CombatNet.spell(s.id, [p.x, p.y, p.z], charge, zoneId: zoneId),
+    );
+  }
+
+  /// Sanar o Vigor a tu criatura (a < 20 u). Devuelve si había a quién.
+  bool _supportCreature(SpellDef s, double charge) {
+    final f = _mine;
+    final heal = s.id == Spells.sanar;
+    if (f != null) {
+      final c = f.fight.creatureOf(_me);
+      if (c == null || c.tired) {
+        creatures.say('Tu criatura no está', detail: 'V la saca');
+        return false;
+      }
+      final at = creatures.centerOf(CreatureLink.companionKey) ?? c.pos;
+      if (at.distanceTo(_myPos) > Spells.creatureRange) {
+        creatures.say('Está muy lejos', detail: 'Acércate (20 u)');
+        return false;
+      }
+      if (f.host) {
+        heal
+            ? f.fight.healCreature(_me, Spells.healCreature)
+            : f.fight.invigorate(_me);
+      } else {
+        _sendSpell(s, charge, zoneId: f.zone.id);
+      }
+      view.burst(at, spellColor(s), big: true);
+      return true;
+    }
+    // Fuera de pelea: Sanar repone su aguante guardado; Vigor no sirve.
+    final c = creatures.companionOut;
+    final at = creatures.centerOf(CreatureLink.companionKey);
+    if (c == null || at == null || at.distanceTo(_myPos) > Spells.creatureRange) {
+      creatures.say('Tu criatura no está cerca', detail: 'V la saca');
+      return false;
+    }
+    if (!heal) {
+      creatures.say('Vigor es para pelear', detail: 'Úsalo en una zona de pelea');
+      return false;
+    }
+    final hp = _hp[c.genome.seed];
+    if (hp == null) {
+      creatures.say('Ya está entera');
+      return false;
+    }
+    final max = _combatantOf(c).maxHp.toDouble();
+    final now = math.min(max, hp + max * Spells.healCreature);
+    if (now >= max) {
+      _hp.remove(c.genome.seed);
+    } else {
+      _hp[c.genome.seed] = now;
+    }
+    _save();
+    view.burst(at, spellColor(s), big: true);
+    return true;
+  }
+
+  /// El hechizo de apoyo de otro jugador [who] (`CombatNet.spell`).
+  void _remoteSpell(String who, Map<String, Object?> d, _Fight? f) {
+    final s = Spells.byId(d['s'] as String?);
+    final p = (d['p'] as List?)?.cast<num>();
+    if (s == null || p == null || p.length < 3) return;
+    final at = vm.Vector3(p[0].toDouble(), p[1].toDouble(), p[2].toDouble());
+    final near = at.distanceTo(_myPos) <= Spells.healRadius;
+    switch (s.id) {
+      case Spells.curar when near:
+        _healMe(Spells.healPlayers);
+        GameSounds.combat(SfxKind.spellHeal, gain: 0.7);
+      case Spells.aura when near:
+        aura = Spells.auraAbsorb;
+        auraLeft = Spells.auraTime;
+        view.burst(_myPos, spellColor(s));
+      case Spells.sanar when f != null && f.host:
+        f.fight.healCreature(who, Spells.healCreature);
+      case Spells.vigor when f != null && f.host:
+        f.fight.invigorate(who);
+    }
+  }
+
+  /// Un proyectil llegó (a una criatura o al suelo).
+  void _boltHit(BoltHit h) {
+    final s = h.bolt.spell;
+    final key = h.key;
+    if (key == null) {
+      view.burst(h.at, spellColor(s));
+      GameSounds.combat(_spellSound(s), gain: 0.5, pitch: 1.2);
+      return;
+    }
+    if (onExtraArrowHit?.call(key, h.at) ?? false) return;
+    _spellHit(key, s, h.bolt.charge, h.at);
+  }
+
+  /// Un hechizo de daño tocó a la criatura [key].
+  void _spellHit(String key, SpellDef s, double charge, vm.Vector3 at) {
+    final hit = PlayerHit(
+      base: Spells.damageOf(s, charge, power: melee.weapon.spellPower),
+      poise: s.id == Spells.tierra ? 3 : 1,
+      charge: charge,
+      spell: s.id,
+    );
+    _myHit(key, hit);
+    view.burst(at, spellColor(s), big: charge >= 0.99);
+    GameSounds.combat(_spellSound(s), gain: 0.9, pitch: 1.1);
+    hitMarkFull = charge >= 0.99;
+    hitMark.value++;
   }
 
   // ── Montado (§9) ─────────────────────────────────────────────────────
@@ -1683,6 +2089,20 @@ class CombatController implements DuelHost {
     if (!hit) return;
     final toW = (wpos - me)..normalize();
     final look = _lookDir();
+    // La Barrera para todo lo frontal; gasta maná, no estamina (§17.4).
+    if (spellHand.barrier &&
+        Melee.frontal(look.x, look.y, look.z, toW.x, toW.y, toW.z)) {
+      _blockKick = 1;
+      view.burst(me + look * 0.7 + me.normalized() * 0.3, vm.Vector3(0.9, 1.6, 2.4));
+      GameSounds.combat(SfxKind.clang, gain: 0.8, pitch: 1.5);
+      _kick(0.01, 0.012);
+      if (f.host) {
+        f.fight.guardOutcome(_me, w.id, GuardResult.blocked);
+      } else {
+        coop.session?.sendGame(CombatNet.guard(f.zone.id, w.id, GuardResult.blocked));
+      }
+      return;
+    }
     final r = melee.receive(
       frontal: Melee.frontal(look.x, look.y, look.z, toW.x, toW.y, toW.z),
       weight: weight,
@@ -1692,7 +2112,7 @@ class CombatController implements DuelHost {
         ActionFight.playerDamage(w.c.level, weight) *
         (1 - equipment.damageReduction);
     final through = melee.damageThrough(r, dmg);
-    if (through > 0) game.hurtPlayer(through);
+    if (through > 0) _hurt(through);
     _guardEffects(r, me + look * 0.6 + me.normalized() * 0.3);
     if (f.host) {
       f.fight.guardOutcome(_me, w.id, r);
@@ -1875,6 +2295,8 @@ class CombatController implements DuelHost {
           d['w']! as String,
           (d['p'] as num?)?.toDouble() ?? 1,
         );
+      case 'f6hech':
+        _remoteSpell(who, d, zoneFight());
       case 'f6hab':
         if (!s.isHost) return true;
         zoneFight()?.fight.releaseAbility(who, d['w'] as String?);
@@ -1996,8 +2418,23 @@ class CombatController implements DuelHost {
     final quiver = Weapons.of(_held).isBow && !_riding
         ? camp.inventory.count(CombatItems.flecha)
         : -1;
+    // Maná y hechizo con bastón o varita, o si no está lleno (§17.5).
+    final caster = Weapons.of(_held).isCaster && !_riding;
+    final manaShown = caster || mana.value < Mana.max ? _q(mana.fraction, 40) : -1.0;
+    final chosen = caster ? _chosen : null;
+    final spellText = !caster
+        ? ''
+        : chosen == null
+        ? 'Sin hechizos'
+        : '${chosen.name} · ${chosen.mana.round()}';
+    final ready = chosen != null && mana.value + 1e-9 >= chosen.mana;
     if (f == null) {
-      final idle = draw == 0 && heavy == 0 && stamina >= 1 && quiver < 0;
+      final idle = draw == 0 &&
+          heavy == 0 &&
+          stamina >= 1 &&
+          quiver < 0 &&
+          manaShown < 0 &&
+          spellText.isEmpty;
       final next = idle
           ? null
           : CombatView(
@@ -2006,6 +2443,9 @@ class CombatController implements DuelHost {
               draw: draw,
               heavy: heavy,
               arrows: quiver,
+              mana: manaShown,
+              spell: spellText,
+              spellReady: ready,
             );
       if (hud.value != next) hud.value = next;
       return;
@@ -2036,6 +2476,9 @@ class CombatController implements DuelHost {
       arrows: quiver,
       hint: hint,
       log: List.of(_log),
+      mana: manaShown,
+      spell: spellText,
+      spellReady: ready,
     );
     if (hud.value != next) hud.value = next;
   }

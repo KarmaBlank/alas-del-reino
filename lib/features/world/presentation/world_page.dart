@@ -607,6 +607,11 @@ class _WorldPageState extends State<WorldPage> {
       shift ? _game.advanceHours(1) : _camp.toggleTorch();
       return KeyEventResult.handled;
     }
+    // Con bastón o varita, R elige hechizo (Mayús+R el anterior,
+    // `combate.md` §17.5); si no, Mayús+R reaparece.
+    if (key == LogicalKeyboardKey.keyR && _combat.cycleSpell(shift ? -1 : 1)) {
+      return KeyEventResult.handled;
+    }
     if (key == LogicalKeyboardKey.keyR && shift) {
       _game.respawn();
       return KeyEventResult.handled;

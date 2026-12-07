@@ -94,6 +94,13 @@ class WeaponProfile {
   /// Lanza hechizos (bastón o varita).
   bool get isCaster => kind == WeaponKind.caster;
 
+  /// La varita carga ×1,3 y hace ×0,8 (§17.4).
+  double get castSpeed => id == CombatItems.varita ? 1.3 : 1;
+  double get spellPower => id == CombatItems.varita ? 0.8 : 1;
+
+  /// El bastón suma 10 u de alcance a los proyectiles (§17.4).
+  double get spellReach => id == CombatItems.baston ? 10 : 0;
+
   /// Coseno de la mitad del arco (para medir si un blanco cae dentro).
   double get halfArcCos => math.cos(arcDeg / 2 * math.pi / 180);
 }
@@ -205,6 +212,29 @@ abstract final class Weapons {
       arcDeg: 90,
       poise: 3,
       blockPass: 0.2,
+    ),
+    // Bastón y varita (§17.4): golpean suave, sin parry; lanzan.
+    WeaponProfile(
+      id: CombatItems.baston,
+      damage: 4,
+      speed: 1.0,
+      reach: 1.8,
+      arcDeg: 80,
+      poise: 1,
+      blockPass: 0.35,
+      kind: WeaponKind.caster,
+      parryWindow: 0,
+    ),
+    WeaponProfile(
+      id: CombatItems.varita,
+      damage: 2,
+      speed: 1.1,
+      reach: 1.2,
+      arcDeg: 70,
+      poise: 0.5,
+      blockPass: 0.35,
+      kind: WeaponKind.caster,
+      parryWindow: 0,
     ),
     WeaponProfile(
       id: CombatItems.arco,

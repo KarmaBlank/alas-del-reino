@@ -619,6 +619,23 @@ class CampView {
     ..scale = vm.Vector3.all(TravelerBody.scale);
   late final Node torchFlameAnchor;
 
+  /// La luz de la mano de hechizos (`combate.md` §17.4): una esfera que
+  /// brilla del color del elemento; la escala la pone la mano.
+  late final UnlitMaterial _orbMat = UnlitMaterial()
+    ..alphaMode = AlphaMode.blend
+    ..baseColorFactor = vm.Vector4(1, 1, 1, 0.85);
+  late final Node handOrb = Node(
+    name: 'hechizo-vista',
+    mesh: Mesh(SphereGeometry(radius: 0.009, segments: 8, rings: 6), _orbMat),
+  )
+    ..shadowCastingMode = ShadowCastingMode.off
+    ..layers = noReflection
+    ..scale = vm.Vector3.all(TravelerBody.scale);
+
+  /// Pinta la luz de la mano con [c] (puede pasar de 1: brilla).
+  void tintOrb(vm.Vector3 c) => _orbMat.baseColorFactor.setValues(
+      math.min(1, c.x), math.min(1, c.y), math.min(1, c.z), 0.85);
+
   /// Modelos de vista de lo que se empuña sin modelo propio (azada,
   /// espada, regadera, balde, caña…), hechos la primera vez que se piden.
   final Map<String, Node?> _heldViews = {};

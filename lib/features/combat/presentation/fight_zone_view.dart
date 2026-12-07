@@ -225,6 +225,20 @@ class FightZoneView {
     }
   }
 
+  /// La estela de un hechizo en vuelo (§17.6): unas chispas por cuadro.
+  void trail(vm.Vector3 at, vm.Vector3 color, {double size = 0.11}) {
+    for (var i = 0; i < 3; i++) {
+      final s = _take();
+      s.pos.setFrom(at + _jitter(0.06));
+      s.vel.setFrom(_jitter(0.5));
+      s
+        ..life = 0.3
+        ..age = 0
+        ..size = size
+        ..color.setFrom(color);
+    }
+  }
+
   /// Chispas donde algo choca con la pared (lanzado desde fuera).
   void fizzle(vm.Vector3 at) => burst(at, vm.Vector3(1.6, 1.4, 0.9));
 

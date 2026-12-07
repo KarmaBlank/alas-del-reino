@@ -295,6 +295,22 @@ abstract final class ResourceMeshes {
             metal, dark: metalDark);
         _prism(m, Vector3(0, -0.15, 0), Vector3(0, -0.166, 0), 0.0075, 4,
             metal, metalDark);
+      case CombatItems.baston:
+        // Bastón (§17.4): largo, nudoso, con una piedra clara en la punta.
+        _prism(m, Vector3(0, 0.05, 0), Vector3(0.002, -0.06, 0), 0.0038, 5,
+            _bark, _barkDark);
+        _prism(m, Vector3(0.002, -0.06, 0), Vector3(-0.002, -0.15, 0), 0.0034,
+            5, _bark, _barkDark);
+        _prism(m, Vector3(-0.002, -0.15, 0), Vector3(0.004, -0.17, 0), 0.0055,
+            5, _bark, _barkDark);
+        _prism(m, Vector3(0.004, -0.168, 0), Vector3(0.004, -0.186, 0), 0.0065,
+            4, Vector3(0.75, 0.85, 1.0), Vector3(0.45, 0.55, 0.8));
+      case CombatItems.varita:
+        // Varita (§17.4): corta y fina, punta de resina.
+        _prism(m, Vector3(0, 0.012, 0), Vector3(0, -0.06, 0), 0.0025, 5, _wood,
+            _bark);
+        _prism(m, Vector3(0, -0.06, 0), Vector3(0, -0.07, 0), 0.0032, 4,
+            Vector3(0.95, 0.7, 0.3), Vector3(0.7, 0.45, 0.15));
       case CombatItems.lanza:
         _prism(m, Vector3(0, 0.03, 0), Vector3(0, -0.13, 0), 0.0035, 5, _wood,
             _bark);

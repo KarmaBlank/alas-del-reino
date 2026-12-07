@@ -283,6 +283,11 @@ class CampController implements InventoryUiModel {
   /// La pose del arma para la mano de la vista (`combate.md` §4.6): la pone
   /// el combate cada cuadro; las herramientas usan su propio tajo.
   WeaponPose weaponPose = WeaponPose.rest;
+
+  /// La mano de hechizos (`combate.md` §17.4): el color del hechizo
+  /// elegido y si la Barrera está arriba. Los pone el combate.
+  vm.Vector3 spellColor = vm.Vector3(0.7, 0.8, 1);
+  bool spellBarrier = false;
   double _handGait = 0;
   _Target? _swingTarget;
 
@@ -1549,14 +1554,17 @@ class CampController implements InventoryUiModel {
             : switch (kind) {
                 WeaponKind.shield => view.handShield,
                 WeaponKind.bow => view.heldView(_inHand!.id),
+                WeaponKind.caster => (view..tintOrb(spellColor)).handOrb,
                 _ => null,
               }
         ..offHand = switch (kind) {
           WeaponKind.shield => OffHand.shield,
           WeaponKind.twoHand => OffHand.twoHand,
           WeaponKind.bow => OffHand.bow,
+          WeaponKind.caster => OffHand.spell,
           _ => OffHand.free,
         }
+        ..barrier = kind == WeaponKind.caster && spellBarrier
         ..weapon = _swingT >= 0 || tool != null || axe
             ? WeaponPose.rest
             : weaponPose

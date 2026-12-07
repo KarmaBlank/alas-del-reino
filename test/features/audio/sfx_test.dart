@@ -163,6 +163,13 @@ void main() {
         SfxKind.parry,
         SfxKind.cloth,
         SfxKind.bowString,
+        SfxKind.spellFire,
+        SfxKind.spellIce,
+        SfxKind.spellZap,
+        SfxKind.spellEarth,
+        SfxKind.spellWater,
+        SfxKind.spellHeal,
+        SfxKind.spellWind,
       ]) {
         for (final pitch in [0.7, 1.0, 1.3]) {
           final (peak, rms, _) =

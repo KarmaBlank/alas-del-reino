@@ -18,6 +18,27 @@ abstract final class CombatItems {
   static const arco = 'arco';
   static const flecha = 'flecha';
 
+  /// Bastón y varita: la mano de hechizos (§17.4).
+  static const baston = 'baston';
+  static const varita = 'varita';
+
+  /// Los pergaminos de §17.5 (`pergamino_<id del hechizo>`).
+  static const scrolls = [
+    'pergamino_impulso',
+    'pergamino_paso_fugaz',
+    'pergamino_caida_lenta',
+    'pergamino_curar',
+    'pergamino_aura',
+    'pergamino_sanar',
+    'pergamino_vigor',
+    'pergamino_fuego',
+    'pergamino_hielo',
+    'pergamino_rayo',
+    'pergamino_tierra',
+    'pergamino_agua',
+    'pergamino_barrera',
+  ];
+
   /// Lo que deja a veces una victoria (§8.5); la pluma es de la fase 8.
   static const escama = 'escama';
   static const pluma = 'pluma';
@@ -46,6 +67,21 @@ abstract final class CombatItems {
     ItemDef(maza, 'Maza de piedra', ItemKind.tool),
     ItemDef(arco, 'Arco', ItemKind.tool),
     ItemDef(flecha, 'Flecha', ItemKind.material),
+    ItemDef(baston, 'Bastón', ItemKind.tool),
+    ItemDef(varita, 'Varita', ItemKind.tool),
+    ItemDef('pergamino_impulso', 'Pergamino: Impulso', ItemKind.material, stack: 1),
+    ItemDef('pergamino_paso_fugaz', 'Pergamino: Paso fugaz', ItemKind.material, stack: 1),
+    ItemDef('pergamino_caida_lenta', 'Pergamino: Caída lenta', ItemKind.material, stack: 1),
+    ItemDef('pergamino_curar', 'Pergamino: Curar', ItemKind.material, stack: 1),
+    ItemDef('pergamino_aura', 'Pergamino: Aura escudo', ItemKind.material, stack: 1),
+    ItemDef('pergamino_sanar', 'Pergamino: Sanar criatura', ItemKind.material, stack: 1),
+    ItemDef('pergamino_vigor', 'Pergamino: Vigor', ItemKind.material, stack: 1),
+    ItemDef('pergamino_fuego', 'Pergamino: Bola de fuego', ItemKind.material, stack: 1),
+    ItemDef('pergamino_hielo', 'Pergamino: Lanza de hielo', ItemKind.material, stack: 1),
+    ItemDef('pergamino_rayo', 'Pergamino: Rayo', ItemKind.material, stack: 1),
+    ItemDef('pergamino_tierra', 'Pergamino: Puño de tierra', ItemKind.material, stack: 1),
+    ItemDef('pergamino_agua', 'Pergamino: Ola', ItemKind.material, stack: 1),
+    ItemDef('pergamino_barrera', 'Pergamino: Barrera', ItemKind.material, stack: 1),
     ItemDef(escama, 'Escama', ItemKind.material),
     ItemDef(petoCorteza, 'Peto de corteza', ItemKind.tool),
     ItemDef(cotaCuero, 'Cota de cuero', ItemKind.tool),
@@ -100,6 +136,112 @@ abstract final class CombatItems {
       result: arco,
       ingredients: {Items.palo: 3, Items.cuerda: 3, Items.resina: 1},
       learnedBy: {Items.cuerda},
+      group: RecipeGroup.tools,
+      station: Station.workbench,
+    ),
+    // Bastón y varita (§17.4) y pergaminos (§17.6).
+    Recipe(
+      result: baston,
+      ingredients: {Items.palo: 3, Items.resina: 2, Items.pedernal: 1},
+      learnedBy: {Items.resina},
+      group: RecipeGroup.tools,
+      station: Station.workbench,
+    ),
+    Recipe(
+      result: varita,
+      ingredients: {Items.palo: 1, Items.resina: 2, Items.pluma: 1},
+      learnedBy: {Items.resina},
+      group: RecipeGroup.tools,
+      station: Station.workbench,
+    ),
+    Recipe(
+      result: 'pergamino_impulso',
+      ingredients: {Items.hoja: 4, Items.resina: 1, Items.pluma: 1},
+      learnedBy: {Items.resina},
+      group: RecipeGroup.tools,
+      station: Station.workbench,
+    ),
+    Recipe(
+      result: 'pergamino_paso_fugaz',
+      ingredients: {Items.hoja: 4, Items.resina: 1, Items.pluma: 1},
+      learnedBy: {Items.resina},
+      group: RecipeGroup.tools,
+      station: Station.workbench,
+    ),
+    Recipe(
+      result: 'pergamino_caida_lenta',
+      ingredients: {Items.hoja: 4, Items.resina: 1, Items.pluma: 1},
+      learnedBy: {Items.resina},
+      group: RecipeGroup.tools,
+      station: Station.workbench,
+    ),
+    Recipe(
+      result: 'pergamino_curar',
+      ingredients: {Items.hoja: 4, Items.resina: 1, Items.baya: 4},
+      learnedBy: {Items.resina},
+      group: RecipeGroup.tools,
+      station: Station.workbench,
+    ),
+    Recipe(
+      result: 'pergamino_aura',
+      ingredients: {Items.hoja: 4, Items.resina: 1, Items.baya: 4},
+      learnedBy: {Items.resina},
+      group: RecipeGroup.tools,
+      station: Station.workbench,
+    ),
+    Recipe(
+      result: 'pergamino_sanar',
+      ingredients: {Items.hoja: 4, Items.resina: 1, Items.baya: 4},
+      learnedBy: {Items.resina},
+      group: RecipeGroup.tools,
+      station: Station.workbench,
+    ),
+    Recipe(
+      result: 'pergamino_vigor',
+      ingredients: {Items.hoja: 4, Items.resina: 1, Items.baya: 4},
+      learnedBy: {Items.resina},
+      group: RecipeGroup.tools,
+      station: Station.workbench,
+    ),
+    Recipe(
+      result: 'pergamino_fuego',
+      ingredients: {Items.hoja: 4, Items.resina: 1, Items.pedernal: 2},
+      learnedBy: {Items.resina},
+      group: RecipeGroup.tools,
+      station: Station.workbench,
+    ),
+    Recipe(
+      result: 'pergamino_hielo',
+      ingredients: {Items.hoja: 4, Items.resina: 1, Items.fibra: 2},
+      learnedBy: {Items.resina},
+      group: RecipeGroup.tools,
+      station: Station.workbench,
+    ),
+    Recipe(
+      result: 'pergamino_rayo',
+      ingredients: {Items.hoja: 4, Items.resina: 1, Items.pluma: 2},
+      learnedBy: {Items.resina},
+      group: RecipeGroup.tools,
+      station: Station.workbench,
+    ),
+    Recipe(
+      result: 'pergamino_tierra',
+      ingredients: {Items.hoja: 4, Items.resina: 1, Items.piedra: 4},
+      learnedBy: {Items.resina},
+      group: RecipeGroup.tools,
+      station: Station.workbench,
+    ),
+    Recipe(
+      result: 'pergamino_agua',
+      ingredients: {Items.hoja: 4, Items.resina: 1, Items.fibra: 2},
+      learnedBy: {Items.resina},
+      group: RecipeGroup.tools,
+      station: Station.workbench,
+    ),
+    Recipe(
+      result: 'pergamino_barrera',
+      ingredients: {Items.hoja: 4, Items.resina: 1, Items.piedra: 2},
+      learnedBy: {Items.resina},
       group: RecipeGroup.tools,
       station: Station.workbench,
     ),

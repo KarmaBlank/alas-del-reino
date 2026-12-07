@@ -858,15 +858,56 @@ proyectil o el anillo, y un estallido al llegar).
 | Ola (`agua`) | daño | 15 | 0,3 s | proyectil, daño 6, **moja** y **apaga** la quemadura |
 | Barrera (`barrera`) | defensa | 12/s | — | clic derecho mantenido (§17.4) |
 
-- Los de daño **abren pelea** como un golpe (§2) y pasan por la regla
-  de elementos y reacciones (§7.4).
+- Los de daño **abren pelea** como un golpe (§2) y pasan por la
+  **afinidad** de elementos (§7.4: fuego a planta pega más, a agua
+  menos; el fuego pierde 25 % en zona de agua). Las **reacciones** no
+  las disparan directo: las arman con sus estados (fuego quema, agua
+  moja) para que las cierre la técnica de una criatura.
 - **Coop**: curar y el aura viajan como mensaje (`CombatNet.spell`: id,
   dónde, carga) y cada PC aplica lo suyo; el aura se guarda en el
   estado del jugador (serializable). El daño a salvajes va por el
   anfitrión como cualquier golpe.
 - Recetas de pergaminos: hoja 4 + resina 1 + fuego: brasa (o pedernal 2)
   · hielo/agua: fibra 2 · rayo: pluma 2 · tierra: piedra 4 · movimiento:
-  pluma 1 · curar/aura/sanar/vigor: baya 4.
+  pluma 1 · curar/aura/sanar/vigor: baya 4 · barrera: piedra 2. Se
+  aprenden al tener resina. Los pergaminos son de 1 por casilla.
+
+### 17.6.1 Cómo quedó (parte 3)
+
+- **R / Mayús+R** eligen hechizo **solo con bastón o varita en la
+  mano**; sin ellos, Mayús+R sigue siendo reaparecer (prueba).
+- **Varita**: daño 2, sin parry; **bastón**: daño 4, alcance 1,8, sin
+  parry. Con el hechizo elegido sin maná (y sin cargar), el clic pincha.
+- **Rayo**: instantáneo a lo que miras (la misma puntería de las
+  flechas); **tierra**: cono frente a ti, quiebre ×3 y empuje de 3 u en
+  0,25 s; **fuego, hielo, agua**: proyectiles rectos a 22 u/s por 1,4 s
+  (+10 u con bastón), con estela de chispas del color del hechizo. El
+  fuego a carga completa deja 2 pilas de quemadura.
+- **Hielo**: la salvaje corre ×0,6 durante 3 s (`Fighter.slow`, en la
+  sala). **Vigor**: `Fighter.vigor` (+20 % a sus golpes) y
+  `boostNext` (×1,5 a su próxima Q o a la cargada montada), en la sala.
+  Vigor fuera de pelea no se lanza (devuelve el maná).
+- **Sanar** fuera de pelea repone el aguante guardado de tu criatura
+  afuera (a < 20 u); sin criatura cerca o ya entera, no se lanza.
+- **Paso fugaz**: avanza de a 0,5 u y se detiene ante una loma más alta
+  que 0,6 u o un obstáculo (`FlightWorld.obstaclePush`); en el suelo
+  queda pegado al suelo. **Impulso**: cae con subida 9 u/s y 8 u/s
+  adelante. **Caída lenta**: 6 s sin bajar más rápido que 2 u/s y sin
+  daño de caída.
+- **Aura**: absorbe antes que la vida; se guarda en `combate.json`
+  (`aura`: lo que queda y su tiempo) con el maná (`mana`) y el hechizo
+  (`hechizo`). **Barrera**: para todo golpe frontal (cuenta como
+  bloqueado para la sala), sin gastar estamina; destello azul y metal
+  agudo.
+- **Mano**: la izquierda abierta con una luz del color del hechizo que
+  crece y titila con la carga; con la Barrera, al centro y aplastada de
+  frente. **HUD**: barra de maná azul bajo la de estamina (con bastón o
+  varita, o si no está llena) y el hechizo con su costo a la izquierda
+  de la mira (gris si no alcanza).
+- **Coop**: `CombatNet.spell` es `f6hech` (`s` id, `p` dónde, `c` carga,
+  `z` la zona si es para la criatura).
+- Pendiente: los otros jugadores no ven tus proyectiles (como las
+  flechas) ni tu luz en la mano; la vista en 3.ª persona no la muestra.
 
 ### 17.7 Partes (un commit cada una)
 

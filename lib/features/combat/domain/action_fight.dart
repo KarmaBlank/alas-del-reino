@@ -8,6 +8,7 @@ import 'elements.dart';
 import 'melee.dart';
 import 'mount_moves.dart';
 import 'posture.dart';
+import 'spells.dart';
 import 'techniques.dart';
 
 /// En qué anda el cerebro de una criatura en la pelea (`combate.md` §8.2,
@@ -162,6 +163,13 @@ class Fighter {
   /// La tambaleó un jugador (parry, fuerte o flecha a tope): combo.
   bool openByPlayer = false;
 
+  /// Lenta por la Lanza de hielo (s, §17.6): corre ×0,6.
+  double slow = 0;
+
+  /// Vigor (s, §17.6): +20 % de daño; [boostNext] ×1,5 a su próxima Q.
+  double vigor = 0;
+  bool boostNext = false;
+
   // Compañeras.
   double charge = 0;
   double chargeRate = 1;
@@ -208,6 +216,9 @@ class Fighter {
     'br': broken,
     'ex': exposed,
     'op': openByPlayer,
+    if (slow > 0) 'sl': slow,
+    if (vigor > 0) 'vg': vigor,
+    if (boostNext) 'bn': 1,
     'ch': charge,
     'cr': chargeRate,
     'tm': {for (final e in timed.entries) '${e.key.index}': e.value},
@@ -232,6 +243,9 @@ class Fighter {
       ..broken = (j['br'] as num?)?.toDouble() ?? 0
       ..exposed = (j['ex'] as num?)?.toDouble() ?? 0
       ..openByPlayer = j['op'] == true
+      ..slow = (j['sl'] as num?)?.toDouble() ?? 0
+      ..vigor = (j['vg'] as num?)?.toDouble() ?? 0
+      ..boostNext = j['bn'] != null
       ..charge = (j['ch'] as num?)?.toDouble() ?? 0
       ..chargeRate = (j['cr'] as num?)?.toDouble() ?? 1;
     f.aim.setValues(
@@ -317,6 +331,7 @@ class PlayerHit {
     this.burn = false,
     this.arrow = false,
     this.twoHand = false,
+    this.spell,
   });
 
   /// Daño base (arma × complemento).
@@ -333,6 +348,9 @@ class PlayerHit {
   /// Del mandoble: su fuerte tambalea más (§17.2).
   final bool twoHand;
 
+  /// Un hechizo de daño (§17.6): su id; trae su efecto.
+  final String? spell;
+
   Map<String, Object> toJson() => {
     'b': base,
     'm': mult,
@@ -342,6 +360,7 @@ class PlayerHit {
     if (burn) 'f': 1,
     if (arrow) 'a': 1,
     if (twoHand) 'd': 1,
+    's': ?spell,
   };
 
   factory PlayerHit.fromJson(Map<String, Object?> j) => PlayerHit(
@@ -353,6 +372,7 @@ class PlayerHit {
     burn: j['f'] != null,
     arrow: j['a'] != null,
     twoHand: j['d'] != null,
+    spell: j['s'] as String?,
   );
 }
 
@@ -500,6 +520,8 @@ class ActionFight {
       f.flinch = math.max(0, f.flinch - dt);
       f.broken = math.max(0, f.broken - dt);
       f.exposed = math.max(0, f.exposed - dt);
+      f.slow = math.max(0, f.slow - dt);
+      f.vigor = math.max(0, f.vigor - dt);
       if (f.stagger <= 0) f.openByPlayer = false;
       _statuses(f, dt);
       if (f.wild) {
@@ -507,6 +529,7 @@ class ActionFight {
         final decay = math.pow(attentionDecay, dt).toDouble();
         f.attention.updateAll((_, v) => v * decay);
         if (simulateWild) _wildBrain(f, dt);
+        if (f.slow > 0) f.speed *= Spells.slowFactor;
       } else {
         f.basicCd = math.max(0, f.basicCd - dt);
         f.secondCd = math.max(0, f.secondCd - dt);
@@ -686,12 +709,19 @@ class ActionFight {
       mult *= 1.5;
     }
     if (f.exposed > 0) mult *= exposedMult;
+    final spell = Spells.byId(h.spell);
+    final element = spell?.element;
+    if (element != null) {
+      mult *= Elements.affinity(element, f.c.elements);
+      if (waterZone && element == CreatureElement.fire) mult *= 0.75;
+    }
     final dmg = math
         .max(1, (h.base * mult * (1 - f.c.defensePercent)).round())
         .toDouble();
     final source = 'j:$player';
     _damage(f, dmg, source: source);
     if (h.burn) _addStatus(f, Status.burn);
+    if (spell != null) _spellEffect(f, spell, h.charge);
     _poise(f, h.poise * (f.exposed > 0 ? 2 : 1), byPlayer: true);
     if (firstStrikePending) {
       firstStrikePending = false;
@@ -706,6 +736,8 @@ class ActionFight {
       );
     } else if (h.arrow && h.charge >= 0.95) {
       _stagger(f, 0.3, byPlayer: true);
+    } else if (h.spell == Spells.rayo) {
+      _stagger(f, Spells.stunTime, byPlayer: true);
     } else {
       _flinch(f); // también las flechas (§17.3)
     }
@@ -717,6 +749,40 @@ class ActionFight {
       if (mine != null) _gainCharge(mine, chargePlayerHit);
     }
     return dmg;
+  }
+
+  /// El efecto de un hechizo de daño (§17.6). El empuje de la tierra lo
+  /// hace el controlador (mueve el cuerpo); aquí su quiebre ya viene ×3.
+  void _spellEffect(Fighter f, SpellDef s, double charge) {
+    switch (s.id) {
+      case Spells.fuego:
+        _addStatus(f, Status.burn, n: charge >= 0.99 ? 2 : 1);
+      case Spells.hielo:
+        f.slow = Spells.slowTime;
+      case Spells.agua:
+        f.c.statuses.remove(Status.burn);
+        _addStatus(f, Status.wet);
+    }
+  }
+
+  /// El jugador [player] sanó a su compañera ([fraction] de su aguante,
+  /// §17.6). Devuelve lo curado.
+  double healCreature(String player, double fraction) {
+    final m = creatureOf(player);
+    if (m == null || m.tired) return 0;
+    final before = m.c.hp;
+    m.c.hp = math.min(m.c.maxHp.toDouble(), m.c.hp + m.c.maxHp * fraction);
+    return m.c.hp - before;
+  }
+
+  /// Vigor a la compañera de [player] (§17.6).
+  bool invigorate(String player) {
+    final m = creatureOf(player);
+    if (m == null || m.tired) return false;
+    m
+      ..vigor = Spells.vigorTime
+      ..boostNext = true;
+    return true;
   }
 
   /// El PC del jugador decidió cómo le fue contra el golpe de [wildId]
@@ -772,6 +838,7 @@ class ActionFight {
       }
     }
     if (to.broken > 0 || to.stagger > 0) mult *= 1.5;
+    if (from.vigor > 0) mult *= Spells.vigorDamage;
     if (reaction == Reaction.storm || reaction == Reaction.bake) mult *= 1.5;
     final p = (t?.power ?? 1) * power;
     final dmg = math
@@ -1232,7 +1299,9 @@ class ActionFight {
   void _landAbility(Fighter f, Fighter t) {
     final tech = MountMoves.strongest(f.c.loadout);
     final combo = t.stagger > 0 && t.openByPlayer;
-    _creatureStrike(f, t, tech, extra: combo ? comboMult : 1);
+    final boost = f.boostNext ? Spells.vigorAbility : 1.0;
+    f.boostNext = false;
+    _creatureStrike(f, t, tech, extra: (combo ? comboMult : 1) * boost);
     if (combo) {
       t.broken = comboStagger;
       _stagger(t, comboStagger);
@@ -1280,7 +1349,10 @@ class ActionFight {
       final t = fighters[id];
       if (t == null || !t.wild || t.tired) continue;
       final combo = move == MountMove.charged && t.stagger > 0 && t.openByPlayer;
-      _creatureStrike(m, t, tech, extra: combo ? comboMult : 1);
+      final boost = move == MountMove.charged && m.boostNext
+          ? Spells.vigorAbility
+          : 1.0;
+      _creatureStrike(m, t, tech, extra: (combo ? comboMult : 1) * boost);
       if (move == MountMove.charged) {
         _stagger(t, combo ? comboStagger : MountMoves.chargedStagger);
         t.exposed = exposedTime;
@@ -1297,6 +1369,7 @@ class ActionFight {
       }
     }
     if (move == MountMove.charged) {
+      m.boostNext = false;
       events.add(
         FightEvent(FightEventKind.ability, actor: m.id, target: targets.isEmpty ? '' : targets.first, text: tech.id),
       );

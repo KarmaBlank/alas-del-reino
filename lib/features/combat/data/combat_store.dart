@@ -7,7 +7,15 @@ import '../domain/equipment.dart';
 
 /// Lo que el combate guarda entre partidas (`combate.md` §12).
 class CombatSave {
-  CombatSave({Equipment? equipment, Map<int, double>? hp, this.bird})
+  CombatSave({
+    Equipment? equipment,
+    Map<int, double>? hp,
+    this.bird,
+    this.mana,
+    this.spell,
+    this.aura = 0,
+    this.auraTime = 0,
+  })
     : equipment = equipment ?? Equipment(),
       hp = hp ?? {};
 
@@ -18,6 +26,12 @@ class CombatSave {
 
   /// Estado del ave (`mount.md` §16): null en partidas viejas.
   String? bird;
+
+  /// Maná y hechizo elegido (`combate.md` §17.5); el Aura escudo que
+  /// queda (lo que absorbe y cuánto dura, §17.6).
+  double? mana;
+  String? spell;
+  double aura, auraTime;
 
   static const version = 2;
 
@@ -41,6 +55,9 @@ class CombatSave {
     'equipo': equipment.toJson(),
     'ave': ?bird,
     'hp': {for (final e in hp.entries) '${e.key}': e.value},
+    'mana': ?mana,
+    'hechizo': ?spell,
+    if (auraTime > 0) 'aura': [aura, auraTime],
   };
 
   factory CombatSave.fromJson(Map<String, Object?> j) {
@@ -60,6 +77,10 @@ class CombatSave {
           : Equipment(),
       hp: hp,
       bird: j['ave'] as String?,
+      mana: (j['mana'] as num?)?.toDouble(),
+      spell: j['hechizo'] as String?,
+      aura: ((j['aura'] as List?)?.first as num?)?.toDouble() ?? 0,
+      auraTime: ((j['aura'] as List?)?.last as num?)?.toDouble() ?? 0,
     );
   }
 }

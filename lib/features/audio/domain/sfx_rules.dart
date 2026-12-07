@@ -26,6 +26,14 @@ enum SfxKind {
   parry,
   cloth,
   bowString,
+  // Hechizos (§10.8.1, `combate.md` §17.6).
+  spellFire,
+  spellIce,
+  spellZap,
+  spellEarth,
+  spellWater,
+  spellHeal,
+  spellWind,
 }
 
 /// Un efecto para el isolate (se manda como lista).

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/ui/ui_components.dart';
@@ -75,6 +77,9 @@ class CombatView {
     this.heavy = 0,
     this.hint = '',
     this.log = const [],
+    this.mana = -1,
+    this.spell = '',
+    this.spellReady = true,
   });
   final bool inFight;
   final List<CombatUnit> wild;
@@ -94,6 +99,14 @@ class CombatView {
   final String hint;
   final List<String> log;
 
+  /// Tu maná (0–1; −1 no se muestra, §17.5).
+  final double mana;
+
+  /// El hechizo elegido con su costo ('' sin bastón ni varita) y si
+  /// alcanza el maná (si no, gris).
+  final String spell;
+  final bool spellReady;
+
   @override
   bool operator ==(Object other) =>
       other is CombatView &&
@@ -106,6 +119,9 @@ class CombatView {
       other.draw == draw &&
       other.heavy == heavy &&
       other.hint == hint &&
+      other.mana == mana &&
+      other.spell == spell &&
+      other.spellReady == spellReady &&
       _same(other.wild, wild) &&
       _same(other.log, log);
 
@@ -119,7 +135,8 @@ class CombatView {
 
   @override
   int get hashCode =>
-      Object.hash(inFight, charge, stamina, exhausted, arrows, draw, heavy, hint);
+      Object.hash(inFight, charge, stamina, exhausted, arrows, draw, heavy, hint,
+          mana, spell, spellReady);
 }
 
 /// Las 3 casillas (§6): armadura, mano y complemento.
@@ -320,6 +337,46 @@ class _CombatCrossViewState extends State<CombatCrossView>
                     ),
                   );
                 },
+              ),
+            ),
+          ),
+          // El maná, azul, bajo la estamina (§17.5).
+          Center(
+            child: Padding(
+              padding: EdgeInsets.only(top: 56 * k),
+              child: ValueListenableBuilder<CombatView?>(
+                valueListenable: widget.view,
+                builder: (context, v, _) => AnimatedOpacity(
+                  opacity: (v?.mana ?? -1) >= 0 ? 1 : 0,
+                  duration: UiMotion.change,
+                  child: _bar(
+                    math.max(0, v?.mana ?? 0),
+                    const Color(0xFF5AA8FF),
+                    k,
+                    height: 4,
+                    width: 90,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          // El hechizo elegido, a la izquierda de la mira (R lo cambia).
+          Center(
+            child: Padding(
+              padding: EdgeInsets.only(right: 190 * k, top: 6 * k),
+              child: ValueListenableBuilder<CombatView?>(
+                valueListenable: widget.view,
+                builder: (context, v, _) => (v?.spell ?? '').isEmpty
+                    ? const SizedBox.shrink()
+                    : Text(
+                        '✦ ${v!.spell}',
+                        style: UiText.detail(
+                          k,
+                          color: v.spellReady
+                              ? const Color(0xFFBFE0FF)
+                              : Colors.white38,
+                        ).copyWith(fontWeight: FontWeight.w700),
+                      ),
               ),
             ),
           ),

@@ -63,6 +63,16 @@ abstract final class CombatNet {
     'w': ?wild,
   };
 
+  /// Un hechizo de apoyo (`combate.md` §17.6): curar y el aura los
+  /// aplica cada PC a su jugador si está cerca de [at]; sanar y vigor
+  /// los aplica el anfitrión a la criatura de quien lo lanzó.
+  static Map<String, Object?> spell(
+    String id,
+    List<double> at,
+    double charge, {
+    int? zoneId,
+  }) => {'k': 'f6hech', 's': id, 'p': at, 'c': charge, 'z': ?zoneId};
+
   /// Montado: la montura hace [move] contra [targets].
   static Map<String, Object?> mountMove(
     int zoneId,

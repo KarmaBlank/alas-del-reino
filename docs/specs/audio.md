@@ -418,6 +418,13 @@ lista: los números viejos no cambian):
 | `parry` | Parry | Campanada brillante (2 637 y 3 951 Hz) con cola de 0,7 s + clic |
 | `cloth` | Esquiva | Ruido por pasabanda 900 Hz con forma de soplo corto, 0,22 s |
 | `bowString` | Soltar el arco (`combate.md` §17.3) | Chasquido de ruido (1,4 kHz) + zumbido grave que cae (180 Hz), 0,3 s |
+| `spellFire` | Bola de fuego (`combate.md` §17.6) | Ruido grave que sopla (pasabajos 1,2 kHz) con chasquidos sueltos, 0,6 s |
+| `spellIce` | Lanza de hielo | Parciales de cristal (2,1 / 3,1 / 4,2 kHz) que titilan a 18 Hz + siseo agudo, 0,6 s |
+| `spellZap` | Rayo | Zumbido cuadrado de 110 Hz + chispazos de ruido cortado a saltos (3,5 kHz), 0,45 s |
+| `spellEarth` | Puño de tierra | Golpe de 45 Hz que cae + retumbo grave, 0,7 s |
+| `spellWater` | Ola | Chapoteo que sube de 500 a 2 000 Hz + burbuja, 0,5 s |
+| `spellHeal` | Curar, aura, sanar, vigor | Tres notas que suben (sol, si, re), suaves, 0,9 s |
+| `spellWind` | Impulso, paso fugaz, caída lenta | Soplo que sube y baja (0,4–1,8 kHz), 0,5 s |
 
 `pitch` cambia el tono (el fuerte suena más grave) y `gain` la fuerza.
 Pico de cada uno por debajo de −6 dBFS al 100 %.

@@ -25,6 +25,11 @@ enum OffHand {
   /// El arco ([HandView.leftItem]) al centro; la derecha tira la cuerda
   /// con [WeaponPose.off] (la tensión).
   bow,
+
+  /// La mano de hechizos (bastón o varita, §17.4): la palma abierta con
+  /// la luz ([HandView.leftItem]) que crece con [WeaponPose.off] (la
+  /// carga); con [HandView.barrier], al frente y aplastada (la Barrera).
+  spell,
 }
 
 /// Las manos a la vista en 1.ª persona (`primera_persona.md` §4): dos
@@ -196,6 +201,10 @@ class HandView {
 
   /// La mano izquierda (§17.1).
   OffHand offHand = OffHand.free;
+
+  /// La Barrera está arriba (§17.4, con [OffHand.spell]).
+  bool barrier = false;
+  double _barrierUp = 0;
 
   /// Cuánto está arriba el escudo (suavizado, 0–1).
   double _shieldUp = 0;
@@ -386,6 +395,7 @@ class HandView {
     _prevF.setFrom(_f);
     _hasPrev = true;
 
+    _spellT += dt;
     if (_grabT >= 0) {
       _grabT += dt;
       if (_grabT >= GrabGesture.duration) _grabT = -1;
@@ -504,7 +514,12 @@ class HandView {
     final grabLeft = _grabT >= 0 && _grabHand == 1;
     final up = (offHand == OffHand.shield ? weapon.off : 0.0).clamp(0.0, 1.0);
     _shieldUp += (up - _shieldUp) * (1 - math.exp(-22 * dt));
-    if (offHand == OffHand.bow && _shownLeft != null && !grabLeft) {
+    _barrierUp += ((barrier ? 1.0 : 0.0) - _barrierUp) * (1 - math.exp(-18 * dt));
+    final casting = offHand == OffHand.spell && _shownLeft != null && !grabLeft;
+    if (casting) {
+      left.visible = true;
+      _spell(left, eye, hide);
+    } else if (offHand == OffHand.bow && _shownLeft != null && !grabLeft) {
       left.visible = true;
       right.visible = true;
       _bow(left, right, eye, hide);
@@ -518,6 +533,7 @@ class HandView {
       left.visible = _shownLeft != null || grabLeft;
     }
     if (left.visible &&
+        !casting &&
         !(offHand == OffHand.bow && _shownLeft != null && !grabLeft) &&
         !(offHand == OffHand.twoHand && right.visible && !grabLeft) &&
         !(offHand == OffHand.shield && _shownLeft != null && !grabLeft)) {
@@ -551,8 +567,49 @@ class HandView {
         ..add(left.position);
     }
     _fistPose(grabReach, grabClose);
+    if (casting) {
+      // La palma se abre al cargar y al sostener la Barrera.
+      final o = math.max(weapon.off.clamp(0.0, 1.0), _barrierUp);
+      _fists[1].scale = vm.Vector3(1 + 0.25 * o, 1 - 0.3 * o, 1 + 0.2 * o);
+    }
     grabAt.setFrom(_arms[_grabHand].position);
   }
+
+  /// La mano de hechizos (§17.4): abajo a la izquierda con una luz
+  /// chica; al cargar sube al frente y la luz crece y titila; con la
+  /// Barrera, al centro y la luz se aplasta en un escudo de frente.
+  void _spell(Node left, vm.Vector3 eye, double hide) {
+    final c = weapon.off.clamp(0.0, 1.0);
+    final b = _barrierUp;
+    final k = math.max(c * 0.7, b);
+    _local.setValues(
+        -holdX * 0.95 +
+            holdX * 0.75 * k -
+            (sway.x * 0.7 + sway.lagYaw * 0.1) * depth,
+        holdY +
+            (0.01 + 0.035 * c + 0.05 * b) * depth +
+            (sway.y * 0.8 + sway.lagPitch * 0.1) * depth -
+            hide,
+        holdZ + (0.01 + 0.03 * k + sway.z) * depth);
+    _place(left, eye, _local);
+    _q4.setFrom(_armGuard);
+    _mirror(_q4);
+    left.rotation = _camRot * _q4;
+    // La luz va en los ejes de la cámara (para aplastarla de frente),
+    // delante de la palma.
+    _items[1].rotation = _q4.conjugated();
+    _thumbInside(1, -1);
+    final orb = _shownLeft!;
+    const s = TravelerBody.scale;
+    final flicker = 1 + 0.08 * math.sin(_spellT * 31) * c;
+    final g = (0.45 + 0.9 * c) * flicker;
+    orb
+      ..position = vm.Vector3(0, (0.012 + 0.01 * b) * s, (0.02 + 0.01 * c) * s)
+      ..scale = vm.Vector3(
+          s * (g + 3.2 * b), s * (g + 3.2 * b), s * (g * (1 - b) + 0.35 * b));
+  }
+
+  double _spellT = 0;
 
   /// La izquierda sobre el pomo del arma de la derecha (el mandoble,
   /// §17.2): misma orientación, un poco más atrás en el mango.
