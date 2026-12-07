@@ -142,14 +142,15 @@ Vector3 _fromFace(int face, double u, double v) {
 /// Probabilidades por celda: (pasto alto, guijarro, rama).
 const _odds = <Biome, (double, double, double)>{
   Biome.beach: (0.0, 0.12, 0.0),
-  Biome.meadow: (0.25, 0.03, 0.03),
-  Biome.dryGrass: (0.35, 0.05, 0.0),
-  Biome.forest: (0.05, 0.05, 0.3),
-  Biome.coldForest: (0.03, 0.06, 0.3),
-  Biome.tundra: (0.0, 0.08, 0.0),
-  Biome.swamp: (0.15, 0.02, 0.1),
-  Biome.plateau: (0.1, 0.08, 0.02),
-  Biome.hills: (0.05, 0.15, 0.04),
+  // 2026-12-07: más matas, guijarros y ramas (`recursos.md` §2.1).
+  Biome.meadow: (0.4, 0.05, 0.05),
+  Biome.dryGrass: (0.5, 0.07, 0.0),
+  Biome.forest: (0.1, 0.06, 0.38),
+  Biome.coldForest: (0.06, 0.08, 0.38),
+  Biome.tundra: (0.0, 0.1, 0.0),
+  Biome.swamp: (0.25, 0.03, 0.12),
+  Biome.plateau: (0.16, 0.1, 0.03),
+  Biome.hills: (0.1, 0.18, 0.05),
   Biome.rock: (0.0, 0.15, 0.0),
   Biome.cliffs: (0.0, 0.1, 0.0),
   Biome.snow: (0.0, 0.04, 0.0),
@@ -198,7 +199,7 @@ List<ResourceNode> _buildChunk(
         up: dir,
         species: (size * 1000).floor(),
         height: switch (kind) {
-          NodeKind.tallGrass => 0.16 + size * 0.1,
+          NodeKind.tallGrass => 0.34, // ResourceMeshes.tallGrassTop
           NodeKind.pebble => 0.04 + size * 0.03,
           _ => 0.02,
         },

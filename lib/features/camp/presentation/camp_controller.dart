@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
+import '../../audio/presentation/game_sounds.dart';
 import '../../coop/presentation/coop_controller.dart';
 import '../../flight/domain/flight_input.dart';
 import '../../flight/presentation/traveler_model.dart';
@@ -297,6 +298,37 @@ class CampController implements InventoryUiModel {
   // Sueltos que vuelan hacia el jugador.
   final Map<int, double> _asked = {};
 
+  /// De dónde salió lo que pediste tomar (para que vuele a la mano,
+  /// `recursos.md` §5.9): `n<id>` nodos, `i<id>` objetos sueltos.
+  final Map<String, vm.Vector3> _pickFrom = {};
+
+  /// Alto de lo que te tapa en [p] (u): la mata de pasto alto o el
+  /// arbusto más alto a cuyo lado estás (0: nada). Para esconderse
+  /// agachado (`primera_persona.md` §10).
+  double _coverAt(vm.Vector3 p) {
+    var best = 0.0;
+    _smallGrid.near(p, 0.6, (n) {
+      if (n.kind != NodeKind.tallGrass) return;
+      final r = 0.3 * n.scale;
+      if (n.base.distanceToSquared(p) > r * r) return;
+      if (_world.presenceOf(n.id, _age).show != NodeShow.present) return;
+      best = math.max(best, n.height * n.scale);
+    });
+    _treeGrid.near(p, 2, (n) {
+      if (n.kind != NodeKind.bush) return;
+      final r = n.pickRadius * 1.2;
+      if (n.base.distanceToSquared(p) > r * r) return;
+      best = math.max(best, n.height);
+    });
+    return best;
+  }
+
+  /// Lo recogido llegó a la mano (`recursos.md` §5.9): el enganche del
+  /// sonido «en la mano» (lo pone la música; el de entrar a la mochila
+  /// sigue en [receive]).
+  void Function(String item)? onPickupInHand;
+  final vm.Vector3 _pickupChest = vm.Vector3.zero();
+
   String get _me => '${coop.session?.localId ?? 0}';
   bool get _authorityHere => coop.session == null || coop.session!.isHost;
 
@@ -337,6 +369,13 @@ class CampController implements InventoryUiModel {
     _view?.dispose();
     _view = CampView(game.scene, game.flightWorld.surfaceRadius);
     _field = SmallNodeField(game.flightWorld.sampler);
+    // Roce de hierbas al pasar (`audio.md` §10.3).
+    // Escondite al agacharse (`primera_persona.md` §10).
+    game.coverAt = _coverAt;
+    GameSounds.tallPlantsNear = (p, r) =>
+        _field?.near(p, r).any((n) =>
+            n.kind == NodeKind.tallGrass || n.kind == NodeKind.bush) ??
+        false;
     _treesV2 = SceneryTreeSource(game.flightWorld.sampler);
     SceneryRenderer.presence = _presence;
     _resetWorld();
@@ -378,6 +417,7 @@ class CampController implements InventoryUiModel {
     t.elbows[0].add(v.axeInHand);
     t.elbows[1].add(v.torchInHand);
     _hands = HandView(v.root);
+    v.onPickupArrived = (item) => onPickupInHand?.call(item);
   }
 
   void _detachTools() {
@@ -470,6 +510,16 @@ class CampController implements InventoryUiModel {
       h(dt);
     }
 
+    // Lo recogido vuela a la mano de la vista o, en 3.ª, al pecho.
+    final hands = _hands;
+    if (hands != null && hands.showing) {
+      view.pickupHand = hands.grabAt;
+    } else {
+      view.pickupHand = _pickupChest
+        ..setFrom(_pos)
+        ..addScaled(_up, TravelerBody.chestAboveCenter);
+    }
+    view.swayGrass(game.cameraPosition, game.worldTime);
     view.update(dt, game.cameraPosition, _night,
         torchAt: _torchFlameAt, torchUp: _up, torchLean: _fwd * -0.05);
     _updateLights(dt);
@@ -973,6 +1023,7 @@ class CampController implements InventoryUiModel {
       _request({'k': 'desarmar', 'i': t.id});
     } else {
       _crouchT = 0;
+      _pickFrom['n${t.id}'] = t.point.clone();
       _request({'k': 'tomar', 'n': t.id, 'node': nodeJson(t.node!)});
     }
   }
@@ -991,6 +1042,7 @@ class CampController implements InventoryUiModel {
           _toast(_axeInHand ? 'Clic para talar' : 'Necesitas un hacha');
           return;
         }
+        _pickFrom['n${n.id}'] = t.point.clone();
         _request({'k': 'tomar', 'n': n.id, 'node': nodeJson(n)});
       case _TargetKind.drop:
         _crouchT = 0;
@@ -1018,6 +1070,7 @@ class CampController implements InventoryUiModel {
     final at = _asked[d.id];
     if (at != null && _clock - at < 2) return;
     _asked[d.id] = _clock;
+    _pickFrom['i${d.id}'] = d.position.clone();
     _request({'k': 'recoger', 'i': d.id});
   }
 
@@ -1619,13 +1672,26 @@ class CampController implements InventoryUiModel {
       _toast('¡Cae el árbol!');
     }
     if (gained.isEmpty) return;
+    _flyGained(c, gained);
     receive(gained);
+  }
+
+  /// Lo que tomaste vuela a tu mano (`recursos.md` §5.9): el primer
+  /// objeto, desde donde estaba; en 1.ª persona la mano lo agarra.
+  void _flyGained(Map<String, Object?> c, Map<String, int> gained) {
+    final k = c['k'];
+    if (c['j'] != _me || (k != 'tomado' && k != 'recogido')) return;
+    final from = _pickFrom.remove(k == 'tomado' ? 'n${c['n']}' : 'i${c['i']}');
+    if (from == null) return;
+    _view?.flyPickup(gained.keys.first, from, _up);
+    if (game.firstPersonAmount > 0.5) _hands?.grab();
   }
 
   /// Suma [items] al inventario con sus avisos y recetas nuevas; lo que no
   /// cabe cae a los pies (lo usa también la fase 9).
   void receive(Map<String, int> items) {
     if (items.isEmpty) return;
+    GameSounds.pickup(); // `audio.md` §10.5
     final spill = <String, int>{};
     for (final e in items.entries) {
       final left = inventory.add(e.key, e.value);

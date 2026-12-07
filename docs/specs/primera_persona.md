@@ -216,3 +216,28 @@ el lado de los cubitos arrancados.
 - Fauna (`game_animals.dart`): conejo, jabalí, faisán, zorro y uro a la
   escala nueva. **Pendiente**: el pato (`pond_life.dart`, lo tenía otra
   sesión abierto), aves y muebles (§7).
+
+## 10. Agacharse (2026-12-07, pedido del dueño)
+
+- **Mantener C** agacha; al soltarla te levantas. Solo a pie, en el
+  suelo y fuera del agua (montado, nadando o en el aire, no).
+- Todo con un resorte (12/s, sin saltos, `Crouch`): los ojos bajan al
+  **58 %** de su altura sobre los pies (de ~0,44 a ~0,26 u, dentro del
+  pasto alto); el cuerpo dobla rodillas, adelanta el torso y baja la
+  raíz (`TravelerModel.crouch`).
+- **Más lento**: el 45 % de caminar; con Shift agachado no corre.
+- **Te escondes** (`criaturas.md` §4.5.x y §5.2.1): agachado cuentas
+  como `PlayerMotion.crouched` (te oyen menos y la confianza sube
+  acercándote así). Si además estás dentro de una mata de pasto alto o
+  junto a un arbusto que llegue al 80 % de tus ojos agachados
+  (`Crouch.hidden`, alto de la cubierta de `CampController`), las
+  criaturas no te ven y te oyen a la mitad.
+- Antes la C largaba carreras: ahora se largan cruzando el rayo de un
+  santuario despierto (`coop_loop.md` §3.1, `guia.md` §4).
+- Pendiente: agacharse con el mando (sugiero clic del stick izquierdo).
+
+## 11. Agarrar con la mano (2026-12-07, pedido del dueño)
+
+Al recoger, en 1.ª persona la mano libre se estira, se abre y se cierra
+cuando el objeto le llega volando (`recursos.md` §5.9, `GrabGesture`,
+`HandView.grab`). `HandView.grabAt` es a dónde vuela lo recogido.

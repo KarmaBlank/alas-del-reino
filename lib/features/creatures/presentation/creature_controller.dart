@@ -842,15 +842,20 @@ class CreatureController {
       motion = PlayerMotion.running; // saltando o cayendo: brusco
     } else if (speed < 0.3) {
       motion = PlayerMotion.still;
-    } else if (speed < 1.6) {
-      // Aún no hay agacharse: caminar despacio cuenta como «con calma».
+    } else if (game.crouch.crouched) {
+      // Agachado con la C (`primera_persona.md` §10).
       motion = PlayerMotion.crouched;
     } else if (speed < 3.5) {
       motion = PlayerMotion.walking;
     } else {
       motion = PlayerMotion.running;
     }
-    return PlayerSighting(position: s.rider.position.clone(), motion: motion);
+    // Agachado en el pasto alto o un arbusto: no te ven (§5.2.1).
+    return PlayerSighting(
+      position: s.rider.position.clone(),
+      motion: motion,
+      hidden: !s.mounted && game.hiddenInCover,
+    );
   }
 
   void _tickLive(

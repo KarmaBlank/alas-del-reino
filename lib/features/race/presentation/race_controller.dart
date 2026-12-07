@@ -259,7 +259,21 @@ class RaceController {
         'fr': [f.forward.x, f.forward.y, f.forward.z],
       };
 
-  /// En el podio, C es la revancha en el mismo circuito.
+  /// Larga desde el rayo de un santuario (`coop_loop.md` §3.1): la
+  /// carrera de ahí o, desde el podio, la revancha. Corriendo, nada.
+  void startFromGate() {
+    if (active && !_over) return;
+    toggle();
+  }
+
+  /// Abandona la carrera en curso (N). false si no había una.
+  bool abandon() {
+    if (!active || _over) return false;
+    _end();
+    return true;
+  }
+
+  /// En el podio, la revancha en el mismo circuito; corriendo, abandona.
   void toggle({bool clean = false}) {
     final finished = _over;
     if (active && !finished) {

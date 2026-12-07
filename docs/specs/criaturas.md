@@ -620,9 +620,11 @@ su territorio, que deje de seguirte.
     detrás de un árbol, no se entera; corriendo a 5 u, sí.
   - Se calcula solo si estás dentro de su vista (a menos de 20 u y a
     más de 1,5) y a su ritmo de cerebro (10 Hz cerca).
-- **Agacharse.** Aún no hay tecla de agacharse: caminar despacio
-  (< 1,6 u/s) cuenta como agachado. Si la fase 3 agrega una, entra por
-  el mismo `PlayerMotion.crouched`.
+- **Agacharse** (2026-12-07, `primera_persona.md` §10): mantener **C**
+  agacha y entra por `PlayerMotion.crouched` (ya no cuenta caminar
+  despacio). Agachado **dentro de pasto alto o junto a un arbusto** que
+  llegue al 80 % de tus ojos agachados, la vista queda tapada como en
+  §5.2.1 (`PlayerSighting.hidden`): no te ve y te oye a la mitad.
 - **Territorio.**
   - Fuera de su territorio no le importas: la territorial no advierte y
     la curiosa no te sigue.
@@ -1128,8 +1130,8 @@ Diferencias con lo escrito arriba (decididas al implementar):
   tomadas. Por ahora: **H** (mantener) extiende la mano, **V** saca o
   guarda la compañera, **X** la llama, **J** abre el Códice. Se pasan a
   R/G/E cuando esas pruebas se retiren.
-- **Agacharse** todavía no existe: caminar despacio (< 1,6 u/s) o estar
-  quieto cuenta como «con calma».
+- **Agacharse** con C (`primera_persona.md` §10) o estar quieto cuenta
+  como «con calma».
 - **LOD**: el nivel lo da la frecuencia de la física (60, 30 y 10 Hz) y
   la malla (completa o reducida) se elige al aparecer; el fundido es de
   escala (como los avatares del coop), no de dithering. Las siluetas

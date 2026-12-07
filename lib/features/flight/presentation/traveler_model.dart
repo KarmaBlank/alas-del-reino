@@ -138,6 +138,10 @@ class TravelerModel {
   double _land = 0;
   bool _wasFalling = false;
 
+  /// Agachado 0..1 (`primera_persona.md` §10): rodillas dobladas, el
+  /// torso adelante y la raíz más baja. Lo pone el juego cada cuadro.
+  double crouch = 0;
+
   /// Paracaídas o caída normal, según cuánto lleva cayendo.
   final FallPose _fallPose = FallPose();
 
@@ -252,7 +256,7 @@ class TravelerModel {
     // Paso atrás: el cuerpo se echa un poco hacia atrás.
     lean -= 0.3 * _back;
     // Caída normal: casi derecho, un poco adelante; al aterrizar, se dobla.
-    lean += 0.1 * _hop + 0.3 * _land;
+    lean += 0.1 * _hop + 0.3 * _land + 0.35 * crouch;
     lean += _accLean;
     _place(s, riding ? s.pitchAngle - lean : -lean, riding);
 
@@ -341,8 +345,8 @@ class TravelerModel {
       legSwing = _mix(legSwing, i == 0 ? -0.4 : 0.15, _hop);
       knee = _mix(knee, 0.6, _hop);
       // Aterrizaje: muslos adelante y rodillas dobladas que se estiran.
-      legSwing += -0.6 * _land;
-      knee += 1.1 * _land;
+      legSwing += -0.6 * _land - 0.7 * crouch;
+      knee += 1.1 * _land + 1.3 * crouch;
       // Paso atrás: piernas un poco dobladas.
       knee = _mix(knee, 0.5, _back);
       // Bolita.
@@ -409,7 +413,7 @@ class TravelerModel {
     // se hundan; montado no sube (la pelvis queda en la montura).
     const k = TravelerBody.scale;
     final p = s.position +
-        up * (bob - 0.035 * _ride - 0.025 * _land) +
+        up * (bob - 0.035 * _ride - 0.025 * _land - 0.05 * crouch) +
         u * TravelerBody.rootLift(_ride);
     root.localTransform = vm.Matrix4(
       r.x * k, r.y * k, r.z * k, 0, //

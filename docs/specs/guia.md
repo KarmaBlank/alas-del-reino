@@ -58,6 +58,12 @@ Construir y viajar · Pesca · Carreras · Otras. Cada tecla de
 `recursos.md` §8.3, `criaturas.md`, `combate.md`, `construccion.md` y
 `coop_loop.md` aparece una vez.
 
+**C agacha** (pedido del dueño, 2026-12-07; `primera_persona.md` §10):
+mantener C agacha (A pie). Las carreras ya no van con C: se largan
+cruzando volando el rayo dorado de un santuario despierto (y la revancha,
+igual desde el podio); N abandona la carrera en curso o, si no hay,
+pide otro circuito (`coop_loop.md` §3.1).
+
 **Zoom a pie** (pedido del dueño, 2026-12-06): a pie la rueda recorre la
 barra, así que **Mayús + rueda** hace zoom siempre (volando, la rueda
 sola sigue haciendo zoom). Si una tecla cambia en un spec, se

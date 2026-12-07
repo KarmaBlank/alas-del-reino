@@ -177,6 +177,15 @@ Una sesión típica (20–40 min, 2–4 jugadores):
 
 ### 3.1 Dónde se corre (implementado 2026-12-05)
 
+> **2026-12-07 (pedido del dueño): la C ahora agacha** (`primera_persona.md`
+> §10). La carrera de un santuario despierto se larga **cruzando volando
+> su rayo dorado** (`BeamGate`: 4 u del eje, de 3 a 140 u de alto); el
+> rayo se rearma al alejarte 30 u. Desde el podio, cruzarlo es la
+> revancha. N (o View en el mando) abandona la carrera en curso; sin
+> carrera, N pide otro circuito. La carrera limpia (Mayús+C) queda para
+> N con Mayús. Las pistas del atlas ya no largan carrera aérea con tecla
+> (pendiente: su propia puerta, como el rayo).
+
 El dueño pidió que la carrera sea un minijuego del mundo y no algo que
 se lanza en cualquier parte. Por eso:
 

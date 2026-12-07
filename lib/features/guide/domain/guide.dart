@@ -54,7 +54,7 @@ final List<GuideStep> guideSteps = [
     'Despierta un santuario',
     'Busca el rayo de luz dorada (el punto dorado del radar). Al acercarte '
         'se encienden 3 aros: pásalos todos antes de que se apaguen.',
-    'Vuela por los 3 aros en 8 s · luego C inicia una carrera ahí',
+    'Vuela por los 3 aros en 8 s · luego cruza su rayo para correr',
     (s) => s.shrines >= 1,
   ),
   GuideStep(

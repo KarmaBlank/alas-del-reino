@@ -5,6 +5,7 @@ import 'package:vector_math/vector_math.dart' as vm;
 
 import '../../../app/render_layers.dart';
 import '../../resources/domain/chop_swing.dart';
+import '../../resources/domain/pickup_feedback.dart';
 import '../domain/hand_sway.dart';
 import '../domain/traveler_body.dart';
 
@@ -28,6 +29,10 @@ class HandView {
     for (var i = 0; i < 2; i++) {
       final arm = Node(name: i == 0 ? 'mano-der' : 'mano-izq')
         ..visible = false;
+      final fist = part(
+          SphereGeometry(radius: 0.012 * s, segments: 8, rings: 6), skin)
+        ..scale = vm.Vector3(1, 0.9, 1.15);
+      _fists.add(fist);
       // El antebrazo va del puño (origen) hacia atrás (−Z), hacia el codo.
       arm
         ..add(part(
@@ -48,9 +53,7 @@ class HandView {
             sleeve)
           ..position = vm.Vector3(0, -0.002 * s, -0.065 * s)
           ..rotation = vm.Quaternion.axisAngle(_x, math.pi / 2))
-        ..add(part(SphereGeometry(radius: 0.012 * s, segments: 8, rings: 6),
-            skin)
-          ..scale = vm.Vector3(1, 0.9, 1.15));
+        ..add(fist);
       final item = Node(name: 'objeto');
       arm.add(item);
       _arms.add(arm);
@@ -66,6 +69,26 @@ class HandView {
 
   final List<Node> _arms = [];
   final List<Node> _items = [];
+  final List<Node> _fists = [];
+
+  /// Gesto de agarrar (`primera_persona.md` §11): tiempo (−1 sin gesto)
+  /// y con qué mano (0 derecha, 1 izquierda).
+  double _grabT = -1;
+  int _grabHand = 0;
+
+  /// Dónde está la mano que agarra (en el mundo): a dónde vuela lo
+  /// recogido. Vale tras [update] con la 1.ª persona a la vista.
+  final vm.Vector3 grabAt = vm.Vector3.zero();
+
+  /// Empieza el gesto: agarra con la izquierda si va libre (sin
+  /// antorcha), si no con la derecha.
+  void grab() {
+    _grabT = 0;
+    _grabHand = leftItem == null ? 1 : 0;
+  }
+
+  /// La mano está a la vista (1.ª persona): [grabAt] vale.
+  bool get showing => _shown > 0.5;
   final HandSway sway = HandSway();
   final ChopPose _chop = ChopPose();
 
@@ -148,6 +171,13 @@ class HandView {
     _prevF.setFrom(_f);
     _hasPrev = true;
 
+    if (_grabT >= 0) {
+      _grabT += dt;
+      if (_grabT >= GrabGesture.duration) _grabT = -1;
+    }
+    final grabReach = GrabGesture.reach(_grabT);
+    final grabClose = GrabGesture.close(_grabT);
+
     // Cambio de lo que llevas: baja, cambia y sube.
     if (!identical(rightItem, _shownRight) && !sway.swapping) {
       sway.startSwap();
@@ -185,7 +215,8 @@ class HandView {
 
     // Derecha: con el tajo, gira alrededor del hombro.
     final right = _arms[0];
-    right.visible = _shownRight != null || rightBare;
+    final grabRight = _grabT >= 0 && _grabHand == 0;
+    right.visible = _shownRight != null || rightBare || grabRight;
     if (right.visible) {
       ChopSwing.pose(swingT, swingHit, _chop);
       final active = swingT >= 0;
@@ -200,6 +231,7 @@ class HandView {
           _pivot.x + math.sin(yaw) * reach + sway.x,
           _pivot.y + sway.y - hide - 0.1 * sway.lower + sway.lagPitch * 0.1,
           _pivot.z + math.cos(yaw) * reach);
+      if (grabRight) _reachOut(_local, grabReach, 0.02);
       _place(right, eye, _local);
       // Objeto: de la guardia (mango arriba) al tajo (mango adelante,
       // filo hacia la izquierda), girado con el barrido.
@@ -211,10 +243,16 @@ class HandView {
 
     // Izquierda: la antorcha, quieta al frente a la izquierda.
     final left = _arms[1];
-    left.visible = _shownLeft != null;
+    final grabLeft = _grabT >= 0 && _grabHand == 1;
+    left.visible = _shownLeft != null || grabLeft;
     if (left.visible) {
       _local.setValues(-0.06 - sway.x * 0.7 - sway.lagYaw * 0.1,
           -0.05 + sway.y * 0.8 - hide, 0.13);
+      // Sin antorcha la izquierda solo sale a agarrar: sube desde abajo.
+      if (grabLeft && _shownLeft == null) {
+        _local.y -= 0.1 * (1 - grabReach);
+      }
+      if (grabLeft) _reachOut(_local, grabReach, -0.02);
       _place(left, eye, _local);
       final rot = _camRot * _torch;
       left.rotation = rot;
@@ -224,6 +262,17 @@ class HandView {
         ..applyQuaternion(rot)
         ..add(left.position);
     }
+    _fistPose(grabReach, grabClose);
+    grabAt.setFrom(_arms[_grabHand].position);
+  }
+
+  /// Lleva [local] hacia adelante y abajo, a lo que se agarra ([k] 0..1;
+  /// [x] el lado de la mano).
+  static void _reachOut(vm.Vector3 local, double k, double x) {
+    local
+      ..x += (x - local.x) * k
+      ..y += (-0.1 - local.y) * k
+      ..z += (0.21 - local.z) * k;
   }
 
   /// Pone [arm] en [eye] + el punto [local] del espacio de la cámara.
@@ -234,6 +283,17 @@ class HandView {
       ..addScaled(_u, local.y)
       ..addScaled(_f, local.z);
     arm.position = _p;
+  }
+
+  /// Puño: abierto (más plano y ancho) al estirarse, cerrado al tomar.
+  void _fistPose(double reach, double close) {
+    for (var i = 0; i < 2; i++) {
+      final mine = _grabT >= 0 && _grabHand == i;
+      final open = mine ? reach * (1 - close) : 0.0;
+      final shut = mine ? close : 0.0;
+      _fists[i].scale = vm.Vector3(1 + 0.25 * open - 0.12 * shut,
+          0.9 - 0.3 * open - 0.08 * shut, 1.15 + 0.2 * open - 0.15 * shut);
+    }
   }
 
   void _setItem(int hand, Node? item) {

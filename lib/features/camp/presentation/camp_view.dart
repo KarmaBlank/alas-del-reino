@@ -11,10 +11,13 @@ import '../../player/domain/traveler_body.dart';
 import '../../resources/data/resource_meshes.dart';
 import '../../resources/domain/chopping.dart';
 import '../../resources/domain/notch_voxels.dart';
+import '../../resources/domain/pickup_feedback.dart';
 import '../../resources/domain/resource_nodes.dart';
 import '../../resources/domain/world_authority.dart';
 import '../../resources/domain/world_changes.dart';
 import '../../resources/presentation/particles.dart';
+import '../../sky/domain/cloud_field.dart';
+import '../../vegetation/domain/grass_wind.dart';
 import '../data/ground_decal_mesh.dart';
 import '../domain/local_lights.dart';
 
@@ -136,6 +139,16 @@ class _Layer {
   }
 }
 
+/// Un objeto recogido volando a la mano.
+class _Flight {
+  _Flight(this.id, this.item, this.layer, this.from, this.up);
+  final int id;
+  final String item;
+  final _Layer layer;
+  final vm.Vector3 from, up;
+  double t = 0;
+}
+
 /// Una fogata colocada (para sus llamas y su charco de luz).
 class _Fire {
   _Fire(this.id, this.at, this.up);
@@ -227,11 +240,115 @@ class CampView {
       final layer = _small[_kindOf(n)];
       if (layer == null || layer.has(n.id)) continue;
       final yaw = rollOf(n.id, 9) * 2 * math.pi;
-      final m = vm.Matrix4.compose(
-          n.base, _orient(n.up, yaw), vm.Vector3.all(n.scale));
+      final m = vm.Matrix4.compose(n.base, _orient(n.up, yaw),
+          vm.Vector3.all(n.scale * _smallScale(n.kind)));
       layer.add(n.id, m, fadeFrom: _now);
     }
   }
+
+  /// Guijarros y ramas a la escala del viajero (×1,8, `recursos.md`
+  /// §2.1): ×1,5 para que se lean sin verse gigantes.
+  static double _smallScale(NodeKind k) => switch (k) {
+        NodeKind.pebble || NodeKind.flint || NodeKind.branch => 1.5,
+        _ => 1.0,
+      };
+
+  // ── Mecida de las matas (`recursos.md` §2.1) ───────────────────────
+
+  final vm.Vector3 _windTip = vm.Vector3.zero(),
+      _swayUp = vm.Vector3.zero(),
+      _swayPos = vm.Vector3.zero();
+  final vm.Matrix4 _swayM = vm.Matrix4.zero();
+  final Set<int> _swaying = {};
+  double _swayAt = 0;
+
+  /// Mece las matas de pasto alto cercanas con el mismo viento y reloj
+  /// que el prado ([time]: `WorldGame.worldTime`). Inclina la mata con
+  /// una cizalla: la base queda y la punta se corre. Solo a menos de
+  /// 25 u (lejos no se nota) y a 30 Hz; sin reservas por cuadro.
+  void swayGrass(vm.Vector3 camera, double time) {
+    if (_now - _swayAt < 1 / 30) return;
+    _swayAt = _now;
+    final layer = _small[NodeKind.tallGrass];
+    if (layer == null || layer.ids.isEmpty) return;
+    const range2 = 25.0 * 25.0;
+    // El tope de la mata es más alto que una brizna del prado: se mece un
+    // poco más (×1,5) para que acompañe la ola.
+    const k = 1.5 / ResourceMeshes.tallGrassTop;
+    for (var i = 0; i < layer.ids.length; i++) {
+      final id = layer.ids[i];
+      if (layer.born.containsKey(id)) continue;
+      final m = layer.full[i];
+      _swayPos.setValues(m[12], m[13], m[14]);
+      final near = _swayPos.distanceToSquared(camera) < range2;
+      if (!near) {
+        if (_swaying.remove(id)) layer.mesh.setInstanceTransform(i, m);
+        continue;
+      }
+      _swaying.add(id);
+      _swayUp.setValues(m[4], m[5], m[6]);
+      final s = _swayUp.length;
+      if (s < 1e-9) continue;
+      _swayUp.scale(1 / s);
+      GrassWind.tipOffset(_swayPos, _swayUp, CloudField.wind, time, _windTip);
+      _swayM.setFrom(m);
+      // Columna Y (el eje de la mata, con su escala) + la punta corrida.
+      _swayM[4] += _windTip.x * k * s;
+      _swayM[5] += _windTip.y * k * s;
+      _swayM[6] += _windTip.z * k * s;
+      layer.mesh.setInstanceTransform(i, _swayM);
+    }
+  }
+
+  // ── Lo recogido vuela a la mano (`recursos.md` §5.9) ───────────────
+
+  final List<_Flight> _flights = [];
+  int _flightId = 0;
+
+  /// El objeto [item] sale de [from] (con [up] arriba) y vuela a la mano
+  /// (la da [update] cada cuadro). Al llegar late un destello.
+  void flyPickup(String item, vm.Vector3 from, vm.Vector3 up) {
+    if (_flights.length >= 6) return;
+    final id = -1000000 - (_flightId++ % 100000);
+    final layer = _dropLayer(item);
+    final m = vm.Matrix4.compose(from, _orient(up), vm.Vector3.all(0.001));
+    layer.add(id, m);
+    _flights.add(_Flight(id, item, layer, from.clone(), up.clone()));
+  }
+
+  final vm.Vector3 _flyAt = vm.Vector3.zero();
+
+  /// Avanza los vuelos hacia [hand]. Devuelve cuántos llegaron en este
+  /// cuadro (para el gesto, el destello y el sonido).
+  int _stepFlights(double dt, vm.Vector3? hand) {
+    var arrived = 0;
+    for (var i = _flights.length - 1; i >= 0; i--) {
+      final f = _flights[i];
+      f.t += dt;
+      final to = hand ?? f.from;
+      if (PickupFlight.done(f.t)) {
+        f.layer.remove(f.id);
+        _flights.removeAt(i);
+        particles.glint(to, f.up);
+        onPickupArrived?.call(f.item);
+        arrived++;
+        continue;
+      }
+      PickupFlight.position(f.t, f.from, to, f.up, _flyAt);
+      final s = PickupFlight.scale(f.t) * TravelerBody.scale * 0.8;
+      f.layer.move(
+          f.id,
+          vm.Matrix4.compose(_flyAt, _orient(f.up, f.t * 9),
+              vm.Vector3.all(s)));
+    }
+    return arrived;
+  }
+
+  /// Llegaron a la mano en el último [update].
+  int arrivedPickups = 0;
+
+  /// Cada objeto que llega a la mano (el enganche del sonido).
+  void Function(String item)? onPickupArrived;
 
   NodeKind _kindOf(ResourceNode n) => n.kind == NodeKind.pebble &&
           Yields.isFlint(rollOf(n.id, 2))
@@ -556,6 +673,10 @@ class CampView {
 
   // ── Cuadro ─────────────────────────────────────────────────────────
 
+  /// A dónde vuelan los objetos recogidos (la mano; null: al pecho de
+  /// donde salieron). Lo pone el campamento cada cuadro.
+  vm.Vector3? pickupHand;
+
   /// Avanza lo visual: fundidos, fuego, partículas. [night] 0..1.
   void update(double dt, vm.Vector3 camera, double night,
       {vm.Vector3? torchAt, vm.Vector3? torchUp, vm.Vector3? torchLean}) {
@@ -565,6 +686,7 @@ class CampView {
     }
     _fires.fade(_now);
     _voxels.fade(_now);
+    arrivedPickups = _stepFlights(dt, pickupHand);
     _beds.fade(_now);
     // Fuego de las fogatas cercanas (lejos no se emite nada).
     for (final f in _fireAt.values) {

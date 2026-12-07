@@ -48,20 +48,30 @@ abstract final class ResourceMeshes {
 
   /// Mata de pasto alto: hojas largas por las dos caras.
   static MeshArrays tallGrass() {
+    // Mata del mismo estilo que el prado (`grass_tiles.fmat`): briznas en
+    // punta, base oscura del tono del suelo y punta clara y dorada, pero
+    // más alta y tupida para que se lea (`recursos.md` §2.1). La punta
+    // más alta queda en [tallGrassTop]; se mece en `CampView`.
     final m = MeshArrays();
-    final base = Vector3(0.36, 0.44, 0.16), tip = Vector3(0.78, 0.74, 0.38);
-    for (var k = 0; k < 9; k++) {
+    final c = Vector3(0.34, 0.47, 0.17);
+    final base = Vector3(c.x * 0.62, c.y * 0.72, c.z * 0.8);
+    final tip = c + Vector3(0.46, 0.34, 0.02) * 0.85;
+    for (var k = 0; k < 16; k++) {
       final a = k * 2.4;
-      final lean = 0.04 + (k % 3) * 0.02;
-      final h = 0.14 + (k % 4) * 0.025;
+      final ring = k < 6 ? 0.008 : 0.022;
+      final lean = 0.05 + (k % 3) * 0.025;
+      final h = tallGrassTop * (0.62 + 0.38 * ((k * 7) % 5) / 4);
       final d = Vector3(math.cos(a), 0, math.sin(a));
-      final side = Vector3(-d.z, 0, d.x) * 0.012;
-      final root = d * 0.012;
-      final top = d * lean + Vector3(0, h, 0);
+      final side = Vector3(-d.z, 0, d.x) * 0.011;
+      final root = d * ring;
+      final top = d * (ring + lean) + Vector3(0, h, 0);
       m.tri2(root - side, root + side, top, base, base, tip);
     }
     return m;
   }
+
+  /// Alto de la brizna más alta de [tallGrass] (u, antes de su escala).
+  static const tallGrassTop = 0.34;
 
   /// Tronco: cilindro de 7 lados, de largo 1 y radio 1 en el eje Y (se
   /// escala por instancia), con anillos claros en las puntas.

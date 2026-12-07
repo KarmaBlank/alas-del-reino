@@ -190,6 +190,25 @@ class ParticleSystem {
     p.color.setValues(1, 0.7, 0.25, 1);
   }
 
+  /// Destello al recoger (`recursos.md` §5.9): chispas cálidas que se
+  /// abren en anillo y se apagan rápido, para que se note en la mano.
+  void glint(vm.Vector3 at, vm.Vector3 up, {int count = 10}) {
+    for (var k = 0; k < count; k++) {
+      final p = _take(true)
+        ..alive = true
+        ..age = 0
+        ..life = 0.3 + _rng.nextDouble() * 0.2
+        ..size = 0.005 + _rng.nextDouble() * 0.003
+        ..gravity = 0
+        ..drag = 6
+        ..grow = 0
+        ..spin = 0;
+      p.pos.setFrom(at);
+      p.vel.setFrom(_randUnit() * (0.5 + _rng.nextDouble() * 0.3) + up * 0.1);
+      p.color.setValues(1, 0.92, 0.6, 1);
+    }
+  }
+
   void smoke(vm.Vector3 at, vm.Vector3 up) {
     final p = _take(true)
       ..alive = true

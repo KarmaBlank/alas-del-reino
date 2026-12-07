@@ -81,6 +81,22 @@ sea ~3,2 u de lado):
 El momento del regreso **se calcula** desde la hora en que se tomó (la
 guarda el cambio), así que no hay que sincronizar nada más.
 
+### 2.1 Presencia y estilo de lo que se recoge (2026-12-07, pedido del dueño)
+
+- **Más cantidad**: la probabilidad por celda (3,2 u) sube ~1,5× en
+  matas de pasto alto (pradera 0,4, pasto seco 0,5, pantano 0,25…),
+  guijarros y ramas (`small_node_field.dart`, `_odds`).
+- **Se leen mejor**: la mata de pasto alto ahora tiene 16 briznas de
+  hasta 0,34 u (antes 9 de 0,21), a la escala del viajero ×1,8
+  (`primera_persona.md` §2); guijarros, pedernal y ramas se dibujan ×1,5.
+- **Como el prado**: la mata usa el estilo y la paleta del pasto
+  (`grass_tiles.fmat`): briznas en punta, base oscura del tono del suelo
+  y punta clara y dorada. Se **mece con el mismo viento y reloj** que el
+  prado: `GrassWind` es la fórmula del shader en Dart, y `CampView`
+  inclina cada mata cercana con una cizalla (base quieta, punta corrida).
+  Solo a menos de 25 u y a 30 Hz, sin reservas por cuadro; lejos quedan
+  quietas (no se nota). Costo: ~50–150 matas cerca, < 0,05 ms.
+
 ## 3. Interfaz con la escenografía (para no depender de las mallas)
 
 La fase 2 está rehaciendo árboles, arbustos y piedras. La tala y la
@@ -365,6 +381,27 @@ draw call por material, simulado en CPU a paso fijo (posición,
 velocidad, giro, gravedad, viento de `wind_wisps`). Si se pasa del
 tope, las más viejas se desvanecen antes. Nada aparece ni desaparece de
 golpe: toda partícula nace y muere con fundido de tamaño o alfa.
+
+### 5.9 Lo que recoges vuela a la mano (2026-12-07, pedido del dueño)
+
+El aviso de la izquierda no basta si no lo miras. Al llegar lo tomado
+(eventos `tomado` y `recogido` tuyos):
+
+- **Vuela a la mano**: el objeto (la malla de su objeto suelto) sale de
+  donde estaba y vuela en arco (0,12 u sobre la recta) a la mano que
+  agarra en 1.ª persona o al pecho en 3.ª, en **0,38 s**
+  (`PickupFlight`): crece un poco al despegar y se achica al llegar.
+  Hasta 6 a la vez.
+- **Destello**: al llegar late un anillo de chispas cálidas
+  (`ParticleSystem.glint`, 10 partículas, 0,3–0,5 s).
+- **Gesto en 1.ª persona**: la mano libre (la izquierda si no llevas
+  antorcha) se estira hacia adelante y abajo, abre la mano y la cierra
+  justo cuando llega el objeto (`GrabGesture`, 0,6 s; cierra a los
+  0,36 s); en 3.ª persona sigue el agacharse a recoger de siempre.
+- **Sonido**: el de entrar a la mochila sigue en `receive`
+  (`GameSounds.pickup`, `audio.md` §10.5). Para un sonido «en la mano»,
+  la música engancha `CampController.onPickupInHand(item)`, que se llama
+  cuando el objeto llega.
 
 ## 6. Objetos sueltos (en el suelo)
 

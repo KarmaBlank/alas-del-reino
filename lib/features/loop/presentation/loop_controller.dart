@@ -11,6 +11,7 @@ import '../../race/presentation/race_controller.dart';
 import '../../scenery/domain/scenery_obstacles.dart';
 import '../../world/presentation/world_game.dart';
 import '../data/progress_store.dart';
+import '../domain/beam_gate.dart';
 import '../domain/feather_field.dart';
 import '../domain/flight_progress.dart';
 import '../domain/shrine_field.dart';
@@ -31,8 +32,8 @@ class LoopController {
       ?..startPoint = _raceStart
       ..onNoStart = () => _say(
           'Las carreras salen de los santuarios y de las pistas',
-          detail: 'Despierta un santuario (sus 3 faroles) o busca una pista '
-              'en un llano, y vuelve con C');
+          detail: 'Despierta un santuario (sus 3 aros) y cruza volando su '
+              'rayo dorado');
     // El santuario dormido más cercano, en el radar (dorado).
     coop.extraBlips = _radarShrine;
     // Las carreras ya escuchan los eventos de la sala: se encadena.
@@ -490,7 +491,10 @@ class LoopController {
         ?..visible = k > 0.01
         ..scale = vm.Vector3.all(math.max(k, 0.001));
       if (!near) continue;
-      if (_progress.shrines.contains(s.id)) continue;
+      if (_progress.shrines.contains(s.id)) {
+        _stepBeamGate(s, pos);
+        continue;
+      }
       final rules = _rulesOf(s);
       for (var i = 0; i < s.lanterns.length; i++) {
         final center = _ringCenter(s, s.lanterns[i]);
@@ -528,6 +532,28 @@ class LoopController {
     }
   }
 
+  /// Santuarios cuyo rayo ya largó (se rearman al alejarte).
+  final Set<int> _gateUsed = {};
+
+  /// Cruzar volando el rayo de un santuario despierto larga su carrera (o
+  /// la revancha desde el podio) (`coop_loop.md` §3.1, 2026-12-07).
+  void _stepBeamGate(Shrine s, vm.Vector3 pos) {
+    final r = race;
+    final from = _last;
+    if (r == null || from == null) return;
+    if (_gateUsed.contains(s.id)) {
+      if (BeamGate.offAxis(s.position, pos) > BeamGate.rearm) {
+        _gateUsed.remove(s.id);
+      }
+      return;
+    }
+    final state = game.localState;
+    if (!state.mounted || state.active.isGrounded) return;
+    if (!BeamGate.crossed(s.position, from, pos)) return;
+    _gateUsed.add(s.id);
+    r.startFromGate();
+  }
+
   void _light(Shrine s, int index, double now, {required bool broadcast}) {
     final rules = _rulesOf(s);
     if (broadcast) {
@@ -556,7 +582,7 @@ class LoopController {
     _say('¡Santuario despierto! +5 plumas',
         detail: flight.level > before
             ? 'Nivel de vuelo ${flight.level}'
-            : 'Su circuito queda abierto: C para correr aquí',
+            : 'Su circuito queda abierto: cruza su rayo volando para correr',
         levelUp: true);
   }
 

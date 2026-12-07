@@ -15,6 +15,7 @@ import '../../mount/domain/bird_genome.dart';
 import '../../mount/domain/ride.dart';
 import '../../mount/presentation/bird_model.dart';
 import '../../player/domain/health.dart';
+import '../../player/domain/crouch.dart';
 import '../../player/domain/traveler_body.dart';
 import '../../flight/domain/spawn_point.dart';
 import '../../flight/presentation/traveler_model.dart';
@@ -497,14 +498,9 @@ class WorldGame {
     _cloudField = CloudField(seaRadius: config.radius, seed: config.seed);
     _clouds = await CloudRenderer.create(_cloudField!)
       ..stepScale = QualityLevels.cloudStepFor(renderScale.value);
-    final oldWeather = _weather;
-    if (oldWeather != null) {
-      warmUpExtras.removeWhere(oldWeather.warmUpNodes.contains);
-    }
-    _weather = await WeatherRig.create(
+    _weather = WeatherRig(
         sampler: sampler, seed: config.seed, baseClouds: _cloudField!)
       ..applyEnvironment(_time);
-    warmUpExtras.addAll(_weather!.warmUpNodes);
     _ocean!.setClouds(_cloudField!);
     terrain.setClouds(_cloudField!);
     _grass = await GrassRenderer.create(config)
@@ -972,6 +968,26 @@ class WorldGame {
   /// combate cada cuadro.
   double walkScale = 1;
 
+  /// Agacharse (`primera_persona.md` §10): la C mantenida lo pide.
+  bool crouchHeld = false;
+  final Crouch crouch = Crouch();
+
+  /// Alto de lo que te tapa en un punto (pasto alto, arbusto); lo pone
+  /// el campamento.
+  double Function(vm.Vector3 p)? coverAt;
+
+  /// Agachado y tapado: las criaturas no te ven (`criaturas.md` §5.2.1).
+  bool get hiddenInCover {
+    if (!crouch.crouched) return false;
+    final cover = coverAt?.call(_sim.rider.position) ?? 0;
+    return Crouch.hidden(
+        crouched: true,
+        coverHeight: cover,
+        eyeAboveFeet: (TravelerBody.eyeAboveCenter() +
+                TravelerBody.feetBelowCenter) *
+            crouch.eyeScale);
+  }
+
   /// Cuánto duele una caída (`combate.md` §6: el manto de plumas, ×0,5).
   double fallScale = 1;
 
@@ -1004,9 +1020,12 @@ class WorldGame {
     // Ojos del viajero dibujado × 1,8 (`primera_persona.md` §2-3).
     final eye = rider.position +
         up *
-            TravelerBody.eyeAboveCenter(
-                eyeHeight: _physics.tuning.eyeHeight,
-                seated: _view.mounted ? 1 : 0);
+            ((TravelerBody.eyeAboveCenter(
+                            eyeHeight: _physics.tuning.eyeHeight,
+                            seated: _view.mounted ? 1 : 0) +
+                        TravelerBody.feetBelowCenter) *
+                    crouch.eyeScale -
+                TravelerBody.feetBelowCenter);
     var want = 0.0;
     if (_view.mounted && _birdModel != null) {
       final top = _bird.headTop(up);
@@ -1220,8 +1239,18 @@ class WorldGame {
         final up = body.up;
         walk = heading * input.pitch + up.cross(heading) * input.turn;
         if (walk.length > 1) walk.normalize();
-        walk.scale(walkScale);
+        walk.scale(walkScale *
+            crouch.walkScale(
+                boost: input.boost,
+                walkSpeed: _physics.tuning.walkSpeed,
+                runSpeed: _physics.tuning.runSpeed));
       }
+      crouch.step(step,
+          held: crouchHeld,
+          allowed: body.isGrounded &&
+              !_sim.mounted &&
+              !body.inWater &&
+              _deathT < 0);
       // Opciones de control (Esc): invertir arriba/abajo en el aire y
       // manejar el ave con la cámara (va hacia donde miras).
       if (!body.isGrounded && !autopilot && !birdDemo) {
@@ -1312,6 +1341,7 @@ class WorldGame {
       // En primera persona el cuerpo del viajero se esconde (la cámara va
       // en su cabeza); el ave se sigue viendo por delante.
       _traveler.root.visible = _followCamera.firstPersonAmount < 0.5;
+      _traveler.crouch = crouch.amount;
       _traveler.update(
         rider,
         step,
@@ -1490,8 +1520,7 @@ class WorldGame {
   void _updateWeather(double step) {
     final weather = _weather;
     if (weather == null) return;
-    weather.update(step, _cameraPosition, _time,
-        light: _fillColor, underwater: _underwater);
+    weather.update(step, _cameraPosition, _time);
     _sky.gloom = weather.now.gloom;
     final f = weather.cloudsChanged();
     if (f == null) return;

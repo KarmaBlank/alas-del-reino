@@ -6,6 +6,7 @@ const List<(String, List<(String, String)>)> controlSections = [
     ('Shift', 'correr'),
     ('Espacio', 'saltar'),
     ('Ctrl', 'esquivar'),
+    ('Mantener C', 'agacharte (más lento; en pasto alto o arbustos no te ven)'),
     ('Cayendo: W / S', 'picada / abrirse y frenar'),
     ('E', 'montar el ave (de frente, junto a ella)'),
     ('X', 'llamar al ave'),
@@ -69,8 +70,8 @@ const List<(String, List<(String, String)>)> controlSections = [
     ('E', 'vaciar una trampa llena'),
   ]),
   ('Carreras', [
-    ('C', 'carrera en un santuario despierto · revancha'),
-    ('N', 'otro circuito'),
+    ('Cruzar el rayo', 'de un santuario despierto, volando: carrera · revancha'),
+    ('N', 'abandonar · otro circuito'),
     ('Q', 'usar poder'),
     ('F', 'aletazo'),
   ]),
