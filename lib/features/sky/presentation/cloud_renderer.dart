@@ -19,7 +19,7 @@ import '../domain/cloud_field.dart';
 /// el espejo del agua no la capture.
 class CloudRenderer {
   CloudRenderer._(
-      this.field, this._material, this.root, this._pass, this._shafts);
+      this._field, this._material, this.root, this._pass, this._shafts);
 
   static Future<CloudRenderer> create(CloudField field) async {
     final material = await loadFmatMaterial('assets/materials/clouds.fmat');
@@ -136,13 +136,27 @@ class CloudRenderer {
     root.visible = !v && _visible;
   }
 
-  final CloudField field;
+  /// La capa de nubes. El clima (`clima.md` §10.2) la cambia: más
+  /// cobertura y la base más baja al cargarse; aquí solo se mueven sus
+  /// parámetros, nunca el shader.
+  CloudField get field => _field;
+  CloudField _field;
+  set field(CloudField f) {
+    _field = f;
+    _material.parameters.setVec4('shell', _shell);
+    if (_pass != null) _putInfo(0, _shell);
+  }
+
   final PreprocessedMaterial _material;
   final CloudPass? _pass;
   final SunShaftPass? _shafts;
 
   /// Fuerza de los rayos de sol entre nubes (§8.2.8); 0 los apaga.
   static const shaftStrength = 0.6;
+
+  /// Cuánto de [shaftStrength] queda con el clima (1 cielo limpio, casi 0
+  /// con nubes de tormenta: no hay sol que se cuele).
+  double shaftScale = 1;
   double _stepScale = 1;
 
   /// La esfera de las nubes (se mueve con la cámara).
@@ -232,13 +246,13 @@ class CloudRenderer {
     final sun = sunDirection.normalized();
     final sunUp = sun.dot(camera.normalized());
     final day = ((sunUp + 0.02) / 0.22).clamp(0.0, 1.0);
-    final on = _visible && _stepScale < 1.9 && day > 0;
+    final on = _visible && _stepScale < 1.9 && day > 0 && shaftScale > 0.02;
     shafts.enabled = on;
     shafts.composite
       ..[0] = sunColor.x * 1.0
       ..[1] = sunColor.y * 0.88
       ..[2] = sunColor.z * 0.62
-      ..[3] = on ? shaftStrength * day : 0;
+      ..[3] = on ? shaftStrength * shaftScale * day : 0;
     if (!on) return;
     final info = shafts.info;
     void put(int slot, double x, double y, double z, double w) {

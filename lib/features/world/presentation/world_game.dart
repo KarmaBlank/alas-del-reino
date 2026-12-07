@@ -43,6 +43,7 @@ import 'sky_rig.dart';
 import '../../planet/presentation/terrain_look.dart';
 import '../../sky/presentation/cel_style.dart';
 import '../../sky/presentation/cloud_shadow_params.dart';
+import '../../weather/presentation/weather_rig.dart';
 
 enum ViewMode { flight, planet }
 
@@ -290,6 +291,10 @@ class WorldGame {
   /// La capa de nubes (null antes de cargar).
   CloudField? get cloudField => _cloudField;
 
+  /// El clima (`clima.md` §10), null antes de cargar.
+  WeatherRig? get weather => _weather;
+  WeatherRig? _weather;
+
   /// Cambió nuestra ave (tecla B).
   void Function(int seed)? onBirdChanged;
 
@@ -456,6 +461,7 @@ class WorldGame {
       if (old != null) scene.remove(old);
     }
     _clouds?.removeFrom(scene);
+    _weather?.removeFrom(scene);
 
     _grassV1InScene = false;
     final firstLoad = _config == null;
@@ -491,6 +497,9 @@ class WorldGame {
     _cloudField = CloudField(seaRadius: config.radius, seed: config.seed);
     _clouds = await CloudRenderer.create(_cloudField!)
       ..stepScale = QualityLevels.cloudStepFor(renderScale.value);
+    _weather = WeatherRig(
+        sampler: sampler, seed: config.seed, baseClouds: _cloudField!)
+      ..applyEnvironment(_time);
     _ocean!.setClouds(_cloudField!);
     terrain.setClouds(_cloudField!);
     _grass = await GrassRenderer.create(config)
@@ -527,6 +536,7 @@ class WorldGame {
       ..add(_grassTiles!.root)
       ..add(_scenery!.root);
     _clouds!.addTo(scene);
+    _weather!.addTo(scene);
     if (_landmarks != null) scene.add(_landmarks!.root);
     await _warmUp();
     // Para aislar costos al medir (`rendimiento.md` §3): WL_SIN=arboles,
@@ -1415,6 +1425,7 @@ class WorldGame {
     _lap('pasto');
     _time = clockSync?.advance(_time, step) ?? _time + step;
     _world.time = _time;
+    _updateWeather(step);
     _sky.update(_flight.up, _time);
     _lap('cielo');
     _ocean?.update(
@@ -1447,6 +1458,28 @@ class WorldGame {
     }
   }
 
+  /// El clima donde está la cámara (`clima.md` §10): nubes que se cargan
+  /// y luz gris.
+  void _updateWeather(double step) {
+    final weather = _weather;
+    if (weather == null) return;
+    weather.update(step, _cameraPosition, _time);
+    _sky.gloom = weather.now.gloom;
+    final f = weather.cloudsChanged();
+    if (f == null) return;
+    _cloudField = f;
+    _clouds?.field = f;
+    _ocean?.setClouds(f);
+    _terrain?.setClouds(f);
+    _grass?.setClouds(f);
+    _grassTiles?.setClouds(f);
+    _scenery?.setClouds(f);
+    _landmarks?.setClouds(f);
+    for (final m in _sharedLook) {
+      setCloudShadowParams(m, f);
+    }
+  }
+
   /// Nubes: el sol y, si la cámara quedó dentro de una nube, niebla blanca
   /// alrededor. Sin rastro (dueño, 2026-12-06): se cruzan sin que nada se
   /// abra ni se mueva (`clouds.md` §4.1).
@@ -1462,15 +1495,17 @@ class WorldGame {
           ? _sky.sunDirection
           : -_sky.sunDirection,
       // La luna entra de a poco (antes saltaban de 0,17 sol a 0,6 luna).
-      sunColor: _sky.daylight > 0.02
-          ? _sky.sunColor * (0.15 + 0.85 * _sky.daylight)
-          : _sky.sunColor * (0.7 * _sky.moonlight),
+      sunColor: (_sky.daylight > 0.02
+              ? _sky.sunColor * (0.15 + 0.85 * _sky.daylight)
+              : _sky.sunColor * (0.7 * _sky.moonlight)) *
+          (_weather?.cloudLight ?? 1),
       skyTop: _sky.skyTop,
       skyBottom: _sky.skyBottom,
       wakes: const [],
       moonDirection: _sky.moonDirection,
       moonGlow: _sky.moonGlow,
     );
+    clouds.shaftScale = _weather?.shaftScale ?? 1;
     // Densidad donde está la cámara.
     _cloudInside = mode.value == ViewMode.flight
         ? field.density(_cameraPosition, _time)
@@ -1843,7 +1878,11 @@ class WorldGame {
     // del dueño (un atardecer). Al mediodía queda el aspecto de siempre.
     final golden = _sky.goldenHour;
     final day = _sky.daylight;
-    final sunUp = _smooth01((day - 0.1) / 0.2) * (1 - under);
+    // Clima (`clima.md` §10.2): cielo gris y bruma de lluvia.
+    final gloom = _weather?.now.gloom ?? 0.0;
+    final rain = _weather?.now.precipitation ?? 0.0;
+    final sunUp =
+        _smooth01((day - 0.1) / 0.2) * (1 - under) * (1 - 0.9 * gloom);
 
     // Con el sol fuerte, más exposición quemaba el pasto a un verde
     // blanquecino; más al atardecer: con el sol rasante quedaba oscuro.
@@ -1859,7 +1898,7 @@ class WorldGame {
     }
     final post = scene.postProcess;
     // Tibio de día; dorado al atardecer.
-    final temperature = 0.05 + 0.12 * golden - 0.08 * night;
+    final temperature = 0.05 + 0.12 * golden - 0.08 * night - 0.07 * gloom;
     if (_differs(post.colorGrading.temperature, temperature)) {
       post.colorGrading.temperature = temperature;
     }
@@ -1879,10 +1918,14 @@ class WorldGame {
     // Perspectiva aérea: de día verde-cian claro (capas de colinas que se
     // pierden en turquesa); al atardecer azul lavanda (la referencia: lo
     // cercano dorado, las montañas lejanas en azul).
-    final air = _sky.skyHorizon * 0.45 +
+    var air = _sky.skyHorizon * 0.45 +
         (vm.Vector3(0.5, 0.78, 0.55) * (1 - golden) +
                 vm.Vector3(0.6, 0.66, 0.9) * golden) *
             (0.55 * day);
+    if (gloom > 0) {
+      air += (vm.Vector3(0.42, 0.46, 0.5) * (0.15 + 0.85 * day) - air) *
+          (0.7 * gloom);
+    }
     // Dentro de una nube, apenas un velo blanco: lo demás (bolitas, huecos,
     // luz) lo dibuja el pase de nubes.
     final white = vm.Vector3(0.85, 0.88, 0.92) * (0.2 + 0.8 * day);
@@ -1891,7 +1934,8 @@ class WorldGame {
         water * under;
     // Casi sin neblina en el aire: un velo lejano para que el horizonte no
     // corte; más brumoso al atardecer.
-    final density = ((0.0007 + 0.0005 * golden) * (1 - cloud) +
+    final density = ((0.0007 + 0.0005 * golden + 0.0016 * rain) *
+                    (1 - cloud) +
                 (0.002 + 0.01 * _cloudFog) * cloud) *
             (1 - under) +
         0.12 * under;
@@ -1902,7 +1946,7 @@ class WorldGame {
     // Hacia el sol la neblina se enciende (aire dorado de contraluz).
     final sky = 0.25 * open;
     if (_differs(fog.skyColorInfluence, sky)) fog.skyColorInfluence = sky;
-    final scatter = (0.28 + 0.3 * golden) * open;
+    final scatter = (0.28 + 0.3 * golden) * open * (1 - 0.8 * gloom);
     if (_differs(fog.sunInScatter, scatter)) fog.sunInScatter = scatter;
   }
 

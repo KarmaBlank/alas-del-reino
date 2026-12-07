@@ -170,3 +170,28 @@ lleva su porqué.
   (`WeatherOverride`, con JSON). Lo demás sale del reloj compartido.
 - **Para probar**: `WL_CLIMA=despejado|nublado|lluvia|tormenta` fuerza
   ese clima (entra con fundido de 20 s).
+
+### 10.2 Nubes y luz (fase 2)
+
+- El clima **solo mueve parámetros** de las nubes, nunca el shader:
+  `CloudField.copyWith(coverage, bottom)` y `CloudRenderer.field = …`
+  (pone `shell` en el pase y en el material de respaldo). La base baja
+  hasta 18 u (de 50 a 32) con `cloudLower`: nubes de tormenta bajas y
+  altas. La cobertura es la del clima **donde está la cámara** (una sola
+  para el cielo; las celdas miden 2 km y las nubes se ven hasta 1,2 km,
+  así que el cambio entre celdas se vive como nubes que crecen o se
+  deshacen). Solo se reaplica cuando la cobertura cambia > 0,002 o la
+  base > 0,2 u, en todos los materiales con sombra de nubes (terreno,
+  pasto, árboles, mar, puntos de interés, piezas de las bases).
+- Luz: `SkyRig.gloom` pasa el cielo a gris azulado parejo (arriba casi
+  tan claro como el horizonte), baja el sol hasta −72 % y la luna −80 %,
+  blanquea la luz y apaga la hora dorada (−80 %).
+- Las nubes reciben menos sol con tormenta (`cloudLight`: −55 % por
+  tormenta, −15 % por gris): por debajo se ven gris oscuro.
+- Rayos de sol entre nubes: `CloudRenderer.shaftScale` = 1 − 0,95·gris.
+  También bajan el destello de lente y los *god rays* del motor.
+- Niebla: con lluvia sube la densidad (+0,0016) y el color del aire va
+  a gris (70 % con tormenta); se apaga el contraluz dorado.
+- **A medir** (`--medir` con `WL_CLIMA=tormenta`): la cobertura 0,86
+  pone más píxeles de nube en el rayo. Si pasa de su presupuesto
+  (2,6 ms), bajar `stormCover` antes de tocar el shader.

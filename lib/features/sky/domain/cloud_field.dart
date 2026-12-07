@@ -23,6 +23,18 @@ class CloudField {
 
   final double seaRadius;
 
+  /// La misma capa con otra [coverage] o base ([bottom]): lo que mueve el
+  /// clima (`clima.md` §10.2).
+  CloudField copyWith({double? coverage, double? bottom}) => CloudField(
+        seaRadius: seaRadius,
+        bottom: bottom ?? this.bottom,
+        top: top,
+        coverage: coverage ?? this.coverage,
+        coverageScale: coverageScale,
+        shapeScale: shapeScale,
+        seed: seed,
+      );
+
   /// Alturas de la capa sobre el mar. Es gruesa para que los cúmulos
   /// crezcan como torres y las cimas de las montañas las atraviesen.
   final double bottom, top;

@@ -88,6 +88,11 @@ class SkyRig {
   /// luz: se ve salir).
   double moonGlow = 0;
 
+  /// Cielo gris del clima (`clima.md` §10.2): 0 limpio, 1 tormenta. El
+  /// cielo pierde color y se oscurece, el sol pierde fuerza y la hora
+  /// dorada se apaga. Lo pone el clima antes de [update].
+  double gloom = 0;
+
   /// Color de la luz de luna (fría, azulada).
   static final vm.Vector3 moonColor = vm.Vector3(0.62, 0.74, 1.0);
 
@@ -138,14 +143,17 @@ class SkyRig {
 
     final elevation = sunDirection.dot(up);
     daylight = _smoothstep(-0.12, 0.15, elevation);
-    final golden = 1 - _smoothstep(0.0, 0.35, elevation);
+    final grey = gloom.clamp(0.0, 1.0);
+    final golden = (1 - _smoothstep(0.0, 0.35, elevation)) * (1 - 0.8 * grey);
     goldenHour = golden * daylight;
     moonlight = _smoothstep(-0.1, -0.3, elevation);
     moonGlow = _smoothstep(-0.02, -0.2, elevation);
 
     // Cielo: noche → dorado → día.
     final dusk = _night.lerp(_golden, _smoothstep(-0.15, 0.02, elevation));
-    final sky = dusk.lerp(_day, _smoothstep(0.02, 0.3, elevation));
+    var sky = dusk.lerp(_day, _smoothstep(0.02, 0.3, elevation));
+    // Nublado: el mismo cielo pasado a gris azulado y algo más oscuro.
+    if (grey > 0) sky = sky.lerp(sky.overcast(1 - 0.4 * grey), 0.8 * grey);
     _sky
       ..zenithColor = sky.zenith
       ..horizonColor = sky.horizon
@@ -161,13 +169,21 @@ class SkyRig {
       // De día: el sol, cálido al amanecer y al atardecer.
       // Sol dorado y cálido aun a mediodía (Ghibli / BotW).
       sunColor = vm.Vector3(1.0, 0.9 - 0.3 * golden, 0.72 - 0.42 * golden);
+      // Bajo nubes de lluvia la luz llega blanca y difusa.
+      if (grey > 0) {
+        final w = 0.6 * grey;
+        sunColor = sunColor * (1 - w) + vm.Vector3(0.92, 0.94, 1.0) * w;
+      }
       _light
         ..direction = _stepped(-sunDirection)
         // Sol fuerte (referencia del dueño): cimas brillantes y sombras
         // marcadas; el cielo solo rellena.
         // Se apaga del todo antes de pasarle la luz a la luna (si no,
         // la luz saltaba de 0,1 a 0,45 al cambiar de dirección).
-        ..intensity = 5.8 * daylight * _smoothstep(0.02, 0.1, daylight)
+        ..intensity = 5.8 *
+            daylight *
+            _smoothstep(0.02, 0.1, daylight) *
+            (1 - 0.72 * grey)
         ..color = sunColor
         ..castsShadow = daylight > 0.2;
     } else {
@@ -176,7 +192,7 @@ class SkyRig {
       sunColor = moonColor.clone();
       _light
         ..direction = sunDirection
-        ..intensity = 1.7 * moonlight
+        ..intensity = 1.7 * moonlight * (1 - 0.8 * grey)
         ..color = sunColor
         ..castsShadow = false;
     }
@@ -209,6 +225,24 @@ class _SkyPalette {
   });
 
   final vm.Vector3 zenith, horizon, ground;
+
+  /// El mismo cielo cubierto: cada color a su brillo en gris azulado,
+  /// por [dim].
+  _SkyPalette overcast(double dim) {
+    vm.Vector3 g(vm.Vector3 c) {
+      final l = 0.3 * c.x + 0.55 * c.y + 0.15 * c.z;
+      return vm.Vector3(l * 0.95, l, l * 1.08) * dim;
+    }
+
+    // Arriba casi tan claro como el horizonte: el cielo cubierto es
+    // parejo, no un degradado azul.
+    final h = g(horizon);
+    return _SkyPalette(
+      zenith: g(zenith) * 0.4 + h * 0.6,
+      horizon: h,
+      ground: g(ground),
+    );
+  }
 
   _SkyPalette lerp(_SkyPalette o, double t) => _SkyPalette(
     zenith: zenith + (o.zenith - zenith) * t,
