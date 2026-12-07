@@ -445,6 +445,14 @@ Todo sigue la tabla del §15 del paraguas:
 
 ## 12. Combate de acción (tipo Sekiro, simple y opcional)
 
+> **2026-12-07 — `combate.md` v2 manda sobre esta sección.** El dueño
+> pidió combo de ataque débil, fuerte y bloqueo con parry, y que **las
+> criaturas del Códice también se peleen así, en tiempo real** (se
+> cansan, no se hieren). Se conserva de aquí: postura en vez de
+> estamina, las tres casillas y que nadie muere. La habilidad de la
+> compañera se suelta con **Q** y se bloquea con **clic derecho**.
+
+
 Pedido del dueño: ágil como Sekiro, con parry y esquiva, **sin combos**:
 **ataque ligero, ataque fuerte y una habilidad**, como en los Souls. Lo
 que te equipas cambia cómo se siente. Y **quien no quiera pelear, no

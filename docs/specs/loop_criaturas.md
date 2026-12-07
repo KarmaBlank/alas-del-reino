@@ -109,14 +109,17 @@ criatura del Códice muere: en combate **se cansan**.
 
 ## 3. El inicio
 
-1. Apareces de pie junto a tu **ave pequeña** (un pichón ya montable,
-   §4.1) en una loma con vista a un punto de interés llamativo.
+1. Apareces de pie, **sin criatura** (2026-12-07, pedido del dueño), en
+   una loma con vista a un punto de interés llamativo. El bioma (y por
+   eso tu primera criatura) depende de dónde apareces, al azar. Cerca
+   hay un ave grande salvaje que se puede domar (`combate.md` §14,
+   pregunta 2; `mount.md` §16).
 2. Un único mensaje, suave y sin tutorial forzado:
    **«Este mundo es tuyo. Explora libremente.»** Debajo, en pequeño, las
    teclas básicas; se desvanecen solas a los 12 s o al moverte.
 3. No hay misiones obligatorias. Lo que guía es la vista: siempre se ve
    al menos un punto de interés desde donde estás (§8).
-4. En coop todos empiezan igual, cada uno con su ave pequeña, juntos.
+4. En coop todos empiezan igual, juntos y sin criatura.
 
 ## 4. Monturas (el ave y las demás)
 
@@ -297,126 +300,24 @@ salvaje de la misma especie más adelante (no se pierde nada).
   nadar con el jugador encima, trepar paredes, dar luz, cavar…) y sus
   **técnicas** de combate (§6.5).
 
-## 6. Combate: zona de pelea y regla «Por fases» de Ecos del Tiempo
+## 6. Combate de acción en tiempo real (v2, 2026-12-07)
 
-### 6.1 Cuándo empieza
+El detalle manda en **`combate.md`** (v2). Resumen:
 
-- Una criatura **territorial** te desafía si te acercas a su zona, o tú
-  la desafías (clic derecho mirándola: lanzas a tu compañera hacia ella).
-- **Iniciativa del encuentro, igual que en Ecos**: si la desafías tú y tu
-  compañera le pega primero → **primer golpe**: se salta la fase enemiga
-  de la ronda 1. Si te desafía ella → **emboscada**: empieza la fase
-  enemiga, la criatura más fuerte primero.
-- Si una criatura salvaje es parte de una **manada**, las de su manada que
-  estén a menos de 15 u entran con ella al empezar. Después ya no entra
-  ninguna salvaje más.
-- Si no tienes compañera ni montura, la territorial te espanta (rugido,
-  empujón suave) y basta con alejarte: nunca hay pelea contra el
-  jugador solo.
-
-### 6.2 La zona de pelea (como en Baldur's Gate 3)
-
-- Al empezar se **genera una zona** alrededor del encuentro: un círculo
-  en el suelo con una **pared de luz** translúcida, facetada, con runas
-  suaves, que aparece con fundido de 0,6 s. Radio: 12 u + 2 u por
-  combatiente, máximo 24 u. Se adapta a la forma del terreno.
-- **Dentro de la zona todo afecta**; **fuera, nada**. Las técnicas que se
-  lanzan desde fuera se ven, pero no hacen nada a nadie (atraviesan la
-  pared y se deshacen en chispas). Lo de dentro tampoco afecta a lo de
-  fuera.
-- La **línea de tiempo** (franja de fases) se ve en el HUD de todo el que
-  está dentro, y desde fuera flota sobre la zona cuando te acercas, así
-  sabes qué pasa antes de entrar.
-- **Unirse**: entrar a la zona es unirse (como en Ecos, `BattleEngine.join`):
-  entras con tu compañera fuera; si no tenías una fuera, sale la primera
-  del grupo; si vienes montado, pelea tu montura. Entras a la línea de
-  tiempo y actúas **desde la próxima fase de jugadores**.
-- **Salir**: cruzar la pared hacia fuera es **retirarse**
-  (`BattleEngine.leave`): siempre se puede, sin castigo. Si sales con el
-  turno, el turno queda libre.
-- **Fin**: la pelea termina cuando todas las salvajes están cansadas
-  (victoria), cuando todas las compañeras de dentro están cansadas o
-  cuando no queda ningún jugador dentro. La pared se desvanece y las
-  salvajes que quedaron vuelven a pastar.
-- Varias peleas pueden pasar a la vez en distintos lugares del mundo,
-  cada una con su zona. Dos zonas nunca se cruzan: una nueva no se abre
-  a menos de 30 u de otra (la criatura espera).
-
-### 6.3 La regla: «Por fases», igual que en Ecos del Tiempo
-
-Se porta del motor de Ecos (`turn_modes.md` §3 y §3.0 de
-`echos-release`, solo lectura) sin cambiar la regla:
-
-- Cada **ronda** = **FASE ENEMIGA** y después **FASE DE JUGADORES**.
-- **Fase enemiga**: actúan las salvajes de una en una, en orden de lista.
-- **Fase de jugadores**: empiezan los turnos de todos los jugadores de
-  dentro a la vez y actúan **en cualquier orden: el primero que elige
-  actúa primero**, sin esperar a los demás. Si hay una animación en
-  curso, su acción sale al terminar, por orden de llegada.
-- **Pausa de planificación**: al abrir la fase de jugadores, el reloj de
-  turno arranca en −2 s (esos segundos no cuentan). El primer comando la
-  corta.
-- **TERMINAR TURNO**: cierra tu parte sin actuar. La fase termina cuando
-  todos los de dentro actuaron o terminaron.
-- **Tiempo de turno**: 30 s. Al agotarse, los que faltan **se
-  defienden** solos.
-- Quien entra a mitad de ronda actúa desde la siguiente fase de
-  jugadores.
-- El anfitrión es la única autoridad (como en Ecos, §15).
-
-Lo que actúa en tu turno es **tu compañera o tu montura**: usa una de sus
-técnicas (las de tu ave si peleas con ella). También puedes **cambiar**
-de compañera (gasta el turno) o **terminar turno**.
-
-Propuesta: traer de Ecos también el **Pulso**, la **barra de quiebre** y
-los **elementos con reacciones** (Mojado + Electro, etc.), porque ya
-están probados y encajan con criaturas de elemento. Las técnicas cuestan
-Pulso en vez de MP. Ver pregunta 2 de §20.
-
-### 6.4 Zonas en el aire y en el agua
-
-- **En el aire**: si el encuentro pasa volando (un ave salvaje te
-  desafía en vuelo), la zona es una **esfera** de luz. Las aves quedan
-  flotando en su lugar (aleteo de mantenimiento) y los jugadores montados
-  vuelan libres dentro. Si la esfera toca el suelo, el suelo de dentro
-  también cuenta.
-- **En el agua**: la zona es un **cilindro** desde el fondo hasta 6 u
-  sobre la superficie. Las acuáticas pelean en la superficie o bajo el
-  agua; las aves, sobre el agua; las terrestres quedan **lentas** como
-  en §4.4. En la zona de agua: Agua más fuerte, Fuego más débil, y las
-  terrestres hundidas más allá del pecho no pueden usar técnicas de
-  embestida. Mejor cambiar a una acuática (cambiar cuesta el turno).
-- **Bajo el agua** el jugador dentro de la zona respira mientras esté
-  montado en una acuática; si no, el aliento baja como siempre y al
-  acabarse sale solo a la superficie (§11), sin salir de la pelea.
-
-### 6.5 Criaturas en combate
-
-- Cada criatura tiene **aguante** (vida), **fuerza**, **defensa**,
-  **rapidez** (decide quién va primero en la fase enemiga y la
-  emboscada) y **elemento**.
-- **Cuatro técnicas** a la vez, elegidas de las que aprendió; cada una
-  con **efecto procedural claro**: partículas, onda, luz, sacudida leve
-  de la cámara, sonido.
-- **Aguante 0 = cansada**: se sienta. La tuya vuelve sola a ti; la
-  salvaje queda en calma (§5).
-- Al ganar: experiencia para las compañeras que pelearon (suben de
-  nivel; en niveles fijos aprenden técnicas), a veces un material (pluma,
-  escama) y la ventana de calma para domar.
-
-### 6.6 El jugador dentro de la zona
-
-- Se mueve libre (a pie, montado o nadando).
-- En la fase enemiga, algunas técnicas apuntan **al jugador** (como en
-  Arceus): se ven venir con una marca en el suelo 1 s antes. El jugador
-  la **esquiva** (§14) o **salta**. Si le pega: pierde algo de vida
-  (§14.1), se tambalea y cae sentado 1,5 s, y su compañera pierde 1 de
-  Pulso. Si su vida llega a 0, sale de la pelea y reaparece (§14.1).
-- Montado, la esquiva es de la montura (barrel roll en el aire, salto
-  lateral en tierra, giro bajo el agua).
-- Con el **arco**, en su turno, el jugador puede disparar en vez de
-  mandar a la criatura: la flecha **distrae** (la salvaje pierde un poco
-  de barra de quiebre). No hace daño.
+- **Tiempo real y en primera persona** (también en tercera), con el
+  *feeling* de un juego de acción en primera persona y nada de su
+  complejidad. Reemplaza la regla «Por fases» de Ecos (v1).
+- **Tú peleas** con lo que lleves en la mano: combo débil (3 golpes),
+  fuerte (mantener) y bloqueo con **parry** si es justo a tiempo. Arco
+  que se tensa y dispara flechas con física. **Postura** en vez de
+  estamina (`mundo_vivo.md` §12.3).
+- **Equipo de 3 casillas**: armadura, mano (la barra) y complemento.
+- **Una sola criatura afuera.** A pie pelea sola y **carga una
+  habilidad que tú sueltas (Q)** para hacer combos con ella. Montado,
+  tus clics son las técnicas de la montura.
+- **Empieza solo si un golpe conecta**: el tuyo o el tajo de la
+  salvaje. La zona de luz queda como arena (quién está dentro, cuándo
+  termina). **Nadie muere: se cansan.**
 
 ## 7. Criaturas: el Códice de 151
 
@@ -936,7 +837,7 @@ pensado para la sala** (§15).
 | **3** | Recursos, inventario, barra de herramientas, menú de crafteo y la UI base (§21), talar estilo Valheim, crafteo a mano, fogata, antorcha, reaparición, cama y dormir, noche (§9.1–9.4, §9.6, §10) | Alta | `recursos.md` |
 | **4** | Mundo con puntos de interés y continentes (§8) | Alta | `worldgen.md` |
 | **5** | Códice y criaturas salvajes (primeras 2–3 familias), doma por vínculo, compañeras: seguir, llamar, montar, cambiar de montura, terrestres y acuáticas en el agua (§4.4, §5, §7.0–7.3), habilidades del ave (§4.5) | **Núcleo** | `criaturas.md` |
-| **6** | Combate: zona de pelea, regla «Por fases» portada de Ecos, zonas en aire y agua, jugador que esquiva, arco y espada, mesa de trabajo, nocturnas que atacan (§6, §9.6) | **Núcleo** | `combate.md` |
+| **6** | Combate de acción en tiempo real (v2, 2026-12-07): armas, combo, fuerte, bloqueo y parry, arco con física, 3 casillas de equipo, compañera con habilidad comandada, montura con habilidades, una sola criatura afuera, sin criatura al empezar (§6) | **Núcleo** | `combate.md` |
 | **7** | Coop de criaturas y peleas: el anfitrión manda, entrar y salir de zonas en la sala, dormir juntos (§15) | **Núcleo** | `coop.md` |
 | **8** | Fauna de caza, pesca, buceo con peces y cocina (§7.6, §9.7, §11) | Media | `pesca_y_cocina.md` |
 | **9** | Bases que crecen, varias bases, todos editan con deshacer, viaje rápido con cristales, construcción con cámara libre, establo con compañeras que ayudan, equipo de monturas, plantas de Ecos en macetas (§9.5, §9.8, §9.2) | Media | `construccion.md` |

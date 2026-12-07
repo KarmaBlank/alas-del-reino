@@ -605,7 +605,9 @@ lento). En la fase 6 su advertencia abre la zona de pelea.
   «Afuera: Nombre» o «Montas a Nombre», y «mantén V» para recordar la
   rueda (pedido del dueño, 2026-12-06: «¿cómo elijo qué criatura tengo
   afuera?»).
-- Una sola fuera a la vez (más el ave, si es la montura de ese momento).
+- **Una sola fuera a la vez, contando el ave** (2026-12-07,
+  `combate.md` §7.1): sacar una compañera manda al ave a descansar y
+  llamar al ave guarda a la compañera. Se empieza sin ninguna.
 
 ### 7.2 Seguir y llamar
 

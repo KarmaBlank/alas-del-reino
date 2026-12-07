@@ -394,6 +394,11 @@ resultado, cantidad, cómo se aprende), probados con tests.
 | Fogata | 5 piedra · 3 madera | A mano | madera o piedra |
 | Lecho (cama) | 4 madera · 10 hoja · 2 cuerda | A mano o junto a una fogata | hoja |
 
+Del combate (`combate.md` §5.1 y §6), también **a mano** y con lo que
+hay en cualquier bosque: **flechas ×8** (1 palo · 1 pedernal), **peto
+de corteza** (4 madera · 4 fibra), **colmillo** (2 hueso · 1 cuerda),
+**pluma ligera** (3 pluma · 1 cuerda) y **brote** (6 hoja · 1 resina).
+
 **Arranque** sin nada: ramas sueltas (palos) + guijarros (piedra y
 pedernal) + matas (fibra) → hacha → talar → madera, hojas, resina →
 fogata, antorcha, lecho. Unos 5–8 min de juego tranquilo.

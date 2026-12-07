@@ -484,3 +484,31 @@ dos cambios:
 - `world/presentation/world_game.dart`: `callBird()`, aplicado en el
   paso fijo antes de `Ride.step`.
 - Sin probar aún en el juego.
+
+## 16. El ave deja de ser obligatoria (Aprobado, 2026-12-07)
+
+Pedido del dueño: **se empieza sin criatura** y **solo una criatura
+afuera a la vez**. Detalle en `combate.md` §7.1, §12 y §14.
+
+### 16.1 Salvaje, domada o descansando
+
+`RideState.status` (`BirdStatus`):
+
+| Estado | Qué pasa |
+|---|---|
+| `wild` (partida nueva) | El ave está **posada en su nido**, un alto a 120–260 u del inicio (de la semilla del planeta). No te sigue, no viene con la X, no te atrapa al caer y no se monta. Si te acercas a **< 3 u** con **3 bayas**, la E la doma («E Dar bayas»): pasa a `tame`. Sin bayas: «Tiene hambre: tráele 3 bayas». |
+| `tame` | Como siempre (§15): se queda cerca, la X la llama, la montas. |
+| `resting` | Es tuya, pero hay una compañera afuera: **despega y se va** (vuelo hacia arriba y lejos, 3 s, y se desvanece). No responde a la E ni te atrapa al caer. La **X** (o elegirla en la rueda) guarda a la compañera y la trae: vuelve a `tame` y viene como al llamarla. |
+
+- **Migración**: una partida vieja (ya tiene `criaturas.json` o un
+  inventario guardado) empieza con el ave `tame`. Lo guarda
+  `combate.json` (`ave`).
+- En `--medir` el ave es siempre `tame` (el vuelo fijo la necesita).
+- En coop, cada uno lleva el estado de su ave; la de un invitado sin
+  ave no se dibuja (pendiente: viajar el estado en el snapshot).
+
+### 16.2 Pruebas
+
+- Salvaje: no te sigue ni viene con la X; con 3 bayas la E la doma y
+  gasta las bayas; sin bayas no.
+- Descansando: no se monta ni te atrapa; la X la vuelve `tame`.
