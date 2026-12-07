@@ -11,6 +11,7 @@ import '../../creatures/domain/creature_family.dart' show Food;
 import '../../creatures/domain/creature_genome.dart' show mixSeed;
 import '../../creatures/domain/sight_line.dart';
 import '../../fishing/domain/breath.dart';
+import '../../flight/domain/flight_input.dart';
 import '../../fishing/domain/fish_catalog.dart';
 import '../../fishing/domain/fish_school.dart';
 import '../../fishing/domain/fishing_minigame.dart';
@@ -63,9 +64,14 @@ class _Live {
 /// Lo que se muestra en el HUD de la fase 8 (barra de pesca, aliento y
 /// efectos de comida). Se lee en cada cuadro con un `CustomPainter`.
 class WildHud {
-  /// Barra de pesca: visible, zona, pez, progreso.
-  bool reel = false;
-  double zonePos = 0, zoneSize = 0, fishPos = 0, progress = 0;
+  /// Pelea de pesca (`pesca_y_cocina.md` §4.2.3): visible, tensión 0–1,
+  /// lado al que jalar (−1 / +1), si ya contrarresta, aviso de cambio,
+  /// pez cansado, dónde va el pez entre el jugador y el tope del sedal
+  /// (0–1), lado al que nada y el reloj (para latir).
+  bool fight = false;
+  double tension = 0, line = 0, time = 0;
+  int pullHint = 0, fishSide = 0;
+  bool countering = false, warning = false, tired = false, reeling = false;
 
   /// Carga del lance (−1: no se carga).
   double charge = -1;
@@ -186,6 +192,7 @@ class WildController {
     if (seed == null) return;
     if (seed != _seed) _load(seed);
     _clock += dt;
+    _frameDt = dt;
     _watchSession();
     final rider = game.localState.rider;
     _prevPos.setFrom(_pos);
@@ -597,7 +604,38 @@ class WildController {
   FishWater _castWater = FishWater.sea;
   FishPhase _lastPhase = FishPhase.idle;
 
+  // El pez a la vista (§4.2.1, §4.2.3): dónde está, hacia dónde mira y
+  // el marco de la pelea (desde el jugador hacia la boya y su derecha).
+  final vm.Vector3 _fishAt = vm.Vector3.zero(),
+      _fishHead = vm.Vector3(1, 0, 0),
+      _fightFrom = vm.Vector3.zero(),
+      _fightFwd = vm.Vector3(1, 0, 0),
+      _fightRight = vm.Vector3(0, 0, 1),
+      _headWant = vm.Vector3.zero();
+  double _fishShow = 0, _fishRad = 1.2, _fishAng = 0, _fishRoll = 0;
+  double _fishPitch = 0, _swim = 0.3, _trailT = 0, _lastJumpT = -1;
+  bool _lastWarn = false, _fishDrawn = false;
+
   bool get _rodInHand => camp.inHand?.id == Items.cana;
+
+  /// La pelea toma A/D y el stick (§4.2.2): el viajero no camina. Lo
+  /// llama la página con la entrada del cuadro.
+  FlightInput filterInput(FlightInput i) {
+    if (!fishing.fighting) {
+      fishing.steerKeys(0);
+      return i;
+    }
+    fishing.steerKeys(i.turn);
+    return const FlightInput();
+  }
+
+  /// El ratón jala mientras se pelea (y no gira la cámara): true si lo
+  /// tomó.
+  bool steer(double dx, double dy) {
+    if (!fishing.fighting) return false;
+    fishing.steerMouse(dx);
+    return true;
+  }
 
   bool _onUse(ItemStack? hand) {
     if (hand == null) return false;
@@ -606,8 +644,8 @@ class WildController {
         camp.say('Pesca con los pies en el suelo');
         return true;
       }
-      // En la picada, clic clava; si no, carga, sube la zona o (antes
-      // de la picada) se pierde, como en Ecos.
+      // En la picada, clic clava; si no, carga, recoge o (antes de la
+      // picada) se pierde.
       fishing.phase == FishPhase.bite ? _hookFish() : fishing.press();
       return true;
     }
@@ -633,7 +671,7 @@ class WildController {
   void _startCast() {
     final w = game.flightWorld;
     _castFrom.setFrom(_tip);
-    final dist = 1.5 + 4.5 * fishing.power;
+    final dist = fishing.castDistance;
     _tmp
       ..setFrom(_fwd)
       ..addScaled(_up, -_fwd.dot(_up));
@@ -655,19 +693,39 @@ class WildController {
     }
   }
 
-  void _hookFish() {
+  /// El pez que se verá y picará: se tira al caer la boya (§4.2.1).
+  void _rollFish() {
     final night = camp.nightFactor > 0.5;
-    final c = FishCatalog.roll(_castWater,
+    fishing.fish = FishCatalog.roll(_castWater,
         night: night,
         power: fishing.power,
         r1: _rand.nextDouble(),
         r2: _rand.nextDouble(),
         r3: _rand.nextDouble());
-    fishing
-      ..hook(c)
-      // El clic que clavó sigue apretado: ya sube la zona.
-      ..press();
-    camp.campView?.particles.steam(_bobber, _bobber.normalized());
+    _fishShow = 0;
+    _fishRad = 1.2;
+    _fishAng = _rand.nextDouble() * 2 * math.pi;
+  }
+
+  void _hookFish() {
+    // Marco de la pelea: del jugador hacia la boya, con su derecha.
+    _fightFrom.setFrom(_pos);
+    _upAt(_pos, _u);
+    _fightFwd
+      ..setFrom(_castTo)
+      ..sub(_pos)
+      ..addScaled(_u, -(_castTo - _pos).dot(_u));
+    if (_fightFwd.length2 < 1e-9) _fightFwd.setFrom(_fwd);
+    _fightFwd.normalize();
+    // Derecha = arriba × adelante (como el caminar de `world_game`).
+    _u.crossInto(_fightFwd, _fightRight);
+    _fightRight.normalize();
+    _tmp
+      ..setFrom(_castTo)
+      ..sub(_pos);
+    final dist = (_tmp - _u * _tmp.dot(_u)).length;
+    fishing.hook(null, dist);
+    _splash(_castTo, 1.0);
   }
 
   void _updateFishing(double dt) {
@@ -687,21 +745,24 @@ class WildController {
       if (!_castInWater) {
         fishing.fail('Cayó en tierra');
       } else {
-        camp.campView?.particles.dust(_castTo, _castTo.normalized());
+        _splash(_castTo, 0.5);
+        _rollFish();
       }
     }
     if (ph == FishPhase.bite && _lastPhase != FishPhase.bite) {
-      camp.campView?.particles.steam(_castTo, _castTo.normalized());
+      _splash(_castTo, 0.8);
     }
     if (ph == FishPhase.won && _lastPhase != FishPhase.won) {
       final c = fishing.fish!;
       camp.receive({c.def.itemId: 1});
       camp.say('¡${c.def.name}! ${c.sizeCm} cm'
           '${c.def.rarity == FishRarity.common ? '' : ' (${c.def.rarity.label})'}');
+      _splash(_fishAt, 0.7);
     }
     if (ph == FishPhase.lost && _lastPhase != FishPhase.lost) {
       final why = fishing.lostReason;
       if (why != null) camp.say(why);
+      if (_fishDrawn) _splash(_fishAt, 0.7);
     }
     _lastPhase = fishing.phase;
     // Lejos de la boya: se recoge sola.
@@ -711,8 +772,9 @@ class WildController {
       fishing.reelIn();
     }
 
+    _updateFish(dt);
+
     // La boya.
-    final w = game.flightWorld;
     switch (fishing.phase) {
       case FishPhase.flying:
         final t = (fishing.phaseTime / FishingTuning.flySec).clamp(0.0, 1.0);
@@ -721,33 +783,160 @@ class WildController {
           ..scale(1 - t)
           ..addScaled(_castTo, t)
           ..addScaled(_up, math.sin(t * math.pi) * 0.8);
-      case FishPhase.waiting || FishPhase.bite || FishPhase.reel:
+      case FishPhase.waiting || FishPhase.bite:
         final d = _castTo.normalized();
         var y = math.sin(_clock * 2 * math.pi * 1.3) * 0.02;
         if (fishing.nibbling) y -= 0.02;
-        if (fishing.phase == FishPhase.bite) y -= 0.05;
-        if (fishing.phase == FishPhase.reel) {
-          // Tira hacia el jugador mientras se llena la barra.
-          y -= 0.03;
-          final k = fishing.progress * 0.6;
-          _tmp
-            ..setFrom(_pos)
-            ..normalize()
-            ..scale(w.surfaceRadius(d))
-            ..scale(k);
-          _bobber
-            ..setFrom(d)
-            ..scale(w.surfaceRadius(d) * (1 - k))
-            ..add(_tmp);
-          _bobber.addScaled(d, y);
-        } else {
-          _bobber
-            ..setFrom(d)
-            ..scale(w.surfaceRadius(d) + y);
+        if (fishing.phase == FishPhase.bite) {
+          y -= 0.05 + 0.015 * math.sin(_clock * 40);
         }
+        _bobber
+          ..setFrom(d)
+          ..scale(_castTo.length + y);
+      case FishPhase.fight:
+        // Pegada a la boca del pez, medio hundida (más con la tensión).
+        _tmp
+          ..setFrom(_fishAt)
+          ..normalize();
+        final r = _castTo.length -
+            0.01 -
+            0.02 * fishing.tension +
+            math.sin(_clock * 2 * math.pi * 1.3) * 0.01;
+        _bobber
+          ..setFrom(_tmp)
+          ..scale(fishing.jumpT >= 0 ? math.max(r, _fishAt.length) : r);
       default:
         break;
     }
+  }
+
+  /// Mueve el pez a la vista (§4.2.1 y §4.2.3), todo por fórmulas y
+  /// suavizado.
+  void _updateFish(double dt) {
+    final ph = fishing.phase;
+    final surf = _castTo.length;
+    final see = ph == FishPhase.waiting ||
+        ph == FishPhase.bite ||
+        ph == FishPhase.fight;
+    _fishDrawn = see && fishing.fish != null;
+    if (!_fishDrawn) {
+      _fishShow = 0;
+      return;
+    }
+    final ease = 1 - math.exp(-6 * dt);
+    if (ph == FishPhase.fight) {
+      _fishShow = 1;
+      // En el marco de la pelea: adelante la distancia, de lado el
+      // corrimiento.
+      _tmp
+        ..setFrom(_fightFrom)
+        ..addScaled(_fightFwd, fishing.distance)
+        ..addScaled(_fightRight, fishing.lateral)
+        ..normalize();
+      var r = surf - 0.06;
+      final j = fishing.jumpT;
+      if (j >= 0) r = surf + 4 * fishing.jumpHeight * j * (1 - j) - 0.02;
+      _fishAt
+        ..setFrom(_tmp)
+        ..scale(r);
+      final run = fishing.mood == FishMood.run;
+      if (run) {
+        // Nada de lado y alejándose; sacude la cabeza en el aviso.
+        _headWant
+          ..setFrom(_fightRight)
+          ..scale(fishing.fishSide * 0.8)
+          ..addScaled(_fightFwd, 0.6);
+        if (fishing.warning) {
+          _headWant.addScaled(_fightRight, math.sin(_clock * 30) * 0.5);
+        }
+      } else {
+        // Cansado: de lado, arrastrado por la boca hacia el jugador.
+        _headWant
+          ..setFrom(_fightFwd)
+          ..scale(-1);
+      }
+      _swim += ((run ? 1.0 : 0.1) - _swim) * ease;
+      _fishRoll += ((run ? 0.0 : 1.2) - _fishRoll) * ease;
+      _fishPitch = j >= 0 ? (j - 0.5) * 2.0 : 0;
+      // Saltos y estela.
+      if (j >= 0 && _lastJumpT < 0) _splash(_surfaceAt(_fishAt, surf), 0.9);
+      if (j < 0 && _lastJumpT >= 0 && run) {
+        _splash(_surfaceAt(_fishAt, surf), 1.0);
+      }
+      _lastJumpT = j;
+      if (fishing.warning && !_lastWarn) {
+        _splash(_surfaceAt(_fishAt, surf), 0.6);
+      }
+      _lastWarn = fishing.warning;
+      _trailT -= dt;
+      if (run && j < 0 && _trailT <= 0) {
+        _trailT = 0.35;
+        _splash(_surfaceAt(_fishAt, surf), 0.35);
+      }
+    } else {
+      // Espera: nada en círculos que se cierran hacia la boya; en un
+      // señuelo o en la picada se lanza a ella.
+      final t = (fishing.phaseTime - FishingTuning.fishShowSec) /
+          FishingTuning.fishFadeSec;
+      _fishShow = ph == FishPhase.bite ? 1 : t.clamp(0.0, 1.0);
+      final want = (fishing.nibbling || ph == FishPhase.bite)
+          ? 0.05
+          : 1.2 * (1 - fishing.approach) + 0.12;
+      _fishRad += (want - _fishRad) * (1 - math.exp(-8 * dt));
+      _fishAng += dt * math.min(3.0, 0.25 / _fishRad);
+      _upAt(_castTo, _u);
+      // Un marco fijo en el plano de la boya (no gira con el jugador).
+      _u.crossInto(_xAxis, _r);
+      if (_r.length2 < 1e-6) _u.crossInto(_zAxis, _r);
+      _r.normalize();
+      _r.crossInto(_u, _f);
+      final c = math.cos(_fishAng), s = math.sin(_fishAng);
+      _fishAt
+        ..setFrom(_castTo)
+        ..addScaled(_f, c * _fishRad)
+        ..addScaled(_r, s * _fishRad)
+        ..normalize()
+        ..scale(surf - 0.08);
+      _headWant
+        ..setFrom(_f)
+        ..scale(-s)
+        ..addScaled(_r, c);
+      if (ph == FishPhase.bite) {
+        _headWant.addScaled(_r, math.sin(_clock * 35) * 0.6);
+      }
+      _swim += ((ph == FishPhase.bite ? 1.0 : 0.35) - _swim) * ease;
+      _fishRoll += (0 - _fishRoll) * ease;
+      _fishPitch = 0;
+      _lastJumpT = -1;
+      _lastWarn = false;
+    }
+    // La cabeza gira suave (no salta de un cuadro a otro).
+    if (_headWant.length2 > 1e-9) {
+      _headWant.normalize();
+      _fishHead
+        ..scale(1 - ease)
+        ..addScaled(_headWant, ease);
+      if (_fishHead.length2 < 1e-9) _fishHead.setFrom(_headWant);
+      _fishHead.normalize();
+    }
+  }
+
+  /// [at] llevado a la superficie (radio [surf]).
+  vm.Vector3 _surfaceAt(vm.Vector3 at, double surf) => _tmp2
+    ..setFrom(at)
+    ..normalize()
+    ..scale(surf);
+
+  /// Arriba en [at] (hacia afuera del planeta) en [out].
+  static void _upAt(vm.Vector3 at, vm.Vector3 out) => out
+    ..setFrom(at)
+    ..normalize();
+
+  void _splash(vm.Vector3 at, double size) {
+    _tmp
+      ..setFrom(at)
+      ..normalize();
+    _ambient?.splash(at, _tmp, size);
   }
 
   void _placeRodView(bool on) {
@@ -758,14 +947,27 @@ class WildController {
     final f = vm.Vector3(cam[8], cam[9], cam[10])..normalize();
     final u = vm.Vector3(cam[4], cam[5], cam[6])..normalize();
     final r = f.cross(u)..normalize();
+    // Sube al cargar; peleando, recoger la sube y la tensión baja la
+    // punta; se dobla hacia el lado al que se jala (§4.2.3).
+    final fight = fishing.fighting;
     final lift = fishing.phase == FishPhase.charging
         ? -0.6 * fishing.power
-        : (fishing.phase == FishPhase.reel ? 0.25 : 0.0);
+        : (fight
+            ? (fishing.reeling ? 0.25 : 0.1) - 0.25 * fishing.tension
+            : 0.0);
+    final shake = fight && fishing.tension > 0.85
+        ? math.sin(_clock * 55) * 0.03
+        : 0.0;
+    _rodSide += ((fight ? 0.35 * fishing.pull : 0.0) - _rodSide) *
+        (1 - math.exp(-10 * _frameDt));
     v
       ..position = game.cameraPosition + r * 0.05 - u * 0.03 + f * 0.12
       ..rotation = vm.Quaternion.fromRotation(vm.Matrix3.columns(-r, u, f)) *
+          vm.Quaternion.axisAngle(vm.Vector3(0, 0, 1), _rodSide + shake) *
           vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0), math.pi * 0.72 + lift);
   }
+
+  double _rodSide = 0, _frameDt = 1 / 60;
 
   void _attachRod() {
     final v = _view;
@@ -973,28 +1175,70 @@ class WildController {
         }
       }
     }
+    if (_fishDrawn && _fishShow > 0.001) _drawFish(water);
     if (fishing.active && fishing.phase != FishPhase.charging) {
       water.ball(_bobber, 0.012, 0xd8403a);
       _tmp
         ..setFrom(_bobber)
         ..addScaled(_bobber.normalized(), 0.012);
       water.ball(_tmp, 0.007, 0xf4f0e6);
-      // Línea con curva: cuelga entre la punta y la boya.
+      // Sedal con comba: cuelga entre la punta y la boya, más curvo
+      // cuanto más flojo (§4.2.3).
       const segs = 10;
-      final sag = fishing.phase == FishPhase.reel ? 0.02 : 0.12;
+      final sag = fishing.fighting ? 0.12 * (1 - fishing.tension) : 0.12;
+      final rgb = fishing.fighting && fishing.tension > 0.85
+          ? 0xf0b0a0
+          : 0xe8e4da;
       _tmp2.setFrom(_tip);
+      final len = _tip.distanceTo(_bobber);
       for (var i = 1; i <= segs; i++) {
         final t = i / segs;
         _tmp
           ..setFrom(_tip)
           ..scale(1 - t)
           ..addScaled(_bobber, t)
-          ..addScaled(_up, -math.sin(t * math.pi) * sag * _tip.distanceTo(_bobber) * 0.2);
-        water.stretch(_tmp2, _tmp, 0.0012, 0xe8e4da);
+          ..addScaled(_up, -math.sin(t * math.pi) * sag * len * 0.2);
+        water.stretch(_tmp2, _tmp, 0.0012, rgb);
         _tmp2.setFrom(_tmp);
+      }
+      // Bajo el agua, de la boya a la boca del pez.
+      if (fishing.fighting) {
+        _tmp
+          ..setFrom(_fishAt)
+          ..addScaled(_fishHead, _fishLen * 0.4);
+        water.stretch(_bobber, _tmp, 0.001, rgb);
       }
     }
     water.end();
+  }
+
+  /// Largo del pez a la vista (§4.2.1): el del cardumen × 1,25.
+  double get _fishLen {
+    final c = fishing.fish;
+    return c == null ? 0.08 : FishSchool.lengthOf(c.sizeCm) * 1.25;
+  }
+
+  /// El pez del anzuelo: tres piezas como las del cardumen.
+  void _drawFish(PartBatch water) {
+    final c = fishing.fish!;
+    final len = _fishLen;
+    AnimalRig.fishPose(len, _clock, _swim, _fishPose);
+    _u
+      ..setFrom(_fishAt)
+      ..normalize();
+    _f
+      ..setFrom(_fishHead)
+      ..addScaled(_u, -_fishHead.dot(_u));
+    if (_f.length2 < 1e-12) _u.crossInto(_xAxis, _f);
+    _f.normalize();
+    _f.crossInto(_u, _r);
+    _r.negate();
+    _tilt(_fishRoll, _fishPitch);
+    final k = _fishShow * _fishShow * (3 - 2 * _fishShow);
+    for (final p in _fishPose) {
+      water.part(p, _fishAt, _r, _u, _f, k,
+          p.slot == 0 ? c.def.color : 0xd8dde0, 1);
+    }
   }
 
   /// Inclina la base: [roll] gira alrededor de adelante (+ baja el lado
@@ -1102,13 +1346,22 @@ class WildController {
   String _mealsKey = '';
 
   void _updateHud() {
-    final reel = fishing.phase == FishPhase.reel;
+    final fight = fishing.fighting;
     hud
-      ..reel = reel
-      ..zonePos = fishing.zonePos
-      ..zoneSize = fishing.zoneSize
-      ..fishPos = fishing.fishPos
-      ..progress = fishing.progress
+      ..fight = fight
+      ..tension = fishing.tension
+      ..line = fight
+          ? ((fishing.distance - FishingTuning.landDist) /
+                  (fishing.lineMax - FishingTuning.landDist))
+              .clamp(0.0, 1.0)
+          : 0
+      ..time = _clock
+      ..pullHint = fishing.pullHint
+      ..fishSide = fishing.fishSide
+      ..countering = fishing.pullKind == PullKind.counter
+      ..warning = fishing.warning
+      ..tired = fishing.mood == FishMood.tired
+      ..reeling = fishing.reeling
       ..charge = fishing.phase == FishPhase.charging ? fishing.power : -1
       ..breath = breath.full ? -1 : breath.fraction;
     // Efectos (texto solo cuando cambia el minuto).
@@ -1131,7 +1384,9 @@ class WildController {
         FishPhase.flying || FishPhase.waiting =>
           'Espera la picada  ·  Clic derecho  Recoger',
         FishPhase.bite => '¡Clic!',
-        FishPhase.reel => 'Mantén clic para subir la zona',
+        FishPhase.fight => fishing.mood == FishMood.tired
+            ? 'Mantén clic: recoge'
+            : 'A/D o ratón: jala al otro lado',
       };
     } else if (game.localState.rider.isDiving && _schoolsFade > 0.5) {
       camp.prompt.value =

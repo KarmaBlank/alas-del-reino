@@ -63,6 +63,9 @@ const List<(String, List<(String, String)>)> controlSections = [
   ('Pesca', [
     ('Mantener clic', 'cargar el lance (con la caña)'),
     ('Soltar · clic', 'lanzar · enganchar'),
+    ('A / D o ratón', 'jalar al lado contrario del pez'),
+    ('Mantener clic', 'recoger el sedal (con el pez cansado)'),
+    ('Clic derecho', 'soltar la línea'),
     ('E', 'vaciar una trampa llena'),
   ]),
   ('Carreras', [

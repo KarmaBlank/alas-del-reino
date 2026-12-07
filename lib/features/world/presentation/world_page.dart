@@ -750,7 +750,10 @@ class _WorldPageState extends State<WorldPage> {
                             _pad.look(dt, FollowCamera.sensitivity);
                         if (_building.active.value) {
                           _building.look(dx + px, dy + py);
-                        } else if (!_creatures.wheelAim(dx, dy)) {
+                        } else if (!_creatures.wheelAim(dx, dy) &&
+                            !_wild.steer(dx, dy)) {
+                          // Peleando con un pez, el ratón jala
+                          // (`pesca_y_cocina.md` §4.2.2).
                           _game.look(dx + px, dy + py);
                         }
                         // Con el inicio abierto se escribe el nombre: las
@@ -759,8 +762,9 @@ class _WorldPageState extends State<WorldPage> {
                           dt,
                           _showStart
                               ? FlightInput.none
-                              : _building.filterInput(_camp.filterInput(
-                                  _pad.merge(FlightKeyboard.read()))),
+                              : _wild.filterInput(_building.filterInput(
+                                  _camp.filterInput(
+                                      _pad.merge(FlightKeyboard.read())))),
                         );
                         _padCamp();
                         // Si se soltó solo (otra ventana al frente).

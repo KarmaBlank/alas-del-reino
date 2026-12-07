@@ -12,9 +12,9 @@ fogata, colocar, guardado y coop) y en `criaturas.md` (semillas,
   Se caza con el hacha (y con el arco y la espada de la fase 6 cuando
   lleguen, por la misma puerta, §3.4) o con **trampas**. Da carne,
   cuero, hueso, plumas, huevos y conchas.
-- **Pesca** con caña: el minijuego de Ecos portado (cargar, lance,
-  señuelos, picada, barra) en 3D, con boya que flota en las olas y línea
-  con curva. Catálogo de 9 peces por agua (río y lago, bahía, mar, mar
+- **Pesca** con caña: lance, el pez que se ve llegar, picada y una
+  **pelea por lados** en primera persona (§4.2, rehecha el 2026-12-07),
+  con boya que flota en las olas y sedal con tensión. Catálogo de 9 peces por agua (río y lago, bahía, mar, mar
   hondo), con rarezas.
 - **Buceo con peces**: cardúmenes que nadan (boids) bajo el agua; se
   agarran con E si te acercas despacio. **Aliento** que, al acabarse, te
@@ -144,25 +144,152 @@ el alcance del golpe y la pose en la trampa, así que todo crece junto.
 - Si cae en tierra: «Cayó en tierra». Si cae en agua, flota en la
   superficie con un vaivén de olas (seno de 0,02 u, 1,3 Hz).
 
-### 4.2 Minijuego (portado de Ecos, `fishing_minigame.dart`)
+### 4.2 Minijuego: pelea por lados (`fishing_minigame.dart`)
 
-Números de Ecos, iguales:
+**Rehecho el 2026-12-07** a pedido del dueño (aprobado en el pedido):
+el minijuego de barra de Ecos se cambia por una **pelea por lados en
+primera persona**, al estilo de los juegos de pesca de acción: ves al
+pez, pica, tira hacia un lado y tú jalas al otro; cuando se cansa,
+recoges; se recupera y vuelve a tirar, hasta sacarlo. No hay barra
+abstracta: todo se lee en el agua (el pez, la boya, el sedal) y en una
+guía chica junto a la mira.
+
+**Fases**: lance → espera (el pez se ve llegar) → picada → pelea
+(tirones y descansos que se repiten) → sacado o perdido.
+
+#### 4.2.1 Ver al pez y la picada
 
 | Número | Valor |
 |---|---|
-| Picada real | 2,5–7 s tras caer la boya |
-| Señuelos antes de la picada | 0–3 (la boya tiembla) |
-| Ventana para reaccionar | 1,1 s |
-| Zona de la barra | 0,24 del alto |
-| Progreso inicial / sube / baja | 0,25 / 0,10 por s / 0,12 por s |
-| Dificultad por rareza | común 0,6 · raro 0,9 · épico 1,25 · legendario 1,6 |
+| Picada real | 2,5–7 s tras caer la boya (igual que antes) |
+| Señuelos antes de la picada | 0–3 (el pez toca la boya y la boya tiembla) |
+| Ventana para clavar | 1,1 s |
+| El pez aparece | 0,6 s tras caer la boya, con fundido de 0,8 s |
+| Dónde nada | en círculos alrededor de la boya, de 1,2 u a 0,12 u de radio a lo largo de la espera, a 0,08 u bajo la superficie |
+| Señuelo | el pez se lanza a la boya (radio 0,05 u) durante 0,25 s |
 
-- Tirar durante un señuelo pierde el pez («Tiraste antes de tiempo»).
-- En la **picada** la boya se hunde y salpica; clic para clavar.
-- En la **barra** (abajo al centro, estilo cuaderno): mantener clic sube
-  la zona, soltar la deja caer; el pez salta. Lleno: pez al inventario
-  con su tamaño en el aviso. Vacío: se suelta.
-- **Cancelar**: clic derecho recoge la línea en cualquier momento.
+- La especie (y su tamaño) se tira **al caer la boya**, no al clavar:
+  el pez que se ve es el que pica. Su largo en el agua es el del
+  cardumen (`FishSchool.lengthOf`) × 1,25 para que se lea desde la
+  orilla.
+- Tirar durante un señuelo o antes de la picada pierde el pez
+  («Tiraste antes de tiempo»). En la **picada** la boya se hunde, sale
+  una salpicadura y el pez se sacude: clic para clavar.
+- Los peces que saltan solos (§13.2) siguen siendo la señal de que hay
+  peces cerca antes de lanzar.
+
+#### 4.2.2 La pelea
+
+Estado del pez: **tira** (nada hacia un lado, izquierda o derecha vista
+desde ti) o **cansado** (quieto, se deja arrastrar). El pez tiene
+**fuerza** (0–1) que baja mientras tira y, al llegar a 0, se cansa.
+
+**Entrada** (un solo número, **jalar**, de −1 = izquierda a +1 =
+derecha):
+
+- **A / D** (o el stick izquierdo): −1 / +1 mientras se mantienen.
+- **Mover el ratón** de lado: cada píxel suma 0,01 (100 px = jalar del
+  todo) y vuelve solo a 0 con un ritmo de 2,5 por s; mientras peleas,
+  el ratón no gira la cámara.
+- Se suman y se recortan a ±1. Mientras peleas, el viajero no camina
+  (A/D jalan, W/S no hacen nada).
+- **Mantener clic** (o RT) = **recoger** el sedal.
+
+Según **jalar × lado del pez** (el lado es +1 si nada a la derecha):
+
+| Lo que haces | Condición | Fuerza del pez | El pez se aleja | Tensión objetivo |
+|---|---|---|---|---|
+| **Contrarrestar** (jalar al lado contrario) | ≤ −0,35 | baja 1 / *tirón* por s | 0,08·*d* u/s | 0,35 + 0,1·*d* |
+| Nada (o poco) | entre −0,35 y 0,35 | baja 0,3 / *tirón* por s | 0,45·*d* u/s | 0,55 + 0,15·*d* |
+| **Seguirlo** (jalar al mismo lado) | ≥ 0,35 | **sube** 0,25 / *tirón* por s | 0,9·*d* u/s | 0,15 |
+| + **Recoger** mientras tira | clic mantenido | igual | igual | **+0,45** |
+| Cansado, sin recoger | | — | 0 | 0,15 |
+| Cansado, **recogiendo** | clic mantenido | — | **se acerca 1,0 u/s** | 0,35 |
+
+- *d* es la dificultad por rareza: común 0,6 · raro 0,9 · épico 1,25 ·
+  legendario 1,6 (los mismos de Ecos).
+- *tirón* (s que dura una corrida contrarrestada a la perfección) =
+  2,5 + 2,5·*d*: 4 s un común, 6,5 s el legendario.
+- La **tensión** (0–1) va hacia su objetivo a 1,4 por s (no salta).
+- **Cambio de lado**: mientras tira, el pez cambia de lado cada
+  (2,2 − 0,6·*d*) a (3,4 − 0,8·*d*) s. **Avisa 0,45 s antes** (se
+  sacude, salpica y la guía apunta ya al lado nuevo). Durante el aviso
+  y **0,35 s después** del cambio, seguirlo cuenta como «nada»: puedes
+  cambiar de lado con la guía, antes que el pez. Al clavar hay 0,6 s de
+  gracia.
+- **Cansado** dura 3,0 − 0,8·*d* s (2,5 s un común, 1,7 s el
+  legendario) y el pez se queda quieto, de lado, arrastrado hacia ti.
+- **Se recupera**: al acabar el descanso vuelve a tirar con fuerza
+  0,8^*n* (*n* = descansos que lleva, nunca menos de 0,35) y un lado
+  nuevo al azar. Cada tirón es más corto.
+- **Nado de lado**: mientras tira se mueve hacia su lado a
+  (0,5 + 0,3·*d*) u/s, sin pasar de ±(0,5 + 0,35·distancia) u; cansado
+  vuelve despacio al centro (se alinea con el sedal).
+- **Saltos**: mientras tira, salta cada 3–6 s (más seguido cuanto más
+  raro: el intervalo se divide por 0,6 + 0,4·*d*). Salto de 0,6 s y
+  0,15 + 0,1·*d* u de alto, con salpicadura al salir y al caer. Es solo
+  para verlo (no cambia las reglas).
+
+**Ganar y perder**:
+
+- **Sacado**: el pez llega a **0,7 u** de ti. Va al inventario con su
+  tamaño en el aviso.
+- **Se rompe el sedal**: la tensión queda en 1 durante **0,4 s**
+  seguidos («Se rompió el sedal»). Pasa si recoges mientras el pez tira
+  sin contrarrestar, o si recoges contrarrestando un pez muy fuerte.
+- **Se lleva el sedal**: el pez llega a la distancia del lance + 6 u
+  (tope 12 u) («Se llevó todo el sedal»). Pasa si lo sigues o no haces
+  nada mucho rato.
+- **Clic derecho** (o B) recoge la línea y suelta el pez en cualquier
+  momento, sin aviso.
+
+Cuentas de referencia (con contrarrestar perfecto y recoger en cada
+descanso, medidas en la prueba): un común a 4 u se saca en 2 tirones
+(~12 s); un raro a 6 u en ~4 (~23 s); un épico a 6 u en ~5 (~31 s); un
+legendario a 6 u en ~8 (~50 s; los últimos tirones son cortos).
+
+#### 4.2.3 Qué se ve (feedback de hacia dónde jalar)
+
+- **En el agua**: el pez (las tres piezas del cardumen, con su color)
+  nadando de lado bajo la superficie; la boya pegada a su boca, medio
+  hundida; el **sedal** de la punta de la caña a la boya, más curvo
+  cuanto más flojo (comba 0,12·(1 − tensión)) y tenso, recto, cuando
+  tira; un tramo bajo el agua de la boya al pez. Estela de salpicaduras
+  chicas mientras tira (una cada 0,35 s).
+- **La caña** (1.ª persona) se dobla hacia el lado que jalas, baja la
+  punta con la tensión y sube al recoger. Cuando fase 3 tenga la vista
+  de manos, la caña va en la mano derecha y la mano izquierda gira el
+  carrete al recoger.
+- **Guía junto a la mira** (`WildHudView`):
+  - Flechas grandes al lado al que hay que jalar (« o »): **verdes** si
+    ya contrarrestas, **naranjas** que laten si no. Durante el aviso del
+    cambio de lado apuntan ya al lado nuevo y parpadean.
+  - **Tensión**: arco bajo la mira, verde < 0,6, amarillo < 0,85, rojo
+    después; en rojo tiembla.
+  - **Distancia**: una línea fina con el pez entre ti (0,7 u) y el tope
+    del sedal.
+  - Pez **cansado**: «¡Recoge!» con el ícono del clic, latiendo.
+- Aviso de abajo: tirando, «A/D o ratón: jala al otro lado»; cansado,
+  «Mantén clic: recoge».
+- Todo a **paso fijo** de 1/60 s en el dominio (`FishingMinigame.tick`
+  acumula el tiempo); la vista solo interpola y dibuja.
+- **Presupuesto**: sin draws nuevos (el pez, el sedal y las
+  salpicaduras van en la tanda de peces, boya y línea de §10; las
+  salpicaduras usan las 6 de los peces que saltan). Lógica: unos µs.
+
+#### 4.2.4 Preguntas abiertas (con la recomendación tomada)
+
+1. **¿Se puede caminar con la línea afuera?** Esperando sí (como
+   antes: lejos de 9 u se recoge sola). **Peleando, no**: A/D jalan.
+2. **¿La cámara sigue al pez?** No por ahora: el ratón jala y la
+   cámara queda quieta mirando adonde lanzaste. Si en la prueba el pez
+   se sale de la vista, se suma un giro suave de la cámara hacia él.
+3. **¿Los saltos piden algo (bajar la caña)?** No: son para verlo.
+   Una regla más es para después si la pelea se siente simple.
+4. **¿Coop?** Sigue local (§2.3). El estado del minijuego es de cada
+   máquina y no se guarda (se pierde al salir, como antes).
+5. **¿Mando?** A/D = stick izquierdo, recoger = RT, soltar = B. El
+   stick derecho no jala (mueve la cámara, que igual queda quieta).
 
 ### 4.3 Peces (`fish_catalog.dart`)
 
@@ -270,8 +397,10 @@ ingrediente principal: pez, carne, hueso o huevo).
 | Acción | Teclado y mouse | Control |
 |---|---|---|
 | Cargar y lanzar | mantener y soltar clic con la caña | mantener y soltar RT |
-| Clavar / subir la zona | clic / mantener clic | RT |
-| Recoger la línea | clic derecho | B |
+| Clavar | clic | RT |
+| Jalar a un lado (peleando) | A / D o mover el ratón | stick izquierdo |
+| Recoger el sedal (peleando) | mantener clic | mantener RT |
+| Soltar la línea | clic derecho | B |
 | Agarrar un pez buceando | E | X |
 | Revisar la trampa | E (mantener: desarmar) | X |
 | Comer un plato | clic con el plato en la mano | RT |
@@ -311,8 +440,13 @@ Tope de la fase 8: **≤ 15 draws más en ScenePass**, instanciado, y
 
 ## 11. Pruebas
 
-- Minijuego: carga, señuelo pierde, picada a tiempo clava, barra gana y
-  pierde (portadas de Ecos).
+- Minijuego (§4.2): carga, señuelo pierde, picada a tiempo clava, sin
+  reaccionar se va; contrarrestar cansa al pez y recoger cansado lo
+  acerca; seguirlo lo aleja hasta llevarse el sedal; recoger mientras
+  tira sin contrarrestar rompe el sedal; se recupera con menos fuerza;
+  avisa antes de cambiar de lado; un jugador «perfecto» saca un común y
+  un legendario en el tiempo de referencia; el paso fijo da lo mismo con
+  cuadros de 1/30 y de 1/144.
 - Catálogo: agua según hondura y altura, rareza con pesos, noche.
 - Fauna: mismas celdas dan los mismos animales; cerca de base hay menos;
   reaparición a los 600 s; huir aleja; botín por especie.

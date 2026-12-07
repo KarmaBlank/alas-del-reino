@@ -325,7 +325,7 @@ class FishJumps {
       if (j.t >= j.duration) {
         j.active = false;
         j.at(1, _tmp, _fwd);
-        _splash(_tmp, j.up, 1);
+        splash(_tmp, j.up, 1);
       }
     }
     for (final s in splashes) {
@@ -362,10 +362,12 @@ class FishJumps {
       ..scale(math.cos(a))
       ..addScaled(_tmp, math.sin(a))
       ..normalize();
-    _splash(p, up, 0.8);
+    splash(p, up, 0.8);
   }
 
-  void _splash(Vector3 at, Vector3 up, double size) {
+  /// Una salpicadura en [at] (también la usa la pesca,
+  /// `pesca_y_cocina.md` §4.2.3); si no hay libre, reusa la más vieja.
+  void splash(Vector3 at, Vector3 up, double size) {
     final s = splashes.where((s) => !s.active).firstOrNull ??
         (splashes.toList()..sort((a, b) => b.t.compareTo(a.t))).first;
     s

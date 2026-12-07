@@ -4,8 +4,8 @@ import 'package:flutter/widgets.dart';
 
 import 'wild_controller.dart';
 
-/// HUD de la fase 8 (`pesca_y_cocina.md` §4.2, §5.3, §6.1): barra de
-/// pesca, carga del lance, arco de aliento y efectos de comida. Un solo
+/// HUD de la fase 8 (`pesca_y_cocina.md` §4.2.3, §5.3, §6.1): guía de
+/// la pelea de pesca, carga del lance, arco de aliento y efectos de comida. Un solo
 /// `CustomPainter` que se repinta con [WildController.hudTick]: no
 /// reconstruye widgets por cuadro.
 class WildHudView extends StatelessWidget {
@@ -51,41 +51,9 @@ class _HudPainter extends CustomPainter {
       canvas.drawRRect(rr, _stroke);
     }
 
-    // Barra de pesca: vertical, a la derecha de la mira.
-    if (hud.reel) {
-      final h = 220 * k, w = 34 * k;
-      final r = Rect.fromLTWH(center.dx + 120 * k, center.dy - h / 2, w, h);
-      final rr = RRect.fromRectAndRadius(r, Radius.circular(8 * k));
-      canvas.drawRRect(rr, Paint()..color = _paper);
-      // Zona (0 abajo).
-      final zt = r.bottom - (hud.zonePos + hud.zoneSize) * h;
-      canvas.drawRRect(
-          RRect.fromRectAndRadius(
-              Rect.fromLTWH(r.left + 3 * k, zt, w - 6 * k, hud.zoneSize * h),
-              Radius.circular(6 * k)),
-          Paint()..color = const Color(0xAA7DAE55));
-      // Pez.
-      final fy = r.bottom - hud.fishPos * h;
-      final fish = Path()
-        ..moveTo(r.left + 8 * k, fy)
-        ..quadraticBezierTo(r.center.dx, fy - 8 * k, r.right - 10 * k, fy)
-        ..quadraticBezierTo(r.center.dx, fy + 8 * k, r.left + 8 * k, fy)
-        ..moveTo(r.right - 10 * k, fy)
-        ..lineTo(r.right - 4 * k, fy - 5 * k)
-        ..lineTo(r.right - 4 * k, fy + 5 * k)
-        ..close();
-      canvas.drawPath(fish, Paint()..color = const Color(0xFF4F7F8F));
-      canvas.drawPath(fish, _stroke..strokeWidth = 1.5);
-      canvas.drawRRect(rr, _stroke..strokeWidth = 2);
-      // Progreso: columna fina al lado.
-      final pr = Rect.fromLTWH(r.right + 6 * k, r.top, 8 * k, h);
-      canvas.drawRect(pr, Paint()..color = _paper);
-      canvas.drawRect(
-          Rect.fromLTWH(pr.left, pr.bottom - hud.progress * h, pr.width,
-              hud.progress * h),
-          Paint()..color = const Color(0xFFE79A2A));
-      canvas.drawRect(pr, _stroke);
-    }
+    // Pelea de pesca (§4.2.3): flechas al lado al que jalar, tensión,
+    // distancia del pez y «¡Recoge!» con el pez cansado.
+    if (hud.fight) _paintFight(canvas, center, k);
 
     // Aliento: arco de burbujas junto a la mira (solo si no está lleno).
     if (hud.breath >= 0) {
@@ -128,6 +96,128 @@ class _HudPainter extends CustomPainter {
         y = box.top - 4 * k;
       }
     }
+  }
+
+  static const _green = Color(0xFF7DAE55),
+      _yellow = Color(0xFFE7C23A),
+      _orange = Color(0xFFE79A2A),
+      _red = Color(0xFFD8503A);
+
+  static final TextPainter _reelText = TextPainter(
+    text: const TextSpan(
+        text: '¡Recoge!',
+        style: TextStyle(
+            color: _ink, fontSize: 22, fontWeight: FontWeight.w800)),
+    textDirection: TextDirection.ltr,
+  )..layout();
+
+  void _paintFight(Canvas canvas, Offset center, double k) {
+    final t = hud.time;
+    final fill = Paint();
+    final ink = Paint()
+      ..color = _ink
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2 * k
+      ..strokeJoin = StrokeJoin.round;
+
+    if (!hud.tired) {
+      // Flechas («« o »») al lado al que hay que jalar: verdes si ya
+      // contrarresta; si no, naranjas que laten. En el aviso parpadean.
+      final side = hud.pullHint.toDouble();
+      final ok = hud.countering && !hud.warning;
+      final pulse = hud.warning
+          ? (math.sin(t * 2 * math.pi * 5) > 0 ? 1.0 : 0.35)
+          : (ok ? 1.0 : 0.6 + 0.4 * math.sin(t * 2 * math.pi * 3).abs());
+      final base = ok ? _green : _orange;
+      fill.color = base.withValues(alpha: pulse);
+      for (var i = 0; i < 2; i++) {
+        final x = center.dx + side * (70 + 26 * i) * k;
+        final h = 22 * k, w = 16 * k;
+        final arrow = Path()
+          ..moveTo(x + side * w, center.dy)
+          ..lineTo(x, center.dy - h)
+          ..lineTo(x + side * 0.35 * w, center.dy)
+          ..lineTo(x, center.dy + h)
+          ..close();
+        canvas.drawPath(arrow, fill);
+        canvas.drawPath(arrow, ink);
+      }
+      // El pez chiquito del lado al que nada.
+      _fishGlyph(canvas, center + Offset(hud.fishSide * 56 * k, -34 * k),
+          hud.fishSide.toDouble(), k);
+    } else {
+      // Cansado: «¡Recoge!» latiendo, con el clic izquierdo.
+      final s = hud.reeling ? 1.0 : 1 + 0.08 * math.sin(t * 2 * math.pi * 2.5);
+      canvas.save();
+      canvas.translate(center.dx, center.dy - 64 * k);
+      canvas.scale(s * k);
+      final w = _reelText.width;
+      final box = Rect.fromLTWH(-w / 2 - 34, -16, w + 46, 32);
+      canvas.drawRRect(RRect.fromRectAndRadius(box, const Radius.circular(8)),
+          Paint()..color = hud.reeling ? const Color(0xF2D9ECC8) : _paper);
+      // Ratón con el botón izquierdo pintado.
+      final m = Rect.fromLTWH(box.left + 8, -11, 16, 22);
+      final mr = RRect.fromRectAndRadius(m, const Radius.circular(7));
+      canvas.drawRRect(mr, Paint()..color = const Color(0xFFFFFFFF));
+      canvas.save();
+      canvas.clipRRect(mr);
+      canvas.drawRect(Rect.fromLTWH(m.left, m.top, m.width / 2, m.height * 0.45),
+          Paint()..color = _green);
+      canvas.restore();
+      canvas.drawRRect(mr, _stroke..strokeWidth = 1.5);
+      _reelText.paint(canvas, Offset(m.right + 6, -_reelText.height / 2));
+      canvas.drawRRect(RRect.fromRectAndRadius(box, const Radius.circular(8)),
+          _stroke..strokeWidth = 2);
+      canvas.restore();
+    }
+
+    // Tensión: barra bajo la mira; en rojo tiembla.
+    final tn = hud.tension;
+    final color = tn < 0.6 ? _green : (tn < 0.85 ? _yellow : _red);
+    final shake = tn >= 0.85 ? math.sin(t * 70) * 2.5 * k : 0.0;
+    final bar = Rect.fromCenter(
+        center: center + Offset(shake, 62 * k), width: 170 * k, height: 12 * k);
+    final rr = RRect.fromRectAndRadius(bar, Radius.circular(6 * k));
+    canvas.drawRRect(rr, Paint()..color = _paper);
+    canvas.drawRRect(
+        RRect.fromRectAndRadius(
+            Rect.fromLTWH(bar.left, bar.top, bar.width * tn, bar.height),
+            Radius.circular(6 * k)),
+        Paint()..color = color);
+    // Marcas de 0,6 y 0,85.
+    for (final m in const [0.6, 0.85]) {
+      final x = bar.left + bar.width * m;
+      canvas.drawLine(Offset(x, bar.top), Offset(x, bar.bottom),
+          _stroke..strokeWidth = 1);
+    }
+    canvas.drawRRect(rr, _stroke..strokeWidth = 2);
+
+    // Distancia: línea fina del jugador (izquierda) al tope del sedal.
+    final ly = center.dy + 84 * k;
+    final l0 = center.dx - 85 * k, l1 = center.dx + 85 * k;
+    canvas.drawLine(Offset(l0, ly), Offset(l1, ly),
+        _stroke..strokeWidth = 1.5);
+    canvas.drawCircle(Offset(l0, ly), 4 * k, Paint()..color = _ink);
+    canvas.drawLine(Offset(l1, ly - 5 * k), Offset(l1, ly + 5 * k),
+        Paint()
+          ..color = hud.line > 0.8 ? _red : _ink
+          ..strokeWidth = 2 * k);
+    _fishGlyph(canvas, Offset(l0 + (l1 - l0) * hud.line, ly), 1, k * 0.8);
+  }
+
+  /// Un pez de perfil mirando a [dir] (−1 izquierda, +1 derecha).
+  void _fishGlyph(Canvas canvas, Offset at, double dir, double k) {
+    final d = dir == 0 ? 1.0 : dir;
+    final p = Path()
+      ..moveTo(at.dx + d * 10 * k, at.dy)
+      ..quadraticBezierTo(at.dx, at.dy - 7 * k, at.dx - d * 8 * k, at.dy)
+      ..quadraticBezierTo(at.dx, at.dy + 7 * k, at.dx + d * 10 * k, at.dy)
+      ..moveTo(at.dx - d * 8 * k, at.dy)
+      ..lineTo(at.dx - d * 14 * k, at.dy - 5 * k)
+      ..lineTo(at.dx - d * 14 * k, at.dy + 5 * k)
+      ..close();
+    canvas.drawPath(p, Paint()..color = const Color(0xFF4F7F8F));
+    canvas.drawPath(p, _stroke..strokeWidth = 1.5);
   }
 
   @override

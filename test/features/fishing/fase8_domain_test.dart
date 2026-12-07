@@ -27,7 +27,7 @@ class _Flat implements AnimalGround {
 }
 
 void main() {
-  group('minijuego de pesca (pesca_y_cocina.md §4.2)', () {
+  group('minijuego de pesca: lance y picada (pesca_y_cocina.md §4.2.1)', () {
     const trucha = FishCatch(
         FishDef('t', 'T', FishWater.fresh, FishRarity.common,
             minCm: 1, maxCm: 2, color: 0),
@@ -53,25 +53,13 @@ void main() {
       expect(g.lostReason, contains('antes'));
     });
 
-    test('picada a tiempo clava y la barra se puede ganar', () {
+    test('picada a tiempo clava y empieza la pelea', () {
       final g = cast(() => 0.0);
       g.tick(g.biteAt + 0.01);
       expect(g.phase, FishPhase.bite);
       g.hook(trucha);
-      expect(g.phase, FishPhase.reel);
-      // Pez quieto en el medio (r = 0,5) y zona sostenida en el medio.
-      var won = false;
-      for (var i = 0; i < 2000 && !won; i++) {
-        if (g.zonePos + g.zoneSize / 2 < g.fishPos) {
-          g.press();
-        } else {
-          g.release();
-        }
-        g.tick(1 / 60);
-        won = g.phase == FishPhase.won;
-        if (g.phase == FishPhase.lost) break;
-      }
-      expect(won, isTrue);
+      expect(g.phase, FishPhase.fight);
+      expect(g.distance, closeTo(g.castDistance, 1e-9));
     });
 
     test('sin reaccionar en la ventana se va', () {

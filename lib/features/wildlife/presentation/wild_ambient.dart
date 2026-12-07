@@ -313,6 +313,11 @@ class WildAmbient {
 
   /// Gorriones y patos a [land] (con sombra); mariposas, peces que saltan
   /// y salpicaduras a [water]; luciérnagas a [glow].
+  /// Salpicadura de la pesca (`pesca_y_cocina.md` §4.2.3), en la misma
+  /// tanda que las de los peces que saltan.
+  void splash(vm.Vector3 at, vm.Vector3 up, double size) =>
+      jumps.splash(at, up, size);
+
   void draw(PartBatch land, PartBatch water, PartBatch glow, vm.Vector3 eye) {
     for (final f in _flocks.values) {
       if (f.fade <= 0.001) continue;
