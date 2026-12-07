@@ -1,4 +1,5 @@
 import 'package:alas_del_reino/features/combat/presentation/combat_hud.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// `combate.md` §4.1.1: barras grandes con el trozo blanco que se queda.
@@ -32,5 +33,25 @@ void main() {
     expect(b.alpha, lessThan(0.05));
     run(b, 0.6, 0.7, inFight: false);
     expect(b.alpha, greaterThan(0.95));
+  });
+
+  testWidgets('fuera de pelea, gastar estamina la muestra (§4.1.1)', (t) async {
+    final bars = ValueNotifier(const PlayerBars());
+    await t.pumpWidget(MaterialApp(home: PlayerBarsView(bars: bars)));
+    await t.pump(const Duration(milliseconds: 500));
+    double alpha(int row) {
+      final p = t.widget<CustomPaint>(find.descendant(
+        of: find.byType(PlayerBarsView),
+        matching: find.byType(CustomPaint),
+      )).painter! as dynamic;
+      return ((p.rows as List)[row].$1 as BarAnim).alpha;
+    }
+    expect(alpha(1), lessThan(0.01));
+    for (var i = 0; i < 10; i++) {
+      bars.value = PlayerBars(stamina: 0.95 - 0.02 * i);
+      await t.pump(const Duration(milliseconds: 100));
+    }
+    expect(alpha(1), greaterThan(0.9));
+    expect(alpha(0), lessThan(0.01), reason: 'la vida llena no sale');
   });
 }

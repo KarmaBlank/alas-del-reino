@@ -1439,3 +1439,56 @@ se lanza, el límite «nunca encima del jugador» baja de `minGap` a
 lejos de la esfera no la toca; el barrido no se salta un blanco entre
 dos cuadros; la mordida esquivada o de la que te apartaste no hace daño;
 la salvaje llega a `touchGap` antes de pegar.
+
+### 18.9 El arco como en Skyrim y barras con el muñeco (prueba de 92f2533, 2026-12-07)
+
+**El arco** se veía mal: los dos antebrazos se cruzaban al centro, las
+manos se juntaban en la empuñadura y el arco era un palo vertical de casi
+la mitad de la pantalla (de y = 245 a 640 en 1456 × 819), sin flecha a
+la vista.
+
+- **Causa**: §18.7 medía la mano derecha desde la izquierda. A tope
+  quedaba en x ≈ 0, delante de la cara y junto al arco. El arco medía
+  0,35 u a 0,3 u del ojo, y la flecha apuntaba desde el centro: quedaba
+  detrás del arco.
+- **Ahora** (`HandView.bowLayout`, todo en los ejes de la cámara, u, con
+  el campo vertical de 50°):
+  - **La derecha a tope en la mejilla**: (0,03; −0,03; 0,12), abajo a la
+    derecha, cerca de la cámara (`bowAnchor`). Suelta, fuera de cuadro
+    abajo a la derecha.
+  - **El tirón**: al empezar a tensar, la derecha lleva la flecha a la
+    cuerda (hasta 0,15 de tensión). Después tira hasta la mejilla por
+    fuera, a la derecha (+0,07 u en el medio): nunca cruza delante del
+    arco.
+  - **La flecha** sale de la mano hacia la mira (un punto a 8 u al
+    frente). Mide 0,37 u y su astil es más grueso.
+  - **La izquierda** queda quieta, tendida a 0,40 u y apenas a la
+    izquierda del centro. Va justo a la izquierda y debajo de donde la
+    flecha cruza el arco, así la flecha descansa junto a ella.
+  - **El arco**: medio arco de 0,073 u (ocupa ~40 % del alto), con una
+    inclinación fija de 14° (antes 10°). Así el brazo de arriba pasa a la
+    izquierda de la mira y no la tapa.
+  - **La curva y la cuerda**: el plano del arco va hacia la mejilla. La
+    curva crece con la tensión y la cuerda abre una V de las puntas a la
+    mano.
+- **Test** (`test/features/player/bow_view_test.dart`, medido en la
+  pantalla):
+  - el alto del arco entre 30 y 50 %;
+  - el puño quieto;
+  - la mano a tope abajo a la derecha y lejos del puño;
+  - la flecha visible, junto al puño y apuntando a la mira;
+  - la derecha nunca pasa delante del arco;
+  - el arco no tapa la mira.
+- **Vistas de prueba** (proyección de los mismos puntos):
+  `arco_vista_{0,1,2}.png` en las notas compartidas de la fase 6.
+
+**Las barras fuera de pelea**: el dueño no las vio tensando el arco contra
+el muñeco. Revisado:
+
+- el gasto del arco;
+- el refresco del HUD (cada 0,1 s);
+- la regla «se ve mientras no esté llena»: una prueba de widget confirma
+  que aparece.
+
+Además, ahora **el muñeco cuenta como pelea** para las barras: con el
+muñeco puesto se ven siempre.

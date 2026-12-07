@@ -2885,7 +2885,8 @@ class CombatController implements DuelHost {
       stamina: _q(melee.stamina.fraction, 100),
       mana: manaShown < 0 ? -1 : _q(mana.fraction, 100),
       exhausted: tiredOut,
-      inFight: f != null,
+      // El muñeco de práctica cuenta como pelea para las barras (§4.1.1).
+      inFight: f != null || _dummy != null,
     );
     if (bars.value != nextBars) bars.value = nextBars;
     if (f == null) {
