@@ -102,7 +102,8 @@ void main() {
         maxX = math.max(maxX, h.x.abs());
         maxY = math.max(maxY, h.y.abs());
       }
-      expect(maxX, lessThanOrEqualTo(0.006 * 1.8 + 1e-9));
+      expect(maxX, lessThanOrEqualTo(0.009 * 1.8 + 1e-9));
+      expect(maxX, greaterThan(0.012), reason: 'se nota el paso');
       expect(maxY, lessThan(0.02));
       for (var i = 0; i < 30; i++) {
         h.step(1 / 60, yawRate: 6);
@@ -131,6 +132,29 @@ void main() {
       expect(maxLower, greaterThan(0.95));
       expect(h.lower, 0);
       expect(h.swapping, isFalse);
+    });
+
+    test('al saltar la mano se queda abajo, al caer sube; luego vuelve', () {
+      final h = HandSway();
+      for (var i = 0; i < 12; i++) {
+        h.step(1 / 60, grounded: false, climb: 3);
+      }
+      final jumping = h.y;
+      final rest = HandSway();
+      for (var i = 0; i < 12; i++) {
+        rest.step(1 / 60, grounded: false);
+      }
+      expect(jumping, lessThan(rest.y - 0.008));
+      final f = HandSway();
+      for (var i = 0; i < 12; i++) {
+        f.step(1 / 60, grounded: false, climb: -6);
+      }
+      expect(f.y, greaterThan(rest.y + 0.008));
+      expect(f.y - rest.y, lessThan(HandSway.maxClimb * 1.3));
+      for (var i = 0; i < 120; i++) {
+        f.step(1 / 60);
+      }
+      expect(f.y.abs(), lessThan(0.005));
     });
 
     test('al aterrizar las manos bajan un poco y vuelven', () {

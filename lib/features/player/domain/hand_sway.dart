@@ -9,6 +9,9 @@ import 'dart:math' as math;
 class HandSway {
   double x = 0, y = 0, z = 0;
 
+  /// Alabeo de la mano con el paso (rad, + a la izquierda).
+  double roll = 0;
+
   /// Retraso de las manos al girar la vista (+ a la derecha / abajo).
   double lagYaw = 0, lagPitch = 0;
 
@@ -16,6 +19,9 @@ class HandSway {
   double lower = 0;
 
   double _clock = 0, _air = 0, _land = 0;
+
+  /// Retraso vertical al subir o caer (u) y su velocidad.
+  double _climbY = 0, _climbV = 0;
   double _lagYawV = 0, _lagPitchV = 0;
   double _swapT = -1;
   bool _swapped = false;
@@ -23,7 +29,10 @@ class HandSway {
   static const _swapHalf = 0.15;
 
   /// Hasta dónde se atrasan las manos al mirar (rad).
-  static const maxLag = 0.08;
+  static const maxLag = 0.1;
+
+  /// Cuánto se atrasan (u) las manos al saltar o caer, como mucho.
+  static const maxClimb = 0.018;
 
   /// Empieza a bajar la mano para cambiar lo que lleva.
   void startSwap() {
@@ -38,7 +47,8 @@ class HandSway {
 
   /// Avanza [dt]. [gait]: fase del paso (rad, la del cuerpo); [walk] y
   /// [run] 0–1; [grounded]; [yawRate], [pitchRate]: giro de la vista
-  /// (rad/s). Devuelve true el cuadro en que la mano llegó abajo (ahí se
+  /// (rad/s); [climb]: cuánto sube (+) o cae (−) la cámara (u/s).
+  /// Devuelve true el cuadro en que la mano llegó abajo (ahí se
   /// cambia el objeto).
   bool step(
     double dt, {
@@ -48,6 +58,7 @@ class HandSway {
     bool grounded = true,
     double yawRate = 0,
     double pitchRate = 0,
+    double climb = 0,
   }) {
     if (dt <= 0) return false;
     _clock += dt;
@@ -59,17 +70,27 @@ class HandSway {
 
     // Respiración: 3 mm a 0,25 Hz.
     final breath = 0.003 * math.sin(_clock * 2 * math.pi * 0.25);
-    // Ocho del paso: de lado a la cadencia, de alto al doble.
+    // Ocho del paso: de lado a la cadencia, de alto al doble (la mano
+    // baja cuando pisa), un vaivén adelante y atrás y un alabeo chico.
     final amp = walk.clamp(0.0, 1.0) * (1 + 0.8 * run.clamp(0.0, 1.0));
-    final sx = 0.006 * amp * math.sin(gait);
-    final sy = 0.004 * amp * 0.5 * (1 - math.cos(2 * gait));
+    final sx = 0.009 * amp * math.sin(gait);
+    final sy = -0.007 * amp * 0.5 * (1 - math.cos(2 * gait));
+    final sz = 0.003 * amp * math.cos(2 * gait);
+    roll = 0.035 * amp * math.sin(gait);
+
+    // Saltar y caer: la mano se queda atrás de la cámara (al subir baja,
+    // al caer sube) con un resorte que rebota apenas.
+    const wc = 11.0;
+    final tc = (-climb * 0.006).clamp(-maxClimb, maxClimb);
+    _climbV += (wc * wc * (tc - _climbY) - 1.4 * wc * _climbV) * dt;
+    _climbY += _climbV * dt;
 
     // Inercia: resorte crítico hacia el retraso que pide el giro.
     const w = 14.0;
-    final ty = (-yawRate * 0.02).clamp(-maxLag, maxLag);
+    final ty = (-yawRate * 0.025).clamp(-maxLag, maxLag);
     _lagYawV += (w * w * (ty - lagYaw) - 2 * w * _lagYawV) * dt;
     lagYaw += _lagYawV * dt;
-    final tp = (-pitchRate * 0.02).clamp(-maxLag, maxLag);
+    final tp = (-pitchRate * 0.025).clamp(-maxLag, maxLag);
     _lagPitchV += (w * w * (tp - lagPitch) - 2 * w * _lagPitchV) * dt;
     lagPitch += _lagPitchV * dt;
 
@@ -92,8 +113,8 @@ class HandSway {
     }
 
     x = sx;
-    y = breath + sy + 0.02 * _air - 0.025 * _land;
-    z = 0;
+    y = breath + sy + 0.02 * _air - 0.025 * _land + _climbY;
+    z = sz;
     return swapNow;
   }
 

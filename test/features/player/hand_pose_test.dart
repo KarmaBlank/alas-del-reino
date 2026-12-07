@@ -1,3 +1,6 @@
+import 'dart:math' as math;
+
+import 'package:alas_del_reino/features/player/domain/traveler_body.dart';
 import 'package:alas_del_reino/features/player/presentation/hand_view.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vector_math/vector_math.dart';
@@ -40,5 +43,19 @@ void main() {
     expect(head.z, greaterThan(0.99));
     expect(rot(strike * item, Vector3(1, 0, 0)).x, lessThan(-0.99));
     expect(rot(down * item, Vector3(1, 0, 0)).y, lessThan(-0.99));
+  });
+
+  test('la manga sale de la pantalla antes del plano cercano (0,1 u)', () {
+    // Con el campo de visión más abierto: 100° + 16° de velocidad.
+    final tanY = math.tan(58 * math.pi / 180);
+    final fist = Vector3(HandView.holdX, HandView.holdY, HandView.holdZ);
+    final elbow = rot(arm, Vector3(0, 0, -1));
+    final t = (fist.z - 0.1) / -elbow.z;
+    final cut = fist + elbow * t;
+    expect(cut.y / cut.z, lessThan(-tanY),
+        reason: 'el corte queda bajo el borde de abajo');
+    final sleeveEnd =
+        (0.04 + HandView.sleeveLength) * TravelerBody.scale * HandView.handScale;
+    expect(sleeveEnd, greaterThan(t), reason: 'la manga llega hasta el borde');
   });
 }

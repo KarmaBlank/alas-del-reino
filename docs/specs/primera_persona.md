@@ -95,6 +95,22 @@ El viajero es diminuto para el mundo (que ya está hecho a su escala de
   la punta queda bajo el centro de la vista, nunca encima.
 - **Mano reconocible**: palma, dedos doblados al frente (un tono más
   oscuro) y pulgar del lado de adentro; muñeca más fina que la manga.
+- **Unida al cuerpo** (tercera revisión, 2026-12-07: «se ve como
+  volando»; el antebrazo terminaba a media pantalla en un puño azul
+  cortado con picos). El corte era el **plano cercano de la cámara**
+  (0,1 u): la manga, corta, llegaba hasta él. Ahora:
+  - La manga es **larga** (muñeca, puño de la manga más oscuro y manga
+    que se ensancha hacia el codo) y sale por la esquina de abajo a la
+    derecha: el borde de la pantalla la corta, nunca se ve su final.
+  - Todo va **× 1,35 más lejos y más grande** (en pantalla se ve del
+    mismo tamaño) y el antebrazo sale más de lado que hacia atrás
+    (0,55; −0,6; −0,58): la manga cruza el borde de abajo antes de
+    llegar a 0,1 u con cualquier campo de visión (hasta 100° + 16° de
+    velocidad). Lo comprueba `hand_pose_test.dart`.
+  - **Luz del mundo**: los brazos no son más claros que el entorno
+    (colores un poco más apagados, sin brillo metálico) y se oscurecen
+    de noche con él (× 0,92 de día; − 0,55 de noche, − 0,3 con la
+    antorcha prendida).
 - **La pose** (segunda revisión, 2026-12-07: salía un brazo azul
   horizontal desde la izquierda): el eje X del nodo de la cámara de
   flutter_scene es la **derecha** de la pantalla (arriba × adelante); se
@@ -115,12 +131,17 @@ El viajero es diminuto para el mundo (que ya está hecho a su escala de
 - **Movimiento procedural** (fórmulas, `alas-del-reino-animacion-
   procedural`):
   - Respiración: sube y baja 3 mm a 0,25 Hz.
-  - Paso: con la cadencia del cuerpo, la mano dibuja un ocho chico (± 6
-    mm de lado, ± 4 mm de alto), más grande al correr.
-  - Inercia: al girar la vista, las manos se quedan un poco atrás
-    (resorte, hasta 0,08 rad) y vuelven.
-  - En el aire, suben un poco (brazos para equilibrar); al aterrizar, un
-    golpe hacia abajo que se apaga en 0,2 s.
+  - Paso: con la cadencia del cuerpo, la mano dibuja un ocho (± 9 mm de
+    lado, 7 mm hacia abajo al pisar, ± 3 mm adelante y atrás) y se
+    alabea ± 0,035 rad; más grande al correr (× 1,8).
+  - Inercia: al girar la vista, las manos se quedan atrás (resorte, hasta
+    0,1 rad, también al mirar arriba o abajo) y vuelven.
+  - En el aire, suben un poco (brazos para equilibrar). Al **saltar** la
+    mano se queda abajo y al **caer** sube (hasta 18 mm, según la
+    velocidad con que sube o baja la cámara, con un resorte que rebota
+    apenas); al aterrizar, un golpe hacia abajo que se apaga en 0,2 s.
+  - Las distancias son a la escala de antes; en la vista van × 1,35
+    como todo el brazo.
   - Cambiar de casilla: la mano baja fuera de la vista (0,15 s), cambia el
     objeto y sube (0,15 s).
 

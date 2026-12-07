@@ -1533,6 +1533,8 @@ class CampController implements InventoryUiModel {
                     ? view.heldView(_inHand!.id)
                     : null)
         ..overhead = tool?.overhead ?? false
+        // La luz del mundo: de noche los brazos se oscurecen con él (§4).
+        ..light = 0.92 - (_torchOn ? 0.3 : 0.55) * _night
         ..leftItem = _torchOn ? view.handTorch : null
         ..weapon = _swingT >= 0 || tool != null || axe
             ? WeaponPose.rest
