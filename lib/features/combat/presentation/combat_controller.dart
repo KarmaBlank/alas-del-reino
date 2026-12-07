@@ -1504,13 +1504,17 @@ class CombatController implements DuelHost {
 
   // ── La magia (§17.4–17.6) ────────────────────────────────────────────
 
+  /// En `--prueba` se conocen todos (§17.7: no cabían los pergaminos).
   bool get _knowsBarrier =>
+      TestMode.on ||
       camp.inventory.count(Spells.byId(Spells.barrera)!.scroll) > 0;
 
   /// Los hechizos que conoces (tienes su pergamino), sin la Barrera.
   List<SpellDef> get knownSpells => [
     for (final s in Spells.all)
-      if (s.kind != SpellKind.defense && camp.inventory.count(s.scroll) > 0) s,
+      if (s.kind != SpellKind.defense &&
+          (TestMode.on || camp.inventory.count(s.scroll) > 0))
+        s,
   ];
 
   /// El elegido (si ya no lo conoces, el primero que conozcas).

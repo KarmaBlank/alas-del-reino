@@ -13,13 +13,16 @@ void main() {
   });
 
   test('--prueba: todo entra en la mochila y la barra queda en orden', () {
-    final inv = Inventory();
+    final inv = Inventory(size: TestKit.bagSize);
     for (final (id, n) in TestKit.all) {
       expect(inv.add(id, n), 0, reason: id);
     }
     for (var i = 0; i < TestKit.hotbar.length; i++) {
       expect(inv.slots[i]?.id, TestKit.hotbar[i].$1);
     }
+    expect(inv.slots.where((s) => s == null).length, greaterThanOrEqualTo(4),
+        reason: 'queda lugar para juntar');
+    expect(TestKit.bagSize % 8, 0, reason: 'filas completas');
   });
 
   test('--prueba: hay una criatura hecha para domar', () {

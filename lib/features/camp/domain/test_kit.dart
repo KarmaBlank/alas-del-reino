@@ -32,6 +32,12 @@ abstract final class TestKit {
     (Items.cana, 1),
     (CombatItems.arco, 1),
     (CombatItems.flecha, 30),
+    // Las armas de `combate.md` §17 (los hechizos se conocen todos en
+    // `--prueba`, sin pergaminos: no cabían).
+    (CombatItems.espadaEscudo, 1),
+    (CombatItems.mandoble, 1),
+    (CombatItems.baston, 1),
+    (CombatItems.varita, 1),
     (FarmItems.jaula, 3),
     (FarmItems.dardo, 20),
     (Items.fogata, 3),
@@ -54,6 +60,10 @@ abstract final class TestKit {
     for (final p in Plants.all.take(5)) (p.crop, 10),
     (Items.baya, 20),
   ];
+
+  /// La mochila de `--prueba`: una fila más que la de siempre (40), para
+  /// que entre el kit y quede lugar para lo que se junte.
+  static const bagSize = 48;
 
   /// Toda la mochila: barra y luego el resto.
   static List<(String, int)> get all => [...hotbar, ...bag];

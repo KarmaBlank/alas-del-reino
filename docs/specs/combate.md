@@ -915,4 +915,7 @@ proyectil o el anillo, y un estallido al llegar).
 2. El arco de §17.3.
 3. Bastón, varita, maná, pergaminos y los hechizos de §17.4–17.6.
 4. `--prueba` trae todo: espada y escudo, mandoble, arco, bastón,
-   varita y un pergamino de cada hechizo.
+   varita, y conoce todos los hechizos. Los 13 pergaminos no cabían en
+   la mochila (39 de 40 casillas ya iban ocupadas), así que en
+   `--prueba` los hechizos se conocen sin pergamino, y la mochila tiene
+   48 casillas (una fila más) para que entren las armas y quede lugar.

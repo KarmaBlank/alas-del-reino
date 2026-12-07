@@ -115,7 +115,9 @@ alas_del_reino.exe --prueba
   `TestKit`), que reemplaza la de la partida en memoria:
   - Barra: hacha, pico, martillo de obra, azada, regadera, espada,
     antorcha y balde.
-  - Mochila: caña, arco y 30 flechas, 3 jaulas, 20 dardos de sueño, 3
+  - Mochila de **48 casillas** (una fila más que las 40 de siempre):
+    caña, arco y 30 flechas, espada y escudo, mandoble, bastón, varita
+    (`combate.md` §17; todos los hechizos se conocen sin pergamino), 3 jaulas, 20 dardos de sueño, 3
     fogatas, madera, piedra, palos, cuerda, fibra, todos los materiales
     de obra (arcilla, sillar, ladrillo, teja, adobe, vidrio, grava,
     cemento), tierra, 10 semillas de cada cultivo común, **cebo** (10 de

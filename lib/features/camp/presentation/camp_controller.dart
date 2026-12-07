@@ -166,7 +166,7 @@ class CampController implements InventoryUiModel {
   // ── Estado del jugador ─────────────────────────────────────────────
 
   @override
-  final Inventory inventory = Inventory();
+  final Inventory inventory = Inventory(size: TestMode.on ? TestKit.bagSize : 40);
 
   /// Avisos de botín abajo a la izquierda (`recursos.md` §8.2).
   final LootFeed lootFeed = LootFeed();
