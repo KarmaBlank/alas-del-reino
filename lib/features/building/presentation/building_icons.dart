@@ -146,6 +146,15 @@ class PieceIconPainter extends CustomPainter {
           _rect(c, x - 3, 22, x + 3, 54, _wood);
         }
         _rect(c, 6, 30, 58, 35, _woodDark);
+      case Pieces.corral:
+        for (final x in [8.0, 20.0, 44.0, 56.0]) {
+          _rect(c, x - 2.5, 26, x + 2.5, 54, _wood);
+        }
+        _rect(c, 6, 32, 24, 36, _woodDark);
+        _rect(c, 40, 32, 58, 36, _woodDark);
+        _rect(c, 6, 44, 24, 48, _woodDark);
+        _rect(c, 40, 44, 58, 48, _woodDark);
+        _dot(c, const Offset(32, 44), 6, const Color(0xFFF3EBDD));
       case Pieces.establo:
         _rect(c, 8, 30, 56, 54, _wood);
         _poly(c, const [Offset(4, 32), Offset(32, 10), Offset(60, 32)],

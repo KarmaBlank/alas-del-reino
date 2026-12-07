@@ -4,6 +4,7 @@ import 'package:vector_math/vector_math.dart';
 
 import '../../building/domain/plants.dart';
 import 'farm_animals.dart';
+import 'pens.dart';
 import 'plots.dart';
 
 /// Lo que un cambio hace en mi inventario.
@@ -27,6 +28,9 @@ class FarmState {
   /// Jaulas armadas (§5.4 c), por id.
   final Map<int, CageState> cages = {};
 
+  /// Corrales con animales (§6), por id de la pieza.
+  final Map<int, PenState> pens = {};
+
   int seq = 0;
   int nextId = 1;
 
@@ -44,6 +48,9 @@ class FarmState {
 
   /// Si el salvaje [id] anda por ahí a la hora [now].
   bool alive(int id, double now) => (gone[id] ?? -1) <= now;
+
+  /// Los animales del corral [pen] (vacío si no hay).
+  Map<int, PenAnimal> penAnimals(int pen) => pens[pen]?.animals ?? const {};
 
   /// Olvida lo ya vuelto a nacer (para el guardado).
   void prune(double now) => gone.removeWhere((_, until) => until <= now);
@@ -101,6 +108,36 @@ class FarmState {
         add(fx.gained, c['o']);
       case 'borrada':
         plots.remove(base);
+        pens.removeWhere((_, p) => p.base == base);
+      case 'limpia':
+        // Bases y corrales que ya no están (§10).
+        for (final b in (c['bases'] as List?) ?? const []) {
+          plots.remove(_int(b));
+          pens.removeWhere((_, p) => p.base == _int(b));
+        }
+        for (final p in (c['corrales'] as List?) ?? const []) {
+          pens.remove(_int(p));
+        }
+      case 'entra':
+        final sp = FarmAnimals.of(c['sp'] as String? ?? '');
+        final id = _int(c['a']);
+        if (sp == null) break;
+        _bump(id);
+        final pen = pens.putIfAbsent(_int(c['pen']), () => PenState(base));
+        pen.animals[id] = PenAnimal(
+          id: id,
+          species: sp,
+          seed: _int(c['sd']),
+          born: c['n'] == null ? -1e9 : _d(c['n']),
+          since: now,
+        );
+        if (c['g'] != null) gone[_int(c['g'])] = _d(c['h']);
+        add(fx.spent, c['o']);
+      case 'sale':
+        final pen = pens[_int(c['pen'])];
+        final a = pen?.animals.remove(_int(c['a']));
+        if (pen != null && pen.animals.isEmpty) pens.remove(_int(c['pen']));
+        if (a != null) add(fx.gained, {a.species.item: 1});
       case 'ida':
         gone[_int(c['i'])] = _d(c['h']);
         add(fx.gained, c['o']);
@@ -138,6 +175,9 @@ class FarmState {
         'next': nextId,
         'idos': {for (final e in gone.entries) '${e.key}': e.value},
         'jaulas': [for (final c in cages.values) c.toJson()],
+        'corrales': {
+          for (final e in pens.entries) '${e.key}': e.value.toJson(),
+        },
         'huerta': {
           for (final b in plots.entries)
             '${b.key}': {
@@ -150,6 +190,7 @@ class FarmState {
     plots.clear();
     gone.clear();
     cages.clear();
+    pens.clear();
     seq = _int(m['seq']);
     nextId = math.max(1, _int(m['next']));
     for (final e in ((m['idos'] as Map?) ?? const {}).entries) {
@@ -161,6 +202,15 @@ class FarmState {
       if (c != null) {
         cages[c.id] = c;
         _bump(c.id);
+      }
+    }
+    for (final e in ((m['corrales'] as Map?) ?? const {}).entries) {
+      final id = int.tryParse('${e.key}');
+      final p = PenState.fromJson(e.value);
+      if (id == null || p == null) continue;
+      pens[id] = p;
+      for (final a in p.animals.keys) {
+        _bump(a);
       }
     }
     for (final b in ((m['huerta'] as Map?) ?? const {}).entries) {

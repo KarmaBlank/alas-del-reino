@@ -17,7 +17,19 @@ enum Snap {
 enum CellLayer { floor, roof }
 
 /// Qué hace una pieza además de estar (para los avisos y la E).
-enum PieceUse { none, chest, pot, stable, workbench, lantern, nest, altar }
+enum PieceUse {
+  none,
+  chest,
+  pot,
+  stable,
+  workbench,
+  lantern,
+  nest,
+  altar,
+
+  /// Corral de la granja (`granja.md` §6).
+  pen,
+}
 
 /// Una pieza que se construye. Datos puros: la malla sale de
 /// `piece_meshes.dart` y el costo, del inventario de la fase 3.
@@ -87,6 +99,7 @@ abstract final class Pieces {
   static const farol = 'farol';
   static const altar = 'altar_carreras';
   static const hastial = 'hastial';
+  static const corral = 'corral';
 
   static const List<PieceDef> all = [
     PieceDef(
@@ -193,6 +206,17 @@ abstract final class Pieces {
       'madera': 2,
       'palo': 2,
     }, height: 0.64),
+    // Granja (`granja.md` §6, `construccion.md` §16): 4×4 celdas como el
+    // establo, con tranquera al frente.
+    PieceDef(
+      corral,
+      'Corral',
+      Snap.vertex,
+      {'madera': 4, 'palo': 12, 'fibra': 4},
+      radius: 0.9,
+      height: 0.22,
+      use: PieceUse.pen,
+    ),
   ];
 
   static final Map<String, PieceDef> _byId = {for (final p in all) p.id: p};

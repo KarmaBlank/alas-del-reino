@@ -1,4 +1,5 @@
 import '../../building/domain/build_state.dart';
+import '../../building/domain/pieces.dart';
 import '../../building/domain/plants.dart';
 import '../../wildlife/domain/game_animals.dart';
 import 'farm_animals.dart';
@@ -121,8 +122,76 @@ class FarmAuthority {
         final sp = CageRules.catchOf(cage.id, cage.since, hab);
         if (sp == null) return null;
         return out('jaula', {'op': 'vaciada', 'i': cage.id, 'o': {sp.item: 1}});
+      // ── Corral (§6) ────────────────────────────────────────────────
+      case 'soltar':
+      case 'encerrar':
+        final penId = _int(r['pen']);
+        final piece = build().pieces[penId];
+        if (piece == null || piece.def.use != PieceUse.pen) return null;
+        if (state.pens[penId]?.full ?? false) return null;
+        final sp = FarmAnimals.of(r['sp'] as String? ?? '');
+        if (sp == null) return null;
+        final id = state.nextId;
+        final seed = mixRoll(penId, id, now.floor());
+        if (r['k'] == 'soltar') {
+          return {
+            ...out('entra', {
+              'pen': penId,
+              'a': id,
+              'sp': sp.id,
+              'sd': seed,
+              'o': {sp.item: 1},
+            }),
+            'b': piece.base,
+          };
+        }
+        // Encerrar al que te seguía con su comida: se gasta 1 (§5.4 a).
+        final wild = _int(r['i']);
+        final food = r['f'] as String? ?? '';
+        if (!state.alive(wild, now) || !sp.eats(food)) return null;
+        return {
+          ...out('entra', {
+            'pen': penId,
+            'a': id,
+            'sp': sp.id,
+            'sd': seed,
+            'g': wild,
+            'h': now + FarmSpawner.respawnSec,
+            'o': {food: 1},
+          }),
+          'b': piece.base,
+        };
+      case 'sacar':
+        final penId = _int(r['pen']);
+        final a = _int(r['a']);
+        if (!state.penAnimals(penId).containsKey(a)) return null;
+        return out('sale', {'pen': penId, 'a': a});
     }
     return null;
+  }
+
+  /// Bases y corrales que ya no están (los borró la construcción): un
+  /// cambio que los quita de la granja, o null si todo sigue.
+  Map<String, Object?>? cleanup(double now) {
+    final b = build();
+    final bases = {
+      ...state.plots.keys,
+      for (final p in state.pens.values) p.base,
+    }.where((id) => !b.bases.containsKey(id)).toList();
+    final pens = [
+      for (final e in state.pens.entries)
+        if (b.bases.containsKey(e.value.base) &&
+            b.pieces[e.key]?.def.use != PieceUse.pen)
+          e.key,
+    ];
+    if (bases.isEmpty && pens.isEmpty) return null;
+    return {
+      'k': 'limpia',
+      's': ++state.seq,
+      't': now,
+      'bases': bases,
+      'corrales': pens,
+    };
   }
 
   /// Lluvia sobre [base] (`granja.md` §4.4): moja lo sembrado.

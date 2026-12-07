@@ -188,6 +188,12 @@ class BuildState {
 
   /// Por qué no se puede poner [type] en (x, z, yaw) de [base] (null: se
   /// puede). Lo del terreno (agua, pendiente) lo mira quien construye.
+  /// Reglas de otros sistemas sobre la base (la granja: no se pone un
+  /// suelo sobre la huerta ni se desarma un corral con animales,
+  /// `construccion.md` §16). No se guardan: las engancha quien las tiene.
+  String? Function(int base, PieceDef def, double x, double z)? placeGuard;
+  String? Function(PieceRecord piece)? dismantleGuard;
+
   String? placementProblem(int base, String type, double x, double z,
       double yaw) {
     final b = bases[base];
@@ -215,7 +221,7 @@ class BuildState {
         return 'Muy cerca: ${p.def.name.toLowerCase()}';
       }
     }
-    return null;
+    return placeGuard?.call(base, def, s.x, s.z);
   }
 
   static double _footprint(PieceDef d) =>
@@ -236,6 +242,7 @@ class BuildState {
     if (e.placed) {
       final live = pieces[p.id];
       if (live == null) return false;
+      if (dismantleGuard?.call(live) != null) return false;
       return chests[p.id]?.isEmpty ?? true;
     }
     if (!bases.containsKey(p.base)) return false;

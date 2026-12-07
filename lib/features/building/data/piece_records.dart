@@ -8,6 +8,7 @@ import '../domain/base_grid.dart';
 import '../domain/build_state.dart';
 import '../domain/pieces.dart';
 import '../domain/plants.dart';
+import 'piece_meshes.dart';
 
 /// Del estado de las bases a lo que dibuja la escenografía y a lo que choca
 /// el viajero (`construccion.md` §4, §11). Sin motor gráfico.
@@ -135,6 +136,22 @@ abstract final class PieceRecords {
                 f.direction(p.yaw) * x +
                 f.up * 0.12;
             Obstacle(base, dir, 0.05, halfLength: s - 0.04).writeTo(out);
+          }
+        case Pieces.corral:
+          // Cuatro lados de cerca; al frente (+z), el hueco de la
+          // tranquera (`granja.md` §6).
+          const s = 2 * BaseRules.cell - 0.03;
+          const g = PieceMeshes.penGate;
+          capsule(p, 0, -s, 0.1, 0.035, s);
+          for (final x in [-s, s]) {
+            final dir = f.direction(p.yaw + 1.5707963267948966);
+            final c = f.toWorld(p.x, p.z, p.h) +
+                f.direction(p.yaw) * x +
+                f.up * 0.1;
+            Obstacle(c, dir, 0.035, halfLength: s).writeTo(out);
+          }
+          for (final sx in [-1.0, 1.0]) {
+            capsule(p, sx * (s + g) / 2, s, 0.1, 0.035, (s - g) / 2);
           }
         default:
           capsule(p, 0, 0, d.height / 2, d.radius,

@@ -186,6 +186,7 @@ class BuildAuthority {
     final p = state.pieces[id];
     if (p == null) return;
     if (!(state.chests[id]?.isEmpty ?? true)) return;
+    if (state.dismantleGuard?.call(p) != null) return;
     emit({
       'k': 'desarmada',
       'i': id,

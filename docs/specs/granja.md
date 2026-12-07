@@ -222,8 +222,15 @@ dentro de un corral».
   - «Dar de comer» con una de sus comidas en la mano;
   - «Soltar» con un animal en la mano.
 - Desarmar un corral con animales: «Saca a los animales primero»
-  (**Mantener E** sobre un animal del corral lo carga a la mano,
-  como dormido).
+  (**E** sobre un animal del corral, a ≤ 2 u, lo carga a la mano, como
+  dormido). Vale también para deshacer (Ctrl+Z).
+- Soltar: estando dentro del corral o en su tranquera (a ≤ medio lado
+  + 0,25 u de su centro). Un animal que te sigue con su comida queda
+  encerrado apenas entra (se revisa cada 0,25 s).
+- Hasta **4 corrales por base** («Ya hay 4 corrales en esta base»).
+- Implementación: `farm/domain/pens.dart` (`PenRules`, `PenState`,
+  `PenAnimal`, `PenWalker`, `FarmGuards`); la construcción pregunta con
+  `BuildState.placeGuard` y `dismantleGuard`, que la granja engancha.
 
 ## 7. Crianza (como Minecraft)
 
@@ -307,6 +314,7 @@ dentro de un corral».
 - **Cambios**: `arada`, `desarada`, `sembrada`, `regada`, `cosechada`,
   `jaula` (armada, levantada, vaciada), `ida` (cazado o capturado:
   «ido hasta»), `entra` (al corral), `sale` (cargado a la mano),
+  `limpia` (bases y corrales que la construcción ya borró),
   `comida` (enamorar, cría), `recogido`, `ayuda` (lo de los
   ayudantes en la huerta y los corrales).
 - **Mundo** (lo escribe el anfitrión o quien juega solo):

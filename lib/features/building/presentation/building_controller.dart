@@ -635,6 +635,12 @@ class BuildingController {
     if (!active.value) return;
     final id = _aimedPiece;
     if (id == null) return;
+    final piece = _state.pieces[id];
+    final guard = piece == null ? null : _state.dismantleGuard?.call(piece);
+    if (guard != null) {
+      camp.say(guard);
+      return;
+    }
     if (!(_state.chests[id]?.isEmpty ?? true)) {
       camp.say('Vacía el cofre primero');
       return;
@@ -748,6 +754,7 @@ class BuildingController {
             ? 'Altar de carreras'
             : 'E  Altar de carreras: abrir pistas y correr';
       case PieceUse.lantern:
+      case PieceUse.pen: // lo atiende la granja (`granja.md` §6)
       case PieceUse.none:
         return null;
     }

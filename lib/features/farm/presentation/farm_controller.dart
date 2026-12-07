@@ -6,6 +6,7 @@ import 'package:vector_math/vector_math.dart' as vm;
 import '../../building/data/piece_records.dart';
 import '../../building/domain/base_grid.dart';
 import '../../building/domain/build_state.dart';
+import '../../building/domain/pieces.dart';
 import '../../building/domain/plants.dart';
 import '../../camp/data/camp_store.dart';
 import '../../camp/presentation/camp_controller.dart';
@@ -21,8 +22,10 @@ import '../domain/farm_animals.dart';
 import '../domain/farm_authority.dart';
 import '../domain/farm_items.dart';
 import '../domain/farm_state.dart';
+import '../domain/pens.dart';
 import '../domain/plots.dart';
 import 'farm_bodies.dart';
+import 'farm_pens.dart';
 import 'farm_view.dart';
 import 'farm_wild.dart';
 
@@ -81,6 +84,7 @@ class FarmController {
   FarmView? _view;
   FarmBodies? _bodies;
   FarmWild? _wild;
+  FarmPens? _pens;
   final List<SleepDart> _darts = [];
   bool _viewLoading = false, _disposed = false;
   int? _seed;
@@ -122,6 +126,7 @@ class FarmController {
     final d = _store.readJson(['mundos', '$seed', 'granja.json']);
     if (d != null && coop.session == null) _state.loadJson(d);
     _cells.clear();
+    _pens = FarmPens(game.flightWorld);
     _wild = FarmWild(seed, game.flightWorld,
         alive: (id) => _state.alive(id, _age),
         nearBase: (at) => build().baseAt(at, extra: 8) != null);
@@ -180,6 +185,17 @@ class FarmController {
     _wild?.update(dt, _pos, _speed, mounted ? null : camp.inHand?.id,
         camp.nightFactor);
     _updateDarts(dt);
+    _hookBuild();
+    _pens?.update(dt, _state, build(), _pos, camp.nightFactor);
+    _penT -= dt;
+    if (_penT <= 0) {
+      _penT = 0.25;
+      _lureIntoPens();
+      if (_authorityHere) {
+        final c = _authority.cleanup(_age);
+        if (c != null) _broadcast([c]);
+      }
+    }
 
     _aimT -= dt;
     if (_aimT <= 0) {
@@ -385,8 +401,142 @@ class FarmController {
     return hit.at;
   }
 
-  /// Hasta que exista el corral (parte 3).
-  String _releaseHint() => 'Suéltalo dentro de un corral';
+  String _releaseHint() {
+    final pen = _penHere();
+    if (pen == null) return 'Suéltalo dentro de un corral';
+    if (_state.pens[pen.id]?.full ?? false) return 'Este corral está lleno';
+    return 'Clic  Soltar en el corral';
+  }
+
+  // ── Corral (§6) ────────────────────────────────────────────────────
+
+  double _penT = 0;
+
+  /// Los avisos de la construcción que tocan la granja (§16 de
+  /// `construccion.md`). El estado de la construcción se rehace al
+  /// cambiar de mundo: se enganchan cada cuadro.
+  void _hookBuild() {
+    build()
+      ..placeGuard = _placeGuard
+      ..dismantleGuard = _dismantleGuard;
+  }
+
+  String? _placeGuard(int base, PieceDef def, double x, double z) =>
+      FarmGuards.place(_state, build(), base, def, x, z);
+
+  String? _dismantleGuard(PieceRecord p) => FarmGuards.dismantle(_state, p);
+
+  /// El corral en el que estás (o en su tranquera), o null.
+  PieceRecord? _penHere([vm.Vector3? at]) {
+    final p = at ?? _pos;
+    final b = build();
+    final base = b.baseAt(p, extra: 1);
+    if (base == null) return null;
+    final l = base.frame.toLocal(p);
+    for (final pen in PenRules.of(b, base.id)) {
+      final q = PenRules.toPen(pen, l.x, l.z);
+      if (q.x.abs() < PenRules.enterReach && q.z.abs() < PenRules.enterReach) {
+        return pen;
+      }
+    }
+    return null;
+  }
+
+  void _release(String item) {
+    final sp = FarmAnimals.ofItem(item);
+    final pen = _penHere();
+    if (sp == null) return;
+    if (pen == null) {
+      camp.say('Suéltalo dentro de un corral');
+      return;
+    }
+    if (_state.pens[pen.id]?.full ?? false) {
+      camp.say('Este corral está lleno (${PenRules.capacity})');
+      return;
+    }
+    _request({'k': 'soltar', 'pen': pen.id, 'sp': sp.id});
+  }
+
+  /// Los que te siguen y ya entraron a un corral quedan encerrados
+  /// (§5.4 a): se gasta 1 de la comida.
+  final Set<int> _asked = {};
+
+  void _lureIntoPens() {
+    final w = _wild;
+    final food = camp.inHand?.id;
+    if (w == null || food == null) return;
+    final b = build();
+    for (final l in w.followers.toList()) {
+      final id = l.agent.id;
+      if (_asked.contains(id)) continue;
+      final at = l.agent.position;
+      final base = b.baseAt(at);
+      if (base == null) continue;
+      final loc = base.frame.toLocal(at);
+      for (final pen in PenRules.of(b, base.id)) {
+        final q = PenRules.toPen(pen, loc.x, loc.z);
+        if (!PenRules.inside(q.x, q.z)) continue;
+        if (_state.pens[pen.id]?.full ?? false) break;
+        _asked.add(id);
+        _request({
+          'k': 'encerrar',
+          'pen': pen.id,
+          'i': id,
+          'sp': l.species.id,
+          'f': food,
+        });
+        break;
+      }
+    }
+  }
+
+  Iterable<InteractOffer> _penOffers() sync* {
+    final pens = _pens;
+    if (pens == null) return;
+    final hand = camp.inHand?.id;
+    final carrying = hand != null && FarmAnimals.ofItem(hand) != null;
+    if (carrying) {
+      final pen = _penHere();
+      if (pen == null) return;
+      final base = build().bases[pen.base];
+      if (base == null) return;
+      final at = base.frame.toWorld(pen.x, pen.z, pen.h);
+      final sp = FarmAnimals.ofItem(hand)!;
+      yield InteractOffer(
+        key: 'granja-corral:${pen.id}',
+        point: at + at.normalized() * 0.1,
+        radius: PenRules.half,
+        reach: 1.0,
+        label: 'E  Soltar ${sp.name.toLowerCase()}',
+        name: 'Corral',
+        act: () {
+          _release(hand);
+          return true;
+        },
+      );
+      return;
+    }
+    // Cargar uno del corral a la mano (para llevarlo a otro, §6).
+    for (final m in pens.bodies.entries) {
+      for (final b in m.value.values) {
+        if (b.leaving || b.at.distanceTo(_pos) > 2) continue;
+        final sp = b.animal.species;
+        final pen = m.key, id = b.animal.id;
+        yield InteractOffer(
+          key: 'granja-encerrado:$id',
+          point: b.at + b.at.normalized() * (sp.def.length * 0.3),
+          radius: sp.def.length * 0.4,
+          reach: 0.8,
+          label: 'E  Cargar ${sp.name.toLowerCase()}',
+          name: sp.name,
+          act: () {
+            _request({'k': 'sacar', 'pen': pen, 'a': id});
+            return true;
+          },
+        );
+      }
+    }
+  }
 
   bool _aimWater = false;
 
@@ -479,7 +629,7 @@ class FarmController {
       return true;
     }
     if (id != null && FarmAnimals.ofItem(id) != null) {
-      camp.say(_releaseHint());
+      _release(id);
       return true;
     }
     final a = _aimed;
@@ -625,6 +775,7 @@ class FarmController {
 
   Iterable<InteractOffer> _offers() sync* {
     yield* _animalOffers();
+    yield* _penOffers();
     final b = build();
     final base = b.baseAt(_pos);
     if (base == null) return;
@@ -794,6 +945,7 @@ class FarmController {
     b.begin();
     final cam = game.cameraPosition;
     _wild?.draw(b, cam);
+    _pens?.draw(b, build(), cam);
     for (final d in _darts) {
       b.stick(d.position - d.direction * 0.09, d.position, 0.004, 0x8a6a44);
       b.ball(d.position - d.direction * 0.09, 0.008, 0xe9e2d0);
@@ -1001,6 +1153,10 @@ class FarmController {
         camp.say('No se pudo sembrar');
       case 'armar':
         camp.say('Ya hay ${CageRules.maxPerWorld} jaulas en este mundo');
+      case 'soltar':
+        camp.say('No se pudo soltar aquí');
+      case 'encerrar':
+        _asked.remove((r['i'] as num?)?.toInt());
     }
   }
 
@@ -1017,6 +1173,12 @@ class FarmController {
     _dirty = true;
     if (c['k'] == 'ida') {
       _wild?.remove((c['i'] as num).toInt(), dies: c['m'] == 'cazar');
+    }
+    if (c['k'] == 'entra' && c['g'] != null) {
+      final g = (c['g'] as num).toInt();
+      _wild?.remove(g);
+      _asked.remove(g);
+      if (c['j'] == _me) camp.say('¡Al corral!');
     }
     if (fx.spent.isNotEmpty) camp.spend(fx.spent);
     if (fx.gained.isNotEmpty) {

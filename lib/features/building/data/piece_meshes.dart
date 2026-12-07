@@ -65,6 +65,8 @@ abstract final class PieceMeshes {
         _altar(b);
       case Pieces.hastial:
         _gable(b);
+      case Pieces.corral:
+        _pen(b);
     }
     return b.build();
   }
@@ -578,6 +580,67 @@ abstract final class PieceMeshes {
       _woodLight,
       SurfaceMark.bark,
     );
+  }
+
+  /// Mitad del hueco de la tranquera del corral (al frente, +z).
+  static const penGate = 0.2;
+
+  /// Corral (`granja.md` §6): cerca de troncos de 4×4 celdas con la
+  /// tranquera abierta al frente (+z), comedero y bebedero al fondo.
+  static void _pen(MeshBuilder b) {
+    const s = 2 * _c - 0.03;
+    // Postes cada media celda por lado; en la tranquera, dos más altos.
+    for (var k = 0; k <= 8; k++) {
+      final t = -s + k * (2 * s / 8);
+      _post(b, t, -s, 0.2, w: 0.02, pointed: true);
+      _post(b, -s, t, 0.2, w: 0.02, pointed: true);
+      _post(b, s, t, 0.2, w: 0.02, pointed: true);
+      if (t.abs() > penGate) _post(b, t, s, 0.2, w: 0.02, pointed: true);
+    }
+    for (final x in [-penGate, penGate]) {
+      _post(b, x, s, 0.26, w: 0.026);
+    }
+    // Dos travesaños por lado (el frente, partido por la tranquera).
+    void rail(double x0, double x1, double z, bool alongZ, int seed) {
+      for (final (k, y) in [(0, 0.07), (1, 0.15)]) {
+        final lo = alongZ
+            ? Vector3(z - 0.011, y - 0.012, x0)
+            : Vector3(x0, y - 0.012, z - 0.011);
+        final hi = alongZ
+            ? Vector3(z + 0.011, y + 0.012, x1)
+            : Vector3(x1, y + 0.012, z + 0.011);
+        _rough(b, lo, hi, _plankTint(70 + seed * 2 + k), SurfaceMark.bark,
+            70 + seed * 2 + k,
+            jitter: 0.25);
+      }
+    }
+
+    rail(-s, s, -s, false, 0);
+    rail(-s, s, -s, true, 1);
+    rail(-s, s, s, true, 2);
+    rail(-s, -penGate, s, false, 3);
+    rail(penGate, s, s, false, 4);
+    // Hoja de la tranquera, abierta hacia afuera.
+    final leaf = MeshBuilder();
+    for (final y in [0.08, 0.17]) {
+      box(leaf, Vector3(0, y - 0.01, -0.008), Vector3(0.36, y + 0.01, 0.008),
+          _woodLight, SurfaceMark.bark);
+    }
+    _appendTransformed(
+      b,
+      leaf.build(),
+      Matrix4.translationValues(penGate, 0, s)..rotateY(-1.1),
+    );
+    // Comedero (heno) y bebedero (agua) al fondo.
+    box(b, Vector3(-s + 0.06, 0, -s + 0.05), Vector3(-s + 0.4, 0.07, -s + 0.18),
+        _wood, SurfaceMark.bark);
+    box(b, Vector3(-s + 0.08, 0.07, -s + 0.07),
+        Vector3(-s + 0.38, 0.09, -s + 0.16), _straw, SurfaceMark.bark);
+    box(b, Vector3(s - 0.36, 0, -s + 0.05), Vector3(s - 0.06, 0.06, -s + 0.16),
+        _stone, SurfaceMark.bark);
+    box(b, Vector3(s - 0.34, 0.06, -s + 0.07),
+        Vector3(s - 0.08, 0.065, -s + 0.14), Vector3(0.55, 0.72, 0.82),
+        SurfaceMark.bark);
   }
 
   static void _nest(MeshBuilder b) {
