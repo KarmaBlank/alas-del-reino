@@ -17,6 +17,7 @@ import '../../colossi/presentation/colossus_controller.dart';
 import '../../../app/app_version.dart';
 import '../../coop/presentation/coop_controller.dart';
 import '../../mount/domain/bird_genome.dart';
+import '../../mount/domain/ride.dart' show BirdStatus;
 import '../../coop/presentation/coop_panels.dart';
 import '../../coop/presentation/coop_radar.dart';
 import '../../race/presentation/race_hud.dart';
@@ -166,11 +167,14 @@ class _WorldPageState extends State<WorldPage> {
       final s = _game.localState;
       return s.mounted && !s.bird.body.isGrounded;
     },
+    // Montado en una criatura (`guia.md` §2, paso «Móntala»).
+    ridingCreature: () => _game.onCreature,
     snapshot: (walked, flown) {
       final inv = _camp.inventory;
       return GuideSnapshot(
         walked: walked,
         flownSeconds: flown,
+        birdTamed: _game.birdStatus != BirdStatus.wild,
         feathers: _loop.featherCount,
         shrines: _loop.shrineCount,
         wood: inv.count(Items.madera),

@@ -21,17 +21,33 @@ tiene dos partes:
 Los pasos se cumplen en orden. Si ya cumpliste uno (por ejemplo, ya
 tienes criaturas de otra partida), la guía lo salta sola.
 
+**Desde el 2026-12-07 se empieza sin ave** (`mount.md` §16: el ave
+nace salvaje en su nido y se doma con 3 bayas; a 40–110 u del inicio
+anda una montura de tierra o agua, `combate.md` §14.3). Primero va lo
+que se hace a pie y con esa montura; el ave y el vuelo, después.
+
 | # | Paso | Se cumple cuando |
 |---|---|---|
 | 1 | Camina y mira (WASD, clic para el mouse) | caminaste 15 u a pie |
-| 2 | Monta el ave y vuela (E junto al ave, Espacio aletea) | 4 s en el aire montado |
-| 3 | Junta plumas doradas (vuela a través de ellas) | 3 plumas |
-| 4 | Despierta un santuario (pasa por sus 3 puertas de luz a pie, o sus 3 aros volando; los de cerca del inicio son de tierra, `coop_loop.md` §4.1) | 1 santuario despierto |
-| 5 | Junta madera y piedra (clic a árboles y rocas, E recoge) | 3 de madera y 5 de piedra, o ya tienes la fogata |
-| 6 | Arma y pon una fogata (Tab inventario, clic para ponerla) | hay una fogata puesta |
-| 7 | Encuentra una criatura (acércate; J abre el Códice) | 1 especie vista |
-| 8 | Vincúlate con una (mantén H con la mano extendida) | 1 especie vinculada |
-| 9 | Funda tu base (B junto a la fogata) | 1 base |
+| 2 | Despierta un santuario (corre por sus 3 puertas de luz; los de cerca del inicio son de tierra, `coop_loop.md` §4.1) | 1 santuario despierto |
+| 3 | Encuentra una criatura (la montura de cerca del inicio; J abre el Códice) | 1 especie vista |
+| 4 | Gánate su confianza (mantén H con la mano extendida) | 1 especie vinculada |
+| 5 | Móntala (E) | 3 s montado en una criatura, o ya volaste |
+| 6 | Junta madera y piedra (clic a árboles y rocas, E recoge) | 3 de madera y 5 de piedra, o ya tienes la fogata |
+| 7 | Arma y pon una fogata (Tab inventario, clic para ponerla) | hay una fogata puesta |
+| 8 | Doma el ave de su nido (3 bayas, E junto a ella) | el ave es tuya, o ya volaste |
+| 9 | Monta el ave y vuela (E, Espacio aletea) | 4 s en el aire montado |
+| 10 | Junta plumas doradas (vuela a través de ellas) | 3 plumas |
+| 11 | Funda tu base (B junto a la fogata) | 1 base |
+
+- Cada paso tiene un **id** (`camina`, `santuario`, `criatura`,
+  `vinculo`, `montar`, `materiales`, `fogata`, `ave`, `volar`, `plumas`,
+  `base`) y se guarda el id, no el número, así el orden puede cambiar.
+- Un guardado viejo (solo el número, orden de 9 pasos): si estaba
+  terminada sigue terminada; si no, vuelve al paso 1 y salta solo lo ya
+  hecho.
+- Cuando fase5 cambie la doma (pelea o comida), se ajusta el texto del
+  paso 4; lo que cuenta (especie vinculada) es el mismo.
 
 Al terminar dice «¡Listo! Ya sabes lo básico» 6 s y se esconde.
 

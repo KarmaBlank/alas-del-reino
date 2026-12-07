@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
+import '../../../core/math/node_rotation.dart';
 import '../../audio/presentation/game_sounds.dart';
 import '../../coop/presentation/coop_controller.dart';
 import '../../flight/domain/flight_input.dart';
@@ -1517,8 +1518,9 @@ class CampController implements InventoryUiModel {
     final local = elbowRot.conjugated() * world;
     view.torchInHand
       ..rotation = local
+      // Como gira el nodo (no `rotated`, que gira al revés).
       ..position = vm.Vector3(0, -0.044, 0) +
-          local.rotated(vm.Vector3(0, 0.02, 0));
+          rotateLikeNode(local, vm.Vector3(0, 0.02, 0));
   }
 
   /// Sentado o acostado: piernas y cuerpo (procedural, simple).

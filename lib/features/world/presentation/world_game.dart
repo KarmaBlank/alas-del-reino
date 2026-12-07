@@ -700,6 +700,7 @@ class WorldGame {
 
   /// Montado en una criatura: el viajero va sentado a horcajadas.
   bool _onCreature = false;
+  bool get onCreature => _onCreature;
 
   /// Rebote de la montura bajo el jinete (u, lo da el cuerpo de la
   /// criatura cada cuadro): solo se dibuja, la física no lo ve.

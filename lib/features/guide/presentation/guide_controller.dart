@@ -7,8 +7,14 @@ import '../data/guide_store.dart';
 import '../domain/guide.dart';
 
 /// Qué ve la tarjeta: el paso (o null si no hay que mostrar nada).
-typedef GuideView = ({int number, int total, String title, String body,
-    String keys, bool done});
+typedef GuideView = ({
+  int number,
+  int total,
+  String title,
+  String body,
+  String keys,
+  bool done,
+});
 
 /// Revisa la guía 4 veces por segundo (`guia.md` §3) y guarda el avance.
 /// El juego entra por funciones, para no depender de cada controlador.
@@ -17,6 +23,7 @@ class GuideController {
     required this.riderPosition,
     required this.flying,
     required this.snapshot,
+    this.ridingCreature,
   }) {
     _publish();
     _timer = Timer.periodic(const Duration(milliseconds: 250), (_) => _tick());
@@ -28,6 +35,9 @@ class GuideController {
   /// Si va montado en el ave y en el aire.
   final bool Function() flying;
 
+  /// Si va montado en una criatura (no el ave).
+  final bool Function()? ridingCreature;
+
   /// El resto de lo que cuenta (plumas, inventario, Códice, bases).
   final GuideSnapshot Function(double walked, double flown) snapshot;
 
@@ -38,7 +48,7 @@ class GuideController {
   Timer? _timer;
   final vm.Vector3 _last = vm.Vector3.zero();
   bool _hasLast = false;
-  double _walked = 0, _flown = 0;
+  double _walked = 0, _flown = 0, _ridden = 0;
   double _doneFor = 0;
 
   bool get hidden => _guide.hidden;
@@ -72,6 +82,7 @@ class GuideController {
       _hasLast = false;
     }
     if (flying()) _flown += dt;
+    if (ridingCreature?.call() ?? false) _ridden += dt;
 
     if (_doneFor > 0) {
       _doneFor -= dt;
@@ -79,7 +90,7 @@ class GuideController {
       return;
     }
     if (_guide.finished) return;
-    if (_guide.update(snapshot(_walked, _flown))) {
+    if (_guide.update(snapshot(_walked, _flown).withRidden(_ridden))) {
       GuideStore.save(_guide);
       if (_guide.finished) _doneFor = 6;
       _publish();
@@ -91,15 +102,28 @@ class GuideController {
     if (_guide.hidden) {
       view.value = null;
     } else if (_doneFor > 0) {
-      view.value = (number: n, total: n, title: '¡Listo! Ya sabes lo básico',
-          body: 'Explora, completa el Códice y despierta santuarios. '
-              'F1: todos los controles.', keys: '', done: true);
+      view.value = (
+        number: n,
+        total: n,
+        title: '¡Listo! Ya sabes lo básico',
+        body:
+            'Explora, completa el Códice y despierta santuarios. '
+            'F1: todos los controles.',
+        keys: '',
+        done: true,
+      );
     } else {
       final s = _guide.current;
       view.value = s == null
           ? null
-          : (number: _guide.index + 1, total: n, title: s.title,
-              body: s.body, keys: s.keys, done: false);
+          : (
+              number: _guide.index + 1,
+              total: n,
+              title: s.title,
+              body: s.body,
+              keys: s.keys,
+              done: false,
+            );
     }
   }
 

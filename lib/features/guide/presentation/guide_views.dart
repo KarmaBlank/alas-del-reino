@@ -23,8 +23,12 @@ class GuideCard extends StatelessWidget {
             : UiCard(
                 key: ValueKey('${v.number}-${v.done}'),
                 width: 340,
-                padding: EdgeInsets.fromLTRB(UiSpace.lg * k, UiSpace.md * k,
-                    UiSpace.lg * k, UiSpace.md * k),
+                padding: EdgeInsets.fromLTRB(
+                  UiSpace.lg * k,
+                  UiSpace.md * k,
+                  UiSpace.lg * k,
+                  UiSpace.md * k,
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
@@ -41,8 +45,10 @@ class GuideCard extends StatelessWidget {
                     Text(v.body, style: UiText.body(k)),
                     if (v.keys.isNotEmpty) ...[
                       SizedBox(height: UiSpace.sm * k),
-                      Text(v.keys,
-                          style: UiText.detail(k, color: UiColors.sky)),
+                      Text(
+                        v.keys,
+                        style: UiText.detail(k, color: UiColors.sky),
+                      ),
                     ],
                     SizedBox(height: UiSpace.sm * k),
                     Wrap(
@@ -69,11 +75,14 @@ class _SmallKeyHint extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final k = UiScale.of(context);
-    return Row(mainAxisSize: MainAxisSize.min, children: [
-      UiKey(keyLabel),
-      SizedBox(width: UiSpace.xs * k),
-      Text(action, style: UiText.detail(k)),
-    ]);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        UiKey(keyLabel),
+        SizedBox(width: UiSpace.xs * k),
+        Text(action, style: UiText.detail(k)),
+      ],
+    );
   }
 }
 
@@ -122,8 +131,10 @@ class ControlsPanel extends StatelessWidget {
                               ),
                               SizedBox(width: UiSpace.sm * k),
                               Expanded(
-                                child: Text(what, style: UiText.detail(k,
-                                    color: UiColors.ink)),
+                                child: Text(
+                                  what,
+                                  style: UiText.detail(k, color: UiColors.ink),
+                                ),
                               ),
                             ],
                           ),
