@@ -118,6 +118,13 @@ class CombatController implements DuelHost {
   bool _attackHeld = false, _blockHeld = false, _cancelBow = false;
   double _clock = 0, _hudAcc = 0, _netAcc = 0, _farAcc = 0;
   double _mountDodge = 0, _blockKick = 0;
+
+  /// El tirón del arco al soltar (1 → 0, §4.6).
+  double _bowRelease = 0;
+
+  /// Un clic que ningún paso fijo vio todavía (§4.6): apretar y soltar en
+  /// el mismo cuadro igual golpea.
+  bool _attackTap = false;
   final List<String> _log = [];
 
   /// Flecha → salvaje que se miraba al soltarla (fuera de una pelea).
@@ -274,7 +281,7 @@ class CombatController implements DuelHost {
         creatures.say('No tienes flechas', detail: 'Palo y pedernal, a mano (×8)');
         return true;
       }
-      _attackHeld = true;
+      _attackHeld = _attackTap = true;
       return true;
     }
     final takes =
@@ -282,7 +289,7 @@ class CombatController implements DuelHost {
         _pureWeapons.contains(held) ||
         _candidates(_myPos, w.reach + 1).isNotEmpty ||
         _strikes.isNotEmpty;
-    if (takes) _attackHeld = true;
+    if (takes) _attackHeld = _attackTap = true;
     return takes;
   }
 
@@ -962,6 +969,7 @@ class CombatController implements DuelHost {
       ..fallScale = equipment.fallFactor;
     _mountDodge = math.max(0, _mountDodge - dt);
     _blockKick = math.max(0, _blockKick - dt * 6);
+    _bowRelease = math.max(0, _bowRelease - dt / WeaponPose.bowReleaseTime);
     final s = coop.session;
     if (s != null && !s.isHost && !creatures.mirrorWilds) {
       creatures.mirrorWilds = true;
@@ -981,7 +989,7 @@ class CombatController implements DuelHost {
     if (game.health.isDead) {
       final f = _mine;
       if (f != null) _leave(f, quiet: true);
-      _attackHeld = _blockHeld = false;
+      _attackHeld = _blockHeld = _attackTap = false;
     }
 
     _watchBird();
@@ -1008,8 +1016,10 @@ class CombatController implements DuelHost {
     _brote(dt);
     _net(dt);
     pose = Weapons.of(held).isBow
-        ? WeaponPose.bow(bow.draw)
+        ? WeaponPose.bow(bow.draw, release: _bowRelease)
         : WeaponPose.of(melee, time: _clock, blockKick: _blockKick);
+    // La mano de la vista la dibuja (§4.6, `HandView.weapon`).
+    camp.weaponPose = _riding ? WeaponPose.rest : pose;
     view.arrows(arrows.arrows);
     view.update(dt, game.cameraPosition);
     _hudAcc += dt;
@@ -1025,21 +1035,26 @@ class CombatController implements DuelHost {
       if (!f.finished) _syncPositions(f);
     }
     final w = melee.weapon;
+    final attack = _attackHeld || _attackTap;
+    _attackTap = false;
     if (_riding) {
       melee.step(dt, attack: false, block: false);
     } else if (w.isBow) {
       melee.step(dt, attack: false, block: false);
       final shot = bow.step(
         dt,
-        attack: _attackHeld,
+        attack: attack,
         cancel: _cancelBow,
         hasArrows: camp.inventory.count(CombatItems.flecha) > 0,
         quick: equipment.hawkEye,
       );
       _cancelBow = false;
-      if (shot != null) _shoot(shot);
+      if (shot != null) {
+        _shoot(shot);
+        _bowRelease = 1;
+      }
     } else {
-      final s = melee.step(dt, attack: _attackHeld, block: _blockHeld);
+      final s = melee.step(dt, attack: attack, block: _blockHeld);
       if (s != null) _swing(s);
     }
     if (arrows.arrows.isNotEmpty) {

@@ -8,6 +8,7 @@ import 'package:vector_math/vector_math.dart' as vm;
 import '../../../core/math/node_rotation.dart';
 import '../../../core/session/test_mode.dart';
 import '../../audio/presentation/game_sounds.dart';
+import '../../combat/domain/weapon_pose.dart';
 import '../../coop/presentation/coop_controller.dart';
 import '../../flight/domain/flight_input.dart';
 import '../../flight/presentation/traveler_model.dart';
@@ -277,6 +278,10 @@ class CampController implements InventoryUiModel {
 
   /// Las manos a la vista en 1.ª persona (`primera_persona.md` §4).
   HandView? _hands;
+
+  /// La pose del arma para la mano de la vista (`combate.md` §4.6): la pone
+  /// el combate cada cuadro; las herramientas usan su propio tajo.
+  WeaponPose weaponPose = WeaponPose.rest;
   double _handGait = 0;
   _Target? _swingTarget;
 
@@ -1529,6 +1534,9 @@ class CampController implements InventoryUiModel {
                     : null)
         ..overhead = tool?.overhead ?? false
         ..leftItem = _torchOn ? view.handTorch : null
+        ..weapon = _swingT >= 0 || tool != null || axe
+            ? WeaponPose.rest
+            : weaponPose
         ..update(dt, cam, hideHands() ? 0 : game.firstPersonAmount,
             gait: _handGait,
             walk: _onFoot ? (speed / 2.2).clamp(0.0, 1.0) : 0,

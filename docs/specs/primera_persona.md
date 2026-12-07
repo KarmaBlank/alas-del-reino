@@ -107,6 +107,9 @@ El viajero es diminuto para el mundo (que ya está hecho a su escala de
 - **Todo lo que se empuña se ve**: lo que no trae modelo propio (azada,
   regadera, espada, lanza, maza, arco, balde, caña) usa
   `ResourceMeshes.held`, con el mismo agarre que el hacha.
+- **Con un arma** (espada, lanza, maza, arco) la mano sigue la pose del
+  combate (`combate.md` §4.6, `HandView.weapon`): preparación, barrido y
+  vuelta, también al aire; el arco se tensa y da un tirón al soltar.
 - **No se ven las manos** en la pantalla de inicio ni en la vista de obra
   (B, cámara libre).
 - **Movimiento procedural** (fórmulas, `alas-del-reino-animacion-

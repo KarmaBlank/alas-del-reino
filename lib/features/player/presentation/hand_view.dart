@@ -5,6 +5,7 @@ import 'package:flutter_scene/scene.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
 import '../../../app/render_layers.dart';
+import '../../combat/domain/weapon_pose.dart';
 import '../../resources/domain/chop_swing.dart';
 import '../../resources/domain/pickup_feedback.dart';
 import '../domain/hand_sway.dart';
@@ -93,7 +94,8 @@ class HandView {
   static const double holdX = 0.085, holdY = -0.092, holdZ = 0.15;
 
   static final vm.Vector3 _x = vm.Vector3(1, 0, 0),
-      _y = vm.Vector3(0, 1, 0);
+      _y = vm.Vector3(0, 1, 0),
+      _z = vm.Vector3(0, 0, 1);
   final vm.Vector3 _eye = vm.Vector3.zero();
 
   final List<Node> _arms = [];
@@ -128,6 +130,11 @@ class HandView {
   /// arma en la derecha (`combate.md`).
   Node? rightItem, leftItem;
   Node? _shownRight, _shownLeft;
+
+  /// La pose del arma (`combate.md` §4.6): la pone el combate cada cuadro
+  /// con espada, lanza, maza o arco en la mano; sin tajo de herramienta
+  /// manda ella (desplazamiento y giro sobre la guardia).
+  WeaponPose weapon = WeaponPose.rest;
 
   /// Mostrar la mano derecha aunque vaya vacía (al recoger).
   bool rightBare = false;
@@ -238,6 +245,22 @@ class HandView {
   @visibleForTesting
   static (vm.Quaternion, vm.Quaternion) get strikePoses =>
       (_armStrike, _armStrikeDown);
+
+  /// El brazo derecho con la pose del arma [w] (sin el giro de la vista):
+  /// de la guardia al tajo según [WeaponPose.extend] y luego girado
+  /// (giro + a la izquierda, cabeceo + abajo, alabeo + a la izquierda).
+  static vm.Quaternion weaponArm(WeaponPose w) {
+    final q = vm.Quaternion.copy(_armGuard);
+    _slerp(q, _armStrike, w.extend.clamp(0.0, 1.0));
+    return vm.Quaternion.axisAngle(_y, -w.yaw) *
+        vm.Quaternion.axisAngle(_x, w.pitch) *
+        vm.Quaternion.axisAngle(_z, w.roll) *
+        q;
+  }
+
+  /// La herramienta dentro del puño, para medir la punta en los tests.
+  @visibleForTesting
+  static vm.Quaternion get itemInFist => _itemInFist;
 
   /// [q] en espejo (izquierda ↔ derecha de la vista).
   static void _mirror(vm.Quaternion q) =>
@@ -360,6 +383,15 @@ class HandView {
               0.1 * sway.lower +
               sway.lagPitch * 0.1,
           _pivot.z + math.cos(yaw) * reach * cp);
+      // Con un arma (sin tajo de herramienta) la mano sigue la pose del
+      // combate: se suma a la guardia (`combate.md` §4.6).
+      final w = weapon;
+      if (!active) {
+        _local
+          ..x += w.x
+          ..y += w.y
+          ..z += w.z;
+      }
       if (grabRight) _reachOut(_local, grabReach, 0.02);
       _place(right, eye, _local);
       // Brazo: de la guardia (antebrazo en diagonal hacia la esquina,
@@ -370,7 +402,11 @@ class HandView {
       _q2.setAxisAngle(_y, yaw);
       _items[0].rotation = _itemInFist;
       _thumbInside(0, 1);
-      if (overhead) {
+      if (!active) {
+        // Guardia o pose del arma (en reposo es la misma guardia).
+        _q2.setAxisAngle(_y, sway.lagYaw);
+        right.rotation = _camRot * _q2 * weaponArm(w);
+      } else if (overhead) {
         _q3.setAxisAngle(_x, -pitch);
         right.rotation = _camRot * _q2 * _q3 * _q;
       } else {

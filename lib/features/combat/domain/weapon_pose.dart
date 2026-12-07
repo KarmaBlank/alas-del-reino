@@ -4,6 +4,8 @@ import 'melee.dart';
 
 /// La pose de la mano del arma (`combate.md` §4.6), en el espacio de la
 /// cámara de `HandSway` (x derecha, y arriba, z adelante; u y radianes).
+/// Giro positivo lleva la punta a la izquierda, cabeceo positivo la baja
+/// y alabeo positivo la inclina a la izquierda (`HandView.weapon`).
 /// Sale de la fase y el progreso del golpe con curvas suaves: nada de
 /// animaciones grabadas. La usan la vista de mano en 1.ª persona y el
 /// brazo del viajero en 3.ª.
@@ -15,9 +17,15 @@ class WeaponPose {
     this.yaw = 0,
     this.pitch = 0,
     this.roll = 0,
+    this.extend = 0,
   });
 
   final double x, y, z, yaw, pitch, roll;
+
+  /// Cuánto se tiende el arma (0 guardia, punta arriba; 1 golpe, mango
+  /// adelante): sube en la preparación, es 1 en el golpe y vuelve con el
+  /// resorte.
+  final double extend;
 
   static const rest = WeaponPose();
 
@@ -28,6 +36,7 @@ class WeaponPose {
     yaw: yaw + (o.yaw - yaw) * k,
     pitch: pitch + (o.pitch - pitch) * k,
     roll: roll + (o.roll - roll) * k,
+    extend: extend + (o.extend - extend) * k,
   );
 
   static double _smooth(double t) {
@@ -52,23 +61,53 @@ class WeaponPose {
   static (WeaponPose, WeaponPose) _arc(SwingKind k) => switch (k) {
     // Derecha a izquierda.
     SwingKind.light1 => (
-      const WeaponPose(x: 0.10, y: 0.05, yaw: -0.9, roll: -0.5),
-      const WeaponPose(x: -0.12, y: -0.02, z: 0.06, yaw: 0.9, roll: 0.3),
+      const WeaponPose(x: 0.10, y: 0.05, yaw: -0.9, roll: -0.5, extend: 1),
+      const WeaponPose(
+        x: -0.12,
+        y: -0.02,
+        z: 0.06,
+        yaw: 0.9,
+        roll: 0.3,
+        extend: 1,
+      ),
     ),
     // Izquierda a derecha.
     SwingKind.light2 => (
-      const WeaponPose(x: -0.10, y: 0.04, yaw: 0.9, roll: 0.5),
-      const WeaponPose(x: 0.12, y: -0.03, z: 0.06, yaw: -0.8, roll: -0.3),
+      const WeaponPose(x: -0.10, y: 0.04, yaw: 0.9, roll: 0.5, extend: 1),
+      const WeaponPose(
+        x: 0.12,
+        y: -0.03,
+        z: 0.06,
+        yaw: -0.8,
+        roll: -0.3,
+        extend: 1,
+      ),
     ),
     // De arriba abajo.
     SwingKind.light3 => (
-      const WeaponPose(y: 0.14, z: -0.03, pitch: -1.1),
-      const WeaponPose(y: -0.10, z: 0.08, pitch: 0.9),
+      const WeaponPose(y: 0.14, z: -0.03, pitch: -1.1, extend: 1),
+      const WeaponPose(y: -0.10, z: 0.08, pitch: 0.9, extend: 1),
     ),
     // Fuerte: atrás y arriba, a la diagonal.
     SwingKind.heavy => (
-      const WeaponPose(x: 0.12, y: 0.16, z: -0.06, yaw: -0.7, pitch: -1.0, roll: -0.6),
-      const WeaponPose(x: -0.10, y: -0.10, z: 0.10, yaw: 0.7, pitch: 0.8, roll: 0.4),
+      const WeaponPose(
+        x: 0.12,
+        y: 0.16,
+        z: -0.06,
+        yaw: -0.7,
+        pitch: -1.0,
+        roll: -0.6,
+        extend: 1,
+      ),
+      const WeaponPose(
+        x: -0.10,
+        y: -0.10,
+        z: 0.10,
+        yaw: 0.7,
+        pitch: 0.8,
+        roll: 0.4,
+        extend: 1,
+      ),
     ),
   };
 
@@ -104,6 +143,7 @@ class WeaponPose {
           yaw: pose.yaw,
           pitch: pose.pitch,
           roll: pose.roll,
+          extend: pose.extend,
         );
       case MeleePhase.blocking:
         final up = rest.lerp(_block, _smooth(m.t / 0.08));
@@ -118,7 +158,17 @@ class WeaponPose {
     }
   }
 
-  /// El arco: el brazo de la cuerda se aleja con la tensión (0–1).
-  static WeaponPose bow(double draw) =>
-      WeaponPose(x: -0.02 * draw, z: -0.08 * draw, roll: 0.15 * draw);
+  /// El arco: con la tensión (0–1) la mano va al centro, sube y se aleja
+  /// hacia atrás; [release] (1 → 0 en [bowReleaseTime] tras soltar) es el
+  /// tirón hacia adelante del tiro.
+  static WeaponPose bow(double draw, {double release = 0}) => WeaponPose(
+    x: -0.05 * draw,
+    y: 0.02 * draw,
+    z: -0.08 * draw + 0.05 * release,
+    pitch: -0.25 * release,
+    roll: 0.15 * draw,
+  );
+
+  /// Cuánto dura el tirón del arco al soltar (s).
+  static const bowReleaseTime = 0.25;
 }

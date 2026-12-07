@@ -233,7 +233,32 @@ resorte):
 
 La pose la dibuja la vista de mano de la fase 3 en primera persona y el
 brazo del viajero en tercera (`WeaponPose` es Dart puro, la usan las
-dos). Al conectar: **parón de 50 ms** (el golpe se siente), la cámara
+dos).
+
+**En la mano de la vista** (2026-12-07: con la espada en la mano el
+clic al aire no movía nada; la pose se calculaba y nadie la dibujaba):
+
+- El golpe se ve **siempre**, también al aire y sin objetivo: el
+  combate toma el clic con espada, lanza o maza en la mano aunque no
+  haya nadie cerca.
+- Un clic corto (apretar y soltar en el mismo cuadro) no se pierde: el
+  combate lo retiene un paso fijo para que el arma vea el apretón y la
+  suelta.
+- Convención de `WeaponPose` en la vista (x derecha, y arriba, z
+  adelante): **giro positivo lleva la punta a la izquierda**, cabeceo
+  positivo la baja, alabeo positivo la inclina a la izquierda. Los
+  desplazamientos se suman al lugar de la mano (abajo a la derecha,
+  `primera_persona.md` §4).
+- El brazo pasa de la guardia (punta arriba y adelante) al tajo (mango
+  adelante) según cuánto gira o cabecea la pose: en preparación y golpe
+  el arma queda tendida y barre de lado a lado (débiles 1 y 2), de
+  arriba abajo (débil 3) o en diagonal (fuerte); en reposo vuelve a la
+  guardia.
+- **Arco**: al tensar, la mano se acerca al centro, sube un poco y se
+  aleja hacia atrás; al soltar, un tirón hacia adelante que se apaga en
+  0,25 s (no un corte en seco).
+- Las herramientas (hacha, pico, azada) siguen con su tajo propio
+  (`ChopSwing`); la pose del combate solo manda con un arma en la mano. Al conectar: **parón de 50 ms** (el golpe se siente), la cámara
 se sacude leve (0,05 rad el fuerte, 0,02 el débil) y la salvaje
 retrocede según el quiebre.
 
