@@ -9,6 +9,12 @@ import '../data/zone_wall_mesh.dart';
 import '../domain/bow.dart';
 import '../domain/fight_zone.dart';
 
+/// Medidas del muñeco a la vista (§18.5).
+abstract final class TrainingDummyLook {
+  /// Centro del saco sobre los pies.
+  static const sackY = 0.36;
+}
+
 /// Lo que se dibuja de las peleas (`combate.md` §3.5 y §11): pared de cada
 /// zona (≤ 2 a la vez, la más cercana primero), marcas en el suelo (1
 /// draw), efectos (1 draw) y flechas (1 draw). Sin sombra y fuera del
@@ -225,8 +231,21 @@ class FightZoneView {
     }
   }
 
-  /// La estela de un hechizo en vuelo (§17.6): unas chispas por cuadro.
-  void trail(vm.Vector3 at, vm.Vector3 color, {double size = 0.11}) {
+  /// La estela de un hechizo en vuelo (§17.6): unas chispas por cuadro;
+  /// con [core], además el núcleo caliente (más grande y claro) donde va
+  /// el proyectil, para que se lo vea viajar.
+  void trail(vm.Vector3 at, vm.Vector3 color,
+      {double size = 0.11, vm.Vector3? core}) {
+    if (core != null) {
+      final s = _take();
+      s.pos.setFrom(at);
+      s.vel.setZero();
+      s
+        ..life = 0.05
+        ..age = 0
+        ..size = size * 2.2
+        ..color.setFrom(core);
+    }
     for (var i = 0; i < 3; i++) {
       final s = _take();
       s.pos.setFrom(at + _jitter(0.06));
@@ -274,6 +293,91 @@ class FightZoneView {
     _rng.nextDouble() * 2 - 1,
   )..scale(k);
 
+  // ── Muñeco de práctica (§18.5) ──────────────────────────────────────
+
+  Node? _dummyNode;
+  final vm.Quaternion _dummyBase = vm.Quaternion.identity();
+  final vm.Vector3 _dummySwayAxis = vm.Vector3(1, 0, 0);
+  double _dummySway = 0;
+
+  /// Pone el muñeco con los pies en [at] (null lo quita), con la cara
+  /// hacia [facing]. Un poste, un travesaño, el saco y la cabeza de paja.
+  void dummy(vm.Vector3? at, {vm.Vector3? facing}) {
+    final old = _dummyNode;
+    if (old != null) root.remove(old);
+    _dummyNode = null;
+    if (at == null) return;
+    PhysicallyBasedMaterial mat(double r, double g, double b) =>
+        PhysicallyBasedMaterial()
+          ..baseColorFactor = vm.Vector4(r, g, b, 1)
+          ..roughnessFactor = 0.95
+          ..metallicFactor = 0;
+    final wood = mat(0.36, 0.23, 0.13), straw = mat(0.86, 0.72, 0.38);
+    final rope = mat(0.55, 0.42, 0.25);
+    Node part(Geometry g, Material m, double y) => Node(mesh: Mesh(g, m))
+      ..position = vm.Vector3(0, y, 0);
+    final n = Node(name: 'muneco')
+      ..add(part(CuboidGeometry(vm.Vector3(0.32, 0.03, 0.06)), wood, 0.015))
+      ..add(part(CuboidGeometry(vm.Vector3(0.06, 0.03, 0.32)), wood, 0.015))
+      ..add(part(
+          CylinderGeometry(
+              bottomRadius: 0.025, topRadius: 0.022, height: 0.5, radialSegments: 6),
+          wood,
+          0.25))
+      ..add(part(
+          CylinderGeometry(
+              bottomRadius: 0.12, topRadius: 0.14, height: 0.26, radialSegments: 8),
+          straw,
+          TrainingDummyLook.sackY))
+      ..add(part(
+          CylinderGeometry(
+              bottomRadius: 0.145, topRadius: 0.145, height: 0.03, radialSegments: 8),
+          rope,
+          TrainingDummyLook.sackY + 0.06))
+      ..add(part(CuboidGeometry(vm.Vector3(0.42, 0.035, 0.035)), wood, 0.44))
+      ..add(part(SphereGeometry(radius: 0.08, segments: 8, rings: 6), straw, 0.55));
+    final up = at.normalized();
+    // De +Y al «arriba» del lugar, y luego girado para mirar a [facing].
+    final q = _orient(up);
+    if (facing != null) {
+      final f = facing - up * facing.dot(up);
+      if (f.length2 > 1e-6) {
+        final localF = q.conjugated().rotated(f.normalized());
+        q.setFrom(q * vm.Quaternion.axisAngle(
+            vm.Vector3(0, 1, 0), math.atan2(localF.x, localF.z)));
+      }
+    }
+    _dummyBase.setFrom(q);
+    n
+      ..position = at
+      ..rotation = q;
+    _dummyNode = n;
+    _dummySway = 0;
+    root.add(n);
+  }
+
+  /// El muñeco recibió un golpe que viene en [dir] (del jugador al saco):
+  /// se mece hacia allá y vuelve.
+  void dummyHit(vm.Vector3 dir) {
+    final n = _dummyNode;
+    if (n == null) return;
+    final local = _dummyBase.conjugated().rotated(dir);
+    // Eje horizontal perpendicular al golpe (se inclina hacia donde va).
+    _dummySwayAxis.setValues(local.z, 0, -local.x);
+    if (_dummySwayAxis.length2 < 1e-6) _dummySwayAxis.setValues(1, 0, 0);
+    _dummySwayAxis.normalize();
+    _dummySway = 1;
+  }
+
+  void _tickDummy(double dt) {
+    final n = _dummyNode;
+    if (n == null || _dummySway <= 0) return;
+    _dummySway = math.max(0, _dummySway - dt / 0.8);
+    final t = 1 - _dummySway;
+    final a = 0.28 * _dummySway * math.sin(t * math.pi * 4);
+    n.rotation = _dummyBase * vm.Quaternion.axisAngle(_dummySwayAxis, a);
+  }
+
   // ── Cuadro ───────────────────────────────────────────────────────────
 
   final vm.Matrix4 _m = vm.Matrix4.zero();
@@ -284,6 +388,7 @@ class FightZoneView {
   /// dibujan (≤ [maxWalls], las más cercanas).
   void update(double dt, vm.Vector3 camera) {
     _time += dt;
+    _tickDummy(dt);
     // Paredes: fundido de la zona y latido suave de las runas.
     final walls = _walls.values.toList()
       ..sort(

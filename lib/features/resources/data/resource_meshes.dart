@@ -326,13 +326,14 @@ abstract final class ResourceMeshes {
         const n = 6;
         Vector3 at(int k) {
           final t = (k / n) * 2 - 1;
-          return Vector3(0.018 * (1 - t * t), t * 0.09, 0);
+          return Vector3(0.03 * (1 - t * t), t * 0.09, 0);
         }
         for (var k = 0; k < n; k++) {
           _prism(m, at(k), at(k + 1), 0.0032, 5, _wood, _bark);
         }
-        _prism(m, at(0), at(n), 0.0008, 3, Vector3(0.9, 0.88, 0.8),
-            Vector3(0.7, 0.68, 0.6));
+        // La cuerda clara y con grosor: se tiene que ver (§17.3).
+        _prism(m, at(0), at(n), 0.0013, 3, Vector3(0.95, 0.92, 0.82),
+            Vector3(0.8, 0.77, 0.68));
       case LiquidItems.balde:
       case LiquidItems.baldeAgua:
         // Colgado del asa: el balde queda debajo del puño (−Y).

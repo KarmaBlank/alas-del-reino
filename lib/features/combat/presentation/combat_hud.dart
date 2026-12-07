@@ -793,3 +793,76 @@ Widget _bottom(CombatView v, double k) {
     child: Column(mainAxisSize: MainAxisSize.min, children: rows),
   );
 }
+
+/// Un número de daño que salta junto a la mira (§18.5).
+class DamagePop {
+  const DamagePop(this.id, this.value, this.at, {this.strong = false});
+  final int id, value;
+
+  /// Cuándo salió (el reloj del combate, s).
+  final double at;
+
+  /// A tope o con reacción: más grande y dorado.
+  final bool strong;
+
+  /// Cuánto dura a la vista (s).
+  static const life = 1.0;
+}
+
+/// Los números de daño de tus golpes (§18.5): cada uno sube y se apaga
+/// en [DamagePop.life], un poco a la derecha de la mira y en escalera
+/// para que no se tapen.
+class CombatDamageView extends StatelessWidget {
+  const CombatDamageView({super.key, required this.pops});
+  final ValueNotifier<List<DamagePop>> pops;
+
+  @override
+  Widget build(BuildContext context) {
+    final k = UiScale.of(context);
+    return IgnorePointer(
+      child: ValueListenableBuilder<List<DamagePop>>(
+        valueListenable: pops,
+        builder: (context, list, _) => Stack(
+          children: [
+            for (final p in list)
+              Align(
+                key: ValueKey(p.id),
+                alignment: Alignment.center,
+                child: TweenAnimationBuilder<double>(
+                  tween: Tween(begin: 0, end: 1),
+                  duration: Duration(
+                      milliseconds: (DamagePop.life * 1000).round()),
+                  builder: (context, t, child) => Opacity(
+                    opacity: (1 - t * t).clamp(0.0, 1.0),
+                    child: Transform.translate(
+                      offset: Offset(
+                        (34 + 10 * (p.id % 3)) * k,
+                        (-14 - 46 * t - 12 * (p.id % 2)) * k,
+                      ),
+                      child: Transform.scale(
+                        scale: 1 + 0.35 * math.max(0, 1 - t * 6),
+                        child: child,
+                      ),
+                    ),
+                  ),
+                  child: Text(
+                    '${p.value}',
+                    style: UiText.detail(
+                      k,
+                      color: p.strong ? UiColors.gold : Colors.white,
+                    ).copyWith(
+                      fontSize: (p.strong ? 26 : 19) * k,
+                      fontWeight: FontWeight.w800,
+                      shadows: const [
+                        Shadow(blurRadius: 4, color: Colors.black87),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}

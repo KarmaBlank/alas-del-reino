@@ -34,6 +34,7 @@ import '../domain/hit_feedback.dart';
 import '../domain/melee.dart';
 import '../domain/mount_moves.dart';
 import '../domain/spells.dart';
+import '../domain/training_dummy.dart';
 import '../domain/techniques.dart';
 import '../domain/weapon_pose.dart';
 import '../domain/weapons.dart';
@@ -123,6 +124,31 @@ class CombatController implements DuelHost {
 
   /// Cada flecha que acierta suma uno: el hit-marker (§17.3).
   final ValueNotifier<int> hitMark = ValueNotifier(0);
+
+  /// Los números de daño de tus golpes (§18.5): saltan junto a la mira y
+  /// se van en 1 s.
+  final ValueNotifier<List<DamagePop>> pops = ValueNotifier(const []);
+  int _popId = 0;
+
+  void _pop(int value, {bool strong = false}) {
+    if (value <= 0) return;
+    final now = _clock;
+    pops.value = [
+      for (final p in pops.value)
+        if (now - p.at < DamagePop.life) p,
+      DamagePop(++_popId, value, now, strong: strong),
+    ];
+  }
+
+  /// El muñeco de práctica de `--prueba` (F7, §18.5) y su lugar (los
+  /// pies, en el suelo).
+  TrainingDummy? _dummy;
+  vm.Vector3? _dummyAt;
+
+  vm.Vector3? get _dummyCenter {
+    final at = _dummyAt;
+    return at == null ? null : at + at.normalized() * TrainingDummy.center;
+  }
 
   /// El último acierto fue a tope (el hit-marker sale dorado).
   bool hitMarkFull = false;
@@ -477,6 +503,42 @@ class CombatController implements DuelHost {
     return true;
   }
 
+  /// F7 en `--prueba` (§18.5): pone el muñeco de práctica a 3 u delante,
+  /// en el suelo; otra vez F7 lo quita. Devuelve true si la tecla es del
+  /// combate.
+  bool dummy() {
+    if (!TestMode.on) return false;
+    if (_dummy != null) {
+      _dummy = null;
+      _dummyAt = null;
+      view.dummy(null);
+      _say('Muñeco guardado');
+      return true;
+    }
+    final me = _myPos;
+    final up = me.normalized();
+    final look = _lookDir();
+    var flat = look - up * look.dot(up);
+    if (flat.length2 < 1e-6) flat = _basis(up).$1;
+    flat.normalize();
+    final dir = (me + flat * 3).normalized();
+    final g = game.flightWorld.surfaceRadius(dir);
+    _dummy = TrainingDummy();
+    _dummyAt = dir * g;
+    view.dummy(_dummyAt, facing: -flat);
+    _say('Muñeco de práctica', detail: 'Cada golpe muestra su daño · F7 lo quita');
+    return true;
+  }
+
+  /// Un golpe al muñeco: su número, chispas y que se mece.
+  void _hitDummy(PlayerHit hit) {
+    final d = _dummy, c = _dummyCenter;
+    if (d == null || c == null) return;
+    final dmg = d.hit(hit);
+    _pop(dmg, strong: d.hits.last.reaction || hit.charge >= 0.99);
+    view.dummyHit(c - _myPos);
+  }
+
   /// La de práctica entra en pelea en cuanto su cuerpo está (§4.8).
   void _tickPractice(double dt) {
     final key = _practice;
@@ -605,6 +667,10 @@ class CombatController implements DuelHost {
     double range,
   ) {
     final out = <({String key, vm.Vector3 center, double radius})>[];
+    final dc = _dummyCenter;
+    if (dc != null && dc.distanceTo(p) <= range + TrainingDummy.radius) {
+      out.add((key: TrainingDummy.key, center: dc, radius: TrainingDummy.radius));
+    }
     final f = _mine;
     if (f != null) {
       for (final w in f.fight.wild) {
@@ -1197,10 +1263,15 @@ class CombatController implements DuelHost {
     // La mano de la vista la dibuja (§4.6, `HandView.weapon`).
     camp.weaponPose = _riding ? WeaponPose.rest : pose;
     // Las clavadas siguen a su criatura; la mira y el zoom del arco.
-    if (arrows.arrows.isNotEmpty) arrows.follow(creatures.centerOf);
+    if (arrows.arrows.isNotEmpty) {
+      arrows.follow(
+        (k) => k == TrainingDummy.key ? _dummyCenter : creatures.centerOf(k),
+      );
+    }
     view.arrows(arrows.arrows);
     for (final b in bolts.bolts) {
-      view.trail(b.position, spellColor(b.spell), size: 0.09 + 0.05 * b.charge);
+      view.trail(b.position, spellColor(b.spell),
+          size: 0.09 + 0.05 * b.charge, core: spellCore(b.spell));
     }
     final aiming = w.isBow && !_riding;
     if (!aiming) _aiming = false;
@@ -1220,6 +1291,7 @@ class CombatController implements DuelHost {
 
   /// Un paso fijo: el arma, el arco, las flechas y las peleas.
   void _fixed(double dt) {
+    _dummy?.step(dt);
     for (final f in _fights.values) {
       if (!f.finished) _syncPositions(f);
     }
@@ -1430,6 +1502,10 @@ class CombatController implements DuelHost {
   /// Mi golpe a la salvaje [key] (criatura): en mi pelea cuenta; fuera,
   /// la abre (§2).
   void _myHit(String key, PlayerHit hit) {
+    if (key == TrainingDummy.key) {
+      _hitDummy(hit);
+      return;
+    }
     final f = _mine;
     if (f == null) {
       _openByHit(key, hit: hit);
@@ -1558,16 +1634,39 @@ class CombatController implements DuelHost {
   }
 
   /// El color de [s] (chispas, luz de la mano, estela).
+  /// El color de cada hechizo (§17.6.2): saturado y con el canal más
+  /// fuerte ≤ 1,4 (pasar de ahí lava el color a blanco).
   static vm.Vector3 spellColor(SpellDef? s) => switch (s?.id) {
-    Spells.fuego => vm.Vector3(2.4, 1.0, 0.3),
-    Spells.hielo => vm.Vector3(0.8, 1.7, 2.4),
-    Spells.rayo => vm.Vector3(2.2, 2.1, 0.7),
-    Spells.tierra => vm.Vector3(1.4, 0.95, 0.5),
-    Spells.agua => vm.Vector3(0.35, 1.0, 2.3),
-    Spells.curar || Spells.sanar => vm.Vector3(0.8, 2.1, 0.9),
-    Spells.aura || Spells.vigor => vm.Vector3(2.2, 1.8, 0.7),
-    _ => vm.Vector3(1.5, 1.8, 2.2),
+    Spells.fuego => vm.Vector3(1.4, 0.32, 0.04),
+    Spells.hielo => vm.Vector3(0.4, 0.85, 1.35),
+    Spells.rayo => vm.Vector3(0.95, 0.55, 1.4),
+    Spells.tierra => vm.Vector3(0.7, 0.45, 0.2),
+    Spells.agua => vm.Vector3(0.1, 0.42, 1.35),
+    Spells.curar || Spells.sanar => vm.Vector3(0.3, 1.25, 0.4),
+    Spells.aura || Spells.vigor => vm.Vector3(1.35, 0.9, 0.2),
+    _ => vm.Vector3(0.55, 0.9, 1.35),
   };
+
+  /// El núcleo caliente de cada uno: el centro del proyectil y del
+  /// estallido (fuego amarillo dentro del rojo, rayo blanco en el violeta,
+  /// tierra con polvo claro).
+  static vm.Vector3 spellCore(SpellDef? s) => switch (s?.id) {
+    Spells.fuego => vm.Vector3(1.4, 0.85, 0.2),
+    Spells.hielo => vm.Vector3(0.9, 1.2, 1.4),
+    Spells.rayo => vm.Vector3(1.3, 1.25, 1.4),
+    Spells.tierra => vm.Vector3(0.75, 0.68, 0.58),
+    Spells.agua => vm.Vector3(0.55, 0.9, 1.4),
+    _ => spellColor(s),
+  };
+
+  /// El estallido de un hechizo en [at]: chispas de su color y un centro
+  /// de su núcleo (la tierra levanta polvo).
+  void _spellBurst(vm.Vector3 at, SpellDef? s, {bool big = false}) {
+    view
+      ..burst(at, spellColor(s), big: big)
+      ..burst(at, spellCore(s));
+    if (s?.id == Spells.tierra) view.burst(at, vm.Vector3(0.62, 0.58, 0.5), big: true);
+  }
 
   static SfxKind _spellSound(SpellDef s) => switch (s.id) {
     Spells.fuego => SfxKind.spellFire,
@@ -1646,7 +1745,9 @@ class CombatController implements DuelHost {
     final look = _lookDir();
     final up = _myPos.normalized();
     final color = spellColor(s);
-    final hand = eye + look * 0.4 + up * -0.08;
+    // Nace a 1 u y abajo: el destello no tapa el centro de la vista y el
+    // proyectil se ve salir y viajar (§17.6.2).
+    final hand = eye + look * 1.0 + up * -0.14;
     var ok = true;
     switch (s.id) {
       case Spells.impulso:
@@ -1678,11 +1779,17 @@ class CombatController implements DuelHost {
         _arrowTargets = _targetsForArrows();
       case Spells.rayo:
         // Instantáneo: a lo que miras, hasta 18 u.
-        final key = creatures.aimedWild(eye, look, Spells.boltRange);
-        final at = (key == null ? null : creatures.centerOf(key)) ??
+        final key = _aimsDummy(eye, look, Spells.boltRange)
+            ? TrainingDummy.key
+            : creatures.aimedWild(eye, look, Spells.boltRange);
+        final at = (key == null
+                ? null
+                : key == TrainingDummy.key
+                ? _dummyCenter
+                : creatures.centerOf(key)) ??
             eye + look * Spells.boltRange;
         view.bolt(hand, at, color, time: 0.06);
-        view.bolt(hand, at, vm.Vector3(2.4, 2.4, 2.4), time: 0.05);
+        view.bolt(hand, at, spellCore(s), time: 0.05);
         if (key != null) _spellHit(key, s, c.charge, at);
       case Spells.tierra:
         // Cono de 60° y 5 u: empuja y quiebra.
@@ -1701,7 +1808,7 @@ class CombatController implements DuelHost {
             );
           }
         }
-        view.burst(_myPos + _flatLook(up, look) * 1.5, color, big: true);
+        _spellBurst(_myPos + _flatLook(up, look) * 1.5, s, big: true);
     }
     if (!ok) {
       // No tenía a quién: el maná vuelve.
@@ -1710,7 +1817,17 @@ class CombatController implements DuelHost {
     }
     GameSounds.combat(_spellSound(s), pitch: 0.9 + 0.2 * c.charge);
     _kick(0.008, 0.012 + 0.01 * c.charge);
-    view.trail(hand, color);
+    view.trail(hand, color, size: 0.05);
+  }
+
+  /// Si la mira cae en el muñeco a menos de [range].
+  bool _aimsDummy(vm.Vector3 eye, vm.Vector3 look, double range) {
+    final c = _dummyCenter;
+    if (c == null) return false;
+    final to = c - eye;
+    final along = to.dot(look);
+    if (along < 0 || along > range) return false;
+    return (to - look * along).length <= TrainingDummy.radius + 0.1;
   }
 
   vm.Vector3 _flatLook(vm.Vector3 up, vm.Vector3 fallback) {
@@ -1838,7 +1955,7 @@ class CombatController implements DuelHost {
     final s = h.bolt.spell;
     final key = h.key;
     if (key == null) {
-      view.burst(h.at, spellColor(s));
+      _spellBurst(h.at, s);
       GameSounds.combat(_spellSound(s), gain: 0.5, pitch: 1.2);
       return;
     }
@@ -1855,7 +1972,7 @@ class CombatController implements DuelHost {
       spell: s.id,
     );
     _myHit(key, hit);
-    view.burst(at, spellColor(s), big: charge >= 0.99);
+    _spellBurst(at, s, big: charge >= 0.99);
     GameSounds.combat(_spellSound(s), gain: 0.9, pitch: 1.1);
     hitMarkFull = charge >= 0.99;
     hitMark.value++;
@@ -2117,6 +2234,7 @@ class CombatController implements DuelHost {
       case FightEventKind.hit:
         if (e.actor == 'j:$_me' && e.value > 0) {
           _dealt[e.target] = (e.value.round(), _clock);
+          _pop(e.value.round());
         }
         // Las chispas de mis golpes ya salieron al darlos.
         if (e.actor != 'j:$_me' && e.at != null) {

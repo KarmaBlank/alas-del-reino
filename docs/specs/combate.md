@@ -349,6 +349,8 @@ Para probar todo esto sin buscar una pelea:
   golpeado, sin el golpe): pelea, prepara sus golpes y no huye.
 - Sin `--prueba` F6 no hace nada. Solo una a la vez: otra F6 la
   reemplaza si no estás peleando.
+- **F7** pone (o quita) el muñeco de práctica: quieto, nunca ataca y
+  muestra el daño de cada golpe (§18.5).
 
 ## 5. Arco
 
@@ -1108,3 +1110,59 @@ Sin tapar la escena: **sacudida** de cámara y mano, **viñeta roja breve
 en el borde** (0,35 s; nunca un velo en toda la pantalla) y una **marca
 de dirección** en el borde que indica de dónde vino.
 
+
+### 18.5 Que se vea bien lo nuevo y el muñeco de práctica (prueba en juego, 2026-12-07)
+
+- **Íconos dibujados** (`icon_atlas.dart`), sin hexágonos con letra:
+  - espada y escudo: escudo redondo y espada cruzada;
+  - mandoble: hoja larga y ancha;
+  - bastón: vara con gema azul;
+  - varita: con estrella dorada;
+  - pergaminos: un rollo con el sello del color de su hechizo.
+- **Arco en 1.ª persona**: lo arma la mano, no una malla fija.
+  - Dos brazos curvos que se doblan con la tensión (las puntas van
+    atrás 0,03 × escala y adentro un 10 % a tope).
+  - Una cuerda clara que va de las puntas al puño derecho: recta en
+    reposo y en V hacia la mejilla al tensar.
+  - Una flecha montada (astil, punta y plumas rojas) mientras se tensa.
+  - La malla del arco en el mundo también es más curva y su cuerda se
+    ve.
+- **Hechizos que se leen**:
+  - Colores saturados con el canal más fuerte ≤ 1,4; pasar de ahí lava
+    el color a blanco:
+    - fuego: rojo y naranja, con núcleo amarillo;
+    - hielo: celeste;
+    - rayo: violeta con núcleo blanco;
+    - tierra: café, con polvo;
+    - agua: azul;
+    - curación: verde;
+    - apoyo: dorado.
+  - El proyectil nace a 1 u delante y abajo de la vista. Así el destello
+    no tapa el centro y se lo ve salir.
+  - En vuelo deja un **núcleo** grande y claro más la estela de su color.
+  - Al chocar, un estallido de dos capas: su color y su núcleo (la tierra
+    suma polvo).
+- **Mano de hechizos**: abierta, con la palma arriba, cuatro dedos en
+  abanico y el pulgar (no un puño). Los dedos se abren más al cargar.
+  - La luz es más grande (×1,6) y con un halo translúcido.
+  - El color se lleva a que su canal más fuerte valga 1: saturado, no
+    pastel.
+- **Muñeco de práctica (F7, solo `--prueba`)**:
+  - Aparece un poste con saco de paja a 3 u delante, en el suelo. Otra F7
+    lo quita.
+  - Nunca se mueve, nunca ataca, nunca se cansa (vuelve a estar entero
+    tras cada golpe) y no se tambalea ni se quiebra. Así el número es el
+    del golpe solo.
+  - Cada golpe pasa por la misma cuenta que una salvaje de nivel 1 sin
+    defensa ni elemento (×1): combo, carga, hechizos, estados y
+    reacciones (mojar y luego rayo da Tormenta ×1,5).
+  - Tras 4 s sin golpes se le van los estados.
+  - Lo tocan todas las armas: cuerpo a cuerpo, flechas (se clavan),
+    proyectiles, rayo y tierra.
+  - Se mece al recibir.
+  - No entra en ninguna pelea ni va por la red.
+  - Más adelante puede ser un objeto construible de la base (fase 9).
+- **Números de daño**: cada golpe tuyo (al muñeco o a una salvaje en
+  pelea) muestra su número junto a la mira.
+  - Sube y se apaga en 1 s.
+  - Dorado y más grande si fue a tope o con reacción.

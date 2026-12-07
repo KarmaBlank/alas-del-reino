@@ -560,6 +560,10 @@ class _WorldPageState extends State<WorldPage> {
     if (key == LogicalKeyboardKey.f6 && _combat.practice()) {
       return KeyEventResult.handled;
     }
+    // `--prueba`: el muñeco de práctica (§18.5).
+    if (key == LogicalKeyboardKey.f7 && _combat.dummy()) {
+      return KeyEventResult.handled;
+    }
     if (key == LogicalKeyboardKey.f9) {
       _game.toggleCloudResolution();
       return KeyEventResult.handled;
@@ -1161,6 +1165,9 @@ class _WorldPageState extends State<WorldPage> {
                   hurtAngle: () => _combat.hurtAngle,
                 ),
               ),
+            // Los números de daño de tus golpes (§18.5).
+            if (mode == ViewMode.flight && !_showStart)
+              Positioned.fill(child: CombatDamageView(pops: _combat.pops)),
             // barra (la barra mide ~70 px × escala): panel del aldeano,
             // avisos de criaturas y la pista de construir.
             Positioned(

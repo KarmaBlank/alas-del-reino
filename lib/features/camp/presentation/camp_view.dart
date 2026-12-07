@@ -619,22 +619,40 @@ class CampView {
     ..scale = vm.Vector3.all(TravelerBody.scale);
   late final Node torchFlameAnchor;
 
-  /// La luz de la mano de hechizos (`combate.md` §17.4): una esfera que
-  /// brilla del color del elemento; la escala la pone la mano.
+  /// La luz de la mano de hechizos (`combate.md` §17.4): un centro claro
+  /// del color del elemento y un halo grande y suave alrededor; la escala
+  /// la pone la mano.
   late final UnlitMaterial _orbMat = UnlitMaterial()
     ..alphaMode = AlphaMode.blend
-    ..baseColorFactor = vm.Vector4(1, 1, 1, 0.85);
+    ..baseColorFactor = vm.Vector4(1, 1, 1, 0.95);
+  late final UnlitMaterial _orbHaloMat = UnlitMaterial()
+    ..alphaMode = AlphaMode.blend
+    ..baseColorFactor = vm.Vector4(1, 1, 1, 0.3);
   late final Node handOrb = Node(
     name: 'hechizo-vista',
     mesh: Mesh(SphereGeometry(radius: 0.009, segments: 8, rings: 6), _orbMat),
   )
     ..shadowCastingMode = ShadowCastingMode.off
     ..layers = noReflection
-    ..scale = vm.Vector3.all(TravelerBody.scale);
+    ..scale = vm.Vector3.all(TravelerBody.scale)
+    ..add(Node(
+      name: 'halo',
+      mesh: Mesh(SphereGeometry(radius: 0.017, segments: 10, rings: 7), _orbHaloMat),
+    )
+      ..shadowCastingMode = ShadowCastingMode.off
+      ..layers = noReflection);
 
-  /// Pinta la luz de la mano con [c] (puede pasar de 1: brilla).
-  void tintOrb(vm.Vector3 c) => _orbMat.baseColorFactor.setValues(
-      math.min(1, c.x), math.min(1, c.y), math.min(1, c.z), 0.85);
+  /// Pinta la luz de la mano con [c]: lo lleva a que el canal más fuerte
+  /// valga 1 (el tono saturado, sin lavarse a blanco); el halo, igual y
+  /// translúcido.
+  void tintOrb(vm.Vector3 c) {
+    final m = math.max(1e-3, math.max(c.x, math.max(c.y, c.z)));
+    final r = c.x / m, g = c.y / m, b = c.z / m;
+    // El centro un poco más claro (se aclara hacia blanco un 25 %).
+    _orbMat.baseColorFactor.setValues(
+        r + (1 - r) * 0.25, g + (1 - g) * 0.25, b + (1 - b) * 0.25, 0.95);
+    _orbHaloMat.baseColorFactor.setValues(r, g, b, 0.3);
+  }
 
   /// Modelos de vista de lo que se empuña sin modelo propio (azada,
   /// espada, regadera, balde, caña…), hechos la primera vez que se piden.

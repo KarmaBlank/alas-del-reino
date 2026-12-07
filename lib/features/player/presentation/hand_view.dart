@@ -109,9 +109,177 @@ class HandView {
         ..add(fist);
       final item = Node(name: 'objeto');
       arm.add(item);
+      if (i == 1) {
+        arm
+          ..add(_buildBow(part))
+          ..add(_buildOpenHand(part, skin, fingers));
+      }
       _arms.add(arm);
       _items.add(item);
       parent.add(arm);
+    }
+  }
+
+  // ── La mano de hechizos abierta (§17.4) ──
+  // Palma plana hacia arriba (+Y), cuatro dedos hacia adelante (+Z) un
+  // poco abiertos y curvados, y el pulgar afuera: se lee como una mano que
+  // sostiene la luz, no como un puño.
+  final Node _openHand = Node(name: 'mano-abierta')..visible = false;
+
+  Node _buildOpenHand(
+      Node Function(Geometry, Material) part, Material skin, Material fingers) {
+    const s = TravelerBody.scale;
+    _openHand.add(part(CuboidGeometry(vm.Vector3(0.02, 0.006, 0.02) * s), skin));
+    for (var k = 0; k < 4; k++) {
+      final x = (-0.0072 + k * 0.0048) * s;
+      final len = (k == 0 || k == 3 ? 0.012 : 0.015) * s;
+      _openHand.add(part(
+          CapsuleGeometry(
+              radius: 0.0021 * s, height: len, radialSegments: 5, capRings: 1),
+          k.isEven ? skin : fingers)
+        ..position = vm.Vector3(x * 1.1, 0.0018 * s, 0.01 * s + len / 2)
+        // Acostados hacia adelante, apenas curvados hacia arriba y en
+        // abanico.
+        ..rotation = vm.Quaternion.axisAngle(_y, (k - 1.5) * 0.12) *
+            vm.Quaternion.axisAngle(_x, math.pi / 2 - 0.25));
+    }
+    _openHand.add(part(
+        CapsuleGeometry(
+            radius: 0.0025 * s, height: 0.01 * s, radialSegments: 5, capRings: 1),
+        skin)
+      ..position = vm.Vector3(0.0125 * s, 0.001 * s, 0.002 * s)
+      ..rotation = vm.Quaternion.axisAngle(_y, 0.7) *
+          vm.Quaternion.axisAngle(_x, math.pi / 2 - 0.2));
+    return _openHand;
+  }
+
+  // ── El arco de la vista (§17.3) ──
+  // Lo arma la mano y no la malla fija: los brazos se doblan con la
+  // tensión, la cuerda va de las puntas a la mano derecha y la flecha
+  // queda montada mientras se tensa. Ejes del arco = ejes de la cámara (x
+  // derecha, y arriba, z adelante); el agarre en el puño izquierdo.
+  final Node _bowRig = Node(name: 'arco-vista')..visible = false;
+  final List<Node> _bowLimbs = [], _bowString = [];
+  late final Node _arrow;
+
+  Node _buildBow(Node Function(Geometry, Material) part) {
+    const s = TravelerBody.scale;
+    final wood = _material(vm.Vector4(0.52, 0.33, 0.17, 1), 0.7);
+    final grip = _material(vm.Vector4(0.3, 0.18, 0.1, 1), 0.9);
+    final string = _material(vm.Vector4(0.95, 0.92, 0.82, 1), 0.6);
+    final shaft = _material(vm.Vector4(0.8, 0.64, 0.4, 1), 0.8);
+    final tip = _material(vm.Vector4(0.42, 0.44, 0.48, 1), 0.5);
+    final feather = _material(vm.Vector4(0.85, 0.25, 0.2, 1), 0.9);
+    Node seg(double r0, double r1, Material m) {
+      final n = Node(name: 'tramo')
+        ..add(part(
+            CylinderGeometry(
+                bottomRadius: r0 * s,
+                topRadius: r1 * s,
+                height: 1,
+                radialSegments: 6),
+            m));
+      _bowRig.add(n);
+      return n;
+    }
+    _bowRig.add(part(
+        CylinderGeometry(
+            bottomRadius: 0.0042 * s,
+            topRadius: 0.0042 * s,
+            height: 0.022 * s,
+            radialSegments: 6),
+        grip));
+    for (var k = 0; k < 2; k++) {
+      _bowLimbs
+        ..add(seg(0.0034, 0.0028, wood))
+        ..add(seg(0.0028, 0.0018, wood));
+    }
+    for (var k = 0; k < 2; k++) {
+      _bowString.add(seg(0.0007, 0.0007, string));
+    }
+    _arrow = seg(0.0011, 0.0011, shaft);
+    // La punta y las plumas, en el espacio de la flecha (y de 0 a 1 a lo
+    // largo; las escala [_segment] con el largo, así que van chatas).
+    _arrow
+      ..add(part(CuboidGeometry(vm.Vector3(0.006, 0.05, 0.006) * s), tip)
+        ..position = vm.Vector3(0, 0.5, 0))
+      ..add(part(CuboidGeometry(vm.Vector3(0.0005, 0.12, 0.007) * s), feather)
+        ..position = vm.Vector3(0, -0.4, 0))
+      ..add(part(CuboidGeometry(vm.Vector3(0.007, 0.12, 0.0005) * s), feather)
+        ..position = vm.Vector3(0, -0.4, 0));
+    return _bowRig;
+  }
+
+  /// Largo de medio arco y cuánto se doblan las puntas (§17.3).
+  static const bowHalf = 0.1 * TravelerBody.scale,
+      bowBrace = 0.024 * TravelerBody.scale,
+      bowFlex = 0.03 * TravelerBody.scale,
+      arrowLength = 0.2 * TravelerBody.scale;
+
+  final vm.Vector3 _ba = vm.Vector3.zero(),
+      _bb = vm.Vector3.zero(),
+      _bc = vm.Vector3.zero(),
+      _nock = vm.Vector3.zero();
+
+  /// Pone el tramo [n] (un cilindro de alto 1 a lo largo de Y) de [a] a [b].
+  static void _segment(Node n, vm.Vector3 a, vm.Vector3 b) {
+    final dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
+    final len = math.sqrt(dx * dx + dy * dy + dz * dz);
+    if (len < 1e-6) {
+      n.visible = false;
+      return;
+    }
+    n.visible = true;
+    final ux = dx / len, uy = dy / len, uz = dz / len;
+    // De +Y a la dirección: eje Y×u, w = 1 + u·Y.
+    final q = vm.Quaternion(uz, 0, -ux, 1 + uy);
+    if (q.length2 < 1e-9) q.setValues(1, 0, 0, 0);
+    q.normalize();
+    n
+      ..position = vm.Vector3((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2)
+      ..rotation = q
+      ..scale = vm.Vector3(1, len, 1);
+  }
+
+  /// Arma el arco con la tensión [d] (0–1) y la cuerda en [hand] (el
+  /// puño derecho en los ejes del arco; null: la cuerda en reposo).
+  void _poseBow(double d, vm.Vector3? hand) {
+    final tipZ = -bowBrace - bowFlex * d;
+    final tipY = bowHalf * (1 - 0.1 * d);
+    for (var side = 0; side < 2; side++) {
+      final sy = side == 0 ? 1.0 : -1.0;
+      _ba.setValues(0, sy * 0.011 * TravelerBody.scale, 0);
+      _bb.setValues(0, sy * tipY * 0.55, tipZ * 0.3);
+      _bc.setValues(0, sy * tipY, tipZ);
+      _segment(_bowLimbs[side * 2], _ba, _bb);
+      _segment(_bowLimbs[side * 2 + 1], _bb, _bc);
+    }
+    // La cuerda: recta entre las puntas o hasta la mano que tira.
+    final k = hand == null ? 0.0 : (d * 4).clamp(0.0, 1.0);
+    _nock.setValues(0, 0, tipZ);
+    if (hand != null) {
+      _nock
+        ..x += (hand.x - _nock.x) * k
+        ..y += (hand.y - _nock.y) * k
+        ..z += (hand.z - _nock.z) * k;
+    }
+    for (var side = 0; side < 2; side++) {
+      _bc.setValues(0, (side == 0 ? 1 : -1) * tipY, tipZ);
+      _segment(_bowString[side], _bc, _nock);
+    }
+    // La flecha: de la cuerda, por el lado del agarre, hacia adelante.
+    if (d > 0.02) {
+      _ba.setValues(-0.005 * TravelerBody.scale, 0.006 * TravelerBody.scale,
+          0.004 * TravelerBody.scale);
+      _bb
+        ..setFrom(_ba)
+        ..sub(_nock)
+        ..normalize()
+        ..scale(arrowLength)
+        ..add(_nock);
+      _segment(_arrow, _nock, _bb);
+    } else {
+      _arrow.visible = false;
     }
   }
 
@@ -516,6 +684,10 @@ class HandView {
     _shieldUp += (up - _shieldUp) * (1 - math.exp(-22 * dt));
     _barrierUp += ((barrier ? 1.0 : 0.0) - _barrierUp) * (1 - math.exp(-18 * dt));
     final casting = offHand == OffHand.spell && _shownLeft != null && !grabLeft;
+    final bowing = offHand == OffHand.bow && _shownLeft != null && !grabLeft;
+    // Con el arco se ve el armado de la mano y no la malla fija.
+    _bowRig.visible = bowing;
+    _items[1].visible = !bowing;
     if (casting) {
       left.visible = true;
       _spell(left, eye, hide);
@@ -567,10 +739,13 @@ class HandView {
         ..add(left.position);
     }
     _fistPose(grabReach, grabClose);
+    // La izquierda que lanza va abierta (la palma con la luz); los dedos
+    // se abren más al cargar y al sostener la Barrera.
+    _fists[1].visible = !casting;
+    _openHand.visible = casting;
     if (casting) {
-      // La palma se abre al cargar y al sostener la Barrera.
       final o = math.max(weapon.off.clamp(0.0, 1.0), _barrierUp);
-      _fists[1].scale = vm.Vector3(1 + 0.25 * o, 1 - 0.3 * o, 1 + 0.2 * o);
+      _openHand.scale = vm.Vector3(1 + 0.18 * o, 1, 1 + 0.08 * o);
     }
     grabAt.setFrom(_arms[_grabHand].position);
   }
@@ -602,7 +777,7 @@ class HandView {
     final orb = _shownLeft!;
     const s = TravelerBody.scale;
     final flicker = 1 + 0.08 * math.sin(_spellT * 31) * c;
-    final g = (0.45 + 0.9 * c) * flicker;
+    final g = (0.75 + 1.3 * c) * flicker;
     orb
       ..position = vm.Vector3(0, (0.012 + 0.01 * b) * s, (0.02 + 0.01 * c) * s)
       ..scale = vm.Vector3(
@@ -642,17 +817,24 @@ class HandView {
     _mirror(_q4);
     left.rotation = _camRot * _q4;
     _items[1].rotation = _q4.conjugated() * _bowUpright;
+    _bowRig.rotation = _q4.conjugated();
     _thumbInside(1, -1);
     // La derecha: de la cuerda junto al arco a la mejilla.
     final release = math.max(0.0, weapon.z);
-    _local.setValues(
-        lx + (0.012 + 0.03 * d) * depth,
-        ly - 0.004 * depth,
-        lz - (0.01 + 0.075 * d) * depth + release * depth);
+    final hx = (0.012 + 0.03 * d) * depth,
+        hy = -0.004 * depth,
+        hz = -(0.01 + 0.075 * d) * depth + release * depth;
+    _local.setValues(lx + hx, ly + hy, lz + hz);
     _place(right, eye, _local);
     right.rotation = _camRot * _armGuard;
     _thumbInside(0, 1);
+    // La cuerda va al puño derecho: lo mismo en los ejes del arco (los de
+    // la cámara, a la escala del brazo).
+    _nockHand.setValues(hx / handScale, hy / handScale, hz / handScale);
+    _poseBow(d, release > 0 ? null : _nockHand);
   }
+
+  final vm.Vector3 _nockHand = vm.Vector3.zero();
 
   /// El arco en la vista: los brazos arriba y abajo, la curva adelante,
   /// apenas inclinado.

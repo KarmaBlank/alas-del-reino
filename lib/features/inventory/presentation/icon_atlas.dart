@@ -8,6 +8,7 @@ import '../../fishing/domain/fish_catalog.dart';
 import '../../building/domain/build_materials.dart';
 import '../../building/presentation/building_icons.dart';
 import '../../combat/domain/combat_items.dart';
+import '../../combat/domain/spells.dart';
 import '../../digging/domain/dig_materials.dart';
 import '../../farm/domain/farm_items.dart';
 import '../../liquid/domain/liquid_items.dart';
@@ -130,6 +131,35 @@ class IconAtlas {
     }
   }
 
+  /// Un pergamino enrollado con el sello del color de su hechizo (§17.5).
+  static void _scroll(Canvas c, Color seal) {
+    _shape(c, [const Offset(14, 14), const Offset(48, 14), const Offset(48, 52),
+        const Offset(14, 52)], const Color(0xFFEEDDB4),
+        shade: const Color(0xFFD9C394));
+    _shape(c, [const Offset(10, 8), const Offset(52, 8), const Offset(52, 18),
+        const Offset(10, 18)], const Color(0xFFD9C394));
+    _shape(c, [const Offset(10, 48), const Offset(52, 48), const Offset(52, 58),
+        const Offset(10, 58)], const Color(0xFFD9C394));
+    for (final y in const [26.0, 32.0]) {
+      c.drawLine(Offset(20, y), Offset(42, y),
+          Paint()..color = const Color(0x803D2E1F)..strokeWidth = 1.6);
+    }
+    _shape(c, _circle(const Offset(40, 42), 7, 9, 1), seal);
+  }
+
+  /// El color de cada hechizo en su sello (igual que en la mano, §17.6).
+  static Color _spellInk(SpellDef s) => switch (s.id) {
+    Spells.fuego => const Color(0xFFE8551E),
+    Spells.hielo => const Color(0xFF8FD3F5),
+    Spells.rayo => const Color(0xFFB58CF0),
+    Spells.tierra => const Color(0xFF9A6A3C),
+    Spells.agua => const Color(0xFF2E7FD9),
+    Spells.curar || Spells.sanar => const Color(0xFF5CCB6A),
+    Spells.aura || Spells.barrera => const Color(0xFFE9D27A),
+    Spells.vigor => const Color(0xFFF08A3C),
+    _ => const Color(0xFFA9C8F0),
+  };
+
   static const _woodCol = Color(0xFFB08454);
   static const _metal = Color(0xFF9AA2AE), _metalDark = Color(0xFF6E7684);
 
@@ -162,6 +192,41 @@ class IconAtlas {
         _stick(c, const Offset(14, 32), const Offset(30, 48), 2.6,
             const Color(0xFF8A6A3A));
         _stick(c, const Offset(22, 42), const Offset(10, 56), 3, _woodCol);
+      case CombatItems.espadaEscudo:
+        // Escudo redondo detrás y la espada corta cruzada delante.
+        _shape(c, _circle(const Offset(24, 34), 17, 12, 1),
+            const Color(0xFF8E5B34), shade: const Color(0xFF6E4426));
+        _shape(c, _circle(const Offset(24, 34), 5, 8), _metal);
+        _shape(c, [const Offset(50, 6), const Offset(56, 12), const Offset(36, 34),
+            const Offset(30, 28)], _metal, shade: _metalDark);
+        _stick(c, const Offset(26, 26), const Offset(38, 38), 2.4,
+            const Color(0xFF8A6A3A));
+        _stick(c, const Offset(32, 34), const Offset(24, 44), 2.6, _woodCol);
+      case CombatItems.mandoble:
+        // Hoja larga y ancha en diagonal, guarda amplia.
+        _shape(c, [const Offset(50, 2), const Offset(60, 10), const Offset(26, 44),
+            const Offset(18, 36)], _metal, shade: _metalDark);
+        _stick(c, const Offset(10, 34), const Offset(30, 54), 3,
+            const Color(0xFF8A6A3A));
+        _stick(c, const Offset(20, 44), const Offset(6, 60), 3.2, _woodCol);
+      case CombatItems.baston:
+        // Vara larga con una gema azul en el gancho de arriba.
+        _stick(c, const Offset(14, 60), const Offset(40, 16), 2.8, _woodCol);
+        _shape(c, [const Offset(36, 18), const Offset(36, 8), const Offset(48, 4),
+            const Offset(54, 12), const Offset(48, 20)], _woodCol);
+        _shape(c, _circle(const Offset(45, 13), 5.5, 8),
+            const Color(0xFF5FB3F0), shade: const Color(0xFF3A86C8));
+      case CombatItems.varita:
+        // Varita corta con estrella brillante en la punta.
+        _stick(c, const Offset(14, 52), const Offset(40, 26), 2.2,
+            const Color(0xFF6B4A2E));
+        _shape(c, [
+          for (var k = 0; k < 10; k++)
+            const Offset(46, 18) +
+                Offset(math.cos(k * math.pi / 5 - math.pi / 2),
+                        math.sin(k * math.pi / 5 - math.pi / 2)) *
+                    (k.isEven ? 12.0 : 5.0),
+        ], const Color(0xFFF2D25C));
       case CombatItems.lanza:
         _stick(c, const Offset(10, 58), const Offset(46, 16), 2.4, _woodCol);
         _shape(c, [const Offset(44, 12), const Offset(58, 4), const Offset(52, 20)],
@@ -209,6 +274,11 @@ class IconAtlas {
               ..style = PaintingStyle.stroke
               ..strokeWidth = 2);
       default:
+        final spell = Spells.ofScroll(id);
+        if (spell != null) {
+          _scroll(c, _spellInk(spell));
+          return true;
+        }
         if (id.startsWith('semilla_')) {
           for (final o in const [Offset(24, 30), Offset(38, 26), Offset(32, 42),
               Offset(44, 40)]) {
