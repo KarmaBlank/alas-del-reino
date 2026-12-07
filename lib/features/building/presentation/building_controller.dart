@@ -747,6 +747,10 @@ class BuildingController {
             : 'E  Llevar a tus compañeras aquí';
       case PieceUse.workbench:
         return 'Tab  Fabricar en la mesa de trabajo';
+      case PieceUse.kiln:
+        return 'Tab  Cocer en el horno (ladrillo, teja, vidrio)';
+      case PieceUse.mason:
+        return 'Tab  Tallar en la mesa de cantero (sillar)';
       case PieceUse.nest:
         return creatures.incubatorPrompt('nido:${p.id}');
       case PieceUse.altar:

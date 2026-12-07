@@ -48,6 +48,17 @@ void main() {
     }
   });
 
+  test('LOD lejano: ≤ 12 triángulos, normales de 1 (construccion.md §13)',
+      () {
+    for (final def in Pieces.all) {
+      final m = PieceMeshes.lod(def.id);
+      expect(m.triangleCount, inInclusiveRange(8, 12), reason: def.id);
+      for (var i = 0; i < m.vertexCount; i++) {
+        expect(m.normal(i).length, closeTo(1, 1e-3), reason: def.id);
+      }
+    }
+  });
+
   test('las piezas de borde se dan vuelta con R, en el mismo lugar', () {
     final wall = Pieces.of(Pieces.puerta)!;
     final a = GridSnap.snap(wall, 0.41, 0.2, 0);

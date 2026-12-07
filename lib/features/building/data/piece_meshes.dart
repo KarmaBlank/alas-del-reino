@@ -6,6 +6,8 @@ import '../../scenery/data/mesh_arrays.dart';
 import '../domain/base_grid.dart';
 import '../domain/pieces.dart';
 
+part 'piece_meshes_v2.dart';
+
 /// Las mallas de las piezas (`construccion.md` §4, §11), en el marco de la
 /// pieza: x a lo largo (este con giro 0), y arriba, z de frente; el origen
 /// es el punto del suelo bajo su centro. Facetadas y pintadas con las
@@ -29,6 +31,10 @@ abstract final class PieceMeshes {
   static final _soil = Vector3(0.3, 0.2, 0.13);
   static final _glow = Vector3(1.0, 0.86, 0.5);
   static final _cloth = Vector3(0.82, 0.36, 0.3);
+
+  /// La malla simple de lejos (`construccion.md` §13) de la pieza [id].
+  static MeshArrays lod(String id) =>
+      _lodOf(build(id), Pieces.of(id)?.walk ?? WalkShape.none);
 
   static MeshArrays build(String id) {
     final b = MeshBuilder();
@@ -67,6 +73,8 @@ abstract final class PieceMeshes {
         _gable(b);
       case Pieces.corral:
         _pen(b);
+      default:
+        _buildV2(b, id);
     }
     return b.build();
   }

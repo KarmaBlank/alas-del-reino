@@ -1,9 +1,11 @@
+import '../../building/domain/build_materials.dart';
 import '../../building/domain/building_items.dart';
 import '../../combat/domain/combat_items.dart';
 import '../../cooking/domain/cooking.dart';
 import '../../digging/domain/dig_materials.dart';
 import '../../farm/domain/farm_items.dart';
 import '../../fishing/domain/fish_catalog.dart';
+import '../../liquid/domain/liquid_items.dart';
 
 /// Qué tipo de objeto es (`recursos.md` §4.1).
 enum ItemKind { material, food, tool, light, placeable }
@@ -83,12 +85,15 @@ abstract final class Items {
       ItemDef(f.itemId, f.name, ItemKind.food, stack: 20),
     // Fase 9 (`construccion.md` §7, §8, §10).
     ...BuildingItems.all,
+    ...BuildMaterials.all,
     // Fase 6 (`combate.md` §8): espada, arco, flechas y escama.
     ...CombatItems.all,
     // Granja (`granja.md`): azada, regadera, jaula, dardos y productos.
     ...FarmItems.all,
     // El pico y los cubitos (`picar.md` §3).
     ...DigItems.all,
+    // El balde (`water.md` §12.4).
+    ...LiquidItems.all,
     for (final d in Dishes.all) ...[
       ItemDef(d.id, d.name, ItemKind.food, stack: 10),
       ItemDef(d.fineId, '${d.name} (fino)', ItemKind.food, stack: 10),

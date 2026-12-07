@@ -1,4 +1,8 @@
-/// Cómo encaja una pieza en la grilla de la base (`construccion.md` §4).
+import 'walk_surfaces.dart';
+
+export 'walk_surfaces.dart' show WalkShape;
+
+/// Cómo encaja una pieza en la grilla de la base (`construccion.md` §3).
 enum Snap {
   /// El centro de una celda.
   cell,
@@ -13,8 +17,31 @@ enum Snap {
   free,
 }
 
-/// En qué capa de una celda va (un suelo y un techo pueden compartir celda).
-enum CellLayer { floor, roof }
+/// En qué capa de una celda va (un suelo, un techo y un camino pueden
+/// compartir celda). El índice va en la clave del lugar: se agrega al final.
+enum CellLayer {
+  floor,
+  roof,
+
+  /// Caminos y pavimento: pegados al terreno, sin nivel (§6).
+  path,
+}
+
+/// Pestaña del catálogo (`construccion.md` §5.2).
+enum PieceCategory {
+  floors('Suelos'),
+  blocks('Bloques'),
+  walls('Paredes'),
+  openings('Puertas y ventanas'),
+  roofs('Techos'),
+  stairs('Escaleras'),
+  fences('Vallas'),
+  paths('Caminos'),
+  furniture('Muebles');
+
+  const PieceCategory(this.label);
+  final String label;
+}
 
 /// Qué hace una pieza además de estar (para los avisos y la E).
 enum PieceUse {
@@ -29,6 +56,12 @@ enum PieceUse {
 
   /// Corral de la granja (`granja.md` §6).
   pen,
+
+  /// Horno: ladrillo, teja, vidrio y cemento (`construccion.md` §5.1).
+  kiln,
+
+  /// Mesa de cantero: sillar y grava.
+  mason,
 }
 
 /// Una pieza que se construye. Datos puros: la malla sale de
@@ -45,6 +78,9 @@ class PieceDef {
     this.height = 0.42,
     this.use = PieceUse.none,
     this.solid = true,
+    this.categoryOverride,
+    this.walkOverride,
+    this.watertightOverride,
   });
 
   final String id;
@@ -67,6 +103,44 @@ class PieceDef {
 
   /// Choca con el viajero.
   final bool solid;
+
+  /// Lo propio de cada pieza de v2; las de v1 lo deducen (abajo).
+  final PieceCategory? categoryOverride;
+  final WalkShape? walkOverride;
+  final bool? watertightOverride;
+
+  /// Pestaña del catálogo (las de v1 la deducen de su encaje).
+  PieceCategory get category =>
+      categoryOverride ??
+      switch (id) {
+        Pieces.suelo || Pieces.sueloPiedra => PieceCategory.floors,
+        Pieces.ventana || Pieces.puerta => PieceCategory.openings,
+        Pieces.techo => PieceCategory.roofs,
+        Pieces.cerca => PieceCategory.fences,
+        _ => snap == Snap.edge ? PieceCategory.walls : PieceCategory.furniture,
+      };
+
+  /// Cómo se pisa (§7).
+  WalkShape get walk =>
+      walkOverride ??
+      switch (id) {
+        Pieces.suelo || Pieces.sueloPiedra => WalkShape.slab,
+        Pieces.techo => WalkShape.roof,
+        _ => WalkShape.none,
+      };
+
+  /// Retiene agua (§8): el agua líquida no pasa.
+  bool get watertight =>
+      watertightOverride ??
+      switch (category) {
+        PieceCategory.floors ||
+        PieceCategory.blocks ||
+        PieceCategory.walls => true,
+        _ => false,
+      };
+
+  /// Camino o pavimento: pegado al terreno (§6).
+  bool get isPath => layer == CellLayer.path;
 
   /// Ángulo de cada giro con R. Las de borde se dan vuelta (180°, §15).
   double get yawStep => switch (snap) {
@@ -100,6 +174,49 @@ abstract final class Pieces {
   static const altar = 'altar_carreras';
   static const hastial = 'hastial';
   static const corral = 'corral';
+
+  // ── v2 (`construccion.md` §5.2): al final, en este orden ──────────
+  static const sueloSillar = 'suelo_sillar';
+  static const sueloLadrillo = 'suelo_ladrillo';
+  static const bloquePiedra = 'bloque_piedra';
+  static const bloqueSillar = 'bloque_sillar';
+  static const bloqueLadrillo = 'bloque_ladrillo';
+  static const bloqueAdobe = 'bloque_adobe';
+  static const bloqueTierra = 'bloque_tierra';
+  static const medioMadera = 'medio_madera';
+  static const medioSillar = 'medio_sillar';
+  static const paredSillar = 'pared_sillar';
+  static const paredLadrillo = 'pared_ladrillo';
+  static const paredAdobe = 'pared_adobe';
+  static const mediaPared = 'media_pared';
+  static const mediaParedSillar = 'media_pared_sillar';
+  static const hastialLadrillo = 'hastial_ladrillo';
+  static const ventanaSillar = 'ventana_sillar';
+  static const ventanaLadrillo = 'ventana_ladrillo';
+  static const ventanaRedonda = 'ventana_redonda';
+  static const puertaRedonda = 'puerta_redonda';
+  static const arco = 'arco';
+  static const techoTejas = 'techo_tejas';
+  static const techoTablas = 'techo_tablas';
+  static const loma = 'loma_pasto';
+  static const escalera = 'escalera';
+  static const escaleraSillar = 'escalera_sillar';
+  static const escaleraMano = 'escalera_mano';
+  static const vallaTablas = 'valla_tablas';
+  static const baranda = 'baranda';
+  static const muroBajo = 'muro_bajo';
+  static const poste = 'poste';
+  static const columna = 'columna';
+  static const caminoTierra = 'camino_tierra';
+  static const caminoGrava = 'camino_grava';
+  static const adoquines = 'adoquines';
+  static const losas = 'losas';
+  static const caminoLadrillo = 'camino_ladrillo';
+  static const concreto = 'concreto';
+  static const horno = 'horno';
+  static const mesaCantero = 'mesa_cantero';
+  static const banco = 'banco';
+  static const mesaComer = 'mesa';
 
   static const List<PieceDef> all = [
     PieceDef(
@@ -217,11 +334,347 @@ abstract final class Pieces {
       height: 0.22,
       use: PieceUse.pen,
     ),
+    // ── v2 (`construccion.md` §5.2): siempre al final ──────────────
+    PieceDef(
+      sueloSillar,
+      'Suelo de sillar',
+      Snap.cell,
+      {'sillar': 2},
+      height: 0.04,
+      solid: false,
+      categoryOverride: PieceCategory.floors,
+    ),
+    PieceDef(
+      sueloLadrillo,
+      'Suelo de ladrillo',
+      Snap.cell,
+      {'ladrillo': 3},
+      height: 0.04,
+      solid: false,
+      categoryOverride: PieceCategory.floors,
+    ),
+    PieceDef(
+      bloquePiedra,
+      'Bloque de piedra',
+      Snap.cell,
+      {'piedra': 3},
+      categoryOverride: PieceCategory.blocks,
+      walkOverride: WalkShape.block,
+    ),
+    PieceDef(
+      bloqueSillar,
+      'Bloque de sillar',
+      Snap.cell,
+      {'sillar': 2},
+      categoryOverride: PieceCategory.blocks,
+      walkOverride: WalkShape.block,
+    ),
+    PieceDef(
+      bloqueLadrillo,
+      'Bloque de ladrillo',
+      Snap.cell,
+      {'ladrillo': 4},
+      categoryOverride: PieceCategory.blocks,
+      walkOverride: WalkShape.block,
+    ),
+    PieceDef(
+      bloqueAdobe,
+      'Bloque de adobe',
+      Snap.cell,
+      {'adobe': 2},
+      categoryOverride: PieceCategory.blocks,
+      walkOverride: WalkShape.block,
+    ),
+    PieceDef(
+      bloqueTierra,
+      'Bloque de tierra con pasto',
+      Snap.cell,
+      {'tierra': 3},
+      categoryOverride: PieceCategory.blocks,
+      walkOverride: WalkShape.block,
+    ),
+    PieceDef(
+      medioMadera,
+      'Medio bloque de madera',
+      Snap.cell,
+      {'madera': 2},
+      height: 0.21,
+      categoryOverride: PieceCategory.blocks,
+      walkOverride: WalkShape.halfBlock,
+    ),
+    PieceDef(
+      medioSillar,
+      'Medio bloque de sillar',
+      Snap.cell,
+      {'sillar': 1},
+      height: 0.21,
+      categoryOverride: PieceCategory.blocks,
+      walkOverride: WalkShape.halfBlock,
+    ),
+    PieceDef(paredSillar, 'Pared de sillar', Snap.edge, {
+      'sillar': 3,
+    }, categoryOverride: PieceCategory.walls),
+    PieceDef(paredLadrillo, 'Pared de ladrillo', Snap.edge, {
+      'ladrillo': 4,
+    }, categoryOverride: PieceCategory.walls),
+    PieceDef(paredAdobe, 'Pared de adobe', Snap.edge, {
+      'adobe': 3,
+    }, categoryOverride: PieceCategory.walls),
+    PieceDef(
+      mediaPared,
+      'Media pared de madera',
+      Snap.edge,
+      {'madera': 1, 'palo': 1},
+      height: 0.21,
+      categoryOverride: PieceCategory.walls,
+    ),
+    PieceDef(
+      mediaParedSillar,
+      'Media pared de sillar',
+      Snap.edge,
+      {'sillar': 2},
+      height: 0.21,
+      categoryOverride: PieceCategory.walls,
+    ),
+    PieceDef(
+      hastialLadrillo,
+      'Hastial de ladrillo',
+      Snap.edge,
+      {'ladrillo': 3},
+      height: 0.64,
+      categoryOverride: PieceCategory.walls,
+    ),
+    PieceDef(ventanaSillar, 'Ventana de sillar con vidrio', Snap.edge, {
+      'sillar': 2,
+      'vidrio': 1,
+    }, categoryOverride: PieceCategory.openings),
+    PieceDef(ventanaLadrillo, 'Ventana de ladrillo con vidrio', Snap.edge, {
+      'ladrillo': 3,
+      'vidrio': 1,
+    }, categoryOverride: PieceCategory.openings),
+    PieceDef(ventanaRedonda, 'Ventana redonda', Snap.edge, {
+      'adobe': 2,
+      'madera': 1,
+    }, categoryOverride: PieceCategory.openings),
+    PieceDef(puertaRedonda, 'Puerta redonda', Snap.edge, {
+      'madera': 4,
+      'palo': 2,
+    }, categoryOverride: PieceCategory.openings),
+    PieceDef(arco, 'Arco de sillar', Snap.edge, {
+      'sillar': 3,
+    }, categoryOverride: PieceCategory.openings),
+    PieceDef(
+      techoTejas,
+      'Techo de tejas',
+      Snap.cell,
+      {'teja': 3, 'palo': 2},
+      layer: CellLayer.roof,
+      height: 0.3,
+      solid: false,
+      categoryOverride: PieceCategory.roofs,
+      walkOverride: WalkShape.roof,
+    ),
+    PieceDef(
+      techoTablas,
+      'Techo de tablas',
+      Snap.cell,
+      {'madera': 2, 'palo': 1},
+      layer: CellLayer.roof,
+      height: 0.3,
+      solid: false,
+      categoryOverride: PieceCategory.roofs,
+      walkOverride: WalkShape.roof,
+    ),
+    PieceDef(
+      loma,
+      'Loma de pasto',
+      Snap.cell,
+      {'tierra': 3, 'adobe': 1},
+      layer: CellLayer.roof,
+      height: 0.3,
+      solid: false,
+      categoryOverride: PieceCategory.roofs,
+      walkOverride: WalkShape.roof,
+    ),
+    PieceDef(
+      escalera,
+      'Escalera de madera',
+      Snap.cell,
+      {'madera': 3},
+      solid: false,
+      categoryOverride: PieceCategory.stairs,
+      walkOverride: WalkShape.stair,
+      watertightOverride: false,
+    ),
+    PieceDef(
+      escaleraSillar,
+      'Escalera de sillar',
+      Snap.cell,
+      {'sillar': 3},
+      solid: false,
+      categoryOverride: PieceCategory.stairs,
+      walkOverride: WalkShape.stair,
+      watertightOverride: false,
+    ),
+    PieceDef(
+      escaleraMano,
+      'Escalera de mano',
+      Snap.edge,
+      {'palo': 4, 'cuerda': 1},
+      categoryOverride: PieceCategory.stairs,
+      walkOverride: WalkShape.ladder,
+      watertightOverride: false,
+    ),
+    PieceDef(
+      vallaTablas,
+      'Valla de tablas',
+      Snap.edge,
+      {'madera': 2},
+      height: 0.24,
+      categoryOverride: PieceCategory.fences,
+    ),
+    PieceDef(
+      baranda,
+      'Baranda',
+      Snap.edge,
+      {'palo': 3},
+      height: 0.2,
+      categoryOverride: PieceCategory.fences,
+    ),
+    PieceDef(
+      muroBajo,
+      'Muro bajo de piedra',
+      Snap.edge,
+      {'piedra': 3},
+      height: 0.18,
+      categoryOverride: PieceCategory.fences,
+      watertightOverride: true,
+    ),
+    PieceDef(
+      poste,
+      'Poste de madera',
+      Snap.vertex,
+      {'palo': 2},
+      radius: 0.03,
+      categoryOverride: PieceCategory.fences,
+    ),
+    PieceDef(
+      columna,
+      'Columna de sillar',
+      Snap.vertex,
+      {'sillar': 2},
+      radius: 0.06,
+      categoryOverride: PieceCategory.fences,
+    ),
+    PieceDef(
+      caminoTierra,
+      'Camino de tierra',
+      Snap.cell,
+      {'tierra': 1},
+      layer: CellLayer.path,
+      height: 0.03,
+      solid: false,
+      categoryOverride: PieceCategory.paths,
+    ),
+    PieceDef(
+      caminoGrava,
+      'Camino de grava',
+      Snap.cell,
+      {'grava': 1},
+      layer: CellLayer.path,
+      height: 0.03,
+      solid: false,
+      categoryOverride: PieceCategory.paths,
+    ),
+    PieceDef(
+      adoquines,
+      'Adoquines',
+      Snap.cell,
+      {'piedra': 1},
+      layer: CellLayer.path,
+      height: 0.03,
+      solid: false,
+      categoryOverride: PieceCategory.paths,
+    ),
+    PieceDef(
+      losas,
+      'Losas de sillar',
+      Snap.cell,
+      {'sillar': 1},
+      layer: CellLayer.path,
+      height: 0.03,
+      solid: false,
+      categoryOverride: PieceCategory.paths,
+    ),
+    PieceDef(
+      caminoLadrillo,
+      'Camino de ladrillo',
+      Snap.cell,
+      {'ladrillo': 1},
+      layer: CellLayer.path,
+      height: 0.03,
+      solid: false,
+      categoryOverride: PieceCategory.paths,
+    ),
+    PieceDef(
+      concreto,
+      'Concreto',
+      Snap.cell,
+      {'cemento': 1},
+      layer: CellLayer.path,
+      height: 0.03,
+      solid: false,
+      categoryOverride: PieceCategory.paths,
+    ),
+    PieceDef(
+      horno,
+      'Horno',
+      Snap.free,
+      {'piedra': 8, 'arcilla': 4},
+      radius: 0.12,
+      height: 0.3,
+      use: PieceUse.kiln,
+      categoryOverride: PieceCategory.furniture,
+    ),
+    PieceDef(
+      mesaCantero,
+      'Mesa de cantero',
+      Snap.free,
+      {'piedra': 6, 'madera': 2},
+      radius: 0.13,
+      height: 0.16,
+      use: PieceUse.mason,
+      categoryOverride: PieceCategory.furniture,
+    ),
+    PieceDef(
+      banco,
+      'Banco',
+      Snap.free,
+      {'madera': 2, 'palo': 1},
+      radius: 0.1,
+      height: 0.08,
+      categoryOverride: PieceCategory.furniture,
+    ),
+    PieceDef(
+      mesaComer,
+      'Mesa',
+      Snap.free,
+      {'madera': 3},
+      radius: 0.1,
+      height: 0.12,
+      categoryOverride: PieceCategory.furniture,
+    ),
   ];
 
   static final Map<String, PieceDef> _byId = {for (final p in all) p.id: p};
 
   static PieceDef? of(String id) => _byId[id];
+
+  /// Las piezas de una pestaña del catálogo, en orden.
+  static List<PieceDef> inCategory(PieceCategory c) => [
+    for (final p in all)
+      if (p.category == c) p,
+  ];
 
   /// Índice estable del tipo (su malla en la capa instanciada).
   static int indexOf(String id) => all.indexWhere((p) => p.id == id);

@@ -1,3 +1,4 @@
+import '../../building/domain/build_materials.dart';
 import '../../inventory/domain/item_catalog.dart';
 import '../../inventory/domain/recipes.dart';
 import '../../planet/domain/biome.dart';
@@ -17,6 +18,10 @@ enum DigMaterial {
 
   /// Barro del pantano.
   mud,
+
+  /// Arcilla: bajo la arena de la playa y el barro del pantano
+  /// (`construccion.md` §5.1). Se cuece en ladrillos y tejas.
+  clay,
 }
 
 /// Lo que se recoge y lo que se pone (`picar.md` §3).
@@ -45,6 +50,7 @@ abstract final class DigItems {
     nieve: DigMaterial.snow,
     barro: DigMaterial.mud,
     Items.piedra: DigMaterial.stone,
+    BuildMaterials.arcilla: DigMaterial.clay,
   };
 
   static bool isBlock(String id) => blocks.containsKey(id);
@@ -66,7 +72,7 @@ abstract final class DigRules {
   static int hits(DigMaterial m) => switch (m) {
         DigMaterial.air => 0,
         DigMaterial.sod || DigMaterial.soil || DigMaterial.sand => 1,
-        DigMaterial.snow || DigMaterial.mud => 1,
+        DigMaterial.snow || DigMaterial.mud || DigMaterial.clay => 1,
         DigMaterial.stone => 3,
       };
 
@@ -78,6 +84,7 @@ abstract final class DigRules {
         DigMaterial.stone => Items.piedra,
         DigMaterial.snow => DigItems.nieve,
         DigMaterial.mud => DigItems.barro,
+        DigMaterial.clay => BuildMaterials.arcilla,
       };
 
   /// Material natural a [depth] capas bajo la superficie (0 la de
@@ -87,7 +94,11 @@ abstract final class DigRules {
       case Biome.beach:
       case Biome.deepSea:
       case Biome.shallowSea:
-        return depth < 6 ? DigMaterial.sand : DigMaterial.stone;
+        return depth < 6
+            ? DigMaterial.sand
+            : depth < 8
+                ? DigMaterial.clay
+                : DigMaterial.stone;
       case Biome.meadow:
       case Biome.forest:
       case Biome.dryGrass:
@@ -105,7 +116,11 @@ abstract final class DigRules {
                 ? DigMaterial.soil
                 : DigMaterial.stone;
       case Biome.swamp:
-        return depth < 4 ? DigMaterial.mud : DigMaterial.soil;
+        return depth < 4
+            ? DigMaterial.mud
+            : depth < 6
+                ? DigMaterial.clay
+                : DigMaterial.soil;
       case Biome.hills:
         return depth == 0 ? DigMaterial.sod : DigMaterial.stone;
       case Biome.rock:
@@ -126,6 +141,7 @@ abstract final class DigRules {
         DigMaterial.stone => (0.46, 0.45, 0.43),
         DigMaterial.snow => (0.92, 0.94, 0.97),
         DigMaterial.mud => (0.24, 0.19, 0.12),
+        DigMaterial.clay => (0.62, 0.36, 0.24),
         DigMaterial.air => (0, 0, 0),
       };
 }

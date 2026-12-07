@@ -1,0 +1,171 @@
+import 'dart:math' as math;
+
+import 'base_grid.dart';
+
+/// Cómo se pisa una pieza (`construccion.md` §7).
+enum WalkShape {
+  /// No se pisa (paredes, muebles, vallas: esas chocan de costado).
+  none,
+
+  /// Losa fina: suelos y techos planos. Tapa a 0,03 u.
+  slab,
+
+  /// Bloque de un nivel entero: tapa a 0,42 u.
+  block,
+
+  /// Medio bloque: tapa a 0,21 u.
+  halfBlock,
+
+  /// Escalera inclinada: sube un nivel a lo largo de su z local (de −z a
+  /// +z), de lado a lado de su celda.
+  stair,
+
+  /// Faldón de techo: sube de −z (alero, sobre la pared) a +z (caballete).
+  roof,
+
+  /// Escalera de mano: se trepa (§7), no se pisa.
+  ladder,
+}
+
+/// Una pieza que se pisa, en el plano de su base: punto (x, z), alto de
+/// su pie [h] y giro [yaw] (como `PieceRecord`).
+typedef WalkPiece = ({
+  int id,
+  double x,
+  double z,
+  double h,
+  double yaw,
+  WalkShape shape,
+});
+
+/// Una escalera de mano encontrada: su pie, su tapa y hacia dónde mira el
+/// que la trepa (dirección en el plano, unitaria).
+typedef LadderHit = ({int id, double bottom, double top, double fx, double fz});
+
+/// Las superficies que se pisan de una base, en una tabla por celda
+/// (`construccion.md` §7). Se arma cuando la base cambia; preguntar es
+/// O(piezas de la celda). Dart puro.
+class WalkSurfaces {
+  WalkSurfaces(Iterable<WalkPiece> pieces) {
+    for (final p in pieces) {
+      if (p.shape == WalkShape.none) continue;
+      // Caja que ocupa en el plano (girada): se anota en todas sus celdas.
+      final r = p.shape == WalkShape.roof ? _c * 0.75 : _c * 0.72;
+      final i0 = ((p.x - r) / _c).floor(), i1 = ((p.x + r) / _c).floor();
+      final j0 = ((p.z - r) / _c).floor(), j1 = ((p.z + r) / _c).floor();
+      for (var i = i0; i <= i1; i++) {
+        for (var j = j0; j <= j1; j++) {
+          (_cells[_key(i, j)] ??= []).add(p);
+        }
+      }
+      if (p.shape == WalkShape.ladder) _ladders.add(p);
+    }
+  }
+
+  static const _c = BaseRules.cell, level = BaseRules.wallHeight;
+
+  /// Lo que sube el viajero sin saltar (un escalón).
+  static const stepUp = 0.14;
+
+  /// Grosor de la tapa de un suelo.
+  static const slabTop = 0.03;
+
+  /// Velocidad al trepar una escalera de mano (u/s).
+  static const climbSpeed = 1.2;
+
+  /// Qué tan cerca de la escalera de mano hay que estar para trepar.
+  static const ladderReach = 0.16;
+
+  final Map<int, List<WalkPiece>> _cells = {};
+  final List<WalkPiece> _ladders = [];
+
+  bool get isEmpty => _cells.isEmpty;
+
+  static int _key(int i, int j) => (i + 32768) * 65536 + (j + 32768);
+
+  /// El punto (x, z) en el marco de la pieza [p]: (a lo largo, de frente).
+  static (double, double) local(WalkPiece p, double x, double z) {
+    final dx = x - p.x, dz = z - p.z;
+    final c = math.cos(p.yaw), s = math.sin(p.yaw);
+    return (dx * c + dz * s, -dx * s + dz * c);
+  }
+
+  /// La tapa de [p] en (x, z) (alto sobre el centro de la base), o null
+  /// si (x, z) cae fuera de ella.
+  static double? topOf(WalkPiece p, double x, double z) {
+    final (lx, lz) = local(p, x, z);
+    const half = _c / 2;
+    switch (p.shape) {
+      case WalkShape.none || WalkShape.ladder:
+        return null;
+      case WalkShape.slab:
+        if (lx.abs() > half || lz.abs() > half) return null;
+        return p.h + slabTop;
+      case WalkShape.block:
+        if (lx.abs() > half || lz.abs() > half) return null;
+        return p.h + level;
+      case WalkShape.halfBlock:
+        if (lx.abs() > half || lz.abs() > half) return null;
+        return p.h + level / 2;
+      case WalkShape.stair:
+        if (lx.abs() > half || lz.abs() > half) return null;
+        // La rampa se camina lisa (los escalones son del dibujo).
+        final t = ((lz + half) / _c).clamp(0.0, 1.0);
+        return p.h + level * t + 0.01;
+      case WalkShape.roof:
+        // Como el faldón de `PieceMeshes._roof`: alero en −z con 0,07 u de
+        // vuelo, caballete en +z.
+        const over = 0.07, rise = 0.24;
+        if (lx.abs() > half + 0.02 || lz > half || lz < -half - over) {
+          return null;
+        }
+        final k = (lz + half + over) / (_c + over);
+        return p.h + level - 0.02 + rise * k + 0.03;
+    }
+  }
+
+  /// La superficie más alta en (x, z) que no pase de [feet] + [stepUp]
+  /// (§7), o null si no hay ninguna (manda el terreno).
+  double? floorAt(double x, double z, double feet) {
+    final list = _cells[_key((x / _c).floor(), (z / _c).floor())];
+    if (list == null) return null;
+    double? best;
+    for (final p in list) {
+      final t = topOf(p, x, z);
+      if (t == null || t > feet + stepUp) continue;
+      if (best == null || t > best) best = t;
+    }
+    return best;
+  }
+
+  /// La escalera de mano que se puede trepar desde (x, z) con los pies en
+  /// [feet], o null. Se trepa desde su frente (+z local), a menos de
+  /// [ladderReach], entre su pie y su tapa.
+  LadderHit? ladderAt(double x, double z, double feet) {
+    for (final p in _ladders) {
+      final (lx, lz) = local(p, x, z);
+      if (lx.abs() > _c / 2 - 0.04) continue;
+      if (lz < -0.02 || lz > ladderReach) continue;
+      final top = p.h + level;
+      if (feet < p.h - 0.05 || feet > top + 0.02) continue;
+      // Mirando hacia la escalera: −z local en el plano de la base.
+      final c = math.cos(p.yaw), s = math.sin(p.yaw);
+      return (id: p.id, bottom: p.h, top: top, fx: s, fz: -c);
+    }
+    return null;
+  }
+
+  /// El piso de quien está en una escalera de mano [l] con los pies en
+  /// [feet] y empuja [push] (−1 atrás, 0 nada, 1 adelante) durante [dt]
+  /// (un paso fijo): sube, baja o se queda colgado. Arriba, se pasa al
+  /// tope + un escalón para salir caminando al piso de encima.
+  static double climb(LadderHit l, double feet, double push, double dt) {
+    if (push > 0.2) {
+      return math.min(l.top + 0.02, feet + climbSpeed * dt * push);
+    }
+    if (push < -0.2) {
+      return math.max(l.bottom, feet + climbSpeed * dt * push);
+    }
+    return feet;
+  }
+}

@@ -611,6 +611,11 @@ class _InventoryPanelState extends State<InventoryPanel> {
               (Station.workbench, true) => 'En la mesa de trabajo',
               (Station.workbench, false) =>
                 'Necesitas estar junto a una mesa de trabajo',
+              (Station.kiln, true) => 'En el horno',
+              (Station.kiln, false) => 'Necesitas estar junto a un horno',
+              (Station.mason, true) => 'En la mesa de cantero',
+              (Station.mason, false) =>
+                'Necesitas estar junto a una mesa de cantero',
             },
             style: UiText.detail(k,
                 color: atStation ? UiColors.inkMuted : UiColors.ember),

@@ -1,0 +1,1399 @@
+part of 'piece_meshes.dart';
+
+// Mallas de las piezas de v2 (`construccion.md` §5.3). Mismo marco que
+// las de v1: x a lo largo, y arriba, z de frente; el origen es el pie bajo
+// su centro. Facetadas, con las marcas de `scenery.fmat`.
+
+final _ashlar = Vector3(0.8, 0.76, 0.67);
+final _brick = Vector3(0.72, 0.37, 0.25);
+final _mortar = Vector3(0.78, 0.74, 0.66);
+final _adobe = Vector3(0.83, 0.67, 0.47);
+final _tile = Vector3(0.68, 0.3, 0.2);
+final _grass = Vector3(0.38, 0.56, 0.26);
+final _earth = Vector3(0.45, 0.32, 0.2);
+final _glass = Vector3(0.62, 0.8, 0.86);
+final _gravel = Vector3(0.6, 0.58, 0.54);
+final _concrete = Vector3(0.74, 0.73, 0.7);
+final _path = Vector3(0.52, 0.4, 0.27);
+final _hobbitGreen = Vector3(0.24, 0.46, 0.3);
+
+const _c2 = BaseRules.cell, _h2 = BaseRules.wallHeight;
+const _half = _c2 / 2;
+
+/// Arma la pieza v2 [id] (false si no es de v2).
+bool _buildV2(MeshBuilder b, String id) {
+  switch (id) {
+    case Pieces.sueloSillar:
+      _v2AshlarFloor(b);
+    case Pieces.sueloLadrillo:
+      _v2BrickFloor(b);
+    case Pieces.bloquePiedra:
+      _v2StoneBlock(b);
+    case Pieces.bloqueSillar:
+      _v2AshlarBlock(b, _h2);
+    case Pieces.bloqueLadrillo:
+      _v2BrickBlock(b);
+    case Pieces.bloqueAdobe:
+      _v2AdobeBlock(b);
+    case Pieces.bloqueTierra:
+      _v2SodBlock(b);
+    case Pieces.medioMadera:
+      _v2WoodHalf(b);
+    case Pieces.medioSillar:
+      _v2AshlarBlock(b, _h2 / 2);
+    case Pieces.paredSillar:
+      _v2AshlarWall(b, 0, _h2);
+    case Pieces.paredLadrillo:
+      _v2BrickWall(b, -_half, _half, 0, _h2);
+      _v2WallSkirt(b, _mortar * 0.8);
+    case Pieces.paredAdobe:
+      _v2AdobeWall(b, -_half, _half, 0, _h2);
+      _v2WallSkirt(b, _adobe * 0.8);
+    case Pieces.mediaPared:
+      PieceMeshes._planks(
+        b,
+        -_half + 0.02,
+        _half - 0.02,
+        0.0,
+        _h2 / 2,
+        seed: 9,
+      );
+      PieceMeshes._post(b, -_half, 0, _h2 / 2);
+      PieceMeshes._post(b, _half, 0, _h2 / 2);
+      PieceMeshes.box(
+        b,
+        Vector3(-_half - 0.01, _h2 / 2 - 0.02, -0.03),
+        Vector3(_half + 0.01, _h2 / 2 + 0.01, 0.03),
+        PieceMeshes._woodDark,
+        SurfaceMark.bark,
+      );
+    case Pieces.mediaParedSillar:
+      _v2AshlarWall(b, 0, _h2 / 2);
+    case Pieces.hastialLadrillo:
+      _v2BrickWall(b, -_half, _half, 0, _h2);
+      _v2WallSkirt(b, _mortar * 0.8);
+      _v2Gable(b, _brick, SurfaceMark.stone);
+    case Pieces.ventanaSillar:
+      _v2GlassWindow(b, ashlar: true);
+    case Pieces.ventanaLadrillo:
+      _v2GlassWindow(b, ashlar: false);
+    case Pieces.ventanaRedonda:
+      _v2RoundOpening(b, door: false);
+    case Pieces.puertaRedonda:
+      _v2RoundOpening(b, door: true);
+    case Pieces.arco:
+      _v2Arch(b);
+    case Pieces.techoTejas:
+      _v2TileRoof(b);
+    case Pieces.techoTablas:
+      _v2BoardRoof(b);
+    case Pieces.loma:
+      _v2SodRoof(b);
+    case Pieces.escalera:
+      _v2WoodStairs(b);
+    case Pieces.escaleraSillar:
+      _v2StoneStairs(b);
+    case Pieces.escaleraMano:
+      _v2Ladder(b);
+    case Pieces.vallaTablas:
+      _v2PicketFence(b);
+    case Pieces.baranda:
+      _v2Railing(b);
+    case Pieces.muroBajo:
+      _v2LowWall(b);
+    case Pieces.poste:
+      PieceMeshes._post(b, 0, 0, _h2, w: 0.026);
+    case Pieces.columna:
+      _v2Column(b);
+    case Pieces.caminoTierra:
+      _v2DirtPath(b);
+    case Pieces.caminoGrava:
+      _v2GravelPath(b);
+    case Pieces.adoquines:
+      _v2Cobbles(b);
+    case Pieces.losas:
+      _v2Flagstones(b);
+    case Pieces.caminoLadrillo:
+      _v2BrickPath(b);
+    case Pieces.concreto:
+      _v2Concrete(b);
+    case Pieces.horno:
+      _v2Kiln(b);
+    case Pieces.mesaCantero:
+      _v2MasonBench(b);
+    case Pieces.banco:
+      _v2Bench(b);
+    case Pieces.mesaComer:
+      _v2Table(b);
+    default:
+      return false;
+  }
+  return true;
+}
+
+double _v2Hash(int k, int salt) => PieceMeshes._hash(k, salt);
+
+// ── Muros por hileras ────────────────────────────────────────────────
+
+/// Zócalo bajo tierra de una pared (como v1).
+void _v2WallSkirt(MeshBuilder b, Vector3 color) => PieceMeshes.box(
+  b,
+  Vector3(-_half, -PieceMeshes.skirt, -0.03),
+  Vector3(_half, 0.01, 0.03),
+  color,
+  SurfaceMark.stone,
+);
+
+/// Hileras de ladrillos traslapados entre [x0, x1] y [y0, y1], de grosor
+/// 2·[t], sobre un mortero hundido.
+void _v2BrickWall(
+  MeshBuilder b,
+  double x0,
+  double x1,
+  double y0,
+  double y1, {
+  double t = 0.032,
+  int seed = 0,
+}) {
+  PieceMeshes.box(
+    b,
+    Vector3(x0, y0, -t + 0.005),
+    Vector3(x1, y1, t - 0.005),
+    _mortar * 0.85,
+    SurfaceMark.stone,
+  );
+  final rows = math.max(1, ((y1 - y0) / 0.06).round());
+  final dy = (y1 - y0) / rows;
+  const len = 0.1;
+  for (var k = 0; k < rows; k++) {
+    final ya = y0 + k * dy + 0.003, yb = ya + dy - 0.006;
+    var x = x0 + (k.isOdd ? -len / 2 : 0);
+    var i = 0;
+    while (x < x1 - 0.004) {
+      final xa = math.max(x0, x) + 0.003, xb = math.min(x1, x + len) - 0.003;
+      if (xb - xa > 0.01) {
+        final sh = 0.86 + 0.2 * _v2Hash(seed * 97 + k * 13 + i, 41);
+        PieceMeshes._rough(
+          b,
+          Vector3(xa, ya, -t),
+          Vector3(xb, yb, t),
+          _brick * sh,
+          SurfaceMark.stone,
+          seed * 97 + k * 13 + i,
+          jitter: 0.06,
+        );
+      }
+      x += len;
+      i++;
+    }
+  }
+}
+
+/// Sillares: bloques casi parejos y biselados, dos o tres por hilera.
+void _v2AshlarRows(
+  MeshBuilder b,
+  double x0,
+  double x1,
+  double y0,
+  double y1,
+  double z0,
+  double z1, {
+  int seed = 0,
+}) {
+  PieceMeshes.box(
+    b,
+    Vector3(x0, y0, z0 + 0.005),
+    Vector3(x1, y1, z1 - 0.005),
+    _ashlar * 0.62,
+    SurfaceMark.stone,
+  );
+  final rows = math.max(1, ((y1 - y0) / 0.105).round());
+  final dy = (y1 - y0) / rows;
+  for (var k = 0; k < rows; k++) {
+    final ya = y0 + k * dy + 0.004, yb = ya + dy - 0.008;
+    final n = k.isEven ? 2 : 3;
+    final w = (x1 - x0) / n;
+    for (var i = 0; i < n; i++) {
+      final sh = 0.9 + 0.12 * _v2Hash(seed * 31 + k * 7 + i, 43);
+      PieceMeshes._rough(
+        b,
+        Vector3(x0 + i * w + 0.004, ya, z0),
+        Vector3(x0 + (i + 1) * w - 0.004, yb, z1),
+        _ashlar * sh,
+        SurfaceMark.stone,
+        seed * 31 + k * 7 + i + 200,
+        jitter: 0.07,
+      );
+    }
+  }
+}
+
+void _v2AshlarWall(MeshBuilder b, double y0, double y1) {
+  _v2WallSkirt(b, _ashlar * 0.6);
+  _v2AshlarRows(b, -_half, _half, y0, y1, -0.036, 0.036, seed: 3);
+}
+
+/// Adobe: paños grandes y lisos con las esquinas redondeadas (poco
+/// tallado), en dos tonos.
+void _v2AdobeWall(
+  MeshBuilder b,
+  double x0,
+  double x1,
+  double y0,
+  double y1, {
+  double t = 0.04,
+  int seed = 0,
+}) {
+  final rows = math.max(1, ((y1 - y0) / 0.14).round());
+  final dy = (y1 - y0) / rows;
+  for (var k = 0; k < rows; k++) {
+    final sh = 0.95 + 0.07 * _v2Hash(seed + k, 47);
+    PieceMeshes._rough(
+      b,
+      Vector3(x0, y0 + k * dy, -t),
+      Vector3(x1, y0 + (k + 1) * dy + 0.004, t),
+      _adobe * sh,
+      SurfaceMark.plain,
+      seed * 11 + k + 300,
+      jitter: 0.12,
+    );
+  }
+}
+
+/// Triángulo del hastial (sube de −x a +x, como el de v1) de [color].
+void _v2Gable(MeshBuilder b, Vector3 color, double mark) {
+  const rise = 0.22, t = 0.03;
+  final f = [
+    Vector3(-_half, _h2, -t),
+    Vector3(_half, _h2, -t),
+    Vector3(_half, _h2 + rise, -t),
+  ];
+  final bk = [for (final v in f) Vector3(v.x, v.y, t)];
+  final center = Vector3(_half / 2, _h2 + rise / 3, 0);
+  PieceMeshes._triOut(b, f[0], f[1], f[2], center, color, mark);
+  PieceMeshes._triOut(b, bk[0], bk[1], bk[2], center, color * 0.95, mark);
+  for (var i = 0; i < 3; i++) {
+    final j = (i + 1) % 3;
+    PieceMeshes._quadOut(
+      b,
+      [f[i], f[j], bk[j], bk[i]],
+      center,
+      color * 0.85,
+      mark,
+    );
+  }
+}
+
+// ── Suelos y bloques ─────────────────────────────────────────────────
+
+void _v2AshlarFloor(MeshBuilder b) {
+  const top = 0.035;
+  PieceMeshes.box(
+    b,
+    Vector3(-_half, -PieceMeshes.skirt, -_half),
+    Vector3(_half, top - 0.012, _half),
+    _ashlar * 0.6,
+    SurfaceMark.stone,
+  );
+  for (var i = 0; i < 2; i++) {
+    for (var j = 0; j < 2; j++) {
+      PieceMeshes._rough(
+        b,
+        Vector3(-_half + i * _half + 0.005, 0, -_half + j * _half + 0.005),
+        Vector3(
+          -_half + (i + 1) * _half - 0.005,
+          top,
+          -_half + (j + 1) * _half - 0.005,
+        ),
+        _ashlar * (0.92 + 0.1 * _v2Hash(i * 2 + j, 51)),
+        SurfaceMark.stone,
+        400 + i * 2 + j,
+        jitter: 0.06,
+        keepBottom: true,
+      );
+    }
+  }
+}
+
+void _v2BrickFloor(MeshBuilder b) {
+  const top = 0.03;
+  PieceMeshes.box(
+    b,
+    Vector3(-_half, -PieceMeshes.skirt, -_half),
+    Vector3(_half, top - 0.01, _half),
+    _mortar * 0.8,
+    SurfaceMark.stone,
+  );
+  // Espiga sencilla: hileras a lo largo de x y de z, alternadas.
+  const n = 4, w = _c2 / n;
+  for (var k = 0; k < n; k++) {
+    for (var i = 0; i < 2; i++) {
+      final lo = k.isEven
+          ? Vector3(-_half + i * _half + 0.004, 0, -_half + k * w + 0.004)
+          : Vector3(-_half + k * w + 0.004, 0, -_half + i * _half + 0.004);
+      final hi = k.isEven
+          ? Vector3(
+              -_half + (i + 1) * _half - 0.004,
+              top,
+              -_half + (k + 1) * w - 0.004,
+            )
+          : Vector3(
+              -_half + (k + 1) * w - 0.004,
+              top,
+              -_half + (i + 1) * _half - 0.004,
+            );
+      PieceMeshes._rough(
+        b,
+        lo,
+        hi,
+        _brick * (0.88 + 0.16 * _v2Hash(k * 2 + i, 53)),
+        SurfaceMark.stone,
+        420 + k * 2 + i,
+        jitter: 0.05,
+        keepBottom: true,
+      );
+    }
+  }
+}
+
+void _v2StoneBlock(MeshBuilder b) {
+  PieceMeshes.box(
+    b,
+    Vector3(-_half + 0.01, -PieceMeshes.skirt, -_half + 0.01),
+    Vector3(_half - 0.01, _h2 - 0.01, _half - 0.01),
+    PieceMeshes._stone * 0.55,
+    SurfaceMark.stone,
+  );
+  // 2 × 2 × 2 piedras irregulares.
+  for (var k = 0; k < 8; k++) {
+    final i = k & 1, j = (k >> 1) & 1, l = (k >> 2) & 1;
+    PieceMeshes._rough(
+      b,
+      Vector3(
+        -_half + i * _half + 0.003,
+        l * _h2 / 2 + 0.003,
+        -_half + j * _half + 0.003,
+      ),
+      Vector3(
+        -_half + (i + 1) * _half - 0.003,
+        (l + 1) * _h2 / 2 - 0.003,
+        -_half + (j + 1) * _half - 0.003,
+      ),
+      PieceMeshes._stone * (0.85 + 0.16 * _v2Hash(k, 57)),
+      SurfaceMark.stone,
+      440 + k,
+      jitter: 0.18,
+    );
+  }
+}
+
+void _v2AshlarBlock(MeshBuilder b, double height) {
+  PieceMeshes.box(
+    b,
+    Vector3(-_half, -PieceMeshes.skirt, -_half),
+    Vector3(_half, 0.01, _half),
+    _ashlar * 0.6,
+    SurfaceMark.stone,
+  );
+  final rows = math.max(1, (height / 0.21).round());
+  final dy = height / rows;
+  for (var k = 0; k < rows; k++) {
+    for (var i = 0; i < 2; i++) {
+      final along = k.isEven;
+      final lo = along
+          ? Vector3(-_half, k * dy, -_half + i * _half)
+          : Vector3(-_half + i * _half, k * dy, -_half);
+      final hi = along
+          ? Vector3(_half, (k + 1) * dy, -_half + (i + 1) * _half)
+          : Vector3(-_half + (i + 1) * _half, (k + 1) * dy, _half);
+      PieceMeshes._rough(
+        b,
+        lo + Vector3(0.003, 0.003, 0.003),
+        hi - Vector3(0.003, 0.003, 0.003),
+        _ashlar * (0.9 + 0.12 * _v2Hash(k * 2 + i, 59)),
+        SurfaceMark.stone,
+        460 + k * 2 + i,
+        jitter: 0.05,
+      );
+    }
+  }
+}
+
+void _v2BrickBlock(MeshBuilder b) {
+  PieceMeshes.box(
+    b,
+    Vector3(-_half + 0.008, -PieceMeshes.skirt, -_half + 0.008),
+    Vector3(_half - 0.008, _h2 - 0.004, _half - 0.008),
+    _mortar * 0.8,
+    SurfaceMark.stone,
+  );
+  const rows = 6, dy = _h2 / rows;
+  for (var k = 0; k < rows; k++) {
+    for (var i = 0; i < 2; i++) {
+      final along = k.isEven;
+      final lo = along
+          ? Vector3(-_half, k * dy, -_half + i * _half)
+          : Vector3(-_half + i * _half, k * dy, -_half);
+      final hi = along
+          ? Vector3(_half, (k + 1) * dy, -_half + (i + 1) * _half)
+          : Vector3(-_half + (i + 1) * _half, (k + 1) * dy, _half);
+      PieceMeshes._rough(
+        b,
+        lo + Vector3(0.004, 0.004, 0.004),
+        hi - Vector3(0.004, 0.004, 0.004),
+        _brick * (0.86 + 0.18 * _v2Hash(k * 2 + i, 61)),
+        SurfaceMark.stone,
+        480 + k * 2 + i,
+        jitter: 0.04,
+      );
+    }
+  }
+}
+
+void _v2AdobeBlock(MeshBuilder b) {
+  PieceMeshes._rough(
+    b,
+    Vector3(-_half, -PieceMeshes.skirt, -_half),
+    Vector3(_half, _h2 * 0.55, _half),
+    _adobe * 0.96,
+    SurfaceMark.plain,
+    500,
+    jitter: 0.06,
+    keepBottom: true,
+  );
+  PieceMeshes._rough(
+    b,
+    Vector3(-_half, _h2 * 0.55 - 0.01, -_half),
+    Vector3(_half, _h2, _half),
+    _adobe * 1.03,
+    SurfaceMark.plain,
+    501,
+    jitter: 0.06,
+  );
+}
+
+void _v2SodBlock(MeshBuilder b) {
+  PieceMeshes._rough(
+    b,
+    Vector3(-_half, -PieceMeshes.skirt, -_half),
+    Vector3(_half, _h2 - 0.04, _half),
+    _earth,
+    SurfaceMark.stone,
+    510,
+    jitter: 0.05,
+    keepBottom: true,
+  );
+  // Tapa de pasto que cuelga un poco por los costados, con mechones.
+  PieceMeshes.box(
+    b,
+    Vector3(-_half - 0.004, _h2 - 0.06, -_half - 0.004),
+    Vector3(_half + 0.004, _h2, _half + 0.004),
+    _grass,
+    SurfaceMark.leaves,
+  );
+  _v2Tufts(b, _h2, 7, 520);
+}
+
+/// Mechones de pasto facetados sobre una tapa a la altura [y].
+void _v2Tufts(MeshBuilder b, double y, int n, int seed) {
+  for (var k = 0; k < n; k++) {
+    final x = -_half + 0.04 + (_c2 - 0.08) * _v2Hash(seed + k, 1);
+    final z = -_half + 0.04 + (_c2 - 0.08) * _v2Hash(seed + k, 2);
+    final h = 0.03 + 0.025 * _v2Hash(seed + k, 3);
+    final a = Vector3(x - 0.014, y, z), c = Vector3(x + 0.014, y, z + 0.006);
+    final tip = Vector3(x + 0.004, y + h, z + 0.002);
+    final back = Vector3(x, y - 0.01, z - 0.01);
+    PieceMeshes._triOut(b, a, c, tip, back, _grass * 1.1, SurfaceMark.leaves);
+  }
+}
+
+void _v2WoodHalf(MeshBuilder b) {
+  const h = _h2 / 2;
+  PieceMeshes.box(
+    b,
+    Vector3(-_half + 0.02, -PieceMeshes.skirt, -_half + 0.02),
+    Vector3(_half - 0.02, h - 0.03, _half - 0.02),
+    PieceMeshes._woodDark,
+    SurfaceMark.bark,
+  );
+  for (final (x, z) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)]) {
+    PieceMeshes._post(b, x * (_half - 0.025), z * (_half - 0.025), h, w: 0.022);
+  }
+  // Tapa de tablas a lo largo de x.
+  const n = 5;
+  for (var k = 0; k < n; k++) {
+    final z0 = -_half + k * _c2 / n + 0.003, z1 = z0 + _c2 / n - 0.006;
+    PieceMeshes._rough(
+      b,
+      Vector3(-_half, h - 0.03, z0),
+      Vector3(_half, h, z1),
+      PieceMeshes._plankTint(90 + k),
+      SurfaceMark.bark,
+      530 + k,
+      jitter: 0.08,
+    );
+  }
+}
+
+// ── Aberturas ────────────────────────────────────────────────────────
+
+void _v2GlassWindow(MeshBuilder b, {required bool ashlar}) {
+  const lo = 0.15, hi = 0.33, side = 0.085;
+  if (ashlar) {
+    _v2WallSkirt(b, _ashlar * 0.6);
+    _v2AshlarRows(b, -_half, _half, 0, lo, -0.036, 0.036, seed: 5);
+    _v2AshlarRows(b, -_half, -side, lo, hi, -0.036, 0.036, seed: 6);
+    _v2AshlarRows(b, side, _half, lo, hi, -0.036, 0.036, seed: 7);
+    _v2AshlarRows(b, -_half, _half, hi, _h2, -0.036, 0.036, seed: 8);
+  } else {
+    _v2WallSkirt(b, _mortar * 0.8);
+    _v2BrickWall(b, -_half, _half, 0, lo, seed: 1);
+    _v2BrickWall(b, -_half, -side, lo, hi, seed: 2);
+    _v2BrickWall(b, side, _half, lo, hi, seed: 3);
+    _v2BrickWall(b, -_half, _half, hi, _h2, seed: 4);
+  }
+  // Alféizar, dintel, marco y vidrio con su cruz.
+  final frame = ashlar ? PieceMeshes._woodDark : PieceMeshes._woodLight;
+  PieceMeshes.box(
+    b,
+    Vector3(-side - 0.015, lo - 0.014, -0.04),
+    Vector3(side + 0.015, lo, 0.05),
+    ashlar ? _ashlar : _ashlar * 0.95,
+    SurfaceMark.stone,
+  );
+  PieceMeshes.box(
+    b,
+    Vector3(-side, lo, -0.006),
+    Vector3(side, hi, 0.006),
+    _glass,
+    SurfaceMark.plain,
+  );
+  PieceMeshes.box(
+    b,
+    Vector3(-0.007, lo, -0.01),
+    Vector3(0.007, hi, 0.01),
+    frame,
+    SurfaceMark.bark,
+  );
+  PieceMeshes.box(
+    b,
+    Vector3(-side, (lo + hi) / 2 - 0.007, -0.01),
+    Vector3(side, (lo + hi) / 2 + 0.007, 0.01),
+    frame,
+    SurfaceMark.bark,
+  );
+  for (final s in [-1.0, 1.0]) {
+    PieceMeshes.box(
+      b,
+      Vector3(s > 0 ? side - 0.012 : -side, lo, -0.012),
+      Vector3(s > 0 ? side : -side + 0.012, hi, 0.012),
+      frame,
+      SurfaceMark.bark,
+    );
+  }
+}
+
+/// Puntos de un octágono de radio [r] centrado en (0, [cy]) en el plano
+/// z = [z].
+List<Vector3> _v2Octagon(double r, double cy, double z) => [
+  for (var k = 0; k < 8; k++)
+    Vector3(
+      math.cos(k * math.pi / 4 + math.pi / 8) * r,
+      cy + math.sin(k * math.pi / 4 + math.pi / 8) * r,
+      z,
+    ),
+];
+
+/// Ventana o puerta redondas (casa del Hobbit) en una pared de adobe.
+void _v2RoundOpening(MeshBuilder b, {required bool door}) {
+  final r = door ? 0.13 : 0.07;
+  final cy = door ? 0.165 : 0.24;
+  _v2WallSkirt(b, _adobe * 0.8);
+  // Paños de adobe alrededor del hueco (cuadrado del lado del octágono).
+  final hx = r * 0.95;
+  _v2AdobeWall(b, -_half, -hx, 0, _h2, seed: 1);
+  _v2AdobeWall(b, hx, _half, 0, _h2, seed: 2);
+  _v2AdobeWall(b, -hx, hx, cy + r * 0.92, _h2, seed: 3);
+  if (!door) _v2AdobeWall(b, -hx, hx, 0, cy - r * 0.92, seed: 4);
+  // Marco de madera: ocho tablitas en anillo.
+  final outer = _v2Octagon(r + 0.022, cy, 0);
+  final inner = _v2Octagon(r, cy, 0);
+  final center = Vector3(0, cy, 0);
+  for (var k = 0; k < 8; k++) {
+    if (door && (k == 5 || k == 6)) continue; // abajo, el umbral
+    final j = (k + 1) % 8;
+    final f = [outer[k], outer[j], inner[j], inner[k]];
+    final front = [for (final v in f) v + Vector3(0, 0, 0.048)];
+    final back = [for (final v in f) v - Vector3(0, 0, 0.048)];
+    PieceMeshes._quadOut(
+      b,
+      front,
+      center - Vector3(0, 0, 1),
+      PieceMeshes._woodDark,
+      SurfaceMark.bark,
+    );
+    PieceMeshes._quadOut(
+      b,
+      back,
+      center + Vector3(0, 0, 1),
+      PieceMeshes._woodDark,
+      SurfaceMark.bark,
+    );
+    PieceMeshes._quadOut(
+      b,
+      [
+        outer[k] + Vector3(0, 0, 0.048),
+        outer[j] + Vector3(0, 0, 0.048),
+        outer[j] - Vector3(0, 0, 0.048),
+        outer[k] - Vector3(0, 0, 0.048),
+      ],
+      center,
+      PieceMeshes._woodDark * 0.9,
+      SurfaceMark.bark,
+    );
+  }
+  if (door) {
+    // Umbral de piedra.
+    PieceMeshes.box(
+      b,
+      Vector3(-r - 0.02, -0.01, -0.05),
+      Vector3(r + 0.02, 0.012, 0.06),
+      _ashlar * 0.9,
+      SurfaceMark.stone,
+    );
+  }
+  // La hoja: un disco verde (la puerta, entreabierta) o el vidrio.
+  final disk = MeshBuilder();
+  final rim = _v2Octagon(r - 0.004, 0, 0);
+  final col = door ? _hobbitGreen : _glass;
+  const mark = SurfaceMark.plain;
+  final t = door ? 0.012 : 0.004;
+  for (var k = 0; k < 8; k++) {
+    final j = (k + 1) % 8;
+    for (final s in [1.0, -1.0]) {
+      final a = rim[k] + Vector3(0, 0, s * t),
+          c = rim[j] + Vector3(0, 0, s * t);
+      PieceMeshes._triOut(
+        disk,
+        a,
+        c,
+        Vector3(0, 0, s * t),
+        Vector3(0, 0, -s),
+        col,
+        mark,
+      );
+    }
+    PieceMeshes._quadOut(
+      disk,
+      [
+        rim[k] + Vector3(0, 0, t),
+        rim[j] + Vector3(0, 0, t),
+        rim[j] - Vector3(0, 0, t),
+        rim[k] - Vector3(0, 0, t),
+      ],
+      Vector3.zero(),
+      col * 0.85,
+      mark,
+    );
+  }
+  if (door) {
+    // Pomo dorado al medio.
+    PieceMeshes._gem(disk, Vector3(0, 0, 0.02), 0.012, Vector3(0.9, 0.72, 0.3));
+  }
+  PieceMeshes._appendTransformed(
+    b,
+    disk.build(),
+    door
+        ? (Matrix4.translationValues(-r, cy, 0)
+            ..rotateY(0.55)
+            ..translateByDouble(r, 0.0, 0.0, 1.0))
+        : Matrix4.translationValues(0, cy, 0),
+  );
+}
+
+void _v2Arch(MeshBuilder b) {
+  const pier = 0.08, top = 0.27;
+  _v2WallSkirt(b, _ashlar * 0.6);
+  _v2AshlarRows(b, -_half, -_half + pier, 0, top, -0.04, 0.04, seed: 9);
+  _v2AshlarRows(b, _half - pier, _half, 0, top, -0.04, 0.04, seed: 10);
+  // Dovelas en medio círculo y la pared de encima.
+  const r0 = _half - pier, r1 = _half - 0.005, n = 7;
+  for (var k = 0; k < n; k++) {
+    final a0 = math.pi * k / n, a1 = math.pi * (k + 1) / n;
+    final p = [
+      Vector3(math.cos(a0) * r0, top + math.sin(a0) * r0 * 0.55, -0.042),
+      Vector3(math.cos(a1) * r0, top + math.sin(a1) * r0 * 0.55, -0.042),
+      Vector3(math.cos(a1) * r1, top + math.sin(a1) * r1 * 0.55, -0.042),
+      Vector3(math.cos(a0) * r1, top + math.sin(a0) * r1 * 0.55, -0.042),
+    ];
+    final back = [for (final v in p) v + Vector3(0, 0, 0.084)];
+    final c = (p[0] + p[2]) * 0.5 + Vector3(0, 0, 0.042);
+    final col = _ashlar * (0.92 + 0.1 * _v2Hash(k, 63));
+    PieceMeshes._quadOut(b, p, c, col, SurfaceMark.stone);
+    PieceMeshes._quadOut(b, back, c, col, SurfaceMark.stone);
+    for (var i = 0; i < 4; i++) {
+      final j = (i + 1) % 4;
+      PieceMeshes._quadOut(
+        b,
+        [p[i], p[j], back[j], back[i]],
+        c,
+        col * 0.85,
+        SurfaceMark.stone,
+      );
+    }
+  }
+  _v2AshlarRows(b, -_half, -r1 * 0.75, top, _h2, -0.04, 0.04, seed: 11);
+  _v2AshlarRows(b, r1 * 0.75, _half, top, _h2, -0.04, 0.04, seed: 12);
+  PieceMeshes.box(
+    b,
+    Vector3(-r1 * 0.75, top + r1 * 0.55, -0.04),
+    Vector3(r1 * 0.75, _h2, 0.04),
+    _ashlar * 0.95,
+    SurfaceMark.stone,
+  );
+}
+
+// ── Techos ───────────────────────────────────────────────────────────
+
+/// Alto del faldón (como el de v1) en z.
+double _v2RoofY(double z) {
+  const over = 0.07, rise = 0.24;
+  const z0 = -_half - over;
+  return _h2 - 0.02 + rise * (z - z0) / (_half - z0);
+}
+
+void _v2TileRoof(MeshBuilder b) {
+  const over = 0.07, rows = 5;
+  const z0 = -_half - over, z1 = _half;
+  for (var l = 0; l < rows; l++) {
+    final za = z0 + (z1 - z0) * l / rows - 0.015,
+        zb = z0 + (z1 - z0) * (l + 1) / rows;
+    // Canales: tejas de a pares en cada hilera, con su lomo.
+    const n = 4;
+    for (var i = 0; i < n; i++) {
+      final xa = -_half - 0.02 + (_c2 + 0.04) * i / n,
+          xb = xa + (_c2 + 0.04) / n - 0.004;
+      final col = _tile * (0.88 + 0.16 * _v2Hash(l * n + i, 65));
+      final lift = 0.014 * (rows - l) / rows + 0.008;
+      PieceMeshes._slab(
+        b,
+        [
+          Vector3(xa, _v2RoofY(za) + lift, za),
+          Vector3(xb, _v2RoofY(za) + lift, za),
+          Vector3(xb, _v2RoofY(zb), zb),
+          Vector3(xa, _v2RoofY(zb), zb),
+        ],
+        0.018,
+        col,
+      );
+    }
+  }
+  // Cumbrera de tejas.
+  PieceMeshes.box(
+    b,
+    Vector3(-_half - 0.02, _v2RoofY(z1) - 0.01, z1 - 0.03),
+    Vector3(_half + 0.02, _v2RoofY(z1) + 0.03, z1 + 0.004),
+    _tile * 0.8,
+    SurfaceMark.stone,
+  );
+}
+
+void _v2BoardRoof(MeshBuilder b) {
+  const over = 0.07, n = 6;
+  const z0 = -_half - over, z1 = _half;
+  for (var k = 0; k < n; k++) {
+    final xa = -_half - 0.02 + (_c2 + 0.04) * k / n,
+        xb = xa + (_c2 + 0.04) / n - 0.005;
+    final lift = k.isEven ? 0.006 : 0.0;
+    PieceMeshes._slab(
+      b,
+      [
+        Vector3(xa, _v2RoofY(z0) + lift, z0),
+        Vector3(xb, _v2RoofY(z0) + lift, z0),
+        Vector3(xb, _v2RoofY(z1) + lift, z1),
+        Vector3(xa, _v2RoofY(z1) + lift, z1),
+      ],
+      0.022,
+      PieceMeshes._plankTint(110 + k),
+    );
+  }
+  PieceMeshes.box(
+    b,
+    Vector3(-_half - 0.02, _v2RoofY(z1) - 0.01, z1 - 0.025),
+    Vector3(_half + 0.02, _v2RoofY(z1) + 0.035, z1 + 0.005),
+    PieceMeshes._woodDark,
+    SurfaceMark.bark,
+  );
+}
+
+/// Loma de pasto: un faldón curvo (convexo) de tierra con la tapa verde.
+/// Dos enfrentadas hacen la loma de una casa del Hobbit.
+void _v2SodRoof(MeshBuilder b) {
+  const over = 0.06, n = 5, z0 = -_half - over, z1 = _half;
+  const low = _h2 - 0.04, high = _h2 + 0.28;
+  double y(double z) {
+    final t = (z - z0) / (z1 - z0);
+    // Cuarto de círculo: sube rápido y se aplana en la cumbre.
+    return low + (high - low) * math.sin(t * math.pi / 2);
+  }
+
+  for (var k = 0; k < n; k++) {
+    final za = z0 + (z1 - z0) * k / n, zb = z0 + (z1 - z0) * (k + 1) / n;
+    PieceMeshes._slab(
+      b,
+      [
+        Vector3(-_half - 0.01, y(za), za),
+        Vector3(_half + 0.01, y(za), za),
+        Vector3(_half + 0.01, y(zb), zb),
+        Vector3(-_half - 0.01, y(zb), zb),
+      ],
+      0.07,
+      _grass * (0.94 + 0.08 * _v2Hash(k, 67)),
+    );
+    // Tierra que asoma bajo el pasto, en el canto del alero.
+    if (k == 0) {
+      PieceMeshes.box(
+        b,
+        Vector3(-_half - 0.01, y(za) - 0.09, za - 0.004),
+        Vector3(_half + 0.01, y(za) - 0.03, za + 0.03),
+        _earth,
+        SurfaceMark.stone,
+      );
+    }
+  }
+  // Mechones sobre la loma.
+  for (var k = 0; k < 6; k++) {
+    final z = z0 + (z1 - z0) * (0.1 + 0.8 * _v2Hash(k, 69));
+    final x = -_half + 0.03 + (_c2 - 0.06) * _v2Hash(k, 71);
+    final yy = y(z) + 0.004;
+    PieceMeshes._triOut(
+      b,
+      Vector3(x - 0.015, yy, z),
+      Vector3(x + 0.015, yy, z),
+      Vector3(x, yy + 0.04, z + 0.004),
+      Vector3(x, yy - 0.02, z - 0.01),
+      _grass * 1.12,
+      SurfaceMark.leaves,
+    );
+  }
+}
+
+// ── Escaleras ────────────────────────────────────────────────────────
+
+/// Escalera de madera: dos zancas y cuatro peldaños que suben de −z a +z
+/// un nivel entero (como `WalkSurfaces`).
+void _v2WoodStairs(MeshBuilder b) {
+  const steps = 4, run = _c2 / steps, rise = _h2 / steps;
+  for (final s in [-1.0, 1.0]) {
+    final x = s * (_half - 0.02);
+    final p = [
+      Vector3(x - 0.014, 0, -_half),
+      Vector3(x - 0.014, _h2, _half),
+      Vector3(x - 0.014, _h2 - 0.06, _half),
+      Vector3(x - 0.014, -0.02, -_half + 0.04),
+    ];
+    final q = [for (final v in p) v + Vector3(0.028, 0, 0)];
+    final c = Vector3(x, _h2 / 2, 0);
+    PieceMeshes._quadOut(b, p, c, PieceMeshes._woodDark, SurfaceMark.bark);
+    PieceMeshes._quadOut(b, q, c, PieceMeshes._woodDark, SurfaceMark.bark);
+    for (var i = 0; i < 4; i++) {
+      final j = (i + 1) % 4;
+      PieceMeshes._quadOut(
+        b,
+        [p[i], p[j], q[j], q[i]],
+        c,
+        PieceMeshes._woodDark * 0.9,
+        SurfaceMark.bark,
+      );
+    }
+  }
+  for (var k = 0; k < steps; k++) {
+    final z0 = -_half + k * run, y = (k + 1) * rise;
+    PieceMeshes._rough(
+      b,
+      Vector3(-_half + 0.03, y - 0.03, z0 - 0.01),
+      Vector3(_half - 0.03, y, z0 + run),
+      PieceMeshes._plankTint(120 + k),
+      SurfaceMark.bark,
+      560 + k,
+      jitter: 0.08,
+    );
+  }
+}
+
+void _v2StoneStairs(MeshBuilder b) {
+  const steps = 4, run = _c2 / steps, rise = _h2 / steps;
+  for (var k = 0; k < steps; k++) {
+    final z0 = -_half + k * run;
+    PieceMeshes._rough(
+      b,
+      Vector3(-_half, k == 0 ? -PieceMeshes.skirt : 0, z0),
+      Vector3(_half, (k + 1) * rise, _half),
+      _ashlar * (0.9 + 0.1 * _v2Hash(k, 73)),
+      SurfaceMark.stone,
+      570 + k,
+      jitter: 0.04,
+      keepBottom: true,
+    );
+  }
+}
+
+/// Escalera de mano: va delante del borde (+z), apoyada en la pared.
+void _v2Ladder(MeshBuilder b) {
+  const z = 0.05, w = 0.09;
+  for (final s in [-1.0, 1.0]) {
+    PieceMeshes._rough(
+      b,
+      Vector3(s * w - 0.012, 0, z - 0.012),
+      Vector3(s * w + 0.012, _h2 + 0.04, z + 0.012),
+      PieceMeshes._woodDark,
+      SurfaceMark.bark,
+      580 + s.toInt(),
+      jitter: 0.12,
+    );
+  }
+  const rungs = 6;
+  for (var k = 0; k < rungs; k++) {
+    final y = 0.05 + k * (_h2 - 0.04) / rungs;
+    PieceMeshes.box(
+      b,
+      Vector3(-w, y - 0.008, z - 0.008),
+      Vector3(w, y + 0.008, z + 0.008),
+      PieceMeshes._woodLight,
+      SurfaceMark.bark,
+    );
+  }
+}
+
+// ── Vallas ───────────────────────────────────────────────────────────
+
+void _v2PicketFence(MeshBuilder b) {
+  PieceMeshes._post(b, -_half + 0.015, 0, 0.24, w: 0.018);
+  PieceMeshes._post(b, _half - 0.015, 0, 0.24, w: 0.018);
+  for (final y in [0.07, 0.17]) {
+    PieceMeshes.box(
+      b,
+      Vector3(-_half, y - 0.01, -0.016),
+      Vector3(_half, y + 0.01, -0.004),
+      PieceMeshes._woodDark,
+      SurfaceMark.bark,
+    );
+  }
+  const n = 7;
+  for (var k = 0; k < n; k++) {
+    final x = -_half + 0.04 + k * (_c2 - 0.08) / (n - 1);
+    final top = 0.22 + 0.015 * (k.isEven ? 1 : 0);
+    PieceMeshes._rough(
+      b,
+      Vector3(x - 0.02, 0, -0.004),
+      Vector3(x + 0.02, top, 0.008),
+      PieceMeshes._plankTint(130 + k),
+      SurfaceMark.bark,
+      590 + k,
+      jitter: 0.1,
+    );
+  }
+}
+
+void _v2Railing(MeshBuilder b) {
+  PieceMeshes._post(b, -_half + 0.015, 0, 0.2, w: 0.016);
+  PieceMeshes._post(b, _half - 0.015, 0, 0.2, w: 0.016);
+  PieceMeshes._rough(
+    b,
+    Vector3(-_half, 0.18, -0.014),
+    Vector3(_half, 0.205, 0.014),
+    PieceMeshes._woodLight,
+    SurfaceMark.bark,
+    600,
+    jitter: 0.1,
+  );
+  for (var k = 1; k < 6; k++) {
+    final x = -_half + k * _c2 / 6;
+    PieceMeshes.box(
+      b,
+      Vector3(x - 0.006, 0.0, -0.006),
+      Vector3(x + 0.006, 0.18, 0.006),
+      PieceMeshes._wood,
+      SurfaceMark.bark,
+    );
+  }
+}
+
+void _v2LowWall(MeshBuilder b) {
+  PieceMeshes.box(
+    b,
+    Vector3(-_half, -PieceMeshes.skirt, -0.045),
+    Vector3(_half, 0.16, 0.045),
+    PieceMeshes._stone * 0.55,
+    SurfaceMark.stone,
+  );
+  for (var k = 0; k < 2; k++) {
+    final n = 3 + k;
+    for (var i = 0; i < n; i++) {
+      final xa = -_half + _c2 * i / n, xb = -_half + _c2 * (i + 1) / n;
+      PieceMeshes._rough(
+        b,
+        Vector3(xa + 0.004, k * 0.09, -0.05),
+        Vector3(xb - 0.004, k * 0.09 + 0.09, 0.05),
+        PieceMeshes._stone * (0.84 + 0.18 * _v2Hash(k * 7 + i, 75)),
+        SurfaceMark.stone,
+        610 + k * 7 + i,
+        jitter: 0.2,
+      );
+    }
+  }
+}
+
+void _v2Column(MeshBuilder b) {
+  PieceMeshes.box(
+    b,
+    Vector3(-0.07, -PieceMeshes.skirt, -0.07),
+    Vector3(0.07, 0.04, 0.07),
+    _ashlar * 0.92,
+    SurfaceMark.stone,
+  );
+  PieceMeshes._cylinder(
+    b,
+    0.055,
+    0.05,
+    0.04,
+    _h2 - 0.04,
+    8,
+    _ashlar,
+    SurfaceMark.stone,
+  );
+  PieceMeshes.box(
+    b,
+    Vector3(-0.072, _h2 - 0.045, -0.072),
+    Vector3(0.072, _h2, 0.072),
+    _ashlar * 0.95,
+    SurfaceMark.stone,
+  );
+}
+
+// ── Caminos (losetas de una celda pegadas al terreno, §6) ───────────
+
+const _pathSkirt = 0.08, _pathTop = 0.03;
+
+void _v2PathBase(MeshBuilder b, Vector3 color, double mark) => PieceMeshes.box(
+  b,
+  Vector3(-_half, -_pathSkirt, -_half),
+  Vector3(_half, _pathTop - 0.012, _half),
+  color,
+  mark,
+);
+
+void _v2DirtPath(MeshBuilder b) {
+  PieceMeshes._rough(
+    b,
+    Vector3(-_half, -_pathSkirt, -_half),
+    Vector3(_half, _pathTop - 0.01, _half),
+    _path,
+    SurfaceMark.stone,
+    620,
+    jitter: 0.04,
+    keepBottom: true,
+  );
+  for (var k = 0; k < 5; k++) {
+    final x = -_half + 0.05 + (_c2 - 0.1) * _v2Hash(k, 77);
+    final z = -_half + 0.05 + (_c2 - 0.1) * _v2Hash(k, 79);
+    PieceMeshes._gem(
+      b,
+      Vector3(x, _pathTop - 0.012, z),
+      0.012,
+      _path * (0.8 + 0.3 * _v2Hash(k, 81)),
+    );
+  }
+}
+
+void _v2GravelPath(MeshBuilder b) {
+  _v2PathBase(b, _gravel * 0.7, SurfaceMark.stone);
+  for (var k = 0; k < 14; k++) {
+    final x = -_half + 0.03 + (_c2 - 0.06) * _v2Hash(k, 83);
+    final z = -_half + 0.03 + (_c2 - 0.06) * _v2Hash(k, 85);
+    PieceMeshes._gem(
+      b,
+      Vector3(x, _pathTop - 0.014, z),
+      0.01 + 0.008 * _v2Hash(k, 87),
+      _gravel * (0.85 + 0.3 * _v2Hash(k, 89)),
+    );
+  }
+}
+
+void _v2Cobbles(MeshBuilder b) {
+  _v2PathBase(b, PieceMeshes._stone * 0.5, SurfaceMark.stone);
+  const n = 3, w = _c2 / n;
+  for (var i = 0; i < n; i++) {
+    for (var j = 0; j < n; j++) {
+      final off = j.isOdd ? w * 0.25 : 0.0;
+      final xa = math.max(-_half, -_half + i * w + off) + 0.008;
+      final xb = math.min(_half, -_half + (i + 1) * w + off) - 0.008;
+      PieceMeshes._rough(
+        b,
+        Vector3(xa, 0, -_half + j * w + 0.008),
+        Vector3(xb, _pathTop, -_half + (j + 1) * w - 0.008),
+        PieceMeshes._stone * (0.85 + 0.2 * _v2Hash(i * n + j, 91)),
+        SurfaceMark.stone,
+        630 + i * n + j,
+        jitter: 0.25,
+        keepBottom: true,
+      );
+    }
+  }
+}
+
+void _v2Flagstones(MeshBuilder b) {
+  _v2PathBase(b, _ashlar * 0.55, SurfaceMark.stone);
+  const cuts = [
+    [-0.2, -0.2, 0.03, 0.05],
+    [0.03, -0.2, 0.2, 0.05],
+    [-0.2, 0.05, -0.04, 0.2],
+    [-0.04, 0.05, 0.2, 0.2],
+  ];
+  for (var k = 0; k < cuts.length; k++) {
+    final q = cuts[k];
+    PieceMeshes._rough(
+      b,
+      Vector3(q[0] + 0.006, 0, q[1] + 0.006),
+      Vector3(q[2] - 0.006, _pathTop, q[3] - 0.006),
+      _ashlar * (0.88 + 0.12 * _v2Hash(k, 93)),
+      SurfaceMark.stone,
+      650 + k,
+      jitter: 0.1,
+      keepBottom: true,
+    );
+  }
+}
+
+void _v2BrickPath(MeshBuilder b) {
+  _v2PathBase(b, _mortar * 0.75, SurfaceMark.stone);
+  const n = 5, w = _c2 / n;
+  for (var k = 0; k < n; k++) {
+    final off = k.isOdd ? 0.05 : 0.0;
+    var x = -_half - off;
+    var i = 0;
+    while (x < _half - 0.005) {
+      final xa = math.max(-_half, x) + 0.004,
+          xb = math.min(_half, x + 0.1) - 0.004;
+      if (xb - xa > 0.01) {
+        PieceMeshes._rough(
+          b,
+          Vector3(xa, 0, -_half + k * w + 0.004),
+          Vector3(xb, _pathTop, -_half + (k + 1) * w - 0.004),
+          _brick * (0.86 + 0.18 * _v2Hash(k * 7 + i, 95)),
+          SurfaceMark.stone,
+          660 + k * 7 + i,
+          jitter: 0.05,
+          keepBottom: true,
+        );
+      }
+      x += 0.1;
+      i++;
+    }
+  }
+}
+
+void _v2Concrete(MeshBuilder b) {
+  PieceMeshes.box(
+    b,
+    Vector3(-_half, -_pathSkirt, -_half),
+    Vector3(_half, _pathTop, _half),
+    _concrete,
+    SurfaceMark.plain,
+  );
+  // Juntas de dilatación: una cruz apenas más oscura.
+  PieceMeshes.box(
+    b,
+    Vector3(-_half, _pathTop, -0.003),
+    Vector3(_half, _pathTop + 0.001, 0.003),
+    _concrete * 0.8,
+    SurfaceMark.plain,
+  );
+  PieceMeshes.box(
+    b,
+    Vector3(-0.003, _pathTop, -_half),
+    Vector3(0.003, _pathTop + 0.001, _half),
+    _concrete * 0.8,
+    SurfaceMark.plain,
+  );
+}
+
+// ── Muebles ──────────────────────────────────────────────────────────
+
+/// Horno de ladrillos: base de piedra, cúpula de arcilla, boca y chimenea.
+void _v2Kiln(MeshBuilder b) {
+  PieceMeshes.box(
+    b,
+    Vector3(-0.12, -0.05, -0.12),
+    Vector3(0.12, 0.07, 0.12),
+    PieceMeshes._stone * 0.85,
+    SurfaceMark.stone,
+  );
+  const rings = 4;
+  for (var k = 0; k < rings; k++) {
+    final y0 = 0.07 + k * 0.045, y1 = y0 + 0.045;
+    final r0 = 0.11 * math.cos(k / rings * math.pi / 2.4),
+        r1 = 0.11 * math.cos((k + 1) / rings * math.pi / 2.4);
+    PieceMeshes._cylinder(
+      b,
+      r0,
+      r1,
+      y0,
+      y1,
+      8,
+      _brick * (0.95 + 0.06 * (k % 2)),
+      SurfaceMark.stone,
+    );
+  }
+  // Boca encendida al frente (+z) y chimenea.
+  PieceMeshes.box(
+    b,
+    Vector3(-0.045, 0.075, 0.07),
+    Vector3(0.045, 0.15, 0.115),
+    PieceMeshes._glow,
+    SurfaceMark.plain,
+  );
+  PieceMeshes.box(
+    b,
+    Vector3(-0.06, 0.15, 0.07),
+    Vector3(0.06, 0.17, 0.12),
+    _brick * 0.8,
+    SurfaceMark.stone,
+  );
+  PieceMeshes._cylinder(
+    b,
+    0.025,
+    0.022,
+    0.2,
+    0.3,
+    6,
+    _brick * 0.85,
+    SurfaceMark.stone,
+  );
+}
+
+void _v2MasonBench(MeshBuilder b) {
+  for (final (x, z) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)]) {
+    PieceMeshes._post(b, x * 0.1, z * 0.07, 0.13, w: 0.014);
+  }
+  PieceMeshes._rough(
+    b,
+    Vector3(-0.13, 0.12, -0.09),
+    Vector3(0.13, 0.15, 0.09),
+    PieceMeshes._wood,
+    SurfaceMark.bark,
+    680,
+    jitter: 0.06,
+  );
+  // Un sillar a medio tallar y un cincel.
+  PieceMeshes._rough(
+    b,
+    Vector3(-0.08, 0.15, -0.05),
+    Vector3(0.03, 0.21, 0.05),
+    _ashlar,
+    SurfaceMark.stone,
+    681,
+    jitter: 0.12,
+  );
+  PieceMeshes.box(
+    b,
+    Vector3(0.05, 0.15, 0.0),
+    Vector3(0.1, 0.158, 0.01),
+    PieceMeshes._iron,
+    SurfaceMark.plain,
+  );
+}
+
+void _v2Bench(MeshBuilder b) {
+  for (final x in [-0.08, 0.08]) {
+    PieceMeshes.box(
+      b,
+      Vector3(x - 0.01, 0, -0.035),
+      Vector3(x + 0.01, 0.06, 0.035),
+      PieceMeshes._woodDark,
+      SurfaceMark.bark,
+    );
+  }
+  PieceMeshes._rough(
+    b,
+    Vector3(-0.11, 0.06, -0.04),
+    Vector3(0.11, 0.08, 0.04),
+    PieceMeshes._woodLight,
+    SurfaceMark.bark,
+    690,
+    jitter: 0.08,
+  );
+}
+
+void _v2Table(MeshBuilder b) {
+  for (final (x, z) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)]) {
+    PieceMeshes._post(b, x * 0.075, z * 0.075, 0.1, w: 0.012);
+  }
+  PieceMeshes._rough(
+    b,
+    Vector3(-0.1, 0.1, -0.1),
+    Vector3(0.1, 0.122, 0.1),
+    PieceMeshes._wood,
+    SurfaceMark.bark,
+    700,
+    jitter: 0.05,
+  );
+}
+
+// ── LOD lejano (§13) ─────────────────────────────────────────────────
+
+/// La malla simple de lejos de [full]: su caja (o su cuña, en techos y
+/// escaleras) facetada, con el color medio. ≤ 12 triángulos.
+MeshArrays _lodOf(MeshArrays full, WalkShape walk) {
+  final lo = Vector3.all(1e9), hi = Vector3.all(-1e9);
+  final col = Vector3.zero();
+  var mark = 0.0;
+  final n = full.vertexCount;
+  for (var i = 0; i < n; i++) {
+    final p = full.position(i);
+    // El zócalo bajo tierra no se ve de lejos.
+    if (p.y < -0.02) p.y = -0.02;
+    Vector3.min(lo, p, lo);
+    Vector3.max(hi, p, hi);
+    col.add(
+      Vector3(
+        full.colors[i * 4],
+        full.colors[i * 4 + 1],
+        full.colors[i * 4 + 2],
+      ),
+    );
+    mark += full.colors[i * 4 + 3];
+  }
+  final b = MeshBuilder();
+  if (n == 0) return b.build();
+  col.scale(1 / n);
+  mark /= n;
+  // La marca más cercana de las conocidas (piedra, corteza o liso).
+  final m = [
+    SurfaceMark.plain,
+    SurfaceMark.stone,
+    SurfaceMark.bark,
+  ].reduce((a, c) => (c - mark).abs() < (a - mark).abs() ? c : a);
+  if (walk == WalkShape.roof || walk == WalkShape.stair) {
+    // Cuña: baja en −z, alta en +z.
+    final low = walk == WalkShape.roof ? _h2 - 0.02 : lo.y;
+    final pts = [
+      Vector3(lo.x, low, lo.z),
+      Vector3(hi.x, low, lo.z),
+      Vector3(hi.x, hi.y, hi.z),
+      Vector3(lo.x, hi.y, hi.z),
+      Vector3(lo.x, low, hi.z),
+      Vector3(hi.x, low, hi.z),
+    ];
+    final c = (lo + hi) * 0.5;
+    c.y = (low + hi.y) / 2;
+    PieceMeshes._quadOut(b, [pts[0], pts[1], pts[2], pts[3]], c, col * 1.04, m);
+    PieceMeshes._quadOut(b, [pts[0], pts[1], pts[5], pts[4]], c, col * 0.8, m);
+    PieceMeshes._quadOut(b, [pts[4], pts[5], pts[2], pts[3]], c, col, m);
+    PieceMeshes._triOut(b, pts[0], pts[3], pts[4], c, col * 0.9, m);
+    PieceMeshes._triOut(b, pts[1], pts[2], pts[5], c, col * 0.9, m);
+  } else {
+    PieceMeshes.box(b, lo, hi, col, m);
+  }
+  return b.build();
+}

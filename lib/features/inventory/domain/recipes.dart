@@ -1,3 +1,4 @@
+import '../../building/domain/build_materials.dart';
 import '../../building/domain/building_items.dart';
 import '../../combat/domain/combat_items.dart';
 import '../../cooking/domain/cooking.dart';
@@ -5,12 +6,13 @@ import '../../cooking/domain/fase8_recipes.dart';
 import '../../digging/domain/dig_materials.dart';
 import '../../farm/domain/farm_items.dart';
 import '../../fishing/domain/fish_catalog.dart';
+import '../../liquid/domain/liquid_items.dart';
 import 'inventory.dart';
 import 'item_catalog.dart';
 
 /// Dónde se hace una receta (`recursos.md` §7.1; la mesa de trabajo es de
-/// la fase 9, `construccion.md` §4).
-enum Station { hand, campfire, workbench }
+/// la fase 9; el horno y la mesa de cantero, de `construccion.md` §5.1).
+enum Station { hand, campfire, workbench, kiln, mason }
 
 /// Grupos del crafteo (pestañas, §8.2).
 enum RecipeGroup { tools, fire, materials, rest, mounts, travel, cooking }
@@ -74,10 +76,12 @@ abstract final class Recipes {
     ),
     // Fase 9 (`construccion.md` §7–§8): en la mesa de trabajo.
     ...BuildingItems.recipes,
+    ...BuildMaterials.recipes,
     // Granja (`granja.md` §4.1, §5.4): a mano.
     ...FarmItems.recipes,
     // El pico (`picar.md` §6): a mano.
     ...DigItems.recipes,
+    ...LiquidItems.recipes,
     // Fase 8 (`pesca_y_cocina.md`): caña, trampa y platos.
     ...Fase8Recipes.all,
     // Fase 6 (`combate.md` §8): en la mesa de trabajo.
@@ -138,6 +142,10 @@ class Crafting {
     return n;
   }
 
+  /// Si hay un horno o una mesa de cantero cerca (lo engancha la
+  /// construcción; sin gancho, no).
+  static bool Function(Station s)? nearStation;
+
   /// Está en la estación que pide.
   static bool atStation(Recipe r,
           {required bool nearCampfire, bool nearWorkbench = false}) =>
@@ -145,6 +153,7 @@ class Crafting {
         Station.hand => true,
         Station.campfire => nearCampfire,
         Station.workbench => nearWorkbench,
+        Station.kiln || Station.mason => nearStation?.call(r.station) ?? false,
       };
 
   static bool canCraft(Recipe r, Inventory inv,

@@ -134,11 +134,11 @@ void main() {
     });
   });
 
-  group('Presupuesto (§11)', () {
-    test('una base completa entra en ≤ 19 mallas (una por tipo)', () {
-      // Cada tipo de pieza y las dos de las plantas: una InstancedMesh cada
-      // una, dibujada en una sola capa (cerca o lejos).
-      expect(Pieces.all.length + 2, lessThanOrEqualTo(19));
+  group('Presupuesto (v2 §13)', () {
+    test('una InstancedMesh por tipo: el catálogo entero entra en 64', () {
+      // Cada tipo de pieza y las dos de las plantas; solo se dibujan los
+      // tipos en uso (una malla sin instancias sale de la escena).
+      expect(Pieces.all.length + 2, lessThanOrEqualTo(64));
       expect(PieceRecords.fruitPrototype, Pieces.all.length + 1);
     });
 

@@ -88,9 +88,13 @@ Pruebas: `test/features/building/`.
 - **Qué nivel**: si apuntas a una pieza, el fantasma va al lado de la cara
   que miras (como Minecraft: mirar la cara de arriba de una pared pone la
   pared de encima; mirar el borde de un suelo pone el suelo vecino). Si
-  apuntas al terreno, al nivel más cercano a ese suelo. Las piezas a ras
-  de suelo llevan un **zócalo** de medio nivel bajo tierra: en una ladera
-  el hueco no se ve.
+  apuntas al terreno, al nivel más cercano a ese suelo (redondeado un
+  pelín hacia abajo: mejor que asome el pasto a que flote la casa; si el
+  terreno asoma, se pica). Las piezas a ras de suelo llevan un **zócalo**
+  de 0,15 u bajo tierra (como v1).
+- **Ocupado → arriba**: si el lugar ya tiene una pared (o un bloque), el
+  fantasma prueba un nivel más arriba: mirar una pared con otra pared la
+  apila.
 - **Sin grilla**: la pieza va donde apuntas (sobre la cara que miras, o
   apoyada en el terreno), con su giro de a 15°; puede encimarse con otras.
 - Los **caminos** siempre se pegan al terreno (§6), con grilla o sin ella.
@@ -130,12 +134,13 @@ Pruebas: `test/features/building/`.
 | **Grava** | a mano: 1 piedra → 3 gravas | camino de grava |
 | **Cemento** | horno: 2 piedras + 2 arenas → 2 cementos | (más tarde) concreto |
 
-- **Arcilla** (`arcilla`) es un material nuevo del pico: capa de 2 bajo la
-  arena de playa y bajo el barro del pantano, y en orillas de río y lago
-  (columnas a menos de 3 u del agua dulce, 1 capa bajo la de arriba). Se
-  pica de un golpe. Código de cubito nuevo al final de `DigMaterial`.
+- **Arcilla** (`arcilla`) es un material nuevo del pico: dos capas bajo
+  la arena de la playa (capas 6–7) y bajo el barro del pantano (capas
+  4–5). Se pica de un golpe y también se pone como cubito. Código de
+  cubito nuevo al final de `DigMaterial` (`clay`). Orillas de río y lago:
+  cuando la rejilla sepa del agua dulce.
 - **Estaciones** (piezas que enseñan recetas cerca, como la mesa de v1):
-  - **Mesa de trabajo** (v1): madera, adobe y lo de v1.
+  - **Mesa de trabajo** (v1): lo de v1 (viaje, equipo).
   - **Mesa de cantero** (nueva, libre; piedra 6, madera 2): sillar,
     grava y las piezas de sillar.
   - **Horno** (nuevo, libre; piedra 8, arcilla 4): ladrillo, teja, vidrio,
@@ -171,7 +176,7 @@ una pared o un suelo cuesta ~2 del material, un bloque ~3, un camino 1.
 
 - Mismas reglas que v1 (§15 viejo): facetadas, sin cubos planos, con las
   marcas del material `scenery.fmat` (veta en la madera, piedra con
-  musgo), cada pieza 40–400 triángulos.
+  musgo), cada pieza 40–450 triángulos.
 - Ladrillo: hileras traslapadas, juntas hundidas, tonos de terracota.
   Sillar: bloques casi parejos y biselados. Adobe: superficie lisa
   apenas ondulada, esquinas redondeadas. Tejas: filas de canales.
@@ -337,9 +342,9 @@ en `flutter build windows --release`.
 3. **¿Fogata para fundar?** → No: la primera pieza funda (§4).
 4. **¿Cámara libre o martillo?** → **Martillo** en 1.ª persona como
    Valheim (lo principal); la cámara libre queda en B para obras grandes.
-5. **¿Pendiente y agua?** → Se permite todo (libre). El zócalo esconde
-   los huecos en laderas suaves; en laderas fuertes se ven pilotes (el
-   zócalo de los suelos llega a medio nivel).
+5. **¿Pendiente y agua?** → Se permite todo (libre). El zócalo de 0,15 u
+   esconde los huecos en laderas suaves; en las fuertes conviene un
+   bloque o una columna abajo (se ve como pilote).
 6. **¿Concreto ya?** → El material (cemento) ya; las piezas de concreto
    de obra, en una pasada siguiente (la loseta de concreto ya está).
 7. **¿Los muebles pisan la grilla?** → Libres, a 0,1 u, como v1.
