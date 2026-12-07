@@ -199,7 +199,8 @@ class _WorldPageState extends State<WorldPage> {
       case PadAction.slap:
         _race.slap();
       case PadAction.race:
-        _race.toggle();
+        // View abandona; se larga cruzando el rayo (`coop_loop.md` §3.1).
+        _race.abandon();
       case PadAction.newRace:
         _race.newRace();
       case PadAction.menu:
@@ -399,6 +400,12 @@ class _WorldPageState extends State<WorldPage> {
       if (event is KeyUpEvent) _creatures.releaseCompanionKey();
       return KeyEventResult.handled;
     }
+    // C se mantiene para agacharse (`primera_persona.md` §10).
+    if (event.logicalKey == LogicalKeyboardKey.keyC && !_showStart) {
+      if (event is KeyDownEvent) _game.crouchHeld = true;
+      if (event is KeyUpEvent) _game.crouchHeld = false;
+      return KeyEventResult.handled;
+    }
     // E se suelta: termina lo que se mantenía (arrancar, desarmar).
     if (event is KeyUpEvent && event.logicalKey == LogicalKeyboardKey.keyE) {
       _camp.interactUp();
@@ -517,13 +524,11 @@ class _WorldPageState extends State<WorldPage> {
       _game.nextBird();
       return KeyEventResult.handled;
     }
-    if (key == LogicalKeyboardKey.keyC) {
-      // Carrera aquí (o abandonarla); con Mayús, limpia (sin poderes).
-      _race.toggle(clean: HardwareKeyboard.instance.isShiftPressed);
-      return KeyEventResult.handled;
-    }
     if (key == LogicalKeyboardKey.keyN) {
-      // Carrera nueva en otro circuito (desde el podio, sin revancha).
+      // Corriendo, N abandona; si no, carrera nueva en otro circuito
+      // (desde el podio). Las carreras se largan cruzando el rayo de un
+      // santuario despierto (`coop_loop.md` §3.1).
+      if (_race.abandon()) return KeyEventResult.handled;
       _race.newRace(clean: HardwareKeyboard.instance.isShiftPressed);
       return KeyEventResult.handled;
     }
