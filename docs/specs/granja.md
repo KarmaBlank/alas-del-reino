@@ -91,9 +91,12 @@ Las dos van en la mano derecha (herramienta, de a 1).
   de la fase 3, hacia abajo) y salta tierra.
 - **Clic derecho** con la azada sobre una celda arada **vacía** la
   devuelve a pasto (con lo plantado no: «Cosecha primero»).
-- La tierra arada es un **cantero alzado 0,04 u** con surcos (hasta
-  0,064 u) que baja 0,12 u bajo el suelo: al ras lo tapaban el terreno
-  facetado y la hierba. Lo sembrado nace sobre el cantero.
+- La tierra arada es un **cantero de tierra húmeda** (#5a3d26, el fondo
+  de los surcos más oscuro, color liso sin vetas) **alzado 0,04 u** con
+  tres lomos (hasta 0,064 u). Sus bordes **bajan en talud** al suelo
+  (sin escalón de losa) y siguen 0,12 u bajo tierra. Al ras lo tapaban el
+  terreno facetado y la hierba. Lo sembrado nace sobre el cantero.
+- **Regada** se ve bien más oscura (`FarmMeshes.wetTint`, ×0,5).
 - Sobre lo arado **no crece pasto**: se esconde la tesela de hierba
   (~1,2 u, 2×2 cuadros del terreno) donde cae el centro de alguna celda
   arada (`PlotRules.coversTile`; el mismo escondite que usa el pico,

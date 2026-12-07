@@ -1390,7 +1390,7 @@ class FarmController {
     final out = <Float32List>[];
     final wet = p.wetAt(now);
     out.add(_record(c, 1, FarmView.soil,
-        tint: wet ? vm.Vector3(0.62, 0.6, 0.64) : vm.Vector3(1, 1, 1)));
+        tint: wet ? FarmMeshes.wetTint : vm.Vector3(1, 1, 1)));
     final def = p.def;
     if (def != null) {
       final g = p.growth(now);

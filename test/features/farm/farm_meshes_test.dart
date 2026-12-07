@@ -36,4 +36,23 @@ void main() {
     expect(top, greaterThanOrEqualTo(FarmMeshes.soilTop + 0.02));
     expect(FarmMeshes.soilTop, greaterThanOrEqualTo(0.04));
   });
+
+  test('el cantero es tierra lisa y oscura, con talud y no escalón', () {
+    final m = FarmMeshes.soil();
+    for (var i = 0; i < m.vertexCount; i++) {
+      // Marca lisa (alfa 1): sin vetas de piedra.
+      expect(m.colors[i * 4 + 3], 1.0);
+      // Oscura: nada más claro que el #5a3d26.
+      expect(m.colors[i * 4], lessThanOrEqualTo(0x5a / 255 * 1.09 + 1e-6));
+      // Sobre el suelo no hay paredes verticales: solo taludes.
+      final p = m.position(i), n = m.normal(i);
+      if (n.y.abs() < 0.05) {
+        final onClod = p.y > 0.02 && p.x.abs() < BaseRules.cell / 2 - 0.06;
+        final onRidge = p.y > 0.02 && p.x.abs() >= BaseRules.cell / 2 - 0.07;
+        expect(p.y <= 1e-6 || onClod || onRidge, isTrue,
+            reason: 'pared en $p');
+      }
+    }
+    expect(FarmMeshes.wetTint.x, lessThan(0.6));
+  });
 }
