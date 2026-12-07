@@ -59,6 +59,8 @@ class FlightTuning {
     this.dodgeDistance = 2,
     this.dodgeCooldown = 0.6,
     this.dodgeInvulnerable = 0.2,
+    this.surfaceDive = false,
+    this.hoverOverWater = false,
   });
 
   // Suelo.
@@ -159,7 +161,16 @@ class FlightTuning {
 
   /// Los primeros segundos de la esquiva no le pegan las técnicas (§6.6).
   final double dodgeInvulnerable;
+
+  /// En la superficie, mantener C bucea (monturas de agua, `mount.md`
+  /// §18.4).
+  final bool surfaceDive;
+
+  /// Nunca se posa en el agua: la roza planeando (el ave, `mount.md`
+  /// §18.2).
+  final bool hoverOverWater;
 }
+
 
 /// Movimiento del viajero sobre un planeta esférico: caminar, saltar,
 /// planear, aletear y aterrizar.
@@ -191,6 +202,10 @@ class FlightPhysics {
   /// sube la rapidez máxima con impulso (1 = sin plumas).
   double boostScale = 1, topSpeedScale = 1;
   final FlightTuning tuning;
+
+  /// Rozando el agua planeando (ave, `mount.md` §18.2): a esta altura
+  /// sobre ella. La estela la pone su `WakeEmitter` (`water.md` §11.2).
+  static const skimHeight = 0.3;
 
   /// Si tiene alas que aletean (el ave). Sin ellas (el viajero) todo lo
   /// que deja el suelo cae: caída libre, picada o planeo corto.
@@ -316,6 +331,23 @@ class FlightPhysics {
     } else {
       s.position = dir * (surface + t.groundOffset);
       s.inWater = world.isWater(dir);
+      if (s.inWater && t.hoverOverWater && canFly) {
+        // El ave no se para en el agua (`mount.md` §18.2): alza el vuelo.
+        _takeOff(s, lift: math.max(t.jumpLift, 2));
+        _reproject(s);
+        return;
+      }
+      if (s.inWater && input.descend && t.surfaceDive) {
+        // C en la superficie: bucea con el jinete (`mount.md` §18.4).
+        s
+          ..mode = MotionMode.diving
+          ..position = dir * (surface - 0.05)
+          ..pitchAngle = -0.5
+          ..speed = math.max(s.speed.abs(), t.swimCruise)
+          ..climb = -1;
+        _reproject(s);
+        return;
+      }
       // Sin impulso (monturas que no saltan, `criaturas.md` §7.3.2): nada.
       if (pressed && t.jumpLift > 0) {
         _takeOff(s, lift: t.jumpLift * (s.inWater ? 0.7 : 1));
@@ -435,7 +467,15 @@ class FlightPhysics {
 
     // Aterrizar al tocar suelo o agua.
     final minR = world.surfaceRadius(dir) + t.groundOffset;
-    if (s.position.length <= minR && s.climb > 0.5) {
+    if (t.hoverOverWater &&
+        world.isWater(dir) &&
+        s.position.length <= minR + skimHeight) {
+      // El ave no se posa en el agua: la roza planeando (`mount.md` §18.2).
+      s
+        ..position = dir * (minR + skimHeight)
+        ..climb = math.max(s.climb, 0)
+        ..speed = math.max(s.speed, t.minAirSpeed);
+    } else if (s.position.length <= minR && s.climb > 0.5) {
       // Subiendo con fuerza (al salir del agua o rozando una ladera): el
       // suelo te empuja hacia arriba, no te detiene.
       s.position = dir * minR;
@@ -544,9 +584,11 @@ class FlightPhysics {
     final up = s.up;
 
     _yaw(s, input.turn * t.airTurnRate * dt);
-    s.pitchAngle +=
-        (input.pitch * t.maxPitch * 1.3 - s.pitchAngle) *
-        _ease(t.pitchResponse, dt);
+    // C mantenida (monturas de agua): la nariz abajo (`mount.md` §18.4).
+    final wantPitch = input.descend && t.surfaceDive
+        ? -t.maxPitch * 1.3
+        : input.pitch * t.maxPitch * 1.3;
+    s.pitchAngle += (wantPitch - s.pitchAngle) * _ease(t.pitchResponse, dt);
 
     final accel = -t.waterDrag * (s.speed - t.swimCruise);
     if (pressed) s.speed += t.strokeBoost;

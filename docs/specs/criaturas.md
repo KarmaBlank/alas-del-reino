@@ -1514,3 +1514,66 @@ corazones; vínculo por comida, pelea y tiempo; mejoras con tope por
 corazones y puntos; equipo por casilla (silla solo en montables);
 `CompanionSheet` con habilidades y textos; ida y vuelta por JSON y
 partida vieja.
+
+## 18. Criaturas y agua (Aprobado, 2026-12-07)
+
+Pedido del dueño: subirse a las monturas acuáticas, nadar y bucear; y
+que los animales entiendan el agua.
+
+### 18.1 Monturas acuáticas
+
+- Antes la acuática nadaba siempre a media agua (lejos de la
+  superficie): no llegaba al jinete que nadaba y montada lo jalaba bajo
+  el agua.
+- **Te sigue a tu altura**: la compañera acuática nada hacia ti también
+  en vertical (con su rampa suave de §4.4); si nadas arriba, sube a
+  **nado de superficie** (`CreatureBody.surfaceSwim`): el lomo a ras del
+  agua (centro a 0,6 × su radio bajo la superficie), la cabeza puede
+  asomar.
+- **E la monta** en el agua como a las demás (alcance desde su centro).
+- **Montada** va en nado de superficie: el jinete sentado en el lomo,
+  con las piernas en el agua. **C bucea** con el jinete (`mount.md`
+  §18.4): la montura baja con él (el centro sigue al jinete, entre el
+  fondo y la superficie); al soltar C sube sola. El jinete respira
+  mientras va montado (§7.3).
+- Las anfibias (honu) igual, más lentas.
+
+### 18.2 Terrestres: el agua es la última opción
+
+- **Cerebro**: al elegir a dónde pasear evita el agua (hasta 4 intentos;
+  `CreatureBrain.avoid`). Las acuáticas evitan la tierra igual. Huyendo
+  o siguiéndote puede entrar si no hay otra.
+- **Cuerpo**: si el agua le pasa la altura de pie más un poco
+  (`waterHeight > altura de pie + 0,3 × radio`), **nada en la
+  superficie** (`CreatureBody.swimming`): el lomo flota a ras
+  (−0,35 × radio), la cabeza afuera, las patas **pedalean** bajo el
+  cuerpo (pasos cortos a media pata, sin buscar el fondo) y la columna
+  ondula (§4.4). **Nunca se hunde**: en aguas bajas camina por el fondo
+  como antes.
+- Montada en agua honda pasa lo mismo (la física del jinete ya nadaba,
+  §7.3).
+
+### 18.3 Aves y voladoras
+
+- Las aves no se paran en el agua (`mount.md` §18). Las criaturas con
+  alas que caminan (grifo, caballo alado) siguen §18.2 mientras no
+  vuelen (§16.7).
+
+### 18.4 Se nota dónde toca el agua
+
+- Cada criatura a < 40 u del jugador lleva su **`WakeEmitter`**
+  (`water.md` §11.2) y lo avanza con su suelo local (10 Hz): al **entrar**
+  al agua, chapuzón con gotas (más fuerte cuanto más rápido); **nadando
+  o vadeando** en movimiento, estela en V; quieta, una onda suave cada
+  1,4 s. Tamaño de la estela: 1,2 × su tamaño (0,3–3).
+- Cuenta como «en el agua» si el cuerpo cruza la superficie (las patas de
+  una que vadea, la que nada a ras); una nadadora honda no toca nada.
+- Costo: sin consultas nuevas al mundo; los anillos son los 24 de
+  `WaterRipples`.
+
+### 18.5 Pruebas
+
+`water_life_test.dart`: la terrestre en agua honda flota con el lomo a
+ras y no se hunde en 10 s; en agua baja camina por el fondo; el
+cerebro evita metas en el agua; la acuática en nado de superficie sube
+hasta el jinete.

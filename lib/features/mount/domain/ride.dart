@@ -384,7 +384,12 @@ class Ride {
       case BirdMode.waiting:
       case BirdMode.mounted:
         b.mode = BirdMode.waiting;
-        b.body.wingPhase += dt;
+        if (b.body.isGrounded) {
+          b.body.wingPhase += dt;
+        } else {
+          // Sobre el agua no se posa: suspendida (`mount.md` §18.1).
+          pilot.hover(b, dt, b.anchor);
+        }
         if (rider.isFalling) break;
         // Radio de estancia (§15): lejísimos, te sigue por arriba; fuera
         // del radio, se acerca un poco con un vuelo corto.
@@ -429,8 +434,7 @@ class Ride {
           b
             ..mode = BirdMode.landing
             ..timer = 0;
-          b.anchor.setFrom(dir *
-              (pilot.world.surfaceRadius(dir) + b.genome.groundOffset));
+          b.anchor.setFrom(_landSpot(b, dir));
         }
       case BirdMode.landing:
         if (!rider.isFalling &&
@@ -465,8 +469,10 @@ class Ride {
           final spot =
               rider.position + side.normalized() * (0.6 + 1.2 * b.genome.size);
           final dir = spot.normalized();
-          final point =
-              dir * (pilot.world.surfaceRadius(dir) + b.genome.groundOffset);
+          // Si nadas, se queda suspendida a tu lado (`mount.md` §18.1).
+          final point = pilot.world.isWater(dir)
+              ? pilot.hoverPoint(b, spot)
+              : dir * (pilot.world.surfaceRadius(dir) + b.genome.groundOffset);
           _approach(b, point, dt, face: rider.position, maxSpeed: callSpeed);
         }
     }
@@ -604,9 +610,14 @@ class Ride {
     side.normalize();
     Quaternion.axisAngle(up, 0.5).rotate(side);
     final spot = rider.position + side * restDistance;
-    final dir = spot.normalized();
-    return dir * (pilot.world.surfaceRadius(dir) + r.bird.genome.groundOffset);
+    return _landSpot(r.bird, spot);
   }
+
+  /// Tierra cerca de [spot] donde posarse; si solo hay agua, el punto
+  /// suspendido sobre ella (`mount.md` §18.1).
+  Vector3 _landSpot(BirdState b, Vector3 spot) =>
+      pilot.dryNear(spot, b.genome.groundOffset) ??
+      pilot.hoverPoint(b, spot);
 
   /// Te sigue en círculos bien arriba (§15). Si te quedas quieto un rato,
   /// baja a posarse cerca.

@@ -249,6 +249,23 @@ class CreatureBody {
   /// Cuánto más rápido acelera que lo normal (montada, sigue al jinete).
   double accelScale = 1;
 
+  /// Nado de superficie (`criaturas.md` §18.1): una nadadora que te sigue
+  /// o te lleva puede subir hasta tener el lomo a ras del agua (si no, se
+  /// queda a media agua).
+  bool surfaceSwim = false;
+
+  /// Una de patas en agua más honda que su altura de pie: flota con el
+  /// lomo a ras y pedalea (§18.2).
+  bool get swimming => _swimming;
+  bool _swimming = false;
+
+  /// Lo hondo que debe estar el agua (sobre su altura de pie, × el radio
+  /// del lomo) para que nade en vez de caminar por el fondo.
+  static const swimAbove = 0.3;
+
+  /// Flotando, la línea de la columna va a esto × el radio bajo el agua.
+  static const floatSink = 0.35;
+
   /// Viento del clima que mece colas y bigotes.
   final Vector3 wind = Vector3.zero();
 
@@ -395,6 +412,13 @@ class CreatureBody {
   void step(double dt) {
     _prevFrames.setAll(0, frames);
     final up = ground.normal;
+    // ¿Nada una de patas? (§18.2): el agua le pasa la altura de pie.
+    final midR = spine.radii[spine.count ~/ 2];
+    _swimming =
+        _legged &&
+        !_isSwimmer &&
+        ground.waterHeight > _standHeight + midR * swimAbove;
+    final floatH = ground.waterHeight - midR * floatSink;
 
     // ── Locomoción: la cabeza sigue la velocidad pedida ───────────────
     final maxAccel = (4.0 + 6 * genome.size) * accelScale;
@@ -470,12 +494,18 @@ class CreatureBody {
           (gesture == BodyGesture.eat ? _standHeight * 0.55 : 0) -
           _stepDip();
       final h = ground.heightOf(head.x, head.y, head.z);
-      head.addScaled(up, (targetH - h) * math.min(1.0, 12 * dt));
+      // Nadando: la cabeza afuera del agua, sin buscar el fondo (§18.2).
+      final want = _swimming ? floatH + spine.radii[0] * 0.9 : targetH;
+      head.addScaled(up, (want - h) * math.min(1.0, 12 * dt));
     } else if (_isSwimmer) {
-      // Debajo de la superficie y sobre el fondo.
+      // Debajo de la superficie y sobre el fondo (en nado de superficie,
+      // la cabeza puede asomar, §18.1).
       final h = ground.heightOf(head.x, head.y, head.z);
       final r = spine.radii[0];
-      final top = math.max(r, ground.waterHeight - r * 1.5);
+      final top = math.max(
+        r,
+        ground.waterHeight - r * (surfaceSwim ? 0.2 : 1.5),
+      );
       if (h > top) head.addScaled(up, top - h);
       if (h < r) head.addScaled(up, r - h);
     }
@@ -512,9 +542,11 @@ class CreatureBody {
       for (var l = 0; l < feet.length; l++) {
         final hip = _hip(l, up, fwd, _sHip);
         final h = ground.heightOf(hip.x, hip.y, hip.z);
+        // Nadando, las patas pedalean a media pata, sin buscar el fondo.
+        final drop = _swimming ? genome.legLength * 0.5 : h;
         ideal[l]
           ..setFrom(hip)
-          ..addScaled(up, -h)
+          ..addScaled(up, -drop)
           ..addScaled(velocity, stance + pl.swingTimeFor(sp2) * 0.5);
       }
       final stepping = gesture != BodyGesture.sleep;
@@ -525,7 +557,9 @@ class CreatureBody {
           ideal,
           sp2 * (1 - tiredness * 0.3),
           up,
-          pickTarget: footQuery == null ? null : (l, p) => footQuery!(p),
+          pickTarget: footQuery == null || _swimming
+              ? null
+              : (l, p) => footQuery!(p),
         );
       }
     }
@@ -712,7 +746,10 @@ class CreatureBody {
     // Franja cómoda: ni rozando el fondo ni asomada. Dentro de ella no
     // tira (en reposo no deriva); fuera, vuelve despacio.
     final lo = r * 2.5;
-    final hi = math.max(lo, ground.waterHeight - r * 3);
+    final hi = math.max(
+      lo,
+      ground.waterHeight - r * (surfaceSwim ? 0.6 : 3),
+    );
     if (ground.waterHeight > 0) {
       final edge = h < lo ? lo : (h > hi ? hi : h);
       v += ((edge - h) * 2).clamp(-maxV, maxV);
@@ -825,10 +862,12 @@ class CreatureBody {
       // Peso: al arrancar el anca baja y el pecho sube; al frenar, al
       // revés (lo marca [_surge]).
       final surge = -_surge * 0.09 * _standHeight * (2 * t - 1);
-      final target =
-          base +
-          _standHeight * (1 - lower(t) - tiredness * 0.12) * (1 - 0.1 * t) +
-          surge;
+      // Nadando (§18.2): el lomo flota a ras del agua.
+      final target = _swimming
+          ? ground.waterHeight - spine.radii[i] * floatSink
+          : base +
+                _standHeight * (1 - lower(t) - tiredness * 0.12) * (1 - 0.1 * t) +
+                surge;
       final o = i * 3;
       final h = ground.heightOf(
         spine.pos[o],

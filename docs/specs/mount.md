@@ -531,3 +531,60 @@ El ave sigue igual. En las criaturas terrestres el jinete se dibuja
 apoyado en el lomo real de la columna procedural, inclinado con ella y
 con las piernas abiertas según el ancho del lomo; se puede saltar salvo
 en las especies pesadas. Detalle en `criaturas.md` §7.3.1 y §7.3.2.
+
+## 18. El ave no se para en el agua; bucear montado (Aprobado, 2026-12-07)
+
+Pedido del dueño: las aves se paraban encima del agua como si fuera
+tierra. Un ave **se posa solo en tierra**; sobre el agua se queda
+aleteando, rozándola.
+
+### 18.1 El ave sola
+
+- Al posarse (llega a tu lado, se aparta a su radio de estancia o baja
+  de dar vueltas) busca **tierra** cerca del punto que quería: el punto
+  mismo y, si es agua, 8 rumbos a 3, 6, 10 y 14 u (`BirdPilot.dryNear`).
+  Se posa en la primera seca.
+- Si no hay tierra a ≤ 14 u (en medio de un lago o del mar) se queda
+  **suspendida**: a `0,5 + 0,5 × tamaño` u sobre el agua, aleteando
+  suave y meciéndose ±0,15 u (`BirdPilot.hover`, a paso fijo). Cuenta
+  como esperando (radio de estancia, X la llama, E la monta).
+- Las patas casi rozan: su estela (`water.md` §11.2) levanta rocío bajo
+  ella (§18.3).
+
+### 18.2 El ave montada
+
+- Bajar despacio al agua **no la posa**: queda planeando a ras, a 0,3 u
+  del agua y con la rapidez mínima (`FlightTuning.hoverOverWater`); se
+  sube aleteando. Rozando deja rocío y estela (§18.3).
+- Bajarse sobre el agua: el viajero cae y nada; el ave queda suspendida
+  (§18.1).
+
+### 18.3 Se nota dónde toca el agua
+
+El enganche ya existe: `water.md` §11 (de la sesión de clima). Quien
+toca el agua llama `WorldGame.waterRipples.touch(punto, fuerza,
+{splash})` o, mejor, lleva su `WakeEmitter`, que decide solo cuándo
+dejar estela, rocío o chapuzón.
+
+- El viajero y el ave ya lo tienen (`WorldGame._touchWater`): el ave
+  suspendida o rozando el agua queda a < 2,5 u, así que levanta rocío y
+  deja estela sola.
+- Las criaturas llevan uno cada una (`criaturas.md` §18.4).
+- Bucear y salir con la montura de agua: el chapuzón lo da la estela del
+  viajero (entra y sale del agua).
+
+### 18.4 Bucear montado (monturas de agua)
+
+- Montado en una de agua o anfibia, **mantener C** en la superficie
+  **bucea** con el jinete encima (`FlightInput.descend`,
+  `FlightTuning.surfaceDive`); bajo el agua, C mantiene la nariz abajo;
+  soltándola, sube sola despacio (su flotación). Espacio da brazadas.
+  W/S cabecean como antes. Detalle en `criaturas.md` §18.1.
+- A pie y en las terrestres C sigue siendo agacharse (`primera_persona.md`
+  §10); en el agua no se agacha.
+
+### 18.5 Pruebas
+
+`water_life_test.dart`: el ave busca tierra cerca y, sin tierra, queda
+suspendida sobre el agua sin bajar a ella; montada rozando no se posa;
+C bucea solo con `surfaceDive`.

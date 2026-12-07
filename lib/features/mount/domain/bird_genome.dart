@@ -481,8 +481,10 @@ class BirdGenome {
     maxSpeed: 22 + 3 * size,
     boostAccel: 6,
     airTurnRate: 1.5 / math.sqrt(size),
-    // El ave no se zambulle: al tocar el agua se posa y flota.
+    // El ave no se zambulle ni se posa en el agua: la roza planeando
+    // (`mount.md` §18.2).
     diveMinSink: 1e9,
+    hoverOverWater: true,
     faceTurnRate: 4 / size,
   );
 

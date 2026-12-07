@@ -99,6 +99,8 @@ abstract final class MountTuning {
           // Se bucea con el viajero encima; sale sola a flote despacio.
           buoyancy: 0.6,
           diveMinSink: 0.6,
+          // C bucea con el jinete encima (`criaturas.md` §18.1).
+          surfaceDive: true,
           faceTurnRate: 4,
         );
       case MountKind.amphibious:
@@ -115,6 +117,7 @@ abstract final class MountTuning {
           strokeBoost: top * 0.15,
           buoyancy: 0.8,
           diveMinSink: 0.8,
+          surfaceDive: true,
           faceTurnRate: 3,
         );
       case MountKind.air:

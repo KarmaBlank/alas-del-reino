@@ -11,6 +11,7 @@ class FlightInput {
     this.walk,
     this.interact = false,
     this.dodge = false,
+    this.descend = false,
   });
 
   /// -1 izquierda … +1 derecha.
@@ -38,12 +39,17 @@ class FlightInput {
   /// vista lo retiene hasta el siguiente paso de la física, como [interact].
   final bool dodge;
 
+  /// C mantenida: en el agua, montado en una de agua, bucea (`mount.md`
+  /// §18.4). A pie es agacharse (no llega aquí).
+  final bool descend;
+
   /// La misma entrada con otra [walk], [interact], [action] o [dodge].
   FlightInput copyWith({
     Vector3? walk,
     bool? interact,
     bool? action,
     bool? dodge,
+    bool? descend,
   }) =>
       FlightInput(
         turn: turn,
@@ -53,6 +59,7 @@ class FlightInput {
         walk: walk ?? this.walk,
         interact: interact ?? this.interact,
         dodge: dodge ?? this.dodge,
+        descend: descend ?? this.descend,
       );
 
   static const none = FlightInput();

@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
 import '../../interaction/domain/interact_target.dart';
+import '../../planet/domain/water_ripples.dart';
 import '../../mount/domain/ride.dart';
 import '../../planet/domain/world_atlas.dart';
 import '../../world/presentation/world_game.dart';
@@ -64,6 +65,9 @@ class _Live {
   /// Ya se posó al menos una vez (las lejanas se posan solo al dar paso).
   bool posed = false;
   double brainAcc = 0, groundAcc = 0, seenFor = 0;
+
+  /// Su estela y sus chapuzones en el agua (§18.4, `water.md` §11.2).
+  final WakeEmitter wake = WakeEmitter();
 
   /// Paso fijo del cuerpo, desfasado por la semilla (§4.8).
   late final StepClock clock = StepClock(genome.seed);
@@ -860,6 +864,17 @@ class CreatureController {
     return ground;
   }
 
+  /// Lo que evita al pasear (§18.2): el agua las de tierra, la tierra
+  /// las acuáticas; las anfibias, nada.
+  bool Function(vm.Vector3 p)? _avoidFor(SpeciesDef s) {
+    final w = _world!.world;
+    if (s.mount == MountKind.amphibious) return null;
+    final swims = s.aquatic || s.mount == MountKind.water;
+    return swims
+        ? (p) => !w.isWater(p.normalized())
+        : (p) => w.isWater(p.normalized());
+  }
+
   _Live _makeLive(
     String key,
     CreatureGenome genome,
@@ -886,7 +901,9 @@ class CreatureController {
       size: genome.size,
       seed: genome.seed,
       up: spot.normalized(),
-    );
+    )..avoid = _avoidFor(genome.species);
+    // La compañera nadadora sube a tu altura (§18.1).
+    body.surfaceSwim = key == CreatureLink.companionKey;
     final live = _Live(
       key: key,
       genome: genome,
@@ -980,6 +997,7 @@ class CreatureController {
       l.body.ground.waterHeight = g.waterHeight;
       // Quieta, sus patas no dan pasos: que sigan pegadas al suelo real.
       if (l.distance < lodA && l.body.speed < 0.2) l.body.settleFeet();
+      _waterTouch(l, dist);
     }
 
     // Los ojos siguen al jugador si está cerca y no huye de él (§4.5.3).
@@ -1542,8 +1560,12 @@ class CreatureController {
     final side = up.cross(back)..normalize();
     final dist = l.genome.size * 1.2 + 1.5;
     final goal = me + back * dist + side * (dist * 0.5);
+    // La nadadora te sigue también en altura, un poco más abajo que tú
+    // (§18.1); las demás, por el suelo.
+    final swims = l.genome.species.aquatic;
+    if (swims) goal.addScaled(up, -0.5 * l.genome.size);
     final to = goal - b.center;
-    to.sub(up * to.dot(up));
+    if (!swims) to.sub(up * to.dot(up));
     final d = to.length;
     if (b.center.distanceTo(me) > 150) {
       b.teleport(_groundNear(me, 2));
@@ -1557,6 +1579,38 @@ class CreatureController {
     b.desiredVelocity.setFrom(d > 1e-6 ? to / d * speed : vm.Vector3.zero());
     b.lookTarget = d < 3 ? me : null;
     b.gesture = BodyGesture.stand;
+  }
+
+  /// Distancia hasta la que dejan estela en el agua (§18.4).
+  static const touchRange = 40.0;
+
+  /// Chapuzón al entrar al agua y estela al moverse en ella (§18.4), con
+  /// su `WakeEmitter` (`water.md` §11.2). Corre con el suelo local
+  /// (10 Hz), sin consultas nuevas al mundo.
+  void _waterTouch(_Live l, double dist) {
+    final b = l.body;
+    final g = b.ground;
+    if (dist > touchRange || g.waterHeight <= 0.02) {
+      l.wake.reset();
+      return;
+    }
+    final c = b.center;
+    final above = g.heightOf(c.x, c.y, c.z) - g.waterHeight;
+    final r = l.genome.size * 0.5;
+    // Toca la superficie: el cuerpo cruza el plano del agua (las patas
+    // de una que vadea cuentan; una nadadora honda, no).
+    final touching = above < r + 0.3 && above > -(r + 0.3);
+    vm.Vector3 surface(vm.Vector3 p) =>
+        p - g.normal * (g.heightOf(p.x, p.y, p.z) - g.waterHeight);
+    l.wake.step(
+      0.1,
+      c,
+      touching ? 0 : above,
+      touching,
+      game.waterRipples,
+      size: (l.genome.size * 1.2).clamp(0.3, 3.0),
+      surface: surface,
+    );
   }
 
   /// Montada: el cuerpo va debajo del jinete (§7.3). La física manda al

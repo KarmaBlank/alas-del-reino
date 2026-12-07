@@ -27,6 +27,69 @@ class BirdPilot {
   /// Altura mínima sobre el suelo mientras no esté posándose.
   static const clearance = 4.0;
 
+  /// Distancias a las que busca tierra para posarse (`mount.md` §18.1).
+  static const dryRings = [3.0, 6.0, 10.0, 14.0];
+
+  /// Suspendida sobre el agua: patas a esto del agua (u).
+  static double hoverLift(double size) => 0.5 + 0.5 * size;
+
+  /// Un punto seco donde posarse cerca de [point] (el mismo si es tierra):
+  /// 8 rumbos en cada anillo de [dryRings]. null: solo agua alrededor.
+  /// El punto queda sobre el suelo más [groundOffset].
+  Vector3? dryNear(Vector3 point, double groundOffset) {
+    final up = point.normalized();
+    if (!world.isWater(up)) {
+      return up * (world.surfaceRadius(up) + groundOffset);
+    }
+    var e1 = up.cross(Vector3(0, 1, 0));
+    if (e1.length2 < 1e-6) e1 = up.cross(Vector3(1, 0, 0));
+    e1.normalize();
+    final e2 = up.cross(e1);
+    final r = point.length;
+    for (final ring in dryRings) {
+      for (var i = 0; i < 8; i++) {
+        final a = i * math.pi / 4;
+        final dir = (up + (e1 * math.cos(a) + e2 * math.sin(a)) * (ring / r))
+          ..normalize();
+        if (!world.isWater(dir)) {
+          return dir * (world.surfaceRadius(dir) + groundOffset);
+        }
+      }
+    }
+    return null;
+  }
+
+  /// Dónde queda suspendida sobre el agua en [point].
+  Vector3 hoverPoint(BirdState b, Vector3 point) {
+    final up = point.normalized();
+    return up *
+        (world.surfaceRadius(up) +
+            b.genome.groundOffset +
+            hoverLift(b.genome.size));
+  }
+
+  /// Suspendida sobre el agua (`mount.md` §18.1): aletea suave en
+  /// [anchor], meciéndose. El rocío bajo ella lo pone la estela del ave
+  /// (`water.md` §11.2).
+  void hover(BirdState b, double dt, Vector3 anchor) {
+    final up = anchor.normalized();
+    final bob = 0.15 * math.sin(b.timer * 4);
+    fly(
+      b,
+      dt,
+      target: anchor + up * bob,
+      targetVelocity: Vector3.zero(),
+      maxSpeed: 3,
+      landing: true,
+    );
+    final s = b.body;
+    s
+      ..flapPower = 2
+      ..lift = 2
+      ..pitchAngle = s.pitchAngle * 0.9;
+    s.wingPhase += dt * 6;
+  }
+
   void fly(
     BirdState b,
     double dt, {
@@ -102,10 +165,25 @@ class BirdPilot {
     s.updraft = 0;
   }
 
-  /// Se posa en el suelo donde está y queda esperando.
+  /// Se posa en el suelo donde está y queda esperando. Sobre el agua no
+  /// se posa: queda suspendida (`mount.md` §18.1).
   void settle(BirdState b, {Vector3? face}) {
     final s = b.body;
     final dir = s.position.normalized();
+    if (world.isWater(dir)) {
+      final p = hoverPoint(b, s.position);
+      s
+        ..position = p
+        ..mode = MotionMode.airborne
+        ..inWater = false
+        ..climb = 0;
+      b
+        ..mode = BirdMode.waiting
+        ..timer = 0
+        ..velocity.setZero()
+        ..anchor.setFrom(p);
+      return;
+    }
     s
       ..position = dir * (world.surfaceRadius(dir) + b.genome.groundOffset)
       ..mode = MotionMode.grounded

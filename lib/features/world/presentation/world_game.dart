@@ -1346,6 +1346,8 @@ class WorldGame {
             action: input.action || _actionLatch,
             interact: _interactLatch,
             dodge: _dodgeLatch && _deathT < 0,
+            // C montado en una de agua: bucea (`mount.md` §18.4).
+            descend: crouchHeld && _onCreature,
           ),
           _clock.step,
         );

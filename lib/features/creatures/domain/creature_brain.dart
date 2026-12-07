@@ -59,6 +59,13 @@ class CreatureBrain {
   /// nadie. Lo pone quien la maneja antes de [decide].
   Vector3? trail;
 
+  /// Lugares que evita al pasear (`criaturas.md` §18.2): el agua para las
+  /// de tierra, la tierra para las acuáticas. null: ninguno.
+  bool Function(Vector3 p)? avoid;
+
+  /// Intentos para encontrar una meta que no evite.
+  static const avoidTries = 4;
+
   /// Distancia a la que sigue a [trail] (u).
   double get trailGap => 2.5 + size;
 
@@ -252,6 +259,16 @@ class CreatureBrain {
   }
 
   void _pickGoal() {
+    final no = avoid;
+    for (var i = 0; i < avoidTries; i++) {
+      _pickGoalOnce();
+      if (no == null || !no(_goal)) return;
+    }
+    // Nada mejor alrededor: se queda en casa.
+    _goal.setFrom(home);
+  }
+
+  void _pickGoalOnce() {
     final a = _random.nextDouble() * 2 * math.pi;
     final r = homeRadius * math.sqrt(_random.nextDouble());
     // Sobre el plano tangente del hogar (sin conocer el mundo).
