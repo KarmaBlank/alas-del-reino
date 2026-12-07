@@ -300,13 +300,31 @@ dentro de un corral».
   que faltan (como los ayudantes de Ecos).
 - **Se ve**: hasta 4 pasean (lo de hoy, `StableWalkers`); la que tiene
   algo que hacer **camina a la huerta o al corral** (su punto de trabajo)
-  y se queda ahí 4–8 s antes de volver a pasear.
+  y se queda ahí 4–8 s antes de volver a pasear. *(Pendiente: hoy siguen
+  paseando alrededor del establo; el trabajo ya ocurre.)*
+- Implementación (`farm/domain/helper_jobs.dart`, `FarmController`):
+  - cada 120 s del mundo, quien tiene el establo cuenta las vueltas (≤ 5
+    de una vez) de sus compañeras del establo (≤ 10);
+  - Minar y Pescar dan cosas que van directo al cofre de la base
+    (`BuildingController.helpToChest`, el pedido `ayuda` de siempre);
+  - Regar, Cultivar y Cargar son el pedido `ayudar` de la granja: el
+    anfitrión decide el cambio `ayudado` (celdas mojadas, cosechadas y
+    vueltas a sembrar, animales cuyo producto se llevó) y lo cosechado o
+    cargado va al cofre. Cultivar y Cargar no trabajan si la base no
+    tiene un cofre con lugar (lo maduro y lo listo esperan);
+  - Pescar mira una vez por base si hay agua a ≤ 30 u (16 rumbos a 8,
+    16, 24 y 30 u) y saca un pez de esa agua (`FishCatalog.roll`);
+  - el vínculo ganado se suma a la compañera al momento y las vueltas se
+    guardan en `jugador_granja.json`.
+- «Traer piedras» del establo (`StableHelp`) ya no da piedras: ahora es
+  Minar, aquí.
 
 ### 9.2 Afuera, contigo
 
 - **Pescar**: si la compañera que llevas afuera tiene el oficio Pescar,
-  la zona buena del minijuego de pesca es **25 % más ancha**
-  (`HelperJobs.fishingBonus`, lo lee `WildController`).
+  la **ventana para clavar** del minijuego de pesca dura **25 % más**
+  (el minijuego no tiene «zona buena»: es lo más parecido;
+  `HelperJobs.fishingBonus`, `FishingMinigame.windowScale`).
 - **Cargar**: la compañera de carga afuera suma **+4 casillas** a las
   alforjas del ave (cuando el ave tenga alforjas). Hasta entonces la
   ficha lo marca «pronto».

@@ -38,10 +38,8 @@ abstract final class StableHelp {
       add('baya', 3);
       if (roll % 3 == 0) add(Plants.pick(roll ~/ 3).seed, 1);
     }
-    if (jobs.contains(HelpJob.stones)) {
-      add('piedra', 2);
-      if ((roll ~/ 7) % 3 == 0) add('cristal', 1);
-    }
+    // Las piedras ahora son «Minar», con el nivel y el vínculo de cada
+    // compañera: las trae la granja (`granja.md` §9, `HelperJobs`).
     if (jobs.contains(HelpJob.feathers)) add('pluma', 1);
     // Acicalarse: todas, a veces.
     if ((roll ~/ 31) % 4 == 0) add('pluma', 1);

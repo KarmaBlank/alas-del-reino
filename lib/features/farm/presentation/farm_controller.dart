@@ -8,10 +8,13 @@ import '../../building/domain/base_grid.dart';
 import '../../building/domain/build_state.dart';
 import '../../building/domain/pieces.dart';
 import '../../building/domain/plants.dart';
+import '../../building/domain/stable_help.dart';
 import '../../camp/data/camp_store.dart';
 import '../../camp/presentation/camp_controller.dart';
 import '../../combat/domain/bow.dart' show ArrowTarget;
 import '../../coop/presentation/coop_controller.dart';
+import '../../creatures/domain/companion.dart';
+import '../../fishing/domain/fish_catalog.dart';
 import '../../interaction/domain/interact_target.dart';
 import '../../inventory/domain/inventory.dart';
 import '../../inventory/domain/item_catalog.dart';
@@ -22,6 +25,7 @@ import '../domain/farm_animals.dart';
 import '../domain/farm_authority.dart';
 import '../domain/farm_items.dart';
 import '../domain/farm_state.dart';
+import '../domain/helper_jobs.dart';
 import '../domain/pens.dart';
 import '../domain/plots.dart';
 import 'farm_bodies.dart';
@@ -105,12 +109,21 @@ class FarmController {
 
   void _loadPlayer() {
     final d = _store.readJson(['jugador_granja.json']);
+    _trips.clear();
+    for (final e in ((d?['vueltas'] as Map?) ?? const {}).entries) {
+      final k = int.tryParse('${e.key}');
+      if (k != null && e.value is num) _trips[k] = (e.value as num).toInt();
+    }
     _can = ((d?['regadera'] as num?)?.toInt() ?? PlotRules.canCharges)
         .clamp(0, PlotRules.canCharges);
   }
 
   void _savePlayer() =>
-      _store.writeJson(['jugador_granja.json'], {'v': 1, 'regadera': _can});
+      _store.writeJson(['jugador_granja.json'], {
+        'v': 1,
+        'regadera': _can,
+        'vueltas': {for (final e in _trips.entries) '${e.key}': e.value},
+      });
 
   void _saveWorld() {
     _dirty = false;
@@ -204,6 +217,7 @@ class FarmController {
     }
     _updateCanDrag();
     _updateRain(dt);
+    _updateHelpers();
     _view?.update(dt);
     _sync(dt);
     _drawBodies();
@@ -1064,6 +1078,125 @@ class FarmController {
     return x * math.cos(yaw) + z * math.sin(yaw);
   }
 
+  // ── Ayudantes del establo (§9) ─────────────────────────────────────
+
+  /// Tus compañeras (las engancha la página).
+  CompanionParty Function()? party;
+
+  /// La base de tu establo y cómo dejar cosas en su cofre (la
+  /// construcción, `construccion.md` §9).
+  BuildBase? Function()? stableBase;
+  void Function(int base, Map<String, int> items)? toChest;
+
+  double _helpedUntil = -1;
+
+  /// Vueltas trabajadas por compañera (semilla del genoma), para el
+  /// vínculo: +1 cada 10.
+  final Map<int, int> _trips = {};
+
+  /// Agua para pescar cerca de cada base (null: no hay).
+  final Map<int, FishWater?> _baseWater = {};
+
+  static Set<FarmJob> jobsOf(Companion c) => HelperJobs.of(
+        elements: c.species.elements,
+        mount: c.species.mount,
+        aquatic: c.species.aquatic,
+        size: c.genome.size,
+      );
+
+  /// Afuera contigo: la que pesca alarga la ventana de clavar (§9.2).
+  double fishingScale() {
+    final c = party?.call().out;
+    if (c == null || !jobsOf(c).contains(FarmJob.fish)) return 1;
+    return 1 + HelperJobs.fishingBonus;
+  }
+
+  void _updateHelpers() {
+    final p = party?.call();
+    final base = stableBase?.call();
+    final now = _age;
+    if (p == null || base == null || p.stable.isEmpty) {
+      _helpedUntil = now;
+      return;
+    }
+    if (_helpedUntil < 0) _helpedUntil = now;
+    final trips = StableHelp.tripsBetween(_helpedUntil, now);
+    if (trips <= 0) return;
+    _helpedUntil = now;
+    // Lejos, la base duerme (como el establo).
+    if (base.center.distanceTo(_pos) > StableHelp.awakeReach) return;
+    final n = math.min(trips, 5);
+    final items = <String, int>{};
+    var water = false, carry = false;
+    var grow = 0;
+    final night = camp.nightFactor > 0.5;
+    final pond = _waterNear(base);
+    final slot = (now / StableHelp.interval).floor();
+    for (final c in p.stable.take(HelperJobs.maxPerBase)) {
+      final jobs = jobsOf(c);
+      for (var k = 0; k < n; k++) {
+        final roll = mixRoll(c.genome.seed, slot - k, 0x6a7a);
+        void add(Map<String, int> m) {
+          for (final e in m.entries) {
+            items[e.key] = (items[e.key] ?? 0) + e.value;
+          }
+        }
+
+        if (jobs.contains(FarmJob.mine)) {
+          add(HelperJobs.mineTrip(c.level, c.hearts, roll));
+        }
+        if (jobs.contains(FarmJob.fish)) {
+          add(HelperJobs.fishTrip(pond, c.level, roll, night: night));
+        }
+      }
+      if (jobs.contains(FarmJob.water)) water = true;
+      if (jobs.contains(FarmJob.carry)) carry = true;
+      if (jobs.contains(FarmJob.cultivate)) grow = math.max(grow, c.level);
+      // Vínculo por trabajar (+1 cada 10 vueltas; nunca baja).
+      final before = _trips[c.genome.seed] ?? 0;
+      _trips[c.genome.seed] = before + n;
+      final bond = HelperJobs.bondFrom(before, before + n);
+      if (bond > 0) c.bond = math.min(100.0, c.bond + bond);
+    }
+    _savePlayer();
+    if (items.isNotEmpty) toChest?.call(base.id, items);
+    // Cosechar y cargar solo si hay cofre con lugar adonde llevarlo.
+    final chests = build().chestsOf(base.id);
+    final room = chests.any((c) => c.$2.roomFor('huevo') > 0);
+    if (!room) {
+      grow = 0;
+      carry = false;
+    }
+    if (!water && grow == 0 && !carry) return;
+    _request({
+      'k': 'ayudar',
+      'b': base.id,
+      'regar': water,
+      'cultivar': grow,
+      'cargar': carry,
+    });
+  }
+
+  /// El agua más cercana a ≤ 30 u del centro de [b] (para pescar), una
+  /// vez por base.
+  FishWater? _waterNear(BuildBase b) {
+    if (_baseWater.containsKey(b.id)) return _baseWater[b.id];
+    final w = game.flightWorld;
+    FishWater? got;
+    final f = b.frame;
+    for (final r in [8.0, 16.0, 24.0, HelperJobs.fishReach]) {
+      for (var k = 0; k < 16 && got == null; k++) {
+        final a = k * math.pi / 8;
+        final d = f.toWorld(math.cos(a) * r, math.sin(a) * r).normalized();
+        if (!w.isWater(d)) continue;
+        got = FishCatalog.waterOf(
+            surfaceAboveSea: 0, depth: w.seaRadius - w.floorRadius(d));
+      }
+      if (got != null) break;
+    }
+    return _baseWater[b.id] = got;
+  }
+
   // ── Lluvia (§4.4) ──────────────────────────────────────────────────
 
   double _rainT = 0;
@@ -1261,6 +1394,11 @@ class FarmController {
       if (c['j'] == _me) camp.say('¡Al corral!');
     }
     if (fx.spent.isNotEmpty) camp.spend(fx.spent);
+    final chest = toChest;
+    if (c['k'] == 'ayudado' && fx.gained.isNotEmpty && chest != null) {
+      chest((c['b'] as num).toInt(), fx.gained);
+      return;
+    }
     if (fx.gained.isNotEmpty) {
       camp.receive(fx.gained);
       camp.say([

@@ -126,6 +126,10 @@ class FishingMinigame {
 
   FishPhase phase = FishPhase.idle;
 
+  /// Cuánto más dura la ventana de clavar (la compañera que pesca,
+  /// `granja.md` §9.2): 1 normal.
+  double Function()? windowScale;
+
   /// Por qué se perdió (para el aviso).
   String? lostReason;
 
@@ -302,7 +306,8 @@ class FishingMinigame {
       case FishPhase.waiting:
         if (phaseTime >= biteAt) _go(FishPhase.bite);
       case FishPhase.bite:
-        if (phaseTime >= FishingTuning.biteWindowSec) {
+        if (phaseTime >=
+            FishingTuning.biteWindowSec * (windowScale?.call() ?? 1)) {
           _lose('Se fue sin picar');
         }
       case FishPhase.fight:

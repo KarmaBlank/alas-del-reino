@@ -4,6 +4,7 @@ import '../../building/domain/plants.dart';
 import '../../wildlife/domain/game_animals.dart';
 import 'farm_animals.dart';
 import 'farm_state.dart';
+import 'helper_jobs.dart';
 import 'pens.dart';
 import 'plots.dart';
 
@@ -206,6 +207,9 @@ class FarmAuthority {
         }
         if (ids.isEmpty) return null;
         return out('recogido', {'pen': penId, 'as': ids, 'o': loot});
+      // ── Ayudantes del establo (§9) ─────────────────────────────────
+      case 'ayudar':
+        return _help(r, base, now, out);
       case 'sacar':
         final penId = _int(r['pen']);
         final a = _int(r['a']);
@@ -213,6 +217,65 @@ class FarmAuthority {
         return out('sale', {'pen': penId, 'a': a});
     }
     return null;
+  }
+
+  /// Lo que hacen en la huerta y los corrales de [base] las compañeras
+  /// del establo: regar ([r]`regar`), cultivar con el nivel [r]`cultivar`
+  /// (0: nadie) y cargar los productos ([r]`cargar`). Lo cosechado y lo
+  /// cargado va a quien pide (que lo deja en el cofre).
+  Map<String, Object?>? _help(Map<String, Object?> r, int base, double now,
+      Map<String, Object?> Function(String, Map<String, Object?>) out) {
+    final plots = state.plotsOf(base);
+    final wet = <int>[], cut = <int>[];
+    final resow = <String, String>{};
+    final loot = <String, int>{};
+    void add(Map<String, int> m) {
+      for (final e in m.entries) {
+        if (e.value > 0) loot[e.key] = (loot[e.key] ?? 0) + e.value;
+      }
+    }
+
+    final level = _int(r['cultivar']);
+    for (final e in plots.entries) {
+      final p = e.value, def = p.def;
+      if (def == null) continue;
+      if (p.ripe(now)) {
+        if (level <= 0) continue;
+        final roll = mixRoll(base, e.key, now.floor());
+        final got = HelperJobs.harvest(PlotState.harvest(def, roll), level, roll);
+        cut.add(e.key);
+        // Vuelve a sembrar con una semilla de lo que dio.
+        if ((got[def.seed] ?? 0) > 0) {
+          got[def.seed] = got[def.seed]! - 1;
+          resow['${e.key}'] = def.id;
+        }
+        add(got);
+      } else if (r['regar'] == true && !p.wetAt(now)) {
+        wet.add(e.key);
+      }
+    }
+    final pens = <String, List<int>>{};
+    if (r['cargar'] == true) {
+      for (final e in state.pens.entries) {
+        if (e.value.base != base) continue;
+        final ids = <int>[];
+        for (final a in e.value.animals.values) {
+          final n = ProductRules.ready(a, now);
+          if (n <= 0) continue;
+          ids.add(a.id);
+          add({a.species.product: n});
+        }
+        if (ids.isNotEmpty) pens['${e.key}'] = ids;
+      }
+    }
+    if (wet.isEmpty && cut.isEmpty && pens.isEmpty) return null;
+    return out('ayudado', {
+      'c': wet,
+      'cos': cut,
+      'res': resow,
+      'pens': pens,
+      'o': loot,
+    });
   }
 
   /// Bases y corrales que ya no están (los borró la construcción): un

@@ -69,8 +69,8 @@ void main() {
       expect(StableHelp.jobsFor([CreatureElement.plant]), {HelpJob.berries});
       expect(StableHelp.jobsFor([CreatureElement.fire, CreatureElement.water]),
           {HelpJob.light, HelpJob.water});
-      final trip = StableHelp.trip({HelpJob.stones}, 1);
-      expect(trip['piedra'], 2);
+      // Minar lo hace la granja (`granja.md` §9).
+      expect(StableHelp.trip({HelpJob.stones}, 1)['piedra'], isNull);
       expect(StableHelp.trip({HelpJob.feathers}, 31)['pluma'], 1);
     });
 

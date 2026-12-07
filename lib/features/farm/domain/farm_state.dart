@@ -170,6 +170,26 @@ class FarmState {
           pen?.animals[_int(id)]?.since = now;
         }
         add(fx.gained, c['o']);
+      case 'ayudado':
+        final m = plots[base];
+        for (final k in keys) {
+          m?[k]?.water(now);
+        }
+        final resow = (c['res'] as Map?) ?? const {};
+        for (final k in (c['cos'] as List?) ?? const []) {
+          final p = m?[_int(k)];
+          if (p == null) continue;
+          p.clear();
+          final id = resow['$k'];
+          if (id is String) p.sow(id, now);
+        }
+        for (final e in ((c['pens'] as Map?) ?? const {}).entries) {
+          final pen = pens[int.tryParse('${e.key}') ?? -1];
+          for (final id in (e.value as List?) ?? const []) {
+            pen?.animals[_int(id)]?.since = now;
+          }
+        }
+        add(fx.gained, c['o']);
       case 'sale':
         final pen = pens[_int(c['pen'])];
         final a = pen?.animals.remove(_int(c['a']));

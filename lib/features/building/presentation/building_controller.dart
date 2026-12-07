@@ -1148,6 +1148,16 @@ class BuildingController {
 
   // ── Establo y ayudas (§9) ──────────────────────────────────────────
 
+  /// La base de tu establo: ahí trabajan tus compañeras también en la
+  /// granja (`granja.md` §9).
+  BuildBase? get stableBase => _myStableBase;
+
+  /// Deja [items] en el primer cofre de [base] (lo que traen las
+  /// ayudantes de la granja; lo que no cabe se queda afuera).
+  void helpToChest(int base, Map<String, int> items) {
+    if (items.isNotEmpty) _request({'k': 'ayuda', 'b': base, 'o': items});
+  }
+
   BuildBase? get _myStableBase {
     final id = _stableBase[_seed];
     BuildBase? b = id == null ? null : _state.bases[id];

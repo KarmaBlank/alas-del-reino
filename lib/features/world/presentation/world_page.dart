@@ -372,6 +372,12 @@ class _WorldPageState extends State<WorldPage> {
     _combat
       ..extraArrowTargets = _farm.arrowTargets
       ..onExtraArrowHit = _farm.arrowHit;
+    // Ayudantes del establo en la granja (`granja.md` §9).
+    _farm
+      ..party = (() => _creatures.party)
+      ..stableBase = (() => _building.stableBase)
+      ..toChest = _building.helpToChest;
+    _wild.fishing.windowScale = _farm.fishingScale;
     _game.onMusicFrame = _music.frame; // música (`audio.md` §8)
     // Objetivo único de la E (`recursos.md` §5.1): lo de cada sistema.
     _camp.offerSources.addAll([
