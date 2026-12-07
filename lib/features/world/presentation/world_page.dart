@@ -1149,6 +1149,9 @@ class _WorldPageState extends State<WorldPage> {
                 child: CombatCrossView(
                   view: _combat.hud,
                   flash: _combat.flash,
+                  aim: _combat.aim,
+                  hitMark: _combat.hitMark,
+                  hitMarkFull: () => _combat.hitMarkFull,
                 ),
               ),
             // barra (la barra mide ~70 px × escala): panel del aldeano,

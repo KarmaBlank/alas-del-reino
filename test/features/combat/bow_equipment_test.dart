@@ -81,6 +81,14 @@ void main() {
         }
       }
       expect(hit, 'w1');
+      // Queda clavada en ella y la sigue (§17.3); a los 3 s se va.
+      final a = f.arrows.single;
+      expect(a.stuckTo, 'w1');
+      f.follow((_) => Vector3(0, r + 1, 12));
+      expect(a.position.z, closeTo(12 + a.stuckOffset.z, 1e-9));
+      for (var i = 0; i < 200; i++) {
+        f.step(dt, ground: (_) => r, targets: targets);
+      }
       expect(f.arrows, isEmpty);
     });
 

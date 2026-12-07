@@ -417,6 +417,7 @@ lista: los números viejos no cambian):
 | `clang` | Bloqueo | Parciales metálicos (1 200, 1 870, 2 650 Hz) que se apagan en 0,35 s + clic |
 | `parry` | Parry | Campanada brillante (2 637 y 3 951 Hz) con cola de 0,7 s + clic |
 | `cloth` | Esquiva | Ruido por pasabanda 900 Hz con forma de soplo corto, 0,22 s |
+| `bowString` | Soltar el arco (`combate.md` §17.3) | Chasquido de ruido (1,4 kHz) + zumbido grave que cae (180 Hz), 0,3 s |
 
 `pitch` cambia el tono (el fuerte suena más grave) y `gain` la fuerza.
 Pico de cada uno por debajo de −6 dBFS al 100 %.

@@ -25,6 +25,7 @@ enum SfxKind {
   clang,
   parry,
   cloth,
+  bowString,
 }
 
 /// Un efecto para el isolate (se manda como lista).

@@ -21,6 +21,10 @@ enum OffHand {
 
   /// Sobre el pomo del arma de la derecha (el mandoble).
   twoHand,
+
+  /// El arco ([HandView.leftItem]) al centro; la derecha tira la cuerda
+  /// con [WeaponPose.off] (la tensión).
+  bow,
 }
 
 /// Las manos a la vista en 1.ª persona (`primera_persona.md` §4): dos
@@ -500,7 +504,11 @@ class HandView {
     final grabLeft = _grabT >= 0 && _grabHand == 1;
     final up = (offHand == OffHand.shield ? weapon.off : 0.0).clamp(0.0, 1.0);
     _shieldUp += (up - _shieldUp) * (1 - math.exp(-22 * dt));
-    if (offHand == OffHand.twoHand && right.visible && !grabLeft) {
+    if (offHand == OffHand.bow && _shownLeft != null && !grabLeft) {
+      left.visible = true;
+      right.visible = true;
+      _bow(left, right, eye, hide);
+    } else if (offHand == OffHand.twoHand && right.visible && !grabLeft) {
       left.visible = true;
       _twoHands(left, right);
     } else if (offHand == OffHand.shield && _shownLeft != null && !grabLeft) {
@@ -510,6 +518,7 @@ class HandView {
       left.visible = _shownLeft != null || grabLeft;
     }
     if (left.visible &&
+        !(offHand == OffHand.bow && _shownLeft != null && !grabLeft) &&
         !(offHand == OffHand.twoHand && right.visible && !grabLeft) &&
         !(offHand == OffHand.shield && _shownLeft != null && !grabLeft)) {
       final torchRight = _shownLeft != null && !right.visible;
@@ -558,6 +567,41 @@ class HandView {
     _items[1].rotation = _itemInFist;
     _thumbInside(1, 1);
   }
+
+  /// El arco (§17.3): en la izquierda, al centro y vertical (la curva
+  /// hacia adelante); la derecha toma la cuerda y la lleva hacia la
+  /// mejilla con la tensión ([WeaponPose.off]); al soltar, un tirón.
+  void _bow(Node left, Node right, vm.Vector3 eye, double hide) {
+    final d = weapon.off.clamp(0.0, 1.0);
+    final sx = (sway.x * 0.6 + sway.lagYaw * 0.1) * depth;
+    final sy = (sway.y * 0.7 + sway.lagPitch * 0.1) * depth - hide;
+    // La izquierda con el arco: tendida al frente, un poco a la izquierda.
+    final lx = (-0.04 + 0.015 * d) * depth - sx;
+    final ly = holdY + (0.05 + 0.01 * d) * depth + sy;
+    final lz = holdZ + 0.06 * depth;
+    _local.setValues(lx, ly, lz);
+    _place(left, eye, _local);
+    _q4.setFrom(_armGuard);
+    _mirror(_q4);
+    left.rotation = _camRot * _q4;
+    _items[1].rotation = _q4.conjugated() * _bowUpright;
+    _thumbInside(1, -1);
+    // La derecha: de la cuerda junto al arco a la mejilla.
+    final release = math.max(0.0, weapon.z);
+    _local.setValues(
+        lx + (0.012 + 0.03 * d) * depth,
+        ly - 0.004 * depth,
+        lz - (0.01 + 0.075 * d) * depth + release * depth);
+    _place(right, eye, _local);
+    right.rotation = _camRot * _armGuard;
+    _thumbInside(0, 1);
+  }
+
+  /// El arco en la vista: los brazos arriba y abajo, la curva adelante,
+  /// apenas inclinado.
+  static final vm.Quaternion _bowUpright =
+      vm.Quaternion.axisAngle(_z, 0.15) *
+          _fromXY(vm.Vector3(0, 0, 1), vm.Vector3(0, 1, 0));
 
   /// Del agarre al lugar de la izquierda en el mango del mandoble.
   static const pommelOffset = 0.03 * TravelerBody.scale;

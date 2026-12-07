@@ -1537,7 +1537,8 @@ class CampController implements InventoryUiModel {
         ..rightItem = axe
             ? view.handAxe
             : tool?.firstPerson ??
-                (_onFoot && _inHand != null
+                // El arco va en la izquierda (`combate.md` §17.3).
+                (_onFoot && _inHand != null && kind != WeaponKind.bow
                     ? view.heldView(_inHand!.id)
                     : null)
         ..overhead = tool?.overhead ?? false
@@ -1545,12 +1546,15 @@ class CampController implements InventoryUiModel {
         ..light = 0.92 - (_torchOn ? 0.3 : 0.55) * _night
         ..leftItem = _torchOn
             ? view.handTorch
-            : kind == WeaponKind.shield
-                ? view.handShield
-                : null
+            : switch (kind) {
+                WeaponKind.shield => view.handShield,
+                WeaponKind.bow => view.heldView(_inHand!.id),
+                _ => null,
+              }
         ..offHand = switch (kind) {
           WeaponKind.shield => OffHand.shield,
           WeaponKind.twoHand => OffHand.twoHand,
+          WeaponKind.bow => OffHand.bow,
           _ => OffHand.free,
         }
         ..weapon = _swingT >= 0 || tool != null || axe

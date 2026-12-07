@@ -66,6 +66,9 @@ class FollowCamera {
   /// Campo de visión vertical en primera persona, en grados (slider del
   /// panel, pedido del dueño). En tercera persona sigue en 50°.
   static double firstPersonFov = defaultFirstPersonFov;
+
+  /// Zoom de apuntar (0–1): la tensión del arco (`combate.md` §17.3).
+  double aimZoom = 0;
   static const defaultFirstPersonFov = 50.0;
   static const _returnAfter = 1.2; // s sin tocar el mouse
 
@@ -303,7 +306,9 @@ class FollowCamera {
     // Más rapidez, campo de visión más abierto: sensación de velocidad.
     final base = _baseFov +
         (firstPersonFov * math.pi / 180 - _baseFov) * firstPersonAmount;
-    final fov = base + _maxExtraFov * speed01;
+    // Apuntar con el arco cierra la vista hasta 15 % (`combate.md` §17.3).
+    final fov = (base + _maxExtraFov * speed01) *
+        (1 - 0.15 * aimZoom.clamp(0.0, 1.0));
     _projection.fovRadiansY +=
         (fov - _projection.fovRadiansY) * (1 - math.exp(-3 * dt));
   }

@@ -706,8 +706,8 @@ class ActionFight {
       );
     } else if (h.arrow && h.charge >= 0.95) {
       _stagger(f, 0.3, byPlayer: true);
-    } else if (!h.arrow) {
-      _flinch(f);
+    } else {
+      _flinch(f); // también las flechas (§17.3)
     }
     if (p != null) {
       p

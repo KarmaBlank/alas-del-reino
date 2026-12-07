@@ -162,6 +162,7 @@ void main() {
         SfxKind.clang,
         SfxKind.parry,
         SfxKind.cloth,
+        SfxKind.bowString,
       ]) {
         for (final pitch in [0.7, 1.0, 1.3]) {
           final (peak, rms, _) =

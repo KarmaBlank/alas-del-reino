@@ -100,4 +100,9 @@ void main() {
     expect(face(1).z, greaterThan(0.99));
     expect(face(0).x, greaterThan(0.3), reason: 'en guardia, hacia adentro');
   });
+
+  test('arco: la tensión va a la mano izquierda (§17.3)', () {
+    expect(WeaponPose.bow(0.6).off, closeTo(0.6, 1e-9));
+    expect(WeaponPose.bow(0).off, 0);
+  });
 }

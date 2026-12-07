@@ -90,6 +90,7 @@ class _Voice {
       SfxKind.clang => 0.4,
       SfxKind.parry => 0.8,
       SfxKind.cloth => 0.22,
+      SfxKind.bowString => 0.3,
     };
     final p1 = _pitch;
     _b1 = switch (e.kind) {
@@ -107,6 +108,7 @@ class _Voice {
       SfxKind.hitWet => _Band(500 * p1, q: 0.8),
       SfxKind.clang || SfxKind.parry => _Band(5000, q: 0.8),
       SfxKind.cloth => _Band(900 * p1, q: 0.9),
+      SfxKind.bowString => _Band(1400 * p1, q: 0.6),
       _ => _Band(300),
     };
     _lp = switch (e.kind) {
@@ -147,6 +149,7 @@ class _Voice {
         SfxKind.clang => 0.8,
         SfxKind.parry => 0.8,
         SfxKind.cloth => 0.6,
+        SfxKind.bowString => 0.8,
       };
 
   void render(Float64List l, Float64List r, int frames, double volume) {
@@ -289,6 +292,12 @@ class _Voice {
       case SfxKind.cloth:
         final env = math.sin(math.pi * (t / _length).clamp(0.0, 1.0));
         return _b1.run(w) * env * env * 0.7;
+      case SfxKind.bowString:
+        // Chasquido de cuerda: un golpe seco y un zumbido grave que cae.
+        final snap = _b1.run(w) * math.exp(-t / 0.01) * 1.2;
+        final hum = _sin(180 * _pitch * (1 + 0.3 * math.exp(-t * 20))) *
+            math.exp(-t / 0.09);
+        return (snap + hum * 0.5) * 0.45;
       case SfxKind.colossus:
         // Seno que cae de 55 a 32 Hz (más grave si es más grande) y
         // retumbo de ruido grave; de lejos, apagado.

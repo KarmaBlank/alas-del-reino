@@ -77,10 +77,10 @@ void main() {
       expect(w.openByPlayer, isFalse);
     });
 
-    test('las flechas no la encogen', () {
+    test('las flechas también la encogen (§17.3)', () {
       final f = make();
       f.playerHit('a', 'w0', const PlayerHit(base: 8, arrow: true));
-      expect(f.fighters['w0']!.flinch, 0);
+      expect(f.fighters['w0']!.flinch, ActionFight.lightFlinch);
     });
   });
 

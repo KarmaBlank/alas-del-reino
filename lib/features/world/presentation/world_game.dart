@@ -284,6 +284,9 @@ class WorldGame {
   /// Sacudida de la cámara al golpear (`primera_persona.md` §3).
   void cameraKick(double yaw, double pitch) => _followCamera.kick(yaw, pitch);
 
+  /// Zoom leve al tensar el arco (0–1, `combate.md` §17.3).
+  set aimZoom(double v) => _followCamera.aimZoom = v;
+
   /// Que el mundo avance a [scale] del tiempo real durante [seconds]
   /// (0: parón de impacto; 0,25: cámara lenta del parry, `combate.md`
   /// §4.6). Si ya hay uno, gana el más largo y el más lento.

@@ -70,6 +70,7 @@ class CombatView {
     this.charge = 0,
     this.stamina = 1,
     this.exhausted = false,
+    this.arrows = -1,
     this.draw = 0,
     this.heavy = 0,
     this.hint = '',
@@ -87,6 +88,9 @@ class CombatView {
 
   /// Sin estamina: no atacas ni esquivas hasta que vuelva.
   final bool exhausted;
+
+  /// Flechas que llevas, con el arco en la mano (−1 sin arco, §17.3).
+  final int arrows;
   final String hint;
   final List<String> log;
 
@@ -98,6 +102,7 @@ class CombatView {
       other.charge == charge &&
       other.stamina == stamina &&
       other.exhausted == exhausted &&
+      other.arrows == arrows &&
       other.draw == draw &&
       other.heavy == heavy &&
       other.hint == hint &&
@@ -114,7 +119,7 @@ class CombatView {
 
   @override
   int get hashCode =>
-      Object.hash(inFight, charge, stamina, exhausted, draw, heavy, hint);
+      Object.hash(inFight, charge, stamina, exhausted, arrows, draw, heavy, hint);
 }
 
 /// Las 3 casillas (§6): armadura, mano y complemento.
@@ -235,9 +240,24 @@ class GearSlotsView extends StatelessWidget {
 /// estás agotado. Encima, el destello blanco del parry (§4.4). Ocupa la
 /// pantalla y no toma el mouse.
 class CombatCrossView extends StatefulWidget {
-  const CombatCrossView({super.key, required this.view, required this.flash});
+  const CombatCrossView({
+    super.key,
+    required this.view,
+    required this.flash,
+    this.aim,
+    this.hitMark,
+    this.hitMarkFull,
+  });
   final ValueNotifier<CombatView?> view;
   final ValueNotifier<int> flash;
+
+  /// La tensión del arco (−1 sin arco): la mira que se cierra (§17.3).
+  final ValueNotifier<double>? aim;
+
+  /// Cada acierto de flecha: el hit-marker; [hitMarkFull] lo pinta
+  /// dorado.
+  final ValueNotifier<int>? hitMark;
+  final bool Function()? hitMarkFull;
 
   @override
   State<CombatCrossView> createState() => _CombatCrossViewState();
@@ -250,21 +270,30 @@ class _CombatCrossViewState extends State<CombatCrossView>
     duration: const Duration(milliseconds: 150),
     value: 1,
   );
+  late final AnimationController _mark = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 250),
+    value: 1,
+  );
 
   @override
   void initState() {
     super.initState();
     widget.flash.addListener(_onFlash);
+    widget.hitMark?.addListener(_onMark);
   }
 
   @override
   void dispose() {
     widget.flash.removeListener(_onFlash);
+    widget.hitMark?.removeListener(_onMark);
     _flash.dispose();
+    _mark.dispose();
     super.dispose();
   }
 
   void _onFlash() => _flash.forward(from: 0);
+  void _onMark() => _mark.forward(from: 0);
 
   @override
   Widget build(BuildContext context) {
@@ -294,6 +323,56 @@ class _CombatCrossViewState extends State<CombatCrossView>
               ),
             ),
           ),
+          // La mira del arco: 4 marcas que se cierran con la tensión.
+          if (widget.aim case final aim?)
+            Center(
+              child: ValueListenableBuilder<double>(
+                valueListenable: aim,
+                builder: (context, d, _) => d < 0
+                    ? const SizedBox.shrink()
+                    : CustomPaint(
+                        size: Size.square(64 * k),
+                        painter: _AimPainter(d, k),
+                      ),
+              ),
+            ),
+          // Hit-marker: una X chica 0,25 s (dorada si fue a tope).
+          if (widget.hitMark != null)
+            Center(
+              child: AnimatedBuilder(
+                animation: _mark,
+                builder: (context, _) => _mark.value >= 1
+                    ? const SizedBox.shrink()
+                    : CustomPaint(
+                        size: Size.square(30 * k),
+                        painter: _HitMarkPainter(
+                          1 - _mark.value,
+                          (widget.hitMarkFull?.call() ?? false)
+                              ? UiColors.gold
+                              : Colors.white,
+                          k,
+                        ),
+                      ),
+              ),
+            ),
+          // Flechas que quedan, junto a la mira.
+          Center(
+            child: Padding(
+              padding: EdgeInsets.only(left: 120 * k, top: 6 * k),
+              child: ValueListenableBuilder<CombatView?>(
+                valueListenable: widget.view,
+                builder: (context, v, _) => (v?.arrows ?? -1) < 0
+                    ? const SizedBox.shrink()
+                    : Text(
+                        '🏹 ${v!.arrows}',
+                        style: UiText.detail(
+                          k,
+                          color: v.arrows < 5 ? UiColors.ember : Colors.white,
+                        ).copyWith(fontWeight: FontWeight.w700),
+                      ),
+              ),
+            ),
+          ),
           AnimatedBuilder(
             animation: _flash,
             builder: (context, _) {
@@ -311,6 +390,63 @@ class _CombatCrossViewState extends State<CombatCrossView>
       ),
     );
   }
+}
+
+/// Las 4 marcas de la mira del arco: de 26 px a 4 px con la tensión
+/// [d] (doradas a tope).
+class _AimPainter extends CustomPainter {
+  _AimPainter(this.d, this.k);
+  final double d, k;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = size.center(Offset.zero);
+    final r = (26 - 22 * d.clamp(0.0, 1.0)) * k;
+    final p = Paint()
+      ..color = d >= 1 ? UiColors.gold : Colors.white.withValues(alpha: 0.85)
+      ..strokeWidth = 2 * k
+      ..strokeCap = StrokeCap.round;
+    final l = 6 * k;
+    for (final dir in const [
+      Offset(1, 0),
+      Offset(-1, 0),
+      Offset(0, 1),
+      Offset(0, -1),
+    ]) {
+      canvas.drawLine(c + dir * r, c + dir * (r + l), p);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_AimPainter old) => old.d != d || old.k != k;
+}
+
+/// La X del acierto, que se desvanece con [a] (1 → 0).
+class _HitMarkPainter extends CustomPainter {
+  _HitMarkPainter(this.a, this.color, this.k);
+  final double a, k;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = size.center(Offset.zero);
+    final p = Paint()
+      ..color = color.withValues(alpha: a)
+      ..strokeWidth = 2.2 * k
+      ..strokeCap = StrokeCap.round;
+    const gap = 4.0, len = 7.0;
+    for (final d in const [
+      Offset(1, 1),
+      Offset(-1, 1),
+      Offset(1, -1),
+      Offset(-1, -1),
+    ]) {
+      canvas.drawLine(c + d * gap * k, c + d * (gap + len) * k, p);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_HitMarkPainter old) => old.a != a || old.color != color;
 }
 
 /// Las piezas juntas en una capa. `world_page` las pone por separado.

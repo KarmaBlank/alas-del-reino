@@ -63,8 +63,25 @@ class Arrow {
   final double draw, gravity;
   double age = 0;
 
-  /// Clavada en el suelo: se desvanece en 1 s.
+  /// Clavada en el suelo (se desvanece en 1 s) o en una criatura
+  /// ([stuckTo], 3 s, `combate.md` §17.3).
   bool stuck = false;
+
+  /// La criatura donde quedó clavada (null: el suelo o en vuelo).
+  String? stuckTo;
+
+  /// Dónde, respecto del centro de esa criatura (lo sigue).
+  final Vector3 stuckOffset = Vector3.zero();
+
+  /// Cuánto dura clavada.
+  double get stuckLife =>
+      stuckTo == null ? ArrowFlight.stuckLife : ArrowFlight.creatureStuckLife;
+
+  /// Cuánto se ve (1 entera, 0 desaparecida): se encoge en los últimos
+  /// 0,4 s de clavada.
+  double get shown => !stuck
+      ? 1
+      : (1 - (stuckAge - (stuckLife - 0.4)) / 0.4).clamp(0.0, 1.0);
   double stuckAge = 0;
   bool done = false;
 
@@ -88,6 +105,27 @@ typedef ArrowHit = ({Arrow arrow, String? key, Vector3 at});
 /// tocan una criatura si su recorrido del paso pasa a menos de su radio.
 class ArrowFlight {
   static const gravity = 7.0, life = 4.0, stuckLife = 1.0, maxArrows = 24;
+
+  /// Clavada en una criatura (§17.3).
+  static const creatureStuckLife = 3.0;
+
+  /// Las clavadas en criaturas siguen su cuerpo: [centerOf] da su centro
+  /// ahora (null si ya no está: se va).
+  void follow(Vector3? Function(String key) centerOf) {
+    for (final a in arrows) {
+      final k = a.stuckTo;
+      if (k == null) continue;
+      final c = centerOf(k);
+      if (c == null) {
+        a.done = true;
+        continue;
+      }
+      a.position
+        ..setFrom(c)
+        ..add(a.stuckOffset);
+    }
+    arrows.removeWhere((a) => a.done);
+  }
 
   static double speedFor(double draw) => math.min(36, 10 + 26 * draw);
 
@@ -137,7 +175,7 @@ class ArrowFlight {
     for (final a in arrows) {
       if (a.stuck) {
         a.stuckAge += dt;
-        if (a.stuckAge >= stuckLife) a.done = true;
+        if (a.stuckAge >= a.stuckLife) a.done = true;
         continue;
       }
       a.age += dt;
@@ -166,8 +204,17 @@ class ArrowFlight {
         }
       }
       if (hitKey != null) {
-        a.done = true;
-        hits.add((arrow: a, key: hitKey, at: _prev + _seg * best));
+        // Se clava en la criatura y la sigue (§17.3).
+        final at = _prev + _seg * best;
+        final center = targets.firstWhere((t) => t.key == hitKey).center;
+        a
+          ..stuck = true
+          ..stuckTo = hitKey
+          ..position.setFrom(at);
+        a.stuckOffset
+          ..setFrom(at)
+          ..sub(center);
+        hits.add((arrow: a, key: hitKey, at: at));
         continue;
       }
       // Suelo: se clava.

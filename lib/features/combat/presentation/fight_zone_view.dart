@@ -32,6 +32,13 @@ class FightZoneView {
       material: UnlitMaterial()
         ..baseColorFactor = vm.Vector4(0.45, 0.32, 0.2, 1),
     );
+    // Estela clara detrás de cada flecha en vuelo (§17.3).
+    _trails = InstancedMesh(
+      geometry: SphereGeometry(radius: 1, segments: 5, rings: 3),
+      material: UnlitMaterial()
+        ..alphaMode = AlphaMode.blend
+        ..baseColorFactor = vm.Vector4(1, 1, 1, 1),
+    );
     for (var i = 0; i < maxMarks; i++) {
       _marks.addInstance(_zero, color: vm.Vector4.zero());
     }
@@ -41,15 +48,18 @@ class FightZoneView {
     }
     for (var i = 0; i < maxArrows; i++) {
       _arrows.addInstance(_zero, color: vm.Vector4(1, 1, 1, 1));
+      _trails.addInstance(_zero, color: vm.Vector4(0.95, 0.95, 0.9, 0.35));
       _ar.add(_Arrow());
     }
     _marksNode = _layer('marcas', _marks);
     _sparksNode = _layer('efectos', _sparks);
     _arrowsNode = _layer('flechas', _arrows);
+    _trailsNode = _layer('estelas', _trails);
     root
       ..add(_marksNode)
       ..add(_sparksNode)
-      ..add(_arrowsNode);
+      ..add(_arrowsNode)
+      ..add(_trailsNode);
   }
 
   static const maxMarks = 12, maxSparks = 200, maxArrows = 24;
@@ -57,8 +67,8 @@ class FightZoneView {
   static final _zero = vm.Matrix4.zero();
 
   final Node root = Node(name: 'peleas');
-  late final InstancedMesh _marks, _sparks, _arrows;
-  late final Node _marksNode, _sparksNode, _arrowsNode;
+  late final InstancedMesh _marks, _sparks, _arrows, _trails;
+  late final Node _marksNode, _sparksNode, _arrowsNode, _trailsNode;
   final Map<int, _Wall> _walls = {};
   final List<_Spark> _sp = [];
   final List<_Arrow> _ar = [];
@@ -233,7 +243,8 @@ class FightZoneView {
       if (!f.stuck && f.velocity.length2 > 1e-6) {
         a.to.setFrom(f.velocity.normalized());
       }
-      a.t = f.stuck ? f.stuckAge / ArrowFlight.stuckLife : 0;
+      a.t = 1 - f.shown;
+      a.speed = f.stuck ? 0 : f.velocity.length;
     }
   }
 
@@ -339,12 +350,27 @@ class FightZoneView {
     }
     _sparksNode.visible = any;
     // Flechas.
-    var arrows = false;
+    var arrows = false, trails = false;
     for (var i = 0; i < maxArrows; i++) {
       final a = _ar[i];
       if (!a.alive || a.to.length2 < 0.5) {
         _arrows.setInstanceTransform(i, _zero);
+        _trails.setInstanceTransform(i, _zero);
         continue;
+      }
+      // La estela: lo que recorrió en los últimos 0,15 s, fina.
+      if (a.speed > 1) {
+        trails = true;
+        final len = math.min(a.speed * 0.15, 5.0);
+        _q.setFrom(vm.Quaternion.fromTwoVectors(vm.Vector3(0, 0, 1), a.to));
+        _m.setFromTranslationRotationScale(
+          a.from - a.to * (0.35 + len / 2),
+          _q,
+          vm.Vector3(0.012, 0.012, len / 2),
+        );
+        _trails.setInstanceTransform(i, _m);
+      } else {
+        _trails.setInstanceTransform(i, _zero);
       }
       arrows = true;
       // `to` guarda la dirección; `t` el encogerse de la clavada.
@@ -358,6 +384,7 @@ class FightZoneView {
       _arrows.setInstanceTransform(i, _m);
     }
     _arrowsNode.visible = arrows;
+    _trailsNode.visible = trails;
   }
 
   /// Draws de este cuadro (para el presupuesto, §11).
@@ -365,7 +392,8 @@ class FightZoneView {
       _walls.values.where((w) => w.node.visible).length +
       (_marksNode.visible ? 1 : 0) +
       (_sparksNode.visible ? 1 : 0) +
-      (_arrowsNode.visible ? 1 : 0);
+      (_arrowsNode.visible ? 1 : 0) +
+      (_trailsNode.visible ? 1 : 0);
 }
 
 class _Wall {
@@ -384,6 +412,6 @@ class _Spark {
 
 class _Arrow {
   final vm.Vector3 from = vm.Vector3.zero(), to = vm.Vector3.zero();
-  double t = 0;
+  double t = 0, speed = 0;
   bool alive = false;
 }

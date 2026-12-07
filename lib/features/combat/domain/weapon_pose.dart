@@ -185,6 +185,7 @@ class WeaponPose {
     z: -0.08 * draw + 0.05 * release,
     pitch: -0.25 * release,
     roll: 0.15 * draw,
+    off: draw,
   );
 
   /// Cuánto dura el tirón del arco al soltar (s).

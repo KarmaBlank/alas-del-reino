@@ -114,6 +114,16 @@ class CombatController implements DuelHost {
   /// Cada parry suma uno: el HUD hace el destello blanco (§4.4).
   final ValueNotifier<int> flash = ValueNotifier(0);
 
+  /// La tensión del arco para la mira que se cierra (−1 sin arco en la
+  /// mano, §17.3). Cambia cada cuadro, sin reconstruir el HUD entero.
+  final ValueNotifier<double> aim = ValueNotifier(-1);
+
+  /// Cada flecha que acierta suma uno: el hit-marker (§17.3).
+  final ValueNotifier<int> hitMark = ValueNotifier(0);
+
+  /// El último acierto fue a tope (el hit-marker sale dorado).
+  bool hitMarkFull = false;
+
   /// Sacude la cámara del juego (y avisa a quien escuche).
   void _kick(double yaw, double pitch) {
     game.cameraKick(yaw, pitch);
@@ -1125,7 +1135,15 @@ class CombatController implements DuelHost {
     }
     // La mano de la vista la dibuja (§4.6, `HandView.weapon`).
     camp.weaponPose = _riding ? WeaponPose.rest : pose;
+    // Las clavadas siguen a su criatura; la mira y el zoom del arco.
+    if (arrows.arrows.isNotEmpty) arrows.follow(creatures.centerOf);
     view.arrows(arrows.arrows);
+    final aiming = w.isBow && !_riding;
+    game.aimZoom = aiming ? bow.draw : 0;
+    final a = aiming ? bow.draw : -1.0;
+    if ((a - aim.value).abs() > 0.01 || (a == -1) != (aim.value == -1)) {
+      aim.value = a;
+    }
     view.update(dt, game.cameraPosition);
     _hudAcc += dt;
     if (_hudAcc >= 0.1) {
@@ -1345,8 +1363,9 @@ class CombatController implements DuelHost {
       draw,
       gravityScale: equipment.hawkEye ? 0.5 : 1,
     );
-    final aim = creatures.aimedWild(eye, look, 80);
-    if (aim != null) _arrowAim[a.id] = aim;
+    final target = creatures.aimedWild(eye, look, 80);
+    if (target != null) _arrowAim[a.id] = target;
+    GameSounds.combat(SfxKind.bowString, pitch: 0.85 + 0.3 * draw);
     _arrowTargets = _targetsForArrows();
   }
 
@@ -1364,7 +1383,20 @@ class CombatController implements DuelHost {
     _arrowAim.remove(h.arrow.id);
     final key = h.key;
     if (key == null) return;
-    view.burst(h.at, vm.Vector3(1.3, 1.2, 1.0));
+    // Acierto (§17.3): chispas y sonido del material y el hit-marker.
+    final mat = _materialOf(key);
+    view.burst(h.at, _sparkColor(mat, h.arrow.draw >= 0.95));
+    GameSounds.combat(
+      switch (mat) {
+        HitMaterial.flesh => SfxKind.hitFlesh,
+        HitMaterial.hard => SfxKind.hitHard,
+        HitMaterial.wet => SfxKind.hitWet,
+      },
+      gain: 0.8,
+      pitch: 1.15,
+    );
+    hitMarkFull = h.arrow.draw >= 0.95;
+    hitMark.value++;
     if (onExtraArrowHit?.call(key, h.at) ?? false) {
       if (h.arrow.id.isEven) camp.inventory.add(CombatItems.flecha, 1);
       return;
@@ -1960,8 +1992,12 @@ class CombatController implements DuelHost {
     final heavy = _q(melee.chargeNow, 20);
     final stamina = _q(melee.stamina.fraction, 40);
     final tiredOut = melee.stamina.exhausted;
+    // Flechas a la vista con el arco en la mano (§17.3).
+    final quiver = Weapons.of(_held).isBow && !_riding
+        ? camp.inventory.count(CombatItems.flecha)
+        : -1;
     if (f == null) {
-      final idle = draw == 0 && heavy == 0 && stamina >= 1;
+      final idle = draw == 0 && heavy == 0 && stamina >= 1 && quiver < 0;
       final next = idle
           ? null
           : CombatView(
@@ -1969,6 +2005,7 @@ class CombatController implements DuelHost {
               exhausted: tiredOut,
               draw: draw,
               heavy: heavy,
+              arrows: quiver,
             );
       if (hud.value != next) hud.value = next;
       return;
@@ -1996,6 +2033,7 @@ class CombatController implements DuelHost {
       exhausted: tiredOut,
       draw: draw,
       heavy: heavy,
+      arrows: quiver,
       hint: hint,
       log: List.of(_log),
     );
