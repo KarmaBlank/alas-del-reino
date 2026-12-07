@@ -95,6 +95,19 @@ El viajero es diminuto para el mundo (que ya está hecho a su escala de
   la punta queda bajo el centro de la vista, nunca encima.
 - **Mano reconocible**: palma, dedos doblados al frente (un tono más
   oscuro) y pulgar del lado de adentro; muñeca más fina que la manga.
+- **La pose** (segunda revisión, 2026-12-07: salía un brazo azul
+  horizontal desde la izquierda): el eje X del nodo de la cámara de
+  flutter_scene es la **derecha** de la pantalla (arriba × adelante); se
+  usaba adelante × arriba, que es la izquierda. En guardia el antebrazo
+  sale del puño hacia la esquina de abajo a la derecha (atrás, abajo,
+  derecha) y la herramienta apunta arriba y adelante, apenas hacia el
+  centro, **de perfil** (el filo hacia adentro): se distingue el hacha
+  del pico. La herramienta va fija en el puño; el brazo pasa de la
+  guardia al tajo. Lo comprueba `test/features/player/hand_pose_test.dart`.
+- **Todo lo que se empuña se ve**: lo que no trae modelo propio (azada,
+  regadera, espada, lanza, maza, arco, balde, caña) usa
+  `ResourceMeshes.held`, con el mismo agarre que el hacha.
+- **En la pantalla de inicio no se ven las manos**.
 - **Movimiento procedural** (fórmulas, `alas-del-reino-animacion-
   procedural`):
   - Respiración: sube y baja 3 mm a 0,25 Hz.

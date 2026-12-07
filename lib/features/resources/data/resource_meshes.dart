@@ -2,7 +2,10 @@ import 'dart:math' as math;
 
 import 'package:vector_math/vector_math.dart';
 
+import '../../combat/domain/combat_items.dart';
+import '../../farm/domain/farm_items.dart';
 import '../../inventory/domain/item_catalog.dart';
+import '../../liquid/domain/liquid_items.dart';
 import '../../mount/data/mesh_arrays.dart';
 
 /// Mallas procedurales de la fase 3 (`recursos.md` §5–7), facetadas y con
@@ -247,6 +250,76 @@ abstract final class ResourceMeshes {
       }
     }
     return (pos: pos, col: col, idx: idx);
+  }
+
+  /// Lo que se lleva en la mano y no trae su propio modelo de vista
+  /// (`primera_persona.md` §4), como el hacha: el agarre en el origen, el
+  /// resto a lo largo de −Y y lo ancho en +X. null si no es algo que se
+  /// empuña.
+  static MeshArrays? held(String id) {
+    final m = MeshArrays();
+    final metal = Vector3(0.62, 0.64, 0.68), metalDark = Vector3(0.4, 0.42, 0.46);
+    switch (id) {
+      case FarmItems.azada:
+        _prism(m, Vector3(0, 0.01, 0), Vector3(0, -0.085, 0), 0.0042, 5, _wood,
+            _bark);
+        _box(m, Vector3(-0.003, -0.092, -0.011), Vector3(0.024, -0.083, 0.011),
+            metal, dark: metalDark);
+      case FarmItems.regadera:
+        _prism(m, Vector3(0, 0.012, 0), Vector3(0, -0.012, 0), 0.004, 5, _wood,
+            _bark);
+        final tin = Vector3(0.45, 0.62, 0.55), tinDark = Vector3(0.3, 0.44, 0.38);
+        _box(m, Vector3(-0.016, -0.05, -0.014), Vector3(0.016, -0.012, 0.014),
+            tin, dark: tinDark);
+        _prism(m, Vector3(0.016, -0.02, 0), Vector3(0.04, -0.045, 0), 0.0035,
+            5, tin, tinDark);
+      case CombatItems.espada:
+        _prism(m, Vector3(0, 0.012, 0), Vector3(0, -0.012, 0), 0.004, 5, _bark,
+            _barkDark);
+        _box(m, Vector3(-0.016, -0.017, -0.004), Vector3(0.016, -0.012, 0.004),
+            metalDark);
+        _box(m, Vector3(-0.0055, -0.1, -0.0016), Vector3(0.0055, -0.017, 0.0016),
+            metal, dark: metalDark);
+        _prism(m, Vector3(0, -0.1, 0), Vector3(0, -0.112, 0), 0.0055, 4, metal,
+            metalDark);
+      case CombatItems.lanza:
+        _prism(m, Vector3(0, 0.03, 0), Vector3(0, -0.13, 0), 0.0035, 5, _wood,
+            _bark);
+        _prism(m, Vector3(0, -0.128, 0), Vector3(0, -0.155, 0), 0.006, 4,
+            _flint * 1.4, _flint);
+      case CombatItems.maza:
+        _prism(m, Vector3(0, 0.01, 0), Vector3(0, -0.07, 0), 0.0045, 5, _wood,
+            _bark);
+        _box(m, Vector3(-0.013, -0.095, -0.013), Vector3(0.013, -0.068, 0.013),
+            _stone, dark: _stone * 0.7);
+      case CombatItems.arco:
+        // Arco en el plano XY, el agarre en el medio y la curva hacia +X.
+        const n = 6;
+        Vector3 at(int k) {
+          final t = (k / n) * 2 - 1;
+          return Vector3(0.018 * (1 - t * t), t * 0.09, 0);
+        }
+        for (var k = 0; k < n; k++) {
+          _prism(m, at(k), at(k + 1), 0.0032, 5, _wood, _bark);
+        }
+        _prism(m, at(0), at(n), 0.0008, 3, Vector3(0.9, 0.88, 0.8),
+            Vector3(0.7, 0.68, 0.6));
+      case LiquidItems.balde:
+      case LiquidItems.baldeAgua:
+        // Colgado del asa: el balde queda debajo del puño (−Y).
+        _prism(m, Vector3(0, -0.012, 0), Vector3(0, -0.045, 0), 0.02, 8, _wood,
+            _bark);
+        if (id == LiquidItems.baldeAgua) {
+          _prism(m, Vector3(0, -0.0115, 0), Vector3(0, -0.013, 0), 0.018, 8,
+              Vector3(0.55, 0.75, 0.9), Vector3(0.4, 0.6, 0.8));
+        }
+      case Items.cana:
+        _prism(m, Vector3(0, 0.015, 0), Vector3(0, -0.16, 0), 0.0028, 5, _wood,
+            _bark);
+      default:
+        return null;
+    }
+    return m;
   }
 
   /// El objeto [id] suelto en el suelo (o en la mano, para la barra).

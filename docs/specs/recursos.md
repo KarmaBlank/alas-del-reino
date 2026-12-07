@@ -655,6 +655,11 @@ mouse**; al cerrarlo vuelve a capturarse si estaba capturado.
 
 ### 8.4 Íconos
 
+Revisión del 2026-12-07: también pico, martillo, azada, regadera,
+espada, lanza, maza, arco, flecha, dardo, jaula, balde (vacío y con
+agua) y las semillas. Lo que no tenga dibujo propio sale como una mancha
+de acuarela del color de su nombre con su inicial, nunca «?».
+
 Dibujados **una vez** al iniciar, de forma procedural, en un atlas
 `ui.Image` de 1024 × 1024 (casillas de 64 px): madera (tronco cortado
 con anillos), palo, hoja, fibra (manojo), piedra, pedernal (con

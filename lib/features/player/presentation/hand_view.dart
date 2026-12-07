@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter_scene/scene.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
@@ -35,22 +36,23 @@ class HandView {
         ..visible = false
         ..scale = vm.Vector3.all(handScale);
       // Mano cerrada facetada (§4): palma, dedos doblados al frente y el
-      // pulgar por el lado de adentro (+X es la izquierda en la mano).
-      final thumbSide = i == 0 ? 1.0 : -1.0;
+      // pulgar por el lado de adentro (lo pone [_thumbInside] cada cuadro).
+      final thumb = part(
+          CapsuleGeometry(
+              radius: 0.0042 * s,
+              height: 0.011 * s,
+              radialSegments: 6,
+              capRings: 1),
+          skin)
+        ..position = vm.Vector3(-0.0105 * s, 0.002 * s, 0.006 * s)
+        ..rotation = vm.Quaternion.axisAngle(_x, math.pi / 2 - 0.4);
+      _thumbs.add(thumb);
       final fist = Node(name: 'puño')
         ..add(part(CuboidGeometry(vm.Vector3(0.018, 0.02, 0.02) * s), skin))
         ..add(part(CuboidGeometry(vm.Vector3(0.019, 0.011, 0.009) * s),
             fingers)
           ..position = vm.Vector3(0, 0.003 * s, 0.012 * s))
-        ..add(part(
-            CapsuleGeometry(
-                radius: 0.0042 * s,
-                height: 0.011 * s,
-                radialSegments: 6,
-                capRings: 1),
-            skin)
-          ..position = vm.Vector3(thumbSide * 0.0105 * s, 0.002 * s, 0.006 * s)
-          ..rotation = vm.Quaternion.axisAngle(_x, math.pi / 2 - 0.4));
+        ..add(thumb);
       _fists.add(fist);
       // El antebrazo va del puño (origen) hacia atrás (−Z), hacia el codo.
       arm
@@ -91,13 +93,13 @@ class HandView {
   static const double holdX = 0.085, holdY = -0.092, holdZ = 0.15;
 
   static final vm.Vector3 _x = vm.Vector3(1, 0, 0),
-      _y = vm.Vector3(0, 1, 0),
-      _z = vm.Vector3(0, 0, 1);
+      _y = vm.Vector3(0, 1, 0);
   final vm.Vector3 _eye = vm.Vector3.zero();
 
   final List<Node> _arms = [];
   final List<Node> _items = [];
   final List<Node> _fists = [];
+  final List<Node> _thumbs = [];
 
   /// Gesto de agarrar (`primera_persona.md` §11): tiempo (−1 sin gesto)
   /// y con qué mano (0 derecha, 1 izquierda).
@@ -150,25 +152,97 @@ class HandView {
       _q = vm.Quaternion.identity(),
       _q2 = vm.Quaternion.identity(),
       _q3 = vm.Quaternion.identity(),
-      // En el espacio de la vista +X es la izquierda (columnas −derecha,
-      // arriba, adelante). Las herramientas traen el mango en −Y y el filo
-      // en +X. Guardia: mango arriba, filo adelante, la punta hacia
-      // adelante. Tajo: mango adelante, filo a la izquierda (hacia donde
-      // barre).
-      // (Guardia inclinada 0,75 rad: la cabeza no tapa el centro.)
-      _guard = vm.Quaternion.axisAngle(_x, 0.75) *
-          vm.Quaternion.axisAngle(_y, -math.pi / 2) *
-          vm.Quaternion.axisAngle(_x, math.pi),
-      _strike = vm.Quaternion.axisAngle(_x, -math.pi / 2),
-      // Golpe de arriba abajo: mango adelante y la cabeza (+X) abajo.
-      _strikeDown = vm.Quaternion.axisAngle(_x, -math.pi / 2) *
-          vm.Quaternion.axisAngle(_y, math.pi / 2),
-      // Antorcha: el palo arriba (la llama en +Y), inclinada hacia
-      // adelante y hacia afuera; en la izquierda o en la derecha.
-      _torchLeft = vm.Quaternion.axisAngle(_z, -0.25) *
-          vm.Quaternion.axisAngle(_x, math.pi + 0.6),
-      _torchRight = vm.Quaternion.axisAngle(_z, 0.25) *
-          vm.Quaternion.axisAngle(_x, math.pi + 0.6);
+      _q4 = vm.Quaternion.identity();
+
+  // Poses, en el espacio de la vista: x a la DERECHA de la pantalla, y
+  // arriba, z adelante (el eje X del nodo de la cámara de flutter_scene es
+  // la derecha). La malla del brazo tiene el antebrazo en −Z desde el puño;
+  // las herramientas, el mango en −Y desde la mano (la cabeza en −Y) y el
+  // filo en +X.
+
+  /// Del puño hacia el codo en guardia: atrás, abajo y a la derecha (sale
+  /// por la esquina de abajo a la derecha, en diagonal).
+  static final vm.Vector3 _toElbow = vm.Vector3(0.35, -0.45, -0.8);
+
+  /// Hacia dónde apunta la cabeza de la herramienta en guardia: arriba,
+  /// adelante y apenas hacia adentro (como en Minecraft/Skyrim).
+  static final vm.Vector3 _headUp = vm.Vector3(-0.2, 0.8, 0.55);
+
+  /// El brazo en guardia (mano derecha).
+  static final vm.Quaternion _armGuard =
+      _fromYZ(_headUp, -_toElbow);
+
+  /// La herramienta en guardia: cabeza arriba y el filo hacia adentro,
+  /// de perfil a la cámara (se lee qué es).
+  static final vm.Quaternion _itemGuard =
+      _fromXY(vm.Vector3(-1, 0, -0.2), -_headUp);
+
+  /// La herramienta dentro del puño (fija respecto del brazo).
+  static final vm.Quaternion _itemInFist = _armGuard.conjugated() * _itemGuard;
+
+  /// Tajo: mango adelante, filo hacia la izquierda (hacia donde barre).
+  static final vm.Quaternion _armStrike =
+      _fromXY(vm.Vector3(-1, 0, 0), vm.Vector3(0, 0, -1)) *
+          _itemInFist.conjugated();
+
+  /// De arriba abajo: mango adelante y la cabeza (+X) hacia abajo.
+  static final vm.Quaternion _armStrikeDown =
+      _fromXY(vm.Vector3(0, -1, 0), vm.Vector3(0, 0, -1)) *
+          _itemInFist.conjugated();
+
+  /// La antorcha dentro del puño: el palo arriba (la llama en −Y de la
+  /// malla), inclinada hacia adelante y apenas hacia afuera.
+  static final vm.Quaternion _torchInFist = _armGuard.conjugated() *
+      _fromXY(vm.Vector3(1, 0, 0), -vm.Vector3(0.12, 0.85, 0.5));
+
+  /// La base ortonormal con [y] y [z] (z manda) como rotación.
+  static vm.Quaternion _fromYZ(vm.Vector3 y, vm.Vector3 z) {
+    final zz = z.normalized();
+    final yy = (y - zz * y.dot(zz))..normalize();
+    final xx = yy.cross(zz)..normalize();
+    return vm.Quaternion.fromRotation(vm.Matrix3.columns(xx, yy, zz))
+      ..normalize();
+  }
+
+  /// La base ortonormal con [x] e [y] (y manda) como rotación.
+  static vm.Quaternion _fromXY(vm.Vector3 x, vm.Vector3 y) {
+    final yy = y.normalized();
+    final xx = (x - yy * x.dot(yy))..normalize();
+    final zz = xx.cross(yy)..normalize();
+    return vm.Quaternion.fromRotation(vm.Matrix3.columns(xx, yy, zz))
+      ..normalize();
+  }
+
+  /// La guardia antes del giro del barrido en reposo (el barrido la
+  /// devuelve a [_armGuard]).
+  static final vm.Quaternion _guardBase =
+      vm.Quaternion.axisAngle(_y, -ChopSwing.guard * 0.8) * _armGuard;
+
+  /// El pulgar del lado de adentro: [side] 1 con la pose de la derecha,
+  /// −1 en espejo.
+  void _thumbInside(int hand, double side) {
+    final t = _thumbs[hand];
+    final x = -side * 0.0105 * TravelerBody.scale;
+    if (t.position.x != x) {
+      t.position = vm.Vector3(x, t.position.y, t.position.z);
+    }
+  }
+
+  /// Las poses de guardia, para los tests: (brazo, herramienta en el puño,
+  /// antorcha en el puño).
+  @visibleForTesting
+  static (vm.Quaternion, vm.Quaternion, vm.Quaternion) get guardPoses =>
+      (_armGuard, _itemInFist, _torchInFist);
+
+  /// Las poses del tajo y del golpe de arriba abajo (brazo), para tests.
+  @visibleForTesting
+  static (vm.Quaternion, vm.Quaternion) get strikePoses =>
+      (_armStrike, _armStrikeDown);
+
+  /// [q] en espejo (izquierda ↔ derecha de la vista).
+  static void _mirror(vm.Quaternion q) =>
+      q.setValues(q.x, -q.y, -q.z, q.w);
+
   final vm.Matrix3 _m3 = vm.Matrix3.zero();
   bool _hasPrev = false;
 
@@ -199,13 +273,17 @@ class HandView {
     if (_f.length2 < 1e-12 || _u.length2 < 1e-12) return;
     _f.normalize();
     _u.normalize();
-    _f.crossInto(_u, _r);
+    // La derecha de la pantalla: el eje X del nodo de la cámara
+    // (arriba × adelante en flutter_scene). Antes se usaba adelante ×
+    // arriba, que es la izquierda: la mano salía del lado contrario.
+    _u.crossInto(_f, _r);
     _r.normalize();
 
     // Giro de la vista para la inercia.
     var yawRate = 0.0, pitchRate = 0.0;
     if (_hasPrev && dt > 0) {
-      yawRate = _prevF.dot(_r) / dt;
+      // Girar a la derecha: positivo (la mano se queda a la izquierda).
+      yawRate = -_prevF.dot(_r) / dt;
       pitchRate = -_prevF.dot(_u) / dt;
     }
     _prevF.setFrom(_f);
@@ -246,9 +324,8 @@ class HandView {
       }
       return;
     }
-    // Rotación de la cámara (columnas: −derecha, arriba, adelante, como
-    // la vista de la antorcha de hoy).
-    _m3.setValues(-_r.x, -_r.y, -_r.z, _u.x, _u.y, _u.z, _f.x, _f.y, _f.z);
+    // Rotación de la cámara (columnas: derecha, arriba, adelante).
+    _m3.setValues(_r.x, _r.y, _r.z, _u.x, _u.y, _u.z, _f.x, _f.y, _f.z);
     _camRot.setFromRotation(_m3);
     final eye = _eye..setValues(cam[12], cam[13], cam[14]);
     final hide = (1 - _shown) * 0.12;
@@ -285,11 +362,14 @@ class HandView {
           _pivot.z + math.cos(yaw) * reach * cp);
       if (grabRight) _reachOut(_local, grabReach, 0.02);
       _place(right, eye, _local);
-      // Objeto: de la guardia (mango arriba) al tajo (mango adelante,
-      // filo hacia la izquierda), girado con el barrido.
-      _q.setFrom(_guard);
-      _slerp(_q, overhead ? _strikeDown : _strike, raise);
-      _q2.setAxisAngle(_y, -yaw);
+      // Brazo: de la guardia (antebrazo en diagonal hacia la esquina,
+      // cabeza arriba) al tajo (mango adelante, filo hacia la izquierda),
+      // girado con el barrido. La herramienta va fija en el puño.
+      _q.setFrom(_guardBase);
+      _slerp(_q, overhead ? _armStrikeDown : _armStrike, raise);
+      _q2.setAxisAngle(_y, yaw);
+      _items[0].rotation = _itemInFist;
+      _thumbInside(0, 1);
       if (overhead) {
         _q3.setAxisAngle(_x, -pitch);
         right.rotation = _camRot * _q2 * _q3 * _q;
@@ -315,12 +395,21 @@ class HandView {
       }
       if (grabLeft) _reachOut(_local, grabReach, -0.02);
       _place(left, eye, _local);
-      final rot = _camRot * (torchRight ? _torchRight : _torchLeft);
-      left.rotation = rot;
+      // La pose de guardia de la derecha; a la izquierda, en espejo (brazo
+      // y antorcha).
+      _q4.setFrom(_armGuard);
+      _q.setFrom(_torchInFist);
+      if (!torchRight) {
+        _mirror(_q4);
+        _mirror(_q);
+      }
+      left.rotation = _camRot * _q4;
+      _items[1].rotation = _q;
+      _thumbInside(1, side);
       // La llama: el extremo del palo (−Y en la malla), que queda arriba.
       flameAt
         ..setValues(0, -flameOffset * handScale, 0)
-        ..applyQuaternion(rot)
+        ..applyQuaternion(_camRot * _q4 * _q)
         ..add(left.position);
     }
     _fistPose(grabReach, grabClose);

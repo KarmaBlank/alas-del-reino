@@ -610,6 +610,20 @@ class CampView {
   late final Node handAxe, handTorch;
   late final Node torchFlameAnchor;
 
+  /// Modelos de vista de lo que se empuña sin modelo propio (azada,
+  /// espada, regadera, balde, caña…), hechos la primera vez que se piden.
+  final Map<String, Node?> _heldViews = {};
+
+  /// El modelo de vista de [id] (null si no se empuña).
+  Node? heldView(String id) => _heldViews.putIfAbsent(id, () {
+        final arrays = ResourceMeshes.held(id);
+        if (arrays == null) return null;
+        return Node(name: 'vista-$id', mesh: Mesh(_geo(arrays), _lit))
+          ..shadowCastingMode = ShadowCastingMode.off
+          ..layers = noReflection
+          ..scale = vm.Vector3.all(TravelerBody.scale);
+      });
+
   void _buildTools() {
     final axe = _geo(ResourceMeshes.axe());
     final torch = _geo(ResourceMeshes.torch());

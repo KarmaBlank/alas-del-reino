@@ -816,6 +816,9 @@ class _WorldPageState extends State<WorldPage> {
 
   @override
   Widget build(BuildContext context) {
+    // En la pantalla de inicio no se ven las manos (`primera_persona.md`
+    // §4): el juego corre detrás, pero todavía no estás jugando.
+    _camp.hideHands = _showStart;
     if (_error != null) {
       return _CenteredText('No se pudo iniciar el motor 3D:\n$_error');
     }

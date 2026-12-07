@@ -188,6 +188,10 @@ class CampController implements InventoryUiModel {
   @override
   final ValueNotifier<List<String>> toasts = ValueNotifier(const []);
 
+  /// Las manos de la vista no se ven (pantalla de inicio): bajan y se
+  /// esconden con su fundido.
+  bool hideHands = false;
+
   /// Qué llevas y qué hace, sobre la barra, un momento al elegir la
   /// casilla (§8.2): nunca en el centro ni volando.
   @override
@@ -1517,10 +1521,15 @@ class CampController implements InventoryUiModel {
       final speed = rider.speed.abs();
       if (_onFoot) _handGait += dt * 2 * math.pi * (0.6 + 0.5 * speed);
       hands
-        ..rightItem = axe ? view.handAxe : tool?.firstPerson
+        ..rightItem = axe
+            ? view.handAxe
+            : tool?.firstPerson ??
+                (_onFoot && _inHand != null
+                    ? view.heldView(_inHand!.id)
+                    : null)
         ..overhead = tool?.overhead ?? false
         ..leftItem = _torchOn ? view.handTorch : null
-        ..update(dt, cam, game.firstPersonAmount,
+        ..update(dt, cam, hideHands ? 0 : game.firstPersonAmount,
             gait: _handGait,
             walk: _onFoot ? (speed / 2.2).clamp(0.0, 1.0) : 0,
             run: _onFoot ? ((speed - 2.2) / 2).clamp(0.0, 1.0) : 0,

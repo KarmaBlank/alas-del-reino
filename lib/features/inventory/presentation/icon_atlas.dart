@@ -5,7 +5,12 @@ import 'package:flutter/widgets.dart';
 
 import '../../cooking/domain/cooking.dart';
 import '../../fishing/domain/fish_catalog.dart';
+import '../../building/domain/build_materials.dart';
 import '../../building/presentation/building_icons.dart';
+import '../../combat/domain/combat_items.dart';
+import '../../digging/domain/dig_materials.dart';
+import '../../farm/domain/farm_items.dart';
+import '../../liquid/domain/liquid_items.dart';
 import '../domain/item_catalog.dart';
 
 /// Íconos de los objetos (`recursos.md` §8.4): se dibujan **una vez** al
@@ -125,8 +130,101 @@ class IconAtlas {
     }
   }
 
+  static const _woodCol = Color(0xFFB08454);
+  static const _metal = Color(0xFF9AA2AE), _metalDark = Color(0xFF6E7684);
+
+  /// Herramientas, armas y lo de la granja y el agua (antes salían «?»).
+  static bool _drawTool(Canvas c, String id) {
+    switch (id) {
+      case DigItems.pico:
+        _stick(c, const Offset(18, 58), const Offset(36, 14), 3.5, _woodCol);
+        _shape(c, [const Offset(10, 20), const Offset(34, 8), const Offset(58, 22),
+            const Offset(36, 16)], _metal, shade: _metalDark);
+      case BuildMaterials.martillo:
+        _stick(c, const Offset(20, 58), const Offset(34, 20), 3.5, _woodCol);
+        _shape(c, [const Offset(18, 10), const Offset(50, 18), const Offset(46, 32),
+            const Offset(14, 24)], const Color(0xFF8C8478),
+            shade: const Color(0xFF6A635A));
+      case FarmItems.azada:
+        _stick(c, const Offset(14, 58), const Offset(44, 12), 3.2, _woodCol);
+        _shape(c, [const Offset(40, 8), const Offset(56, 12), const Offset(54, 30),
+            const Offset(46, 24)], _metal, shade: _metalDark);
+      case FarmItems.regadera:
+        _shape(c, [const Offset(14, 26), const Offset(42, 26), const Offset(42, 54),
+            const Offset(14, 54)], const Color(0xFF7BAE9A),
+            shade: const Color(0xFF5A8C78));
+        _stick(c, const Offset(42, 46), const Offset(58, 24), 2.6,
+            const Color(0xFF7BAE9A));
+        _shape(c, _circle(const Offset(28, 18), 9, 8), const Color(0x00000000));
+      case CombatItems.espada:
+        _shape(c, [const Offset(44, 6), const Offset(52, 12), const Offset(26, 40),
+            const Offset(20, 34)], _metal, shade: _metalDark);
+        _stick(c, const Offset(14, 32), const Offset(30, 48), 2.6,
+            const Color(0xFF8A6A3A));
+        _stick(c, const Offset(22, 42), const Offset(10, 56), 3, _woodCol);
+      case CombatItems.lanza:
+        _stick(c, const Offset(10, 58), const Offset(46, 16), 2.4, _woodCol);
+        _shape(c, [const Offset(44, 12), const Offset(58, 4), const Offset(52, 20)],
+            const Color(0xFF545B66));
+      case CombatItems.maza:
+        _stick(c, const Offset(16, 58), const Offset(36, 28), 3.2, _woodCol);
+        _shape(c, _circle(const Offset(40, 22), 12, 8, 2), const Color(0xFF9C978C),
+            shade: const Color(0xFF7A766C));
+      case CombatItems.arco:
+        _shape(c, [const Offset(16, 6), const Offset(40, 18), const Offset(44, 32),
+            const Offset(40, 46), const Offset(16, 58), const Offset(34, 40),
+            const Offset(36, 32), const Offset(34, 24)], _woodCol);
+        c.drawLine(const Offset(16, 6), const Offset(16, 58),
+            Paint()..color = const Color(0xFFEDE6D2)..strokeWidth = 1.6);
+      case CombatItems.flecha:
+        _stick(c, const Offset(12, 52), const Offset(48, 16), 1.8, _woodCol);
+        _shape(c, [const Offset(46, 10), const Offset(56, 8), const Offset(54, 18)],
+            const Color(0xFF545B66));
+        _shape(c, [const Offset(12, 52), const Offset(8, 44), const Offset(18, 48)],
+            const Color(0xFFE6E0D0));
+      case FarmItems.dardo:
+        _stick(c, const Offset(16, 48), const Offset(46, 18), 1.6, _woodCol);
+        _shape(c, [const Offset(44, 14), const Offset(54, 10), const Offset(50, 20)],
+            const Color(0xFF7A5FB0));
+      case FarmItems.jaula:
+        _shape(c, [const Offset(12, 20), const Offset(52, 20), const Offset(52, 54),
+            const Offset(12, 54)], const Color(0xFFD9C49A),
+            shade: const Color(0xFFBFA878));
+        for (var k = 0; k < 4; k++) {
+          final x = 18.0 + k * 9.5;
+          c.drawLine(Offset(x, 22), Offset(x, 52),
+              Paint()..color = const Color(0xFF8A6A3A)..strokeWidth = 2);
+        }
+      case LiquidItems.balde:
+      case LiquidItems.baldeAgua:
+        _shape(c, [const Offset(14, 24), const Offset(50, 24), const Offset(44, 56),
+            const Offset(20, 56)], _woodCol, shade: const Color(0xFF8A6A3A));
+        if (id == LiquidItems.baldeAgua) {
+          _shape(c, [const Offset(16, 24), const Offset(48, 24), const Offset(46, 31),
+              const Offset(18, 31)], const Color(0xFF8CC4E6));
+        }
+        c.drawArc(const Rect.fromLTRB(16, 6, 48, 40), math.pi, math.pi, false,
+            Paint()
+              ..color = _ink
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 2);
+      default:
+        if (id.startsWith('semilla_')) {
+          for (final o in const [Offset(24, 30), Offset(38, 26), Offset(32, 42),
+              Offset(44, 40)]) {
+            _shape(c, _circle(o, 5, 6), const Color(0xFFC9A66B),
+                shade: const Color(0xFFA6844E));
+          }
+          return true;
+        }
+        return false;
+    }
+    return true;
+  }
+
   static void _draw(Canvas c, String id) {
     if (BuildingIcons.draw(c, id)) return;
+    if (_drawTool(c, id)) return;
     final fishDef = FishCatalog.byItem(id);
     if (fishDef != null) {
       _fish(c, Color(0xFF000000 | fishDef.color));
@@ -259,12 +357,23 @@ class IconAtlas {
             const Color(0xFF7DAE55), shade: const Color(0xFF5E8E40));
         _shape(c, _circle(const Offset(16, 26), 7, 8), const Color(0xFF9CCB6E));
       default:
-        _shape(c, _circle(const Offset(32, 32), 16), const Color(0xFFE0D6C0));
+        // Sin dibujo propio: una mancha del color de su nombre con su
+        // inicial (nunca «?», que parece un error).
+        final name = Items.of(id).name;
+        final hue = (name.codeUnits.fold<int>(0, (a, b) => a * 31 + b) % 360)
+            .toDouble();
+        _shape(c, _circle(const Offset(32, 32), 18, 10, 1.5),
+            HSLColor.fromAHSL(1, hue, 0.35, 0.72).toColor(),
+            shade: HSLColor.fromAHSL(1, hue, 0.35, 0.58).toColor());
+        final initial = name.isEmpty ? '·' : name.characters.first.toUpperCase();
         final tp = TextPainter(
-          text: const TextSpan(text: '?', style: TextStyle(color: _ink, fontSize: 26)),
+          text: TextSpan(
+              text: initial,
+              style: const TextStyle(
+                  color: _ink, fontSize: 24, fontWeight: FontWeight.w700)),
           textDirection: TextDirection.ltr,
         )..layout();
-        tp.paint(c, const Offset(25, 17));
+        tp.paint(c, Offset(32 - tp.width / 2, 32 - tp.height / 2));
     }
   }
 }
