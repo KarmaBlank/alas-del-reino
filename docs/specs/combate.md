@@ -706,6 +706,9 @@ lleva la cuenta.
 
 ## 16. Cambios
 
+- 2026-12-07 (noche): §17, tipos de arma (espada y escudo, mandoble,
+  arco que se siente, bastón y varita) y magia con maná (pedido del
+  dueño).
 - 2026-12-07 (tarde): sensación Tainted Grail/Skyrim (§0, segundo
   pedido): **estamina** del jugador en vez de postura (§4.1), estocada
   como débil 3, encogerse y retroceder con cada golpe, feedback de
@@ -733,3 +736,142 @@ lleva la cuenta.
   habilidades de montura, una sola criatura afuera y se empieza sin
   criatura.
 - 2026-12-06: v1 «Por fases» y el tajo que abre la emboscada.
+
+## 17. Tipos de arma y magia (pedido del dueño, 2026-12-07)
+
+Estado: **Aprobado** (pedido del dueño; referencia *Tainted Grail: The
+Fall of Avalon*). Se implementa por partes, un commit cada una (§17.7).
+Todo en 1.ª persona con la mano de la vista y con el feedback de §4.6.
+
+### 17.1 Cómo entra en las 3 casillas
+
+La casilla de **mano** sigue siendo lo seleccionado en la barra (§6).
+Para no sumar una cuarta casilla, cada **juego de armas es un solo
+objeto** que ocupa las dos manos de la vista:
+
+| Objeto (id) | Mano derecha | Mano izquierda | Clase |
+|---|---|---|---|
+| Espada de madera dura (`espada`), lanza, maza | el arma | libre (antorcha si la llevas) | una mano |
+| **Espada y escudo** (`espada_escudo`) | espada | **escudo** | una mano + escudo |
+| **Mandoble** (`mandoble`) | la espada, tomada con las dos | sobre el pomo | dos manos |
+| Arco (`arco`) | la cuerda | **el arco** | arco |
+| **Bastón** (`baston`) / **Varita** (`varita`) | el bastón o la varita | **mano de hechizos** | lanzador |
+
+`WeaponProfile.kind` (`WeaponKind`: `oneHand`, `shield`, `twoHand`,
+`bow`, `caster`) dice cuál es. Con espada y escudo, mandoble, arco o
+bastón la antorcha no se lleva (la izquierda está ocupada): se apaga
+sola con el aviso «Necesitas la mano izquierda».
+
+### 17.2 Espada y escudo, mandoble
+
+| | Espada | **Espada y escudo** | **Mandoble** |
+|---|---|---|---|
+| Daño base | 8 | **7** | **14** |
+| Velocidad | 1,0 | **1,15** (combo rápido) | **0,7** (lento y pesado) |
+| Alcance | 1,8 u | 1,7 u | **2,6 u** |
+| Arco | 100° | 100° | **130°** |
+| Quiebre | 1,5 | 1,3 | **3** |
+| Bloqueo (daño que pasa) | 20 % | **5 %** | 30 % |
+| Estamina al bloquear | ×1 | **×0,5** | ×1,2 |
+| Ventana de parry | 0,18 s | **0,22 s** | **0,10 s** |
+| Estamina de los golpes | ×1 | ×0,9 | **×1,4** |
+
+- **Escudo**: al bloquear sube el escudo (izquierda) al frente, grande
+  en la vista; el golpe bloqueado lo empuja y suena a **madera**
+  (`clang` más grave). El parry con escudo es un empujón del escudo.
+- **Mandoble**: los tajos son más amplios (la pose barre ×1,3) y se
+  toma con las dos manos (la izquierda bajo la derecha). El fuerte del
+  mandoble tambalea **0,8 s** (1,4 s a tope).
+- Recetas (mesa): espada y escudo = espada 1 + madera 4 + cuero 2;
+  mandoble = madera 5, pedernal 4, cuerda 2.
+
+### 17.3 Arco que se siente bien
+
+Sigue §5, y además:
+
+- **Tensar**: el arco va en la **izquierda**, al centro; la derecha
+  toma la cuerda y la lleva hacia la mejilla con la tensión.
+- **Zoom leve**: tensando, el campo de visión baja hasta **−15 %** a
+  tope (`WorldGame.aimZoom`, suave).
+- **Mira que se cierra**: un círculo de 4 marcas alrededor de la mira
+  que pasa de 26 px a 4 px con la tensión (dorada a tope).
+- **Estela**: cada flecha deja una estela corta y clara (las últimas
+  posiciones, 0,15 s), en el mismo dibujo instanciado.
+- **Se clava**: la flecha que toca a una criatura queda clavada en ella
+  (sigue su cuerpo) 3 s y se desvanece; en el suelo, como antes.
+- **Al acertar**: sonido de impacto según el material (§4.6), la
+  criatura se encoge (§4.2) y un **hit-marker** (una X chica en la
+  mira, 0,25 s; dorada si fue a tope).
+- **Flechas a la vista**: junto a la mira, «🏹 12» mientras llevas el
+  arco (teja si quedan < 5).
+- Soltar: tirón de la mano (§4.6) y un **chasquido** de cuerda
+  (`SfxKind.bowString`).
+
+### 17.4 Bastón y varita: la mano de hechizos
+
+- Con bastón o varita en la mano, **clic izquierdo** carga el hechizo
+  elegido en la **mano izquierda** (mantener) y **soltar lo lanza**.
+  Cada hechizo tiene su carga mínima; soltar antes no lanza ni gasta.
+- **Clic derecho**: **Barrera** (si la tienes): un escudo de luz al
+  frente mientras lo mantienes; bloquea todo lo frontal y gasta maná
+  (no estamina). **No hay parry con bastón**: la defensa es esquivar o
+  la barrera.
+- El bastón también golpea suave si no tienes maná para nada (como un
+  palo: daño 4, sin parry).
+- **Varita**: carga **30 % más rápido** y el hechizo hace **−20 %**.
+  **Bastón**: normal, y +10 u de alcance a los proyectiles.
+- Recetas (mesa): bastón = palo 3, resina 2, pedernal 1; varita =
+  palo 1, resina 2, pluma 1.
+
+### 17.5 Maná y elegir hechizo
+
+- **Maná** 0–100, barra azul bajo la de estamina (solo con bastón o
+  varita, o si no está llena). Vuelve **8/s** tras **1 s** sin gastar.
+- **Los hechizos se aprenden** con pergaminos (`pergamino_<id>`,
+  objetos del inventario): tener el pergamino = conocerlo. Se hacen en
+  la mesa con hoja 4, resina 1 y algo del elemento (§17.6).
+- **Elegir**: **R** pasa al siguiente hechizo conocido, **Mayús+R** al
+  anterior; el elegido sale junto a la mira con su nombre y su costo
+  (gris si no alcanza el maná).
+- Se guarda en `combate.json`: el maná y el hechizo elegido.
+
+### 17.6 Los hechizos
+
+Carga = cuánto hay que mantener; con más carga (hasta 1 s) los de daño
+hacen hasta ×2. Todos con **sonido sintetizado propio** y **efecto
+visual** (chispas del color del elemento en la mano mientras carga, el
+proyectil o el anillo, y un estallido al llegar).
+
+| Hechizo (id) | Tipo | Maná | Carga | Qué hace |
+|---|---|---|---|---|
+| Impulso (`impulso`) | movimiento | 25 | 0,2 s | salto largo: te lanza hacia donde miras (8 u adelante, 4 arriba) |
+| Paso fugaz (`paso_fugaz`) | movimiento | 20 | 0,1 s | blink: apareces hasta 6 u adelante (no atraviesa paredes ni el suelo) |
+| Caída lenta (`caida_lenta`) | movimiento | 15 | 0,2 s | 6 s cayendo a 2 u/s como mucho, sin daño de caída |
+| Curar (`curar`) | soporte jugadores | 35 | 0,8 s | +30 de vida a ti y a los jugadores a < 6 u |
+| Aura escudo (`aura`) | soporte jugadores | 40 | 0,8 s | a ti y a los jugadores a < 6 u: absorbe 25 de daño por 10 s |
+| Sanar criatura (`sanar`) | soporte criaturas | 30 | 0,6 s | +35 % del aguante de tu compañera (a < 20 u) |
+| Vigor (`vigor`) | soporte criaturas | 30 | 0,6 s | tu compañera: +20 % de daño 8 s y su **próxima habilidad (Q) ×1,5** |
+| Bola de fuego (`fuego`) | daño | 20 | 0,3 s | proyectil, daño 10 (×2 cargado), **quema** (1 pila) |
+| Lanza de hielo (`hielo`) | daño | 20 | 0,3 s | proyectil, daño 8, **ralentiza** 40 % por 3 s |
+| Rayo (`rayo`) | daño | 25 | 0,4 s | instantáneo a lo que miras (< 18 u), daño 9, **aturde** 0,6 s |
+| Puño de tierra (`tierra`) | daño | 25 | 0,5 s | onda al frente (cono 60°, 5 u), daño 8, **empuja** 3 u, quiebre ×3 |
+| Ola (`agua`) | daño | 15 | 0,3 s | proyectil, daño 6, **moja** y **apaga** la quemadura |
+| Barrera (`barrera`) | defensa | 12/s | — | clic derecho mantenido (§17.4) |
+
+- Los de daño **abren pelea** como un golpe (§2) y pasan por la regla
+  de elementos y reacciones (§7.4).
+- **Coop**: curar y el aura viajan como mensaje (`CombatNet.spell`: id,
+  dónde, carga) y cada PC aplica lo suyo; el aura se guarda en el
+  estado del jugador (serializable). El daño a salvajes va por el
+  anfitrión como cualquier golpe.
+- Recetas de pergaminos: hoja 4 + resina 1 + fuego: brasa (o pedernal 2)
+  · hielo/agua: fibra 2 · rayo: pluma 2 · tierra: piedra 4 · movimiento:
+  pluma 1 · curar/aura/sanar/vigor: baya 4.
+
+### 17.7 Partes (un commit cada una)
+
+1. Espada y escudo y mandoble (§17.1–17.2), con su mano de la vista.
+2. El arco de §17.3.
+3. Bastón, varita, maná, pergaminos y los hechizos de §17.4–17.6.
+4. `--prueba` trae todo: espada y escudo, mandoble, arco, bastón,
+   varita y un pergamino de cada hechizo.
