@@ -32,7 +32,8 @@ class AnimalDef {
   final AnimalKind kind;
   final String name;
 
-  /// Largo del cuerpo (u), a la escala del viajero (0,2 u).
+  /// Largo del cuerpo (u), a la escala del viajero (0,2 u). Del largo
+  /// salen el alto del rig, el paso, el alcance del golpe y la trampa.
   final double length;
   final Set<AnimalHabitat> habitats;
   final int groupMin, groupMax;
@@ -64,7 +65,7 @@ abstract final class Animals {
   static const rabbit = AnimalDef(
     kind: AnimalKind.rabbit,
     name: 'Conejo',
-    length: 0.06,
+    length: 0.07,
     habitats: {AnimalHabitat.forest, AnimalHabitat.meadow, AnimalHabitat.edge},
     groupMin: 1,
     groupMax: 2,
@@ -79,7 +80,7 @@ abstract final class Animals {
   static const deer = AnimalDef(
     kind: AnimalKind.deer,
     name: 'Ciervo',
-    length: 0.26,
+    length: 0.35,
     habitats: {AnimalHabitat.edge, AnimalHabitat.forest},
     groupMin: 2,
     groupMax: 4,
@@ -94,7 +95,7 @@ abstract final class Animals {
   static const boar = AnimalDef(
     kind: AnimalKind.boar,
     name: 'Jabalí',
-    length: 0.18,
+    length: 0.24,
     habitats: {AnimalHabitat.forest},
     groupMin: 1,
     groupMax: 2,
@@ -108,7 +109,7 @@ abstract final class Animals {
   static const pheasant = AnimalDef(
     kind: AnimalKind.pheasant,
     name: 'Faisán',
-    length: 0.07,
+    length: 0.08,
     habitats: {AnimalHabitat.meadow, AnimalHabitat.edge},
     groupMin: 1,
     groupMax: 3,
@@ -125,7 +126,7 @@ abstract final class Animals {
   static const crab = AnimalDef(
     kind: AnimalKind.crab,
     name: 'Cangrejo',
-    length: 0.04,
+    length: 0.045,
     habitats: {AnimalHabitat.beach},
     groupMin: 2,
     groupMax: 4,
@@ -142,7 +143,7 @@ abstract final class Animals {
   static const aurochs = AnimalDef(
     kind: AnimalKind.aurochs,
     name: 'Uro',
-    length: 0.32,
+    length: 0.43,
     habitats: {AnimalHabitat.meadow},
     groupMin: 4,
     groupMax: 7,
@@ -159,7 +160,7 @@ abstract final class Animals {
   static const fox = AnimalDef(
     kind: AnimalKind.fox,
     name: 'Zorro',
-    length: 0.12,
+    length: 0.16,
     habitats: {AnimalHabitat.forest, AnimalHabitat.edge},
     groupMin: 1,
     groupMax: 1,

@@ -65,15 +65,20 @@ fogata, colocar, guardado y coop) y en `criaturas.md` (semillas,
 
 ### 3.1 Especies
 
-Tamaños a la escala del viajero (mide 0,2 u).
+Tamaños a la escala del viajero (mide 0,2 u). **Subidos el
+2026-12-06** a pedido del dueño («se ven demasiado chicos al lado del
+viajero»): los grandes ×1,35 y los chicos de trampa ×1,15. El ciervo
+queda con el lomo a ~0,28 u (1,4 veces el viajero) y la cabeza a ~0,37;
+el uro, con el lomo a ~0,33. Del largo salen el alto del rig, el paso,
+el alcance del golpe y la pose en la trampa, así que todo crece junto.
 
 | Especie | Largo (u) | Hábitat | Grupo | Alerta (u) | Huye a (u/s) | Golpes | Botín |
 |---|---|---|---|---|---|---|---|
-| Conejo | 0,06 | bosque, pradera | 1–2 | 2,5 | 5,0 | 1 | carne 1, cuero 1 |
-| Ciervo | 0,26 | bosque | 2–3 | 4,0 | 6,0 | 2 | carne 3, cuero 2, hueso 2 |
-| Jabalí | 0,18 | bosque | 1–2 | 3,0 | 4,5 | 3 | carne 3, cuero 1, hueso 1 |
-| Faisán | 0,07 | pradera | 1–3 | 2,5 | 4,0 | 1 | carne 1, pluma 3, huevo (50 %) |
-| Cangrejo | 0,04 | playa (0–1,5 u sobre el mar) | 2–4 | 1,2 | 1,2 | 1 | carne 1, concha 1 |
+| Conejo | 0,07 | bosque, pradera | 1–2 | 2,5 | 5,0 | 1 | carne 1, cuero 1 |
+| Ciervo | 0,35 | bosque | 2–3 | 4,0 | 6,0 | 2 | carne 3, cuero 2, hueso 2 |
+| Jabalí | 0,24 | bosque | 1–2 | 3,0 | 4,5 | 3 | carne 3, cuero 1, hueso 1 |
+| Faisán | 0,08 | pradera | 1–3 | 2,5 | 4,0 | 1 | carne 1, pluma 3, huevo (50 %) |
+| Cangrejo | 0,045 | playa (0–1,5 u sobre el mar) | 2–4 | 1,2 | 1,2 | 1 | carne 1, concha 1 |
 
 - Si el jugador va despacio (< 1 u/s), la distancia de alerta es la
   mitad: acercarse caminando funciona.
@@ -356,8 +361,8 @@ cuidado que el ave. Todo sigue siendo piezas instanciadas (§2.1).
 
 | Especie | Largo (u) | Hábitat | Grupo | Alerta (u) | Huye a (u/s) | Golpes | Botín | Horario |
 |---|---|---|---|---|---|---|---|---|
-| Uro (manada) | 0,32 | pradera | 4–7 | 5,0 | 4,5 | 4 | carne 4, cuero 3, hueso 2 | día |
-| Zorro | 0,12 | bosque, borde | 1 | 3,0 | 5,5 | 2 | carne 1, cuero 2 | noche |
+| Uro (manada) | 0,43 | pradera | 4–7 | 5,0 | 4,5 | 4 | carne 4, cuero 3, hueso 2 | día |
+| Zorro | 0,16 | bosque, borde | 1 | 3,0 | 5,5 | 2 | carne 1, cuero 2 | noche |
 | Ciervo | igual | **borde** y bosque | 2–4 | igual | igual | igual | igual | día |
 | Conejo | igual | bosque, pradera, borde | igual | igual | igual | igual | igual | siempre |
 | Jabalí, cangrejo | igual | igual | igual | igual | igual | igual | igual | siempre |
@@ -497,3 +502,6 @@ otro):
   antes, sin más efecto.
 - **Alas de resorte**: `SmallSpring` en el dominio (paso fijo de 1/120 s,
   como `WingSpring` del ave), para no depender de la presentación.
+- **Tamaños** (2026-12-06): la fauna de caza crece (grandes ×1,35,
+  chicos ×1,15; tablas de §3.1 y §13.1). Las criaturas del Códice no
+  cambian: ya miden 0,4–1,8 u (el lomo de un ciervo de cedro, ~1,5 u).
