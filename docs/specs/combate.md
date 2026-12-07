@@ -1647,3 +1647,32 @@ en esferas por parte. Las da `CreatureBody.hitSpheres()`, Dart puro:
   - un tajo a la altura de la cabeza toca la cabeza, uno bajo toca la
     pata y uno por arriba no toca nada;
   - `scaled` multiplica daño y desequilibrio.
+
+### 18.13 La rendición y el cansancio con peso (vara Skyrim / Tainted Grail, 2026-12-07)
+
+Antes, la salvaje que se cansaba se echaba a dormir en el acto y solo lo
+anunciaba una línea del registro. Ahora (`Surrender`, Dart puro):
+
+- **El golpe que la cansa se siente**, si estás a menos de 30 u:
+  - el tiempo se frena a 0,25 durante 0,45 s;
+  - la cabeza destella grande;
+  - suena la capa grave (`thump`) honda: fuerza 1,2, tono 0,7;
+  - la cámara cabecea;
+  - el registro dice «X se rinde».
+- **Cae en tres tiempos**, contados desde que se cansa:
+  1. **se tambalea** de pie hasta 0,35 s;
+  2. **se sienta** hasta 1 s;
+  3. **se echa**.
+- **Al echarse golpea el suelo**: polvo a sus pies y un grave, más hondo
+  cuanto más grande (fuerza 0,5 + 0,3·tamaño, tono 1,15 − 0,25·tamaño).
+  Se oye a menos de 25 u.
+- Tu compañera cansada cae igual, sin el frenazo.
+- **Antes, gastada**: con menos del 30 % de vida se nota. Cuánto se
+  nota va de 0 a 1 (gastada = (0,3 − vida)/0,3).
+  - **Más lenta**, hasta −25 %.
+  - **La cabeza baja**: mira hasta 0,75 u más abajo.
+  - **Resopla**: una nube de aliento en la cabeza cada 1,6 a 0,9 s. A
+    menos de 8 u también se oye (`pant`, suave, más grave si es grande).
+  - Lo lento solo afecta su cuerpo en la presentación; los tiempos del
+    cerebro y el equilibrio no cambian.
+- **Test**: `surrender_test`.

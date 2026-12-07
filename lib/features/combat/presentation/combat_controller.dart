@@ -42,6 +42,7 @@ import '../domain/hit_feedback.dart';
 import '../domain/melee.dart';
 import '../domain/mount_moves.dart';
 import '../domain/spells.dart';
+import '../domain/surrender.dart';
 import '../domain/training_dummy.dart';
 import '../domain/techniques.dart';
 import '../domain/weapon_pose.dart';
@@ -2427,6 +2428,61 @@ class CombatController implements DuelHost {
       w.target == 'j:$_me' ||
       (w.target != null && w.target == _mine?.fight.creatureOf(_me)?.id);
 
+  /// Cuándo se cansó cada cuerpo, cuáles ya golpearon el suelo y cuándo
+  /// resopla la próxima vez la gastada (§18.13).
+  final Map<String, double> _downAt = {}, _breathAt = {};
+  final Set<String> _downThud = {};
+
+  /// La cansada cae en tres tiempos y la gastada se nota (§18.13).
+  void _wearDown(Fighter x, String key, CombatDrive d) {
+    if (x.tired) {
+      final t = _clock - (_downAt[key] ??= _clock);
+      final stage = Surrender.stageAt(t);
+      d
+        ..gesture = switch (stage) {
+          SurrenderStage.reel => BodyGesture.stand,
+          SurrenderStage.sink => BodyGesture.sit,
+          SurrenderStage.down => BodyGesture.sleep,
+        }
+        ..speed = stage == SurrenderStage.reel ? 1.5 : 1;
+      if (stage == SurrenderStage.down && _downThud.add(key)) {
+        // Golpea el suelo: polvo y el grave, más hondo cuanto más grande.
+        final c = creatures.centerOf(key) ?? x.pos;
+        view.soft(c - c.normalized() * (x.radius * 0.6), vm.Vector3(0.72, 0.64, 0.5));
+        if (c.distanceTo(_myPos) < 25) {
+          GameSounds.combat(
+            SfxKind.thump,
+            gain: 0.5 + 0.3 * x.size,
+            pitch: 1.15 - 0.25 * x.size,
+          );
+        }
+      }
+      return;
+    }
+    _downAt.remove(key);
+    _downThud.remove(key);
+    final worn = Surrender.worn(x.c.hp / math.max(1, x.c.maxHp));
+    if (worn <= 0) {
+      _breathAt.remove(key);
+      return;
+    }
+    // Gastada: más lenta, la cabeza baja y resopla.
+    d.speed *= Surrender.speedScale(worn);
+    final look = d.look;
+    if (look != null) {
+      d.look = look - look.normalized() * (Surrender.headDrop(worn) * 1.5);
+    }
+    final next = _breathAt[key] ??= _clock + Surrender.breathEvery(worn);
+    if (_clock < next) return;
+    _breathAt[key] = _clock + Surrender.breathEvery(worn);
+    final head = creatures.headOf(key);
+    if (head == null) return;
+    view.soft(head, vm.Vector3(0.85, 0.88, 0.95));
+    if (head.distanceTo(_myPos) < 8) {
+      GameSounds.combat(SfxKind.pant, gain: 0.35, pitch: 1.3 - 0.4 * x.size);
+    }
+  }
+
   void _driveBodies(_Fight f) {
     final b = f.fight;
     void drive(Fighter x, String key) {
@@ -2453,6 +2509,7 @@ class CombatController implements DuelHost {
             ? BodyGesture.sleep
             : (x.crouch ? BodyGesture.sit : BodyGesture.stand)
         ..speed = x.tired ? 1 : math.max(0.5, x.speed);
+      _wearDown(x, key, d);
       if (k != null && _clock < k.until) d.speed = k.speed;
       if (x.wild && x.state == BrainState.windup) _tell(f, x, key, d);
       creatures.drive(key, d);
@@ -2611,7 +2668,23 @@ class CombatController implements DuelHost {
         if (e.at != null) view.burst(e.at!, vm.Vector3(2.4, 1.1, 0.4), big: true);
         _logLine('¡${name(e.target)} quebrada!');
       case FightEventKind.tired:
-        _logLine('${name(e.target)} está cansada');
+        final tw = b.fighters[e.target];
+        if (tw != null && tw.wild) {
+          // El golpe que la cansa se siente (§18.13): el tiempo se
+          // frena, la cabeza destella y suena hondo.
+          _logLine('${name(e.target)} se rinde');
+          final k = f.wildKeys[tw.id];
+          final head = k == null ? null : creatures.headOf(k);
+          final near = head != null && head.distanceTo(_myPos) < 30;
+          if (near) {
+            game.slowTime(Surrender.finalSlow, Surrender.finalSlowScale);
+            view.burst(head, vm.Vector3(2.2, 1.9, 1.3), big: true);
+            GameSounds.combat(SfxKind.thump, gain: 1.2, pitch: 0.7);
+            _kick(0.0, 0.03);
+          }
+        } else {
+          _logLine('${name(e.target)} está cansada');
+        }
       case FightEventKind.ability:
         final t = Techniques.byId(e.text);
         if (e.at != null && t != null) {
