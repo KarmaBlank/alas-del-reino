@@ -501,9 +501,15 @@ class WorldGame {
     _cloudField = CloudField(seaRadius: config.radius, seed: config.seed);
     _clouds = await CloudRenderer.create(_cloudField!)
       ..stepScale = QualityLevels.cloudStepFor(renderScale.value);
-    _weather = WeatherRig(
+    final oldWeather = _weather;
+    if (oldWeather != null) {
+      warmUpExtras.removeWhere(oldWeather.warmUpNodes.contains);
+    }
+    _weather = await WeatherRig.create(
         sampler: sampler, seed: config.seed, baseClouds: _cloudField!)
-      ..applyEnvironment(_time);
+      ..applyEnvironment(_time)
+      ..onHurt = hurtPlayer;
+    warmUpExtras.addAll(_weather!.warmUpNodes);
     _ocean!.setClouds(_cloudField!);
     terrain.setClouds(_cloudField!);
     _grass = await GrassRenderer.create(config)
@@ -1532,7 +1538,8 @@ class WorldGame {
   void _updateWeather(double step) {
     final weather = _weather;
     if (weather == null) return;
-    weather.update(step, _cameraPosition, _time);
+    weather.update(step, _cameraPosition, _time,
+        light: _fillColor, underwater: _underwater);
     _sky.gloom = weather.now.gloom;
     final f = weather.cloudsChanged();
     if (f == null) return;
@@ -1548,6 +1555,8 @@ class WorldGame {
       setCloudShadowParams(m, f);
     }
   }
+
+  static final _flashTint = vm.Vector3(0.75, 0.82, 1.0);
 
   /// Nubes: el sol y, si la cámara quedó dentro de una nube, niebla blanca
   /// alrededor. Sin rastro (dueño, 2026-12-06): se cruzan sin que nada se
@@ -1568,8 +1577,9 @@ class WorldGame {
               ? _sky.sunColor * (0.15 + 0.85 * _sky.daylight)
               : _sky.sunColor * (0.7 * _sky.moonlight)) *
           (_weather?.cloudLight ?? 1),
-      skyTop: _sky.skyTop,
-      skyBottom: _sky.skyBottom,
+      // Un rayo enciende las nubes por dentro.
+      skyTop: _sky.skyTop + _flashTint * (2.5 * (_weather?.flash ?? 0)),
+      skyBottom: _sky.skyBottom + _flashTint * (2.0 * (_weather?.flash ?? 0)),
       wakes: const [],
       moonDirection: _sky.moonDirection,
       moonGlow: _sky.moonGlow,
@@ -1950,6 +1960,7 @@ class WorldGame {
     // Clima (`clima.md` §10.2): cielo gris y bruma de lluvia.
     final gloom = _weather?.now.gloom ?? 0.0;
     final rain = _weather?.now.precipitation ?? 0.0;
+    final flash = _weather?.flash ?? 0.0;
     final sunUp =
         _smooth01((day - 0.1) / 0.2) * (1 - under) * (1 - 0.9 * gloom);
 
@@ -1961,7 +1972,7 @@ class WorldGame {
     final exposure = 0.72 + 0.3 * golden + 0.3 * night;
     if (_differs(scene.exposure, exposure)) scene.exposure = exposure;
     // El cielo rellena mucho menos que el sol: se nota de dónde viene la luz.
-    final env = 0.38 + 0.15 * golden + 0.3 * night;
+    final env = 0.38 + 0.15 * golden + 0.3 * night + 1.6 * flash;
     if (_differs(scene.environmentIntensity, env)) {
       scene.environmentIntensity = env;
     }

@@ -79,6 +79,17 @@ class WeatherState {
     return base.lerp(forced, w);
   }
 
+  /// Solo la intensidad (0..1) en [p] al tiempo [t], con el forzado
+  /// encima: lo barato, para los rayos.
+  double intensityAt(WeatherField field, Vector3 p, double t) {
+    final base = field.intensityAt(p, t,
+        humidity: field.region.climateAt(p).humidity);
+    final o = override;
+    if (o == null) return base;
+    final w = _weight(o, t);
+    return base + (o.intensity - base) * w;
+  }
+
   static double _decay(double age) =>
       age <= 0 ? 1 : math.exp(-age / WeatherField.dryTime);
 

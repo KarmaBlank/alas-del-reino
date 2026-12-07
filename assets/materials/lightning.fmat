@@ -1,0 +1,39 @@
+// Rayo de tormenta (`docs/specs/clima.md` §10.4): una cinta en zigzag que
+// mira a la cámara, emisiva y aditiva (el bloom hace el halo). Dart arma
+// la malla de cada rayo; aquí solo se le da brillo.
+//
+// color.r = de qué lado de la cinta (−1 / +1), color.g = fuerza de la
+// rama (1 el tronco, menos las ramas).
+material {
+  name: "Lightning",
+  shading_model: unlit,
+  blending: additive,
+  culling: none,
+  depth_write: false,
+  parameters: [
+    // rgb: color, a: brillo ahora (los pulsos del destello).
+    { type: vec4, name: glow, default: [0.8, 0.88, 1.0, 0.0] },
+  ],
+  varyings: [
+    { type: vec2, name: bolt_uv },
+  ],
+}
+
+vertex {
+  void Vertex(inout VertexInputs vertex) {
+    bolt_uv = vec2(vertex.color.r, vertex.color.g);
+  }
+}
+
+fragment {
+  void Surface(inout MaterialInputs material) {
+    // Centro blanco y orillas azuladas que se desvanecen.
+    float x = abs(bolt_uv.x);
+    float core = 1.0 - smoothstep(0.0, 0.35, x);
+    float halo = 1.0 - smoothstep(0.2, 1.0, x);
+    vec3 color = mix(material_params.glow.rgb, vec3(1.0), core) *
+                 (core * 6.0 + halo * 1.5);
+    float a = material_params.glow.a * bolt_uv.y;
+    material.base_color = vec4(color * a, a * halo);
+  }
+}

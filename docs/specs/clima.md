@@ -222,3 +222,39 @@ lleva su porqué.
   charcos van en las fases 5 y 6) y no llover dentro de cuevas o bajo
   techo (hace falta saber qué tapa el cielo; queda para cuando haya
   bases con techo).
+
+### 10.4 Tormenta y rayos (fase 4)
+
+- **Rayos deterministas** (`LightningField`): celdas de 800 u y turnos de
+  2 s; en cada turno cada celda de la superficie tira un dado con
+  probabilidad 0,008 × tormenta. Con tormenta plena cae ~1 rayo cada
+  6–7 s a menos de 2,8 km. En coop todos ven el mismo rayo en el mismo
+  lugar sin mandarlo.
+- Dibujo (`lightning.fmat`, aditivo, 1 draw): una cinta en zigzag con dos
+  ramas, de 20 u sobre la base de las nubes al suelo, que mira a la
+  cámara; ancho casi fijo en píxeles. Se arma una malla por rayo y se
+  dibuja 0,55 s con 2–3 pulsos.
+- **Destello**: `WeatherRig.flash` (0..1, cae con la distancia) enciende
+  las nubes por dentro (se suma a sus colores de cielo) y sube la luz
+  ambiental del cielo (+1,6). No se toca el shader de nubes.
+- **Trueno**: llega con retraso a 150 u/s (más rápido que el real, que
+  con 5 m/u haría esperar 40 s el de un rayo lejano). Fuerza 1/(1+(d/900)²).
+- **Peligro** (§9, `StormHazard`, de cada jugador, local): solo volando
+  sobre la base de las nubes con tormenta ≥ 0,75. A los 6 s y 11 s cae un
+  rayo de aviso a 30–60 u (lo ve solo ese jugador); a los 16 s, uno le
+  pega: −35 de vida (no mata con vida llena). Bajar calma el contador al
+  doble de rápido. En el suelo los rayos nunca hacen daño.
+- **Enganche para el audio** (lo programa la sesión de música en
+  `lib/features/audio`; el clima no toca ese código):
+  - `WorldGame.weather?.now.rain`, `.snow`, `.storm`, `.wind` (0..1):
+    capas de lluvia y viento de tormenta. Sugerencia: sumar
+    `rain`/`storm` a `AmbientContext` y que `AmbientDirector` los mezcle.
+  - `WorldGame.weather?.takeThunder()` cada cuadro: lista de
+    `ThunderCue(loudness 0..1, distance u, close)`; ya llegan con el
+    retraso de la distancia. `close` (< 400 u): estallido seco; si no,
+    retumbo grave y largo.
+- **Pendiente** (otras sesiones, con su spec):
+  - ráfagas de tormenta en el vuelo (`flight.md`, con tope): leer
+    `weather.now.wind`/`storm` desde la física de vuelo;
+  - la montura se cansa más en tormenta (`loop_criaturas.md` §4.2) y las
+    criaturas y la fauna se refugian: leer `weather.now.storm`.

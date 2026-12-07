@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter_scene/scene.dart';
 import 'package:vector_math/vector_math.dart' as vm;
@@ -6,9 +7,11 @@ import 'package:vector_math/vector_math.dart' as vm;
 import '../../planet/domain/terrain_sampler.dart';
 import '../../sky/domain/cloud_field.dart';
 import '../data/planet_weather_region.dart';
+import '../domain/lightning.dart';
 import '../domain/weather_field.dart';
 import '../domain/weather_state.dart';
 import '../domain/weather_tracker.dart';
+import 'lightning_renderer.dart';
 import 'rain_renderer.dart';
 
 /// El clima en la escena (`clima.md` §10): mide el clima donde está la
@@ -23,6 +26,10 @@ class WeatherRig {
   })  : field = WeatherField(seed: seed, region: PlanetWeatherRegion(sampler)),
         state = WeatherState(seed: seed) {
     tracker = WeatherTracker(field, state);
+    lightning = LightningSchedule(
+      LightningField((p, t) => state.intensityAt(field, p, t)),
+      baseClouds.seaRadius,
+    );
   }
 
   /// El clima con sus piezas de dibujo ya cargadas (lluvia).
@@ -34,10 +41,30 @@ class WeatherRig {
     final rig =
         WeatherRig(sampler: sampler, seed: seed, baseClouds: baseClouds);
     rig._rain = await RainRenderer.create();
+    rig._bolt = await LightningRenderer.create();
     return rig;
   }
 
   RainRenderer? _rain;
+  LightningRenderer? _bolt;
+
+  /// Los rayos que ve este jugador (deterministas, `clima.md` §10.4).
+  late final LightningSchedule lightning;
+  final StormHazard _hazard = StormHazard();
+  double? _prevTime;
+  final math.Random _rnd = math.Random();
+
+  /// Un rayo le pegó al jugador (vuela sobre las nubes en plena
+  /// tormenta, tras dos avisos): el juego le quita [damage] de vida.
+  void Function(double damage)? onHurt;
+
+  /// Cuánto alumbran ahora los rayos (0..1): el juego aclara las nubes y
+  /// la luz del cielo con esto.
+  double flash = 0;
+
+  /// Los truenos que llegaron desde la última vez (para el audio; los
+  /// olvida al leerlos).
+  List<ThunderCue> takeThunder() => lightning.takeThunder();
 
   /// Nodos para precompilar en la pantalla de carga (`warmUpExtras`): el
   /// motor salta lo oculto, y la lluvia empieza oculta. Son copias que
@@ -45,6 +72,8 @@ class WeatherRig {
   late final List<Node> warmUpNodes = [
     if (_rain != null)
       Node(name: 'rain-warm-up', mesh: _rain!.root.mesh),
+    if (_bolt != null)
+      Node(name: 'lightning-warm-up', mesh: _bolt!.root.mesh),
   ];
 
   final WeatherField field;
@@ -96,7 +125,46 @@ class WeatherRig {
       hidden: underwater ||
           altitude > baseClouds.bottom - lowerBy * w.cloudLower + 25,
     );
+    _updateLightning(dt, camera, time, altitude, w);
     return w;
+  }
+
+  /// Rayos: los de la agenda (iguales para todos) y los avisos y el golpe
+  /// de este jugador si vuela sobre las nubes en plena tormenta.
+  void _updateLightning(double dt, vm.Vector3 camera, double time,
+      double altitude, WeatherSample w) {
+    var prev = _prevTime ?? time;
+    // Si el reloj saltó (cambio de hora), se empieza de nuevo.
+    if (time < prev || time - prev > 5) prev = time;
+    _prevTime = time;
+    final sea = baseClouds.seaRadius;
+    final base = baseClouds.bottom - lowerBy * w.cloudLower;
+    final started = lightning.update(camera, prev, time);
+    if (started.isNotEmpty) {
+      _bolt?.show(started.last, sea, base + 20, camera);
+    }
+    final event = _hazard.step(dt,
+        altitude: altitude, cloudBase: base, storm: w.storm);
+    if (event != StormEvent.none) {
+      final hit = event == StormEvent.hit;
+      final up = camera.normalized();
+      // El aviso cae cerca (30–60 u, de costado); el golpe, encima.
+      var side = vm.Vector3(_rnd.nextDouble() - 0.5, _rnd.nextDouble() - 0.5,
+          _rnd.nextDouble() - 0.5);
+      side = (side - up * side.dot(up))..normalize();
+      final at = hit ? camera : camera + side * (30 + 30 * _rnd.nextDouble());
+      final s = LightningStrike(
+        ground: at.normalized() * sea,
+        time: time,
+        seed: _rnd.nextInt(1 << 30),
+        warning: true,
+      );
+      lightning.addLocal(s);
+      _bolt?.show(s, sea, math.max(base + 20, altitude + 30), camera);
+      if (hit) onHurt?.call(StormHazard.damage);
+    }
+    _bolt?.update(time);
+    flash = lightning.flash(camera, time);
   }
 
   static final _grey = vm.Vector3(0.55, 0.58, 0.62);
@@ -130,11 +198,15 @@ class WeatherRig {
   void addTo(Scene scene) {
     final rain = _rain;
     if (rain != null) scene.add(rain.root);
+    final bolt = _bolt;
+    if (bolt != null) scene.add(bolt.root);
   }
 
   /// Lo saca de la escena.
   void removeFrom(Scene scene) {
     final rain = _rain;
     if (rain != null) scene.remove(rain.root);
+    final bolt = _bolt;
+    if (bolt != null) scene.remove(bolt.root);
   }
 }
