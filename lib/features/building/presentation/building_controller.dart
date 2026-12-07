@@ -25,8 +25,10 @@ import '../../loop/domain/shrine_field.dart';
 import '../../sky/domain/day_cycle.dart';
 import '../../world/presentation/world_game.dart';
 import '../data/building_store.dart';
+import '../data/plan_meshes.dart';
 import '../data/piece_records.dart';
 import '../domain/base_grid.dart';
+import '../domain/blueprints.dart';
 import '../domain/build_authority.dart';
 import '../domain/build_grid.dart';
 import '../domain/build_materials.dart';
@@ -173,6 +175,11 @@ class BuildingController implements ChestHost {
         if (k != null && v is num) _stableBase[k] = v.toInt();
       }
     }
+    // Planos propios (`construccion.md` §9.3): son del jugador.
+    for (final p in (d['planos'] as List?) ?? const []) {
+      final bp = Blueprint.fromJson(p);
+      if (bp != null && myPlans.length < maxPlans) myPlans.add(bp);
+    }
   }
 
   void _savePlayer() {
@@ -180,6 +187,7 @@ class BuildingController implements ChestHost {
     _store.savePlayer({
       'equipo': gear.toJson(),
       'establos': {for (final e in _stableBase.entries) '${e.key}': e.value},
+      'planos': [for (final p in myPlans) p.toJson()],
     });
   }
 
@@ -262,6 +270,7 @@ class BuildingController implements ChestHost {
     _updateTravel(dt);
     _updateHelp();
     _syncView(dt);
+    _syncScaffolds();
     _updateGear();
     _walkers?.update(
         dt, creatures.party.stable, _stablePosition(), game.cameraPosition);
@@ -431,7 +440,70 @@ class BuildingController implements ChestHost {
     if (index < 0 || index >= Pieces.all.length) return;
     selected.value = index;
     _hammer.rotate = 0;
+    _hammer.plan = null;
     revision.value++;
+  }
+
+  // ── Planos (§9) ────────────────────────────────────────────────────
+
+  /// Los planos propios del jugador (§9.3), hasta [maxPlans].
+  final List<Blueprint> myPlans = [];
+  static const maxPlans = 40;
+
+  /// El plano elegido (null: una pieza).
+  Blueprint? get plan => _hammer.plan;
+
+  /// Elige un plano del catálogo: el martillo muestra su fantasma.
+  void selectPlan(Blueprint b) {
+    _hammer
+      ..plan = b
+      ..planTurn = 0;
+    revision.value++;
+  }
+
+  void addPlan(Blueprint b) {
+    if (myPlans.length >= maxPlans) {
+      camp.say('Ya tienes $maxPlans planos: borra uno');
+      return;
+    }
+    myPlans.add(b);
+    _playerDirty = true;
+    camp.say('Guardaste ${b.name} (${b.pieces.length} piezas)');
+    revision.value++;
+  }
+
+  void removePlan(Blueprint b) {
+    if (myPlans.remove(b)) {
+      _playerDirty = true;
+      revision.value++;
+    }
+  }
+
+  final Map<int, int> _scaffoldShown = {};
+
+  /// Los andamios como mallas unidas azules (se rearman al cambiar).
+  void _syncScaffolds() {
+    final v = _view;
+    if (v == null) return;
+    for (final id in _scaffoldShown.keys.toList()) {
+      if (!_state.scaffolds.containsKey(id)) {
+        _scaffoldShown.remove(id);
+        v.setPlanMesh(('andamio', id), null);
+      }
+    }
+    for (final sc in _state.scaffolds.values) {
+      if (_scaffoldShown[sc.id] == sc.pending.length) continue;
+      final b = _state.bases[sc.base];
+      if (b == null) continue;
+      _scaffoldShown[sc.id] = sc.pending.length;
+      v.setPlanMesh(
+        ('andamio', sc.id),
+        PlanMeshes.merge([
+          for (final p in sc.pending.values)
+            (p.type, PieceRecords.matrix(b, _Hammer._planRecord(b.id, p))),
+        ]),
+      );
+    }
   }
 
   void nextPage() {
@@ -472,6 +544,10 @@ class BuildingController implements ChestHost {
     }
     if (!_hammer.live) return false;
     switch (key) {
+      case LogicalKeyboardKey.keyC when ctrl:
+        return _hammer.copyCorner();
+      case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter:
+        return _hammer.buildAll();
       case LogicalKeyboardKey.keyQ when !active.value:
       case LogicalKeyboardKey.keyC when active.value:
         toggleCatalog();

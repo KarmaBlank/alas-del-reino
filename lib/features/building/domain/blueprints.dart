@@ -1,0 +1,446 @@
+import 'dart:math' as math;
+
+import 'base_grid.dart';
+import 'build_grid.dart';
+import 'pieces.dart';
+
+/// Una pieza de un plano: tipo y dónde va, en el marco de la base y
+/// relativa a la esquina del plano (`construccion.md` §9).
+typedef PlanPiece = ({String type, double x, double z, double h, double yaw});
+
+/// Un plano: piezas que se proyectan como andamio (§9). Los del juego los
+/// arma [Blueprints]; los del jugador salen de una caja de su obra
+/// ([Blueprint.capture]). Dart puro.
+class Blueprint {
+  const Blueprint(this.id, this.name, this.width, this.depth, this.pieces);
+
+  final String id, name;
+
+  /// Celdas que ocupa en x y en z (sin girar).
+  final int width, depth;
+  final List<PlanPiece> pieces;
+
+  static const maxPieces = 500;
+
+  /// Las piezas giradas [quarter] cuartos de vuelta y llevadas a la
+  /// esquina (ox, oz) y al alto [oh]. El giro es alrededor de la esquina
+  /// y luego se corre de a celdas enteras: todo queda en la grilla.
+  List<PlanPiece> placed(double ox, double oz, double oh, int quarter) {
+    final q = quarter % 4;
+    const c = BaseRules.cell;
+    final (dx, dz) = switch (q) {
+      1 => (depth * c, 0.0),
+      2 => (width * c, depth * c),
+      3 => (0.0, width * c),
+      _ => (0.0, 0.0),
+    };
+    final cs = [1, 0, -1, 0][q], sn = [0, 1, 0, -1][q];
+    return [
+      for (final p in pieces)
+        (
+          type: p.type,
+          x: ox + dx + p.x * cs - p.z * sn,
+          z: oz + dz + p.x * sn + p.z * cs,
+          h: oh + p.h,
+          yaw: _wrap(p.yaw + q * math.pi / 2),
+        ),
+    ];
+  }
+
+  /// Ancho y fondo girado [quarter] cuartos.
+  (int, int) sizeTurned(int quarter) =>
+      quarter.isOdd ? (depth, width) : (width, depth);
+
+  Map<String, Object?> toJson() => {
+        'id': id,
+        'nombre': name,
+        'w': width,
+        'd': depth,
+        'p': [
+          for (final p in pieces)
+            [p.type, _r(p.x), _r(p.z), _r(p.h), _r(p.yaw)],
+        ],
+      };
+
+  static Blueprint? fromJson(Object? m) {
+    if (m is! Map) return null;
+    final list = m['p'];
+    if (list is! List) return null;
+    final out = <PlanPiece>[];
+    for (final e in list.take(maxPieces)) {
+      if (e is! List || e.length < 5) continue;
+      final t = e[0];
+      if (t is! String || Pieces.of(t) == null) continue;
+      out.add((
+        type: t,
+        x: _d(e[1]),
+        z: _d(e[2]),
+        h: _d(e[3]),
+        yaw: _d(e[4]),
+      ));
+    }
+    if (out.isEmpty) return null;
+    return Blueprint(
+      '${m['id'] ?? 'propio'}',
+      '${m['nombre'] ?? 'Plano'}',
+      ((m['w'] as num?) ?? 1).toInt(),
+      ((m['d'] as num?) ?? 1).toInt(),
+      out,
+    );
+  }
+
+  /// Un plano propio (§9.3) con las piezas de la caja de celdas entre
+  /// (i0, j0) y (i1, j1), todos los niveles de [lo] a [hi] (alto del
+  /// pie). [pieces]: (tipo, x, z, h, yaw) de la obra. Va relativo a la
+  /// esquina de la caja y al nivel de [lo]. null si queda vacío.
+  static Blueprint? capture(
+    String id,
+    String name,
+    Iterable<PlanPiece> pieces, {
+    required int i0,
+    required int j0,
+    required int i1,
+    required int j1,
+    required double lo,
+    required double hi,
+  }) {
+    const c = BaseRules.cell, e = 1e-6;
+    final ia = math.min(i0, i1), ib = math.max(i0, i1);
+    final ja = math.min(j0, j1), jb = math.max(j0, j1);
+    final x0 = ia * c, x1 = (ib + 1) * c, z0 = ja * c, z1 = (jb + 1) * c;
+    final level0 = BuildGrid.groundLevel(lo + 0.06) * BuildGrid.level;
+    final out = <PlanPiece>[];
+    for (final p in pieces) {
+      if (p.x < x0 - e || p.x > x1 + e || p.z < z0 - e || p.z > z1 + e) {
+        continue;
+      }
+      if (p.h < lo - 0.3 || p.h > hi + 0.3) continue;
+      // Las de borde de la orilla de afuera entran (cierran la caja).
+      out.add((
+        type: p.type,
+        x: p.x - x0,
+        z: p.z - z0,
+        h: p.h - level0,
+        yaw: p.yaw,
+      ));
+      if (out.length >= maxPieces) break;
+    }
+    if (out.isEmpty) return null;
+    return Blueprint(id, name, ib - ia + 1, jb - ja + 1, out);
+  }
+}
+
+/// Un andamio (§9.2): las piezas pendientes de un plano proyectado en una
+/// obra. Se guarda con el mundo; cada pendiente se construye sola (y sale
+/// de aquí) o se quita el andamio entero.
+class Scaffold {
+  Scaffold(this.id, this.base, this.name, this.pending);
+
+  final int id, base;
+  final String name;
+
+  /// Índice en el plano → pieza (en el marco de la base).
+  final Map<int, PlanPiece> pending;
+
+  /// Las piezas de un cambio `proyectado` (`p`: [tipo, x, z, h, giro]).
+  static Map<int, PlanPiece> parse(Object? list) {
+    final out = <int, PlanPiece>{};
+    if (list is! List) return out;
+    var k = 0;
+    for (final e in list.take(Blueprint.maxPieces)) {
+      final i = k++;
+      if (e is! List || e.length < 5) continue;
+      final t = e[0];
+      if (t is! String || Pieces.of(t) == null) continue;
+      out[i] = (type: t, x: _d(e[1]), z: _d(e[2]), h: _d(e[3]), yaw: _d(e[4]));
+    }
+    return out;
+  }
+
+  /// Una pieza como lista para los mensajes y el guardado.
+  static List<Object> row(PlanPiece p) =>
+      [p.type, _r(p.x), _r(p.z), _r(p.h), _r(p.yaw)];
+
+  Map<String, Object?> toJson() => {
+        'i': id,
+        'b': base,
+        'nombre': name,
+        'p': {for (final e in pending.entries) '${e.key}': row(e.value)},
+      };
+
+  static Scaffold? fromJson(Object? m) {
+    if (m is! Map) return null;
+    final rows = m['p'];
+    if (rows is! Map) return null;
+    final pending = <int, PlanPiece>{};
+    for (final e in rows.entries) {
+      final i = int.tryParse('${e.key}');
+      final one = parse([e.value]);
+      if (i != null && one.isNotEmpty) pending[i] = one.values.first;
+    }
+    if (pending.isEmpty) return null;
+    return Scaffold(((m['i'] as num?) ?? 0).toInt(),
+        ((m['b'] as num?) ?? 0).toInt(), '${m['nombre'] ?? 'Plano'}', pending);
+  }
+}
+
+/// Los planos del juego (§9.1): fijos, generados por código.
+abstract final class Blueprints {
+  static final List<Blueprint> all = [
+    _hobbit(),
+    _cabin(),
+    _brickHouse(),
+    _tower(),
+    _wellPlaza(),
+    _stableYard(),
+  ];
+
+  static Blueprint? of(String id) {
+    for (final b in all) {
+      if (b.id == id) return b;
+    }
+    return null;
+  }
+
+  // Giros de las piezas de borde y de los techos (§3): un techo con
+  // yaw 0 sube hacia +z; un hastial con yaw π/2 sube hacia +z.
+  static const _n = 0.0, _s = math.pi, _e = -math.pi / 2, _w = math.pi / 2;
+
+  /// Casa del Hobbit: loma de pasto, frente de adobe redondo.
+  static Blueprint _hobbit() {
+    final p = _Plan();
+    p.fill(Pieces.suelo, 4, 4);
+    // Frente (sur): ventana redonda, puerta redonda, ventana redonda.
+    p.edgeX(Pieces.paredAdobe, 0, 0);
+    p.edgeX(Pieces.ventanaRedonda, 1, 0);
+    p.edgeX(Pieces.puertaRedonda, 2, 0);
+    p.edgeX(Pieces.ventanaRedonda, 3, 0);
+    for (var k = 0; k < 4; k++) {
+      p.edgeX(Pieces.paredAdobe, k, 4);
+      p.edgeZ(Pieces.paredAdobe, 0, k);
+      p.edgeZ(Pieces.paredAdobe, 4, k);
+    }
+    // El domo: lomas alrededor y tierra con pasto en el medio.
+    for (var i = 0; i < 4; i++) {
+      p.cell(Pieces.loma, i, 0, yaw: _n);
+      p.cell(Pieces.loma, i, 3, yaw: _s);
+    }
+    for (var j = 1; j < 3; j++) {
+      p.cell(Pieces.loma, 0, j, yaw: _e);
+      p.cell(Pieces.loma, 3, j, yaw: _w);
+      for (var i = 1; i < 3; i++) {
+        p.cell(Pieces.bloqueTierra, i, j, level: 1);
+      }
+    }
+    p.free(Pieces.farol, 0.5, 0.5);
+    p.free(Pieces.mesaComer, 2.5, 2.4);
+    p.free(Pieces.banco, 2.5, 3.3);
+    return p.done('hobbit', 'Casa del Hobbit', 4, 4);
+  }
+
+  /// Cabaña de troncos a dos aguas.
+  static Blueprint _cabin() {
+    final p = _Plan();
+    p.fill(Pieces.suelo, 3, 2);
+    p.edgeX(Pieces.pared, 0, 0);
+    p.edgeX(Pieces.puerta, 1, 0);
+    p.edgeX(Pieces.ventana, 2, 0);
+    p.edgeX(Pieces.ventana, 0, 2);
+    p.edgeX(Pieces.pared, 1, 2);
+    p.edgeX(Pieces.ventana, 2, 2);
+    // Los costados son hastiales: suben hacia el caballete (z = 1 celda).
+    p.edgeZ(Pieces.hastial, 0, 0, yaw: _w);
+    p.edgeZ(Pieces.hastial, 0, 1, yaw: _w + math.pi);
+    p.edgeZ(Pieces.hastial, 3, 0, yaw: _w);
+    p.edgeZ(Pieces.hastial, 3, 1, yaw: _w + math.pi);
+    for (var i = 0; i < 3; i++) {
+      p.cell(Pieces.techo, i, 0, yaw: _n);
+      p.cell(Pieces.techo, i, 1, yaw: _s);
+    }
+    p.free(Pieces.mesa, 0.5, 1.4);
+    p.free(Pieces.cofre, 2.5, 1.5);
+    return p.done('cabana', 'Cabaña de troncos', 3, 2);
+  }
+
+  /// Casa de ladrillo de dos pisos con escalera adentro.
+  static Blueprint _brickHouse() {
+    final p = _Plan();
+    // Suelo de ladrillo menos la celda de la escalera (va sobre el
+    // terreno, ocupa la capa del suelo).
+    for (var i = 0; i < 4; i++) {
+      for (var j = 0; j < 2; j++) {
+        if (i != 3 || j != 0) p.cell(Pieces.sueloLadrillo, i, j);
+      }
+    }
+    for (var lvl = 0; lvl < 2; lvl++) {
+      for (var i = 0; i < 4; i++) {
+        final front = lvl == 0 && i == 1
+            ? Pieces.puerta
+            : (i == 2 ? Pieces.ventanaLadrillo : Pieces.paredLadrillo);
+        p.edgeX(front, i, 0, level: lvl);
+        p.edgeX(i.isOdd ? Pieces.ventanaLadrillo : Pieces.paredLadrillo, i,
+            2, level: lvl);
+      }
+      // Arriba, los costados son hastiales que suben al caballete.
+      for (var j = 0; j < 2; j++) {
+        final side = lvl == 1 ? Pieces.hastialLadrillo : Pieces.paredLadrillo;
+        final yaw = lvl == 1 ? _w + j * math.pi : _w;
+        p.edgeZ(side, 0, j, level: lvl, yaw: yaw);
+        p.edgeZ(side, 4, j, level: lvl, yaw: yaw);
+      }
+    }
+    // Escalera en la esquina (3, 0): sube hacia el este, se entra desde
+    // la celda (2, 0) y arriba se sale a la (3, 1).
+    p.cell(Pieces.escalera, 3, 0, yaw: _e);
+    for (var i = 0; i < 4; i++) {
+      for (var j = 0; j < 2; j++) {
+        if (i == 3 && j == 0) continue; // el hueco de la escalera
+        p.cell(Pieces.suelo, i, j, level: 1);
+      }
+    }
+    // Techo de tejas a dos aguas sobre el piso alto.
+    for (var i = 0; i < 4; i++) {
+      p.cell(Pieces.techoTejas, i, 0, level: 1, yaw: _n);
+      p.cell(Pieces.techoTejas, i, 1, level: 1, yaw: _s);
+    }
+    p.free(Pieces.mesaComer, 1.0, 1.0);
+    p.free(Pieces.farol, 0.4, 1.6, level: 1);
+    return p.done('casa_ladrillo', 'Casa de ladrillo', 4, 2);
+  }
+
+  /// Torre de vigía de sillar con escalera de mano y baranda.
+  static Blueprint _tower() {
+    final p = _Plan();
+    p.fill(Pieces.sueloSillar, 2, 2);
+    for (var lvl = 0; lvl < 3; lvl++) {
+      for (var k = 0; k < 2; k++) {
+        final door = lvl == 0 && k == 0;
+        p.edgeX(door ? Pieces.arco : Pieces.paredSillar, k, 0, level: lvl);
+        p.edgeX(lvl == 2 ? Pieces.ventanaSillar : Pieces.paredSillar, k, 2,
+            level: lvl);
+        p.edgeZ(lvl == 1 ? Pieces.ventanaSillar : Pieces.paredSillar, 0, k,
+            level: lvl);
+        p.edgeZ(Pieces.paredSillar, 2, k, level: lvl);
+      }
+      // Escalera de mano en el medio, de frente al norte.
+      p.edgeX(Pieces.escaleraMano, 1, 1, level: lvl);
+      for (var i = 0; i < 2; i++) {
+        for (var j = 0; j < 2; j++) {
+          if (i == 1 && j == 1) continue; // el hueco de la escalera
+          p.cell(Pieces.sueloSillar, i, j, level: lvl + 1);
+        }
+      }
+    }
+    for (var k = 0; k < 2; k++) {
+      p.edgeX(Pieces.baranda, k, 0, level: 3);
+      p.edgeX(Pieces.baranda, k, 2, level: 3);
+      p.edgeZ(Pieces.baranda, 0, k, level: 3);
+      p.edgeZ(Pieces.baranda, 2, k, level: 3);
+    }
+    p.free(Pieces.farol, 0.4, 0.4, level: 3);
+    return p.done('torre', 'Torre de vigía', 2, 2);
+  }
+
+  /// Plaza del pozo: losas, un pozo de muro bajo, faroles y bancos.
+  static Blueprint _wellPlaza() {
+    final p = _Plan();
+    for (var i = 0; i < 5; i++) {
+      for (var j = 0; j < 5; j++) {
+        if (i == 2 && j == 2) continue; // el pozo
+        p.cell(Pieces.losas, i, j);
+      }
+    }
+    p.edgeX(Pieces.muroBajo, 2, 2);
+    p.edgeX(Pieces.muroBajo, 2, 3);
+    p.edgeZ(Pieces.muroBajo, 2, 2);
+    p.edgeZ(Pieces.muroBajo, 3, 2);
+    for (final (i, j) in [(0, 0), (5, 0), (0, 5), (5, 5)]) {
+      p.vert(Pieces.columna, i, j);
+    }
+    for (final (x, z) in [(0.4, 0.4), (4.6, 0.4), (0.4, 4.6), (4.6, 4.6)]) {
+      p.free(Pieces.farol, x, z);
+    }
+    p.free(Pieces.banco, 2.5, 0.8);
+    p.free(Pieces.banco, 2.5, 4.2, yaw: math.pi);
+    p.free(Pieces.banco, 0.8, 2.5, yaw: math.pi / 2);
+    p.free(Pieces.banco, 4.2, 2.5, yaw: -math.pi / 2);
+    return p.done('plaza_pozo', 'Plaza del pozo', 5, 5);
+  }
+
+  /// Corral con establo: valla de tablas, portón y camino de grava.
+  static Blueprint _stableYard() {
+    final p = _Plan();
+    for (var k = 0; k < 6; k++) {
+      if (k != 2 && k != 3) p.edgeX(Pieces.vallaTablas, k, 0);
+      p.edgeX(Pieces.vallaTablas, k, 8);
+    }
+    for (var k = 0; k < 8; k++) {
+      p.edgeZ(Pieces.vallaTablas, 0, k);
+      p.edgeZ(Pieces.vallaTablas, 6, k);
+    }
+    for (final (i, j) in [(0, 0), (6, 0), (0, 8), (6, 8), (2, 0), (4, 0)]) {
+      p.vert(Pieces.poste, i, j);
+    }
+    for (var j = 0; j < 2; j++) {
+      p.cell(Pieces.caminoGrava, 2, j);
+      p.cell(Pieces.caminoGrava, 3, j);
+    }
+    // El establo (radio 0,9 u) entra entero detrás del camino.
+    p.vert(Pieces.establo, 3, 5);
+    p.free(Pieces.nido, 0.6, 0.6);
+    return p.done('corral_establo', 'Corral con establo', 6, 8);
+  }
+}
+
+/// Ayuda para armar planos en celdas (i, j) y niveles.
+class _Plan {
+  final List<PlanPiece> pieces = [];
+  static const c = BaseRules.cell, l = BuildGrid.level;
+
+  void _add(String t, double x, double z, int level, double yaw) =>
+      pieces.add((type: t, x: x, z: z, h: level * l, yaw: _wrap(yaw)));
+
+  /// Pieza de celda.
+  void cell(String t, int i, int j, {int level = 0, double yaw = 0}) =>
+      _add(t, (i + 0.5) * c, (j + 0.5) * c, level, yaw);
+
+  /// Todas las celdas de w × d.
+  void fill(String t, int w, int d, {int level = 0}) {
+    for (var i = 0; i < w; i++) {
+      for (var j = 0; j < d; j++) {
+        cell(t, i, j, level: level);
+      }
+    }
+  }
+
+  /// Lado horizontal (corre en x) en z = j·c.
+  void edgeX(String t, int i, int j, {int level = 0, double yaw = 0}) =>
+      _add(t, (i + 0.5) * c, j * c, level, yaw);
+
+  /// Lado vertical (corre en z) en x = i·c.
+  void edgeZ(String t, int i, int j,
+          {int level = 0, double yaw = math.pi / 2}) =>
+      _add(t, i * c, (j + 0.5) * c, level, yaw);
+
+  /// Esquina (postes, columnas, establo).
+  void vert(String t, int i, int j, {int level = 0}) =>
+      _add(t, i * c, j * c, level, 0);
+
+  /// Mueble en (x, z) medidos en celdas.
+  void free(String t, double x, double z, {int level = 0, double yaw = 0}) =>
+      _add(t, x * c, z * c, level, yaw);
+
+  Blueprint done(String id, String name, int w, int d) =>
+      Blueprint(id, name, w, d, List.unmodifiable(pieces));
+}
+
+double _wrap(double a) {
+  const tau = 2 * math.pi;
+  var r = a % tau;
+  if (r < 0) r += tau;
+  if ((r - tau).abs() < 1e-9) r = 0;
+  return r;
+}
+
+double _r(double v) => (v * 10000).roundToDouble() / 10000;
+double _d(Object? v) => (v as num?)?.toDouble() ?? 0;

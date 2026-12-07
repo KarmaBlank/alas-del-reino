@@ -3,13 +3,14 @@ import 'package:flutter/widgets.dart';
 import '../../../core/ui/ui_components.dart';
 import '../../../core/ui/ui_tokens.dart';
 import '../../inventory/presentation/icon_atlas.dart';
+import '../domain/blueprints.dart';
 import '../domain/pieces.dart';
 import 'building_controller.dart';
 import 'building_icons.dart';
 
 /// El catálogo del martillo (`construccion.md` §2): pestañas por categoría
-/// y las piezas de cada una con su costo. Clic elige y cierra; Q o Esc
-/// cierran. [onClose] vuelve a capturar el mouse.
+/// y las piezas de cada una con su costo, más la de **Planos** (§9). Clic
+/// elige y cierra; Q o Esc cierran. [onClose] vuelve a capturar el mouse.
 class BuildCatalog extends StatefulWidget {
   const BuildCatalog({super.key, required this.controller, this.onClose});
 
@@ -21,7 +22,9 @@ class BuildCatalog extends StatefulWidget {
 }
 
 class _BuildCatalogState extends State<BuildCatalog> {
-  PieceCategory? _tab;
+  /// La pestaña: una [PieceCategory] o [_plansTab].
+  Object? _tab;
+  static const _plansTab = 'planos';
 
   BuildingController get c => widget.controller;
 
@@ -41,8 +44,9 @@ class _BuildCatalogState extends State<BuildCatalog> {
   Widget _sheet(BuildContext context) {
     final k = UiScale.of(context);
     final sel = c.selectedPiece;
-    final tab = _tab ?? sel.category;
-    final pieces = Pieces.inCategory(tab);
+    final tab = _tab ?? (c.plan != null ? _plansTab : sel.category);
+    final pieces =
+        tab is PieceCategory ? Pieces.inCategory(tab) : const <PieceDef>[];
     return Stack(children: [
       Positioned.fill(
         child: GestureDetector(
@@ -76,7 +80,10 @@ class _BuildCatalogState extends State<BuildCatalog> {
                 spacing: UiSpace.xs * k,
                 runSpacing: UiSpace.xs * k,
                 children: [
-                  for (final cat in PieceCategory.values)
+                  for (final (Object cat, String label) in [
+                    for (final cc in PieceCategory.values) (cc, cc.label),
+                    (_plansTab, 'Planos'),
+                  ])
                     GestureDetector(
                       onTap: () => setState(() => _tab = cat),
                       child: Container(
@@ -96,7 +103,7 @@ class _BuildCatalogState extends State<BuildCatalog> {
                             width: (cat == tab ? 2.4 : 1.2) * k,
                           ),
                         ),
-                        child: Text(cat.label, style: UiText.body(k)),
+                        child: Text(label, style: UiText.body(k)),
                       ),
                     ),
                 ],
@@ -106,6 +113,21 @@ class _BuildCatalogState extends State<BuildCatalog> {
                 spacing: UiSpace.sm * k,
                 runSpacing: UiSpace.sm * k,
                 children: [
+                  if (tab == _plansTab)
+                    for (final b in [...Blueprints.all, ...c.myPlans])
+                      GestureDetector(
+                        onTap: () {
+                          c.selectPlan(b);
+                          _close();
+                        },
+                        onSecondaryTap: c.myPlans.contains(b)
+                            ? () => setState(() => c.removePlan(b))
+                            : null,
+                        child: _PlanCell(b,
+                            selected: identical(c.plan, b),
+                            mine: c.myPlans.contains(b),
+                            k: k),
+                      ),
                   for (final p in pieces)
                     GestureDetector(
                       onTap: () {
@@ -117,6 +139,16 @@ class _BuildCatalogState extends State<BuildCatalog> {
                 ],
               ),
               SizedBox(height: UiSpace.lg * k),
+              if (tab == _plansTab)
+                Padding(
+                  padding: EdgeInsets.only(bottom: UiSpace.sm * k),
+                  child: Text(
+                    'Clic proyecta un andamio azul; clic en cada pieza o Enter '
+                    'para todas. Ctrl+C en dos esquinas guarda un plano tuyo '
+                    '(clic derecho aquí lo borra).',
+                    style: UiText.detail(k),
+                  ),
+                ),
               const UiKeyLegend([
                 ('G', 'grilla sí / no'),
                 ('R · Rueda', 'girar'),
@@ -170,6 +202,43 @@ class _CatalogCell extends StatelessWidget {
           ],
         ]),
       ]),
+    );
+  }
+}
+
+class _PlanCell extends StatelessWidget {
+  const _PlanCell(this.plan,
+      {required this.selected, required this.mine, required this.k});
+
+  final Blueprint plan;
+  final bool selected, mine;
+  final double k;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 168 * k,
+      padding: EdgeInsets.all(UiSpace.sm * k),
+      decoration: BoxDecoration(
+        color: UiColors.paper,
+        borderRadius: BorderRadius.circular(UiRadius.md * k),
+        border: Border.all(
+          color: selected ? UiColors.gold : UiColors.inkSoft,
+          width: selected ? 3 : 1.4,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(plan.name, style: UiText.body(k)),
+          Text(
+            '${plan.width} × ${plan.depth} celdas · ${plan.pieces.length} '
+            'piezas${mine ? ' · tuyo' : ''}',
+            style: UiText.detail(k),
+          ),
+        ],
+      ),
     );
   }
 }

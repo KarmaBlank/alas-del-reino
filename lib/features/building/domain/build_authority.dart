@@ -4,6 +4,8 @@ import 'package:vector_math/vector_math.dart';
 
 import '../../storage/domain/chest_rules.dart';
 import '../../storage/domain/storage_category.dart';
+import 'base_grid.dart';
+import 'blueprints.dart';
 import 'build_state.dart';
 import 'pieces.dart';
 import 'plants.dart';
@@ -39,7 +41,19 @@ class BuildAuthority {
       case 'fundar':
         _found(req, who, emit);
       case 'construir':
+        // Una pendiente de andamio: tiene que seguir ahí, la misma.
+        final a = req['a'];
+        if (a is List && a.length == 2 && _pendingOf(a, req) == null) {
+          return out;
+        }
         _build(req, who, emit, undo: null);
+      case 'proyectar':
+        _project(req, who, emit);
+      case 'quitar_andamio':
+        if (!state.scaffolds.containsKey(_int(req['i']))) return out;
+        emit({'k': 'andamio', 'i': _int(req['i']), 'j': who});
+      case 'construir_todo':
+        _buildAll(req, who, emit);
       case 'desarmar':
         _dismantle(_int(req['i']), who, emit, undo: null);
       case 'deshacer':
@@ -216,7 +230,10 @@ class BuildAuthority {
 
   /// Lo que se paga alcanza: lo de los cofres de [base] tiene que estar
   /// (el inventario lo mira quien pide: es suyo).
-  bool _paid(PieceDef def, Map<String, Object?> req, int base) {
+  bool _paid(PieceDef def, Map<String, Object?> req, int base) =>
+      _paidCost(def.cost, req, base);
+
+  bool _paidCost(Map<String, int> cost, Map<String, Object?> req, int base) {
     // Lo que se paga de los cofres tiene que estar (el inventario lo
     // mira quien pide: es suyo).
     final pay = req['cofres'];
@@ -241,10 +258,98 @@ class BuildAuthority {
         paid[e.key as String] = (paid[e.key] ?? 0) + _int(e.value);
       }
     }
-    for (final e in def.cost.entries) {
+    for (final e in cost.entries) {
       if ((paid[e.key] ?? 0) < e.value) return false;
     }
     return true;
+  }
+
+  // ── Planos (§9) ────────────────────────────────────────────────────
+
+  /// La pendiente [a] = [andamio, índice] si sigue y es la que se pide.
+  PlanPiece? _pendingOf(List a, Map<String, Object?> req) {
+    final sc = state.scaffolds[_int(a[0])];
+    final p = sc?.pending[_int(a[1])];
+    if (sc == null || p == null) return null;
+    if (req['o'] != p.type || _int(req['b']) != sc.base) return null;
+    if ((_d(req['x']) - p.x).abs() > 1e-3 ||
+        (_d(req['z']) - p.z).abs() > 1e-3 ||
+        (_d(req['h']) - p.h).abs() > 1e-3) {
+      return null;
+    }
+    return p;
+  }
+
+  /// Proyecta un plano como andamio (sin costo). Fuera de toda obra la
+  /// funda, como la primera pieza.
+  void _project(Map<String, Object?> req, String who,
+      void Function(Map<String, Object?>) emit) {
+    final pieces = Scaffold.parse(req['p']);
+    final rows = req['p'];
+    if (pieces.isEmpty || rows is! List || pieces.length != rows.length) {
+      return;
+    }
+    var base = _int(req['b']);
+    var radius = state.radiusOf(base);
+    final pending = <Map<String, Object?>>[];
+    final fb = req['fb'];
+    if (!req.containsKey('b') && fb is Map) {
+      final at = buildVecFromJson(fb['c']);
+      final id = _foundAt(at, fb['u'], who, pending.add);
+      if (id == null) return;
+      base = id;
+      radius = BaseRules.startRadius;
+    } else if (!state.bases.containsKey(base)) {
+      return;
+    }
+    for (final p in pieces.values) {
+      if (math.sqrt(p.x * p.x + p.z * p.z) > radius) return;
+    }
+    pending.forEach(emit);
+    emit({
+      'k': 'proyectado',
+      'i': _newId(),
+      'b': base,
+      'nombre': '${req['nombre'] ?? 'Plano'}',
+      'p': rows,
+      'j': who,
+    });
+  }
+
+  /// Construye de una las pendientes [x] del andamio [i] (Enter, §9.2):
+  /// todas o ninguna, con un solo pago.
+  void _buildAll(Map<String, Object?> req, String who,
+      void Function(Map<String, Object?>) emit) {
+    final sc = state.scaffolds[_int(req['i'])];
+    final list = req['x'];
+    if (sc == null || list is! List || list.isEmpty) return;
+    final cost = <String, int>{};
+    final todo = <(int, PlanPiece)>[];
+    for (final k in list) {
+      final i = _int(k);
+      final p = sc.pending[i];
+      if (p == null || todo.any((t) => t.$1 == i)) return;
+      if (state.placementProblem(sc.base, p.type, p.x, p.z, p.yaw, h: p.h) !=
+          null) {
+        return;
+      }
+      for (final e in Pieces.of(p.type)!.cost.entries) {
+        cost[e.key] = (cost[e.key] ?? 0) + e.value;
+      }
+      todo.add((i, p));
+    }
+    if (!_paidCost(cost, req, sc.base)) return;
+    var first = true;
+    for (final (i, p) in todo) {
+      _emitBuilt({
+        'o': p.type,
+        'a': [sc.id, i],
+        'inv': first ? req['inv'] : const <String, int>{},
+        'cofres': first ? req['cofres'] : const <String, Object>{},
+      }, who, emit, undo: null, base: sc.base, x: p.x, z: p.z, h: p.h,
+          yaw: p.yaw);
+      first = false;
+    }
   }
 
   void _emitBuilt(Map<String, Object?> req, String who,
@@ -273,6 +378,7 @@ class BuildAuthority {
       'g': stack?.yaw ?? yaw,
       if (req['l'] == true) 'l': true,
       if (tilt is List && tilt.length == 2) 'n': tilt,
+      if (req['a'] case final List a when a.length == 2) 'a': a,
       'j': who,
       'inv': inv is Map ? inv : const <String, int>{},
       'cofres': pay is Map ? pay : const <String, Object>{},

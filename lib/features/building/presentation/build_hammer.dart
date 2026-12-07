@@ -11,6 +11,8 @@ class _HammerAim {
     required this.tilt,
     required this.piece,
     required this.foundAt,
+    this.pending,
+    this.plan,
   });
 
   /// La base donde va (null: la pieza funda una nueva en [foundAt]).
@@ -25,6 +27,12 @@ class _HammerAim {
   /// La pieza apuntada (para desarmar y copiar).
   final PieceRecord? piece;
   final vm.Vector3? foundAt;
+
+  /// La pendiente de un andamio que se mira (§9.2), o null.
+  final ({Scaffold scaffold, int index, PlanPiece piece})? pending;
+
+  /// Con un plano en la mano: sus piezas donde caerían (§9.2).
+  final List<PlanPiece>? plan;
 
   bool get ok => why == null;
 
@@ -51,6 +59,14 @@ class _Hammer {
 
   _HammerAim? aim;
   bool painting = false;
+
+  /// El plano elegido en el catálogo (§9), o null: una pieza.
+  Blueprint? plan;
+  int planTurn = 0;
+  String? _planKey;
+
+  /// Primera esquina de Ctrl + C (§9.3): base, celda y alto.
+  ({int base, int i, int j, double h})? _corner;
   String? _lastKey;
   double _paintT = 0;
 
@@ -83,12 +99,14 @@ class _Hammer {
         aim = null;
         painting = false;
         view.showGhost(null, null, false);
+        _showPlan(view, null);
       }
       return;
     }
     aim = _aimNow();
     final a = aim;
-    if (a == null) {
+    _showPlan(view, a);
+    if (a == null || a.plan != null || a.pending != null) {
       view.showGhost(null, null, false);
     } else {
       final rec = _record(a);
@@ -101,6 +119,43 @@ class _Hammer {
       _place(a, quiet: true);
     }
   }
+
+  /// El fantasma unido del plano (se rearma solo al cambiar de lugar).
+  void _showPlan(BuildingView view, _HammerAim? a) {
+    final ps = a?.plan;
+    final key = ps == null || ps.isEmpty
+        ? null
+        : '${plan?.id}:${a!.base?.id}:${a.ok}:${ps.first.x}:${ps.first.z}:'
+            '${ps.first.h}:${ps.first.yaw}:$planTurn';
+    if (key == _planKey) return;
+    _planKey = key;
+    if (key == null) {
+      view.setPlanMesh('fantasma-plano', null);
+      return;
+    }
+    final b = _frameBase(a!);
+    view.setPlanMesh(
+      'fantasma-plano',
+      PlanMeshes.merge([
+        for (final p in ps!)
+          (p.type, PieceRecords.matrix(b, _planRecord(b.id, p))),
+      ]),
+      ghost: true,
+      ok: a.ok,
+    );
+  }
+
+  static PieceRecord _planRecord(int base, PlanPiece p) => PieceRecord(
+        id: 0,
+        base: base,
+        type: p.type,
+        x: p.x,
+        z: p.z,
+        h: p.h,
+        yaw: p.yaw,
+        author: '',
+        born: 0,
+      );
 
   BuildBase _frameBase(_HammerAim a) =>
       a.base ?? BuildBase(-1, a.frame.center, a.frame.up, '');
@@ -120,6 +175,16 @@ class _Hammer {
       );
 
   String _hint(_HammerAim? a) {
+    final pd = a?.pending;
+    if (pd != null) {
+      final name = Pieces.of(pd.piece.type)!.name.toLowerCase();
+      return '${a!.why ?? 'Clic  Construir $name'}  ·  Enter  Construir todo'
+          '  ·  Clic der.  Quitar andamio';
+    }
+    if (plan != null) {
+      return '${a?.why ?? 'Clic  Proyectar ${plan!.name}'}  ·  R  Girar'
+          '  ·  Q  Piezas';
+    }
     final mode = grid ? 'G  Grilla' : 'G  Libre';
     final name = def.name.toLowerCase();
     final what = a == null
@@ -154,6 +219,25 @@ class _Hammer {
         }
       }
     }
+    // Las pendientes de los andamios (§9.2): se apuntan como piezas.
+    ({Scaffold scaffold, int index, PlanPiece piece})? pend;
+    for (final sc in c._state.scaffolds.values) {
+      final b = c._state.bases[sc.base];
+      if (b == null) continue;
+      final r = c._state.radiusOf(b.id) + far + 1;
+      if (b.center.distanceToSquared(eye) > r * r) continue;
+      for (final e in sc.pending.entries) {
+        final h = _rayBox(b, _planRecord(b.id, e.value), eye, dir, best);
+        if (h != null) {
+          best = h.$1;
+          hitN = h.$2;
+          hitP = null;
+          hitB = b;
+          pend = (scaffold: sc, index: e.key, piece: e.value);
+        }
+      }
+    }
+    if (pend != null && plan == null) return _aimPending(pend);
     // El terreno, hasta la pieza (no lo atraviesa).
     final world = c.game.flightWorld;
     var t = 0.0;
@@ -168,7 +252,8 @@ class _Hammer {
       }
       t += (alt * 0.6).clamp(0.01, 1.0);
     }
-    final pieceFirst = hitP != null && (ground == null || best <= t);
+    final pieceFirst =
+        (hitP != null || pend != null) && (ground == null || best <= t);
     final at = pieceFirst ? eye + dir * best : ground;
     if (at == null) return null;
 
@@ -195,6 +280,8 @@ class _Hammer {
       ground: !pieceFirst,
     );
     double groundAt(double x, double z) => _groundH(frame, x, z);
+    final bp = plan;
+    if (bp != null) return _aimPlan(bp, base, frame, aimed, groundAt, at);
     var place = BuildGrid.place(def, aimed, rotate,
         grid: grid, groundAt: groundAt);
     // Ocupado (con grilla): prueba arriba (mirar una pared la apila).
@@ -247,9 +334,9 @@ class _Hammer {
           base.id, def.id, place.x, place.z, place.yaw,
           h: place.h, free: place.free, replacing: reemplaza?.id);
     }
-    final plan = BuildState.planPayment(def.cost, c.inventory,
+    final pay = BuildState.planPayment(def.cost, c.inventory,
         base == null ? const [] : c._state.chestsOf(base.id));
-    if (why == null && plan == null) why = 'Te faltan materiales';
+    if (why == null && pay == null) why = 'Te faltan materiales';
     return _HammerAim(
       base: base,
       frame: frame,
@@ -258,6 +345,75 @@ class _Hammer {
       tilt: tilt,
       piece: pieceFirst ? hitP : null,
       foundAt: foundAt,
+    );
+  }
+
+  /// Mirando una pendiente de andamio: construirla (§9.2).
+  _HammerAim _aimPending(
+      ({Scaffold scaffold, int index, PlanPiece piece}) pd) {
+    final b = c._state.bases[pd.scaffold.base]!;
+    final p = pd.piece;
+    var why = c._state.placementProblem(b.id, p.type, p.x, p.z, p.yaw, h: p.h);
+    if (why == null &&
+        BuildState.planPayment(Pieces.of(p.type)!.cost, c.inventory,
+                c._state.chestsOf(b.id)) ==
+            null) {
+      why = 'Te faltan materiales';
+    }
+    return _HammerAim(
+      base: b,
+      frame: b.frame,
+      place: (
+        x: p.x,
+        z: p.z,
+        h: p.h,
+        yaw: p.yaw,
+        level: BuildGrid.levelOf(p.h + 0.01),
+        slot: null,
+        free: false,
+      ),
+      why: why,
+      tilt: null,
+      piece: null,
+      foundAt: null,
+      pending: pd,
+    );
+  }
+
+  /// Con un plano: dónde cae entero, centrado en la celda que se mira.
+  _HammerAim _aimPlan(Blueprint bp, BuildBase? base, BaseFrame frame,
+      BuildAim aimed, double Function(double, double) groundAt,
+      vm.Vector3 at) {
+    final floor = Pieces.of(Pieces.suelo)!;
+    final p = BuildGrid.place(floor, aimed, 0, grid: true, groundAt: groundAt);
+    const cell = BuildGrid.cell;
+    final (w, d) = bp.sizeTurned(planTurn);
+    final ox = ((p.x / cell).floor() - w ~/ 2) * cell;
+    final oz = ((p.z / cell).floor() - d ~/ 2) * cell;
+    final pieces = bp.placed(ox, oz, p.h, planTurn);
+    String? why;
+    vm.Vector3? foundAt;
+    if (base == null) {
+      foundAt = at;
+      why = c._state.foundProblem(at);
+    } else {
+      final r = c._state.radiusOf(base.id);
+      for (final q in pieces) {
+        if (math.sqrt(q.x * q.x + q.z * q.z) > r) {
+          why = 'No entra en ${base.name}';
+          break;
+        }
+      }
+    }
+    return _HammerAim(
+      base: base,
+      frame: frame,
+      place: p,
+      why: why,
+      tilt: null,
+      piece: null,
+      foundAt: foundAt,
+      plan: pieces,
     );
   }
 
@@ -351,7 +507,147 @@ class _Hammer {
       c.camp.say(a.why ?? 'Aquí no se puede');
       return true;
     }
-    _place(a);
+    if (a.plan != null) {
+      _project(a);
+    } else if (a.pending != null) {
+      _buildPending(a);
+    } else {
+      _place(a);
+    }
+    return true;
+  }
+
+  /// Proyecta el plano como andamio (sin costo, §9.2).
+  void _project(_HammerAim a) {
+    final b = a.base, bp = plan!;
+    c._request({
+      'k': 'proyectar',
+      'b': ?b?.id,
+      if (b == null)
+        'fb': {
+          'c': buildVecJson(a.foundAt!),
+          'u': buildVecJson(a.foundAt!.normalized()),
+        },
+      'nombre': bp.name,
+      'p': [for (final p in a.plan!) Scaffold.row(p)],
+    });
+    painting = false;
+    plan = null;
+    c.camp.say('Andamio listo: clic en cada pieza o Enter para todas');
+    c.revision.value++;
+  }
+
+  void _buildPending(_HammerAim a) {
+    final pd = a.pending!, p = pd.piece, b = a.base!;
+    final plan = BuildState.planPayment(
+        Pieces.of(p.type)!.cost, c.inventory, c._state.chestsOf(b.id));
+    if (plan == null) return;
+    _lastKey = a.key;
+    _paintT = paintGap;
+    c._request({
+      'k': 'construir',
+      'b': b.id,
+      'a': [pd.scaffold.id, pd.index],
+      'o': p.type,
+      'x': p.x,
+      'z': p.z,
+      'h': p.h,
+      'g': p.yaw,
+      'inv': plan.inv,
+      'cofres': {for (final e in plan.chests.entries) '${e.key}': e.value},
+    });
+    c.game.cameraKick(0.002, -0.012);
+  }
+
+  /// Enter: construye las pendientes que alcancen del andamio que se mira
+  /// (o del más cercano en la obra), de abajo arriba, de un solo pago.
+  bool buildAll() {
+    if (!live) return false;
+    var sc = aim?.pending?.scaffold;
+    if (sc == null) {
+      final b = c._state.baseAt(c._pos, extra: 2);
+      for (final s in c._state.scaffolds.values) {
+        if (s.base == b?.id) sc = s;
+      }
+    }
+    if (sc == null) return false;
+    final chests = c._state.chestsOf(sc.base);
+    final order = sc.pending.entries.toList()
+      ..sort((x, y) => x.value.h.compareTo(y.value.h));
+    final cost = <String, int>{};
+    final picked = <int>[];
+    for (final e in order) {
+      final p = e.value;
+      if (c._state.placementProblem(sc.base, p.type, p.x, p.z, p.yaw,
+              h: p.h) !=
+          null) {
+        continue;
+      }
+      final more = {...cost};
+      for (final k in Pieces.of(p.type)!.cost.entries) {
+        more[k.key] = (more[k.key] ?? 0) + k.value;
+      }
+      if (BuildState.planPayment(more, c.inventory, chests) == null) continue;
+      cost
+        ..clear()
+        ..addAll(more);
+      picked.add(e.key);
+    }
+    if (picked.isEmpty) {
+      c.camp.say('Te faltan materiales para el andamio');
+      return true;
+    }
+    final pay = BuildState.planPayment(cost, c.inventory, chests)!;
+    c._request({
+      'k': 'construir_todo',
+      'i': sc.id,
+      'x': picked,
+      'inv': pay.inv,
+      'cofres': {for (final e in pay.chests.entries) '${e.key}': e.value},
+    });
+    final left = sc.pending.length - picked.length;
+    c.camp.say(left == 0
+        ? '¡${sc.name} construido!'
+        : 'Construidas ${picked.length}; faltan $left (materiales)');
+    return true;
+  }
+
+  /// Ctrl + C (§9.3): primera esquina y luego la otra; guarda el plano.
+  bool copyCorner() {
+    final a = aim;
+    if (!live || a == null || a.base == null) return false;
+    final b = a.base!;
+    const cell = BuildGrid.cell;
+    final x = a.piece?.x ?? a.place.x, z = a.piece?.z ?? a.place.z;
+    final h = a.piece?.h ?? a.place.h;
+    final i = (x / cell - 1e-6).floor(), j = (z / cell - 1e-6).floor();
+    final first = _corner;
+    if (first == null || first.base != b.id) {
+      _corner = (base: b.id, i: i, j: j, h: h);
+      c.camp.say('Ctrl+C en la otra esquina para guardar el plano');
+      return true;
+    }
+    _corner = null;
+    final n = c.myPlans.length + 1;
+    final bp = Blueprint.capture(
+      'propio_${DateTime.now().millisecondsSinceEpoch}',
+      'Plano $n',
+      [
+        for (final p in c._state.piecesOf(b.id))
+          (type: p.type, x: p.x, z: p.z, h: p.h, yaw: p.yaw),
+      ],
+      i0: first.i,
+      j0: first.j,
+      i1: i,
+      j1: j,
+      lo: math.min(first.h, h),
+      hi: math.max(first.h, h),
+    );
+    if (bp == null) {
+      c.camp.say('No hay piezas en esa caja');
+      return true;
+    }
+    c.addPlan(bp);
     return true;
   }
 
@@ -393,6 +689,16 @@ class _Hammer {
   /// Clic derecho: desarma lo apuntado.
   bool secondary() {
     if (!live) return false;
+    if (plan != null) {
+      plan = null;
+      c.revision.value++;
+      return true;
+    }
+    final pd = aim?.pending;
+    if (pd != null) {
+      c._request({'k': 'quitar_andamio', 'i': pd.scaffold.id});
+      return true;
+    }
     final p = aim?.piece;
     if (p == null) return c.active.value;
     final guard = c._state.dismantleGuard?.call(p);
@@ -416,6 +722,7 @@ class _Hammer {
   bool pick() {
     final p = aim?.piece;
     if (!live || p == null) return false;
+    plan = null;
     c.selected.value = Pieces.indexOf(p.type);
     rotate = p.yaw;
     grid = !p.free;
@@ -429,8 +736,14 @@ class _Hammer {
     c.revision.value++;
   }
 
-  void turn(int dir) =>
-      rotate += dir * (grid || def.snap == Snap.edge ? def.yawStep : BuildGrid.freeYawStep);
+  void turn(int dir) {
+    if (plan != null) {
+      planTurn = (planTurn + dir) % 4;
+      return;
+    }
+    rotate += dir *
+        (grid || def.snap == Snap.edge ? def.yawStep : BuildGrid.freeYawStep);
+  }
 }
 
 /// El martillo en la mano: mango a lo largo de −Y (como el pico) y una

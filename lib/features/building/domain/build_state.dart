@@ -7,6 +7,7 @@ import '../../storage/domain/chest_rules.dart';
 import '../../storage/domain/chest_stacks.dart';
 import '../../storage/domain/storage_category.dart';
 import 'base_grid.dart';
+import 'blueprints.dart';
 import 'build_grid.dart';
 import 'pieces.dart';
 import 'plants.dart';
@@ -150,6 +151,9 @@ class BuildState {
   /// nivel 1, Auto.
   final Map<int, ChestMeta> chestMeta = {};
   final Map<int, PotState> pots = {};
+
+  /// Andamios de planos proyectados (`construccion.md` §9.2).
+  final Map<int, Scaffold> scaffolds = {};
 
   /// Las últimas acciones de la sala, de la más vieja a la más nueva.
   final List<UndoEntry> undo = [];
@@ -447,6 +451,23 @@ class BuildState {
         _takeFromChests(c['cofres']);
         spend(c['inv']);
         _log(c, () => UndoEntry(_int(c['e']), true, p));
+        // Una pendiente de un andamio que se construyó sale de él.
+        final a = c['a'];
+        if (a is List && a.length == 2) {
+          final sc = scaffolds[_int(a[0])];
+          sc?.pending.remove(_int(a[1]));
+          if (sc != null && sc.pending.isEmpty) scaffolds.remove(sc.id);
+        }
+      case 'proyectado':
+        final id = _int(c['i']);
+        final pending = Scaffold.parse(c['p']);
+        if (bases.containsKey(_int(c['b'])) && pending.isNotEmpty) {
+          scaffolds[id] = Scaffold(id, _int(c['b']),
+              (c['nombre'] as String?) ?? 'Plano', pending);
+        }
+        _bump(id);
+      case 'andamio':
+        scaffolds.remove(_int(c['i']));
       case 'desarmada':
         final p = pieces.remove(_int(c['i']));
         chests.remove(_int(c['i']));
@@ -457,6 +478,7 @@ class BuildState {
       case 'borrada':
         final id = _int(c['b']);
         bases.remove(id);
+        scaffolds.removeWhere((_, sc) => sc.base == id);
         final gone = [
           for (final p in pieces.values)
             if (p.base == id) p.id,
@@ -604,6 +626,7 @@ class BuildState {
           for (final e in pots.entries) '${e.key}': e.value.toJson(),
         },
         'deshacer': [for (final u in undo) u.toJson()],
+        'andamios': [for (final sc in scaffolds.values) sc.toJson()],
       };
 
   void loadJson(Map<String, Object?> m) {
@@ -613,6 +636,7 @@ class BuildState {
     chestMeta.clear();
     pots.clear();
     undo.clear();
+    scaffolds.clear();
     seq = _int(m['seq']);
     nextId = math.max(1, _int(m['next']));
     for (final b in (m['bases'] as List?) ?? const []) {
@@ -648,6 +672,12 @@ class BuildState {
     for (final e in ((m['macetas'] as Map?) ?? const {}).entries) {
       final id = int.tryParse('${e.key}') ?? -1;
       if (pots.containsKey(id)) pots[id] = PotState.fromJson(e.value);
+    }
+    for (final a in (m['andamios'] as List?) ?? const []) {
+      final sc = Scaffold.fromJson(a);
+      if (sc == null || !bases.containsKey(sc.base)) continue;
+      scaffolds[sc.id] = sc;
+      _bump(sc.id);
     }
     for (final u in (m['deshacer'] as List?) ?? const []) {
       final e = UndoEntry.fromJson(u);

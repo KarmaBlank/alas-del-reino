@@ -143,6 +143,35 @@ class BuildingView {
     _ghost!.localTransform = m;
   }
 
+  // ── Planos y andamios (§9.2) ───────────────────────────────────────
+
+  static final _scaffold = UnlitMaterial()
+    ..alphaMode = AlphaMode.blend
+    ..baseColorFactor = vm.Vector4(0.45, 0.7, 1, 0.32);
+  static final _planGood = UnlitMaterial()
+    ..alphaMode = AlphaMode.blend
+    ..baseColorFactor = vm.Vector4(0.45, 0.75, 1, 0.45);
+  final Map<Object, Node> _plans = {};
+
+  /// Pone (o saca, con [mesh] null) la malla unida [key]: un andamio
+  /// (azul tenue), el fantasma de un plano (azul) o uno que no va (rojo).
+  void setPlanMesh(Object key, MeshArrays? mesh,
+      {bool ghost = false, bool ok = true}) {
+    final old = _plans.remove(key);
+    if (old != null) root.remove(old);
+    if (mesh == null || mesh.isEmpty) return;
+    final geo = MeshGeometry.fromMeshData(_data(mesh));
+    final mat = !ok ? _bad : (ghost ? _planGood : _scaffold);
+    final n = Node(name: 'plano', mesh: Mesh(geo, mat))
+      ..shadowCastingMode = ShadowCastingMode.off
+      ..layers = RenderLayers.clouds;
+    root.add(n);
+    _plans[key] = n;
+  }
+
+  /// Las claves de andamios que se ven (para sacar los que ya no están).
+  Iterable<Object> get planKeys => _plans.keys;
+
   // ── Equipo del ave (§8) ────────────────────────────────────────────
 
   late final Map<GearSlot, Node> gear;

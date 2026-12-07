@@ -64,6 +64,8 @@ Pruebas: `test/features/building/`.
 | G | **Grilla sí / no**. El estado se ve en el aviso («Grilla» / «Libre») y se recuerda |
 | Ctrl + Z | Deshace (lo de la sala, 20 acciones, igual que v1) |
 | F | Copiar la pieza apuntada (elige su tipo y su giro: «cuentagotas») |
+| Enter | Construye de una todo lo que alcance del andamio que miras (§9.2) |
+| Ctrl + C | Esquinas de un plano propio (§9.3) |
 | B | Vista de obra: cámara libre (WASD, E/Q suben y bajan, rueda acerca) con los mismos clics, alcance 30 u |
 
 - Respuesta: el fantasma se recalcula **cada cuadro** (no a 30 Hz como
@@ -259,19 +261,27 @@ giro) relativa a su esquina:
 
 | Plano | Tamaño | Lleva |
 |---|---|---|
-| Casa del Hobbit | 4 × 4 celdas | domo de loma de pasto, frente de adobe con puerta y ventanas redondas, suelo de madera, farol |
-| Cabaña de troncos | 3 × 3 | suelo y paredes de madera, puerta, ventana, techo de paja a dos aguas con hastiales |
-| Casa de ladrillo | 4 × 3, dos pisos | ladrillo, ventanas con vidrio, escalera interior, piso alto, techo de tejas |
-| Torre de vigía | 2 × 2, cuatro niveles | sillar, escalera de mano, baranda arriba |
-| Plaza del pozo | 5 × 5 | losas, muro bajo redondo, cuatro faroles, bancos |
-| Corral con establo | 6 × 6 | establo, valla de tablas, camino de grava |
+| Casa del Hobbit | 4 × 4 celdas | domo de loma de pasto y tierra con pasto, frente de adobe con puerta y ventanas redondas, suelo de madera, farol, mesa y banco |
+| Cabaña de troncos | 3 × 2 | suelo y paredes de madera, puerta, ventanas, techo de paja a dos aguas con hastiales, mesa de trabajo, cofre |
+| Casa de ladrillo | 4 × 2, dos pisos | ladrillo, ventanas con vidrio, escalera interior (sube al este), piso alto, hastiales de ladrillo y techo de tejas |
+| Torre de vigía | 2 × 2, cuatro niveles | sillar, arco, escalera de mano por nivel, baranda y farol arriba |
+| Plaza del pozo | 5 × 5 | losas, pozo de muro bajo, cuatro columnas, faroles y bancos |
+| Corral con establo | 6 × 8 | establo, valla de tablas con portón, postes, camino de grava, nido |
+
+- Los techos a dos aguas son de **una celda por faldón** (sube 0,24 por
+  celda): por eso la cabaña y la casa tienen fondo 2. Un faldón más largo
+  queda para otra pieza.
 
 ### 9.2 Cómo se colocan (recomendación de §14)
 
 - En el catálogo, pestaña **Planos**. Con el martillo se ve el plano
-  entero como fantasma azul; R gira de a 90°; clic lo **proyecta**.
+  entero como fantasma azul (una malla unida, `PlanMeshes`; rojo si no
+  entra en la obra), centrado en la celda que miras; R o la rueda giran
+  de a 90°; clic lo **proyecta**; clic derecho suelta el plano. Fuera de
+  toda obra, proyectar la funda (como la primera pieza).
 - La proyección es un **andamio**: queda en el mundo (y se guarda) como
-  piezas pendientes, azules y transparentes, sin costo.
+  piezas pendientes, azules y transparentes (una malla unida por
+  andamio, que se rearma al construir una), sin costo.
 - Apuntar a una pieza pendiente y hacer clic la **construye** (cobra esa
   pieza). **Enter** construye de una todas las que alcancen, de abajo
   hacia arriba. Clic derecho sobre el andamio lo quita entero.
@@ -282,7 +292,8 @@ giro) relativa a su esquina:
 
 - Con el martillo, **Ctrl + C** sobre una pieza y luego sobre otra marca
   una caja (de esquina a esquina, todos los niveles entre ellas): «Guardar
-  plano». Se guarda con nombre automático («Plano 3»).
+  plano». Se guarda con nombre automático («Plano 3»). En la pestaña
+  Planos, clic derecho sobre uno propio lo borra.
 - Los planos propios son del **jugador** (`jugador_construccion.json`),
   no del mundo: viajan contigo a otro mundo y otra sala. Máximo 500
   piezas por plano, 40 planos.
@@ -305,6 +316,11 @@ giro) relativa a su esquina:
   - `proyectado` (un plano: base, id del andamio, lista de piezas
     pendientes) y `andamio` (quitar un andamio). Construir una pendiente
     es un `construida` con `a` (andamio y su índice), que la saca.
+    Pedidos: `proyectar` (`b` o `fb`, `nombre`, `p`), `quitar_andamio`
+    (`i`), `construir` con `a` (la pendiente tiene que seguir ahí, la
+    misma) y `construir_todo` (`i`, índices `x`, un solo pago: todas o
+    ninguna; el pago va en el primer `construida`). Los andamios se
+    guardan con el mundo (`andamios`).
 - Todo estado es Dart puro (`BuildState`, `WalkSurfaces`, `Blueprints`) y
   se prueba solo. Lo guardado de v1 se lee igual (v1 → v2 sin pérdida:
   los niveles salen de `h`).
