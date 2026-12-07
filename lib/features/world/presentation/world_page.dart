@@ -447,14 +447,6 @@ class _WorldPageState extends State<WorldPage> {
     if (_creatures.wheelNumber(_digits.indexOf(key) + 1)) {
       return KeyEventResult.handled;
     }
-    // En tu turno de una pelea, 1–6 e Intro son de la pelea (`combate.md`).
-    if (_combat.myTurn) {
-      final d = _digits.indexOf(key);
-      if (d >= 0 && _combat.key(d)) return KeyEventResult.handled;
-      if (key == LogicalKeyboardKey.enter && _combat.endTurn()) {
-        return KeyEventResult.handled;
-      }
-    }
     final digit = _digits.indexOf(key);
     if (digit >= 0) {
       _camp.select(digit);
@@ -524,7 +516,8 @@ class _WorldPageState extends State<WorldPage> {
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.keyQ) {
-      _race.usePower();
+      // En una pelea, Q suelta la habilidad de tu criatura (`combate.md`).
+      if (!_combat.ability()) _race.usePower();
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.keyF) {
@@ -653,7 +646,10 @@ class _WorldPageState extends State<WorldPage> {
     } else if (rt && !_padUse && !_combat.use()) {
       _camp.use();
     }
-    if (!rt && _padUse) _camp.useUp();
+    if (!rt && _padUse) {
+      _combat.release(0);
+      _camp.useUp();
+    }
     _padUse = rt;
     if (_padHolding && !_pad.interactHeld) {
       _padHolding = false;
@@ -711,6 +707,7 @@ class _WorldPageState extends State<WorldPage> {
                 },
                 // Soltar el clic: lanzar con la caña (`pesca_y_cocina.md`).
                 onPointerUp: (e) {
+                  _combat.release(e.buttons);
                   if (mode == ViewMode.flight) _camp.useUp();
                 },
                 onPointerSignal: (e) {
@@ -895,6 +892,12 @@ class _WorldPageState extends State<WorldPage> {
                   ),
                 ),
               ),
+              // Equipo (`combate.md` §6): armadura, mano y complemento.
+              Positioned(
+                left: 16,
+                bottom: 18,
+                child: IgnorePointer(child: GearSlotsView(gear: _combat.gear)),
+              ),
               Positioned.fill(
                 // Align: sin él la tarjeta se estira a toda la pantalla.
                 child: IgnorePointer(
@@ -907,7 +910,7 @@ class _WorldPageState extends State<WorldPage> {
                               [_villages.panel, _combat.hud]),
                           builder: (_, child) => UiFade(
                               visible: _villages.panel.value == null &&
-                                  _combat.hud.value == null,
+                                  !(_combat.hud.value?.inFight ?? false),
                               child: child!),
                           child: PromptView(model: _camp),
                         ))),

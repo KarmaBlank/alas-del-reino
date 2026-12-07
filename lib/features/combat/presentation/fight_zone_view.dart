@@ -6,6 +6,7 @@ import 'package:vector_math/vector_math.dart' as vm;
 import '../../../app/render_layers.dart';
 import '../../creatures/domain/creature_family.dart';
 import '../data/zone_wall_mesh.dart';
+import '../domain/bow.dart';
 import '../domain/fight_zone.dart';
 
 /// Lo que se dibuja de las peleas (`combate.md` §3.5 y §11): pared de cada
@@ -51,7 +52,7 @@ class FightZoneView {
       ..add(_arrowsNode);
   }
 
-  static const maxMarks = 12, maxSparks = 200, maxArrows = 6;
+  static const maxMarks = 12, maxSparks = 200, maxArrows = 24;
   static const maxWalls = 2;
   static final _zero = vm.Matrix4.zero();
 
@@ -217,16 +218,22 @@ class FightZoneView {
   /// Chispas donde algo choca con la pared (lanzado desde fuera).
   void fizzle(vm.Vector3 at) => burst(at, vm.Vector3(1.6, 1.4, 0.9));
 
-  /// Una flecha de [from] a [to] (0,4 s).
-  void arrow(vm.Vector3 from, vm.Vector3 to) {
-    for (final a in _ar) {
-      if (a.alive) continue;
-      a
-        ..alive = true
-        ..t = 0;
-      a.from.setFrom(from);
-      a.to.setFrom(to);
-      return;
+  /// Las flechas en vuelo de este cuadro (`combate.md` §5): se dibujan
+  /// donde las deja su física; las clavadas se encogen en 1 s.
+  void arrows(List<Arrow> list) {
+    for (var i = 0; i < maxArrows; i++) {
+      final a = _ar[i];
+      if (i >= list.length) {
+        a.alive = false;
+        continue;
+      }
+      final f = list[i];
+      a.alive = true;
+      a.from.setFrom(f.position);
+      if (!f.stuck && f.velocity.length2 > 1e-6) {
+        a.to.setFrom(f.velocity.normalized());
+      }
+      a.t = f.stuck ? f.stuckAge / ArrowFlight.stuckLife : 0;
     }
   }
 
@@ -335,19 +342,19 @@ class FightZoneView {
     var arrows = false;
     for (var i = 0; i < maxArrows; i++) {
       final a = _ar[i];
-      if (!a.alive) continue;
-      a.t += dt / 0.4;
-      if (a.t >= 1) {
-        a.alive = false;
+      if (!a.alive || a.to.length2 < 0.5) {
         _arrows.setInstanceTransform(i, _zero);
         continue;
       }
       arrows = true;
-      final dir = (a.to - a.from)..normalize();
-      final lift = math.sin(a.t * math.pi) * 0.6;
-      final p = a.from + (a.to - a.from) * a.t + a.from.normalized() * lift;
-      _q.setFrom(vm.Quaternion.fromTwoVectors(vm.Vector3(0, 0, 1), dir));
-      _m.setFromTranslationRotationScale(p, _q, vm.Vector3(0.025, 0.025, 0.35));
+      // `to` guarda la dirección; `t` el encogerse de la clavada.
+      final k = 1 - a.t.clamp(0.0, 1.0);
+      _q.setFrom(vm.Quaternion.fromTwoVectors(vm.Vector3(0, 0, 1), a.to));
+      _m.setFromTranslationRotationScale(
+        a.from - a.to * 0.17,
+        _q,
+        vm.Vector3(0.025 * k, 0.025 * k, 0.35 * k),
+      );
       _arrows.setInstanceTransform(i, _m);
     }
     _arrowsNode.visible = arrows;

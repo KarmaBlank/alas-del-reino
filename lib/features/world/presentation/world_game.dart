@@ -873,11 +873,20 @@ class WorldGame {
     body.forward = q.rotated(body.forward)..normalize();
   }
 
+  /// Cuánto camina el viajero (`combate.md` §4: cargar, bloquear o
+  /// tensar el arco frenan; la cota de escamas también). La pone el
+  /// combate cada cuadro.
+  double walkScale = 1;
+
+  /// Cuánto duele una caída (`combate.md` §6: el manto de plumas, ×0,5).
+  double fallScale = 1;
+
   /// Daño por caída alta y recuperación, un paso fijo a la vez (§14.1).
   void _stepHealth(double dt) {
     final rider = _sim.rider;
     if (!_sim.mounted && rider.impact > 0 && _deathT < 0) {
-      if (health.hurt(Health.fallDamage(rider.impact, health.tuning))) {
+      final fall = Health.fallDamage(rider.impact, health.tuning) * fallScale;
+      if (health.hurt(fall)) {
         _deathT = 0;
       }
     }
@@ -1117,6 +1126,7 @@ class WorldGame {
         final up = body.up;
         walk = heading * input.pitch + up.cross(heading) * input.turn;
         if (walk.length > 1) walk.normalize();
+        walk.scale(walkScale);
       }
       // Opciones de control (Esc): invertir arriba/abajo en el aire y
       // manejar el ave con la cámara (va hacia donde miras).

@@ -42,26 +42,18 @@ Widget _lines(int n, {double width = 320}) => UiCard(
     );
 
 CombatUnit _unit(String n) => CombatUnit(
-    name: n, hp: 0.6, breakFill: 0.4, level: 7, fissured: true,
+    name: n, hp: 0.6, posture: 0.4, level: 7, broken: true,
     statuses: 'Mojada');
 
 final _combat = ValueNotifier<CombatView?>(CombatView(
-  phase: 'Tu turno',
-  round: 3,
-  seconds: 12,
+  inFight: true,
   wild: [_unit('Lumbrecola'), _unit('Brasa'), _unit('Musguillo')],
   mine: _unit('Bruma'),
-  pulse: 3,
-  buttons: const [
-    CombatButton('1', 'Embestida', '1 P'),
-    CombatButton('2', 'Ráfaga', '2 P'),
-    CombatButton('3', 'Escudo', ''),
-    CombatButton('4', 'Cambiar', ''),
-    CombatButton('Q', 'Huir', '', enabled: false),
-  ],
-  log: const ['Brasa usa Chispa', 'Bruma esquiva', 'Lumbrecola se fisura'],
-  myTurn: true,
-  hint: 'Elige una técnica',
+  charge: 1,
+  posture: 0.5,
+  heavy: 0.6,
+  log: const ['Brasa prepara Chispa', 'Bruma esquiva', '¡Lumbrecola quebrada!'],
+  hint: 'Tu criatura pelea sola · Q suelta su habilidad',
 ));
 
 const RaceHud _race = (

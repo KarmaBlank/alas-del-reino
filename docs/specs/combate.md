@@ -40,14 +40,14 @@ corrige el otro en el mismo cambio.
 | `domain/weapon_pose.dart` | La pose procedural de la mano para cada fase del golpe (§4.6) |
 | `domain/bow.dart` | Tensar, soltar y la flecha con física (§5) |
 | `domain/equipment.dart` | Las 3 casillas, armaduras y complementos (§6) |
-| `domain/action_fight.dart` | La pelea en tiempo real: salvajes, compañeras, golpes, fin (§7–§9) |
-| `domain/creature_ai.dart` | El cerebro de pelea de salvajes y compañeras (§8) |
+| `domain/action_fight.dart` | La pelea en tiempo real: salvajes, compañeras y sus cerebros (§7, §8), golpes, montura, fin |
 | `domain/mount_moves.dart` | Las habilidades de la montura (§9) |
 | `domain/fight_zone.dart` | La zona (sin cambios de regla, §3) |
 | `domain/wild_strike.dart` | El tajo que abre la emboscada (§2.1, sin cambios) |
 | `domain/elements.dart`, `techniques.dart`, `combatant.dart` | Se conservan: elementos, técnicas, stats |
 | `domain/combat_net.dart` | Mensajes de la sala (§11) |
 | `domain/combat_items.dart` | Armas, flechas, armaduras, complementos y recetas (§6.3) |
+| `data/combat_store.dart` | `combate.json`: equipo, ave y aguante (§12) |
 | `presentation/combat_controller.dart` | Lo conecta al juego |
 | `presentation/combat_hud.dart` | Barras, carga de la habilidad, mira del arco, equipo |
 | `presentation/fight_zone_view.dart` | Pared, marcas, efectos y flechas (≤ 6 draws) |
@@ -201,7 +201,6 @@ Tres golpes encadenados. Cada uno tiene **preparación**, **golpe**
 | **Espada de madera dura** | **8** | **1,0** | **1,8 u** | **100°** | **1,5** | **20 %** |
 | **Lanza de hueso** | **9** | **0,9** | **2,4 u** | **40°** | **1,5** | **25 %** |
 | **Maza de piedra** | **11** | **0,75** | **1,6 u** | **90°** | **3** | **20 %** |
-| Arco (golpe con el arco) | 2 | 1,0 | 1,3 u | 70° | 1 | 35 % |
 
 - «Bloqueo» = el daño que pasa al bloquear. Velocidad > 1 es más
   rápido. Alcance desde los ojos (primera persona) o el pecho (tercera).
@@ -213,6 +212,7 @@ Tres golpes encadenados. Cada uno tiene **preparación**, **golpe**
   herramienta por ser arma. Con la espada, la lanza, la maza o la mano
   vacía, el clic siempre golpea (en la mano vacía, si no hay criatura
   delante, recoge como antes).
+- Con el **arco** el clic no golpea: tensa (§5).
 
 ### 4.6 Animación procedural de la mano (`WeaponPose`)
 
@@ -500,11 +500,12 @@ lleva la cuenta.
 | Salvajes (cuerpo, cerebro, aguante) | Anfitrión | `f7salv` (como v1) + `f6bat` a **10 Hz** mientras hay pelea: aguante, estados, intención (preparar, a quién, cuánto falta) |
 | Tus golpes, flechas y habilidades | Tu PC los resuelve contra la salvaje que ve | `f6dano` (zona, salvaje, daño, quiebre, tambalea, elemento, origen) |
 | Golpes a ti | El anfitrión avisa la preparación; tu PC decide si bloqueaste, hiciste parry o esquivaste | `f6golpe` (resultado) |
-| Tu criatura | Su cerebro corre en tu PC | `f7comp` (posición) y `f6dano` (sus golpes) |
+| Tu criatura | El anfitrión piensa su cerebro (como el de las salvajes); tu PC mueve el cuerpo hacia la meta que llega en `f6bat` | `f7comp` (posición) |
 | Golpes a tu criatura | Anfitrión | dentro de `f6bat` |
 | Entrar y salir | Tú avisas | `f6entra` / `f6sale` |
 | Abrir | Tú avisas tu golpe o el tajo | `f6reto` (salvaje, emboscada, aire) |
-| Flechas de los demás | Quien dispara | `f6flecha` (origen, velocidad): se dibujan en todas las PCs |
+| Habilidad (Q), técnicas montado, golpes a tu montura, cambiar criatura | Tú avisas | `f6hab`, `f6mov`, `f6mont`, `f6cria` |
+| Flechas de los demás | Quien dispara | Pendiente (`f6flecha`): por ahora cada PC dibuja solo las suyas; el daño llega igual por `f6dano` |
 
 - El anfitrión aplica los `f6dano` en orden de llegada; un daño a una
   salvaje ya cansada se ignora.
@@ -567,8 +568,9 @@ lleva la cuenta.
    tensar), clic derecho bloquea, **Q** suelta la habilidad, Ctrl
    esquiva, V cambia de criatura. Q era el poder de carrera: en una
    carrera sigue siendo el poder (no hay pelea en carrera).
-   **Control**: RT ataca (mantener fuerte), LT bloquea, RB suelta la
-   habilidad.
+   **Control**: RT ataca (mantener: fuerte; con arco: tensar). LT ya es
+   esquivar, así que bloquear y la habilidad con el control quedan
+   **pendientes** de elegir botón (al implementar se vio el choque).
 8. **Duelos** (`aldeas_y_liga.md` §8): mismas reglas en tiempo real; tú
    también puedes pegarle al equipo rival (es pelea de equipo).
 9. **¿Desafiar con clic derecho?** Ya no: el clic derecho es bloquear.
@@ -601,6 +603,12 @@ lleva la cuenta.
 - Presupuesto de lógica (§13).
 
 ## 16. Cambios
+
+- 2026-12-07: al implementar: los cerebros de las compañeras los piensa
+  el anfitrión (§11); el arco no golpea (§4.5); el control aún no
+  bloquea ni suelta la habilidad (§14.7); `combat_store.dart` (§1). En
+  pelea, cambiar de criatura durante la espera de 8 s entra al
+  terminarla.
 
 - 2026-12-07: **v2, tiempo real** (pedido del dueño). Reemplaza la
   regla «Por fases» de Ecos: el jugador pelea con el arma, arco con

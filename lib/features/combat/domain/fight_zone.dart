@@ -40,7 +40,11 @@ class FightZone {
   final double waterDepth;
 
   /// Alto de la pared sobre el suelo (tierra) y sobre la superficie (agua).
-  static const wallHeight = 8.0, waterTop = 6.0, groundDepth = 4.0;
+  /// Alto de la pared que se ve (`combate.md` §3: baja y tenue).
+  static const wallHeight = 4.0;
+
+  /// Hasta qué altura sobre el suelo cuenta como dentro.
+  static const insideHeight = 8.0, waterTop = 6.0, groundDepth = 4.0;
 
   /// Radio: 12 u + 2 u por combatiente, como mucho 24 u.
   static double radiusFor(int combatants) =>
@@ -86,7 +90,7 @@ class FightZone {
         final h = heightOf(p);
         return flatDistance(p) <= radius &&
             h >= -groundDepth &&
-            h <= wallHeight;
+            h <= insideHeight;
       case ZoneShape.air:
         return p.distanceTo(center) <= radius;
       case ZoneShape.water:

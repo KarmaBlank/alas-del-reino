@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
 import '../../camp/presentation/camp_controller.dart';
@@ -12,38 +14,44 @@ import '../../creatures/domain/creature_genome.dart';
 import '../../creatures/presentation/creature_controller.dart';
 import '../../villages/domain/duel.dart';
 import '../../world/presentation/world_game.dart';
-import '../domain/battle_clock.dart';
+import '../data/combat_store.dart';
+import '../domain/action_fight.dart';
+import '../domain/bow.dart';
 import '../domain/combat_items.dart';
 import '../domain/combat_net.dart';
 import '../domain/combatant.dart';
 import '../domain/elements.dart';
+import '../domain/equipment.dart';
 import '../domain/fight_zone.dart';
-import '../domain/night_stalker.dart';
-import '../domain/phase_battle.dart';
+import '../domain/fixed_step.dart';
+import '../domain/melee.dart';
+import '../domain/mount_moves.dart';
 import '../domain/techniques.dart';
+import '../domain/weapon_pose.dart';
+import '../domain/weapons.dart';
 import '../domain/wild_strike.dart';
 import 'combat_hud.dart';
 import 'fight_zone_view.dart';
 
-/// Una pelea abierta en esta PC (en el anfitrión con su reloj).
+/// Una pelea abierta en esta PC.
 class _Fight {
-  _Fight(this.zone, this.battle, this.wildKeys, {this.clock, this.onEnd});
+  _Fight(this.zone, this.fight, this.wildKeys, {required this.host, this.onEnd});
   final FightZone zone;
-  PhaseBattle battle;
-  final BattleClock? clock;
+  ActionFight fight;
+
+  /// La lleva esta PC (anfitrión o solo): piensa a las salvajes.
+  final bool host;
 
   /// Combatiente salvaje → criatura (la clave es la misma, salvo duelos).
   final Map<String, String> wildKeys;
 
   /// Eventos que el anfitrión todavía no mandó.
-  final List<BattleEvent> unsent = [];
+  final List<FightEvent> unsent = [];
   double sentAt = -1;
 
-  /// Segundos de turno (los manda el anfitrión).
-  double turnLeft = BattleClock.turnLimit;
-
-  /// Embestidas en curso: criatura → (blanco, hasta).
-  final Map<String, (String, double)> lunges = {};
+  /// Marcas de las preparaciones en curso: salvaje → (marca, radio,
+  /// desde, dura).
+  final Map<String, (vm.Vector3, double, double, double)> marks = {};
 
   /// Duelo (`aldeas_y_liga.md` §8): avisa al terminar.
   final void Function(bool won, Set<String> inside)? onEnd;
@@ -51,18 +59,10 @@ class _Fight {
   final Set<String> everInside = {};
 }
 
-/// Una marca al jugador local (técnica de una salvaje, §7.1).
-class _MyThreat {
-  _MyThreat(this.zoneId, this.at, this.left, this.element);
-  final int zoneId;
-  final vm.Vector3 at;
-  double left;
-  final CreatureElement element;
-}
-
-/// Conecta el combate al juego (`combate.md`): abrir zonas, la regla por
-/// fases con su reloj, mover los cuerpos, efectos, HUD, teclas, nocturnas
-/// y la sala (fases 6 y 7). Se engancha al cuadro de las criaturas.
+/// Conecta el combate de acción al juego (`combate.md` v2): el arma en la
+/// mano, el arco, el equipo, las peleas en tiempo real en su zona, la
+/// criatura que pelea sola, la montura, las nocturnas y la sala. Se
+/// engancha al cuadro de las criaturas.
 class CombatController implements DuelHost {
   CombatController(this.game, this.coop, this.creatures, this.camp) {
     final previous = game.onCreatureFrame;
@@ -79,6 +79,7 @@ class CombatController implements DuelHost {
       ..extraTags = _tags
       ..noFights = _peaceful;
     game.scene.add(view.root);
+    _load();
   }
 
   final WorldGame game;
@@ -90,52 +91,76 @@ class CombatController implements DuelHost {
   final FightZones zones = FightZones();
   final Map<int, _Fight> _fights = {};
 
-  /// El HUD de la pelea (null fuera de una).
+  /// El HUD del combate (null si no hay nada que mostrar).
   final ValueNotifier<CombatView?> hud = ValueNotifier(null);
 
+  /// Las 3 casillas (§6), para la esquina del HUD.
+  final ValueNotifier<GearView> gear = ValueNotifier(const GearView());
+
+  /// La pose de la mano del arma (§4.6), para la vista de mano de la fase 3
+  /// y el brazo del viajero. Cambia cada cuadro (no reconstruye widgets).
+  WeaponPose pose = WeaponPose.rest;
+
+  /// Sacudida de la cámara al conectar (§4.6): (giro, cabeceo) en rad. La
+  /// engancha la página cuando la cámara la tiene.
+  void Function(double yaw, double pitch)? onCameraKick;
+
+  // ── El jugador (§4, §5, §6) ──
+  final Melee melee = Melee();
+  final BowDraw bow = BowDraw();
+  final ArrowFlight arrows = ArrowFlight();
+  Equipment equipment = Equipment();
+  final CombatStep _step = CombatStep();
+  final CombatStore _store = CombatStore();
+
+  bool _attackHeld = false, _blockHeld = false, _cancelBow = false;
   double _clock = 0, _hudAcc = 0, _netAcc = 0, _farAcc = 0;
+  double _mountDodge = 0, _blockKick = 0;
   final List<String> _log = [];
 
-  /// Aturdido tras un golpe (§7.1): no manda ni esquiva.
-  double _stun = 0;
+  /// Flecha → salvaje que se miraba al soltarla (fuera de una pelea).
+  final Map<int, String> _arrowAim = {};
+  List<ArrowTarget> _arrowTargets = const [];
 
-  /// Esquiva montado (la ventana de la esquiva a pie, §7.1).
-  double _mountDodge = 0;
-
-  final List<_MyThreat> _threats = [];
-  final Map<String, NightStalker> _stalkers = {};
-
-  /// Tajos en curso (territoriales y nocturnas con compañera, §2.1), con
-  /// la meta que se reusa cada cuadro.
+  /// Tajos en curso (territoriales y nocturnas, §2.1), con la meta que se
+  /// reusa cada cuadro.
   final Map<String, (WildStrike, CombatDrive)> _strikes = {};
+
+  /// Metas de los cuerpos en pelea (una por criatura, se reusan).
+  final Map<String, CombatDrive> _drives = {};
 
   /// `--medir`: sin peleas (§2), para medir siempre lo mismo.
   static bool get _peaceful => WorldGame.autopilot;
 
-  /// Aguante de las compañeras fuera de pelea (por semilla), §6.4.
+  /// Aguante de las criaturas del jugador fuera de pelea (por semilla).
   final Map<int, double> _hp = {};
 
   /// Invitado: ya pidió entrar a esta zona (espera al anfitrión).
   int? _askedJoin;
 
-  bool get stunned => _stun > 0;
+  /// Lo que estaba en la mano (para cambiar el perfil del arma).
+  String? _lastHeld = '-';
 
   String get _me => '${coop.session?.localId ?? 0}';
   bool get _host => coop.session == null || coop.session!.isHost;
   vm.Vector3 get _myPos => game.localState.rider.position;
 
+  /// Montado en algo (criatura o ave).
+  bool get _riding => creatures.riding || game.localState.mounted;
+
+  /// Guardia rota (§4.1): no esquiva.
+  bool get stunned => melee.guardBroken && melee.stagger > 0;
+
+  /// Lo que camina mientras carga, bloquea o tensa (y la armadura).
+  double get walkFactor =>
+      math.min(melee.moveFactor, bow.moveFactor) * equipment.walkFactor;
+
   /// La pelea donde estoy dentro (null si ninguna).
   _Fight? get _mine {
     for (final f in _fights.values) {
-      if (f.battle.party.containsKey(_me) && !f.finished) return f;
+      if (!f.finished && f.fight.players.containsKey(_me)) return f;
     }
     return null;
-  }
-
-  /// En una pelea y con el turno (1–6 e Intro son de la pelea).
-  bool get myTurn {
-    final f = _mine;
-    return f != null && f.battle.pending.contains(_me) && _stun <= 0;
   }
 
   void dispose() {
@@ -145,95 +170,207 @@ class CombatController implements DuelHost {
     game.scene.remove(view.root);
   }
 
-  // ── Teclas (las llama la página) ──────────────────────────────────────
+  /// Lo guardado (null hasta cargar o si no había archivo).
+  CombatSave? saved;
 
-  /// 1–6 en tu turno: técnicas, defender y cambiar. Devuelve si la usó.
-  bool key(int index) {
-    final f = _mine;
-    if (f == null || !myTurn) return false;
-    final c = f.battle.party[_me]!;
-    if (index < 4) {
-      if (index >= c.loadout.length) return true;
-      _send(f, UseTechnique(index, _aimedFighter(f)));
-    } else if (index == 4) {
-      _send(f, const Defend());
-    } else if (index == 5) {
-      final next = creatures.switchCompanion();
-      if (next == null) {
-        creatures.say('No hay otra compañera que pueda estar aquí');
-        return true;
-      }
-      _send(f, SwitchCreature(_combatantOf(next)));
-    } else {
-      return false;
-    }
-    return true;
+  Future<void> _load() async {
+    final s = await _store.load();
+    saved = s ?? CombatSave();
+    equipment = saved!.equipment;
+    _hp.addAll(saved!.hp);
+    onLoaded?.call(s);
+    _syncGear();
   }
 
-  /// Intro: terminar turno.
-  bool endTurn() {
+  /// Avisa al cargar (con null si era una partida sin `combate.json`).
+  void Function(CombatSave? save)? onLoaded;
+
+  void _save() => _store.save(
+    CombatSave(equipment: equipment, hp: Map.of(_hp), bird: saved?.bird),
+  );
+
+  // ── Botones (los llama la página) ───────────────────────────────────
+
+  String? get _held => camp.inventory.slots[camp.selected.value]?.id;
+
+  static const _pureWeapons = {
+    CombatItems.espada,
+    CombatItems.lanza,
+    CombatItems.maza,
+  };
+
+  /// Clic izquierdo (o RT): devuelve true si es del combate (si no, la
+  /// página lo pasa a lo de la mano, `recursos.md`).
+  bool use() {
+    if (_peaceful) return false;
+    final held = _held;
+    // Armadura o complemento en la mano: se lo pone (§6).
+    if (Equipment.isGear(held)) {
+      if (_mine != null) {
+        creatures.say('No en plena pelea', detail: 'Cámbiate al terminar');
+        return true;
+      }
+      _wear(held!);
+      return true;
+    }
+    if (held == null &&
+        HardwareKeyboard.instance.isShiftPressed &&
+        (equipment.armor != null || equipment.trinket != null) &&
+        _mine == null) {
+      _takeOff();
+      return true;
+    }
+    if (_riding) {
+      final reach = MountMoves.basicReach(_mountSize) + 1;
+      if (_mine == null && _candidates(_mountPos, reach).isEmpty) return false;
+      _mountPress(MountMove.basic);
+      return true;
+    }
+    final w = Weapons.of(held);
+    if (w.isBow) {
+      if (camp.inventory.count(CombatItems.flecha) <= 0) {
+        creatures.say('No tienes flechas', detail: 'Palo y pedernal, a mano (×8)');
+        return true;
+      }
+      _attackHeld = true;
+      return true;
+    }
+    final takes =
+        _mine != null ||
+        _pureWeapons.contains(held) ||
+        _candidates(_myPos, w.reach + 1).isNotEmpty ||
+        _strikes.isNotEmpty;
+    if (takes) _attackHeld = true;
+    return takes;
+  }
+
+  /// Clic derecho: bloquear (o, montado, la segunda técnica; con el arco
+  /// tensado, cancelar). Devuelve true si es del combate.
+  bool challenge() {
+    if (_peaceful) return false;
+    if (_riding) {
+      if (_mine == null &&
+          _candidates(_mountPos, MountMoves.secondRange).isEmpty) {
+        return false;
+      }
+      _mountPress(MountMove.second);
+      return true;
+    }
+    final held = _held;
+    if (Weapons.of(held).isBow) {
+      if (!bow.drawing) return false;
+      _cancelBow = true;
+      return true;
+    }
+    final takes =
+        _mine != null ||
+        _pureWeapons.contains(held) ||
+        _strikes.isNotEmpty ||
+        _candidates(_myPos, 4).isNotEmpty;
+    if (takes) _blockHeld = true;
+    return takes;
+  }
+
+  /// Se soltó un botón del mouse: [buttons] son los que siguen apretados.
+  void release(int buttons) {
+    if (buttons & kPrimaryMouseButton == 0) _attackHeld = false;
+    if (buttons & kSecondaryMouseButton == 0) _blockHeld = false;
+  }
+
+  /// Q: suelta la habilidad de tu criatura (o la cargada de la montura).
+  /// Devuelve true si es del combate.
+  bool ability() {
     final f = _mine;
-    if (f == null || !myTurn) return false;
-    _send(f, const EndTurn());
+    if (f == null) return false;
+    if (_riding) {
+      _mountPress(MountMove.charged);
+      return true;
+    }
+    final c = f.fight.creatureOf(_me);
+    if (c == null) {
+      creatures.say('No tienes criatura afuera', detail: 'V la saca');
+      return true;
+    }
+    if (c.charge < 1) {
+      creatures.say('Todavía cargando', detail: 'Pelea a su lado: carga antes');
+      return true;
+    }
+    final target = _aimedFighter(f);
+    if (f.host) {
+      f.fight.releaseAbility(_me, target);
+    } else {
+      coop.session?.sendGame(CombatNet.ability(f.zone.id, target));
+    }
     return true;
   }
 
   /// Ctrl: montado, la esquiva es de la montura.
   void dodge() {
-    if (_stun > 0) return;
-    if (game.localState.mounted || creatures.riding) _mountDodge = 0.35;
+    if (_riding) _mountDodge = 0.35;
   }
 
-  bool get _dodging => game.dodging || _mountDodge > 0.15;
+  bool get _mountDodging => _mountDodge > 0.1;
 
-  String? get _held {
-    final s = camp.inventory.slots[camp.selected.value];
-    return s?.id;
+  // ── Equipo (§6) ──────────────────────────────────────────────────────
+
+  void _wear(String id) {
+    if (!camp.inventory.remove(id, 1)) return;
+    final old = equipment.wear(id);
+    if (old != null) camp.inventory.add(old, 1);
+    creatures.say('Te pusiste: ${_name(id)}');
+    _save();
+    _syncGear();
   }
 
-  /// Clic izquierdo: arco o espada en la mano. Devuelve si lo usó.
-  bool use() {
-    final held = _held;
-    if (held == CombatItems.arco) return _shoot();
-    if (held == CombatItems.espada) {
-      _slash();
-      return true;
+  void _takeOff() {
+    final old = equipment.takeOff();
+    if (old == null) return;
+    camp.inventory.add(old, 1);
+    creatures.say('Te quitaste: ${_name(old)}');
+    _save();
+    _syncGear();
+  }
+
+  static String _name(String id) {
+    for (final d in CombatItems.all) {
+      if (d.id == id) return d.name;
     }
-    return false;
+    return id;
   }
 
-  /// Clic derecho mirando a una salvaje: desafío (primer golpe, §2).
-  bool challenge() {
-    if (_mine != null) return false;
-    final eye = game.cameraPosition;
-    final dir = _lookDir();
-    final key =
-        creatures.aimedWild(eye, dir, 25) ?? _aimedStrike(eye, dir, 25);
-    if (key == null) return false;
-    if (!creatures.hasFighter && !game.localState.mounted) {
-      creatures.say('Saca a tu compañera para desafiarla', detail: 'V la saca');
-      return true;
-    }
-    if (zones.at(creatures.centerOf(key)!) != null) return true;
-    _dropStrike(key);
-    if (_host) {
-      _open(key, ambush: false, opener: _me, openerCreature: _myCombatant());
-    } else {
-      coop.session?.sendGame(
-        CombatNet.challenge(
-          key,
-          _myCombatant().toJson(),
-          ambush: false,
-          air: _airborne(),
-        ),
-      );
-    }
-    return true;
+  void _syncGear() {
+    final g = GearView(
+      armor: equipment.armor,
+      hand: _held,
+      trinket: equipment.trinket,
+    );
+    if (gear.value != g) gear.value = g;
   }
+
+  // ── Dónde está cada uno ──────────────────────────────────────────────
 
   vm.Vector3 _lookDir() {
     final h = game.cameraHeading.clone();
     return h.length2 < 1e-8 ? vm.Vector3(0, 0, 1) : (h..normalize());
+  }
+
+  /// Desde dónde golpeas: los ojos en 1.ª persona, el pecho en 3.ª.
+  vm.Vector3 get _eye => game.firstPersonAmount > 0.5
+      ? game.cameraPosition
+      : _myPos + _myPos.normalized() * 0.35;
+
+  vm.Vector3 get _mountPos {
+    if (creatures.riding) {
+      return creatures.centerOf(CreatureLink.companionKey) ?? _myPos;
+    }
+    return game.localState.bird.body.position;
+  }
+
+  double get _mountSize {
+    if (creatures.riding) {
+      return creatures.genomeOf(CreatureLink.companionKey)?.size ?? 1;
+    }
+    return 1;
   }
 
   bool _airborne() {
@@ -242,14 +379,109 @@ class CombatController implements DuelHost {
     return !a.isGrounded && alt > 6;
   }
 
+  double _myAltitude() {
+    final a = game.localState.active;
+    return math.max(0, a.position.length - game.flightWorld.surfaceRadius(a.up));
+  }
+
+  /// Radio de lo que un golpe puede tocar de ti (§2.1).
+  double _myRadius() {
+    if (creatures.riding) return 0.5 * _mountSize;
+    return game.localState.mounted ? 0.6 : 0.3;
+  }
+
+  /// Las salvajes que un golpe tuyo puede tocar cerca de [p]: las de tu
+  /// pelea; fuera de una, las que andan sueltas (no en otra pelea).
+  /// Devuelve (clave de criatura, centro, radio).
+  List<({String key, vm.Vector3 center, double radius})> _candidates(
+    vm.Vector3 p,
+    double range,
+  ) {
+    final out = <({String key, vm.Vector3 center, double radius})>[];
+    final f = _mine;
+    if (f != null) {
+      for (final w in f.fight.wild) {
+        if (w.tired) continue;
+        final k = f.wildKeys[w.id];
+        final c = k == null ? null : creatures.centerOf(k);
+        if (c == null || c.distanceTo(p) > range + w.radius) continue;
+        out.add((key: k!, center: c, radius: w.radius));
+      }
+      return out;
+    }
+    for (final w in creatures.wildsNear(p, range)) {
+      if (_inAnyFight(w.key)) continue;
+      out.add((
+        key: w.key,
+        center: w.position,
+        radius: ArrowFlight.targetRadius(w.genome.size),
+      ));
+    }
+    return out;
+  }
+
+  bool _inAnyFight(String key) => _fights.values.any(
+    (f) => !f.finished && f.wildKeys.containsValue(key),
+  );
+
+  // ── Mi criatura para la pelea ───────────────────────────────────────
+
+  /// Mi criatura para la pelea: la de afuera (o montada) o el ave montada.
+  /// Null si no tengo ninguna (peleo solo).
+  Fighter? _myFighter() {
+    final c = creatures.companionOut;
+    if (c != null && creatures.hasFighter) {
+      return Fighter(_combatantOf(c), size: c.genome.size, owner: _me)
+        ..chargeRate = equipment.abilityFactor
+        ..runSpeed = creatures.runSpeedOf(CreatureLink.companionKey);
+    }
+    if (game.localState.mounted) {
+      const lv = 5;
+      final comb = Combatant(
+        id: 'p:$_me:ave',
+        side: Side.party,
+        species: 0,
+        seed: game.birdSeed,
+        level: lv,
+        elements: const [CreatureElement.wind],
+        maxHp: 30 + 6 * lv,
+        atk: 8.0 + 2 * lv,
+        def: 2 + 0.8 * lv,
+        spd: 6 + 0.5 * lv,
+        techniques: [
+          for (final t in Techniques.loadout(const [CreatureElement.wind], 10))
+            t.id,
+        ],
+        owner: _me,
+        name: 'Tu ave',
+      );
+      final hp = _hp[game.birdSeed];
+      if (hp != null) comb.hp = math.min(hp, comb.maxHp.toDouble());
+      return Fighter(comb, owner: _me)..chargeRate = equipment.abilityFactor;
+    }
+    return null;
+  }
+
+  Combatant _combatantOf(Companion c) {
+    final k = Combatant.fromGenome(
+      'p:$_me:${c.genome.seed}',
+      Side.party,
+      c.genome,
+      level: c.level,
+      owner: _me,
+      name: c.name,
+    );
+    final hp = _hp[c.genome.seed];
+    if (hp != null) k.hp = math.min(hp, k.maxHp.toDouble());
+    return k;
+  }
+
   // ── Abrir, entrar, salir y terminar ──────────────────────────────────
 
-  /// Una territorial empezó a advertir: si tengo con qué pelear, advierte,
-  /// carga y lanza un tajo; la zona se abre solo si conecta (§2.1). Sin
-  /// compañera ni montura, su cerebro amaga y se aparta como siempre.
+  /// Una territorial empezó a advertir: advierte, carga y lanza un tajo;
+  /// la zona se abre solo si conecta (§2.1). Ahora con o sin criatura.
   void _onWarn(String key) {
     if (_peaceful || _mine != null || !_host) return;
-    if (!creatures.hasFighter && !game.localState.mounted) return;
     _startStrike(key, hunting: false);
   }
 
@@ -265,71 +497,69 @@ class CombatController implements DuelHost {
     _strikes[key] = (s, CombatDrive(goal: p.clone(), look: _myPos.clone()));
   }
 
-  /// Altura del jugador (o su montura) sobre el suelo.
-  double _myAltitude() {
-    final a = game.localState.active;
-    return math.max(
-      0,
-      a.position.length - game.flightWorld.surfaceRadius(a.up),
-    );
-  }
-
-  /// Radio de lo que el tajo puede tocar: a pie, en una criatura o en el
-  /// ave (§2.1).
-  double _myRadius() {
-    if (creatures.riding) {
-      final g = creatures.genomeOf(CreatureLink.companionKey);
-      return 0.5 * (g?.size ?? 1);
-    }
-    return game.localState.mounted ? 0.6 : 0.3;
-  }
-
   void _tickStrikes(double dt) {
     if (_strikes.isEmpty) return;
     final me = _myPos;
     final up = me.normalized();
     final alt = _myAltitude();
-    final fighter = creatures.hasFighter || game.localState.mounted;
     final night = _nightness(game.hour.value);
+    final lights = camp.creatureLights;
     for (final (s, drive) in _strikes.values.toList()) {
       final p = creatures.centerOf(s.key);
-      if (p == null || _mine != null || !fighter || _peaceful) {
+      if (p == null || _mine != null || _peaceful) {
         s.cancel();
-      } else if (s.hunting && night < 0.5) {
+      } else if (s.hunting && (night < 0.5 || _litBy(lights, me))) {
         s.cancel();
       } else {
-        final struck = s.step(
-          dt,
-          p,
-          me,
-          alt,
-          up,
-          creatures.runSpeedOf(s.key),
-        );
+        final struck = s.step(dt, p, me, alt, up, creatures.runSpeedOf(s.key));
         drive.goal.setFrom(s.goal);
         drive
           ..look = me
           ..speed = math.max(0.5, s.speed)
-          // Anticipa agachada (el anca baja) y se lanza.
           ..gesture = s.crouched ? BodyGesture.sit : BodyGesture.stand;
         creatures.drive(s.key, drive);
         if (s.phase == StrikePhase.windup) {
           view.mark(s.mark, WildStrike.markRadius, s.windupProgress);
         }
         if (struck) {
-          final hit = s.hits(
+          var hit = s.hits(
             me,
             alt,
             up,
-            dodging: _dodging,
+            dodging: game.dodging || _mountDodging,
             targetRadius: _myRadius(),
           );
-          s.resolve(hit: hit);
+          // Bloquear también cuenta (§2.1); con parry la abres tú.
+          var parried = false;
+          var dmg = 0.0;
+          if (hit && !_riding) {
+            final g = creatures.genomeOf(s.key);
+            final toW = (p - me)..normalize();
+            final look = _lookDir();
+            final r = melee.receive(
+              frontal: Melee.frontal(look.x, look.y, look.z, toW.x, toW.y, toW.z),
+              weight: 1,
+              relief: equipment.postureRelief,
+            );
+            parried = r == GuardResult.parried;
+            final lv = g == null ? 3 : Combatant.wildLevel(g.seed);
+            dmg = melee.damageThrough(
+              r,
+              ActionFight.playerDamage(lv, 1) * (1 - equipment.damageReduction),
+            );
+            _guardEffects(r, s.mark);
+          }
+          s.resolve(hit: hit && !parried);
           view.burst(s.mark, vm.Vector3(1.2, 0.5, 1.6), big: hit);
           if (hit) {
-            // Primero la zona: así su cuerpo pasa directo a la pelea.
-            _ambush(s.key);
-            _dropStrike(s.key);
+            final key = s.key;
+            _dropStrike(key);
+            if (parried) {
+              _openByHit(key);
+            } else {
+              _ambush(key);
+              if (dmg > 0) game.hurtPlayer(dmg);
+            }
             continue;
           }
         }
@@ -338,37 +568,61 @@ class CombatController implements DuelHost {
     }
   }
 
-  /// Quita el tajo de [key] y suelta su cuerpo (salvo que ya pelee en una
-  /// zona: ahí lo mueve la pelea).
+  static bool _litBy(List<(vm.Vector3, double)> lights, vm.Vector3 me) =>
+      lights.any((l) => l.$1.distanceTo(me) < l.$2);
+
   void _dropStrike(String key) {
     if (_strikes.remove(key) == null) return;
-    final fighting = _fights.values.any(
-      (f) => !f.finished && f.wildKeys.containsValue(key),
-    );
-    if (!fighting) creatures.drive(key, null);
-  }
-
-  /// La que me carga y miro (clic derecho a media advertencia: si yo
-  /// pego primero, empiezo yo, §2).
-  String? _aimedStrike(vm.Vector3 eye, vm.Vector3 dir, double range) {
-    for (final (s, _) in _strikes.values) {
-      final c = creatures.centerOf(s.key);
-      if (c == null) continue;
-      final to = c - eye;
-      final along = to.dot(dir);
-      if (along <= 0 || along > range) continue;
-      if ((to - dir * along).length <= s.size * 0.8 + 1.0) return s.key;
-    }
-    return null;
+    if (!_inAnyFight(key)) creatures.drive(key, null);
   }
 
   /// Su tajo conectó: la zona se abre en emboscada (§2).
   void _ambush(String key) {
+    final mine = _myFighter();
+    final mounted = _riding && mine != null;
     if (_host) {
-      _open(key, ambush: true, opener: _me, openerCreature: _myCombatant());
+      _open(key, ambush: true, opener: _me, openerFighter: mine, mounted: mounted);
     } else {
       coop.session?.sendGame(
-        CombatNet.challenge(key, _myCombatant().toJson(), ambush: true),
+        CombatNet.challenge(key, mine?.toJson(), ambush: true, mounted: mounted),
+      );
+    }
+  }
+
+  /// Tu golpe conectó con [key] fuera de una pelea: la abres (primer
+  /// golpe, §2) y el golpe cuenta.
+  void _openByHit(
+    String key, {
+    PlayerHit? hit,
+    MountMove? move,
+    List<String> targets = const [],
+  }) {
+    if (_inAnyFight(key)) return;
+    final c = creatures.centerOf(key);
+    if (c == null || zones.at(c) != null) return;
+    _dropStrike(key);
+    final mine = _myFighter();
+    final mounted = _riding && mine != null;
+    if (_host) {
+      if (!_open(key, ambush: false, opener: _me, openerFighter: mine, mounted: mounted)) {
+        return;
+      }
+      final f = _mine;
+      if (f == null) return;
+      if (hit != null) f.fight.playerHit(_me, key, hit);
+      if (move != null) f.fight.mountMove(_me, move, targets);
+    } else {
+      coop.session?.sendGame(
+        CombatNet.challenge(
+          key,
+          mine?.toJson(),
+          ambush: false,
+          mounted: mounted,
+          air: _airborne(),
+          hit: hit,
+          move: move,
+          targets: targets,
+        ),
       );
     }
   }
@@ -378,7 +632,8 @@ class CombatController implements DuelHost {
     String key, {
     required bool ambush,
     required String opener,
-    required Combatant openerCreature,
+    required Fighter? openerFighter,
+    bool mounted = false,
     bool? air,
     List<(String, CreatureGenome, int)>? team,
     void Function(bool, Set<String>)? onEnd,
@@ -388,7 +643,7 @@ class CombatController implements DuelHost {
     if (center0 == null) return false;
     final wildKeys = team != null
         ? [for (final t in team) t.$1]
-        : [key, ...creatures.packOf(key, 15).take(3)];
+        : [key, ...creatures.packOf(key, 15).where((k) => !_inAnyFight(k)).take(3)];
     final r = FightZone.radiusFor(wildKeys.length + 1);
     final depth = creatures.waterDepthAt(center0);
     final flying = air ?? (opener == _me && _airborne());
@@ -406,40 +661,55 @@ class CombatController implements DuelHost {
     };
     if (!zones.canOpen(center, r)) return false;
     final z = zones.open(center, shape, r, waterDepth: depth)!;
-    final wild = <Combatant>[];
+    final wild = <Fighter>[];
     for (var i = 0; i < wildKeys.length; i++) {
       final k = wildKeys[i];
       final g = team?[i].$2 ?? creatures.genomeOf(k);
       if (g == null) continue;
       final lv = team?[i].$3 ?? Combatant.wildLevel(g.seed);
-      wild.add(Combatant.fromGenome(k, Side.wild, g, level: lv));
+      final c = Combatant.fromGenome(k, Side.wild, g, level: lv);
+      _prepare(c, z);
+      final f = Fighter(c, size: g.size)
+        ..runSpeed = creatures.runSpeedOf(k);
+      final p = creatures.centerOf(k);
+      if (p != null) {
+        f.pos.setFrom(p);
+        f.goal.setFrom(p);
+      }
+      wild.add(f);
     }
-    final b = PhaseBattle(
+    final fight = ActionFight(
       zoneId: z.id,
       wild: wild,
-      firstStrike: !ambush,
+      ambush: ambush,
       waterZone: shape == ZoneShape.water,
       seed: z.id * 977 + wildKeys.length,
     );
-    _prepare(openerCreature, z);
-    b.join(opener, openerCreature);
-    b.start();
+    if (openerFighter != null) _prepare(openerFighter.c, z);
+    fight.join(opener, creature: openerFighter, mounted: mounted);
     final f = _fights[z.id] = _Fight(
       z,
-      b,
+      fight,
       {for (final k in wildKeys) k: k},
-      clock: BattleClock(b),
+      host: true,
       onEnd: onEnd,
     );
     f.everInside.add(opener);
     _addWall(z);
     _log.clear();
-    _say(ambush ? '¡Emboscada!' : '¡Pelea!', detail: _phaseLine(b));
-    coop.session?.sendGame(CombatNet.zone(z, b, f.wildKeys));
+    if (opener == _me) {
+      _say(
+        ambush ? '¡Emboscada!' : '¡Pelea!',
+        detail: openerFighter == null
+            ? 'Clic ataca · mantén fuerte · clic derecho bloquea'
+            : 'Tu criatura pelea sola · Q suelta su habilidad',
+      );
+    }
+    coop.session?.sendGame(CombatNet.zone(z, fight, f.wildKeys));
     return true;
   }
 
-  /// Ajusta a una criatura a la zona (agua: lenta y hundida, §5.4).
+  /// Ajusta a una criatura a la zona (agua: lenta y hundida, §7.4).
   void _prepare(Combatant c, FightZone z) {
     if (z.shape != ZoneShape.water || c.aquatic) return;
     c.slowInWater = true;
@@ -468,79 +738,16 @@ class CombatController implements DuelHost {
     view.addZone(z, ground: ground);
   }
 
-  /// Mi criatura para la pelea: compañera (o montada) o el ave.
-  Combatant _myCombatant() {
-    final c = creatures.companionOut;
-    if (c != null) return _combatantOf(c);
-    // El ave del jugador pelea con técnicas de viento (§1.5).
-    const lv = 5;
-    return Combatant(
-      id: 'p:$_me:ave',
-      side: Side.party,
-      species: 0,
-      seed: game.birdSeed,
-      level: lv,
-      elements: const [CreatureElement.wind],
-      maxHp: 30 + 6 * lv,
-      atk: 8.0 + 2 * lv,
-      def: 2 + 0.8 * lv,
-      spd: 6 + 0.5 * lv,
-      techniques: [
-        for (final t in Techniques.loadout(const [CreatureElement.wind], lv))
-          t.id,
-      ],
-      owner: _me,
-      name: 'Tu ave',
-    );
-  }
-
-  Combatant _combatantOf(Companion c) {
-    final k = Combatant.fromGenome(
-      'p:$_me:${c.genome.seed}',
-      Side.party,
-      c.genome,
-      level: c.level,
-      owner: _me,
-      name: c.name,
-    );
-    final hp = _hp[c.genome.seed];
-    if (hp != null) k.hp = math.min(hp, k.maxHp.toDouble());
-    return k;
-  }
-
-  /// La criatura que se dibuja para un combatiente.
-  String? _keyOf(_Fight f, String combatantId) {
-    final wk = f.wildKeys[combatantId];
-    if (wk != null) return wk;
-    for (final e in f.battle.party.entries) {
-      if (e.value.id != combatantId) continue;
-      if (e.value.species == 0) return null; // el ave
-      return e.key == _me ? CreatureLink.companionKey : 'r:${e.key}';
-    }
-    return null;
-  }
-
-  vm.Vector3? _posOf(_Fight f, String combatantId) {
-    final k = _keyOf(f, combatantId);
-    if (k != null) return creatures.centerOf(k);
-    for (final e in f.battle.party.entries) {
-      if (e.value.id == combatantId) {
-        if (e.key == _me) return _myPos;
-        return coop.session?.players[int.tryParse(e.key)]?.view.rider.position;
-      }
-    }
-    return null;
-  }
-
-  /// La salvaje de la pelea que miro (o null: la primera en pie).
+  /// La salvaje de mi pelea que miro (o null: la primera en pie).
   String? _aimedFighter(_Fight f) {
     final cam = game.cameraPosition;
     final dir = _lookDir();
     String? best;
     var bestDot = -2.0;
-    for (final w in f.battle.wild) {
+    for (final w in f.fight.wild) {
       if (w.tired) continue;
-      final p = _posOf(f, w.id);
+      final k = f.wildKeys[w.id];
+      final p = k == null ? null : creatures.centerOf(k);
       if (p == null) continue;
       final to = (p - cam)..normalize();
       final d = to.dot(dir);
@@ -552,111 +759,89 @@ class CombatController implements DuelHost {
     return best;
   }
 
-  void _send(_Fight f, BattleCommand cmd) {
-    if (_host) {
-      f.clock?.submit(_me, cmd);
-    } else {
-      coop.session?.sendGame(CombatNet.command(f.zone.id, cmd));
-    }
-  }
-
-  /// Entrar y salir de las zonas (§3.3): cruzar la pared.
+  /// Entrar y salir de las zonas (§3): cruzar la pared.
   void _membership() {
     final me = _myPos;
     for (final f in _fights.values) {
       if (f.finished) continue;
       final inside = f.zone.contains(me);
-      final joined = f.battle.party.containsKey(_me);
+      final joined = f.fight.players.containsKey(_me);
       if (inside && !joined) {
         if (_askedJoin == f.zone.id || _mine != null) continue;
-        if (!creatures.hasFighter &&
-            !game.localState.mounted &&
-            !creatures.ensureCompanion()) {
-          continue; // sin ninguna: solo mira
-        }
-        final c = _myCombatant();
-        _prepare(c, f.zone);
-        if (_host) {
-          f.battle.join(_me, c);
+        final c = _myFighter();
+        if (c != null) _prepare(c.c, f.zone);
+        final mounted = _riding && c != null;
+        if (f.host) {
+          f.fight.join(_me, creature: c, mounted: mounted);
           f.everInside.add(_me);
-          f.clock?.dirty = true;
         } else {
           _askedJoin = f.zone.id;
-          coop.session?.sendGame(CombatNet.enter(f.zone.id, c.toJson()));
+          coop.session?.sendGame(
+            CombatNet.enter(f.zone.id, c?.toJson(), mounted: mounted),
+          );
         }
-        _say(
-          'Entraste a la pelea',
-          detail: 'Actúas desde la próxima fase de jugadores',
-        );
+        _say('Entraste a la pelea');
       } else if (!inside && joined) {
         _leave(f);
       }
     }
   }
 
-  void _leave(_Fight f) {
-    final c = f.battle.party[_me];
-    if (c != null && c.species != 0) _hp[c.seed] = c.hp;
+  void _leave(_Fight f, {bool quiet = false}) {
+    final c = f.fight.creatureOf(_me);
+    if (c != null) _hp[c.c.seed] = c.c.hp;
     creatures.drive(CreatureLink.companionKey, null);
-    if (_host) {
-      f.battle.leave(_me);
-      f.clock?.dirty = true;
-    } else {
-      f.battle.party.remove(_me);
-      coop.session?.sendGame(CombatNet.leave(f.zone.id));
-    }
-    _threats.removeWhere((t) => t.zoneId == f.zone.id);
-    _say('Te retiraste');
+    f.fight.leave(_me);
+    if (!f.host) coop.session?.sendGame(CombatNet.leave(f.zone.id));
+    if (!quiet) _say('Te retiraste');
   }
 
-  /// Termina una pelea en esta PC (§3.4, §6.4).
-  void _finish(_Fight f, BattleResult r) {
+  /// Termina una pelea en esta PC (§3.1, §8.5).
+  void _finish(_Fight f, FightResult r) {
     if (f.finished) return;
     f.finished = true;
     f.zone.opening = false;
-    final b = f.battle;
-    final mine = b.party[_me];
-    if (mine != null) {
+    final b = f.fight;
+    final mine = b.creatureOf(_me);
+    final wasIn = b.players.containsKey(_me) || f.everInside.contains(_me);
+    if (wasIn && r == FightResult.victory) {
+      _say('¡Ganaste!', detail: 'Las salvajes cansadas quedan en calma');
       final comp = creatures.companionOut;
-      if (r == BattleResult.victory) {
-        _say('¡Ganaste!', detail: 'Las salvajes cansadas quedan en calma');
-        if (comp != null && mine.species != 0) {
-          final ups = comp.gainXp(10 * b.wildLevels);
-          for (final lv in ups) {
-            final learns = lv == 5 || lv == 10;
-            _say(
-              '${comp.name} sube a nivel $lv',
-              detail: learns ? 'Aprende una técnica nueva' : null,
-            );
-          }
-          creatures.saveParty();
-        }
-        // A veces un material (1 de cada 3).
-        if ((b.seed + b.round) % 3 == 0) {
-          final bird = b.wild.any(
-            (w) => speciesByNumber(w.species)?.plan == BodyPlan.bird,
+      if (comp != null && mine != null && mine.c.species != 0) {
+        for (final lv in comp.gainXp(10 * b.wildLevels)) {
+          final learns = lv == 5 || lv == 10;
+          _say(
+            '${comp.name} sube a nivel $lv',
+            detail: learns ? 'Aprende una técnica nueva' : null,
           );
-          camp.inventory.add(bird ? CombatItems.pluma : CombatItems.escama, 1);
         }
-      } else if (r == BattleResult.defeat) {
-        _say('Tus compañeras están cansadas', detail: 'Vuelven contigo');
+        creatures.saveParty();
       }
-      if (mine.species != 0) {
-        _hp[mine.seed] = mine.tired ? mine.maxHp * 0.5 : mine.hp;
+      // A veces un material (1 de cada 3).
+      if ((b.seed + b.time.round()) % 3 == 0) {
+        final bird = b.wild.any(
+          (w) => speciesByNumber(w.c.species)?.plan == BodyPlan.bird,
+        );
+        camp.inventory.add(bird ? CombatItems.pluma : CombatItems.escama, 1);
       }
+    } else if (wasIn && r == FightResult.defeat) {
+      _say('La pelea terminó', detail: 'Las salvajes vuelven a lo suyo');
+    }
+    if (mine != null) {
+      _hp[mine.c.seed] = mine.tired ? mine.c.maxHp * 0.5 : mine.c.hp;
+      _save();
     }
     _release(f);
-    if (_host) {
+    if (f.host) {
       for (final w in b.wild) {
         final k = f.wildKeys[w.id];
         if (k == null) continue;
-        if (w.tired && r == BattleResult.victory) creatures.calm(k, 30);
+        if (w.tired && r == FightResult.victory) creatures.calm(k, 30);
         if (k.startsWith('duelo:')) creatures.dismiss(k);
       }
       coop.session?.sendGame(CombatNet.end(f.zone.id, r));
     }
-    f.onEnd?.call(r == BattleResult.victory, f.everInside);
-    _threats.removeWhere((t) => t.zoneId == f.zone.id);
+    f.onEnd?.call(r == FightResult.victory, f.everInside);
     if (_askedJoin == f.zone.id) _askedJoin = null;
   }
 
@@ -664,8 +849,9 @@ class CombatController implements DuelHost {
   void _release(_Fight f) {
     for (final k in f.wildKeys.values) {
       creatures.drive(k, null);
+      _drives.remove(k);
     }
-    if (f.battle.party.containsKey(_me)) {
+    if (f.fight.players.containsKey(_me) || f.everInside.contains(_me)) {
       creatures.drive(CreatureLink.companionKey, null);
     }
   }
@@ -676,7 +862,6 @@ class CombatController implements DuelHost {
   @override
   bool get busy => _mine != null;
 
-  /// El enganche de la fase 11 (`aldeas_y_liga.md` §8).
   @override
   void requestDuel(DuelRequest request, void Function(DuelOutcome) onEnd) {
     final ok = openDuel(
@@ -689,17 +874,10 @@ class CombatController implements DuelHost {
       onEnd: (won, inside) =>
           onEnd(DuelOutcome(won: won, playersInside: inside)),
     );
-    if (!ok) {
-      creatures.say(
-        request.title,
-        detail: 'Saca a tu compañera (V) y vuelve a intentarlo',
-      );
-    }
+    if (!ok) creatures.say(request.title, detail: 'Ahora no se puede: vuelve a intentarlo');
   }
 
-  /// Abre un duelo con un equipo (entrenadores, maestros, consejo,
-  /// guardianes). [team]: especie, nivel y semilla de cada criatura.
-  /// [onEnd] recibe si se ganó y quiénes estuvieron dentro.
+  /// Abre un duelo con un equipo (§14, pregunta 8: tú también peleas).
   bool openDuel({
     required String id,
     required vm.Vector3 center,
@@ -707,7 +885,6 @@ class CombatController implements DuelHost {
     required void Function(bool won, Set<String> inside) onEnd,
   }) {
     if (!_host || busy) return false;
-    if (!creatures.hasFighter && !creatures.ensureCompanion()) return false;
     final (t, b) = _basis(center.normalized());
     final list = <(String, CreatureGenome, int)>[];
     for (var i = 0; i < team.length && i < 4; i++) {
@@ -719,11 +896,13 @@ class CombatController implements DuelHost {
       list.add((key, g, team[i].level));
     }
     if (list.isEmpty) return false;
+    final mine = _myFighter();
     return _open(
       list.first.$1,
       ambush: false,
       opener: _me,
-      openerCreature: _myCombatant(),
+      openerFighter: mine,
+      mounted: _riding && mine != null,
       team: list,
       onEnd: onEnd,
       at: center,
@@ -736,19 +915,42 @@ class CombatController implements DuelHost {
   void _frame(double dt) {
     if (game.planetSeed == null) return;
     _clock += dt;
-    _stun = math.max(0, _stun - dt);
+    game
+      ..walkScale = _riding ? 1 : walkFactor
+      ..fallScale = equipment.fallFactor;
     _mountDodge = math.max(0, _mountDodge - dt);
+    _blockKick = math.max(0, _blockKick - dt * 6);
     final s = coop.session;
     if (s != null && !s.isHost && !creatures.mirrorWilds) {
       creatures.mirrorWilds = true;
     } else if ((s == null || s.isHost) && creatures.mirrorWilds) {
       creatures.endMirror();
     }
+    final held = _held;
+    if (held != _lastHeld) {
+      _lastHeld = held;
+      melee.weapon = Weapons.of(held);
+      bow
+        ..drawing = false
+        ..draw = 0;
+      _syncGear();
+    }
+    // Sin vida: sales de la pelea (§4.7).
+    if (game.health.isDead) {
+      final f = _mine;
+      if (f != null) _leave(f, quiet: true);
+      _attackHeld = _blockHeld = false;
+    }
 
     zones.step(dt);
     _membership();
+    _swapCheck();
+    _arrowTargets = arrows.arrows.isEmpty ? const [] : _targetsForArrows();
+    for (var i = _step.take(dt); i > 0; i--) {
+      _fixed(CombatStep.dt);
+    }
     for (final f in _fights.values.toList()) {
-      if (!f.finished) _tickFight(f, dt);
+      if (!f.finished) _afterSteps(f);
     }
     _fights.removeWhere((id, f) {
       if (f.finished && zones.byId(id) == null) {
@@ -757,11 +959,15 @@ class CombatController implements DuelHost {
       }
       return false;
     });
-    _tickThreats(dt);
     _tickNight(dt);
     _tickStrikes(dt);
     _recover(dt);
+    _brote(dt);
     _net(dt);
+    pose = Weapons.of(held).isBow
+        ? WeaponPose.bow(bow.draw)
+        : WeaponPose.of(melee, time: _clock, blockKick: _blockKick);
+    view.arrows(arrows.arrows);
     view.update(dt, game.cameraPosition);
     _hudAcc += dt;
     if (_hudAcc >= 0.1) {
@@ -770,362 +976,510 @@ class CombatController implements DuelHost {
     }
   }
 
-  void _tickFight(_Fight f, double dt) {
-    final b = f.battle;
-    final clock = f.clock;
-    if (clock != null) {
+  /// Un paso fijo: el arma, el arco, las flechas y las peleas.
+  void _fixed(double dt) {
+    for (final f in _fights.values) {
+      if (!f.finished) _syncPositions(f);
+    }
+    final w = melee.weapon;
+    if (_riding) {
+      melee.step(dt, attack: false, block: false);
+    } else if (w.isBow) {
+      melee.step(dt, attack: false, block: false);
+      final shot = bow.step(
+        dt,
+        attack: _attackHeld,
+        cancel: _cancelBow,
+        hasArrows: camp.inventory.count(CombatItems.flecha) > 0,
+        quick: equipment.hawkEye,
+      );
+      _cancelBow = false;
+      if (shot != null) _shoot(shot);
+    } else {
+      final s = melee.step(dt, attack: _attackHeld, block: _blockHeld);
+      if (s != null) _swing(s);
+    }
+    if (arrows.arrows.isNotEmpty) {
+      for (final h in arrows.step(
+        dt,
+        ground: game.flightWorld.surfaceRadius,
+        targets: _arrowTargets,
+      )) {
+        _arrowHit(h);
+      }
+    }
+    for (final f in _fights.values) {
+      if (f.finished || !f.host) continue;
+      f.fight.step(dt);
+    }
+  }
+
+  /// Escribe dónde está cada uno (los cuerpos los mueve su controlador).
+  void _syncPositions(_Fight f) {
+    final b = f.fight;
+    for (final x in b.fighters.values) {
+      vm.Vector3? p;
+      if (x.wild) {
+        final k = f.wildKeys[x.id];
+        p = k == null ? null : creatures.centerOf(k);
+      } else if (x.owner == _me) {
+        p = x.c.species == 0
+            ? game.localState.bird.body.position
+            : creatures.centerOf(CreatureLink.companionKey);
+      } else {
+        p = x.c.species == 0
+            ? _remotePos(x.owner)
+            : creatures.centerOf('r:${x.owner}');
+      }
+      if (p != null) x.pos.setFrom(p);
+    }
+    for (final p in b.players.values) {
+      final pos = p.id == _me ? _myPos : _remotePos(p.id);
+      if (pos != null) p.pos.setFrom(pos);
+    }
+  }
+
+  vm.Vector3? _remotePos(String id) =>
+      coop.session?.players[int.tryParse(id)]?.view.rider.position;
+
+  /// V en la pelea (§7.1): la criatura de afuera cambió.
+  void _swapCheck() {
+    final f = _mine;
+    if (f == null) return;
+    final cur = f.fight.creatureOf(_me);
+    final out = creatures.companionOut;
+    final outSeed = (out != null && creatures.hasFighter) ? out.genome.seed : null;
+    final bird = game.localState.mounted;
+    final curSeed = cur?.c.seed;
+    final want = outSeed ?? (bird ? game.birdSeed : null);
+    if (want == curSeed) return;
+    final p = f.fight.players[_me]!;
+    if (p.swapLock > 0) return; // la nueva entra al terminar la espera
+    if (cur != null) _hp[cur.c.seed] = cur.c.hp;
+    final next = _myFighter();
+    if (next != null) _prepare(next.c, f.zone);
+    final mounted = _riding && next != null;
+    if (f.host) {
+      f.fight.swapCreature(_me, next, mounted: mounted);
+    } else {
+      coop.session?.sendGame(
+        CombatNet.swap(f.zone.id, next?.toJson(), mounted: mounted),
+      );
+    }
+  }
+
+  // ── El arma (§4) ─────────────────────────────────────────────────────
+
+  void _swing(MeleeStrike s) {
+    final w = melee.weapon;
+    final eye = _eye;
+    final look = _lookDir();
+    final hit = PlayerHit(
+      base: w.damage * equipment.meleeFactor,
+      mult: s.damageMult,
+      poise: w.poise * s.poiseMult,
+      heavy: s.heavy,
+      charge: s.charge,
+      burn: w.burns,
+    );
+    var any = false;
+    for (final c in _candidates(eye, w.reach + 1.5)) {
+      if (!Weapons.inArc(w, eye, look, c.center, c.radius)) continue;
+      any = true;
+      _myHit(c.key, hit);
+      view.burst(
+        c.center + c.center.normalized() * 0.2,
+        s.heavy ? vm.Vector3(2.0, 1.5, 0.9) : vm.Vector3(1.4, 1.3, 1.1),
+        big: s.heavy,
+      );
+    }
+    if (any) {
+      onCameraKick?.call(s.heavy ? 0.05 : 0.02, s.heavy ? 0.03 : 0.012);
+    }
+  }
+
+  /// Mi golpe a la salvaje [key] (criatura): en mi pelea cuenta; fuera,
+  /// la abre (§2).
+  void _myHit(String key, PlayerHit hit) {
+    final f = _mine;
+    if (f == null) {
+      _openByHit(key, hit: hit);
+      return;
+    }
+    final id = _combatantIdOf(f, key);
+    if (id == null) return;
+    if (f.host) {
+      f.fight.playerHit(_me, id, hit);
+    } else {
+      coop.session?.sendGame(CombatNet.damage(f.zone.id, id, hit));
+    }
+  }
+
+  String? _combatantIdOf(_Fight f, String key) {
+    for (final e in f.wildKeys.entries) {
+      if (e.value == key) return e.key;
+    }
+    return null;
+  }
+
+  // ── El arco (§5) ─────────────────────────────────────────────────────
+
+  void _shoot(double draw) {
+    if (!camp.inventory.remove(CombatItems.flecha, 1)) return;
+    final eye = game.cameraPosition;
+    final look = _lookDir();
+    final a = arrows.shoot(
+      eye + look * 0.3,
+      look,
+      draw,
+      gravityScale: equipment.hawkEye ? 0.5 : 1,
+    );
+    final aim = creatures.aimedWild(eye, look, 80);
+    if (aim != null) _arrowAim[a.id] = aim;
+    _arrowTargets = _targetsForArrows();
+  }
+
+  List<ArrowTarget> _targetsForArrows() {
+    final out = <ArrowTarget>[];
+    for (final c in _candidates(_myPos, 70)) {
+      out.add((key: c.key, center: c.center, radius: c.radius));
+    }
+    return out;
+  }
+
+  void _arrowHit(ArrowHit h) {
+    _arrowAim.remove(h.arrow.id);
+    final key = h.key;
+    if (key == null) return;
+    view.burst(h.at, vm.Vector3(1.3, 1.2, 1.0));
+    final hit = PlayerHit(
+      base: ArrowFlight.damageFor(h.arrow.draw),
+      poise: 1.5,
+      charge: h.arrow.draw,
+      arrow: true,
+    );
+    _myHit(key, hit);
+    // 1 de cada 2 se recupera (§5.1).
+    if (h.arrow.id.isEven) camp.inventory.add(CombatItems.flecha, 1);
+  }
+
+  // ── Montado (§9) ─────────────────────────────────────────────────────
+
+  void _mountPress(MountMove move) {
+    final me = _mountPos;
+    final size = _mountSize;
+    final look = _lookDir();
+    final keys = <String>[];
+    switch (move) {
+      case MountMove.basic:
+        final reach = MountMoves.basicReach(size);
+        for (final c in _candidates(me, reach)) {
+          final to = (c.center - me)..normalize();
+          if (to.dot(look) >= math.cos(math.pi / 4)) keys.add(c.key);
+        }
+      case MountMove.second:
+        // La de área toca alrededor; la de golpe, la que miras.
+        final f = _mine;
+        final m = f?.fight.creatureOf(_me);
+        final t = m == null
+            ? null
+            : MountMoves.techniqueFor(MountMove.second, m.c.loadout);
+        if (t != null && MountMoves.isArea(t)) {
+          for (final c in _candidates(me, MountMoves.areaRadius)) {
+            keys.add(c.key);
+          }
+        } else {
+          final k = creatures.aimedWild(game.cameraPosition, look, MountMoves.secondRange);
+          final cs = _candidates(me, MountMoves.secondRange);
+          if (k != null && cs.any((c) => c.key == k)) {
+            keys.add(k);
+          } else if (f != null) {
+            final a = _aimedFighter(f);
+            final ak = a == null ? null : f.wildKeys[a];
+            if (ak != null) keys.add(ak);
+          }
+        }
+      case MountMove.charged:
+        for (final c in _candidates(me, MountMoves.chargeDistance)) {
+          final to = (c.center - me)..normalize();
+          if (to.dot(look) >= math.cos(math.pi / 6)) keys.add(c.key);
+        }
+    }
+    final f = _mine;
+    if (f == null) {
+      if (keys.isEmpty) return;
+      _openByHit(keys.first, move: move, targets: keys);
+      return;
+    }
+    final ids = [for (final k in keys) ?_combatantIdOf(f, k)];
+    final used = f.host
+        ? f.fight.mountMove(_me, move, ids)
+        : _send(CombatNet.mountMove(f.zone.id, move, ids));
+    if (!used) {
+      if (move == MountMove.charged) {
+        creatures.say('Todavía cargando');
+      }
+      return;
+    }
+    final m = f.fight.creatureOf(_me);
+    final el = m?.c.elements.firstOrNull ?? CreatureElement.wind;
+    for (final k in keys) {
+      final p = creatures.centerOf(k);
+      if (p != null) {
+        view.bolt(me + me.normalized() * 0.5, p, FightZoneView.elementColor(el));
+      }
+    }
+  }
+
+  // ── Las peleas después de los pasos ─────────────────────────────────
+
+  void _afterSteps(_Fight f) {
+    final b = f.fight;
+    if (f.host) {
       // Jugadores que se fueron de la sala: salen de la pelea.
       final s = coop.session;
       if (s != null) {
-        for (final p in b.party.keys.toList()) {
+        for (final p in b.players.keys.toList()) {
           if (p != _me && !s.players.containsKey(int.tryParse(p))) b.leave(p);
         }
       }
-      clock.step(dt);
-      f.turnLeft = clock.turnLeft;
-      // Marca al jugador local.
-      final t = clock.threat;
-      if (t != null &&
-          t.player == _me &&
-          !_threats.any((m) => m.zoneId == f.zone.id)) {
-        _startThreat(f, t, clock.threatLeft);
-      }
     }
-    // Eventos nuevos: efectos, embestidas y registro.
     if (b.events.isNotEmpty) {
       for (final e in b.events) {
         _play(f, e);
       }
-      if (clock != null) f.unsent.addAll(b.events);
+      if (f.host) f.unsent.addAll(b.events);
       b.events.clear();
     }
-    // Anfitrión: manda el estado si cambió (≤ 10 por segundo).
-    if (clock != null && clock.dirty && _clock - f.sentAt >= 0.1) {
-      clock.dirty = false;
+    // Anfitrión: el estado a 10 Hz mientras dura.
+    if (f.host && coop.session != null && _clock - f.sentAt >= 0.1) {
       f.sentAt = _clock;
-      final t = clock.threat;
-      coop.session?.sendGame(
-        CombatNet.battle(
-          b,
-          List.of(f.unsent),
-          turnLeft: clock.turnLeft,
-          threatPlayer: t?.player,
-          threatLeft: clock.threatLeft,
-        ),
-      );
+      coop.session?.sendGame(CombatNet.battle(b, List.of(f.unsent)));
       f.unsent.clear();
     }
+    _drawMarks(f);
     _driveBodies(f);
-    if (b.result != null && clock != null) _finish(f, b.result!);
+    if (b.result != null && f.host) _finish(f, b.result!);
   }
 
-  /// Posición de reposo de cada combatiente (igual en todas las PCs).
-  vm.Vector3 _home(_Fight f, Combatant c) {
-    final z = f.zone;
-    final (t, bi) = _basis(z.up);
-    final wild = c.side == Side.wild;
-    final list = wild ? f.battle.wild : f.battle.party.values.toList();
-    final i = math.max(0, list.indexOf(c));
-    final spread = (i - (list.length - 1) / 2) * 3.0;
-    final p = z.center + t * (z.radius * (wild ? 0.3 : -0.3)) + bi * spread;
-    if (z.shape == ZoneShape.ground) {
-      final d = p.normalized();
-      return d * game.flightWorld.surfaceRadius(d);
-    }
-    return p;
+  void _drawMarks(_Fight f) {
+    if (f.marks.isEmpty) return;
+    f.marks.removeWhere((id, m) {
+      final (at, radius, from, dur) = m;
+      final k = ((_clock - from) / dur).clamp(0.0, 1.0);
+      final w = f.fight.fighters[id];
+      if (w == null || w.state != BrainState.windup || k >= 1) return true;
+      view.mark(at, radius, k, color: _onMe(w) ? vm.Vector3(1.4, 0.5, 0.3) : null);
+      return false;
+    });
   }
+
+  bool _onMe(Fighter w) =>
+      w.target == 'j:$_me' ||
+      (w.target != null && w.target == _mine?.fight.creatureOf(_me)?.id);
 
   void _driveBodies(_Fight f) {
-    final b = f.battle;
-    void drive(Combatant c, String key) {
-      final home = _home(f, c);
-      final lunge = f.lunges[key];
-      var goal = home;
-      vm.Vector3? look;
-      var speed = 3.0;
-      if (lunge != null && lunge.$2 > _clock) {
-        final tp = _posOf(f, lunge.$1);
-        if (tp != null) {
-          final from = creatures.centerOf(key) ?? home;
-          final dir = (from - tp);
-          final len = dir.length;
-          goal = len > 1e-6 ? tp + dir / len * 1.6 : tp;
-          look = tp;
-          speed = 8;
-        }
-      } else {
-        // Mira a la más cercana del otro bando.
-        final others = c.side == Side.wild ? b.party.values : b.wild;
-        var bd = double.infinity;
-        for (final o in others) {
-          if (o.tired) continue;
-          final p = _posOf(f, o.id);
-          if (p == null) continue;
-          final d = p.distanceTo(home);
-          if (d < bd) {
-            bd = d;
-            look = p;
-          }
-        }
-      }
-      creatures.drive(
-        key,
-        CombatDrive(
-          goal: goal,
-          look: look,
-          gesture: c.tired ? BodyGesture.sleep : BodyGesture.stand,
-          speed: c.tired ? 1 : speed,
-        ),
-      );
+    final b = f.fight;
+    void drive(Fighter x, String key) {
+      final d = _drives[key] ??= CombatDrive(goal: vm.Vector3.zero());
+      final goal = x.goal.length2 > 1 ? x.goal : x.pos;
+      d.goal.setFrom(goal);
+      _keepInside(f.zone, d.goal);
+      d
+        ..look = x.look.length2 > 1 ? x.look : null
+        ..gesture = x.tired
+            ? BodyGesture.sleep
+            : (x.crouch ? BodyGesture.sit : BodyGesture.stand)
+        ..speed = x.tired ? 1 : math.max(0.5, x.speed);
+      creatures.drive(key, d);
     }
 
-    // Las salvajes las mueve el anfitrión; mi compañera, yo.
-    if (_host) {
+    if (f.host) {
       for (final w in b.wild) {
         final k = f.wildKeys[w.id];
         if (k != null && creatures.present(k)) drive(w, k);
       }
     }
-    final mine = b.party[_me];
-    if (mine != null && mine.species != 0 && !creatures.riding) {
+    final mine = b.creatureOf(_me);
+    if (mine != null && mine.c.species != 0 && !mine.ridden && !creatures.riding) {
       drive(mine, CreatureLink.companionKey);
     }
   }
 
-  /// Efectos y registro de un evento (§11: partículas con fundido).
-  void _play(_Fight f, BattleEvent e) {
-    final b = f.battle;
+  /// Las salvajes no salen (§3): a 1 u de la pared vuelven hacia dentro.
+  void _keepInside(FightZone z, vm.Vector3 goal) {
+    if (z.shape == ZoneShape.air) return;
+    final d = z.flatDistance(goal);
+    final max = z.radius - 1;
+    if (d <= max) return;
+    final up = z.up;
+    final off = goal - z.center;
+    final flat = off - up * off.dot(up);
+    if (flat.length2 < 1e-6) return;
+    goal.setFrom(z.center + flat.normalized() * max + up * off.dot(up));
+  }
+
+  /// Efectos, registro y los golpes que me caen (§8, §11).
+  void _play(_Fight f, FightEvent e) {
+    final b = f.fight;
+    String name(String id) => b.fighters[id]?.c.name ?? '?';
     switch (e.kind) {
-      case EventKind.technique:
-        final t = Techniques.byId(e.technique);
-        final from = _posOf(f, e.actor), to = _posOf(f, e.target);
-        if (t != null && from != null && to != null) {
-          final color = FightZoneView.elementColor(t.element);
-          final up = from.normalized();
-          view.bolt(from + up * 0.5, to + to.normalized() * 0.4, color);
-          final k = _keyOf(f, e.actor);
-          if (k != null && (t.physical || t.kind == TechniqueKind.basic)) {
-            f.lunges[k] = (e.target, _clock + 0.55);
-          }
-          _logLine('${b.byId(e.actor)?.name ?? '?'}: ${t.name}');
+      case FightEventKind.windup:
+        final w = b.fighters[e.actor];
+        if (w != null && w.wild && e.at != null) {
+          final radius = e.text.isEmpty ? w.reach * 0.6 : ActionFight.markRadius;
+          f.marks[w.id] = (e.at!.clone(), radius, _clock, math.max(0.2, e.value));
         }
-      case EventKind.hit:
-        final at = _posOf(f, e.target);
-        final t = Techniques.byId(e.technique);
-        if (at != null) {
+      case FightEventKind.impact:
+        f.marks.remove(e.actor);
+        if (e.target == 'j:$_me') _impactOnMe(f, e);
+        final w = b.fighters[e.actor];
+        if (w != null && e.at != null && e.text.isNotEmpty) {
+          view.burst(e.at!, FightZoneView.elementColor(w.c.elements.first), big: true);
+        }
+      case FightEventKind.interrupt:
+        f.marks.remove(e.actor);
+      case FightEventKind.hit:
+        // Las chispas de mis golpes ya salieron al darlos.
+        if (e.actor != 'j:$_me' && e.at != null) {
+          final from = b.fighters[e.actor];
           view.burst(
-            at + at.normalized() * 0.4,
-            t == null
+            e.at! + e.at!.normalized() * 0.3,
+            from == null
                 ? vm.Vector3(1.4, 1.2, 1.0)
-                : FightZoneView.elementColor(t.element),
+                : FightZoneView.elementColor(from.c.elements.first),
           );
         }
-      case EventKind.reaction:
-        final at = _posOf(f, e.target);
-        if (at != null) view.burst(at, vm.Vector3(2.2, 1.8, 1.4), big: true);
+      case FightEventKind.reaction:
+        if (e.at != null) view.burst(e.at!, vm.Vector3(2.2, 1.8, 1.4), big: true);
         _logLine('¡${e.text}!');
-      case EventKind.fissure:
-        _logLine('${b.byId(e.target)?.name ?? '?'} está fisurada');
-      case EventKind.broken:
-        final at = _posOf(f, e.target);
-        if (at != null) view.burst(at, vm.Vector3(2.4, 1.1, 0.4), big: true);
-        _logLine('¡${b.byId(e.target)?.name ?? '?'} quebrada!');
-      case EventKind.tired:
-        _logLine('${b.byId(e.target)?.name ?? '?'} está cansada');
-      case EventKind.bow:
-        final to = _posOf(f, e.target);
-        final p = e.text == _me
-            ? _myPos
-            : coop.session?.players[int.tryParse(e.text)]?.view.rider.position;
-        if (to != null && p != null) view.arrow(p + p.normalized() * 1.2, to);
-        _logLine('Una flecha distrae a ${b.byId(e.target)?.name ?? '?'}');
-      case EventKind.defend:
-        _logLine('${b.byId(e.actor)?.name ?? '?'} se defiende');
-      case EventKind.switched:
-        _logLine('Sale ${b.byId(e.actor)?.name ?? '?'}');
-      case EventKind.timeout:
-        if (e.text == _me) _logLine('Se acabó tu tiempo: se defiende');
-      case EventKind.lostTurn:
-        _logLine('${b.byId(e.actor)?.name ?? '?'} pierde su turno');
-      case EventKind.playerPhase:
-        if (b.party.containsKey(_me)) {
-          _say(
-            'Fase de jugadores',
-            detail:
-                'Elige: 1–4 técnicas, 5 defender, 6 cambiar, Intro terminar',
-          );
+      case FightEventKind.broken:
+        if (e.at != null) view.burst(e.at!, vm.Vector3(2.4, 1.1, 0.4), big: true);
+        _logLine('¡${name(e.target)} quebrada!');
+      case FightEventKind.tired:
+        _logLine('${name(e.target)} está cansada');
+      case FightEventKind.ability:
+        final t = Techniques.byId(e.text);
+        if (e.at != null && t != null) {
+          view.burst(e.at!, FightZoneView.elementColor(t.element), big: true);
         }
-      case EventKind.playerHit:
-      case EventKind.dodged:
-      case EventKind.threat:
-      case EventKind.enemyPhase:
-      case EventKind.endTurn:
-      case EventKind.joined:
-      case EventKind.left:
-      case EventKind.end:
+        _logLine(
+          '${name(e.actor)}: ${t?.name ?? 'habilidad'}${e.value == 1 ? ' · ¡Combo!' : ''}',
+        );
+        if (e.value == 1 && b.fighters[e.actor]?.owner == _me) {
+          _say('¡Combo!', detail: 'Expuesta: tus golpes pegan más');
+        }
+      case FightEventKind.parry:
+        if (e.actor != _me && e.at != null) {
+          view.burst(e.at!, vm.Vector3(2.4, 2.0, 0.8), big: true);
+        }
+      case FightEventKind.dismount:
+        if (e.actor == _me) {
+          if (creatures.riding) creatures.tryMount(); // baja
+          _say('Tu montura está cansada', detail: 'Sigues a pie');
+        }
+      case FightEventKind.staggered:
+      case FightEventKind.joined:
+      case FightEventKind.left:
+      case FightEventKind.end:
         break;
     }
   }
 
-  // ── Marcas al jugador (§7.1) ─────────────────────────────────────────
-
-  void _startThreat(_Fight f, Threat t, double left) {
-    final w = f.battle.byId(t.wild);
-    _threats.add(
-      _MyThreat(
-        f.zone.id,
-        _myPos.clone(),
-        left,
-        w?.elements.first ?? CreatureElement.stone,
-      ),
-    );
-  }
-
-  void _tickThreats(double dt) {
-    for (final m in _threats.toList()) {
-      m.left -= dt;
-      view.mark(
-        m.at,
-        2,
-        1 - m.left / BattleClock.markTime,
-        color: FightZoneView.elementColor(m.element) * 0.6,
-      );
-      if (m.left > 0) continue;
-      _threats.remove(m);
-      final a = game.localState.active;
+  /// El golpe de una salvaje cae sobre mí: mi PC decide (§4.4, §11).
+  void _impactOnMe(_Fight f, FightEvent e) {
+    final w = f.fight.fighters[e.actor];
+    if (w == null || e.at == null) return;
+    final k = f.wildKeys[w.id];
+    final wpos = (k == null ? null : creatures.centerOf(k)) ?? w.pos;
+    final technique = e.text.isNotEmpty;
+    final weight = e.value == 0 ? 1.0 : e.value;
+    if (_riding) {
+      final mp = _mountPos;
+      final r = _myRadius();
       final hit =
-          !_dodging &&
-          (a.isGrounded || game.localState.mounted) &&
-          a.position.distanceTo(m.at) <= 2;
-      if (hit) {
-        game.hurtPlayer(15);
-        _stun = 1.5;
-        _say('¡Te alcanzó!', detail: 'Aturdido un momento');
+          !_mountDodging &&
+          (technique
+              ? mp.distanceTo(e.at!) <= ActionFight.markRadius + r
+              : mp.distanceTo(wpos) <= w.reach + r);
+      if (!hit) return;
+      if (f.host) {
+        f.fight.mountHit(_me, w.id, weight);
       } else {
-        _say('¡Esquivado!');
+        coop.session?.sendGame(CombatNet.mountHit(f.zone.id, w.id, weight));
       }
-      view.burst(m.at, FightZoneView.elementColor(m.element), big: hit);
-      final f = _fights[m.zoneId];
-      if (f == null) continue;
-      if (_host) {
-        f.clock?.report(_me, hit: hit);
-      } else {
-        coop.session?.sendGame(CombatNet.hitReport(m.zoneId, hit: hit));
-      }
+      view.burst(mp, vm.Vector3(1.6, 0.6, 0.5));
+      return;
     }
-  }
-
-  // ── Arco y espada (§7.2, §7.3) ───────────────────────────────────────
-
-  bool _shoot() {
-    if (camp.inventory.count(CombatItems.flecha) <= 0) {
-      creatures.say(
-        'No tienes flechas',
-        detail: 'Se hacen en la mesa de trabajo',
-      );
-      return true;
-    }
-    final f = _mine;
-    if (f != null) {
-      if (!myTurn) return true;
-      final target = _aimedFighter(f);
-      if (target == null) return true;
-      camp.inventory.remove(CombatItems.flecha, 1);
-      _send(f, ShootBow(target));
-      return true;
-    }
-    // Fuera de una pelea: solo dispara (la caza llega con la fase 8).
-    camp.inventory.remove(CombatItems.flecha, 1);
-    final from = _myPos + _myPos.normalized() * 1.2;
-    view.arrow(from, from + _lookDir() * 18);
-    return true;
-  }
-
-  void _slash() {
     final me = _myPos;
-    final facing = _lookDir();
-    var any = false;
-    for (final s in _stalkers.values) {
-      final p = creatures.centerOf(s.key);
-      if (p != null && s.slash(p, me, facing)) {
-        any = true;
-        view.burst(p, vm.Vector3(1.6, 1.5, 1.2));
-      }
+    if (game.dodging) {
+      _logLine('Esquivado');
+      return;
     }
-    if (any) {
-      creatures.say('¡Se espantó!');
-    } else if (zones.at(me) != null) {
-      // En una zona no hace nada: chispas.
-      view.fizzle(me + facing * 1.5 + me.normalized() * 0.8);
+    if (_myAltitude() > WildStrike.heightFor(w.size)) return;
+    final hit = technique
+        ? _flat(me, e.at!) <= ActionFight.markRadius
+        : me.distanceTo(wpos) <= w.reach + 0.3;
+    if (!hit) return;
+    final toW = (wpos - me)..normalize();
+    final look = _lookDir();
+    final r = melee.receive(
+      frontal: Melee.frontal(look.x, look.y, look.z, toW.x, toW.y, toW.z),
+      weight: weight,
+      relief: equipment.postureRelief,
+    );
+    final dmg =
+        ActionFight.playerDamage(w.c.level, weight) *
+        (1 - equipment.damageReduction);
+    final through = melee.damageThrough(r, dmg);
+    if (through > 0) game.hurtPlayer(through);
+    _guardEffects(r, me + look * 0.6 + me.normalized() * 0.3);
+    if (f.host) {
+      f.fight.guardOutcome(_me, w.id, r);
+    } else {
+      coop.session?.sendGame(CombatNet.guard(f.zone.id, w.id, r));
     }
   }
 
-  // ── Nocturnas (§9) ───────────────────────────────────────────────────
+  void _guardEffects(GuardResult r, vm.Vector3 at) {
+    switch (r) {
+      case GuardResult.parried:
+        view.burst(at, vm.Vector3(2.4, 2.0, 0.8), big: true);
+        onCameraKick?.call(0.03, 0.02);
+        _say('¡Parry!', detail: 'Está abierta: pégale o suelta tu habilidad (Q)');
+      case GuardResult.blocked:
+        _blockKick = 1;
+        view.burst(at, vm.Vector3(1.4, 1.3, 1.1));
+      case GuardResult.guardBroken:
+        _blockKick = 1;
+        view.burst(at, vm.Vector3(1.8, 0.7, 0.4), big: true);
+        _say('¡Guardia rota!', detail: 'Bloquear sin parar llena tu postura');
+      case GuardResult.hit:
+        onCameraKick?.call(-0.03, 0.04);
+    }
+  }
+
+  static double _flat(vm.Vector3 a, vm.Vector3 b) {
+    final up = a.normalized();
+    final d = b - a;
+    return (d - up * d.dot(up)).length;
+  }
+
+  // ── Nocturnas (§10) ─────────────────────────────────────────────────
 
   double _nightAcc = 0;
 
   void _tickNight(double dt) {
     if (_peaceful) return;
-    final me = _myPos;
-    final night = _nightness(game.hour.value);
     _nightAcc += dt;
-    if (_nightAcc >= 0.5) {
-      _nightAcc = 0;
-      if (night > 0.75 && _mine == null) {
-        final hunters = creatures.nightHunters(me, 30);
-        final fighter = creatures.hasFighter || game.localState.mounted;
-        for (final h in hunters) {
-          if (fighter) {
-            // Con compañera: te carga y la zona se abre si su tajo
-            // conecta (§2.1 y §9).
-            _startStrike(h.key, hunting: true);
-            continue;
-          }
-          if (_stalkers.length >= NightStalker.maxAtOnce) break;
-          _stalkers.putIfAbsent(h.key, () => NightStalker(h.key));
-        }
-      }
-    }
-    if (_stalkers.isEmpty) return;
-    final lights = camp.creatureLights;
-    final airborne = !game.localState.active.isGrounded;
-    for (final s in _stalkers.values.toList()) {
-      final p = creatures.centerOf(s.key);
-      if (p == null || night < 0.5 || _mine != null || creatures.hasFighter) {
-        s.phase = StalkPhase.lost;
-      } else {
-        final struck = s.step(dt, p, me, creatures.runSpeedOf(s.key), lights);
-        creatures.drive(
-          s.key,
-          CombatDrive(
-            goal: p + s.desired * 0.5,
-            look: me,
-            speed: math.max(1, s.desired.length),
-          ),
-        );
-        if (s.phase == StalkPhase.windup) {
-          view.mark(
-            s.mark,
-            NightStalker.markRadius,
-            1 - s.timer / NightStalker.windup,
-          );
-        }
-        if (struck) {
-          final hit = s.hits(me, dodging: _dodging, airborne: airborne);
-          if (hit) {
-            game.hurtPlayer(NightStalker.damage);
-            _say(
-              '¡Un zarpazo!',
-              detail: 'Esquiva (Ctrl), aléjate o usa la luz o la espada',
-            );
-          }
-          view.burst(s.mark, vm.Vector3(1.2, 0.5, 1.6), big: hit);
-        }
-      }
-      if (s.phase == StalkPhase.lost) {
-        creatures.drive(s.key, null);
-        _stalkers.remove(s.key);
-      }
+    if (_nightAcc < 0.5) return;
+    _nightAcc = 0;
+    final night = _nightness(game.hour.value);
+    if (night <= 0.75 || _mine != null) return;
+    final me = _myPos;
+    if (_litBy(camp.creatureLights, me)) return;
+    for (final h in creatures.nightHunters(me, 30)) {
+      _startStrike(h.key, hunting: true);
     }
   }
 
@@ -1136,14 +1490,26 @@ class CombatController implements DuelHost {
     return (hour - 18) / 2;
   }
 
-  /// Fuera de pelea, las compañeras recuperan 1 de aguante por segundo.
+  /// Fuera de pelea, las criaturas recuperan 1 de aguante por segundo.
   void _recover(double dt) {
     if (_hp.isEmpty || _mine != null) return;
     _hp.updateAll((_, v) => v + dt);
+    final before = _hp.length;
     _hp.removeWhere((_, v) => v > 200);
+    if (_hp.length != before) _save();
   }
 
-  // ── Sala (§10) ───────────────────────────────────────────────────────
+  /// Brote (§6.2): la vida empieza a volver tras 2 s (no 5).
+  void _brote(double dt) {
+    final delay = equipment.regenDelay;
+    final h = game.health;
+    if (delay == null || h.isDead || h.isFull) return;
+    if (h.sinceHurt >= delay && h.sinceHurt < h.tuning.regenDelay) {
+      h.value = math.min(h.tuning.max, h.value + h.tuning.regenRate * dt);
+    }
+  }
+
+  // ── Sala (§11) ───────────────────────────────────────────────────────
 
   void _net(double dt) {
     final s = coop.session;
@@ -1159,14 +1525,9 @@ class CombatController implements DuelHost {
     final far = _farAcc >= 1;
     if (far) _farAcc = 0;
     final me = _myPos;
-    final players = [
-      me,
-      for (final p in s.players.values) p.view.rider.position,
-    ];
+    final players = [me, for (final p in s.players.values) p.view.rider.position];
     final list = creatures.exportWilds(me, players, far: far);
-    if (list.isNotEmpty) {
-      s.sendGame(CombatNet.wilds([me.x, me.y, me.z], list));
-    }
+    if (list.isNotEmpty) s.sendGame(CombatNet.wilds([me.x, me.y, me.z], list));
   }
 
   bool _onGame(int from, Map<String, Object?> d) {
@@ -1177,6 +1538,9 @@ class CombatController implements DuelHost {
     final s = coop.session;
     if (s == null) return true;
     final who = '$from';
+    _Fight? zoneFight() => _fights[(d['z'] as num?)?.toInt() ?? -1];
+    Map<String, Object?>? map(String key) =>
+        (d[key] as Map?)?.cast<String, Object?>();
     switch (k) {
       case 'f7salv':
         if (s.isHost) return true;
@@ -1192,217 +1556,208 @@ class CombatController implements DuelHost {
         );
       case 'f6zona':
         if (s.isHost) return true;
-        final z = FightZone.fromJson((d['z']! as Map).cast<String, Object?>());
-        final b = PhaseBattle.fromJson(
-          (d['b']! as Map).cast<String, Object?>(),
-        );
+        final z = FightZone.fromJson(map('z')!);
         zones.adopt(z);
         _fights[z.id] = _Fight(
           z,
-          b,
+          ActionFight.fromJson(map('b')!),
           ((d['wk'] as Map?) ?? const {}).cast<String, String>(),
+          host: false,
         );
         _addWall(z);
       case 'f6bat':
         if (s.isHost) return true;
-        final b = PhaseBattle.fromJson(
-          (d['b']! as Map).cast<String, Object?>(),
-        );
+        final b = ActionFight.fromJson(map('b')!);
         final f = _fights[b.zoneId];
         if (f == null || f.finished) return true;
-        f.battle = b;
-        f.turnLeft = (d['tl'] as num?)?.toDouble() ?? f.turnLeft;
+        f.fight = b;
         for (final e in (d['ev'] as List? ?? const [])) {
-          _play(f, BattleEvent.fromJson((e as Map).cast<String, Object?>()));
+          _play(f, FightEvent.fromJson((e as Map).cast<String, Object?>()));
         }
-        if (b.party.containsKey(_me) && _askedJoin == b.zoneId) {
+        if (b.players.containsKey(_me) && _askedJoin == b.zoneId) {
           _askedJoin = null;
-        }
-        final tp = d['tp'] as String?;
-        if (tp == _me && !_threats.any((m) => m.zoneId == b.zoneId)) {
-          final w = b.wild.firstWhere(
-            (w) => !w.tired,
-            orElse: () => b.wild.first,
-          );
-          _threats.add(
-            _MyThreat(
-              b.zoneId,
-              _myPos.clone(),
-              (d['tt'] as num?)?.toDouble() ?? BattleClock.markTime,
-              w.elements.first,
-            ),
-          );
         }
         if (b.result != null) _finish(f, b.result!);
       case 'f6fin':
         if (s.isHost) return true;
-        final f = _fights[(d['z']! as num).toInt()];
-        if (f != null) {
-          _finish(f, BattleResult.values[(d['r']! as num).toInt()]);
-        }
-      case 'f6cmd':
+        final f = zoneFight();
+        if (f != null) _finish(f, FightResult.values[(d['r']! as num).toInt()]);
+      case 'f6dano':
         if (!s.isHost) return true;
-        final f = _fights[(d['z']! as num).toInt()];
-        f?.clock?.submit(
+        zoneFight()?.fight.playerHit(
           who,
-          BattleCommand.fromJson((d['c']! as Map).cast<String, Object?>()),
+          d['w']! as String,
+          PlayerHit.fromJson(map('h')!),
+        );
+      case 'f6golpe':
+        if (!s.isHost) return true;
+        zoneFight()?.fight.guardOutcome(
+          who,
+          d['w']! as String,
+          GuardResult.values[(d['r']! as num).toInt()],
+        );
+      case 'f6mont':
+        if (!s.isHost) return true;
+        zoneFight()?.fight.mountHit(
+          who,
+          d['w']! as String,
+          (d['p'] as num?)?.toDouble() ?? 1,
+        );
+      case 'f6hab':
+        if (!s.isHost) return true;
+        zoneFight()?.fight.releaseAbility(who, d['w'] as String?);
+      case 'f6mov':
+        if (!s.isHost) return true;
+        zoneFight()?.fight.mountMove(
+          who,
+          MountMove.values[(d['m']! as num).toInt()],
+          (d['t'] as List? ?? const []).cast<String>(),
+        );
+      case 'f6cria':
+        if (!s.isHost) return true;
+        final c = map('c');
+        zoneFight()?.fight.swapCreature(
+          who,
+          c == null ? null : Fighter.fromJson(c),
+          mounted: d['m'] == true,
         );
       case 'f6entra':
         if (!s.isHost) return true;
-        final f = _fights[(d['z']! as num).toInt()];
+        final f = zoneFight();
         if (f == null || f.finished) return true;
-        final c = Combatant.fromJson((d['c']! as Map).cast<String, Object?>());
-        _prepare(c, f.zone);
-        if (f.battle.join(who, c)) {
+        final c = map('c');
+        final fighter = c == null ? null : Fighter.fromJson(c);
+        if (fighter != null) _prepare(fighter.c, f.zone);
+        if (f.fight.join(who, creature: fighter, mounted: d['m'] == true)) {
           f.everInside.add(who);
-          f.clock?.dirty = true;
         }
       case 'f6sale':
         if (!s.isHost) return true;
-        final f = _fights[(d['z']! as num).toInt()];
-        f?.battle.leave(who);
-        f?.clock?.dirty = true;
-      case 'f6golpe':
-        if (!s.isHost) return true;
-        _fights[(d['z']! as num).toInt()]?.clock?.report(
-          who,
-          hit: d['h'] == true,
-        );
+        zoneFight()?.fight.leave(who);
       case 'f6reto':
         if (!s.isHost) return true;
         final key = d['w'] as String?;
-        if (key == null || !creatures.present(key)) return true;
-        _open(
+        if (key == null || !creatures.present(key) || _inAnyFight(key)) {
+          return true;
+        }
+        final c = map('c');
+        final ok = _open(
           key,
           ambush: d['em'] == true,
           opener: who,
-          openerCreature: Combatant.fromJson(
-            (d['c']! as Map).cast<String, Object?>(),
-          ),
+          openerFighter: c == null ? null : Fighter.fromJson(c),
+          mounted: d['m'] == true,
           air: d['ai'] == true,
         );
+        if (!ok) return true;
+        final f = _fights.values.lastWhere((f) => f.wildKeys.containsKey(key));
+        final h = map('h');
+        if (h != null) f.fight.playerHit(who, key, PlayerHit.fromJson(h));
+        final mv = d['mv'] as num?;
+        if (mv != null) {
+          f.fight.mountMove(
+            who,
+            MountMove.values[mv.toInt()],
+            (d['mt'] as List? ?? const []).cast<String>(),
+          );
+        }
     }
     return true;
   }
 
   // ── HUD ──────────────────────────────────────────────────────────────
 
-  void _say(String line, {String? detail}) =>
-      creatures.say(line, detail: detail);
+  bool _send(Map<String, Object?> m) {
+    coop.session?.sendGame(m);
+    return true;
+  }
+
+  void _say(String line, {String? detail}) => creatures.say(line, detail: detail);
 
   void _logLine(String l) {
     _log.add(l);
     if (_log.length > 4) _log.removeAt(0);
   }
 
-  static String _phaseLine(PhaseBattle b) =>
-      b.playerPhase ? 'Fase de jugadores' : 'Fase enemiga';
-
   static String _statusText(Combatant c) => [
     for (final e in c.statuses.entries)
-      '${switch (e.key) {
-        Status.burn => 'Quemadura',
-        Status.wet => 'Mojado',
-        Status.charged => 'Cargado',
-        Status.spores => 'Esporas',
-        Status.mud => 'Enlodado',
-        Status.light => 'Luz',
-        Status.stun => 'Aturdida',
-      }}${Elements.timed(e.key) ? '' : ' ${e.value}'}',
+      if (e.key != Status.stun)
+        '${switch (e.key) {
+          Status.burn => 'Quemadura',
+          Status.wet => 'Mojado',
+          Status.charged => 'Cargado',
+          Status.spores => 'Esporas',
+          Status.mud => 'Enlodado',
+          Status.light => 'Luz',
+          Status.stun => '',
+        }}${Elements.timed(e.key) ? '' : ' ${e.value}'}',
   ].join(', ');
 
-  CombatUnit _unit(Combatant c, {bool acting = false}) => CombatUnit(
-    name: c.name,
-    hp: (c.hp / c.maxHp * 100).roundToDouble() / 100,
-    breakFill: c.breakMax <= 0
-        ? 0
-        : ((c.breakGauge / c.breakMax) * 50).roundToDouble() / 50,
-    level: c.level,
-    fissured: c.fissured,
-    broken: c.vulnerable > 0 && c.side == Side.wild,
-    tired: c.tired,
-    acting: acting,
-    statuses: _statusText(c),
+  static double _q(double v, [int steps = 50]) =>
+      (v.clamp(0.0, 1.0) * steps).roundToDouble() / steps;
+
+  CombatUnit _unit(Fighter f) => CombatUnit(
+    name: f.c.name,
+    hp: _q(f.c.hp / f.c.maxHp),
+    posture: f.wild ? _q(f.posture.fraction, 20) : 0,
+    level: f.c.level,
+    broken: f.broken > 0,
+    staggered: f.stagger > 0,
+    tired: f.tired,
+    onMe: f.wild && _onMe(f) && f.state == BrainState.windup,
+    statuses: _statusText(f.c),
   );
 
   void _updateHud() {
+    _syncGear();
     final f = _mine;
+    final draw = _q(bow.draw, 20);
+    final heavy = _q(melee.chargeNow, 20);
+    final posture = _q(melee.posture.fraction, 20);
     if (f == null) {
-      if (hud.value != null) hud.value = null;
+      final idle = draw == 0 && heavy == 0 && posture <= 0.02;
+      final next = idle ? null : CombatView(posture: posture, draw: draw, heavy: heavy);
+      if (hud.value != next) hud.value = next;
       return;
     }
-    final b = f.battle;
-    final mine = b.party[_me]!;
-    final turn = myTurn;
-    final phase = b.playerPhase
-        ? (turn ? 'Tu turno' : 'Esperando a los demás')
-        : 'Fase enemiga';
-    final buttons = <CombatButton>[
-      for (var i = 0; i < mine.loadout.length; i++)
-        () {
-          final t = mine.loadout[i];
-          final ok =
-              t.pulse <= mine.pulse &&
-              !mine.tired &&
-              !(t.kind == TechniqueKind.charge && mine.sunk);
-          return CombatButton(
-            '${i + 1}',
-            t.name,
-            '${Elements.label(t.element)} · ${t.pulse == 0 ? '+1 Pulso' : '${t.pulse} Pulso'}',
-            enabled: ok,
-          );
-        }(),
-      CombatButton(
-        '5',
-        'Defender',
-        '+${mine.guardStreak ? 1 : 2} Pulso',
-        enabled: !mine.tired,
-      ),
-      const CombatButton('6', 'Cambiar', 'gasta el turno'),
-      if (_held == CombatItems.arco)
-        CombatButton(
-          'Clic',
-          'Arco',
-          'distrae · ${camp.inventory.count(CombatItems.flecha)} flechas',
-        ),
-      const CombatButton('Intro', 'Terminar', ''),
-    ];
+    final b = f.fight;
+    final mine = b.creatureOf(_me);
+    var hint = '';
+    if (stunned) {
+      hint = 'Guardia rota…';
+    } else if (mine == null) {
+      hint = 'Peleas solo · V saca a tu criatura';
+    } else if (mine.tired) {
+      hint = 'Tu criatura está cansada · V la cambia';
+    } else if (_riding) {
+      hint = 'Clic técnica · clic derecho la segunda · Q la cargada · Ctrl esquiva';
+    }
     final next = CombatView(
-      phase: phase,
-      round: b.round,
-      seconds: b.playerPhase ? f.turnLeft.ceil() : -1,
-      wild: [
-        for (final w in b.wild)
-          _unit(
-            w,
-            acting: !b.playerPhase && !b.acted.contains(w.id) && !w.tired,
-          ),
-      ],
-      mine: _unit(mine),
-      pulse: mine.pulse,
-      buttons: buttons,
+      inFight: true,
+      wild: [for (final w in b.wild) _unit(w)],
+      mine: mine == null ? null : _unit(mine),
+      charge: mine == null ? 0 : _q(mine.charge, 20),
+      posture: posture,
+      draw: draw,
+      heavy: heavy,
+      hint: hint,
       log: List.of(_log),
-      myTurn: turn,
-      hint: _stun > 0
-          ? 'Aturdido…'
-          : (mine.tired
-                ? 'Tu compañera está cansada: 6 cambia, Intro termina'
-                : ''),
     );
     if (hud.value != next) hud.value = next;
   }
 
-  /// La línea de tiempo desde fuera: un cartel sobre la zona (< 40 u).
+  /// Desde fuera, un cartel sobre la zona (< 40 u).
   List<NameTag> _tags() {
     final me = _myPos;
     final out = <NameTag>[];
     for (final f in _fights.values) {
-      if (f.finished || f.battle.party.containsKey(_me)) continue;
+      if (f.finished || f.fight.players.containsKey(_me)) continue;
       final d = f.zone.center.distanceTo(me);
       if (d > f.zone.radius + 40) continue;
+      final left = f.fight.wild.where((w) => !w.tired).length;
       out.add((
         at: f.zone.center + f.zone.up * (FightZone.wallHeight + 2),
-        name: 'Pelea · ronda ${f.battle.round} · ${_phaseLine(f.battle)}',
+        name: 'Pelea · quedan $left',
         far: d,
       ));
     }

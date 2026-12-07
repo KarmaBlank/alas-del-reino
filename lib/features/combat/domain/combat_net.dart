@@ -2,71 +2,111 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import '../../creatures/domain/creature_state_codec.dart';
+import 'action_fight.dart';
 import 'fight_zone.dart';
-import 'phase_battle.dart';
+import 'melee.dart';
+import 'mount_moves.dart';
 
 /// Mensajes de la sala para criaturas y peleas (`combate.md` §10). Viajan
 /// por `sendGame` como mapas; aquí se arman y se leen (Dart puro).
 abstract final class CombatNet {
-  // ── Peleas (fase 6, manda el anfitrión) ──
+  // ── Peleas (`combate.md` §11; la cuenta la lleva el anfitrión) ──
 
-  /// Zona abierta con su batalla y qué criatura es cada salvaje.
+  /// Zona abierta con su pelea y qué criatura es cada salvaje.
   static Map<String, Object?> zone(
     FightZone z,
-    PhaseBattle b,
+    ActionFight f,
     Map<String, String> wildKeys,
-  ) => {'k': 'f6zona', 'z': z.toJson(), 'b': b.toJson(), 'wk': wildKeys};
+  ) => {'k': 'f6zona', 'z': z.toJson(), 'b': f.toJson(), 'wk': wildKeys};
 
-  /// Estado de la batalla con los eventos nuevos.
-  static Map<String, Object?> battle(
-    PhaseBattle b,
-    List<BattleEvent> events, {
-    double turnLeft = 30,
-    String? threatPlayer,
-    double threatLeft = 0,
-  }) => {
+  /// Estado de la pelea con los eventos nuevos (a 10 Hz).
+  static Map<String, Object?> battle(ActionFight f, List<FightEvent> events) => {
     'k': 'f6bat',
-    'b': b.toJson(),
+    'b': f.toJson(),
     'ev': [for (final e in events) e.toJson()],
-    'tl': turnLeft,
-    'tp': ?threatPlayer,
-    if (threatPlayer != null) 'tt': threatLeft,
   };
 
-  static Map<String, Object?> end(int zoneId, BattleResult r) => {
+  static Map<String, Object?> end(int zoneId, FightResult r) => {
     'k': 'f6fin',
     'z': zoneId,
     'r': r.index,
   };
 
-  /// Un invitado manda un comando.
-  static Map<String, Object?> command(int zoneId, BattleCommand c) => {
-    'k': 'f6cmd',
+  /// Un golpe tuyo (arma o flecha) a una salvaje: tu PC lo resolvió.
+  static Map<String, Object?> damage(int zoneId, String wild, PlayerHit h) => {
+    'k': 'f6dano',
     'z': zoneId,
-    'c': c.toJson(),
+    'w': wild,
+    'h': h.toJson(),
   };
 
-  /// Un invitado entra (con su criatura) o sale.
-  static Map<String, Object?> enter(
-    int zoneId,
-    Map<String, Object?> creature,
-  ) => {'k': 'f6entra', 'z': zoneId, 'c': creature};
-  static Map<String, Object?> leave(int zoneId) => {'k': 'f6sale', 'z': zoneId};
-
-  /// La PC del jugador dice si la marca le pegó.
-  static Map<String, Object?> hitReport(int zoneId, {required bool hit}) => {
+  /// Cómo te fue contra el golpe de [wild] (parry, bloqueo, golpe).
+  static Map<String, Object?> guard(int zoneId, String wild, GuardResult r) => {
     'k': 'f6golpe',
     'z': zoneId,
-    'h': hit,
+    'w': wild,
+    'r': r.index,
   };
 
-  /// Un invitado desafía a una salvaje (el anfitrión decide).
+  /// El golpe de [wild] alcanzó a tu montura (no esquivó).
+  static Map<String, Object?> mountHit(int zoneId, String wild, double weight) => {
+    'k': 'f6mont',
+    'z': zoneId,
+    'w': wild,
+    'p': weight,
+  };
+
+  /// Q: sueltas la habilidad de tu criatura contra [wild].
+  static Map<String, Object?> ability(int zoneId, String? wild) => {
+    'k': 'f6hab',
+    'z': zoneId,
+    'w': ?wild,
+  };
+
+  /// Montado: la montura hace [move] contra [targets].
+  static Map<String, Object?> mountMove(
+    int zoneId,
+    MountMove move,
+    List<String> targets,
+  ) => {'k': 'f6mov', 'z': zoneId, 'm': move.index, 't': targets};
+
+  /// V en la pelea: tu criatura nueva (null: ninguna).
+  static Map<String, Object?> swap(
+    int zoneId,
+    Map<String, Object?>? creature, {
+    bool mounted = false,
+  }) => {'k': 'f6cria', 'z': zoneId, 'c': creature, 'm': mounted};
+
+  /// Entras (con tu criatura, si la traes) o sales.
+  static Map<String, Object?> enter(
+    int zoneId,
+    Map<String, Object?>? creature, {
+    bool mounted = false,
+  }) => {'k': 'f6entra', 'z': zoneId, 'c': creature, 'm': mounted};
+  static Map<String, Object?> leave(int zoneId) => {'k': 'f6sale', 'z': zoneId};
+
+  /// Abres una pelea: tu golpe conectó ([hit] o [move]) o el tajo de la
+  /// salvaje te conectó ([ambush]).
   static Map<String, Object?> challenge(
     String wildKey,
-    Map<String, Object?> creature, {
+    Map<String, Object?>? creature, {
     required bool ambush,
+    bool mounted = false,
     bool air = false,
-  }) => {'k': 'f6reto', 'w': wildKey, 'c': creature, 'em': ambush, 'ai': air};
+    PlayerHit? hit,
+    MountMove? move,
+    List<String> targets = const [],
+  }) => {
+    'k': 'f6reto',
+    'w': wildKey,
+    'c': creature,
+    'm': mounted,
+    'em': ambush,
+    'ai': air,
+    if (hit != null) 'h': hit.toJson(),
+    if (move != null) 'mv': move.index,
+    if (targets.isNotEmpty) 'mt': targets,
+  };
 
   // ── Criaturas (fase 7) ──
 

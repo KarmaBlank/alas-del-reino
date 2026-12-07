@@ -72,6 +72,18 @@ extension CreatureLink on CreatureController {
     return best;
   }
 
+  /// Salvajes despiertas y sin calma a menos de [radius] de [p], que un
+  /// golpe puede tocar (`combate.md` §2: dormida o en calma no abre pelea).
+  List<WildRef> wildsNear(vm.Vector3 p, double radius) => [
+    for (final l in _live.values)
+      if (!l.leaving &&
+          l.fade >= 0.5 &&
+          _clock >= l.calmUntil &&
+          l.brain.state != BrainState.sleep &&
+          l.body.center.distanceTo(p) < radius + l.genome.size)
+        (key: l.key, position: l.body.center, genome: l.genome),
+  ];
+
   /// Las de su manada a menos de [radius] (entran con ella, §2).
   List<String> packOf(String key, double radius) {
     final l = _live[key];

@@ -1,6 +1,5 @@
 import 'package:alas_del_reino/features/combat/domain/combat_net.dart';
 import 'package:alas_del_reino/features/combat/domain/fight_zone.dart';
-import 'package:alas_del_reino/features/combat/domain/night_stalker.dart';
 import 'package:alas_del_reino/features/creatures/domain/creature_state_codec.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vector_math/vector_math.dart';
@@ -64,48 +63,6 @@ void main() {
       zones.step(0.7);
       expect(zones.byId(z.id), isNull);
       expect(FightZone.fromJson(z.toJson()).toJson(), z.toJson());
-    });
-  });
-
-  group('Nocturnas (§9)', () {
-    test('se acerca, marca 1 s y el tajo cae; esquivar lo evita', () {
-      final s = NightStalker('n');
-      final me = Vector3(10, 0, 0), player = Vector3.zero();
-      var struck = false;
-      for (var i = 0; i < 600 && !struck; i++) {
-        struck = s.step(1 / 60, me, player, 4, const []);
-        me.addScaled(s.desired, 1 / 60);
-      }
-      expect(struck, isTrue);
-      expect(s.hits(player, dodging: false, airborne: false), isTrue);
-      expect(s.hits(player, dodging: true, airborne: false), isFalse);
-      expect(
-        s.hits(player + Vector3(3, 0, 0), dodging: false, airborne: false),
-        isFalse,
-      );
-    });
-
-    test('la luz la mantiene lejos', () {
-      final s = NightStalker('n');
-      final me = Vector3(10, 0, 0), player = Vector3.zero();
-      final lights = [(Vector3.zero(), NightStalker.campfireLight)];
-      for (var i = 0; i < 60 * 10; i++) {
-        expect(s.step(1 / 60, me, player, 4, lights), isFalse);
-        me.addScaled(s.desired, 1 / 60);
-      }
-      expect(me.length, greaterThan(NightStalker.campfireLight));
-    });
-
-    test('la espada la ahuyenta 12 s; lejos te pierde', () {
-      final s = NightStalker('n');
-      expect(
-        s.slash(Vector3(0, 0, 2), Vector3.zero(), Vector3(0, 0, 1)),
-        isTrue,
-      );
-      expect(s.phase, StalkPhase.scared);
-      final far = NightStalker('m');
-      far.step(1 / 60, Vector3(40, 0, 0), Vector3.zero(), 4, const []);
-      expect(far.phase, StalkPhase.lost);
     });
   });
 
