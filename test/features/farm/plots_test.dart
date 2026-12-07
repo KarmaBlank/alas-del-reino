@@ -107,6 +107,23 @@ void main() {
   });
 
   group('autoridad y estado', () {
+    test('el cambio decidido es nuevo para quien lo aplica (seq)', () {
+      final build = BuildState();
+      build.bases[1] =
+          BuildBase(1, Vector3(0, 100, 0), Vector3(0, 1, 0), 'Prueba');
+      final state = FarmState();
+      final host = FarmAuthority(state, () => build);
+      for (var k = 0; k < 3; k++) {
+        final c = host.decide(
+            {'k': 'arar', 'b': 1, 'c': [PlotRules.key(k, 0)]},
+            now: 0, who: 'yo')!;
+        // Lo que hace `FarmController._applyAll`: descarta lo viejo.
+        expect((c['s'] as int) > state.seq, isTrue);
+        state.apply(c);
+      }
+      expect(state.tilledIn(1), 3);
+    });
+
     late BuildState build;
     late FarmState state;
     late FarmAuthority host;

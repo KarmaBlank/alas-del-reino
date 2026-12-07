@@ -1,8 +1,10 @@
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter_scene/scene.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
+import '../../../app/render_layers.dart';
 import '../../building/data/piece_records.dart';
 import '../../building/domain/base_grid.dart';
 import '../../building/domain/build_state.dart';
@@ -18,9 +20,12 @@ import '../../fishing/domain/fish_catalog.dart';
 import '../../interaction/domain/interact_target.dart';
 import '../../inventory/domain/inventory.dart';
 import '../../inventory/domain/item_catalog.dart';
+import '../../mount/data/mesh_arrays.dart';
+import '../../player/domain/traveler_body.dart';
 import '../../world/presentation/world_game.dart';
 import '../../wildlife/domain/animal_rig.dart';
 import '../../wildlife/domain/game_animals.dart';
+import '../data/tool_meshes.dart';
 import '../domain/farm_animals.dart';
 import '../domain/farm_authority.dart';
 import '../domain/farm_items.dart';
@@ -67,7 +72,52 @@ class FarmController {
       if (!_onGame(from, data)) previous?.call(from, data);
     };
     _loadPlayer();
+    _addTools();
   }
+
+  // ── Herramientas en la mano (§4.1) ─────────────────────────────────
+
+  final List<Node> _toolNodes = [];
+
+  /// La azada y la regadera se ven en la mano, como el pico: en la del
+  /// viajero (3.ª persona, del codo) y en la vista (1.ª persona). Se
+  /// blanden solo si el clic no fue de la granja (fuera de una base).
+  void _addTools() {
+    final mat = PhysicallyBasedMaterial()
+      ..baseColorFactor = vm.Vector4(1, 1, 1, 1)
+      ..roughnessFactor = 0.9;
+    for (final (id, mesh, overhead) in [
+      (FarmItems.azada, FarmToolMeshes.hoe(), true),
+      (FarmItems.regadera, FarmToolMeshes.wateringCan(), false),
+    ]) {
+      final geo = _geo(mesh);
+      final inHand = Node(name: id, mesh: Mesh(geo, mat))
+        ..shadowCastingMode = ShadowCastingMode.off
+        ..position = vm.Vector3(0, -0.044, 0)
+        ..visible = false;
+      game.traveler.elbows[0].add(inHand);
+      final view = Node(name: '$id-vista', mesh: Mesh(geo, mat))
+        ..shadowCastingMode = ShadowCastingMode.off
+        ..layers = RenderLayers.clouds
+        ..scale = vm.Vector3.all(TravelerBody.scale);
+      _toolNodes.add(inHand);
+      camp.swingTools[id] = SwingTool(
+        inHand: inHand,
+        firstPerson: view,
+        impact: (_, _) => false,
+        overhead: overhead,
+      );
+    }
+  }
+
+  static MeshGeometry _geo(MeshArrays m) => MeshGeometry.fromArrays(
+        positions: m.positions,
+        normals: m.normals,
+        colors: m.colors,
+        indices: m.indices,
+        bounds: m.bounds,
+        retainCpuData: false,
+      );
 
   final WorldGame game;
   final CoopController coop;
@@ -162,6 +212,17 @@ class FarmController {
     camp.offerSources.remove(_offers);
     _view?.dispose();
     _bodies?.dispose();
+    camp.swingTools
+      ..remove(FarmItems.azada)
+      ..remove(FarmItems.regadera);
+    for (final n in _toolNodes) {
+      n.parent?.remove(n);
+    }
+    final g = game.grassTiles;
+    if (g != null && identical(g.hiddenAt, _grassHook)) {
+      g.hiddenAt = _grassPrev;
+      g.refreshHidden();
+    }
     hint.dispose();
   }
 
@@ -220,6 +281,7 @@ class FarmController {
     _updateHelpers();
     _view?.update(dt);
     _sync(dt);
+    _hookGrass();
     _drawBodies();
 
     if (_dirty && _authorityHere && _clock - _saveAt > 20) {
@@ -1195,6 +1257,55 @@ class FarmController {
       if (got != null) break;
     }
     return _baseWater[b.id] = got;
+  }
+
+  // ── La hierba sobre lo arado (§4.2) ────────────────────────────────
+
+  bool Function(vm.Vector3)? _grassPrev;
+  late final bool Function(vm.Vector3) _grassHook = _grassHidden;
+  int _grassKey = -1;
+
+  /// Encadena la granja al escondite de teselas de hierba (lo usa también
+  /// el pico): sobre la tierra arada no crece pasto. Se mira de nuevo solo
+  /// cuando cambia lo arado.
+  void _hookGrass() {
+    final g = game.grassTiles;
+    if (g == null) return;
+    var dirty = false;
+    if (!identical(g.hiddenAt, _grassHook)) {
+      _grassPrev = g.hiddenAt;
+      g.hiddenAt = _grassHook;
+      dirty = true;
+    }
+    final key = Object.hashAll([
+      for (final e in _state.plots.entries) Object.hash(e.key, e.value.length),
+    ]);
+    if (key != _grassKey) {
+      _grassKey = key;
+      dirty = true;
+    }
+    if (dirty) g.refreshHidden();
+  }
+
+  bool _grassHidden(vm.Vector3 center) {
+    if (_grassPrev?.call(center) ?? false) return true;
+    if (_state.plots.isEmpty) return false;
+    final b = build();
+    for (final e in _state.plots.entries) {
+      final base = b.bases[e.key];
+      if (base == null) continue;
+      if (base.center.distanceTo(center) > 40) continue;
+      final l = base.frame.toLocal(center);
+      // La tesela se esconde si su centro o un poco alrededor cae en lo
+      // arado (las teselas son más grandes que una celda).
+      for (final (dx, dz) in const [
+        (0.0, 0.0), (0.25, 0.0), (-0.25, 0.0), (0.0, 0.25), (0.0, -0.25)
+      ]) {
+        final (i, j) = PlotRules.cellOf(l.x + dx, l.z + dz);
+        if (e.value.containsKey(PlotRules.key(i, j))) return true;
+      }
+    }
+    return false;
   }
 
   // ── Lluvia (§4.4) ──────────────────────────────────────────────────

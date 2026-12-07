@@ -91,6 +91,12 @@ Las dos van en la mano derecha (herramienta, de a 1).
   de la fase 3, hacia abajo) y salta tierra.
 - **Clic derecho** con la azada sobre una celda arada **vacía** la
   devuelve a pasto (con lo plantado no: «Cosecha primero»).
+- Sobre lo arado **no crece pasto**: las teselas de hierba cuyo centro
+  (o un punto a 0,25 u) cae en una celda arada no se dibujan (el mismo
+  escondite que usa el pico, `GrassTilesRenderer.hiddenAt`, encadenado).
+- La azada y la regadera **se ven en la mano** (vista y 3.ª persona,
+  como el pico: `FarmToolMeshes`, registradas en `camp.swingTools`).
+  Fuera de una base el clic las blande sin efecto.
 
 ### 4.3 Sembrar
 

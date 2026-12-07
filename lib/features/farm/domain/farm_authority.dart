@@ -19,6 +19,12 @@ class FarmAuthority {
   /// Lo construido (para no arar bajo una pieza).
   final BuildState Function() build;
 
+  /// El número del próximo cambio. No toca `state.seq`: ese lo sube
+  /// `FarmState.apply`, y quien aplica descarta lo que no sea nuevo
+  /// (como `BuildAuthority`).
+  int _seq = 0;
+  int _nextSeq() => _seq = (_seq > state.seq ? _seq : state.seq) + 1;
+
   /// Decide el pedido [r] de [who] a la hora del mundo [now].
   Map<String, Object?>? decide(Map<String, Object?> r,
       {required double now, required String who}) {
@@ -27,7 +33,7 @@ class FarmAuthority {
     final have = state.plotsOf(base);
     Map<String, Object?> out(String kind, Map<String, Object?> extra) => {
           'k': kind,
-          's': ++state.seq,
+          's': _nextSeq(),
           't': now,
           'b': base,
           'j': who,
@@ -295,7 +301,7 @@ class FarmAuthority {
     if (bases.isEmpty && pens.isEmpty) return null;
     return {
       'k': 'limpia',
-      's': ++state.seq,
+      's': _nextSeq(),
       't': now,
       'bases': bases,
       'corrales': pens,
@@ -311,7 +317,7 @@ class FarmAuthority {
     if (keys.isEmpty) return null;
     return {
       'k': 'regada',
-      's': ++state.seq,
+      's': _nextSeq(),
       't': now,
       'b': base,
       'c': keys,
