@@ -371,6 +371,10 @@ dentro de un corral».
 | Jaulas, dardo y productos | 1 |
 | **Total** | **≤ 5** |
 
+- El material de la huerta (`scenery.fmat`) se engancha a la luz y la
+  cámara del mundo (`WorldGame.shareSceneryLook`, obligatorio en
+  `FarmView.create`): su fundido mide la distancia a `camera`, y sin ella
+  todo queda «a 12 500 u» y no se dibuja.
 - **LOD con fundido**: la huerta y los corrales se dibujan a < 80 u y se
   desvanecen entre 60 y 80 u (escala y el dithering del material); los
   animales entran y salen con `fade` (0,8 s) y lejos (> 18 u) se animan a

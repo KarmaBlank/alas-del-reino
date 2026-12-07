@@ -24,11 +24,18 @@ class FarmView {
   /// Prototipos (índice en las capas).
   static const soil = 0, leaves = 1, fruit = 2, cage = 3;
 
-  static Future<FarmView> create(Scene scene) async {
+  /// [shareLook] engancha el material a la luz y la **cámara** del mundo
+  /// (`WorldGame.shareSceneryLook`). Es obligatorio: `scenery.fmat`
+  /// funde cada instancia por su distancia a `camera`; sin ella la cámara
+  /// queda en el centro del planeta, todo está a 12 500 u (más allá del
+  /// fundido de 60–80 u) y el shader lo descarta: no se ve nada.
+  static Future<FarmView> create(Scene scene,
+      {required void Function(PreprocessedMaterial m) shareLook}) async {
     final material = await loadFmatMaterial('assets/materials/scenery.fmat');
     material.parameters
       ..setFloat('facet', 0.85)
       ..setVec2('lod_band', vm.Vector2(-2, -1));
+    shareLook(material);
     final meshes = [
       _pair(FarmMeshes.soil()),
       _pair(PieceMeshes.plantLeaves()),

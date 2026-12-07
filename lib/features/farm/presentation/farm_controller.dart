@@ -237,7 +237,8 @@ class FarmController {
     if (seed == null) return;
     if (_view == null && !_viewLoading) {
       _viewLoading = true;
-      FarmView.create(game.scene).then((v) {
+      FarmView.create(game.scene, shareLook: game.shareSceneryLook)
+          .then((v) {
         if (_disposed) {
           v.dispose();
         } else {
