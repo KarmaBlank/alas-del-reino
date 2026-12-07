@@ -104,6 +104,7 @@ la escenografía, con su luz Ghibli, acuarela y fundido), una
 | Maceta | libre | piedra 2, fibra 1 |
 | Farol | libre | palo 2, resina 1, fibra 1 |
 | Altar de carreras | libre | piedra 6, madera 2 |
+| Corral (`granja.md` §6) | esquina, 4×4 celdas | madera 4, palo 12, fibra 4 |
 
 - **Madera y paja al inicio, piedra después**: las de piedra piden haber
   hecho una mesa de trabajo en esa base (la mesa «enseña» la piedra).
@@ -429,3 +430,28 @@ sobre lo de arriba.
   4 hastiales (dos por lado, uno dado vuelta). Son 16 clics y cuesta
   madera 25, palo 20, fibra 12 y cuerda 1. Se junta en unos minutos, con
   el hacha y recogiendo palos y fibra.
+
+## 16. Granja: corral y tierra arada (2026-12-07)
+
+Pedido del dueño (granja como en Ecos y Minecraft). El detalle manda en
+**`granja.md`**; aquí, lo que toca a la construcción:
+
+- **Pieza nueva: Corral** (al final de `Pieces.all`, así no cambian los
+  índices de las demás). De **esquina**, 4 × 4 celdas (1,6 u) como el
+  establo; madera 4, palo 12, fibra 4. Cerca de troncos con una tranquera
+  abierta al frente, comedero y bebedero. Choca en sus cuatro lados salvo
+  la tranquera. Uso `PieceUse.pen`. Dentro viven hasta 8 animales de
+  granja (`granja.md` §6–§8). No se desarma con animales adentro.
+  Son 17 tipos de pieza: el tope de §11 pasa a **≤ 19** dibujos
+  (17 piezas + 2 de plantas de maceta); la granja suma los suyos aparte
+  (`granja.md` §11).
+- **Tierra arada**: no es una pieza. Vive en el estado de la granja
+  (`FarmState`) por base y celda de esta grilla (0,4 u). Se ara con la
+  azada en celdas libres: sin suelo (pieza de celda) ni pieza libre o de
+  esquina encima. Colocar un suelo sobre tierra arada no se puede
+  («Ahí hay huerta»); se desara con la azada primero.
+- **Establo**: sus compañeras, además de lo de §9, tienen el **oficio**
+  de `granja.md` §9 (regar la huerta, cultivar, cargar productos, minar,
+  pescar). «Traer piedras» pasa a llamarse **Minar** y trae más con el
+  nivel de la compañera.
+- Borrar una base borra su huerta y los animales de sus corrales.
