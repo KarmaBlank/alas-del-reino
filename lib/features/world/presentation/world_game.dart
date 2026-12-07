@@ -281,11 +281,18 @@ class WorldGame {
 
   double get firstPersonAmount => _followCamera.firstPersonAmount;
 
+  /// Cuánto mira abajo (+) o arriba (−) la cámara (rad).
+  double get lookPitch => _followCamera.lookPitch;
+
   /// Sacudida de la cámara al golpear (`primera_persona.md` §3).
   void cameraKick(double yaw, double pitch) => _followCamera.kick(yaw, pitch);
 
   /// Zoom leve al tensar el arco (0–1, `combate.md` §17.3).
   set aimZoom(double v) => _followCamera.aimZoom = v;
+
+  /// Apuntar en 3.ª persona: la cámara sobre el hombro (`combate.md`
+  /// §17.9).
+  set shoulderAim(double v) => _followCamera.shoulderAim = v;
 
   /// La vista con peso del golpe (`combate.md` §18.11).
   void cameraLean(double roll, double pitch, double push) => _followCamera

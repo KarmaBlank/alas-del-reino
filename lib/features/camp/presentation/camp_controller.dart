@@ -10,6 +10,7 @@ import '../../../core/session/test_mode.dart';
 import '../../audio/presentation/game_sounds.dart';
 import '../../combat/domain/weapon_pose.dart';
 import '../../combat/domain/weapons.dart';
+import '../../combat/presentation/body_weapon.dart';
 import '../../coop/presentation/coop_controller.dart';
 import '../../flight/domain/flight_input.dart';
 import '../../flight/presentation/traveler_model.dart';
@@ -283,6 +284,9 @@ class CampController implements InventoryUiModel {
   /// La pose del arma para la mano de la vista (`combate.md` §4.6): la pone
   /// el combate cada cuadro; las herramientas usan su propio tajo.
   WeaponPose weaponPose = WeaponPose.rest;
+
+  /// El arma en el cuerpo en 3.ª persona (`combate.md` §17.9).
+  BodyWeapon? _bodyWeapon;
 
   /// La mano de hechizos (`combate.md` §17.4): el color del hechizo
   /// elegido y si la Barrera está arriba. Los pone el combate.
@@ -1526,6 +1530,24 @@ class CampController implements InventoryUiModel {
         _torchSway = sway;
       }
       _restPose(t);
+    }
+    // El arma en el cuerpo en 3.ª persona (`combate.md` §17.9).
+    final held = _inHand?.id;
+    if (_onFoot &&
+        !first &&
+        _swingT < 0 &&
+        tool == null &&
+        _sittingAt == null &&
+        _lyingOn == null &&
+        held != null &&
+        BodyWeapon.shown.contains(held)) {
+      (_bodyWeapon ??= BodyWeapon(
+        itemFor: view.bodyItem,
+        shield: view.bodyShield,
+        orb: view.bodyOrb,
+      )).apply(t, kind, held, weaponPose, pitch: game.lookPitch);
+    } else {
+      _bodyWeapon?.hide();
     }
     // La antorcha siempre derecha, con la llama arriba (§7.3): se ubica en
     // el mundo y se pasa al espacio del codo, sea cual sea la pose.

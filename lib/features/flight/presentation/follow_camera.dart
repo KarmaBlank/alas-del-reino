@@ -78,6 +78,16 @@ class FollowCamera {
   /// + baja la derecha), cabeceo (rad, + abajo) y avance (u). Las pide el
   /// combate cada cuadro; la cámara las sigue suave.
   double leanRoll = 0, leanPitch = 0, leanPush = 0;
+
+  /// Apuntar en 3.ª persona (`combate.md` §17.9), 0–1: tensando el arco o
+  /// cargando un hechizo, la cámara se pone sobre el hombro derecho (se
+  /// acerca y se corre a la derecha) y la mira queda al centro.
+  double shoulderAim = 0;
+  double _shoulder = 0;
+
+  /// Cuánto se acerca y cuánto se corre a la derecha sobre el hombro
+  /// (fracción de la distancia, u a la escala del viajero).
+  static const shoulderCloser = 0.45, shoulderSide = 0.4;
   double _roll = 0, _leanP = 0, _push = 0;
   static const defaultFirstPersonFov = 50.0;
   static const _returnAfter = 1.2; // s sin tocar el mouse
@@ -245,6 +255,22 @@ class FollowCamera {
       }
     }
     var desired = s.position + back;
+    // Sobre el hombro al apuntar (§17.9): solo en 3.ª persona.
+    _shoulder += (shoulderAim.clamp(0.0, 1.0) * (1 - firstPersonAmount) -
+            _shoulder) *
+        (1 - math.exp(-10 * dt));
+    final shoulderShift = vm.Vector3.zero();
+    if (_shoulder > 1e-4) {
+      final right = up.cross(along);
+      if (right.length2 > 1e-8) {
+        right.normalize();
+        // Más cerca (hacia el viajero) y a la derecha; lo mismo se corre
+        // el punto al que mira, así la mira sigue al centro.
+        desired = s.position + back * (1 - shoulderCloser * _shoulder);
+        shoulderShift.setFrom(right * (shoulderSide * size * _shoulder));
+        desired += shoulderShift;
+      }
+    }
     // El viento sacude un poco la cámara a toda velocidad.
     if (speed01 > 0) {
       final side = s.forward.cross(up);
@@ -259,8 +285,10 @@ class FollowCamera {
     // Mirando hacia otro lado, el viajero queda al centro.
     final looking =
         math.min(1.0, ((1 - behind) + _lookPitch.abs()) * 2);
-    final target =
-        s.position + up * (0.25 * size) + along * (0.4 * size * (1 - looking));
+    final target = s.position +
+        up * (0.25 * size) +
+        along * (0.4 * size * (1 - looking)) +
+        shoulderShift;
     // Hacia dónde mira: desde donde QUERÍA estar la cámara. Si el suelo la
     // empuja hacia arriba, igual sigue mirando hacia arriba (antes, en el
     // suelo, al subir la vista la cámara chocaba y volvía a mirar abajo).

@@ -1100,6 +1100,41 @@ combate tiene que verse y sentirse igual de bien ahí.
   lanzar sobre la montura.
 - `--prueba`: la tecla de cámara (la de siempre) deja probarlo a pie.
 
+**Cómo quedó (parte 1, 2026-12-07): el cuerpo a pie y la cámara sobre
+el hombro.**
+
+- **Brazos con IK de dos huesos** (`ArmIk`, Dart puro). Cada mano va a
+  su meta y el codo sale hacia un polo (abajo, afuera y atrás), así no
+  cruza el pecho. Lo que lleva en la mano se orienta solo: su −Y por
+  donde apunta y su +X por su lado ancho.
+- **Las metas** (`BodyArms`, Dart puro, en los ejes del tronco):
+  - **La derecha** sigue la pose del golpe de la vista de 1.ª persona
+    (`HandView.bladeForBody`): la guardia delante del pecho a la derecha,
+    más el corrimiento de la mano ×0,35, y la hoja por la misma dirección
+    que en la vista. Así el tajo, el fuerte y la estocada se leen igual
+    en las dos cámaras.
+  - **Escudo**: delante del pecho; al cubrirse sube y se adelanta.
+  - **Mandoble**: la izquierda en el mango, 0,022 debajo de la derecha.
+  - **Arco**: el tronco de lado (−0,45 rad a tope) y la izquierda tendida
+    hacia la mira, que baja con la vista. El arco va casi vertical y la
+    derecha va de la cuerda a la mejilla según la tensión.
+  - **Bastón o varita**: la palma izquierda al frente al cargar, con la
+    luz del elemento.
+  - El tronco gira con el tajo (0,3·giro, tope 0,5 rad).
+- **Lo que se ve**: las mismas mallas de la vista a la escala del modelo
+  (espada, espada y escudo, mandoble, lanza, maza, arco, bastón,
+  varita). Las herramientas y la antorcha siguen con su animación.
+- **Sobre el hombro**: al tensar el arco o cargar un hechizo en 3.ª
+  persona, la cámara se acerca un 45 % y se corre 0,4 u a la derecha
+  (`FollowCamera.shoulderAim`). El punto al que mira se corre igual, así
+  la mira queda al centro. En 1.ª persona no cambia nada.
+- **Falta** (parte 2, con §17.10): el jinete que dispara o lanza sobre la
+  montura. La esquiva ya rueda con el cuerpo (`TravelerModel`).
+- **Test**: `arm_ik_test` (la mano llega, el codo al polo, el objeto
+  apunta) y `body_arms_test` (guardia, tajo de derecha a izquierda,
+  arco, escudo y mandoble). La vista de prueba está en
+  `cuerpo_3p.png`, en las notas de la fase 6.
+
 ### 17.10 Combos con tu criatura en el aire, en tierra y en el agua (pedido del dueño, 2026-12-07) — **Aprobado**
 
 El ejemplo del dueño: vuelas en el ave, ves un volador debajo, **te

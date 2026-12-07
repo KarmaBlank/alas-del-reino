@@ -654,6 +654,37 @@ class CampView {
     _orbHaloMat.baseColorFactor.setValues(r, g, b, 0.3);
   }
 
+  /// Lo que se empuña, en la mano del cuerpo en 3.ª persona (`combate.md`
+  /// §17.9): la misma malla de la vista, a la escala del modelo.
+  final Map<String, Node?> _bodyItems = {};
+  Node? bodyItem(String id) => _bodyItems.putIfAbsent(id, () {
+        final arrays = ResourceMeshes.held(id);
+        if (arrays == null) return null;
+        return Node(name: 'cuerpo-$id', mesh: Mesh(_geo(arrays), _lit))
+          ..shadowCastingMode = ShadowCastingMode.off
+          ..layers = noReflection;
+      });
+
+  /// El escudo y la luz de la mano de hechizos del cuerpo (§17.9).
+  late final Node bodyShield = Node(
+    name: 'escudo-cuerpo',
+    mesh: Mesh(_geo(ResourceMeshes.shield()), _lit),
+  )
+    ..shadowCastingMode = ShadowCastingMode.off
+    ..layers = noReflection;
+  late final Node bodyOrb = Node(
+    name: 'hechizo-cuerpo',
+    mesh: Mesh(SphereGeometry(radius: 0.008, segments: 8, rings: 6), _orbMat),
+  )
+    ..shadowCastingMode = ShadowCastingMode.off
+    ..layers = noReflection
+    ..add(Node(
+      name: 'halo',
+      mesh: Mesh(SphereGeometry(radius: 0.016, segments: 10, rings: 7), _orbHaloMat),
+    )
+      ..shadowCastingMode = ShadowCastingMode.off
+      ..layers = noReflection);
+
   /// Modelos de vista de lo que se empuña sin modelo propio (azada,
   /// espada, regadera, balde, caña…), hechos la primera vez que se piden.
   final Map<String, Node?> _heldViews = {};

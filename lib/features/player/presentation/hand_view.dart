@@ -564,6 +564,14 @@ class HandView {
   /// La hoja como se ve con la pose [w] (§18.8): las direcciones desde el
   /// ojo (ejes de la cámara: x derecha, y arriba, z adelante) de la mano
   /// y de la punta. La mano sigue la guardia más la pose (sin vaivén).
+  /// Para el cuerpo en 3.ª persona (`combate.md` §17.9): cuánto se movió
+  /// la mano desde su guardia y hacia dónde va la hoja (ejes de la
+  /// cámara, sin normalizar la mano).
+  static (vm.Vector3, vm.Vector3) bladeForBody(WeaponPose w) => (
+        vm.Vector3(w.x * depth, w.y * depth, w.z * depth),
+        vm.Vector3(0, -1, 0)..applyQuaternion(weaponArm(w) * _itemInFist),
+      );
+
   static (vm.Vector3, vm.Vector3) bladeInView(WeaponPose w) {
     final hand = vm.Vector3(
       holdX + w.x * depth,

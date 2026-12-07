@@ -1380,6 +1380,13 @@ class CombatController implements DuelHost {
                 : melee.charge,
           );
     game.cameraLean(lean.roll, lean.pitch, lean.push);
+    // Apuntar en 3.ª persona (§17.9): sobre el hombro al tensar el arco o
+    // cargar un hechizo.
+    game.shoulderAim = _riding
+        ? 0
+        : aiming
+            ? math.min(1.0, zoom * 1.5)
+            : (w.isCaster && spellHand.charging ? 1.0 : 0.0);
     final a = aiming ? zoom : -1.0;
     if ((a - aim.value).abs() > 0.01 || (a == -1) != (aim.value == -1)) {
       aim.value = a;
