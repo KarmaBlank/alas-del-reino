@@ -111,7 +111,7 @@ saltar con Espacio 3,2). Se cambia lo siguiente:
   dónde llega.
 - Si estás sin ave y no la llamas, se queda donde la dejaste. Si te
   alejas más de 2000 u, vuelve sola a buscarte. Ver §8, pregunta 3.
-  - **Reemplazado por §15 (Borrador, 2026-12-07)**: se queda en un radio
+  - **Reemplazado por §15 (Aprobado, 2026-12-07)**: se queda en un radio
     a tu alrededor, te sigue por arriba si quedas lejos y la X la llama.
 
 ## 8. Decisiones del dueño (aprobadas las propuestas)
@@ -381,9 +381,9 @@ curvadas, cadenas de cintas y llamas, primitivas `_ribbon`, `_curl` y
   usa al abrir el juego y al entrar a una sala (si no eligió, la de
   siempre según el planeta y el lugar en la sala).
 
-## 15. Quietecilla cerca, salvo que la llames (Borrador, 2026-12-07)
+## 15. Quietecilla cerca, salvo que la llames (Aprobado, 2026-12-07)
 
-**Estado: Borrador.** Pedido del dueño: el ave te seguía demasiado de
+**Estado: Aprobado** (el dueño lo probó en el juego: «se siente bien», 2026-12-07). Pedido del dueño: el ave te seguía demasiado de
 cerca y, como la E le daba prioridad a «montar ave», a veces no podías
 recoger ni accionar nada. En sus palabras: «que se quede por ahí
 quietecilla, a no ser que yo la llame». Los números son la
@@ -466,7 +466,7 @@ dos cambios:
   - de frente y cerca compite;
   - de frente pero lejos cede.
 
-### 15.6 Implementado (2026-12-07, en Borrador)
+### 15.6 Implementado (2026-12-07)
 
 - `mount/domain/ride.dart`:
   - constantes de §15.1–15.3;
