@@ -195,3 +195,30 @@ lleva su porqué.
 - **A medir** (`--medir` con `WL_CLIMA=tormenta`): la cobertura 0,86
   pone más píxeles de nube en el rayo. Si pasa de su presupuesto
   (2,6 ms), bajar `stormCover` antes de tocar el shader.
+
+### 10.3 Lluvia y nieve (fase 3)
+
+- `assets/materials/rain.fmat` + `RainRenderer`: **una malla fija** de
+  6000 rectángulos (uno por gota) en una caja de 7 u que sigue a la
+  cámara; una sola llamada de dibujo y la CPU no toca las gotas. Es más
+  barato que instanciar: el shader envuelve cada gota en la caja con
+  `mod` usando un corrimiento que Dart lleva en doble precisión
+  (`RainBox`), así la gota queda quieta en el mundo, cae y no tiembla
+  tras horas de juego.
+- Escala: el viajero mide ~0,36 u, una gota real caería ~1,8 u/s; se usa
+  3,2 u/s (se lee mejor). Trazo de 0,1 u quieto y hasta 0,5 u volando
+  (se estira con la velocidad relativa a la cámara). Ancho ~0,003 u, casi
+  fijo en píxeles de lejos para que no parpadee.
+- Cuánta: lluvia fina = 15 % de las gotas y tenues; tormenta = todas.
+  Opacidad 0,22–0,42, color de la luz del cielo (de noche, oscuras).
+- Nieve con la misma malla: copos redondos que miran a la cámara, caen a
+  0,35 u/s con vaivén y el viento se los lleva más.
+- Escribe profundidad (si no, el pase de nubes, que respeta la
+  profundidad, tapaba las gotas al mirar arriba). Va en la capa de las
+  nubes: el espejo del agua no la refleja.
+- Se apaga bajo el agua y a más de 25 u sobre la base de las nubes.
+  Se precompila en la carga (`warmUpExtras`): el motor salta lo oculto.
+- Pendiente: salpicaduras en el suelo (las ondas en el agua y en los
+  charcos van en las fases 5 y 6) y no llover dentro de cuevas o bajo
+  techo (hace falta saber qué tapa el cielo; queda para cuando haya
+  bases con techo).

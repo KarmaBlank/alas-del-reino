@@ -497,9 +497,14 @@ class WorldGame {
     _cloudField = CloudField(seaRadius: config.radius, seed: config.seed);
     _clouds = await CloudRenderer.create(_cloudField!)
       ..stepScale = QualityLevels.cloudStepFor(renderScale.value);
-    _weather = WeatherRig(
+    final oldWeather = _weather;
+    if (oldWeather != null) {
+      warmUpExtras.removeWhere(oldWeather.warmUpNodes.contains);
+    }
+    _weather = await WeatherRig.create(
         sampler: sampler, seed: config.seed, baseClouds: _cloudField!)
       ..applyEnvironment(_time);
+    warmUpExtras.addAll(_weather!.warmUpNodes);
     _ocean!.setClouds(_cloudField!);
     terrain.setClouds(_cloudField!);
     _grass = await GrassRenderer.create(config)
@@ -1485,7 +1490,8 @@ class WorldGame {
   void _updateWeather(double step) {
     final weather = _weather;
     if (weather == null) return;
-    weather.update(step, _cameraPosition, _time);
+    weather.update(step, _cameraPosition, _time,
+        light: _fillColor, underwater: _underwater);
     _sky.gloom = weather.now.gloom;
     final f = weather.cloudsChanged();
     if (f == null) return;

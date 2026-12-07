@@ -1,0 +1,99 @@
+// Lluvia y nieve (`docs/specs/clima.md` §10.3): gotas solo alrededor de la
+// cámara, en una caja de lado B que la sigue, y en UNA sola malla fija
+// (un rectángulo por gota). La CPU no toca las gotas: Dart pasa cuánto
+// se movió el aire ([shift]) y el shader envuelve cada gota dentro de la
+// caja (mod), así las gotas quedan quietas en el mundo y caen.
+//
+// Atributos: position = dónde está la gota dentro de la caja (0..B);
+// color.r = punta (0 cola, 1 cabeza), color.g = lado (−1 / +1),
+// color.b y color.a = dos azares de la gota (0..1).
+material {
+  name: "Rain",
+  shading_model: unlit,
+  blending: alpha,
+  culling: none,
+  // Escribe profundidad: si no, el pase de nubes (que respeta la
+  // profundidad de la escena) pintaba la nube encima de las gotas y la
+  // lluvia desaparecía al mirar hacia arriba.
+  depth_write: true,
+  parameters: [
+    // Dónde está la cámara (centro de la caja).
+    { type: vec3, name: center, default: [0, 0, 0] },
+    // Corrimiento del aire, ya envuelto en la caja (Dart, en doble).
+    { type: vec3, name: shift, default: [0, 0, 0] },
+    // Velocidad de las gotas vista desde la cámara (para estirarlas).
+    { type: vec3, name: velocity, default: [0, -3, 0] },
+    // x: lado de la caja B, y: fracción de gotas que se ven (0..1),
+    // z: nieve (0 lluvia, 1 copos), w: largo del trazo.
+    { type: vec4, name: params, default: [7, 0, 0, 0.12] },
+    // rgb: color, a: opacidad.
+    { type: vec4, name: tint, default: [0.7, 0.75, 0.8, 0.35] },
+    { type: float, name: time, default: 0 },
+  ],
+  varyings: [
+    { type: float, name: rain_alpha },
+    { type: vec2, name: rain_uv },
+  ],
+}
+
+vertex {
+  void Vertex(inout VertexInputs vertex) {
+    float box = material_params.params.x;
+    float snow = material_params.params.z;
+    float seed = vertex.color.b;
+    float seed2 = vertex.color.a;
+    vec3 rel = mod(vertex.position - material_params.shift, vec3(box)) -
+               vec3(0.5 * box);
+    // Copos: vaivén lento, cada uno a su ritmo.
+    float t = material_params.time;
+    rel += snow * 0.09 *
+           vec3(sin(t * 1.3 + seed * 40.0), sin(t * 0.7 + seed2 * 23.0) * 0.4,
+                cos(t * 1.1 + seed2 * 40.0));
+    highp vec3 p = material_params.center + rel;
+    vec3 up = normalize(material_params.center);
+    vec3 v = material_params.velocity;
+    float speed = length(v);
+    vec3 dir = speed > 1e-4 ? v / speed : -up;
+    vec3 to_cam = -rel;
+    float dist = length(rel);
+    vec3 across = normalize(cross(dir, to_cam) + vec3(1e-6, 2e-6, 3e-6));
+    // La nieve es un cuadradito que mira a la cámara.
+    vec3 face_up = normalize(cross(across, to_cam) + vec3(3e-6, 1e-6, 2e-6));
+    vec3 along = normalize(mix(dir, face_up, snow));
+    float len = mix(material_params.params.w * (0.7 + 0.6 * seed2),
+                    0.014 * (0.7 + 0.6 * seed2), snow);
+    // Ancho casi fijo en píxeles: de lejos no se vuelve un hilo que
+    // parpadea.
+    float width = mix(0.0032, 0.007, snow) * (0.7 + 0.6 * seed) *
+                  max(1.0, dist / 1.6);
+    p += along * (vertex.color.r - 0.5) * len + across * vertex.color.g * width;
+    // Cuántas se ven: la lluvia fina deja ver unas pocas.
+    float show = step(seed, material_params.params.y);
+    // Se apagan en el borde de la caja (no se ven aparecer) y muy cerca
+    // de la cámara (no tapan la vista).
+    float fade = (1.0 - smoothstep(0.36 * box, 0.5 * box, dist)) *
+                 smoothstep(0.12, 0.45, dist);
+    rain_alpha = show * fade;
+    rain_uv = vec2(vertex.color.r, vertex.color.g);
+    vertex.world_position = p;
+  }
+}
+
+fragment {
+  void Surface(inout MaterialInputs material) {
+    float snow = material_params.params.z;
+    // Gota: un trazo que se afina en las puntas y en los lados.
+    float streak = sin(3.14159 * rain_uv.x) * (1.0 - abs(rain_uv.y));
+    // Copo: un puntito redondo.
+    vec2 c = vec2(rain_uv.x * 2.0 - 1.0, rain_uv.y);
+    float flake = 1.0 - smoothstep(0.4, 1.0, length(c));
+    float shape = mix(streak, flake, snow);
+    vec3 color = mix(material_params.tint.rgb,
+                     vec3(0.95, 0.97, 1.0) * max(material_params.tint.r, 0.4) * 1.4,
+                     snow);
+    float a = material_params.tint.a * rain_alpha * shape *
+              mix(1.0, 2.2, snow);
+    if (a < 0.004) discard;
+    material.base_color = vec4(color, a);
+  }
+}
