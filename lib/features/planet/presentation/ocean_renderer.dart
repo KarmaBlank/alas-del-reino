@@ -261,4 +261,22 @@ class OceanRenderer {
 
   /// Las olas de este mar (las mismas que usa la física).
   SeaWaves get waves => _waves;
+
+  double _storm = 0, _rain = 0;
+
+  /// El clima sobre el mar (`clima.md` §10.5): [storm] crece las olas
+  /// (lo mismo en [waves], para que flotar coincida) y [rain] 0..1.
+  void setWeather({required double storm, double rain = 0}) {
+    if ((storm - _storm).abs() > 0.002) {
+      _storm = storm;
+      _waves.storm = storm;
+      for (var i = 0; i < SeaWaves.count; i++) {
+        final w = _waves.waves[i];
+        _material.parameters.setVec4('wave_par$i',
+            vm.Vector4(_waves.amplitudeOf(i), w.omega, w.phase, 0));
+      }
+    }
+    _rain = rain;
+    _material.parameters.setVec4('sea_weather', vm.Vector4(_storm, _rain, 0, 0));
+  }
 }

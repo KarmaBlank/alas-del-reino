@@ -1541,6 +1541,8 @@ class WorldGame {
     weather.update(step, _cameraPosition, _time,
         light: _fillColor, underwater: _underwater);
     _sky.gloom = weather.now.gloom;
+    // Olas de tormenta (las mismas en el dibujo y al flotar).
+    _ocean?.setWeather(storm: weather.now.waves, rain: weather.now.rain);
     final f = weather.cloudsChanged();
     if (f == null) return;
     _cloudField = f;

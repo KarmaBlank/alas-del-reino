@@ -61,17 +61,37 @@ class SeaWaves {
 
   final List<SeaWave> waves;
 
+  /// Oleaje del clima (`clima.md` §10.5): 0 la calma de siempre, 1 mar de
+  /// tormenta. Lo pone el clima; el shader del agua recibe las mismas
+  /// amplitudes ([amplitudeOf]), así lo que se ve y lo que flota coinciden.
+  double storm = 0;
+
+  /// Cuánto crece la ola [i] con tormenta plena: las largas (las primeras)
+  /// mucho más que las cortas, como en un mar de verdad.
+  static double stormGain(int i, int count) =>
+      2.6 - 1.6 * i / math.max(1, count - 1);
+
+  /// La amplitud de la ola [i] con el [storm] de ahora.
+  double amplitudeOf(int i) =>
+      waves[i].amplitude * (1 + storm * (stormGain(i, waves.length) - 1));
+
   /// Cuánto sube (o baja) el agua en el punto [p] del mundo en el tiempo [t].
   double height(Vector3 p, double t) {
     var h = 0.0;
-    for (final w in waves) {
-      h +=
-          w.amplitude *
+    for (var i = 0; i < waves.length; i++) {
+      final w = waves[i];
+      h += amplitudeOf(i) *
           math.sin(w.k * w.direction.dot(p) - w.omega * t + w.phase);
     }
     return h;
   }
 
   /// La amplitud máxima posible (suma de todas).
-  double get maxHeight => waves.fold(0.0, (s, w) => s + w.amplitude);
+  double get maxHeight {
+    var sum = 0.0;
+    for (var i = 0; i < waves.length; i++) {
+      sum += amplitudeOf(i);
+    }
+    return sum;
+  }
 }

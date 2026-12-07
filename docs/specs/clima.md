@@ -258,3 +258,26 @@ lleva su porqué.
     `weather.now.wind`/`storm` desde la física de vuelo;
   - la montura se cansa más en tormenta (`loop_criaturas.md` §4.2) y las
     criaturas y la fauna se refugian: leer `weather.now.storm`.
+
+### 10.5 Mar con tormenta y olas en la orilla (fase 5)
+
+- Se mantienen las **8 ondas** de `SeaWaves` (el borrador decía 4–6: ya
+  existían 8 y bajar cambiaría el mar de calma que el dueño aprobó).
+  `SeaWaves.storm` (0..1, el `waves` del clima) las crece: la más larga
+  ×2,6 y la más corta ×1, como un mar de verdad (las largas crecen más).
+  Altura máxima: 1,0 u en calma, 2,05 u con tormenta (~6 viajeros).
+  `OceanRenderer.setWeather` pone las mismas amplitudes en `wave_par`:
+  lo que se ve y lo que flota coinciden. Las crestas blancas que ya
+  había salen solas con las olas altas.
+- **Olas que rompen** (`water.fmat`, función `Breaker`): con fondo de
+  0,3 a 2,6 u (atributo `seabed`, que ya existía) un frente cuya fase
+  sigue la profundidad avanza hacia la costa, se empina (cresta al cubo)
+  y se deshace en la arena; en el fragmento, la misma fase dibuja una
+  franja de espuma. Calma: 0,08 u y espuma tenue (30 %); tormenta:
+  0,58 u y franja ancha. Solo en el mar (`swell` > 0; en lagos y ríos
+  es 0) y a menos de ~180 u de la cámara. Costo: unas pocas operaciones
+  por vértice y por píxel, dentro del presupuesto del agua.
+- La física de flotar no suma la ola que rompe (está en < 2,6 u de
+  fondo, donde ya se camina).
+- **Pendiente** (§3, sin fase en este pedido): estela, salpicaduras y
+  anillos de ondas de lo que se mueve en el agua.

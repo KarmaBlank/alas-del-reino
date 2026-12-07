@@ -61,6 +61,9 @@ material {
     { type: vec3, name: camera_pos, default: [0, 0, 0] },
     { type: vec3, name: sky_zenith, default: [0.05, 0.19, 0.62] },
     { type: vec3, name: sky_horizon, default: [0.48, 0.66, 0.92] },
+    // Clima (`clima.md` §10.5): x = oleaje de tormenta (0..1), y = lluvia
+    // (0..1). Las amplitudes de las ondas ya vienen crecidas en wave_par.
+    { type: vec4, name: sea_weather, default: [0, 0, 0, 0] },
   ],
   // Cuánto oleaje del mar llega a cada vértice (1 mar abierto, 0 lago).
   attributes: [
@@ -92,6 +95,16 @@ vertex {
     slide -= along * (0.075 / dir.w) * cos(a);
   }
 
+  // Ola que rompe en la orilla (`clima.md` §10.5): en lo bajo (fondo de
+  // ~0,3 a 2,6 u) un frente avanza hacia la costa (su fase sigue la
+  // profundidad: a más tiempo, menos hondo), se empina y se deshace al
+  // llegar a la arena. Sin simulación. 0..1.
+  float Breaker(float depth, float time) {
+    float shoal = smoothstep(2.6, 0.9, depth) * smoothstep(0.05, 0.35, depth);
+    float crest = 0.5 + 0.5 * sin(depth * 6.9813 + time * 1.4);
+    return shoal * crest * crest * crest;
+  }
+
   void Vertex(inout VertexInputs vertex) {
     highp vec3 p = vertex.world_position;
     vec3 up = normalize(p);
@@ -113,6 +126,11 @@ vertex {
     h *= calm;
     grad *= calm;
     slide *= calm;
+    // Solo en el mar (en lagos y ríos el oleaje es 0) y cerca de la cámara;
+    // con tormenta, mucho más alta.
+    h += Breaker(seabed, material_params.time) * smoothstep(0.0, 0.02, swell) *
+        (1.0 - smoothstep(60.0, 180.0, distance(p, material_params.camera_pos))) *
+        (0.08 + 0.5 * material_params.sea_weather.x);
     swell_amount = swell;
     seabed_depth = seabed;
     vertex.world_position = p + up * h + slide;
@@ -412,6 +430,19 @@ fragment {
     float rings = smoothstep(0.0, 0.05, band) * (1.0 - smoothstep(0.12, 0.17, band));
     rings *= (1.0 - smoothstep(0.12, 0.33, d)) * swell_amount;
     float foam = max(edge_line, rings * 0.8);
+
+    // La cresta de la ola que rompe (la misma fase que el vértice): una
+    // franja blanca que avanza hacia la orilla y se deshace en la arena.
+    // Sutil con calma, ancha y blanca con tormenta.
+    float storm_sea = material_params.sea_weather.x;
+    float b_shoal = smoothstep(2.6, 0.9, seabed_depth) *
+        smoothstep(0.05, 0.35, seabed_depth);
+    float b_crest = 0.5 + 0.5 * sin(seabed_depth * 6.9813 +
+                                    material_params.time * 1.4 + wobble * 0.5);
+    float breaking = b_shoal * smoothstep(0.86 - 0.12 * storm_sea, 0.97, b_crest) *
+        smoothstep(0.0, 0.02, swell_amount) * (0.3 + 0.7 * storm_sea) *
+        (1.0 - smoothstep(80.0, 220.0, dist));
+    foam = max(foam, breaking);
 
     // Espuma en las crestas: donde la ola está más alta aparecen manchas
     // blancas que se deshacen y se mueven con el agua.
