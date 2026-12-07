@@ -42,6 +42,32 @@ extension CreatureLink on CreatureController {
 
   /// El genoma, el centro y la cabeza de una criatura (null si no está).
   CreatureGenome? genomeOf(String key) => _find(key)?.genome;
+
+  /// La clave de la salvaje de práctica (`combate.md` §4.8).
+  static const practiceKey = 'practica:0';
+
+  /// Hace aparecer la salvaje de práctica en el suelo bajo [at] (la de
+  /// tierra que más sale ahí). Reemplaza a la anterior. Devuelve su clave
+  /// o null si todavía no hay mundo.
+  String? spawnPractice(vm.Vector3 at) {
+    final world = _world;
+    if (world == null) return null;
+    final ground = world.groundPoint(at);
+    final species = SpawnTable.practiceSpecies(
+      world.habitatAt(ground),
+      world.cultureAt(ground),
+    );
+    if (species == null) return null;
+    _live.remove(practiceKey)?.model?.dispose();
+    final seed = DateTime.now().microsecondsSinceEpoch & 0x7fffffff;
+    _live[practiceKey] = _makeLive(
+      practiceKey,
+      CreatureGenome(species, seed),
+      ground,
+      reduced: false,
+    );
+    return practiceKey;
+  }
   vm.Vector3? centerOf(String key) => _find(key)?.body.center;
   vm.Vector3? headOf(String key) => _find(key)?.body.headPosition;
 

@@ -147,7 +147,10 @@ void main() {
       final r = m.receive(frontal: true, weight: 1);
       expect(r, GuardResult.blocked);
       expect(m.damageThrough(r, 10), closeTo(2, 1e-9));
-      expect(m.posture.value, PlayerPosture.perBlock);
+      expect(
+        m.stamina.value,
+        closeTo(PlayerStamina.max - PlayerStamina.blockCost, 1e-9),
+      );
     });
 
     test('por la espalda no se bloquea', () {
@@ -165,11 +168,11 @@ void main() {
       expect(m.receive(frontal: true, weight: 1), GuardResult.blocked);
     });
 
-    test('la postura llena rompe la guardia', () {
+    test('sin estamina, un golpe bloqueado rompe la guardia', () {
       final m = Melee();
       run(m, 0.4, block: true);
       GuardResult? last;
-      for (var i = 0; i < 6; i++) {
+      for (var i = 0; i < 12; i++) {
         last = m.receive(frontal: true, weight: 1);
         if (last == GuardResult.guardBroken) break;
       }
@@ -179,13 +182,56 @@ void main() {
       run(m, 0.3, block: true);
       expect(m.phase, MeleePhase.staggered);
     });
+  });
 
-    test('la postura baja sola tras 1 s', () {
-      final p = PlayerPosture()..block(1);
-      p.step(0.9);
-      expect(p.value, PlayerPosture.perBlock);
-      p.step(1.0);
-      expect(p.value, 0);
+  group('estamina (§4.1)', () {
+    test('atacar, cargar y esquivar la gastan; vuelve sola', () {
+      final m = Melee(Weapons.of(CombatItems.espada));
+      run(m, 0.05, attack: true);
+      run(m, 0.05);
+      expect(m.stamina.value, PlayerStamina.max - PlayerStamina.lightCost);
+      m.dodged();
+      expect(
+        m.stamina.value,
+        PlayerStamina.max - PlayerStamina.lightCost - PlayerStamina.dodgeCost,
+      );
+      run(m, 3);
+      expect(m.stamina.value, PlayerStamina.max);
+    });
+
+    test('la estocada cuesta más y el fuerte según la carga', () {
+      expect(PlayerStamina.thrustCost, greaterThan(PlayerStamina.lightCost));
+      expect(PlayerStamina.heavyCost(0), PlayerStamina.heavyBase);
+      expect(PlayerStamina.heavyCost(1), closeTo(35, 1e-9));
+    });
+
+    test('agotado no ataca ni esquiva hasta volver a 30', () {
+      final m = Melee(Weapons.of(CombatItems.espada));
+      m.stamina.spend(PlayerStamina.max);
+      expect(m.stamina.exhausted, isTrue);
+      expect(m.canDodge, isFalse);
+      run(m, 0.05, attack: true);
+      run(m, 0.05);
+      expect(m.phase, MeleePhase.idle, reason: 'no sale el golpe');
+      run(m, 0.7 + 0.9); // espera y recupera ~31
+      expect(m.stamina.exhausted, isFalse);
+      expect(m.canDodge, isTrue);
+    });
+
+    test('con lo que quede, el golpe sale', () {
+      final m = Melee(Weapons.of(CombatItems.espada));
+      m.stamina.spend(PlayerStamina.max - 4);
+      run(m, 0.05, attack: true);
+      run(m, 0.05);
+      expect(m.phase, isNot(MeleePhase.idle));
+      expect(m.stamina.value, 0);
+      expect(m.stamina.exhausted, isTrue);
+    });
+
+    test('el parry la devuelve', () {
+      final s = PlayerStamina()..spend(50);
+      s.parry();
+      expect(s.value, 50 + PlayerStamina.parryRefund);
     });
   });
 

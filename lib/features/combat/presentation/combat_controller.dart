@@ -5,6 +5,9 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
+import '../../../core/session/test_mode.dart';
+import '../../audio/domain/sfx_rules.dart';
+import '../../audio/presentation/game_sounds.dart';
 import '../../camp/presentation/camp_controller.dart';
 import '../../coop/presentation/coop_controller.dart';
 import '../../creatures/domain/body/creature_body.dart';
@@ -26,6 +29,7 @@ import '../domain/elements.dart';
 import '../domain/equipment.dart';
 import '../domain/fight_zone.dart';
 import '../domain/fixed_step.dart';
+import '../domain/hit_feedback.dart';
 import '../domain/melee.dart';
 import '../domain/mount_moves.dart';
 import '../domain/techniques.dart';
@@ -106,6 +110,30 @@ class CombatController implements DuelHost {
   /// Sacudida de la cámara al conectar (§4.6): (giro, cabeceo) en rad. La
   /// engancha la página cuando la cámara la tiene.
   void Function(double yaw, double pitch)? onCameraKick;
+
+  /// Cada parry suma uno: el HUD hace el destello blanco (§4.4).
+  final ValueNotifier<int> flash = ValueNotifier(0);
+
+  /// Sacude la cámara del juego (y avisa a quien escuche).
+  void _kick(double yaw, double pitch) {
+    game.cameraKick(yaw, pitch);
+    onCameraKick?.call(yaw, pitch);
+  }
+
+  /// Retroceso de las salvajes que golpeé (§4.6): hacia dónde, a qué
+  /// rapidez y hasta cuándo.
+  final Map<String, ({vm.Vector3 dir, double speed, double until})> _knock =
+      {};
+
+  /// El daño que les hice (id del luchador → daño y cuándo), para el
+  /// número junto a su barra (§4.6).
+  final Map<String, (int, double)> _dealt = {};
+
+  bool _wasDodging = false;
+
+  /// La salvaje de práctica que espera entrar en pelea (§4.8).
+  String? _practice;
+  double _practiceT = 0;
 
   // ── El jugador (§4, §5, §6) ──
   final Melee melee = Melee();
@@ -353,12 +381,73 @@ class CombatController implements DuelHost {
     return true;
   }
 
+  /// Puede esquivar (§4.7): montado siempre (la de la montura); a pie,
+  /// con estamina y sin la guardia rota.
+  bool get canDodge => _riding || (!stunned && melee.canDodge);
+
+  /// F6 en `--prueba` (§4.8): una salvaje de tierra a 6 u delante que
+  /// entra en pelea contigo. Devuelve true si la tecla es del combate.
+  bool practice() {
+    if (!TestMode.on || _peaceful) return false;
+    if (_mine != null) {
+      _say('Ya estás peleando', detail: 'Termina esta pelea primero');
+      return true;
+    }
+    final me = _myPos;
+    final up = me.normalized();
+    final look = _lookDir();
+    var flat = look - up * look.dot(up);
+    if (flat.length2 < 1e-6) flat = _basis(up).$1;
+    flat.normalize();
+    final key = creatures.spawnPractice(me + flat * 6);
+    if (key == null) {
+      _say('No hay dónde', detail: 'Prueba en tierra firme');
+      return true;
+    }
+    _practice = key;
+    _practiceT = 0;
+    _say('Salvaje de práctica', detail: 'Pelea: clic, clic derecho, Ctrl');
+    return true;
+  }
+
+  /// La de práctica entra en pelea en cuanto su cuerpo está (§4.8).
+  void _tickPractice(double dt) {
+    final key = _practice;
+    if (key == null) return;
+    _practiceT += dt;
+    if (_inAnyFight(key) || _practiceT > 3) {
+      _practice = null;
+      return;
+    }
+    if (creatures.centerOf(key) != null) _openByHit(key);
+  }
+
   /// Ctrl: montado, la esquiva es de la montura.
   void dodge() {
     if (_riding) _mountDodge = 0.35;
   }
 
   bool get _mountDodging => _mountDodge > 0.1;
+
+  /// Una esquiva a pie que empieza (§4.7): gasta estamina, suena el
+  /// roce y la cámara se inclina hacia el lado del paso.
+  void _watchDodge() {
+    final dodging = !_riding && game.dodging;
+    if (dodging && !_wasDodging) {
+      melee.dodged();
+      GameSounds.combat(SfxKind.cloth);
+      final rider = game.localState.rider;
+      final cam = game.cameraNode.globalTransform;
+      final up = vm.Vector3(cam[4], cam[5], cam[6]);
+      final fwd = vm.Vector3(cam[8], cam[9], cam[10]);
+      final right = up.cross(fwd);
+      final side = right.length2 < 1e-9
+          ? 0.0
+          : rider.forward.dot(right.normalized()) * rider.speed.sign;
+      _kick(0.03 * side, 0.025);
+    }
+    _wasDodging = dodging;
+  }
 
   // ── Equipo (§6) ──────────────────────────────────────────────────────
 
@@ -993,6 +1082,9 @@ class CombatController implements DuelHost {
     }
 
     _watchBird();
+    _watchDodge();
+    _tickPractice(dt);
+    if (_knock.isNotEmpty) _knock.removeWhere((_, k) => _clock >= k.until);
     zones.step(dt);
     _membership();
     _swapCheck();
@@ -1140,21 +1232,68 @@ class CombatController implements DuelHost {
       charge: s.charge,
       burn: w.burns,
     );
-    var any = false;
+    String? first;
+    final up = eye.normalized();
     for (final c in _candidates(eye, w.reach + 1.5)) {
       if (!Weapons.inArc(w, eye, look, c.center, c.radius)) continue;
-      any = true;
+      first ??= c.key;
       _myHit(c.key, hit);
+      final mat = _materialOf(c.key);
       view.burst(
         c.center + c.center.normalized() * 0.2,
-        s.heavy ? vm.Vector3(2.0, 1.5, 0.9) : vm.Vector3(1.4, 1.3, 1.1),
+        _sparkColor(mat, s.heavy),
         big: s.heavy,
       );
+      // Retrocede alejándose de mí (§4.6), en 0,2 s.
+      final away = c.center - eye;
+      away.sub(up * away.dot(up));
+      if (away.length2 > 1e-6) {
+        _knock[c.key] = (
+          dir: away.normalized(),
+          speed: HitFeedback.knockback(s.kind) / 0.2,
+          until: _clock + 0.2,
+        );
+      }
     }
-    if (any) {
-      onCameraKick?.call(s.heavy ? 0.05 : 0.02, s.heavy ? 0.03 : 0.012);
+    if (first != null) {
+      // Parón, temblor y sonido según el material (§4.6).
+      game.slowTime(HitFeedback.hitStop(s.kind), 0.05);
+      final (yaw, pitch) = HitFeedback.kick(s.kind);
+      _kick(yaw, pitch);
+      GameSounds.combat(
+        switch (_materialOf(first)) {
+          HitMaterial.flesh => SfxKind.hitFlesh,
+          HitMaterial.hard => SfxKind.hitHard,
+          HitMaterial.wet => SfxKind.hitWet,
+        },
+        gain: s.heavy ? 1.3 : 1,
+        pitch: s.heavy ? 0.75 : (s.kind == SwingKind.light3 ? 1.1 : 1),
+      );
+    } else {
+      // Al aire: silbido, más grave y largo el fuerte.
+      GameSounds.combat(
+        SfxKind.swish,
+        gain: s.heavy ? 1.1 : 0.85,
+        pitch: s.heavy ? 0.7 : (s.kind == SwingKind.light3 ? 1.2 : 1),
+      );
     }
   }
+
+  HitMaterial _materialOf(String key) {
+    final g = creatures.genomeOf(key);
+    return g == null
+        ? HitMaterial.flesh
+        : HitFeedback.materialOf(g.species.plan, g.species.elements);
+  }
+
+  static vm.Vector3 _sparkColor(HitMaterial m, bool heavy) => switch (m) {
+    HitMaterial.flesh =>
+      heavy ? vm.Vector3(2.0, 1.4, 0.9) : vm.Vector3(1.5, 1.2, 1.0),
+    HitMaterial.hard =>
+      heavy ? vm.Vector3(2.4, 2.0, 1.2) : vm.Vector3(1.9, 1.7, 1.2),
+    HitMaterial.wet =>
+      heavy ? vm.Vector3(1.0, 1.7, 2.4) : vm.Vector3(0.9, 1.4, 1.9),
+  };
 
   /// Mi golpe a la salvaje [key] (criatura): en mi pelea cuenta; fuera,
   /// la abre (§2).
@@ -1348,6 +1487,13 @@ class CombatController implements DuelHost {
       final d = _drives[key] ??= CombatDrive(goal: vm.Vector3.zero());
       final goal = x.goal.length2 > 1 ? x.goal : x.pos;
       d.goal.setFrom(goal);
+      // Retroceso de mi golpe (§4.6): unos cuadros hacia atrás.
+      final k = x.wild ? _knock[key] : null;
+      if (k != null && _clock < k.until) {
+        d.goal
+          ..setFrom(x.pos)
+          ..addScaled(k.dir, 2);
+      }
       _keepInside(f.zone, d.goal);
       d
         ..look = x.look.length2 > 1 ? x.look : null
@@ -1355,6 +1501,7 @@ class CombatController implements DuelHost {
             ? BodyGesture.sleep
             : (x.crouch ? BodyGesture.sit : BodyGesture.stand)
         ..speed = x.tired ? 1 : math.max(0.5, x.speed);
+      if (k != null && _clock < k.until) d.speed = k.speed;
       creatures.drive(key, d);
     }
 
@@ -1404,6 +1551,9 @@ class CombatController implements DuelHost {
       case FightEventKind.interrupt:
         f.marks.remove(e.actor);
       case FightEventKind.hit:
+        if (e.actor == 'j:$_me' && e.value > 0) {
+          _dealt[e.target] = (e.value.round(), _clock);
+        }
         // Las chispas de mis golpes ya salieron al darlos.
         if (e.actor != 'j:$_me' && e.at != null) {
           final from = b.fighters[e.actor];
@@ -1508,18 +1658,29 @@ class CombatController implements DuelHost {
   void _guardEffects(GuardResult r, vm.Vector3 at) {
     switch (r) {
       case GuardResult.parried:
+        // Destello, cámara lenta, campanada (§4.4).
+        view.burst(at, vm.Vector3(2.6, 2.3, 1.2), big: true);
         view.burst(at, vm.Vector3(2.4, 2.0, 0.8), big: true);
-        onCameraKick?.call(0.03, 0.02);
+        final (secs, scale) = HitFeedback.parrySlow;
+        game.slowTime(secs, scale);
+        flash.value++;
+        GameSounds.combat(SfxKind.parry);
+        _kick(0.03, 0.02);
         _say('¡Parry!', detail: 'Está abierta: pégale o suelta tu habilidad (Q)');
       case GuardResult.blocked:
+        // Chispazo y metal (§4.4).
         _blockKick = 1;
-        view.burst(at, vm.Vector3(1.4, 1.3, 1.1));
+        view.burst(at, vm.Vector3(2.2, 1.8, 1.0));
+        GameSounds.combat(SfxKind.clang);
+        _kick(0.012, 0.015);
       case GuardResult.guardBroken:
         _blockKick = 1;
         view.burst(at, vm.Vector3(1.8, 0.7, 0.4), big: true);
-        _say('¡Guardia rota!', detail: 'Bloquear sin parar llena tu postura');
+        GameSounds.combat(SfxKind.clang, gain: 1.3, pitch: 0.8);
+        _kick(-0.03, 0.04);
+        _say('¡Guardia rota!', detail: 'Sin estamina no aguantas: espera a que vuelva');
       case GuardResult.hit:
-        onCameraKick?.call(-0.03, 0.04);
+        _kick(-0.03, 0.04);
     }
   }
 
@@ -1768,19 +1929,32 @@ class CombatController implements DuelHost {
     broken: f.broken > 0,
     staggered: f.stagger > 0,
     tired: f.tired,
+    hit: switch (_dealt[f.id]) {
+      (final d, final at) when _clock - at < 1 => d,
+      _ => 0,
+    },
     onMe: f.wild && _onMe(f) && f.state == BrainState.windup,
     statuses: _statusText(f.c),
   );
 
   void _updateHud() {
     _syncGear();
+    if (_dealt.isNotEmpty) _dealt.removeWhere((_, d) => _clock - d.$2 > 2);
     final f = _mine;
     final draw = _q(bow.draw, 20);
     final heavy = _q(melee.chargeNow, 20);
-    final posture = _q(melee.posture.fraction, 20);
+    final stamina = _q(melee.stamina.fraction, 40);
+    final tiredOut = melee.stamina.exhausted;
     if (f == null) {
-      final idle = draw == 0 && heavy == 0 && posture <= 0.02;
-      final next = idle ? null : CombatView(posture: posture, draw: draw, heavy: heavy);
+      final idle = draw == 0 && heavy == 0 && stamina >= 1;
+      final next = idle
+          ? null
+          : CombatView(
+              stamina: stamina,
+              exhausted: tiredOut,
+              draw: draw,
+              heavy: heavy,
+            );
       if (hud.value != next) hud.value = next;
       return;
     }
@@ -1789,6 +1963,8 @@ class CombatController implements DuelHost {
     var hint = '';
     if (stunned) {
       hint = 'Guardia rota…';
+    } else if (tiredOut) {
+      hint = 'Sin estamina: espera a que vuelva';
     } else if (mine == null) {
       hint = 'Peleas solo · V saca a tu criatura';
     } else if (mine.tired) {
@@ -1801,7 +1977,8 @@ class CombatController implements DuelHost {
       wild: [for (final w in b.wild) _unit(w)],
       mine: mine == null ? null : _unit(mine),
       charge: mine == null ? 0 : _q(mine.charge, 20),
-      posture: posture,
+      stamina: stamina,
+      exhausted: tiredOut,
       draw: draw,
       heavy: heavy,
       hint: hint,

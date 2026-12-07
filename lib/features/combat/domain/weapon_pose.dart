@@ -83,10 +83,10 @@ class WeaponPose {
         extend: 1,
       ),
     ),
-    // De arriba abajo.
+    // Estocada: se recoge atrás y sale recta al frente (§4.2).
     SwingKind.light3 => (
-      const WeaponPose(y: 0.14, z: -0.03, pitch: -1.1, extend: 1),
-      const WeaponPose(y: -0.10, z: 0.08, pitch: 0.9, extend: 1),
+      const WeaponPose(x: 0.02, y: 0.02, z: -0.09, pitch: -0.12, extend: 1),
+      const WeaponPose(x: -0.05, y: 0.01, z: 0.17, pitch: 0.06, extend: 1),
     ),
     // Fuerte: atrás y arriba, a la diagonal.
     SwingKind.heavy => (

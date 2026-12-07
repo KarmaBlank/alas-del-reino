@@ -56,10 +56,12 @@ void main() {
     expect(tip(to).x - tip(from).x, greaterThan(1));
   });
 
-  test('el débil 3 baja de arriba abajo', () {
+  test('el débil 3 es una estocada: la punta al frente y la mano sale', () {
     final from = at(SwingKind.light3, MeleePhase.windup, 1);
     final to = at(SwingKind.light3, MeleePhase.active, 1);
-    expect(tip(from).y - tip(to).y, greaterThan(1));
+    expect(tip(from).z, greaterThan(0.9));
+    expect(tip(to).z, greaterThan(0.9));
+    expect(to.z - from.z, greaterThan(0.2), reason: 'se tiende al frente');
   });
 
   test('al terminar el reposo vuelve a la guardia', () {

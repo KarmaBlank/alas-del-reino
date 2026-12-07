@@ -149,6 +149,10 @@ class Fighter {
 
   double stagger = 0;
 
+  /// Se encoge tras un débil (§4.2): para como tambaleada pero no cuenta
+  /// para el ×1,5 ni para los combos.
+  double flinch = 0;
+
   /// Quebrada (§4.1): ×1,5 y el fuerte es golpe decisivo.
   double broken = 0;
 
@@ -384,6 +388,10 @@ class ActionFight {
   static const comboMult = 1.5, exposedMult = 1.3, exposedTime = 3.0;
   static const comboStagger = 2.5, abilityStagger = 1.0, abilityDelay = 0.5;
   static const parryStagger = 1.2, firstStrikeStagger = 0.6;
+
+  /// Un débil cuerpo a cuerpo que conecta la hace encogerse (§4.2):
+  /// interrumpe su preparación.
+  static const lightFlinch = 0.15;
   static const maxWindingOnTarget = 2;
   static const switchMargin = 1.3, attentionDecay = 0.9;
   static const evadeChance = 0.25;
@@ -483,6 +491,7 @@ class ActionFight {
         continue;
       }
       f.stagger = math.max(0, f.stagger - dt);
+      f.flinch = math.max(0, f.flinch - dt);
       f.broken = math.max(0, f.broken - dt);
       f.exposed = math.max(0, f.exposed - dt);
       if (f.stagger <= 0) f.openByPlayer = false;
@@ -635,6 +644,20 @@ class ActionFight {
     );
   }
 
+  /// Se encoge (§4.2): interrumpe su preparación sin abrirla.
+  void _flinch(Fighter f) {
+    if (f.tired || !f.wild || f.stagger > 0) return;
+    final interrupted =
+        f.state == BrainState.windup || f.state == BrainState.strike;
+    f
+      ..flinch = lightFlinch
+      ..state = BrainState.staggered
+      ..timer = 0;
+    if (interrupted) {
+      events.add(FightEvent(FightEventKind.interrupt, actor: f.id));
+    }
+  }
+
   void _poise(Fighter f, double poise, {bool byPlayer = false}) {
     if (!f.wild || f.tired) return;
     if (f.posture.add(poise)) {
@@ -672,6 +695,8 @@ class ActionFight {
       _stagger(f, h.charge >= 0.99 ? 1.0 : 0.5, byPlayer: true);
     } else if (h.arrow && h.charge >= 0.95) {
       _stagger(f, 0.3, byPlayer: true);
+    } else if (!h.arrow) {
+      _flinch(f);
     }
     if (p != null) {
       p
@@ -876,7 +901,7 @@ class ActionFight {
     if (w.state == BrainState.staggered) {
       _restGoal(w);
       w.crouch = true;
-      if (w.stagger <= 0) {
+      if (w.stagger <= 0 && w.flinch <= 0) {
         w
           ..state = BrainState.circle
           ..timer = 0

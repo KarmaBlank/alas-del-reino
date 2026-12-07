@@ -1,49 +1,69 @@
 import 'dart:math' as math;
 
-/// La postura del jugador (`combate.md` §4.1): en vez de estamina (como
-/// Sekiro, `mundo_vivo.md` §12.3), lo que cuesta es defenderse mal.
-/// Bloquear la sube; el parry la baja; llena rompe la guardia.
-class PlayerPosture {
+/// La estamina del jugador (`combate.md` §4.1, cambio del 2026-12-07:
+/// antes era postura, como Sekiro). La gastan atacar, esquivar y
+/// bloquear; el parry la devuelve. Agotado (en 0) no ataca ni esquiva
+/// hasta volver a [recoverAt]; un golpe bloqueado sin nada rompe la
+/// guardia.
+class PlayerStamina {
   static const max = 100.0;
-  static const perBlock = 18.0;
-  static const parryRelief = 10.0;
-  static const decayDelay = 1.0;
-  static const decay = 25.0, decayBlocking = 10.0;
+  static const lightCost = 10.0, thrustCost = 12.0;
+  static const heavyBase = 22.0, heavyPerCharge = 13.0;
+  static const dodgeCost = 20.0;
+  static const blockCost = 14.0, parryRefund = 10.0;
+  static const regenDelay = 0.7, regen = 35.0, regenBlocking = 12.0;
+  static const recoverAt = 30.0;
   static const brokenStagger = 1.0;
-  static const afterBreak = 40.0;
 
-  double value = 0;
-  double _quiet = 0;
+  double value = max;
+
+  /// Llegó a 0 y todavía no volvió a [recoverAt].
+  bool exhausted = false;
+  double _quiet = regenDelay;
 
   double get fraction => (value / max).clamp(0.0, 1.0);
 
-  /// Un golpe bloqueado de [weight]. [relief]: 0,3 con la Pluma ligera.
-  /// Devuelve true si rompió la guardia (queda en [afterBreak]).
-  bool block(double weight, {double relief = 0}) {
-    value += perBlock * weight * (1 - relief);
+  /// Puede atacar o esquivar (con lo que quede, §4.1).
+  bool get canAct => !exhausted && value > 0;
+
+  /// Gasta [cost] (hasta 0; en 0 queda agotado).
+  void spend(double cost) {
+    if (cost <= 0) return;
+    value = math.max(0, value - cost);
     _quiet = 0;
-    if (value >= max) {
-      value = afterBreak;
-      return true;
-    }
-    return false;
+    if (value <= 0) exhausted = true;
+  }
+
+  /// El costo del fuerte con [charge] (0–1).
+  static double heavyCost(double charge) =>
+      heavyBase + heavyPerCharge * charge.clamp(0.0, 1.0);
+
+  /// Un golpe bloqueado de [weight]. [relief]: 0,3 con la Pluma ligera.
+  /// Devuelve true si rompió la guardia (no quedaba estamina).
+  bool block(double weight, {double relief = 0}) {
+    final empty = value <= 0;
+    spend(blockCost * weight * (1 - relief));
+    return empty;
   }
 
   void parry() {
-    value = math.max(0, value - parryRelief);
+    value = math.min(max, value + parryRefund);
   }
 
   void step(double dt, {bool blocking = false}) {
     _quiet += dt;
-    if (_quiet < decayDelay) return;
-    value = math.max(0, value - (blocking ? decayBlocking : decay) * dt);
+    if (_quiet >= regenDelay) {
+      value = math.min(max, value + (blocking ? regenBlocking : regen) * dt);
+    }
+    if (exhausted && value >= recoverAt) exhausted = false;
   }
 
-  Map<String, Object> toJson() => {'v': value, 'q': _quiet};
+  Map<String, Object> toJson() => {'v': value, 'q': _quiet, 'x': exhausted};
 
   void readJson(Map<String, Object?> j) {
-    value = (j['v'] as num?)?.toDouble() ?? 0;
-    _quiet = (j['q'] as num?)?.toDouble() ?? 0;
+    value = (j['v'] as num?)?.toDouble() ?? max;
+    _quiet = (j['q'] as num?)?.toDouble() ?? regenDelay;
+    exhausted = j['x'] == true;
   }
 }
 

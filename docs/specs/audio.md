@@ -403,6 +403,24 @@ vez por recogida (lo que entra al inventario), no por objeto.
 - Los pasos, el roce y los hilos se miran **cada cuadro** (barato: unas
   sumas); el resto del ambiente y la música, cada 0,5 s como antes.
 
+### 10.8.1 Sonidos del combate (2026-12-07, `combate.md` §4.4–4.7)
+
+Mismos isolate y mezcla; tipos nuevos de `SfxKind` (al final de la
+lista: los números viejos no cambian):
+
+| Tipo | Qué es | Cómo |
+|---|---|---|
+| `swish` | Silbido del golpe al aire | Ruido por pasabanda que sube de 600 a 2 400 Hz en 0,16 s (el fuerte, ×0,7 de tono y 0,24 s) |
+| `hitFlesh` | Golpe a carne o pelo | Seno grave que cae (110 → 60 Hz) + ruido apagado, 0,18 s |
+| `hitHard` | Golpe a algo duro | Clic de ruido brillante (2,5 kHz) + dos parciales inarmónicos cortos, 0,15 s |
+| `hitWet` | Golpe a algo mojado | El de carne + un chapoteo (pasabanda que sube), 0,25 s |
+| `clang` | Bloqueo | Parciales metálicos (1 200, 1 870, 2 650 Hz) que se apagan en 0,35 s + clic |
+| `parry` | Parry | Campanada brillante (2 637 y 3 951 Hz) con cola de 0,7 s + clic |
+| `cloth` | Esquiva | Ruido por pasabanda 900 Hz con forma de soplo corto, 0,22 s |
+
+`pitch` cambia el tono (el fuerte suena más grave) y `gain` la fuerza.
+Pico de cada uno por debajo de −6 dBFS al 100 %.
+
 ### 10.9 Pruebas
 
 Suelo según bioma, agua y nieve; la zancada da dos pasos por ciclo y

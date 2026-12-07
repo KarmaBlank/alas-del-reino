@@ -83,6 +83,13 @@ class _Voice {
       SfxKind.whoosh => math.max(0.5, e.length),
       SfxKind.pickup => 0.8,
       SfxKind.colossus => 2.2,
+      SfxKind.swish => 0.16 / _pitch.clamp(0.5, 2.0),
+      SfxKind.hitFlesh => 0.18,
+      SfxKind.hitHard => 0.15,
+      SfxKind.hitWet => 0.25,
+      SfxKind.clang => 0.4,
+      SfxKind.parry => 0.8,
+      SfxKind.cloth => 0.22,
     };
     final p1 = _pitch;
     _b1 = switch (e.kind) {
@@ -95,6 +102,11 @@ class _Voice {
         },
       SfxKind.brush => _Band(4200 * p1, q: 1.4),
       SfxKind.whoosh => _Band(400, q: 1.0),
+      SfxKind.swish => _Band(600 * p1, q: 0.7),
+      SfxKind.hitHard => _Band(2500 * p1, q: 0.9),
+      SfxKind.hitWet => _Band(500 * p1, q: 0.8),
+      SfxKind.clang || SfxKind.parry => _Band(5000, q: 0.8),
+      SfxKind.cloth => _Band(900 * p1, q: 0.9),
       _ => _Band(300),
     };
     _lp = switch (e.kind) {
@@ -104,6 +116,7 @@ class _Voice {
           _ => 500 * p1,
         }),
       SfxKind.colossus => _Low(120 + 500 * e.bright),
+      SfxKind.hitFlesh || SfxKind.hitWet => _Low(700 * p1),
       _ => _Low(8000),
     };
     if (e.kind == SfxKind.step && e.surface == Surface.water) {
@@ -129,6 +142,11 @@ class _Voice {
         SfxKind.whoosh => 0.5,
         SfxKind.pickup => 1,
         SfxKind.colossus => 0.7,
+        SfxKind.swish => 0.7,
+        SfxKind.hitFlesh || SfxKind.hitHard || SfxKind.hitWet => 1,
+        SfxKind.clang => 0.8,
+        SfxKind.parry => 0.8,
+        SfxKind.cloth => 0.6,
       };
 
   void render(Float64List l, Float64List r, int frames, double volume) {
@@ -168,6 +186,11 @@ class _Voice {
         _b1.tune(350 + 900 * math.sin(math.pi * (t / _length).clamp(0.0, 1.0)));
       case SfxKind.step when e.surface == Surface.water:
         _b1.tune((600 + 1600 * math.min(1.0, t / 0.15)) * _pitch);
+      case SfxKind.swish:
+        // Sube de 600 a 2 400 Hz: el filo cortando el aire.
+        _b1.tune((600 + 1800 * (t / _length).clamp(0.0, 1.0)) * _pitch);
+      case SfxKind.hitWet:
+        _b1.tune((500 + 1500 * math.min(1.0, t / 0.2)) * _pitch);
       case SfxKind.step when e.surface == Surface.snow:
         // Crujido granulado: el ruido se abre y se cierra a saltos.
         _gate = _n.unit() < 0.55 ? 1 : 0.15;
@@ -228,6 +251,44 @@ class _Voice {
         _ph += 1318.5 / musicRate;
         if (t >= 0.07) _ph2 += 1975.5 / musicRate;
         return (note(_ph, t) + 0.8 * note(_ph2, t - 0.07)) * 0.08;
+      case SfxKind.swish:
+        final k = math.sin(math.pi * (t / _length).clamp(0.0, 1.0));
+        return _b1.run(w) * k * k * 0.9;
+      case SfxKind.hitFlesh:
+        // Golpe sordo: seno grave que cae y ruido apagado.
+        final body = _sin(60 * _pitch * (1 + 0.85 * math.exp(-t * 40))) *
+            math.exp(-t / 0.06);
+        return (body * 0.7 + _lp.run(w) * math.exp(-t / 0.03) * 1.4) * 0.5;
+      case SfxKind.hitHard:
+        // Seco y brillante: clic de ruido y dos parciales inarmónicos.
+        final click = _b1.run(w) * math.exp(-t / 0.012) * 1.6;
+        _ph2 += 1730 * _pitch / musicRate;
+        final ring = (_sin(1170 * _pitch) + 0.6 * math.sin(_twoPi * _ph2)) *
+            math.exp(-t / 0.045) *
+            0.25;
+        return (click + ring) * 0.45;
+      case SfxKind.hitWet:
+        final body = _sin(70 * _pitch * (1 + 0.7 * math.exp(-t * 35))) *
+            math.exp(-t / 0.06);
+        final splash = _b1.run(w) *
+            (t < 0.03 ? t / 0.03 : math.exp(-(t - 0.03) / 0.07));
+        return (body * 0.6 + _lp.run(w) * math.exp(-t / 0.03) + splash * 0.8) *
+            0.45;
+      case SfxKind.clang:
+        // Metal: parciales que se apagan, con clic al chocar.
+        double p(double hz, double decay) =>
+            math.sin(_twoPi * hz * _pitch * t) * math.exp(-t / decay);
+        final metal = p(1200, 0.12) + 0.7 * p(1870, 0.09) + 0.5 * p(2650, 0.06);
+        return (metal * 0.22 + _b1.run(w) * math.exp(-t / 0.008) * 0.8) * 0.5;
+      case SfxKind.parry:
+        // Campanada brillante con cola larga.
+        double p(double hz, double decay) =>
+            math.sin(_twoPi * hz * _pitch * t) * math.exp(-t / decay);
+        final bell = p(2637, 0.25) + 0.6 * p(3951, 0.18) + 0.3 * p(1318.5, 0.3);
+        return (bell * 0.25 + _b1.run(w) * math.exp(-t / 0.006) * 0.7) * 0.5;
+      case SfxKind.cloth:
+        final env = math.sin(math.pi * (t / _length).clamp(0.0, 1.0));
+        return _b1.run(w) * env * env * 0.7;
       case SfxKind.colossus:
         // Seno que cae de 55 a 32 Hz (más grave si es más grande) y
         // retumbo de ruido grave; de lejos, apagado.

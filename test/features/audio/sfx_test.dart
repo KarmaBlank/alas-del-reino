@@ -153,6 +153,25 @@ void main() {
       }
     });
 
+    test('los del combate suenan cortos y sin pasarse (§10.8.1)', () {
+      for (final k in [
+        SfxKind.swish,
+        SfxKind.hitFlesh,
+        SfxKind.hitHard,
+        SfxKind.hitWet,
+        SfxKind.clang,
+        SfxKind.parry,
+        SfxKind.cloth,
+      ]) {
+        for (final pitch in [0.7, 1.0, 1.3]) {
+          final (peak, rms, _) =
+              play(SfxEvent(k, gain: 1.2, pitch: pitch), seconds: 1.2);
+          expect(peak, inExclusiveRange(0.005, 0.5), reason: k.name);
+          expect(rms, greaterThan(1e-4), reason: k.name);
+        }
+      }
+    });
+
     test('el retraso se respeta y el volumen en 0 calla', () {
       final (_, _, first) =
           play(const SfxEvent(SfxKind.pickup, delay: 0.5), seconds: 1.5);

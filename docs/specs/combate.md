@@ -29,6 +29,27 @@ corrige el otro en el mismo cambio.
 - **Sigue**: la pelea empieza solo si un golpe conecta (tu golpe o el
   tajo de la salvaje). Nadie muere: se cansan.
 
+**Segundo pedido (2026-12-07, tarde)**: que se sienta como *Tainted
+Grail: The Fall of Avalon* y Skyrim, con **mucho feedback**, en 1.ª
+persona con la mano de la vista:
+
+1. Tajos que alternan dirección (derecha→izquierda, izquierda→derecha,
+   **estocada**), con anticipación, barrido y retorno visibles; el
+   fuerte se carga manteniendo y sale como un tajo pesado (§4.2–4.3).
+2. Esquiva: paso rápido hacia donde caminas, invulnerable un momento,
+   con cámara y sonido (§4.7).
+3. Bloqueo: el arma sube en la vista; un golpe bloqueado gasta
+   estamina, salta un chispazo y suena el metal (§4.4).
+4. Parry: destello, cámara lenta 0,1 s, sonido propio y ventana de
+   castigo (§4.4).
+5. Cada golpe que acierta: parón, temblor de cámara, partículas,
+   sonido según el material, la criatura retrocede y se tambalea, con
+   su número de daño; al aire, silbido (§4.6).
+6. **Estamina visible** que gastan atacar, esquivar y bloquear (§4.1).
+   Reemplaza la postura del jugador (`mundo_vivo.md` §12.3 queda así
+   cambiado por pedido del dueño); la postura de las salvajes sigue.
+7. Para probarlo: una salvaje de práctica en `--prueba` (§4.8).
+
 ## 1. Archivos
 
 | Archivo | Qué tiene |
@@ -120,22 +141,32 @@ Todo a **paso fijo de 1/60 s** (`CombatStep`): el estado del jugador
 avanza en pasos iguales aunque el cuadro dure otra cosa, así se siente
 igual a 30 y a 144 FPS.
 
-### 4.1 Postura (no hay estamina)
+### 4.1 Estamina (tuya) y postura (de las salvajes)
 
-`mundo_vivo.md` §12.3 ya decidió **postura en vez de estamina** (como
-Sekiro) y se respeta: atacar, cargar el fuerte, tensar y esquivar **no
-gastan nada**. Lo que cuesta es **defenderse mal**. La postura es la
-misma idea que la barra de quiebre de Ecos.
+**Cambio del 2026-12-07 (pedido del dueño, §0)**: antes el jugador no
+tenía estamina sino postura (como Sekiro). Ahora tiene **estamina**,
+como Skyrim o Tainted Grail: la gastan atacar, esquivar y bloquear.
 
-**Tu postura** (0–100, un arco fino bajo la mira que se ve solo si no
-está en 0):
+**Tu estamina** (0–100, `PlayerStamina`):
 
-| Qué | Número |
+| Qué | Gasta |
 |---|---|
-| Bloquear un golpe | **+18 × peso del golpe** (§8.2) |
-| Parry | **−10** (te alivia) |
-| Baja sola | **25/s** tras **1 s** sin subir (bloqueando, 10/s) |
-| Llena | **guardia rota**: tambaleado **1 s** y queda en 40 |
+| Débil 1 o 2 | **10** |
+| Estocada (débil 3) | **12** |
+| Fuerte | **22 + 13 × carga** (35 a tope), al soltarlo |
+| Esquiva | **20** |
+| Bloquear un golpe | **14 × peso del golpe** (§8.2) × (1 − alivio de la Pluma ligera) |
+| Parry | **nada**: te devuelve **10** |
+
+- **Se recupera** 35/s tras **0,7 s** sin gastar (bloqueando, 12/s).
+- **Con lo que quede**: una acción sale si te queda algo (> 0) y baja
+  hasta 0; no hace falta tener el costo entero (se siente ágil).
+- **Agotado** (llega a 0): no atacas ni esquivas hasta volver a **30**.
+  Puedes bloquear, pero un golpe bloqueado sin estamina **rompe la
+  guardia**: tambaleado **1 s**.
+- **HUD**: una barra fina bajo la mira, verde (`CombatCrossView`); se
+  ve en pelea o si no está llena, y se pone teja agotado (con el aviso
+  «Sin estamina» abajo en pelea).
 
 **La postura de una salvaje** (su barra de quiebre, se ve sobre su
 barra de aguante):
@@ -148,9 +179,6 @@ barra de aguante):
 | Baja sola | **6/s** tras **1,5 s** sin recibir |
 | Llena | **quebrada 2 s**: tambaleada, recibe **×1,5**, y un **fuerte** tuyo es **golpe decisivo ×2**. Luego vuelve a 0 y el tope sube 25 % (máx. ×2) |
 
-- Un golpe sin estamina no existe: el combo débil siempre sale. El
-  límite es el ritmo (los tiempos de §4.2) y la lectura de la salvaje.
-
 ### 4.2 Combo débil (clic izquierdo)
 
 Tres golpes encadenados. Cada uno tiene **preparación**, **golpe**
@@ -160,12 +188,14 @@ Tres golpes encadenados. Cada uno tiene **preparación**, **golpe**
 |---|---|---|---|---|---|
 | 1 (derecha a izquierda) | 0,10 s | 0,08 s | 0,22 s | ×1,0 | ×1,0 |
 | 2 (izquierda a derecha) | 0,10 s | 0,08 s | 0,22 s | ×1,0 | ×1,0 |
-| 3 (de arriba abajo) | 0,16 s | 0,10 s | 0,34 s | ×1,4 | ×1,6 |
+| 3 (**estocada** al frente) | 0,16 s | 0,10 s | 0,34 s | ×1,4 | ×1,6 |
 
 - Un clic durante el golpe o el reposo **encola** el siguiente (se
   siente ágil, no hay que clicar al milisegundo).
 - Sin clic en **0,45 s** tras el reposo, el combo vuelve al golpe 1.
 - Los tiempos se escalan por la **velocidad del arma** (§4.5).
+- Cada débil que conecta hace que la salvaje **se encoja 0,15 s**
+  (interrumpe su preparación) y **retroceda 0,4 u** (la estocada 0,6 u).
 
 ### 4.3 Golpe fuerte (mantener clic izquierdo)
 
@@ -173,7 +203,10 @@ Tres golpes encadenados. Cada uno tiene **preparación**, **golpe**
   atrás). Se suelta para golpear. La carga llega a tope en **0,9 s**.
 - Daño **×2,2**, **+50 %** a tope. Quiebre **×3**. Preparación 0,08 s,
   golpe 0,12 s, reposo 0,48 s.
-- Un fuerte que conecta **tambalea** a la salvaje (0,5 s; 1,0 s a tope).
+- Un fuerte que conecta **tambalea** a la salvaje (0,5 s; 1,0 s a tope)
+  y la hace **retroceder 1 u**.
+- En la vista: el arma se va atrás y arriba a la derecha y tiembla
+  más cuanto más cargas; al soltar baja en diagonal, pesada.
 - Mientras cargas caminas al 60 %.
 
 ### 4.4 Bloqueo y parry (mantener clic derecho)
@@ -187,6 +220,13 @@ Tres golpes encadenados. Cada uno tiene **preparación**, **golpe**
   ventana para soltar la habilidad de tu criatura (§7.3).
 - **Spamear no sirve**: volver a bloquear antes de 0,35 s de haber
   soltado no da ventana de parry.
+- **Bloqueo, feedback**: el arma sube cruzada en la vista; el golpe la
+  empuja atrás, gasta estamina (§4.1), salta un **chispazo** donde
+  choca y suena **metal** (`SfxKind.clang`). Temblor leve de cámara.
+- **Parry, feedback**: **destello** blanco de la vista (0,15 s), chispas
+  grandes, **cámara lenta 0,1 s** (el mundo al 25 %), un sonido propio
+  (campanada, `SfxKind.parry`) y el aviso «¡Parry!». La ventana de
+  castigo es el tambaleo de 1,2 s: tus golpes hacen ×1,5.
 - Con el arco tensado no se bloquea (el clic derecho cancela el tiro).
 
 ### 4.5 Cualquier cosa en la mano (`Weapons.profileOf`)
@@ -258,9 +298,30 @@ clic al aire no movía nada; la pose se calculaba y nadie la dibujaba):
   aleja hacia atrás; al soltar, un tirón hacia adelante que se apaga en
   0,25 s (no un corte en seco).
 - Las herramientas (hacha, pico, azada) siguen con su tajo propio
-  (`ChopSwing`); la pose del combate solo manda con un arma en la mano. Al conectar: **parón de 50 ms** (el golpe se siente), la cámara
-se sacude leve (0,05 rad el fuerte, 0,02 el débil) y la salvaje
-retrocede según el quiebre.
+  (`ChopSwing`); la pose del combate solo manda con un arma en la mano.
+- **Estocada** (débil 3): la mano se recoge atrás y sale recta al
+  frente, la punta adelante, y vuelve.
+
+**Feedback de cada golpe que acierta** (pedido del 2026-12-07, §0):
+
+| Qué | Débil | Estocada | Fuerte |
+|---|---|---|---|
+| **Parón** (el mundo se congela, `WorldGame.slowTime`) | 45 ms | 55 ms | 70 ms |
+| **Temblor de cámara** (`cameraKick`, giro / cabeceo) | 0,02 / 0,012 rad | 0,015 / 0,02 | 0,05 / 0,03 |
+| **Partículas** | chispas del color del material | igual | más y más grandes |
+| **Retroceso** de la salvaje | 0,4 u | 0,6 u | 1 u |
+
+- **Sonido de impacto** sintetizado según el material del cuerpo
+  (`HitMaterial`): **carne** (golpe sordo y grave: la mayoría),
+  **dura** (seco y brillante: elemento piedra o tierra, serpientes y
+  tentaculadas con caparazón) y **agua** (golpe con chapoteo: peces,
+  mantas y elemento agua). El fuerte suena más grave y fuerte.
+- **Número de daño**: junto a la barra de la salvaje arriba al centro
+  sale «−8» por 1 s (y la barra de aguante baja).
+- **Al aire** (no tocó a nadie): un **silbido** (`SfxKind.swish`), más
+  grave y largo el fuerte. Sin parón ni temblor.
+- El parón dura poco y no cambia la regla: el paso fijo sigue contando
+  igual, solo el mundo avanza más lento mientras dura.
 
 ### 4.7 Recibir golpes, vida y cansarse
 
@@ -268,10 +329,26 @@ retrocede según el quiebre.
   **armadura** (§6.1).
 - Tras un golpe: **tambaleado 0,25 s** (no ataca; puede bloquear y
   esquivar). Un golpe fuerte de salvaje que no bloqueas: 0,6 s.
-- **Esquiva** (Ctrl): la de siempre (0,2 s invulnerable), sin costo.
+- **Esquiva** (Ctrl; en el control, la de siempre): un paso rápido de
+  2 u en 0,35 s hacia donde caminas (hacia atrás si estás quieto),
+  **0,2 s invulnerable**. Gasta **20 de estamina**; agotado no sale.
+  La cámara se inclina hacia el lado del paso (y baja un poco) y suena
+  un **roce de ropa y aire** (`SfxKind.cloth`).
 - Vida 0: «estás cansado», fundido y reapareces en tu fogata o cama sin
   perder nada (`loop_criaturas.md` §14.1). Sales de la pelea y tu
   criatura vuelve contigo.
+
+### 4.8 Salvaje de práctica (`--prueba`)
+
+Para probar todo esto sin buscar una pelea:
+
+- Con `--prueba`, **F6** hace aparecer una salvaje de tierra del lugar
+  (la que más sale ahí; si no hay, cualquiera de tierra) a **6 u
+  delante** de ti, en el suelo.
+- Entra en pelea contigo **de una** (se abre la zona como si la hubieras
+  golpeado, sin el golpe): pelea, prepara sus golpes y no huye.
+- Sin `--prueba` F6 no hace nada. Solo una a la vez: otra F6 la
+  reemplaza si no estás peleando.
 
 ## 5. Arco
 
@@ -629,6 +706,13 @@ lleva la cuenta.
 
 ## 16. Cambios
 
+- 2026-12-07 (tarde): sensación Tainted Grail/Skyrim (§0, segundo
+  pedido): **estamina** del jugador en vez de postura (§4.1), estocada
+  como débil 3, encogerse y retroceder con cada golpe, feedback de
+  bloqueo y parry (chispazo, metal, destello, cámara lenta 0,1 s),
+  parón 45–70 ms y temblor, sonidos sintetizados por material, silbido
+  al aire, número de daño, esquiva con costo, cámara y roce (§4.7) y
+  la salvaje de práctica con F6 en `--prueba` (§4.8).
 - 2026-12-07: se empieza sin criatura: ave salvaje en su nido (E con 3
   bayas, `mount.md` §16), una sola afuera (sale una compañera → el ave
   descansa), migración por `combate.json` (`'domada'`, `'salvaje'`,

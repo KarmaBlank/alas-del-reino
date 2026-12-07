@@ -11,7 +11,21 @@ import '../../planet/domain/biome.dart';
 enum Surface { dirt, grass, rock, sand, water, snow }
 
 /// Tipos de efecto que sabe sintetizar el isolate.
-enum SfxKind { step, brush, whoosh, pickup, colossus }
+enum SfxKind {
+  step,
+  brush,
+  whoosh,
+  pickup,
+  colossus,
+  // Combate (§10.8.1): al final, los números viejos no cambian.
+  swish,
+  hitFlesh,
+  hitHard,
+  hitWet,
+  clang,
+  parry,
+  cloth,
+}
 
 /// Un efecto para el isolate (se manda como lista).
 class SfxEvent {

@@ -284,6 +284,18 @@ class WorldGame {
   /// Sacudida de la cámara al golpear (`primera_persona.md` §3).
   void cameraKick(double yaw, double pitch) => _followCamera.kick(yaw, pitch);
 
+  /// Que el mundo avance a [scale] del tiempo real durante [seconds]
+  /// (0: parón de impacto; 0,25: cámara lenta del parry, `combate.md`
+  /// §4.6). Si ya hay uno, gana el más largo y el más lento.
+  void slowTime(double seconds, double scale) {
+    if (autopilot || seconds <= 0) return;
+    if (_slowLeft <= 0) _slowScale = 1;
+    _slowLeft = math.max(_slowLeft, seconds);
+    _slowScale = math.min(_slowScale, scale.clamp(0.0, 1.0));
+  }
+
+  double _slowLeft = 0, _slowScale = 1;
+
   /// Lo que la cámara tenía a pie antes de montar (para volver al bajar).
   bool _footFirstPerson = true, _cameraRiding = false;
 
@@ -1130,7 +1142,14 @@ class WorldGame {
     if (_config == null) return;
     final sw = Stopwatch()..start(); // TEMPORAL
     _lapWatch..reset()..start();
-    _tickBody(dt, input);
+    // Parón de impacto o cámara lenta (`combate.md` §4.6): el mundo
+    // avanza más lento mientras dura (cuenta en tiempo real).
+    var world = dt;
+    if (_slowLeft > 0) {
+      _slowLeft -= dt;
+      world = dt * _slowScale;
+    }
+    _tickBody(world, input);
     _lap('resto');
     final ms = sw.elapsedMicroseconds / 1000;
     if (ms > _worstTick) _worstTick = ms;

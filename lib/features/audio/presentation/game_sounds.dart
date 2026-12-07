@@ -19,6 +19,11 @@ abstract final class GameSounds {
     if (e != null) MusicController.playSfx(e);
   }
 
+  /// Un sonido del combate (§10.8.1): silbido, impactos, metal, parry y
+  /// roce de la esquiva. [pitch] < 1 suena más grave (el fuerte).
+  static void combat(SfxKind kind, {double gain = 1, double pitch = 1}) =>
+      MusicController.playSfx(SfxEvent(kind, gain: gain, pitch: pitch));
+
   /// Algo entró a la mochila (§10.5).
   static void pickup() =>
       MusicController.playSfx(const SfxEvent(SfxKind.pickup));

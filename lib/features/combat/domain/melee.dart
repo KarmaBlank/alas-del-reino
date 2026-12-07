@@ -31,7 +31,7 @@ class Melee {
   Melee([this.weapon = Weapons.fists]);
 
   WeaponProfile weapon;
-  final PlayerPosture posture = PlayerPosture();
+  final PlayerStamina stamina = PlayerStamina();
 
   // ── Números de §4.2–4.4 ──
   static const chargeStart = 0.28, chargeFull = 0.9;
@@ -75,7 +75,7 @@ class Melee {
   /// este paso empezó a cortar.
   MeleeStrike? step(double dt, {required bool attack, required bool block}) {
     MeleeStrike? out;
-    posture.step(dt, blocking: phase == MeleePhase.blocking);
+    stamina.step(dt, blocking: phase == MeleePhase.blocking);
     _sinceBlockRelease += dt;
     final pressed = attack && !_attackWas;
     final released = !attack && _attackWas;
@@ -129,7 +129,7 @@ class Melee {
           phase == MeleePhase.recover;
       // Mantener: carga (o la pide para después del golpe en curso).
       if (attack && _hold >= chargeStart) {
-        if (phase == MeleePhase.idle) {
+        if (phase == MeleePhase.idle && stamina.canAct) {
           phase = MeleePhase.charging;
           t = 0;
         } else if (busy) {
@@ -142,10 +142,11 @@ class Melee {
             0.0,
             1.0,
           );
+          stamina.spend(PlayerStamina.heavyCost(charge));
           _start(SwingKind.heavy);
         } else if (_hold < chargeStart) {
           if (phase == MeleePhase.idle) {
-            _startLight();
+            if (stamina.canAct) _startLight();
           } else if (busy && swing != SwingKind.heavy) {
             _queued = true;
           }
@@ -174,11 +175,11 @@ class Melee {
           phase = MeleePhase.idle;
           t = 0;
           _idle = 0;
-          if (_wantHeavy && attack) {
+          if (_wantHeavy && attack && stamina.canAct) {
             phase = MeleePhase.charging;
           } else if (_queued) {
             _queued = false;
-            _startLight();
+            if (stamina.canAct) _startLight();
           }
           _wantHeavy = false;
         }
@@ -194,6 +195,9 @@ class Melee {
   }
 
   void _startLight() {
+    stamina.spend(
+      combo == 2 ? PlayerStamina.thrustCost : PlayerStamina.lightCost,
+    );
     _start(SwingKind.values[combo]);
     combo = (combo + 1) % 3;
     charge = 0;
@@ -241,6 +245,12 @@ class Melee {
 
   bool get blocking => phase == MeleePhase.blocking;
 
+  /// Puede esquivar: le queda estamina y no tiene la guardia rota (§4.7).
+  bool get canDodge => stamina.canAct && !(guardBroken && stagger > 0);
+
+  /// Empezó una esquiva: gasta su estamina (§4.1).
+  void dodged() => stamina.spend(PlayerStamina.dodgeCost);
+
   /// Cuánto camina mientras (carga 60 %, bloqueo 50 %).
   double get moveFactor => switch (phase) {
     MeleePhase.charging => 0.6,
@@ -258,12 +268,12 @@ class Melee {
   }) {
     if (phase == MeleePhase.blocking && frontal) {
       if (_parryArmed && t <= parryWindow) {
-        posture.parry();
+        stamina.parry();
         _parryArmed = false;
         return GuardResult.parried;
       }
-      if (posture.block(weight, relief: relief)) {
-        _stagger(PlayerPosture.brokenStagger, broken: true);
+      if (stamina.block(weight, relief: relief)) {
+        _stagger(PlayerStamina.brokenStagger, broken: true);
         return GuardResult.guardBroken;
       }
       return GuardResult.blocked;
@@ -308,7 +318,7 @@ class Melee {
     'ch': charge,
     'st': stagger,
     'gb': guardBroken,
-    'po': posture.toJson(),
+    'po': stamina.toJson(),
   };
 
   factory Melee.fromJson(Map<String, Object?> j) {
@@ -320,7 +330,7 @@ class Melee {
       ..charge = (j['ch'] as num?)?.toDouble() ?? 0
       ..stagger = (j['st'] as num?)?.toDouble() ?? 0
       ..guardBroken = j['gb'] == true;
-    m.posture.readJson((j['po'] as Map?)?.cast<String, Object?>() ?? const {});
+    m.stamina.readJson((j['po'] as Map?)?.cast<String, Object?>() ?? const {});
     return m;
   }
 }

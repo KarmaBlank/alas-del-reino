@@ -194,6 +194,27 @@ class SpawnTable {
     return null;
   }
 
+  /// La salvaje de práctica de `--prueba` (`combate.md` §4.8): la de
+  /// tierra que más sale en [habitat]; si no hay, la primera de tierra.
+  static SpeciesDef? practiceSpecies(Habitat? habitat, [CultureId? culture]) {
+    SpeciesDef? best;
+    var bestW = 0.0;
+    if (habitat != null) {
+      for (final (sp, w) in candidates(habitat, DayPhase.day, culture)) {
+        if (sp.aquatic || sp.plan == BodyPlan.fish) continue;
+        if (w > bestW) {
+          best = sp;
+          bestW = w;
+        }
+      }
+    }
+    if (best != null) return best;
+    for (final s in codexSpecies) {
+      if (s.implemented && s.plan != BodyPlan.bird && !s.aquatic) return s;
+    }
+    return null;
+  }
+
   /// Id compacto: 24 bits de celda, 3 de ranura y 5 de ciclo.
   static int idFor(int cellKey, int slot, int cycle) =>
       ((cellKey & 0xffffff) << 8) | ((slot & 7) << 5) | (cycle & 31);

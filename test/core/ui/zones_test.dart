@@ -50,7 +50,7 @@ final _combat = ValueNotifier<CombatView?>(CombatView(
   wild: [_unit('Lumbrecola'), _unit('Brasa'), _unit('Musguillo')],
   mine: _unit('Bruma'),
   charge: 1,
-  posture: 0.5,
+  stamina: 0.5,
   heavy: 0.6,
   log: const ['Brasa prepara Chispa', 'Bruma esquiva', '¡Lumbrecola quebrada!'],
   hint: 'Tu criatura pelea sola · Q suelta su habilidad',

@@ -227,7 +227,7 @@ class _WorldPageState extends State<WorldPage> {
       case PadAction.menu:
         _setCaptured(!_mouse.captured);
       case PadAction.dodge:
-        _game.dodge();
+        if (_combat.canDodge) _game.dodge();
       case PadAction.up:
         _camp.open.value ? _panel.add(PanelCommand.up) : _camp.toggleTorch();
       case PadAction.down:
@@ -556,6 +556,10 @@ class _WorldPageState extends State<WorldPage> {
       _camp.select(digit);
       return KeyEventResult.handled;
     }
+    // `--prueba`: una salvaje de práctica delante (`combate.md` §4.8).
+    if (key == LogicalKeyboardKey.f6 && _combat.practice()) {
+      return KeyEventResult.handled;
+    }
     if (key == LogicalKeyboardKey.f9) {
       _game.toggleCloudResolution();
       return KeyEventResult.handled;
@@ -631,8 +635,9 @@ class _WorldPageState extends State<WorldPage> {
     }
     if (key == LogicalKeyboardKey.controlLeft ||
         key == LogicalKeyboardKey.controlRight) {
-      // Esquivar (`loop_criaturas.md` §14); aturdido no (`combate.md`).
-      if (!_combat.stunned) {
+      // Esquivar (`loop_criaturas.md` §14); aturdido o sin estamina no
+      // (`combate.md` §4.7).
+      if (_combat.canDodge) {
         _game.dodge();
         _combat.dodge();
       }
@@ -1137,6 +1142,15 @@ class _WorldPageState extends State<WorldPage> {
               ),
             ],
             // Zona E (`ui.md` §6): una columna abajo al centro, sobre la
+            // Estamina bajo la mira y destello del parry (`combate.md`
+            // §4.1, §4.4).
+            if (mode == ViewMode.flight && !_showStart)
+              Positioned.fill(
+                child: CombatCrossView(
+                  view: _combat.hud,
+                  flash: _combat.flash,
+                ),
+              ),
             // barra (la barra mide ~70 px × escala): panel del aldeano,
             // avisos de criaturas y la pista de construir.
             Positioned(

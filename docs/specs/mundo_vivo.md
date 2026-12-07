@@ -492,6 +492,11 @@ Las criaturas del Códice nunca se pelean en acción (siguen la regla de
 
 ### 12.3 Postura en vez de estamina (como Sekiro)
 
+> **Cambiado el 2026-12-07** por pedido del dueño: el jugador **sí tiene
+> estamina** (atacar, esquivar y bloquear la gastan), como Skyrim o
+> Tainted Grail. La postura queda para los enemigos. Ver `combate.md`
+> §4.1.
+
 - El jugador **no tiene estamina** (decisión del paraguas). En su lugar,
   tú y cada enemigo tienen **postura**. Es la misma idea que la barra de
   quiebre de Ecos.

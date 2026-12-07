@@ -16,8 +16,12 @@ class CombatUnit {
     this.tired = false,
     this.onMe = false,
     this.statuses = '',
+    this.hit = 0,
   });
   final String name, statuses;
+
+  /// El último daño que le hiciste (en el último segundo), 0 si nada.
+  final int hit;
 
   /// Aguante y postura, 0–1 (redondeados para no reconstruir de más).
   final double hp, posture;
@@ -38,22 +42,34 @@ class CombatUnit {
       other.staggered == staggered &&
       other.tired == tired &&
       other.onMe == onMe &&
-      other.statuses == statuses;
+      other.statuses == statuses &&
+      other.hit == hit;
 
   @override
-  int get hashCode =>
-      Object.hash(name, hp, posture, level, broken, staggered, tired, onMe, statuses);
+  int get hashCode => Object.hash(
+    name,
+    hp,
+    posture,
+    level,
+    broken,
+    staggered,
+    tired,
+    onMe,
+    statuses,
+    hit,
+  );
 }
 
 /// Lo que muestra el HUD del combate. Non-null en una pelea, tensando el
-/// arco, cargando un fuerte o con la postura arriba.
+/// arco, cargando un fuerte o con la estamina sin llenar.
 class CombatView {
   const CombatView({
     this.inFight = false,
     this.wild = const [],
     this.mine,
     this.charge = 0,
-    this.posture = 0,
+    this.stamina = 1,
+    this.exhausted = false,
     this.draw = 0,
     this.heavy = 0,
     this.hint = '',
@@ -66,8 +82,11 @@ class CombatView {
   /// Carga de la habilidad de tu criatura (1 = lista para Q).
   final double charge;
 
-  /// Tu postura, la tensión del arco y la carga del fuerte (0–1).
-  final double posture, draw, heavy;
+  /// Tu estamina (§4.1), la tensión del arco y la carga del fuerte (0–1).
+  final double stamina, draw, heavy;
+
+  /// Sin estamina: no atacas ni esquivas hasta que vuelva.
+  final bool exhausted;
   final String hint;
   final List<String> log;
 
@@ -77,7 +96,8 @@ class CombatView {
       other.inFight == inFight &&
       other.mine == mine &&
       other.charge == charge &&
-      other.posture == posture &&
+      other.stamina == stamina &&
+      other.exhausted == exhausted &&
       other.draw == draw &&
       other.heavy == heavy &&
       other.hint == hint &&
@@ -93,7 +113,8 @@ class CombatView {
   }
 
   @override
-  int get hashCode => Object.hash(inFight, charge, posture, draw, heavy, hint);
+  int get hashCode =>
+      Object.hash(inFight, charge, stamina, exhausted, draw, heavy, hint);
 }
 
 /// Las 3 casillas (§6): armadura, mano y complemento.
@@ -138,8 +159,7 @@ class CombatTimelineView extends StatelessWidget {
   );
 }
 
-/// Abajo al centro: tu criatura y su carga (Q), tu postura, el arco y el
-/// fuerte. Cambia como mucho 10 veces por segundo.
+/// Abajo al centro: tu criatura y su carga (Q), el arco y el fuerte. Cambia como mucho 10 veces por segundo.
 class CombatBottomView extends StatelessWidget {
   const CombatBottomView({super.key, required this.view});
   final ValueNotifier<CombatView?> view;
@@ -211,6 +231,88 @@ class GearSlotsView extends StatelessWidget {
   );
 }
 
+/// Bajo la mira: tu estamina (§4.1), fina y verde; parpadea roja si
+/// estás agotado. Encima, el destello blanco del parry (§4.4). Ocupa la
+/// pantalla y no toma el mouse.
+class CombatCrossView extends StatefulWidget {
+  const CombatCrossView({super.key, required this.view, required this.flash});
+  final ValueNotifier<CombatView?> view;
+  final ValueNotifier<int> flash;
+
+  @override
+  State<CombatCrossView> createState() => _CombatCrossViewState();
+}
+
+class _CombatCrossViewState extends State<CombatCrossView>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _flash = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 150),
+    value: 1,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    widget.flash.addListener(_onFlash);
+  }
+
+  @override
+  void dispose() {
+    widget.flash.removeListener(_onFlash);
+    _flash.dispose();
+    super.dispose();
+  }
+
+  void _onFlash() => _flash.forward(from: 0);
+
+  @override
+  Widget build(BuildContext context) {
+    final k = UiScale.of(context);
+    return IgnorePointer(
+      child: Stack(
+        children: [
+          Center(
+            child: Padding(
+              padding: EdgeInsets.only(top: 44 * k),
+              child: ValueListenableBuilder<CombatView?>(
+                valueListenable: widget.view,
+                builder: (context, v, _) {
+                  final show = v != null && (v.inFight || v.stamina < 1);
+                  return AnimatedOpacity(
+                    opacity: show ? 1 : 0,
+                    duration: UiMotion.change,
+                    child: _bar(
+                      v?.stamina ?? 1,
+                      (v?.exhausted ?? false) ? UiColors.ember : UiColors.moss,
+                      k,
+                      height: 4,
+                      width: 90,
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+          AnimatedBuilder(
+            animation: _flash,
+            builder: (context, _) {
+              final a = (1 - _flash.value) * 0.45;
+              return a <= 0.001
+                  ? const SizedBox.shrink()
+                  : Positioned.fill(
+                      child: ColoredBox(
+                        color: Colors.white.withValues(alpha: a),
+                      ),
+                    );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Las piezas juntas en una capa. `world_page` las pone por separado.
 class CombatHudView extends StatelessWidget {
   const CombatHudView({super.key, required this.view});
@@ -272,13 +374,27 @@ Widget _unit(CombatUnit u, double k) => Opacity(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
-          '${u.onMe ? '⚠ ' : ''}${u.name} · Nv ${u.level}'
-          '${u.tired ? ' (cansada)' : ''}',
-          overflow: TextOverflow.ellipsis,
-          style: UiText.detail(k, color: UiColors.ink).copyWith(
-            fontWeight: u.onMe ? FontWeight.w700 : FontWeight.w500,
-          ),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                '${u.onMe ? '⚠ ' : ''}${u.name} · Nv ${u.level}'
+                '${u.tired ? ' (cansada)' : ''}',
+                overflow: TextOverflow.ellipsis,
+                style: UiText.detail(k, color: UiColors.ink).copyWith(
+                  fontWeight: u.onMe ? FontWeight.w700 : FontWeight.w500,
+                ),
+              ),
+            ),
+            // El daño que le hiciste (§4.6).
+            if (u.hit > 0)
+              Text(
+                '−${u.hit}',
+                style: UiText.detail(k, color: UiColors.ember).copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+          ],
         ),
         SizedBox(height: 3 * k),
         _bar(u.hp, UiColors.moss, k),
@@ -345,23 +461,12 @@ Widget _bottom(CombatView v, double k) {
           ),
         ],
       ),
-    if (v.posture > 0.02 || v.draw > 0 || v.heavy > 0)
+    if (v.draw > 0 || v.heavy > 0)
       Padding(
         padding: EdgeInsets.only(top: UiSpace.xs * k),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (v.posture > 0.02) ...[
-              Text('Postura ', style: UiText.detail(k)),
-              _bar(
-                v.posture,
-                v.posture > 0.75 ? UiColors.ember : UiColors.sky,
-                k,
-                height: 5,
-                width: 80,
-              ),
-              SizedBox(width: UiSpace.sm * k),
-            ],
             if (v.draw > 0) ...[
               Text('Arco ', style: UiText.detail(k)),
               _bar(v.draw, v.draw >= 1 ? UiColors.gold : UiColors.moss, k, height: 5, width: 80),
