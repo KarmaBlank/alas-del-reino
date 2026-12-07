@@ -357,3 +357,25 @@ profunda, luz de luna fría y suave, el prado con forma y brillo plateado.
 disco cuesta un producto punto por píxel del pase de nubes y 2 muestras
 de ruido solo dentro del disco; el brillo del pasto, unas pocas
 operaciones por píxel. 60 FPS en release, igual que de día.
+
+## Sombras limpias (2026-12-06)
+
+El dueño vio la sombra de los árboles sobre la hierba con grano y
+puntitos duros, sobre todo en el borde sol/sombra. Tres causas, tres
+arreglos:
+
+- **Filtro del sol**: `DirectionalShadowFilter.bilinearPcf` en vez del
+  Poisson girado por píxel (el ruido del giro, afilado después por el
+  corte cel, era el grano). Mismas 16 lecturas; es un uniforme, no otra
+  variante de shader. Penumbra `shadowSoftness` 0,16 (antes 0,25): con
+  4 tomas, una penumbra ancha mostraría 4 copias.
+- **Borde de pigmento** (`Watercolor` de `grass`, `grass_tiles` y
+  `terrain`): se oscurecía donde `fwidth(lit)` era alto, y `lit` incluye
+  la sombra proyectada; en cuadritos de 2 × 2 píxeles dejaba puntos en
+  el borde. Ahora sigue `sun_face`, el lado del sol sin la sombra
+  proyectada (relieve y hojas de pasto).
+- **Grano de papel en la sombra**: 0,035 y suave (antes 0,12 y duro).
+
+La sombra proyectada sigue fría (`cel_shadow`, azulada) y la de los
+árboles toma la silueta dentada de las hojas (el pase de sombra recorta
+igual que el de color).

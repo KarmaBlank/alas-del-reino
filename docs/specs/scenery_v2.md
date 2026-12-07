@@ -3,7 +3,7 @@
 Estado: **Aprobado** (2026-12-05, con las recomendaciones de §9). Pasos
 1–7 de §8 implementados juntos (el dueño pidió la fase completa para
 probarla de una vez): ver §10 y §11. Tras probarla, copas de racimos
-pintados y sin popping: §12. Presupuesto de dibujos tras juntar fases: §13; de GPU: §14; puntitos lejanos: §15; árboles de la referencia, pinos, bosque y LOD: §16 de este spec. Falta la alfombra (paso 8). Fase 2 de `loop_criaturas.md` §19
+pintados y sin popping: §12. Presupuesto de dibujos tras juntar fases: §13; de GPU: §14; puntitos lejanos: §15; árboles de la referencia, pinos, bosque y LOD: §16; la lámina del dueño y copas lejanas sin centelleo: §17 de este spec. Falta la alfombra (paso 8). Fase 2 de `loop_criaturas.md` §19
 (detalla §16). Al aprobarse reemplaza §2–§5 y §8 de `scenery.md`; la
 colisión (§6) se conserva.
 
@@ -495,3 +495,59 @@ instancia.
   (`sceneryScratch`; el motor la copia), y los impostores ya no guardan
   una matriz y una lista de atributos por instancia: al mover una se
   rearma desde su registro.
+
+## 17. Cuarta vuelta (2026-12-06): la lámina del dueño y copas lejanas sin centelleo
+
+El dueño revisó el build y mandó una lámina low-poly estilizada (fondo
+lavanda): dos pinos altos de capas en abanico o pluma con bordes
+dentados, un arbusto redondo de muchas hojitas dentadas y un árbol de
+copa redonda, tronco rojizo delgado y algo curvo. Verde vivo y saturado
+(como `#3fd46a`) con sombra propia en un verde algo más oscuro; troncos
+marrón rojizo y lisos; hojas como tarjetas recortadas de silueta nítida
+(no ruido); sombras lavanda o azuladas con la forma dentada del follaje.
+No se copia tal cual: se acerca el look. Manda sobre los colores de
+§12 y §16.1 (el degradado amarillo/azulado de la referencia anterior).
+
+### 17.1 Hojas y colores
+
+- **Racimo** (`LeafShape.cluster`): 7–10 hojas en punta alrededor
+  (`|cos|^2,5`) con dientes chicos, en vez del borde festoneado redondo.
+- **Abanico** (`LeafShape.fan`, nuevo): angosto en la base, ancho
+  afuera, con dientes de sierra que apuntan a la punta. La misma cuenta
+  en `leafKeeps` (Dart, para el impostor), `scenery.fmat` e
+  `impostor.fmat`.
+- **Colores** (lineales): hoja ancha de verde vivo (luz ≈ 0,07–0,14 /
+  0,5–0,58 / 0,12–0,15; oscuro ≈ 0,015 / 0,15 / 0,05), pino algo más
+  hondo y frío (0,04 / 0,34 / 0,14), troncos marrón rojizo (≈ 0,34 / 0,14
+  / 0,08; el abedul sigue blanco). `LeafTone`: lo que mira al sol × (1,1;
+  1,1; 0,82), la sombra propia × (0,7; 0,84; 0,95), un verde más oscuro y
+  algo frío, no azul ni amarillo.
+- **Roble**: copa redonda (radio 2,6–3,6, alto 0,37 h) sobre un tronco
+  más delgado (0,19–0,25) y más curvo. **Árbol alto**: tronco 0,16–0,21.
+- **Matas**: 70 racimos de 0,95 × la tarjeta (antes 50 de 1,15).
+
+### 17.2 Pinos por capas
+
+Cada rama lleva 2 abanicos que forman un techito (uno caído a cada
+lado) y, en la punta, un abanico que baja hacia afuera (antes una franja
+vertical de agujas, que de costado tapaba las capas). El cono de relleno
+y los mechones de la punta siguen con agujas. Radio de copa 2,1–2,9.
+Vista previa sin el juego (rasterizador propio): `fase2-plantas-lamina.png`
+en la carpeta de notas.
+
+### 17.3 Copas lejanas sin centelleo
+
+Sin MSAA no hay alfa a cobertura, así que el recorte se ajusta al
+tamaño del píxel en la tarjeta (`fwidth(leaf_uv)`):
+
+- `detail` = 1 − smoothstep(0,04; 0,2; px): los dientes y puntas más
+  chicos que un píxel se apagan hacia el contorno medio de cada forma.
+  Antes el recorte cambiaba píxel a píxel al mecerse: puntitos.
+- `grow` hasta 0,6 (antes 0,35): de lejos la hoja llena casi la tarjeta
+  y la copa se lee como masa.
+- Impostor: el corte de la silueta baja a 0,25 en los mips chicos (antes
+  0,3), con los mips de siempre: copa llena, sin huecos a cuadros.
+
+Costo: unas pocas operaciones más por píxel de hoja; el mismo número de
+tarjetas en los árboles; +40 % de vértices por mata (siguen siendo
+pocas: una capa instanciada). Sin medir en el juego.

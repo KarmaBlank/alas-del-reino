@@ -180,40 +180,42 @@ _Spec _specFor(PlantKind kind, math.Random rng, int variant) {
     case PlantKind.tallForest:
       final h = between(9, 14), r = between(2.5, 3.5);
       return _Spec(
-        height: h, trunkRadius: between(0.2, 0.26), trunkTop: 0.4 * h,
+        height: h, trunkRadius: between(0.16, 0.21), trunkTop: 0.4 * h,
         crownCenter: Vector3(0, 0.67 * h, 0),
         crownRadii: Vector3(r, 0.33 * h, r * between(0.85, 1)),
         attractors: 260, step: 0.45, influence: 3.0, kill: 0.7,
         blob: 1.05, blobFlat: 0.8, minBranch: 0.05,
-        dark: hue(Vector3(0.04, 0.12, 0.1)), light: hue(Vector3(0.3, 0.4, 0.1)),
-        bark: Vector3(0.42, 0.27, 0.17), lean: 0.04, twist: 0.12, card: 0.8,
+        // §17: verde vivo y saturado; tronco marrón rojizo.
+        dark: hue(Vector3(0.012, 0.13, 0.05)), light: hue(Vector3(0.07, 0.5, 0.12)),
+        bark: Vector3(0.34, 0.13, 0.07), lean: 0.04, twist: 0.12, card: 0.8,
       );
     case PlantKind.oak:
-      final h = between(5, 8), r = between(3, 4.5);
+      // §17: copa redonda sobre un tronco delgado y algo curvo.
+      final h = between(5.5, 8), r = between(2.6, 3.6);
       return _Spec(
-        height: h, trunkRadius: between(0.28, 0.36), trunkTop: 0.32 * h,
-        crownCenter: Vector3(0, 0.62 * h, 0),
-        crownRadii: Vector3(r, 0.36 * h, r * between(0.8, 0.95)),
+        height: h, trunkRadius: between(0.19, 0.25), trunkTop: 0.34 * h,
+        crownCenter: Vector3(0, 0.6 * h, 0),
+        crownRadii: Vector3(r, 0.37 * h, r * between(0.85, 1)),
         attractors: 230, step: 0.4, influence: 2.8, kill: 0.6,
         blob: 1.15, blobFlat: 0.75, minBranch: 0.05,
-        dark: hue(Vector3(0.05, 0.14, 0.11)), light: hue(Vector3(0.38, 0.44, 0.12)),
-        bark: Vector3(0.44, 0.28, 0.17), lean: 0.1, twist: 0.2,
+        dark: hue(Vector3(0.015, 0.15, 0.05)), light: hue(Vector3(0.09, 0.55, 0.12)),
+        bark: Vector3(0.36, 0.15, 0.08), lean: 0.12, twist: 0.24,
         card: 0.85,
       );
     case PlantKind.pine:
       // §16.2: la variante 0 alta y derecha; la 1 más baja y torcida.
       final crooked = variant.isOdd;
       final h = crooked ? between(6, 9) : between(8, 12);
-      final r = between(1.9, 2.6) * (crooked ? 1.1 : 1);
+      final r = between(2.1, 2.9) * (crooked ? 1.1 : 1);
       return _Spec(
         height: h, trunkRadius: between(0.15, 0.2), trunkTop: 0.9 * h,
         crownCenter: Vector3(0, 0.52 * h, 0),
         crownRadii: Vector3(r, 0.42 * h, r),
         attractors: 0, step: 0.5, influence: 0, kill: 0,
         blob: 0, blobFlat: 0.3, minBranch: 0.05,
-        // Verde azulado (más que antes).
-        dark: hue(Vector3(0.02, 0.07, 0.09)), light: hue(Vector3(0.12, 0.24, 0.2)),
-        bark: Vector3(0.36, 0.2, 0.12),
+        // §17: verde vivo algo más hondo y frío que la hoja ancha.
+        dark: hue(Vector3(0.008, 0.08, 0.05)), light: hue(Vector3(0.04, 0.34, 0.14)),
+        bark: Vector3(0.3, 0.11, 0.06),
         lean: crooked ? 0.09 : 0.015, twist: crooked ? 0.12 : 0.03,
       );
     case PlantKind.birch:
@@ -224,7 +226,7 @@ _Spec _specFor(PlantKind kind, math.Random rng, int variant) {
         crownRadii: Vector3(r, 0.3 * h, r),
         attractors: 130, step: 0.35, influence: 1.8, kill: 0.45,
         blob: 0.6, blobFlat: 0.85, minBranch: 0.03,
-        dark: hue(Vector3(0.07, 0.19, 0.1)), light: hue(Vector3(0.42, 0.5, 0.14)),
+        dark: hue(Vector3(0.03, 0.18, 0.06)), light: hue(Vector3(0.14, 0.58, 0.13)),
         bark: Vector3(0.75, 0.73, 0.68), lean: 0.05, twist: 0.06,
         card: 0.5,
       );
@@ -236,8 +238,8 @@ _Spec _specFor(PlantKind kind, math.Random rng, int variant) {
         crownRadii: Vector3(r, 0.24 * h, r),
         attractors: 180, step: 0.4, influence: 2.6, kill: 0.6,
         blob: 0.8, blobFlat: 0.7, minBranch: 0.05,
-        dark: hue(Vector3(0.08, 0.19, 0.12)), light: hue(Vector3(0.4, 0.48, 0.18)),
-        bark: Vector3(0.38, 0.28, 0.18), lean: 0.18, twist: 0.15, card: 0.6,
+        dark: hue(Vector3(0.03, 0.17, 0.07)), light: hue(Vector3(0.12, 0.5, 0.15)),
+        bark: Vector3(0.32, 0.16, 0.09), lean: 0.18, twist: 0.15, card: 0.6,
       );
     case PlantKind.roundBush:
     case PlantKind.berryBush:
@@ -248,7 +250,7 @@ _Spec _specFor(PlantKind kind, math.Random rng, int variant) {
         crownRadii: Vector3(0.6 * h, 0.5 * h, 0.6 * h),
         attractors: 0, step: 0, influence: 0, kill: 0,
         blob: 0.36 * h, blobFlat: 0.8, minBranch: 0,
-        dark: hue(Vector3(0.06, 0.16, 0.1)), light: hue(Vector3(0.34, 0.45, 0.12)),
+        dark: hue(Vector3(0.015, 0.14, 0.05)), light: hue(Vector3(0.08, 0.52, 0.13)),
         bark: Vector3(0.2, 0.15, 0.1),
       );
     case PlantKind.fern:
@@ -259,7 +261,7 @@ _Spec _specFor(PlantKind kind, math.Random rng, int variant) {
         crownRadii: Vector3(1.4 * h, 0.6 * h, 1.4 * h),
         attractors: 0, step: 0, influence: 0, kill: 0,
         blob: 0.42 * h, blobFlat: 0.45, minBranch: 0,
-        dark: hue(Vector3(0.07, 0.2, 0.08)), light: hue(Vector3(0.3, 0.5, 0.12)),
+        dark: hue(Vector3(0.03, 0.18, 0.05)), light: hue(Vector3(0.1, 0.5, 0.1)),
         bark: Vector3(0.2, 0.15, 0.1),
       );
     case PlantKind.dryBush:
@@ -283,8 +285,8 @@ _Spec _specFor(PlantKind kind, math.Random rng, int variant) {
         attractors: 0, step: 0, influence: 0, kill: 0,
         blob: rad, blobFlat: 1, minBranch: 0,
         // El musgo de encima.
-        dark: hue(Vector3(0.06, 0.15, 0.06)), light: hue(Vector3(0.3, 0.44, 0.12)),
-        bark: hue(Vector3(0.4, 0.28, 0.17)), card: rad * 1.1,
+        dark: hue(Vector3(0.03, 0.14, 0.04)), light: hue(Vector3(0.09, 0.42, 0.1)),
+        bark: hue(Vector3(0.33, 0.15, 0.08)), card: rad * 1.1,
       );
   }
 }
@@ -410,7 +412,8 @@ class _Grower {
         final tree = kind.isTree;
         // Cada tarjeta se paga en píxeles en la escena y la profundidad
         // (§14): de cerca, 150 racimos algo más grandes y más afuera.
-        fine.append(_clusterCards(tree ? 150 : 50, s.card * (tree ? 1.2 : 1.15)));
+        // Matas (§17): muchas hojitas dentadas, más chicas.
+        fine.append(_clusterCards(tree ? 150 : 70, s.card * (tree ? 1.2 : 0.95)));
         coarse.append(_clusterCards(tree ? 38 : 9, s.card * (tree ? 2.1 : 1.8)));
     }
     final berries = kind == PlantKind.berryBush;
@@ -983,8 +986,8 @@ class _Grower {
         final skirt = (out * 0.8 + upY)..normalize();
         if (coarse) {
           final hx = len * 0.62;
-          _card(b, base + dir * (len * 0.55), upY + out * 0.5, hx, hx * 0.7,
-              LeafShape.needles, along: dir, lightN: skirt, local: 0.6);
+          _card(b, base + dir * (len * 0.55), upY + out * 0.5, hx, hx * 0.75,
+              LeafShape.fan, along: dir, lightN: skirt, local: 0.6);
           continue;
         }
         for (var k = 0; k < 2; k++) {
@@ -993,14 +996,20 @@ class _Grower {
               ? base + (mid - base) * (t / 0.5)
               : mid + (tip - mid) * ((t - 0.5) / 0.5);
           final hx = len * 0.42 * (1.1 - 0.2 * k);
-          final face = upY + out * 0.35 + _randomDir() * 0.25;
-          _card(b, p, face, hx, hx * 0.62, LeafShape.needles,
+          // Las 2 hacen un techito sobre la rama (una caída a cada lado):
+          // de costado el piso se ve como una capa en abanico (§17.2).
+          final side = upY.cross(out)..normalize();
+          final face = upY + side * (k == 0 ? 0.75 : -0.75) +
+              _randomDir() * 0.15;
+          // Abanico o pluma dentada (§17): el piso se lee por capas.
+          _card(b, p, face, hx, hx * 0.72, LeafShape.fan,
               along: dir, lightN: skirt, local: 0.8);
         }
-        // La franja que cuelga: el borde caído, más a la sombra.
-        final hang = (out * 0.35 - upY)..normalize();
-        _card(b, tip - upY * (0.12 * rt), out + Vector3(0, -0.2, 0),
-            len * 0.34, 0.3 * rt, LeafShape.needles,
+        // El borde caído del piso: un abanico que baja hacia afuera (antes
+        // una franja vertical de agujas, que de costado tapaba las capas).
+        final hang = (out - upY * 0.55)..normalize();
+        _card(b, tip - upY * (0.08 * rt), upY + out * 0.6,
+            len * 0.36, len * 0.3, LeafShape.fan,
             along: hang, lightN: (out + upY * 0.35)..normalize(), local: 0.15);
       }
     }

@@ -308,16 +308,22 @@ fragment {
   // Pintado: pigmento que se junta donde cambia el tono, papel y granos
   // fijos a la pantalla (con poca fuerza) y la sombra que toma el color
   // propio, como un lavado húmedo.
+  // Lado del sol sin la sombra proyectada (lo llena `Light()`): el borde
+  // de pigmento sigue el relieve y las hojas, no el mapa de sombras, que
+  // en cuadritos de 2x2 dejaba puntitos duros (`lighting.md`, «Sombras limpias»).
+  float sun_face = 1.0;
+
   highp vec3 Watercolor(highp vec3 color, vec3 albedo, float lit) {
     vec4 wc = material_params.cel_wc;
     // Pasto: cada hoja cambia de tono; a la mitad para no ensuciar el manto.
-    float edge = smoothstep(0.08, 0.5, fwidth(lit)) * material_params.cel * 0.5;
+    float edge = smoothstep(0.08, 0.5, fwidth(sun_face)) * material_params.cel * 0.5;
     color *= mix(vec3(1.0), vec3(0.6, 0.58, 0.72), edge * wc.y);
     highp vec2 fc = gl_FragCoord.xy;
     float paper = WcNoise2(fc / 2.5 + vec2(6.85)) * 0.6 +
         WcNoise2(fc / 37.0 + vec2(102.75)) * 0.4;
-    float grain = smoothstep(0.55, 0.85, WcNoise2(fc / 1.6 + vec2(47.95)));
-    color *= 1.0 - wc.z * (0.1 * (paper - 0.5) + 0.12 * grain * (1.0 - lit));
+    // Grano suave y leve en la sombra: duro se veía como puntitos.
+    float grain = smoothstep(0.3, 0.95, WcNoise2(fc / 1.6 + vec2(47.95)));
+    color *= 1.0 - wc.z * (0.1 * (paper - 0.5) + 0.035 * grain * (1.0 - lit));
     // Mismo brillo, más color: la sombra de acuarela es un lavado claro.
     // (La primera versión también oscurecía y las sombras de las nubes
     // salían verde oscuro.)
@@ -354,6 +360,7 @@ fragment {
     ndl += WcBreath();
     float lambert = max(ndl, 0.0) * light.shadow * light.cone_attenuation;
     float soft = max(material_params.cel_soft * 2.0, 0.002);
+    sun_face = smoothstep(0.05 - soft, 0.05 + soft, ndl);
     float lit = smoothstep(0.05 - soft, 0.05 + soft, ndl) *
         // Sombra proyectada con borde algo suave: con corte duro se veían
         // los píxeles del mapa de sombras (manchas en escalera).

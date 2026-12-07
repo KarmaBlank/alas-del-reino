@@ -11,13 +11,17 @@ import 'package:flutter_scene/src/fmat/build_materials.dart'
 import 'package:flutter_scene/src/fmat/fmat.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// Los materiales de la escenografía v2 compilan con `impellerc` para
+/// Los materiales de la escenografía v2 y del suelo compilan con `impellerc` para
 /// OpenGL ES (el de Windows) en todas sus variantes: color, sombras,
 /// profundidad y vértices. Así se revisan sin `flutter build` (la carpeta
 /// `build/` la usa otra sesión).
 const _materials = [
   'assets/materials/scenery.fmat',
   'assets/materials/impostor.fmat',
+  // El suelo que recibe la sombra de los árboles (`lighting.md` §7).
+  'assets/materials/grass.fmat',
+  'assets/materials/grass_tiles.fmat',
+  'assets/materials/terrain.fmat',
 ];
 
 void main() {

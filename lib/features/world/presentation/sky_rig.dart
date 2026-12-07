@@ -32,7 +32,13 @@ class SkyRig {
       shadowMaxDistance: 220,
       shadowCascadeCount: 4,
       shadowMapResolution: 2048,
-      shadowSoftness: 0.25,
+      // PCF bilineal: sin el giro por píxel del Poisson, que en el borde
+      // sombra/sol de la hierba se veía como grano y puntitos duros
+      // (`lighting.md`, «Sombras limpias»). Mismas 16 lecturas; es un
+      // uniforme, no compila otra variante. Penumbra algo menor para que
+      // sus 4 tomas no se vean como copias.
+      shadowFilter: DirectionalShadowFilter.bilinearPcf,
+      shadowSoftness: 0.16,
       shadowFadeRange: 30,
     );
     scene

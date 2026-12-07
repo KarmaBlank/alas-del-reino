@@ -247,24 +247,32 @@ fragment {
   // variante (u); la fracción, la esquina (−1..1). [grow] engorda la hoja
   // (en unidades de la esquina) cuando ya mide pocos píxeles: de lejos las
   // hojas se juntan en una masa en vez de chispear a puntitos.
-  bool LeafKeeps(vec2 uv, float grow) {
+  bool LeafKeeps(vec2 uv, float grow, float detail) {
     float si = floor((uv.x + 2.0) / 4.0);
     float shape = floor((uv.y + 2.0) / 4.0);
     float x = uv.x - 4.0 * si, y = uv.y - 4.0 * shape;
     float s = si / 16.0;
     if (shape < 0.5) {
+      // Racimo (§17): 7–10 hojas en punta alrededor, con dientes chicos.
       float r = length(vec2(x, y));
       float a = atan(y, x);
-      float edge = 0.78 + 0.1 * sin(5.0 * a + 6.283 * s) +
-          0.07 * sin(9.0 * a + 13.7 * s) + 0.05 * sin(17.0 * a + 29.3 * s);
+      float lobes = 7.0 + floor(s * 4.0);
+      float tip = pow(abs(cos(0.5 * lobes * a + 6.283 * s)), 2.5);
+      float edge = 0.6 + mix(0.14, 0.32 * tip, detail) +
+          0.04 * detail * detail * sin(17.0 * a + 29.3 * s);
       return r < edge + grow;
     }
     float t = x * 0.5 + 0.5;
     float w;
     if (shape < 1.5) {
-      w = 0.75 * (1.0 - pow(t, 2.2)) * (0.7 + 0.3 * abs(sin(x * 14.0 + s * 6.283)));
+      w = 0.75 * (1.0 - pow(t, 2.2)) * mix(0.89, (0.7 + 0.3 * abs(sin(x * 14.0 + s * 6.283))), detail);
+    } else if (shape < 2.5) {
+      w = 0.58 * (1.0 - t * t) * mix(0.84, (0.55 + 0.45 * abs(sin(x * 9.0 + s * 6.283))), detail);
     } else {
-      w = 0.58 * (1.0 - t * t) * (0.55 + 0.45 * abs(sin(x * 9.0 + s * 6.283)));
+      // Abanico de pino: dientes de sierra que apuntan a la punta.
+      float saw = fract(t * 6.0 + s * 3.0);
+      w = 0.95 * pow(max(t, 0.0), 0.45) * (1.0 - pow(t, 5.0)) *
+          mix(0.81, (0.62 + 0.38 * saw), detail);
     }
     return abs(y) < w + grow;
   }
@@ -275,8 +283,9 @@ fragment {
   vec3 LeafTone(vec3 base, vec3 n) {
     vec3 sun = normalize(material_params.sun_dir);
     float t = smoothstep(-0.4, 0.8, dot(n, sun));
-    vec3 cool = base * vec3(0.78, 0.95, 1.12);
-    vec3 warm = base * vec3(1.22, 1.12, 0.62);
+    // §17: verde vivo; la sombra propia, un verde algo más oscuro.
+    vec3 cool = base * vec3(0.7, 0.84, 0.95);
+    vec3 warm = base * vec3(1.1, 1.1, 0.82);
     return mix(cool, warm, t);
   }
 
@@ -365,10 +374,15 @@ fragment {
     // Racimo de hojas: fuera del recorte no hay nada (tampoco en las
     // sombras: la del suelo es la de la silueta recortada).
     // Cuánto mide un píxel en la tarjeta: de cerca casi nada (hoja tal
-    // cual); de lejos la hoja crece hasta 0,35 y la tarjeta se llena.
+    // cual); de lejos la hoja crece hasta 0,6 y la tarjeta se llena.
     highp vec2 leaf_px = fwidth(leaf_uv);
-    float grow = clamp(max(leaf_px.x, leaf_px.y) * 0.75 - 0.03, 0.0, 0.35);
-    if (leaf && !LeafKeeps(leaf_uv, grow)) {
+    float px = max(leaf_px.x, leaf_px.y);
+    // De lejos (§17.3): los dientes más chicos que un píxel se apagan
+    // (`detail`) y la hoja crece hasta llenar casi la tarjeta. Sin eso el
+    // recorte cambiaba píxel a píxel al mecerse: la copa centelleaba.
+    float grow = clamp(px * 0.9 - 0.03, 0.0, 0.6);
+    float detail = 1.0 - smoothstep(0.04, 0.2, px);
+    if (leaf && !LeafKeeps(leaf_uv, grow, detail)) {
       material.base_color = vec4(0.0);
       discard;
     }

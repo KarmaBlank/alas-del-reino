@@ -390,4 +390,83 @@ void main() {
       }
     });
   });
+
+  group('look de la referencia (§17)', () {
+    bool keeps(int shape, double x, double y) {
+      final (u, v) = leafUv(x, y, shape, 3);
+      return leafKeeps(u, v);
+    }
+
+    test('abanico de pino: angosto en la base, ancho afuera y dentado', () {
+      double width(double x) {
+        var w = 0.0;
+        for (var y = 0.0; y < 1; y += 0.01) {
+          if (keeps(LeafShape.fan, x, y)) w = y;
+        }
+        return w;
+      }
+
+      expect(width(-0.95), lessThan(0.4));
+      expect(width(0.2), greaterThan(0.45));
+      // Dientes: el ancho sube y cae a saltos a lo largo de la pluma.
+      var drops = 0;
+      var last = width(-0.6);
+      for (var x = -0.58; x < 0.6; x += 0.02) {
+        final w = width(x);
+        if (w < last - 0.08) drops++;
+        last = w;
+      }
+      expect(drops, greaterThanOrEqualTo(3));
+    });
+
+    test('racimo: hojas en punta alrededor (no un círculo)', () {
+      var minR = 9.0, maxR = 0.0;
+      for (var k = 0; k < 360; k++) {
+        final a = k * math.pi / 180;
+        var r = 0.0;
+        while (r < 1.2 && keeps(LeafShape.cluster, r * math.cos(a), r * math.sin(a))) {
+          r += 0.01;
+        }
+        minR = math.min(minR, r);
+        maxR = math.max(maxR, r);
+      }
+      expect(maxR - minR, greaterThan(0.25));
+    });
+
+    test('verde vivo y tronco marrón rojizo', () {
+      for (final k in [PlantKind.oak, PlantKind.tallForest, PlantKind.pine]) {
+        final m = buildPlant(k, config.seed, 0).lod0;
+        var g = 0.0, r = 0.0, leaves = 0;
+        var br = 0.0, bg = 0.0, barks = 0;
+        for (var i = 0; i < m.vertexCount; i++) {
+          final mark = m.colors[i * 4 + 3];
+          if ((mark - SurfaceMark.leaves).abs() < 0.01) {
+            r += m.colors[i * 4];
+            g += m.colors[i * 4 + 1];
+            leaves++;
+          } else if ((mark - SurfaceMark.bark).abs() < 0.01) {
+            br += m.colors[i * 4];
+            bg += m.colors[i * 4 + 1];
+            barks++;
+          }
+        }
+        // El verde manda sobre el rojo (nada de oliva amarillento).
+        expect(g / leaves, greaterThan(2.5 * r / leaves), reason: k.name);
+        expect(br / barks, greaterThan(2.0 * bg / barks), reason: k.name);
+      }
+    });
+
+    test('los pinos llevan pisos en abanico', () {
+      final m = buildPlant(PlantKind.pine, config.seed, 0).lod0;
+      var fans = 0;
+      for (var i = 0; i < m.vertexCount; i++) {
+        final shape = ((m.uvs[i * 2 + 1] + 2) / 4).floor();
+        if ((m.colors[i * 4 + 3] - SurfaceMark.leaves).abs() < 0.01 &&
+            shape == LeafShape.fan) {
+          fans++;
+        }
+      }
+      expect(fans, greaterThan(100));
+    });
+  });
 }

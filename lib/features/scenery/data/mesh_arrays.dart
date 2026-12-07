@@ -41,6 +41,10 @@ abstract final class LeafShape {
 
   /// Fronda de helecho: larga, con folíolos.
   static const frond = 2;
+
+  /// Piso de pino en abanico o pluma (§17): angosto en la base, ancho
+  /// afuera, con dientes de sierra que apuntan a la punta.
+  static const fan = 3;
 }
 
 /// Variantes de recorte por forma (se guardan en el uv).
@@ -61,12 +65,12 @@ bool leafKeeps(double u, double v) {
   final x = u - 4 * si, y = v - 4 * shape;
   final s = si / leafSeeds;
   if (shape < 0.5) {
+    // Racimo (§17): 7–10 hojas en punta alrededor, con dientes chicos.
     final r = math.sqrt(x * x + y * y);
     final a = math.atan2(y, x);
-    final edge = 0.78 +
-        0.1 * math.sin(5 * a + 6.283 * s) +
-        0.07 * math.sin(9 * a + 13.7 * s) +
-        0.05 * math.sin(17 * a + 29.3 * s);
+    final lobes = 7 + (s * 4).floorToDouble();
+    final tip = math.pow(math.cos(0.5 * lobes * a + 6.283 * s).abs(), 2.5);
+    final edge = 0.6 + 0.32 * tip + 0.04 * math.sin(17 * a + 29.3 * s);
     return r < edge;
   }
   // A lo largo de x: de la base (−1) a la punta (1).
@@ -76,7 +80,12 @@ bool leafKeeps(double u, double v) {
         (0.7 + 0.3 * math.sin(x * 14 + s * 6.283).abs());
     return y.abs() < w;
   }
-  final w = 0.58 * (1 - t * t) * (0.55 + 0.45 * math.sin(x * 9 + s * 6.283).abs());
+  if (shape < 2.5) {
+    final w = 0.58 * (1 - t * t) * (0.55 + 0.45 * math.sin(x * 9 + s * 6.283).abs());
+    return y.abs() < w;
+  }
+  final saw = t * 6 + s * 3 - (t * 6 + s * 3).floorToDouble();
+  final w = 0.95 * math.pow(t, 0.45) * (1 - math.pow(t, 5)) * (0.62 + 0.38 * saw);
   return y.abs() < w;
 }
 
