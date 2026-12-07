@@ -17,7 +17,7 @@ Cada sistema se describe aquí **antes** de programarse (ver `CLAUDE.md`).
 | [scenery.md](scenery.md) | Rocas y árboles (escenografía) | Aprobado (implementado) |
 | [scenery_v2.md](scenery_v2.md) | Escenografía v2: árboles, arbustos y piedras nuevos, LOD con fundido e impostores para bosques frondosos (fase 2) | Aprobado (pasos 1–7 y racimos pintados sin popping; falta la alfombra) |
 | [worldgen.md](worldgen.md) | Generador de mundo multi-ruido (cordilleras, valles, ríos, cuevas); parte 2: continentes con carácter y puntos de interés (agujas, arcos, cascadas, islas, cañones, lagos de montaña, volcanes) con API de consulta | Aprobado (parte 1: superficie implementada; parte 2, fase 4: implementada) |
-| [audio.md](audio.md) | Sonido ambiental (olas, viento, agua, vegetación) | Aprobado |
+| [audio.md](audio.md) | Sonido ambiental (olas, viento, agua, vegetación) y música de piano sutil | Aprobado |
 | [mount.md](mount.md) | Primera/tercera persona, caminar, ave montura, caída libre | Aprobado |
 | [coop.md](coop.md) | Coop por internet (WebRTC + Firestore para presentarse) | Aprobado |
 | [distribution.md](distribution.md) | Instalador, actualizaciones y notas del parche | Aprobado |

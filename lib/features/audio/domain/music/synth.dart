@@ -1,5 +1,5 @@
 /// Síntesis de la música en vivo (`audio.md` §8): voces, secuenciador de
-/// las piezas de Ecos, reverb y mezcla con fundidos. Dart puro: corre en
+/// frases con silencios al azar (§8.8), reverb y mezcla con fundidos. Dart puro: corre en
 /// el isolate de audio y se prueba con `flutter test`.
 library;
 
@@ -56,15 +56,21 @@ class _Note {
     required this.gate,
     required int seed,
     this.drum,
+    this.vel = 1,
   }) : _noise = _Noise(seed | 1) {
     final p = pan.clamp(0.0, 1.0) * math.pi / 2;
     _gl = math.cos(p);
     _gr = math.sin(p);
     if (ins.voice == Voice.harp) _initString();
+    if (ins.voice == Voice.piano) _initPiano();
   }
 
   final Instrument ins;
   final double freq, amp, pan;
+
+  /// Fuerza del golpe (toque humano, ~0,88..1,12): el piano suena más
+  /// opaco cuanto más suave.
+  final double vel;
   final String? drum;
 
   /// Muestras hasta que empieza y muestras que se sostiene.
@@ -78,6 +84,21 @@ class _Note {
   double _relFrom = -1;
   int _relAge = 0;
   double _ph1 = 0, _ph2 = 0, _lp = 0, _lp2 = 0, _env = 0;
+
+  // Piano (§8.8.5): golpe que cae rápido, cola larga y brillo que se
+  // apaga, como multiplicadores por muestra (sin `exp` por muestra).
+  double _ph3 = 0, _fast = 1, _slow = 1, _bright = 1;
+  double _kFast = 1, _kSlow = 1, _kBright = 1;
+
+  void _initPiano() {
+    // La cola: [Instrument.decay] s en una nota media; los graves duran
+    // más (×1,4) y los agudos menos (×0,6).
+    final pitch = ((1000 - freq) / 900).clamp(0.0, 1.0);
+    final tail = math.max(0.3, ins.decay) * (0.6 + 0.8 * pitch);
+    _kFast = math.exp(-1 / (0.3 * musicRate));
+    _kSlow = math.exp(-1 / (tail * musicRate));
+    _kBright = math.exp(-3 / musicRate);
+  }
 
   // Cuerda pulsada (Karplus-Strong).
   Float64List? _ks;
@@ -134,9 +155,13 @@ class _Note {
     // Envolvente con su suelta al pasar la compuerta.
     double env;
     if (_age <= gate) {
-      env = ins.voice == Voice.piano
-          ? (t < 0.004 ? t / 0.004 : math.exp(-(t - 0.004) / (0.35 + ins.decay * 1.6)))
-          : _adsr(t);
+      if (ins.voice == Voice.piano) {
+        env = (t < 0.003 ? t / 0.003 : 1) * (0.5 * _fast + 0.5 * _slow);
+        _fast *= _kFast;
+        _slow *= _kSlow;
+      } else {
+        env = _adsr(t);
+      }
       _env = env;
     } else {
       if (_relFrom < 0) _relFrom = _env;
@@ -199,13 +224,24 @@ class _Note {
         }
         return s * 0.8 * env;
       case Voice.piano:
-        _ph1 += freq / musicRate;
-        _ph2 += freq / musicRate;
-        // FM de dos operadores (relación 1): el índice baja con la nota.
-        final index = 0.15 + 1.1 * math.exp(-t * 3.5);
-        final s = _sin(_ph1 + index * _sin(_ph2) * 0.16) +
-            0.18 * _sin(2 * _ph1 + 0.1 * _sin(_ph2));
-        return s * env;
+        // Dos cuerdas apenas desafinadas (±0,1 %: el batido lento) y un
+        // 2.º parcial algo inarmónico, como una cuerda de verdad.
+        _ph1 += freq * 1.001 / musicRate;
+        _ph2 += freq * 0.999 / musicRate;
+        _ph3 += freq * 2.003 / musicRate;
+        // FM (relación 1): el índice baja con la nota y con un golpe suave.
+        final index = 0.06 + 0.16 * vel * _bright;
+        _bright *= _kBright;
+        final s = _sin(_ph1 + index * _sin(_ph1)) +
+            _sin(_ph2 + index * _sin(_ph2)) +
+            0.22 * _bright * _sin(_ph3);
+        // Martillo: un soplo de ruido grave en los primeros 12 ms.
+        var hammer = 0.0;
+        if (t < 0.012) {
+          _lp += (_noise.next() - _lp) * 0.2;
+          hammer = _lp * 0.5 * vel * (1 - t / 0.012);
+        }
+        return s * 0.5 * env + hammer;
       case Voice.bass:
         _ph1 += _pitch(t) / musicRate;
         return (_sin(_ph1) + 0.25 * _sin(2 * _ph1) + 0.08 * _sin(3 * _ph1)) *
@@ -271,8 +307,9 @@ class _Note {
 
 /// Toca una pieza en bucle, con exactitud de muestra.
 class SongPlayer {
-  SongPlayer(this.song)
-      : _sps = song.samplesPerStep(musicRate),
+  SongPlayer(this.song, {int seed = 1})
+      : _human = (seed * 2654435761 + 12345) & 0x7fffffff | 1,
+        _sps = song.samplesPerStep(musicRate),
         _next = List.filled(song.tracks.length, 0),
         _strumFlip = List.filled(song.tracks.length, false);
 
@@ -284,6 +321,18 @@ class SongPlayer {
   int _pos = 0;
   int _seed = 1;
 
+  /// Azar del toque humano del piano (determinista por [seed]).
+  int _human;
+
+  double _rand() {
+    var x = _human;
+    x ^= (x << 13) & 0x7fffffff;
+    x ^= x >> 17;
+    x ^= (x << 5) & 0x7fffffff;
+    _human = x == 0 ? 1 : x;
+    return _human / 0x7fffffff;
+  }
+
   /// Tope de voces a la vez (`audio.md` §8.5).
   static const maxVoices = 48;
 
@@ -294,6 +343,13 @@ class SongPlayer {
   int get position => _pos;
 
   int get voices => _notes.length;
+
+  /// Una pieza sin bucle que ya llegó al final (sus notas pueden seguir
+  /// sonando).
+  bool get finished => !song.loop && _pos >= loopLength;
+
+  /// Terminada y sin nada sonando.
+  bool get silent => finished && _notes.isEmpty;
 
   /// Desde el principio y sin nada sonando.
   void restart() {
@@ -307,6 +363,14 @@ class SongPlayer {
       double gain) {
     var done = 0;
     while (done < frames) {
+      if (finished) {
+        // Sin bucle: después del final solo resuenan las colas.
+        for (final note in _notes) {
+          note.render(l, r, offset + done, frames - done, gain);
+        }
+        _notes.removeWhere((x) => x.done);
+        return;
+      }
       final room = loopLength - _pos;
       final n = math.min(frames - done, room);
       _spawn(_pos, _pos + n);
@@ -316,7 +380,7 @@ class SongPlayer {
       _notes.removeWhere((x) => x.done);
       _pos += n;
       done += n;
-      if (_pos >= loopLength) {
+      if (_pos >= loopLength && song.loop) {
         _pos = 0;
         _next.fillRange(0, _next.length, 0);
       }
@@ -330,8 +394,10 @@ class SongPlayer {
       final track = tracks[ti];
       final ev = track.events;
       final ins = track.instrument;
-      // Paneo: la melodía al centro, el resto un poco a cada lado.
-      final pan = ti == 0 ? 0.5 : 0.5 + (ti.isOdd ? -1 : 1) * (0.12 + 0.04 * (ti % 3));
+      // Paneo: la melodía al centro, el resto un poco a cada lado (el
+      // piano va por altura, abajo).
+      final trackPan = ti == 0 ? 0.5 : 0.5 + (ti.isOdd ? -1 : 1) * (0.12 + 0.04 * (ti % 3));
+      final piano = ins.voice == Voice.piano;
       var lastStart = -1, chordIndex = 0;
       while (_next[ti] < ev.length) {
         final e = ev[_next[ti]];
@@ -353,17 +419,25 @@ class SongPlayer {
         final midi = e.midi;
         final freq = midi == null ? 0.0 : midiToHz(midi + ins.transpose);
         final gate = math.max(1, (e.length * _sps * ins.gate).round());
+        // Piano: graves a la izquierda, agudos a la derecha (±0,25), y
+        // toque humano: fuerza ±12 % y entrada 0–16 ms (§8.8.5).
+        final pan = piano && midi != null
+            ? 0.5 + ((midi + ins.transpose - 60) / 36).clamp(-1.0, 1.0) * 0.25
+            : trackPan;
+        final vel = piano ? 1 + (_rand() * 2 - 1) * 0.12 : 1.0;
+        final lag = piano ? (_rand() * 0.016 * musicRate).round() : 0;
         // Muestras desde el principio de este tramo.
-        final delay = at - from + strum;
+        final delay = at - from + strum + lag;
         _add(_Note(
           ins: ins,
           freq: freq,
-          amp: ins.volume * track.gain,
+          amp: ins.volume * track.gain * vel,
           pan: pan,
           delay: delay,
           gate: gate,
           seed: _seed++ * 2654435761,
           drum: e.drum,
+          vel: vel,
         ));
         // Eco: tres repeticiones que se apagan.
         if (ins.echoSteps > 0 && ins.echoGain > 0) {
@@ -373,12 +447,13 @@ class SongPlayer {
             _add(_Note(
               ins: ins,
               freq: freq,
-              amp: ins.volume * track.gain * g,
+              amp: ins.volume * track.gain * vel * g,
               pan: pan + (k.isOdd ? 0.15 : -0.15),
               delay: delay + k * ins.echoSteps * _sps,
               gate: gate,
               seed: _seed++ * 2654435761,
               drum: e.drum,
+              vel: vel,
             ));
           }
         }
@@ -394,7 +469,7 @@ class SongPlayer {
 
 /// Reverb de sala grande (Freeverb chico: 4 peines + 2 pasatodo por lado).
 class Reverb {
-  Reverb({this.wet = 0.22, double room = 0.84, this.damp = 0.25})
+  Reverb({this.wet = 0.28, double room = 0.84, this.damp = 0.25})
       : _feedback = room {
     for (final side in [0, 23]) {
       for (final len in const [1116, 1188, 1277, 1356]) {
@@ -450,42 +525,144 @@ class Reverb {
   }
 }
 
-/// Valor eficaz que busca la normalización (−20 dBFS).
-const musicTargetRms = 0.1;
+/// Valor eficaz que busca la normalización (−23 dBFS, §8.8.6).
+const musicTargetRms = 0.0708;
 
-/// Ganancia que lleva [song] a [musicTargetRms], midiendo sus primeros
-/// [seconds] s (`audio.md` §8.4).
-double measureGain(Song song, {double seconds = 6}) {
-  final p = SongPlayer(song);
-  final frames = (seconds * musicRate).round();
+/// Ganancia que lleva [piece] a [musicTargetRms], midiendo sus primeras
+/// frases seguidas, **sin** los silencios de entre ellas, hasta juntar
+/// [seconds] s de sonido (`audio.md` §8.8.6).
+double measureGain(Piece piece, {double seconds = 8}) {
+  final target = (seconds * musicRate).round();
   const block = 1024;
   final l = Float64List(block), r = Float64List(block);
   var sum = 0.0;
-  var count = 0;
-  for (var done = 0; done < frames; done += block) {
-    l.fillRange(0, block, 0);
-    r.fillRange(0, block, 0);
-    p.render(l, r, 0, block, 1);
-    for (var i = 0; i < block; i++) {
-      sum += l[i] * l[i] + r[i] * r[i];
+  var frames = 0;
+  for (var k = 0; frames < target; k++) {
+    final p = SongPlayer(piece.phrases[k % piece.phrases.length], seed: k + 1);
+    var left = p.loopLength;
+    while (left > 0 && frames < target) {
+      final n = math.min(block, left);
+      l.fillRange(0, n, 0);
+      r.fillRange(0, n, 0);
+      p.render(l, r, 0, n, 1);
+      for (var i = 0; i < n; i++) {
+        sum += l[i] * l[i] + r[i] * r[i];
+      }
+      frames += n;
+      left -= n;
     }
-    count += 2 * block;
   }
-  final rms = math.sqrt(sum / math.max(1, count));
+  final rms = math.sqrt(sum / math.max(1, 2 * frames));
   return rms < 1e-6 ? 1 : (musicTargetRms / rms).clamp(0.05, 40.0);
+}
+
+/// Toca un [Piece] (§8.8.2): silencio inicial, una frase al azar (nunca
+/// la última ni la anterior), un silencio al azar de su rango y otra
+/// frase. Las colas de una frase siguen sonando en el silencio.
+class PiecePlayer {
+  PiecePlayer(this.piece) : _rng = (piece.seed * 2246822519 + 7) & 0x7fffffff | 1 {
+    restart();
+  }
+
+  final Piece piece;
+  int _rng;
+
+  /// Frases que todavía suenan (la actual y colas de las anteriores).
+  final List<SongPlayer> _active = [];
+  SongPlayer? _current;
+
+  /// Muestras de silencio hasta la próxima frase.
+  int _wait = 0;
+  int _last = -1, _prev = -1, _count = 0;
+
+  /// Muestras tocadas desde [restart].
+  int _clock = 0;
+
+  /// Las últimas frases que empezaron: (índice, muestra de inicio, muestra
+  /// de final de partitura o -1 si sigue). Para las pruebas.
+  final List<({int phrase, int start, int end})> log = [];
+
+  /// Frase que suena ahora (null: silencio entre frases).
+  int? get phrase => _current == null ? null : _last;
+
+  int get voices => _active.fold(0, (a, p) => a + p.voices);
+
+  double _rand() {
+    var x = _rng;
+    x ^= (x << 13) & 0x7fffffff;
+    x ^= x >> 17;
+    x ^= (x << 5) & 0x7fffffff;
+    _rng = x == 0 ? 1 : x;
+    return _rng / 0x7fffffff;
+  }
+
+  int _seconds(double a, double b) =>
+      ((a + (b - a) * _rand()) * musicRate).round();
+
+  /// Desde el silencio inicial y sin nada sonando.
+  void restart() {
+    _active.clear();
+    _current = null;
+    _clock = 0;
+    log.clear();
+    _wait = _seconds(piece.startMin, piece.startMax);
+  }
+
+  void _next() {
+    final n = piece.phrases.length;
+    int k;
+    var tries = 0;
+    do {
+      k = (_rand() * n).floor().clamp(0, n - 1);
+    } while ((k == _last || (k == _prev && n > 2)) && n > 1 && ++tries < 50);
+    _prev = _last;
+    _last = k;
+    final p = SongPlayer(piece.phrases[k], seed: piece.seed * 977 + ++_count);
+    _current = p;
+    _active.add(p);
+    if (log.length >= 64) log.removeAt(0);
+    log.add((phrase: k, start: _clock, end: -1));
+  }
+
+  /// Suma [frames] muestras en [l] y [r] desde [offset], × [gain].
+  void render(Float64List l, Float64List r, int offset, int frames,
+      double gain) {
+    var done = 0;
+    while (done < frames) {
+      if (_current == null && _wait <= 0) _next();
+      final cur = _current;
+      final n = cur == null
+          ? math.min(frames - done, _wait)
+          : math.min(frames - done, cur.loopLength - cur.position);
+      for (final p in _active) {
+        p.render(l, r, offset + done, n, gain);
+      }
+      _clock += n;
+      done += n;
+      if (cur == null) {
+        _wait -= n;
+      } else if (cur.finished) {
+        _current = null;
+        _wait = _seconds(piece.gapMin, piece.gapMax);
+        final e = log.last;
+        log[log.length - 1] = (phrase: e.phrase, start: e.start, end: _clock);
+      }
+      _active.removeWhere((p) => p.silent);
+    }
+  }
 }
 
 /// La mezcla de todos los temas con sus fundidos (`audio.md` §8.4).
 class MusicMixer {
-  MusicMixer(Map<String, Song Function()> themes, {this.extraGain = const {}})
+  MusicMixer(Map<String, Piece Function()> themes, {this.extraGain = const {}})
       : _themes = themes;
 
-  final Map<String, Song Function()> _themes;
+  final Map<String, Piece Function()> _themes;
 
-  /// Ganancia extra por tema (la pelea, +2 dB).
+  /// Ganancia extra por tema (ninguno la usa hoy).
   final Map<String, double> extraGain;
 
-  final _players = <String, SongPlayer>{};
+  final _players = <String, PiecePlayer>{};
   final _gains = <String, double>{};
   final _level = <String, double>{};
   final _target = <String, double>{};
@@ -507,10 +684,13 @@ class MusicMixer {
   /// Nivel actual de [theme] (0..1).
   double level(String theme) => _level[theme] ?? 0;
 
-  SongPlayer _player(String id) => _players[id] ??= () {
-        final song = _themes[id]!();
-        _gains[id] = measureGain(song) * (extraGain[id] ?? 1);
-        return SongPlayer(song);
+  /// El reproductor de [theme] (lo arma si hace falta).
+  PiecePlayer player(String theme) => _player(theme);
+
+  PiecePlayer _player(String id) => _players[id] ??= () {
+        final piece = _themes[id]!();
+        _gains[id] = measureGain(piece) * (extraGain[id] ?? 1);
+        return PiecePlayer(piece);
       }();
 
   /// Arma ya los temas (o solo [only]) y mide su ganancia, para no
