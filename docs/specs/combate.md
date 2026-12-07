@@ -766,7 +766,7 @@ sola con el aviso «Necesitas la mano izquierda».
 
 | | Espada | **Espada y escudo** | **Mandoble** |
 |---|---|---|---|
-| Daño base | 8 | **7** | **14** |
+| Daño base | 8 | **7** | **10** (era 14; §17.8) |
 | Velocidad | 1,0 | **1,15** (combo rápido) | **0,7** (lento y pesado) |
 | Alcance | 1,8 u | 1,7 u | **2,6 u** |
 | Arco | 100° | 100° | **130°** |
@@ -817,7 +817,8 @@ Sigue §5, y además:
   (no estamina). **No hay parry con bastón**: la defensa es esquivar o
   la barrera.
 - El bastón también golpea suave si no tienes maná para nada (como un
-  palo: daño 4, sin parry).
+  palo: daño 5, sin parry). Cada golpe que conecta devuelve **8 de
+  maná** (§17.8).
 - **Varita**: carga **30 % más rápido** y el hechizo hace **−20 %**.
   **Bastón**: normal, y +10 u de alcance a los proyectiles.
 - Recetas (mesa): bastón = palo 3, resina 2, pedernal 1; varita =
@@ -826,7 +827,9 @@ Sigue §5, y además:
 ### 17.5 Maná y elegir hechizo
 
 - **Maná** 0–100, barra azul bajo la de estamina (solo con bastón o
-  varita, o si no está llena). Vuelve **8/s** tras **1 s** sin gastar.
+  varita, o si no está llena). Vuelve **6/s** tras **1,5 s** sin gastar
+  (lento a propósito) y **+8** por cada golpe del bastón o la varita que
+  conecta (§17.8).
 - **Los hechizos se aprenden** con pergaminos (`pergamino_<id>`,
   objetos del inventario): tener el pergamino = conocerlo. Se hacen en
   la mesa con hoja 4, resina 1 y algo del elemento (§17.6).
@@ -844,25 +847,28 @@ proyectil o el anillo, y un estallido al llegar).
 
 | Hechizo (id) | Tipo | Maná | Carga | Qué hace |
 |---|---|---|---|---|
-| Impulso (`impulso`) | movimiento | 25 | 0,2 s | salto largo: te lanza hacia donde miras (8 u adelante, 4 arriba) |
-| Paso fugaz (`paso_fugaz`) | movimiento | 20 | 0,1 s | blink: apareces hasta 6 u adelante (no atraviesa paredes ni el suelo) |
+| Impulso (`impulso`) | movimiento | 25 | 0,2 s | salto largo: te lanza hacia donde miras (8 u adelante, 4 arriba); espera 3 s |
+| Paso fugaz (`paso_fugaz`) | movimiento | 20 | 0,1 s | blink: apareces hasta 6 u adelante (no atraviesa paredes ni el suelo); espera 2 s |
 | Caída lenta (`caida_lenta`) | movimiento | 15 | 0,2 s | 6 s cayendo a 2 u/s como mucho, sin daño de caída |
-| Curar (`curar`) | soporte jugadores | 35 | 0,8 s | +30 de vida a ti y a los jugadores a < 6 u |
-| Aura escudo (`aura`) | soporte jugadores | 40 | 0,8 s | a ti y a los jugadores a < 6 u: absorbe 25 de daño por 10 s |
-| Sanar criatura (`sanar`) | soporte criaturas | 30 | 0,6 s | +35 % del aguante de tu compañera (a < 20 u) |
-| Vigor (`vigor`) | soporte criaturas | 30 | 0,6 s | tu compañera: +20 % de daño 8 s y su **próxima habilidad (Q) ×1,5** |
+| Curar (`curar`) | soporte jugadores | 35 | 0,8 s | +20 de vida a ti y a los jugadores a < 6 u; espera 12 s |
+| Aura escudo (`aura`) | soporte jugadores | 40 | 0,8 s | a ti y a los jugadores a < 6 u: absorbe 15 de daño por 8 s; espera 20 s |
+| Sanar criatura (`sanar`) | soporte criaturas | 30 | 0,6 s | +35 % del aguante de tu compañera (a < 20 u); espera 10 s |
+| Vigor (`vigor`) | soporte criaturas | 30 | 0,6 s | tu compañera: +20 % de daño 8 s y su **próxima habilidad (Q) ×1,5**; espera 15 s |
 | Bola de fuego (`fuego`) | daño | 20 | 0,3 s | proyectil, daño 10 (×2 cargado), **quema** (1 pila) |
 | Lanza de hielo (`hielo`) | daño | 20 | 0,3 s | proyectil, daño 8, **ralentiza** 40 % por 3 s |
-| Rayo (`rayo`) | daño | 25 | 0,4 s | instantáneo a lo que miras (< 18 u), daño 9, **aturde** 0,6 s |
+| Rayo (`rayo`) | daño | 25 | 0,4 s | instantáneo a lo que miras (< 18 u), daño 11, **encoge** 0,4 s y deja **cargada**; sobre mojada: **Tormenta** |
 | Puño de tierra (`tierra`) | daño | 25 | 0,5 s | onda al frente (cono 60°, 5 u), daño 8, **empuja** 3 u, quiebre ×3 |
-| Ola (`agua`) | daño | 15 | 0,3 s | proyectil, daño 6, **moja** y **apaga** la quemadura |
+| Ola (`agua`) | daño | 15 | 0,3 s | proyectil, daño 8, **moja** y **apaga** la quemadura; sobre cargada: **Cortocircuito** |
 | Barrera (`barrera`) | defensa | 12/s | — | clic derecho mantenido (§17.4) |
 
 - Los de daño **abren pelea** como un golpe (§2) y pasan por la
   **afinidad** de elementos (§7.4: fuego a planta pega más, a agua
-  menos; el fuego pierde 25 % en zona de agua). Las **reacciones** no
-  las disparan directo: las arman con sus estados (fuego quema, agua
-  moja) para que las cierre la técnica de una criatura.
+  menos; el fuego pierde 25 % en zona de agua) y por las **reacciones**
+  (§5.2): mojar con la Ola y luego el Rayo es **Tormenta** (×1,5 y
+  tambalea 1,5 s); cargar con el Rayo y luego la Ola es
+  **Cortocircuito** (salta a la salvaje más cercana). Si el jugador
+  tiene criatura afuera, la reacción le carga la habilidad como una
+  suya.
 - **Coop**: curar y el aura viajan como mensaje (`CombatNet.spell`: id,
   dónde, carga) y cada PC aplica lo suyo; el aura se guarda en el
   estado del jugador (serializable). El daño a salvajes va por el
@@ -909,13 +915,125 @@ proyectil o el anillo, y un estallido al llegar).
 - Pendiente: los otros jugadores no ven tus proyectiles (como las
   flechas) ni tu luz en la mano; la vista en 3.ª persona no la muestra.
 
+### 17.8 Equilibrio: fácil de entrar, difícil de dominar (2026-12-07)
+
+Pedido del dueño: los hechizos estaban rotos frente al arco y las
+espadas; **los cuatro estilos valen lo mismo** y ninguno es la opción
+obvia. La magia no domina en daño: lo que la hace distinta es la
+utilidad, y la paga con maná, carga y esperas.
+
+**Pocos hechizos, bien hechos.** Hoy se aprenden **6** (uno o dos por
+tipo): **Impulso** (movimiento), **Curar** (jugadores), **Vigor**
+(criatura), **Ola** y **Rayo** (daño, que se combinan) y la
+**Barrera** (defensa, clic derecho). Los otros 7 siguen en el catálogo
+(`Spells.all`) sin receta de pergamino: llegan más adelante, uno a uno.
+`--prueba` conoce solo los activos.
+
+**Números comparables por estilo** (`StyleBalance`, simulado con las
+clases de verdad a paso fijo, 30 s contra un blanco quieto al alcance,
+sin defensa ni afinidad, con el mejor ritmo de cada uno; incluye
+agotarse y recuperar estamina o maná):
+
+| Estilo | Daño/s sostenido | Alcance | Defensa | Riesgo | Costo |
+|---|---|---|---|---|---|
+| Espada y escudo | **15,4** (fuertes; débiles 12,1) | 1,7 u | la mejor: pasa 5 %, estamina ×0,5, parry 0,22 s | bajo: siempre puede cubrirse | estamina ×0,9 |
+| Mandoble | **17,6** (fuertes; débiles 13,1) | 2,6 u, arco 130° | floja: pasa 30 %, parry 0,10 s | alto: lento, se compromete | estamina ×1,4 |
+| Arco | **16,8** (a tope cada 0,8 s) | hasta ~60 u | ninguna: esquivar | medio: cerca es débil | flechas (1 de 2 vuelve) |
+| Bastón y magia | **14,1** (Ola a tope mientras alcance + pinchar) | 22–40 u (hechizos), 1,8 u (palo) | Barrera (maná) y esquivar; sin parry | alto: cargar te frena ×0,5 y un golpe corta la carga | maná: 6/s y +8 por golpe |
+| Media | **16,0** | | | | |
+
+Un test (`style_balance_test.dart`) pide que **ningún estilo se
+aleje más de ±15 %** de la media. Si se cambia un número de arma,
+hechizo, estamina o maná, el test dice si rompió el equilibrio.
+
+**Lanzar es arriesgado:** mientras cargas caminas a la mitad; si te
+pegan cargando **pierdes la carga** (no el maná); los de apoyo tienen
+**espera** (Curar 12 s, Vigor 15 s, Impulso 3 s) y sus números son
+modestos (Curar +20, Aura 15 de escudo).
+
+**Fácil de entrar: los mismos controles para todos los estilos.**
+Clic ataca o lanza · mantener carga (el fuerte, el arco, el hechizo) ·
+clic derecho bloquea, cancela el tiro o levanta la Barrera · Ctrl
+esquiva · R cambia de hechizo (solo con bastón o varita). Nada más:
+un novato pelea bien al minuto.
+
+**Difícil de dominar: el tiempo y la lectura, no los menús.**
+- **Parry perfecto** (ventana de cada arma) y **esquiva justa**.
+- **Cancelar con la esquiva**: la esquiva corta el reposo de un golpe o
+  la carga del fuerte (no la preparación ni el golpe ya lanzado) y la
+  carga de un hechizo.
+- **Tiro a tope** (tambalea 0,3 s); el tiro a la cabeza queda para
+  después (hace falta saber dónde está la cabeza de cada plan).
+- **Combinar elementos**: Ola → Rayo (Tormenta), Rayo → Ola
+  (Cortocircuito), y las técnicas de tu criatura sobre lo que dejan.
+- **Mezclar**: el bastón pincha entre hechizos para recuperar maná.
+
+### 17.9 Tercera persona (pedido del dueño, 2026-12-07) — **Borrador**
+
+El juego es en 1.ª persona, pero al **montar** pasa a 3.ª y todo el
+combate tiene que verse y sentirse igual de bien ahí.
+
+- **Cámara a pie:** hoy hay 1.ª y 3.ª (`firstPersonAmount`). El combate
+  ya funciona en las dos (los golpes salen de `_eye`/`_lookDir`, no de
+  la mano); falta que el **cuerpo** lo muestre.
+- **El cuerpo del viajero anima cada acción** (con fórmulas, como la
+  mano de la vista, sin esqueleto nuevo): el tajo débil y el fuerte
+  (hombro y codo derechos siguen `WeaponPose`), el escudo arriba (brazo
+  izquierdo al frente), tensar el arco (brazo izquierdo extendido, el
+  derecho a la mejilla), cargar el hechizo (palma izquierda al frente
+  con la luz del elemento) y la esquiva (agacharse y rodar).
+- **Apuntar en 3.ª:** al tensar el arco o cargar un hechizo la cámara
+  se pone **sobre el hombro** (se acerca y corre a la derecha ~0,4 u) y
+  la mira del arco sale al centro; el hit-marker, los números de daño,
+  el parón y las chispas no cambian.
+- **Montado:** las mismas teclas (§17.10); el jinete anima disparar o
+  lanzar sobre la montura.
+- `--prueba`: la tecla de cámara (la de siempre) deja probarlo a pie.
+
+### 17.10 Combos con tu criatura en el aire, en tierra y en el agua (pedido del dueño, 2026-12-07) — **Borrador**
+
+El ejemplo del dueño: vuelas en el ave, ves un volador debajo, **te
+sueltas en pleno vuelo**, caes en picada **disparando hacia abajo**, el
+enemigo herido te persigue, **silbas** y el ave te **atrapa en el
+aire**, y sigues peleando montado. Lo mismo en tierra y agua.
+
+1. **Soltarse en el aire**: la tecla de bajarse (E) volando te suelta;
+   caes con la física de caída de siempre (paso fijo) y el ave sigue
+   cerca, planeando en círculo bajo ti.
+2. **Armas en caída libre**: el arco y los hechizos funcionan cayendo;
+   las flechas **heredan la velocidad de caída**. Al tensar en el aire,
+   **tiempo bala** opcional: 0,5 s a 0,4× de velocidad, cuesta 20 de
+   estamina, una vez por caída.
+3. **El ave te atrapa**: **X** (silbar) en el aire y el ave baja en
+   picada y te recoge **sin daño de caída**. Ventana generosa (llega si
+   silbas con > 1,2 s de caída por delante); tarde, caes con el daño de
+   siempre. Silbar en el último medio segundo o sobre el enemigo es el
+   rescate **justo** (destello y sonido, §6).
+4. **Pelear montado**: la montura ataca con su habilidad (§9, clic, clic
+   derecho y Q de siempre); el jinete **dispara el arco o lanza
+   hechizos** montado con las mismas teclas (con espada, tajos
+   laterales). **Embestir** con la montura a > 8 u/s hace daño (peso ×
+   rapidez). Los **voladores salvajes** persiguen y atacan en el aire.
+5. **En tierra**: saltar desde la montura al galope con un **ataque en
+   caída** (clic en el aire: golpe hacia abajo ×1,5) y silbar para que
+   te recoja al correr. **En agua**: saltar desde la montura acuática y
+   volver a montarla nadando (X).
+6. **Recompensa**: golpe en caída, tiro en el aire y rescate justo dan
+   **+25 % de daño** al siguiente golpe (o el rescate, un destello y
+   sonido propio) para que se sienta que lo hiciste bien.
+
+Reglas: mismas teclas de siempre; el dominio es el tiempo; equilibrado
+con §17.8 (los extras no pasan del +25 %); 60 FPS; el estado (cayendo
+de la montura, tiempo bala usado, ave en camino) se serializa para el
+coop. `--prueba` trae el ave domada y un **volador de práctica**.
+
 ### 17.7 Partes (un commit cada una)
 
 1. Espada y escudo y mandoble (§17.1–17.2), con su mano de la vista.
 2. El arco de §17.3.
 3. Bastón, varita, maná, pergaminos y los hechizos de §17.4–17.6.
 4. `--prueba` trae todo: espada y escudo, mandoble, arco, bastón,
-   varita, y conoce todos los hechizos. Los 13 pergaminos no cabían en
+   varita, y conoce los hechizos activos (§17.8). Los 13 pergaminos no cabían en
    la mochila (39 de 40 casillas ya iban ocupadas), así que en
    `--prueba` los hechizos se conocen sin pergamino, y la mochila tiene
    48 casillas (una fila más) para que entren las armas y quede lugar.

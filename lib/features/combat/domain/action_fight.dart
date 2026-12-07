@@ -711,9 +711,13 @@ class ActionFight {
     if (f.exposed > 0) mult *= exposedMult;
     final spell = Spells.byId(h.spell);
     final element = spell?.element;
+    Reaction? reaction;
     if (element != null) {
       mult *= Elements.affinity(element, f.c.elements);
       if (waterZone && element == CreatureElement.fire) mult *= 0.75;
+      // Combinar elementos (§17.8): mojar y luego el rayo es Tormenta.
+      reaction = Elements.reaction(element, f.c.statuses);
+      if (reaction == Reaction.storm || reaction == Reaction.bake) mult *= 1.5;
     }
     final dmg = math
         .max(1, (h.base * mult * (1 - f.c.defensePercent)).round())
@@ -721,7 +725,11 @@ class ActionFight {
     final source = 'j:$player';
     _damage(f, dmg, source: source);
     if (h.burn) _addStatus(f, Status.burn);
-    if (spell != null) _spellEffect(f, spell, h.charge);
+    if (reaction != null) {
+      _react(creatureOf(player), f, reaction, dmg, source: source);
+    } else if (spell != null) {
+      _spellEffect(f, spell, h.charge);
+    }
     _poise(f, h.poise * (f.exposed > 0 ? 2 : 1), byPlayer: true);
     if (firstStrikePending) {
       firstStrikePending = false;
@@ -736,10 +744,12 @@ class ActionFight {
       );
     } else if (h.arrow && h.charge >= 0.95) {
       _stagger(f, 0.3, byPlayer: true);
-    } else if (h.spell == Spells.rayo) {
-      _stagger(f, Spells.stunTime, byPlayer: true);
+    } else if (reaction != null) {
+      // La reacción ya hizo lo suyo (la Tormenta tambalea).
     } else {
       _flinch(f); // también las flechas (§17.3)
+      // El rayo encoge más (§17.8).
+      if (h.spell == Spells.rayo && f.flinch > 0) f.flinch = Spells.stunTime;
     }
     if (p != null) {
       p
@@ -762,6 +772,8 @@ class ActionFight {
       case Spells.agua:
         f.c.statuses.remove(Status.burn);
         _addStatus(f, Status.wet);
+      case Spells.rayo:
+        _addStatus(f, Status.charged);
     }
   }
 
@@ -856,11 +868,13 @@ class ActionFight {
     if (!from.wild) _gainCharge(from, chargeOwnHit);
   }
 
-  void _react(Fighter from, Fighter to, Reaction r, double dmg) {
+  void _react(Fighter? from, Fighter to, Reaction r, double dmg,
+      {String? source}) {
+    final src = source ?? from!.id;
     events.add(
       FightEvent(FightEventKind.reaction, target: to.id, at: to.pos.clone(), text: r.label),
     );
-    if (!from.wild) _gainCharge(from, chargeReaction);
+    if (from != null && !from.wild) _gainCharge(from, chargeReaction);
     final st = to.c.statuses;
     switch (r) {
       case Reaction.storm:
@@ -880,10 +894,10 @@ class ActionFight {
           to.c.maxHp * 0.7,
           to.c.maxHp * 0.025 * n,
         );
-        _damage(to, conv.roundToDouble(), source: from.id);
+        _damage(to, conv.roundToDouble(), source: src);
         for (final o in fighters.values) {
           if (o == to || o.wild != to.wild || o.tired) continue;
-          _damage(o, (conv * 0.3).roundToDouble(), source: from.id);
+          _damage(o, (conv * 0.3).roundToDouble(), source: src);
         }
       case Reaction.shortCircuit:
         Fighter? near;
@@ -896,7 +910,7 @@ class ActionFight {
             near = o;
           }
         }
-        if (near != null) _damage(near, (dmg * 0.5).roundToDouble(), source: from.id);
+        if (near != null) _damage(near, (dmg * 0.5).roundToDouble(), source: src);
     }
   }
 

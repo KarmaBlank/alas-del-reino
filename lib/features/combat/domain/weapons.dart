@@ -183,7 +183,7 @@ abstract final class Weapons {
     // Mandoble (§17.2): lento, pesado, más daño y alcance; peor parry.
     WeaponProfile(
       id: CombatItems.mandoble,
-      damage: 14,
+      damage: 10,
       speed: 0.7,
       reach: 2.6,
       arcDeg: 130,
@@ -216,7 +216,7 @@ abstract final class Weapons {
     // Bastón y varita (§17.4): golpean suave, sin parry; lanzan.
     WeaponProfile(
       id: CombatItems.baston,
-      damage: 4,
+      damage: 5,
       speed: 1.0,
       reach: 1.8,
       arcDeg: 80,

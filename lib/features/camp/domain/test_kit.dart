@@ -32,8 +32,8 @@ abstract final class TestKit {
     (Items.cana, 1),
     (CombatItems.arco, 1),
     (CombatItems.flecha, 30),
-    // Las armas de `combate.md` §17 (los hechizos se conocen todos en
-    // `--prueba`, sin pergaminos: no cabían).
+    // Las armas de `combate.md` §17 (los hechizos activos, §17.8, se
+    // conocen en `--prueba` sin pergaminos: no cabían).
     (CombatItems.espadaEscudo, 1),
     (CombatItems.mandoble, 1),
     (CombatItems.baston, 1),

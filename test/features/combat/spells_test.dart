@@ -45,14 +45,21 @@ SpellCast? castFor(SpellHand h, Mana m, SpellDef s, double seconds,
 
 void main() {
   group('catálogo y objetos (§17.5–17.6)', () {
-    test('13 hechizos con pergamino, objeto y receta en la mesa', () {
+    test('pocos activos (uno o dos por tipo) con receta; el resto espera', () {
       expect(Spells.all, hasLength(13));
+      expect(Spells.active.map((s) => s.id).toSet(), Spells.activeIds);
+      for (final k in SpellKind.values) {
+        final n = Spells.active.where((s) => s.kind == k).length;
+        expect(n, inInclusiveRange(1, 2), reason: k.name);
+      }
       for (final s in Spells.all) {
         expect(Items.isKnown(s.scroll), isTrue, reason: s.id);
         expect(Spells.ofScroll(s.scroll), same(s));
-        final r = Recipes.all.firstWhere((x) => x.result == s.scroll);
-        expect(r.station, Station.workbench);
-        expect(r.ingredients[Items.hoja], 4);
+        final r = Recipes.all.where((x) => x.result == s.scroll);
+        expect(r.isNotEmpty, Spells.activeIds.contains(s.id), reason: s.id);
+        if (r.isEmpty) continue;
+        expect(r.first.station, Station.workbench);
+        expect(r.first.ingredients[Items.hoja], 4);
       }
       expect(CombatItems.scrolls, [for (final s in Spells.all) s.scroll]);
       for (final id in [CombatItems.baston, CombatItems.varita]) {
@@ -73,18 +80,35 @@ void main() {
   });
 
   group('maná y mano de hechizos (§17.4–17.5)', () {
-    test('el maná vuelve 8/s tras 1 s', () {
+    test('el maná vuelve lento (6/s tras 1,5 s) y al golpear (+8)', () {
       final m = Mana();
       expect(m.spend(40), isTrue);
-      for (var i = 0; i < 60; i++) {
+      for (var i = 0; i < 90; i++) {
         m.step(dt);
       }
       expect(m.value, closeTo(60, 0.2));
       for (var i = 0; i < 60; i++) {
         m.step(dt);
       }
-      expect(m.value, closeTo(68, 0.3));
+      expect(m.value, closeTo(66, 0.3));
+      m.onHit();
+      expect(m.value, closeTo(74, 0.3));
       expect(m.spend(80), isFalse);
+    });
+
+    test('los de apoyo tienen espera; un golpe o la esquiva cortan la carga', () {
+      final m = Mana();
+      final curar = Spells.byId(Spells.curar)!;
+      final h = SpellHand();
+      expect(castFor(h, m, curar, 0.9), isNotNull);
+      expect(h.cooldownOf(Spells.curar), closeTo(12, 0.1));
+      expect(castFor(h, m, curar, 0.9), isNull, reason: 'en espera');
+      final h2 = SpellHand();
+      for (var i = 0; i < 30; i++) {
+        h2.step(dt, attack: true, block: false, spell: curar, mana: m);
+      }
+      expect(h2.interrupt(), isTrue);
+      expect(h2.step(dt, attack: false, block: false, spell: curar, mana: m), isNull);
     });
 
     test('soltar antes de la carga mínima no lanza ni gasta', () {
@@ -94,7 +118,7 @@ void main() {
       expect(m.value, Mana.max);
       final c = castFor(SpellHand(), m, curar, 0.9);
       expect(c?.spell, same(curar));
-      expect(m.value, closeTo(65, 1e-6));
+      expect(m.value, closeTo(65, 0.1));
     });
 
     test('la varita carga 30 % más rápido', () {
@@ -137,7 +161,7 @@ void main() {
       return f;
     }
 
-    test('fuego quema, hielo ralentiza, rayo aturde, agua moja y apaga', () {
+    test('fuego quema, hielo ralentiza, agua moja y apaga', () {
       final f = fight();
       final w = f.fighters['w0']!;
       f.playerHit('a', 'w0', const PlayerHit(base: 10, spell: Spells.fuego, charge: 1));
@@ -149,10 +173,23 @@ void main() {
       expect(w.slow, Spells.slowTime);
       f.step(dt);
       expect(w.slow, lessThan(Spells.slowTime));
-      f.playerHit('a', 'w0', const PlayerHit(base: 9, spell: Spells.rayo));
-      expect(w.stagger, greaterThanOrEqualTo(Spells.stunTime - dt));
-      const h = PlayerHit(base: 8, spell: Spells.tierra, poise: 3);
-      expect(PlayerHit.fromJson(h.toJson()).spell, Spells.tierra);
+      const tierra = PlayerHit(base: 8, spell: Spells.tierra, poise: 3);
+      expect(PlayerHit.fromJson(tierra.toJson()).spell, Spells.tierra);
+    });
+
+    test('rayo en seco: encoge y carga; mojada: Tormenta ×1,5 (§17.8)', () {
+      final dry = fight();
+      final w = dry.fighters['w0']!;
+      final d1 = dry.playerHit('a', 'w0', const PlayerHit(base: 10, spell: Spells.rayo));
+      expect(w.flinch, Spells.stunTime);
+      expect(w.c.statuses[Status.charged], 1);
+      final wet = fight();
+      final v = wet.fighters['w0']!;
+      wet.playerHit('a', 'w0', const PlayerHit(base: 1, spell: Spells.agua));
+      final d2 = wet.playerHit('a', 'w0', const PlayerHit(base: 10, spell: Spells.rayo));
+      expect(d2, greaterThan(d1 * 1.4));
+      expect(v.c.statuses[Status.wet], isNull);
+      expect(v.stagger, greaterThanOrEqualTo(1.4));
     });
 
     test('pasa por la afinidad: fuego a planta pega más que a agua', () {

@@ -221,7 +221,10 @@ class CombatController implements DuelHost {
 
   /// Lo que camina mientras carga, bloquea o tensa (y la armadura).
   double get walkFactor =>
-      math.min(melee.moveFactor, bow.moveFactor) * equipment.walkFactor;
+      math.min(melee.moveFactor, bow.moveFactor) *
+      // Cargar un hechizo te deja lento y expuesto (§17.8).
+      (spellHand.charging ? 0.5 : 1) *
+      equipment.walkFactor;
 
   /// La pelea donde estoy dentro (null si ninguna).
   _Fight? get _mine {
@@ -489,6 +492,7 @@ class CombatController implements DuelHost {
     final dodging = !_riding && game.dodging;
     if (dodging && !_wasDodging) {
       melee.dodged();
+      spellHand.interrupt(); // la esquiva corta la carga (§17.8)
       GameSounds.combat(SfxKind.cloth);
       final rider = game.localState.rider;
       final cam = game.cameraNode.globalTransform;
@@ -1378,6 +1382,8 @@ class CombatController implements DuelHost {
       }
     }
     if (first != null) {
+      // El bastón o la varita que conecta devuelve maná (§17.8).
+      if (w.isCaster) mana.onHit();
       // Parón, temblor y sonido según el material (§4.6).
       game.slowTime(HitFeedback.hitStop(s.kind), 0.05);
       final (yaw, pitch) = HitFeedback.kick(s.kind);
@@ -1504,7 +1510,8 @@ class CombatController implements DuelHost {
 
   // ── La magia (§17.4–17.6) ────────────────────────────────────────────
 
-  /// En `--prueba` se conocen todos (§17.7: no cabían los pergaminos).
+  /// En `--prueba` se conocen los activos (§17.7: no cabían los
+  /// pergaminos).
   bool get _knowsBarrier =>
       TestMode.on ||
       camp.inventory.count(Spells.byId(Spells.barrera)!.scroll) > 0;
@@ -1513,6 +1520,7 @@ class CombatController implements DuelHost {
   List<SpellDef> get knownSpells => [
     for (final s in Spells.all)
       if (s.kind != SpellKind.defense &&
+          Spells.activeIds.contains(s.id) &&
           (TestMode.on || camp.inventory.count(s.scroll) > 0))
         s,
   ];
@@ -1591,6 +1599,11 @@ class CombatController implements DuelHost {
 
   /// Daño que me llega: primero lo absorbe el Aura (§17.6).
   void _hurt(double dmg) {
+    // Te pegaron cargando: se pierde la carga (§17.8).
+    if (spellHand.interrupt()) {
+      view.fizzle(_myPos + _myPos.normalized() * 0.2);
+      _logLine('Hechizo cortado');
+    }
     if (aura > 0 && auraLeft > 0) {
       final a = math.min(aura, dmg);
       aura -= a;
@@ -2430,8 +2443,12 @@ class CombatController implements DuelHost {
         ? ''
         : chosen == null
         ? 'Sin hechizos'
+        : spellHand.cooldownOf(chosen.id) > 0
+        ? '${chosen.name} · ${spellHand.cooldownOf(chosen.id).ceil()} s'
         : '${chosen.name} · ${chosen.mana.round()}';
-    final ready = chosen != null && mana.value + 1e-9 >= chosen.mana;
+    final ready = chosen != null &&
+        mana.value + 1e-9 >= chosen.mana &&
+        spellHand.cooldownOf(chosen.id) <= 0;
     if (f == null) {
       final idle = draw == 0 &&
           heavy == 0 &&

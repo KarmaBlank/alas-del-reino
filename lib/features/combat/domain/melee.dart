@@ -249,8 +249,18 @@ class Melee {
   /// Puede esquivar: le queda estamina y no tiene la guardia rota (§4.7).
   bool get canDodge => stamina.canAct && !(guardBroken && stagger > 0);
 
-  /// Empezó una esquiva: gasta su estamina (§4.1).
-  void dodged() => stamina.spend(PlayerStamina.dodgeCost);
+  /// Empezó una esquiva: gasta su estamina (§4.1). Cancela el reposo de
+  /// un golpe o la carga del fuerte (§17.8: dominar es cortar a tiempo);
+  /// la preparación y el golpe ya no se cortan.
+  void dodged() {
+    stamina.spend(PlayerStamina.dodgeCost);
+    if (phase == MeleePhase.recover || phase == MeleePhase.charging) {
+      phase = MeleePhase.idle;
+      t = 0;
+      _queued = false;
+      _wantHeavy = false;
+    }
+  }
 
   /// Cuánto camina mientras (carga 60 %, bloqueo 50 %).
   double get moveFactor => switch (phase) {

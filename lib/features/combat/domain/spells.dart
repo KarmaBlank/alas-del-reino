@@ -16,6 +16,7 @@ class SpellDef {
     this.minCharge, {
     this.element,
     this.damage = 0,
+    this.cooldown = 0,
   });
 
   final String id, name;
@@ -32,6 +33,9 @@ class SpellDef {
 
   /// Daño base de los de daño (×1 sin carga, ×2 con 1 s).
   final double damage;
+
+  /// Espera tras lanzarlo (s): los de apoyo y movimiento (§17.8).
+  final double cooldown;
 
   /// El pergamino que lo enseña (tenerlo = conocerlo, §17.5).
   String get scroll => 'pergamino_$id';
@@ -54,27 +58,37 @@ abstract final class Spells {
       barrera = 'barrera';
 
   static const List<SpellDef> all = [
-    SpellDef(impulso, 'Impulso', SpellKind.movement, 25, 0.2),
-    SpellDef(pasoFugaz, 'Paso fugaz', SpellKind.movement, 20, 0.1),
+    SpellDef(impulso, 'Impulso', SpellKind.movement, 25, 0.2, cooldown: 3),
+    SpellDef(pasoFugaz, 'Paso fugaz', SpellKind.movement, 20, 0.1, cooldown: 2),
     SpellDef(caidaLenta, 'Caída lenta', SpellKind.movement, 15, 0.2),
-    SpellDef(curar, 'Curar', SpellKind.supportPlayers, 35, 0.8),
-    SpellDef(aura, 'Aura escudo', SpellKind.supportPlayers, 40, 0.8),
-    SpellDef(sanar, 'Sanar criatura', SpellKind.supportCreature, 30, 0.6),
-    SpellDef(vigor, 'Vigor', SpellKind.supportCreature, 30, 0.6),
+    SpellDef(curar, 'Curar', SpellKind.supportPlayers, 35, 0.8, cooldown: 12),
+    SpellDef(aura, 'Aura escudo', SpellKind.supportPlayers, 40, 0.8, cooldown: 20),
+    SpellDef(sanar, 'Sanar criatura', SpellKind.supportCreature, 30, 0.6,
+        cooldown: 10),
+    SpellDef(vigor, 'Vigor', SpellKind.supportCreature, 30, 0.6, cooldown: 15),
     SpellDef(fuego, 'Bola de fuego', SpellKind.damage, 20, 0.3,
         element: CreatureElement.fire, damage: 10),
     SpellDef(hielo, 'Lanza de hielo', SpellKind.damage, 20, 0.3,
         element: CreatureElement.water, damage: 8),
     SpellDef(rayo, 'Rayo', SpellKind.damage, 25, 0.4,
-        element: CreatureElement.wind, damage: 9),
+        element: CreatureElement.wind, damage: 11),
     SpellDef(tierra, 'Puño de tierra', SpellKind.damage, 25, 0.5,
         element: CreatureElement.earth, damage: 8),
     SpellDef(agua, 'Ola', SpellKind.damage, 15, 0.3,
-        element: CreatureElement.water, damage: 6),
+        element: CreatureElement.water, damage: 8),
     SpellDef(barrera, 'Barrera', SpellKind.defense, 12, 0),
   ];
 
   static final Map<String, SpellDef> _byId = {for (final s in all) s.id: s};
+
+  /// Los que se pueden aprender hoy (§17.8: pocos y bien hechos, uno o
+  /// dos por tipo). El resto queda en el catálogo para más adelante.
+  static const activeIds = {impulso, curar, vigor, agua, rayo, barrera};
+
+  static final List<SpellDef> active = [
+    for (final s in all)
+      if (activeIds.contains(s.id)) s,
+  ];
 
   static SpellDef? byId(String? id) => _byId[id];
 
@@ -84,12 +98,15 @@ abstract final class Spells {
       : null;
 
   // ── Números de §17.6 ──
-  static const healPlayers = 30.0, healRadius = 6.0;
-  static const auraAbsorb = 25.0, auraTime = 10.0;
+  static const healPlayers = 20.0, healRadius = 6.0;
+  static const auraAbsorb = 15.0, auraTime = 8.0;
   static const healCreature = 0.35, creatureRange = 20.0;
   static const vigorTime = 8.0, vigorDamage = 1.2, vigorAbility = 1.5;
   static const slowTime = 3.0, slowFactor = 0.6;
-  static const stunTime = 0.6, pushDistance = 3.0;
+
+  /// El rayo hace encoger [stunTime] s y deja cargada; sobre mojada es
+  /// Tormenta (×1,5 y tambalea 1,5 s, §17.8).
+  static const stunTime = 0.4, pushDistance = 3.0;
   static const boltRange = 18.0, quakeRange = 5.0, quakeCosHalf = 0.866;
   static const projectileSpeed = 22.0, projectileLife = 1.4;
   static const blinkDistance = 6.0, slowFallTime = 6.0, slowFallSpeed = 2.0;
@@ -102,7 +119,7 @@ abstract final class Spells {
 
 /// El maná (§17.5): 0–100, vuelve 8/s tras 1 s sin gastar.
 class Mana {
-  static const max = 100.0, regen = 8.0, regenDelay = 1.0;
+  static const max = 100.0, regen = 6.0, regenDelay = 1.5, hitRefund = 8.0;
 
   double value = max;
   double _quiet = regenDelay;
@@ -128,6 +145,9 @@ class Mana {
     if (_quiet >= regenDelay) value = math.min(max, value + regen * dt);
   }
 
+  /// Un golpe del bastón o la varita que conecta devuelve maná (§17.8).
+  void onHit() => value = math.min(max, value + hitRefund);
+
   Map<String, Object> toJson() => {'v': value};
 
   void readJson(Map<String, Object?> j) {
@@ -149,7 +169,21 @@ class SpellHand {
   /// La Barrera está arriba.
   bool barrier = false;
 
+  /// Lo que le falta a cada hechizo para volver a estar listo (s).
+  final Map<String, double> cooldowns = {};
+
   bool _was = false;
+
+  double cooldownOf(String id) => cooldowns[id] ?? 0;
+
+  /// Te pegaron cargando (§17.8): se pierde la carga (no el maná).
+  /// También la cancela la esquiva.
+  bool interrupt() {
+    final was = charging;
+    charging = false;
+    charge = 0;
+    return was;
+  }
 
   /// Lo que se ve de la carga en la mano (0–1).
   double get shown => charging ? charge.clamp(0.0, 1.0) : 0;
@@ -169,6 +203,10 @@ class SpellHand {
     final pressed = attack && !_was;
     final released = !attack && _was;
     _was = attack;
+    if (cooldowns.isNotEmpty) {
+      cooldowns.updateAll((_, v) => v - dt);
+      cooldowns.removeWhere((_, v) => v <= 0);
+    }
     // La Barrera: mientras se mantiene y haya maná (no hay parry).
     final b = Spells.byId(Spells.barrera)!;
     barrier = block && knowsBarrier && mana.value > 0;
@@ -183,7 +221,7 @@ class SpellHand {
       return null;
     }
     if (pressed && !barrier) {
-      charging = mana.value + 1e-9 >= spell.mana;
+      charging = mana.value + 1e-9 >= spell.mana && cooldownOf(spell.id) <= 0;
       charge = 0;
     }
     if (charging && attack) charge = math.min(1, charge + dt * speed);
@@ -192,6 +230,7 @@ class SpellHand {
       final c = charge;
       charge = 0;
       if (c + 1e-9 >= spell.minCharge && mana.spend(spell.mana)) {
+        if (spell.cooldown > 0) cooldowns[spell.id] = spell.cooldown;
         return (spell: spell, charge: c);
       }
     }

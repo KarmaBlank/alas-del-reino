@@ -117,7 +117,7 @@ alas_del_reino.exe --prueba
     antorcha y balde.
   - Mochila de **48 casillas** (una fila más que las 40 de siempre):
     caña, arco y 30 flechas, espada y escudo, mandoble, bastón, varita
-    (`combate.md` §17; todos los hechizos se conocen sin pergamino), 3 jaulas, 20 dardos de sueño, 3
+    (`combate.md` §17; los hechizos activos de §17.8 se conocen sin pergamino), 3 jaulas, 20 dardos de sueño, 3
     fogatas, madera, piedra, palos, cuerda, fibra, todos los materiales
     de obra (arcilla, sillar, ladrillo, teja, adobe, vidrio, grava,
     cemento), tierra, 10 semillas de cada cultivo común, **cebo** (10 de

@@ -184,6 +184,23 @@ void main() {
     });
   });
 
+  test('la esquiva corta el reposo y la carga, no el golpe (§17.8)', () {
+    final m = Melee(Weapons.of(CombatItems.espada));
+    run(m, 0.02, attack: true);
+    run(m, 0.02);
+    while (m.phase != MeleePhase.recover) {
+      m.step(CombatStep.dt, attack: false, block: false);
+    }
+    m.dodged();
+    expect(m.phase, MeleePhase.idle);
+    final h = Melee(Weapons.of(CombatItems.espada));
+    run(h, 0.02, attack: true);
+    run(h, 0.02);
+    expect(h.phase, MeleePhase.windup);
+    h.dodged();
+    expect(h.phase, MeleePhase.windup, reason: 'la preparación no se corta');
+  });
+
   group('estamina (§4.1)', () {
     test('atacar, cargar y esquivar la gastan; vuelve sola', () {
       final m = Melee(Weapons.of(CombatItems.espada));

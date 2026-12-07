@@ -139,7 +139,8 @@ abstract final class CombatItems {
       group: RecipeGroup.tools,
       station: Station.workbench,
     ),
-    // Bastón y varita (§17.4) y pergaminos (§17.6).
+    // Bastón y varita (§17.4) y pergaminos de los hechizos activos
+    // (§17.8; los demás esperan en el catálogo).
     Recipe(
       result: baston,
       ingredients: {Items.palo: 3, Items.resina: 2, Items.pedernal: 1},
@@ -162,35 +163,7 @@ abstract final class CombatItems {
       station: Station.workbench,
     ),
     Recipe(
-      result: 'pergamino_paso_fugaz',
-      ingredients: {Items.hoja: 4, Items.resina: 1, Items.pluma: 1},
-      learnedBy: {Items.resina},
-      group: RecipeGroup.tools,
-      station: Station.workbench,
-    ),
-    Recipe(
-      result: 'pergamino_caida_lenta',
-      ingredients: {Items.hoja: 4, Items.resina: 1, Items.pluma: 1},
-      learnedBy: {Items.resina},
-      group: RecipeGroup.tools,
-      station: Station.workbench,
-    ),
-    Recipe(
       result: 'pergamino_curar',
-      ingredients: {Items.hoja: 4, Items.resina: 1, Items.baya: 4},
-      learnedBy: {Items.resina},
-      group: RecipeGroup.tools,
-      station: Station.workbench,
-    ),
-    Recipe(
-      result: 'pergamino_aura',
-      ingredients: {Items.hoja: 4, Items.resina: 1, Items.baya: 4},
-      learnedBy: {Items.resina},
-      group: RecipeGroup.tools,
-      station: Station.workbench,
-    ),
-    Recipe(
-      result: 'pergamino_sanar',
       ingredients: {Items.hoja: 4, Items.resina: 1, Items.baya: 4},
       learnedBy: {Items.resina},
       group: RecipeGroup.tools,
@@ -204,29 +177,8 @@ abstract final class CombatItems {
       station: Station.workbench,
     ),
     Recipe(
-      result: 'pergamino_fuego',
-      ingredients: {Items.hoja: 4, Items.resina: 1, Items.pedernal: 2},
-      learnedBy: {Items.resina},
-      group: RecipeGroup.tools,
-      station: Station.workbench,
-    ),
-    Recipe(
-      result: 'pergamino_hielo',
-      ingredients: {Items.hoja: 4, Items.resina: 1, Items.fibra: 2},
-      learnedBy: {Items.resina},
-      group: RecipeGroup.tools,
-      station: Station.workbench,
-    ),
-    Recipe(
       result: 'pergamino_rayo',
       ingredients: {Items.hoja: 4, Items.resina: 1, Items.pluma: 2},
-      learnedBy: {Items.resina},
-      group: RecipeGroup.tools,
-      station: Station.workbench,
-    ),
-    Recipe(
-      result: 'pergamino_tierra',
-      ingredients: {Items.hoja: 4, Items.resina: 1, Items.piedra: 4},
       learnedBy: {Items.resina},
       group: RecipeGroup.tools,
       station: Station.workbench,
