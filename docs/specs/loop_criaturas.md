@@ -279,6 +279,21 @@ domar cada uno su criatura); si dos intentan la misma, la doma quien
 llegue primero a 100 y la criatura sigue existiendo para el otro como
 salvaje de la misma especie más adelante (no se pierde nada).
 
+**Doma v2 (2026-12-07, pedido del dueño; detalle en `criaturas.md`
+§17).** Se empieza sin criatura y se doma por **dos caminos**:
+
+- **Por comida**: le das de comer, **te sigue** y le sube el
+  **corazoncito** (5 corazones; la favorita da uno). Con **3 corazones**
+  la domas con «Mantén H».
+- **Por pelea** (hostiles): la derrotas, queda **cansada y rendida
+  30 s** (no muere) y la **absorbes** con «Mantén H».
+
+Cada compañera tiene **nivel** (1–30), **vínculo** (5 corazones),
+**3 casillas de equipo** (silla, protección y amuleto, como las 3 del
+jugador), **mejoras** (vida, fuerza, defensa y rapidez, con tope por
+corazones) y su **ficha** de habilidades (a pie, montado y la que tú
+sueltas). El menú lo lee de `CompanionSheet`.
+
 ### 5.1 Compañeras
 
 - **Grupo**: llevas hasta **4** compañeras además de tu ave; el resto

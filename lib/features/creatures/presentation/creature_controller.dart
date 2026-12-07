@@ -79,6 +79,7 @@ class _Live {
   _NetTarget? net;
 
   /// Ventana de calma tras pelear (`criaturas.md` §6): hasta este reloj.
+  /// Mientras dura está rendida y se puede absorber (§17.3).
   double calmUntil = 0;
 }
 
@@ -153,6 +154,9 @@ class CreatureController {
   bool _riding = false;
   bool get riding => _riding;
   double _bondTime = 0;
+
+  /// Cuándo comió la compañera por última vez (§17.4).
+  double _palFedAt = -1e9;
 
   /// Niveles de LOD (§4.8): distancias a la cámara.
   static const lodA = 45.0, lodB = 150.0, lodC = 400.0;
@@ -512,6 +516,32 @@ class CreatureController {
         best = l;
       }
     }
+    // La compañera de afuera, si está más cerca (§17.4).
+    final pal = _companion;
+    final mine = party.out;
+    if (pal != null &&
+        mine != null &&
+        !pal.leaving &&
+        pal.body.center.distanceTo(me) < math.min(bd, 3.0)) {
+      final gain = BondRules.feed(
+        mine,
+        food,
+        sinceLast: _clock - _palFedAt,
+      );
+      if (gain <= 0) return false;
+      _palFedAt = _clock;
+      pal.body
+        ..gesture = BodyGesture.eat
+        ..lookTarget = me;
+      _say(
+        food == mine.species.favorite
+            ? '¡A ${mine.name} le encanta!'
+            : '${mine.name} lo come',
+        detail: 'Vínculo ${mine.heartsLabel}',
+      );
+      _saveNow();
+      return true;
+    }
     if (best == null) return false;
     final s = best.genome.species;
     final gain = TrustRules.feed(
@@ -527,9 +557,12 @@ class CreatureController {
       ..lookTarget = me;
     final fav = food == s.favorite;
     if (codex.markKnown(s.number, sawEating: fav) || fav) _saveNow();
+    final h = best.trust.hearts;
     _say(
       fav ? '¡A ${s.name} le encanta!' : '${s.name} lo come',
-      detail: 'Confianza ${best.trust.value.round()}',
+      detail: best.trust.ready
+          ? '${'♥' * h} · Mantén H para domarla'
+          : '${'♥' * h}${'♡' * (Hearts.max - h)} · Te sigue',
     );
     return true;
   }
@@ -915,6 +948,8 @@ class CreatureController {
           bdt,
         );
         if (reaction == TrustReaction.flee) l.brain.state = BrainState.flee;
+        // Le diste de comer: te sigue (§17.2).
+        l.brain.trail = l.trust.following ? me : null;
         final wasWarn = l.brain.state == BrainState.warn;
         l.brain.decide(
           bdt,
@@ -1045,13 +1080,22 @@ class CreatureController {
     }
   }
 
-  /// La más cercana con confianza completa, a < 3 u, recibe la mano (§6.3).
+  /// Rendida tras perder la pelea: se puede absorber (§17.3).
+  bool _subdued(_Live l) => _clock < l.calmUntil;
+
+  /// La más cercana domable (3 corazones o rendida), a < 3 u, recibe la
+  /// mano (§6.3, §17.2, §17.3). También suma vínculo a la que está
+  /// afuera (§17.4).
   void _tickBond(double dt, vm.Vector3 me) {
+    final mine = party.out;
+    if (mine != null && _companion != null && !_companion!.leaving) {
+      BondRules.timeOut(mine, dt);
+    }
     if (!_bondHeld) return;
     _Live? best;
     var bd = 3.0;
     for (final l in _live.values) {
-      if (l.leaving || !l.trust.ready) continue;
+      if (l.leaving || !(l.trust.ready || _subdued(l))) continue;
       final d = l.body.center.distanceTo(me);
       if (d < bd) {
         bd = d;
@@ -1073,12 +1117,22 @@ class CreatureController {
     _bondHeld = false;
     final s = best.genome.species;
     final milestone = codex.markBonded(s.number);
-    party.add(Companion(genome: best.genome, name: s.name));
+    // Absorbida tras pelear: 2 corazones; por comida, lo que tenía.
+    final absorbed = _subdued(best) && !best.trust.ready;
+    party.add(
+      Companion(
+        genome: best.genome,
+        name: s.name,
+        bond: absorbed
+            ? BondRules.absorbed
+            : math.max(BondRules.start, best.trust.value),
+      ),
+    );
     _tamed.add(best.key);
     best.leaving = true;
     _saveNow();
     _say(
-      '${s.name} es tu compañera',
+      absorbed ? 'Absorbiste a ${s.name}' : '${s.name} es tu compañera',
       detail: milestone != null
           ? '¡$milestone especies vinculadas en el Códice!'
           : 'V la saca o la guarda · X la llama',
@@ -1532,9 +1586,16 @@ class CreatureController {
     for (final l in _live.values) {
       if (l.leaving || l.fade < 0.5) continue;
       final d = l.body.center.distanceTo(me);
-      if (d > TrustRules.showRadius || l.trust.value <= 0) continue;
+      final subdued = _subdued(l);
+      if (d > TrustRules.showRadius || (l.trust.value <= 0 && !subdued)) {
+        continue;
+      }
       final up = l.body.center.normalized();
-      final label = l.trust.ready ? '♥ Mantén H' : '♡ ${l.trust.value.round()}';
+      // Corazones (§17.1); rendida, «absorber» (§17.3).
+      final hearts = '♥' * l.trust.hearts + '♡' * (Hearts.max - l.trust.hearts);
+      final label = subdued && !l.trust.ready
+          ? '✦ Mantén H: absorber'
+          : (l.trust.ready ? '$hearts Mantén H' : hearts);
       out.add((
         at: l.body.headPosition + up * (l.genome.size * 0.6 + 0.2),
         name: label,

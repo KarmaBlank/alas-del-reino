@@ -644,6 +644,9 @@ su territorio, que deje de seguirte.
 
 ## 6. Doma por vínculo
 
+> **2026-12-07**: el cierre cambió a 3 corazones (60) y se suman los dos
+> caminos del dueño (comida y absorber tras la pelea). Ver §17.
+
 Sigue §5 del paraguas al pie de la letra; aquí van los números.
 
 ### 6.1 Confianza
@@ -1359,3 +1362,155 @@ cuerpo, nada por cuadro sin alas.
 - Padres: criar de dos compañeras (hoy solo huevos salvajes).
 - Crías de otros jugadores que nacen en la sala: el saltito solo lo ve
   quien la incubó.
+
+## 17. Doma v2 y ficha de la criatura (Aprobado, 2026-12-07)
+
+Pedido del dueño: ahora que se empieza sin criatura, se doma por **dos
+caminos** (cualquiera sirve) y el menú de criaturas (sesión ui-diseno)
+muestra de cada una su progreso, qué se le equipa, qué se le sube y qué
+hace cada habilidad. Reemplaza el cierre a 100 de §6.1 y §6.3; lo demás
+de §6 (calma, sustos, recuerdo) sigue.
+
+### 17.1 Corazones
+
+- La confianza de una salvaje (0–100, por jugador) se muestra como
+  **5 corazones** (20 cada uno). Sobre su cabeza: `♥♥♡♡♡`.
+- Se puede domar al llegar a **3 corazones (60)** (`TrustRules.tameAt`).
+- Recuerdo (§6.1): si llegó a **2 corazones (40)**, la próxima vez
+  empieza en **1 corazón (20)** (antes 70 → 30).
+
+### 17.2 Camino 1: por comida
+
+- Darle comida: la **favorita suma 1 corazón (+20)**, otra comida +5;
+  una vez cada 10 s (como antes). Tres favoritas bastan.
+- **Te empieza a seguir**: cada comida le da **45 s** de seguirte
+  (`TrustState.follow`). Camina detrás de ti a 2,5 u + su tamaño, sale
+  de su territorio contigo y no te advierte. Deja de seguirte si se
+  acaba el tiempo, si te alejas a > 30 u o si la asustas (tímida y
+  curiosa).
+- Con 3 corazones aparece **«Mantén H»**: el gesto de §6.3 (1,5 s, la
+  mano y la cabeza) y es tuya. Empieza con el **vínculo** que tenía
+  (≥ 60, 3 corazones).
+- Acercarse agachado y el canto siguen sumando (§6.1), más lento.
+
+### 17.3 Camino 2: por pelea (absorber)
+
+- Para las hostiles (las que te atacan, `combate.md` §2). Si la
+  derrotas queda **cansada y rendida 30 s** (no muere; la calma de
+  `combate.md` §8.5).
+- Rendida, a < 3 u, aparece **«Mantén H: absorber»**: 1,5 s con la mano
+  extendida; la criatura se deshace en luz y **entra en tu mano**. Es
+  tuya sin importar su confianza.
+- Empieza con **2 corazones de vínculo (40)**: la peleaste, te respeta
+  pero te conoce menos que la que alimentaste.
+- Si pasan los 30 s sin absorberla, se levanta y vuelve a ser salvaje
+  (con la confianza que tenía).
+
+### 17.4 Vínculo de la compañera
+
+- `Companion.bond` 0–100 = **5 corazones**. Nunca baja (juego chill).
+- Sube: **darle de comer** (favorita +4, otra +1, cada 10 s; además
+  repone saciedad: +30 y +15), **ganar una pelea con ella afuera** +3,
+  **tenerla afuera o montarla** +1 cada 2 min.
+- Sirve para las **mejoras** (§17.6): cada stat sube hasta tantos rangos
+  como corazones tenga (mínimo 1).
+
+### 17.5 Progreso (nivel)
+
+- Nivel 1–**30**; experiencia de las peleas (`combate.md` §8.5): sube
+  con `20 × nivel`. Al 30 deja de sumar.
+- Aprende técnicas en los niveles **5** (área) y **10** (embestida)
+  (`Techniques.known`). La ficha dice cuál viene y en qué nivel.
+- Cada nivel desde el 2 da **1 punto de mejora**.
+
+### 17.6 Mejoras (lo que se le sube)
+
+Cuatro stats, rangos **0–5**, **+5 % por rango**; cada rango cuesta 1
+punto. Tope: los corazones del vínculo.
+
+| Stat | Qué sube |
+|---|---|
+| **Vida** (`vigor`) | aguante en pelea y estamina de montura |
+| **Fuerza** (`strength`) | daño de sus técnicas (a pie, montado y la que sueltas) |
+| **Defensa** (`guard`) | resta daño recibido (×(1 − 0,05 × rango)) |
+| **Rapidez** (`speed`) | rapidez al correr y montada, y la carga de la habilidad |
+
+No hay que deshacerlas: los puntos sobran (29 puntos para 20 rangos).
+
+### 17.7 Equipo: 3 casillas (como el jugador)
+
+| Casilla | Para qué | Quién |
+|---|---|---|
+| **Silla** (`saddle`) | montarla mejor | solo montables |
+| **Protección** (`armor`) | recibe menos daño | todas |
+| **Amuleto** (`charm`) | una pasiva | todas |
+
+Piezas (`CreatureGear`):
+
+| Pieza | Casilla | Efecto |
+|---|---|---|
+| Silla de cuero | silla | estamina +15 % |
+| Silla de viaje | silla | rapidez montada +8 % |
+| Silla de juncos | silla | la saciedad baja 25 % más lento |
+| Testera de corteza | protección | daño recibido −10 % |
+| Peto de escamas | protección | daño recibido −20 %, rapidez −5 % |
+| Cascabel | amuleto | la habilidad que sueltas carga +20 % |
+| Cinta roja | amuleto | daño de sus técnicas +10 % |
+| Semilla viva | amuleto | recupera aguante el doble fuera de pelea |
+
+Se fabrican en la mesa de trabajo (las recetas las pone la sesión de
+crafteo; el dominio ya las conoce por id). Equipar devuelve la pieza que
+se quitó al inventario.
+
+### 17.8 Habilidades: qué hace cada una
+
+Cada técnica que lleva (`Techniques.loadout`) se describe con **qué
+hace**, **para qué te sirve** y **cuándo se usa**:
+
+- **A pie** (`combate.md` §7.2): ella usa sola la básica (cada 1,6 s) y
+  la segunda (golpe o área, cada 5 s).
+- **Montado** (`combate.md` §9): clic izquierdo la básica, clic derecho
+  la segunda, Q la cargada.
+- **La que tú sueltas** (Q a pie, `combate.md` §7.3): la más fuerte que
+  sepa (`MountMoves.strongest`).
+- Se dice contra qué elementos es fuerte (`Elements.weakTo`).
+- Además, **una habilidad fuera de pelea** según su forma: llevarte por
+  tierra, agua o aire si es montable; y una de su elemento (luz de
+  noche, romper rocas, encontrar bayas…), marcada «pronto» mientras no
+  exista en el mundo.
+
+### 17.9 API para el menú
+
+- `CompanionSheet.of(companion)` (`creatures/domain/companion_sheet.dart`):
+  lo de la doma v2 que el menú lee, sin Flutter (la hoja de texto del
+  menú, `CreatureSheet`, es de ui-diseno y lo recibe en sus
+  `CreatureExtras`): nombre, especie, elementos,
+  etapa; `level`, `xp`, `xpToNext`, `levelProgress`, `nextTechniques`;
+  `bond`, `hearts`, `heartProgress`; `slots` (lo puesto y las opciones
+  de cada casilla); `upgrades` (rango, tope, si se puede subir) y
+  `points`; `abilities` (cada técnica con sus usos y textos) y
+  `fieldAbilities`; `stars` (potenciales de montura).
+- Para cambiar: `companion.equip(id)` / `companion.unequip(slot)` y
+  `companion.raise(stat)`; devuelven si se pudo.
+- `CompanionBoosts.of(companion)`: los multiplicadores que suman las
+  mejoras y el equipo (vida, daño, daño recibido, rapidez, estamina,
+  saciedad, carga, recuperación). El combate y las monturas los leen
+  (los enganchan sus sesiones).
+
+### 17.10 Guardado y coop
+
+- `Companion.toJson` suma `bond`, `up` (rangos) y `gear` (casillas);
+  una partida vieja sin `bond` empieza en 3 corazones (60).
+- La confianza de las salvajes sigue siendo de cada jugador (§6.1). El
+  tiempo de seguirte y la ventana de rendida no se guardan (duran
+  segundos); en la sala, quien absorbe primero se la queda, como en §5
+  del paraguas.
+
+### 17.11 Pruebas
+
+`taming_test.dart`: tres favoritas domables; seguir 45 s y dejar de
+seguir lejos; rendida se absorbe sin confianza y empieza en 2
+corazones; vínculo por comida, pelea y tiempo; mejoras con tope por
+corazones y puntos; equipo por casilla (silla solo en montables);
+`CompanionSheet` con habilidades y textos; ida y vuelta por JSON y
+partida vieja.

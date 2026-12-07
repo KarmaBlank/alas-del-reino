@@ -1,8 +1,11 @@
 import 'dart:math' as math;
 
 import 'creature_family.dart';
+import 'creature_gear.dart';
 import 'creature_genome.dart';
+import 'creature_upgrades.dart';
 import 'eggs.dart';
+import 'trust.dart';
 
 /// Una criatura domada (`criaturas.md` §7). Se guarda en la partida del
 /// jugador.
@@ -15,7 +18,11 @@ class Companion {
     this.xp = 0,
     this.age,
     this.hatched = false,
-  });
+    this.bond = BondRules.start,
+    CreatureUpgrades? upgrades,
+    CreatureLoadout? gear,
+  }) : upgrades = upgrades ?? CreatureUpgrades(),
+       gear = gear ?? CreatureLoadout();
 
   /// Una cría recién salida de [egg] (§16.5): confianza plena, nivel 1,
   /// tamaño de cría y la variante rara 1 de cada 64.
@@ -29,6 +36,7 @@ class Companion {
     name: name ?? egg.def.name,
     age: 0,
     hatched: true,
+    bond: BondRules.hatched,
   );
 
   /// Cambia al crecer (tamaño y, al ser adulta, la etapa del Códice).
@@ -93,17 +101,59 @@ class Companion {
   /// nivel.
   int xp;
 
-  /// Suma [points]. Devuelve los niveles nuevos alcanzados.
+  /// Nivel máximo (`criaturas.md` §17.5).
+  static const maxLevel = 30;
+
+  /// Experiencia para el nivel siguiente (0 en el máximo).
+  int get xpToNext => level >= maxLevel ? 0 : 20 * level;
+
+  /// Suma [points] de una pelea ganada (`combate.md` §8.5): también sube
+  /// el vínculo (§17.4). Devuelve los niveles nuevos alcanzados.
   List<int> gainXp(int points) {
+    if (points > 0) BondRules.fightWon(this);
+    if (level >= maxLevel) {
+      xp = 0;
+      return const [];
+    }
     xp += points;
     final reached = <int>[];
-    while (xp >= 20 * level) {
+    while (level < maxLevel && xp >= 20 * level) {
       xp -= 20 * level;
       level++;
       reached.add(level);
     }
+    if (level >= maxLevel) xp = 0;
     return reached;
   }
+
+  // ── Vínculo, mejoras y equipo (§17.4, §17.6, §17.7) ──────────────────
+
+  /// Vínculo 0–100 (5 corazones). Nunca baja.
+  double bond;
+
+  /// Corazones llenos del vínculo (0–5).
+  int get hearts => Hearts.of(bond);
+
+  /// Los corazones en texto: `♥♥♥♡♡`.
+  String get heartsLabel => '♥' * hearts + '♡' * (Hearts.max - hearts);
+
+  /// Rangos que se le subieron.
+  final CreatureUpgrades upgrades;
+
+  /// Lo que lleva puesto (silla, protección y amuleto).
+  final CreatureLoadout gear;
+
+  /// Puntos de mejora libres.
+  int get upgradePoints => upgrades.points(level);
+
+  /// Sube [stat] un rango si hay punto y el vínculo alcanza.
+  bool raise(CreatureStat stat) => upgrades.raise(stat, level, bond);
+
+  /// Se pone [id]. Devuelve (se pudo, lo que se quitó → al inventario).
+  (bool, String?) equip(String id) => gear.put(id, species);
+
+  /// Quita lo de [slot] (vuelve al inventario).
+  String? unequip(CreatureSlot slot) => gear.remove(slot);
 
   SpeciesDef get species => genome.species;
 
@@ -119,6 +169,9 @@ class Companion {
     'xp': xp,
     'age': ?age,
     if (hatched) 'h': 1,
+    'bond': bond,
+    'up': upgrades.toJson(),
+    'gear': gear.toJson(),
   };
 
   factory Companion.fromJson(Map<String, Object?> j) {
@@ -137,8 +190,66 @@ class Companion {
       xp: (j['xp'] as num?)?.toInt() ?? 0,
       age: age,
       hatched: hatched,
+      // Partida vieja: ya era tuya, 3 corazones (§17.10).
+      bond: ((j['bond'] as num?)?.toDouble() ?? BondRules.start).clamp(
+        0.0,
+        100.0,
+      ),
+      upgrades: CreatureUpgrades.fromJson(
+        (j['up'] as Map?)?.cast<String, Object?>(),
+      ),
+      gear: CreatureLoadout.fromJson(
+        (j['gear'] as Map?)?.cast<String, Object?>(),
+      ),
     );
   }
+}
+
+/// Cómo sube el vínculo de una compañera (`criaturas.md` §17.4).
+abstract final class BondRules {
+  /// Domada por comida: el vínculo que tenía (al menos esto).
+  static const start = TrustRules.tameAt;
+
+  /// Absorbida tras pelear: 2 corazones (§17.3).
+  static const absorbed = 40.0;
+
+  /// Salida de un huevo: te conoce desde que nació.
+  static const hatched = 80.0;
+
+  static const favoriteFood = 4.0, otherFood = 1.0;
+  static const fight = 3.0;
+
+  /// +1 cada 2 min afuera o montada.
+  static const perSecondOut = 1 / 120;
+
+  /// Saciedad que repone la comida.
+  static const favoriteSatiety = 30.0, otherSatiety = 15.0;
+
+  /// Cada cuánto vale darle de comer (s).
+  static const foodCooldown = 10.0;
+
+  static void _add(Companion c, double d) =>
+      c.bond = (c.bond + d).clamp(0.0, 100.0);
+
+  /// Le das [given] (su favorita: [Companion.species]). Devuelve lo que
+  /// sumó al vínculo (0 si aún no le toca: [sinceLast] < 10 s).
+  static double feed(Companion c, Food given, {double sinceLast = 1e9}) {
+    if (sinceLast < foodCooldown) return 0;
+    final fav = given == c.species.favorite;
+    final gain = fav ? favoriteFood : otherFood;
+    _add(c, gain);
+    c.satiety = (c.satiety + (fav ? favoriteSatiety : otherSatiety)).clamp(
+      0.0,
+      100.0,
+    );
+    return gain;
+  }
+
+  /// Ganó una pelea con ella afuera.
+  static void fightWon(Companion c) => _add(c, fight);
+
+  /// [dt] s afuera o montada.
+  static void timeOut(Companion c, double dt) => _add(c, perSecondOut * dt);
 }
 
 /// Dónde está parada (o montada) una criatura, para saber si puede salir.

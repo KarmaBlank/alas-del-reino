@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'creature_family.dart';
 
 /// Lo que la criatura percibe de un jugador para la confianza (§6.1).
@@ -42,7 +44,19 @@ class TrustState {
   double memory;
   double _foodCooldown = 0;
 
-  bool get ready => value >= 100;
+  /// Segundos que aún te sigue tras darle de comer (`criaturas.md` §17.2).
+  /// No se guarda: dura segundos.
+  double follow = 0;
+
+  /// Ya se puede domar: 3 corazones (§17.1).
+  bool get ready => value >= TrustRules.tameAt;
+
+  /// Corazones llenos (0–5) y lo que lleva del siguiente (0–1).
+  int get hearts => Hearts.of(value);
+  double get heartProgress => Hearts.progress(value);
+
+  /// Te sigue ahora (le diste de comer hace poco).
+  bool get following => follow > 0;
 
   Map<String, Object> toJson() => {'v': value, 'm': memory};
   factory TrustState.fromJson(Map<String, Object?> j) => TrustState(
@@ -51,7 +65,22 @@ class TrustState {
   );
 }
 
-/// Reglas de la doma por vínculo (`criaturas.md` §6.1), con sus números.
+/// Confianza y vínculo se ven como 5 corazones de 20 (`criaturas.md`
+/// §17.1).
+abstract final class Hearts {
+  static const max = 5, each = 20.0;
+
+  /// Corazones llenos de un valor 0–100.
+  static int of(double value) => (value / each).floor().clamp(0, max);
+
+  /// Lo que lleva del siguiente corazón (1 si están todos).
+  static double progress(double value) {
+    if (value >= max * each) return 1;
+    return ((value % each) / each).clamp(0.0, 1.0);
+  }
+}
+
+/// Reglas de la doma (`criaturas.md` §6.1 y §17), con sus números.
 abstract final class TrustRules {
   static const showRadius = 12.0;
   static const calmRadius = 8.0;
@@ -60,11 +89,22 @@ abstract final class TrustRules {
   static const forgetRadius = 30.0;
   static const songRadius = 20.0;
   static const handRadius = 2.0;
-  static const favoriteGain = 25.0;
+  /// La favorita: un corazón (§17.2; antes 25).
+  static const favoriteGain = 20.0;
   static const otherFoodGain = 5.0;
   static const foodCooldown = 10.0;
-  static const rememberAt = 70.0;
-  static const remembered = 30.0;
+  /// Si llegó a 2 corazones, la próxima vez empieza en 1 (§17.1).
+  static const rememberAt = 40.0;
+  static const remembered = 20.0;
+
+  /// Se doma desde aquí: 3 corazones (§17.1; antes 100).
+  static const tameAt = 60.0;
+
+  /// Segundos que te sigue cada comida (§17.2).
+  static const followTime = 45.0;
+
+  /// Te sigue a esta distancia más su tamaño (u).
+  static const followGap = 2.5;
 
   /// Cuánto suma por segundo acercarse con calma según el temperamento.
   static double calmRate(Temperament t, {bool asleep = false}) =>
@@ -83,6 +123,9 @@ abstract final class TrustRules {
     double dt,
   ) {
     s._foodCooldown = (s._foodCooldown - dt).clamp(0, foodCooldown);
+    s.follow = c.distance > forgetRadius
+        ? 0
+        : math.max(0.0, s.follow - dt);
     final mult = c.calmWindow ? 4.0 : 1.0;
     var reaction = TrustReaction.none;
 
@@ -90,9 +133,11 @@ abstract final class TrustRules {
       switch (t) {
         case Temperament.shy:
           _add(s, -15);
+          s.follow = 0;
           reaction = TrustReaction.flee;
         case Temperament.curious:
           _add(s, -5);
+          s.follow = 0;
         case Temperament.territorial:
           reaction = TrustReaction.warn;
         case Temperament.sleepy:
@@ -125,6 +170,7 @@ abstract final class TrustRules {
         (calmWindow ? 4 : 1);
     _add(s, gain);
     s._foodCooldown = foodCooldown;
+    s.follow = followTime;
     return gain;
   }
 

@@ -55,6 +55,13 @@ class CreatureBrain {
   double _timer = 0;
   final Vector3 _goal = Vector3.zero();
 
+  /// A quién sigue tras darle de comer (`criaturas.md` §17.2); null: a
+  /// nadie. Lo pone quien la maneja antes de [decide].
+  Vector3? trail;
+
+  /// Distancia a la que sigue a [trail] (u).
+  double get trailGap => 2.5 + size;
+
   /// Lo que pide al cuerpo.
   final Vector3 desiredVelocity = Vector3.zero();
   Vector3? lookAt;
@@ -148,7 +155,9 @@ class CreatureBrain {
             near.motion == PlayerMotion.flyingLow) &&
         nearD < provokeRange;
     // Se salió de su territorio (siguiéndote o huyendo): vuelve a casa.
-    final strayed = !inTerritory(position);
+    // Si te sigue porque le diste de comer, no: va contigo (§17.2).
+    final trail = this.trail;
+    final strayed = !inTerritory(position) && trail == null;
 
     if (calmWindow) {
       state = BrainState.calm;
@@ -164,6 +173,11 @@ class CreatureBrain {
         Temperament.sleepy => state,
       };
       if (!peaceful || temperament != Temperament.territorial) _timer = 3;
+    } else if (trail != null &&
+        state != BrainState.flee &&
+        state != BrainState.sleep) {
+      // Le diste de comer: te sigue y no te advierte (§17.2).
+      state = BrainState.curious;
     } else if (state == BrainState.warn && (near == null || !mine)) {
       // Te escondiste o saliste de su terreno: se calma.
       state = BrainState.graze;
@@ -211,10 +225,16 @@ class CreatureBrain {
           desiredVelocity.setFrom(to.normalized() * walkSpeed);
         }
       case BrainState.curious:
-        final to = near!.position - position;
-        final stop = 6.0;
+        final target = trail ?? near!.position;
+        lookAt = target;
+        final to = target - position;
+        final stop = trail != null ? trailGap : 6.0;
         if (to.length > stop) {
-          desiredVelocity.setFrom(to.normalized() * walkSpeed);
+          // Si se queda atrás, trota para alcanzarte.
+          final pace = trail != null && to.length > stop + 4
+              ? runSpeed * 0.7
+              : walkSpeed;
+          desiredVelocity.setFrom(to.normalized() * pace);
         }
       case BrainState.flee:
         if (near != null) {

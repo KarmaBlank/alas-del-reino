@@ -83,9 +83,9 @@ void main() {
       expect(s.value, 25);
     });
 
-    test('la favorita suma 25 una vez cada 10 s', () {
+    test('la favorita suma 20 (un corazón) una vez cada 10 s', () {
       final s = TrustState();
-      expect(TrustRules.feed(s, Food.honey, Food.honey), 25);
+      expect(TrustRules.feed(s, Food.honey, Food.honey), 20);
       expect(TrustRules.feed(s, Food.honey, Food.honey), 0);
       TrustRules.tick(s, Temperament.curious, const TrustContext(distance: 50), 10);
       expect(TrustRules.feed(s, Food.berries, Food.honey), 5);
@@ -102,16 +102,16 @@ void main() {
       expect(s.value, closeTo(8, 1e-9));
     });
 
-    test('al alejarse baja, pero si llegó a 70 recuerda 30', () {
-      final s = TrustState(value: 65);
+    test('al alejarse baja, pero si llegó a 40 recuerda 20 (§17.1)', () {
+      final s = TrustState(value: 30);
       TrustRules.feed(s, Food.fish, Food.fish);
-      expect(s.memory, 30);
+      expect(s.memory, 20);
       TrustRules.tick(s, Temperament.curious, const TrustContext(distance: 99), 1000);
-      expect(s.value, 30);
+      expect(s.value, 20);
       final j = TrustState.fromJson(
         (jsonDecode(jsonEncode(s.toJson())) as Map).cast<String, Object?>(),
       );
-      expect(j.memory, 30);
+      expect(j.memory, 20);
     });
   });
 
