@@ -555,7 +555,8 @@ adaptador). Para que sea barato:
 ### 5.1 Aparición (determinista)
 
 - El planeta se reparte en **celdas de 256 u**. Cada celda tiene, según
-  su bioma, hasta 6 **ranuras** de aparición; la semilla de cada ranura
+  su bioma, hasta 7 **ranuras** de aparición (25 % sale vacía: ~5,3
+  criaturas por celda; antes 6 ranuras y 35 %, ~3,9; 2026-12-07); la semilla de cada ranura
   es `hash(semilla del planeta, celda, ranura, ciclo)`, con `ciclo` que
   avanza cada 20 min de juego (las criaturas cambian, no se acaban).
 - Qué especie sale lo decide una **tabla por bioma y hora** (día,
@@ -750,6 +751,49 @@ lento). En la fase 6 su advertencia abre la zona de pelea.
   agua a las patas, 35 % al pecho, 10 % al lomo, con el aviso suave «Tu
   montura no nada bien». La acuática en tierra se arrastra al 15 %.
 - Bajarse (E) deja al jugador de pie o nadando.
+
+#### 7.3.1 Silla sobre la columna (2026-12-07)
+
+Pedido del dueño: montado a veces flotabas sobre el lomo y, con el
+vaivén de la columna, te metías en el cuerpo. La altura teórica
+(`saddleHeight`) sigue siendo la de la física, pero **lo dibujado se
+apoya en el lomo real**:
+
+- **Dónde va la silla** (`CreatureBody.saddleAt`): en cuadrúpedos, a
+  medio camino entre la cruz (los hombros, el eslabón de las patas
+  delanteras) y el centro de la columna; en los demás, el centro. Se
+  interpola entre eslabones.
+- **Cada cuadro** se toma ese punto de los marcos ya interpolados
+  (`saddleFrom`): posición, arriba y adelante del eslabón. El lomo está
+  a `radio × 0,95` (`CreatureBody.backTop`) sobre la línea de la
+  columna y el centro del jinete va `TravelerBody.saddleGap` más arriba
+  (la pelvis dibujada baja 0,035 + 0,012 × 1,8 bajo el centro, más 1 cm
+  de montura). Con el viajero ×1,8 de fase 3.
+- El jinete se **dibuja desplazado** a ese punto (`creatureSeatShift`
+  en `world_game`, tope 0,6 × el tamaño de la criatura) y **se inclina
+  con el lomo** (cabeceo y alabeo del eslabón): sube y baja con el paso,
+  se inclina en las cuestas, sin flotar ni hundirse. La física no se
+  toca (sigue a paso fijo con `saddleHeight`).
+- **Piernas según el lomo** (`TravelerBody.rideLegs(radio)`): con un
+  lomo angosto (el ave) va agachado con los muslos adelante; con uno
+  ancho (alce, elefante) abre los muslos por encima del costado y deja
+  colgar las piernas (rodilla 2,2 → 1,3 rad, apertura 0,45 → 1,35). La
+  rodilla siempre queda fuera del costado (`kneeOut > radio`).
+
+#### 7.3.2 Saltar montado (2026-12-07)
+
+- **Espacio** montado en tierra salta, con la física a paso fijo del
+  jinete (la misma de a pie, `jumpLift` de `MountTuning`). La criatura
+  dibujada sube con él (los marcos se levantan lo que el jinete está en
+  el aire), así no se separan.
+- Altura: `jumpLift = 4,5 × (0,8 + 0,4 × largo de patas)` (patas
+  largas saltan más). Las anfibias saltan al 60 %.
+- **No saltan** (`MountTuning.noJump`, por especie): Honu (#26),
+  Guardián del juncal (#63), Hipopótamo de loto (#65), Selkie (#82),
+  Tortuga gigante (#102) y Elefante blanco (#112): pesadas o de
+  caparazón; sobre ellas Espacio no hace nada. Tampoco saltan las de
+  menos de 2 patas ni las acuáticas (en el agua Espacio sigue siendo
+  subir).
 
 ### 7.4 Cambiar de montura sin bajarse
 

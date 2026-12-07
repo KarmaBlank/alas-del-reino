@@ -695,6 +695,19 @@ class WorldGame {
   /// criatura cada cuadro): solo se dibuja, la física no lo ve.
   double creatureBob = 0;
 
+  /// Montado en una criatura: de dónde dice la física que va el jinete a
+  /// la silla real sobre su columna (`criaturas.md` §7.3.1), con el
+  /// cabeceo y el alabeo del lomo. Lo pone el controlador de criaturas
+  /// cada cuadro; solo se dibuja.
+  final vm.Vector3 creatureSeatShift = vm.Vector3.zero();
+  double creatureSeatPitch = 0, creatureSeatBank = 0;
+
+  /// Grosor del lomo montado (u), para abrir las piernas del jinete.
+  double creatureGirth = 0;
+
+  /// Dónde dibuja la física al jinete este cuadro (antes de la silla).
+  final vm.Vector3 riderDrawBase = vm.Vector3.zero();
+
   /// El ave montada o llegando (para no subir a una criatura a la vez).
   bool get birdBusy => _sim.mounted || _sim.mounting;
 
@@ -1258,9 +1271,18 @@ class WorldGame {
       _view.setLerp(_simPrev, _sim, _clock.alpha);
       _lap('fisica');
       final rider = _view.rider;
-      if (_onCreature && creatureBob != 0) {
-        rider.position.addScaled(rider.position.normalized(), creatureBob);
+      riderDrawBase.setFrom(rider.position);
+      if (_onCreature) {
+        // En la silla real (§7.3.1), con su cabeceo y su alabeo.
+        rider.position.add(creatureSeatShift);
+        if (creatureBob != 0) {
+          rider.position.addScaled(rider.position.normalized(), creatureBob);
+        }
+        rider
+          ..pitchAngle = creatureSeatPitch
+          ..bank = creatureSeatBank;
       }
+      _traveler.rideGirth = _onCreature ? creatureGirth : 0;
       final riding = _view.mounted || _view.mounting;
       // 1.ª persona a pie por defecto; al montar, 3.ª (y al bajar, lo que
       // tenías a pie) (`primera_persona.md` §3).

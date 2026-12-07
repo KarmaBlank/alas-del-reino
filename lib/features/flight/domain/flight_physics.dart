@@ -316,7 +316,10 @@ class FlightPhysics {
     } else {
       s.position = dir * (surface + t.groundOffset);
       s.inWater = world.isWater(dir);
-      if (pressed) _takeOff(s, lift: t.jumpLift * (s.inWater ? 0.7 : 1));
+      // Sin impulso (monturas que no saltan, `criaturas.md` §7.3.2): nada.
+      if (pressed && t.jumpLift > 0) {
+        _takeOff(s, lift: t.jumpLift * (s.inWater ? 0.7 : 1));
+      }
     }
     _reproject(s);
   }

@@ -612,7 +612,12 @@ otro):
 
 - **Lógica ≤ 0,3 ms** para toda la fauna, y solo cerca: caza ≤ 36 u,
   gorriones y patos ≤ 30 u, peces que saltan ≤ 25 u, insectos ≤ 16 u.
-- Topes: 28 de caza, 3 bandadas (≤ 36 gorriones), 12 patos, 14
+- **Densidad** (2026-12-07, pedido del dueño: «más animales»): cada
+  celda sale vacía el 30 % (antes 45 %), con un grupo el 50 % y con dos
+  el 20 %: ~0,9 grupos por celda (antes ~0,7). La lógica sigue dentro
+  del presupuesto porque solo se mueve lo cercano (≤ 36 u) y los de
+  lejos van a medio ritmo; aparecen y se van con fundido.
+- Topes: 34 de caza (antes 28), 3 bandadas (≤ 36 gorriones), 12 patos, 14
   mariposas, 40 luciérnagas, 3 saltos a la vez.
 - Detalle por distancia: a > 18 u los gorriones y los patos no dibujan
   patas ni pico (piezas de detalle), con fundido de escala de 1 u.

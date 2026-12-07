@@ -328,6 +328,54 @@ class CreatureBody {
   /// Inclinación actual en la curva (rad), para el jinete.
   double get bank => _bank;
 
+  // ── Silla (§7.3.1) ──────────────────────────────────────────────────
+
+  /// Dónde va la silla sobre la columna (índice con decimales): en la
+  /// cruz, entre los hombros y el medio del lomo; sin patas delanteras,
+  /// en el medio.
+  late final double saddleAt = genome.species.legCount == 4
+      ? (_hipAt[0] + (spine.count - 1) * 0.5) * 0.5
+      : (spine.count - 1) * 0.5;
+
+  /// Lo alto del lomo sobre la línea de la columna (× radio): la malla
+  /// aplana el anillo a 0,9 y el pelaje sobresale un poco.
+  static const backTop = 0.95;
+
+  /// Grosor del lomo en la silla (u): para abrir las piernas del jinete.
+  double get saddleGirth {
+    final i = saddleAt.floor().clamp(0, spine.count - 1);
+    final k = math.min(i + 1, spine.count - 1);
+    final f = saddleAt - i;
+    return spine.radii[i] + (spine.radii[k] - spine.radii[i]) * f;
+  }
+
+  /// La silla en los marcos [f] (los que se dibujan, ya interpolados):
+  /// [pos] encima del lomo a [gap] u, [up] la normal del lomo (con su
+  /// cabeceo y su alabeo reales) y [fwd] hacia la cabeza. Así el jinete
+  /// sube, baja y se inclina con el cuerpo, sin flotar ni hundirse.
+  void saddleFrom(
+    Float64List f,
+    Vector3 pos,
+    Vector3 up,
+    Vector3 fwd, {
+    double gap = 0,
+  }) {
+    final i = saddleAt.floor().clamp(0, spine.count - 1);
+    final k = math.min(i + 1, spine.count - 1);
+    final t = saddleAt - i;
+    double at(int j, int c) => f[j * 12 + c] + (f[k * 12 + c] - f[j * 12 + c]) * t;
+    pos.setValues(at(i, 0), at(i, 1), at(i, 2));
+    up.setValues(at(i, 6), at(i, 7), at(i, 8));
+    fwd.setValues(at(i, 9), at(i, 10), at(i, 11));
+    if (up.length2 < 1e-12) up.setFrom(ground.normal);
+    up.normalize();
+    // Adelante, perpendicular a la normal del lomo.
+    fwd.addScaled(up, -fwd.dot(up));
+    if (fwd.length2 < 1e-12) fwd.setFrom(_forward);
+    fwd.normalize();
+    pos.addScaled(up, saddleGirth * backTop + gap);
+  }
+
   bool get _legged => genome.species.legCount > 0;
   bool get _isSwimmer => switch (genome.species.plan) {
     BodyPlan.fish || BodyPlan.manta || BodyPlan.serpent => true,

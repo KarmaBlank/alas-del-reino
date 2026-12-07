@@ -41,13 +41,16 @@ class SpawnTable {
   final int planetSeed;
 
   static const cellSize = 256.0;
-  static const slotsPerCell = 6;
+  /// 7 ranuras (antes 6) y 25 % vacías (antes 35 %): ~5,3 criaturas por
+  /// celda en vez de ~3,9 (`criaturas.md` §5.1, 2026-12-07). El tope de
+  /// [maxActive] no cambia: el presupuesto de la GTX 1060 sigue igual.
+  static const slotsPerCell = 7;
 
   /// Cada cuánto cambian las criaturas de una ranura (s de juego).
   static const cycleSeconds = 20 * 60.0;
 
   /// Probabilidad de que una ranura esté vacía.
-  static const emptyChance = 0.35;
+  static const emptyChance = 0.25;
 
   static (int, int, int) cellOf(Vector3 p) => (
     (p.x / cellSize).floor(),

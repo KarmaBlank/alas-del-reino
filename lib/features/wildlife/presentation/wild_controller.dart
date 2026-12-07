@@ -134,7 +134,8 @@ class WildController {
   final AmbientFrame _ambientFrame = AmbientFrame();
   double _clock = 0;
 
-  static const _animalRange = 36.0, _maxAnimals = 28;
+  /// Tope de animales de caza vivos (34, antes 28; §13.6).
+  static const _animalRange = 36.0, _maxAnimals = 34;
 
   final Map<int, _Live> _live = {};
   final Map<SurfaceCell, List<AnimalSpawn>> _cellSpawns = {};

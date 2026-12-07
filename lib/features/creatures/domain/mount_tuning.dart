@@ -35,6 +35,30 @@ abstract final class MountTuning {
   /// Lo que queda entre el lomo y la cadera del viajero (montura, ropa).
   static const seatGap = 0.015;
 
+  /// Monturas que no saltan (`criaturas.md` §7.3.2): pesadas, de patas
+  /// muy cortas o de cuerpo de foca. Número del Códice.
+  static const noJump = <int>{
+    26, // Honu anciana
+    63, // Guardián del juncal
+    65, // Hipopótamo de loto
+    82, // Selkie
+    102, // Tortuga gigante
+    112, // Elefante blanco
+  };
+
+  /// Si la montura salta con Espacio.
+  static bool jumps(CreatureGenome g) =>
+      !noJump.contains(g.species.number) &&
+      g.species.legCount >= 2 &&
+      (g.species.mount == MountKind.land ||
+          g.species.mount == MountKind.amphibious);
+
+  /// Impulso del salto (u/s hacia arriba, la gravedad del viajero es 7):
+  /// las de patas largas (ciervo, caballo) saltan más que las cortas
+  /// (oso, jaguar). 0 si no salta.
+  static double jumpLift(CreatureGenome g) =>
+      jumps(g) ? 4.5 * (0.8 + 0.4 * g.species.legLength.clamp(0.3, 1.0)) : 0;
+
   /// Los números del viajero mientras la monta (null: no se monta así).
   static FlightTuning? forGenome(CreatureGenome g) {
     final kind = g.species.mount;
@@ -52,7 +76,7 @@ abstract final class MountTuning {
           groundTurnRate: 2.2 / g.size.clamp(0.8, 2.0),
           groundOffset: seat,
           bodyRadius: 0.3 * g.size,
-          jumpLift: 4.5,
+          jumpLift: jumpLift(g),
           stepDownToFall: 0.5 * g.size,
           faceTurnRate: 5,
           eyeHeight: 0.125,
@@ -85,7 +109,7 @@ abstract final class MountTuning {
           swimFactor: 1.4,
           groundOffset: seat,
           bodyRadius: 0.3 * g.size,
-          jumpLift: 1.5,
+          jumpLift: jumpLift(g) * 0.6,
           swimCruise: top * 0.4,
           waterMaxSpeed: top * 0.6,
           strokeBoost: top * 0.15,

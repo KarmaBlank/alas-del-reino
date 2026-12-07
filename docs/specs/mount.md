@@ -524,3 +524,10 @@ afuera a la vez**. Detalle en `combate.md` §7.1, §12 y §14.
 - Salvaje: no te sigue ni viene con la X; con 3 bayas la E la doma y
   gasta las bayas; sin bayas no.
 - Descansando: no se monta ni te atrapa; la X la vuelve `tame`.
+
+## 17. Montado en criaturas: silla y salto (2026-12-07)
+
+El ave sigue igual. En las criaturas terrestres el jinete se dibuja
+apoyado en el lomo real de la columna procedural, inclinado con ella y
+con las piernas abiertas según el ancho del lomo; se puede saltar salvo
+en las especies pesadas. Detalle en `criaturas.md` §7.3.1 y §7.3.2.

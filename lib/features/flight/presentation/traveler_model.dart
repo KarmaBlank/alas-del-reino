@@ -158,6 +158,9 @@ class TravelerModel {
   /// Fase del paso (una vuelta = dos pasos), inclinación en las curvas y
   /// al acelerar, y la rapidez anterior.
   double _gait = 0, _turnLean = 0, _accLean = 0, _lastSpeed = 0;
+
+  /// Grosor del lomo de la criatura montada (u; 0 en el ave o a pie).
+  double rideGirth = 0;
   double _walkAmt = 0, _runAmt = 0;
 
   /// [riding]: va sobre el ave (agachado). [birdSpeed]: para inclinarse.
@@ -324,10 +327,12 @@ class TravelerModel {
       spread = _mix(spread, 0.38 + 0.2 * brake, _fall * (1 - sweep * 0.8));
       knee = _mix(knee, 1.2, _fall * (1 - sweep * 0.8));
       legSwing = _mix(legSwing, 0.1, _fall);
-      // Agachado sobre el lomo: muslos adelante, a horcajadas.
-      spread = _mix(spread, 0.45, _ride);
-      legSwing = _mix(legSwing, -1.5, _ride);
-      knee = _mix(knee, 2.2, _ride);
+      // A horcajadas: en el ave, agachado con los muslos adelante; en un
+      // lomo ancho, abiertos por encima del costado (`criaturas.md` §7.3.1).
+      final legs = TravelerBody.rideLegs(rideGirth);
+      spread = _mix(spread, legs.spread, _ride);
+      legSwing = _mix(legSwing, legs.swing, _ride);
+      knee = _mix(knee, legs.knee, _ride);
       // Nadar: patada; bucear: piernas juntas ondulando.
       legSwing = _mix(legSwing, 0.3 * math.sin(_clock * 4 + i * math.pi), _swim);
       legSwing = _mix(legSwing, 0.15 * math.sin(_clock * 6 + i * math.pi), _under);

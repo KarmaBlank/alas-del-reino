@@ -40,6 +40,9 @@ abstract final class WildSpawner {
   /// Un animal cazado vuelve a nacer a los 600 s de edad del mundo.
   static const respawnSec = 600.0;
 
+  /// Parte de las celdas sin animales (antes 0,45).
+  static const emptyCell = 0.3;
+
   /// Cerca de una base nace con esta parte de la probabilidad.
   static const nearBaseChance = 0.4;
 
@@ -65,7 +68,9 @@ abstract final class WildSpawner {
     if (kinds.isEmpty) return const [];
     final r = _rand(worldSeed, c, 0xfa0a);
     final g = r.nextDouble();
-    var groups = g < 0.45 ? 0 : (g < 0.85 ? 1 : 2);
+    // 30 % sin animales, 50 % un grupo, 20 % dos (antes 45/40/15): ~0,9
+    // grupos por celda en vez de 0,7 (`pesca_y_cocina.md` §13.6).
+    var groups = g < emptyCell ? 0 : (g < 0.8 ? 1 : 2);
     if (nearBase && r.nextDouble() >= nearBaseChance) groups = 0;
     final base = (mixSeed(worldSeed, c.face, c.i, c.j) & 0x3ffffff) * 16;
     final out = <AnimalSpawn>[];

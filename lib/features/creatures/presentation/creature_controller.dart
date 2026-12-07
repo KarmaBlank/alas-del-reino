@@ -22,6 +22,7 @@ import '../domain/creature_lod.dart';
 import '../domain/eggs.dart';
 import '../domain/spawn_table.dart';
 import '../domain/mount_tuning.dart';
+import '../../player/domain/traveler_body.dart';
 import '../domain/sight_line.dart';
 import '../domain/trust.dart';
 import 'creature_model.dart';
@@ -434,6 +435,9 @@ class CreatureController {
   void _dismount() {
     game.setCreatureMount(null);
     game.creatureBob = 0;
+    game.creatureSeatShift.setZero();
+    game.creatureSeatPitch = 0;
+    game.creatureSeatBank = 0;
     _riding = false;
     _companion?.body.accelScale = 1;
     _say('Bajaste');
@@ -957,6 +961,7 @@ class CreatureController {
         model.castShadow = l.lod.shadow;
         l.body.interpolatedFrames(alpha, l.shown);
         if (l.hop > 0) _hopOffset(l, dt);
+        if (isCompanion && _riding) _seatRider(l);
         final ease = l.fade * l.fade * (3 - 2 * l.fade);
         model.pose(l.shown, ease, center);
       }
@@ -1458,8 +1463,48 @@ class CreatureController {
     b.desiredVelocity.setFrom(v + err * 6);
     b.lookTarget = b.headPosition + fwd * 5;
     b.gesture = BodyGesture.stand;
-    // El jinete siente la montura: sube y baja con sus pasos.
-    game.creatureBob = b.riderBob;
+    // El rebote de los pasos ya va en la silla (§7.3.1).
+    game.creatureBob = 0;
+  }
+
+  // Sin basura por cuadro.
+  final vm.Vector3 _seatP = vm.Vector3.zero(),
+      _seatUp = vm.Vector3.zero(),
+      _seatFwd = vm.Vector3.zero();
+
+  /// El jinete en la silla real (§7.3.1). Si el jinete va por el aire
+  /// (saltó, §7.3.2), primero sube a la montura con él. Luego se mide el
+  /// lomo en los marcos dibujados y se le pasa al juego cuánto correr al
+  /// jinete, con el cabeceo y el alabeo del lomo.
+  void _seatRider(_Live l) {
+    final b = l.body;
+    final f = l.shown;
+    final rider = game.localState.rider;
+    final up = rider.position.normalized();
+    final w = game.flightWorld;
+    final seat = MountTuning.saddleHeight(l.genome);
+    final air = rider.position.length - (w.surfaceRadius(up) + seat);
+    if (air > 0.005 && !l.genome.species.aquatic) {
+      for (var o = 0; o + 2 < f.length; o += 12) {
+        f[o] += up.x * air;
+        f[o + 1] += up.y * air;
+        f[o + 2] += up.z * air;
+      }
+    }
+    b.saddleFrom(f, _seatP, _seatUp, _seatFwd, gap: TravelerBody.saddleGap);
+    final shift = _seatP - game.riderDrawBase;
+    final most = 0.6 * l.genome.size;
+    if (shift.length > most) shift.scale(most / shift.length);
+    game.creatureSeatShift.setFrom(shift);
+    // Cabeceo del lomo (+ nariz arriba) y alabeo, respecto del suelo.
+    final fwdFlat = _seatFwd - up * _seatFwd.dot(up);
+    game.creatureSeatPitch = math.atan2(
+      _seatFwd.dot(up),
+      math.max(1e-6, fwdFlat.length),
+    );
+    final right = up.cross(_seatFwd)..normalize();
+    game.creatureSeatBank = math.asin(_seatUp.dot(right).clamp(-1.0, 1.0));
+    game.creatureGirth = b.saddleGirth;
   }
 
   vm.Vector3 _groundNear(vm.Vector3 me, double off) {
