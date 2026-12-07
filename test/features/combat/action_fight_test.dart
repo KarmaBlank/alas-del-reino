@@ -119,8 +119,12 @@ void main() {
         });
         t += dt;
       }
-      // Mordida: 0,45 s × (0,85–1,1) según la rapidez.
-      expect(hitAt! - windAt!, inInclusiveRange(0.38, 0.5));
+      // Mordida: 0,45 s × (0,85–1,1) según la rapidez, y el tirón hasta
+      // tocar (§18.8).
+      expect(
+        hitAt! - windAt!,
+        inInclusiveRange(0.38 + ActionFight.biteTime, 0.5 + ActionFight.biteTime + dt),
+      );
     });
 
     test('tambaleada corta la preparación', () {

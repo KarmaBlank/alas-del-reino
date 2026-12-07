@@ -169,8 +169,8 @@ abstract final class Weapons {
     // Espada y escudo (§17.2): combo rápido, el escudo bloquea mejor.
     WeaponProfile(
       id: CombatItems.espadaEscudo,
-      // 8 desde §4.1 (cargar el fuerte gasta): seguía en la media.
-      damage: 8,
+      // 7 de nuevo con las fases de §18.8 (con 8 quedaba 15 % arriba).
+      damage: 7,
       speed: 1.15,
       reach: 1.7,
       arcDeg: 100,

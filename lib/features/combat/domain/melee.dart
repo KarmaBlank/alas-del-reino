@@ -42,10 +42,11 @@ class Melee {
 
   /// (preparación, golpe, reposo) de los tres débiles y del fuerte.
   static const timings = <SwingKind, (double, double, double)>{
-    SwingKind.light1: (0.10, 0.08, 0.22),
-    SwingKind.light2: (0.10, 0.08, 0.22),
-    SwingKind.light3: (0.16, 0.10, 0.34),
-    SwingKind.heavy: (0.08, 0.12, 0.48),
+    // §18.8: fases legibles (antes 0,10/0,08: «apenas se mueve»).
+    SwingKind.light1: (0.14, 0.12, 0.24),
+    SwingKind.light2: (0.14, 0.12, 0.24),
+    SwingKind.light3: (0.18, 0.12, 0.30),
+    SwingKind.heavy: (0.12, 0.16, 0.45),
   };
 
   MeleePhase phase = MeleePhase.idle;

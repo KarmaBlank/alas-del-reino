@@ -18,6 +18,10 @@ class CombatDrive {
 
   /// Rapidez máxima (u/s).
   double speed;
+
+  /// Se lanza a golpear (`combate.md` §18.8): acelera fuerte y no frena
+  /// al acercarse, así llega de verdad en el tiempo del golpe.
+  bool dash = false;
 }
 
 /// La meta de una criatura que manda otra PC (la sala, `combate.md` §10).
@@ -261,7 +265,13 @@ extension CreatureLink on CreatureController {
     final up = b.center.normalized();
     if (!l.genome.species.aquatic) to.sub(up * to.dot(up));
     final dist = to.length;
-    final speed = math.min(d.speed, dist * 3);
+    // Lanzada: arranca de golpe (la salvaje no la monta nadie).
+    if (d.dash) {
+      b.accelScale = CreatureBody.dashAccel;
+    } else if (b.accelScale == CreatureBody.dashAccel) {
+      b.accelScale = 1;
+    }
+    final speed = math.min(d.speed, dist * (d.dash ? 12 : 3));
     if (dist < 0.15) {
       b.desiredVelocity.setZero();
     } else {

@@ -78,11 +78,11 @@ class WeaponPose {
     return k * k * (3 - 2 * k);
   }
 
-  /// El barrido con un sobretiro de 8 % y vuelta (golpe rápido).
+  /// El barrido (§18.8): curva pareja (suavizado cúbico) con un leve
+  /// adelanto, así el arco se ve cruzar en vez de saltar en un cuadro.
   static double _sweep(double t) {
     final k = t.clamp(0.0, 1.0);
-    final ease = 1 - math.pow(1 - k, 3).toDouble();
-    return ease + 0.08 * math.sin(k * math.pi);
+    return k * k * (3 - 2 * k) + 0.06 * math.sin(k * math.pi);
   }
 
   /// Resorte amortiguado de vuelta a reposo (1 → 0).
@@ -95,24 +95,38 @@ class WeaponPose {
   static (WeaponPose, WeaponPose) _arc(SwingKind k) => switch (k) {
     // Derecha a izquierda.
     SwingKind.light1 => (
-      const WeaponPose(x: 0.10, y: 0.05, yaw: -0.9, roll: -0.5, extend: 1),
       const WeaponPose(
-        x: -0.12,
+        x: 0.12,
+        y: 0.07,
+        z: -0.03,
+        yaw: -1.15,
+        roll: -0.55,
+        extend: 1,
+      ),
+      const WeaponPose(
+        x: -0.14,
         y: -0.02,
         z: 0.06,
-        yaw: 0.9,
+        yaw: 1.15,
         roll: 0.3,
         extend: 1,
       ),
     ),
     // Izquierda a derecha.
     SwingKind.light2 => (
-      const WeaponPose(x: -0.10, y: 0.04, yaw: 0.9, roll: 0.5, extend: 1),
       const WeaponPose(
-        x: 0.12,
+        x: -0.12,
+        y: 0.06,
+        z: -0.03,
+        yaw: 1.15,
+        roll: 0.55,
+        extend: 1,
+      ),
+      const WeaponPose(
+        x: 0.14,
         y: -0.03,
         z: 0.06,
-        yaw: -0.8,
+        yaw: -1.1,
         roll: -0.3,
         extend: 1,
       ),

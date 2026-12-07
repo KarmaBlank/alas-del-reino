@@ -521,6 +521,24 @@ class HandView {
         q;
   }
 
+  /// Largo visible de la hoja en la vista (u, ejes de la cámara).
+  static const viewBlade = 0.3 * depth;
+
+  /// La hoja como se ve con la pose [w] (§18.8): las direcciones desde el
+  /// ojo (ejes de la cámara: x derecha, y arriba, z adelante) de la mano
+  /// y de la punta. La mano sigue la guardia más la pose (sin vaivén).
+  static (vm.Vector3, vm.Vector3) bladeInView(WeaponPose w) {
+    final hand = vm.Vector3(
+      holdX + w.x * depth,
+      holdY + w.y * depth,
+      holdZ + w.z * depth,
+    );
+    final dir = vm.Vector3(0, -1, 0)
+      ..applyQuaternion(weaponArm(w) * _itemInFist);
+    final tip = hand + dir * viewBlade;
+    return (hand..normalize(), tip..normalize());
+  }
+
   /// Cuánto le falta al codo (la manga, −Z del brazo) para quedar en su
   /// cono (§18.7): a la derecha (x ≥ 0,2), abajo (y ≤ −0,25) y sin ir
   /// hacia adelante (z ≤ 0,2). ≥ 0: dentro; así la manga sale por abajo a

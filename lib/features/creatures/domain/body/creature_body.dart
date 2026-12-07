@@ -288,6 +288,10 @@ class CreatureBody {
   /// Cuánto más rápido acelera que lo normal (montada, sigue al jinete).
   double accelScale = 1;
 
+  /// [accelScale] al lanzarse a golpear en la pelea (`combate.md` §18.8):
+  /// arranca de golpe y llega a tocar en el tiempo del golpe.
+  static const dashAccel = 8.0;
+
   /// Nado de superficie (`criaturas.md` §18.1): una nadadora que te sigue
   /// o te lleva puede subir hasta tener el lomo a ras del agua (si no, se
   /// queda a media agua).

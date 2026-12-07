@@ -179,9 +179,17 @@ class FightZoneView {
       at: at,
       radius: radius,
       fill: fill.clamp(0, 1),
-      color: color ?? vm.Vector3(1, 0.35, 0.2),
+      color: color ?? areaRed,
     ));
   }
+
+  /// El rojo de las áreas (§18.8). Tenue: de pie adentro, en 1.ª persona
+  /// el disco llena la mitad de abajo de la pantalla, así que nunca la
+  /// tiñe (antes, 0,6 de opacidad ×1,4: un velo naranja).
+  static final areaRed = vm.Vector3(1.0, 0.12, 0.08);
+
+  /// Opacidad del área entera y del disco que se llena (§18.8).
+  static const areaAlpha = 0.1, areaFillAlpha = 0.22;
 
   // ── Efectos ──────────────────────────────────────────────────────────
 
@@ -209,15 +217,17 @@ class FightZoneView {
     vm.Vector3 color, {
     double time = 0.35,
   }) {
+    // Una bola compacta con estela (§18.8): las de atrás salen después y
+    // más chicas, todas llegan juntas al blanco.
     final v = (to - from) / time;
-    for (var i = 0; i < 14; i++) {
+    for (var i = 0; i < 16; i++) {
       final s = _take();
-      s.pos.setFrom(from + _jitter(0.25));
-      s.vel.setFrom(v + _jitter(0.6));
+      s.pos.setFrom(from + _jitter(0.05));
+      s.vel.setFrom(v + _jitter(0.12));
       s
-        ..life = time + 0.05 * i / 14
-        ..age = -0.02 * i
-        ..size = 0.09
+        ..life = time + 0.04
+        ..age = -0.012 * i
+        ..size = i == 0 ? 0.16 : 0.11 * (1 - i / 20)
         ..color.setFrom(color);
     }
   }
@@ -450,7 +460,7 @@ class FightZoneView {
         vm.Vector3(mk.radius, 1, mk.radius),
       );
       _marks.setInstanceTransform(k, _m);
-      _c.setValues(mk.color.x, mk.color.y, mk.color.z, 0.25);
+      _c.setValues(mk.color.x, mk.color.y, mk.color.z, areaAlpha);
       _marks.setInstanceColor(k++, _c);
       final r = mk.radius * mk.fill;
       _m.setFromTranslationRotationScale(
@@ -459,7 +469,7 @@ class FightZoneView {
         vm.Vector3(r, 1, r),
       );
       _marks.setInstanceTransform(k, _m);
-      _c.setValues(mk.color.x * 1.4, mk.color.y * 1.4, mk.color.z * 1.4, 0.6);
+      _c.setValues(mk.color.x, mk.color.y, mk.color.z, areaFillAlpha);
       _marks.setInstanceColor(k++, _c);
     }
     for (var i = k; i < maxMarks; i++) {

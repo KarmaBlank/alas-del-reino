@@ -52,7 +52,7 @@ void main() {
     ]);
   });
 
-  test('pelea de frente: nunca se pega al jugador (ni embistiendo)', () {
+  test('pelea de frente: al golpear llega hasta ti y no te atraviesa (§18.8)', () {
     final f = ActionFight(
       zoneId: 1,
       wild: [Fighter(wolf(2), size: 1)],
@@ -78,8 +78,43 @@ void main() {
       closest = closest < w.pos.distanceTo(me) ? closest : w.pos.distanceTo(me);
       if (w.state == BrainState.recover) kinds.add(w.lastMove.kind);
     }
-    expect(closest, greaterThanOrEqualTo(w.minGap - 0.05));
+    expect(closest, greaterThanOrEqualTo(w.touchGap - 0.05));
+    expect(closest, lessThanOrEqualTo(w.contactReach));
     expect(kinds, containsAll([WildMoveKind.bite, WildMoveKind.sweep, WildMoveKind.lunge]));
+  });
+
+  test('la mordida de la que te apartaste falla en el aire (§18.8)', () {
+    for (final dodge in [false, true]) {
+      final f = ActionFight(
+        zoneId: 1,
+        wild: [Fighter(wolf(2), size: 1)],
+        seed: 1,
+      )..firstStrikePending = false;
+      f.join('a');
+      final w = f.fighters['w0']!;
+      w.pos.setValues(0, r, 3);
+      final me = Vector3(0, r, 0);
+      double? gap;
+      for (var i = 0; i < 60 * 6 && gap == null; i++) {
+        // Al lanzarse, si se aparta: 2 u al costado.
+        if (dodge && w.lunging) me.setValues(2, r, 0);
+        f.players['a']!.pos.setFrom(me);
+        f.step(dt);
+        final to = w.goal - w.pos;
+        final step = w.speed * dt;
+        w.pos.add(to.length > step ? to.normalized() * step : to);
+        for (final e in f.events) {
+          if (e.kind == FightEventKind.impact && e.actor == 'w0') {
+            gap = me.distanceTo(w.pos);
+          }
+        }
+        f.events.clear();
+      }
+      expect(gap, isNotNull);
+      // Lo que mide el controlador: su cuerpo real contra tu radio (0,3).
+      final hit = gap! <= w.contactReach + 0.3;
+      expect(hit, !dodge, reason: dodge ? 'esquivada y pegó' : 'quieto y no llegó');
+    }
   });
 
   test('el ataque que le toca viaja en la sala (coop)', () {

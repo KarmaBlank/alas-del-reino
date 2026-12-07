@@ -876,7 +876,7 @@ sola con el aviso «Necesitas la mano izquierda».
 
 | | Espada | **Espada y escudo** | **Mandoble** |
 |---|---|---|---|
-| Daño base | 8 | **8** (era 7; §4.1) | **9** (era 14, luego 10; §17.8 y §4.1) |
+| Daño base | 8 | **7** (8 en §4.1, 7 de nuevo con las fases de §18.8) | **9** (era 14, luego 10; §17.8 y §4.1) |
 | Velocidad | 1,0 | **1,15** (combo rápido) | **0,7** (lento y pesado) |
 | Alcance | 1,8 u | 1,7 u | **2,6 u** |
 | Arco | 100° | 100° | **130°** |
@@ -1046,11 +1046,11 @@ agotarse y recuperar estamina o maná):
 
 | Estilo | Daño/s sostenido | Alcance | Defensa | Riesgo | Costo |
 |---|---|---|---|---|---|
-| Espada y escudo | **14,1** (fuertes; débiles 13,8) | 1,7 u | la mejor: pasa 5 %, estamina ×0,5, parry 0,22 s | bajo: siempre puede cubrirse | estamina ×0,9 |
-| Mandoble | **15,8** (fuertes; débiles 11,8) | 2,6 u, arco 130° | floja: pasa 30 %, parry 0,10 s | alto: lento, se compromete | estamina ×1,4 |
+| Espada y escudo | **14,6** (§18.8) | 1,7 u | la mejor: pasa 5 %, estamina ×0,5, parry 0,22 s | bajo: siempre puede cubrirse | estamina ×0,9 |
+| Mandoble | **14,9** (§18.8) | 2,6 u, arco 130° | floja: pasa 30 %, parry 0,10 s | alto: lento, se compromete | estamina ×1,4 |
 | Arco | **13,0** (a tope cada 0,8 s, y espera cuando se agota) | hasta ~60 u | ninguna: esquivar | medio: cerca es débil | flechas (1 de 2 vuelve) |
-| Bastón y magia | **14,1** (Ola a tope mientras alcance + pinchar) | 22–40 u (hechizos), 1,8 u (palo) | Barrera (maná) y esquivar; sin parry | alto: cargar te frena ×0,5 y un golpe corta la carga | maná: 6/s y +8 por golpe |
-| Media | **14,2** (2026-12-07, con la estamina de §4.1: cargar el fuerte y tensar gastan) | | | | |
+| Bastón y magia | **13,5** (Ola a tope mientras alcance + pinchar) | 22–40 u (hechizos), 1,8 u (palo) | Barrera (maná) y esquivar; sin parry | alto: cargar te frena ×0,5 y un golpe corta la carga | maná: 6/s y +8 por golpe |
+| Media | **14,0** (2026-12-07, con la estamina de §4.1 y las fases de §18.8) | | | | |
 
 Un test (`style_balance_test.dart`) pide que **ningún estilo se
 aleje más de ±15 %** de la media. Si se cambia un número de arma,
@@ -1345,3 +1345,97 @@ que «al tensar, es como si el modelo girara a la izquierda».
 **Las flechas en `--prueba`**: no son infinitas. Cada tiro gasta una y
 vuelve 1 de cada 2 que aciertan en algo (§5.1). Contra el muñeco, que
 siempre se acierta, bajan despacio.
+
+### 18.8 El daño sale del contacto (pedido del dueño, 2026-12-07)
+
+El dueño, al probar 0142549: «¿Dónde está el rango del golpe? […] le
+hiciste daño aunque la criatura estaba lejos». La vara es la sensación
+de Skyrim y de *Tainted Grail: The Fall of Avalon*: sistemas simples,
+pero lo que se ve es lo que pasa.
+
+**Causa**: el golpe del jugador se resolvía entero en el primer cuadro
+del tajo con un cono abstracto (`Weapons.inArc`), y la salvaje frenaba a
+su alcance (`strikeGap`) y pegaba sin tocar.
+
+**El golpe del jugador** (`BladeSweep`, dominio):
+
+- **La hoja visible define el golpe.**
+  - Cada paso fijo de la fase activa, la mano y la punta del arma en la
+    vista (`HandView.bladeInView`, ejes de la cámara) dan dos rayos desde
+    el ojo.
+  - La hoja en el mundo va del rayo de la mano (a 0,35 u) al de la punta,
+    hasta el alcance del arma (`WeaponProfile.reach`, 1,1–2,6 u). Es lo
+    mismo que se ve en pantalla, extendido a su largo de juego.
+- **Barrido**: entre el paso anterior y el actual se prueban 4 posiciones
+  intermedias (la hoja no atraviesa a nadie entre cuadros). Grosor de la
+  hoja: 0,08 u.
+- **Contacto**: la esfera del blanco (centro y radio de la criatura o del
+  muñeco) contra ese segmento.
+  - Cada blanco se toca una vez por tajo.
+  - El daño, las chispas y el número salen **en el punto de contacto**,
+    el cuadro en que la hoja llega.
+  - Si la hoja no llega: no hay daño, solo el silbido.
+- **El silbido** suena siempre al empezar la fase activa; el choque
+  (carne, duro o mojado) se suma al contacto.
+
+**El tajo se ve** (tiempos base, ÷ `speed` del arma; el mandoble, 0,7,
+es más lento):
+
+| Golpe | Preparación | Activo | Recuperación |
+|---|---|---|---|
+| Débil 1 y 2 | 0,14 | 0,12 | 0,24 |
+| Débil 3 (estocada) | 0,18 | 0,12 | 0,30 |
+| Fuerte (tras la carga) | 0,12 | 0,16 | 0,45 |
+
+- **Preparación**: el arma va atrás y arriba (se ve venir).
+- **Activo**: un arco amplio que cruza el centro de la pantalla (giro de
+  ±1,15 rad en los débiles), con una curva pareja (suavizado
+  cúbico), no todo en el primer cuadro.
+- **Recuperación**: vuelve a la guardia con el resorte de §4.6.
+- El daño por segundo de §17.8 se mantiene: con la nueva cadencia se
+  reajusta el daño de cada arma (tabla de §17.8).
+
+**La salvaje te pega físicamente** (`ActionFight`):
+
+- La preparación sigue igual: quieta, a su distancia, de cara.
+- **Al golpear avanza y llega**: la mordida y el zarpazo se lanzan hasta
+  quedar a `touchGap` = radio + 0,2 u de donde apuntó, en
+  `biteTime` = 0,18 s; la embestida y el salto, igual, en 0,35 s.
+- **El golpe se resuelve al llegar**: te alcanza si estás a ≤ radio +
+  0,45 × alcance del ataque + tu radio de su cuerpo **real** en ese
+  cuadro, y en su ángulo. Si esquivaste o te apartaste, falla en el aire.
+- Después vuelve atrás, a su `strikeGap`, para la ventana de castigo.
+- Sin disco en el suelo para el cuerpo a cuerpo: se lee en el cuerpo.
+
+**A distancia y en área** (técnicas):
+
+- **El área se marca en rojo** (`FightZoneView.areaRed`) durante la
+  preparación: el disco entero tenue (0,1) y otro que se llena (0,22).
+  Antes era naranja a 0,6 ×1,4 de brillo: de pie adentro, en 1.ª persona,
+  teñía toda la mitad de abajo de la pantalla («el velo naranja»).
+- **El proyectil se ve venir**: 0,35 s antes del impacto sale de la
+  cabeza de la salvaje una bola de chispas del color del elemento que
+  llega justo al caer el daño. El daño cae solo dentro del área.
+
+**Las nubes blancas al preparar**: eran el aviso de la mordida (siempre
+el primer ataque). Su color era casi blanco (1,3; 1,3; 1,15) y el brillo
+pulsante de la cabeza dejaba manchas de hasta 0,26 u, más un estallido
+grande de 40 chispas al golpear. Ahora:
+
+- La mordida es ámbar (1,4; 0,8; 0,15).
+- El brillo de la cabeza mide 0,05 + 0,08 × avance (u).
+- El golpe suelta un estallido normal.
+
+**La manga en el primer cuadro del tajo**: es lo que corrigió §18.7
+(92f2533; la prueba fue sobre 0142549). Con los arcos más amplios de
+aquí sigue probada en todas las poses.
+
+**Lanzarse de verdad**: `CombatDrive.dash` sube la aceleración del
+cuerpo ×`CreatureBody.dashAccel` (8) y no frena al acercarse; mientras
+se lanza, el límite «nunca encima del jugador» baja de `minGap` a
+`touchGap`.
+
+**Tests**: el aire más allá del alcance no hace daño; la hoja que pasa
+lejos de la esfera no la toca; el barrido no se salta un blanco entre
+dos cuadros; la mordida esquivada o de la que te apartaste no hace daño;
+la salvaje llega a `touchGap` antes de pegar.

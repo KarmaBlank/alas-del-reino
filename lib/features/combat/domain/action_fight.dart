@@ -169,12 +169,24 @@ class Fighter {
   /// Hasta dónde llega el ataque que viene.
   double get moveRange => move.rangeFor(reach);
 
+  /// Cuánto tarda en llegar al golpear (§18.8): la mordida y el zarpazo
+  /// son un tirón corto; la embestida y el salto, una carrera.
+  double get lungeTime =>
+      lastMove.dash > 0 ? ActionFight.dashTime : ActionFight.biteTime;
+
   /// Lo más cerca que se pone de su blanco (§18.2: no se pega).
   double get minGap => radius + 0.6;
 
   /// Dónde frena al dar su golpe (§18.6): a su alcance, no encima, para
   /// que el jugador le siga viendo la cabeza.
   double get strikeGap => math.max(moveRange * 0.85, minGap);
+
+  /// Hasta dónde se lanza al golpear (§18.8): queda a esto de donde
+  /// apuntó, así su cabeza o garra llega de verdad.
+  double get touchGap => radius + 0.2;
+
+  /// Lo que alcanza su parte que golpea, desde su centro (§18.8).
+  double get contactReach => radius + 0.45 * reach * lastMove.reach;
 
   /// Atención por blanco (§8.1): `j:id` del jugador o el id de una
   /// compañera.
@@ -460,7 +472,7 @@ class ActionFight {
   static const strikeTime = 0.2;
 
   /// Lo que dura el lanzarse de la embestida o el salto (§18.2).
-  static const dashTime = 0.35;
+  static const dashTime = 0.35, biteTime = 0.18;
 
   Iterable<Fighter> get wild => fighters.values.where((f) => f.wild);
   Iterable<Fighter> get party => fighters.values.where((f) => !f.wild);
@@ -1090,8 +1102,8 @@ class ActionFight {
           ..speed = 0.5
           ..crouch = true;
         if (w.timer >= dur) {
-          if (!w.technique && w.move.dash > 0) {
-            // Embestida o salto: el golpe se resuelve al llegar.
+          if (!w.technique) {
+            // Se lanza y el golpe se resuelve al llegar (§18.8).
             w
               ..state = BrainState.strike
               ..timer = 0
@@ -1105,13 +1117,15 @@ class ActionFight {
           // Va hacia la marca y frena a su alcance (§18.2, §18.6).
           final dir = w.aim - w.pos;
           final len = dir.length;
-          final gap = w.strikeGap;
+          final gap = w.lunging ? w.touchGap : w.strikeGap;
           w.goal.setFrom(len > gap ? w.aim - dir / len * gap : w.pos);
-          w.speed = w.lunging ? math.max(8, w.move.dash / dashTime) : 8;
+          w.speed = w.lunging
+              ? math.max(8, (len - gap) / w.lungeTime * 1.3)
+              : 8;
         }
         w.crouch = false;
         if (w.lunging) {
-          if (w.timer >= dashTime) {
+          if (w.timer >= w.lungeTime) {
             w.lunging = false;
             _impact(w, key!);
           }
@@ -1221,7 +1235,7 @@ class ActionFight {
     if (t == null || t.wild || t.tired) return;
     final hit = w.technique
         ? t.pos.distanceTo(w.aim) <= markRadius + t.radius * 0.5
-        : t.pos.distanceTo(w.pos) <= w.reach * w.lastMove.reach + t.radius;
+        : t.pos.distanceTo(w.pos) <= w.contactReach + t.radius;
     if (hit) {
       _creatureStrike(
         w,

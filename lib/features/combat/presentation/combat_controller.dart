@@ -23,6 +23,8 @@ import '../../world/presentation/world_game.dart';
 import '../data/combat_store.dart';
 import '../domain/action_fight.dart';
 import '../domain/bow.dart';
+import '../../player/presentation/hand_view.dart';
+import '../domain/blade_sweep.dart';
 import '../domain/posture.dart';
 import '../domain/combat_items.dart';
 import '../domain/combat_net.dart';
@@ -63,6 +65,9 @@ class _Fight {
   /// Marcas de las preparaciones en curso: salvaje → (marca, radio,
   /// desde, dura).
   final Map<String, (vm.Vector3, double, double, double)> marks = {};
+
+  /// Las técnicas cuyo proyectil ya salió (§18.8).
+  final Set<String> bolted = {};
 
   /// Duelo (`aldeas_y_liga.md` §8): avisa al terminar.
   final void Function(bool won, Set<String> inside)? onEnd;
@@ -802,9 +807,8 @@ class CombatController implements DuelHost {
           ..speed = math.max(0.5, s.speed)
           ..gesture = s.crouched ? BodyGesture.sit : BodyGesture.stand;
         creatures.drive(s.key, drive);
-        if (s.phase == StrikePhase.windup) {
-          view.mark(s.mark, WildStrike.markRadius, s.windupProgress);
-        }
+        // Sin disco en el suelo: el cuerpo-a-cuerpo se lee en el cuerpo
+        // (§18.8); el disco era el velo naranja bajo los pies.
         if (struck) {
           var hit = s.hits(
             me,
@@ -1351,7 +1355,11 @@ class CombatController implements DuelHost {
       final canCast = sp != null && mana.value + 1e-9 >= sp.mana;
       final poke = !spellHand.charging && !canCast;
       final s = melee.step(dt, attack: poke && attack, block: false);
-      if (s != null) _swing(s);
+      if (s != null) {
+        _swing(s);
+      } else {
+        _sweepBlade();
+      }
       final cast = spellHand.step(
         dt,
         attack: attack && !poke,
@@ -1381,7 +1389,11 @@ class CombatController implements DuelHost {
       }
     } else {
       final s = melee.step(dt, attack: attack, block: _blockHeld);
-      if (s != null) _swing(s);
+      if (s != null) {
+        _swing(s);
+      } else {
+        _sweepBlade();
+      }
     }
     if (arrows.arrows.isNotEmpty) {
       for (final h in arrows.step(
@@ -1463,11 +1475,17 @@ class CombatController implements DuelHost {
 
   // ── El arma (§4) ─────────────────────────────────────────────────────
 
+  /// El tajo en curso (§18.8): se resuelve por contacto mientras dura la
+  /// fase activa.
+  MeleeStrike? _cut;
+  PlayerHit? _cutHit;
+  final Set<String> _cutTouched = {};
+  vm.Vector3? _cutHand, _cutTip;
+
   void _swing(MeleeStrike s) {
     final w = melee.weapon;
-    final eye = _eye;
-    final look = _lookDir();
-    final hit = PlayerHit(
+    _cut = s;
+    _cutHit = PlayerHit(
       base: w.damage * equipment.meleeFactor,
       mult: s.damageMult,
       poise: w.poise * s.poiseMult,
@@ -1476,61 +1494,123 @@ class CombatController implements DuelHost {
       burn: w.burns,
       twoHand: w.kind == WeaponKind.twoHand,
     );
-    String? first;
+    _cutTouched.clear();
+    final (h, t) = _bladeWorld(WeaponPose.of(melee));
+    _cutHand = h;
+    _cutTip = t;
+    // El silbido siempre; el choque se suma si toca (§18.8).
+    GameSounds.combat(
+      SfxKind.swish,
+      gain: s.heavy ? 1.0 : 0.75,
+      pitch: s.heavy ? 0.7 : (s.kind == SwingKind.light3 ? 1.2 : 1),
+    );
+    _sweepBlade();
+  }
+
+  /// La hoja de la vista con la pose [p], en direcciones del mundo desde
+  /// el ojo.
+  (vm.Vector3, vm.Vector3) _bladeWorld(WeaponPose p) {
+    final (h, t) = HandView.bladeInView(p);
+    final fwd = _lookDir();
+    final up = _eye.normalized();
+    up
+      ..sub(fwd * up.dot(fwd))
+      ..normalize();
+    final right = up.cross(fwd);
+    vm.Vector3 world(vm.Vector3 v) =>
+        (right * v.x + up * v.y + fwd * v.z)..normalize();
+    return (world(h), world(t));
+  }
+
+  /// Un paso del barrido: de la hoja anterior a la de ahora, contra cada
+  /// blanco a la mano (§18.8). Termina al salir de la fase activa.
+  void _sweepBlade() {
+    final s = _cut;
+    final hit = _cutHit;
+    if (s == null || hit == null) return;
+    final ending = melee.phase != MeleePhase.active;
+    // Al terminar, la hoja llega al final del arco.
+    final pose = ending
+        ? WeaponPose.of(
+            Melee(melee.weapon)
+              ..swing = s.kind
+              ..phase = MeleePhase.active
+              ..t = 1e9,
+          )
+        : WeaponPose.of(melee);
+    final (h1, t1) = _bladeWorld(pose);
+    final eye = _eye;
+    final reach = melee.weapon.reach;
+    for (final c in _candidates(eye, reach + 1.5)) {
+      if (_cutTouched.contains(c.key)) continue;
+      final at = BladeSweep.sweep(
+        eye: eye,
+        hand0: _cutHand!,
+        tip0: _cutTip!,
+        hand1: h1,
+        tip1: t1,
+        reach: reach,
+        center: c.center,
+        radius: c.radius,
+      );
+      if (at == null) continue;
+      _contact(s, hit, c.key, c.center, at, first: _cutTouched.isEmpty);
+      _cutTouched.add(c.key);
+    }
+    _cutHand = h1;
+    _cutTip = t1;
+    if (ending) _cut = null;
+  }
+
+  /// La hoja tocó a [key] en [at] (§4.6.1, §18.8).
+  void _contact(
+    MeleeStrike s,
+    PlayerHit hit,
+    String key,
+    vm.Vector3 center,
+    vm.Vector3 at, {
+    required bool first,
+  }) {
+    final w = melee.weapon;
+    final eye = _eye;
     final up = eye.normalized();
-    for (final c in _candidates(eye, w.reach + 1.5)) {
-      if (!Weapons.inArc(w, eye, look, c.center, c.radius)) continue;
-      first ??= c.key;
-      _myHit(c.key, hit);
-      // El cuerpo reacciona: la cabeza atrás y el destello (§4.6.1).
-      creatures.hitReaction(
-        c.key,
-        c.center - eye,
-        HitFeedback.recoil(s.kind),
-        warm: s.heavy,
-      );
-      final mat = _materialOf(c.key);
-      view.burst(
-        c.center + c.center.normalized() * 0.2,
-        _sparkColor(mat, s.heavy),
-        big: s.heavy,
-      );
-      // Retrocede alejándose de mí (§4.6), en 0,2 s.
-      final away = c.center - eye;
-      away.sub(up * away.dot(up));
-      if (away.length2 > 1e-6) {
-        _knock[c.key] = (
-          dir: away.normalized(),
-          speed: HitFeedback.knockback(s.kind) / 0.2,
-          until: _clock + 0.2,
-        );
-      }
-    }
-    if (first != null) {
-      // El bastón o la varita que conecta devuelve maná (§17.8).
-      if (w.isCaster) mana.onHit();
-      // Parón, temblor y sonido según el material (§4.6).
-      game.slowTime(HitFeedback.hitStop(s.kind, charge: s.charge), 0.05);
-      _bounce = 1;
-      final (yaw, pitch) = HitFeedback.kick(s.kind);
-      _kick(yaw, pitch);
-      GameSounds.combat(
-        switch (_materialOf(first)) {
-          HitMaterial.flesh => SfxKind.hitFlesh,
-          HitMaterial.hard => SfxKind.hitHard,
-          HitMaterial.wet => SfxKind.hitWet,
-        },
-        gain: s.heavy ? 1.3 : 1,
-        pitch: s.heavy ? 0.75 : (s.kind == SwingKind.light3 ? 1.1 : 1),
-      );
-    } else {
-      // Al aire: silbido, más grave y largo el fuerte.
-      GameSounds.combat(
-        SfxKind.swish,
-        gain: s.heavy ? 1.1 : 0.85,
-        pitch: s.heavy ? 0.7 : (s.kind == SwingKind.light3 ? 1.2 : 1),
+    _myHit(key, hit);
+    // El cuerpo reacciona: la cabeza atrás y el destello (§4.6.1).
+    creatures.hitReaction(
+      key,
+      center - eye,
+      HitFeedback.recoil(s.kind),
+      warm: s.heavy,
+    );
+    final mat = _materialOf(key);
+    view.burst(at, _sparkColor(mat, s.heavy), big: s.heavy);
+    // Retrocede alejándose de mí (§4.6), en 0,2 s.
+    final away = center - eye;
+    away.sub(up * away.dot(up));
+    if (away.length2 > 1e-6) {
+      _knock[key] = (
+        dir: away.normalized(),
+        speed: HitFeedback.knockback(s.kind) / 0.2,
+        until: _clock + 0.2,
       );
     }
+    if (!first) return;
+    // El bastón o la varita que conecta devuelve maná (§17.8).
+    if (w.isCaster) mana.onHit();
+    // Parón, temblor y sonido según el material (§4.6).
+    game.slowTime(HitFeedback.hitStop(s.kind, charge: s.charge), 0.05);
+    _bounce = 1;
+    final (yaw, pitch) = HitFeedback.kick(s.kind);
+    _kick(yaw, pitch);
+    GameSounds.combat(
+      switch (mat) {
+        HitMaterial.flesh => SfxKind.hitFlesh,
+        HitMaterial.hard => SfxKind.hitHard,
+        HitMaterial.wet => SfxKind.hitWet,
+      },
+      gain: s.heavy ? 1.3 : 1,
+      pitch: s.heavy ? 0.75 : (s.kind == SwingKind.light3 ? 1.1 : 1),
+    );
   }
 
   HitMaterial _materialOf(String key) {
@@ -2149,14 +2229,34 @@ class CombatController implements DuelHost {
     if (b.result != null && f.host) _finish(f, b.result!);
   }
 
+  /// Cuánto antes del impacto sale el proyectil de la técnica (s).
+  static const boltLead = 0.35;
+
   void _drawMarks(_Fight f) {
     if (f.marks.isEmpty) return;
     f.marks.removeWhere((id, m) {
       final (at, radius, from, dur) = m;
       final k = ((_clock - from) / dur).clamp(0.0, 1.0);
       final w = f.fight.fighters[id];
-      if (w == null || w.state != BrainState.windup || k >= 1) return true;
-      view.mark(at, radius, k, color: _onMe(w) ? vm.Vector3(1.4, 0.5, 0.3) : null);
+      if (w == null || w.state != BrainState.windup || k >= 1) {
+        f.bolted.remove(id);
+        return true;
+      }
+      view.mark(at, radius, k);
+      // El proyectil se ve venir: sale de la cabeza y llega con el daño.
+      final left = dur - (_clock - from);
+      if (left <= boltLead && f.bolted.add(id)) {
+        final key = f.wildKeys[id];
+        final head = key == null ? null : creatures.headOf(key);
+        if (head != null) {
+          view.bolt(
+            head,
+            at + at.normalized() * 0.3,
+            FightZoneView.elementColor(w.c.elements.first),
+            time: math.max(0.1, left),
+          );
+        }
+      }
       return false;
     });
   }
@@ -2179,8 +2279,10 @@ class CombatController implements DuelHost {
           ..addScaled(k.dir, 2);
       }
       _keepInside(f.zone, d.goal);
-      // Nunca encima del jugador (§18.2): no se pega a la cámara.
-      if (x.wild) _keepOff(d.goal, x.minGap);
+      // Nunca encima del jugador (§18.2) salvo al lanzarse a golpear,
+      // que llega hasta tocar (§18.8).
+      if (x.wild) _keepOff(d.goal, x.lunging ? x.touchGap : x.minGap);
+      d.dash = x.lunging;
       d
         ..look = x.look.length2 > 1 ? x.look : null
         // Encara a su blanco aunque rodee o retroceda (§4.6.1).
@@ -2252,7 +2354,8 @@ class CombatController implements DuelHost {
     // El brillo en la cabeza: crece y pulsa a 6 Hz (§18.6).
     if (head != null && _clock % 0.05 < 1 / 60) {
       final pulse = 0.85 + 0.15 * math.sin(_clock * 2 * math.pi * 6);
-      view.trail(head, color * (0.6 + 0.5 * p), size: (0.1 + 0.16 * p) * pulse);
+      // Chico (§18.8): antes llegaba a 0,26 u y se amontonaba en nubes.
+      view.trail(head, color * (0.6 + 0.5 * p), size: (0.05 + 0.08 * p) * pulse);
     }
     // Embestida y salto: destellos en el suelo hacia donde va a caer.
     if (!w.technique && w.move.dash > 0 && _clock % 0.05 < 1 / 60) {
@@ -2271,7 +2374,8 @@ class CombatController implements DuelHost {
   }
 
   static vm.Vector3 _moveColor(WildMoveKind k) => switch (k) {
-    WildMoveKind.bite => vm.Vector3(1.3, 1.3, 1.15),
+    // Ámbar: el blanco casi puro se leía como nubes blancas (§18.8).
+    WildMoveKind.bite => vm.Vector3(1.4, 0.8, 0.15),
     WildMoveKind.sweep => vm.Vector3(1.4, 0.55, 0.1),
     WildMoveKind.lunge => vm.Vector3(1.4, 0.15, 0.1),
     WildMoveKind.leap => vm.Vector3(0.9, 0.3, 1.4),
@@ -2318,7 +2422,7 @@ class CombatController implements DuelHost {
           // El golpe: destello en la cabeza (§18.2).
           final k = f.wildKeys[w.id];
           final head = k == null ? null : creatures.headOf(k);
-          if (head != null) view.burst(head, _moveColor(w.lastMove.kind), big: true);
+          if (head != null) view.burst(head, _moveColor(w.lastMove.kind));
         }
       case FightEventKind.interrupt:
         f.marks.remove(e.actor);
@@ -2387,7 +2491,7 @@ class CombatController implements DuelHost {
           !_mountDodging &&
           (technique
               ? mp.distanceTo(e.at!) <= ActionFight.markRadius + r
-              : mp.distanceTo(wpos) <= w.reach + r);
+              : mp.distanceTo(wpos) <= w.contactReach + r);
       if (!hit) return;
       if (f.host) {
         f.fight.mountHit(_me, w.id, weight);
@@ -2403,11 +2507,12 @@ class CombatController implements DuelHost {
       return;
     }
     if (_myAltitude() > WildStrike.heightFor(w.size)) return;
-    // Contra el ataque que soltó (§18.2): su alcance y su ancho.
+    // Contra el ataque que soltó (§18.2) y por contacto (§18.8): su
+    // cuerpo real en este cuadro tiene que llegar hasta mí.
     final m = w.lastMove;
     var hit = technique
         ? _flat(me, e.at!) <= ActionFight.markRadius
-        : me.distanceTo(wpos) <= w.reach * m.reach + 0.4;
+        : me.distanceTo(wpos) <= w.contactReach + _myRadius();
     if (hit && !technique && m.arcDeg < 360) {
       final fwd = w.aim - wpos;
       final to = me - wpos;
