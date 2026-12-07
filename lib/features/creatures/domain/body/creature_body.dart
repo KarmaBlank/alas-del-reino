@@ -447,6 +447,33 @@ class CreatureBody {
 
   /// Centro aproximado del cuerpo.
   Vector3 get center => spine.point(spine.count ~/ 2);
+
+  /// Las esferas de su cuerpo para el contacto (`combate.md` §18.12): la
+  /// cabeza, cada eslabón de la columna, cada pata (de la cadera al pie,
+  /// en dos esferas) y cada eslabón de las colas. (parte, centro, radio).
+  List<(JointKind, Vector3, double)> hitSpheres() {
+    final out = <(JointKind, Vector3, double)>[
+      (JointKind.head, headPosition, headRadius),
+    ];
+    for (var i = 1; i < spine.count; i++) {
+      out.add((JointKind.spine, spine.point(i), math.max(0.04, spine.radii[i])));
+    }
+    final up = ground.normal;
+    final legR = math.max(0.05, genome.legLength * 0.14);
+    for (var l = 0; l < feet.length; l++) {
+      final hip = _hip(l, up, _forward, Vector3.zero());
+      final foot = feet[l].position;
+      // La pierna: el muslo (a un tercio) y la caña (a dos tercios).
+      out.add((JointKind.thigh, hip + (foot - hip) * 0.33, legR * 1.2));
+      out.add((JointKind.shin, hip + (foot - hip) * 0.72, legR));
+    }
+    for (final t in tails) {
+      for (var i = 1; i < t.count; i++) {
+        out.add((JointKind.tail, t.point(i), math.max(0.03, t.radii[i])));
+      }
+    }
+    return out;
+  }
   Vector3 get forward => _forward;
   double get speed => velocity.length;
   Gait? get gait => planner?.gait;

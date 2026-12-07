@@ -1608,3 +1608,42 @@ del golpe:
 | Parry | — (solo la campanada) | — |
 
 **Test**: `weighty_view_test`.
+
+### 18.12 Esferas por parte del cuerpo (vara Skyrim / Tainted Grail, 2026-12-07)
+
+Antes la criatura era **una sola esfera** (centro y `Fighter.radius`)
+para el contacto. Ahora la hoja y las flechas tocan **su cuerpo real**,
+en esferas por parte. Las da `CreatureBody.hitSpheres()`, Dart puro:
+
+- **la cabeza** (su radio de cráneo);
+- **cada eslabón de la columna** (su radio, con un mínimo de 0,04 u);
+- **cada pata**, en dos esferas entre la cadera y el pie: el muslo a un
+  tercio y la caña a dos tercios, de radio 0,14·largo de pata (mínimo
+  0,05 u);
+- **cada eslabón de las colas**.
+
+| Parte | Daño | Desequilibrio | Se lee |
+|---|---|---|---|
+| Cabeza | ×1,3 | ×1,2 | número grande y chispa grande |
+| Torso | ×1 | ×1 | — |
+| Pata | ×0,85 | ×1,3 (las patas tumban) | — |
+| Cola | ×0,7 | ×0,6 | — |
+
+- **La hoja** (`HitParts.sweep`): en el primer subpaso que toca, gana la
+  parte más metida en la hoja (la distancia menos el radio). El golpe
+  sale con `PlayerHit.scaled(daño, desequilibrio)` de esa parte.
+- **La flecha**: la parte más cercana a donde se clavó
+  (`HitParts.nearest`). Su vuelo sigue chocando contra la esfera de
+  blanco de §17.3.
+- **El muñeco** y las criaturas sin cuerpo cargado siguen siendo una
+  sola esfera de torso.
+- **No cambia**: el golpe de la salvaje contra el jugador, que sigue
+  midiendo su cuerpo como en §18.8; la colisión de §18.10 (cuerpo y
+  cabeza); el equilibrio del §14.
+- **Test** (`hit_parts_test`):
+  - 12 especies dan cabeza, columna, una esfera de muslo por pata y la
+    cola;
+  - el centro cae dentro de alguna esfera;
+  - un tajo a la altura de la cabeza toca la cabeza, uno bajo toca la
+    pata y uno por arriba no toca nada;
+  - `scaled` multiplica daño y desequilibrio.

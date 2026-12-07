@@ -37,6 +37,7 @@ import '../domain/elements.dart';
 import '../domain/equipment.dart';
 import '../domain/fight_zone.dart';
 import '../domain/fixed_step.dart';
+import '../domain/hit_parts.dart';
 import '../domain/hit_feedback.dart';
 import '../domain/melee.dart';
 import '../domain/mount_moves.dart';
@@ -1657,18 +1658,27 @@ class CombatController implements DuelHost {
     }
     for (final c in _candidates(eye, reach + 1.5)) {
       if (_cutTouched.contains(c.key)) continue;
-      final at = BladeSweep.sweep(
+      // Contra las esferas de su cuerpo: cabeza, torso, patas, cola
+      // (§18.12).
+      final got = HitParts.sweep(
         eye: eye,
         hand0: _cutHand!,
         tip0: _cutTip!,
         hand1: h1,
         tip1: t1,
         reach: reach,
-        center: c.center,
-        radius: c.radius,
+        parts: _partsOf(c.key, c.center, c.radius),
       );
-      if (at == null) continue;
-      _contact(s, hit, c.key, c.center, at, first: _cutTouched.isEmpty);
+      if (got == null) continue;
+      _contact(
+        s,
+        hit.scaled(got.part.damage, got.part.poise),
+        c.key,
+        c.center,
+        got.at,
+        first: _cutTouched.isEmpty,
+        part: got.part,
+      );
       _cutTouched.add(c.key);
     }
     _cutHand = h1;
@@ -1676,7 +1686,32 @@ class CombatController implements DuelHost {
     if (ending) _cut = null;
   }
 
-  /// La hoja tocó a [key] en [at] (§4.6.1, §18.8).
+  /// Las esferas del cuerpo de [key] (§18.12); sin cuerpo cargado (o el
+  /// muñeco), una sola: [center] y [radius].
+  List<PartSphere> _partsOf(String key, vm.Vector3 center, double radius) {
+    final raw = key == TrainingDummy.key ? null : creatures.partsOf(key);
+    if (raw == null || raw.isEmpty) {
+      return [(part: BodyPart.torso, center: center, radius: radius)];
+    }
+    return [
+      for (final (j, c, r) in raw)
+        (
+          part: switch (j) {
+            JointKind.head => BodyPart.head,
+            JointKind.thigh || JointKind.shin => BodyPart.leg,
+            JointKind.tail => BodyPart.tail,
+            _ => BodyPart.torso,
+          },
+          center: c,
+          radius: r,
+        ),
+    ];
+  }
+
+  /// El próximo número de daño mío sale grande: tocó la cabeza (§18.12).
+  double _headPopUntil = -1;
+
+  /// La hoja tocó a [key] en [at] (§4.6.1, §18.8), en [part] (§18.12).
   void _contact(
     MeleeStrike s,
     PlayerHit hit,
@@ -1684,10 +1719,12 @@ class CombatController implements DuelHost {
     vm.Vector3 center,
     vm.Vector3 at, {
     required bool first,
+    BodyPart part = BodyPart.torso,
   }) {
     final w = melee.weapon;
     final eye = _eye;
     final up = eye.normalized();
+    if (part == BodyPart.head) _headPopUntil = _clock + 0.5;
     _myHit(key, hit);
     // El cuerpo reacciona: la cabeza atrás y el destello (§4.6.1).
     creatures.hitReaction(
@@ -1697,7 +1734,7 @@ class CombatController implements DuelHost {
       warm: s.heavy,
     );
     final mat = _materialOf(key);
-    view.burst(at, _sparkColor(mat, s.heavy), big: s.heavy);
+    view.burst(at, _sparkColor(mat, s.heavy), big: s.heavy || part == BodyPart.head);
     // Retrocede alejándose de mí (§4.6), en 0,2 s.
     final away = center - eye;
     away.sub(up * away.dot(up));
@@ -1836,12 +1873,18 @@ class CombatController implements DuelHost {
       if (h.arrow.id.isEven) camp.inventory.add(CombatItems.flecha, 1);
       return;
     }
+    // La parte más cercana a donde se clavó (§18.12).
+    final part = HitParts.nearest(
+      _partsOf(key, creatures.centerOf(key) ?? h.at, 0.5),
+      h.at,
+    );
+    if (part == BodyPart.head) _headPopUntil = _clock + 0.5;
     final hit = PlayerHit(
       base: ArrowFlight.damageFor(h.arrow.draw),
       poise: 1.5,
       charge: h.arrow.draw,
       arrow: true,
-    );
+    ).scaled(part.damage, part.poise);
     _myHit(key, hit);
     creatures.hitReaction(
       key,
@@ -2548,7 +2591,8 @@ class CombatController implements DuelHost {
       case FightEventKind.hit:
         if (e.actor == 'j:$_me' && e.value > 0) {
           _dealt[e.target] = (e.value.round(), _clock);
-          _pop(e.value.round());
+          _pop(e.value.round(), strong: _clock < _headPopUntil);
+          _headPopUntil = -1;
         }
         // Las chispas de mis golpes ya salieron al darlos.
         if (e.actor != 'j:$_me' && e.at != null) {

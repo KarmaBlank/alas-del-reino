@@ -430,6 +430,20 @@ class PlayerHit {
     's': ?spell,
   };
 
+  /// El mismo golpe con el daño ×[damage] y el desequilibrio ×[poise]
+  /// (la parte del cuerpo que tocó, `combate.md` §18.12).
+  PlayerHit scaled(double damage, double poise) => PlayerHit(
+    base: base,
+    mult: mult * damage,
+    poise: this.poise * poise,
+    heavy: heavy,
+    charge: charge,
+    burn: burn,
+    arrow: arrow,
+    twoHand: twoHand,
+    spell: spell,
+  );
+
   factory PlayerHit.fromJson(Map<String, Object?> j) => PlayerHit(
     base: (j['b'] as num?)?.toDouble() ?? 0,
     mult: (j['m'] as num?)?.toDouble() ?? 1,

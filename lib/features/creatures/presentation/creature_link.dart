@@ -85,6 +85,11 @@ extension CreatureLink on CreatureController {
   /// §18.10).
   double? headRadiusOf(String key) => _find(key)?.body.headRadius;
 
+  /// Las esferas del cuerpo de [key] para el contacto (`combate.md`
+  /// §18.12); null si no tiene cuerpo cargado.
+  List<(JointKind, vm.Vector3, double)>? partsOf(String key) =>
+      _find(key)?.body.hitSpheres();
+
   /// Si está viva en la escena y no se está yendo.
   bool present(String key) {
     final l = _find(key);
