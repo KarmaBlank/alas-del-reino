@@ -107,7 +107,8 @@ El viajero es diminuto para el mundo (que ya está hecho a su escala de
 - **Todo lo que se empuña se ve**: lo que no trae modelo propio (azada,
   regadera, espada, lanza, maza, arco, balde, caña) usa
   `ResourceMeshes.held`, con el mismo agarre que el hacha.
-- **En la pantalla de inicio no se ven las manos**.
+- **No se ven las manos** en la pantalla de inicio ni en la vista de obra
+  (B, cámara libre).
 - **Movimiento procedural** (fórmulas, `alas-del-reino-animacion-
   procedural`):
   - Respiración: sube y baja 3 mm a 0,25 Hz.

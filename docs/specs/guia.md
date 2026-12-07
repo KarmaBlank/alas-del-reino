@@ -125,11 +125,21 @@ alas_del_reino.exe --prueba
   de obra (B) y el viaje.
 - **Una criatura domada** (si no tienes ninguna): la primera especie
   hecha que se puede montar, siempre la misma (semilla 7). V la saca.
-- **No guarda** el jugador, sus criaturas, el combate, la guía ni lo que
-  escribe `CampStore` (cambios del mundo, granja, cubitos, agua, fauna,
-  reaparición): al volver a abrir sin `--prueba`, la partida está como
-  estaba. Lo que guardan otros sistemas con su propio archivo (bases de
-  `construccion.md`, aldeas, carreras, progreso de plumas) sí se guarda:
-  en `--prueba`, no construir en una base que importe.
+- **Guardado aparte y desechable** (revisión del 2026-12-07: las piezas
+  puestas en `--prueba` seguían al volver a abrir). Todos los guardados
+  viven en `%APPDATA%\alas_del_reino\` y cada sistema arma la ruta con
+  `APPDATA`; así que `--prueba` se **vuelve a lanzar a sí mismo** con
+  `APPDATA` = `%APPDATA%\alas_del_reino_prueba` (con `--jugador N`,
+  `…_prueba_N`) y el primer proceso se cierra antes de abrir la ventana
+  (la ventana sale con el primer cuadro: no parpadea). Esa carpeta se
+  **borra en cada arranque**: cada `--prueba` empieza de cero y nada
+  (jugador, bases, piezas, cofres, granja, agua, criaturas, guía,
+  aldeas, carreras) llega al guardado real. Solo se copia `ajustes.json`
+  (calidad, ave, cámara, música). Código: `lib/core/session/
+  test_sandbox.dart`.
+- Además, por si no se pudiera relanzar, `TestMode` frena los guardados
+  del jugador, `CampStore`, criaturas, combate y guía.
+- Con `flutter run` la copia relanzada queda fuera del depurador: para
+  depurar con el kit, lanzar el `.exe` o quitar `--prueba`.
 - Sin el argumento no cambia nada (`TestMode.on` es false).
 - Se combina con los demás (`--hora 21 --prueba`, `--calidad baja`).

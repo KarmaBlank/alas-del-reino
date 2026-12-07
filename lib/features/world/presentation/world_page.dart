@@ -393,6 +393,10 @@ class _WorldPageState extends State<WorldPage> {
       _creatures.interactOffers,
       () => birdOffers(_game, feed: _combat.feedBird),
     ]);
+    // Sin manos en la pantalla de inicio (el juego corre detrás, pero no
+    // estás jugando) ni en la vista de obra (cámara libre, B):
+    // `primera_persona.md` §4.
+    _camp.hideHands = () => _showStart || _building.active.value;
     _guide.view; // primeros pasos (`guia.md`)
     _start();
   }
@@ -816,9 +820,6 @@ class _WorldPageState extends State<WorldPage> {
 
   @override
   Widget build(BuildContext context) {
-    // En la pantalla de inicio no se ven las manos (`primera_persona.md`
-    // §4): el juego corre detrás, pero todavía no estás jugando.
-    _camp.hideHands = _showStart;
     if (_error != null) {
       return _CenteredText('No se pudo iniciar el motor 3D:\n$_error');
     }

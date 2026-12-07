@@ -188,9 +188,9 @@ class CampController implements InventoryUiModel {
   @override
   final ValueNotifier<List<String>> toasts = ValueNotifier(const []);
 
-  /// Las manos de la vista no se ven (pantalla de inicio): bajan y se
-  /// esconden con su fundido.
-  bool hideHands = false;
+  /// Las manos de la vista no se ven (pantalla de inicio, vista de obra
+  /// con la cámara libre): bajan y se esconden con su fundido.
+  bool Function() hideHands = () => false;
 
   /// Qué llevas y qué hace, sobre la barra, un momento al elegir la
   /// casilla (§8.2): nunca en el centro ni volando.
@@ -1529,7 +1529,7 @@ class CampController implements InventoryUiModel {
                     : null)
         ..overhead = tool?.overhead ?? false
         ..leftItem = _torchOn ? view.handTorch : null
-        ..update(dt, cam, hideHands ? 0 : game.firstPersonAmount,
+        ..update(dt, cam, hideHands() ? 0 : game.firstPersonAmount,
             gait: _handGait,
             walk: _onFoot ? (speed / 2.2).clamp(0.0, 1.0) : 0,
             run: _onFoot ? ((speed - 2.2) / 2).clamp(0.0, 1.0) : 0,
