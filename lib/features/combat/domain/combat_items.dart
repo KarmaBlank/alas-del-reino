@@ -9,6 +9,10 @@ import '../../inventory/domain/recipes.dart';
 abstract final class CombatItems {
   // Armas (§6.3).
   static const espada = 'espada';
+
+  /// Espada y escudo, y mandoble (§17.2).
+  static const espadaEscudo = 'espada_escudo';
+  static const mandoble = 'mandoble';
   static const lanza = 'lanza';
   static const maza = 'maza';
   static const arco = 'arco';
@@ -36,6 +40,8 @@ abstract final class CombatItems {
 
   static const List<ItemDef> all = [
     ItemDef(espada, 'Espada de madera dura', ItemKind.tool),
+    ItemDef(espadaEscudo, 'Espada y escudo', ItemKind.tool),
+    ItemDef(mandoble, 'Mandoble', ItemKind.tool),
     ItemDef(lanza, 'Lanza de hueso', ItemKind.tool),
     ItemDef(maza, 'Maza de piedra', ItemKind.tool),
     ItemDef(arco, 'Arco', ItemKind.tool),
@@ -57,6 +63,21 @@ abstract final class CombatItems {
     Recipe(
       result: espada,
       ingredients: {Items.madera: 3, Items.pedernal: 2, Items.cuerda: 1},
+      learnedBy: {Items.cuerda},
+      group: RecipeGroup.tools,
+      station: Station.workbench,
+    ),
+    // Espada y escudo, y mandoble (§17.2).
+    Recipe(
+      result: espadaEscudo,
+      ingredients: {espada: 1, Items.madera: 4, Items.cuero: 2},
+      learnedBy: {espada},
+      group: RecipeGroup.tools,
+      station: Station.workbench,
+    ),
+    Recipe(
+      result: mandoble,
+      ingredients: {Items.madera: 5, Items.pedernal: 4, Items.cuerda: 2},
       learnedBy: {Items.cuerda},
       group: RecipeGroup.tools,
       station: Station.workbench,

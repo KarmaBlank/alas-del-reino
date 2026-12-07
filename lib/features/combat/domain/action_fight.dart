@@ -316,6 +316,7 @@ class PlayerHit {
     this.charge = 0,
     this.burn = false,
     this.arrow = false,
+    this.twoHand = false,
   });
 
   /// Daño base (arma × complemento).
@@ -329,6 +330,9 @@ class PlayerHit {
   final bool burn;
   final bool arrow;
 
+  /// Del mandoble: su fuerte tambalea más (§17.2).
+  final bool twoHand;
+
   Map<String, Object> toJson() => {
     'b': base,
     'm': mult,
@@ -337,6 +341,7 @@ class PlayerHit {
     if (charge != 0) 'c': charge,
     if (burn) 'f': 1,
     if (arrow) 'a': 1,
+    if (twoHand) 'd': 1,
   };
 
   factory PlayerHit.fromJson(Map<String, Object?> j) => PlayerHit(
@@ -347,6 +352,7 @@ class PlayerHit {
     charge: (j['c'] as num?)?.toDouble() ?? 0,
     burn: j['f'] != null,
     arrow: j['a'] != null,
+    twoHand: j['d'] != null,
   );
 }
 
@@ -692,7 +698,12 @@ class ActionFight {
       if (!ambush) _stagger(f, firstStrikeStagger, byPlayer: true);
     }
     if (h.heavy) {
-      _stagger(f, h.charge >= 0.99 ? 1.0 : 0.5, byPlayer: true);
+      final full = h.charge >= 0.99;
+      _stagger(
+        f,
+        h.twoHand ? (full ? 1.4 : 0.8) : (full ? 1.0 : 0.5),
+        byPlayer: true,
+      );
     } else if (h.arrow && h.charge >= 0.95) {
       _stagger(f, 0.3, byPlayer: true);
     } else if (!h.arrow) {

@@ -608,6 +608,15 @@ class CampView {
   /// El hacha y la antorcha de las manos de la vista (1.ª persona,
   /// `primera_persona.md` §4), a la escala del viajero.
   late final Node handAxe, handTorch;
+
+  /// El escudo de la mano izquierda de la vista (`combate.md` §17.2).
+  late final Node handShield = Node(
+    name: 'escudo-vista',
+    mesh: Mesh(_geo(ResourceMeshes.shield()), _lit),
+  )
+    ..shadowCastingMode = ShadowCastingMode.off
+    ..layers = noReflection
+    ..scale = vm.Vector3.all(TravelerBody.scale);
   late final Node torchFlameAnchor;
 
   /// Modelos de vista de lo que se empuña sin modelo propio (azada,

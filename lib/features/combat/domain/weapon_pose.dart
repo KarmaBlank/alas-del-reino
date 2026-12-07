@@ -18,6 +18,7 @@ class WeaponPose {
     this.pitch = 0,
     this.roll = 0,
     this.extend = 0,
+    this.off = 0,
   });
 
   final double x, y, z, yaw, pitch, roll;
@@ -26,6 +27,22 @@ class WeaponPose {
   /// adelante): sube en la preparación, es 1 en el golpe y vuelve con el
   /// resorte.
   final double extend;
+
+  /// La mano izquierda (§17): cuánto sube el escudo, la tensión del arco
+  /// o la carga del hechizo (0–1).
+  final double off;
+
+  /// Esta pose con [off] y el barrido ×[sweep] (el mandoble, §17.2).
+  WeaponPose withOff(double off, {double sweep = 1}) => WeaponPose(
+    x: x * sweep,
+    y: y,
+    z: z,
+    yaw: yaw * sweep,
+    pitch: pitch,
+    roll: roll,
+    extend: extend,
+    off: off,
+  );
 
   static const rest = WeaponPose();
 
@@ -37,6 +54,7 @@ class WeaponPose {
     pitch: pitch + (o.pitch - pitch) * k,
     roll: roll + (o.roll - roll) * k,
     extend: extend + (o.extend - extend) * k,
+    off: off + (o.off - off) * k,
   );
 
   static double _smooth(double t) {

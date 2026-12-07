@@ -36,7 +36,7 @@ class Melee {
   // ── Números de §4.2–4.4 ──
   static const chargeStart = 0.28, chargeFull = 0.9;
   static const comboReset = 0.45;
-  static const parryWindow = 0.18, parryCooldown = 0.35;
+  static const parryCooldown = 0.35;
   static const hurtStagger = 0.25, heavyHurtStagger = 0.6;
   static const blockFrontCos = 0.5; // cono de 120°
 
@@ -142,7 +142,7 @@ class Melee {
             0.0,
             1.0,
           );
-          stamina.spend(PlayerStamina.heavyCost(charge));
+          stamina.spend(PlayerStamina.heavyCost(charge) * weapon.staminaMult);
           _start(SwingKind.heavy);
         } else if (_hold < chargeStart) {
           if (phase == MeleePhase.idle) {
@@ -196,7 +196,8 @@ class Melee {
 
   void _startLight() {
     stamina.spend(
-      combo == 2 ? PlayerStamina.thrustCost : PlayerStamina.lightCost,
+      (combo == 2 ? PlayerStamina.thrustCost : PlayerStamina.lightCost) *
+          weapon.staminaMult,
     );
     _start(SwingKind.values[combo]);
     combo = (combo + 1) % 3;
@@ -267,12 +268,12 @@ class Melee {
     double relief = 0,
   }) {
     if (phase == MeleePhase.blocking && frontal) {
-      if (_parryArmed && t <= parryWindow) {
+      if (_parryArmed && t <= weapon.parryWindow) {
         stamina.parry();
         _parryArmed = false;
         return GuardResult.parried;
       }
-      if (stamina.block(weight, relief: relief)) {
+      if (stamina.block(weight * weapon.blockStamina, relief: relief)) {
         _stagger(PlayerStamina.brokenStagger, broken: true);
         return GuardResult.guardBroken;
       }

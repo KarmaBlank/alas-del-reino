@@ -282,6 +282,19 @@ abstract final class ResourceMeshes {
             metal, dark: metalDark);
         _prism(m, Vector3(0, -0.1, 0), Vector3(0, -0.112, 0), 0.0055, 4, metal,
             metalDark);
+      case CombatItems.espadaEscudo:
+        // La espada de la derecha (el escudo va aparte, `shield`).
+        return held(CombatItems.espada);
+      case CombatItems.mandoble:
+        // Más larga y ancha, con mango para las dos manos (§17.2).
+        _prism(m, Vector3(0, 0.03, 0), Vector3(0, -0.014, 0), 0.0045, 5, _bark,
+            _barkDark);
+        _box(m, Vector3(-0.022, -0.02, -0.005), Vector3(0.022, -0.014, 0.005),
+            metalDark);
+        _box(m, Vector3(-0.0075, -0.15, -0.002), Vector3(0.0075, -0.02, 0.002),
+            metal, dark: metalDark);
+        _prism(m, Vector3(0, -0.15, 0), Vector3(0, -0.166, 0), 0.0075, 4,
+            metal, metalDark);
       case CombatItems.lanza:
         _prism(m, Vector3(0, 0.03, 0), Vector3(0, -0.13, 0), 0.0035, 5, _wood,
             _bark);
@@ -319,6 +332,22 @@ abstract final class ResourceMeshes {
       default:
         return null;
     }
+    return m;
+  }
+
+  /// El escudo de la mano izquierda (`combate.md` §17.2): redondo y
+  /// facetado, de tablas con una cruzada y el umbo de metal. Plano en XY (la
+  /// cara hacia +Z), el agarre en el origen.
+  static MeshArrays shield() {
+    final m = MeshArrays();
+    final metal = Vector3(0.55, 0.57, 0.6), metalDark = Vector3(0.36, 0.38, 0.42);
+    _prism(m, Vector3(0, 0, -0.004), Vector3(0, 0, 0.004), 0.05, 8, _wood,
+        _bark);
+    // El umbo al frente y una tabla cruzada más oscura.
+    _box(m, Vector3(-0.05, -0.006, 0.004), Vector3(0.05, 0.006, 0.0052),
+        _barkDark);
+    _prism(m, Vector3(0, 0, 0.004), Vector3(0, 0, 0.012), 0.012, 6, metal,
+        metalDark);
     return m;
   }
 

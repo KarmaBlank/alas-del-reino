@@ -9,6 +9,7 @@ import '../../../core/math/node_rotation.dart';
 import '../../../core/session/test_mode.dart';
 import '../../audio/presentation/game_sounds.dart';
 import '../../combat/domain/weapon_pose.dart';
+import '../../combat/domain/weapons.dart';
 import '../../coop/presentation/coop_controller.dart';
 import '../../flight/domain/flight_input.dart';
 import '../../flight/presentation/traveler_model.dart';
@@ -1454,6 +1455,13 @@ class CampController implements InventoryUiModel {
     final t = game.traveler;
     final first = game.firstPersonAmount > 0.5;
     if (_torchOn && inventory.count(Items.antorcha) == 0) _torchOn = false;
+    // Espada y escudo, mandoble, arco o bastón ocupan la izquierda
+    // (`combate.md` §17.1): la antorcha se apaga.
+    final kind = _onFoot ? Weapons.of(_inHand?.id).kind : WeaponKind.oneHand;
+    if (_torchOn && kind.usesLeftHand) {
+      _torchOn = false;
+      _toast('Necesitas la mano izquierda');
+    }
     final rider = game.localState.rider;
     if (_torchOn && rider.isDiving) {
       _torchOn = false;
@@ -1535,7 +1543,16 @@ class CampController implements InventoryUiModel {
         ..overhead = tool?.overhead ?? false
         // La luz del mundo: de noche los brazos se oscurecen con él (§4).
         ..light = 0.92 - (_torchOn ? 0.3 : 0.55) * _night
-        ..leftItem = _torchOn ? view.handTorch : null
+        ..leftItem = _torchOn
+            ? view.handTorch
+            : kind == WeaponKind.shield
+                ? view.handShield
+                : null
+        ..offHand = switch (kind) {
+          WeaponKind.shield => OffHand.shield,
+          WeaponKind.twoHand => OffHand.twoHand,
+          _ => OffHand.free,
+        }
         ..weapon = _swingT >= 0 || tool != null || axe
             ? WeaponPose.rest
             : weaponPose

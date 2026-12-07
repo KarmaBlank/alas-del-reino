@@ -11,6 +11,18 @@ import '../../resources/domain/pickup_feedback.dart';
 import '../domain/hand_sway.dart';
 import '../domain/traveler_body.dart';
 
+/// Qué hace la mano izquierda de la vista (`combate.md` §17.1).
+enum OffHand {
+  /// Lo de siempre: la antorcha si está en [HandView.leftItem].
+  free,
+
+  /// El escudo ([HandView.leftItem]); sube con [WeaponPose.off].
+  shield,
+
+  /// Sobre el pomo del arma de la derecha (el mandoble).
+  twoHand,
+}
+
 /// Las manos a la vista en 1.ª persona (`primera_persona.md` §4): dos
 /// antebrazos con manga y puño pegados a la cámara, con lo que llevas en
 /// cada mano. Se mueven con fórmulas ([HandSway], [ChopSwing]). Fuera de
@@ -177,6 +189,12 @@ class HandView {
   /// con espada, lanza, maza o arco en la mano; sin tajo de herramienta
   /// manda ella (desplazamiento y giro sobre la guardia).
   WeaponPose weapon = WeaponPose.rest;
+
+  /// La mano izquierda (§17.1).
+  OffHand offHand = OffHand.free;
+
+  /// Cuánto está arriba el escudo (suavizado, 0–1).
+  double _shieldUp = 0;
 
   /// Mostrar la mano derecha aunque vaya vacía (al recoger).
   bool rightBare = false;
@@ -477,11 +495,23 @@ class HandView {
 
     // Izquierda: la antorcha. Con la derecha libre va abajo a la derecha
     // (donde iría una herramienta); si la derecha lleva algo, abajo a la
-    // izquierda, en espejo.
+    // izquierda, en espejo. Con escudo o a dos manos, §17.
     final left = _arms[1];
     final grabLeft = _grabT >= 0 && _grabHand == 1;
-    left.visible = _shownLeft != null || grabLeft;
-    if (left.visible) {
+    final up = (offHand == OffHand.shield ? weapon.off : 0.0).clamp(0.0, 1.0);
+    _shieldUp += (up - _shieldUp) * (1 - math.exp(-22 * dt));
+    if (offHand == OffHand.twoHand && right.visible && !grabLeft) {
+      left.visible = true;
+      _twoHands(left, right);
+    } else if (offHand == OffHand.shield && _shownLeft != null && !grabLeft) {
+      left.visible = true;
+      _shield(left, eye, hide);
+    } else {
+      left.visible = _shownLeft != null || grabLeft;
+    }
+    if (left.visible &&
+        !(offHand == OffHand.twoHand && right.visible && !grabLeft) &&
+        !(offHand == OffHand.shield && _shownLeft != null && !grabLeft)) {
       final torchRight = _shownLeft != null && !right.visible;
       final side = torchRight ? 1.0 : -1.0;
       _local.setValues(
@@ -513,6 +543,55 @@ class HandView {
     }
     _fistPose(grabReach, grabClose);
     grabAt.setFrom(_arms[_grabHand].position);
+  }
+
+  /// La izquierda sobre el pomo del arma de la derecha (el mandoble,
+  /// §17.2): misma orientación, un poco más atrás en el mango.
+  void _twoHands(Node left, Node right) {
+    final q = right.rotation;
+    left.rotation = q;
+    _p
+      ..setValues(0, pommelOffset * handScale, 0)
+      ..applyQuaternion(q * _itemInFist)
+      ..add(right.position);
+    left.position = _p;
+    _items[1].rotation = _itemInFist;
+    _thumbInside(1, 1);
+  }
+
+  /// Del agarre al lugar de la izquierda en el mango del mandoble.
+  static const pommelOffset = 0.03 * TravelerBody.scale;
+
+  /// El escudo en la izquierda (§17.2): abajo a la izquierda en guardia,
+  /// al centro y de frente al bloquear.
+  void _shield(Node left, vm.Vector3 eye, double hide) {
+    final k = _shieldUp * _shieldUp * (3 - 2 * _shieldUp);
+    final w = weapon;
+    _local.setValues(
+        -holdX * 0.95 +
+            holdX * 0.8 * k -
+            (sway.x * 0.7 + sway.lagYaw * 0.1) * depth,
+        holdY +
+            (0.005 + 0.05 * k) * depth +
+            (sway.y * 0.8 + sway.lagPitch * 0.1) * depth -
+            hide,
+        holdZ + (0.01 + 0.025 * k + sway.z + w.z * k) * depth);
+    _place(left, eye, _local);
+    _q4.setFrom(_armGuard);
+    _mirror(_q4);
+    left.rotation = _camRot * _q4;
+    _items[1].rotation = shieldInFist(k);
+    _thumbInside(1, -1);
+  }
+
+  /// El escudo dentro del puño izquierdo con la subida [k] (0–1): la
+  /// cara (+Z del escudo) hacia adelante, girada hacia afuera en guardia.
+  static vm.Quaternion shieldInFist(double k) {
+    final arm = vm.Quaternion.copy(_armGuard);
+    _mirror(arm);
+    final want = vm.Quaternion.axisAngle(_y, 0.55 * (1 - k)) *
+        vm.Quaternion.axisAngle(_x, -0.25 * (1 - k));
+    return arm.conjugated() * want;
   }
 
   /// Lleva [local] hacia adelante y abajo, a lo que se agarra ([k] 0..1;

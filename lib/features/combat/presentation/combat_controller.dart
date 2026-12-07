@@ -272,6 +272,8 @@ class CombatController implements DuelHost {
 
   static const _pureWeapons = {
     CombatItems.espada,
+    CombatItems.espadaEscudo,
+    CombatItems.mandoble,
     CombatItems.lanza,
     CombatItems.maza,
   };
@@ -1107,9 +1109,20 @@ class CombatController implements DuelHost {
     _recover(dt);
     _brote(dt);
     _net(dt);
-    pose = Weapons.of(held).isBow
-        ? WeaponPose.bow(bow.draw, release: _bowRelease)
-        : WeaponPose.of(melee, time: _clock, blockKick: _blockKick);
+    final w = Weapons.of(held);
+    if (w.isBow) {
+      pose = WeaponPose.bow(bow.draw, release: _bowRelease);
+    } else if (w.kind == WeaponKind.shield && melee.blocking) {
+      // Con escudo bloquea la izquierda: la espada queda en guardia
+      // (§17.2); el golpe bloqueado empuja el escudo.
+      pose = WeaponPose(z: -0.04 * _blockKick, off: 1);
+    } else {
+      pose = WeaponPose.of(
+        melee,
+        time: _clock,
+        blockKick: _blockKick,
+      ).withOff(0, sweep: w.sweepScale);
+    }
     // La mano de la vista la dibuja (§4.6, `HandView.weapon`).
     camp.weaponPose = _riding ? WeaponPose.rest : pose;
     view.arrows(arrows.arrows);
@@ -1231,6 +1244,7 @@ class CombatController implements DuelHost {
       heavy: s.heavy,
       charge: s.charge,
       burn: w.burns,
+      twoHand: w.kind == WeaponKind.twoHand,
     );
     String? first;
     final up = eye.normalized();
@@ -1668,10 +1682,11 @@ class CombatController implements DuelHost {
         _kick(0.03, 0.02);
         _say('¡Parry!', detail: 'Está abierta: pégale o suelta tu habilidad (Q)');
       case GuardResult.blocked:
-        // Chispazo y metal (§4.4).
+        // Chispazo y metal (§4.4); con escudo, madera (§17.2).
         _blockKick = 1;
-        view.burst(at, vm.Vector3(2.2, 1.8, 1.0));
-        GameSounds.combat(SfxKind.clang);
+        final shield = melee.weapon.kind == WeaponKind.shield;
+        view.burst(at, shield ? vm.Vector3(1.6, 1.2, 0.7) : vm.Vector3(2.2, 1.8, 1.0));
+        GameSounds.combat(SfxKind.clang, pitch: shield ? 0.55 : 1);
         _kick(0.012, 0.015);
       case GuardResult.guardBroken:
         _blockKick = 1;
