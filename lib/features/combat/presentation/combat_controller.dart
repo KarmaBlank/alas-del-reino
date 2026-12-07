@@ -13,6 +13,8 @@ import '../../creatures/domain/creature_family.dart';
 import '../../creatures/domain/creature_genome.dart';
 import '../../creatures/presentation/creature_controller.dart';
 import '../../villages/domain/duel.dart';
+import '../../inventory/domain/item_catalog.dart';
+import '../../mount/domain/ride.dart';
 import '../../world/presentation/world_game.dart';
 import '../data/combat_store.dart';
 import '../domain/action_fight.dart';
@@ -175,7 +177,15 @@ class CombatController implements DuelHost {
 
   Future<void> _load() async {
     final s = await _store.load();
+    final old = s == null && await _store.oldGame();
     saved = s ?? CombatSave();
+    final bird = saved!.birdStatus(oldGame: old);
+    game.setBirdStatus(bird);
+    _birdSaved = bird;
+    if (s == null) {
+      saved!.bird = CombatSave.birdName(bird);
+      _save();
+    }
     equipment = saved!.equipment;
     _hp.addAll(saved!.hp);
     onLoaded?.call(s);
@@ -184,6 +194,33 @@ class CombatController implements DuelHost {
 
   /// Avisa al cargar (con null si era una partida sin `combate.json`).
   void Function(CombatSave? save)? onLoaded;
+
+  BirdStatus? _birdSaved;
+
+  /// El ave cambió (domada, a descansar o de vuelta): se guarda.
+  void _watchBird() {
+    final b = game.birdStatus;
+    if (_birdSaved == null || b == _birdSaved || WorldGame.autopilot) return;
+    _birdSaved = b;
+    saved?.bird = CombatSave.birdName(b);
+    _save();
+  }
+
+  /// E con el ave salvaje al lado: 3 bayas y es tuya (`mount.md` §16).
+  bool feedBird() {
+    if (!game.canTameBird) return false;
+    if (!camp.inventory.remove(Items.baya, Ride.tameBerries)) {
+      creatures.say(
+        'Tiene hambre',
+        detail: 'Tráele ${Ride.tameBerries} bayas',
+      );
+      return true;
+    }
+    game.tameBird();
+    creatures.say('¡El ave es tuya!', detail: 'E la monta · X la llama');
+    _watchBird();
+    return true;
+  }
 
   void _save() => _store.save(
     CombatSave(equipment: equipment, hp: Map.of(_hp), bird: saved?.bird),
@@ -942,6 +979,7 @@ class CombatController implements DuelHost {
       _attackHeld = _blockHeld = false;
     }
 
+    _watchBird();
     zones.step(dt);
     _membership();
     _swapCheck();

@@ -604,6 +604,14 @@ lleva la cuenta.
 
 ## 16. Cambios
 
+- 2026-12-07: se empieza sin criatura: ave salvaje en su nido (E con 3
+  bayas, `mount.md` §16), una sola afuera (sale una compañera → el ave
+  descansa), migración por `combate.json` (`'domada'`, `'salvaje'`,
+  `'descansa'`) y la **montura del inicio** (§14.3,
+  `SpawnTable.starterMount`): a 40–110 u del inicio, la montable de
+  tierra o agua con más peso ahí; usa la ranura reservada 7 (las celdas
+  usan 0–5), sale a cualquier hora y, domada, no vuelve.
+
 - 2026-12-07: al implementar: los cerebros de las compañeras los piensa
   el anfitrión (§11); el arco no golpea (§4.5); el control aún no
   bloquea ni suelta la habilidad (§14.7); `combat_store.dart` (§1). En

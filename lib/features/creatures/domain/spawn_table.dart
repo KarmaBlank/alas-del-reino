@@ -136,6 +136,61 @@ class SpawnTable {
     );
   }
 
+  /// La ranura 7 nunca sale en una celda: es la de la montura del inicio.
+  static final int starterId = idFor(0xffffff, 7, 31);
+
+  /// Distancia de la montura del inicio (`combate.md` §14.3: < 150 u).
+  static const starterMin = 40.0, starterMax = 110.0;
+
+  /// La primera montura asegurada (`combate.md` §14.3): cerca de [start],
+  /// la especie montable de tierra o agua que más aparece en ese lugar
+  /// (bioma y cultura). Siempre la misma con la misma semilla. Null si
+  /// cerca no vive ninguna montable.
+  SpawnPlan? starterMount(
+    Vector3 start,
+    Habitat? Function(Vector3 p) habitatAt, {
+    CultureId? Function(Vector3 p)? cultureAt,
+  }) {
+    final r = math.Random(mixSeed(planetSeed, 0x57a27));
+    final up = start.normalized();
+    var e1 = up.cross(Vector3(0, 1, 0));
+    if (e1.length2 < 1e-6) e1 = up.cross(Vector3(1, 0, 0));
+    e1.normalize();
+    final e2 = up.cross(e1);
+    final radius = start.length;
+    for (var i = 0; i < 16; i++) {
+      final a = r.nextDouble() * 2 * math.pi;
+      final d = starterMin + r.nextDouble() * (starterMax - starterMin);
+      final pos = (up + (e1 * math.cos(a) + e2 * math.sin(a)) * (d / radius))
+        ..normalize()
+        ..scale(radius);
+      final habitat = habitatAt(pos);
+      if (habitat == null) continue;
+      SpeciesDef? best;
+      var bestW = 0.0;
+      for (final (sp, w) in candidates(
+        habitat,
+        DayPhase.day,
+        cultureAt?.call(pos),
+      )) {
+        if (!sp.rideable || sp.mount == MountKind.air) continue;
+        if (w > bestW) {
+          best = sp;
+          bestW = w;
+        }
+      }
+      if (best == null) continue;
+      return SpawnPlan(
+        id: starterId,
+        species: best,
+        seed: mixSeed(planetSeed, 0x5eed) & 0x7fffffff,
+        position: pos,
+        groupSize: 1,
+      );
+    }
+    return null;
+  }
+
   /// Id compacto: 24 bits de celda, 3 de ranura y 5 de ciclo.
   static int idFor(int cellKey, int slot, int cycle) =>
       ((cellKey & 0xffffff) << 8) | ((slot & 7) << 5) | (cycle & 31);
@@ -165,9 +220,18 @@ class WildPopulation {
     DayPhase phase,
     Habitat? Function(Vector3 p) habitatAt, {
     CultureId? Function(Vector3 p)? cultureAt,
+    SpawnPlan? starter,
   }) {
     final cycle = SpawnTable.cycleAt(worldSeconds);
     final wanted = <int, (SpawnPlan, double)>{};
+    // La montura del inicio (`combate.md` §14.3): a cualquier hora.
+    if (starter != null && !spent.contains(starter.id)) {
+      final d = _nearest(starter.position, players);
+      final keep = active.containsKey(starter.id)
+          ? d < deactivateRadius
+          : d < activateRadius;
+      if (keep) wanted[starter.id] = (starter, d);
+    }
     final reach = (activateRadius / SpawnTable.cellSize).ceil();
     for (final p in players) {
       final (cx, cy, cz) = SpawnTable.cellOf(p);

@@ -339,7 +339,7 @@ class _WorldPageState extends State<WorldPage> {
       _building.interactOffers,
       _villages.interactOffers,
       _creatures.interactOffers,
-      () => birdOffers(_game),
+      () => birdOffers(_game, feed: _combat.feedBird),
     ]);
     _guide.view; // primeros pasos (`guia.md`)
     _start();

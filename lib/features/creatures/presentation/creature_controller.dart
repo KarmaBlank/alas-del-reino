@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
 import '../../interaction/domain/interact_target.dart';
+import '../../mount/domain/ride.dart';
 import '../../planet/domain/world_atlas.dart';
 import '../../world/presentation/world_game.dart';
 import '../domain/creature_state_codec.dart';
@@ -247,10 +248,11 @@ class CreatureController {
     return [
       WheelSlot(
         kind: WheelSlotKind.bird,
-        name: 'Tu ave',
+        name: _birdWild ? 'Ave salvaje' : 'Tu ave',
         color: _birdColor(),
-        out: out == null,
-        rideable: true,
+        out: out == null && !_birdWild,
+        available: !_birdWild,
+        rideable: !_birdWild,
       ),
       for (var i = 0; i < party.party.length; i++)
         WheelSlot(
@@ -274,7 +276,7 @@ class CreatureController {
     if (c == null || c.leaving || i == null || i >= party.party.length) {
       return WheelSlot(
         kind: WheelSlotKind.bird,
-        name: 'Tu ave',
+        name: _birdWild ? 'Sin criatura' : 'Tu ave',
         color: _birdColor(),
         out: true,
         rideable: game.birdBusy,
@@ -291,6 +293,9 @@ class CreatureController {
     );
   }
 
+  /// El ave todavía no es tuya (`mount.md` §16).
+  bool get _birdWild => game.birdStatus == BirdStatus.wild;
+
   /// El lomo del ave como 0xRRGGBB (icono de la rueda).
   int _birdColor() {
     final c = game.localState.bird.genome.palette.back;
@@ -301,6 +306,10 @@ class CreatureController {
   /// Saca lo elegido en la rueda.
   void _choose(WheelSlot slot) {
     if (slot.kind == WheelSlotKind.bird) {
+      if (_birdWild) {
+        _say('Esa ave todavía es salvaje', detail: 'Llévale 3 bayas a su nido');
+        return;
+      }
       if (_riding) _dismount();
       final cur = _companion;
       if (cur != null && !cur.leaving) {
@@ -310,7 +319,9 @@ class CreatureController {
       // Lejos, la llama (la E sin objetivo); cerca ya está ahí y la E la
       // montaría, así que no.
       final bird = game.localState.bird.body.position;
-      if (bird.distanceTo(game.localState.rider.position) > 8) {
+      if (game.birdStatus == BirdStatus.resting) {
+        game.callBird(); // vuelve de descansar
+      } else if (bird.distanceTo(game.localState.rider.position) > 8) {
         game.interact();
       }
       _say('Va tu ave', detail: 'E la monta');
@@ -522,10 +533,11 @@ class CreatureController {
   /// X: silbido, la compañera viene corriendo (§7.2) y el ave viene
   /// volando (`mount.md` §15).
   void whistle() {
-    game.callBird();
     final c = _companion;
-    if (c == null) {
-      _say('¡Fiu!');
+    if (c == null || c.leaving) {
+      // Sin compañera afuera viene el ave (si es tuya, §7.1).
+      game.callBird();
+      _say('¡Fiu!', detail: _birdWild ? 'Aún no tienes ave' : null);
       return;
     }
     final me = game.localState.rider.position;
@@ -546,6 +558,10 @@ class CreatureController {
     _clock += dt;
     if (hud.value != null && _clock > _hudUntil) hud.value = null;
     _wheelFrame(dt);
+    // Una sola afuera (`combate.md` §7.1): con una compañera afuera el
+    // ave se va a descansar.
+    final out = _companion;
+    if (out != null && !out.leaving) game.restBird();
 
     final me = game.localState.rider.position;
     final cam = game.cameraPosition;
@@ -641,6 +657,8 @@ class CreatureController {
     _seed = seed;
     _world = FlightCreatureWorld(game.flightWorld);
     _population = WildPopulation(SpawnTable(seed));
+    _starter = null;
+    _starterDone = false;
     final (c, p, t) = _store.load(seed);
     codex = c;
     party = p..outIndex = null;
@@ -663,14 +681,30 @@ class CreatureController {
     if (s != null) _store.save(s, codex, party, _tamed, eggs: eggs.toJson());
   }
 
+  /// La primera montura asegurada cerca del inicio (`combate.md` §14.3).
+  SpawnPlan? _starter;
+  bool _starterDone = false;
+
   void _updatePopulation(vm.Vector3 me, DayPhase phase) {
     final pop = _population!, world = _world!;
+    if (!_starterDone) {
+      final start = game.startPoint;
+      if (start != null) {
+        _starterDone = true;
+        _starter = pop.table.starterMount(
+          start,
+          world.habitatAt,
+          cultureAt: world.cultureAt,
+        );
+      }
+    }
     final (added, leaving) = pop.update(
       [me],
       game.worldTime,
       phase,
       world.habitatAt,
       cultureAt: world.cultureAt,
+      starter: _starter,
     );
     for (final id in leaving) {
       for (final l in _live.values) {

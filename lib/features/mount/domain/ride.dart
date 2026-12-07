@@ -12,6 +12,18 @@ import 'bird_pilot.dart';
 
 /// El viajero y su ave: todo lo que se simula del jugador (y lo que se
 /// mandará por red en el multijugador, `mount.md` §9).
+/// Si el ave es tuya (`mount.md` §16).
+enum BirdStatus {
+  /// Partida nueva: posada en su nido; se doma con 3 bayas.
+  wild,
+
+  /// Tuya: te sigue, la llamas y la montas.
+  tame,
+
+  /// Tuya, pero hay una compañera afuera: se fue a descansar.
+  resting,
+}
+
 class RideState {
   RideState({required this.rider, required this.bird});
 
@@ -19,6 +31,12 @@ class RideState {
   final BirdState bird;
 
   bool mounted = false;
+
+  /// Salvaje, domada o descansando (`mount.md` §16).
+  BirdStatus status = BirdStatus.tame;
+
+  /// El nido del ave salvaje (null: sin nido).
+  Vector3? nest;
 
   /// Subiendo al lomo: de 0 a 1 en [Ride.mountTime] (−1: no).
   double mountT = -1;
@@ -42,6 +60,8 @@ class RideState {
     mountT = o.mountT;
     mountFrom.setFrom(o.mountFrom);
     mountSide = o.mountSide;
+    status = o.status;
+    nest = o.nest;
   }
 
   /// Lo que se dibuja entre dos pasos de la física.
@@ -191,6 +211,7 @@ class Ride {
 
   /// Si el viajero puede montar ahora (para el aviso «E Montar»).
   bool canMount(RideState r) =>
+      r.status == BirdStatus.tame &&
       !r.mounted &&
       !r.mounting &&
       r.rider.isGrounded &&
@@ -235,8 +256,15 @@ class Ride {
       return;
     }
     walker.step(r.rider, input, dt);
-    if (input.interact) call(r);
-    _flyAlone(r, dt);
+    switch (r.status) {
+      case BirdStatus.tame:
+        if (input.interact) call(r);
+        _flyAlone(r, dt);
+      case BirdStatus.wild:
+        _stayAtNest(r, dt);
+      case BirdStatus.resting:
+        _rest(r, dt);
+    }
   }
 
   /// Pone al viajero en el ave de una (vuelo de prueba, multijugador).
@@ -316,6 +344,12 @@ class Ride {
   /// (`mount.md` §7, §15). Montado o subiendo, nada.
   void call(RideState r) {
     final b = r.bird;
+    if (r.status == BirdStatus.wild) return;
+    if (r.status == BirdStatus.resting) {
+      // Vuelve de descansar (`mount.md` §16): entra desde lejos.
+      r.status = BirdStatus.tame;
+      b.mode = BirdMode.waiting;
+    }
     if (r.mounted || r.mounting || b.mode == BirdMode.coming) return;
     final rider = r.rider.position;
     final away = b.body.position - rider;
@@ -436,6 +470,119 @@ class Ride {
           _approach(b, point, dt, face: rider.position, maxSpeed: callSpeed);
         }
     }
+  }
+
+  // ── Salvaje y descansando (`mount.md` §16) ───────────────────────────
+
+  /// Bayas que pide para dejarse domar.
+  static const tameBerries = 3;
+
+  /// A esta distancia (sobre el suelo) aparece «E Dar bayas».
+  static const tameReach = 3.0;
+
+  /// Lo que tarda en irse a descansar antes de desaparecer.
+  static const restFade = 3.0;
+
+  /// El nido queda entre estas distancias del inicio.
+  static const nestMin = 120.0, nestMax = 260.0;
+
+  /// Si el viajero puede darle las bayas ahora.
+  bool canTame(RideState r) =>
+      r.status == BirdStatus.wild &&
+      !r.mounted &&
+      r.rider.isGrounded &&
+      _flatDistance(r.rider.position, r.bird.body.position) <
+          math.max(tameReach, mountReach(r.bird.genome));
+
+  /// Se deja domar: ya es tuya y espera donde está.
+  void tame(RideState r) {
+    if (r.status != BirdStatus.wild) return;
+    r.status = BirdStatus.tame;
+    r.bird
+      ..mode = BirdMode.waiting
+      ..timer = 0;
+  }
+
+  /// Sale una compañera: el ave se va a descansar (vuela arriba y lejos y
+  /// se desvanece). Montada o salvaje, nada.
+  void rest(RideState r) {
+    if (r.status != BirdStatus.tame || r.mounted || r.mounting) return;
+    final b = r.bird;
+    r.status = BirdStatus.resting;
+    _takeOff(b);
+    final up = r.rider.position.normalized();
+    var away = b.body.position - r.rider.position;
+    away.addScaled(up, -away.dot(up));
+    if (away.length2 < 1e-6) away = -r.rider.forward;
+    b
+      ..mode = BirdMode.escort
+      ..timer = 0;
+    b.anchor.setFrom(
+      b.body.position + away.normalized() * 120 + up * 60,
+    );
+  }
+
+  /// Descansando y ya fuera de la vista: no se dibuja ni se simula.
+  static bool hidden(RideState r) =>
+      r.status == BirdStatus.resting && r.bird.timer >= restFade;
+
+  /// Cuánto se ve (1 → 0 mientras se va a descansar).
+  static double fade(RideState r) => r.status == BirdStatus.resting
+      ? (1 - r.bird.timer / restFade).clamp(0.0, 1.0)
+      : 1;
+
+  void _rest(RideState r, double dt) {
+    final b = r.bird;
+    if (b.timer >= restFade) return;
+    b.timer += dt;
+    pilot.fly(
+      b,
+      dt,
+      target: b.anchor,
+      targetVelocity: Vector3.zero(),
+      maxSpeed: callSpeed,
+    );
+  }
+
+  /// La salvaje se queda en su nido (si la apartan, vuelve a él).
+  void _stayAtNest(RideState r, double dt) {
+    final b = r.bird;
+    final nest = r.nest;
+    b.body.wingPhase += dt;
+    if (nest == null) return;
+    if (b.body.isGrounded && b.body.position.distanceTo(nest) < 1) return;
+    _approach(b, nest, dt, face: null, maxSpeed: hopSpeed);
+  }
+
+  /// El nido del ave salvaje: el punto más alto de 16 a 120–260 u de
+  /// [start], elegidos con la [seed] del planeta (igual en toda PC).
+  static Vector3 nestFor(
+    FlightWorld world,
+    Vector3 start,
+    int seed,
+    double groundOffset,
+  ) {
+    final up = start.normalized();
+    var e1 = up.cross(Vector3(0, 1, 0));
+    if (e1.length2 < 1e-6) e1 = up.cross(Vector3(1, 0, 0));
+    e1.normalize();
+    final e2 = up.cross(e1);
+    final rng = math.Random(seed ^ 0x6e1d0);
+    final radius = world.surfaceRadius(up);
+    Vector3? best;
+    var bestH = double.negativeInfinity;
+    for (var i = 0; i < 16; i++) {
+      final a = rng.nextDouble() * 2 * math.pi;
+      final d = nestMin + rng.nextDouble() * (nestMax - nestMin);
+      final dir = (up + (e1 * math.cos(a) + e2 * math.sin(a)) * (d / radius))
+        ..normalize();
+      final h = world.surfaceRadius(dir);
+      if (h > bestH) {
+        bestH = h;
+        best = dir;
+      }
+    }
+    return best! * (bestH + groundOffset);
   }
 
   /// Despega con un saltito (si estaba posada).

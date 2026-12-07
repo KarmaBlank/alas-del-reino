@@ -4,11 +4,30 @@ import '../domain/interact_target.dart';
 
 /// El ave como objetivo único de la E (`recursos.md` §5.1): si es el
 /// objetivo, la E la monta (si está al lado y esperando) o la llama.
-Iterable<InteractOffer> birdOffers(WorldGame game) sync* {
+/// Salvaje, la E le da las bayas con [feed] (`mount.md` §16);
+/// descansando, no está.
+Iterable<InteractOffer> birdOffers(
+  WorldGame game, {
+  bool Function()? feed,
+}) sync* {
   final r = game.localState;
   if (r.mounted || r.mounting) return;
   final bird = r.bird;
   final size = bird.genome.size;
+  if (r.status == BirdStatus.resting) return;
+  if (r.status == BirdStatus.wild) {
+    if (feed == null) return;
+    yield InteractOffer(
+      key: 'ave',
+      point: bird.body.position.clone(),
+      radius: 0.45 * size,
+      reach: Ride.tameReach + bird.genome.groundOffset,
+      label: 'E  Dar ${Ride.tameBerries} bayas',
+      name: 'Ave salvaje',
+      act: feed,
+    );
+    return;
+  }
   // El juego ya publica «se puede montar» (`mount.md` §5) cada cuadro.
   final canMount = game.marks.value.mountPrompt != null;
   yield InteractOffer(

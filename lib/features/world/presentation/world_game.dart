@@ -688,6 +688,72 @@ class WorldGame {
   /// El ave montada o llegando (para no subir a una criatura a la vez).
   bool get birdBusy => _sim.mounted || _sim.mounting;
 
+  /// Salvaje, domada o descansando (`mount.md` §16). Se conserva al
+  /// reaparecer; en `--medir` siempre domada.
+  BirdStatus _birdStatus = BirdStatus.tame;
+  vm.Vector3? _nest;
+  bool _simReady = false;
+
+  BirdStatus get birdStatus => _simReady ? _sim.status : _birdStatus;
+
+  /// Lo pone el combate al cargar `combate.json` (§16.1).
+  void setBirdStatus(BirdStatus s) {
+    if (autopilot) s = BirdStatus.tame;
+    _birdStatus = s;
+    if (!_simReady) return;
+    _sim.status = s;
+    if (s == BirdStatus.wild) _toNest(_sim);
+    if (s == BirdStatus.resting) _sim.bird.timer = Ride.restFade;
+    _simPrev.setFrom(_sim);
+  }
+
+  /// Puede darle las bayas al ave salvaje ahora.
+  bool get canTameBird => _simReady && _ride.canTame(_sim);
+
+  /// El ave salvaje se deja domar.
+  void tameBird() {
+    _ride.tame(_sim);
+    _birdStatus = _sim.status;
+  }
+
+  /// Salió una compañera: el ave se va a descansar.
+  void restBird() {
+    if (!_simReady || _sim.status != BirdStatus.tame) return;
+    _ride.rest(_sim);
+    _birdStatus = _sim.status;
+  }
+
+  /// El punto de inicio del planeta (de la semilla, sin contar fogatas):
+  /// cerca quedan el nido y la primera montura (`combate.md` §14).
+  vm.Vector3? get startPoint {
+    if (_config == null) return null;
+    final dir = _startDir ??= findSpawnDirection(
+      elevationAt: (d) => _sampler.elevation(d.x, d.y, d.z),
+      preferred: _morning,
+      seed: _config!.seed,
+      accept: (d) =>
+          _sampler.plates.continentAt(d.x, d.y, d.z).id ==
+          _sampler.plates.startId,
+    );
+    return dir * _world.surfaceRadius(dir);
+  }
+
+  vm.Vector3? _startDir;
+
+  /// Pone al ave salvaje en su nido (de la semilla, cerca del inicio).
+  void _toNest(RideState r) {
+    final nest = _nest ??= Ride.nestFor(
+      _world,
+      startPoint!,
+      _config!.seed,
+      r.bird.genome.groundOffset,
+    );
+    r.nest = nest;
+    r.bird.body.position = nest.clone();
+    r.bird.velocity.setZero();
+    _ride.pilot.settle(r.bird);
+  }
+
   /// Esquivar (`loop_criaturas.md` §14).
   void dodge() => _dodgeLatch = true;
 
@@ -1218,6 +1284,7 @@ class WorldGame {
             : _view.bird.body.speed.abs(),
       );
       _bird.update(_view.bird, step);
+      if (!birdGallery) _bird.root.visible = !Ride.hidden(_view);
       // Galería: las aves se muestran y se esconden cada 15 s, para medir
       // cuánto cuestan con la misma vista (`mount.md` §14.5).
       _galleryClock += step;
@@ -1665,7 +1732,12 @@ class WorldGame {
       ),
     );
     _ride.pilot.settle(bird, face: rider.position);
+    if (_simReady) _birdStatus = _sim.status;
     _sim = RideState(rider: rider, bird: bird);
+    _simReady = true;
+    _sim.status = _birdStatus;
+    if (_birdStatus == BirdStatus.wild) _toNest(_sim);
+    if (_birdStatus == BirdStatus.resting) _sim.bird.timer = Ride.restFade;
     _simPrev = _sim.copy();
     _view = _sim.copy();
     _clock.reset();

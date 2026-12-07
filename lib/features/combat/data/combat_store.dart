@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import '../../mount/domain/ride.dart';
 import '../domain/equipment.dart';
 
 /// Lo que el combate guarda entre partidas (`combate.md` §12).
@@ -18,6 +19,21 @@ class CombatSave {
   String? bird;
 
   static const version = 2;
+
+  /// El estado del ave guardado. Sin dato: una partida vieja ([oldGame])
+  /// conserva su ave; una nueva la encuentra salvaje (`combate.md` §12).
+  BirdStatus birdStatus({required bool oldGame}) => switch (bird) {
+    'domada' => BirdStatus.tame,
+    'descansa' => BirdStatus.resting,
+    'salvaje' => BirdStatus.wild,
+    _ => oldGame ? BirdStatus.tame : BirdStatus.wild,
+  };
+
+  static String birdName(BirdStatus s) => switch (s) {
+    BirdStatus.tame => 'domada',
+    BirdStatus.resting => 'descansa',
+    BirdStatus.wild => 'salvaje',
+  };
 
   Map<String, Object?> toJson() => {
     'v': version,
@@ -55,6 +71,21 @@ class CombatStore {
     if (base == null) return null;
     final sep = Platform.pathSeparator;
     return File('$base${sep}alas_del_reino${sep}combate.json');
+  }
+
+  /// Ya hay una partida de antes de v2 (`criaturas.json` o
+  /// `jugador.json`).
+  Future<bool> oldGame() async {
+    try {
+      final base = Platform.environment['APPDATA'];
+      if (base == null) return false;
+      final sep = Platform.pathSeparator;
+      final dir = '$base${sep}alas_del_reino$sep';
+      return await File('${dir}criaturas.json').exists() ||
+          await File('${dir}jugador.json').exists();
+    } catch (_) {
+      return false;
+    }
   }
 
   /// Null si no había archivo (partida vieja o nueva).

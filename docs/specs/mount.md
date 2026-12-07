@@ -503,6 +503,15 @@ afuera a la vez**. Detalle en `combate.md` §7.1, §12 y §14.
 | `tame` | Como siempre (§15): se queda cerca, la X la llama, la montas. |
 | `resting` | Es tuya, pero hay una compañera afuera: **despega y se va** (vuelo hacia arriba y lejos, 3 s, y se desvanece). No responde a la E ni te atrapa al caer. La **X** (o elegirla en la rueda) guarda a la compañera y la trae: vuelve a `tame` y viene como al llamarla. |
 
+- **Al implementar** (2026-12-07): la **X** con una compañera afuera
+  sigue llamando a la compañera (§7.2 de `criaturas.md`); al ave que
+  descansa la trae **elegirla en la rueda** (guarda a la compañera), o
+  la X cuando no hay compañera afuera. En la rueda, la salvaje sale
+  como «Ave salvaje», no elegible. El nido es el punto más alto de 16
+  elegidos con la semilla a 120–260 u del inicio del planeta
+  (`Ride.nestFor`); al reaparecer la salvaje vuelve a su nido. Código:
+  `RideState.status`, `Ride.canTame/tame/rest/hidden`,
+  `WorldGame.setBirdStatus`, `birdOffers(feed:)`.
 - **Migración**: una partida vieja (ya tiene `criaturas.json` o un
   inventario guardado) empieza con el ave `tame`. Lo guarda
   `combate.json` (`ave`).
