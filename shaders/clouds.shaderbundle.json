@@ -6,5 +6,17 @@
   "CloudsCompositeFragment": {
     "type": "fragment",
     "file": "shaders/clouds_composite.frag"
+  },
+  "SunShaftsMaskFragment": {
+    "type": "fragment",
+    "file": "shaders/sun_shafts_mask.frag"
+  },
+  "SunShaftsBlurFragment": {
+    "type": "fragment",
+    "file": "shaders/sun_shafts_blur.frag"
+  },
+  "SunShaftsCompositeFragment": {
+    "type": "fragment",
+    "file": "shaders/sun_shafts_composite.frag"
   }
 }

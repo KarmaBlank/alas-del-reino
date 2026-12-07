@@ -219,6 +219,62 @@ lo que se abarata es el cálculo del volumen.
    a 2×2 píxeles) y un «slime» que se mueve dentro al acercarse. Siguiente
    paso: §8.2 (Borrador).
 
+### 8.2 Bollos probados y descartados; rayos de sol entre nubes (2026-12-06, manda sobre lo de arriba)
+
+Pedido del dueño: nubes como las de Tears of the Kingdom, sin perder
+visibilidad ni tener cortes, y rayos de sol que pasen entre ellas.
+
+**Lo que se probó.** Una reconstrucción del render de TotK
+(KingRenderingSharp) dice que sus nubes no son volumen: son geometría
+con máscaras, ruido que se desplaza, una paleta de 4 colores y un
+fundido por distancia. Con esa idea se armó un prototipo de **bollos**:
+- cuadrados que miran a la cámara, en una red fija del mundo;
+- la densidad la ponía el mismo `CloudField`.
+
+**Por qué se descartó** (dueño, 2026-12-06):
+- de lado se veían como imágenes cuadradas y cortadas;
+- se movían demasiado y no se veían naturales;
+- al cruzarlas aparecía una «esfera» vacía alrededor de la cámara.
+
+Se volvió al rayo de §8.1. El código del prototipo no queda en el repo.
+
+**Sin rastro** (dueño, 2026-12-06; manda sobre §4 y §4.1). Las nubes se
+cruzan sin que nada se abra ni se mueva: «que se note que estoy adentro,
+sin que reaccione». `WorldGame` ya no anota estelas y le pasa al shader
+cero tubos. La niebla de adentro usa la densidad sin huecos.
+`CloudWakes` (dominio y pruebas) queda por si se retoma.
+
+**Rayos de sol entre las nubes** (`SunShaftPass`,
+`sky/presentation/sun_shaft_pass.dart`; shaders `sun_shafts_*.frag` en
+el paquete `clouds`). Son tres pasos; los dos primeros van a **un cuarto
+de resolución**:
+
+1. **Máscara** (`sun_shafts_mask.frag`): cuánta luz deja pasar cada
+   dirección.
+   - Solo el cielo abierto da luz: lo opaco (árboles, lomas) la tapa, así
+     que también salen rayos entre las copas.
+   - La capa se mira con `coverageAt` en 4 puntos del tramo dentro de la
+     capa (los primeros 700 u). Es la misma cuenta de las sombras en el
+     suelo, así que los rayos salen de los huecos que se ven.
+   - La luz se refuerza cerca del sol: `0,8·μ⁸ + 1,2·μ⁶⁴`.
+2. **Desenfoque radial** (`sun_shafts_blur.frag`): 24 muestras hacia el
+   sol en pantalla.
+   - Largo 0,85 del camino y caída 0,965 por muestra.
+   - Desfase fijo por píxel, sin chisporroteo.
+   - Se apaga de espaldas al sol o con el sol muy fuera de cuadro.
+3. **Suma dorada** (`sun_shafts_composite.frag`): solo aclara.
+   - Fuerza `0,6 × día`.
+   - Color del sol × (1; 0,88; 0,62).
+
+**Cuándo se apaga:** de noche (sol bajo el horizonte), en calidad Baja
+(pasos de nube ×2) o con las nubes ocultas (`WL_SIN=nubes`). Si falla al
+dibujar, se apaga solo y escribe `rayos_error.txt`.
+
+**Presupuesto:** ≤ 0,3 ms en una GTX 1060. Pendiente de medir.
+`scene.godRays` del motor sigue para colinas y hojas.
+
+F9 vuelve a ser rayo ½ / rayo completo, como en §8.1.
+
 ## 9. Hilos de viento (implementado 2026-12-03)
 
 Rayitas blancas finas y curvas que pasan cerca del viajero a favor del

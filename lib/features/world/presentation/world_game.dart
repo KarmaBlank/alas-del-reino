@@ -197,7 +197,6 @@ class WorldGame {
 
   /// Arcos, cascadas y lagos de montaña (`worldgen.md` §13).
   LandmarkRenderer? _landmarks;
-  final CloudWakes _cloudWakes = CloudWakes();
 
   /// Qué tan metida está la cámara en una nube, de 0 a 4.
   // Densidad de nube donde está la cámara (0–1) y su versión suavizada,
@@ -1332,17 +1331,13 @@ class WorldGame {
     }
   }
 
-  /// Nubes: el rastro del viajero, el sol y, si la cámara quedó dentro de
-  /// una nube, niebla blanca alrededor.
+  /// Nubes: el sol y, si la cámara quedó dentro de una nube, niebla blanca
+  /// alrededor. Sin rastro (dueño, 2026-12-06): se cruzan sin que nada se
+  /// abra ni se mueva (`clouds.md` §4.1).
   void _updateClouds() {
     final field = _cloudField;
     final clouds = _clouds;
     if (field == null || clouds == null) return;
-    _cloudWakes.update([
-      ...cloudMoversOf('yo', _view),
-      ...?cloudMovers?.call(),
-    ], _time, field);
-    final wakes = _cloudWakes.segments(_cameraPosition, _time);
     clouds.update(
       camera: _cameraPosition,
       time: _time,
@@ -1356,20 +1351,14 @@ class WorldGame {
           : _sky.sunColor * (0.7 * _sky.moonlight),
       skyTop: _sky.skyTop,
       skyBottom: _sky.skyBottom,
-      wakes: wakes,
+      wakes: const [],
       moonDirection: _sky.moonDirection,
       moonGlow: _sky.moonGlow,
     );
-    // Densidad donde está la cámara, menos los huecos que abren al pasar.
-    var inside = mode.value == ViewMode.flight
+    // Densidad donde está la cámara.
+    _cloudInside = mode.value == ViewMode.flight
         ? field.density(_cameraPosition, _time)
         : 0.0;
-    if (inside > 0 && wakes.isNotEmpty) {
-      final (keep, _) = CloudWakes.carve(
-          _cameraPosition, _cameraPosition.normalized(), wakes);
-      inside *= keep;
-    }
-    _cloudInside = inside;
   }
 
   /// Luz que rebota del suelo soleado: el verde-ocre del pasto teñido por

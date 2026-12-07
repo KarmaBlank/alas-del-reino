@@ -4,6 +4,7 @@ import 'package:vector_math/vector_math.dart' as vm;
 import '../domain/cloud_wake.dart';
 import 'cel_style.dart';
 import 'cloud_pass.dart';
+import 'sun_shaft_pass.dart';
 
 import '../../../app/render_layers.dart';
 import '../domain/cloud_field.dart';
@@ -17,7 +18,8 @@ import '../domain/cloud_field.dart';
 /// recorre el rayo de cada píxel. Va en su propia capa de dibujo para que
 /// el espejo del agua no la capture.
 class CloudRenderer {
-  CloudRenderer._(this.field, this._material, this.root, this._pass);
+  CloudRenderer._(
+      this.field, this._material, this.root, this._pass, this._shafts);
 
   static Future<CloudRenderer> create(CloudField field) async {
     final material = await loadFmatMaterial('assets/materials/clouds.fmat');
@@ -52,7 +54,8 @@ class CloudRenderer {
           ..renderOrder = 100
           ..layers = RenderLayers.clouds;
     final pass = await CloudPass.load();
-    final renderer = CloudRenderer._(field, material, node, pass);
+    final shafts = await SunShaftPass.load();
+    final renderer = CloudRenderer._(field, material, node, pass, shafts);
     if (pass != null) {
       node.visible = false;
       pass.onFailed = renderer._onPassFailed;
@@ -90,6 +93,9 @@ class CloudRenderer {
     scene.add(root);
     final pass = _pass;
     if (pass != null) scene.addRenderPass(pass);
+    // Los rayos de sol, después de las nubes (pasan por sus huecos).
+    final shafts = _shafts;
+    if (shafts != null) scene.addRenderPass(shafts);
   }
 
   /// Las saca de la escena.
@@ -97,6 +103,8 @@ class CloudRenderer {
     scene.remove(root);
     final pass = _pass;
     if (pass != null) scene.removeRenderPass(pass);
+    final shafts = _shafts;
+    if (shafts != null) scene.removeRenderPass(shafts);
   }
 
   /// Si el pase falló al dibujar, vuelve a la esfera de siempre.
@@ -131,6 +139,11 @@ class CloudRenderer {
   final CloudField field;
   final PreprocessedMaterial _material;
   final CloudPass? _pass;
+  final SunShaftPass? _shafts;
+
+  /// Fuerza de los rayos de sol entre nubes (§8.2.8); 0 los apaga.
+  static const shaftStrength = 0.6;
+  double _stepScale = 1;
 
   /// La esfera de las nubes (se mueve con la cámara).
   final Node root;
@@ -138,6 +151,7 @@ class CloudRenderer {
   /// Calidad (`render_quality.md`): pasos del rayo más largos (1 = los
   /// de siempre). Va en `scales.z`.
   set stepScale(double v) {
+    _stepScale = v;
     final scales = vm.Vector4(field.coverageScale, field.shapeScale, v, 0);
     _material.parameters.setVec4('scales', scales);
     if (_pass != null) _putInfo(1, scales);
@@ -184,6 +198,7 @@ class CloudRenderer {
           sizes[4 * k + 2], sizes[4 * k + 3]));
     }
     params.setVec4('wake_bounds', CloudWakes.bounds(wakes));
+    _updateShafts(camera, time, sunDirection, sunColor);
     if (_pass != null) {
       _putInfo3(4, sunDirection);
       _putInfo3(5, sunColor);
@@ -207,4 +222,43 @@ class CloudRenderer {
   }
 
   vm.Vector3 _lastMoon = vm.Vector3(0, -1, 0);
+
+  /// Rayos de sol entre las nubes (§8.2.8): de día, si no es calidad
+  /// Baja (pasos de nube ×2) y con las nubes a la vista.
+  void _updateShafts(vm.Vector3 camera, double time, vm.Vector3 sunDirection,
+      vm.Vector3 sunColor) {
+    final shafts = _shafts;
+    if (shafts == null) return;
+    final sun = sunDirection.normalized();
+    final sunUp = sun.dot(camera.normalized());
+    final day = ((sunUp + 0.02) / 0.22).clamp(0.0, 1.0);
+    final on = _visible && _stepScale < 1.9 && day > 0;
+    shafts.enabled = on;
+    shafts.composite
+      ..[0] = sunColor.x * 1.0
+      ..[1] = sunColor.y * 0.88
+      ..[2] = sunColor.z * 0.62
+      ..[3] = on ? shaftStrength * day : 0;
+    if (!on) return;
+    final info = shafts.info;
+    void put(int slot, double x, double y, double z, double w) {
+      info[slot * 4] = x;
+      info[slot * 4 + 1] = y;
+      info[slot * 4 + 2] = z;
+      info[slot * 4 + 3] = w;
+    }
+
+    put(0, field.innerRadius, field.outerRadius, field.seaRadius,
+        field.coverage);
+    put(1, field.coverageScale, field.shapeScale, 0, 0);
+    final wind = CloudField.wind;
+    put(2, wind.x, wind.y, wind.z, time);
+    final seed = field.seedOffset;
+    put(3, seed.x, seed.y, seed.z, 0);
+    put(4, sun.x, sun.y, sun.z, 0);
+    shafts.blurInfo
+      ..[0] = sun.x
+      ..[1] = sun.y
+      ..[2] = sun.z;
+  }
 }
