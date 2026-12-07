@@ -65,6 +65,7 @@ import '../../guide/presentation/guide_views.dart';
 import '../../interaction/presentation/bird_offer.dart';
 import '../../inventory/domain/item_catalog.dart';
 import '../../inventory/presentation/loot_feed_view.dart';
+import '../../liquid/presentation/liquid_controller.dart';
 
 /// Pantalla principal: volar sobre el planeta, o verlo desde órbita (Tab).
 class WorldPage extends StatefulWidget {
@@ -113,6 +114,8 @@ class _WorldPageState extends State<WorldPage> {
 
   /// Picar y rearmar el terreno con voxels (`picar.md`).
   late final DigController _dig = DigController(_game, _coop, _camp);
+  late final LiquidController _liquid =
+      LiquidController(_game, _coop, _camp, _dig);
   final StreamController<PanelCommand> _panel =
       StreamController<PanelCommand>.broadcast();
   bool _padHolding = false, _padUse = false;
@@ -307,6 +310,7 @@ class _WorldPageState extends State<WorldPage> {
     _bannerTimer?.cancel();
     _coop.view.removeListener(_onCoopChange);
     _wild.dispose();
+    _liquid.dispose();
     _dig.dispose();
     _camp.dispose();
     unawaited(_panel.close());
@@ -359,6 +363,7 @@ class _WorldPageState extends State<WorldPage> {
     _camp.revision; // recursos e inventario (`recursos.md`)
     _wild.hud; // caza, pesca y cocina (`pesca_y_cocina.md`)
     _dig.edits; // pico y cubitos (`picar.md`)
+    _liquid.sim; // agua líquida por celdas (`water.md` §12)
     _creatures.hud; // criaturas y Códice (`criaturas.md`)
     _combat.hud; // peleas (`combate.md`), después de las criaturas
     _villages.hud; // aldeas y liga (`aldeas_y_liga.md`)

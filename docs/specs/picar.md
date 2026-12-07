@@ -161,6 +161,10 @@ pasa a cubitos:
 - `placeCell(celda, material)`;
 - `materialAt(celda)`;
 - `onDig(material, seRompió)`: gancho para el sonido y las ayudantes.
+- `cellListeners`: cada cubito que cambió (también los que llegan por
+  coop); el agua de celdas despierta ahí (`water.md` §12);
+- `wantChunks(trozos)`: arma esos trozos como voxels aunque no tengan
+  cambios (el agua de celdas los pide para que el suelo calce).
 
 Una criatura que mina (granja, oficio «minar») llama a `hitCell` con su
 `power` y entrega lo que salga a su cofre o al jugador.

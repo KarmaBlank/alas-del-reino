@@ -1,0 +1,73 @@
+// Agua de celdas (`water.md` §12.6): canales, laguitos y cascadas que
+// arma el jugador. Mismo look limpio y casi incoloro de los lagos, con
+// transparencia según el ángulo. El color de vértice trae la corriente
+// en el mundo (rgb = v × ½ + ½) y el tipo de cara en el alfa (1 tapa,
+// 0,5 costado, 0 cascada): las ondas finas van con la corriente y la
+// cascada lleva espuma en rayas que bajan.
+material {
+  name: "Liquid",
+  shading_model: lit,
+  blending: alpha,
+  culling: none,
+  parameters: [
+    { type: float, name: time, default: 0 },
+    { type: vec4, name: tint, default: [0.55, 0.72, 0.78, 1.0] },
+  ],
+}
+
+fragment {
+  float Hash(vec2 p) {
+    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+  }
+
+  void Surface(inout MaterialInputs material) {
+    highp vec3 wp = GetWorldPosition();
+    vec4 vc = GetVertexColor();
+    vec3 flow = vc.rgb * 2.0 - 1.0;
+    float kind = vc.a;
+    float t = material_params.time;
+    vec3 n = normalize(GetWorldNormal());
+    vec3 up = normalize(wp);
+    float dist = length(frag_info.camera_position.xyz - wp);
+    float far = smoothstep(2.0, 14.0, dist);
+    // Ejes de la cara (para las ondas): cualquiera perpendicular a n.
+    vec3 ax = normalize(cross(n, abs(n.y) < 0.9 ? vec3(0.0, 1.0, 0.0)
+                                               : vec3(1.0, 0.0, 0.0)));
+    vec3 ay = cross(n, ax);
+    // Lo que se movió el agua: las ondas viajan con la corriente.
+    vec3 drift = flow * t * 1.6;
+    highp vec2 p = vec2(dot(wp - drift, ax), dot(wp - drift, ay));
+    float a = 0.05 * (1.0 - far);
+    vec3 bump = ax * a * (sin(p.x * 26.0 + t * 1.7) +
+                          0.6 * sin((p.x + p.y) * 37.0 - t * 2.3)) +
+                ay * a * (sin(p.y * 23.0 - t * 1.3) +
+                          0.6 * sin((p.x - p.y) * 31.0 + t * 1.9));
+    n = normalize(n + bump);
+    vec3 v = normalize(frag_info.camera_position.xyz - wp);
+    float facing = clamp(abs(dot(n, v)), 0.0, 1.0);
+    vec3 color = material_params.tint.rgb;
+    float alpha = mix(0.72, 0.28, facing);
+    float foam = 0.0;
+    if (kind < 0.25) {
+      // Cascada: rayas de espuma que bajan rápido.
+      float along = dot(wp, up);
+      float across = dot(wp, ax) * 22.0;
+      float col = floor(across);
+      float speed = 2.2 + Hash(vec2(col, 3.0));
+      float s = fract(along * 3.0 + t * speed + Hash(vec2(col, 7.0)));
+      foam = smoothstep(0.55, 0.95, s) * (0.6 + 0.4 * Hash(vec2(col, 1.0)));
+      alpha = max(alpha, 0.55);
+    } else {
+      // La corriente rápida blanquea un poco la tapa.
+      float speed = length(flow);
+      float n2 = Hash(floor(p * 9.0) + floor(t * 3.0));
+      foam = smoothstep(0.55, 1.0, speed) * step(0.82, n2) * 0.5;
+    }
+    color = mix(color, vec3(0.95, 0.97, 1.0), foam);
+    alpha = mix(alpha, 0.9, foam);
+    material.base_color = vec4(color, alpha);
+    material.normal = n;
+    material.roughness = mix(0.1, 0.5, foam) + 0.15 * far;
+    material.specular = 0.4;
+  }
+}

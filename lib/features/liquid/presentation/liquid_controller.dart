@@ -1,0 +1,629 @@
+import 'dart:typed_data';
+
+import 'package:flutter_scene/scene.dart';
+import 'package:vector_math/vector_math.dart' as vm;
+
+import '../../../app/render_layers.dart';
+import '../../camp/data/camp_store.dart';
+import '../../camp/presentation/camp_controller.dart';
+import '../../coop/presentation/coop_controller.dart';
+import '../../digging/domain/dig_materials.dart';
+import '../../digging/domain/voxel_grid.dart';
+import '../../digging/presentation/dig_controller.dart';
+import '../../inventory/domain/inventory.dart';
+import '../../player/domain/traveler_body.dart';
+import '../../sky/domain/cloud_wake.dart';
+import '../../world/presentation/world_game.dart';
+import '../data/liquid_mesher.dart';
+import '../data/planet_liquid_terrain.dart';
+import '../domain/liquid_items.dart';
+import '../domain/liquid_sim.dart';
+
+/// Lo que mira el balde: agua (de celdas o natural) o suelo con la celda
+/// de aire antes.
+typedef _Aim = ({int cell, bool water, bool natural, int before, vm.Vector3 at});
+
+/// El agua líquida por celdas (`water.md` §12): canales desde un lago o
+/// un río, laguitos, cascadas, el balde y la corriente que arrastra.
+///
+/// - [sim] (dominio) mueve el agua a 10 Hz con ≤ 300 celdas y ≤ 0,6 ms
+///   por cuadro.
+/// - Picar o poner (de cualquiera, por coop también) despierta el agua de
+///   al lado ([DigController.cellListeners]).
+/// - Los trozos con agua se piden como voxels y se dibujan con
+///   `liquid.fmat` a menos de [_drawRange] u.
+/// - La física nada en el agua honda (`PlanetFlightWorld.liquidSurface`)
+///   y la corriente arrastra al viajero y a los objetos tirados.
+/// - Guarda el anfitrión; en coop manda los trozos que cambiaron.
+///
+/// API (`water.md` §12.9): [levelAt], [pour], [take], [currentAt],
+/// [isWet], [cellAt].
+class LiquidController {
+  LiquidController(this.game, this.coop, this.camp, this.dig,
+      {CampStore? store})
+      : _store = store ?? CampStore() {
+    root.add(_warm);
+    game.scene.add(root);
+    loadFmatMaterial('assets/materials/liquid.fmat').then((m) {
+      _material = m;
+      _warm.mesh = Mesh(
+          MeshGeometry.fromArrays(
+            positions: Float32List.fromList([-1, 0, 0, 1, 0, 0, 0, 0, 0]),
+            normals: Float32List.fromList([0, 1, 0, 0, 1, 0, 0, 1, 0]),
+            colors: Float32List.fromList(List.filled(12, 0.5)),
+            indices: Uint32List.fromList([0, 1, 2]),
+            retainCpuData: false,
+          ),
+          m);
+    });
+    dig.cellListeners.add(_onCell);
+    final prevUse = camp.onUse;
+    camp.onUse = (hand) => _use(hand) || (prevUse?.call(hand) ?? false);
+    camp.frameHooks.add(_frame);
+    final prevGame = coop.onGame;
+    coop.onGame = (from, data) {
+      if (!_onGame(from, data)) prevGame?.call(from, data);
+    };
+  }
+
+  final WorldGame game;
+  final CoopController coop;
+  final CampController camp;
+  final DigController dig;
+  final CampStore _store;
+
+  final Node root = Node(name: 'agua-celdas');
+
+  /// Un triángulo sin área frente a la cámara: compila el material al
+  /// cargar (no al primer balde).
+  final Node _warm = Node(name: 'agua-celdas-calentar')
+    ..shadowCastingMode = ShadowCastingMode.off
+    ..layers = RenderLayers.clouds;
+  PreprocessedMaterial? _material;
+
+  PlanetLiquidTerrain? _terrain;
+  LiquidSim? _sim;
+
+  /// La simulación (null hasta que hay planeta).
+  LiquidSim? get sim => _sim;
+
+  int? _seed;
+  double _clock = 0, _saveAt = 0, _netAt = 0, _wantAt = -10, _nearAt = 0;
+  double _sleepAt = 0, _splashAt = 0;
+  bool _dirty = false, _askedWorld = false;
+  final Set<int> _netDirty = {}, _meshDirty = {};
+
+  double get _radius => game.flightWorld.sampler.config.radius;
+
+  // ── API (`water.md` §12.9) ─────────────────────────────────────────
+
+  /// La celda del punto [p] del mundo.
+  int cellAt(vm.Vector3 p) {
+    final r = p.length;
+    return VoxelGrid.cellKey(
+        VoxelGrid.columnAt(p / r), VoxelGrid.layerAt(_radius, r));
+  }
+
+  /// Nivel de la celda 0..64 (64 en el mar, un río o un lago).
+  int levelAt(int cell) => _sim?.levelAt(cell) ?? 0;
+
+  /// Echa [amount] en la celda de aire [cell]; devuelve lo que cupo.
+  int pour(int cell, int amount) {
+    final s = _sim;
+    if (s == null) return 0;
+    final n = s.pour(cell, amount);
+    if (n > 0) _dirty = true;
+    return n;
+  }
+
+  /// Saca hasta [amount] de [cell] y sus vecinas; devuelve lo que sacó.
+  int take(int cell, int amount) {
+    final s = _sim;
+    if (s == null) return 0;
+    final n = s.take(cell, amount);
+    if (n > 0) _dirty = true;
+    return n;
+  }
+
+  /// Velocidad del agua de celdas en [p] (u/s, mundo); cero fuera.
+  vm.Vector3 currentAt(vm.Vector3 p) {
+    final s = _sim;
+    if (s == null || s.length == 0) return vm.Vector3.zero();
+    final c = cellAt(p);
+    var v = s.currentOf(c, _radius);
+    if (v.length2 == 0) {
+      final b = LiquidSim.below(c);
+      if (b != null) v = s.currentOf(b, _radius);
+    }
+    return v;
+  }
+
+  /// Si hay agua (de celdas o natural) en [p].
+  bool isWet(vm.Vector3 p) {
+    if (levelAt(cellAt(p)) > 0) return true;
+    final d = p.normalized();
+    final w = game.flightWorld;
+    return w.isWater(d) && p.length < w.surfaceRadius(d);
+  }
+
+  // ── Cuadro ─────────────────────────────────────────────────────────
+
+  void _frame(double dt) {
+    _clock += dt;
+    final seed = game.planetSeed;
+    if (seed == null) return;
+    if (seed != _seed) _loadPlanet(seed);
+    final s = _sim, t = _terrain;
+    if (s == null || t == null) return;
+    _hookWorld();
+    _askWorld();
+    t.beginFrame();
+    s.update(dt);
+    final changed = s.takeChanged();
+    if (changed.isNotEmpty) {
+      _dirty = true;
+      _meshDirty.addAll(changed);
+      _netDirty.addAll(changed);
+    }
+    final me = game.localState.rider.position;
+    if (_clock - _nearAt > 1) {
+      _nearAt = _clock;
+      _nearChunks.clear();
+    }
+    if (_clock - _sleepAt > 2) {
+      _sleepAt = _clock;
+      s.wakeSleeping();
+    }
+    if (_clock - _wantAt > 1 && s.length > 0) {
+      _wantAt = _clock;
+      dig.wantChunks([
+        for (final k in s.chunks)
+          if (_chunkCenter(k).distanceTo(me) < 90) k,
+      ]);
+    }
+    _syncMeshes();
+    _drag(dt);
+    _splashes();
+    _placeWarm();
+    _material?.parameters.setFloat('time', _clock % 1000);
+    _sendChunks();
+    if (_dirty && _clock - _saveAt > 10) {
+      _saveAt = _clock;
+      _save();
+    }
+  }
+
+  void _loadPlanet(int seed) {
+    if (_seed != null && _dirty) _save();
+    _seed = seed;
+    for (final n in _nodes.values) {
+      root.remove(n.node);
+    }
+    _nodes.clear();
+    _meshDirty.clear();
+    _netDirty.clear();
+    final terrain =
+        PlanetLiquidTerrain(game.flightWorld.sampler, dig.edits.at);
+    final sim = LiquidSim(terrain)..isNear = _isNear;
+    _terrain = terrain;
+    _sim = sim;
+    final d = _store.readJson(['mundos', '$seed', 'agua.json']);
+    final s = coop.session;
+    if (d != null && (s == null || s.isHost)) sim.loadJson(d);
+    _askedWorld = false;
+    _worldOf = null;
+    _dirty = false;
+  }
+
+  void _save() {
+    final seed = _seed, sim = _sim;
+    if (seed == null || sim == null) return;
+    final s = coop.session;
+    if (s != null && !s.isHost) return; // guarda quien manda
+    _dirty = false;
+    _store.writeJson(['mundos', '$seed', 'agua.json'], sim.toJson());
+  }
+
+  void dispose() {
+    if (_dirty) _save();
+    camp.frameHooks.remove(_frame);
+    dig.cellListeners.remove(_onCell);
+    final w = game.flightWorld;
+    if (identical(w.liquidSurface, _surfaceFn)) w.liquidSurface = null;
+    game.scene.remove(root);
+  }
+
+  void _onCell(int cell) => _sim?.wake(cell);
+
+  // ── Cerca de algún jugador (lo lejano duerme) ──────────────────────
+
+  final Map<int, bool> _nearChunks = {};
+
+  bool _isNear(int cell) {
+    final k = LiquidSim.chunkOf(cell);
+    return _nearChunks[k] ??= () {
+      final c = _chunkCenter(k);
+      if (c.distanceTo(game.localState.rider.position) < 250) return true;
+      // En coop, el anfitrión también simula cerca de los demás.
+      for (final m in game.cloudMovers?.call() ?? const <CloudMover>[]) {
+        if (c.distanceTo(m.position) < 250) return true;
+      }
+      return false;
+    }();
+  }
+
+  vm.Vector3 _chunkCenter(int k) {
+    final face = VoxelGrid.faceOfChunk(k);
+    const w = 2 / VoxelGrid.chunks;
+    final d = VoxelGrid.direction(face, -1 + (VoxelGrid.ciOf(k) + 0.5) * w,
+        -1 + (VoxelGrid.cjOf(k) + 0.5) * w);
+    return d * _radius;
+  }
+
+  // ── Física: nadar en el agua honda (`water.md` §12.5) ─────────────
+
+  Object? _worldOf;
+  late final double? Function(vm.Vector3) _surfaceFn = _surface;
+  final Map<int, double?> _surfaceCache = {};
+  int _surfaceTick = -1;
+
+  void _hookWorld() {
+    final w = game.flightWorld;
+    if (!identical(w, _worldOf)) {
+      _worldOf = w;
+      w.liquidSurface = _surfaceFn;
+    }
+  }
+
+  /// Hondura mínima para nadar (u).
+  static const _swimDepth = 0.25;
+
+  double? _surface(vm.Vector3 d) {
+    final s = _sim, t = _terrain;
+    if (s == null || t == null || s.length == 0) return null;
+    // Rápido: ¿hay algún trozo con agua cerca de esta dirección?
+    final r = _radius;
+    var near = false;
+    for (final k in s.chunks) {
+      final c = _chunkCenter(k);
+      final dx = d.x * r - c.x, dy = d.y * r - c.y, dz = d.z * r - c.z;
+      if (dx * dx + dy * dy + dz * dz < 2.5 * 2.5) {
+        near = true;
+        break;
+      }
+    }
+    if (!near) return null;
+    if (s.ticks != _surfaceTick) {
+      _surfaceTick = s.ticks;
+      _surfaceCache.clear();
+    }
+    final col = VoxelGrid.columnAt(d);
+    if (_surfaceCache.containsKey(col)) return _surfaceCache[col];
+    if (_surfaceCache.length > 512) _surfaceCache.clear();
+    return _surfaceCache[col] = _columnSurface(s, t, col);
+  }
+
+  /// La superficie del agua apoyada en el suelo de la columna, si es
+  /// honda para nadar.
+  double? _columnSurface(LiquidSim s, PlanetLiquidTerrain t, int col) {
+    final top = t.naturalTop(col);
+    // La celda con agua más alta (de lo puesto hacia abajo).
+    for (var l = top + 64; l >= top - VoxelGrid.maxDepth - 2; l--) {
+      final cell = VoxelGrid.cellKey(col, l);
+      final lv = s.storedAt(cell);
+      if (lv == 0) continue;
+      // Baja por el agua hasta el fondo.
+      var b = l;
+      while (s.storedAt(VoxelGrid.cellKey(col, b - 1)) > 0) {
+        b--;
+      }
+      if (!t.solid(VoxelGrid.cellKey(col, b - 1))) return null; // cae
+      final depth = (l - b) * VoxelGrid.layer +
+          lv / LiquidSim.full * VoxelGrid.layer;
+      if (depth < _swimDepth) return null;
+      return VoxelGrid.layerBottom(_radius, l) +
+          lv / LiquidSim.full * VoxelGrid.layer;
+    }
+    return null;
+  }
+
+  // ── La corriente arrastra (`water.md` §12.3) ──────────────────────
+
+  void _drag(double dt) {
+    final s = _sim;
+    if (s == null || s.length == 0 || dt <= 0) return;
+    final rider = game.localState.rider;
+    if (rider.inWater) {
+      final d = rider.position.normalized();
+      if (game.flightWorld.liquidSurface?.call(d) != null) {
+        final v = currentAt(rider.position);
+        if (v.length2 > 0) game.carry(v * (dt * 0.8));
+      }
+    }
+    // Los objetos tirados que quedan en el agua de celdas flotan y viajan.
+    final me = rider.position;
+    for (final drop in camp.drops.values) {
+      if (drop.position.distanceToSquared(me) > 60 * 60) continue;
+      final c = cellAt(drop.position);
+      final b = LiquidSim.below(c);
+      final wet = s.storedAt(c) > 0 || (b != null && s.storedAt(b) > 0);
+      if (!wet) continue;
+      final v = currentAt(drop.position);
+      final d = drop.position.normalized();
+      final surface = _surface(d);
+      if (v.length2 == 0 && surface == null) continue;
+      drop.position.addScaled(v, dt);
+      if (surface != null) {
+        final up = drop.position.normalized();
+        drop.position.setFrom(up * (surface + 0.02));
+      }
+    }
+  }
+
+  // ── Cascadas que salpican ─────────────────────────────────────────
+
+  void _splashes() {
+    if (_clock - _splashAt < 0.4) return;
+    _splashAt = _clock;
+    final cam = game.cameraPosition;
+    for (final n in _nodes.values) {
+      for (final f in n.feet) {
+        if (f.distanceTo(cam) > 40) continue;
+        game.waterRipples.touch(f, 0.35, splash: true);
+      }
+    }
+  }
+
+  void _placeWarm() {
+    final m = game.cameraNode.globalTransform;
+    final look = vm.Vector3(m[8], m[9], m[10]);
+    if (look.length2 < 1e-12) return;
+    look.normalize();
+    _warm.position = game.cameraPosition + look * 3;
+  }
+
+  // ── Mallas (`water.md` §12.6) ─────────────────────────────────────
+
+  static const _drawRange = 120.0;
+
+  final Map<int, _LiquidNode> _nodes = {};
+
+  void _syncMeshes() {
+    final s = _sim, mat = _material;
+    if (s == null || mat == null) return;
+    final cam = game.cameraPosition;
+    // Los trozos con agua que entran a la vista también se arman.
+    if (_clock - _wantAt < 1e-9) {
+      for (final k in s.chunks) {
+        if (!_nodes.containsKey(k)) _meshDirty.add(k);
+      }
+    }
+    var built = 0;
+    for (final k in _meshDirty.toList()) {
+      if (built >= 2) break;
+      final old = _nodes[k];
+      if (old != null && _clock - old.at < 0.25) continue;
+      if (_chunkCenter(k).distanceTo(cam) > _drawRange) {
+        _meshDirty.remove(k);
+        if (old != null) {
+          root.remove(old.node);
+          _nodes.remove(k);
+        }
+        continue;
+      }
+      _meshDirty.remove(k);
+      built++;
+      final mesh = buildLiquidMesh(k, s, _radius);
+      if (old != null) root.remove(old.node);
+      if (mesh.isEmpty) {
+        _nodes.remove(k);
+        continue;
+      }
+      final node = Node(
+        name: 'agua-trozo',
+        mesh: Mesh(
+            MeshGeometry.fromArrays(
+              positions: mesh.positions,
+              normals: mesh.normals,
+              colors: mesh.colors,
+              indices: mesh.indices,
+              retainCpuData: false,
+            ),
+            mat),
+      )
+        ..shadowCastingMode = ShadowCastingMode.off
+        ..position = mesh.origin;
+      root.add(node);
+      _nodes[k] = _LiquidNode(node, _clock, mesh.feet);
+    }
+    // Lejos se sueltan.
+    if (built == 0 && _nodes.isNotEmpty && (_clock * 2).floor().isEven) {
+      for (final k in _nodes.keys.toList()) {
+        if (_chunkCenter(k).distanceTo(cam) > _drawRange + 10) {
+          root.remove(_nodes.remove(k)!.node);
+        }
+      }
+    }
+  }
+
+  // ── El balde (`water.md` §12.4) ───────────────────────────────────
+
+  bool _use(ItemStack? hand) {
+    final id = hand?.id;
+    if (id != LiquidItems.balde && id != LiquidItems.baldeAgua) return false;
+    final s = _sim;
+    if (s == null) return true;
+    final hit = _aim();
+    if (id == LiquidItems.balde) {
+      if (hit == null || !hit.water) {
+        camp.say('Mira el agua para llenarlo');
+        return true;
+      }
+      if (!hit.natural) {
+        final got = take(hit.cell, LiquidItems.bucket);
+        if (got < LiquidItems.minTake) {
+          if (got > 0) pour(hit.cell, got);
+          camp.say('Hay muy poca agua');
+          return true;
+        }
+        coop.session?.sendGame(LiquidSim.bucketMessage(hit.cell, -got));
+      }
+      game.waterRipples.touch(hit.at, 0.4);
+      _swapHand(LiquidItems.baldeAgua);
+      return true;
+    }
+    // Balde con agua: se echa en la celda de aire que miras.
+    if (hit == null || (!hit.water && hit.before < 0)) {
+      camp.say('Mira el suelo para echarla');
+      return true;
+    }
+    if (hit.natural) {
+      // En el mar o el lago: se vuelve a llenar, nada más.
+      game.waterRipples.touch(hit.at, 0.5, splash: true);
+      _swapHand(LiquidItems.balde);
+      return true;
+    }
+    final cell = hit.water ? hit.cell : hit.before;
+    final n = pour(cell, LiquidItems.bucket);
+    if (n == 0) {
+      camp.say('El agua no cabe');
+      return true;
+    }
+    coop.session?.sendGame(LiquidSim.bucketMessage(cell, n));
+    game.waterRipples.touch(hit.at, 0.6, splash: true);
+    _swapHand(LiquidItems.balde);
+    return true;
+  }
+
+  void _swapHand(String id) {
+    final i = camp.selected.value;
+    camp.inventory.slots[i] = ItemStack(id, 1);
+    camp.inventory.revision++;
+    camp.spend({id: 0}); // avisa que cambió la mochila
+  }
+
+  /// El rayo del balde: desde la cámara hacia donde mira, a tu alcance.
+  _Aim? _aim() {
+    final m = game.cameraNode.globalTransform;
+    final look = vm.Vector3(m[8], m[9], m[10]);
+    if (look.length2 < 1e-12) return null;
+    look.normalize();
+    final eye = game.cameraPosition;
+    final me = game.localState.rider.position;
+    final reach = eye.distanceTo(me) + TravelerBody.reach + 0.6;
+    final w = game.flightWorld;
+    final p = vm.Vector3.zero();
+    var before = -1;
+    for (var t = 0.0; t <= reach; t += 0.04) {
+      p
+        ..setFrom(eye)
+        ..addScaled(look, t);
+      final r = p.length;
+      final d = p / r;
+      final cell = cellAt(p);
+      final lv = _sim?.storedAt(cell) ?? 0;
+      if (lv > 0) {
+        final bottom =
+            VoxelGrid.layerBottom(_radius, VoxelGrid.layerOf(cell));
+        if (r <= bottom + lv / LiquidSim.full * VoxelGrid.layer + 0.02) {
+          return (
+            cell: cell,
+            water: true,
+            natural: false,
+            before: before,
+            at: p.clone()
+          );
+        }
+      }
+      if (dig.materialAt(cell) != DigMaterial.air) {
+        return (
+          cell: cell,
+          water: false,
+          natural: false,
+          before: before,
+          at: p.clone()
+        );
+      }
+      if ((_sim?.isSource(cell) ?? false) ||
+          (w.isWater(d) && r < w.surfaceRadius(d))) {
+        return (
+          cell: cell,
+          water: true,
+          natural: true,
+          before: before,
+          at: p.clone()
+        );
+      }
+      before = cell;
+    }
+    return null;
+  }
+
+  // ── Coop (`water.md` §12.7) ───────────────────────────────────────
+
+  void _sendChunks() {
+    final s = coop.session, sim = _sim;
+    if (s == null || sim == null || !s.isHost) {
+      _netDirty.clear();
+      return;
+    }
+    if (_clock - _netAt < 0.5 || _netDirty.isEmpty) return;
+    _netAt = _clock;
+    for (final k in _netDirty.take(8).toList()) {
+      _netDirty.remove(k);
+      s.sendGame(sim.chunkMessage(k));
+    }
+  }
+
+  bool _onGame(int from, Map<String, Object?> d) {
+    final k = d['k'];
+    if (k is! String) return false;
+    final s = coop.session, sim = _sim;
+    switch (k) {
+      case 'balde':
+        final c = d['c'], n = d['n'];
+        if (sim == null || c is! num || n is! num) return true;
+        if (n > 0) {
+          sim.pour(c.toInt(), n.toInt());
+        } else {
+          sim.take(c.toInt(), -n.toInt());
+        }
+        _dirty = true;
+        return true;
+      case 'aguatrozo':
+        if (s == null || s.isHost || sim == null) return true;
+        final t = d['t'], w = d['w'];
+        if (t is num && w is List) sim.applyChunk(t.toInt(), w);
+        return true;
+      case 'aguahola':
+        if (s == null || !s.isHost || sim == null) return true;
+        s.sendGame({'k': 'aguamundo', 'para': '$from', 'w': sim.toJson()});
+        return true;
+      case 'aguamundo':
+        if (s == null || s.isHost || sim == null) return true;
+        if (d['para'] != '${s.localId}') return true;
+        final w = (d['w'] as Map?)?.cast<String, Object?>();
+        if (w != null) sim.loadJson(w);
+        return true;
+    }
+    return false;
+  }
+
+  void _askWorld() {
+    final s = coop.session;
+    if (s == null) {
+      _askedWorld = false;
+      return;
+    }
+    if (_askedWorld || s.isHost) return;
+    _askedWorld = true;
+    s.sendGame({'k': 'aguahola'});
+  }
+}
+
+class _LiquidNode {
+  _LiquidNode(this.node, this.at, this.feet);
+  final Node node;
+  final double at;
+  final List<vm.Vector3> feet;
+}

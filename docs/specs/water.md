@@ -215,3 +215,200 @@ salir y lo que flota se mece. Barato: anillos analíticos, sin simular.
   apagar). CPU: ~24 operaciones por consulta de altura.
 - **Pendiente**: los lagos de montaña (`lake.fmat`, otro material) no
   dibujan los anillos todavía (sí se mecen al flotar).
+
+## 12. Agua líquida por celdas: canales, baldes, cascadas y corriente (2026-12-07)
+
+Estado: **Aprobado** (pedido del dueño del 2026-12-07; lo abierto va en
+§12.10 con la recomendación, que es lo que se implementa).
+
+Pedido: que el agua sea líquida de verdad y se moldee con los voxels de
+`picar.md`.
+- **Canales**: cavas un camino desde un lago o un río y el agua lo sigue
+  (un riachito hasta tu pueblo, un laguito en el pueblo).
+- **Balde**: tomas agua, la llevas, haces un hoyo, la echas y queda ahí.
+- **Cascadas**: un hoyo arriba de una piedra con agua que le traes; el
+  agua cae por el borde y sigue su curso abajo.
+- **Corriente**: el agua que corre te arrastra a ti y a lo que tires
+  (para armar automatizaciones).
+
+Código: `lib/features/liquid/` (dominio `liquid_sim.dart`, adaptador
+`planet_liquid_terrain.dart`, malla `liquid_mesher.dart`, controlador
+`liquid_controller.dart`), `assets/materials/liquid.fmat`.
+
+### 12.1 Celdas y niveles
+
+- Las celdas son los cubitos de `picar.md` §2 (`VoxelGrid`, 0,15 u de
+  ancho y de alto, misma clave entera). Cada celda con agua guarda un
+  **nivel entero de 1 a 64** (64 = llena). Entero: da lo mismo en todas
+  las PCs.
+- El mar, los ríos y los lagos de la semilla **no** son celdas: siguen
+  siendo las superficies de siempre (§1–§11) y cuentan como **fuentes
+  infinitas** (y desagües). En una columna con agua natural, toda celda
+  hasta la capa de su superficie (`sourceTop`, la última capa que queda
+  al menos a media altura bajo el agua) es fuente.
+- Una celda de aire **al lado** de una columna con agua natural y en una
+  capa ≤ su `sourceTop` se llena sola (64) cada paso que está despierta:
+  así el canal se llena hasta el nivel del lago (vasos comunicantes). Se
+  ignora el fondo de esa columna (la orilla no tapa el canal: el jugador
+  no puede picar las columnas con agua).
+- El agua que entra a una fuente desaparece (el mar se la traga).
+
+### 12.2 Reglas de un paso (`LiquidSim.tick`)
+
+Paso fijo de **10 Hz**. Solo se revisan las celdas **despiertas** (las
+que cambiaron o tienen una vecina que cambió), en orden fijo: capa de
+abajo primero y luego por clave. Cada celda con agua:
+
+1. **Abajo**: si la de abajo no es sólida, le pasa todo lo que quepa (si
+   es fuente, el agua se va).
+2. **A los lados** (4 vecinas de la misma capa, no sólidas): si tiene
+   ≥ 4, se reparte en partes iguales con las vecinas que tienen menos de
+   lo suyo − 1 (lo que no se divide exacto queda en la celda). Una
+   vecina con aire abajo recibe y en el paso siguiente lo deja caer: así
+   sale la **cascada**.
+3. **Película**: con ≤ 2 sobre suelo sólido se seca (si no, se estira
+   sin fin en capas de nada).
+4. **Se escurre**: sobre la capa natural de arriba de una columna sin
+   picar (tierra, pasto, arena, nieve o barro; la piedra no) pierde 2 por
+   paso. Un arroyo que escapa de tus obras por el campo se acaba solo; en
+   un hoyo picado, sobre cubitos puestos o sobre piedra, el agua se queda.
+5. **Dentro de algo sólido** (pusiste un cubito encima): sube a la de
+   arriba (o se pierde si está tapada).
+
+- Las vecinas al otro lado de una arista de la cara del cubo cuentan como
+  pared (como en `picar.md` §9).
+- Tope por paso: **1 500 celdas**; si hay más despiertas, las que faltan
+  van primero en el paso siguiente (una inundación grande se ve más
+  lenta, el juego no se traba). Un paso se puede repartir en varios
+  cuadros (≤ 300 celdas y ≤ 0,6 ms por cuadro): el resultado no depende
+  de los FPS.
+- **Presión**: con niveles enteros un canal quedaría en pendiente de un
+  nivel por celda y el agua no llegaría a más de ~64 celdas (10 u). Una
+  celda llena que se llena desde una fuente, tiene agua encima o recibió
+  un empujón de una celda con presión empuja lo que no se divide exacto a
+  sus vecinas (nunca de vuelta hacia de donde vino). Así un canal largo
+  se llena entero hasta el nivel del lago y queda quieto.
+- Tope total: **60 000 celdas** con agua por mundo; pasado eso, el balde
+  no echa más («El agua no cabe»).
+
+### 12.3 Corriente (`LiquidSim.currentAt`)
+
+- Cada paso, lo que una celda pasa a una vecina de su capa suma a su
+  **flujo** (i, j en la cara). El flujo se suaviza (× 0,7 por paso) y se
+  vuelve velocidad: niveles por paso / 64 × ancho de la columna × 10 Hz,
+  con tope **1,6 u/s**.
+- `currentAt(posición)` da esa velocidad en el mundo (u/s, tangente al
+  planeta), o cero fuera del agua de celdas. El mar y los lagos quietos no
+  tienen corriente.
+- **Arrastra**: al viajero que nada en agua de celdas (`WorldGame.carry`
+  × 0,8) y a los objetos tirados (`DropRecord`) que quedan en una celda
+  con agua (flotan en su superficie). Así un canal lleva lo que le tiras
+  hasta donde termina: la base de las automatizaciones.
+
+### 12.4 Balde
+
+- `balde` (madera 4 + cuerda 1, a mano; se aprende al recoger cuerda).
+  Clic mirando agua (a tu alcance): se llena y pasa a `balde_agua`. Del
+  mar, un río o un lago no se acaba nunca; de las celdas, saca hasta
+  **512** (8 celdas llenas) de la celda que miras y sus vecinas
+  conectadas (con menos de 64: «Hay muy poca agua»).
+- `balde_agua`, clic mirando suelo: echa 512 en la celda de aire que
+  miras, llenando primero su capa (hasta 9 celdas de aire conectadas) y luego
+  hacia arriba. Vuelve a ser `balde`.
+- Un balde llena un hoyo de 3 × 3 cubitos (0,45 u) y casi una capa más.
+- La regadera de la granja ya se llena en cualquier agua donde
+  `FlightWorld.isWater` dé verdadero, incluidas las celdas hondas.
+
+### 12.5 Física (nadar)
+
+- `PlanetFlightWorld.liquidSurface` (lo pone el controlador): en una
+  columna con agua de celdas de al menos **0,25 u** de hondo apoyada en
+  el suelo, da el radio de su superficie. Con eso `surfaceRadius`,
+  `isWater` y bucear funcionan igual que en un lago. Más bajito (un
+  charco, el fondo de un canal) se camina.
+- Los trozos con agua se piden como trozos de voxels
+  (`DigController.wantChunks`): el suelo bajo el agua es el de los
+  cubitos, no el de alturas, y el agua calza con él.
+
+### 12.6 Dibujo (`liquid.fmat`)
+
+- Una malla por trozo con agua (16 × 16 columnas), solo a menos de
+  **120 u**: tapa a la altura del nivel de cada celda (sin tapa si hay
+  agua encima) y costados donde la vecina no tiene agua ni es sólida
+  (hasta el nivel de la vecina). Las celdas que caen se dibujan como
+  cortina (la cascada).
+- Color de vértice: la corriente en el mundo (rgb = dirección × ½ + ½) y
+  el tipo de cara (alfa: 1 tapa, 0,5 costado, 0 cascada). El shader
+  mueve ondas finas en el sentido de la corriente, pone espuma en la
+  cascada (rayas que bajan) y usa el mismo color limpio y casi incoloro
+  de los lagos, con transparencia según el ángulo.
+- Se rehace una malla como mucho 4 veces por segundo y ≤ 2 por cuadro.
+  El pie de una cascada toca `WaterRipples` con gotas cada 0,4 s (§11):
+  salen las gotas; los anillos del shader del mar no se dibujan sobre el
+  agua de celdas (pendiente).
+
+### 12.7 Guardado y coop
+
+- Guardado: `mundos/<semilla>/agua.json`, `{"v":1,"c":[clave, nivel,
+  …]}`, cada ~10 s si cambió y al salir (el anfitrión o quien juega
+  solo). Al cargar, todas las celdas despiertan.
+- Coop: **el anfitrión manda**. Todas las PCs simulan igual (mismas
+  reglas, mismo orden), pero las acciones llegan con retraso, así que el
+  anfitrión manda cada 0,5 s los trozos que cambiaron:
+  `{"k":"aguatrozo","t":trozo,"w":[clave, nivel, …]}` (reemplaza el agua
+  de ese trozo). El invitado pide todo con `{"k":"aguahola"}` y el
+  anfitrión responde `{"k":"aguamundo","para":id,"w":{…}}`.
+- El balde se comparte: `{"k":"balde","c":clave,"n":±cantidad}` (echar o
+  sacar), lo aplican todos. Picar y poner ya viajan con `voxel`
+  (`picar.md` §4) y cada PC despierta el agua de al lado.
+- La malla nunca viaja.
+
+### 12.8 Rendimiento (60 FPS en GTX 1060, ≤ 1 ms de CPU)
+
+- Simulación: ≤ 300 celdas y ≤ 0,6 ms por cuadro. Sin nada despierto, 0.
+  Medido (AOT, 2026-12-07) inundando un hoyo de 40 × 40 × 4 desde un
+  lago, lo peor que se espera: 0,4–0,75 ms por cuadro de media y ~1,1 ms
+  el p99 (el cuadro en que arranca un paso ordena ~3 000 celdas). Un
+  canal o un laguito normal: unas décimas de ms. Falta medirlo en el
+  juego con `--medir`.
+- Lo natural de cada columna (capa de arriba, `sourceTop`) se calcula
+  una vez y se guarda (hasta 100 000 columnas; ~20 µs cada una nueva, ≤ 24
+  nuevas por cuadro: si faltan, la celda espera al paso siguiente).
+- Mallas: ≤ 2 por cuadro, ~0,2–1 ms cada una (solo celdas con agua).
+- GPU: una llamada por trozo con agua a la vista (pocos), material
+  transparente sencillo, sin sombras.
+- Física: `liquidSurface` primero revisa si hay agua de celdas en ese
+  trozo (un mapa); la columna se guarda hasta el próximo paso.
+
+### 12.9 API para otras sesiones
+
+`LiquidController` (y `LiquidSim` en su campo `sim`):
+- `levelAt(celda)` → 0..64 (64 también en una fuente natural);
+- `pour(celda, cantidad)` → lo que cupo; `take(celda, cantidad)` → lo
+  que sacó (de la celda y sus vecinas con agua; de una fuente, todo);
+- `currentAt(posición)` → velocidad del agua (u/s, mundo);
+- `isWet(posición)` → si hay agua (de celdas o natural) en ese punto;
+- `cellAt(posición)` → la clave de la celda.
+
+Para la granja: regar desde un canal = `levelAt` > 0 en una celda vecina
+a la parcela. Para la construcción: las piezas sólidas que tapan agua
+deben avisar con `wake(celda)` (o ponerse como cubitos).
+
+### 12.10 Decisiones (con la recomendación que se implementa)
+
+1. ¿Volumen que se conserva o niveles que se apagan con la distancia? →
+   **Se conserva** (como el agua de un balde de verdad), con fuentes
+   infinitas en el agua natural. Para que no inunde el mundo: se escurre
+   en el suelo natural sin picar y se seca la película.
+2. ¿Agua del mar dentro de la simulación? → No: el mar y los lagos son
+   fuentes fijas (costaría millones de celdas).
+3. ¿Presión (agua que sube por un tubo en U)? → No en v1: el canal se
+   llena hasta el nivel del lago por las fuentes; una U se llena desde
+   arriba.
+4. ¿Simular lejos? → Solo lo despierto, y a menos de 250 u de algún
+   jugador de esta PC; lo demás espera dormido.
+5. Pendiente: anillos de `WaterRipples` sobre el agua de celdas; agua
+   que cruza aristas de cara; que el agua arrastre criaturas; los
+   objetos tirados se mueven con la corriente en cada PC por su cuenta
+   (su nueva posición no viaja por coop todavía: `WorldChanges` es de
+   recursos); medir en el juego.

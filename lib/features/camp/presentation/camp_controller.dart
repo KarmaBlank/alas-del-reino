@@ -1754,6 +1754,10 @@ class CampController implements InventoryUiModel {
 
   /// Las fogatas y lechos del mundo (fase 9: fundar bases y viajar).
   Iterable<PlacedRecord> get placed => _world.placed.values;
+
+  /// Los objetos sueltos del mundo: la corriente del agua de celdas los
+  /// arrastra (`water.md` §12.3).
+  Map<int, DropRecord> get drops => _world.drops;
   PlacedRecord? placedById(int id) => _world.placed[id];
 
   /// La fogata donde estás sentado (null: ninguna).

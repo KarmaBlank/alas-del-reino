@@ -46,6 +46,11 @@ class PlanetFlightWorld implements FlightWorld {
   /// natural. Lo pone el controlador del picado.
   double? Function(Vector3 unitDirection)? voxelGround;
 
+  /// Agua de celdas (`water.md` §12.5): el radio de su superficie en esa
+  /// dirección si es honda para nadar, o null. Lo pone el controlador del
+  /// agua líquida.
+  double? Function(Vector3 unitDirection)? liquidSurface;
+
   /// Lo más alto de [deck] y [floors] en [d], o null.
   double? _raised(Vector3 d) {
     var top = deck?.call(d);
@@ -70,6 +75,12 @@ class PlanetFlightWorld implements FlightWorld {
   }
 
   double _ground(Vector3 d) {
+    final g = _natural(d);
+    final w = liquidSurface?.call(d);
+    return w != null && w > g ? w : g;
+  }
+
+  double _natural(Vector3 d) {
     if (voxelGround?.call(d) case final v?) return v;
     final e = sampler.elevation(d.x, d.y, d.z);
     final r = sampler.config.radius;
@@ -99,6 +110,7 @@ class PlanetFlightWorld implements FlightWorld {
   @override
   bool isWater(Vector3 d) {
     if (_raised(d) case final top? when top > _ground(d)) return false;
+    if (liquidSurface?.call(d) != null) return true;
     final e = sampler.elevation(d.x, d.y, d.z);
     if (e <= 0) return true;
     final lake = sampler.lakeLevel(d.x, d.y, d.z);

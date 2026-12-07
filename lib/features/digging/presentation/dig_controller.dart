@@ -105,6 +105,20 @@ class DigController {
   /// enganchan aquí): material y si se rompió (false: se puso).
   void Function(DigMaterial m, bool broke)? onDig;
 
+  /// Cada cubito que cambió (roto, puesto, o que llegó por coop): el agua
+  /// de celdas despierta ahí (`water.md` §12.7).
+  final List<void Function(int cell)> cellListeners = [];
+
+  /// Pide que estos trozos se armen como voxels aunque no tengan cambios
+  /// (el agua de celdas, `water.md` §12.5); se sueltan lejos como los
+  /// demás.
+  void wantChunks(Iterable<int> chunks) {
+    for (final k in chunks) {
+      if (_chunks.containsKey(k) || _pending.contains(k)) continue;
+      _want.add(k);
+    }
+  }
+
   final Node root = Node(name: 'picar');
   final ParticleSystem particles = ParticleSystem();
   late final PhysicallyBasedMaterial _material, _markMat;
@@ -398,6 +412,9 @@ class DigController {
     _dirty = true;
     if (broadcast) coop.session?.sendGame(TerrainEdits.message(cell, m));
     _touched(cell);
+    for (final f in cellListeners) {
+      f(cell);
+    }
   }
 
   /// Rehace los trozos que muestran [cell] (y vuelve voxels los de
