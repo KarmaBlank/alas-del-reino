@@ -36,11 +36,12 @@ void main() {
       for (final MapEntry(key: k, value: p) in plants.entries) {
         if (k.isTree) {
           expect(p.lod0.triangleCount, lessThanOrEqualTo(2500), reason: k.name);
-          expect(p.lod1.triangleCount, lessThanOrEqualTo(250), reason: k.name);
+          // §18: faldas y domos suman triángulos (no píxeles).
+          expect(p.lod1.triangleCount, lessThanOrEqualTo(420), reason: k.name);
         } else {
-          // Las bayas suman unos 70.
-          expect(p.lod0.triangleCount, lessThanOrEqualTo(400), reason: k.name);
-          expect(p.lod1.triangleCount, lessThanOrEqualTo(70), reason: k.name);
+          // Las bayas suman unos 70; los domos de las masas, unos 150.
+          expect(p.lod0.triangleCount, lessThanOrEqualTo(620), reason: k.name);
+          expect(p.lod1.triangleCount, lessThanOrEqualTo(100), reason: k.name);
         }
         expect(p.lod0.triangleCount, greaterThan(p.lod1.triangleCount));
       }
@@ -52,6 +53,8 @@ void main() {
         var leaves = 0, out = 0;
         for (var i = 0; i < m.vertexCount; i++) {
           if ((m.colors[i * 4 + 3] - SurfaceMark.leaves).abs() > 0.01) continue;
+          // Las faldas del pino y los domos (§18) tienen cara de abajo.
+          if (_solidLeaf(m, i)) continue;
           leaves++;
           final away = m.position(i) - p.crownCenter;
           if (m.normal(i).dot(away) > 0) out++;
@@ -83,6 +86,7 @@ void main() {
         for (var t = 0; t < m.indices.length; t += 3) {
           final a = m.indices[t], b = m.indices[t + 1], c = m.indices[t + 2];
           if ((m.colors[a * 4 + 3] - SurfaceMark.leaves).abs() > 0.01) continue;
+          if (_solidLeaf(m, a)) continue;
           leafTris++;
           faces.add('$a,$b,$c');
         }
@@ -91,6 +95,7 @@ void main() {
         for (var t = 0; t < m.indices.length; t += 3) {
           final a = m.indices[t], b = m.indices[t + 1], c = m.indices[t + 2];
           if ((m.colors[a * 4 + 3] - SurfaceMark.leaves).abs() > 0.01) continue;
+          if (_solidLeaf(m, a)) continue;
           expect(
             faces.contains('$a,$c,$b') ||
                 faces.contains('$c,$b,$a') ||
@@ -469,4 +474,51 @@ void main() {
       expect(fans, greaterThan(100));
     });
   });
+
+  group('pisos y domos (§18)', () {
+    test('el pino: faldas con cara de arriba clara y de abajo hacia el suelo', () {
+      final p = buildPlant(PlantKind.pine, config.seed, 0);
+      for (final m in [p.lod0, p.lod1]) {
+        var up = 0, down = 0;
+        for (var i = 0; i < m.vertexCount; i++) {
+          if (!_solidLeaf(m, i)) continue;
+          if (m.normal(i).y > 0.3) up++;
+          if (m.normal(i).y < -0.3) down++;
+        }
+        expect(up, greaterThan(40));
+        expect(down, greaterThan(40));
+      }
+    });
+
+    test('hoja ancha y matas: un domo por masa, con racimos alrededor', () {
+      for (final k in [PlantKind.oak, PlantKind.tallForest, PlantKind.roundBush]) {
+        final m = buildPlant(k, config.seed, 0).lod0;
+        var solid = 0, cards = 0;
+        for (var i = 0; i < m.vertexCount; i++) {
+          if ((m.colors[i * 4 + 3] - SurfaceMark.leaves).abs() > 0.01) continue;
+          _solidLeaf(m, i) ? solid++ : cards++;
+        }
+        expect(solid, greaterThan(60), reason: k.name);
+        expect(cards, greaterThan(solid), reason: k.name);
+      }
+    });
+
+    test('el recorte deja entera la geometría sólida de hojas', () {
+      for (final k in [PlantKind.pine, PlantKind.oak]) {
+        final m = buildPlant(k, config.seed, 0).lod1;
+        for (var i = 0; i < m.vertexCount; i++) {
+          if (!_solidLeaf(m, i)) continue;
+          expect(leafKeeps(m.uvs[i * 2], m.uvs[i * 2 + 1]), isTrue);
+        }
+      }
+    });
+  });
+}
+
+/// Hoja de geometría (falda o domo, §18): uv en el centro del racimo.
+bool _solidLeaf(MeshArrays m, int i) {
+  if ((m.colors[i * 4 + 3] - SurfaceMark.leaves).abs() > 0.01) return false;
+  final u = m.uvs[i * 2], v = m.uvs[i * 2 + 1];
+  return (u - 4 * ((u + 2) / 4).floor()).abs() < 1e-4 &&
+      (v - 4 * ((v + 2) / 4).floor()).abs() < 1e-4;
 }

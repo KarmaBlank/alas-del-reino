@@ -528,7 +528,9 @@ fragment {
     // cada faceta, se ve el relieve; con cel, el manto parejo de dos tonos.
     float lambert = max(dot(light.normal, light.light_vector), 0.0) *
         light.shadow * light.cone_attenuation;
-    float soft = mix(max(material_params.cel_soft * 1.0, 0.002), 0.3, g_leaf);
+    // Hojas (§18): borde luz/sombra más neto que antes (0,3), en dos
+    // tonos como la lámina; con el ancho de antes la copa era un degradé.
+    float soft = mix(max(material_params.cel_soft * 1.0, 0.002), 0.14, g_leaf);
     float lit = smoothstep(0.03 - soft, 0.03 + soft, ndl) *
         // Sombra proyectada con borde algo suave: con corte duro se veían
         // los píxeles del mapa de sombras (manchas en escalera).

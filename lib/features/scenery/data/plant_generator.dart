@@ -214,7 +214,7 @@ _Spec _specFor(PlantKind kind, math.Random rng, int variant) {
         attractors: 0, step: 0.5, influence: 0, kill: 0,
         blob: 0, blobFlat: 0.3, minBranch: 0.05,
         // §17: verde vivo algo más hondo y frío que la hoja ancha.
-        dark: hue(Vector3(0.008, 0.08, 0.05)), light: hue(Vector3(0.04, 0.34, 0.14)),
+        dark: hue(Vector3(0.012, 0.13, 0.06)), light: hue(Vector3(0.05, 0.46, 0.15)),
         bark: Vector3(0.3, 0.11, 0.06),
         lean: crooked ? 0.09 : 0.015, twist: crooked ? 0.12 : 0.03,
       );
@@ -413,8 +413,15 @@ class _Grower {
         // Cada tarjeta se paga en píxeles en la escena y la profundidad
         // (§14): de cerca, 150 racimos algo más grandes y más afuera.
         // Matas (§17): muchas hojitas dentadas, más chicas.
-        fine.append(_clusterCards(tree ? 150 : 70, s.card * (tree ? 1.2 : 0.95)));
-        coarse.append(_clusterCards(tree ? 38 : 9, s.card * (tree ? 2.1 : 1.8)));
+        // §18: debajo de los racimos, un domo facetado por masa (la masa
+        // se lee como un grupo con su luz) y los racimos en su borde.
+        if (kind != PlantKind.willow) {
+          fine.append(_massShells(coarse: false));
+          // Las matas solo usan su malla completa (capa de un nivel, §13).
+          if (tree) coarse.append(_massShells(coarse: true));
+        }
+        fine.append(_clusterCards(tree ? 150 : 70, s.card * (tree ? 0.95 : 0.85)));
+        coarse.append(_clusterCards(tree ? 16 : 5, s.card * (tree ? 1.6 : 1.5)));
     }
     final berries = kind == PlantKind.berryBush;
     if (berries) fine.append(_berries());
@@ -896,7 +903,9 @@ class _Grower {
     final ownMass = mass != null && !mass.core && !mass.curtain;
     Vector3 baseNormal(Vector3 q) {
       final crown = _sphereNormal(q);
-      if (ownMass) return (mass.normalAt(q) * 0.6 + crown * 0.4)..normalize();
+      // §18: cada racimo con su propia luz (arriba claro, abajo oscuro):
+      // así la copa se lee por grupos y no como una sola masa.
+      if (ownMass) return (mass.normalAt(q) * 0.75 + crown * 0.25)..normalize();
       if (lightN != null) return (lightN * 0.55 + crown * 0.45)..normalize();
       return crown;
     }
@@ -915,6 +924,68 @@ class _Grower {
       ..triangle(first, first + 2, first + 3)
       ..triangle(first, first + 2, first + 1)
       ..triangle(first, first + 3, first + 2);
+  }
+
+  /// Domos facetados de las masas (§18): un elipsoide low-poly algo más
+  /// chico que la masa (los racimos quedan en su borde), con la luz de la
+  /// masa (arriba claro, abajo oscuro, borde neto) y caras planas a la
+  /// vista. Hoja con el uv en el centro del racimo (el recorte no lo toca).
+  /// Tapa los huecos sin tarjetas de más y le da sombra a lo de abajo.
+  MeshArrays _massShells({required bool coarse}) {
+    final b = MeshBuilder();
+    // Lejos (LOD1): 2 anillos de 5 lados (20 triángulos). Con uno solo
+    // (bipirámide) se leía como rombos o platillos. Las matas, de cerca,
+    // con 6 lados (son chicas).
+    final rings = kind.isTree && !coarse ? 4 : 3;
+    final segs = coarse ? 5 : (kind.isTree ? 8 : 6);
+    final (u, v) = leafUv(0, 0, LeafShape.cluster, 0);
+    for (final bl in _blobs) {
+      // Lejos, las matas sueltas del borde solo con sus racimos.
+      if (bl.curtain || (coarse && bl.loose)) continue;
+      final k = bl.core ? 0.9 : 0.78;
+      final r = bl.r * k;
+      final turn = rng.nextDouble() * math.pi;
+      final idx = <int>[];
+      final top = b.vertex(bl.c + Vector3(0, r.y, 0),
+          _shellNormal(bl, Vector3(0, 1, 0)),
+          _leafColor(bl.c + Vector3(0, r.y, 0), mass: bl), SurfaceMark.leaves,
+          u: u, v: v);
+      for (var i = 1; i < rings; i++) {
+        final th = math.pi * i / rings;
+        for (var j = 0; j < segs; j++) {
+          final ph = turn + 2 * math.pi * (j + 0.5 * (i % 2)) / segs;
+          // Algo de abolladura: facetas desparejas, no una pelota.
+          final w = 0.88 + 0.24 * rng.nextDouble();
+          final d = Vector3(math.sin(th) * math.cos(ph), math.cos(th),
+              math.sin(th) * math.sin(ph));
+          final p = bl.c + Vector3(d.x * r.x, d.y * r.y, d.z * r.z) * w;
+          idx.add(b.vertex(p, _shellNormal(bl, d), _leafColor(p, mass: bl),
+              SurfaceMark.leaves, u: u, v: v));
+        }
+      }
+      final bot = b.vertex(bl.c - Vector3(0, r.y, 0),
+          _shellNormal(bl, Vector3(0, -1, 0)),
+          _leafColor(bl.c - Vector3(0, r.y, 0), mass: bl), SurfaceMark.leaves,
+          u: u, v: v);
+      int at(int i, int j) => idx[(i - 1) * segs + j % segs];
+      for (var j = 0; j < segs; j++) {
+        b.triangle(top, at(1, j + 1), at(1, j));
+        b.triangle(bot, at(rings - 1, j), at(rings - 1, j + 1));
+        for (var i = 1; i < rings - 1; i++) {
+          b
+            ..triangle(at(i, j), at(i, j + 1), at(i + 1, j + 1))
+            ..triangle(at(i, j), at(i + 1, j + 1), at(i + 1, j));
+        }
+      }
+    }
+    return b.build();
+  }
+
+  /// La normal de la luz de un domo en la dirección [d] de su masa.
+  Vector3 _shellNormal(_Blob bl, Vector3 d) {
+    final q = bl.c + Vector3(d.x * bl.r.x, d.y * bl.r.y, d.z * bl.r.z);
+    if (bl.core) return _sphereNormal(q);
+    return (bl.normalAt(q) * 0.75 + _sphereNormal(q) * 0.25)..normalize();
   }
 
   /// Copa de hoja ancha (o mata): [count] racimos de medio lado [size]
@@ -937,7 +1008,8 @@ class _Grower {
       }
       final bl = _blobs[bi];
       final dir = _randomDir();
-      final depth = 0.66 + 0.26 * rng.nextDouble();
+      // Sobre el domo (§18), algo afuera: el borde dentado.
+      final depth = 0.8 + 0.22 * rng.nextDouble();
       final p = bl.c +
           Vector3(dir.x * bl.r.x, dir.y * bl.r.y, dir.z * bl.r.z) * depth;
       // Lo muy hondo no se ve: mejor gastar la tarjeta en el borde.
@@ -951,8 +1023,10 @@ class _Grower {
             LeafShape.needles, along: Vector3(0, -1, 0), mass: bl);
       } else {
         // Mira hacia afuera de su masa, con un giro al azar.
+        // §18: poco giro, casi de frente hacia afuera (como escamas). Con
+        // giros grandes muchas quedaban de canto: astillas largas y ruido.
         final face = (bl.core ? _sphereNormal(p) : bl.normalAt(p)) +
-            _randomDir() * 0.9;
+            _randomDir() * 0.35;
         final k = 0.8 + 0.4 * rng.nextDouble();
         _card(b, p, face, size * k, size * k, LeafShape.cluster, mass: bl);
       }
@@ -972,78 +1046,119 @@ class _Grower {
     for (var i = 0; i < _pineBranches.length; i++) {
       (byTier[_pineBranches[i].$5] ??= []).add(i);
     }
-    for (final list in byTier.values) {
-      final use = coarse && list.length > 4
-          ? [for (var k = 0; k < 4; k++) list[(k * list.length) ~/ 4]]
-          : list;
-      for (final i in use) {
-        final (base, mid, tip, rt, _) = _pineBranches[i];
-        final dir = tip - base;
-        final len = dir.length;
-        dir.normalize();
-        final out = Vector3(dir.x, 0, dir.z)..normalize();
-        // La falda del piso: su cara de arriba mira arriba y afuera.
-        final skirt = (out * 0.8 + upY)..normalize();
-        if (coarse) {
-          final hx = len * 0.62;
-          _card(b, base + dir * (len * 0.55), upY + out * 0.5, hx, hx * 0.75,
-              LeafShape.fan, along: dir, lightN: skirt, local: 0.6);
-          continue;
-        }
-        for (var k = 0; k < 2; k++) {
-          final t = 0.3 + 0.38 * k;
-          final p = t < 0.5
-              ? base + (mid - base) * (t / 0.5)
-              : mid + (tip - mid) * ((t - 0.5) / 0.5);
-          final hx = len * 0.42 * (1.1 - 0.2 * k);
-          // Las 2 hacen un techito sobre la rama (una caída a cada lado):
-          // de costado el piso se ve como una capa en abanico (§17.2).
-          final side = upY.cross(out)..normalize();
-          final face = upY + side * (k == 0 ? 0.75 : -0.75) +
-              _randomDir() * 0.15;
-          // Abanico o pluma dentada (§17): el piso se lee por capas.
-          _card(b, p, face, hx, hx * 0.72, LeafShape.fan,
-              along: dir, lightN: skirt, local: 0.8);
-        }
-        // El borde caído del piso: un abanico que baja hacia afuera (antes
-        // una franja vertical de agujas, que de costado tapaba las capas).
-        final hang = (out - upY * 0.55)..normalize();
-        _card(b, tip - upY * (0.08 * rt), upY + out * 0.6,
-            len * 0.36, len * 0.3, LeafShape.fan,
-            along: hang, lightN: (out + upY * 0.35)..normalize(), local: 0.15);
-      }
+    // §18: cada piso es una **falda** de geometría (un paraguas bajo, con
+    // dientes en el borde): arriba clara, abajo oscura, y le hace sombra
+    // al piso de abajo. Con tarjetas sueltas el piso se veía de canto como
+    // astillas y el pino era una masa oscura sin capas.
+    for (var t = 0; t < _pineTierLevels.length; t++) {
+      final (y, rt, at) = _pineTierLevels[t];
+      _pineSkirt(b, _at(at), y, rt, coarse ? 5 : 8 + rng.nextInt(2),
+          coarse: coarse);
     }
-    // Relleno del cono: tarjetas paradas alrededor del tronco.
     if (!coarse) {
-      for (final (y, rt, at) in _pineTierLevels) {
-        final c = _at(at);
-        for (var k = 0; k < 3; k++) {
-          final a = rng.nextDouble() * 2 * math.pi;
-          final out = Vector3(math.cos(a), 0, math.sin(a));
-          final p = Vector3(c.x, y - 0.15 * rt, c.z) + out * (0.4 * rt);
-          _card(b, p, out, 0.55 * rt, 0.42 * rt, LeafShape.needles,
-              along: out - Vector3(0, 0.6, 0), lightN: out, local: 0.4);
+      // Encima de cada rama, una pluma dentada acostada sobre la falda: la
+      // textura de abanico de la lámina (sin romper la capa).
+      for (final list in byTier.values) {
+        for (final i in list) {
+          final (base, _, tip, rt, _) = _pineBranches[i];
+          final dir = tip - base;
+          final len = dir.length;
+          dir.normalize();
+          final out = Vector3(dir.x, 0, dir.z)..normalize();
+          final skirt = (upY + out * 0.45)..normalize();
+          _card(b, base + dir * (len * 0.62) + upY * (0.06 * rt), skirt,
+              len * 0.4, len * 0.3, LeafShape.fan,
+              along: dir, lightN: skirt, local: 0.9);
         }
       }
     }
-    // La punta: 2–3 mechones a distintas alturas, algo corridos y
-    // ladeados (punta irregular).
+    // La punta (§18): 3 faldas chicas y más caídas, cada vez más angostas,
+    // hasta la punta del tronco: termina en pico, como la lámina.
     final h = s.height;
     // El último nodo del tronco (torcido: no siempre en el eje).
     final top = _pineTrunkTop >= 0 ? _at(_pineTrunkTop) : Vector3(0, 0.9 * h, 0);
-    final tufts = coarse ? 2 : 2 + rng.nextInt(2);
-    for (var k = 0; k < tufts; k++) {
-      final a = k * math.pi / tufts + rng.nextDouble() * 0.5;
-      final face = Vector3(math.cos(a), 0, math.sin(a));
-      final lean = Vector3((rng.nextDouble() - 0.5) * 0.5, 1,
-          (rng.nextDouble() - 0.5) * 0.5);
-      final p = top +
-          Vector3((rng.nextDouble() - 0.5) * 0.06 * h, -k * 0.045 * h,
-              (rng.nextDouble() - 0.5) * 0.06 * h);
-      _card(b, p, face, 0.08 * h * (1 - 0.2 * k), 0.05 * h,
-          LeafShape.needles, along: lean, local: 1);
+    if (_pineTierLevels.isNotEmpty) {
+      final (y0, r0, _) = _pineTierLevels.last;
+      final y1 = top.y + 0.04 * h;
+      final n = coarse ? 2 : 3;
+      for (var k = 1; k <= n; k++) {
+        final f = k / n;
+        _pineSkirt(b, top, y0 + (y1 - y0) * f, r0 * (1 - f * 0.78) * 0.8,
+            coarse ? 4 : 6, sharp: 1.6 + f, coarse: coarse);
+      }
     }
     return b.build();
+  }
+
+  /// Falda de un piso del pino (§18): del tronco a [rt] con [teeth]
+  /// dientes (punta larga, muesca corta), algo combada y caída hacia
+  /// afuera. Doble cara con normales propias: la de arriba al cielo (y al
+  /// sol), la de abajo al suelo (sombra propia). Hoja con el uv en el
+  /// centro del racimo: el recorte la deja entera.
+  /// [sharp] la hace más caída (la punta). [coarse]: sin el anillo del
+  /// medio (cono recto, un triángulo por diente o muesca).
+  void _pineSkirt(MeshBuilder b, Vector3 c, double y, double rt, int teeth,
+      {double sharp = 1, bool coarse = false}) {
+    final upY = Vector3(0, 1, 0);
+    final droop = 0.42 * sharp * rt * (0.85 + 0.3 * rng.nextDouble());
+    final apex = Vector3(c.x, y + 0.1 * rt, c.z);
+    final turn = rng.nextDouble() * 2 * math.pi;
+    final n = teeth * 2;
+    final seed = rng.nextInt(leafSeeds);
+    final (u, v) = leafUv(0, 0, LeafShape.cluster, seed);
+    final rims = <Vector3>[], mids = <Vector3>[], outs = <Vector3>[];
+    for (var k = 0; k < n; k++) {
+      final a = turn + (k + 0.25 * (rng.nextDouble() - 0.5)) * 2 * math.pi / n;
+      final out = Vector3(math.cos(a), 0, math.sin(a));
+      final tooth = k.isEven;
+      final r = rt * (tooth ? 1.0 : 0.7) * (0.9 + 0.2 * rng.nextDouble());
+      final drop = droop * (r / rt) * (tooth ? 1.1 : 0.9);
+      rims.add(apex + out * r - upY * (drop + 0.1 * rt));
+      // Combada: a media falda cae menos (paraguas, no cono).
+      mids.add(apex + out * (r * 0.5) - upY * (drop * 0.3 + 0.04 * rt));
+      outs.add(out);
+    }
+    Vector3 topN(Vector3 out, double slope, Vector3 p) =>
+        ((upY + out * slope)..normalize()) * 0.6 + _sphereNormal(p) * 0.4
+          ..normalize();
+    final slope = droop / rt;
+    final top = <int>[], under = <int>[];
+    int put(Vector3 p, Vector3 out, double s, double local, List<int> into) {
+      final nt = topN(out, s, p);
+      into.add(b.vertex(p, nt, _leafColor(p, local: local), SurfaceMark.leaves,
+          u: u, v: v));
+      final nb = (-(upY + out * s).normalized() * 0.75 + _sphereNormal(p) * 0.25)
+        ..normalize();
+      under.add(b.vertex(p, nb, _leafColor(p, local: 0.0) * 0.8,
+          SurfaceMark.leaves, u: u, v: v));
+      return into.length - 1;
+    }
+
+    final apexI = put(apex, Vector3(1, 0, 0), 0, 1.0, top);
+    final mid0 = top.length;
+    for (var k = 0; k < n; k++) {
+      put(mids[k], outs[k], slope * 0.6, 0.95, top);
+    }
+    final rim0 = top.length;
+    for (var k = 0; k < n; k++) {
+      put(rims[k], outs[k], slope * 1.4, k.isEven ? 0.75 : 0.85, top);
+    }
+    void tri(int i, int j, int k) {
+      b
+        ..triangle(top[i], top[j], top[k])
+        ..triangle(under[i], under[k], under[j]);
+    }
+
+    for (var k = 0; k < n; k++) {
+      final k1 = (k + 1) % n;
+      if (coarse) {
+        tri(apexI, rim0 + k1, rim0 + k);
+        continue;
+      }
+      tri(apexI, mid0 + k1, mid0 + k);
+      tri(mid0 + k, mid0 + k1, rim0 + k1);
+      tri(mid0 + k, rim0 + k1, rim0 + k);
+    }
   }
 
   /// Helecho: una fronda (o dos tarjetas) por hoja del abanico.

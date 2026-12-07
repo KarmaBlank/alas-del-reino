@@ -3,7 +3,7 @@
 Estado: **Aprobado** (2026-12-05, con las recomendaciones de §9). Pasos
 1–7 de §8 implementados juntos (el dueño pidió la fase completa para
 probarla de una vez): ver §10 y §11. Tras probarla, copas de racimos
-pintados y sin popping: §12. Presupuesto de dibujos tras juntar fases: §13; de GPU: §14; puntitos lejanos: §15; árboles de la referencia, pinos, bosque y LOD: §16; la lámina del dueño y copas lejanas sin centelleo: §17 de este spec. Falta la alfombra (paso 8). Fase 2 de `loop_criaturas.md` §19
+pintados y sin popping: §12. Presupuesto de dibujos tras juntar fases: §13; de GPU: §14; puntitos lejanos: §15; árboles de la referencia, pinos, bosque y LOD: §16; la lámina del dueño y copas lejanas sin centelleo: §17; pisos y domos (lo que sí se nota en el juego): §18 de este spec. Falta la alfombra (paso 8). Fase 2 de `loop_criaturas.md` §19
 (detalla §16). Al aprobarse reemplaza §2–§5 y §8 de `scenery.md`; la
 colisión (§6) se conserva.
 
@@ -58,7 +58,7 @@ de una variante (giro, escala ±20 %, tinte).
 | Nivel | Árbol | Desde (Media) |
 |---|---|---|
 | LOD0 | ramas + copa fina, ≤ 2 500 tri, sombra | 0 |
-| LOD1 | tronco + copa gruesa, ≤ 250 tri, sombra hasta 150 u | 45 u |
+| LOD1 | tronco + copa gruesa, ≤ 420 tri (§18; antes 250), sombra hasta 150 u | 45 u |
 | Impostor | 2 tri | 160 u |
 | Alfombra | color de copas pintado en `terrain.fmat` | 900 u |
 
@@ -551,3 +551,66 @@ tamaño del píxel en la tarjeta (`fwidth(leaf_uv)`):
 Costo: unas pocas operaciones más por píxel de hoja; el mismo número de
 tarjetas en los árboles; +40 % de vértices por mata (siguen siendo
 pocas: una capa instanciada). Sin medir en el juego.
+
+## 18. Quinta vuelta (2026-12-07): pisos y domos, lo que sí se nota
+
+El dueño probó §17 en el juego (release desde main con 19bae56) y lo vio
+**igual que antes**. Por qué no se notaba:
+
+- El bosque sí sale de `plant_generator` + `scenery.fmat` (no hay otro
+  camino ni caché en disco). Pero lo que más se ve a pie y volando bajo
+  es el **LOD1** (de 37–45 u hasta 110–125 u) y los impostores, y §17
+  solo cambió formas de recorte y colores **dentro** de las mismas
+  tarjetas.
+- Muchas tarjetas quedaban **de canto** (giro al azar de ±0,9): astillas
+  largas y ruido que tapaban la forma de cada hoja.
+- La luz de las hojas usaba la normal de la copa entera con un borde de
+  0,3: un degradé suave sobre toda la masa. Con el cel, la exposición y
+  el ACES del juego, la copa quedaba como **una sola masa** verde oscura,
+  sin capas.
+
+Verificado con una vista previa fiel al juego (rasterizador sin
+ventana: la luz de `scenery.fmat` —`LeafTone`, cel, relleno de cielo y
+rebote, tinte `cel_shadow`, lavado—, sombra propia por mapa de sombras,
+recorte con `grow`/`detail`, exposición 0,72, ACES, saturación 1,2,
+contraste 1,08, 1080p, FOV 50°, sin antialias; filas a 25 u (LOD0),
+50 u y 100 u (LOD1)). Capturas en la carpeta de notas:
+`fase2-arboles-antes-5d0b112.png`, `fase2-arboles-19bae56.png`,
+`fase2-arboles-despues.png`.
+
+Cambios:
+
+- **Pinos por pisos de geometría**: cada piso es una **falda** (paraguas
+  bajo, combado, con 8–9 dientes: punta larga, muesca corta), doble
+  cara con normales propias: arriba clara (al cielo y al sol), abajo
+  hacia el suelo (sombra propia), y le hace sombra al piso de abajo. Sobre
+  cada rama, una pluma en abanico acostada (textura). La punta: 3 faldas
+  chicas y más caídas que terminan en pico. Se van el cono de relleno de
+  agujas, el borde caído y los mechones. LOD1: faldas sin anillo medio
+  (5 dientes) y 2 en la punta.
+- **Hoja ancha y matas por grupos**: debajo de los racimos, un **domo
+  facetado** por masa (elipsoide low-poly de 4 × 8 cerca, 3 × 6 en matas,
+  2 anillos de 5 lados en LOD1: con uno solo se leía como rombos o platillos; 0,78 del radio de la masa, algo
+  abollado), con la luz de su masa. Los racimos van en su borde (0,8–1,02
+  del radio, antes 0,66–0,92), casi de frente hacia afuera (giro ±0,35)
+  y más chicos (0,95 × la tarjeta cerca, 1,6 en LOD1; antes 1,2 y 2,1).
+  La luz de cada racimo: 75 % la de su masa, 25 % la de la copa (antes
+  60/40). LOD1: 16 tarjetas (antes 38) y sin domos de las matas sueltas.
+- **Luz de hojas en dos tonos**: el borde luz/sombra de las hojas en
+  `scenery.fmat` baja de 0,3 a 0,14. Verde del pino más vivo (luz
+  0,05 / 0,46 / 0,15; oscuro 0,012 / 0,13 / 0,06).
+- La geometría sólida de hojas lleva el uv en el centro del racimo: el
+  recorte (`leafKeeps`, `LeafKeeps`) la deja entera, en el juego y al
+  hornear los impostores (que salen de la malla nueva sin otro cambio).
+
+Presupuesto: árboles 1 130–2 090 tri de cerca (antes 650–1 220; tope 2 500), LOD1
+240–412 (antes 192–240; tope 420); matas ≤ 620 de cerca (con bayas);
+las matas no usan LOD1 (capa de un nivel, §13), que queda chico. Los
+triángulos suben, pero los píxeles de tarjeta con descarte bajan (LOD1
+con tarjetas un 40 % más chicas en área y 58 % menos): es lo que pesaba
+en la GPU (§14). **Sin medir en el juego**: hay que confirmar 60 FPS en
+release en una GTX 1060.
+
+Pruebas (`plants_test.dart`, «pisos y domos (§18)»): faldas con cara de
+arriba y de abajo en los dos niveles, un domo por masa con más vértices
+de racimo que de domo, y el recorte deja entera la geometría sólida.
