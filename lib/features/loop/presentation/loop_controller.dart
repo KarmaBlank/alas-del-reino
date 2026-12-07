@@ -377,21 +377,20 @@ class LoopController {
     root
       ..add(beamDormant)
       ..add(beamAwake);
-    // Los faroles son **aros de luz** flotando (como los de las
-    // carreras): se entiende solo que hay que pasar por ellos. Azul
-    // pálido apagados, dorados encendidos (y se encogen mientras se
-    // acaba su tiempo).
+    // Los faroles son **aros de luz** (de vuelo, flotando) o **puertas
+    // de luz** (de tierra, paradas en el suelo): se entiende solo que hay
+    // que pasar por ellos. Azul pálido apagados, dorados encendidos (y se
+    // encogen mientras se acaba su tiempo). Todo va al marco del nodo por
+    // [ShrineFrame] (la matriz del motor, no `Quaternion.rotated`).
     final lamps = <({Node off, Node on})>[];
-    for (final l in s.lanterns) {
-      final center = _ringCenter(s, l);
-      final local = _toLocal(center - s.position, up);
-      // De canto hacia el santuario: se cruzan dando la vuelta.
-      final tangent = up.cross((center - s.position).normalized())..normalize();
-      final axis = _toLocal(tangent, up);
-      final turn = vm.Quaternion.fromTwoVectors(vm.Vector3(0, 1, 0), axis);
+    for (final g in s.gates) {
+      final local = ShrineFrame.toLocal(g.center - s.position, up);
+      final turn = vm.Quaternion.fromTwoVectors(
+          vm.Vector3(0, 1, 0), ShrineFrame.toLocal(g.axis, up));
+      final tube = g.radius / 11;
       final off = Node(
         mesh: Mesh(
-            TorusGeometry(radius: ringRadius, tubeRadius: 0.35,
+            TorusGeometry(radius: g.radius, tubeRadius: tube,
                 radialSegments: 32, tubularSegments: 8),
             _lampOff),
       )
@@ -400,7 +399,7 @@ class LoopController {
         ..rotation = turn;
       final on = Node(
         mesh: Mesh(
-            TorusGeometry(radius: ringRadius, tubeRadius: 0.5,
+            TorusGeometry(radius: g.radius, tubeRadius: tube * 1.4,
                 radialSegments: 32, tubularSegments: 8),
             _lampOn),
       )
@@ -408,17 +407,25 @@ class LoopController {
         ..position = local
         ..rotation = turn
         ..visible = false;
-      // Un hilo de luz baja del aro al suelo: se ve de lejos dónde está.
-      final thread = Node(
-        mesh: Mesh(CuboidGeometry(vm.Vector3(0.12, 1, 0.12)), _lampOff),
-      )
-        ..shadowCastingMode = ShadowCastingMode.off
-        ..position = local - vm.Vector3(0, (ringLift + ringRadius) / 2, 0)
-        ..scale = vm.Vector3(1, ringLift - ringRadius, 1);
       detail
-        ..add(thread)
         ..add(off)
         ..add(on);
+      // Un hilo de luz baja del aro al suelo: se ve de lejos dónde está.
+      final floor = g.ground;
+      final gUp = g.center.normalized();
+      final bottom = g.center - gUp * g.radius;
+      final drop = floor == null ? 0.0 : (bottom - floor).dot(gUp);
+      if (floor != null && drop > 0.5) {
+        final mid = (bottom + floor) * 0.5;
+        detail.add(Node(
+          mesh: Mesh(CuboidGeometry(vm.Vector3(0.12, 1, 0.12)), _lampOff),
+        )
+          ..shadowCastingMode = ShadowCastingMode.off
+          ..position = ShrineFrame.toLocal(mid - s.position, up)
+          ..rotation = vm.Quaternion.fromTwoVectors(
+              vm.Vector3(0, 1, 0), ShrineFrame.toLocal(gUp, up))
+          ..scale = vm.Vector3(1, drop, 1));
+      }
       lamps.add((off: off, on: on));
     }
     final view = _ShrineView(s, root, beamDormant, beamAwake, lamps)
@@ -430,40 +437,28 @@ class LoopController {
   /// Hasta dónde se dibuja el santuario entero (más lejos, solo la luz).
   static const detailRange = 500.0;
 
-  /// Radio de los aros de los faroles y cuánto flotan sobre el suelo.
-  static const ringRadius = 4.0, ringLift = 9.0;
-
-  /// Tiempo para pasar por todos los aros (`coop_loop.md` §4).
-  static const ringWindow = 8.0;
-
-  static vm.Vector3 _ringCenter(Shrine s, vm.Vector3 lantern) =>
-      lantern + lantern.normalized() * ringLift;
-
   /// Lo sólido del santuario (`scenery_obstacles.dart`): el pedestal
   /// (elipsoide achatado) y sus 6 columnas.
   static Float32List _solids(Shrine s) {
     final up = s.position.normalized();
-    final turn = vm.Quaternion.fromTwoVectors(vm.Vector3(0, 1, 0), up);
     final out = <double>[];
     Obstacle(s.position + up * 0.3, up, 3.2, squash: 0.25).writeTo(out);
     for (var k = 0; k < 6; k++) {
       final a = k / 6 * 2 * math.pi;
       final local = vm.Vector3(math.cos(a) * 2.6, 1.9, math.sin(a) * 2.6);
-      Obstacle(s.position + turn.rotated(local), up, 0.35, halfLength: 1.0)
+      Obstacle(s.position + ShrineFrame.toWorld(local, up), up, 0.35,
+              halfLength: 1.0)
           .writeTo(out);
     }
     return Float32List.fromList(out);
   }
 
-  /// Pasa un desplazamiento del mundo al espacio del santuario (Y = arriba).
-  static vm.Vector3 _toLocal(vm.Vector3 d, vm.Vector3 up) {
-    final q = vm.Quaternion.fromTwoVectors(vm.Vector3(0, 1, 0), up)..inverse();
-    return q.rotated(d);
-  }
-
   LanternRules _rulesOf(Shrine s) =>
       _rules.putIfAbsent(
-          s.id, () => LanternRules(s.lanterns.length, window: ringWindow));
+          s.id, () => LanternRules(s.gates.length, window: s.window));
+
+  static String _gateWord(Shrine s) =>
+      s.kind == ShrineKind.tierra ? 'Puertas' : 'Aros';
 
   double _shrineStepAt = 0;
 
@@ -496,10 +491,11 @@ class LoopController {
         continue;
       }
       final rules = _rulesOf(s);
-      for (var i = 0; i < s.lanterns.length; i++) {
-        final center = _ringCenter(s, s.lanterns[i]);
-        if (!rules.isLit(i, now) &&
-            _segmentDistance(center, _last ?? pos, pos) < ringRadius + 1) {
+      final from = _last;
+      for (var i = 0; i < s.gates.length; i++) {
+        if (from != null &&
+            !rules.isLit(i, now) &&
+            s.gates[i].crossed(from, pos, slack: s.slack)) {
           _light(s, i, now, broadcast: true);
         }
         final lit = rules.isLit(i, now);
@@ -518,15 +514,18 @@ class LoopController {
         final left = lit
             .map((i) => rules.remaining(i, now) * rules.window)
             .reduce(math.min);
-        _say('Aros ${lit.length} de ${s.lanterns.length}',
+        _say('${_gateWord(s)} ${lit.length} de ${s.lanterns.length}',
             detail: '¡Rápido! El primero se apaga en ${left.toStringAsFixed(1)} s');
       }
       // La primera vez que te acercas a uno dormido, se explica.
       if (!_explained.contains(s.id) && s.position.distanceTo(pos) < 450) {
         _explained.add(s.id);
         _say('Santuario dormido',
-            detail: 'Vuela por sus 3 aros de luz en menos de '
-                '${ringWindow.round()} s para despertarlo',
+            detail: s.kind == ShrineKind.tierra
+                ? 'Pasa por sus 3 puertas de luz, a pie o en montura, en '
+                    'menos de ${s.window.round()} s para despertarlo'
+                : 'Vuela por sus 3 aros de luz en menos de '
+                    '${s.window.round()} s para despertarlo',
             levelUp: true);
       }
     }
@@ -565,7 +564,7 @@ class LoopController {
       _awaken(s.id, broadcast: broadcast);
     } else if (broadcast) {
       final count = lit.where((x) => x).length + 1;
-      _say('Aros $count de ${s.lanterns.length}',
+      _say('${_gateWord(s)} $count de ${s.lanterns.length}',
           detail: 'Pasa por los demás en ${rules.window.round()} s');
     }
   }
@@ -668,7 +667,7 @@ class LoopController {
       final String name;
       if (awake) {
         name = best < raceReach
-            ? 'Santuario despierto · C: su carrera'
+            ? 'Santuario despierto · cruza su rayo volando: carrera'
             : 'Santuario despierto · ${best.round()} u';
       } else if (best < 120) {
         final rules = _rulesOf(s);
@@ -676,9 +675,13 @@ class LoopController {
           for (var i = 0; i < s.lanterns.length; i++)
             if (rules.isLit(i, _now)) i,
         ].length;
-        name = 'Aros $lit/${s.lanterns.length} · vuela a través de ellos';
+        name = s.kind == ShrineKind.tierra
+            ? 'Puertas $lit/${s.gates.length} · pasa a pie o en montura'
+            : 'Aros $lit/${s.gates.length} · vuela a través de ellos';
       } else {
-        name = 'Santuario dormido · ${best.round()} u · pasa por sus 3 aros';
+        name = s.kind == ShrineKind.tierra
+            ? 'Santuario dormido · ${best.round()} u · pasa por sus 3 puertas'
+            : 'Santuario dormido · ${best.round()} u · pasa por sus 3 aros';
       }
       out.add((at: s.position + up * 8, name: name, far: 0.0));
     }

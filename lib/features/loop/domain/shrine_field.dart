@@ -2,13 +2,100 @@ import 'dart:math' as math;
 
 import 'package:vector_math/vector_math.dart';
 
-/// Un santuario dormido (`coop_loop.md` §4): uno por región, en lo más
-/// alto que encuentra, con sus faroles alrededor.
-typedef Shrine = ({int id, Vector3 position, List<Vector3> lanterns});
+import '../../planet/domain/terrain_sampler.dart';
+
+/// Cómo se despierta un santuario (`coop_loop.md` §4.1, 2026-12-07).
+enum ShrineKind {
+  /// Tres aros de luz flotando: se pasan volando.
+  vuelo,
+
+  /// Tres puertas de luz en el suelo, en un círculo transitable: se pasan
+  /// a pie o en montura terrestre.
+  tierra,
+}
+
+/// Un aro o una puerta de un santuario: un anillo de [radius] u con
+/// centro [center] y eje [axis] (unitario, el sentido de paso).
+class ShrineGate {
+  const ShrineGate(this.center, this.axis, this.radius, {this.ground});
+
+  final Vector3 center, axis;
+  final double radius;
+
+  /// El suelo bajo el aro (de ahí baja su hilo de luz).
+  final Vector3? ground;
+
+  /// Si el tramo de [from] a [to] atraviesa el anillo: corta su plano a
+  /// menos de [radius] + [slack] del centro. Sirve igual a 300 u/s que
+  /// caminando (no depende de cuántos cuadros tarde).
+  bool crossed(Vector3 from, Vector3 to, {double slack = 1}) {
+    final a = (from - center).dot(axis), b = (to - center).dot(axis);
+    if (a == b) return false;
+    if ((a > 0 && b > 0) || (a < 0 && b < 0)) return false;
+    final t = a / (a - b);
+    final hit = from + (to - from) * t;
+    final reach = radius + slack;
+    return hit.distanceToSquared(center) <= reach * reach;
+  }
+}
+
+/// Un santuario dormido (`coop_loop.md` §4): uno por región, con sus
+/// tres aros (de vuelo) o puertas (de tierra) alrededor.
+class Shrine {
+  const Shrine({
+    required this.id,
+    required this.kind,
+    required this.position,
+    required this.gates,
+  });
+
+  final int id;
+  final ShrineKind kind;
+
+  /// El pie del pedestal, en el suelo.
+  final Vector3 position;
+  final List<ShrineGate> gates;
+
+  /// El suelo bajo cada aro (compatibilidad: «faroles»).
+  List<Vector3> get lanterns => [for (final g in gates) g.ground ?? g.center];
+
+  /// Tiempo para pasar por todos (s): volando se da la vuelta rápido; a
+  /// pie hay que correr el círculo.
+  double get window => kind == ShrineKind.vuelo ? 8 : 24;
+
+  /// Holgura al cruzar (u): volando se perdona más.
+  double get slack => kind == ShrineKind.vuelo ? 1 : 0.6;
+}
+
+/// Pasa entre el mundo y el marco de un nodo girado con
+/// `Quaternion.fromTwoVectors(Y, up)` (`Node.rotation`).
+///
+/// Ojo: en vector_math `Quaternion.rotated` gira **al revés** que la
+/// matriz que usa el motor (`Matrix4.compose`); por eso los aros salían
+/// en otro lado (bajo tierra o lejos) y pasar por los que se veían no
+/// contaba. Aquí todo va por la matriz.
+abstract final class ShrineFrame {
+  static Matrix3 _m(Vector3 up) =>
+      Quaternion.fromTwoVectors(Vector3(0, 1, 0), up).asRotationMatrix();
+
+  /// Un desplazamiento del mundo [d] al marco del nodo (Y = [up]).
+  static Vector3 toLocal(Vector3 d, Vector3 up) =>
+      _m(up).transposed().transformed(d);
+
+  /// Del marco del nodo al mundo.
+  static Vector3 toWorld(Vector3 l, Vector3 up) => _m(up).transformed(l);
+}
 
 /// Los santuarios del planeta, por semilla. El mundo se parte en cubos de
-/// [cell] u (≈1,5 km); en cada cubo que corta la superficie se prueban
-/// [samples] lugares y gana el más alto que no esté bajo el agua.
+/// [cell] u (≈1,5 km); en cada cubo que corta la superficie hay uno:
+///
+/// - **de vuelo**: en el punto más alto de [samples] lugares (no bajo el
+///   agua), con 3 aros flotando en un anillo de [lanternRing] u;
+/// - **de tierra** (la mitad de las celdas por semilla, y todas las de
+///   cerca del inicio, para despertar el primero sin ave): en el lugar
+///   más llano, con 3 puertas en el suelo en un círculo de [groundRing]
+///   u que se puede recorrer caminando. Si la celda no tiene un lugar así,
+///   queda de vuelo.
 class ShrineField {
   ShrineField({
     required this.seed,
@@ -18,7 +105,8 @@ class ShrineField {
     this.samples = 14,
     this.lanternCount = 3,
     this.lanternRing = 24,
-  });
+    Vector3? home,
+  }) : home = (home ?? TerrainSampler.startDirection).normalized();
 
   final int seed;
   final double seaRadius;
@@ -26,8 +114,24 @@ class ShrineField {
   final double cell;
   final int samples, lanternCount;
 
-  /// A qué distancia del santuario van los faroles.
+  /// A qué distancia del santuario van los aros de vuelo.
   final double lanternRing;
+
+  /// Dónde se empieza: los santuarios de cerca son de tierra.
+  final Vector3 home;
+
+  /// Aros de vuelo: radio y cuánto flotan sobre el suelo más alto bajo
+  /// ellos.
+  static const ringRadius = 4.0, ringLift = 10.5;
+
+  /// Puertas de tierra: radio, círculo y cuánto se hunden en el suelo.
+  static const gateRadius = 2.5, groundRing = 14.0, gateSink = 0.4;
+
+  /// Pendiente máxima del círculo de tierra (alto por u recorrida).
+  static const maxSlope = 0.45;
+
+  /// Celdas a menos de esto (× [cell]) del inicio son de tierra.
+  static const homeCells = 1.6;
 
   final Map<int, Shrine?> _cache = {};
 
@@ -38,9 +142,12 @@ class ShrineField {
   List<Shrine> near(Vector3 p, double radius) {
     final out = <Shrine>[];
     final r2 = radius * radius;
-    final lx = ((p.x - radius) / cell).floor(), hx = ((p.x + radius) / cell).floor();
-    final ly = ((p.y - radius) / cell).floor(), hy = ((p.y + radius) / cell).floor();
-    final lz = ((p.z - radius) / cell).floor(), hz = ((p.z + radius) / cell).floor();
+    final lx = ((p.x - radius) / cell).floor(),
+        hx = ((p.x + radius) / cell).floor();
+    final ly = ((p.y - radius) / cell).floor(),
+        hy = ((p.y + radius) / cell).floor();
+    final lz = ((p.z - radius) / cell).floor(),
+        hz = ((p.z + radius) / cell).floor();
     for (var x = lx; x <= hx; x++) {
       for (var y = ly; y <= hy; y++) {
         for (var z = lz; z <= hz; z++) {
@@ -57,14 +164,23 @@ class ShrineField {
     return _cache.putIfAbsent(id, () => _build(x, y, z, id));
   }
 
+  /// Si la celda (x, y, z) quiere un santuario de tierra.
+  bool wantsGround(int x, int y, int z) {
+    final c = Vector3((x + 0.5) * cell, (y + 0.5) * cell, (z + 0.5) * cell);
+    if (c.distanceTo(home * seaRadius) < homeCells * cell) return true;
+    return (_hash(x, y, z) >> 4) % 2 == 0;
+  }
+
   Shrine? _build(int x, int y, int z, int id) {
     final c = Vector3((x + 0.5) * cell, (y + 0.5) * cell, (z + 0.5) * cell);
     final r = c.length;
     if (r < seaRadius - cell || r > seaRadius + cell) return null;
-    Vector3? best;
-    var bestH = seaRadius + 6; // nunca en el agua ni en la playa
+    final spots = <Vector3>[];
     var h = _hash(x, y, z);
-    for (var i = 0; i < samples; i++) {
+    final ground = wantsGround(x, y, z);
+    // Para la de tierra se prueban más lugares (buscar llano cuesta más).
+    final n = ground ? samples * 3 : samples;
+    for (var i = 0; i < n; i++) {
       h = _next(h);
       final ox = _unit(h) - 0.5;
       h = _next(h);
@@ -72,28 +188,114 @@ class ShrineField {
       h = _next(h);
       final oz = _unit(h) - 0.5;
       final dir = (c + Vector3(ox, oy, oz) * cell).normalized();
-      final ground = surfaceRadius(dir);
-      final pos = dir * ground;
-      final inCell = (pos.x / cell).floor() == x &&
+      final pos = dir * surfaceRadius(dir);
+      final inCell =
+          (pos.x / cell).floor() == x &&
           (pos.y / cell).floor() == y &&
           (pos.z / cell).floor() == z;
-      if (inCell && ground > bestH) {
-        bestH = ground;
-        best = pos;
+      if (inCell) spots.add(pos);
+    }
+    if (ground) {
+      final s = _groundShrine(id, spots);
+      if (s != null) return s;
+    }
+    return _flightShrine(id, spots.take(samples));
+  }
+
+  /// Ejes del plano tangente en [up] (fijos por dirección).
+  static (Vector3, Vector3) _tangents(Vector3 up) {
+    final side = up.cross(Vector3(0.3, 1, 0.2)).normalized();
+    return (side, up.cross(side));
+  }
+
+  Vector3 _onGround(Vector3 p) {
+    final d = p.normalized();
+    return d * surfaceRadius(d);
+  }
+
+  Shrine? _flightShrine(int id, Iterable<Vector3> spots) {
+    Vector3? best;
+    var bestH = seaRadius + 6; // nunca en el agua ni en la playa
+    for (final p in spots) {
+      final g = p.length;
+      if (g > bestH) {
+        bestH = g;
+        best = p;
       }
     }
     if (best == null) return null;
     final up = best.normalized();
-    final side = up.cross(Vector3(0.3, 1, 0.2)).normalized();
-    final other = up.cross(side);
-    final lanterns = <Vector3>[];
+    final (side, other) = _tangents(up);
+    final gates = <ShrineGate>[];
     for (var k = 0; k < lanternCount; k++) {
       final a = k / lanternCount * 2 * math.pi + 0.4;
-      final flat = side * (lanternRing * math.cos(a)) + other * (lanternRing * math.sin(a));
-      final dir = (best + flat).normalized();
-      lanterns.add(dir * (surfaceRadius(dir).clamp(seaRadius, double.infinity) + 1.5));
+      final radial = side * math.cos(a) + other * math.sin(a);
+      final dir = (best + radial * lanternRing).normalized();
+      final floor = dir * surfaceRadius(dir).clamp(seaRadius, double.infinity);
+      // El aro abarca ±radio hacia afuera y hacia adentro: flota sobre lo
+      // más alto de debajo (en una ladera no se mete en el cerro).
+      var top = floor.length;
+      for (final o in [-ringRadius, ringRadius]) {
+        final d = (floor + radial * o).normalized();
+        top = math.max(top, surfaceRadius(d));
+      }
+      final center = dir * (top + ringLift);
+      // De canto hacia el santuario: se cruza dando la vuelta.
+      final axis = dir.cross(radial)..normalize();
+      gates.add(ShrineGate(center, axis, ringRadius, ground: floor));
     }
-    return (id: id, position: best, lanterns: lanterns);
+    return Shrine(id: id, kind: ShrineKind.vuelo, position: best, gates: gates);
+  }
+
+  /// El lugar más llano donde el círculo de [groundRing] u es todo tierra
+  /// firme y caminable; null si no hay.
+  Shrine? _groundShrine(int id, List<Vector3> spots) {
+    Vector3? best;
+    var bestSlope = maxSlope;
+    const steps = 12;
+    final stepLength = 2 * math.pi * groundRing / steps;
+    for (final p in spots) {
+      if (p.length < seaRadius + 3) continue;
+      final up = p.normalized();
+      final (side, other) = _tangents(up);
+      var worst = 0.0;
+      var prev = p.length;
+      var ok = true;
+      for (var i = 0; i <= steps && ok; i++) {
+        final a = i / steps * 2 * math.pi;
+        final q = p + (side * math.cos(a) + other * math.sin(a)) * groundRing;
+        final g = surfaceRadius(q.normalized());
+        if (g < seaRadius + 2) ok = false;
+        final from = i == 0 ? p.length : prev;
+        final run = i == 0 ? groundRing : stepLength;
+        worst = math.max(worst, (g - from).abs() / run);
+        prev = g;
+      }
+      if (ok && worst < bestSlope) {
+        bestSlope = worst;
+        best = p;
+      }
+    }
+    if (best == null) return null;
+    final up = best.normalized();
+    final (side, other) = _tangents(up);
+    final gates = <ShrineGate>[];
+    for (var k = 0; k < lanternCount; k++) {
+      final a = k / lanternCount * 2 * math.pi + 0.4;
+      final radial = side * math.cos(a) + other * math.sin(a);
+      final floor = _onGround(best + radial * groundRing);
+      final dir = floor.normalized();
+      // De pie en el suelo, de frente al camino del círculo.
+      final axis = dir.cross(radial)..normalize();
+      final center = floor + dir * (gateRadius - gateSink);
+      gates.add(ShrineGate(center, axis, gateRadius, ground: floor));
+    }
+    return Shrine(
+      id: id,
+      kind: ShrineKind.tierra,
+      position: best,
+      gates: gates,
+    );
   }
 
   int _hash(int x, int y, int z) {

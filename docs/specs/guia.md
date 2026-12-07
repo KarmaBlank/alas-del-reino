@@ -26,7 +26,7 @@ tienes criaturas de otra partida), la guía lo salta sola.
 | 1 | Camina y mira (WASD, clic para el mouse) | caminaste 15 u a pie |
 | 2 | Monta el ave y vuela (E junto al ave, Espacio aletea) | 4 s en el aire montado |
 | 3 | Junta plumas doradas (vuela a través de ellas) | 3 plumas |
-| 4 | Despierta un santuario (pasa por sus 3 aros de luz) | 1 santuario despierto |
+| 4 | Despierta un santuario (pasa por sus 3 puertas de luz a pie, o sus 3 aros volando; los de cerca del inicio son de tierra, `coop_loop.md` §4.1) | 1 santuario despierto |
 | 5 | Junta madera y piedra (clic a árboles y rocas, E recoge) | 3 de madera y 5 de piedra, o ya tienes la fogata |
 | 6 | Arma y pon una fogata (Tab inventario, clic para ponerla) | hay una fogata puesta |
 | 7 | Encuentra una criatura (acércate; J abre el Códice) | 1 especie vista |

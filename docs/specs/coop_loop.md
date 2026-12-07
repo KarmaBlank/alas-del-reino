@@ -251,6 +251,46 @@ para todos los de la sala; el estado del mundo lo guarda el anfitrión
 - Todavía falta que el estado lo guarde el anfitrión: hoy lo guarda cada
   jugador. La carrera ya es la del santuario (§3.1).
 
+### 4.1 Arreglo y santuarios de tierra (Aprobado, 2026-12-07)
+
+Pedido del dueño: «los santuarios no funcionan» (aros bajo tierra, a
+veces no están los 3, pasar entre ellos no hace nada) y que haya
+santuarios para monturas terrestres, porque ahora se empieza sin
+criatura.
+
+- **La causa**: en vector_math, `Quaternion.rotated` gira al revés que la
+  matriz con la que el motor dibuja el nodo (`Matrix4.compose`). Los aros
+  se dibujaban girados dos veces: en otro lugar (bajo tierra, lejos o
+  dentro del cerro), y donde se veían no había nada que cruzar. Las
+  columnas chocaban en otro lado por lo mismo. Ahora todo pasa por
+  `ShrineFrame` (la matriz), con prueba de que lo dibujado coincide con
+  lo que se detecta.
+- **Paso real**: cada aro o puerta es un anillo (`ShrineGate`): cuenta
+  cuando el tramo del cuadro **corta su plano** dentro del radio (+1 u
+  volando, +0,6 u a pie). No depende de la rapidez ni de los cuadros.
+- **Altura**: el aro de vuelo flota 10,5 u sobre **lo más alto del suelo
+  debajo de todo su ancho** (centro y ±4 u), así que en una ladera no se
+  mete en el cerro.
+- **Dos clases** (`ShrineKind`), con el mismo pedestal y el mismo rayo:
+  - **de vuelo**: como antes, en lo más alto de la celda; 3 aros de radio
+    4 en un anillo de 24 u; **8 s**;
+  - **de tierra**: en el lugar **más llano** de la celda (42 muestras),
+    donde el círculo de 14 u alrededor es tierra firme (≥ 2 u sobre el
+    mar) con pendiente ≤ 0,45. Tiene 3 **puertas de luz** de radio 2,5,
+    paradas en el suelo (hundidas 0,4 u) y de frente al camino del
+    círculo. Se pasan a pie o en montura terrestre en **24 s** (una vuelta
+    de ~59 u: corriendo, ~10 s). Sin hilo de luz.
+- **Cuáles son de tierra**: la mitad de las celdas, por semilla, y
+  **todas** las que están a menos de 1,6 celdas (2,4 km) del inicio
+  (`TerrainSampler.startDirection`): el primer santuario de la guía se
+  despierta sin ave (`guia.md` paso 4). Si una celda no tiene un llano
+  así, su santuario queda de vuelo.
+- Los avisos dicen «puertas» o «aros» según la clase.
+- La carrera sigue saliendo de **cruzar volando el rayo** de un
+  santuario despierto (§3.1), de cualquiera de las dos clases.
+- Mismo id por celda (lo guardado sigue valiendo); el de tierra puede
+  estar en otro punto de la celda que antes.
+
 ## 5. Progresión (usa la del vuelo, `flight.md`)
 
 - **Decidido por el dueño (2026-12-05): «Impulso y estela».** El ave

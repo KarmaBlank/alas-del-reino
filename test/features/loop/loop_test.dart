@@ -63,7 +63,10 @@ void main() {
       final list = shrines.near(Vector3(0, sea, 0), 4000);
       expect(list, isNotEmpty);
       for (final s in list) {
-        expect(s.position.length, greaterThan(sea + 6));
+        // Los de vuelo, a más de 6 u sobre el mar; los de tierra, a más
+        // de 3 (`coop_loop.md` §4.1).
+        expect(s.position.length,
+            greaterThan(sea + (s.kind == ShrineKind.vuelo ? 6 : 3)));
         expect(s.lanterns.length, 3);
         for (final l in s.lanterns) {
           expect(l.distanceTo(s.position), lessThan(60));
