@@ -1,6 +1,9 @@
 import 'dart:math' as math;
 
+import 'package:vector_math/vector_math.dart';
+
 import '../../building/domain/plants.dart';
+import 'farm_animals.dart';
 import 'plots.dart';
 
 /// Lo que un cambio hace en mi inventario.
@@ -17,7 +20,15 @@ class FarmState {
   /// Huerta: base → clave de celda (`PlotRules.key`) → celda arada.
   final Map<int, Map<int, PlotState>> plots = {};
 
+  /// Animales de granja salvajes cazados o capturados: id → hora del
+  /// mundo en que vuelven a nacer (`granja.md` §5.2).
+  final Map<int, double> gone = {};
+
+  /// Jaulas armadas (§5.4 c), por id.
+  final Map<int, CageState> cages = {};
+
   int seq = 0;
+  int nextId = 1;
 
   /// Sube con cada cambio (la vista se rearma solo entonces).
   int revision = 0;
@@ -30,6 +41,12 @@ class FarmState {
       plots[base]?[PlotRules.key(i, j)];
 
   int tilledIn(int base) => plots[base]?.length ?? 0;
+
+  /// Si el salvaje [id] anda por ahí a la hora [now].
+  bool alive(int id, double now) => (gone[id] ?? -1) <= now;
+
+  /// Olvida lo ya vuelto a nacer (para el guardado).
+  void prune(double now) => gone.removeWhere((_, until) => until <= now);
 
   // ── Aplicar ────────────────────────────────────────────────────────
 
@@ -84,9 +101,33 @@ class FarmState {
         add(fx.gained, c['o']);
       case 'borrada':
         plots.remove(base);
+      case 'ida':
+        gone[_int(c['i'])] = _d(c['h']);
+        add(fx.gained, c['o']);
+      case 'jaula':
+        final id = _int(c['i']);
+        _bump(id);
+        switch (c['op']) {
+          case 'armada':
+            final p = c['p'];
+            if (p is List && p.length == 3) {
+              cages[id] = CageState(id,
+                  Vector3(_d(p[0]), _d(p[1]), _d(p[2])), now);
+              add(fx.spent, {'jaula': 1});
+            }
+          case 'levantada':
+            if (cages.remove(id) != null) add(fx.gained, {'jaula': 1});
+          case 'vaciada':
+            cages[id]?.since = now;
+            add(fx.gained, c['o']);
+        }
     }
     revision++;
     return fx;
+  }
+
+  void _bump(int id) {
+    if (id >= nextId) nextId = id + 1;
   }
 
   // ── Guardado ───────────────────────────────────────────────────────
@@ -94,6 +135,9 @@ class FarmState {
   Map<String, Object?> toJson() => {
         'v': 1,
         'seq': seq,
+        'next': nextId,
+        'idos': {for (final e in gone.entries) '${e.key}': e.value},
+        'jaulas': [for (final c in cages.values) c.toJson()],
         'huerta': {
           for (final b in plots.entries)
             '${b.key}': {
@@ -104,7 +148,21 @@ class FarmState {
 
   void loadJson(Map<String, Object?> m) {
     plots.clear();
+    gone.clear();
+    cages.clear();
     seq = _int(m['seq']);
+    nextId = math.max(1, _int(m['next']));
+    for (final e in ((m['idos'] as Map?) ?? const {}).entries) {
+      final id = int.tryParse('${e.key}');
+      if (id != null) gone[id] = _d(e.value);
+    }
+    for (final j in (m['jaulas'] as List?) ?? const []) {
+      final c = CageState.fromJson(j);
+      if (c != null) {
+        cages[c.id] = c;
+        _bump(c.id);
+      }
+    }
     for (final b in ((m['huerta'] as Map?) ?? const {}).entries) {
       final id = int.tryParse('${b.key}');
       final cells = b.value;

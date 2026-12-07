@@ -116,6 +116,14 @@ class AnimalAgent {
 
   bool get dead => dyingT >= 0;
 
+  /// Granja (`granja.md` §5.4): a quien sigue (atraído con comida; no
+  /// huye mientras tanto) y cuánto le queda dormido por un dardo.
+  Vector3? lead;
+  double drowsy = 0;
+
+  /// Lo atraen o lo durmieron: no le teme a nada.
+  bool get calm => lead != null || drowsy > 0;
+
   /// Distancia de alerta: la mitad si el jugador va despacio.
   double alertRange(double playerSpeed) =>
       playerSpeed < 1 ? def.alert * 0.5 : def.alert;
@@ -169,11 +177,16 @@ class AnimalAgent {
     _prevHeading.setFrom(heading);
 
     // La amenaza que más asusta: la de menor distancia / alerta.
+    if (drowsy > 0) {
+      drowsy = math.max(0, drowsy - dt);
+      if (state != AnimalState.sleep) _goToSleep();
+    }
     var range = alertRange(playerSpeed) * (playerHidden ? hiddenScale : 1);
-    var dist = mounted ? double.infinity : position.distanceTo(player);
+    var dist =
+        mounted || calm ? double.infinity : position.distanceTo(player);
     var threatSpeed = playerSpeed;
     _threat.setFrom(player);
-    if (bird != null) {
+    if (bird != null && !calm) {
       final br = birdSpeed > 4 ? def.alert * 1.6 : alertRange(birdSpeed);
       final bd = position.distanceTo(bird);
       if (bd / br < dist / range) {
@@ -187,7 +200,7 @@ class AnimalAgent {
       _closing = _ease(_closing, (_threatDist - dist) / dt, 4, dt);
     }
     _threatDist = dist;
-    final awake = Animals.awake(def, night, sleepThreshold);
+    final awake = drowsy <= 0 && Animals.awake(def, night, sleepThreshold);
     _stateT -= dt;
 
     if (_panicIn >= 0) {
@@ -198,100 +211,102 @@ class AnimalAgent {
       }
     }
 
-    switch (state) {
-      case AnimalState.graze:
-        speed = _ease(speed, 0, 8, dt);
-        if (dist < range) {
-          _enter(AnimalState.alert, 4);
-        } else if (!awake) {
-          _goToSleep();
-        } else if (_stateT <= 0) {
-          _pickGoal();
-          _enter(AnimalState.walk, 8);
-        }
-      case AnimalState.walk:
-        speed = _ease(speed, def.walkSpeed * size, 4, dt);
-        _want
-          ..setFrom(_goal)
-          ..sub(position);
-        if (dist < range) {
-          _enter(AnimalState.alert, 4);
-        } else if (!awake) {
-          _goToSleep();
-        } else if (_want.length < 0.05 || _stateT <= 0) {
-          _enter(AnimalState.graze, 2 + _rand.nextDouble() * 4);
-        } else {
-          _turnToward(_want, 3, dt);
-        }
-      case AnimalState.alert:
-        speed = _ease(speed, 0, 10, dt);
-        // Primero la cabeza; el cuerpo solo si queda muy de costado.
-        _want
-          ..setFrom(_threat)
-          ..sub(position);
-        if (_yawTo(_want).abs() > 1.0) _turnToward(_want, 1.5, dt);
-        final held = 4 - _stateT;
-        if (dist < range * 0.6 ||
-            (held > 0.6 && (_closing > 0.3 || threatSpeed > 3))) {
-          _flee(3);
-        } else if (dist > range * 1.3 || _stateT <= 0) {
-          // Se quedó quieto: vuelve a comer, con ojeadas.
-          _enter(AnimalState.graze, 2 + _rand.nextDouble() * 2);
-        }
-      case AnimalState.flee:
-        speed = _ease(speed, def.fleeSpeed, 6, dt);
-        _want
-          ..setFrom(position)
-          ..sub(_threat);
-        if (def.kind == AnimalKind.rabbit || def.kind == AnimalKind.fox) {
-          // Zigzag del conejo (y un poco del zorro).
-          _zig += dt * 5;
-          _up.crossInto(_want, _tmp);
-          _want.addScaled(
-              _tmp, math.sin(_zig) * (def.kind == AnimalKind.fox ? 0.3 : 0.8));
-        }
-        _turnToward(_want, 8, dt);
-        if (position.distanceTo(_threat) > def.alert * 3 && _stateT <= 0) {
-          _enter(AnimalState.back, 30);
-        }
-      case AnimalState.back:
-        // Vuelve a casa caminando, un poco más rápido que al pasear.
-        speed = _ease(speed, def.walkSpeed * size * 1.4, 3, dt);
-        _want
-          ..setFrom(home)
-          ..sub(position);
-        if (dist < range) {
-          _enter(AnimalState.alert, 4);
-        } else if (_want.length < 0.6 || _stateT <= 0) {
-          if (_hideAtHome) {
-            hidden = true;
-            _enter(AnimalState.graze, 99);
-          } else {
-            _enter(AnimalState.graze, 1 + _rand.nextDouble() * 3);
+    if (!_followLead(dt)) {
+      switch (state) {
+        case AnimalState.graze:
+          speed = _ease(speed, 0, 8, dt);
+          if (dist < range) {
+            _enter(AnimalState.alert, 4);
+          } else if (!awake) {
+            _goToSleep();
+          } else if (_stateT <= 0) {
+            _pickGoal();
+            _enter(AnimalState.walk, 8);
           }
-        } else {
-          _turnToward(_want, 3, dt);
-        }
-      case AnimalState.sleep:
-        speed = _ease(speed, 0, 6, dt);
-        if (dist < range * 0.35) {
-          _enter(AnimalState.waking, 0.5);
-          _wakeToFlee = true;
-        } else if (awake) {
-          _enter(AnimalState.waking, 1.0);
-          _wakeToFlee = false;
-        }
-      case AnimalState.waking:
-        speed = 0;
-        if (_stateT <= 0) {
-          if (_wakeToFlee) {
+        case AnimalState.walk:
+          speed = _ease(speed, def.walkSpeed * size, 4, dt);
+          _want
+            ..setFrom(_goal)
+            ..sub(position);
+          if (dist < range) {
+            _enter(AnimalState.alert, 4);
+          } else if (!awake) {
+            _goToSleep();
+          } else if (_want.length < 0.05 || _stateT <= 0) {
+            _enter(AnimalState.graze, 2 + _rand.nextDouble() * 4);
+          } else {
+            _turnToward(_want, 3, dt);
+          }
+        case AnimalState.alert:
+          speed = _ease(speed, 0, 10, dt);
+          // Primero la cabeza; el cuerpo solo si queda muy de costado.
+          _want
+            ..setFrom(_threat)
+            ..sub(position);
+          if (_yawTo(_want).abs() > 1.0) _turnToward(_want, 1.5, dt);
+          final held = 4 - _stateT;
+          if (dist < range * 0.6 ||
+              (held > 0.6 && (_closing > 0.3 || threatSpeed > 3))) {
             _flee(3);
-          } else {
-            _enter(AnimalState.graze, 1 + _rand.nextDouble() * 2);
+          } else if (dist > range * 1.3 || _stateT <= 0) {
+            // Se quedó quieto: vuelve a comer, con ojeadas.
+            _enter(AnimalState.graze, 2 + _rand.nextDouble() * 2);
           }
-        }
-      case AnimalState.dying:
-        break;
+        case AnimalState.flee:
+          speed = _ease(speed, def.fleeSpeed, 6, dt);
+          _want
+            ..setFrom(position)
+            ..sub(_threat);
+          if (def.kind == AnimalKind.rabbit || def.kind == AnimalKind.fox) {
+            // Zigzag del conejo (y un poco del zorro).
+            _zig += dt * 5;
+            _up.crossInto(_want, _tmp);
+            _want.addScaled(
+                _tmp, math.sin(_zig) * (def.kind == AnimalKind.fox ? 0.3 : 0.8));
+          }
+          _turnToward(_want, 8, dt);
+          if (position.distanceTo(_threat) > def.alert * 3 && _stateT <= 0) {
+            _enter(AnimalState.back, 30);
+          }
+        case AnimalState.back:
+          // Vuelve a casa caminando, un poco más rápido que al pasear.
+          speed = _ease(speed, def.walkSpeed * size * 1.4, 3, dt);
+          _want
+            ..setFrom(home)
+            ..sub(position);
+          if (dist < range) {
+            _enter(AnimalState.alert, 4);
+          } else if (_want.length < 0.6 || _stateT <= 0) {
+            if (_hideAtHome) {
+              hidden = true;
+              _enter(AnimalState.graze, 99);
+            } else {
+              _enter(AnimalState.graze, 1 + _rand.nextDouble() * 3);
+            }
+          } else {
+            _turnToward(_want, 3, dt);
+          }
+        case AnimalState.sleep:
+          speed = _ease(speed, 0, 6, dt);
+          if (dist < range * 0.35) {
+            _enter(AnimalState.waking, 0.5);
+            _wakeToFlee = true;
+          } else if (awake) {
+            _enter(AnimalState.waking, 1.0);
+            _wakeToFlee = false;
+          }
+        case AnimalState.waking:
+          speed = 0;
+          if (_stateT <= 0) {
+            if (_wakeToFlee) {
+              _flee(3);
+            } else {
+              _enter(AnimalState.graze, 1 + _rand.nextDouble() * 2);
+            }
+          }
+        case AnimalState.dying:
+          break;
+      }
     }
 
     _updateLook(dt, dist, range);
@@ -369,6 +384,30 @@ class AnimalAgent {
     if (state != AnimalState.flee) startedFleeing = true;
     _panicIn = -1;
     _enter(AnimalState.flee, t);
+  }
+
+  /// Sigue a [lead] (`granja.md` §5.4): camina detrás, a 0,5 u más su
+  /// largo. false si no hay a quién seguir (o duerme).
+  bool _followLead(double dt) {
+    final l = lead;
+    if (l == null || drowsy > 0) return false;
+    _want
+      ..setFrom(l)
+      ..sub(position);
+    _want.addScaled(_up, -_want.dot(_up));
+    final gap = _want.length;
+    final keep = 0.5 + def.length * size;
+    if (gap > keep) {
+      if (state != AnimalState.walk) _enter(AnimalState.walk, 1);
+      final want = math.min(def.fleeSpeed * 0.7,
+          def.walkSpeed * size * (1 + 2 * (gap - keep)));
+      speed = _ease(speed, want, 5, dt);
+      _turnToward(_want, 5, dt);
+    } else {
+      if (state != AnimalState.graze) _enter(AnimalState.graze, 1);
+      speed = _ease(speed, 0, 8, dt);
+    }
+    return true;
   }
 
   void _goToSleep() {

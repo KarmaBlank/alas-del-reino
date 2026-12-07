@@ -124,6 +124,11 @@ class CombatController implements DuelHost {
   final Map<int, String> _arrowAim = {};
   List<ArrowTarget> _arrowTargets = const [];
 
+  /// Blancos de flecha de otros sistemas (la granja, `granja.md` §5.3)
+  /// cerca de un punto, y quién atiende su golpe (true si era suyo).
+  List<ArrowTarget> Function(vm.Vector3 near)? extraArrowTargets;
+  bool Function(String key, vm.Vector3 at)? onExtraArrowHit;
+
   /// Tajos en curso (territoriales y nocturnas, §2.1), con la meta que se
   /// reusa cada cuadro.
   final Map<String, (WildStrike, CombatDrive)> _strikes = {};
@@ -1182,6 +1187,8 @@ class CombatController implements DuelHost {
     for (final c in _candidates(_myPos, 70)) {
       out.add((key: c.key, center: c.center, radius: c.radius));
     }
+    final extra = extraArrowTargets?.call(_myPos);
+    if (extra != null) out.addAll(extra);
     return out;
   }
 
@@ -1190,6 +1197,10 @@ class CombatController implements DuelHost {
     final key = h.key;
     if (key == null) return;
     view.burst(h.at, vm.Vector3(1.3, 1.2, 1.0));
+    if (onExtraArrowHit?.call(key, h.at) ?? false) {
+      if (h.arrow.id.isEven) camp.inventory.add(CombatItems.flecha, 1);
+      return;
+    }
     final hit = PlayerHit(
       base: ArrowFlight.damageFor(h.arrow.draw),
       poise: 1.5,

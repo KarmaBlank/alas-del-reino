@@ -190,13 +190,16 @@ Las dos van en la mano derecha (herramienta, de a 1).
 
 **c) Jaula trampa.**
 - **Jaula** (palo 8, cuerda 3; a mano). Con la jaula en la mano, **clic**
-  la deja en el suelo (a < 3 u, pendiente ≤ 25°, fuera del agua). Tope
-  12 por mundo.
-- A los **360 s** de edad del mundo desde que se armó (720 s si está a
-  < 20 u de una base), atrapa un animal de granja del hábitat del lugar
+  la deja en el suelo (a < 3 u, fuera del agua). Tope 12 por mundo.
+  Una flecha o un golpe sobre un animal de granja salvaje lo caza
+  (los de granja son blancos extra del arco, `granja:<id>`).
+- A los **360 s** de edad del mundo desde que se armó (720 s si está
+  dentro de una base o a < 8 u de su borde), atrapa un animal de granja del hábitat del lugar
   (elegido por la semilla, la jaula y la hora). Se ve dentro.
-- **E** sobre la jaula llena: el animal va al inventario y la jaula se
-  rearma. **Mantener E** la levanta (vuelve al inventario).
+- **E** sobre la jaula llena: «Sacar gallina», el animal va al
+  inventario y la jaula se rearma. **E** sobre la jaula vacía: «Levantar
+  la jaula» (vuelve al inventario). Lo atrapado se dibuja echado dentro
+  (en la tanda de cuerpos, §11).
 - En agua, playa o picos no atrapa nada («Aquí no pasan animales de
   granja»).
 

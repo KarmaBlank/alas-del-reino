@@ -4,7 +4,21 @@ library;
 /// Dónde vive cada especie (§3.1). [edge]: el borde del bosque (§13.1).
 enum AnimalHabitat { forest, meadow, beach, edge }
 
-enum AnimalKind { rabbit, deer, boar, pheasant, crab, aurochs, fox }
+/// Las cuatro del final son de granja (`granja.md` §5): no salen como
+/// caza (no están en [Animals.all]); las arma la granja.
+enum AnimalKind {
+  rabbit,
+  deer,
+  boar,
+  pheasant,
+  crab,
+  aurochs,
+  fox,
+  hen,
+  sheep,
+  goat,
+  pig,
+}
 
 /// Cuándo anda despierta una especie (§13.4).
 enum AnimalActivity { day, night, always }
@@ -180,11 +194,79 @@ abstract final class Animals {
 
   static const all = [rabbit, deer, boar, pheasant, crab, aurochs, fox];
 
+  // ── Granja (`granja.md` §5.1): mansos, de día, mueren de un golpe ──
+
+  static const hen = AnimalDef(
+    kind: AnimalKind.hen,
+    name: 'Gallina de monte',
+    length: 0.13,
+    habitats: {AnimalHabitat.meadow, AnimalHabitat.edge},
+    groupMin: 2,
+    groupMax: 4,
+    alert: 1.6,
+    fleeSpeed: 3.5,
+    walkSpeed: 0.4,
+    hits: 1,
+    loot: {'carne': 1, 'pluma': 2},
+    colors: [0xf2ece0, 0xd9a441, 0xd8382f],
+    small: true,
+    activity: AnimalActivity.day,
+  );
+  static const sheep = AnimalDef(
+    kind: AnimalKind.sheep,
+    name: 'Oveja de pradera',
+    length: 0.34,
+    habitats: {AnimalHabitat.meadow},
+    groupMin: 2,
+    groupMax: 4,
+    alert: 2,
+    fleeSpeed: 3.5,
+    walkSpeed: 0.45,
+    hits: 1,
+    loot: {'carne': 2, 'lana': 2},
+    colors: [0xefe8d6, 0x3b3330, 0xd9c2b0],
+    activity: AnimalActivity.day,
+  );
+  static const goat = AnimalDef(
+    kind: AnimalKind.goat,
+    name: 'Cabra de risco',
+    length: 0.3,
+    habitats: {AnimalHabitat.edge, AnimalHabitat.forest},
+    groupMin: 1,
+    groupMax: 3,
+    alert: 2.4,
+    fleeSpeed: 3.5,
+    walkSpeed: 0.55,
+    hits: 1,
+    loot: {'carne': 2, 'cuero': 1},
+    colors: [0xd8cbb2, 0x7c6a58, 0x4a3f36],
+    activity: AnimalActivity.day,
+  );
+  static const pig = AnimalDef(
+    kind: AnimalKind.pig,
+    name: 'Cerdo trufero',
+    length: 0.32,
+    habitats: {AnimalHabitat.forest, AnimalHabitat.edge},
+    groupMin: 1,
+    groupMax: 3,
+    alert: 2,
+    fleeSpeed: 3.5,
+    walkSpeed: 0.45,
+    hits: 1,
+    loot: {'carne': 3, 'cuero': 1},
+    colors: [0xc98a76, 0x6e4a3a, 0xe8a898],
+    activity: AnimalActivity.day,
+  );
+
+  /// Los de granja, en el orden de su [AnimalKind].
+  static const farm = [hen, sheep, goat, pig];
+
   /// Va en manada: al huir uno, huyen los de su grupo (§13.3).
   static bool herds(AnimalDef a) =>
       a.kind == AnimalKind.aurochs || a.kind == AnimalKind.deer;
 
-  static AnimalDef of(AnimalKind k) => all[k.index];
+  static AnimalDef of(AnimalKind k) =>
+      k.index < all.length ? all[k.index] : farm[k.index - all.length];
 
   /// Las que viven en [h].
   static List<AnimalDef> livingIn(AnimalHabitat h) =>

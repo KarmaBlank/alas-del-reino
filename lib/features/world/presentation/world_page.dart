@@ -369,6 +369,9 @@ class _WorldPageState extends State<WorldPage> {
     // Granja (`granja.md`), después de la fauna y la construcción.
     _farm.rainAt = (p) =>
         _game.weather?.field.sample(p, _game.worldTime).rain ?? 0;
+    _combat
+      ..extraArrowTargets = _farm.arrowTargets
+      ..onExtraArrowHit = _farm.arrowHit;
     _game.onMusicFrame = _music.frame; // música (`audio.md` §8)
     // Objetivo único de la E (`recursos.md` §5.1): lo de cada sistema.
     _camp.offerSources.addAll([

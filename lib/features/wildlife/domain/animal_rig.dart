@@ -232,6 +232,107 @@ abstract final class AnimalRig {
           px: 0.07, py: 0.2, pz: -0.2, oy: -0.1,
           rx: 0.035, ry: 0.11, rz: 0.035, slot: 2, phase: 0.5)),
     ],
+    // Granja (`granja.md` §5.1). Gallina: redonda, cresta roja y cola
+    // corta alzada; cabecea al caminar como el faisán.
+    AnimalKind.hen: [
+      const PartDef(PartRole.body, py: 0.4, rx: 0.2, ry: 0.2, rz: 0.26),
+      ..._pair(const PartDef(PartRole.wing,
+          px: 0.15, py: 0.42, rx: 0.05, ry: 0.12, rz: 0.2, slot: 1)),
+      const PartDef(PartRole.head,
+          py: 0.52, pz: 0.16, oy: 0.18, oz: 0.05,
+          rx: 0.09, ry: 0.1, rz: 0.09),
+      const PartDef(PartRole.head,
+          py: 0.52, pz: 0.16, oy: 0.3, oz: 0.05,
+          rx: 0.02, ry: 0.06, rz: 0.07, slot: 2),
+      const PartDef(PartRole.head,
+          py: 0.52, pz: 0.16, oy: 0.1, oz: 0.12,
+          rx: 0.025, ry: 0.04, rz: 0.02, slot: 2),
+      const PartDef(PartRole.head,
+          py: 0.52, pz: 0.16, oy: 0.17, oz: 0.15,
+          rx: 0.025, ry: 0.02, rz: 0.04, slot: 1),
+      const PartDef(PartRole.tail,
+          py: 0.48, pz: -0.22, oy: 0.1, oz: -0.04,
+          rx: 0.03, ry: 0.13, rz: 0.08, pitch: -0.5, slot: 1),
+      const PartDef(PartRole.leg,
+          px: 0.06, py: 0.24, pz: 0.02, oy: -0.12,
+          rx: 0.02, ry: 0.12, rz: 0.02, slot: 1),
+      const PartDef(PartRole.leg,
+          px: -0.06, py: 0.24, pz: 0.02, oy: -0.12,
+          rx: 0.02, ry: 0.12, rz: 0.02, slot: 1, phase: 0.5),
+    ],
+    // Oveja: vellón grande (las dos primeras piezas: se achican al
+    // esquilarla), cara y patas oscuras.
+    AnimalKind.sheep: [
+      const PartDef(PartRole.body, py: 0.5, rx: 0.24, ry: 0.24, rz: 0.4),
+      const PartDef(PartRole.body,
+          py: 0.62, pz: 0.04, rx: 0.19, ry: 0.15, rz: 0.3),
+      const PartDef(PartRole.head,
+          py: 0.58, pz: 0.36, oy: 0.02, oz: 0.1,
+          rx: 0.09, ry: 0.11, rz: 0.14, pitch: 0.3, slot: 1),
+      const PartDef(PartRole.head,
+          py: 0.58, pz: 0.36, oy: 0.11, oz: 0.05,
+          rx: 0.09, ry: 0.07, rz: 0.09),
+      ..._pair(const PartDef(PartRole.ear,
+          px: 0, py: 0.58, pz: 0.36, ox: 0.1, oy: 0.04, oz: 0.06,
+          rx: 0.07, ry: 0.02, rz: 0.03, slot: 1)),
+      const PartDef(PartRole.tail,
+          py: 0.52, pz: -0.4, oy: -0.04, rx: 0.05, ry: 0.07, rz: 0.05),
+      ..._pair(const PartDef(PartRole.leg,
+          px: 0.11, py: 0.32, pz: 0.24, oy: -0.17,
+          rx: 0.035, ry: 0.17, rz: 0.035, slot: 1)),
+      ..._pair(const PartDef(PartRole.leg,
+          px: 0.11, py: 0.32, pz: -0.24, oy: -0.17,
+          rx: 0.035, ry: 0.17, rz: 0.035, slot: 1, phase: 0.5)),
+    ],
+    // Cabra: flaca, cuernos hacia atrás y barba.
+    AnimalKind.goat: [
+      const PartDef(PartRole.body, py: 0.52, rx: 0.15, ry: 0.17, rz: 0.36),
+      const PartDef(PartRole.body,
+          py: 0.46, rx: 0.12, ry: 0.11, rz: 0.28, slot: 1),
+      const PartDef(PartRole.head,
+          py: 0.64, pz: 0.32, oy: 0.06, oz: 0.08,
+          rx: 0.07, ry: 0.09, rz: 0.13, pitch: 0.2),
+      const PartDef(PartRole.head,
+          py: 0.64, pz: 0.32, oy: -0.06, oz: 0.14,
+          rx: 0.02, ry: 0.06, rz: 0.02, slot: 1),
+      ..._pair(const PartDef(PartRole.head,
+          px: 0, py: 0.64, pz: 0.32, ox: 0.04, oy: 0.16, oz: -0.02,
+          rx: 0.015, ry: 0.1, rz: 0.015, slot: 2, pitch: -0.7, roll: -0.2)),
+      ..._pair(const PartDef(PartRole.ear,
+          px: 0, py: 0.64, pz: 0.32, ox: 0.09, oy: 0.07, oz: 0.05,
+          rx: 0.06, ry: 0.015, rz: 0.025)),
+      const PartDef(PartRole.tail,
+          py: 0.6, pz: -0.36, oy: 0.05, rx: 0.02, ry: 0.06, rz: 0.02,
+          pitch: -0.6),
+      ..._pair(const PartDef(PartRole.leg,
+          px: 0.09, py: 0.38, pz: 0.24, oy: -0.2,
+          rx: 0.03, ry: 0.2, rz: 0.03, slot: 1)),
+      ..._pair(const PartDef(PartRole.leg,
+          px: 0.09, py: 0.38, pz: -0.24, oy: -0.2,
+          rx: 0.03, ry: 0.2, rz: 0.03, slot: 1, phase: 0.5)),
+    ],
+    // Cerdo trufero: redondo, hocico chato, orejas caídas y cola rizada.
+    AnimalKind.pig: [
+      const PartDef(PartRole.body, py: 0.34, rx: 0.22, ry: 0.22, rz: 0.42),
+      const PartDef(PartRole.head,
+          py: 0.36, pz: 0.36, oy: 0, oz: 0.12,
+          rx: 0.14, ry: 0.13, rz: 0.15),
+      const PartDef(PartRole.head,
+          py: 0.36, pz: 0.36, oy: -0.03, oz: 0.27,
+          rx: 0.06, ry: 0.05, rz: 0.04, slot: 2),
+      ..._pair(const PartDef(PartRole.ear,
+          px: 0, py: 0.36, pz: 0.36, ox: 0.08, oy: 0.11, oz: 0.07,
+          rx: 0.05, ry: 0.015, rz: 0.05, pitch: 0.5)),
+      const PartDef(PartRole.tail,
+          py: 0.4, pz: -0.42, oy: 0.03, oz: -0.03,
+          rx: 0.03, ry: 0.03, rz: 0.03, slot: 2),
+      ..._pair(const PartDef(PartRole.leg,
+          px: 0.11, py: 0.2, pz: 0.24, oy: -0.1,
+          rx: 0.045, ry: 0.11, rz: 0.045, slot: 1)),
+      ..._pair(const PartDef(PartRole.leg,
+          px: 0.11, py: 0.2, pz: -0.24, oy: -0.1,
+          rx: 0.045, ry: 0.11, rz: 0.045, slot: 1, phase: 0.5)),
+    ],
   };
 
   /// Cuántas piezas tiene la especie.
@@ -242,7 +343,10 @@ abstract final class AnimalRig {
       k == AnimalKind.deer ||
       k == AnimalKind.boar ||
       k == AnimalKind.aurochs ||
-      k == AnimalKind.fox;
+      k == AnimalKind.fox ||
+      k == AnimalKind.sheep ||
+      k == AnimalKind.goat ||
+      k == AnimalKind.pig;
 
   /// Fase (0–1) de una pata de cuadrúpedo: al caminar, secuencia lateral
   /// (atrás izq., delante izq., atrás der., delante der.); al galopar, las
@@ -298,7 +402,7 @@ abstract final class AnimalRig {
     // Echado: el cuerpo baja hasta casi apoyar el vientre.
     final drop = sleep * 0.55 + crouch * 0.06;
     final headPitch = headDown * 0.9 - alertness * 0.25 + sleep * 0.35;
-    final bob = def.kind == AnimalKind.pheasant
+    final bob = def.kind == AnimalKind.pheasant || def.kind == AnimalKind.hen
         ? math.sin(cyc) * 0.05 * walkK
         : 0.0;
     // Cabeceo al caminar (cuadrúpedos) y temblor de orejas a ratos.

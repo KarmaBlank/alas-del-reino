@@ -9,16 +9,22 @@ import '../../building/domain/build_state.dart';
 import '../../building/domain/plants.dart';
 import '../../camp/data/camp_store.dart';
 import '../../camp/presentation/camp_controller.dart';
+import '../../combat/domain/bow.dart' show ArrowTarget;
 import '../../coop/presentation/coop_controller.dart';
 import '../../interaction/domain/interact_target.dart';
 import '../../inventory/domain/inventory.dart';
 import '../../inventory/domain/item_catalog.dart';
 import '../../world/presentation/world_game.dart';
+import '../../wildlife/domain/animal_rig.dart';
+import '../../wildlife/domain/game_animals.dart';
+import '../domain/farm_animals.dart';
 import '../domain/farm_authority.dart';
 import '../domain/farm_items.dart';
 import '../domain/farm_state.dart';
 import '../domain/plots.dart';
+import 'farm_bodies.dart';
 import 'farm_view.dart';
+import 'farm_wild.dart';
 
 /// Una celda vista en el mundo: su centro en el suelo, sus ejes (x,
 /// arriba, z; z = x × arriba) y si el terreno deja ararla.
@@ -39,7 +45,9 @@ class FarmController {
       : _store = store ?? CampStore() {
     camp.frameHooks.add(_frame);
     final use = camp.onUse, up = camp.onUseUp, cancel = camp.onCancel;
+    final swing = camp.onSwingImpact;
     camp
+      ..onSwingImpact = ((at) => hitAt(at) || (swing?.call(at) ?? false))
       ..onUse = ((hand) => _onUse(hand) || (use?.call(hand) ?? false))
       ..onUseUp = (() {
         _onUseUp();
@@ -71,6 +79,9 @@ class FarmController {
   FarmState _state = FarmState();
   late FarmAuthority _authority = FarmAuthority(_state, build);
   FarmView? _view;
+  FarmBodies? _bodies;
+  FarmWild? _wild;
+  final List<SleepDart> _darts = [];
   bool _viewLoading = false, _disposed = false;
   int? _seed;
   double _clock = 0, _saveAt = 0;
@@ -111,6 +122,9 @@ class FarmController {
     final d = _store.readJson(['mundos', '$seed', 'granja.json']);
     if (d != null && coop.session == null) _state.loadJson(d);
     _cells.clear();
+    _wild = FarmWild(seed, game.flightWorld,
+        alive: (id) => _state.alive(id, _age),
+        nearBase: (at) => build().baseAt(at, extra: 8) != null);
   }
 
   void _resetState() {
@@ -129,12 +143,14 @@ class FarmController {
     camp.frameHooks.remove(_frame);
     camp.offerSources.remove(_offers);
     _view?.dispose();
+    _bodies?.dispose();
     hint.dispose();
   }
 
   // ── Cuadro ─────────────────────────────────────────────────────────
 
-  final vm.Vector3 _pos = vm.Vector3.zero();
+  final vm.Vector3 _pos = vm.Vector3.zero(), _prevPos = vm.Vector3.zero();
+  double _speed = 0;
 
   void _frame(double dt) {
     final seed = game.planetSeed;
@@ -150,10 +166,20 @@ class FarmController {
         }
       });
     }
+    _bodies ??= FarmBodies(game.scene);
     if (seed != _seed) _load(seed);
     _clock += dt;
     _watchSession();
+    _prevPos.setFrom(_pos);
     _pos.setFrom(game.localState.rider.position);
+    if (dt > 0) {
+      final v = math.min(_prevPos.distanceTo(_pos) / dt, 50.0);
+      _speed += (v - _speed) * (1 - math.exp(-8 * dt));
+    }
+    final mounted = game.localState.mounted;
+    _wild?.update(dt, _pos, _speed, mounted ? null : camp.inHand?.id,
+        camp.nightFactor);
+    _updateDarts(dt);
 
     _aimT -= dt;
     if (_aimT <= 0) {
@@ -164,6 +190,7 @@ class FarmController {
     _updateRain(dt);
     _view?.update(dt);
     _sync(dt);
+    _drawBodies();
 
     if (_dirty && _authorityHere && _clock - _saveAt > 20) {
       _saveAt = _clock;
@@ -223,6 +250,8 @@ class FarmController {
     }
     final hit = _rayGround();
     final tool = _tool;
+    final handId = camp.inHand?.id;
+    if (tool == null && handId != null && _aimHand(handId, hit)) return;
     if (hit == null || hit.at.distanceTo(_pos) > PlotRules.reach) {
       _setHint(null);
       _view?.showCells(const [], 0);
@@ -318,10 +347,46 @@ class FarmController {
         _showCells(sq, base,
             (k) => _state.plotsOf(base.id).containsKey(k) && _can > 0);
       case null:
-        _setHint(null);
+        _setHint(_followHint());
         _view?.showCells(const [], 0);
     }
   }
+
+  /// Avisos de lo que no es de la huerta: dardo, jaula, animal cargado o
+  /// comida que atrae. true si ya puso el aviso.
+  bool _aimHand(String id, ({vm.Vector3 at, bool water})? hit) {
+    if (id == FarmItems.dardo) {
+      _setHint('Clic  Lanzar dardo de sueño  ·  ${camp.inventory.count(id)}');
+    } else if (id == FarmItems.jaula) {
+      _setHint(_cageSpot(hit) != null
+          ? 'Clic  Armar la jaula'
+          : 'Apunta al suelo cerca para armar la jaula');
+    } else if (FarmAnimals.ofItem(id) != null) {
+      _setHint(_releaseHint());
+    } else {
+      return false;
+    }
+    _view?.showCells(const [], 0);
+    return true;
+  }
+
+  String? _followHint() {
+    final n = _wild?.followers.length ?? 0;
+    if (n == 0) return null;
+    return n == 1
+        ? 'Te sigue: llévala a un corral'
+        : 'Te siguen $n: llévalos a un corral';
+  }
+
+  /// Dónde armar la jaula (suelo firme cerca), o null.
+  vm.Vector3? _cageSpot(({vm.Vector3 at, bool water})? hit) {
+    if (hit == null || hit.water) return null;
+    if (hit.at.distanceTo(_pos) > CageRules.placeReach) return null;
+    return hit.at;
+  }
+
+  /// Hasta que exista el corral (parte 3).
+  String _releaseHint() => 'Suéltalo dentro de un corral';
 
   bool _aimWater = false;
 
@@ -399,6 +464,24 @@ class FarmController {
   // ── La mano: clic, soltar y clic derecho ───────────────────────────
 
   bool _onUse(ItemStack? hand) {
+    final id = hand?.id;
+    if (id == FarmItems.dardo && !game.localState.mounted) {
+      _throwDart();
+      return true;
+    }
+    if (id == FarmItems.jaula) {
+      final at = _cageSpot(_rayGround());
+      if (at == null) {
+        camp.say('Apunta al suelo cerca');
+      } else {
+        _request({'k': 'armar', 'p': [at.x, at.y, at.z]});
+      }
+      return true;
+    }
+    if (id != null && FarmAnimals.ofItem(id) != null) {
+      camp.say(_releaseHint());
+      return true;
+    }
     final a = _aimed;
     if (a == null) {
       if (_tool == _Tool.can && _aimWater) {
@@ -541,6 +624,7 @@ class FarmController {
   // ── E: cosechar (§4.6) ─────────────────────────────────────────────
 
   Iterable<InteractOffer> _offers() sync* {
+    yield* _animalOffers();
     final b = build();
     final base = b.baseAt(_pos);
     if (base == null) return;
@@ -568,6 +652,189 @@ class FarmController {
         },
       );
     }
+  }
+
+  Iterable<InteractOffer> _animalOffers() sync* {
+    final w = _wild;
+    if (w != null) {
+      for (final l in w.live.values) {
+        final a = l.agent;
+        if (a.drowsy <= 0 || a.dead || l.leaving) continue;
+        if (a.position.distanceTo(_pos) > 3) continue;
+        final sp = l.species, id = a.id;
+        yield InteractOffer(
+          key: 'granja-animal:$id',
+          point: a.position + a.position.normalized() * (a.def.length * 0.3),
+          radius: a.def.length * 0.4,
+          reach: 1.0,
+          label: 'E  Cargar ${sp.name.toLowerCase()}',
+          name: sp.name,
+          act: () {
+            _request({'k': 'cargar', 'i': id, 'sp': sp.id});
+            return true;
+          },
+        );
+      }
+    }
+    for (final c in _state.cages.values) {
+      if (c.at.distanceTo(_pos) > 3) continue;
+      final ready = _cageCatch(c);
+      final id = c.id;
+      yield InteractOffer(
+        key: 'granja-jaula:$id',
+        point: c.at + c.at.normalized() * 0.1,
+        radius: 0.15,
+        reach: 1.0,
+        label: ready != null
+            ? 'E  Sacar ${ready.name.toLowerCase()}'
+            : 'E  Levantar la jaula',
+        name: 'Jaula',
+        act: () {
+          if (ready != null) {
+            final hab = _wild?.habitatAt(c.at);
+            _request({
+              'k': 'vaciar',
+              'i': id,
+              'hab': hab?.index ?? -1,
+              'base': _cageNearBase(c),
+            });
+          } else {
+            _request({'k': 'levantar', 'i': id});
+          }
+          return true;
+        },
+      );
+    }
+  }
+
+  bool _cageNearBase(CageState c) => build().baseAt(c.at, extra: 8) != null;
+
+  /// Lo que tiene la jaula [c] ahora (null: vacía todavía).
+  FarmSpecies? _cageCatch(CageState c) {
+    if (!CageRules.ready(c.since, _age, nearBase: _cageNearBase(c))) {
+      return null;
+    }
+    return CageRules.catchOf(c.id, c.since, _wild?.habitatAt(c.at));
+  }
+
+  // ── Dardo de sueño (§5.4 b) ────────────────────────────────────────
+
+  void _throwDart() {
+    if (camp.inventory.count(FarmItems.dardo) < 1) return;
+    camp.spend(const {FarmItems.dardo: 1});
+    final eye = game.cameraPosition;
+    final dir = _cameraForward();
+    _darts.add(SleepDart(eye + dir * 0.15, dir));
+  }
+
+  void _updateDarts(double dt) {
+    final w = _wild;
+    if (w == null || _darts.isEmpty) return;
+    for (final d in _darts) {
+      final hit = d.advance(dt, (p) => w.nearest(p, 0.05)?.agent.id,
+          ground: (p) => p.length < game.flightWorld.surfaceRadius(p.normalized()));
+      if (hit != null) {
+        final l = w.live[hit]!;
+        l.agent.drowsy = SleepDart.sleepSec;
+        camp.say('${l.species.name} dormida: E para cargarla');
+      }
+    }
+    _darts.removeWhere((d) => d.done);
+  }
+
+  // ── Caza (§5.3) ────────────────────────────────────────────────────
+
+  /// Un golpe (hacha, espada) en [at]: mata al instante a un animal de
+  /// granja cerca. true si tocó uno.
+  bool hitAt(vm.Vector3 at, [double radius = 0.5]) {
+    final l = _wild?.nearest(at, radius);
+    if (l == null) return false;
+    _hunt(l);
+    return true;
+  }
+
+  void _hunt(FarmWildLive l) {
+    _wild?.remove(l.agent.id, dies: true);
+    camp.campView?.particles.chips(l.agent.position, l.agent.heading,
+        l.agent.position.normalized(),
+        color: vm.Vector3(0.9, 0.86, 0.8));
+    _request({'k': 'cazar', 'i': l.agent.id, 'sp': l.species.id});
+  }
+
+  /// Blancos para las flechas del arco (`combate.md`): los animales de
+  /// granja a ≤ 70 u de [near].
+  List<ArrowTarget> arrowTargets(vm.Vector3 near) => [
+        for (final l in _wild?.live.values ?? const <FarmWildLive>[])
+          if (!l.agent.dead &&
+              !l.leaving &&
+              l.agent.position.distanceTo(near) < 70)
+            (
+              key: 'granja:${l.agent.id}',
+              center: l.agent.position +
+                  l.agent.position.normalized() * (l.agent.def.length * 0.3),
+              radius: l.agent.def.length * 0.5,
+            ),
+      ];
+
+  /// Una flecha tocó el blanco [key] (de [arrowTargets]): muere al
+  /// instante. true si era de la granja.
+  bool arrowHit(String key, vm.Vector3 at) {
+    if (!key.startsWith('granja:')) return false;
+    final id = int.tryParse(key.substring(7));
+    final l = id == null ? null : _wild?.live[id];
+    if (l != null && !l.agent.dead) _hunt(l);
+    return true;
+  }
+
+  // ── Cuerpos (§11) ──────────────────────────────────────────────────
+
+  void _drawBodies() {
+    final b = _bodies;
+    if (b == null) return;
+    b.begin();
+    final cam = game.cameraPosition;
+    _wild?.draw(b, cam);
+    for (final d in _darts) {
+      b.stick(d.position - d.direction * 0.09, d.position, 0.004, 0x8a6a44);
+      b.ball(d.position - d.direction * 0.09, 0.008, 0xe9e2d0);
+    }
+    _drawCaught(b, cam);
+    b.end();
+  }
+
+  final Map<AnimalKind, List<PartPose>> _caughtPoses = {};
+
+  void _drawCaught(FarmBodies b, vm.Vector3 cam) {
+    for (final c in _state.cages.values) {
+      if (c.at.distanceTo(cam) > 40) continue;
+      final sp = _cageCatch(c);
+      if (sp == null) continue;
+      final def = sp.def;
+      final poses = _caughtPoses.putIfAbsent(def.kind,
+          () => [for (var i = 0; i < AnimalRig.count(def.kind); i++) PartPose()]);
+      final len = math.min(def.length, 0.2);
+      AnimalRig.pose(def,
+          len: len,
+          speed: 0,
+          gait: 0,
+          headDown: 0.3,
+          alertness: 0,
+          t: _clock + c.id,
+          out: poses,
+          sleep: 0.6);
+      final up = c.at.normalized();
+      b.frame(up, _cageAxis(c));
+      b.body(poses, c.at + up * 0.02, def, 1, 1);
+    }
+  }
+
+  vm.Vector3 _cageAxis(CageState c) {
+    final up = c.at.normalized();
+    final ref = up.y.abs() < 0.9 ? vm.Vector3(0, 1, 0) : vm.Vector3(1, 0, 0);
+    final x = up.cross(ref)..normalize();
+    final yaw = (c.id * 2.399963) % (2 * math.pi);
+    final z = x.cross(up)..normalize();
+    return x * math.cos(yaw) + z * math.sin(yaw);
   }
 
   // ── Lluvia (§4.4) ──────────────────────────────────────────────────
@@ -628,6 +895,19 @@ class FarmController {
         final born = _shown.putIfAbsent(key, () => v.clock);
         v.put(key, recs, recs.length ~/ _stride, shadow: shadow, born: born);
       }
+    }
+    for (final c in _state.cages.values) {
+      if (c.at.distanceTo(cam) > _drawRange) continue;
+      final key = ('jaula', c.id);
+      keep.add(key);
+      final up = c.at.normalized();
+      final x = _cageAxis(c);
+      final z = x.cross(up)..normalize();
+      final rec = _record((at: c.at, x: x, up: up, z: z, ground: true), 1,
+          FarmView.cage);
+      final born = _shown.putIfAbsent(key, () => v.clock);
+      v.put(key, rec, 1, shadow: c.at.distanceTo(cam) < _shadowRange,
+          born: born);
     }
     for (final k in _shown.keys.toList()) {
       if (!keep.contains(k)) {
@@ -719,6 +999,8 @@ class FarmController {
         camp.say('No se pudo arar');
       case 'sembrar':
         camp.say('No se pudo sembrar');
+      case 'armar':
+        camp.say('Ya hay ${CageRules.maxPerWorld} jaulas en este mundo');
     }
   }
 
@@ -733,6 +1015,9 @@ class FarmController {
   void _apply(Map<String, Object?> c) {
     final fx = _state.apply(c, me: _me);
     _dirty = true;
+    if (c['k'] == 'ida') {
+      _wild?.remove((c['i'] as num).toInt(), dies: c['m'] == 'cazar');
+    }
     if (fx.spent.isNotEmpty) camp.spend(fx.spent);
     if (fx.gained.isNotEmpty) {
       camp.receive(fx.gained);

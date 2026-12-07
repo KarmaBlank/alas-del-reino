@@ -1,5 +1,7 @@
 import '../../building/domain/build_state.dart';
 import '../../building/domain/plants.dart';
+import '../../wildlife/domain/game_animals.dart';
+import 'farm_animals.dart';
 import 'farm_state.dart';
 import 'plots.dart';
 
@@ -84,6 +86,41 @@ class FarmAuthority {
           }
         }
         return ok.isEmpty ? null : out('cosechada', {'c': ok, 'o': loot});
+      // ── Animales salvajes (§5.3, §5.4) ─────────────────────────────
+      case 'cazar':
+      case 'cargar':
+        final id = _int(r['i']);
+        final sp = FarmAnimals.of(r['sp'] as String? ?? '');
+        if (sp == null || !state.alive(id, now)) return null;
+        return out('ida', {
+          'i': id,
+          'm': r['k'],
+          'h': now + FarmSpawner.respawnSec,
+          'o': r['k'] == 'cazar' ? FarmAnimals.loot(sp) : {sp.item: 1},
+        });
+      case 'armar':
+        final p = r['p'];
+        if (p is! List || p.length != 3) return null;
+        if (state.cages.length >= CageRules.maxPerWorld) return null;
+        return out('jaula', {'op': 'armada', 'i': state.nextId, 'p': p});
+      case 'levantar':
+        final id = _int(r['i']);
+        if (!state.cages.containsKey(id)) return null;
+        return out('jaula', {'op': 'levantada', 'i': id});
+      case 'vaciar':
+        final cage = state.cages[_int(r['i'])];
+        if (cage == null) return null;
+        if (!CageRules.ready(cage.since, now, nearBase: r['base'] == true)) {
+          return null;
+        }
+        final hab = r['hab'] is int &&
+                (r['hab'] as int) >= 0 &&
+                (r['hab'] as int) < AnimalHabitat.values.length
+            ? AnimalHabitat.values[r['hab'] as int]
+            : null;
+        final sp = CageRules.catchOf(cage.id, cage.since, hab);
+        if (sp == null) return null;
+        return out('jaula', {'op': 'vaciada', 'i': cage.id, 'o': {sp.item: 1}});
     }
     return null;
   }
