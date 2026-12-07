@@ -1,6 +1,7 @@
 # Spec: Clima, lluvia, tormentas y un mar vivo
 
-Estado: **Borrador** (2026-12-05, pedido del dueño). Amplía `water.md`
+Estado: **Aprobado** (2026-12-07: el dueño pidió «empieza a ver el tema
+climático»; borrador del 2026-12-05). En implementación, ver §10. Amplía `water.md`
 (mar y olas), `clouds.md` (nubes y viento) y `pulido_visual.md` §2.
 
 ## 1. Qué se busca
@@ -129,3 +130,43 @@ Cada paso lleva su medición con `--medir`.
 - **Tormentas bonitas y con poco riesgo**: los rayos solo son un peligro
   al volar muy alto en plena tormenta (aviso con relámpagos cercanos
   antes). En el suelo no hacen daño.
+
+## 10. Implementación (2026-12-07)
+
+Feature `lib/features/weather/{domain,data,presentation}`. Lo que quedó
+abierto en el borrador lo decidió la sesión del clima; cada decisión
+lleva su porqué.
+
+### 10.1 Celdas (fase 1, `weather/domain`)
+
+- `WeatherField.sample(p, t)` es función pura de (semilla, tiempo,
+  lugar). Celdas de **2000 u** en una rejilla 3D del mundo, arrastradas
+  por el viento de las nubes ×0,6 (`CloudField.wind`). Se interpolan las
+  8 esquinas con *smoothstep*: no hay bordes entre celdas.
+- Cada celda tiene un ciclo propio de **22–40 min** reales: despejada
+  hasta el 40 % del ciclo, se carga hasta el 70 % y se descarga hasta el
+  95 %. Cuánto se carga en cada vuelta lo decide la semilla. No se usan
+  presión ni temperatura por celda: una sola «carga» (intensidad 0..1)
+  basta para el ciclo y es más fácil de afinar. La temperatura viene de
+  la región.
+- Etapas por intensidad: despejado < 0,2 ≤ nublado < 0,45 ≤ lluvia
+  < 0,72 ≤ tormenta.
+- La región (`WeatherRegion`, adaptador `PlanetWeatherRegion` sobre los
+  ruidos climáticos del generador) pone un techo: humedad 0 (desierto)
+  nunca pasa de nublado; mar abierto = 0,85. Reparto medido en 200 h
+  (semilla 7): desierto 96 % despejado; humedad media 62/27/10/2 %;
+  mar 54/27/14/6 % (despejado/nublado/lluvia/tormenta). Chill: casi
+  siempre se puede volar con sol.
+- Parámetros (0..1) de `WeatherSample`: `cloudCover` (0,45, la de
+  siempre, → 0,86), `cloudLower`, `rain`, `snow` (la lluvia con
+  temperatura < 0, más fría con la altura), `storm`, `wind`, `waves`,
+  `gloom`, `wetness`.
+- **Mojado sin estado**: es el máximo de la lluvia de los últimos ~24 min
+  (17 muestras cada 90 s) atenuada por `exp(-edad / 8 min)`. Así también
+  es función pura del tiempo y en coop todos ven los mismos charcos.
+- `WeatherTracker` mide cada 0,5 s donde está la cámara y suaviza en
+  1,5 s (CPU: 17 × 8 hashes por medida, muy por debajo de 0,1 ms).
+- **Coop**: `WeatherState` = semilla + clima forzado opcional
+  (`WeatherOverride`, con JSON). Lo demás sale del reloj compartido.
+- **Para probar**: `WL_CLIMA=despejado|nublado|lluvia|tormenta` fuerza
+  ese clima (entra con fundido de 20 s).

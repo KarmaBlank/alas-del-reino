@@ -27,7 +27,7 @@ Cada sistema se describe aquí **antes** de programarse (ver `CLAUDE.md`).
 | [recursos.md](recursos.md) | Fase 3: recursos, inventario, barra, crafteo y UI; tala estilo Valheim, fogata, antorcha, lecho, dormir, noche con luces locales, reaparición, guardado y coop | Aprobado (en curso) |
 | [primera_persona.md](primera_persona.md) | Fase 0/3: proporción del viajero (×1,8), 1.ª persona por defecto y 3.ª al montar, manos a la vista con lo que llevas, tajo horizontal con sacudida, hojas y franja de voxels | Aprobado (2026-12-07, pedido del dueño; implementado) |
 | [pesca_y_cocina.md](pesca_y_cocina.md) | Fase 8: fauna de caza que huye (piezas instanciadas), trampas, pesca con el minijuego de Ecos en 3D, buceo con cardúmenes y aliento, cocina en la fogata con calidad y efectos | Aprobado (en curso; §13 fauna viva) |
-| [clima.md](clima.md) | Clima por celdas, lluvia, tormentas, olas que rompen en la orilla, charcos como BotW | Borrador |
+| [clima.md](clima.md) | Clima por celdas, lluvia, tormentas, olas que rompen en la orilla, charcos como BotW | Aprobado (2026-12-07, pedido del dueño; en implementación) |
 | [pulido_visual.md](pulido_visual.md) | Observaciones del dueño: parpadeo del agua en nubes, fundido de escenografía, ave en el agua, nubes reactivas, pasto, cascadas, bosques, stress test | Borrador |
 | [guia.md](guia.md) | Primeros pasos (tutorial que avanza solo) y panel de controles F1 | Aprobado (implementado) |
 | [ui.md](ui.md) | Sistema de UI «Cuaderno de viaje»: tokens, zonas de la pantalla, tres canales de aviso, teclas como píldoras, fundidos; estudio y sistema en `docs/design/` | Aprobado (base implementada; migración en curso) |
