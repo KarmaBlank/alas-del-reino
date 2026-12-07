@@ -55,4 +55,73 @@ abstract final class PlanMeshes {
     }
     return MeshArrays(pos, nor, col, uv, ind);
   }
+
+  /// La misma malla con el alfa de cada vértice en 1: el alfa del color
+  /// marca la superficie (0,3 corteza, 0,6 piedra) y el material sin luz
+  /// lo multiplica, así un fantasma de madera casi no se veía.
+  static MeshArrays opaque(MeshArrays m) {
+    final col = Float32List.fromList(m.colors);
+    for (var i = 3; i < col.length; i += 4) {
+      col[i] = 1;
+    }
+    return MeshArrays(m.positions, m.normals, col, m.uvs, m.indices);
+  }
+
+  /// Caja de selección en alambre (12 barras de grosor [bar]) entre [lo] y
+  /// [hi], con un alto mínimo [minHeight]: asoma sobre el pasto aunque la
+  /// pieza sea un suelo de 4 cm (`construccion.md` §2).
+  static MeshArrays selectionBox(Vector3 lo, Vector3 hi,
+      {double bar = 0.012, double minHeight = 0.3, double pad = 0.01}) {
+    final a = lo - Vector3.all(pad);
+    final b = hi + Vector3.all(pad);
+    if (b.y - lo.y < minHeight) b.y = lo.y + minHeight;
+    final xs = [a.x, b.x], ys = [a.y, b.y], zs = [a.z, b.z];
+    final boxes = <(Vector3, Vector3)>[];
+    final h = bar / 2;
+    for (final y in ys) {
+      for (final z in zs) {
+        boxes.add((Vector3(a.x - h, y - h, z - h), Vector3(b.x + h, y + h, z + h)));
+      }
+    }
+    for (final x in xs) {
+      for (final z in zs) {
+        boxes.add((Vector3(x - h, a.y - h, z - h), Vector3(x + h, b.y + h, z + h)));
+      }
+    }
+    for (final x in xs) {
+      for (final y in ys) {
+        boxes.add((Vector3(x - h, y - h, a.z - h), Vector3(x + h, y + h, b.z + h)));
+      }
+    }
+    final n = boxes.length;
+    final pos = Float32List(n * 24 * 3), nor = Float32List(n * 24 * 3);
+    final col = Float32List(n * 24 * 4)..fillRange(0, n * 24 * 4, 1);
+    final uv = Float32List(n * 24 * 2);
+    final ind = Uint32List(n * 36);
+    // Cara: normal y sus 4 esquinas (bits x, y, z de la caja).
+    const faces = [
+      ([1.0, 0.0, 0.0], [1, 3, 7, 5]),
+      ([-1.0, 0.0, 0.0], [0, 4, 6, 2]),
+      ([0.0, 1.0, 0.0], [2, 6, 7, 3]),
+      ([0.0, -1.0, 0.0], [0, 1, 5, 4]),
+      ([0.0, 0.0, 1.0], [4, 5, 7, 6]),
+      ([0.0, 0.0, -1.0], [0, 2, 3, 1]),
+    ];
+    var v = 0, k = 0;
+    for (final (l, u) in boxes) {
+      for (final (nn, q) in faces) {
+        final base = v;
+        for (final c in q) {
+          pos[v * 3] = c & 1 == 0 ? l.x : u.x;
+          pos[v * 3 + 1] = c & 2 == 0 ? l.y : u.y;
+          pos[v * 3 + 2] = c & 4 == 0 ? l.z : u.z;
+          nor.setAll(v * 3, nn);
+          v++;
+        }
+        ind.setAll(k, [base, base + 1, base + 2, base, base + 2, base + 3]);
+        k += 6;
+      }
+    }
+    return MeshArrays(pos, nor, col, uv, ind);
+  }
 }

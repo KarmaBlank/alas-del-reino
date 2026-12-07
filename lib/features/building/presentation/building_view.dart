@@ -9,6 +9,8 @@ import '../../resources/presentation/particles.dart';
 import '../../scenery/data/mesh_arrays.dart';
 import '../../scenery/presentation/instance_layer.dart';
 import '../data/piece_meshes.dart';
+import '../data/piece_records.dart';
+import '../data/plan_meshes.dart';
 import '../domain/mount_gear.dart';
 import '../domain/pieces.dart';
 
@@ -110,37 +112,61 @@ class BuildingView {
 
   // ── Fantasma (§5) ──────────────────────────────────────────────────
 
-  Node? _ghost;
+  Node? _ghost, _box;
   String? _ghostType;
   bool? _ghostOk;
-  final Map<String, MeshGeometry> _ghostGeo = {};
+  final Map<String, MeshGeometry> _ghostGeo = {}, _boxGeo = {};
   static final _good = UnlitMaterial()
     ..alphaMode = AlphaMode.blend
-    ..baseColorFactor = vm.Vector4(0.45, 1, 0.5, 0.45);
+    ..baseColorFactor = vm.Vector4(0.45, 1, 0.5, 0.5);
   static final _bad = UnlitMaterial()
     ..alphaMode = AlphaMode.blend
-    ..baseColorFactor = vm.Vector4(1, 0.35, 0.3, 0.45);
+    ..baseColorFactor = vm.Vector4(1, 0.35, 0.3, 0.5);
+  static final _goodBox = UnlitMaterial()
+    ..alphaMode = AlphaMode.blend
+    ..baseColorFactor = vm.Vector4(0.55, 1, 0.6, 0.9);
+  static final _badBox = UnlitMaterial()
+    ..alphaMode = AlphaMode.blend
+    ..baseColorFactor = vm.Vector4(1, 0.4, 0.35, 0.9);
 
   /// Muestra el fantasma de [type] con la matriz [m] (null: lo esconde).
   void showGhost(String? type, vm.Matrix4? m, bool ok) {
     if (type == null || m == null) {
       if (_ghost != null) root.remove(_ghost!);
-      _ghost = null;
+      if (_box != null) root.remove(_box!);
+      _ghost = _box = null;
       _ghostType = null;
       return;
     }
     if (_ghost == null || _ghostType != type || _ghostOk != ok) {
       if (_ghost != null) root.remove(_ghost!);
+      if (_box != null) root.remove(_box!);
+      // Alfa pareja (el alfa del vértice es la marca de superficie).
       final geo = _ghostGeo.putIfAbsent(
-          type, () => MeshGeometry.fromMeshData(_data(PieceMeshes.build(type))));
+          type,
+          () => MeshGeometry.fromMeshData(
+              _data(PlanMeshes.opaque(PieceMeshes.build(type)))));
       _ghost = Node(name: 'fantasma', mesh: Mesh(geo, ok ? _good : _bad))
         ..shadowCastingMode = ShadowCastingMode.off
         ..layers = RenderLayers.clouds;
-      root.add(_ghost!);
+      // La caja de selección: asoma sobre el pasto aunque sea un suelo.
+      final box = _boxGeo.putIfAbsent(type, () {
+        final def = Pieces.of(type)!;
+        final (lo, hi) = PieceRecords.aimBox(def);
+        return MeshGeometry.fromMeshData(
+            _data(PlanMeshes.selectionBox(lo, hi)));
+      });
+      _box = Node(name: 'fantasma-caja', mesh: Mesh(box, ok ? _goodBox : _badBox))
+        ..shadowCastingMode = ShadowCastingMode.off
+        ..layers = RenderLayers.clouds;
+      root
+        ..add(_ghost!)
+        ..add(_box!);
       _ghostType = type;
       _ghostOk = ok;
     }
     _ghost!.localTransform = m;
+    _box!.localTransform = m;
   }
 
   // ── Planos y andamios (§9.2) ───────────────────────────────────────

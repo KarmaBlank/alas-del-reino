@@ -77,6 +77,10 @@ Pruebas: `test/features/building/`.
 - El martillo se ve en la mano (3.ª y 1.ª persona) como el pico; sus
   clics los toma la obra, no el tajo.
 - Con el martillo, **E** sigue usando lo de delante (cofres, macetas).
+- El fantasma va con alfa pareja (sin la marca de superficie del color
+  de vértice, que lo dejaba casi invisible en madera) y con una **caja de
+  selección** en alambre, verde o roja, del tamaño de la pieza y de al
+  menos 0,3 u de alto: un suelo de 4 cm se ve aunque lo tape el pasto.
 
 ## 3. La grilla 3D
 

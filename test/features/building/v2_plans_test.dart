@@ -6,6 +6,7 @@ import 'package:alas_del_reino/features/building/domain/build_authority.dart';
 import 'package:alas_del_reino/features/building/domain/build_grid.dart';
 import 'package:alas_del_reino/features/building/domain/build_state.dart';
 import 'package:alas_del_reino/features/building/domain/pieces.dart';
+import 'package:alas_del_reino/features/scenery/data/mesh_arrays.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vector_math/vector_math.dart';
 
@@ -233,6 +234,41 @@ void main() {
       expect(m.position(a.vertexCount).x, closeTo(a.position(0).x + 10, 1e-4));
       for (var i = 0; i < m.vertexCount; i++) {
         expect(m.normal(i).length, closeTo(1, 1e-3));
+      }
+    });
+  });
+
+  group('Fantasma visible (§2)', () {
+    // Signo de (b − a) × (c − a) contra la normal del vértice: el mismo
+    // giro en todas las mallas del juego (si no, el motor las descarta).
+    double winding(MeshArrays m, int t) {
+      final a = m.position(m.indices[t * 3]);
+      final b = m.position(m.indices[t * 3 + 1]);
+      final cc = m.position(m.indices[t * 3 + 2]);
+      return (b - a).cross(cc - a).dot(m.normal(m.indices[t * 3]));
+    }
+
+    test('el fantasma no hereda el alfa de la marca de superficie', () {
+      final m = PlanMeshes.opaque(PieceMeshes.build(Pieces.suelo));
+      for (var i = 3; i < m.colors.length; i += 4) {
+        expect(m.colors[i], 1);
+      }
+    });
+
+    test('la caja de selección asoma sobre el pasto con el giro del juego',
+        () {
+      final box = PlanMeshes.selectionBox(
+          Vector3(-0.2, 0, -0.2), Vector3(0.2, 0.04, 0.2));
+      expect(box.triangleCount, 12 * 12);
+      var top = -1.0;
+      for (var i = 0; i < box.vertexCount; i++) {
+        if (box.position(i).y > top) top = box.position(i).y;
+      }
+      expect(top, greaterThanOrEqualTo(0.3));
+      final ref = PieceMeshes.build(Pieces.pared);
+      final sign = winding(ref, 0).sign;
+      for (var t = 0; t < box.triangleCount; t++) {
+        expect(winding(box, t).sign, sign, reason: 'triángulo $t');
       }
     });
   });
