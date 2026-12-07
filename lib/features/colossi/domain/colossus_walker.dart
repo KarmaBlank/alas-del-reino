@@ -59,8 +59,13 @@ abstract final class ColossusShape {
 /// articulaciones (12 floats cada una:
 /// posición y ejes X, Y, Z) para la malla con *skinning*.
 class ColossusWalker {
-  ColossusWalker(this.route, this.ground, {this.speed = 3, double start = 0})
-    : distance = start {
+  ColossusWalker(
+    this.route,
+    this.ground, {
+    this.speed = 3,
+    double start = 0,
+    this.scale = 1,
+  }) : distance = start {
     _dir.setFrom(route.at(distance));
     _tangentAt(distance, _fwd);
     for (var k = 0; k < 4; k++) {
@@ -94,6 +99,12 @@ class ColossusWalker {
 
   ColossusRoute route;
   final ColossusGround ground;
+
+  /// Tamaño respecto de [ColossusShape] (cada especie el suyo,
+  /// `colosales.md` §9.4). Todo el cuerpo crece igual: medidas, paso y
+  /// los ejes de los marcos (la malla con *skinning* crece con ellos).
+  final double scale;
+  double get _stride => stride * scale;
 
   /// Rapidez de crucero (u/s) y la de ahora (arranca y frena despacio).
   final double speed;
@@ -224,7 +235,7 @@ class ColossusWalker {
     final p = route.at(s);
     _tangentAt(s, _b);
     // Con el rumbo de ahora si está cerca: el cuerpo gira despacio.
-    if (s - distance < stride) {
+    if (s - distance < _stride) {
       _c.setFrom(_fwd);
       _projectTangent(_c, p);
       _b.setFrom(_c);
@@ -233,8 +244,11 @@ class ColossusWalker {
     _d.normalize();
     out
       ..setFrom(p * ground(p))
-      ..addScaled(_d, ColossusShape.side(leg) * ColossusShape.footX)
-      ..addScaled(_b, ColossusShape.front(leg) * ColossusShape.hipZ + ahead);
+      ..addScaled(_d, ColossusShape.side(leg) * (scale * ColossusShape.footX))
+      ..addScaled(
+        _b,
+        ColossusShape.front(leg) * (scale * ColossusShape.hipZ) + ahead,
+      );
     // Al suelo de verdad en ese lugar.
     _e
       ..setFrom(out)
@@ -244,7 +258,7 @@ class ColossusWalker {
 
   /// Fase (0–1) de la pata [leg] dentro de su ciclo: < [swing] en el aire.
   double _phase(int leg) {
-    final p = travel / stride - offsets[leg];
+    final p = travel / _stride - offsets[leg];
     return p - p.floorToDouble();
   }
 
@@ -254,8 +268,8 @@ class ColossusWalker {
       // Apoyada desde u = swing: aterrizó 0,375 de paso adelante y el
       // cuerpo avanzó desde entonces. En el aire: sale de atrás del todo.
       final ahead = u < swing
-          ? -0.375 * stride
-          : 0.375 * stride - (u - swing) * stride;
+          ? -0.375 * _stride
+          : 0.375 * _stride - (u - swing) * _stride;
       _footHome(k, distance, ahead, _feet[k]);
       _base[k].setFrom(_feet[k]);
       _swinging[k] = false;
@@ -270,14 +284,14 @@ class ColossusWalker {
         // Levanta: de donde está a 0,375 de paso adelante de la cadera,
         // donde estará el cuerpo al aterrizar.
         _lift[k].setFrom(_base[k]);
-        final land = distance + (swing - u) * stride;
-        _footHome(k, math.min(route.length, land), 0.375 * stride, _target[k]);
+        final land = distance + (swing - u) * _stride;
+        _footHome(k, math.min(route.length, land), 0.375 * _stride, _target[k]);
       } else if (!inAir && _swinging[k]) {
         // Aterriza: queda clavado ahí.
         _feet[k].setFrom(_target[k]);
         _base[k].setFrom(_target[k]);
         footfalls.add(_target[k].clone());
-        _bobV -= 4.5;
+        _bobV -= 4.5 * scale;
       }
       _swinging[k] = inAir;
       if (inAir) {
@@ -293,7 +307,7 @@ class ColossusWalker {
           ..normalize();
         _feet[k]
           ..setFrom(_base[k])
-          ..addScaled(_a, lift * math.sin(math.pi * t));
+          ..addScaled(_a, lift * scale * math.sin(math.pi * t));
       }
     }
   }
@@ -339,10 +353,10 @@ class ColossusWalker {
     _up.crossInto(_f, _right);
     _right.normalize();
     // Se mece hacia el lado que apoya (el contrario a la pata en el aire).
-    final sway = math.sin(2 * math.pi * (travel / stride)) * 1.5;
+    final sway = math.sin(2 * math.pi * (travel / _stride)) * 1.5 * scale;
     _origin
       ..setFrom(_dir * r)
-      ..addScaled(_up, ColossusShape.hipHeight + _bob)
+      ..addScaled(_up, (scale * ColossusShape.hipHeight) + _bob)
       ..addScaled(_right, sway);
     _writeFrames();
   }
@@ -355,31 +369,31 @@ class ColossusWalker {
     out
       ..setFrom(_origin)
       ..addScaled(_right, x)
-      ..addScaled(_up, y - ColossusShape.hipHeight)
+      ..addScaled(_up, y - (scale * ColossusShape.hipHeight))
       ..addScaled(_f, z);
   }
 
   void _writeFrames() {
     final out = frames;
     _put(out, ColossusShape.body, _origin, _right, _up, _f);
-    final phase = travel / stride;
+    final phase = travel / _stride;
     // Cuello: cabecea con el paso y mira hacia donde gira; despacio mira
     // alrededor.
     final look = 0.12 * math.sin(_time * 0.07) + 0.08 * math.sin(_time * 0.023);
     final yaw = (_yawRate * 6).clamp(-0.25, 0.25) + look;
     final nod =
         0.05 * math.sin(2 * math.pi * 2 * phase) - _bob * 0.01 + 0.03 * look;
-    final s = ColossusShape.neckBase;
+    final s = ColossusShape.neckBase * scale;
     _local(s.x, s.y, s.z, _a);
     _dirInBody(yaw, 0.34 + nod, _b); // ~20° arriba
     _frameAlong(ColossusShape.neckJ, _a, _b);
     _c
       ..setFrom(_a)
-      ..addScaled(_b, ColossusShape.neck);
+      ..addScaled(_b, (scale * ColossusShape.neck));
     _dirInBody(yaw * 1.4, 0.05 - nod * 1.5, _b);
     _frameAlong(ColossusShape.headJ, _c, _b);
     // Cola: atrás y abajo; sigue el giro con retraso y se mece.
-    final t = ColossusShape.tailBase;
+    final t = ColossusShape.tailBase * scale;
     _local(t.x, t.y, t.z, _a);
     final tailYaw =
         math.pi +
@@ -391,9 +405,9 @@ class ColossusWalker {
     for (var k = 0; k < 4; k++) {
       final sd = ColossusShape.side(k);
       _local(
-        sd * ColossusShape.hipX,
-        ColossusShape.hipHeight,
-        ColossusShape.front(k) * ColossusShape.hipZ,
+        sd * (scale * ColossusShape.hipX),
+        (scale * ColossusShape.hipHeight),
+        ColossusShape.front(k) * (scale * ColossusShape.hipZ),
         _a,
       );
       _c
@@ -403,8 +417,8 @@ class ColossusWalker {
       solveTwoBone(
         _a,
         _feet[k],
-        ColossusShape.upper,
-        ColossusShape.lower,
+        (scale * ColossusShape.upper),
+        (scale * ColossusShape.lower),
         _c,
         _knees[k],
       );
@@ -457,7 +471,18 @@ class ColossusWalker {
     _put(frames, j, at, _x, _d, _e);
   }
 
-  static void _put(
+  void _put(
+    Float64List out,
+    int j,
+    Vector3 p,
+    Vector3 x,
+    Vector3 y,
+    Vector3 z,
+  ) {
+    _putAxes(out, j, p, x * scale, y * scale, z * scale);
+  }
+
+  static void _putAxes(
     Float64List out,
     int j,
     Vector3 p,

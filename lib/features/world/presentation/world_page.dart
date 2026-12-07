@@ -11,6 +11,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/ui/ui_components.dart';
 import '../../../core/ui/ui_tokens.dart';
+import '../../colossi/domain/protected_zones.dart';
+import '../../colossi/domain/terrain_cost_map.dart' show ProtectedZone;
 import '../../colossi/presentation/colossus_controller.dart';
 import '../../../app/app_version.dart';
 import '../../coop/presentation/coop_controller.dart';
@@ -131,6 +133,16 @@ class _WorldPageState extends State<WorldPage> {
     _game,
     villages: () => _villages.world,
     scare: _wild.scareFrom,
+    // Lo que los jugadores construyeron: el rumbo lo esquiva (§9.2).
+    keepouts: () => [
+      for (final b in _building.state.bases.values)
+        ProtectedZone.at(
+          b.center.normalized(),
+          _building.state.radiusOf(b.id) + ProtectedZones.margin,
+        ),
+      for (final p in _camp.placed)
+        ProtectedZone.at(p.position.normalized(), ProtectedZones.margin),
+    ],
   );
 
   /// La música sintetizada (`audio.md` §8).
@@ -187,8 +199,7 @@ class _WorldPageState extends State<WorldPage> {
       case PadAction.slap:
         _race.slap();
       case PadAction.race:
-        // View abandona; se larga cruzando el rayo (`coop_loop.md` §3.1).
-        _race.abandon();
+        _race.toggle();
       case PadAction.newRace:
         _race.newRace();
       case PadAction.menu:
@@ -388,12 +399,6 @@ class _WorldPageState extends State<WorldPage> {
       if (event is KeyUpEvent) _creatures.releaseCompanionKey();
       return KeyEventResult.handled;
     }
-    // C se mantiene para agacharse (`primera_persona.md` §10).
-    if (event.logicalKey == LogicalKeyboardKey.keyC && !_showStart) {
-      if (event is KeyDownEvent) _game.crouchHeld = true;
-      if (event is KeyUpEvent) _game.crouchHeld = false;
-      return KeyEventResult.handled;
-    }
     // E se suelta: termina lo que se mantenía (arrancar, desarmar).
     if (event is KeyUpEvent && event.logicalKey == LogicalKeyboardKey.keyE) {
       _camp.interactUp();
@@ -512,11 +517,13 @@ class _WorldPageState extends State<WorldPage> {
       _game.nextBird();
       return KeyEventResult.handled;
     }
+    if (key == LogicalKeyboardKey.keyC) {
+      // Carrera aquí (o abandonarla); con Mayús, limpia (sin poderes).
+      _race.toggle(clean: HardwareKeyboard.instance.isShiftPressed);
+      return KeyEventResult.handled;
+    }
     if (key == LogicalKeyboardKey.keyN) {
-      // Corriendo, N abandona; si no, carrera nueva en otro circuito
-      // (desde el podio). Las carreras se largan cruzando el rayo de un
-      // santuario despierto (`coop_loop.md` §3.1).
-      if (_race.abandon()) return KeyEventResult.handled;
+      // Carrera nueva en otro circuito (desde el podio, sin revancha).
       _race.newRace(clean: HardwareKeyboard.instance.isShiftPressed);
       return KeyEventResult.handled;
     }

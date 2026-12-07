@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:vector_math/vector_math.dart';
 
 import '../../flight/domain/flight_world.dart';
@@ -28,6 +30,11 @@ class PlanetFlightWorld implements FlightWorld {
   final SeaWaves waves;
   double time = 0;
 
+  /// Suelo que camina (el lomo de un colosal, `colosales.md` §9.1): el
+  /// radio de su superficie en esa dirección, o null. Lo pone el
+  /// controlador de colosales solo mientras el viajero va encima.
+  double? Function(Vector3 unitDirection)? deck;
+
   @override
   double get seaRadius => sampler.config.radius;
 
@@ -36,6 +43,12 @@ class PlanetFlightWorld implements FlightWorld {
   /// [TerrainSampler.swell]); el dibujo del agua usa el mismo valor.
   @override
   double surfaceRadius(Vector3 d) {
+    final top = deck?.call(d);
+    if (top != null) return math.max(top, _ground(d));
+    return _ground(d);
+  }
+
+  double _ground(Vector3 d) {
     final e = sampler.elevation(d.x, d.y, d.z);
     final r = sampler.config.radius;
     if (e > 0) {
@@ -57,6 +70,7 @@ class PlanetFlightWorld implements FlightWorld {
 
   @override
   bool isWater(Vector3 d) {
+    if (deck?.call(d) case final top? when top > _ground(d)) return false;
     final e = sampler.elevation(d.x, d.y, d.z);
     if (e <= 0) return true;
     final lake = sampler.lakeLevel(d.x, d.y, d.z);

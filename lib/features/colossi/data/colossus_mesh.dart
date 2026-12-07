@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:vector_math/vector_math.dart';
 
 import '../../creatures/data/creature_mesh.dart';
+import '../domain/colossus_kinds.dart';
 import '../domain/colossus_walker.dart';
 
 /// La malla de la tortuga colosal (`colosales.md` §7.2), con *skinning*:
@@ -12,8 +13,11 @@ import '../domain/colossus_walker.dart';
 /// y = 0). [reduced]: la de lejos (~10 % de los triángulos, sin pasto ni
 /// garras). Sin motor: corre en un isolate y se prueba.
 class ColossusMesh {
-  ColossusMesh({this.reduced = false}) : rest = ColossusWalker.restFrames() {
+  ColossusMesh({this.reduced = false, this.kind = ColossusKind.tortuga})
+    : rest = ColossusWalker.restFrames() {
+    _paint();
     _shell();
+    if (kind.plaza > 0) _plaza();
     _body();
     _neckAndHead();
     _tail();
@@ -24,23 +28,53 @@ class ColossusMesh {
   }
 
   final bool reduced;
+
+  /// La especie (`colosales.md` §9.4): caparazón, colores y lo de encima.
+  final ColossusKind kind;
   final Float64List rest;
   final SkinnedArrays arrays = SkinnedArrays();
   final math.Random _rng = math.Random(151);
 
-  // Medidas del caparazón: semiejes, borde y cima.
-  static const _w = 122.0, _l = 168.0, _rimY = 92.0, _topY = 200.0;
+  // Medidas del caparazón: semiejes, borde y cima (de la especie).
+  double get _rimY => kind.rimY;
+  double get _topY => kind.topY;
 
   // Colores (Ghibli/BotW: cálidos, la sombra la tiñe el material).
-  static final _plate = Vector3(0.44, 0.37, 0.24),
-      _groove = Vector3(0.27, 0.22, 0.15),
-      _moss = Vector3(0.36, 0.5, 0.22),
-      _skin = Vector3(0.47, 0.49, 0.39),
-      _belly = Vector3(0.66, 0.6, 0.45),
-      _bone = Vector3(0.78, 0.72, 0.6),
-      _eye = Vector3(0.07, 0.06, 0.05),
-      _rock = Vector3(0.55, 0.53, 0.5),
-      _grass = Vector3(0.45, 0.62, 0.25);
+  late Vector3 _plate, _groove, _moss, _skin, _belly, _bone, _eye, _rock;
+  late Vector3 _grass;
+
+  void _paint() {
+    _bone = Vector3(0.78, 0.72, 0.6);
+    _eye = Vector3(0.07, 0.06, 0.05);
+    switch (kind) {
+      case ColossusKind.tortuga:
+        _plate = Vector3(0.44, 0.37, 0.24);
+        _groove = Vector3(0.27, 0.22, 0.15);
+        _moss = Vector3(0.36, 0.5, 0.22);
+        _skin = Vector3(0.47, 0.49, 0.39);
+        _belly = Vector3(0.66, 0.6, 0.45);
+        _rock = Vector3(0.55, 0.53, 0.5);
+        _grass = Vector3(0.45, 0.62, 0.25);
+      case ColossusKind.escarcha:
+        // Gris azulado con nieve arriba (la «musgo» es nieve).
+        _plate = Vector3(0.5, 0.55, 0.62);
+        _groove = Vector3(0.3, 0.34, 0.4);
+        _moss = Vector3(0.9, 0.93, 0.97);
+        _skin = Vector3(0.55, 0.58, 0.62);
+        _belly = Vector3(0.74, 0.77, 0.8);
+        _rock = Vector3(0.62, 0.86, 0.95); // cristal de hielo
+        _grass = Vector3(0.85, 0.9, 0.95);
+      case ColossusKind.arboleda:
+        // Corteza con mucho musgo y pinos.
+        _plate = Vector3(0.4, 0.3, 0.2);
+        _groove = Vector3(0.24, 0.17, 0.11);
+        _moss = Vector3(0.3, 0.46, 0.2);
+        _skin = Vector3(0.45, 0.42, 0.33);
+        _belly = Vector3(0.62, 0.55, 0.4);
+        _rock = Vector3(0.22, 0.4, 0.22); // copa de pino
+        _grass = Vector3(0.4, 0.58, 0.24);
+    }
+  }
 
   double _jit(double a) => (_rng.nextDouble() * 2 - 1) * a;
 
@@ -86,13 +120,50 @@ class ColossusMesh {
 
   // ── Caparazón ───────────────────────────────────────────────────────
 
-  Vector3 _shellAt(double theta, double phi, [double bump = 0]) {
-    final s = math.sin(theta);
-    return Vector3(
-      (_w + bump) * s * math.sin(phi),
-      _rimY + (_topY - _rimY + bump) * math.cos(theta),
-      (_l + bump) * s * math.cos(phi),
-    );
+  /// Punto del caparazón; con plaza, lo de adentro queda plano a su
+  /// altura ([flat] false: la cúpula sin aplanar, para las normales).
+  Vector3 _shellAt(
+    double theta,
+    double phi, [
+    double bump = 0,
+    bool flat = true,
+  ]) {
+    final p = kind.domeAt(theta, phi, bump);
+    // Bajo las losas (sin el relieve: la plaza queda pareja).
+    if (flat && kind.plaza > 0) p.y = math.min(p.y, kind.plazaY - 0.4);
+    return p;
+  }
+
+  /// La plaza de lo alto (§9.1): losas claras en anillos, con un borde de
+  /// piedras más oscuras, apenas sobre el caparazón aplanado. Ahí nace el
+  /// pueblo o la base.
+  void _plaza() {
+    final segs = reduced ? 12 : 48, rings = reduced ? 1 : 6;
+    final y = kind.plazaY + 0.25;
+    final inside = Vector3(0, y - 10, 0);
+    final stone = Vector3(0.7, 0.66, 0.58);
+    Vector3 at(double u, int k) {
+      final a = k / segs * 2 * math.pi;
+      return Vector3(
+        kind.shellW * kind.plaza * u * math.sin(a),
+        y,
+        kind.shellL * kind.plaza * u * math.cos(a),
+      );
+    }
+
+    for (var r = 0; r < rings; r++) {
+      final u0 = r / rings, u1 = (r + 1) / rings;
+      for (var k = 0; k < segs; k++) {
+        final edge = r == rings - 1 && !reduced;
+        final col = _tint(edge ? stone * 0.72 : stone, edge ? 0.06 : 0.1);
+        if (r == 0) {
+          _t(inside, Vector3(0, y, 0), at(u1, k), at(u1, k + 1), col, 0, 0, 0);
+        } else {
+          _t(inside, at(u0, k), at(u1, k), at(u1, k + 1), col, 0, 0, 0);
+          _t(inside, at(u0, k), at(u1, k + 1), at(u0, k + 1), col, 0, 0, 0);
+        }
+      }
+    }
   }
 
   void _shell() {
@@ -155,8 +226,18 @@ class ColossusMesh {
     for (var i = 0; i < 34; i++) {
       final th = math.sqrt(_rng.nextDouble()) * 0.75;
       final ph = _rng.nextDouble() * 2 * math.pi;
+      if (_onPlaza(th)) continue;
       final base = _shellAt(th, ph, -1);
-      final up = (_shellAt(th, ph, 10) - base)..normalize();
+      final up = (_shellAt(th, ph, 10, false) - _shellAt(th, ph, -1, false))
+        ..normalize();
+      if (kind == ColossusKind.escarcha) {
+        _spire(base, up);
+        continue;
+      }
+      if (kind == ColossusKind.arboleda) {
+        _pine(base, up);
+        continue;
+      }
       final size = 4 + _rng.nextDouble() * 9;
       final t = up.cross(Vector3(0, 0, 1))..normalize();
       final b = up.cross(t)..normalize();
@@ -175,8 +256,10 @@ class ColossusMesh {
     for (var i = 0; i < 90; i++) {
       final th = math.sqrt(_rng.nextDouble()) * 0.95;
       final ph = _rng.nextDouble() * 2 * math.pi;
+      if (_onPlaza(th)) continue;
       final base = _shellAt(th, ph, -0.5);
-      final up = (_shellAt(th, ph, 10) - base)..normalize();
+      final up = (_shellAt(th, ph, 10, false) - _shellAt(th, ph, -0.5, false))
+        ..normalize();
       final h = 5 + _rng.nextDouble() * 7;
       for (var k = 0; k < 3; k++) {
         final a = k * 2.094 + _jit(0.4);
@@ -193,6 +276,52 @@ class ColossusMesh {
         );
       }
     }
+  }
+
+  /// Si el ángulo [theta] (desde la cima) cae en la plaza.
+  bool _onPlaza(double theta) =>
+      kind.plaza > 0 && math.sin(theta) < kind.plaza + 0.04;
+
+  /// Aguja de cristal de hielo (Guardaescarcha): un prisma de 4 caras en
+  /// punta, un poco inclinado.
+  void _spire(Vector3 base, Vector3 up) {
+    final h = 14 + _rng.nextDouble() * 22, w = 2.5 + _rng.nextDouble() * 2.5;
+    final lean = Vector3(_jit(0.3), 0, _jit(0.3));
+    final axis = (up + lean)..normalize();
+    final t = axis.cross(Vector3(0, 0, 1))..normalize();
+    final b = axis.cross(t)..normalize();
+    final ring = [
+      for (var k = 0; k < 4; k++) base + (k.isEven ? t : b) * (k < 2 ? w : -w),
+    ];
+    final tip = base + axis * h;
+    final col = _tint(_rock, 0.08);
+    for (var k = 0; k < 4; k++) {
+      _t(base, ring[k], ring[(k + 1) % 4], tip, col, 0, 0, 0);
+    }
+  }
+
+  /// Pino chico (Arboleda andante): tronco y dos conos de copa.
+  void _pine(Vector3 base, Vector3 up) {
+    final h = 16 + _rng.nextDouble() * 16;
+    final t = up.cross(Vector3(0, 0, 1))..normalize();
+    final b = up.cross(t)..normalize();
+    final trunk = Vector3(0.36, 0.26, 0.17);
+    void cone(Vector3 at, double r, double tall, Vector3 col, int n) {
+      final tip = at + up * tall;
+      final pts = [
+        for (var k = 0; k < n; k++)
+          at +
+              t * (math.cos(k * 2 * math.pi / n) * r) +
+              b * (math.sin(k * 2 * math.pi / n) * r),
+      ];
+      for (var k = 0; k < n; k++) {
+        _t(at, pts[k], pts[(k + 1) % n], tip, _tint(col, 0.06), 0, 0, 0);
+      }
+    }
+
+    cone(base, 1.4, h * 0.45, trunk, 4);
+    cone(base + up * (h * 0.25), h * 0.3, h * 0.5, _rock, 6);
+    cone(base + up * (h * 0.55), h * 0.22, h * 0.45, _rock * 1.1, 6);
   }
 
   // ── Cuerpo, cuello, cabeza y cola ───────────────────────────────────
@@ -447,9 +576,9 @@ class ColossusMeshData {
   final TypedData nearIdx, farIdx;
   final Float64List rest;
 
-  static ColossusMeshData build() {
-    final n = ColossusMesh();
-    final f = ColossusMesh(reduced: true);
+  static ColossusMeshData build([ColossusKind kind = ColossusKind.tortuga]) {
+    final n = ColossusMesh(kind: kind);
+    final f = ColossusMesh(reduced: true, kind: kind);
     return ColossusMeshData(
       n.arrays.interleaved(),
       n.arrays.indices(),

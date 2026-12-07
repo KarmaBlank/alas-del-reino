@@ -37,6 +37,10 @@ que se ve puesto, plantas de Ecos del Tiempo en macetas.
   radio del suelo. Todo se construye a ras del suelo (un solo nivel) y
   los techos van arriba de las paredes. Se reabre cuando haya una
   pregunta de plataformas en `FlightWorld`.
+  - Ya hay una: el lomo de los colosales (`PlanetFlightWorld.deck`,
+    `colosales.md` §9.1). La **plaza** plana de la tortuga es la primera
+    superficie elevada caminable; construir ahí pide una base que viaja
+    con el colosal (`colosales.md` §9.3).
 - **Integridad estructural**: no hay (como dice §9.5).
 - **Efectos de la silla y los amuletos sobre la estamina y el hambre**:
   la estamina y el hambre de montura (§4.2–4.3 del paraguas) aún no

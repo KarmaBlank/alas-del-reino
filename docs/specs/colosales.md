@@ -131,7 +131,8 @@ después (§8).
 
 ### 7.1 Tamaño y paso
 
-- **Una tortuga de montaña**: caparazón de ~200 u de alto (el planeta
+- **Una tortuga de montaña**: caparazón de ~200 u de alto (desde §9.4,
+  ×1,25: ~250 u) (el planeta
   tiene montañas de hasta 200 u), ~330 u de largo y ~240 u de ancho;
   patas de ~75 u; cuello y cabeza adelante, a ~95 u del suelo. A 2 km,
   la caída del horizonte es de ~160 u: desde el suelo asoma el lomo, como
@@ -200,9 +201,134 @@ después (§8).
 
 ## 8. Lo que sigue (Borrador)
 
-- Un **pueblo de NPCs en el lomo** (gremio y tienda) sobre una rejilla
-  local pegada al caparazón (`mundo_vivo.md` §18.1, Técnica).
-- **Base sobre él** al domarlo.
+- Un **pueblo de NPCs en el lomo** (gremio y tienda) sobre la plaza de
+  §9.1 (`mundo_vivo.md` §18.1, Técnica).
+- **Base sobre él** al domarlo: la plaza ya es plana y caminable (§9.1);
+  falta la base que viaja (§9.3).
 - Tumbar árboles y arbustos a su paso, huellas en los voxels.
-- Choque con el jugador (pararse en el lomo, no atravesarlo).
+- ~~Choque con el jugador~~: hecho en §9.1.
 - Detenerse a beber y comer; colosal de mar por la ruta oceánica.
+
+## 9. Choque, plaza, rumbo, más colosales y pisadas
+
+Estado: **Aprobado** (2026-12-07, pedido del dueño: «la tortuga no tiene
+colisión», «que se desvíe de lo importante», «faltan colosos», «un poco
+más grandes», «que tiemble un poquito, no tanto»).
+
+### 9.1 Choque y el lomo como suelo (`ColossusCollider`)
+
+- **Sólido**: a ≤ 1500 u (× su escala) del viajero, el colosal pone sus
+  formas en los obstáculos del mundo (`SceneryObstacles`, las mismas de
+  rocas y árboles), cada cuadro con su pose:
+  - el caparazón: tres elipsoides (medio, adelante y atrás) a la altura
+    del borde, **más bajos que el lomo**: empujan de costado y nunca a
+    quien camina arriba;
+  - muslo y pierna de cada pata, cuello, cabeza y cola: cápsulas.
+  Lejos se quitan. Unas 15 formas: el choque cuesta lo mismo que una
+  roca más.
+- **El lomo es suelo**: hasta el 92 % del radio del caparazón, la cúpula
+  (0,3 u sobre lo dibujado) es piso. Más afuera es pared: se resbala y
+  se cae.
+  - `FlightWorld.surfaceRadius` le pregunta al lomo (`PlanetFlightWorld.
+    deck`) **solo mientras el viajero va encima** (dentro del lomo y a
+    no más de 4 u por debajo de él). Así, quien camina bajo la panza o
+    al lado no «sube» de golpe.
+  - Quien va parado en el lomo (≤ 3 u sobre él) **se mueve con el
+    colosal** (avance y giro), sin resbalar.
+  - Se llega volando (el ave aterriza en el lomo como en el suelo).
+- **La plaza** (solo la tortuga): lo alto del caparazón queda **plano**
+  hasta el 55 % de su radio, a 182 u (× 1,25 = 228 u). Es una elipse de
+  ~84 × 116 u, con losas claras y un borde de piedras. Es donde nace el
+  pueblo o la base (§8): cabe una base entera (radio ≤ 40 u,
+  `construccion.md` §4).
+- Sin cambiar la física: es la misma pregunta de suelo de siempre, con
+  un piso más alto en ese lugar.
+
+### 9.2 Rumbo: se desvía de lo importante (`ColossusSteer`)
+
+- **Cada 6 s** mira 700 u de su ruta (cada 20 u). Si va a pasar a menos
+  de (radio de la zona + su medio ancho + 40 u) de algo que hay que
+  cuidar, arma un **desvío**:
+  - qué se cuida: santuarios, nidos, árboles gigantes, aldeas y hogares
+    de legendarios (los de §1, que la ruta ya evita), y además **lo que
+    construyeron los jugadores**: cada base (con su radio) y cada cosa
+    puesta (fogatas, cofres, …). Las minas, cuando existan, entran igual;
+  - el desvío sale de donde está, se corre de costado lo justo con
+    rampas suaves (≥ 200 u), pasa y vuelve a la misma ruta. Primero por
+    el lado contrario a la zona; si no se puede pisar (el mapa de costo)
+    o choca con otra zona, por el otro, y luego más lejos (× 1,4). Si no
+    hay por dónde, sigue (y vuelve a mirar en 6 s);
+  - el cuerpo gira despacio como siempre (≤ 0,04 rad/s): el desvío es
+    una ruta nueva, no un salto.
+- **Determinista**: lo mismo con la misma ruta, el mismo recorrido y las
+  mismas zonas. Estado serializable (`ColossusSteer.toJson`: cuándo
+  mira y cuántos desvíos lleva; la ruta y el recorrido son del
+  caminante). En el coop lo calcula el anfitrión (§7.4).
+
+### 9.3 Construir en la plaza (siguiente paso)
+
+- La plaza es plana, caminable y del tamaño de una base. Para construir
+  ahí falta una **base que viaja**: su `BaseFrame` en el marco del
+  caparazón (`ColossusPose`) en vez de fijo en el mundo, y sus piezas
+  colgando de un nodo que sigue al colosal. Queda para cuando se dome
+  (§8), con `construccion.md`.
+
+### 9.4 Más colosales (y un poco más grandes)
+
+Todos de tierra, con el esqueleto de cuatro patas de §7 a su escala
+(medidas, paso, rebote y malla crecen igual):
+
+| Especie | Escala | Alto | Caparazón | Encima | Dónde |
+|---|---|---|---|---|---|
+| **Tortuga de montaña** | 1,25 | ~250 u | cúpula de placas, musgo | pasto, rocas y la **plaza** | continente de inicio, pasa a la vista (§7) |
+| **Guardaescarcha** | 1,15 | ~205 u | bajo y ancho, gris azulado | nieve y agujas de cristal de hielo | el corredor más largo de otro continente |
+| **Arboleda andante** | 1,1 | ~230 u | alto, de corteza | un bosquecito de pinos | el siguiente corredor más largo, de otro continente |
+
+- Uno por continente (el de inicio para la tortuga). Cada uno sale de
+  una punta de su corredor hacia la otra y después sigue con rutas
+  nuevas (§7.1). Semilla 42: Guardaescarcha (ruta de ~7,9 km) y
+  Arboleda andante (~5,8 km).
+- La marcha es la de su alto (`ColossusGait.land`, pendiente 0,3).
+- Malla: 4100–4600 triángulos cerca y ~620 lejos cada uno. Se dibuja
+  como §7.2 (LOD cerca y lejos con fundido, nada a > 3800 u), así que
+  solo cuesta el que está a la vista.
+
+### 9.5 Pisadas: temblor y sonido
+
+- **Temblor de cámara** por cercanía, suave: a ≤ 120 u (× escala) de la
+  pisada, hasta 0,006 rad de cabeceo y menos de giro; baja con el
+  cuadrado de la distancia y es nada desde 900 u. Dura ~0,6 s y se
+  apaga solo (la sacudida de la cámara, `cameraKick`). En 3.ª persona,
+  la mitad.
+- **Sonido**: el ¡pum! lo hace la música (`audio.md` §10.6,
+  `GameSounds.colossusStep(distance, size)`). El controlador lo llama
+  en cada pisada con la distancia al viajero y la escala (enganche
+  `step`).
+- El polvo y el susto de la fauna siguen como §7.2–7.3 (el radio del
+  susto crece con la escala).
+
+### 9.6 Presupuesto
+
+- CPU: cada colosal da su paso fijo (< 0,05 ms) y, si está cerca,
+  arma ~15 formas (< 0,02 ms). El rumbo mira cada 6 s (< 0,5 ms con
+  cientos de cosas puestas). El lomo: una pregunta más al suelo solo
+  con el viajero encima.
+- GPU: igual que §7.2 por colosal a la vista; los lejanos (> 3800 u)
+  no se dibujan.
+
+### 9.7 Pruebas
+
+- La tortuga mide ~250 u; el lomo, en el mundo, sobre el suelo a la
+  altura de la plaza.
+- La plaza es plana, de ≥ 70 × 100 u; afuera el lomo baja, y más allá
+  del 92 % no hay piso.
+- Ninguna forma empuja a quien camina en el lomo; el costado del
+  caparazón y las patas sí; lejos, nada.
+- Quien va en el lomo se mueve con el colosal (sus coordenadas en el
+  marco del cuerpo no cambian) y bajo la panza no cuenta como encima.
+- Rumbo: sin nada adelante sigue; con una base en el camino, el desvío
+  sale de donde está, llega adonde iba y nunca pasa más cerca que radio
+  + medio ancho; determinista; si un lado no se puede pisar va por el
+  otro, y encerrado no hay desvío; mira cada 6 s; JSON de ida y vuelta.
+- Cada especie con su malla dentro del presupuesto; semilla 42: hay
+  colosales en otros continentes, lejos uno del otro.

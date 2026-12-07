@@ -1,4 +1,5 @@
 import 'dart:isolate';
+import 'dart:math' as math;
 
 import 'package:vector_math/vector_math.dart' as vm;
 
@@ -6,19 +7,52 @@ import '../../planet/domain/planet_config.dart';
 import '../../villages/domain/village_planner.dart';
 import '../../world/presentation/world_game.dart';
 import '../data/colossus_mesh.dart';
+import '../domain/colossus_collider.dart';
+import '../domain/colossus_kinds.dart';
 import '../domain/colossus_pathfinder.dart';
 import '../domain/colossus_plan.dart';
+import '../domain/colossus_steer.dart';
 import '../domain/colossus_walker.dart';
 import '../domain/protected_zones.dart';
 import '../domain/terrain_cost_map.dart';
 import 'colossus_view.dart';
 
-/// La tortuga colosal del continente de inicio (`colosales.md` §7): arma
-/// su mapa y su primera ruta en un isolate (a la vista de donde está el
-/// jugador al cargar), la hace caminar, la dibuja y, a cada pisada,
-/// levanta polvo y espanta a la fauna cercana.
+/// Un colosal vivo: su especie, cómo camina, su rumbo, su choque y su
+/// dibujo.
+class _Live {
+  _Live(this.kind, this.walker, this.view)
+    : collider = ColossusCollider(kind),
+      steer = ColossusSteer(halfWidth: kind.halfWidth),
+      gait = ColossusGait.land(kind.height);
+
+  final ColossusKind kind;
+  final ColossusWalker walker;
+  final ColossusView view;
+  final ColossusCollider collider;
+  final ColossusSteer steer;
+  final ColossusGait gait;
+  ColossusPose? before;
+  int leg = 0;
+  bool planning = false;
+  double retryAt = 0;
+  bool solid = false;
+}
+
+/// Los colosales del planeta (`colosales.md` §7, §9): la tortuga del
+/// continente de inicio (pasa a la vista) y los de otros continentes.
+/// Arma su mapa y sus rutas en un isolate, los hace caminar a paso fijo,
+/// los dibuja con LOD y fundido, los hace sólidos cerca del viajero (con
+/// el lomo como suelo que lo lleva), los desvía de lo que hay que cuidar
+/// y a cada pisada levanta polvo, espanta a la fauna, tiembla la cámara
+/// y suena.
 class ColossusController {
-  ColossusController(this.game, {required this.villages, this.scare}) {
+  ColossusController(
+    this.game, {
+    required this.villages,
+    this.scare,
+    this.keepouts,
+    this.step,
+  }) {
     game.onColossusFrame = _frame;
   }
 
@@ -30,36 +64,63 @@ class ColossusController {
   /// Asusta a la fauna a [radius] u de [at] (la fase 8).
   final void Function(vm.Vector3 at, double radius)? scare;
 
+  /// Lo construido por los jugadores (bases, fogatas, …) que el rumbo
+  /// esquiva (§9.2). Se lee cada vez que un colosal mira adelante.
+  final List<ProtectedZone> Function()? keepouts;
+
+  /// El sonido de una pisada a [distance] u, de tamaño relativo [size]
+  /// (§9.5; lo hace la música: `GameSounds.colossusStep`).
+  final void Function(double distance, double size)? step;
+
   /// Radio del susto de una pisada (§7.3).
   static const scareRadius = 160.0;
 
   /// Cuánto espera a las aldeas antes de armar el mapa sin ellas (s).
   static const _villageWait = 20.0;
 
-  int? _seed;
-  bool _loading = false, _planning = false;
-  double _waited = 0, _clock = 0, _retryAt = 0;
-  int _leg = 0;
-  TerrainCostMap? _map;
-  ColossusWalker? _walker;
-  ColossusView? _view;
+  /// Sólido (choque y lomo) a ≤ esto del viajero (u).
+  static const solidReach = 1500.0;
 
-  /// La pose del colosal (null si todavía no camina): para el coop y las
-  /// pruebas en vivo.
-  ColossusWalker? get walker => _walker;
+  /// Temblor de cámara (§9.5): giro máximo (rad) a ≤ [shakeNear] u de la
+  /// pisada, nada desde [shakeFar] u (por la escala de cada uno).
+  static const shakeMax = 0.006, shakeNear = 120.0, shakeFar = 900.0;
+
+  int? _seed;
+  bool _loading = false;
+  double _waited = 0, _clock = 0;
+  TerrainCostMap? _map;
+  List<ProtectedZone> _zones = const [];
+  final List<_Live> _live = [];
+
+  /// El temblor que queda: fuerza y cuánto dura.
+  double _quake = 0, _quakeLeft = 0, _quakeT = 0;
+
+  /// La tortuga (null si todavía no camina): para el coop y las pruebas en
+  /// vivo.
+  ColossusWalker? get walker => _live.isEmpty ? null : _live.first.walker;
+
+  /// Todos los que caminan.
+  Iterable<ColossusWalker> get walkers => _live.map((l) => l.walker);
 
   void dispose() {
-    _view?.dispose();
+    _clearAll();
     game.onColossusFrame = null;
+  }
+
+  void _clearAll() {
+    for (final l in _live) {
+      l.view.dispose();
+      game.flightWorld.obstacles.remove(('coloso', l.kind.name));
+    }
+    _live.clear();
+    game.flightWorld.deck = null;
   }
 
   void _frame(double dt) {
     final config = game.config;
     if (config?.atlas == null) return;
-    if (config!.seed != _seed) {
-      _reset(config.seed);
-    }
-    if (_walker == null) {
+    if (config!.seed != _seed) _reset(config.seed);
+    if (_live.isEmpty) {
       if (!_loading) {
         _waited += dt;
         final v = villages();
@@ -67,34 +128,122 @@ class ColossusController {
       }
       return;
     }
-    final w = _walker!;
     _clock += dt;
-    w.update(dt);
-    if (w.atEnd && !_planning && _clock >= _retryAt) _planNext();
-    final view = _view;
-    if (view == null) {
+    final camera = game.cameraPosition;
+    final me = game.localState.active.position;
+    _Live? riding;
+    for (final l in _live) {
+      final w = l.walker;
+      l.before = l.collider.pose;
+      w.update(dt);
+      l.collider.update(w);
+      if (w.atEnd && !l.planning && _clock >= l.retryAt) _planNext(l);
+      _steer(l);
+      final near = w.center.distanceTo(me) < solidReach * l.kind.scale;
+      _solid(l, near);
+      if (near && riding == null && l.collider.above(me)) riding = l;
+      for (final f in w.footfalls) {
+        final d = f.distanceTo(camera);
+        if (d < ColossusView.dustReach) l.view.footfall(f);
+        scare?.call(f, scareRadius * l.kind.scale);
+        step?.call(f.distanceTo(me), l.kind.scale);
+        _shake(d, l.kind.scale);
+      }
       w.footfalls.clear();
+      l.view.update(dt, w.frames, w.center, camera);
+    }
+    _ride(riding, me);
+    _stepQuake(dt);
+  }
+
+  /// Choque cerca del viajero (§9.1): las formas del cuerpo en los
+  /// obstáculos del mundo; lejos se quitan.
+  void _solid(_Live l, bool near) {
+    final obstacles = game.flightWorld.obstacles;
+    final key = ('coloso', l.kind.name);
+    if (near) {
+      obstacles.put(key, l.collider.obstacles(l.walker));
+      l.solid = true;
+    } else if (l.solid) {
+      obstacles.remove(key);
+      l.solid = false;
+    }
+  }
+
+  /// El lomo como suelo y quien va encima se mueve con él (§9.1).
+  void _ride(_Live? l, vm.Vector3 me) {
+    final world = game.flightWorld;
+    if (l == null) {
+      world.deck = null;
       return;
     }
-    final camera = game.cameraPosition;
-    for (final f in w.footfalls) {
-      if (f.distanceTo(camera) < ColossusView.dustReach) view.footfall(f);
-      scare?.call(f, scareRadius);
+    world.deck = l.collider.deckRadius;
+    final from = l.before;
+    if (from == null) return;
+    // Solo si va pisándolo (no volando alto encima).
+    final local = l.collider.pose!.toLocal(me);
+    final h = l.collider.deckHeight(local.x, local.z);
+    if (h == null || local.y - h > 3) return;
+    final delta = l.collider.carry(me, from) - me;
+    if (delta.length2 > 1e-10 && delta.length < 5) game.carry(delta);
+  }
+
+  /// Rumbo (§9.2): cada 6 s mira adelante y se desvía si hace falta.
+  void _steer(_Live l) {
+    if (_clock < l.steer.nextCheck) return;
+    final map = _map;
+    final w = l.walker;
+    final zones = [..._zones, ...?keepouts?.call()];
+    if (zones.isEmpty) {
+      l.steer.nextCheck = _clock + ColossusSteer.every;
+      return;
     }
-    w.footfalls.clear();
-    view.update(dt, w.frames, w.center, camera);
+    final out = l.steer.update(
+      _clock,
+      w.route,
+      w.distance,
+      zones,
+      walkable: map == null
+          ? null
+          : (d) => map.standable(map.cellOf(d.x, d.y, d.z), l.gait),
+    );
+    if (out != null) w.follow(out);
+  }
+
+  /// Temblor por cercanía (§9.5): suave, «que tiemble un poquito».
+  void _shake(double distance, double scale) {
+    final near = shakeNear * scale, far = shakeFar * scale;
+    if (distance >= far) return;
+    final k = 1 - ((distance - near) / (far - near)).clamp(0.0, 1.0);
+    final strength = shakeMax * k * k;
+    if (strength > _quake * (_quakeLeft / 0.6)) {
+      _quake = strength;
+      _quakeLeft = 0.6;
+      _quakeT = 0;
+    }
+  }
+
+  void _stepQuake(double dt) {
+    if (_quakeLeft <= 0) return;
+    _quakeT += dt;
+    _quakeLeft -= dt;
+    // Una oscilación que se apaga en ~0,6 s (la cámara suma y amortigua).
+    final fade = math.max(0.0, _quakeLeft / 0.6);
+    final a = _quake * fade * dt * 30;
+    game.cameraKick(
+      a * 0.4 * math.sin(_quakeT * 37),
+      a * math.sin(_quakeT * 53 + 1.3),
+    );
   }
 
   void _reset(int seed) {
     _seed = seed;
-    _view?.dispose();
-    _view = null;
-    _walker = null;
+    _clearAll();
     _map = null;
+    _zones = const [];
     _loading = false;
-    _planning = false;
     _waited = 0;
-    _leg = 0;
+    _clock = 0;
   }
 
   Future<void> _load(PlanetConfig config, VillageWorld? v) async {
@@ -105,55 +254,60 @@ class ColossusController {
       if (v != null) ...ProtectedZones.fromVillages(v),
     ];
     final viewer = game.localState.active.position.normalized();
-    final (map, route) = await _first(config, zones, viewer);
-    if (_seed != seed) return;
-    if (route == null) {
-      // Sin lugar a la vista (un continente chico): no hay colosal aquí.
-      return;
-    }
-    final mesh = await _meshAsync();
+    final (map, first, others) = await _all(config, zones, viewer);
     if (_seed != seed) return;
     _map = map;
+    _zones = zones;
     final world = game.flightWorld;
-    _walker = ColossusWalker(
-      route,
-      world.floorRadius,
-      speed: ColossusPlan.speed,
-    );
-    _view = ColossusView(mesh);
-    game.scene.add(_view!.root);
+    final plan = [if (first != null) (ColossusKind.tortuga, first), ...others];
+    for (final (kind, route) in plan) {
+      final mesh = await _meshAsync(kind);
+      if (_seed != seed) return;
+      final w = ColossusWalker(
+        route,
+        world.floorRadius,
+        speed: ColossusPlan.speed,
+        scale: kind.scale,
+      );
+      final view = ColossusView(mesh);
+      game.scene.add(view.root);
+      _live.add(_Live(kind, w, view));
+    }
+    // Sin colosales (ningún lugar a la vista ni corredores): no se
+    // vuelve a probar hasta otro planeta.
   }
 
-  Future<void> _planNext() async {
-    final map = _map, w = _walker, seed = _seed;
-    if (map == null || w == null || seed == null) return;
-    _planning = true;
+  Future<void> _planNext(_Live l) async {
+    final map = _map, seed = _seed;
+    if (map == null || seed == null) return;
+    final w = l.walker;
+    l.planning = true;
     final from = w.direction.clone();
-    final leg = ++_leg;
-    final next = await _next(map, from, seed, leg);
-    _planning = false;
-    if (_seed != seed || _walker != w) return;
+    final leg = ++l.leg + 1000 * l.kind.index;
+    final next = await _next(map, from, seed, leg, l.gait);
+    l.planning = false;
+    if (_seed != seed || !_live.contains(l)) return;
     // Si no encontró, espera y vuelve a probar (otro destino).
     if (next != null) {
       w.follow(next);
     } else {
-      _retryAt = _clock + 30;
+      l.retryAt = _clock + 30;
     }
   }
 }
 
 // Fuera de la clase: los cierres no deben capturar el controlador.
-Future<(TerrainCostMap, ColossusRoute?)> _first(
-  PlanetConfig config,
-  List<ProtectedZone> zones,
-  vm.Vector3 viewer,
-) => Isolate.run(() => ColossusPlan.first(config, zones, viewer));
+Future<(TerrainCostMap, ColossusRoute?, List<(ColossusKind, ColossusRoute)>)>
+_all(PlanetConfig config, List<ProtectedZone> zones, vm.Vector3 viewer) =>
+    Isolate.run(() => ColossusPlan.all(config, zones, viewer));
 
 Future<ColossusRoute?> _next(
   TerrainCostMap map,
   vm.Vector3 from,
   int seed,
   int leg,
-) => Isolate.run(() => ColossusPlan.next(map, from, seed, leg));
+  ColossusGait gait,
+) => Isolate.run(() => ColossusPlan.next(map, from, seed, leg, gait: gait));
 
-Future<ColossusMeshData> _meshAsync() => Isolate.run(ColossusMeshData.build);
+Future<ColossusMeshData> _meshAsync(ColossusKind kind) =>
+    Isolate.run(() => ColossusMeshData.build(kind));
