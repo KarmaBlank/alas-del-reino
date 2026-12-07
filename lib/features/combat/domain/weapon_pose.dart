@@ -93,15 +93,18 @@ class WeaponPose {
 
   /// Dónde empieza (preparado) y termina (barrido) cada golpe.
   static (WeaponPose, WeaponPose) _arc(SwingKind k) => switch (k) {
-    // Derecha a izquierda.
+    // Derecha a izquierda. Preparado (§18.10): la hoja de costado,
+    // levantada arriba a la derecha (punta ≈ (0,70; 0,69; 0,22)), a la
+    // vista entera; no de punta hacia la cámara.
     SwingKind.light1 => (
       const WeaponPose(
         x: 0.12,
-        y: 0.07,
+        y: 0.1,
         z: -0.03,
-        yaw: -1.15,
-        roll: -0.55,
-        extend: 1,
+        yaw: -0.8,
+        pitch: -0.2,
+        roll: -0.8,
+        extend: 0.3,
       ),
       const WeaponPose(
         x: -0.14,
@@ -112,15 +115,17 @@ class WeaponPose {
         extend: 1,
       ),
     ),
-    // Izquierda a derecha.
+    // Izquierda a derecha. Preparado: la hoja de costado, arriba a la
+    // izquierda (punta ≈ (−0,65; 0,71; 0,27)).
     SwingKind.light2 => (
       const WeaponPose(
-        x: -0.12,
-        y: 0.06,
+        x: -0.1,
+        y: 0.1,
         z: -0.03,
-        yaw: 1.15,
-        roll: 0.55,
-        extend: 1,
+        yaw: 0.6,
+        pitch: -0.3,
+        roll: 0.4,
+        extend: 0.3,
       ),
       const WeaponPose(
         x: 0.14,
@@ -175,7 +180,20 @@ class WeaponPose {
         return rest.lerp(from, _smooth(p));
       case MeleePhase.active:
         final (from, to) = _arc(m.swing);
-        return from.lerp(to, _sweep(p));
+        final pose = from.lerp(to, _sweep(p));
+        // El brazo se estira en el primer tercio (§18.10): la hoja baja
+        // del preparado y cruza el centro ya tendida.
+        final e = _smooth(p * 3);
+        return WeaponPose(
+          x: pose.x,
+          y: pose.y,
+          z: pose.z,
+          yaw: pose.yaw,
+          pitch: pose.pitch,
+          roll: pose.roll,
+          extend: from.extend + (to.extend - from.extend) * e,
+          off: pose.off,
+        );
       case MeleePhase.recover:
         final (_, to) = _arc(m.swing);
         return rest.lerp(to, _spring(p));

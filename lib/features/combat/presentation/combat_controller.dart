@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -25,7 +26,9 @@ import '../domain/action_fight.dart';
 import '../domain/bow.dart';
 import '../../player/presentation/hand_view.dart';
 import '../domain/blade_sweep.dart';
+import '../domain/body_contact.dart';
 import '../domain/posture.dart';
+import '../domain/rhythm_log.dart';
 import '../domain/combat_items.dart';
 import '../domain/combat_net.dart';
 import '../domain/combatant.dart';
@@ -182,6 +185,9 @@ class CombatController implements DuelHost {
   /// La salvaje de práctica que espera entrar en pelea (§4.8).
   String? _practice;
   double _practiceT = 0;
+
+  /// La de práctica es la de ritmo (F8, §18.10).
+  bool _practiceRhythm = false;
 
   // ── El jugador (§4, §5, §6) ──
   final Melee melee = Melee();
@@ -496,7 +502,7 @@ class CombatController implements DuelHost {
 
   /// F6 en `--prueba` (§4.8): una salvaje de tierra a 6 u delante que
   /// entra en pelea contigo. Devuelve true si la tecla es del combate.
-  bool practice() {
+  bool practice({bool rhythm = false}) {
     if (!TestMode.on || _peaceful) return false;
     if (_mine != null) {
       _say('Ya estás peleando', detail: 'Termina esta pelea primero');
@@ -508,15 +514,48 @@ class CombatController implements DuelHost {
     var flat = look - up * look.dot(up);
     if (flat.length2 < 1e-6) flat = _basis(up).$1;
     flat.normalize();
-    final key = creatures.spawnPractice(me + flat * 6);
+    final key = creatures.spawnPractice(me + flat * (rhythm ? 3 : 6));
     if (key == null) {
       _say('No hay dónde', detail: 'Prueba en tierra firme');
       return true;
     }
     _practice = key;
     _practiceT = 0;
-    _say('Salvaje de práctica', detail: 'Pelea: clic, clic derecho, Ctrl');
+    _practiceRhythm = rhythm;
+    if (rhythm) {
+      _say(
+        'Salvaje de ritmo',
+        detail: 'Muerde cada ${ActionFight.rhythmPeriod} s · ${RhythmLog.fileName}',
+      );
+    } else {
+      _say('Salvaje de práctica', detail: 'Pelea: clic, clic derecho, Ctrl');
+    }
     return true;
+  }
+
+  /// F8 en `--prueba` (§18.10): la salvaje de ritmo a 3 u delante.
+  bool rhythmWild() => practice(rhythm: true);
+
+  /// Anota una mordida de la de ritmo en el depurador y en
+  /// `%APPDATA%/alas_del_reino/prueba_ritmo.log` (en `--prueba`, la
+  /// carpeta del sandbox).
+  void _rhythmLog(Fighter w, RhythmResult r, double dmg, double before) {
+    final line = RhythmLog.line(
+      t: w.rhythmT,
+      result: r,
+      damage: dmg,
+      staminaBefore: before,
+      staminaAfter: melee.stamina.value,
+    );
+    debugPrint('[ritmo] $line');
+    final base = Platform.environment['APPDATA'];
+    if (base == null) return;
+    try {
+      final sep = Platform.pathSeparator;
+      File('$base${sep}alas_del_reino$sep${RhythmLog.fileName}')
+        ..parent.createSync(recursive: true)
+        ..writeAsStringSync('$line\n', mode: FileMode.append);
+    } catch (_) {}
   }
 
   /// F7 en `--prueba` (§18.5): pone el muñeco de práctica a 3 u delante,
@@ -564,7 +603,15 @@ class CombatController implements DuelHost {
       _practice = null;
       return;
     }
-    if (creatures.centerOf(key) != null) _openByHit(key);
+    if (creatures.centerOf(key) == null) return;
+    _openByHit(key);
+    final f = _mine;
+    if (!_practiceRhythm || f == null) return;
+    for (final w in f.fight.wild) {
+      if (f.wildKeys[w.id] != key) continue;
+      w.rhythm = true;
+      w.home.setFrom(w.pos);
+    }
   }
 
   /// Ctrl: montado, la esquiva es de la montura.
@@ -1417,6 +1464,49 @@ class CombatController implements DuelHost {
       if (f.finished || !f.host) continue;
       f.fight.step(dt);
     }
+    _separate(dt);
+  }
+
+  /// El empujón que me dio un golpe (§18.10): velocidad y hasta cuándo.
+  vm.Vector3 _shoveVel = vm.Vector3.zero();
+  double _shoveUntil = 0;
+
+  /// Me empuja [dist] u hacia [dir] en 0,15 s.
+  void _shoveMe(vm.Vector3 dir, double dist) {
+    final up = _myPos.normalized();
+    final flat = dir - up * dir.dot(up);
+    if (flat.length2 < 1e-8) return;
+    _shoveVel = flat.normalized() * (dist / 0.15);
+    _shoveUntil = _clock + 0.15;
+  }
+
+  /// Los cuerpos no se atraviesan (§18.10): a paso fijo, me saca de cada
+  /// criatura cercana (cuerpo y cabeza, con margen para la cámara) y
+  /// aplica el empujón de un golpe.
+  void _separate(double dt) {
+    if (_riding || game.planetSeed == null) return;
+    final me = _myPos;
+    final up = me.normalized();
+    final move = vm.Vector3.zero();
+    if (_clock < _shoveUntil) move.addScaled(_shoveVel, dt);
+    final spheres = <(vm.Vector3, double)>[];
+    for (final c in _candidates(me + move, 4)) {
+      spheres.add((c.center, c.radius));
+      if (c.key == TrainingDummy.key) continue;
+      final head = creatures.headOf(c.key);
+      final hr = creatures.headRadiusOf(c.key);
+      if (head != null && hr != null) spheres.add((head, hr));
+    }
+    if (spheres.isNotEmpty) {
+      move.add(BodyContact.pushAll(
+        me + move,
+        BodyContact.playerRadius + BodyContact.cameraMargin,
+        spheres,
+        up,
+        fallback: -_lookDir(),
+      ));
+    }
+    if (move.length2 > 1e-12) game.carry(move);
   }
 
   /// Escribe dónde está cada uno (los cuerpos los mueve su controlador).
@@ -1541,6 +1631,18 @@ class CombatController implements DuelHost {
     final (h1, t1) = _bladeWorld(pose);
     final eye = _eye;
     final reach = melee.weapon.reach;
+    // La estela del filo (§18.10): la mitad de afuera de la hoja, en 3
+    // posiciones entre el paso anterior y este.
+    final edgeColor = s.heavy ? vm.Vector3(1.6, 1.3, 0.9) : vm.Vector3(1.4, 1.45, 1.6);
+    for (var i = 1; i <= 3; i++) {
+      final k = i / 3;
+      final h = (_cutHand! + (h1 - _cutHand!) * k)..normalize();
+      final t = (_cutTip! + (t1 - _cutTip!) * k)..normalize();
+      final (a, b) = BladeSweep.segment(eye, h, t, reach);
+      for (final f in const [0.55, 0.78, 1.0]) {
+        view.edge(a + (b - a) * f, edgeColor);
+      }
+    }
     for (final c in _candidates(eye, reach + 1.5)) {
       if (_cutTouched.contains(c.key)) continue;
       final at = BladeSweep.sweep(
@@ -2502,11 +2604,19 @@ class CombatController implements DuelHost {
       return;
     }
     final me = _myPos;
+    final st0 = melee.stamina.value;
+    void logR(RhythmResult r, [double dmg = 0]) {
+      if (w.rhythm) _rhythmLog(w, r, dmg, st0);
+    }
     if (game.dodging) {
       _logLine('Esquivado');
+      logR(RhythmResult.dodged);
       return;
     }
-    if (_myAltitude() > WildStrike.heightFor(w.size)) return;
+    if (_myAltitude() > WildStrike.heightFor(w.size)) {
+      logR(RhythmResult.missed);
+      return;
+    }
     // Contra el ataque que soltó (§18.2) y por contacto (§18.8): su
     // cuerpo real en este cuadro tiene que llegar hasta mí.
     final m = w.lastMove;
@@ -2521,7 +2631,10 @@ class CombatController implements DuelHost {
         hit = c >= math.cos(m.arcDeg / 2 * math.pi / 180);
       }
     }
-    if (!hit) return;
+    if (!hit) {
+      logR(RhythmResult.missed);
+      return;
+    }
     _hurtFrom = wpos;
     final toW = (wpos - me)..normalize();
     final look = _lookDir();
@@ -2532,6 +2645,7 @@ class CombatController implements DuelHost {
       view.burst(me + look * 0.7 + me.normalized() * 0.3, vm.Vector3(0.9, 1.6, 2.4));
       GameSounds.combat(SfxKind.clang, gain: 0.8, pitch: 1.5);
       _kick(0.01, 0.012);
+      logR(RhythmResult.blocked);
       if (f.host) {
         f.fight.guardOutcome(_me, w.id, GuardResult.blocked);
       } else {
@@ -2549,6 +2663,20 @@ class CombatController implements DuelHost {
         (1 - equipment.damageReduction);
     final through = melee.damageThrough(r, dmg);
     if (through > 0) _hurt(through, from: wpos);
+    logR(
+      switch (r) {
+        GuardResult.parried => RhythmResult.parried,
+        GuardResult.blocked => RhythmResult.blocked,
+        GuardResult.guardBroken || GuardResult.hit => RhythmResult.hit,
+      },
+      through,
+    );
+    // El golpe me empuja hacia atrás según su peso (§18.10); bloqueado,
+    // menos; con parry, nada.
+    if (r != GuardResult.parried) {
+      final k = r == GuardResult.hit || r == GuardResult.guardBroken ? 0.22 : 0.1;
+      _shoveMe(me - wpos, k * weight);
+    }
     _guardEffects(r, me + look * 0.6 + me.normalized() * 0.3, attacker: k);
     if (f.host) {
       f.fight.guardOutcome(_me, w.id, r);

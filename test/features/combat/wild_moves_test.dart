@@ -1,4 +1,7 @@
+import 'dart:math' as math;
+
 import 'package:alas_del_reino/features/combat/domain/action_fight.dart';
+import 'package:alas_del_reino/features/combat/domain/body_contact.dart';
 import 'package:alas_del_reino/features/combat/domain/combatant.dart';
 import 'package:alas_del_reino/features/combat/domain/fixed_step.dart';
 import 'package:alas_del_reino/features/combat/domain/wild_moves.dart';
@@ -124,5 +127,52 @@ void main() {
     expect(w.move, same(WildMoves.lunge));
     final back = Fighter.fromJson(w.toJson());
     expect(back.move, same(WildMoves.lunge));
+  });
+
+  test('los cuerpos no se atraviesan en toda una pelea (§18.10)', () {
+    for (final size in [0.6, 1.0, 1.6]) {
+      final f = ActionFight(zoneId: 1, wild: [Fighter(wolf(2), size: size)], seed: 1)
+        ..firstStrikePending = false;
+      f.join('a');
+      final me = Vector3(0, r, 0);
+      final w = f.fighters['w0']!;
+      w.pos.setValues(0, r, 8);
+      var closest = double.infinity;
+      var lunges = 0;
+      for (var i = 0; i < 60 * 20; i++) {
+        f.players['a']!.pos.setFrom(me);
+        f.step(dt);
+        if (w.lunging) lunges++;
+        final to = w.goal - w.pos;
+        final step = w.speed * dt;
+        w.pos.add(to.length > step ? to.normalized() * step : to);
+        // Lo que hace el controlador a paso fijo: me saca de su cuerpo.
+        me.add(BodyContact.push(
+          me,
+          BodyContact.playerRadius,
+          w.pos,
+          w.radius,
+          me.normalized(),
+        ));
+        final d = me.distanceTo(w.pos);
+        if (d < closest) closest = d;
+      }
+      expect(lunges, greaterThan(0));
+      expect(
+        closest,
+        greaterThanOrEqualTo(w.radius + BodyContact.playerRadius - 0.05),
+        reason: 'tamaño $size',
+      );
+    }
+  });
+
+  test('si cae encima, sale hacia un costado, nunca queda adentro', () {
+    final up = Vector3(0, 1, 0);
+    final me = Vector3(0, 0, 0);
+    final d = BodyContact.push(me, 0.3, Vector3(0, 0.2, 0), 0.9, up,
+        fallback: Vector3(0, 0, -1));
+    expect(d.length, closeTo(math.sqrt(1.2 * 1.2 - 0.04), 1e-6));
+    expect(d.z, lessThan(0));
+    expect(d.y, 0);
   });
 }

@@ -61,9 +61,9 @@ void main() {
   });
 
   test('el barrido no se salta un blanco chico entre dos pasos', () {
-    // Dos pasos para todo el tajo: sin pasos intermedios, la hoja
-    // pasaría de un lado al otro sin tocarla.
-    final p = swing(SwingKind.light1, Vector3(0.15, -0.2, 1.2), 0.12, steps: 2);
+    // Tres pasos para todo el tajo (en el juego son 7: 0,12 s a 60 Hz):
+    // sin pasos intermedios, la hoja pasaría de un lado al otro sin tocarla.
+    final p = swing(SwingKind.light1, Vector3(0.15, -0.2, 1.2), 0.12, steps: 3);
     expect(p, isNotNull);
   });
 

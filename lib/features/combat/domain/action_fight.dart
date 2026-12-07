@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:vector_math/vector_math.dart';
 
 import '../../creatures/domain/creature_family.dart';
+import 'body_contact.dart';
 import 'combatant.dart';
 import 'elements.dart';
 import 'melee.dart';
@@ -166,6 +167,13 @@ class Fighter {
   /// Va en plena embestida o salto: el golpe se resuelve al llegar.
   bool lunging = false;
 
+  /// La salvaje de ritmo de `--prueba` (F8, §18.10): no se mueve de
+  /// [home] y muerde de frente con ritmo fijo, contado en [rhythmT]
+  /// desde que aparece.
+  bool rhythm = false;
+  double rhythmT = 0;
+  final Vector3 home = Vector3.zero();
+
   /// Hasta dónde llega el ataque que viene.
   double get moveRange => move.rangeFor(reach);
 
@@ -181,9 +189,10 @@ class Fighter {
   /// que el jugador le siga viendo la cabeza.
   double get strikeGap => math.max(moveRange * 0.85, minGap);
 
-  /// Hasta dónde se lanza al golpear (§18.8): queda a esto de donde
-  /// apuntó, así su cabeza o garra llega de verdad.
-  double get touchGap => radius + 0.2;
+  /// Hasta dónde se lanza al golpear (§18.8, §18.10): se frena en el
+  /// contacto, a su radio + el del jugador (no lo atraviesa); su cabeza o
+  /// garra llega igual y lo empuja.
+  double get touchGap => radius + BodyContact.playerRadius + 0.05;
 
   /// Lo que alcanza su parte que golpea, desde su centro (§18.8).
   double get contactReach => radius + 0.45 * reach * lastMove.reach;
@@ -257,6 +266,8 @@ class Fighter {
     'te': technique,
     'at': attacks,
     if (lunging) 'lg': 1,
+    if (rhythm) 'rh': rhythmT,
+    if (rhythm) 'hm': [home.x, home.y, home.z],
     'sg': stagger,
     'br': broken,
     'ex': exposed,
@@ -285,6 +296,8 @@ class Fighter {
       ..technique = j['te'] == true
       ..attacks = (j['at'] as num?)?.toInt() ?? 0
       ..lunging = j['lg'] != null
+      ..rhythm = j['rh'] != null
+      ..rhythmT = (j['rh'] as num?)?.toDouble() ?? 0
       ..stagger = (j['sg'] as num?)?.toDouble() ?? 0
       ..broken = (j['br'] as num?)?.toDouble() ?? 0
       ..exposed = (j['ex'] as num?)?.toDouble() ?? 0
@@ -299,6 +312,14 @@ class Fighter {
       (am[1] as num).toDouble(),
       (am[2] as num).toDouble(),
     );
+    final hm = j['hm'] as List?;
+    if (hm != null) {
+      f.home.setValues(
+        (hm[0] as num).toDouble(),
+        (hm[1] as num).toDouble(),
+        (hm[2] as num).toDouble(),
+      );
+    }
     final gl = (j['gl'] as List?) ?? am;
     f.goal.setValues(
       (gl[0] as num).toDouble(),
@@ -473,6 +494,10 @@ class ActionFight {
 
   /// Lo que dura el lanzarse de la embestida o el salto (§18.2).
   static const dashTime = 0.35, biteTime = 0.18;
+
+  /// La salvaje de ritmo (F8, §18.10): un golpe cada [rhythmPeriod] s
+  /// exactos desde que aparece, con [rhythmWindup] s de preparación.
+  static const rhythmPeriod = 2.5, rhythmWindup = 0.8;
 
   Iterable<Fighter> get wild => fighters.values.where((f) => f.wild);
   Iterable<Fighter> get party => fighters.values.where((f) => !f.wild);
@@ -1033,6 +1058,7 @@ class ActionFight {
 
   double _windupTime(Fighter w) {
     final k = ((w.rel - 0.75) / 0.55).clamp(0.0, 1.0);
+    if (w.rhythm) return rhythmWindup;
     if (w.technique) return 1.0;
     // La preparación de su ataque (§18.2), más corta si es rápida.
     return w.move.windup * (1.1 - 0.25 * k);
@@ -1042,6 +1068,10 @@ class ActionFight {
   double windupOf(Fighter w) => _windupTime(w);
 
   void _wildBrain(Fighter w, double dt) {
+    if (w.rhythm) {
+      _rhythmBrain(w, dt);
+      return;
+    }
     w.timer += dt;
     if (w.state == BrainState.staggered) {
       _restGoal(w);
@@ -1200,6 +1230,75 @@ class ActionFight {
         t.goal.setFrom(t.pos + side * 2.2 + away.normalized() * 0.8);
         t.speed = t.runSpeed;
       }
+    }
+  }
+
+  /// La salvaje de ritmo (F8, §18.10): no persigue ni se cansa de
+  /// ritmo. Cada [rhythmPeriod] s exactos desde que aparece suelta una
+  /// mordida de frente: [rhythmWindup] s de preparación, el tirón corto
+  /// de [biteTime] s y el impacto justo en el múltiplo; después vuelve a
+  /// su sitio. Ni el parry ni el aturdido le cambian el compás.
+  void _rhythmBrain(Fighter w, double dt) {
+    if (w.rhythmT == 0 && w.home.length2 == 0) w.home.setFrom(w.pos);
+    final before = w.rhythmT;
+    w.rhythmT += dt;
+    if (w.target == null || !_validTarget(w.target)) _retarget(w);
+    final key = w.target;
+    final tp = key == null ? null : _posOfTarget(key);
+    w
+      ..technique = false
+      ..crouch = false
+      ..stagger = 0;
+    if (tp == null) {
+      w
+        ..state = BrainState.recover
+        ..lunging = false
+        ..speed = 2;
+      w.goal.setFrom(w.home);
+      return;
+    }
+    w.look.setFrom(tp);
+    final crossed =
+        (w.rhythmT / rhythmPeriod).floor() > (before / rhythmPeriod).floor();
+    if (crossed) {
+      // El impacto: siempre la mordida (el patrón vuelve al principio).
+      w
+        ..attacks = 0
+        ..lunging = false;
+      _impact(w, key!);
+      w.goal.setFrom(w.pos);
+      return;
+    }
+    final toHit = rhythmPeriod - w.rhythmT % rhythmPeriod;
+    if (toHit <= biteTime) {
+      // El tirón: llega hasta el blanco sin meterse en él (§18.8).
+      final dir = w.aim - w.pos;
+      final len = dir.length;
+      final gap = w.touchGap;
+      w.goal.setFrom(len > gap ? w.aim - dir / len * gap : w.pos);
+      w
+        ..state = BrainState.strike
+        ..lunging = true
+        ..timer = biteTime - toHit
+        ..speed = math.max(8, (len - gap) / biteTime * 1.3);
+    } else if (toHit <= biteTime + rhythmWindup) {
+      // La preparación: quieta en su sitio, sigue al blanco el 60 %.
+      final t = biteTime + rhythmWindup - toHit;
+      if (t < rhythmWindup * 0.6) w.aim.setFrom(tp);
+      w
+        ..state = BrainState.windup
+        ..lunging = false
+        ..timer = t
+        ..crouch = true
+        ..speed = 2;
+      w.goal.setFrom(w.home);
+    } else {
+      w
+        ..state = BrainState.recover
+        ..lunging = false
+        ..timer = rhythmPeriod - toHit
+        ..speed = 4;
+      w.goal.setFrom(w.home);
     }
   }
 

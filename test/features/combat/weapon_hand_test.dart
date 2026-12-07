@@ -44,7 +44,11 @@ void main() {
   test('el débil 1 barre de derecha a izquierda, a la vista', () {
     final from = at(SwingKind.light1, MeleePhase.windup, 1);
     final to = at(SwingKind.light1, MeleePhase.active, 1);
-    expect(from.extend, closeTo(1, 1e-6));
+    // Preparado con la hoja levantada de costado (§18.10), y tendida a
+    // mitad del barrido.
+    expect(tip(from).y, greaterThan(0.5));
+    expect(tip(from).x, greaterThan(0.5));
+    expect(at(SwingKind.light1, MeleePhase.active, 0.5).extend, closeTo(1, 1e-6));
     expect(tip(from).x - tip(to).x, greaterThan(1),
         reason: 'la punta cruza la vista');
     expect(from.x - to.x, greaterThan(0.15), reason: 'la mano también');

@@ -1492,3 +1492,64 @@ el muñeco. Revisado:
 
 Además, ahora **el muñeco cuenta como pelea** para las barras: con el
 muñeco puesto se ven siempre.
+
+### 18.10 Cuerpos que no se atraviesan, tajo y destello, salvaje de ritmo (prueba de d48d745, 2026-12-07)
+
+**Colisión** (el dueño: «estás atravesando al enemigo; cuando te ataca,
+tu cuerpo queda adentro»).
+
+- **El jugador** es una cápsula vertical de radio 0,3 u
+  (`BodyContact.playerRadius`). **La criatura** son sus esferas: el
+  cuerpo (su radio) y la cabeza.
+- **A paso fijo**, después de la pelea, el controlador saca al jugador
+  de cada esfera por el costado (un corte horizontal de la esfera a la
+  altura del jugador). Hace hasta 3 pasadas. Lo hace con 0,12 u extra
+  (`cameraMargin`), para que la cámara, en los ojos, nunca entre en la
+  malla. El muñeco no cuenta.
+- **El tirón del ataque** frena en `touchGap` = radio + 0,3 + 0,05. Ya
+  no llega a meterse en ti.
+- **Si cae encima** (salto) con los centros alineados, sales hacia un
+  costado (hacia atrás de donde miras). Nunca quedas adentro.
+- **El golpe empuja hacia atrás según su peso**, repartido en 0,15 s:
+  - recibido o guardia rota: 0,22·peso u;
+  - bloqueado: 0,1·peso u;
+  - con parry: nada.
+  - La embestida y el salto pesan más, así que empujan más.
+- **Test** (`wild_moves_test`): en 20 s de pelea, con tamaños 0,6, 1 y
+  1,6, los centros nunca quedan más cerca que la suma de radios − 0,05.
+  Y si cae encima, sale de costado.
+
+**Destello**: ya no pinta a la criatura de blanco puro. Es un tinte de
+~30 % hacia blanco cálido (el fuerte: 35 % hacia rojo), que se apaga en
+k².
+
+**El tajo ligero** se sentía corto:
+
+- **Preparación**: la hoja va de lado, alta y arriba a la derecha
+  (punta en (0,70; 0,69; 0,22) de la mano), ya a la vista.
+- **El brazo** se estira en el primer tercio de la fase activa.
+- **El barrido deja una estela de filo**: chispas finas en el 55, 78 y
+  100 % de la hoja, en 3 pasos por cuadro, de vida 0,16 s. Son
+  blanco-azuladas, ámbar en el fuerte. Se desvanecen cerca de la cámara
+  a menos de 0,4 u.
+
+**F8, la salvaje de ritmo** (solo `--prueba`), para medir guardia,
+parry y esquiva con un compás conocido:
+
+- Aparece a 3 u delante y entra en pelea. No persigue: vuelve siempre a
+  su sitio.
+- Suelta **solo la mordida de frente**, nunca técnica, con un golpe
+  cada **2,5 s exactos** desde que aparece (`rhythmPeriod`):
+  - **preparación de 0,8 s** (`rhythmWindup`);
+  - **el tirón de 0,18 s**;
+  - **el impacto justo en el múltiplo**.
+- Ni el parry ni el aturdido le cambian el compás.
+- **Registra cada mordida** en el depurador (`[ritmo] …`) y en
+  `%APPDATA%/alas_del_reino/prueba_ritmo.log` (en `--prueba`, la carpeta
+  del sandbox). Cada línea dice: «golpe t=5.00 s → bloqueado | parry |
+  esquivado | recibido | fuera de alcance, daño 1.3, estamina 80 → 66».
+- **Test** (`rhythm_wild_test`):
+  - los impactos en 2,5, 5, 7,5 y 10 s (± un paso);
+  - la preparación empieza 0,98 s antes;
+  - solo el tirón la acerca;
+  - su compás viaja en la sala.

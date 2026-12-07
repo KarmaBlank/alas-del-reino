@@ -1089,10 +1089,13 @@ class CreatureController {
       if (l.flashLeft > 0) {
         l.flashLeft = math.max(0, l.flashLeft - dt);
         final k = l.flashLeft / l.flashTime;
+        // Un tinte (§18.10), no un recorte blanco: ~30 % hacia blanco
+        // cálido; el fuerte, ~35 % hacia rojo. El golpe lo venden el
+        // retroceso y las chispas.
         if (l.flashWarm) {
-          model.flash(k * k, 1.6, 0.45, 0.25);
+          model.flash(k * k, 0.35, 0.1, 0.06);
         } else {
-          model.flash(k * k, 1.2, 1.2, 1.2);
+          model.flash(k * k, 0.3, 0.26, 0.2);
         }
       }
       // Las de 30 Hz o menos (> 30 u) se posan solo en el cuadro en que

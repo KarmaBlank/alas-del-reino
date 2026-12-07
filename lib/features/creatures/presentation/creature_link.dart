@@ -81,6 +81,10 @@ extension CreatureLink on CreatureController {
   vm.Vector3? centerOf(String key) => _find(key)?.body.center;
   vm.Vector3? headOf(String key) => _find(key)?.body.headPosition;
 
+  /// Radio de la cabeza de [key] (para que no se atraviese, `combate.md`
+  /// §18.10).
+  double? headRadiusOf(String key) => _find(key)?.body.headRadius;
+
   /// Si está viva en la escena y no se está yendo.
   bool present(String key) {
     final l = _find(key);

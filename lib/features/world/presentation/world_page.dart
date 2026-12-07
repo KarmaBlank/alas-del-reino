@@ -564,6 +564,10 @@ class _WorldPageState extends State<WorldPage> {
     if (key == LogicalKeyboardKey.f7 && _combat.dummy()) {
       return KeyEventResult.handled;
     }
+    // `--prueba`: la salvaje de ritmo para medir guardia y esquiva (§18.10).
+    if (key == LogicalKeyboardKey.f8 && _combat.rhythmWild()) {
+      return KeyEventResult.handled;
+    }
     if (key == LogicalKeyboardKey.f9) {
       _game.toggleCloudResolution();
       return KeyEventResult.handled;

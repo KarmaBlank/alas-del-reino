@@ -315,7 +315,25 @@ class FightZoneView {
   _Spark _take() {
     final s = _sp[_nextSpark];
     _nextSpark = (_nextSpark + 1) % maxSparks;
+    s.near = 1;
     return s;
+  }
+
+  /// El fundido cercano de la estela del filo: llega más cerca que las
+  /// chispas (se ve cruzar la pantalla, §18.10).
+  static const edgeNear = 0.4;
+
+  /// Un punto de la estela del filo (§18.10): quieto, fino y breve.
+  void edge(vm.Vector3 at, vm.Vector3 color, {double size = 0.022}) {
+    final s = _take();
+    s.pos.setFrom(at);
+    s.vel.setZero();
+    s
+      ..life = 0.16
+      ..age = 0
+      ..size = size
+      ..near = edgeNear
+      ..color.setFrom(color);
   }
 
   vm.Vector3 _jitter(double k) => vm.Vector3(
@@ -494,8 +512,8 @@ class FightZoneView {
       s.vel.scale(1 - 1.5 * dt);
       final t = s.age / s.life;
       // Nunca en la cara de la cámara (§18.6): se achica y se apaga.
-      final near = ((s.pos.distanceTo(_camera) - nearNone) /
-              (nearFull - nearNone))
+      final near = ((s.pos.distanceTo(_camera) - nearNone * s.near) /
+              ((nearFull - nearNone) * s.near))
           .clamp(0.0, 1.0);
       final fade = math.min(1.0, math.min(t * 8, (1 - t) * 3)) * near;
       final sz = s.size * fade;
@@ -568,6 +586,10 @@ class _Spark {
   final vm.Vector3 pos = vm.Vector3.zero(), vel = vm.Vector3.zero();
   final vm.Vector3 color = vm.Vector3.zero();
   double age = 0, life = 0, size = 0;
+
+  /// Escala de la distancia del fundido cercano (1: chispas; la estela
+  /// del filo puede ir más cerca, [FightZoneView.edgeNear]).
+  double near = 1;
 }
 
 class _Arrow {
