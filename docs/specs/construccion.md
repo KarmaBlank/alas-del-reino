@@ -403,6 +403,21 @@ en `flutter build windows --release`.
   - mallas: cada pieza nueva tiene triángulos, normales de 1, entra en su
     celda (+ alero) y su LOD tiene ≤ 12 triángulos.
 
+## 16. Hecho y pendiente
+
+- Hecho (2026-12-07): catálogo, materiales y recetas (e13b20f); martillo,
+  grilla 3D, libre, fundar con la primera pieza, caminos, pisos y
+  escalera de mano, LOD y fundido (d750767); planos, andamios y planos
+  propios (9d86820).
+- Pendiente, en este orden:
+  1. Probarlo en `--release` (60 FPS con una casa de ladrillo y la plaza
+     a la vista) y mirar a ojo los planos del juego.
+  2. Esconder el pasto bajo los caminos (§6).
+  3. Desarmar arrastrando el clic derecho (§2).
+  4. Sonido al colocar y desarmar (hoy solo polvo y la sacudida de la
+     cámara).
+  5. Faldones de techo de más de una celda (casas de fondo 3 o más).
+
 ---
 
 # Anexo A — v1 vigente (viaje, equipo, establo, macetas)
