@@ -111,6 +111,8 @@ saltar con Espacio 3,2). Se cambia lo siguiente:
   dónde llega.
 - Si estás sin ave y no la llamas, se queda donde la dejaste. Si te
   alejas más de 2000 u, vuelve sola a buscarte. Ver §8, pregunta 3.
+  - **Reemplazado por §15 (Borrador, 2026-12-07)**: se queda en un radio
+    a tu alrededor, te sigue por arriba si quedas lejos y la X la llama.
 
 ## 8. Decisiones del dueño (aprobadas las propuestas)
 
@@ -186,7 +188,8 @@ cambios en `flight_physics.dart` (modo `falling`, caminar con `walk`),
   - Te bajas en el aire: da vueltas (radio 10, 15 u sobre el suelo como
     mínimo) 10 s y luego se posa debajo.
   - Más de 400 u: entra desde 380 u, del lado donde estaba, a 30 de
-    altura. Más de 2000 u: viene sola.
+    altura. Más de 2000 u: viene sola (quitado en §15: ahora te sigue
+    por arriba desde 60 u).
 - **Montar**: «E Montar» a menos de `0,6 + 1,6·tamaño` u (sobre el
   suelo) y **nunca menos de 2 u** (`Ride.mountNear`, 2026-12-06: con el
   ave chica a ~1 u, la E la llamaba en vez de montarla; `recursos.md`
@@ -377,3 +380,107 @@ curvadas, cadenas de cintas y llamas, primitivas `_ribbon`, `_curl` y
 - La semilla elegida se guarda (`CameraSettingsStore`, clave `ave`) y se
   usa al abrir el juego y al entrar a una sala (si no eligió, la de
   siempre según el planeta y el lugar en la sala).
+
+## 15. Quietecilla cerca, salvo que la llames (Borrador, 2026-12-07)
+
+**Estado: Borrador.** Pedido del dueño: el ave te seguía demasiado de
+cerca y, como la E le daba prioridad a «montar ave», a veces no podías
+recoger ni accionar nada. En sus palabras: «que se quede por ahí
+quietecilla, a no ser que yo la llame». Los números son la
+recomendación; se afinan al probarlo.
+
+### 15.1 Radio de estancia
+
+| Qué | Número | Por qué |
+|---|---|---|
+| Radio de estancia (sobre el suelo) | **12 u** | A la vista (unas 60 alturas del viajero), pero lejos de tus manos. |
+| Se acerca si quedas a más de | **16 u** | Un margen de 4 u para que no salte a cada paso. |
+| Se posa a | **8 u** de ti | Cerca, nunca a la par; del lado por donde viene, girada 0,5 rad para no quedar en tu camino. |
+| Vuelo corto para acercarse | ≤ **12 u/s** | Tranquilo. |
+
+- **Dentro del radio** se queda donde está, haciendo lo suyo: posada,
+  respirando, mirando alrededor, acicalándose y dando pasitos (los
+  gestos de §12). No te va detrás ni a la par.
+- **Si sales del radio** (más de 16 u), despega con un saltito, hace un
+  vuelo corto y se posa a 8 u de ti. Si sigues caminando, lo repite.
+  - Decisión: siempre un vuelo corto. Caminar con el ave pedía física de
+    suelo propia y se ve igual de bien.
+- Con el viajero en caída libre no decide nada: espera.
+
+### 15.2 Muy, muy lejos: te sigue por arriba
+
+| Qué | Número |
+|---|---|
+| Despega y te escolta si quedas a más de | **60 u** |
+| Altura de sus vueltas | **30 u** sobre el suelo que pisas, y al menos 18 u sobre ti |
+| Radio de las vueltas | **10 u**, centradas sobre ti, con tu velocidad sumada |
+| Rapidez máxima | **34 u/s**: alcanza a una montura de tierra |
+| Baja a posarse si te quedas quieto (< 1 u/s) | **5 s**, a 8 u de ti |
+
+- Modo nuevo `BirdMode.escort`. Va al final del `enum`, porque el coop
+  manda el índice y así un par viejo lo lee como `waiting`.
+- Mientras baja a posarse (`landing`), si vuelves a quedar a más de
+  60 u, vuelve a la escolta.
+- Reemplaza a «más de 2000 u: viene sola» (§7).
+
+### 15.3 Llamarla (X)
+
+- **X la llama** (y silba a la compañera, `criaturas.md` §7.2). Viene
+  **rapidito, a 26 u/s** (antes 18), hasta donde estás, y se posa a tu
+  lado (a ~0,6 + 1,2 × tamaño u, de frente: §12), lista para montar.
+  - Desde la escolta baja directo.
+  - A más de 400 u sigue entrando desde la niebla (§7).
+  - Montado o subiendo, la X no le hace nada al ave.
+- Cayendo, la X también la llama para que te atrape (§7).
+- La E sin nada delante sigue sirviendo: monta si está a su alcance y
+  si no, la llama.
+
+### 15.4 La E: lo de delante gana
+
+`recursos.md` §5.1 sigue mandando (un solo objetivo, cono de 15°). Con
+dos cambios:
+
+- **El ave es una oferta tímida** (`InteractOffer.shyNear`). Cede ante
+  cualquier otro objetivo en el cono. Solo compite como antes si:
+  - la miras **de frente**: su centro cae en el cono, sin descontarle
+    su tamaño (antes bastaba con que su borde asomara);
+  - y estás **cerca**: a ≤ alcance de montar + su altura sobre el suelo.
+- **Sin nada más en el cono**, el ave vuelve a ser el objetivo («si no
+  hay nada más que hacer»).
+- **Algo delante pero lejos** («Rama · acércate»): la E no hace nada.
+  Ya no cae en montar ni llamar al ave.
+
+### 15.5 Pruebas
+
+- `test/features/mount/bird_stay_test.dart`:
+  - quieta dentro del radio;
+  - no te va detrás;
+  - fuera del radio se posa entre 7 y 12 u, sin quedar para montar;
+  - escolta a más de 30 × 0,7 u de alto y baja al quedarte quieto;
+  - la X desde arriba llega en < 8 s, lista para montar;
+  - montado, la X no hace nada;
+  - mismo resultado a 30 y a 144 FPS (paso fijo).
+- `test/features/interaction/shy_bird_test.dart`:
+  - la rama le gana al ave que asoma;
+  - sola, el ave es el objetivo;
+  - de frente y cerca compite;
+  - de frente pero lejos cede.
+
+### 15.6 Implementado (2026-12-07, en Borrador)
+
+- `mount/domain/ride.dart`:
+  - constantes de §15.1–15.3;
+  - `call()` público para la X;
+  - `_restSpot`, `_escort` y `_takeOff`;
+  - `_approach` con rapidez por parámetro.
+- `mount/domain/bird.dart`: `BirdMode.escort`.
+- `interaction/domain/interact_target.dart`: `shyNear` y el selector en
+  dos pasadas.
+- `interaction/presentation/bird_offer.dart`: el ave como oferta tímida.
+- `camp/presentation/camp_controller.dart`: la E no cae al ave si lo de
+  delante está lejos.
+- `creatures/presentation/creature_controller.dart`: el silbido (X) llama
+  también al ave.
+- `world/presentation/world_game.dart`: `callBird()`, aplicado en el
+  paso fijo antes de `Ride.step`.
+- Sin probar aún en el juego.

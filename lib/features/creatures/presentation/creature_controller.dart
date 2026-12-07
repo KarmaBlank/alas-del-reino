@@ -518,10 +518,15 @@ class CreatureController {
     return true;
   }
 
-  /// X: silbido, la compañera viene corriendo (§7.2).
+  /// X: silbido, la compañera viene corriendo (§7.2) y el ave viene
+  /// volando (`mount.md` §15).
   void whistle() {
+    game.callBird();
     final c = _companion;
-    if (c == null) return;
+    if (c == null) {
+      _say('¡Fiu!');
+      return;
+    }
     final me = game.localState.rider.position;
     if (c.body.center.distanceTo(me) > 150) {
       c.body.teleport(_groundNear(me, 2));

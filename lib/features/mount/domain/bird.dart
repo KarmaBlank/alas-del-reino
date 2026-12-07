@@ -24,6 +24,11 @@ enum BirdMode {
 
   /// Con el viajero encima: la controla el jugador.
   mounted,
+
+  /// Quedaste muy lejos: vuela en círculos bien arriba de ti, lista para
+  /// bajar cuando la llames (`mount.md` §15). Va al final: el coop manda
+  /// el índice.
+  escort,
 }
 
 /// Aletea cuanto quieras y no hay techo.

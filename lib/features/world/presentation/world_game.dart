@@ -362,6 +362,9 @@ class WorldGame {
   bool _actionLatch = false;
   bool _interactLatch = false;
 
+  /// X: llamar al ave en el siguiente paso (`mount.md` §15).
+  bool _callLatch = false;
+
   /// Ctrl (o LT): esquivar en el siguiente paso de la física.
   bool _dodgeLatch = false;
 
@@ -657,6 +660,9 @@ class WorldGame {
 
   /// E: montar, bajar o llamar al ave (lo recibe el siguiente paso).
   void interact() => _interactLatch = true;
+
+  /// Llama al ave (X): viene rapidito a donde estás (`mount.md` §15).
+  void callBird() => _callLatch = true;
 
   /// Montado en una criatura de tierra o agua (`criaturas.md` §7.3): el
   /// viajero usa los números de la montura (null: vuelve a pie).
@@ -1131,6 +1137,10 @@ class WorldGame {
       final steps = _clock.advance(dt);
       for (var i = 0; i < steps; i++) {
         _simPrev.setFrom(_sim);
+        if (_callLatch) {
+          _ride.call(_sim);
+          _callLatch = false;
+        }
         _ride.step(
           _sim,
           input.copyWith(

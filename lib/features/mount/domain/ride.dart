@@ -149,8 +149,42 @@ class Ride {
   /// Más lejos que esto, al llamarla entra volando desde la niebla.
   static const farCall = 400.0;
 
-  /// Si te alejas más que esto, viene sola.
-  static const tooFar = 2000.0;
+  // ── Radio de estancia (`mount.md` §15) ──────────────────────────────
+
+  /// Sola, se queda a su aire mientras estés a menos de esto (sobre el
+  /// suelo): posada, picoteando, dando pasitos.
+  static const stayRadius = 12.0;
+
+  /// Si quedas más lejos que esto, se acerca un poco (margen sobre
+  /// [stayRadius] para que no salte a cada paso).
+  static const leaveRadius = 16.0;
+
+  /// Al acercarse se posa a esta distancia de ti: cerca, nunca a la par.
+  static const restDistance = 8.0;
+
+  /// Más lejos que esto, despega y te sigue por arriba.
+  static const escortDistance = 60.0;
+
+  /// Altura de sus vueltas sobre el suelo que pisas (u).
+  static const escortHeight = 30.0;
+
+  /// Radio de esas vueltas (u).
+  static const escortRadius = 10.0;
+
+  /// Si te quedas quieto este tiempo (s) bajo ella, baja a posarse.
+  static const escortSettle = 5.0;
+
+  /// Más lento que esto (u/s) cuenta como quieto.
+  static const stillSpeed = 1.0;
+
+  /// Rapidez de un vuelo corto para acercarse o posarse (u/s).
+  static const hopSpeed = 12.0;
+
+  /// Rapidez al llamarla: viene rapidito (u/s).
+  static const callSpeed = 26.0;
+
+  /// Rapidez máxima siguiéndote por arriba (alcanza a una montura).
+  static const escortSpeed = 34.0;
 
   /// Vueltas en el aire antes de bajar a posarse (s).
   static const circleTime = 10.0;
@@ -201,7 +235,7 @@ class Ride {
       return;
     }
     walker.step(r.rider, input, dt);
-    if (input.interact) _call(r);
+    if (input.interact) call(r);
     _flyAlone(r, dt);
   }
 
@@ -278,10 +312,11 @@ class Ride {
     rider.actionHeld = true;
   }
 
-  /// E sin poder montar: el ave viene.
-  void _call(RideState r) {
+  /// X (o E sin poder montar): el ave viene rapidito a donde estás
+  /// (`mount.md` §7, §15). Montado o subiendo, nada.
+  void call(RideState r) {
     final b = r.bird;
-    if (b.mode == BirdMode.coming) return;
+    if (r.mounted || r.mounting || b.mode == BirdMode.coming) return;
     final rider = r.rider.position;
     final away = b.body.position - rider;
     if (away.length > farCall) {
@@ -316,7 +351,24 @@ class Ride {
       case BirdMode.mounted:
         b.mode = BirdMode.waiting;
         b.body.wingPhase += dt;
-        if (distance > tooFar && !rider.isFalling) _call(r);
+        if (rider.isFalling) break;
+        // Radio de estancia (§15): lejísimos, te sigue por arriba; fuera
+        // del radio, se acerca un poco con un vuelo corto.
+        final flat = _flatDistance(rider.position, b.body.position);
+        if (flat > escortDistance) {
+          _takeOff(b);
+          b
+            ..mode = BirdMode.escort
+            ..timer = 0;
+        } else if (flat > leaveRadius) {
+          _takeOff(b);
+          b
+            ..mode = BirdMode.landing
+            ..timer = 0;
+          b.anchor.setFrom(_restSpot(r));
+        }
+      case BirdMode.escort:
+        _escort(r, dt);
       case BirdMode.circling:
         final up = b.anchor.normalized();
         final rel = b.body.position - b.anchor;
@@ -347,7 +399,14 @@ class Ride {
               (pilot.world.surfaceRadius(dir) + b.genome.groundOffset));
         }
       case BirdMode.landing:
-        _approach(b, b.anchor, dt, face: null);
+        if (!rider.isFalling &&
+            _flatDistance(rider.position, b.body.position) > escortDistance) {
+          b
+            ..mode = BirdMode.escort
+            ..timer = 0;
+          break;
+        }
+        _approach(b, b.anchor, dt, face: null, maxSpeed: hopSpeed);
       case BirdMode.coming:
         if (rider.isFalling) {
           // A atraparlo: apunta a donde estará, debajo, a su velocidad.
@@ -374,13 +433,83 @@ class Ride {
           final dir = spot.normalized();
           final point =
               dir * (pilot.world.surfaceRadius(dir) + b.genome.groundOffset);
-          _approach(b, point, dt, face: rider.position);
+          _approach(b, point, dt, face: rider.position, maxSpeed: callSpeed);
         }
     }
   }
 
+  /// Despega con un saltito (si estaba posada).
+  void _takeOff(BirdState b) {
+    if (!b.body.isGrounded) return;
+    b.velocity.setFrom(b.body.up * 4 + b.body.forward * 1.5);
+  }
+
+  /// Dónde se posa al acercarse: a [restDistance] de ti, del lado por
+  /// donde viene y un poco girada (no en tu camino ni a la par).
+  Vector3 _restSpot(RideState r) {
+    final rider = r.rider;
+    final up = rider.position.normalized();
+    var side = r.bird.body.position - rider.position;
+    side.addScaled(up, -side.dot(up));
+    if (side.length2 < 1e-4) {
+      side = rider.right - up * rider.right.dot(up);
+    }
+    side.normalize();
+    Quaternion.axisAngle(up, 0.5).rotate(side);
+    final spot = rider.position + side * restDistance;
+    final dir = spot.normalized();
+    return dir * (pilot.world.surfaceRadius(dir) + r.bird.genome.groundOffset);
+  }
+
+  /// Te sigue en círculos bien arriba (§15). Si te quedas quieto un rato,
+  /// baja a posarse cerca.
+  void _escort(RideState r, double dt) {
+    final b = r.bird;
+    final rider = r.rider;
+    final up = rider.position.normalized();
+    final r0 = math.max(
+      pilot.world.surfaceRadius(up) + escortHeight,
+      rider.position.length + escortHeight * 0.6,
+    );
+    final center = up * r0;
+    final rel = b.body.position - center;
+    rel.addScaled(up, -rel.dot(up));
+    var e1 = up.cross(Vector3(0, 1, 0));
+    if (e1.length2 < 1e-6) e1 = up.cross(Vector3(1, 0, 0));
+    e1.normalize();
+    final e2 = up.cross(e1);
+    final angle = math.atan2(rel.dot(e2), rel.dot(e1)) + 0.5;
+    final target = center +
+        (e1 * math.cos(angle) + e2 * math.sin(angle)) * escortRadius;
+    final v = rider.velocity;
+    final tangent = (e2 * math.cos(angle) - e1 * math.sin(angle)) * 6
+      ..addScaled(v, 1)
+      ..addScaled(up, -v.dot(up));
+    pilot.fly(
+      b,
+      dt,
+      target: target,
+      targetVelocity: tangent,
+      maxSpeed: escortSpeed,
+    );
+    final moving = rider.isFalling || v.length > stillSpeed;
+    if (moving) b.timer = 0;
+    if (b.timer > escortSettle) {
+      b
+        ..mode = BirdMode.landing
+        ..timer = 0;
+      b.anchor.setFrom(_restSpot(r));
+    }
+  }
+
   /// Vuela hacia [point] y, al llegar, se posa ahí.
-  void _approach(BirdState b, Vector3 point, double dt, {Vector3? face}) {
+  void _approach(
+    BirdState b,
+    Vector3 point,
+    double dt, {
+    Vector3? face,
+    double maxSpeed = 18,
+  }) {
     final up = point.normalized();
     final rel = point - b.body.position;
     final flat = (rel - up * rel.dot(up)).length;
@@ -391,7 +520,7 @@ class Ride {
       dt,
       target: target,
       targetVelocity: Vector3.zero(),
-      maxSpeed: 18,
+      maxSpeed: maxSpeed,
       landing: true,
     );
     if (b.body.position.distanceTo(point) < 0.4 && b.velocity.length < 2.5) {

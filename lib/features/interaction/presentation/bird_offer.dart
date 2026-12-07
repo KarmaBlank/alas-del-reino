@@ -1,3 +1,4 @@
+import '../../mount/domain/ride.dart';
 import '../../world/presentation/world_game.dart';
 import '../domain/interact_target.dart';
 
@@ -17,6 +18,9 @@ Iterable<InteractOffer> birdOffers(WorldGame game) sync* {
     radius: 0.45 * size,
     // Llamarla sirve a cualquier distancia: siempre al alcance.
     reach: double.infinity,
+    // Tímida (`mount.md` §15): recoger y accionar le ganan, salvo que la
+    // mires de frente estando a su alcance de montar.
+    shyNear: Ride.mountReach(bird.genome) + bird.genome.groundOffset,
     label: canMount ? 'E  Montar' : 'E  Llamar al ave',
     name: 'Ave',
     act: () {

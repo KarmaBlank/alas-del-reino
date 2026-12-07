@@ -891,7 +891,10 @@ class CampController implements InventoryUiModel {
     if (t == null) {
       // El objetivo es de otro sistema (§5.1): solo su acción.
       final f = _focus;
-      if (f == null || !_focusInReach) return false;
+      if (f == null) return false;
+      // Algo delante pero lejos («acércate»): la E no hace nada; no cae
+      // en montar ni llamar al ave (`mount.md` §15).
+      if (!_focusInReach) return true;
       f.act();
       return true;
     }

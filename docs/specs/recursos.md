@@ -242,6 +242,11 @@ sobre él). Reemplaza al rayo de 1ª persona y al cono de 70° de 3ª.
   **≤ 2 u**, o la llama si está más lejos (como siempre). Lo mismo con
   **X** en el control. Montado, la E baja como siempre. Las invitaciones
   a duelo y los paneles abiertos siguen teniendo la E primero.
+  - **Ave tímida (`mount.md` §15.4, Borrador 2026-12-07)**: el ave cede
+    ante cualquier otro objetivo en el cono, salvo que la mires de
+    frente y estés a su alcance de montar. Si hay algo delante pero
+    lejos («acércate»), la E no hace nada (ya no monta ni llama al
+    ave). La X del teclado llama al ave.
 - Las acciones de mano (clic: talar, golpear) usan el mismo objetivo si
   es un nodo de recurso; si no, la mano actúa delante del viajero como
   antes.

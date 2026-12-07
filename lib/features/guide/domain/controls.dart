@@ -7,7 +7,8 @@ const List<(String, List<(String, String)>)> controlSections = [
     ('Espacio', 'saltar'),
     ('Ctrl', 'esquivar'),
     ('Cayendo: W / S', 'picada / abrirse y frenar'),
-    ('E', 'montar el ave (junto a ella) o llamarla'),
+    ('E', 'montar el ave (de frente, junto a ella)'),
+    ('X', 'llamar al ave'),
   ]),
   ('Volando', [
     ('W / S', 'subir / bajar'),
@@ -36,7 +37,7 @@ const List<(String, List<(String, String)>)> controlSections = [
     ('Mantener H', 'extender la mano (vincularte)'),
     ('V', 'sacar / guardar la compañera'),
     ('Mantener V', 'rueda: elegir ave o compañera (ratón o 1–5)'),
-    ('X', 'llamarla'),
+    ('X', 'llamarla (y al ave)'),
     ('E', 'montarla'),
     ('J', 'Códice'),
   ]),

@@ -17,7 +17,14 @@ class InteractOffer {
     required this.label,
     required this.name,
     required this.act,
+    this.shyNear,
   });
+
+  /// Tímida (el ave, `mount.md` §15): si no es null, cede ante cualquier
+  /// otro objetivo en el cono, salvo que la mires de frente (su centro
+  /// en el cono, sin descontar su tamaño) y el viajero esté a ≤ esto de
+  /// su punto. Así recoger y accionar le ganan a «Montar».
+  final double? shyNear;
 
   /// Identidad estable entre cuadros (para no parpadear y para el
   /// contorno). Dos ofertas con la misma clave son el mismo objetivo.
@@ -104,10 +111,36 @@ abstract final class InteractPicker {
     required Vector3 traveler,
     Object? previous,
   }) {
+    // Primero sin las tímidas que no se miran de frente; si no queda
+    // nada, con ellas (§15: «si no hay nada más que hacer»).
+    return _pick(offers, eye, forward, traveler, previous, shy: false) ??
+        _pick(offers, eye, forward, traveler, previous, shy: true);
+  }
+
+  /// Si [o] cuenta como de frente y cerca (o no es tímida).
+  static bool _bold(InteractOffer o, Vector3 eye, Vector3 forward,
+      Vector3 traveler) {
+    final near = o.shyNear;
+    if (near == null) return true;
+    if (traveler.distanceTo(o.point) > near) return false;
+    return offCenterAt(o.point, 0,
+            eye: eye, forward: forward, traveler: traveler) !=
+        null;
+  }
+
+  static InteractOffer? _pick(
+    Iterable<InteractOffer> offers,
+    Vector3 eye,
+    Vector3 forward,
+    Vector3 traveler,
+    Object? previous, {
+    required bool shy,
+  }) {
     InteractOffer? best, kept;
     var bestOff = double.infinity, bestDist = double.infinity;
     var keptOff = double.infinity;
     for (final o in offers) {
+      if (!shy && !_bold(o, eye, forward, traveler)) continue;
       final off = offCenter(o,
           eye: eye, forward: forward, traveler: traveler);
       if (off == null) continue;
