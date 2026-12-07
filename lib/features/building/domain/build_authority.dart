@@ -4,7 +4,6 @@ import 'package:vector_math/vector_math.dart';
 
 import '../../storage/domain/chest_rules.dart';
 import '../../storage/domain/storage_category.dart';
-import 'base_grid.dart';
 import 'build_state.dart';
 import 'pieces.dart';
 import 'plants.dart';
@@ -58,6 +57,8 @@ class BuildAuthority {
             'z': p.z,
             'h': p.h,
             'g': p.yaw,
+            if (p.free) 'l': true,
+            if (p.tilt case final t?) 'n': [t.$1, t.$2],
           }, who, emit, undo: t.pop);
         }
       case 'cofre':
@@ -127,16 +128,23 @@ class BuildAuthority {
     final fire = _int(req['f']);
     final at = campfireAt(fire);
     if (at == null) return;
-    if (state.bases.length >= BaseRules.maxBases) return;
     if (state.baseAt(at) != null) return;
     for (final b in state.bases.values) {
-      if (b.center.distanceTo(at) < 2 * BaseRules.startRadius) return;
       if (b.campfire == fire) return;
     }
+    _foundAt(at, req['u'], who, emit, fire: fire);
+  }
+
+  /// Funda una base en [at] (con fogata [fire] o sin ella). Devuelve su
+  /// id, o null si no se puede (§4).
+  int? _foundAt(Vector3 at, Object? up, String who,
+      void Function(Map<String, Object?>) emit,
+      {int? fire}) {
+    if (state.foundProblem(at) != null) return null;
     final id = _newId();
     final seeds = <String, int>{};
     for (var k = 0; k < 3; k++) {
-      final p = Plants.pick(mixRoll(id, k, fire));
+      final p = Plants.pick(mixRoll(id, k, fire ?? 0));
       seeds[p.seed] = (seeds[p.seed] ?? 0) + 1;
     }
     final used = {for (final b in state.bases.values) b.name};
@@ -146,24 +154,69 @@ class BuildAuthority {
       'k': 'fundada',
       'b': id,
       'c': buildVecJson(at),
-      'u': req['u'] ?? buildVecJson(at.normalized()),
+      'u': up ?? buildVecJson(at.normalized()),
       'f': fire,
       'nombre': name,
       'j': who,
       'o': seeds,
     });
+    return id;
   }
 
   /// [undo]: entradas que salen de la lista si esto es un deshacer.
   void _build(Map<String, Object?> req, String who,
       void Function(Map<String, Object?>) emit,
       {required int? undo}) {
-    final base = _int(req['b']);
     final type = req['o'] as String? ?? '';
     final def = Pieces.of(type);
     if (def == null) return;
     final x = _d(req['x']), z = _d(req['z']), yaw = _d(req['g']);
-    if (state.placementProblem(base, type, x, z, yaw) != null) return;
+    final h = _d(req['h']);
+    final free = req['l'] == true;
+    // El camino que se cambia de material (§6) vuelve a quien construye.
+    final old = state.pieces[_int(req['reemplaza'])];
+    final replace = old != null && old.def.isPath && def.isPath ? old : null;
+    // La primera pieza fuera de toda base funda una (§4): su centro es
+    // el pie de la pieza, que queda en (0, 0, 0).
+    final fb = req['fb'];
+    if (!req.containsKey('b') && fb is Map) {
+      final at = buildVecFromJson(fb['c']);
+      if (state.foundProblem(at) != null) return;
+      if (req['cofres'] is Map && (req['cofres'] as Map).isNotEmpty) return;
+      final pending = <Map<String, Object?>>[];
+      final id = _foundAt(at, fb['u'], who, pending.add);
+      if (id == null) return;
+      // Se valida contra la base que nacería.
+      final probe = BuildState()
+        ..bases[id] = BuildBase(id, at, buildVecFromJson(fb['u']), '');
+      if (probe.placementProblem(id, type, x, z, yaw, h: h, free: free) !=
+          null) {
+        return;
+      }
+      if (!_paid(def, req, id)) return;
+      pending.forEach(emit);
+      _emitBuilt(req, who, emit, undo: undo, base: id, x: x, z: z, h: h,
+          yaw: yaw);
+      return;
+    }
+    final base = _int(req['b']);
+    if (state.placementProblem(base, type, x, z, yaw,
+            h: h, free: free, replacing: replace?.id) !=
+        null) {
+      return;
+    }
+    if (!_paid(def, req, base)) return;
+    if (replace != null) {
+      emit({'k': 'desarmada', 'i': replace.id, 'j': who, 'o': replace.def.cost,
+          'e': _newId()});
+    }
+    _emitBuilt(req, who, emit, undo: undo, base: base, x: x, z: z, h: h,
+        yaw: yaw);
+  }
+
+  /// Lo que se paga alcanza: lo de los cofres de [base] tiene que estar
+  /// (el inventario lo mira quien pide: es suyo).
+  bool _paid(PieceDef def, Map<String, Object?> req, int base) {
     // Lo que se paga de los cofres tiene que estar (el inventario lo
     // mira quien pide: es suyo).
     final pay = req['cofres'];
@@ -172,12 +225,12 @@ class BuildAuthority {
       for (final e in pay.entries) {
         final chest = state.chests[int.tryParse('${e.key}') ?? -1];
         final items = e.value;
-        if (chest == null || items is! Map) return;
+        if (chest == null || items is! Map) return false;
         final owner = state.pieces[int.tryParse('${e.key}') ?? -1];
-        if (owner == null || owner.base != base) return;
+        if (owner == null || owner.base != base) return false;
         for (final i in items.entries) {
           final n = _int(i.value);
-          if (chest.count(i.key as String) < n) return;
+          if (chest.count(i.key as String) < n) return false;
           paid[i.key as String] = (paid[i.key] ?? 0) + n;
         }
       }
@@ -189,21 +242,37 @@ class BuildAuthority {
       }
     }
     for (final e in def.cost.entries) {
-      if ((paid[e.key] ?? 0) < e.value) return;
+      if ((paid[e.key] ?? 0) < e.value) return false;
     }
-    final s = GridSnap.snap(def, x, z, yaw);
-    final stack = def.use == PieceUse.chest
-        ? state.chestStackAt(base, s.x, s.z)
+    return true;
+  }
+
+  void _emitBuilt(Map<String, Object?> req, String who,
+      void Function(Map<String, Object?>) emit,
+      {required int? undo,
+      required int base,
+      required double x,
+      required double z,
+      required double h,
+      required double yaw}) {
+    final pay = req['cofres'];
+    final inv = req['inv'];
+    final tilt = req['n'];
+    // Un cofre sobre otro se apila (`inventario.md` §7).
+    final stack = Pieces.of(req['o'] as String? ?? '')?.use == PieceUse.chest
+        ? state.chestStackAt(base, x, z)
         : null;
     emit({
       'k': 'construida',
       'i': _newId(),
       'b': base,
-      'o': type,
-      'x': stack?.x ?? s.x,
-      'z': stack?.z ?? s.z,
-      'h': stack?.h ?? _d(req['h']),
-      'g': stack?.yaw ?? s.yaw,
+      'o': req['o'],
+      'x': stack?.x ?? x,
+      'z': stack?.z ?? z,
+      'h': stack?.h ?? h,
+      'g': stack?.yaw ?? yaw,
+      if (req['l'] == true) 'l': true,
+      if (tilt is List && tilt.length == 2) 'n': tilt,
       'j': who,
       'inv': inv is Map ? inv : const <String, int>{},
       'cofres': pay is Map ? pay : const <String, Object>{},

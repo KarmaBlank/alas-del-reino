@@ -12,9 +12,14 @@ abstract final class BaseRules {
   /// Alto de una pared (u): los techos van encima.
   static const wallHeight = 0.42;
 
-  static const startRadius = 12.0, perPiece = 0.2, maxRadius = 40.0;
-  static const maxBases = 5;
-  static const maxPieces = 400;
+  /// v2 (`construccion.md` §4): obras que nacen solas, del tamaño de un
+  /// pueblo.
+  static const startRadius = 16.0, perPiece = 0.1, maxRadius = 64.0;
+  static const maxBases = 24;
+  static const maxPieces = 2000;
+
+  /// Distancia mínima entre centros de obra.
+  static const minGap = 16.0;
 
   /// Para fundar: a menos de esto de una fogata.
   static const foundReach = 3.0;

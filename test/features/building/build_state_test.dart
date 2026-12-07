@@ -113,23 +113,24 @@ void main() {
           'Ya hay algo aquí');
     });
 
-    test('libres no se encimen; piedra pide mesa; fuera del radio no', () {
+    test('libres no se encimen; piedra sin mesa; fuera del radio no', () {
       final r = _Room();
       final b = r.found();
       expect(r.build(b, Pieces.cofre, 1, 1), isNotNull);
       // Un cofre sobre otro se apila (`inventario.md` §7); otra pieza no.
       expect(r.build(b, Pieces.cofre, 1.1, 1), isNotNull);
       expect(r.build(b, Pieces.mesa, 1.1, 1), isNull);
-      expect(r.build(b, Pieces.paredPiedra, 0.2, 0), isNull);
-      expect(r.build(b, Pieces.mesa, 3, 3), isNotNull);
+      // v2 (`construccion.md` §5): la piedra ya no pide mesa de trabajo.
       expect(r.build(b, Pieces.paredPiedra, 0.2, 0), isNotNull);
+      expect(r.build(b, Pieces.mesa, 3, 3), isNotNull);
       expect(r.build(b, Pieces.suelo, BaseRules.startRadius + 3, 0), isNull);
     });
 
     test('la base crece con las piezas hasta el tope', () {
       expect(BaseRules.radius(0), BaseRules.startRadius);
-      expect(BaseRules.radius(10), closeTo(14, 1e-9));
-      expect(BaseRules.radius(400), BaseRules.maxRadius);
+      // v2 (§4): 16 + 0,1 por pieza, hasta 64.
+      expect(BaseRules.radius(10), closeTo(17, 1e-9));
+      expect(BaseRules.radius(600), BaseRules.maxRadius);
     });
   });
 

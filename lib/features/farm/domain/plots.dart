@@ -79,7 +79,9 @@ abstract final class PlotRules {
     if (math.sqrt(x * x + z * z) > build.radiusOf(base)) {
       return 'Fuera de la base';
     }
-    final floor = 'c:$i:$j:${CellLayer.floor.index}';
+    // Clave v2 (`construccion.md` §3): lleva el nivel; se ara bajo el
+    // cielo, así que cuenta el suelo del nivel 0.
+    final floor = 'c:$i:$j:${CellLayer.floor.index}:0';
     for (final p in build.piecesOf(base)) {
       final d = p.def;
       if (d.snap == Snap.cell) {

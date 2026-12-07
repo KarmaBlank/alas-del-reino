@@ -7,6 +7,7 @@ import '../../storage/domain/chest_rules.dart';
 import '../../storage/domain/chest_stacks.dart';
 import '../../storage/domain/storage_category.dart';
 import 'base_grid.dart';
+import 'build_grid.dart';
 import 'pieces.dart';
 import 'plants.dart';
 
@@ -38,6 +39,8 @@ class PieceRecord {
     required this.yaw,
     required this.author,
     required this.born,
+    this.free = false,
+    this.tilt,
   });
 
   final int id, base;
@@ -50,10 +53,21 @@ class PieceRecord {
   /// Hora del mundo en que se colocó.
   final double born;
 
+  /// Puesta sin grilla (`construccion.md` §3): no ocupa lugar.
+  final bool free;
+
+  /// Inclinación de un camino: (nx, nz) de la normal del terreno en el
+  /// marco de la base (§6). null: derecha con la base.
+  final (double, double)? tilt;
+
   PieceDef get def => Pieces.of(type)!;
 
-  /// El lugar de la grilla que ocupa (null: libres y de esquina).
-  String? get slot => GridSnap.snap(def, x, z, yaw).slot;
+  /// El nivel de la grilla 3D en que está (§3).
+  int get level => BuildGrid.groundLevel(h + 0.06);
+
+  /// El lugar de la grilla que ocupa (null: libres, establo, corral).
+  late final String? slot =
+      BuildGrid.slotOfPlaced(def, x, z, yaw, h, free: free);
 
   Map<String, Object?> toJson() => {
         'i': id,
@@ -65,6 +79,8 @@ class PieceRecord {
         'g': yaw,
         'j': author,
         't': born,
+        if (free) 'l': true,
+        if (tilt case final t?) 'n': [t.$1, t.$2],
       };
 
   static PieceRecord? fromJson(Object? m) {
@@ -81,9 +97,14 @@ class PieceRecord {
       yaw: _d(m['g']),
       author: (m['j'] as String?) ?? '',
       born: _d(m['t']),
+      free: m['l'] == true,
+      tilt: _tilt(m['n']),
     );
   }
 }
+
+(double, double)? _tilt(Object? v) =>
+    v is List && v.length == 2 ? (_d(v[0]), _d(v[1])) : null;
 
 /// Una acción que se puede deshacer (§6): colocar o desarmar.
 class UndoEntry {
@@ -148,6 +169,25 @@ class BuildState {
     'Nido de Musgo',
     'Loma Azul',
     'Rincón del Farol',
+    'Vado de Juncos',
+    'Cerro del Alba',
+    'Huerto Viejo',
+    'Puente de Piedra',
+    'Pozo Claro',
+    'Colina Tibia',
+    'Rama Alta',
+    'Prado Hondo',
+    'Arco del Río',
+    'Piedra Lunar',
+    'Brezo Rojo',
+    'Fuente Mansa',
+    'Sendero Gris',
+    'Molino Quieto',
+    'Cumbre Suave',
+    'Orilla Clara',
+    'Roble Viejo',
+    'Valle Sereno',
+    'Faro del Norte',
   ];
 
   // ── Preguntas ──────────────────────────────────────────────────────
@@ -229,38 +269,63 @@ class BuildState {
   String? Function(PieceRecord piece)? dismantleGuard;
 
   String? placementProblem(int base, String type, double x, double z,
-      double yaw) {
+      double yaw, {double h = 0, bool free = false, int? replacing}) {
     final b = bases[base];
     final def = Pieces.of(type);
     if (b == null || def == null) return 'No hay base aquí';
     if (countOf(base) >= BaseRules.maxPieces) return 'La base está llena';
-    if (def.stone && !hasUse(base, PieceUse.workbench)) {
-      return 'Primero una mesa de trabajo';
-    }
-    final s = GridSnap.snap(def, x, z, yaw);
-    if (math.sqrt(s.x * s.x + s.z * s.z) > radiusOf(base)) {
+    if (math.sqrt(x * x + z * z) > radiusOf(base)) {
       return 'Fuera de la base';
     }
+    // Sin grilla (§3): solo no dos iguales en el mismo punto.
+    if (free) {
+      for (final p in piecesOf(base)) {
+        if (p.type != type) continue;
+        final dx = p.x - x, dz = p.z - z, dh = p.h - h;
+        if (dx * dx + dz * dz + dh * dh < 0.03 * 0.03) {
+          return 'Ya hay una igual aquí';
+        }
+      }
+      return placeGuard?.call(base, def, x, z);
+    }
+    final slot = BuildGrid.slotOf(def, x, z, yaw, BuildGrid.groundLevel(h + 0.06));
     final r = _footprint(def);
     for (final p in piecesOf(base)) {
-      if (s.slot != null) {
-        if (p.slot == s.slot) return 'Ya hay algo aquí';
+      if (p.id == replacing) continue;
+      if (slot != null) {
+        if (p.slot == slot) return 'Ya hay algo aquí';
         continue;
       }
-      // Libres y de esquina solo chocan entre ellas.
+      // Muebles, establo y corral: chocan entre ellos en su nivel.
+      if (p.free || (p.h - h).abs() > 0.3) continue;
+      if (p.def.snap != Snap.free && p.slot != null) continue;
       if (p.def.snap != Snap.free && p.def.snap != Snap.vertex) continue;
+      // Un cofre sobre otro se apila (`inventario.md` §7).
       if (def.use == PieceUse.chest &&
           p.def.use == PieceUse.chest &&
-          chestStackAt(base, s.x, s.z) != null) {
+          chestStackAt(base, x, z) != null) {
         continue;
       }
-      final dx = p.x - s.x, dz = p.z - s.z;
+      final dx = p.x - x, dz = p.z - z;
       if (math.sqrt(dx * dx + dz * dz) <
           r + _footprint(p.def) + BaseRules.freeGap) {
         return 'Muy cerca: ${p.def.name.toLowerCase()}';
       }
     }
-    return placeGuard?.call(base, def, s.x, s.z);
+    return placeGuard?.call(base, def, x, z);
+  }
+
+  /// Por qué no se puede fundar una base nueva en [at] (§4), o null.
+  String? foundProblem(Vector3 at) {
+    if (bases.length >= BaseRules.maxBases) {
+      return 'Ya hay ${BaseRules.maxBases} obras en este mundo';
+    }
+    for (final b in bases.values) {
+      if (b.center.distanceTo(at) < BaseRules.minGap) {
+        return 'Muy cerca de ${b.name}';
+      }
+    }
+    return null;
   }
 
   static double _footprint(PieceDef d) =>
@@ -285,7 +350,9 @@ class BuildState {
       return chests[p.id]?.isEmpty ?? true;
     }
     if (!bases.containsKey(p.base)) return false;
-    return placementProblem(p.base, p.type, p.x, p.z, p.yaw) == null;
+    return placementProblem(p.base, p.type, p.x, p.z, p.yaw,
+            h: p.h, free: p.free) ==
+        null;
   }
 
   // ── Pagar ──────────────────────────────────────────────────────────
@@ -368,6 +435,8 @@ class BuildState {
           yaw: _d(c['g']),
           author: (c['j'] as String?) ?? '',
           born: now,
+          free: c['l'] == true,
+          tilt: _tilt(c['n']),
         );
         pieces[p.id] = p;
         _bump(p.id);

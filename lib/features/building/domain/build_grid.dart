@@ -165,7 +165,11 @@ abstract final class BuildGrid {
       x: s.x,
       z: s.z,
       h: lvl * level,
-      yaw: s.yaw,
+      // En v2 toda pieza de celda gira de a 90° (escaleras, lomas; los
+      // suelos y bloques giran la veta). El lugar no cambia con el giro.
+      yaw: def.snap == Snap.cell
+          ? GridSnap.quarter(yaw) * math.pi / 2
+          : s.yaw,
       level: lvl,
       slot: slotOf(def, s.x, s.z, s.yaw, lvl),
       free: false,

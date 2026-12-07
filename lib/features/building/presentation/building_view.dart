@@ -36,15 +36,23 @@ class BuildingView {
     material.parameters
       ..setFloat('facet', 0.85)
       ..setVec2('lod_band', vm.Vector2(-2, -1));
-    final meshes = [
-      for (final p in Pieces.all) _pair(PieceMeshes.build(p.id)),
+    final plants = [
       _pair(PieceMeshes.plantLeaves()),
       _pair(PieceMeshes.plantFruit()),
     ];
-    // Cerca, con sombra; lejos, sin sombra (§11). Ninguna entra al reflejo.
+    final meshes = [
+      for (final p in Pieces.all) _pair(PieceMeshes.build(p.id)),
+      ...plants,
+    ];
+    // Lejos, la malla simple de cada pieza (caja o cuña, §13).
+    final simple = [
+      for (final p in Pieces.all) _pair(PieceMeshes.lod(p.id)),
+      ...plants,
+    ];
+    // Cerca, con sombra; lejos, sin sombra (§13). Ninguna entra al reflejo.
     final near = InstanceLayer(material, meshes,
         name: 'bases-cerca', singleLod: true, shadowLods: const {1});
-    final far = InstanceLayer(material, meshes,
+    final far = InstanceLayer(material, simple,
         name: 'bases-lejos', singleLod: true);
     return BuildingView._(scene, material, near, far);
   }

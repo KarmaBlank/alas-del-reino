@@ -108,6 +108,13 @@ void main() {
       expect(up.slot, isNot(p.slot));
     });
 
+    test('con grilla, la escalera gira de a 90°', () {
+      final stair = Pieces.of(Pieces.escalera)!;
+      final p = BuildGrid.place(stair, ground(0.1, 0.1), math.pi / 2 + 0.1,
+          grid: true, groundAt: flat);
+      expect(p.yaw, closeTo(math.pi / 2, 1e-9));
+    });
+
     test('sin grilla: punto exacto y giro de a 15°', () {
       final p = BuildGrid.place(floor, ground(0.123, 0.456, 0.07), 0.3,
           grid: false, groundAt: flat);

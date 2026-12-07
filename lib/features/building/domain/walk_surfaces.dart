@@ -65,7 +65,7 @@ class WalkSurfaces {
   static const _c = BaseRules.cell, level = BaseRules.wallHeight;
 
   /// Lo que sube el viajero sin saltar (un escalón).
-  static const stepUp = 0.14;
+  static const stepUp = 0.22;
 
   /// Grosor de la tapa de un suelo.
   static const slabTop = 0.03;

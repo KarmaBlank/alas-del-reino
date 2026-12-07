@@ -55,6 +55,7 @@ import '../../wildlife/presentation/wild_hud.dart';
 import '../../audio/presentation/game_sounds.dart';
 import '../../audio/presentation/music_controller.dart';
 import '../../building/presentation/building_controller.dart';
+import '../../building/presentation/build_catalog.dart';
 import '../../building/presentation/building_ui.dart';
 import '../../farm/presentation/farm_controller.dart';
 import '../../farm/presentation/farm_ui.dart';
@@ -688,6 +689,14 @@ class _WorldPageState extends State<WorldPage> {
       }
       return true;
     }
+    // El martillo (`construccion.md` §2): Q catálogo, G grilla, R girar,
+    // F copiar, Ctrl+Z deshacer.
+    final catalogWas = b.catalog.value;
+    if (b.hammerKey(key,
+        shift: shift, ctrl: HardwareKeyboard.instance.isControlPressed)) {
+      if (b.catalog.value != catalogWas) _setCaptured(!b.catalog.value);
+      return true;
+    }
     if (b.active.value) {
       final ctrl = HardwareKeyboard.instance.isControlPressed;
       final digit = _digits.indexOf(key);
@@ -787,12 +796,13 @@ class _WorldPageState extends State<WorldPage> {
   /// que se mantenía.
   void _padCamp() {
     final rt = _pad.rightTriggerHeld;
-    if (rt && !_padUse && _building.active.value) {
+    if (rt && !_padUse && _building.building) {
       _building.primary();
     } else if (rt && !_padUse && !_combat.use()) {
       _camp.use();
     }
     if (!rt && _padUse) {
+      _building.release();
       _combat.release(0);
       _camp.useUp();
     }
@@ -830,7 +840,7 @@ class _WorldPageState extends State<WorldPage> {
                   if (mode == ViewMode.flight && !_showStart) {
                     // Ya capturado: clic izquierdo usa lo de la mano y el
                     // derecho cancela (`recursos.md` §4.3).
-                    if (_mouse.captured && _building.active.value) {
+                    if (_mouse.captured && _building.building) {
                       // Construyendo: colocar y desarmar (§5).
                       if (e.buttons & kPrimaryMouseButton != 0) {
                         _building.primary();
@@ -854,6 +864,7 @@ class _WorldPageState extends State<WorldPage> {
                 // Soltar el clic: lanzar con la caña (`pesca_y_cocina.md`).
                 onPointerUp: (e) {
                   _combat.release(e.buttons);
+                  _building.release();
                   if (mode == ViewMode.flight) _camp.useUp();
                 },
                 onPointerSignal: (e) {
@@ -866,7 +877,7 @@ class _WorldPageState extends State<WorldPage> {
                         : e.scrollDelta.dx;
                     if (HardwareKeyboard.instance.isShiftPressed) {
                       _game.zoom(dy / 100);
-                    } else if (_building.active.value) {
+                    } else if (_building.building) {
                       _building.wheel(dy / 100);
                     } else if (!_camp.wheel(dy / 100)) {
                       _game.zoom(dy / 100);
@@ -1075,6 +1086,12 @@ class _WorldPageState extends State<WorldPage> {
                 ),
               ),
               Positioned.fill(child: BuildingOverlay(controller: _building)),
+              Positioned.fill(
+                child: BuildCatalog(
+                  controller: _building,
+                  onClose: () => _setCaptured(true),
+                ),
+              ),
               Positioned.fill(
                 child: ValueListenableBuilder<bool>(
                   valueListenable: _camp.open,

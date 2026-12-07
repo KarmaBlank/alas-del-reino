@@ -3,8 +3,11 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_scene/scene.dart'
+    show Mesh, MeshGeometry, Node, PhysicallyBasedMaterial, ShadowCastingMode;
 import 'package:vector_math/vector_math.dart' as vm;
 
+import '../../../app/render_layers.dart';
 import '../../camp/domain/night.dart';
 import '../../camp/presentation/camp_controller.dart';
 import '../../coop/presentation/coop_controller.dart';
@@ -14,7 +17,10 @@ import '../../flight/domain/flight_input.dart';
 import '../../interaction/domain/interact_target.dart';
 import '../../inventory/domain/inventory.dart';
 import '../../inventory/domain/item_catalog.dart';
+import '../../inventory/domain/recipes.dart';
 import '../../loop/data/progress_store.dart';
+import '../../mount/data/mesh_arrays.dart' as mount;
+import '../../player/domain/traveler_body.dart';
 import '../../loop/domain/shrine_field.dart';
 import '../../sky/domain/day_cycle.dart';
 import '../../world/presentation/world_game.dart';
@@ -22,16 +28,21 @@ import '../data/building_store.dart';
 import '../data/piece_records.dart';
 import '../domain/base_grid.dart';
 import '../domain/build_authority.dart';
+import '../domain/build_grid.dart';
+import '../domain/build_materials.dart';
 import '../domain/build_state.dart';
 import '../domain/mount_gear.dart';
 import '../domain/pieces.dart';
 import '../domain/plants.dart';
 import '../domain/stable_help.dart';
 import '../domain/travel.dart';
+import '../domain/walk_surfaces.dart';
 import '../../storage/domain/storage_category.dart';
 import '../../storage/presentation/chest_storage.dart';
 import 'building_view.dart';
 import 'stable_helpers.dart';
+
+part 'build_hammer.dart';
 
 /// Qué panel de la fase 9 está abierto.
 enum BuildPanel { chest, travel, gear, bags }
@@ -62,6 +73,8 @@ class BuildingController implements ChestHost {
     final previousSpawn = game.spawnSpot;
     game.spawnSpot = () => _travelTo ?? previousSpawn?.call();
     camp.workbenchNear = _workbenchNear;
+    Crafting.nearStation = _stationNear;
+    _hookHammer();
     // Se incuba junto a una fogata (`criaturas.md` §16.5).
     creatures.campfires = () => [
           for (final p in camp.placed)
@@ -207,7 +220,11 @@ class BuildingController implements ChestHost {
       ..onBuildFrame = null
       ..followOverride(null, null, 0);
     camp.workbenchNear = null;
-    for (final n in [active, revision, hint, panel, fade, selected]) {
+    Crafting.nearStation = null;
+    camp.swingTools.remove(BuildMaterials.martillo);
+    _hammerNode?.parent?.remove(_hammerNode!);
+    game.flightWorld.floors.remove(_floorKey);
+    for (final n in [active, revision, hint, panel, fade, selected, catalog]) {
       n.dispose();
     }
   }
@@ -229,11 +246,19 @@ class BuildingController implements ChestHost {
     _up = rider.up;
 
     _updateFreeCam(dt);
-    _pickT -= dt;
-    if (_pickT <= 0) {
-      _pickT = 1 / 30;
-      active.value ? _aimBuild() : _aimUse();
+    // El martillo apunta cada cuadro (`construccion.md` §2); sin él, lo
+    // que se usa con E, a 30 Hz.
+    _hammer.frame(dt);
+    if (!_hammer.live) {
+      _pickT -= dt;
+      if (_pickT <= 0) {
+        _pickT = 1 / 30;
+        _aimUse();
+      }
+    } else if (catalog.value && !_hammer.inHand && !active.value) {
+      catalog.value = false;
     }
+    _updateFloors(dt);
     _updateTravel(dt);
     _updateHelp();
     _syncView(dt);
@@ -256,17 +281,15 @@ class BuildingController implements ChestHost {
   double _camYaw = 0, _camPitch = -0.4;
   int? _activeBase;
 
-  /// Para fundar: la fogata cercana fuera de toda base.
-  int? _foundFire;
-
   BuildBase? get activeBase =>
       _activeBase == null ? null : _state.bases[_activeBase];
 
-  /// B: entra o sale del modo construcción.
+  /// B: entra o sale de la vista de obra (cámara libre, §2). Ya no pide
+  /// fogata: la primera pieza funda la obra (§4).
   void toggleBuild() {
     if (active.value) {
       active.value = false;
-      _ghost = null;
+      _hammer.release();
       _view?.showGhost(null, null, false);
       hint.value = null;
       return;
@@ -275,21 +298,7 @@ class BuildingController implements ChestHost {
       camp.say('Construye a pie');
       return;
     }
-    final base = _state.baseAt(_pos, extra: 2);
-    _foundFire = null;
-    if (base == null) {
-      for (final p in camp.placed) {
-        if (p.type == Items.fogata &&
-            p.position.distanceTo(_pos) < BaseRules.foundReach) {
-          _foundFire = p.id;
-        }
-      }
-      if (_foundFire == null) {
-        camp.say('Ve junto a una fogata para fundar una base');
-        return;
-      }
-    }
-    _activeBase = base?.id;
+    _activeBase = _state.baseAt(_pos, extra: 2)?.id;
     // La cámara libre arranca donde está la de seguir, mirando igual.
     _camEye.setFrom(game.cameraPosition);
     final f = _cameraForward();
@@ -323,8 +332,12 @@ class BuildingController implements ChestHost {
     _camPitch = (_camPitch - dy * 0.0022).clamp(-1.45, 1.45);
   }
 
-  /// Rueda, construyendo: acerca o aleja.
+  /// Rueda: en la vista de obra acerca o aleja; con el martillo, gira.
   void wheel(double steps) {
+    if (!active.value) {
+      if (steps != 0) _hammer.turn(steps > 0 ? 1 : -1);
+      return;
+    }
     _camEye.add(_freeView * (-steps * 0.6));
     _clampCam();
   }
@@ -382,26 +395,43 @@ class BuildingController implements ChestHost {
   }
 
   /// Lo que deja el jugador quieto mientras se construye.
-  FlightInput filterInput(FlightInput i) =>
-      active.value || panel.value != null ? const FlightInput() : i;
+  FlightInput filterInput(FlightInput i) {
+    final out = active.value || panel.value != null || catalog.value
+        ? const FlightInput()
+        : i;
+    _lastInput = out;
+    return out;
+  }
+
+  FlightInput _lastInput = const FlightInput();
 
   // ── Apuntar y colocar ──────────────────────────────────────────────
 
-  ({String type, vm.Matrix4 m, bool ok, double x, double z, double h,
-      double yaw, String? why})? _ghost;
-  int? _aimedPiece;
-  double _rotate = 0;
+  late final _Hammer _hammer = _Hammer(this);
+
+  /// El catálogo de piezas (Q con el martillo, C en la vista de obra).
+  final ValueNotifier<bool> catalog = ValueNotifier(false);
 
   PieceDef get selectedPiece => Pieces.all[selected.value];
+
+  /// Con el martillo o en la vista de obra: los clics son de la obra.
+  bool get building => _hammer.live;
+
+  /// Grilla sí / no (para la UI).
+  bool get gridOn => _hammer.grid;
 
   void selectSlot(int i) {
     final page = selected.value ~/ pageSize;
     final k = page * pageSize + i;
-    if (k < Pieces.all.length) {
-      selected.value = k;
-      _rotate = 0;
-      revision.value++;
-    }
+    if (k < Pieces.all.length) select(k);
+  }
+
+  /// Elige la pieza [index] de [Pieces.all] (catálogo).
+  void select(int index) {
+    if (index < 0 || index >= Pieces.all.length) return;
+    selected.value = index;
+    _hammer.rotate = 0;
+    revision.value++;
   }
 
   void nextPage() {
@@ -417,249 +447,145 @@ class BuildingController implements ChestHost {
     revision.value++;
   }
 
-  void rotate(int dir) => _rotate += dir * selectedPiece.yawStep;
+  void rotate(int dir) => _hammer.turn(dir);
 
-  /// Rayo desde el centro de la pantalla: la pieza y el punto del suelo.
-  ({vm.Vector3? ground, int? piece}) _ray() {
-    final eye = game.cameraPosition;
-    final dir = _cameraForward();
-    // Piezas: caja de cada una en su marco.
-    int? hitPiece;
-    var best = 30.0;
-    final b = activeBase;
-    if (b != null) {
-      for (final p in _state.piecesOf(b.id)) {
-        final t = _rayPiece(b, p, eye, dir);
-        if (t != null && t < best) {
-          best = t;
-          hitPiece = p.id;
-        }
-      }
-    }
-    // Suelo: se avanza con pasos según la altura (no lo atraviesa).
-    var t = 0.0;
-    vm.Vector3? ground;
-    for (var k = 0; k < 160 && t < best; k++) {
-      final p = eye + dir * t;
-      final d = p.normalized();
-      final alt = p.length - game.flightWorld.surfaceRadius(d);
-      if (alt < 0.01) {
-        ground = d * game.flightWorld.surfaceRadius(d);
-        break;
-      }
-      t += (alt * 0.6).clamp(0.02, 1.5);
-    }
-    if (hitPiece != null && (ground == null || best <= t)) {
-      final p = _state.pieces[hitPiece]!;
-      return (
-        ground: eye + dir * best - dir * 0.01,
-        piece: p.id,
-      );
-    }
-    return (ground: ground, piece: null);
+  void toggleCatalog() {
+    catalog.value = !catalog.value;
+    revision.value++;
   }
 
-  double? _rayPiece(BuildBase b, PieceRecord p, vm.Vector3 eye, vm.Vector3 dir) {
-    final m = PieceRecords.matrix(b, p);
-    final inv = vm.Matrix4.inverted(m);
-    final o = inv.transformed3(eye.clone());
-    final d = inv.rotated3(dir.clone());
-    final def = p.def;
-    final hx = def.snap == Snap.free || def.snap == Snap.vertex
-        ? math.max(def.radius, 0.06)
-        : BaseRules.cell / 2;
-    final hz = def.snap == Snap.edge ? 0.05 : hx;
-    final y0 = def.layer == CellLayer.roof ? BaseRules.wallHeight - 0.02 : 0.0;
-    final y1 = def.layer == CellLayer.roof
-        ? BaseRules.wallHeight + 0.26
-        : math.max(def.height, 0.05);
-    var t0 = -1e9, t1 = 1e9;
-    for (final (oo, dd, lo, hi) in [
-      (o.x, d.x, -hx, hx),
-      (o.y, d.y, y0, y1),
-      (o.z, d.z, -hz, hz),
-    ]) {
-      if (dd.abs() < 1e-9) {
-        if (oo < lo || oo > hi) return null;
-        continue;
-      }
-      var a = (lo - oo) / dd, c = (hi - oo) / dd;
-      if (a > c) (a, c) = (c, a);
-      t0 = math.max(t0, a);
-      t1 = math.min(t1, c);
-      if (t0 > t1) return null;
+  /// Clic izquierdo: coloca (mantenido, pinta).
+  void primary() => _hammer.primary();
+
+  /// Soltar el clic.
+  void release() => _hammer.release();
+
+  /// Clic derecho: desarma lo apuntado.
+  void secondary() => _hammer.secondary();
+
+  /// Teclas del martillo (§2). true si la usó.
+  bool hammerKey(LogicalKeyboardKey key,
+      {required bool shift, required bool ctrl}) {
+    if (catalog.value && key == LogicalKeyboardKey.escape) {
+      catalog.value = false;
+      return true;
     }
-    return t0 > 0 ? t0 : null;
+    if (!_hammer.live) return false;
+    switch (key) {
+      case LogicalKeyboardKey.keyQ when !active.value:
+      case LogicalKeyboardKey.keyC when active.value:
+        toggleCatalog();
+      case LogicalKeyboardKey.keyG:
+        _hammer.toggleGrid();
+      case LogicalKeyboardKey.keyR:
+        _hammer.turn(shift ? -1 : 1);
+      case LogicalKeyboardKey.keyF:
+        return _hammer.pick();
+      case LogicalKeyboardKey.keyZ when ctrl:
+        undo();
+      default:
+        return false;
+    }
+    return true;
   }
 
-  void _aimBuild() {
-    final view = _view;
-    if (view == null) return;
-    final b = activeBase;
-    if (b == null) {
-      view.showGhost(null, null, false);
-      final fire = _foundFire;
-      hint.value = fire != null && camp.placedById(fire) != null
-          ? (_state.bases.length >= BaseRules.maxBases
-              ? 'Ya hay ${BaseRules.maxBases} bases en este mundo'
-              : 'Clic  Fundar una base aquí  ·  B  Salir')
-          : 'B  Salir';
-      return;
-    }
-    final hit = _ray();
-    _aimedPiece = hit.piece;
-    final g = hit.ground;
-    if (g == null) {
-      _ghost = null;
-      view.showGhost(null, null, false);
-      hint.value = _aimedPiece != null
-          ? 'Clic derecho  Desarmar ${_state.pieces[_aimedPiece]!.def.name.toLowerCase()}'
-          : 'Apunta al suelo';
-      return;
-    }
-    final def = selectedPiece;
-    final l = b.frame.toLocal(g);
-    final s = GridSnap.snap(def, l.x, l.z, _rotate);
-    final at = b.frame.toWorld(s.x, s.z);
-    final h = _groundH(b, s.x, s.z);
-    var why = _state.placementProblem(b.id, def.id, s.x, s.z, s.yaw);
-    why ??= _terrainProblem(b, def, s.x, s.z, h);
-    var hh = h;
-    if (def.layer == CellLayer.roof && def.snap == Snap.cell) hh = _roofH(b, s.x, s.z, h);
-    final plan = BuildState.planPayment(
-        def.cost, inventory, _state.chestsOf(b.id));
-    if (why == null && plan == null) why = 'Te faltan materiales';
-    if (at.distanceTo(b.center) > _state.radiusOf(b.id)) why ??= 'Fuera de la base';
-    final stack = def.use == PieceUse.chest
-        ? _state.chestStackAt(b.id, s.x, s.z)
-        : null;
-    final gx = stack?.x ?? s.x, gz = stack?.z ?? s.z;
-    final gyaw = stack?.yaw ?? s.yaw;
-    if (stack != null) hh = stack.h;
-    final p = PieceRecord(
-        id: 0, base: b.id, type: def.id, x: gx, z: gz, h: hh, yaw: gyaw,
-        author: '', born: 0);
-    final m = PieceRecords.matrix(b, p);
-    _ghost = (type: def.id, m: m, ok: why == null, x: gx, z: gz, h: hh,
-        yaw: gyaw, why: why);
-    view.showGhost(def.id, m, why == null);
-    final undoN = _state.undoTarget() == null ? 0 : _state.undo.length;
-    hint.value = '${why ?? 'Clic  Colocar ${def.name.toLowerCase()}'}'
-        '${_aimedPiece != null ? '  ·  Clic der.  Desarmar' : ''}'
-        '  ·  R  Girar${undoN > 0 ? '  ·  Ctrl+Z  Deshacer' : ''}';
+  // ── El martillo en la mano y las estaciones (§2, §5) ───────────────
+
+  Node? _hammerNode;
+
+  void _hookHammer() {
+    final mat = PhysicallyBasedMaterial()
+      ..baseColorFactor = vm.Vector4(1, 1, 1, 1)
+      ..roughnessFactor = 0.9;
+    final m = _hammerMesh();
+    final geo = MeshGeometry.fromArrays(
+      positions: m.positions,
+      normals: m.normals,
+      colors: m.colors,
+      indices: m.indices,
+      bounds: m.bounds,
+    );
+    final inHand = _hammerNode = Node(name: 'martillo', mesh: Mesh(geo, mat))
+      ..shadowCastingMode = ShadowCastingMode.off
+      ..position = vm.Vector3(0, -0.044, 0)
+      ..visible = false;
+    game.traveler.elbows[0].add(inHand);
+    final view = Node(name: 'martillo-vista', mesh: Mesh(geo, mat))
+      ..shadowCastingMode = ShadowCastingMode.off
+      ..layers = RenderLayers.clouds
+      ..scale = vm.Vector3.all(TravelerBody.scale);
+    // Se ve en la mano como el pico; sus clics los toma la obra.
+    camp.swingTools[BuildMaterials.martillo] =
+        SwingTool(inHand: inHand, firstPerson: view, impact: (_, _) => false);
   }
 
-  /// Alto del suelo (sobre el centro de la base) en (x, z).
-  double _groundH(BuildBase b, double x, double z) {
-    final p = b.frame.toWorld(x, z);
-    final d = p.normalized();
-    final g = d * game.flightWorld.surfaceRadius(d);
-    return b.frame.toLocal(g).h;
-  }
-
-  /// Un techo va sobre la pared más alta de su celda.
-  double _roofH(BuildBase b, double x, double z, double ground) {
-    var h = ground;
-    var found = false;
-    const c = BaseRules.cell;
+  /// El horno y la mesa de cantero a menos de 3 u (`construccion.md` §5).
+  bool _stationNear(Station s) {
+    final use = switch (s) {
+      Station.kiln => PieceUse.kiln,
+      Station.mason => PieceUse.mason,
+      _ => null,
+    };
+    if (use == null) return false;
+    final b = _state.baseAt(_pos);
+    if (b == null) return false;
     for (final p in _state.piecesOf(b.id)) {
-      if (p.def.snap != Snap.edge) continue;
-      final dx = (p.x - x).abs(), dz = (p.z - z).abs();
-      final onEdge = (dx < 0.01 && (dz - c / 2).abs() < 0.01) ||
-          (dz < 0.01 && (dx - c / 2).abs() < 0.01);
-      if (!onEdge) continue;
-      h = found ? math.max(h, p.h) : p.h;
-      found = true;
-    }
-    return h;
-  }
-
-  String? _terrainProblem(BuildBase b, PieceDef def, double x, double z,
-      double h) {
-    final at = b.frame.toWorld(x, z);
-    if (game.flightWorld.isWater(at.normalized())) return 'En el agua no';
-    final r = def.snap == Snap.free
-        ? math.max(def.radius, 0.05)
-        : def.snap == Snap.vertex
-            ? def.radius
-            : BaseRules.cell / 2;
-    var lo = h, hi = h;
-    for (final (sx, sz) in [(1, 1), (1, -1), (-1, 1), (-1, -1)]) {
-      final gh = _groundH(b, x + sx * r, z + sz * r);
-      lo = math.min(lo, gh);
-      hi = math.max(hi, gh);
-    }
-    if ((hi - lo) / (2 * r) > math.tan(BaseRules.maxSlope)) {
-      return 'Mucha pendiente';
-    }
-    return null;
-  }
-
-  /// Clic izquierdo construyendo: colocar (o fundar).
-  void primary() {
-    if (!active.value) return;
-    final b = activeBase;
-    if (b == null) {
-      final fire = _foundFire;
-      final p = fire == null ? null : camp.placedById(fire);
-      if (p == null) return;
-      if (_state.bases.length >= BaseRules.maxBases) {
-        camp.say('Ya hay ${BaseRules.maxBases} bases en este mundo');
-        return;
+      if (p.def.use == use &&
+          b.frame.toWorld(p.x, p.z, p.h).distanceTo(_pos) < 3) {
+        return true;
       }
-      _request({
-        'k': 'fundar',
-        'f': fire,
-        'u': buildVecJson(p.position.normalized()),
-      });
-      return;
     }
-    final g = _ghost;
-    if (g == null) return;
-    if (!g.ok) {
-      camp.say(g.why ?? 'Aquí no se puede');
-      return;
-    }
-    final def = Pieces.of(g.type)!;
-    final plan =
-        BuildState.planPayment(def.cost, inventory, _state.chestsOf(b.id));
-    if (plan == null) {
-      camp.say('Te faltan materiales');
-      return;
-    }
-    _request({
-      'k': 'construir',
-      'b': b.id,
-      'o': g.type,
-      'x': g.x,
-      'z': g.z,
-      'h': g.h,
-      'g': g.yaw,
-      'inv': plan.inv,
-      'cofres': {for (final e in plan.chests.entries) '${e.key}': e.value},
-    });
+    return false;
   }
 
-  /// Clic derecho construyendo: desarmar lo apuntado.
-  void secondary() {
-    if (!active.value) return;
-    final id = _aimedPiece;
-    if (id == null) return;
-    final piece = _state.pieces[id];
-    final guard = piece == null ? null : _state.dismantleGuard?.call(piece);
-    if (guard != null) {
-      camp.say(guard);
+  // ── Pisar lo construido (§7) ───────────────────────────────────────
+
+  static const _floorKey = ('obra', 0);
+  int _walkBase = -1, _walkRev = -1;
+  WalkSurfaces? _walk;
+
+  /// Suelos, bloques, escaleras y techos se pisan; la escalera de mano
+  /// sube y baja con adelante / atrás. Un piso de la base donde estás, a
+  /// través de `FlightWorld.floors`.
+  void _updateFloors(double dt) {
+    final floors = game.flightWorld.floors;
+    final b = _state.baseAt(_pos, extra: 1);
+    if (b == null || game.localState.mounted) {
+      floors.remove(_floorKey);
       return;
     }
-    if (!(_state.chests[id]?.isEmpty ?? true)) {
-      camp.say('Vacía el cofre primero');
-      return;
+    if (_walk == null || _walkBase != b.id || _walkRev != _state.revision) {
+      _walkBase = b.id;
+      _walkRev = _state.revision;
+      _walk = WalkSurfaces([
+        for (final p in _state.piecesOf(b.id))
+          if (p.def.walk != WalkShape.none && !p.def.isPath)
+            (id: p.id, x: p.x, z: p.z, h: p.h, yaw: p.yaw, shape: p.def.walk),
+      ]);
     }
-    if (_state.chestHasAbove(id)) {
-      camp.say('Saca primero el cofre de arriba');
-      return;
+    final w = _walk!;
+    final f = b.frame;
+    final me = f.toLocal(_pos);
+    final feet = me.h - TravelerBody.feetBelowCenter;
+    final r = _pos.length;
+    // Escalera de mano: adelante sube, atrás baja (§7.2).
+    final ladder = w.ladderAt(me.x, me.z, feet);
+    double? climbed;
+    if (ladder != null) {
+      final toward = f.east * ladder.fx + f.north * ladder.fz;
+      final walk = _lastInput.walk;
+      final push = walk != null && walk.length2 > 0.01
+          ? walk.dot(toward).clamp(-1.0, 1.0)
+          : _lastInput.pitch;
+      climbed = WalkSurfaces.climb(ladder, feet, push, dt);
     }
-    _request({'k': 'desarmar', 'i': id});
+    floors[_floorKey] = (d) {
+      final l = f.toLocal(d * r);
+      var top = w.floorAt(l.x, l.z, feet);
+      if (climbed != null && (top == null || climbed > top)) top = climbed;
+      if (top == null) return null;
+      return f.toWorld(l.x, l.z, top).length;
+    };
   }
 
   /// Ctrl + Z: deshace la última acción de la sala que todavía vale.
@@ -726,14 +652,6 @@ class BuildingController implements ChestHost {
       if (t != null && !t.startsWith('E  ')) text = t;
     }
     if (text == null && _canTravelHere() != null) text = 'Y  Viaje rápido';
-    // Junto a una fogata y fuera de toda base: cómo fundar (§15).
-    if (text == null && base == null && _state.bases.length < BaseRules.maxBases &&
-        _state.baseAt(_pos, extra: 2) == null &&
-        camp.placed.any((p) =>
-            p.type == Items.fogata &&
-            p.position.distanceTo(_pos) < BaseRules.foundReach)) {
-      text = 'B  Fundar una base aquí';
-    }
     if (text == null && _nearBird()) text = 'G  Equipo del ave';
     if (hint.value != text) hint.value = text;
   }
@@ -1513,7 +1431,6 @@ class BuildingController implements ChestHost {
       switch (c['k']) {
         case 'fundada':
           _activeBase = (c['b'] as num).toInt();
-          _foundFire = null;
           camp.say('Fundaste ${c['nombre']}');
         case 'deshecha':
           break;

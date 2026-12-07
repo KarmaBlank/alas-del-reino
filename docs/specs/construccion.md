@@ -57,20 +57,23 @@ Pruebas: `test/features/building/`.
 | Entrada | Qué hace |
 |---|---|
 | Clic izquierdo | Coloca. **Mantenido**, sigue colocando en cada lugar nuevo que miras (pintar caminos, suelos, bloques, vallas): hasta 10 por segundo |
-| Clic derecho | Desarma lo apuntado (devuelve todo). Mantenido, sigue desarmando |
-| Q | Abre / cierra el **catálogo** (categorías y piezas; clic elige) |
+| Clic derecho | Desarma lo apuntado (devuelve todo), uno por clic (desarmar arrastrando queda para después: es fácil borrar de más) |
+| Q | Abre / cierra el **catálogo** (categorías y piezas; clic elige). En la vista de obra es **C** (ahí Q baja la cámara) |
 | R / Mayús + R | Gira (de a 90° con grilla, de a 15° sin grilla; las de borde se dan vuelta) |
 | Rueda | Gira, como R (Mayús + rueda sigue siendo el zoom) |
 | G | **Grilla sí / no**. El estado se ve en el aviso («Grilla» / «Libre») y se recuerda |
 | Ctrl + Z | Deshace (lo de la sala, 20 acciones, igual que v1) |
 | F | Copiar la pieza apuntada (elige su tipo y su giro: «cuentagotas») |
-| B | Vista de obra: cámara libre (WASD, E/Q suben y bajan) con los mismos clics |
+| B | Vista de obra: cámara libre (WASD, E/Q suben y bajan, rueda acerca) con los mismos clics, alcance 30 u |
 
 - Respuesta: el fantasma se recalcula **cada cuadro** (no a 30 Hz como
   v1) y la pieza aparece en el acto en quien la pone (el anfitrión
   confirma; si rechaza, se va con su polvo). El sonido y el polvo salen
   al colocar.
-- Con el catálogo abierto el mouse se suelta; Q o Esc lo cierran.
+- Con el catálogo abierto el mouse se suelta y el viajero se queda quieto;
+  Q, Esc o elegir una pieza lo cierran.
+- El martillo se ve en la mano (3.ª y 1.ª persona) como el pico; sus
+  clics los toma la obra, no el tajo.
 - Con el martillo, **E** sigue usando lo de delante (cofres, macetas).
 
 ## 3. La grilla 3D
@@ -145,6 +148,11 @@ Pruebas: `test/features/building/`.
     grava y las piezas de sillar.
   - **Horno** (nuevo, libre; piedra 8, arcilla 4): ladrillo, teja, vidrio,
     cemento. Echa humo y brilla de noche.
+  - Las estaciones enseñan **recetas**; las **piezas** no piden estación
+    (en v1 la piedra pedía la mesa de trabajo: en v2 ya no, el material
+    tallado ya pasó por su estación).
+  - «Cerca» es a menos de 3 u, dentro de la misma obra
+    (`Crafting.nearStation`).
   - Cerca = a menos de 3 u. `Station.kiln` y `Station.mason` en
     `recipes.dart`.
 - Piezas de piedra y sillar ya **no** piden mesa en la base (eso era una
@@ -196,8 +204,10 @@ una pared o un suelo cuesta ~2 del material, un bloque ~3, un camino 1.
 - Un camino sobre otro camino lo **reemplaza** (cambia el material sin
   desarmar a mano): devuelve el viejo y cobra el nuevo.
 - No se pone sobre la huerta (`granja.md`: `placeGuard`).
-- Esconden el pasto v2 de su celda (como los trozos de voxels,
-  `GrassTilesRenderer.hiddenAt`).
+- Esconder el pasto v2 bajo el camino (como los trozos de voxels,
+  `GrassTilesRenderer.hiddenAt`) **queda pendiente**: el pasto es de otro
+  sistema y su API de huecos es por trozo de voxels, no por celda. Por
+  ahora la loseta va 3 cm sobre el terreno, inclinada con él (`n`).
 - **Concreto**: el material existe ya (cemento del horno). «Más tarde»
   queda para piezas de concreto de obra (paredes lisas, losas grandes).
 
@@ -211,12 +221,14 @@ construcción pone **un piso por base cercana** en
   celda con las **superficies que se pisan**: tapa de suelos, bloques,
   medio bloques y techos planos; rampa de las escaleras (alto lineal a
   lo largo); faldón de los techos inclinados.
-- La pregunta es: **la superficie más alta que no pase de los pies + 0,14
-  u** (un escalón). Así, bajo un piso alto se camina por abajo; encima,
+- La pregunta es: **la superficie más alta que no pase de los pies + 0,22
+  u** (un escalón: alcanza para un medio bloque de 0,21 y no para un
+  bloque entero de 0,42). Así, bajo un piso alto se camina por abajo; encima,
   por arriba; y la escalera te sube de a poco. Fuera de toda pieza, null
   (manda el terreno).
-- La base pone su piso solo con el viajero (o tu montura) a menos de
-  radio + 4 u; lo saca al alejarse.
+- La base pone su piso (`floors[('obra', 0)]`) solo con el viajero a pie
+  dentro de ella (radio + 1 u); lo saca al alejarse o al montar. Los
+  caminos no entran a la tabla (van pegados al terreno).
 - **Escalera de mano**: mirándola y yendo hacia adelante, subes a
   **1,2 u/s**; hacia atrás, bajas; quieto, te quedas colgado. Arriba
   sales caminando al piso de encima. Choca de frente (no la atraviesas).
@@ -284,9 +296,12 @@ giro) relativa a su esquina:
 - Cambios nuevos o ampliados:
   - `construida` lleva el nivel en `h` (ya existía) y opcionalmente la
     inclinación de un camino (`n`, la normal del terreno en el marco de
-    la base) y si se puso libre (`l`). Funda la base si hace falta
-    (`fb`: centro y arriba de la nueva).
-  - `cambiada` (un camino reemplaza a otro).
+    la base) y si se puso libre (`l`). El pedido `construir` sin `b` y
+    con `fb` (centro y arriba) funda la base: el anfitrión emite
+    `fundada` y luego `construida`, validando contra la base que nacería
+    (y sin pagar con cofres, que todavía no hay).
+  - Un camino que reemplaza a otro: el pedido lleva `reemplaza` (id del
+    viejo) y el anfitrión emite `desarmada` (devuelve) y `construida`.
   - `proyectado` (un plano: base, id del andamio, lista de piezas
     pendientes) y `andamio` (quitar un andamio). Construir una pendiente
     es un `construida` con `a` (andamio y su índice), que la saca.
@@ -318,7 +333,7 @@ desarma un corral con animales). Los cofres (pieza) guardan lo que dice
 | Qué | Presupuesto |
 |---|---|
 | Dibujos de piezas | una `InstancedMesh` por **tipo en uso** (no por pieza); un pueblo típico usa 15–25 tipos → ≤ 25 dibujos + sombra |
-| Triángulos | piezas de 40–400; **LOD**: a más de 60 u de la cámara la base pasa a la capa lejana con una **malla simple** por tipo (≤ 24 triángulos: su caja facetada con el color medio) y sin sombra; vuelve a la cercana a menos de 50 u |
+| Triángulos | piezas de 40–400; **LOD**: a más de 70 u de la cámara la base pasa a la capa lejana con una **malla simple** por tipo (≤ 12 triángulos: caja o cuña con el color medio, `PieceMeshes.lod`) y sin sombra; vuelve a la cercana a menos de 60 u |
 | Fundido | entra con dithering (0,5 s) y escala 0,85 → 1; se va achicándose (0,35 s); a lo lejos se desvanece entre 220 y 260 u; cambio de LOD con el dithering cruzado del material (sin salto) |
 | Andamios | una malla unida por andamio (se rearma al cambiar, ≤ 2 ms por 200 piezas), sin sombra, sin LOD (solo a menos de 120 u) |
 | CPU por cuadro | fantasma: un rayo contra las piezas de la base cercana (rejilla por celda, no la lista entera) y el terreno: ≤ 0,3 ms. Piso que se pisa: búsqueda en la tabla de celdas, O(1) |
@@ -370,7 +385,7 @@ en `flutter build windows --release`.
     capturar un plano propio y colocarlo girado da las mismas piezas;
   - guardado v1 → v2 y v2 ida y vuelta;
   - mallas: cada pieza nueva tiene triángulos, normales de 1, entra en su
-    celda (+ alero) y su LOD tiene ≤ 24 triángulos.
+    celda (+ alero) y su LOD tiene ≤ 12 triángulos.
 
 ---
 

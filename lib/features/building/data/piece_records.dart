@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:vector_math/vector_math.dart';
@@ -14,7 +15,7 @@ import 'piece_meshes.dart';
 /// el viajero (`construccion.md` §4, §11). Sin motor gráfico.
 abstract final class PieceRecords {
   /// Desde dónde se empieza a desvanecer a lo lejos (u), y hasta dónde.
-  static const fadeOutStart = 160.0, fadeOutEnd = 200.0;
+  static const fadeOutStart = 220.0, fadeOutEnd = 260.0;
 
   /// Prototipos de las plantas, después de las piezas.
   static int get leavesPrototype => Pieces.all.length;
@@ -25,8 +26,14 @@ abstract final class PieceRecords {
   static Matrix4 matrix(BuildBase b, PieceRecord p, {double scale = 1}) {
     final f = b.frame;
     final at = f.toWorld(p.x, p.z, p.h);
-    final x = f.direction(p.yaw);
-    final up = f.up;
+    var x = f.direction(p.yaw);
+    var up = f.up;
+    // Un camino se inclina con el terreno (`construccion.md` §6).
+    if (p.tilt case final t?) {
+      final ny = math.sqrt(math.max(0.0, 1 - t.$1 * t.$1 - t.$2 * t.$2));
+      up = (f.east * t.$1 + f.up * ny + f.north * t.$2)..normalize();
+      x = (x - up * x.dot(up))..normalize();
+    }
     // z = x × y (mano derecha, como `frameAround`).
     final z = x.cross(up)..normalize();
     return Matrix4.columns(
@@ -92,6 +99,35 @@ abstract final class PieceRecords {
     return out;
   }
 
+  /// La caja de apuntar de [d] en el marco de la pieza (§2): de
+  /// (lo) a (hi).
+  static (Vector3, Vector3) aimBox(PieceDef d) {
+    const c = BaseRules.cell, l = BaseRules.wallHeight;
+    if (d.layer == CellLayer.roof) {
+      return (Vector3(-c / 2, l - 0.04, -c / 2 - 0.07),
+          Vector3(c / 2, l + 0.3, c / 2));
+    }
+    if (d.isPath) return (Vector3(-c / 2, -0.02, -c / 2), Vector3(c / 2, 0.035, c / 2));
+    return switch (d.snap) {
+      Snap.cell => (
+          Vector3(-c / 2, 0, -c / 2),
+          Vector3(c / 2, switch (d.walk) {
+            WalkShape.block || WalkShape.stair => l,
+            WalkShape.halfBlock => l / 2,
+            _ => math.max(d.height, 0.04),
+          }, c / 2)
+        ),
+      Snap.edge => d.walk == WalkShape.ladder
+          ? (Vector3(-0.11, 0, 0.02), Vector3(0.11, l, 0.08))
+          : (Vector3(-c / 2, 0, -0.045), Vector3(c / 2, d.height, 0.045)),
+      _ => (
+          Vector3(-math.max(d.radius, 0.06), 0, -math.max(d.radius, 0.06)),
+          Vector3(math.max(d.radius, 0.06), math.max(d.height, 0.05),
+              math.max(d.radius, 0.06))
+        ),
+    };
+  }
+
   /// Formas sólidas de todas las piezas de [b] (`Obstacle`, §4).
   static Float32List solids(BuildBase b, Iterable<PieceRecord> pieces) {
     final out = <double>[];
@@ -116,6 +152,16 @@ abstract final class PieceRecords {
           for (final y in [0.09, 0.27]) {
             capsule(p, 0, 0, y, 0.05, 0.16);
           }
+        // v2 (`construccion.md` §7): las puertas, el arco y las de
+        // paso dejan pasar al medio; la escalera de mano choca de frente.
+        case Pieces.puertaRedonda || Pieces.arco:
+          for (final s in [-1.0, 1.0]) {
+            for (final y in [0.09, 0.27]) {
+              capsule(p, s * 0.16, 0, y, 0.04, 0.02);
+            }
+          }
+        case Pieces.escaleraMano:
+          capsule(p, 0, 0.03, 0.2, 0.025, 0.18, vertical: true);
         case Pieces.puerta:
           for (final s in [-1.0, 1.0]) {
             for (final y in [0.09, 0.27]) {
@@ -152,6 +198,23 @@ abstract final class PieceRecords {
           }
           for (final sx in [-1.0, 1.0]) {
             capsule(p, sx * (s + g) / 2, s, 0.1, 0.035, (s - g) / 2);
+          }
+        case _ when d.walk == WalkShape.block:
+          // Cuatro costados bajos: no se atraviesa; se sube por arriba.
+          for (final y in [0.1, 0.3]) {
+            for (final k in [-1.0, 1.0]) {
+              capsule(p, 0, k * 0.15, y, 0.05, 0.15);
+              final dir = f.direction(p.yaw + 1.5707963267948966);
+              final c = f.toWorld(p.x, p.z, p.h) + f.direction(p.yaw) * (k * 0.15) + f.up * y;
+              Obstacle(c, dir, 0.05, halfLength: 0.15).writeTo(out);
+            }
+          }
+        case _ when d.walk == WalkShape.halfBlock || d.walk == WalkShape.stair:
+          break; // se pisan (un escalón)
+        case _ when d.snap == Snap.edge:
+          // Paredes, ventanas y vallas de v2: según su alto.
+          for (var y = 0.09; y < d.height; y += 0.18) {
+            capsule(p, 0, 0, y, 0.05, 0.16);
           }
         default:
           capsule(p, 0, 0, d.height / 2, d.radius,
