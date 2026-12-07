@@ -116,12 +116,21 @@ class CreatureBody {
         legLength: genome.legLength,
         bounds: sp.bounds,
       );
-      final front = legs == 4 ? math.max(1, (n * 0.25).round()) : n - 1;
-      final hind = n - 1;
+      // Hombros detrás de la cabeza y el cuello (§4.3.1): antes iban a un
+      // eslabón fijo (el 25 % de la columna) y quedaban pegados al anca.
+      final front = legs == 4
+          ? shoulderAt(genome, n, radii[0] * 1.15 * genome.headScale)
+          : (n - 1).toDouble();
+      final hind = (n - 1).toDouble();
+      final chest = legs == 4 ? _widest(radii, 0, n ~/ 2 + 1) : radii.last;
+      final haunch = _widest(radii, n ~/ 2, n);
       for (var l = 0; l < legs; l++) {
-        final attach = l < 2 ? front : hind;
+        final isFront = l < 2 && legs == 4;
         final side = l.isEven ? -1 : 1;
-        _hipIndex.add(attach);
+        _hipAt.add(isFront ? front : hind);
+        _hipWidth.add(
+          isFront ? shoulderWidth * chest : hipWidth * haunch,
+        );
         _side.add(side);
         final hip = _hip(l, up, fwd, Vector3.zero());
         final foot = hip - up * this.ground.heightOf(hip.x, hip.y, hip.z);
@@ -185,7 +194,42 @@ class CreatureBody {
   final List<VerletChain> tails = [];
   final List<FootState> feet = [];
   StepPlanner? planner;
-  final List<int> _hipIndex = [], _side = [];
+  final List<int> _side = [];
+
+  /// Dónde cuelga cada pata sobre la columna (índice con decimales) y a
+  /// qué distancia del centro, de lado (§4.3.1).
+  final List<double> _hipAt = [], _hipWidth = [];
+
+  /// Separación de los hombros y de las caderas (× el radio más ancho
+  /// del pecho o del anca).
+  static const shoulderWidth = 0.85, hipWidth = 0.8;
+
+  /// Índice (con decimales) del hombro en una columna de [n] eslabones:
+  /// detrás de la cabeza (radio [headR]) y del cuello de la especie, entre
+  /// el 20 y el 42 % del largo.
+  static double shoulderAt(CreatureGenome g, int n, double headR) {
+    final len = g.spineLength;
+    if (n < 2 || len <= 0) return 0;
+    final neck = g.species.neckLength.clamp(0.0, 0.6);
+    var d = len * (0.16 + 0.45 * neck);
+    d = math.max(d, headR * 1.3);
+    d = d.clamp(len * 0.2, len * 0.42);
+    return d / len * (n - 1);
+  }
+
+  /// Dónde cuelga cada pata: índice de la columna con decimales.
+  List<double> get legAnchors => List.unmodifiable(_hipAt);
+
+  /// Distancia del centro del lomo a cada hombro o cadera (u).
+  List<double> get legSpread => List.unmodifiable(_hipWidth);
+
+  static double _widest(List<double> r, int from, int to) {
+    var m = 0.0;
+    for (var i = from; i < to && i < r.length; i++) {
+      if (r[i] > m) m = r[i];
+    }
+    return m;
+  }
 
   /// Orden de las articulaciones (el mismo para la malla y la pose).
   final List<JointDef> joints = [];
@@ -214,6 +258,22 @@ class CreatureBody {
   final Vector3 velocity = Vector3.zero();
   final Vector3 _forward = Vector3(0, 0, 1);
   final Vector3 _lookDir = Vector3(0, 0, 1);
+
+  /// Giro (+ a la derecha) y cabeceo (+ arriba) de la cabeza respecto del
+  /// cuerpo, en radianes (§4.5.4).
+  double get lookYaw => _lookYaw;
+  double get lookPitch => _lookPitch;
+  double _lookYaw = 0, _lookPitch = 0;
+
+  /// Topes del cuello (§4.5.4): de lado, arriba y abajo.
+  late final double lookYawMax = _isSwimmer
+      ? 0.8
+      : (_legged ? 1.4 : 1.1);
+  late final double lookPitchUp = _isSwimmer ? 0.35 : 0.7;
+  late final double lookPitchDown = _isSwimmer ? 0.35 : 0.9;
+
+  /// Cabeza gacha al comer.
+  static const eatPitch = 1.0;
 
   /// De dónde sale la cola: sigue al anca con giro limitado, para que un
   /// giro brusco del cuerpo no la barra de golpe.
@@ -440,17 +500,41 @@ class CreatureBody {
     } else {
       wantLook = _forward.clone();
     }
-    if (_isSwimmer) {
-      _clampLook(wantLook, up, maxYaw: 1.2, maxPitch: 0.35);
-      wantLook.normalize();
-    } else if (_legged) {
-      // Tope: ±100° de lado y ±50° arriba o abajo respecto del cuerpo.
-      _clampLook(wantLook, up);
-      if (gesture == BodyGesture.eat) wantLook.addScaled(up, -1.2);
-      wantLook.addScaled(up, -0.4 * tiredness);
-      wantLook.normalize();
+    // Cuello y cabeza con topes reales (§4.5.4): el giro y el cabeceo se
+    // guardan respecto del cuerpo y se acercan a la meta por ese camino,
+    // así nunca pasan por detrás (antes la mirada se interpolaba como
+    // vector y podía dar la vuelta entera).
+    final right = up.cross(_forward)..normalize();
+    final wx = wantLook.dot(right), wz = wantLook.dot(_forward);
+    var yaw = math.atan2(wx, wz);
+    var pitch = math.atan2(wantLook.dot(up), math.sqrt(wx * wx + wz * wz));
+    // Detrás y a contramano: sigue por su lado, no cruza por la nuca.
+    if (yaw.abs() > lookYawMax && (yaw - _lookYaw).abs() > math.pi) {
+      yaw = _lookYaw.sign * lookYawMax;
     }
-    _turnToward(_lookDir, wantLook, 5 * dt);
+    yaw = yaw.clamp(-lookYawMax, lookYawMax);
+    pitch = pitch.clamp(-lookPitchDown, lookPitchUp);
+    if (_legged && !_isSwimmer) {
+      if (gesture == BodyGesture.eat) pitch = -eatPitch;
+      pitch -= 0.35 * tiredness;
+    }
+    // 5 rad/s en total (giro y cabeceo juntos, como antes).
+    final rate = 5 * dt;
+    var dy = yaw - _lookYaw, dp = pitch - _lookPitch;
+    final step = math.sqrt(dy * dy + dp * dp);
+    if (step > rate) {
+      dy *= rate / step;
+      dp *= rate / step;
+    }
+    _lookYaw += dy;
+    _lookPitch += dp;
+    final cp = math.cos(_lookPitch);
+    _lookDir
+      ..setFrom(_forward)
+      ..scale(math.cos(_lookYaw) * cp)
+      ..addScaled(right, math.sin(_lookYaw) * cp)
+      ..addScaled(up, math.sin(_lookPitch))
+      ..normalize();
     _breath += dt * (1.2 + 1.5 * tiredness);
     if (genome.species.wings) _stepWings(dt);
     _swimPhase += dt * (2.5 + 3.0 * sp2 / math.max(0.3, genome.size));
@@ -618,15 +702,23 @@ class CreatureBody {
     }
   }
 
-  /// Cadera de [leg], escrita en [out] (sin Vector3 nuevos).
+  /// Cadera u hombro de [leg], escrito en [out] (sin Vector3 nuevos):
+  /// entre dos eslabones de la columna, al ancho del pecho o del anca.
   Vector3 _hip(int leg, Vector3 up, Vector3 fwd, Vector3 out) {
-    final i = _hipIndex[leg];
-    final o = i * 3;
+    final at = _hipAt[leg];
+    final i = at.floor().clamp(0, spine.count - 1);
+    final k = math.min(i + 1, spine.count - 1);
+    final f = at - i;
+    final o = i * 3, q = k * 3;
     up.crossInto(fwd, _sRight);
     _sRight.normalize();
     return out
-      ..setValues(spine.pos[o], spine.pos[o + 1], spine.pos[o + 2])
-      ..addScaled(_sRight, _side[leg] * spine.radii[i] * 0.75);
+      ..setValues(
+        spine.pos[o] + (spine.pos[q] - spine.pos[o]) * f,
+        spine.pos[o + 1] + (spine.pos[q + 1] - spine.pos[o + 1]) * f,
+        spine.pos[o + 2] + (spine.pos[q + 2] - spine.pos[o + 2]) * f,
+      )
+      ..addScaled(_sRight, _side[leg] * _hipWidth[leg]);
   }
 
   // Vectores de trabajo reutilizados en cada paso (cero basura).
@@ -716,27 +808,6 @@ class CreatureBody {
       spine.prev[o + 2] +=
           (spine.pos[o + 2] - spine.prev[o + 2] - velocity.z * dt) * 0.5;
     }
-  }
-
-  void _clampLook(
-    Vector3 dir,
-    Vector3 up, {
-    double maxYaw = 1.75,
-    double maxPitch = 0.87,
-  }) {
-    final fwd = _forward;
-    final right = up.cross(fwd)..normalize();
-    var yaw = math.atan2(dir.dot(right), dir.dot(fwd));
-    final flat = math.sqrt(
-      math.pow(dir.dot(right), 2) + math.pow(dir.dot(fwd), 2),
-    );
-    var pitch = math.atan2(dir.dot(up), flat);
-    yaw = yaw.clamp(-maxYaw, maxYaw);
-    pitch = pitch.clamp(-maxPitch, maxPitch);
-    dir
-      ..setFrom(fwd * (math.cos(yaw) * math.cos(pitch)))
-      ..addScaled(right, math.sin(yaw) * math.cos(pitch))
-      ..addScaled(up, math.sin(pitch));
   }
 
   /// Escribe el marco de cada articulación en [out].
@@ -1027,10 +1098,23 @@ class CreatureBody {
   /// Radio del cráneo (u): la malla y los marcos usan el mismo.
   double get headRadius => spine.radii[0] * 1.15 * genome.headScale;
 
+  /// Cuánto se hunde el globo del ojo en el cráneo y su cuenca (× radio
+  /// del ojo; §4.5.3). Antes el globo salía 1,1 radios y la cuenca 0,93:
+  /// se veían saltones.
+  static const eyeSink = 0.35, socketSink = 0.7, socketScale = 1.18;
+
   /// Dónde va el ojo de [side] en el marco de la cabeza (§4.5.3), con
-  /// cráneo de radio [r]: el centro del iris, la normal del cráneo ahí y
-  /// el radio del ojo. La malla y el marco del ojo usan lo mismo.
-  static ({Vector3 center, Vector3 normal, Vector3 onSkull, double radius})
+  /// cráneo de radio [r]: el centro del iris, la normal del cráneo ahí, el
+  /// radio del ojo y hacia dónde mira la pupila en reposo ([gaze]: casi
+  /// al frente, no hacia afuera, para que no se vea virola). La malla y
+  /// el marco del ojo usan lo mismo.
+  static ({
+    Vector3 center,
+    Vector3 normal,
+    Vector3 onSkull,
+    double radius,
+    Vector3 gaze,
+  })
   eyeSpot(CreatureGenome g, double r, double side) {
     final er =
         r * (g.species.plan == BodyPlan.biped ? 0.3 : 0.2) * g.eyeScale;
@@ -1044,11 +1128,13 @@ class CreatureBody {
     );
     final n = Vector3(d.x / skullR.x, d.y / skullR.y, d.z / skullR.z)
       ..normalize();
+    final gaze = (n * 0.35 + Vector3(0, 0.05, 1) * 0.65)..normalize();
     return (
-      center: onSkull + n * (er * 0.1),
+      center: onSkull - n * (er * eyeSink),
       normal: n,
       onSkull: onSkull,
       radius: er,
+      gaze: gaze,
     );
   }
 

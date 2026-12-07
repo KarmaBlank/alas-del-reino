@@ -155,17 +155,35 @@ extension CreatureLink on CreatureController {
     return null;
   }
 
-  /// Nocturnas territoriales despiertas a menos de [radius] (§9).
-  List<WildRef> nightHunters(vm.Vector3 me, double radius) => [
-    for (final l in _live.values)
-      if (!l.leaving &&
-          l.drive == null &&
-          _clock >= l.calmUntil &&
-          l.genome.species.active == ActiveTime.night &&
-          l.genome.temperament == Temperament.territorial &&
-          l.body.center.distanceTo(me) < radius)
-        (key: l.key, position: l.body.center, genome: l.genome),
-  ];
+  /// Nocturnas territoriales despiertas a menos de [radius] (§9) que te
+  /// perciben (vista u oído, sin nada que tape: `criaturas.md` §5.2.1) y
+  /// te tienen dentro de su territorio.
+  List<WildRef> nightHunters(vm.Vector3 me, double radius) {
+    final night = CreatureController._nightness(game.hour.value);
+    final s = _sighting();
+    return [
+      for (final l in _live.values)
+        if (!l.leaving &&
+            l.drive == null &&
+            _clock >= l.calmUntil &&
+            l.genome.species.active == ActiveTime.night &&
+            l.genome.temperament == Temperament.territorial &&
+            l.body.center.distanceTo(me) < radius &&
+            l.brain.inTerritory(me) &&
+            CreatureBrain.perceives(
+              _seenBy(l, s, night),
+              l.body.center,
+              l.body.forward,
+              nightness: night,
+            ))
+          (key: l.key, position: l.body.center, genome: l.genome),
+    ];
+  }
+
+  /// Si [p] está dentro del territorio de la criatura [key] (§5.2.1):
+  /// fuera, una salvaje deja de seguirte. Sin esa criatura, false.
+  bool inTerritory(String key, vm.Vector3 p) =>
+      _find(key)?.brain.inTerritory(p) ?? false;
 
   /// Criaturas de un duelo (entrenadores, `aldeas_y_liga.md` §8).
   String spawnTemporary(String key, CreatureGenome g, vm.Vector3 at) {

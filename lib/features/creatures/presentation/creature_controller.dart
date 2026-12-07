@@ -21,6 +21,7 @@ import '../domain/creature_lod.dart';
 import '../domain/eggs.dart';
 import '../domain/spawn_table.dart';
 import '../domain/mount_tuning.dart';
+import '../domain/sight_line.dart';
 import '../domain/trust.dart';
 import 'creature_model.dart';
 import 'egg_nest_view.dart';
@@ -876,7 +877,7 @@ class CreatureController {
           bdt,
           center,
           l.body.forward,
-          [sighting],
+          [_seenBy(l, sighting, night)],
           nightness: night,
           calmWindow: _clock < l.calmUntil,
           peaceful: noFights,
@@ -926,6 +927,33 @@ class CreatureController {
         model.pose(l.shown, ease, center);
       }
     }
+  }
+
+  /// [s] para [l], con la línea de vista (§5.2.1): solo se calcula si
+  /// estás donde te vería; si no, da igual.
+  PlayerSighting _seenBy(_Live l, PlayerSighting s, double night) {
+    final eye = l.body.headPosition;
+    final d = eye.distanceTo(s.position);
+    if (d >= CreatureBrain.viewRange(night: night > 0.5) || d < 1.5) return s;
+    if (!_hiddenFrom(eye, s.position)) return s;
+    return PlayerSighting(
+      position: s.position,
+      motion: s.motion,
+      id: s.id,
+      hidden: true,
+    );
+  }
+
+  /// Si algo tapa la vista de [eye] al pecho del jugador en [me].
+  bool _hiddenFrom(vm.Vector3 eye, vm.Vector3 me) {
+    final w = game.flightWorld;
+    final chest = me + me.normalized() * 0.12;
+    return SightLine.hidden(
+      eye,
+      chest,
+      surfaceRadius: w.surfaceRadius,
+      blocked: (p) => w.obstaclePush(p, SightLine.probe) != null,
+    );
   }
 
   TrustContext _trustContext(_Live l, PlayerSighting s, vm.Vector3 me) {

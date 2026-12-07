@@ -9,6 +9,7 @@ import '../../cooking/domain/cooking.dart';
 import '../../coop/presentation/coop_controller.dart';
 import '../../creatures/domain/creature_family.dart' show Food;
 import '../../creatures/domain/creature_genome.dart' show mixSeed;
+import '../../creatures/domain/sight_line.dart';
 import '../../fishing/domain/breath.dart';
 import '../../fishing/domain/fish_catalog.dart';
 import '../../fishing/domain/fish_school.dart';
@@ -53,6 +54,10 @@ class _Live {
   /// dio un paso este cuadro (solo entonces se rehace la pose).
   double pending = 0;
   bool stepped = true;
+
+  /// Si algo tapa la vista al jugador (§13.3.1) y cuándo se vuelve a ver.
+  bool playerHidden = false;
+  double sightIn = 0;
 }
 
 /// Lo que se muestra en el HUD de la fase 8 (barra de pesca, aliento y
@@ -251,6 +256,30 @@ class WildController {
 
   double _mealsSaveAt = 0;
 
+  /// Línea de vista al jugador (§13.3.1), cada 0,25 s y solo si está a
+  /// una distancia en la que importa.
+  void _updateSight(_Live l, double dt) {
+    final a = l.agent;
+    l.sightIn -= dt;
+    if (l.sightIn > 0) return;
+    l.sightIn = 0.25;
+    final d = a.position.distanceTo(_pos);
+    if (a.dead || d > a.def.alert * 2 || d < 0.8) {
+      l.playerHidden = false;
+      return;
+    }
+    final w = game.flightWorld;
+    final up = a.position.normalized();
+    final eye = a.position + up * (a.def.length * a.size * 0.8);
+    final chest = _pos + _pos.normalized() * 0.12;
+    l.playerHidden = SightLine.hidden(
+      eye,
+      chest,
+      surfaceRadius: w.surfaceRadius,
+      blocked: (p) => w.obstaclePush(p, SightLine.probe) != null,
+    );
+  }
+
   void _updateMeals(double dt) {
     final before = buffs.revision;
     buffs.step(dt);
@@ -446,11 +475,13 @@ class WildController {
       }
       final stepDt = l.pending;
       l.pending = 0;
+      _updateSight(l, stepDt);
       a.step(stepDt, _pos, _speed, g,
           bird: bird.position,
           birdSpeed: bird.speed.abs(),
           mounted: ride.mounted,
-          night: night);
+          night: night,
+          playerHidden: l.playerHidden);
       if (a.dead && a.dyingT > 1.2) (gone ??= []).add(a.id);
     }
     // Manada: al huir uno, huyen los de su grupo cerca (§13.3).

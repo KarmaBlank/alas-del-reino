@@ -417,6 +417,19 @@ sincroniza: cada máquina ve la suya.
 - **Manada**: cuando uno huye, los de su grupo a < 10 u huyen también
   0,1–0,4 s después, en la misma dirección aproximada.
 
+#### 13.3.1 Esconderse (2026-12-07, pedido del dueño; `criaturas.md` §5.2.1)
+
+- La línea de vista del animal al jugador (`SightLine`, la misma del
+  Códice) se recalcula cada 0,25 s. Solo cuando estás a menos de 2× su
+  alerta.
+- Si algo la tapa (una loma, un árbol, una roca), **solo te oye**: su
+  alerta queda en **0,4×** (`AnimalAgent.hiddenScale`).
+  - Ejemplo: caminando a 0,8× su alerta detrás de un árbol, el ciervo
+    sigue comiendo; a la vista, se alerta.
+- El ave sigue contando como siempre.
+- La fauna no ataca (huye), así que no tiene territorio de persecución.
+- Prueba: `test/features/wildlife/fauna_hide_test.dart`.
+
 ### 13.4 Horario de día y de noche
 
 - Cada especie es de **día**, de **noche** o de **siempre**. El cambio

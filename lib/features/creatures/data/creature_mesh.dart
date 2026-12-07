@@ -999,9 +999,10 @@ class CreatureMesh {
         _diamond(place(onSkull), er, _eye, ej);
         continue;
       }
+      // Cuenca hundida en el cráneo (§4.5.3): asoma ~0,5 radios.
       _ellipsoid(
-        onSkull - nL * (er * 0.25),
-        Vector3.all(er * 1.18),
+        onSkull - nL * (er * CreatureBody.socketSink),
+        Vector3.all(er * CreatureBody.socketScale),
         (_) => _skinV(0.02, 0.5, 0) * 0.78,
         j,
         place: place,
@@ -1019,8 +1020,11 @@ class CreatureMesh {
         segs: 8,
         rows: 6,
       );
+      // Pupila y brillo hacia [gaze] (casi al frente): las dos miran
+      // al mismo lado, no cada una para afuera.
+      final gz = spot.gaze;
       _ellipsoid(
-        iris + nL * (er * 0.62),
+        iris + gz * (er * 0.62),
         Vector3.all(er * 0.48),
         (_) => _dark,
         ej,
@@ -1028,7 +1032,7 @@ class CreatureMesh {
         segs: 6,
         rows: 4,
       );
-      final shine = iris + nL * (er * 0.86) + Vector3(0, er * 0.3, er * 0.15);
+      final shine = iris + gz * (er * 0.86) + Vector3(0, er * 0.3, er * 0.15);
       _ellipsoid(
         shine,
         Vector3.all(er * 0.18),

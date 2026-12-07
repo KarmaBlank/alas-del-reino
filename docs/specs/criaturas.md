@@ -281,6 +281,27 @@ huesos** (muslo y pierna) y **pie**.
 - **Cansada o con hambre** (§4.2–4.3 del paraguas): paso más corto,
   cabeza baja (sale del mismo IK con otros números).
 
+#### 4.3.1 Hombros proporcionales (2026-12-07, pedido del dueño)
+
+Antes las delanteras colgaban de un eslabón fijo (el 25 % de la
+columna) a 0,75 × su radio de lado: quedaban juntas, cerca del anca, y a
+veces en el cuello. Ahora:
+
+- **El hombro va detrás de la cabeza y el cuello.** Su distancia desde la
+  nariz es `largo × (0,16 + 0,45 × cuello)`, nunca menos de 1,3 × el radio
+  de la cabeza. Se limita al **20–42 % del largo**. Cae entre dos
+  eslabones: se interpola, no se redondea.
+  - Cuello corto (0,05): ~20 %. Cuello medio (0,25): ~27 %. Cuello largo
+    (0,4): ~34 %.
+  - Las cabezonas de cuerpo corto quedan en el tope del 42 %.
+- **De lado, al ancho del pecho**: 0,85 × el radio más ancho de la mitad
+  delantera. Las caderas, a 0,8 × el más ancho del anca.
+- Entre hombro y cadera queda **al menos el 55 % del largo**.
+- La malla no cambia de reglas: las patas salen de los marcos de muslo y
+  pierna, que ya nacen en el hombro nuevo.
+- Pruebas: `test/features/creatures/proportions_test.dart` (hombros,
+  ojos y cuello).
+
 ### 4.4 Nado y ondulación
 
 - **Peces, serpientes y el guardián**: a cada eslabón de la columna se le
@@ -321,9 +342,9 @@ huesos** (muslo y pierna) y **pie**.
 
 - **Mirada**: el cerebro da un punto de interés (jugador, comida, otra
   criatura, ruido). El cuello gira hacia él con un **resorte** (rápido
-  pero sin saltos) y con topes (±100° de lado, ±50° arriba y abajo); si
-  pasa del tope, gira el cuerpo. Los ojos van primero, la cabeza
-  después.
+  pero sin saltos) y con topes (§4.5.4: ±80° de lado, 40° arriba y 50°
+  abajo); si pasa del tope, gira el cuerpo. Los ojos van primero, la
+  cabeza después.
 - **Respiración**: el pecho se infla y desinfla (escala del eslabón ±3 %)
   a un ritmo que sube con el cansancio.
 - **Orejas, bigotes, colas y cintas**: cadenas sueltas con poca rigidez:
@@ -417,6 +438,42 @@ paso fijo y sin basura por cuadro (`CreatureBody`):
   lado y ±0,25 arriba o abajo; los ojos llegan casi de golpe (18/s) pero
   sin teletransportarse.
 - Costo: dos marcos más por cuerpo y un poco de lógica en el paso fijo.
+- **Hundidos, no saltones (2026-12-07, pedido del dueño).**
+  - Antes el globo salía 1,1 radios del cráneo y la cuenca 0,93: se
+    veían saltones.
+  - Ahora el globo se hunde 0,35 radios (asoma 0,65) y la cuenca 0,7
+    (asoma ~0,5).
+  - La cuenca sigue tapando el borde, así que del iris se ve casi todo.
+- **No virolos (2026-12-07).** Antes la pupila y el brillo apuntaban por
+  la normal del cráneo, hacia afuera, y cada ojo miraba a un lado.
+  - Ahora apuntan a una mirada de reposo casi al frente (35 % normal y
+    65 % adelante; el componente adelante pasa de 0,85).
+  - Los dos ojos giran juntos, así que miran al mismo lado.
+  - Entre las dos pupilas quedan menos de 40°.
+
+### 4.5.4 Cuello y cabeza con topes reales (2026-12-07, pedido del dueño)
+
+La cabeza llegaba a dar la vuelta entera. Causa: la mirada se acercaba
+a la meta como un vector. Al pasar la meta de un lado al otro por
+detrás, el camino más corto cruzaba la nuca, y las especies sin patas no
+tenían tope.
+
+- El giro (`lookYaw`) y el cabeceo (`lookPitch`) se guardan en radianes
+  respecto del cuerpo. Se acercan a la meta a 5 rad/s por ese camino,
+  así que nunca cruzan por detrás.
+- Si la meta queda detrás y del otro lado, la cabeza se queda en el tope
+  del lado en que estaba.
+- Topes por plano de cuerpo:
+
+  | Plano | De lado | Arriba | Abajo |
+  |---|---|---|---|
+  | Con patas | ±80° (1,4 rad) | 40° (0,7) | 50° (0,9) |
+  | Nadadoras | ±46° (0,8) | 20° (0,35) | 20° (0,35) |
+  | Otras sin patas (serpiente…) | ±63° (1,1) | 40° | 50° |
+
+- Comiendo, la cabeza baja a 1 rad. Cansada, 0,35 rad más.
+- Si la meta pasa el tope, gira el cuerpo.
+- La fauna de caza ya tenía tope (±1,2 rad, `pesca_y_cocina.md` §13.3).
 
 ### 4.6 De los eslabones a la malla: *skinning*
 
@@ -527,9 +584,10 @@ repartidas en 6 grupos para que cada cuadro piense solo una parte:
 | **Cardumen / manada** | boids (peces) o seguir al guía (lobos, zorros) | — |
 | **Calma** (tras pelear, fase 6) | sentada, cansada, se deja acercar | 30 s |
 
-- **Percepción**: vista en un cono de 220° y 35 u (menos de noche), oído
-  según cómo se mueve el jugador (agachado 4 u, caminando 12, corriendo
-  25, volando bajo 40). El temperamento cambia los umbrales.
+- **Percepción** (§5.2.1, 2026-12-07): vista en un cono de 200° y 20 u
+  (10 de noche), oído según cómo se mueve el jugador (despacio 2 u,
+  caminando 6, corriendo 12, volando bajo 20). Lo que la tapa no deja
+  ver. El temperamento cambia los umbrales.
 - **Movimiento**: *steering* (buscar, huir, deambular, separarse,
   rodear obstáculos con 3 rayos cortos hacia adelante a 10 Hz). Las
   acuáticas en 3D dentro del agua, sin salir del agua; las terrestres
@@ -537,6 +595,49 @@ repartidas en 6 grupos para que cada cuadro piense solo una parte:
 - **Día y noche**: cada especie tiene su hora. De noche salen los
   faroles (los zorros brillan) y algunas nocturnas son territoriales
   (las que atacan de noche, fase 6).
+
+#### 5.2.1 Agro: vista corta, esconderse y territorio (2026-12-07, pedido del dueño)
+
+El dueño: el radio con el que un animal te ve y te ataca era demasiado
+grande; tiene que haber forma de esconderse, y si te alejas o sales de
+su territorio, que deje de seguirte.
+
+| Qué | Antes | Ahora |
+|---|---|---|
+| Vista, de día / de noche | 35 / 18 u, cono 220° | **20 / 10 u**, cono **200°** |
+| Oído: despacio / caminando / corriendo / volando bajo | 4 / 12 / 25 / 40 u | **2 / 6 / 12 / 20 u** |
+| Irrumpir (advierte la territorial, huye la tímida) | < 10 u | **< 6 u** |
+| Territorio | — | **1,5 × su radio de hogar** (30 u con el de 20) |
+
+- **Esconderse.** Entre sus ojos y tu pecho se traza una línea de vista
+  (`SightLine`).
+  - Muestras cada 0,6 u, 24 como máximo, que se cortan si:
+    - pasan bajo el terreno (una loma tapa);
+    - o tocan un obstáculo del mundo (árbol, roca; `obstaclePush` con
+      sonda de 0,12 u).
+  - Tapado, **no te ve** y **te oye a la mitad**: caminando a 8 u
+    detrás de un árbol, no se entera; corriendo a 5 u, sí.
+  - Se calcula solo si estás dentro de su vista (a menos de 20 u y a
+    más de 1,5) y a su ritmo de cerebro (10 Hz cerca).
+- **Agacharse.** Aún no hay tecla de agacharse: caminar despacio
+  (< 1,6 u/s) cuenta como agachado. Si la fase 3 agrega una, entra por
+  el mismo `PlayerMotion.crouched`.
+- **Territorio.**
+  - Fuera de su territorio no le importas: la territorial no advierte y
+    la curiosa no te sigue.
+  - Si estaba advirtiendo y te escondes o sales de su terreno, se calma
+    sin atacar.
+  - Si ella misma salió de su territorio (siguiéndote), vuelve a casa
+    caminando.
+- **Nocturnas que cazan** (§9 de `combate.md`): solo te buscan si te
+  perciben (con la línea de vista) y estás en su territorio
+  (`nightHunters`).
+  - La persecución en sí es de la pelea, que no se tocó. Su tope sigue
+    en `WildStrike`: se rinde a 16 u (de día) y a 30 u (de noche).
+  - Para cortarla al salir del territorio, la sesión de combate tiene
+    `CreatureController.inTerritory(key, p)`.
+- **Pruebas**: `test/features/creatures/aggro_test.dart`.
+- **Fauna de caza**: `pesca_y_cocina.md` §13.3.1 (también se esconde).
 
 ## 6. Doma por vínculo
 

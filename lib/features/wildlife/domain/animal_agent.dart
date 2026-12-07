@@ -120,6 +120,10 @@ class AnimalAgent {
   double alertRange(double playerSpeed) =>
       playerSpeed < 1 ? def.alert * 0.5 : def.alert;
 
+  /// Escondido detrás de algo (`pesca_y_cocina.md` §13.3.1): solo te oye,
+  /// a esta fracción de la distancia de alerta.
+  static const hiddenScale = 0.4;
+
   /// Recibe un golpe. Devuelve true si murió con este.
   bool hit(int damage) {
     if (dead) return false;
@@ -150,7 +154,8 @@ class AnimalAgent {
       {Vector3? bird,
       double birdSpeed = 0,
       bool mounted = false,
-      double night = 0}) {
+      double night = 0,
+      bool playerHidden = false}) {
     fade = math.min(1, fade + dt / 0.8);
     startedFleeing = false;
     if (dead) {
@@ -164,7 +169,7 @@ class AnimalAgent {
     _prevHeading.setFrom(heading);
 
     // La amenaza que más asusta: la de menor distancia / alerta.
-    var range = alertRange(playerSpeed);
+    var range = alertRange(playerSpeed) * (playerHidden ? hiddenScale : 1);
     var dist = mounted ? double.infinity : position.distanceTo(player);
     var threatSpeed = playerSpeed;
     _threat.setFrom(player);

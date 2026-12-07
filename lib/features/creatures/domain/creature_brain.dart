@@ -16,10 +16,15 @@ class PlayerSighting {
     required this.position,
     required this.motion,
     this.id = 0,
+    this.hidden = false,
   });
   final Vector3 position;
   final PlayerMotion motion;
   final int id;
+
+  /// Algo tapa la vista (una loma, un árbol, una roca; §5.2.1): no te ve
+  /// y te oye menos.
+  final bool hidden;
 }
 
 /// Un cerebro chico (§5.2): decide a 10 Hz y deja metas (velocidad y
@@ -55,18 +60,50 @@ class CreatureBrain {
   Vector3? lookAt;
   bool eating = false;
 
-  /// Vista: cono de 220° y 35 u (menos de noche).
-  static const viewAngle = 220 * math.pi / 180;
-  static double viewRange({required bool night}) => night ? 18 : 35;
+  /// Vista: cono de 200° y 20 u (10 de noche). §5.2.1 (2026-12-07: antes
+  /// 220° y 35/18 u, te veían desde demasiado lejos).
+  static const viewAngle = 200 * math.pi / 180;
+  static double viewRange({required bool night}) => night ? 10 : 20;
 
-  /// Oído según cómo se mueve el jugador (§5.2).
+  /// Oído según cómo se mueve el jugador (§5.2.1; antes el doble).
   static double hearing(PlayerMotion m) => switch (m) {
     PlayerMotion.still => 0,
-    PlayerMotion.crouched => 4,
-    PlayerMotion.walking => 12,
-    PlayerMotion.running => 25,
-    PlayerMotion.flyingLow => 40,
+    PlayerMotion.crouched => 2,
+    PlayerMotion.walking => 6,
+    PlayerMotion.running => 12,
+    PlayerMotion.flyingLow => 20,
   };
+
+  /// Escondido detrás de algo se oye a esta fracción.
+  static const muffled = 0.5;
+
+  /// Solo te advierte o huye si irrumpes a menos de esto (antes 10).
+  static const provokeRange = 6.0;
+
+  /// Su territorio: [homeRadius] × esto alrededor del hogar. Fuera no
+  /// advierte ni te sigue, y si se salió, vuelve.
+  static const territoryScale = 1.5;
+
+  double get territory => homeRadius * territoryScale;
+
+  /// Si [p] está dentro de su territorio.
+  bool inTerritory(Vector3 p) => p.distanceTo(home) <= territory;
+
+  /// Si [player] lo percibe desde [position] mirando a [forward].
+  static bool perceives(
+    PlayerSighting player,
+    Vector3 position,
+    Vector3 forward, {
+    double nightness = 0,
+  }) {
+    final d = player.position.distanceTo(position);
+    final hear = hearing(player.motion) * (player.hidden ? muffled : 1);
+    if (d < hear) return true;
+    if (player.hidden || d >= viewRange(night: nightness > 0.5)) return false;
+    if (d < 1e-6) return true;
+    final to = (player.position - position)..scale(1 / d);
+    return math.acos(to.dot(forward).clamp(-1, 1)) < viewAngle / 2;
+  }
 
   double get walkSpeed => 0.6 * math.sqrt(size) + 0.2;
   double get runSpeed => 3.0 * math.sqrt(size) + 0.8;
@@ -99,19 +136,19 @@ class CreatureBrain {
     for (final p in players) {
       final d = p.position.distanceTo(position);
       if (d >= nearD) continue;
-      final to = (p.position - position)..normalize();
-      final seen =
-          d < viewRange(night: nightness > 0.5) &&
-          math.acos(to.dot(forward).clamp(-1, 1)) < viewAngle / 2;
-      if (seen || d < hearing(p.motion)) {
+      if (perceives(p, position, forward, nightness: nightness)) {
         near = p;
         nearD = d;
       }
     }
+    // Fuera de su territorio no le importas (§5.2.1).
+    final mine = near != null && inTerritory(near.position);
     final abrupt = near != null &&
         (near.motion == PlayerMotion.running ||
             near.motion == PlayerMotion.flyingLow) &&
-        nearD < 10;
+        nearD < provokeRange;
+    // Se salió de su territorio (siguiéndote o huyendo): vuelve a casa.
+    final strayed = !inTerritory(position);
 
     if (calmWindow) {
       state = BrainState.calm;
@@ -119,13 +156,23 @@ class CreatureBrain {
       // Duerme hasta su hora o un ruido fuerte cerca (no si es dormilona).
       final loud = abrupt && temperament != Temperament.sleepy;
       if (!sleepyNow(nightness) || loud) state = BrainState.graze;
-    } else if (abrupt) {
+    } else if (abrupt &&
+        (mine || temperament != Temperament.territorial)) {
       state = switch (temperament) {
         Temperament.shy || Temperament.curious => BrainState.flee,
         Temperament.territorial => peaceful ? state : BrainState.warn,
         Temperament.sleepy => state,
       };
       if (!peaceful || temperament != Temperament.territorial) _timer = 3;
+    } else if (state == BrainState.warn && (near == null || !mine)) {
+      // Te escondiste o saliste de su terreno: se calma.
+      state = BrainState.graze;
+      _timer = 0;
+    } else if (strayed && state != BrainState.flee) {
+      // Vuelve a casa caminando.
+      state = BrainState.wander;
+      _goal.setFrom(home);
+      _timer = 8;
     } else if (state == BrainState.flee) {
       if (near == null || nearD > 40) state = BrainState.graze;
     } else if (state == BrainState.warn) {
@@ -137,6 +184,7 @@ class CreatureBrain {
     } else if (sleepyNow(nightness)) {
       state = BrainState.sleep;
     } else if (near != null &&
+        mine &&
         temperament != Temperament.shy &&
         near.motion != PlayerMotion.running) {
       state = BrainState.curious;
