@@ -55,6 +55,8 @@ import '../../audio/presentation/game_sounds.dart';
 import '../../audio/presentation/music_controller.dart';
 import '../../building/presentation/building_controller.dart';
 import '../../building/presentation/building_ui.dart';
+import '../../farm/presentation/farm_controller.dart';
+import '../../farm/presentation/farm_ui.dart';
 import '../../creatures/domain/codex.dart';
 import '../../guide/domain/guide.dart';
 import '../../guide/presentation/guide_controller.dart';
@@ -156,6 +158,10 @@ class _WorldPageState extends State<WorldPage> {
   /// Bases, construcción, viaje rápido y equipo del ave (`construccion.md`).
   late final BuildingController _building =
       BuildingController(_game, _coop, _camp, _creatures);
+
+  /// Granja: huerta, animales, corral y ayudantes (`granja.md`).
+  late final FarmController _farm =
+      FarmController(_game, _coop, _camp, () => _building.state);
 
   /// Primeros pasos y panel de controles (`guia.md`).
   late final GuideController _guide = GuideController(
@@ -306,6 +312,7 @@ class _WorldPageState extends State<WorldPage> {
     _arenas.dispose();
     _villages.dispose();
     _colossus.dispose();
+    _farm.dispose();
     _building.dispose();
     _music.dispose();
     _tracks.dispose();
@@ -353,6 +360,9 @@ class _WorldPageState extends State<WorldPage> {
     _colossus.walker; // la tortuga colosal (`colosales.md` §7)
     _villages.duels = _combat; // los duelos pelean de verdad (`combate.md`)
     _building.active; // bases y viaje (`construccion.md`)
+    // Granja (`granja.md`), después de la fauna y la construcción.
+    _farm.rainAt = (p) =>
+        _game.weather?.field.sample(p, _game.worldTime).rain ?? 0;
     _game.onMusicFrame = _music.frame; // música (`audio.md` §8)
     // Objetivo único de la E (`recursos.md` §5.1): lo de cada sistema.
     _camp.offerSources.addAll([
@@ -1040,6 +1050,8 @@ class _WorldPageState extends State<WorldPage> {
                               ? const SizedBox.shrink()
                               : BuildingHintView(controller: _building),
                         ),
+                        const SizedBox(height: 8),
+                        FarmHintView(controller: _farm),
                       ],
                     ],
                   ),

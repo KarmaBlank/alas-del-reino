@@ -1,0 +1,222 @@
+import 'package:alas_del_reino/features/building/domain/build_state.dart';
+import 'package:alas_del_reino/features/building/domain/pieces.dart';
+import 'package:alas_del_reino/features/building/domain/plants.dart';
+import 'package:alas_del_reino/features/farm/domain/farm_authority.dart';
+import 'package:alas_del_reino/features/farm/domain/farm_items.dart';
+import 'package:alas_del_reino/features/farm/domain/farm_state.dart';
+import 'package:alas_del_reino/features/farm/domain/plots.dart';
+import 'package:alas_del_reino/features/inventory/domain/item_catalog.dart';
+import 'package:alas_del_reino/features/inventory/domain/recipes.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:vector_math/vector_math.dart';
+
+BuildState _build() {
+  final b = BuildState();
+  b.bases[1] = BuildBase(1, Vector3(0, 100, 0), Vector3(0, 1, 0), 'Prueba');
+  return b;
+}
+
+void main() {
+  group('rectángulo y celdas', () {
+    test('la azada marca un rectángulo hasta 6 × 6 desde la esquina', () {
+      expect(PlotRules.rect((0, 0), (2, 1)).length, 6);
+      expect(PlotRules.rect((2, 1), (0, 0)).length, 6);
+      final big = PlotRules.rect((0, 0), (20, -20));
+      expect(big.length, 36);
+      expect(big.any((c) => c == (5, -5)), isTrue);
+      expect(big.any((c) => c == (6, 0)), isFalse);
+    });
+
+    test('la regadera moja 3 × 3', () {
+      final s = PlotRules.waterSquare((4, 4));
+      expect(s.length, 9);
+      expect(s, contains((3, 5)));
+    });
+
+    test('clave de celda de ida y vuelta', () {
+      for (final c in [(0, 0), (-50, 99), (100, -100)]) {
+        expect(PlotRules.unkey(PlotRules.key(c.$1, c.$2)), c);
+      }
+    });
+
+    test('no se ara bajo un suelo ni bajo una pieza libre ni afuera', () {
+      final b = _build();
+      expect(PlotRules.blocked(b, 1, 0, 0), isNull);
+      b.apply({'k': 'construida', 'i': 5, 'b': 1, 'o': Pieces.suelo,
+          'x': 0.2, 'z': 0.2, 'h': 0, 'g': 0, 'e': 6});
+      expect(PlotRules.blocked(b, 1, 0, 0), 'Ahí hay un suelo');
+      b.apply({'k': 'construida', 'i': 7, 'b': 1, 'o': Pieces.cofre,
+          'x': 2.0, 'z': 2.0, 'h': 0, 'g': 0, 'e': 8});
+      final (ci, cj) = PlotRules.cellOf(2.0, 2.0);
+      expect(PlotRules.blocked(b, 1, ci, cj), isNotNull);
+      expect(PlotRules.blocked(b, 1, 100, 0), 'Fuera de la base');
+      expect(PlotRules.blocked(b, 9, 0, 0), isNotNull);
+    });
+  });
+
+  group('crecer', () {
+    final nabo = Plants.of('nabo_claro')!; // 150 s
+
+    test('seca crece a 0,35 y mojada a 1', () {
+      final p = PlotState()..sow(nabo.id, 0);
+      expect(p.growth(100), closeTo(35 / 150, 1e-9));
+      final q = PlotState()..sow(nabo.id, 0);
+      q.water(0); // 240 s mojada
+      expect(q.growth(100), closeTo(100 / 150, 1e-9));
+      expect(q.ripe(150), isTrue);
+      expect(p.ripe(150), isFalse);
+      expect(p.ripe(150 / 0.35 + 1), isTrue);
+    });
+
+    test('etapas de brote a madura', () {
+      final p = PlotState()..sow(nabo.id, 0);
+      p.water(0);
+      expect(p.stage(0), 0);
+      expect(p.stage(60), 1);
+      expect(p.stage(110), 2);
+      expect(p.stage(150), 3);
+      expect(PlotState().stage(0), -1);
+    });
+
+    test('regar dos veces junta el rato', () {
+      final p = PlotState()..sow(nabo.id, 0);
+      p.water(0);
+      p.water(100);
+      expect(p.wet.length, 1);
+      expect(p.wet.single.$2, 340);
+      expect(p.wetAt(300), isTrue);
+      expect(p.wetAt(400), isFalse);
+    });
+
+    test('mojada antes de sembrar sigue mojando', () {
+      final p = PlotState()..water(0);
+      p.sow(nabo.id, 100);
+      expect(p.wetAt(200), isTrue);
+      // 140 s mojada (100–240) y después seca.
+      expect(p.growth(240), closeTo(140 / 150, 1e-9));
+    });
+
+    test('JSON de ida y vuelta', () {
+      final p = PlotState(tilledAt: 3)..sow(nabo.id, 10);
+      p.water(20);
+      final q = PlotState.fromJson(p.toJson());
+      expect(q.plant, nabo.id);
+      expect(q.growth(200), p.growth(200));
+      expect(PlotState.fromJson({'p': 'no_existe'}).plant, isNull);
+    });
+  });
+
+  group('autoridad y estado', () {
+    late BuildState build;
+    late FarmState state;
+    late FarmAuthority host;
+    setUp(() {
+      build = _build();
+      state = FarmState();
+      host = FarmAuthority(state, () => build);
+    });
+
+    Map<String, Object?> keys(List<(int, int)> cs) =>
+        {'c': [for (final c in cs) PlotRules.key(c.$1, c.$2)]};
+
+    test('arar, sembrar en fila, regar y cosechar', () {
+      final row = PlotRules.rect((0, 0), (3, 0));
+      final a = host.decide({'k': 'arar', 'b': 1, ...keys(row)},
+          now: 0, who: 'yo')!;
+      state.apply(a, me: 'yo');
+      expect(state.tilledIn(1), 4);
+      // Ya aradas: nada nuevo.
+      expect(host.decide({'k': 'arar', 'b': 1, ...keys(row)},
+          now: 1, who: 'yo'), isNull);
+      final s = host.decide(
+          {'k': 'sembrar', 'b': 1, 'p': 'nabo_claro', 'n': 3, ...keys(row)},
+          now: 10, who: 'yo')!;
+      final fx = state.apply(s, me: 'yo');
+      expect(fx.spent, {'semilla_nabo_claro': 3});
+      expect(state.plotsOf(1).values.where((p) => p.plant != null).length, 3);
+      state.apply(host.decide({'k': 'regar', 'b': 1, ...keys(row)},
+          now: 10, who: 'yo')!);
+      expect(host.decide({'k': 'cosechar', 'b': 1, ...keys(row)},
+          now: 50, who: 'yo'), isNull);
+      final h = host.decide({'k': 'cosechar', 'b': 1, ...keys(row)},
+          now: 200, who: 'yo')!;
+      final got = state.apply(h, me: 'yo');
+      expect(got.gained['nabo_claro'], 6);
+      expect(got.gained['semilla_nabo_claro'], inInclusiveRange(3, 6));
+      // Quedan aradas y vacías.
+      expect(state.tilledIn(1), 4);
+      expect(state.plotsOf(1).values.every((p) => p.plant == null), isTrue);
+    });
+
+    test('lo que gana otro no entra a mi inventario', () {
+      state.apply(host.decide({'k': 'arar', 'b': 1, ...keys([(0, 0)])},
+          now: 0, who: 'otro')!);
+      final fx = state.apply(
+          host.decide({'k': 'sembrar', 'b': 1, 'p': 'nabo_claro', 'n': 1,
+              ...keys([(0, 0)])}, now: 0, who: 'otro')!,
+          me: 'yo');
+      expect(fx.isEmpty, isTrue);
+    });
+
+    test('tope de 96 por base', () {
+      final many = <(int, int)>[
+        for (var i = -10; i < 10; i++)
+          for (var j = -6; j < 6; j++) (i, j),
+      ];
+      state.apply(host.decide({'k': 'arar', 'b': 1, ...keys(many)},
+          now: 0, who: 'yo')!);
+      expect(state.tilledIn(1), PlotRules.maxPerBase);
+    });
+
+    test('desarar solo lo vacío', () {
+      state.apply(host.decide({'k': 'arar', 'b': 1, ...keys([(0, 0), (1, 0)])},
+          now: 0, who: 'yo')!);
+      state.apply(host.decide({'k': 'sembrar', 'b': 1, 'p': 'nabo_claro',
+          'n': 1, ...keys([(0, 0)])}, now: 0, who: 'yo')!);
+      final d = host.decide({'k': 'desarar', 'b': 1, ...keys([(0, 0), (1, 0)])},
+          now: 1, who: 'yo')!;
+      state.apply(d);
+      expect(state.tilledIn(1), 1);
+    });
+
+    test('la lluvia moja lo sembrado', () {
+      state.apply(host.decide({'k': 'arar', 'b': 1, ...keys([(0, 0)])},
+          now: 0, who: 'yo')!);
+      state.apply(host.decide({'k': 'sembrar', 'b': 1, 'p': 'nabo_claro',
+          'n': 1, ...keys([(0, 0)])}, now: 0, who: 'yo')!);
+      state.apply(host.rain(1, 5)!);
+      expect(state.plot(1, 0, 0)!.wetAt(100), isTrue);
+    });
+
+    test('dos PCs aplicando los mismos cambios quedan iguales', () {
+      final other = FarmState();
+      final reqs = [
+        ({'k': 'arar', 'b': 1, ...keys(PlotRules.rect((0, 0), (2, 2)))}, 'a'),
+        ({'k': 'sembrar', 'b': 1, 'p': 'trigo_dorado', 'n': 9,
+            ...keys(PlotRules.rect((0, 0), (2, 2)))}, 'a'),
+        ({'k': 'regar', 'b': 1, ...keys(PlotRules.waterSquare((1, 1)))}, 'b'),
+      ];
+      var t = 0.0;
+      for (final (r, who) in reqs) {
+        final c = host.decide(r, now: t += 3, who: who)!;
+        state.apply(c);
+        other.apply(c);
+      }
+      expect(other.toJson().toString(), state.toJson().toString());
+      final loaded = FarmState()..loadJson(state.toJson());
+      expect(loaded.toJson().toString(), state.toJson().toString());
+    });
+  });
+
+  test('azada, regadera, jaula y dardos están en el catálogo y se fabrican', () {
+    for (final id in [FarmItems.azada, FarmItems.regadera, FarmItems.jaula,
+        FarmItems.dardo, FarmItems.lana, FarmItems.leche, FarmItems.trufa]) {
+      expect(Items.isKnown(id), isTrue, reason: id);
+    }
+    expect(Items.of(FarmItems.azada).isTool, isTrue);
+    for (final id in [FarmItems.azada, FarmItems.regadera, FarmItems.jaula,
+        FarmItems.dardo]) {
+      expect(Recipes.all.any((r) => r.result == id), isTrue, reason: id);
+    }
+  });
+}

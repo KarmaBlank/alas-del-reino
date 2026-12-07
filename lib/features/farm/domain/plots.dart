@@ -1,0 +1,200 @@
+import 'dart:math' as math;
+
+import '../../building/domain/base_grid.dart';
+import '../../building/domain/build_state.dart';
+import '../../building/domain/pieces.dart';
+import '../../building/domain/plants.dart';
+
+/// Números de la huerta (`granja.md` §3–§4).
+abstract final class PlotRules {
+  /// Una celda regada queda mojada esto (s del mundo), como Ecos.
+  static const wetSec = 240.0;
+
+  /// Seca crece a este ritmo; mojada, a 1 (`farming.md` §2.3 de Ecos).
+  static const dryRate = 0.35;
+
+  /// Celdas aradas por base.
+  static const maxPerBase = 96;
+
+  /// Lado máximo del rectángulo de la azada (celdas).
+  static const rectMax = 6;
+
+  /// Cargas de la regadera.
+  static const canCharges = 10;
+
+  /// Para llenar la regadera: agua a menos de esto (u).
+  static const refillReach = 3.0;
+
+  /// Alcance del rayo de la azada, la semilla y la regadera (u).
+  static const reach = 6.0;
+
+  /// Lluvia del clima que moja la huerta, y cada cuánto se mira (s).
+  static const rainMin = 0.3, rainEvery = 30.0;
+
+  /// La celda (i, j) de la grilla de la base que contiene (x, z).
+  static (int, int) cellOf(double x, double z) => (
+        (x / BaseRules.cell).floor(),
+        (z / BaseRules.cell).floor(),
+      );
+
+  /// Centro (x, z) de la celda en el plano de la base.
+  static (double, double) center(int i, int j) =>
+      ((i + 0.5) * BaseRules.cell, (j + 0.5) * BaseRules.cell);
+
+  /// El rectángulo de la azada de [a] a [b], recortado a [rectMax] de
+  /// lado desde [a] (la esquina donde empezó el arrastre).
+  static List<(int, int)> rect((int, int) a, (int, int) b) {
+    int clampTo(int from, int to) {
+      final d = to - from;
+      if (d.abs() < rectMax) return to;
+      return from + d.sign * (rectMax - 1);
+    }
+
+    final bi = clampTo(a.$1, b.$1), bj = clampTo(a.$2, b.$2);
+    final i0 = math.min(a.$1, bi), i1 = math.max(a.$1, bi);
+    final j0 = math.min(a.$2, bj), j1 = math.max(a.$2, bj);
+    return [
+      for (var j = j0; j <= j1; j++)
+        for (var i = i0; i <= i1; i++) (i, j),
+    ];
+  }
+
+  /// El cuadro de 3 × 3 que moja una carga de la regadera.
+  static List<(int, int)> waterSquare((int, int) c) => [
+        for (var dj = -1; dj <= 1; dj++)
+          for (var di = -1; di <= 1; di++) (c.$1 + di, c.$2 + dj),
+      ];
+
+  /// Clave entera estable de una celda (cabe en ±512 celdas: ±200 u).
+  static int key(int i, int j) => (i + 512) * 1024 + (j + 512);
+  static (int, int) unkey(int k) => (k ~/ 1024 - 512, k % 1024 - 512);
+
+  /// Por qué la celda (i, j) de [base] no se puede arar por lo que hay
+  /// construido (null: se puede). Lo del terreno (agua, pendiente) lo
+  /// mira quien ara, como en la construcción.
+  static String? blocked(BuildState build, int base, int i, int j) {
+    final b = build.bases[base];
+    if (b == null) return 'No hay base aquí';
+    final (x, z) = center(i, j);
+    if (math.sqrt(x * x + z * z) > build.radiusOf(base)) {
+      return 'Fuera de la base';
+    }
+    final floor = 'c:$i:$j:${CellLayer.floor.index}';
+    for (final p in build.piecesOf(base)) {
+      final d = p.def;
+      if (d.snap == Snap.cell) {
+        if (d.layer == CellLayer.floor && p.slot == floor) {
+          return 'Ahí hay un suelo';
+        }
+        continue;
+      }
+      if (d.snap == Snap.edge) continue;
+      // El círculo de la pieza toca el cuadrado de la celda.
+      const h = BaseRules.cell / 2;
+      final dx = math.max(0.0, (p.x - x).abs() - h);
+      final dz = math.max(0.0, (p.z - z).abs() - h);
+      if (math.sqrt(dx * dx + dz * dz) < d.radius) {
+        return 'Ahí hay ${d.name.toLowerCase()}';
+      }
+    }
+    return null;
+  }
+}
+
+/// Una celda arada (`granja.md` §4). El crecimiento sale de la hora de
+/// sembrar y de los ratos mojados: nada avanza cuadro a cuadro.
+class PlotState {
+  PlotState({this.plant, this.plantedAt = 0, this.tilledAt = 0,
+      List<(double, double)>? wet})
+      : wet = wet ?? [];
+
+  /// Id de la planta (null: arada y vacía).
+  String? plant;
+  double plantedAt;
+
+  /// Cuándo se aró (para que la tierra entre con fundido).
+  double tilledAt;
+
+  /// Ratos mojados [desde, hasta), en orden y sin solaparse.
+  final List<(double, double)> wet;
+
+  PlantDef? get def => plant == null ? null : Plants.of(plant!);
+
+  /// Segundos efectivos de crecimiento a la hora [now].
+  double _grown(double now) {
+    var t = (now - plantedAt) * PlotRules.dryRate;
+    for (final (a, b) in wet) {
+      final lo = math.max(a, plantedAt), hi = math.min(b, now);
+      if (hi > lo) t += (hi - lo) * (1 - PlotRules.dryRate);
+    }
+    return math.max(0, t);
+  }
+
+  /// 0..1 de crecida.
+  double growth(double now) {
+    final d = def;
+    if (d == null) return 0;
+    return (_grown(now) / d.growSec).clamp(0.0, 1.0);
+  }
+
+  /// 0 brote, 1 hojas, 2 botón, 3 madura (-1 vacía).
+  int stage(double now) {
+    if (plant == null) return -1;
+    final g = growth(now);
+    if (g >= 1) return 3;
+    return (g * 3).floor().clamp(0, 2);
+  }
+
+  bool ripe(double now) => stage(now) == 3;
+
+  bool wetAt(double now) => wet.any((w) => now >= w.$1 && now < w.$2);
+
+  /// Moja desde [now] por [PlotRules.wetSec] (junta con el rato que corre).
+  void water(double now) {
+    final end = now + PlotRules.wetSec;
+    if (wet.isNotEmpty && wet.last.$2 >= now) {
+      final last = wet.removeLast();
+      wet.add((last.$1, math.max(last.$2, end)));
+    } else {
+      wet.add((now, end));
+    }
+    // Lo de antes de sembrar ya no sirve (pero se guarda el rato vivo).
+    final from = plant == null ? now : plantedAt;
+    wet.removeWhere((w) => w.$2 < from);
+  }
+
+  void sow(String id, double now) {
+    plant = id;
+    plantedAt = now;
+    // Lo mojado antes de sembrar sigue mojando lo que queda del rato.
+    wet.removeWhere((w) => w.$2 <= now);
+  }
+
+  void clear() => plant = null;
+
+  /// Lo que da al cosechar (lo mismo que una maceta).
+  static Map<String, int> harvest(PlantDef p, int roll) =>
+      PotState.harvest(p, roll);
+
+  Map<String, Object?> toJson() => {
+        if (plant != null) 'p': plant,
+        if (plant != null) 't': plantedAt,
+        'a': tilledAt,
+        if (wet.isNotEmpty) 'r': [for (final w in wet) [w.$1, w.$2]],
+      };
+
+  static PlotState fromJson(Object? m) {
+    if (m is! Map) return PlotState();
+    final p = m['p'] as String?;
+    return PlotState(
+      plant: p != null && Plants.of(p) != null ? p : null,
+      plantedAt: (m['t'] as num?)?.toDouble() ?? 0,
+      tilledAt: (m['a'] as num?)?.toDouble() ?? 0,
+      wet: [
+        for (final w in (m['r'] as List?) ?? const [])
+          if (w is List && w.length == 2)
+            ((w[0] as num).toDouble(), (w[1] as num).toDouble()),
+      ],
+    );
+  }
+}

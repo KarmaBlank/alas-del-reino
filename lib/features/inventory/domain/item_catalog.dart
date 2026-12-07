@@ -1,6 +1,7 @@
 import '../../building/domain/building_items.dart';
 import '../../combat/domain/combat_items.dart';
 import '../../cooking/domain/cooking.dart';
+import '../../farm/domain/farm_items.dart';
 import '../../fishing/domain/fish_catalog.dart';
 
 /// Qué tipo de objeto es (`recursos.md` §4.1).
@@ -83,6 +84,8 @@ abstract final class Items {
     ...BuildingItems.all,
     // Fase 6 (`combate.md` §8): espada, arco, flechas y escama.
     ...CombatItems.all,
+    // Granja (`granja.md`): azada, regadera, jaula, dardos y productos.
+    ...FarmItems.all,
     for (final d in Dishes.all) ...[
       ItemDef(d.id, d.name, ItemKind.food, stack: 10),
       ItemDef(d.fineId, '${d.name} (fino)', ItemKind.food, stack: 10),

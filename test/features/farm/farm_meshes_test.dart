@@ -1,0 +1,29 @@
+import 'package:alas_del_reino/features/building/domain/base_grid.dart';
+import 'package:alas_del_reino/features/farm/data/farm_meshes.dart';
+import 'package:alas_del_reino/features/scenery/data/mesh_arrays.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  void check(MeshArrays m, double half) {
+    expect(m.triangleCount, greaterThan(10));
+    for (var i = 0; i < m.vertexCount; i++) {
+      expect(m.normal(i).length, closeTo(1, 1e-4));
+      final p = m.position(i);
+      expect(p.x.abs(), lessThanOrEqualTo(half + 1e-6));
+      expect(p.z.abs(), lessThanOrEqualTo(half + 1e-6));
+    }
+  }
+
+  test('la tierra arada entra en su celda y mira hacia arriba', () {
+    final m = FarmMeshes.soil();
+    check(m, BaseRules.cell / 2);
+    // Las caras de arriba de los surcos tienen normal hacia arriba.
+    var up = 0;
+    for (var i = 0; i < m.vertexCount; i++) {
+      if (m.normal(i).y > 0.9) up++;
+    }
+    expect(up, greaterThan(12));
+  });
+
+  test('la jaula es chica', () => check(FarmMeshes.cage(), 0.17));
+}
