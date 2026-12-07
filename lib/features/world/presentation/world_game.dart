@@ -45,6 +45,7 @@ import '../../planet/presentation/terrain_look.dart';
 import '../../sky/presentation/cel_style.dart';
 import '../../sky/presentation/cloud_shadow_params.dart';
 import '../../weather/presentation/weather_rig.dart';
+import '../../planet/domain/water_ripples.dart';
 
 enum ViewMode { flight, planet }
 
@@ -291,6 +292,39 @@ class WorldGame {
 
   /// La capa de nubes (null antes de cargar).
   CloudField? get cloudField => _cloudField;
+
+  /// Las ondas del agua (`water.md` §11): quien toque el agua llama
+  /// `waterRipples.touch(posición, fuerza)` (o usa un [WakeEmitter]).
+  WaterRipples get waterRipples => _world.waves.ripples;
+  final WakeEmitter _riderWake = WakeEmitter(), _birdWake = WakeEmitter();
+
+  /// Estelas y chapuzones del viajero y del ave (`water.md` §11.2).
+  void _touchWater(double step) {
+    final ripples = _world.waves.ripples;
+    vm.Vector3 surface(vm.Vector3 p) {
+      final d = p.normalized();
+      return d..scale(_world.surfaceRadius(d));
+    }
+
+    void wake(WakeEmitter e, vm.Vector3 p, bool inWater, double size) {
+      final d = p.normalized();
+      // Lejos del agua (o muy arriba): nada que tocar.
+      if (p.length - _world.seaRadius > 260 || !_world.isWater(d)) {
+        e.reset();
+        return;
+      }
+      final h = p.length - _world.surfaceRadius(d);
+      e.step(step, p, h, inWater, ripples, size: size, surface: surface);
+    }
+
+    final bird = _sim.bird.body;
+    wake(_birdWake, bird.position, bird.inWater, _sim.mounted ? 2 : 1.4);
+    if (_sim.mounted) {
+      _riderWake.reset();
+    } else {
+      wake(_riderWake, _sim.rider.position, _sim.rider.inWater, 1);
+    }
+  }
 
   /// El clima (`clima.md` §10), null antes de cargar.
   WeatherRig? get weather => _weather;
@@ -1502,6 +1536,7 @@ class WorldGame {
     _time = clockSync?.advance(_time, step) ?? _time + step;
     _world.time = _time;
     _updateWeather(step);
+    _touchWater(step);
     _sky.update(_flight.up, _time);
     _lap('cielo');
     _ocean?.update(

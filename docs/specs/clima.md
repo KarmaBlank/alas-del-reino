@@ -309,3 +309,10 @@ lleva su porqué.
 - **Pendiente**: la nieve que se acumula y guarda huellas (§8) es su
   propia fase (1b en §7); el clima ya calcula `snow` y la lluvia ya cae
   como copos con frío.
+
+### 10.7 Agua que reacciona (2026-12-07)
+
+Ondas de lo que toca el agua, estelas, rocío y chapuzones: ver
+`water.md` §11 (`WaterRipples.touch`, `WakeEmitter`). Comparte con el
+clima las gotas de lluvia en el agua (§10.6), que son otro efecto (en
+celdas, sin `touch`).

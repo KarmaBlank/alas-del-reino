@@ -1,0 +1,127 @@
+// Gotas de los chapuzones y del rocío (`docs/specs/water.md` §11): cada
+// anillo de `WaterRipples` que levanta gotas lanza 20 gotitas que suben y
+// caen. Una sola malla fija (24 × 20 rectángulos) y una llamada de dibujo;
+// sin chapuzones, todas las gotas son de área cero (no pintan nada).
+//
+// color.r = anillo (0..23), color.g y color.b = azar de la gota,
+// color.a = esquina (0..3). La posición de la malla solo sirve para que
+// el recorte por vista la encuentre (está repartida en una caja grande).
+material {
+  name: "Splash",
+  shading_model: unlit,
+  blending: alpha,
+  culling: none,
+  depth_write: false,
+  parameters: [
+    // rgb: color de las gotas (la luz del cielo), a: opacidad.
+    { type: vec4, name: tint, default: [0.9, 0.95, 1.0, 0.8] },
+    { type: vec4, name: ripple0, default: [0, 0, 0, -1] },
+    { type: vec4, name: ripple1, default: [0, 0, 0, -1] },
+    { type: vec4, name: ripple2, default: [0, 0, 0, -1] },
+    { type: vec4, name: ripple3, default: [0, 0, 0, -1] },
+    { type: vec4, name: ripple4, default: [0, 0, 0, -1] },
+    { type: vec4, name: ripple5, default: [0, 0, 0, -1] },
+    { type: vec4, name: ripple6, default: [0, 0, 0, -1] },
+    { type: vec4, name: ripple7, default: [0, 0, 0, -1] },
+    { type: vec4, name: ripple8, default: [0, 0, 0, -1] },
+    { type: vec4, name: ripple9, default: [0, 0, 0, -1] },
+    { type: vec4, name: ripple10, default: [0, 0, 0, -1] },
+    { type: vec4, name: ripple11, default: [0, 0, 0, -1] },
+    { type: vec4, name: ripple12, default: [0, 0, 0, -1] },
+    { type: vec4, name: ripple13, default: [0, 0, 0, -1] },
+    { type: vec4, name: ripple14, default: [0, 0, 0, -1] },
+    { type: vec4, name: ripple15, default: [0, 0, 0, -1] },
+    { type: vec4, name: ripple16, default: [0, 0, 0, -1] },
+    { type: vec4, name: ripple17, default: [0, 0, 0, -1] },
+    { type: vec4, name: ripple18, default: [0, 0, 0, -1] },
+    { type: vec4, name: ripple19, default: [0, 0, 0, -1] },
+    { type: vec4, name: ripple20, default: [0, 0, 0, -1] },
+    { type: vec4, name: ripple21, default: [0, 0, 0, -1] },
+    { type: vec4, name: ripple22, default: [0, 0, 0, -1] },
+    { type: vec4, name: ripple23, default: [0, 0, 0, -1] },
+    { type: vec4, name: ripple_str0, default: [0, 0, 0, 0] },
+    { type: vec4, name: ripple_str1, default: [0, 0, 0, 0] },
+    { type: vec4, name: ripple_str2, default: [0, 0, 0, 0] },
+    { type: vec4, name: ripple_str3, default: [0, 0, 0, 0] },
+    { type: vec4, name: ripple_str4, default: [0, 0, 0, 0] },
+    { type: vec4, name: ripple_str5, default: [0, 0, 0, 0] },
+  ],
+  varyings: [
+    { type: float, name: drop_alpha },
+    { type: vec2, name: drop_uv },
+  ],
+}
+
+vertex {
+  void Pick(float slot, out vec4 rp, out float raw) {
+    if (slot < 0.5) { rp = material_params.ripple0; raw = material_params.ripple_str0.x; return; }
+    if (slot < 1.5) { rp = material_params.ripple1; raw = material_params.ripple_str0.y; return; }
+    if (slot < 2.5) { rp = material_params.ripple2; raw = material_params.ripple_str0.z; return; }
+    if (slot < 3.5) { rp = material_params.ripple3; raw = material_params.ripple_str0.w; return; }
+    if (slot < 4.5) { rp = material_params.ripple4; raw = material_params.ripple_str1.x; return; }
+    if (slot < 5.5) { rp = material_params.ripple5; raw = material_params.ripple_str1.y; return; }
+    if (slot < 6.5) { rp = material_params.ripple6; raw = material_params.ripple_str1.z; return; }
+    if (slot < 7.5) { rp = material_params.ripple7; raw = material_params.ripple_str1.w; return; }
+    if (slot < 8.5) { rp = material_params.ripple8; raw = material_params.ripple_str2.x; return; }
+    if (slot < 9.5) { rp = material_params.ripple9; raw = material_params.ripple_str2.y; return; }
+    if (slot < 10.5) { rp = material_params.ripple10; raw = material_params.ripple_str2.z; return; }
+    if (slot < 11.5) { rp = material_params.ripple11; raw = material_params.ripple_str2.w; return; }
+    if (slot < 12.5) { rp = material_params.ripple12; raw = material_params.ripple_str3.x; return; }
+    if (slot < 13.5) { rp = material_params.ripple13; raw = material_params.ripple_str3.y; return; }
+    if (slot < 14.5) { rp = material_params.ripple14; raw = material_params.ripple_str3.z; return; }
+    if (slot < 15.5) { rp = material_params.ripple15; raw = material_params.ripple_str3.w; return; }
+    if (slot < 16.5) { rp = material_params.ripple16; raw = material_params.ripple_str4.x; return; }
+    if (slot < 17.5) { rp = material_params.ripple17; raw = material_params.ripple_str4.y; return; }
+    if (slot < 18.5) { rp = material_params.ripple18; raw = material_params.ripple_str4.z; return; }
+    if (slot < 19.5) { rp = material_params.ripple19; raw = material_params.ripple_str4.w; return; }
+    if (slot < 20.5) { rp = material_params.ripple20; raw = material_params.ripple_str5.x; return; }
+    if (slot < 21.5) { rp = material_params.ripple21; raw = material_params.ripple_str5.y; return; }
+    if (slot < 22.5) { rp = material_params.ripple22; raw = material_params.ripple_str5.z; return; }
+    rp = material_params.ripple23; raw = material_params.ripple_str5.w;
+  }
+
+  void Vertex(inout VertexInputs vertex) {
+    vec4 rp;
+    float raw;
+    Pick(vertex.color.r, rp, raw);
+    float seed = vertex.color.g;
+    float seed2 = vertex.color.b;
+    float corner = vertex.color.a;
+    vec2 c = vec2(mod(corner, 2.0) * 2.0 - 1.0, floor(corner / 2.0) * 2.0 - 1.0);
+    drop_uv = c;
+    float age = rp.w;
+    bool live = raw >= 2.0 && age >= 0.0 && age < 0.9;
+    float st = raw - 2.0;
+    highp vec3 center = rp.xyz;
+    vec3 up = normalize(center + vec3(1e-3));
+    vec3 ax = normalize(cross(up, abs(up.y) < 0.9 ? vec3(0.0, 1.0, 0.0)
+                                                  : vec3(1.0, 0.0, 0.0)));
+    vec3 ay = cross(up, ax);
+    float ang = seed * 6.2831853;
+    vec3 out_dir = ax * cos(ang) + ay * sin(ang);
+    // Salen hacia afuera y arriba, y caen (gravedad de juego, 7 u/s²).
+    float vr = (0.3 + 0.9 * seed2) * (0.4 + st);
+    float vu = (0.9 + 1.6 * fract(seed * 7.13)) * (0.4 + st);
+    float rise = vu * age - 3.5 * age * age;
+    highp vec3 p = center + out_dir * (vr * age) + up * rise;
+    // Bajo la superficie, o sin chapuzón: gota de área cero.
+    float size = live && rise > -0.02
+        ? (0.012 + 0.016 * seed2) * (0.6 + st) * (1.0 - age / 0.9)
+        : 0.0;
+    vec3 to_cam = normalize(vertex.camera_position - p);
+    vec3 right = normalize(cross(up, to_cam) + vec3(1e-6));
+    vec3 top = cross(to_cam, right);
+    vertex.world_position = p + (right * c.x + top * c.y) * size;
+    drop_alpha = size > 0.0 ? 1.0 - smoothstep(0.5, 0.9, age) : 0.0;
+  }
+}
+
+fragment {
+  void Surface(inout MaterialInputs material) {
+    float r = length(drop_uv);
+    float a = (1.0 - smoothstep(0.5, 1.0, r)) * drop_alpha *
+              material_params.tint.a;
+    if (a < 0.01) discard;
+    material.base_color = vec4(material_params.tint.rgb, a);
+  }
+}

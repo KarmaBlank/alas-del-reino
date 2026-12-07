@@ -157,3 +157,61 @@ baja de a poco.
   manchas azul oscuro se prendían y apagaban en los lagos.
 - El búfer de profundidad queda solo para la espuma de la orilla (ahí el
   terreno siempre está fino) y como tope de lo que se ve a través.
+
+## 11. Agua que reacciona: ondas, estelas y chapuzones (2026-12-07)
+
+Pedido del dueño: estela y rocío al volar bajo, la V al nadar o pasar una
+montura, ondas que se propagan al tocar el agua, salpicaduras al entrar y
+salir y lo que flota se mece. Barato: anillos analíticos, sin simular.
+
+### 11.1 Ondas (`planet/domain/water_ripples.dart`, `WaterRipples`)
+
+- Hasta **24 anillos** vivos (el shader espera exactamente esos). Cada
+  toque nace en un punto de la superficie, se abre a 1,1 u/s con largo
+  de onda 0,3 u y vive 2,6 s (su energía cae al cuadrado). Si no cabe,
+  reemplaza al más apagado; tocar casi el mismo punto en < 0,08 s no
+  suma otro (se puede llamar en cada cuadro).
+- **API para otras sesiones**: `WorldGame.waterRipples.touch(posición,
+  fuerza, {splash})` (también `OceanRenderer.ripples` y
+  `SeaWaves.ripples`). Posición = punto del mundo en la superficie;
+  fuerza 0..1 (0,1 un pez, 0,4 una criatura que nada, 1 una caída en
+  picada); `splash: true` levanta gotas. Para una estela, mejor un
+  `WakeEmitter` por cuerpo: `step(dt, posición, altoSobreElAgua,
+  enAgua, ripples, size:, surface:)` decide solo cuándo y cuánto tocar.
+- Lo que flota se mece: `PlanetFlightWorld.surfaceRadius` suma
+  `ripples.height` (0,05 u × energía; la misma forma que dibuja el
+  shader), también en lagos y ríos del casquete.
+- Es **local de cada PC** (como el polvo o los pasos): no viaja por red;
+  cada PC toca el agua con lo que ve moverse, los demás jugadores
+  incluidos.
+
+### 11.2 Estelas (`WakeEmitter`)
+
+- **Nadar o flotar moviéndose**: un toque cada 0,45 u (más separados
+  cuanto más rápido), fuerza 0,15 + rapidez/6 (tope 0,6) × tamaño. Los
+  anillos de un punto que avanza más rápido que ellos (1,1 u/s) arman
+  solos la **V**.
+- **Volar bajo** (< 2,5 u sobre el agua): rocío bajo el cuerpo, más
+  fuerte cuanto más cerca y rápido (pleno a 14 u/s); levanta gotas si
+  pasa de 0,35.
+- **Entrar y salir**: chapuzón con gotas, más fuerte cuanto más rápido
+  se cae.
+- Quieto en el agua: una onda suave cada 1,4 s.
+- `WorldGame` lo usa para el viajero (tamaño 1) y el ave (1,4; montada,
+  2). Las monturas de agua y la fauna (fase5) usan su propio
+  `WakeEmitter` o `touch` directo.
+
+### 11.3 Dibujo
+
+- `water.fmat`: los 24 anillos tuercen la normal (pendiente de la misma
+  onda que en Dart) y blanquean sus crestas fuertes; el chapuzón deja un
+  disco de espuma que se deshace. Solo a menos de 60 u de la cámara
+  (bucle de 24 con salida temprana fuera del anillo).
+- `splash.fmat`: **gotas** de los anillos con gotas, 20 por anillo
+  (480 rectángulos, una llamada): salen hacia afuera y arriba, caen con
+  gravedad de juego (7 u/s²) y se apagan a los 0,9 s. Siempre visible
+  (sin chapuzón las gotas tienen área cero), así se precompila al cargar.
+- Los uniformes solo se reescriben si hay anillos (o se acaban de
+  apagar). CPU: ~24 operaciones por consulta de altura.
+- **Pendiente**: los lagos de montaña (`lake.fmat`, otro material) no
+  dibujan los anillos todavía (sí se mecen al flotar).

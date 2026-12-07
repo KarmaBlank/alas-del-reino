@@ -35,6 +35,22 @@ class PlanetFlightWorld implements FlightWorld {
   /// controlador de colosales solo mientras el viajero va encima.
   double? Function(Vector3 unitDirection)? deck;
 
+  /// Pisos firmes chicos (el pedestal de un santuario, `coop_loop.md`
+  /// §4.2): cada uno da el radio de su piso en una dirección, o null fuera
+  /// de él. Cada controlador pone el suyo solo mientras el viajero va
+  /// encima (así, de costado no te sube de golpe).
+  final Map<Object, double? Function(Vector3 unitDirection)> floors = {};
+
+  /// Lo más alto de [deck] y [floors] en [d], o null.
+  double? _raised(Vector3 d) {
+    var top = deck?.call(d);
+    for (final f in floors.values) {
+      final h = f(d);
+      if (h != null && (top == null || h > top)) top = h;
+    }
+    return top;
+  }
+
   @override
   double get seaRadius => sampler.config.radius;
 
@@ -43,7 +59,7 @@ class PlanetFlightWorld implements FlightWorld {
   /// [TerrainSampler.swell]); el dibujo del agua usa el mismo valor.
   @override
   double surfaceRadius(Vector3 d) {
-    final top = deck?.call(d);
+    final top = _raised(d);
     if (top != null) return math.max(top, _ground(d));
     return _ground(d);
   }
@@ -58,9 +74,14 @@ class PlanetFlightWorld implements FlightWorld {
       if (lake != null && h < lake) return r + lake;
       return r + h;
     }
+    // Lo que toca el agua la hace ondular (`water.md` §11): lo que flota
+    // se mece al pasar el anillo.
+    final ripple = waves.ripples.active.isEmpty
+        ? 0.0
+        : waves.ripples.height(d * r, time);
     final swell = sampler.swell(d.x, d.y, d.z);
-    if (swell <= 0) return r;
-    return r + waves.height(d * r, time) * swell;
+    if (swell <= 0) return r + ripple;
+    return r + waves.height(d * r, time) * swell + ripple;
   }
 
   @override
@@ -70,7 +91,7 @@ class PlanetFlightWorld implements FlightWorld {
 
   @override
   bool isWater(Vector3 d) {
-    if (deck?.call(d) case final top? when top > _ground(d)) return false;
+    if (_raised(d) case final top? when top > _ground(d)) return false;
     final e = sampler.elevation(d.x, d.y, d.z);
     if (e <= 0) return true;
     final lake = sampler.lakeLevel(d.x, d.y, d.z);

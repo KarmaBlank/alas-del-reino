@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:vector_math/vector_math.dart';
 
+import 'water_ripples.dart';
+
 /// Una ola larga (marejada) que recorre el planeta.
 class SeaWave {
   const SeaWave({
@@ -60,6 +62,10 @@ class SeaWaves {
   ];
 
   final List<SeaWave> waves;
+
+  /// Las ondas de lo que toca el agua (estelas, chapuzones; `water.md`
+  /// §11). No entran en [height]: el mundo las suma también en lagos.
+  final WaterRipples ripples = WaterRipples();
 
   /// Oleaje del clima (`clima.md` §10.5): 0 la calma de siempre, 1 mar de
   /// tormenta. Lo pone el clima; el shader del agua recibe las mismas

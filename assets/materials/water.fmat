@@ -64,6 +64,39 @@ material {
     // Clima (`clima.md` §10.5): x = oleaje de tormenta (0..1), y = lluvia
     // (0..1). Las amplitudes de las ondas ya vienen crecidas en wave_par.
     { type: vec4, name: sea_weather, default: [0, 0, 0, 0] },
+    // Lo que toca el agua (`water.md` §11, `WaterRipples`): por anillo
+    // (x, y, z, edad; edad < 0 = vacío) y su fuerza en ripple_str (de a 4;
+    // +2 si levanta gotas).
+    { type: vec4, name: ripple0, default: [0, 0, 0, -1] },
+    { type: vec4, name: ripple1, default: [0, 0, 0, -1] },
+    { type: vec4, name: ripple2, default: [0, 0, 0, -1] },
+    { type: vec4, name: ripple3, default: [0, 0, 0, -1] },
+    { type: vec4, name: ripple4, default: [0, 0, 0, -1] },
+    { type: vec4, name: ripple5, default: [0, 0, 0, -1] },
+    { type: vec4, name: ripple6, default: [0, 0, 0, -1] },
+    { type: vec4, name: ripple7, default: [0, 0, 0, -1] },
+    { type: vec4, name: ripple8, default: [0, 0, 0, -1] },
+    { type: vec4, name: ripple9, default: [0, 0, 0, -1] },
+    { type: vec4, name: ripple10, default: [0, 0, 0, -1] },
+    { type: vec4, name: ripple11, default: [0, 0, 0, -1] },
+    { type: vec4, name: ripple12, default: [0, 0, 0, -1] },
+    { type: vec4, name: ripple13, default: [0, 0, 0, -1] },
+    { type: vec4, name: ripple14, default: [0, 0, 0, -1] },
+    { type: vec4, name: ripple15, default: [0, 0, 0, -1] },
+    { type: vec4, name: ripple16, default: [0, 0, 0, -1] },
+    { type: vec4, name: ripple17, default: [0, 0, 0, -1] },
+    { type: vec4, name: ripple18, default: [0, 0, 0, -1] },
+    { type: vec4, name: ripple19, default: [0, 0, 0, -1] },
+    { type: vec4, name: ripple20, default: [0, 0, 0, -1] },
+    { type: vec4, name: ripple21, default: [0, 0, 0, -1] },
+    { type: vec4, name: ripple22, default: [0, 0, 0, -1] },
+    { type: vec4, name: ripple23, default: [0, 0, 0, -1] },
+    { type: vec4, name: ripple_str0, default: [0, 0, 0, 0] },
+    { type: vec4, name: ripple_str1, default: [0, 0, 0, 0] },
+    { type: vec4, name: ripple_str2, default: [0, 0, 0, 0] },
+    { type: vec4, name: ripple_str3, default: [0, 0, 0, 0] },
+    { type: vec4, name: ripple_str4, default: [0, 0, 0, 0] },
+    { type: vec4, name: ripple_str5, default: [0, 0, 0, 0] },
   ],
   // Cuánto oleaje del mar llega a cada vértice (1 mar abierto, 0 lago).
   attributes: [
@@ -230,10 +263,72 @@ fragment {
     return tilt;
   }
 
+  // Espuma de lo que toca el agua (la usa `Composite`).
+  float touch_foam = 0.0;
+
+  // Un anillo de `WaterRipples` (la misma forma que `height` en Dart):
+  // suma su pendiente a [grad] y su espuma a [foam].
+  void AddTouch(vec4 rp, float raw, highp vec3 p, vec3 up,
+                inout vec3 grad, inout float foam) {
+    if (rp.w < 0.0 || rp.w > 2.6) return;
+    bool splash = raw >= 2.0;
+    float st = splash ? raw - 2.0 : raw;
+    highp vec3 dv = p - rp.xyz;
+    dv -= up * dot(dv, up);
+    float d = length(dv);
+    float k = rp.w / 2.6;
+    float e = st * (1.0 - k) * (1.0 - k);
+    // El chapuzón: un disco blanco que se deshace.
+    if (splash) {
+      foam = max(foam, st * (1.0 - smoothstep(0.0, 0.7, rp.w)) *
+                       (1.0 - smoothstep(0.1, 0.25 + 0.4 * st, d)));
+    }
+    float x = d - 1.1 * rp.w;
+    if (abs(x) > 0.6) return;
+    float env = exp(-x * x / (0.35 * 0.35));
+    const float kW = 20.943951; // 2π / 0,3
+    vec3 dir = d > 1e-4 ? dv / d : vec3(0.0);
+    grad += dir * (-0.05 * kW * sin(x * kW) * env * e);
+    // Las crestas de los anillos fuertes (estela, chapuzón) blanquean.
+    foam = max(foam, e * smoothstep(0.7, 1.0, cos(x * kW)) * env * 0.5);
+  }
+
   void Surface(inout MaterialInputs material) {
     highp vec3 p = GetWorldPosition();
     vec3 up = normalize(p);
     vec3 n = WaterNormal(p, up, length(v_viewvector));
+    // Ondas de lo que toca el agua, cerca de la cámara.
+    if (length(v_viewvector) < 60.0) {
+      vec3 grad = vec3(0.0);
+      float foam = 0.0;
+    AddTouch(material_params.ripple0, material_params.ripple_str0.x, p, up, grad, foam);
+    AddTouch(material_params.ripple1, material_params.ripple_str0.y, p, up, grad, foam);
+    AddTouch(material_params.ripple2, material_params.ripple_str0.z, p, up, grad, foam);
+    AddTouch(material_params.ripple3, material_params.ripple_str0.w, p, up, grad, foam);
+    AddTouch(material_params.ripple4, material_params.ripple_str1.x, p, up, grad, foam);
+    AddTouch(material_params.ripple5, material_params.ripple_str1.y, p, up, grad, foam);
+    AddTouch(material_params.ripple6, material_params.ripple_str1.z, p, up, grad, foam);
+    AddTouch(material_params.ripple7, material_params.ripple_str1.w, p, up, grad, foam);
+    AddTouch(material_params.ripple8, material_params.ripple_str2.x, p, up, grad, foam);
+    AddTouch(material_params.ripple9, material_params.ripple_str2.y, p, up, grad, foam);
+    AddTouch(material_params.ripple10, material_params.ripple_str2.z, p, up, grad, foam);
+    AddTouch(material_params.ripple11, material_params.ripple_str2.w, p, up, grad, foam);
+    AddTouch(material_params.ripple12, material_params.ripple_str3.x, p, up, grad, foam);
+    AddTouch(material_params.ripple13, material_params.ripple_str3.y, p, up, grad, foam);
+    AddTouch(material_params.ripple14, material_params.ripple_str3.z, p, up, grad, foam);
+    AddTouch(material_params.ripple15, material_params.ripple_str3.w, p, up, grad, foam);
+    AddTouch(material_params.ripple16, material_params.ripple_str4.x, p, up, grad, foam);
+    AddTouch(material_params.ripple17, material_params.ripple_str4.y, p, up, grad, foam);
+    AddTouch(material_params.ripple18, material_params.ripple_str4.z, p, up, grad, foam);
+    AddTouch(material_params.ripple19, material_params.ripple_str4.w, p, up, grad, foam);
+    AddTouch(material_params.ripple20, material_params.ripple_str5.x, p, up, grad, foam);
+    AddTouch(material_params.ripple21, material_params.ripple_str5.y, p, up, grad, foam);
+    AddTouch(material_params.ripple22, material_params.ripple_str5.z, p, up, grad, foam);
+    AddTouch(material_params.ripple23, material_params.ripple_str5.w, p, up, grad, foam);
+      float near = 1.0 - smoothstep(40.0, 60.0, length(v_viewvector));
+      n = normalize(n - grad * near);
+      touch_foam = foam * near;
+    }
     float rain = material_params.sea_weather.y;
     if (rain > 0.01 && length(v_viewvector) < 30.0) {
       n = normalize(n + RainRipples(p, up, rain) *
@@ -481,6 +576,7 @@ fragment {
         smoothstep(0.0, 0.02, swell_amount) * (0.3 + 0.7 * storm_sea) *
         (1.0 - smoothstep(80.0, 220.0, dist));
     foam = max(foam, breaking);
+    foam = max(foam, touch_foam);
 
     // Espuma en las crestas: donde la ola está más alta aparecen manchas
     // blancas que se deshacen y se mueven con el agua.

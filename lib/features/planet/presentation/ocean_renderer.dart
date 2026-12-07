@@ -10,6 +10,7 @@ import '../data/ocean_builder.dart';
 import '../domain/planet_config.dart';
 import '../domain/sea_waves.dart';
 import '../domain/terrain_sampler.dart';
+import '../domain/water_ripples.dart';
 import '../../sky/domain/cloud_field.dart';
 
 /// El mar, dibujado con el material propio `assets/materials/water.fmat`.
@@ -83,9 +84,13 @@ class OceanRenderer {
       resolutionScale: 0.75,
       layerMask: kRenderLayerAll & ~RenderLayers.ocean & ~RenderLayers.clouds,
     );
+    final splashMaterial =
+        await loadFmatMaterial('assets/materials/splash.fmat');
+    final splash = _splashNode(splashMaterial);
     final root = Node(name: 'planet-ocean')
       ..addComponent(reflector)
-      ..add(mesh);
+      ..add(mesh)
+      ..add(splash);
     return OceanRenderer._(
       config,
       waves,
@@ -95,7 +100,50 @@ class OceanRenderer {
       mesh,
       geometry,
       m.positions,
+    ).._splashMaterial = splashMaterial;
+  }
+
+  /// Gotas de los chapuzones (`splash.fmat`): 24 anillos × 20 gotas, una
+  /// llamada. Siempre visible (sin chapuzón las gotas no tienen área), así
+  /// se precompila en la carga.
+  static Node _splashNode(PreprocessedMaterial material) {
+    const perRing = 20;
+    const drops = WaterRipples.capacity * perRing;
+    final positions = Float32List(drops * 4 * 3);
+    final normals = Float32List(drops * 4 * 3);
+    final colors = Float32List(drops * 4 * 4);
+    final indices = Uint32List(drops * 6);
+    final rnd = math.Random(77);
+    for (var i = 0; i < drops; i++) {
+      final seed = rnd.nextDouble(), seed2 = rnd.nextDouble();
+      for (var k = 0; k < 4; k++) {
+        final v = i * 4 + k;
+        // Repartidas en una caja grande: solo para el recorte por vista.
+        for (var c = 0; c < 3; c++) {
+          positions[v * 3 + c] = (rnd.nextDouble() - 0.5) * 100;
+        }
+        normals[v * 3 + 1] = 1;
+        colors
+          ..[v * 4] = (i ~/ perRing).toDouble()
+          ..[v * 4 + 1] = seed
+          ..[v * 4 + 2] = seed2
+          ..[v * 4 + 3] = k.toDouble();
+      }
+      final b = i * 4;
+      indices.setAll(i * 6, [b, b + 1, b + 2, b + 1, b + 3, b + 2]);
+    }
+    final data = MeshData.build(
+      positions: positions,
+      normals: normals,
+      colors: colors,
+      indices: indices,
     );
+    return Node(
+      name: 'ocean-splash',
+      mesh: Mesh(MeshGeometry.fromMeshData(data), material),
+    )
+      ..shadowCastingMode = ShadowCastingMode.off
+      ..layers = RenderLayers.ocean;
   }
 
   /// Capa propia del mar (bit 1), para poder sacarlo del reflejo.
@@ -106,6 +154,12 @@ class OceanRenderer {
 
   final PlanetConfig _config;
   final SeaWaves _waves;
+  PreprocessedMaterial? _splashMaterial;
+  final List<vm.Vector4> _rings =
+      List.generate(WaterRipples.capacity, (_) => vm.Vector4.zero());
+  final List<double> _ringStrength =
+      List<double>.filled(WaterRipples.capacity, 0);
+  bool _hadRipples = true;
   final PreprocessedMaterial _material;
   final PlanarReflectorComponent _reflector;
   final Node _mesh;
@@ -158,6 +212,7 @@ class OceanRenderer {
     _material.parameters
       ..setFloat('time', time)
       ..setVec3('camera_pos', camera);
+    _updateRipples(time, daylight, skyHorizon);
     if (sunDirection != null) {
       _material.parameters.setVec3('sun_dir', sunDirection);
     }
@@ -258,6 +313,39 @@ class OceanRenderer {
       1,
     );
   }
+
+  /// Pasa los anillos de [WaterRipples] al agua y a las gotas (solo si
+  /// hay o acaban de apagarse).
+  void _updateRipples(double time, double daylight, vm.Vector3? sky) {
+    final ripples = _waves.ripples..advance(time);
+    final any = ripples.active.isNotEmpty;
+    if (!any && !_hadRipples) return;
+    _hadRipples = any;
+    ripples.pack(time, _rings, _ringStrength);
+    final splash = _splashMaterial;
+    for (final m in [_material, ?splash]) {
+      final p = m.parameters;
+      for (var i = 0; i < WaterRipples.capacity; i++) {
+        p.setVec4('ripple$i', _rings[i]);
+      }
+      for (var k = 0; k < WaterRipples.capacity ~/ 4; k++) {
+        p.setVec4(
+            'ripple_str$k',
+            vm.Vector4(_ringStrength[4 * k], _ringStrength[4 * k + 1],
+                _ringStrength[4 * k + 2], _ringStrength[4 * k + 3]));
+      }
+    }
+    if (splash != null) {
+      final day = daylight.clamp(0.0, 1.0);
+      final c = (sky ?? vm.Vector3(0.6, 0.7, 0.8)) * 0.35 +
+          vm.Vector3.all(0.2 + 0.65 * day);
+      splash.parameters.setVec4('tint', vm.Vector4(c.x, c.y, c.z, 0.85));
+    }
+  }
+
+  /// Las ondas de lo que toca el agua (`water.md` §11): llamar
+  /// `ripples.touch(posición, fuerza)`.
+  WaterRipples get ripples => _waves.ripples;
 
   /// Las olas de este mar (las mismas que usa la física).
   SeaWaves get waves => _waves;
