@@ -420,6 +420,17 @@ class _WorldPageState extends State<WorldPage> {
   }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    final typing = FocusManager.instance.primaryFocus;
+    if (typing != null &&
+        typing != _focus &&
+        typing.context?.widget is EditableText) {
+      if (event is KeyDownEvent &&
+          event.logicalKey == LogicalKeyboardKey.escape) {
+        typing.unfocus();
+        return KeyEventResult.handled;
+      }
+      return KeyEventResult.ignored;
+    }
     // H se mantiene para vincularse (`criaturas.md` §6.3).
     if (event.logicalKey == LogicalKeyboardKey.keyH && !_showStart) {
       if (event is KeyDownEvent) _creatures.setBondHeld(true);
@@ -473,6 +484,9 @@ class _WorldPageState extends State<WorldPage> {
         _panel.add(PanelCommand.drop);
       } else if (key == LogicalKeyboardKey.keyR) {
         _panel.add(PanelCommand.sort);
+      } else if (key == LogicalKeyboardKey.slash ||
+          key == LogicalKeyboardKey.numpadDivide) {
+        _panel.add(PanelCommand.search);
       }
       return KeyEventResult.handled;
     }
@@ -543,6 +557,9 @@ class _WorldPageState extends State<WorldPage> {
       // La vista del planeta (antes Tab).
       _setCaptured(false);
       _game.toggleMode();
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.keyK && _building.depositNearby()) {
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.keyJ) {
@@ -653,6 +670,9 @@ class _WorldPageState extends State<WorldPage> {
   /// con todas (WASD, E y Q mueven la cámara libre).
   bool _onBuildKey(LogicalKeyboardKey key, bool shift) {
     final b = _building;
+    if (b.panel.value == BuildPanel.chest && _chestKey(key, shift)) {
+      return true;
+    }
     if (b.panel.value != null) {
       if (key == LogicalKeyboardKey.escape ||
           key == LogicalKeyboardKey.tab ||
@@ -701,6 +721,50 @@ class _WorldPageState extends State<WorldPage> {
       return true;
     }
     return false;
+  }
+
+  /// Teclas del panel del cofre (`inventario.md` §4). true si la usó.
+  bool _chestKey(LogicalKeyboardKey key, bool shift) {
+    final s = _building.storage;
+    if (key == LogicalKeyboardKey.escape) {
+      if (s.filter.clear()) return true;
+      _building.closePanel();
+      return true;
+    }
+    final digit = _digits.indexOf(key);
+    if (digit >= 0 && digit < 4) {
+      s.openStack(digit);
+      return true;
+    }
+    switch (key) {
+      case LogicalKeyboardKey.arrowLeft:
+        s.move(-1, 0);
+      case LogicalKeyboardKey.arrowRight:
+        s.move(1, 0);
+      case LogicalKeyboardKey.arrowUp:
+        s.move(0, -1);
+      case LogicalKeyboardKey.arrowDown:
+        s.move(0, 1);
+      case LogicalKeyboardKey.tab:
+        s.switchSide();
+      case LogicalKeyboardKey.enter:
+      case LogicalKeyboardKey.numpadEnter:
+        s.transfer();
+      case LogicalKeyboardKey.keyK:
+        s.deposit();
+      case LogicalKeyboardKey.keyT:
+        s.takeFiltered();
+      case LogicalKeyboardKey.keyR:
+        s.sort();
+      case LogicalKeyboardKey.keyU:
+        s.upgrade();
+      case LogicalKeyboardKey.slash:
+      case LogicalKeyboardKey.numpadDivide:
+        s.filter.searchFocus.requestFocus();
+      default:
+        return false;
+    }
+    return true;
   }
 
   static const _digits = [

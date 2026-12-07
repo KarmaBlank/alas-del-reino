@@ -10,6 +10,7 @@ import '../../audio/presentation/game_sounds.dart';
 import '../../coop/presentation/coop_controller.dart';
 import '../../flight/domain/flight_input.dart';
 import '../../flight/presentation/traveler_model.dart';
+import '../../storage/domain/storage_category.dart';
 import '../../inventory/domain/inventory.dart';
 import '../../inventory/domain/item_catalog.dart';
 import '../../inventory/domain/loot_feed.dart';
@@ -1988,8 +1989,10 @@ class CampController implements InventoryUiModel {
   }
 
   @override
-  void sortBag() {
-    inventory.sort();
+  /// Ordena la mochila sin la barra (`inventario.md` §3).
+  @override
+  void sortBag([StorageSort key = StorageSort.type]) {
+    StorageQuery.sort(inventory, key, from: Inventory.hotbarSize);
     _invChanged();
   }
 }

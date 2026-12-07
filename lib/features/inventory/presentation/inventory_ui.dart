@@ -7,6 +7,8 @@ import 'package:flutter/services.dart';
 
 import '../../../core/ui/ui_components.dart';
 import '../../../core/ui/ui_tokens.dart';
+import '../../storage/domain/storage_category.dart';
+import '../../storage/presentation/storage_grid.dart';
 import '../domain/inventory.dart';
 import '../domain/item_catalog.dart';
 import '../domain/recipes.dart';
@@ -39,7 +41,8 @@ abstract interface class InventoryUiModel {
   void splitSlot(int i);
   void quickMoveSlot(int i);
   void dropSlot(int i);
-  void sortBag();
+  /// Ordena la mochila (sin la barra) con [key] (`inventario.md` §3).
+  void sortBag([StorageSort key]);
   void closeInventory();
 }
 
@@ -228,7 +231,20 @@ class ToastView extends StatelessWidget {
 // ── Inventario + crafteo (Tab) ───────────────────────────────────────
 
 /// Pide al panel que mueva el foco o actúe (control y teclado).
-enum PanelCommand { up, down, left, right, confirm, split, quick, drop, sort }
+enum PanelCommand {
+  up,
+  down,
+  left,
+  right,
+  confirm,
+  split,
+  quick,
+  drop,
+  sort,
+
+  /// / : al buscador (`inventario.md` §2).
+  search,
+}
 
 class InventoryPanel extends StatefulWidget {
   const InventoryPanel({super.key, required this.model, required this.commands});
@@ -253,6 +269,12 @@ class _InventoryPanelState extends State<InventoryPanel> {
   Timer? _repeat;
   StreamSubscription<PanelCommand>? _sub;
 
+  /// Filtro, buscador y orden de la mochila (`inventario.md` §2–§3).
+  final StorageFilter _filter = StorageFilter();
+
+  /// Lo que está bajo el mouse, para la ficha.
+  final ValueNotifier<int?> _tip = ValueNotifier(null);
+
   static const _cols = 8;
 
   @override
@@ -265,6 +287,8 @@ class _InventoryPanelState extends State<InventoryPanel> {
   void dispose() {
     _repeat?.cancel();
     _sub?.cancel();
+    _filter.dispose();
+    _tip.dispose();
     super.dispose();
   }
 
@@ -339,7 +363,9 @@ class _InventoryPanelState extends State<InventoryPanel> {
         case PanelCommand.drop:
           if (!inRecipes) m.dropSlot(_hover ?? _focus);
         case PanelCommand.sort:
-          m.sortBag();
+          m.sortBag(_filter.sort);
+        case PanelCommand.search:
+          _filter.searchFocus.requestFocus();
       }
       if (_focus >= 1000 && recipes.isNotEmpty) {
         _recipe = recipes[(_focus - 1000).clamp(0, recipes.length - 1)];
@@ -401,15 +427,29 @@ class _InventoryPanelState extends State<InventoryPanel> {
     final slot = 54 * k;
     Widget cell(int i) {
       final s = inv.slots[i];
-      final view = _Slot(
-        stack: s,
-        size: slot,
-        selected: i == _held || (i < Inventory.hotbarSize && i == m.selected.value && _held == null),
-        focused: i == _focus || i == _hover,
+      // Lo que no pasa el filtro se atenúa, no se esconde (la barra nunca).
+      final dim = _filter.active &&
+          i >= Inventory.hotbarSize &&
+          (s == null || !_filter.shows(s.id));
+      final view = AnimatedOpacity(
+        duration: UiMotion.quick,
+        opacity: dim ? 0.28 : 1,
+        child: _Slot(
+          stack: s,
+          size: slot,
+          selected: i == _held || (i < Inventory.hotbarSize && i == m.selected.value && _held == null),
+          focused: i == _focus || i == _hover,
+        ),
       );
       return MouseRegion(
-        onEnter: (_) => _hover = i,
-        onExit: (_) => _hover = _hover == i ? null : _hover,
+        onEnter: (_) {
+          _hover = i;
+          _tip.value = i;
+        },
+        onExit: (_) {
+          _hover = _hover == i ? null : _hover;
+          if (_tip.value == i) _tip.value = null;
+        },
         child: DragTarget<int>(
           onAcceptWithDetails: (d) {
             m.moveSlot(d.data, i);
@@ -451,6 +491,18 @@ class _InventoryPanelState extends State<InventoryPanel> {
       children: [
         Text('Mochila', style: UiText.title(k)),
         SizedBox(height: UiSpace.sm * k),
+        // Filtro, buscador y orden, como en Ecos (`inventario.md` §1).
+        ListenableBuilder(
+          listenable: _filter,
+          builder: (context, _) => StorageToolbar(
+            inv: inv,
+            filter: _filter,
+            from: Inventory.hotbarSize,
+            width: (slot + 5 * k) * _cols,
+            onSort: m.sortBag,
+          ),
+        ),
+        SizedBox(height: UiSpace.sm * k),
         for (var r = 0; r < rows; r++) ...[
           Row(mainAxisSize: MainAxisSize.min, children: [
             for (var c = 0; c < _cols; c++)
@@ -475,8 +527,13 @@ class _InventoryPanelState extends State<InventoryPanel> {
             ('Mayús + clic', 'barra ↔ mochila'),
             ('Q', 'tirar'),
             ('R', 'ordenar'),
+            ('/', 'buscar'),
             ('Tab', 'cerrar'),
           ]),
+        ),
+        ValueListenableBuilder<int?>(
+          valueListenable: _tip,
+          builder: (context, i, _) => StorageTip(inv: inv, index: i ?? _focus),
         ),
       ],
     );

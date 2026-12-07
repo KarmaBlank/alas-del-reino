@@ -28,6 +28,8 @@ import '../domain/pieces.dart';
 import '../domain/plants.dart';
 import '../domain/stable_help.dart';
 import '../domain/travel.dart';
+import '../../storage/domain/storage_category.dart';
+import '../../storage/presentation/chest_storage.dart';
 import 'building_view.dart';
 import 'stable_helpers.dart';
 
@@ -52,7 +54,7 @@ class _Shown {
 /// cámara libre, deshacer de la sala, cofres, macetas, establo con
 /// compañeras que ayudan, viaje rápido y equipo del ave. Se engancha como
 /// la fase 3 (`onBuildFrame`) y usa su inventario.
-class BuildingController {
+class BuildingController implements ChestHost {
   BuildingController(this.game, this.coop, this.camp, this.creatures,
       {BuildingStore? store})
       : _store = store ?? BuildingStore() {
@@ -131,7 +133,9 @@ class BuildingController {
   /// Hasta qué hora del mundo ya se contaron las ayudas.
   double _helpedUntil = -1;
 
+  @override
   BuildState get state => _state;
+  @override
   Inventory get inventory => camp.inventory;
 
   String get _me => '${coop.session?.localId ?? 0}';
@@ -526,12 +530,18 @@ class BuildingController {
         def.cost, inventory, _state.chestsOf(b.id));
     if (why == null && plan == null) why = 'Te faltan materiales';
     if (at.distanceTo(b.center) > _state.radiusOf(b.id)) why ??= 'Fuera de la base';
+    final stack = def.use == PieceUse.chest
+        ? _state.chestStackAt(b.id, s.x, s.z)
+        : null;
+    final gx = stack?.x ?? s.x, gz = stack?.z ?? s.z;
+    final gyaw = stack?.yaw ?? s.yaw;
+    if (stack != null) hh = stack.h;
     final p = PieceRecord(
-        id: 0, base: b.id, type: def.id, x: s.x, z: s.z, h: hh, yaw: s.yaw,
+        id: 0, base: b.id, type: def.id, x: gx, z: gz, h: hh, yaw: gyaw,
         author: '', born: 0);
     final m = PieceRecords.matrix(b, p);
-    _ghost = (type: def.id, m: m, ok: why == null, x: s.x, z: s.z, h: hh,
-        yaw: s.yaw, why: why);
+    _ghost = (type: def.id, m: m, ok: why == null, x: gx, z: gz, h: hh,
+        yaw: gyaw, why: why);
     view.showGhost(def.id, m, why == null);
     final undoN = _state.undoTarget() == null ? 0 : _state.undo.length;
     hint.value = '${why ?? 'Clic  Colocar ${def.name.toLowerCase()}'}'
@@ -645,6 +655,10 @@ class BuildingController {
       camp.say('Vacía el cofre primero');
       return;
     }
+    if (_state.chestHasAbove(id)) {
+      camp.say('Saca primero el cofre de arriba');
+      return;
+    }
     _request({'k': 'desarmar', 'i': id});
   }
 
@@ -727,7 +741,7 @@ class BuildingController {
   String? _promptFor(PieceRecord p) {
     switch (p.def.use) {
       case PieceUse.chest:
-        return 'E  Abrir cofre';
+        return 'E  Abrir cofre  ·  K  Depositar';
       case PieceUse.pot:
         final pot = _state.pots[p.id];
         final def = pot?.def;
@@ -805,6 +819,7 @@ class BuildingController {
     switch (p.def.use) {
       case PieceUse.chest:
         _chestOpen = p.id;
+        storage.opened();
         panel.value = BuildPanel.chest;
         revision.value++;
         return true;
@@ -850,6 +865,40 @@ class BuildingController {
 
   // ── Cofres (§21.1 del paraguas) ────────────────────────────────────
 
+  /// El panel de cofres con filtro, orden, pila, nivel y depósito
+  /// (`inventario.md`).
+  late final ChestStorage storage = ChestStorage(this);
+
+  @override
+  vm.Vector3 get playerPos => _pos;
+
+  @override
+  int? get openChestId => panel.value == BuildPanel.chest ? _chestOpen : null;
+
+  @override
+  set openChestId(int? id) {
+    _chestOpen = id;
+    revision.value++;
+  }
+
+  @override
+  void sendRequest(Map<String, Object?> req) => _request(req);
+
+  @override
+  void say(String text) => camp.say(text);
+
+  @override
+  void sortBag(StorageSort key) => camp.sortBag(key);
+
+  /// K a pie junto a los cofres de la base: depósito rápido
+  /// (`inventario.md` §5). false si no hay cofres cerca.
+  bool depositNearby() {
+    if (active.value || !camp.freeOnFoot) return false;
+    if (storage.nearbyChests().isEmpty) return false;
+    storage.deposit();
+    return true;
+  }
+
   int? _chestOpen;
   final Map<String, int> _pendingDeposit = {};
 
@@ -863,6 +912,7 @@ class BuildingController {
       panel.value == BuildPanel.bags ? 'Alforjas del ave' : 'Cofre';
 
   /// Clic en la casilla [i] del cofre o las alforjas: a la mochila.
+  @override
   void takeFromChest(int i) {
     final c = openChest;
     final s = c?.slots[i];
@@ -885,6 +935,7 @@ class BuildingController {
   }
 
   /// Clic en la casilla [i] de la mochila: al cofre o a las alforjas.
+  @override
   void putInChest(int i) {
     final c = openChest;
     final s = inventory.slots[i];

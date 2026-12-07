@@ -1,0 +1,210 @@
+# Inventario y cofres: filtro, orden, depósito rápido, niveles y pilas
+
+Estado: **Aprobado** (pedido del dueño el 2026-12-07: «un inventario
+bonito como el de Ecos del Tiempo, con filtro y ordenamiento; cofres con
+el mismo inventario bonito; si estás cerca de un cofre, dejar los
+materiales en los cofres cercanos de tu base, que se ordene solo y cada
+cosa vaya al cofre donde tiene que ir; subir de nivel los cofres para
+más capacidad; apilar cofres para que el almacén se vea ordenado»).
+
+Amplía `recursos.md` §4 y §8 (inventario) y `construccion.md` §6 y §12
+(cofres). Estilo: `ui.md`. El cofre se **coloca** como pieza de
+construcción (sesión «construcción libre»); lo que guarda, su nivel, su
+tipo, el depósito y su UI son de este spec.
+
+## 1. Qué toma de Ecos del Tiempo
+
+De la pestaña Inventario de Ecos (`inventory_tab.dart`, solo lectura):
+
+- **Grilla de casillas cuadradas** con el ícono grande, el número abajo a
+  la derecha y el borde que se ilumina al pasar el mouse.
+- **Ficha al pasar el mouse**: nombre, tipo y para qué sirve.
+- **Buscador** que ignora mayúsculas y tildes; todas las palabras tienen
+  que aparecer (`foldSearch`).
+- **Ordenar** con las claves como píldoras; la última usada lleva el borde
+  de oro.
+- Lo que no coincide con el filtro **se atenúa** (no desaparece: las
+  casillas no saltan de lugar).
+
+Todo en papel del «Cuaderno de viaje» (no los colores de Ecos).
+
+## 2. Categorías y filtro
+
+Cada objeto cae en **una** categoría (`StorageCategory.of`):
+
+| Categoría | Qué entra |
+|---|---|
+| **Materiales** | `ItemKind.material` que no es equipo |
+| **Comida** | `ItemKind.food` (bayas, pescado, platos, huevos…) |
+| **Herramientas** | `ItemKind.tool` y `light` que no son equipo (hacha, pico, caña, antorcha…) |
+| **Equipo** | armas, arco, flechas, armaduras y complementos (`CombatItems`) |
+| **Construcción** | `ItemKind.placeable` (fogata, lecho, trampa, piezas) |
+
+- Filtro: **Todo** y una píldora (`UiChip`) por categoría, con cuántas
+  casillas tiene cada una («Comida 3»).
+- Buscador: escribe y filtra por nombre (y por el nombre de la
+  categoría). **/** enfoca el buscador; **Esc** lo vacía y, vacío, cierra.
+
+## 3. Orden
+
+`StorageSort` (píldoras **Ordenar**, o **R** repite la última):
+
+| Clave | Cómo ordena |
+|---|---|
+| **Tipo** (por defecto) | categoría, después nombre |
+| **Nombre** | alfabético sin tildes |
+| **Cantidad** | el total de mayor a menor, después nombre |
+
+- Ordenar **junta las pilas** del mismo objeto y no toca la **barra**
+  (casillas 0–7 del jugador).
+- En un cofre, ordenar es un pedido al anfitrión (`cofre_orden`, §8),
+  así todos ven lo mismo.
+
+## 4. Cofres: el mismo inventario bonito
+
+Al abrir un cofre (E), un panel modal con **dos columnas**:
+
+- Izquierda, el **cofre**: título («Cofre de materiales · Nivel 2»),
+  ocupación «18 / 36», filtro, buscador y orden propios, y la grilla.
+- Derecha, la **mochila** (sin la barra), con su filtro.
+- Si el cofre está en una **pila** (§7), arriba van pestañas
+  «Abajo · Medio · Arriba» con `[1]`–`[4]` para pasar de uno a otro
+  (Q y E ya mueven la cámara).
+
+Teclado y ratón:
+
+| Acción | Ratón | Teclado |
+|---|---|---|
+| Pasar una pila al otro lado | clic | flechas + Enter |
+| Cambiar de lado | — | Tab (o flechas por el borde) |
+| Pila (§7) | pestaña | 1–4 |
+| Buscar | buscador | / |
+| Depósito rápido (§5) | botón «Depositar» | **K** |
+| Tomar todo lo filtrado | botón «Tomar» | **T** |
+| Ordenar | píldoras «Ordenar» | **R** |
+| Tipo del cofre (§6.2) | píldora «Tipo: …» (clic: el siguiente) | — |
+| Subir de nivel (§6.1) | botón «Mejorar» | **U** |
+| Cerrar | ✕ | Esc o E |
+
+## 5. Depósito rápido
+
+**Cerca de un cofre de tu base** (cuando la E lo tiene de objetivo) el
+aviso dice `E  Abrir cofre  ·  K  Depositar`. **K** (o el botón dentro
+del panel) deja lo de la **mochila** en los **cofres de esa base a ≤ 6 u**
+del jugador: un almacén (la celda mide 0,4 u y la base, 12–40 u de
+radio). No la D: es caminar; la K estaba libre.
+
+Qué se deja: todo lo de la mochila (casillas 8–39) **menos herramientas,
+luz y equipo**. La barra (0–7) nunca se toca.
+
+Adónde va cada objeto (`QuickDeposit.plan`, en este orden, hasta que no
+quede o no quepa):
+
+1. Cofres que **ya tienen ese objeto**, primero el que tiene más.
+2. Cofres cuyo **tipo** es su categoría (§6.2).
+3. Cofres en **Auto** cuya categoría dominante es la suya.
+4. Un cofre en **Auto vacío**: queda «de» esa categoría desde ahora.
+5. Si nada de eso, **se queda en la mochila** («No hay un cofre para
+   Comida»): no se mezclan cosas al azar.
+
+Dentro de cada paso, el cofre más cercano primero y, en una pila, de
+abajo arriba. Después de depositar, **cada cofre tocado se ordena** por
+Tipo (se ordena solo).
+
+Aviso al terminar (zona B, `UiToast`): «Depositaste 64 en 3 cofres» y,
+si sobró, «Quedó en la mochila: Comida (sin cofre)».
+
+## 6. Niveles y tipo del cofre
+
+### 6.1 Niveles
+
+| Nivel | Casillas | Cómo se sube | Dónde |
+|---|---|---|---|
+| 1 | 24 | al construirlo | — |
+| 2 | 36 | madera 8, cuerda 3, resina 2 | a mano |
+| 3 | 48 | madera 10, piedra 8, cuero 4, cuerda 4 | mesa de trabajo en la base |
+
+- Se paga del inventario y, si falta, de los cofres de la base (como
+  construir, `construccion.md` §6).
+- Nada se pierde: las casillas nuevas aparecen al final.
+- El cofre se ve más grande con el nivel (herrajes; arte de
+  construcción). Desarmarlo devuelve el costo del nivel 1 (los niveles
+  no se devuelven, como en todo juego chill: el cofre ya lo valía).
+
+### 6.2 Tipo
+
+Cada cofre tiene un **tipo**: **Auto** (por defecto) o una categoría de
+§2. El tipo se ve en su título y en un **cartelito** de color sobre el
+cofre en el mundo (arte de construcción), con su nombre en texto (R5).
+Sirve para el depósito rápido (§5): «este cofre es de comida».
+
+## 7. Apilar cofres
+
+- Al colocar un cofre apuntando **encima de otro**, se apila: misma
+  posición y giro que el de abajo, a la altura de su tapa
+  (`ChestStacks.snap`). Hasta **4** de alto.
+- Una **pila** es una columna de cofres (`ChestStacks.columns`): se abre
+  cualquiera y el panel muestra la pila con pestañas (§4).
+- No se puede desarmar uno que tiene otro encima («Saca primero el de
+  arriba»).
+- En el depósito rápido, una pila se llena de abajo arriba.
+
+## 8. Estado serializable y coop
+
+Todo pasa por el anfitrión (`BuildAuthority`), como el comando `cofre`
+de `construccion.md` §12. Pedidos nuevos:
+
+| Pedido | Qué lleva | Qué valida el anfitrión |
+|---|---|---|
+| `cofre_nivel` | cofre, nivel nuevo, pago (inventario y cofres) | nivel = actual + 1, mesa si es 3, el pago está |
+| `cofre_tipo` | cofre, categoría o null | el cofre existe |
+| `cofre_orden` | cofre, clave | el cofre existe |
+| `deposito` | `{cofre: {objeto: n}}` | cada cofre existe y cabe; lo pagado lo tiene el jugador |
+
+- `BuildState.chestMeta` (`{nivel, tipo}` por cofre) se guarda en
+  `bases.json` como `cofres_meta`; uno viejo sin meta es nivel 1, Auto.
+- Al subir de nivel, el inventario del cofre se rearma con más casillas
+  (`ChestRules.resize`) conservando lo que tenía en sus casillas.
+- El orden de las casillas de un cofre es determinista (mismas reglas
+  en todas las PCs).
+
+## 9. Rendimiento
+
+La UI es Flutter: se arma solo abierta. Filtro y orden son listas de 48
+casillas: < 0,1 ms. El depósito rápido planea en Dart puro (los
+cofres a ≤ 6 u × 48 casillas) al pulsar K, nunca por cuadro.
+
+## 10. Código
+
+- `lib/features/storage/domain/`: `storage_category.dart` (categorías,
+  buscador y orden), `chest_rules.dart` (niveles, tipo, meta, resize),
+  `quick_deposit.dart` (el plan), `chest_stacks.dart` (apilar y
+  columnas).
+- `lib/features/storage/presentation/storage_grid.dart`: la grilla
+  bonita con filtro, buscador y orden, para la mochila y los cofres.
+- `building`: `BuildState` (meta y comandos), `BuildAuthority`
+  (validar), `BuildingController` (abrir el panel, K) y `building_ui`.
+
+## 11. Pruebas
+
+- `test/features/storage/storage_category_test.dart`: categorías,
+  buscador sin tildes, orden por tipo, nombre y cantidad, la barra no se
+  toca.
+- `test/features/storage/quick_deposit_test.dart`: los cinco pasos de
+  §5, no deja herramientas ni la barra, sin cofre se queda, pilas de
+  abajo arriba, nada se duplica ni se pierde.
+- `test/features/storage/chest_rules_test.dart`: niveles y costos,
+  resize sin perder nada, meta por JSON y partida vieja.
+- `test/features/storage/chest_stacks_test.dart`: apilar encima, tope 4,
+  columnas.
+- `test/features/storage/storage_grid_test.dart`: la grilla se arma a
+  720p y 1080p, filtro atenúa, buscar.
+- Coop: los cuatro pedidos aplicados en dos `BuildState` dan lo mismo.
+
+## 12. Pendiente
+
+- Arte: cofre de nivel 2 y 3, cartelito del tipo (construcción).
+- Glifos de mando para K, T, U.
+- Pasar la mitad de una pila (clic derecho / Mayús + Enter) y todas las
+  de un objeto (Mayús + clic).
+- Depósito a cofres de otra base (no: solo la base donde estás).

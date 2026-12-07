@@ -6,6 +6,7 @@ import '../../inventory/domain/inventory.dart';
 import '../../inventory/presentation/icon_atlas.dart';
 import '../../inventory/presentation/inventory_ui.dart';
 import '../domain/travel.dart';
+import '../../storage/presentation/chest_panel.dart';
 import '../domain/mount_gear.dart';
 import '../domain/pieces.dart';
 import 'building_controller.dart';
@@ -51,7 +52,13 @@ class BuildingOverlay extends StatelessWidget {
               : ListenableBuilder(
                   listenable: c.revision,
                   builder: (context, _) => switch (p) {
-                    BuildPanel.chest || BuildPanel.bags => _ChestPanel(c),
+                    BuildPanel.chest => ChestPanel(
+                        storage: c.storage,
+                        refresh: Listenable.merge(
+                            [c.revision, c.camp.revision]),
+                        onClose: c.closePanel,
+                      ),
+                    BuildPanel.bags => _ChestPanel(c),
                     BuildPanel.travel => _TravelPanel(c),
                     BuildPanel.gear => _GearPanel(c),
                   },

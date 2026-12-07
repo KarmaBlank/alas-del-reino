@@ -117,7 +117,9 @@ void main() {
       final r = _Room();
       final b = r.found();
       expect(r.build(b, Pieces.cofre, 1, 1), isNotNull);
-      expect(r.build(b, Pieces.cofre, 1.1, 1), isNull);
+      // Un cofre sobre otro se apila (`inventario.md` §7); otra pieza no.
+      expect(r.build(b, Pieces.cofre, 1.1, 1), isNotNull);
+      expect(r.build(b, Pieces.mesa, 1.1, 1), isNull);
       expect(r.build(b, Pieces.paredPiedra, 0.2, 0), isNull);
       expect(r.build(b, Pieces.mesa, 3, 3), isNotNull);
       expect(r.build(b, Pieces.paredPiedra, 0.2, 0), isNotNull);

@@ -3,6 +3,9 @@ import 'dart:math' as math;
 import 'package:vector_math/vector_math.dart';
 
 import '../../inventory/domain/inventory.dart';
+import '../../storage/domain/chest_rules.dart';
+import '../../storage/domain/chest_stacks.dart';
+import '../../storage/domain/storage_category.dart';
 import 'base_grid.dart';
 import 'pieces.dart';
 import 'plants.dart';
@@ -121,6 +124,10 @@ class BuildState {
   final Map<int, BuildBase> bases = {};
   final Map<int, PieceRecord> pieces = {};
   final Map<int, Inventory> chests = {};
+
+  /// Nivel y tipo de cada cofre (`inventario.md` §6). Uno sin meta es
+  /// nivel 1, Auto.
+  final Map<int, ChestMeta> chestMeta = {};
   final Map<int, PotState> pots = {};
 
   /// Las últimas acciones de la sala, de la más vieja a la más nueva.
@@ -186,6 +193,33 @@ class BuildState {
           if (chests[p.id] case final c?) (p.id, c),
       ];
 
+  /// El nivel y el tipo del cofre [id].
+  ChestMeta metaOf(int id) => chestMeta[id] ??= ChestMeta();
+
+  /// Los cofres de [base] para apilar (`inventario.md` §7).
+  List<PlacedChest> placedChestsOf(int base) => [
+        for (final p in piecesOf(base).toList()
+          ..sort((a, b) => a.id.compareTo(b.id)))
+          if (p.def.use == PieceUse.chest)
+            (id: p.id, x: p.x, z: p.z, h: p.h, yaw: p.yaw),
+      ];
+
+  /// Dónde queda un cofre puesto en (x, z) de [base]: sobre la columna
+  /// que tiene a mano, o null si va en el suelo (`inventario.md` §7).
+  StackSnap? chestStackAt(int base, double x, double z) {
+    final def = Pieces.of(Pieces.cofre)!;
+    return ChestStacks.snap(placedChestsOf(base), x, z,
+        radius: def.radius, height: def.height);
+  }
+
+  /// Si el cofre [id] tiene otro encima (no se desarma).
+  bool chestHasAbove(int id) {
+    final p = pieces[id];
+    if (p == null || p.def.use != PieceUse.chest) return false;
+    return ChestStacks.hasAbove(id, placedChestsOf(p.base),
+        radius: p.def.radius);
+  }
+
   /// Por qué no se puede poner [type] en (x, z, yaw) de [base] (null: se
   /// puede). Lo del terreno (agua, pendiente) lo mira quien construye.
   /// Reglas de otros sistemas sobre la base (la granja: no se pone un
@@ -215,6 +249,11 @@ class BuildState {
       }
       // Libres y de esquina solo chocan entre ellas.
       if (p.def.snap != Snap.free && p.def.snap != Snap.vertex) continue;
+      if (def.use == PieceUse.chest &&
+          p.def.use == PieceUse.chest &&
+          chestStackAt(base, s.x, s.z) != null) {
+        continue;
+      }
       final dx = p.x - s.x, dz = p.z - s.z;
       if (math.sqrt(dx * dx + dz * dz) <
           r + _footprint(p.def) + BaseRules.freeGap) {
@@ -342,6 +381,7 @@ class BuildState {
       case 'desarmada':
         final p = pieces.remove(_int(c['i']));
         chests.remove(_int(c['i']));
+        chestMeta.remove(_int(c['i']));
         pots.remove(_int(c['i']));
         gain(c['o']);
         if (p != null) _log(c, () => UndoEntry(_int(c['e']), false, p));
@@ -355,6 +395,7 @@ class BuildState {
         for (final g in gone) {
           pieces.remove(g);
           chests.remove(g);
+          chestMeta.remove(g);
           pots.remove(g);
         }
       case 'cofre':
@@ -367,6 +408,43 @@ class BuildState {
         } else if (chest != null && n < 0) {
           chest.remove(item, -n);
           gain({item: -n});
+        }
+      // Inventario y cofres (`inventario.md` §8).
+      case 'cofre_nivel':
+        final id = _int(c['c']);
+        final chest = chests[id];
+        final n = _int(c['n']);
+        if (chest != null && n > metaOf(id).level) {
+          chests[id] = ChestRules.resize(chest, ChestRules.slotsAt(n));
+          metaOf(id).level = n;
+          _takeFromChests(c['cofres']);
+          spend(c['inv']);
+        }
+      case 'cofre_tipo':
+        if (chests.containsKey(_int(c['c']))) {
+          metaOf(_int(c['c'])).tag =
+              StorageCategory.byName(c['tipo'] as String?);
+        }
+      case 'cofre_orden':
+        final chest = chests[_int(c['c'])];
+        if (chest != null) {
+          StorageQuery.sort(chest, StorageSort.byName(c['o'] as String?));
+        }
+      case 'deposito':
+        final moves = c['d'];
+        if (moves is Map) {
+          for (final e in moves.entries) {
+            final id = int.tryParse('${e.key}') ?? -1;
+            final chest = chests[id];
+            final items = e.value;
+            if (chest == null || items is! Map) continue;
+            for (final i in items.entries) {
+              chest.add(i.key as String, _int(i.value));
+              spend({i.key: _int(i.value)});
+            }
+            // Cada cofre tocado se ordena solo (§5).
+            StorageQuery.sort(chest, StorageSort.type);
+          }
         }
       case 'plantada':
         final pot = pots[_int(c['m'])];
@@ -449,6 +527,10 @@ class BuildState {
         'cofres': {
           for (final e in chests.entries) '${e.key}': e.value.toJson(),
         },
+        'cofres_meta': {
+          for (final e in chestMeta.entries)
+            if (chests.containsKey(e.key)) '${e.key}': e.value.toJson(),
+        },
         'macetas': {
           for (final e in pots.entries) '${e.key}': e.value.toJson(),
         },
@@ -459,6 +541,7 @@ class BuildState {
     bases.clear();
     pieces.clear();
     chests.clear();
+    chestMeta.clear();
     pots.clear();
     undo.clear();
     seq = _int(m['seq']);
@@ -480,6 +563,15 @@ class BuildState {
         chests[r.id] = Inventory(size: chestSlots);
       }
       if (r.def.use == PieceUse.pot) pots[r.id] = PotState();
+    }
+    // El nivel antes que lo de adentro: un cofre de nivel 2 tiene 36
+    // casillas (`inventario.md` §8).
+    for (final e in ((m['cofres_meta'] as Map?) ?? const {}).entries) {
+      final id = int.tryParse('${e.key}') ?? -1;
+      final chest = chests[id];
+      if (chest == null) continue;
+      final meta = chestMeta[id] = ChestMeta.fromJson(e.value);
+      chests[id] = Inventory(size: ChestRules.slotsAt(meta.level));
     }
     for (final e in ((m['cofres'] as Map?) ?? const {}).entries) {
       chests[int.tryParse('${e.key}') ?? -1]?.loadJson(e.value);

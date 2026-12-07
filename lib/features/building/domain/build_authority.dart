@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:vector_math/vector_math.dart';
 
+import '../../storage/domain/chest_rules.dart';
+import '../../storage/domain/storage_category.dart';
 import 'base_grid.dart';
 import 'build_state.dart';
 import 'pieces.dart';
@@ -66,6 +68,34 @@ class BuildAuthority {
         if (n > 0 && chest.roomFor(item) < n) return out;
         if (n < 0 && chest.count(item) < -n) return out;
         emit({'k': 'cofre', 'c': req['c'], 'o': item, 'n': n, 'j': who});
+      // Inventario y cofres (`inventario.md` §8).
+      case 'cofre_nivel':
+        _upgradeChest(req, who, emit);
+      case 'cofre_tipo':
+        final id = _int(req['c']);
+        if (!state.chests.containsKey(id)) return out;
+        final tag = StorageCategory.byName(req['tipo'] as String?);
+        emit({'k': 'cofre_tipo', 'c': id, 'tipo': tag?.name, 'j': who});
+      case 'cofre_orden':
+        final id = _int(req['c']);
+        if (!state.chests.containsKey(id)) return out;
+        emit({'k': 'cofre_orden', 'c': id, 'o': req['o'], 'j': who});
+      case 'deposito':
+        final moves = req['d'];
+        if (moves is! Map || moves.isEmpty) return out;
+        // Todo o nada: cada cofre existe y le cabe lo suyo (lo de la
+        // mochila lo mira quien pide: es suya).
+        for (final e in moves.entries) {
+          final chest = state.chests[int.tryParse('${e.key}') ?? -1];
+          final items = e.value;
+          if (chest == null || items is! Map) return out;
+          final sim = ChestRules.resize(chest, chest.size);
+          for (final i in items.entries) {
+            final n = _int(i.value);
+            if (n <= 0 || sim.add(i.key as String, n) > 0) return out;
+          }
+        }
+        emit({'k': 'deposito', 'd': moves, 'j': who});
       case 'plantar':
         final pot = state.pots[_int(req['m'])];
         final plant = Plants.ofSeed(req['o'] as String? ?? '');
@@ -162,15 +192,18 @@ class BuildAuthority {
       if ((paid[e.key] ?? 0) < e.value) return;
     }
     final s = GridSnap.snap(def, x, z, yaw);
+    final stack = def.use == PieceUse.chest
+        ? state.chestStackAt(base, s.x, s.z)
+        : null;
     emit({
       'k': 'construida',
       'i': _newId(),
       'b': base,
       'o': type,
-      'x': s.x,
-      'z': s.z,
-      'h': _d(req['h']),
-      'g': s.yaw,
+      'x': stack?.x ?? s.x,
+      'z': stack?.z ?? s.z,
+      'h': stack?.h ?? _d(req['h']),
+      'g': stack?.yaw ?? s.yaw,
       'j': who,
       'inv': inv is Map ? inv : const <String, int>{},
       'cofres': pay is Map ? pay : const <String, Object>{},
@@ -186,6 +219,7 @@ class BuildAuthority {
     final p = state.pieces[id];
     if (p == null) return;
     if (!(state.chests[id]?.isEmpty ?? true)) return;
+    if (state.chestHasAbove(id)) return;
     if (state.dismantleGuard?.call(p) != null) return;
     emit({
       'k': 'desarmada',
@@ -235,6 +269,54 @@ class BuildAuthority {
       'c': chests.isEmpty ? null : chests.first.$1,
       'o': items,
       'm': pots,
+    });
+  }
+  /// Subir un cofre de nivel (`inventario.md` §6.1): el nivel siguiente,
+  /// mesa si es el 3 y el pago completo (de la mochila y de los cofres
+  /// de la base, como construir).
+  void _upgradeChest(Map<String, Object?> req, String who,
+      void Function(Map<String, Object?>) emit) {
+    final id = _int(req['c']);
+    final piece = state.pieces[id];
+    if (piece == null || !state.chests.containsKey(id)) return;
+    final n = _int(req['n']);
+    if (n != state.metaOf(id).level + 1 || n > ChestRules.maxLevel) return;
+    if (ChestRules.needsWorkbench(n) &&
+        !state.hasUse(piece.base, PieceUse.workbench)) {
+      return;
+    }
+    final paid = <String, int>{};
+    final pay = req['cofres'];
+    if (pay is Map) {
+      for (final e in pay.entries) {
+        final cid = int.tryParse('${e.key}') ?? -1;
+        final chest = state.chests[cid];
+        final items = e.value;
+        if (chest == null || items is! Map) return;
+        if (state.pieces[cid]?.base != piece.base) return;
+        for (final i in items.entries) {
+          final k = _int(i.value);
+          if (chest.count(i.key as String) < k) return;
+          paid[i.key as String] = (paid[i.key] ?? 0) + k;
+        }
+      }
+    }
+    final inv = req['inv'];
+    if (inv is Map) {
+      for (final e in inv.entries) {
+        paid[e.key as String] = (paid[e.key] ?? 0) + _int(e.value);
+      }
+    }
+    for (final e in ChestRules.costTo(n).entries) {
+      if ((paid[e.key] ?? 0) < e.value) return;
+    }
+    emit({
+      'k': 'cofre_nivel',
+      'c': id,
+      'n': n,
+      'j': who,
+      'inv': inv is Map ? inv : const <String, int>{},
+      'cofres': pay is Map ? pay : const <String, Object>{},
     });
   }
 }
