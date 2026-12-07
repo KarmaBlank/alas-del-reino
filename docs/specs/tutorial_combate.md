@@ -26,8 +26,11 @@ despacio, y te deja **elegir tu primer estilo**.
   guardar nada del mundo.
   - Se buscan candidatos en anillos de 12 a 24 u del punto de inicio. El
     ángulo de partida sale del hash de la semilla.
-  - Sirve el primero en tierra firme (no agua) con pendiente < 15° en
-    un radio de 6 u.
+  - Sirve el primero en tierra firme (no agua), con pendiente < 15° en
+    un radio de 6 u y **a la vista desde el inicio**: ninguna loma tapa
+    la línea de los ojos (0,45 u sobre el suelo) al armero
+    (`PracticeClearing.inSight`). Si ninguno está a la vista, el primero
+    en tierra y plano.
   - Si ninguno sirve, se usa el punto de inicio (siempre hay suelo ahí).
 - **Despejado**: la escenografía no pone árboles, arbustos ni piedras
   en el claro ni en la línea de tiro: una cápsula de **6 u** de radio
@@ -49,6 +52,22 @@ despacio, y te deja **elegir tu primer estilo**.
 
 - **Presupuesto**: todo junto ≤ 12 draws y < 0,3 ms por cuadro. Se
   dibuja solo a menos de 60 u. Las piezas no se rompen ni se recogen.
+
+### 2.1 Encontrar el claro (prueba del dueño, 2026-12-07)
+
+El dueño dio una vuelta completa desde el inicio y no vio el claro:
+«cerca del inicio» no basta para un jugador nuevo.
+
+- **Marca en la brújula** (el radar de arriba): mientras dura el
+  circuito, un **rombo naranja ⟡ «Claro de práctica»**, junto al
+  santuario. Lejos va al borde con su distancia, como los santuarios
+  (`PracticeController.radarBlips`, id −2).
+- **Estandarte visible de lejos**: a la izquierda del armero, un poste
+  de **3,2 u** con un **banderín naranja** (0,9 × 0,5 u) que ondea y una
+  **luz suave** arriba que late. Se ve hasta **400 u**. 3 draws más (el
+  resto del claro sigue a 60 u).
+- **La tarjeta** dice: «Sigue la marca ⟡ en la brújula hasta el claro
+  de práctica (su estandarte se ve de lejos)».
 
 ## 3. El muñeco de brazo
 

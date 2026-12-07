@@ -244,7 +244,7 @@ class HandView {
 
   /// La derecha a tope: en la mejilla, cerca de la cámara, abajo a la
   /// derecha (la flecha sale de ahí hacia la mira).
-  static final bowAnchor = vm.Vector3(0.03, -0.03, 0.12);
+  static final bowAnchor = vm.Vector3(0.033, -0.05, 0.17);
 
   /// El puño izquierdo con el arco: tendido al frente, al centro y abajo,
   /// justo a la izquierda y debajo de donde la flecha (de [bowAnchor] a la
@@ -322,6 +322,43 @@ class HandView {
       arrowTip: pulling ? nock + arrowDir * arrowLength : null,
     );
   }
+
+  /// El campo de visión con el que se diseñó la vista del arco (50°).
+  static const designFov = 50 * math.pi / 180;
+
+  double _fovY = designFov;
+
+  /// La vista del arco con otro campo de visión [fovY] (`combate.md`
+  /// §18.9): cada punto se acerca a la cámara en `tan(25°)/tan(fov/2)`
+  /// sin moverse de lado, así se proyecta igual que con 50° (con 100°, el
+  /// arco seguía midiendo el 15 % del alto). Lo que quedaría más cerca que
+  /// [minDepth] (el plano cercano corta) se aleja sobre su mismo rayo.
+  static BowLayout bowForFov(BowLayout l, double fovY) {
+    final c = math.tan(designFov / 2) / math.tan(fovY / 2);
+    vm.Vector3 f(vm.Vector3 p) {
+      final q = vm.Vector3(p.x, p.y, p.z * c);
+      if (q.z < minDepth) q.scale(minDepth / q.z);
+      return q;
+    }
+
+    return BowLayout(
+      fist: f(l.fist),
+      hand: f(l.hand),
+      tipUp: f(l.tipUp),
+      tipDown: f(l.tipDown),
+      midUp: f(l.midUp),
+      midDown: f(l.midDown),
+      gripUp: f(l.gripUp),
+      gripDown: f(l.gripDown),
+      nock: f(l.nock),
+      arrowTail: l.arrowTail == null ? null : f(l.arrowTail!),
+      arrowTip: l.arrowTip == null ? null : f(l.arrowTip!),
+    );
+  }
+
+  /// Nada de la vista del arco más cerca que esto (u): el plano cercano
+  /// de la cámara es 0,1 y la manga sale hacia atrás desde el puño.
+  static const minDepth = 0.16;
 
   /// Arma el arco de [l] en los ejes del arco (los de la cámara, desde el
   /// puño y a la escala del brazo).
@@ -647,7 +684,9 @@ class HandView {
     bool grounded = true,
     double swingT = -1,
     bool swingHit = false,
+    double fovY = designFov,
   }) {
+    _fovY = fovY;
     // Cámara: derecha, arriba, adelante (el motor mira por −Z de la
     // matriz de vista; el nodo de la cámara apunta con +Z, como
     // `CampController`).
@@ -929,7 +968,8 @@ class HandView {
     final d = weapon.off.clamp(0.0, 1.0);
     final sx = (sway.x * 0.6 + sway.lagYaw * 0.1) * depth;
     final sy = (sway.y * 0.7 + sway.lagPitch * 0.1) * depth - hide;
-    final l = bowLayout(d, release: math.max(0.0, weapon.z));
+    final l = bowForFov(
+        bowLayout(d, release: math.max(0.0, weapon.z)), _fovY);
     _local.setValues(l.fist.x - sx, l.fist.y + sy, l.fist.z);
     _place(left, eye, _local);
     _q4.setFrom(_armGuard);

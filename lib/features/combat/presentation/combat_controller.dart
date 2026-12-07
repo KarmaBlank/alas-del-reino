@@ -204,6 +204,10 @@ class CombatController implements DuelHost {
   /// La de práctica es la de ritmo (F8, §18.10).
   bool _practiceRhythm = false;
 
+  /// Dónde se pidió la de práctica (el suelo a 3 u delante, F8): la de
+  /// ritmo se queda ahí.
+  vm.Vector3? _practiceSpot;
+
   // ── El jugador (§4, §5, §6) ──
   final Melee melee = Melee();
   final BowDraw bow = BowDraw();
@@ -557,7 +561,8 @@ class CombatController implements DuelHost {
     var flat = look - up * look.dot(up);
     if (flat.length2 < 1e-6) flat = _basis(up).$1;
     flat.normalize();
-    final key = creatures.spawnPractice(me + flat * (rhythm ? 3 : 6));
+    final spot = me + flat * (rhythm ? 3 : 6);
+    final key = creatures.spawnPractice(spot);
     if (key == null) {
       _say('No hay dónde', detail: 'Prueba en tierra firme');
       return true;
@@ -565,6 +570,8 @@ class CombatController implements DuelHost {
     _practice = key;
     _practiceT = 0;
     _practiceRhythm = rhythm;
+    final sd = spot.normalized();
+    _practiceSpot = sd * game.flightWorld.surfaceRadius(sd);
     if (rhythm) {
       _say(
         'Salvaje de ritmo',
@@ -722,7 +729,7 @@ class CombatController implements DuelHost {
     final from = p.center;
     final toW = (from - me)..normalize();
     final look = _lookDir();
-    final front = Melee.frontal(look.x, look.y, look.z, toW.x, toW.y, toW.z);
+    final front = _frontal(look, toW);
     final ArmOutcome out;
     if (game.dodging) {
       out = ArmOutcome.dodged;
@@ -778,7 +785,12 @@ class CombatController implements DuelHost {
     for (final w in f.fight.wild) {
       if (f.wildKeys[w.id] != key) continue;
       w.rhythm = true;
-      w.home.setFrom(w.pos);
+      // Su sitio: a 3 u justo delante, a la altura del suelo (aunque se
+      // haya movido antes de que se abra la pelea).
+      final spot = _practiceSpot;
+      w.home.setFrom(spot == null
+          ? w.pos
+          : spot + spot.normalized() * (w.pos.length - _groundUnder(w.pos)));
     }
   }
 
@@ -849,6 +861,19 @@ class CombatController implements DuelHost {
   }
 
   // ── Dónde está cada uno ──────────────────────────────────────────────
+
+  /// Si un golpe desde [toW] (del viajero hacia quien pega) entra en el
+  /// cono del bloqueo mirando a [look], medido sobre el suelo: la
+  /// inclinación de la cámara y la altura de la salvaje no cuentan
+  /// (combate.md §4.4).
+  bool _frontal(vm.Vector3 look, vm.Vector3 toW) {
+    final up = _myPos.normalized();
+    final l = look - up * look.dot(up), t = toW - up * toW.dot(up);
+    if (l.length2 < 1e-8 || t.length2 < 1e-8) return true;
+    l.normalize();
+    t.normalize();
+    return Melee.frontal(l.x, l.y, l.z, t.x, t.y, t.z);
+  }
 
   vm.Vector3 _lookDir() {
     final h = game.cameraHeading.clone();
@@ -1043,7 +1068,7 @@ class CombatController implements DuelHost {
             final toW = (p - me)..normalize();
             final look = _lookDir();
             final r = melee.receive(
-              frontal: Melee.frontal(look.x, look.y, look.z, toW.x, toW.y, toW.z),
+              frontal: _frontal(look, toW),
               weight: 1,
               relief: equipment.postureRelief,
             );
@@ -1789,17 +1814,22 @@ class CombatController implements DuelHost {
     for (final c in _candidates(me + move, 4)) {
       spheres.add((c.center, c.radius));
       if (_props.containsKey(c.key)) continue;
-      final head = creatures.headOf(c.key);
-      final hr = creatures.headRadiusOf(c.key);
-      if (head != null && hr != null) spheres.add((head, hr));
+      // Todo el cuerpo que se ve: cabeza, columna, patas y cola.
+      for (final (_, at, r) in creatures.partsOf(c.key) ??
+          const <(JointKind, vm.Vector3, double)>[]) {
+        spheres.add((at, r * BodyContact.visibleScale));
+      }
     }
     if (spheres.isNotEmpty) {
+      // De los pies a los ojos: tampoco te pasa por encima de la cámara.
       move.add(BodyContact.pushAll(
         me + move,
         BodyContact.playerRadius + BodyContact.cameraMargin,
         spheres,
         up,
         fallback: -_lookDir(),
+        down: BodyContact.below,
+        rise: BodyContact.above,
       ));
     }
     if (move.length2 > 1e-12) game.carry(move);
@@ -2803,7 +2833,12 @@ class CombatController implements DuelHost {
       _keepInside(f.zone, d.goal);
       // Nunca encima del jugador (§18.2) salvo al lanzarse a golpear,
       // que llega hasta tocar (§18.8).
-      if (x.wild) _keepOff(d.goal, x.lunging ? x.touchGap : x.minGap);
+      // Con el largo de su cuerpo real: una salvaje larga frena antes,
+      // y su salto no cae encima.
+      if (x.wild) {
+        final extra = _longer(key, x);
+        _keepOff(d.goal, (x.lunging ? x.touchGap : x.minGap) + extra);
+      }
       d.dash = x.lunging;
       d
         ..look = x.look.length2 > 1 ? x.look : null
@@ -2832,6 +2867,20 @@ class CombatController implements DuelHost {
   }
 
   /// Saca [goal] a [gap] de mí (en el plano del suelo).
+  /// Cuánto pasa el cuerpo real de la salvaje [key] de su radio nominal
+  /// (u, ≥ 0): la cabeza de una larga está más lejos del centro.
+  double _longer(String key, Fighter x) {
+    final c = creatures.centerOf(key);
+    final parts = creatures.partsOf(key);
+    if (c == null || parts == null) return 0;
+    final e = BodyContact.extent(
+      c,
+      [for (final (_, at, r) in parts) (at, r)],
+      c.normalized(),
+    );
+    return math.max(0.0, e - x.radius);
+  }
+
   void _keepOff(vm.Vector3 goal, double gap) {
     final me = _myPos;
     final up = me.normalized();
@@ -3060,7 +3109,10 @@ class CombatController implements DuelHost {
     final m = w.lastMove;
     var hit = technique
         ? _flat(me, e.at!) <= ActionFight.markRadius
-        : me.distanceTo(wpos) <= w.contactReach + _myRadius();
+        : me.distanceTo(wpos) <=
+              (w.rhythm ? ActionFight.rhythmReach : w.contactReach) +
+                  _myRadius() +
+                  (k == null ? 0 : _longer(k, w));
     if (hit && !technique && m.arcDeg < 360) {
       final fwd = w.aim - wpos;
       final to = me - wpos;
@@ -3078,7 +3130,7 @@ class CombatController implements DuelHost {
     final look = _lookDir();
     // La Barrera para todo lo frontal; gasta maná, no estamina (§17.4).
     if (spellHand.barrier &&
-        Melee.frontal(look.x, look.y, look.z, toW.x, toW.y, toW.z)) {
+        _frontal(look, toW)) {
       _blockKick = 1;
       view.burst(me + look * 0.7 + me.normalized() * 0.3, vm.Vector3(0.9, 1.6, 2.4));
       GameSounds.combat(SfxKind.clang, gain: 0.8, pitch: 1.5);
@@ -3092,7 +3144,7 @@ class CombatController implements DuelHost {
       return;
     }
     final r = melee.receive(
-      frontal: Melee.frontal(look.x, look.y, look.z, toW.x, toW.y, toW.z),
+      frontal: _frontal(look, toW),
       weight: weight,
       relief: equipment.postureRelief,
     );
@@ -3168,6 +3220,10 @@ class CombatController implements DuelHost {
         _kick(-0.03, 0.04);
     }
   }
+
+  /// El radio del suelo bajo [p].
+  double _groundUnder(vm.Vector3 p) =>
+      game.flightWorld.surfaceRadius(p.normalized());
 
   static double _flat(vm.Vector3 a, vm.Vector3 b) {
     final up = a.normalized();

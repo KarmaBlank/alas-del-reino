@@ -25,6 +25,11 @@ abstract final class PropLook {
 
   /// Se dibujan a menos de esto de la cámara (§2).
   static const drawRange = 60.0;
+
+  /// El estandarte junto al armero (§2.1): alto del poste, tamaño del
+  /// banderín y hasta dónde se ve (u).
+  static const bannerHeight = 3.2, flagLength = 0.9, flagWidth = 0.5;
+  static const bannerRange = 400.0;
 }
 
 /// Lo que se dibuja de las peleas (`combate.md` §3.5 y §11): pared de cada
@@ -539,6 +544,7 @@ class FightZoneView {
   void rack(vm.Vector3? at, {vm.Vector3? facing}) {
     final old = _propNodes.remove(_rackKey);
     if (old != null) root.remove(old.node);
+    _bannerAt(at, facing);
     if (at == null) return;
     final wood = _mat(0.36, 0.23, 0.13), steel = _mat(0.62, 0.66, 0.7);
     final n = Node(name: _rackKey)
@@ -566,6 +572,64 @@ class FightZoneView {
   }
 
   static const _rackKey = 'armero';
+
+  // El estandarte del claro (`tutorial_combate.md` §2.1): un poste alto
+  // con un banderín que ondea y una luz suave arriba, visible de lejos
+  // para encontrar el claro. 3 draws.
+  Node? _banner, _flag;
+  UnlitMaterial? _flagMat, _lampMat;
+
+  void _bannerAt(vm.Vector3? rackAt, vm.Vector3? facing) {
+    final old = _banner;
+    if (old != null) root.remove(old);
+    _banner = _flag = null;
+    if (rackAt == null) return;
+    const h = PropLook.bannerHeight;
+    final flagMat = _flagMat ??= UnlitMaterial()
+      ..baseColorFactor = vm.Vector4(1.0, 0.62, 0.22, 1);
+    final lampMat = _lampMat ??= UnlitMaterial()
+      ..baseColorFactor = vm.Vector4(1.0, 0.9, 0.6, 1);
+    // El banderín cuelga del poste por su borde (+X del nodo).
+    final flag = Node()
+      ..position = vm.Vector3(0, h - PropLook.flagWidth / 2 - 0.05, 0)
+      ..add(_part(
+          CuboidGeometry(vm.Vector3(
+              PropLook.flagLength, PropLook.flagWidth, 0.02)),
+          flagMat,
+          PropLook.flagLength / 2,
+          0,
+          0));
+    final q = _place(rackAt, facing);
+    final n = Node(name: 'estandarte')
+      ..add(_part(
+          CylinderGeometry(
+              bottomRadius: 0.045, topRadius: 0.035, height: h, radialSegments: 6),
+          _mat(0.36, 0.23, 0.13),
+          0,
+          h / 2,
+          0))
+      ..add(flag)
+      ..add(_part(SphereGeometry(radius: 0.1, segments: 8, rings: 6), lampMat,
+          0, h + 0.08, 0))
+      // A la izquierda del armero, visto de frente.
+      ..position = rackAt + q.rotated(vm.Vector3(-0.9, 0, -0.2))
+      ..rotation = q;
+    root.add(n);
+    _banner = n;
+    _flag = flag;
+  }
+
+  void _tickBanner() {
+    final n = _banner, flag = _flag;
+    if (n == null || flag == null) return;
+    n.visible = n.position.distanceTo(_camera) < PropLook.bannerRange;
+    if (!n.visible) return;
+    // Ondea con el viento y la luz late despacio.
+    final a = 0.5 * math.sin(_time * 1.7) + 0.18 * math.sin(_time * 4.3);
+    flag.rotation = vm.Quaternion.axisAngle(vm.Vector3(0, 1, 0), a);
+    final k = 0.85 + 0.15 * math.sin(_time * 2.1);
+    _lampMat?.baseColorFactor = vm.Vector4(k, 0.9 * k, 0.6 * k, 1);
+  }
 
   /// La pieza [key] recibió un golpe que viene en [dir]: se mece.
   void propHit(String key, vm.Vector3 dir) {
@@ -621,6 +685,7 @@ class FightZoneView {
     _camera.setFrom(camera);
     _tickDummy(dt);
     _tickProps(dt);
+    _tickBanner();
     // Paredes: fundido de la zona y latido suave de las runas.
     final walls = _walls.values.toList()
       ..sort(

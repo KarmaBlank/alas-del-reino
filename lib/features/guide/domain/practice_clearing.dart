@@ -60,9 +60,11 @@ abstract final class PracticeClearing {
     ];
   }
 
-  /// El claro cerca de [start]: el primer candidato en tierra y con
-  /// pendiente < 15° a [clearRadius]; si ninguno sirve, el inicio. La
-  /// escenografía no pone nada en él (`SceneryKeepout`).
+  /// El claro cerca de [start]: el primer candidato en tierra, con
+  /// pendiente < 15° a [clearRadius] y **a la vista** desde el inicio (sin
+  /// una loma en medio); si ninguno está a la vista, el primero en tierra
+  /// y plano; si ninguno sirve, el inicio. La escenografía no pone nada
+  /// en él (`SceneryKeepout`).
   /// [surface]: radio del suelo en una dirección; [water]: si es agua.
   static ClearingLayout find({
     required Vector3 start,
@@ -70,11 +72,36 @@ abstract final class PracticeClearing {
     required double Function(Vector3 dir) surface,
     required bool Function(Vector3 dir) water,
   }) {
-    for (final dir in candidates(start, seed)) {
-      if (water(dir) || !_gentle(dir, surface)) continue;
-      return layout(dir * surface(dir), start);
+    final ok = [
+      for (final dir in candidates(start, seed))
+        if (!water(dir) && _gentle(dir, surface)) dir,
+    ];
+    for (final dir in ok) {
+      if (inSight(start, dir, surface)) {
+        return layout(dir * surface(dir), start);
+      }
     }
+    if (ok.isNotEmpty) return layout(ok.first * surface(ok.first), start);
     return layout(start.clone(), start);
+  }
+
+  /// Desde los ojos en [start] ([eye] u sobre el suelo) se ve el armero
+  /// del claro en [dir] (a [eye] u sobre su suelo): ningún punto del
+  /// terreno entre los dos tapa la línea.
+  static bool inSight(
+    Vector3 start,
+    Vector3 dir,
+    double Function(Vector3 dir) surface, {
+    double eye = 0.45,
+  }) {
+    final from = start + start.normalized() * eye;
+    final to = dir * (surface(dir) + eye);
+    for (var i = 1; i < 12; i++) {
+      final p = from + (to - from) * (i / 12);
+      final d = p.normalized();
+      if (surface(d) > p.length) return false;
+    }
+    return true;
   }
 
   /// Las piezas alrededor de [center], el armero mirando a [toward].

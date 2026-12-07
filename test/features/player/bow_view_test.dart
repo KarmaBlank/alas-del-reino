@@ -72,4 +72,29 @@ void main() {
     // Sin tensar no hay flecha en la cuerda.
     expect(HandView.bowLayout(0).arrowTail, isNull);
   });
+
+  test('con otro campo de visión se ve igual (100° en el juego del dueño)',
+      () {
+    final f100 = (h / 2) / math.tan(50 * math.pi / 180);
+    Vector2 screen100(Vector3 p) =>
+        Vector2(w / 2 + f100 * p.x / p.z, h / 2 - f100 * p.y / p.z);
+    for (final d in [0.0, 0.5, 1.0]) {
+      final l = HandView.bowLayout(d);
+      final m = HandView.bowForFov(l, 100 * math.pi / 180);
+      for (final (a, b) in [
+        (l.fist, m.fist),
+        (l.tipUp, m.tipUp),
+        (l.tipDown, m.tipDown),
+        (l.hand, m.hand),
+      ]) {
+        expect((screen(a) - screen100(b)).length, lessThan(0.5), reason: 'd $d');
+      }
+      for (final p in [m.fist, m.hand, m.tipUp, m.tipDown, m.nock]) {
+        expect(p.z, greaterThanOrEqualTo(HandView.minDepth - 1e-5));
+      }
+      // El arco ocupa lo mismo: ~40 % del alto.
+      final tall = (screen100(m.tipDown).y - screen100(m.tipUp).y).abs();
+      expect(tall / h, inInclusiveRange(0.3, 0.5));
+    }
+  });
 }

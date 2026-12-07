@@ -245,7 +245,7 @@ Tres golpes encadenados. Cada uno tiene **preparación**, **golpe**
 ### 4.4 Bloqueo y parry (mantener clic derecho)
 
 - **Bloquear**: el arma (o los brazos) al frente. Un golpe de frente
-  (cono de **120°**) bloqueado deja pasar el % de bloqueo del arma
+  (cono de **140°**, medido sobre el suelo, §18.14) bloqueado deja pasar el % de bloqueo del arma
   (§4.5) y te sube la postura. Caminas al 50 %. No se bloquea un golpe por la espalda.
 - **Parry**: si el golpe llega en los **primeros 0,18 s** del bloqueo.
   No hace daño, te baja la postura, le sube 25 a la salvaje y la deja
@@ -794,7 +794,7 @@ lleva la cuenta.
 - Combo: tres golpes encolados, vuelta al 1 tras 0,45 s, tiempos por
   velocidad del arma.
 - Fuerte: carga desde 0,28 s, tope a 0,9 s, daño y quiebre.
-- Bloqueo y parry: ventana de 0,18 s, cono de 120°, por la espalda no
+- Bloqueo y parry: ventana de 0,18 s, cono de 140° sobre el suelo, por la espalda no
   bloquea, spam sin ventana.
 - Postura: bloquear la sube, parry la baja, se rompe la guardia al
   llenarse, baja sola tras 1 s; la de la salvaje quiebra y su tope
@@ -1525,7 +1525,8 @@ la vista.
   detrás del arco.
 - **Ahora** (`HandView.bowLayout`, todo en los ejes de la cámara, u, con
   el campo vertical de 50°):
-  - **La derecha a tope en la mejilla**: (0,03; −0,03; 0,12), abajo a la
+  - **La derecha a tope en la mejilla**: (0,033; −0,05; 0,17) (antes
+    (0,03; −0,03; 0,12), ver §18.14), abajo a la
     derecha, cerca de la cámara (`bowAnchor`). Suelta, fuera de cuadro
     abajo a la derecha.
   - **El tirón**: al empezar a tensar, la derecha lleva la flecha a la
@@ -1571,8 +1572,9 @@ muñeco puesto se ven siempre.
 tu cuerpo queda adentro»).
 
 - **El jugador** es una cápsula vertical de radio 0,3 u
-  (`BodyContact.playerRadius`). **La criatura** son sus esferas: el
-  cuerpo (su radio) y la cabeza.
+  (`BodyContact.playerRadius`), de los pies a los ojos (§18.14). **La
+  criatura** son sus esferas: el cuerpo (su radio) y todas las de
+  §18.12, agrandadas para cubrir la malla (§18.14).
 - **A paso fijo**, después de la pelea, el controlador saca al jugador
   de cada esfera por el costado (un corte horizontal de la esfera a la
   altura del jugador). Hace hasta 3 pasadas. Lo hace con 0,12 u extra
@@ -1608,8 +1610,8 @@ k².
 **F8, la salvaje de ritmo** (solo `--prueba`), para medir guardia,
 parry y esquiva con un compás conocido:
 
-- Aparece a 3 u delante y entra en pelea. No persigue: vuelve siempre a
-  su sitio.
+- Aparece a 3 u delante, al ras del suelo, y entra en pelea. No se
+  mueve de su sitio: solo gira (§18.14).
 - Suelta **solo la mordida de frente**, nunca técnica, con un golpe
   cada **2,5 s exactos** desde que aparece (`rhythmPeriod`):
   - **preparación de 0,8 s** (`rhythmWindup`);
@@ -1623,7 +1625,7 @@ parry y esquiva con un compás conocido:
 - **Test** (`rhythm_wild_test`):
   - los impactos en 2,5, 5, 7,5 y 10 s (± un paso);
   - la preparación empieza 0,98 s antes;
-  - solo el tirón la acerca;
+  - no se aparta de su sitio (§18.14);
   - su compás viaja en la sala.
 
 ### 18.11 La vista con peso y el sonido en capas (vara Skyrim / Tainted Grail, 2026-12-07)
@@ -1748,3 +1750,79 @@ anunciaba una línea del registro. Ahora (`Surrender`, Dart puro):
   - Lo lento solo afecta su cuerpo en la presentación; los tiempos del
     cerebro y el equilibrio no cambian.
 - **Test**: `surrender_test`.
+
+### 18.14 Arreglos de la prueba dura de 2e589f8 (2026-12-07)
+
+**El arco en el juego** (el dueño: «una cruz chiquita suelto; tensado,
+un polígono beige enorme; sin cuerda en V ni flecha»).
+
+- **Causa**: §18.9 medía todo con el campo vertical de **50°** y el
+  juego del dueño va a **~100°** (se configura de 40 a 100°). El arco
+  quedaba en ~15 % del alto y la mano a 0,12 u del ojo, pegada al plano
+  cercano (0,1), se veía como un polígono enorme.
+- **Ahora**: `HandView.bowForFov` pasa cada punto del arco al campo de
+  visión del juego (`fovY` de la cámara): la misma x, y y la
+  profundidad × tan(25°)/tan(fov/2), así se ve igual en pantalla con
+  cualquier campo. Nada queda a menos de **0,16 u** (`minDepth`): si un
+  punto queda más cerca, se corre por su rayo (en pantalla no cambia).
+- **La mejilla** (`bowAnchor`) baja a (0,033; −0,05; 0,17).
+- **Test** (`bow_view_test`): con 100° cada punto cae a < 0,5 px de
+  donde cae con 50°, nada más cerca de 0,16 u y el arco ocupa 30–50 %
+  del alto.
+
+**F8, la salvaje de ritmo** (el dueño: «aparece lejos, se mueve y
+muerde de lado»).
+
+- Aparece a **3 u delante, al ras del suelo** (su sitio queda a la
+  altura del terreno bajo ella).
+- **No se mueve**: solo gira hacia ti. El tirón ya no la desplaza; si
+  algo la saca de su sitio, vuelve a 6 u/s.
+- Su mordida alcanza **3,6 u** (`rhythmReach`) desde el centro, para
+  que a 3 u te llegue sin moverse.
+- **Test** (`rhythm_wild_test`): no se aparta de su sitio (< 1e-6 u).
+
+**El bloqueo y las salvajes que rodean** (el dueño: «con el escudo
+arriba me pegaron igual, el golpe vino de costado»).
+
+- **El cono** se mide **sobre el suelo**: la mirada y la dirección a la
+  salvaje se aplanan antes de compararlas. Antes la inclinación de la
+  cámara y la altura de la salvaje achicaban el cono. Y se abre a
+  **140°** (`blockFrontCos` 0,34). Vale igual para la Barrera y el
+  brazo del muñeco.
+- **Rondar** (§18.2) es un paso de lado corto: **0,3 u**
+  (`circleSide`, antes 0,8), al **15 %** de su carrera (antes 25 %),
+  durante 0,4–1,0 s (antes 0,6–1,6 s). Ya no te rodea.
+- **Test** (`wild_circle_test`): en 20 s de pelea, con 5 semillas, la
+  salvaje no se aleja más de **45°** de donde empezó (con los valores
+  de antes llegaba a ~64°).
+
+**El lobo sobre la cámara** (el dueño: «queda encima de la cámara o te
+atraviesa»).
+
+- **El jugador es una cápsula** de los pies (0,12 u bajo su centro) a
+  los ojos con margen (0,45 u sobre él) (`BodyContact.below` y
+  `above`). Antes era un punto en el centro: un cuerpo a la altura de
+  la cámara no lo empujaba.
+- **La criatura son todas sus esferas** (§18.12: cabeza, columna,
+  patas y cola) × **1,15** (`visibleScale`), para cubrir la malla que se
+  ve.
+- **Frena según su largo real**: la distancia que guarda (y a la que
+  frena el tirón o el salto) suma lo que su cuerpo pasa de su radio
+  nominal (`BodyContact.extent`): una salvaje larga frena antes y su
+  cabeza no te cae encima. Su alcance de contacto suma lo mismo, para
+  que el golpe siga llegando.
+- **Test** (`wild_moves_test`): la cápsula ve una esfera a la altura de
+  los ojos que un punto no ve; el largo de un cuerpo es su esfera más
+  lejana sobre el suelo.
+
+**El clic derecho** (el dueño: «el primer clic derecho tras capturar no
+bloquea; con el izquierdo apretado no bloquea»).
+
+- Con el mouse capturado, el derecho también se lee de Windows en cada
+  cuadro (`MouseCapture.buttons`): apretarlo bloquea (o apunta) y
+  soltarlo lo suelta, aunque Flutter no mande el clic.
+- Con el izquierdo apretado, Flutter no manda otro `onPointerDown`:
+  el derecho se toma también del cambio de botones al mover.
+- Llegue por donde llegue, el clic derecho se usa **una vez** por
+  apretón.
+- El clic que captura el mouse sigue sin hacer nada más.

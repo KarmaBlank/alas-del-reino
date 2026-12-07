@@ -38,7 +38,7 @@ class Melee {
   static const comboReset = 0.45;
   static const parryCooldown = 0.35;
   static const hurtStagger = 0.25, heavyHurtStagger = 0.6;
-  static const blockFrontCos = 0.5; // cono de 120°
+  static const blockFrontCos = 0.34; // cono de 140° (sobre el suelo)
 
   /// (preparación, golpe, reposo) de los tres débiles y del fuerte.
   static const timings = <SwingKind, (double, double, double)>{

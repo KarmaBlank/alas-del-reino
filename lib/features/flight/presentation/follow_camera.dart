@@ -372,6 +372,9 @@ class FollowCamera {
   final vm.Vector3 _view = vm.Vector3(0, 0, 1);
   final vm.Vector3 _up = vm.Vector3(0, 1, 0);
 
+  /// El campo de visión vertical de ahora (radianes).
+  double get fovY => _projection.fovRadiansY;
+
   /// Pasa un punto del mundo a píxeles de una vista de [width]×[height].
   /// [behind]: queda detrás de la cámara (x, y apuntan hacia dónde está).
   ({double x, double y, bool behind}) project(

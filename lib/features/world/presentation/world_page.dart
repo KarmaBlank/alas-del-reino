@@ -307,6 +307,51 @@ class _WorldPageState extends State<WorldPage> {
     _focus.requestFocus();
   }
 
+  /// Las barras de abajo a la izquierda (vida, estamina, equipo): el panel
+  /// de info termina encima de ellas.
+  final GlobalKey _barsKey = GlobalKey();
+  double _barsHeight = 150;
+
+  /// Cuánto deja libre abajo el panel de info: la altura de las barras
+  /// (medida en el cuadro anterior) + márgenes.
+  double _barsReserve() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final h = _barsKey.currentContext?.size?.height;
+      if (h != null && mounted && (h - _barsHeight).abs() > 1) {
+        setState(() => _barsHeight = h);
+      }
+    });
+    return 18 + _barsHeight + 12;
+  }
+
+  /// El clic derecho está apretado (y ya se usó): no se usa dos veces si
+  /// llega por más de un camino.
+  bool _rightHeld = false;
+
+  /// Clic derecho con el mouse capturado (no construyendo): bloquear o
+  /// apuntar; si no es del combate, cancela (`recursos.md` §4.3).
+  void _rightPress() {
+    if (_rightHeld) return;
+    _rightHeld = true;
+    if (!_combat.challenge()) _camp.cancel();
+  }
+
+  /// Cada cuadro, el derecho leído de Windows (`combate.md` §4.4): con el
+  /// mouse capturado Flutter puede perder el primer clic derecho o el que
+  /// llega con el izquierdo apretado. Aprieta y suelta por los bordes.
+  void _pollRight(ViewMode mode) {
+    if (!_mouse.available || !_mouse.captured) return;
+    final b = _mouse.buttons();
+    if (b.right && !_rightHeld) {
+      if (mode == ViewMode.flight && !_showStart && !_building.building) {
+        _rightPress();
+      }
+    } else if (!b.right && _rightHeld) {
+      _rightHeld = false;
+      _combat.release(b.left ? kPrimaryMouseButton : 0);
+    }
+  }
+
   void _setCaptured(bool on) {
     if (on == _mouse.captured) return;
     on ? _mouse.capture() : _mouse.release();
@@ -404,6 +449,13 @@ class _WorldPageState extends State<WorldPage> {
       () => birdOffers(_game, feed: _combat.feedBird),
       _practice.interactOffers,
     ]);
+    // El claro de práctica en la brújula, junto al santuario
+    // (`tutorial_combate.md` §2.1).
+    final shrineBlips = _coop.extraBlips;
+    _coop.extraBlips = () => [
+          ...?shrineBlips?.call(),
+          ..._practice.radarBlips(),
+        ];
     // Sin manos en la pantalla de inicio (el juego corre detrás, pero no
     // estás jugando) ni en la vista de obra (cámara libre, B):
     // `primera_persona.md` §4.
@@ -894,16 +946,31 @@ class _WorldPageState extends State<WorldPage> {
                           !_combat.use()) {
                         _camp.use();
                       }
-                      if (e.buttons & kSecondaryMouseButton != 0 &&
-                          !_combat.challenge()) {
-                        _camp.cancel();
+                      if (e.buttons & kSecondaryMouseButton != 0) {
+                        _rightPress();
                       }
+                    } else {
+                      // El clic que captura no hace nada más; si es el
+                      // derecho, queda como apretado hasta soltarlo.
+                      _rightHeld = e.buttons & kSecondaryMouseButton != 0;
                     }
                     _setCaptured(true);
                   }
                 },
+                // Con el izquierdo apretado, Flutter no manda otro
+                // onPointerDown al apretar el derecho: llega como un
+                // cambio de botones al mover (`combate.md` §4.4).
+                onPointerMove: (e) {
+                  if (mode == ViewMode.flight &&
+                      _mouse.captured &&
+                      !_building.building &&
+                      e.buttons & kSecondaryMouseButton != 0) {
+                    _rightPress();
+                  }
+                },
                 // Soltar el clic: lanzar con la caña (`pesca_y_cocina.md`).
                 onPointerUp: (e) {
+                  if (e.buttons & kSecondaryMouseButton == 0) _rightHeld = false;
                   _combat.release(e.buttons);
                   _building.release();
                   if (mode == ViewMode.flight) _camp.useUp();
@@ -941,6 +1008,7 @@ class _WorldPageState extends State<WorldPage> {
                       pixelRatio: View.of(context).devicePixelRatio * scale,
                       onTick: (_, dt) {
                         final (dx, dy) = _mouse.take();
+                        _pollRight(mode);
                         final (px, py) =
                             _pad.look(dt, FollowCamera.sensitivity);
                         if (_building.active.value) {
@@ -989,7 +1057,9 @@ class _WorldPageState extends State<WorldPage> {
             Positioned(
               left: 16,
               top: 16,
-              bottom: 16,
+              // Termina sobre las barras de vida y estamina (abajo a la
+              // izquierda): nunca se pisan (`ui.md` §6).
+              bottom: mode == ViewMode.flight ? _barsReserve() : 16,
               // Info arriba y, debajo, los ajustes (Calidad primero); si la
               // ventana es baja, los ajustes se desplazan en vez de salirse.
               child: Column(
@@ -1101,6 +1171,7 @@ class _WorldPageState extends State<WorldPage> {
                 bottom: 18,
                 child: IgnorePointer(
                   child: Column(
+                    key: _barsKey,
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [

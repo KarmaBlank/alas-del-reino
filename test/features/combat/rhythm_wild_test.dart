@@ -78,8 +78,8 @@ void main() {
         ),
       );
     }
-    // Solo el tirón la acerca: nunca más allá de donde estás.
-    expect(farthest, lessThan(3 - w.touchGap + 0.1));
+    // Clavada: nunca se mueve de su sitio (solo gira).
+    expect(farthest, lessThan(1e-6));
   });
 
   test('viaja en la sala con su compás', () {

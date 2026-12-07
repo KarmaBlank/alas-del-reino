@@ -1601,7 +1601,8 @@ class CampController implements InventoryUiModel {
             run: _onFoot ? ((speed - 2.2) / 2).clamp(0.0, 1.0) : 0,
             grounded: rider.isGrounded,
             swingT: _swingT,
-            swingHit: _swingLanded);
+            swingHit: _swingLanded,
+            fovY: game.fovY);
     }
 
     // La antorcha alumbra con una luz de verdad (§9.2, `_updateLights`).

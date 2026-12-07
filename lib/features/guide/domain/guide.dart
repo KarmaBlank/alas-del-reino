@@ -71,7 +71,7 @@ final List<GuideStep> guideSteps = [
   GuideStep(
     Guide.combat,
     'Aprende a pelear',
-    'Ve al claro de práctica, cerca del inicio.',
+    'Sigue la marca ⟡ en la brújula hasta el claro de práctica.',
     'E en el armero',
     (s) => false,
   ),

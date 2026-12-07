@@ -284,6 +284,9 @@ class WorldGame {
   /// Cuánto mira abajo (+) o arriba (−) la cámara (rad).
   double get lookPitch => _followCamera.lookPitch;
 
+  /// El campo de visión vertical de la cámara (radianes).
+  double get fovY => _followCamera.fovY;
+
   /// Sacudida de la cámara al golpear (`primera_persona.md` §3).
   void cameraKick(double yaw, double pitch) => _followCamera.kick(yaw, pitch);
 

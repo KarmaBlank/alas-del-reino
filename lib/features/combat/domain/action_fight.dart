@@ -513,6 +513,16 @@ class ActionFight {
   /// exactos desde que aparece, con [rhythmWindup] s de preparación.
   static const rhythmPeriod = 2.5, rhythmWindup = 0.8;
 
+  /// Alcance de la mordida de la de ritmo desde su centro (u): llega a
+  /// quien está a 3 u delante sin moverse de su sitio (§18.10).
+  /// Cuánto se corre de lado al rondarte (u): poco, para no rodearte.
+  static const circleSide = 0.3;
+
+  static const rhythmReach = 3.6;
+
+  /// Rapidez con la que vuelve a su sitio si la sacaron (u/s).
+  static const rhythmReturn = 6.0;
+
   Iterable<Fighter> get wild => fighters.values.where((f) => f.wild);
   Iterable<Fighter> get party => fighters.values.where((f) => !f.wild);
 
@@ -1187,19 +1197,20 @@ class ActionFight {
             ..timer = 0;
         }
       case BrainState.circle:
-        // Paso lateral lento, de cara y a la distancia de su próximo
-        // ataque (§18.2).
+        // Un paso de lado corto y lento, de cara y a la distancia de su
+        // próximo ataque (§18.2): no te rodea (si te rodea, el bloqueo
+        // no sirve).
         final away = w.pos - tp;
         final up = w.pos.normalized();
         final side = up.cross(away)..normalize();
-        final want = 0.6 + 1.0 * ((w.attacks * 7 + w.c.seed) % 10) / 10;
+        final want = 0.4 + 0.6 * ((w.attacks * 7 + w.c.seed) % 10) / 10;
         final sign = (w.attacks + w.c.seed).isEven ? 1.0 : -1.0;
         final keep = math.max(w.moveRange * 0.85, w.minGap);
         final flat = away - up * away.dot(up);
         final out = flat.length2 > 1e-9 ? flat.normalized() : side;
-        w.goal.setFrom(tp + out * keep + side * (0.8 * sign));
+        w.goal.setFrom(tp + out * keep + side * (circleSide * sign));
         w
-          ..speed = w.runSpeed * 0.25
+          ..speed = w.runSpeed * 0.15
           ..crouch = false;
         if (w.timer >= want) {
           w
@@ -1284,17 +1295,17 @@ class ActionFight {
       return;
     }
     final toHit = rhythmPeriod - w.rhythmT % rhythmPeriod;
+    // Clavada en su sitio: gira hacia ti, no se desplaza (§18.10); si la
+    // sacaron de ahí, vuelve.
+    w.goal.setFrom(w.home);
+    final away = w.pos.distanceTo(w.home) > 0.05;
     if (toHit <= biteTime) {
-      // El tirón: llega hasta el blanco sin meterse en él (§18.8).
-      final dir = w.aim - w.pos;
-      final len = dir.length;
-      final gap = w.touchGap;
-      w.goal.setFrom(len > gap ? w.aim - dir / len * gap : w.pos);
+      // La mordida de frente, en el lugar (su alcance es [rhythmReach]).
       w
         ..state = BrainState.strike
         ..lunging = true
         ..timer = biteTime - toHit
-        ..speed = math.max(8, (len - gap) / biteTime * 1.3);
+        ..speed = away ? rhythmReturn : 0;
     } else if (toHit <= biteTime + rhythmWindup) {
       // La preparación: quieta en su sitio, sigue al blanco el 60 %.
       final t = biteTime + rhythmWindup - toHit;
@@ -1304,15 +1315,13 @@ class ActionFight {
         ..lunging = false
         ..timer = t
         ..crouch = true
-        ..speed = 2;
-      w.goal.setFrom(w.home);
+        ..speed = away ? rhythmReturn : 0;
     } else {
       w
         ..state = BrainState.recover
         ..lunging = false
         ..timer = rhythmPeriod - toHit
-        ..speed = 4;
-      w.goal.setFrom(w.home);
+        ..speed = away ? rhythmReturn : 0;
     }
   }
 

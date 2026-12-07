@@ -1,4 +1,5 @@
 import 'package:alas_del_reino/features/guide/data/practice_site.dart';
+import 'package:alas_del_reino/features/guide/domain/practice_clearing.dart';
 import 'package:alas_del_reino/features/planet/domain/planet_config.dart';
 import 'package:alas_del_reino/features/planet/domain/terrain_sampler.dart';
 import 'package:alas_del_reino/features/resources/data/scenery_tree_source.dart';
@@ -19,6 +20,11 @@ void main() {
       expect(d < 1e-3 || (d > 11 && d < 25), isTrue, reason: 'a $d u');
       final c = l.center.normalized();
       expect(s.elevation(c.x, c.y, c.z), greaterThan(0));
+      // A la vista desde el inicio: sin una loma en medio.
+      expect(
+          PracticeClearing.inSight(
+              start, c, (v) => s.surfaceRadius(v.x, v.y, v.z)),
+          isTrue);
       final keep = PracticeSite.keepoutsOf(s);
       final src = SceneryTreeSource(s);
       var inside = 0;

@@ -99,7 +99,13 @@ otra ni se salga de la pantalla.
 | Centro | modal | inventario, Códice, F1, hojas de construcción, inicio, podio y cuenta de la carrera |
 
 Pendiente conocido: con el mouse suelto, el panel de info y ajustes
-(zona A, toda la altura) puede tapar el botín de los últimos 3 s.
+(zona A) puede tapar el botín de los últimos 3 s.
+
+El panel de info y ajustes (zona A) **termina encima de las barras** de
+vida, estamina y maná y del equipo (abajo a la izquierda): se mide su
+alto en el cuadro anterior y el panel deja ese espacio + 30 px. Nunca
+se pisan (prueba del dueño, 2026-12-07); si la ventana es baja, los
+ajustes se desplazan.
 
 ## 5. Rendimiento
 

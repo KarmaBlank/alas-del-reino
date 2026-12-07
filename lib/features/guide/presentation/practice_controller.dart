@@ -71,6 +71,17 @@ class PracticeController {
     );
   }
 
+  /// Para la brújula (el radar): el claro mientras dura el circuito
+  /// (`tutorial_combate.md` §2.1), con su distancia en el borde si está
+  /// lejos. Id −2: su color propio.
+  List<({int id, String name, vm.Vector3 at})> radarBlips() {
+    final r = rackAt;
+    if (r == null || !guide.inCourse) return const [];
+    return [(id: radarId, name: 'Claro de práctica', at: r)];
+  }
+
+  static const radarId = -2;
+
   /// Esc cierra la tira.
   bool close() {
     if (!choosing.value) return false;

@@ -175,4 +175,32 @@ void main() {
     expect(d.z, lessThan(0));
     expect(d.y, 0);
   });
+
+  test('la cápsula va de los pies a los ojos: un cuerpo a la altura de la '
+      'cámara también empuja', () {
+    final up = Vector3(0, 1, 0);
+    final me = Vector3(0, 0, 0);
+    // Una esfera a la altura de los ojos (0,6 sobre el centro), pegada.
+    final head = Vector3(0.2, 0.6, 0);
+    expect(BodyContact.push(me, 0.3, head, 0.2, up).length, 0,
+        reason: 'un punto no la ve');
+    final d = BodyContact.push(me, 0.3, head, 0.2, up,
+        down: BodyContact.below, rise: BodyContact.above);
+    expect(d.x, closeTo(0.2 - math.sqrt(0.25 - 0.15 * 0.15), 1e-6));
+    // Muy por encima de los ojos: no.
+    expect(
+        BodyContact.push(me, 0.3, Vector3(0.2, 1.5, 0), 0.2, up,
+                down: BodyContact.below, rise: BodyContact.above)
+            .length,
+        0);
+  });
+
+  test('el largo de un cuerpo: la esfera más lejana sobre el suelo', () {
+    final up = Vector3(0, 1, 0);
+    final e = BodyContact.extent(Vector3.zero(), [
+      (Vector3(0.9, 0.5, 0), 0.2),
+      (Vector3(-0.3, 0, 0), 0.3),
+    ], up);
+    expect(e, closeTo(0.9 + 0.2 * BodyContact.visibleScale, 1e-6));
+  });
 }

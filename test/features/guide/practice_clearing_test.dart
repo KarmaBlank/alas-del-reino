@@ -58,6 +58,25 @@ void main() {
     expect(_same(l.center, cands[5]), isTrue);
   });
 
+  test('prefiere un claro a la vista: una loma en medio lo descarta', () {
+    final cands = PracticeClearing.candidates(start, 3);
+    final first = cands.first;
+    // Una loma de 3 u a mitad de camino hacia el primero.
+    final mid = (start.normalized() + first).normalized();
+    double hill(Vector3 d) => _arc(mid, d) < 2 ? _r + 3 : _r;
+    expect(PracticeClearing.inSight(start, first, hill), isFalse);
+    expect(PracticeClearing.inSight(start, first, (_) => _r), isTrue);
+    final l = find(3, surface: hill);
+    expect(_same(l.center, first), isFalse);
+    expect(PracticeClearing.inSight(start, l.center.normalized(), hill),
+        isTrue);
+    // Si ninguno se ve, el primero en tierra y plano igual.
+    final all = find(3, surface: (d) => _arc(start, d) > 1 && _arc(start, d) < 8
+        ? _r + 4
+        : _r);
+    expect(_same(all.center, first), isTrue);
+  });
+
   test('sin candidato bueno, el inicio', () {
     final l = find(1, water: (_) => true);
     expect(_same(l.center, start), isTrue);

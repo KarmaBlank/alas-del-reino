@@ -22,8 +22,13 @@ class CoopRadar extends StatelessWidget {
   ];
 
   static Color colorOf(int id) =>
-      // Negativos: lugares (santuarios), dorados.
-      id < 0 ? const Color(0xFFFFC94D) : palette[id % palette.length];
+      // Negativos: lugares; el claro de práctica (−2) en naranja como su
+      // banderín, los santuarios dorados.
+      id == -2
+          ? const Color(0xFFFF9E38)
+          : id < 0
+              ? const Color(0xFFFFC94D)
+              : palette[id % palette.length];
 
   @override
   Widget build(BuildContext context) {
@@ -94,14 +99,27 @@ class _RadarPainter extends CustomPainter {
         v = v.distance < 1e-6 ? const Offset(0, -14) : v / v.distance * 14;
       }
       final p = c + v;
-      canvas.drawCircle(p, b.edge ? 4 : 5, Paint()..color = color);
-      canvas.drawCircle(
-          p,
-          b.edge ? 4 : 5,
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 1.2
-            ..color = UiColors.ink);
+      final stroke = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2
+        ..color = UiColors.ink;
+      if (b.id == -2) {
+        // El claro de práctica: un rombo ⟡, como en la tarjeta de la guía.
+        final s = (b.edge ? 6 : 7) * k;
+        final d = Path()
+          ..moveTo(p.dx, p.dy - s)
+          ..lineTo(p.dx + s * 0.75, p.dy)
+          ..lineTo(p.dx, p.dy + s)
+          ..lineTo(p.dx - s * 0.75, p.dy)
+          ..close();
+        canvas
+          ..drawPath(d, Paint()..color = color)
+          ..drawPath(d, stroke);
+      } else {
+        canvas
+          ..drawCircle(p, b.edge ? 4 : 5, Paint()..color = color)
+          ..drawCircle(p, b.edge ? 4 : 5, stroke);
+      }
       final arrow = switch (b.height) { 1 => ' ▲', -1 => ' ▼', _ => '' };
       final label = b.edge
           ? '${b.name}$arrow\n${Radar.formatDistance(b.distance)}'
