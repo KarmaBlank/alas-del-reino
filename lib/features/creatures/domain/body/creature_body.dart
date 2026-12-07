@@ -241,6 +241,45 @@ class CreatureBody {
   // Lo que pide el cerebro.
   final Vector3 desiredVelocity = Vector3.zero();
   Vector3? lookTarget;
+
+  /// A quién encara el cuerpo (la pelea, `combate.md` §4.6.1): si está,
+  /// gira hacia ahí aunque camine de lado o hacia atrás; si no, hacia
+  /// donde va.
+  Vector3? faceTarget;
+
+  /// Un golpe recibido (`combate.md` §4.6.1): un resorte crítico empuja
+  /// la cabeza [peak] u (pico) hacia [dir] y la columna la sigue; la
+  /// cabeza además se alza.
+  void recoil(Vector3 dir, double peak) {
+    final up = ground.normal;
+    final t = dir - up * dir.dot(up);
+    if (t.length2 < 1e-10 || peak <= 0) return;
+    t.normalize();
+    // Para un resorte crítico el pico es v0 / (ω·e).
+    _recoilVel.addScaled(t, peak * recoilOmega * math.e);
+    _recoilLift = math.min(
+      recoilLiftMax,
+      _recoilLift + peak / math.max(0.3, genome.size),
+    );
+  }
+
+  /// Resorte del retroceso (rad/s) y lo más que se alza la cabeza (rad).
+  static const recoilOmega = 16.0, recoilLiftMax = 0.25;
+
+  /// La cabeza: resorte crítico (rad/s) y tope de velocidad (360°/s).
+  static const lookOmega = 14.0, lookMaxSpeed = 2 * math.pi;
+
+  /// El cuerpo: aceleración angular (rad/s²) y tope base (rad/s, ÷ tamaño).
+  static const turnAccel = 40.0, turnTop = 6.0;
+
+  final Vector3 _recoil = Vector3.zero(), _recoilVel = Vector3.zero();
+  double _recoilLift = 0;
+  double _turnVel = 0, _lookYawVel = 0, _lookPitchVel = 0;
+  Vector3? _windupDir;
+  final Vector3 _headRef = Vector3(0, 0, 1);
+
+  /// El retroceso en curso (u), para probar.
+  double get recoilOffset => _recoil.length;
   BodyGesture gesture = BodyGesture.stand;
 
   /// 0 = descansada; 1 = agotada (paso corto, cabeza baja, §4.3).
@@ -441,7 +480,11 @@ class CreatureBody {
       // Gira hacia donde va a salir y apenas avanza (si se quedara quieta,
       // las patas tendrían que alcanzarla después a saltos).
       if (want.length2 > 1e-8) {
-        _turnToward(_forward, _tangent(want, up), 3 * dt);
+        if (_isSwimmer) {
+          _turnToward(_forward, _tangent(want, up), 3 * dt);
+        } else {
+          _windupDir = _tangent(want, up);
+        }
       }
       want.scale(0.25);
     }
@@ -455,12 +498,25 @@ class CreatureBody {
     if (dvl > maxAccel * dt) dv.scale(maxAccel * dt / dvl);
     velocity.add(dv);
     final sp2 = velocity.length;
-    if (sp2 > 0.05) {
-      final dir = _isSwimmer ? velocity.normalized() : _tangent(velocity, up);
-      // Gira con un tope: las grandes giran más despacio.
-      final turn = (6 / math.max(0.6, genome.size)) * dt;
-      _turnToward(_forward, dir, turn);
+    final face = faceTarget;
+    if (_isSwimmer) {
+      if (sp2 > 0.05) {
+        // Gira con un tope: las grandes giran más despacio.
+        final turn = (6 / math.max(0.6, genome.size)) * dt;
+        _turnToward(_forward, velocity.normalized(), turn);
+      }
+    } else if (face != null && _tangentKeep(face - center, up).length2 > 1e-4) {
+      // Encara a su blanco (§4.6.1), aunque se mueva de lado.
+      _turnSmooth(_tangent(face - center, up), up, dt);
+    } else if (_windupDir != null) {
+      // La anticipación: gira hacia donde va a salir (§4.6.1, suave).
+      _turnSmooth(_windupDir, up, dt);
+    } else if (sp2 > 0.05) {
+      _turnSmooth(_tangent(velocity, up), up, dt);
+    } else {
+      _turnSmooth(null, up, dt);
     }
+    _windupDir = null;
     // Peso: aceleración hacia adelante, suavizada.
     final accel = dt > 0 ? (sp2 - _lastSpeed) / dt : 0.0;
     _lastSpeed = sp2;
@@ -508,6 +564,33 @@ class CreatureBody {
       );
       if (h > top) head.addScaled(up, top - h);
       if (h < r) head.addScaled(up, r - h);
+    }
+    // Retroceso de un golpe (§4.6.1): resorte crítico en la cabeza; la
+    // columna la sigue.
+    if (_recoil.length2 > 1e-10 || _recoilVel.length2 > 1e-10) {
+      // Paso exacto del resorte crítico (estable con cualquier dt):
+      // x' = (x + (v + ωx)·dt)·e^(−ωdt); v' = (v − ω(v + ωx)·dt)·e^(−ωdt).
+      const w = recoilOmega;
+      final ox = _recoil.x, oy = _recoil.y, oz = _recoil.z;
+      final e = math.exp(-w * dt);
+      final bx = _recoilVel.x + w * ox,
+          by = _recoilVel.y + w * oy,
+          bz = _recoilVel.z + w * oz;
+      _recoil.setValues((ox + bx * dt) * e, (oy + by * dt) * e, (oz + bz * dt) * e);
+      _recoilVel.setValues(
+        (_recoilVel.x - w * bx * dt) * e,
+        (_recoilVel.y - w * by * dt) * e,
+        (_recoilVel.z - w * bz * dt) * e,
+      );
+      head
+        ..x += _recoil.x - ox
+        ..y += _recoil.y - oy
+        ..z += _recoil.z - oz;
+      if (_recoil.length2 < 1e-10 && _recoilVel.length2 < 1e-8) {
+        head.sub(_recoil);
+        _recoil.setZero();
+        _recoilVel.setZero();
+      }
     }
     spine.setRoot(head.x, head.y, head.z);
     spine.step(dt, ground, windX: wind.x, windY: wind.y, windZ: wind.z);
@@ -587,6 +670,14 @@ class CreatureBody {
     // así nunca pasan por detrás (antes la mirada se interpolaba como
     // vector y podía dar la vuelta entera).
     final right = up.cross(_forward)..normalize();
+    // Estabilizada en el mundo (§4.6.1): lo que giró el cuerpo desde el
+    // cuadro anterior se descuenta, así la cabeza no se arrastra con él.
+    final turned = math.atan2(
+      up.dot(_headRef.cross(_forward)),
+      _headRef.dot(_forward),
+    );
+    _headRef.setFrom(_forward);
+    _lookYaw = (_lookYaw - turned).clamp(-lookYawMax, lookYawMax);
     final wx = wantLook.dot(right), wz = wantLook.dot(_forward);
     var yaw = math.atan2(wx, wz);
     var pitch = math.atan2(wantLook.dot(up), math.sqrt(wx * wx + wz * wz));
@@ -600,16 +691,30 @@ class CreatureBody {
       if (gesture == BodyGesture.eat) pitch = -eatPitch;
       pitch -= 0.35 * tiredness;
     }
-    // 5 rad/s en total (giro y cabeceo juntos, como antes).
-    final rate = 5 * dt;
-    var dy = yaw - _lookYaw, dp = pitch - _lookPitch;
-    final step = math.sqrt(dy * dy + dp * dp);
-    if (step > rate) {
-      dy *= rate / step;
-      dp *= rate / step;
+    // El golpe alza la cabeza un momento.
+    if (_recoilLift > 0) {
+      pitch = math.min(lookPitchUp, pitch + _recoilLift);
+      _recoilLift *= math.exp(-8 * dt);
+      if (_recoilLift < 1e-3) _recoilLift = 0;
     }
-    _lookYaw += dy;
-    _lookPitch += dp;
+    // Resorte crítico (ω = 14) con tope de 360°/s entre giro y cabeceo
+    // (§4.6.1): arranca y frena suave, nunca salta.
+    const w = lookOmega;
+    _lookYawVel += (w * w * (yaw - _lookYaw) - 2 * w * _lookYawVel) * dt;
+    _lookPitchVel += (w * w * (pitch - _lookPitch) - 2 * w * _lookPitchVel) * dt;
+    final sp = math.sqrt(
+      _lookYawVel * _lookYawVel + _lookPitchVel * _lookPitchVel,
+    );
+    if (sp > lookMaxSpeed) {
+      _lookYawVel *= lookMaxSpeed / sp;
+      _lookPitchVel *= lookMaxSpeed / sp;
+    }
+    _lookYaw += _lookYawVel * dt;
+    _lookPitch += _lookPitchVel * dt;
+    if (_lookYaw.abs() > lookYawMax) {
+      _lookYaw = _lookYaw.sign * lookYawMax;
+      _lookYawVel = 0;
+    }
     final cp = math.cos(_lookPitch);
     _lookDir
       ..setFrom(_forward)
@@ -1433,6 +1538,36 @@ class CreatureBody {
 
   /// La parte tangente de [v], con su largo.
   static Vector3 _tangentKeep(Vector3 v, Vector3 up) => v - up * v.dot(up);
+
+  /// Gira el cuerpo hacia [dir] (tangente, unitario; null: deja de girar) con
+  /// velocidad angular limitada (§4.6.1): sube con [turnAccel] hasta
+  /// [turnTop] / tamaño y frena al llegar, sin pasarse.
+  void _turnSmooth(Vector3? dir, Vector3 up, double dt) {
+    if (dir == null) {
+      // Quieta: deja de girar (las patas plantadas no la siguen).
+      _turnVel = 0;
+      return;
+    }
+    final top = turnTop / math.max(0.6, genome.size);
+    final err = math.atan2(up.dot(_forward.cross(dir)), _forward.dot(dir));
+    // Busca 20 × el error, pero nunca más de lo que deja frenar a tiempo
+    // (ω ≤ √(2·a·|error|)): llega sin pasarse ni pararse de golpe.
+    final brake = math.sqrt(2 * turnAccel * err.abs()) + turnAccel * dt * 0.5;
+    final want = (err * 20).clamp(-math.min(top, brake), math.min(top, brake));
+    final dw = (want - _turnVel).clamp(-turnAccel * dt, turnAccel * dt);
+    _turnVel += dw;
+    var ang = _turnVel * dt;
+    if (ang.sign == err.sign && ang.abs() > err.abs()) {
+      ang = err;
+      _turnVel = err / math.max(dt, 1e-6) * 0.5;
+    }
+    if (ang.abs() < 1e-7) return;
+    final side = up.cross(_forward);
+    _forward
+      ..scale(math.cos(ang))
+      ..addScaled(side, math.sin(ang))
+      ..normalize();
+  }
 
   /// Gira [v] (unitario) hacia [target] como mucho [maxAngle] rad.
   static void _turnToward(Vector3 v, Vector3 target, double maxAngle) {

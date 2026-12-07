@@ -63,8 +63,12 @@ void main() {
         final side = (i ~/ 20).isEven ? 0.05 : -0.05;
         b.lookTarget = b.center + Vector3(side, 0, -5);
         b.step(1 / 60);
-        // Paso a paso, sin saltos (no cruza la nuca de golpe).
-        expect((b.lookYaw - last).abs(), lessThanOrEqualTo(5 / 60 + 1e-9));
+        // Paso a paso, sin saltos (no cruza la nuca de golpe): como
+        // mucho 360°/s (`combate.md` §4.6.1).
+        expect(
+          (b.lookYaw - last).abs(),
+          lessThanOrEqualTo(CreatureBody.lookMaxSpeed / 60 + 1e-9),
+        );
         last = b.lookYaw;
         expect(b.lookYaw.abs(), lessThanOrEqualTo(b.lookYawMax + 1e-9));
       }

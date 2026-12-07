@@ -98,6 +98,7 @@ class _Voice {
       SfxKind.spellWater => 0.5,
       SfxKind.spellHeal => 0.9,
       SfxKind.spellWind => 0.5,
+      SfxKind.hurt => 0.4,
     };
     final p1 = _pitch;
     _b1 = switch (e.kind) {
@@ -121,6 +122,8 @@ class _Voice {
       SfxKind.spellZap => _Band(3500 * p1, q: 0.7),
       SfxKind.spellEarth => _Band(250 * p1, q: 0.8),
       SfxKind.spellWater || SfxKind.spellWind => _Band(500 * p1, q: 0.8),
+      // El resoplido: aire en la banda de la voz.
+      SfxKind.hurt => _Band(1100 * p1, q: 1.3),
       _ => _Band(300),
     };
     _lp = switch (e.kind) {
@@ -130,7 +133,7 @@ class _Voice {
           _ => 500 * p1,
         }),
       SfxKind.colossus => _Low(120 + 500 * e.bright),
-      SfxKind.hitFlesh || SfxKind.hitWet => _Low(700 * p1),
+      SfxKind.hitFlesh || SfxKind.hitWet || SfxKind.hurt => _Low(700 * p1),
       SfxKind.spellFire => _Low(1200 * p1),
       SfxKind.spellEarth => _Low(260 * p1),
       _ => _Low(8000),
@@ -172,6 +175,7 @@ class _Voice {
         SfxKind.spellHeal ||
         SfxKind.spellWind =>
           0.7,
+        SfxKind.hurt => 0.9,
       };
 
   void render(Float64List l, Float64List r, int frames, double volume) {
@@ -373,6 +377,19 @@ class _Voice {
       case SfxKind.spellWind:
         final k = math.sin(math.pi * (t / _length).clamp(0.0, 1.0));
         return _b1.run(w) * k * k * 0.6;
+      case SfxKind.hurt:
+        // Golpe sordo en el pecho y, apenas después, un resoplido corto
+        // (aire filtrado en la banda de la voz que sube y se apaga).
+        final thump = _sin(55 * _pitch * (1 + 0.9 * math.exp(-t * 45))) *
+            math.exp(-t / 0.07);
+        final muffle = _lp.run(w) * math.exp(-t / 0.025);
+        final bt = t - 0.05;
+        final breath = bt <= 0
+            ? 0.0
+            : _b1.run(w) *
+                (bt < 0.04 ? bt / 0.04 : math.exp(-(bt - 0.04) / 0.08)) *
+                0.7;
+        return (thump * 0.7 + muffle * 1.2 + breath) * 0.5;
       case SfxKind.colossus:
         // Seno que cae de 55 a 32 Hz (más grave si es más grande) y
         // retumbo de ruido grave; de lejos, apagado.

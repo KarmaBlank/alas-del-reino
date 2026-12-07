@@ -69,7 +69,7 @@ class CreatureModel {
       _joints.add(node);
       root.add(node);
     }
-    final body = PhysicallyBasedMaterial()
+    final body = _body = PhysicallyBasedMaterial()
       ..baseColorFactor = vm.Vector4(1, 1, 1, 1)
       ..vertexColorWeight = 1
       ..emissiveFactor = vm.Vector4(0.03, 0.028, 0.025, 1)
@@ -106,6 +106,21 @@ class CreatureModel {
 
   final CreatureMeshData data;
   final Node root = Node(name: 'criatura');
+  late final PhysicallyBasedMaterial _body;
+  double _flashShown = 0;
+
+  /// El destello de un golpe (`combate.md` §4.6.1): [k] 0–1 suma un
+  /// brillo del color ([r], [g], [b]) a toda la malla. 0 lo apaga.
+  void flash(double k, double r, double g, double b) {
+    if (k == _flashShown && k == 0) return;
+    _flashShown = k;
+    _body.emissiveFactor = vm.Vector4(
+      0.03 + r * k,
+      0.028 + g * k,
+      0.025 + b * k,
+      1,
+    );
+  }
   final List<Node> _joints = [];
   final List<Node> _meshes = [];
   bool _shadow = false;

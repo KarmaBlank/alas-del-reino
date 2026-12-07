@@ -34,6 +34,8 @@ enum SfxKind {
   spellWater,
   spellHeal,
   spellWind,
+  // Recibir un golpe (`combate.md` §4.6.1): golpe sordo y resoplido.
+  hurt,
 }
 
 /// Un efecto para el isolate (se manda como lista).

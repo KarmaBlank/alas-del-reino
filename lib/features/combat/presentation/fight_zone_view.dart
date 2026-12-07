@@ -186,15 +186,21 @@ class FightZoneView {
   // ── Efectos ──────────────────────────────────────────────────────────
 
   /// Color de cada elemento.
+  /// Saturados, con el canal más fuerte ≤ 1,4 (§18.6: más se lava a
+  /// blanco o rosa).
   static vm.Vector3 elementColor(CreatureElement e) => switch (e) {
-    CreatureElement.fire => vm.Vector3(2.2, 0.9, 0.3),
-    CreatureElement.water => vm.Vector3(0.4, 1.1, 2.0),
-    CreatureElement.wind => vm.Vector3(1.4, 1.9, 1.6),
-    CreatureElement.plant => vm.Vector3(0.6, 1.8, 0.5),
-    CreatureElement.earth => vm.Vector3(1.2, 0.85, 0.5),
-    CreatureElement.stone => vm.Vector3(1.1, 1.05, 1.0),
-    CreatureElement.light => vm.Vector3(2.2, 2.0, 1.2),
+    CreatureElement.fire => vm.Vector3(1.4, 0.4, 0.06),
+    CreatureElement.water => vm.Vector3(0.15, 0.5, 1.35),
+    CreatureElement.wind => vm.Vector3(0.6, 1.3, 1.0),
+    CreatureElement.plant => vm.Vector3(0.35, 1.25, 0.25),
+    CreatureElement.earth => vm.Vector3(0.75, 0.5, 0.25),
+    CreatureElement.stone => vm.Vector3(0.8, 0.76, 0.7),
+    CreatureElement.light => vm.Vector3(1.4, 1.2, 0.5),
   };
+
+  /// Las chispas se achican y se apagan cerca de la cámara (§18.6):
+  /// enteras a [nearFull] u, nada a [nearNone] u.
+  static const nearFull = 1.4, nearNone = 0.5;
 
   /// Un proyectil de chispas de [from] a [to] en [time] s.
   void bolt(
@@ -227,6 +233,21 @@ class FightZoneView {
         ..life = big ? 0.9 : 0.55
         ..age = 0
         ..size = big ? 0.13 : 0.08
+        ..color.setFrom(color);
+    }
+  }
+
+  /// Un estallido chico y suave (las técnicas de las salvajes, §18.6):
+  /// pocas chispas pequeñas que se abren bajo y despacio.
+  void soft(vm.Vector3 at, vm.Vector3 color) {
+    for (var i = 0; i < 14; i++) {
+      final s = _take();
+      s.pos.setFrom(at + _jitter(0.15));
+      s.vel.setFrom(_jitter(1.2));
+      s
+        ..life = 0.6
+        ..age = -0.01 * i
+        ..size = 0.05
         ..color.setFrom(color);
     }
   }
@@ -380,6 +401,7 @@ class FightZoneView {
 
   // ── Cuadro ───────────────────────────────────────────────────────────
 
+  final vm.Vector3 _camera = vm.Vector3.zero();
   final vm.Matrix4 _m = vm.Matrix4.zero();
   final vm.Vector4 _c = vm.Vector4.zero();
   final vm.Quaternion _q = vm.Quaternion.identity();
@@ -388,6 +410,7 @@ class FightZoneView {
   /// dibujan (≤ [maxWalls], las más cercanas).
   void update(double dt, vm.Vector3 camera) {
     _time += dt;
+    _camera.setFrom(camera);
     _tickDummy(dt);
     // Paredes: fundido de la zona y latido suave de las runas.
     final walls = _walls.values.toList()
@@ -460,7 +483,11 @@ class FightZoneView {
       s.pos.addScaled(s.vel, dt);
       s.vel.scale(1 - 1.5 * dt);
       final t = s.age / s.life;
-      final fade = math.min(1.0, math.min(t * 8, (1 - t) * 3));
+      // Nunca en la cara de la cámara (§18.6): se achica y se apaga.
+      final near = ((s.pos.distanceTo(_camera) - nearNone) /
+              (nearFull - nearNone))
+          .clamp(0.0, 1.0);
+      final fade = math.min(1.0, math.min(t * 8, (1 - t) * 3)) * near;
       final sz = s.size * fade;
       _m.setFromTranslationRotationScale(
         s.pos,

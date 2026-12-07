@@ -64,6 +64,11 @@ class _Live {
   /// Saltitos que le quedan (s): la cría al salir del huevo (§16.5).
   double hop = 0;
 
+  /// El destello de un golpe (`combate.md` §4.6.1): lo que queda (s), lo
+  /// que dura y su color.
+  double flashLeft = 0, flashTime = 0.08;
+  bool flashWarm = false;
+
   /// Ya se posó al menos una vez (las lejanas se posan solo al dar paso).
   bool posed = false;
   double brainAcc = 0, groundAcc = 0, seenFor = 0;
@@ -1080,6 +1085,16 @@ class CreatureController {
     if (model != null) {
       final visible = l.fade > 0;
       model.root.visible = visible;
+      // El destello de un golpe se apaga con fundido (§4.6.1).
+      if (l.flashLeft > 0) {
+        l.flashLeft = math.max(0, l.flashLeft - dt);
+        final k = l.flashLeft / l.flashTime;
+        if (l.flashWarm) {
+          model.flash(k * k, 1.6, 0.45, 0.25);
+        } else {
+          model.flash(k * k, 1.2, 1.2, 1.2);
+        }
+      }
       // Las de 30 Hz o menos (> 30 u) se posan solo en el cuadro en que
       // dan su paso, sin interpolar: la mitad o la cuarta parte del costo
       // de mover sus articulaciones (§10). Las que aparecen o se van, la

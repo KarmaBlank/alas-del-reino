@@ -11,6 +11,9 @@ class CombatDrive {
   });
   final vm.Vector3 goal;
   vm.Vector3? look;
+
+  /// A quién encara el cuerpo aunque camine de lado (`combate.md` §4.6.1).
+  vm.Vector3? face;
   BodyGesture gesture;
 
   /// Rapidez máxima (u/s).
@@ -136,7 +139,9 @@ extension CreatureLink on CreatureController {
     l.drive = d;
     l.brainAcc = 0;
     if (d == null) {
-      l.body.desiredVelocity.setZero();
+      l.body
+        ..desiredVelocity.setZero()
+        ..faceTarget = null;
       if (key == companionKey) l.brain.state = BrainState.follow;
     }
   }
@@ -265,7 +270,21 @@ extension CreatureLink on CreatureController {
         ..scale(speed / dist);
     }
     b.lookTarget = d.look;
+    b.faceTarget = d.face;
     b.gesture = d.gesture;
+  }
+
+  /// Un golpe le llega (`combate.md` §4.6.1): la cabeza retrocede [peak]
+  /// × su tamaño hacia [dir] (resorte) y la malla destella ([warm]: rojo
+  /// cálido, el fuerte).
+  void hitReaction(String key, vm.Vector3 dir, double peak, {bool warm = false}) {
+    final l = _find(key);
+    if (l == null) return;
+    l.body.recoil(dir, peak * l.genome.size);
+    l
+      ..flashTime = warm ? 0.1 : 0.08
+      ..flashLeft = l.flashTime
+      ..flashWarm = warm;
   }
 
   void _applyNet(_Live l) {

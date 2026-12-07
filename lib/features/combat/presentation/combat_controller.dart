@@ -206,6 +206,10 @@ class CombatController implements DuelHost {
   double _clock = 0, _hudAcc = 0, _netAcc = 0, _farAcc = 0;
   double _mountDodge = 0, _blockKick = 0;
 
+  /// El arma rebota al conectar y la mano se desacomoda al recibir
+  /// (§4.6.1): 1 → 0.
+  double _bounce = 0, _knockHand = 0;
+
   /// El tirón del arco al soltar (1 → 0, §4.6).
   double _bowRelease = 0;
 
@@ -820,7 +824,7 @@ class CombatController implements DuelHost {
               r,
               ActionFight.playerDamage(lv, 1) * (1 - equipment.damageReduction),
             );
-            _guardEffects(r, s.mark);
+            _guardEffects(r, s.mark, attacker: s.key);
           }
           s.resolve(hit: hit && !parried);
           view.burst(s.mark, vm.Vector3(1.2, 0.5, 1.6), big: hit);
@@ -1181,6 +1185,8 @@ class CombatController implements DuelHost {
       ..fallScale = equipment.fallFactor;
     _mountDodge = math.max(0, _mountDodge - dt);
     _blockKick = math.max(0, _blockKick - dt * 6);
+    _bounce = math.max(0, _bounce - dt / HitFeedback.bounceTime);
+    _knockHand = math.max(0, _knockHand - dt / HitFeedback.knockTime);
     _shove = math.max(0, _shove - dt * 4);
     _bowRelease = math.max(0, _bowRelease - dt / WeaponPose.bowReleaseTime);
     _tickSpells(dt);
@@ -1261,6 +1267,13 @@ class CombatController implements DuelHost {
       ).withOff(0, sweep: w.sweepScale);
     }
     // La mano de la vista la dibuja (§4.6, `HandView.weapon`).
+    // Rebote al conectar y desacomodo al recibir (§4.6.1), con fundido.
+    final bounce = _bounce * _bounce, knock = _knockHand * _knockHand;
+    pose = pose.nudged(
+      dy: -0.04 * knock,
+      dz: -0.03 * bounce - 0.05 * knock,
+      dPitch: 0.1 * bounce,
+    );
     camp.weaponPose = _riding ? WeaponPose.rest : pose;
     // Las clavadas siguen a su criatura; la mira y el zoom del arco.
     if (arrows.arrows.isNotEmpty) {
@@ -1440,6 +1453,13 @@ class CombatController implements DuelHost {
       if (!Weapons.inArc(w, eye, look, c.center, c.radius)) continue;
       first ??= c.key;
       _myHit(c.key, hit);
+      // El cuerpo reacciona: la cabeza atrás y el destello (§4.6.1).
+      creatures.hitReaction(
+        c.key,
+        c.center - eye,
+        HitFeedback.recoil(s.kind),
+        warm: s.heavy,
+      );
       final mat = _materialOf(c.key);
       view.burst(
         c.center + c.center.normalized() * 0.2,
@@ -1461,7 +1481,8 @@ class CombatController implements DuelHost {
       // El bastón o la varita que conecta devuelve maná (§17.8).
       if (w.isCaster) mana.onHit();
       // Parón, temblor y sonido según el material (§4.6).
-      game.slowTime(HitFeedback.hitStop(s.kind), 0.05);
+      game.slowTime(HitFeedback.hitStop(s.kind, charge: s.charge), 0.05);
+      _bounce = 1;
       final (yaw, pitch) = HitFeedback.kick(s.kind);
       _kick(yaw, pitch);
       GameSounds.combat(
@@ -1584,6 +1605,11 @@ class CombatController implements DuelHost {
       arrow: true,
     );
     _myHit(key, hit);
+    creatures.hitReaction(
+      key,
+      h.arrow.velocity,
+      HitFeedback.recoilRanged(h.arrow.draw),
+    );
     // 1 de cada 2 se recupera (§5.1).
     if (h.arrow.id.isEven) camp.inventory.add(CombatItems.flecha, 1);
   }
@@ -1723,7 +1749,13 @@ class CombatController implements DuelHost {
       hurtAngle = double.nan;
     }
     hurt.value++;
-    _kick(0.02 * (hurtAngle.isNaN ? 0 : -hurtAngle.sign), 0.03);
+    // Pausa corta, sacudida según el daño, la mano desacomodada y el
+    // golpe sordo con resoplido (§4.6.1).
+    final kick = HitFeedback.hurtKick(dmg);
+    _kick(kick * 0.7 * (hurtAngle.isNaN ? 0 : -hurtAngle.sign), kick);
+    game.slowTime(HitFeedback.hurtStop, 0.05);
+    _knockHand = 1;
+    GameSounds.combat(SfxKind.hurt, pitch: 0.95 + 0.1 * ((_clock * 7.3) % 1));
     // Te pegaron cargando: se pierde la carga (§17.8).
     if (spellHand.interrupt()) {
       view.fizzle(_myPos + _myPos.normalized() * 0.2);
@@ -1972,6 +2004,7 @@ class CombatController implements DuelHost {
       spell: s.id,
     );
     _myHit(key, hit);
+    creatures.hitReaction(key, at - _eye, HitFeedback.recoilRanged(charge));
     _spellBurst(at, s, big: charge >= 0.99);
     GameSounds.combat(_spellSound(s), gain: 0.9, pitch: 1.1);
     hitMarkFull = charge >= 0.99;
@@ -2111,6 +2144,8 @@ class CombatController implements DuelHost {
       if (x.wild) _keepOff(d.goal, x.minGap);
       d
         ..look = x.look.length2 > 1 ? x.look : null
+        // Encara a su blanco aunque rodee o retroceda (§4.6.1).
+        ..face = x.tired || x.look.length2 <= 1 ? null : x.look.clone()
         ..gesture = x.tired
             ? BodyGesture.sleep
             : (x.crouch ? BodyGesture.sit : BodyGesture.stand)
@@ -2175,16 +2210,32 @@ class CombatController implements DuelHost {
           }
       }
     }
+    // El brillo en la cabeza: crece y pulsa a 6 Hz (§18.6).
     if (head != null && _clock % 0.05 < 1 / 60) {
-      view.trail(head, color * (0.5 + 0.8 * p), size: 0.06 + 0.12 * p);
+      final pulse = 0.85 + 0.15 * math.sin(_clock * 2 * math.pi * 6);
+      view.trail(head, color * (0.6 + 0.5 * p), size: (0.1 + 0.16 * p) * pulse);
+    }
+    // Embestida y salto: destellos en el suelo hacia donde va a caer.
+    if (!w.technique && w.move.dash > 0 && _clock % 0.05 < 1 / 60) {
+      final to = w.aim - w.pos;
+      to.sub(up * to.dot(up));
+      final len = math.min(to.length, w.move.dash);
+      if (len > 0.3) {
+        to.normalize();
+        final n = 1 + (4 * p).floor();
+        for (var i = 1; i <= n; i++) {
+          final at = w.pos + to * (len * i / 5) + up * 0.05;
+          view.trail(at, color * 0.7, size: 0.05);
+        }
+      }
     }
   }
 
   static vm.Vector3 _moveColor(WildMoveKind k) => switch (k) {
-    WildMoveKind.bite => vm.Vector3(1.7, 1.7, 1.5),
-    WildMoveKind.sweep => vm.Vector3(1.9, 0.75, 0.15),
-    WildMoveKind.lunge => vm.Vector3(1.9, 0.2, 0.12),
-    WildMoveKind.leap => vm.Vector3(1.2, 0.35, 1.9),
+    WildMoveKind.bite => vm.Vector3(1.3, 1.3, 1.15),
+    WildMoveKind.sweep => vm.Vector3(1.4, 0.55, 0.1),
+    WildMoveKind.lunge => vm.Vector3(1.4, 0.15, 0.1),
+    WildMoveKind.leap => vm.Vector3(0.9, 0.3, 1.4),
   };
 
   /// Las salvajes no salen (§3): a 1 u de la pared vuelven hacia dentro.
@@ -2222,7 +2273,8 @@ class CombatController implements DuelHost {
         if (e.target == 'j:$_me') _impactOnMe(f, e);
         final w = b.fighters[e.actor];
         if (w != null && e.at != null && e.text.isNotEmpty) {
-          view.burst(e.at!, FightZoneView.elementColor(w.c.elements.first), big: true);
+          // La técnica: chica y suave (§18.6), no un estallido en la cara.
+          view.soft(e.at!, FightZoneView.elementColor(w.c.elements.first));
         } else if (w != null && w.wild) {
           // El golpe: destello en la cabeza (§18.2).
           final k = f.wildKeys[w.id];
@@ -2257,7 +2309,7 @@ class CombatController implements DuelHost {
       case FightEventKind.ability:
         final t = Techniques.byId(e.text);
         if (e.at != null && t != null) {
-          view.burst(e.at!, FightZoneView.elementColor(t.element), big: true);
+          view.soft(e.at!, FightZoneView.elementColor(t.element));
         }
         _logLine(
           '${name(e.actor)}: ${t?.name ?? 'habilidad'}${e.value == 1 ? ' · ¡Combo!' : ''}',
@@ -2353,7 +2405,7 @@ class CombatController implements DuelHost {
         (1 - equipment.damageReduction);
     final through = melee.damageThrough(r, dmg);
     if (through > 0) _hurt(through, from: wpos);
-    _guardEffects(r, me + look * 0.6 + me.normalized() * 0.3);
+    _guardEffects(r, me + look * 0.6 + me.normalized() * 0.3, attacker: k);
     if (f.host) {
       f.fight.guardOutcome(_me, w.id, r);
     } else {
@@ -2361,10 +2413,22 @@ class CombatController implements DuelHost {
     }
   }
 
-  void _guardEffects(GuardResult r, vm.Vector3 at) {
+  void _guardEffects(GuardResult r, vm.Vector3 at, {String? attacker}) {
     switch (r) {
       case GuardResult.parried:
         if (melee.weapon.kind == WeaponKind.shield) _shove = 1;
+        // La salvaje se tambalea a la vista: el retroceso del fuerte.
+        if (attacker != null) {
+          final c = creatures.centerOf(attacker);
+          if (c != null) {
+            creatures.hitReaction(
+              attacker,
+              c - _myPos,
+              HitFeedback.recoil(SwingKind.heavy),
+              warm: true,
+            );
+          }
+        }
         // Destello, cámara lenta, campanada (§4.4).
         view.burst(at, vm.Vector3(2.6, 2.3, 1.2), big: true);
         view.burst(at, vm.Vector3(2.4, 2.0, 0.8), big: true);
@@ -2380,6 +2444,7 @@ class CombatController implements DuelHost {
         view.burst(at, shield ? vm.Vector3(1.6, 1.2, 0.7) : vm.Vector3(2.2, 1.8, 1.0));
         GameSounds.combat(SfxKind.clang, pitch: shield ? 0.55 : 1);
         _kick(0.012, 0.015);
+        game.slowTime(HitFeedback.blockStop, 0.05);
       case GuardResult.guardBroken:
         _blockKick = 1;
         view.burst(at, vm.Vector3(1.8, 0.7, 0.4), big: true);

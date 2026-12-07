@@ -459,8 +459,22 @@ detrás, el camino más corto cruzaba la nuca, y las especies sin patas no
 tenían tope.
 
 - El giro (`lookYaw`) y el cabeceo (`lookPitch`) se guardan en radianes
-  respecto del cuerpo. Se acercan a la meta a 5 rad/s por ese camino,
-  así que nunca cruzan por detrás.
+  respecto del cuerpo. Se acercan a la meta por ese camino, así que
+  nunca cruzan por detrás.
+  - Desde el 2026-12-07 (`combate.md` §4.6.1) lo hacen con un resorte
+    crítico (ω = 14 rad/s) y un tope de 360°/s (2π rad/s), en vez de
+    5 rad/s lineal.
+  - La cabeza va estabilizada en el mundo: el giro del cuerpo en el
+    cuadro se descuenta del `lookYaw`.
+  - El cuerpo gira con velocidad angular limitada: busca 20 × el error,
+    con aceleración ≤ 40 rad/s², tope 6 / tamaño rad/s y nunca más de
+    √(2 × 40 × error), para frenar a tiempo. Con ganancia
+    más baja el cuerpo se atrasa respecto de su velocidad y las patas
+    saltan de lado (`body_quality_test`).
+  - Con `faceTarget` (la pelea), el cuerpo encara a su blanco en vez de
+    a su velocidad.
+- Un golpe le da un retroceso (`recoil`): un resorte crítico (ω = 16) en
+  la posición de la cabeza que la columna sigue, más un alzar la cabeza.
 - Si la meta queda detrás y del otro lado, la cabeza se queda en el tope
   del lado en que estaba.
 - Topes por plano de cuerpo:

@@ -46,6 +46,22 @@ class WeaponPose {
 
   static const rest = WeaponPose();
 
+  /// Esta pose desplazada (el rebote del arma y el desacomodo al recibir,
+  /// §4.6.1).
+  WeaponPose nudged({double dy = 0, double dz = 0, double dPitch = 0}) =>
+      dy == 0 && dz == 0 && dPitch == 0
+      ? this
+      : WeaponPose(
+          x: x,
+          y: y + dy,
+          z: z + dz,
+          yaw: yaw,
+          pitch: pitch + dPitch,
+          roll: roll,
+          extend: extend,
+          off: off,
+        );
+
   WeaponPose lerp(WeaponPose o, double k) => WeaponPose(
     x: x + (o.x - x) * k,
     y: y + (o.y - y) * k,

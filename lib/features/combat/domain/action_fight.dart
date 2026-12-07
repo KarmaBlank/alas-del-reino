@@ -172,6 +172,10 @@ class Fighter {
   /// Lo más cerca que se pone de su blanco (§18.2: no se pega).
   double get minGap => radius + 0.6;
 
+  /// Dónde frena al dar su golpe (§18.6): a su alcance, no encima, para
+  /// que el jugador le siga viendo la cabeza.
+  double get strikeGap => math.max(moveRange * 0.85, minGap);
+
   /// Atención por blanco (§8.1): `j:id` del jugador o el id de una
   /// compañera.
   final Map<String, double> attention = {};
@@ -1098,10 +1102,10 @@ class ActionFight {
         }
       case BrainState.strike:
         if (!w.technique) {
-          // Va hacia la marca y frena antes de pegarse (§18.2).
+          // Va hacia la marca y frena a su alcance (§18.2, §18.6).
           final dir = w.aim - w.pos;
           final len = dir.length;
-          final gap = w.minGap;
+          final gap = w.strikeGap;
           w.goal.setFrom(len > gap ? w.aim - dir / len * gap : w.pos);
           w.speed = w.lunging ? math.max(8, w.move.dash / dashTime) : 8;
         }

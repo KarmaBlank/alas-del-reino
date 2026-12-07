@@ -22,12 +22,34 @@ abstract final class HitFeedback {
     return HitMaterial.flesh;
   }
 
-  /// Cuánto se congela el mundo al conectar (s).
-  static double hitStop(SwingKind k) => switch (k) {
-    SwingKind.light1 || SwingKind.light2 => 0.045,
-    SwingKind.light3 => 0.055,
-    SwingKind.heavy => 0.07,
+  /// Cuánto se congela el mundo al conectar (s, §4.6.1): el fuerte sube
+  /// con la carga hasta 90 ms.
+  static double hitStop(SwingKind k, {double charge = 0}) => switch (k) {
+    SwingKind.light1 || SwingKind.light2 => 0.055,
+    SwingKind.light3 => 0.065,
+    SwingKind.heavy => 0.075 + 0.015 * charge.clamp(0.0, 1.0),
   };
+
+  /// Cuánto retrocede la cabeza de la criatura (pico, × su tamaño).
+  static double recoil(SwingKind k) => switch (k) {
+    SwingKind.light1 || SwingKind.light2 => 0.12,
+    SwingKind.light3 => 0.18,
+    SwingKind.heavy => 0.28,
+  };
+
+  /// El retroceso de una flecha o un hechizo (a tope, el doble).
+  static double recoilRanged(double charge) => charge >= 0.95 ? 0.2 : 0.1;
+
+  /// Pausa al recibir un golpe y al bloquearlo (s).
+  static const hurtStop = 0.06, blockStop = 0.04;
+
+  /// La sacudida al recibir [damage] (rad): sube con el daño, con tope.
+  static double hurtKick(double damage) =>
+      (0.015 + 0.0015 * damage).clamp(0.015, 0.06);
+
+  /// Cuánto dura el rebote del arma al conectar y el desacomodo de la
+  /// mano al recibir (s).
+  static const bounceTime = 0.15, knockTime = 0.25;
 
   /// El temblor de cámara (giro, cabeceo) en rad.
   static (double, double) kick(SwingKind k) => switch (k) {
@@ -45,7 +67,7 @@ abstract final class HitFeedback {
   };
 
   /// La cámara lenta del parry: (segundos, escala del tiempo).
-  static const parrySlow = (0.1, 0.25);
+  static const parrySlow = (0.2, 0.25);
 
   /// El destello del parry (s).
   static const parryFlash = 0.15;

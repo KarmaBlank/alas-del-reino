@@ -10,16 +10,33 @@ import 'package:vector_math/vector_math.dart';
 /// `combate.md` §4.2, §4.6 y §4.8: lo que hace que un golpe se sienta.
 void main() {
   group('feedback (§4.6)', () {
-    test('parón entre 40 y 70 ms; el fuerte el más largo', () {
+    test('parón entre 50 y 90 ms (§4.6.1); el fuerte el más largo y sube '
+        'con la carga', () {
       for (final k in SwingKind.values) {
-        expect(HitFeedback.hitStop(k), inInclusiveRange(0.04, 0.07));
+        for (final c in [0.0, 1.0]) {
+          expect(HitFeedback.hitStop(k, charge: c), inInclusiveRange(0.05, 0.09));
+        }
       }
       expect(
         HitFeedback.hitStop(SwingKind.heavy),
-        greaterThan(HitFeedback.hitStop(SwingKind.light1)),
+        greaterThan(HitFeedback.hitStop(SwingKind.light3)),
+      );
+      expect(
+        HitFeedback.hitStop(SwingKind.heavy, charge: 1),
+        closeTo(0.09, 1e-9),
       );
       expect(HitFeedback.knockback(SwingKind.heavy), 1.0);
       expect(HitFeedback.knockback(SwingKind.light1), 0.4);
+    });
+
+    test('retroceso y golpe recibido (§4.6.1)', () {
+      expect(HitFeedback.recoil(SwingKind.light1), 0.12);
+      expect(HitFeedback.recoil(SwingKind.heavy), 0.28);
+      expect(HitFeedback.recoilRanged(1), 0.2);
+      expect(HitFeedback.hurtKick(0), 0.015);
+      expect(HitFeedback.hurtKick(10), closeTo(0.03, 1e-9));
+      expect(HitFeedback.hurtKick(500), 0.06);
+      expect(HitFeedback.parrySlow, (0.2, 0.25));
     });
 
     test('el material sale del cuerpo y el elemento', () {

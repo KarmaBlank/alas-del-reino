@@ -323,6 +323,81 @@ clic al aire no movía nada; la pose se calculaba y nadie la dibujaba):
 - El parón dura poco y no cambia la regla: el paso fijo sigue contando
   igual, solo el mundo avanza más lento mientras dura.
 
+### 4.6.1 Que cada golpe se sienta (pedido del dueño, 2026-12-07)
+
+> «¿Se nota cuando le estás pegando a la criatura? ¿Se nota cuando la
+> criatura te pega a ti? […] El feedback es lo esencial en los juegos.»
+
+Todo es procedural (resortes y fórmulas), nunca un salto.
+
+**Cuando tú le pegas** (`HitFeedback`):
+
+| Golpe | Pausa de impacto | Retroceso de la cabeza (pico) | Flash en su malla |
+|---|---|---|---|
+| Débil 1 y 2 | 55 ms | 0,12 × tamaño | blanco, 0,08 s |
+| Tercero | 65 ms | 0,18 × tamaño | blanco, 0,08 s |
+| Fuerte | 75 + 15 × carga ms (≤ 90) | 0,28 × tamaño | rojo cálido, 0,1 s |
+| Flecha o hechizo | — | 0,1 × tamaño (0,2 a tope) | blanco, 0,08 s |
+
+- **El cuerpo reacciona**:
+  - Un resorte crítico (ω = 16 rad/s) empuja la cabeza en la dirección
+    del golpe. El torso la sigue por la cadena de la columna, así que no
+    salta: se va y vuelve en ~0,25 s.
+  - La cabeza también se alza (hasta 0,25 rad).
+  - El empuje del cuerpo entero (§4.6, `knockback`) sigue igual.
+- **El flash**: la malla de la criatura brilla 0,08 s y se apaga con
+  fundido. No es un cartel.
+- **Partículas y sonido**: ya estaban (chispas por material; sonido
+  carnoso, duro o mojado, más grave en el fuerte).
+- **Cámara y mano**:
+  - El tirón de cámara ya estaba.
+  - El arma rebota: la mano va 0,03 hacia atrás y se cabecea 0,1 rad, y
+    vuelve en 0,15 s.
+- **Número de daño**: §18.5.
+- **Al aire**: solo el silbido, sin pausa, rebote ni reacción, para que
+  se note la diferencia.
+
+**Cuando ella te pega**:
+
+- Pausa de 60 ms.
+- Sacudida de cámara según el daño: 0,015 + 0,0015 × daño rad, con
+  tope de 0,06.
+- La mano y el arma se desacomodan: 0,05 hacia atrás y 0,04 hacia
+  abajo, y vuelven en 0,25 s.
+- Viñeta roja breve en el borde con la cuña de dirección (§18.4).
+- Sonido de golpe recibido (`SfxKind.hurt`): un golpe sordo y un
+  resoplido del viajero.
+- **Bloqueado**:
+  - El escudo o el arma se sacuden (`blockKick`), con chispas y madera
+    o metal.
+  - La estamina baja en la barra bajo la mira.
+  - Pausa de 40 ms.
+- **Parry**:
+  - Destello y sonido agudo.
+  - **Cámara lenta de 0,2 s a ×0,25**.
+  - La criatura recibe el retroceso del fuerte (pico 0,28 × tamaño) y el
+    flash, además del tambaleo de la regla.
+
+**Movimiento fluido de la criatura** (`criaturas.md` §4.5.4):
+
+- **La cabeza**:
+  - Va hacia su meta con un resorte crítico (ω = 14 rad/s) y un tope de
+    360°/s entre giro y cabeceo juntos.
+  - Está **estabilizada en el mundo**: cuando el cuerpo gira, el cuello
+    lo descuenta, así que la cabeza no se arrastra con él (de ahí venía
+    el salto de 60°).
+- **El cuerpo**:
+  - Gira con una velocidad angular que busca 20 × el error, con
+    aceleración ≤ 40 rad/s², un tope de 6 / tamaño rad/s (tamaño ≥ 0,6)
+    y nunca más de √(2 × 40 × error), para frenar a tiempo.
+    Arranca y frena con suavidad. Quieta, deja de girar: las patas
+    plantadas no la siguen.
+  - En pelea **encara a su blanco** aunque se mueva de lado o hacia
+    atrás (al rodear o al recibir el empuje). Antes se volvía hacia su
+    velocidad: daba media vuelta y la cabeza tenía que deshacerla.
+- Preparación → golpe → reposo: las poses (alzar la cabeza, agacharse,
+  bajar la cabeza) son metas del mismo cuerpo, con sus resortes.
+
 ### 4.7 Recibir golpes, vida y cansarse
 
 - El golpe de una salvaje quita vida al jugador (§8.3) menos la
@@ -1166,3 +1241,24 @@ de dirección** en el borde que indica de dónde vino.
   pelea) muestra su número junto a la mira.
   - Sube y se apaga en 1 s.
   - Dorado y más grande si fue a tope o con reacción.
+
+### 18.6 Ajustes tras probar a1d968a (2026-12-07)
+
+- **Partículas de la técnica**:
+  - Colores saturados con el canal más fuerte ≤ 1,4 (antes se lavaban a
+    blanco o rosa).
+  - Estallidos chicos y suaves.
+  - **Nunca en la cara de la cámara**: cada chispa se achica y se
+    desvanece entre 1,4 u y 0,5 u de la cámara. Más cerca no se dibuja;
+    a lo sumo, un borde.
+- **Brillo de preparación**:
+  - Más grande (0,1 a 0,26) y pulsando a 6 Hz.
+  - En la embestida y el salto, además, una **estela de destellos en el
+    suelo** que va de la salvaje hacia donde va a caer. Así el patrón se
+    lee de un vistazo.
+- **No llena el cuadro**:
+  - Al dar su golpe avanza solo hasta su alcance: se queda a la
+    distancia mayor entre el 85 % de su alcance y `minGap`.
+  - La embestida y el salto también paran ahí, así que el jugador le
+    sigue viendo la cabeza.
+
