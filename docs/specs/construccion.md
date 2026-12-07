@@ -1,185 +1,380 @@
-# Spec: Bases, construcción, viaje rápido, establo, equipo de monturas y macetas (fase 9)
+# Spec: Construcción v2 — martillo, grilla 3D, materiales, caminos, escaleras y planos
 
-Estado: **Aprobado** (2026-12-06, «con las recomendaciones», por la orden
-del dueño de seguir). Implementación en `main`.
+Estado: **Aprobado** (2026-12-07). Lo que pidió el dueño cuenta como
+aprobado; las preguntas abiertas van en §14 con la recomendación, que es
+lo que se implementa.
 
-Paraguas: `loop_criaturas.md` §9.2 (equipo de monturas), §9.5 (bases y
-construcción), §9.8 (varias bases, todos editan, viaje rápido), §15
-(coop) y §19 (fase 9). Este spec baja esas secciones a números, datos,
-controles y presupuesto. Si algo choca, manda este spec para la fase 9.
+Reemplaza la parte de construcción de la fase 9 (antes §1–§6 y §11 de
+este spec). **Siguen vigentes sin cambios** el viaje rápido, el equipo
+de montura, el establo con compañeras y las macetas: quedaron en §11 tal
+cual estaban. La granja (corral, tierra arada) sigue en §12 y manda
+`granja.md`.
 
-Código nuevo en `lib/features/building/` (`domain`, `data`,
-`presentation`). Lo que se gasta sale del inventario de la fase 3
-(`lib/features/inventory`, `recursos.md`); los objetos y recetas nuevos
-van en sus catálogos (`item_catalog.dart`, `recipes.dart`).
-`world_game.dart`, `world_page.dart` y `follow_camera.dart` solo
-reciben ganchos chicos.
+Código: `lib/features/building/` (`domain`, `data`, `presentation`).
+Pruebas: `test/features/building/`.
 
 ---
 
-## 1. Qué entra y qué no
+## 0. Pedido del dueño (2026-12-07, «una parte muy importante»)
 
-**Entra**: fundar hasta 5 bases por mundo con una fogata, piezas en una
-grilla suave (suelo, pared, ventana, puerta, techo de paja, cerca, de
-madera y algunas de piedra), muebles (mesa de trabajo, cofre, maceta,
-farol, establo, nido incubador, altar de carreras), modo construcción con
-cámara libre y fantasma verde o rojo, desarmar con devolución total,
-deshacer de la sala (20 acciones), radio de base que crece, cofres
-compartidos de 24 casillas, mesa de trabajo como estación de crafteo,
-viaje rápido con cristales de viaje, establo donde las compañeras
-guardadas pasean y ayudan, equipo de montura (silla, alforjas, amuletos)
-que se ve puesto, plantas de Ecos del Tiempo en macetas.
+- Construir **como en Valheim** (martillo en la mano, fantasma que encaja,
+  piezas lindas de madera y piedra), **pero sin sus reglas**: nada de
+  soporte ni integridad; una pieza puede flotar. Libre **como Minecraft**.
+- **Intuitiva y ágil**: que responda en el acto.
+- **Grilla que se prende y se apaga**: con grilla encaja; sin grilla, se
+  pone donde apuntas.
+- Que se pueda hacer: casa del Hobbit, cabañas y casas, pavimentar con
+  piedra, caminos de tierra, de piedra y (más tarde) de concreto, un
+  pueblo entero con vallas, ventanas y escaleras; escaleras inclinadas y
+  verticales (de mano).
+- **Materiales**: se minan con el pico y se transforman (arcilla →
+  ladrillos). Materiales distintos para construir.
+- **Planos**: estructuras de ejemplo bonitas que trae el juego, y que el
+  jugador pueda hacer las suyas.
 
-**No entra** (anotado para después):
+## 1. Lo que cambia respecto de v1
 
-- **Pisos altos y escaleras**: caminar sobre un piso elevado pide que
-  `FlightWorld` sepa de plataformas a cierta altura; hoy solo sabe del
-  radio del suelo. Todo se construye a ras del suelo (un solo nivel) y
-  los techos van arriba de las paredes. Se reabre cuando haya una
-  pregunta de plataformas en `FlightWorld`.
-  - Ya hay una: el lomo de los colosales (`PlanetFlightWorld.deck`,
-    `colosales.md` §9.1). La **plaza** plana de la tortuga es la primera
-    superficie elevada caminable; construir ahí pide una base que viaja
-    con el colosal (`colosales.md` §9.3).
-- **Integridad estructural**: no hay (como dice §9.5).
-- **Efectos de la silla y los amuletos sobre la estamina y el hambre**:
-  la estamina y el hambre de montura (§4.2–4.3 del paraguas) aún no
-  existen en el código. Los números quedan en `GearEffects` (§8) para
-  que esa fase los lea; hoy el equipo se fabrica, se pone, se ve y las
-  alforjas ya guardan cosas.
-- **Huevos en el nido** (fase 10), **altar de carreras** (fase 12),
-  **criaturas que atacan de noche** (fase 6): las piezas existen y se
-  colocan; su uso llega con su fase. La regla «de noche no entran
-  criaturas que atacan» queda lista como `BaseRules.inside` para la
-  fase 6.
-
-## 2. Escala
-
-El viajero mide 0,2 u. Los números de §9.5 del paraguas (radio de 40 a
-120 u) son enormes a esa escala (una casa mide ~1,5 u). Se ajustan:
-
-| Cosa | Valor |
+| v1 | v2 |
 |---|---|
-| Celda de la grilla | **0,4 u** (dos veces el alto del viajero) |
-| Alto de pared | 0,42 u |
-| Radio de una base nueva | **12 u** |
-| Cada pieza suma | 0,2 u de radio |
-| Radio máximo | **40 u** (se llega con 140 piezas) |
-| Bases por mundo | **5** (§9.8) |
-| Piezas por base | 400 (cuida guardado y memoria) |
-| Distancia mínima entre centros de base | 2 × 12 u (no se pisan al nacer) |
+| Modo B con cámara libre, solo junto a una fogata | **Martillo en la mano**, en 1.ª persona, caminando. La cámara libre (B) queda como «vista de obra» opcional, en cualquier lugar |
+| Fundar una base con una fogata | La base nace sola con la **primera pieza** (la fogata ya no hace falta; fundar con fogata sigue valiendo) |
+| Un solo nivel a ras del suelo | **Grilla 3D**: niveles de 0,42 u; pisos altos, techos planos, torres |
+| Grilla siempre | **Grilla sí / no** (tecla G con el martillo) |
+| No en agua ni en pendiente > 25° | Se puede en el agua y en cualquier pendiente (muelles, diques, puentes) |
+| 17 piezas | **~45 piezas** en 8 categorías y 7 materiales |
+| 5 bases, 400 piezas, radio ≤ 40 u | **24 bases**, **2 000 piezas** cada una, radio ≤ 64 u |
+| No se camina sobre piezas | Pisos, bloques, escaleras y techos **se caminan**; las escaleras de mano **se trepan** |
 
-## 3. Fundar una base
+## 2. El martillo y los controles
 
-- Junto a una fogata (a menos de 3 u), fuera de toda base, **B** abre el
-  modo construcción con el aviso «Clic: fundar una base aquí». Al
-  fundarla, la fogata es su centro y su «arriba» es la vertical de ahí.
-- La base no muere si se desarma su fogata: su centro queda. Se borra
-  sola cuando no le quedan piezas ni fogata.
-- Al fundarla la tierra «trae semillas»: 3 semillas al azar (por la
-  semilla del mundo y el id de la base) al inventario de quien funda.
-- Con 5 bases, «Ya hay 5 bases en este mundo».
+- **Martillo de obra** (`martillo`, herramienta): receta a mano, palo 2,
+  piedra 2, fibra 1; se aprende al recoger piedra. Se elige en la barra
+  como cualquier herramienta.
+- Con el martillo en la mano (a pie, no montado), donde miras aparece el
+  **fantasma** de la pieza elegida: verde si se puede, rojo si no (con el
+  motivo abajo). Alcance: **4 u** desde los ojos (~10 celdas).
 
-## 4. Piezas
+| Entrada | Qué hace |
+|---|---|
+| Clic izquierdo | Coloca. **Mantenido**, sigue colocando en cada lugar nuevo que miras (pintar caminos, suelos, bloques, vallas): hasta 10 por segundo |
+| Clic derecho | Desarma lo apuntado (devuelve todo). Mantenido, sigue desarmando |
+| Q | Abre / cierra el **catálogo** (categorías y piezas; clic elige) |
+| R / Mayús + R | Gira (de a 90° con grilla, de a 15° sin grilla; las de borde se dan vuelta) |
+| Rueda | Gira, como R (Mayús + rueda sigue siendo el zoom) |
+| G | **Grilla sí / no**. El estado se ve en el aviso («Grilla» / «Libre») y se recuerda |
+| Ctrl + Z | Deshace (lo de la sala, 20 acciones, igual que v1) |
+| F | Copiar la pieza apuntada (elige su tipo y su giro: «cuentagotas») |
+| B | Vista de obra: cámara libre (WASD, E/Q suben y bajan) con los mismos clics |
 
-Cada pieza es una malla facetada pintada (el material `scenery.fmat` de
-la escenografía, con su luz Ghibli, acuarela y fundido), una
-**`InstancedMesh` por tipo** para todas las bases (§11).
+- Respuesta: el fantasma se recalcula **cada cuadro** (no a 30 Hz como
+  v1) y la pieza aparece en el acto en quien la pone (el anfitrión
+  confirma; si rechaza, se va con su polvo). El sonido y el polvo salen
+  al colocar.
+- Con el catálogo abierto el mouse se suelta; Q o Esc lo cierran.
+- Con el martillo, **E** sigue usando lo de delante (cofres, macetas).
 
-| Pieza | Encaje | Costo |
+## 3. La grilla 3D
+
+- Celda horizontal **0,4 u** (como v1) y nivel vertical **0,42 u** (el
+  alto de una pared). Los niveles se cuentan desde el centro de la base
+  (nivel 0 es el suelo de la fogata o de la primera pieza).
+- **Con grilla**, el fantasma cae en:
+  - *celda* (suelos, bloques, escaleras, techos, caminos): el centro de
+    una celda de un nivel;
+  - *borde* (paredes, ventanas, puertas, vallas, barandas, escalera de
+    mano): un lado de celda de un nivel;
+  - *esquina* (postes, columnas, establo, corral): un vértice;
+  - *libre* (muebles): cualquier punto a 0,1 u.
+- **Qué nivel**: si apuntas a una pieza, el fantasma va al lado de la cara
+  que miras (como Minecraft: mirar la cara de arriba de una pared pone la
+  pared de encima; mirar el borde de un suelo pone el suelo vecino). Si
+  apuntas al terreno, al nivel más cercano a ese suelo. Las piezas a ras
+  de suelo llevan un **zócalo** de medio nivel bajo tierra: en una ladera
+  el hueco no se ve.
+- **Sin grilla**: la pieza va donde apuntas (sobre la cara que miras, o
+  apoyada en el terreno), con su giro de a 15°; puede encimarse con otras.
+- Los **caminos** siempre se pegan al terreno (§6), con grilla o sin ella.
+- **Ocupado** (con grilla): dos piezas no comparten el mismo lugar (celda,
+  borde o esquina del mismo nivel y la misma capa). Sin grilla solo se
+  impide poner dos iguales en el mismo punto (< 0,03 u).
+- **Sin reglas de soporte**: nada se cae, nada pide estar conectado.
+
+## 4. Bases (anclas de obra)
+
+- Una base es el **marco** de la grilla (centro y «arriba») y la unidad de
+  guardado, de deshacer, de cofres y de radio.
+- **Nace sola**: al colocar una pieza fuera de toda base, se funda una ahí
+  mismo (centro = el suelo bajo la pieza). Sin fogata. Recibe un nombre
+  de la lista y, como en v1, «la tierra trae semillas» (3) al que la
+  funda.
+- Una pieza a menos del **radio** de una base va a esa base (la más
+  cercana). Radio: 16 u + 0,1 u por pieza, tope **64 u** (un pueblo).
+- **24 bases** por mundo, **2 000 piezas** por base. Entre centros, al
+  menos 16 u. Con 24, «Ya hay 24 obras en este mundo».
+- Una base sin piezas ni fogata se borra sola (v1).
+
+## 5. Piezas y materiales
+
+### 5.1 Materiales de obra
+
+| Material | De dónde sale | Se ve |
 |---|---|---|
-| Suelo de madera | celda | madera 2 |
-| Suelo de piedra | celda | piedra 3 |
-| Pared de madera | borde | madera 2, palo 1 |
-| Pared de piedra | borde | piedra 4 |
-| Ventana | borde | madera 2, palo 2 |
-| Puerta | borde (se pasa) | madera 3, cuerda 1 |
-| Techo de paja | celda, gira de a 90° (dos enfrentados = techo a dos aguas) | fibra 3, palo 2 |
-| Cerca | borde | palo 3, fibra 1 |
-| Hastial de madera (§15) | borde | madera 2, palo 2 |
-| Establo | 4×4 celdas (1,6 u: caben las criaturas, que miden hasta 1,4 u) | madera 12, fibra 8, cuerda 3 |
-| Nido incubador | libre | hoja 6, fibra 4, palo 2 |
-| Mesa de trabajo | libre | madera 6, piedra 2, cuerda 2 |
-| Cofre | libre | madera 5, cuerda 1 |
-| Maceta | libre | piedra 2, fibra 1 |
-| Farol | libre | palo 2, resina 1, fibra 1 |
-| Altar de carreras | libre | piedra 6, madera 2 |
-| Corral (`granja.md` §6) | esquina, 4×4 celdas | madera 4, palo 12, fibra 4 |
+| Madera | talar (fase 3) | tablas y troncos |
+| Piedra | picar o recoger | piedras irregulares con mortero |
+| **Sillar** | mesa de cantero: 2 piedras → 1 sillar | piedra tallada, bloques parejos |
+| **Ladrillo** | horno: 2 arcillas → 2 ladrillos | rojo terracota |
+| **Teja** | horno: 2 arcillas → 3 tejas | tejado rojo ondulado |
+| **Adobe** | a mano: 2 barros + 1 fibra → 2 adobes | ocre liso (paredes de tierra, casa del Hobbit) |
+| Paja | fibra (fase 3) | techo de paja |
+| **Vidrio** | horno: 2 arenas → 1 vidrio | ventanas con cristal |
+| **Grava** | a mano: 1 piedra → 3 gravas | camino de grava |
+| **Cemento** | horno: 2 piedras + 2 arenas → 2 cementos | (más tarde) concreto |
 
-- **Madera y paja al inicio, piedra después**: las de piedra piden haber
-  hecho una mesa de trabajo en esa base (la mesa «enseña» la piedra).
-- **Encaje**:
-  - *celda*: el centro de una celda de la grilla de la base;
-  - *esquina*: un vértice de la grilla (el establo), girando de a 90°;
-  - *borde*: el lado de una celda más cercano a donde se apunta, con su
-    giro (0° o 90°);
-  - *libre*: cualquier punto, a 0,1 u, girando de a 15°.
-- **Altura**: cada pieza se apoya en el suelo bajo su centro, alineada
-  con el «arriba» de la base (no con la ladera). Suelos y paredes llevan
-  un zócalo de 0,15 u bajo tierra para que no se vean huecos en
-  pendientes suaves. Los techos van a la altura de la pared más alta de
-  su celda (o 0,42 u sobre el suelo si no hay).
-- **No se puede** (fantasma rojo):
-  - fuera del radio de la base;
-  - en agua;
-  - con pendiente de más de 25° bajo la pieza;
-  - donde ya hay una pieza del mismo lugar: misma celda para las de
-    celda, mismo borde para las de borde, o a menos de 0,15 u para las
-    libres;
-  - sin los materiales.
-- Las paredes, ventanas, cercas, cofres, mesas y el establo **chocan**
-  con el viajero (cápsulas en `obstacles`, una entrada por base). La
-  puerta se pasa: solo sus marcos chocan.
+- **Arcilla** (`arcilla`) es un material nuevo del pico: capa de 2 bajo la
+  arena de playa y bajo el barro del pantano, y en orillas de río y lago
+  (columnas a menos de 3 u del agua dulce, 1 capa bajo la de arriba). Se
+  pica de un golpe. Código de cubito nuevo al final de `DigMaterial`.
+- **Estaciones** (piezas que enseñan recetas cerca, como la mesa de v1):
+  - **Mesa de trabajo** (v1): madera, adobe y lo de v1.
+  - **Mesa de cantero** (nueva, libre; piedra 6, madera 2): sillar,
+    grava y las piezas de sillar.
+  - **Horno** (nuevo, libre; piedra 8, arcilla 4): ladrillo, teja, vidrio,
+    cemento. Echa humo y brilla de noche.
+  - Cerca = a menos de 3 u. `Station.kiln` y `Station.mason` en
+    `recipes.dart`.
+- Piezas de piedra y sillar ya **no** piden mesa en la base (eso era una
+  regla de v1): las de sillar, ladrillo, teja y vidrio ya cuestan
+  materiales que salen de una estación, y eso basta.
 
-## 5. Modo construcción (B)
+### 5.2 Catálogo
 
-- **B** (o Esc) entra y sale. La cámara pasa de la del viajero a la
-  **cámara libre** con un fundido de 0,4 s (se mezclan posición y
-  mirada), y al salir vuelve igual.
-- Cámara libre:
-  - mouse mira;
-  - WASD vuela;
-  - **E** sube y **Q** baja;
-  - Mayús va el doble de rápido;
-  - la rueda acerca o aleja en la dirección de la mirada.
-- La cámara no sale de la base (radio + 4 u), no baja del suelo + 0,2 u
-  ni sube más de 12 u.
-- Se apunta con el **centro de la pantalla** (un rayo contra las piezas y
-  el suelo, hasta 30 u).
-  - **Clic izquierdo** coloca.
-  - **Clic derecho** desarma la pieza apuntada y devuelve todo.
-  - **R** gira; Mayús + R gira al revés.
-  - **1–9** eligen pieza de la página y **F** cambia de página.
-  - **Ctrl + Z** deshace.
-- Fantasma: verde (se puede) o rojo (no), semitransparente, sin sombra.
-- La barra de piezas abajo, en el estilo cuaderno: ícono, nombre, costo
-  en verde o gris y lo que hay en el inventario + cofres de la base.
-- El viajero se queda quieto donde estaba (como con el inventario
-  abierto).
-- Con control: el stick derecho mira y RT coloca; mover la cámara libre
-  y elegir pieza es con el teclado por ahora (decidido al implementar,
-  regla 5: lo más simple; LB/RB y el stick izquierdo quedan para después).
+Las piezas viejas conservan su id y su índice (lo guardado sigue igual);
+las nuevas van al final de `Pieces.all`. Cada pieza tiene **categoría**
+(pestaña del catálogo) y **forma de pisar** (§7).
 
-## 6. Pagar, desarmar y deshacer
+| Categoría | Piezas (material) | Encaje |
+|---|---|---|
+| Suelos | suelo (madera, piedra, sillar, ladrillo) | celda |
+| Bloques | bloque (piedra, sillar, ladrillo, adobe, tierra con pasto), medio bloque (madera, sillar) | celda |
+| Paredes | pared (madera, piedra, sillar, ladrillo, adobe), media pared (madera, sillar), hastial (madera, ladrillo) | borde |
+| Aberturas | ventana (madera), ventana con vidrio (sillar, ladrillo), ventana redonda (adobe), puerta (madera), **puerta redonda** (madera, para el Hobbit), arco (sillar) | borde |
+| Techos | techo de paja, techo de tejas, techo de tablas (inclinados), **loma de pasto** (curva de tierra con pasto: el techo del Hobbit), techo plano = un suelo arriba | celda |
+| Escaleras | escalera (madera, sillar) inclinada de un nivel, **escalera de mano** (madera) | celda / borde |
+| Vallas | cerca (v1), valla de tablas, baranda (madera), muro bajo (piedra), poste (madera), columna (sillar) | borde / esquina |
+| Caminos | camino de tierra, de grava, adoquines (piedra), losas (sillar), ladrillo, **concreto** (cemento) | celda pegada al terreno |
+| Muebles y otros | mesa de trabajo, mesa de cantero, horno, cofre, maceta, farol, nido, altar, establo, corral, lecho de paja, banco, mesa | libre / esquina |
 
-- **Se paga al colocar**, del inventario y, si falta, de los cofres de
-  esa base (§21.3 del paraguas). Al desarmar se devuelve **todo** a quien
-  desarma; lo que no cabe cae a sus pies.
-- **Un cofre con cosas no se desarma** («Vacía el cofre primero»), ni se
-  deshace su colocación: así nada se pierde ni hay que soltar cosas al
-  suelo desde otro sistema.
-- **Deshacer** (§9.8): la sala guarda las **últimas 20 acciones**
-  (colocar y desarmar).
-  - Deshacer un *colocar* desarma esa pieza y devuelve los materiales a
-    quien deshace.
-  - Deshacer un *desarmar* la vuelve a poner donde estaba y cobra a quien
-    deshace. Si no le alcanza, «Te faltan materiales».
-  - Si la pieza ya no está o el lugar se ocupó, esa acción se salta y se
-    deshace la anterior.
-- **Todos editan todo** (§9.8): cualquier jugador de la sala construye,
-  desarma, deshace y usa los cofres de cualquier base. No hay dueños.
+Costos: cada pieza en §15 (tabla de datos de `pieces.dart`); como regla,
+una pared o un suelo cuesta ~2 del material, un bloque ~3, un camino 1.
 
-## 7. Viaje rápido
+### 5.3 Cómo se ven
+
+- Mismas reglas que v1 (§15 viejo): facetadas, sin cubos planos, con las
+  marcas del material `scenery.fmat` (veta en la madera, piedra con
+  musgo), cada pieza 40–400 triángulos.
+- Ladrillo: hileras traslapadas, juntas hundidas, tonos de terracota.
+  Sillar: bloques casi parejos y biselados. Adobe: superficie lisa
+  apenas ondulada, esquinas redondeadas. Tejas: filas de canales.
+- Casa del Hobbit: la **loma de pasto** es un cuarto de cilindro de tierra
+  con la tapa verde del prado; cuatro juntas hacen un domo. La puerta y
+  la ventana redondas van en una pared de adobe.
+
+## 6. Caminos y pavimento
+
+- Son losetas de una celda que **siguen el terreno**: se apoyan en el
+  suelo bajo su centro y se **inclinan** con la ladera (la normal del
+  terreno), 0,03 u de alto, con un zócalo de 0,1 u. No usan niveles.
+- Se pintan arrastrando el clic (§2): cada celda nueva bajo la mira se
+  pavimenta y cobra 1 del material.
+- Con grilla, en celdas; sin grilla, la loseta va al punto exacto y gira
+  libre (para senderos curvos).
+- Un camino sobre otro camino lo **reemplaza** (cambia el material sin
+  desarmar a mano): devuelve el viejo y cobra el nuevo.
+- No se pone sobre la huerta (`granja.md`: `placeGuard`).
+- Esconden el pasto v2 de su celda (como los trozos de voxels,
+  `GrassTilesRenderer.hiddenAt`).
+- **Concreto**: el material existe ya (cemento del horno). «Más tarde»
+  queda para piezas de concreto de obra (paredes lisas, losas grandes).
+
+## 7. Caminar sobre lo construido y trepar
+
+La física no conoce las piezas: pregunta `FlightWorld.surfaceRadius`. La
+construcción pone **un piso por base cercana** en
+`PlanetFlightWorld.floors` (como el pedestal de los santuarios):
+
+- `WalkSurfaces` (dominio) arma, cuando cambia la base, una tabla por
+  celda con las **superficies que se pisan**: tapa de suelos, bloques,
+  medio bloques y techos planos; rampa de las escaleras (alto lineal a
+  lo largo); faldón de los techos inclinados.
+- La pregunta es: **la superficie más alta que no pase de los pies + 0,14
+  u** (un escalón). Así, bajo un piso alto se camina por abajo; encima,
+  por arriba; y la escalera te sube de a poco. Fuera de toda pieza, null
+  (manda el terreno).
+- La base pone su piso solo con el viajero (o tu montura) a menos de
+  radio + 4 u; lo saca al alejarse.
+- **Escalera de mano**: mirándola y yendo hacia adelante, subes a
+  **1,2 u/s**; hacia atrás, bajas; quieto, te quedas colgado. Arriba
+  sales caminando al piso de encima. Choca de frente (no la atraviesas).
+  El paso es fijo (120 Hz, `FixedStep`): sube `1,2/120` u por paso.
+- Paredes, ventanas, puertas (los marcos), vallas, bloques, columnas y
+  muebles sólidos **chocan** (cápsulas de `obstacles`, por base, como v1;
+  los bloques con 4 cápsulas bajas de su contorno).
+
+## 8. Agua (con la sesión de clima)
+
+- Toda pieza dice si **retiene agua** (`PieceDef.watertight`): bloques,
+  paredes de piedra, sillar, ladrillo y adobe, suelos de piedra, sillar y
+  ladrillo, muro bajo. La madera también, salvo vallas, barandas,
+  ventanas y puertas abiertas.
+- API de dominio para el agua líquida: `BuildState.watertightAt(base,
+  i, j, nivel)` y `WaterWalls.cellsOf(base)` (celdas y bordes estancos de
+  cada nivel), en el marco de la base. El agua que corre la consulta
+  para no pasar.
+- Se puede construir en el agua (muelles, diques, canales de piedra).
+
+## 9. Planos
+
+### 9.1 Planos del juego
+
+Generados por código (Dart puro, `Blueprints`), fijos y lindos, con
+piezas de §5. Cada uno es una lista de piezas con (tipo, celda, nivel,
+giro) relativa a su esquina:
+
+| Plano | Tamaño | Lleva |
+|---|---|---|
+| Casa del Hobbit | 4 × 4 celdas | domo de loma de pasto, frente de adobe con puerta y ventanas redondas, suelo de madera, farol |
+| Cabaña de troncos | 3 × 3 | suelo y paredes de madera, puerta, ventana, techo de paja a dos aguas con hastiales |
+| Casa de ladrillo | 4 × 3, dos pisos | ladrillo, ventanas con vidrio, escalera interior, piso alto, techo de tejas |
+| Torre de vigía | 2 × 2, cuatro niveles | sillar, escalera de mano, baranda arriba |
+| Plaza del pozo | 5 × 5 | losas, muro bajo redondo, cuatro faroles, bancos |
+| Corral con establo | 6 × 6 | establo, valla de tablas, camino de grava |
+
+### 9.2 Cómo se colocan (recomendación de §14)
+
+- En el catálogo, pestaña **Planos**. Con el martillo se ve el plano
+  entero como fantasma azul; R gira de a 90°; clic lo **proyecta**.
+- La proyección es un **andamio**: queda en el mundo (y se guarda) como
+  piezas pendientes, azules y transparentes, sin costo.
+- Apuntar a una pieza pendiente y hacer clic la **construye** (cobra esa
+  pieza). **Enter** construye de una todas las que alcancen, de abajo
+  hacia arriba. Clic derecho sobre el andamio lo quita entero.
+- Las pendientes que ya chocan con algo construido se saltan (se ven
+  rojas).
+
+### 9.3 Planos propios
+
+- Con el martillo, **Ctrl + C** sobre una pieza y luego sobre otra marca
+  una caja (de esquina a esquina, todos los niveles entre ellas): «Guardar
+  plano». Se guarda con nombre automático («Plano 3»).
+- Los planos propios son del **jugador** (`jugador_construccion.json`),
+  no del mundo: viajan contigo a otro mundo y otra sala. Máximo 500
+  piezas por plano, 40 planos.
+- Se colocan igual que los del juego. En coop, al proyectar uno, el
+  andamio viaja como cambio (`proyectado`), así todos lo ven.
+
+## 10. Coop y guardado
+
+- Igual que v1: el anfitrión decide, los demás piden, todos aplican.
+  Mensajes `f9pedido`, `f9cambios`, `f9hola`, `f9mundo`.
+- Cambios nuevos o ampliados:
+  - `construida` lleva el nivel en `h` (ya existía) y opcionalmente la
+    inclinación de un camino (`n`, la normal del terreno en el marco de
+    la base) y si se puso libre (`l`). Funda la base si hace falta
+    (`fb`: centro y arriba de la nueva).
+  - `cambiada` (un camino reemplaza a otro).
+  - `proyectado` (un plano: base, id del andamio, lista de piezas
+    pendientes) y `andamio` (quitar un andamio). Construir una pendiente
+    es un `construida` con `a` (andamio y su índice), que la saca.
+- Todo estado es Dart puro (`BuildState`, `WalkSurfaces`, `Blueprints`) y
+  se prueba solo. Lo guardado de v1 se lee igual (v1 → v2 sin pérdida:
+  los niveles salen de `h`).
+- Guardado: `mundos/<semilla>/bases.json` (con `"v":2` y los andamios) y
+  `jugador_construccion.json` (los planos propios y lo de v1).
+
+## 11. Lo que sigue de v1 sin cambios
+
+Viaje rápido, equipo de montura, establo con compañeras que ayudan y
+plantas de Ecos en macetas siguen como en v1: su texto está en el
+**Anexo A** (al final), sin cambios. El viaje sale de fogatas y
+santuarios, la mesa de trabajo sigue enseñando sus recetas, y el establo
+y las macetas se colocan con el martillo como cualquier pieza.
+
+## 12. Granja
+
+Manda `granja.md`. Lo de construcción: el **corral** es una pieza de
+esquina (4 × 4 celdas, al final de la lista de v1); la tierra arada no es
+pieza (vive en `FarmState`). La granja engancha `BuildState.placeGuard`
+(no hay suelo ni camino sobre la huerta) y `dismantleGuard` (no se
+desarma un corral con animales). Los cofres (pieza) guardan lo que dice
+`inventario.md` (sesión de interfaz).
+
+## 13. Rendimiento (60 FPS en una GTX 1060)
+
+| Qué | Presupuesto |
+|---|---|
+| Dibujos de piezas | una `InstancedMesh` por **tipo en uso** (no por pieza); un pueblo típico usa 15–25 tipos → ≤ 25 dibujos + sombra |
+| Triángulos | piezas de 40–400; **LOD**: a más de 60 u de la cámara la base pasa a la capa lejana con una **malla simple** por tipo (≤ 24 triángulos: su caja facetada con el color medio) y sin sombra; vuelve a la cercana a menos de 50 u |
+| Fundido | entra con dithering (0,5 s) y escala 0,85 → 1; se va achicándose (0,35 s); a lo lejos se desvanece entre 220 y 260 u; cambio de LOD con el dithering cruzado del material (sin salto) |
+| Andamios | una malla unida por andamio (se rearma al cambiar, ≤ 2 ms por 200 piezas), sin sombra, sin LOD (solo a menos de 120 u) |
+| CPU por cuadro | fantasma: un rayo contra las piezas de la base cercana (rejilla por celda, no la lista entera) y el terreno: ≤ 0,3 ms. Piso que se pisa: búsqueda en la tabla de celdas, O(1) |
+| Al cambiar algo | la base cambiada rearma su tabla de pisos y sus cápsulas: ≤ 1 ms para 2 000 piezas |
+
+Prueba: un pueblo de 1 500 piezas (el plano repetido) a la vista, 60 FPS
+en `flutter build windows --release`.
+
+## 14. Preguntas abiertas y la recomendación que se implementa
+
+1. **¿Piezas o cubitos?** → **Piezas** para construir (lindas, con forma,
+   baratas de dibujar instanciadas); los cubitos del pico siguen siendo
+   el **terreno**. Los **bloques** (§5.2) dan la sensación de Minecraft
+   dentro de la grilla de piezas. Se mezclan así: las piezas se apoyan en
+   el terreno con cubitos (el rayo usa `surfaceRadius`, que ya incluye
+   `voxelGround`); picar bajo una pieza no la mueve (no hay soporte).
+   Convertir piezas en cubitos o al revés: no.
+2. **¿Planos enteros o pieza por pieza?** → **Andamio** (§9.2): se
+   proyecta entero gratis y se llena pieza por pieza o de una con Enter.
+   Así un plano grande no exige juntar todo antes, y es tranquilo.
+3. **¿Fogata para fundar?** → No: la primera pieza funda (§4).
+4. **¿Cámara libre o martillo?** → **Martillo** en 1.ª persona como
+   Valheim (lo principal); la cámara libre queda en B para obras grandes.
+5. **¿Pendiente y agua?** → Se permite todo (libre). El zócalo esconde
+   los huecos en laderas suaves; en laderas fuertes se ven pilotes (el
+   zócalo de los suelos llega a medio nivel).
+6. **¿Concreto ya?** → El material (cemento) ya; las piezas de concreto
+   de obra, en una pasada siguiente (la loseta de concreto ya está).
+7. **¿Los muebles pisan la grilla?** → Libres, a 0,1 u, como v1.
+
+## 15. Datos y pruebas
+
+- Datos: `pieces.dart` (catálogo con categoría, forma de pisar,
+  estanqueidad, costo), `build_materials.dart` (objetos y recetas
+  nuevas), `blueprints.dart` (planos del juego y captura de planos
+  propios), `build_grid.dart` (encaje 3D), `walk_surfaces.dart` (pisos).
+- Pruebas (`test/features/building/`):
+  - encaje con grilla: celda, borde, esquina y nivel desde un golpe en el
+    terreno y desde la cara de una pieza (arriba, al costado);
+  - sin grilla: punto exacto, giro de a 15°, encimar;
+  - lugar ocupado por nivel; dos iguales en el mismo punto;
+  - la base nace con la primera pieza; radio y topes;
+  - pisos: la más alta bajo los pies + escalón; bajo un piso alto se
+    pasa por abajo; rampa de la escalera; escalera de mano sube y baja;
+  - caminos: inclinación con el terreno, reemplazo de material;
+  - recetas: estaciones, arcilla → ladrillo, teja, vidrio;
+  - planos: cada plano del juego entra en su caja, sin dos piezas en el
+    mismo lugar; proyectar, construir una, construir todas, quitar;
+    capturar un plano propio y colocarlo girado da las mismas piezas;
+  - guardado v1 → v2 y v2 ida y vuelta;
+  - mallas: cada pieza nueva tiene triángulos, normales de 1, entra en su
+    celda (+ alero) y su LOD tiene ≤ 24 triángulos.
+
+---
+
+# Anexo A — v1 vigente (viaje, equipo, establo, macetas)
+
+Texto de v1 sin cambios (sus números siguen mandando). Las referencias a
+«§4» y «§12» de adentro apuntan ahora a §5 y §10 de arriba.
+
+## A.7. Viaje rápido
 
 - Se viaja **desde** una fogata (sentado en ella) o **desde** un
   santuario despierto (a menos de 6 u), con **Y**: un menú con los
@@ -207,7 +402,7 @@ la escenografía, con su luz Ghibli, acuarela y fundido), una
 - **Fuentes nuevas de cristal y pluma** (hasta ahora no tenían): las
   traen las compañeras del establo (§9).
 
-## 8. Equipo de montura
+## A.8. Equipo de montura
 
 | Objeto | Receta (mesa de trabajo) | Efecto |
 |---|---|---|
@@ -233,7 +428,7 @@ la escenografía, con su luz Ghibli, acuarela y fundido), una
 - Los efectos sobre estamina, hambre y planeo quedan en `GearEffects`
   (ver §1) hasta que existan esos sistemas.
 
-## 9. Establo y compañeras que ayudan
+## A.9. Establo y compañeras que ayudan
 
 - Las compañeras que tienes **guardadas** (las del establo de
   `CompanionParty.stable`, fase 5) viven en la base de tu establo:
@@ -262,7 +457,7 @@ la escenografía, con su luz Ghibli, acuarela y fundido), una
 - No ayudan si el dueño está a más de 2 000 u (la base «duerme» lejos de
   todos).
 
-## 10. Plantas de Ecos en macetas
+## A.10. Plantas de Ecos en macetas
 
 Del catálogo de Ecos del Tiempo (`farming_catalog.dart`, solo lectura)
 se portan los datos de **12 cultivos**: nombre, rareza y tiempo de
@@ -299,159 +494,3 @@ crecimiento. Los precios y la XP de Ecos no se usan.
 - Comer una cosecha cura un poco, como las bayas. La cocina (fase 8) las
   usará como ingrediente.
 
-## 11. Presupuesto de rendimiento
-
-| Qué | Dibujos por pase |
-|---|---|
-| Piezas: 15 tipos, todas las bases | ≤ 15 |
-| Plantas (hojas y fruto, todas las macetas) | 2 |
-| Fantasma | 1 (solo construyendo) |
-| **Total** (pedido: una base completa ≤ 20) | **≤ 18** |
-
-- Una `InstancedMesh` por tipo con todas las piezas de todas las bases
-  (la `InstanceLayer` de la escenografía, un solo nivel). Una malla sin
-  instancias sale de la escena.
-- **Sombra**: se decide **por base** (no por pieza): una base da sombra
-  cuando su centro está a menos de **60 u** de la cámara y la deja pasadas
-  las **70 u** (margen para no alternar). Sus piezas pasan de la capa
-  cercana (con sombra) a la lejana (sin sombra) en ese momento; el cambio
-  de capa no se nota porque la malla es la misma. Más lejos no dan sombra.
-  No entran al reflejo del agua.
-- **Fundido**: nada aparece ni se va de golpe.
-  - Al colocar, la pieza entra con el dithering del material (0,5 s) y
-    crece de 0,85 a 1.
-  - Al desarmar, se achica a 0 en 0,35 s con polvo.
-  - A lo lejos se desvanece entre 160 y 200 u.
-  - Las plantas crecen con escala continua.
-- **CPU**: la escena de piezas solo se toca cuando cambia algo (no cada
-  cuadro), salvo las piezas que entran o se van, una por una. Las
-  ayudantes simulan a 30 Hz, solo cerca. El rayo de apuntar es a 30 Hz.
-- Guardado: los cambios no escriben al disco cada vez; se escriben como
-  mucho cada 20 s y al salir, como en la fase 3.
-
-## 12. Coop y guardado
-
-- Igual que la fase 3 (`recursos.md` §10.2):
-  - **el anfitrión decide**;
-  - los demás piden;
-  - todos aplican los cambios en orden.
-  Los mensajes van con prefijo `f9`: `f9pedido`, `f9cambios`, `f9hola`,
-  `f9mundo`.
-- **Cambios**: `fundada`, `construida`, `desarmada`, `borrada` (la base
-  sin piezas ni fogata), `cofre` (meter o sacar), `plantada`, `regada`,
-  `cosechada` y `ayuda`. Deshacer no tiene cambio propio: es un
-  `construida` o `desarmada` con `u` (y cuántas entradas salen de la
-  lista). En qué base vive tu establo es del jugador (no de la sala).
-- **Mundo** (lo escribe el anfitrión o quien juega solo):
-  `mundos/<semilla>/bases.json`, con bases, piezas, cofres, macetas y la
-  lista de deshacer.
-- **Jugador**: `jugador_construccion.json`, con el equipo del ave, las
-  alforjas y en qué base está su establo.
-- El estado es Dart puro (`BuildState`) y se prueba solo. Todo se
-  serializa y se reproduce (CLAUDE.md, coop).
-
-## 13. Teclas nuevas
-
-| Tecla | Qué hace |
-|---|---|
-| B | Modo construcción (entrar y salir) |
-| Y | Viaje rápido (en una fogata o un santuario) |
-| G | Equipo del ave (a pie, cerca de ella; lejos sigue siendo la prueba de la hierba v2) |
-| E | Sobre cofre, maceta o establo: abrir, plantar, regar, cosechar, llevar compañeras |
-| Construyendo | WASD, E/Q, Mayús, rueda, R, 1–9, F, Ctrl + Z, clic izquierdo y derecho (§5) |
-
-## 14. Pruebas
-
-- Grilla:
-  - del mundo a la grilla y de vuelta;
-  - celda y borde más cercanos con su giro;
-  - encaje libre.
-- Reglas:
-  - radio que crece con las piezas y su tope;
-  - 5 bases;
-  - lugar ocupado;
-  - fuera del radio;
-  - piedra sin mesa.
-- Pagar con inventario y cofre, y desarmar devolviendo todo.
-- Deshacer: colocar, desarmar, saltar lo que ya no vale y tope de 20.
-- Viaje: costo por distancia (mínimo 1), destinos y sin cristales.
-- Macetas: etapas, regado, cosecha con semillas.
-- Ayudantes: qué hace cada elemento y cuánto trae cada 120 s.
-- Equipo: un amuleto a la vez y efectos.
-- Guardado: el estado de ida y vuelta por JSON.
-- Mallas: cada pieza tiene triángulos y entra en su celda.
-
-## 15. Pulido para quien empieza (2026-12-06)
-
-Pedido del dueño: «falta el tema de construcción». Se revisó la fase 9
-como un jugador nuevo, con cuatro preguntas: ¿se entiende cómo fundar?
-¿las piezas encajan solas con un fantasma claro? ¿hay piezas suficientes
-y se ven bien? ¿sale una casita bonita en 5 minutos? Estos cambios mandan
-sobre lo de arriba.
-
-- **Fundar se entiende**: a pie, junto a una fogata (< 3 u) y fuera de
-  toda base, el aviso de abajo dice «B  Fundar una base aquí». Antes había
-  que adivinar la B. Al entrar, el aviso ya decía «Clic  Fundar una base
-  aquí».
-- **Encaje y fantasma**: ya encajaban solas (celda, borde, esquina) con
-  el fantasma verde o rojo claro y el motivo en el aviso. Nuevo: **R da
-  vuelta las piezas de borde** (giro de 180°). La puerta abre hacia el
-  otro lado, la ventana pone los postigos afuera y el hastial cae hacia el
-  otro lado. El lugar que ocupan es el mismo, así que nada cambia en lo
-  guardado. Las piezas viejas (giro 0° o 90°) quedan igual.
-- **Pieza nueva: Hastial de madera** (borde; madera 2, palo 2). Es la
-  pared del costado bajo el techo: tablas hasta el alto de pared y un
-  triángulo de tablas que sube 0,22 u siguiendo el faldón de paja, más
-  una viga. Cierra los extremos del techo a dos aguas, que antes quedaban
-  abiertos. Con R se elige hacia qué lado sube. Choca como una pared.
-  Son 16 tipos de pieza: 16 + 2 de plantas = 18 mallas, el mismo tope de
-  §11.
-- **Se ven del mundo, nada de cubos planos**. Las mallas siguen siendo
-  facetadas, con las marcas de `scenery.fmat`, y cada cara cae plana:
-  - postes: troncos de 6 caras, un poco más finos arriba;
-  - tablas: cada una apenas torcida, de ancho y tono distintos, con las
-    juntas del suelo salteadas;
-  - pared y suelo de piedra: piedras irregulares (cajas con las esquinas
-    movidas hacia adentro, por semilla fija) sobre un fondo de mortero
-    hundido;
-  - techo de paja: un fleco de mechones colgando en el alero;
-  - cerca: postes de tronco con punta.
-
-  Cada pieza queda en 60–360 triángulos (medido), instanciada: el costo
-  de GPU no cambia de forma visible. Tests (`piece_meshes_test.dart`):
-  - cada malla de borde o celda entra en su celda (más 0,1 u de alero, y
-    0,15 u hacia adentro para la hoja entreabierta de la puerta);
-  - las normales miden 1;
-  - el hastial queda bajo la cara de arriba del faldón que cierra;
-  - R da vuelta una pieza de borde sin cambiar su lugar.
-- **Una casita en 5 minutos**: una de 2 × 2 celdas lleva 4 suelos y
-  4 techos (dos filas enfrentadas, caballete al medio). En los lados
-  largos van 2 paredes, 1 ventana y 1 puerta; en los extremos,
-  4 hastiales (dos por lado, uno dado vuelta). Son 16 clics y cuesta
-  madera 25, palo 20, fibra 12 y cuerda 1. Se junta en unos minutos, con
-  el hacha y recogiendo palos y fibra.
-
-## 16. Granja: corral y tierra arada (2026-12-07)
-
-Pedido del dueño (granja como en Ecos y Minecraft). El detalle manda en
-**`granja.md`**; aquí, lo que toca a la construcción:
-
-- **Pieza nueva: Corral** (al final de `Pieces.all`, así no cambian los
-  índices de las demás). De **esquina**, 4 × 4 celdas (1,6 u) como el
-  establo; madera 4, palo 12, fibra 4. Cerca de troncos con una tranquera
-  abierta al frente, comedero y bebedero. Choca en sus cuatro lados salvo
-  la tranquera. Uso `PieceUse.pen`. Dentro viven hasta 8 animales de
-  granja (`granja.md` §6–§8). No se desarma con animales adentro.
-  Son 17 tipos de pieza: el tope de §11 pasa a **≤ 19** dibujos
-  (17 piezas + 2 de plantas de maceta); la granja suma los suyos aparte
-  (`granja.md` §11).
-- **Tierra arada**: no es una pieza. Vive en el estado de la granja
-  (`FarmState`) por base y celda de esta grilla (0,4 u). Se ara con la
-  azada en celdas libres: sin suelo (pieza de celda) ni pieza libre o de
-  esquina encima. Colocar un suelo sobre tierra arada no se puede
-  («Ahí hay huerta»); se desara con la azada primero.
-- **Establo**: sus compañeras, además de lo de §9, tienen el **oficio**
-  de `granja.md` §9 (regar la huerta, cultivar, cargar productos, minar,
-  pescar). «Traer piedras» pasa a llamarse **Minar** y trae más con el
-  nivel de la compañera.
-- Borrar una base borra su huerta y los animales de sus corrales.
