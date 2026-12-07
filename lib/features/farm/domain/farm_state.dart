@@ -32,6 +32,9 @@ class FarmState {
   final Map<int, PenState> pens = {};
 
   int seq = 0;
+
+  /// Crías nacidas (la vista lo usa para el aviso; no se guarda).
+  int births = 0;
   int nextId = 1;
 
   /// Sube con cada cambio (la vista se rearma solo entonces).
@@ -133,6 +136,34 @@ class FarmState {
         );
         if (c['g'] != null) gone[_int(c['g'])] = _d(c['h']);
         add(fx.spent, c['o']);
+      case 'comida':
+        final pen = pens[_int(c['pen'])];
+        final a = pen?.animals[_int(c['a'])];
+        if (pen == null || a == null) break;
+        add(fx.spent, c['o']);
+        if (!a.adult(now)) {
+          a.fed += BreedRules.feedCut;
+          break;
+        }
+        a.loveUntil = now + BreedRules.loveSec;
+        final cr = c['cr'];
+        final mate = cr is Map ? pen.animals[_int(cr['p'])] : null;
+        if (cr is! Map || mate == null) break;
+        final id = _int(cr['a']);
+        _bump(id);
+        pen.animals[id] = PenAnimal(
+          id: id,
+          species: a.species,
+          seed: _int(cr['sd']),
+          born: now,
+          since: now,
+        );
+        for (final p in [a, mate]) {
+          p
+            ..loveUntil = 0
+            ..coolUntil = now + BreedRules.coolSec;
+        }
+        births++;
       case 'sale':
         final pen = pens[_int(c['pen'])];
         final a = pen?.animals.remove(_int(c['a']));

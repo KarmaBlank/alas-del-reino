@@ -25,9 +25,10 @@ BuildState _build() {
 
 void main() {
   group('pieza', () {
-    test('el corral es la última pieza, de esquina y de uso corral', () {
+    test('el corral va después de las viejas, de esquina y de corral', () {
       final d = Pieces.of(Pieces.corral)!;
-      expect(Pieces.all.last, same(d));
+      expect(Pieces.indexOf(Pieces.corral),
+          greaterThan(Pieces.indexOf(Pieces.hastial)));
       expect(d.snap, Snap.vertex);
       expect(d.use, PieceUse.pen);
       expect(d.cost, {'madera': 4, 'palo': 12, 'fibra': 4});
@@ -156,6 +157,66 @@ void main() {
       final copy = FarmState()..loadJson(state.toJson());
       expect(copy.toJson().toString(), state.toJson().toString());
       expect(copy.nextId, state.nextId);
+    });
+  });
+
+  group('crianza', () {
+    late BuildState build;
+    late FarmState state;
+    late FarmAuthority host;
+    setUp(() {
+      build = _build();
+      state = FarmState();
+      host = FarmAuthority(state, () => build);
+      for (final sp in ['oveja', 'oveja', 'gallina']) {
+        state.apply(host.decide({'k': 'soltar', 'pen': 20, 'sp': sp},
+            now: 0, who: 'yo')!);
+      }
+    });
+
+    Map<String, Object?>? feed(int a, String f, double now) => host.decide(
+        {'k': 'alimentar', 'pen': 20, 'a': a, 'f': f}, now: now, who: 'yo');
+
+    test('dos de la misma especie enamoradas tienen una cría', () {
+      final ids = state.penAnimals(20).keys.toList();
+      // La gallina no come trigo... sí; la oveja no come bayas.
+      expect(feed(ids[0], 'baya', 10), isNull);
+      final c1 = feed(ids[0], 'trigo_dorado', 10)!;
+      expect(c1['cr'], isNull);
+      expect(state.apply(c1, me: 'yo').spent, {'trigo_dorado': 1});
+      expect(state.penAnimals(20)[ids[0]]!.inLove(20), isTrue);
+      // Enamorada ya no come: se pasa a la otra.
+      final c2 = feed(ids[0], 'trigo_dorado', 20)!;
+      expect(c2['a'], ids[1]);
+      expect(c2['cr'], isNotNull);
+      state.apply(c2);
+      final pen = state.penAnimals(20);
+      expect(pen.length, 4);
+      final baby = pen.values.last;
+      expect(baby.species, FarmAnimals.sheep);
+      expect(baby.adult(20), isFalse);
+      expect(baby.size(20), closeTo(BreedRules.babySize, 1e-9));
+      expect(baby.adult(20 + BreedRules.growSec), isTrue);
+      // Los padres: sin amor y 600 s sin criar.
+      for (final id in ids.take(2)) {
+        expect(pen[id]!.inLove(21), isFalse);
+        expect(pen[id]!.wants('trigo_dorado', 300), isFalse);
+        expect(pen[id]!.wants('trigo_dorado', 621), isTrue);
+      }
+      // A la cría la comida le resta 120 s.
+      state.apply(feed(baby.id, 'trigo_dorado', 30)!);
+      expect(baby.adultAt, 20 + BreedRules.growSec - BreedRules.feedCut);
+      // Por JSON queda igual.
+      final copy = FarmState()..loadJson(state.toJson());
+      expect(copy.toJson().toString(), state.toJson().toString());
+    });
+
+    test('solas no crían; el amor se pasa a los 30 s', () {
+      final hen = state.penAnimals(20).values.last;
+      state.apply(feed(hen.id, 'trigo_dorado', 0)!);
+      expect(hen.inLove(29), isTrue);
+      expect(hen.inLove(31), isFalse);
+      expect(state.penAnimals(20).length, 3);
     });
   });
 

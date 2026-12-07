@@ -96,7 +96,7 @@ class FarmPens {
   }
 
   /// Dibuja los animales de los corrales a la vista.
-  void draw(FarmBodies out, BuildState build, vm.Vector3 camera) {
+  void draw(FarmBodies out, BuildState build, vm.Vector3 camera, double now) {
     final alpha = _acc / PenWalker.step;
     for (final e in bodies.entries) {
       final piece = build.pieces[e.key];
@@ -120,8 +120,9 @@ class FarmPens {
         final k = k0 * k0 * (3 - 2 * k0);
         if (k <= 0.001) continue;
         final def = b.animal.species.def;
+        final len = def.length * b.animal.size(now);
         AnimalRig.pose(def,
-            len: def.length,
+            len: len,
             speed: w.speed,
             gait: w.speed / math.max(def.fleeSpeed, 0.1),
             headDown: w.move == PenMove.graze ? 1 : 0.2,
@@ -131,6 +132,15 @@ class FarmPens {
             sleep: w.sleepK);
         out.frame(at, f.direction(piece.yaw + heading));
         out.body(b.poses, at, def, k, 0.9 + (b.animal.seed % 21) / 100);
+        // Enamorado (§7): dos corazones (bolitas rojas) que suben.
+        if (b.animal.inLove(now)) {
+          final up = d;
+          for (var i = 0; i < 2; i++) {
+            final ph = (_clock * 0.5 + i / 2) % 1;
+            out.ball(at + up * (len * (0.8 + ph * 0.9)), 0.01 * (1 - ph * 0.4),
+                0xe8465a);
+          }
+        }
       }
     }
   }

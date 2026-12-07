@@ -457,6 +457,30 @@ class FarmController {
     _request({'k': 'soltar', 'pen': pen.id, 'sp': sp.id});
   }
 
+  String _fedText(Map<String, Object?> c) {
+    final a = _state.penAnimals((c['pen'] as num).toInt())[
+        (c['a'] as num).toInt()];
+    if (a == null) return '';
+    return a.adult(_age)
+        ? '¡Corazones! Dale de comer a otro de su especie'
+        : 'La cría crece más rápido';
+  }
+
+  /// El animal del corral [pen] más cercano que quiere [food], o null.
+  PenBody? _feedTarget(int pen, String food) {
+    PenBody? best;
+    var bd = double.infinity;
+    for (final b in _pens?.bodies[pen]?.values ?? const <PenBody>[]) {
+      if (b.leaving || !b.animal.wants(food, _age)) continue;
+      final d = b.at.distanceTo(_pos);
+      if (d < bd) {
+        bd = d;
+        best = b;
+      }
+    }
+    return best;
+  }
+
   /// Los que te siguen y ya entraron a un corral quedan encerrados
   /// (§5.4 a): se gasta 1 de la comida.
   final Set<int> _asked = {};
@@ -515,6 +539,34 @@ class FarmController {
         },
       );
       return;
+    }
+    // Dar de comer (§7): con su comida en la mano, dentro del corral.
+    final here = hand == null ? null : _penHere();
+    if (here != null) {
+      final feed = _feedTarget(here.id, hand!);
+      if (feed != null) {
+        final sp = feed.animal.species;
+        final baby = !feed.animal.adult(_age);
+        yield InteractOffer(
+          key: 'granja-comida:${here.id}',
+          point: feed.at + feed.at.normalized() * (sp.def.length * 0.3),
+          radius: PenRules.half,
+          reach: 1.0,
+          label: 'E  Dar de comer a ${baby ? 'la cría de ' : ''}'
+              '${sp.name.toLowerCase()}',
+          name: sp.name,
+          act: () {
+            _request({
+              'k': 'alimentar',
+              'pen': here.id,
+              'a': feed.animal.id,
+              'f': hand,
+            });
+            return true;
+          },
+        );
+        return;
+      }
     }
     // Cargar uno del corral a la mano (para llevarlo a otro, §6).
     for (final m in pens.bodies.entries) {
@@ -945,7 +997,7 @@ class FarmController {
     b.begin();
     final cam = game.cameraPosition;
     _wild?.draw(b, cam);
-    _pens?.draw(b, build(), cam);
+    _pens?.draw(b, build(), cam, _age);
     for (final d in _darts) {
       b.stick(d.position - d.direction * 0.09, d.position, 0.004, 0x8a6a44);
       b.ball(d.position - d.direction * 0.09, 0.008, 0xe9e2d0);
@@ -1155,6 +1207,8 @@ class FarmController {
         camp.say('Ya hay ${CageRules.maxPerWorld} jaulas en este mundo');
       case 'soltar':
         camp.say('No se pudo soltar aquí');
+      case 'alimentar':
+        camp.say('Ahora no quiere comer');
       case 'encerrar':
         _asked.remove((r['i'] as num?)?.toInt());
     }
@@ -1173,6 +1227,9 @@ class FarmController {
     _dirty = true;
     if (c['k'] == 'ida') {
       _wild?.remove((c['i'] as num).toInt(), dies: c['m'] == 'cazar');
+    }
+    if (c['k'] == 'comida' && c['j'] == _me) {
+      camp.say(c['cr'] != null ? '¡Nació una cría!' : _fedText(c));
     }
     if (c['k'] == 'entra' && c['g'] != null) {
       final g = (c['g'] as num).toInt();

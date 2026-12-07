@@ -243,8 +243,13 @@ dentro de un corral».
   dos quedan **600 s sin poder criar** (enfriamiento).
 - La cría nace a 0,55 de tamaño y es **adulta a los 1 200 s**; darle de
   comer le resta 120 s. Las crías no dan productos.
-- Todo se decide al aplicar el cambio (§10): igual en todas las PCs. La
-  semilla de la cría sale de `mixRoll(corral, id, hora)`.
+- Lo decide el anfitrión (§10): el pedido `alimentar` nombra al animal
+  más cercano en la PC de quien da; si ya no quiere, come el primero (por
+  id) que quiera. Si hay pareja, el cambio `comida` trae la cría (`cr`:
+  id, pareja y semilla de `mixRoll(corral, id, hora)`) y todas las PCs
+  la agregan igual.
+- Se ve: la cría más chica (crece con la hora), dos corazones rojos que
+  suben sobre los enamorados y el aviso «¡Nació una cría!».
 
 ## 8. Productos
 

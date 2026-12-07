@@ -4,6 +4,7 @@ import '../../building/domain/plants.dart';
 import '../../wildlife/domain/game_animals.dart';
 import 'farm_animals.dart';
 import 'farm_state.dart';
+import 'pens.dart';
 import 'plots.dart';
 
 /// Quien decide la granja (`granja.md` §10): el anfitrión, o quien juega
@@ -160,6 +161,38 @@ class FarmAuthority {
             'o': {food: 1},
           }),
           'b': piece.base,
+        };
+      case 'alimentar':
+        // Dar de comer (§7): al que pidió quien da (el más cercano en su
+        // PC) o, si ya no quiere, al primero que quiera.
+        final penId = _int(r['pen']);
+        final food = r['f'] as String? ?? '';
+        final all = state.penAnimals(penId);
+        final pick = all[_int(r['a'])]?.wants(food, now) ?? false
+            ? all[_int(r['a'])]
+            : ([...all.values]..sort((x, y) => x.id.compareTo(y.id)))
+                .where((x) => x.wants(food, now))
+                .firstOrNull;
+        if (pick == null) return null;
+        final change = out('comida', {
+          'pen': penId,
+          'a': pick.id,
+          'o': {food: 1},
+        });
+        if (!pick.adult(now)) return change;
+        // ¿Hay otro de su especie enamorado? Cría al instante, si cabe.
+        final mate = ([...all.values]..sort((x, y) => x.id.compareTo(y.id)))
+            .where((x) =>
+                x.id != pick.id &&
+                x.species == pick.species &&
+                x.adult(now) &&
+                x.inLove(now))
+            .firstOrNull;
+        if (mate == null || all.length >= PenRules.capacity) return change;
+        final id = state.nextId;
+        return {
+          ...change,
+          'cr': {'a': id, 'p': mate.id, 'sd': mixRoll(penId, id, now.floor())},
         };
       case 'sacar':
         final penId = _int(r['pen']);

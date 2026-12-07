@@ -46,6 +46,12 @@ abstract final class PenRules {
       b.piecesOf(base).where((p) => p.def.use == PieceUse.pen);
 }
 
+/// Crianza como Minecraft (`granja.md` §7).
+abstract final class BreedRules {
+  static const loveSec = 30.0, coolSec = 600.0, growSec = 1200.0;
+  static const feedCut = 120.0, babySize = 0.55;
+}
+
 /// Lo que la granja le prohíbe a la construcción (`construccion.md`
 /// §16). Lo consulta `BuildState` (anfitrión y avisos).
 abstract final class FarmGuards {
@@ -105,12 +111,42 @@ class PenAnimal {
   /// Desde cuándo junta su producto (§8).
   double since;
 
+  /// Enamorado hasta y sin poder criar hasta (§7).
+  double loveUntil = 0, coolUntil = 0;
+
+  /// Segundos que le quitó la comida a su crecer (crías, §7).
+  double fed = 0;
+
+  /// Hora en que es (o fue) adulto.
+  double get adultAt => born + BreedRules.growSec - fed;
+  bool adult(double now) => now >= adultAt;
+
+  /// Tamaño: la cría nace a 0,55 y llega a 1 al hacerse adulta.
+  double size(double now) {
+    if (adult(now)) return 1;
+    final k = ((now - born) / (adultAt - born)).clamp(0.0, 1.0);
+    return BreedRules.babySize + (1 - BreedRules.babySize) * k;
+  }
+
+  bool inLove(double now) => loveUntil > now;
+
+  /// Si come [food] ahora: crías siempre; adultos si no están
+  /// enamorados ni en su enfriamiento.
+  bool wants(String food, double now) {
+    if (!species.eats(food)) return false;
+    if (!adult(now)) return true;
+    return !inLove(now) && now >= coolUntil;
+  }
+
   Map<String, Object?> toJson() => {
         'i': id,
         'sp': species.id,
         'sd': seed,
         'n': born,
         'd': since,
+        if (loveUntil > 0) 'am': loveUntil,
+        if (coolUntil > 0) 'en': coolUntil,
+        if (fed > 0) 'co': fed,
       };
 
   static PenAnimal? fromJson(Object? j) {
@@ -123,7 +159,10 @@ class PenAnimal {
       seed: (j['sd'] as num?)?.toInt() ?? 0,
       born: (j['n'] as num?)?.toDouble() ?? -1e9,
       since: (j['d'] as num?)?.toDouble() ?? 0,
-    );
+    )
+      ..loveUntil = (j['am'] as num?)?.toDouble() ?? 0
+      ..coolUntil = (j['en'] as num?)?.toDouble() ?? 0
+      ..fed = (j['co'] as num?)?.toDouble() ?? 0;
   }
 }
 
