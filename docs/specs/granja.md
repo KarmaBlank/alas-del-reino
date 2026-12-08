@@ -121,6 +121,8 @@ Las dos van en la mano derecha (herramienta, de a 1).
   < 3 u («Regadera llena»), o sola mientras llueve sobre ti.
 - **Clic** riega un cuadro de **3 × 3** celdas alrededor de la apuntada
   (una carga). Arrastrar riega cada cuadro nuevo que pisa el centro.
+  Con la regadera en la mano se marcan en verde solo las celdas aradas
+  de ese cuadro (naranja si está vacía); sobre el pasto no se marca nada.
 - Una celda regada queda **mojada 240 s** (`PlotRules.wetSec`); se ve
   la tierra oscura y brillante.
 - **Lluvia**: cada 30 s, quien decide moja todas las celdas de las bases

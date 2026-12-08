@@ -5,6 +5,7 @@ import 'package:vector_math/vector_math.dart' as vm;
 
 import '../../../app/render_layers.dart';
 import '../../building/data/piece_meshes.dart';
+import '../../building/domain/base_grid.dart';
 import '../../scenery/data/mesh_arrays.dart';
 import '../../scenery/presentation/instance_layer.dart';
 import '../data/farm_meshes.dart';
@@ -123,7 +124,8 @@ class FarmView {
     if (_preview != null) root.remove(_preview!);
     final origin = cells.first.at.clone();
     final b = MeshBuilder();
-    const h = 0.19, lift = 0.035;
+    // La placa cubre la celda (0,7 u desde la obra ×1,75), con un margen.
+    const h = BaseRules.cell / 2 - 0.03, lift = 0.07;
     for (final c in cells) {
       final color = c.ok ? vm.Vector3(0.5, 1, 0.55) : vm.Vector3(1, 0.6, 0.3);
       final o = c.at - origin + c.up * lift;

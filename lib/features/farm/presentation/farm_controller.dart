@@ -441,8 +441,16 @@ class FarmController {
             : any
                 ? 'Clic  Regar  ·  $_can/${PlotRules.canCharges}'
                 : 'Aquí no hay huerta');
-        _showCells(sq, base,
-            (k) => _state.plotsOf(base.id).containsKey(k) && _can > 0);
+        // Solo se marcan las celdas aradas del cuadro: sobre el pasto
+        // salían placas naranjas que se leían como cuadros beige (§4.4).
+        final plots = _state.plotsOf(base.id);
+        _showCells(
+            [
+              for (final c in sq)
+                if (plots.containsKey(PlotRules.key(c.$1, c.$2))) c
+            ],
+            base,
+            (k) => _can > 0);
       case null:
         _setHint(_followHint());
         _view?.showCells(const [], 0);
