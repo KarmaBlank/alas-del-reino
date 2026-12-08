@@ -59,7 +59,20 @@ class _HudPainter extends CustomPainter {
     if (hud.bite) {
       final on = math.sin(hud.time * 2 * math.pi * 4) > -0.3;
       _bubble(canvas, center + Offset(0, -70 * k), k * (on ? 1.15 : 1.0),
-          '¡Pica!  Clic', on ? const Color(0xF2FFE3A0) : _paper);
+          '¡Pica!  ¡Clic!', on ? const Color(0xF2FFE3A0) : _paper);
+    }
+
+    // Final del lance (§4.2.6): «Cayó en tierra: apunta al agua» (rojo),
+    // «Se escapó… prueba otra vez», etc., grande sobre la mira.
+    final notice = hud.notice;
+    if (notice != null && hud.noticeAlpha > 0.01) {
+      canvas.saveLayer(
+          null,
+          Paint()
+            ..color = Color.fromRGBO(0, 0, 0, hud.noticeAlpha.clamp(0.0, 1.0)));
+      _bubble(canvas, center + Offset(0, -70 * k), k, notice,
+          hud.noticeRed ? const Color(0xF2F4B3A6) : _paper);
+      canvas.restore();
     }
 
     // El pez sacado: su nombre bajo la mira mientras se ve.

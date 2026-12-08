@@ -141,7 +141,8 @@ el alcance del golpe y la pose en la trampa, así que todo crece junto.
   cuerda. Herramienta en la mano.
 - **Mantener clic** (o RT) carga el lance 1,2 s; **soltar** lanza. La
   boya vuela 0,5 s en arco hasta **1,5 + 4,5 × carga** u delante.
-- Si cae en tierra: «Cayó en tierra». Si cae en agua, flota en la
+- Si cae en tierra: cartel «Cayó en tierra: apunta al agua» (§4.2.6). El
+  lance sale hacia la mira de la cámara. Si cae en agua, flota en la
   superficie con un vaivén de olas (seno de 0,02 u, 1,3 Hz).
 
 ### 4.2 Minijuego: pelea por lados (`fishing_minigame.dart`)
@@ -322,7 +323,7 @@ no se veía y no se entendía lo de jalar al lado contrario. Se cambia:
    (`hitWet` suave).
 3. **Picada clara**: el corcho se hunde **0,07 u** y tiembla, sale una
    salpicadura grande (1,0), suena un plop fuerte (`hitWet`, tono 1,4)
-   y sobre la mira aparece **«¡Pica! Clic»** grande que parpadea
+   y sobre la mira aparece **«¡Pica! ¡Clic!»** grande que parpadea
    (4 por s) mientras dura la ventana de 1,1 s. Cada señuelo suena un
    plop chico (ganancia 0,3).
 4. **Pez visible al pelear**: el pez se dibuja **× 2,2** más grande que
@@ -355,6 +356,46 @@ no se veía y no se entendía lo de jalar al lado contrario. Se cambia:
 
 Presupuesto: todo sigue en la tanda de peces, boya y línea (más piezas
 en el mismo draw: ~40 en la pelea). Sin draws nuevos.
+
+#### 4.2.6 Segunda prueba: apuntar el lance y avisos claros (2026-12-08)
+
+En la segunda prueba (main bab2621) el lance salía hacia donde mira el
+**cuerpo** (no la cámara): el sedal se iba a la izquierda, el corcho
+caía fuera de la vista, la picada pasaba sin verse y volvía a «Mantén
+clic» sin aviso; si caía en tierra el «Cayó en tierra» era un aviso chico
+que no se notaba. Se cambia (`CastGuide`, dominio):
+
+1. **El lance sale hacia la mira**: dirección = adelante de la
+   **cámara** aplanado sobre el suelo (en 1.ª y 3.ª persona); si la
+   cámara mira casi recto abajo (menos de 0,05 de largo aplanado), el
+   adelante del cuerpo. Distancia igual que antes (1,5 + 4,5 × carga u
+   desde el viajero).
+2. **Marca de dónde caerá**: mientras cargas, un **anillo** en la
+   superficie en el punto donde caería el corcho con la carga de ahora.
+   Radio **0,15 + 0,25·carga** u (crece al cargar), 24 tramos, grosor
+   máx(0,004; 0,0015·distancia a la cámara) u y un punto al centro.
+   **Celeste claro (#cfeefc) si cae en agua, rojo (#e04a3a) si cae en
+   tierra.** Sobre el anillo, en el HUD, nada más: el color basta.
+3. **Corcho grande**: rojo abajo y blanco arriba como antes, pero
+   escalado **máx(1; 0,3·distancia a la cámara)**: a 6 u mide ~14 px.
+   Al caer en agua sale un **anillo de agua** que se abre de 0,05 a
+   0,6 u en 0,8 s y se desvanece; esperando, un anillo chico cada
+   1,5 s (0,05 → 0,3 u) para encontrarlo.
+4. **Avisos grandes sobre la mira** (cartel 2,5 s, el mismo de «¡Pica!»):
+   - cae en tierra: **«Cayó en tierra: apunta al agua»** (rojo);
+   - la picada pasa sin clavar: **«Se escapó… prueba otra vez»**;
+   - si llegara a acabarse la espera sin picada (hoy siempre pica
+     entre 2,5 y 7 s): **«Nada picó… prueba otra vez»**;
+   - los demás finales (sedal roto, se lo llevó, tiraste antes) usan
+     el mismo cartel con su texto.
+5. **Picada**: el corcho se hunde, chapoteo grande, plop fuerte y el
+   cartel **«¡Pica! ¡Clic!»** que parpadea. Durante la picada **los
+   dos clics clavan** (el derecho, que en la espera recoge, en la
+   picada también clava): no se pierde el pez por apretar el botón
+   equivocado. El aviso de abajo: «¡Pica! Clic para clavar».
+
+Presupuesto: anillos y corcho van en la misma tanda (≤ 50 piezas más en
+la carga). Sin draws nuevos.
 
 #### 4.2.4 Preguntas abiertas (con la recomendación tomada)
 
@@ -538,6 +579,11 @@ Tope de la fase 8: **≤ 15 draws más en ScenePass**, instanciado, y
 - Pez sacado (`FishLanding`, §4.2.5): sale del agua y llega a la cámara
   en 0,7 s con el arco en 0 en los extremos; se ve entero 1,3 s y se
   desvanece.
+- Apuntar el lance (`CastGuide`, §4.2.6): sale hacia el adelante de la
+  cámara aplanado (y el del cuerpo si mira recto abajo); el anillo crece
+  con la carga; el corcho nunca se achica de su tamaño base y crece con
+  la distancia; los anillos de agua se abren y se desvanecen; cada
+  final tiene su aviso.
 - Catálogo: agua según hondura y altura, rareza con pesos, noche.
 - Fauna: mismas celdas dan los mismos animales; cerca de base hay menos;
   reaparición a los 600 s; huir aleja; botín por especie.
