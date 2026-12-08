@@ -414,6 +414,7 @@ class DigController {
     if (hits < need) {
       _damage[key] = (hits: hits, at: _clock);
       _thud(m, false);
+      onDig?.call(m, false);
       return null;
     }
     _damage.remove(key);
