@@ -26,6 +26,7 @@ class Recipe {
     required this.group,
     this.count = 1,
     this.station = Station.hand,
+    this.key,
   });
 
   final String result;
@@ -37,7 +38,11 @@ class Recipe {
   /// Recoger por primera vez cualquiera de estos objetos la enseña.
   final Set<String> learnedBy;
 
-  String get id => result;
+  /// Id propio cuando hay otra receta del mismo resultado (la cuerda de
+  /// lana, `granja.md` §8); si no, el id es el resultado.
+  final String? key;
+
+  String get id => key ?? result;
 }
 
 /// Las recetas de la fase 3 (§7.1) y de la fase 8 (`pesca_y_cocina.md`

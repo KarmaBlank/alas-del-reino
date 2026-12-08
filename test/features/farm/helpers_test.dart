@@ -1,4 +1,5 @@
 import 'package:alas_del_reino/features/building/domain/build_state.dart';
+import 'package:alas_del_reino/features/building/domain/mount_gear.dart';
 import 'package:alas_del_reino/features/building/domain/plants.dart';
 import 'package:alas_del_reino/features/creatures/domain/creature_family.dart';
 import 'package:alas_del_reino/features/farm/domain/farm_authority.dart';
@@ -7,6 +8,8 @@ import 'package:alas_del_reino/features/farm/domain/helper_jobs.dart';
 import 'package:alas_del_reino/features/farm/domain/plots.dart';
 import 'package:alas_del_reino/features/fishing/domain/fish_catalog.dart';
 import 'package:alas_del_reino/features/inventory/domain/item_catalog.dart';
+import 'package:alas_del_reino/features/inventory/domain/recipes.dart';
+import 'package:alas_del_reino/features/farm/domain/farm_items.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vector_math/vector_math.dart';
 
@@ -123,6 +126,47 @@ void main() {
       }
       final copy = FarmState()..loadJson(state.toJson());
       expect(copy.toJson().toString(), state.toJson().toString());
+    });
+  });
+
+  group('afuera contigo (§9.2)', () {
+    test('la de carga abre 4 casillas en las alforjas', () {
+      final g = MountGear()..equip(GearItems.alforjas);
+      expect(g.openSlots, MountGear.bagSlots);
+      // 10 casillas de 99 piedras como mucho; con carga, 14.
+      final cap = Items.of('piedra').stack;
+      expect(g.bagRoom('piedra'), MountGear.bagSlots * cap);
+      expect(g.putInBags('piedra', 99999), MountGear.bagSlots * cap);
+      expect(g.bagRoom('piedra'), 0);
+      g.carrier = true;
+      expect(g.effects.extraSlots, 14);
+      expect(g.putInBags('palo', 3), 3);
+      expect(g.shownSlots, 14);
+      // Se va la compañera: lo que quedó se ve y se saca, no entra más.
+      g.carrier = false;
+      expect(g.shownSlots, 11);
+      expect(g.bagRoom('hoja'), 0);
+      expect(g.bagRoom('palo'), Items.of('palo').stack - 3);
+      final copy = MountGear()..loadJson(g.toJson());
+      expect(copy.bags.count('palo'), 3);
+    });
+
+    test('la que mina: uno de cada 3 bloques da uno más', () {
+      expect([for (var n = 1; n <= 6; n++) HelperJobs.mineBonus(n)],
+          [false, false, true, false, false, true]);
+      expect(HelperJobs.mineBonus(0), isFalse);
+    });
+
+    test('la lana: cuerda y alforjas, sin pisar otras recetas', () {
+      final ids = [for (final r in Recipes.all) r.id];
+      expect(ids.toSet().length, ids.length);
+      final rope = Recipes.byId('cuerda_lana')!;
+      expect(rope.result, 'cuerda');
+      expect(rope.ingredients, {FarmItems.lana: 1});
+      expect(Recipes.byId('cuerda')!.ingredients, isNot(contains(FarmItems.lana)));
+      expect(Recipes.byId('alforjas_lana')!.result, GearItems.alforjas);
+      final learned = Crafting().learnFrom(FarmItems.lana).map((r) => r.id);
+      expect(learned, containsAll(['cuerda_lana', 'alforjas_lana']));
     });
   });
 }

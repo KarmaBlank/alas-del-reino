@@ -47,9 +47,6 @@ serializable y coop como la fase 9.
 
 - Abono y calidad de cosecha de Ecos (la calidad no se porta, igual que
   en las macetas, `construccion.md` §10).
-- Ayuda **afuera** contigo para minar (aún no hay minería en el mundo; la
-  compañera de tierra trae piedra y mineral desde la base). Queda el
-  gancho `HelperJobs.outside` para cuando exista el pico.
 - Las criaturas del Códice **no** son animales de granja: no se encierran
   ni dan productos; su lugar es el establo.
 
@@ -281,8 +278,11 @@ dentro de un corral».
 - Objetos: **huevo** (el de la fase 8, `huevo`), **lana** (material
   nuevo), **leche** (comida nueva, cura un poco), **trufa** (comida
   nueva). Los platos de la cocina los podrán usar (fase 8, `Dishes`).
-- **Lana**: material para las alforjas y la cama (recetas que la acepten
-  más adelante; hoy se junta).
+- **Lana**: **cuerda de lana** (lana 1 → cuerda 2, a mano; rinde más
+  que la fibra) y **alforjas de lana** (lana 4, cuerda 2, cuero 1, en la
+  mesa de trabajo). Se aprenden al juntar la primera lana. Son recetas
+  con id propio (`Recipe.key`: `cuerda_lana`, `alforjas_lana`) porque
+  dan lo mismo que otra receta.
 
 ## 9. Criaturas ayudantes
 
@@ -317,8 +317,13 @@ dentro de un corral».
   que faltan (como los ayudantes de Ecos).
 - **Se ve**: hasta 4 pasean (lo de hoy, `StableWalkers`); la que tiene
   algo que hacer **camina a la huerta o al corral** (su punto de trabajo)
-  y se queda ahí 4–8 s antes de volver a pasear. *(Pendiente: hoy siguen
-  paseando alrededor del establo; el trabajo ya ocurre.)*
+  y se queda ahí 4–8 s antes de volver a pasear (una vuelta trabaja, la
+  siguiente pasea). Regar va a una celda sembrada; Cultivar, a una
+  madura; Cargar, a la tranquera de un corral con animales (la celda o
+  el corral cambian cada 20 s, por la semilla). Minar y Pescar no tienen
+  punto: pasean. Si en 25 s no llega, lo deja. Gancho:
+  `StableWalkers.workPoint` ← `BuildingController.helperWorkPoint` ←
+  `FarmController.workPoint`.
 - Implementación (`farm/domain/helper_jobs.dart`, `FarmController`):
   - cada 120 s del mundo, quien tiene el establo cuenta las vueltas (≤ 5
     de una vez) de sus compañeras del establo (≤ 10);
@@ -343,9 +348,13 @@ dentro de un corral».
   (el minijuego no tiene «zona buena»: es lo más parecido;
   `HelperJobs.fishingBonus`, `FishingMinigame.windowScale`).
 - **Cargar**: la compañera de carga afuera suma **+4 casillas** a las
-  alforjas del ave (cuando el ave tenga alforjas). Hasta entonces la
-  ficha lo marca «pronto».
-- **Minar** afuera: «pronto» (no hay minería aún, §2).
+  alforjas del ave (con las alforjas puestas: 14 en vez de 10;
+  `MountGear.carrier`, `helperSlots`). Si se va, lo que quedó en esas 4
+  se ve y se puede sacar, pero no entra más (`bagRoom`, `putInBags`,
+  `shownSlots`).
+- **Minar**: con la compañera que mina afuera, **1 de cada 3** bloques
+  que rompes con el pico (`picar.md`) da uno más de lo mismo
+  (`HelperJobs.mineEvery`, `DigController.onDig` encadenado).
 - El menú de criaturas (`menu_criaturas.md`) muestra el oficio con
   `HelperJobs.describe` (qué hace en la base y afuera).
 
@@ -383,15 +392,18 @@ dentro de un corral».
   todo queda «a 12 500 u» y no se dibuja.
 - **LOD con fundido**: la huerta y los corrales se dibujan a < 80 u y se
   desvanecen entre 60 y 80 u (escala y el dithering del material); los
-  animales entran y salen con `fade` (0,8 s) y lejos (> 18 u) se animan a
-  medio ritmo, como la fauna. Nada aparece de golpe: lo arado crece de 0
+  animales entran y salen con `fade` (0,6 s) y los salvajes lejos
+  (> 18 u, sin seguirte) dan un paso doble cada dos, como la fauna
+  (`FarmWild.halfRateRange`). Nada aparece de golpe: lo arado crece de 0
   a 1 en 0,3 s, lo sembrado brota con escala.
 - **Paso fijo**: el paseo del corral, el seguir y el vuelo del dardo
   avanzan a **30 Hz** (dardo 60 Hz) con acumulador; el dibujo interpola.
 - **CPU**: la huerta solo rearma sus instancias cuando cambia la
   revisión o cada 1 s (etapas); los corrales a > 45 u no se simulan (sus
   productos salen de la hora). ≤ 0,3 ms por cuadro en total.
-- Sin sombra a > 40 u; nada de la granja entra al reflejo del agua.
+- La sombra la acota el mapa de sombras del motor (como la fauna, que
+  usa la misma `PartBatch` con sombra); nada de la granja entra al
+  reflejo del agua.
 
 ## 12. Lo que quedaba abierto (con la recomendación, que se implementa)
 
@@ -425,6 +437,7 @@ dentro de un corral».
 - Productos: acumular hasta 3, recoger, crías sin productos.
 - Ayudantes: oficios por especie (dos oficios), cantidad por nivel,
   tirada extra con 4 corazones, regar y cultivar la huerta, cargar
-  productos, minar, pescar con agua cerca, tope 10.
+  productos, minar, pescar con agua cerca, tope 10; afuera: alforjas de
+  14 con la de carga, el bloque extra de la que mina, recetas de lana.
 - Coop: los cambios aplicados en dos estados dan lo mismo; ida y vuelta
   por JSON.

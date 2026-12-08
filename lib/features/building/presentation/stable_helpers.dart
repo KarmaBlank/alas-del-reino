@@ -24,7 +24,16 @@ class _Walker {
   bool leaving = false;
   int beat = 0;
   vm.Vector3? goal;
+
+  /// Va a su punto de trabajo; [worked]: acaba de trabajar (la próxima
+  /// vez pasea). [goalT]: segundos yendo a la meta (a los 25 la deja).
+  bool working = false, worked = false;
+  double goalT = 0;
 }
+
+/// Adónde va a trabajar [c] (`granja.md` §9.1), o null si no tiene nada
+/// que hacer: entonces pasea.
+typedef WorkPoint = vm.Vector3? Function(Companion c);
 
 /// Las compañeras del establo que pasean (hasta [StableHelp.maxWalking]),
 /// con el cuerpo procedural de la fase 5: caminan a otro punto cerca del
@@ -40,6 +49,9 @@ class StableWalkers {
   static const showReach = 45.0, fadeTime = 0.6, hz = 30.0;
 
   int get count => _live.length;
+
+  /// El punto de trabajo de cada una (lo engancha la granja).
+  WorkPoint? workPoint;
 
   /// [stable]: dónde está el establo (null: no hay o está lejos).
   void update(double dt, List<Companion> companions, vm.Vector3? stable,
@@ -134,17 +146,31 @@ class StableWalkers {
         w.body.desiredVelocity.setZero();
       } else {
         final goal = w.goal;
-        if (goal == null || goal.distanceTo(center) < 0.4) {
+        if (goal != null) w.goalT += 0.5;
+        if (goal == null || goal.distanceTo(center) < 0.4 || w.goalT > 25) {
           if (goal != null) {
-            w.rest = 3.0 + (seed % 5);
-            w.body.gesture =
-                seed.isEven ? BodyGesture.eat : BodyGesture.sit;
+            // Trabajando se queda 4–8 s, con la cabeza gacha (§9.1).
+            w.rest = (w.working ? 4.0 : 3.0) + (seed % 5);
+            w.body.gesture = w.working || seed.isEven
+                ? BodyGesture.eat
+                : BodyGesture.sit;
             w.goal = null;
+            w.worked = w.working;
+            w.working = false;
           } else {
-            final up = stable.normalized();
-            w.goal = world.groundPoint(stable +
-                _tangent(up, (seed % 628) / 100) *
-                    (0.8 + (seed ~/ 7 % 100) / 100 * (StableHelp.roam - 1)));
+            final work = w.worked ? null : workPoint?.call(w.companion);
+            w.worked = false;
+            w.goalT = 0;
+            if (work != null) {
+              w.goal = world.groundPoint(work);
+              w.working = true;
+            } else {
+              final up = stable.normalized();
+              w.goal = world.groundPoint(stable +
+                  _tangent(up, (seed % 628) / 100) *
+                      (0.8 +
+                          (seed ~/ 7 % 100) / 100 * (StableHelp.roam - 1)));
+            }
             w.body.gesture = BodyGesture.stand;
           }
         }

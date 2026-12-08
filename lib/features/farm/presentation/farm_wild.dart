@@ -59,12 +59,13 @@ class FarmWild {
   /// Hay una base cerca de [at] (salen a la mitad).
   final bool Function(vm.Vector3 at) nearBase;
 
-  static const step = 1 / 30;
+  static const step = 1 / 30, halfRateRange = 18.0;
 
   final Map<int, FarmWildLive> live = {};
   final Map<SurfaceCell, List<FarmSpawn>> _cells = {};
   vm.Vector3? _cellsAt;
   double _cellsT = 0, _acc = 0, _clock = 0;
+  int _tick = 0;
 
   /// Hábitat del suelo en [at] (para la jaula).
   AnimalHabitat? habitatAt(vm.Vector3 at) {
@@ -130,19 +131,26 @@ class FarmWild {
     List<int>? gone;
     while (_acc >= step) {
       _acc -= step;
+      _tick++;
       for (final l in live.values) {
         final a = l.agent;
-        l.prev.setFrom(a.position);
         if (l.leaving) {
+          l.prev.setFrom(a.position);
           a.fade -= step / 0.6;
           if (a.fade <= 0) (gone ??= []).add(a.id);
           continue;
         }
         final dist = a.position.distanceTo(player);
+        // Lejos (> 18 u), a medio ritmo como la fauna (§11): un paso
+        // doble cada dos.
+        final far = dist > halfRateRange && !a.dead && a.lead == null;
+        if (far && (_tick + a.id).isOdd) continue;
+        final h = far ? step * 2 : step;
+        l.prev.setFrom(a.position);
         final follows =
-            !a.dead && l.lure.step(step, dist, speed, l.species.eats(food));
+            !a.dead && l.lure.step(h, dist, speed, l.species.eats(food));
         a.lead = follows ? player : null;
-        a.step(step, player, speed, _ground, night: night);
+        a.step(h, player, speed, _ground, night: night);
         if (a.dead && a.dyingT > 1.0) (gone ??= []).add(a.id);
       }
     }

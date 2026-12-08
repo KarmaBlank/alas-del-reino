@@ -67,5 +67,22 @@ abstract final class FarmItems {
       learnedBy: {'pluma'},
       group: RecipeGroup.tools,
     ),
+    // La lana (§8): rinde más que la fibra.
+    Recipe(
+      key: 'cuerda_lana',
+      result: 'cuerda',
+      count: 2,
+      ingredients: {lana: 1},
+      learnedBy: {lana},
+      group: RecipeGroup.materials,
+    ),
+    Recipe(
+      key: 'alforjas_lana',
+      result: 'alforjas',
+      ingredients: {lana: 4, 'cuerda': 2, 'cuero': 1},
+      learnedBy: {lana},
+      group: RecipeGroup.mounts,
+      station: Station.workbench,
+    ),
   ];
 }

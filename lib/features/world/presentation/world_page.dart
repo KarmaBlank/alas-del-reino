@@ -441,6 +441,22 @@ class _WorldPageState extends State<WorldPage> {
       ..stableBase = (() => _building.stableBase)
       ..toChest = _building.helpToChest;
     _wild.fishing.windowScale = _farm.fishingScale;
+    // Afuera contigo (§9.2): la de carga suma casillas a las alforjas y
+    // la que mina da un bloque más de cada 3; en la base, las ayudantes
+    // caminan a la huerta o al corral (§9.1).
+    _farm.gear = _building.gear;
+    final digPrev = _dig.onDig;
+    _dig.onDig = (m, broke) {
+      digPrev?.call(m, broke);
+      _farm.dug(m, broke);
+    };
+    _building.helperWorkPoint = _farm.workPoint;
+    // Ayudantes del establo en la granja (`granja.md` §9).
+    _farm
+      ..party = (() => _creatures.party)
+      ..stableBase = (() => _building.stableBase)
+      ..toChest = _building.helpToChest;
+    _wild.fishing.windowScale = _farm.fishingScale;
     _game.onMusicFrame = _music.frame; // música (`audio.md` §8)
     // Objetivo único de la E (`recursos.md` §5.1): lo de cada sistema.
     _camp.offerSources.addAll([

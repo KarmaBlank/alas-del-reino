@@ -40,6 +40,13 @@ abstract final class HelperJobs {
   /// Afuera contigo: la ventana de clavar de la pesca, 25 % más ancha.
   static const fishingBonus = 0.25;
 
+  /// Afuera contigo: uno de cada tantos bloques que rompes con el pico da
+  /// uno más (la que mina).
+  static const mineEvery = 3;
+
+  /// El bloque número [broken] (desde 1) da uno más.
+  static bool mineBonus(int broken) => broken > 0 && broken % mineEvery == 0;
+
   /// Los oficios de una especie: salen de su elemento y su forma.
   static Set<FarmJob> of({
     required Iterable<CreatureElement> elements,
@@ -137,12 +144,12 @@ abstract final class HelperJobs {
               FarmJob.carry => (
                   job: 'Cargar',
                   base: 'Lleva huevos, lana, leche y trufas al cofre',
-                  out: '+4 casillas en las alforjas (pronto)',
+                  out: '+4 casillas en las alforjas del ave',
                 ),
               FarmJob.mine => (
                   job: 'Minar',
                   base: 'Trae piedra, pedernal y a veces cristal',
-                  out: 'Pronto',
+                  out: '1 de cada 3 bloques que picas da uno más',
                 ),
               FarmJob.fish => (
                   job: 'Pescar',

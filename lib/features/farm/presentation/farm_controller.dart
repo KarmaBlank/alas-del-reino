@@ -8,6 +8,7 @@ import '../../../app/render_layers.dart';
 import '../../building/data/piece_records.dart';
 import '../../building/domain/base_grid.dart';
 import '../../building/domain/build_state.dart';
+import '../../building/domain/mount_gear.dart';
 import '../../building/domain/pieces.dart';
 import '../../building/domain/plants.dart';
 import '../../building/domain/stable_help.dart';
@@ -16,6 +17,7 @@ import '../../camp/presentation/camp_controller.dart';
 import '../../combat/domain/bow.dart' show ArrowTarget;
 import '../../coop/presentation/coop_controller.dart';
 import '../../creatures/domain/companion.dart';
+import '../../digging/domain/dig_materials.dart';
 import '../../fishing/domain/fish_catalog.dart';
 import '../../interaction/domain/interact_target.dart';
 import '../../inventory/domain/inventory.dart';
@@ -267,6 +269,7 @@ class FarmController {
     if (_penT <= 0) {
       _penT = 0.25;
       _lureIntoPens();
+      _updateCarrier();
       if (_authorityHere) {
         final c = _authority.cleanup(_age);
         if (c != null) _broadcast([c]);
@@ -1167,6 +1170,69 @@ class FarmController {
         aquatic: c.species.aquatic,
         size: c.genome.size,
       );
+
+  /// El equipo del ave (la construcción): la compañera de carga afuera
+  /// suma casillas a las alforjas (§9.2).
+  MountGear? gear;
+
+  void _updateCarrier() {
+    final g = gear;
+    if (g == null) return;
+    final c = party?.call().out;
+    g.carrier = c != null && jobsOf(c).contains(FarmJob.carry);
+  }
+
+  /// Bloques rotos con el pico llevando afuera a una que mina.
+  int _dug = 0;
+
+  /// El pico rompió un bloque (`picar.md`): con una compañera que mina
+  /// afuera, uno de cada [HelperJobs.mineEvery] da uno más (§9.2).
+  void dug(DigMaterial m, bool broke) {
+    if (!broke) return;
+    final c = party?.call().out;
+    if (c == null || !jobsOf(c).contains(FarmJob.mine)) return;
+    final item = DigRules.yieldOf(m);
+    if (item == null) return;
+    if (HelperJobs.mineBonus(++_dug)) camp.receive({item: 1});
+  }
+
+  /// Adónde va a trabajar [c] del establo (§9.1): regar o cultivar, a
+  /// una celda de la huerta de la base; cargar, a la tranquera de un
+  /// corral con animales. Null: no tiene nada que hacer y pasea. La celda
+  /// cambia cada 20 s, por la semilla de la compañera.
+  vm.Vector3? workPoint(Companion c) {
+    final base = stableBase?.call();
+    if (base == null) return null;
+    final jobs = jobsOf(c);
+    final now = _age;
+    final pick = mixRoll(c.genome.seed, (now / 20).floor(), 0x77);
+    final waters = jobs.contains(FarmJob.water);
+    if (waters || jobs.contains(FarmJob.cultivate)) {
+      final keys = [
+        for (final e in _state.plotsOf(base.id).entries)
+          if (e.value.plant != null && (waters || e.value.ripe(now))) e.key,
+      ];
+      if (keys.isNotEmpty) {
+        final (i, j) = PlotRules.unkey(keys[pick % keys.length]);
+        return _cell(base, i, j).at;
+      }
+    }
+    if (jobs.contains(FarmJob.carry)) {
+      final b = build();
+      final pens = [
+        for (final e in _state.pens.entries)
+          if (e.value.base == base.id && e.value.animals.isNotEmpty) e.key,
+      ];
+      if (pens.isNotEmpty) {
+        final piece = b.pieces[pens[pick % pens.length]];
+        if (piece != null) {
+          final g = PenRules.toBase(piece, 0, PenRules.half + 0.35);
+          return base.frame.toWorld(g.x, g.z, piece.h);
+        }
+      }
+    }
+    return null;
+  }
 
   /// Afuera contigo: la que pesca alarga la ventana de clavar (§9.2).
   double fishingScale() {

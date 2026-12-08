@@ -1,4 +1,7 @@
+import 'dart:math' as math;
+
 import '../../inventory/domain/inventory.dart';
+import '../../inventory/domain/item_catalog.dart';
 
 /// Lugares del equipo de montura (`construccion.md` §8).
 enum GearSlot { saddle, bags, amulet }
@@ -52,19 +55,78 @@ class MountGear {
 
   static const bagSlots = 10;
 
+  /// Casillas que suma una compañera de carga afuera (`granja.md` §9.2).
+  static const helperSlots = 4;
+
   /// Id del objeto puesto en cada lugar.
   final Map<GearSlot, String> worn = {};
 
-  /// Las casillas de las alforjas (solo valen con alforjas puestas).
-  final Inventory bags = Inventory(size: bagSlots);
+  /// Las casillas de las alforjas (solo valen con alforjas puestas). Las
+  /// últimas [helperSlots] solo se llenan con [carrier]; si ella se va,
+  /// lo que haya ahí se puede sacar pero no se suma más.
+  final Inventory bags = Inventory(size: bagSlots + helperSlots);
+
+  /// Va afuera una compañera que carga (la engancha la granja).
+  bool carrier = false;
 
   bool get hasBags => worn.containsKey(GearSlot.bags);
+
+  /// Casillas que se pueden llenar ahora.
+  int get openSlots => bagSlots + (carrier ? helperSlots : 0);
+
+  /// Casillas que se muestran: las abiertas y las cerradas que aún
+  /// tienen algo.
+  int get shownSlots {
+    var n = openSlots;
+    for (var i = n; i < bags.size; i++) {
+      if (bags.slots[i] != null) n = i + 1;
+    }
+    return n;
+  }
+
+  /// Cuántos [id] caben en las alforjas (solo pilas que ya existan en
+  /// cualquier casilla y huecos de las abiertas).
+  int bagRoom(String id) {
+    final cap = Items.of(id).stack;
+    var n = 0;
+    for (var i = 0; i < bags.size; i++) {
+      final s = bags.slots[i];
+      if (s == null) {
+        if (i < openSlots) n += cap;
+      } else if (s.id == id) {
+        n += cap - s.count;
+      }
+    }
+    return n;
+  }
+
+  /// Guarda [n] de [id] (hasta [bagRoom]); devuelve cuántos entraron.
+  int putInBags(String id, int n) {
+    final cap = Items.of(id).stack;
+    var left = math.min(n, bagRoom(id));
+    final put0 = left;
+    for (var i = 0; i < bags.size && left > 0; i++) {
+      final s = bags.slots[i];
+      if (s == null || s.id != id || s.count >= cap) continue;
+      final k = math.min(cap - s.count, left);
+      bags.slots[i] = s.withCount(s.count + k);
+      left -= k;
+    }
+    for (var i = 0; i < openSlots && left > 0; i++) {
+      if (bags.slots[i] != null) continue;
+      final k = math.min(cap, left);
+      bags.slots[i] = ItemStack(id, k);
+      left -= k;
+    }
+    if (put0 > 0) bags.revision++;
+    return put0 - left;
+  }
 
   /// Lo que da lo puesto, en una línea (para el panel del ave).
   String describe() {
     final out = <String>[];
     if (worn.containsKey(GearSlot.saddle)) out.add('correr gasta 15 % menos');
-    if (hasBags) out.add('$bagSlots casillas más');
+    if (hasBags) out.add('$openSlots casillas más');
     switch (worn[GearSlot.amulet]) {
       case GearItems.amuletoSaciedad:
         out.add('hambre 25 % más lenta');
@@ -78,7 +140,7 @@ class MountGear {
 
   GearEffects get effects => GearEffects(
         sprintCost: worn.containsKey(GearSlot.saddle) ? 0.85 : 1,
-        extraSlots: hasBags ? bagSlots : 0,
+        extraSlots: hasBags ? openSlots : 0,
         hungerRate: worn[GearSlot.amulet] == GearItems.amuletoSaciedad ? 0.75 : 1,
         maxStamina: worn[GearSlot.amulet] == GearItems.amuletoAliento ? 1.2 : 1,
         glideSink: worn[GearSlot.amulet] == GearItems.amuletoPlaneo ? 0.8 : 1,

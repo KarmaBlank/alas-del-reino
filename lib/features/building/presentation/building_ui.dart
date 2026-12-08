@@ -287,10 +287,15 @@ class _Sheet extends StatelessWidget {
 }
 
 class _Grid extends StatelessWidget {
-  const _Grid(this.inv, {required this.columns, required this.onTap});
+  const _Grid(this.inv,
+      {required this.columns, required this.onTap, this.count});
   final Inventory inv;
   final int columns;
   final void Function(int) onTap;
+
+  /// Casillas a mostrar (las alforjas: 10, o 14 con una compañera de
+  /// carga); null: todas.
+  final int? count;
 
   @override
   Widget build(BuildContext context) {
@@ -299,7 +304,7 @@ class _Grid extends StatelessWidget {
     return SizedBox(
       width: columns * (s + 4 * k),
       child: Wrap(spacing: 4 * k, runSpacing: 4 * k, children: [
-        for (var i = 0; i < inv.size; i++)
+        for (var i = 0; i < (count ?? inv.size); i++)
           GestureDetector(
             onTap: () => onTap(i),
             child: _Cell(inv.slots[i], size: s),
@@ -360,7 +365,12 @@ class _ChestPanel extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Column(mainAxisSize: MainAxisSize.min, children: [
-            _Grid(chest, columns: 6, onTap: c.takeFromChest),
+            _Grid(chest,
+                columns: 6,
+                onTap: c.takeFromChest,
+                count: c.panel.value == BuildPanel.bags
+                    ? c.gear.shownSlots
+                    : null),
             SizedBox(height: 8 * k),
             UiButton(
                 label: 'Dejar lo que ya hay aquí', onTap: c.depositMatching),
