@@ -35,6 +35,11 @@ Se apoya en `terrain_voxels.md` (el terreno como densidad facetada),
   clic **suma una esfera** igual: un montículo que se funde con el
   suelo. Un **fantasma** (esfera translúcida) muestra dónde.
 - Lo picado va a la mochila: 1 del material por golpe que cava.
+- **Sin hierba en lo tocado**: donde se picó, aplanó o sumó no crece
+  hierba (las teselas de hierba cuyo centro cae a menos de R + 0,9 u de
+  una operación no se dibujan; 0,9 es media diagonal de una tesela, así
+  ninguna brizna entra al hoyo). Se vuelve a mirar al cambiar las
+  operaciones, no por cuadro.
 
 ## 2. La densidad
 
@@ -146,6 +151,10 @@ se re-malla desde la densidad modificada:
   del borde** y a la altura de la base: la malla nueva y el parche se
   tocan en la misma arista. La malla nueva va 0,004 u por encima para
   que nunca peleen en profundidad.
+- Lo hundido baja solo la posición: las **normales** (y los charcos) del
+  parche salen del suelo natural. Si no, los vértices vecinos de lo
+  hundido quedan con la normal torcida y alrededor del cráter se ven
+  triángulos oscuros.
 - Entre dos trozos re-mallados vecinos no hay costura: cada uno calcula
   también la fila de celdas del otro con la misma densidad.
 - **Fundido**: un trozo nuevo entra sin cambiar lo que se ve (es igual

@@ -68,6 +68,10 @@ MeshArrays buildTerrainPatch(TerrainSampler sampler, PatchKey key, int res,
   // Rejilla con borde: índices -1..res+1 → 0..res+2.
   final side = res + 3;
   final grid = Float64List(side * side * 3);
+  // Vértices hundidos bajo los trozos re-mallados: [grid] guarda el suelo
+  // natural (para normales y charcos: si no, los vecinos de lo hundido
+  // salen con la normal torcida y se ven oscuros) y solo la posición baja.
+  final sunk = Uint8List(side * side);
   final vertexCount = (res + 1) * (res + 1);
   final colors = Float32List((vertexCount + 4 * res) * 4);
   final uvs = canopy == null ? null : Float32List((vertexCount + 4 * res) * 2);
@@ -97,12 +101,12 @@ MeshArrays buildTerrainPatch(TerrainSampler sampler, PatchKey key, int res,
       } else {
         e = sampler.elevation(d.x, d.y, d.z);
       }
-      var r = radius + e * maxElevation;
+      final r = radius + e * maxElevation;
       if (sinkChunks != null &&
           sinkChunks.isNotEmpty &&
           _sunk(sinkChunks, key.face, key.u0 + i * step, key.v0 + j * step,
               step)) {
-        r -= VoxelGrid.sink;
+        sunk[(j + 1) * side + i + 1] = 1;
       }
       final g = ((j + 1) * side + i + 1) * 3;
       grid
@@ -122,10 +126,17 @@ MeshArrays buildTerrainPatch(TerrainSampler sampler, PatchKey key, int res,
     for (var i = 0; i <= res; i++) {
       final v = (j * (res + 1) + i) * 3;
       final p = g(i, j);
+      final k = sunk[(j + 1) * side + i + 1] == 1
+          ? 1 -
+              VoxelGrid.sink /
+                  math.sqrt(grid[p] * grid[p] +
+                      grid[p + 1] * grid[p + 1] +
+                      grid[p + 2] * grid[p + 2])
+          : 1.0;
       positions
-        ..[v] = grid[p]
-        ..[v + 1] = grid[p + 1]
-        ..[v + 2] = grid[p + 2];
+        ..[v] = grid[p] * k
+        ..[v + 1] = grid[p + 1] * k
+        ..[v + 2] = grid[p + 2] * k;
       // Diferencias centrales: (derecha − izquierda) × (arriba − abajo).
       final r = g(i + 1, j), l = g(i - 1, j);
       final u = g(i, j + 1), dn = g(i, j - 1);

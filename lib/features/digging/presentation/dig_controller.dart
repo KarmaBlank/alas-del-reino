@@ -138,6 +138,10 @@ class DigController {
   DigBase? _base;
   double _clock = 0, _saveAt = 0;
   bool _dirty = false, _askedWorld = false, _holding = false;
+
+  /// Cambiaron las operaciones: la hierba se vuelve a mirar (una vez por
+  /// cuadro como mucho).
+  bool _grassDirty = false;
   int _idCounter = 0;
 
   /// Las operaciones de este mundo (vacías antes de cargar un planeta).
@@ -174,6 +178,10 @@ class DigController {
       }
     }
     _syncChunks();
+    if (_grassDirty) {
+      _grassDirty = false;
+      game.grassTiles?.refreshHidden();
+    }
     _stepGhost();
     particles.update(dt, game.cameraPosition);
     if (_dirty && _clock - _saveAt > 10) {
@@ -196,6 +204,7 @@ class DigController {
     _groundCache.clear();
     _opsCache.clear();
     _shownCache.clear();
+    _grassDirty = true;
     _desiredAt = -10;
     // En coop, el invitado espera las operaciones del anfitrión.
     final s = coop.session;
@@ -521,6 +530,7 @@ class DigController {
     }
     _groundCache.clear();
     _desiredAt = -10;
+    _grassDirty = true;
     if (cellListeners.isEmpty) return;
     for (final cell in _cellsOf(op)) {
       for (final f in cellListeners) {
@@ -603,6 +613,7 @@ class DigController {
         final w = (d['w'] as Map?)?.cast<String, Object?>();
         if (w == null) return true;
         ops.loadJson(w);
+        _grassDirty = true;
         for (final c in _chunks.values) {
           c.mark();
         }
@@ -785,7 +796,6 @@ class DigController {
         if (e.value.sides != _sides(e.key)) e.value.mark();
       }
       game.terrain?.setSinks(_meshedChunks());
-      game.grassTiles?.refreshHidden();
       _groundCache.clear();
     }
   }
@@ -834,7 +844,6 @@ class DigController {
     root.add(node);
     if (first) {
       game.terrain?.setSinks(_meshedChunks());
-      game.grassTiles?.refreshHidden();
     }
     _groundCache.clear();
   }
@@ -844,25 +853,13 @@ class DigController {
     const w = 2 / VoxelGrid.chunks;
     final d = VoxelGrid.direction(face, -1 + (VoxelGrid.ciOf(k) + 0.5) * w,
         -1 + (VoxelGrid.cjOf(k) + 0.5) * w);
-    return d * _radius;
+    // Sobre el suelo (no al radio del planeta: hay lomas de decenas de u).
+    final f = VoxelGrid.faceUv(d);
+    return d * _b.radiusAt(f.face, f.u, f.v);
   }
 
-  bool _grassHidden(vm.Vector3 center) {
-    if (_chunks.isEmpty) return false;
-    final r = center.length;
-    if (r < 1) return false;
-    final d = center / r;
-    var near = false;
-    for (final k in _chunks.keys) {
-      if (_chunkCenter(k).distanceToSquared(center) < 4 * 4) {
-        near = true;
-        break;
-      }
-    }
-    if (!near) return false;
-    final col = VoxelGrid.columnAt(d);
-    return _chunks[VoxelGrid.chunkOfColumn(col)]?.node != null;
-  }
+  /// Sin hierba en lo picado, aplanado o sumado (`picar.md` §1).
+  bool _grassHidden(vm.Vector3 center) => _ops?.bareAt(center) ?? false;
 
   // ── Suelo para la física (§6) ──────────────────────────────────────
 

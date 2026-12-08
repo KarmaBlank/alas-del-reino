@@ -9,7 +9,10 @@ import 'package:alas_del_reino/features/digging/domain/voxel_grid.dart';
 import 'package:alas_del_reino/features/inventory/domain/item_catalog.dart';
 import 'package:alas_del_reino/features/inventory/domain/recipes.dart';
 import 'package:alas_del_reino/features/planet/domain/biome.dart';
+import 'package:alas_del_reino/features/planet/data/terrain_patch_builder.dart';
 import 'package:alas_del_reino/features/planet/domain/planet_config.dart';
+import 'package:alas_del_reino/features/planet/domain/terrain_lod.dart';
+import 'package:alas_del_reino/features/planet/domain/terrain_sampler.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vector_math/vector_math.dart';
 
@@ -301,7 +304,56 @@ void main() {
     });
   });
 
+  group('Hierba (picar.md §1)', () {
+    test('no crece en lo picado, aplanado o sumado; sí más allá', () {
+      final c = _surface(0.2, 0.9, -0.4);
+      final up = c.normalized();
+      final side = up.cross(Vector3(0, 0, 1)).normalized();
+      final ops = DigOps(_r);
+      expect(ops.bareAt(c), isFalse);
+      ops.push(DigOp.dig(c));
+      expect(ops.bareAt(c), isTrue);
+      // Un centro de tesela un poco por debajo, al lado del hoyo.
+      expect(ops.bareAt(c + side * 1.1 - up * 0.2), isTrue);
+      expect(ops.bareAt(c + side * 1.4), isFalse);
+      final far = c + side * 5;
+      expect(ops.bareAt(far), isFalse);
+      ops.push(DigOp.flat(far, _r - 0.1));
+      expect(ops.bareAt(far + side * 1.2), isTrue);
+      final other = c - side * 5;
+      final guest = DigOps(_r)..pushPending('b-0', DigOp.add(other, DigMaterial.soil));
+      expect(guest.bareAt(other), isTrue);
+    });
+  });
+
   group('Retícula y malla (picar.md §5)', () {
+    test('el parche hundido conserva las normales del suelo natural', () {
+      final sampler = TerrainSampler(const PlanetConfig(seed: 42));
+      final cfg = sampler.config;
+      // Un parche fino y un trozo que cae adentro.
+      const key = PatchKey(2, 10, 300, 310);
+      final res = cfg.patchResolution;
+      final plain = buildTerrainPatch(sampler, key, res);
+      final mid = key.size / 2;
+      final dir = VoxelGrid.direction(2, key.u0 + mid, key.v0 + mid);
+      final chunk = VoxelGrid.chunkOfColumn(VoxelGrid.columnAt(dir));
+      final sunk = buildTerrainPatch(sampler, key, res, sinkChunks: {chunk});
+      var lowered = 0;
+      final n = (res + 1) * (res + 1);
+      for (var v = 0; v < n; v++) {
+        final a = Vector3(plain.positions[v * 3], plain.positions[v * 3 + 1],
+            plain.positions[v * 3 + 2]);
+        final b = Vector3(sunk.positions[v * 3], sunk.positions[v * 3 + 1],
+            sunk.positions[v * 3 + 2]);
+        if (a.length - b.length > 1) lowered++;
+        for (var k = 0; k < 3; k++) {
+          expect(sunk.normals[v * 3 + k],
+              closeTo(plain.normals[v * 3 + k], 1e-6));
+        }
+      }
+      expect(lowered, greaterThan(0));
+    });
+
     test('la interpolación sigue los dos triángulos del parche', () {
       final l = DigLattice(maxLevel: 10, patchResolution: 32);
       expect(l.uvStep, closeTo(2 / 32768, 1e-15));

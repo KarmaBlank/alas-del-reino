@@ -261,6 +261,53 @@ class DigOps {
 
   // ── Densidad ──────────────────────────────────────────────────────
 
+  /// Cuánto más allá de la esfera se quita la hierba: media diagonal de
+  /// una tesela de hierba (2×2 cuadros de ~0,6 u), así ninguna brizna de
+  /// una tesela que quede cae dentro de lo tocado (`picar.md` §1).
+  static const bareMargin = 0.9;
+
+  /// Lado de las celdas del índice de [bareAt].
+  static const _bareCell = 1.0;
+
+  final Map<(int, int, int), List<DigOp>> _bare = {};
+  int _bareVersion = -1;
+
+  static (int, int, int) _bareKey(double x, double y, double z) => (
+        (x / _bareCell).floor(),
+        (y / _bareCell).floor(),
+        (z / _bareCell).floor(),
+      );
+
+  /// Si en [p] (el centro de una tesela de hierba) no crece hierba: cerca
+  /// de un hoyo, de lo aplanado o de lo sumado (`picar.md` §1).
+  bool bareAt(Vector3 p) {
+    if (_done.isEmpty && _pending.isEmpty) return false;
+    if (_bareVersion != version) {
+      _bareVersion = version;
+      _bare.clear();
+      for (final op in all) {
+        final m = op.radius + bareMargin;
+        final (x0, y0, z0) = _bareKey(op.x - m, op.y - m, op.z - m);
+        final (x1, y1, z1) = _bareKey(op.x + m, op.y + m, op.z + m);
+        for (var x = x0; x <= x1; x++) {
+          for (var y = y0; y <= y1; y++) {
+            for (var z = z0; z <= z1; z++) {
+              (_bare[(x, y, z)] ??= []).add(op);
+            }
+          }
+        }
+      }
+    }
+    final list = _bare[_bareKey(p.x, p.y, p.z)];
+    if (list == null) return false;
+    for (final op in list) {
+      final m = op.radius + bareMargin;
+      final dx = p.x - op.x, dy = p.y - op.y, dz = p.z - op.z;
+      if (dx * dx + dy * dy + dz * dz < m * m) return true;
+    }
+    return false;
+  }
+
   /// La densidad en (px, py, pz) con la superficie natural a [base] (un
   /// radio) y las operaciones [ops] en orden: > 0 sólido.
   static double densityWith(
