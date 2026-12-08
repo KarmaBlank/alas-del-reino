@@ -147,9 +147,10 @@ class _HudPainter extends CustomPainter {
   )..layout();
 
   void _paintFight(Canvas canvas, Size size, Offset center, double k) {
-    // El aviso de abajo (`PromptView`) va a 0,08 del alto bajo el centro:
-    // la barra y el riel van debajo de él, sin encimarse (§4.2.8).
-    final below = size.height * 0.08 + 44 * k;
+    // El aviso de abajo (`PromptView`) va a 0,08 del alto bajo el centro
+    // (0,15 con la caña, §4.2.9): la barra y el riel van debajo de él, sin
+    // encimarse (§4.2.8).
+    final below = size.height * (hud.lowPrompt ? 0.15 : 0.08) + 44 * k;
     final t = hud.time;
     final fill = Paint();
     final ink = Paint()
@@ -288,6 +289,12 @@ class _HudPainter extends CustomPainter {
     if (c != null) {
       canvas.drawCircle(c, 5 * k, Paint()..color = const Color(0xCC1B2630));
       canvas.drawCircle(c, 3.5 * k, Paint()..color = color);
+    }
+    // Por qué no llega al agua, mientras cargas (§4.2.9): sobre la mira.
+    final hint = hud.aimHint;
+    if (hint != null) {
+      _bubble(canvas, center + Offset(0, -70 * k), k * 0.85, hint,
+          const Color(0xF2F4B3A6));
     }
   }
 

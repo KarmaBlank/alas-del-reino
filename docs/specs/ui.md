@@ -90,7 +90,7 @@ otra ni se salga de la pantalla.
 |---|---|---|
 | B | arriba al centro, `top: 16` | aviso del sistema, carrera (`RaceTopView`), línea de tiempo de la pelea, avisos cortos, plumas y faroles, avisos de aldeas |
 | C | arriba a la derecha, `top: 56` | guía; con el mouse suelto, la sala coop |
-| D | centro, `Alignment(0, 0.16)` | aviso de interacción; **se aparta** (fundido) si la zona E tiene un panel (aldeano o pelea) |
+| D | centro, `Alignment(0, 0.16)`; con la caña en la mano baja a `(0, 0.3)` (`pesca_y_cocina.md` §4.2.9) | aviso de interacción; **se aparta** (fundido) si la zona E tiene un panel (aldeano o pelea) |
 | E | abajo al centro, `bottom: 24 + 80 × escala` | panel de la pelea, panel del aldeano, avisos de criaturas, pista de construir |
 | — | abajo al centro, `bottom: 18` | la barra; se oculta construyendo (va la barra de piezas) |
 | F | abajo a la derecha | compañera afuera y radar |

@@ -464,6 +464,30 @@ La pesca anda de punta a punta (main 26b15b8, release). Quedaban:
    izquierda.** La pila de avisos de botín empieza 12 px encima de las
    barras y el equipo (`recursos.md` §8.2).
 
+#### 4.2.9 Quinta prueba: «Muy lejos» y el aviso de abajo (2026-12-08)
+
+Verificado en juego 7a9576c (barra, pelea de 26 s, botín, recetas).
+Quedaba el lance desde una loma: la mira en medio del lago a más de
+14 u, el anillo rojo en el pasto de la orilla y, al soltar, «Cayó en
+tierra: apunta al agua» aunque sí apuntabas al agua.
+
+1. **El rayo de la mira sigue más allá del alcance** (pasos de 1 u
+   hasta 40 u en el suelo, 8 bisecciones) solo para saber **qué mira**.
+   El corcho sigue cayendo al alcance de la carga (§4.2.7).
+2. **Aviso mientras cargas**, en un cartel rojo sobre la mira (el
+   anillo sigue rojo), y el mismo al soltar si cae en tierra:
+   - la mira mira agua a **más de 14 u**: **«Muy lejos: acércate al
+     agua»**;
+   - la mira mira agua dentro de 14 u pero la carga no llega: **«Carga
+     más para llegar al agua»**;
+   - la mira mira tierra (o el cielo) y cae en tierra: «Cayó en tierra:
+     apunta al agua».
+   Si cae en agua, sin cartel.
+3. **El aviso de abajo baja con la caña en la mano** (`ui.md` §6, zona
+   D): de `Alignment(0, 0,16)` a `(0, 0,3)` con un deslizamiento corto,
+   para no tapar el anillo de la mira. La barra de tensión y el riel de
+   la pelea bajan con él (0,15·alto + 44 px·k bajo el centro).
+
 #### 4.2.4 Preguntas abiertas (con la recomendación tomada)
 
 1. **¿Se puede caminar con la línea afuera?** Esperando sí (como
@@ -652,7 +676,9 @@ Tope de la fase 8: **≤ 15 draws más en ScenePass**, instanciado, y
 - Apuntar el lance (`CastGuide`, §4.2.6 y §4.2.7): el rayo de la mira
   pega en el lago y el corcho cae ahí si la carga alcanza; si no
   alcanza, cae al alcance; mirando al cielo, al alcance; mirando a los
-  pies, a 1,5 u; se pesca con agua hasta 0,12 u y no más hondo.
+  pies, a 1,5 u; se pesca con agua hasta 0,12 u y no más hondo; mirando
+  agua a más de 14 u dice «Muy lejos», dentro de 14 u sin carga «Carga
+  más» (§4.2.9).
 - Apuntar el lance (`CastGuide`, §4.2.6): sale hacia el adelante de la
   cámara aplanado (y el del cuerpo si mira recto abajo); el anillo crece
   con la carga; el corcho nunca se achica de su tamaño base y crece con

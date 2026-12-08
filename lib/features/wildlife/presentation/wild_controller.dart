@@ -96,6 +96,12 @@ class WildHud {
   /// cámara (x, y, z por punto), su centro, si es agua y el campo
   /// vertical de la cámara (rad) para proyectarlo.
   bool aimOn = false, aimWater = false;
+
+  /// Aviso junto al anillo («Muy lejos: acércate al agua», §4.2.9).
+  String? aimHint;
+
+  /// El aviso de abajo está bajado (caña en la mano, §4.2.9).
+  bool lowPrompt = false;
   final List<double> aimRing =
       List<double>.filled(3 * (CastGuide.ringPoints + 1), 0);
   final List<double> aimCenter = List<double>.filled(3, 0);
@@ -205,6 +211,7 @@ class WildController {
     _detachRod();
     _view?.dispose();
     hudTick.dispose();
+    lowPrompt.dispose();
   }
 
   /// Algo enorme pisó en [at] (la tortuga colosal, `colosales.md` §7.3):
@@ -638,6 +645,7 @@ class WildController {
   // ahora, los anillos de agua y el cartel de los finales.
   final vm.Vector3 _aimTo = vm.Vector3.zero();
   bool _aimInWater = false;
+  String? _castHint;
   double _ringT = -1, _noticeT = 0;
   String? _notice;
   bool _noticeRed = false;
@@ -657,6 +665,10 @@ class WildController {
   bool _lastWarn = false, _fishDrawn = false;
 
   bool get _rodInHand => camp.inHand?.id == Items.cana;
+
+  /// El aviso de abajo baja con la caña en la mano (§4.2.9): no tapa el
+  /// anillo de la mira. Lo escucha la página.
+  final ValueNotifier<bool> lowPrompt = ValueNotifier(false);
 
   /// A pie y tocando suelo; en el agua, solo si es bajita (§4.2.7).
   bool get _canFish {
@@ -737,19 +749,31 @@ class WildController {
     final cam = game.cameraNode.globalTransform;
     _tmp.setValues(cam[8], cam[9], cam[10]);
     if (_tmp.length2 > 1e-12) _tmp.normalize();
-    // Donde pega la mira, dentro del alcance de la carga (§4.2.7).
-    CastGuide.target(game.cameraPosition, _tmp, _pos, _fwd, _up, power,
-        w.surfaceRadius, out);
+    // Donde pega la mira, dentro del alcance de la carga (§4.2.7); y qué
+    // mira aunque quede lejos, para el aviso (§4.2.9).
+    final aimDist = CastGuide.target(game.cameraPosition, _tmp, _pos, _fwd,
+        _up, power, w.surfaceRadius, out,
+        aimHit: _aimHit);
     out.normalize();
     final water = w.isWater(out);
     out.scale(w.surfaceRadius(out));
+    _aimHint = CastGuide.aimHint(
+        landingWater: water,
+        aimWater: aimDist >= 0 && w.isWater(_aimHit.normalized()),
+        aimDist: aimDist);
     return water;
   }
+
+  final vm.Vector3 _aimHit = vm.Vector3.zero();
+
+  /// Lo que dice el anillo mientras cargas (§4.2.9); null si cae en agua.
+  String? _aimHint;
 
   void _startCast() {
     final w = game.flightWorld;
     _castFrom.setFrom(_tip);
     _castInWater = _castTarget(fishing.power, _castTo);
+    _castHint = _aimHint;
     _tmp2
       ..setFrom(_castTo)
       ..normalize();
@@ -827,7 +851,7 @@ class WildController {
         // Pasa a perdido en este mismo cuadro: el cartel va aquí, la
         // rama de abajo ya no lo vería cambiar.
         fishing.fail('Cayó en tierra');
-        _showNotice(CastGuide.landText, red: true);
+        _showNotice(_castHint ?? CastGuide.landText, red: true);
         GameSounds.combat(SfxKind.hitWet, gain: 0.25, pitch: 0.7);
       } else {
         _ringT = 0;
@@ -1115,6 +1139,7 @@ class WildController {
       ..aimCenter[1] = _ringP.dot(u)
       ..aimCenter[2] = _ringP.dot(f)
       ..aimWater = _aimInWater
+      ..aimHint = _aimHint
       ..fovY = game.fovY;
   }
 
@@ -1826,6 +1851,8 @@ class WildController {
 
   void _updateHud() {
     final fight = fishing.fighting;
+    lowPrompt.value = _rodInHand && _canFish && !camp.busy;
+    hud.lowPrompt = lowPrompt.value;
     _aimRingToHud();
     hud
       ..fight = fight

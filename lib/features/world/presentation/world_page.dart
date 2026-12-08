@@ -1221,8 +1221,14 @@ class _WorldPageState extends State<WorldPage> {
               Positioned.fill(
                 // Align: sin él la tarjeta se estira a toda la pantalla.
                 child: IgnorePointer(
-                    child: Align(
-                        alignment: const Alignment(0, 0.16),
+                    // Con la caña en la mano baja (no tapa el anillo de la
+                    // mira, `pesca_y_cocina.md` §4.2.9).
+                    child: ValueListenableBuilder<bool>(
+                        valueListenable: _wild.lowPrompt,
+                        builder: (_, low, child) => AnimatedAlign(
+                            duration: UiMotion.quick,
+                            alignment: Alignment(0, low ? 0.3 : 0.16),
+                            child: child),
                         // Con un panel en la zona E (aldeano o pelea), el
                         // aviso se aparta: a 720p se pisaban (`ui.md` §6).
                         child: ListenableBuilder(

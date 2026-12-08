@@ -101,6 +101,43 @@ void main() {
       expect(out.x, closeTo(CastGuide.maxReach, 1e-6));
     });
 
+    test('mirando agua a 25 u: cae al alcance y dice «Muy lejos» (§4.2.9)',
+        () {
+      final out = vm.Vector3.zero(), hit = vm.Vector3.zero();
+      final d = CastGuide.target(eye, lookDown(math.atan(0.3 / 25)), from,
+          body, up, 1, surface, out,
+          aimHit: hit);
+      expect(flat(out), closeTo(CastGuide.maxReach, 1e-6));
+      expect(d, closeTo(25, 0.3));
+      expect(flat(hit), closeTo(25, 0.3));
+      expect(
+          CastGuide.aimHint(landingWater: false, aimWater: true, aimDist: d),
+          CastGuide.farText);
+    });
+
+    test('mirando agua a 10 u con poca carga dice «Carga más»', () {
+      final out = vm.Vector3.zero();
+      final d = CastGuide.target(eye, lookDown(math.atan(0.3 / 10)), from,
+          body, up, 0.1, surface, out);
+      expect(d, closeTo(10, 0.1));
+      expect(
+          CastGuide.aimHint(landingWater: false, aimWater: true, aimDist: d),
+          CastGuide.moreText);
+      expect(
+          CastGuide.aimHint(landingWater: false, aimWater: false, aimDist: d),
+          CastGuide.landText);
+      expect(
+          CastGuide.aimHint(landingWater: true, aimWater: true, aimDist: d),
+          isNull);
+    });
+
+    test('mirando al cielo no pega', () {
+      final out = vm.Vector3.zero();
+      final d = CastGuide.target(eye, vm.Vector3(0, 0.5, 1).normalized(),
+          from, body, up, 1, surface, out);
+      expect(d, lessThan(0));
+    });
+
     test('mirando a los pies cae a 1,5 u', () {
       final out = vm.Vector3.zero();
       CastGuide.target(eye, lookDown(1.3), from, body, up, 1, surface, out);

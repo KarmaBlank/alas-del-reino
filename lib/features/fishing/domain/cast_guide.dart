@@ -38,8 +38,14 @@ abstract final class CastGuide {
   /// mínimo y el tope con la carga llena.
   static const minReach = 1.5, maxReach = 14.0;
 
-  /// Paso del rayo de la mira y bisecciones contra la superficie.
+  /// Paso del rayo de la mira y bisecciones contra la superficie. Más
+  /// allá del alcance sigue con pasos de [farStep] hasta [farLook] u
+  /// (en el suelo), solo para saber qué mira (§4.2.9).
   static const rayStep = 0.25, raySplits = 6;
+  static const farStep = 1.0, farLook = 40.0;
+
+  static const farText = 'Muy lejos: acércate al agua';
+  static const moreText = 'Carga más para llegar al agua';
 
   /// Hondura máxima para pescar parado en el agua (u, la cintura).
   static const wadeMaxDepth = 0.12;
@@ -57,11 +63,26 @@ abstract final class CastGuide {
           required double depth}) =>
       onFoot && grounded && (!inWater || depth <= wadeMaxDepth);
 
+  /// El aviso junto al anillo mientras cargas y al caer en tierra
+  /// (§4.2.9): null si cae en agua. [aimWater] y [aimDist] son lo que
+  /// mira la mira (agua o no y su distancia en el suelo; < 0 si no pega).
+  static String? aimHint(
+      {required bool landingWater,
+      required bool aimWater,
+      required double aimDist}) {
+    if (landingWater) return null;
+    if (aimWater && aimDist > maxReach) return farText;
+    if (aimWater && aimDist >= 0) return moreText;
+    return landText;
+  }
+
   /// Dónde cae el corcho (§4.2.7), en [out] (un punto; la vista lo baja
   /// a la superficie). Rayo desde [eye] por [look] (unitario) contra
   /// [surface] (radio de la superficie por dirección unitaria); [from]
-  /// es el viajero, [bodyFwd] su adelante y [up] su arriba.
-  static void target(
+  /// es el viajero, [bodyFwd] su adelante y [up] su arriba. Devuelve la
+  /// distancia en el suelo a lo que mira la mira (< 0 si no pega antes
+  /// de [farLook]) y deja ese punto en [aimHit].
+  static double target(
       vm.Vector3 eye,
       vm.Vector3 look,
       vm.Vector3 from,
@@ -69,16 +90,17 @@ abstract final class CastGuide {
       vm.Vector3 up,
       double power,
       double Function(vm.Vector3 unitDir) surface,
-      vm.Vector3 out) {
+      vm.Vector3 out,
+      {vm.Vector3? aimHit}) {
     final r = reach(power);
     final flat = vm.Vector3.zero();
     direction(look, bodyFwd, up, flat);
-    final hit = vm.Vector3.zero();
-    if (_ray(eye, look, from, up, r, surface, hit)) {
-      final d = _flat(hit, from, up);
+    final hit = aimHit ?? vm.Vector3.zero();
+    final d = _ray(eye, look, from, up, r, surface, hit);
+    if (d >= 0 && d <= r) {
       if (d >= minReach) {
         out.setFrom(hit);
-        return;
+        return d;
       }
       // Muy cerca (mirando a los pies): a 1,5 u hacia donde pegó.
       final dir = (hit - from)..addScaled(up, -(hit - from).dot(up));
@@ -86,11 +108,12 @@ abstract final class CastGuide {
       out
         ..setFrom(from)
         ..addScaled(flat, minReach);
-      return;
+      return d;
     }
     out
       ..setFrom(from)
       ..addScaled(flat, r);
+    return d;
   }
 
   static double _flat(vm.Vector3 p, vm.Vector3 from, vm.Vector3 up) {
@@ -98,23 +121,25 @@ abstract final class CastGuide {
     return (v..addScaled(up, -v.dot(up))).length;
   }
 
-  /// Marcha el rayo hasta pasar el alcance [r] (en el suelo): true y el
-  /// punto en [out] si pega en la superficie antes.
-  static bool _ray(vm.Vector3 eye, vm.Vector3 look, vm.Vector3 from,
+  /// Marcha el rayo: hasta el alcance [r] con pasos de [rayStep] y
+  /// después con [farStep] hasta [farLook]. Si pega en la superficie
+  /// deja el punto en [out] y devuelve su distancia en el suelo; si no,
+  /// −1.
+  static double _ray(vm.Vector3 eye, vm.Vector3 look, vm.Vector3 from,
       vm.Vector3 up, double r, double Function(vm.Vector3) surface,
       vm.Vector3 out) {
     bool below(vm.Vector3 p) => p.length <= surface(p.normalized());
     final p = vm.Vector3.zero();
     var lo = 0.0;
-    // Más allá de esto el punto ya pasó el alcance en el suelo.
-    final maxT = eye.distanceTo(from) + r + 2;
-    for (var t = rayStep; t <= maxT; t += rayStep) {
+    final nearT = eye.distanceTo(from) + r + 2;
+    final maxT = eye.distanceTo(from) + farLook + 2;
+    for (var t = rayStep; t <= maxT; t += t < nearT ? rayStep : farStep) {
       p
         ..setFrom(eye)
         ..addScaled(look, t);
       if (below(p)) {
         var hi = t;
-        for (var i = 0; i < raySplits; i++) {
+        for (var i = 0; i < raySplits + (t < nearT ? 0 : 2); i++) {
           final mid = (lo + hi) / 2;
           p
             ..setFrom(eye)
@@ -128,11 +153,12 @@ abstract final class CastGuide {
         out
           ..setFrom(eye)
           ..addScaled(look, hi);
-        return _flat(out, from, up) <= r;
+        return _flat(out, from, up);
       }
+      if (_flat(p, from, up) > farLook) return -1;
       lo = t;
     }
-    return false;
+    return -1;
   }
 
   /// Dirección del lance en [out]: el adelante de la cámara [camFwd]
