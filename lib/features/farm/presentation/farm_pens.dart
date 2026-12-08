@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:vector_math/vector_math.dart' as vm;
 
+import '../../building/domain/base_grid.dart';
 import '../../building/domain/build_state.dart';
 import '../../flight/domain/flight_world.dart';
 import '../../wildlife/domain/animal_rig.dart';
@@ -143,8 +144,12 @@ class FarmPens {
         // Los huevos de la gallina, en el heno junto al comedero.
         if (b.animal.species.id == 'gallina') {
           for (var i = 0; i < ready; i++) {
-            final ex = -PenRules.half + 0.1 + ((b.animal.id * 3 + i) % 7) * 0.045;
-            final ez = -PenRules.half + 0.26 + ((b.animal.id + i) % 3) * 0.04;
+            // Delante del comedero, que la malla agranda con la obra.
+            const k = BaseRules.scale;
+            final ex = -PenRules.half +
+                (0.1 + ((b.animal.id * 3 + i) % 7) * 0.045) * k;
+            final ez =
+                -PenRules.half + (0.22 + ((b.animal.id + i) % 3) * 0.04) * k;
             final eg = PenRules.toBase(piece, ex, ez);
             final ed = f.toWorld(eg.x, eg.z, piece.h).normalized();
             out.ball(ed * (world.floorRadius(ed) + 0.012), 0.012, 0xf4ead8);

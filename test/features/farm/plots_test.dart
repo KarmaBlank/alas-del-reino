@@ -113,7 +113,9 @@ void main() {
     for (final (dx, dz) in [(0.0, 0.0), (0.55, 0.5), (-0.5, 0.3)]) {
       expect(PlotRules.coversTile([k], cx + dx, cz + dz), isTrue);
     }
-    expect(PlotRules.coversTile([k], cx + 0.7, cz), isFalse);
+    // La celda de 0,7 u tapa también la tesela que pisa por el borde.
+    expect(PlotRules.coversTile([k], cx + 0.8, cz), isTrue);
+    expect(PlotRules.coversTile([k], cx + 0.9, cz), isFalse);
     expect(PlotRules.coversTile(const [], cx, cz), isFalse);
   });
 

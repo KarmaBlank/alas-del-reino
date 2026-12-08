@@ -54,11 +54,11 @@ serializable y coop como la fase 9.
 
 | Cosa | Valor |
 |---|---|
-| Celda de huerta | la celda de la grilla de la base, **0,4 u** |
+| Celda de huerta | la celda de la grilla de la base, **0,7 u** (0,4 antes de la escala ×1,75 de la obra, `construccion.md` §3.1) |
 | Huerta | solo **dentro de una base** (su radio), en celdas sin pieza de celda ni pieza libre encima |
 | Celdas aradas por base | **96** |
 | Rectángulo de la azada | hasta **6 × 6** celdas por arrastre |
-| Corral | **4 × 4** celdas (1,6 u), pieza de esquina como el establo |
+| Corral | **4 × 4** celdas (2,8 u; la cerca a 1,35 u del centro, `PenRules.half`), pieza de esquina como el establo |
 | Animales por corral | **8** (adultos y crías) |
 | Corrales por base | 4 |
 
@@ -98,8 +98,8 @@ Las dos van en la mano derecha (herramienta, de a 1).
   Escrito en sRGB se veía tostado claro (~#c8a070).
 - **Regada** se ve bien más oscura (`FarmMeshes.wetTint`, ×0,5).
 - Sobre lo arado **no crece pasto**: se esconde la tesela de hierba
-  (~1,2 u, 2×2 cuadros del terreno) donde cae el centro de alguna celda
-  arada (`PlotRules.coversTile`; el mismo escondite que usa el pico,
+  (~1,2 u, 2×2 cuadros del terreno) que una celda arada pisa más de
+  0,1 u (`PlotRules.coversTile`; el mismo escondite que usa el pico,
   `GrassTilesRenderer.hiddenAt`, encadenado). Aplasta un poco más que la
   celda: es el precio de esconder por teselas.
 - La azada y la regadera **se ven en la mano** (vista y 3.ª persona,
@@ -223,11 +223,11 @@ dentro de un corral».
 
 ## 6. Corral (pieza de construcción)
 
-- **Corral**: pieza de **esquina**, 4 × 4 celdas (1,6 u), como el
+- **Corral**: pieza de **esquina**, 4 × 4 celdas (2,8 u), como el
   establo. Costo: madera 4, palo 12, fibra 4. Se coloca con el modo
   construcción (`construccion.md` §16).
 - Malla: cerca de troncos alrededor con una **tranquera** abierta al
-  frente (+z, 0,4 u), un **comedero** en una esquina y un bebedero.
+  frente (+z, 0,7 u), un **comedero** en una esquina y un bebedero.
   Choca en sus cuatro lados salvo la tranquera.
 - Adentro los animales **pasean** (un punto al azar a ≥ 0,15 u de la
   cerca, pastan 2–6 s, caminan) y duermen de noche echados. No salen.

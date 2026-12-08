@@ -47,7 +47,10 @@ abstract final class PlotRules {
   /// centro de alguna cae dentro de la tesela. Así una sola celda arada
   /// siempre aplasta la tesela donde está.
   static bool coversTile(Iterable<int> keys, double x, double z) {
-    const reach = grassTile / 2;
+    // Toda tesela que pise la celda más de 0,1 u: la celda (0,7 u desde
+    // la escala de la obra) es más de media tesela y por el centro solo
+    // asomaba pasto en los bordes.
+    const reach = (grassTile + BaseRules.cell) / 2 - 0.1;
     for (final k in keys) {
       final (i, j) = unkey(k);
       final (cx, cz) = center(i, j);

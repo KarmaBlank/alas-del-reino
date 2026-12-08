@@ -9,8 +9,10 @@ import 'plots.dart';
 
 /// Números del corral (`granja.md` §6). Dart puro.
 abstract final class PenRules {
-  /// Mitad del lado de la cerca (4×4 celdas, menos el grueso del poste).
-  static const half = 2 * BaseRules.cell - 0.03;
+  /// Mitad del lado de la cerca (4×4 celdas, menos el grueso del poste),
+  /// igual que la malla del corral, que se arma a la escala del modelo y
+  /// se agranda ×[BaseRules.scale] (`construccion.md` §3.1): 1,35 u.
+  static const half = (2 * BaseRules.modelCell - 0.03) * BaseRules.scale;
 
   /// Hasta dónde pasean adentro (a ≥ 0,15 u de la cerca).
   static const roam = half - 0.15;

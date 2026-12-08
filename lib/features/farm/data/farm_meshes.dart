@@ -76,7 +76,8 @@ abstract final class FarmMeshes {
     // Tres lomos con las caras de arriba inclinadas.
     for (var k = 0; k < 3; k++) {
       final z = -top + (k + 0.5) * (2 * top / 3);
-      const w = 0.04, crest = y0 + 0.024, x0 = top - 0.01;
+      // Ancho a la escala de la celda (0,7 u desde la obra ×1,75).
+      const w = 0.04 * BaseRules.scale, crest = y0 + 0.024, x0 = top - 0.01;
       final c = _soil * (0.96 + 0.04 * k);
       final p = [
         Vector3(-x0, y0 - 0.002, z - w),
@@ -97,10 +98,10 @@ abstract final class FarmMeshes {
     }
     // Terrones sueltos.
     final r = math.Random(17);
-    for (var k = 0; k < 5; k++) {
+    for (var k = 0; k < 8; k++) {
       final x = (r.nextDouble() - 0.5) * 2 * (top - 0.03);
       final z = (r.nextDouble() - 0.5) * 2 * (top - 0.03);
-      const s = 0.011;
+      const s = 0.014;
       _clod(b, Vector3(x, y0, z), s, _soil * (k.isEven ? 1.08 : 0.9));
     }
     return b.build();
