@@ -314,6 +314,22 @@ class CreatureBody {
   /// siendo un tope.
   bool airborne = false;
 
+  bool _wasAirborne = false;
+
+  void _landFeet() {
+    final q = footQuery;
+    if (q == null) return;
+    for (var l = 0; l < feet.length; l++) {
+      final f = feet[l];
+      final real = q(f.swinging ? f.to : f.planted);
+      // Escalonadas, para que no caigan las cuatro a la vez.
+      f.lift(real, 0.12 + 0.04 * l, _standHeight * 0.1);
+    }
+  }
+
+  /// Volando, lo menos que queda un pie sobre el suelo (u).
+  static const airFootClear = 0.03;
+
   /// Lo hondo que debe estar el agua (sobre su altura de pie, × el radio
   /// del lomo) para que nade en vez de caminar por el fondo.
   static const swimAbove = 0.3;
@@ -684,6 +700,11 @@ class CreatureBody {
   void step(double dt) {
     _prevFrames.setAll(0, frames);
     _refreshGround(dt);
+    // Aterrizó (§4.7.1): las patas recogidas bajan al suelo real con un
+    // paso corto cada una (si no, quieta, ninguna da un paso y el lomo
+    // queda sobre pies apoyados en el aire).
+    if (_wasAirborne && !airborne) _landFeet();
+    _wasAirborne = airborne;
     final up = ground.normal;
     // ¿Nada una de patas? (§18.2): el agua le pasa la altura de pie.
     final midR = spine.radii[spine.count ~/ 2];
@@ -893,6 +914,13 @@ class CreatureBody {
           ..setFrom(hip)
           ..addScaled(up, -drop)
           ..addScaled(velocity, stance + pl.swingTimeFor(sp2) * 0.5);
+        // Volando bajo, las patas recogidas no se meten en el suelo
+        // (§4.7.1).
+        if (airborne) {
+          final p = ideal[l];
+          final hi = ground.heightOf(p.x, p.y, p.z);
+          if (hi < airFootClear) p.addScaled(up, airFootClear - hi);
+        }
       }
       final stepping = gesture != BodyGesture.sleep;
       if (stepping) {
@@ -909,8 +937,9 @@ class CreatureBody {
       }
     }
 
-    // Volando no se empuja contra el suelo (lo levantaría en el aire).
-    if (!airborne) _settleFarLinks();
+    // También volando: solo saca del suelo lo que quedó adentro (una cola
+    // que roza una loma); no levanta nada que esté en el aire.
+    _settleFarLinks();
 
     // ── Mirada, respiración, nado ─────────────────────────────────────
     final look = lookTarget;

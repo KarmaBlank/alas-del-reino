@@ -654,6 +654,22 @@ Varias criaturas, al salir corriendo, traspasaban el suelo.
     su radio) ni pie baja del suelo más de 0,02 u. Lo peor medido fue
     0,013 u.
   - Con el plano viejo a 10 Hz se hundían más de 0,1 u.
+- **Con el vuelo** (`combate.md` §18.19, 2026-12-08):
+  - Volando bajo, el punto ideal de cada pata recogida nunca queda bajo
+    el suelo: queda a 0,03 u o más.
+  - La pasada final también corre en el aire: solo saca del suelo lo
+    que quedó adentro (una cola que roza una loma) y no levanta nada.
+  - Al aterrizar, cada pata baja al suelo real con un paso corto
+    escalonado (0,12 + 0,04 × pata s). Si no, quieta, ninguna da un paso
+    y el lomo queda sobre pies apoyados en el aire.
+  - Test (`takeoff_landing_test.dart`): todas las voladoras con patas, a
+    60 y 15 Hz, en un ciclo posada → despegue → vuelo sobre lomas →
+    rasante a 0,8 u → aterrizaje.
+    - Ningún punto baja del suelo más de 0,02 u.
+    - Despega más de 1 u.
+    - Al aterrizar, los pies quedan a menos de 0,03 u del suelo.
+    - El lomo queda a la altura de una posada ahí (± 0,05 × tamaño), así
+      que ni flota ni se hunde.
 - **Malla visible contra física.** La malla del terreno es un LOD de
   triángulos y la física mide la altura exacta.
   - Cerca de la cámara la celda mide ~0,6 u (`planet.md`: parche fino de
