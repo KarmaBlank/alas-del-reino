@@ -43,6 +43,7 @@ import '../domain/local_lights.dart';
 import '../domain/night.dart';
 import '../domain/respawn.dart';
 import '../domain/test_kit.dart';
+import '../../interaction/domain/interact_rule.dart';
 import '../../interaction/domain/interact_target.dart';
 import '../../interaction/domain/point_grid.dart';
 import '../../interaction/presentation/target_outline.dart';
@@ -932,6 +933,14 @@ class CampController implements InventoryUiModel {
   InteractOffer? _focus;
   bool _focusInReach = false;
 
+  /// Qué hace la E sin objetivo de la fase 3 (y qué dice el aviso).
+  InteractChoice get _choice => interactChoice(
+    hasTarget: false,
+    hasFocus: _focus != null,
+    focusInReach: _focusInReach,
+    canMount: game.marks.value.mountPrompt != null,
+  );
+
   /// El brillo de borde del objetivo.
   TargetOutline? _outline;
 
@@ -1138,14 +1147,23 @@ class CampController implements InventoryUiModel {
     }
     final t = _target;
     if (t == null) {
-      // El objetivo es de otro sistema (§5.1): solo su acción.
-      final f = _focus;
-      if (f == null) return false;
-      // Algo delante pero lejos («acércate»): la E no hace nada; no cae
-      // en montar ni llamar al ave (`mount.md` §15).
-      if (!_focusInReach) return true;
-      f.act();
-      return true;
+      // La misma regla que el aviso (`InteractChoice`): lo que dice el
+      // aviso es lo que hace la E.
+      switch (_choice) {
+        case InteractChoice.focus:
+          // El objetivo es de otro sistema (§5.1): solo su acción.
+          _focus!.act();
+          return true;
+        case InteractChoice.approach:
+          // Algo delante pero lejos («acércate»): la E no hace nada; no
+          // cae en llamar al ave (`mount.md` §15).
+          return true;
+        case InteractChoice.mount:
+        case InteractChoice.call:
+        case InteractChoice.target:
+          // Montar o llamar al ave: lo hace el juego.
+          return false;
+      }
     }
     final needsHold = (t.kind == _TargetKind.node &&
             t.node!.kind == NodeKind.tallGrass) ||
@@ -1810,15 +1828,18 @@ class CampController implements InventoryUiModel {
           : 'No se puede colocar aquí';
     } else if (t != null) {
       text = _promptFor(t);
-    } else if (_focus != null && _focusInReach) {
-      // Lo de otro sistema (§5.1).
-      text = _focus!.label;
-    } else if (game.marks.value.mountPrompt != null) {
-      // Sin objetivo a su alcance y con el ave al lado: la E la monta.
-      text = 'E  Montar';
-    } else if (_focus case final f?) {
-      // Algo lejos para su acción.
-      text = '${f.name}  ·  acércate';
+    } else {
+      // La misma regla que la E (`InteractChoice`).
+      text = switch (_choice) {
+        // Lo de otro sistema (§5.1).
+        InteractChoice.focus => _focus!.label,
+        // Sin objetivo a su alcance y con el ave al lado: la E la monta,
+        // aunque no la mires de frente.
+        InteractChoice.mount => 'E  Montar',
+        // Algo lejos para su acción.
+        InteractChoice.approach => '${_focus!.name}  ·  acércate',
+        InteractChoice.call || InteractChoice.target => null,
+      };
     }
     // Lo de la casilla elegida va sobre la barra un momento (no aquí).
     if (slotHint.value != null && (!_onFoot || _clock > _slotHintUntil)) {

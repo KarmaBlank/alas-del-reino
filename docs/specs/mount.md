@@ -457,7 +457,15 @@ dos cambios:
 - **Sin nada más en el cono**, el ave vuelve a ser el objetivo («si no
   hay nada más que hacer»).
 - **Algo delante pero lejos** («Rama · acércate»): la E no hace nada.
-  Ya no cae en montar ni llamar al ave.
+  Ya no cae en llamar al ave. Pero **si el ave está al lado y esperando,
+  la E la monta** aunque no la mires de frente: es tu montura (prueba de
+  26b15b8, 2026-12-08). Antes, en ese caso, el aviso decía «E Montar» y
+  la E no hacía nada.
+- **El aviso y la E usan la misma regla** (`InteractChoice`, en este
+  orden): lo de la fase 3 al alcance; lo de otro sistema al alcance;
+  montar el ave si se puede; «acércate» (la E no hace nada); llamar al
+  ave. Lo que dice el aviso es lo que hace la E.
+  Test: `interact_rule_test.dart`.
 
 ### 15.5 Pruebas
 
