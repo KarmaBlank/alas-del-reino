@@ -12,3 +12,12 @@ abstract interface class SceneryPresence {
   int get revision;
   double scaleOf(int id);
 }
+
+/// El suelo picado (`picar.md` §1): las matas y piedras chicas cuya base
+/// cae en un hoyo (o bajo lo sumado) no se dibujan; si no, quedarían
+/// flotando a la altura del suelo de antes. Se vuelve a preguntar cuando
+/// cambia [revision] (y solo por lo cercano).
+abstract interface class SceneryGroundCut {
+  int get revision;
+  bool hides(double x, double y, double z);
+}

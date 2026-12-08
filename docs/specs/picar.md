@@ -47,6 +47,14 @@ Se apoya en `terrain_voxels.md` (el terreno como densidad facetada),
   operaciones o el grupo de las 16, no por cuadro. La tesela escondida se **entierra 6 u**
   (más que el hoyo más hondo y el parche hundido), con sus ejes intactos:
   aplastarla a cero dejaba pedazos de briznas flotando junto al hoyo.
+- **Matas y piedras chicas** (≤ 0,5 u de alto) cuya base cae a menos de
+  R + 0,1 u de una operación no se dibujan (si no, quedan flotando a la
+  altura del suelo de antes). Los árboles y las piedras grandes no.
+  Se rehacen solo los parches de escenografía cercanos (≤ 110 u).
+- **Quién no deja picar**: otros sistemas registran un guardia
+  (`DigController.guards`: esfera → aviso o null) que vale para picar,
+  aplanar y sumar. La granja pone el suyo: no se toca el suelo a menos
+  de ~0,3 u de una celda arada («Hay huerta aquí»).
 
 ## 2. La densidad
 
@@ -156,8 +164,11 @@ se re-malla desde la densidad modificada:
   él y sus 8 vecinos caen en trozos re-mallados). En el borde del
   conjunto, los vértices de la malla nueva se llevan **justo a la línea
   del borde** y a la altura de la base: la malla nueva y el parche se
-  tocan en la misma arista. La malla nueva va 0,004 u por encima para
-  que nunca peleen en profundidad.
+  tocan en la misma arista. La malla nueva va 0,008 u por encima para
+  que nunca peleen en profundidad, **salvo esos vértices del borde**, que
+  quedan justo en el suelo: si subieran, entre la malla y el parche
+  quedaría una rendija por donde se ve lo hundido (una línea negra en el
+  pasto).
 - Lo hundido baja solo la posición: las **normales** (y los charcos) del
   parche salen del suelo natural. Si no, los vértices vecinos de lo
   hundido quedan con la normal torcida y alrededor del cráter se ven

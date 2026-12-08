@@ -91,6 +91,10 @@ class InstanceLayer {
   final bool singleLod;
   final bool shadowProxy;
 
+  /// Si el objeto del registro en [off] no se dibuja por el suelo picado
+  /// (`picar.md` §1). Null: esta capa no lo mira (los árboles).
+  bool Function(Float32List records, int off)? cutAt;
+
   /// Prototipo (de los registros) de la primera malla de [meshes].
   final int firstPrototype;
   final int _prototypes;
@@ -162,6 +166,7 @@ class InstanceLayer {
       if (e.tier == PatchTier.far && r[off + 18] <= farOutEnd) continue;
       final k = presence?.scaleOf(e.ids[i]) ?? 1.0;
       if (k <= 0) continue;
+      if (cutAt?.call(r, off) ?? false) continue;
       if (e.tier == PatchTier.detail) {
         final s0 = _slots[proto];
         if (s0 != null) {

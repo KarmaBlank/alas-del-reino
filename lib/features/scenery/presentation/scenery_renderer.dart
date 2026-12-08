@@ -51,11 +51,25 @@ class SceneryRenderer {
       ..add(_trees.root)
       ..add(_bushes.root)
       ..add(_impostors.root);
+    // Matas y piedras chicas (≤ 0,5 u de alto) sobre lo picado no se
+    // dibujan (`picar.md` §1).
+    bool cut(Float32List r, int off) {
+      final g = groundCut;
+      if (g == null || r[off + 29] > 0.5) return false;
+      return g.hides(r[off + 12], r[off + 13], r[off + 14]);
+    }
+
+    _rocks.cutAt = cut;
+    _bushes.cutAt = cut;
   }
 
   /// Qué queda en pie (la tala de la fase 3). Se vuelve a preguntar cuando
   /// cambia su `revision`.
   static SceneryPresence? presence;
+
+  /// El suelo picado (matas y piedras chicas sobre un hoyo no se dibujan).
+  static SceneryGroundCut? groundCut;
+  int _cutRevision = -1;
 
   /// [obstacles]: donde se anotan las formas sólidas de lo cercano, para
   /// que el viajero choque con ellas.
@@ -245,9 +259,14 @@ class SceneryRenderer {
       m.parameters.setFloat('clock', _clock);
     }
     final p = presence;
+    final cut = groundCut;
+    final cutChanged = cut != null && cut.revision != _cutRevision;
+    if (cutChanged) _cutRevision = cut.revision;
     if (p != null && p.revision != _presenceRevision) {
       _presenceRevision = p.revision;
       _applyPresence(camera);
+    } else if (cutChanged) {
+      _applyCut(camera);
     }
     _pump(_putBudget, camera);
     _sinceCheck += dt;
@@ -428,6 +447,19 @@ class SceneryRenderer {
     }
     return Float32List.fromList(out);
   }
+
+  /// Lo picado cambia cerca del viajero: solo se rehacen las matas y
+  /// piedras de los parches cercanos (cada golpe del pico).
+  void _applyCut(vm.Vector3 camera) {
+    for (final k in _born.keys) {
+      if (_distance(k, camera) > _cutReach) continue;
+      _rocks.refresh(k, presence);
+      _bushes.refresh(k, presence);
+    }
+  }
+
+  // Parches de ~100 u: el del viajero y sus vecinos.
+  static const _cutReach = 110.0;
 
   void _applyPresence(vm.Vector3 camera) {
     for (final k in _born.keys) {

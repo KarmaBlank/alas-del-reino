@@ -281,7 +281,9 @@ class DigOps {
   /// Si en [p] (el centro de una tesela de hierba) no crece hierba: cerca
   /// de un hoyo, de lo aplanado o de lo sumado (`picar.md` §1). Las de
   /// [except] no cuentan (esas las recorta el shader brizna a brizna).
-  bool bareAt(Vector3 p, {Set<DigOp>? except}) {
+  /// [margin] (≤ [bareMargin]): cuánto más allá de la esfera cuenta.
+  bool bareAt(Vector3 p, {Set<DigOp>? except, double margin = bareMargin}) {
+    assert(margin <= bareMargin);
     if (_done.isEmpty && _pending.isEmpty) return false;
     if (_bareVersion != version) {
       _bareVersion = version;
@@ -303,7 +305,7 @@ class DigOps {
     if (list == null) return false;
     for (final op in list) {
       if (except != null && except.contains(op)) continue;
-      final m = op.radius + bareMargin;
+      final m = op.radius + margin;
       final dx = p.x - op.x, dy = p.y - op.y, dz = p.z - op.z;
       if (dx * dx + dy * dy + dz * dz < m * m) return true;
     }

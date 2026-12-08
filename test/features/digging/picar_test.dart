@@ -331,6 +331,9 @@ void main() {
             lessThanOrEqualTo(h.bound.w + 1e-3));
       }
       expect(DigOps.shaderHoles(const []).bound.w, 0);
+      // Las matas: solo muy cerca del hoyo (R + 0,1 u).
+      expect(ops.bareAt(c + side * 40 + up * 0.4, margin: 0.1), isTrue);
+      expect(ops.bareAt(c + side * 40 + up * 0.5, margin: 0.1), isFalse);
       // Las que recorta el shader ya no esconden teselas enteras; las
       // demás sí.
       final inShader = near.toSet();
@@ -466,6 +469,21 @@ void main() {
       }
       expect(deepest, greaterThan(0.12));
       expect(dug.normals.length, dug.positions.length);
+      // Sin vecinos, el borde queda en el suelo natural (sin rendija) y lo
+      // de adentro sube digLift.
+      final i0 = VoxelGrid.ciOf(chunk) * VoxelGrid.chunk;
+      final uEdge = VoxelGrid.edge(i0);
+      var onEdge = 0;
+      for (var k = 0; k < flat.positions.length; k += 3) {
+        final p = flat.origin +
+            Vector3(flat.positions[k], flat.positions[k + 1],
+                flat.positions[k + 2]);
+        final ff = VoxelGrid.faceUv(p.normalized());
+        if ((ff.u - uEdge).abs() > 1e-9) continue;
+        onEdge++;
+        expect(p.length, closeTo(base.radiusAt(ff.face, ff.u, ff.v), 2e-3));
+      }
+      expect(onEdge, greaterThan(4));
       expect(dug.uvs.length, dug.positions.length ~/ 3 * 2);
     });
   });

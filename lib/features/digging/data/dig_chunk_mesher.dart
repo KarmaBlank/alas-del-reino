@@ -17,6 +17,13 @@ abstract final class DigSides {
   static const lowI = 1, highI = 2, lowJ = 4, highJ = 8;
 }
 
+/// Lo que sube la malla re-mallada sobre el parche para no pelear en
+/// profundidad (`picar.md` §5). Los vértices del borde del conjunto (los
+/// que se llevan a la línea del borde) no suben: así tocan el parche en
+/// la misma arista, sin una rendija por donde se viera lo hundido (una
+/// línea negra en el pasto).
+const digLift = 0.008;
+
 /// La malla de un trozo re-mallado, relativa a [origin] (para no perder
 /// precisión a radio 12 500). Con uv para `terrain.fmat` (sin copas).
 class DigChunkMesh {
@@ -191,7 +198,7 @@ DigChunkMesh buildDigChunk(
     final g = base.at(face, u, v);
     if (snapped) r = g.radius;
     final d = VoxelGrid.direction(face, u, v);
-    final w = d * r;
+    final w = d * (snapped ? r : r + digLift);
     world[k] = w;
     pos
       ..[k * 3] = w.x - origin.x

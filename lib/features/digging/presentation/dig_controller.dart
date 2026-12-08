@@ -14,6 +14,8 @@ import '../../mount/data/mesh_arrays.dart';
 import '../../planet/domain/biome.dart';
 import '../../player/domain/traveler_body.dart';
 import '../../resources/presentation/particles.dart';
+import '../../scenery/domain/scenery_presence.dart';
+import '../../scenery/presentation/scenery_renderer.dart';
 import '../../world/presentation/world_game.dart';
 import '../data/dig_base.dart';
 import '../data/dig_chunk_mesher.dart';
@@ -92,6 +94,7 @@ class DigController {
       prevUp?.call();
     };
     camp.frameHooks.add(_frame);
+    SceneryRenderer.groundCut = _cut;
     final prevGame = coop.onGame;
     coop.onGame = (from, data) {
       if (!_onGame(from, data)) prevGame?.call(from, data);
@@ -106,6 +109,7 @@ class DigController {
   final CoopController coop;
   final CampController camp;
   final CampStore _store;
+  late final _GroundCut _cut = _GroundCut(this);
 
   /// Las celdas de 0,15 u que difieren de lo natural (el agua de celdas).
   late final DigCells edits = DigCells(_cellEdit);
@@ -117,6 +121,20 @@ class DigController {
   /// Cada celda de 0,15 u que cambió una operación (también las de coop):
   /// el agua de celdas despierta ahí (`water.md` §12.7).
   final List<void Function(int cell)> cellListeners = [];
+
+  /// Quien no deja tocar el suelo en una esfera (centro, radio) devuelve
+  /// el aviso («Hay huerta aquí»); null si se puede. Valen para picar,
+  /// aplanar y sumar (`picar.md` §1). La granja pone el suyo.
+  final List<String? Function(vm.Vector3 center, double radius)> guards = [];
+
+  /// El primer aviso de [guards] para una esfera, o null.
+  String? _guarded(vm.Vector3 center, double radius) {
+    for (final g in guards) {
+      final why = g(center, radius);
+      if (why != null) return why;
+    }
+    return null;
+  }
 
   /// Re-malla estos trozos aunque no tengan operaciones (el agua de
   /// celdas, `water.md` §12.5); se sueltan si nadie los pide en 5 s.
@@ -243,6 +261,9 @@ class DigController {
   void dispose() {
     if (_dirty) _save();
     camp.frameHooks.remove(_frame);
+    if (identical(SceneryRenderer.groundCut, _cut)) {
+      SceneryRenderer.groundCut = null;
+    }
     camp.swingTools.remove(DigItems.pico);
     _pickInHand.parent?.remove(_pickInHand);
     if (identical(game.flightWorld.voxelGround, _groundFn)) {
@@ -409,6 +430,11 @@ class DigController {
     }
     final m = _materialAtPoint(center);
     if (m == DigMaterial.air) return null;
+    final why = _guarded(center, DigOps.pickRadius);
+    if (why != null) {
+      if (toInventory) camp.say(why);
+      return null;
+    }
     final rgb = DigRules.color(m, g.color);
     final tint = vm.Vector3(rgb.$1, rgb.$2, rgb.$3);
     final out = (game.cameraPosition - from)..normalize();
@@ -452,6 +478,8 @@ class DigController {
     if (g.wet || len - g.radius > 3) return false;
     // No encima de ti.
     if (center.distanceTo(_me) < DigOps.pickRadius + 0.15) return false;
+    // Huerta u otro que no deja (el aviso lo da quien llama).
+    if (_guarded(center, DigOps.pickRadius) != null) return false;
     _submit(DigOp.add(center, m));
     particles.dust(center, center / len);
     _thud(m, false);
@@ -465,6 +493,11 @@ class DigController {
     final f = VoxelGrid.faceUv(center / len);
     final g = _b.at(f.face, f.u, f.v);
     if (g.wet) return;
+    final why = _guarded(center, DigOps.flatRadius);
+    if (why != null) {
+      camp.say(why);
+      return;
+    }
     final p = plane.clamp(g.radius - maxDepth + 0.1, g.radius + 3.0);
     _submit(DigOp.flat(center, p));
     particles.dust(center, center / len);
@@ -496,6 +529,11 @@ class DigController {
     if (hit == null) return false;
     if (hit.wet) {
       camp.say('Aquí hay agua');
+      return true;
+    }
+    final why = _guarded(hit.point - look * 0.05, DigOps.pickRadius);
+    if (why != null) {
+      camp.say(why);
       return true;
     }
     if (addAt(hit.point - look * 0.05, m)) {
@@ -692,9 +730,6 @@ class DigController {
   /// Se arman a menos de [_drawRange] u y se sueltan a [_dropRange].
   static const _drawRange = 90.0, _dropRange = 120.0;
 
-  /// Lo que sube la malla sobre el parche para no pelear en profundidad.
-  static const _lift = 0.008;
-
   final Map<int, _Chunk> _chunks = {};
   final Map<int, double> _wanted = {};
   final Map<DigOp, Set<int>> _shownCache = {};
@@ -825,7 +860,6 @@ class DigController {
       return;
     }
     c.sides = _sides(m.chunk);
-    final up = m.origin.normalized();
     final node = Node(
       name: 'trozo-picado',
       mesh: Mesh(
@@ -838,7 +872,7 @@ class DigController {
             retainCpuData: false,
           ),
           material),
-    )..position = m.origin + up * _lift;
+    )..position = m.origin;
     final first = c.node == null;
     if (c.node != null) root.remove(c.node!);
     c.node = node;
@@ -992,6 +1026,20 @@ class DigController {
         bounds: m.bounds,
         retainCpuData: false,
       );
+}
+
+/// Matas y piedras chicas sobre lo picado no se dibujan (`picar.md` §1):
+/// su base a menos de R + 0,1 u de una operación.
+class _GroundCut implements SceneryGroundCut {
+  _GroundCut(this.dig);
+  final DigController dig;
+
+  @override
+  int get revision => dig._ops?.version ?? 0;
+
+  @override
+  bool hides(double x, double y, double z) =>
+      dig._ops?.bareAt(vm.Vector3(x, y, z), margin: 0.1) ?? false;
 }
 
 class _Chunk {
