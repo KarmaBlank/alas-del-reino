@@ -56,14 +56,17 @@ extension CreatureLink on CreatureController {
   /// Hace aparecer la salvaje de práctica en el suelo bajo [at] (la de
   /// tierra que más sale ahí). Reemplaza a la anterior. Devuelve su clave
   /// o null si todavía no hay mundo.
-  String? spawnPractice(vm.Vector3 at) {
+  String? spawnPractice(vm.Vector3 at, {bool flier = false}) {
     final world = _world;
     if (world == null) return null;
     final ground = world.groundPoint(at);
-    final species = SpawnTable.practiceSpecies(
-      world.habitatAt(ground),
-      world.cultureAt(ground),
-    );
+    // Volando, la voladora de práctica (`combate.md` §18.19), en el aire.
+    final species = flier
+        ? SpawnTable.practiceFlier()
+        : SpawnTable.practiceSpecies(
+            world.habitatAt(ground),
+            world.cultureAt(ground),
+          );
     if (species == null) return null;
     _live.remove(practiceKey)?.model?.dispose();
     final seed = DateTime.now().microsecondsSinceEpoch & 0x7fffffff;
@@ -76,6 +79,11 @@ extension CreatureLink on CreatureController {
       ground,
       reduced: false,
     );
+    if (flier) {
+      _live[practiceKey]!.body
+        ..teleport(at)
+        ..airborne = true;
+    }
     return practiceKey;
   }
   vm.Vector3? centerOf(String key) => _find(key)?.body.center;
@@ -98,6 +106,45 @@ extension CreatureLink on CreatureController {
 
   /// Rapidez al correr de una criatura (para las nocturnas).
   double runSpeedOf(String key) => _find(key)?.brain.runSpeed ?? 3;
+
+  /// Si [key] puede volar (`combate.md` §18.19).
+  bool fliesOf(String key) {
+    final l = _find(key);
+    return l != null && CreatureFlight.canFly(l.genome.species);
+  }
+
+  /// Rapidez en el aire de [key] (u/s; la de correr si no vuela).
+  double flySpeedOf(String key) {
+    final l = _find(key);
+    if (l == null) return 3;
+    return CreatureFlight.canFly(l.genome.species)
+        ? CreatureFlight.speed(l.genome.size)
+        : l.brain.runSpeed;
+  }
+
+  /// Si [key] va volando ahora.
+  bool airborneOf(String key) => _find(key)?.body.airborne ?? false;
+
+  /// La territorial con alas más cercana a [me], a menos de [range] u,
+  /// que puede salir a perseguirte en el aire (`combate.md` §18.19): ni
+  /// la compañera, ni una que ya mueve una pelea, ni una que se va;
+  /// [skip], las que ya pelearon hace poco.
+  String? flierToChase(vm.Vector3 me, double range, {Set<String>? skip}) {
+    String? best;
+    var bestD = range;
+    for (final l in _live.values) {
+      if (identical(l, _companion) || l.leaving || l.drive != null) continue;
+      if (l.fade < 1 || skip?.contains(l.key) == true) continue;
+      if (l.genome.temperament != Temperament.territorial) continue;
+      if (!CreatureFlight.canFly(l.genome.species)) continue;
+      final d = l.body.center.distanceTo(me);
+      if (d < bestD) {
+        bestD = d;
+        best = l.key;
+      }
+    }
+    return best;
+  }
 
   /// La salvaje que el jugador mira a menos de [range] (desafío, §2).
   String? aimedWild(vm.Vector3 eye, vm.Vector3 dir, double range) {
@@ -272,7 +319,20 @@ extension CreatureLink on CreatureController {
     l.brainAcc = 0;
     final to = d.goal - b.center;
     final up = b.center.normalized();
-    if (!l.genome.species.aquatic) to.sub(up * to.dot(up));
+    // Las de alas despegan si la meta está en el aire y aterrizan al
+    // volver al suelo (`combate.md` §18.19); volando no se aplana.
+    if (CreatureFlight.canFly(l.genome.species)) {
+      final w = _world;
+      if (w != null) {
+        double alt(vm.Vector3 p) => p.length - w.groundPoint(p).length;
+        b.airborne = CreatureFlight.airborne(
+          goalAlt: alt(d.goal),
+          bodyAlt: alt(b.center),
+          was: b.airborne,
+        );
+      }
+    }
+    if (!l.genome.species.aquatic && !b.airborne) to.sub(up * to.dot(up));
     final dist = to.length;
     // Lanzada: arranca de golpe (la salvaje no la monta nadie).
     if (d.dash) {

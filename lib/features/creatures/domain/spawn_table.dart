@@ -4,6 +4,7 @@ import 'package:vector_math/vector_math.dart';
 
 import '../../villages/domain/culture.dart';
 import 'creature_family.dart';
+import 'creature_flight.dart';
 import 'creature_genome.dart';
 import 'creature_regions.dart';
 
@@ -215,6 +216,25 @@ class SpawnTable {
       if (s.implemented && s.plan != BodyPlan.bird && !s.aquatic) return s;
     }
     return null;
+  }
+
+  /// La voladora de práctica de `--prueba` (`combate.md` §18.19): la
+  /// territorial de cuatro patas con alas de tamaño más cerca de 1,5 (el
+  /// grifo o el león alado), la misma en todos lados.
+  static SpeciesDef? practiceFlier() {
+    SpeciesDef? best;
+    var bestD = double.infinity;
+    for (final s in codexSpecies) {
+      if (!s.implemented || !CreatureFlight.canFly(s)) continue;
+      if (s.plan != BodyPlan.quadruped) continue;
+      if (s.temperament != Temperament.territorial) continue;
+      final d = ((s.minSize + s.maxSize) / 2 - 1.5).abs();
+      if (d < bestD) {
+        best = s;
+        bestD = d;
+      }
+    }
+    return best;
   }
 
   /// Id compacto: 24 bits de celda, 3 de ranura y 5 de ciclo.

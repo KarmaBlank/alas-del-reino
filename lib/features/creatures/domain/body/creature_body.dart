@@ -307,6 +307,13 @@ class CreatureBody {
   bool get swimming => _swimming;
   bool _swimming = false;
 
+  /// Vuela (`combate.md` §17.10, §18.19): solo las de alas. La cabeza
+  /// sigue la velocidad pedida en 3D (sin pegarse al suelo), el lomo se
+  /// nivela detrás de ella, las patas van recogidas y las alas baten a
+  /// tope. Lo prende y apaga quien la mueve (la pelea); el suelo sigue
+  /// siendo un tope.
+  bool airborne = false;
+
   /// Lo hondo que debe estar el agua (sobre su altura de pie, × el radio
   /// del lomo) para que nade en vez de caminar por el fondo.
   static const swimAbove = 0.3;
@@ -681,6 +688,7 @@ class CreatureBody {
     // ¿Nada una de patas? (§18.2): el agua le pasa la altura de pie.
     final midR = spine.radii[spine.count ~/ 2];
     _swimming =
+        !airborne &&
         _legged &&
         !_isSwimmer &&
         ground.waterHeight > _standHeight + midR * swimAbove;
@@ -715,7 +723,9 @@ class CreatureBody {
       }
       want.scale(0.25);
     }
-    if (!_isSwimmer) {
+    if (airborne) {
+      // En el aire va donde le piden, también arriba y abajo.
+    } else if (!_isSwimmer) {
       want = _tangentKeep(want, up);
     } else {
       want = _swimPlane(want, up);
@@ -726,11 +736,14 @@ class CreatureBody {
     velocity.add(dv);
     final sp2 = velocity.length;
     final face = faceTarget;
-    if (_isSwimmer) {
+    if (_isSwimmer || airborne) {
+      // Gira con un tope: las grandes giran más despacio. Volando, quieta
+      // en el aire, encara a su blanco.
+      final turn = (6 / math.max(0.6, genome.size)) * dt;
       if (sp2 > 0.05) {
-        // Gira con un tope: las grandes giran más despacio.
-        final turn = (6 / math.max(0.6, genome.size)) * dt;
         _turnToward(_forward, velocity.normalized(), turn);
+      } else if (airborne && face != null && (face - center).length2 > 1e-4) {
+        _turnToward(_forward, (face - center).normalized(), turn);
       }
     } else if (face != null && _tangentKeep(face - center, up).length2 > 1e-4) {
       // Encara a su blanco (§4.6.1), aunque se mueva de lado.
@@ -762,7 +775,12 @@ class CreatureBody {
     _bank += (bankWant - _bank) * math.min(1.0, 6 * dt);
 
     final head = spine.point(0)..addScaled(velocity, dt);
-    if (_legged) {
+    if (airborne) {
+      // Volando: sin resorte a la altura de pie; el suelo, solo tope.
+      final h = ground.heightOf(head.x, head.y, head.z) - spine.groundFix[0];
+      final floor = spine.radii[0] + _standHeight * 0.5;
+      if (h < floor) head.addScaled(up, floor - h);
+    } else if (_legged) {
       final ground0 = _feetHeight();
       final lower = switch (gesture) {
         BodyGesture.sit => 0.25,
@@ -833,10 +851,14 @@ class CreatureBody {
     spine.step(dt, ground, windX: wind.x, windY: wind.y, windZ: wind.z);
 
     // Apoyo: el lomo se sostiene sobre las patas (no se hunde al suelo).
-    if (_legged) _supportSpine(dt, up);
+    if (_legged && !airborne) _supportSpine(dt, up);
     // En el agua: cada eslabón flota a la altura de la cabeza (resorte al
     // plano del nado). Sin esto la cola quedaba colgando o subía sola.
-    if (_isSwimmer) _levelInWater(dt, up);
+    if (_isSwimmer) {
+      _levelInWater(dt, up);
+    } else if (airborne) {
+      _levelInAir(dt, up);
+    }
 
     // ── Colas ─────────────────────────────────────────────────────────
     final tailRoot = spine.point(spine.count - 1);
@@ -863,7 +885,10 @@ class CreatureBody {
         final hip = _hip(l, up, fwd, _sHip);
         final h = ground.heightOf(hip.x, hip.y, hip.z);
         // Nadando, las patas pedalean a media pata, sin buscar el fondo.
-        final drop = _swimming ? genome.legLength * 0.5 : h;
+        // Volando, recogidas bajo el cuerpo.
+        final drop = airborne
+            ? genome.legLength * 0.35
+            : (_swimming ? genome.legLength * 0.5 : h);
         ideal[l]
           ..setFrom(hip)
           ..addScaled(up, -drop)
@@ -877,14 +902,15 @@ class CreatureBody {
           ideal,
           sp2 * (1 - tiredness * 0.3),
           up,
-          pickTarget: footQuery == null || _swimming
+          pickTarget: footQuery == null || _swimming || airborne
               ? null
               : (l, p) => footQuery!(p),
         );
       }
     }
 
-    _settleFarLinks();
+    // Volando no se empuja contra el suelo (lo levantaría en el aire).
+    if (!airborne) _settleFarLinks();
 
     // ── Mirada, respiración, nado ─────────────────────────────────────
     final look = lookTarget;
@@ -1086,6 +1112,33 @@ class CreatureBody {
 
   /// Lleva cada eslabón a la altura de la cabeza, sin sumarle velocidad, y
   /// frena lo vertical (flotación y arrastre del agua por eslabón).
+  /// Volando (§18.19): cada eslabón sigue la altura de la cabeza (más
+  /// suave que en el agua: el cuerpo se inclina al subir o bajar) y la
+  /// gravedad de la cadena no lo cuelga.
+  void _levelInAir(double dt, Vector3 up) {
+    final k = 1 - math.exp(-10 * dt);
+    final pos = spine.pos, prev = spine.prev;
+    final h0 = ground.heightOf(pos[0], pos[1], pos[2]);
+    for (var i = 1; i < spine.count; i++) {
+      final o = i * 3;
+      final h = ground.heightOf(pos[o], pos[o + 1], pos[o + 2]);
+      final d = (h0 - h) * k;
+      final vy =
+          (pos[o] - prev[o]) * up.x +
+          (pos[o + 1] - prev[o + 1]) * up.y +
+          (pos[o + 2] - prev[o + 2]) * up.z;
+      for (var a = 0; a < 3; a++) {
+        final u = a == 0 ? up.x : (a == 1 ? up.y : up.z);
+        pos[o + a] += u * d;
+        prev[o + a] += u * (d + vy * 0.6);
+        final rootV =
+            (a == 0 ? velocity.x : (a == 1 ? velocity.y : velocity.z)) * dt;
+        final rel = pos[o + a] - prev[o + a] - rootV;
+        prev[o + a] += rel * 0.5;
+      }
+    }
+  }
+
   void _levelInWater(double dt, Vector3 up) {
     final k = 1 - math.exp(-20 * dt);
     final pos = spine.pos, prev = spine.prev;
@@ -1399,7 +1452,7 @@ class CreatureBody {
   void _stepWings(double dt) {
     final rel = speed / math.max(0.2, genome.legLength);
     var want = rel > 1.8 ? 0.8 : (rel > 0.8 ? 0.35 : 0.05);
-    if (gesture == BodyGesture.shake) want = 1;
+    if (gesture == BodyGesture.shake || airborne) want = 1;
     _wingOpen += (want - _wingOpen) * (1 - math.exp(-4 * dt));
     _wingPhase += dt * (1.2 + 3 * _wingOpen);
   }

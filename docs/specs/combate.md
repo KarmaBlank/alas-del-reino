@@ -1218,9 +1218,9 @@ coop. `--prueba` trae el ave domada y un **volador de práctica**.
   agua mientras nadas.
 - El «viene a recogerte» dura 8 s y no se guarda: al cargar no hay
   silbido en curso.
-- **Falta**:
-  - los voladores salvajes que persiguen en el aire;
-  - el volador de práctica de `--prueba`.
+- **Parte 3 (2026-12-08)**: las voladoras salvajes que persiguen en el
+  aire y la voladora de práctica de `--prueba` (F6 volando): ver
+  §18.19.
 
 ### 17.7 Partes (un commit cada una)
 
@@ -2063,3 +2063,53 @@ llega a la mejilla):
   el puño no se mueve; encordada en reposo (y nada sin flechas); la mano
   tensa fuera de cuadro; la flecha por la mira en reposo, a medias y a
   tope; el easing; soltar con vibración y flecha nueva; igual con 100°.
+
+### 18.19 Voladoras salvajes que te persiguen en el aire (§17.10 parte 3, 2026-12-08)
+
+Lo que faltaba de §17.10: «los voladores salvajes persiguen y atacan
+en el aire» y el volador de práctica de `--prueba`.
+
+- **Quién vuela** (`CreatureFlight.canFly`): las de **alas con patas**
+  (cuatro patas o bípedas): grifo y grifillo, león y toro alados con su
+  cachorro, caballo alado y potrillo de nube, esfinge menor, peri y la
+  luciérnaga del cedro. La serpiente emplumada no (nada a su modo). Las
+  aves (#1–#11) siguen siendo el ave del jugador, no salvajes de pelea.
+- **El cuerpo en el aire** (`CreatureBody.airborne`): la cabeza sigue
+  la velocidad pedida en 3D (sin pegarse al suelo, que queda solo de
+  tope a su radio + media pata), el lomo se nivela detrás de la cabeza
+  (`_levelInAir`, más suave que en el agua: se inclina al subir o
+  bajar), las patas van **recogidas** a 0,35 de su largo bajo la cadera
+  sin buscar el suelo y las **alas baten a tope**. No se empuja contra
+  el suelo (`_settleFarLinks` y el tope del vientre quedan para cuando
+  pisa).
+- **Despegar y aterrizar** (lo decide la pelea al moverla,
+  `_applyDrive`): despega si su meta queda a **> 1,5 u** del suelo;
+  aterriza recién cuando la meta queda a **< 0,6 u** y ella a **< 1 u**
+  (baja volando y luego pisa; sin parpadeo en el borde). Sin pelea que
+  la mueva, la que volaba **baja planeando** (3 u/s adelante y 3 u/s
+  abajo) y aterriza.
+- **Rapidez en el aire**: **9 + 3 × tamaño** u/s (tope tamaño 2):
+  10–15 u/s, alcanza al ave planeando pero no en picada. En una zona de
+  aire es la rapidez de su luchador.
+- **Te persigue**: volando a **< 20 u** del suelo y sin pelea, cada
+  0,5 s se busca la **territorial con alas** más cercana a **< 14 u**;
+  sale a perseguirte («¡Te persigue!») y se abre la pelea en el aire
+  (zona esfera, la de siempre al pelear volando, §3). La misma no vuelve
+  a salir hasta **45 s** después. Más arriba de 20 u no te ve.
+- **Pega en el aire**: su golpe te alcanza a cualquier altura si vuela
+  (antes, a pie o cayendo, un golpe se perdía si estabas más alto que
+  `WildStrike.heightFor`). Montado, el golpe va a la montura (3D, como
+  siempre). Tú le contestas con arco o hechizos montado o cayendo
+  (§17.10 parte 1), o embistiendo con el ave a > 8 u/s.
+- **Práctica** (`--prueba`): **F6 volando** pone la **voladora de
+  práctica** 10 u adelante a tu altura: la territorial de cuatro patas
+  con alas de tamaño más cerca de 1,5 (`SpawnTable.practiceFlier`, el
+  grifo o el león alado), ya en el aire; la pelea se abre sola. F6 otra
+  vez la guarda, como la de tierra.
+- **Coop y guardado**: `airborne` es estado del cuerpo (se recalcula de
+  la meta cada cuadro, no se guarda); la pelea en el aire ya se
+  sincroniza como las demás.
+- **Test** (`flight_test`): quién vuela; despegar y aterrizar con
+  margen; rapidez 10–15 u/s; la de práctica; un grifo sube 3 s sin NaN,
+  con el lomo parejo y las patas lejos del suelo, baja planeando, deja
+  de volar al tocar fondo y queda sobre el suelo.

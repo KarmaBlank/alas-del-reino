@@ -14,6 +14,7 @@ import '../../coop/presentation/coop_controller.dart';
 import '../../creatures/domain/body/creature_body.dart';
 import '../../creatures/domain/companion.dart';
 import '../../creatures/domain/creature_family.dart';
+import '../../creatures/domain/creature_flight.dart';
 import '../../creatures/domain/creature_genome.dart';
 import '../../creatures/presentation/creature_controller.dart';
 import '../../villages/domain/duel.dart';
@@ -558,6 +559,37 @@ class CombatController implements DuelHost {
   /// con estamina y sin la guardia rota.
   bool get canDodge => _riding || (!stunned && melee.canDodge);
 
+  // ── Voladoras que te persiguen (§17.10, §18.19) ────────────────────
+
+  double _chaseAcc = 0;
+
+  /// Las que ya salieron a perseguirte y cuándo (s del reloj): no
+  /// vuelven a salir hasta [chaseRest] después.
+  final Map<String, double> _chased = {};
+  static const chaseRest = 45.0;
+
+  /// Volando bajo (menos de [CreatureFlight.chaseCeiling] u) y sin
+  /// pelea, una territorial con alas a menos de
+  /// [CreatureFlight.chaseRange] u sale a perseguirte: se abre la pelea
+  /// en el aire con ella. Cada 0,5 s.
+  void _tickAirChase(double dt) {
+    _chaseAcc += dt;
+    if (_chaseAcc < 0.5) return;
+    _chaseAcc = 0;
+    if (_peaceful || _mine != null || !_airborne()) return;
+    if (_myAltitude() > CreatureFlight.chaseCeiling) return;
+    _chased.removeWhere((_, t) => _clock - t > chaseRest);
+    final key = creatures.flierToChase(
+      _myPos,
+      CreatureFlight.chaseRange,
+      skip: _chased.keys.toSet(),
+    );
+    if (key == null) return;
+    _chased[key] = _clock;
+    _say('¡Te persigue!', detail: '${creatures.genomeOf(key)?.species.name ?? 'Una salvaje'} sale volando');
+    _ambush(key);
+  }
+
   /// `--foto-arco` (§18.18): el guion de poses del arco.
   void _photoTick(double dt) {
     BowPhoto.tick(
@@ -618,8 +650,11 @@ class CombatController implements DuelHost {
     var flat = look - up * look.dot(up);
     if (flat.length2 < 1e-6) flat = _basis(up).$1;
     flat.normalize();
-    final spot = me + flat * (rhythm ? 3 : 6);
-    final spawned = creatures.spawnPractice(spot);
+    // Volando, F6 pone la voladora de práctica 10 u adelante, a tu altura
+    // (§17.10, §18.19): te persigue y pelea en el aire.
+    final flier = !rhythm && _airborne();
+    final spot = flier ? me + flat * 10 : me + flat * (rhythm ? 3 : 6);
+    final spawned = creatures.spawnPractice(spot, flier: flier);
     if (spawned == null) {
       _say('No hay dónde', detail: 'Prueba en tierra firme');
       return true;
@@ -634,6 +669,9 @@ class CombatController implements DuelHost {
         'Salvaje de ritmo',
         detail: 'Muerde cada ${ActionFight.rhythmPeriod} s · ${RhythmLog.fileName}',
       );
+    } else if (flier) {
+      _say('Voladora de práctica',
+          detail: 'Te persigue en el aire · arco, hechizos o embestir');
     } else {
       _say('Salvaje de práctica', detail: 'Pelea: clic, clic derecho, Ctrl');
     }
@@ -1287,8 +1325,11 @@ class CombatController implements DuelHost {
       final lv = team?[i].$3 ?? Combatant.wildLevel(g.seed);
       final c = Combatant.fromGenome(k, Side.wild, g, level: lv);
       _prepare(c, z);
+      // En el aire, las de alas vuelan a su rapidez (§18.19).
       final f = Fighter(c, size: g.size)
-        ..runSpeed = creatures.runSpeedOf(k);
+        ..runSpeed = shape == ZoneShape.air
+            ? creatures.flySpeedOf(k)
+            : creatures.runSpeedOf(k);
       final p = creatures.centerOf(k);
       if (p != null) {
         f.pos.setFrom(p);
@@ -1773,6 +1814,7 @@ class CombatController implements DuelHost {
   /// Un paso fijo: el arma, el arco, las flechas y las peleas.
   void _fixed(double dt) {
     _tickAir(dt);
+    _tickAirChase(dt);
     for (final p in _props.values) {
       p.dummy.step(dt);
     }
@@ -3307,7 +3349,9 @@ class CombatController implements DuelHost {
       logR(RhythmResult.dodged);
       return;
     }
-    if (_myAltitude() > WildStrike.heightFor(w.size)) {
+    // Una que vuela te alcanza a cualquier altura (§18.19).
+    final flying = k != null && creatures.airborneOf(k);
+    if (!flying && _myAltitude() > WildStrike.heightFor(w.size)) {
       logR(RhythmResult.missed);
       return;
     }

@@ -20,6 +20,7 @@ import '../domain/creature_upgrades.dart';
 import '../domain/companion_wheel.dart';
 import '../domain/creature_brain.dart';
 import '../domain/creature_family.dart';
+import '../domain/creature_flight.dart';
 import '../domain/creature_genome.dart';
 import '../../../core/session/test_mode.dart';
 import '../../camp/domain/test_kit.dart';
@@ -1072,6 +1073,8 @@ class CreatureController {
     l.brainAcc += dt;
     if (l.drive != null) {
       _applyDrive(l);
+    } else if (l.body.airborne) {
+      _glideDown(l);
     } else if (l.net != null) {
       _applyNet(l);
     } else if (l.brainAcc >= 1 / brainHz) {
@@ -1162,6 +1165,26 @@ class CreatureController {
         model.pose(l.shown, ease, center);
       }
     }
+  }
+
+  /// Sin pelea que la mueva, la que volaba baja planeando hacia
+  /// adelante y aterriza (`combate.md` §18.19): ~3 u/s hacia abajo.
+  void _glideDown(_Live l) {
+    final b = l.body, w = _world;
+    final up = b.center.normalized();
+    final fwd = b.forward - up * b.forward.dot(up);
+    if (fwd.length2 > 1e-6) fwd.normalize();
+    b.desiredVelocity
+      ..setFrom(fwd * 3)
+      ..addScaled(up, -3);
+    b.lookTarget = null;
+    b.faceTarget = null;
+    if (w == null) {
+      b.airborne = false;
+      return;
+    }
+    final alt = b.center.length - w.groundPoint(b.center).length;
+    if (alt < CreatureFlight.landBody) b.airborne = false;
   }
 
   /// Si la cámara está dentro del cuerpo de [l] o de sus púas
