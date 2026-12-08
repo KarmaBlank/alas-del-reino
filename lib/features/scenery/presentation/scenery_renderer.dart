@@ -12,7 +12,6 @@ import '../../sky/domain/cloud_field.dart';
 import '../../sky/presentation/cel_style.dart';
 import '../../sky/presentation/cloud_shadow_params.dart';
 import '../data/impostor_baker.dart';
-import '../data/impostor_cache.dart';
 import '../data/mesh_arrays.dart';
 import '../data/plant_generator.dart';
 import '../data/rock_variants.dart';
@@ -480,8 +479,7 @@ _Assets _buildAssets(int seed) {
     plants: [
       for (final p in plants) (lod0: _meshData(p.lod0), lod1: _meshData(p.lod1)),
     ],
-    // Desde el disco si ya se horneó este mismo bosque (§19).
-    atlas: bakeImpostorsCached([
+    atlas: bakeImpostors([
       for (final p in plants)
         if (p.kind.isTree) p,
     ]),

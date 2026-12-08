@@ -203,15 +203,6 @@ class FlightPhysics {
   double boostScale = 1, topSpeedScale = 1;
   final FlightTuning tuning;
 
-  /// Clima (`clima.md` §10.9), lo pone el juego cada cuadro:
-  /// - [gust]: ráfaga de tormenta (u/s, mundo) que empuja en el aire (en
-  ///   vuelo, cayendo o planeando; nunca en el suelo). Ya viene con tope.
-  /// - [groundSpeedScale]: caminar en nieve honda es más lento (1 normal).
-  /// - [airDrain]: aleteos (cargas/s) que cuesta volar en tormenta: la
-  ///   montura se cansa más.
-  Vector3 gust = Vector3.zero();
-  double groundSpeedScale = 1, airDrain = 0;
-
   /// Rozando el agua planeando (ave, `mount.md` §18.2): a esta altura
   /// sobre ella. La estela la pone su `WakeEmitter` (`water.md` §11.2).
   static const skimHeight = 0.3;
@@ -313,7 +304,6 @@ class FlightPhysics {
           : input.pitch * t.walkSpeed * 0.6;
     }
     if (s.inWater) target *= t.swimFactor;
-    target *= groundSpeedScale;
     if (s.dodge <= 0) s.speed += (target - s.speed) * _ease(8, dt);
 
     final before = s.position.length - t.groundOffset;
@@ -436,17 +426,15 @@ class FlightPhysics {
 
     s.updraft = world.updraft(s.position) * ceiling;
     if (s.updraft > 0.5) s.charges += t.updraftRecharge * dt;
-    s.charges += (a.airRecharge - airDrain) * dt;
+    s.charges += a.airRecharge * dt;
 
     var vertical =
         s.speed * math.sin(s.pitchAngle) - a.glideSink + s.lift + s.updraft;
     if (altitudeOf(s) > a.ceiling) vertical -= t.aboveCeilingSink;
     s.climb += (vertical - s.climb) * _ease(t.verticalResponse, dt);
     final horizontal = s.speed * math.cos(s.pitchAngle);
-    s.position = s.position +
-        s.forward * (horizontal * dt) +
-        up * (s.climb * dt) +
-        gust * dt;
+    s.position =
+        s.position + s.forward * (horizontal * dt) + up * (s.climb * dt);
 
     // Rocas y árboles: te sacan de ellos. Si es desde arriba, te posas
     // (no se cae a través); si es de frente o de lado, frena.
@@ -539,10 +527,7 @@ class FlightPhysics {
     s.pitchAngle += (pitchTarget - s.pitchAngle) * _ease(3, dt);
     s.lift = 0;
 
-    s.position = s.position +
-        s.forward * (s.speed * dt) +
-        up * (s.climb * dt) +
-        gust * dt;
+    s.position = s.position + s.forward * (s.speed * dt) + up * (s.climb * dt);
 
     final push = world.obstaclePush(s.position, t.bodyRadius);
     if (push != null) {

@@ -201,7 +201,8 @@ después (§8).
 
 ## 8. Lo que sigue (Borrador)
 
-- ~~Un pueblo de NPCs en el lomo~~: hecho en §10.
+- Un **pueblo de NPCs en el lomo** (gremio y tienda) sobre la plaza de
+  §9.1 (`mundo_vivo.md` §18.1, Técnica).
 - **Base sobre él** al domarlo: la plaza ya es plana y caminable (§9.1);
   falta la base que viaja (§9.3).
 - Tumbar árboles y arbustos a su paso, huellas en los voxels.
@@ -314,14 +315,6 @@ Todos de tierra, con el esqueleto de cuatro patas de §7 a su escala
   con el viajero encima.
 - GPU: igual que §7.2 por colosal a la vista; los lejanos (> 3800 u)
   no se dibujan.
-- **El mapa de costo no se copia en cada tramo** (2026-12-08): copiarlo
-  a un isolate cuesta ~0,7 ms en el hilo principal (medido: 661 µs, 10
-  corredores). Un isolate de tramos (`ColossusPlanWorker`) vive mientras
-  dure el mundo con su copia del mapa (se manda una vez, al cargar) y
-  cada tramo nuevo pide solo de dónde sale, la semilla y el paso (unos
-  bytes). Si el isolate no está listo, se arma como antes con
-  `Isolate.run`. Prueba: arma los mismos tramos que `ColossusPlan.next`,
-  responde cada pedido al suyo y, cerrado, devuelve null sin colgarse.
 
 ### 9.7 Pruebas
 
@@ -339,63 +332,3 @@ Todos de tierra, con el esqueleto de cuatro patas de §7 a su escala
   otro, y encerrado no hay desvío; mira cada 6 s; JSON de ida y vuelta.
 - Cada especie con su malla dentro del presupuesto; semilla 42: hay
   colosales en otros continentes, lejos uno del otro.
-
-## 10. El pueblo del lomo (Aprobado, 2026-12-08)
-
-Pedido del dueño: «terminar todo lo pendiente» (`mundo_vivo.md` §18.1:
-«pueblos de NPCs en el lomo, su gremio y su tienda»). Solo la tortuga
-tiene plaza, así que solo ella lleva pueblo.
-
-### 10.1 Qué es
-
-- Un **pueblo chico** en el centro de la plaza (§9.1), del tamaño de una
-  aldea (~14 u de lado: las casas miden ~1 u, el viajero 0,2). Se
-  llama «Lomo de …» con un nombre de su cultura. La cultura sale de la
-  semilla del mundo.
-- Las piezas son las de las aldeas (`VillageMeshBuilder`, `aldeas_y_liga.md`
-  §10), con sus techos, ventanas que brillan de noche y la pieza de la
-  plaza de su cultura en el medio:
-  - **la tienda** (un puesto de trueque, con toldo) y **el gremio** (la
-    casa del sabio), a 2,8 u del centro y enfrentados;
-  - **8 casas** en dos anillos (4,2 y 5,6 u), mirando a la plaza.
-- **Su gente** (5): el **tendero** (trueques de su cultura), la
-  **maestra del gremio** (enseña las piezas y recetas de su cultura) y
-  **3 vecinos** que van de su puerta a la plaza y vuelven (ciclo de 40
-  s: 12 s en cada lado y 8 s caminando), cada uno corrido para que no
-  vayan juntos. Quietos, se mecen y miran al viajero a < 3 u.
-- **E** a ≤ 1,2 u de alguien: su panel de aldeano de siempre (1–6
-  eligen, Esc cierra), con su charla, su amistad y sus trueques o
-  enseñanzas. Lo que se hace con ellos se guarda en `aldeas.json` como
-  con cualquier aldeano (sus ids son `lomo:tortuga:N`).
-
-### 10.2 Técnica
-
-- Todo vive en el **marco del cuerpo** (`ColossusPose`): el pueblo es un
-  nodo cuya matriz es la pose de la tortuga en cada cuadro, así las
-  casas y la gente se mueven con ella sin temblar, y quien va encima lo
-  lleva el lomo (§9.1).
-- La malla se arma una vez, en un isolate: se arma la aldea en un
-  planeta de radio 12 500 con el centro en +Y y cada vértice se pasa al
-  plano de la plaza (proyección gnomónica: x = R·px/py, z = R·pz/py,
-  alto = |p| − R), con el centro de la plaza en el origen. Dos mallas
-  (lo sólido y las ventanas) más dos instanciadas para la gente: **≤ 4
-  dibujos**, sin sombra.
-- Aparece con fundido a ≤ **400 u** del viajero y se va con fundido
-  (nada aparece de golpe). La gente, a ≤ 120 u, como en las aldeas.
-- **Choque**: cada casa es un elipsoide parado (radio ≈ media diagonal ×
-  0,9, alto = el de la casa) y la pieza de la plaza uno chico. Van con
-  las formas del colosal en `obstacles`, en la misma clave, solo
-  cerca del viajero (§9.1).
-- Coop: el pueblo es función de la semilla y la pose de la tortuga, que
-  ya es la misma para todos (§7.4). Lo de cada aldeano va con
-  `aldeas.json`, como en las aldeas.
-
-### 10.3 Pruebas
-
-- Mismo mundo, mismo pueblo; ninguna casa se pisa con otra ni con la
-  pieza del centro, y todo cae dentro de la plaza plana.
-- La malla queda sobre la plaza (el zócalo apenas bajo el piso) y dentro
-  de un radio de 8 u del centro.
-- La gente: tendero y maestra quietos en su puerta; los vecinos
-  recorren su ciclo y vuelven al mismo lugar a los 40 s.
-- Los choques: chocan contra una casa, no contra el medio de una calle.

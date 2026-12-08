@@ -42,11 +42,9 @@ import '../../vegetation/domain/grass_trail.dart';
 import '../../vegetation/presentation/grass_tiles_renderer.dart';
 import '../../vegetation/presentation/grass_renderer.dart';
 import 'sky_rig.dart';
-import '../../planet/presentation/ripple_uniforms.dart';
 import '../../planet/presentation/terrain_look.dart';
 import '../../sky/presentation/cel_style.dart';
 import '../../sky/presentation/cloud_shadow_params.dart';
-import '../../weather/domain/snow_ground.dart';
 import '../../weather/presentation/weather_rig.dart';
 import '../../planet/domain/water_ripples.dart';
 
@@ -380,21 +378,6 @@ class WorldGame {
   /// jugadores y aves, con [cloudMoversOf]. Cada PC dibuja los huecos con
   /// las posiciones que ya recibe; no se manda nada nuevo.
   Iterable<CloudMover> Function()? cloudMovers;
-
-  /// Techos y cuevas (`clima.md` §10.10): cada feature pone el suyo (el
-  /// picado, la construcción); true si [p] tiene algo encima. Bajo techo no
-  /// llueve.
-  final Map<Object, bool Function(vm.Vector3 p)> shelters = {};
-  bool _sheltered = false;
-  double _shelterWait = 0;
-
-  /// Los anillos de [waterRipples] para los lagos y el agua de celdas
-  /// (`water.md` §11): se arman una vez por cuadro.
-  final RippleUniforms rippleUniforms = RippleUniforms();
-
-  /// Más cosas que pisan la nieve (criaturas, `clima.md` §10.8): las pone
-  /// su controlador. El viajero, su ave y los demás jugadores ya van.
-  Iterable<SnowWalker> Function()? snowWalkers;
 
   /// Quién de un viajero con su ave aparta las nubes: montado, solo el
   /// ave; si no, el viajero (a pie o cayendo) y el ave por su lado.
@@ -1653,63 +1636,13 @@ class WorldGame {
     }
   }
 
-  /// Nieve, huellas y ráfagas (`clima.md` §10.8–10.9): quién pisa la
-  /// nieve, los uniformes del terreno y del pasto, y lo que el clima le
-  /// hace a la física (nieve honda frena; la tormenta empuja y cansa).
-  void _updateSnowAndGusts(WeatherRig weather) {
-    final s = _sim;
-    bool onGround(FlightState f) =>
-        f.mode == MotionMode.grounded && !f.inWater;
-    final walkers = <SnowWalker>[
-      if (!s.mounted)
-        (id: 'viajero', position: s.rider.position, width: 0.06,
-            grounded: onGround(s.rider)),
-      (id: 'ave', position: s.bird.body.position, width: 0.15,
-          grounded: onGround(s.bird.body)),
-      for (final m in cloudMovers?.call() ?? const <CloudMover>[])
-        (id: m.id, position: m.position, width: m.size < 1 ? 0.06 : 0.15,
-            grounded: m.position.length -
-                    _world.surfaceRadius(m.position.normalized()) <
-                0.45),
-      ...?snowWalkers?.call(),
-    ];
-    weather.updateGround(
-        time: _time,
-        camera: _cameraPosition,
-        origin: patternOriginOf(_cameraPosition),
-        walkers: walkers);
-    final terrain = _terrain;
-    if (terrain != null) weather.snowUniforms.applyTo(terrain.material);
-    for (final m in _sharedLook) {
-      weather.snowUniforms.applyTo(m);
-    }
-    _grassTiles?.setSnow(weather.now.snowCover, weather.now.snowLine);
-    final depth = weather.snowDepthAt('viajero', s.rider.position);
-    _ride.walker
-      ..groundSpeedScale = SnowGround.walkScale(depth)
-      ..gust = weather.gustAt(s.rider.position, _time);
-    final birdDepth = weather.snowDepthAt('ave', s.bird.body.position);
-    _ride.flyer
-      ..groundSpeedScale = SnowGround.walkScale(birdDepth * 0.5)
-      ..gust = weather.gustAt(s.bird.body.position, _time)
-      ..airDrain = weather.flightDrain;
-  }
-
   /// El clima donde está la cámara (`clima.md` §10): nubes que se cargan
   /// y luz gris.
   void _updateWeather(double step) {
-    rippleUniforms.update(waterRipples, _time);
-    _landmarks?.setRipples(rippleUniforms);
     final weather = _weather;
     if (weather == null) return;
-    _shelterWait -= step;
-    if (_shelterWait <= 0) {
-      _shelterWait = 0.25;
-      _sheltered = shelters.values.any((f) => f(_cameraPosition));
-    }
     weather.update(step, _cameraPosition, _time,
-        light: _fillColor, underwater: _underwater, sheltered: _sheltered);
-    _updateSnowAndGusts(weather);
+        light: _fillColor, underwater: _underwater);
     _sky.gloom = weather.now.gloom;
     // Olas de tormenta (las mismas en el dibujo y al flotar).
     _ocean?.setWeather(storm: weather.now.waves, rain: weather.now.rain);

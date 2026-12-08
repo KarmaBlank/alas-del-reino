@@ -655,40 +655,7 @@ class CreatureController {
       c.fade = 0;
     }
     c.brain.state = BrainState.follow;
-    // A pie con una montura de tierra (o nadando con una de agua): viene
-    // a recogerte y te monta al llegar (`combate.md` §17.10.5).
-    final kind = c.genome.species.mount;
-    final wet = game.localState.rider.inWater;
-    if (!_riding &&
-        c.genome.rideable &&
-        !game.birdBusy &&
-        ((kind == MountKind.land && !wet) ||
-            (kind == MountKind.water && wet))) {
-      _pickupUntil = _clock + pickupTime;
-      c.body.accelScale = 6;
-      _say('¡Fiu!', detail: 'Viene a recogerte');
-      return;
-    }
     _say('¡Fiu!');
-  }
-
-  /// Cuánto dura el «viene a recogerte» del silbido (s).
-  static const pickupTime = 8.0;
-  double _pickupUntil = -1;
-
-  /// Si la compañera que viene a recogerte ya llegó, te monta.
-  void _pickupTick(vm.Vector3 me) {
-    if (_pickupUntil < 0) return;
-    final c = _companion;
-    if (_riding || c == null || c.leaving || _clock > _pickupUntil) {
-      _pickupUntil = -1;
-      if (!_riding) c?.body.accelScale = 1;
-      return;
-    }
-    if (c.body.center.distanceTo(me) > _mountReach(c)) return;
-    _pickupUntil = -1;
-    _mount(c);
-    _say('¡${c.genome.species.name} te recogió!', detail: 'E baja');
   }
 
   // ── Cuadro ──────────────────────────────────────────────────────────
@@ -736,7 +703,6 @@ class CreatureController {
     }
     final comp = _companion;
     if (comp != null) _tickLive(comp, dt, cam, me, sighting, night);
-    _pickupTick(me);
     for (final r in _remoteCompanions.values) {
       _tickLive(r, dt, cam, me, sighting, night);
     }

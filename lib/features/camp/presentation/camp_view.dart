@@ -5,8 +5,6 @@ import 'package:flutter_scene/scene.dart' hide ParticleSystem;
 import 'package:vector_math/vector_math.dart' as vm;
 
 import '../../../app/render_layers.dart';
-import '../../combat/data/arrow_mesh.dart';
-import '../../combat/presentation/body_weapon.dart';
 import '../../inventory/domain/item_catalog.dart';
 import '../../mount/data/mesh_arrays.dart';
 import '../../player/domain/traveler_body.dart';
@@ -666,41 +664,6 @@ class CampView {
           ..shadowCastingMode = ShadowCastingMode.off
           ..layers = noReflection;
       });
-
-  /// El arco del cuerpo en 3.ª persona (`combate.md` §18.17): la madera
-  /// con el agarre en el origen, la cuerda en dos tramos (cilindros de alto
-  /// 1) y la flecha montada.
-  late final Node bodyBow = Node(
-    name: 'arco-cuerpo',
-    mesh: Mesh(_geo(ResourceMeshes.bowLimbs()), _lit),
-  )
-    ..shadowCastingMode = ShadowCastingMode.off
-    ..layers = noReflection;
-  late final List<Node> bodyBowString = [
-    for (var k = 0; k < 2; k++)
-      Node(
-        name: 'cuerda-cuerpo',
-        mesh: Mesh(
-          CylinderGeometry(
-              bottomRadius: 0.0011,
-              topRadius: 0.0011,
-              height: 1,
-              radialSegments: 4),
-          PhysicallyBasedMaterial()
-            ..baseColorFactor = vm.Vector4(0.95, 0.92, 0.82, 1)
-            ..roughnessFactor = 0.7
-            ..metallicFactor = 0,
-        ),
-      )
-        ..shadowCastingMode = ShadowCastingMode.off
-        ..layers = noReflection,
-  ];
-  late final Node bodyBowArrow = Node(
-    name: 'flecha-cuerpo',
-    mesh: Mesh(_geo(ArrowMesh.build(scale: BodyWeapon.arrowScale)), _lit),
-  )
-    ..shadowCastingMode = ShadowCastingMode.off
-    ..layers = noReflection;
 
   /// El escudo y la luz de la mano de hechizos del cuerpo (§17.9).
   late final Node bodyShield = Node(

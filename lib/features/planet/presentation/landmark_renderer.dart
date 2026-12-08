@@ -10,7 +10,6 @@ import '../data/landmark_mesh_builder.dart';
 import '../domain/planet_config.dart';
 import '../domain/terrain_sampler.dart';
 import '../domain/world_atlas.dart';
-import 'ripple_uniforms.dart';
 import 'terrain_look.dart';
 
 /// Arcos, cascadas y lagos de montaña (`worldgen.md` §13.2–§13.3).
@@ -45,9 +44,6 @@ class LandmarkRenderer {
   final PlanetConfig config;
   final WorldAtlas atlas;
   final PreprocessedMaterial _rock, _fall, _lake;
-
-  /// Los anillos de lo que toca el agua (`water.md` §11) en los lagos.
-  void setRipples(RippleUniforms r) => r.applyTo(_lake);
   final void Function(Object key, Float32List? solids) onSolids;
   final Node root = Node(name: 'landmarks');
 

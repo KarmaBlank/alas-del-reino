@@ -5,9 +5,6 @@ import 'package:vector_math/vector_math.dart' as vm;
 
 import '../../../app/render_layers.dart';
 import '../../creatures/domain/creature_family.dart';
-import '../../mount/data/mesh_arrays.dart';
-import '../data/arrow_mesh.dart';
-import '../data/practice_prop_meshes.dart';
 import '../data/zone_wall_mesh.dart';
 import '../domain/bow.dart';
 import '../domain/fight_zone.dart';
@@ -56,21 +53,10 @@ class FightZoneView {
         ..alphaMode = AlphaMode.blend
         ..baseColorFactor = vm.Vector4(1, 1, 1, 1),
     );
-    // La flecha de verdad (§18.17): astil, punta y plumas, con luz.
-    final arrow = ArrowMesh.build();
     _arrows = InstancedMesh(
-      geometry: MeshGeometry.fromArrays(
-        positions: arrow.positions,
-        normals: arrow.normals,
-        colors: arrow.colors,
-        indices: arrow.indices,
-        bounds: arrow.bounds,
-        retainCpuData: false,
-      ),
-      material: PhysicallyBasedMaterial()
-        ..baseColorFactor = vm.Vector4(1, 1, 1, 1)
-        ..roughnessFactor = 0.8
-        ..metallicFactor = 0,
+      geometry: SphereGeometry(radius: 1, segments: 5, rings: 3),
+      material: UnlitMaterial()
+        ..baseColorFactor = vm.Vector4(0.45, 0.32, 0.2, 1),
     );
     // Estela clara detrás de cada flecha en vuelo (§17.3).
     _trails = InstancedMesh(
@@ -404,18 +390,35 @@ class FightZoneView {
     if (old != null) root.remove(old);
     _dummyNode = null;
     if (at == null) return;
-    // Una sola malla (1 draw, `tutorial_combate.md` §2).
-    final n = Node(
-      name: 'muneco',
-      mesh: Mesh(
-        _dummyGeo ??= _meshGeo(PracticePropMeshes.sack(
-          sackAt: TrainingDummyLook.sackY,
-          crossbar: true,
-          rope: true,
-        )),
-        _propMat,
-      ),
-    );
+    PhysicallyBasedMaterial mat(double r, double g, double b) =>
+        PhysicallyBasedMaterial()
+          ..baseColorFactor = vm.Vector4(r, g, b, 1)
+          ..roughnessFactor = 0.95
+          ..metallicFactor = 0;
+    final wood = mat(0.36, 0.23, 0.13), straw = mat(0.86, 0.72, 0.38);
+    final rope = mat(0.55, 0.42, 0.25);
+    Node part(Geometry g, Material m, double y) => Node(mesh: Mesh(g, m))
+      ..position = vm.Vector3(0, y, 0);
+    final n = Node(name: 'muneco')
+      ..add(part(CuboidGeometry(vm.Vector3(0.32, 0.03, 0.06)), wood, 0.015))
+      ..add(part(CuboidGeometry(vm.Vector3(0.06, 0.03, 0.32)), wood, 0.015))
+      ..add(part(
+          CylinderGeometry(
+              bottomRadius: 0.025, topRadius: 0.022, height: 0.5, radialSegments: 6),
+          wood,
+          0.25))
+      ..add(part(
+          CylinderGeometry(
+              bottomRadius: 0.12, topRadius: 0.14, height: 0.26, radialSegments: 8),
+          straw,
+          TrainingDummyLook.sackY))
+      ..add(part(
+          CylinderGeometry(
+              bottomRadius: 0.145, topRadius: 0.145, height: 0.03, radialSegments: 8),
+          rope,
+          TrainingDummyLook.sackY + 0.06))
+      ..add(part(CuboidGeometry(vm.Vector3(0.42, 0.035, 0.035)), wood, 0.44))
+      ..add(part(SphereGeometry(radius: 0.08, segments: 8, rings: 6), straw, 0.55));
     final up = at.normalized();
     // De +Y al «arriba» del lugar, y luego girado para mirar a [facing].
     final q = _orient(up);
@@ -462,29 +465,14 @@ class FightZoneView {
 
   final Map<String, _PropNode> _propNodes = {};
 
+  static PhysicallyBasedMaterial _mat(double r, double g, double b) =>
+      PhysicallyBasedMaterial()
+        ..baseColorFactor = vm.Vector4(r, g, b, 1)
+        ..roughnessFactor = 0.95
+        ..metallicFactor = 0;
+
   static Node _part(Geometry g, Material m, double x, double y, double z) =>
       Node(mesh: Mesh(g, m))..position = vm.Vector3(x, y, z);
-
-  /// Las piezas del claro van en **una malla cada una** con colores por
-  /// vértice (§2: ≤ 12 draws; antes eran 31): muñecos 1 y 2, el de brazo
-  /// (cuerpo y brazo), la diana y el armero = 6, más el estandarte (3).
-  static final PhysicallyBasedMaterial _propMat = PhysicallyBasedMaterial()
-    ..baseColorFactor = vm.Vector4(1, 1, 1, 1)
-    ..roughnessFactor = 0.95
-    ..metallicFactor = 0;
-
-  static MeshGeometry _meshGeo(MeshArrays m) => MeshGeometry.fromArrays(
-    positions: m.positions,
-    normals: m.normals,
-    colors: m.colors,
-    indices: m.indices,
-    bounds: m.bounds,
-    retainCpuData: false,
-  );
-
-  // Hechas una vez y compartidas (los dos muñecos usan la misma).
-  static MeshGeometry? _sackGeo, _armBodyGeo, _armGeo, _targetGeo, _rackGeo,
-      _dummyGeo;
 
   /// De +Y al «arriba» de [at], girado para que +Z mire a [facing].
   vm.Quaternion _place(vm.Vector3 at, vm.Vector3? facing) {
@@ -507,48 +495,67 @@ class FightZoneView {
     final old = _propNodes.remove(key);
     if (old != null) root.remove(old.node);
     if (kind == null || at == null) return;
+    final wood = _mat(0.36, 0.23, 0.13), straw = _mat(0.86, 0.72, 0.38);
+    final n = Node(name: key);
     Node? arm;
-    final Node n;
     switch (kind) {
       case PropKind.sack:
-        n = Node(
-          name: key,
-          mesh: Mesh(
-            _sackGeo ??= _meshGeo(PracticePropMeshes.sack(
-                sackAt: TrainingDummyLook.sackY, cross: false)),
-            _propMat,
-          ),
-        );
       case PropKind.arm:
-        // El brazo: un listón rojo que gira en el hombro (derecho del
-        // muñeco), con una banda roja en el saco: se distingue de los
-        // otros muñecos de lejos (§3). Cuerpo y brazo: 2 draws.
-        n = Node(
-          name: key,
-          mesh: Mesh(
-            _armBodyGeo ??= _meshGeo(PracticePropMeshes.sack(
-                sackAt: TrainingDummyLook.sackY, cross: false, band: true)),
-            _propMat,
-          ),
-        );
-        arm = Node(
-          name: '$key-brazo',
-          mesh: Mesh(
-            _armGeo ??= _meshGeo(PracticePropMeshes.arm(PropLook.armLength)),
-            _propMat,
-          ),
-        )..position = vm.Vector3(-0.15, 0.46, 0);
-        n.add(arm);
+        n
+          ..add(_part(CuboidGeometry(vm.Vector3(0.32, 0.03, 0.32)), wood, 0, 0.015, 0))
+          ..add(_part(
+              CylinderGeometry(
+                  bottomRadius: 0.025, topRadius: 0.022, height: 0.5, radialSegments: 6),
+              wood, 0, 0.25, 0))
+          ..add(_part(
+              CylinderGeometry(
+                  bottomRadius: 0.12, topRadius: 0.14, height: 0.26, radialSegments: 8),
+              straw, 0, TrainingDummyLook.sackY, 0))
+          ..add(_part(SphereGeometry(radius: 0.08, segments: 8, rings: 6), straw, 0, 0.55, 0));
+        if (kind == PropKind.arm) {
+          // El brazo: un listón rojo que gira en el hombro (derecho del
+          // muñeco), con una banda roja en el saco: se distingue de los
+          // otros muñecos de lejos (§3).
+          final paint = _mat(0.78, 0.16, 0.12);
+          arm = Node(name: '$key-brazo')..position = vm.Vector3(-0.15, 0.46, 0);
+          arm.add(_part(CuboidGeometry(vm.Vector3(0.05, 0.05, PropLook.armLength)),
+              paint, 0, 0, PropLook.armLength / 2 - 0.02));
+          n
+            ..add(arm)
+            ..add(_part(
+                CylinderGeometry(
+                    bottomRadius: 0.15, topRadius: 0.15, height: 0.05, radialSegments: 8),
+                paint, 0, TrainingDummyLook.sackY + 0.04, 0));
+        }
       case PropKind.target:
         // Un caballete con el disco: paja, anillo rojo y centro.
-        n = Node(
-          name: key,
-          mesh: Mesh(
-            _targetGeo ??= _meshGeo(PracticePropMeshes.target(
-                radius: PropLook.targetRadius, y: PropLook.targetY)),
-            _propMat,
-          ),
-        );
+        n
+          ..add(_part(CuboidGeometry(vm.Vector3(0.04, 0.62, 0.04)), wood, -0.22, 0.31, -0.05))
+          ..add(_part(CuboidGeometry(vm.Vector3(0.04, 0.62, 0.04)), wood, 0.22, 0.31, -0.05))
+          ..add(Node(
+              mesh: Mesh(
+                  CylinderGeometry(
+                      bottomRadius: PropLook.targetRadius,
+                      topRadius: PropLook.targetRadius,
+                      height: 0.05,
+                      radialSegments: 14),
+                  straw))
+            ..position = vm.Vector3(0, PropLook.targetY, 0)
+            ..rotation = vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0), math.pi / 2))
+          ..add(Node(
+              mesh: Mesh(
+                  CylinderGeometry(
+                      bottomRadius: 0.16, topRadius: 0.16, height: 0.055, radialSegments: 12),
+                  _mat(0.75, 0.18, 0.14)))
+            ..position = vm.Vector3(0, PropLook.targetY, 0)
+            ..rotation = vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0), math.pi / 2))
+          ..add(Node(
+              mesh: Mesh(
+                  CylinderGeometry(
+                      bottomRadius: 0.06, topRadius: 0.06, height: 0.06, radialSegments: 10),
+                  _mat(0.95, 0.85, 0.5)))
+            ..position = vm.Vector3(0, PropLook.targetY, 0)
+            ..rotation = vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0), math.pi / 2));
     }
     final q = _place(at, facing);
     n
@@ -565,11 +572,23 @@ class FightZoneView {
     if (old != null) root.remove(old.node);
     _bannerAt(at, facing);
     if (at == null) return;
-    // Espada y escudo, mandoble, arco y bastón: 1 draw.
-    final n = Node(
-      name: _rackKey,
-      mesh: Mesh(_rackGeo ??= _meshGeo(PracticePropMeshes.rack()), _propMat),
-    );
+    final wood = _mat(0.36, 0.23, 0.13), steel = _mat(0.62, 0.66, 0.7);
+    final n = Node(name: _rackKey)
+      ..add(_part(CuboidGeometry(vm.Vector3(0.05, 0.6, 0.05)), wood, -0.38, 0.3, 0))
+      ..add(_part(CuboidGeometry(vm.Vector3(0.05, 0.6, 0.05)), wood, 0.38, 0.3, 0))
+      ..add(_part(CuboidGeometry(vm.Vector3(0.84, 0.05, 0.06)), wood, 0, 0.56, 0))
+      // Espada y escudo, mandoble, arco y bastón (de izquierda a derecha
+      // vistos de frente).
+      ..add(_part(CuboidGeometry(vm.Vector3(0.03, 0.3, 0.015)), steel, 0.27, 0.38, 0.05))
+      ..add(_part(
+          CylinderGeometry(bottomRadius: 0.09, topRadius: 0.09, height: 0.03, radialSegments: 10)
+            ,
+          _mat(0.55, 0.35, 0.2), 0.2, 0.35, 0.06)
+        ..rotation = vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0), math.pi / 2))
+      ..add(_part(CuboidGeometry(vm.Vector3(0.04, 0.46, 0.015)), steel, 0.07, 0.3, 0.05))
+      ..add(_part(CuboidGeometry(vm.Vector3(0.025, 0.44, 0.025)), _mat(0.5, 0.32, 0.16), -0.09, 0.32, 0.05))
+      ..add(_part(CuboidGeometry(vm.Vector3(0.025, 0.46, 0.025)), wood, -0.25, 0.3, 0.05))
+      ..add(_part(SphereGeometry(radius: 0.045, segments: 8, rings: 6), _mat(0.4, 0.65, 1.0), -0.25, 0.55, 0.05));
     final q = _place(at, facing);
     n
       ..position = at
@@ -608,8 +627,13 @@ class FightZoneView {
           0));
     final q = _place(rackAt, facing);
     final n = Node(name: 'estandarte')
-      ..add(Node(
-          mesh: Mesh(_meshGeo(PracticePropMeshes.bannerPole(h)), _propMat)))
+      ..add(_part(
+          CylinderGeometry(
+              bottomRadius: 0.045, topRadius: 0.035, height: h, radialSegments: 6),
+          _mat(0.36, 0.23, 0.13),
+          0,
+          h / 2,
+          0))
       ..add(flag)
       ..add(_part(SphereGeometry(radius: 0.1, segments: 8, rings: 6), lampMat,
           0, h + 0.08, 0))
@@ -789,40 +813,34 @@ class FightZoneView {
         _trails.setInstanceTransform(i, _zero);
         continue;
       }
-      // La estela: lo que recorrió en los últimos 0,15 s, fina, detrás
-      // de las plumas.
+      // La estela: lo que recorrió en los últimos 0,15 s, fina.
       if (a.speed > 1) {
         trails = true;
         final len = math.min(a.speed * 0.15, 5.0);
         _q.setFrom(vm.Quaternion.fromTwoVectors(vm.Vector3(0, 0, 1), a.to));
         _m.setFromTranslationRotationScale(
-          a.from - a.to * (ArrowMesh.length + len / 2),
+          a.from - a.to * (0.35 + len / 2),
           _q,
-          vm.Vector3(0.008, 0.008, len / 2),
+          vm.Vector3(0.012, 0.012, len / 2),
         );
         _trails.setInstanceTransform(i, _m);
       } else {
         _trails.setInstanceTransform(i, _zero);
       }
       arrows = true;
-      // `to` guarda la dirección; `t` el encogerse de la clavada. La
-      // malla tiene la punta en el origen: en vuelo, en la posición; la
-      // clavada entra [buried] u (la punta y un poco de astil).
+      // `to` guarda la dirección; `t` el encogerse de la clavada.
       final k = 1 - a.t.clamp(0.0, 1.0);
       _q.setFrom(vm.Quaternion.fromTwoVectors(vm.Vector3(0, 0, 1), a.to));
       _m.setFromTranslationRotationScale(
-        a.speed > 0 ? a.from : a.from + a.to * buried,
+        a.from - a.to * 0.17,
         _q,
-        vm.Vector3.all(k),
+        vm.Vector3(0.025 * k, 0.025 * k, 0.35 * k),
       );
       _arrows.setInstanceTransform(i, _m);
     }
     _arrowsNode.visible = arrows;
     _trailsNode.visible = trails;
   }
-
-  /// Cuánto entra en lo que la clava (u, §18.17).
-  static const buried = 0.04;
 
   /// Draws de este cuadro (para el presupuesto, §11).
   int get draws =>

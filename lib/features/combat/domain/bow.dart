@@ -223,16 +223,9 @@ class ArrowFlight {
         }
       }
       if (hitKey != null) {
-        // Se clava en la criatura y la sigue (§17.3). La esfera de
-        // acierto es más grande que el cuerpo: la punta entra hasta el
-        // 45 % del radio (sin pasar del punto más cercano al centro) para
-        // no quedar flotando (§18.17).
-        final t = targets.firstWhere((t) => t.key == hitKey);
-        final center = t.center;
-        final dir = _seg.normalized();
-        final entry = _prev + _seg * best;
-        final inward = math.max(0.0, (center - entry).dot(dir));
-        final at = entry + dir * math.min(inward, t.radius * 0.45);
+        // Se clava en la criatura y la sigue (§17.3).
+        final at = _prev + _seg * best;
+        final center = targets.firstWhere((t) => t.key == hitKey).center;
         a
           ..stuck = true
           ..stuckTo = hitKey

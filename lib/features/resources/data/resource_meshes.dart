@@ -375,10 +375,17 @@ abstract final class ResourceMeshes {
         _box(m, Vector3(-0.013, -0.095, -0.013), Vector3(0.013, -0.068, 0.013),
             _stone, dark: _stone * 0.7);
       case CombatItems.arco:
-        // La madera del arco y la cuerda clara y con grosor: se tiene que
-        // ver (§17.3).
-        bowLimbs(m);
-        _prism(m, bowTip(-1), bowTip(1), 0.0013, 3, Vector3(0.95, 0.92, 0.82),
+        // Arco en el plano XY, el agarre en el medio y la curva hacia +X.
+        const n = 6;
+        Vector3 at(int k) {
+          final t = (k / n) * 2 - 1;
+          return Vector3(0.03 * (1 - t * t), t * 0.09, 0);
+        }
+        for (var k = 0; k < n; k++) {
+          _prism(m, at(k), at(k + 1), 0.0032, 5, _wood, _bark);
+        }
+        // La cuerda clara y con grosor: se tiene que ver (§17.3).
+        _prism(m, at(0), at(n), 0.0013, 3, Vector3(0.95, 0.92, 0.82),
             Vector3(0.8, 0.77, 0.68));
       case LiquidItems.balde:
       case LiquidItems.baldeAgua:
@@ -394,31 +401,6 @@ abstract final class ResourceMeshes {
             _bark);
       default:
         return null;
-    }
-    return m;
-  }
-
-  /// Medio arco y hondo de la curva (unidades de la malla de mano).
-  static const bowHalf = 0.09, bowDepth = 0.022;
-
-  /// Las puntas del arco: [side] 1 arriba (+Y), −1 abajo.
-  static Vector3 bowTip(double side) => Vector3(-bowDepth, side * bowHalf, 0);
-
-  /// La madera del arco (`combate.md` §18.17) en el plano XY: el **agarre
-  /// en el origen** (antes era la cuerda: la mano del cuerpo tomaba la
-  /// cuerda), la curva hacia +X y las puntas atrás, en [bowTip]. Sin
-  /// cuerda: el cuerpo en 3.ª persona la arma hasta la mano que tira.
-  static MeshArrays bowLimbs([MeshArrays? into]) {
-    final m = into ?? MeshArrays();
-    const n = 6;
-    Vector3 at(int k) {
-      final t = (k / n) * 2 - 1;
-      return Vector3(bowDepth * (1 - t * t) - bowDepth, t * bowHalf, 0);
-    }
-    for (var k = 0; k < n; k++) {
-      // Más grueso en el agarre que en las puntas.
-      final mid = 1 - ((k + 0.5) / n * 2 - 1).abs();
-      _prism(m, at(k), at(k + 1), 0.0024 + 0.0012 * mid, 5, _wood, _bark);
     }
     return m;
   }

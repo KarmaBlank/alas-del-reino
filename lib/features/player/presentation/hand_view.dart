@@ -182,47 +182,37 @@ class HandView {
       _bowRig.add(n);
       return n;
     }
-    // Grosores de §18.17 (× [s] × [handScale] ≈ ×1,75 en el mundo): a
-    // 0,4 u del ojo el brazo del arco mide ~14 px en el agarre y ~8 en la
-    // punta, la cuerda ~3 px y el astil ~6 px (antes 26, 12 y 20: un
-    // tronco, una soga y un palo de escoba).
     _bowRig.add(part(
         CylinderGeometry(
-            bottomRadius: 0.0026 * s,
-            topRadius: 0.0026 * s,
+            bottomRadius: 0.0042 * s,
+            topRadius: 0.0042 * s,
             height: 0.022 * s,
             radialSegments: 6),
         grip)
       ..rotation = vm.Quaternion.axisAngle(_z, bowCant));
     for (var k = 0; k < 2; k++) {
       _bowLimbs
-        ..add(seg(0.0019, 0.0016, wood))
-        ..add(seg(0.0016, 0.0010, wood));
+        ..add(seg(0.0034, 0.0028, wood))
+        ..add(seg(0.0028, 0.0018, wood));
     }
     for (var k = 0; k < 2; k++) {
-      _bowString.add(seg(0.0004, 0.0004, string));
+      _bowString.add(seg(0.0016, 0.0016, string));
     }
-    _arrow = seg(0.0008, 0.0008, shaft);
-    // La punta y las plumas, en el espacio de la flecha (y de −0,5 a 0,5
-    // a lo largo; las escala [_segment] con el largo, así que el alto va
-    // dividido por él): punta de ~0,02 u en rombo y plumas de ~0,05 u.
-    const headLen = 0.042, featherLen = 0.105;
+    _arrow = seg(0.0026, 0.0026, shaft);
+    // La punta y las plumas, en el espacio de la flecha (y de 0 a 1 a lo
+    // largo; las escala [_segment] con el largo, así que van chatas).
     _arrow
-      ..add(part(CuboidGeometry(vm.Vector3(0.0034, headLen, 0.0034) * s), tip)
-        ..position = vm.Vector3(0, 0.5 - headLen * s / 2, 0)
-        ..rotation = vm.Quaternion.axisAngle(_y, math.pi / 4))
-      ..add(part(
-          CuboidGeometry(vm.Vector3(0.0003, featherLen, 0.0045) * s), feather)
-        ..position = vm.Vector3(0, -0.5 + featherLen * s / 2 + 0.03, 0))
-      ..add(part(
-          CuboidGeometry(vm.Vector3(0.0045, featherLen, 0.0003) * s), feather)
-        ..position = vm.Vector3(0, -0.5 + featherLen * s / 2 + 0.03, 0));
+      ..add(part(CuboidGeometry(vm.Vector3(0.006, 0.05, 0.006) * s), tip)
+        ..position = vm.Vector3(0, 0.5, 0))
+      ..add(part(CuboidGeometry(vm.Vector3(0.0005, 0.12, 0.007) * s), feather)
+        ..position = vm.Vector3(0, -0.4, 0))
+      ..add(part(CuboidGeometry(vm.Vector3(0.007, 0.12, 0.0005) * s), feather)
+        ..position = vm.Vector3(0, -0.4, 0));
     return _bowRig;
   }
 
-  /// Largo de la flecha en la vista (u de la cámara, §18.17): a tope
-  /// asoma ~0,035 u delante del arco (antes 0,37: medía 2,5 arcos).
-  static const arrowLength = 0.265;
+  /// Largo del astil de la flecha en la vista (u de la cámara, §18.9).
+  static const arrowLength = 0.37;
 
   /// Pone el tramo [n] (un cilindro de alto 1 a lo largo de Y) de [a] a [b].
   static void _segment(Node n, vm.Vector3 a, vm.Vector3 b) {
@@ -272,9 +262,8 @@ class HandView {
   /// Hasta dónde apunta la flecha: la mira, a esta distancia (u).
   static const bowAimDistance = 8.0;
 
-  /// Medio arco (u): el arco entero ocupa ~55 % del alto de la pantalla
-  /// (§18.17; antes 40 %, un arquito al lado de una flecha enorme).
-  static const bowHalfView = 0.1;
+  /// Medio arco (u): el arco entero ocupa ~40 % del alto de la pantalla.
+  static const bowHalfView = 0.073;
 
   /// Cuánto se separan la cuerda y las puntas del puño, en reposo y
   /// cuánto más con la tensión (u).
@@ -294,14 +283,10 @@ class HandView {
   }();
 
   /// Dónde va cada cosa del arco con la tensión [d] (0–1) y el tirón de
-  /// soltar [release] (1 → 0, §18.17): la mano sigue hacia atrás por la
-  /// mejilla y baja fuera de cuadro; la cuerda vuelve y vibra.
+  /// soltar [release] (1 → 0).
   static BowLayout bowLayout(double d, {double release = 0}) {
     d = d.clamp(0.0, 1.0);
-    release = release.clamp(0.0, 1.0);
-    // La cuerda suelta vibra un instante (3 vaivenes que se apagan).
-    final shake = 0.006 * release * math.sin(release * math.pi * 6);
-    final back = bowBraceView + bowFlexView * d + shake;
+    final back = bowBraceView + bowFlexView * d;
     final tipY = bowHalfView * (1 - 0.06 * d);
     final restNock = bowFist + _bowBack * bowBraceView;
     // La derecha: de suelta a la cuerda, y de la cuerda a la mejilla.
@@ -317,25 +302,12 @@ class HandView {
       // El tirón va por fuera, a la derecha: no cruza delante del arco.
       hand.x += 0.07 * math.sin(math.pi * k);
     }
-    // Al soltar: la mano sigue hacia atrás y afuera de la mejilla y, con
-    // el tirón que se apaga, vuelve abajo a la derecha (fuera de cuadro).
-    // El primer 30 % del tirón va de la mejilla a [bowFollow]; el resto,
-    // de ahí a donde manda la tensión (suelta: abajo, fuera de cuadro).
-    if (release > 0 && d < bowNockAt) {
-      final t = 1 - release;
-      double e(double k) => k * k * (3 - 2 * k);
-      hand.setFrom(t < 0.3
-          ? bowAnchor + (bowFollow - bowAnchor) * e(t / 0.3)
-          : bowFollow + (hand - bowFollow) * e((t - 0.3) / 0.7));
-    }
+    hand.z += release * 0.06;
     final pulling = d >= bowNockAt && release <= 0;
-    // La flecha va en la derecha desde que empieza a tensar (§18.17):
-    // sube con la mano y se monta en la cuerda.
-    final holding = d > 0 && release <= 0;
     final mid = bowFist + _bowBack * back;
     final nock = pulling ? hand.clone() : mid;
     final aim = vm.Vector3(0, 0, bowAimDistance);
-    final arrowDir = (aim - hand)..normalize();
+    final arrowDir = (aim - nock)..normalize();
     return BowLayout(
       fist: bowFist.clone(),
       hand: hand,
@@ -346,14 +318,10 @@ class HandView {
       gripUp: bowFist + _bowUp * 0.02,
       gripDown: bowFist - _bowUp * 0.02,
       nock: nock,
-      arrowTail: holding ? hand.clone() : null,
-      arrowTip: holding ? hand + arrowDir * arrowLength : null,
+      arrowTail: pulling ? nock : null,
+      arrowTip: pulling ? nock + arrowDir * arrowLength : null,
     );
   }
-
-  /// Dónde queda la derecha justo al soltar: un poco atrás y afuera de
-  /// [bowAnchor], siguiendo el tiro (§18.17).
-  static final bowFollow = bowAnchor + vm.Vector3(0.02, -0.006, -0.02);
 
   /// El campo de visión con el que se diseñó la vista del arco (50°).
   static const designFov = 50 * math.pi / 180;
@@ -429,10 +397,25 @@ class HandView {
       holdY = -0.092 * depth,
       holdZ = 0.15 * depth;
 
-  static final vm.Vector4 _skinColor = vm.Vector4(0.8, 0.6, 0.47, 1),
-      _fingerColor = vm.Vector4(0.71, 0.51, 0.39, 1),
-      _sleeveColor = vm.Vector4(0.15, 0.27, 0.5, 1),
-      _cuffColor = vm.Vector4(0.11, 0.2, 0.38, 1);
+  // Los colores van en **lineal** (lo que espera el motor): escritos en
+  // sRGB, al sol la piel salía casi blanca (§4, «mano blanca»; lo mismo
+  // que la tierra arada, `granja.md`). × 0,8 porque la luz al sol aclara.
+  static final vm.Vector4 _skinColor = _linear(0xc4906c, 0.8),
+      _fingerColor = _linear(0xaa7656, 0.8),
+      _sleeveColor = _linear(0x2e4f8a, 0.8),
+      _cuffColor = _linear(0x203a66, 0.8);
+
+  /// Un color sRGB #rrggbb pasado a lineal, por [tone].
+  static vm.Vector4 _linear(int hex, double tone) {
+    double c(int shift) =>
+        math.pow(((hex >> shift) & 0xff) / 255, 2.2).toDouble() * tone;
+    return vm.Vector4(c(16), c(8), c(0), 1);
+  }
+
+  /// Los colores de la piel y la manga (lineales), para los tests.
+  @visibleForTesting
+  static List<vm.Vector4> get armColors =>
+      [_skinColor, _fingerColor, _sleeveColor, _cuffColor];
   final List<(PhysicallyBasedMaterial, vm.Vector4)> _materials = [];
 
   PhysicallyBasedMaterial _material(vm.Vector4 color, double rough) {
@@ -633,13 +616,6 @@ class HandView {
   /// La hoja que se ve ahora en el mundo (`combate.md` §18.16): del puño
   /// a la punta ([viewBlade] por el −Y del arma de la derecha). null si
   /// la mano no está a la vista (3.ª persona, montado).
-  /// La punta de la flecha montada en el arco de la vista, en el mundo
-  /// (`combate.md` §18.17): de ahí sale la que vuela. null si no se ve.
-  vm.Vector3? arrowTipWorld() {
-    if (_shown < 0.5 || !_bowRig.visible || !_arrow.visible) return null;
-    return _arrow.globalTransform.transformed3(vm.Vector3(0, 0.5, 0));
-  }
-
   (vm.Vector3, vm.Vector3)? bladeWorld() {
     if (_shown < 0.5 || !_arms[0].visible || !_items[0].visible) return null;
     final g = _items[0].globalTransform;
@@ -1020,7 +996,8 @@ class HandView {
     final d = weapon.off.clamp(0.0, 1.0);
     final sx = (sway.x * 0.6 + sway.lagYaw * 0.1) * depth;
     final sy = (sway.y * 0.7 + sway.lagPitch * 0.1) * depth - hide;
-    final l = bowForFov(bowLayout(d, release: weapon.extend), _fovY);
+    final l = bowForFov(
+        bowLayout(d, release: math.max(0.0, weapon.z)), _fovY);
     _local.setValues(l.fist.x - sx, l.fist.y + sy, l.fist.z);
     _place(left, eye, _local);
     _q4.setFrom(_armGuard);

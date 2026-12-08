@@ -128,6 +128,11 @@ rueda alejaba hasta ×5,5 (~13 u a pie) y el viajero quedaba diminuto.
     (colores un poco más apagados, sin brillo metálico) y se oscurecen
     de noche con él (× 0,92 de día; − 0,55 de noche, − 0,3 con la
     antorcha prendida).
+  - **Colores en lineal** (2026-12-08, «mano blanca bajo el sol»): el
+    motor toma `baseColorFactor` como lineal; la piel escrita en sRGB
+    (0,8; 0,6; 0,47) salía casi blanca al sol. Ahora: piel #c4906c,
+    dedos #aa7656, manga #2e4f8a y su puño #203a66, pasados a lineal
+    (^2,2) y × 0,8 (como la tierra arada de `granja.md`).
 - **La pose** (segunda revisión, 2026-12-07: salía un brazo azul
   horizontal desde la izquierda): el eje X del nodo de la cámara de
   flutter_scene es la **derecha** de la pantalla (arriba × adelante); se

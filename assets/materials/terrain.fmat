@@ -63,52 +63,10 @@ material {
     // que cae ahora (ondas en los charcos). La máscara de charcos viene en
     // el alfa del color de vértice (1 a 0,85).
     { type: vec4, name: weather_wet, default: [0, 0, 0, 0] },
-    // Nieve (`clima.md` §10.8): x = nieve fresca (0..1), y = cota desde la
-    // que nieva (u sobre el mar), z = radio del mar, w = nieve que cae.
-    { type: vec4, name: weather_snow, default: [0, 100000, 12500, 0] },
-    // Huellas en la nieve: caja (centro relativo a pattern_origin, radio;
-    // 0 = ninguna) y 16 tramos: a = (inicio, medio ancho), b = (fin,
-    // frescura 0..1; 0 = vacío). Relativos a pattern_origin.
-    { type: vec4, name: trail_box, default: [0, 0, 0, 0] },
-    { type: vec4, name: trail_a0, default: [0, 0, 0, 0] },
-    { type: vec4, name: trail_a1, default: [0, 0, 0, 0] },
-    { type: vec4, name: trail_a2, default: [0, 0, 0, 0] },
-    { type: vec4, name: trail_a3, default: [0, 0, 0, 0] },
-    { type: vec4, name: trail_a4, default: [0, 0, 0, 0] },
-    { type: vec4, name: trail_a5, default: [0, 0, 0, 0] },
-    { type: vec4, name: trail_a6, default: [0, 0, 0, 0] },
-    { type: vec4, name: trail_a7, default: [0, 0, 0, 0] },
-    { type: vec4, name: trail_a8, default: [0, 0, 0, 0] },
-    { type: vec4, name: trail_a9, default: [0, 0, 0, 0] },
-    { type: vec4, name: trail_a10, default: [0, 0, 0, 0] },
-    { type: vec4, name: trail_a11, default: [0, 0, 0, 0] },
-    { type: vec4, name: trail_a12, default: [0, 0, 0, 0] },
-    { type: vec4, name: trail_a13, default: [0, 0, 0, 0] },
-    { type: vec4, name: trail_a14, default: [0, 0, 0, 0] },
-    { type: vec4, name: trail_a15, default: [0, 0, 0, 0] },
-    { type: vec4, name: trail_b0, default: [0, 0, 0, 0] },
-    { type: vec4, name: trail_b1, default: [0, 0, 0, 0] },
-    { type: vec4, name: trail_b2, default: [0, 0, 0, 0] },
-    { type: vec4, name: trail_b3, default: [0, 0, 0, 0] },
-    { type: vec4, name: trail_b4, default: [0, 0, 0, 0] },
-    { type: vec4, name: trail_b5, default: [0, 0, 0, 0] },
-    { type: vec4, name: trail_b6, default: [0, 0, 0, 0] },
-    { type: vec4, name: trail_b7, default: [0, 0, 0, 0] },
-    { type: vec4, name: trail_b8, default: [0, 0, 0, 0] },
-    { type: vec4, name: trail_b9, default: [0, 0, 0, 0] },
-    { type: vec4, name: trail_b10, default: [0, 0, 0, 0] },
-    { type: vec4, name: trail_b11, default: [0, 0, 0, 0] },
-    { type: vec4, name: trail_b12, default: [0, 0, 0, 0] },
-    { type: vec4, name: trail_b13, default: [0, 0, 0, 0] },
-    { type: vec4, name: trail_b14, default: [0, 0, 0, 0] },
-    { type: vec4, name: trail_b15, default: [0, 0, 0, 0] },
   ],
   varyings: [
     { type: vec3, name: relative_position },
     { type: vec3, name: pattern_position },
-    // Alfombra de copas (`scenery_v2.md` §19): x cuánto tapan las copas,
-    // y 10 + parte de pinos (menos de 10: no es terreno, no se pinta).
-    { type: vec2, name: canopy },
   ],
 }
 
@@ -116,7 +74,6 @@ vertex {
   void Vertex(inout VertexInputs vertex) {
     relative_position = vertex.world_position - material_params.camera;
     pattern_position = vertex.world_position - material_params.pattern_origin;
-    canopy = vertex.uv;
   }
 }
 
@@ -309,79 +266,6 @@ fragment {
     return tilt;
   }
 
-  // Salpicaduras de la lluvia en el suelo (`clima.md` §10.10): en celdas
-  // de 0,22 u, una corona chica que se abre y se apaga en 0,14 s. Más
-  // celdas con más lluvia.
-  float RainSplash(highp vec3 q, vec3 up, float rain) {
-    vec3 ax = normalize(cross(up, abs(up.y) < 0.9 ? vec3(0.0, 1.0, 0.0)
-                                                  : vec3(1.0, 0.0, 0.0)));
-    vec3 ay = cross(up, ax);
-    highp vec2 uv = vec2(dot(q, ax), dot(q, ay)) / 0.22;
-    highp vec2 cell = floor(uv);
-    highp vec2 f = uv - cell;
-    float h = CloudHash(vec3(cell, 21.0));
-    float h2 = CloudHash(vec3(cell + vec2(5.0), 9.0));
-    if (h2 > rain * 0.8) return 0.0;
-    float age = fract(material_params.time * 1.7 + h * 11.0);
-    if (age > 0.14) return 0.0;
-    float a = age / 0.14;
-    vec2 c = vec2(0.2 + 0.6 * h, 0.2 + 0.6 * fract(h * 7.3));
-    float ring = abs(length(f - c) - a * 0.22);
-    return (1.0 - smoothstep(0.0, 0.05, ring)) * (1.0 - a);
-  }
-
-  // Una huella en la nieve (`clima.md` §10.8): cuánto bajó la nieve en q
-  // (0..1) por el tramo a→b. Angosto (medio ancho < 0,12 u, el viajero):
-  // pisadas alternadas; ancho (criaturas): surco.
-  float SnowTrail(vec4 a, vec4 b, highp vec3 q, vec3 up) {
-    if (b.w <= 0.0) return 0.0;
-    highp vec3 ab = b.xyz - a.xyz;
-    float l2 = dot(ab, ab);
-    float u = l2 > 1e-8 ? clamp(dot(q - a.xyz, ab) / l2, 0.0, 1.0) : 0.0;
-    highp vec3 off = q - (a.xyz + ab * u);
-    off -= up * dot(off, up);
-    float w = a.w;
-    float d = length(off);
-    if (d > w) return 0.0;
-    if (w > 0.12) return (1.0 - smoothstep(w * 0.55, w, d)) * b.w;
-    float l = sqrt(l2);
-    vec3 dir = l > 1e-4 ? ab / l : vec3(0.0);
-    vec3 side = cross(up, dir);
-    float s = u * l;
-    const float stride = 0.075;
-    float idx = floor(s / stride);
-    float sgn = mod(idx, 2.0) * 2.0 - 1.0;
-    float along = s - (idx + 0.5) * stride;
-    float across = dot(off, side) - sgn * w * 0.45;
-    float e = (along * along) / (0.032 * 0.032) +
-              (across * across) / (0.017 * 0.017);
-    return (1.0 - smoothstep(0.55, 1.0, e)) * b.w;
-  }
-
-  // Lo que bajaron todas las huellas en q.
-  float SnowPress(highp vec3 q, vec3 up) {
-    vec4 box = material_params.trail_box;
-    if (box.w <= 0.0 || length(q - box.xyz) > box.w) return 0.0;
-    float press = 0.0;
-    press = max(press, SnowTrail(material_params.trail_a0, material_params.trail_b0, q, up));
-    press = max(press, SnowTrail(material_params.trail_a1, material_params.trail_b1, q, up));
-    press = max(press, SnowTrail(material_params.trail_a2, material_params.trail_b2, q, up));
-    press = max(press, SnowTrail(material_params.trail_a3, material_params.trail_b3, q, up));
-    press = max(press, SnowTrail(material_params.trail_a4, material_params.trail_b4, q, up));
-    press = max(press, SnowTrail(material_params.trail_a5, material_params.trail_b5, q, up));
-    press = max(press, SnowTrail(material_params.trail_a6, material_params.trail_b6, q, up));
-    press = max(press, SnowTrail(material_params.trail_a7, material_params.trail_b7, q, up));
-    press = max(press, SnowTrail(material_params.trail_a8, material_params.trail_b8, q, up));
-    press = max(press, SnowTrail(material_params.trail_a9, material_params.trail_b9, q, up));
-    press = max(press, SnowTrail(material_params.trail_a10, material_params.trail_b10, q, up));
-    press = max(press, SnowTrail(material_params.trail_a11, material_params.trail_b11, q, up));
-    press = max(press, SnowTrail(material_params.trail_a12, material_params.trail_b12, q, up));
-    press = max(press, SnowTrail(material_params.trail_a13, material_params.trail_b13, q, up));
-    press = max(press, SnowTrail(material_params.trail_a14, material_params.trail_b14, q, up));
-    press = max(press, SnowTrail(material_params.trail_a15, material_params.trail_b15, q, up));
-    return press;
-  }
-
   void Surface(inout MaterialInputs material) {
     highp vec3 v = relative_position;
     highp vec3 n = cross(dFdx(v), dFdy(v));
@@ -428,22 +312,6 @@ fragment {
       albedo = Bark(vc.rgb, pattern_position, up_here);
       albedo = mix(albedo, vc.rgb * 0.85, material_params.cel_flat * 0.7);
     }
-    // Alfombra de copas (`scenery_v2.md` §19): donde los impostores se
-    // achican y se van (820–900 u), el bosque sigue pintado en el suelo:
-    // verde vivo de copas (más hondo en los pinares), en manchas de
-    // ~45 u (grupos de copas y claros). Entra antes (650–850 u), debajo
-    // de los impostores, así nunca queda el suelo pelado.
-    if (canopy.y > 9.5 && canopy.x > 0.01) {
-      float far = smoothstep(650.0, 850.0, length(v));
-      if (far > 0.0) {
-        float clump = CloudNoise(GetWorldPosition() * (1.0 / 45.0));
-        float pine = clamp(canopy.y - 10.0, 0.0, 1.0);
-        vec3 crowns = mix(vec3(0.05, 0.36, 0.085), vec3(0.025, 0.24, 0.09), pine);
-        crowns *= 0.72 + 0.56 * clump;
-        float cover = clamp(canopy.x * (0.75 + 0.5 * clump), 0.0, 1.0);
-        albedo = mix(albedo, crowns, cover * far);
-      }
-    }
     // Charco: agua quieta y plana sobre el suelo (refleja el cielo), con
     // ondas mientras llueve.
     if (puddle_amount > 0.0) {
@@ -454,44 +322,6 @@ fragment {
       }
       n = normalize(mix(n, flat_up, puddle_amount));
       albedo = mix(albedo, albedo * 0.35 + vec3(0.01, 0.015, 0.02), puddle_amount);
-    }
-    // Lluvia que salpica en el suelo (no en el charco, que hace anillos).
-    float rain_now = material_params.weather_wet.y;
-    if (rain_now > 0.02 && vc.a > 0.45 && length(v) < 18.0) {
-      float sp = RainSplash(pattern_position, up_here, rain_now) *
-                 (1.0 - puddle_amount) * (1.0 - smoothstep(10.0, 18.0, length(v)));
-      albedo = mix(albedo, vec3(0.78, 0.84, 0.9), sp * 0.55);
-    }
-    // Nieve (`clima.md` §10.8): la fresca cubre lo poco empinado sobre la
-    // cota; la de siempre (la de las cimas, en el color) también guarda
-    // huellas. Facetada como el terreno.
-    vec4 sn = material_params.weather_snow;
-    float snow = 0.0;
-    if (sn.x > 0.001) {
-      float alt = length(GetWorldPosition()) - sn.z;
-      float cold = smoothstep(sn.y - 8.0, sn.y + 8.0, alt);
-      float flatness = smoothstep(0.5, 0.82, dot(flat_n, up_here));
-      float lay = sn.x * cold * flatness;
-      if (lay > 0.001) {
-        float grain = CloudNoise(pattern_position * 0.7) - 0.5;
-        snow = smoothstep(0.18, 0.5, lay + grain * 0.35 * (1.0 - lay));
-      }
-    }
-    float old_snow = vc.a > 0.45
-        ? smoothstep(0.76, 0.86, min(vc.r, min(vc.g, vc.b))) : 0.0;
-    if (snow > 0.0) {
-      puddle_amount *= 1.0 - snow;
-      wet *= 1.0 - snow;
-      vec3 white = vec3(0.9, 0.93, 0.97) *
-          (0.96 + 0.08 * CarpetNoise(pattern_position * 3.1, 4096.0));
-      albedo = mix(albedo, white, snow);
-      n = normalize(mix(n, flat_n, snow));
-    }
-    float deep = max(snow, old_snow);
-    if (deep > 0.01 && length(v) < 45.0) {
-      float press = SnowPress(pattern_position, up_here) * deep;
-      // La huella: sombra azulada adentro (la nieve apretada).
-      albedo = mix(albedo, albedo * vec3(0.6, 0.68, 0.82), press * 0.75);
     }
     // Bajo una nube no llega el sol directo: más oscuro y más azul.
     float shade = CloudShadow(GetWorldPosition());

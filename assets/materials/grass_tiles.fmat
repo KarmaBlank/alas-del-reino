@@ -46,9 +46,6 @@ material {
     { type: float, name: grow_clock, default: 0 },
     // Radio del planeta (para saber a qué altura está cada mata).
     { type: float, name: ground_radius, default: 12500 },
-    // Nieve fresca (`clima.md` §10.8): x = cuánta (0..1), y = cota desde
-    // la que nieva (u sobre el mar). La tapa: briznas agachadas y blancas.
-    { type: vec4, name: snow, default: [0, 100000, 0, 0] },
     // Hacia dónde sopla (mundo; se proyecta al suelo de cada mata).
     { type: vec3, name: wind, default: [1.0, 0.0, 0.35] },
     { type: vec3, name: camera, default: [0, 0, 0] },
@@ -316,13 +313,6 @@ vertex {
     }
     // La ráfaga también la agacha un poco.
     squash = max(squash, 0.08 * gust * breeze);
-    // La nieve la tapa: agachada y blanca (`clima.md` §10.8).
-    vec4 sn = material_params.snow;
-    if (sn.x > 0.001) {
-      float buried = sn.x * smoothstep(sn.y - 8.0, sn.y + 8.0, height);
-      squash = max(squash, 0.92 * buried);
-      grass_color = mix(grass_color, vec3(0.86, 0.9, 0.95), buried * 0.8);
-    }
 
     vertex.world_position = wp + (offset * scale - up * squash_h * scale * squash) * tip;
     vertex.world_normal = up;

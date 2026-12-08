@@ -75,8 +75,7 @@ abstract final class BodyArms {
   /// según la tensión [draw].
   static (ArmGoal, ArmGoal) bow(Vector3 aim, double draw) {
     final left = leftShoulder + aim * 0.086 + Vector3(-0.012, 0, 0);
-    // La cuerda en reposo, detrás del agarre (§18.17).
-    final nock = left - aim * bowBrace;
+    final nock = left - aim * 0.012;
     final k = draw.clamp(0.0, 1.0);
     final right = nock + (cheek - nock) * k;
     // El arco casi vertical, un poco inclinado hacia la derecha.
@@ -86,10 +85,6 @@ abstract final class BodyArms {
       (hand: left, along: down, wide: aim.clone()),
     );
   }
-
-  /// Cuánto queda la cuerda detrás del agarre (el hondo de la curva de la
-  /// malla del arco, `ResourceMeshes.bowDepth`).
-  static const bowBrace = 0.022;
 
   /// La izquierda según la clase del arma. [right]: la mano del arma (el
   /// mandoble se toma debajo de ella); [off]: el escudo arriba o la carga

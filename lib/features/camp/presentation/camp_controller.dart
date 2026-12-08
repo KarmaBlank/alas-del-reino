@@ -294,11 +294,6 @@ class CampController implements InventoryUiModel {
   /// null si no se ve.
   (vm.Vector3, vm.Vector3)? get visibleBlade => _hands?.bladeWorld();
 
-  /// La punta de la flecha que se ve en el arco (`combate.md` §18.17): la
-  /// de la vista en 1.ª persona o la del cuerpo en 3.ª; null si no hay.
-  vm.Vector3? get visibleArrowTip =>
-      _hands?.arrowTipWorld() ?? _bodyWeapon?.arrowTipWorld();
-
   /// La pose del arma para la mano de la vista (`combate.md` §4.6): la pone
   /// el combate cada cuadro; las herramientas usan su propio tajo.
   WeaponPose weaponPose = WeaponPose.rest;
@@ -1620,10 +1615,8 @@ class CampController implements InventoryUiModel {
     final held = _inHand?.id;
     // Montado con arco o bastón, el jinete dispara o lanza (§17.10).
     final heldKind = Weapons.of(held).kind;
-    // Con espada y demás, el jinete da tajos desde la silla (parte 2).
     final riderRanged = !_onFoot &&
-        held != null &&
-        BodyWeapon.shown.contains(held);
+        (heldKind == WeaponKind.bow || heldKind == WeaponKind.caster);
     if ((_onFoot || riderRanged) &&
         !first &&
         _swingT < 0 &&
@@ -1636,9 +1629,6 @@ class CampController implements InventoryUiModel {
         itemFor: view.bodyItem,
         shield: view.bodyShield,
         orb: view.bodyOrb,
-        bow: view.bodyBow,
-        bowString: view.bodyBowString,
-        bowArrow: view.bodyBowArrow,
       )).apply(t, riderRanged ? heldKind : kind, held, weaponPose,
           pitch: game.lookPitch);
     } else {
@@ -1660,9 +1650,7 @@ class CampController implements InventoryUiModel {
             ? view.handAxe
             : tool?.firstPerson ??
                 // El arco va en la izquierda (`combate.md` §17.3).
-                ((_onFoot || riderRanged) &&
-                        _inHand != null &&
-                        kind != WeaponKind.bow
+                (_onFoot && _inHand != null && kind != WeaponKind.bow
                     ? view.heldView(_inHand!.id)
                     : null)
         ..overhead = tool?.overhead ?? false

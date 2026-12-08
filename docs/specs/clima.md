@@ -218,7 +218,10 @@ lleva su porqué.
   nubes: el espejo del agua no la refleja.
 - Se apaga bajo el agua y a más de 25 u sobre la base de las nubes.
   Se precompila en la carga (`warmUpExtras`): el motor salta lo oculto.
-- Salpicaduras en el suelo y no llover en cuevas ni bajo techo: §10.10.
+- Pendiente: salpicaduras en el suelo (las ondas en el agua y en los
+  charcos van en las fases 5 y 6) y no llover dentro de cuevas o bajo
+  techo (hace falta saber qué tapa el cielo; queda para cuando haya
+  bases con techo).
 
 ### 10.4 Tormenta y rayos (fase 4)
 
@@ -250,11 +253,11 @@ lleva su porqué.
     `ThunderCue(loudness 0..1, distance u, close)`; ya llegan con el
     retraso de la distancia. `close` (< 400 u): estallido seco; si no,
     retumbo grave y largo.
-- Ráfagas en el vuelo y la montura que se cansa más: §10.9.
-- **Pendiente** (sesión de la fauna, que tiene `wildlife/` abierto): las
-  criaturas y la fauna se refugian con tormenta. Enganche: leer
-  `game.weather?.now.storm` (0..1) y, desde ~0,6, que no aparezcan
-  nuevas a la intemperie y las que hay busquen árboles o cuevas.
+- **Pendiente** (otras sesiones, con su spec):
+  - ráfagas de tormenta en el vuelo (`flight.md`, con tope): leer
+    `weather.now.wind`/`storm` desde la física de vuelo;
+  - la montura se cansa más en tormenta (`loop_criaturas.md` §4.2) y las
+    criaturas y la fauna se refugian: leer `weather.now.storm`.
 
 ### 10.5 Mar con tormenta y olas en la orilla (fase 5)
 
@@ -276,8 +279,8 @@ lleva su porqué.
   por vértice y por píxel, dentro del presupuesto del agua.
 - La física de flotar no suma la ola que rompe (está en < 2,6 u de
   fondo, donde ya se camina).
-- Estela, salpicaduras y anillos de ondas de lo que se mueve en el agua:
-  hechos en §10.7 (`water.md` §11).
+- **Pendiente** (§3, sin fase en este pedido): estela, salpicaduras y
+  anillos de ondas de lo que se mueve en el agua.
 
 ### 10.6 Charcos y suelo mojado (fase 6)
 
@@ -303,7 +306,9 @@ lleva su porqué.
   llenarse en vivo: aparecen con el mojado y se secan de a poco.
 - Las mismas ondas de gotas van en el mar y los lagos del casquete
   (`water.fmat`, hasta 30 u de la cámara).
-- La nieve que se acumula y guarda huellas (§8, fase 1b): §10.8.
+- **Pendiente**: la nieve que se acumula y guarda huellas (§8) es su
+  propia fase (1b en §7); el clima ya calcula `snow` y la lluvia ya cae
+  como copos con frío.
 
 ### 10.7 Agua que reacciona (2026-12-07)
 
@@ -311,88 +316,3 @@ Ondas de lo que toca el agua, estelas, rocío y chapuzones: ver
 `water.md` §11 (`WaterRipples.touch`, `WakeEmitter`). Comparte con el
 clima las gotas de lluvia en el agua (§10.6), que son otro efecto (en
 celdas, sin `touch`).
-
-### 10.8 Nieve que se acumula y guarda huellas (fase 1b, 2026-12-08)
-
-- **Nieve fresca sin estado**, como el mojado: `WeatherSample.snowCover`
-  (0..1) suma lo que cayó en las últimas 30 muestras (cada 90 s, 45 min)
-  con `exp(−edad / 15 min)`; 4 min de nevada plena cubren del todo
-  (`WeatherField.snowFrom`). Es función pura de (semilla, tiempo, lugar):
-  en coop todos ven la misma nieve sin mandar nada.
-- **Dónde**: `WeatherSample.snowLine`, la altura (u sobre el mar) desde
-  la que nieva con la temperatura de la región (enfría 0,013/3 por u;
-  nieva bajo −0,05). La nieve fresca se cuenta con lo que cae, haga frío
-  o no; el shader solo la pone sobre la cota (±8 u de transición). Así
-  una montaña blanquea arriba y abajo solo se moja.
-- La nieve de siempre de las cimas (el blanco que el generador pinta en
-  el color de vértice, `terrain_sampler.dart`) no cambia; también guarda
-  huellas.
-- **Shader del terreno** (`weather_snow`: x nieve, y cota, z radio del
-  mar, w nieve que cae): cubre lo poco empinado (normal facetada; de
-  ~35° a ~55° se va) con un blanco facetado de manchas de ruido (con
-  poca nieve, parches; con mucha, todo). Apaga los charcos y el mojado
-  debajo. Va antes de la sombra de nubes: la luz es la misma de todo.
-- **Pasto** (`grass_tiles.fmat`, `snow`): bajo la nieve las briznas se
-  agachan (hasta 92 %) y se blanquean: no asoman briznas verdes.
-- **Huellas** (`SnowTrails`, Dart puro): cada cosa que pisa nieve alarga
-  su tramo (≤ 1,2 u; dobla > ~20° o salta > 1,5 u: tramo nuevo). Tope
-  16 tramos y 60 u de la cámara. Se rellenan en 150 s (35 s nevando
-  fuerte). En el shader: 16 pares de `vec4` (`trail_a/bN`, relativos a
-  `pattern_origin`), con una caja (`trail_box`) para saltar todo lejos de
-  las huellas; solo a < 45 u y donde hay nieve.
-  - Angosto (medio ancho < 0,12 u, el viajero: 0,06): pisadas alternadas
-    cada 0,075 u (elipses de 0,032 × 0,017 u).
-  - Ancho (aves y criaturas: 0,15): surco.
-  - Dibujo: sombra azulada adentro (nieve apretada), 75 % de fuerza.
-- Quién pisa: el viajero, su ave, los demás jugadores (con las
-  posiciones que ya llegan, `cloudMovers`) y lo que pongan otros
-  controladores en `WorldGame.snowWalkers` (las criaturas). Es solo
-  dibujo de cada PC: no viaja nada nuevo.
-- **Caminar en nieve honda es más lento**: `FlightPhysics
-  .groundSpeedScale` = 1 − 0,3 × honda (`SnowGround.walkScale`). La
-  fresca cuenta entera; la de siempre, la mitad (es nieve apretada). El
-  ave, la mitad del viajero.
-- **Para probar**: `WL_CLIMA=nevada` (0,62 con −0,5 de temperatura:
-  nieva hasta en la playa) o `WL_CLIMA=ventisca` (tormenta de nieve).
-  Cubre en ~4 min.
-- CPU: 30 × 8 hashes cada 0,5 s para la nieve. La nieve de siempre bajo
-  cada caminante se mira en el color del terreno cada 0,5 u. Los
-  uniformes se copian solo si cambian. GPU: en el terreno, un ruido 3D
-  por píxel con nieve y, cerca de huellas, ≤ 16 tramos.
-- **Pendiente** (§8): polvo de nieve al correr y estela del ave rozando
-  la nieve (partículas con tope; hace falta un material de polvo, las
-  gotas de `splash.fmat` son de agua). Va después de medir la nieve en
-  el juego.
-
-### 10.9 Ráfagas de tormenta y montura cansada (2026-12-08)
-
-- `StormGust.at(t, arriba, viento, tormenta)`, función pura del reloj:
-  sopla con el viento de las nubes (`CloudField.wind`), a golpes (suma de
-  senos, la parte positiva), con un vaivén de lado y bandazos de subida
-  y bajada. Empieza con tormenta 0,15 y es plena a 0,85.
-- **Topes**: 1,3 u/s de lado (el crucero del ave es 4,5: se nota y
-  siempre se puede volar contra ella) y 0,45 u/s de subida o bajada.
-- La física la suma a la posición en el aire, cayendo y planeando
-  (`FlightPhysics.gust`); nunca en el suelo ni bajo el agua.
-- **La montura se cansa más**: en tormenta plena volar cuesta 0,08
-  aleteos por segundo de más (`FlightPhysics.airDrain`, uno cada ~12 s;
-  el ave tiene 2–4).
-- En coop todos sienten la misma ráfaga a la misma hora; cada PC mueve
-  lo suyo.
-
-### 10.10 Lluvia en el suelo y bajo techo (2026-12-08)
-
-- **Salpicaduras en el suelo** (`terrain.fmat`, `RainSplash`): en celdas
-  de 0,22 u, una corona chica que se abre y se apaga en 0,14 s, más
-  celdas con más lluvia. Solo en terreno y piedra, fuera de los charcos
-  (ahí van los anillos) y a < 18 u.
-- **Bajo techo no llueve**: `WorldGame.shelters` es un mapa de
-  funciones «¿tiene algo encima este punto?». El juego lo pregunta con
-  la cámara cada 0,25 s; si alguna dice que sí, la lluvia se apaga.
-  - Cuevas: lo pone el agua de celdas (`LiquidController`, que ya tiene
-    el terreno de cubitos): 40 capas (6 u) hacia arriba, cualquier
-    cubito sólido (terreno sin picar o puesto).
-  - **Pendiente** (sesión de la construcción): registrar
-    `game.shelters['techos'] = (p) => …` con los techos de las bases.
-- Es por cámara: bajo un alero, tampoco se ve la lluvia de afuera. Es lo
-  barato; si se nota, se cambia por una caja de lluvia recortada.

@@ -39,8 +39,6 @@ class WeatherSample {
     required this.waves,
     required this.gloom,
     required this.wetness,
-    this.snowCover = 0,
-    this.snowLine = WeatherField.noSnowLine,
   });
 
   /// Despejado (el cielo de siempre, sin nada).
@@ -85,15 +83,6 @@ class WeatherSample {
   /// Suelo mojado y charcos: sube al llover y baja despacio al parar.
   final double wetness;
 
-  /// Nieve fresca en el suelo (`clima.md` §10.8), 0..1: sube mientras
-  /// cae algo del cielo y se derrite despacio al parar. Solo se ve donde
-  /// hace frío, por encima de [snowLine].
-  final double snowCover;
-
-  /// Desde qué altura sobre el mar (u) lo que cae es nieve, con la
-  /// temperatura de esta región (enfría 0,013/3 por unidad de altura).
-  final double snowLine;
-
   /// Lo que cae del cielo, sea agua o nieve.
   double get precipitation => math.max(rain, snow);
 
@@ -113,14 +102,11 @@ class WeatherSample {
       waves: m(waves, o.waves),
       gloom: m(gloom, o.gloom),
       wetness: m(wetness, o.wetness),
-      snowCover: m(snowCover, o.snowCover),
-      snowLine: m(snowLine, o.snowLine),
     );
   }
 
   @override
-  String toString() =>
-      'WeatherSample(${stage.name} i=${intensity.toStringAsFixed(2)} '
+  String toString() => 'WeatherSample(${stage.name} i=${intensity.toStringAsFixed(2)} '
       'nubes=${cloudCover.toStringAsFixed(2)} lluvia=${rain.toStringAsFixed(2)} '
       'tormenta=${storm.toStringAsFixed(2)} mojado=${wetness.toStringAsFixed(2)})';
 }
@@ -177,95 +163,45 @@ class WeatherField {
   static const _wetSamples = 16;
   static const _wetStep = 90.0;
 
-  /// Nieve (§10.8): minutos de nevada plena para cubrir del todo
-  /// ([snowBuild], s) y cuánto tarda en derretirse ([meltTime], s: a esa
-  /// edad queda un tercio). Se mira [_snowSamples] muestras hacia atrás
-  /// (45 min, ~3 [meltTime]).
-  static const snowBuild = 4 * 60.0;
-  static const meltTime = 15 * 60.0;
-  static const _snowSamples = 30;
-
-  /// Cuánto enfría cada unidad de altura sobre el mar.
-  static const lapse = 0.013 / 3;
-
-  /// Temperatura bajo la cual lo que cae es nieve (la mitad de la
-  /// transición de [fromIntensity]).
-  static const snowTemperature = -0.05;
-
-  /// [WeatherSample.snowLine] donde nunca nieva.
-  static const noSnowLine = 1e5;
-
-  /// Altura sobre el mar (u) desde la que nieva con temperatura [t] a
-  /// nivel del mar.
-  static double snowLineFor(double t) =>
-      math.max(0.0, (t - snowTemperature) / lapse);
-
-  /// Nieve fresca (0..1) con lo que cayó: cada muestra suma lo que cayó en
-  /// su tramo y se derrite con la edad.
-  static double snowFrom(double Function(double age) fallAt) {
-    var cover = 0.0;
-    for (var k = 0; k < _snowSamples; k++) {
-      final age = k * _wetStep;
-      final f = fallAt(age);
-      if (f <= 0) continue;
-      cover += f * (_wetStep / snowBuild) * math.exp(-age / meltTime);
-    }
-    return cover.clamp(0.0, 1.0);
-  }
-
   static WeatherStage stageOf(double intensity) => intensity >= stormFrom
       ? WeatherStage.storm
       : intensity >= rainFrom
-      ? WeatherStage.rain
-      : intensity >= cloudyFrom
-      ? WeatherStage.cloudy
-      : WeatherStage.clear;
+          ? WeatherStage.rain
+          : intensity >= cloudyFrom
+              ? WeatherStage.cloudy
+              : WeatherStage.clear;
 
   /// El clima en [p] (coordenadas del mundo) al tiempo [t] del mundo.
   /// [altitude] (u sobre el mar) enfría: en la montaña alta, nieve.
   WeatherSample sample(Vector3 p, double t, {double altitude = 0}) {
     final c = region.climateAt(p);
     final i = intensityAt(p, t, humidity: c.humidity);
-    // Lo que cayó en cada tramo hacia atrás (lo usan el mojado y la nieve).
-    final falls = List<double>.filled(_snowSamples, 0);
-    for (var k = 0; k < _snowSamples; k++) {
-      final past = k == 0
-          ? i
-          : intensityAt(p, t - k * _wetStep, humidity: c.humidity);
-      falls[k] = rainOf(past);
-    }
     var wet = 0.0;
     for (var k = 0; k <= _wetSamples; k++) {
-      final r = falls[k];
+      final age = k * _wetStep;
+      final past = k == 0
+          ? i
+          : intensityAt(p, t - age, humidity: c.humidity);
+      final r = rainOf(past);
       if (r <= 0) continue;
-      wet = math.max(wet, r * math.exp(-k * _wetStep / dryTime));
+      wet = math.max(wet, r * math.exp(-age / dryTime));
     }
-    return fromIntensity(
-      i,
-      temperature: c.temperature - altitude * lapse,
-      wetness: wet,
-      snowCover: snowFrom((age) => falls[(age / _wetStep).round()]),
-      snowLine: snowLineFor(c.temperature),
-    );
+    return fromIntensity(i,
+        temperature: c.temperature - altitude * 0.013 / 3,
+        wetness: wet);
   }
 
   /// Los parámetros (§2) para una [intensity] dada. [temperature] < 0
   /// convierte la lluvia en nieve.
-  static WeatherSample fromIntensity(
-    double intensity, {
-    double temperature = 0.4,
-    double wetness = 0,
-    double snowCover = 0,
-    double snowLine = noSnowLine,
-  }) {
+  static WeatherSample fromIntensity(double intensity,
+      {double temperature = 0.4, double wetness = 0}) {
     final i = intensity.clamp(0.0, 1.0);
     final fall = rainOf(i);
     final cold = _smooth(0.05, -0.15, temperature);
     final storm = _smooth(stormFrom - 0.02, 0.9, i);
     return WeatherSample(
       intensity: i,
-      cloudCover:
-          clearCover +
+      cloudCover: clearCover +
           (stormCover - clearCover) * _smooth(cloudyFrom * 0.5, 0.9, i),
       cloudLower: _smooth(rainFrom - 0.1, 1.0, i),
       rain: fall * (1 - cold),
@@ -275,8 +211,6 @@ class WeatherField {
       waves: _smooth(cloudyFrom + 0.1, 1.0, i),
       gloom: _smooth(cloudyFrom * 0.8, 0.88, i),
       wetness: wetness.clamp(0.0, 1.0),
-      snowCover: snowCover.clamp(0.0, 1.0),
-      snowLine: snowLine,
     );
   }
 
@@ -337,8 +271,7 @@ class WeatherField {
 
   /// Hash entero → [0, 1), igual en cualquier máquina.
   static double _hash(int x, int y, int z, int s) {
-    var h =
-        (x * 374761393 + y * 668265263 + z * 2147483647 + s * 1274126177) &
+    var h = (x * 374761393 + y * 668265263 + z * 2147483647 + s * 1274126177) &
         0xffffffff;
     h = ((h ^ (h >> 13)) * 1274126177) & 0xffffffff;
     h = (h ^ (h >> 16)) & 0xffffffff;

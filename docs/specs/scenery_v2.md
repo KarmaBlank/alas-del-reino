@@ -3,7 +3,7 @@
 Estado: **Aprobado** (2026-12-05, con las recomendaciones de §9). Pasos
 1–7 de §8 implementados juntos (el dueño pidió la fase completa para
 probarla de una vez): ver §10 y §11. Tras probarla, copas de racimos
-pintados y sin popping: §12. Presupuesto de dibujos tras juntar fases: §13; de GPU: §14; puntitos lejanos: §15; árboles de la referencia, pinos, bosque y LOD: §16; la lámina del dueño y copas lejanas sin centelleo: §17; pisos y domos (lo que sí se nota en el juego): §18; cierre de la fase (alfombra, caché de impostores, copas más baratas): §19 de este spec. Los 8 pasos de §8 están hechos. Fase 2 de `loop_criaturas.md` §19
+pintados y sin popping: §12. Presupuesto de dibujos tras juntar fases: §13; de GPU: §14; puntitos lejanos: §15; árboles de la referencia, pinos, bosque y LOD: §16; la lámina del dueño y copas lejanas sin centelleo: §17; pisos y domos (lo que sí se nota en el juego): §18 de este spec. Falta la alfombra (paso 8). Fase 2 de `loop_criaturas.md` §19
 (detalla §16). Al aprobarse reemplaza §2–§5 y §8 de `scenery.md`; la
 colisión (§6) se conserva.
 
@@ -60,9 +60,9 @@ de una variante (giro, escala ±20 %, tinte).
 | LOD0 | ramas + copa fina, ≤ 2 500 tri, sombra | 0 |
 | LOD1 | tronco + copa gruesa, ≤ 420 tri (§18; antes 250), sombra hasta 150 u | 45 u |
 | Impostor | 2 tri | 160 u |
-| Alfombra | color de copas pintado en `terrain.fmat` (§19) | 650–850 u |
+| Alfombra | color de copas pintado en `terrain.fmat` | 900 u |
 
-Alta: × 1,4 las distancias; Baja: × 0,7 (no se hizo: ver §19). Arbustos y piedras chicas: LOD0,
+Alta: × 1,4 las distancias; Baja: × 0,7. Arbustos y piedras chicas: LOD0,
 LOD1 y desaparecen (90–120 u); los peñones llegan a 900 u.
 
 - **Entre niveles**: en una banda los dos se dibujan y cada píxel elige
@@ -614,70 +614,3 @@ release en una GTX 1060.
 Pruebas (`plants_test.dart`, «pisos y domos (§18)»): faldas con cara de
 arriba y de abajo en los dos niveles, un domo por masa con más vértices
 de racimo que de domo, y el recorte deja entera la geometría sólida.
-
-## 19. Cierre de la fase 2 (2026-12-08)
-
-Lo que faltaba de §4–§8 y de §14 para dar la fase por terminada.
-
-### 19.1 Alfombra de copas (paso 8)
-
-Los impostores se achican y se van a 820–900 u: desde el aire, más allá
-el bosque desaparecía y quedaba el suelo pelado. Ahora el terreno lleva
-en su uv (libre hasta hoy) **cuánto tapan las copas** y **qué parte son
-pinos** en cada vértice, con la misma regla del reparto
-(`canopyCover` en `scenery_placement.dart`: probabilidad del bioma ×
-densidad del bosque, nada bajo el agua ni pegado a la orilla, sin
-tiradas). Cobertura = probabilidad × 1,25 (una copa de ~3 u tapa más que
-su celda de 4,8 u), tundra × 0,3 (pinos enanos); pinos: bosque frío
-0,75, colinas 0,5, tundra 1.
-
-- El planeta no conoce la escenografía: `buildTerrainPatch` recibe la
-  regla como función (`canopy`) desde `planet_renderer.dart`. El uv.y
-  lleva 10 + pinos: las piezas de los puntos de interés usan el mismo
-  material con su propio uv (< 10) y no se pintan.
-- `terrain.fmat`: entre 650 y 850 u se funde hacia el verde de las copas
-  (hoja ancha 0,05 / 0,36 / 0,085; pino 0,025 / 0,24 / 0,09), en manchas
-  de ~45 u (grupos de copas y claros, ruido de nubes). Entra debajo de
-  los impostores: cuando se van, el bosque ya está pintado. Sin
-  texturas, sin dibujos nuevos; unas 10 operaciones por píxel lejano.
-- Costo de CPU: dos ruidos de valor por vértice al armar cada parche del
-  terreno (en el isolate), poco frente al muestreo del terreno.
-
-### 19.2 Caché de impostores en disco (§5, aprobada en §9.3)
-
-Hornear el atlas cuesta ~1,1 s en cada carga (en el isolate). Ahora se
-guarda en la carpeta temporal (`alas_impostores/`), con el patrón de
-`atlas_loader.dart`. La clave es una **huella de las mallas** de cerca
-de los árboles (posiciones, normales, colores, uv, índices) + el tamaño
-de vista + `impostorBakerVersion`: si cambia un árbol cambia el archivo,
-así nunca se ve un impostor viejo (lo que pasó con «lo veo igual»). Se
-escribe a un temporal y se renombra; un archivo roto se vuelve a hornear.
-Si cambia el **horneado** (rasterizador, relleno, formato) hay que subir
-`impostorBakerVersion`.
-
-### 19.3 Copas más baratas en la GPU (§14)
-
-Con los domos de §18 debajo, las tarjetas de cerca ya no tienen que tapar
-el cielo de adentro: **100 racimos** por árbol de hoja (antes 150) y
-**50** por mata (antes 70), los dos de §14 «pendiente». En la vista
-previa la copa sigue cerrada y con borde dentado. En LOD1, 16 tarjetas
-(§18). La sombra la siguen dando los sustitutos (nivel simple), que ahora
-son casi todo domo opaco: menos píxeles con descarte en las 4 cascadas.
-**Sin medir en la 1060**: si en la medición del bosque frondoso la GPU
-sigue arriba de lo presupuestado, el siguiente paso es acercar el
-impostor (§14).
-
-### 19.4 Lo que no se hace (decisiones)
-
-- **Distancias por calidad** (Alta × 1,4, Baja × 0,7, §4): la calidad del
-  juego cambia la resolución, no las distancias. Alargarlas en Alta
-  cuesta justo la GPU que falta para los 60 FPS; quedan las de Media para
-  todos. Se puede retomar después de medir.
-- **Vitrina** (`--vitrina`, §9.4): el dueño no la pidió; las vistas previas
-  sin ventana (carpeta de notas) cumplen ese papel.
-
-Pruebas (`canopy_and_cache_test.dart`): el bosque tapa y la roca, el
-agua y la orilla no; los pinares se marcan; el terreno lleva el uv con
-la marca sin cambiar su forma; el atlas va y vuelve en bytes; la segunda
-carga lee el disco y da lo mismo; la huella cambia con el árbol y la
-vista.

@@ -46,6 +46,7 @@ import '../../flight/presentation/mouse_capture.dart';
 import '../../planet/domain/planet_config.dart';
 import '../../voxels/presentation/voxel_lab_page.dart';
 import '../domain/render_quality.dart';
+import 'quality_picker.dart';
 import 'world_game.dart';
 import '../../sky/presentation/cel_style.dart';
 import '../../update/data/update_service.dart';
@@ -159,8 +160,6 @@ class _WorldPageState extends State<WorldPage> {
     ],
     // El ¡pum! de cada pisada, más suave lejos (`colosales.md` §9.5).
     step: (d, s) => GameSounds.colossusStep(distance: d, size: s),
-    // La gente del pueblo del lomo habla como en las aldeas (§10.1).
-    talk: (v, p) => _villages.talkTo(v, p),
   );
 
   /// La música sintetizada (`audio.md` §8).
@@ -459,7 +458,6 @@ class _WorldPageState extends State<WorldPage> {
     _camp.offerSources.addAll([
       _building.interactOffers,
       _villages.interactOffers,
-      _colossus.interactOffers,
       _creatures.interactOffers,
       () => birdOffers(_game, feed: _combat.feedBird),
       _practice.interactOffers,
@@ -1799,23 +1797,15 @@ class _CameraSettings extends StatelessWidget {
                         : 'Automática baja la resolución si no llega a 60 FPS.',
                     style: small?.copyWith(color: UiColors.inkMuted)),
                 const SizedBox(height: 4),
-                Wrap(
-                  spacing: 4,
-                  children: [
-                    for (final m in QualityMode.values)
-                      ChoiceChip(
-                        label: Text(m.label,
-                            style:
-                                const TextStyle(fontSize: UiFontSize.tiny)),
-                        selected: game.qualityMode.value == m,
-                        visualDensity: VisualDensity.compact,
-                        onSelected: (_) {
-                          CameraSettingsStore.saveQuality(m.name);
-                          game.setQualityMode(m);
-                          onChanged();
-                        },
-                      ),
-                  ],
+                // Eligen al apretar (`quality_picker.dart`): como chips
+                // con tap «no respondían» en la prueba del build.
+                QualityPicker(
+                  selected: game.qualityMode.value,
+                  onPick: (m) {
+                    CameraSettingsStore.saveQuality(m.name);
+                    game.setQualityMode(m);
+                    onChanged();
+                  },
                 ),
               ],
             ),

@@ -57,7 +57,6 @@ class LiquidController {
           m);
     });
     dig.cellListeners.add(_onCell);
-    game.shelters[_shelterKey] = _sheltered;
     final prevUse = camp.onUse;
     camp.onUse = (hand) => _use(hand) || (prevUse?.call(hand) ?? false);
     camp.frameHooks.add(_frame);
@@ -187,9 +186,6 @@ class LiquidController {
     _splashes();
     _placeWarm();
     _material?.parameters.setFloat('time', _clock % 1000);
-    // Los anillos de lo que toca el agua (`water.md` §11) también aquí.
-    final m = _material;
-    if (m != null) game.rippleUniforms.applyTo(m);
     _sendChunks();
     if (_dirty && _clock - _saveAt > 10) {
       _saveAt = _clock;
@@ -232,33 +228,12 @@ class LiquidController {
     if (_dirty) _save();
     camp.frameHooks.remove(_frame);
     dig.cellListeners.remove(_onCell);
-    game.shelters.remove(_shelterKey);
     final w = game.flightWorld;
     if (identical(w.liquidSurface, _surfaceFn)) w.liquidSurface = null;
     game.scene.remove(root);
   }
 
   void _onCell(int cell) => _sim?.wake(cell);
-
-  // ── Cuevas: bajo tierra no llueve (`clima.md` §10.10) ──────────────
-
-  static const _shelterKey = 'cuevas';
-
-  /// Capas que se miran hacia arriba (6 u).
-  static const _shelterLayers = 40;
-
-  /// Si [p] tiene cubitos sólidos encima (terreno sin picar o puestos).
-  bool _sheltered(vm.Vector3 p) {
-    final t = _terrain;
-    if (t == null) return false;
-    final r = p.length;
-    final col = VoxelGrid.columnAt(p / r);
-    final l = VoxelGrid.layerAt(t.radius, r);
-    for (var k = 1; k <= _shelterLayers; k++) {
-      if (t.solid(VoxelGrid.cellKey(col, l + k))) return true;
-    }
-    return false;
-  }
 
   // ── Cerca de algún jugador (lo lejano duerme) ──────────────────────
 

@@ -213,10 +213,8 @@ salir y lo que flota se mece. Barato: anillos analíticos, sin simular.
   (sin chapuzón las gotas tienen área cero), así se precompila al cargar.
 - Los uniformes solo se reescriben si hay anillos (o se acaban de
   apagar). CPU: ~24 operaciones por consulta de altura.
-- Los lagos de montaña (`lake.fmat`) y el agua de celdas (`liquid.fmat`,
-  solo en la tapa) dibujan los mismos anillos: `RippleUniforms` los arma
-  una vez por cuadro en `WorldGame.rippleUniforms` y los copia a cada
-  material solo si cambiaron (2026-12-08).
+- **Pendiente**: los lagos de montaña (`lake.fmat`, otro material) no
+  dibujan los anillos todavía (sí se mecen al flotar).
 
 ## 12. Agua líquida por celdas: canales, baldes, cascadas y corriente (2026-12-07)
 
@@ -346,7 +344,8 @@ abajo primero y luego por clave. Cada celda con agua:
   de los lagos, con transparencia según el ángulo.
 - Se rehace una malla como mucho 4 veces por segundo y ≤ 2 por cuadro.
   El pie de una cascada toca `WaterRipples` con gotas cada 0,4 s (§11):
-  salen las gotas y los anillos (§11.3, también en el agua de celdas).
+  salen las gotas; los anillos del shader del mar no se dibujan sobre el
+  agua de celdas (pendiente).
 
 ### 12.7 Guardado y coop
 
@@ -408,7 +407,8 @@ deben avisar con `wake(celda)` (o ponerse como cubitos).
    arriba.
 4. ¿Simular lejos? → Solo lo despierto, y a menos de 250 u de algún
    jugador de esta PC; lo demás espera dormido.
-5. Pendiente: agua que cruza aristas de cara; que el agua arrastre criaturas; los
+5. Pendiente: anillos de `WaterRipples` sobre el agua de celdas; agua
+   que cruza aristas de cara; que el agua arrastre criaturas; los
    objetos tirados se mueven con la corriente en cada PC por su cuenta
    (su nueva posición no viaja por coop todavía: `WorldChanges` es de
    recursos); medir en el juego.

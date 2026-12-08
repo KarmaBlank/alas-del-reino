@@ -201,6 +201,12 @@ de los íconos (`recursos.md` §8.4).
   sus controles no toman el foco del teclado (Espacio volvía a apretar el
   último botón tocado); la calidad se marca escuchando al juego; y
   `--calidad` sola ya no deja los botones sin efecto (solo `--medir` fija
-  la calidad, y lo dice en el panel).
+  la calidad, y lo dice en el panel). Segunda revisión (2026-12-08,
+  seguían sin responder): los botones de calidad son `QualityPicker`
+  (`world/presentation/quality_picker.dart`) y **eligen al apretar** el
+  botón del mouse, no al soltar: el tap de los chips esperaba el soltar y
+  competía con el desplazamiento del panel y la captura del mouse. El
+  elegido lleva ✓, borde y fondo de oro. Lo prueba
+  `test/features/world/quality_picker_test.dart`.
 - `UiKey` ya no se estira a todo el alto dentro de una fila (se veía
   como una columna en el aviso bajo la mira).

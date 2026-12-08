@@ -1202,24 +1202,11 @@ coop. `--prueba` trae el ave domada y un **volador de práctica**.
   pelea como siempre (§9).
 - **Embestir**: dentro de una pelea tuya, la montura a > 8 u/s pega
   peso × rapidez × 0,9 a lo que toca, una vez por segundo a cada salvaje.
-**Parte 2 (2026-12-08).**
-
-- **Jinete con espada** (y espada y escudo, mandoble, lanza, maza):
-  montado, el clic es **el tajo del jinete** desde la silla, con
-  **+0,6 + 0,5 × tamaño de la montura** de alcance (la silla te sube y
-  te aleja del suelo). No hay bloqueo montado: el clic derecho y Q
-  siguen siendo de la montura. El cuerpo en 3.ª persona y la mano de la
-  vista llevan el arma montado, como a pie.
-- **En tierra, te recoge al correr**: a pie con una montura de tierra
-  afuera, **X** la llama a recogerte (acelera ×6). Si en 8 s llega a la
-  distancia de montar, **te monta sola** («¡… te recogió!»). Sirve para
-  saltar de la montura al galope, pegar en caída y que te levante.
-- **En el agua, volver a montar nadando**: lo mismo con una montura de
-  agua mientras nadas.
-- El «viene a recogerte» dura 8 s y no se guarda: al cargar no hay
-  silbido en curso.
-- **Falta**:
+- **Falta** (parte 2):
   - los voladores salvajes que persiguen en el aire;
+  - el jinete con espada (tajos laterales);
+  - en tierra, que la montura te recoja al correr;
+  - en el agua, volver a montar nadando con X;
   - el volador de práctica de `--prueba`.
 
 ### 17.7 Partes (un commit cada una)
@@ -1946,71 +1933,3 @@ la vuelve a poner»); la otra tecla la cambia por la suya.
 **La 3.ª persona entre rocas** y el tope de la rueda a pie: en
 `primera_persona.md` §3.1. **El ave y la montura de tierra en
 `--prueba`**, para los combos de §17.10: en `guia.md` §6.
-
-### 18.17 El arco entero, en 1.ª y 3.ª persona (prueba de e2e9469, 2026-12-08)
-
-El dueño: el arco «se ve horrible». Revisado de punta a punta (cómo se
-sostiene, cuerda y flecha al tensar, tensar y soltar, la flecha en
-vuelo y clavada, el corte con la cámara y la mira). Lo que estaba mal y
-cómo quedó:
-
-**1.ª persona** (`HandView.bowLayout` y `_buildBow`; medido a 0,4 u del
-ojo con 50°, que con `bowForFov` se ve igual con 100°):
-
-- **Grosores**: la flecha medía 20 px de grueso en el arco y 47 px junto
-  a la mano, la cuerda 12 px y los brazos del arco 26 px (un tronco, una
-  soga y un palo de escoba; las vistas de prueba de §18.9 eran líneas
-  finas y no lo mostraban). Ahora: brazo **~14 px** en el agarre y ~8 en
-  la punta, cuerda **~3 px**, astil **~6 px**. Punta de la flecha en
-  rombo de ~0,02 u y plumas de ~0,05 u, proporcionales al largo.
-- **Proporciones**: la flecha medía 0,37 u, **2,5 arcos**, y asomaba
-  0,14 u delante del arco. Ahora mide **0,265 u** y a tope asoma
-  ~0,035 u delante del agarre. El arco crece a medio arco de **0,10 u**
-  (**~55 % del alto**, antes 40 %); el brazo de arriba sigue pasando a
-  la izquierda de la mira.
-- **La flecha en la mano desde que empieza a tensar**: antes aparecía
-  recién al 15 % de tensión, de golpe sobre la cuerda. Ahora sube con la
-  derecha desde abajo y se monta en la cuerda.
-- **Soltar**: el tirón llegaba a la vista multiplicado por 0,05 (se
-  leía de `weapon.z`) y la mano saltaba en un cuadro de la mejilla a
-  fuera de cuadro. Ahora `WeaponPose.bow` lleva el tirón en `extend` y
-  la mano, en 0,25 s: el primer 30 % **sigue hacia atrás y afuera de la
-  mejilla** (`bowFollow`) y el resto baja fuera de cuadro. La cuerda
-  vuelve y **vibra** (3 vaivenes de 0,006 u que se apagan).
-- **Test** (`bow_view_test`): alto 45–65 %, la flecha asoma < 0,06 u, la
-  flecha va en la mano desde el 5 % de tensión, el tirón sale de la
-  mejilla, pasa por `bowFollow` y termina abajo, y la cuerda vibra.
-
-**La flecha en vuelo y clavada** (`FightZoneView.arrows`, `ArrowMesh`):
-
-- Era una **esfera estirada marrón de 0,7 u** (el doble de alto que el
-  viajero) y sin luz. Ahora es **una flecha**: astil, punta de pedernal
-  en rombo y dos plumas rojas cruzadas, **0,2 u** (~55 % del viajero,
-  un poco más que una real para que se lea lejos), facetada y con luz;
-  sigue en 1 draw instanciado. La estela sale de las plumas.
-- **Nacía en el centro de la cámara a 0,3 u** y el primer cuadro tapaba
-  la pantalla con la mancha. Ahora **sale de la flecha que se ve en el
-  arco**: en 1.ª persona, por el mismo rayo de la punta de la vista a
-  0,6 u del ojo (mismo punto de la pantalla, ya de tamaño real); en 3.ª,
-  de la punta de la flecha del cuerpo. Y **va a lo que marca la mira**:
-  el primer blanco o suelo del rayo de la vista (hasta 60 u), así no
-  se desvía por salir de otro lado.
-- **Clavada**: la punta entra 0,04 u. En una criatura, la esfera de
-  acierto es más grande que el cuerpo y la flecha quedaba flotando:
-  ahora entra hasta el 45 % del radio (sin pasar el punto más cercano
-  al centro).
-
-**3.ª persona** (`BodyWeapon`, `BodyArms.bow`):
-
-- **La izquierda agarraba la cuerda**: la malla del arco tenía el origen
-  en el medio de la cuerda. Ahora el origen es el **agarre**
-  (`ResourceMeshes.bowLimbs`, más grueso en el agarre que en las
-  puntas, curva de 0,022) y la cuerda en reposo va 0,022 detrás.
-- **La cuerda era fija** (recta, horneada en la malla) mientras la
-  derecha tensaba en el aire. Ahora son **dos tramos** de las puntas a
-  la mano derecha mientras tensa, y recta detrás del agarre al soltar.
-- **Flecha montada** de la mano al agarre que asoma 0,01 delante; al
-  soltar no hay (salió volando). 4 draws el arco del cuerpo (antes 1).
-
-**La mira**: sin cambios (4 marcas que se cierran de 26 a 4 px). Ahora
-la flecha va de verdad a su centro también en 3.ª persona.

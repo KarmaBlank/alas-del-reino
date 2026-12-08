@@ -8,24 +8,11 @@ import '../../planet/domain/terrain_sampler.dart';
 import '../../sky/domain/cloud_field.dart';
 import '../data/planet_weather_region.dart';
 import '../domain/lightning.dart';
-import '../domain/snow_ground.dart';
-import '../domain/snow_trails.dart';
-import '../domain/storm_gust.dart';
 import '../domain/weather_field.dart';
 import '../domain/weather_state.dart';
 import '../domain/weather_tracker.dart';
 import 'lightning_renderer.dart';
 import 'rain_renderer.dart';
-import 'snow_uniforms.dart';
-
-/// Algo que pisa la nieve (`clima.md` §10.8): [id] estable, medio ancho de
-/// la huella [width] (u) y si va apoyado en el suelo ([grounded]).
-typedef SnowWalker = ({
-  Object id,
-  vm.Vector3 position,
-  double width,
-  bool grounded,
-});
 
 /// El clima en la escena (`clima.md` §10): mide el clima donde está la
 /// cámara y lo reparte a nubes, luz, lluvia, rayos, mar y suelo. El juego
@@ -33,11 +20,11 @@ typedef SnowWalker = ({
 /// vive en la GPU.
 class WeatherRig {
   WeatherRig({
-    required this.sampler,
+    required TerrainSampler sampler,
     required int seed,
     required this.baseClouds,
-  }) : field = WeatherField(seed: seed, region: PlanetWeatherRegion(sampler)),
-       state = WeatherState(seed: seed) {
+  })  : field = WeatherField(seed: seed, region: PlanetWeatherRegion(sampler)),
+        state = WeatherState(seed: seed) {
     tracker = WeatherTracker(field, state);
     lightning = LightningSchedule(
       LightningField((p, t) => state.intensityAt(field, p, t)),
@@ -51,11 +38,8 @@ class WeatherRig {
     required int seed,
     required CloudField baseClouds,
   }) async {
-    final rig = WeatherRig(
-      sampler: sampler,
-      seed: seed,
-      baseClouds: baseClouds,
-    );
+    final rig =
+        WeatherRig(sampler: sampler, seed: seed, baseClouds: baseClouds);
     rig._rain = await RainRenderer.create();
     rig._bolt = await LightningRenderer.create();
     return rig;
@@ -63,18 +47,6 @@ class WeatherRig {
 
   RainRenderer? _rain;
   LightningRenderer? _bolt;
-
-  /// El planeta (para la nieve de siempre de las cimas).
-  final TerrainSampler sampler;
-
-  /// Huellas en la nieve cerca de la cámara (`clima.md` §10.8).
-  final SnowTrails trails = SnowTrails();
-
-  /// Los uniformes de nieve y huellas para `terrain.fmat`.
-  final SnowUniforms snowUniforms = SnowUniforms();
-
-  /// Nieve de siempre bajo cada caminante: (dónde se midió, cuánta).
-  final Map<Object, (vm.Vector3, double)> _oldSnow = {};
 
   /// Los rayos que ve este jugador (deterministas, `clima.md` §10.4).
   late final LightningSchedule lightning;
@@ -98,8 +70,10 @@ class WeatherRig {
   /// motor salta lo oculto, y la lluvia empieza oculta. Son copias que
   /// ninguna escena tiene.
   late final List<Node> warmUpNodes = [
-    if (_rain != null) Node(name: 'rain-warm-up', mesh: _rain!.root.mesh),
-    if (_bolt != null) Node(name: 'lightning-warm-up', mesh: _bolt!.root.mesh),
+    if (_rain != null)
+      Node(name: 'rain-warm-up', mesh: _rain!.root.mesh),
+    if (_bolt != null)
+      Node(name: 'lightning-warm-up', mesh: _bolt!.root.mesh),
   ];
 
   final WeatherField field;
@@ -121,46 +95,21 @@ class WeatherRig {
   void applyEnvironment(double time) {
     final v = Platform.environment['WL_CLIMA'];
     if (v == null || v.isEmpty) return;
-    final name = v.trim().toLowerCase();
-    // Con frío (§10.8): `nevada` y `ventisca` (nieve con tormenta).
-    final cold = WeatherState.snowy[name];
-    if (cold != null) {
-      force(cold, time, temperature: WeatherState.coldTemperature);
-      return;
-    }
-    final i = WeatherState.named[name] ?? double.tryParse(v);
+    final i = WeatherState.named[v.trim().toLowerCase()] ?? double.tryParse(v);
     if (i == null) return;
     force(i, time);
   }
 
-  /// Fuerza la intensidad [intensity] (0..1) desde [time] por [seconds]
-  /// (con [temperature], también el frío a nivel del mar).
-  void force(
-    double intensity,
-    double time, {
-    double seconds = 1e9,
-    double? temperature,
-  }) {
-    state.force(
-      intensity.clamp(0.0, 1.0),
-      time,
-      seconds: seconds,
-      temperature: temperature,
-    );
+  /// Fuerza la intensidad [intensity] (0..1) desde [time] por [seconds].
+  void force(double intensity, double time, {double seconds = 1e9}) {
+    state.force(intensity.clamp(0.0, 1.0), time, seconds: seconds);
   }
 
   /// Avanza el clima: la cámara en [camera] y el reloj del mundo en
   /// [time]. [light] es la luz del cielo que reciben las gotas;
-  /// [underwater] y [sheltered] (en una cueva o bajo techo, §10.10)
-  /// apagan la lluvia.
-  WeatherSample update(
-    double dt,
-    vm.Vector3 camera,
-    double time, {
-    vm.Vector3? light,
-    bool underwater = false,
-    bool sheltered = false,
-  }) {
+  /// [underwater] apaga la lluvia.
+  WeatherSample update(double dt, vm.Vector3 camera, double time,
+      {vm.Vector3? light, bool underwater = false}) {
     final altitude = camera.length - baseClouds.seaRadius;
     final w = tracker.update(dt, camera, time, altitude: altitude);
     _rain?.update(
@@ -173,9 +122,7 @@ class WeatherRig {
       color: (light ?? _grey) * 0.9 + _grey * 0.15,
       // Muy por encima de la base de las nubes ya no llueve (la lluvia
       // cae desde ahí).
-      hidden:
-          underwater ||
-          sheltered ||
+      hidden: underwater ||
           altitude > baseClouds.bottom - lowerBy * w.cloudLower + 25,
     );
     _updateLightning(dt, camera, time, altitude, w);
@@ -184,13 +131,8 @@ class WeatherRig {
 
   /// Rayos: los de la agenda (iguales para todos) y los avisos y el golpe
   /// de este jugador si vuela sobre las nubes en plena tormenta.
-  void _updateLightning(
-    double dt,
-    vm.Vector3 camera,
-    double time,
-    double altitude,
-    WeatherSample w,
-  ) {
+  void _updateLightning(double dt, vm.Vector3 camera, double time,
+      double altitude, WeatherSample w) {
     var prev = _prevTime ?? time;
     // Si el reloj saltó (cambio de hora), se empieza de nuevo.
     if (time < prev || time - prev > 5) prev = time;
@@ -201,21 +143,14 @@ class WeatherRig {
     if (started.isNotEmpty) {
       _bolt?.show(started.last, sea, base + 20, camera);
     }
-    final event = _hazard.step(
-      dt,
-      altitude: altitude,
-      cloudBase: base,
-      storm: w.storm,
-    );
+    final event = _hazard.step(dt,
+        altitude: altitude, cloudBase: base, storm: w.storm);
     if (event != StormEvent.none) {
       final hit = event == StormEvent.hit;
       final up = camera.normalized();
       // El aviso cae cerca (30–60 u, de costado); el golpe, encima.
-      var side = vm.Vector3(
-        _rnd.nextDouble() - 0.5,
-        _rnd.nextDouble() - 0.5,
-        _rnd.nextDouble() - 0.5,
-      );
+      var side = vm.Vector3(_rnd.nextDouble() - 0.5, _rnd.nextDouble() - 0.5,
+          _rnd.nextDouble() - 0.5);
       side = (side - up * side.dot(up))..normalize();
       final at = hit ? camera : camera + side * (30 + 30 * _rnd.nextDouble());
       final s = LightningStrike(
@@ -234,69 +169,6 @@ class WeatherRig {
 
   static final _grey = vm.Vector3(0.55, 0.58, 0.62);
 
-  /// Qué tan honda es la nieve bajo [id] en [p] (0..1, §10.8): la fresca
-  /// del clima de ahora o la de siempre de las cimas (del color del
-  /// terreno, que se vuelve a mirar cada 0,5 u).
-  double snowDepthAt(Object id, vm.Vector3 p) {
-    final sea = baseClouds.seaRadius;
-    final hit = _oldSnow[id];
-    double old;
-    if (hit != null && (hit.$1 - p).length < 0.5) {
-      old = hit.$2;
-    } else {
-      final d = p.normalized();
-      final c = sampler.sample(d.x, d.y, d.z).color;
-      old = SnowGround.oldFromColor(c.r, c.g, c.b);
-      if (_oldSnow.length > 64) _oldSnow.clear();
-      _oldSnow[id] = (p.clone(), old);
-    }
-    return SnowGround.depth(now, p.length - sea, old: old);
-  }
-
-  /// La ráfaga de tormenta en [p] ahora (u/s, §10.9).
-  vm.Vector3 gustAt(vm.Vector3 p, double time) =>
-      StormGust.at(time, p.normalized(), CloudField.wind, now.storm);
-
-  /// Aleteos por segundo que cuesta volar con esta tormenta (§10.9).
-  double get flightDrain =>
-      StormGust.drain *
-      ((now.storm - StormGust.from) / (StormGust.full - StormGust.from)).clamp(
-        0.0,
-        1.0,
-      );
-
-  /// Huellas y nieve en el suelo (§10.8): cada cosa en [walkers] que pisa
-  /// nieve deja su tramo; arma los uniformes del terreno con el origen del
-  /// moteado [origin] (ver `setTerrainLook`).
-  void updateGround({
-    required double time,
-    required vm.Vector3 camera,
-    required vm.Vector3 origin,
-    required Iterable<SnowWalker> walkers,
-  }) {
-    final w = now;
-    for (final k in walkers) {
-      final snowy = k.grounded && snowDepthAt(k.id, k.position) > 0.05;
-      trails.step(
-        k.id,
-        k.position,
-        width: k.width,
-        touching: snowy,
-        time: time,
-      );
-    }
-    trails.prune(time, camera, snowing: w.snow);
-    snowUniforms.pack(
-      cover: w.snowCover,
-      line: w.snowLine,
-      sea: baseClouds.seaRadius,
-      falling: w.snow,
-      trails: trails,
-      time: time,
-      origin: origin,
-    );
-  }
-
   CloudField? _lastClouds;
 
   /// La capa de nubes para el clima de ahora, o null si casi no cambió
@@ -311,10 +183,8 @@ class WeatherRig {
         (last.bottom - bottom).abs() < 0.2) {
       return null;
     }
-    return _lastClouds = baseClouds.copyWith(
-      coverage: coverage,
-      bottom: bottom,
-    );
+    return _lastClouds =
+        baseClouds.copyWith(coverage: coverage, bottom: bottom);
   }
 
   /// Cuánto se oscurece la luz que reciben las nubes (1 nada): las de
