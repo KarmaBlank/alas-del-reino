@@ -1,8 +1,12 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:vector_math/vector_math.dart';
 
 import '../../scenery/data/mesh_arrays.dart';
+import '../domain/base_grid.dart';
+import '../domain/blueprints.dart';
+import '../domain/pieces.dart';
 import 'piece_meshes.dart';
 
 /// Una malla unida para un plano entero o un andamio (`construccion.md`
@@ -47,6 +51,76 @@ abstract final class PlanMeshes {
       if (a.uvs.length == a.vertexCount * 2) {
         uv.setRange(v0 * 2, (v0 + a.vertexCount) * 2, a.uvs);
       }
+      for (var k = 0; k < a.indices.length; k++) {
+        ind[i0 + k] = a.indices[k] + v0;
+      }
+      v0 += a.vertexCount;
+      i0 += a.indices.length;
+    }
+    return MeshArrays(pos, nor, col, uv, ind);
+  }
+
+  /// La matriz del marco de una base: del marco (x, h, z) al mundo.
+  static Matrix4 frameMatrix(BaseFrame f) => Matrix4.columns(
+        Vector4(f.east.x, f.east.y, f.east.z, 0),
+        Vector4(f.up.x, f.up.y, f.up.z, 0),
+        Vector4(f.north.x, f.north.y, f.north.z, 0),
+        Vector4(f.center.x, f.center.y, f.center.z, 1),
+      );
+
+  /// La matriz de [p] dentro del marco (sin inclinación): la misma que
+  /// `PieceRecords.matrix` sin el marco.
+  static Matrix4 localMatrix(PlanPiece p) {
+    final cs = math.cos(p.yaw), sn = math.sin(p.yaw);
+    return Matrix4.columns(
+      Vector4(cs, 0, sn, 0),
+      Vector4(0, 1, 0, 0),
+      Vector4(-sn, 0, cs, 0),
+      Vector4(p.x, p.h, p.z, 1),
+    );
+  }
+
+  /// El cuerpo del fantasma de un plano (§13): sus piezas sin caminos, en
+  /// el marco del plano (esquina en 0, piso en 0), opaco. Se une una vez
+  /// por plano y giro y se mueve con la matriz del nodo.
+  static MeshArrays planBody(Blueprint bp, int quarter) => opaque(merge([
+        for (final p in bp.placed(0, 0, 0, quarter))
+          if (!Pieces.of(p.type)!.isPath) (p.type, localMatrix(p)),
+      ]));
+
+  /// [m] llevada por [t] (posiciones y normales).
+  static MeshArrays moved(MeshArrays m, Matrix4 t) {
+    final pos = Float32List.fromList(m.positions);
+    final nor = Float32List.fromList(m.normals);
+    final v = Vector3.zero();
+    for (var k = 0; k < m.vertexCount; k++) {
+      v.setValues(pos[k * 3], pos[k * 3 + 1], pos[k * 3 + 2]);
+      t.transform3(v);
+      pos.setAll(k * 3, [v.x, v.y, v.z]);
+      v.setValues(nor[k * 3], nor[k * 3 + 1], nor[k * 3 + 2]);
+      t.rotate3(v);
+      v.normalize();
+      nor.setAll(k * 3, [v.x, v.y, v.z]);
+    }
+    return MeshArrays(pos, nor, m.colors, m.uvs, m.indices);
+  }
+
+  /// Varias mallas en una (ya en su lugar).
+  static MeshArrays join(List<MeshArrays> ms) {
+    var verts = 0, idx = 0;
+    for (final a in ms) {
+      verts += a.vertexCount;
+      idx += a.indices.length;
+    }
+    final pos = Float32List(verts * 3), nor = Float32List(verts * 3);
+    final col = Float32List(verts * 4), uv = Float32List(verts * 2);
+    final ind = Uint32List(idx);
+    var v0 = 0, i0 = 0;
+    for (final a in ms) {
+      pos.setAll(v0 * 3, a.positions);
+      nor.setAll(v0 * 3, a.normals);
+      col.setAll(v0 * 4, a.colors);
+      if (a.uvs.length == a.vertexCount * 2) uv.setAll(v0 * 2, a.uvs);
       for (var k = 0; k < a.indices.length; k++) {
         ind[i0 + k] = a.indices[k] + v0;
       }

@@ -63,7 +63,18 @@ class _Hammer {
   /// El plano elegido en el catálogo (§9), o null: una pieza.
   Blueprint? plan;
   int planTurn = 0;
-  String? _planKey;
+  String? _planKey, _fitKey, _copyKey;
+
+  /// El plano asentado donde se mira y sus choques (se rehace al cambiar
+  /// de celda, de obra o de giro, o si cambia la obra: §13).
+  ({
+    PlanSeat seat,
+    List<({int index, String why})> clashes,
+    double ox,
+    double oz,
+    BaseFrame frame,
+    vm.Vector3 at,
+  })? _fit;
 
   /// Primera esquina de Ctrl + C (§9.3): base, celda y alto.
   ({int base, int i, int j, double h})? _corner;
@@ -100,12 +111,14 @@ class _Hammer {
         painting = false;
         view.showGhost(null, null, false);
         _showPlan(view, null);
+        _showCopyBox(view);
       }
       return;
     }
     aim = _aimNow();
     final a = aim;
     _showPlan(view, a);
+    _showCopyBox(view);
     if (a == null || a.plan != null || a.pending != null) {
       view.showGhost(null, null, false);
     } else {
@@ -120,29 +133,99 @@ class _Hammer {
     }
   }
 
-  /// El fantasma unido del plano (se rearma solo al cambiar de lugar).
+  /// El fantasma del plano (§9.2, §13): el cuerpo se arma una vez por
+  /// plano y giro y se mueve; lo variable (caminos, cimiento, cajas de
+  /// choque) se rearma solo al cambiar de lugar.
   void _showPlan(BuildingView view, _HammerAim? a) {
-    final ps = a?.plan;
-    final key = ps == null || ps.isEmpty
-        ? null
-        : '${plan?.id}:${a!.base?.id}:${a.ok}:${ps.first.x}:${ps.first.z}:'
-            '${ps.first.h}:${ps.first.yaw}:$planTurn';
-    if (key == _planKey) return;
-    _planKey = key;
-    if (key == null) {
-      view.setPlanMesh('fantasma-plano', null);
+    final bp = plan, fit = _fit;
+    if (a == null || a.plan == null || bp == null || fit == null) {
+      view.hidePlanBody();
+      if (_planKey != null) {
+        view
+          ..setPlanMesh('fantasma-plano', null)
+          ..setPlanMesh('fantasma-choques', null);
+        _planKey = null;
+      }
       return;
     }
-    final b = _frameBase(a!);
-    view.setPlanMesh(
-      'fantasma-plano',
-      PlanMeshes.merge([
-        for (final p in ps!)
-          (p.type, PieceRecords.matrix(b, _planRecord(b.id, p))),
-      ]),
-      ghost: true,
-      ok: a.ok,
-    );
+    final b = _frameBase(a);
+    final m = PlanMeshes.frameMatrix(b.frame)
+      ..multiply(vm.Matrix4.translationValues(
+          fit.ox, fit.seat.level * BuildGrid.level, fit.oz));
+    view.showPlanBody('${bp.id}:$planTurn',
+        () => PlanMeshes.planBody(bp, planTurn), m, a.ok);
+    final key = '$_fitKey:${a.ok}';
+    if (key == _planKey) return;
+    _planKey = key;
+    final ps = fit.seat.pieces;
+    final firstFoundation = ps.length - fit.seat.foundations;
+    view
+      ..setPlanMesh(
+        'fantasma-plano',
+        PlanMeshes.merge([
+          for (final (i, p) in ps.indexed)
+            if (i >= firstFoundation || Pieces.of(p.type)!.isPath)
+              (p.type, PieceRecords.matrix(b, _planRecord(b.id, p))),
+        ]),
+        look: a.ok ? PlanLook.ghost : PlanLook.bad,
+      )
+      ..setPlanMesh(
+        'fantasma-choques',
+        fit.clashes.isEmpty
+            ? null
+            : PlanMeshes.join([
+                for (final k in fit.clashes) _boxOf(b, ps[k.index]),
+              ]),
+        look: PlanLook.badBox,
+      );
+  }
+
+  /// La caja de selección de [p] en el mundo.
+  static MeshArrays _boxOf(BuildBase b, PlanPiece p) {
+    final box = PieceRecords.aimBox(Pieces.of(p.type)!);
+    return PlanMeshes.moved(PlanMeshes.selectionBox(box.$1, box.$2),
+        PieceRecords.matrix(b, _planRecord(b.id, p)));
+  }
+
+  /// La celda (i, j) de lo apuntado (Ctrl + C, §9.3).
+  static (int, int) _cellOf(_HammerAim a) {
+    const cell = BuildGrid.cell;
+    final x = a.piece?.x ?? a.place.x, z = a.piece?.z ?? a.place.z;
+    return ((x / cell - 1e-6).floor(), (z / cell - 1e-6).floor());
+  }
+
+  /// Las piezas de [base] como piezas de plano.
+  List<PlanPiece> _planPiecesOf(int base) => [
+        for (final p in c._state.piecesOf(base))
+          (type: p.type, x: p.x, z: p.z, h: p.h, yaw: p.yaw),
+      ];
+
+  /// La caja dorada de Ctrl + C (§9.3): de la primera esquina a la celda
+  /// que se mira, del pie más bajo al tope más alto de lo que hay dentro.
+  void _showCopyBox(BuildingView view) {
+    final k = _corner, a = aim;
+    String? key;
+    if (k != null && a != null && a.base?.id == k.base) {
+      final (i, j) = _cellOf(a);
+      key = '${k.i}:${k.j}:$i:$j:${c._state.seq}';
+      if (key == _copyKey) return;
+      final b = a.base!;
+      final hs = Blueprint.heightsIn(_planPiecesOf(b.id), k.i, k.j, i, j);
+      const cell = BuildGrid.cell;
+      final lo = hs?.lo ?? k.h, top = hs?.top ?? k.h + 0.3;
+      final box = PlanMeshes.selectionBox(
+        vm.Vector3(math.min(k.i, i) * cell, lo, math.min(k.j, j) * cell),
+        vm.Vector3((math.max(k.i, i) + 1) * cell, top,
+            (math.max(k.j, j) + 1) * cell),
+        bar: 0.02,
+      );
+      view.setPlanMesh(
+          'caja-copia', PlanMeshes.moved(box, PlanMeshes.frameMatrix(b.frame)),
+          look: PlanLook.copyBox);
+    } else if (_copyKey != null) {
+      view.setPlanMesh('caja-copia', null);
+    }
+    _copyKey = key;
   }
 
   static PieceRecord _planRecord(int base, PlanPiece p) => PieceRecord(
@@ -175,15 +258,21 @@ class _Hammer {
       );
 
   String _hint(_HammerAim? a) {
+    if (_corner != null) {
+      return 'Ctrl+C  Otra esquina: guarda el plano  ·  Clic der.  Cancelar';
+    }
     final pd = a?.pending;
     if (pd != null) {
       final name = Pieces.of(pd.piece.type)!.name.toLowerCase();
-      return '${a!.why ?? 'Clic  Construir $name'}  ·  Enter  Construir todo'
-          '  ·  Clic der.  Quitar andamio';
+      final cost = Blueprint.costOf(pd.scaffold.pending.values);
+      return '${a!.why ?? 'Clic  Construir $name'}  ·  '
+          '${c.missingText(cost, pd.scaffold.base)}  ·  Enter  Todo'
+          '  ·  Clic der.  Quitar esta  ·  Supr  Quitar andamio'
+          '  ·  Mayús  Atravesar';
     }
     if (plan != null) {
       return '${a?.why ?? 'Clic  Proyectar ${plan!.name}'}  ·  R  Girar'
-          '  ·  Q  Piezas';
+          '  ·  Clic der.  Soltar  ·  Q  Piezas';
     }
     final mode = grid ? 'G  Grilla' : 'G  Libre';
     final name = def.name.toLowerCase();
@@ -220,8 +309,13 @@ class _Hammer {
       }
     }
     // Las pendientes de los andamios (§9.2): se apuntan como piezas.
+    // Con un plano en la mano o con Mayús, el martillo los atraviesa.
     ({Scaffold scaffold, int index, PlanPiece piece})? pend;
-    for (final sc in c._state.scaffolds.values) {
+    final throughScaffolds =
+        plan != null || HardwareKeyboard.instance.isShiftPressed;
+    for (final sc in throughScaffolds
+        ? const <Scaffold>[]
+        : c._state.scaffolds.values) {
       final b = c._state.bases[sc.base];
       if (b == null) continue;
       final r = c._state.radiusOf(b.id) + far + 1;
@@ -237,7 +331,7 @@ class _Hammer {
         }
       }
     }
-    if (pend != null && plan == null) return _aimPending(pend);
+    if (pend != null) return _aimPending(pend);
     // El terreno, hasta la pieza (no lo atraviesa).
     final world = c.game.flightWorld;
     var t = 0.0;
@@ -380,7 +474,8 @@ class _Hammer {
     );
   }
 
-  /// Con un plano: dónde cae entero, centrado en la celda que se mira.
+  /// Con un plano: dónde cae entero, centrado en la celda que se mira,
+  /// asentado en el terreno y probado contra lo que hay (§9.2).
   _HammerAim _aimPlan(Blueprint bp, BuildBase? base, BaseFrame frame,
       BuildAim aimed, double Function(double, double) groundAt,
       vm.Vector3 at) {
@@ -390,30 +485,48 @@ class _Hammer {
     final (w, d) = bp.sizeTurned(planTurn);
     final ox = ((p.x / cell).floor() - w ~/ 2) * cell;
     final oz = ((p.z / cell).floor() - d ~/ 2) * cell;
-    final pieces = bp.placed(ox, oz, p.h, planTurn);
+    // Fuera de toda obra el marco sigue al punto: se rehace cada 0,2 u.
+    final where = base != null
+        ? '${base.id}:$ox:$oz'
+        : '${(at.x / 0.2).round()}:${(at.y / 0.2).round()}:'
+            '${(at.z / 0.2).round()}';
+    final key = '${bp.id}:$planTurn:$where:${c._state.seq}:'
+        '${c._state.scaffolds.length}';
+    if (key != _fitKey || _fit == null) {
+      _fitKey = key;
+      final seat = PlanSeat.seat(bp, planTurn, ox, oz, groundAt);
+      _fit = (
+        seat: seat,
+        clashes: base == null
+            ? const <({int index, String why})>[]
+            : c._state.planClashes(base.id, seat.pieces),
+        ox: ox,
+        oz: oz,
+        frame: frame,
+        at: at.clone(),
+      );
+    }
+    final fit = _fit!;
     String? why;
     vm.Vector3? foundAt;
     if (base == null) {
-      foundAt = at;
-      why = c._state.foundProblem(at);
-    } else {
-      final r = c._state.radiusOf(base.id);
-      for (final q in pieces) {
-        if (math.sqrt(q.x * q.x + q.z * q.z) > r) {
-          why = 'No entra en ${base.name}';
-          break;
-        }
-      }
+      foundAt = fit.at;
+      why = c._state.foundProblem(fit.at);
+    }
+    why ??= fit.seat.why;
+    if (why == null && fit.clashes.isNotEmpty) {
+      final n = fit.clashes.length;
+      why = n == 1 ? fit.clashes.first.why : '${fit.clashes.first.why} ($n)';
     }
     return _HammerAim(
       base: base,
-      frame: frame,
+      frame: base?.frame ?? fit.frame,
       place: p,
       why: why,
       tilt: null,
       piece: null,
       foundAt: foundAt,
-      plan: pieces,
+      plan: fit.seat.pieces,
     );
   }
 
@@ -532,8 +645,9 @@ class _Hammer {
       'p': [for (final p in a.plan!) Scaffold.row(p)],
     });
     painting = false;
-    plan = null;
-    c.camp.say('Andamio listo: clic en cada pieza o Enter para todas');
+    // El plano sigue en la mano, para poner otro al lado (§9.2).
+    c.camp.say('Andamio listo: clic en cada pieza o Enter para todas '
+        '(clic der. suelta el plano)');
     c.revision.value++;
   }
 
@@ -617,10 +731,8 @@ class _Hammer {
     final a = aim;
     if (!live || a == null || a.base == null) return false;
     final b = a.base!;
-    const cell = BuildGrid.cell;
-    final x = a.piece?.x ?? a.place.x, z = a.piece?.z ?? a.place.z;
     final h = a.piece?.h ?? a.place.h;
-    final i = (x / cell - 1e-6).floor(), j = (z / cell - 1e-6).floor();
+    final (i, j) = _cellOf(a);
     final first = _corner;
     if (first == null || first.base != b.id) {
       _corner = (base: b.id, i: i, j: j, h: h);
@@ -628,21 +740,23 @@ class _Hammer {
       return true;
     }
     _corner = null;
+    // La altura: todo lo que hay en la huella, apuntes donde apuntes.
+    final all = _planPiecesOf(b.id);
+    final hs = Blueprint.heightsIn(all, first.i, first.j, i, j);
     final n = c.myPlans.length + 1;
-    final bp = Blueprint.capture(
-      'propio_${DateTime.now().millisecondsSinceEpoch}',
-      'Plano $n',
-      [
-        for (final p in c._state.piecesOf(b.id))
-          (type: p.type, x: p.x, z: p.z, h: p.h, yaw: p.yaw),
-      ],
-      i0: first.i,
-      j0: first.j,
-      i1: i,
-      j1: j,
-      lo: math.min(first.h, h),
-      hi: math.max(first.h, h),
-    );
+    final bp = hs == null
+        ? null
+        : Blueprint.capture(
+            'propio_${DateTime.now().millisecondsSinceEpoch}',
+            'Plano $n',
+            all,
+            i0: first.i,
+            j0: first.j,
+            i1: i,
+            j1: j,
+            lo: hs.lo,
+            hi: hs.hi,
+          );
     if (bp == null) {
       c.camp.say('No hay piezas en esa caja');
       return true;
@@ -689,14 +803,21 @@ class _Hammer {
   /// Clic derecho: desarma lo apuntado.
   bool secondary() {
     if (!live) return false;
+    if (_corner != null) {
+      _corner = null;
+      c.camp.say('Esquina cancelada');
+      return true;
+    }
     if (plan != null) {
       plan = null;
       c.revision.value++;
       return true;
     }
+    // Sobre un andamio, solo esa pendiente (Supr quita el entero, §9.2).
     final pd = aim?.pending;
     if (pd != null) {
-      c._request({'k': 'quitar_andamio', 'i': pd.scaffold.id});
+      c._request(
+          {'k': 'quitar_pendiente', 'i': pd.scaffold.id, 'x': pd.index});
       return true;
     }
     final p = aim?.piece;
@@ -715,6 +836,15 @@ class _Hammer {
       return true;
     }
     c._request({'k': 'desarmar', 'i': p.id});
+    return true;
+  }
+
+  /// Supr: quita entero el andamio que se mira (§9.2).
+  bool removeScaffold() {
+    final pd = aim?.pending;
+    if (!live || pd == null) return false;
+    c._request({'k': 'quitar_andamio', 'i': pd.scaffold.id});
+    c.camp.say('Quitaste el andamio de ${pd.scaffold.name}');
     return true;
   }
 

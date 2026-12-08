@@ -20,6 +20,7 @@ import '../../inventory/domain/item_catalog.dart';
 import '../../inventory/domain/recipes.dart';
 import '../../loop/data/progress_store.dart';
 import '../../mount/data/mesh_arrays.dart' as mount;
+import '../../scenery/data/mesh_arrays.dart';
 import '../../player/domain/traveler_body.dart';
 import '../../loop/domain/shrine_field.dart';
 import '../../sky/domain/day_cycle.dart';
@@ -205,7 +206,8 @@ class BuildingController implements ChestHost {
     final d = _store.loadWorld(seed);
     if (d != null && coop.session == null) _state.loadJson(d);
     _walkers?.dispose();
-    _walkers = StableWalkers(game.scene, FlightCreatureWorld(game.flightWorld));
+    _walkers = StableWalkers(game.scene, FlightCreatureWorld(game.flightWorld))
+      ..workPoint = (c) => helperWorkPoint?.call(c);
     _helpedUntil = -1;
   }
 
@@ -461,6 +463,21 @@ class BuildingController implements ChestHost {
     revision.value++;
   }
 
+  /// Lo que falta de [cost] (inventario y cofres de [base], o de la obra
+  /// donde estás): §9.2.
+  Map<String, int> missingFor(Map<String, int> cost, {int? base}) =>
+      _state.missing(cost, inventory, base ?? _state.baseAt(_pos)?.id);
+
+  /// «Faltan: 12 tabla, 4 sillar» o «Tienes todo».
+  String missingText(Map<String, int> cost, [int? base]) {
+    final m = missingFor(cost, base: base);
+    if (m.isEmpty) return 'Tienes todo';
+    return 'Faltan: ${[
+      for (final e in m.entries)
+        '${e.value} ${Items.of(e.key).name.toLowerCase()}',
+    ].join(', ')}';
+  }
+
   void addPlan(Blueprint b) {
     if (myPlans.length >= maxPlans) {
       camp.say('Ya tienes $maxPlans planos: borra uno');
@@ -548,6 +565,8 @@ class BuildingController implements ChestHost {
         return _hammer.copyCorner();
       case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter:
         return _hammer.buildAll();
+      case LogicalKeyboardKey.delete:
+        return _hammer.removeScaffold();
       case LogicalKeyboardKey.keyQ when !active.value:
       case LogicalKeyboardKey.keyC when active.value:
         toggleCatalog();
@@ -935,9 +954,10 @@ class BuildingController implements ChestHost {
     final s = inventory.slots[i];
     if (c == null || s == null) return;
     if (panel.value == BuildPanel.bags) {
-      final room = math.min(c.roomFor(s.id), s.count);
+      // Las alforjas: 4 casillas más con una compañera de carga
+      // (`granja.md` §9.2).
+      final room = gear.putInBags(s.id, s.count);
       if (room <= 0) return;
-      c.add(s.id, room);
       camp.spend({s.id: room});
       _playerDirty = true;
       revision.value++;
@@ -1206,6 +1226,10 @@ class BuildingController implements ChestHost {
   void helpToChest(int base, Map<String, int> items) {
     if (items.isNotEmpty) _request({'k': 'ayuda', 'b': base, 'o': items});
   }
+
+  /// Adónde va a trabajar cada compañera del establo (la huerta o el
+  /// corral, `granja.md` §9.1); null: pasea. Lo engancha la granja.
+  WorkPoint? helperWorkPoint;
 
   BuildBase? get _myStableBase {
     final id = _stableBase[_seed];

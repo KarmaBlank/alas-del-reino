@@ -52,6 +52,15 @@ class BuildAuthority {
       case 'quitar_andamio':
         if (!state.scaffolds.containsKey(_int(req['i']))) return out;
         emit({'k': 'andamio', 'i': _int(req['i']), 'j': who});
+      case 'quitar_pendiente':
+        final sc = state.scaffolds[_int(req['i'])];
+        if (sc == null || !sc.pending.containsKey(_int(req['x']))) return out;
+        emit({
+          'k': 'pendiente_quitada',
+          'i': sc.id,
+          'x': _int(req['x']),
+          'j': who,
+        });
       case 'construir_todo':
         _buildAll(req, who, emit);
       case 'desarmar':
@@ -304,6 +313,11 @@ class BuildAuthority {
     }
     for (final p in pieces.values) {
       if (math.sqrt(p.x * p.x + p.z * p.z) > radius) return;
+    }
+    // Nada que choque con lo construido ni con otro andamio (§9.2).
+    if (pending.isEmpty &&
+        state.planClashes(base, pieces.values.toList()).isNotEmpty) {
+      return;
     }
     pending.forEach(emit);
     emit({

@@ -57,7 +57,7 @@ Pruebas: `test/features/building/`.
 | Entrada | Qué hace |
 |---|---|
 | Clic izquierdo | Coloca. **Mantenido**, sigue colocando en cada lugar nuevo que miras (pintar caminos, suelos, bloques, vallas): hasta 10 por segundo |
-| Clic derecho | Desarma lo apuntado (devuelve todo), uno por clic (desarmar arrastrando queda para después: es fácil borrar de más) |
+| Clic derecho | Desarma lo apuntado (devuelve todo), uno por clic (desarmar arrastrando queda para después: es fácil borrar de más). Sobre un andamio quita **solo esa pendiente**; con un plano en la mano lo suelta; con la primera esquina de Ctrl + C la cancela |
 | Q | Abre / cierra el **catálogo** (categorías y piezas; clic elige). En la vista de obra es **C** (ahí Q baja la cámara) |
 | R / Mayús + R | Gira (de a 90° con grilla, de a 15° sin grilla; las de borde se dan vuelta) |
 | Rueda | Gira, como R (Mayús + rueda sigue siendo el zoom) |
@@ -65,6 +65,8 @@ Pruebas: `test/features/building/`.
 | Ctrl + Z | Deshace (lo de la sala, 20 acciones, igual que v1) |
 | F | Copiar la pieza apuntada (elige su tipo y su giro: «cuentagotas») |
 | Enter | Construye de una todo lo que alcance del andamio que miras (§9.2) |
+| Supr | Quita el andamio que miras entero (§9.2) |
+| Mayús (mantenida) | El martillo atraviesa los andamios: pone la pieza elegida dentro de uno (§9.2) |
 | Ctrl + C | Esquinas de un plano propio (§9.3) |
 | B | Vista de obra: cámara libre (WASD, E/Q suben y bajan, rueda acerca) con los mismos clics, alcance 30 u |
 
@@ -278,25 +280,54 @@ giro) relativa a su esquina:
 
 ### 9.2 Cómo se colocan (recomendación de §14)
 
-- En el catálogo, pestaña **Planos**. Con el martillo se ve el plano
-  entero como fantasma azul (una malla unida, `PlanMeshes`; rojo si no
-  entra en la obra), centrado en la celda que miras; R o la rueda giran
-  de a 90°; clic lo **proyecta**; clic derecho suelta el plano. Fuera de
-  toda obra, proyectar la funda (como la primera pieza).
+- En el catálogo, pestaña **Planos**. Cada ficha dice su **costo total**
+  (con íconos) y, en rojo, **lo que te falta** (inventario y cofres de
+  la obra donde estás).
+- Con el martillo se ve el plano entero como fantasma azul claro (una
+  malla unida, `PlanMeshes`), centrado en la celda que miras; R o la
+  rueda giran de a 90°; clic lo **proyecta**; clic derecho suelta el
+  plano. Fuera de toda obra, proyectar la funda (como la primera pieza).
+- **Se ve claro**: la silueta y el andamio usan su propia opacidad
+  (silueta 0,55, andamio 0,4), sin la marca de superficie del color de
+  vértice (que los dejaba en ~0,1 en madera, igual que le pasaba al
+  fantasma de una pieza, §2).
+- **Se asienta en el terreno** (`PlanSeat`, Dart puro): se mira el suelo
+  en el centro y las esquinas de cada celda de la huella. El plano va al
+  nivel de grilla que deja el piso **a lo sumo 0,1 u bajo el punto más
+  alto** (nada queda enterrado). Donde el suelo queda más de 0,12 u por
+  debajo, bajo cada celda con pieza de celda a nivel 0 (suelo, bloque,
+  loma) se agrega un **cimiento**: bloques de piedra hacia abajo hasta el
+  terreno (entran en el costo y en el andamio). Los caminos del plano van
+  pegados al suelo, como al ponerlos a mano (§6). Si el desnivel de la
+  huella pide más de **2 bloques** de cimiento, el fantasma va rojo:
+  «Muy desnivelado: busca un lugar más plano».
+- **Choques**: cada pieza se prueba contra lo construido y contra las
+  pendientes de otros andamios (`BuildState.planClashes`, las mismas
+  reglas que poner una pieza). Si alguna choca, el fantasma va rojo, las
+  que chocan llevan una caja roja y el aviso dice con qué («Choca con
+  pared (3)»); no se proyecta. El anfitrión lo vuelve a mirar.
+- Después de proyectar **el plano sigue en la mano** (para poner otro
+  igual al lado); clic derecho o elegir una pieza lo suelta.
 - La proyección es un **andamio**: queda en el mundo (y se guarda) como
   piezas pendientes, azules y transparentes (una malla unida por
   andamio, que se rearma al construir una), sin costo.
 - Apuntar a una pieza pendiente y hacer clic la **construye** (cobra esa
   pieza). **Enter** construye de una todas las que alcancen, de abajo
-  hacia arriba. Clic derecho sobre el andamio lo quita entero.
-- Las pendientes que ya chocan con algo construido se saltan (se ven
-  rojas).
+  hacia arriba. Clic derecho quita esa pendiente sola (cambio
+  `pendiente_quitada`); **Supr** quita el andamio entero.
+- Mirando un andamio, el aviso dice lo que falta para terminarlo
+  («Faltan: 12 tablas, 4 sillares» o «Tienes todo: Enter»).
+- **Mayús mantenida** atraviesa los andamios: se pone la pieza elegida
+  dentro de uno sin construir sus pendientes.
 
 ### 9.3 Planos propios
 
-- Con el martillo, **Ctrl + C** sobre una pieza y luego sobre otra marca
-  una caja (de esquina a esquina, todos los niveles entre ellas): «Guardar
-  plano». Se guarda con nombre automático («Plano 3»). En la pestaña
+- Con el martillo, **Ctrl + C** en una esquina y luego en la otra marca
+  la huella (de celda a celda). Entre la primera esquina y donde miras se
+  ve una **caja** dorada de alambre; su alto va del pie más bajo al tope
+  más alto de las piezas dentro de la huella, y eso es lo que se guarda
+  (todos los niveles, sin importar dónde apuntaste). Clic derecho cancela
+  la esquina. Se guarda con nombre automático («Plano 3»). En la pestaña
   Planos, clic derecho sobre uno propio lo borra.
 - Los planos propios son del **jugador** (`jugador_construccion.json`),
   no del mundo: viajan contigo a otro mundo y otra sala. Máximo 500
@@ -356,6 +387,7 @@ desarma un corral con animales). Los cofres (pieza) guardan lo que dice
 | Triángulos | piezas de 40–400; **LOD**: a más de 70 u de la cámara la base pasa a la capa lejana con una **malla simple** por tipo (≤ 12 triángulos: caja o cuña con el color medio, `PieceMeshes.lod`) y sin sombra; vuelve a la cercana a menos de 60 u |
 | Fundido | entra con dithering (0,5 s) y escala 0,85 → 1; se va achicándose (0,35 s); a lo lejos se desvanece entre 220 y 260 u; cambio de LOD con el dithering cruzado del material (sin salto) |
 | Andamios | una malla unida por andamio (se rearma al cambiar, ≤ 2 ms por 200 piezas), sin sombra, sin LOD (solo a menos de 120 u) |
+| Fantasma de un plano | el cuerpo (todo menos caminos y cimientos) se une **una vez por plano y giro** en el marco del plano y se mueve con la matriz del nodo; al cambiar de celda solo se rearma lo variable (caminos, cimientos, cajas de choque: decenas de piezas) y se miran ≤ 63 puntos de terreno. Prueba: el corral (6 × 8) moviéndose sobre una loma a 60 FPS en `--release` |
 | CPU por cuadro | fantasma: un rayo contra las piezas de la base cercana (rejilla por celda, no la lista entera) y el terreno: ≤ 0,3 ms. Piso que se pisa: búsqueda en la tabla de celdas, O(1) |
 | Al cambiar algo | la base cambiada rearma su tabla de pisos y sus cápsulas: ≤ 1 ms para 2 000 piezas |
 
@@ -413,6 +445,10 @@ en `flutter build windows --release`.
   grilla 3D, libre, fundar con la primera pieza, caminos, pisos y
   escalera de mano, LOD y fundido (d750767); planos, andamios y planos
   propios (9d86820).
+- Arreglos de planos (2026-12-08, «los esquemas no sirven»): se ven
+  claros, avisan choques, se asientan con cimiento, costo y faltantes,
+  plano en la mano tras proyectar, caja de Ctrl + C, quitar una
+  pendiente, Mayús atraviesa el andamio, fantasma sin rearmar por celda.
 - Pendiente, en este orden:
   1. Probarlo en `--release` (60 FPS con una casa de ladrillo y la plaza
      a la vista) y mirar a ojo los planos del juego.

@@ -1,4 +1,5 @@
 import 'package:alas_del_reino/features/building/data/piece_meshes.dart';
+import 'package:alas_del_reino/features/building/data/piece_records.dart';
 import 'package:alas_del_reino/features/building/data/plan_meshes.dart';
 import 'package:alas_del_reino/features/building/domain/base_grid.dart';
 import 'package:alas_del_reino/features/building/domain/blueprints.dart';
@@ -6,6 +7,7 @@ import 'package:alas_del_reino/features/building/domain/build_authority.dart';
 import 'package:alas_del_reino/features/building/domain/build_grid.dart';
 import 'package:alas_del_reino/features/building/domain/build_state.dart';
 import 'package:alas_del_reino/features/building/domain/pieces.dart';
+import 'package:alas_del_reino/features/inventory/domain/inventory.dart';
 import 'package:alas_del_reino/features/scenery/data/mesh_arrays.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vector_math/vector_math.dart';
@@ -270,6 +272,179 @@ void main() {
       for (var t = 0; t < box.triangleCount; t++) {
         expect(winding(box, t).sign, sign, reason: 'triángulo $t');
       }
+    });
+  });
+
+  group('Planos prácticos (§9.2, §9.3)', () {
+    const l = BuildGrid.level;
+
+    test('en llano no lleva cimiento y el piso no queda enterrado', () {
+      final b = Blueprints.of('cabana')!;
+      final s = PlanSeat.seat(b, 0, 0, 0, (x, z) => 0.3);
+      expect(s.why, isNull);
+      expect(s.foundations, 0);
+      expect(s.pieces.length, b.pieces.length);
+      expect(s.level * l, greaterThanOrEqualTo(0.3 - PlanSeat.sink));
+    });
+
+    test('en una loma suave pone cimiento bajo las celdas bajas', () {
+      final b = Blueprints.of('cabana')!;
+      // Baja 0,25 u por celda hacia +x.
+      final s = PlanSeat.seat(b, 0, 0, 0, (x, z) => -x / c * 0.25);
+      expect(s.why, isNull);
+      expect(s.foundations, greaterThan(0));
+      final found = s.pieces.sublist(s.pieces.length - s.foundations);
+      for (final f in found) {
+        expect(f.type, PlanSeat.foundation);
+        expect(f.h, lessThan(s.level * l));
+      }
+      // Cada cimiento se puede construir: el plano entero no choca.
+      final r = _Room();
+      r.project(Blueprints.of('torre')!, ox: 3, oz: 3);
+      final base = r.host.bases.keys.single;
+      expect(r.host.planClashes(base, s.pieces), isEmpty);
+    });
+
+    test('muy desnivelado: no va', () {
+      final b = Blueprints.of('cabana')!;
+      final s = PlanSeat.seat(b, 0, 0, 0, (x, z) => -x * 3);
+      expect(s.why, isNotNull);
+    });
+
+    test('los caminos van pegados al suelo', () {
+      final b = Blueprints.of('plaza_pozo')!;
+      double g(double x, double z) => 0.05 * x;
+      final s = PlanSeat.seat(b, 0, 0, 0, g);
+      final paths =
+          s.pieces.where((p) => Pieces.of(p.type)!.isPath).toList();
+      expect(paths, isNotEmpty);
+      for (final p in paths) {
+        expect(p.h, closeTo(g(p.x, p.z), 1e-9));
+      }
+    });
+
+    test('choca con otro andamio y con lo construido; no se proyecta', () {
+      final r = _Room();
+      final b = Blueprints.of('cabana')!;
+      r.project(b, ox: -0.4, oz: -0.4);
+      final sc = r.host.scaffolds.values.single;
+      final again = b.placed(-0.4, -0.4, 0, 0);
+      final clash = r.host.planClashes(sc.base, again);
+      expect(clash, isNotEmpty);
+      expect(clash.first.why, 'Choca con otro andamio');
+      // El anfitrión tampoco lo deja.
+      expect(r.project(b, ox: -0.4, oz: -0.4, base: sc.base), isEmpty);
+      // Construido, choca con la pieza.
+      r.ask({
+        'k': 'construir_todo',
+        'i': sc.id,
+        'x': sc.pending.keys.toList(),
+        'inv': _cost(sc.pending.values),
+      });
+      final c2 = r.host.planClashes(sc.base, again);
+      expect(c2.first.why, startsWith('Choca con '));
+      expect(c2.first.why, isNot('Choca con otro andamio'));
+      // Al lado sí.
+      expect(r.host.planClashes(sc.base, b.placed(2, -0.4, 0, 0)), isEmpty);
+    });
+
+    test('clic derecho quita una pendiente; la última se lleva el andamio',
+        () {
+      final r = _Room();
+      r.project(Blueprints.of('torre')!, ox: -0.4, oz: -0.4);
+      final sc = r.host.scaffolds.values.single;
+      final n = sc.pending.length;
+      final first = sc.pending.keys.first;
+      expect(r.ask({'k': 'quitar_pendiente', 'i': sc.id, 'x': first}),
+          hasLength(1));
+      expect(sc.pending.length, n - 1);
+      expect(r.guest.scaffolds.values.single.pending.length, n - 1);
+      expect(r.ask({'k': 'quitar_pendiente', 'i': sc.id, 'x': first}),
+          isEmpty);
+      for (final k in sc.pending.keys.toList()) {
+        r.ask({'k': 'quitar_pendiente', 'i': sc.id, 'x': k});
+      }
+      expect(r.host.scaffolds, isEmpty);
+      expect(r.guest.scaffolds, isEmpty);
+    });
+
+    test('Ctrl+C toma todos los niveles de la huella (techo incluido)', () {
+      final b = Blueprints.of('casa_ladrillo')!;
+      final hs = Blueprint.heightsIn(b.pieces, 0, 0, b.width - 1, b.depth - 1)!;
+      expect(hs.lo, 0);
+      expect(hs.top, greaterThan(2 * l));
+      final mine = Blueprint.capture('p', 'P', b.pieces,
+          i0: 0, j0: 0, i1: b.width - 1, j1: b.depth - 1,
+          lo: hs.lo, hi: hs.hi)!;
+      expect(mine.pieces.length, b.pieces.length);
+      expect(Blueprint.heightsIn(b.pieces, 20, 20, 21, 21), isNull);
+    });
+
+    test('costo del plano y lo que falta', () {
+      final b = Blueprints.of('cabana')!;
+      final cost = b.cost;
+      expect(cost, _cost(b.pieces));
+      final st = BuildState();
+      final inv = Inventory();
+      final (item, n) = (cost.keys.first, cost.values.first);
+      inv.add(item, n - 1);
+      final m = st.missing(cost, inv, null);
+      expect(m[item], 1);
+      expect(m.length, cost.length);
+    });
+
+    test('el cuerpo del fantasma, movido por el marco, cae donde las piezas',
+        () {
+      final b = Blueprints.of('torre')!;
+      final base = BuildBase(1, Vector3(3, 12500, -2), Vector3(0.1, 1, 0.2), '');
+      const ox = 0.8, oz = -1.2, oh = 0.84;
+      final body = PlanMeshes.planBody(b, 1);
+      final m = PlanMeshes.frameMatrix(base.frame)
+        ..multiply(Matrix4.translationValues(ox, oh, oz));
+      final moved = PlanMeshes.moved(body, m);
+      final ref = PlanMeshes.merge([
+        for (final p in b.placed(ox, oz, oh, 1))
+          (
+            p.type,
+            PieceRecords.matrix(
+                base,
+                PieceRecord(
+                    id: 0,
+                    base: 1,
+                    type: p.type,
+                    x: p.x,
+                    z: p.z,
+                    h: p.h,
+                    yaw: p.yaw,
+                    author: '',
+                    born: 0)),
+          ),
+      ]);
+      expect(moved.vertexCount, ref.vertexCount);
+      for (var i = 0; i < ref.vertexCount; i += 37) {
+        expect(moved.position(i).distanceTo(ref.position(i)), lessThan(2e-2));
+      }
+    });
+
+    test('el corral: asentar y probar choques cabe en el cuadro', () {
+      final b = Blueprints.of('corral_establo')!;
+      final r = _Room();
+      r.project(Blueprints.of('cabana')!, ox: -2, oz: -2);
+      final base = r.host.scaffolds.values.single.base;
+      final sw = Stopwatch()..start();
+      for (var k = 0; k < 20; k++) {
+        final s = PlanSeat.seat(b, k % 4, k * 0.4, 0, (x, z) => 0.02 * x);
+        r.host.planClashes(base, s.pieces);
+      }
+      final perCell = sw.elapsedMicroseconds / 20 / 1000;
+      sw.reset();
+      final body = PlanMeshes.planBody(b, 0);
+      final bodyMs = sw.elapsedMicroseconds / 1000;
+      // ignore: avoid_print
+      print('corral: asentar + choques ${perCell.toStringAsFixed(2)} ms por '
+          'celda; cuerpo ${body.triangleCount} triángulos en '
+          '${bodyMs.toStringAsFixed(1)} ms (una vez por plano y giro)');
+      expect(perCell, lessThan(8));
     });
   });
 }

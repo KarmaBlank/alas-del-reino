@@ -319,6 +319,52 @@ class BuildState {
     return placeGuard?.call(base, def, x, z);
   }
 
+  /// Las piezas de un plano que chocan al proyectarlo en [base] (§9.2):
+  /// con lo construido, con las pendientes de otros andamios o con las
+  /// reglas de poner una pieza. Índice en [ps] y por qué.
+  List<({int index, String why})> planClashes(int base, List<PlanPiece> ps) {
+    final b = bases[base];
+    if (b == null) return [(index: 0, why: 'No hay base aquí')];
+    if (countOf(base) + ps.length > BaseRules.maxPieces) {
+      return [(index: 0, why: 'La base está llena')];
+    }
+    final built = <String, PieceRecord>{
+      for (final p in piecesOf(base))
+        if (p.slot != null) p.slot!: p,
+    };
+    final others = <String>{
+      for (final sc in scaffolds.values)
+        if (sc.base == base)
+          for (final q in sc.pending.values)
+            ?BuildGrid.slotOfPlaced(Pieces.of(q.type)!, q.x, q.z, q.yaw, q.h),
+    };
+    final radius = radiusOf(base);
+    final out = <({int index, String why})>[];
+    for (var i = 0; i < ps.length; i++) {
+      final p = ps[i];
+      final def = Pieces.of(p.type);
+      if (def == null) {
+        out.add((index: i, why: 'Pieza desconocida'));
+        continue;
+      }
+      final slot = BuildGrid.slotOfPlaced(def, p.x, p.z, p.yaw, p.h);
+      String? why;
+      if (slot == null) {
+        why = placementProblem(base, p.type, p.x, p.z, p.yaw, h: p.h);
+      } else if (built[slot] case final hit?) {
+        why = 'Choca con ${hit.def.name.toLowerCase()}';
+      } else if (others.contains(slot)) {
+        why = 'Choca con otro andamio';
+      } else if (math.sqrt(p.x * p.x + p.z * p.z) > radius) {
+        why = 'No entra en ${b.name}';
+      } else {
+        why = placeGuard?.call(base, def, p.x, p.z);
+      }
+      if (why != null) out.add((index: i, why: why));
+    }
+    return out;
+  }
+
   /// Por qué no se puede fundar una base nueva en [at] (§4), o null.
   String? foundProblem(Vector3 at) {
     if (bases.length >= BaseRules.maxBases) {
@@ -395,6 +441,17 @@ class BuildState {
     return n;
   }
 
+  /// Lo que falta de [cost] con el inventario y los cofres de [base]
+  /// (§9.2): ítem → cuántos. Vacío si alcanza.
+  Map<String, int> missing(Map<String, int> cost, Inventory inv, int? base) {
+    final out = <String, int>{};
+    for (final e in cost.entries) {
+      final have = available(e.key, inv, base);
+      if (have < e.value) out[e.key] = e.value - have;
+    }
+    return out;
+  }
+
   // ── Aplicar ────────────────────────────────────────────────────────
 
   /// Aplica un cambio del anfitrión. Devuelve lo que gana o gasta [me].
@@ -468,6 +525,11 @@ class BuildState {
         _bump(id);
       case 'andamio':
         scaffolds.remove(_int(c['i']));
+      case 'pendiente_quitada':
+        // Una sola pendiente fuera (clic derecho, §9.2).
+        final sc = scaffolds[_int(c['i'])];
+        sc?.pending.remove(_int(c['x']));
+        if (sc != null && sc.pending.isEmpty) scaffolds.remove(sc.id);
       case 'desarmada':
         final p = pieces.remove(_int(c['i']));
         chests.remove(_int(c['i']));

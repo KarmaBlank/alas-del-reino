@@ -14,6 +14,9 @@ import '../data/plan_meshes.dart';
 import '../domain/mount_gear.dart';
 import '../domain/pieces.dart';
 
+/// Cómo se ve una malla de planos (§9.2, §9.3).
+enum PlanLook { scaffold, ghost, bad, badBox, copyBox }
+
 /// Lo que se dibuja de la fase 9 (`construccion.md` §11): las piezas de
 /// todas las bases en una `InstancedMesh` por tipo (el material pintado
 /// de la escenografía), las plantas, el fantasma, el equipo del ave y el
@@ -171,28 +174,80 @@ class BuildingView {
 
   // ── Planos y andamios (§9.2) ───────────────────────────────────────
 
+  // Opacidad propia (§9.2): las mallas van opacas por vértice y el
+  // material pone el alfa.
   static final _scaffold = UnlitMaterial()
     ..alphaMode = AlphaMode.blend
-    ..baseColorFactor = vm.Vector4(0.45, 0.7, 1, 0.32);
+    ..baseColorFactor = vm.Vector4(0.45, 0.72, 1, 0.4);
   static final _planGood = UnlitMaterial()
     ..alphaMode = AlphaMode.blend
-    ..baseColorFactor = vm.Vector4(0.45, 0.75, 1, 0.45);
+    ..baseColorFactor = vm.Vector4(0.5, 0.8, 1, 0.55);
+  static final _copyBox = UnlitMaterial()
+    ..alphaMode = AlphaMode.blend
+    ..baseColorFactor = vm.Vector4(1, 0.82, 0.35, 0.9);
   final Map<Object, Node> _plans = {};
 
-  /// Pone (o saca, con [mesh] null) la malla unida [key]: un andamio
-  /// (azul tenue), el fantasma de un plano (azul) o uno que no va (rojo).
+  static UnlitMaterial _look(PlanLook look) => switch (look) {
+        PlanLook.scaffold => _scaffold,
+        PlanLook.ghost => _planGood,
+        PlanLook.bad => _bad,
+        PlanLook.badBox => _badBox,
+        PlanLook.copyBox => _copyBox,
+      };
+
+  /// Pone (o saca, con [mesh] null) la malla unida [key], ya en el mundo:
+  /// un andamio, lo variable del fantasma de un plano, cajas de choque o
+  /// la caja de Ctrl + C.
   void setPlanMesh(Object key, MeshArrays? mesh,
-      {bool ghost = false, bool ok = true}) {
+      {PlanLook look = PlanLook.scaffold}) {
     final old = _plans.remove(key);
     if (old != null) root.remove(old);
     if (mesh == null || mesh.isEmpty) return;
-    final geo = MeshGeometry.fromMeshData(_data(mesh));
-    final mat = !ok ? _bad : (ghost ? _planGood : _scaffold);
-    final n = Node(name: 'plano', mesh: Mesh(geo, mat))
+    final geo = MeshGeometry.fromMeshData(_data(PlanMeshes.opaque(mesh)));
+    final n = Node(name: 'plano', mesh: Mesh(geo, _look(look)))
       ..shadowCastingMode = ShadowCastingMode.off
       ..layers = RenderLayers.clouds;
     root.add(n);
     _plans[key] = n;
+  }
+
+  // El cuerpo del fantasma de un plano (§13): su geometría se arma una vez
+  // por plano y giro; moverlo es cambiar la matriz del nodo.
+  Node? _planBody;
+  Object? _planBodyKey;
+  bool? _planBodyOk;
+  final Map<Object, MeshGeometry> _planBodyGeo = {};
+
+  void hidePlanBody() {
+    if (_planBody != null) root.remove(_planBody!);
+    _planBody = null;
+  }
+
+  /// Muestra el cuerpo [key] (armado por [build] si cambió) con la matriz
+  /// [m]. La geometría queda guardada para cuando vuelva.
+  void showPlanBody(Object key, MeshArrays Function() build, vm.Matrix4 m,
+      bool ok) {
+    if (key != _planBodyKey) {
+      // Los giros de un plano quedan guardados (girar no rearma).
+      if (!_planBodyGeo.containsKey(key) && _planBodyGeo.length >= 8) {
+        _planBodyGeo.clear();
+      }
+      _planBodyGeo.putIfAbsent(
+          key, () => MeshGeometry.fromMeshData(_data(build())));
+      _planBodyKey = key;
+      _planBodyOk = null;
+    }
+    if (_planBody == null || _planBodyOk != ok) {
+      if (_planBody != null) root.remove(_planBody!);
+      _planBody = Node(
+          name: 'fantasma-plano',
+          mesh: Mesh(_planBodyGeo[key]!, ok ? _planGood : _bad))
+        ..shadowCastingMode = ShadowCastingMode.off
+        ..layers = RenderLayers.clouds;
+      root.add(_planBody!);
+      _planBodyOk = ok;
+    }
+    _planBody!.localTransform = m;
   }
 
   /// Las claves de andamios que se ven (para sacar los que ya no están).

@@ -104,16 +104,14 @@ class Blueprint {
     required double lo,
     required double hi,
   }) {
-    const c = BaseRules.cell, e = 1e-6;
+    const c = BaseRules.cell;
     final ia = math.min(i0, i1), ib = math.max(i0, i1);
     final ja = math.min(j0, j1), jb = math.max(j0, j1);
-    final x0 = ia * c, x1 = (ib + 1) * c, z0 = ja * c, z1 = (jb + 1) * c;
+    final x0 = ia * c, z0 = ja * c;
     final level0 = BuildGrid.groundLevel(lo + 0.06) * BuildGrid.level;
     final out = <PlanPiece>[];
     for (final p in pieces) {
-      if (p.x < x0 - e || p.x > x1 + e || p.z < z0 - e || p.z > z1 + e) {
-        continue;
-      }
+      if (!_inBox(p, i0, j0, i1, j1)) continue;
       if (p.h < lo - 0.3 || p.h > hi + 0.3) continue;
       // Las de borde de la orilla de afuera entran (cierran la caja).
       out.add((
@@ -127,6 +125,133 @@ class Blueprint {
     }
     if (out.isEmpty) return null;
     return Blueprint(id, name, ib - ia + 1, jb - ja + 1, out);
+  }
+
+  /// ¿Cae [p] en la huella de celdas entre (i0, j0) y (i1, j1)? Las de
+  /// borde de la orilla de afuera entran (cierran la caja).
+  static bool _inBox(PlanPiece p, int i0, int j0, int i1, int j1) {
+    const c = BaseRules.cell, e = 1e-6;
+    final x0 = math.min(i0, i1) * c, x1 = (math.max(i0, i1) + 1) * c;
+    final z0 = math.min(j0, j1) * c, z1 = (math.max(j0, j1) + 1) * c;
+    return p.x >= x0 - e && p.x <= x1 + e && p.z >= z0 - e && p.z <= z1 + e;
+  }
+
+  /// El pie más bajo, el pie más alto y el tope más alto de las piezas
+  /// dentro de la huella (§9.3: la caja de Ctrl + C va de [lo] a [top] y
+  /// se guarda todo entre [lo] y [hi]). null si no hay ninguna.
+  static ({double lo, double hi, double top})? heightsIn(
+      Iterable<PlanPiece> pieces, int i0, int j0, int i1, int j1) {
+    double? lo, hi, top;
+    for (final p in pieces) {
+      if (!_inBox(p, i0, j0, i1, j1)) continue;
+      final t = p.h + Pieces.of(p.type)!.height;
+      lo = lo == null ? p.h : math.min(lo, p.h);
+      hi = hi == null ? p.h : math.max(hi, p.h);
+      top = top == null ? t : math.max(top, t);
+    }
+    if (lo == null) return null;
+    return (lo: lo, hi: hi!, top: top!);
+  }
+
+  /// Todo el costo de [pieces] (§9.2).
+  static Map<String, int> costOf(Iterable<PlanPiece> pieces) {
+    final out = <String, int>{};
+    for (final p in pieces) {
+      for (final e in Pieces.of(p.type)!.cost.entries) {
+        out[e.key] = (out[e.key] ?? 0) + e.value;
+      }
+    }
+    return out;
+  }
+
+  /// El costo del plano entero, sin cimiento.
+  Map<String, int> get cost => costOf(pieces);
+}
+
+/// Un plano asentado en el terreno (`construccion.md` §9.2): el nivel de
+/// grilla del piso, las piezas (los caminos pegados al suelo y, al final,
+/// los bloques de cimiento) y por qué no va, si no va. Dart puro.
+class PlanSeat {
+  const PlanSeat(this.level, this.pieces, this.foundations, this.why);
+
+  final int level;
+  final List<PlanPiece> pieces;
+
+  /// Cuántas de [pieces], al final, son cimiento.
+  final int foundations;
+  final String? why;
+
+  /// El piso queda a lo sumo [sink] bajo el punto más alto de la huella.
+  static const sink = 0.10;
+
+  /// Un hueco de más de [gap] bajo una celda lleva cimiento.
+  static const gap = 0.12;
+
+  /// Bloques de cimiento como mucho (más: «muy desnivelado»).
+  static const maxFoundation = 2;
+  static const foundation = Pieces.bloquePiedra;
+
+  /// Asienta [bp] girado [quarter] con la esquina en (ox, oz). [groundAt]
+  /// da el alto del terreno en el marco de la base.
+  static PlanSeat seat(Blueprint bp, int quarter, double ox, double oz,
+      double Function(double x, double z) groundAt) {
+    const c = BaseRules.cell, l = BuildGrid.level;
+    final (w, d) = bp.sizeTurned(quarter);
+    final corners = [
+      for (var j = 0; j <= d; j++)
+        for (var i = 0; i <= w; i++) groundAt(ox + i * c, oz + j * c),
+    ];
+    final low = List.filled(w * d, 0.0);
+    var top = -double.infinity, bottom = double.infinity;
+    for (var j = 0; j < d; j++) {
+      for (var i = 0; i < w; i++) {
+        final g = [
+          groundAt(ox + (i + 0.5) * c, oz + (j + 0.5) * c),
+          corners[j * (w + 1) + i],
+          corners[j * (w + 1) + i + 1],
+          corners[(j + 1) * (w + 1) + i],
+          corners[(j + 1) * (w + 1) + i + 1],
+        ];
+        final lo = g.reduce(math.min), hi = g.reduce(math.max);
+        low[j * w + i] = lo;
+        top = math.max(top, hi);
+        bottom = math.min(bottom, lo);
+      }
+    }
+    final level = ((top - sink) / l).ceil();
+    final floor = level * l;
+    int blocksFor(double ground) {
+      final h = floor - ground;
+      return h <= gap ? 0 : ((h - gap) / l).ceil();
+    }
+
+    final out = <PlanPiece>[];
+    final cells = <int>{};
+    for (final p in bp.placed(ox, oz, floor, quarter)) {
+      final def = Pieces.of(p.type)!;
+      if (def.isPath) {
+        out.add((type: p.type, x: p.x, z: p.z, h: groundAt(p.x, p.z), yaw: p.yaw));
+        continue;
+      }
+      out.add(p);
+      if (def.snap == Snap.cell && (p.h - floor).abs() < 0.06) {
+        final i = ((p.x - ox) / c).floor().clamp(0, w - 1);
+        final j = ((p.z - oz) / c).floor().clamp(0, d - 1);
+        cells.add(j * w + i);
+      }
+    }
+    final base = out.length;
+    for (final k in cells.toList()..sort()) {
+      final n = blocksFor(low[k]);
+      final x = ox + (k % w + 0.5) * c, z = oz + (k ~/ w + 0.5) * c;
+      for (var m = 1; m <= n; m++) {
+        out.add((type: foundation, x: x, z: z, h: (level - m) * l, yaw: 0));
+      }
+    }
+    final why = blocksFor(bottom) > maxFoundation
+        ? 'Muy desnivelado: busca un lugar más plano'
+        : null;
+    return PlanSeat(level, out, out.length - base, why);
   }
 }
 

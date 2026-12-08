@@ -126,6 +126,7 @@ class _BuildCatalogState extends State<BuildCatalog> {
                         child: _PlanCell(b,
                             selected: identical(c.plan, b),
                             mine: c.myPlans.contains(b),
+                            missing: c.missingFor(b.cost),
                             k: k),
                       ),
                   for (final p in pieces)
@@ -143,9 +144,10 @@ class _BuildCatalogState extends State<BuildCatalog> {
                 Padding(
                   padding: EdgeInsets.only(bottom: UiSpace.sm * k),
                   child: Text(
-                    'Clic proyecta un andamio azul; clic en cada pieza o Enter '
-                    'para todas. Ctrl+C en dos esquinas guarda un plano tuyo '
-                    '(clic derecho aquí lo borra).',
+                    'Clic proyecta un andamio azul (se asienta solo, con '
+                    'cimiento si hace falta); clic en cada pieza o Enter para '
+                    'todas; Supr quita el andamio. Ctrl+C en dos esquinas '
+                    'guarda un plano tuyo (clic derecho aquí lo borra).',
                     style: UiText.detail(k),
                   ),
                 ),
@@ -153,6 +155,7 @@ class _BuildCatalogState extends State<BuildCatalog> {
                 ('G', 'grilla sí / no'),
                 ('R · Rueda', 'girar'),
                 ('F', 'copiar la apuntada'),
+                ('Ctrl+C', 'plano propio'),
                 ('Ctrl+Z', 'deshacer'),
               ]),
             ]),
@@ -208,16 +211,22 @@ class _CatalogCell extends StatelessWidget {
 
 class _PlanCell extends StatelessWidget {
   const _PlanCell(this.plan,
-      {required this.selected, required this.mine, required this.k});
+      {required this.selected,
+      required this.mine,
+      required this.missing,
+      required this.k});
 
   final Blueprint plan;
   final bool selected, mine;
+
+  /// Lo que falta para construirlo entero (§9.2).
+  final Map<String, int> missing;
   final double k;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 168 * k,
+      width: 220 * k,
       padding: EdgeInsets.all(UiSpace.sm * k),
       decoration: BoxDecoration(
         color: UiColors.paper,
@@ -237,6 +246,29 @@ class _PlanCell extends StatelessWidget {
             'piezas${mine ? ' · tuyo' : ''}',
             style: UiText.detail(k),
           ),
+          SizedBox(height: UiSpace.xs * k),
+          // Costo total; en rojo, lo que falta.
+          Wrap(
+            spacing: UiSpace.xs * k,
+            runSpacing: 2 * k,
+            children: [
+              for (final e in plan.cost.entries)
+                Row(mainAxisSize: MainAxisSize.min, children: [
+                  ItemIcon(e.key, size: 16 * k),
+                  Text(
+                    missing.containsKey(e.key)
+                        ? '${e.value} (faltan ${missing[e.key]})'
+                        : '${e.value}',
+                    style: UiText.detail(k,
+                        color: missing.containsKey(e.key)
+                            ? UiColors.ember
+                            : UiColors.inkMuted),
+                  ),
+                ]),
+            ],
+          ),
+          if (missing.isEmpty)
+            Text('Tienes todo', style: UiText.detail(k, color: UiColors.moss)),
         ],
       ),
     );
