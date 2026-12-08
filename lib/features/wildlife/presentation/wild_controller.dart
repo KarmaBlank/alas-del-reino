@@ -1268,7 +1268,7 @@ class WildController {
     final c = _landed;
     if (c == null || _landT < 0) return;
     final len = FishSchool.lengthOf(c.sizeCm) * _fightScale;
-    AnimalRig.fishPose(len, _clock, 1, _fishPose);
+    AnimalRig.trophyFishPose(len, _clock, _trophyPose);
     final cam = game.cameraNode.globalTransform;
     final camF = vm.Vector3(cam[8], cam[9], cam[10])..normalize();
     _u.setValues(cam[4], cam[5], cam[6]);
@@ -1280,10 +1280,34 @@ class WildController {
     _r.negate();
     _tilt(FishLanding.spin(_landT) + math.sin(_clock * 9) * 0.15, 0);
     final a = FishLanding.alpha(_landT);
-    for (final p in _fishPose) {
-      water.part(p, _landAt, _r, _u, _f, a,
-          p.slot == 0 ? c.def.color : 0xd8dde0, 1);
+    // Colores (§4.2.8): el de la especie más claro, panza crema, aletas
+    // más oscuras, ojo blanco con pupila.
+    final body = c.def.color;
+    final rgbs = [
+      body,
+      _mix(body, 0xf4eedc, 0.6),
+      _mix(body, 0x1a1c20, 0.3),
+      0xf8f8f4,
+      0x15171a,
+    ];
+    const shades = [FishLanding.shade, FishLanding.shade, 1.1, 1.2, 1.0];
+    for (final p in _trophyPose) {
+      water.part(p, _landAt, _r, _u, _f, a, rgbs[p.slot], shades[p.slot]);
     }
+  }
+
+  final List<PartPose> _trophyPose = [
+    for (var i = 0; i < AnimalRig.trophyParts; i++) PartPose(),
+  ];
+
+  /// Mezcla dos colores hex: [t] = 0 da [a], 1 da [b].
+  static int _mix(int a, int b, double t) {
+    int ch(int s) {
+      final x = (a >> s) & 0xff, y = (b >> s) & 0xff;
+      return (x + (y - x) * t).round().clamp(0, 255) << s;
+    }
+
+    return ch(16) | ch(8) | ch(0);
   }
   double _rodAimWeight = 0, _reelSpin = 0;
   Node? _handRodSeen;

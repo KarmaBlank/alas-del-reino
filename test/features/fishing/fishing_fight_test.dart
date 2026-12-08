@@ -122,20 +122,45 @@ void main() {
     expect(g.fishSide, -side);
   });
 
-  test('un jugador perfecto saca un común en ~12 s y un legendario en ~50 s',
+  test('un jugador perfecto saca un común en ~7 s y un legendario en ~30 s (§4.2.8)',
       () {
     final common = hooked(FishRarity.common, power: 0.55);
     expect(common.castDistance, closeTo(4, 0.1));
     final tc = play(common, perfect);
     expect(common.phase, FishPhase.won);
     printOnFailure("común: $tc s");
-    expect(tc, inInclusiveRange(6, 20));
+    expect(tc, inInclusiveRange(4, 12));
 
     final legend = hooked(FishRarity.legendary, power: 1);
     final tl = play(legend, perfect);
     expect(legend.phase, FishPhase.won);
-    expect(tl, inInclusiveRange(35, 70));
+    expect(tl, inInclusiveRange(20, 45));
     expect(legend.rests, greaterThanOrEqualTo(3));
+  });
+
+  test('sin contrarrestar no se cansa y se lleva el sedal pronto (§4.2.8)',
+      () {
+    final g = hooked(FishRarity.rare);
+    final t = play(g, (g, dt) {
+      g.steerKeys(0);
+      g.tick(dt);
+    });
+    expect(g.mood, FishMood.run);
+    expect(g.lostReason, 'Se llevó todo el sedal');
+    expect(t, lessThan(40));
+  });
+
+  test('recoger contrarrestando acerca el pez sin romper el sedal (§4.2.8)',
+      () {
+    final g = hooked(FishRarity.common);
+    final d0 = g.distance;
+    g.press();
+    for (var i = 0; i < 60; i++) {
+      g.steerKeys(g.pullHint.toDouble());
+      g.tick(1 / 60);
+    }
+    expect(g.phase, FishPhase.fight);
+    expect(g.distance, lessThan(d0));
   });
 
   test('el paso fijo da lo mismo con cuadros de 1/30 y de 1/144', () {

@@ -37,4 +37,8 @@ abstract final class FishLanding {
       t < flySec ? 2 * math.pi * 1.5 * travel(t) : 0;
 
   static bool done(double t) => t >= totalSec;
+
+  /// Brillo del cuerpo y la panza del pez a la vista (§4.2.8): más claro
+  /// que bajo el agua, para que no se lea como piedra.
+  static const shade = 1.3;
 }

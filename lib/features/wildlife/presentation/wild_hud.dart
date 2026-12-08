@@ -57,7 +57,7 @@ class _HudPainter extends CustomPainter {
 
     // Pelea de pesca (§4.2.3): flechas al lado al que jalar, tensión,
     // distancia del pez y «¡Recoge!» con el pez cansado.
-    if (hud.fight) _paintFight(canvas, center, k);
+    if (hud.fight) _paintFight(canvas, size, center, k);
 
     // Picada (§4.2.5): «¡Pica!» grande que parpadea sobre la mira.
     if (hud.bite) {
@@ -146,7 +146,10 @@ class _HudPainter extends CustomPainter {
     textDirection: TextDirection.ltr,
   )..layout();
 
-  void _paintFight(Canvas canvas, Offset center, double k) {
+  void _paintFight(Canvas canvas, Size size, Offset center, double k) {
+    // El aviso de abajo (`PromptView`) va a 0,08 del alto bajo el centro:
+    // la barra y el riel van debajo de él, sin encimarse (§4.2.8).
+    final below = size.height * 0.08 + 44 * k;
     final t = hud.time;
     final fill = Paint();
     final ink = Paint()
@@ -215,7 +218,7 @@ class _HudPainter extends CustomPainter {
     final color = tn < 0.6 ? _green : (tn < 0.85 ? _yellow : _red);
     final shake = tn >= 0.85 ? math.sin(t * 70) * 2.5 * k : 0.0;
     final bar = Rect.fromCenter(
-        center: center + Offset(shake, 62 * k), width: 170 * k, height: 12 * k);
+        center: center + Offset(shake, below), width: 170 * k, height: 12 * k);
     final rr = RRect.fromRectAndRadius(bar, Radius.circular(6 * k));
     canvas.drawRRect(rr, Paint()..color = _paper);
     canvas.drawRRect(
@@ -232,7 +235,7 @@ class _HudPainter extends CustomPainter {
     canvas.drawRRect(rr, _stroke..strokeWidth = 2);
 
     // Distancia: línea fina del jugador (izquierda) al tope del sedal.
-    final ly = center.dy + 84 * k;
+    final ly = center.dy + below + 22 * k;
     final l0 = center.dx - 85 * k, l1 = center.dx + 85 * k;
     canvas.drawLine(Offset(l0, ly), Offset(l1, ly),
         _stroke..strokeWidth = 1.5);

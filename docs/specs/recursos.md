@@ -621,7 +621,9 @@ dorado. Nada de paneles oscuros, neón, sombras grandes ni desenfoques.
 - **Avisos de botín** (aprobado por pedido del dueño, 2026-12-06: «tiene
   que salir alguna notificación de las cosas que voy looteando»): cada
   vez que algo **entra a la mochila** sale un aviso **abajo a la
-  izquierda**, al estilo de los juegos de supervivencia:
+  izquierda**, al estilo de los juegos de supervivencia. La pila empieza
+  **12 px encima de las barras y el equipo** (medidos cada cuadro), sin
+  encimarse con ellos:
   - Ícono del objeto, «**+N Nombre**» y, más tenue, **el total** que
     llevas («+3 Madera  ·  12»).
   - Entra con fundido y un deslizamiento corto (0,25 s), se queda

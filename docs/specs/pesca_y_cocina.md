@@ -202,11 +202,11 @@ Según **jalar × lado del pez** (el lado es +1 si nada a la derecha):
 | Lo que haces | Condición | Fuerza del pez | El pez se aleja | Tensión objetivo |
 |---|---|---|---|---|
 | **Contrarrestar** (jalar al lado contrario) | ≤ −0,35 | baja 1 / *tirón* por s | 0,08·*d* u/s | 0,35 + 0,1·*d* |
-| Nada (o poco) | entre −0,35 y 0,35 | baja 0,3 / *tirón* por s | 0,45·*d* u/s | 0,55 + 0,15·*d* |
+| Nada (o poco) | entre −0,35 y 0,35 | no baja (§4.2.8) | 0,45·*d* u/s | 0,55 + 0,15·*d* |
 | **Seguirlo** (jalar al mismo lado) | ≥ 0,35 | **sube** 0,25 / *tirón* por s | 0,9·*d* u/s | 0,15 |
-| + **Recoger** mientras tira | clic mantenido | igual | igual | **+0,45** |
+| + **Recoger** mientras tira | clic mantenido | igual | igual; contrarrestando, **se acerca 0,5 u/s** (§4.2.8) | **+0,45** |
 | Cansado, sin recoger | | — | 0 | 0,15 |
-| Cansado, **recogiendo** | clic mantenido | — | **se acerca 1,0 u/s** | 0,35 |
+| Cansado, **recogiendo** | clic mantenido | — | **se acerca 2,0 u/s** (§4.2.8) | 0,35 |
 
 - *d* es la dificultad por rareza: común 0,6 · raro 0,9 · épico 1,25 ·
   legendario 1,6 (los mismos de Ecos).
@@ -245,10 +245,8 @@ Según **jalar × lado del pez** (el lado es +1 si nada a la derecha):
 - **Clic derecho** (o B) recoge la línea y suelta el pez en cualquier
   momento, sin aviso.
 
-Cuentas de referencia (con contrarrestar perfecto y recoger en cada
-descanso, medidas en la prueba): un común a 4 u se saca en 2 tirones
-(~12 s); un raro a 6 u en ~4 (~23 s); un épico a 6 u en ~5 (~31 s); un
-legendario a 6 u en ~8 (~50 s; los últimos tirones son cortos).
+Cuentas de referencia: ver §4.2.8 (desde el 2026-12-08 la pelea es más
+corta: común a 4 u ~6,5 s, legendario a 8 u ~35 s).
 
 #### 4.2.3 Qué se ve (feedback de hacia dónde jalar)
 
@@ -430,6 +428,42 @@ los pies en el suelo». Se cambia (`CastGuide`):
    (flotando) o nadando bajo el agua, no: «Pesca con los pies en el
    suelo».
 
+#### 4.2.8 Cuarta prueba: pulido de la pelea y del HUD (2026-12-08)
+
+La pesca anda de punta a punta (main 26b15b8, release). Quedaban:
+
+1. **La barra de tensión tapaba el aviso de abajo.** El aviso
+   (`PromptView`) va a 0,08 del alto de la pantalla bajo el centro; la
+   barra de tensión va ahora **0,08·alto + 44 px·k** bajo el centro y
+   el riel de distancia 22 px·k más abajo (k = escala del HUD). El
+   aviso «El pez tira a la derecha → jala a la izquierda (A)» queda
+   limpio encima.
+2. **El pez que vuela a la cámara parecía piedra** (tres bultos casi
+   redondos, color apagado). Ahora tiene una pose propia
+   (`AnimalRig.trophyFishPose`, 13 piezas): cuerpo alto y delgado de
+   perfil (0,09 × 0,19 × 0,42 del largo), cabeza, panza crema (color
+   de la especie mezclado 60 % con #f4eedc), cola en horqueta que
+   colea, aleta dorsal y pectorales más oscuras (30 % hacia #1a1c20),
+   y ojos blancos con pupila. Cuerpo y panza con brillo **× 1,3**
+   (`FishLanding.shade`).
+3. **La pelea era larga** (un lenguado, que es **raro**, ~39 s
+   contrarrestando bien). Se cambia:
+   - **Recoger cansado: 2,0 u/s** (antes 1,0).
+   - **Recoger mientras contrarrestas acerca 0,5 u/s** (antes no
+     acercaba). La tensión sube +0,45 (queda en amarillo; con los
+     raros y más, roza el rojo: es el riesgo).
+   - **No hacer nada no cansa al pez** (antes bajaba 0,3 / *tirón* por
+     s): sin contrarrestar el pez se aleja y se lleva el sedal en
+     ~20–30 s, en vez de peleas sin fin (> 170 s con las teclas
+     fallando).
+   Cuentas medidas (contrarrestar perfecto y recoger cansado, sin
+   recoger tirando): común a 4 u ~6,5 s, a 8 u ~12 s; raro a 8 u
+   ~15 s; legendario a 8 u ~35 s. Con 0,35 s de reacción: raro a 8 u
+   ~20 s. Recogiendo también mientras contrarrestas, ~15–30 % menos.
+4. **El aviso «+1 Lenguado» tapaba los botones de abajo a la
+   izquierda.** La pila de avisos de botín empieza 12 px encima de las
+   barras y el equipo (`recursos.md` §8.2).
+
 #### 4.2.4 Preguntas abiertas (con la recomendación tomada)
 
 1. **¿Se puede caminar con la línea afuera?** Esperando sí (como
@@ -603,15 +637,18 @@ Tope de la fase 8: **≤ 15 draws más en ScenePass**, instanciado, y
   acerca; seguirlo lo aleja hasta llevarse el sedal; recoger mientras
   tira sin contrarrestar rompe el sedal; se recupera con menos fuerza;
   avisa antes de cambiar de lado; un jugador «perfecto» saca un común y
-  un legendario en el tiempo de referencia; el paso fijo da lo mismo con
-  cuadros de 1/30 y de 1/144.
+  un legendario en el tiempo de referencia; sin contrarrestar no se
+  cansa y se lleva el sedal en < 40 s; recoger contrarrestando lo
+  acerca sin romper (§4.2.8); el paso fijo da lo mismo con cuadros de
+  1/30 y de 1/144.
 - Caña en la mano (`RodAim`, §4.2.3 y §4.2.5): sube al cargar; al
   soltar da el latigazo y vuelve; jalar a la derecha la dobla a la
   derecha y al revés; la tensión baja la punta y recoger la sube; el
   resorte llega sin saltar; la punta queda dentro de la vista.
 - Pez sacado (`FishLanding`, §4.2.5): sale del agua y llega a la cámara
   en 0,7 s con el arco en 0 en los extremos; se ve entero 1,3 s y se
-  desvanece.
+  desvanece; su pose es larga, alta y delgada, con ojos y aletas
+  (§4.2.8).
 - Apuntar el lance (`CastGuide`, §4.2.6 y §4.2.7): el rayo de la mira
   pega en el lago y el corcho cae ahí si la carga alcanza; si no
   alcanza, cae al alcance; mirando al cielo, al alcance; mirando a los

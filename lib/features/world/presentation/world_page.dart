@@ -1236,10 +1236,11 @@ class _WorldPageState extends State<WorldPage> {
                         ))),
               ),
               Positioned.fill(child: WildHudView(_wild)),
-              // Avisos de botín abajo a la izquierda (`recursos.md` §8.2).
+              // Avisos de botín abajo a la izquierda (`recursos.md` §8.2),
+              // encima de las barras y el equipo (no se enciman).
               Positioned(
                 left: 16,
-                bottom: 24,
+                bottom: 18 + _barsHeight + 12,
                 child: IgnorePointer(
                   child: LootFeedView(
                     feed: _camp.lootFeed,

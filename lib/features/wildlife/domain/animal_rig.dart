@@ -523,6 +523,46 @@ abstract final class AnimalRig {
 
   /// Un pez de tres piezas (cabeza, cuerpo, cola) que ondula a lo largo
   /// (§5.1). [len] en u; [swim] 0–1 (más rápido, más ondulación).
+  /// Piezas del pez sacado que se muestra delante de la cámara
+  /// (`pesca_y_cocina.md` §4.2.8): de perfil, alto y delgado, con cola
+  /// en horqueta, aletas, ojos y panza clara. Ranuras: 0 cuerpo, 1 panza,
+  /// 2 aletas, 3 ojo, 4 pupila.
+  static const trophyParts = 13;
+
+  static void trophyFishPose(double len, double t, List<PartPose> out) {
+    var i = 0;
+    void put(double x, double y, double z, double sx, double sy, double sz,
+        int slot, {double yaw = 0, double pitch = 0}) {
+      out[i++]
+        ..x = x * len
+        ..y = y * len
+        ..z = z * len
+        ..yaw = yaw
+        ..pitch = pitch
+        ..roll = 0
+        ..sx = sx * len
+        ..sy = sy * len
+        ..sz = sz * len
+        ..slot = slot;
+    }
+
+    // Coleteo: la cola va de lado.
+    final wag = math.sin(t * 12) * 0.35;
+    final tx = math.sin(wag) * 0.1;
+    put(0, 0, 0.02, 0.09, 0.19, 0.42, 0); // cuerpo
+    put(0, -0.06, 0.05, 0.085, 0.12, 0.32, 1); // panza
+    put(0, 0, 0.32, 0.085, 0.15, 0.16, 0); // cabeza
+    put(tx * 0.5, 0, -0.36, 0.05, 0.08, 0.1, 0, yaw: wag * 0.5); // pedúnculo
+    put(tx, 0.08, -0.47, 0.015, 0.13, 0.07, 2, yaw: wag, pitch: -0.6);
+    put(tx, -0.08, -0.47, 0.015, 0.13, 0.07, 2, yaw: wag, pitch: 0.6);
+    put(0, 0.19, 0.0, 0.015, 0.08, 0.18, 2, pitch: -0.25); // dorsal
+    for (final sd in const [-1.0, 1.0]) {
+      put(sd * 0.09, -0.04, 0.18, 0.01, 0.05, 0.08, 2, pitch: 0.4);
+      put(sd * 0.072, 0.04, 0.38, 0.035, 0.035, 0.035, 3);
+      put(sd * 0.095, 0.04, 0.39, 0.02, 0.02, 0.02, 4);
+    }
+  }
+
   static void fishPose(double len, double t, double swim, List<PartPose> out) {
     const zs = [0.32, 0.0, -0.36];
     const rs = [

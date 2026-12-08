@@ -4,6 +4,7 @@ import 'package:alas_del_reino/features/fishing/domain/fish_catalog.dart';
 import 'package:alas_del_reino/features/fishing/domain/fish_landing.dart';
 import 'package:alas_del_reino/features/fishing/domain/fishing_minigame.dart';
 import 'package:alas_del_reino/features/fishing/domain/rod_aim.dart';
+import 'package:alas_del_reino/features/wildlife/domain/animal_rig.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// La caña en la mano de la vista y el pez sacado (`pesca_y_cocina.md`
@@ -115,5 +116,25 @@ void main() {
     expect(FishLanding.alpha(FishLanding.totalSec), closeTo(0, 1e-9));
     expect(FishLanding.done(FishLanding.totalSec), isTrue);
     expect(FishLanding.done(FishLanding.flySec), isFalse);
+  });
+
+  test('el pez sacado es largo, alto y delgado, con ojos y aletas (§4.2.8)',
+      () {
+    final out = [
+      for (var i = 0; i < AnimalRig.trophyParts; i++) PartPose(),
+    ];
+    AnimalRig.trophyFishPose(1, 0.3, out);
+    final body = out.first;
+    expect(body.sx, lessThan(body.sy * 0.6)); // delgado de perfil
+    expect(body.sz, greaterThan(body.sy * 2)); // alargado
+    var zMin = 0.0, zMax = 0.0;
+    for (final p in out) {
+      expect([p.x, p.y, p.z, p.sx, p.sy, p.sz].every((v) => v.isFinite),
+          isTrue);
+      zMin = math.min(zMin, p.z - p.sz);
+      zMax = math.max(zMax, p.z + p.sz);
+    }
+    expect(zMax - zMin, greaterThan(0.9));
+    expect({for (final p in out) p.slot}, {0, 1, 2, 3, 4});
   });
 }

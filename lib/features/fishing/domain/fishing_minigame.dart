@@ -63,7 +63,10 @@ abstract final class FishingTuning {
   static const tiredTension = 0.15, tiredReelTension = 0.35;
   static const followTension = 0.15;
   static const breakHoldSec = 0.4;
-  static const reelSpeed = 1.0;
+  static const reelSpeed = 2.0;
+
+  /// Recoger mientras contrarrestas un tirón acerca el pez (u/s, §4.2.8).
+  static const counterReelSpeed = 0.5;
   static const landDist = 0.7;
   static const lineExtra = 6.0, lineMax = 20.0;
   static const warnSec = 0.45, graceSec = 0.35, hookGraceSec = 0.6;
@@ -93,7 +96,7 @@ abstract final class FishingTuning {
   /// Fuerza que gana por s (negativo: la pierde), en unidades de tirón.
   static double staminaRate(PullKind k) => switch (k) {
         PullKind.counter => -1.0,
-        PullKind.none => -0.3,
+        PullKind.none => 0.0,
         PullKind.follow => 0.25,
       };
 
@@ -348,6 +351,10 @@ class FishingMinigame {
       stamina = math.min(staminaCap,
           stamina + FishingTuning.staminaRate(k) / FishingTuning.runSec(d) * dt);
       distance += FishingTuning.outSpeed(k, d) * dt;
+      // Recoger contrarrestando lo acerca un poco (§4.2.8).
+      if (_holding && k == PullKind.counter) {
+        distance -= FishingTuning.counterReelSpeed * dt;
+      }
       target = FishingTuning.runTension(k, d) +
           (_holding ? FishingTuning.reelTensionAdd : 0);
       // De lado, sin pasarse del ancho que permite el sedal.
