@@ -566,17 +566,20 @@ class _Hammer {
   /// si pega antes de [maxT].
   (double, vm.Vector3)? _rayBox(BuildBase b, PieceRecord p, vm.Vector3 eye,
       vm.Vector3 dir, double maxT) {
-    // Prueba barata: la esfera que envuelve la pieza.
-    final center = b.frame.toWorld(p.x, p.z, p.h + 0.2);
+    // Prueba barata: la esfera que envuelve la caja de la pieza (crece
+    // con la pieza, §3.1).
+    final box = PieceRecords.aimBox(p.def);
+    final mid = (box.$1 + box.$2)..scale(0.5);
+    final r = (box.$2 - box.$1).length / 2 + 0.05;
+    final center = b.frame.toWorld(p.x, p.z, p.h + mid.y);
     final oc = center - eye;
     final along = oc.dot(dir);
-    if (along < -0.6 || along > maxT + 0.6) return null;
-    if ((oc - dir * along).length2 > 0.5) return null;
+    if (along < -r - 0.6 || along > maxT + r + 0.6) return null;
+    if ((oc - dir * along).length2 > (r + 0.35) * (r + 0.35)) return null;
     final m = PieceRecords.matrix(b, p);
     final inv = vm.Matrix4.inverted(m);
     final o = inv.transformed3(eye.clone());
     final d = inv.rotated3(dir.clone());
-    final box = PieceRecords.aimBox(p.def);
     var t0 = -1e9, t1 = 1e9;
     var axis = 0;
     var sign = 1.0;

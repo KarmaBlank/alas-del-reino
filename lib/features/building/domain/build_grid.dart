@@ -57,7 +57,7 @@ abstract final class BuildGrid {
         return null;
       case Snap.vertex:
         // Las grandes (establo, corral) chocan por su radio.
-        if (def.radius > 0.3) return null;
+        if (def.modelRadius > 0.3) return null;
         final i = (x / cell).round(), j = (z / cell).round();
         return 'v:$i:$j:$lvl';
       case Snap.cell:
@@ -128,7 +128,7 @@ abstract final class BuildGrid {
       final side = math.sqrt(aim.nx * aim.nx + aim.nz * aim.nz);
       final half = switch (def.snap) {
         Snap.cell => cell / 2,
-        Snap.edge => 0.03,
+        Snap.edge => 0.03 * BaseRules.scale,
         _ => math.max(def.radius, 0.03),
       };
       var h = aim.h;

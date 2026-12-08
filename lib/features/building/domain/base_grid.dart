@@ -6,11 +6,19 @@ import 'pieces.dart';
 
 /// Números de la grilla y de las bases (`construccion.md` §2).
 abstract final class BaseRules {
-  /// Lado de una celda (u).
-  static const cell = 0.4;
+  /// Cuánto se agrandó la obra para el viajero de 0,49 u (§3.1): las
+  /// mallas y medidas de las piezas están en unidades de modelo y se
+  /// multiplican por esto (los muebles, por [furnitureScale]).
+  static const scale = 1.75, furnitureScale = 1.5;
 
-  /// Alto de una pared (u): los techos van encima.
-  static const wallHeight = 0.42;
+  /// Celda y nivel en unidades de modelo (las de antes de §3.1).
+  static const modelCell = 0.4, modelLevel = 0.42;
+
+  /// Lado de una celda (u): 0,4 × 1,75.
+  static const cell = 0.7;
+
+  /// Alto de una pared (u): los techos van encima. 0,42 × 1,75.
+  static const wallHeight = 0.735;
 
   /// v2 (`construccion.md` §4): obras que nacen solas, del tamaño de un
   /// pueblo.

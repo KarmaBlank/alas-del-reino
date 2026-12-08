@@ -1,3 +1,4 @@
+import 'base_grid.dart';
 import 'walk_surfaces.dart';
 
 export 'walk_surfaces.dart' show WalkShape;
@@ -74,14 +75,15 @@ class PieceDef {
     this.cost, {
     this.layer = CellLayer.floor,
     this.stone = false,
-    this.radius = 0,
-    this.height = 0.42,
+    double radius = 0,
+    double height = 0.42,
     this.use = PieceUse.none,
     this.solid = true,
     this.categoryOverride,
     this.walkOverride,
     this.watertightOverride,
-  });
+  }) : modelRadius = radius,
+       modelHeight = height;
 
   final String id;
   final String name;
@@ -94,11 +96,19 @@ class PieceDef {
   /// De piedra: pide una mesa de trabajo en la base.
   final bool stone;
 
-  /// Radio que ocupa (piezas libres y de esquina).
-  final double radius;
+  /// Radio y alto en unidades de modelo (§3.1).
+  final double modelRadius, modelHeight;
 
-  /// Alto (para apuntar y chocar).
-  final double height;
+  /// Cuánto se agranda del modelo al mundo (§3.1): los muebles ×1,5, lo
+  /// demás ×1,75.
+  double get scale =>
+      snap == Snap.free ? BaseRules.furnitureScale : BaseRules.scale;
+
+  /// Radio que ocupa en el mundo (piezas libres y de esquina).
+  double get radius => modelRadius * scale;
+
+  /// Alto en el mundo (para apuntar y chocar).
+  double get height => modelHeight * scale;
   final PieceUse use;
 
   /// Choca con el viajero.

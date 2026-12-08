@@ -64,17 +64,21 @@ class WalkSurfaces {
 
   static const _c = BaseRules.cell, level = BaseRules.wallHeight;
 
-  /// Lo que sube el viajero sin saltar (un escalón).
+  /// Medidas de las piezas en unidades de modelo × esto (§3.1).
+  static const _k = BaseRules.scale;
+
+  /// Lo que sube el viajero sin saltar (un escalón). Es de la física: no
+  /// crece con la obra (§3.1).
   static const stepUp = 0.22;
 
   /// Grosor de la tapa de un suelo.
-  static const slabTop = 0.03;
+  static const slabTop = 0.03 * _k;
 
   /// Velocidad al trepar una escalera de mano (u/s).
   static const climbSpeed = 1.2;
 
   /// Qué tan cerca de la escalera de mano hay que estar para trepar.
-  static const ladderReach = 0.16;
+  static const ladderReach = 0.16 * _k;
 
   final Map<int, List<WalkPiece>> _cells = {};
   final List<WalkPiece> _ladders = [];
@@ -115,12 +119,12 @@ class WalkSurfaces {
       case WalkShape.roof:
         // Como el faldón de `PieceMeshes._roof`: alero en −z con 0,07 u de
         // vuelo, caballete en +z.
-        const over = 0.07, rise = 0.24;
-        if (lx.abs() > half + 0.02 || lz > half || lz < -half - over) {
+        const over = 0.07 * _k, rise = 0.24 * _k;
+        if (lx.abs() > half + 0.02 * _k || lz > half || lz < -half - over) {
           return null;
         }
         final k = (lz + half + over) / (_c + over);
-        return p.h + level - 0.02 + rise * k + 0.03;
+        return p.h + level + (-0.02 + 0.03) * _k + rise * k;
     }
   }
 
@@ -144,7 +148,7 @@ class WalkSurfaces {
   LadderHit? ladderAt(double x, double z, double feet) {
     for (final p in _ladders) {
       final (lx, lz) = local(p, x, z);
-      if (lx.abs() > _c / 2 - 0.04) continue;
+      if (lx.abs() > _c / 2 - 0.04 * _k) continue;
       if (lz < -0.02 || lz > ladderReach) continue;
       final top = p.h + level;
       if (feet < p.h - 0.05 || feet > top + 0.02) continue;

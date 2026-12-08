@@ -662,8 +662,57 @@ class BuildState {
 
   // ── Guardado ───────────────────────────────────────────────────────
 
+  /// Versión del formato: 2 desde la escala ×1,75 (`construccion.md`
+  /// §3.1, §10).
+  static const formatVersion = 2;
+
+  /// Un guardado viejo (sin `v` o con `v` < 2) con x, z y h de piezas,
+  /// pendientes de andamio y deshacer × [BaseRules.scale] (en el marco de
+  /// su base: crece alrededor del centro). Uno nuevo vuelve igual: no se
+  /// aplica dos veces.
+  static Map<String, Object?> migrate(Map<String, Object?> m) {
+    if (_int(m['v']) >= formatVersion) return m;
+    const k = BaseRules.scale;
+    Object? piece(Object? p) {
+      if (p is! Map) return p;
+      return {
+        ...p,
+        'x': _d(p['x']) * k,
+        'z': _d(p['z']) * k,
+        'h': _d(p['h']) * k,
+      };
+    }
+
+    Object? row(Object? r) {
+      if (r is! List || r.length < 5) return r;
+      return [r[0], _d(r[1]) * k, _d(r[2]) * k, _d(r[3]) * k, ...r.skip(4)];
+    }
+
+    return {
+      ...m,
+      'v': formatVersion,
+      'piezas': [for (final p in (m['piezas'] as List?) ?? const []) piece(p)],
+      'deshacer': [
+        for (final u in (m['deshacer'] as List?) ?? const [])
+          u is Map ? {...u, 'p': piece(u['p'])} : u,
+      ],
+      'andamios': [
+        for (final a in (m['andamios'] as List?) ?? const [])
+          if (a is Map && a['p'] is Map)
+            {
+              ...a,
+              'p': {
+                for (final e in (a['p'] as Map).entries) e.key: row(e.value),
+              },
+            }
+          else
+            a,
+      ],
+    };
+  }
+
   Map<String, Object?> toJson() => {
-        'v': 1,
+        'v': formatVersion,
         'seq': seq,
         'next': nextId,
         'bases': [
@@ -691,7 +740,8 @@ class BuildState {
         'andamios': [for (final sc in scaffolds.values) sc.toJson()],
       };
 
-  void loadJson(Map<String, Object?> m) {
+  void loadJson(Map<String, Object?> json) {
+    final m = migrate(json);
     bases.clear();
     pieces.clear();
     chests.clear();

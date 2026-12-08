@@ -17,7 +17,7 @@ final _concrete = Vector3(0.74, 0.73, 0.7);
 final _path = Vector3(0.52, 0.4, 0.27);
 final _hobbitGreen = Vector3(0.24, 0.46, 0.3);
 
-const _c2 = BaseRules.cell, _h2 = BaseRules.wallHeight;
+const _c2 = BaseRules.modelCell, _h2 = BaseRules.modelLevel;
 const _half = _c2 / 2;
 
 /// Arma la pieza v2 [id] (false si no es de v2).
@@ -606,8 +606,9 @@ List<Vector3> _v2Octagon(double r, double cy, double z) => [
 
 /// Ventana o puerta redondas (casa del Hobbit) en una pared de adobe.
 void _v2RoundOpening(MeshBuilder b, {required bool door}) {
-  final r = door ? 0.13 : 0.07;
-  final cy = door ? 0.165 : 0.24;
+  // La puerta: 0,32 de modelo de hueco (0,56 u en el mundo, §3.1).
+  final r = door ? 0.16 : 0.07;
+  final cy = door ? 0.19 : 0.24;
   _v2WallSkirt(b, _adobe * 0.8);
   // Paños de adobe alrededor del hueco (cuadrado del lado del octágono).
   final hx = r * 0.95;

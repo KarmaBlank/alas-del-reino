@@ -45,8 +45,13 @@ abstract final class PieceRecords {
   }
 
   /// El registro (`scenery_records.dart`) de una pieza o una planta.
-  static Float32List record(Matrix4 m, int prototype,
-      {Vector3? tint, double moss = 0, double height = 0.4}) {
+  static Float32List record(
+    Matrix4 m,
+    int prototype, {
+    Vector3? tint,
+    double moss = 0,
+    double height = 0.4,
+  }) {
     final r = Float32List(recordStride);
     r.setAll(0, m.storage);
     r[17] = fadeOutStart;
@@ -67,33 +72,53 @@ abstract final class PieceRecords {
   }
 
   /// Registro de la pieza [p].
-  static Float32List pieceRecord(BuildBase b, PieceRecord p,
-          {double scale = 1}) =>
-      record(matrix(b, p, scale: scale), Pieces.indexOf(p.type),
-          moss: p.def.stone ? 0.35 : 0, height: p.def.height);
+  static Float32List pieceRecord(
+    BuildBase b,
+    PieceRecord p, {
+    double scale = 1,
+  }) => record(
+    matrix(b, p, scale: scale),
+    Pieces.indexOf(p.type),
+    moss: p.def.stone ? 0.35 : 0,
+    height: p.def.height,
+  );
 
   /// Registros de la planta de la maceta [p] con crecida [growth] (0..1):
   /// hojas y fruto (el fruto aparece desde la mitad, ya con su color).
   static List<(int, Float32List)> plantRecords(
-      BuildBase b, PieceRecord p, PlantDef plant, double growth) {
+    BuildBase b,
+    PieceRecord p,
+    PlantDef plant,
+    double growth,
+  ) {
     final out = <(int, Float32List)>[];
     final g = growth.clamp(0.0, 1.0);
     final leaves = 0.25 + 0.75 * g;
-    final m = matrix(b, p, scale: leaves);
-    // Sube un poco: sale de la tierra de la maceta (0,07 u).
-    final lift = b.up * (0.07 * (1 - leaves));
+    // La planta crece con la maceta (§3.1).
+    final k0 = p.def.scale;
+    final m = matrix(b, p, scale: leaves * k0);
+    // Sube un poco: sale de la tierra de la maceta (0,07 u de modelo).
+    final lift = b.up * (0.07 * k0 * (1 - leaves));
     m.setTranslation(m.getTranslation() + lift);
     out.add((leavesPrototype, record(m, leavesPrototype)));
     if (g > 0.5) {
       final k = ((g - 0.5) / 0.5).clamp(0.05, 1.0);
-      final fm = matrix(b, p, scale: leaves * k);
-      fm.setTranslation(m.getTranslation() + b.up * (0.12 * leaves * (1 - k)));
+      final fm = matrix(b, p, scale: leaves * k * k0);
+      fm.setTranslation(
+        m.getTranslation() + b.up * (0.12 * k0 * leaves * (1 - k)),
+      );
       final c = plant.color;
       out.add((
         fruitPrototype,
-        record(fm, fruitPrototype,
-            tint: Vector3(((c >> 16) & 255) / 255, ((c >> 8) & 255) / 255,
-                (c & 255) / 255)),
+        record(
+          fm,
+          fruitPrototype,
+          tint: Vector3(
+            ((c >> 16) & 255) / 255,
+            ((c >> 8) & 255) / 255,
+            (c & 255) / 255,
+          ),
+        ),
       ));
     }
     return out;
@@ -102,59 +127,101 @@ abstract final class PieceRecords {
   /// La caja de apuntar de [d] en el marco de la pieza (§2): de
   /// (lo) a (hi).
   static (Vector3, Vector3) aimBox(PieceDef d) {
-    const c = BaseRules.cell, l = BaseRules.wallHeight;
+    final (lo, hi) = _modelAimBox(d);
+    return (lo..scale(d.scale), hi..scale(d.scale));
+  }
+
+  /// La caja de apuntar en unidades de modelo (§3.1).
+  static (Vector3, Vector3) _modelAimBox(PieceDef d) {
+    const c = BaseRules.modelCell, l = BaseRules.modelLevel;
     if (d.layer == CellLayer.roof) {
-      return (Vector3(-c / 2, l - 0.04, -c / 2 - 0.07),
-          Vector3(c / 2, l + 0.3, c / 2));
+      return (
+        Vector3(-c / 2, l - 0.04, -c / 2 - 0.07),
+        Vector3(c / 2, l + 0.3, c / 2),
+      );
     }
-    if (d.isPath) return (Vector3(-c / 2, -0.02, -c / 2), Vector3(c / 2, 0.035, c / 2));
+    if (d.isPath) {
+      return (Vector3(-c / 2, -0.02, -c / 2), Vector3(c / 2, 0.035, c / 2));
+    }
     return switch (d.snap) {
       Snap.cell => (
-          Vector3(-c / 2, 0, -c / 2),
-          Vector3(c / 2, switch (d.walk) {
-            WalkShape.block || WalkShape.stair => l,
-            WalkShape.halfBlock => l / 2,
-            _ => math.max(d.height, 0.04),
-          }, c / 2)
-        ),
-      Snap.edge => d.walk == WalkShape.ladder
-          ? (Vector3(-0.11, 0, 0.02), Vector3(0.11, l, 0.08))
-          : (Vector3(-c / 2, 0, -0.045), Vector3(c / 2, d.height, 0.045)),
+        Vector3(-c / 2, 0, -c / 2),
+        Vector3(c / 2, switch (d.walk) {
+          WalkShape.block || WalkShape.stair => l,
+          WalkShape.halfBlock => l / 2,
+          _ => math.max(d.modelHeight, 0.04),
+        }, c / 2),
+      ),
+      Snap.edge =>
+        d.walk == WalkShape.ladder
+            ? (Vector3(-0.11, 0, 0.02), Vector3(0.11, l, 0.08))
+            : (
+                Vector3(-c / 2, 0, -0.045),
+                Vector3(c / 2, d.modelHeight, 0.045),
+              ),
       _ => (
-          Vector3(-math.max(d.radius, 0.06), 0, -math.max(d.radius, 0.06)),
-          Vector3(math.max(d.radius, 0.06), math.max(d.height, 0.05),
-              math.max(d.radius, 0.06))
+        Vector3(
+          -math.max(d.modelRadius, 0.06),
+          0,
+          -math.max(d.modelRadius, 0.06),
         ),
+        Vector3(
+          math.max(d.modelRadius, 0.06),
+          math.max(d.modelHeight, 0.05),
+          math.max(d.modelRadius, 0.06),
+        ),
+      ),
     };
   }
 
-  /// Formas sólidas de todas las piezas de [b] (`Obstacle`, §4).
+  /// Formas sólidas de todas las piezas de [b] (`Obstacle`, §4). Las
+  /// medidas de abajo van en unidades de modelo y se agrandan con la pieza
+  /// (§3.1).
   static Float32List solids(BuildBase b, Iterable<PieceRecord> pieces) {
     final out = <double>[];
     final f = b.frame;
-    void capsule(PieceRecord p, double along, double side, double y,
-        double radius, double half, {bool vertical = false}) {
+    var k = 1.0;
+    // Una cápsula de modelo (centro, eje, radio, medio largo) al mundo.
+    void obstacle(Vector3 center, Vector3 dir, double radius, double half) =>
+        Obstacle(center, dir, radius * k, halfLength: half * k).writeTo(out);
+    void capsule(
+      PieceRecord p,
+      double along,
+      double side,
+      double y,
+      double radius,
+      double half, {
+      bool vertical = false,
+    }) {
       final x = f.direction(p.yaw);
       final z = x.cross(f.up)..normalize();
       final base = f.toWorld(p.x, p.z, p.h);
-      final c = base + x * along + z * side + f.up * y;
-      Obstacle(c, vertical ? f.up : x, radius, halfLength: half).writeTo(out);
+      final c = base + (x * along + z * side + f.up * y) * k;
+      obstacle(c, vertical ? f.up : x, radius, half);
     }
 
     for (final p in pieces) {
       final d = p.def;
       if (!d.solid) continue;
+      k = d.scale;
       switch (d.id) {
         case Pieces.pared ||
-              Pieces.paredPiedra ||
-              Pieces.ventana ||
-              Pieces.hastial:
+            Pieces.paredPiedra ||
+            Pieces.ventana ||
+            Pieces.hastial:
           for (final y in [0.09, 0.27]) {
             capsule(p, 0, 0, y, 0.05, 0.16);
           }
         // v2 (`construccion.md` §7): las puertas, el arco y las de
         // paso dejan pasar al medio; la escalera de mano choca de frente.
-        case Pieces.puertaRedonda || Pieces.arco:
+        case Pieces.puertaRedonda:
+          // El hueco redondo llega a ±0,15 de modelo: los costados, afuera.
+          for (final s in [-1.0, 1.0]) {
+            for (final y in [0.09, 0.27]) {
+              capsule(p, s * 0.185, 0, y, 0.02, 0.01);
+            }
+          }
+        case Pieces.arco:
           for (final s in [-1.0, 1.0]) {
             for (final y in [0.09, 0.27]) {
               capsule(p, s * 0.16, 0, y, 0.04, 0.02);
@@ -171,7 +238,7 @@ abstract final class PieceRecords {
         case Pieces.cerca:
           capsule(p, 0, 0, 0.1, 0.035, 0.17);
         case Pieces.establo:
-          const s = 2 * BaseRules.cell;
+          const s = 2 * BaseRules.modelCell;
           for (final y in [0.08, 0.24]) {
             capsule(p, 0, -s + 0.03, y, 0.04, s - 0.04);
           }
@@ -179,47 +246,55 @@ abstract final class PieceRecords {
             // Lados: a lo largo de z.
             final dir = f.direction(p.yaw + 1.5707963267948966);
             final base = f.toWorld(p.x, p.z, p.h) +
-                f.direction(p.yaw) * x +
-                f.up * 0.12;
-            Obstacle(base, dir, 0.05, halfLength: s - 0.04).writeTo(out);
+                (f.direction(p.yaw) * x + f.up * 0.12) * k;
+            obstacle(base, dir, 0.05, s - 0.04);
           }
         case Pieces.corral:
           // Cuatro lados de cerca; al frente (+z), el hueco de la
           // tranquera (`granja.md` §6).
-          const s = 2 * BaseRules.cell - 0.03;
+          const s = 2 * BaseRules.modelCell - 0.03;
           const g = PieceMeshes.penGate;
           capsule(p, 0, -s, 0.1, 0.035, s);
           for (final x in [-s, s]) {
             final dir = f.direction(p.yaw + 1.5707963267948966);
             final c = f.toWorld(p.x, p.z, p.h) +
-                f.direction(p.yaw) * x +
-                f.up * 0.1;
-            Obstacle(c, dir, 0.035, halfLength: s).writeTo(out);
+                (f.direction(p.yaw) * x + f.up * 0.1) * k;
+            obstacle(c, dir, 0.035, s);
           }
           for (final sx in [-1.0, 1.0]) {
             capsule(p, sx * (s + g) / 2, s, 0.1, 0.035, (s - g) / 2);
           }
-        case _ when d.walk == WalkShape.block:
-          // Cuatro costados bajos: no se atraviesa; se sube por arriba.
-          for (final y in [0.1, 0.3]) {
-            for (final k in [-1.0, 1.0]) {
-              capsule(p, 0, k * 0.15, y, 0.05, 0.15);
+        case _
+            when d.walk == WalkShape.block || d.walk == WalkShape.halfBlock:
+          // Cuatro costados bajos: no se atraviesa; se sube por arriba (o
+          // por escalera: desde §3.1 un medio bloque ya no es un escalón).
+          final ys = d.walk == WalkShape.block ? [0.1, 0.3] : [0.1];
+          for (final y in ys) {
+            for (final side in [-1.0, 1.0]) {
+              capsule(p, 0, side * 0.15, y, 0.05, 0.15);
               final dir = f.direction(p.yaw + 1.5707963267948966);
-              final c = f.toWorld(p.x, p.z, p.h) + f.direction(p.yaw) * (k * 0.15) + f.up * y;
-              Obstacle(c, dir, 0.05, halfLength: 0.15).writeTo(out);
+              final c = f.toWorld(p.x, p.z, p.h) +
+                  (f.direction(p.yaw) * (side * 0.15) + f.up * y) * k;
+              obstacle(c, dir, 0.05, 0.15);
             }
           }
-        case _ when d.walk == WalkShape.halfBlock || d.walk == WalkShape.stair:
-          break; // se pisan (un escalón)
+        case _ when d.walk == WalkShape.stair:
+          break; // se pisa (rampa)
         case _ when d.snap == Snap.edge:
           // Paredes, ventanas y vallas de v2: según su alto.
-          for (var y = 0.09; y < d.height; y += 0.18) {
+          for (var y = 0.09; y < d.modelHeight; y += 0.18) {
             capsule(p, 0, 0, y, 0.05, 0.16);
           }
         default:
-          capsule(p, 0, 0, d.height / 2, d.radius,
-              (d.height / 2 - d.radius).clamp(0.0, 1.0),
-              vertical: true);
+          capsule(
+            p,
+            0,
+            0,
+            d.modelHeight / 2,
+            d.modelRadius,
+            (d.modelHeight / 2 - d.modelRadius).clamp(0.0, 1.0),
+            vertical: true,
+          );
       }
     }
     return Float32List.fromList(out);

@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:vector_math/vector_math.dart';
 
@@ -14,7 +15,9 @@ part 'piece_meshes_v2.dart';
 /// marcas de `scenery.fmat`: madera = corteza (veta), piedra = piedra
 /// (vetas y musgo), paja = corteza dorada, el resto color liso.
 abstract final class PieceMeshes {
-  static const _c = BaseRules.cell, _h = BaseRules.wallHeight;
+  // Las mallas se arman en unidades de modelo y se agrandan al final
+  // (`construccion.md` §3.1).
+  static const _c = BaseRules.modelCell, _h = BaseRules.modelLevel;
 
   /// Bajo tierra, para que en pendientes suaves no se vean huecos.
   static const skirt = 0.15;
@@ -33,10 +36,24 @@ abstract final class PieceMeshes {
   static final _cloth = Vector3(0.82, 0.36, 0.3);
 
   /// La malla simple de lejos (`construccion.md` §13) de la pieza [id].
-  static MeshArrays lod(String id) =>
-      _lodOf(build(id), Pieces.of(id)?.walk ?? WalkShape.none);
+  static MeshArrays lod(String id) => _scaled(
+      _lodOf(model(id), Pieces.of(id)?.walk ?? WalkShape.none), id);
 
-  static MeshArrays build(String id) {
+  /// La pieza [id] en el mundo: la de modelo agrandada (§3.1).
+  static MeshArrays build(String id) => _scaled(model(id), id);
+
+  static MeshArrays _scaled(MeshArrays m, String id) {
+    final s = Pieces.of(id)?.scale ?? 1;
+    if (s == 1) return m;
+    final pos = Float32List.fromList(m.positions);
+    for (var i = 0; i < pos.length; i++) {
+      pos[i] *= s;
+    }
+    return MeshArrays(pos, m.normals, m.colors, m.uvs, m.indices);
+  }
+
+  /// La pieza [id] en unidades de modelo (celda 0,4, nivel 0,42).
+  static MeshArrays model(String id) {
     final b = MeshBuilder();
     switch (id) {
       case Pieces.suelo:

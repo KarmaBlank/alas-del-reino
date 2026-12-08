@@ -212,9 +212,9 @@ void main() {
           (type: p.type, x: p.x, z: p.z, h: p.h, yaw: p.yaw),
       ];
       final mine = Blueprint.capture('p1', 'Plano 1', built,
-          i0: 0, j0: 0, i1: 2, j1: 1, lo: 0, hi: 1)!;
+          i0: 0, j0: 0, i1: 3, j1: 1, lo: 0, hi: 1)!;
       expect(mine.pieces.length, built.length);
-      expect(mine.width, 3);
+      expect(mine.width, 4);
       expect(mine.depth, 2);
       final back = Blueprint.fromJson(mine.toJson())!;
       expect(back.pieces.length, mine.pieces.length);
@@ -280,11 +280,15 @@ void main() {
 
     test('en llano no lleva cimiento y el piso no queda enterrado', () {
       final b = Blueprints.of('cabana')!;
-      final s = PlanSeat.seat(b, 0, 0, 0, (x, z) => 0.3);
+      final s = PlanSeat.seat(b, 0, 0, 0, (x, z) => 0.05);
       expect(s.why, isNull);
       expect(s.foundations, 0);
       expect(s.pieces.length, b.pieces.length);
-      expect(s.level * l, greaterThanOrEqualTo(0.3 - PlanSeat.sink));
+      expect(s.level * l, greaterThanOrEqualTo(0.05 - PlanSeat.sink));
+      // Más alto que un nivel justo: zócalo de cimiento y escalón.
+      final up = PlanSeat.seat(b, 0, 0, 0, (x, z) => 0.3);
+      expect(up.level * l, greaterThanOrEqualTo(0.3 - PlanSeat.sink));
+      expect(up.foundations, greaterThan(0));
     });
 
     test('en una loma suave pone cimiento bajo las celdas bajas', () {
@@ -294,8 +298,10 @@ void main() {
       expect(s.why, isNull);
       expect(s.foundations, greaterThan(0));
       final found = s.pieces.sublist(s.pieces.length - s.foundations);
+      expect(found.where((f) => f.type == PlanSeat.foundation), isNotEmpty);
       for (final f in found) {
-        expect(f.type, PlanSeat.foundation);
+        // Cimiento o escalón de entrada, siempre bajo el piso.
+        expect(f.type, isIn([PlanSeat.foundation, Pieces.escalera]));
         expect(f.h, lessThan(s.level * l));
       }
       // Cada cimiento se puede construir: el plano entero no choca.
@@ -345,7 +351,8 @@ void main() {
       expect(c2.first.why, startsWith('Choca con '));
       expect(c2.first.why, isNot('Choca con otro andamio'));
       // Al lado sí.
-      expect(r.host.planClashes(sc.base, b.placed(2, -0.4, 0, 0)), isEmpty);
+      expect(r.host.planClashes(sc.base, b.placed(-0.4 + 5 * c, -0.4, 0, 0)),
+          isEmpty);
     });
 
     test('clic derecho quita una pendiente; la última se lleva el andamio',

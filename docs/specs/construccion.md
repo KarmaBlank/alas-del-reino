@@ -52,7 +52,7 @@ Pruebas: `test/features/building/`.
   como cualquier herramienta.
 - Con el martillo en la mano (a pie, no montado), donde miras aparece el
   **fantasma** de la pieza elegida: verde si se puede, rojo si no (con el
-  motivo abajo). Alcance: **4 u** desde los ojos (~10 celdas).
+  motivo abajo). Alcance: **4 u** desde los ojos (~6 celdas).
 
 | Entrada | Qué hace |
 |---|---|
@@ -86,9 +86,41 @@ Pruebas: `test/features/building/`.
 
 ## 3. La grilla 3D
 
-- Celda horizontal **0,4 u** (como v1) y nivel vertical **0,42 u** (el
-  alto de una pared). Los niveles se cuentan desde el centro de la base
-  (nivel 0 es el suelo de la fogata o de la primera pieza).
+- Celda horizontal **0,7 u** y nivel vertical **0,735 u** (el alto de
+  una pared). Los niveles se cuentan desde el centro de la base (nivel 0
+  es el suelo de la fogata o de la primera pieza).
+
+### 3.1 Escala de la obra (2026-12-08, «es muy pequeña»)
+
+El viajero se dibuja ×1,8 (`primera_persona.md` §2): mide **~0,49 u** y
+sus ojos van a **0,44 u** del suelo. La obra de v2 estaba hecha para el
+viajero viejo (~0,27 u): la pared medía 0,42, el hueco de la puerta 0,32
+y la puerta redonda 0,26; no se entraba y en 1.ª persona se veía por
+encima de las paredes. Se escala **toda la obra ×1,75**
+(`BaseRules.scale`):
+
+| Qué | Antes | Ahora | Respecto del viajero (0,49) |
+|---|---|---|---|
+| Celda | 0,4 | **0,7** | ~2,5 m |
+| Nivel (pared) | 0,42 | **0,735** | ~2,6 m (1,5× el viajero) |
+| Hueco de la puerta | 0,32 | **0,56** | 1,14× (una puerta real: ~1,15×) |
+| Puerta redonda (Hobbit) | 0,26 | **0,56** (radio de modelo 0,13 → 0,16) | igual que la puerta |
+| Muebles (`Snap.free`) | — | **×1,5** | mesa de trabajo 0,24, cofre 0,18 |
+| Formas sólidas, caja de apuntar, superficies (tapa del suelo, faldón, escalera de mano) | — | **×1,75** (muebles ×1,5) | — |
+
+- El **medio bloque** (0,37) ya no es un escalón: lleva costados sólidos
+  como el bloque y se sube por escalera.
+
+- Las mallas se arman en **unidades de modelo** (las de antes: celda
+  0,4, nivel 0,42; `BaseRules.modelCell`, `modelLevel`) y se agrandan al
+  armarlas: ×1,75 las de grilla y ×1,5 los muebles (`PieceDef.scale`).
+  `PieceDef.height` y `radius` ya devuelven el tamaño en el mundo; las
+  formas sólidas y la caja de apuntar escalan igual.
+- Lo que no cambia: el paso del viajero (**0,22 u**, es de la física), la
+  velocidad de la escalera de mano (1,2 u/s), el radio de las obras, los
+  topes de piezas y bases.
+- Parcelas y corrales de la granja crecen solos (leen `BaseRules.cell`):
+  un corral de 2 × 2 celdas mide 1,4 u.
 - **Con grilla**, el fantasma cae en:
   - *celda* (suelos, bloques, escaleras, techos, caminos): el centro de
     una celda de un nivel;
@@ -204,7 +236,7 @@ una pared o un suelo cuesta ~2 del material, un bloque ~3, un camino 1.
 
 - Son losetas de una celda que **siguen el terreno**: se apoyan en el
   suelo bajo su centro y se **inclinan** con la ladera (la normal del
-  terreno), 0,03 u de alto, con un zócalo de 0,1 u. No usan niveles.
+  terreno), 0,05 u de alto, con un zócalo de 0,18 u. No usan niveles.
 - Se pintan arrastrando el clic (§2): cada celda nueva bajo la mira se
   pavimenta y cobra 1 del material.
 - Con grilla, en celdas; sin grilla, la loseta va al punto exacto y gira
@@ -230,8 +262,9 @@ construcción pone **un piso por base cercana** en
   medio bloques y techos planos; rampa de las escaleras (alto lineal a
   lo largo); faldón de los techos inclinados.
 - La pregunta es: **la superficie más alta que no pase de los pies + 0,22
-  u** (un escalón: alcanza para un medio bloque de 0,21 y no para un
-  bloque entero de 0,42). Así, bajo un piso alto se camina por abajo; encima,
+  u** (un escalón: alcanza para un suelo de 0,07, un camino o el borde de
+  una escalera; no para un medio bloque de 0,37 ni un bloque de 0,735,
+  que desde §3.1 se suben con escalera). Así, bajo un piso alto se camina por abajo; encima,
   por arriba; y la escalera te sube de a poco. Fuera de toda pieza, null
   (manda el terreno).
 - La base pone su piso (`floors[('obra', 0)]`) solo con el viajero a pie
@@ -265,18 +298,23 @@ Generados por código (Dart puro, `Blueprints`), fijos y lindos, con
 piezas de §5. Cada uno es una lista de piezas con (tipo, celda, nivel,
 giro) relativa a su esquina:
 
-| Plano | Tamaño | Lleva |
+| Plano | Tamaño (celdas de 0,7) | Lleva |
 |---|---|---|
-| Casa del Hobbit | 4 × 4 celdas | domo de loma de pasto y tierra con pasto, frente de adobe con puerta y ventanas redondas, suelo de madera, farol, mesa y banco |
-| Cabaña de troncos | 3 × 2 | suelo y paredes de madera, puerta, ventanas, techo de paja a dos aguas con hastiales, mesa de trabajo, cofre |
-| Casa de ladrillo | 4 × 2, dos pisos | ladrillo, ventanas con vidrio, escalera interior (sube al este), piso alto, hastiales de ladrillo y techo de tejas |
+| Casa del Hobbit | 5 × 5 (3,5 u) | frente de adobe con **puerta redonda al medio** y dos ventanas redondas, paredes de adobe, suelo de madera; el **domo va encima** (lomas de pasto alrededor y tierra con pasto en el medio, en el nivel 1): adentro todo es piso libre. Farol, mesa, banco y cofre |
+| Cabaña de troncos | 4 × 2 | suelo y paredes de madera, puerta, ventanas, techo de paja a dos aguas con hastiales, mesa de trabajo, cofre |
+| Casa de ladrillo | 4 × 2, dos pisos | ladrillo, ventanas con vidrio, escalera interior (sube al este), piso alto, hastiales de ladrillo y techo de tejas, mesa, cofre |
 | Torre de vigía | 2 × 2, cuatro niveles | sillar, arco, escalera de mano por nivel, baranda y farol arriba |
 | Plaza del pozo | 5 × 5 | losas, pozo de muro bajo, cuatro columnas, faroles y bancos |
 | Corral con establo | 6 × 8 | establo, valla de tablas con portón, postes, camino de grava, nido |
 
-- Los techos a dos aguas son de **una celda por faldón** (sube 0,24 por
-  celda): por eso la cabaña y la casa tienen fondo 2. Un faldón más largo
-  queda para otra pieza.
+- **Las casas sirven de casa**: se entra por la puerta sin nada que la
+  tape (ni adentro ni afuera), el techo queda a un nivel entero (0,735 u)
+  y quedan al menos **3 celdas de piso libres** (sin muebles, escaleras
+  ni bloques) para el lecho, la fogata y moverse; el cofre ya viene. Lo
+  prueban las pruebas de `Blueprints`.
+- Los techos a dos aguas son de **una celda por faldón** (sube 0,42 por
+  celda): por eso la cabaña y la casa tienen fondo 2 (5 m humanos). Un
+  faldón más largo queda para otra pieza.
 
 ### 9.2 Cómo se colocan (recomendación de §14)
 
@@ -301,6 +339,10 @@ giro) relativa a su esquina:
   pegados al suelo, como al ponerlos a mano (§6). Si el desnivel de la
   huella pide más de **2 bloques** de cimiento, el fantasma va rojo:
   «Muy desnivelado: busca un lugar más plano».
+- **Escalón de entrada**: si una puerta (o arco) del nivel 0 queda más de
+  0,15 u sobre el suelo de afuera, el plano agrega una **escalera** en la
+  celda de afuera, del nivel de abajo hasta la puerta (con cimiento
+  debajo si hace falta). Así, con el paso de 0,22 u, siempre se entra.
 - **Choques**: cada pieza se prueba contra lo construido y contra las
   pendientes de otros andamios (`BuildState.planClashes`, las mismas
   reglas que poner una pieza). Si alguna choca, el fantasma va rojo, las
@@ -361,6 +403,14 @@ giro) relativa a su esquina:
   los niveles salen de `h`).
 - Guardado: `mundos/<semilla>/bases.json` (con `"v":2` y los andamios) y
   `jugador_construccion.json` (los planos propios y lo de v1).
+- **Migración de escala (§3.1)**: `bases.json` sin `"v"` o con `"v"` < 2
+  se lee multiplicando **x, z y h** de cada pieza, pendiente de andamio y
+  entrada de deshacer por 1,75 (están en el marco de su base: se agranda
+  alrededor del centro, que no se mueve). Los índices de celda no
+  cambian, así que parcelas, corrales y cofres (por id) siguen igual. Se
+  escribe con `"v":2` y no se vuelve a aplicar. Los planos propios llevan
+  `"v":2`; uno sin versión se agranda igual al leerlo. El anfitrión manda
+  el mundo ya migrado.
 
 ## 11. Lo que sigue de v1 sin cambios
 
@@ -445,6 +495,8 @@ en `flutter build windows --release`.
   grilla 3D, libre, fundar con la primera pieza, caminos, pisos y
   escalera de mano, LOD y fundido (d750767); planos, andamios y planos
   propios (9d86820).
+- Escala ×1,75 de la obra y planos que sirven de casa (2026-12-08, §3.1,
+  §9.1): mallas, formas sólidas, superficies, migración de guardados.
 - Arreglos de planos (2026-12-08, «los esquemas no sirven»): se ven
   claros, avisan choques, se asientan con cimiento, costo y faltantes,
   plano en la mano tras proyectar, caja de Ctrl + C, quitar una

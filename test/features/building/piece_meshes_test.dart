@@ -32,18 +32,20 @@ void main() {
       // Bordes y celdas: no se salen de su celda (más el alero del techo
       // y la mitad de un poste en las puntas).
       if (def.snap == Snap.edge || def.snap == Snap.cell) {
-        const slack = 0.1;
+        // Medidas de modelo agrandadas con la pieza (§3.1).
+        final slack = 0.1 * def.scale;
         expect(minX, greaterThanOrEqualTo(-c / 2 - slack), reason: def.id);
         expect(maxX, lessThanOrEqualTo(c / 2 + slack), reason: def.id);
-        // La hoja de la puerta queda entreabierta hacia adentro (0,14 u).
-        final depth = def.snap == Snap.edge ? 0.15 : c / 2 + slack;
+        // La hoja de la puerta queda entreabierta hacia adentro (0,14 de
+        // modelo; la redonda, de radio 0,16, hasta 0,17).
+        final depth = def.snap == Snap.edge ? 0.18 * def.scale : c / 2 + slack;
         expect(minZ, greaterThanOrEqualTo(-depth), reason: def.id);
         expect(maxZ, lessThanOrEqualTo(depth), reason: def.id);
       }
       if (def.id == Pieces.hastial) {
         // Sube hasta debajo del caballete de la paja.
-        expect(maxY, greaterThan(BaseRules.wallHeight + 0.2));
-        expect(maxY, lessThan(BaseRules.wallHeight + 0.3));
+        expect(maxY, greaterThan(BaseRules.wallHeight + 0.2 * def.scale));
+        expect(maxY, lessThan(BaseRules.wallHeight + 0.3 * def.scale));
       }
     }
   });

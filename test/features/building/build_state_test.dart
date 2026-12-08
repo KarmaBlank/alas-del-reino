@@ -90,12 +90,16 @@ void main() {
 
   group('Grilla y lugares (§4)', () {
     test('suelo a la celda, pared al lado, libres de a 0,1', () {
-      final suelo = GridSnap.snap(Pieces.of(Pieces.suelo)!, 0.13, 0.31, 1);
-      expect(suelo.x, closeTo(0.2, 1e-9));
-      expect(suelo.z, closeTo(0.2, 1e-9));
+      // En celdas de 0,7 (`construccion.md` §3.1): k pasa de las de 0,4.
+      const k = BaseRules.scale;
+      final suelo =
+          GridSnap.snap(Pieces.of(Pieces.suelo)!, 0.13 * k, 0.31 * k, 1);
+      expect(suelo.x, closeTo(0.2 * k, 1e-9));
+      expect(suelo.z, closeTo(0.2 * k, 1e-9));
       expect(suelo.yaw, 0);
-      final pared = GridSnap.snap(Pieces.of(Pieces.pared)!, 0.2, 0.37, 0);
-      expect(pared.z, closeTo(0.4, 1e-9));
+      final pared =
+          GridSnap.snap(Pieces.of(Pieces.pared)!, 0.2 * k, 0.37 * k, 0);
+      expect(pared.z, closeTo(0.4 * k, 1e-9));
       expect(pared.slot, 'e:0:1:0');
       final cofre = GridSnap.snap(Pieces.of(Pieces.cofre)!, 0.234, -0.51, 0.3);
       expect(cofre.x, closeTo(0.2, 1e-9));
@@ -187,7 +191,7 @@ void main() {
       final r = _Room();
       final b = r.found();
       r.build(b, Pieces.suelo, 0.1, 0.1, who: '1');
-      r.build(b, Pieces.suelo, 0.5, 0.1, who: '2');
+      r.build(b, Pieces.suelo, 0.1 + BaseRules.cell, 0.1, who: '2');
       expect(r.host.countOf(b), 2);
       final t = r.host.undoTarget()!;
       expect(t.entry.piece.author, '2');
@@ -216,7 +220,8 @@ void main() {
       final r = _Room();
       final b = r.found();
       for (var k = 0; k < 25; k++) {
-        r.build(b, Pieces.suelo, 0.1 + k * 0.4, 0.1);
+        r.build(b, Pieces.suelo, 0.1 + (k % 5) * BaseRules.cell,
+            0.1 + (k ~/ 5) * BaseRules.cell);
       }
       expect(r.host.undo.length, BuildState.undoKeep);
       expect(r.ask({'k': 'deshacer', 'e': -5}), isEmpty);

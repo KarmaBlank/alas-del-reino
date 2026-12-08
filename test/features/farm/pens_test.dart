@@ -47,7 +47,7 @@ void main() {
       expect(q.x, closeTo(0.5, 1e-9));
       expect(q.z, closeTo(0, 1e-9));
       expect(PenRules.inside(q.x, q.z), isTrue);
-      expect(PenRules.inside(0.9, 0), isFalse);
+      expect(PenRules.inside(PenRules.half + 0.1, 0), isFalse);
     });
   });
 

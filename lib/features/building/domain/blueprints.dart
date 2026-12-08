@@ -52,6 +52,7 @@ class Blueprint {
       quarter.isOdd ? (depth, width) : (width, depth);
 
   Map<String, Object?> toJson() => {
+        'v': 2,
         'id': id,
         'nombre': name,
         'w': width,
@@ -66,6 +67,8 @@ class Blueprint {
     if (m is! Map) return null;
     final list = m['p'];
     if (list is! List) return null;
+    // Uno guardado antes de la escala ×1,75 (§3.1) crece al leerlo.
+    final k = _d(m['v']) >= 2 ? 1.0 : BaseRules.scale;
     final out = <PlanPiece>[];
     for (final e in list.take(maxPieces)) {
       if (e is! List || e.length < 5) continue;
@@ -73,9 +76,9 @@ class Blueprint {
       if (t is! String || Pieces.of(t) == null) continue;
       out.add((
         type: t,
-        x: _d(e[1]),
-        z: _d(e[2]),
-        h: _d(e[3]),
+        x: _d(e[1]) * k,
+        z: _d(e[2]) * k,
+        h: _d(e[3]) * k,
         yaw: _d(e[4]),
       ));
     }
@@ -177,7 +180,8 @@ class PlanSeat {
   final int level;
   final List<PlanPiece> pieces;
 
-  /// Cuántas de [pieces], al final, son cimiento.
+  /// Cuántas de [pieces], al final, agrega el asiento (cimiento y
+  /// escalones de entrada).
   final int foundations;
   final String? why;
 
@@ -190,6 +194,11 @@ class PlanSeat {
   /// Bloques de cimiento como mucho (más: «muy desnivelado»).
   static const maxFoundation = 2;
   static const foundation = Pieces.bloquePiedra;
+
+  /// Una puerta más alta que esto sobre el suelo de afuera lleva escalón.
+  static const doorStep = 0.15;
+
+  static const _doors = {Pieces.puerta, Pieces.puertaRedonda, Pieces.arco};
 
   /// Asienta [bp] girado [quarter] con la esquina en (ox, oz). [groundAt]
   /// da el alto del terreno en el marco de la base.
@@ -248,9 +257,46 @@ class PlanSeat {
         out.add((type: foundation, x: x, z: z, h: (level - m) * l, yaw: 0));
       }
     }
-    final why = blocksFor(bottom) > maxFoundation
-        ? 'Muy desnivelado: busca un lugar más plano'
-        : null;
+    var steep = blocksFor(bottom) > maxFoundation;
+    // Escalón de entrada: una escalera afuera de cada puerta que quede
+    // alta sobre el suelo de afuera (el paso del viajero es 0,22).
+    for (final p in out.sublist(0, base)) {
+      if (!_doors.contains(p.type) || (p.h - floor).abs() > 0.06) continue;
+      final fx = (p.x - ox) / c, fz = (p.z - oz) / c;
+      final int oi, oj;
+      final double yaw;
+      if ((fx - fx.round()).abs() < 1e-6) {
+        final i = fx.round(), j = fz.floor();
+        if (i <= 0) {
+          // Sube hacia +x (como `_e`, de la escalera de la casa).
+          (oi, oj, yaw) = (i - 1, j, 3 * math.pi / 2);
+        } else if (i >= w) {
+          (oi, oj, yaw) = (i, j, math.pi / 2);
+        } else {
+          continue;
+        }
+      } else {
+        final i = fx.floor(), j = fz.round();
+        if (j <= 0) {
+          (oi, oj, yaw) = (i, j - 1, 0.0);
+        } else if (j >= d) {
+          (oi, oj, yaw) = (i, j, math.pi);
+        } else {
+          continue;
+        }
+      }
+      final x = ox + (oi + 0.5) * c, z = oz + (oj + 0.5) * c;
+      if (floor - groundAt(x, z) <= doorStep) continue;
+      out.add((type: Pieces.escalera, x: x, z: z, h: (level - 1) * l, yaw: yaw));
+      // Bajo la escalera, cimiento hasta el suelo.
+      final under = (level - 1) * l - groundAt(x, z);
+      final n = under <= gap ? 0 : ((under - gap) / l).ceil();
+      if (n + 1 > maxFoundation) steep = true;
+      for (var m = 1; m <= n; m++) {
+        out.add((type: foundation, x: x, z: z, h: (level - 1 - m) * l, yaw: 0));
+      }
+    }
+    final why = steep ? 'Muy desnivelado: busca un lugar más plano' : null;
     return PlanSeat(level, out, out.length - base, why);
   }
 }
@@ -331,60 +377,75 @@ abstract final class Blueprints {
   // yaw 0 sube hacia +z; un hastial con yaw π/2 sube hacia +z.
   static const _n = 0.0, _s = math.pi, _e = -math.pi / 2, _w = math.pi / 2;
 
-  /// Casa del Hobbit: loma de pasto, frente de adobe redondo.
+  /// Casa del Hobbit (5 × 5): frente de adobe con la puerta redonda al
+  /// medio; el domo (lomas sobre las paredes y tierra con pasto en el
+  /// medio) va encima: adentro todo es piso libre (§9.1).
   static Blueprint _hobbit() {
     final p = _Plan();
-    p.fill(Pieces.suelo, 4, 4);
-    // Frente (sur): ventana redonda, puerta redonda, ventana redonda.
-    p.edgeX(Pieces.paredAdobe, 0, 0);
-    p.edgeX(Pieces.ventanaRedonda, 1, 0);
-    p.edgeX(Pieces.puertaRedonda, 2, 0);
-    p.edgeX(Pieces.ventanaRedonda, 3, 0);
-    for (var k = 0; k < 4; k++) {
-      p.edgeX(Pieces.paredAdobe, k, 4);
+    const n = 5;
+    p.fill(Pieces.suelo, n, n);
+    // Frente (sur): ventana, puerta al medio, ventana.
+    for (var i = 0; i < n; i++) {
+      p.edgeX(
+          switch (i) {
+            2 => Pieces.puertaRedonda,
+            1 || 3 => Pieces.ventanaRedonda,
+            _ => Pieces.paredAdobe,
+          },
+          i,
+          0);
+    }
+    for (var k = 0; k < n; k++) {
+      p.edgeX(Pieces.paredAdobe, k, n);
       p.edgeZ(Pieces.paredAdobe, 0, k);
-      p.edgeZ(Pieces.paredAdobe, 4, k);
+      p.edgeZ(Pieces.paredAdobe, n, k);
     }
-    // El domo: lomas alrededor y tierra con pasto en el medio.
-    for (var i = 0; i < 4; i++) {
+    // El domo: lomas sobre las paredes (capa de techo) que suben hacia
+    // adentro, y tierra con pasto en el medio, un nivel más arriba.
+    for (var i = 0; i < n; i++) {
       p.cell(Pieces.loma, i, 0, yaw: _n);
-      p.cell(Pieces.loma, i, 3, yaw: _s);
+      p.cell(Pieces.loma, i, n - 1, yaw: _s);
     }
-    for (var j = 1; j < 3; j++) {
+    for (var j = 1; j < n - 1; j++) {
       p.cell(Pieces.loma, 0, j, yaw: _e);
-      p.cell(Pieces.loma, 3, j, yaw: _w);
-      for (var i = 1; i < 3; i++) {
+      p.cell(Pieces.loma, n - 1, j, yaw: _w);
+      for (var i = 1; i < n - 1; i++) {
         p.cell(Pieces.bloqueTierra, i, j, level: 1);
       }
     }
-    p.free(Pieces.farol, 0.5, 0.5);
-    p.free(Pieces.mesaComer, 2.5, 2.4);
-    p.free(Pieces.banco, 2.5, 3.3);
-    return p.done('hobbit', 'Casa del Hobbit', 4, 4);
+    // Muebles contra los costados: el medio y la entrada quedan libres
+    // para el lecho, la fogata y moverse.
+    p.free(Pieces.farol, 0.4, 4.6);
+    p.free(Pieces.mesaComer, 4.4, 3.4);
+    p.free(Pieces.banco, 4.4, 2.5);
+    p.free(Pieces.cofre, 0.45, 0.5);
+    return p.done('hobbit', 'Casa del Hobbit', n, n);
   }
 
-  /// Cabaña de troncos a dos aguas.
+  /// Cabaña de troncos a dos aguas (4 × 2).
   static Blueprint _cabin() {
     final p = _Plan();
-    p.fill(Pieces.suelo, 3, 2);
+    p.fill(Pieces.suelo, 4, 2);
     p.edgeX(Pieces.pared, 0, 0);
     p.edgeX(Pieces.puerta, 1, 0);
     p.edgeX(Pieces.ventana, 2, 0);
+    p.edgeX(Pieces.pared, 3, 0);
     p.edgeX(Pieces.ventana, 0, 2);
     p.edgeX(Pieces.pared, 1, 2);
-    p.edgeX(Pieces.ventana, 2, 2);
+    p.edgeX(Pieces.pared, 2, 2);
+    p.edgeX(Pieces.ventana, 3, 2);
     // Los costados son hastiales: suben hacia el caballete (z = 1 celda).
     p.edgeZ(Pieces.hastial, 0, 0, yaw: _w);
     p.edgeZ(Pieces.hastial, 0, 1, yaw: _w + math.pi);
-    p.edgeZ(Pieces.hastial, 3, 0, yaw: _w);
-    p.edgeZ(Pieces.hastial, 3, 1, yaw: _w + math.pi);
-    for (var i = 0; i < 3; i++) {
+    p.edgeZ(Pieces.hastial, 4, 0, yaw: _w);
+    p.edgeZ(Pieces.hastial, 4, 1, yaw: _w + math.pi);
+    for (var i = 0; i < 4; i++) {
       p.cell(Pieces.techo, i, 0, yaw: _n);
       p.cell(Pieces.techo, i, 1, yaw: _s);
     }
-    p.free(Pieces.mesa, 0.5, 1.4);
-    p.free(Pieces.cofre, 2.5, 1.5);
-    return p.done('cabana', 'Cabaña de troncos', 3, 2);
+    p.free(Pieces.mesa, 0.5, 1.5);
+    p.free(Pieces.cofre, 3.5, 1.6);
+    return p.done('cabana', 'Cabaña de troncos', 4, 2);
   }
 
   /// Casa de ladrillo de dos pisos con escalera adentro.
@@ -428,7 +489,8 @@ abstract final class Blueprints {
       p.cell(Pieces.techoTejas, i, 0, level: 1, yaw: _n);
       p.cell(Pieces.techoTejas, i, 1, level: 1, yaw: _s);
     }
-    p.free(Pieces.mesaComer, 1.0, 1.0);
+    p.free(Pieces.mesaComer, 1.5, 1.5);
+    p.free(Pieces.cofre, 0.5, 1.6);
     p.free(Pieces.farol, 0.4, 1.6, level: 1);
     return p.done('casa_ladrillo', 'Casa de ladrillo', 4, 2);
   }

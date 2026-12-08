@@ -127,10 +127,10 @@ void main() {
 
     test('caminos: pegados al terreno, con grilla o sin ella', () {
       double hill(double x, double z) => 0.1 * x;
-      final p = BuildGrid.place(path, ground(1.1, 0.1, 0.11), 0,
+      final p = BuildGrid.place(path, ground(2.5 * C - 0.1, 0.1, 0.11), 0,
           grid: true, groundAt: hill);
       expect(p.slot, 'p:2:0');
-      expect(p.h, closeTo(0.1 * 1.0, 1e-9));
+      expect(p.h, closeTo(0.1 * 2.5 * C, 1e-9));
       final q = BuildGrid.place(path, ground(1.13, 0.1, 0.113), 0,
           grid: false, groundAt: hill);
       expect(q.h, closeTo(0.113, 1e-9));
@@ -156,25 +156,29 @@ void main() {
         wp(2, 0.2, 0.2, L, WalkShape.slab),
       ]);
       // Abajo: el suelo de abajo (el de arriba es techo).
-      expect(w.floorAt(0.2, 0.2, 0.03), closeTo(0.03, 1e-9));
+      const top = WalkSurfaces.slabTop;
+      expect(w.floorAt(0.2, 0.2, top), closeTo(top, 1e-9));
       // Arriba: el piso alto.
-      expect(w.floorAt(0.2, 0.2, L + 0.03), closeTo(L + 0.03, 1e-9));
+      expect(w.floorAt(0.2, 0.2, L + top), closeTo(L + top, 1e-9));
       // Fuera: manda el terreno.
       expect(w.floorAt(1.5, 1.5, 0), isNull);
     });
 
     test('un bloque se sube solo si es un escalón', () {
+      // Desde la escala ×1,75 (§3.1) un medio bloque (0,37) ya no lo es:
+      // se sube por escalera; parado arriba, se pisa.
       final w = WalkSurfaces([wp(1, 0.2, 0.2, 0, WalkShape.halfBlock)]);
-      expect(w.floorAt(0.2, 0.2, 0.1), closeTo(L / 2, 1e-9));
+      expect(w.floorAt(0.2, 0.2, 0.1), isNull);
+      expect(w.floorAt(0.2, 0.2, L / 2), closeTo(L / 2, 1e-9));
       final b = WalkSurfaces([wp(1, 0.2, 0.2, 0, WalkShape.block)]);
       expect(b.floorAt(0.2, 0.2, 0.0), isNull);
     });
 
     test('la escalera sube un nivel a lo largo de su celda', () {
-      final w = WalkSurfaces([wp(1, 0.2, 0.2, 0, WalkShape.stair)]);
+      final w = WalkSurfaces([wp(1, C / 2, C / 2, 0, WalkShape.stair)]);
       var feet = 0.0;
-      for (var z = 0.01; z < 0.4; z += 0.02) {
-        final f = w.floorAt(0.2, z, feet);
+      for (var z = 0.01; z < C; z += 0.02) {
+        final f = w.floorAt(C / 2, z, feet);
         expect(f, isNotNull, reason: 'z=$z');
         expect(f! - feet, lessThan(WalkSurfaces.stepUp));
         feet = f;
