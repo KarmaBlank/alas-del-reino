@@ -484,7 +484,56 @@ void main() {
         expect(p.length, closeTo(base.radiusAt(ff.face, ff.u, ff.v), 2e-3));
       }
       expect(onEdge, greaterThan(4));
+      // Origen en la rejilla (costuras sin rendijas de redondeo).
+      for (final x in [dug.origin.x, dug.origin.y, dug.origin.z]) {
+        expect(x % originGrid, 0);
+      }
+      // Lejos del hoyo no hay caras que miren hacia abajo (el borde no
+      // deja cuadros sin área volteados).
+      for (var t = 0; t < dug.indices.length; t += 3) {
+        Vector3 at(int k) => dug.origin +
+            Vector3(dug.positions[k * 3], dug.positions[k * 3 + 1],
+                dug.positions[k * 3 + 2]);
+        final a = at(dug.indices[t]), b = at(dug.indices[t + 1]),
+            cc = at(dug.indices[t + 2]);
+        final nrm = (b - a).cross(cc - a);
+        if (nrm.length < 1e-9 || a.distanceTo(c) < 1) continue;
+        expect(nrm.normalized().dot(a.normalized()), greaterThan(0.3));
+      }
       expect(dug.uvs.length, dug.positions.length ~/ 3 * 2);
+    });
+
+    test('las paredes de un túnel son de tierra, no del pasto', () {
+      final base = DigBase.of(const PlanetConfig(seed: 42));
+      final chunk = VoxelGrid.chunkKey(2, 3000, 3100);
+      final face = VoxelGrid.faceOfChunk(chunk);
+      final i = VoxelGrid.ciOf(chunk) * VoxelGrid.chunk + 8;
+      final j = VoxelGrid.cjOf(chunk) * VoxelGrid.chunk + 8;
+      final dir = VoxelGrid.columnDirection(VoxelGrid.columnKey(face, i, j));
+      final f = VoxelGrid.faceUv(dir);
+      final top = base.radiusAt(f.face, f.u, f.v);
+      final side = dir.cross(Vector3(0, 1, 0)).normalized();
+      // Picando hacia adelante y abajo, como en 1.ª persona.
+      final ops = [
+        for (var k = 0; k < 5; k++)
+          DigOp.dig(dir * (top - 0.08 - 0.12 * k) + side * (0.12 * k)),
+      ];
+      final m = buildDigChunk(base, chunk, ops, 0);
+      final g = base.at(f.face, f.u, f.v).color;
+      var walls = 0;
+      for (var k = 0; k < m.positions.length ~/ 3; k++) {
+        final p = m.origin +
+            Vector3(m.positions[k * 3], m.positions[k * 3 + 1],
+                m.positions[k * 3 + 2]);
+        final dug = ops.fold(0.0, (w, o) => math.max(w, o.weight(p.x, p.y, p.z)));
+        if (dug < 0.25) continue;
+        walls++;
+        // Ni un vértice cavado con el verde del pasto.
+        final cr = m.colors[k * 4], cg = m.colors[k * 4 + 1];
+        expect((cr - g.r).abs() + (cg - g.g).abs(), greaterThan(0.05));
+        expect(cg, lessThan(cr + 0.05)); // tierra: no más verde que roja
+      }
+      expect(walls, greaterThan(10));
     });
   });
 }

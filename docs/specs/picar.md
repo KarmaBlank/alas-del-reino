@@ -108,7 +108,10 @@ Se apoya en `terrain_voxels.md` (el terreno como densidad facetada),
 
 - **Color**: a menos de 0,1 u de la superficie natural, el color del
   terreno (el mismo que el parche: no se nota dónde empieza lo picado);
-  más hondo, el del material.
+  más hondo, el del material. **Lo que cavó una operación** (paredes y
+  techo de un hoyo, aunque estén cerca de la superficie) toma el color
+  de lo de adentro (sin el pasto de la capa de arriba) según su peso: el
+  borde del hoyo se funde y la pared nunca queda verde.
 - Objetos: `pico_piedra` (herramienta, receta a mano: 3 palos, 3
   piedras, 2 fibras; se aprende al recoger piedra), `tierra`, `arena`,
   `nieve`, `barro` y `piedra`. Ya no hay «cubos de voxel» para
@@ -168,7 +171,11 @@ se re-malla desde la densidad modificada:
   que nunca peleen en profundidad, **salvo esos vértices del borde**, que
   quedan justo en el suelo: si subieran, entre la malla y el parche
   quedaría una rendija por donde se ve lo hundido (una línea negra en el
-  pasto).
+  pasto). Los cuadros que caen enteros sobre la línea del borde (sin
+  área, con la normal al azar) no se emiten.
+- El origen de cada trozo va en una rejilla de 64 u (exacta en float32):
+  los vecinos comparten origen y la costura entre trozos no abre
+  rendijas de redondeo.
 - Lo hundido baja solo la posición: las **normales** (y los charcos) del
   parche salen del suelo natural. Si no, los vértices vecinos de lo
   hundido quedan con la normal torcida y alrededor del cráter se ven

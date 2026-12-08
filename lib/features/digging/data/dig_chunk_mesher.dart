@@ -168,8 +168,14 @@ DigChunkMesh buildDigChunk(
   final vc = vp.length ~/ 3;
   final center = VoxelGrid.direction(face, VoxelGrid.edge(i0 + n ~/ 2),
       VoxelGrid.edge(j0 + n ~/ 2));
-  final origin =
-      center * base.radiusAt(face, VoxelGrid.edge(i0 + n ~/ 2), VoxelGrid.edge(j0 + n ~/ 2));
+  // El origen, en una rejilla de [originGrid] u: los trozos vecinos
+  // comparten el mismo (casi siempre) y cada uno es exacto en float32, así
+  // la costura entre trozos no abre rendijas de redondeo (líneas negras).
+  final c0 = center *
+      base.radiusAt(face, VoxelGrid.edge(i0 + n ~/ 2), VoxelGrid.edge(j0 + n ~/ 2));
+  double snap(double x) => (x / originGrid).roundToDouble() * originGrid;
+  final origin = Vector3(snap(c0.x), snap(c0.y), snap(c0.z));
+  final snappedV = Uint8List(vc);
   final pos = Float32List(vc * 3), nor = Float32List(vc * 3);
   final col = Float32List(vc * 4), uv = Float32List(vc * 2);
   final world = List<Vector3>.filled(vc, Vector3.zero());
@@ -196,7 +202,10 @@ DigChunkMesh buildDigChunk(
       snapped = true;
     }
     final g = base.at(face, u, v);
-    if (snapped) r = g.radius;
+    if (snapped) {
+      r = g.radius;
+      snappedV[k] = 1;
+    }
     final d = VoxelGrid.direction(face, u, v);
     final w = d * (snapped ? r : r + digLift);
     world[k] = w;
@@ -208,9 +217,18 @@ DigChunkMesh buildDigChunk(
     // sumado), el del material (§3).
     final above = r - g.radius;
     final added = DigOps.addedAt(w.x, w.y, w.z, ops);
-    final m = DigOps.materialAt(
-        above, added, (depth) => DigRules.natural(g.biome, depth));
-    final (cr, cg, cb) = _color(m, g.color, above, added != null);
+    // Cuánto lo cavó o aplanó alguna operación: las paredes y el techo de
+    // un hoyo son del material de adentro aunque estén cerca de la
+    // superficie (si no, quedaban verdes y a la sombra casi negras).
+    var dug = 0.0;
+    for (final o in ops) {
+      if (o.kind == DigOpKind.add) continue;
+      final wo = o.weight(w.x, w.y, w.z);
+      if (wo > dug) dug = wo;
+    }
+    final m = DigOps.materialAt(above, added,
+        (depth) => DigRules.natural(g.biome, dug > 0 ? math.max(1, depth) : depth));
+    final (cr, cg, cb) = _color(m, g.color, above, added != null, dug);
     col
       ..[k * 4] = cr
       ..[k * 4 + 1] = cg
@@ -227,6 +245,8 @@ DigChunkMesh buildDigChunk(
   final nacc = List<Vector3>.generate(vc, (_) => Vector3.zero());
   void quad(int a, int b2, int c, int d, Vector3 out) {
     if (a < 0 || b2 < 0 || c < 0 || d < 0) return;
+    // Todo sobre la línea del borde: un cuadro sin área (volteado al azar).
+    if (snappedV[a] + snappedV[b2] + snappedV[c] + snappedV[d] == 4) return;
     final n1 = (world[b2] - world[a]).cross(world[c] - world[a]);
     final flip = n1.dot(out) < 0;
     final tris = flip ? [a, c, b2, a, d, c] : [a, b2, c, a, c, d];
@@ -299,14 +319,19 @@ DigChunkMesh buildDigChunk(
       chunk, origin, pos, nor, col, uv, Uint32List.fromList(idx));
 }
 
+/// Rejilla del origen de los trozos (u): múltiplos exactos en float32.
+const originGrid = 64.0;
+
 /// Color lineal de un vértice: el del terreno [top] en la superficie
-/// natural, que pasa al del material entre 0,05 y 0,15 u de hondura (o
-/// el del material sumado).
+/// natural, que pasa al del material entre 0,05 y 0,15 u de hondura, o en
+/// cuanto lo cava una operación ([dug], su peso: el borde del hoyo se
+/// funde); o el del material sumado.
 (double, double, double) _color(
-    DigMaterial m, LinearColor top, double above, bool added) {
+    DigMaterial m, LinearColor top, double above, bool added, double dug) {
   final (mr, mg, mb) = DigRules.color(m, top);
   if (added && above > 0.03) return (mr, mg, mb);
-  final t = ((-above - 0.05) / 0.1).clamp(0.0, 1.0);
+  final t = math.max(((-above - 0.05) / 0.1).clamp(0.0, 1.0),
+      (dug / 0.25).clamp(0.0, 1.0));
   return (
     top.r + (mr - top.r) * t,
     top.g + (mg - top.g) * t,
