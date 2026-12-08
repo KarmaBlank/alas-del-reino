@@ -200,7 +200,40 @@ se lanza en cualquier parte. Por eso:
   da la largada a todos desde ahí.
 - Después vienen las **pistas de carreras** (punto de interés,
   `worldgen.md`) y el **altar de carreras** de la base
-  (`loop_criaturas.md` §12.1).
+  (`loop_criaturas.md` §12.1). Hechos: el arco de vuelo de cada pista
+  (§3.2) y el panel del altar (`carreras_tierra_agua.md` §5.1).
+
+### 3.2 El arco de vuelo de las pistas (Aprobado, 2026-12-08)
+
+Pedido del dueño: «terminar todo lo pendiente». Desde que la C agacha,
+las pistas del atlas no tenían cómo largar la carrera aérea (quedó
+«pendiente: su propia puerta, como el rayo»). Ahora cada sitio `track`
+tiene un **arco de vuelo**:
+
+- Un **aro dorado** de 6 u de radio, **de pie**, sobre el centro del
+  sitio. Su eje es el rumbo de la carrera (el de siempre de la pista:
+  razón áurea por su id). El borde de abajo queda **8 u** sobre lo más
+  alto del suelo o del agua bajo él (se mira el centro y dos anillos de
+  8 muestras, a 3 u y a 8 u). Un hilo de luz baja del aro al suelo, como
+  en los aros de un santuario, para verlo de lejos.
+- Aparece con fundido a ≤ **1500 u** y se va con fundido (se revisa
+  cada 1 s). Es un solo aro y un hilo por pista: 2 dibujos, sin sombra.
+- **Cruzarlo volando, montado en el ave**, larga la carrera aérea con
+  salida en el centro del aro, hacia su eje. Desde el podio, cruzarlo es
+  la revancha (igual que el rayo de un santuario). Caminando o en una
+  compañera de tierra no cuenta. Se cruza como un aro de santuario (el
+  plano, a ≤ radio + 1 u del centro), así no depende de la rapidez.
+- Se rearma al alejarse **30 u** del borde del aro.
+- Su nombre: «Arco de vuelo · N u» a ≤ 900 u; a ≤ 200 u, «Arco de vuelo
+  · crúzalo volando en tu ave: carrera».
+- **N** sin carrera, a ≤ 120 u de un arco, larga la misma carrera (como
+  junto a un santuario despierto).
+- En coop no cambia nada: la salida viaja en `pide` como la de un
+  santuario, y el anfitrión da la largada a todos.
+- Pruebas (`track_air_gate_test.dart`): el aro está de pie sobre lo más
+  alto del suelo, con su eje tangente; se cruza por el medio y no por al
+  lado, en los dos sentidos y a 300 u/s; es el mismo cada vez; la salida
+  es su centro hacia su eje.
 
 ## 4. Santuarios dormidos (lo cooperativo)
 

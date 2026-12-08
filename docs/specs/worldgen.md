@@ -444,11 +444,10 @@ class WorldAtlas {
     (para la sesión de plumas y santuarios y para la fase 5).
   - `track`, `arena`, `giantTree`: llanos largos, hoyas y valles
     húmedos (fases 2, 11 y 12).
-  - **Pistas ya jugables**: `LoopController._raceStart` (`coop_loop.md`
-    §3.1) también larga la carrera desde una pista a ≤ 120 u (más su
-    radio), con una salida fija por pista. Todavía no tienen marca
-    visible: se encuentran por el aviso al pulsar C en un llano (decisión
-    simple para esta fase; la marca llega con la fase 12).
+  - **Pistas jugables**: cada sitio `track` tiene su **arco de vuelo**
+    (un aro dorado que larga la carrera aérea al cruzarlo volando,
+    `coop_loop.md` §3.2) y su poste de tierra y, si hay agua honda cerca,
+    su muelle (`carreras_tierra_agua.md` §3).
 - **Nadie pinta encima de un mayor sin pedirlo**: un sitio guarda el
   `landmarkId` si está pegado a uno; la feature que lo use decide.
 - **Estado**: el atlas es función pura de la semilla y de

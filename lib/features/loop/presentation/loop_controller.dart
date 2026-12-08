@@ -15,6 +15,7 @@ import '../domain/beam_gate.dart';
 import '../domain/feather_field.dart';
 import '../domain/flight_progress.dart';
 import '../domain/shrine_field.dart';
+import '../domain/track_air_gate.dart';
 
 /// Lo que muestra el HUD de plumas (arriba al centro, 3 s).
 typedef LoopHud = ({String line, String? detail, bool levelUp});
@@ -118,6 +119,18 @@ class LoopController {
 
   // ── Estela ─────────────────────────────────────────────────────────
 
+  // Arcos de vuelo de las pistas (`coop_loop.md` §3.2).
+
+  /// Los aros dorados de las pistas cercanas, por id de sitio.
+  final Map<int, ({ShrineGate gate, Node node})> _trackGates = {};
+
+  /// Arcos que ya largaron (se rearman al alejarte).
+  final Set<int> _trackUsed = {};
+
+  /// La salida que pidió el arco recién cruzado (la lee [_raceStart]).
+  ({vm.Vector3 at, vm.Vector3 forward})? _gateStart;
+  double _trackScanAt = -1;
+
   PreprocessedMaterial? _trailMat;
   Node? _trail;
   final List<vm.Vector3> _trailPts = [];
@@ -155,6 +168,11 @@ class LoopController {
       _shrineScanAt = now + 1.0;
       _scanShrines(pos);
     }
+    if (now >= _trackScanAt) {
+      _trackScanAt = now + 1.0;
+      _scanTrackGates(pos, now);
+    }
+    _stepTrackGates(pos);
     _pickFeathers(pos);
     _animateFeathers(now);
     _stepShrines(pos, now);
@@ -176,6 +194,11 @@ class LoopController {
     }
     _shrineViews.clear();
     _rules.clear();
+    for (final g in _trackGates.values) {
+      game.scene.remove(g.node);
+    }
+    _trackGates.clear();
+    _trackUsed.clear();
     _seed = seed;
     final world = game.flightWorld;
     final clouds = game.cloudField;
@@ -612,6 +635,8 @@ class LoopController {
   /// [raceReach]): 14 u sobre el pedestal, mirando hacia un rumbo que
   /// sale de su semilla. Todos los jugadores arman el mismo circuito.
   ({vm.Vector3 at, vm.Vector3 forward})? _raceStart() {
+    final forced = _gateStart;
+    if (forced != null) return forced;
     final pos = game.localState.active.position;
     for (final v in _shrineViews.values) {
       final s = v.shrine;
@@ -631,25 +656,11 @@ class LoopController {
         forward: a * math.cos(angle) + b * math.sin(angle),
       );
     }
-    // Las pistas del atlas (`worldgen.md` §14): siempre abiertas, con una
-    // salida fija por pista.
-    final atlas = game.config?.atlas;
-    if (atlas != null) {
-      final tracks = atlas.sitesNear(pos, raceReach + 150,
-          kinds: const {SiteKind.track});
-      for (final t in tracks) {
-        final ground = atlas.radius + math.max(t.height, 0.0);
-        final at = t.direction * ground;
-        if (at.distanceTo(pos) > raceReach + t.radius) continue;
-        final up = t.direction;
-        final ref = up.x.abs() < 0.9 ? vm.Vector3(1, 0, 0) : vm.Vector3(0, 0, 1);
-        final a = up.cross(ref)..normalize();
-        final b = up.cross(a)..normalize();
-        final angle = ((t.id * 0.6180339887) % 1.0) * 2 * math.pi;
-        return (
-          at: at + up * 14,
-          forward: a * math.cos(angle) + b * math.sin(angle),
-        );
+    // Las pistas del atlas (`worldgen.md` §14): su arco de vuelo, si
+    // está cerca (N desde ahí).
+    for (final g in _trackGates.values) {
+      if (g.gate.center.distanceTo(pos) <= raceReach) {
+        return TrackAirGate.start(g.gate);
       }
     }
     return null;
@@ -719,8 +730,117 @@ class LoopController {
           : s.position;
       out.add((at: tagBase + up * 8, name: name, far: 0.0));
     }
+    // El arco de vuelo más cercano (§3.2).
+    ShrineGate? gate;
+    var gateD = double.infinity;
+    for (final g in _trackGates.values) {
+      final d = g.gate.center.distanceTo(pos);
+      if (d < gateD) {
+        gateD = d;
+        gate = g.gate;
+      }
+    }
+    if (gate != null && gateD < 900) {
+      out.add((
+        at: gate.center + gate.center.normalized() * (gate.radius + 2),
+        name: gateD < 200
+            ? 'Arco de vuelo · crúzalo volando en tu ave: carrera'
+            : 'Arco de vuelo · ${gateD.round()} u',
+        far: 0.0,
+      ));
+    }
     return out;
   }
+
+  // ── Arcos de vuelo (§3.2) ──────────────────────────────────────────
+
+  /// Cada 1 s: aparecen con fundido los arcos de las pistas a ≤
+  /// [TrackAirGate.showRange] u y se van los que quedaron lejos.
+  void _scanTrackGates(vm.Vector3 pos, double now) {
+    final atlas = game.config?.atlas;
+    if (atlas == null) return;
+    final sites = atlas.sitesNear(pos.normalized(), TrackAirGate.showRange,
+        kinds: const {SiteKind.track});
+    final seen = <int>{};
+    for (final site in sites) {
+      seen.add(site.id);
+      if (_trackGates.containsKey(site.id)) continue;
+      final gate = TrackAirGate.of(site, game.flightWorld.surfaceRadius);
+      final node = _trackGateNode(gate);
+      game.scene.add(node);
+      node.scale = vm.Vector3.all(0.001);
+      _fades[node] = (start: now, grow: true, remove: false);
+      _trackGates[site.id] = (gate: gate, node: node);
+    }
+    for (final id in _trackGates.keys.toList()) {
+      if (seen.contains(id)) continue;
+      final g = _trackGates.remove(id)!;
+      _fades[g.node] = (start: now, grow: false, remove: true);
+      _trackUsed.remove(id);
+    }
+  }
+
+  /// El aro dorado parado y un hilo de luz hasta el suelo. El nodo queda
+  /// sin giro en su centro: el aro y el hilo giran cada uno lo suyo.
+  Node _trackGateNode(ShrineGate g) {
+    final up = g.center.normalized();
+    final root = Node(name: 'arco-de-vuelo')..position = g.center;
+    root.add(Node(
+      mesh: Mesh(
+          TorusGeometry(radius: g.radius, tubeRadius: g.radius / 12,
+              radialSegments: 40, tubularSegments: 8),
+          _lampOn),
+    )
+      ..shadowCastingMode = ShadowCastingMode.off
+      ..rotation = vm.Quaternion.fromTwoVectors(vm.Vector3(0, 1, 0), g.axis));
+    final floor = g.ground;
+    if (floor != null) {
+      final bottom = g.center - up * g.radius;
+      final drop = (bottom - floor).dot(up);
+      if (drop > 0.5) {
+        root.add(Node(
+          mesh: Mesh(CuboidGeometry(vm.Vector3(0.12, 1, 0.12)), _lampOff),
+        )
+          ..shadowCastingMode = ShadowCastingMode.off
+          ..position = (bottom + floor) * 0.5 - g.center
+          ..rotation = vm.Quaternion.fromTwoVectors(vm.Vector3(0, 1, 0), up)
+          ..scale = vm.Vector3(1, drop, 1));
+      }
+    }
+    return root;
+  }
+
+  /// Cruzar volando un arco, montado en el ave, larga la carrera aérea de
+  /// esa pista (o, desde el podio, la revancha), como el rayo de un
+  /// santuario. Se rearma al alejarte [TrackAirGate.rearm] u.
+  void _stepTrackGates(vm.Vector3 pos) {
+    final r = race;
+    final from = _last;
+    if (r == null || from == null || _trackGates.isEmpty) return;
+    final state = game.localState;
+    final flying = state.mounted && !state.active.isGrounded;
+    for (final e in _trackGates.entries) {
+      final g = e.value.gate;
+      if (_trackUsed.contains(e.key)) {
+        if (g.center.distanceTo(pos) > TrackAirGate.rearm + g.radius) {
+          _trackUsed.remove(e.key);
+        }
+        continue;
+      }
+      if (!flying || !g.crossed(from, pos, slack: TrackAirGate.slack)) {
+        continue;
+      }
+      _trackUsed.add(e.key);
+      _gateStart = TrackAirGate.start(g);
+      try {
+        r.startFromGate();
+      } finally {
+        _gateStart = null;
+      }
+      return;
+    }
+  }
+
 
   // ── Online ─────────────────────────────────────────────────────────
 
