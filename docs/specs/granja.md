@@ -98,6 +98,10 @@ Las dos van en la mano derecha (herramienta, de a 1).
   sombra deja ~×0,4. Por eso el color es el #5a3d26 ×0,6 (0,21/0,14/
   0,085): tal cual se veía tostado claro (~#c8a070) y pasado a lineal,
   negro (prueba del 2026-12-08).
+- **Picar, aplanar y sumar** (`picar.md`) no tocan el suelo a menos de
+  0,3 u de una celda arada (más el radio de la esfera): «Hay huerta
+  aquí». Si no, el cantero quedaba colgando sobre el hoyo
+  (`PlotRules.near`, guardia en `DigController.guards`).
 - **Regada** se ve más oscura sin llegar a negro (`FarmMeshes.wetTint`,
   ×0,6–0,65).
 - Sobre lo arado **no crece pasto**: se esconde la tesela de hierba

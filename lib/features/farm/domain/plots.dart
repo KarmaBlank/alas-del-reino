@@ -59,6 +59,21 @@ abstract final class PlotRules {
     return false;
   }
 
+  /// Si el punto (x, z) del marco de la base está a ≤ [reach] del
+  /// cuadrado de alguna celda arada (§4.2: picar no deja el cantero
+  /// colgando).
+  static bool near(Iterable<int> keys, double x, double z, double reach) {
+    const h = BaseRules.cell / 2;
+    for (final k in keys) {
+      final (i, j) = unkey(k);
+      final (cx, cz) = center(i, j);
+      final dx = math.max((cx - x).abs() - h, 0.0);
+      final dz = math.max((cz - z).abs() - h, 0.0);
+      if (dx * dx + dz * dz <= reach * reach) return true;
+    }
+    return false;
+  }
+
   static (double, double) center(int i, int j) =>
       ((i + 0.5) * BaseRules.cell, (j + 0.5) * BaseRules.cell);
 

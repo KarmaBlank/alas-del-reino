@@ -1363,6 +1363,21 @@ class FarmController {
     if (dirty) g.refreshHidden();
   }
 
+  /// Guardia del pico (`picar.md`, §4.2): hay una celda arada a ≤
+  /// [reach] de [center] (en el plano de la base).
+  bool plotNear(vm.Vector3 center, double reach) {
+    if (_state.plots.isEmpty) return false;
+    final b = build();
+    for (final e in _state.plots.entries) {
+      final base = b.bases[e.key];
+      if (base == null || e.value.isEmpty) continue;
+      if (base.center.distanceTo(center) > 60) continue;
+      final l = base.frame.toLocal(center);
+      if (PlotRules.near(e.value.keys, l.x, l.z, reach)) return true;
+    }
+    return false;
+  }
+
   bool _grassHidden(vm.Vector3 center) {
     if (_grassPrev?.call(center) ?? false) return true;
     if (_state.plots.isEmpty) return false;

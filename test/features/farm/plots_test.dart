@@ -1,3 +1,4 @@
+import 'package:alas_del_reino/features/building/domain/base_grid.dart';
 import 'package:alas_del_reino/features/building/domain/build_state.dart';
 import 'package:alas_del_reino/features/building/domain/pieces.dart';
 import 'package:alas_del_reino/features/building/domain/plants.dart';
@@ -248,5 +249,18 @@ void main() {
         FarmItems.dardo]) {
       expect(Recipes.all.any((r) => r.result == id), isTrue, reason: id);
     }
+  });
+
+  test('guardia del pico: nada a menos de 0,3 u de una celda arada', () {
+    final keys = [PlotRules.key(0, 0)];
+    const c = BaseRules.cell;
+    // Dentro de la celda, y al lado hasta 0,3 u de su borde.
+    expect(PlotRules.near(keys, c / 2, c / 2, 0.3), isTrue);
+    expect(PlotRules.near(keys, c + 0.29, c / 2, 0.3), isTrue);
+    expect(PlotRules.near(keys, c + 0.31, c / 2, 0.3), isFalse);
+    // En diagonal mide a la esquina.
+    expect(PlotRules.near(keys, c + 0.2, c + 0.2, 0.3), isTrue);
+    expect(PlotRules.near(keys, c + 0.25, c + 0.25, 0.3), isFalse);
+    expect(PlotRules.near(const [], 0, 0, 5), isFalse);
   });
 }
