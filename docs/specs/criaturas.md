@@ -704,6 +704,9 @@ media pantalla. Regla: si la cámara está a menos de `0,35 × tamaño +
 0,3` u de alguna articulación de la criatura, esa criatura no se dibuja
 ese cuadro; vuelve a verse al alejarse un 30 % más (sin parpadeo en el
 borde). Montada nunca se oculta (la cámara va sobre ella a propósito).
+En primera persona no se oculta ninguna: la cámara es los ojos del
+viajero y la compañera de al lado tiene que verse para montarla a pie
+(arreglo del 2026-12-08).
 Costo: una distancia al centro por criatura y, solo si está cerca, una
 por articulación.
 

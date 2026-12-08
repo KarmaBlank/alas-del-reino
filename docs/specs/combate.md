@@ -1214,6 +1214,10 @@ coop. `--prueba` trae el ave domada y un **volador de práctica**.
   afuera, **X** la llama a recogerte (acelera ×6). Si en 8 s llega a la
   distancia de montar, **te monta sola** («¡… te recogió!»). Sirve para
   saltar de la montura al galope, pegar en caída y que te levante.
+  Mientras viene corre a tu **costado** (a `0,3 × tamaño` u), no a su
+  puesto de seguir: ese queda detrás a ~`1,1 × (1,5 + 1,2 × tamaño)` u,
+  fuera del alcance de montar (`1,2 + 1,6 × tamaño`, medido al centro
+  del cuerpo), y antes del arreglo del 2026-12-08 nunca llegaba.
 - **En el agua, volver a montar nadando**: lo mismo con una montura de
   agua mientras nadas.
 - El «viene a recogerte» dura 8 s y no se guarda: al cargar no hay

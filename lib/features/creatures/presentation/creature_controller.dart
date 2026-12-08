@@ -9,6 +9,7 @@ import '../../planet/domain/water_ripples.dart';
 import '../../mount/domain/ride.dart';
 import '../../planet/domain/world_atlas.dart';
 import '../../world/presentation/world_game.dart';
+import '../domain/mount_pickup.dart';
 import '../domain/creature_state_codec.dart';
 import '../data/creature_store.dart';
 import '../data/creature_world_adapter.dart';
@@ -475,7 +476,7 @@ class CreatureController {
     return true;
   }
 
-  static double _mountReach(_Live c) => 1.2 + 1.6 * c.genome.size;
+  static double _mountReach(_Live c) => MountPickup.reach(c.genome.size);
 
   /// La compañera montable como objetivo único de la E (`recursos.md`
   /// §5.1): se monta solo si es el objetivo.
@@ -1130,9 +1131,12 @@ class CreatureController {
     var alpha = l.clock.alpha;
 
     if (model != null) {
+      // Solo en 3.ª persona: en 1.ª la cámara es los ojos del viajero y
+      // la criatura de al lado tiene que verse siempre (para montarla).
       // Montada, la cámara va sobre ella a propósito: nunca se oculta.
-      l.cameraInside =
-          !(isCompanion && _riding) && _cameraInside(l, game.cameraPosition);
+      l.cameraInside = game.firstPersonAmount < 0.5 &&
+          !(isCompanion && _riding) &&
+          _cameraInside(l, game.cameraPosition);
       final visible = l.fade > 0 && !l.cameraInside;
       model.root.visible = visible;
       // El destello de un golpe se apaga con fundido (§4.6.1).
@@ -1682,8 +1686,14 @@ class CreatureController {
     if (back.length2 < 1e-6) back.setValues(0, 0, -1);
     back.normalize();
     final side = up.cross(back)..normalize();
+    // Viniendo a recogerte (silbido, `combate.md` §17.10.5) corre hasta
+    // tu costado, dentro del alcance de montar; si no, a su puesto de
+    // siempre detrás y al costado, que queda fuera de ese alcance.
+    final pickup = _pickupUntil >= 0;
     final dist = l.genome.size * 1.2 + 1.5;
-    final goal = me + back * dist + side * (dist * 0.5);
+    final goal = pickup
+        ? me + side * MountPickup.gap(l.genome.size)
+        : me + back * dist + side * (dist * 0.5);
     // La nadadora te sigue también en altura, un poco más abajo que tú
     // (§18.1); las demás, por el suelo.
     final swims = l.genome.species.aquatic;
@@ -1697,7 +1707,9 @@ class CreatureController {
       return;
     }
     final run = l.brain.state == BrainState.follow && d > 6;
-    final speed = d < 0.4
+    final speed = pickup
+        ? l.brain.runSpeed * MountPickup.pace(d)
+        : d < 0.4
         ? 0.0
         : (run ? l.brain.runSpeed : l.brain.walkSpeed * math.min(2, d / 2));
     b.desiredVelocity.setFrom(d > 1e-6 ? to / d * speed : vm.Vector3.zero());
