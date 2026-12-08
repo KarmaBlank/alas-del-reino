@@ -202,7 +202,8 @@ class WildView {
       ..layers = _noReflection
       ..visible = false
       ..position = vm.Vector3(0, -0.1, 0.02)
-      ..scale = vm.Vector3(0.003, 0.065, 0.003);
+      // El doble de largo que antes (§4.2.5): se lee en 3.ª persona.
+      ..scale = vm.Vector3(0.0035, 0.11, 0.0035);
     rodTip = Node(name: 'punta')..position = vm.Vector3(0, -1, 0);
     rodInHand.add(rodTip);
     rodView = Node(name: 'cana-vista', mesh: Mesh(geo, _rodMat))
@@ -211,8 +212,30 @@ class WildView {
       ..visible = false
       ..scale = vm.Vector3(0.003, 0.065, 0.003);
     root.add(rodView);
+    // El carrete de la caña de la mano (§4.2.3): un disco bajo el palo,
+    // cerca del puño, con la manivela que gira al recoger. En unidades de
+    // la malla `held` de la caña (la cuelga `WildController`).
+    reel = Node(name: 'carrete')..position = vm.Vector3(0, -0.035, -0.011);
+    Node piece(vm.Vector3 at, vm.Vector3 size, Material m) =>
+        Node(mesh: Mesh(geo, m))
+          ..shadowCastingMode = ShadowCastingMode.off
+          ..layers = RenderLayers.clouds
+          ..position = at
+          ..scale = size;
+    reel
+      ..add(piece(vm.Vector3.zero(), vm.Vector3(0.0025, 0.008, 0.008),
+          _reelMat))
+      ..add(piece(vm.Vector3(0.0042, 0.0065, 0), vm.Vector3.all(0.0018),
+          _rodMat))
+      ..add(piece(vm.Vector3(0.003, 0.0032, 0),
+          vm.Vector3(0.0012, 0.0036, 0.0012), _reelMat));
     scene.add(root);
   }
+
+  static final _reelMat = PhysicallyBasedMaterial()
+    ..baseColorFactor = vm.Vector4(0.42, 0.44, 0.48, 1)
+    ..metallicFactor = 0.6
+    ..roughnessFactor = 0.45;
 
   static final _rodMat = PhysicallyBasedMaterial()
     ..baseColorFactor = vm.Vector4(0.55, 0.38, 0.2, 1)
@@ -220,7 +243,7 @@ class WildView {
 
   final Node root = Node(name: 'fase8-raiz');
   late final PartBatch land, water, glow;
-  late final Node rodInHand, rodTip, rodView;
+  late final Node rodInHand, rodTip, rodView, reel;
 
   void dispose() => root.parent?.remove(root);
 }

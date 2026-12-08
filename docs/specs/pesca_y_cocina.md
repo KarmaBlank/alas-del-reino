@@ -170,8 +170,8 @@ guía chica junto a la mira.
 
 - La especie (y su tamaño) se tira **al caer la boya**, no al clavar:
   el pez que se ve es el que pica. Su largo en el agua es el del
-  cardumen (`FishSchool.lengthOf`) × 1,25 para que se lea desde la
-  orilla.
+  cardumen (`FishSchool.lengthOf`) × 2 esperando y × 2,75 peleando
+  para que se lea desde la orilla (§4.2.5).
 - Tirar durante un señuelo o antes de la picada pierde el pez
   («Tiraste antes de tiempo»). En la **picada** la boya se hunde, sale
   una salpicadura y el pez se sacude: clic para clavar.
@@ -251,15 +251,29 @@ legendario a 6 u en ~8 (~50 s; los últimos tirones son cortos).
 #### 4.2.3 Qué se ve (feedback de hacia dónde jalar)
 
 - **En el agua**: el pez (las tres piezas del cardumen, con su color)
-  nadando de lado bajo la superficie; la boya pegada a su boca, medio
-  hundida; el **sedal** de la punta de la caña a la boya, más curvo
-  cuanto más flojo (comba 0,12·(1 − tensión)) y tenso, recto, cuando
-  tira; un tramo bajo el agua de la boya al pez. Estela de salpicaduras
-  chicas mientras tira (una cada 0,35 s).
-- **La caña** (1.ª persona) se dobla hacia el lado que jalas, baja la
-  punta con la tensión y sube al recoger. Cuando fase 3 tenga la vista
-  de manos, la caña va en la mano derecha y la mano izquierda gira el
-  carrete al recoger.
+  nadando de lado bajo la superficie, con su sombra y su estela; el
+  corcho pegado a su boca, medio hundido; el **sedal** de la punta de la
+  caña al corcho, colgante cuando está flojo y recto cuando tira; un
+  tramo bajo el agua del corcho al pez. Tamaños, sombra, estela y
+  sedal: §4.2.5.
+- **La caña** (1.ª persona) es la de la **mano derecha** de la vista de
+  manos (`HandView`, la malla `held` de la caña): la mano la sigue
+  sosteniendo y solo se gira el palo en el puño (`RodAim`, dominio, con
+  resorte de 10/s). Con la línea afuera apunta al agua: **0,55 rad**
+  sobre el adelante de la cámara y 0,12 rad hacia el centro de la
+  pantalla; al cargar el lance sube hasta +0,5·carga (atrás, sin
+  salirse de la vista); peleando sube +0,1 (+0,25 si
+  recoges) y baja 0,3·tensión; se dobla **0,35 rad por unidad de
+  jalar hacia ese lado** (jalar a la derecha = punta a la derecha) y
+  tiembla ±0,03 rad con la tensión en rojo. Sin línea vuelve a la
+  guardia de la mano (fundido de 8/s). El sedal sale de su punta.
+- **Carrete**: un disco gris bajo el palo, junto al puño, con su
+  manivela; gira al recoger (2 vueltas por u recogida; despacio si
+  recoges con el pez tirando). La mano izquierda no se mueve (sigue con
+  la antorcha o libre): girar el carrete con ella queda para cuando la
+  vista de manos tenga una pose de «manivela» (§4.2.4, pregunta 6).
+- Si las manos están escondidas (construyendo, menú de inicio), sale
+  la caña suelta de antes frente a la cámara, con los mismos ángulos.
 - **Guía junto a la mira** (`WildHudView`):
   - Flechas grandes al lado al que hay que jalar (« o »): **verdes** si
     ya contrarrestas, **naranjas** que laten si no. Durante el aviso del
@@ -277,6 +291,71 @@ legendario a 6 u en ~8 (~50 s; los últimos tirones son cortos).
   salpicaduras van en la tanda de peces, boya y línea de §10; las
   salpicaduras usan las 6 de los peces que saltan). Lógica: unos µs.
 
+#### 4.2.5 Revisión tras la prueba del dueño (2026-12-08)
+
+En la prueba se vio un hilo a la derecha y medio palo a la izquierda sin
+conexión (la caña suelta vieja y la de la mano a la vez), el pez casi
+no se veía y no se entendía lo de jalar al lado contrario. Se cambia:
+
+1. **Una sola caña, la de la mano** (§4.2.3). En 1.ª persona la caña
+   suelta solo sale si las manos están escondidas. Con la mano en
+   (0,115; −0,124; 0,2) u de la cámara y la caña de 0,28 u, la punta
+   queda dentro de la vista (a ~⅓ a la derecha del centro y un poco
+   arriba) en todas las fases.
+   - **Punta doblada**: de la punta de la caña salen 3 tramos de
+     0,03 u (grosor 0,0025 → 0,0015 u) que se curvan hacia el sedal,
+     en total **0,9·tensión** rad: se ve la caña doblarse hacia donde
+     tira el pez. El sedal sale del final de la punta.
+   - **Sedal**: curva colgante (catenaria aproximada con una parábola,
+     14 tramos) que baja **0,025·largo·(1 − tensión)** en el medio
+     (esperando, tensión 0). Grosor **máx(0,0012; 0,0009·distancia a
+     la cámara)** u: se lee como una línea de ~1 px a cualquier
+     distancia.
+   - **Corcho**: abajo rojo (radio 0,022 u), arriba blanco (0,013 u) y
+     un palito blanco de 0,02 u. A 5 u mide ~10 px.
+2. **Lance animado**: al cargar la caña va atrás (sube); al soltar, un
+   latigazo: la elevación baja a **reposo − 0,35** rad con la forma
+   sen(π·t/0,45 s) y vuelve (el resorte va a 25/s al cargar y en el
+   vuelo). El corcho vuela en parábola de alto **0,5 + 0,15·distancia**
+   u en el tiempo de vuelo de siempre, con el sedal recto detrás.
+   Suena un silbido al soltar (`whoosh`) y un «plop» al caer
+   (`hitWet` suave).
+3. **Picada clara**: el corcho se hunde **0,07 u** y tiembla, sale una
+   salpicadura grande (1,0), suena un plop fuerte (`hitWet`, tono 1,4)
+   y sobre la mira aparece **«¡Pica! Clic»** grande que parpadea
+   (4 por s) mientras dura la ventana de 1,1 s. Cada señuelo suena un
+   plop chico (ganancia 0,3).
+4. **Pez visible al pelear**: el pez se dibuja **× 2,2** más grande que
+   antes (largo = cardumen × 2,75) y con el lomo a 0,025 u bajo la
+   superficie; encima, en el agua, una **sombra oscura** (elipse
+   1,1 × 0,6 del largo, color #1d3440) que se lee aunque el agua
+   refleje. Mientras tira deja una **estela en V**: dos líneas de
+   espuma blanca desde la cabeza hacia atrás, abiertas ±25°, de
+   0,35 + 0,1·*d* u, y una salpicadura chica cada 0,2 s. Cansado, sin
+   estela. En la espera el pez se dibuja × 1,6 (cardumen × 2).
+5. **Guía**: la barra de tensión bajo la mira se queda. Mientras tira,
+   del lado al que hay que jalar van las flechas con la **tecla**
+   («A» o «D») en una tecla dibujada; del otro lado, el pez chiquito
+   con «tira». El aviso de abajo lo dice en palabras: «El pez tira a
+   la derecha → jala a la izquierda (A)» (en el aviso de cambio, ya con
+   el lado nuevo); cansado, «Se cansó: mantén clic para recoger».
+6. **Al sacarlo**: el pez sale del agua y vuela en parábola (alto
+   0,5 u) en **0,7 s** hasta **0,45 u delante de la cámara**, un poco
+   abajo del centro (0,08 u), girando; se queda **1,3 s** coleteando
+   y se desvanece en 0,3 s. Mientras se ve, un cartel bajo la mira:
+   «¡Trucha! · 32 cm» (y la rareza si no es común). Suena el de
+   recoger al llegar. Los tiempos y la curva están en
+   `FishLanding` (dominio).
+7. **3.ª persona**: la caña del cuerpo mide el doble (0,13 → 0,22 u
+   del modelo) y, con la línea afuera, el brazo derecho se levanta
+   adelante (hombro −1,0 − 0,4·(elevación − reposo) rad, codo
+   −0,9 rad) y se abre al lado con el mismo `RodAim`: la caña apunta al
+   agua y el sedal sale de su punta. El resto (corcho, pez, estela,
+   guía, pez que vuela a la cámara) es igual.
+
+Presupuesto: todo sigue en la tanda de peces, boya y línea (más piezas
+en el mismo draw: ~40 en la pelea). Sin draws nuevos.
+
 #### 4.2.4 Preguntas abiertas (con la recomendación tomada)
 
 1. **¿Se puede caminar con la línea afuera?** Esperando sí (como
@@ -290,6 +369,11 @@ legendario a 6 u en ~8 (~50 s; los últimos tirones son cortos).
    máquina y no se guarda (se pierde al salir, como antes).
 5. **¿Mando?** A/D = stick izquierdo, recoger = RT, soltar = B. El
    stick derecho no jala (mueve la cámara, que igual queda quieta).
+6. **¿La mano izquierda gira el carrete?** Por ahora no: la manivela
+   gira sola. Pide una pose nueva en `HandView` (la izquierda sobre el
+   carrete mientras `reeling`); se suma con el próximo cambio de la
+   vista de manos, sin tocar la pesca (la manivela ya está en
+   `WildView.reel`).
 
 ### 4.3 Peces (`fish_catalog.dart`)
 
@@ -447,6 +531,13 @@ Tope de la fase 8: **≤ 15 draws más en ScenePass**, instanciado, y
   avisa antes de cambiar de lado; un jugador «perfecto» saca un común y
   un legendario en el tiempo de referencia; el paso fijo da lo mismo con
   cuadros de 1/30 y de 1/144.
+- Caña en la mano (`RodAim`, §4.2.3 y §4.2.5): sube al cargar; al
+  soltar da el latigazo y vuelve; jalar a la derecha la dobla a la
+  derecha y al revés; la tensión baja la punta y recoger la sube; el
+  resorte llega sin saltar; la punta queda dentro de la vista.
+- Pez sacado (`FishLanding`, §4.2.5): sale del agua y llega a la cámara
+  en 0,7 s con el arco en 0 en los extremos; se ve entero 1,3 s y se
+  desvanece.
 - Catálogo: agua según hondura y altura, rareza con pesos, noche.
 - Fauna: mismas celdas dan los mismos animales; cerca de base hay menos;
   reaparición a los 600 s; huir aleja; botín por especie.
