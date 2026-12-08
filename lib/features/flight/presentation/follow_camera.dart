@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter_scene/scene.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
+import '../domain/camera_clearance.dart';
+
 import '../domain/flight_state.dart';
 import '../domain/flight_world.dart';
 
@@ -131,10 +133,18 @@ class FollowCamera {
       firstPerson = false;
       return;
     }
-    _zoom = (_zoom * math.pow(1.12, steps)).clamp(_minZoom, 5.5).toDouble();
+    _zoom = (_zoom * math.pow(1.12, steps)).clamp(_minZoom, _maxZoomNow).toDouble();
   }
 
   static const _minZoom = 0.85;
+
+  /// Tope del alejamiento: montado, [maxZoom]; a pie, [footMaxZoom]
+  /// (§3.1: ×5,5 dejaba al viajero diminuto, a ~13 u).
+  static const maxZoom = 5.5, footMaxZoom = 2.0;
+  double _maxZoomNow = maxZoom;
+
+  /// El radio de la cámara contra rocas y troncos (× el tamaño).
+  static const cameraRadius = 0.06;
 
   /// Si se pidió primera persona (la transición dura [_fpTime]). El juego
   /// empieza en 1.ª persona (`primera_persona.md` §3).
@@ -178,7 +188,10 @@ class FollowCamera {
     double size = 1,
     vm.Vector3? head,
     bool freeLook = false,
+    bool onFoot = false,
   }) {
+    _maxZoomNow = onFoot ? footMaxZoom : maxZoom;
+    if (_zoom > _maxZoomNow) _zoom = _maxZoomNow;
     _fp = (_fp + (firstPerson ? dt : -dt) / _fpTime).clamp(0.0, 1.0);
     _air += ((s.isGrounded ? 0.0 : 1.0) - _air) * (1 - math.exp(-3 * dt));
     _clock += dt;
@@ -300,6 +313,18 @@ class FollowCamera {
     final minR =
         (s.isDiving ? world.floorRadius(dir) : world.surfaceRadius(dir)) + 0.25;
     if (eye.length < minR) eye.setFrom(dir * minR);
+    // Ni dentro de rocas, troncos o lomas (§3.1): se acerca al viajero
+    // hasta lo primero que tapa (al instante; vuelve a alejarse suave).
+    if (firstPersonAmount < 0.999) {
+      final pivot = s.position + up * (0.25 * size);
+      final r = cameraRadius * size;
+      final k = CameraClearance.reach(pivot, eye, (p) {
+        final d = p.normalized();
+        return p.length < world.surfaceRadius(d) + 0.05 ||
+            world.obstaclePush(p, r) != null;
+      });
+      if (k < 1) eye.setFrom(pivot + (eye - pivot) * k);
+    }
 
     // Primera persona: los ojos del viajero, mirando con el mouse.
     final fp = firstPersonAmount;

@@ -85,6 +85,28 @@ no avisaba nada y la brújula, de cerca, no guía):
   armero: «⟡ Armero · E elegir estilo» (se ve a < 60 u, más tenue
   lejos). Adentro del claro la brújula ya no guía; esta marca sí.
 
+**Tercera prueba** (517606a: elegir no dejaba el arma a mano y, en los
+subpasos 2–6, uno se perdía; el muñeco de brazo no se encontraba):
+
+- **Una marca por subpaso**, como la del armero, sobre la pieza que
+  toca (`PracticeController.tags`):
+
+  | Subpaso | Cuerpo a cuerpo | Arco o bastón |
+  |---|---|---|
+  | Elegir | «⟡ Armero · E elegir estilo» | igual |
+  | Atacar | «⟡ Muñeco · clic, clic, clic» (el más cercano) | «⟡ Diana · 3 aciertos» |
+  | Fuerte | «⟡ Muñeco · mantén clic y suelta» | «⟡ Diana · carga a tope» |
+  | Esquivar | «⟡ Muñeco de brazo · Ctrl esquiva» | igual |
+  | Defenderte | «⟡ Muñeco de brazo · clic derecho bloquea» | arco: diana «desde 8 u» y brazo «Ctrl esquiva»; bastón: diana «2 hechizos cargados» y brazo «clic derecho Barrera» |
+  | Barras | sin marca | sin marca |
+
+- **El muñeco de brazo se distingue** (§3): brazo y banda rojos, y en
+  reposo mece el brazo despacio.
+- **Elegir deja el arma en la barra y en la mano** (§5).
+- El claro sigue saliendo del terreno natural (no se allana): en un
+  inicio de lomas, el más plano a la vista puede tener algo de
+  pendiente (hasta 15°).
+
 ## 3. El muñeco de brazo
 
 El que te enseña a defenderte. Es un `TrainingDummy` con un brazo.
@@ -100,6 +122,10 @@ El que te enseña a defenderte. Es un `TrainingDummy` con un brazo.
   pelea.
 - Solo ataca si estás a menos de 3 u y de frente. Si te alejas, se
   queda quieto.
+- **Se ve distinto** de los otros muñecos (§2.1, tercera prueba): el
+  brazo es un listón **rojo** de 0,55 u y lleva una **banda roja** en el
+  saco. Quieto, **mece el brazo** de lado (±0,5 rad, despacio), para que
+  se lea de lejos como el que barre.
 
 ## 4. Pasos
 
@@ -135,8 +161,12 @@ la mesa (§17.2)» durante 6 s y se esconde.
 - **E en el armero** abre una tira con los 4 estilos. Cada uno muestra
   su ícono y una línea: «defensa firme», «golpes anchos y lentos»,
   «de lejos, sin bloqueo», «hechizos con maná».
-- **Elegir uno** te da ese juego de armas en la barra. El arco trae 20
-  flechas; el bastón, sus hechizos activos de §17.8.
+- **Elegir uno** te da ese juego de armas **en la barra y en la mano**,
+  listo para el subpaso 2. Si la barra está llena, toma el lugar de
+  otra arma de pelea (la espada del kit de `--prueba`); si no hay
+  ninguna, el de lo que llevabas en la mano, que va a la mochila
+  (`Inventory.bringToBar`). El arco trae 20 flechas; el bastón, sus
+  hechizos activos de §17.8.
 - **Los otros estilos se consiguen jugando**, con sus recetas
   (`combate.md` §6.3, §17.2). El armero no los vuelve a dar.
 - **Cambiar una vez**: mientras el circuito no esté terminado, puedes

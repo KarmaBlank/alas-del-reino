@@ -26,6 +26,9 @@ abstract final class PropLook {
   /// Se dibujan a menos de esto de la cámara (§2).
   static const drawRange = 60.0;
 
+  /// El brazo del muñeco de brazo: largo (u) y vaivén en reposo (rad).
+  static const armLength = 0.55, armIdle = 0.5;
+
   /// El estandarte junto al armero (§2.1): alto del poste, tamaño del
   /// banderín y hasta dónde se ve (u).
   static const bannerHeight = 3.2, flagLength = 0.9, flagWidth = 0.5;
@@ -249,20 +252,27 @@ class FightZoneView {
     }
   }
 
-  /// Estallido en [at] ([big]: reacción o quiebre).
-  void burst(vm.Vector3 at, vm.Vector3 color, {bool big = false}) {
+  /// Estallido en [at] ([big]: reacción o quiebre). [scale] achica el
+  /// tamaño y la apertura; [life], la duración (el golpe cuerpo a cuerpo
+  /// usa [hitScale] y [hitLife], §18.16).
+  void burst(vm.Vector3 at, vm.Vector3 color,
+      {bool big = false, double scale = 1, double life = 1}) {
     final n = big ? 40 : 18;
     for (var i = 0; i < n; i++) {
       final s = _take();
       s.pos.setFrom(at);
-      s.vel.setFrom(_jitter(big ? 4 : 2.2));
+      s.vel.setFrom(_jitter((big ? 4 : 2.2) * scale));
       s
-        ..life = big ? 0.9 : 0.55
+        ..life = (big ? 0.9 : 0.55) * life
         ..age = 0
-        ..size = big ? 0.13 : 0.08
+        ..size = (big ? 0.13 : 0.08) * scale
         ..color.setFrom(color);
     }
   }
+
+  /// El estallido de un golpe tuyo cuerpo a cuerpo (§18.16): a 1/3 del
+  /// tamaño y más breve; de cerca tapaba media pantalla.
+  static const hitScale = 1 / 3, hitLife = 0.6;
 
   /// Un estallido chico y suave (las técnicas de las salvajes, §18.6):
   /// pocas chispas pequeñas que se abren bajo y despacio.
@@ -341,7 +351,10 @@ class FightZoneView {
   static const edgeNear = 0.4;
 
   /// Un punto de la estela del filo (§18.10): quieto, fino y breve.
-  void edge(vm.Vector3 at, vm.Vector3 color, {double size = 0.022}) {
+  /// [near]: su fundido cercano (la hoja de la vista, a 0,2–0,6 u del
+  /// ojo, usa [bladeNear], §18.16).
+  void edge(vm.Vector3 at, vm.Vector3 color,
+      {double size = 0.022, double near = edgeNear}) {
     final s = _take();
     s.pos.setFrom(at);
     s.vel.setZero();
@@ -349,9 +362,13 @@ class FightZoneView {
       ..life = 0.16
       ..age = 0
       ..size = size
-      ..near = edgeNear
+      ..near = near
       ..color.setFrom(color);
   }
+
+  /// El fundido cercano de la estela pegada a la hoja de la vista: nada
+  /// a 0,06 u, entera a 0,17 u.
+  static const bladeNear = 0.12;
 
   vm.Vector3 _jitter(double k) => vm.Vector3(
     _rng.nextDouble() * 2 - 1,
@@ -496,10 +513,19 @@ class FightZoneView {
               straw, 0, TrainingDummyLook.sackY, 0))
           ..add(_part(SphereGeometry(radius: 0.08, segments: 8, rings: 6), straw, 0, 0.55, 0));
         if (kind == PropKind.arm) {
-          // El brazo: un listón que gira en el hombro (derecho del muñeco).
+          // El brazo: un listón rojo que gira en el hombro (derecho del
+          // muñeco), con una banda roja en el saco: se distingue de los
+          // otros muñecos de lejos (§3).
+          final paint = _mat(0.78, 0.16, 0.12);
           arm = Node(name: '$key-brazo')..position = vm.Vector3(-0.15, 0.46, 0);
-          arm.add(_part(CuboidGeometry(vm.Vector3(0.04, 0.04, 0.42)), wood, 0, 0, 0.19));
-          n.add(arm);
+          arm.add(_part(CuboidGeometry(vm.Vector3(0.05, 0.05, PropLook.armLength)),
+              paint, 0, 0, PropLook.armLength / 2 - 0.02));
+          n
+            ..add(arm)
+            ..add(_part(
+                CylinderGeometry(
+                    bottomRadius: 0.15, topRadius: 0.15, height: 0.05, radialSegments: 8),
+                paint, 0, TrainingDummyLook.sackY + 0.04, 0));
         }
       case PropKind.target:
         // Un caballete con el disco: paja, anillo rojo y centro.
@@ -649,7 +675,12 @@ class FightZoneView {
     if (arm == null) return;
     // Alzado: hacia atrás y arriba; barriendo: de su derecha al frente
     // y a su izquierda.
-    final yaw = swing > 0 ? -math.pi / 2 + math.pi * swing : -math.pi / 2;
+    // Quieto (lejos o de lado), mece el brazo despacio para que se lea
+    // como el muñeco que barre (§3).
+    final idle = raise <= 0 && swing <= 0
+        ? PropLook.armIdle * math.sin(_time * 2.4)
+        : 0.0;
+    final yaw = swing > 0 ? -math.pi / 2 + math.pi * swing : -math.pi / 2 + idle;
     final pitch = swing > 0 ? 0.0 : -1.1 * raise;
     arm.rotation = vm.Quaternion.axisAngle(vm.Vector3(0, 1, 0), yaw) *
         vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0), pitch);

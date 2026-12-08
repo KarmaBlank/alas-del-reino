@@ -140,6 +140,33 @@ class Inventory {
     revision++;
   }
 
+  /// Lleva [id] a la barra (`tutorial_combate.md` §5: el armero te lo
+  /// deja a mano). Si ya está en la barra, esa casilla. Si no, a la
+  /// primera casilla vacía de la barra; con la barra llena, cambia de
+  /// lugar con la casilla de la barra que diga [swapWith] (lo que había
+  /// ahí va a la mochila, a donde estaba [id]). Devuelve la casilla de la
+  /// barra, o null si no hay [id].
+  int? bringToBar(String id, {required int Function() swapWith}) {
+    for (var i = 0; i < hotbarSize; i++) {
+      if (slots[i]?.id == id) return i;
+    }
+    final from = slots.indexWhere((s) => s?.id == id);
+    if (from < 0) return null;
+    var to = -1;
+    for (var i = 0; i < hotbarSize; i++) {
+      if (slots[i] == null) {
+        to = i;
+        break;
+      }
+    }
+    if (to < 0) to = swapWith().clamp(0, hotbarSize - 1);
+    final a = slots[from], b = slots[to];
+    slots[to] = a;
+    slots[from] = b;
+    revision++;
+    return to;
+  }
+
   /// Parte la pila [i] a la mitad hacia la primera casilla libre de la
   /// mochila (o de la barra). Devuelve dónde quedó la mitad, o null.
   int? split(int i) {

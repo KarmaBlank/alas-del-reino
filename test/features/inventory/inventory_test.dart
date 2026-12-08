@@ -109,5 +109,25 @@ void main() {
             0, reason: id);
       }
     });
+      test('bringToBar: a una casilla vacía de la barra o cambiando de lugar '
+        '(tutorial_combate.md §5)', () {
+      final inv = Inventory();
+      inv.add(Items.madera, 5);
+      expect(inv.bringToBar(Items.madera, swapWith: () => 3), 0);
+      expect(inv.slots[0]!.id, Items.madera);
+      expect(inv.slots[Inventory.hotbarSize], isNull);
+      // Ya en la barra: la misma casilla.
+      expect(inv.bringToBar(Items.madera, swapWith: () => 3), 0);
+      // Sin el objeto: null.
+      expect(inv.bringToBar(Items.piedra, swapWith: () => 3), isNull);
+
+      final full = Inventory();
+      expect(full.add(Items.hacha, Inventory.hotbarSize), 0);
+      full.add(Items.madera, 5);
+      expect(full.bringToBar(Items.madera, swapWith: () => 3), 3);
+      expect(full.slots[3]!.id, Items.madera);
+      expect(full.slots[Inventory.hotbarSize]!.id, Items.hacha);
+      expect(full.count(Items.hacha), Inventory.hotbarSize);
+    });
   });
 }

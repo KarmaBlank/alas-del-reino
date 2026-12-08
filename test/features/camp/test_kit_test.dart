@@ -1,3 +1,4 @@
+import 'package:alas_del_reino/features/creatures/domain/creature_family.dart';
 import 'package:alas_del_reino/features/camp/domain/test_kit.dart';
 import 'package:alas_del_reino/features/inventory/domain/inventory.dart';
 import 'package:alas_del_reino/features/inventory/domain/item_catalog.dart';
@@ -27,5 +28,9 @@ void main() {
 
   test('--prueba: hay una criatura hecha para domar', () {
     expect(TestKit.companionSpecies().implemented, isTrue);
+  });
+
+  test('--prueba: la criatura de V se monta en tierra (guia.md §6)', () {
+    expect(TestKit.companionSpecies().mount, MountKind.land);
   });
 }

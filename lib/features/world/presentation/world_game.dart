@@ -6,6 +6,7 @@ import 'package:flutter_scene/scene.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
 import '../../coop/domain/world_clock_sync.dart';
+import '../../../core/session/test_mode.dart';
 import '../../flight/domain/flight_input.dart';
 import '../../flight/domain/fixed_step.dart';
 import '../../flight/domain/flight_physics.dart';
@@ -808,6 +809,9 @@ class WorldGame {
   /// Lo pone el combate al cargar `combate.json` (§16.1).
   void setBirdStatus(BirdStatus s) {
     if (autopilot) s = BirdStatus.tame;
+    // `--prueba` empieza con el ave domada (`guia.md` §6): los combos
+    // aéreos se prueban sin domarla antes.
+    if (TestMode.on && s == BirdStatus.wild) s = BirdStatus.tame;
     _birdStatus = s;
     if (!_simReady) return;
     _sim.status = s;
@@ -1449,6 +1453,7 @@ class WorldGame {
             : TravelerBody.cameraSize,
         head: _eyes(rider),
         freeLook: !_view.mounted,
+        onFoot: !_view.mounted,
       );
       // En primera persona el cuerpo del viajero se esconde (la cámara va
       // en su cabeza); el ave se sigue viendo por delante.

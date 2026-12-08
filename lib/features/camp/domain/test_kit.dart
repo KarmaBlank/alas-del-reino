@@ -68,11 +68,16 @@ abstract final class TestKit {
   /// Toda la mochila: barra y luego el resto.
   static List<(String, int)> get all => [...hotbar, ...bag];
 
-  /// La criatura domada de prueba: la primera especie hecha que se puede
-  /// montar (si no hay, la primera hecha).
+  /// La criatura domada de prueba: la primera especie hecha que se
+  /// monta **en tierra** (`guia.md` §6: los combos en el suelo de
+  /// `combate.md` §17.10; el aire lo prueba el ave, que empieza domada).
+  /// Si no hay, la primera montable; si tampoco, la primera hecha.
   static SpeciesDef companionSpecies() => codexSpecies.firstWhere(
-        (s) => s.implemented && s.rideable,
-        orElse: () => codexSpecies.firstWhere((s) => s.implemented),
+        (s) => s.implemented && s.mount == MountKind.land,
+        orElse: () => codexSpecies.firstWhere(
+          (s) => s.implemented && s.rideable,
+          orElse: () => codexSpecies.firstWhere((s) => s.implemented),
+        ),
       );
 
   /// Semilla fija del genoma (siempre la misma criatura).

@@ -71,6 +71,23 @@ El viajero es diminuto para el mundo (que ya está hecho a su escala de
   0,02 rad de cabeceo al impacto, que se apagan en 0,15 s (resorte
   crítico). Solo en 1.ª persona; en 3.ª, la mitad.
 
+### 3.1 La 3.ª persona entre rocas (prueba de 517606a, 2026-12-07)
+
+El dueño, entre rocas, vio la cámara dentro de la roca o detrás de ella:
+el viajero no se veía y solo flotaba el objeto de la mano. Además la
+rueda alejaba hasta ×5,5 (~13 u a pie) y el viajero quedaba diminuto.
+
+- **La cámara no entra en rocas, troncos ni lomas**
+  (`CameraClearance`): del pecho del viajero a donde quiere ir la
+  cámara se prueban **8 muestras**; en la primera tapada (bajo el
+  terreno + 0,05 u, o una esfera de 0,06 × tamaño que toca una roca,
+  un tronco o una copa, `FlightWorld.obstaclePush`) la cámara queda
+  media muestra antes. Se acerca **al instante** y se vuelve a alejar
+  con el suavizado de siempre. Solo en 3.ª persona (a pie y montado);
+  los cuerpos de las criaturas siguen en `combate.md` §18.15.
+- **Tope de la rueda a pie: ×2,0** (~4,7 u). Montado, ×5,5 como antes.
+  Al bajarte con más alejamiento, se ajusta al tope.
+
 ## 4. Manos a la vista (1.ª persona)
 
 - **Dos antebrazos con mano** (manga de la túnica, piel, puño) pegados a

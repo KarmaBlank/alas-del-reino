@@ -7,6 +7,7 @@ import '../../camp/presentation/camp_controller.dart';
 import '../../combat/domain/combat_items.dart';
 import '../../combat/presentation/combat_controller.dart';
 import '../../interaction/domain/interact_target.dart';
+import '../../inventory/domain/inventory.dart';
 import '../../world/presentation/world_game.dart';
 import '../data/practice_site.dart';
 import '../domain/combat_course.dart';
@@ -46,6 +47,15 @@ class PracticeController {
   ClearingLayout? _layout;
   int? _seed;
 
+  /// Las piezas con los pies en el suelo (para las marcas).
+  ({
+    vm.Vector3 rack,
+    vm.Vector3 dummyA,
+    vm.Vector3 dummyB,
+    vm.Vector3 arm,
+    vm.Vector3 target,
+  })? _pieces;
+
   /// Dónde está el armero (null mientras se busca el claro).
   vm.Vector3? get rackAt => _layout?.rack;
 
@@ -83,22 +93,50 @@ class PracticeController {
 
   static const radarId = -2;
 
-  /// Una marca en pantalla sobre el armero mientras toca elegir estilo
-  /// (§2.1): adentro del claro la brújula ya no guía.
+  /// Una marca en pantalla sobre la pieza del subpaso (§2.1): el armero
+  /// al elegir, el muñeco para pegar, el de brazo para esquivar y
+  /// defenderte, la diana con arco o bastón. Adentro del claro la
+  /// brújula ya no guía; esta marca sí. Se ve a < 60 u, más tenue lejos.
   List<({vm.Vector3 at, String name, double far})> tags() {
-    final r = rackAt, me = _me;
-    if (r == null || me == null || !guide.inCourse) return const [];
-    if (guide.course.step != CourseStep.pick) return const [];
-    final d = me.distanceTo(r);
-    if (d > 60) return const [];
+    final me = _me, p = _pieces;
+    if (p == null || me == null || !guide.inCourse) return const [];
+    final c = guide.course;
+    final melee = c.style?.melee ?? true;
+    final List<(vm.Vector3, String)> marks = switch (c.step) {
+      CourseStep.pick => [(p.rack, '⟡ Armero · E elegir estilo')],
+      CourseStep.attack => melee
+          ? [(_nearer(me, p.dummyA, p.dummyB), '⟡ Muñeco · clic, clic, clic')]
+          : [(p.target, '⟡ Diana · 3 aciertos')],
+      CourseStep.heavy => melee
+          ? [(_nearer(me, p.dummyA, p.dummyB), '⟡ Muñeco · mantén clic y suelta')]
+          : [(p.target, '⟡ Diana · carga a tope')],
+      CourseStep.dodge => [(p.arm, '⟡ Muñeco de brazo · Ctrl esquiva')],
+      CourseStep.defend => switch (c.style) {
+          CourseStyle.bow => [
+              (p.target, '⟡ Diana · desde 8 u'),
+              (p.arm, '⟡ Muñeco de brazo · Ctrl esquiva'),
+            ],
+          CourseStyle.staff => [
+              (p.target, '⟡ Diana · 2 hechizos cargados'),
+              (p.arm, '⟡ Muñeco de brazo · clic derecho Barrera'),
+            ],
+          _ => [(p.arm, '⟡ Muñeco de brazo · clic derecho bloquea')],
+        },
+      CourseStep.bars => const [],
+    };
     return [
-      (
-        at: r + r.normalized() * 1.1,
-        name: '⟡ Armero · E elegir estilo',
-        far: (d / 60).clamp(0.0, 1.0),
-      ),
+      for (final (at, name) in marks)
+        if (me.distanceTo(at) <= 60)
+          (
+            at: at + at.normalized() * 1.1,
+            name: name,
+            far: (me.distanceTo(at) / 60).clamp(0.0, 1.0),
+          ),
     ];
   }
+
+  static vm.Vector3 _nearer(vm.Vector3 me, vm.Vector3 a, vm.Vector3 b) =>
+      me.distanceTo(a) <= me.distanceTo(b) ? a : b;
 
   /// Esc cierra la tira.
   bool close() {
@@ -128,6 +166,16 @@ class PracticeController {
     if (take != null) inv.remove(take.itemId, 1);
     inv.add(s.itemId, 1);
     if (s == CourseStyle.bow) inv.add(CombatItems.flecha, 20);
+    // A la barra y a la mano (§5): con la barra llena, toma el lugar de
+    // otra arma de pelea (la espada del kit) o, si no hay, de lo que
+    // llevas en la mano.
+    final slot = inv.bringToBar(s.itemId, swapWith: () {
+      for (var i = 0; i < Inventory.hotbarSize; i++) {
+        if (_weaponIds.contains(inv.slots[i]?.id)) return i;
+      }
+      return camp.selected.value;
+    });
+    if (slot != null) camp.select(slot);
     camp.say(take == null
         ? 'Tomaste ${s.label.toLowerCase()}'
         : 'Cambiaste a ${s.label.toLowerCase()}');
@@ -135,6 +183,15 @@ class PracticeController {
     guide.courseChanged();
     return true;
   }
+
+  /// Las armas de pelea que el estilo elegido puede desplazar de la
+  /// barra.
+  static final _weaponIds = {
+    CombatItems.espada,
+    CombatItems.lanza,
+    CombatItems.maza,
+    for (final s in CourseStyle.values) s.itemId,
+  };
 
   void _tick() {
     if (choosing.value && !_nearRackWide) choosing.value = false;
@@ -158,6 +215,7 @@ class PracticeController {
   /// Pone (o quita) las piezas, cada una con los pies en el suelo.
   void _place(ClearingLayout? l) {
     _layout = l;
+    _pieces = null;
     if (l == null) {
       combat.clearing(null);
       combat.view.rack(null);
@@ -168,14 +226,22 @@ class PracticeController {
       return d * game.flightWorld.surfaceRadius(d);
     }
 
-    combat.clearing((
+    final p = (
+      rack: ground(l.rack),
       dummyA: ground(l.dummyA),
       dummyB: ground(l.dummyB),
       arm: ground(l.armDummy),
       target: ground(l.target),
+    );
+    _pieces = p;
+    combat.clearing((
+      dummyA: p.dummyA,
+      dummyB: p.dummyB,
+      arm: p.arm,
+      target: p.target,
       facing: l.forward,
     ));
-    combat.view.rack(ground(l.rack), facing: l.forward);
+    combat.view.rack(p.rack, facing: l.forward);
   }
 
   void dispose() {

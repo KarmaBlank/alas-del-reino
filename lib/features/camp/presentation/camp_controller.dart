@@ -281,6 +281,10 @@ class CampController implements InventoryUiModel {
   /// Las manos a la vista en 1.ª persona (`primera_persona.md` §4).
   HandView? _hands;
 
+  /// La hoja de la mano de la vista en el mundo (`combate.md` §18.16):
+  /// null si no se ve.
+  (vm.Vector3, vm.Vector3)? get visibleBlade => _hands?.bladeWorld();
+
   /// La pose del arma para la mano de la vista (`combate.md` §4.6): la pone
   /// el combate cada cuadro; las herramientas usan su propio tajo.
   WeaponPose weaponPose = WeaponPose.rest;

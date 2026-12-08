@@ -132,7 +132,12 @@ alas_del_reino.exe --prueba
   suelo (si no hay otra a menos de 6 u): sirve para descansar, la vista
   de obra (B) y el viaje.
 - **Una criatura domada** (si no tienes ninguna): la primera especie
-  hecha que se puede montar, siempre la misma (semilla 7). V la saca.
+  hecha que se monta **en tierra** (para los combos en el suelo,
+  `combate.md` §17.10), siempre la misma (semilla 7). V la saca. Antes
+  era la primera montable a secas: el pichón de brasa, que no servía.
+- **El ave empieza domada** (no en su nido): los combos aéreos se
+  prueban sin juntar bayas. Con la compañera afuera el ave descansa,
+  como siempre (`mount.md` §16): para volar, guarda la compañera (V).
 - **Guardado aparte y desechable** (revisión del 2026-12-07: las piezas
   puestas en `--prueba` seguían al volver a abrir). Todos los guardados
   viven en `%APPDATA%\alas_del_reino\` y cada sistema arma la ruta con

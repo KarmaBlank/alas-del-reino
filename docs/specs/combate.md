@@ -456,7 +456,7 @@ Para probar todo esto sin buscar una pelea:
 - Entra en pelea contigo **de una** (se abre la zona como si la hubieras
   golpeado, sin el golpe): pelea, prepara sus golpes y no huye.
 - Sin `--prueba` F6 no hace nada. Solo una a la vez: otra F6 la
-  reemplaza si no estás peleando.
+  **quita** (§18.16); F8 la cambia por la de ritmo.
 - **F7** pone (o quita) el muñeco de práctica: quieto, nunca ataca y
   muestra el daño de cada golpe (§18.5).
 
@@ -1862,8 +1862,8 @@ golpe, «bloqueado» cobrando estamina).
   pelea abierta. Ahora **nunca se cansa**: bajo el 20 % de su aguante
   se repone entera.
 - **F8 siempre**: con la de ritmo en pelea, F8 la **quita** («Salvaje de
-  ritmo guardada»); otra vez F8 la pone. F6 con una de práctica la
-  cambia por otra. Con una pelea de verdad sigue «Ya estás peleando».
+  ritmo guardada»); otra vez F8 la pone. F6 con la de ritmo la cambia
+  por la de práctica (desde §18.16, F6 con la suya la quita). Con una pelea de verdad sigue «Ya estás peleando».
 
 **F8 se quedaba lejos** («fuera de alcance» 40 veces, a 6–8 u).
 
@@ -1894,3 +1894,42 @@ viene**.
 **Tests** (`rhythm_wild_test`): si te alejas a 7 u, se pone a 3 u y te
 vuelve a alcanzar; 200 golpes fuertes no la cansan; la línea del
 registro con el escudo.
+
+### 18.16 Estela, nubecitas y daño del mandoble (prueba de 517606a, 2026-12-07)
+
+**La estela del tajo salía lejos, en el cielo** (una fila de bolitas en
+diagonal, al pegar pegado al muñeco).
+
+- **Causa**: la estela se dibujaba sobre el segmento del golpe (de la
+  mano a la punta **al alcance del arma**, 1,7–2,6 u), no sobre la hoja
+  que se ve, que en 1.ª persona queda a 0,2–0,6 u del ojo. Con la punta
+  alzada, ese segmento sube; el muñeco tapa la parte baja y queda solo
+  una fila de puntos «en el cielo».
+- **Ahora**, en 1.ª persona, la estela va **pegada a la hoja de la
+  vista** (`HandView.bladeWorld`: del puño a la punta por el −Y del
+  arma): 3 posiciones entre el cuadro anterior y este, en la mitad de
+  afuera de la hoja; puntos de 0,009 u con fundido cercano corto (nada
+  a 0,06 u, entera a 0,17 u). El golpe sigue resolviéndose con el
+  segmento al alcance (§18.8); solo cambia el dibujo. En 3.ª persona,
+  como antes.
+
+**Las nubecitas del golpe fuerte tapaban media pantalla.**
+
+- El estallido de tus golpes cuerpo a cuerpo va a **1/3 del tamaño y
+  de la apertura** y dura **60 %** (0,54 s el grande, 0,33 s el chico).
+  Los demás estallidos (hechizos, quiebres, la salvaje) no cambian.
+
+**Mandoble contra espada y escudo** («9 contra 7, siendo mucho más
+lento»): es lo buscado. El mandoble pega más por golpe y menos veces
+(velocidad 0,7 contra 1,15); el daño por segundo sostenido de §17.8
+queda parejo: **14,9 contra 14,6** (`style_balance_test`, ±15 % de la
+media). No se cambia.
+
+**F6 no se quitaba** (el lobo seguía y pegaba, también con poca vida):
+F6 ahora alterna como F8. Con una de práctica en la escena (en pelea o
+no), **la misma tecla la guarda** («Salvaje de práctica guardada · F6
+la vuelve a poner»); la otra tecla la cambia por la suya.
+
+**La 3.ª persona entre rocas** y el tope de la rueda a pie: en
+`primera_persona.md` §3.1. **El ave y la montura de tierra en
+`--prueba`**, para los combos de §17.10: en `guia.md` §6.

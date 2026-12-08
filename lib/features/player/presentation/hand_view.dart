@@ -598,6 +598,19 @@ class HandView {
   /// Largo visible de la hoja en la vista (u, ejes de la cámara).
   static const viewBlade = 0.3 * depth;
 
+  /// La hoja que se ve ahora en el mundo (`combate.md` §18.16): del puño
+  /// a la punta ([viewBlade] por el −Y del arma de la derecha). null si
+  /// la mano no está a la vista (3.ª persona, montado).
+  (vm.Vector3, vm.Vector3)? bladeWorld() {
+    if (_shown < 0.5 || !_arms[0].visible || !_items[0].visible) return null;
+    final g = _items[0].globalTransform;
+    final grip = g.getTranslation();
+    final dir = vm.Vector3(-g[4], -g[5], -g[6]);
+    if (dir.length2 < 1e-12) return null;
+    dir.normalize();
+    return (grip, grip + dir * viewBlade);
+  }
+
   /// La hoja como se ve con la pose [w] (§18.8): las direcciones desde el
   /// ojo (ejes de la cámara: x derecha, y arriba, z adelante) de la mano
   /// y de la punta. La mano sigue la guardia más la pose (sin vaivén).

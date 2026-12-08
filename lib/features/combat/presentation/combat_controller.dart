@@ -552,20 +552,27 @@ class CombatController implements DuelHost {
   bool practice({bool rhythm = false}) {
     if (!TestMode.on || _peaceful) return false;
     final cur = _mine;
-    if (cur != null) {
-      final key = CreatureLink.practiceKey;
-      if (!cur.wildKeys.containsValue(key)) {
-        _say('Ya estás peleando', detail: 'Termina esta pelea primero');
-        return true;
-      }
-      // La de práctica se quita siempre (§18.15): F8 con la de ritmo la
-      // guarda; si no, se cambia por la nueva.
-      final wasRhythm = cur.fight.wild.any((w) => w.rhythm);
-      _finish(cur, FightResult.defeat);
+    final key = CreatureLink.practiceKey;
+    if (cur != null && !cur.wildKeys.containsValue(key)) {
+      _say('Ya estás peleando', detail: 'Termina esta pelea primero');
+      return true;
+    }
+    // La de práctica se quita siempre (§18.15, §18.16): la misma tecla
+    // la guarda (F6 la de práctica, F8 la de ritmo), en pelea o no; la
+    // otra tecla la cambia por la suya.
+    final there = _practice != null || creatures.present(key);
+    if (there) {
+      final wasRhythm = cur != null
+          ? cur.fight.wild.any((w) => w.rhythm)
+          : _practiceRhythm;
+      if (cur != null) _finish(cur, FightResult.defeat);
       _practice = null;
-      if (rhythm && wasRhythm) {
-        creatures.dismiss(key);
-        _say('Salvaje de ritmo guardada', detail: 'F8 la vuelve a poner');
+      creatures.dismiss(key);
+      if (rhythm == wasRhythm) {
+        _say(
+          rhythm ? 'Salvaje de ritmo guardada' : 'Salvaje de práctica guardada',
+          detail: rhythm ? 'F8 la vuelve a poner' : 'F6 la vuelve a poner',
+        );
         return true;
       }
     }
@@ -576,12 +583,12 @@ class CombatController implements DuelHost {
     if (flat.length2 < 1e-6) flat = _basis(up).$1;
     flat.normalize();
     final spot = me + flat * (rhythm ? 3 : 6);
-    final key = creatures.spawnPractice(spot);
-    if (key == null) {
+    final spawned = creatures.spawnPractice(spot);
+    if (spawned == null) {
       _say('No hay dónde', detail: 'Prueba en tierra firme');
       return true;
     }
-    _practice = key;
+    _practice = spawned;
     _practiceT = 0;
     _practiceRhythm = rhythm;
     final sd = spot.normalized();
@@ -1957,6 +1964,9 @@ class CombatController implements DuelHost {
   final Set<String> _cutTouched = {};
   vm.Vector3? _cutHand, _cutTip;
 
+  /// La hoja visible del paso anterior (para la estela, §18.16).
+  vm.Vector3? _edgeGrip, _edgeTip;
+
   void _swing(MeleeStrike s) {
     final w = melee.weapon;
     _cut = s;
@@ -1978,6 +1988,7 @@ class CombatController implements DuelHost {
     final (h, t) = _bladeWorld(WeaponPose.of(melee));
     _cutHand = h;
     _cutTip = t;
+    _edgeGrip = _edgeTip = null;
     // El silbido siempre; el choque se suma si toca (§18.8).
     final sw = ImpactLayers.swish(s.kind, melee.weapon.kind);
     GameSounds.combat(SfxKind.swish, gain: sw.gain, pitch: sw.pitch);
@@ -2021,13 +2032,33 @@ class CombatController implements DuelHost {
     // La estela del filo (§18.10): la mitad de afuera de la hoja, en 3
     // posiciones entre el paso anterior y este.
     final edgeColor = s.heavy ? vm.Vector3(1.6, 1.3, 0.9) : vm.Vector3(1.4, 1.45, 1.6);
-    for (var i = 1; i <= 3; i++) {
-      final k = i / 3;
-      final h = (_cutHand! + (h1 - _cutHand!) * k)..normalize();
-      final t = (_cutTip! + (t1 - _cutTip!) * k)..normalize();
-      final (a, b) = BladeSweep.segment(eye, h, t, reach);
-      for (final f in const [0.55, 0.78, 1.0]) {
-        view.edge(a + (b - a) * f, edgeColor);
+    // En 1.ª persona, pegada a la hoja que se ve (§18.16): el segmento
+    // del golpe llega al alcance del arma y su estela salía lejos, en el
+    // cielo. En 3.ª, el segmento (el arco del cuerpo).
+    final seen = game.firstPersonAmount > 0.5 ? camp.visibleBlade : null;
+    if (seen != null) {
+      final (g1, p1) = seen;
+      final g0 = _edgeGrip ?? g1, p0 = _edgeTip ?? p1;
+      for (var i = 1; i <= 3; i++) {
+        final k = i / 3;
+        final a = g0 + (g1 - g0) * k, b = p0 + (p1 - p0) * k;
+        for (final f in const [0.55, 0.78, 1.0]) {
+          view.edge(a + (b - a) * f, edgeColor,
+              size: 0.009, near: FightZoneView.bladeNear);
+        }
+      }
+      _edgeGrip = g1;
+      _edgeTip = p1;
+    } else {
+      _edgeGrip = _edgeTip = null;
+      for (var i = 1; i <= 3; i++) {
+        final k = i / 3;
+        final h = (_cutHand! + (h1 - _cutHand!) * k)..normalize();
+        final t = (_cutTip! + (t1 - _cutTip!) * k)..normalize();
+        final (a, b) = BladeSweep.segment(eye, h, t, reach);
+        for (final f in const [0.55, 0.78, 1.0]) {
+          view.edge(a + (b - a) * f, edgeColor);
+        }
       }
     }
     for (final c in _candidates(eye, reach + 1.5)) {
@@ -2112,7 +2143,10 @@ class CombatController implements DuelHost {
       warm: s.heavy,
     );
     final mat = _materialOf(key);
-    view.burst(at, _sparkColor(mat, s.heavy), big: s.heavy || part == BodyPart.head);
+    view.burst(at, _sparkColor(mat, s.heavy),
+        big: s.heavy || part == BodyPart.head,
+        scale: FightZoneView.hitScale,
+        life: FightZoneView.hitLife);
     // Retrocede alejándose de mí (§4.6), en 0,2 s.
     final away = center - eye;
     away.sub(up * away.dot(up));
