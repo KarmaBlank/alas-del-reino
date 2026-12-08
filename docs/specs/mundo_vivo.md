@@ -817,8 +817,10 @@ los restos.
 > **Aprobado en parte (2026-12-06)**: el dueño dijo «sigue con todo lo que
 > queda» y pidió «ver los gigantes». Pasa a Aprobado el **colosal
 > terrestre del continente de inicio** que camina y se ve pronto
-> (detalle en `colosales.md` §7–§8). El pueblo en el lomo, la base sobre
-> él, la base voladora y el colosal de mar siguen en Borrador.
+> (detalle en `colosales.md` §7–§8). El pueblo en el lomo pasó a
+> Aprobado y está hecho el 2026-12-08 (`colosales.md` §10: tienda, gremio,
+> casas y su gente sobre la plaza de la tortuga). La base sobre él, la
+> base voladora y el colosal de mar siguen en Borrador.
 
 Idea del dueño: una base que camina como un castillo vagabundo, una
 base voladora sostenida por criaturas, y pueblos o ciudades que viven

@@ -1,20 +1,29 @@
+import 'dart:async';
 import 'dart:isolate';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:vector_math/vector_math.dart' as vm;
 
+import '../../interaction/domain/interact_target.dart';
 import '../../planet/domain/planet_config.dart';
+import '../../villages/data/village_mesh_builder.dart';
+import '../../villages/domain/village.dart';
 import '../../villages/domain/village_planner.dart';
 import '../../world/presentation/world_game.dart';
 import '../data/colossus_mesh.dart';
+import '../data/colossus_plan_worker.dart';
+import '../data/colossus_town_mesh.dart';
 import '../domain/colossus_collider.dart';
 import '../domain/colossus_kinds.dart';
 import '../domain/colossus_pathfinder.dart';
 import '../domain/colossus_plan.dart';
 import '../domain/colossus_steer.dart';
+import '../domain/colossus_town.dart';
 import '../domain/colossus_walker.dart';
 import '../domain/protected_zones.dart';
 import '../domain/terrain_cost_map.dart';
+import 'colossus_town_view.dart';
 import 'colossus_view.dart';
 
 /// Un colosal vivo: su especie, cómo camina, su rumbo, su choque y su
@@ -36,6 +45,9 @@ class _Live {
   bool planning = false;
   double retryAt = 0;
   bool solid = false;
+
+  /// El pueblo del lomo (§10), si la especie tiene plaza y ya se armó.
+  ColossusTownView? town;
 }
 
 /// Los colosales del planeta (`colosales.md` §7, §9): la tortuga del
@@ -52,6 +64,7 @@ class ColossusController {
     this.scare,
     this.keepouts,
     this.step,
+    this.talk,
   }) {
     game.onColossusFrame = _frame;
   }
@@ -72,6 +85,10 @@ class ColossusController {
   /// (§9.5; lo hace la música: `GameSounds.colossusStep`).
   final void Function(double distance, double size)? step;
 
+  /// Abre el panel de un aldeano del pueblo del lomo (§10.1; lo hacen las
+  /// aldeas: `VillageController.talkTo`).
+  final void Function(Village v, Villager p)? talk;
+
   /// Radio del susto de una pisada (§7.3).
   static const scareRadius = 160.0;
 
@@ -89,6 +106,10 @@ class ColossusController {
   bool _loading = false;
   double _waited = 0, _clock = 0;
   TerrainCostMap? _map;
+
+  /// El isolate que guarda una copia del mapa y arma los tramos (§9:
+  /// copiar el mapa cuesta ~0,7 ms; así se copia una sola vez).
+  ColossusPlanWorker? _worker;
   List<ProtectedZone> _zones = const [];
   final List<_Live> _live = [];
 
@@ -104,12 +125,15 @@ class ColossusController {
 
   void dispose() {
     _clearAll();
+    _worker?.dispose();
+    _worker = null;
     game.onColossusFrame = null;
   }
 
   void _clearAll() {
     for (final l in _live) {
       l.view.dispose();
+      l.town?.dispose();
       game.flightWorld.obstacles.remove(('coloso', l.kind.name));
     }
     _live.clear();
@@ -151,6 +175,8 @@ class ColossusController {
       }
       w.footfalls.clear();
       l.view.update(dt, w.frames, w.center, camera);
+      final pose = l.collider.pose;
+      if (pose != null) l.town?.update(dt, pose, me, game.hour.value);
     }
     _ride(riding, me);
     _stepQuake(dt);
@@ -162,7 +188,16 @@ class ColossusController {
     final obstacles = game.flightWorld.obstacles;
     final key = ('coloso', l.kind.name);
     if (near) {
-      obstacles.put(key, l.collider.obstacles(l.walker));
+      final body = l.collider.obstacles(l.walker);
+      final town = l.town, pose = l.collider.pose;
+      if (town == null || pose == null) {
+        obstacles.put(key, body);
+      } else {
+        // Las casas del pueblo van con el cuerpo, en la misma clave (§10.2).
+        final out = <double>[...body];
+        town.obstacles(pose, out);
+        obstacles.put(key, Float32List.fromList(out));
+      }
       l.solid = true;
     } else if (l.solid) {
       obstacles.remove(key);
@@ -240,6 +275,8 @@ class ColossusController {
     _seed = seed;
     _clearAll();
     _map = null;
+    _worker?.dispose();
+    _worker = null;
     _zones = const [];
     _loading = false;
     _waited = 0;
@@ -257,6 +294,18 @@ class ColossusController {
     final (map, first, others) = await _all(config, zones, viewer);
     if (_seed != seed) return;
     _map = map;
+    // El isolate de los tramos se queda con su copia del mapa.
+    unawaited(
+      ColossusPlanWorker.start(map)
+          .then((w) {
+            if (_seed == seed && _worker == null) {
+              _worker = w;
+            } else {
+              w.dispose();
+            }
+          })
+          .catchError((Object _) {}),
+    );
     _zones = zones;
     final world = game.flightWorld;
     final plan = [if (first != null) (ColossusKind.tortuga, first), ...others];
@@ -271,10 +320,35 @@ class ColossusController {
       );
       final view = ColossusView(mesh);
       game.scene.add(view.root);
-      _live.add(_Live(kind, w, view));
+      final live = _Live(kind, w, view);
+      _live.add(live);
+      if (kind.plaza > 0) unawaited(_addTown(live, seed));
     }
     // Sin colosales (ningún lugar a la vista ni corredores): no se
     // vuelve a probar hasta otro planeta.
+  }
+
+  /// Arma el pueblo del lomo de [l] (§10) en un isolate y lo pone.
+  Future<void> _addTown(_Live l, int seed) async {
+    final town = ColossusTown.of(l.kind, seed);
+    if (town == null) return;
+    final meshes = await _townMeshAsync(l.kind, seed);
+    if (meshes == null || _seed != seed || !_live.contains(l)) return;
+    final view = ColossusTownView(town, meshes);
+    game.scene.add(view.root);
+    l.town = view;
+  }
+
+  /// La gente de los pueblos del lomo a la que la E puede hablarle
+  /// (`recursos.md` §5.1).
+  Iterable<InteractOffer> interactOffers() sync* {
+    final talk = this.talk;
+    if (talk == null) return;
+    final me = game.localState.active.position;
+    for (final l in _live) {
+      final town = l.town;
+      if (town != null) yield* town.offers(me, talk);
+    }
   }
 
   Future<void> _planNext(_Live l) async {
@@ -284,7 +358,10 @@ class ColossusController {
     l.planning = true;
     final from = w.direction.clone();
     final leg = ++l.leg + 1000 * l.kind.index;
-    final next = await _next(map, from, seed, leg, l.gait);
+    final worker = _worker;
+    final next = worker != null
+        ? await worker.next(from, seed, leg, l.gait)
+        : await _next(map, from, seed, leg, l.gait);
     l.planning = false;
     if (_seed != seed || !_live.contains(l)) return;
     // Si no encontró, espera y vuelve a probar (otro destino).
@@ -311,3 +388,6 @@ Future<ColossusRoute?> _next(
 
 Future<ColossusMeshData> _meshAsync(ColossusKind kind) =>
     Isolate.run(() => ColossusMeshData.build(kind));
+
+Future<VillageMeshes?> _townMeshAsync(ColossusKind kind, int seed) =>
+    Isolate.run(() => ColossusTownMesh.build(kind, seed));

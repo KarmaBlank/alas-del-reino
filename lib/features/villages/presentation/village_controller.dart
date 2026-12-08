@@ -608,6 +608,14 @@ class VillageController {
 
   bool get panelOpen => panel.value != null;
 
+  /// Abre el panel de [p], de una aldea que no está en el mundo de las
+  /// aldeas: el pueblo del lomo de un colosal (`colosales.md` §10.1).
+  /// Sus trueques, enseñanzas y amistad se guardan como los de cualquiera.
+  void talkTo(Village v, Villager p) {
+    final (e1, e2) = v.basis;
+    _open(_Person(v, p, e1, e2), talk: true);
+  }
+
   void close() {
     panel.value = null;
     _options = const [];
