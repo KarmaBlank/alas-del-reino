@@ -1,0 +1,413 @@
+import 'dart:math' as math;
+
+import 'package:vector_math/vector_math.dart';
+
+import 'dig_materials.dart';
+import 'voxel_grid.dart';
+
+/// Qué hace una operación (`picar.md` §2). El índice es el código que se
+/// guarda: no reordenar.
+enum DigOpKind { dig, add, flat }
+
+/// Una operación sobre la densidad del suelo (`picar.md` §2): cavar o
+/// sumar una esfera, o aplanar al plano [plane] (un radio). Dart puro; es
+/// lo único que se guarda y se manda (nunca la malla).
+class DigOp {
+  const DigOp(this.kind, this.x, this.y, this.z, this.radius, this.amount,
+      {this.material = DigMaterial.soil, this.plane = 0});
+
+  /// Cavar con el pico donde miras.
+  factory DigOp.dig(Vector3 c,
+          {double radius = DigOps.pickRadius,
+          double amount = DigOps.pickAmount}) =>
+      DigOp(DigOpKind.dig, c.x, c.y, c.z, radius, amount,
+          material: DigMaterial.air);
+
+  /// Sumar [m] donde miras.
+  factory DigOp.add(Vector3 c, DigMaterial m,
+          {double radius = DigOps.pickRadius,
+          double amount = DigOps.pickAmount}) =>
+      DigOp(DigOpKind.add, c.x, c.y, c.z, radius, amount, material: m);
+
+  /// Aplanar alrededor de [c] hasta el radio [plane] (el de tus pies).
+  factory DigOp.flat(Vector3 c, double plane,
+          {double radius = DigOps.flatRadius}) =>
+      DigOp(DigOpKind.flat, c.x, c.y, c.z, radius, 1, plane: plane);
+
+  final DigOpKind kind;
+  final double x, y, z, radius, amount, plane;
+  final DigMaterial material;
+
+  Vector3 get center => Vector3(x, y, z);
+
+  /// Peso de la esfera en (px, py, pz): `(1 − (d/R)²)²`, 0 afuera.
+  /// Aplanar usa una meseta (1 en la mitad de adentro, `picar.md` §2).
+  double weight(double px, double py, double pz) {
+    final dx = px - x, dy = py - y, dz = pz - z;
+    final q = (dx * dx + dy * dy + dz * dz) / (radius * radius);
+    if (q >= 1) return 0;
+    if (kind == DigOpKind.flat) {
+      final s = math.min(1.0, 2 * (1 - math.sqrt(q)));
+      return s * s * (3 - 2 * s);
+    }
+    final s = 1 - q;
+    return s * s;
+  }
+
+  /// Aplica la operación a la densidad [f] en el punto (px, py, pz) a
+  /// distancia [len] del centro del planeta.
+  double apply(double f, double px, double py, double pz, double len) {
+    final w = weight(px, py, pz);
+    if (w == 0) return f;
+    switch (kind) {
+      case DigOpKind.dig:
+        return f - amount * w;
+      case DigOpKind.add:
+        return f + amount * w;
+      case DigOpKind.flat:
+        return f + w * ((plane - len) - f);
+    }
+  }
+
+  /// `[tipo, x, y, z, R, h, material, plano]`.
+  List<num> toList() =>
+      [kind.index, x, y, z, radius, amount, material.index, plane];
+
+  static DigOp? fromList(Object? o) {
+    if (o is! List || o.length < 8) return null;
+    final v = <double>[];
+    for (final e in o) {
+      if (e is! num) return null;
+      v.add(e.toDouble());
+    }
+    final k = v[0].toInt(), m = v[6].toInt();
+    if (k < 0 || k >= DigOpKind.values.length) return null;
+    if (m < 0 || m >= DigMaterial.values.length) return null;
+    if (!(v[4] > 0 && v[4] < 5)) return null;
+    return DigOp(DigOpKind.values[k], v[1], v[2], v[3], v[4], v[5],
+        material: DigMaterial.values[m], plane: v[7]);
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is DigOp &&
+      other.kind == kind &&
+      other.x == x &&
+      other.y == y &&
+      other.z == z &&
+      other.radius == radius &&
+      other.amount == amount &&
+      other.material == material &&
+      other.plane == plane;
+
+  @override
+  int get hashCode => Object.hash(kind, x, y, z, radius, amount, material, plane);
+}
+
+/// Las operaciones de un mundo, en orden (`picar.md` §4): las numeradas
+/// (el orden que puso el anfitrión, o el propio jugando solo) y, encima,
+/// las propias pendientes de número (invitado en coop). Índice por trozo
+/// de `VoxelGrid` para evaluar solo las que tocan. Dart puro.
+class DigOps {
+  DigOps(this.planetRadius);
+
+  /// Radio del planeta (para el ancho de las columnas).
+  final double planetRadius;
+
+  /// El pico (§2): R y alto de la esfera.
+  static const pickRadius = 0.35, pickAmount = 0.35;
+
+  /// Aplanar (§1): R.
+  static const flatRadius = 0.6;
+
+  /// Columnas de margen alrededor de lo cambiado que se re-mallan (§5).
+  static const margin = 12;
+
+  final List<DigOp> _done = [];
+  final List<(String, DigOp)> _pending = [];
+  final Map<int, DigOp> _early = {};
+  final Map<int, String> _earlyIds = {};
+
+  /// Trozo → índices (en [_done]) de las operaciones que lo tocan.
+  final Map<int, List<int>> _byChunk = {};
+
+  /// Sube con cada cambio (para cachés).
+  int version = 0;
+
+  /// Las numeradas, en orden.
+  List<DigOp> get done => List.unmodifiable(_done);
+
+  int get length => _done.length;
+  int get pendingCount => _pending.length;
+  bool get isEmpty => _done.isEmpty && _pending.isEmpty;
+
+  /// Todas en el orden en que se aplican.
+  Iterable<DigOp> get all sync* {
+    yield* _done;
+    for (final p in _pending) {
+      yield p.$2;
+    }
+  }
+
+  // ── Trozos ────────────────────────────────────────────────────────
+
+  /// Columnas que alcanza la esfera de [op] desde su columna (con
+  /// holgura de 2).
+  int _reach(DigOp op) =>
+      (op.radius / VoxelGrid.columnWidth(planetRadius)).ceil() + 2;
+
+  /// Los trozos cuyo cuadro de columnas cae a ≤ [m] columnas de la
+  /// columna [c] (misma cara).
+  static Set<int> chunksNear(int c, int m) {
+    final face = VoxelGrid.faceOfColumn(c);
+    final i = VoxelGrid.iOf(c), j = VoxelGrid.jOf(c);
+    const n = VoxelGrid.chunk, last = VoxelGrid.cells - 1;
+    final ci0 = (i - m).clamp(0, last) ~/ n, ci1 = (i + m).clamp(0, last) ~/ n;
+    final cj0 = (j - m).clamp(0, last) ~/ n, cj1 = (j + m).clamp(0, last) ~/ n;
+    return {
+      for (var a = ci0; a <= ci1; a++)
+        for (var b = cj0; b <= cj1; b++) VoxelGrid.chunkKey(face, a, b),
+    };
+  }
+
+  /// Los trozos cuya densidad cambia con [op].
+  Set<int> touched(DigOp op) {
+    final c = op.center;
+    final len = c.length;
+    if (len < 1e-9) return const {};
+    return chunksNear(VoxelGrid.columnAt(c / len), _reach(op));
+  }
+
+  /// Los trozos que se re-mallan por [op] (los que toca y los vecinos a
+  /// [margin] columnas, `picar.md` §5).
+  Set<int> shownFor(DigOp op) {
+    final c = op.center;
+    final len = c.length;
+    if (len < 1e-9) return const {};
+    return chunksNear(VoxelGrid.columnAt(c / len), _reach(op) + margin);
+  }
+
+  /// Las operaciones (en orden) que cambian la densidad en el trozo
+  /// [chunk].
+  List<DigOp> opsFor(int chunk) {
+    final idx = _byChunk[chunk];
+    return [
+      if (idx != null)
+        for (final i in idx) _done[i],
+      for (final p in _pending)
+        if (touched(p.$2).contains(chunk)) p.$2,
+    ];
+  }
+
+  /// Trozos con alguna operación (numerada o pendiente).
+  Set<int> get chunks => {
+        ..._byChunk.keys,
+        for (final p in _pending) ...touched(p.$2),
+      };
+
+  // ── Agregar ───────────────────────────────────────────────────────
+
+  void _append(DigOp op) {
+    final i = _done.length;
+    _done.add(op);
+    for (final k in touched(op)) {
+      (_byChunk[k] ??= []).add(i);
+    }
+  }
+
+  /// Jugando solo o siendo el anfitrión: la agrega numerada y devuelve su
+  /// índice.
+  int push(DigOp op) {
+    _append(op);
+    version++;
+    return _done.length - 1;
+  }
+
+  /// Invitado: la aplica ya, pendiente de que el anfitrión le dé número.
+  void pushPending(String id, DigOp op) {
+    _pending.add((id, op));
+    version++;
+  }
+
+  /// Llegó la operación numerada [n] (con el [id] de quien la pidió, si
+  /// era pendiente). Se aplican en orden de [n]: una que llega antes de
+  /// tiempo espera a las que faltan; una repetida se ignora. Devuelve las
+  /// que entraron (para re-mallar).
+  List<DigOp> confirm(int n, DigOp op, {String? id}) {
+    if (n < _done.length || _early.containsKey(n)) return const [];
+    _early[n] = op;
+    if (id != null) _earlyIds[n] = id;
+    final added = <DigOp>[];
+    while (_early.containsKey(_done.length)) {
+      final k = _done.length;
+      final o = _early.remove(k)!;
+      final pid = _earlyIds.remove(k);
+      if (pid != null) _pending.removeWhere((p) => p.$1 == pid);
+      _append(o);
+      added.add(o);
+    }
+    if (added.isNotEmpty) version++;
+    return added;
+  }
+
+  void clear() {
+    _done.clear();
+    _pending.clear();
+    _early.clear();
+    _earlyIds.clear();
+    _byChunk.clear();
+    version++;
+  }
+
+  // ── Densidad ──────────────────────────────────────────────────────
+
+  /// La densidad en (px, py, pz) con la superficie natural a [base] (un
+  /// radio) y las operaciones [ops] en orden: > 0 sólido.
+  static double densityWith(
+      double base, double px, double py, double pz, Iterable<DigOp> ops) {
+    final len = math.sqrt(px * px + py * py + pz * pz);
+    var f = base - len;
+    for (final o in ops) {
+      f = o.apply(f, px, py, pz, len);
+    }
+    return f;
+  }
+
+  /// El radio de la primera superficie bajo [from] por la recta radial,
+  /// con [density] (> 0 sólido) en función del radio: marcha de 0,05 u
+  /// hacia abajo hasta [floor] y bisección. Si [from] ya está en sólido,
+  /// sube hasta salir (máx. 1 u). null si no hay suelo (`picar.md` §6).
+  static double? surfaceBelow(
+      double Function(double r) density, double from, double floor) {
+    const step = 0.05;
+    var r = from;
+    if (density(r) > 0) {
+      // Enterrado: el techo de este sólido.
+      var top = r;
+      while (density(top) > 0 && top < from + 1) {
+        top += step;
+      }
+      return _bisect(density, r, top);
+    }
+    while (r > floor) {
+      final next = r - step;
+      if (density(next) > 0) return _bisect(density, next, r);
+      r = next;
+    }
+    return null;
+  }
+
+  /// El cruce entre [solid] (sólido) y [air] (aire).
+  static double _bisect(
+      double Function(double r) density, double solid, double air) {
+    for (var k = 0; k < 12; k++) {
+      final m = (solid + air) / 2;
+      if (density(m) > 0) {
+        solid = m;
+      } else {
+        air = m;
+      }
+    }
+    return (solid + air) / 2;
+  }
+
+  /// El material sumado que cubre (px, py, pz): el de la última suma
+  /// cuya esfera lo toca, o null.
+  static DigMaterial? addedAt(
+      double px, double py, double pz, Iterable<DigOp> ops) {
+    DigMaterial? m;
+    for (final o in ops) {
+      if (o.kind == DigOpKind.add && o.weight(px, py, pz) > 0) {
+        m = o.material;
+      }
+    }
+    return m;
+  }
+
+  /// Qué hay en un punto (§3): si está [above] u por encima del suelo
+  /// natural (más de 0,03), lo sumado; si no, el perfil de [biome] a esa
+  /// hondura.
+  static DigMaterial materialAt(
+      double above, DigMaterial? added, DigMaterial Function(int depth) natural) {
+    if (above > 0.03 && added != null) return added;
+    final depth = math.max(0, (-above / VoxelGrid.layer).floor());
+    return natural(depth);
+  }
+
+  // ── Guardado, coop y migración ─────────────────────────────────────
+
+  /// `{"v":2,"ops":[[…], …]}` (las numeradas; las pendientes no).
+  Map<String, Object?> toJson() => {
+        'v': 2,
+        'ops': [for (final o in _done) o.toList()],
+      };
+
+  /// Carga lo guardado (reemplaza las numeradas; las pendientes siguen).
+  void loadJson(Map<String, Object?> j) {
+    _done.clear();
+    _byChunk.clear();
+    _early.clear();
+    _earlyIds.clear();
+    final ops = j['ops'];
+    if (ops is List) {
+      for (final o in ops) {
+        final op = DigOp.fromList(o);
+        if (op != null) _append(op);
+      }
+    }
+    version++;
+  }
+
+  /// La v1 de cubitos (`{"v":1,"c":[clave, material, …]}`) como
+  /// operaciones (§4): cada cubito picado, una resta en su centro; cada
+  /// puesto, una suma con su material. [baseAt] da el radio del suelo
+  /// natural en una dirección (sin él, el radio del planeta).
+  static List<DigOp> migrateV1(Map<String, Object?> j, double radius,
+      {double Function(Vector3 dir)? baseAt}) {
+    final c = j['c'];
+    if (c is! List) return const [];
+    final out = <DigOp>[];
+    for (var k = 0; k + 1 < c.length; k += 2) {
+      final key = c[k], mat = c[k + 1];
+      if (key is! num || mat is! num) continue;
+      final m = mat.toInt();
+      if (m < 0 || m >= DigMaterial.values.length) continue;
+      final op = fromCell(key.toInt(), DigMaterial.values[m], radius,
+          baseAt: baseAt);
+      out.add(op);
+    }
+    return out;
+  }
+
+  /// Un cubito de la v1 ([cell] con [m]: aire = picado) como operación.
+  /// La fuerza es la hondura (o la altura) del centro respecto del suelo
+  /// natural más una capa: el centro queda en aire (o sólido) aunque esté
+  /// enterrado (o en el aire), y los vecinos se unen.
+  static DigOp fromCell(int cell, DigMaterial m, double radius,
+      {double Function(Vector3 dir)? baseAt}) {
+    final col = VoxelGrid.columnOf(cell);
+    final d = VoxelGrid.columnDirection(col);
+    final r = VoxelGrid.layerBottom(radius, VoxelGrid.layerOf(cell)) +
+        VoxelGrid.layer / 2;
+    final c = d * r;
+    final base = baseAt?.call(d) ?? radius;
+    if (m == DigMaterial.air) {
+      final h = math.max(0.0, base - r) + VoxelGrid.layer;
+      return DigOp.dig(c, radius: cellRadius, amount: h);
+    }
+    final h = math.max(0.0, r - base) + VoxelGrid.layer;
+    return DigOp.add(c, m, radius: cellRadius, amount: h);
+  }
+
+  /// R de la esfera equivalente a un cubito de la v1 (> 0,15: los
+  /// vecinos se tocan).
+  static const cellRadius = 0.16;
+
+  /// Mensaje de coop de una operación numerada (§4).
+  static Map<String, Object?> message(int n, DigOp op, {String? id}) =>
+      {'k': 'cavar', 'n': n, 'op': op.toList(), 'id': ?id};
+
+  /// Lo que pide un invitado al anfitrión (§4).
+  static Map<String, Object?> request(String id, DigOp op) =>
+      {'k': 'cavarPide', 'id': id, 'op': op.toList()};
+}

@@ -1,67 +1,66 @@
-import 'dart:math' as math;
-
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show HardwareKeyboard;
 import 'package:flutter_scene/scene.dart' hide ParticleSystem;
 import 'package:vector_math/vector_math.dart' as vm;
 
 import '../../../app/render_layers.dart';
+import '../../audio/domain/sfx_rules.dart' show SfxKind;
+import '../../audio/presentation/game_sounds.dart';
 import '../../camp/data/camp_store.dart';
 import '../../camp/presentation/camp_controller.dart';
 import '../../coop/presentation/coop_controller.dart';
 import '../../inventory/domain/inventory.dart';
 import '../../mount/data/mesh_arrays.dart';
 import '../../planet/domain/biome.dart';
-import '../../planet/domain/planet_config.dart';
-import '../../planet/domain/terrain_sampler.dart';
 import '../../player/domain/traveler_body.dart';
 import '../../resources/presentation/particles.dart';
 import '../../world/presentation/world_game.dart';
+import '../data/dig_base.dart';
+import '../data/dig_chunk_mesher.dart';
 import '../data/dig_meshes.dart';
-import '../data/voxel_chunk_mesher.dart';
 import '../domain/dig_materials.dart';
-import '../domain/terrain_edits.dart';
+import '../domain/dig_ops.dart';
 import '../domain/voxel_grid.dart';
 
-/// Lo que devuelve [DigController.raycast]: el cubito sólido al que
-/// apuntas y la celda de aire justo antes (donde se pondría uno).
-typedef VoxelHit = ({int cell, int before, vm.Vector3 point});
+/// Lo que devuelve [DigController.raycast]: el punto de la superficie que
+/// miras y si es suelo de agua.
+typedef DigHit = ({vm.Vector3 point, bool wet});
 
-/// Picar y rearmar el terreno con voxels (`picar.md`).
+/// Las celdas de 0,15 u vistas desde la densidad (`picar.md` §6, §9):
+/// para el agua de celdas (`water.md` §12).
+class DigCells {
+  DigCells(this._at);
+  final DigMaterial? Function(int cell) _at;
+
+  /// El material de la celda [cell] si difiere del natural (aire:
+  /// cavado), o null.
+  DigMaterial? at(int cell) => _at(cell);
+}
+
+/// Picar y rearmar al estilo Astroneer (`picar.md`): el pico resta
+/// esferas de la densidad del suelo, el material en la mano las suma y
+/// Mayús + clic aplana. Donde hay operaciones, el trozo de 2,4 u se
+/// re-malla en un isolate con el material del terreno y el parche de
+/// alturas se hunde debajo (`TerrainRenderer.setSinks`). Se guardan y se
+/// comparten las operaciones, en el orden que pone el anfitrión.
 ///
-/// - El pico (una [SwingTool] del campamento) pega con el tajo de arriba
-///   abajo: cada cubito aguanta [DigRules.hits] golpes; al romperse da su
-///   material (el de su bioma y hondura) y salen lascas.
-/// - Con tierra, arena, piedra, nieve o barro en la mano, el clic pone
-///   un cubito donde miras.
-/// - Donde hay cambios, el trozo de 2,4 u (y los vecinos si el cambio
-///   queda cerca del borde) se dibuja con cubitos y el terreno de alturas
-///   se hunde debajo (`TerrainRenderer.setSinks`); el pasto ahí no crece.
-/// - Solo se guardan y comparten los cubitos cambiados ([TerrainEdits]).
-///
-/// API para otros sistemas (criaturas que pican, `picar.md` §8):
-/// [raycast], [hitCell], [placeCell], [materialAt] y [onDig].
+/// API (`picar.md` §9): [raycast], [digAt], [addAt], [flattenAt],
+/// [materialAt], [edits], [onDig], [cellListeners] y [wantChunks].
 class DigController {
   DigController(this.game, this.coop, this.camp, {CampStore? store})
       : _store = store ?? CampStore() {
-    _material = PhysicallyBasedMaterial()
+    _toolMat = PhysicallyBasedMaterial()
       ..baseColorFactor = vm.Vector4(1, 1, 1, 1)
       ..roughnessFactor = 0.95;
-    _markMat = PhysicallyBasedMaterial()
-      ..baseColorFactor = vm.Vector4(0.2, 0.15, 0.1, 1)
-      ..roughnessFactor = 1;
     _ghostMat = UnlitMaterial()
       ..alphaMode = AlphaMode.blend
       ..baseColorFactor = vm.Vector4(1, 1, 1, 0.3);
-    final cube = _geo(DigMeshes.cube());
-    _mark = Node(name: 'golpe-voxel', mesh: Mesh(cube, _markMat))
-      ..shadowCastingMode = ShadowCastingMode.off
-      ..visible = false;
-    _ghost = Node(name: 'fantasma-voxel', mesh: Mesh(cube, _ghostMat))
+    _ghost = Node(
+        name: 'fantasma-picar', mesh: Mesh(_geo(DigMeshes.sphere()), _ghostMat))
       ..shadowCastingMode = ShadowCastingMode.off
       ..layers = RenderLayers.clouds
       ..visible = false;
     root
-      ..add(_mark)
       ..add(_ghost)
       ..add(particles.root);
     particles.root.layers = RenderLayers.clouds;
@@ -69,12 +68,12 @@ class DigController {
 
     // El pico en la mano: 3.ª persona (del codo) y vista.
     final pick = _geo(DigMeshes.pick());
-    _pickInHand = Node(name: 'pico', mesh: Mesh(pick, _material))
+    _pickInHand = Node(name: 'pico', mesh: Mesh(pick, _toolMat))
       ..shadowCastingMode = ShadowCastingMode.off
       ..position = vm.Vector3(0, -0.044, 0)
       ..visible = false;
     game.traveler.elbows[0].add(_pickInHand);
-    final pickView = Node(name: 'pico-vista', mesh: Mesh(pick, _material))
+    final pickView = Node(name: 'pico-vista', mesh: Mesh(pick, _toolMat))
       ..shadowCastingMode = ShadowCastingMode.off
       ..layers = RenderLayers.clouds
       ..scale = vm.Vector3.all(TravelerBody.scale);
@@ -82,10 +81,16 @@ class DigController {
       inHand: _pickInHand,
       firstPerson: pickView,
       impact: _impact,
+      speed: swingSpeed,
     );
-    // Clic con un material en la mano: poner (antes que la fase 8).
+    // Clic: con material, sumar; con el pico, mantener sigue picando.
     final prevUse = camp.onUse;
     camp.onUse = (hand) => _use(hand) || (prevUse?.call(hand) ?? false);
+    final prevUp = camp.onUseUp;
+    camp.onUseUp = () {
+      _holding = false;
+      prevUp?.call();
+    };
     camp.frameHooks.add(_frame);
     final prevGame = coop.onGame;
     coop.onGame = (from, data) {
@@ -93,42 +98,63 @@ class DigController {
     };
   }
 
+  /// El pico va ~1,8× más rápido que el hacha: un golpe cada ~0,36 s
+  /// (`picar.md` §7).
+  static const swingSpeed = 1.8;
+
   final WorldGame game;
   final CoopController coop;
   final CampController camp;
   final CampStore _store;
 
-  /// Los cubitos cambiados de este mundo (lo que se guarda y comparte).
-  final TerrainEdits edits = TerrainEdits();
+  /// Las celdas de 0,15 u que difieren de lo natural (el agua de celdas).
+  late final DigCells edits = DigCells(_cellEdit);
 
-  /// Cada cubito roto o puesto (el sonido y las criaturas que pican se
-  /// enganchan aquí): material y si se rompió (false: se puso).
+  /// Cada golpe que cava o suma (el sonido y las ayudantes que minan se
+  /// enganchan aquí): material y si cavó (false: sumó).
   void Function(DigMaterial m, bool broke)? onDig;
 
-  /// Cada cubito que cambió (roto, puesto, o que llegó por coop): el agua
-  /// de celdas despierta ahí (`water.md` §12.7).
+  /// Cada celda de 0,15 u que cambió una operación (también las de coop):
+  /// el agua de celdas despierta ahí (`water.md` §12.7).
   final List<void Function(int cell)> cellListeners = [];
 
-  /// Pide que estos trozos se armen como voxels aunque no tengan cambios
-  /// (el agua de celdas, `water.md` §12.5); se sueltan lejos como los
-  /// demás.
+  /// Re-malla estos trozos aunque no tengan operaciones (el agua de
+  /// celdas, `water.md` §12.5); se sueltan si nadie los pide en 5 s.
   void wantChunks(Iterable<int> chunks) {
     for (final k in chunks) {
-      if (_chunks.containsKey(k) || _pending.contains(k)) continue;
-      _want.add(k);
+      _wanted[k] = _clock;
     }
+    _desiredAt = -10;
   }
 
   final Node root = Node(name: 'picar');
   final ParticleSystem particles = ParticleSystem();
-  late final PhysicallyBasedMaterial _material, _markMat;
+  late final PhysicallyBasedMaterial _toolMat;
   late final UnlitMaterial _ghostMat;
-  late final Node _mark, _ghost, _pickInHand;
+  late final Node _ghost, _pickInHand;
 
   int? _seed;
-  PlanetConfig? _config;
+  DigOps? _ops;
+  DigBase? _base;
   double _clock = 0, _saveAt = 0;
-  bool _dirty = false, _askedWorld = false;
+  bool _dirty = false, _askedWorld = false, _holding = false;
+  int _idCounter = 0;
+
+  /// Las operaciones de este mundo (vacías antes de cargar un planeta).
+  DigOps get ops => _ops ??= DigOps(game.flightWorld.sampler.config.radius);
+
+  DigBase get _b =>
+      _base ??= DigBase(game.flightWorld.sampler);
+
+  double get _radius => game.flightWorld.sampler.config.radius;
+
+  /// El radio del suelo natural en la dirección [d] (unitaria).
+  double _baseAtDir(vm.Vector3 d) {
+    final f = VoxelGrid.faceUv(d);
+    return _b.radiusAt(f.face, f.u, f.v);
+  }
+
+  vm.Vector3 get _me => game.localState.rider.position;
 
   // ── Cuadro ─────────────────────────────────────────────────────────
 
@@ -139,9 +165,15 @@ class DigController {
     if (seed != _seed) _loadPlanet(seed);
     _hookWorld();
     _askWorld();
+    // Mantener el clic con el pico sigue picando (`picar.md` §1).
+    if (_holding) {
+      if (camp.inHand?.id == DigItems.pico && camp.groundedOnFoot) {
+        camp.use();
+      } else {
+        _holding = false;
+      }
+    }
     _syncChunks();
-    _fadeChunks(dt);
-    _stepMark(dt);
     _stepGhost();
     particles.update(dt, game.cameraPosition);
     if (_dirty && _clock - _saveAt > 10) {
@@ -153,19 +185,36 @@ class DigController {
   void _loadPlanet(int seed) {
     if (_seed != null && _dirty) _save();
     _seed = seed;
-    _config = game.config;
+    _base = DigBase(game.flightWorld.sampler);
+    _ops = DigOps(_radius);
     for (final c in _chunks.values) {
       if (c.node != null) root.remove(c.node!);
     }
     _chunks.clear();
-    _natural.clear();
-    _want.clear();
+    _wanted.clear();
     _damage.clear();
-    edits.clear();
-    final d = _store.readJson(['mundos', '$seed', 'voxels.json']);
-    // En coop, el invitado espera los cambios del anfitrión.
+    _groundCache.clear();
+    _opsCache.clear();
+    _shownCache.clear();
+    _desiredAt = -10;
+    // En coop, el invitado espera las operaciones del anfitrión.
     final s = coop.session;
-    if (d != null && (s == null || s.isHost)) edits.loadJson(d);
+    if (s == null || s.isHost) {
+      final d = _store.readJson(['mundos', '$seed', 'terreno.json']);
+      if (d != null) {
+        ops.loadJson(d);
+      } else {
+        // Migración de la v1 de cubitos (§4).
+        final old = _store.readJson(['mundos', '$seed', 'voxels.json']);
+        if (old != null) {
+          for (final op
+              in DigOps.migrateV1(old, _radius, baseAt: _baseAtDir)) {
+            ops.push(op);
+          }
+          _dirty = ops.length > 0;
+        }
+      }
+    }
     _askedWorld = false;
     _worldOf = null;
     _terrainOf = null;
@@ -173,12 +222,12 @@ class DigController {
   }
 
   void _save() {
-    final seed = _seed;
-    if (seed == null) return;
+    final seed = _seed, o = _ops;
+    if (seed == null || o == null) return;
     final s = coop.session;
     if (s != null && !s.isHost) return; // guarda quien manda
     _dirty = false;
-    _store.writeJson(['mundos', '$seed', 'voxels.json'], edits.toJson());
+    _store.writeJson(['mundos', '$seed', 'terreno.json'], o.toJson());
   }
 
   void dispose() {
@@ -206,7 +255,11 @@ class DigController {
     final t = game.terrain;
     if (t != null && !identical(t, _terrainOf)) {
       _terrainOf = t;
-      t.setSinks(_shownChunks());
+      t.setSinks(_meshedChunks());
+      // Los trozos se dibujan con el material del terreno: rehacerlos.
+      for (final c in _chunks.values) {
+        c.mark();
+      }
     }
     final g = game.grassTiles;
     if (g != null && !identical(g, _grassOf)) {
@@ -216,178 +269,225 @@ class DigController {
     }
   }
 
-  // ── Lo natural (de la semilla) ─────────────────────────────────────
+  // ── Densidad ───────────────────────────────────────────────────────
 
-  TerrainSampler get _sampler => game.flightWorld.sampler;
-  double get _radius => _sampler.config.radius;
+  /// Las operaciones del trozo [chunk] (caché por versión).
+  final Map<int, List<DigOp>> _opsCache = {};
+  int _opsCacheVersion = -1;
 
-  /// Columna → (capa de arriba, bioma, agua), para las que no están en un
-  /// trozo armado (apuntar lejos de los trozos).
-  final Map<int, (int, Biome, bool)> _natural = {};
-
-  (int, Biome, bool) _nature(int col) {
-    final chunk = _chunks[VoxelGrid.chunkOfColumn(col)]?.nature;
-    if (chunk != null) {
-      final di = VoxelGrid.iOf(col) - VoxelGrid.ciOf(chunk.chunk) * VoxelGrid.chunk;
-      final dj = VoxelGrid.jOf(col) - VoxelGrid.cjOf(chunk.chunk) * VoxelGrid.chunk;
-      return (chunk.topAt(di, dj), chunk.biomeAt(di, dj), chunk.wetAt(di, dj));
+  List<DigOp> _opsOf(int chunk) {
+    final o = ops;
+    if (o.version != _opsCacheVersion) {
+      _opsCacheVersion = o.version;
+      _opsCache.clear();
     }
-    final hit = _natural[col];
-    if (hit != null) return hit;
-    if (_natural.length > 4096) _natural.clear();
-    final d = VoxelGrid.columnDirection(col);
-    final s = _sampler.sample(d.x, d.y, d.z);
-    final top = _sampler.config.maxElevation;
-    final ground = _radius + math.max(s.elevation, 0.0) * top;
-    final lake = _sampler.lakeLevel(d.x, d.y, d.z);
-    final wet =
-        s.elevation <= 0.0005 || (lake != null && s.elevation * top < lake);
-    return _natural[col] = (VoxelGrid.naturalTop(_radius, ground), s.biome, wet);
+    return _opsCache[chunk] ??= o.opsFor(chunk);
   }
 
-  DigMaterial _naturalAt(int cell) {
-    final (top, biome, _) = _nature(VoxelGrid.columnOf(cell));
-    final l = VoxelGrid.layerOf(cell);
-    if (l > top) return DigMaterial.air;
-    return DigRules.natural(biome, top - l);
+  /// La densidad en [p] (> 0 sólido), con la cara y (u, v) de su
+  /// dirección si ya se saben.
+  double _density(vm.Vector3 p) {
+    final len = p.length;
+    final f = VoxelGrid.faceUv(p / len);
+    final br = _b.radiusAt(f.face, f.u, f.v);
+    final list = _opsOf(VoxelGrid.chunkAtUv(f.face, f.u, f.v));
+    if (list.isEmpty) return br - len;
+    return DigOps.densityWith(br, p.x, p.y, p.z, list);
   }
 
-  /// De qué es el cubito [cell] ahora (con los cambios).
-  DigMaterial materialAt(int cell) => edits.at(cell) ?? _naturalAt(cell);
+  /// Qué hay en [p] (`picar.md` §3).
+  DigMaterial _materialAtPoint(vm.Vector3 p) {
+    final len = p.length;
+    final f = VoxelGrid.faceUv(p / len);
+    final g = _b.at(f.face, f.u, f.v);
+    final list = _opsOf(VoxelGrid.chunkAtUv(f.face, f.u, f.v));
+    final added = DigOps.addedAt(p.x, p.y, p.z, list);
+    return DigOps.materialAt(
+        len - g.radius, added, (d) => DigRules.natural(g.biome, d));
+  }
 
   // ── Apuntar ────────────────────────────────────────────────────────
 
-  /// El primer cubito sólido en el rayo desde [from] hacia [dir]
-  /// (unitario), a menos de [reach] u, y la celda de aire antes de él.
-  VoxelHit? raycast(vm.Vector3 from, vm.Vector3 dir, double reach) {
+  /// El primer punto de la superficie en el rayo desde [from] hacia
+  /// [dir] (unitario), a menos de [reach] u (paso 0,03 u y bisección).
+  DigHit? raycast(vm.Vector3 from, vm.Vector3 dir, double reach) {
     const step = 0.03;
     final p = vm.Vector3.zero();
-    var before = -1;
+    var prevT = 0.0;
     for (var t = 0.0; t <= reach; t += step) {
       p
         ..setFrom(from)
         ..addScaled(dir, t);
-      final r = p.length;
-      final col = VoxelGrid.columnAt(p / r);
-      final cell = VoxelGrid.cellKey(col, VoxelGrid.layerAt(_radius, r));
-      if (materialAt(cell) != DigMaterial.air) {
-        return (cell: cell, before: before, point: p.clone());
+      if (_density(p) > 0) {
+        // Bisección entre el último aire y este sólido.
+        var a = prevT, b = t;
+        for (var k = 0; k < 8; k++) {
+          final m = (a + b) / 2;
+          p
+            ..setFrom(from)
+            ..addScaled(dir, m);
+          if (_density(p) > 0) {
+            b = m;
+          } else {
+            a = m;
+          }
+        }
+        final hit = from + dir * b;
+        final f = VoxelGrid.faceUv(hit.normalized());
+        return (point: hit, wet: _b.at(f.face, f.u, f.v).wet);
       }
-      before = cell;
+      prevT = t;
     }
     return null;
   }
 
+  vm.Vector3? _look() {
+    final m = game.cameraNode.globalTransform;
+    final look = vm.Vector3(m[8], m[9], m[10]);
+    if (look.length2 < 1e-12) return null;
+    return look..normalize();
+  }
+
+  DigHit? _aim(vm.Vector3 look) {
+    final eye = game.cameraPosition;
+    return raycast(eye, look, eye.distanceTo(_me) + TravelerBody.reach + 0.35);
+  }
+
   // ── El pico ────────────────────────────────────────────────────────
 
-  /// Al pegar con el pico: el cubito que miras, a tu alcance.
   bool _impact(vm.Vector3 eye, vm.Vector3 look) {
-    final me = game.localState.rider.position;
-    final reach = eye.distanceTo(me) + TravelerBody.reach + 0.35;
-    final hit = raycast(eye, look, reach);
+    final hit =
+        raycast(eye, look, eye.distanceTo(_me) + TravelerBody.reach + 0.35);
     if (hit == null) return false;
-    hitCell(hit.cell, at: hit.point);
+    if (hit.wet) {
+      camp.say('Aquí hay agua');
+      return true;
+    }
+    if (HardwareKeyboard.instance.isShiftPressed) {
+      final plane = _me.length - TravelerBody.feetBelowCenter;
+      flattenAt(hit.point, plane);
+      return true;
+    }
+    digAt(hit.point + look * 0.08, at: hit.point);
     return true;
   }
 
-  /// Golpes que lleva cada cubito (se olvidan a los 6 s).
-  final Map<int, ({int hits, double at})> _damage = {};
-  int? _markCell;
-  double _markT = 0;
+  /// Golpes acumulados en la piedra por lugar (celdas de 0,2 u; se
+  /// olvidan a los 6 s).
+  final Map<(int, int, int), ({int hits, double at})> _damage = {};
 
-  /// Un golpe de pico (o de una criatura) al cubito [cell], con [power]
-  /// golpes. Devuelve el material si se rompió (y suma lo que da a la
-  /// mochila si [toInventory]); null si aguantó o no se puede.
-  DigMaterial? hitCell(int cell,
+  /// Un golpe de pico (o de una criatura que mina) en [center]: cava una
+  /// esfera si el material ya aguantó sus golpes ([power] cuenta como
+  /// tantos). Devuelve el material si cavó (y lo suma a la mochila si
+  /// [toInventory]); null si aguantó o no se puede.
+  DigMaterial? digAt(vm.Vector3 center,
       {int power = 1, vm.Vector3? at, bool toInventory = true}) {
-    final m = materialAt(cell);
-    if (m == DigMaterial.air) return null;
-    final col = VoxelGrid.columnOf(cell);
-    final (top, _, wet) = _nature(col);
-    final up = VoxelGrid.columnDirection(col);
-    final center = _cellCenter(cell);
+    final len = center.length;
+    final f = VoxelGrid.faceUv(center / len);
+    final g = _b.at(f.face, f.u, f.v);
     final from = at ?? center;
-    if (wet) {
+    final up = center / len;
+    if (g.wet) {
       if (toInventory) camp.say('Aquí hay agua');
       return null;
     }
-    if (VoxelGrid.layerOf(cell) < top - VoxelGrid.maxDepth) {
-      if (toInventory) camp.say('Roca dura: no se puede picar más hondo');
-      _shake(cell);
+    // Hondura máxima (§2): el fondo del cráter no pasa de 2,1 u.
+    if (g.radius - len + DigOps.pickAmount > maxDepth) {
+      if (toInventory) camp.say('Roca dura: no se puede cavar más hondo');
+      _thud(DigMaterial.stone, false);
       return null;
     }
-    final prev = _damage[cell];
-    final hits = (prev != null && _clock - prev.at < 6 ? prev.hits : 0) + power;
-    final need = DigRules.hits(m);
-    final rgb = DigRules.color(m, const LinearColor(0.35, 0.45, 0.2));
+    final m = _materialAtPoint(center);
+    if (m == DigMaterial.air) return null;
+    final rgb = DigRules.color(m, g.color);
     final tint = vm.Vector3(rgb.$1, rgb.$2, rgb.$3);
-    // Lascas en cada golpe, hacia ti.
     final out = (game.cameraPosition - from)..normalize();
     particles.chips(from, out, up, color: tint, count: 6, speed: 0.7);
+    final need = DigRules.hits(m);
+    final key = (
+      (center.x / 0.2).floor(),
+      (center.y / 0.2).floor(),
+      (center.z / 0.2).floor()
+    );
+    final prev = _damage[key];
+    final hits = (prev != null && _clock - prev.at < 6 ? prev.hits : 0) + power;
     if (hits < need) {
-      _damage[cell] = (hits: hits, at: _clock);
-      _markCell = cell;
-      _markT = 0;
-      _markMat.baseColorFactor = vm.Vector4(
-          tint.x * 0.55, tint.y * 0.55, tint.z * 0.55, 1);
-      _crack = hits / need;
-      _shake(cell);
-      onDig?.call(m, false);
+      _damage[key] = (hits: hits, at: _clock);
+      _thud(m, false);
       return null;
     }
-    _damage.remove(cell);
-    if (_markCell == cell) _markCell = null;
-    _set(cell, DigMaterial.air, broadcast: true);
-    // Se rompe: cubitos que saltan del tamaño de la capa.
-    particles.chips(center, out, up,
-        color: tint, count: 8, speed: 0.9, size: 3);
-    particles.dust(center, up);
+    _damage.remove(key);
+    _submit(DigOp.dig(center));
+    particles
+      ..chips(from, out, up, color: tint, count: 8, speed: 0.9, size: 2)
+      ..dust(from, up);
+    _thud(m, true);
     final item = DigRules.yieldOf(m);
     if (toInventory && item != null) camp.receive({item: 1});
     onDig?.call(m, true);
     return m;
   }
 
-  /// Pone [m] en la celda de aire [cell]. false si no se puede (ocupada,
-  /// en el agua o encima del viajero).
-  bool placeCell(int cell, DigMaterial m) {
-    if (m == DigMaterial.air || materialAt(cell) != DigMaterial.air) {
-      return false;
-    }
-    final col = VoxelGrid.columnOf(cell);
-    final (top, _, wet) = _nature(col);
-    if (wet) return false;
-    final l = VoxelGrid.layerOf(cell);
-    if (l > top + 60) return false;
+  /// Hondura máxima bajo la superficie natural (§2).
+  static const maxDepth = 2.1;
+
+  /// Suma una esfera de [m] en [center]. false si no se puede (agua, muy
+  /// alto o encima del viajero).
+  bool addAt(vm.Vector3 center, DigMaterial m) {
+    if (m == DigMaterial.air) return false;
+    final len = center.length;
+    final f = VoxelGrid.faceUv(center / len);
+    final g = _b.at(f.face, f.u, f.v);
+    if (g.wet || len - g.radius > 3) return false;
     // No encima de ti.
-    final me = game.localState.rider.position;
-    final c = _cellCenter(cell);
-    final up = me.normalized();
-    final rel = c - me;
-    final h = rel.dot(up);
-    final side = (rel - up * h).length;
-    final w = VoxelGrid.columnWidth(_radius);
-    if (side < 0.12 + w * 0.6 &&
-        h > -TravelerBody.feetBelowCenter - VoxelGrid.layer &&
-        h < 0.4) {
-      return false;
-    }
-    _set(cell, m, broadcast: true);
-    particles.dust(c, VoxelGrid.columnDirection(col));
+    if (center.distanceTo(_me) < DigOps.pickRadius + 0.15) return false;
+    _submit(DigOp.add(center, m));
+    particles.dust(center, center / len);
+    _thud(m, false);
     onDig?.call(m, false);
     return true;
   }
 
-  // ── Poner con clic ─────────────────────────────────────────────────
+  /// Aplana alrededor de [center] hasta el radio [plane] (el de los pies).
+  void flattenAt(vm.Vector3 center, double plane) {
+    final len = center.length;
+    final f = VoxelGrid.faceUv(center / len);
+    final g = _b.at(f.face, f.u, f.v);
+    if (g.wet) return;
+    final p = plane.clamp(g.radius - maxDepth + 0.1, g.radius + 3.0);
+    _submit(DigOp.flat(center, p));
+    particles.dust(center, center / len);
+    _thud(DigMaterial.soil, false);
+  }
+
+  /// El sonido del golpe: «tock» de piedra más grave en la piedra.
+  void _thud(DigMaterial m, bool broke) {
+    final stone = m == DigMaterial.stone;
+    GameSounds.combat(SfxKind.hitHard,
+        gain: 0.6, pitch: stone ? (broke ? 0.75 : 0.9) : 0.6);
+    GameSounds.combat(SfxKind.thump, gain: broke ? 0.8 : 0.45);
+  }
+
+  // ── Sumar con clic ─────────────────────────────────────────────────
 
   bool _use(ItemStack? hand) {
     if (hand == null) return false;
+    if (hand.id == DigItems.pico) {
+      _holding = true;
+      return false; // el tajo lo arma el campamento
+    }
     final m = DigItems.blocks[hand.id];
     if (m == null) return false;
-    final hit = _aim();
+    final look = _look();
+    if (look == null) return false;
+    final hit = _aim(look);
     // Sin suelo a tu alcance, el clic queda para lo demás.
-    if (hit == null || hit.before < 0) return false;
-    if (placeCell(hit.before, m)) {
+    if (hit == null) return false;
+    if (hit.wet) {
+      camp.say('Aquí hay agua');
+      return true;
+    }
+    if (addAt(hit.point - look * 0.05, m)) {
       camp.spend({hand.id: 1});
     } else {
       camp.say('Ahí no cabe');
@@ -395,75 +495,118 @@ class DigController {
     return true;
   }
 
-  VoxelHit? _aim() {
-    final m = game.cameraNode.globalTransform;
-    final look = vm.Vector3(m[8], m[9], m[10]);
-    if (look.length2 < 1e-12) return null;
-    look.normalize();
-    final eye = game.cameraPosition;
-    final me = game.localState.rider.position;
-    return raycast(eye, look, eye.distanceTo(me) + TravelerBody.reach + 0.6);
-  }
+  // ── Operaciones y coop ─────────────────────────────────────────────
 
-  // ── Cambiar un cubito ──────────────────────────────────────────────
-
-  void _set(int cell, DigMaterial m, {required bool broadcast}) {
-    edits.set(cell, m, _naturalAt(cell));
-    _dirty = true;
-    if (broadcast) coop.session?.sendGame(TerrainEdits.message(cell, m));
-    _touched(cell);
-    for (final f in cellListeners) {
-      f(cell);
+  void _submit(DigOp op) {
+    final s = coop.session;
+    if (s == null) {
+      ops.push(op);
+    } else if (s.isHost) {
+      final n = ops.push(op);
+      s.sendGame(DigOps.message(n, op));
+    } else {
+      final id = '${s.localId}-${_idCounter++}';
+      ops.pushPending(id, op);
+      s.sendGame(DigOps.request(id, op));
     }
+    _dirty = true;
+    _changed(op);
   }
 
-  /// Rehace los trozos que muestran [cell] (y vuelve voxels los de
-  /// alrededor si hace falta).
-  void _touched(int cell) {
-    final col = VoxelGrid.columnOf(cell);
-    for (final k in VoxelGrid.chunksAround(col, _margin)) {
-      final c = _chunks[k];
-      if (c == null) {
-        _want.add(k);
-      } else {
-        c.stale = true;
+  /// Rehace lo que toca [op] y despierta sus celdas.
+  void _changed(DigOp op) {
+    for (final k in ops.touched(op)) {
+      _chunks[k]?.mark();
+    }
+    _groundCache.clear();
+    _desiredAt = -10;
+    if (cellListeners.isEmpty) return;
+    for (final cell in _cellsOf(op)) {
+      for (final f in cellListeners) {
+        f(cell);
       }
     }
-    // Vecinos del mismo borde (la cara entre trozos).
-    for (final k in VoxelGrid.chunksAround(col, 1)) {
-      _chunks[k]?.stale = true;
-    }
-    _topCache.clear();
   }
 
-  // ── Coop ───────────────────────────────────────────────────────────
+  /// Las celdas de 0,15 u que toca la esfera de [op].
+  Iterable<int> _cellsOf(DigOp op) sync* {
+    final c = op.center;
+    final len = c.length;
+    final col = VoxelGrid.columnAt(c / len);
+    final face = VoxelGrid.faceOfColumn(col);
+    final i = VoxelGrid.iOf(col), j = VoxelGrid.jOf(col);
+    final m = (op.radius / VoxelGrid.columnWidth(_radius)).ceil() + 1;
+    final l0 = VoxelGrid.layerAt(_radius, len - op.radius);
+    final l1 = VoxelGrid.layerAt(_radius, len + op.radius);
+    for (var dj = -m; dj <= m; dj++) {
+      for (var di = -m; di <= m; di++) {
+        final ii = i + di, jj = j + dj;
+        if (ii < 0 || jj < 0 || ii >= VoxelGrid.cells || jj >= VoxelGrid.cells) {
+          continue;
+        }
+        final cc = VoxelGrid.columnKey(face, ii, jj);
+        for (var l = l0; l <= l1; l++) {
+          yield VoxelGrid.cellKey(cc, l);
+        }
+      }
+    }
+  }
 
   bool _onGame(int from, Map<String, Object?> d) {
     final k = d['k'];
     if (k is! String) return false;
     final s = coop.session;
     switch (k) {
+      case 'cavar':
+        if (s == null || s.isHost) return true;
+        final op = DigOp.fromList(d['op']);
+        final n = d['n'];
+        if (op == null || n is! num) return true;
+        final id = d['id'];
+        final added = ops.confirm(n.toInt(), op, id: id is String ? id : null);
+        for (final o in added) {
+          _changed(o);
+        }
+        return true;
+      case 'cavarPide':
+        if (s == null || !s.isHost) return true;
+        final op = DigOp.fromList(d['op']);
+        final id = d['id'];
+        if (op == null) return true;
+        final n = ops.push(op);
+        s.sendGame(DigOps.message(n, op, id: id is String ? id : null));
+        _dirty = true;
+        _changed(op);
+        return true;
       case 'voxel':
-        final e = TerrainEdits.readMessage(d);
-        if (e != null) _set(e.$1, e.$2, broadcast: false);
+        // Un cubito de la v1 (otra versión): como en la migración.
+        if (s == null || !s.isHost) return true;
+        final c = d['c'], m = d['m'];
+        if (c is! num || m is! num) return true;
+        final mi = m.toInt();
+        if (mi < 0 || mi >= DigMaterial.values.length) return true;
+        final op = DigOps.fromCell(
+            c.toInt(), DigMaterial.values[mi], _radius,
+            baseAt: _baseAtDir);
+        final n = ops.push(op);
+        s.sendGame(DigOps.message(n, op));
+        _dirty = true;
+        _changed(op);
         return true;
       case 'vxhola':
         if (s == null || !s.isHost) return true;
-        s.sendGame({'k': 'vxmundo', 'para': '$from', 'w': edits.toJson()});
+        s.sendGame({'k': 'vxmundo', 'para': '$from', 'w': ops.toJson()});
         return true;
       case 'vxmundo':
         if (s == null || s.isHost || d['para'] != '${s.localId}') return true;
         final w = (d['w'] as Map?)?.cast<String, Object?>();
         if (w == null) return true;
-        edits.loadJson(w);
+        ops.loadJson(w);
         for (final c in _chunks.values) {
-          c.stale = true;
+          c.mark();
         }
-        for (final ch in edits.chunks) {
-          for (final col in VoxelGrid.columnsOf(ch).take(1)) {
-            _touched(VoxelGrid.cellKey(col, 0));
-          }
-        }
+        _groundCache.clear();
+        _desiredAt = -10;
         return true;
     }
     return false;
@@ -480,131 +623,219 @@ class DigController {
     s.sendGame({'k': 'vxhola'});
   }
 
-  // ── Trozos de voxels ───────────────────────────────────────────────
+  // ── Celdas para el agua (`water.md` §12) ───────────────────────────
 
-  /// Columnas de margen: un cambio a menos de esto del borde de su trozo
-  /// vuelve voxels también al vecino (el terreno hundido nunca queda
-  /// pegado a un hoyo: 2 vértices del parche = 8 columnas, más holgura).
-  static const _margin = 12;
+  vm.Vector3 _cellCenter(int cell) {
+    final col = VoxelGrid.columnOf(cell);
+    return VoxelGrid.columnDirection(col) *
+        (VoxelGrid.layerBottom(_radius, VoxelGrid.layerOf(cell)) +
+            VoxelGrid.layer / 2);
+  }
 
-  /// A menos de [_drawRange] u se arman; entre [_fadeFrom] y [_dropRange]
-  /// se hunden de a poco y en [_dropRange] se sueltan (y el terreno deja
-  /// de estar hundido: nunca queda un pozo sin sus cubitos).
-  static const _drawRange = 90.0, _fadeFrom = 100.0, _dropRange = 120.0;
+  ({double base, Biome biome, List<DigOp> ops}) _cellNature(int cell) {
+    final col = VoxelGrid.columnOf(cell);
+    final face = VoxelGrid.faceOfColumn(col);
+    final u = VoxelGrid.edge(VoxelGrid.iOf(col)) + VoxelGrid.cellSize / 2;
+    final v = VoxelGrid.edge(VoxelGrid.jOf(col)) + VoxelGrid.cellSize / 2;
+    final g = _b.at(face, u, v);
+    return (
+      base: g.radius,
+      biome: g.biome,
+      ops: _opsOf(VoxelGrid.chunkOfColumn(col)),
+    );
+  }
+
+  DigMaterial? _cellEdit(int cell) {
+    if (ops.isEmpty) return null;
+    final n = _cellNature(cell);
+    if (n.ops.isEmpty) return null;
+    final p = _cellCenter(cell);
+    if (!n.ops.any((o) => o.weight(p.x, p.y, p.z) > 0)) return null;
+    final len = p.length;
+    final natural = n.base - len > 0;
+    final now = DigOps.densityWith(n.base, p.x, p.y, p.z, n.ops) > 0;
+    if (now == natural) return null;
+    if (!now) return DigMaterial.air;
+    return DigOps.addedAt(p.x, p.y, p.z, n.ops) ??
+        DigRules.natural(n.biome, 0);
+  }
+
+  /// De qué es la celda de 0,15 u [cell] ahora (aire si está cavada).
+  DigMaterial materialAt(int cell) {
+    final n = _cellNature(cell);
+    final p = _cellCenter(cell);
+    final len = p.length;
+    final f = n.ops.isEmpty
+        ? n.base - len
+        : DigOps.densityWith(n.base, p.x, p.y, p.z, n.ops);
+    if (f <= 0) return DigMaterial.air;
+    final added = DigOps.addedAt(p.x, p.y, p.z, n.ops);
+    return DigOps.materialAt(
+        len - n.base, added, (d) => DigRules.natural(n.biome, d));
+  }
+
+  // ── Trozos re-mallados (§5) ────────────────────────────────────────
+
+  /// Se arman a menos de [_drawRange] u y se sueltan a [_dropRange].
+  static const _drawRange = 90.0, _dropRange = 120.0;
+
+  /// Lo que sube la malla sobre el parche para no pelear en profundidad.
+  static const _lift = 0.008;
 
   final Map<int, _Chunk> _chunks = {};
-  final Set<int> _want = {}, _pending = {};
-  bool _sampling = false;
+  final Map<int, double> _wanted = {};
+  final Map<DigOp, Set<int>> _shownCache = {};
+  double _desiredAt = -10;
+  int _building = 0;
 
-  Set<int> _shownChunks() => {
+  Set<int> _meshedChunks() => {
         for (final e in _chunks.entries)
           if (e.value.node != null) e.key,
       };
 
   void _syncChunks() {
-    // Los trozos con cambios cerca (y sus vecinos por margen) se quieren.
-    if (_clock - _wantScanAt > 1) {
-      _wantScanAt = _clock;
-      final me = game.localState.rider.position;
-      for (final ch in edits.chunks.toList()) {
-        if (_chunks.containsKey(ch) || _pending.contains(ch)) continue;
-        if (_chunkCenter(ch).distanceTo(me) > _drawRange) continue;
-        _want.add(ch);
-        // Los vecinos a los que llega el margen de algún cambio.
-        for (final (cell, _) in edits.inChunk(ch)) {
-          _want.addAll(
-              VoxelGrid.chunksAround(VoxelGrid.columnOf(cell), _margin));
-        }
-      }
-      _want.removeWhere((k) => _chunks.containsKey(k) || _pending.contains(k));
-      for (final k in _chunks.keys.toList()) {
-        if (_chunkCenter(k).distanceTo(me) > _dropRange) _drop(k);
-      }
+    if (_clock - _desiredAt > 0.5) {
+      _desiredAt = _clock;
+      _updateDesired();
     }
-    // Lo natural de los nuevos, en un isolate (de a 4).
-    if (!_sampling && _want.isNotEmpty) {
-      final keys = _want.take(4).toList();
-      _want.removeAll(keys);
-      final config = _config;
-      if (config != null) {
-        _sampling = true;
-        _pending.addAll(keys);
-        compute(_sampleChunks, (config: config, keys: keys)).then((list) {
-          _sampling = false;
-          _pending.removeAll(keys);
-          if (!identical(config, _config)) return;
-          for (final n in list) {
-            _chunks[n.chunk] = _Chunk(n)..stale = true;
-          }
-        }, onError: (Object _) {
-          _sampling = false;
-          _pending.removeAll(keys);
-        });
-      }
+    // Hasta 2 trabajos a la vez, de a 2 trozos.
+    final terrain = game.terrain, config = game.config;
+    if (terrain == null || config == null || _building >= 2) return;
+    final ready = [
+      for (final e in _chunks.entries)
+        if (e.value.stale && !e.value.building) e,
+    ];
+    if (ready.isEmpty) return;
+    final me = _me;
+    ready.sort((a, b) => _chunkCenter(a.key)
+        .distanceTo(me)
+        .compareTo(_chunkCenter(b.key).distanceTo(me)));
+    final batch = ready.take(2).toList();
+    final revs = <int, int>{};
+    for (final e in batch) {
+      e.value.building = true;
+      e.value.stale = false;
+      revs[e.key] = e.value.rev;
     }
-    // Rehacer las mallas viejas (de a 2 por cuadro: ~1–3 ms cada una).
-    var built = 0;
-    var newShown = false;
-    for (final c in _chunks.values) {
-      if (!c.stale || built >= 2) continue;
-      c.stale = false;
-      built++;
-      final mesh = buildChunkMesh(c.nature, _radius, edits.at);
-      final node = Node(
-        name: 'trozo-voxel',
-        mesh: Mesh(
-            MeshGeometry.fromArrays(
-              positions: mesh.positions,
-              normals: mesh.normals,
-              colors: mesh.colors,
-              indices: mesh.indices,
-              retainCpuData: false,
-            ),
-            _material),
-      )..position = mesh.origin;
-      if (c.node != null) {
-        root.remove(c.node!);
-      } else {
-        c.born = _clock;
-        newShown = true;
+    _building++;
+    final seed = _seed;
+    final DigChunkJob job = (
+      config: config,
+      chunks: [
+        for (final e in batch)
+          (
+            chunk: e.key,
+            sides: _sides(e.key),
+            ops: [for (final o in _opsOf(e.key)) o.toList()],
+          ),
+      ],
+    );
+    compute(buildDigChunks, job).then((meshes) {
+      _building--;
+      if (seed != _seed) return;
+      for (final m in meshes) {
+        final c = _chunks[m.chunk];
+        if (c == null) continue;
+        c.building = false;
+        if (c.rev != revs[m.chunk]) c.stale = true;
+        _show(c, m);
       }
-      c.node = node;
-      c.origin = mesh.origin;
-      root.add(node);
+    }, onError: (Object e) {
+      _building--;
+      for (final e in batch) {
+        e.value
+          ..building = false
+          ..stale = true;
+      }
+    });
+  }
+
+  void _updateDesired() {
+    final me = _me;
+    final want = <int>{};
+    for (final op in ops.all) {
+      if (op.center.distanceTo(me) > _drawRange) continue;
+      want.addAll(_shownCache[op] ??= ops.shownFor(op));
     }
-    if (built > 0) _topCache.clear();
-    if (newShown) {
-      game.terrain?.setSinks(_shownChunks());
+    _wanted.removeWhere((k, t) => _clock - t > 5);
+    for (final k in _wanted.keys) {
+      if (_chunkCenter(k).distanceTo(me) < _drawRange) want.add(k);
+    }
+    if (_shownCache.length > 8192) _shownCache.clear();
+    var changed = false;
+    for (final k in want) {
+      if (_chunks.containsKey(k)) continue;
+      _chunks[k] = _Chunk();
+      changed = true;
+    }
+    for (final k in _chunks.keys.toList()) {
+      if (want.contains(k)) continue;
+      if (_chunkCenter(k).distanceTo(me) < _dropRange &&
+          ops.chunks.contains(k)) {
+        continue;
+      }
+      final c = _chunks.remove(k)!;
+      if (c.node != null) root.remove(c.node!);
+      changed = true;
+    }
+    if (changed) {
+      // Cambian los vecinos: los bordes se rehacen.
+      for (final e in _chunks.entries) {
+        if (e.value.sides != _sides(e.key)) e.value.mark();
+      }
+      game.terrain?.setSinks(_meshedChunks());
+      game.grassTiles?.refreshHidden();
+      _groundCache.clear();
+    }
+  }
+
+  /// Los vecinos re-mallados de [k] (misma cara), en bits de [DigSides].
+  int _sides(int k) {
+    final face = VoxelGrid.faceOfChunk(k);
+    final a = VoxelGrid.ciOf(k), b = VoxelGrid.cjOf(k);
+    const last = VoxelGrid.chunks - 1;
+    bool has(int aa, int bb) =>
+        aa >= 0 &&
+        bb >= 0 &&
+        aa <= last &&
+        bb <= last &&
+        _chunks.containsKey(VoxelGrid.chunkKey(face, aa, bb));
+    return (has(a - 1, b) ? DigSides.lowI : 0) |
+        (has(a + 1, b) ? DigSides.highI : 0) |
+        (has(a, b - 1) ? DigSides.lowJ : 0) |
+        (has(a, b + 1) ? DigSides.highJ : 0);
+  }
+
+  void _show(_Chunk c, DigChunkMesh m) {
+    final material = game.terrain?.material;
+    if (material == null) {
+      c.stale = true;
+      return;
+    }
+    c.sides = _sides(m.chunk);
+    final up = m.origin.normalized();
+    final node = Node(
+      name: 'trozo-picado',
+      mesh: Mesh(
+          MeshGeometry.fromArrays(
+            positions: m.positions,
+            normals: m.normals,
+            colors: m.colors,
+            texCoords: m.uvs,
+            indices: m.indices,
+            retainCpuData: false,
+          ),
+          material),
+    )..position = m.origin + up * _lift;
+    final first = c.node == null;
+    if (c.node != null) root.remove(c.node!);
+    c.node = node;
+    root.add(node);
+    if (first) {
+      game.terrain?.setSinks(_meshedChunks());
       game.grassTiles?.refreshHidden();
     }
-  }
-
-  double _wantScanAt = -10;
-
-  void _drop(int k) {
-    final c = _chunks.remove(k);
-    if (c?.node != null) root.remove(c!.node!);
-    game.terrain?.setSinks(_shownChunks());
-    game.grassTiles?.refreshHidden();
-  }
-
-  /// Entra subiendo 0,15 u en 0,3 s (nada aparece de golpe) y lejos se
-  /// hunde antes de esconderse.
-  void _fadeChunks(double dt) {
-    final cam = game.cameraPosition;
-    for (final c in _chunks.values) {
-      final n = c.node;
-      final o = c.origin;
-      if (n == null || o == null) continue;
-      final up = o.normalized();
-      final born = ((_clock - c.born) / 0.3).clamp(0.0, 1.0);
-      final d = o.distanceTo(cam);
-      final far = ((d - _fadeFrom) / (_dropRange - _fadeFrom)).clamp(0.0, 1.0);
-      n.visible = far < 1;
-      final drop = VoxelGrid.layer * (1 - born * born * (3 - 2 * born)) +
-          0.4 * far;
-      n.position = o - up * drop;
-    }
+    _groundCache.clear();
   }
 
   vm.Vector3 _chunkCenter(int k) {
@@ -619,79 +850,88 @@ class DigController {
     if (_chunks.isEmpty) return false;
     final r = center.length;
     if (r < 1) return false;
-    for (final c in _chunks.values) {
-      final o = c.origin;
-      if (o == null) continue;
-      // Rápido: lejos de este trozo.
-      if (o.distanceToSquared(center) > 4 * 4) continue;
-      final col = VoxelGrid.columnAt(center / r);
-      return _chunks[VoxelGrid.chunkOfColumn(col)]?.node != null;
+    final d = center / r;
+    var near = false;
+    for (final k in _chunks.keys) {
+      if (_chunkCenter(k).distanceToSquared(center) < 4 * 4) {
+        near = true;
+        break;
+      }
     }
-    return false;
+    if (!near) return false;
+    final col = VoxelGrid.columnAt(d);
+    return _chunks[VoxelGrid.chunkOfColumn(col)]?.node != null;
   }
 
-  // ── Suelo para la física (`FlightWorld.surfaceRadius`) ────────────
+  // ── Suelo para la física (§6) ──────────────────────────────────────
 
-  final Map<int, double?> _topCache = {};
+  final Map<(int, int, int, int), double?> _groundCache = {};
 
   double? _ground(vm.Vector3 d) {
-    if (_chunks.isEmpty) return null;
-    final r = _radius;
+    final o = _ops;
+    if (o == null || o.isEmpty || _chunks.isEmpty) return null;
+    final r0 = _radius;
+    // Rápido: alguna operación cerca de esta dirección.
     var near = false;
-    for (final c in _chunks.values) {
-      final o = c.origin;
-      if (o == null) continue;
-      // Un trozo mide ~2,4 u: a menos de 2,5 u de su centro (en la
-      // dirección) puede estar adentro.
-      final s = o.length;
-      final dx = d.x * s - o.x, dy = d.y * s - o.y, dz = d.z * s - o.z;
-      if (dx * dx + dy * dy + dz * dz < 2.5 * 2.5) {
+    for (final op in _desiredOps()) {
+      final c = op.center;
+      final along = c.dot(d);
+      if (along <= 0) continue;
+      final lat2 = c.length2 - along * along;
+      final reach = op.radius + 0.05;
+      if (lat2 < reach * reach) {
         near = true;
         break;
       }
     }
     if (!near) return null;
-    final col = VoxelGrid.columnAt(d);
-    final cached = _topCache[col];
-    if (cached != null || _topCache.containsKey(col)) return cached;
-    final ch = _chunks[VoxelGrid.chunkOfColumn(col)];
-    final n = ch?.nature;
-    double? out;
-    if (ch?.node != null && n != null) {
-      final di = VoxelGrid.iOf(col) - VoxelGrid.ciOf(n.chunk) * VoxelGrid.chunk;
-      final dj = VoxelGrid.jOf(col) - VoxelGrid.cjOf(n.chunk) * VoxelGrid.chunk;
-      final top = topSolid(n, di, dj, edits.at);
-      if (top != null) out = VoxelGrid.layerBottom(r, top + 1);
-    }
-    if (_topCache.length > 2048) _topCache.clear();
-    _topCache[col] = out;
+    final f = VoxelGrid.faceUv(d);
+    final chunk = VoxelGrid.chunkAtUv(f.face, f.u, f.v);
+    if (_chunks[chunk]?.node == null) return null;
+    // Cerca del viajero: el suelo bajo sus pies (túneles); lejos, el de
+    // más arriba.
+    final me = _me;
+    final meLen = me.length;
+    final mAlong = me.dot(d);
+    final mLat2 = me.length2 - mAlong * mAlong;
+    final feet = meLen - TravelerBody.feetBelowCenter;
+    final base = _b.radiusAt(f.face, f.u, f.v);
+    final from = mLat2 < 1.0 && mAlong > 0 ? feet + 0.35 : base + 3.6;
+    final key = (
+      (d.x * r0 / 0.01).round(),
+      (d.y * r0 / 0.01).round(),
+      (d.z * r0 / 0.01).round(),
+      (from / 0.05).round(),
+    );
+    if (_groundCache.containsKey(key)) return _groundCache[key];
+    if (_groundCache.length > 4096) _groundCache.clear();
+    final list = _opsOf(chunk);
+    double dens(double r) =>
+        DigOps.densityWith(base, d.x * r, d.y * r, d.z * r, list);
+    final out = DigOps.surfaceBelow(dens, from, base - maxDepth - 0.6);
+    _groundCache[key] = out;
     return out;
   }
 
-  // ── Marca del golpe y fantasma ─────────────────────────────────────
+  List<DigOp> _nearOps = const [];
+  double _nearOpsAt = -10;
+  int _nearOpsVersion = -1;
 
-  double _crack = 0, _wobble = 0;
-
-  void _shake(int cell) {
-    _markCell = cell;
-    _markT = 0;
-    _wobble = 1;
-  }
-
-  void _stepMark(double dt) {
-    final cell = _markCell;
-    _markT += dt;
-    _wobble *= math.exp(-dt * 14);
-    if (cell == null || _markT > 6 || !_damage.containsKey(cell)) {
-      _mark.visible = false;
-      return;
+  /// Las operaciones a menos de 150 u del viajero (se rehace cada 0,5 s).
+  List<DigOp> _desiredOps() {
+    if (_clock - _nearOpsAt > 0.5 || _nearOpsVersion != ops.version) {
+      _nearOpsAt = _clock;
+      _nearOpsVersion = ops.version;
+      final me = _me;
+      _nearOps = [
+        for (final op in ops.all)
+          if (op.center.distanceTo(me) < 150) op,
+      ];
     }
-    // Un cubito un poco más grande y oscuro sobre el que se rompe, que
-    // tiembla al pegar y se oscurece con cada golpe (la grieta).
-    final k = 1.02 + 0.04 * _crack + 0.05 * _wobble * math.sin(_markT * 60);
-    _placeCube(_mark, cell, k);
-    _mark.visible = true;
+    return _nearOps;
   }
+
+  // ── Fantasma ───────────────────────────────────────────────────────
 
   double _ghostAt = 0;
 
@@ -704,41 +944,19 @@ class DigController {
     }
     if (_clock - _ghostAt < 1 / 15) return; // 15 Hz basta
     _ghostAt = _clock;
-    final hit = _aim();
-    if (hit == null || hit.before < 0) {
+    final look = _look();
+    final hit = look == null ? null : _aim(look);
+    if (hit == null || hit.wet) {
       _ghost.visible = false;
       return;
     }
-    final rgb = DigRules.color(m, const LinearColor(0.35, 0.45, 0.2));
-    _ghostMat.baseColorFactor = vm.Vector4(rgb.$1, rgb.$2, rgb.$3, 0.35);
-    _placeCube(_ghost, hit.before, 1.0);
-    _ghost.visible = true;
-  }
-
-  vm.Vector3 _cellCenter(int cell) {
-    final col = VoxelGrid.columnOf(cell);
-    final d = VoxelGrid.columnDirection(col);
-    return d *
-        (VoxelGrid.layerBottom(_radius, VoxelGrid.layerOf(cell)) +
-            VoxelGrid.layer / 2);
-  }
-
-  void _placeCube(Node n, int cell, double k) {
-    final col = VoxelGrid.columnOf(cell);
-    final up = VoxelGrid.columnDirection(col);
-    final face = VoxelGrid.faceOfColumn(col);
-    final i = VoxelGrid.iOf(col), j = VoxelGrid.jOf(col);
-    final a = VoxelGrid.direction(face, VoxelGrid.edge(i + 1),
-            VoxelGrid.edge(j) + VoxelGrid.cellSize / 2) -
-        VoxelGrid.direction(
-            face, VoxelGrid.edge(i), VoxelGrid.edge(j) + VoxelGrid.cellSize / 2);
-    final x = (a - up * a.dot(up))..normalize();
-    final z = x.cross(up)..normalize();
-    final w = VoxelGrid.columnWidth(_radius);
-    n.localTransform = vm.Matrix4.compose(
-        _cellCenter(cell),
-        vm.Quaternion.fromRotation(vm.Matrix3.columns(x, up, z)),
-        vm.Vector3(w * k, VoxelGrid.layer * k, w * k));
+    final f = VoxelGrid.faceUv(hit.point.normalized());
+    final rgb = DigRules.color(m, _b.at(f.face, f.u, f.v).color);
+    _ghostMat.baseColorFactor = vm.Vector4(rgb.$1, rgb.$2, rgb.$3, 0.32);
+    _ghost
+      ..position = hit.point - look! * 0.05
+      ..scale = vm.Vector3.all(DigOps.pickRadius * 0.85)
+      ..visible = true;
   }
 
   static MeshGeometry _geo(MeshArrays m) => MeshGeometry.fromArrays(
@@ -752,18 +970,12 @@ class DigController {
 }
 
 class _Chunk {
-  _Chunk(this.nature);
-  final ChunkNature nature;
   Node? node;
-  vm.Vector3? origin;
-  bool stale = false;
-  double born = 0;
-}
+  bool stale = true, building = false;
+  int rev = 0, sides = -1;
 
-typedef _SampleJob = ({PlanetConfig config, List<int> keys});
-
-// Corre en un isolate: lo natural de cada trozo (~324 muestras).
-List<ChunkNature> _sampleChunks(_SampleJob job) {
-  final sampler = TerrainSampler(job.config);
-  return [for (final k in job.keys) ChunkNature.sample(sampler, k)];
+  void mark() {
+    stale = true;
+    rev++;
+  }
 }

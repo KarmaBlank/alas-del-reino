@@ -1,54 +1,67 @@
-# Spec: Picar y rearmar — pico, cubitos de voxels y cambios del terreno
+# Spec: Picar y rearmar — pico de densidad al estilo Astroneer
 
-Estado: **Aprobado** (2026-12-07). Lo que pidió el dueño cuenta como
-aprobado; lo que quedaba abierto está en §10 con la recomendación, que
-es lo que se implementa.
+Estado: **Aprobado por el orquestador por encargo del dueño, 2026-12-08**.
+Reemplaza la v1 de cubitos (2026-12-07). Lo que quedaba abierto está en
+§11 con la recomendación, que es lo que se implementa.
 
-Pedido del dueño: «Recuerda que todo es voxels: en teoría todo el mundo
-debería poderse destruir y rearmar con voxels.» Este spec es el primer
-paso: un pico que pica la roca y el suelo cubito a cubito, en primera
-persona, con el feedback de la tala; con lo picado se rearma, y los
-cambios se guardan y se comparten en coop (nunca la malla).
+Pedido del dueño (2026-12-07): «Recuerda que todo es voxels: en teoría
+todo el mundo debería poderse destruir y rearmar con voxels.» Al probar
+la v1 dijo: «no se puede picar, como que genera una cuadrícula de otras
+cosas». Los cubitos de 0,15 u no se parecían a nada más del mundo
+(Ghibli/BotW, terreno facetado). Decisión: **picar como Astroneer, no
+como Minecraft**: el suelo es un campo de densidad y el pico le resta
+esferas, nunca cubos.
 
-Se apoya en `terrain_voxels.md` (§8 dejaba «excavar y construir» para
-después), `recursos.md` (tala, inventario, crafteo), `primera_persona`
-de la tala (tajo, sacudida, lascas) y `coop.md` (mensajes de juego).
-`micro_voxels.md` sigue en pausa: sus voxels chiquititos con física son
-otra cosa (arena y agua que caen); la rejilla de aquí es la del suelo.
+Se apoya en `terrain_voxels.md` (el terreno como densidad facetada),
+`recursos.md` (tala, inventario, feedback), `primera_persona.md` §5
+(tajo, sacudida, lascas), `coop.md` (mensajes de juego) y `water.md` §12
+(el agua de celdas usa lo picado).
 
 ## 1. Qué se ve
 
 - Con el **pico** en la mano, el clic da un tajo de arriba abajo. Pega
-  en el cubito que miras (a tu alcance): tiembla, salen lascas de su
-  color hacia ti y la cámara da un golpecito. La tierra, la arena, la
-  nieve y el barro se rompen de un golpe; la piedra aguanta 3 (se va
-  oscureciendo, la «grieta»).
-- Al romperse saltan cubitos y polvo, el cubito desaparece y su
-  material va a la mochila (tierra, arena, piedra, nieve, barro).
-- Con un material en la mano se ve un **cubito fantasma** donde iría;
-  el clic lo pone (gasta uno). No se pone dentro de ti ni en el agua.
-- El suelo cambiado se ve como **cubitos facetados** de ~0,15 u, del
-  color de su material (el de arriba, del verde del prado de ese lugar).
-  Alrededor, el terreno de siempre sigue igual: se pasa de uno al otro
-  sin costura visible.
+  donde miras (a tu alcance) y **resta una esfera** de ~0,35 u: queda un
+  **cráter redondeado, chico y facetado**, del mismo color del suelo de
+  alrededor (y de lo que hay debajo a medida que se ahonda: tierra,
+  piedra, arena…). Nunca una cuadrícula ni cubitos.
+- Cada golpe: lascas del color del material hacia ti, sacudida de la
+  cámara y el sonido de la tala. La piedra aguanta 3 golpes (las lascas y
+  el sonido avisan; el cráter sale al tercero).
+- **Mantener el clic** sigue picando cada ~0,35 s: así se hacen zanjas y
+  túneles.
+- **Mayús + clic** con el pico **aplana**: lleva el suelo de donde miras
+  al plano de tus pies (sirve para preparar el suelo antes de construir).
+- **Rearmar**: con tierra, piedra, arena, nieve o barro en la mano, el
+  clic **suma una esfera** igual: un montículo que se funde con el
+  suelo. Un **fantasma** (esfera translúcida) muestra dónde.
+- Lo picado va a la mochila: 1 del material por golpe que cava.
 
-## 2. La rejilla del planeta (`VoxelGrid`, dominio)
+## 2. La densidad
 
-- La misma proyección de cubo a esfera que los parches del terreno
-  (`cubeToSphere`, caras de `cubeFaces`). Cada cara se parte en
-  2^17 × 2^17 **columnas** (~0,15 u de ancho a radio 12 500); el alto se
-  parte en **capas** de 0,15 u desde el radio del planeta (capa 0 empieza
-  en el radio; de −1024 a 3071).
-- Claves enteras (estables, se guardan):
-  - columna = cara·2^34 + i·2^17 + j;
-  - cubito (celda) = columna·2^12 + (capa + 1024);
-  - trozo = cara·2^26 + ci·2^13 + cj, con trozos de 16 × 16 columnas
-    (~2,4 u).
-- La capa de arriba natural de una columna es la que contiene la altura
-  del terreno en su centro (`naturalTop`). Se puede picar hasta
-  **14 capas** (2,1 u) bajo ella; más abajo es «roca dura».
+- El suelo natural es la superficie de alturas del planeta tal como se
+  dibuja (§5): `base(dirección)` = el radio del terreno en esa dirección,
+  interpolado en los triángulos del parche fino (así lo picado calza con
+  lo que se ve). La densidad natural en un punto `p` es
+  `base(p̂) − |p|`: positiva adentro (sólido), negativa afuera (aire).
+- Cada operación cambia la densidad, **en orden**:
+  - **Cavar** (pico): `f ← f − h·w(p)`;
+  - **Sumar** (material en la mano): `f ← f + h·w(p)`;
+  - **Aplanar** (Mayús): `f ← f + w(p)·((plano − |p|) − f)`;
 
-## 3. Materiales (`DigMaterial`, `DigRules`, `DigItems`)
+  con `w(p) = (1 − (|p − c| / R)²)²` dentro de la esfera de centro `c` y
+  radio `R` (0 afuera): suave, sin bordes. Pico: `R = 0,35`, `h = 0,35`
+  (un cráter de ~0,7 u de ancho y ~0,35 de hondo). Aplanar: `R = 0,6`
+  con meseta: `w = s²(3 − 2s)`, `s = clamp(2(1 − |p − c|/R), 0, 1)`
+  (1 en la mitad de adentro: deja el plano exacto donde miras y se
+  funde hacia afuera).
+- **Cavar y sumar la misma esfera se anulan** (es una suma): rearmar un
+  hoyo con lo que salió de él deja el suelo como estaba.
+- Hondura máxima: **2,1 u** bajo la superficie natural (el terreno
+  hundido, §5, está a 2,4 u). Más abajo es «roca dura». Hasta 3 u por
+  encima para los montículos.
+- No se cava ni se suma donde hay agua (mar o lago: «Aquí hay agua»).
+
+## 3. Materiales
 
 | Material | Golpes | Da | Color |
 |---|---|---|---|
@@ -59,7 +72,9 @@ otra cosa (arena y agua que caen); la rejilla de aquí es la del suelo.
 | snow (nieve) | 1 | nieve | blanco |
 | mud (barro) | 1 | barro | marrón oscuro |
 
-Perfil de cada bioma (de arriba hacia abajo, en capas):
+- **Qué hay en un punto**: si está por encima del suelo natural (más de
+  0,03 u), el material de la última suma que lo cubre; si no, el perfil
+  del bioma a esa hondura, en capas de 0,15 u:
 
 | Bioma | Perfil |
 |---|---|
@@ -71,120 +86,144 @@ Perfil de cada bioma (de arriba hacia abajo, en capas):
 | roca, acantilados | piedra |
 | nieve | 2 de nieve, luego piedra |
 
-El código de cada material es su índice (se guarda: no se reordena; se
-agrega al final). Objetos nuevos: `pico_piedra` (herramienta; antes
-reservado), `tierra`, `arena`, `nieve`, `barro` (materiales). La
-`piedra` de siempre también se pone como cubito.
+- **Color**: a menos de 0,1 u de la superficie natural, el color del
+  terreno (el mismo que el parche: no se nota dónde empieza lo picado);
+  más hondo, el del material.
+- Objetos: `pico_piedra` (herramienta, receta a mano: 3 palos, 3
+  piedras, 2 fibras; se aprende al recoger piedra), `tierra`, `arena`,
+  `nieve`, `barro` y `piedra`. Ya no hay «cubos de voxel» para
+  construir: el material sirve para montículos o se usa en recetas (las
+  piezas de `construccion.md` siguen con su grilla y su cimiento
+  automático).
 
-Receta del pico: a mano, 3 palos + 3 piedras + 2 fibras; se aprende al
-recoger piedra (grupo herramientas).
+## 4. Las operaciones — guardado y coop
 
-## 4. Los cambios (`TerrainEdits`) — guardado y coop
+- Se guardan y se mandan **las operaciones** (tipo, centro, radio,
+  alto, material), **nunca la malla**, en el orden en que se aplicaron.
+- Guardado: `mundos/<semilla>/terreno.json`,
+  `{"v":2,"ops":[[tipo, x, y, z, R, h, material, plano], …]}`, cada
+  ~10 s si hubo cambios y al salir. Guarda el anfitrión (o quien juega
+  solo).
+- **Migración**: si no hay `terreno.json` y sí `voxels.json` (la v1 de
+  cubitos), cada cubito picado se vuelve una resta equivalente (esfera
+  de R = 0,16 en su centro, con h = su hondura bajo el suelo natural +
+  0,15: así el centro queda en aire aunque esté enterrado, y dos
+  cubitos vecinos, a 0,15 u, quedan unidos) y cada cubito puesto una
+  suma con su material (h = su altura sobre el suelo + 0,15). Se guarda en `terreno.json` (el viejo queda como estaba).
+- **Coop, el orden lo pone el anfitrión** (así dos máquinas aplican lo
+  mismo en el mismo orden):
+  - quien pica aplica su operación al momento (pendiente) y la manda:
+    el anfitrión a todos `{"k":"cavar","n":índice,"id":…,"op":[…]}`;
+    el invitado se la pide al anfitrión `{"k":"cavarPide","id":…,
+    "op":[…]}` y el anfitrión la numera y la reparte;
+  - cada máquina aplica las operaciones numeradas en orden de índice;
+    las pendientes propias van encima hasta que llega su número;
+  - al entrar, el invitado manda `{"k":"vxhola"}` y el anfitrión
+    responde `{"k":"vxmundo","para":id,"w":{…}}` con todas.
+  - Un mensaje viejo de cubito (`{"k":"voxel"}`) se convierte como en
+    la migración.
 
-- Solo se guardan los cubitos que **difieren** de lo natural (clave →
-  código de material; aire = picado). Volver a poner lo que había borra
-  el cambio.
-- Guardado: `mundos/<semilla>/voxels.json`, `{"v":1,"c":[clave, mat,
-  …]}`, cada ~10 s si hubo cambios y al salir. Guarda el anfitrión (o
-  quien juega solo).
-- Coop (mensajes de juego):
-  - `{"k":"voxel","c":clave,"m":mat}` por cada cubito roto o puesto (lo
-    manda quien lo cambia; los demás lo aplican igual).
-  - `{"k":"vxhola"}`: el invitado lo pide al entrar; el anfitrión
-    responde `{"k":"vxmundo","para":id,"w":{…}}` con todos los cambios.
-- La malla nunca viaja: cada PC rearma los cubitos desde la semilla más
-  los cambios.
+## 5. Una sola superficie: trozos re-mallados sin costura
 
-## 5. Trozos de voxels y el terreno hundido
+El planeta se dibuja con parches de alturas (vértices cada ~0,6 u, 4
+columnas de la rejilla de `VoxelGrid`). Donde hay operaciones, ese pedazo
+se re-malla desde la densidad modificada:
 
-El planeta se dibuja con parches de alturas (vértices cada ~0,6 u), no
-con voxels. Para no rehacer todo, solo **donde hay cambios** el suelo
-pasa a cubitos:
+- La rejilla de `VoxelGrid` (columnas de ~0,15 u, trozos de 16 × 16
+  columnas ≈ 2,4 u) parte la cara. Un trozo con operaciones, y los
+  vecinos a los que llega una operación a menos de 12 columnas de su
+  borde, se mallan con **surface nets** sobre la densidad (puntos cada
+  0,15 u de costado y de alto) en un **isolate**: el hilo principal solo
+  sube la malla (0 tirones).
+- Se dibujan con **el mismo material del terreno** (`terrain.fmat`):
+  mismas facetas, luz, niebla y cel. Sin operaciones cerca, la
+  superficie de un trozo es exactamente la del parche (la base es su
+  misma interpolación), así que el borde no se nota.
+- Bajo esos trozos el parche se **hunde** 2,4 u
+  (`TerrainRenderer.setSinks`, la regla de antes: un vértice se hunde si
+  él y sus 8 vecinos caen en trozos re-mallados). En el borde del
+  conjunto, los vértices de la malla nueva se llevan **justo a la línea
+  del borde** y a la altura de la base: la malla nueva y el parche se
+  tocan en la misma arista. La malla nueva va 0,004 u por encima para
+  que nunca peleen en profundidad.
+- Entre dos trozos re-mallados vecinos no hay costura: cada uno calcula
+  también la fila de celdas del otro con la misma densidad.
+- **Fundido**: un trozo nuevo entra sin cambiar lo que se ve (es igual
+  a la base salvo lo picado, que es la respuesta al golpe). Se arma a
+  menos de 90 u y se suelta a 120 u (el parche deja de estar hundido).
+- El pasto v2 sobre los trozos re-mallados se esconde.
 
-- Un trozo con cambios, más los vecinos a los que llega un cambio a
-  menos de **12 columnas** de su borde, se arma como malla de cubitos
-  (`buildChunkMesh`): lo natural de cada columna (más un anillo de una
-  columna) se muestrea en un **isolate**; la malla, solo con las caras
-  que dan al aire, se arma en el hilo principal (~1–3 ms, hasta 2 por
-  cuadro).
-- Bajo esos trozos el parche de alturas se **hunde** `(14 + 2)·0,15 u`
-  (`TerrainRenderer.setSinks`): un vértice se hunde si él y sus 8
-  vecinos caen en trozos de voxels, así el borde hundido queda siempre
-  bajo cubitos. Los parches afectados se rehacen en sus isolates (hasta
-  2 a la vez).
-- Las teselas de pasto v2 cuyo centro cae en un trozo de voxels se
-  esconden (`GrassTilesRenderer.hiddenAt`).
-- **Fundido** (nada aparece de golpe): un trozo nuevo sube 0,15 u en
-  0,3 s; se arma a menos de 90 u, entre 100 y 120 u se hunde de a poco y
-  a 120 u se suelta (y el terreno deja de estar hundido).
-- **Física**: `PlanetFlightWorld.voxelGround` da, en las columnas de un
-  trozo armado, el radio de la tapa sólida más alta (`topSolid`). v1:
-  sin techos ni salientes (si picas por debajo de algo puesto, caminas
-  arriba).
+## 6. Física
 
-## 6. El pico y el feedback
+- `PlanetFlightWorld.voxelGround` da el suelo en las direcciones de los
+  trozos re-mallados con alguna operación cerca: la superficie de la
+  densidad modificada. Así el viajero, las criaturas, los troncos y los
+  objetos sueltos caen al fondo del cráter y no flotan sobre un hueco.
+- Túneles: cerca del viajero, el suelo es la primera superficie **por
+  debajo de sus pies** (hasta 0,35 u más arriba, para subir escalones);
+  lejos de él, la de más arriba. (`FlightWorld` solo pregunta por
+  dirección; un techo no se choca todavía, §10.)
+- El agua de celdas (`water.md` §12) ve cada celda de 0,15 u como sólida
+  si la densidad en su centro es > 0 (`materialAt`).
 
-- Es una `SwingTool` del campamento (el mismo tajo de la tala, con
-  `overhead`: de arriba abajo). En 3.ª persona va en la mano derecha; en
-  1.ª, en la vista de las manos.
-- El golpe busca el cubito con un rayo desde la cámara (paso 0,03 u) a
-  tu alcance (`TravelerBody.reach` + 0,35 u).
-- Cada golpe: lascas del color del material hacia la cámara, el cubito
-  tiembla (marca un pelín más grande y oscura) y `cameraKick`. Los
-  golpes se olvidan a los 6 s.
-- No se pica en el agua (columnas de mar o lago: «Aquí hay agua») ni
-  más hondo que 14 capas («Roca dura»).
-- Poner: el cubito va en la celda de aire justo antes del que miras;
-  fantasma a 15 Hz. Hasta 60 capas sobre lo natural.
+## 7. El pico y el feedback
 
-## 7. Rendimiento (60 FPS en GTX 1060)
+- El pico es una `SwingTool` del campamento (el tajo de arriba abajo,
+  `overhead`) a ~1,8× la velocidad del hacha: un golpe cada ~0,36 s al
+  mantener el clic.
+- El golpe busca la superficie con un rayo desde la cámara (paso 0,03 u
+  y bisección) a tu alcance (`TravelerBody.reach` + 0,35 u).
+- Lascas del color del material, sacudida y sonido de golpe («tock» de
+  piedra más grave en la piedra). Los golpes a la piedra se acumulan por
+  lugar (celdas de 0,2 u) y se olvidan a los 6 s.
+- Poner: la esfera va centrada en la superficie que miras; no si te
+  toca. Fantasma a 15 Hz.
 
-- Por cuadro, sin cambios: recorrer los trozos (pocos) para el fundido;
-  el rayo del fantasma a 15 Hz (~60 pasos).
-- Tras un golpe: 1–3 trozos a rehacer (≤ 2 por cuadro, ~1–3 ms cada
-  uno) y los parches hundidos en isolates.
-- Un trozo armado: ≤ ~1 500 caras (lo normal: la tapa, 256 caras, más
-  los bordes de lo picado). Sin sombras propias aparte de las del
-  material.
-- La física pregunta `voxelGround` solo cerca de un trozo (prueba de
-  distancia barata) y guarda la tapa por columna hasta el próximo
-  cambio.
+## 8. Rendimiento (60 FPS en GTX 1060)
 
-## 8. API para otros sistemas (criaturas que pican)
+- Re-mallar un trozo: ~18 × 18 × 30 puntos de densidad en un isolate
+  (~2–5 ms fuera del hilo principal); como mucho 2 trozos a la vez.
+  Hilo principal: subir la malla (< 0,3 ms).
+- Un trozo: ≤ ~3 000 triángulos (lo normal: ~600, la superficie).
+- La física pregunta `voxelGround` solo cerca de una operación (prueba
+  de distancia barata); si no, el suelo de siempre.
+- Densidad por punto: solo las operaciones del trozo (índice por trozo).
+
+## 9. API para otros sistemas
 
 `DigController`:
 
-- `raycast(desde, dirección, alcance)` → cubito sólido y celda de aire
-  antes;
-- `hitCell(celda, power:, at:, toInventory:)` → el material si se rompió
-  (lo suma a la mochila si `toInventory`);
-- `placeCell(celda, material)`;
-- `materialAt(celda)`;
-- `onDig(material, seRompió)`: gancho para el sonido y las ayudantes.
-- `cellListeners`: cada cubito que cambió (también los que llegan por
-  coop); el agua de celdas despierta ahí (`water.md` §12);
-- `wantChunks(trozos)`: arma esos trozos como voxels aunque no tengan
-  cambios (el agua de celdas los pide para que el suelo calce).
+- `raycast(desde, dirección, alcance)` → punto de la superficie;
+- `digAt(punto, power:, toInventory:)` → el material si cavó;
+- `addAt(punto, material)` → si sumó;
+- `flattenAt(punto, plano)`;
+- `materialAt(celda)` y `edits.at(celda)` (celdas de 0,15 u: el agua de
+  celdas);
+- `onDig(material, cavó)`: gancho para el sonido y las ayudantes (la
+  granja da un bloque más de cada 3 con la que mina);
+- `cellListeners`: las celdas que cambió cada operación (también por
+  coop); el agua despierta ahí (`water.md` §12);
+- `wantChunks(trozos)`: re-malla esos trozos aunque no tengan cambios
+  (el agua de celdas los pide).
 
-Una criatura que mina (granja, oficio «minar») llama a `hitCell` con su
-`power` y entrega lo que salga a su cofre o al jugador.
+## 10. Limitaciones (se nombran para no cerrar puertas)
 
-## 9. Limitaciones de v1 (se nombran para no cerrar puertas)
-
+- La física no choca con techos (un túnel se camina por adentro, pero
+  saltar no pega en el techo).
 - Árboles, matas y piedras de la escenografía siguen donde están aunque
-  se pique bajo ellos (no flotan solos: quedan como están).
-- Un trozo en el borde de una cara del cubo usa solo las columnas de su
-  cara (la costura entre caras puede verse en un cambio justo ahí).
-- Las cuevas de densidad (`terrain_voxels.md` §3) no se pueden picar
-  todavía: la rejilla es de columnas sobre la superficie.
-- Sin derrumbes ni gravedad de los cubitos puestos.
+  se cave bajo ellos.
+- Un trozo en el borde de una cara del cubo usa solo su cara (puede
+  verse la costura si se cava justo ahí).
+- Las cuevas de `terrain_voxels.md` §3 (densidad del planeta) todavía no
+  se dibujan en el juego; cuando entren, la base de §2 pasa a ser esa
+  densidad y las operaciones siguen igual.
+- Sin derrumbes.
 
-## 10. Preguntas abiertas (con la recomendación que se implementa)
+## 11. Preguntas abiertas (con la recomendación que se implementa)
 
-1. ¿Cuánto se puede cavar? → 14 capas (2,1 u) bajo la superficie, para
-   que el terreno hundido no se vea y la física siga siendo una tapa.
-   Más hondo, con cuevas de verdad, cuando el terreno sea de voxels.
-2. ¿Pico de mejor material (más golpes por tajo)? → después; `power`
-   ya está en la API.
-3. ¿Los cubitos puestos cuentan para construir bases? → no en v1: son
-   terreno, no piezas de `construccion.md`.
+1. ¿Cuánto se puede cavar? → 2,1 u bajo la superficie (el terreno
+   hundido no se ve); más hondo cuando el planeta entero sea densidad.
+2. ¿Pico mejor? → después; `power` ya está en la API (más golpes de
+   piedra por tajo).
+3. ¿Aplanar cuesta o da material? → v1: ni cuesta ni da (es una
+   herramienta de preparar el suelo).

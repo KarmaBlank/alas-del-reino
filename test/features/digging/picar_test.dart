@@ -1,25 +1,38 @@
-import 'dart:typed_data';
+import 'dart:math' as math;
 
-import 'package:alas_del_reino/features/digging/data/voxel_chunk_mesher.dart';
+import 'package:alas_del_reino/features/digging/data/dig_base.dart';
+import 'package:alas_del_reino/features/digging/data/dig_chunk_mesher.dart';
+import 'package:alas_del_reino/features/digging/domain/dig_lattice.dart';
 import 'package:alas_del_reino/features/digging/domain/dig_materials.dart';
-import 'package:alas_del_reino/features/digging/domain/terrain_edits.dart';
+import 'package:alas_del_reino/features/digging/domain/dig_ops.dart';
 import 'package:alas_del_reino/features/digging/domain/voxel_grid.dart';
 import 'package:alas_del_reino/features/inventory/domain/item_catalog.dart';
 import 'package:alas_del_reino/features/inventory/domain/recipes.dart';
 import 'package:alas_del_reino/features/planet/domain/biome.dart';
+import 'package:alas_del_reino/features/planet/domain/planet_config.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:vector_math/vector_math.dart';
 
-/// Un trozo sintético: todo pradera plana con la capa de arriba en [top].
-ChunkNature _flat(int chunk, int top) {
-  const n = ChunkNature.side * ChunkNature.side;
-  return ChunkNature(
-    chunk: chunk,
-    tops: Int32List(n)..fillRange(0, n, top),
-    biomes: Uint8List(n)..fillRange(0, n, Biome.meadow.index),
-    colors: Float32List(n * 3)..fillRange(0, n * 3, 0.4),
-    wet: Uint8List(n),
-  );
+const _r = 12500.0;
+
+/// Un punto del suelo plano de radio [_r] en la dirección (x, y, z).
+Vector3 _surface(double x, double y, double z) =>
+    Vector3(x, y, z).normalized() * _r;
+
+/// Puntos de muestra alrededor de [c] (en una caja de ±0,8 u).
+List<Vector3> _samples(Vector3 c) {
+  final rnd = math.Random(7);
+  return [
+    for (var k = 0; k < 200; k++)
+      c +
+          Vector3(rnd.nextDouble() - 0.5, rnd.nextDouble() - 0.5,
+                  rnd.nextDouble() - 0.5) *
+              1.6,
+  ];
 }
+
+double _f(Vector3 p, Iterable<DigOp> ops) =>
+    DigOps.densityWith(_r, p.x, p.y, p.z, ops);
 
 void main() {
   group('Rejilla (picar.md §2)', () {
@@ -105,76 +118,238 @@ void main() {
     });
   });
 
-  group('Cambios (picar.md §4)', () {
-    final cell = VoxelGrid.cellKey(VoxelGrid.columnKey(1, 400, 900), 7);
+  group('Densidad (picar.md §2)', () {
+    final c = _surface(0.3, 1, 0.2);
 
-    test('volver a poner lo natural borra el cambio', () {
-      final e = TerrainEdits();
-      e.set(cell, DigMaterial.air, DigMaterial.stone);
-      expect(e.at(cell), DigMaterial.air);
-      expect(e.chunks, hasLength(1));
-      e.set(cell, DigMaterial.stone, DigMaterial.stone);
-      expect(e.at(cell), isNull);
-      expect(e.chunks, isEmpty);
+    test('cavar resta una esfera redonda y no toca lo lejano', () {
+      final op = DigOp.dig(c);
+      expect(_f(c, [op]), closeTo(-DigOps.pickAmount, 1e-4));
+      final far = c + Vector3(1, 0, 0);
+      expect(_f(far, [op]), _f(far, const []));
+      // Redondo: igual a la misma distancia en cualquier dirección.
+      final up = c.normalized();
+      final side = up.cross(Vector3(1, 0, 0)).normalized();
+      final w1 = op.weight(c.x + side.x * 0.2, c.y + side.y * 0.2,
+          c.z + side.z * 0.2);
+      final w2 = op.weight(c.x + up.x * 0.2, c.y + up.y * 0.2, c.z + up.z * 0.2);
+      expect(w1, closeTo(w2, 1e-6));
     });
 
-    test('el guardado va y vuelve', () {
-      final e = TerrainEdits()
-        ..set(cell, DigMaterial.air, DigMaterial.stone)
-        ..set(cell + 1, DigMaterial.sand, DigMaterial.air);
-      final back = TerrainEdits()..loadJson(e.toJson());
-      expect(back.length, 2);
-      expect(back.at(cell), DigMaterial.air);
-      expect(back.at(cell + 1), DigMaterial.sand);
-      expect(back.inChunk(VoxelGrid.chunkOfColumn(VoxelGrid.columnOf(cell))),
-          hasLength(2));
+    test('restar y sumar lo mismo es reversible', () {
+      final ops = [
+        DigOp.dig(c),
+        DigOp.dig(c + Vector3(0.1, 0, 0)),
+        DigOp.add(c + Vector3(0.1, 0, 0), DigMaterial.soil),
+        DigOp.add(c, DigMaterial.soil),
+      ];
+      for (final p in _samples(c)) {
+        expect(_f(p, ops), closeTo(_f(p, const []), 1e-9));
+      }
     });
 
-    test('el mensaje de coop va y vuelve', () {
-      final msg = TerrainEdits.message(cell, DigMaterial.mud);
-      expect(TerrainEdits.readMessage(msg), (cell, DigMaterial.mud));
-      expect(TerrainEdits.readMessage({'k': 'otro'}), isNull);
-      expect(TerrainEdits.readMessage({'k': 'voxel', 'c': cell, 'm': 99}),
-          isNull);
+    test('aplanar deja el plano en el centro', () {
+      final plane = _r - 0.3;
+      final op = DigOp.flat(c, plane);
+      final d = c.normalized();
+      final s = DigOps.surfaceBelow(
+          (r) => DigOps.densityWith(_r, d.x * r, d.y * r, d.z * r, [op]),
+          _r + 2,
+          _r - 3);
+      expect(s, closeTo(plane, 0.02));
+    });
+
+    test('el material: lo sumado arriba, el perfil abajo', () {
+      DigMaterial nat(int d) => DigRules.natural(Biome.meadow, d);
+      expect(DigOps.materialAt(0.2, DigMaterial.sand, nat), DigMaterial.sand);
+      expect(DigOps.materialAt(-0.01, DigMaterial.sand, nat), DigMaterial.sod);
+      expect(DigOps.materialAt(-1.5, null, nat), DigMaterial.stone);
     });
   });
 
-  group('Malla de un trozo (picar.md §5)', () {
-    const r = 12500.0;
-    final chunk = VoxelGrid.chunkKey(0, 4000, 4000);
-    final n = _flat(chunk, 20);
+  group('Operaciones (picar.md §4)', () {
+    final c = _surface(-0.4, 0.2, 1);
 
-    test('plano: solo las 256 tapas', () {
-      final m = buildChunkMesh(n, r, (_) => null);
-      expect(m.faceCount, 256);
-      expect(m.positions.length, m.normals.length);
-      expect(m.colors.length, m.positions.length ~/ 3 * 4);
+    test('una operación va y vuelve en JSON', () {
+      for (final op in [
+        DigOp.dig(c),
+        DigOp.add(c, DigMaterial.sand),
+        DigOp.flat(c, _r - 0.2),
+      ]) {
+        expect(DigOp.fromList(op.toList()), op);
+      }
+      expect(DigOp.fromList([9, 0, 0, 0, 1, 1, 0, 0]), isNull);
+      expect(DigOp.fromList([0, 0, 0, 0, 99, 1, 0, 0]), isNull);
     });
 
-    test('un hoyo de un cubito agrega su fondo y 4 paredes', () {
-      final hole = VoxelGrid.cellKey(n.column(5, 5), 20);
-      final m = buildChunkMesh(
-          n, r, (c) => c == hole ? DigMaterial.air : null);
-      expect(m.faceCount, 256 + 4);
+    test('el guardado va y vuelve', () {
+      final a = DigOps(_r)
+        ..push(DigOp.dig(c))
+        ..push(DigOp.add(c, DigMaterial.stone));
+      final b = DigOps(_r)..loadJson(a.toJson());
+      expect(b.done, a.done);
+      expect(b.opsFor(VoxelGrid.chunkOfColumn(VoxelGrid.columnAt(c / _r))),
+          hasLength(2));
     });
 
-    test('un cubito puesto encima: 5 caras nuevas y tapa la de abajo', () {
-      final up = VoxelGrid.cellKey(n.column(5, 5), 21);
-      final m = buildChunkMesh(
-          n, r, (c) => c == up ? DigMaterial.stone : null);
-      expect(m.faceCount, 256 - 1 + 5);
+    test('el orden del anfitrión da lo mismo en dos máquinas', () {
+      final rnd = math.Random(3);
+      final host = DigOps(_r);
+      final msgs = <Map<String, Object?>>[];
+      for (var k = 0; k < 30; k++) {
+        final p = c +
+            Vector3(rnd.nextDouble(), rnd.nextDouble(), rnd.nextDouble()) *
+                0.6;
+        final op = k % 3 == 2
+            ? DigOp.add(p, DigMaterial.soil)
+            : k % 5 == 4
+                ? DigOp.flat(p, _r - 0.1)
+                : DigOp.dig(p);
+        final n = host.push(op);
+        msgs.add(DigOps.message(n, op));
+      }
+      DigOps replay(List<Map<String, Object?>> order) {
+        final g = DigOps(_r);
+        for (final m in order) {
+          g.confirm((m['n']! as num).toInt(), DigOp.fromList(m['op'])!);
+        }
+        return g;
+      }
+
+      final inOrder = replay(msgs);
+      final shuffled = replay([...msgs, ...msgs.take(5)]..shuffle(rnd));
+      expect(shuffled.done, inOrder.done);
+      expect(inOrder.done, host.done);
+      for (final p in _samples(c)) {
+        expect(_f(p, shuffled.done), _f(p, host.done));
+      }
     });
 
-    test('la tapa sólida sigue lo picado y lo puesto', () {
-      final col = n.column(3, 3);
-      expect(topSolid(n, 3, 3, (_) => null), 20);
-      final dug = {
-        VoxelGrid.cellKey(col, 20): DigMaterial.air,
-        VoxelGrid.cellKey(col, 19): DigMaterial.air,
-      };
-      expect(topSolid(n, 3, 3, (c) => dug[c]), 18);
-      final put = {VoxelGrid.cellKey(col, 23): DigMaterial.sand};
-      expect(topSolid(n, 3, 3, (c) => put[c]), 23);
+    test('lo que pide el invitado queda pendiente hasta que confirman', () {
+      final guest = DigOps(_r)..pushPending('b-0', DigOp.dig(c));
+      expect(guest.pendingCount, 1);
+      expect(guest.all, hasLength(1));
+      guest.confirm(0, DigOp.dig(c), id: 'b-0');
+      expect(guest.pendingCount, 0);
+      expect(guest.length, 1);
+    });
+
+    test('la v1 de cubitos se migra a esferas', () {
+      final col = VoxelGrid.columnAt(c / _r);
+      final top = VoxelGrid.layerAt(_r, _r - 0.01);
+      final dug = VoxelGrid.cellKey(col, top);
+      final put = VoxelGrid.cellKey(col, top + 3);
+      // Un pozo de 4 cubitos y un cubito puesto en el aire.
+      final ops = DigOps.migrateV1({
+        'v': 1,
+        'c': [
+          dug, DigMaterial.air.index, //
+          put, DigMaterial.stone.index,
+          for (var l = 1; l <= 3; l++) ...[
+            VoxelGrid.cellKey(col, top - l),
+            DigMaterial.air.index,
+          ],
+        ],
+      }, _r, baseAt: (_) => _r);
+      expect(ops, hasLength(5));
+      expect(ops[0].kind, DigOpKind.dig);
+      expect(ops[1].kind, DigOpKind.add);
+      expect(ops[1].material, DigMaterial.stone);
+      // El centro del cubito picado queda hueco; el puesto, sólido.
+      final dc = VoxelGrid.columnDirection(col) *
+          (VoxelGrid.layerBottom(_r, top) + VoxelGrid.layer / 2);
+      final pc = VoxelGrid.columnDirection(col) *
+          (VoxelGrid.layerBottom(_r, top + 3) + VoxelGrid.layer / 2);
+      expect(_f(dc, ops), lessThan(0));
+      expect(_f(pc, ops), greaterThan(0));
+      // El pozo queda hueco de arriba abajo, sin tapones entre cubitos.
+      final dir = VoxelGrid.columnDirection(col);
+      for (var r = VoxelGrid.layerBottom(_r, top - 3) + 0.05;
+          r < _r;
+          r += 0.02) {
+        expect(_f(dir * r, ops), lessThan(0), reason: '${_r - r}');
+      }
+      expect(DigOps.migrateV1({'v': 1, 'c': 'basura'}, _r), isEmpty);
+    });
+  });
+
+  group('Física (picar.md §6)', () {
+    test('una criatura que cae en un cráter queda sobre el fondo', () {
+      final c = _surface(0.7, -0.2, 0.5);
+      final d = c.normalized();
+      final ops = [DigOp.dig(c), DigOp.dig(c - d * 0.2)];
+      double ground(double from) => DigOps.surfaceBelow(
+          (r) => DigOps.densityWith(_r, d.x * r, d.y * r, d.z * r, ops),
+          from,
+          _r - 3)!;
+      final bottom = ground(_r + 3.6);
+      expect(bottom, lessThan(_r - 0.2));
+      expect(bottom, greaterThan(_r - 0.75));
+      // Cae a paso fijo desde 2 u de alto hasta posarse.
+      var r = _r + 2, v = 0.0;
+      for (var k = 0; k < 600; k++) {
+        v -= 9.8 / 60;
+        r += v / 60;
+        final g = ground(math.max(r, bottom) + 0.35);
+        if (r <= g) {
+          r = g;
+          v = 0;
+        }
+      }
+      expect(r, closeTo(bottom, 1e-3));
+      // Enterrado, sube al techo del sólido.
+      expect(ground(_r - 1), closeTo(bottom, 1e-3));
+    });
+  });
+
+  group('Retícula y malla (picar.md §5)', () {
+    test('la interpolación sigue los dos triángulos del parche', () {
+      final l = DigLattice(maxLevel: 10, patchResolution: 32);
+      expect(l.uvStep, closeTo(2 / 32768, 1e-15));
+      final (a, s) = l.locate(l.uOf(100) + l.uvStep * 0.25);
+      expect(a, 100);
+      expect(s, closeTo(0.25, 1e-6));
+      expect(DigLattice.interp(0, 1, 2, 3, 0, 0), 0);
+      expect(DigLattice.interp(0, 1, 2, 3, 1, 1), 3);
+      expect(DigLattice.interp(0, 1, 2, 3, 0.5, 0.5), closeTo(1.5, 1e-12));
+      final (w00, w10, w01, w11) = DigLattice.weights(0.7, 0.6);
+      expect(w00 + w10 + w01 + w11, closeTo(1, 1e-12));
+    });
+
+    test('un trozo del planeta real: liso sin operaciones, hoyo con una', () {
+      final base = DigBase.of(const PlanetConfig(seed: 42));
+      final chunk = VoxelGrid.chunkKey(2, 3000, 3100);
+      final flat = buildDigChunk(base, chunk, const [], 0);
+      expect(flat.triangleCount, greaterThan(400));
+      // Sin operaciones la malla sigue el suelo natural.
+      final face = VoxelGrid.faceOfChunk(chunk);
+      for (var k = 0; k < flat.positions.length; k += 3 * 17) {
+        final p = flat.origin +
+            Vector3(flat.positions[k], flat.positions[k + 1],
+                flat.positions[k + 2]);
+        final len = p.length;
+        final f = VoxelGrid.faceUv(p / len);
+        expect(f.face, face);
+        expect(len, closeTo(base.radiusAt(f.face, f.u, f.v), 0.08));
+      }
+      // Un hoyo en el centro baja vértices.
+      final i = VoxelGrid.ciOf(chunk) * VoxelGrid.chunk + 8;
+      final j = VoxelGrid.cjOf(chunk) * VoxelGrid.chunk + 8;
+      final dir = VoxelGrid.columnDirection(VoxelGrid.columnKey(face, i, j));
+      final f = VoxelGrid.faceUv(dir);
+      final c = dir * base.radiusAt(f.face, f.u, f.v);
+      final dug = buildDigChunk(base, chunk, [DigOp.dig(c)], 0);
+      var deepest = 0.0;
+      for (var k = 0; k < dug.positions.length; k += 3) {
+        final p = dug.origin +
+            Vector3(
+                dug.positions[k], dug.positions[k + 1], dug.positions[k + 2]);
+        final ff = VoxelGrid.faceUv(p.normalized());
+        deepest = math.max(
+            deepest, base.radiusAt(ff.face, ff.u, ff.v) - p.length);
+      }
+      expect(deepest, greaterThan(0.12));
+      expect(dug.normals.length, dug.positions.length);
+      expect(dug.uvs.length, dug.positions.length ~/ 3 * 2);
     });
   });
 }

@@ -999,7 +999,7 @@ class CampController implements InventoryUiModel {
 
   void _updateSwing(double dt) {
     if (_swingT < 0) return;
-    _swingT += dt;
+    _swingT += dt * (_swingTool?.speed ?? 1);
     if (!_swingHit && _swingT >= _impactAt) {
       _swingHit = true;
       final t = _swingTarget;
@@ -2251,6 +2251,7 @@ class SwingTool {
     required this.firstPerson,
     required this.impact,
     this.overhead = true,
+    this.speed = 1,
   });
 
   /// En la mano del modelo (lo cuelga quien la registra).
@@ -2265,4 +2266,7 @@ class SwingTool {
 
   /// De arriba abajo (pico) en vez de horizontal (hacha).
   final bool overhead;
+
+  /// Cuánto más rápido va el tajo (el pico, ~1,8: `picar.md` §7).
+  final double speed;
 }

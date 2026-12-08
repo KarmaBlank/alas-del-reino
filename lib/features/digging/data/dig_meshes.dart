@@ -33,11 +33,33 @@ abstract final class DigMeshes {
     return m;
   }
 
-  /// Cubito blanco de lado 1 centrado (marca del golpe y fantasma).
-  static MeshArrays cube() {
+  /// Esfera blanca de radio 1, facetada (el fantasma de sumar,
+  /// `picar.md` §1): un octaedro partido dos veces.
+  static MeshArrays sphere() {
     final m = MeshArrays();
-    _box(m, Vector3.all(-0.5), Vector3.all(0.5), Vector3.all(1),
-        Vector3.all(0.8));
+    final white = Vector3.all(1);
+    void tri(Vector3 a, Vector3 b, Vector3 c, int depth) {
+      if (depth == 0) {
+        m.tri(a, b, c, white, white, white);
+        return;
+      }
+      final ab = (a + b)..normalize(), bc = (b + c)..normalize();
+      final ca = (c + a)..normalize();
+      tri(a, ab, ca, depth - 1);
+      tri(ab, b, bc, depth - 1);
+      tri(ca, bc, c, depth - 1);
+      tri(ab, bc, ca, depth - 1);
+    }
+
+    final px = Vector3(1, 0, 0), nx = Vector3(-1, 0, 0);
+    final py = Vector3(0, 1, 0), ny = Vector3(0, -1, 0);
+    final pz = Vector3(0, 0, 1), nz = Vector3(0, 0, -1);
+    for (final (a, b, c) in [
+      (px, py, pz), (py, nx, pz), (nx, ny, pz), (ny, px, pz),
+      (py, px, nz), (nx, py, nz), (ny, nx, nz), (px, ny, nz),
+    ]) {
+      tri(a, b, c, 2);
+    }
     return m;
   }
 
