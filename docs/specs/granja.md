@@ -93,10 +93,13 @@ Las dos van en la mano derecha (herramienta, de a 1).
   tres lomos (hasta 0,064 u). Sus bordes **bajan en talud** al suelo
   (sin escalón de losa) y siguen 0,12 u bajo tierra. Al ras lo tapaban el
   terreno facetado y la hierba. Lo sembrado nace sobre el cantero.
-  Los colores de vértice de `scenery.fmat` son **lineales**: el #5a3d26
-  se pasa a lineal (×0,72, porque la luz cel al sol aclara ×1,1–1,7).
-  Escrito en sRGB se veía tostado claro (~#c8a070).
-- **Regada** se ve bien más oscura (`FarmMeshes.wetTint`, ×0,5).
+  Los colores de vértice de `scenery.fmat` van como los de las piezas y
+  la imagen sale sin corrección de gamma: el sol aclara ~×2,2 y la
+  sombra deja ~×0,4. Por eso el color es el #5a3d26 ×0,6 (0,21/0,14/
+  0,085): tal cual se veía tostado claro (~#c8a070) y pasado a lineal,
+  negro (prueba del 2026-12-08).
+- **Regada** se ve más oscura sin llegar a negro (`FarmMeshes.wetTint`,
+  ×0,6–0,65).
 - Sobre lo arado **no crece pasto**: se esconde la tesela de hierba
   (~1,2 u, 2×2 cuadros del terreno) que una celda arada pisa más de
   0,1 u (`PlotRules.coversTile`; el mismo escondite que usa el pico,

@@ -13,12 +13,15 @@ abstract final class FarmMeshes {
   static const _c = BaseRules.cell;
 
   /// Tierra húmeda (#5a3d26 en pantalla al sol) y el fondo de los surcos,
-  /// más oscuro. Los colores de vértice son **lineales** (`biome.dart`):
-  /// escrito en sRGB salía tostado claro (~#c8a070). Al sol la luz cel
-  /// aclara ×1,1–1,7 (más el rojo), de ahí el ×0,72.
-  static final soilColor = linear(0x5a3d26, 0.72);
+  /// más oscuro. Los colores de vértice de `scenery.fmat` van en el mismo
+  /// espacio que los de las piezas (la tierra de la maceta es 0,3/0,2/0,13)
+  /// y la imagen sale sin corrección de gamma: el sol aclara ~×2,2 y la
+  /// sombra deja ~×0,4. Con el #5a3d26 tal cual salía tostado claro
+  /// (~#c8a070); pasado a lineal (d2a7113) quedaba casi en 0 y se veía
+  /// negro (prueba del 2026-12-08). De ahí el #5a3d26 ×0,6.
+  static final soilColor = Vector3(0.21, 0.14, 0.085);
   static final _soil = soilColor;
-  static final _soilDark = linear(0x5a3d26, 0.5);
+  static final _soilDark = Vector3(0.16, 0.105, 0.065);
   static final _wood = Vector3(0.62, 0.44, 0.27);
   static final _woodDark = Vector3(0.42, 0.28, 0.17);
   static final _straw = Vector3(0.86, 0.72, 0.4);
@@ -27,16 +30,9 @@ abstract final class FarmMeshes {
   /// nacen ahí.
   static const soilTop = 0.04;
 
-  /// Un color sRGB #rrggbb pasado a lineal (lo que espera el motor) y
-  /// multiplicado por [tone].
-  static Vector3 linear(int hex, [double tone = 1]) {
-    double lin(int c) => math.pow(c / 255, 2.2).toDouble() * tone;
-    return Vector3(
-        lin((hex >> 16) & 255), lin((hex >> 8) & 255), lin(hex & 255));
-  }
-
-  /// Tono de la tierra regada (multiplica el color): bien oscura.
-  static final wetTint = Vector3(0.5, 0.45, 0.47);
+  /// Tono de la tierra regada (multiplica el color): más oscura, sin
+  /// llegar a negro.
+  static final wetTint = Vector3(0.65, 0.6, 0.62);
 
   /// Tierra arada: un cantero de tierra húmeda apenas alzado
   /// ([soilTop]) con tres lomos a lo largo de x. Los bordes bajan en talud
