@@ -832,7 +832,7 @@ class _Hammer {
     });
     final left = total - picked.length;
     if (left == 0) {
-      c.camp.say('¡${sc.name} construido!');
+      c.camp.say('¡${sc.name} ${Blueprint.builtWord(sc.name)}!');
     } else {
       // Las que no son por materiales es que algo está en el camino.
       final notes = [

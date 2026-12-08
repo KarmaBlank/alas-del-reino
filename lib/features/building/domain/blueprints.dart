@@ -170,6 +170,20 @@ class Blueprint {
   /// El costo del plano entero, sin cimiento.
   Map<String, int> get cost => costOf(pieces);
 
+  /// «construida» o «construido», según el género de [name] (§9.2): lo
+  /// dice su primera palabra («Casa del Hobbit», «Torre de vigía»:
+  /// femenino; «Corral con establo», «Plano 3»: masculino).
+  static String builtWord(String name) {
+    final first = name.trim().split(' ').first.toLowerCase();
+    const feminine = {'torre', 'base', 'fuente', 'calle', 'nave'};
+    const masculine = {'día', 'mapa', 'sistema', 'tema', 'planeta'};
+    final fem = feminine.contains(first) ||
+        (first.endsWith('a') && !masculine.contains(first)) ||
+        first.endsWith('ión') ||
+        first.endsWith('dad');
+    return fem ? 'construida' : 'construido';
+  }
+
   /// Casa de tierra (§9.2): lleva lomas de pasto. Su cimiento es de
   /// tierra y se rodea de un terraplén en pendiente.
   bool get earthy => pieces.any((p) => p.type == Pieces.loma);

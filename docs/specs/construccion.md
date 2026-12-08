@@ -387,7 +387,9 @@ giro) relativa a su esquina:
   hacia arriba, y avisa cuántas y qué falta para el resto: «Construidas
   38 de 74 · Faltan: 16 tabla, 4 teja» (o «… · 3 no caben» si alguna
   choca con algo puesto). Las que no se construyeron quedan como
-  andamio pendiente (azul translúcido). Clic derecho quita esa pendiente sola (cambio
+  andamio pendiente (azul translúcido). Si termina, «¡Casa del Hobbit
+  construida!» o «¡Corral con establo construido!»: concuerda con el
+  género del nombre (su primera palabra, `Blueprint.builtWord`). Clic derecho quita esa pendiente sola (cambio
   `pendiente_quitada`); **Supr** quita el andamio entero.
 - Mirando un andamio, el aviso dice lo que falta para terminarlo
   («Faltan: 12 tablas, 4 sillares» o «Tienes todo: Enter»).

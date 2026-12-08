@@ -151,4 +151,21 @@ void main() {
       expect(added.where((p) => p.type == Pieces.loma), isEmpty);
     });
   });
+
+  test('el aviso de terminado concuerda con el género (§9.2)', () {
+    final want = {
+      'hobbit': 'construida',
+      'cabana': 'construida',
+      'casa_ladrillo': 'construida',
+      'torre': 'construida',
+      'plaza_pozo': 'construida',
+      'corral_establo': 'construido',
+    };
+    for (final e in want.entries) {
+      expect(Blueprint.builtWord(Blueprints.of(e.key)!.name), e.value,
+          reason: e.key);
+    }
+    expect(Blueprint.builtWord('Pozo de piedra'), 'construido');
+    expect(Blueprint.builtWord('Plano 3'), 'construido');
+  });
 }
