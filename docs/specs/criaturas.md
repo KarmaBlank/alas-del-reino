@@ -602,8 +602,67 @@ del agua, viento). El planeta la implementa con un adaptador en
 adaptador). Para que sea barato:
 - Las consultas de los pies se hacen **solo al elegir un apoyo** (no
   cada paso de física).
-- Los eslabones chocan contra un **plano local** (altura y normal bajo
-  la criatura, recalculado a 10 Hz), no contra el terreno exacto.
+- Los eslabones chocan contra un **suelo local** (plano con curvatura,
+  §4.7.1), no contra el terreno exacto.
+
+#### 4.7.1 Nada atraviesa el suelo al correr (2026-12-08, pedido del dueño)
+
+Varias criaturas, al salir corriendo, traspasaban el suelo.
+
+**Causa.**
+- El suelo local era un plano medido a 10 Hz donde estaba la criatura.
+  Corriendo a ~10 u/s, ese plano quedaba más de 1 u atrás. En una
+  hondonada o al subir una loma, el terreno real quedaba por encima del
+  plano.
+- Además, la cabeza de las de patas seguía su altura con un resorte que
+  se atrasa en las subidas.
+- La cabeza de las serpientes no tenía ningún tope contra el suelo.
+- El soporte del lomo podía dejar el vientre dibujado bajo el suelo.
+
+**Arreglo.**
+- **Parche curvo.** `LocalGround.fit` mide el terreno en seis puntos
+  (`groundPoint`): el centro, dos pares opuestos y una diagonal.
+  - Arma un plano con curvatura ½(cuu·u² + 2·cuv·u·v + cvv·v²).
+  - La curvatura tiene tope (1,5 / alcance) y vale hasta 1,5 × el
+    alcance.
+  - El alcance es media columna, entre 0,6 y 1,5 u: más grande, ajusta
+    peor cerca.
+- **El cuerpo lo refresca solo** (`CreatureBody.groundSource`).
+  - Lo mide adelantado 0,06 s a donde va.
+  - Lo refresca cada 0,1 s, o antes si avanzó 0,2 + 0,1 × tamaño u.
+  - Quieta y en seco, cada 0,5 s.
+  - La primera vez, los pies se apoyan en el suelo real.
+- **Eslabones lejanos** (más allá del 60 % del alcance y cerca del
+  suelo: colas, serpientes) miden el suelo real con `footQuery`.
+  - Guardan la diferencia con el parche en `groundFix`.
+  - Vuelven a medir cuando el eslabón avanzó 0,04 u, en el punto
+    adelantado.
+  - Después del paso, los que quedaron cerca del suelo se miden donde
+    terminaron. Si quedaron adentro, salen. Así nada queda dentro aunque
+    se haya movido 0,7 u en un paso de 15 Hz.
+- **Topes duros.**
+  - La cabeza nunca queda bajo su radio (de patas, serpientes y otras).
+  - El vientre dibujado (r × 0,81: la malla achata el anillo a
+    0,9 × 0,9) nunca queda bajo el suelo.
+- **Costo** (consulta ≈ 3,5 µs en prueba):
+  - Quietas: ~40 consultas/s por criatura (antes 30).
+  - Corriendo: ~170 (15 Hz) a ~390 (60 Hz).
+  - La peor, la de nueve colas: ~2 000/s, ~7 ms/s.
+- **Test** (`test/features/creatures/ground_contact_test.dart`):
+  - 1000 huidas de 3 s en lomas de hasta ~35°, a 60, 30 y 15 Hz, con las
+    113 especies de tierra. Ningún eslabón (vientre dibujado, colas con
+    su radio) ni pie baja del suelo más de 0,02 u. Lo peor medido fue
+    0,013 u.
+  - Con el plano viejo a 10 Hz se hundían más de 0,1 u.
+- **Malla visible contra física.** La malla del terreno es un LOD de
+  triángulos y la física mide la altura exacta.
+  - Cerca de la cámara la celda mide ~0,6 u (`planet.md`: parche fino de
+    ~19 u, con la resolución duplicada por `mergeLevels`).
+  - La cuerda de una faceta se separa de la altura exacta κ·s²/8: en las
+    lomas del test (κ ≤ 0,18), ~0,008 u. No hace falta corregirlo.
+  - Lejos, los parches gruesos se separan más, pero ahí el cuerpo ya no
+    se distingue. Si se notara, el arreglo va del lado del terreno, no
+    de las criaturas.
 
 ### 4.8 LOD del cuerpo (con fundido)
 

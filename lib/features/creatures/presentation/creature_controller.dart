@@ -946,7 +946,11 @@ class CreatureController {
       heading: heading,
       ground: ground,
       reduced: reduced,
-    )..footQuery = world.groundPoint;
+    )
+      ..footQuery = world.groundPoint
+      // El cuerpo refresca su suelo solo, adelantado y más seguido si
+      // corre (§4.7.1).
+      ..groundSource = (p, reach) => world.localGround(p, reach: reach);
     final brain = CreatureBrain(
       temperament: genome.temperament,
       active: genome.species.active,
@@ -1040,14 +1044,16 @@ class CreatureController {
     final target = l.leaving || l.model == null || !l.lod.draw ? 0.0 : 1.0;
     l.fade = (l.fade + (target > l.fade ? dt : -dt) / fadeTime).clamp(0.0, 1.0);
 
-    // Suelo local a 10 Hz (§4.7); congelada, cada 2 s.
+    // El suelo lo refresca el cuerpo al dar el paso (§4.7.1); congelada
+    // (sin pasos), cada 2 s. Pies y estela, a 10 Hz.
     l.groundAcc += dt;
     if (l.groundAcc >= (hz > 0 ? 0.1 : 2.0)) {
       l.groundAcc = 0;
-      final g = world.localGround(center);
-      l.body.ground.point.setFrom(g.point);
-      l.body.ground.normal.setFrom(g.normal);
-      l.body.ground.waterHeight = g.waterHeight;
+      if (hz <= 0 || l.body.groundSource == null) {
+        l.body.ground.setFrom(
+          world.localGround(center, reach: l.body.groundReach),
+        );
+      }
       // Quieta, sus patas no dan pasos: que sigan pegadas al suelo real.
       if (l.distance < lodA && l.body.speed < 0.2) l.body.settleFeet();
       _waterTouch(l, dist);

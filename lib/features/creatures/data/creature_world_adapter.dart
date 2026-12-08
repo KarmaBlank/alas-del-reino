@@ -56,32 +56,21 @@ class FlightCreatureWorld implements CreatureWorld {
     return d * world.floorRadius(d);
   }
 
+  /// El suelo local con curvatura (`criaturas.md` §4.7.1): seis
+  /// consultas a [groundPoint] alrededor de [p], a [reach] u.
   @override
-  LocalGround localGround(Vector3 p) {
+  LocalGround localGround(Vector3 p, {double reach = 0.6}) {
     final d = p.normalized();
-    final c = d * world.floorRadius(d);
-    // Normal por diferencias, con dos puntos a 0,6 u.
-    var t = d.cross(Vector3(0, 1, 0));
-    if (t.length2 < 1e-6) t = d.cross(Vector3(1, 0, 0));
-    t.normalize();
-    final b = d.cross(t)..normalize();
-    Vector3 at(Vector3 off) {
-      final q = (c + off).normalized();
-      return q * world.floorRadius(q);
-    }
-
-    final pa = at(t * 0.6), pb = at(b * 0.6);
-    var n = (pa - c).cross(pb - c);
-    if (n.dot(d) < 0) n = -n;
-    if (n.length2 < 1e-12) n = d.clone();
-    n.normalize();
-    // Si la pendiente es muy fuerte, se mezcla con la radial: el plano
-    // local nunca deja a una criatura parada de costado.
-    if (n.dot(d) < 0.5) n = (n + d)..normalize();
     final water = world.isWater(d)
         ? (world.surfaceRadius(d) - world.floorRadius(d)).clamp(0.0, 1e4)
         : 0.0;
-    return LocalGround(point: c, normal: n, waterHeight: water.toDouble());
+    return LocalGround.fit(
+      p,
+      groundPoint,
+      up: d,
+      reach: reach,
+      waterHeight: water.toDouble(),
+    );
   }
 
   @override

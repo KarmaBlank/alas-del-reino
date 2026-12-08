@@ -30,6 +30,10 @@ enum BodyGesture { stand, eat, sit, sleep, shake }
 /// Devuelve el punto del terreno bajo [p] (para elegir un apoyo, §4.7).
 typedef FootGroundQuery = Vector3 Function(Vector3 p);
 
+/// El suelo local alrededor de [probe], con curvatura hasta [reach] u
+/// (`criaturas.md` §4.7.1).
+typedef GroundSource = LocalGround Function(Vector3 probe, double reach);
+
 /// El cuerpo procedural de una criatura (`criaturas.md` §4): columna,
 /// colas, patas con IK y pasos planificados, cabeza que mira, nado.
 ///
@@ -316,6 +320,181 @@ class CreatureBody {
   /// Puntos del terreno exactos para los apoyos (si no, el plano local).
   FootGroundQuery? footQuery;
 
+  /// De dónde sale el suelo local (§4.7.1): si está, el cuerpo lo
+  /// refresca solo, adelantado a donde va, cada [groundPeriod] s o cada
+  /// vez que avanza [groundRefreshDistance] (corriendo, más seguido). Si
+  /// no, quien lo posee pone [ground] a mano.
+  GroundSource? groundSource;
+
+  /// Cada cuánto se refresca el suelo quieta (s) y cuánto se adelanta.
+  static const groundPeriod = 0.1,
+      groundPeriodStill = 0.5,
+      groundLead = 0.06;
+
+  /// Cuánto avanza (u) antes de refrescar el suelo.
+  double get groundRefreshDistance => 0.2 + 0.1 * genome.size;
+
+  /// Alcance del parche: media columna, entre 0,6 y 1,5 u. Más grande
+  /// ajusta peor cerca (una cuadrática no sigue una loma de 5 u); lo que
+  /// queda más lejos mide el suelo real (`_fixFarLinks`).
+  late final double groundReach = (spine.restLength * 0.5).clamp(0.6, 1.5);
+
+  double _groundAge = double.infinity, _lastDt = 1 / 60;
+  final Vector3 _groundAt = Vector3.zero();
+
+  /// Cuántas veces refrescó el suelo (para medir el costo).
+  int groundRefreshes = 0;
+
+  void _refreshGround(double dt) {
+    _lastDt = dt;
+    final src = groundSource;
+    if (src == null) return;
+    _groundAge += dt;
+    final probe = center..addScaled(velocity, groundLead);
+    // Quieta y en seco, el suelo no cambia: cada [groundPeriodStill] s.
+    final period =
+        speed < 0.05 && ground.waterHeight <= 0 ? groundPeriodStill : groundPeriod;
+    if (_groundAge < period &&
+        probe.distanceToSquared(_groundAt) <
+            groundRefreshDistance * groundRefreshDistance) {
+      _fixFarLinks();
+      return;
+    }
+    ground.setFrom(src(probe, groundReach));
+    _groundAt.setFrom(probe);
+    _groundAge = 0;
+    // Recién armada: los pies se apoyaron en el plano; al suelo real.
+    final q = footQuery;
+    if (groundRefreshes == 0 && q != null && !_swimming) {
+      for (final f in feet) {
+        f.snap(q(f.planted));
+      }
+    }
+    groundRefreshes++;
+    _fixFarLinks(all: true);
+  }
+
+  /// Después del paso: los eslabones lejanos que quedaron cerca del suelo
+  /// se miden en donde terminaron y, si quedaron adentro, salen (§4.7.1).
+  /// Así nada queda dentro aunque se haya movido mucho en el paso (15 Hz).
+  void _settleFarLinks() {
+    final q = footQuery;
+    if (q == null) return;
+    final n = ground.normal;
+    final far2 = (groundReach * farShare) * (groundReach * farShare);
+    for (final c in [spine, ...tails]) {
+      final fix = c.groundFix, at = c.fixAt, pos = c.pos, prev = c.prev;
+      for (var i = c.pinned ? 1 : 0; i < c.count; i++) {
+        final k = i * 3;
+        final dx = pos[k] - ground.point.x,
+            dy = pos[k + 1] - ground.point.y,
+            dz = pos[k + 2] - ground.point.z;
+        final along = dx * n.x + dy * n.y + dz * n.z;
+        if (dx * dx + dy * dy + dz * dz - along * along < far2) continue;
+        final r = c.radii[i];
+        final est = c.heightAt(ground, i);
+        if (est > r + nearGround * math.max(0.5, genome.size)) continue;
+        final p = _sFix..setValues(pos[k], pos[k + 1], pos[k + 2]);
+        // Si casi no se movió desde la última medida, sirve la que hay.
+        var fresh = at[k].isNaN;
+        if (!fresh) {
+          final mx = p.x - at[k], my = p.y - at[k + 1], mz = p.z - at[k + 2];
+          fresh = mx * mx + my * my + mz * mz >= fixMove * fixMove;
+        }
+        if (fresh) {
+          final g = q(p);
+          fix[i] = ground.heightOf(g.x, g.y, g.z);
+          at[k] = p.x;
+          at[k + 1] = p.y;
+          at[k + 2] = p.z;
+          fixQueries++;
+        }
+        final h = c.heightAt(ground, i);
+        if (h >= r) continue;
+        final push = r - h;
+        for (var a = 0; a < 3; a++) {
+          final na = a == 0 ? n.x : (a == 1 ? n.y : n.z);
+          pos[k + a] += na * push;
+          // El empujón no es velocidad (como el choque de la cadena).
+          prev[k + a] += na * push;
+        }
+      }
+    }
+  }
+
+  /// Lejos del centro del parche (más de [farShare] de su alcance) la
+  /// cuadrática se aparta del terreno: los eslabones de ahí que están
+  /// cerca del suelo (colas, serpientes) miden el suelo real con
+  /// [footQuery] y guardan la diferencia en `groundFix` (§4.7.1). Se
+  /// vuelve a medir cuando el eslabón avanzó [fixMove] u, en el punto
+  /// adelantado a donde va (como el parche); si el parche cambió, todos.
+  void _fixFarLinks({bool all = false}) {
+    final q = footQuery;
+    if (q == null) return;
+    final n = ground.normal;
+    final far2 = (groundReach * farShare) * (groundReach * farShare);
+    final margin = nearGround * math.max(0.5, genome.size);
+    for (final c in [spine, ...tails]) {
+      final fix = c.groundFix, at = c.fixAt, pos = c.pos, prev = c.prev;
+      for (var i = 0; i < c.count; i++) {
+        final k = i * 3;
+        // Adelantado un paso (la raíz fija no guarda su paso anterior: la
+        // cabeza va con la velocidad del cuerpo).
+        final p = _sFix;
+        if (i == 0 && c.pinned) {
+          p
+            ..setValues(pos[0], pos[1], pos[2])
+            ..addScaled(velocity, _lastDt);
+        } else {
+          p.setValues(
+            2 * pos[k] - prev[k],
+            2 * pos[k + 1] - prev[k + 1],
+            2 * pos[k + 2] - prev[k + 2],
+          );
+        }
+        final h = ground.heightOf(p.x, p.y, p.z);
+        final dx = p.x - ground.point.x,
+            dy = p.y - ground.point.y,
+            dz = p.z - ground.point.z;
+        final along = dx * n.x + dy * n.y + dz * n.z;
+        final off = dx * dx + dy * dy + dz * dz - along * along;
+        if (off < far2 || h - fix[i] > c.radii[i] + margin) {
+          fix[i] = 0;
+          at[k] = double.nan;
+          continue;
+        }
+        if (!all && !at[k].isNaN) {
+          final mx = p.x - at[k], my = p.y - at[k + 1], mz = p.z - at[k + 2];
+          if (mx * mx + my * my + mz * mz < fixMove * fixMove) continue;
+        }
+        final g = q(p);
+        fix[i] = ground.heightOf(g.x, g.y, g.z);
+        at[k] = p.x;
+        at[k + 1] = p.y;
+        at[k + 2] = p.z;
+        fixQueries++;
+      }
+    }
+  }
+
+  /// Desde qué fracción del alcance del parche un eslabón es «lejano».
+  static const farShare = 0.6;
+
+  /// Cuánto avanza un eslabón lejano antes de volver a medir el suelo (u).
+  static const fixMove = 0.04;
+
+  /// Qué tan cerca del suelo (× tamaño) mide el suelo real un eslabón lejano.
+  static const nearGround = 0.5;
+
+  /// Consultas exactas de eslabones lejanos (para medir el costo).
+  int fixQueries = 0;
+  final Vector3 _sFix = Vector3.zero();
+
+  /// Cuánto del radio del lomo baja el vientre dibujado (la malla lo
+  /// achata a r × 0,9 × 0,9, `creature_mesh.dart`).
+  static const bellyFlat = 0.81;
+
+
   final Vector3 velocity = Vector3.zero();
   final Vector3 _forward = Vector3(0, 0, 1);
   final Vector3 _lookDir = Vector3(0, 0, 1);
@@ -497,6 +676,7 @@ class CreatureBody {
   /// Un paso fijo de física (`dt` = 1/60 en el nivel A, 1/30 en el B).
   void step(double dt) {
     _prevFrames.setAll(0, frames);
+    _refreshGround(dt);
     final up = ground.normal;
     // ¿Nada una de patas? (§18.2): el agua le pasa la altura de pie.
     final midR = spine.radii[spine.count ~/ 2];
@@ -596,14 +776,24 @@ class CreatureBody {
           spine.radii[0] * 0.5 -
           (gesture == BodyGesture.eat ? _standHeight * 0.55 : 0) -
           _stepDip();
-      final h = ground.heightOf(head.x, head.y, head.z);
+      final h = ground.heightOf(head.x, head.y, head.z) - spine.groundFix[0];
       // Nadando: la cabeza afuera del agua, sin buscar el fondo (§18.2).
       final want = _swimming ? floatH + spine.radii[0] * 0.9 : targetH;
       head.addScaled(up, (want - h) * math.min(1.0, 12 * dt));
-    } else if (_isSwimmer) {
+      // Nunca dentro del suelo (al subir una loma corriendo, el resorte se
+      // atrasa): tope duro en su radio (§4.7.1).
+      final hh =
+          ground.heightOf(head.x, head.y, head.z) - spine.groundFix[0];
+      if (hh < spine.radii[0]) head.addScaled(up, spine.radii[0] - hh);
+    } else if (!_isSwimmer) {
+      // Sin patas (serpiente…): la cabeza nunca dentro del suelo (§4.7.1).
+      final h = ground.heightOf(head.x, head.y, head.z) - spine.groundFix[0];
+      if (h < spine.radii[0]) head.addScaled(up, spine.radii[0] - h);
+    } else {
       // Debajo de la superficie y sobre el fondo (en nado de superficie,
-      // la cabeza puede asomar, §18.1).
-      final h = ground.heightOf(head.x, head.y, head.z);
+      // la cabeza puede asomar, §18.1). Con el suelo real si está lejos
+      // del centro del parche (§4.7.1).
+      final h = ground.heightOf(head.x, head.y, head.z) - spine.groundFix[0];
       final r = spine.radii[0];
       final top = math.max(
         r,
@@ -693,6 +883,8 @@ class CreatureBody {
         );
       }
     }
+
+    _settleFarLinks();
 
     // ── Mirada, respiración, nado ─────────────────────────────────────
     final look = lookTarget;
@@ -1004,12 +1196,11 @@ class CreatureBody {
                 _standHeight * (1 - lower(t) - tiredness * 0.12) * (1 - 0.1 * t) +
                 surge;
       final o = i * 3;
-      final h = ground.heightOf(
-        spine.pos[o],
-        spine.pos[o + 1],
-        spine.pos[o + 2],
-      );
-      final d = (target - h) * k;
+      final h = spine.heightAt(ground, i);
+      // El vientre dibujado nunca dentro del suelo (§4.7.1).
+      final floor = spine.radii[i] * bellyFlat + 0.01;
+      var d = (math.max(target, floor) - h) * k;
+      if (h + d < floor) d = floor - h;
       spine.pos[o] += up.x * d;
       spine.pos[o + 1] += up.y * d;
       spine.pos[o + 2] += up.z * d;

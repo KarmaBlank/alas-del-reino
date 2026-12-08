@@ -4,26 +4,111 @@ import 'dart:typed_data';
 import 'package:vector_math/vector_math.dart';
 
 /// Suelo local bajo una criatura (`criaturas.md` §4.7): un plano (punto y
-/// normal) y, si hay agua, la altura de su superficie sobre ese plano.
-/// Se recalcula a 10 Hz; los eslabones chocan contra él, no contra el
-/// terreno exacto.
+/// normal) con curvatura y, si hay agua, la altura de su superficie sobre
+/// ese plano. Los eslabones chocan contra él, no contra el terreno exacto.
+///
+/// La curvatura (§4.7.1) es una cuadrática en los ejes [tu] y [tv] del
+/// plano: el suelo queda a ½(cuu·u² + 2·cuv·u·v + cvv·v²) sobre el plano.
+/// Sin ella, en una hondonada o al subir una loma el terreno real queda
+/// por encima del plano y la criatura lo atraviesa.
 class LocalGround {
   LocalGround({Vector3? point, Vector3? normal, this.waterHeight = 0})
     : point = point ?? Vector3.zero(),
       normal = normal ?? Vector3(0, 1, 0);
 
+  /// Ajusta el parche al terreno alrededor de [p] con seis consultas a
+  /// [groundAt] (el punto del suelo bajo un punto): el centro, dos pares
+  /// opuestos a [reach] u y una diagonal. [up] es «arriba» en [p].
+  factory LocalGround.fit(
+    Vector3 p,
+    Vector3 Function(Vector3 p) groundAt, {
+    required Vector3 up,
+    double reach = 0.6,
+    double waterHeight = 0,
+  }) {
+    final s = math.max(0.3, reach);
+    final c = groundAt(p);
+    var t = up.cross(Vector3(0, 0, 1));
+    if (t.length2 < 1e-6) t = up.cross(Vector3(1, 0, 0));
+    t.normalize();
+    final b = up.cross(t)..normalize();
+    final p1 = groundAt(c + t * s), p2 = groundAt(c - t * s);
+    final p3 = groundAt(c + b * s), p4 = groundAt(c - b * s);
+    var n = (p1 - p2).cross(p3 - p4);
+    if (n.dot(up) < 0) n = -n;
+    if (n.length2 < 1e-12) n = up.clone();
+    n.normalize();
+    // Pendiente muy fuerte: se mezcla con «arriba»; el plano local nunca
+    // deja a una criatura parada de costado.
+    if (n.dot(up) < 0.5) n = (n + up)..normalize();
+    final g = LocalGround(point: c, normal: n, waterHeight: waterHeight);
+    final tu = (t - n * t.dot(n))..normalize();
+    final tv = n.cross(tu)..normalize();
+    g.tu.setFrom(tu);
+    g.tv.setFrom(tv);
+    (double, double, double) local(Vector3 q) {
+      final d = q - c;
+      return (d.dot(n), d.dot(tu), d.dot(tv));
+    }
+
+    final (h1, u1, _) = local(p1);
+    final (h2, u2, _) = local(p2);
+    final (h3, _, v3) = local(p3);
+    final (h4, _, v4) = local(p4);
+    final top = maxCurvature / s;
+    final uu = u1 * u1 + u2 * u2, vv = v3 * v3 + v4 * v4;
+    g.cuu = uu > 1e-9 ? (2 * (h1 + h2) / uu).clamp(-top, top) : 0;
+    g.cvv = vv > 1e-9 ? (2 * (h3 + h4) / vv).clamp(-top, top) : 0;
+    final (h5, u5, v5) = local(groundAt(c + (t + b) * (s * math.sqrt1_2)));
+    if ((u5 * v5).abs() > 1e-9) {
+      g.cuv = ((h5 - 0.5 * (g.cuu * u5 * u5 + g.cvv * v5 * v5)) / (u5 * v5))
+          .clamp(-top, top);
+    }
+    g.reach = s * 1.5;
+    return g;
+  }
+
+  /// Tope de la curvatura (× 1/alcance): un barranco no la dispara.
+  static const maxCurvature = 1.5;
+
   /// Un punto del suelo y su normal (también es «arriba» para la criatura).
   final Vector3 point;
   final Vector3 normal;
 
+  /// Ejes del plano para la curvatura.
+  final Vector3 tu = Vector3(1, 0, 0), tv = Vector3(0, 0, 1);
+
+  /// Curvatura (1/u). 0: plano.
+  double cuu = 0, cuv = 0, cvv = 0;
+
+  /// Hasta dónde vale la curvatura (u); más lejos se mantiene la del borde.
+  double reach = 1e9;
+
   /// Altura del agua sobre el suelo, a lo largo de la normal (0: seco).
   double waterHeight;
 
-  /// Altura de [p] sobre el plano del suelo.
-  double heightOf(double x, double y, double z) =>
-      (x - point.x) * normal.x +
-      (y - point.y) * normal.y +
-      (z - point.z) * normal.z;
+  /// Altura de [p] sobre el suelo.
+  double heightOf(double x, double y, double z) {
+    final dx = x - point.x, dy = y - point.y, dz = z - point.z;
+    final h = dx * normal.x + dy * normal.y + dz * normal.z;
+    if (cuu == 0 && cuv == 0 && cvv == 0) return h;
+    final u = (dx * tu.x + dy * tu.y + dz * tu.z).clamp(-reach, reach);
+    final v = (dx * tv.x + dy * tv.y + dz * tv.z).clamp(-reach, reach);
+    return h - 0.5 * (cuu * u * u + 2 * cuv * u * v + cvv * v * v);
+  }
+
+  /// Copia [o] en este (sin crear objetos).
+  void setFrom(LocalGround o) {
+    point.setFrom(o.point);
+    normal.setFrom(o.normal);
+    tu.setFrom(o.tu);
+    tv.setFrom(o.tv);
+    cuu = o.cuu;
+    cuv = o.cuv;
+    cvv = o.cvv;
+    reach = o.reach;
+    waterHeight = o.waterHeight;
+  }
 }
 
 /// Una cadena de eslabones con integración de Verlet (`criaturas.md`
@@ -48,7 +133,10 @@ class VerletChain {
        lengths = Float64List.fromList(segmentLengths),
        radii = Float64List.fromList(radii),
        pos = Float64List(radii.length * 3),
-       prev = Float64List(radii.length * 3) {
+       prev = Float64List(radii.length * 3),
+       groundFix = Float64List(radii.length),
+       fixAt = Float64List(radii.length * 3)
+         ..fillRange(0, radii.length * 3, double.nan) {
     assert(segmentLengths.length == radii.length - 1);
     _cosMaxBend = math.cos(maxBend);
     _sinMaxBend = math.sin(maxBend);
@@ -61,6 +149,20 @@ class VerletChain {
 
   /// Posición actual y anterior (x, y, z por eslabón).
   final Float64List pos, prev;
+
+  /// Cuánto está el suelo real sobre el parche bajo cada eslabón (u,
+  /// `criaturas.md` §4.7.1): lejos del centro (colas, serpientes) el
+  /// parche curvo ya no alcanza; quien posee la cadena lo mide al
+  /// refrescar el suelo. 0: el parche manda.
+  final Float64List groundFix;
+
+  /// Dónde se midió [groundFix] por última vez (NaN: nunca).
+  final Float64List fixAt;
+
+  /// Altura del eslabón [i] sobre el suelo, con [groundFix].
+  double heightAt(LocalGround ground, int i) =>
+      ground.heightOf(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]) -
+      groundFix[i];
 
   /// Ángulo máximo entre dos tramos seguidos (rad): rigidez del gen.
   final double maxBend;
@@ -158,7 +260,7 @@ class VerletChain {
     _rootPrev[2] = pos[2];
     for (var i = start; i < count; i++) {
       final k = i * 3;
-      final h = ground.heightOf(pos[k], pos[k + 1], pos[k + 2]);
+      final h = heightAt(ground, i);
       final inWater = h < ground.waterHeight;
       final damp = 1 - (inWater ? math.min(0.6, drag * 4) : drag);
       // En el agua la gravedad se compensa con el empuje.
@@ -285,7 +387,7 @@ class VerletChain {
     final start = pinned ? 1 : 0;
     for (var i = start; i < count; i++) {
       final k = i * 3;
-      final h = ground.heightOf(pos[k], pos[k + 1], pos[k + 2]);
+      final h = heightAt(ground, i);
       final r = radii[i];
       if (h < r) {
         final push = r - h;

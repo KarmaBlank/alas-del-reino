@@ -78,3 +78,38 @@ mover al personaje").
   en `ajustes.json` como `fov_primera_persona`). La tercera persona
   sigue en 50°; al entrar y salir de la primera persona el campo de
   visión pasa suave. A toda velocidad se le suman los mismos 16°.
+
+## 8. Cámara montada sin temblor (2026-12-08, pedido del dueño)
+
+Corriendo montado en algunas criaturas, la cámara temblaba demasiado.
+
+**Causa.** Montado, la cámara sigue la posición de la física de la
+montura, y su altura cambia en cada faceta del terreno. A 10–15 u/s eso
+es un temblor de 5–10 Hz. El ojo de la cámara casi no se suavizaba
+(ritmo 8 + 1,4 × rapidez, casi rígido corriendo) y el punto al que mira
+no se suavizaba nada. En 1.ª persona, además, los ojos llevan el rebote
+de la silla.
+
+**Arreglo** (`FollowCamera`, `SmoothFollow` en `lib/core/math`):
+
+- Montado, la **altura** del ancla de la cámara pasa por un resorte
+  crítico que además copia la **tendencia** de la altura (su velocidad
+  suavizada en 0,25 s). La altura es la distancia al centro del planeta.
+  El ancla es el punto desde donde se ubica la cámara y hacia donde mira.
+  Los ojos en 1.ª persona pasan por otro resorte igual.
+  - Una pendiente se sigue sin atraso: subiendo a 3,6 u/s, el error
+    queda bajo 0,02 u.
+  - El rebote de cada paso casi no pasa. Queda un balanceo leve, bajo y
+    amortiguado: ~17 % de un rebote de 3 Hz y menos de 15 % de facetas a
+    8 Hz.
+  - En tierra o en el agua, ω = 4. En el aire, ω = 25, casi rígida para
+    no atrasarse al subir o picar.
+  - Nunca se aparta más de 0,06 × el tamaño de la cámara. Un salto de
+    más de 3 u (teletransporte) la recoloca.
+  - Sub-pasos de 1/120 s: da lo mismo a 30 o a 144 cuadros por segundo.
+- A pie no cambia nada.
+- **Siempre 3.ª persona al montar** (`primera_persona.md` §3, ya era
+  así). Al montar, la cámara pasa a 3.ª y guarda lo que tenías a pie. Al
+  desmontar vuelves a eso. Montado, solo vas a 1.ª si la eliges con la
+  rueda.
+- Test: `test/core/smooth_follow_test.dart`.

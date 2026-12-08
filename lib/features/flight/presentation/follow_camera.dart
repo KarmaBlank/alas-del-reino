@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter_scene/scene.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
+import '../../../core/math/smooth_follow.dart';
 import '../domain/camera_clearance.dart';
 
 import '../domain/flight_state.dart';
@@ -204,6 +205,13 @@ class FollowCamera {
     final height = (_lerp(0.5, 0.45, _air) - 0.1 * speed01) * size;
 
     final up = s.up;
+    // Montado (§8): la altura del ancla y de los ojos siguen suave; el
+    // rebote de los pasos y las facetas del terreno no pasan.
+    final anchor = _smoothRadial(_anchorFollow, s.position, s, dt, size,
+        mounted: !onFoot);
+    if (head != null) {
+      head = _smoothRadial(_headFollow, head, s, dt, size, mounted: !onFoot);
+    }
 
     // Rumbo de la cámara: en el plano del suelo de aquí (el planeta es
     // redondo: se vuelve a aplanar cada cuadro).
@@ -267,7 +275,7 @@ class FollowCamera {
         back = _rotate(back, side.normalized(), pitch);
       }
     }
-    var desired = s.position + back;
+    var desired = anchor + back;
     // Sobre el hombro al apuntar (§17.9): solo en 3.ª persona.
     _shoulder += (shoulderAim.clamp(0.0, 1.0) * (1 - firstPersonAmount) -
             _shoulder) *
@@ -279,7 +287,7 @@ class FollowCamera {
         right.normalize();
         // Más cerca (hacia el viajero) y a la derecha; lo mismo se corre
         // el punto al que mira, así la mira sigue al centro.
-        desired = s.position + back * (1 - shoulderCloser * _shoulder);
+        desired = anchor + back * (1 - shoulderCloser * _shoulder);
         shoulderShift.setFrom(right * (shoulderSide * size * _shoulder));
         desired += shoulderShift;
       }
@@ -298,7 +306,7 @@ class FollowCamera {
     // Mirando hacia otro lado, el viajero queda al centro.
     final looking =
         math.min(1.0, ((1 - behind) + _lookPitch.abs()) * 2);
-    final target = s.position +
+    final target = anchor +
         up * (0.25 * size) +
         along * (0.4 * size * (1 - looking)) +
         shoulderShift;
@@ -316,7 +324,7 @@ class FollowCamera {
     // Ni dentro de rocas, troncos o lomas (§3.1): se acerca al viajero
     // hasta lo primero que tapa (al instante; vuelve a alejarse suave).
     if (firstPersonAmount < 0.999) {
-      final pivot = s.position + up * (0.25 * size);
+      final pivot = anchor + up * (0.25 * size);
       final r = cameraRadius * size;
       final k = CameraClearance.reach(pivot, eye, (p) {
         final d = p.normalized();
@@ -393,6 +401,41 @@ class FollowCamera {
     _projection.fovRadiansY +=
         (fov - _projection.fovRadiansY) * (1 - math.exp(-3 * dt));
   }
+
+  /// Cámara montada (`camera.md` §8): la altura (distancia al centro del
+  /// planeta) de [p] pasa por un [SmoothFollow]: sigue las pendientes sin
+  /// atraso y deja solo un balanceo leve, bajo y amortiguado de los pasos
+  /// y las facetas. En tierra o en el agua, ω = [mountOmega]; en el aire
+  /// casi rígida ([mountAirOmega]), para no atrasarse al subir o picar. A
+  /// pie, nada.
+  vm.Vector3 _smoothRadial(
+    SmoothFollow f,
+    vm.Vector3 p,
+    FlightState s,
+    double dt,
+    double size, {
+    required bool mounted,
+  }) {
+    if (!mounted) {
+      f.clear();
+      return p;
+    }
+    final r = p.length;
+    if (r < 1e-6) return p;
+    f
+      ..omega = s.isGrounded || s.inWater ? mountOmega : mountAirOmega
+      ..maxLag = mountMaxLag * size;
+    return p * (f.step(dt, r) / r);
+  }
+
+  /// Resorte de la altura montada en tierra y en el aire (rad/s).
+  static const mountOmega = 4.0, mountAirOmega = 25.0;
+
+  /// Lo más que se aparta la altura de la real (× tamaño de la cámara).
+  static const mountMaxLag = 0.06;
+
+  final SmoothFollow _anchorFollow = SmoothFollow(),
+      _headFollow = SmoothFollow();
 
   final vm.Vector3 _view = vm.Vector3(0, 0, 1);
   final vm.Vector3 _up = vm.Vector3(0, 1, 0);
