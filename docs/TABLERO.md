@@ -2,7 +2,7 @@
 
 Un solo lugar para ver todo el trabajo en curso. Lo mantiene la sesión
 principal: cada vez que una sesión termina algo, se actualiza aquí.
-Última actualización: 2026-12-05 (noche).
+Última actualización: 2026-12-08 (tarde).
 
 ## Cómo se trabaja
 
@@ -14,6 +14,40 @@ principal: cada vez que una sesión termina algo, se actualiza aquí.
   worktrees; si alguno se crea, se borra al terminar, junto con su rama.
 - El dueño prueba cuando algo está listo y manda sus notas a la sesión
   principal. Ella las reparte.
+
+## Para el dueño (2026-12-08): v0.3.0 publicada
+
+Instalador `AlasDelReino-Setup-0.3.0.exe` en
+https://github.com/KarmaBlank/alas-del-reino/releases/tag/v0.3.0
+(commit d5bd213). Los que tienen 0.2.x la reciben desde el juego.
+
+**Probado por la sesión principal en el exe de release** (60 FPS, peor
+cuadro 17–20 ms; 1461 pruebas y `flutter analyze` limpios en dea1ae6):
+
+- El mundo ya no se congela (bab2621, nieve).
+- Pesca completa: lance, picada, clavar, pelea por lados con A/D,
+  recoger, botín y recetas. El anillo de la mira dice dónde cae.
+- Construcción: plano Casa del Hobbit con «Tienes todo», aviso de agua,
+  Enter construye todo y «¡Casa del Hobbit construida!».
+- Granja: la tierra arada sale marrón con lomos; regada, más oscura sin
+  llegar a negro; la regadera ya no pinta cuadros en el pasto.
+- Picar: recorte de hierba redondo, sin rombo flotante ni rendijas
+  negras (dea1ae6).
+- Montar: «E Montar» monta aunque el ave esté al costado.
+
+**No probado en juego** (pasan sus pruebas):
+
+- El cartel «Muy lejos: acércate al agua» (no encontré un lago a la
+  vista entre 14 y 40 u).
+- «Hay huerta aquí» al picar junto a una celda arada (49d6666).
+- Carreras, el pueblo sobre la tortuga, el arco de vuelo y la nieve.
+
+**Pendientes chicos anotados:**
+
+- La etiqueta de la brújula «Armero · E elegir estilo» se dibuja encima
+  de los números de la barra (guía, `guide_views.dart`).
+- En 1.ª persona, retroceder contra el ave mete la cámara dentro de sus
+  plumas.
 
 ## Para el dueño al despertar (2026-12-07)
 
