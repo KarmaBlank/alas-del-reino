@@ -1,5 +1,7 @@
 import 'dart:typed_data';
 
+import 'package:vector_math/vector_math.dart' show Matrix4, Vector3;
+
 import '../../planet/domain/terrain_sampler.dart';
 import '../domain/grass_tile_grid.dart';
 import 'grass_patch_builder.dart' show grassiness;
@@ -79,4 +81,26 @@ Float32List? buildGrassTile(
   out[30] = s.color.b;
   out[31] = 1;
   return out;
+}
+
+/// Cuánto se entierra una tesela de hierba escondida: más que el hoyo
+/// más hondo (2,1 u) y que el parche hundido (2,4 u), `picar.md` §1.
+const grassBuryDepth = 6.0;
+
+/// La matriz de una tesela escondida ([d] de [buildGrassTile]): la misma,
+/// enterrada [grassBuryDepth] u bajo su suelo. No se aplasta en cero: el
+/// shader saca «arriba» y la pendiente de las columnas de la matriz, y con
+/// ejes nulos (normalize de cero) dibujaba pedazos de briznas sueltos
+/// flotando junto al hoyo.
+Matrix4 buriedGrassTransform(Float32List d) {
+  // Copia: fromFloat32List envuelve el arreglo y tocaría los datos.
+  final m = Matrix4.fromFloat32List(Float32List.fromList(d.sublist(0, 16)));
+  final up = Vector3(d[4], d[5], d[6]);
+  final len = up.length;
+  if (len > 0) up.scale(grassBuryDepth / len);
+  m
+    ..[12] = d[12] - up.x
+    ..[13] = d[13] - up.y
+    ..[14] = d[14] - up.z;
+  return m;
 }

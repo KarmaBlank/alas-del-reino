@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:alas_del_reino/features/digging/data/dig_base.dart';
 import 'package:alas_del_reino/features/digging/data/dig_chunk_mesher.dart';
@@ -13,6 +14,8 @@ import 'package:alas_del_reino/features/planet/data/terrain_patch_builder.dart';
 import 'package:alas_del_reino/features/planet/domain/planet_config.dart';
 import 'package:alas_del_reino/features/planet/domain/terrain_lod.dart';
 import 'package:alas_del_reino/features/planet/domain/terrain_sampler.dart';
+import 'package:alas_del_reino/features/vegetation/data/grass_tile_data.dart';
+import 'package:alas_del_reino/features/vegetation/domain/grass_tile_grid.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vector_math/vector_math.dart';
 
@@ -323,6 +326,36 @@ void main() {
       final other = c - side * 5;
       final guest = DigOps(_r)..pushPending('b-0', DigOp.add(other, DigMaterial.soil));
       expect(guest.bareAt(other), isTrue);
+    });
+  });
+
+  group('Hierba escondida (picar.md §1)', () {
+    test('la tesela escondida se entierra entera, sin ejes nulos', () {
+      const config = PlanetConfig(seed: 42);
+      final sampler = TerrainSampler(config);
+      final grid = GrassTileGrid(
+          radius: config.radius,
+          maxLevel: config.maxLevel,
+          patchResolution: config.patchResolution);
+      Float32List? d;
+      for (var t = 0; d == null && t < 4000; t += 37) {
+        d = buildGrassTile(sampler, grid,
+            grid.id(2, grid.tilesPerSide ~/ 3 + t, grid.tilesPerSide ~/ 2 + t));
+      }
+      expect(d, isNotNull);
+      final before = Float32List.fromList(d!);
+      final m = buriedGrassTransform(d);
+      expect(d, before); // no toca los datos de la tesela
+      // Los ejes (de donde el shader saca «arriba» y la pendiente) siguen.
+      for (var k = 0; k < 12; k++) {
+        expect(m[k], d[k]);
+      }
+      final origin = Vector3(d[12], d[13], d[14]);
+      final buried = Vector3(m[12], m[13], m[14]);
+      expect(origin.length - buried.length,
+          closeTo(grassBuryDepth, 0.01));
+      // Bajo el hoyo más hondo y el parche hundido.
+      expect(grassBuryDepth, greaterThan(VoxelGrid.sink + 1));
     });
   });
 

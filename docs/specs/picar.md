@@ -39,7 +39,9 @@ Se apoya en `terrain_voxels.md` (el terreno como densidad facetada),
   hierba (las teselas de hierba cuyo centro cae a menos de R + 0,9 u de
   una operación no se dibujan; 0,9 es media diagonal de una tesela, así
   ninguna brizna entra al hoyo). Se vuelve a mirar al cambiar las
-  operaciones, no por cuadro.
+  operaciones, no por cuadro. La tesela escondida se **entierra 6 u**
+  (más que el hoyo más hondo y el parche hundido), con sus ejes intactos:
+  aplastarla a cero dejaba pedazos de briznas flotando junto al hoyo.
 
 ## 2. La densidad
 

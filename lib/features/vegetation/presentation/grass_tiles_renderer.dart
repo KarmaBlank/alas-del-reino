@@ -103,17 +103,12 @@ class GrassTilesRenderer {
       // Centro: origen + mitad de cada lado (columnas 0 y 2 = medio lado).
       _center.setValues(d[12] + d[0] + d[8], d[13] + d[1] + d[9],
           d[14] + d[2] + d[10]);
-      if (hide(_center)) return _collapsed..setFrom(_zeroAt(d));
+      if (hide(_center)) return _collapsed..setFrom(buriedGrassTransform(d));
     }
     return vm.Matrix4.fromFloat32List(Float32List.sublistView(d, 0, 16));
   }
 
-  /// Matriz que aplasta la tesela en su origen (no se ve, no cuesta).
-  static vm.Matrix4 _zeroAt(Float32List d) => vm.Matrix4.zero()
-    ..[12] = d[12]
-    ..[13] = d[13]
-    ..[14] = d[14]
-    ..[15] = 1;
+
 
   vm.Vector3? _lastCheck;
   double _sinceCheck = 1;
