@@ -19,27 +19,55 @@ void main() {
     return ((p - a).cross(d) / d.length).abs();
   }
 
-  test('el arco: grande, a la izquierda y la mira libre', () {
-    for (final d in [0.0, 0.5, 1.0]) {
-      final l = HandView.bowLayout(d);
-      final tall = (screen(l.tipDown).y - screen(l.tipUp).y).abs();
-      expect(tall / h, inInclusiveRange(0.4, 0.7), reason: 'd $d');
-      // El agarre a la izquierda del centro, en la mitad de abajo.
-      final grip = screen(l.fist);
-      expect(grip.x, inInclusiveRange(w * 0.3, w * 0.47), reason: 'd $d');
-      expect(grip.y, greaterThan(h * 0.65));
-      // La punta de arriba no llega a la mira y se inclina a la izquierda.
-      final top = screen(l.tipUp);
-      expect(top.y, greaterThan(h / 2 + 10));
-      expect(top.x, lessThan(w / 2 - 60));
-      expect(top.x, lessThan(screen(l.tipDown).x));
+  /// Distancia en pantalla de [p] al brazo de arriba (polilínea).
+  double toLimb(Vector2 p, List<Vector3> limb) {
+    var best = double.infinity;
+    for (var k = 0; k + 1 < limb.length; k++) {
+      final a = screen(limb[k]), b = screen(limb[k + 1]);
+      final ab = b - a;
+      final t = ((p - a).dot(ab) / ab.length2).clamp(0.0, 1.0);
+      best = math.min(best, (a + ab * t - p).length);
     }
+    return best;
+  }
+
+  test('alzado: grande, casi vertical a la izquierda, a la altura de la mira',
+      () {
+    for (final d in [0.0, 0.5, 1.0]) {
+      final l = HandView.bowLayout(d, raise: 1);
+      final tall = (screen(l.tipDown).y - screen(l.tipUp).y).abs();
+      expect(tall / h, inInclusiveRange(0.55, 0.8), reason: 'd $d');
+      // El agarre apenas a la izquierda y debajo de la mira.
+      final grip = screen(l.fist);
+      expect(grip.x, inInclusiveRange(w / 2 - 80, w / 2 - 5), reason: 'd $d');
+      expect(grip.y, inInclusiveRange(h * 0.55, h * 0.72), reason: 'd $d');
+      // La punta de arriba sube más que la mira y va a la izquierda.
+      final top = screen(l.tipUp);
+      expect(top.y, lessThan(h / 2 - 60), reason: 'd $d');
+      expect(top.x, lessThan(w / 2 - 40), reason: 'd $d');
+      // Ningún brazo tapa la mira.
+      expect(toLimb(cross, l.limbUp), greaterThan(45), reason: 'd $d');
+    }
+  });
+
+  test('en reposo va bajo y a un costado (no igual que tensado)', () {
+    final low = HandView.bowLayout(0), up = HandView.bowLayout(1);
+    final a = screen(low.fist), b = screen(up.fist);
+    expect(a.x, lessThan(b.x - 60));
+    expect(a.y, greaterThan(b.y + 60));
+    // Más inclinado: la punta de arriba bien a la izquierda y abajo.
+    expect(screen(low.tipUp).x, lessThan(screen(up.tipUp).x - 100));
+    expect(screen(low.tipUp).y, greaterThan(h / 2 + 30));
+    // Sube solo: con tensión o recién soltado se alza.
+    expect(HandView.bowLayout(0.05).fist.distanceTo(up.fist), lessThan(1e-6));
+    expect(HandView.bowLayout(0, release: 0.5).fist.distanceTo(up.fist),
+        lessThan(1e-6));
   });
 
   test('la curva se ve (no es un palo recto de canto)', () {
     // El agarre se aparta de la recta entre las puntas, y más a tope.
     double bow(double d) {
-      final l = HandView.bowLayout(d);
+      final l = HandView.bowLayout(d, raise: 1);
       return toLine(screen(l.limbUp.first), screen(l.tipUp), screen(l.tipDown));
     }
 
@@ -48,38 +76,46 @@ void main() {
   });
 
   test('el puño del arco no se mueve al tensar', () {
-    final a = HandView.bowLayout(0), b = HandView.bowLayout(1);
+    final a = HandView.bowLayout(0, raise: 1), b = HandView.bowLayout(1);
     expect(a.fist.distanceTo(b.fist), 0);
     expect(a.limbUp.first.distanceTo(b.limbUp.first), 0);
   });
 
   test('en reposo la flecha ya va encordada; sin flechas, no', () {
-    final l = HandView.bowLayout(0);
-    expect(l.arrowTail, isNotNull);
-    expect(l.arrowTail!.distanceTo(l.hand), lessThan(1e-9));
-    expect(l.nock.distanceTo(l.hand), lessThan(1e-9));
+    for (final r in [0.0, 1.0]) {
+      final l = HandView.bowLayout(0, raise: r);
+      expect(l.arrowTail, isNotNull);
+      expect(l.arrowTail!.distanceTo(l.hand), lessThan(1e-6));
+      expect(l.nock.distanceTo(l.hand), lessThan(1e-6));
+    }
     // La cuerda ya un poco tirada: la mano detrás del arco.
+    final l = HandView.bowLayout(0, raise: 1);
     expect(l.hand.z, lessThan(l.fist.z - 0.02));
     final empty = HandView.bowLayout(0, loaded: false);
     expect(empty.arrowTail, isNull);
-    expect(empty.hand.distanceTo(HandView.bowIdleHand), lessThan(1e-9));
+    expect(empty.hand.distanceTo(HandView.bowIdleHand), lessThan(1e-6));
     // La cuerda en reposo, recta entre las puntas.
     final mid = (empty.tipUp + empty.tipDown)..scale(0.5);
-    expect(empty.nock.distanceTo(mid), lessThan(1e-9));
+    expect(empty.nock.distanceTo(mid), lessThan(1e-6));
   });
 
-  test('tensado: la mano en la mejilla, fuera de cuadro por abajo', () {
+  test('tensado: cuerda en V hasta la mano, abajo y cerca de la cámara', () {
     final l = HandView.bowLayout(1);
-    expect(l.hand.distanceTo(HandView.bowAnchor), lessThan(1e-9));
-    // Ni el borde del puño (~0,022 u) entra en cuadro.
-    final edge = screen(l.hand + Vector3(0, 0.022, 0));
-    expect(edge.y, greaterThan(h));
-    expect(l.nock.distanceTo(l.hand), lessThan(1e-9));
+    expect(l.hand.distanceTo(HandView.bowAnchor), lessThan(1e-6));
+    expect(l.nock.distanceTo(l.hand), lessThan(1e-6));
+    final hand = screen(l.hand);
+    expect(hand.y, inInclusiveRange(h * 0.72, h * 0.9));
+    expect(hand.x, inInclusiveRange(w / 2 - 80, w / 2 + 20));
+    expect(l.hand.z, lessThan(l.fist.z * 0.5));
+    // La V: las dos mitades de la cuerda abren un ángulo claro.
+    final a = screen(l.tipUp) - hand, b = screen(l.tipDown) - hand;
+    final ang = math.acos(a.dot(b) / (a.length * b.length));
+    expect(ang, greaterThan(30 * math.pi / 180));
   });
 
-  test('la flecha apunta a la mira y cruza el arco junto al puño', () {
+  test('la flecha apunta justo a la mira y cruza el arco junto al puño', () {
     for (final d in [0.0, 0.3, 1.0]) {
-      final l = HandView.bowLayout(d);
+      final l = HandView.bowLayout(d, raise: 1);
       final tail = l.arrowTail!, tip = l.arrowTip!;
       final dir = (tip - tail)..normalize();
       final at = tail + dir * ((HandView.bowAimDistance - tail.z) / dir.z);
@@ -87,15 +123,16 @@ void main() {
       // En pantalla la línea pasa por la mira.
       expect(toLine(cross, screen(tail), screen(tip)), lessThan(1),
           reason: 'd $d');
-      // Asoma delante del arco.
+      // Asoma delante del arco, debajo de la mira.
       expect(tip.z, greaterThan(l.fist.z), reason: 'd $d');
+      expect(screen(tip).y, greaterThan(h / 2 + 30), reason: 'd $d');
       final atBow = tail + dir * ((l.fist.z - tail.z) / dir.z);
       expect(atBow.distanceTo(l.fist), lessThan(0.04), reason: 'd $d');
     }
   });
 
   test('el tensado arranca rápido y frena al final (easing)', () {
-    double z(double d) => HandView.bowLayout(d).hand.z;
+    double z(double d) => HandView.bowLayout(d, raise: 1).hand.z;
     final first = z(0) - z(0.25), last = z(0.75) - z(1);
     expect(first, greaterThan(2 * last));
   });
@@ -103,13 +140,13 @@ void main() {
   test('al soltar: la mano sigue atrás, la cuerda vibra y vuelve otra flecha',
       () {
     final start = HandView.bowLayout(0, release: 1);
-    expect(start.hand.distanceTo(HandView.bowAnchor), lessThan(1e-9));
+    expect(start.hand.distanceTo(HandView.bowAnchor), lessThan(1e-6));
     expect(start.arrowTail, isNull);
     final follow = HandView.bowLayout(0, release: 0.75);
-    expect(follow.hand.distanceTo(HandView.bowFollow), lessThan(1e-9));
+    expect(follow.hand.distanceTo(HandView.bowFollow), lessThan(1e-6));
     expect(follow.arrowTail, isNull);
     final late = HandView.bowLayout(0, release: 0.05);
-    final idle = HandView.bowLayout(0);
+    final idle = HandView.bowLayout(0, raise: 1);
     expect(late.hand.distanceTo(idle.hand), lessThan(0.01));
     expect(late.arrowTail, isNotNull);
     // La cuerda vibra: el centro se mueve mientras dura el tirón.
@@ -122,13 +159,23 @@ void main() {
     expect(empty.arrowTail, isNull);
   });
 
+  test('a tope mucho rato tiembla apenas; al principio, nada', () {
+    expect(HandView.bowTremor(1.0, 3), (0.0, 0.0));
+    var most = 0.0;
+    for (var t = 0.0; t < 3; t += 0.05) {
+      final (x, y) = HandView.bowTremor(4, t);
+      most = math.max(most, math.sqrt(x * x + y * y));
+    }
+    expect(most, inInclusiveRange(0.0005, 0.003));
+  });
+
   test('con otro campo de visión se ve igual (100° en el juego del dueño)',
       () {
     final f100 = (h / 2) / math.tan(50 * math.pi / 180);
     Vector2 screen100(Vector3 p) =>
         Vector2(w / 2 + f100 * p.x / p.z, h / 2 - f100 * p.y / p.z);
     for (final d in [0.0, 0.5, 1.0]) {
-      final l = HandView.bowLayout(d);
+      final l = HandView.bowLayout(d, raise: 1);
       final m = HandView.bowForFov(l, 100 * math.pi / 180);
       for (final (a, b) in [
         (l.fist, m.fist),

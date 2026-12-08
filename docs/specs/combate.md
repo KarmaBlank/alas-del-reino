@@ -2021,6 +2021,10 @@ la flecha va de verdad a su centro también en 3.ª persona.
 
 ### 18.18 El arco rehecho, encordado y con su curva (prueba de e2e9469, 2026-12-08)
 
+> **La pose (lugar, inclinación, mejilla, giro de la curva) la reemplaza
+> §18.20**; el modelo, la cuerda, el encordado y el soltar siguen como
+> acá.
+
 Con capturas del juego: en reposo era **un palo recto** delante de la
 mira; tenso, la cuerda era **una barra blanca gruesa**, la mano derecha
 enorme abajo a la derecha y el arco casi no se veía; **no había flecha
@@ -2117,3 +2121,52 @@ en el aire» y el volador de práctica de `--prueba`.
   margen; rapidez 10–15 u/s; la de práctica; un grifo sube 3 s sin NaN,
   con el lomo parejo y las patas lejos del suelo, baja planeando, deja
   de volar al tocar fondo y queda sobre el suelo.
+
+### 18.20 El arco se alza al tensar (prueba de bab2621, 2026-12-08)
+
+En el juego (no en `--foto-arco`) el arco seguía sin leerse: en reposo y
+a tope la pose era casi igual, el arco abajo al centro como un palo curvo,
+el puño derecho un cubo que tapaba la mitad, al tensar **no subía** a la
+altura de los ojos, la cuerda no se veía tirada y la flecha no se
+alineaba con la mira. Se rehízo la pose de §18.18 (el modelo queda) al
+modo de los juegos de 1.ª persona con arco (`HandView.bowLayout`):
+
+- **Dos poses**: el arco se arma **alzado** y se **baja** con un giro
+  rígido en torno al puño (`raise` 1 → 0): +30° de inclinación a la
+  izquierda, la punta 15° hacia adelante y el puño corrido
+  (−0,06, −0,06, −0,01) u. Como es rígido, la flecha encordada nunca se
+  sale de la cuerda.
+- **Reposo = bajo**: el arco cruzado abajo a la izquierda, con la flecha
+  encordada. Distinto a simple vista del tensado (el puño > 60 px más a
+  la izquierda y más abajo; la punta de arriba bajo la mira).
+- **Alzado al tensar y un rato al soltar**: sube en cuanto hay tensión o
+  tirón de soltar y queda arriba **0,6 s** después de soltar (por si
+  tiras otra). Sube rápido (`1 − e^(−14 dt)`) y baja tranquilo
+  (`e^(−5 dt)`).
+- **Alzado**: casi vertical (**25°**) a la izquierda de la mira, el agarre
+  a **0,5 u** del ojo, apenas a la izquierda y debajo de la mira
+  (55–72 % del alto); la punta de arriba **sube más que la mira** y a su
+  izquierda; ningún brazo pasa a menos de 45 px de la mira. Mide
+  0,15 u por brazo (55–80 % del alto). La curva mira **atrás y a la
+  derecha** (`bowTwist` 50°): el arco se lee como una C y el brazo de
+  abajo se abre a la derecha, lejos de la mano que tira.
+- **La cuerda en V hasta la mano**: a tope la derecha queda **en la
+  mejilla, cerca de la cámara** (`bowAnchor` −0,0056, −0,054, 0,2 u:
+  abajo, 72–90 % del alto, apenas a la izquierda del centro) y se ve; las
+  dos mitades de la cuerda abren > 30°. Con el arco el puño derecho va a
+  **×0,75** (de cerca tapaba medio arco).
+- **La flecha apunta justo a la mira**: su línea pasa por el centro de
+  la pantalla desde que se alza; la punta asoma delante del arco, debajo
+  de la mira.
+- **Zoom**: ya estaba (§18.11): a tope el campo de visión se cierra un
+  20 %.
+- **Temblor**: a tope más de **1,5 s**, el pulso tiembla y crece hasta
+  **~1,5 mm** en otro 1,5 s (`bowTremor`, dos senos por eje). Solo se
+  ve; la flecha sale igual a la mira.
+- **Soltar**: como §18.18 (la mano sigue atrás, la cuerda vibra, otra
+  flecha); la que vuela sale de la punta de la del arco (§18.17).
+- **Test** (`bow_view_test`): alzado grande, a la izquierda, a la
+  altura de la mira y con la mira libre; reposo bajo y distinto; la
+  curva; el puño quieto al tensar; encordada en las dos poses; la V con
+  la mano abajo cerca de la cámara; la flecha por la mira; el easing;
+  soltar; el temblor; igual con 100°.
