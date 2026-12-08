@@ -360,19 +360,34 @@ giro) relativa a su esquina:
   0,15 u sobre el suelo de afuera, el plano agrega una **escalera** en la
   celda de afuera, del nivel de abajo hasta la puerta (con cimiento
   debajo si hace falta). Así, con el paso de 0,22 u, siempre se entra.
+- **Casas de tierra** (2026-12-08, «se lee como una caja en pilotes»):
+  un plano con lomas de pasto (la casa del Hobbit, o uno propio con
+  lomas) no se levanta sobre piedra: su cimiento es de **bloques de
+  tierra con pasto**, y en cada celda de afuera del borde (menos en el
+  lado de la puerta, que queda a la vista con sus ventanas y su
+  escalera) donde el suelo queda más de 0,12 u
+  bajo el piso se arma un **terraplén**: bloques de tierra hasta el
+  suelo (a lo sumo 2) y encima una **loma** que sube hasta la pared. En
+  pendiente, la casa queda metida en un cerro de pasto. No se hunde en
+  la ladera: el terreno entraría al piso de adentro.
 - **Choques**: cada pieza se prueba contra lo construido y contra las
   pendientes de otros andamios (`BuildState.planClashes`, las mismas
   reglas que poner una pieza). Si alguna choca, el fantasma va rojo, las
   que chocan llevan una caja roja y el aviso dice con qué («Choca con
   pared (3)»); no se proyecta. El anfitrión lo vuelve a mirar.
-- Después de proyectar **el plano sigue en la mano** (para poner otro
-  igual al lado); clic derecho o elegir una pieza lo suelta.
+- Después de proyectar **se suelta el plano** (2026-12-08: con el plano
+  en la mano, su fantasma rojo tapaba el andamio recién puesto y el clic
+  atravesaba las pendientes). Para poner otro igual, se vuelve a elegir
+  en el catálogo. Clic derecho o elegir una pieza también lo suelta.
 - La proyección es un **andamio**: queda en el mundo (y se guarda) como
   piezas pendientes, azules y transparentes (una malla unida por
   andamio, que se rearma al construir una), sin costo.
 - Apuntar a una pieza pendiente y hacer clic la **construye** (cobra esa
   pieza). **Enter** construye de una todas las que alcancen, de abajo
-  hacia arriba. Clic derecho quita esa pendiente sola (cambio
+  hacia arriba, y avisa cuántas y qué falta para el resto: «Construidas
+  38 de 74 · Faltan: 16 tabla, 4 teja» (o «… · 3 no caben» si alguna
+  choca con algo puesto). Las que no se construyeron quedan como
+  andamio pendiente (azul translúcido). Clic derecho quita esa pendiente sola (cambio
   `pendiente_quitada`); **Supr** quita el andamio entero.
 - Mirando un andamio, el aviso dice lo que falta para terminarlo
   («Faltan: 12 tablas, 4 sillares» o «Tienes todo: Enter»).
@@ -521,6 +536,9 @@ en `flutter build windows --release`.
 - Plano anclado delante del viajero (2026-12-08, prueba en juego): se ve
   en 1.ª y 3.ª persona, contorno y flecha de la puerta, aviso de agua.
   El martillo en 1.ª persona ya no se ve negro (material no metálico).
+- Segunda prueba (2026-12-08): Enter avisa qué falta, el plano se suelta
+  al proyectar, casas de tierra con terraplén y el kit de `--prueba`
+  alcanza para cualquier plano (`guia.md` §6).
 - Pendiente, en este orden:
   1. Probarlo en `--release` (60 FPS con una casa de ladrillo y la plaza
      a la vista) y mirar a ojo los planos del juego.

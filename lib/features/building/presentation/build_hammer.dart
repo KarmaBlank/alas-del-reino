@@ -743,9 +743,10 @@ class _Hammer {
       'p': [for (final p in a.plan!) Scaffold.row(p)],
     });
     painting = false;
-    // El plano sigue en la mano, para poner otro al lado (§9.2).
-    c.camp.say('Andamio listo: clic en cada pieza o Enter para todas '
-        '(clic der. suelta el plano)');
+    // Se suelta el plano (§9.2): su fantasma tapaba el andamio recién
+    // puesto y el clic atravesaba las pendientes.
+    plan = null;
+    c.camp.say('Andamio listo: clic en cada pieza o Enter para todas');
     c.revision.value++;
   }
 
@@ -805,8 +806,20 @@ class _Hammer {
         ..addAll(more);
       picked.add(e.key);
     }
+    // Lo que falta para terminarlo entero (antes de pagar, §9.2).
+    final total = sc.pending.length;
+    final missing =
+        c.missingFor(Blueprint.costOf(sc.pending.values), base: sc.base);
+    final missingText = missing.isEmpty
+        ? ''
+        : 'Faltan: ${[
+            for (final e in missing.entries)
+              '${e.value} ${Items.of(e.key).name.toLowerCase()}',
+          ].join(', ')}';
     if (picked.isEmpty) {
-      c.camp.say('Te faltan materiales para el andamio');
+      c.camp.say(missingText.isEmpty
+          ? 'Nada del andamio cabe: algo está en el camino'
+          : 'No alcanza para ninguna pieza · $missingText');
       return true;
     }
     final pay = BuildState.planPayment(cost, c.inventory, chests)!;
@@ -817,10 +830,17 @@ class _Hammer {
       'inv': pay.inv,
       'cofres': {for (final e in pay.chests.entries) '${e.key}': e.value},
     });
-    final left = sc.pending.length - picked.length;
-    c.camp.say(left == 0
-        ? '¡${sc.name} construido!'
-        : 'Construidas ${picked.length}; faltan $left (materiales)');
+    final left = total - picked.length;
+    if (left == 0) {
+      c.camp.say('¡${sc.name} construido!');
+    } else {
+      // Las que no son por materiales es que algo está en el camino.
+      final notes = [
+        'Construidas ${picked.length} de $total',
+        if (missingText.isNotEmpty) missingText else '$left no caben',
+      ];
+      c.camp.say(notes.join('  ·  '));
+    }
     return true;
   }
 

@@ -10,7 +10,7 @@ import '../../liquid/domain/liquid_items.dart';
 /// Lo que trae la mochila en `--prueba` (`guia.md` §6), en orden: las 8
 /// primeras van a la barra. Todas las herramientas, materiales de obra,
 /// semillas, cebo (la comida de los animales de granja) y algo de cada
-/// cosa para armar.
+/// cosa para armar; material de obra para cualquier plano.
 abstract final class TestKit {
   static const List<(String, int)> hotbar = [
     (Items.hacha, 1),
@@ -41,29 +41,34 @@ abstract final class TestKit {
     (FarmItems.jaula, 3),
     (FarmItems.dardo, 20),
     (Items.fogata, 3),
-    (Items.madera, 50),
-    (Items.piedra, 50),
+    // Con sobra para cualquier plano del juego entero, con su cimiento
+    // (`construccion.md` §9.1, §9.2; lo prueba test_kit_test.dart).
+    (Items.madera, 100),
+    (Items.piedra, 100),
     (Items.palo, 50),
     (Items.cuerda, 20),
-    (Items.fibra, 20),
+    (Items.fibra, 30),
+    (Items.resina, 10),
+    (Items.hoja, 10),
     (BuildMaterials.arcilla, 30),
-    (BuildMaterials.sillar, 30),
-    (BuildMaterials.ladrillo, 30),
+    (BuildMaterials.sillar, 100),
+    (BuildMaterials.ladrillo, 150),
     (BuildMaterials.teja, 30),
-    (BuildMaterials.adobe, 30),
+    (BuildMaterials.adobe, 100),
     (BuildMaterials.vidrio, 20),
     (BuildMaterials.grava, 30),
     (BuildMaterials.cemento, 20),
-    (DigItems.tierra, 50),
+    (DigItems.tierra, 350),
     for (final s in seeds) (s, 10),
     // Cebo: lo que comen los animales de granja (atraer y criar).
     for (final p in Plants.all.take(5)) (p.crop, 10),
     (Items.baya, 20),
   ];
 
-  /// La mochila de `--prueba`: una fila más que la de siempre (40), para
-  /// que entre el kit y quede lugar para lo que se junte.
-  static const bagSize = 48;
+  /// La mochila de `--prueba`: tres filas más que la de siempre (40),
+  /// para que entre el kit con material de obra de sobra y quede lugar
+  /// para lo que se junte.
+  static const bagSize = 64;
 
   /// Toda la mochila: barra y luego el resto.
   static List<(String, int)> get all => [...hotbar, ...bag];

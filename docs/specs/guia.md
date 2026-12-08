@@ -122,12 +122,14 @@ alas_del_reino.exe --prueba
   `TestKit`), que reemplaza la de la partida en memoria:
   - Barra: hacha, pico, martillo de obra, azada, regadera, espada,
     antorcha y balde.
-  - Mochila de **48 casillas** (una fila más que las 40 de siempre):
+  - Mochila de **64 casillas** (tres filas más que las 40 de siempre):
     caña, arco y 30 flechas, espada y escudo, mandoble, bastón, varita
     (`combate.md` §17; los hechizos activos de §17.8 se conocen sin pergamino), 3 jaulas, 20 dardos de sueño, 3
-    fogatas, madera, piedra, palos, cuerda, fibra, todos los materiales
-    de obra (arcilla, sillar, ladrillo, teja, adobe, vidrio, grava,
-    cemento), tierra, 10 semillas de cada cultivo común, **cebo** (10 de
+    fogatas, madera, piedra, palos, cuerda, fibra, resina, hojas, todos
+    los materiales de obra (arcilla, sillar, ladrillo, teja, adobe,
+    vidrio, grava, cemento) y tierra, **con sobra para construir
+    cualquier plano del juego entero con su cimiento** (`construccion.md`
+    §9.1; lo prueba `test_kit_test.dart`), 10 semillas de cada cultivo común, **cebo** (10 de
     cada cosecha común y 20 bayas: la comida de los animales de granja).
 - **Una fogata** a 1,2 u delante del viajero la primera vez que pisa
   suelo (si no hay otra a menos de 6 u): sirve para descansar, la vista

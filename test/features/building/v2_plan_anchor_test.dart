@@ -4,6 +4,7 @@ import 'package:alas_del_reino/features/building/data/plan_meshes.dart';
 import 'package:alas_del_reino/features/building/domain/base_grid.dart';
 import 'package:alas_del_reino/features/building/domain/blueprints.dart';
 import 'package:alas_del_reino/features/building/domain/build_grid.dart';
+import 'package:alas_del_reino/features/building/domain/pieces.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Distancia del punto (px, pz) a la huella [w] × [d] con esquina (ox, oz).
@@ -103,6 +104,51 @@ void main() {
       final bare = PlanMeshes.outline(w, d, 0, 0, const [], ground);
       expect(bare.vertexCount, lessThan(m.vertexCount));
       expect(BuildGrid.cell, BaseRules.cell);
+    });
+  });
+
+  group('Casas de tierra (construccion.md §9.2)', () {
+    test('el Hobbit en pendiente: cimiento de tierra y terraplén', () {
+      final bp = Blueprints.of('hobbit')!;
+      expect(bp.earthy, isTrue);
+      expect(Blueprints.of('casa_ladrillo')!.earthy, isFalse);
+      // Baja hacia el norte (+z): atrás, el suelo queda bajo el piso.
+      double ground(double x, double z) => -0.12 * z;
+      final seat = PlanSeat.seat(bp, 0, 0, 0, ground);
+      expect(seat.why, isNull);
+      final added = seat.pieces.sublist(seat.pieces.length - seat.foundations);
+      expect(added.where((p) => p.type == Pieces.bloquePiedra), isEmpty);
+      expect(added.where((p) => p.type == Pieces.bloqueTierra), isNotEmpty);
+      final berm = added.where((p) => p.type == Pieces.loma).toList();
+      expect(berm, isNotEmpty);
+      const c = BaseRules.cell;
+      for (final p in berm) {
+        // Afuera de la huella y nunca en el frente (la puerta da a −z).
+        final out = p.x < 0 || p.x > 5 * c || p.z < 0 || p.z > 5 * c;
+        expect(out, isTrue);
+        expect(p.z, greaterThan(0), reason: 'el frente queda a la vista');
+        expect(p.h, (seat.level - 1) * BuildGrid.level);
+      }
+      // Lo de afuera al norte sube hacia la casa (−z: giro π).
+      final north = berm.where((p) => p.z > 5 * c);
+      expect(north, isNotEmpty);
+      for (final p in north) {
+        expect(p.yaw, closeTo(math.pi, 1e-9));
+      }
+    });
+
+    test('en llano no hay terraplén', () {
+      final seat =
+          PlanSeat.seat(Blueprints.of('hobbit')!, 0, 0, 0, (x, z) => 0);
+      expect(seat.foundations, 0);
+    });
+
+    test('la casa de ladrillo sigue con cimiento de piedra', () {
+      final seat = PlanSeat.seat(
+          Blueprints.of('casa_ladrillo')!, 0, 0, 0, (x, z) => -0.12 * z);
+      final added = seat.pieces.sublist(seat.pieces.length - seat.foundations);
+      expect(added.where((p) => p.type == Pieces.bloqueTierra), isEmpty);
+      expect(added.where((p) => p.type == Pieces.loma), isEmpty);
     });
   });
 }

@@ -169,6 +169,10 @@ class Blueprint {
 
   /// El costo del plano entero, sin cimiento.
   Map<String, int> get cost => costOf(pieces);
+
+  /// Casa de tierra (§9.2): lleva lomas de pasto. Su cimiento es de
+  /// tierra y se rodea de un terraplén en pendiente.
+  bool get earthy => pieces.any((p) => p.type == Pieces.loma);
 }
 
 /// Un plano asentado en el terreno (`construccion.md` §9.2): el nivel de
@@ -194,6 +198,9 @@ class PlanSeat {
   /// Bloques de cimiento como mucho (más: «muy desnivelado»).
   static const maxFoundation = 2;
   static const foundation = Pieces.bloquePiedra;
+
+  /// El cimiento y el terraplén de una casa de tierra (§9.2).
+  static const earthFoundation = Pieces.bloqueTierra;
 
   /// Una puerta más alta que esto sobre el suelo de afuera lleva escalón.
   static const doorStep = 0.15;
@@ -227,6 +234,7 @@ class PlanSeat {
         bottom = math.min(bottom, lo);
       }
     }
+    final footing = bp.earthy ? earthFoundation : foundation;
     final level = ((top - sink) / l).ceil();
     final floor = level * l;
     int blocksFor(double ground) {
@@ -254,7 +262,7 @@ class PlanSeat {
       final n = blocksFor(low[k]);
       final x = ox + (k % w + 0.5) * c, z = oz + (k ~/ w + 0.5) * c;
       for (var m = 1; m <= n; m++) {
-        out.add((type: foundation, x: x, z: z, h: (level - m) * l, yaw: 0));
+        out.add((type: footing, x: x, z: z, h: (level - m) * l, yaw: 0));
       }
     }
     var steep = blocksFor(bottom) > maxFoundation;
@@ -277,11 +285,61 @@ class PlanSeat {
       final n = under <= gap ? 0 : ((under - gap) / l).ceil();
       if (n + 1 > maxFoundation) steep = true;
       for (var m = 1; m <= n; m++) {
-        out.add((type: foundation, x: x, z: z, h: (level - 1 - m) * l, yaw: 0));
+        out.add((type: footing, x: x, z: z, h: (level - 1 - m) * l, yaw: 0));
       }
+    }
+    if (bp.earthy) {
+      _berm(out, out.sublist(0, base), w, d, ox, oz, level, groundAt);
     }
     final why = steep ? 'Muy desnivelado: busca un lugar más plano' : null;
     return PlanSeat(level, out, out.length - base, why);
+  }
+
+  /// El terraplén de una casa de tierra (§9.2): en cada celda de afuera
+  /// del borde (menos en el frente de las puertas, que queda a la vista
+  /// con sus ventanas) donde el suelo queda más de
+  /// [gap] bajo el piso, bloques de tierra hasta el suelo (a lo sumo
+  /// [maxFoundation]) y una loma encima que sube hacia la casa.
+  static void _berm(List<PlanPiece> out, List<PlanPiece> house, int w, int d,
+      double ox, double oz, int level, double Function(double, double) groundAt) {
+    const c = BaseRules.cell, l = BuildGrid.level;
+    final floor = level * l;
+    // Los lados con puerta, por su normal hacia afuera.
+    final fronts = {
+      for (final e in doorsOf(house, w, d, ox, oz, floor))
+        (e.nx.round(), e.nz.round()),
+    };
+    // Celda de afuera, su lado y el giro de la loma (sube hacia la casa,
+    // como las del domo: 0 hacia +z, π hacia −z, −π/2 hacia +x, π/2
+    // hacia −x).
+    final ring = <(int, int, (int, int), double)>[
+      for (var i = 0; i < w; i++) ...[
+        (i, -1, (0, -1), 0.0),
+        (i, d, (0, 1), math.pi),
+      ],
+      for (var j = 0; j < d; j++) ...[
+        (-1, j, (-1, 0), -math.pi / 2),
+        (w, j, (1, 0), math.pi / 2),
+      ],
+    ];
+    for (final (i, j, side, yaw) in ring) {
+      if (fronts.contains(side)) continue;
+      final x = ox + (i + 0.5) * c, z = oz + (j + 0.5) * c;
+      final g = [
+        groundAt(x, z),
+        groundAt(x - c / 2, z - c / 2),
+        groundAt(x + c / 2, z - c / 2),
+        groundAt(x - c / 2, z + c / 2),
+        groundAt(x + c / 2, z + c / 2),
+      ].reduce(math.min);
+      final h = floor - g;
+      if (h <= gap) continue;
+      final n = math.min(maxFoundation, ((h - gap) / l).ceil());
+      for (var m = 1; m <= n; m++) {
+        out.add((type: earthFoundation, x: x, z: z, h: (level - m) * l, yaw: 0));
+      }
+      out.add((type: Pieces.loma, x: x, z: z, h: (level - 1) * l, yaw: yaw));
+    }
   }
 
   /// Las puertas (y arcos) al nivel [floor] en el borde de la huella
