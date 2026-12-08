@@ -681,3 +681,38 @@ agua y la orilla no; los pinares se marcan; el terreno lleva el uv con
 la marca sin cambiar su forma; el atlas va y vuelve en bytes; la segunda
 carga lee el disco y da lo mismo; la huella cambia con el árbol y la
 vista.
+
+### 19.5 Nunca negro (2026-12-08)
+
+En una captura del build b180061 (juego sin foco, 0 FPS) se vieron
+manchas **negras sólidas** con forma de copas en el horizonte, sin la
+neblina que sí tiene todo lo demás lejano. El atlas horneado está sano
+(ningún píxel cubierto oscuro, la ida y vuelta por la caché da lo
+mismo), y un color negro de verdad se aclararía con la neblina: lo que la
+atraviesa es un **NaN** en el sombreado. Sin poder abrir el juego, se
+cierran todas las puertas a la vez:
+
+- **Caché validada** (`impostor_cache.dart`, formato «IMP2»,
+  `impostorBakerVersion` 2): cabecera con marca, versión, ancho, alto,
+  vista, árboles, largo total y **suma de control** (FNV-1a de 32 bits)
+  de las imágenes y los cuadros. Al leer se exige además la misma vista y
+  la misma cantidad de árboles, y que el atlas **sirva**
+  (`impostorAtlasLooksRight`: hay cobertura y ningún píxel cubierto es
+  negro). Si algo falla, el archivo se borra y se vuelve a hornear.
+- **Respaldo en `impostor.fmat`**: con cobertura pero sin color (atlas sin
+  subir o vacío), el color medio de una copa; el tinte de la instancia
+  nunca baja de 0,5 (un atributo sin subir lo dejaba en 0).
+- **Normal segura** en `impostor.fmat`: si las vistas mezcladas se anulan
+  (normal casi nula), la del arriba del suelo en vez de `normalize(0)`.
+- **Guarda final** en `impostor.fmat` y `scenery.fmat`: si el color sale
+  NaN o infinito, el color propio con algo de luz (y si aun así, un
+  verde de copa). Cuesta una comparación por píxel.
+
+Antes de la escena, el atlas siempre está listo: la capa de impostores
+se crea después de hornear o leer la caché (no hay cuadros «sin
+cargar»). Pruebas (`canopy_and_cache_test.dart`): caché a medias, vacía,
+con un byte cambiado, con el color en negro y de otra versión: en todos
+los casos se rehornea, el atlas sirve y queda una caché buena; no se usa
+una de otra vista ni de otros árboles. **Falta confirmarlo en el juego**:
+si las manchas siguen, no son impostores (mirar piedras lejanas y la
+alfombra con `WL_SIN=arboles`).

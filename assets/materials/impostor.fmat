@@ -447,12 +447,19 @@ fragment {
                    sum_n.a / max(sum_c.a, 1e-4));
     highp vec3 v = relative_position;
     vec3 nl = tn.rgb * 2.0 - 1.0;
-    vec3 n = normalize(axis_x * nl.x + axis_y * nl.y + axis_z * nl.z);
+    // Normal segura (§19.5): si las vistas mezcladas se anulan (o el atlas
+    // de normales viene vacío), la del arriba del suelo, no un NaN.
+    vec3 n = axis_x * nl.x + axis_y * nl.y + axis_z * nl.z;
+    float n2 = dot(n, n);
+    n = n2 > 1e-6 ? n * inversesqrt(n2) : normalize(GetWorldPosition());
     bool leaf = tn.a > 0.8;
     if (!leaf && dot(n, v) > 0.0) {
       n = normalize(n - normalize(v) * 2.0 * dot(n, normalize(v)));
     }
-    vec3 base = tc.rgb * tc.rgb * plant_tint;
+    // Respaldo (§19.5): con cobertura pero sin color (atlas sin subir o
+    // vacío), el color medio de una copa, nunca negro.
+    vec3 raw = dot(tc.rgb, vec3(1.0)) > 0.03 ? tc.rgb : vec3(0.25, 0.57, 0.3);
+    vec3 base = raw * raw * max(plant_tint, vec3(0.5));
     vec3 up_here = normalize(GetWorldPosition());
     vec3 albedo;
     if (leaf) {
@@ -611,6 +618,13 @@ fragment {
     color += material.base_color.rgb * frag_info.directional_light_color.rgb *
         (rim * mix(0.25, 1.0, toward_sun) * lit * material_params.cel_rim * 0.7);
     color = Watercolor(color, material.base_color.rgb, lit);
+    // Nunca negro (`scenery_v2.md` §19.5): un NaN (normal nula, división
+    // por cero) atraviesa la neblina y sale como mancha negra. Si pasa,
+    // el color propio con algo de luz.
+    if (any(isnan(color)) || any(isinf(color))) {
+      color = material.base_color.rgb * 0.6;
+      if (any(isnan(color))) color = vec3(0.04, 0.2, 0.06);
+    }
     return vec4(color * r.alpha, r.alpha);
   }
 }

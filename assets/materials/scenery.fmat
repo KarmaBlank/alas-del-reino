@@ -585,6 +585,13 @@ fragment {
     color += material.base_color.rgb * frag_info.directional_light_color.rgb *
         (rim * mix(0.25, 1.0, toward_sun) * lit * material_params.cel_rim * 0.7);
     color = Watercolor(color, material.base_color.rgb, lit);
+    // Nunca negro (`scenery_v2.md` §19.5): un NaN (normal nula, división
+    // por cero) atraviesa la neblina y sale como mancha negra. Si pasa,
+    // el color propio con algo de luz.
+    if (any(isnan(color)) || any(isinf(color))) {
+      color = material.base_color.rgb * 0.6;
+      if (any(isnan(color))) color = vec3(0.04, 0.2, 0.06);
+    }
     return vec4(color * r.alpha, r.alpha);
   }
 }

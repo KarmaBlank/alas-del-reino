@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:alas_del_reino/features/planet/data/terrain_patch_builder.dart';
 import 'package:alas_del_reino/features/planet/domain/biome.dart';
@@ -85,6 +86,51 @@ void main() {
       final second = bakeImpostorsCached(trees, frame: 16, dir: dir);
       expect(second.color, first.color);
       expect(second.normal, first.normal);
+    });
+
+    test('caché corrupta, a medias o vieja: se rehornea y nunca da negro', () {
+      final dir = Directory.systemTemp.createTempSync('impostores');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final good = bakeImpostorsCached(trees, frame: 16, dir: dir);
+      expect(impostorAtlasLooksRight(good), isTrue);
+      final file = dir.listSync().whereType<File>().single;
+      final bytes = file.readAsBytesSync();
+      final damaged = <String, List<int>>{
+        'a medias': bytes.sublist(0, bytes.length ~/ 2),
+        'vacía': <int>[],
+        // Un byte de la imagen cambiado: la suma de control no cuadra.
+        'corrupta': [...bytes]..[bytes.length - 100] ^= 0xff,
+        // La imagen de color en negro con la cabecera rehecha: pasa la
+        // suma de control pero no la revisión del atlas.
+        'negra': () {
+          final a = decodeImpostorAtlas(Uint8List.fromList(bytes))!;
+          a.color.setAll(0, [
+            for (var i = 0; i < a.color.length; i++) i % 4 == 3 ? a.color[i] : 0
+          ]);
+          return encodeImpostorAtlas(a);
+        }(),
+        // Otra versión del horneado.
+        'vieja': [...bytes]..[7] ^= 0x01,
+      };
+      for (final MapEntry(key: why, value: data) in damaged.entries) {
+        file.writeAsBytesSync(data);
+        final again = bakeImpostorsCached(trees, frame: 16, dir: dir);
+        expect(impostorAtlasLooksRight(again), isTrue, reason: why);
+        expect(again.color, good.color, reason: why);
+        // Y quedó una caché buena en el disco.
+        expect(
+            decodeImpostorAtlas(file.readAsBytesSync(),
+                frame: 16, tiles: trees.length),
+            isNotNull,
+            reason: why);
+      }
+    });
+
+    test('no se usa una caché de otra vista o de otros árboles', () {
+      final a = encodeImpostorAtlas(bakeImpostors(trees, frame: 16));
+      expect(decodeImpostorAtlas(a, frame: 16, tiles: trees.length), isNotNull);
+      expect(decodeImpostorAtlas(a, frame: 32), isNull);
+      expect(decodeImpostorAtlas(a, tiles: trees.length + 1), isNull);
     });
 
     test('la huella cambia si cambia el árbol o la vista', () {
