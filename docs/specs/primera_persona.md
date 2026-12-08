@@ -60,7 +60,9 @@ El viajero es diminuto para el mundo (que ya está hecho a su escala de
 - **1.ª persona por defecto** al empezar (al reaparecer se respeta lo que
   elegiste a pie). La rueda aleja a
   3.ª como hoy (`mount.md` §2); acercar pasado el mínimo vuelve a 1.ª.
-- **Al montar se pasa a 3.ª** (la transición de 0,25 s de siempre). Lo
+- **Al montar se pasa a 3.ª** con cualquier montura: el ave o una
+  criatura de tierra, agua o anfibia (`criaturas.md` §7.3.3; la
+  transición de 0,25 s de siempre). Lo
   que elegiste a pie se guarda: al desmontar vuelves a eso. Montado, la
   rueda todavía puede entrar a 1.ª (los ojos sobre la cabeza del ave,
   `mount.md` §2).

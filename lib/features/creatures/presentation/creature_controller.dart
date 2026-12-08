@@ -9,6 +9,7 @@ import '../../planet/domain/water_ripples.dart';
 import '../../mount/domain/ride.dart';
 import '../../planet/domain/world_atlas.dart';
 import '../../world/presentation/world_game.dart';
+import '../domain/mount_camera.dart';
 import '../domain/mount_pickup.dart';
 import '../domain/creature_state_codec.dart';
 import '../data/creature_store.dart';
@@ -503,6 +504,8 @@ class CreatureController {
     final tuning = MountTuning.forGenome(c.genome);
     if (tuning == null) return;
     game.setCreatureMount(tuning);
+    // 3.ª persona detrás de la grupa y la cola (§7.3.3).
+    game.creatureCameraSize = MountCamera.sizeFor(c.body);
     _riding = true;
     c.body.accelScale = 6;
     c.brain.state = BrainState.follow;
@@ -514,6 +517,8 @@ class CreatureController {
 
   void _dismount() {
     game.setCreatureMount(null);
+    game.creatureCameraSize = 0;
+    game.creatureHeadTop = null;
     game.creatureBob = 0;
     game.creatureSeatShift.setZero();
     game.creatureSeatPitch = 0;
@@ -1814,6 +1819,10 @@ class CreatureController {
     final right = up.cross(_seatFwd)..normalize();
     game.creatureSeatBank = math.asin(_seatUp.dot(right).clamp(-1.0, 1.0));
     game.creatureGirth = b.saddleGirth;
+    // Lo alto de la cabeza: en 1.ª la vista pasa por encima (§7.3.3).
+    (game.creatureHeadTop ??= vm.Vector3.zero())
+      ..setFrom(b.headPosition)
+      ..addScaled(up, b.headRadius);
   }
 
   vm.Vector3 _groundNear(vm.Vector3 me, double off) {

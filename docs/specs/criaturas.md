@@ -960,6 +960,29 @@ apoya en el lomo real**:
   menos de 2 patas ni las acuáticas (en el agua Espacio sigue siendo
   subir).
 
+#### 7.3.3 Cámara montada (prueba de bab2621, 2026-12-08)
+
+Al montar a Nuevefaroles la cámara se quedaba en 1.ª persona: el cambio
+a 3.ª de `primera_persona.md` §3 solo miraba al ave, no a las criaturas.
+En 1.ª, la cabeza de la montura tapaba medio cuadro abajo al centro.
+
+- **Al montar cualquier montura** (el ave, una criatura de tierra, de
+  agua o anfibia) se pasa a 3.ª (`RideCameraMode`). Montado, la rueda
+  puede entrar a 1.ª a mano y se respeta. Al bajar se vuelve a lo que
+  tenías a pie. Cambiar de montura con V no cuenta como bajar.
+- **La 3.ª persona queda fuera del cuerpo** (`MountCamera.sizeFor`): el
+  tamaño de la cámara es el de a pie (1,8) o, si la criatura es larga,
+  el que deja la cámara (1,3 × tamaño detrás de la silla) a 0,7 u de la
+  grupa más el 60 % de la cola más larga. Las largas de agua (Guardián
+  de la bahía, Carpa-dragón, Nāga) la necesitan; con 1,8 la cámara
+  rozaba la cola.
+- **En 1.ª, la vista pasa por encima de su cabeza**, como en el ave
+  (`mount.md` §2): sube suave hasta 0,08 u sobre lo alto de la cabeza.
+  Los ojos del jinete van sentados.
+- Test: `mount_camera_test.dart`. Revisa la regla de 1.ª y 3.ª, y que
+  en cada montura de tierra y agua, quieta y caminando, la cámara quede
+  fuera de las esferas del cuerpo y de la cola.
+
 ### 7.4 Cambiar de montura sin bajarse
 
 - **La rueda** (mantener V, a pie o montado): el ave arriba y las

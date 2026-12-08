@@ -18,6 +18,7 @@ import '../../mount/presentation/bird_model.dart';
 import '../../player/domain/health.dart';
 import '../../player/domain/crouch.dart';
 import '../../player/domain/traveler_body.dart';
+import '../../flight/domain/ride_camera_mode.dart';
 import '../../flight/domain/spawn_point.dart';
 import '../../flight/presentation/traveler_model.dart';
 import '../../flight/presentation/follow_camera.dart';
@@ -324,7 +325,7 @@ class WorldGame {
   double _slowLeft = 0, _slowScale = 1;
 
   /// Lo que la cámara tenía a pie antes de montar (para volver al bajar).
-  bool _footFirstPerson = true, _cameraRiding = false;
+  final _rideCamera = RideCameraMode();
 
   /// Lo que dan las plumas al ave (`FlightProgress`).
   double boostScale = 1, topSpeedScale = 1;
@@ -814,6 +815,13 @@ class WorldGame {
   /// Grosor del lomo montado (u), para abrir las piernas del jinete.
   double creatureGirth = 0;
 
+  /// Montado en una criatura: el tamaño de la cámara en 3.ª persona
+  /// (`MountCamera.sizeFor`, `criaturas.md` §7.3.3) y lo alto de su
+  /// cabeza (para que la vista en 1.ª pase por encima). Los pone el
+  /// controlador de criaturas.
+  double creatureCameraSize = 0;
+  vm.Vector3? creatureHeadTop;
+
   /// Dónde dibuja la física al jinete este cuadro (antes de la silla).
   final vm.Vector3 riderDrawBase = vm.Vector3.zero();
 
@@ -1148,7 +1156,7 @@ class WorldGame {
         up *
             ((TravelerBody.eyeAboveCenter(
                             eyeHeight: _physics.tuning.eyeHeight,
-                            seated: _view.mounted ? 1 : 0) +
+                            seated: _view.mounted || _onCreature ? 1 : 0) +
                         TravelerBody.feetBelowCenter) *
                     crouch.eyeScale -
                 TravelerBody.feetBelowCenter);
@@ -1156,6 +1164,10 @@ class WorldGame {
     if (_view.mounted && _birdModel != null) {
       final top = _bird.headTop(up);
       want = math.max(0.0, (top - eye).dot(up) + 0.08 * _view.bird.genome.size);
+    } else if (_onCreature && creatureHeadTop != null) {
+      // En una criatura, igual: la vista pasa por encima de su cabeza
+      // (`criaturas.md` §7.3.3); si no, la cabeza tapa medio cuadro.
+      want = math.max(0.0, (creatureHeadTop! - eye).dot(up) + 0.08);
     }
     // Suave: la cabeza del ave se mueve y la vista no debe saltar.
     _eyeLift += (want - _eyeLift) * 0.15;
@@ -1456,22 +1468,22 @@ class WorldGame {
       }
       _traveler.rideGirth = _onCreature ? creatureGirth : 0;
       final riding = _view.mounted || _view.mounting;
-      // 1.ª persona a pie por defecto; al montar, 3.ª (y al bajar, lo que
-      // tenías a pie) (`primera_persona.md` §3).
-      if (riding != _cameraRiding) {
-        _cameraRiding = riding;
-        if (riding) {
-          _footFirstPerson = _followCamera.firstPerson;
-          _followCamera.firstPerson = false;
-        } else {
-          _followCamera.firstPerson = _footFirstPerson;
-        }
-      }
+      // 1.ª persona a pie por defecto; al montar cualquier montura (el ave
+      // o una criatura de tierra o agua), 3.ª; montado, la rueda puede
+      // entrar a 1.ª; al bajar, lo que tenías a pie (`primera_persona.md`
+      // §3).
+      final fp = _rideCamera.update(
+        riding: riding || _onCreature,
+        firstPerson: _followCamera.firstPerson,
+      );
+      if (fp != null) _followCamera.firstPerson = fp;
       _followCamera.update(
         _flight,
         step,
         size: _view.mounted
             ? 2.5 * _view.bird.genome.size
+            : _onCreature
+            ? math.max(TravelerBody.cameraSize, creatureCameraSize)
             : TravelerBody.cameraSize,
         head: _eyes(rider),
         freeLook: !_view.mounted,
