@@ -7,6 +7,7 @@ import 'package:vector_math/vector_math.dart' as vm;
 import '../../sky/domain/cloud_field.dart';
 import '../../sky/presentation/cloud_shadow_params.dart';
 import '../../digging/domain/voxel_grid.dart';
+import '../../scenery/data/scenery_placement.dart' show canopyCover;
 import '../data/terrain_patch_builder.dart';
 import 'terrain_look.dart';
 import '../domain/planet_config.dart';
@@ -175,6 +176,10 @@ class TerrainRenderer {
   /// Las sombras de las nubes caen sobre el terreno.
   void setClouds(CloudField field) => setCloudShadowParams(_material, field);
 
+  /// El material del terreno (`terrain.fmat`): la nieve y sus huellas
+  /// (`clima.md` §10.8) se copian aquí.
+  PreprocessedMaterial get material => _material;
+
   double _wet = -1, _rain = -1;
 
   /// El clima en el suelo (`clima.md` §10.6): [wetness] oscurece y hace
@@ -287,13 +292,20 @@ List<MeshData> _buildPatches(_Job job) {
     for (final k in job.keys)
       _pack(buildTerrainPatch(
           sampler, k, job.config.patchResolution << TerrainRenderer.mergeLevels,
-          sinkChunks: job.sinks)),
+          sinkChunks: job.sinks, canopy: _canopy)),
   ];
 }
+
+/// La alfombra de copas lejana (`scenery_v2.md` §19), con la regla del
+/// reparto de la escenografía.
+({double cover, double pine}) _canopy(
+        vm.Vector3 p, TerrainSample s, double height) =>
+    canopyCover(p, s.biome, height);
 
 MeshData _pack(MeshArrays m) => MeshData.build(
   positions: m.positions,
   normals: m.normals,
   colors: m.colors,
+  texCoords: m.uvs,
   indices: m.indices,
 );

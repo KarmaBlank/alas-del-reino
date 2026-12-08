@@ -333,6 +333,27 @@ const _rocks = <Biome, double>{
   Biome.snow: 0.012,
 };
 
+/// Alfombra de copas (`scenery_v2.md` §19): qué tanto tapan las copas
+/// el suelo en [p] (posición en el mundo, sobre el terreno) y qué parte
+/// son pinos, con la misma regla del reparto (bioma, densidad del bosque,
+/// sin árboles bajo el agua ni pegados a la orilla) pero sin tiradas: el
+/// promedio de lo que pondría el dosel. [height]: altura sobre el mar (u).
+({double cover, double pine}) canopyCover(Vector3 p, Biome biome, double height) {
+  if (height <= 1.0) return (cover: 0.0, pine: 0.0);
+  final chance = (_treeChance[biome] ?? 0) * _forestDensity(p, biome);
+  if (chance <= 0) return (cover: 0.0, pine: 0.0);
+  // Una copa de ~3 u de radio tapa más que su celda de 4,8 u: con el
+  // bosque cerrado (0,93) el suelo no se ve. La tundra, pinos enanos.
+  final reach = biome == Biome.tundra ? 0.3 : 1.25;
+  final pine = switch (biome) {
+    Biome.coldForest => 0.75,
+    Biome.hills => 0.5,
+    Biome.tundra => 1.0,
+    _ => 0.0,
+  };
+  return (cover: math.min(1.0, chance * reach), pine: pine);
+}
+
 /// Bosque cerrado, abierto y claros (`scenery_v2.md` §2): un ruido de
 /// ~300 u. En los prados, arboledas (manchas de árboles).
 double _forestDensity(Vector3 p, Biome biome) {
