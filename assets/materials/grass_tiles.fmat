@@ -91,6 +91,29 @@ material {
     { type: vec4, name: trail5, default: [0, 0, 0, 0] },
     { type: vec4, name: trail6, default: [0, 0, 0, 0] },
     { type: vec4, name: trail7, default: [0, 0, 0, 0] },
+
+    // Hoyos de picar (`picar.md` §1): sin hierba a menos de w u de cada
+    // centro xyz, con un fundido corto hacia afuera. bare_bound es una
+    // esfera que los contiene a todos (xyz, radio en w; 0 = ninguno) y
+    // bare_count cuántos hay: el resto de las briznas no paga nada.
+    { type: vec4, name: bare_bound, default: [0, 0, 0, 0] },
+    { type: float, name: bare_count, default: 0 },
+    { type: vec4, name: bare0, default: [0, 0, 0, 0] },
+    { type: vec4, name: bare1, default: [0, 0, 0, 0] },
+    { type: vec4, name: bare2, default: [0, 0, 0, 0] },
+    { type: vec4, name: bare3, default: [0, 0, 0, 0] },
+    { type: vec4, name: bare4, default: [0, 0, 0, 0] },
+    { type: vec4, name: bare5, default: [0, 0, 0, 0] },
+    { type: vec4, name: bare6, default: [0, 0, 0, 0] },
+    { type: vec4, name: bare7, default: [0, 0, 0, 0] },
+    { type: vec4, name: bare8, default: [0, 0, 0, 0] },
+    { type: vec4, name: bare9, default: [0, 0, 0, 0] },
+    { type: vec4, name: bare10, default: [0, 0, 0, 0] },
+    { type: vec4, name: bare11, default: [0, 0, 0, 0] },
+    { type: vec4, name: bare12, default: [0, 0, 0, 0] },
+    { type: vec4, name: bare13, default: [0, 0, 0, 0] },
+    { type: vec4, name: bare14, default: [0, 0, 0, 0] },
+    { type: vec4, name: bare15, default: [0, 0, 0, 0] },
   ],
   instance_attributes: [
     { type: vec4, name: ha },
@@ -119,6 +142,12 @@ vertex {
     float f = trail.w * (1.0 - smoothstep(0.12, 0.4, near)) *
               (1.0 - smoothstep(0.2, 0.6, abs(dot(away, up))));
     return flat_away / max(near, 1e-4) * f;
+  }
+
+  // 0 dentro del hoyo [b] (centro xyz, radio w), 1 afuera, con un fundido
+  // de 0,15 u: la hierba alta queda pegada al borde (`picar.md` §1).
+  float BareKeep(highp vec3 p, highp vec4 b) {
+    return smoothstep(b.w, b.w + 0.15, distance(p, b.xyz));
   }
 
   highp float TileHash(highp vec3 p) {
@@ -207,6 +236,28 @@ vertex {
     float scale = 1.0 - smoothstep(limit - 4.0, limit, dist);
     scale *= clamp((material_params.grow_clock - hc.w) / 0.6, 0.0, 1.0);
     if (keep_roll > hc.y || slope < 0.82) scale = 0.0;
+    // Lo picado: sin briznas ahí (la tesela sigue; solo esas briznas).
+    highp vec4 bb = material_params.bare_bound;
+    if (bb.w > 0.0 && distance(ground, bb.xyz) < bb.w) {
+      float keep = 1.0;
+      if (material_params.bare_count > 0.5) keep = min(keep, BareKeep(ground, material_params.bare0));
+      if (material_params.bare_count > 1.5) keep = min(keep, BareKeep(ground, material_params.bare1));
+      if (material_params.bare_count > 2.5) keep = min(keep, BareKeep(ground, material_params.bare2));
+      if (material_params.bare_count > 3.5) keep = min(keep, BareKeep(ground, material_params.bare3));
+      if (material_params.bare_count > 4.5) keep = min(keep, BareKeep(ground, material_params.bare4));
+      if (material_params.bare_count > 5.5) keep = min(keep, BareKeep(ground, material_params.bare5));
+      if (material_params.bare_count > 6.5) keep = min(keep, BareKeep(ground, material_params.bare6));
+      if (material_params.bare_count > 7.5) keep = min(keep, BareKeep(ground, material_params.bare7));
+      if (material_params.bare_count > 8.5) keep = min(keep, BareKeep(ground, material_params.bare8));
+      if (material_params.bare_count > 9.5) keep = min(keep, BareKeep(ground, material_params.bare9));
+      if (material_params.bare_count > 10.5) keep = min(keep, BareKeep(ground, material_params.bare10));
+      if (material_params.bare_count > 11.5) keep = min(keep, BareKeep(ground, material_params.bare11));
+      if (material_params.bare_count > 12.5) keep = min(keep, BareKeep(ground, material_params.bare12));
+      if (material_params.bare_count > 13.5) keep = min(keep, BareKeep(ground, material_params.bare13));
+      if (material_params.bare_count > 14.5) keep = min(keep, BareKeep(ground, material_params.bare14));
+      if (material_params.bare_count > 15.5) keep = min(keep, BareKeep(ground, material_params.bare15));
+      scale *= keep;
+    }
 
     // Dos tangentes del suelo y el viento "peinando" el prado.
     vec3 t1 = cross(up, vec3(0.0, 1.0, 0.0));

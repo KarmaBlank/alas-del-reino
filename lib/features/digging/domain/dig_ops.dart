@@ -279,8 +279,9 @@ class DigOps {
       );
 
   /// Si en [p] (el centro de una tesela de hierba) no crece hierba: cerca
-  /// de un hoyo, de lo aplanado o de lo sumado (`picar.md` §1).
-  bool bareAt(Vector3 p) {
+  /// de un hoyo, de lo aplanado o de lo sumado (`picar.md` §1). Las de
+  /// [except] no cuentan (esas las recorta el shader brizna a brizna).
+  bool bareAt(Vector3 p, {Set<DigOp>? except}) {
     if (_done.isEmpty && _pending.isEmpty) return false;
     if (_bareVersion != version) {
       _bareVersion = version;
@@ -301,11 +302,52 @@ class DigOps {
     final list = _bare[_bareKey(p.x, p.y, p.z)];
     if (list == null) return false;
     for (final op in list) {
+      if (except != null && except.contains(op)) continue;
       final m = op.radius + bareMargin;
       final dx = p.x - op.x, dy = p.y - op.y, dz = p.z - op.z;
       if (dx * dx + dy * dy + dz * dz < m * m) return true;
     }
     return false;
+  }
+
+  /// Brizna a brizna (en el shader de la hierba): sin hierba a menos de
+  /// R + esto del centro, y crece entera 0,15 u más allá (`picar.md` §1).
+  static const bladeMargin = 0.12;
+
+  /// Cuántas operaciones recorta el shader y a qué distancia del viajero
+  /// como mucho; las demás esconden la tesela entera ([bareAt]).
+  static const shaderSlots = 16;
+  static const shaderRange = 20.0;
+
+  /// Las [n] operaciones más cercanas a [p] a menos de [within] u.
+  List<DigOp> nearest(Vector3 p,
+      {int n = shaderSlots, double within = shaderRange}) {
+    final near = <(double, DigOp)>[
+      for (final op in all)
+        if (op.center.distanceTo(p) < within) (op.center.distanceTo(p), op),
+    ]..sort((a, b) => a.$1.compareTo(b.$1));
+    return [for (final e in near.take(n)) e.$2];
+  }
+
+  /// Lo que se le pasa al shader de la hierba: un hoyo por operación
+  /// (centro, radio sin hierba) y una esfera que los contiene a todos con
+  /// el fundido (radio 0 si no hay ninguno).
+  static ({Vector4 bound, List<Vector4> holes}) shaderHoles(
+      List<DigOp> ops) {
+    if (ops.isEmpty) return (bound: Vector4.zero(), holes: const []);
+    final holes = [
+      for (final o in ops) Vector4(o.x, o.y, o.z, o.radius + bladeMargin),
+    ];
+    final c = Vector3.zero();
+    for (final o in ops) {
+      c.add(o.center);
+    }
+    c.scale(1 / ops.length);
+    var r = 0.0;
+    for (final h in holes) {
+      r = math.max(r, c.distanceTo(Vector3(h.x, h.y, h.z)) + h.w + 0.15);
+    }
+    return (bound: Vector4(c.x, c.y, c.z, r), holes: holes);
   }
 
   /// La densidad en (px, py, pz) con la superficie natural a [base] (un

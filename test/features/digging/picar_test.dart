@@ -308,6 +308,38 @@ void main() {
   });
 
   group('Hierba (picar.md §1)', () {
+    test('las más cercanas van al shader y la esfera las contiene', () {
+      final c = _surface(-0.6, 0.3, 0.7);
+      final up = c.normalized();
+      final side = up.cross(Vector3(0, 1, 0)).normalized();
+      final ops = DigOps(_r);
+      for (var k = 0; k < 20; k++) {
+        ops.push(DigOp.dig(c + side * (k * 0.4)));
+      }
+      ops.push(DigOp.dig(c + side * 40)); // lejos
+      final near = ops.nearest(c);
+      expect(near, hasLength(DigOps.shaderSlots));
+      expect(near.first, ops.done.first);
+      expect(near, isNot(contains(ops.done.last)));
+      final h = DigOps.shaderHoles(near);
+      expect(h.holes, hasLength(DigOps.shaderSlots));
+      final b = Vector3(h.bound.x, h.bound.y, h.bound.z);
+      for (final hole in h.holes) {
+        expect(hole.w, closeTo(DigOps.pickRadius + DigOps.bladeMargin, 1e-6));
+        // La esfera cubre el hoyo y su fundido.
+        expect(b.distanceTo(Vector3(hole.x, hole.y, hole.z)) + hole.w + 0.15,
+            lessThanOrEqualTo(h.bound.w + 1e-3));
+      }
+      expect(DigOps.shaderHoles(const []).bound.w, 0);
+      // Las que recorta el shader ya no esconden teselas enteras; las
+      // demás sí.
+      final inShader = near.toSet();
+      expect(ops.bareAt(c, except: inShader), isFalse);
+      expect(ops.bareAt(c + side * 40, except: inShader), isTrue);
+      // Sin ninguna en el shader, el comportamiento de antes.
+      expect(ops.bareAt(c), isTrue);
+    });
+
     test('no crece en lo picado, aplanado o sumado; sí más allá', () {
       final c = _surface(0.2, 0.9, -0.4);
       final up = c.normalized();

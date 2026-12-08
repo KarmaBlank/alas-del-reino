@@ -82,6 +82,11 @@ class GrassTilesRenderer {
   /// centro de la tesela.
   bool Function(vm.Vector3 center)? hiddenAt;
 
+  /// Hoyos de picar que se recortan brizna a brizna (`picar.md` §1):
+  /// centro y radio sin hierba (hasta 16) y una esfera que los contiene.
+  List<vm.Vector4> bare = const [];
+  vm.Vector4 bareBound = vm.Vector4.zero();
+
   /// Vuelve a mirar [hiddenAt] en todas las teselas (al cambiar los
   /// trozos de voxels; unas miles de cuentas, no por cuadro).
   void refreshHidden() {
@@ -192,6 +197,13 @@ class GrassTilesRenderer {
       ..setVec4('interact', vm.Vector4(player.x, player.y, player.z, touch));
     for (var i = 0; i < trail.length && i < 8; i++) {
       p.setVec4('trail$i', trail[i]);
+    }
+    final holes = math.min(bare.length, 16);
+    p
+      ..setVec4('bare_bound', holes == 0 ? vm.Vector4.zero() : bareBound)
+      ..setFloat('bare_count', holes.toDouble());
+    for (var i = 0; i < holes; i++) {
+      p.setVec4('bare$i', bare[i]);
     }
 
     // La cuenta la lleva el hilo de la hierba; aquí solo se le avisa dónde

@@ -35,11 +35,16 @@ Se apoya en `terrain_voxels.md` (el terreno como densidad facetada),
   clic **suma una esfera** igual: un montículo que se funde con el
   suelo. Un **fantasma** (esfera translúcida) muestra dónde.
 - Lo picado va a la mochila: 1 del material por golpe que cava.
-- **Sin hierba en lo tocado**: donde se picó, aplanó o sumó no crece
-  hierba (las teselas de hierba cuyo centro cae a menos de R + 0,9 u de
-  una operación no se dibujan; 0,9 es media diagonal de una tesela, así
-  ninguna brizna entra al hoyo). Se vuelve a mirar al cambiar las
-  operaciones, no por cuadro. La tesela escondida se **entierra 6 u**
+- **Sin hierba en lo tocado, y la hierba alta pegada al borde**: el
+  shader de la hierba recorta **brizna a brizna** las 16 operaciones más
+  cercanas al viajero (a menos de 20 u): sin briznas a menos de
+  R + 0,12 u del centro y fundido hasta R + 0,27 u (la hierba vuelve
+  entera ahí, no queda un disco cortado alrededor). Solo pagan esa
+  cuenta las briznas dentro de una esfera que contiene esos hoyos.
+  Las operaciones más lejanas (o pasadas las 16) esconden la tesela
+  entera de hierba si su centro cae a menos de R + 0,9 u (media diagonal
+  de una tesela); de lejos no se nota. Se vuelve a mirar al cambiar las
+  operaciones o el grupo de las 16, no por cuadro. La tesela escondida se **entierra 6 u**
   (más que el hoyo más hondo y el parche hundido), con sus ejes intactos:
   aplastarla a cero dejaba pedazos de briznas flotando junto al hoyo.
 

@@ -178,6 +178,7 @@ class DigController {
       }
     }
     _syncChunks();
+    _updateHoles();
     if (_grassDirty) {
       _grassDirty = false;
       game.grassTiles?.refreshHidden();
@@ -859,7 +860,33 @@ class DigController {
   }
 
   /// Sin hierba en lo picado, aplanado o sumado (`picar.md` §1).
-  bool _grassHidden(vm.Vector3 center) => _ops?.bareAt(center) ?? false;
+  bool _grassHidden(vm.Vector3 center) =>
+      _ops?.bareAt(center, except: _inShader) ?? false;
+
+  /// Las operaciones que recorta el shader de la hierba brizna a brizna:
+  /// las [DigOps.shaderSlots] más cercanas (las demás esconden la tesela).
+  Set<DigOp> _inShader = {};
+  double _holesAt = -10;
+  int _holesVersion = -1;
+
+  void _updateHoles() {
+    final g = game.grassTiles;
+    if (g == null) return;
+    final o = ops;
+    if (_clock - _holesAt < 0.25 && _holesVersion == o.version) return;
+    _holesAt = _clock;
+    _holesVersion = o.version;
+    final near = o.nearest(_me);
+    final h = DigOps.shaderHoles(near);
+    g
+      ..bare = h.holes
+      ..bareBound = h.bound;
+    final set = near.toSet();
+    if (set.length != _inShader.length || !set.containsAll(_inShader)) {
+      _inShader = set;
+      _grassDirty = true;
+    }
+  }
 
   // ── Suelo para la física (§6) ──────────────────────────────────────
 
