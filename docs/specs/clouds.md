@@ -277,14 +277,23 @@ F9 vuelve a ser rayo ½ / rayo completo, como en §8.1.
 
 ## 9. Hilos de viento (implementado 2026-12-03)
 
-Rayitas blancas finas y curvas que pasan cerca del viajero a favor del
+Soplos blancos cortos y curvos que pasan cerca del viajero a favor del
 viento (el mismo de las nubes), al estilo de las películas de Ghibli.
-Sutiles: 8 como máximo, ~2 u de largo, 40 % de opacidad, ondulan de
-lado y de alto por un camino de 6 u y avanzan a ~2 u/s. Cada una vive
-2,6–4,4 s y descansa 0,5–4 s; nacen del lado de donde viene el viento,
-entre 0,2 y 1,6 u sobre el viajero. Se ven de día, cerca del suelo
-(se apagan entre 6 y 26 u de altura) y se apagan al ir rápido (ahí están
-las rayitas de velocidad). Código: `sky/domain/wind_wisps.dart`,
+Sutiles: 8 como máximo, tramo de ~0,6 u (a la escala del viajero, que
+mide ~0,2), 22 % de opacidad, más gruesos al medio y afinados en las
+puntas. Recorren un camino de 2,4 u que se abre en arco hacia un lado
+(uno sí y otro no, a cada lado) y riza un poco de alto; aparecen y se
+borran suave en los extremos del camino y de su vida. Cada uno vive
+2,6–4,4 s (avanza ~0,8 u/s) y descansa 0,5–4 s; nacen hasta 2,5 u
+del lado de donde viene el viento y a los costados, entre 0,1 y 0,7 u sobre el viajero, y renacen
+si quedan a más de 7 u. Se borran de cerca (< 1,2 u, no tapan la
+cámara) y de lejos (6–10 u: nada de hilos de un píxel cruzando el pasto).
+Se ven de día, cerca del suelo (se apagan entre 6 y 26 u de altura) y se
+apagan al ir rápido (ahí están las rayitas de velocidad). Antes
+(2026-12-03) medían ~2 u y casi rectos sobre 6 u: a la escala del
+viajero se veían como rayas blancas largas que cruzaban el pasto
+(2026-12-08). Las ráfagas de tormenta (`clima.md` §10.9) no se dibujan
+con esto: empujan sin dibujo propio. Código: `sky/domain/wind_wisps.dart`,
 `sky/presentation/wind_wisps_renderer.dart`, `wind_wisps.fmat`.
 
 ## 10. Look acuarela (2026-12-03)

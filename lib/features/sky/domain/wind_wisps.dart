@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'package:vector_math/vector_math.dart';
 
-/// Hilos de viento (`clouds.md` §9): rayitas blancas, finas y curvas que
+/// Hilos de viento (`clouds.md` §9): soplos blancos, cortos y curvos que
 /// pasan cerca del viajero a favor del viento, como en las películas de
 /// Ghibli. Pocos y espaciados: se ve que sopla, sin llamar la atención.
 ///
@@ -52,7 +52,7 @@ class WindWisps {
     final side = up.cross(w);
     for (var i = 0; i < count; i++) {
       // Lejos del viajero (se fue volando) también renace.
-      final far = _origin[i].distanceTo(center) > 14;
+      final far = _origin[i].distanceTo(center) > 7;
       if (!_placed || far || time >= _next[i]) {
         // Al empezar o al quedar lejos, escalonados para que no aparezcan
         // todos a la vez.
@@ -60,9 +60,9 @@ class WindWisps {
         _life[i] = _newLife();
         _next[i] = _born[i] + _life[i] + _rest();
         _origin[i] = center +
-            w * (-5 + _rng.nextDouble() * 5) +
-            side * (-5 + _rng.nextDouble() * 10) +
-            up * (0.2 + _rng.nextDouble() * 1.4);
+            w * (-2.5 + _rng.nextDouble() * 2.5) +
+            side * (-2.5 + _rng.nextDouble() * 5) +
+            up * (0.1 + _rng.nextDouble() * 0.6);
       }
     }
     _placed = true;
