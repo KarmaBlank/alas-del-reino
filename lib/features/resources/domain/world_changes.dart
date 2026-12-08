@@ -4,6 +4,7 @@ import 'package:vector_math/vector_math.dart';
 
 import '../../inventory/domain/item_catalog.dart';
 import 'chopping.dart';
+import 'falling_log.dart';
 import 'resource_nodes.dart';
 
 /// Un árbol derribado: lo que queda (tocón) y lo que hace falta para el
@@ -397,15 +398,18 @@ class WorldChanges implements NodeStateView {
     for (final l in (m['troncos'] as List?) ?? const []) {
       final r = l as Map;
       final id = _int(r['l']);
+      final center = _v(r['c']), axis = _v(r['x']);
       logs[id] = LogRecord(
         id: id,
         tree: _int(r['n']),
-        center: _v(r['c']),
-        axis: _v(r['x']),
+        center: center,
+        axis: axis,
         length: _d(r['ll']),
         radius: _d(r['r']),
         short: r['corto'] == true,
-        settled: true,
+        // Guardado a media caída (empinado): se carga despierto para que
+        // termine de caer (§5.10).
+        settled: !FallingLog.tooSteep(center, axis),
         hits: HitState.fromJson(((r['g'] as Map?) ?? const {}).cast()),
       );
       _bump(id);

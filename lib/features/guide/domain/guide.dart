@@ -14,6 +14,7 @@ class GuideSnapshot {
     this.stone = 0,
     this.hasCampfireItem = false,
     this.campfirePlaced = false,
+    this.hasAxe = false,
     this.seen = 0,
     this.bonded = 0,
     this.bases = 0,
@@ -24,6 +25,9 @@ class GuideSnapshot {
   final double walked, flownSeconds, riddenSeconds;
   final int feathers, shrines, wood, stone, seen, bonded, bases;
   final bool hasCampfireItem, campfirePlaced;
+
+  /// Hay un hacha en la mochila (`guia.md` §2, paso «Haz un hacha»).
+  final bool hasAxe;
 
   /// El ave del nido ya es tuya (`mount.md` §16).
   final bool birdTamed;
@@ -40,6 +44,7 @@ class GuideSnapshot {
     stone: stone,
     hasCampfireItem: hasCampfireItem,
     campfirePlaced: campfirePlaced,
+    hasAxe: hasAxe,
     seen: seen,
     bonded: bonded,
     bases: bases,
@@ -107,11 +112,23 @@ final List<GuideStep> guideSteps = [
     'E montarla y bajarte · WASD · Shift correr',
     (s) => s.riddenSeconds >= 3 || s.flownSeconds >= 4,
   ),
+  // Sin hacha no sale madera (`recursos.md` §5.10): primero se arma.
+  GuideStep(
+    'hacha',
+    'Haz un hacha',
+    'Junta 3 palos (ramas del suelo), 2 fibras (hierba alta) y 2 '
+        'pedernales (salen entre los guijarros). Arma el hacha en el '
+        'inventario.',
+    'E recoger · Mantén E arrancar hierba · Tab inventario',
+    (s) =>
+        s.hasAxe || s.wood >= 3 || s.hasCampfireItem || s.campfirePlaced,
+  ),
   GuideStep(
     'materiales',
-    'Junta madera y piedra',
-    'Golpea árboles y rocas para sacar materiales.',
-    'Clic: golpear con lo que tienes en la mano · E recoger · Tab inventario',
+    'Tala un árbol y junta piedra',
+    'Con el hacha en la mano, golpea el tronco de un árbol hasta que '
+        'caiga; parte el tronco en leña. Recoge guijarros para la piedra.',
+    'Clic: golpear con el hacha · E recoger · 1–8 elegir en la barra',
     (s) =>
         (s.wood >= 3 && s.stone >= 5) || s.hasCampfireItem || s.campfirePlaced,
   ),

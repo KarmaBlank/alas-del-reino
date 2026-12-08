@@ -7,6 +7,7 @@ import 'package:vector_math/vector_math.dart' as vm;
 
 import '../../../core/math/node_rotation.dart';
 import '../../../core/session/test_mode.dart';
+import '../../audio/domain/sfx_rules.dart' show SfxKind;
 import '../../audio/presentation/game_sounds.dart';
 import '../../combat/domain/weapon_pose.dart';
 import '../../combat/domain/weapons.dart';
@@ -107,9 +108,17 @@ class _Ground implements LogGround {
   @override
   double surfaceRadius(vm.Vector3 d) => world.surfaceRadius(d);
 
+  /// Solo lo bajo (troncos de pie, rocas): las formas de las copas son
+  /// más anchas que lo que se ve y un tronco quedaba apoyado en el aire
+  /// (`recursos.md` §5.10).
   @override
-  vm.Vector3? obstaclePush(vm.Vector3 p, double r) =>
-      world.obstaclePush(p, r);
+  vm.Vector3? obstaclePush(vm.Vector3 p, double r) {
+    final len = p.length;
+    if (len < 1e-6) return null;
+    final above = len - world.surfaceRadius(p / len);
+    if (above > FallingLog.obstacleHeight) return null;
+    return world.obstaclePush(p, r);
+  }
 }
 
 /// Lo talado, para la escenografía (`scenery_v2.md` §8): 1 entero, 0 no
@@ -768,7 +777,10 @@ class CampController implements InventoryUiModel {
       final p = _world.presenceOf(n.id, _age);
       if (n.kind == NodeKind.tree) {
         if (!_world.treeStanding(n.id, _age)) return;
-        final at = n.base + n.up * n.hitHeight, r = n.trunkRadius * n.scale;
+        // Por el tronco aunque mires la copa (§5.10): el punto del eje
+        // más cercano a la vista; un poco más ancho para el cono.
+        final at = _trunkPoint(n, eye, f);
+        final r = n.trunkRadius * n.scale + _trunkConeExtra;
         consider(_TargetKind.node, n.id, at, r, () => _Target.node(n, at, r));
       } else if (p.show == NodeShow.present) {
         final at = n.base + n.up * 0.1;
@@ -827,6 +839,40 @@ class CampController implements InventoryUiModel {
         : null;
   }
 
+  /// Lo que se agranda el tronco para el cono (§5.10).
+  static const _trunkConeExtra = 0.12;
+
+  /// El punto del eje del tronco de [n] (de su base a 0,9 del alto) más
+  /// cercano a la línea de la vista desde [eye] hacia [f] (§5.10).
+  static vm.Vector3 _trunkPoint(ResourceNode n, vm.Vector3 eye, vm.Vector3 f) {
+    final w0 = n.base - eye;
+    final b = n.up.dot(f), d = n.up.dot(w0), e = f.dot(w0);
+    final den = 1 - b * b;
+    final lo = n.hitHeight * 0.5, hi = n.height * 0.9;
+    final t = den < 1e-6
+        ? n.hitHeight
+        : ((b * e - d) / den).clamp(lo, math.max(lo, hi)).toDouble();
+    return n.base + n.up * t;
+  }
+
+  /// El alcance de la oferta de [t] (§5.1, §5.10): el de siempre, salvo
+  /// un árbol en pie, al que se llega a [ChopTuning.treeReach] del borde
+  /// del tronco medido de costado (lo alto del punto no cuenta).
+  double _reachFor(_Target t) {
+    final n = t.node;
+    if (t.kind != _TargetKind.node || n == null || n.kind != NodeKind.tree) {
+      return TravelerBody.reach;
+    }
+    final me = _pos + _up * TravelerBody.chestAboveCenter;
+    final rel = me - n.base;
+    final side = (rel - n.up * rel.dot(n.up)).length;
+    final trunk = n.trunkRadius * n.scale;
+    // inReach: |me − punto| − radio ≤ alcance ⇔ side − tronco ≤ treeReach.
+    return ChopTuning.treeReach +
+        (me.distanceTo(t.point) - t.radius) -
+        (side - trunk);
+  }
+
   void _clearFocus() {
     _focus = null;
     _focusInReach = false;
@@ -839,7 +885,7 @@ class CampController implements InventoryUiModel {
         key: (t.kind, t.id),
         point: t.point,
         radius: t.radius,
-        reach: TravelerBody.reach,
+        reach: _reachFor(t),
         label: _promptFor(t),
         name: _nameFor(t),
         // Lo propio lo atiende interactDown con _target.
@@ -993,9 +1039,14 @@ class CampController implements InventoryUiModel {
           _interactTap(t);
           return;
         }
-        view.particles.chips(t.point, out, _up,
+        // En un árbol, las astillas salen de la muesca, no de donde miras.
+        final chipAt = n.kind == NodeKind.tree
+            ? n.base + n.up * n.hitHeight + out * (n.trunkRadius * n.scale)
+            : t.point;
+        view.particles.chips(chipAt, out, _up,
             color: n.kind == NodeKind.tree ? null : vm.Vector3(0.35, 0.5, 0.22));
         if (n.kind == NodeKind.tree) {
+          _chopSound(n.id, hitsFor(n));
           // La copa acusa el golpe: caen 4–8 hojas, el doble en el último
           // tercio de los golpes (`primera_persona.md` §5.2).
           final depth = _world.hits[n.id]?.depth(hitsFor(n)) ?? 0;
@@ -1014,6 +1065,7 @@ class CampController implements InventoryUiModel {
       case _TargetKind.stump:
         final f = t.felled!;
         view.particles.chips(t.point, out, _up);
+        _chopSoundFor(f.stumpHits, ChopTuning.stumpHits);
         _request({
           'k': 'golpe',
           'n': t.id,
@@ -1032,6 +1084,8 @@ class CampController implements InventoryUiModel {
       case _TargetKind.log:
         final l = t.log!;
         view.particles.chips(t.point, out, _up);
+        _chopSoundFor(
+            l.hits, l.short ? ChopTuning.logHits : ChopTuning.splitHits);
         _sims[l.id]?.wake();
         _request({
           'k': 'golpeTronco',
@@ -1043,6 +1097,26 @@ class CampController implements InventoryUiModel {
       case _TargetKind.placed:
         break;
     }
+  }
+
+  /// El «tock» de la madera (§5.10): agudo en cada golpe y grave en el
+  /// que lo termina.
+  void _chopSound(int treeId, int need) =>
+      _chopSoundFor(_world.hits[treeId], need);
+
+  void _chopSoundFor(HitState? h, int need) {
+    final done = h == null || h.healed(_age) ? 0.0 : h.damage;
+    final last = done + 1 >= need;
+    GameSounds.combat(SfxKind.hitHard, gain: 0.7, pitch: last ? 0.8 : 1.25);
+    GameSounds.combat(SfxKind.thump, gain: last ? 0.9 : 0.45);
+  }
+
+  /// La barra de golpes del aviso (§5.10): «▰▰▱▱▱».
+  String _bar(HitState? h, int need) {
+    final done = h == null || h.healed(_age)
+        ? 0
+        : h.damage.floor().clamp(0, need);
+    return '${'▰' * done}${'▱' * (need - done)}';
   }
 
   // ── E: recoger, arrancar, sentarse, acostarse, desarmar ───────────
@@ -1131,7 +1205,9 @@ class CampController implements InventoryUiModel {
             return;
           }
         } else if (n.kind == NodeKind.tree) {
-          _toast(_axeInHand ? 'Clic para talar' : 'Necesitas un hacha');
+          _toast(_axeInHand
+              ? 'Clic para talar'
+              : 'Necesitas un hacha (Tab: armarla)');
           return;
         }
         _pickFrom['n${n.id}'] = t.point.clone();
@@ -1747,7 +1823,9 @@ class CampController implements InventoryUiModel {
       case _TargetKind.node:
         final n = t.node!;
         return switch (n.kind) {
-          NodeKind.tree => axe ? 'Clic  Talar' : 'Necesitas un hacha',
+          NodeKind.tree => axe
+              ? 'Clic  Talar  ${_bar(_world.hits[n.id], hitsFor(n))}'
+              : 'Necesitas un hacha (Tab: armarla)',
           NodeKind.bush => n.hasBerries && _world.hasBerries(n.id, _age)
               ? 'E  Sacudir (bayas)${axe ? '  ·  Clic  Cortar' : ''}'
               : axe
@@ -1760,10 +1838,16 @@ class CampController implements InventoryUiModel {
           NodeKind.tallGrass => 'Mantén E  Arrancar hierba',
         };
       case _TargetKind.stump:
-        return axe ? 'Clic  Sacar tocón' : 'Tocón';
-      case _TargetKind.log:
+        final st = t.felled!.stumpHits;
         return axe
-            ? (t.log!.short ? 'Clic  Hacer leña' : 'Clic  Partir tronco')
+            ? 'Clic  Sacar tocón  ${_bar(st, ChopTuning.stumpHits)}'
+            : 'Tocón';
+      case _TargetKind.log:
+        final l = t.log!;
+        final need = l.short ? ChopTuning.logHits : ChopTuning.splitHits;
+        return axe
+            ? '${l.short ? 'Clic  Hacer leña' : 'Clic  Partir tronco'}'
+                '  ${_bar(l.hits, need)}'
             : 'Tronco';
       case _TargetKind.drop:
         final d = t.drop!;

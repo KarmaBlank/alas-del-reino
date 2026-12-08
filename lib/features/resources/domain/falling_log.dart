@@ -46,6 +46,22 @@ class FallingLog {
         phase = asleep ? LogPhase.asleep : LogPhase.rigid;
 
   static const gravity = 7.0;
+
+  /// Solo chocan con obstáculos (troncos de pie, rocas) los puntos a esto
+  /// o menos sobre el suelo (§5.10): las copas no sostienen troncos.
+  static const obstacleHeight = 0.6;
+
+  /// Más empinado que esto (seno del ángulo con el suelo: 30°) no se
+  /// duerme: se le da un empujón para que termine de caer (§5.10).
+  static const maxRestSlope = 0.5;
+
+  /// Si el eje [axis] del tronco en [center] está demasiado empinado
+  /// para quedar quieto.
+  static bool tooSteep(Vector3 center, Vector3 axis) {
+    final a = axis.length, c = center.length;
+    if (a < 1e-9 || c < 1e-9) return false;
+    return (axis.dot(center) / (a * c)).abs() > maxRestSlope;
+  }
   static const restitution = 0.2, friction = 0.6;
 
   final double length, radius;
@@ -158,7 +174,16 @@ class FallingLog {
     }
     if (velocity.length < 0.05 && spin.length < 0.05) {
       _still += dt;
-      if (_still >= 1) {
+      if (_still >= 0.5 && tooSteep(center, a)) {
+        // Apoyado de punta: un empujón hacia donde ya se inclina.
+        final up = center.normalized();
+        final lean = a - up * a.dot(up);
+        final k = lean.length2 > 1e-10
+            ? up.cross(lean.normalized()) * (a.dot(up) >= 0 ? 1.0 : -1.0)
+            : up.cross(Vector3(up.y, -up.x, 0.3)).normalized();
+        spin += k * 0.8;
+        _still = 0;
+      } else if (_still >= 1) {
         phase = LogPhase.asleep;
         velocity.setZero();
         spin.setZero();

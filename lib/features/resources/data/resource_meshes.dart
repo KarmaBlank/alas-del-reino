@@ -109,13 +109,66 @@ abstract final class ResourceMeshes {
   }
 
   /// Hacha de piedra (en la mano: el mango a lo largo de −Y).
+  /// Hacha de piedra (`recursos.md` §5.10): el mango a lo largo de −Y y la
+  /// cabeza hacia +X con perfil de hacha: cuña gruesa atrás que se afina
+  /// hasta el filo, filo curvo que sobresale arriba y abajo (más claro,
+  /// tallado) y una atadura de fibra en la unión.
   static MeshArrays axe() {
     final m = MeshArrays();
     _prism(m, Vector3(0, 0.01, 0), Vector3(0, -0.075, 0), 0.0045, 5, _wood,
         _bark);
-    _box(m, Vector3(-0.004, -0.086, -0.006), Vector3(0.03, -0.054, 0.006),
-        _flint * 1.4);
+    // Silueta de la cabeza en XY, antihoraria vista desde +Z.
+    final profile = [
+      Vector2(-0.005, -0.081),
+      Vector2(0.013, -0.077),
+      Vector2(0.029, -0.094),
+      Vector2(0.035, -0.081),
+      Vector2(0.036, -0.068),
+      Vector2(0.033, -0.053),
+      Vector2(0.027, -0.044),
+      Vector2(0.013, -0.061),
+      Vector2(-0.005, -0.057),
+    ];
+    _wedge(m, profile, back: -0.005, edge: 0.036, thick: 0.0062, thin: 0.0009,
+        backColor: _flint * 1.25, edgeColor: _flint * 2.3);
+    // Atadura de fibra alrededor del mango, sobre la cabeza.
+    final fiber = Vector3(0.62, 0.55, 0.36);
+    _box(m, Vector3(-0.0062, -0.074, -0.0062), Vector3(0.0062, -0.064, 0.0062),
+        fiber, dark: fiber * 0.7);
     return m;
+  }
+
+  /// Una pieza plana de silueta [profile] (convexa respecto de su centro,
+  /// antihoraria vista desde +Z) cuyo grosor en Z va de [thick] en
+  /// x = [back] a [thin] en x = [edge] (una cuña), con el color de
+  /// [backColor] a [edgeColor].
+  static void _wedge(MeshArrays m, List<Vector2> profile,
+      {required double back,
+      required double edge,
+      required double thick,
+      required double thin,
+      required Vector3 backColor,
+      required Vector3 edgeColor}) {
+    double k(double x) => ((x - back) / (edge - back)).clamp(0.0, 1.0);
+    double half(double x) => (thick + (thin - thick) * k(x)) / 2;
+    Vector3 col(double x) =>
+        backColor + (edgeColor - backColor) * math.pow(k(x), 3).toDouble();
+    Vector3 at(Vector2 p, double side) => Vector3(p.x, p.y, side * half(p.x));
+    final c = Vector2.zero();
+    for (final p in profile) {
+      c.add(p);
+    }
+    c.scale(1 / profile.length);
+    for (var i = 0; i < profile.length; i++) {
+      final p = profile[i], q = profile[(i + 1) % profile.length];
+      final cp = col(p.x), cq = col(q.x), cc = col(c.x);
+      // Caras +Z y −Z (abanico desde el centro).
+      m.tri(at(c, 1), at(p, 1), at(q, 1), cc, cp, cq);
+      m.tri(at(c, -1), at(q, -1), at(p, -1), cc * 0.85, cq * 0.85, cp * 0.85);
+      // El borde, entre las dos caras.
+      m.tri(at(p, 1), at(p, -1), at(q, -1), cp * 0.75, cp * 0.75, cq * 0.75);
+      m.tri(at(p, 1), at(q, -1), at(q, 1), cp * 0.75, cq * 0.75, cq * 0.75);
+    }
   }
 
   /// Antorcha (en la mano: el palo a lo largo de −Y, la llama arriba).

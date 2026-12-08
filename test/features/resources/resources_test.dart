@@ -42,10 +42,12 @@ class _Sphere implements LogGround {
 
 void main() {
   group('Tala (recursos.md §5)', () {
-    test('golpes por grosor: 5 a 15', () {
-      expect(ChopTuning.hitsToFell(0.05), 5);
-      expect(ChopTuning.hitsToFell(0.1), 7);
-      expect(ChopTuning.hitsToFell(0.3), 15);
+    test('golpes por grosor: 4 a 8 (§5.10)', () {
+      expect(ChopTuning.hitsToFell(0.05), 4);
+      expect(ChopTuning.hitsToFell(0.1), 5);
+      expect(ChopTuning.hitsToFell(0.15), 6);
+      expect(ChopTuning.hitsToFell(0.22), 8);
+      expect(ChopTuning.hitsToFell(0.3), 8);
     });
 
     test('cae al lado opuesto de la muesca y deja tocón y sueltos', () {
@@ -255,6 +257,45 @@ void main() {
       final a = run(1), b = run(4);
       expect(a.center.distanceTo(b.center), lessThan(1e-9));
       expect(math.max(a.center.x, b.center.x), greaterThan(0.5));
+    });
+
+    test('no se duerme de punta: termina de caer (§5.10)', () {
+      // Apoyado sobre una punta, casi de pie y quieto.
+      final axis = Vector3(0.05, 1, 0)..normalize();
+      final log = FallingLog.lying(
+        center: Vector3(0, _r + 0.1, 0) + axis * 1.0,
+        axis: axis,
+        length: 2.0,
+        radius: 0.1,
+      );
+      expect(FallingLog.tooSteep(log.center, log.axis), isTrue);
+      final g = _Sphere();
+      var t = 0.0;
+      while (!log.asleep && t < 40) {
+        log.step(1 / 120, g);
+        t += 1 / 120;
+      }
+      expect(log.asleep, isTrue);
+      expect(FallingLog.tooSteep(log.center, log.axis), isFalse);
+    });
+
+    test('un tronco guardado empinado se carga despierto (§5.10)', () {
+      Map<String, Object?> saved(Vector3 axis) => {
+            'troncos': [
+              {
+                'l': 7,
+                'n': 1,
+                'c': [0.0, _r + 1, 0.0],
+                'x': [axis.x, axis.y, axis.z],
+                'll': 2.0,
+                'r': 0.1,
+              },
+            ],
+          };
+      final steep = WorldChanges()..loadJson(saved(Vector3(0, 1, 0)));
+      expect(steep.logs[7]!.settled, isFalse);
+      final flat = WorldChanges()..loadJson(saved(Vector3(1, 0, 0)));
+      expect(flat.logs[7]!.settled, isTrue);
     });
   });
 }

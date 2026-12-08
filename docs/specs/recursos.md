@@ -297,9 +297,11 @@ cuelga de la mano derecha. Todo es fórmula, sin animaciones grabadas:
 
 ### 5.3 Golpes por árbol
 
-- **Golpes para derribar** = `clamp(round(5 + 40·(trunkRadius·scale −
-  0,06)), 5, 15)`: un árbol chico 5, uno grande 10–15. Hacha de piedra
-  = 1 de daño por golpe; hachas mejores (fase 6) quitarán 1,5 y 2.
+- **Golpes para derribar** = `clamp(round(4 + 25·(trunkRadius·scale −
+  0,07)), 4, 8)`: un árbol chico 5, uno común 6, uno grande 8 (antes
+  5–15: 11 golpes sin aviso parecían «no se puede talar», §5.10). Hacha
+  de piedra = 1 de daño por golpe; hachas mejores (fase 6) quitarán 1,5
+  y 2.
 - Sin hacha, golpear un árbol con la mano no hace nada (aviso «Necesitas
   un hacha»). Las matas de fibra sí se toman a mano.
 - **Muesca**: guarda el lado de cada golpe (ángulo alrededor del tronco,
@@ -402,6 +404,39 @@ El aviso de la izquierda no basta si no lo miras. Al llegar lo tomado
   (`GameSounds.pickup`, `audio.md` §10.5). Para un sonido «en la mano»,
   la música engancha `CampController.onPickupInHand(item)`, que se llama
   cuando el objeto llega.
+
+### 5.10 Arreglos de la prueba de e2e9469 (2026-12-08)
+
+El dueño dijo «no se pueden talar árboles». Se podía, pero parecía que
+no:
+
+1. **Alcance del hacha.** Antes había que meterse entre las ramas bajas
+   (0,55 u del pecho al borde del tronco). Ahora un árbol en pie se toma
+   **por el tronco aunque mires la copa**: el punto apuntado es el del
+   eje del tronco (de la base a 0,9 del alto) más cercano a la línea de
+   la vista, y su alcance es **1 u del pecho al borde del tronco**,
+   medido de costado (lo alto del punto no cuenta). Tocones y troncos
+   caídos siguen con el alcance de siempre.
+2. **Se ve el avance.** Además de las astillas, las hojas y la franja de
+   cubitos (`primera_persona.md` §5): el aviso bajo la mira lleva una
+   **barra de golpes** («Clic  Talar  ▰▰▰▱▱▱»), y cada golpe suena (un
+   «tock» de madera: `hitHard` agudo más `thump`; el último, más grave).
+   Menos golpes (§5.3).
+3. **El hacha tiene perfil de hacha**: cabeza de piedra en cuña (gruesa
+   atrás, fina en el filo), filo curvo que sobresale arriba y abajo, y
+   una atadura de fibra donde se une al mango. Ya no es una paleta.
+4. **Nada queda flotando.** Un tronco que cae solo choca con lo que está
+   a ≤ 0,6 u del suelo (troncos de pie, rocas): antes se apoyaba en las
+   copas invisibles de los árboles vecinos (la forma sólida de la copa
+   de un pino es más ancha que el cono que se ve). Y no se duerme
+   empinado: si queda quieto con el eje a más de 30° del suelo, se le da
+   un empujón para que termine de caer. Un tronco guardado o recibido
+   empinado (guardado a media caída) se carga despierto, para que caiga.
+5. **Partida normal.** No se empieza con hacha: se arma a mano con 3
+   palos, 2 pedernales y 2 fibras (se aprende al recoger pedernal, que
+   sale de 1 de cada 4 guijarros). La guía tiene un paso «Haz un hacha»
+   antes de juntar madera (`guia.md` §2), y el aviso de un árbol sin
+   hacha dice «Necesitas un hacha (Tab: armarla)».
 
 ## 6. Objetos sueltos (en el suelo)
 

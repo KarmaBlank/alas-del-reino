@@ -25,10 +25,16 @@ abstract final class ChopTuning {
   /// Largo de un tronco corto (a escala del árbol de hoy).
   static const logLength = 1.0;
 
-  /// Golpes para derribar un árbol de tronco [radius] (§5.3): 5 a 15.
-  /// Calibrado al grosor de los árboles de hoy (radio 0,1–0,22).
+  /// Golpes para derribar un árbol de tronco [radius] (§5.3): 4 a 8
+  /// (chico 5, común 6, grande 8). Calibrado al grosor de los árboles de
+  /// hoy (radio 0,1–0,22); antes eran 5–15 y 11 golpes sin aviso parecían
+  /// «no se puede talar» (§5.10).
   static int hitsToFell(double radius) =>
-      (5 + 75 * (radius - 0.07)).round().clamp(5, 15);
+      (4 + 25 * (radius - 0.07)).round().clamp(4, 8);
+
+  /// Alcance del hacha a un árbol en pie (§5.10): del pecho al borde del
+  /// tronco, de costado.
+  static const treeReach = 1.0;
 }
 
 /// Los golpes que lleva un árbol (o un tronco o un tocón): cuánto daño,

@@ -34,7 +34,8 @@ que se hace a pie y con esa montura; el ave y el vuelo, después.
 | 4 | Encuentra una criatura (la montura de cerca del inicio; J abre el Códice) | 1 especie vista |
 | 5 | Dómala (su comida favorita hasta 3 corazones, o rendida tras una pelea; luego mantén H, `criaturas.md` §17) | 1 especie vinculada |
 | 6 | Móntala (E) | 3 s montado en una criatura, o ya volaste |
-| 7 | Junta madera y piedra (clic a árboles y rocas, E recoge) | 3 de madera y 5 de piedra, o ya tienes la fogata |
+| 7 | Haz un hacha: palos (E), fibra de la hierba alta (mantén E) y pedernal entre los guijarros; ármala en el inventario (3 palos, 2 pedernales, 2 fibras) | tienes un hacha, o ya juntaste madera o tienes la fogata |
+| 7b | Tala un árbol y junta piedra (hacha en la mano, clic al tronco; E recoge guijarros) | 3 de madera y 5 de piedra, o ya tienes la fogata |
 | 8 | Arma y pon una fogata (Tab inventario, clic para ponerla) | hay una fogata puesta |
 | 9 | Doma el ave de su nido (3 bayas, E junto a ella) | el ave es tuya, o ya volaste |
 | 10 | Monta el ave y vuela (E, Espacio aletea) | 4 s en el aire montado |
@@ -42,7 +43,7 @@ que se hace a pie y con esa montura; el ave y el vuelo, después.
 | 12 | Funda tu base (B junto a la fogata) | 1 base |
 
 - Cada paso tiene un **id** (`camina`, `combate`, `santuario`, `criatura`,
-  `vinculo`, `montar`, `materiales`, `fogata`, `ave`, `volar`, `plumas`,
+  `vinculo`, `montar`, `hacha`, `materiales`, `fogata`, `ave`, `volar`, `plumas`,
   `base`) y se guarda el id, no el número, así el orden puede cambiar.
 - Un guardado viejo (solo el número, orden de 9 pasos): si estaba
   terminada sigue terminada; si no, vuelve al paso 1 y salta solo lo ya

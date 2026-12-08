@@ -118,6 +118,15 @@ void main() {
     expect(Guide.fromJson({}).index, 0);
   });
 
+  test('el hacha va antes de la madera y se cumple al tenerla', () {
+    final ids = [for (final s in guideSteps) s.id];
+    expect(ids.indexOf('hacha'), ids.indexOf('materiales') - 1);
+    final g = Guide(index: ids.indexOf('hacha'));
+    expect(g.update(const GuideSnapshot()), isFalse);
+    expect(g.update(const GuideSnapshot(hasAxe: true)), isTrue);
+    expect(g.current!.id, 'materiales');
+  });
+
   test('el panel de controles no repite secciones y tiene F1', () {
     final titles = controlSections.map((s) => s.$1).toList();
     expect(titles.toSet().length, titles.length);
