@@ -109,6 +109,10 @@ class SnowUniforms {
   void applyTo(PreprocessedMaterial m) {
     if (_applied[m] == version) return;
     _applied[m] = version;
+    // Solo `terrain.fmat` tiene la nieve: la granja y la obra usan
+    // `scenery.fmat`, y escribirle un parámetro que no tiene lanza en
+    // cada cuadro y congela el mundo (prueba del 2026-12-08).
+    if (!m.parameters.hasParameter('weather_snow')) return;
     final p = m.parameters
       ..setVec4('weather_snow', snow)
       ..setVec4('trail_box', box);
