@@ -61,6 +61,9 @@ class _Live {
   double fade = 0;
   bool leaving = false;
 
+  /// La cámara se le metió en el cuerpo: no se dibuja (§4.8.1).
+  bool cameraInside = false;
+
   /// Saltitos que le quedan (s): la cría al salir del huevo (§16.5).
   double hop = 0;
 
@@ -1124,7 +1127,10 @@ class CreatureController {
     var alpha = l.clock.alpha;
 
     if (model != null) {
-      final visible = l.fade > 0;
+      // Montada, la cámara va sobre ella a propósito: nunca se oculta.
+      l.cameraInside =
+          !(isCompanion && _riding) && _cameraInside(l, game.cameraPosition);
+      final visible = l.fade > 0 && !l.cameraInside;
       model.root.visible = visible;
       // El destello de un golpe se apaga con fundido (§4.6.1).
       if (l.flashLeft > 0) {
@@ -1157,6 +1163,29 @@ class CreatureController {
       }
     }
   }
+
+  /// Si la cámara está dentro del cuerpo de [l] o de sus púas
+  /// (`criaturas.md` §4.8.1): a menos de [cameraClip] × su tamaño + 0,3 u
+  /// de alguna articulación (para volver a verse, un 30 % más lejos).
+  /// Barato: solo mira las articulaciones si el centro está cerca.
+  bool _cameraInside(_Live l, vm.Vector3 cam) {
+    final r = (cameraClip * l.genome.size + 0.3) * (l.cameraInside ? 1.3 : 1);
+    if (l.body.center.distanceTo(cam) > r + 2 * l.genome.size + 1) {
+      return false;
+    }
+    // Los marcos del cuerpo (no los mostrados: oculta no se posa).
+    final f = l.body.frames, r2 = r * r;
+    for (var o = 0; o + 2 < f.length; o += 12) {
+      final dx = f[o] - cam.x, dy = f[o + 1] - cam.y, dz = f[o + 2] - cam.z;
+      if (dx * dx + dy * dy + dz * dz < r2) return true;
+    }
+    return false;
+  }
+
+  /// Cuánto del tamaño de la criatura cuenta como «dentro» para la
+  /// cámara (§4.8.1): sus púas y cola llegan a ~0,35 × tamaño de una
+  /// articulación.
+  static const cameraClip = 0.35;
 
   /// [s] para [l], con la línea de vista (§5.2.1): solo se calcula si
   /// estás donde te vería; si no, da igual.

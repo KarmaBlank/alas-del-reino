@@ -680,6 +680,17 @@ Varias criaturas, al salir corriendo, traspasaban el suelo.
   (sin saltos).
 - Las compañeras propias van siempre en A mientras estén a la vista.
 
+#### 4.8.1 La cámara no se mete en el cuerpo (2026-12-08, pedido del dueño)
+
+En tercera persona, con la compañera afuera o peleando contra una
+salvaje de cerca, la cámara quedaba dentro del cuerpo y las púas tapaban
+media pantalla. Regla: si la cámara está a menos de `0,35 × tamaño +
+0,3` u de alguna articulación de la criatura, esa criatura no se dibuja
+ese cuadro; vuelve a verse al alejarse un 30 % más (sin parpadeo en el
+borde). Montada nunca se oculta (la cámara va sobre ella a propósito).
+Costo: una distancia al centro por criatura y, solo si está cerca, una
+por articulación.
+
 ## 5. Vida salvaje
 
 ### 5.1 Aparición (determinista)

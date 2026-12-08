@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_scene/scene.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
@@ -54,13 +56,15 @@ class BodyWeapon {
   static final vm.Vector3 _handAt = vm.Vector3(0, -0.044, 0);
 
   /// Pone los brazos de [t] con el arma [id] de clase [kind] en la pose
-  /// [pose]; [pitch]: cuánto mira abajo la cámara (para el arco).
+  /// [pose]; [pitch]: cuánto mira abajo la cámara (para el arco);
+  /// [loaded]: si quedan flechas (la flecha va encordada en reposo).
   void apply(
     TravelerModel t,
     WeaponKind kind,
     String id,
     WeaponPose pose, {
     double pitch = 0,
+    bool loaded = true,
   }) {
     final off = pose.off;
     final twist = BodyArms.twist(kind, yaw: pose.yaw, off: off);
@@ -91,7 +95,9 @@ class BodyWeapon {
     if (left != null) {
       final ls = _arm(t, 1, BodyArms.leftShoulder, BodyArms.leftPole, left);
       _place(_left, ls, left);
-      if (kind == WeaponKind.bow) _string(ls, rs, off, pose.extend);
+      if (kind == WeaponKind.bow) {
+        _string(ls, rs, off, pose.extend, loaded: loaded);
+      }
     }
     if (kind == WeaponKind.caster) {
       orb.scale = vm.Vector3.all(0.6 + 0.6 * off.clamp(0.0, 1.0));
@@ -115,11 +121,13 @@ class BodyWeapon {
         : ArmIk.item(s.forearm, along, wide);
   }
 
-  /// La cuerda y la flecha (§18.17), en el tronco: de las puntas del arco
-  /// a la mano derecha mientras tensa ([draw] > 0); si no, la cuerda
-  /// recta detrás del agarre. La flecha va de la mano hacia el agarre y
-  /// asoma apenas delante del arco; al soltar ([release] > 0) no hay.
-  void _string(ArmSolve left, ArmSolve right, double draw, double release) {
+  /// La cuerda y la flecha (§18.17, §18.18), en el tronco: de las puntas
+  /// del arco a la mano derecha mientras tensa ([draw] > 0); si no, la
+  /// cuerda recta detrás del agarre. La flecha va de la cuerda hacia el
+  /// agarre y asoma delante del arco: encordada desde el reposo si
+  /// quedan flechas ([loaded]); al soltar ([release] > 0) no hay.
+  void _string(ArmSolve left, ArmSolve right, double draw, double release,
+      {bool loaded = true}) {
     final q = left.forearm * bow.rotation;
     vm.Vector3 onBow(vm.Vector3 p) => left.hand + q.rotated(p);
     final up = onBow(ResourceMeshes.bowTip(1)),
@@ -128,10 +136,12 @@ class BodyWeapon {
     final nock = drawing ? right.hand.clone() : ((up + down)..scale(0.5));
     _segment(bowString[0], up, nock);
     _segment(bowString[1], down, nock);
-    bowArrow.visible = drawing;
-    if (!drawing) return;
+    final shown = loaded && release <= 0;
+    bowArrow.visible = shown;
+    if (!shown) return;
     final dir = (left.hand - nock)..normalize();
-    final len = nock.distanceTo(left.hand) + arrowPast;
+    // Nunca más corta que la de verdad: en reposo asoma casi entera.
+    final len = math.max(arrowLength, nock.distanceTo(left.hand) + arrowPast);
     bowArrow
       ..position = nock + dir * len
       ..rotation = vm.Quaternion.fromTwoVectors(vm.Vector3(0, 0, 1), dir)

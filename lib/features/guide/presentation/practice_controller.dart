@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
 import '../../camp/presentation/camp_controller.dart';
+import '../../coop/domain/radar.dart';
 import '../../combat/domain/combat_items.dart';
 import '../../combat/presentation/combat_controller.dart';
 import '../../interaction/domain/interact_target.dart';
@@ -13,6 +14,7 @@ import '../data/practice_site.dart';
 import '../domain/combat_course.dart';
 import '../domain/practice_clearing.dart';
 import 'guide_controller.dart';
+import 'practice_marks.dart';
 
 /// El claro de práctica y su armero (`tutorial_combate.md` §2 y §5): lo
 /// busca cuando hay mundo, pone las piezas, abre la tira de estilos con
@@ -93,46 +95,59 @@ class PracticeController {
 
   static const radarId = -2;
 
-  /// Una marca en pantalla sobre la pieza del subpaso (§2.1): el armero
-  /// al elegir, el muñeco para pegar, el de brazo para esquivar y
-  /// defenderte, la diana con arco o bastón. Adentro del claro la
-  /// brújula ya no guía; esta marca sí. Se ve a < 60 u, más tenue lejos.
-  List<({vm.Vector3 at, String name, double far})> tags() {
-    final me = _me, p = _pieces;
-    if (p == null || me == null || !guide.inCourse) return const [];
+  /// Las metas ◇ en pantalla sobre la pieza del subpaso (§2.1): el
+  /// armero hasta que eliges estilo, el muñeco para pegar, el de brazo
+  /// para esquivar y defenderte, la diana con arco o bastón. Siempre a la
+  /// vista ([PracticeMarks]), a cualquier distancia, con los metros que
+  /// faltan; adentro del claro la brújula ya no guía, esta marca sí.
+  List<PracticeGoal> goals() {
+    final s = game.localState;
+    final me = s.mounted ? s.bird.body.position : s.rider.position;
+    final p = _pieces;
+    if (p == null || !guide.inCourse) return const [];
     final c = guide.course;
     final melee = c.style?.melee ?? true;
-    final List<(vm.Vector3, String)> marks = switch (c.step) {
-      CourseStep.pick => [(p.rack, '⟡ Armero · E elegir estilo')],
+    final List<(vm.Vector3, String, double)> marks = switch (c.step) {
+      CourseStep.pick => [(p.rack, 'Armero · E elegir estilo', rackTop)],
       CourseStep.attack => melee
-          ? [(_nearer(me, p.dummyA, p.dummyB), '⟡ Muñeco · clic, clic, clic')]
-          : [(p.target, '⟡ Diana · 3 aciertos')],
+          ? [(_nearer(me, p.dummyA, p.dummyB), 'Muñeco · clic, clic, clic', dummyTop)]
+          : [(p.target, 'Diana · 3 aciertos', targetTop)],
       CourseStep.heavy => melee
-          ? [(_nearer(me, p.dummyA, p.dummyB), '⟡ Muñeco · mantén clic y suelta')]
-          : [(p.target, '⟡ Diana · carga a tope')],
-      CourseStep.dodge => [(p.arm, '⟡ Muñeco de brazo · Ctrl esquiva')],
+          ? [(_nearer(me, p.dummyA, p.dummyB), 'Muñeco · mantén clic y suelta', dummyTop)]
+          : [(p.target, 'Diana · carga a tope', targetTop)],
+      CourseStep.dodge => [(p.arm, 'Muñeco de brazo · Ctrl esquiva', dummyTop)],
       CourseStep.defend => switch (c.style) {
           CourseStyle.bow => [
-              (p.target, '⟡ Diana · desde 8 u'),
-              (p.arm, '⟡ Muñeco de brazo · Ctrl esquiva'),
+              (p.target, 'Diana · desde 8 u', targetTop),
+              (p.arm, 'Muñeco de brazo · Ctrl esquiva', dummyTop),
             ],
           CourseStyle.staff => [
-              (p.target, '⟡ Diana · 2 hechizos cargados'),
-              (p.arm, '⟡ Muñeco de brazo · clic derecho Barrera'),
+              (p.target, 'Diana · 2 hechizos cargados', targetTop),
+              (p.arm, 'Muñeco de brazo · clic derecho Barrera', dummyTop),
             ],
-          _ => [(p.arm, '⟡ Muñeco de brazo · clic derecho bloquea')],
+          _ => [(p.arm, 'Muñeco de brazo · clic derecho bloquea', dummyTop)],
         },
       CourseStep.bars => const [],
     };
     return [
-      for (final (at, name) in marks)
-        if (me.distanceTo(at) <= 60)
-          (
-            at: at + at.normalized() * 1.1,
-            name: name,
-            far: (me.distanceTo(at) / 60).clamp(0.0, 1.0),
-          ),
+      for (final (at, name, top) in marks)
+        (
+          at: at + at.normalized() * top,
+          name: name,
+          meters: me.distanceTo(at) * Radar.metersPerUnit,
+        ),
     ];
+  }
+
+  /// Cuánto sobre los pies de cada pieza flota su marca (u): sobre el
+  /// toldo del armero, la cabeza del muñeco y el disco de la diana.
+  static const rackTop = 1.35, dummyTop = 0.95, targetTop = 1.0;
+
+  /// Hacia dónde mira el viajero nuevo al aparecer (§2.1): al armero,
+  /// mientras el circuito no termine (null: como siempre).
+  vm.Vector3? spawnLookAt() {
+    if (!guide.course.active || game.planetSeed == null) return null;
+    return PracticeSite.of(game.flightWorld.sampler).rack;
   }
 
   static vm.Vector3 _nearer(vm.Vector3 me, vm.Vector3 a, vm.Vector3 b) =>

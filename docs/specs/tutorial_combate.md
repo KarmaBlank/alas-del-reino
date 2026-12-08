@@ -45,7 +45,7 @@ despacio, y te deja **elegir tu primer estilo**.
 
 | Pieza | Dónde | Qué es |
 |---|---|---|
-| **Armero** | al centro, de cara al inicio | un estante de madera con los **4 estilos** colgados: espada y escudo, mandoble, arco (con 20 flechas) y bastón |
+| **Armero** | al centro, de cara al inicio | un puesto con **toldo a rayas rojas y crema** (1,56 × 0,62 u, a 1 u) y un **estante a la altura del pecho** (0,33 u, paño azul) con los **4 estilos de pie**: espada y escudo, mandoble, arco (con 20 flechas) y bastón con orbe |
 | **Muñeco 1 y 2** | a 2,5 u a cada lado del armero (§2.1) | el muñeco de práctica (`TrainingDummy`, §18.5): muestra el daño, se mece |
 | **Muñeco de brazo** | a 3,5 u al frente (§2.1) | un muñeco con un brazo que barre lento, con ritmo fijo (§3) |
 | **Diana** | a 5,5 u al fondo (§2.1) | un blanco redondo para el arco y los hechizos; marca dónde pegó |
@@ -93,7 +93,8 @@ no avisaba nada y la brújula, de cerca, no guía):
 subpasos 2–6, uno se perdía; el muñeco de brazo no se encontraba):
 
 - **Una marca por subpaso**, como la del armero, sobre la pieza que
-  toca (`PracticeController.tags`):
+  toca (`PracticeController.goals`; el ⟡ de esta tabla ahora es el
+  rombo dorado de la cuarta prueba):
 
   | Subpaso | Cuerpo a cuerpo | Arco o bastón |
   |---|---|---|
@@ -110,6 +111,27 @@ subpasos 2–6, uno se perdía; el muñeco de brazo no se encontraba):
 - El claro sigue saliendo del terreno natural (no se allana): en un
   inicio de lomas, el más plano a la vista puede tener algo de
   pendiente (hasta 15°).
+
+**Cuarta prueba** (e2e9469: el orquestador no vio la marca sobre el
+armero; de cerca el punto de la brújula queda en el centro; el armero
+no se distinguía ni desde arriba):
+
+- **La marca ◇ siempre a la vista** (`PracticeMarks`): un **rombo
+  dorado** de ~30 px con borde, dibujado (no una letra: el «⟡» podía
+  no estar en la fuente) y, debajo, el nombre y **los metros que
+  faltan** (enteros bajo 100 m; 1 u = 8,5 m). Sin límite de distancia
+  (antes < 60 u y texto chico y tenue). Fuera de cuadro o detrás queda
+  **en el borde, del lado donde está, con una flecha**. Flota sobre el
+  toldo del armero (1,35 u), la cabeza del muñeco (0,95 u) o el disco
+  de la diana (1 u). Sobre el armero dura **hasta que eliges estilo**.
+- **Un armero que se lee**: toldo a rayas rojas y crema que se ve desde
+  arriba y de lejos, estante al pecho con paño azul y los 4 estilos de
+  pie y grandes (espada y escudo, mandoble, arco curvo con cuerda,
+  bastón con orbe azul). Sigue en **1 draw**. El estandarte se corre a
+  1,05 u a la izquierda para no chocar con el toldo.
+- **El viajero nuevo aparece mirando al claro** (`WorldGame.spawnLookAt`):
+  sin fogata ni cama y mientras el circuito no terminó, el viajero mira
+  al armero (antes, de lado al sol).
 
 ## 3. El muñeco de brazo
 

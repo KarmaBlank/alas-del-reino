@@ -52,6 +52,7 @@ import '../domain/weapon_pose.dart';
 import '../domain/weapons.dart';
 import '../domain/wild_strike.dart';
 import '../domain/wild_moves.dart';
+import 'bow_photo.dart';
 import 'combat_hud.dart';
 import 'fight_zone_view.dart';
 
@@ -556,6 +557,31 @@ class CombatController implements DuelHost {
   /// Puede esquivar (§4.7): montado siempre (la de la montura); a pie,
   /// con estamina y sin la guardia rota.
   bool get canDodge => _riding || (!stunned && melee.canDodge);
+
+  /// `--foto-arco` (§18.18): el guion de poses del arco.
+  void _photoTick(double dt) {
+    BowPhoto.tick(
+      dt,
+      equip: (id) {
+        final inv = camp.inventory;
+        if (inv.count(id) == 0) inv.add(id, 1);
+        if (inv.count(CombatItems.flecha) == 0) inv.add(CombatItems.flecha, 20);
+        final slot = inv.bringToBar(id, swapWith: () => camp.selected.value);
+        if (slot != null) camp.select(slot);
+      },
+      thirdPerson: (third) {
+        if (third) {
+          game
+            ..zoom(1)
+            ..zoom(8);
+        } else {
+          game
+            ..zoom(-40)
+            ..zoom(-1);
+        }
+      },
+    );
+  }
 
   /// F6 en `--prueba` (§4.8): una salvaje de tierra a 6 u delante que
   /// entra en pelea contigo. Devuelve true si la tecla es del combate.
@@ -1495,6 +1521,7 @@ class CombatController implements DuelHost {
   void _frame(double dt) {
     if (game.planetSeed == null) return;
     _clock += dt;
+    if (BowPhoto.on) _photoTick(dt);
     game
       ..walkScale = _riding ? 1 : walkFactor
       ..fallScale = equipment.fallFactor;
@@ -1573,7 +1600,8 @@ class CombatController implements DuelHost {
       ..spellColor = spellColor(_chosen)
       ..spellBarrier = spellHand.barrier;
     if (w.isBow) {
-      pose = WeaponPose.bow(bow.draw, release: _bowRelease);
+      pose = BowPhoto.pose ??
+          WeaponPose.bow(bow.draw, release: _bowRelease);
     } else if (w.isCaster) {
       // La izquierda carga (§17.4): la derecha en guardia o pinchando.
       pose = WeaponPose.of(

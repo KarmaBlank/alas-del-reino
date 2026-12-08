@@ -9,6 +9,7 @@ import '../../../core/math/node_rotation.dart';
 import '../../../core/session/test_mode.dart';
 import '../../audio/domain/sfx_rules.dart' show SfxKind;
 import '../../audio/presentation/game_sounds.dart';
+import '../../combat/domain/combat_items.dart';
 import '../../combat/domain/weapon_pose.dart';
 import '../../combat/domain/weapons.dart';
 import '../../combat/presentation/body_weapon.dart';
@@ -1640,7 +1641,8 @@ class CampController implements InventoryUiModel {
         bowString: view.bodyBowString,
         bowArrow: view.bodyBowArrow,
       )).apply(t, riderRanged ? heldKind : kind, held, weaponPose,
-          pitch: game.lookPitch);
+          pitch: game.lookPitch,
+          loaded: inventory.count(CombatItems.flecha) > 0);
     } else {
       _bodyWeapon?.hide();
     }
@@ -1684,6 +1686,7 @@ class CampController implements InventoryUiModel {
           _ => OffHand.free,
         }
         ..barrier = kind == WeaponKind.caster && spellBarrier
+        ..bowLoaded = inventory.count(CombatItems.flecha) > 0
         ..weapon = _swingT >= 0 || tool != null || axe
             ? WeaponPose.rest
             : weaponPose

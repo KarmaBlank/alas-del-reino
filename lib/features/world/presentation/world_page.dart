@@ -66,6 +66,7 @@ import '../../guide/domain/guide.dart';
 import '../../guide/presentation/guide_controller.dart';
 import '../../guide/presentation/guide_views.dart';
 import '../../guide/presentation/practice_controller.dart';
+import '../../guide/presentation/practice_marks.dart';
 import '../../interaction/presentation/bird_offer.dart';
 import '../../inventory/domain/item_catalog.dart';
 import '../../inventory/presentation/loot_feed_view.dart';
@@ -472,12 +473,9 @@ class _WorldPageState extends State<WorldPage> {
           ...?shrineBlips?.call(),
           ..._practice.radarBlips(),
         ];
-    // Y, de cerca, la marca sobre el armero (`tutorial_combate.md` §2.1).
-    final villageTags = _game.villageTags;
-    _game.villageTags = () => [
-          ...?villageTags?.call(),
-          ..._practice.tags(),
-        ];
+    // El viajero nuevo aparece mirando al claro (`tutorial_combate.md`
+    // §2.1); la marca ◇ sobre la pieza va en [PracticeMarks].
+    _game.spawnLookAt = _practice.spawnLookAt;
     // Sin manos en la pantalla de inicio (el juego corre detrás, pero no
     // estás jugando) ni en la vista de obra (cámara libre, B):
     // `primera_persona.md` §4.
@@ -1122,6 +1120,13 @@ class _WorldPageState extends State<WorldPage> {
             ),
             if (mode == ViewMode.flight)
               Positioned.fill(child: IgnorePointer(child: _Marks(game: _game))),
+            // La meta del claro de práctica, siempre a la vista (§2.1).
+            if (mode == ViewMode.flight)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: PracticeMarks(game: _game, goals: _practice.goals),
+                ),
+              ),
             // Vida junto a la mira, solo cuando no está llena (§14.1).
             if (mode == ViewMode.flight)
               Positioned.fill(

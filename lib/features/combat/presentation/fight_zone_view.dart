@@ -614,7 +614,7 @@ class FightZoneView {
       ..add(_part(SphereGeometry(radius: 0.1, segments: 8, rings: 6), lampMat,
           0, h + 0.08, 0))
       // A la izquierda del armero, visto de frente.
-      ..position = rackAt + q.rotated(vm.Vector3(-0.9, 0, -0.2))
+      ..position = rackAt + q.rotated(vm.Vector3(-1.05, 0, -0.2))
       ..rotation = q;
     root.add(n);
     _banner = n;

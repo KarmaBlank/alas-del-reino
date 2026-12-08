@@ -269,6 +269,11 @@ class WorldGame {
   List<NameTag> Function()? villageTags;
   (vm.Vector3, vm.Vector3)? Function()? spawnSpot;
 
+  /// Hacia dónde mira el viajero al aparecer sin fogata ni cama (null: de
+  /// lado al sol, como siempre): el claro de práctica mientras dure el
+  /// circuito (`tutorial_combate.md` §2.1).
+  vm.Vector3? Function()? spawnLookAt;
+
   /// El viajero (para las poses de talar y la antorcha) y la cámara.
   TravelerModel get traveler => _traveler;
   Node get cameraNode => _followCamera.node;
@@ -1990,6 +1995,13 @@ class WorldGame {
     if (spot != null) {
       final look = spot.$2 - dir * spot.$2.dot(dir);
       if (look.length2 > 1e-8) forward = look.normalized();
+    } else if (!birdGallery) {
+      final at = spawnLookAt?.call();
+      if (at != null) {
+        final to = at.normalized() - dir;
+        final look = to - dir * to.dot(dir);
+        if (look.length2 > 1e-12) forward = look.normalized();
+      }
     }
     // En coop, los invitados aparecen detrás del anfitrión, alternando
     // lados, mirando hacia el mismo lado: al entrar lo ven adelante (§6).

@@ -2014,3 +2014,52 @@ ojo con 50°, que con `bowForFov` se ve igual con 100°):
 
 **La mira**: sin cambios (4 marcas que se cierran de 26 a 4 px). Ahora
 la flecha va de verdad a su centro también en 3.ª persona.
+
+### 18.18 El arco rehecho, encordado y con su curva (prueba de e2e9469, 2026-12-08)
+
+Con capturas del juego: en reposo era **un palo recto** delante de la
+mira; tenso, la cuerda era **una barra blanca gruesa**, la mano derecha
+enorme abajo a la derecha y el arco casi no se veía; **no había flecha
+encordada**; el arco iba abajo al centro **tapando la mira**; al soltar
+volvía a ser un palo, sin vibrar ni flecha saliendo. Se rehízo modelo y
+pose (`HandView._buildBow`, `bowLayout`; referencia de pose: arco casi
+vertical a la izquierda, la flecha apunta a la mira y la mano que tira
+llega a la mejilla):
+
+- **Modelo**: cada brazo son **5 tramos** que se afinan del agarre a la
+  punta (~14 a ~6 px a 0,4 u), madera en **2 tonos** (cuerpo castaño y
+  puntas recurvas de cuerno oscuro) y **agarre forrado** en cuero. La
+  curva es una parábola hacia la cuerda (0,032 u en la punta; +0,026 a
+  tope) con **recurva** en el último 28 % (0,016 u hacia afuera; la
+  mitad a tope). La cuerda mide **~1,5 px** y es de **cáñamo crudo**
+  (lineal 0,3 / 0,25 / 0,15: con sol ya no sale blanca). Flecha: astil,
+  punta en rombo y plumas rojas.
+- **La curva se ve**: de canto (el plano del arco pasando por el ojo) la
+  curva iba hacia la cámara y el arco era una línea. El arco gira
+  **55°** sobre su eje (`bowTwist`): la curva mira a la derecha y atrás;
+  el agarre se aparta > 12 px de la recta entre las puntas en reposo y
+  más a tope.
+- **Lugar**: inclinado **20°**, el agarre a **0,4 u** del ojo, abajo a
+  la izquierda (30–47 % del ancho); la punta de arriba queda bajo la
+  mira y > 60 px a su izquierda: **la mira siempre libre**. El arco
+  ocupa 40–70 % del alto.
+- **Encordada desde que tomas el arco**: con flechas en la mochila la
+  derecha ya tiene la flecha en la cuerda, un poco tirada (`bowReady`: el
+  **40 %** del camino a la mejilla, así no tapa el puño). Sin flechas, la derecha queda fuera de cuadro y no hay
+  flecha. La flecha **siempre apunta a la mira** (su línea pasa por el
+  centro de la pantalla) y cruza el arco junto al puño.
+- **Tensar con easing** (`1 − (1 − d)²`: rápido al principio, lento al
+  final) hasta la mejilla: **bajo el ojo, apenas a la izquierda y fuera
+  de cuadro** (`bowAnchor` −0,035, −0,11, 0,15): ni el borde del puño
+  entra en la pantalla; la cuerda sale del cuadro hacia la mano.
+- **Soltar** (0,25 s): la mano sigue atrás (`bowFollow`) el primer
+  25 %, la cuerda vuelve y **vibra** (3 vaivenes), sin flecha en el
+  arco (salió volando, §18.17); al final la mano vuelve a la cuerda con
+  **otra flecha** (si quedan).
+- **3.ª persona** (`BodyWeapon`): también **encordada en reposo** si
+  quedan flechas (asoma su largo entero delante del agarre); al soltar
+  no hay hasta la próxima.
+- **Test** (`bow_view_test`): alto, lugar y mira libre; la curva se ve;
+  el puño no se mueve; encordada en reposo (y nada sin flechas); la mano
+  tensa fuera de cuadro; la flecha por la mira en reposo, a medias y a
+  tope; el easing; soltar con vibración y flecha nueva; igual con 100°.

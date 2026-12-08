@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'app/app.dart';
 import 'core/session/test_mode.dart';
 import 'core/session/test_sandbox.dart';
+import 'features/combat/presentation/bow_photo.dart';
 import 'features/coop/presentation/coop_controller.dart';
 import 'features/race/presentation/race_controller.dart';
 import 'features/world/domain/render_quality.dart';
@@ -28,6 +29,13 @@ import 'features/world/presentation/world_game.dart';
 /// guardado aparte que se borra en cada arranque (`guia.md` §6).
 Future<void> main(List<String> args) async {
   TestMode.on = args.contains('--prueba');
+  // `--foto-arco <carpeta>`: guion de capturas del arco (`combate.md`
+  // §18.18); va con `--prueba` (no toca el guardado).
+  final photo = args.indexOf('--foto-arco');
+  if (photo >= 0 && photo + 1 < args.length) {
+    BowPhoto.dir = args[photo + 1];
+    TestMode.on = true;
+  }
   // `--prueba` corre con su propio APPDATA: se relanza aislado y este
   // proceso se cierra antes de abrir la ventana.
   if (TestMode.on && await TestSandbox.relaunch(args)) exit(0);
