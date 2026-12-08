@@ -448,12 +448,6 @@ class _WorldPageState extends State<WorldPage> {
       ..stableBase = (() => _building.stableBase)
       ..toChest = _building.helpToChest;
     _wild.fishing.windowScale = _farm.fishingScale;
-    // Ayudantes del establo en la granja (`granja.md` §9).
-    _farm
-      ..party = (() => _creatures.party)
-      ..stableBase = (() => _building.stableBase)
-      ..toChest = _building.helpToChest;
-    _wild.fishing.windowScale = _farm.fishingScale;
     // Afuera contigo (§9.2): la de carga suma casillas a las alforjas y
     // la que mina da un bloque más de cada 3; en la base, las ayudantes
     // caminan a la huerta o al corral (§9.1).
