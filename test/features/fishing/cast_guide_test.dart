@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:alas_del_reino/features/fishing/domain/cast_guide.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vector_math/vector_math.dart' as vm;
@@ -56,5 +58,66 @@ void main() {
     expect(CastGuide.lostNotice('Cayó en tierra'), CastGuide.landText);
     expect(CastGuide.lostNotice('Se fue sin picar'), CastGuide.escapedText);
     expect(CastGuide.lostNotice('Se rompió el sedal'), 'Se rompió el sedal');
+  });
+
+  group('el corcho cae donde apunta la mira (§4.2.7)', () {
+    // Suelo plano y = 1000 (radio por dirección); el viajero encima.
+    double surface(vm.Vector3 d) => 1000 / d.y;
+    final from = vm.Vector3(0, 1000.12, 0);
+    final eye = vm.Vector3(0, 1000.3, 0);
+    final body = vm.Vector3(0, 0, 1);
+    double flat(vm.Vector3 p) => math.sqrt(p.x * p.x + p.z * p.z);
+    vm.Vector3 lookDown(double rad) =>
+        vm.Vector3(0, -math.sin(rad), math.cos(rad));
+
+    test('pega donde mira si la carga alcanza', () {
+      final out = vm.Vector3.zero();
+      // Baja 0,3 u en ~6 u: ~2,86°.
+      final look = lookDown(math.atan(0.3 / 6));
+      CastGuide.target(eye, look, from, body, up, 1, surface, out);
+      expect(flat(out), closeTo(6, 0.05));
+      expect(out.z, greaterThan(0));
+    });
+
+    test('a 12 u también (antes el tope era 6)', () {
+      final out = vm.Vector3.zero();
+      CastGuide.target(eye, lookDown(math.atan(0.3 / 12)), from, body, up, 1,
+          surface, out);
+      expect(flat(out), closeTo(12, 0.1));
+    });
+
+    test('si la carga no alcanza, cae al alcance', () {
+      final out = vm.Vector3.zero();
+      CastGuide.target(eye, lookDown(math.atan(0.3 / 12)), from, body, up,
+          0.2, surface, out);
+      expect(flat(out), closeTo(CastGuide.reach(0.2), 1e-6));
+    });
+
+    test('mirando al cielo cae al alcance hacia la mira', () {
+      final out = vm.Vector3.zero();
+      final look = vm.Vector3(1, 0.5, 0).normalized();
+      CastGuide.target(eye, look, from, body, up, 1, surface, out);
+      expect(flat(out), closeTo(CastGuide.maxReach, 1e-6));
+      expect(out.x, closeTo(CastGuide.maxReach, 1e-6));
+    });
+
+    test('mirando a los pies cae a 1,5 u', () {
+      final out = vm.Vector3.zero();
+      CastGuide.target(eye, lookDown(1.3), from, body, up, 1, surface, out);
+      expect(flat(out), closeTo(CastGuide.minReach, 1e-6));
+    });
+  });
+
+  test('se pesca parado en agua bajita, no flotando ni montado', () {
+    bool can({bool foot = true, bool ground = true, bool water = false,
+            double depth = 0}) =>
+        CastGuide.canFish(
+            onFoot: foot, grounded: ground, inWater: water, depth: depth);
+    expect(can(), isTrue);
+    expect(can(water: true, depth: 0.05), isTrue);
+    expect(can(water: true, depth: CastGuide.wadeMaxDepth), isTrue);
+    expect(can(water: true, depth: 0.5), isFalse);
+    expect(can(ground: false), isFalse);
+    expect(can(foot: false), isFalse);
   });
 }

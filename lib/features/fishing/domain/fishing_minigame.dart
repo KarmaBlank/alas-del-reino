@@ -65,7 +65,7 @@ abstract final class FishingTuning {
   static const breakHoldSec = 0.4;
   static const reelSpeed = 1.0;
   static const landDist = 0.7;
-  static const lineExtra = 6.0, lineMax = 12.0;
+  static const lineExtra = 6.0, lineMax = 20.0;
   static const warnSec = 0.45, graceSec = 0.35, hookGraceSec = 0.6;
   static const recoverDecay = 0.8, recoverMin = 0.35;
   static const jumpSec = 0.6;

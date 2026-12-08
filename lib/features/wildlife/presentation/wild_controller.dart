@@ -92,6 +92,15 @@ class WildHud {
   bool noticeRed = false;
   double noticeAlpha = 0;
 
+  /// Anillo de dónde caerá el corcho (§4.2.7): puntos en ejes de la
+  /// cámara (x, y, z por punto), su centro, si es agua y el campo
+  /// vertical de la cámara (rad) para proyectarlo.
+  bool aimOn = false, aimWater = false;
+  final List<double> aimRing =
+      List<double>.filled(3 * (CastGuide.ringPoints + 1), 0);
+  final List<double> aimCenter = List<double>.filled(3, 0);
+  double fovY = 1;
+
   /// Carga del lance (−1: no se carga).
   double charge = -1;
 
@@ -627,7 +636,7 @@ class WildController {
 
   // Apuntar y leer el lance (§4.2.6): dónde caería con la carga de
   // ahora, los anillos de agua y el cartel de los finales.
-  final vm.Vector3 _aimTo = vm.Vector3.zero(), _aimDir = vm.Vector3.zero();
+  final vm.Vector3 _aimTo = vm.Vector3.zero();
   bool _aimInWater = false;
   double _ringT = -1, _noticeT = 0;
   String? _notice;
@@ -648,6 +657,23 @@ class WildController {
   bool _lastWarn = false, _fishDrawn = false;
 
   bool get _rodInHand => camp.inHand?.id == Items.cana;
+
+  /// A pie y tocando suelo; en el agua, solo si es bajita (§4.2.7).
+  bool get _canFish {
+    final ride = game.localState;
+    final rider = ride.rider;
+    var depth = 0.0;
+    if (rider.inWater) {
+      final d = rider.position.normalized();
+      final w = game.flightWorld;
+      depth = w.surfaceRadius(d) - w.floorRadius(d);
+    }
+    return CastGuide.canFish(
+        onFoot: !ride.mounted && !ride.mounting,
+        grounded: rider.isGrounded,
+        inWater: rider.inWater,
+        depth: depth);
+  }
 
   /// La pelea toma A/D y el stick (§4.2.2): el viajero no camina. Lo
   /// llama la página con la entrada del cuadro.
@@ -671,7 +697,7 @@ class WildController {
   bool _onUse(ItemStack? hand) {
     if (hand == null) return false;
     if (hand.id == Items.cana) {
-      if (!camp.groundedOnFoot) {
+      if (!_canFish) {
         camp.say('Pesca con los pies en el suelo');
         return true;
       }
@@ -711,11 +737,10 @@ class WildController {
     final cam = game.cameraNode.globalTransform;
     _tmp.setValues(cam[8], cam[9], cam[10]);
     if (_tmp.length2 > 1e-12) _tmp.normalize();
-    CastGuide.direction(_tmp, _fwd, _up, _aimDir);
-    out
-      ..setFrom(_pos)
-      ..addScaled(_aimDir, 1.5 + 4.5 * power)
-      ..normalize();
+    // Donde pega la mira, dentro del alcance de la carga (§4.2.7).
+    CastGuide.target(game.cameraPosition, _tmp, _pos, _fwd, _up, power,
+        w.surfaceRadius, out);
+    out.normalize();
     final water = w.isWater(out);
     out.scale(w.surfaceRadius(out));
     return water;
@@ -774,7 +799,7 @@ class WildController {
   void _updateFishing(double dt) {
     final view = _view!;
     final first = game.firstPersonAmount > 0.5;
-    final hold = _rodInHand && camp.groundedOnFoot && !camp.busy;
+    final hold = _rodInHand && _canFish && !camp.busy;
     view.rodInHand.visible = hold && !first;
     _rodAim.step(fishing, dt, _clock);
     final viewTip = _placeRodView(first && hold);
@@ -850,7 +875,7 @@ class WildController {
     // Lejos de la boya: se recoge sola.
     if (fishing.active &&
         ph != FishPhase.charging &&
-        _castTo.distanceTo(_pos) > 9) {
+        _castTo.distanceTo(_pos) > 16) {
       fishing.reelIn();
     }
 
@@ -865,7 +890,8 @@ class WildController {
           ..scale(1 - t)
           ..addScaled(_castTo, t)
           ..addScaled(_up,
-              math.sin(t * math.pi) * (0.5 + 0.15 * fishing.castDistance));
+              math.sin(t * math.pi) *
+                  (0.5 + 0.15 * _castFrom.distanceTo(_castTo)));
       case FishPhase.waiting || FishPhase.bite:
         final d = _castTo.normalized();
         var y = math.sin(_clock * 2 * math.pi * 1.3) * 0.02;
@@ -1025,12 +1051,7 @@ class WildController {
   /// Un anillo plano de [rad] u en la superficie en [at] (24 tramos de
   /// grosor [width]).
   void _ring(PartBatch b, vm.Vector3 at, double rad, double width, int rgb) {
-    _upAt(at, _u);
-    // Dos ejes del plano tangente en [at].
-    _ringA.setValues(_u.x.abs() < 0.9 ? 1 : 0, _u.x.abs() < 0.9 ? 0 : 1, 0);
-    _u.crossInto(_ringA, _ringA);
-    _ringA.normalize();
-    _u.crossInto(_ringA, _ringB);
+    _tangentAt(at);
     _ringC
       ..setFrom(_u)
       ..scale(at.length + 0.006);
@@ -1050,6 +1071,52 @@ class WildController {
       _ringC = vm.Vector3.zero(),
       _ringP = vm.Vector3.zero(),
       _ringQ = vm.Vector3.zero();
+
+  /// Dos ejes del plano tangente en [at] en [_ringA] y [_ringB] (y el
+  /// arriba en [_u]).
+  void _tangentAt(vm.Vector3 at) {
+    _upAt(at, _u);
+    _ringA.setValues(_u.x.abs() < 0.9 ? 1 : 0, _u.x.abs() < 0.9 ? 0 : 1, 0);
+    _u.crossInto(_ringA, _ringA);
+    _ringA.normalize();
+    _u.crossInto(_ringA, _ringB);
+  }
+
+  /// El anillo de dónde caerá, en ejes de la cámara (x derecha, y
+  /// arriba, z adelante) para el HUD (§4.2.7): 25 puntos en [hud].
+  void _aimRingToHud() {
+    final on = fishing.phase == FishPhase.charging && _rodInHand && _canFish;
+    hud.aimOn = on;
+    if (!on) return;
+    final cam = game.cameraNode.globalTransform;
+    final f = vm.Vector3(cam[8], cam[9], cam[10])..normalize();
+    final u = vm.Vector3(cam[4], cam[5], cam[6])..normalize();
+    final r = u.cross(f)..normalize();
+    final eye = game.cameraPosition;
+    _tangentAt(_aimTo);
+    final rad = CastGuide.ringRadius(fishing.power);
+    final pts = hud.aimRing;
+    for (var i = 0; i <= CastGuide.ringPoints; i++) {
+      final t = i / CastGuide.ringPoints * 2 * math.pi;
+      _ringP
+        ..setFrom(_aimTo)
+        ..addScaled(_ringA, math.cos(t) * rad)
+        ..addScaled(_ringB, math.sin(t) * rad)
+        ..sub(eye);
+      pts[3 * i] = _ringP.dot(r);
+      pts[3 * i + 1] = _ringP.dot(u);
+      pts[3 * i + 2] = _ringP.dot(f);
+    }
+    _ringP
+      ..setFrom(_aimTo)
+      ..sub(eye);
+    hud
+      ..aimCenter[0] = _ringP.dot(r)
+      ..aimCenter[1] = _ringP.dot(u)
+      ..aimCenter[2] = _ringP.dot(f)
+      ..aimWater = _aimInWater
+      ..fovY = game.fovY;
+  }
 
   /// Muestra [text] en el cartel sobre la mira (§4.2.6).
   void _showNotice(String text, {bool red = false}) {
@@ -1469,17 +1536,6 @@ class WildController {
     if (_fishDrawn && _fishShow > 0.001) _drawFish(water);
     _drawLanding(water);
     final eye = game.cameraPosition;
-    // Marca de dónde caerá mientras cargas (§4.2.6).
-    if (fishing.phase == FishPhase.charging && _rodInHand) {
-      final rgb = _aimInWater ? CastGuide.ringWater : CastGuide.ringLand;
-      final w = math.max(0.004, 0.0015 * _aimTo.distanceTo(eye));
-      _ring(water, _aimTo, CastGuide.ringRadius(fishing.power), w, rgb);
-      _tmp
-        ..setFrom(_aimTo)
-        ..normalize()
-        ..scale(_aimTo.length + 0.01);
-      water.ball(_tmp, w * 2, rgb);
-    }
     // Anillos de agua del corcho: al caer y, esperando, uno chico.
     if (_ringT >= 0) {
       final w = math.max(0.003, 0.001 * _castTo.distanceTo(eye));
@@ -1746,6 +1802,7 @@ class WildController {
 
   void _updateHud() {
     final fight = fishing.fighting;
+    _aimRingToHud();
     hud
       ..fight = fight
       ..tension = fishing.tension
@@ -1781,7 +1838,7 @@ class WildController {
       ];
     }
     // El aviso de lo que se puede hacer (encima del de la fase 3).
-    if (_rodInHand && camp.groundedOnFoot && !camp.busy) {
+    if (_rodInHand && _canFish && !camp.busy) {
       camp.prompt.value = switch (fishing.phase) {
         FishPhase.idle || FishPhase.won || FishPhase.lost =>
           'Mantén clic  Cargar el lance',

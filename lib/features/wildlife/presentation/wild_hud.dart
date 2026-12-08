@@ -37,6 +37,10 @@ class _HudPainter extends CustomPainter {
     final k = (size.shortestSide / 900).clamp(0.6, 1.6);
     final center = size.center(Offset.zero);
 
+    // Dónde caerá el corcho (§4.2.7): el anillo proyectado, encima de
+    // todo.
+    if (hud.aimOn) _paintAim(canvas, size, center, k);
+
     // Carga del lance: barrita bajo la mira.
     if (hud.charge >= 0) {
       final r = Rect.fromCenter(
@@ -238,6 +242,50 @@ class _HudPainter extends CustomPainter {
           ..color = hud.line > 0.8 ? _red : _ink
           ..strokeWidth = 2 * k);
     _fishGlyph(canvas, Offset(l0 + (l1 - l0) * hud.line, ly), 1, k * 0.8);
+  }
+
+  void _paintAim(Canvas canvas, Size size, Offset center, double k) {
+    final focal = size.height / 2 / math.tan(hud.fovY / 2);
+    Offset? at(List<double> p, int i) {
+      final z = p[i + 2];
+      if (z < 0.05) return null;
+      return center + Offset(p[i] / z * focal, -p[i + 1] / z * focal);
+    }
+
+    final path = Path();
+    var open = true;
+    for (var i = 0; i < hud.aimRing.length; i += 3) {
+      final o = at(hud.aimRing, i);
+      if (o == null) {
+        open = true;
+        continue;
+      }
+      if (open) {
+        path.moveTo(o.dx, o.dy);
+        open = false;
+      } else {
+        path.lineTo(o.dx, o.dy);
+      }
+    }
+    final color =
+        hud.aimWater ? const Color(0xFFCFEEFC) : const Color(0xFFE04A3A);
+    canvas.drawPath(
+        path,
+        Paint()
+          ..color = const Color(0xCC1B2630)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 7 * k);
+    canvas.drawPath(
+        path,
+        Paint()
+          ..color = color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 4 * k);
+    final c = at(hud.aimCenter, 0);
+    if (c != null) {
+      canvas.drawCircle(c, 5 * k, Paint()..color = const Color(0xCC1B2630));
+      canvas.drawCircle(c, 3.5 * k, Paint()..color = color);
+    }
   }
 
   /// Un cartel de papel con [text] centrado en [at].

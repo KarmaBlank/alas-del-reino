@@ -140,7 +140,8 @@ el alcance del golpe y la pose en la trampa, así que todo crece junto.
 - **Caña de pesca**: palo 3, cuerda 2 (a mano). Se aprende al recoger
   cuerda. Herramienta en la mano.
 - **Mantener clic** (o RT) carga el lance 1,2 s; **soltar** lanza. La
-  boya vuela 0,5 s en arco hasta **1,5 + 4,5 × carga** u delante.
+  boya vuela 0,5 s en arco hasta donde apunta la mira, con un alcance de
+  **1,5 + 12,5 × carga** u (§4.2.7).
 - Si cae en tierra: cartel «Cayó en tierra: apunta al agua» (§4.2.6). El
   lance sale hacia la mira de la cámara. Si cae en agua, flota en la
   superficie con un vaivén de olas (seno de 0,02 u, 1,3 Hz).
@@ -239,7 +240,7 @@ Según **jalar × lado del pez** (el lado es +1 si nada a la derecha):
   seguidos («Se rompió el sedal»). Pasa si recoges mientras el pez tira
   sin contrarrestar, o si recoges contrarrestando un pez muy fuerte.
 - **Se lleva el sedal**: el pez llega a la distancia del lance + 6 u
-  (tope 12 u) («Se llevó todo el sedal»). Pasa si lo sigues o no haces
+  (tope 20 u, §4.2.7) («Se llevó todo el sedal»). Pasa si lo sigues o no haces
   nada mucho rato.
 - **Clic derecho** (o B) recoge la línea y suelta el pez en cualquier
   momento, sin aviso.
@@ -365,12 +366,14 @@ caía fuera de la vista, la picada pasaba sin verse y volvía a «Mantén
 clic» sin aviso; si caía en tierra el «Cayó en tierra» era un aviso chico
 que no se notaba. Se cambia (`CastGuide`, dominio):
 
-1. **El lance sale hacia la mira**: dirección = adelante de la
+1. **El lance sale hacia la mira** (desde §4.2.7, hasta donde pega la
+   mira): dirección = adelante de la
    **cámara** aplanado sobre el suelo (en 1.ª y 3.ª persona); si la
    cámara mira casi recto abajo (menos de 0,05 de largo aplanado), el
    adelante del cuerpo. Distancia igual que antes (1,5 + 4,5 × carga u
    desde el viajero).
-2. **Marca de dónde caerá**: mientras cargas, un **anillo** en la
+2. **Marca de dónde caerá** (desde §4.2.7 se dibuja en el HUD, radio
+   0,25 + 0,35·carga): mientras cargas, un **anillo** en la
    superficie en el punto donde caería el corcho con la carga de ahora.
    Radio **0,15 + 0,25·carga** u (crece al cargar), 24 tramos, grosor
    máx(0,004; 0,0015·distancia a la cámara) u y un punto al centro.
@@ -396,6 +399,36 @@ que no se notaba. Se cambia (`CastGuide`, dominio):
 
 Presupuesto: anillos y corcho van en la misma tanda (≤ 50 piezas más en
 la carga). Sin draws nuevos.
+
+#### 4.2.7 Tercera prueba: lance a la mira, anillo en el HUD y orillas bajitas (2026-12-08)
+
+En la prueba de 3c832e9 los avisos funcionaron, pero en un lago normal
+no se podía pescar: el anillo no se veía (la hierba alta lo tapaba), el
+lance a tope llegaba a 6 u y el agua estaba a ~6 u («Cayó en tierra»), y
+al dar un paso en la orilla con agua por los tobillos ya decía «Pesca con
+los pies en el suelo». Se cambia (`CastGuide`):
+
+1. **El corcho cae donde apunta la mira.** Se lanza un rayo desde la
+   cámara por su adelante (pasos de 0,25 u y 6 bisecciones contra la
+   superficie). El **alcance** de la carga es **1,5 + 12,5·carga** u
+   (tope 14 u, medidos en el suelo desde el viajero):
+   - si el rayo pega dentro del alcance, cae ahí (nunca a menos de
+     1,5 u: mirando a los pies, cae a 1,5 u en esa dirección);
+   - si pega más lejos o no pega (mira al cielo o al horizonte), cae al
+     alcance de la carga en la dirección de la mira aplanada.
+   Así, mirando al lago y cargando, el anillo corre hacia la mira y se
+   detiene en ella. La línea se recoge sola a más de 16 u (antes 9) y el
+   tope del sedal en la pelea pasa de 12 a 20 u.
+2. **Anillo en el HUD, encima de todo.** El anillo de §4.2.6 se dibuja
+   en la pantalla (proyectado con la cámara, 24 puntos), no en el mundo:
+   la hierba y el agua no lo tapan. Trazo de 4 px con borde oscuro de
+   7 px, punto al centro; **celeste (#cfeefc) en agua, rojo (#e04a3a) en
+   tierra**; radio en el mundo 0,25 + 0,35·carga u (se ve grande a 10 u).
+3. **Pescar parado en agua bajita.** Se puede pescar a pie y tocando
+   suelo aunque estés en el agua si la hondura (superficie − fondo bajo
+   el viajero) es **≤ 0,12 u** (por debajo de la cintura). Más hondo
+   (flotando) o nadando bajo el agua, no: «Pesca con los pies en el
+   suelo».
 
 #### 4.2.4 Preguntas abiertas (con la recomendación tomada)
 
@@ -579,6 +612,10 @@ Tope de la fase 8: **≤ 15 draws más en ScenePass**, instanciado, y
 - Pez sacado (`FishLanding`, §4.2.5): sale del agua y llega a la cámara
   en 0,7 s con el arco en 0 en los extremos; se ve entero 1,3 s y se
   desvanece.
+- Apuntar el lance (`CastGuide`, §4.2.6 y §4.2.7): el rayo de la mira
+  pega en el lago y el corcho cae ahí si la carga alcanza; si no
+  alcanza, cae al alcance; mirando al cielo, al alcance; mirando a los
+  pies, a 1,5 u; se pesca con agua hasta 0,12 u y no más hondo.
 - Apuntar el lance (`CastGuide`, §4.2.6): sale hacia el adelante de la
   cámara aplanado (y el del cuerpo si mira recto abajo); el anillo crece
   con la carga; el corcho nunca se achica de su tamaño base y crece con
