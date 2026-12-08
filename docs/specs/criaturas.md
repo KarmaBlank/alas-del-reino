@@ -489,6 +489,63 @@ tenían tope.
 - Si la meta pasa el tope, gira el cuerpo.
 - La fauna de caza ya tenía tope (±1,2 rad, `pesca_y_cocina.md` §13.3).
 
+### 4.5.5 La cabeza no gira a lo loco (2026-12-08, pedido del dueño)
+
+Los animales seguían «girando la cabeza a lo loco».
+
+**Causa.** El resorte de §4.5.4 se integraba con Euler explícito. Con
+ω = 14, el paso es estable a 60 y 30 Hz. A 15 Hz (la banda de LOD de casi
+todas las criaturas visibles, §4.8) es inestable: la cabeza oscila de
+tope a tope a 360°/s sin parar. Con el modelo viejo cambia de sentido
+75 veces en 5 s.
+
+En la fauna de caza había una segunda causa: la amenaza justo detrás
+daba un giro de ±180° que cambiaba de signo, y la cabeza saltaba de
++1,2 a −1,2 rad.
+
+**Arreglo.** Las dos usan `HeadAim` (`lib/core/math/head_aim.dart`, Dart
+puro).
+
+- **Resorte crítico exacto.** Se resuelve en forma cerrada:
+  x(t) = meta + (e₀ + (v₀ + ω·e₀)·t)·e^(−ωt). Se aplica en sub-pasos de
+  como mucho 1/60 s, así es estable y da casi lo mismo a 60, 30, 15 o
+  7 Hz.
+- **Topes por especie.**
+  - Ángulo: la tabla de §4.5.4. Fauna: ±1,2 rad, ω = 9.
+  - Velocidad angular: 2π rad/s, con giro y cabeceo juntos.
+  - Las grandes giran más lento: ω y el tope de velocidad se dividen por
+    √tamaño (desde tamaño 1), con pisos de ω = 6 y 135°/s.
+  - En el tope de ángulo, la velocidad hacia afuera se pierde.
+- **Meta estable con histéresis.**
+  - Zona muerta de 0,05 rad (~3°): un blanco que se mueve a saltos de
+    10 Hz no la hace temblar.
+  - Un cambio de meta de más de 0,5 rad (~29°) tiene que sostenerse
+    0,2 s antes de seguirlo. Así, dos blancos que se alternan no la hacen
+    ir y venir, y los ojos llegan antes que la cabeza (§4.5).
+  - **Lado fijo detrás.** Con la meta detrás, la cabeza se queda en el
+    tope del lado en que estaba. Cambia de lado solo cuando la meta
+    vuelve del otro lado y a más de 0,6 rad del ±180°. El giro se envuelve
+    a ±π antes de decidir.
+- **Cuello y cabeza.** El giro se reparte: el cuello hace una parte (con
+  patas 50 %, serpientes 60 %, nadadoras 25 %) y la cabeza el resto.
+  - En el dibujo, el eslabón de la cabeza gira alrededor del siguiente
+    eslabón esa parte, y la cabeza apunta a la mirada completa.
+  - El cabeceo lo hace la cabeza; la altura del cuello ya la pone la
+    columna.
+- **Sin cambios:**
+  - La cabeza sigue estabilizada en el mundo: el giro del cuerpo se
+    descuenta.
+  - El golpe alza la cabeza enseguida, sin esperar la meta.
+  - El cuerpo sigue a paso fijo (§4.8).
+- **Test** (`test/core/head_aim_test.dart`):
+  - 60 s con metas al azar a 60, 30, 15 y 7 Hz y tres tamaños, y 60 s
+    con una criatura por plano de cuerpo a 60 y 15 Hz. Ni el ángulo ni
+    la velocidad angular pasan del tope.
+  - A 15 Hz llega a la meta sin pasarse.
+  - Una meta detrás que tiembla entre ±179° no cambia de lado.
+  - Dos metas que se alternan a 10 Hz no la hacen ir y venir.
+  - Una meta que tiembla 3° no mueve la cabeza.
+
 ### 4.6 De los eslabones a la malla: *skinning*
 
 - Cada eslabón y hueso es una **articulación**. La malla se arma una sola

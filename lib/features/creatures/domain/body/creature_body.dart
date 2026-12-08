@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:vector_math/vector_math.dart';
 
+import '../../../../core/math/head_aim.dart';
 import '../creature_family.dart';
 import '../creature_genome.dart';
 import 'leg_ik.dart';
@@ -274,7 +275,7 @@ class CreatureBody {
 
   final Vector3 _recoil = Vector3.zero(), _recoilVel = Vector3.zero();
   double _recoilLift = 0;
-  double _turnVel = 0, _lookYawVel = 0, _lookPitchVel = 0;
+  double _turnVel = 0;
   Vector3? _windupDir;
   final Vector3 _headRef = Vector3(0, 0, 1);
 
@@ -331,6 +332,21 @@ class CreatureBody {
       : (_legged ? 1.4 : 1.1);
   late final double lookPitchUp = _isSwimmer ? 0.35 : 0.7;
   late final double lookPitchDown = _isSwimmer ? 0.35 : 0.9;
+
+  /// Topes y rapidez del cuello de esta especie (§4.5.5): las grandes
+  /// giran más lento; las nadadoras casi no tienen cuello.
+  late final HeadLimits headLimits = HeadLimits(
+    yawMax: lookYawMax,
+    pitchUp: lookPitchUp,
+    pitchDown: lookPitchDown,
+    maxSpeed: lookMaxSpeed,
+    omega: lookOmega,
+    neckShare: _isSwimmer ? 0.25 : (_legged ? 0.5 : 0.6),
+  ).scaled(genome.size);
+  late final HeadAim _aim = HeadAim(headLimits);
+
+  /// La mirada (para probar): meta, rapidez angular y reparto.
+  HeadAim get headAim => _aim;
 
   /// Cabeza gacha al comer.
   static const eatPitch = 1.0;
@@ -696,10 +712,9 @@ class CreatureBody {
     } else {
       wantLook = _forward.clone();
     }
-    // Cuello y cabeza con topes reales (§4.5.4): el giro y el cabeceo se
-    // guardan respecto del cuerpo y se acercan a la meta por ese camino,
-    // así nunca pasan por detrás (antes la mirada se interpolaba como
-    // vector y podía dar la vuelta entera).
+    // Cuello y cabeza (§4.5.4, §4.5.5): giro y cabeceo respecto del
+    // cuerpo con topes, meta estable y resorte crítico exacto (estable a
+    // 60, 30 o 15 Hz). Ver `HeadAim`.
     final right = up.cross(_forward)..normalize();
     // Estabilizada en el mundo (§4.6.1): lo que giró el cuerpo desde el
     // cuadro anterior se descuenta, así la cabeza no se arrastra con él.
@@ -708,44 +723,28 @@ class CreatureBody {
       _headRef.dot(_forward),
     );
     _headRef.setFrom(_forward);
-    _lookYaw = (_lookYaw - turned).clamp(-lookYawMax, lookYawMax);
     final wx = wantLook.dot(right), wz = wantLook.dot(_forward);
-    var yaw = math.atan2(wx, wz);
+    final yaw = math.atan2(wx, wz);
     var pitch = math.atan2(wantLook.dot(up), math.sqrt(wx * wx + wz * wz));
-    // Detrás y a contramano: sigue por su lado, no cruza por la nuca.
-    if (yaw.abs() > lookYawMax && (yaw - _lookYaw).abs() > math.pi) {
-      yaw = _lookYaw.sign * lookYawMax;
-    }
-    yaw = yaw.clamp(-lookYawMax, lookYawMax);
-    pitch = pitch.clamp(-lookPitchDown, lookPitchUp);
     if (_legged && !_isSwimmer) {
       if (gesture == BodyGesture.eat) pitch = -eatPitch;
       pitch -= 0.35 * tiredness;
     }
-    // El golpe alza la cabeza un momento.
+    // El golpe alza la cabeza un momento (sin esperar a la meta).
+    final lift = _recoilLift;
     if (_recoilLift > 0) {
-      pitch = math.min(lookPitchUp, pitch + _recoilLift);
       _recoilLift *= math.exp(-8 * dt);
       if (_recoilLift < 1e-3) _recoilLift = 0;
     }
-    // Resorte crítico (ω = 14) con tope de 360°/s entre giro y cabeceo
-    // (§4.6.1): arranca y frena suave, nunca salta.
-    const w = lookOmega;
-    _lookYawVel += (w * w * (yaw - _lookYaw) - 2 * w * _lookYawVel) * dt;
-    _lookPitchVel += (w * w * (pitch - _lookPitch) - 2 * w * _lookPitchVel) * dt;
-    final sp = math.sqrt(
-      _lookYawVel * _lookYawVel + _lookPitchVel * _lookPitchVel,
+    _aim.step(
+      dt,
+      wantYaw: yaw,
+      wantPitch: pitch,
+      bodyTurn: turned,
+      lift: lift,
     );
-    if (sp > lookMaxSpeed) {
-      _lookYawVel *= lookMaxSpeed / sp;
-      _lookPitchVel *= lookMaxSpeed / sp;
-    }
-    _lookYaw += _lookYawVel * dt;
-    _lookPitch += _lookPitchVel * dt;
-    if (_lookYaw.abs() > lookYawMax) {
-      _lookYaw = _lookYaw.sign * lookYawMax;
-      _lookYawVel = 0;
-    }
+    _lookYaw = _aim.yaw;
+    _lookPitch = _aim.pitch;
     final cp = math.cos(_lookPitch);
     _lookDir
       ..setFrom(_forward)
@@ -1070,6 +1069,18 @@ class CreatureBody {
       }
       final fwd = (a - b)..normalize();
       p.addScaled(right0, wave(s));
+      // El cuello hace su parte del giro (§4.5.5): el eslabón de la
+      // cabeza gira alrededor del siguiente; la cabeza, el resto.
+      if (i == 0 && n > 1) {
+        final ny = _aim.neckYaw;
+        if (ny != 0) {
+          _sNeck.setValues(spine.pos[3], spine.pos[4], spine.pos[5]);
+          _rotAbout(p..sub(_sNeck), up, ny);
+          p.add(_sNeck);
+          _rotAbout(fwd, up, ny);
+        }
+        _neckHead.setFrom(p);
+      }
       // Respiración: el pecho se infla un poco (lo lleva la escala en Y).
       final breathe = i == 1
           ? 1 + 0.03 * math.sin(_breath * 2 * math.pi * 0.3)
@@ -1089,7 +1100,7 @@ class CreatureBody {
     }
     // Cabeza: en el eslabón 0, mirando a donde mira. En reposo sube y
     // baja apenas con la respiración (como las aves).
-    p.setValues(spine.pos[0], spine.pos[1], spine.pos[2]);
+    p.setFrom(_neckHead);
     final rest = (1 - speed / math.max(0.2, genome.size)).clamp(0.0, 1.0);
     p.addScaled(
       up,
@@ -1601,6 +1612,22 @@ class CreatureBody {
   }
 
   /// Gira [v] (unitario) hacia [target] como mucho [maxAngle] rad.
+  /// Gira [v] en su lugar [ang] rad alrededor de [axis] (unitario, mano
+  /// derecha: alrededor de arriba, + va hacia la derecha).
+  void _rotAbout(Vector3 v, Vector3 axis, double ang) {
+    final c = math.cos(ang), sn = math.sin(ang);
+    final k = axis.crossInto(v, _sRot);
+    final d = axis.dot(v) * (1 - c);
+    v
+      ..scale(c)
+      ..addScaled(k, sn)
+      ..addScaled(axis, d);
+  }
+
+  final Vector3 _sNeck = Vector3.zero(),
+      _sRot = Vector3.zero(),
+      _neckHead = Vector3.zero();
+
   static void _turnToward(Vector3 v, Vector3 target, double maxAngle) {
     final dot = v.dot(target).clamp(-1.0, 1.0);
     final ang = math.acos(dot);

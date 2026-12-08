@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:vector_math/vector_math.dart';
 
+import '../../../core/math/head_aim.dart';
 import 'game_animals.dart';
 
 /// Qué hace un animal (`pesca_y_cocina.md` §3.3 y §13.3–13.4).
@@ -75,8 +76,17 @@ class AnimalAgent {
   /// Giro de la cabeza respecto del cuerpo (rad, + a la derecha),
   /// echado (0 de pie, 1 dormido), agachado antes de huir (0–1) y giro
   /// del rumbo (rad/s, + a la derecha, para inclinarse en las curvas).
-  /// Todo suavizado.
-  double lookYaw = 0, sleepK = 0, crouch = 0, turnRate = 0;
+  /// Todo suavizado. La cabeza va con `HeadAim` (`criaturas.md` §4.5.5):
+  /// topes, resorte exacto y meta estable, sin saltar de un lado al otro
+  /// cuando la amenaza queda detrás.
+  double sleepK = 0, crouch = 0, turnRate = 0;
+  double get lookYaw => _aim.yaw;
+  late final HeadAim _aim = HeadAim(
+    const HeadLimits(yawMax: lookMax, omega: 9).scaled(def.length * size),
+  );
+
+  /// Tope del giro de la cabeza (rad, ~70°, `pesca_y_cocina.md` §13.3).
+  static const lookMax = 1.2;
 
   /// Nocturno de día ya en su casa: se desvanece (§13.4).
   bool hidden = false;
@@ -430,7 +440,7 @@ class AnimalAgent {
         _want
           ..setFrom(_threat)
           ..sub(position);
-        want = _yawTo(_want).clamp(-1.2, 1.2);
+        want = _yawTo(_want);
       case AnimalState.sleep:
         want = (id.isEven ? 1 : -1) * 0.9;
       case AnimalState.graze:
@@ -439,7 +449,7 @@ class AnimalAgent {
           _want
             ..setFrom(_threat)
             ..sub(position);
-          want = _yawTo(_want).clamp(-1.2, 1.2);
+          want = _yawTo(_want);
           _glancing = true;
         } else {
           want = 0.5 * math.sin(_clock * 0.35 + _idlePhase);
@@ -450,7 +460,7 @@ class AnimalAgent {
       default:
         want = 0;
     }
-    lookYaw = _ease(lookYaw, want, 5, dt);
+    _aim.step(dt, wantYaw: want);
   }
 
   /// Ángulo (rad, + a la derecha) de [v] respecto del rumbo, en el plano

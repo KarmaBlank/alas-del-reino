@@ -543,6 +543,9 @@ sincroniza: cada máquina ve la suya.
   el ave. Ir despacio (< 1 u/s) sigue dando la mitad de alerta.
 - **Mirar**: al entrar en alerta el animal gira primero la cabeza (hasta
   ~70°) y después el cuerpo hacia la amenaza; orejas paradas.
+  - La cabeza va con `HeadAim` (`criaturas.md` §4.5.5). Con la amenaza
+    justo detrás, la cabeza se queda de un lado; no salta de un lado al
+    otro.
 - **Huir o no**: huye si la amenaza se sigue acercando, corre (> 3 u/s)
   o está a < 0,6× la alerta (tras 0,6 s mirando). Si se queda quieta, mira hasta 4 s y vuelve a comer
   levantando la cabeza a ratos (ojeadas).
