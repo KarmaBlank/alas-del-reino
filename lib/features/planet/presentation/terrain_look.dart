@@ -14,18 +14,19 @@ void setTerrainLook(
 }) {
   final p = material.parameters
     ..setVec3('camera', camera)
-    // Origen del moteado del pasto: la cámara redondeada a 64 u.
-    ..setVec3(
-      'pattern_origin',
-      vm.Vector3(
-        (camera.x / 64).floorToDouble() * 64,
-        (camera.y / 64).floorToDouble() * 64,
-        (camera.z / 64).floorToDouble() * 64,
-      ),
-    );
+    ..setVec3('pattern_origin', patternOriginOf(camera));
   if (time != null) p.setFloat('time', time);
   if (sunDirection != null) p.setVec3('sun_dir', sunDirection);
   if (fillColor != null) p.setVec3('fill_color', fillColor);
   if (rimColor != null) p.setVec3('rim_color', rimColor);
   if (bounceColor != null) p.setVec3('bounce_color', bounceColor);
 }
+
+/// Origen del moteado del pasto (`pattern_origin`): la cámara redondeada
+/// a 64 u. Lo que se mande al shader en coordenadas del moteado (las
+/// huellas en la nieve, `clima.md` §10.8) se resta de aquí.
+vm.Vector3 patternOriginOf(vm.Vector3 camera) => vm.Vector3(
+      (camera.x / 64).floorToDouble() * 64,
+      (camera.y / 64).floorToDouble() * 64,
+      (camera.z / 64).floorToDouble() * 64,
+    );

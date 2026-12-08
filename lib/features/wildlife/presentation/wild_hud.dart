@@ -55,6 +55,24 @@ class _HudPainter extends CustomPainter {
     // distancia del pez y «¡Recoge!» con el pez cansado.
     if (hud.fight) _paintFight(canvas, center, k);
 
+    // Picada (§4.2.5): «¡Pica!» grande que parpadea sobre la mira.
+    if (hud.bite) {
+      final on = math.sin(hud.time * 2 * math.pi * 4) > -0.3;
+      _bubble(canvas, center + Offset(0, -70 * k), k * (on ? 1.15 : 1.0),
+          '¡Pica!  Clic', on ? const Color(0xF2FFE3A0) : _paper);
+    }
+
+    // El pez sacado: su nombre bajo la mira mientras se ve.
+    final caught = hud.caught;
+    if (caught != null && hud.caughtAlpha > 0.01) {
+      canvas.saveLayer(
+          null,
+          Paint()
+            ..color = Color.fromRGBO(0, 0, 0, hud.caughtAlpha.clamp(0.0, 1.0)));
+      _bubble(canvas, center + Offset(0, 120 * k), k, caught, _paper);
+      canvas.restore();
+    }
+
     // Aliento: arco de burbujas junto a la mira (solo si no está lleno).
     if (hud.breath >= 0) {
       const n = 10;
@@ -142,9 +160,13 @@ class _HudPainter extends CustomPainter {
         canvas.drawPath(arrow, fill);
         canvas.drawPath(arrow, ink);
       }
-      // El pez chiquito del lado al que nada.
-      _fishGlyph(canvas, center + Offset(hud.fishSide * 56 * k, -34 * k),
-          hud.fishSide.toDouble(), k);
+      // La tecla que toca (A o D) junto a las flechas.
+      _keyCap(canvas, center + Offset(side * 150 * k, 0), k,
+          side < 0 ? 'A' : 'D', base.withValues(alpha: 0.35 + 0.65 * pulse));
+      // Del otro lado, el pez chiquito que tira hacia allá.
+      final fishSide = -side;
+      _fishGlyph(canvas, center + Offset(fishSide * 80 * k, 0), fishSide, k);
+      _label(canvas, center + Offset(fishSide * 80 * k, 18 * k), k, 'tira');
     } else {
       // Cansado: «¡Recoge!» latiendo, con el clic izquierdo.
       final s = hud.reeling ? 1.0 : 1 + 0.08 * math.sin(t * 2 * math.pi * 2.5);
@@ -203,6 +225,56 @@ class _HudPainter extends CustomPainter {
           ..color = hud.line > 0.8 ? _red : _ink
           ..strokeWidth = 2 * k);
     _fishGlyph(canvas, Offset(l0 + (l1 - l0) * hud.line, ly), 1, k * 0.8);
+  }
+
+  /// Un cartel de papel con [text] centrado en [at].
+  void _bubble(Canvas canvas, Offset at, double k, String text, Color bg) {
+    final tp = TextPainter(
+      text: TextSpan(
+          text: text,
+          style: TextStyle(
+              color: _ink, fontSize: 24 * k, fontWeight: FontWeight.w800)),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    final box = Rect.fromCenter(
+        center: at, width: tp.width + 28 * k, height: tp.height + 12 * k);
+    final rr = RRect.fromRectAndRadius(box, Radius.circular(9 * k));
+    canvas.drawRRect(rr, Paint()..color = bg);
+    canvas.drawRRect(rr, _stroke..strokeWidth = 2 * k);
+    tp.paint(canvas, Offset(box.left + 14 * k, box.top + 6 * k));
+  }
+
+  /// Texto chico centrado (sin fondo).
+  void _label(Canvas canvas, Offset at, double k, String text) {
+    final tp = TextPainter(
+      text: TextSpan(
+          text: text,
+          style: TextStyle(
+              color: const Color(0xFFF3EAD7),
+              fontSize: 13 * k,
+              fontWeight: FontWeight.w700,
+              shadows: const [Shadow(color: _ink, blurRadius: 3)])),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    tp.paint(canvas, at - Offset(tp.width / 2, 0));
+  }
+
+  /// Una tecla dibujada con su letra.
+  void _keyCap(Canvas canvas, Offset at, double k, String key, Color fill) {
+    final box = Rect.fromCenter(center: at, width: 34 * k, height: 34 * k);
+    final rr = RRect.fromRectAndRadius(box, Radius.circular(6 * k));
+    canvas.drawRRect(rr.shift(Offset(0, 3 * k)), Paint()..color = _ink);
+    canvas.drawRRect(rr, Paint()..color = const Color(0xFFFFFFFF));
+    canvas.drawRRect(rr, Paint()..color = fill);
+    canvas.drawRRect(rr, _stroke..strokeWidth = 2 * k);
+    final tp = TextPainter(
+      text: TextSpan(
+          text: key,
+          style: TextStyle(
+              color: _ink, fontSize: 20 * k, fontWeight: FontWeight.w900)),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    tp.paint(canvas, at - Offset(tp.width / 2, tp.height / 2));
   }
 
   /// Un pez de perfil mirando a [dir] (−1 izquierda, +1 derecha).

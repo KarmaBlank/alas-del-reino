@@ -142,6 +142,19 @@ class GrassTilesRenderer {
 
   void setClouds(CloudField field) => setCloudShadowParams(_material, field);
 
+  double _snow = -1, _snowLine = -1;
+
+  /// La nieve fresca la tapa (`clima.md` §10.8): [cover] 0..1 sobre la cota
+  /// [line] (u sobre el mar).
+  void setSnow(double cover, double line) {
+    if ((cover - _snow).abs() < 0.003 && (line - _snowLine).abs() < 0.5) {
+      return;
+    }
+    _snow = cover;
+    _snowLine = line;
+    _material.parameters.setVec4('snow', vm.Vector4(cover, line, 0, 0));
+  }
+
   void update({
     required vm.Vector3 camera,
     required vm.Vector3 player,

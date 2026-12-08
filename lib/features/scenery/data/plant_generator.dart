@@ -420,7 +420,7 @@ class _Grower {
           // Las matas solo usan su malla completa (capa de un nivel, §13).
           if (tree) coarse.append(_massShells(coarse: true));
         }
-        fine.append(_clusterCards(tree ? 150 : 70, s.card * (tree ? 0.95 : 0.85)));
+        fine.append(_clusterCards(tree ? 100 : 50, s.card * (tree ? 0.95 : 0.85)));
         coarse.append(_clusterCards(tree ? 16 : 5, s.card * (tree ? 1.6 : 1.5)));
     }
     final berries = kind == PlantKind.berryBush;

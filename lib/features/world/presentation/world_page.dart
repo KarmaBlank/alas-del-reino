@@ -160,6 +160,8 @@ class _WorldPageState extends State<WorldPage> {
     ],
     // El ¡pum! de cada pisada, más suave lejos (`colosales.md` §9.5).
     step: (d, s) => GameSounds.colossusStep(distance: d, size: s),
+    // La gente del pueblo del lomo habla como en las aldeas (§10.1).
+    talk: (v, p) => _villages.talkTo(v, p),
   );
 
   /// La música sintetizada (`audio.md` §8).
@@ -458,6 +460,7 @@ class _WorldPageState extends State<WorldPage> {
     _camp.offerSources.addAll([
       _building.interactOffers,
       _villages.interactOffers,
+      _colossus.interactOffers,
       _creatures.interactOffers,
       () => birdOffers(_game, feed: _combat.feedBird),
       _practice.interactOffers,

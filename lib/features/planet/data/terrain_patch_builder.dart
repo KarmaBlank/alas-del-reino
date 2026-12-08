@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:vector_math/vector_math.dart' show Vector3;
+
 import '../../digging/domain/voxel_grid.dart';
 import '../../weather/domain/puddles.dart';
 import '../domain/terrain_lod.dart';
@@ -14,6 +16,7 @@ class MeshArrays {
     required this.normals,
     required this.colors,
     required this.indices,
+    this.uvs,
   });
 
   /// 3 floats por vértice (x, y, z).
@@ -27,6 +30,11 @@ class MeshArrays {
 
   /// 3 índices por triángulo, en sentido antihorario visto desde afuera.
   final Uint32List indices;
+
+  /// 2 floats por vértice, solo con `canopy`: x cuánto tapan las copas el
+  /// suelo, y 10 + qué parte son pinos (el 10 marca que es terreno: las
+  /// piezas de los puntos de interés usan el mismo material con su uv).
+  final Float32List? uvs;
 
   int get vertexCount => positions.length ~/ 3;
   int get triangleCount => indices.length ~/ 3;
@@ -45,8 +53,14 @@ class MeshArrays {
 /// [sinkChunks]: trozos de voxels (`picar.md` §5): los vértices con todo
 /// su alrededor dentro de esos trozos se hunden [VoxelGrid.sink] para que
 /// el terreno de alturas quede bajo los cubitos (y no tape los hoyos).
+///
+/// [canopy]: la alfombra de copas (`scenery_v2.md` §19) en cada vértice,
+/// de la escenografía (este feature no la conoce: se la pasan).
 MeshArrays buildTerrainPatch(TerrainSampler sampler, PatchKey key, int res,
-    {Set<int>? sinkChunks}) {
+    {Set<int>? sinkChunks,
+    ({double cover, double pine}) Function(
+            Vector3 p, TerrainSample s, double height)?
+        canopy}) {
   final radius = sampler.config.radius;
   final maxElevation = sampler.config.maxElevation;
   final step = key.size / res;
@@ -56,6 +70,7 @@ MeshArrays buildTerrainPatch(TerrainSampler sampler, PatchKey key, int res,
   final grid = Float64List(side * side * 3);
   final vertexCount = (res + 1) * (res + 1);
   final colors = Float32List((vertexCount + 4 * res) * 4);
+  final uvs = canopy == null ? null : Float32List((vertexCount + 4 * res) * 2);
 
   for (var j = -1; j <= res + 1; j++) {
     for (var i = -1; i <= res + 1; i++) {
@@ -71,6 +86,14 @@ MeshArrays buildTerrainPatch(TerrainSampler sampler, PatchKey key, int res,
           ..[c + 1] = s.color.g
           ..[c + 2] = s.color.b
           ..[c + 3] = 1;
+        if (uvs != null) {
+          final h = radius + e * maxElevation;
+          final cv = canopy!(Vector3(d.x * h, d.y * h, d.z * h), s, e * maxElevation);
+          final t = (j * (res + 1) + i) * 2;
+          uvs
+            ..[t] = cv.cover
+            ..[t + 1] = 10 + cv.pine;
+        }
       } else {
         e = sampler.elevation(d.x, d.y, d.z);
       }
@@ -182,6 +205,10 @@ MeshArrays buildTerrainPatch(TerrainSampler sampler, PatchKey key, int res,
     for (var c = 0; c < 4; c++) {
       colors[dst * 4 + c] = colors[src * 4 + c];
     }
+    if (uvs != null) {
+      uvs[dst * 2] = uvs[src * 2];
+      uvs[dst * 2 + 1] = uvs[src * 2 + 1];
+    }
   }
   for (var k = 0; k < ring.length; k++) {
     final a = ring[k], b = ring[(k + 1) % ring.length];
@@ -195,6 +222,7 @@ MeshArrays buildTerrainPatch(TerrainSampler sampler, PatchKey key, int res,
     normals: normals,
     colors: colors,
     indices: Uint32List.fromList(indices),
+    uvs: uvs,
   );
 }
 

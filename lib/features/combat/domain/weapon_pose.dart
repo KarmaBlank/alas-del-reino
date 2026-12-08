@@ -226,13 +226,16 @@ class WeaponPose {
 
   /// El arco: con la tensión (0–1) la mano va al centro, sube y se aleja
   /// hacia atrás; [release] (1 → 0 en [bowReleaseTime] tras soltar) es el
-  /// tirón hacia adelante del tiro.
+  /// tirón hacia adelante del tiro. Con el arco, [extend] lleva [release]
+  /// tal cual: la vista arma con él el seguimiento de la mano al soltar
+  /// (`combate.md` §18.17; en [z] llegaba ×0,05 y no se veía).
   static WeaponPose bow(double draw, {double release = 0}) => WeaponPose(
     x: -0.05 * draw,
     y: 0.02 * draw,
     z: -0.08 * draw + 0.05 * release,
     pitch: -0.25 * release,
     roll: 0.15 * draw,
+    extend: release,
     off: draw,
   );
 

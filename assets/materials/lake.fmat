@@ -16,6 +16,39 @@ material {
     { type: vec3, name: sky_zenith, default: [0.05, 0.19, 0.62] },
     { type: vec3, name: sky_horizon, default: [0.48, 0.66, 0.92] },
     { type: vec3, name: shallow_color, default: [0.1, 0.46, 0.46] },
+    // Lo que toca el agua (`water.md` §11, `WaterRipples`): por anillo
+    // (x, y, z, edad; edad < 0 = vacío) y su fuerza en ripple_str (de a 4;
+    // +2 si levanta gotas). Los pone `RippleUniforms`.
+    { type: vec4, name: ripple0, default: [0, 0, 0, -1] },
+    { type: vec4, name: ripple1, default: [0, 0, 0, -1] },
+    { type: vec4, name: ripple2, default: [0, 0, 0, -1] },
+    { type: vec4, name: ripple3, default: [0, 0, 0, -1] },
+    { type: vec4, name: ripple4, default: [0, 0, 0, -1] },
+    { type: vec4, name: ripple5, default: [0, 0, 0, -1] },
+    { type: vec4, name: ripple6, default: [0, 0, 0, -1] },
+    { type: vec4, name: ripple7, default: [0, 0, 0, -1] },
+    { type: vec4, name: ripple8, default: [0, 0, 0, -1] },
+    { type: vec4, name: ripple9, default: [0, 0, 0, -1] },
+    { type: vec4, name: ripple10, default: [0, 0, 0, -1] },
+    { type: vec4, name: ripple11, default: [0, 0, 0, -1] },
+    { type: vec4, name: ripple12, default: [0, 0, 0, -1] },
+    { type: vec4, name: ripple13, default: [0, 0, 0, -1] },
+    { type: vec4, name: ripple14, default: [0, 0, 0, -1] },
+    { type: vec4, name: ripple15, default: [0, 0, 0, -1] },
+    { type: vec4, name: ripple16, default: [0, 0, 0, -1] },
+    { type: vec4, name: ripple17, default: [0, 0, 0, -1] },
+    { type: vec4, name: ripple18, default: [0, 0, 0, -1] },
+    { type: vec4, name: ripple19, default: [0, 0, 0, -1] },
+    { type: vec4, name: ripple20, default: [0, 0, 0, -1] },
+    { type: vec4, name: ripple21, default: [0, 0, 0, -1] },
+    { type: vec4, name: ripple22, default: [0, 0, 0, -1] },
+    { type: vec4, name: ripple23, default: [0, 0, 0, -1] },
+    { type: vec4, name: ripple_str0, default: [0, 0, 0, 0] },
+    { type: vec4, name: ripple_str1, default: [0, 0, 0, 0] },
+    { type: vec4, name: ripple_str2, default: [0, 0, 0, 0] },
+    { type: vec4, name: ripple_str3, default: [0, 0, 0, 0] },
+    { type: vec4, name: ripple_str4, default: [0, 0, 0, 0] },
+    { type: vec4, name: ripple_str5, default: [0, 0, 0, 0] },
   ],
   varyings: [
     // Posición relativa a la cámara (precisión a radio 12 500) y el arriba.
@@ -34,6 +67,31 @@ vertex {
 }
 
 fragment {
+  // Un anillo de lo que toca el agua (igual que `water.fmat`): tuerce la
+  // normal con la pendiente de la onda y blanquea las crestas fuertes.
+  void AddTouch(vec4 rp, float raw, highp vec3 p, vec3 up,
+                inout vec3 grad, inout float foam) {
+    if (rp.w < 0.0 || rp.w > 2.6) return;
+    bool splash = raw >= 2.0;
+    float st = splash ? raw - 2.0 : raw;
+    highp vec3 dv = p - rp.xyz;
+    dv -= up * dot(dv, up);
+    float d = length(dv);
+    float k = rp.w / 2.6;
+    float e = st * (1.0 - k) * (1.0 - k);
+    if (splash) {
+      foam = max(foam, st * (1.0 - smoothstep(0.0, 0.7, rp.w)) *
+                       (1.0 - smoothstep(0.1, 0.25 + 0.4 * st, d)));
+    }
+    float x = d - 1.1 * rp.w;
+    if (abs(x) > 0.6) return;
+    float env = exp(-x * x / (0.35 * 0.35));
+    const float kW = 20.943951; // 2π / 0,3
+    vec3 dir = d > 1e-4 ? dv / d : vec3(0.0);
+    grad += dir * (-0.05 * kW * sin(x * kW) * env * e);
+    foam = max(foam, e * smoothstep(0.7, 1.0, cos(x * kW)) * env * 0.5);
+  }
+
   void Surface(inout MaterialInputs material) {
     vec3 up = normalize(lake_up);
     vec3 q = lake_rel;
@@ -43,6 +101,40 @@ fragment {
     vec3 n = normalize(up + 0.035 * vec3(sin(w.x * 0.9 + t * 1.3),
                                          sin(w.y * 0.8 - t * 1.1),
                                          sin((w.x + w.y) * 0.6 + t * 0.9)));
+    // Ondas de lo que toca el agua (`water.md` §11), cerca de la cámara.
+    float touch_foam = 0.0;
+    if (length(q) < 60.0) {
+      highp vec3 p = GetWorldPosition();
+      vec3 grad = vec3(0.0);
+      float foam = 0.0;
+      AddTouch(material_params.ripple0, material_params.ripple_str0.x, p, up, grad, foam);
+      AddTouch(material_params.ripple1, material_params.ripple_str0.y, p, up, grad, foam);
+      AddTouch(material_params.ripple2, material_params.ripple_str0.z, p, up, grad, foam);
+      AddTouch(material_params.ripple3, material_params.ripple_str0.w, p, up, grad, foam);
+      AddTouch(material_params.ripple4, material_params.ripple_str1.x, p, up, grad, foam);
+      AddTouch(material_params.ripple5, material_params.ripple_str1.y, p, up, grad, foam);
+      AddTouch(material_params.ripple6, material_params.ripple_str1.z, p, up, grad, foam);
+      AddTouch(material_params.ripple7, material_params.ripple_str1.w, p, up, grad, foam);
+      AddTouch(material_params.ripple8, material_params.ripple_str2.x, p, up, grad, foam);
+      AddTouch(material_params.ripple9, material_params.ripple_str2.y, p, up, grad, foam);
+      AddTouch(material_params.ripple10, material_params.ripple_str2.z, p, up, grad, foam);
+      AddTouch(material_params.ripple11, material_params.ripple_str2.w, p, up, grad, foam);
+      AddTouch(material_params.ripple12, material_params.ripple_str3.x, p, up, grad, foam);
+      AddTouch(material_params.ripple13, material_params.ripple_str3.y, p, up, grad, foam);
+      AddTouch(material_params.ripple14, material_params.ripple_str3.z, p, up, grad, foam);
+      AddTouch(material_params.ripple15, material_params.ripple_str3.w, p, up, grad, foam);
+      AddTouch(material_params.ripple16, material_params.ripple_str4.x, p, up, grad, foam);
+      AddTouch(material_params.ripple17, material_params.ripple_str4.y, p, up, grad, foam);
+      AddTouch(material_params.ripple18, material_params.ripple_str4.z, p, up, grad, foam);
+      AddTouch(material_params.ripple19, material_params.ripple_str4.w, p, up, grad, foam);
+      AddTouch(material_params.ripple20, material_params.ripple_str5.x, p, up, grad, foam);
+      AddTouch(material_params.ripple21, material_params.ripple_str5.y, p, up, grad, foam);
+      AddTouch(material_params.ripple22, material_params.ripple_str5.z, p, up, grad, foam);
+      AddTouch(material_params.ripple23, material_params.ripple_str5.w, p, up, grad, foam);
+      float near = 1.0 - smoothstep(40.0, 60.0, length(q));
+      n = normalize(n - grad * near);
+      touch_foam = foam * near;
+    }
     vec3 view = normalize(-q);
     float ndv = clamp(dot(n, view), 0.0, 1.0);
     float fres = 0.04 + 0.96 * pow(1.0 - ndv, 5.0);
@@ -54,6 +146,7 @@ fragment {
     vec3 col = mix(material_params.shallow_color * day, sky, fres);
     float spec = pow(max(dot(refl, material_params.sun_dir), 0.0), 240.0);
     col += vec3(1.0, 0.95, 0.85) * spec * 2.5 * material_params.daylight;
-    material.base_color = vec4(col, mix(0.62, 0.96, fres));
+    col = mix(col, vec3(0.92, 0.95, 0.97) * day, touch_foam);
+    material.base_color = vec4(col, max(mix(0.62, 0.96, fres), touch_foam));
   }
 }
