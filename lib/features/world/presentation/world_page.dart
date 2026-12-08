@@ -33,6 +33,7 @@ import '../../inventory/presentation/inventory_ui.dart';
 import '../../creatures/presentation/companion_wheel_view.dart';
 import '../../creatures/presentation/codex_view.dart';
 import '../../creatures/presentation/creature_controller.dart';
+import '../../combat/presentation/bow_photo.dart';
 import '../../combat/presentation/combat_controller.dart';
 import '../../combat/presentation/combat_hud.dart';
 import '../../villages/presentation/village_controller.dart';
@@ -288,6 +289,7 @@ class _WorldPageState extends State<WorldPage> {
   /// La pantalla de inicio (jugar solo, crear sala, unirse) sobre el mundo.
   bool _showStart = !(WorldGame.autopilot ||
       WorldGame.birdDemo ||
+      BowPhoto.on ||
       CoopController.autoCreate ||
       CoopController.autoJoin != null);
 
