@@ -298,8 +298,18 @@ class CombatController implements DuelHost {
     return w.isBow || w.isCaster;
   }
 
-  /// Montado sin arma a distancia: clic y clic derecho son de la montura.
-  bool get _mountFights => _riding && !_riderRanged;
+  /// Montado con un arma cuerpo a cuerpo (§17.10.4, parte 2): el clic es
+  /// el tajo del jinete (de lado, desde la silla, con más alcance); el
+  /// clic derecho y Q siguen siendo de la montura (no hay bloqueo
+  /// montado).
+  bool get _riderMelee => _riding && _pureWeapons.contains(_held);
+
+  /// Montado sin arma: clic y clic derecho son de la montura.
+  bool get _mountFights => _riding && !_riderRanged && !_riderMelee;
+
+  /// Cuánto más llega el tajo desde la silla (u): la montura te sube y
+  /// te aleja del suelo.
+  double get _saddleReach => _riding ? 0.6 + 0.5 * _mountSize : 0;
 
   /// Los combos con tu montura (§17.10): la caída, el tiempo bala, el
   /// rescate del ave y el +25 %. Se serializa para el coop.
@@ -465,7 +475,7 @@ class CombatController implements DuelHost {
     final takes =
         _mine != null ||
         _pureWeapons.contains(held) ||
-        _candidates(_myPos, w.reach + 1).isNotEmpty ||
+        _candidates(_myPos, w.reach + _saddleReach + 1).isNotEmpty ||
         _strikes.isNotEmpty;
     if (takes) _attackHeld = _attackTap = true;
     return takes;
@@ -475,7 +485,7 @@ class CombatController implements DuelHost {
   /// tensado, cancelar). Devuelve true si es del combate.
   bool challenge() {
     if (_peaceful) return false;
-    if (_mountFights) {
+    if (_mountFights || _riderMelee) {
       if (_mine == null &&
           _candidates(_mountPos, MountMoves.secondRange).isEmpty) {
         return false;
@@ -1796,7 +1806,7 @@ class CombatController implements DuelHost {
         _bowRelease = 1;
       }
     } else {
-      final s = melee.step(dt, attack: attack, block: _blockHeld);
+      final s = melee.step(dt, attack: attack, block: _blockHeld && !_riding);
       if (s != null) {
         _swing(s);
       } else {
@@ -2028,7 +2038,7 @@ class CombatController implements DuelHost {
         : WeaponPose.of(melee);
     final (h1, t1) = _bladeWorld(pose);
     final eye = _eye;
-    final reach = melee.weapon.reach;
+    final reach = melee.weapon.reach + _saddleReach;
     // La estela del filo (§18.10): la mitad de afuera de la hoja, en 3
     // posiciones entre el paso anterior y este.
     final edgeColor = s.heavy ? vm.Vector3(1.6, 1.3, 0.9) : vm.Vector3(1.4, 1.45, 1.6);
@@ -2244,9 +2254,23 @@ class CombatController implements DuelHost {
         ..addScaled(up, b * BowDraw.tiredSpread)
         ..normalize();
     }
+    // Sale de la flecha que se ve en el arco (no del centro de la
+    // cámara, donde tapaba la pantalla un cuadro) y va a lo que marca la
+    // mira: el primer blanco o suelo del rayo de la vista (§18.17).
+    final aimAt = eye + look * _aimReach(eye, look);
+    var from = camp.visibleArrowTip;
+    if (from == null) {
+      from = eye + look * 0.3;
+    } else if (game.firstPersonAmount > 0.5) {
+      // La de la vista está achicada a < 0,6 u del ojo y la que vuela es
+      // de tamaño real: por el mismo rayo, más lejos (mismo punto de la
+      // pantalla).
+      final ray = (from - eye)..normalize();
+      from = eye + ray * (shotStart / math.max(0.3, ray.dot(look)));
+    }
     final a = arrows.shoot(
-      eye + look * 0.3,
-      look,
+      from,
+      (aimAt - from)..normalize(),
       draw,
       gravityScale: equipment.hawkEye ? 0.5 : 1,
     );
@@ -2261,6 +2285,31 @@ class CombatController implements DuelHost {
     GameSounds.combat(SfxKind.bowString, pitch: 0.85 + 0.3 * draw);
     _arrowTargets = _targetsForArrows();
   }
+
+  /// A cuánto (u, por la mirada) nace la flecha en 1.ª persona.
+  static const shotStart = 0.6;
+
+  /// Hasta dónde llega la mira (u): el primer blanco de flecha o el suelo
+  /// que cruza el rayo de [eye] por [look]; si nada, [aimReachMax].
+  double _aimReach(vm.Vector3 eye, vm.Vector3 look) {
+    var best = aimReachMax;
+    for (final t in _targetsForArrows()) {
+      final k = (t.center - eye).dot(look);
+      if (k <= 0.5 || k - t.radius >= best) continue;
+      final miss = (eye + look * k).distanceTo(t.center);
+      if (miss > t.radius) continue;
+      best = math.min(
+          best, k - math.sqrt(t.radius * t.radius - miss * miss));
+    }
+    final ground = game.flightWorld.surfaceRadius;
+    for (var k = 1.0; k < best; k += 0.5) {
+      final p = eye + look * k;
+      if (p.length <= ground(p.normalized())) return k;
+    }
+    return math.max(best, 1.0);
+  }
+
+  static const aimReachMax = 60.0;
 
   List<ArrowTarget> _targetsForArrows() {
     final out = <ArrowTarget>[];

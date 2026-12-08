@@ -47,7 +47,10 @@ void main() {
     expect(r.hand.distanceTo(BodyArms.cheek), lessThan(1e-6));
     expect((l.hand - BodyArms.leftShoulder).normalized().dot(aim), greaterThan(0.95));
     final (r0, _) = BodyArms.bow(aim, 0);
-    expect(r0.hand.distanceTo(l.hand), lessThan(0.02), reason: 'suelta, en la cuerda');
+    // Suelta, en la cuerda: detrás del agarre lo que hondo la curva
+    // (§18.17).
+    expect(r0.hand.distanceTo(l.hand - aim * BodyArms.bowBrace), lessThan(1e-6),
+        reason: 'suelta, en la cuerda');
     // Mirar abajo baja la mira.
     expect(BodyArms.aim(0.5, 0).y, lessThan(-0.4));
   });

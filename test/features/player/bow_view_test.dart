@@ -11,11 +11,11 @@ void main() {
   final f = (h / 2) / math.tan(25 * math.pi / 180);
   Vector2 screen(Vector3 p) => Vector2(w / 2 + f * p.x / p.z, h / 2 - f * p.y / p.z);
 
-  test('el arco ocupa ~40 % del alto, apenas a la izquierda del centro', () {
+  test('el arco ocupa ~55 % del alto, apenas a la izquierda del centro', () {
     for (final d in [0.0, 0.5, 1.0]) {
       final l = HandView.bowLayout(d);
       final tall = (screen(l.tipDown).y - screen(l.tipUp).y).abs();
-      expect(tall / h, inInclusiveRange(0.3, 0.5), reason: 'd $d');
+      expect(tall / h, inInclusiveRange(0.45, 0.65), reason: 'd $d');
       final grip = screen(l.fist);
       expect(grip.x, inInclusiveRange(w * 0.42, w * 0.52));
       // No tapa la mira: el brazo de arriba pasa a su izquierda.
@@ -71,6 +71,31 @@ void main() {
     expect(at.x.abs() + at.y.abs(), lessThan(1e-6));
     // Sin tensar no hay flecha en la cuerda.
     expect(HandView.bowLayout(0).arrowTail, isNull);
+    // A tope asoma apenas delante del arco (§18.17): < 0,06 u.
+    expect(tip.z - l.fist.z, inInclusiveRange(0.0, 0.06));
+  });
+
+  test('la flecha sube con la mano desde que empieza a tensar (§18.17)', () {
+    final l = HandView.bowLayout(0.05);
+    expect(l.arrowTail, isNotNull);
+    expect(l.arrowTail!.distanceTo(l.hand), lessThan(1e-9));
+    // La cuerda sigue en reposo hasta que la mano llega.
+    expect(l.nock.distanceTo(l.hand), greaterThan(0.01));
+  });
+
+  test('al soltar la mano sigue hacia atrás desde la mejilla y baja (§18.17)',
+      () {
+    final start = HandView.bowLayout(0, release: 1);
+    expect(start.hand.distanceTo(HandView.bowAnchor), lessThan(1e-9));
+    expect(start.arrowTail, isNull);
+    final follow = HandView.bowLayout(0, release: 0.7);
+    expect(follow.hand.distanceTo(HandView.bowFollow), lessThan(1e-9));
+    final late = HandView.bowLayout(0, release: 0.05);
+    final idle = HandView.bowLayout(0);
+    expect(late.hand.distanceTo(idle.hand), lessThan(0.01));
+    // La cuerda vibra: las puntas se mueven mientras dura el tirón.
+    final mids = [for (final r in [0.95, 0.85, 0.75]) HandView.bowLayout(0, release: r).tipUp.z];
+    expect(mids.toSet().length, greaterThan(1));
   });
 
   test('con otro campo de visión se ve igual (100° en el juego del dueño)',
@@ -92,9 +117,9 @@ void main() {
       for (final p in [m.fist, m.hand, m.tipUp, m.tipDown, m.nock]) {
         expect(p.z, greaterThanOrEqualTo(HandView.minDepth - 1e-5));
       }
-      // El arco ocupa lo mismo: ~40 % del alto.
+      // El arco ocupa lo mismo: ~55 % del alto.
       final tall = (screen100(m.tipDown).y - screen100(m.tipUp).y).abs();
-      expect(tall / h, inInclusiveRange(0.3, 0.5));
+      expect(tall / h, inInclusiveRange(0.45, 0.65));
     }
   });
 }

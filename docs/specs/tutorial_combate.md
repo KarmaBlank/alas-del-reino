@@ -52,6 +52,10 @@ despacio, y te deja **elegir tu primer estilo**.
 
 - **Presupuesto**: todo junto ≤ 12 draws y < 0,3 ms por cuadro. Se
   dibuja solo a menos de 60 u. Las piezas no se rompen ni se recogen.
+  Cada pieza es **una sola malla** con colores por vértice
+  (`PracticePropMeshes`): muñecos 1 y 2, muñeco de brazo (cuerpo y
+  brazo, que se mueve), diana y armero = **6 draws**; con el estandarte,
+  **9** (antes 31: cada tabla, saco y anillo era su draw).
 
 ### 2.1 Encontrar el claro (prueba del dueño, 2026-12-07)
 
