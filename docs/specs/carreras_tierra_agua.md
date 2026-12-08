@@ -124,17 +124,48 @@ dan estilo, no ganan solos (regla «Justo» de `coop_loop.md` §3).
 
 ## 5. Altar de carreras (pieza de la fase 9)
 
-- **E** sobre el altar (a pie) abre las pistas cercanas y larga la
-  **carrera aérea** desde ahí, como un santuario.
-- Pendiente (siguiente paso): el panel del altar con la carrera
-  terrestre y la acuática desde la base. Hoy esas salen de los postes y
-  muelles, que el altar deja a la vista desde 3000 u.
+- **E** sobre el altar (a pie) abre las pistas cercanas y el **panel del
+  altar** (§5.1).
 - **Abre los circuitos cercanos**: las pistas a ≤ 3000 u del altar
   quedan marcadas para siempre (en ese mundo). Su poste se ve desde
   3000 u y sale en la brújula. El panel las lista, con la distancia y
   el rumbo.
 - Con el altar se juega con los amigos sin salir de la base: la largada
   es la de siempre, para toda la sala.
+
+### 5.1 Panel del altar (2026-12-08, pedido del dueño: «terminar todo lo pendiente»)
+
+El panel va abajo al centro, como el de un aldeano (`ui.md` §6, zona E).
+**1–3** eligen, **Esc** u otra **E** lo cierran, y se cierra solo a más
+de 10 u del altar.
+
+| Tecla | Carrera | Qué hace |
+|---|---|---|
+| 1 | **Aérea** | Larga desde el altar, como un santuario (siempre se puede) |
+| 2 | **De tierra** | Pone un **poste de salida** 4 u delante del altar, a la altura del altar (sobre el piso de la base). Si ya vas montado en una compañera de tierra, larga ya; si no, se larga con E en el poste, como en una pista |
+| 3 | **De agua** | Pone un **muelle de salida** en el agua honda más cercana a ≤ 400 u (la regla del muelle de una pista, §3: disco de 60 u) y dice a cuánto y hacia dónde queda; se larga con E en el muelle, montado en una compañera de agua |
+
+- El rumbo de salida sale del lugar del altar (redondeado a 1 u, razón
+  áurea): la misma base da siempre los mismos circuitos, así el mejor
+  tiempo sirve para la revancha.
+- Los dos circuitos (tierra desde el altar y agua desde el muelle) se
+  arman al abrir el panel, en un isolate (~40 ms), con `TerrainCourse`
+  (§2). Mientras, sus líneas dicen «Buscando un circuito…»; si no cabe,
+  queda en gris con el motivo («Aquí no cabe un circuito de tierra», «No
+  hay agua honda a menos de 400 u»).
+- Abajo, **Pistas abiertas**: las 5 más cercanas de las que abrió el
+  altar, con la distancia, el rumbo («adelante a la izquierda»: respecto
+  de la cámara, porque en el planeta no hay un norte que se vea), ✓ si
+  ya la terminaste y tu mejor tiempo. Se actualiza cada 0,5 s.
+- Las salidas del altar no son pistas del atlas: no dan el cristal de
+  primera vez (sí cuentan para el «cada 3 carreras»). Viven mientras
+  dure la partida; abrir el panel otra vez y elegir de nuevo las mueve.
+- En coop, la largada es la de siempre (el invitado la pide al
+  anfitrión con su salida y su `tipo`).
+- Pruebas: el rumbo es tangente y el mismo cada vez; junto a pistas con
+  muelle hay salida de tierra y de agua (el agua, honda y a ≤ 440 u, en
+  la superficie); en tierra seca lejos del agua no hay de agua; el rumbo
+  en palabras respeta la derecha de la cámara.
 
 ## 6. Arenas de duelos junto a las aldeas
 

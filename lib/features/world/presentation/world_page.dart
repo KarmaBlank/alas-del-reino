@@ -21,6 +21,7 @@ import '../../mount/domain/ride.dart' show BirdStatus;
 import '../../coop/presentation/coop_panels.dart';
 import '../../coop/presentation/coop_radar.dart';
 import '../../digging/presentation/dig_controller.dart';
+import '../../race/presentation/altar_panel.dart';
 import '../../race/presentation/race_hud.dart';
 import '../../race/presentation/race_controller.dart';
 import '../../race/presentation/track_controller.dart';
@@ -628,6 +629,12 @@ class _WorldPageState extends State<WorldPage> {
         return KeyEventResult.handled;
       }
     } else if (key == LogicalKeyboardKey.escape && _villages.cancel()) {
+      return KeyEventResult.handled;
+    }
+    // Panel del altar de carreras: 1–3 eligen, Esc cierra
+    // (`carreras_tierra_agua.md` §5.1).
+    if (_tracks.altarPick(_digits.indexOf(key)) ||
+        (key == LogicalKeyboardKey.escape && _tracks.closeAltar())) {
       return KeyEventResult.handled;
     }
     // Junto a un poste de carrera: 1–6 ponen un cristal
@@ -1303,6 +1310,7 @@ class _WorldPageState extends State<WorldPage> {
                       CombatBottomView(view: _combat.hud),
                       const SizedBox(height: 8),
                       VillagePanelView(controller: _villages),
+                      AltarPanelView(panel: _tracks.altar),
                       const SizedBox(height: 8),
                       CreatureHudView(hud: _creatures.hud),
                       if (mode == ViewMode.flight && !_showStart) ...[
