@@ -260,33 +260,17 @@ class PlanSeat {
     var steep = blocksFor(bottom) > maxFoundation;
     // Escalón de entrada: una escalera afuera de cada puerta que quede
     // alta sobre el suelo de afuera (el paso del viajero es 0,22).
-    for (final p in out.sublist(0, base)) {
-      if (!_doors.contains(p.type) || (p.h - floor).abs() > 0.06) continue;
-      final fx = (p.x - ox) / c, fz = (p.z - oz) / c;
-      final int oi, oj;
-      final double yaw;
-      if ((fx - fx.round()).abs() < 1e-6) {
-        final i = fx.round(), j = fz.floor();
-        if (i <= 0) {
-          // Sube hacia +x (como `_e`, de la escalera de la casa).
-          (oi, oj, yaw) = (i - 1, j, 3 * math.pi / 2);
-        } else if (i >= w) {
-          (oi, oj, yaw) = (i, j, math.pi / 2);
-        } else {
-          continue;
-        }
-      } else {
-        final i = fx.floor(), j = fz.round();
-        if (j <= 0) {
-          (oi, oj, yaw) = (i, j - 1, 0.0);
-        } else if (j >= d) {
-          (oi, oj, yaw) = (i, j, math.pi);
-        } else {
-          continue;
-        }
-      }
-      final x = ox + (oi + 0.5) * c, z = oz + (oj + 0.5) * c;
+    for (final e in doorsOf(out.sublist(0, base), w, d, ox, oz, floor)) {
+      final x = e.cx, z = e.cz;
       if (floor - groundAt(x, z) <= doorStep) continue;
+      // La escalera sube hacia la puerta (−n): +x 3π/2, −x π/2, +z 0, −z π.
+      final yaw = e.nx < -0.5
+          ? 3 * math.pi / 2
+          : e.nx > 0.5
+              ? math.pi / 2
+              : e.nz < -0.5
+                  ? 0.0
+                  : math.pi;
       out.add((type: Pieces.escalera, x: x, z: z, h: (level - 1) * l, yaw: yaw));
       // Bajo la escalera, cimiento hasta el suelo.
       final under = (level - 1) * l - groundAt(x, z);
@@ -298,6 +282,89 @@ class PlanSeat {
     }
     final why = steep ? 'Muy desnivelado: busca un lugar más plano' : null;
     return PlanSeat(level, out, out.length - base, why);
+  }
+
+  /// Las puertas (y arcos) al nivel [floor] en el borde de la huella
+  /// [w] × [d] con esquina en (ox, oz): dónde están, hacia dónde da
+  /// afuera (nx, nz) y el centro de la celda de afuera (cx, cz).
+  static List<PlanDoor> doorsOf(List<PlanPiece> pieces, int w, int d,
+      double ox, double oz, double floor) {
+    const c = BaseRules.cell;
+    final out = <PlanDoor>[];
+    for (final p in pieces) {
+      if (!_doors.contains(p.type) || (p.h - floor).abs() > 0.06) continue;
+      final fx = (p.x - ox) / c, fz = (p.z - oz) / c;
+      if ((fx - fx.round()).abs() < 1e-6) {
+        final i = fx.round(), j = fz.floor();
+        if (i > 0 && i < w) continue;
+        final nx = i <= 0 ? -1.0 : 1.0;
+        out.add((
+          x: p.x,
+          z: p.z,
+          nx: nx,
+          nz: 0.0,
+          cx: ox + (i <= 0 ? i - 0.5 : i + 0.5) * c,
+          cz: oz + (j + 0.5) * c,
+        ));
+      } else {
+        final i = fx.floor(), j = fz.round();
+        if (j > 0 && j < d) continue;
+        final nz = j <= 0 ? -1.0 : 1.0;
+        out.add((
+          x: p.x,
+          z: p.z,
+          nx: 0.0,
+          nz: nz,
+          cx: ox + (i + 0.5) * c,
+          cz: oz + (j <= 0 ? j - 0.5 : j + 0.5) * c,
+        ));
+      }
+    }
+    return out;
+  }
+}
+
+/// Una puerta del plano: dónde está, hacia dónde da afuera y el centro de
+/// la celda de afuera (`construccion.md` §9.2).
+typedef PlanDoor = ({
+  double x,
+  double z,
+  double nx,
+  double nz,
+  double cx,
+  double cz,
+});
+
+/// Dónde va un plano llevado a pie (`construccion.md` §9.2): delante del
+/// viajero, con su borde cercano a [gap] de los pies, encajado a la celda.
+/// Dart puro.
+abstract final class PlanAnchor {
+  /// Del viajero al borde cercano del plano.
+  static const gap = 1.5;
+
+  /// La esquina (ox, oz) de un plano de [w] × [d] celdas para el viajero
+  /// en (px, pz) mirando hacia (fx, fz) (horizontal, en el marco).
+  static (double, double) corner(
+      int w, int d, double px, double pz, double fx, double fz) {
+    const c = BaseRules.cell;
+    final (cx, cz) = center(w, d, px, pz, fx, fz);
+    return (
+      ((cx / c) - w / 2).round() * c,
+      ((cz / c) - d / 2).round() * c,
+    );
+  }
+
+  /// El centro del plano sin encajar.
+  static (double, double) center(
+      int w, int d, double px, double pz, double fx, double fz) {
+    const c = BaseRules.cell;
+    var len = math.sqrt(fx * fx + fz * fz);
+    if (len < 1e-6) (fx, fz, len) = (0.0, 1.0, 1.0);
+    final ux = fx / len, uz = fz / len;
+    // Media huella a lo largo de la mirada.
+    final half = (ux.abs() * w + uz.abs() * d) * c / 2;
+    final t = gap + half;
+    return (px + ux * t, pz + uz * t);
   }
 }
 

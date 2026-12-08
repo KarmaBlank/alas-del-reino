@@ -72,9 +72,16 @@ class _Hammer {
     List<({int index, String why})> clashes,
     double ox,
     double oz,
+    int w,
+    int d,
     BaseFrame frame,
     vm.Vector3 at,
+    bool wet,
   })? _fit;
+
+  /// La última dirección horizontal de la mirada (por si miras recto
+  /// abajo o arriba).
+  vm.Vector3? _ahead;
 
   /// Primera esquina de Ctrl + C (§9.3): base, celda y alto.
   ({int base, int i, int j, double h})? _corner;
@@ -143,7 +150,8 @@ class _Hammer {
       if (_planKey != null) {
         view
           ..setPlanMesh('fantasma-plano', null)
-          ..setPlanMesh('fantasma-choques', null);
+          ..setPlanMesh('fantasma-choques', null)
+          ..setPlanMesh('contorno-plano', null);
         _planKey = null;
       }
       return;
@@ -177,6 +185,22 @@ class _Hammer {
                 for (final k in fit.clashes) _boxOf(b, ps[k.index]),
               ]),
         look: PlanLook.badBox,
+      )
+      ..setPlanMesh(
+        'contorno-plano',
+        PlanMeshes.moved(
+          PlanMeshes.outline(
+            fit.w,
+            fit.d,
+            fit.ox,
+            fit.oz,
+            PlanSeat.doorsOf(ps.sublist(0, firstFoundation), fit.w, fit.d,
+                fit.ox, fit.oz, fit.seat.level * BuildGrid.level),
+            (x, z) => _groundH(b.frame, x, z),
+          ),
+          PlanMeshes.frameMatrix(b.frame),
+        ),
+        look: a.ok ? PlanLook.outline : PlanLook.badBox,
       );
   }
 
@@ -271,7 +295,10 @@ class _Hammer {
           '  ·  Mayús  Atravesar';
     }
     if (plan != null) {
-      return '${a?.why ?? 'Clic  Proyectar ${plan!.name}'}  ·  R  Girar'
+      final what = a == null
+          ? 'Mira hacia tierra firme'
+          : a.why ?? 'Clic  Proyectar ${plan!.name}';
+      return '$what  ·  R  Girar'
           '  ·  Clic der.  Soltar  ·  Q  Piezas';
     }
     final mode = grid ? 'G  Grilla' : 'G  Libre';
@@ -287,6 +314,10 @@ class _Hammer {
   // ── Apuntar ───────────────────────────────────────────────────────
 
   _HammerAim? _aimNow() {
+    // A pie, el plano va delante del viajero, no donde pega el rayo
+    // (§9.2): así nunca apareces dentro y se ve igual en 3.ª persona.
+    final bp0 = plan;
+    if (bp0 != null && !c.active.value) return _aimPlanAhead(bp0);
     final eye = c.game.cameraPosition;
     final dir = c._cameraForward();
     final far = c.active.value ? freeCamReach : reach;
@@ -375,7 +406,16 @@ class _Hammer {
     );
     double groundAt(double x, double z) => _groundH(frame, x, z);
     final bp = plan;
-    if (bp != null) return _aimPlan(bp, base, frame, aimed, groundAt, at);
+    if (bp != null) {
+      // Vista de obra: centrado en la celda que se mira.
+      final floor = Pieces.of(Pieces.suelo)!;
+      final p =
+          BuildGrid.place(floor, aimed, 0, grid: true, groundAt: groundAt);
+      const cell = BuildGrid.cell;
+      final (w, d) = bp.sizeTurned(planTurn);
+      return _aimPlan(bp, base, frame, ((p.x / cell).floor() - w ~/ 2) * cell,
+          ((p.z / cell).floor() - d ~/ 2) * cell, at);
+    }
     var place = BuildGrid.place(def, aimed, rotate,
         grid: grid, groundAt: groundAt);
     // Ocupado (con grilla): prueba arriba (mirar una pared la apila).
@@ -474,17 +514,46 @@ class _Hammer {
     );
   }
 
-  /// Con un plano: dónde cae entero, centrado en la celda que se mira,
-  /// asentado en el terreno y probado contra lo que hay (§9.2).
-  _HammerAim _aimPlan(Blueprint bp, BuildBase? base, BaseFrame frame,
-      BuildAim aimed, double Function(double, double) groundAt,
-      vm.Vector3 at) {
-    final floor = Pieces.of(Pieces.suelo)!;
-    final p = BuildGrid.place(floor, aimed, 0, grid: true, groundAt: groundAt);
+  /// Con un plano a pie (§9.2): delante del viajero, con el borde cercano
+  /// a `PlanAnchor.gap`, en la grilla de la obra donde cae su centro.
+  _HammerAim? _aimPlanAhead(Blueprint bp) {
+    final me = c._pos;
+    final up = me.normalized();
+    final f = c._cameraForward();
+    f.sub(up * f.dot(up));
+    if (f.length2 > 1e-6) {
+      _ahead = f.normalized();
+    }
+    final ahead = _ahead;
+    if (ahead == null) return null;
     const cell = BuildGrid.cell;
     final (w, d) = bp.sizeTurned(planTurn);
-    final ox = ((p.x / cell).floor() - w ~/ 2) * cell;
-    final oz = ((p.z / cell).floor() - d ~/ 2) * cell;
+    final here = BaseFrame(me.clone(), up);
+    final (cx, cz) = PlanAnchor.center(
+        w, d, 0, 0, ahead.dot(here.east), ahead.dot(here.north));
+    final dir = here.toWorld(cx, cz).normalized();
+    final at = dir * c.game.flightWorld.surfaceRadius(dir);
+    final half = math.sqrt(w * w + d * d) * cell / 2;
+    final base = c._state.baseAt(at, extra: half);
+    final frame = base?.frame ?? BaseFrame(at.clone(), dir);
+    double ox, oz;
+    if (base != null) {
+      final p = frame.toLocal(me);
+      (ox, oz) = PlanAnchor.corner(w, d, p.x, p.z, ahead.dot(frame.east),
+          ahead.dot(frame.north));
+    } else {
+      // Obra nueva: su centro bajo el del plano, en su grilla.
+      (ox, oz) = (-(w ~/ 2) * cell, -(d ~/ 2) * cell);
+    }
+    return _aimPlan(bp, base, frame, ox, oz, at);
+  }
+
+  /// Con un plano: dónde cae entero con la esquina en (ox, oz), asentado
+  /// en el terreno y probado contra lo que hay (§9.2).
+  _HammerAim _aimPlan(Blueprint bp, BuildBase? base, BaseFrame frame,
+      double ox, double oz, vm.Vector3 at) {
+    const cell = BuildGrid.cell;
+    final (w, d) = bp.sizeTurned(planTurn);
     // Fuera de toda obra el marco sigue al punto: se rehace cada 0,2 u.
     final where = base != null
         ? '${base.id}:$ox:$oz'
@@ -494,7 +563,17 @@ class _Hammer {
         '${c._state.scaffolds.length}';
     if (key != _fitKey || _fit == null) {
       _fitKey = key;
+      double groundAt(double x, double z) => _groundH(frame, x, z);
       final seat = PlanSeat.seat(bp, planTurn, ox, oz, groundAt);
+      // ¿Alguna celda de la huella sobre el agua?
+      final world = c.game.flightWorld;
+      var wet = false;
+      for (var j = 0; j < d && !wet; j++) {
+        for (var i = 0; i < w && !wet; i++) {
+          final p = frame.toWorld(ox + (i + 0.5) * cell, oz + (j + 0.5) * cell);
+          wet = world.isWater(p.normalized());
+        }
+      }
       _fit = (
         seat: seat,
         clashes: base == null
@@ -502,26 +581,39 @@ class _Hammer {
             : c._state.planClashes(base.id, seat.pieces),
         ox: ox,
         oz: oz,
+        w: w,
+        d: d,
         frame: frame,
         at: at.clone(),
+        wet: wet,
       );
     }
     final fit = _fit!;
     String? why;
     vm.Vector3? foundAt;
+    if (fit.wet) why = 'Hay agua: busca tierra firme';
     if (base == null) {
       foundAt = fit.at;
-      why = c._state.foundProblem(fit.at);
+      why ??= c._state.foundProblem(fit.at);
     }
     why ??= fit.seat.why;
     if (why == null && fit.clashes.isNotEmpty) {
       final n = fit.clashes.length;
       why = n == 1 ? fit.clashes.first.why : '${fit.clashes.first.why} ($n)';
     }
+    final h = fit.seat.level * BuildGrid.level;
     return _HammerAim(
       base: base,
       frame: base?.frame ?? fit.frame,
-      place: p,
+      place: (
+        x: ox,
+        z: oz,
+        h: h,
+        yaw: 0,
+        level: fit.seat.level,
+        slot: null,
+        free: false,
+      ),
       why: why,
       tilt: null,
       piece: null,
@@ -618,7 +710,10 @@ class _Hammer {
     final a = aim;
     painting = true;
     _paintT = 0;
-    if (a == null) return true;
+    if (a == null) {
+      if (plan != null) c.camp.say('Mira hacia tierra firme');
+      return true;
+    }
     if (!a.ok) {
       c.camp.say(a.why ?? 'Aquí no se puede');
       return true;

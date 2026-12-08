@@ -591,7 +591,9 @@ class BuildingController implements ChestHost {
   void _hookHammer() {
     final mat = PhysicallyBasedMaterial()
       ..baseColorFactor = vm.Vector4(1, 1, 1, 1)
-      ..roughnessFactor = 0.9;
+      ..roughnessFactor = 0.9
+      // Sin esto es metálico (1 por defecto) y en 1.ª persona se ve negro.
+      ..metallicFactor = 0;
     final m = _hammerMesh();
     final geo = MeshGeometry.fromArrays(
       positions: m.positions,

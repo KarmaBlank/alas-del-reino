@@ -322,9 +322,26 @@ giro) relativa a su esquina:
   (con íconos) y, en rojo, **lo que te falta** (inventario y cofres de
   la obra donde estás).
 - Con el martillo se ve el plano entero como fantasma azul claro (una
-  malla unida, `PlanMeshes`), centrado en la celda que miras; R o la
-  rueda giran de a 90°; clic lo **proyecta**; clic derecho suelta el
-  plano. Fuera de toda obra, proyectar la funda (como la primera pieza).
+  malla unida, `PlanMeshes`); R o la rueda giran de a 90°; clic lo
+  **proyecta**; clic derecho suelta el plano. Fuera de toda obra,
+  proyectar la funda (como la primera pieza).
+- **Se ancla delante de ti** (2026-12-08, «el fantasma aparece con el
+  jugador adentro»; `PlanAnchor`, Dart puro): a pie, el plano no sigue
+  al rayo de la cámara sino al viajero. Va en la dirección horizontal en
+  que miras, con su **borde cercano a 1,5 u** de tus pies (encajado a la
+  celda, así queda entre ~1,15 y ~1,85 u), y se mueve contigo. Igual en
+  1.ª y en 3.ª persona, así la casa entera queda a la vista y nunca
+  apareces dentro. Si el centro cae en una obra (o a menos de su media
+  diagonal), va en la grilla de esa obra; si no, funda una nueva ahí. En
+  la vista de obra (B, cámara libre) sigue centrado en la celda que
+  miras.
+- Mientras proyectas se ve el **contorno del piso** pegado al suelo
+  (cinta azul clara; roja si no va) y una **flecha** en el suelo, afuera
+  de cada puerta (o arco) del nivel 0, que apunta hacia ella.
+- **Si no va, dice por qué** en el aviso de abajo y al hacer clic: «Hay
+  agua: busca tierra firme» (alguna celda de la huella sobre el agua),
+  «Muy desnivelado…», «Muy cerca de…», «Choca con…», «Fuera de…».
+  Sin suelo a la vista: «Mira hacia tierra firme».
 - **Se ve claro**: la silueta y el andamio usan su propia opacidad
   (silueta 0,55, andamio 0,4), sin la marca de superficie del color de
   vértice (que los dejaba en ~0,1 en madera, igual que le pasaba al
@@ -501,6 +518,9 @@ en `flutter build windows --release`.
   claros, avisan choques, se asientan con cimiento, costo y faltantes,
   plano en la mano tras proyectar, caja de Ctrl + C, quitar una
   pendiente, Mayús atraviesa el andamio, fantasma sin rearmar por celda.
+- Plano anclado delante del viajero (2026-12-08, prueba en juego): se ve
+  en 1.ª y 3.ª persona, contorno y flecha de la puerta, aviso de agua.
+  El martillo en 1.ª persona ya no se ve negro (material no metálico).
 - Pendiente, en este orden:
   1. Probarlo en `--release` (60 FPS con una casa de ladrillo y la plaza
      a la vista) y mirar a ojo los planos del juego.

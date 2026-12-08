@@ -15,7 +15,7 @@ import '../domain/mount_gear.dart';
 import '../domain/pieces.dart';
 
 /// Cómo se ve una malla de planos (§9.2, §9.3).
-enum PlanLook { scaffold, ghost, bad, badBox, copyBox }
+enum PlanLook { scaffold, ghost, bad, badBox, copyBox, outline }
 
 /// Lo que se dibuja de la fase 9 (`construccion.md` §11): las piezas de
 /// todas las bases en una `InstancedMesh` por tipo (el material pintado
@@ -185,6 +185,10 @@ class BuildingView {
   static final _copyBox = UnlitMaterial()
     ..alphaMode = AlphaMode.blend
     ..baseColorFactor = vm.Vector4(1, 0.82, 0.35, 0.9);
+  // Contorno del piso y flecha de la puerta (§9.2): firme, se ve de lejos.
+  static final _outline = UnlitMaterial()
+    ..alphaMode = AlphaMode.blend
+    ..baseColorFactor = vm.Vector4(0.6, 0.9, 1, 0.9);
   final Map<Object, Node> _plans = {};
 
   static UnlitMaterial _look(PlanLook look) => switch (look) {
@@ -193,6 +197,7 @@ class BuildingView {
         PlanLook.bad => _bad,
         PlanLook.badBox => _badBox,
         PlanLook.copyBox => _copyBox,
+        PlanLook.outline => _outline,
       };
 
   /// Pone (o saca, con [mesh] null) la malla unida [key], ya en el mundo:

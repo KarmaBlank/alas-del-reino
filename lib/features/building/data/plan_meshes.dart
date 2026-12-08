@@ -130,6 +130,84 @@ abstract final class PlanMeshes {
     return MeshArrays(pos, nor, col, uv, ind);
   }
 
+  /// El contorno del piso de un plano de [w] × [d] celdas con esquina en
+  /// (ox, oz) y una flecha afuera de cada puerta que apunta hacia ella
+  /// (§9.2), pegados al suelo ([groundAt]) en el marco de la base. Cinta
+  /// plana con una aleta parada, por las dos caras.
+  static MeshArrays outline(int w, int d, double ox, double oz,
+      List<PlanDoor> doors, double Function(double x, double z) groundAt,
+      {double width = 0.08, double fin = 0.06, double lift = 0.03}) {
+    const c = BaseRules.cell;
+    final pos = <double>[], ind = <int>[];
+    void quad(Vector3 a, Vector3 b, Vector3 cc, Vector3 dd) {
+      final v = pos.length ~/ 3;
+      for (final p in [a, b, cc, dd]) {
+        pos.addAll([p.x, p.y, p.z]);
+      }
+      ind.addAll([v, v + 1, v + 2, v, v + 2, v + 3]);
+      ind.addAll([v, v + 2, v + 1, v, v + 3, v + 2]);
+    }
+
+    void tri(Vector3 a, Vector3 b, Vector3 cc) {
+      final v = pos.length ~/ 3;
+      for (final p in [a, b, cc]) {
+        pos.addAll([p.x, p.y, p.z]);
+      }
+      ind.addAll([v, v + 1, v + 2, v, v + 2, v + 1]);
+    }
+
+    double y(double x, double z) => groundAt(x, z) + lift;
+    // El borde, de a media celda: cinta plana y aleta.
+    final corners = [
+      (ox, oz),
+      (ox + w * c, oz),
+      (ox + w * c, oz + d * c),
+      (ox, oz + d * c),
+    ];
+    for (var k = 0; k < 4; k++) {
+      final (x0, z0) = corners[k];
+      final (x1, z1) = corners[(k + 1) % 4];
+      final len = math.sqrt((x1 - x0) * (x1 - x0) + (z1 - z0) * (z1 - z0));
+      final n = math.max(1, (len / (c / 2)).round());
+      final px = -(z1 - z0) / len * width / 2, pz = (x1 - x0) / len * width / 2;
+      for (var s = 0; s < n; s++) {
+        final ax = x0 + (x1 - x0) * s / n, az = z0 + (z1 - z0) * s / n;
+        final bx = x0 + (x1 - x0) * (s + 1) / n;
+        final bz = z0 + (z1 - z0) * (s + 1) / n;
+        final ya = y(ax, az), yb = y(bx, bz);
+        quad(Vector3(ax - px, ya, az - pz), Vector3(bx - px, yb, bz - pz),
+            Vector3(bx + px, yb, bz + pz), Vector3(ax + px, ya, az + pz));
+        quad(Vector3(ax, ya, az), Vector3(bx, yb, bz),
+            Vector3(bx, yb + fin, bz), Vector3(ax, ya + fin, az));
+      }
+    }
+    // La flecha: de 1,6 u afuera hasta 0,8 u de la puerta.
+    for (final e in doors) {
+      final ux = -e.nx, uz = -e.nz; // hacia la puerta
+      final sx = -uz, sz = ux; // a un lado
+      final tail = (e.x + e.nx * 1.6, e.z + e.nz * 1.6);
+      final neck = (e.x + e.nx * 1.1, e.z + e.nz * 1.1);
+      final tip = (e.x + e.nx * 0.8, e.z + e.nz * 0.8);
+      final h = [tail, neck, tip].map((p) => y(p.$1, p.$2)).reduce(math.max);
+      Vector3 at((double, double) p, double side) =>
+          Vector3(p.$1 + sx * side, h, p.$2 + sz * side);
+      quad(at(tail, -0.06), at(neck, -0.06), at(neck, 0.06), at(tail, 0.06));
+      tri(at(neck, -0.18), at(tip, 0), at(neck, 0.18));
+    }
+    final vc = pos.length ~/ 3;
+    final nor = Float32List(vc * 3);
+    for (var k = 0; k < vc; k++) {
+      nor[k * 3 + 1] = 1;
+    }
+    return MeshArrays(
+      Float32List.fromList(pos),
+      nor,
+      Float32List(vc * 4)..fillRange(0, vc * 4, 1),
+      Float32List(vc * 2),
+      Uint32List.fromList(ind),
+    );
+  }
+
   /// La misma malla con el alfa de cada vértice en 1: el alfa del color
   /// marca la superficie (0,3 corteza, 0,6 piedra) y el material sin luz
   /// lo multiplica, así un fantasma de madera casi no se veía.
