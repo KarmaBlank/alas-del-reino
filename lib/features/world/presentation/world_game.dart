@@ -384,7 +384,10 @@ class WorldGame {
     if (_sim.mounted) {
       _riderWake.reset();
     } else {
-      wake(_riderWake, _sim.rider.position, _sim.rider.inWater, 1);
+      // Buceando cuenta como fuera: al sumergirse y al salir, chapuzón
+      // (`pesca_y_cocina.md` §5.4.1); bajo el agua, sin estela arriba.
+      final r = _sim.rider;
+      wake(_riderWake, r.position, r.inWater && !r.isDiving, 1);
     }
   }
 
@@ -1607,6 +1610,14 @@ class WorldGame {
             ? rider.speed.abs()
             : _view.bird.body.speed.abs(),
       );
+      // Cada mano del crol que entra al agua salpica (`pesca_y_cocina.md`
+      // §5.4.1).
+      for (final p in _traveler.handSplashes) {
+        final d = p.normalized();
+        waterRipples.touch(d..scale(_world.surfaceRadius(d)), 0.22,
+            splash: true);
+      }
+      _traveler.handSplashes.clear();
       // Con la cámara pegada a la cola, la cola se recoge (`mount.md`).
       _bird
         ..camera = _cameraPosition

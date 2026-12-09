@@ -604,12 +604,7 @@ arriba (la pose de nado lo echaba 63° adelante).
   un resorte de 8/s. Al caer al agua, baja suave desde la superficie.
 - `FlightState.afloat`: flota (los pies no tocan el fondo). Viaja por
   red con `inWater` en el mismo byte (bit 2).
-- **Pose** (solo con `afloat`):
-  - casi derecho, como pataleando en el sitio: 0,3 rad adelante quieto
-    y hasta 0,7 rad nadando a toda rapidez;
-  - brazada de pecho al frente, bajo el agua;
-  - patada de piernas abajo.
-  Vadeando, la pose es la de caminar.
+- **Pose** (solo con `afloat`): la de §5.4.1. Vadeando, la de caminar.
 - Solo el viajero a pie: las monturas (sus `FlightTuning` de
   `mount_tuning.dart`) y el ave siguen igual. Lo enciende
   `FlightTuning.traveler` (`swimDepth` 0,30 y `freeSwim`).
@@ -630,17 +625,60 @@ arriba (la pose de nado lo echaba 63° adelante).
   - El cuerpo gira hacia la parte horizontal de donde nadas (como al
     caminar). `pitchAngle` queda en 0, porque la cámara lo sigue fuera
     del suelo y nadar hacia donde miras se volvería un círculo. La pose
-    se inclina según la velocidad: de cabeza al bajar, derecho quieto y
-    horizontal al avanzar.
+    (§5.4.1) va horizontal e inclinada según la velocidad.
 - No atraviesa el fondo. **Al llegar a la superficie vuelves a flotar**
   (§5.4), aunque subas rápido: a pie no sales disparado del agua. Si
   llegas a una orilla que sale del agua, quedas de pie en ella.
 - **Bajo el agua**: la niebla turquesa de `water.md` §6, cuando la
   cámara está bajo la superficie con olas. Ya existía. Al hundirse hasta
   el pecho, la cámara queda arriba; buceando, abajo.
-- La pose de buceo es la de antes (brazos adelante, piernas que
-  ondulan).
+- La pose de buceo está en §5.4.1.
 - La física la prueba `swim_dive_test.dart` (§11).
+
+### 5.4.1 La animación de nadar (2026-12-09, pedido del dueño)
+
+El dueño: «se ve horrible nadar». Antes la pose era una brazada de pecho
+quieta al frente y una patada que asomaba. Ahora es procedural, en
+`SwimPose` (`features/player/domain/swim_pose.dart`, Dart puro, probada
+con cinemática directa). Referencia: el nado legible y tranquilo de los
+juegos chill (aventura abierta, *Sky*), sin copiar ninguna animación.
+
+- **Quieto en la superficie** (pataleo): casi derecho (~5°), piernas en
+  bicicleta lenta, las manos remando abiertas **bajo el agua**. El agua
+  al pecho, los hombros fuera.
+- **Avanzando: crol.** El cuerpo se inclina hasta **0,7 rad (~40°)** a
+  1,2 u/s (`SwimPose.surfaceLean`; la mezcla entre pataleo y crol
+  va de 0,12 a 0,55 de la rapidez).
+  - Cada brazo, media vuelta detrás del otro: **tira bajo el agua** de
+    adelante a la cadera (codo apenas doblado) y **vuelve por fuera**: sale
+    por el costado, alto, con el codo abierto hacia arriba, y recién al
+    final va adelante (si avanzara antes, el cuerpo inclinado lo metería
+    al agua). Las manos salen del agua ~¼ de la brazada, hasta ~8 cm.
+  - El tronco **rueda** 0,32 rad hacia el brazo que tira (sube el hombro
+    del que vuelve).
+  - **Patada corta**, tres golpes por brazada; los pies quedan siempre a
+    más de 0,03 u bajo el agua (a toda velocidad, a 0,14 u o más).
+  - La cabeza se echa atrás 0,65 de lo que se inclina el cuerpo: mira
+    adelante y queda fuera del agua.
+  - Ritmo: 0,75 brazadas/s quieto, hasta 0,85 a toda velocidad.
+  - **Salpicadura en cada mano que entra al agua**
+    (`TravelerModel.handSplashes`, anillo con gotas de fuerza 0,22).
+- **Bajo el agua: horizontal.** Quieto, ~11° con la cabeza arriba (antes,
+  quieto y flotando hacia arriba, quedaba casi vertical). Avanzando,
+  horizontal e inclinado hasta 0,7 rad hacia donde sube o baja.
+  **Braza** con deslizamiento: abre los brazos, los lleva a la cadera,
+  vuelve adelante pegados al cuerpo y desliza; la patada de rana recoge
+  las piernas mientras los brazos vuelven y patea al deslizar. Quieto,
+  rema suave con las piernas aleteando. Montado en una criatura que
+  bucea, la pose de montar (brazos adelante), como antes.
+- **Entrar y salir**: el chapuzón de `water.md` §11.2 también al
+  sumergirse y al volver a la superficie (antes solo al entrar o salir
+  del agua caminando o cayendo). Bajo el agua no hay estela arriba.
+- **Cámara** (`FollowCamera`): nadando en la superficie, los ojos en
+  1.ª persona quedan al menos **0,24 u sobre el agua**
+  (`swimEyeClear`) y en 3.ª al menos 0,6 u. Antes, con la cabeza baja
+  del crol, los ojos quedaban en la línea del agua: media vista
+  adentro y, con olas, entraba y salía de la niebla turquesa.
 
 ## 6. Cocina
 
@@ -781,6 +819,12 @@ Tope de la fase 8: **≤ 15 draws más en ScenePass**, instanciado, y
 - Pez a mano (§5.2, `FishSchool.inReach`): agarra al que está delante a
   ≤ 0,5 u y dentro de 50°; no al de atrás ni al lejano; no si el
   cardumen está disperso.
+- Pose de nado (§5.4.1, `swim_pose_test.dart`, cinemática directa con
+  las medidas del viajero): con crol, inclinado 30–45°, cada mano sale
+  del agua (> 6 cm) entre el 20 y el 55 % de la brazada y se hunde
+  > 12 cm al tirar; los pies nunca asoman (también a media rapidez); la
+  cabeza siempre fuera. Quieto: casi derecho, manos y pies bajo el agua,
+  hombros fuera. Bajo el agua: horizontal quieto y avanzando.
 - Nadar y bucear a pie (§5.4 y §5.5, `swim_dive_test.dart`): en agua
   honda flota con los pies 0,30 u bajo la superficie (no encima); en
   agua baja camina por el fondo; C se sumerge y baja; W mirando abajo

@@ -4,6 +4,7 @@ import 'package:flutter_scene/scene.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
 import '../../mount/presentation/wing_spring.dart';
+import '../../player/domain/swim_pose.dart';
 import '../../player/domain/traveler_body.dart';
 import '../domain/fall_pose.dart';
 import '../domain/flight_physics.dart';
@@ -138,6 +139,14 @@ class TravelerModel {
   /// suavizada (`pesca_y_cocina.md` §5.5).
   double _diveTilt = 0;
 
+  /// Nadar (`pesca_y_cocina.md` §5.4.1): fase de la brazada (rad), y
+  /// cuánto avanza (0..1) en la superficie y bajo el agua, suavizados.
+  double _swimPhase = 0, _swimMove = 0, _underMove = 0;
+
+  /// Las manos del crol al entrar al agua (puntos del mundo) desde el
+  /// último cuadro: el juego las vacía y hace una salpicadura en cada una.
+  final List<vm.Vector3> handSplashes = [];
+
   /// Caída normal (salto, bajar una loma) y paso atrás de la esquiva.
   double _hop = 0, _back = 0;
 
@@ -241,6 +250,19 @@ class TravelerModel {
     _diveTilt = ease(_diveTilt,
         math.atan2(s.climb, math.max(s.speed.abs(), 0.05)), 4);
     _under = ease(_under, s.isDiving ? 1 : 0, 6);
+    // Brazada: la fase avanza según lo que nada (§5.4.1).
+    _swimMove = ease(
+        _swimMove, (s.speed.abs() / SwimPose.fullSpeed).clamp(0.0, 1.0), 3);
+    _underMove = ease(
+        _underMove,
+        (math.sqrt(s.speed * s.speed + s.climb * s.climb) / 1.4)
+            .clamp(0.0, 1.0),
+        3);
+    final before = _swimPhase;
+    _swimPhase += dt *
+        _mix(SwimPose.phaseRate(_swimMove),
+            SwimPose.phaseRate(_underMove, under: true), _under);
+    final swimLean = SwimPose.surfaceLean(_swimMove);
     _tuck = ease(_tuck, (s.tumble > 0 || rolling) ? 1 : 0, 16);
     _back = ease(_back, stepping ? 1 : 0, 16);
 
@@ -255,12 +277,16 @@ class TravelerModel {
 
     // ── Postura del cuerpo: inclinación β hacia adelante ──────────────
     final speed01 = (s.speed.abs() / 4.2).clamp(0.0, 1.0);
-    var lean = 0.06 + 0.16 * speed01 * (1 - _fall);
+    var lean = (0.06 + 0.16 * speed01 * (1 - _fall)) * (1 - _swim);
     lean += _fall * (math.pi / 2 + 1.15 * headDown);
     lean += _ride * (0.75 + 0.25 * (birdSpeed / 20).clamp(0.0, 1.0));
-    lean += _under * (math.pi / 2 - (riding ? s.pitchAngle : _diveTilt));
-    // Flotando: casi derecho, pataleando; nadando, un poco adelante.
-    lean += _swim * (0.3 + 0.4 * (s.speed.abs() / 1.2).clamp(0.0, 1.0));
+    // Bajo el agua, horizontal (a pie, inclinado lo que sube o baja).
+    lean += _under *
+        (riding
+            ? math.pi / 2 - s.pitchAngle
+            : SwimPose.underLean(_diveTilt, _underMove));
+    // Flotando: casi derecho, pataleando; con crol, hasta ~40°.
+    lean += _swim * swimLean;
     if (s.tumble > 0) lean += (1 - s.tumble / 0.9) * 2 * math.pi;
     // Rodada de la esquiva: una vuelta entera hacia adelante.
     if (rolling) lean += (1 - s.dodge / _dodgeTime) * 2 * math.pi;
@@ -309,12 +335,20 @@ class TravelerModel {
       abduct = _mix(abduct, 0.35, _ride);
       swing = _mix(swing, -1.1, _ride);
       elbowFwd = _mix(elbowFwd, 0.9, _ride);
-      // Nadando: brazada de pecho; buceando: brazos adelante.
-      final stroke = math.sin(_clock * 4 + (i == 0 ? 0 : 0));
-      abduct = _mix(abduct, 0.6 + 0.5 * stroke, _swim);
-      swing = _mix(swing, -1.6, _swim);
-      abduct = _mix(abduct, 0.2, _under);
-      swing = _mix(swing, -2.9, _under);
+      // Nadando: pataleo quieto o crol (§5.4.1); buceando, braza; montado
+      // buceando, brazos adelante.
+      final sa = SwimPose.surfaceArm(i, _swimPhase, _swimMove, swimLean);
+      abduct = _mix(abduct, sa.abduct, _swim);
+      swing = _mix(swing, sa.swing, _swim);
+      elbowUp = _mix(elbowUp, sa.elbowUp, _swim);
+      elbowFwd = _mix(elbowFwd, sa.elbowFwd, _swim);
+      final ua = riding
+          ? (abduct: 0.2, swing: -2.9, elbowUp: 0.0, elbowFwd: elbowFwd)
+          : SwimPose.underArm(i, _swimPhase, _underMove);
+      abduct = _mix(abduct, ua.abduct, _under);
+      swing = _mix(swing, ua.swing, _under);
+      elbowUp = _mix(elbowUp, ua.elbowUp, _under);
+      elbowFwd = _mix(elbowFwd, ua.elbowFwd, _under);
       // Caída normal: brazos un poco abiertos y adelante, para el
       // equilibrio.
       abduct = _mix(abduct, 0.55, _hop);
@@ -348,9 +382,21 @@ class TravelerModel {
       spread = _mix(spread, legs.spread, _ride);
       legSwing = _mix(legSwing, legs.swing, _ride);
       knee = _mix(knee, legs.knee, _ride);
-      // Nadar: patada; bucear: piernas juntas ondulando.
-      legSwing = _mix(legSwing, 0.3 * math.sin(_clock * 4 + i * math.pi), _swim);
-      legSwing = _mix(legSwing, 0.15 * math.sin(_clock * 6 + i * math.pi), _under);
+      // Nadar: bicicleta quieto, patada corta en el crol (siempre bajo el
+      // agua); bucear: patada de rana con la braza.
+      final sl = SwimPose.surfaceLeg(i, _swimPhase, _swimMove);
+      spread = _mix(spread, sl.spread, _swim);
+      legSwing = _mix(legSwing, sl.swing, _swim);
+      knee = _mix(knee, sl.knee, _swim);
+      if (!riding) {
+        final ul = SwimPose.underLeg(i, _swimPhase, _underMove);
+        spread = _mix(spread, ul.spread, _under);
+        legSwing = _mix(legSwing, ul.swing, _under);
+        knee = _mix(knee, ul.knee, _under);
+      } else {
+        legSwing = _mix(
+            legSwing, 0.15 * math.sin(_clock * 6 + i * math.pi), _under);
+      }
       // Caída normal: una pierna un poco adelante, rodillas que se
       // preparan para el suelo.
       legSwing = _mix(legSwing, i == 0 ? -0.4 : 0.15, _hop);
@@ -374,16 +420,22 @@ class TravelerModel {
     final twist = math.sin(phase) * 0.14 * stride;
     final sway = math.cos(phase) * 0.05 * stride * (1 - run) +
         math.sin(_clock * 0.7) * 0.015 * (1 - _walkAmt) * ground;
+    // En el crol el tronco rueda hacia el brazo que tira.
+    final roll = _swim * SwimPose.surfaceRoll(_swimPhase, _swimMove);
     _torso.rotation = vm.Quaternion.axisAngle(_y, twist) *
-        vm.Quaternion.axisAngle(_z, sway);
+        vm.Quaternion.axisAngle(_z, sway + roll);
 
     // Cabeza: en caída mira hacia adelante (arqueada); montado, al frente.
     // A pie compensa el giro del tronco y mira al frente.
     _head.rotation = vm.Quaternion.axisAngle(_y, -twist * 0.8) *
         vm.Quaternion.axisAngle(
           _x,
-          -0.9 * _fall * (1 - headDown) - 0.5 * _ride - 0.9 * _under,
+          -0.9 * _fall * (1 - headDown) -
+              0.5 * _ride -
+              0.9 * _under +
+              _swim * SwimPose.surfaceHead(swimLean),
         );
+    _handEntries(before);
 
     // Coleta: el aire la lleva hacia atrás según la rapidez, y ondea.
     final wind = math.sqrt(v2) + (riding ? birdSpeed : 0);
@@ -432,6 +484,22 @@ class TravelerModel {
       fwd.x * k, fwd.y * k, fwd.z * k, 0,
       p.x, p.y, p.z, 1,
     );
+  }
+
+  /// Cada mano del crol que vuelve a entrar al agua (fin del recobro)
+  /// deja su punto en [handSplashes].
+  void _handEntries(double before) {
+    if (_swim < 0.6 || SwimPose.crawlWeight(_swimMove) < 0.5) return;
+    const turn = 2 * math.pi;
+    for (var i = 0; i < 2; i++) {
+      final off = i == 0 ? 0.0 : math.pi;
+      // El tirón empieza cuando la fase del brazo pasa por 0 (2π).
+      if (((before + off) / turn).floor() != ((_swimPhase + off) / turn).floor()) {
+        handSplashes.add(
+            _elbows[i].globalTransform.transformed3(vm.Vector3(0, -0.044, 0)));
+      }
+    }
+    if (handSplashes.length > 8) handSplashes.removeRange(0, handSplashes.length - 8);
   }
 
   static double _mix(double a, double b, double t) => a + (b - a) * t;

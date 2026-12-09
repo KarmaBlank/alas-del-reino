@@ -113,6 +113,10 @@ class FollowCamera {
   /// Cuánto se acerca y cuánto se corre a la derecha sobre el hombro
   /// (fracción de la distancia, u a la escala del viajero).
   static const shoulderCloser = 0.45, shoulderSide = 0.4;
+
+  /// Nadando en la superficie, los ojos en 1.ª persona quedan al menos
+  /// así de arriba del agua (u; `pesca_y_cocina.md` §5.4.1). En 3.ª, 0,6.
+  static const swimEyeClear = 0.24;
   double _roll = 0, _leanP = 0, _push = 0;
   static const defaultFirstPersonFov = 50.0;
   static const _returnAfter = 1.2; // s sin tocar el mouse
@@ -396,6 +400,15 @@ class FollowCamera {
           : along;
       eye.setFrom(eye + (head - eye) * fp);
       view = (view * (1 - fp) + look * fp).normalized();
+    }
+    // Nadando en la superficie (`pesca_y_cocina.md` §5.4.1): la cámara
+    // nunca roza el agua. Con el crol la cabeza baja y los ojos quedaban
+    // en la línea del agua (media vista adentro, y con olas entraba y
+    // salía); en 3.ª, al mirar arriba, bajaba hasta el agua.
+    if (s.afloat && !s.isDiving) {
+      final d = eye.normalized();
+      final min = world.surfaceRadius(d) + _lerp(0.6, swimEyeClear, fp);
+      if (eye.length < min) eye.setFrom(d * min);
     }
     // Pegado a una piedra, el plano cercano no la corta (`scenery_v2.md`
     // §20.6): los ojos quedan a [nearClearance] de toda forma sólida, en
