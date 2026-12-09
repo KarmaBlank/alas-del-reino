@@ -243,8 +243,8 @@ class VillagePlanner {
       List<DuelCreature> team,
     ) {
       final ang = k / 5 * math.pi * 2;
-      final cu = (stadium?.u ?? 0) + math.cos(ang) * 1.6;
-      final cv = (stadium?.v ?? 0) + math.sin(ang) * 1.6;
+      final cu = (stadium?.u ?? 0) + math.cos(ang) * 1.6 * VillageScale.k;
+      final cv = (stadium?.v ?? 0) + math.sin(ang) * 1.6 * VillageScale.k;
       final (e1, e2) = tangentBasis(city.direction);
       final d = (city.direction + (e1 * cu + e2 * cv) / radius)..normalize();
       final h = stadium?.floor ?? ground(d);
@@ -583,6 +583,7 @@ class VillagePlanner {
       ],
       level: level,
       folk: folk.id,
+      scale: VillageScale.k,
       rumors: [
         'Soy el último de los ${folk.name}.',
         ...story.chapters.skip(2),
@@ -840,6 +841,7 @@ class VillagePlanner {
     int folk = 0,
     String? name,
   }) {
+    const k = VillageScale.k;
     final culture = Culture.of(cid);
     final rng = math.Random(seed * 7919 + id * 104729 + 1);
     final names = NameGen(culture, seed * 31 + id * 977);
@@ -850,30 +852,89 @@ class VillagePlanner {
     final hamlet = kind == VillageKind.hamlet;
     final ruin = kind == VillageKind.ruin;
     final big = city || metro;
-    // Las casas de la liga no cambian; las nuevas, con la escala de su raza.
-    final scale = league ? 1.0 : roster[folk].houseScale;
+    // Las casas de la liga no cambian de forma; las nuevas, con la escala
+    // de su raza. Todo × k: a la medida del viajero (§14.10).
+    final scale = (league ? 1.0 : roster[folk].houseScale) * k;
     final (e1, e2) = tangentBasis(center);
     Vector3 at(double u, double v) =>
         (center + (e1 * u + e2 * v) / radius)..normalize();
     double h(double u, double v) => ground(at(u, v));
 
     final buildings = <Building>[];
+    final streets = <Float32List>[];
     final circles = <(double, double, double)>[]; // u, v, radio
-    final clear = city
-        ? 2.6
-        : metro
-        ? 2.2
-        : hamlet
-        ? 1.0
-        : 1.4;
+    final clear =
+        (city
+            ? 2.6
+            : metro
+            ? 2.2
+            : hamlet
+            ? 1.0
+            : 1.4) *
+        k;
+    final gap = 0.15 * k;
+    bool hits(double u, double v, double r) => circles.any((c) {
+      final du = u - c.$1, dv = v - c.$2;
+      return du * du + dv * dv <= (r + c.$3 + gap) * (r + c.$3 + gap);
+    });
     bool free(double u, double v, double r) =>
-        u * u + v * v > clear * clear + r * r &&
-        circles.every((c) {
-          final du = u - c.$1, dv = v - c.$2;
-          return du * du + dv * dv > (r + c.$3 + 0.15) * (r + c.$3 + 0.15);
-        });
+        u * u + v * v > clear * clear + r * r && !hits(u, v, r);
 
-    /// Intenta poner un edificio en el anillo [ring]; null si no cabe.
+    /// Pone un edificio en (u, v) mirando a [yaw]; null si cae al agua, en
+    /// pendiente o encima de otro.
+    Building? placeAt(
+      BuildingKind bk,
+      double u,
+      double v,
+      double yaw,
+      double w,
+      double d,
+      double ht, {
+      int color = 0,
+      double slope = maxSlope,
+      bool plazaOk = false,
+      double? radius,
+      bool register = true,
+    }) {
+      // Las casas en fila usan un radio chico (la calle las ordena); los
+      // tramos de muralla no se anotan (van pegados uno al otro).
+      final rad = radius ?? math.sqrt(w * w + d * d) / 2;
+      if (plazaOk ? hits(u, v, rad) : !free(u, v, rad)) return null;
+      final cy = math.cos(yaw), sy = math.sin(yaw);
+      var lo = double.infinity, hi = -double.infinity;
+      for (final (a, b) in const [
+        (-1.0, -1.0),
+        (1.0, -1.0),
+        (1.0, 1.0),
+        (-1.0, 1.0),
+        (0.0, 0.0),
+      ]) {
+        final lu = a * d / 2, lv = b * w / 2;
+        final pu = u + lu * cy - lv * sy, pv = v + lu * sy + lv * cy;
+        final p = at(pu, pv);
+        if (wet(p)) return null;
+        final g = ground(p);
+        lo = math.min(lo, g);
+        hi = math.max(hi, g);
+      }
+      if ((hi - lo) / math.sqrt(w * w + d * d) > slope) return null;
+      if (register) circles.add((u, v, rad));
+      return Building(
+        kind: bk,
+        u: u,
+        v: v,
+        yaw: yaw,
+        width: w,
+        depth: d,
+        height: ht,
+        base: lo - 0.15 * k,
+        floor: hi + 0.02 * k,
+        windows: 1 + rng.nextInt(3),
+        color: color,
+      );
+    }
+
+    /// Intenta poner un edificio en el anillo [ring], mirando a la plaza.
     Building? place(
       BuildingKind bk,
       double ring,
@@ -884,48 +945,10 @@ class VillagePlanner {
     }) {
       for (var t = 0; t < 14; t++) {
         final ang = rng.nextDouble() * math.pi * 2;
-        final r = ring + (rng.nextDouble() - 0.5) * 0.8;
+        final r = ring + (rng.nextDouble() - 0.5) * 0.8 * k;
         final u = math.cos(ang) * r, v = math.sin(ang) * r;
-        final rad = math.sqrt(w * w + d * d) / 2;
-        if (!free(u, v, rad)) continue;
-        // Mira a la plaza.
-        final yaw = math.atan2(-v, -u);
-        final cy = math.cos(yaw), sy = math.sin(yaw);
-        var lo = double.infinity, hi = -double.infinity;
-        var ok = true;
-        for (final (a, b) in const [
-          (-1.0, -1.0),
-          (1.0, -1.0),
-          (1.0, 1.0),
-          (-1.0, 1.0),
-          (0.0, 0.0),
-        ]) {
-          final lu = a * d / 2, lv = b * w / 2;
-          final pu = u + lu * cy - lv * sy, pv = v + lu * sy + lv * cy;
-          final p = at(pu, pv);
-          if (wet(p)) {
-            ok = false;
-            break;
-          }
-          final g = ground(p);
-          lo = math.min(lo, g);
-          hi = math.max(hi, g);
-        }
-        if (!ok || (hi - lo) / math.sqrt(w * w + d * d) > maxSlope) continue;
-        circles.add((u, v, rad));
-        return Building(
-          kind: bk,
-          u: u,
-          v: v,
-          yaw: yaw,
-          width: w,
-          depth: d,
-          height: ht,
-          base: lo - 0.15,
-          floor: hi + 0.02,
-          windows: 1 + rng.nextInt(3),
-          color: color,
-        );
+        final b = placeAt(bk, u, v, math.atan2(-v, -u), w, d, ht, color: color);
+        if (b != null) return b;
       }
       return null;
     }
@@ -934,108 +957,276 @@ class VillagePlanner {
       if (b != null) buildings.add(b);
     }
 
-    double size(double a, double b) => a + rng.nextDouble() * (b - a);
-    if (city) {
-      // El estadio: un anillo de gradas de 3 u de radio.
-      put(place(BuildingKind.stadium, 7.5, 6.2, 6.2, 0.6));
+    /// Una calle de (u0, v0) a (u1, v1), con un punto por unidad.
+    void street(double u0, double v0, double u1, double v1) {
+      final len = math.sqrt((u1 - u0) * (u1 - u0) + (v1 - v0) * (v1 - v0));
+      final n = math.max(1, len.ceil());
+      final out = Float32List((n + 1) * 3);
+      for (var i = 0; i <= n; i++) {
+        final u = u0 + (u1 - u0) * i / n, v = v0 + (v1 - v0) * i / n;
+        out[i * 3] = u;
+        out[i * 3 + 1] = v;
+        out[i * 3 + 2] = h(u, v);
+      }
+      streets.add(out);
     }
-    final ring0 = big ? 3.6 : 2.8;
-    if (league || town || metro) {
-      for (final (bk, color) in [
-        (BuildingKind.market, culture.cloth[0]),
-        (BuildingKind.sage, culture.trim),
-      ]) {
+
+    double size(double a, double b) => a + rng.nextDouble() * (b - a);
+    final ring0 = (big ? 3.6 : 2.8) * k;
+    var streetW = 0.0;
+    var plazaR = (city ? 2.0 : (metro ? 1.8 : 1.0)) * k;
+    // Trabajo de los vecinos de un caserío: la huerta.
+    final fields = <Building>[];
+
+    if (league || ruin) {
+      // ── Anillos alrededor de la plaza (la liga, §5; las ruinas, §14.3).
+      if (city) {
+        // El estadio: un anillo de gradas de 3 u de radio (× k).
+        put(place(BuildingKind.stadium, 7.5 * k, 6.2 * k, 6.2 * k, 0.6 * k));
+      }
+      if (league) {
+        for (final (bk, color) in [
+          (BuildingKind.market, culture.cloth[0]),
+          (BuildingKind.sage, culture.trim),
+        ]) {
+          put(
+            place(
+              bk,
+              ring0,
+              size(0.7, 0.9) * scale,
+              size(0.6, 0.8) * scale,
+              size(0.5, 0.6) * scale,
+              color: color,
+            ),
+          );
+        }
+      }
+      if (kind == VillageKind.village) {
+        // Reserva para el maestro (si a la aldea le toca uno, §4).
         put(
           place(
-            bk,
-            ring0,
-            size(0.7, 0.9) * scale,
-            size(0.6, 0.8) * scale,
-            size(0.5, 0.6) * scale,
-            color: color,
+            BuildingKind.masterHall,
+            ring0 + 1.6 * k,
+            1.3 * k,
+            1.1 * k,
+            0.8 * k,
+            color: culture.cloth[1],
           ),
         );
       }
-    }
-    if (kind == VillageKind.village) {
-      // Reserva para el maestro (si a la aldea le toca uno, §4).
-      put(
-        place(
-          BuildingKind.masterHall,
-          ring0 + 1.6,
-          1.3,
-          1.1,
-          0.8,
-          color: culture.cloth[1],
-        ),
-      );
-    }
-    // Torres: se ven de lejos (§14.5). Las de las ruinas, rotas y altas.
-    if (town || metro || ruin) {
-      final n = metro || (ruin && name != null) ? 2 : 1;
-      for (var k = 0; k < n; k++) {
-        // Si no cabe en su anillo, se prueba más afuera.
-        for (var tries = 0; tries < 3; tries++) {
-          final b = place(
-            BuildingKind.tower,
-            (ruin ? 3.2 + k * 2.4 : ring0 + 1.4 + k * 2.2) + tries * 1.4,
-            0.8 * scale,
-            0.8 * scale,
-            ruin ? size(3, 6) : size(2.5, 4) * scale,
-            color: culture.cloth[k % culture.cloth.length],
+      if (ruin) {
+        // Torres rotas, altas (se ven de lejos), y tres estelas (§14.3).
+        final n = name != null ? 2 : 1;
+        for (var t = 0; t < n; t++) {
+          for (var tries = 0; tries < 3; tries++) {
+            final b = place(
+              BuildingKind.tower,
+              (3.2 + t * 2.4 + tries * 1.4) * k,
+              0.8 * scale,
+              0.8 * scale,
+              size(3, 6) * k,
+              color: culture.cloth[t % culture.cloth.length],
+            );
+            if (b == null) continue;
+            buildings.add(b);
+            break;
+          }
+        }
+        for (var t = 0; t < 3; t++) {
+          put(place(BuildingKind.stele, 1.7 * k, 0.3 * k, 0.12 * k, 0.55 * k));
+        }
+      }
+      final want = switch (kind) {
+        VillageKind.city => 26 + rng.nextInt(9),
+        VillageKind.village => 8 + rng.nextInt(7),
+        _ => (name != null ? 18 : 7) + rng.nextInt(6),
+      };
+      final rings = city || (ruin && name != null)
+          ? const [4.6, 6.0, 7.4, 8.8, 10.2, 11.6, 13.0, 14.4, 15.8]
+          : const [2.8, 4.2, 5.6, 7.0, 8.2];
+      var ri = 0;
+      var misses = 0;
+      while (buildings.length < want && misses < 60) {
+        final b = ruin
+            ? place(
+                BuildingKind.ruin,
+                rings[ri % rings.length] * k,
+                size(0.6, 1.2) * scale,
+                size(0.55, 1.0) * scale,
+                size(0.15, 0.55) * scale,
+              )
+            : place(
+                BuildingKind.house,
+                rings[ri % rings.length] * k,
+                size(0.6, 1.1) * scale,
+                size(0.55, 0.9) * scale,
+                size(0.45, 0.7) * scale,
+              );
+        ri++;
+        if (b == null) {
+          misses++;
+        } else {
+          buildings.add(b);
+        }
+      }
+    } else if (hamlet) {
+      // ── Caserío: 3–6 casas juntas alrededor de un patio, con huerta.
+      final n = 3 + rng.nextInt(4);
+      final turn = rng.nextDouble() * math.pi * 2;
+      for (var i = 0; i < n; i++) {
+        for (var t = 0; t < 4; t++) {
+          final ang = turn + (i + rng.nextDouble() * 0.3) / n * math.pi * 2;
+          final r = (2.0 + rng.nextDouble() * 0.6 + t * 0.5) * k;
+          final u = math.cos(ang) * r, v = math.sin(ang) * r;
+          final b = placeAt(
+            BuildingKind.house,
+            u,
+            v,
+            math.atan2(-v, -u),
+            size(0.65, 1.0) * scale,
+            size(0.6, 0.85) * scale,
+            size(0.5, 0.65) * scale,
           );
           if (b == null) continue;
           buildings.add(b);
           break;
         }
       }
-    }
-    if (ruin) {
-      // Tres estelas que cuentan la historia (§14.3).
-      for (var k = 0; k < 3; k++) {
-        put(place(BuildingKind.stele, 1.7, 0.3, 0.12, 0.55));
+      // Una o dos huertas afuera del patio.
+      for (var g = 0; g < 1 + rng.nextInt(2); g++) {
+        for (var t = 0; t < 8; t++) {
+          final ang = rng.nextDouble() * math.pi * 2;
+          final r = (3.6 + t * 0.3) * k;
+          final u = math.cos(ang) * r, v = math.sin(ang) * r;
+          final b = placeAt(
+            BuildingKind.garden,
+            u,
+            v,
+            math.atan2(-v, -u),
+            1.4 * k,
+            1.0 * k,
+            0.12 * k,
+          );
+          if (b == null) continue;
+          buildings.add(b);
+          fields.add(b);
+          break;
+        }
       }
-    }
-    final want = switch (kind) {
-      VillageKind.city => 26 + rng.nextInt(9),
-      VillageKind.village => 8 + rng.nextInt(7),
-      VillageKind.hamlet => 3 + rng.nextInt(3),
-      VillageKind.town => 12 + rng.nextInt(6),
-      VillageKind.metropolis => 26 + rng.nextInt(8),
-      VillageKind.ruin => (name != null ? 18 : 7) + rng.nextInt(6),
-      VillageKind.camp => 0,
-    };
-    final rings = big || (ruin && name != null)
-        ? const [4.6, 6.0, 7.4, 8.8, 10.2, 11.6, 13.0, 14.4, 15.8]
-        : hamlet
-        ? const [2.0, 3.0, 4.0]
-        : const [2.8, 4.2, 5.6, 7.0, 8.2];
-    var ri = 0;
-    var misses = 0;
-    while (buildings.length < want && misses < 60) {
-      final b = ruin
-          ? place(
-              BuildingKind.ruin,
-              rings[ri % rings.length],
-              size(0.6, 1.2) * scale,
-              size(0.55, 1.0) * scale,
-              size(0.15, 0.55) * scale,
-            )
-          : place(
-              BuildingKind.house,
-              rings[ri % rings.length],
-              size(0.6, 1.1) * scale,
-              size(0.55, 0.9) * scale,
-              size(0.45, 0.7) * scale,
-            );
-      ri++;
-      if (b == null) {
-        misses++;
+      // Un sendero que sale del patio.
+      final out = rng.nextDouble() * math.pi * 2;
+      streetW = 0.5 * k;
+      street(0, 0, math.cos(out) * 6 * k, math.sin(out) * 6 * k);
+    } else {
+      // ── Pueblo (una calle con plaza) o ciudad (cuadrícula, plaza grande,
+      // muralla con puertas y torres), §14.10.
+      final theta = rng.nextDouble() * math.pi;
+      final au = math.cos(theta), av = math.sin(theta); // a lo largo
+      final nu = -av, nv = au; // de costado
+      (double, double) xy(double a, double n) =>
+          (au * a + nu * n, av * a + nv * n);
+      streetW = (metro ? 1.0 : 0.9) * k;
+      plazaR = (metro ? 2.2 : 1.6) * k;
+      final reachHalf = metro ? (7.5 + rng.nextDouble() * 1.5) * k : 0.0;
+      final block = 3.8 * k;
+      // Edificios de la plaza: mercado y sabio a los lados, torres en las
+      // esquinas.
+      for (final (bk, side, color) in [
+        (BuildingKind.market, 1.0, culture.cloth[0]),
+        (BuildingKind.sage, -1.0, culture.trim),
+      ]) {
+        final d = size(0.7, 0.85) * scale;
+        final (u, v) = xy(0, side * (plazaR + d / 2 + 0.2 * k));
+        put(placeAt(bk, u, v, math.atan2(-v, -u), size(0.9, 1.1) * scale, d,
+            size(0.55, 0.65) * scale, color: color, plazaOk: true));
+      }
+      final towers = metro ? 2 : 1;
+      for (var t = 0; t < towers; t++) {
+        final c = t == 0 ? 1.0 : -1.0;
+        final (u, v) = xy(c * (plazaR + 0.6 * k), c * (plazaR + 0.6 * k));
+        put(placeAt(BuildingKind.tower, u, v, math.atan2(-v, -u), 0.8 * scale,
+            0.8 * scale, size(2.5, 4) * scale,
+            color: culture.cloth[t % culture.cloth.length], plazaOk: true));
+      }
+      // Calles: el pueblo, una; la ciudad, tres a lo largo y tres de costado.
+      final lines = <(bool, double, double)>[]; // (a lo largo, desvío, medio largo)
+      if (metro) {
+        for (final off in [0.0, -block, block]) {
+          lines
+            ..add((true, off, reachHalf))
+            ..add((false, off, reachHalf));
+        }
       } else {
-        buildings.add(b);
+        lines.add((true, 0, (4.5 + rng.nextDouble() * 2.5) * k));
+      }
+      for (final (along, off, half) in lines) {
+        final (u0, v0) = along ? xy(-half - 1 * k, off) : xy(off, -half - 1 * k);
+        final (u1, v1) = along ? xy(half + 1 * k, off) : xy(off, half + 1 * k);
+        street(u0, v0, u1, v1);
+      }
+      final want = metro ? 40 + rng.nextInt(20) : 9 + rng.nextInt(6);
+      bool crossing(double a, double n, double margin) {
+        if (!metro) return false;
+        for (final off in [0.0, -block, block]) {
+          if ((a - off).abs() < streetW / 2 + margin) return true;
+        }
+        return false;
+      }
+
+      // Casas a los dos lados de cada calle, mirando a la calle.
+      for (final (along, off, half) in lines) {
+        for (final sideSign in [1.0, -1.0]) {
+          var t = -half;
+          while (t < half && buildings.length < want + towers + 2) {
+            final w = size(0.65, 1.05) * scale;
+            final d = size(0.6, 0.85) * scale;
+            final a = t + w / 2;
+            final n = off + sideSign * (streetW / 2 + 0.15 * k + d / 2);
+            t += w + size(0.12, 0.4) * k;
+            // Ni en la plaza ni en los cruces.
+            final pa = along ? a : n, pn = along ? n : a;
+            if (pa.abs() < plazaR + 0.6 * k && pn.abs() < plazaR + 0.6 * k) {
+              continue;
+            }
+            if (crossing(a, n, w / 2 + 0.1 * k)) continue;
+            final (u, v) = along ? xy(a, n) : xy(n, a);
+            // Mira a la calle.
+            final (fu, fv) = along ? xy(0, -sideSign) : xy(-sideSign, 0);
+            put(placeAt(BuildingKind.house, u, v, math.atan2(fv, fu), w, d,
+                size(0.5, 0.7) * scale,
+                plazaOk: true, radius: math.min(w, d) / 2));
+          }
+        }
+      }
+      if (metro) {
+        // Muralla: cuatro lados con puertas donde salen las calles
+        // principales y torres en las puertas y las esquinas.
+        final r = reachHalf + 1.6 * k;
+        const seg = 1.4;
+        final thick = 0.28 * k, tall = 0.8 * k;
+        for (var side = 0; side < 4; side++) {
+          final along = side.isEven;
+          final sign = side < 2 ? 1.0 : -1.0;
+          for (var t = -r; t < r - 0.1; t += seg * k) {
+            final mid = t + seg * k / 2;
+            final gate = mid.abs() < streetW / 2 + 0.7 * k;
+            final (u, v) = along ? xy(mid, sign * r) : xy(sign * r, mid);
+            final yaw = along ? math.atan2(-sign * nv, -sign * nu) : math.atan2(-sign * av, -sign * au);
+            if (gate) continue;
+            put(placeAt(BuildingKind.wall, u, v, yaw, seg * k * 1.02, thick, tall,
+                color: culture.trim, slope: 0.6, plazaOk: true,
+                radius: thick, register: false));
+          }
+          for (final t in [-r, streetW / 2 + 0.75 * k, -(streetW / 2 + 0.75 * k)]) {
+            final (u, v) = along ? xy(t, sign * r) : xy(sign * r, t);
+            put(placeAt(BuildingKind.tower, u, v, math.atan2(-v, -u), 0.7 * k,
+                0.7 * k, 1.6 * k, color: culture.cloth[side % culture.cloth.length],
+                slope: 0.6, plazaOk: true));
+          }
+        }
       }
     }
-    var reach = 2.0;
+    var reach = 2.0 * k;
     for (final b in buildings) {
       reach = math.max(reach, math.sqrt(b.u * b.u + b.v * b.v) + b.width);
     }
@@ -1055,6 +1246,7 @@ class VillagePlanner {
         people: [],
         level: level,
         folk: folk,
+        scale: k,
       );
     }
 
@@ -1062,7 +1254,9 @@ class VillagePlanner {
     final people = <Villager>[];
     Vector3 point(double u, double v) => Vector3(u, v, h(u, v));
     Vector3 door(Building b) {
-      final off = b.kind == BuildingKind.stadium ? 3.3 : b.depth / 2 + 0.18;
+      final off = b.kind == BuildingKind.stadium
+          ? 3.3 * k
+          : b.depth / 2 + 0.18 * k;
       final u = b.u + math.cos(b.yaw) * off, v = b.v + math.sin(b.yaw) * off;
       return point(u, v);
     }
@@ -1071,7 +1265,7 @@ class VillagePlanner {
       final len = math.sqrt(
         (b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y),
       );
-      final n = math.max(1, (len / 0.5).ceil());
+      final n = math.max(1, (len / (0.5 * k)).ceil());
       final out = Float32List((n + 1) * 3);
       for (var i = 0; i <= n; i++) {
         final t = i / n;
@@ -1088,9 +1282,9 @@ class VillagePlanner {
         final ang = rng.nextDouble() * math.pi * 2;
         final r = r0 + rng.nextDouble() * (r1 - r0);
         final u = math.cos(ang) * r, v = math.sin(ang) * r;
-        if (!wet(at(u, v)) && free(u, v, 0.05)) return point(u, v);
+        if (!wet(at(u, v)) && !hits(u, v, 0.05 * k)) return point(u, v);
       }
-      return point(0.8, 0);
+      return point(0.8 * k, 0);
     }
 
     final houses = [
@@ -1110,13 +1304,12 @@ class VillagePlanner {
       VillageKind.city => 20,
       VillageKind.village => 6 + rng.nextInt(7),
       VillageKind.hamlet => 3 + rng.nextInt(4),
-      VillageKind.town => 8 + rng.nextInt(5),
-      _ => 16 + rng.nextInt(5),
+      VillageKind.town => 10 + rng.nextInt(5),
+      _ => 28 + rng.nextInt(9),
     };
     while (roles.length < count) {
       roles.add(VillagerRole.neighbor);
     }
-    final plazaR = city ? 2.0 : (metro ? 1.8 : 1.0);
     // Raza de cada uno: las ciudades mezclan (§14.1). Con su propio
     // generador, para no mover lo que ya salía en las aldeas de la liga.
     final mix = math.Random(seed * 3907 + id * 61 + 17);
@@ -1136,13 +1329,22 @@ class VillagePlanner {
         own = buildings.where((b) => b.kind == BuildingKind.sage).firstOrNull;
       }
       final homeB = own ?? (houses.isEmpty ? null : houses[i % houses.length]);
-      final home = homeB == null ? freeSpot(2, 4) : door(homeB);
+      final home = homeB == null ? freeSpot(2 * k, 4 * k) : door(homeB);
       final work = switch (role) {
-        VillagerRole.trainer => freeSpot(reach + 0.6, reach + 4),
+        VillagerRole.trainer => freeSpot(reach + 0.6 * k, reach + 4 * k),
         _ when own != null => door(own),
-        _ => freeSpot(1.6, reach),
+        _ when fields.isNotEmpty => () {
+          // En la huerta, a lo largo de un surco.
+          final f = fields[i % fields.length];
+          final s = (rng.nextDouble() - 0.5) * f.width * 0.8;
+          return point(
+            f.u - math.sin(f.yaw) * s,
+            f.v + math.cos(f.yaw) * s,
+          );
+        }(),
+        _ => freeSpot(1.6 * k, reach),
       };
-      final plaza = freeSpot(plazaR + 0.3, plazaR + 1.4);
+      final plaza = freeSpot(plazaR + 0.3 * k, plazaR + 1.4 * k);
       final pid = 'aldea:$id:$i';
       final team = _team(
         rng,
@@ -1176,19 +1378,19 @@ class VillagePlanner {
     }
     if (town || metro) {
       // El sereno: de noche da vueltas a la plaza (§14.4).
-      final ringR = plazaR + 0.9;
+      final ringR = plazaR + 0.9 * k;
       final loop = Float32List(13 * 3);
-      for (var k = 0; k <= 12; k++) {
-        final a = k / 12 * math.pi * 2;
+      for (var j = 0; j <= 12; j++) {
+        final a = j / 12 * math.pi * 2;
         final u = math.cos(a) * ringR, v = math.sin(a) * ringR;
-        loop[k * 3] = u;
-        loop[k * 3 + 1] = v;
-        loop[k * 3 + 2] = h(u, v);
+        loop[j * 3] = u;
+        loop[j * 3 + 1] = v;
+        loop[j * 3 + 2] = h(u, v);
       }
       final work = Vector3(loop[0], loop[1], loop[2]);
       final homeB = houses.isEmpty ? null : houses.last;
-      final home = homeB == null ? freeSpot(2, 4) : door(homeB);
-      final plaza = freeSpot(plazaR + 0.3, plazaR + 1.4);
+      final home = homeB == null ? freeSpot(2 * k, 4 * k) : door(homeB);
+      final plaza = freeSpot(plazaR + 0.3 * k, plazaR + 1.4 * k);
       people.add(
         Villager(
           id: 'aldea:$id:sereno',
@@ -1225,6 +1427,9 @@ class VillagePlanner {
       people: people,
       level: level,
       folk: folk,
+      scale: k,
+      streets: streets,
+      streetWidth: streetW,
     );
   }
 
@@ -1247,9 +1452,9 @@ class VillagePlanner {
     }
 
     final at = b == null
-        ? Vector3(1.2, 0, h(1.2, 0))
+        ? Vector3(1.2 * VillageScale.k, 0, h(1.2 * VillageScale.k, 0))
         : () {
-            final off = b.depth / 2 + 0.25;
+            final off = b.depth / 2 + 0.25 * VillageScale.k;
             final u = b.u + math.cos(b.yaw) * off;
             final w = b.v + math.sin(b.yaw) * off;
             return Vector3(u, w, h(u, w));

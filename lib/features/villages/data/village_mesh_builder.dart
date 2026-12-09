@@ -44,15 +44,24 @@ class VillageMeshBuilder {
     final solid = _Builder(), glow = _Builder();
     final rng = math.Random(v.id * 7717 + 3);
     final (e1, e2) = v.basis;
-    for (final b in v.buildings) {
-      final up = v.at(b.u, b.v, planetRadius);
+    // Las medidas de detalle están pensadas para escala 1: cada edificio se
+    // arma «chico» y su marco lo agranda × k desde su piso (§14.10).
+    final k = v.scale;
+    _streets(v, culture, solid);
+    for (final world in v.buildings) {
+      final up = v.at(world.u, world.v, planetRadius);
       final origin = up * planetRadius;
-      var f = e1 * math.cos(b.yaw) + e2 * math.sin(b.yaw);
+      var f = e1 * math.cos(world.yaw) + e2 * math.sin(world.yaw);
       f = (f - up * f.dot(up))..normalize();
       final s = up.cross(f)..normalize();
-      final frame = _Frame(origin, f, s, up);
+      final frame = _Frame(origin, f, s, up, k: k, h0: world.floor);
+      final b = world.scaledDown(k);
       final tone = 0.92 + rng.nextDouble() * 0.12;
       switch (b.kind) {
+        case BuildingKind.wall:
+          _wall(frame, b, culture, tone, solid);
+        case BuildingKind.garden:
+          _garden(frame, b, solid, rng);
         case BuildingKind.stadium:
           _stadium(frame, b, culture, solid);
         case BuildingKind.tower:
@@ -71,7 +80,8 @@ class VillageMeshBuilder {
       var f = e1 - up * e1.dot(up);
       f.normalize();
       final s = up.cross(f)..normalize();
-      _plaza(_Frame(up * planetRadius, f, s, up), v.ground, culture, solid);
+      _plaza(_Frame(up * planetRadius, f, s, up, k: k, h0: v.ground), v.ground,
+          culture, solid);
     }
     return VillageMeshes(solid.finish(), glow.finish());
   }
@@ -265,6 +275,83 @@ class VillageMeshBuilder {
     }
   }
 
+  /// Tramo de muralla (§14.10): muro grueso con almenas.
+  void _wall(_Frame fr, Building b, Culture c, double tone, _Builder out) {
+    final stone = _mix(_rgb(c.wall, tone), _rgb(0x9a948a, 1), 0.5);
+    final trim = _rgb(c.trim, tone);
+    final hd = b.depth / 2, hw = b.width / 2;
+    final top = b.floor + b.height;
+    out.box(fr, 0, 0, hd + 0.02, hw, b.base, b.floor + 0.04, trim);
+    out.box(fr, 0, 0, hd, hw, b.floor, top, stone);
+    // Almenas.
+    const n = 4;
+    for (var i = 0; i < n; i++) {
+      final cb = -hw + (i + 0.5) * (2 * hw / n);
+      out.box(fr, 0, cb, hd, hw / n * 0.55, top, top + 0.07, stone);
+    }
+  }
+
+  /// Huerta de un caserío (§14.10): tierra arada con surcos de matas.
+  void _garden(_Frame fr, Building b, _Builder out, math.Random rng) {
+    final soil = _rgb(0x6e5038, 1), dark = _rgb(0x553c2a, 1);
+    final hd = b.depth / 2, hw = b.width / 2;
+    out.box(fr, 0, 0, hd, hw, b.base, b.floor + 0.015, soil);
+    const rows = 4;
+    for (var r = 0; r < rows; r++) {
+      final a = -hd + (r + 0.5) * (2 * hd / rows);
+      out.box(fr, a, 0, hd / rows * 0.35, hw * 0.92, b.floor + 0.015,
+          b.floor + 0.03, dark);
+      // Matas a lo largo del surco.
+      for (var m = 0; m < 6; m++) {
+        final cb = -hw * 0.85 + m * (hw * 1.7 / 5);
+        final green = _rgb(rng.nextBool() ? 0x5f9440 : 0x77a84a, 1);
+        out.box(fr, a, cb, 0.025, 0.025, b.floor + 0.03,
+            b.floor + 0.06 + rng.nextDouble() * 0.03, green);
+      }
+    }
+    // Cerco bajo en las cuatro esquinas.
+    final wood = _rgb(0x7a5a3a, 1);
+    for (final (x, y) in [(-1, -1), (1, -1), (1, 1), (-1, 1)]) {
+      out.box(fr, x * hd, y * hw, 0.01, 0.01, b.floor, b.floor + 0.1, wood);
+    }
+  }
+
+  /// Las calles (§14.10): una cinta del color del camino que sigue el suelo
+  /// (con un faldón hacia abajo para que el borde no flote).
+  void _streets(Village v, Culture c, _Builder out) {
+    if (v.streets.isEmpty || v.streetWidth <= 0) return;
+    final top = _mix(_rgb(0xb49c78, 1), _rgb(c.trim, 1), 0.15);
+    final side = _mix(top, _rgb(0x6e5a44, 1), 0.5);
+    final half = v.streetWidth / 2;
+    final lift = 0.02 * v.scale, skirt = 0.35 * v.scale;
+    Vector3 world(double u, double w, double h) =>
+        v.at(u, w, planetRadius) * (planetRadius + h);
+    for (final line in v.streets) {
+      final n = line.length ~/ 3;
+      for (var i = 0; i < n - 1; i++) {
+        final au = line[i * 3], av = line[i * 3 + 1], ah = line[i * 3 + 2];
+        final bu = line[i * 3 + 3], bv = line[i * 3 + 4], bh = line[i * 3 + 5];
+        final du = bu - au, dv = bv - av;
+        final len = math.sqrt(du * du + dv * dv);
+        if (len < 1e-6) continue;
+        final su = -dv / len * half, sv = du / len * half;
+        final a0 = world(au - su, av - sv, ah + lift);
+        final a1 = world(au + su, av + sv, ah + lift);
+        final b0 = world(bu - su, bv - sv, bh + lift);
+        final b1 = world(bu + su, bv + sv, bh + lift);
+        final up = v.at((au + bu) / 2, (av + bv) / 2, planetRadius);
+        out.face([a0, a1, b1, b0], up, top);
+        // Faldones a los dos lados.
+        final sideOut = (world(au + su, av + sv, ah) - world(au, av, ah))
+          ..normalize();
+        for (final (p, q, o) in [(a1, b1, sideOut), (a0, b0, -sideOut)]) {
+          final pd = p - up * skirt, qd = q - up * skirt;
+          out.face([p, q, qd, pd], o, side);
+        }
+      }
+    }
+  }
+
   /// Estela con su historia grabada (§14.3): una losa sobre un zócalo.
   void _stele(_Frame fr, Building b, _Builder out) {
     final stone = _rgb(0xb8b2a2, 1), dark = _rgb(0x5c5a52, 1);
@@ -326,11 +413,14 @@ class VillageMeshBuilder {
 /// Marco de un edificio: origen al nivel del mar, frente [f], costado
 /// [s] y arriba [up] (unitarios).
 class _Frame {
-  _Frame(this.origin, this.f, this.s, this.up);
+  _Frame(this.origin, this.f, this.s, this.up, {this.k = 1, this.h0 = 0});
   final Vector3 origin, f, s, up;
 
+  /// Escala del edificio alrededor de su piso [h0] (§14.10).
+  final double k, h0;
+
   Vector3 p(double a, double b, double h) =>
-      origin + f * a + s * b + up * h;
+      origin + f * (a * k) + s * (b * k) + up * (h0 + (h - h0) * k);
 }
 
 Vector3 _rgb(int hex, double tone) {

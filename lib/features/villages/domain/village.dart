@@ -21,6 +21,12 @@ enum BuildingKind {
   tower,
   ruin,
   stele,
+
+  /// Tramo de muralla de una ciudad (§14.10).
+  wall,
+
+  /// Huerta de un caserío: surcos con matas (§14.10).
+  garden,
 }
 
 /// Un edificio, en el plano tangente de su aldea: centro (u, v) en u,
@@ -50,6 +56,25 @@ class Building {
 
   /// Color del toldo o del estandarte (0: el de la cultura).
   final int color;
+
+  /// El mismo edificio en «unidades de modelo» (÷ [k] alrededor del piso):
+  /// el armador de mallas lo dibuja así y su marco lo vuelve a agrandar
+  /// (§14.10), así los detalles (puertas, ventanas, aleros) escalan solos.
+  Building scaledDown(double k) => k == 1
+      ? this
+      : Building(
+          kind: kind,
+          u: u,
+          v: v,
+          yaw: yaw,
+          width: width / k,
+          depth: depth / k,
+          height: height / k,
+          base: floor - (floor - base) / k,
+          floor: floor,
+          windows: windows,
+          color: color,
+        );
 
   /// El mismo edificio con otro uso.
   Building as(BuildingKind k) => Building(
@@ -179,7 +204,18 @@ class Village {
     required this.level,
     this.folk = 0,
     List<String>? rumors,
+    this.scale = 1,
+    this.streets = const [],
+    this.streetWidth = 0,
   }) : rumors = rumors ?? [];
+
+  /// Escala del lugar respecto de las medidas de modelo (§14.10): las
+  /// aldeas del mundo usan [VillageScale.k]; el pueblo del lomo, 1.
+  final double scale;
+
+  /// Calles: (u, v, h) por punto, siguiendo el suelo, y su ancho (u).
+  final List<Float32List> streets;
+  final double streetWidth;
 
   /// Lo que se cuenta de otros lugares cercanos (§14.4). Lo llena el
   /// planificador al final.
@@ -244,6 +280,13 @@ class Village {
     final (e1, e2) = basis;
     return (direction + (e1 * u + e2 * v) / planetRadius)..normalize();
   }
+}
+
+/// Cuánto más grande es todo en las aldeas del mundo que en las medidas de
+/// modelo con que se diseñaron (viajero de 0,2 u): el viajero ahora mide
+/// 0,49 u (`primera_persona.md` §2), así que × 2,45 (§14.10).
+abstract final class VillageScale {
+  static const k = 2.45;
 }
 
 /// Base del plano tangente en [n] (unitaria): dos ejes perpendiculares.

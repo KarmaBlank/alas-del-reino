@@ -505,6 +505,8 @@ class _WorldPageState extends State<WorldPage> {
           ..._practice.radarBlips(),
           // Los titanes a ≤ 3 km (`colosales.md` §11.8).
           ..._colossus.radarBlips(),
+          // Los asentamientos cercanos (`aldeas_y_liga.md` §14.5).
+          ..._villages.radarBlips(),
         ];
     // El viajero nuevo aparece mirando al claro (`tutorial_combate.md`
     // §2.1); la marca ◇ sobre la pieza va en [PracticeMarks].

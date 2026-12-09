@@ -132,7 +132,7 @@ void main() {
         expect(v.people.any((p) => p.night), isTrue, reason: 'sereno');
       }
       if (v.kind == VillageKind.hamlet && v.people.length > 1) {
-        expect(houses, inInclusiveRange(1, 5));
+        expect(houses, inInclusiveRange(1, 6));
       }
     }
   });
@@ -159,6 +159,39 @@ void main() {
       expect(dead.buildings.any((b) => b.kind == BuildingKind.tower), isTrue);
       expect(world.chronicles[f.id].chapters, hasLength(4));
       expect(world.chronicles[f.id].fell, isNotNull);
+    }
+  });
+
+  test('escala y trazado (§14.10): calles, muralla, huerta, a la medida', () {
+    final cities =
+        scattered().where((v) => v.kind == VillageKind.metropolis).toList();
+    expect(cities, isNotEmpty);
+    for (final c in cities) {
+      expect(c.scale, VillageScale.k);
+      expect(c.streets.length, 6);
+      expect(c.buildings.where((b) => b.kind == BuildingKind.house).length,
+          greaterThanOrEqualTo(25));
+      expect(c.buildings.where((b) => b.kind == BuildingKind.wall).length,
+          greaterThanOrEqualTo(12));
+    }
+    final towns = scattered().where((v) => v.kind == VillageKind.town);
+    for (final t in towns) {
+      expect(t.streets, hasLength(1));
+      expect(t.streetWidth, greaterThan(1.5));
+    }
+    final hamlets = scattered()
+        .where((v) => v.kind == VillageKind.hamlet && v.people.length > 1)
+        .toList();
+    final withGarden = hamlets.where(
+      (v) => v.buildings.any((b) => b.kind == BuildingKind.garden),
+    );
+    expect(withGarden.length, greaterThanOrEqualTo(hamlets.length * 0.8));
+    // Casas a la medida del viajero de 0,49 u: pared ≥ 1 u (puerta al
+    // 62 %, más alta que él).
+    for (final v in scattered()) {
+      for (final b in v.buildings.where((b) => b.kind == BuildingKind.house)) {
+        expect(b.height * 0.62, greaterThan(0.49), reason: v.name);
+      }
     }
   });
 
@@ -225,7 +258,7 @@ void main() {
       _windingMatches(m.solid, maxBad: 0.08);
     }
     final puff = SmokeMesh.puff();
-    expect(puff.triangleCount, 80);
+    expect(puff.triangleCount, 20);
     _windingMatches(puff, maxBad: 0);
     expect(SmokeMesh.light().triangleCount, 8);
   });

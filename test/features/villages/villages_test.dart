@@ -135,8 +135,11 @@ void main() {
           expect(b.base, lessThanOrEqualTo(h), reason: 'el zócalo flota');
           expect(b.floor, greaterThanOrEqualTo(h - 1e-6));
         }
-        expect((b.floor - b.base - 0.17) / math.sqrt(b.width * b.width + b.depth * b.depth),
-            lessThanOrEqualTo(VillagePlanner.maxSlope + 1e-6));
+        // Zócalo 0,15 y piso 0,02 sobre el suelo, × la escala (§14.10). La
+        // muralla y sus torres aceptan más pendiente (0,6).
+        final steep = b.kind == BuildingKind.wall || b.kind == BuildingKind.tower;
+        expect((b.floor - b.base - 0.17 * v.scale) / math.sqrt(b.width * b.width + b.depth * b.depth),
+            lessThanOrEqualTo((steep ? 0.6 : VillagePlanner.maxSlope) + 1e-6));
         count++;
       }
     }
@@ -170,21 +173,23 @@ void main() {
   test('rutina: de día en el trabajo, a la noche en su casa', () {
     final v = towns().firstWhere((v) => v.people.length > 4);
     final pose = VillagerPose();
-    for (final p in v.people.where((p) => p.role != VillagerRole.master)) {
-      Routine.pose(p, 12 + p.shift, 60, pose);
+    // El sereno vive de noche (§14.4): tiene su prueba.
+    for (final p in v.people.where(
+        (p) => p.role != VillagerRole.master && !p.night)) {
+      Routine.pose(p, 12 + p.shift, 60, pose, pace: Routine.speed * v.scale);
       expect(pose.visible, isTrue);
       expect(pose.moving, isFalse);
       expect(pose.u, closeTo(p.work.x, 1e-4));
       expect(pose.v, closeTo(p.work.y, 1e-4));
-      Routine.pose(p, 2 + p.shift, 60, pose);
+      Routine.pose(p, 2 + p.shift, 60, pose, pace: Routine.speed * v.scale);
       expect(pose.visible, isFalse);
       expect(pose.u, closeTo(p.home.x, 1e-4));
-      Routine.pose(p, 20.5 + p.shift, 60, pose);
+      Routine.pose(p, 20.5 + p.shift, 60, pose, pace: Routine.speed * v.scale);
       expect(pose.u, closeTo(p.plaza.x, 1e-4));
       // Recién empezado el día, caminando (si el camino es largo).
       final len = (p.work.xy - p.home.xy).length;
       if (len > 1) {
-        Routine.pose(p, 6.001 + p.shift, 60, pose);
+        Routine.pose(p, 6.001 + p.shift, 60, pose, pace: Routine.speed * v.scale);
         expect(pose.moving, isTrue);
         expect(pose.visible, isTrue);
       }

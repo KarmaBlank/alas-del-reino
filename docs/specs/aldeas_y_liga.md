@@ -417,9 +417,9 @@ del atlas (en orden de semilla):
 
   | Tamaño | Prob. | Casas | Gente | Extra |
   |---|---|---|---|---|
-  | Caserío (`hamlet`) | ~60 % | 3–5 | 3–6 | — |
-  | Pueblo (`town`) | ~32 % | 9–14 | 8–12 | Torre, puesto de trueque, sabio |
-  | Ciudad (`metropolis`) | ~8 %, máx. 3, sitio plano | 22–30 | 16–20 | 2 torres, mercado, sabio, mezcla de razas |
+  | Caserío (`hamlet`) | ~60 % | 3–6 | 3–6 | Huerta (§14.10) |
+  | Pueblo (`town`) | ~32 % | 9–14 | 10–14 | Calle, plaza, torre, puesto de trueque, sabio |
+  | Ciudad (`metropolis`) | ~8 %, máx. 3, sitio plano | 40–60 | 28–36 | Calles, muralla, 2 torres, mercado, sabio, mezcla de razas |
 
 - **Raza del lugar** por el terreno: > 60 u de alto, picos; > 28 u,
   montaña; costa (< 5 u o agua a 60 u), costa; húmedo y templado,
@@ -485,12 +485,15 @@ del atlas (en orden de semilla):
 ### 14.5 Que se vean desde lejos y se encuentren al volar
 
 - **Humo de chimeneas** (`data/smoke_mesh.dart`): una sola
-  `InstancedMesh` de bocanadas facetadas (icosaedro, 80 triángulos, de
-  blanco cálido arriba a gris azulado abajo) para todos los
-  asentamientos con gente a ≤ 3500 u.
-  - Columnas: caserío 1 (9 u de alto), aldea o pueblo 2 (14 u), ciudad 4
-    (22 u); 8 bocanadas cada una que suben, crecen, se inclinan con el
-    viento y se achican al final (nada aparece de golpe).
+  `InstancedMesh` **translúcida** de bocanadas chicas (icosaedro de 20
+  triángulos, de blanco cálido arriba a gris azulado abajo) para todos
+  los asentamientos con gente a ≤ 3500 u.
+  - Columnas: caserío 1 (10 u de alto), aldea o pueblo 2 (14 u), ciudad
+    4 (20 u); 10 bocanadas cada una. Nacen chicas (15 % de su tamaño) y
+    con alfa 0,5, crecen hasta 0,9–1,6 u de radio, se inclinan con el
+    viento y se desvanecen al subir (alfa por instancia, ~14 s por
+    columna). Prueba en el juego del 2026-12-08: las esferas opacas
+    grandes parecían rocas flotando.
   - Entre 3000 y 3500 u la columna se encoge hasta desaparecer: fundido.
   - El color sigue al día: de noche casi no se ve.
 - **Luces de noche desde lejos**: otra `InstancedMesh` de puntos
@@ -499,9 +502,13 @@ del atlas (en orden de semilla):
   amanecer) y al acercarse (< 300 u ya se ven las ventanas de verdad).
 - **Torres**: los pueblos y ciudades tienen torre o campanario (2,5–4 u)
   y las ruinas torres rotas; van en la malla de la aldea.
-- **Carga por tamaño**: la malla de un caserío se carga a ≤ 900 u, la
-  de un pueblo a ≤ 1200 u y la de una ciudad o ruina a ≤ 1500 u (a esas
-  distancias una casa mide menos de un píxel). El humo es el LOD lejano.
+- **Carga por tamaño**: la malla de un caserío se carga a ≤ 1300 u, la
+  de un pueblo a ≤ 1600 u y la de una ciudad o ruina a ≤ 2000 u (se
+  suelta pasado 2300 u). Con la escala de §14.10, una casa de ~2 u mide
+  ~1,5 px a esa distancia. El humo es el LOD lejano.
+- **Brújula**: los 2 asentamientos o ruinas más cercanos a ≤ 3000 u
+  tienen su marca con nombre y tipo («Rennota · pueblo») y la distancia
+  que pone la brújula, para todos los jugadores.
 - **Marcas**: los 3 asentamientos más cercanos entre 60 y 1200 u
   muestran «pueblo · 800 u» (o su nombre si ya fuiste) arriba del humo.
 - **Llegar**: a ≤ 60 u por primera vez, aviso «Llegaste a Tirvanel ·
@@ -552,8 +559,49 @@ del atlas (en orden de semilla):
 
 ### 14.9 Atajo de prueba
 
-Solo con `--prueba`, **F12** te deja volando a ~80 u y 25 u sobre el
-asentamiento más cercano del tipo que toca, mirándolo. Cada pulsación
-pasa al siguiente: caserío, pueblo, ciudad, ruina (si no hay de un
-tipo, salta al otro). Un aviso dice cuál es, su raza y a cuánto estaba.
-F11 es de los titanes (`colosales.md`).
+Solo con `--prueba`, **F12** te deja **a pie y desmontado** (el ave
+espera a tu lado, como al reaparecer) en el borde del asentamiento más
+cercano del tipo que toca, ~4 u pasando su última casa, en seco y
+mirando a su centro. Cada pulsación pasa al siguiente: caserío, pueblo,
+ciudad, ruina (si no hay de un tipo, salta al otro). Un aviso dice cuál
+es, su raza y a cuánto estaba. F11 es de los titanes (`colosales.md`).
+Prueba del 2026-12-08: dejarte volando no servía (el ave seguía de largo
+y no se veía nada).
+
+### 14.10 Escala y trazado (prueba en el juego del 2026-12-08)
+
+En la prueba, la «ciudad» eran ~15 casitas sueltas del tamaño de un
+arbusto y el «pueblo», 6 cajitas oscuras. Causa: las aldeas se
+diseñaron para el viajero de 0,2 u y hoy mide 0,49 u
+(`primera_persona.md` §2).
+
+- **Escala**: todo el trazado de las aldeas del mundo va × 2,45
+  (`VillageScale.k`): casas de ~1,5–2,6 u de lado y 1,1–1,7 u de pared
+  (la puerta, al 62 % de la pared, es más alta que el viajero; la
+  cumbrera, al menos el doble), aldeanos de ~0,5 u que caminan a
+  0,25 × 2,45 u/s, plaza, estadio y distancias de la rutina igual.
+  - Las mallas se arman en medidas de modelo (`Building.scaledDown`) y
+    el marco del edificio las agranda desde su piso: puertas, ventanas,
+    aleros y adornos escalan solos.
+  - El pueblo del lomo (`colosales.md` §10) queda con escala 1.
+  - Las paredes tienen más luz propia (emisivo 0,08): de lejos se leían
+    oscuras.
+- **Caserío**: 3–6 casas juntas alrededor de un patio (radio ~5–6 u),
+  mirando al centro, con 1–2 **huertas** (surcos con matas y cerco) y un
+  sendero. Sus vecinos trabajan en la huerta.
+- **Pueblo**: **una calle** recta que cruza una plaza; casas a los dos
+  lados mirando a la calle; mercado y sabio a los lados de la plaza y la
+  torre en una esquina. 9–14 casas.
+- **Ciudad**: **cuadrícula** de 3 calles a lo largo y 3 de costado
+  (cuadras de ~9 u), plaza grande con mercado, sabio y 2 torres, 40–60
+  casas en fila a los dos lados de cada calle, y **muralla** cuadrada con
+  almenas, puertas donde salen las calles principales y torres en las
+  puertas y las esquinas. 28–36 personas.
+- **Calles**: cinta del color del camino que sigue el suelo, con faldón
+  hacia abajo para que no flote (`Village.streets`).
+- Las aldeas de la liga y las ruinas siguen en anillos, solo más grandes.
+- **Pendiente**: las casas, como siempre (0,35); la muralla y sus
+  torres aceptan 0,6.
+- Pendiente: los árboles y el pasto todavía crecen dentro de los pueblos
+  (la escenografía no tiene gancho para despejar). Queda para la sesión
+  de escenografía.

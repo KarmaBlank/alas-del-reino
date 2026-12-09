@@ -76,6 +76,9 @@ class VillageController {
     game
       ..onVillageFrame = _frame
       ..villageTags = _tags;
+    // El atajo F12 reaparece en el borde de un asentamiento (§14.9).
+    final previousSpawn = game.spawnSpot;
+    game.spawnSpot = () => _jumpSpot ?? previousSpawn?.call();
   }
 
   final WorldGame game;
@@ -117,7 +120,7 @@ class VillageController {
   static double get secondsPerHour => _cycle.dayLength / 24;
 
   /// Distancias (§10).
-  static const loadReach = 1500.0, forget = 1800.0, shadowReach = 300.0;
+  static const loadReach = 2000.0, forget = 2300.0, shadowReach = 300.0;
   static const peopleReach = 120.0, talkReach = 1.2, inviteReach = 5.0;
   static const legendReach = 400.0, legendTalk = 6.0;
 
@@ -238,7 +241,7 @@ class VillageController {
   final _solid = PhysicallyBasedMaterial()
     ..baseColorFactor = vm.Vector4(1, 1, 1, 1)
     ..vertexColorWeight = 1
-    ..emissiveFactor = vm.Vector4(0.03, 0.028, 0.025, 1)
+    ..emissiveFactor = vm.Vector4(0.08, 0.075, 0.068, 1)
     ..roughnessFactor = 0.9;
   final _windows = PhysicallyBasedMaterial()
     ..baseColorFactor = vm.Vector4(0.3, 0.3, 0.34, 1)
@@ -292,8 +295,8 @@ class VillageController {
   /// Hasta dónde se carga la malla según el tamaño (§14.5): a esas
   /// distancias una casa mide menos de un píxel; el humo es lo lejano.
   static double _reachOf(Village v) => switch (v.kind) {
-    VillageKind.hamlet => 900,
-    VillageKind.town => 1200,
+    VillageKind.hamlet => 1300,
+    VillageKind.town => 1600,
     _ => loadReach,
   };
 
@@ -458,7 +461,7 @@ class VillageController {
       for (var i = 0; i < _people.length; i++) {
         final s = _people[i];
         final p = s.person, v = s.village;
-        Routine.pose(p, h, sph, _pose);
+        Routine.pose(p, h, sph, _pose, pace: Routine.speed * v.scale);
         // Dirección del punto (u, v) y posición sobre el suelo.
         _up
           ..setValues(
@@ -511,7 +514,8 @@ class VillageController {
           _fwd.addScaled(_side, math.sin(sway));
           _fwd.normalize();
         }
-        final bob = _pose.moving ? (math.sin(s.phase)).abs() * 0.008 : 0.0;
+        final bob =
+            _pose.moving ? (math.sin(s.phase)).abs() * 0.008 * v.scale : 0.0;
         _side.setFrom(_up);
         _side.crossInto(_fwd, _side); // derecha = arriba × frente
         // Trabaja: se agacha y se alza (cavar, martillar), desde los pies.
@@ -528,7 +532,7 @@ class VillageController {
             ..addScaled(_tf, sb);
         }
         final k = s.fade * s.fade * (3 - 2 * s.fade);
-        final kw = k * s.wide, kh = k * s.tall;
+        final kw = k * s.wide * v.scale, kh = k * s.tall * v.scale;
         final st = m.storage;
         st[0] = _side.x * kw;
         st[1] = _side.y * kw;
@@ -574,15 +578,18 @@ class VillageController {
   // ── Humo de chimeneas y luces lejanas (§14.5) ──────────────────────
 
   static const smokeReach = 3500.0, smokeFade = 3000.0, maxChimneys = 40;
-  static const _puffsPer = 8;
+  static const _puffsPer = 10;
   InstancedMesh? _puffs, _lights;
   final List<_Chimney> _chimneys = [];
   final Set<int> _smokeIds = {};
+  // Humo fino: bocanadas chicas y translúcidas (alfa por instancia).
   final _smokeMat = PhysicallyBasedMaterial()
+    ..alphaMode = AlphaMode.blend
     ..baseColorFactor = vm.Vector4(1, 1, 1, 1)
     ..vertexColorWeight = 1
-    ..emissiveFactor = vm.Vector4(0.05, 0.05, 0.06, 1)
+    ..emissiveFactor = vm.Vector4(0.12, 0.12, 0.13, 1)
     ..roughnessFactor = 1;
+  final vm.Vector4 _puffColor = vm.Vector4.zero();
   final _lightMat = PhysicallyBasedMaterial()
     ..baseColorFactor = vm.Vector4(0, 0, 0, 1)
     ..vertexColorWeight = 0
@@ -634,9 +641,9 @@ class VillageController {
     for (final id in ids) {
       final v = world.village(id);
       final (n, height, size) = switch (v.kind) {
-        VillageKind.hamlet => (1, 9.0, 0.9),
-        VillageKind.city || VillageKind.metropolis => (4, 22.0, 2.0),
-        _ => (2, 14.0, 1.3),
+        VillageKind.hamlet => (1, 10.0, 0.9),
+        VillageKind.city || VillageKind.metropolis => (4, 20.0, 1.6),
+        _ => (2, 14.0, 1.2),
       };
       final (e1, e2) = v.basis;
       var made = 0;
@@ -689,12 +696,19 @@ class VillageController {
         // Lejos se encoge hasta desaparecer: nada aparece de golpe.
         final far = 1 - _smooth(smokeFade, smokeReach, d);
         for (var k = 0; k < _puffsPer; k++) {
-          final m = out[c * _puffsPer + k];
-          // Cada bocanada tarda ~16 s en subir toda la columna.
-          final ph = (t / 16 + k / _puffsPer + ch.seed) % 1;
-          final env = _smooth(0, 0.12, ph) * (1 - _smooth(0.7, 1, ph));
-          final sc = ch.size * (0.25 + 0.75 * ph) * env * far;
-          if (sc <= 1e-4) {
+          final i = c * _puffsPer + k;
+          final m = out[i];
+          // Cada bocanada tarda ~14 s en subir toda la columna: nace chica
+          // y casi opaca, crece y se desvanece al subir.
+          final ph = (t / 14 + k / _puffsPer + ch.seed) % 1;
+          final sc = ch.size * (0.15 + 0.85 * ph) * _smooth(0, 0.08, ph) * far;
+          final alpha =
+              0.5 * math.pow(1 - ph, 1.3) * _smooth(0, 0.1, ph) * far;
+          puffs.setInstanceColor(
+            i,
+            _puffColor..setValues(1, 1, 1, alpha.toDouble()),
+          );
+          if (sc <= 1e-4 || alpha <= 0.005) {
             m.setZero();
             continue;
           }
@@ -745,9 +759,13 @@ class VillageController {
   ];
   int _testNext = 0;
 
-  /// Solo con `--prueba`: deja al jugador volando a ~80 u del
-  /// asentamiento más cercano del tipo que toca (caserío, pueblo, ciudad,
-  /// ruina; cada llamada pasa al siguiente), mirándolo. True si lo hizo.
+  /// Dónde reaparece en el próximo `respawn` del atajo (o null).
+  (vm.Vector3, vm.Vector3)? _jumpSpot;
+
+  /// Solo con `--prueba`: deja al jugador a pie, desmontado, en el borde
+  /// del asentamiento más cercano del tipo que toca (caserío, pueblo,
+  /// ciudad, ruina; cada llamada pasa al siguiente), mirando a su centro.
+  /// True si lo hizo (§14.9).
   bool testJump() {
     final world = _world, config = game.config;
     if (!TestMode.on || world == null || config == null) return false;
@@ -770,14 +788,28 @@ class VillageController {
       }
       if (best == null) continue;
       final up = best.direction;
-      // Desde el lado del jugador (o desde e1 si ya está encima).
+      // Desde el lado del jugador (o desde e1 si ya está encima), justo
+      // pasando la última casa, en seco.
       var side = me - up * me.dot(up);
       if (side.length2 < 1e-12) side = best.basis.$1;
       side.normalize();
-      final at = (up + side * (80 / r))..normalize();
-      final pos = at * (r + math.max(best.ground, 2) + 25);
-      final target = up * (r + best.ground + 2);
-      game.placeForRace(pos, target - pos);
+      var foot = up;
+      for (var t = 0; t < 16; t++) {
+        final ang = t * math.pi / 8;
+        final (e1, e2) = best.basis;
+        final dir = t == 0
+            ? side
+            : ((e1 * math.cos(ang) + e2 * math.sin(ang))..normalize());
+        final c = (up + dir * ((best.radius + 4) / r))..normalize();
+        final g = game.flightWorld.surfaceRadius(c) - r;
+        if (g > 0.8) {
+          foot = c;
+          break;
+        }
+      }
+      _jumpSpot = (foot * game.flightWorld.surfaceRadius(foot), up * r);
+      game.respawn();
+      _jumpSpot = null;
       final folk = world.roster[best.folk];
       _notice(
         'Prueba: ${best.kindLabel} ${best.name}',
@@ -788,6 +820,33 @@ class VillageController {
       return true;
     }
     return false;
+  }
+
+  // ── En la brújula (§14.5) ──────────────────────────────────────────
+
+  /// Hasta dónde marca la brújula un asentamiento (u).
+  static const compassReach = 3000.0;
+
+  /// Los 2 asentamientos (o ruinas) más cercanos a ≤ [compassReach], con
+  /// su nombre: para la brújula de todos los jugadores.
+  List<({int id, String name, vm.Vector3 at})> radarBlips() {
+    final world = _world, config = game.config;
+    if (world == null || config == null) return const [];
+    final r = config.radius;
+    final near = <(double, Village)>[];
+    for (final v in world.near(_me, compassReach, r)) {
+      if (v.kind == VillageKind.camp) continue;
+      near.add((_distanceTo(v), v));
+    }
+    near.sort((a, b) => a.$1.compareTo(b.$1));
+    return [
+      for (final (_, v) in near.take(2))
+        (
+          id: -1000 - v.id,
+          name: v.kind == VillageKind.village ? v.name : '${v.name} · ${v.kindLabel}',
+          at: v.direction * (r + v.ground),
+        ),
+    ];
   }
 
   // ── Llegar a un lugar (§14.5) ──────────────────────────────────────
@@ -817,7 +876,7 @@ class VillageController {
 
   // ── Charla suelta (§14.4) ──────────────────────────────────────────
 
-  static const chatterReach = 8.0, chatterEvery = 3.0, chatterLasts = 3.5;
+  static const chatterReach = 10.0, chatterEvery = 3.0, chatterLasts = 3.5;
   double _chatterAt = 0;
   int _chatterSalt = 0;
 
@@ -842,7 +901,7 @@ class VillageController {
 
   // ── Estelas de las ruinas (§14.3) ──────────────────────────────────
 
-  static const steleReach = 1.5;
+  static const steleReach = 2.0;
   final List<_Stele> _steles = [];
 
   _Stele? _nearestStele() {
@@ -1270,7 +1329,8 @@ class VillageController {
 
   vm.Vector3 _worldPos(_Person s) {
     final r = game.config!.radius;
-    Routine.pose(s.person, hour, secondsPerHour, _pose);
+    Routine.pose(s.person, hour, secondsPerHour, _pose,
+        pace: Routine.speed * s.village.scale);
     final d = s.village.at(_pose.u, _pose.v, r);
     return d * (r + _pose.h);
   }
@@ -1549,7 +1609,7 @@ class VillageController {
       if (d > 60 || d < 4) continue;
       final up = v.direction;
       out.add((
-        at: up * (r + v.ground + 2.2),
+        at: up * (r + v.ground + 2.2 * v.scale),
         name: v.kind == VillageKind.village ? v.name : '${v.name} · ${v.kindLabel}',
         far: (d / 60).clamp(0.0, 1.0),
       ));
@@ -1564,7 +1624,7 @@ class VillageController {
     far.sort((a, b) => a.$1.compareTo(b.$1));
     for (final (d, v) in far.take(3)) {
       final label = _progress.visited.contains(v.id) ? v.name : v.kindLabel;
-      final lift = v.kind == VillageKind.ruin ? 7.0 : 10.0;
+      final lift = v.kind == VillageKind.ruin ? 14.0 : 16.0;
       out.add((
         at: v.direction * (r + v.ground + lift),
         name: '$label · ${(d / 50).round() * 50} u',
@@ -1578,7 +1638,7 @@ class VillageController {
       if (said != null && s.sayUntil > _clock && s.visible) {
         final pos = _worldPos(s);
         out.add((
-          at: pos + pos.normalized() * (0.42 * s.tall),
+          at: pos + pos.normalized() * (0.42 * s.tall * s.village.scale),
           name: '«$said»',
           far: (s.distance / chatterReach).clamp(0.0, 1.0) * 0.5,
         ));
@@ -1593,7 +1653,7 @@ class VillageController {
       if (label == null) continue;
       final pos = _worldPos(s);
       out.add((
-        at: pos + pos.normalized() * 0.32,
+        at: pos + pos.normalized() * (0.32 * s.village.scale),
         name: label,
         far: (s.distance / 25).clamp(0.0, 1.0),
       ));

@@ -9,10 +9,11 @@ import 'village_mesh_builder.dart';
 /// mallas de radio 1 para una `InstancedMesh` cada una. Facetadas, como
 /// todo el mundo.
 class SmokeMesh {
-  /// Icosaedro subdividido una vez (80 caras): blanco cálido arriba y
-  /// gris azulado abajo (el sol dorado y la sombra azul de las nubes).
+  /// Icosaedro (20 caras), barato: blanco cálido arriba y gris azulado
+  /// abajo (el sol dorado y la sombra azul de las nubes). Se dibuja chico
+  /// y translúcido.
   static VillageMesh puff() {
-    final tris = _icosphere(1);
+    final tris = _icosphere(0);
     const top = [1.0, 0.97, 0.9], bottom = [0.62, 0.68, 0.8];
     return _faceted(tris, (y) {
       final t = (y * 0.5 + 0.5).clamp(0.0, 1.0);

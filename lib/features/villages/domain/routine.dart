@@ -20,7 +20,8 @@ class VillagerPose {
 }
 
 /// La rutina: 6–18 h en su trabajo, 18–21 h en la plaza, de noche en su
-/// casa. Cada tramo empieza caminando por su camino a [speed] u/s.
+/// casa. Cada tramo empieza caminando por su camino a [speed] u/s (en las
+/// aldeas del mundo, × su escala: [pace]).
 /// Es función de la hora: en coop todos ven lo mismo.
 class Routine {
   static const speed = 0.25;
@@ -32,8 +33,9 @@ class Routine {
     Villager p,
     double hour,
     double secondsPerHour,
-    VillagerPose out,
-  ) {
+    VillagerPose out, {
+    double pace = speed,
+  }) {
     // El sereno vive corrido 12 h: trabaja de noche (§14.4).
     final hh = ((hour - p.shift - (p.night ? 12 : 0)) % 24 + 24) % 24;
     final int leg;
@@ -49,7 +51,7 @@ class Routine {
       since = hh >= homeAt ? hh - homeAt : hh + 24 - homeAt;
     }
     final path = p.legs[leg];
-    final walked = since * secondsPerHour * speed;
+    final walked = since * secondsPerHour * pace;
     var arrived = _along(path, walked, out);
     out.working = false;
     final patrol = p.patrol;
