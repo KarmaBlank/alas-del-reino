@@ -8,6 +8,7 @@ import 'core/session/test_sandbox.dart';
 import 'features/creatures/presentation/doma_photo.dart';
 import 'features/building/presentation/building_controller.dart';
 import 'features/digging/presentation/dig_controller.dart';
+import 'features/camp/presentation/piedra_photo.dart';
 import 'features/camp/presentation/tala_photo.dart';
 import 'features/colossi/presentation/colossus_controller.dart';
 import 'features/colossi/presentation/colossus_view.dart';
@@ -105,6 +106,16 @@ Future<void> main(List<String> args) async {
     }
     TestMode.on = true;
     TalaPhoto.start();
+  }
+  // `--foto-piedra <carpeta>`: pica la piedra mediana más cercana al
+  // inicio y saca antes, a medio picar, partiéndose y el botín
+  // (`recursos.md` §5.12).
+  final piedra = args.indexOf('--foto-piedra');
+  if (piedra >= 0 && piedra + 1 < args.length) {
+    PiedraPhoto.dir = args[piedra + 1];
+    PiedraPhoto.big = args.contains('--foto-piedra-grande');
+    TestMode.on = true;
+    PiedraPhoto.start();
   }
   // `--foto-doma <carpeta>`: patos junto al viajero y una acuática domada
   // de punta a punta, nadando (`criaturas.md` §6.1.1).

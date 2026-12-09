@@ -59,6 +59,7 @@ class TalaPhoto {
   int? _felledId;
   double _felledAt = 0;
   bool _hooked = false;
+  bool _burst = false;
   vm.Vector3? _eye, _look;
   List<double>? _ms;
 
@@ -213,7 +214,15 @@ class TalaPhoto {
           _phase = 11;
         }
       case 11:
-        if (_clock - _felledAt > 2.6) _shot('cayendo_2');
+        // El momento en que la copa toca el suelo y estalla (§5.11.1).
+        if (!_burst &&
+            SceneryRenderer.current?.cuts.crown(_felledId!) == null) {
+          _burst = true;
+          _shot('suelo');
+          _log('La copa estalló a los '
+              '${(_clock - _felledAt).toStringAsFixed(2)} s de empezar a caer.');
+        }
+        if (_clock - _felledAt > 3.2) _shot('cayendo_2');
         if (_clock - _felledAt > 4.5) {
           _logMs('caída');
           _lootView(camp);

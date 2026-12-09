@@ -64,6 +64,15 @@ RockVariant _variant(int seed, int index) {
 /// la colisión, que se arma parche por parche.
 double rockVariantHeight(int seed, int index) => _shapeFor(seed, index).top;
 
+/// Las caras del poliedro de la variante [index] (ancho 1) y su alto
+/// propio (para el oscurecido de la base): lo que pica el pico
+/// (`RockBreaker`, `recursos.md` §5.12).
+({List<List<Vector3>> faces, double height}) rockVariantSolid(
+    int seed, int index) {
+  final s = _shapeFor(seed, index);
+  return (faces: s.faces, height: s.height);
+}
+
 /// Los planos de cada variante (nx, ny, nz, d por cara, normal hacia
 /// afuera; ancho 1): su sólido exacto para chocar (`RockHull`, §20.6).
 List<Float32List> buildRockHulls(int seed) => [

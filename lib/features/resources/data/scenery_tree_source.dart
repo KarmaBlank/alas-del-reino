@@ -103,9 +103,21 @@ List<ResourceNode> _buildPatch(
         ?nodeFromScenery(o),
     ];
 
-/// Un objeto de la escenografía como nodo (las piedras grandes no son
-/// recurso en esta fase). El pino es la especie 0 (resina).
+/// Un objeto de la escenografía como nodo. El pino es la especie 0
+/// (resina). Las piedras se pican (`recursos.md` §5.12): alto = su cima
+/// sobre el suelo, `scale` = su ancho.
 ResourceNode? nodeFromScenery(SceneryObject o) {
+  if (o.kind == SceneryObjectKind.rock) {
+    return ResourceNode(
+      id: o.id,
+      kind: NodeKind.rock,
+      base: o.base,
+      up: o.up,
+      height: o.height,
+      trunkRadius: 0,
+      scale: o.scale,
+    );
+  }
   final species = o.species;
   // Los troncos caídos aún no son recurso (`scenery_v2.md` §16.3).
   if (species == null || species == PlantKind.log) return null;

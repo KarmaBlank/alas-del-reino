@@ -29,7 +29,7 @@ void main() {
     }
   });
 
-  test('árboles y matas pasan a nodos con el mismo id; piedras no', () {
+  test('árboles, matas y piedras pasan a nodos con el mismo id', () {
     SceneryObject obj(SceneryObjectKind kind, PlantKind? sp) => SceneryObject(
           id: 77,
           kind: kind,
@@ -53,6 +53,11 @@ void main() {
         nodeFromScenery(obj(SceneryObjectKind.bush, PlantKind.berryBush))!;
     expect(bush.kind, NodeKind.bush);
     expect(bush.hasBerries, isTrue);
-    expect(nodeFromScenery(obj(SceneryObjectKind.rock, null)), isNull);
+    // Las piedras se pican (`recursos.md` §5.12): su ancho es la escala.
+    final rock = nodeFromScenery(obj(SceneryObjectKind.rock, null))!;
+    expect(rock.kind, NodeKind.rock);
+    expect(rock.id, 77);
+    expect(rock.scale, 0.8);
+    expect(rock.height, 4);
   });
 }

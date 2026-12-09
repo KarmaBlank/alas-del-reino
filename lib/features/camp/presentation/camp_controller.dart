@@ -291,19 +291,23 @@ class CampController implements InventoryUiModel {
 
   _Target? _target;
 
-  /// Apuntas a un árbol, un tocón o un tronco caído: el clic con hacha
-  /// es talar, no un tajo de pelea (`recursos.md` §5.11: el arco blanco
-  /// del tajo tapaba la vista de cerca).
+  /// Apuntas a un árbol, un tocón, un tronco caído o una piedra: el clic
+  /// con hacha o pico es talar o picar, no un tajo de pelea (`recursos.md`
+  /// §5.11–5.12: el arco blanco del tajo tapaba la vista de cerca).
   bool get aimsAtWood {
     // También si la hoja alcanza madera aunque no salga el aviso (§5.13).
     final t = _target ?? (_onFoot ? _sweep(quiet: true) : null);
     if (t == null) return false;
     return switch (t.kind) {
       _TargetKind.stump || _TargetKind.log => true,
-      _TargetKind.node => t.node?.kind == NodeKind.tree,
+      _TargetKind.node =>
+        t.node?.kind == NodeKind.tree || t.node?.kind == NodeKind.rock,
       _ => false,
     };
   }
+
+  /// El pico en la mano (la herramienta de arriba abajo, `picar.md` §7).
+  bool get _pickInHand => _swingTool?.overhead ?? false;
 
   // Golpe (§5.2): anticipación, golpe a 0,33 s, rebote.
   static const _swingTime = ChopSwing.duration, _impactAt = ChopSwing.impactAt;
@@ -756,6 +760,46 @@ class CampController implements InventoryUiModel {
       );
     }
     _view!.syncNotches(m);
+    _syncRocks();
+  }
+
+  /// Las piedras a medio picar cercanas, con el lado de cada lasca
+  /// (`recursos.md` §5.12).
+  void _syncRocks() {
+    final m = <int, ({vm.Vector3 at, List<vm.Vector3> sides})>{};
+    for (final e in _world.chipped.entries) {
+      final n = _trees[e.key];
+      if (n == null || n.kind != NodeKind.rock) continue;
+      m[e.key] = _rockChips(n, e.value);
+    }
+    _view!.syncRocks(m);
+  }
+
+  /// Dónde se pica la piedra [n] y el lado de cada lasca (la etapa k la
+  /// abre el golpe que la alcanzó): lo mismo en todas las PCs.
+  ({vm.Vector3 at, List<vm.Vector3> sides}) _rockChips(
+      ResourceNode n, HitState? h) {
+    final need = hitsFor(n);
+    final stage =
+        h == null ? 0 : RockTuning.stageOf(h.damage, need);
+    final sides = <vm.Vector3>[];
+    for (var k = 1; k <= stage; k++) {
+      final i = ((k * need) / RockTuning.stages).ceil() - 1;
+      final list = h!.sides;
+      if (list.isEmpty) break;
+      // Las listas guardan los últimos 16 golpes (más que los de una
+      // piedra enorme).
+      final j = (i - (h.damage.round() - list.length)).clamp(0, list.length - 1);
+      sides.add(dirAt(n.up, list[j]));
+    }
+    final side = sides.isEmpty
+        ? (h == null || h.sides.isEmpty ? n.up.cross(vm.Vector3(0, 1, 0)) : dirAt(n.up, h.side))
+        : sides.last;
+    if (side.length2 < 1e-8) side.setValues(1, 0, 0);
+    return (
+      at: n.base + n.up * (n.height * 0.45) + side.normalized() * (0.7 * n.scale),
+      sides: sides,
+    );
   }
 
   // ── Apuntar (§5.1) ─────────────────────────────────────────────────
@@ -811,11 +855,19 @@ class CampController implements InventoryUiModel {
       consider(_TargetKind.node, n.id, at, n.pickRadius,
           () => _Target.node(n, at, n.pickRadius));
     });
-    _treeGrid.near(_pos, range + 1, (n) {
-      if (n.base.distanceTo(_pos) > range + 1) return;
+    _treeGrid.near(_pos, range + 4, (n) {
+      final extra = n.kind == NodeKind.rock ? n.scale : 0.0;
+      if (n.base.distanceTo(_pos) > range + 1 + extra) return;
       if (!_trees.containsKey(n.id)) return;
       final p = _world.presenceOf(n.id, _age);
-      if (n.kind == NodeKind.tree) {
+      if (n.kind == NodeKind.rock) {
+        if (p.show != NodeShow.present) return;
+        // Como un tronco (§5.12): el punto de su eje más cercano a la
+        // vista, con el radio de su planta.
+        final at = _rockPoint(n, eye, f);
+        consider(_TargetKind.node, n.id, at, n.pickRadius,
+            () => _Target.node(n, at, n.pickRadius));
+      } else if (n.kind == NodeKind.tree) {
         if (!_world.treeStanding(n.id, _age)) return;
         // Por el tronco aunque mires la copa (§5.10): el punto del eje
         // más cercano a la vista; un poco más ancho para el cono.
@@ -897,6 +949,19 @@ class CampController implements InventoryUiModel {
     return n.base + n.up * t;
   }
 
+  /// El punto del eje de la piedra [n] (de un 15 a un 70 % de su alto)
+  /// más cercano a la línea de la vista (`recursos.md` §5.12).
+  static vm.Vector3 _rockPoint(ResourceNode n, vm.Vector3 eye, vm.Vector3 f) {
+    final w0 = n.base - eye;
+    final b = n.up.dot(f), d = n.up.dot(w0), e = f.dot(w0);
+    final den = 1 - b * b;
+    final lo = n.height * 0.15, hi = n.height * 0.7;
+    final t = den < 1e-6
+        ? lo
+        : ((b * e - d) / den).clamp(lo, math.max(lo, hi)).toDouble();
+    return n.base + n.up * t;
+  }
+
   /// El alcance de la oferta de [t] (§5.1, §5.10): el de siempre, salvo
   /// un árbol en pie, al que se llega a [ChopTuning.treeReach] del borde
   /// del tronco medido de costado (lo alto del punto no cuenta).
@@ -946,6 +1011,7 @@ class CampController implements InventoryUiModel {
             Yields.isFlint(rollOf(n.id, 2)) ? 'Pedernal' : 'Piedra',
           NodeKind.flint => 'Pedernal',
           NodeKind.tallGrass => 'Hierba alta',
+          NodeKind.rock => n.scale >= 1.8 ? 'Peñasco' : 'Roca',
         };
       case _TargetKind.stump:
         return 'Tocón';
@@ -1063,7 +1129,17 @@ class CampController implements InventoryUiModel {
       _swingHit = true;
       final t = _swingTarget;
       final tool = _swingTool;
-      if (tool != null) {
+      if (tool != null &&
+          tool.overhead &&
+          t != null &&
+          t.same(_target) &&
+          t.node?.kind == NodeKind.rock) {
+        // El pico en una piedra del mundo (`recursos.md` §5.12): pica la
+        // piedra, no el suelo.
+        _swingLanded = true;
+        _hit(t);
+        game.cameraKick(0.006, -0.045);
+      } else if (tool != null) {
         // Herramienta de otro sistema: ella decide a qué pegó.
         final m = game.cameraNode.globalTransform;
         final look = vm.Vector3(m[8], m[9], m[10]);
@@ -1216,6 +1292,10 @@ class CampController implements InventoryUiModel {
           _interactTap(t);
           return;
         }
+        if (n.kind == NodeKind.rock) {
+          _hitRock(t, n, out);
+          return;
+        }
         // En un árbol, las astillas salen de la muesca, no de donde miras.
         final chipAt = n.kind == NodeKind.tree
             ? n.base +
@@ -1278,6 +1358,35 @@ class CampController implements InventoryUiModel {
       case _TargetKind.placed:
         break;
     }
+  }
+
+  /// Un golpe de pico a una piedra del mundo (`recursos.md` §5.12):
+  /// lascas grises de su color desde donde pegó, el «tock» de piedra y
+  /// el pedido. Con el hacha no se pica.
+  void _hitRock(_Target t, ResourceNode n, vm.Vector3 out) {
+    if (!_pickInHand) {
+      _toast('Con el pico');
+      return;
+    }
+    final view = _view!;
+    final at = n.base +
+        n.up * (n.height * 0.45) +
+        (out.length2 > 1e-8 ? out : _fwd * -1) * (0.7 * n.scale);
+    final color = SceneryRenderer.current?.breaks.stoneColor(n.id) ??
+        vm.Vector3.all(0.45);
+    view.particles.chips(at, out, _up, color: color, count: 8, speed: 0.7, size: 2);
+    final h = _world.chipped[n.id];
+    final last = (h?.damage ?? 0) + 1 >= hitsFor(n);
+    GameSounds.combat(SfxKind.hitHard, gain: 0.65, pitch: last ? 0.75 : 0.9);
+    GameSounds.combat(SfxKind.thump, gain: last ? 0.9 : 0.45);
+    _request({
+      'k': 'golpe',
+      'n': n.id,
+      'node': nodeJson(n),
+      'a': angleAround(n.base, n.up, _pos),
+      'd': 1,
+      'p': vecJson(at),
+    });
   }
 
   /// El «tock» de la madera (§5.10): agudo en cada golpe y grave en el
@@ -1397,6 +1506,11 @@ class CampController implements InventoryUiModel {
           _toast(_axeInHand
               ? 'Clic para talar'
               : 'Necesitas un hacha (Tab: armarla)');
+          return;
+        } else if (n.kind == NodeKind.rock) {
+          _toast(_pickInHand
+              ? 'Clic para picar'
+              : 'Necesitas un pico (Tab: armarlo)');
           return;
         }
         _pickFrom['n${n.id}'] = t.point.clone();
@@ -2081,6 +2195,9 @@ class CampController implements InventoryUiModel {
             Yields.isFlint(rollOf(n.id, 2)) ? 'E  Recoger pedernal' : 'E  Recoger piedra',
           NodeKind.flint => 'E  Recoger pedernal',
           NodeKind.tallGrass => 'Mantén E  Arrancar hierba',
+          NodeKind.rock => _pickInHand
+              ? 'Clic  Picar  ${_bar(_world.chipped[n.id], hitsFor(n))}'
+              : 'Necesitas un pico',
         };
       case _TargetKind.stump:
         final st = t.felled!.stumpHits;
@@ -2149,7 +2266,18 @@ class CampController implements InventoryUiModel {
   }
 
   void _apply(Map<String, Object?> c) {
+    // La piedra que se parte (§5.12): sus lascas, antes de que el cambio
+    // las borre.
+    ({vm.Vector3 at, List<vm.Vector3> sides})? rock;
+    if (c['k'] == 'roca') {
+      final n = _trees[(c['n'] as num?)?.toInt()];
+      if (n != null) rock = _rockChips(n, _world.chipped[n.id]);
+    }
     final gained = _world.apply(c, me: _me);
+    if (rock != null) {
+      _view?.breakRock((c['n'] as num).toInt(), rock.sides);
+      _presenceRev++;
+    }
     _worldDirty = true;
     if (c['k'] == 'colocado' && c['j'] == _me) {
       inventory.remove(c['o'] as String, 1);

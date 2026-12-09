@@ -548,6 +548,83 @@ el arco blanco del tajo tapaba la vista de cerca. Ahora:
 Presupuesto: la copia es una malla de detalle con 1 o 2 dibujos (2 o 3
 al caer); cortar cuesta < 2 ms en un golpe, nunca cada cuadro.
 
+### 5.11.1 La copa estalla al tocar el suelo (2026-12-09, pedido del dueño)
+
+«Cuando un árbol se cae, las hojas se siguen moviendo… cuando toquen el
+suelo, pum, desaparezcan y queden las hojas ahí como loot. Y eso solo
+quede el tronco.» Ahora, en cuanto la copa toca el suelo (su centro a
+menos de 0,6 de su radio del suelo, o el tronco ya tendido a más de
+~70°), la copa se quita **de una vez**: un estallido breve de lascas
+verdes (24, ~0,6 s) y unas hojas sueltas que caen. Queda solo el
+tronco, sin viento (lo de arriba nunca se mece) y sin copa que dibujar.
+Las hojas recogibles son el botín `hoja` de la caída (§6.1), que cae
+con física. Antes la copa se achicaba en 0,5 s ya tendida.
+
+### 5.12 Picar las piedras del mundo (2026-12-09, pedido del dueño)
+
+El dueño, tras 69beeb1: «no puedo picar las piedras que están en el
+mundo […] Debería también poderlas picar». El modelo de las piedras
+(`scenery_v2.md` §20) le gusta: **no se cambia**. Mismo criterio que la
+tala (§5.11): se pica la misma piedra.
+
+1. **Qué se pica.** Todas las piedras de la escenografía (redondas,
+   peñones y losas, chicas y enormes) son nodos `NodeKind.rock`
+   (`nodeFromScenery`): id estable, base, «arriba», alto (su cima sobre
+   el suelo) y ancho (`scale`). Se apuntan como un árbol (§5.1): el punto
+   del eje vertical de la piedra más cercano a la vista, con radio
+   0,85 × ancho. La E dice «Necesitas un pico»; con el **pico** en la
+   mano, «Clic  Picar  ▰▱▱».
+2. **El golpe.** Con el pico (el tajo de arriba abajo, `picar.md` §7)
+   mirando una piedra a tu alcance, el golpe va a la piedra y no al
+   suelo. Feedback en cada golpe: lascas grises del color de esa piedra
+   (8, desde donde pegó, hacia ti), sacudida de la cámara y el «tock» de
+   piedra (`hitHard` agudo 0,9; grave 0,75 en el último). Con el hacha
+   no se pica: aviso «Con el pico».
+3. **Golpes por tamaño.** `RockTuning.hitsToBreak(ancho)`:
+   `3 + 2,5·ancho`, redondeado, entre 3 y 12 (una de 0,35 u: 4; de 1 u:
+   6; una enorme de 3,5 u: 12, unos 4,5 s de pico). Las enormes **sí**
+   se pican: dan mucho.
+4. **Se va quebrando en el mismo modelo.** Como el árbol, al primer
+   golpe la piedra de la escenografía se esconde y se dibuja una copia
+   con el mismo registro (variante, giro, inclinación, ancho, tono y
+   musgo), así el cambio no se nota. La piedra es un poliedro convexo
+   (§20 de `scenery_v2.md`): cada **etapa** (al 25, 50 y 75 % de los
+   golpes) le **saca una lasca**, un corte plano del lado del golpe que
+   abrió esa etapa, inclinado 35° hacia arriba, que se lleva el 22 % del
+   grosor de la piedra en esa dirección. La cara nueva es piedra fresca,
+   más clara (×1,3). Así se achica por etapas, con caras netas como
+   talladas a cincel. Las lascas no se curan: quedan hasta que se
+   rompe (y se guardan).
+5. **Se parte con física.** En el último golpe la piedra (ya lascada)
+   se parte en 4 pedazos convexos con dos cortes verticales por su
+   centro (giro según el id). Cada pedazo es un sólido rígido a paso
+   fijo (1/120 s, `RockShard`): sale hacia afuera y un poco hacia arriba
+   (más rápido cuanto más chico), gira, choca con el suelo por sus
+   vértices, rebota, roza y se duerme. Dormido (o a los 4 s), se hunde y
+   se achica en 1 s y se quita: nada desaparece de golpe. Polvo en el
+   centro al partirse. La forma sólida de la piedra (para chocar) se va
+   con el último golpe.
+6. **Botín.** Cada lasca suelta 1 piedra donde pegó; al partirse, el
+   resto de `Yields.rock(ancho)`: piedra `2 + 2,5·ancho` (entre 4 y 10;
+   en total, contando las lascas) y pedernal (1 de cada 3 piedras de
+   1 u o más; 2 en las enormes). Cae al suelo con física (§6.1).
+7. **Guardado y coop.** Cambios nuevos (§10.2): `picar(nodo, lado)`
+   (suma un golpe, no se cura) y `roca(nodo)` (rota; con su botín en
+   `sueltos`). Se guardan en `picadas` (los golpes de cada piedra a
+   medio picar) y `rotas` (id → hora). La etapa y el lado de cada lasca
+   salen de esos golpes: todas las PCs ven la misma piedra. Los pedazos
+   se simulan en cada PC (solo se ven). **Las piedras rotas no vuelven**
+   (el mundo es grande; no hay rebrote de piedra).
+8. Las piedras chicas que entierra el pico (`picar.md` §1) siguen igual.
+9. `--foto-piedra <carpeta>` (con `--prueba`): pica la piedra mediana más
+   cercana al inicio con los mismos clics que el jugador y deja en
+   `estado.txt` las vistas antes, a medio picar, partiéndose y con el
+   botín; los ms de raster de la rotura van a `medidas.txt`.
+
+Presupuesto: una piedra picada es 1 dibujo (≤ 120 triángulos); al
+partirse, 4 dibujos durante ~5 s. Cortar cuesta < 0,5 ms por golpe;
+la física de los pedazos, < 0,05 ms por cuadro.
+
 ### 5.13 El golpe por física y la muesca donde pega (2026-12-09, pedido del dueño)
 
 «…tengo que estar en una posición y un ángulo como para que pueda, por
@@ -1012,6 +1089,7 @@ mundo:
 - `tomado(nodo)` (rama, guijarro, mata, bayas, arbusto) — el regreso se
   calcula con la hora.
 - `toconRoto(nodo)`.
+- `picar(nodo, lado)` · `roca(nodo)` (las piedras del mundo, §5.12).
 - `suelto(id, objeto, cantidad, pos, hora)` · `recogido(id, jugador)`.
 - `colocado(id, tipo, pos, giro, autor)` · `desarmado(id)`.
 

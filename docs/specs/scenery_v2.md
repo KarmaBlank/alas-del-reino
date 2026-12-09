@@ -828,3 +828,21 @@ cámara, que solo probaba el elipsoide, también entraba.
 - Prueba: cada vértice de cada piedra de un parche, y de una losa de
   3,5 u inclinada de cada variante, queda dentro del choque; un poco
   afuera de cada cara ya no toca.
+### 20.7 Pasto encima de algunas (pedido del dueño, 2026-12-09)
+
+«Encima una parte verde que se ve muy bonito. Haz que random en algunas
+rocas, y es que el bioma lo permite, tenga pasto también. Poquito.»
+
+- **Cuáles:** el 30 % de las piedras de pradera, bosque, lomas y bosque
+  frío, con una tirada propia de su semilla (`hasGrassOnTop`): la misma
+  para todos, y las demás piedras no cambian. Nada en desierto, nieve,
+  playa, meseta ni roca.
+- **Cómo:** va en el mismo canal del musgo (§20.3), sin malla ni dibujo
+  nuevos: color del pasto del suelo de ese lugar, algo más claro y lima
+  (`grassCapColor`), y cantidad 0,35, así solo se pinta la cara de
+  arriba (casi plana) con la orilla irregular del material. Facetado como
+  el resto de la piedra. Costo: cero.
+- **Al picar** (`recursos.md` §5.12) la copia y los pedazos llevan el
+  mismo registro: el pasto sigue en la cara de arriba mientras quede, y
+  se va con los pedazos. Las caras frescas (inclinadas) no lo llevan.
+

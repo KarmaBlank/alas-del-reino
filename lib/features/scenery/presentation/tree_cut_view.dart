@@ -6,7 +6,7 @@ import 'package:vector_math/vector_math.dart' as vm;
 import '../data/mesh_arrays.dart';
 import '../data/scenery_records.dart';
 import '../data/tree_cut.dart';
-import 'instance_layer.dart';
+import 'scenery_piece.dart';
 
 /// Los árboles que se están talando, dibujados con **su propia malla**
 /// cortada (`recursos.md` §5.11): mientras uno tiene muesca o cae, la
@@ -82,7 +82,7 @@ class TreeCutView {
       ..notchKey = key
       ..notched = TreeCutter.notch(c.mesh, n);
     c.whole?.dispose(root);
-    c.whole = _Piece(material, c.notched!, c.record, root, 'muesca');
+    c.whole = SceneryPiece(material, c.notched!, c.record, root, 'muesca');
     if (!_cuts.containsKey(id)) {
       _cuts[id] = c;
       revision++;
@@ -118,13 +118,14 @@ class TreeCutView {
     c
       ..whole = null
       ..felled = true
-      ..stump = _Piece(material, parts.stump, c.record, root, 'tocon')
+      ..stump = SceneryPiece(material, parts.stump, c.record, root, 'tocon')
       // Lo de arriba no se mece con el viento (va cayendo).
-      ..wood = _Piece(material, parts.wood, c.still, root, 'copa-madera')
+      ..wood = SceneryPiece(material, parts.wood, c.still, root, 'copa-madera')
       ..leaves = parts.leaves.isEmpty
           ? null
-          : _Piece(material, parts.leaves, c.still, root, 'copa-hojas')
-      ..leafCenter = _center(parts.leaves);
+          : SceneryPiece(material, parts.leaves, c.still, root, 'copa-hojas')
+      ..leafCenter = _center(parts.leaves)
+      ..leafRadius = _radius(parts.leaves, _center(parts.leaves));
     return true;
   }
 
@@ -157,6 +158,15 @@ class TreeCutView {
     }
     c.leafScale = k;
     _placeTop(c);
+  }
+
+  /// Dónde está ahora la copa de lo de arriba del árbol [id] (centro en
+  /// el mundo y radio), o null si ya no tiene hojas.
+  ({vm.Vector3 center, double radius})? crown(int id) {
+    final c = _cuts[id];
+    if (c == null || c.leaves == null) return null;
+    final pose = (c.topPose ?? vm.Matrix4.identity()).multiplied(c.frame);
+    return (center: pose.transformed3(c.leafCenter), radius: c.leafRadius);
   }
 
   /// Hacia dónde mira la muesca del árbol [id] (en el mundo), o null.
@@ -215,6 +225,16 @@ class TreeCutView {
     }
   }
 
+  /// Radio medio de las hojas alrededor de [c].
+  static double _radius(MeshArrays m, vm.Vector3 c) {
+    if (m.vertexCount == 0) return 0;
+    var s = 0.0;
+    for (var i = 0; i < m.vertexCount; i++) {
+      s += m.position(i).distanceTo(c);
+    }
+    return s / m.vertexCount;
+  }
+
   static vm.Vector3 _center(MeshArrays m) {
     if (m.vertexCount == 0) return vm.Vector3.zero();
     final s = vm.Vector3.zero();
@@ -264,52 +284,9 @@ class _Cut {
   int notchKey = -1;
   MeshArrays? notched;
   bool felled = false;
-  _Piece? whole, stump, wood, leaves;
+  SceneryPiece? whole, stump, wood, leaves;
   vm.Vector3 leafCenter = vm.Vector3.zero();
+  double leafRadius = 0;
   double leafScale = 1;
   vm.Matrix4? topPose;
-}
-
-/// Una pieza: una capa de `scenery.fmat` con una sola instancia.
-class _Piece {
-  _Piece(PreprocessedMaterial material, MeshArrays mesh, Float32List record,
-      Node parent, String name)
-      : _record = Float32List.fromList(record),
-        _layer = InstanceLayer(
-          material,
-          [(lod0: _data(mesh), lod1: _data(mesh))],
-          name: 'tala-$name',
-          singleLod: true,
-          shadowLods: const {1},
-        ) {
-    parent.add(_layer.root);
-    _put();
-  }
-
-  final Float32List _record;
-  final InstanceLayer _layer;
-  static final _ids = Int64List.fromList([0]);
-
-  void place(vm.Matrix4 m) {
-    for (var i = 0; i < 16; i++) {
-      _record[i] = m.storage[i];
-    }
-    _put();
-  }
-
-  void _put() => _layer.put(0, _record, _ids,
-      born: -1e6, tier: PatchTier.detail);
-
-  void dispose(Node parent) {
-    _layer.remove(0);
-    parent.remove(_layer.root);
-  }
-
-  static MeshData _data(MeshArrays m) => MeshData.build(
-        positions: m.positions,
-        normals: m.normals,
-        colors: m.colors,
-        texCoords: m.uvs,
-        indices: m.indices,
-      );
 }

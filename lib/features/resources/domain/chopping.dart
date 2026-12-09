@@ -44,6 +44,21 @@ abstract final class ChopTuning {
           .toDouble();
 }
 
+/// Números del pico en las piedras del mundo (`recursos.md` §5.12).
+abstract final class RockTuning {
+  /// Golpes para partir una piedra de [width] u de ancho: 3 a 12 (una de
+  /// 0,35 u: 4; de 1 u: 6; una enorme de 3,5 u: 12).
+  static int hitsToBreak(double width) =>
+      (3 + 2.5 * width).round().clamp(3, 12);
+
+  /// Etapas de lascas: una al 25, 50 y 75 % de los golpes.
+  static const stages = 4;
+
+  /// La etapa (0..3) con [damage] golpes de [need].
+  static int stageOf(double damage, int need) =>
+      (damage * stages / need).floor().clamp(0, stages - 1);
+}
+
 /// Los golpes que lleva un árbol (o un tronco o un tocón): cuánto daño,
 /// desde qué lados y cuándo fue el último.
 class HitState {
@@ -78,8 +93,10 @@ class HitState {
   /// La muesca ya se cerró (nadie la golpeó en [ChopTuning.notchHeal]).
   bool healed(double now) => now - lastHit > ChopTuning.notchHeal;
 
-  void hit(double angle, double amount, double now, {double? height}) {
-    if (healed(now)) {
+  /// [heals]: false en una piedra (sus lascas no se curan, §5.12).
+  void hit(double angle, double amount, double now,
+      {bool heals = true, double? height}) {
+    if (heals && healed(now)) {
       damage = 0;
       sides.clear();
       this.height = null;
@@ -160,6 +177,14 @@ abstract final class Yields {
 
   static int fiber(double roll) => 1 + (roll * 2).floor().clamp(0, 1);
 
+  /// Lo que da una piedra de [width] u al partirse (§5.12), contando la
+  /// piedra de cada lasca (3): 4–10 piedras; pedernal 1 de cada 3
+  /// piedras de 1 u o más (2 en las enormes).
+  static ({int stone, int flint}) rock(double width, double roll) => (
+        stone: (2 + 2.5 * width).round().clamp(4, 10),
+        flint: width >= 1 && roll < 1 / 3 ? (width >= 1.8 ? 2 : 1) : 0,
+      );
+
   /// 1 de cada 4 guijarros es pedernal.
   static bool isFlint(double roll) => roll < 0.25;
 }
@@ -177,5 +202,6 @@ double rollOf(int id, [int salt = 0]) {
 int hitsFor(ResourceNode n) => switch (n.kind) {
       NodeKind.tree => ChopTuning.hitsToFell(n.trunkRadius * n.scale),
       NodeKind.bush => ChopTuning.bushHits,
+      NodeKind.rock => RockTuning.hitsToBreak(n.scale),
       _ => 1,
     };

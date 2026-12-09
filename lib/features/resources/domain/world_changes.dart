@@ -96,6 +96,12 @@ class WorldChanges implements NodeStateView {
   /// `bayas` (la de antes) para no romper los mundos guardados.
   final Map<int, double> berries = {};
   final Map<int, Felled> felled = {};
+
+  /// Golpes de pico de cada piedra a medio picar (§5.12): no se curan.
+  final Map<int, HitState> chipped = {};
+
+  /// Piedras rotas (id → hora): no vuelven (§5.12).
+  final Map<int, double> broken = {};
   final Map<int, LogRecord> logs = {};
   final Map<int, DropRecord> drops = {};
   final Map<int, PlacedRecord> placed = {};
@@ -130,6 +136,7 @@ class WorldChanges implements NodeStateView {
 
   @override
   NodePresence presenceOf(int id, double worldTime) {
+    if (broken.containsKey(id)) return NodePresence.gone;
     final f = felled[id];
     if (f != null) {
       if (f.stumpBroken) return NodePresence.gone;
@@ -221,6 +228,13 @@ class WorldChanges implements NodeStateView {
       case 'tocon':
         final f = felled[_int(c['n'])];
         f?.stumpHits.hit(_d(c['a']), _d(c['d']), now);
+      case 'picar':
+        (chipped[_int(c['n'])] ??= HitState())
+            .hit(_d(c['a']), _d(c['d']), now, heals: false);
+      case 'roca':
+        final n = _int(c['n']);
+        chipped.remove(n);
+        broken[n] = now;
       case 'toconRoto':
         felled[_int(c['n'])]?.stumpBroken = true;
       case 'golpeTronco':
@@ -348,6 +362,12 @@ class WorldChanges implements NodeStateView {
                 'g': e.value.stumpHits.toJson(),
               },
         },
+        'picadas': {
+          for (final e in chipped.entries) '${e.key}': e.value.toJson(),
+        },
+        'rotas': {
+          for (final e in broken.entries) '${e.key}': e.value,
+        },
         'troncos': [
           for (final l in logs.values)
             {
@@ -383,6 +403,8 @@ class WorldChanges implements NodeStateView {
     taken.clear();
     berries.clear();
     felled.clear();
+    chipped.clear();
+    broken.clear();
     logs.clear();
     drops.clear();
     placed.clear();
@@ -391,6 +413,13 @@ class WorldChanges implements NodeStateView {
     for (final e in ((m['golpes'] as Map?) ?? const {}).entries) {
       hits[int.parse(e.key as String)] =
           HitState.fromJson((e.value as Map).cast());
+    }
+    for (final e in ((m['picadas'] as Map?) ?? const {}).entries) {
+      chipped[int.parse(e.key as String)] =
+          HitState.fromJson((e.value as Map).cast());
+    }
+    for (final e in ((m['rotas'] as Map?) ?? const {}).entries) {
+      broken[int.parse(e.key as String)] = _d(e.value);
     }
     for (final e in ((m['tomados'] as Map?) ?? const {}).entries) {
       taken[int.parse(e.key as String)] = _d(e.value);

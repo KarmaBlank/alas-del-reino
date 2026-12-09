@@ -39,6 +39,7 @@ Map<String, Object> nodeJson(ResourceNode n) => {
       'r': n.trunkRadius * n.scale,
       'sp': n.species,
       'be': n.hasBerries,
+      if (n.kind == NodeKind.rock) 'w': n.scale,
     };
 
 /// Quien decide (§10.2): el anfitrión, o uno mismo jugando solo. Recibe
@@ -114,7 +115,8 @@ class WorldAuthority {
       void Function(Map<String, Object?>) emit) {
     final id = _int(req['n']);
     final node = (req['node'] as Map?)?.cast<String, Object?>() ?? const {};
-    final kind = NodeKind.values[_int(node['k']).clamp(0, 5)];
+    final kind =
+        NodeKind.values[_int(node['k']).clamp(0, NodeKind.values.length - 1)];
     final angle = _d(req['a']);
     final dmg = _d(req['d']);
     final base = vecFromJson(node['b']), up = vecFromJson(node['u']);
@@ -150,6 +152,10 @@ class WorldAuthority {
     }
     if (kind == NodeKind.tallGrass) {
       _take(req, now, who, emit);
+      return;
+    }
+    if (kind == NodeKind.rock) {
+      _hitRock(id, node, req, angle, dmg, emit);
       return;
     }
     if (kind != NodeKind.tree) return;
@@ -223,11 +229,49 @@ class WorldAuthority {
     });
   }
 
+  /// Un golpe de pico a una piedra del mundo (§5.12): suma (no se cura);
+  /// cada etapa nueva suelta 1 piedra donde pegó; al tope se parte y
+  /// suelta el resto.
+  void _hitRock(int id, Map<String, Object?> node, Map<String, Object?> req,
+      double angle, double dmg, void Function(Map<String, Object?>) emit) {
+    if (world.broken.containsKey(id)) return;
+    final width = _d(node['w']);
+    final base = vecFromJson(node['b']), up = vecFromJson(node['u']);
+    final at = req['p'] == null ? base + up * 0.1 : vecFromJson(req['p']);
+    final need = RockTuning.hitsToBreak(width);
+    final prev = world.chipped[id]?.damage ?? 0.0;
+    final now = prev + dmg;
+    if (now < need) {
+      final chip = RockTuning.stageOf(now, need) > RockTuning.stageOf(prev, need);
+      emit({
+        'k': 'picar',
+        'n': id,
+        'a': angle,
+        'd': dmg,
+        if (chip) 'sueltos': [_drop(Items.piedra, 1, at + up * 0.05)],
+      });
+      return;
+    }
+    // Las lascas que ya soltaron su piedra.
+    final chips = RockTuning.stageOf(prev, need);
+    final y = Yields.rock(width, rollOf(id, 6));
+    final top = base + up * (_d(node['h']) * 0.5);
+    emit({
+      'k': 'roca',
+      'n': id,
+      'sueltos': [
+        _drop(Items.piedra, math.max(1, y.stone - chips), top),
+        if (y.flint > 0) _drop(Items.pedernal, y.flint, top + up * 0.05),
+      ],
+    });
+  }
+
   void _take(Map<String, Object?> req, double now, String who,
       void Function(Map<String, Object?>) emit) {
     final id = _int(req['n']);
     final node = (req['node'] as Map?)?.cast<String, Object?>() ?? const {};
-    final kind = NodeKind.values[_int(node['k']).clamp(0, 5)];
+    final kind =
+        NodeKind.values[_int(node['k']).clamp(0, NodeKind.values.length - 1)];
     if (kind == NodeKind.bush) {
       // Sacudir (§5.7): ramas siempre, bayas si tiene; una vez al día.
       if (!world.canShake(id, now)) return;

@@ -19,6 +19,7 @@ import '../../resources/domain/resource_nodes.dart';
 import '../../resources/domain/world_authority.dart';
 import '../../resources/domain/world_changes.dart';
 import '../../resources/presentation/particles.dart';
+import '../../scenery/data/rock_break.dart';
 import '../../scenery/presentation/scenery_renderer.dart';
 import '../../sky/domain/cloud_field.dart';
 import '../../vegetation/domain/grass_wind.dart';
@@ -434,9 +435,32 @@ class CampView {
     final (from, up) = origin;
     final bottom = center - axis.normalized() * (length / 2);
     cuts.poseTop(tree, from, up, bottom, axis);
-    // Tendido (más de ~70° del arriba de antes): la copa se deshace en
-    // 0,5 s (las hojas sueltas ya las tira el golpe contra el suelo).
-    if (axis.normalized().dot(up) < 0.35) _landedAt.putIfAbsent(tree, () => _now);
+    // La copa toca el suelo (o el tronco ya está tendido): «pum», se
+    // deshace en un estallido de hojas y queda solo el tronco
+    // (`recursos.md` §5.11.1). Las hojas que se recogen son el botín.
+    if (!_landedAt.containsKey(tree)) {
+      final crown = cuts.crown(tree);
+      var down = axis.normalized().dot(up) < 0.35;
+      if (crown != null && !down) {
+        final dir = crown.center.normalized();
+        final above = crown.center.length - surfaceRadius(dir);
+        down = above < crown.radius * 0.6;
+      }
+      if (down) {
+        _landedAt[tree] = _now;
+        if (crown != null) {
+          final up2 = crown.center.normalized();
+          particles
+            ..leaves(crown.center, crown.radius * 0.7, up2, 14)
+            ..chips(crown.center, up2, up2,
+                color: vm.Vector3(0.3, 0.5, 0.2),
+                count: 24,
+                speed: 1.2,
+                size: 3.5);
+        }
+        cuts.shrinkLeaves(tree, 0);
+      }
+    }
     return true;
   }
 
@@ -537,6 +561,52 @@ class CampView {
     }
     _syncBand(m);
   }
+
+  /// Piedras a medio picar (`recursos.md` §5.12): id → el lado (en el
+  /// mundo) de cada lasca, en orden. Cada lasca nueva suelta lascas
+  /// claras de piedra fresca.
+  void syncRocks(Map<int, ({vm.Vector3 at, List<vm.Vector3> sides})> m) {
+    final breaks = SceneryRenderer.current?.breaks;
+    if (breaks == null) return;
+    for (final id in _chipped.keys.toList()) {
+      if (m.containsKey(id)) continue;
+      _chipped.remove(id);
+      // Partida: los pedazos siguen hasta que se van solos.
+      if (!breaks.breaking(id)) breaks.forget(id);
+    }
+    for (final e in m.entries) {
+      final before = _chipped[e.key];
+      if (!breaks.chip(e.key, e.value.sides)) continue;
+      final n = e.value.sides.length;
+      if (before != null && n > before && n > 0) {
+        final dir = e.value.sides.last;
+        final up = e.value.at.normalized();
+        final c = (breaks.stoneColor(e.key) ?? vm.Vector3.all(0.45)) *
+            RockBreaker.freshTone;
+        particles.chips(e.value.at, dir, up,
+            color: c, count: 6, speed: 0.8, size: 2.5);
+        particles.dust(e.value.at, up);
+      }
+      _chipped[e.key] = n;
+    }
+  }
+
+  /// La piedra [id] se parte (`recursos.md` §5.12): pedazos con física,
+  /// polvo y lascas.
+  void breakRock(int id, List<vm.Vector3> sides) {
+    final breaks = SceneryRenderer.current?.breaks;
+    final at = breaks?.shatter(id, sides);
+    _chipped.remove(id);
+    if (at == null) return;
+    final up = at.normalized();
+    final c = breaks!.stoneColor(id) ?? vm.Vector3.all(0.45);
+    particles
+      ..dust(at, up)
+      ..chips(at, up, up, color: c, count: 12, speed: 1.1, size: 3);
+  }
+
+  /// Lascas vistas de cada piedra a medio picar.
+  final Map<int, int> _chipped = {};
 
   /// Árboles con la muesca en su propia malla, y la hondura vista.
   final Set<int> _notched = {};
@@ -965,16 +1035,10 @@ class CampView {
   void update(double dt, vm.Vector3 camera, double night,
       {vm.Vector3? torchAt, vm.Vector3? torchUp, vm.Vector3? torchLean}) {
     _now += dt;
-    // La copa del árbol caído se deshace en 0,5 s (aunque el tronco ya
-    // se haya dormido y no se mueva más).
-    if (_landedAt.isNotEmpty) {
-      final cuts = SceneryRenderer.current?.cuts;
-      _landedAt.removeWhere((tree, at) {
-        final k = 1 - ((_now - at) / 0.5).clamp(0.0, 1.0);
-        cuts?.shrinkLeaves(tree, k);
-        return k <= 0;
-      });
-    }
+    // Los árboles cuya copa ya estalló: se olvidan al rato.
+    _landedAt.removeWhere((_, at) => _now - at > 5);
+    // Los pedazos de las piedras partidas (§5.12).
+    SceneryRenderer.current?.breaks.update(dt, surfaceRadius);
     for (final l in _small.values) {
       l.fade(_now);
     }

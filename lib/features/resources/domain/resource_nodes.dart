@@ -4,8 +4,10 @@ import 'package:vector_math/vector_math.dart';
 
 import '../../player/domain/traveler_body.dart';
 
-/// Qué es un nodo de recurso (`recursos.md` §2–3).
-enum NodeKind { tree, bush, branch, pebble, flint, tallGrass }
+/// Qué es un nodo de recurso (`recursos.md` §2–3). Las piedras de la
+/// escenografía (`rock`, §5.12) van al final: el índice viaja en los
+/// pedidos y no debe cambiar.
+enum NodeKind { tree, bush, branch, pebble, flint, tallGrass, rock }
 
 /// Un objeto del mundo que se puede talar o recoger. Su [id] es estable:
 /// sale de la semilla y de su lugar en la rejilla (el id
@@ -26,7 +28,8 @@ class ResourceNode {
   final int id;
   final NodeKind kind;
 
-  /// Especie (pino 0, frondoso 1…; la define la escenografía).
+  /// Especie (pino 0, frondoso 1…; la define la escenografía). En una
+  /// piedra, su variante.
   final int species;
 
   /// Donde toca el suelo y su "arriba".
@@ -57,6 +60,8 @@ class ResourceNode {
         NodeKind.tree => trunkRadius,
         NodeKind.bush => 0.35 * scale,
         NodeKind.tallGrass => 0.08,
+        // Una piedra: su ancho es el radio de su planta (§5.12).
+        NodeKind.rock => 0.85 * scale,
         _ => 0.05,
       };
 }

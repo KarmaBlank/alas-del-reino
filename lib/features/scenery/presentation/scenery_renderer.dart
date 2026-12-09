@@ -23,6 +23,7 @@ import '../domain/scenery_obstacles.dart';
 import '../domain/scenery_presence.dart';
 import 'impostor_layer.dart';
 import 'instance_layer.dart';
+import 'rock_break_view.dart';
 import 'tree_cut_view.dart';
 import '../../guide/data/practice_site.dart';
 import '../domain/scenery_keepout.dart';
@@ -56,13 +57,16 @@ class SceneryRenderer {
       (proto) => proto >= 0 && proto < treeMeshes.length ? treeMeshes[proto] : null,
       plantRecord,
     );
+    // El pico en la misma piedra (`recursos.md` §5.12).
+    breaks = RockBreakView(cutMaterial, config.seed, rockRecord);
     current = this;
     root
       ..add(_rocks.root)
       ..add(_trees.root)
       ..add(_bushes.root)
       ..add(_impostors.root)
-      ..add(cuts.root);
+      ..add(cuts.root)
+      ..add(breaks.root);
     // Matas y piedras chicas (≤ 0,5 u de alto) sobre lo picado no se
     // dibujan (`picar.md` §1).
     bool cut(Float32List r, int off) {
@@ -87,11 +91,14 @@ class SceneryRenderer {
   late final TreeCutView cuts;
   int _cutsRevision = 0;
 
+  /// Las piedras que se pican, con su propia forma lascada.
+  late final RockBreakView breaks;
+
   /// Lo que se dibuja: lo que queda en pie, menos lo que dibuja [cuts].
   SceneryPresence? get _shown {
     final p = presence;
-    if (cuts.ids.isEmpty) return p;
-    return _CutPresence(p, cuts);
+    if (cuts.ids.isEmpty && breaks.ids.isEmpty) return p;
+    return _CutPresence(p, cuts, breaks);
   }
 
   /// El registro del árbol [id] (cargado cerca), o null.
@@ -103,6 +110,19 @@ class SceneryRenderer {
         if (ids[i] != id) continue;
         return Float32List.sublistView(
             b.data.plants, i * recordStride, (i + 1) * recordStride);
+      }
+    }
+    return null;
+  }
+
+  /// El registro de la piedra [id] (cargada), o null.
+  Float32List? rockRecord(int id) {
+    for (final b in _built.values) {
+      final ids = b.data.rockIds;
+      for (var i = 0; i < ids.length; i++) {
+        if (ids[i] != id) continue;
+        return Float32List.sublistView(
+            b.data.rocks, i * recordStride, (i + 1) * recordStride);
       }
     }
     return null;
@@ -334,9 +354,9 @@ class SceneryRenderer {
     final cutChanged = cut != null && cut.revision != _cutRevision;
     if (cutChanged) _cutRevision = cut.revision;
     if ((p != null && p.revision != _presenceRevision) ||
-        cuts.revision != _cutsRevision) {
+        cuts.revision + breaks.revision * 7 != _cutsRevision) {
       _presenceRevision = p?.revision ?? -1;
-      _cutsRevision = cuts.revision;
+      _cutsRevision = cuts.revision + breaks.revision * 7;
       _applyPresence(camera);
     } else if (cutChanged) {
       _applyCut(camera);
@@ -628,14 +648,17 @@ List<SceneryPatch> _place(_Job job) {
 
 /// Lo que queda en pie, sin lo que dibuja la tala (§5.11).
 class _CutPresence implements SceneryPresence {
-  _CutPresence(this._base, this._cuts);
+  _CutPresence(this._base, this._cuts, this._breaks);
   final SceneryPresence? _base;
   final TreeCutView _cuts;
+  final RockBreakView _breaks;
 
   @override
-  int get revision => (_base?.revision ?? 0) * 7919 + _cuts.revision;
+  int get revision =>
+      (_base?.revision ?? 0) * 7919 + _cuts.revision + _breaks.revision * 7;
 
   @override
-  double scaleOf(int id) =>
-      _cuts.hides(id) ? 0 : (_base?.scaleOf(id) ?? 1.0);
+  double scaleOf(int id) => _cuts.hides(id) || _breaks.hides(id)
+      ? 0
+      : (_base?.scaleOf(id) ?? 1.0);
 }

@@ -23,6 +23,7 @@ import 'rock_variants.dart';
   required Biome biome,
   required int seed,
   required int worldSeed,
+  Vector3? grass,
 }) {
   final seed0 = worldSeed;
   final rng = math.Random(seed);
@@ -46,8 +47,16 @@ import 'rock_variants.dart';
   final z = x.cross(rockUp);
   final tone = 0.88 + rng.nextDouble() * 0.24;
   final stone = rockStoneColor(biome, rng.nextDouble()) * tone;
-  final moss = _moss[biome] ?? _noMoss;
-  final mossAmount = moss.amount * (0.6 + 0.6 * rng.nextDouble());
+  var moss = _moss[biome] ?? _noMoss;
+  var mossAmount = moss.amount * (0.6 + 0.6 * rng.nextDouble());
+  // Pasto encima (pedido del dueño, `scenery_v2.md` §20.7): algunas, al
+  // azar por su semilla, donde el bioma tiene pasto. Va en el mismo
+  // musgo (las caras que miran arriba): del color del pasto del suelo y
+  // solo en la cara de arriba. Su propia tirada: lo demás no cambia.
+  if (grass != null && hasGrassOnTop(biome, seed)) {
+    moss = (color: grassCapColor(grass), amount: 0.0);
+    mossAmount = grassCapAmount;
+  }
 
   out
     ..addAll([x.x * width, x.y * width, x.z * width, 0])
@@ -72,6 +81,31 @@ import 'rock_variants.dart';
     ]);
   return (up: rockUp, variant: variant);
 }
+
+/// Los biomas con pasto, donde algunas piedras lo llevan encima.
+const grassyBiomes = {
+  Biome.meadow,
+  Biome.forest,
+  Biome.hills,
+  Biome.coldForest,
+};
+
+/// Qué parte de las piedras de un bioma con pasto lo lleva encima.
+const grassTopShare = 0.3;
+
+/// Cuánto musgo pide el pasto: solo la cara de arriba (casi plana), con
+/// la orilla irregular del material.
+const grassCapAmount = 0.35;
+
+/// La piedra de [seed] lleva pasto encima (en un bioma que lo tiene).
+bool hasGrassOnTop(Biome biome, int seed) =>
+    grassyBiomes.contains(biome) &&
+    math.Random(seed ^ 0x5A17).nextDouble() < grassTopShare;
+
+/// El pasto de arriba: el color del suelo, algo más claro y lima (como
+/// la punta del pasto al sol).
+Vector3 grassCapColor(Vector3 ground) =>
+    Vector3(ground.x * 1.05 + 0.05, ground.y * 1.15 + 0.06, ground.z * 0.9);
 
 /// Color propio de una piedra (§20): entre gris tibio y ocre, con [t]
 /// (0..1) al azar. En lo seco tira a ocre; en el frío, a gris parejo.

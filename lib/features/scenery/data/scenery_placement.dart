@@ -170,7 +170,8 @@ SceneryPatch placeScenery(
         final width = big ? 1.8 + (size - 0.88) * 14 : 0.35 + size * 1.2;
         final rock = addRock(rocks,
             ground: p, up: up, yaw: yaw, width: width, biome: s.biome,
-            seed: seeds[c], worldSeed: config.seed);
+            seed: seeds[c], worldSeed: config.seed,
+            grass: Vector3(s.color.r, s.color.g, s.color.b));
         final id = sceneryObjectId(key, SceneryLayer.rocks, c);
         rockIds.add(id);
         if (near) {
