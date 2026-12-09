@@ -7,6 +7,7 @@ import 'package:vector_math/vector_math.dart' as vm;
 
 import '../../world/presentation/world_game.dart';
 import 'scenery_renderer.dart';
+import 'slab_photo.dart';
 
 /// `--foto-rocas <carpeta>` (`scenery_v2.md` §20.4): con `--prueba`, pasa
 /// por vistas fijas de las piedras cerca del inicio (de cerca, de lado,
@@ -33,7 +34,14 @@ class RockPhoto {
   List<({vm.Vector3 ground, double width})> _rocks = const [];
   List<double>? _ms;
 
+  SlabPhoto? _slab;
+
   void tick(double dt, SceneryRenderer? scenery) {
+    // `--foto-losa`: pegado a una losa (§20.6).
+    if (SlabPhoto.dir != null) {
+      (_slab ??= SlabPhoto(game)).tick(dt);
+      return;
+    }
     _clock += dt;
     if (!_hooked) {
       _hooked = true;

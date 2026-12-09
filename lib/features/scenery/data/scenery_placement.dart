@@ -174,11 +174,9 @@ SceneryPatch placeScenery(
         final id = sceneryObjectId(key, SceneryLayer.rocks, c);
         rockIds.add(id);
         if (near) {
-          final h = rocks[rocks.length - recordStride + 29];
-          final ru = rock.up;
-          Obstacle(p + ru * (h * 0.4), ru, width * 0.9,
-                  squash: (h * 0.6) / (width * 0.9))
-              .writeTo(solid);
+          // Su poliedro exacto (§20.6): el elipsoide de antes quedaba más
+          // chico que la malla en la base y se entraba en las losas.
+          Obstacle.rock(p, rock.up, width, rock.variant, yaw).writeTo(solid);
           solidIds.add(id);
         }
       }

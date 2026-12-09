@@ -12,6 +12,7 @@ import 'features/coop/presentation/coop_controller.dart';
 import 'features/race/presentation/race_controller.dart';
 import 'features/scenery/presentation/obstacle_debug_view.dart';
 import 'features/scenery/presentation/rock_photo.dart';
+import 'features/scenery/presentation/slab_photo.dart';
 import 'features/sky/presentation/cloud_photo.dart';
 import 'features/sky/presentation/cloud_renderer.dart';
 import 'features/weather/presentation/wind_photo.dart';
@@ -65,6 +66,13 @@ Future<void> main(List<String> args) async {
   final rocks = args.indexOf('--foto-rocas');
   if (rocks >= 0 && rocks + 1 < args.length) {
     RockPhoto.dir = args[rocks + 1];
+    TestMode.on = true;
+  }
+  // `--foto-losa <carpeta>`: pegado a la losa más grande, a pie en 1.ª y
+  // 3.ª persona (`scenery_v2.md` §20.6).
+  final slab = args.indexOf('--foto-losa');
+  if (slab >= 0 && slab + 1 < args.length) {
+    RockPhoto.dir = SlabPhoto.dir = args[slab + 1];
     TestMode.on = true;
   }
   // `--prueba-obra [carpeta]`: arma la obra de prueba delante, la recorre

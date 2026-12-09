@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:vector_math/vector_math.dart';
 
 import '../../planet/domain/biome.dart';
+import '../domain/rock_hull.dart';
 import '../domain/scenery_fade.dart';
 import 'rock_variants.dart';
 
@@ -106,10 +107,8 @@ int _pickVariant(math.Random rng, Biome biome, {required bool big}) {
   return pool[rng.nextInt(pool.length)];
 }
 
-Vector3 _tangent(Vector3 up) {
-  final t = up.cross(up.y.abs() < 0.9 ? Vector3(0, 1, 0) : Vector3(1, 0, 0));
-  return t..normalize();
-}
+// El mismo eje que usa el choque exacto (`RockHull`, §20.6).
+Vector3 _tangent(Vector3 up) => RockHull.tangent(up);
 
 typedef _Moss = ({Vector3 color, double amount});
 

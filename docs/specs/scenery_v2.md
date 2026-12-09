@@ -792,3 +792,39 @@ marino; era buena parte de lo que se veía en las fotos). Para la piedra:
 
 Medido (release, `--prueba --hora 10`, mismas vistas): raster 2,0–2,1 ms
 contra 2,5–3,2 ms con las piedras de antes; 60 FPS en todas.
+
+### 20.6 El choque es la piedra misma (pedido del dueño, 2026-12-09)
+
+Tras probar la v0.4.0: «La cámara sigue atravesando rocas». En su
+captura, a pie en 1.ª persona en la pradera del inicio, una losa beige
+cortaba la pantalla en diagonal: los ojos estaban dentro de la piedra.
+
+Por qué: el choque de cada piedra era un **elipsoide** (centro a 0,4 del
+alto, radio 0,9 del ancho). En la base medía 0,67 del ancho y la malla
+llega a ~0,8–0,9: en una losa de 3,4 u sobraban **~0,6 u de piedra
+afuera**, tres veces el viajero (0,2 u). Se caminaba hasta adentro y la
+cámara, que solo probaba el elipsoide, también entraba.
+
+- **El sólido es el poliedro de la variante** (`RockHull`): las
+  variantes son convexas (un bloque cortado con planos, §20.2), así que
+  sus mismos planos son el choque exacto, sin hueco ni sobrante. Va en
+  el registro común de `Obstacle` (9 números): suelo, "arriba"
+  inclinado, ancho, alcance (0,6 del ancho, para descartar rápido) y el
+  achatado **negativo** `-(1 + variante + giro/2π)`. Los planos de las
+  4 variantes de este mundo los pone la escenografía al crearse
+  (`SceneryObstacles.rockHulls`).
+- **Empuje**: una esfera toca si está a menos de su radio por dentro de
+  todos los planos (en las aristas, un pelín más que la distancia real:
+  del lado seguro) y sale por la cara más cercana, **nunca por la base**
+  (eso la mandaría bajo tierra). Sirve igual al viajero, a las monturas,
+  a las criaturas y a la cámara (todos usan `obstaclePush`).
+- **La cámara**: la de 3.ª persona ya se acercaba hasta lo primero que
+  tapa (`primera_persona.md` §3.1); ahora además los ojos (1.ª y 3.ª,
+  a pie y montado) quedan a **0,14 u** de toda forma sólida: el plano
+  cercano está a 0,1 u y sus esquinas a ~0,135, así pegado a una losa
+  no se ve su interior.
+- `--choques` dibuja cada piedra con su poliedro (magenta, un 1 % más
+  grande que la malla).
+- Prueba: cada vértice de cada piedra de un parche, y de una losa de
+  3,5 u inclinada de cada variante, queda dentro del choque; un poco
+  afuera de cada cara ya no toca.

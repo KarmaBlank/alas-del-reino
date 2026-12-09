@@ -3,10 +3,15 @@ import 'dart:typed_data';
 
 import 'package:vector_math/vector_math.dart';
 
+import 'rock_hull.dart';
+
 /// Formas sólidas de rocas y árboles (`scenery.md` §6), para que el viajero
 /// choque con ellas. Cada una es una **cápsula** a lo largo de su "arriba"
 /// (segmento de media longitud [halfLength] y radio [radius]) achatada en
-/// ese eje por [squash] (< 1: elipsoide, como las rocas).
+/// ese eje por [squash] (< 1: elipsoide).
+///
+/// Las piedras usan el mismo registro con [squash] negativo: son su
+/// poliedro exacto (`RockHull`, `scenery_v2.md` §20.6).
 ///
 /// Se guardan empaquetadas en un `Float32List` de [stride] números por
 /// forma, para cruzar del isolate que arma la escenografía sin copias.
@@ -19,21 +24,37 @@ class Obstacle {
 
   static const stride = 9;
 
+  /// Una piedra de la [variant] (sus planos en `SceneryObstacles.rockHulls`)
+  /// con el suelo en [ground], su "arriba" [up], [width] de ancho y girada
+  /// [yaw] (como `addRock`).
+  factory Obstacle.rock(Vector3 ground, Vector3 up, double width, int variant,
+          double yaw) =>
+      Obstacle(ground, up, width,
+          halfLength: width * RockHull.reachBeyondWidth,
+          squash: RockHull.tag(variant, yaw));
+
+  bool get isRock => RockHull.isRock(squash);
+
   void writeTo(List<double> out) => out.addAll([
     center.x, center.y, center.z, up.x, up.y, up.z, radius, halfLength,
     squash,
   ]);
 
   /// Cuánto hay que mover una esfera de radio [r] en [p] para que quede
-  /// fuera de la forma, o null si no la toca.
-  Vector3? push(Vector3 p, double r) => _push(
-    p, r, center.x, center.y, center.z, up.x, up.y, up.z, radius,
-    halfLength, squash);
+  /// fuera de la forma, o null si no la toca ([hulls]: los planos de las
+  /// piedras).
+  Vector3? push(Vector3 p, double r,
+          [List<Float32List> hulls = const []]) =>
+      _push(p, r, center.x, center.y, center.z, up.x, up.y, up.z, radius,
+          halfLength, squash, hulls);
 }
 
 Vector3? _push(Vector3 p, double r, double cx, double cy, double cz,
     double ux, double uy, double uz, double radius, double half,
-    double squash) {
+    double squash, List<Float32List> hulls) {
+  if (squash < 0) {
+    return RockHull.push(p, r, cx, cy, cz, ux, uy, uz, radius, squash, hulls);
+  }
   final dx = p.x - cx, dy = p.y - cy, dz = p.z - cz;
   final along = dx * ux + dy * uy + dz * uz;
   // Rápido: fuera de la esfera que envuelve la forma.
@@ -62,6 +83,12 @@ class SceneryObstacles {
   _patches = {};
 
   int get patchCount => _patches.length;
+
+  /// Los planos de cada variante de piedra (nx, ny, nz, d; ancho 1), y sus
+  /// caras para dibujarlas con `--choques`. Los pone la escenografía al
+  /// armar las variantes de este mundo; sin ellos las piedras no chocan.
+  List<Float32List> rockHulls = const [];
+  List<List<List<Vector3>>> rockFaces = const [];
 
   /// Guarda las formas de un parche (una esfera que las envuelve a todas
   /// se calcula aquí, para descartar parches lejanos rápido).
@@ -117,7 +144,7 @@ class SceneryObstacles {
         final f = patch.data;
         for (var i = 0; i + Obstacle.stride <= f.length; i += Obstacle.stride) {
           final s = _push(at, r, f[i], f[i + 1], f[i + 2], f[i + 3], f[i + 4],
-              f[i + 5], f[i + 6], f[i + 7], f[i + 8]);
+              f[i + 5], f[i + 6], f[i + 7], f[i + 8], rockHulls);
           if (s == null) continue;
           at = at + s;
           step = (step ?? Vector3.zero())..add(s);

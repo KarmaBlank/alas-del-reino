@@ -88,6 +88,10 @@ class SceneryRenderer {
     }
 
     final assets = await compute(_buildAssets, config.seed);
+    // El sólido exacto de cada variante de piedra (§20.6).
+    obstacles
+      ..rockHulls = buildRockHulls(config.seed)
+      ..rockFaces = buildRockHullFaces(config.seed);
     // Presupuesto de dibujos (`scenery_v2.md` §13): cada malla viva es un
     // dibujo por pase. Piedras y matas, un solo nivel (banda de detalle
     // vacía), sin sombra y fuera del reflejo; los árboles dan sombra con

@@ -7,7 +7,9 @@ import 'package:alas_del_reino/features/planet/domain/terrain_sampler.dart';
 import 'package:alas_del_reino/features/scenery/data/rock_variants.dart';
 import 'package:alas_del_reino/features/scenery/data/scenery_placement.dart';
 import 'package:alas_del_reino/features/scenery/data/scenery_records.dart';
+import 'package:alas_del_reino/features/scenery/domain/rock_hull.dart';
 import 'package:alas_del_reino/features/scenery/domain/scenery_fade.dart';
+import 'package:alas_del_reino/features/scenery/domain/scenery_obstacles.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vector_math/vector_math.dart';
 
@@ -204,6 +206,76 @@ void main() {
               ? SceneryFade.bigRockOutEnd
               : SceneryFade.smallRockOutEnd,
         );
+      }
+    });
+
+    // §20.6: el choque es el poliedro exacto de la malla (antes un
+    // elipsoide que en la base de las losas dejaba ~0,6 u afuera).
+    test('el choque cubre toda la malla y nada más', () {
+      final k = find((b) => b == Biome.hills);
+      final patch = placeScenery(sampler, k, near: true);
+      final hulls = buildRockHulls(config.seed);
+      final solids = <Obstacle>[];
+      final o = patch.obstacles;
+      for (var i = 0; i + Obstacle.stride <= o.length; i += Obstacle.stride) {
+        final ob = Obstacle(Vector3(o[i], o[i + 1], o[i + 2]),
+            Vector3(o[i + 3], o[i + 4], o[i + 5]), o[i + 6],
+            halfLength: o[i + 7], squash: o[i + 8]);
+        if (ob.isRock) solids.add(ob);
+      }
+      expect(solids, hasLength(patch.rockCount));
+      final r = patch.rocks;
+      for (var n = 0; n < solids.length; n++) {
+        final off = n * recordStride;
+        final ob = solids[n];
+        final v = prototypeOf(r, off);
+        expect(RockHull.variantOf(ob.squash), v);
+        final m = Matrix4.fromList(r.sublist(off, off + 16));
+        final pos = variants[v].lod0.positions;
+        final nor = variants[v].lod0.normals;
+        final width = Vector3(r[off], r[off + 1], r[off + 2]).length;
+        for (var q = 0; q < pos.length; q += 3) {
+          final local = Vector3(pos[q], pos[q + 1], pos[q + 2]);
+          final world = m.transformed3(local);
+          // Cada vértice (cada punta de una losa larga) está dentro.
+          expect(ob.push(world, 0.01, hulls), isNotNull,
+              reason: 'vértice $q de la piedra $n (variante $v)');
+          // Un poco afuera del centro de su cara, ya no toca.
+          if (q % 9 == 0) {
+            final face = Vector3(nor[q], nor[q + 1], nor[q + 2]);
+            final out = m.transformed3(local) +
+                (m.getRotation().transformed(face)..normalize()) *
+                    (0.03 * width + 0.02);
+            final p = ob.push(out, 0.01, hulls);
+            if (p != null) expect(p.length, lessThan(0.03 * width + 0.02));
+          }
+        }
+        // Una esfera dentro sale del todo con su empuje.
+        final inside = m.transformed3(Vector3(0, 0.1, 0));
+        final push = ob.push(inside, 0.15, hulls)!;
+        final again = ob.push(inside + push * 1.001, 0.15, hulls);
+        expect(again == null || again.length < 1e-3, isTrue);
+      }
+    });
+
+    test('una losa enorme e inclinada (la de la captura) también', () {
+      final hulls = buildRockHulls(config.seed);
+      final up = Vector3(0.3, 1, -0.2)..normalize();
+      for (var v = 0; v < rockVariantCount; v++) {
+        const width = 3.5, yaw = 2.3;
+        final ob = Obstacle.rock(Vector3(5, 2, 1), up, width, v, yaw);
+        final x = RockHull.sideAxis(up, yaw);
+        final z = x.cross(up);
+        final pos = variants[v].lod0.positions;
+        var far = 0.0;
+        for (var q = 0; q < pos.length; q += 3) {
+          final w = Vector3(5, 2, 1) +
+              (x * pos[q] + up * pos[q + 1] + z * pos[q + 2]) * width;
+          expect(ob.push(w, 0.01, hulls), isNotNull);
+          far = math.max(far, w.distanceTo(Vector3(5, 2, 1)));
+        }
+        // Lo descarta rápido solo más allá de su punta más lejana.
+        expect(far, lessThan(width * (1 + RockHull.reachBeyondWidth)));
       }
     });
 

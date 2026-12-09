@@ -64,6 +64,26 @@ RockVariant _variant(int seed, int index) {
 /// la colisión, que se arma parche por parche.
 double rockVariantHeight(int seed, int index) => _shapeFor(seed, index).top;
 
+/// Los planos de cada variante (nx, ny, nz, d por cara, normal hacia
+/// afuera; ancho 1): su sólido exacto para chocar (`RockHull`, §20.6).
+List<Float32List> buildRockHulls(int seed) => [
+  for (var v = 0; v < rockVariantCount; v++)
+    Float32List.fromList([
+      for (final f in _shapeFor(seed, v).faces)
+        ...() {
+          final n = _normal(f);
+          final c = f.fold(Vector3.zero(), (a, p) => a + p) / f.length.toDouble();
+          return [n.x, n.y, n.z, n.dot(c)];
+        }(),
+    ]),
+];
+
+/// Las caras de cada variante (para dibujar el choque con `--choques`).
+List<List<List<Vector3>>> buildRockHullFaces(int seed) => [
+  for (var v = 0; v < rockVariantCount; v++)
+    [for (final f in _shapeFor(seed, v).faces) [for (final p in f) p.clone()]],
+];
+
 final Map<int, _RockShape> _shapes = {};
 
 _RockShape _shapeFor(int seed, int index) =>

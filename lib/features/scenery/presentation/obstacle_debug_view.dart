@@ -5,6 +5,7 @@ import 'package:vector_math/vector_math.dart' as vm;
 
 import '../../../app/render_layers.dart';
 import '../data/mesh_arrays.dart';
+import '../domain/rock_hull.dart';
 import '../domain/scenery_obstacles.dart';
 
 /// `--choques` (`granja.md` §6.1): dibuja las formas sólidas cercanas
@@ -44,7 +45,12 @@ class ObstacleDebugView {
     final me = player();
     final origin = me.at.clone();
     final b = MeshBuilder();
-    obstacles().forEachNear(me.at, range, (o) {
+    final solids = obstacles();
+    solids.forEachNear(me.at, range, (o) {
+      if (o.isRock) {
+        _rock(b, solids, o, origin);
+        return;
+      }
       _capsule(b, o.center - origin, o.up, o.radius, o.halfLength,
           o.radius * o.squash, _solid, 0.3);
     });
@@ -109,6 +115,30 @@ class ObstacleDebugView {
           ..triangle(a0, b1, b0)
           ..triangle(a0, b1, a1)
           ..triangle(a0, b0, b1);
+      }
+    }
+  }
+
+  /// Una piedra: su poliedro exacto (`scenery_v2.md` §20.6), un pelín
+  /// inflado para que se vea por encima de la malla.
+  static void _rock(MeshBuilder b, SceneryObstacles solids, Obstacle o,
+      vm.Vector3 origin) {
+    final v = RockHull.variantOf(o.squash);
+    if (v < 0 || v >= solids.rockFaces.length) return;
+    final up = o.up;
+    final x = RockHull.sideAxis(up, RockHull.yawOf(o.squash));
+    final z = x.cross(up);
+    final w = o.radius * 1.01;
+    final c = o.center - origin;
+    for (final f in solids.rockFaces[v]) {
+      final ids = [
+        for (final p in f) b.vertex(c + x * (p.x * w) + up * (p.y * w) +
+            z * (p.z * w), up, _solid, 0.3),
+      ];
+      for (var i = 1; i + 1 < ids.length; i++) {
+        b
+          ..triangle(ids[0], ids[i], ids[i + 1])
+          ..triangle(ids[0], ids[i + 1], ids[i]);
       }
     }
   }

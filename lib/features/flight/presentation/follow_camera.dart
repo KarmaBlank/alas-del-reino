@@ -166,6 +166,15 @@ class FollowCamera {
   /// El radio de la cámara contra rocas y troncos (× el tamaño).
   static const cameraRadius = 0.06;
 
+  /// Distancia mínima de los ojos a una roca, tronco o pieza: más que la
+  /// esquina del plano cercano pegado ([nearTight] a 100° y 21:9: ~0,115).
+  static const nearClearance = 0.14;
+
+  /// Plano cercano de siempre (el del motor) y el de pegado a algo sólido
+  /// (a menos de [nearTightReach]); solo ahí se pierde algo de precisión
+  /// de profundidad.
+  static const nearWide = 0.1, nearTight = 0.035, nearTightReach = 0.45;
+
   /// Si se pidió primera persona (la transición dura [_fpTime]). El juego
   /// empieza en 1.ª persona (`primera_persona.md` §3).
   bool firstPerson = true;
@@ -373,6 +382,15 @@ class FollowCamera {
       eye.setFrom(eye + (head - eye) * fp);
       view = (view * (1 - fp) + look * fp).normalized();
     }
+    // Pegado a una piedra, el plano cercano no la corta (`scenery_v2.md`
+    // §20.6): los ojos quedan a [nearClearance] de toda forma sólida, en
+    // 1.ª y 3.ª persona, a pie y montado; y si hay una cerca, el plano
+    // cercano se acerca (con la vista de 1.ª persona a 100° y pantalla
+    // ancha sus esquinas llegan a ~0,26 u con 0,1 de distancia).
+    final clear = world.obstaclePush(eye, nearClearance);
+    if (clear != null) eye.add(clear);
+    _projection.near =
+        world.obstaclePush(eye, nearTightReach) != null ? nearTight : nearWide;
     _eye = eye;
     var shown = eye;
     final free = overrideAmount.clamp(0.0, 1.0);
