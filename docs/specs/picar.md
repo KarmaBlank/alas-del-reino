@@ -343,6 +343,14 @@ se re-malla desde la densidad modificada:
   debajo de sus pies** (hasta 0,35 u más arriba, para subir escalones);
   lejos de él, la de más arriba. (`FlightWorld` solo pregunta por
   dirección; un techo no se choca todavía, §10.)
+- **Qué direcciones tienen suelo picado**: las que pasan a menos de
+  R + 0,05 u del centro de alguna operación. La distancia al eje se
+  saca restando vectores en `double` (`DigOps.offAxis`), no con
+  `|c|² − (c·d)²`: a radio 12 500 y con vectores de 32 bits esa cuenta
+  erraba hasta ~13 u² y decidía mal casi la mitad de las veces. La
+  granja (y la física) veían entonces la loma natural sobre lo aplanado
+  («Muy empinado», prueba del 2026-12-09: 3 de 16 celdas). `aplanar_test`
+  ara las 16 celdas de una loma de 18° aplanada.
 - El agua de celdas (`water.md` §12) ve cada celda de 0,15 u como sólida
   si la densidad en su centro es > 0 (`materialAt`).
 - **Quieto en lo picado** (2026-12-09: «me meto en el hoyito que hice,

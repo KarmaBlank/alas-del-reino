@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:alas_del_reino/features/digging/data/dig_chunk_mesher.dart';
 import 'package:alas_del_reino/features/digging/domain/dig_materials.dart';
 import 'package:alas_del_reino/features/digging/domain/dig_ops.dart';
+import 'package:alas_del_reino/features/building/domain/base_grid.dart';
+import 'package:alas_del_reino/features/farm/domain/plots.dart';
 import 'package:alas_del_reino/features/planet/domain/biome.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vector_math/vector_math.dart';
@@ -36,7 +38,8 @@ void main() {
   /// Nivela 4 × 4 u al nivel del centro como un jugador: tajos en una
   /// rejilla de 0,7 u sobre la superficie que se ve, primero lo alto
   /// (corta) y después lo bajo (rellena), pasadas hasta que queda plano.
-  ({int taps, double cut, double fill, double dev}) level(double slope) {
+  ({int taps, double cut, double fill, double dev, List<DigOp> ops}) level(
+      double slope) {
     final ops = <DigOp>[];
     final plane = surface(0, 0, slope, ops);
     var taps = 0;
@@ -67,7 +70,7 @@ void main() {
       }
       if (dev < 0.03) break;
     }
-    return (taps: taps, cut: cut, fill: fill, dev: dev);
+    return (taps: taps, cut: cut, fill: fill, dev: dev, ops: ops);
   }
 
   test('una loma de 15° queda plana en 4 × 4 u y corta ≈ lo que rellena',
@@ -80,6 +83,66 @@ void main() {
     expect(r.dev, lessThan(0.05));
     expect(r.taps, lessThan(120));
     expect((r.cut - r.fill).abs(), lessThan(0.35 * r.cut));
+  });
+
+  test('una loma de 18° aplanada: las 16 celdas de la huerta se aran '
+      '(granja.md §4.2)', () {
+    const slope = 18 * math.pi / 180;
+    final r = level(slope);
+    final ops = r.ops;
+    final plane = surface(0, 0, slope, ops);
+    // Las celdas de la base fundada en el centro (0,7 u, como
+    // `PlotRules.center`) cuyo centro cae a ≤ 2 − 0,35 u del centro.
+    const c = BaseRules.cell;
+    var cells = 0;
+    for (var i = -2; i <= 1; i++) {
+      for (var j = -2; j <= 1; j++) {
+        final (cx, cz) = PlotRules.center(i, j);
+        double h(double x, double z) {
+          // El suelo que pregunta la granja: el de la densidad, y que la
+          // física lo encuentre (alguna operación cerca de esa dirección).
+          final d = Vector3(x, radius, z).normalized();
+          final near = ops.any((o) {
+            final (:along, :lat2) = DigOps.offAxis(o.x, o.y, o.z, d);
+            return along > 0 && lat2 < (o.radius + 0.05) * (o.radius + 0.05);
+          });
+          expect(near, isTrue, reason: 'esquina ($x, $z) sin operación');
+          return surface(x, z, slope, ops) - plane;
+        }
+
+        const e = c / 2;
+        final steep = PlotRules.tooSteep(h(cx - e, cz - e), h(cx + e, cz - e),
+            h(cx - e, cz + e), h(cx + e, cz + e));
+        expect(steep, isFalse, reason: 'celda ($i, $j)');
+        cells++;
+      }
+    }
+    expect(cells, 16);
+    // Sin aplanar, la misma loma es «Muy empinado».
+    expect(
+        PlotRules.tooSteep(0, c * math.tan(slope), 0, c * math.tan(slope)),
+        isTrue);
+  });
+
+  test('cerca de una operación: la cuenta en 32 bits no se pierde a radio '
+      '12 500 (picar.md §6)', () {
+    final rnd = math.Random(7);
+    for (var k = 0; k < 500; k++) {
+      // Un punto en el suelo y una dirección a ≤ 1 u de él.
+      final p = Vector3(rnd.nextDouble() * 2 - 1, rnd.nextDouble() * 2 - 1,
+              rnd.nextDouble() * 2 - 1)
+          .normalized()
+        ..scale(radius);
+      final off = Vector3(rnd.nextDouble() - 0.5, rnd.nextDouble() - 0.5,
+          rnd.nextDouble() - 0.5);
+      final q = p + off;
+      final d = q.normalized();
+      final pu = p.normalized();
+      final lat = (q.normalized() - pu).length * radius;
+      final (:along, :lat2) = DigOps.offAxis(p.x, p.y, p.z, d);
+      expect(along, closeTo(radius, 0.01));
+      expect(math.sqrt(lat2), closeTo(lat, 0.01));
+    }
   });
 
   test('solo cortar no sube el suelo', () {

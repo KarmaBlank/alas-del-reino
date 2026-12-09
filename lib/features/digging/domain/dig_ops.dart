@@ -154,6 +154,21 @@ class DigOps {
   /// El golpe del pico desde 2026-12-09 (§2): la esfera que saca.
   static const carveRadius = 0.25;
 
+  /// Cuánto avanza el punto (x, y, z) a lo largo de la dirección [d] y el
+  /// cuadrado de su distancia al eje (§6). Con la resta de vectores y no
+  /// con `|c|² − (c·d)²`: a radio 12 500 y con [Vector3] de 32 bits, esa
+  /// resta erraba ±20 u² y el suelo picado o aplanado se perdía al azar
+  /// (la granja veía la loma natural: «Muy empinado», 2026-12-09).
+  static ({double along, double lat2}) offAxis(
+      double x, double y, double z, Vector3 d) {
+    final dx = d.x, dy = d.y, dz = d.z;
+    final n = math.sqrt(dx * dx + dy * dy + dz * dz);
+    final ux = dx / n, uy = dy / n, uz = dz / n;
+    final along = x * ux + y * uy + z * uz;
+    final lx = x - ux * along, ly = y - uy * along, lz = z - uz * along;
+    return (along: along, lat2: lx * lx + ly * ly + lz * lz);
+  }
+
   /// La roca dura (§3.1): hondura máxima bajo el suelo natural.
   static const maxDepth = 2.1;
 

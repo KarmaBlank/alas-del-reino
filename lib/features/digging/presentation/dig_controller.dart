@@ -1224,10 +1224,8 @@ class DigController {
     // Rápido: alguna operación cerca de esta dirección.
     var near = false;
     for (final op in _desiredOps()) {
-      final c = op.center;
-      final along = c.dot(d);
+      final (:along, :lat2) = DigOps.offAxis(op.x, op.y, op.z, d);
       if (along <= 0) continue;
-      final lat2 = c.length2 - along * along;
       final reach = op.radius + 0.05;
       if (lat2 < reach * reach) {
         near = true;
@@ -1242,8 +1240,7 @@ class DigController {
     // más arriba.
     final me = _me;
     final meLen = me.length;
-    final mAlong = me.dot(d);
-    final mLat2 = me.length2 - mAlong * mAlong;
+    final (along: mAlong, lat2: mLat2) = DigOps.offAxis(me.x, me.y, me.z, d);
     final feet = meLen - TravelerBody.feetBelowCenter;
     final base = _b.radiusAt(f.face, f.u, f.v);
     final from = mLat2 < 1.0 && mAlong > 0 ? feet + 0.35 : base + 3.6;
