@@ -375,13 +375,175 @@ class DomaPhoto {
           _log(
             'Burbuja al salir: fundido ${cc.bubble.fade.toStringAsFixed(2)}.',
           );
+          _phase = 16;
+          _at = _clock;
+          _vMax = 0;
+        }
+        if (_clock - _at > 30) return _fail('No salió a la superficie.');
+      case 16:
+        // Vueltas nadando montado, a toda rapidez (§7.3.6).
+        final r = game.localState.rider;
+        final up = r.position.normalized();
+        game
+          ..debugBoost = true
+          ..debugWalk = _circle(r.position, up);
+        _ride(game, cc);
+        if (_clock - _at > 4) _shot('nadando_montado');
+        if (_clock - _at > 6) {
+          final side = up.cross(r.forward)..normalize();
+          _eye = r.position + side * 6 + up * 1.6 - r.forward * 1.5;
+          _look = r.position + r.forward * 1.5;
+        }
+        if (_clock - _at > 7.5) _shot('nadando_de_lado');
+        if (_clock - _at > 9) {
+          _eye = _look = null;
+          game.followOverride(null, null, 0);
+          _logRide('Vueltas (9 s, con Shift)');
+          final shore = _nearestLand(game.flightWorld, r.position, 260);
+          if (shore == null) return _fail('Sin orilla a < 260 u.');
+          _shore = shore;
+          _log(
+            'Orilla a ${shore.distanceTo(r.position).toStringAsFixed(0)} u: '
+            'a toda rapidez hacia ella.',
+          );
+          _out = 0;
+          _vMax = 0;
+          _phase = 17;
+          _at = _clock;
+        }
+      case 17:
+        // Derecho a la playa: debe frenar en la orilla sin salir.
+        final r = game.localState.rider;
+        final up = r.position.normalized();
+        var to = _shore! - r.position;
+        to -= up * to.dot(up);
+        final d = to.length;
+        game
+          ..debugBoost = true
+          ..debugWalk = to.normalized();
+        _ride(game, cc);
+        if (!game.flightWorld.isWater(up)) _out++;
+        if (d < 12 && _nearAt == null) _nearAt = _clock;
+        final near = _nearAt;
+        if (near != null && _clock - near > 4) _shot('contra_la_orilla');
+        if (near != null && _clock - near > 5) {
+          // De costado, desde el agua.
+          final along = up.cross(to.normalized())..normalize();
+          _eye = r.position + along * 7 - to.normalized() * 3 + up * 2.2;
+          _look = r.position + to.normalized() * 2;
+        }
+        if (near != null && _clock - near > 6.5) _shot('orilla_de_lado');
+        if (near != null && _clock - near > 7) {
+          _eye = _look = null;
+          game.followOverride(null, null, 0);
+          final b = cc.debugRidden;
+          final head = b == null
+              ? -1.0
+              : game.flightWorld.isWater(b.headPosition.normalized())
+              ? 1.0
+              : 0.0;
+          _log(
+            'Contra la orilla: a ${d.toStringAsFixed(1)} u del punto de '
+            'tierra, rapidez ${r.speed.toStringAsFixed(2)} u/s, '
+            '${_out == 0 ? 'nunca salió del agua' : 'SALIÓ $_out cuadros'}, '
+            'cabeza ${head == 1 ? 'en el agua' : head == 0 ? 'EN TIERRA' : '?'}.',
+          );
+          _slideFrom = r.position.clone();
+          _phase = 18;
+          _at = _clock;
+        }
+        if (_clock - _at > 60) return _fail('No llegó a la orilla.');
+      case 18:
+        // En diagonal: se desliza a lo largo de la orilla.
+        final r = game.localState.rider;
+        final up = r.position.normalized();
+        // La dirección se fija al empezar (si no, mirando a un punto fijo
+        // de la orilla, al deslizarse empuja cada vez más de frente).
+        if (_slideDir == null) {
+          var to = _shore! - r.position;
+          to -= up * to.dot(up);
+          to.normalize();
+          final along = up.cross(to)..normalize();
+          _slideDir = (to + along).normalized();
+        }
+        final dir = _slideDir! - up * _slideDir!.dot(up);
+        game
+          ..debugBoost = true
+          ..debugWalk = dir.normalized();
+        _ride(game, cc);
+        if (!game.flightWorld.isWater(up)) _out++;
+        if (_clock - _at > 3) _shot('deslizando_por_la_orilla');
+        if (_clock - _at > 5) {
+          game
+            ..debugWalk = null
+            ..debugBoost = false;
+          _log(
+            'En diagonal 5 s: se deslizó '
+            '${r.position.distanceTo(_slideFrom!).toStringAsFixed(1)} u, '
+            '${_out == 0 ? 'nunca salió del agua' : 'SALIÓ $_out cuadros'}.',
+          );
           _write('estado.txt', 'fin');
           _log('Fin.');
           return false;
         }
-        if (_clock - _at > 30) return _fail('No salió a la superficie.');
     }
     return true;
+  }
+
+  vm.Vector3? _shore, _slideFrom, _slideDir;
+  double? _nearAt;
+  int _out = 0;
+  double _vMax = 0, _shiftMax = 0, _headSum = 0;
+  int _headN = 0;
+
+  /// Tangente a un círculo de 9 u alrededor del agua honda.
+  vm.Vector3 _circle(vm.Vector3 p, vm.Vector3 up) {
+    var to = _anchor! - p;
+    to -= up * to.dot(up);
+    final d = to.length;
+    if (d < 1e-6) return _tangent(up);
+    to.scale(1 / d);
+    final side = up.cross(to);
+    return (side + to * ((d - 9) / 9).clamp(-0.8, 0.8)).normalized();
+  }
+
+  /// Rapidez, cuánto se corre lo dibujado y de la silla a la cabeza.
+  void _ride(WorldGame game, CreatureController cc) {
+    final r = game.localState.rider;
+    _vMax = math.max(_vMax, r.speed.abs());
+    _shiftMax = math.max(_shiftMax, game.creatureSeatShift.length);
+    final b = cc.debugRidden;
+    if (b != null) {
+      _headSum += b.headPosition.distanceTo(r.position);
+      _headN++;
+    }
+  }
+
+  void _logRide(String what) {
+    _log(
+      '$what: rapidez máx ${_vMax.toStringAsFixed(2)} u/s, jinete corrido '
+      'hasta ${_shiftMax.toStringAsFixed(2)} u de la física, cabeza a '
+      '${(_headSum / math.max(1, _headN)).toStringAsFixed(2)} u del jinete.',
+    );
+    _shiftMax = 0;
+    _headSum = 0;
+    _headN = 0;
+  }
+
+  /// El punto de tierra más cerca de [from] (en anillos de 3 u).
+  vm.Vector3? _nearestLand(FlightWorld w, vm.Vector3 from, double most) {
+    final up = from.normalized();
+    final t = _tangent(up), b = up.cross(t)..normalize();
+    for (var r = 3.0; r < most; r += 3) {
+      final n = math.max(8, (2 * math.pi * r / 3).ceil());
+      for (var k = 0; k < n; k++) {
+        final a = 2 * math.pi * k / n;
+        final p = (from + t * (r * math.cos(a)) + b * (r * math.sin(a)))
+            .normalized();
+        if (!w.isWater(p)) return p * w.surfaceRadius(p);
+      }
+    }
+    return null;
   }
 
   double? _divedAt, _surfacedAt;

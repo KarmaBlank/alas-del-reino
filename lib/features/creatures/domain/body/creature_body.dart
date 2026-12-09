@@ -632,10 +632,27 @@ class CreatureBody {
 
   /// Dónde va la silla sobre la columna (índice con decimales): en la
   /// cruz, entre los hombros y el medio del lomo; sin patas delanteras,
-  /// en el medio.
+  /// en el medio, salvo las serpientes: sobre el cuello, el primer cuarto
+  /// ([saddleShare], `criaturas.md` §7.3.6).
   late final double saddleAt = genome.species.legCount == 4
       ? (_hipAt[0] + (spine.count - 1) * 0.5) * 0.5
-      : (spine.count - 1) * 0.5;
+      : (spine.count - 1) * saddleShare(genome.species);
+
+  /// Dónde va la silla a lo largo de la columna (0 cabeza – 1 cola) en
+  /// las que no tienen patas delanteras (§7.3.1, §7.3.6): las serpientes
+  /// sobre el cuello, el primer cuarto; las demás, al medio.
+  static double saddleShare(SpeciesDef s) =>
+      s.plan == BodyPlan.serpent ? 0.25 : 0.5;
+
+  /// La línea de la columna en la silla (sin el alto del lomo), con los
+  /// eslabones de ahora: lo que el jinete lleva debajo (§7.3).
+  Vector3 get saddleSpine {
+    final i = saddleAt.floor().clamp(0, spine.count - 1);
+    final k = math.min(i + 1, spine.count - 1);
+    final t = saddleAt - i;
+    final a = spine.point(i);
+    return a + (spine.point(k) - a) * t;
+  }
 
   /// Lo alto del lomo sobre la línea de la columna (× radio): la malla
   /// aplana el anillo a 0,9 y el pelaje sobresale un poco.

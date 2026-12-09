@@ -74,6 +74,8 @@ class FlightTuning {
     this.swimResponse = 3,
     this.swimFloat = 0.15,
     this.diveMinDepth = 0.9,
+    this.waterOnly = false,
+    this.shoreReach = 0,
   });
 
   /// El viajero a pie (`pesca_y_cocina.md` §5.4 y §5.5): nada hundido
@@ -98,6 +100,16 @@ class FlightTuning {
 
   /// Hondura mínima del agua (superficie − fondo, u) para sumergirse.
   final double diveMinDepth;
+
+  /// No sale del agua (monturas de agua sin patas, `criaturas.md` §7.3.6):
+  /// en la orilla se frena y se desliza a lo largo, sin trepar; al subir
+  /// de un buceo queda flotando, nunca salta afuera. Si ya está en
+  /// tierra (rara vez: la sacaste ahí), se arrastra como antes.
+  final bool waterOnly;
+
+  /// Con [waterOnly]: cuánto por delante de la silla va la cabeza (u). La
+  /// orilla se mira ahí, así la cabeza tampoco sube a la playa.
+  final double shoreReach;
 
   // Suelo.
   final double walkSpeed, runSpeed, swimFactor, groundTurnRate;
@@ -426,6 +438,7 @@ class FlightPhysics {
       final up = moved.normalized();
       moved = moved + push - up * push.dot(up);
     }
+    if (t.waterOnly && s.inWater) moved = _keepInWater(s, moved, dt);
     final dir = moved.normalized();
     final surface = world.surfaceRadius(dir);
 
@@ -753,8 +766,10 @@ class FlightPhysics {
     final vertical = s.speed * math.sin(s.pitchAngle) + t.buoyancy;
     s.climb += (vertical - s.climb) * _ease(t.waterResponse, dt);
     final horizontal = s.speed * math.cos(s.pitchAngle);
-    s.position =
+    var next =
         s.position + s.forward * (horizontal * dt) + up * (s.climb * dt);
+    if (t.waterOnly) next = _keepInWater(s, next, dt);
+    s.position = next;
 
     // No atravesar el fondo.
     var dir = s.position.normalized();
@@ -767,7 +782,8 @@ class FlightPhysics {
     // Llegar a la superficie (o a una orilla que sale del agua).
     dir = s.position.normalized();
     if (s.position.length >= world.surfaceRadius(dir) || !world.isWater(dir)) {
-      if (s.climb >= t.breachMinClimb) {
+      // Solo agua: llega a la superficie y queda flotando (no salta).
+      if (s.climb >= t.breachMinClimb && !t.waterOnly) {
         // ¡Fuera del agua! El impulso de subida se vuelve empuje que se
         // apaga solo, igual que un aleteo grande.
         final glide = s.speed * math.sin(s.pitchAngle) - abilities.glideSink;
@@ -872,6 +888,62 @@ class FlightPhysics {
     _reproject(s);
     s.bank += (0 - s.bank) * _ease(4, dt);
     s.wingPhase += dt * (moving ? 6 : 3);
+  }
+
+  /// Frenado contra la orilla (1/s) cuando se va de frente.
+  static const shoreBrake = 8.0;
+
+  /// Orilla para las de solo agua ([FlightTuning.waterOnly]): si [to] (o
+  /// la cabeza, [FlightTuning.shoreReach] más adelante) cae en tierra, se
+  /// saca del paso lo que va hacia la tierra (se desliza a lo largo), la
+  /// rapidez baja a la que queda y el cuerpo gira de a poco a lo largo de
+  /// la orilla. Solo consulta el mundo de más cerca de la costa.
+  Vector3 _keepInWater(FlightState s, Vector3 to, double dt) {
+    final t = tuning;
+    final up = to.normalized();
+    final fwd = s.forward - up * s.forward.dot(up);
+    if (fwd.length2 > 1e-10) fwd.normalize();
+    final head = to + fwd * t.shoreReach;
+    if (world.isWater(to.normalized()) && world.isWater(head.normalized())) {
+      return to;
+    }
+    // Hacia dónde está la tierra: suma de las direcciones con tierra
+    // alrededor de la cabeza (8 muestras a 1,5 u).
+    final side = up.cross(fwd);
+    final land = Vector3.zero();
+    const n = 8;
+    for (var i = 0; i < n; i++) {
+      final a = i * 2 * math.pi / n;
+      final o = fwd * math.cos(a) + side * math.sin(a);
+      if (!world.isWater((head + o * 1.5).normalized())) land.add(o);
+    }
+    if (land.length2 < 1e-8) land.setFrom(fwd);
+    land.normalize();
+    final step = to - s.position;
+    final vertical = up * step.dot(up);
+    final flat = step - vertical;
+    final wanted = flat.length;
+    final into = flat.dot(land);
+    if (into > 0) flat.addScaled(land, -into);
+    // Cuánto del paso queda a lo largo (1 rozando, 0 de frente).
+    final along = wanted > 1e-9 ? flat.length / wanted : 1.0;
+    // Un empujoncito de vuelta al agua (que no se quede pegada).
+    flat.addScaled(land, -0.4 * dt);
+    var out = s.position + flat + vertical;
+    if (!world.isWater(out.normalized())) out = s.position + vertical;
+    // Frena más cuanto más de frente (al cuadrado): contra la orilla se
+    // para; al rozarla casi no frena y, girando a lo largo, sigue.
+    final frontal = 1 - along;
+    s.speed -= s.speed * math.min(1.0, frontal * frontal * shoreBrake * dt);
+    // Y gira hacia lo largo de la orilla (el lado más cercano al frente).
+    final tangent = fwd - land * fwd.dot(land);
+    if (tangent.length2 > 1e-6) {
+      tangent.normalize();
+      final ang = math.atan2(fwd.cross(tangent).dot(up), fwd.dot(tangent));
+      final most = t.faceTurnRate * dt;
+      _yaw(s, ang.clamp(-most, most));
+    }
+    return out;
   }
 
   void _yaw(FlightState s, double angle) {

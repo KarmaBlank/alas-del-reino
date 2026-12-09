@@ -108,30 +108,21 @@ void main() {
       expect(worst, lessThanOrEqualTo(0), reason: 'peor: $worstWho');
     });
 
-    test('las largas de agua necesitan más que la cámara de a pie (1,8)', () {
-      // El Guardián de la bahía, caminando: con 1,8 la cámara rozaba la
-      // cola.
-      final s = codexSpecies.firstWhere(
-        (s) => s.name == 'Guardián de la bahía',
-      );
-      final g = CreatureGenome(s, 1);
-      final b = CreatureBody(g, position: Vector3.zero());
-      var worst = -double.infinity;
-      for (var i = 0; i < 240; i++) {
-        if (i > 60) {
-          b.desiredVelocity.setValues(
-            math.sin(i / 120) * 2 * g.size,
-            0,
-            math.cos(i / 120) * 2 * g.size,
-          );
-        }
-        b.step(1 / 60);
-        if (i % 6 == 0) {
-          worst = math.max(worst, cameraInside(b, MountCamera.footSize));
-        }
+    test('en las serpientes de agua la cámara va cerca del jinete', () {
+      // Con la silla en el cuello (§7.3.6) la cola queda lejos y abajo:
+      // la cámara no se aleja a 7 u (antes ~5 × 1,3) y sigue afuera.
+      for (final s in mounts.where((s) => s.plan == BodyPlan.serpent)) {
+        final b = CreatureBody(CreatureGenome(s, 1), position: Vector3.zero());
+        expect(
+          MountCamera.sizeFor(b),
+          lessThanOrEqualTo(MountCamera.swimmerCap),
+        );
+        expect(
+          b.saddleAt,
+          lessThan((b.spine.count - 1) * 0.3),
+          reason: s.name,
+        );
       }
-      expect(worst, greaterThan(0));
-      expect(MountCamera.sizeFor(b), greaterThan(MountCamera.footSize));
     });
 
     test('el piso es la cámara de a pie', () {

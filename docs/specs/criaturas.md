@@ -1196,11 +1196,14 @@ tu costado o por delante. Ahora (`FollowPost`):
     especie; sprint = galope (gasta estamina, §4.2 del paraguas).
   - **Agua**: nada en la superficie; **C** o mirar abajo con sprint
     **bucea** con el jugador encima (el jugador respira mientras va
-    montado); el guardián baja más hondo que la manta.
+    montado); el guardián baja más hondo que la manta. **Nunca sale del
+    agua** (§7.3.6).
   - **Anfibia** (honu): nada y camina, las dos lentas.
 - **En el agua** (§4.4 del paraguas): la terrestre va al 70 % con el
   agua a las patas, 35 % al pecho, 10 % al lomo, con el aviso suave «Tu
-  montura no nada bien». La acuática en tierra se arrastra al 15 %.
+  montura no nada bien». La acuática no sale del agua (§7.3.6); si
+  quedó en tierra (la sacaste ahí), se arrastra a 0,6–1 u/s hasta el
+  agua.
 - Bajarse (E) deja al jugador de pie o nadando.
 
 #### 7.3.1 Silla sobre la columna (2026-12-07)
@@ -1212,7 +1215,8 @@ apoya en el lomo real**:
 
 - **Dónde va la silla** (`CreatureBody.saddleAt`): en cuadrúpedos, a
   medio camino entre la cruz (los hombros, el eslabón de las patas
-  delanteras) y el centro de la columna; en los demás, el centro. Se
+  delanteras) y el centro de la columna; en las serpientes, sobre el
+  cuello (el primer cuarto, §7.3.6); en los demás, el centro. Se
   interpola entre eslabones.
 - **Cada cuadro** se toma ese punto de los marcos ya interpolados
   (`saddleFrom`): posición, arriba y adelante del eslabón. El lomo está
@@ -1259,9 +1263,10 @@ En 1.ª, la cabeza de la montura tapaba medio cuadro abajo al centro.
 - **La 3.ª persona queda fuera del cuerpo** (`MountCamera.sizeFor`): el
   tamaño de la cámara es el de a pie (1,8) o, si la criatura es larga,
   el que deja la cámara (1,3 × tamaño detrás de la silla) a 0,7 u de la
-  grupa más el 60 % de la cola más larga. Las largas de agua (Guardián
-  de la bahía, Carpa-dragón, Nāga) la necesitan; con 1,8 la cámara
-  rozaba la cola.
+  grupa más el 60 % de la cola más larga. Las nadadoras sin patas
+  tienen tope 2,5 (§7.3.6): con la silla en el cuello la cola queda
+  lejos y abajo, y la cámara queda centrada en el jinete (antes, con la
+  silla al medio, el Guardián la llevaba a ~5, a 7 u del jinete).
 - **En 1.ª, la vista pasa por encima de su cabeza**, como en el ave
   (`mount.md` §2): sube suave hasta 0,08 u sobre lo alto de la cabeza.
   Los ojos del jinete van sentados.
@@ -1327,6 +1332,109 @@ rocas, troncos y cercas antes de que la silla tocara nada.
   forma más de 0,03 u de lado (la de patas la prueba
   `farm_collision_test`), y el pecho no cruza la cerca. Sin pecho (como
   antes), la grande metía la cabeza al otro lado de la cerca.
+
+#### 7.3.6 Montar en el agua: medio por especie (2026-12-09, pedido del dueño)
+
+El dueño, montando al Guardián de la bahía: «la montura en el agua va,
+pero malísima… si es un animal que solo puede nadar, no se puede salir
+del agua… la culebra esta, ese va súper rápido y se sale y aparte vas
+como muy atrás». Había cuatro problemas:
+- La acuática salía a tierra arrastrándose.
+- Al subir rápido de un buceo saltaba fuera del agua y caía en la playa.
+- Llegaba a 12 u/s en ~0,3 s (el resorte de a pie, 8/s) y giraba 4 rad/s.
+- La silla iba al medio de una columna de 8 u: el jinete quedaba 4 u
+  detrás de la cabeza y la cámara a 7 u de él.
+
+**Medios por especie.** Cada montable tiene un medio, que sale de
+`MountKind` y del cuerpo:
+
+| Medio | Quiénes | Agua | Tierra | Aire |
+|---|---|---|---|---|
+| Aire (`air`) | las aves | la roza planeando; no se posa (`mount.md` §18.2) | camina | vuela |
+| Tierra (`land`) | cuadrúpedas y bípedas de tierra | vadea lenta (70 / 35 / 10 %, §7.3) | corre y salta | salta |
+| Agua (`water`) | sin patas: Manta del velo, Guardián de la bahía, Nāga del templo, Carpa-dragón | nada y bucea | **no sale** | no |
+| Agua y tierra (`amphibious`) | con patas: Honu, Guardián del juncal, Hipopótamo de loto, Selkie, Caballo del lago, Búfalo de agua | nada y bucea, lenta | camina y sale del agua | no (algunas saltan) |
+
+- Un test (`water_mount_test.dart`) asegura que las de agua no tienen
+  patas y que las anfibias sí. Una montura de agua con patas o una
+  anfibia sin patas tendría que pensarse aparte.
+- Las acuáticas que no se montan (peces, morenas) ya viven solo en el
+  agua por su cerebro (§5.2); esto es la física del jinete.
+
+**La orilla** (`FlightTuning.waterOnly`, `FlightPhysics._keepInWater`),
+solo en las de agua:
+- Se mira la silla y la cabeza, a `shoreReach` por delante: de la silla
+  a la punta del hocico más 1,5 u de margen (`MountTuning.headReach`).
+  Sin el margen, en la prueba en juego la cabeza nadando se adelantaba
+  y quedaba sobre la playa, alzada por el pasto. Si alguna cae en
+  tierra, se toman 8 muestras a 1,5 u alrededor de la cabeza para saber
+  hacia dónde está la tierra.
+- Del paso se saca lo que va hacia la tierra (se desliza a lo largo),
+  más un empujoncito de 0,4 u/s de vuelta al agua.
+- **Se frena** más cuanto más de frente: la rapidez pierde
+  `(1 − a)² × 8` por segundo, con `a` la parte del paso que queda a lo
+  largo (1 rozando, 0 de frente). Con `(1 − a)` sin cuadrado, en juego
+  a 45° se deslizaba solo 2 u en 5 s. Al principio se recortaba la rapidez a
+  lo que quedaba a lo largo, pero eso se acumulaba paso a paso: en
+  diagonal se apagaba sola (en juego, 1,3 u en 5 s).
+- El cuerpo gira de a poco (su `faceTurnRate`) a lo largo de la orilla,
+  hacia el lado más cercano a donde miraba. De frente contra la orilla,
+  se queda quieta mirando la playa.
+- Buceando, igual. Al llegar a la superficie **queda flotando**: no hay
+  salto fuera del agua (`breachMinClimb` no aplica).
+- No salta: `jumpLift` = 0. En el agua, Espacio es dar brazada o subir.
+- Costo: solo cerca de la costa, 2 consultas `isWater` por paso más 8
+  cuando toca. Lejos de la orilla, 2.
+
+**Rapidez y peso** (`MountTuning.forGenome`, `waterTop`), con h =
+√(tamaño acotado a 0,8–2,5):
+
+| Número | Antes | Ahora |
+|---|---|---|
+| Tope con Shift | 55 % del aire (12 u/s a 5★) | 35 % (7,7 u/s a 5★; Guardián 3★ ≈ 6,3) |
+| Sin Shift | 50 % | 60 % del tope |
+| Arranque / frenado (1/s) | 8 / 8 | 1,5 / h y 2 / h (~2,5 s al 90 %) |
+| Giro parada (`faceTurnRate`) | 4 rad/s | 2,6 / h (Guardián ≈ 1,6) |
+| Agarre de lado (`sideGrip`) | sin tope | 8 / h u/s²: a toda rapidez traza curvas de ~0,8 rad/s |
+| Giro buceando (`airTurnRate`) | 1,4 | 1,6 / h |
+| Cabeceo y vertical buceando (`pitchResponse`, `waterResponse`) | 3 y 2,5 | 1,8 y 1,8: entra y sale del buceo suave |
+| Brazada (Espacio) | +25 % del tope | +12 % |
+
+**El jinete en el cuello.**
+- `CreatureBody.saddleAt`: en las serpientes va en el primer cuarto de
+  la columna (`CreatureBody.saddleShare`); el Guardián lo lleva a ~2 u
+  de la cabeza en vez de 4.
+- Montada, lo que el cuerpo pone **bajo el jinete es la silla**
+  (`CreatureBody.saddleSpine`) y no el centro de la columna (`_carry`).
+  Así lo dibujado casi no se corre (`creatureSeatShift` ≈ 0) y el
+  jinete queda donde lo pone la física: la cámara sigue a esa posición.
+  Rige para todas las monturas.
+- Cámara: tope 2,5 en las nadadoras sin patas (§7.3.3).
+
+**Test** (`water_mount_test.dart`): un mundo con mar hondo de un lado y
+playa del otro. Con cada montura de agua:
+- A toda rapidez contra la orilla durante 10 s, la silla nunca sale del
+  agua, nunca cae y termina frenada (< 1 u/s), con la cabeza en el agua.
+- En diagonal, se desliza más de 6 u a lo largo de la orilla.
+- Al subir de un buceo a toda brazada, no salta: queda flotando.
+- Su tope es ≤ 8 u/s y tarda más de 1 s en llegar al 90 %.
+- Una anfibia, en cambio, sale a la playa.
+- `mount_camera_test`: en las serpientes de agua la cámara es ≤ 2,5 y
+  la silla va antes del 30 % de la columna; la cámara sigue fuera del
+  cuerpo en todas.
+
+**En juego** (`--prueba --foto-doma`, fases 16–18: tras bucear, 9 s de
+vueltas con Shift, a toda rapidez hacia la orilla más cercana y 5 s en
+diagonal contra ella), con el Guardián de la bahía 3★:
+- Tope 6,25 u/s y la cabeza a 1,9 u del jinete (antes ~4).
+- Contra la orilla frena a < 1 u/s, nunca sale del agua y la cabeza
+  queda en el agua.
+- En diagonal se desliza 22,6 u en 5 s, sin salir.
+- Lo dibujado del jinete llega a correrse hasta 1,5 u de la física al
+  girar fuerte (la columna va detrás del resorte), dentro del tope de
+  0,6 × tamaño.
+- La ondulación (§4.4) y la estela (§18.4) ya estaban. Lo que cambia la
+  sensación es el peso: arranque, frenado, giro y cabeceo suaves.
 
 ### 7.4 Cambiar de montura sin bajarse
 

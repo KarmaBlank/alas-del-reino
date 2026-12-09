@@ -40,7 +40,16 @@ class MountCamera {
     return rear + spine.radii.last + tail * tailShare;
   }
 
+  /// Tope para las nadadoras sin patas (§7.3.6): la cola va en el agua,
+  /// detrás y abajo, y con la silla en el cuello la cámara cerca no la
+  /// toca; así queda centrada en el jinete y no a 7 u (antes, ~5 × 1,3).
+  static const swimmerCap = 2.5;
+
   /// El tamaño que se le pasa a `FollowCamera.update` montado en [b].
-  static double sizeFor(CreatureBody b) =>
-      math.max(footSize, (rearReach(b) + margin) / behind);
+  static double sizeFor(CreatureBody b) {
+    final rule = math.max(footSize, (rearReach(b) + margin) / behind);
+    final s = b.genome.species;
+    final swimmer = s.aquatic && s.legCount == 0;
+    return swimmer ? math.min(rule, swimmerCap) : rule;
+  }
 }

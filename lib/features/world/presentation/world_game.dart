@@ -1193,6 +1193,11 @@ class WorldGame {
 
   /// Agacharse (`primera_persona.md` §10): la C mantenida lo pide.
   bool crouchHeld = false;
+
+  /// Solo modos de foto (`--foto-doma`): camina o nada hacia [debugWalk]
+  /// (en el mundo), con Shift si [debugBoost], como con el teclado.
+  vm.Vector3? debugWalk;
+  bool debugBoost = false;
   final Crouch crouch = Crouch();
 
   /// Alto de lo que te tapa en un punto (pasto alto, arbusto); lo pone
@@ -1497,6 +1502,17 @@ class WorldGame {
         final look = heading * math.cos(pitch) - up * math.sin(pitch);
         walk = look * input.pitch + up.cross(heading) * input.turn;
         if (walk.length > 1) walk.normalize();
+      }
+      final drive = debugWalk;
+      if (drive != null && body.isGrounded) {
+        walk = drive.clone();
+        input = FlightInput(
+          turn: input.turn,
+          pitch: input.pitch,
+          action: input.action,
+          boost: debugBoost,
+          interact: input.interact,
+        );
       }
       crouch.step(step,
           held: crouchHeld,

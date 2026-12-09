@@ -1618,6 +1618,9 @@ class CreatureController {
 
   /// Solo con `--prueba`: monta a la compañera de afuera (como E a su
   /// lado).
+  /// Solo `--foto-doma`: el cuerpo de la montura de ahora.
+  CreatureBody? get debugRidden => _riding ? _companion?.body : null;
+
   void debugMount() {
     final c = _companion;
     if (c != null && !c.leaving && !_riding) _mount(c);
@@ -2131,14 +2134,15 @@ class CreatureController {
     final up = a.position.normalized();
     final seat = MountTuning.saddleHeight(l.genome);
     final target = a.position - up * seat;
-    // La columna se mide desde la cabeza: el lomo va un poco atrás.
     final fwd = a.forward - up * a.forward.dot(up);
     if (fwd.length2 > 1e-8) fwd.normalize();
-    final want = b.center.clone();
+    // Lo que va bajo el jinete es la silla, no el centro (§7.3.6): en la
+    // serpiente, el cuello; así no queda muy atrás de la cabeza.
+    final want = b.saddleSpine;
     final err = target - want;
     if (!l.genome.species.aquatic) err.sub(up * err.dot(up));
     if (err.length > 3) {
-      b.teleport(target);
+      b.teleport(target + (b.center - want));
       return;
     }
     // Pegando montada (`combate.md` §9.1): el cuerpo se adelanta y la

@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import '../../flight/domain/flight_physics.dart';
+import 'body/creature_body.dart';
 import 'creature_family.dart';
 import 'creature_genome.dart';
 
@@ -79,6 +80,20 @@ abstract final class MountTuning {
   /// chocan (`criaturas.md` §7.3.5).
   static double chestReach(CreatureGenome g) => 0.4 * g.spineLength;
 
+  /// Tope nadando de las monturas de agua (u/s, con Shift): 35 % del aire
+  /// (§7.3.6; antes 55 %, «va súper rápido»).
+  static double waterTop(CreatureGenome g) => airTop * 0.35 * _rapidity(g);
+
+  /// De la silla a la punta de la cabeza (u, en reposo) más 1,5 u de
+  /// margen: la orilla se mira ahí (§7.3.6). Sin el margen, nadando la
+  /// cabeza se adelanta y en la prueba quedaba sobre la playa.
+  static double headReach(CreatureGenome g) =>
+      g.spineLength * CreatureBody.saddleShare(g.species) +
+      g.spineRadii().first +
+      shoreMargin;
+
+  static const shoreMargin = 1.5;
+
   /// Los números del viajero mientras la monta (null: no se monta así).
   static FlightTuning? forGenome(CreatureGenome g) {
     final kind = g.species.mount;
@@ -108,26 +123,40 @@ abstract final class MountTuning {
           eyeHeight: 0.125,
         );
       case MountKind.water:
-        final top = airTop * 0.55 * k;
+        // Sin patas: solo agua (§7.3.6). Rapidez de crucero manejable y
+        // un tope que no marea; arranca, frena y gira con su peso.
+        final top = waterTop(g);
+        final heft = _heft(g);
         return FlightTuning(
-          // En tierra se arrastra al 15 %.
-          walkSpeed: top * 0.15 * 0.5,
-          runSpeed: top * 0.15,
-          // En la superficie: swimFactor × runSpeed = su tope.
-          swimFactor: 1 / 0.15,
+          // Si queda en tierra (rara vez), se arrastra muy lento.
+          walkSpeed: 0.6,
+          runSpeed: 1.0,
+          // En la superficie: swimFactor × runSpeed = su tope; sin Shift,
+          // el 60 % (walkSpeed).
+          swimFactor: top,
           groundOffset: seat,
           bodyRadius: 0.3 * g.size,
-          jumpLift: 1,
-          swimCruise: top * 0.5,
+          // No salta: en el agua Espacio es subir o dar brazada (§7.3.2).
+          jumpLift: 0,
+          swimCruise: top * 0.45,
           waterMaxSpeed: top,
-          strokeBoost: top * 0.25,
+          strokeBoost: top * 0.12,
           waterDrag: 0.8,
           // Se bucea con el viajero encima; sale sola a flote despacio.
           buoyancy: 0.6,
           diveMinSink: 0.6,
           // C bucea con el jinete encima (`criaturas.md` §18.1).
           surfaceDive: true,
-          faceTurnRate: 4,
+          faceTurnRate: 2.6 / heft,
+          groundTurnRate: 1.6 / heft,
+          airTurnRate: 1.6 / heft,
+          groundResponse: 1.5 / heft,
+          groundBrake: 2.0 / heft,
+          sideGrip: 8 / heft,
+          pitchResponse: 1.8,
+          waterResponse: 1.8,
+          waterOnly: true,
+          shoreReach: headReach(g),
         );
       case MountKind.amphibious:
         final top = airTop * 0.45 * k;

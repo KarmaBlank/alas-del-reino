@@ -23,11 +23,13 @@ void main() {
     expect(best.swimFactor, lessThan(0.5));
   });
 
-  test('acuática: tope al 55 % en el agua y se arrastra en tierra', () {
+  test('acuática: tope al 35 % en el agua, solo agua (§7.3.6)', () {
     final t = MountTuning.forGenome(withStars(25, 5))!;
-    expect(t.runSpeed * t.swimFactor, closeTo(MountTuning.airTop * 0.55, 1e-9));
-    expect(t.waterMaxSpeed, closeTo(MountTuning.airTop * 0.55, 1e-9));
-    expect(t.runSpeed, closeTo(MountTuning.airTop * 0.55 * 0.15, 1e-9));
+    expect(
+        t.runSpeed * t.swimFactor, closeTo(MountTuning.airTop * 0.35, 1e-9));
+    expect(t.waterMaxSpeed, closeTo(MountTuning.airTop * 0.35, 1e-9));
+    expect(t.waterOnly, isTrue);
+    expect(t.jumpLift, 0);
   });
 
   test('las que no se montan (o vuelan) no cambian al viajero', () {
