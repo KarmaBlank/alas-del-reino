@@ -364,3 +364,173 @@ como que algunos están medio enterrados». Aprobado por ese pedido.
 - `VillageProgress` va y vuelve por JSON.
 - La lógica de los aldeanos por cuadro cuesta < 0,15 ms con 3 aldeas
   cerca.
+
+## 14. Asentamientos al azar, razas y vida (Aprobado, pedido del dueño 2026-12-08)
+
+Pedido del dueño: «que se creen ciudades, pueblos de manera random en el
+mundo; puede ser que se creen, puede ser que no, pero tiene que haber
+vida. Puede ser que haya razas que no existan, o que ya existan, o que
+existieron». Implementa una parte de `mundo_vivo.md` §6.1–§6.3, §8 y
+§18.0. Las aldeas de la liga (§4) siguen igual; esto **suma** lugares
+alrededor.
+
+### 14.1 Razas (`villages/domain/folk.dart`)
+
+Cada mundo arma su **lista de razas** con la semilla (`FolkRoster.of`).
+Todas son originales.
+
+- **Las cinco de siempre** (§6.1 de `mundo_vivo.md`): Llaneros
+  (praderas), Roqueños (montaña), Silvanos (bosque), Mareños (costa) y
+  Celestes (picos).
+- **Razas nuevas**: 2–3 por mundo, con nombre inventado por sílabas
+  (p. ej. «Musgarros», «Tejeluces»), su hábitat, su cuerpo y su color.
+  Son **raras**: solo viven en caseríos, pocos.
+- **Razas que existieron**: 1–2 por mundo.
+  - Siempre hay una raza antigua inventada que se extinguió.
+  - Con 35 % de probabilidad también se extingue una de las cinco
+    (nunca los Llaneros, que son los del inicio).
+  - Una raza extinta no tiene gente: donde viviría, el sitio queda vacío
+    o en ruinas.
+  - Garantía: como mucho dos extintas y siempre quedan al menos cuatro
+    vivas.
+- **Cuerpo**: alto (0,78–1,3), ancho (0,8–1,3) y color de piel por raza.
+  Se aplica a la misma malla del aldeano como escala y tinte de la
+  instancia: no hay draws nuevos. Los Roqueños son bajos y anchos; los
+  Silvanos, altos y finos; los Celestes, altos y pálidos; los Mareños,
+  de piel verdeazul.
+- Las aldeas de la liga también tienen raza (la de su terreno, si está
+  viva). La ciudad de la liga y las ciudades grandes mezclan: 70 % de su
+  raza y 30 % de otras vivas.
+
+### 14.2 Dónde y de qué tamaño (`VillagePlanner`)
+
+Después de las aldeas de la liga, se recorren los sitios `settlement`
+del atlas (en orden de semilla):
+
+- Cada continente tira un **ánimo de poblado** (0,25–1; el mar abierto,
+  0,15): hay continentes llenos de vida y otros casi vacíos.
+- Cada sitio **existe o no** con probabilidad `0,5 × ánimo`. Por eso en
+  otro mundo el mismo lugar puede estar vacío.
+- Separación: ≥ 900 u de cualquier otro asentamiento (≥ 1200 u de una
+  ciudad). Suelo seco y ≥ 2 u sobre el mar.
+- **Tamaño**:
+
+  | Tamaño | Prob. | Casas | Gente | Extra |
+  |---|---|---|---|---|
+  | Caserío (`hamlet`) | ~60 % | 3–5 | 3–6 | Huerto |
+  | Pueblo (`town`) | ~32 % | 9–14 | 8–12 | Torre, puesto de trueque, sabio |
+  | Ciudad (`metropolis`) | ~8 %, máx. 3, sitio plano | 22–30 | 16–20 | 2 torres, mercado, sabio, mezcla de razas |
+
+- **Raza del lugar** por el terreno: > 60 u de alto, picos; > 28 u,
+  montaña; costa (< 5 u o agua a 60 u), costa; húmedo y templado,
+  bosque; si no, pradera. Un 15 % de los caseríos es de una raza rara
+  de ese hábitat (o de cualquiera, si ninguna lo comparte). Si la raza
+  del hábitat está extinta, el sitio queda vacío.
+- Tope: 90 asentamientos nuevos por mundo. Seed 42 da ~40–70.
+- La cultura (techos, colores, nombres) sigue siendo la del continente;
+  la raza cambia el cuerpo, la escala de las casas (Roqueños ×0,85,
+  Celestes ×1,1) y lo que cuentan.
+- Los asentamientos nuevos **no** tienen arena ni maestro; solo los
+  pueblos y ciudades pueden tener un entrenador.
+
+### 14.3 Ruinas de las razas que existieron
+
+- Cada raza extinta deja **una ciudad muerta** y 1–3 ruinas chicas en
+  sitios `ruin` del atlas, lejos de los asentamientos (≥ 900 u) y de los
+  hogares de legendarios (≥ 80 u).
+- Ruinas (`VillageKind.ruin`): muros rotos sin techo (`BuildingKind.ruin`),
+  una o dos **torres rotas** altas (3–6 u, se ven de lejos) y **3
+  estelas** (`BuildingKind.stele`).
+- **Historia que se lee** (`folk_history.dart`, `FolkChronicle`): cada
+  raza tiene su crónica por semilla: fundación (hace 300–900 años), su
+  época buena (qué criatura domaban, qué hacían), su caída (guerra con
+  otra raza, plaga, el despertar de un colosal, el mar que subió o se
+  fueron al cielo) y su legado. Las tres estelas cuentan fundación,
+  época y caída; E cerca (≤ 1,5 u) abre el panel con el texto.
+- Leer una estela la guarda en `VillageProgress.lore` y la primera de
+  cada raza avisa «Nuevo en la Crónica: los …».
+- **Un sobreviviente** (50 %): un ermitaño de la raza extinta vive solo
+  en un caserío de una casa cerca de su ciudad muerta y cuenta la caída.
+- Los sabios de los pueblos vivos cuentan una línea de la historia de su
+  raza o de una raza perdida.
+
+### 14.4 Vida
+
+- **Rutina** (§6) para todos: trabajan de día, plaza al atardecer,
+  duermen de noche en casa (no se dibujan; las ventanas se encienden).
+- **Trabajan de verdad**: al llegar a su trabajo, los vecinos y
+  comerciantes se agachan y se alzan en un ritmo (cavar, martillar)
+  en vez de quedarse quietos. Es fórmula, sin huesos.
+- **Sereno**: en los pueblos y ciudades, uno trabaja de noche (horario
+  corrido 12 h) y da vueltas por la plaza.
+- **Hablan solos**: cada ~3 s, un aldeano quieto a ≤ 8 u dice una línea
+  corta encima de su cabeza durante 3,5 s (`VillageChatter`): saludos
+  según la hora, su oficio, su raza, rumores de otro asentamiento
+  cercano («Hay un caserío de Silvanos a unas 1200 u al este») o de
+  ruinas («Dicen que los Antiguos vivían al norte»). Los rumores ayudan
+  a encontrar lugares volando.
+- El panel de cada aldeano dice su raza («vecino · Roqueños»).
+
+### 14.5 Que se vean desde lejos y se encuentren al volar
+
+- **Humo de chimeneas** (`data/smoke_mesh.dart`): una sola
+  `InstancedMesh` de bocanadas facetadas (icosaedro, 80 triángulos, de
+  blanco cálido arriba a gris azulado abajo) para todos los
+  asentamientos con gente a ≤ 3500 u.
+  - Columnas: caserío 1 (9 u de alto), aldea o pueblo 2 (14 u), ciudad 4
+    (22 u); 8 bocanadas cada una que suben, crecen, se inclinan con el
+    viento y se achican al final (nada aparece de golpe).
+  - Entre 3000 y 3500 u la columna se encoge hasta desaparecer: fundido.
+  - El color sigue al día: de noche casi no se ve.
+- **Luces de noche desde lejos**: otra `InstancedMesh` de puntos
+  cálidos (emisivos), uno por chimenea, a 200–3500 u. Crecen con la
+  distancia para medir ~3 px y se funden con la noche (17:30–19 h y al
+  amanecer) y al acercarse (< 300 u ya se ven las ventanas de verdad).
+- **Torres**: los pueblos y ciudades tienen torre o campanario (2,5–4 u)
+  y las ruinas torres rotas; van en la malla de la aldea.
+- **Carga por tamaño**: la malla de un caserío se carga a ≤ 900 u, la
+  de un pueblo a ≤ 1200 u y la de una ciudad o ruina a ≤ 1500 u (a esas
+  distancias una casa mide menos de un píxel). El humo es el LOD lejano.
+- **Marcas**: los 3 asentamientos más cercanos entre 60 y 1200 u
+  muestran «pueblo · 800 u» (o su nombre si ya fuiste) arriba del humo.
+- **Llegar**: a ≤ 60 u por primera vez, aviso «Llegaste a Tirvanel ·
+  pueblo de Roqueños» y se guarda en `VillageProgress.visited`.
+
+### 14.6 Presupuesto
+
+| | Draws | Lógica |
+|---|---|---|
+| Humo (todos) | 1 | ≤ 0,05 ms (≤ 320 bocanadas) |
+| Luces lejanas (todas) | 1 | ≤ 0,02 ms |
+| Mallas de asentamientos cercanos | 2 c/u, 2–4 cargados a la vez | — |
+| Aldeanos | los mismos 2 de §10 | ≤ 0,15 ms |
+| Charla suelta | 0 (marcas de texto) | despreciable |
+
+- Armar el mundo de las aldeas con los asentamientos nuevos: ≤ 1 s en
+  el isolate al cargar el planeta.
+- Nada nuevo en el reflejo ni en la sombra.
+
+### 14.7 Coop y guardado
+
+- Todo (razas, asentamientos, ruinas, crónicas, charlas) es función de
+  la semilla y la hora: no se manda.
+- `VillageProgress` suma `visited` (ids de asentamientos) y `lore` (ids
+  de estelas leídas); JSON plano, compatible con lo guardado antes.
+
+### 14.8 Pruebas (`test/features/villages/settlements_test.dart`)
+
+- La misma semilla da las mismas razas, asentamientos y crónicas; otra
+  semilla cambia qué sitios tienen gente.
+- 1–2 razas extintas, ≥ 4 vivas, los Llaneros siempre vivos; 2–3 raras.
+- Hay caseríos y pueblos; las ciudades nuevas son ≤ 3; separación
+  ≥ 900 u.
+- Ningún asentamiento es de una raza extinta; cada extinta tiene su
+  ciudad muerta con 3 estelas y sin gente.
+- Toda casa nueva cumple §13 (seco, pendiente, zócalo).
+- La rutina de un sereno lo tiene afuera de noche; el trabajador marca
+  `working` al llegar.
+- Las charlas no repiten la misma línea dos veces seguidas y los rumores
+  nombran un lugar que existe.
+- `VillageProgress` con `visited` y `lore` va y vuelve por JSON y lee el
+  JSON viejo sin ellos.
+- El armado entero tarda < 2 s en la prueba (debug).

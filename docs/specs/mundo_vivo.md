@@ -779,6 +779,11 @@ determinista por semilla y probado con tests.
 
 ### 18.0 Razas que se extinguieron (Borrador, pedido del 2026-12-05)
 
+> **Primera parte hecha** (2026-12-08): razas vivas, raras y extintas por
+> semilla, asentamientos al azar (caserío, pueblo, ciudad), ruinas con
+> estelas que cuentan la historia y un sobreviviente. Ver
+> `aldeas_y_liga.md` §14.
+
 Pedido del dueño: «tiene que haber razas en cada zona. Puede que algún
 mundo no genere una raza en alguna zona porque ya se extinguió, pero
 tiene que quedar el lore de esa raza», como la ciudad blanca de una
