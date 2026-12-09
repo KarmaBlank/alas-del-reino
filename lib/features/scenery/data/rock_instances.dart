@@ -93,9 +93,10 @@ const grassyBiomes = {
 /// Qué parte de las piedras de un bioma con pasto lo lleva encima.
 const grassTopShare = 0.3;
 
-/// Cuánto musgo pide el pasto: solo la cara de arriba (casi plana), con
-/// la orilla irregular del material.
-const grassCapAmount = 0.35;
+/// La marca del pasto en el canal del musgo: 1 + cuánto (0,2). El
+/// material pinta solo un parche irregular de la cara de arriba (casi
+/// plana), no la tapa entera (pedido: «poquito»).
+const grassCapAmount = 1.2;
 
 /// La piedra de [seed] lleva pasto encima (en un bioma que lo tiene).
 bool hasGrassOnTop(Biome biome, int seed) =>

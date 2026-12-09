@@ -306,6 +306,25 @@ class CampController implements InventoryUiModel {
     };
   }
 
+  /// Apuntas a una piedra del mundo: la pista del pico es la de picarla,
+  /// no la del suelo (§5.12).
+  bool get aimsAtRock => _target?.node?.kind == NodeKind.rock;
+
+  /// A qué apunta la mano, para el registro de las pruebas de fotos.
+  String aimReport(int nodeId) {
+    final n = _trees[nodeId];
+    final eye = game.cameraPosition;
+    return 'suelo=$_grounded pie=$_onFoot foco=${_focus?.name} '
+        'objetivo=${_target?.kind.name}/${_target?.node?.kind.name} '
+        'nodo=${n == null ? 'no cargado' : '${n.kind.name} a ${n.base.distanceTo(_pos).toStringAsFixed(2)} u'} '
+        'ojo=${n == null ? '-' : eye.distanceTo(n.base).toStringAsFixed(2)} '
+        'presencia=${_world.presenceOf(nodeId, _age).show.name} '
+        'golpes=$rockHits daño=${_world.chipped[nodeId]?.damage}';
+  }
+
+  /// Golpes de pico a piedras del mundo (para las pruebas de fotos).
+  int rockHits = 0;
+
   /// El pico en la mano (la herramienta de arriba abajo, `picar.md` §7).
   bool get _pickInHand => _swingTool?.overhead ?? false;
 
@@ -797,7 +816,7 @@ class CampController implements InventoryUiModel {
         : sides.last;
     if (side.length2 < 1e-8) side.setValues(1, 0, 0);
     return (
-      at: n.base + n.up * (n.height * 0.45) + side.normalized() * (0.7 * n.scale),
+      at: n.base + n.up * (n.height * 0.45) + side.normalized() * (0.95 * n.scale),
       sides: sides,
     );
   }
@@ -967,6 +986,11 @@ class CampController implements InventoryUiModel {
   /// del tronco medido de costado (lo alto del punto no cuenta).
   double _reachFor(_Target t) {
     final n = t.node;
+    // Una piedra (§5.12): su radio es de 0,8 a 1,2 veces su ancho; el
+    // alcance se mide desde su cara, no desde su eje.
+    if (t.kind == _TargetKind.node && n?.kind == NodeKind.rock) {
+      return TravelerBody.reach + RockTuning.reachExtra * n!.scale;
+    }
     if (t.kind != _TargetKind.node || n == null || n.kind != NodeKind.tree) {
       return TravelerBody.reach;
     }
@@ -1368,10 +1392,11 @@ class CampController implements InventoryUiModel {
       _toast('Con el pico');
       return;
     }
+    rockHits++;
     final view = _view!;
     final at = n.base +
         n.up * (n.height * 0.45) +
-        (out.length2 > 1e-8 ? out : _fwd * -1) * (0.7 * n.scale);
+        (out.length2 > 1e-8 ? out : _fwd * -1) * (0.95 * n.scale);
     final color = SceneryRenderer.current?.breaks.stoneColor(n.id) ??
         vm.Vector3.all(0.45);
     view.particles.chips(at, out, _up, color: color, count: 8, speed: 0.7, size: 2);

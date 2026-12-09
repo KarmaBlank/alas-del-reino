@@ -51,6 +51,10 @@ abstract final class RockTuning {
   static int hitsToBreak(double width) =>
       (3 + 2.5 * width).round().clamp(3, 12);
 
+  /// Alcance extra del pico por cada u de ancho: la cara de una piedra
+  /// está a 0,8–1,2 anchos de su eje (el aviso se mide al eje).
+  static const reachExtra = 0.45;
+
   /// Etapas de lascas: una al 25, 50 y 75 % de los golpes.
   static const stages = 4;
 

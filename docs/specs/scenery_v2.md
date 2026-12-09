@@ -839,9 +839,11 @@ rocas, y es que el bioma lo permite, tenga pasto también. Poquito.»
   playa, meseta ni roca.
 - **Cómo:** va en el mismo canal del musgo (§20.3), sin malla ni dibujo
   nuevos: color del pasto del suelo de ese lugar, algo más claro y lima
-  (`grassCapColor`), y cantidad 0,35, así solo se pinta la cara de
-  arriba (casi plana) con la orilla irregular del material. Facetado como
-  el resto de la piedra. Costo: cero.
+  (`grassCapColor`). La cantidad 1 + k (k = 0,2) marca la piedra: el
+  material pinta solo un **parche irregular** de la cara de arriba (casi
+  plana, normal a menos de ~28° del arriba), con una mancha de ruido de
+  ~0,8 u y orilla neta; no la tapa entera (la primera versión la cubría
+  toda y el dueño pidió «poquito»). Costo: cero.
 - **Al picar** (`recursos.md` §5.12) la copia y los pedazos llevan el
   mismo registro: el pasto sigue en la cara de arriba mientras quede, y
   se va con los pedazos. Las caras frescas (inclinadas) no lo llevan.

@@ -573,7 +573,13 @@ tala (§5.11): se pica la misma piedra.
    el suelo) y ancho (`scale`). Se apuntan como un árbol (§5.1): el punto
    del eje vertical de la piedra más cercano a la vista, con radio
    0,85 × ancho. La E dice «Necesitas un pico»; con el **pico** en la
-   mano, «Clic  Picar  ▰▱▱».
+   mano, «Clic  Picar  ▰▱▱», y la pista del suelo («Mantener  Zanja o
+   túnel») se calla mientras apuntas a la piedra. **Alcance:** la cara
+   de una piedra está a 0,8–1,2 anchos de su eje, así que el alcance es
+   el del viajero (0,55 u) más 0,45 × ancho (`RockTuning.reachExtra`),
+   medido desde la orilla del radio de apuntar. (La primera versión
+   medía como una rama, desde el eje: parado junto a la cara no llegaba
+   y el pico picaba el suelo.)
 2. **El golpe.** Con el pico (el tajo de arriba abajo, `picar.md` §7)
    mirando una piedra a tu alcance, el golpe va a la piedra y no al
    suelo. Feedback en cada golpe: lascas grises del color de esa piedra

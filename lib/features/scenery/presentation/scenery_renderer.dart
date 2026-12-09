@@ -115,9 +115,13 @@ class SceneryRenderer {
     return null;
   }
 
-  /// El registro de la piedra [id] (cargada), o null.
-  Float32List? rockRecord(int id) {
+  /// El registro de la piedra [id] (cargada cerca), o null. Solo de los
+  /// parches cercanos, como [plantRecord]: el de un parche lejano trae su
+  /// fundido de lejos y de cerca no se dibujaría. [far]: también de los
+  /// lejanos (para leer su color o su pasto, no para dibujarla).
+  Float32List? rockRecord(int id, {bool far = false}) {
     for (final b in _built.values) {
+      if (!b.near && !far) continue;
       final ids = b.data.rockIds;
       for (var i = 0; i < ids.length; i++) {
         if (ids[i] != id) continue;

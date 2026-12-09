@@ -549,7 +549,7 @@ class _WorldPageState extends State<WorldPage> {
       // La azada aplana con clic derecho (mantener sigue).
       ..levelTool = FarmItems.azada
       ..rightHeld = (() => _rightHeld)
-      ..otherHint = (() => _farm.hint.value != null);
+      ..otherHint = (() => _farm.hint.value != null || _camp.aimsAtRock);
     // Ayudantes que se ven y gente contratada (`granja.md` §9.2–§9.4).
     _building.helperOnWork = _farm.helperOnWork;
     _farm.helpersShown = () => _building.helpersShown;

@@ -482,6 +482,15 @@ fragment {
       float th = 0.97 - 0.3 * rock_look.a;
       float m = smoothstep(th - 0.02, th + 0.02, up_f + patchy * 0.25) *
           step(0.01, rock_look.a);
+      // Pasto encima (`scenery_v2.md` §20.7): a = 1 + k marca la piedra;
+      // solo un parche irregular de la cara de arriba (k: cuánto), con
+      // la orilla neta como el musgo.
+      if (rock_look.a > 1.0) {
+        float k = rock_look.a - 1.0;
+        float blob = CarpetNoise(q * 1.3 + vec3(3.1, 0.7, 5.3), 4096.0) +
+            patchy * 0.3;
+        m = step(0.88, up_f) * step(0.68 - 0.3 * k, blob);
+      }
       albedo = mix(albedo, rock_moss * 0.8, m);
     } else {
       albedo = Bark(vc.rgb, pattern_position, up_here);

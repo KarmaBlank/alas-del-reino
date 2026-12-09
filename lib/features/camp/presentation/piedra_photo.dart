@@ -9,7 +9,6 @@ import 'package:vector_math/vector_math.dart' as vm;
 import '../../flight/domain/flight_state.dart';
 import '../../flight/presentation/follow_camera.dart';
 import '../../resources/data/scenery_tree_source.dart';
-import '../../resources/domain/chop_swing.dart';
 import '../../resources/domain/chopping.dart';
 import '../../resources/domain/resource_nodes.dart';
 import '../../scenery/presentation/scenery_renderer.dart';
@@ -53,11 +52,12 @@ class PiedraPhoto {
   vm.Vector3? _toward;
   double _brokeAt = 0;
   bool _hooked = false;
+  bool _reported = false;
+  int? _hits0;
   vm.Vector3? _eye, _look;
   List<double>? _ms;
 
   /// Un golpe de pico (s).
-  static const _swing = ChopSwing.duration / 1.8;
 
   bool _tick(double dt) {
     final camp = CampController.live;
@@ -89,7 +89,11 @@ class PiedraPhoto {
           final w = n.scale;
           if (big ? w < 1.8 : (w < 0.8 || w > 1.6)) continue;
           if (game.flightWorld.isWater(n.base.normalized())) continue;
-          final d = n.base.distanceTo(rider.position);
+          // Mejor una con pasto encima (`scenery_v2.md` §20.7), si hay
+          // alguna a menos de 60 u más.
+          final rec = SceneryRenderer.current?.rockRecord(n.id, far: true);
+          final grassy = rec != null && rec[23] > 1;
+          final d = n.base.distanceTo(rider.position) + (grassy ? 0 : 150);
           if (d < bestD) {
             bestD = d;
             best = n;
@@ -107,6 +111,13 @@ class PiedraPhoto {
         final away = rider.position - best.base;
         final flat = away - best.up * away.dot(best.up);
         _toward = flat.length2 > 1e-6 ? -flat.normalized() : _anyTangent(best.up);
+        final rec = SceneryRenderer.current?.rockRecord(best.id);
+        _log('Pasto encima: ${rec != null && rec[23] > 1 ? 'sí' : 'no'}.');
+        if (rec != null) {
+          _log('Registro: fundido ${[for (var i = 16; i < 20; i++) rec[i].toStringAsFixed(2)]}'
+              ' variante ${rec[28]} alto ${rec[29].toStringAsFixed(2)}'
+              ' musgo ${rec[23].toStringAsFixed(2)}');
+        }
         _log('Piedra ${best.id}: ${best.scale.toStringAsFixed(2)} u de ancho, '
             '${best.height.toStringAsFixed(2)} u de alto, '
             '${RockTuning.hitsToBreak(best.scale)} golpes.');
@@ -144,12 +155,24 @@ class PiedraPhoto {
         // Hasta pasar la mitad de los golpes.
         final half = (RockTuning.hitsToBreak(_rock!.scale) / 2).ceil();
         _stand(camp);
-        if (_clock - _at < half * _swing + 0.1) {
-          camp.use();
+        // Cuenta los golpes que llegaron, no el tiempo (el pico va a su
+        // propio ritmo).
+        _hits0 ??= camp.rockHits;
+        if (camp.rockHits - _hits0! < half) {
+          if (!_reported) {
+            _reported = true;
+            _log('Mano: ${camp.aimReport(_rock!.id)}');
+          }
+          camp
+            ..use()
+            // Clic suelto: mantenido, el pico sigue solo (`picar.md` §1).
+            ..useUp();
+          _at = _clock;
           return true;
         }
-        if (_clock - _at > half * _swing + 1.2) {
+        if (_clock - _at > 1.2) {
           _shot('a_medio');
+          _log('A medio: ${camp.aimReport(_rock!.id)}');
           _phase = 5;
           _at = _clock;
         }
@@ -181,8 +204,12 @@ class PiedraPhoto {
           return true;
         }
         _stand(camp);
-        camp.use();
+        camp
+            ..use()
+            // Clic suelto: mantenido, el pico sigue solo (`picar.md` §1).
+            ..useUp();
         if (_clock - _at > 30) {
+          _log('Mano: ${camp.aimReport(_rock!.id)}');
           _log('No se partió en 30 s.');
           _write('estado.txt', 'fin');
           return false;
@@ -231,7 +258,8 @@ class PiedraPhoto {
     final t = _rock!;
     final game = camp.game;
     final rider = game.localState.rider;
-    final at = t.base - _toward! * (t.scale * 0.85 + 0.25);
+    // La cara de la piedra está a 0,8–1,2 anchos del eje.
+    final at = t.base - _toward! * (t.scale * 1.25 + 0.2);
     final up = at.normalized();
     rider.position.setFrom(up * (game.flightWorld.surfaceRadius(up) + 0.12));
     final f = _toward! - up * _toward!.dot(up);
