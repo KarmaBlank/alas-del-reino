@@ -548,6 +548,51 @@ el arco blanco del tajo tapaba la vista de cerca. Ahora:
 Presupuesto: la copia es una malla de detalle con 1 o 2 dibujos (2 o 3
 al caer); cortar cuesta < 2 ms en un golpe, nunca cada cuadro.
 
+### 5.13 El golpe por física y la muesca donde pega (2026-12-09, pedido del dueño)
+
+«…tengo que estar en una posición y un ángulo como para que pueda, por
+ejemplo, talar… si yo estoy suficientemente cerca y el hacha pegó al
+árbol, pues empiezo a talarlo… y el corte del árbol tiene que empezarse
+a originar desde donde le está pegando el hacha.»
+
+- **El clic siempre hace el tajo** con el hacha en la mano (como hasta
+  ahora); lo que cambia es **a qué le pega**. Ya no hace falta que salga
+  el aviso «Clic Talar»: en el impacto del tajo (`ChopSwing.impactAt`)
+  se arma un **barrido de la hoja** (`resources/domain/tool_sweep.dart`,
+  `ToolSweep`): un arco **horizontal de ±75°** alrededor del cuerpo,
+  hacia donde mira la cámara (de frente, F3: hacia donde mira el
+  cuerpo), del eje del cuerpo hasta **0,7 u** más el radio de lo que
+  toca. Lo que la hoja cruza recibe el golpe.
+- Le pega a: **árboles en pie** (el tronco como cilindro), **arbustos y
+  matas** (si el tajo pasa por su alto, con margen), **tocones** y
+  **troncos caídos** (lo bajo siempre se alcanza). Si toca varios, gana
+  lo más centrado en el arco; a la par, lo más cerca.
+- Primero va lo de los animales (fase 8), como antes. Si la hoja no
+  toca nada, solo lo chico del suelo (rama, guijarro, pedernal) se
+  golpea por la mira, como la E. El aviso de la E sigue como ayuda.
+- **La altura del tajo la da la mira**: donde la línea de la vista
+  cruza el objeto, entre **0,06 u y 0,42 u** sobre los pies (rodillas a
+  hombros). Sin mira (F3), la cintura (0,2 u).
+- **La muesca nace donde pegó la hoja**: el primer golpe de una muesca
+  nueva fija su altura sobre la base del árbol, acotada a
+  `ChopTuning.cutAt`: entre **0,05 u** y el menor de **0,45 u** y el
+  **40 %** del árbol. Los golpes siguientes ahondan esa misma muesca
+  aunque peguen un poco más arriba o abajo. Si se cura (60 s sin
+  golpes), la próxima nace donde pegue el nuevo golpe. En una pendiente
+  el árbol de más abajo se corta más arriba de su base, a la altura del
+  tajo.
+- El tocón y el tronco que cae salen de esa altura: el cambio `caida`
+  lleva `ch` (altura del corte) y `Felled.cutHeight` la guarda.
+- **Coop y guardado**: el pedido `golpe` lleva `y` (altura del golpe
+  sobre la base); el anfitrión la acota y la manda en el cambio
+  `golpe`; `HitState.height` la guarda (`y` en el JSON) y `Felled`
+  guarda `ch`. Un pedido o un mundo viejo sin `y` usa la altura de
+  siempre (`ResourceNode.cutHeight`).
+- **Registro**: cada tajo que conecta escribe en la consola
+  `[tajo] <qué> <id> altura <u> fuera <°> a <u>`.
+- El pico (`picar.md` §6) y la espada (`combate.md`) siguen con sus
+  propias reglas de impacto.
+
 ## 6. Objetos sueltos (en el suelo)
 
 - Lo que suelta un árbol, lo que no cabe en la mochila y lo que tiras
@@ -557,9 +602,9 @@ al caer); cortar cuesta < 2 ms en un golpe, nunca cada cuadro.
   hojas…) que gira lento y **brilla suave** (brillo en el color del
   objeto, sin luz real). Quieto no gira ni sube y baja: está apoyado
   (§6.1).
-- **Imán**: a menos de **1,2 u** de un jugador a pie, vuela hacia él en
-  0,25 s y entra al inventario (si cabe). Montado no atrae (no se
-  recoge sin querer al pasar volando).
+- **Imán**: ver §6.2 (los números de aquí eran del primer borrador; el
+  juego usa los de §6.2). Montado no atrae (no se recoge sin querer al
+  pasar volando).
 - **No desaparecen** (pregunta 7, aprobada; cambia el «10 min» de §21.1
   del paraguas). Se guardan al cerrar.
 - Tope de **200 objetos sueltos** en el mundo; al pasarse, los más
@@ -581,6 +626,30 @@ tiene su física (`resources/domain/drop_fall.dart`, paso fijo de 1/120):
   suelo, sin impulso. Lo enterrado sube.
 - La posición guardada sigue siendo la que pone el anfitrión: la física
   es solo para dibujarlo.
+
+### 6.2 Recoger siempre al pasar por encima (2026-12-09, pedido del dueño)
+
+«Los objetos a veces no los puedo agarrar, como que quedan ahí, paso
+por encima y no los puedo agarrar.»
+
+- **La causa**: el imán medía contra la posición que puso el anfitrión
+  (lo de la copa sale a ~0,7 del alto del árbol, en el aire), pero con
+  §6.1 el objeto se ve donde **cayó**, a veces a más de 1 u. Parado
+  encima de lo que se veía, la cuenta seguía lejos. Además pedía estar
+  apoyado (un salto o una pendiente lo cortaban) y medía al centro del
+  cuerpo.
+- **Ahora** (`resources/domain/drop_magnet.dart`, `DropMagnet`): se mide
+  desde **donde se ve** el objeto (`CampView.dropShownAt`, la física de
+  §6.1; si no se dibuja, la del anfitrión) hasta el **cuerpo** del
+  viajero, un segmento de los pies (4 cm bajo el suelo, por las
+  pendientes) al pecho. A **0,6 u** empieza a volar hacia el pecho; a
+  **0,3 u** se recoge. Basta estar a pie (en el aire, saltando o en una
+  pendiente también), no dormido y con lugar en la mochila. Lo que
+  rueda, lo que está en una pendiente y lo medio enterrado se recogen
+  igual.
+- La E y el contorno también apuntan a donde se ve el objeto.
+- La posición guardada no cambia (la del anfitrión): el pedido
+  `recoger` va por id y el anfitrión solo mira que exista.
 
 ## 7. Crafteo, fogata, antorcha, lecho y colocar
 

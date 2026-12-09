@@ -461,7 +461,7 @@ class CampView {
       }
       if (!_stumps.add(e.key)) continue;
       final f = e.value;
-      final h = ResourceNode.cutHeight(f.height);
+      final h = f.cutHeight;
       _logs.add(
           _stumpKey(e.key),
           vm.Matrix4.compose(f.base + f.up * (h / 2 - 0.01), _orient(f.up),
@@ -469,9 +469,10 @@ class CampView {
     }
   }
 
-  /// Muescas de los árboles golpeados: [depth] 0..1, del lado [side].
+  /// Muescas de los árboles golpeados: [depth] 0..1, del lado [side], a
+  /// [height] sobre la base (donde pegó el hacha, §5.13).
   void syncNotches(
-      Map<int, ({ResourceNode node, double depth, double side})> m) {
+      Map<int, ({ResourceNode node, double depth, double side, double height})> m) {
     // La muesca se talla en el mismo tronco (`recursos.md` §5.11): una
     // cuña de madera clara que se abre con cada golpe. La cuña oscura y
     // la franja de cubitos de antes solo quedan si no hay copia.
@@ -486,13 +487,13 @@ class CampView {
         if (_stumps.contains(id) || _topFrom.containsKey(id)) continue;
         cuts.forget(id);
       }
-      final rest = <int, ({ResourceNode node, double depth, double side})>{};
+      final rest = <int, ({ResourceNode node, double depth, double side, double height})>{};
       for (final e in m.entries) {
         final n = e.value.node;
         final before = _notchDepth[e.key];
         if (cuts.notch(e.key,
             sideWorld: dirAt(n.up, e.value.side),
-            heightWorld: n.hitHeight,
+            heightWorld: e.value.height,
             depth01: e.value.depth,
             radiusWorld: n.trunkRadius * n.scale)) {
           _notched.add(e.key);
@@ -500,7 +501,8 @@ class CampView {
           if (before != null && e.value.depth > before) {
             final dir = dirAt(n.up, e.value.side);
             final r = n.trunkRadius * n.scale;
-            particles.chips(n.base + n.up * n.hitHeight + dir * r, dir, n.up,
+            particles.chips(
+                n.base + n.up * e.value.height + dir * r, dir, n.up,
                 color: _woodLight.rgb,
                 count: 3,
                 speed: 0.6,
@@ -526,7 +528,7 @@ class CampView {
       final frame =
           vm.Matrix3.columns(n.up.cross(dir)..normalize(), n.up, dir);
       final mat = vm.Matrix4.compose(
-          n.base + n.up * n.hitHeight + dir * (r - depth),
+          n.base + n.up * e.value.height + dir * (r - depth),
           vm.Quaternion.fromRotation(frame),
           vm.Vector3(r * 1.1, r * 0.9, depth * 1.05));
       _notches.has(e.key)
@@ -555,7 +557,7 @@ class CampView {
   /// clara un poco hundida, 2 madera oscura al ras del corte. Al subir de
   /// estado salta un cubito de astilla. Solo se rehace al cambiar la
   /// hondura (en cada golpe), no por cuadro.
-  void _syncBand(Map<int, ({ResourceNode node, double depth, double side})> m) {
+  void _syncBand(Map<int, ({ResourceNode node, double depth, double side, double height})> m) {
     for (final id in _bandDepth.keys.toList()) {
       if (m.containsKey(id)) continue;
       _bandDepth.remove(id);
@@ -595,7 +597,7 @@ class CampView {
           final dir = dirAt(n.up, NotchVoxels.angleOf(
               NotchVoxels.index(a, row, 0)));
           final at = n.base +
-              n.up * (n.hitHeight + (row - 1) * 0.45 * r) +
+              n.up * (e.value.height + (row - 1) * 0.45 * r) +
               dir * ((lo + hi) / 2 * r);
           final frame =
               vm.Matrix3.columns(n.up.cross(dir)..normalize(), n.up, dir);
@@ -667,6 +669,10 @@ class CampView {
 
   /// La física de cada objeto suelto que se ve (§6.1).
   final Map<int, DropFall> _dropSims = {};
+
+  /// Dónde se ve el suelto [id] (donde cayó, §6.1); null si no se dibuja.
+  /// El imán de recoger mide desde aquí (§6.2).
+  vm.Vector3? dropShownAt(int id) => _dropSims[id]?.position;
 
   /// Los que había lejos en la última vuelta (al acercarse no se tiran).
   final Set<int> _dropFar = {};

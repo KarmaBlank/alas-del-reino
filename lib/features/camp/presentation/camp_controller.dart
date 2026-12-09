@@ -30,7 +30,9 @@ import '../../player/presentation/held_bucket.dart';
 import '../../resources/data/scenery_tree_source.dart';
 import '../../resources/data/small_node_field.dart';
 import '../../resources/domain/chop_swing.dart';
+import '../../resources/domain/tool_sweep.dart';
 import '../../resources/domain/chopping.dart';
+import '../../resources/domain/drop_magnet.dart';
 import '../../resources/domain/falling_log.dart';
 import '../../resources/domain/resource_nodes.dart';
 import '../../resources/domain/world_authority.dart';
@@ -98,6 +100,9 @@ class _Target {
   final PlacedRecord? placed;
   final vm.Vector3 point;
   final double radius;
+
+  /// Altura del golpe sobre la base (la da el barrido de la hoja, §5.13).
+  double? hitHeight;
 
   bool same(_Target? o) => o != null && o.kind == kind && o.id == id;
 }
@@ -290,7 +295,8 @@ class CampController implements InventoryUiModel {
   /// es talar, no un tajo de pelea (`recursos.md` §5.11: el arco blanco
   /// del tajo tapaba la vista de cerca).
   bool get aimsAtWood {
-    final t = _target;
+    // También si la hoja alcanza madera aunque no salga el aviso (§5.13).
+    final t = _target ?? (_onFoot ? _sweep(quiet: true) : null);
     if (t == null) return false;
     return switch (t.kind) {
       _TargetKind.stump || _TargetKind.log => true,
@@ -736,7 +742,7 @@ class CampController implements InventoryUiModel {
   }
 
   void _syncNotches() {
-    final m = <int, ({ResourceNode node, double depth, double side})>{};
+    final m = <int, ({ResourceNode node, double depth, double side, double height})>{};
     for (final e in _world.hits.entries) {
       final n = _trees[e.key];
       if (n == null || n.kind != NodeKind.tree) continue;
@@ -746,6 +752,7 @@ class CampController implements InventoryUiModel {
         node: n,
         depth: e.value.depth(hitsFor(n)),
         side: e.value.side,
+        height: e.value.height ?? n.hitHeight,
       );
     }
     _view!.syncNotches(m);
@@ -825,7 +832,7 @@ class CampController implements InventoryUiModel {
       final fl = _world.felled[id];
       if (fl == null || fl.base.distanceTo(_pos) > range + 0.5) continue;
       if (_world.presenceOf(id, _age).show != NodeShow.stump) continue;
-      final at = fl.base + fl.up * (ResourceNode.cutHeight(fl.height) / 2);
+      final at = fl.base + fl.up * (fl.cutHeight / 2);
       consider(_TargetKind.stump, id, at, fl.radius,
           () => _Target.stump(id, fl, at, fl.radius));
     }
@@ -842,9 +849,11 @@ class CampController implements InventoryUiModel {
           () => _Target.log(l, at, l.radius));
     }
     for (final d in _world.drops.values) {
-      if (d.position.distanceTo(_pos) > range + 0.2) continue;
-      consider(_TargetKind.drop, d.id, d.position, 0.05,
-          () => _Target.drop(d, d.position, 0.05));
+      // Donde se ve (donde cayó, §6.1), no donde lo soltaron.
+      final at = _view?.dropShownAt(d.id) ?? d.position;
+      if (at.distanceTo(_pos) > range + 0.2) continue;
+      consider(_TargetKind.drop, d.id, at, 0.05,
+          () => _Target.drop(d, at.clone(), 0.05));
     }
     for (final p in _world.placed.values) {
       if (p.position.distanceTo(_pos) > range + 0.5) continue;
@@ -1068,7 +1077,11 @@ class CampController implements InventoryUiModel {
       } else if (onSwingImpact?.call(_strikePoint()) ?? false) {
         // Le pegó a un animal (fase 8).
         _swingLanded = true;
-      } else if (t != null && t.same(_target)) {
+      } else if (_sweep() case final s?) {
+        // La hoja tocó algo (§5.13): cuenta, salga o no el aviso.
+        _swingLanded = true;
+        _hit(s);
+      } else if (t != null && t.same(_target) && _hitByAim(t)) {
         _swingLanded = true;
         _hit(t);
       }
@@ -1098,6 +1111,98 @@ class CampController implements InventoryUiModel {
     );
   }
 
+  /// Lo que la hoja del hacha toca en su barrido (§5.13): árboles en pie,
+  /// arbustos, matas, tocones y troncos caídos. Gana lo más centrado en el
+  /// arco; a la par, lo más cerca.
+  _Target? _sweep({bool quiet = false}) {
+    final m = game.cameraNode.globalTransform;
+    final look = vm.Vector3(m[8], m[9], m[10]);
+    final facing = cameraFacing || look.length2 < 1e-12;
+    if (!facing) look.normalize();
+    // Hacia donde mira la cámara (de frente, F3: hacia donde mira el
+    // cuerpo).
+    final sweep = ToolSweep(
+      center: _pos,
+      up: _up,
+      forward: facing ? _fwd : look,
+      eye: facing ? null : game.cameraPosition,
+      look: facing ? null : look,
+    );
+    _Target? best;
+    var bestOff = double.infinity, bestDist = double.infinity;
+    void offer(ToolHit? h, _Target Function() make) {
+      if (h == null) return;
+      final d = h.point.distanceTo(_pos);
+      if (h.off > bestOff + 1e-6 ||
+          (h.off > bestOff - 1e-6 && d >= bestDist)) {
+        return;
+      }
+      best = make()..hitHeight = h.height;
+      bestOff = h.off;
+      bestDist = d;
+    }
+
+    const r = ToolSweep.reach + 0.5;
+    _treeGrid.near(_pos, r + 0.5, (n) {
+      if (!_trees.containsKey(n.id)) return;
+      if (n.kind == NodeKind.tree) {
+        if (!_world.treeStanding(n.id, _age)) return;
+        final h = sweep.trunk(n.base, n.up, n.trunkRadius * n.scale, n.height);
+        offer(h, () => _Target.node(n, h!.point, n.trunkRadius * n.scale));
+      } else if (n.kind == NodeKind.bush) {
+        if (_world.presenceOf(n.id, _age).show != NodeShow.present) return;
+        final h = sweep.round(n.base, n.pickRadius * 0.8, n.height);
+        offer(h, () => _Target.node(n, h!.point, n.pickRadius));
+      }
+    });
+    _smallGrid.near(_pos, r, (n) {
+      if (n.kind != NodeKind.tallGrass || !_small.containsKey(n.id)) return;
+      if (_world.presenceOf(n.id, _age).show != NodeShow.present) return;
+      final h = sweep.round(n.base, 0.08, n.height * n.scale);
+      offer(h, () => _Target.node(n, h!.point, 0.08));
+    });
+    for (final id in _nearStumps) {
+      final fl = _world.felled[id];
+      if (fl == null || fl.base.distanceTo(_pos) > r) continue;
+      if (_world.presenceOf(id, _age).show != NodeShow.stump) continue;
+      final top = fl.base + fl.up * fl.cutHeight;
+      final h = sweep.segment(fl.base, top, fl.radius);
+      offer(h, () => _Target.stump(id, fl, h!.point, fl.radius));
+    }
+    for (final l in _world.logs.values) {
+      if (l.center.distanceTo(_pos) > l.length / 2 + r) continue;
+      final sim = _sims[l.id];
+      final c = sim?.center ?? l.center, a = sim?.axis ?? l.axis;
+      final half = a.normalized() * (l.length / 2);
+      final h = sweep.segment(c - half, c + half, l.radius);
+      offer(h, () => _Target.log(l, h!.point, l.radius));
+    }
+    final b = best;
+    if (b != null && !quiet) {
+      final line = '[tajo] ${b.kind.name} ${b.id} '
+          'altura ${b.hitHeight?.toStringAsFixed(2)} '
+          'fuera ${(bestOff * 180 / math.pi).toStringAsFixed(0)}° '
+          'a ${bestDist.toStringAsFixed(2)} u';
+      debugPrint(line);
+      hitLog?.call(line);
+    }
+    return b;
+  }
+
+  /// Registro de los tajos que conectan (§5.13): lo engancha una prueba.
+  static void Function(String line)? hitLog;
+
+  /// Dónde se ve el suelto [id] (§6.1), para las pruebas.
+  vm.Vector3? dropShownAt(int id) => _view?.dropShownAt(id);
+
+  /// Lo que se golpea por la mira aunque la hoja no lo barra: lo chico del
+  /// suelo (rama, guijarro), que el tajo recoge como la E.
+  static bool _hitByAim(_Target t) =>
+      t.kind == _TargetKind.node &&
+      (t.node!.kind == NodeKind.branch ||
+          t.node!.kind == NodeKind.pebble ||
+          t.node!.kind == NodeKind.flint);
+
   void _hit(_Target t) {
     final view = _view!;
     final out = (_pos - t.point)..sub(_up * (_pos - t.point).dot(_up));
@@ -1113,7 +1218,9 @@ class CampController implements InventoryUiModel {
         }
         // En un árbol, las astillas salen de la muesca, no de donde miras.
         final chipAt = n.kind == NodeKind.tree
-            ? n.base + n.up * n.hitHeight + out * (n.trunkRadius * n.scale)
+            ? n.base +
+                n.up * (t.hitHeight ?? n.hitHeight) +
+                out * (n.trunkRadius * n.scale)
             : t.point;
         view.particles.chips(chipAt, out, _up,
             color: n.kind == NodeKind.tree ? null : vm.Vector3(0.35, 0.5, 0.22));
@@ -1133,6 +1240,8 @@ class CampController implements InventoryUiModel {
           'node': nodeJson(n),
           'a': angleAround(n.base, n.up, _pos),
           'd': 1,
+          // Donde pegó la hoja: ahí nace la muesca (§5.13).
+          if (t.hitHeight != null) 'y': t.hitHeight,
         });
       case _TargetKind.stump:
         final f = t.felled!;
@@ -1310,7 +1419,7 @@ class CampController implements InventoryUiModel {
     }
   }
 
-  void _pickDrop(DropRecord d) {
+  void _pickDrop(DropRecord d, [vm.Vector3? shownAt]) {
     if (inventory.roomFor(d.item) <= 0) {
       _toast('Mochila llena');
       return;
@@ -1318,7 +1427,8 @@ class CampController implements InventoryUiModel {
     final at = _asked[d.id];
     if (at != null && _clock - at < 2) return;
     _asked[d.id] = _clock;
-    _pickFrom['i${d.id}'] = d.position.clone();
+    _pickFrom['i${d.id}'] =
+        (shownAt ?? _view?.dropShownAt(d.id) ?? d.position).clone();
     _request({'k': 'recoger', 'i': d.id});
   }
 
@@ -1517,15 +1627,19 @@ class CampController implements InventoryUiModel {
     final view = _view!;
     view.syncDrops(_world.drops, _pos, 30);
     final pull = _pull..clear();
-    if (_grounded && _sleepT < 0) {
+    // Imán contra el cuerpo y desde donde se ve el objeto (§6.2): antes
+    // se medía desde donde lo soltó el anfitrión (la copa, en el aire) y
+    // lo caído quedaba lejos de esa cuenta.
+    if (_onFoot && _sleepT < 0) {
       final chest = _pos + _up * 0.08;
       for (final d in _world.drops.values) {
-        final dist = d.position.distanceTo(_pos);
-        if (dist > 0.4) continue;
+        final at = view.dropShownAt(d.id) ?? d.position;
+        if (at.distanceToSquared(_pos) > 1) continue;
+        final dist = DropMagnet.distance(at, _pos, _up);
+        if (dist > DropMagnet.pullRadius) continue;
         if (inventory.roomFor(d.item) <= 0) continue;
-        final k = (1 - dist / 0.4).clamp(0.0, 1.0);
-        pull[d.id] = d.position + (chest - d.position) * (k * 0.8);
-        if (dist < 0.25) _pickDrop(d);
+        pull[d.id] = at + (chest - at) * (DropMagnet.pull(dist) * 0.8);
+        if (DropMagnet.picks(dist)) _pickDrop(d, at);
       }
     }
     view.animateDrops(_world.drops, pull);

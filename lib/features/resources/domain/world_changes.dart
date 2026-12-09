@@ -19,11 +19,17 @@ class Felled {
     required this.pine,
     this.stumpBroken = false,
     HitState? stumpHits,
-  }) : stumpHits = stumpHits ?? HitState();
+    double? cutHeight,
+  })  : stumpHits = stumpHits ?? HitState(),
+        cutHeight = cutHeight ?? ResourceNode.cutHeight(height);
 
   final double time;
   final Vector3 base, up;
   final double height, radius;
+
+  /// Altura del corte (y del tocón) sobre la base: donde pegó el hacha
+  /// (§5.13).
+  final double cutHeight;
   final bool pine;
   bool stumpBroken;
   final HitState stumpHits;
@@ -186,7 +192,8 @@ class WorldChanges implements NodeStateView {
     switch (c['k']) {
       case 'golpe':
         final n = _int(c['n']);
-        (hits[n] ??= HitState()).hit(_d(c['a']), _d(c['d']), now);
+        (hits[n] ??= HitState()).hit(_d(c['a']), _d(c['d']), now,
+            height: (c['y'] as num?)?.toDouble());
       case 'caida':
         final n = _int(c['n']);
         hits.remove(n);
@@ -197,6 +204,7 @@ class WorldChanges implements NodeStateView {
           height: _d(c['h']),
           radius: _d(c['r']),
           pine: c['p'] == true,
+          cutHeight: (c['ch'] as num?)?.toDouble(),
         );
         final l = _int(c['l']);
         logs[l] = LogRecord(
@@ -336,6 +344,7 @@ class WorldChanges implements NodeStateView {
                 'r': e.value.radius,
                 'p': e.value.pine,
                 'roto': e.value.stumpBroken,
+                'ch': e.value.cutHeight,
                 'g': e.value.stumpHits.toJson(),
               },
         },
@@ -399,6 +408,7 @@ class WorldChanges implements NodeStateView {
         radius: _d(f['r']),
         pine: f['p'] == true,
         stumpBroken: f['roto'] == true,
+        cutHeight: (f['ch'] as num?)?.toDouble(),
         stumpHits: HitState.fromJson(((f['g'] as Map?) ?? const {}).cast()),
       );
     }

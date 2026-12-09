@@ -178,14 +178,25 @@ class WorldAuthority {
     final h = world.hits[id];
     final prev = h == null || h.healed(now) ? 0.0 : h.damage;
     final sides = [if (h != null && !h.healed(now)) ...h.sides, angle];
-    emit({'k': 'golpe', 'n': id, 'a': angle, 'd': dmg});
+    // Donde pegó la hoja (§5.13), acotado; la muesca abierta manda.
+    final hitY = req['y'] is num
+        ? ChopTuning.cutAt(_d(req['y']), height)
+        : null;
+    emit({
+      'k': 'golpe',
+      'n': id,
+      'a': angle,
+      'd': dmg,
+      'y': ?hitY,
+    });
     final need = ChopTuning.hitsToFell(radius);
     if (prev + dmg < need) return;
 
     // ¡Cae! Del lado opuesto a la muesca.
     final side = HitState(sides: sides).side;
     final fall = dirAt(up, fallAngle(side, id));
-    final cut = ResourceNode.cutHeight(height);
+    final open = h != null && !h.healed(now) ? h.height : null;
+    final cut = open ?? hitY ?? ResourceNode.cutHeight(height);
     final length = math.max(0.3, height - cut);
     final center = base + up * (cut + length / 2);
     final crown = base + fall * (height * 0.7) + up * 0.1;
@@ -198,6 +209,7 @@ class WorldAuthority {
       'h': height,
       'r': radius,
       'p': pine,
+      'ch': cut,
       'l': _newId(),
       'lc': vecJson(center),
       'la': vecJson(up),

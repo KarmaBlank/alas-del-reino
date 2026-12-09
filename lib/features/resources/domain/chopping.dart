@@ -35,15 +35,27 @@ abstract final class ChopTuning {
   /// Alcance del hacha a un árbol en pie (§5.10): del pecho al borde del
   /// tronco, de costado.
   static const treeReach = 1.0;
+
+  /// Altura del corte de un árbol de alto [treeHeight] cuando la hoja le
+  /// pegó a [y] u de su base (§5.13): entre 0,05 u y el menor de 0,45 u
+  /// y el 40 % del árbol.
+  static double cutAt(double y, double treeHeight) =>
+      y.clamp(0.05, math.max(0.05, math.min(0.45, treeHeight * 0.4)))
+          .toDouble();
 }
 
 /// Los golpes que lleva un árbol (o un tronco o un tocón): cuánto daño,
 /// desde qué lados y cuándo fue el último.
 class HitState {
-  HitState({this.damage = 0, List<double>? sides, this.lastHit = 0})
+  HitState(
+      {this.damage = 0, List<double>? sides, this.lastHit = 0, this.height})
       : sides = sides ?? [];
 
   double damage;
+
+  /// Altura de la muesca sobre la base (§5.13): la del primer golpe de
+  /// una muesca nueva. Null: la de siempre (`ResourceNode.cutHeight`).
+  double? height;
 
   /// Ángulo de cada golpe alrededor del tronco (rad).
   final List<double> sides;
@@ -66,19 +78,26 @@ class HitState {
   /// La muesca ya se cerró (nadie la golpeó en [ChopTuning.notchHeal]).
   bool healed(double now) => now - lastHit > ChopTuning.notchHeal;
 
-  void hit(double angle, double amount, double now) {
+  void hit(double angle, double amount, double now, {double? height}) {
     if (healed(now)) {
       damage = 0;
       sides.clear();
+      this.height = null;
     }
+    // La muesca nace donde pegó el primer golpe y ahí se queda.
+    if (damage == 0 && sides.isEmpty) this.height = height;
     damage += amount;
     sides.add(angle);
     if (sides.length > 16) sides.removeAt(0);
     lastHit = now;
   }
 
-  Map<String, Object> toJson() =>
-      {'d': damage, 'l': sides, 't': lastHit};
+  Map<String, Object> toJson() => {
+        'd': damage,
+        'l': sides,
+        't': lastHit,
+        'y': ?height,
+      };
 
   static HitState fromJson(Map<String, Object?> m) => HitState(
         damage: (m['d'] as num?)?.toDouble() ?? 0,
@@ -87,6 +106,7 @@ class HitState {
             if (v is num) v.toDouble(),
         ],
         lastHit: (m['t'] as num?)?.toDouble() ?? 0,
+        height: (m['y'] as num?)?.toDouble(),
       );
 }
 
