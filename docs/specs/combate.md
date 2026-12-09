@@ -735,6 +735,39 @@ un rayo fino de la montura al blanco.
   cero; qué golpe sale de cada tecla y técnica; la fila del HUD con
   recargas; con arco o tajo, el clic es del jinete.
 
+### 9.2 Que la pelea montada dure y se lea (prueba en release, 2026-12-08)
+
+Con `--prueba`, montado en Nuevefaroles (Nv 1) y F6: la montura se cansaba
+en uno o dos golpes («Tu montura está cansada · Sigues a pie») y la pelea
+montada duraba un segundo; el lobo salía encimado sobre la montura y una
+roca; los nombres de las teclas salían cortados, Q dos veces, y la fila
+tapaba la montura y chocaba con los avisos del Códice; al bajarse, la
+cámara quedaba dentro del cuerpo de la montura.
+
+- **Aguante montada** (`MountGuard`): el jinete la cubre. Recibe el
+  **35 %** del golpe y nunca más del **6 % de su aguante** por golpe:
+  hacen falta 17 golpes o más para cansarla, así una pelea normal
+  montado dura 30 s o más (a un golpe cada ~2 s). A pie no cambia nada.
+- **Aviso antes de cansarse**: el aguante se ve siempre en una barra
+  que baja (panel de la montura). Con **35 %** o menos se pone teja con
+  «¡se cansa!» y sale una vez el aviso «Tu montura se cansa · Bájate con E
+  o aléjate un rato»; vuelve a avisar si se repone por encima del 50 %.
+- **Panel montado a la derecha**, sobre la barra (no al centro):
+  nombre y nivel de la montura, su aguante y **una fila por tecla**
+  (Clic, Clic der., Q, Ctrl) con el **nombre entero** y su recarga. Cada
+  tecla sale una vez: montado no se muestra la fila «Q Habilidad» de
+  siempre (la montura es tu criatura y su Q ya está en el panel).
+- **F6 montado**: la salvaje de práctica sale a **6 u del borde de la
+  montura** (no del jinete) y **en suelo libre**: prueba al frente y
+  luego abriendo a los costados (±0,4, ±0,8, ±1,2 rad) y hasta 4 u más
+  lejos, sin agua ni rocas o troncos (`obstaclePush` a 1,2 u).
+- **Al bajarse** (con E o porque se cansa) la montura **se aparta a tu
+  costado** (0,6 × tamaño + 0,7 u, `MountPickup.aside`): el jinete queda
+  libre y la cámara no queda dentro de su cuerpo.
+- **Test** (`mount_guard_test`): 17 golpes o más con golpes de 8 a 90,
+  más de 30 s, el aviso una vez, F6 desde el borde, la montura fuera de
+  su cuerpo al bajarse y cada tecla una vez con su nombre.
+
 ## 10. Noche: las nocturnas
 
 - De noche (nocturnidad > 0,75) las nocturnas territoriales te

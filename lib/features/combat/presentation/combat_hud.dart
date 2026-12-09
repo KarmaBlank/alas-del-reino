@@ -1,4 +1,5 @@
 import '../domain/mount_controls.dart';
+import '../domain/mount_guard.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/scheduler.dart' show Ticker;
@@ -211,6 +212,86 @@ class CombatBottomView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => _Switch(view, _bottom);
+}
+
+/// Montado en pelea (§9.2): a la derecha, el aguante de la montura (con
+/// aviso cuando se cansa) y una fila por tecla con su nombre entero y su
+/// recarga. Cada tecla sale una vez.
+class CombatMountView extends StatelessWidget {
+  const CombatMountView({super.key, required this.view});
+  final ValueNotifier<CombatView?> view;
+
+  @override
+  Widget build(BuildContext context) => _Switch(view, _mountPanel);
+}
+
+Widget _mountPanel(CombatView v, double k) {
+  final m = v.mine;
+  if (v.mount.isEmpty || m == null) return const SizedBox.shrink();
+  final low = m.hp <= MountGuard.warnAt;
+  return UiCard(
+    padding: EdgeInsets.all(UiSpace.sm * k),
+    child: ConstrainedBox(
+      constraints: BoxConstraints(minWidth: 190 * k),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            '${m.name} · Nv ${m.level}',
+            style: UiText.detail(k, color: UiColors.ink)
+                .copyWith(fontWeight: FontWeight.w600),
+          ),
+          SizedBox(height: 2 * k),
+          Text(
+            low ? 'Aguante · ¡se cansa!' : 'Aguante',
+            style: UiText.detail(k,
+                color: low ? UiColors.ember : UiColors.inkMuted),
+          ),
+          SizedBox(height: 2 * k),
+          SizedBox(
+            width: 190 * k,
+            child: _bar(m.hp, low ? UiColors.ember : UiColors.moss, k, height: 7),
+          ),
+          SizedBox(height: UiSpace.sm * k),
+          for (final s in v.mount)
+            Padding(
+              padding: EdgeInsets.only(bottom: UiSpace.xs * k),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    width: 74 * k,
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: UiKey(s.key),
+                    ),
+                  ),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        s.label,
+                        softWrap: false,
+                        style: UiText.detail(k,
+                            color: s.ready >= 1
+                                ? UiColors.ink
+                                : UiColors.inkMuted),
+                      ),
+                      SizedBox(height: 2 * k),
+                      _bar(s.ready,
+                          s.ready >= 1 ? UiColors.moss : UiColors.goldInk, k,
+                          height: 4, width: 110),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
 }
 
 /// A la izquierda: lo último que pasó.
@@ -590,6 +671,11 @@ class CombatHudView extends StatelessWidget {
         bottom: 0,
         child: Center(child: CombatLogView(view: view)),
       ),
+      Positioned(
+        right: 16,
+        bottom: 96,
+        child: CombatMountView(view: view),
+      ),
     ],
   );
 }
@@ -683,7 +769,10 @@ Widget _bar(double f, Color c, double k, {double height = 6, double width = doub
     );
 
 Widget _bottom(CombatView v, double k) {
-  final mine = v.mine;
+  // Montado, la montura y sus teclas van aparte, a la derecha
+  // ([CombatMountView], §9.2): no tapan la montura ni los avisos.
+  final mounted = v.mount.isNotEmpty;
+  final mine = mounted ? null : v.mine;
   final ready = v.charge >= 1;
   final rows = <Widget>[
     if (mine != null)
@@ -710,38 +799,6 @@ Widget _bottom(CombatView v, double k) {
             ),
           ),
         ],
-      ),
-    if (v.mount.isNotEmpty)
-      Padding(
-        padding: EdgeInsets.only(top: UiSpace.xs * k),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final m in v.mount) ...[
-              UiKey(m.key),
-              SizedBox(width: UiSpace.xs * k),
-              SizedBox(
-                width: 84 * k,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      m.label,
-                      overflow: TextOverflow.ellipsis,
-                      style: UiText.detail(k,
-                          color: m.ready >= 1 ? UiColors.ink : UiColors.inkMuted),
-                    ),
-                    SizedBox(height: 2 * k),
-                    _bar(m.ready, m.ready >= 1 ? UiColors.moss : UiColors.goldInk, k,
-                        height: 4),
-                  ],
-                ),
-              ),
-              SizedBox(width: UiSpace.sm * k),
-            ],
-          ],
-        ),
       ),
     if (v.draw > 0 || v.heavy > 0)
       Padding(

@@ -42,6 +42,7 @@ import '../domain/hit_parts.dart';
 import '../domain/hit_feedback.dart';
 import '../domain/melee.dart';
 import '../domain/mount_controls.dart';
+import '../domain/mount_guard.dart';
 import '../domain/mount_moves.dart';
 import '../domain/spells.dart';
 import '../domain/surrender.dart';
@@ -653,7 +654,16 @@ class CombatController implements DuelHost {
     // Volando, F6 pone la voladora de práctica 10 u adelante, a tu altura
     // (§17.10, §18.19): te persigue y pelea en el aire.
     final flier = !rhythm && _airborne();
-    final spot = flier ? me + flat * 10 : me + flat * (rhythm ? 3 : 6);
+    // Montado, a 6 u del borde de la montura (no del jinete) y en suelo
+    // libre: prueba al frente y luego a los costados (§9.2).
+    final mount = creatures.ridden;
+    final base = mount?.$1 ?? me;
+    final gap = mount == null ? 6.0 : MountGuard.practiceGap(mount.$2);
+    final spot = flier
+        ? me + flat * 10
+        : rhythm
+            ? me + flat * 3
+            : _freeSpot(base, flat, up, gap);
     final spawned = creatures.spawnPractice(spot, flier: flier);
     if (spawned == null) {
       _say('No hay dónde', detail: 'Prueba en tierra firme');
@@ -676,6 +686,26 @@ class CombatController implements DuelHost {
       _say('Salvaje de práctica', detail: 'Pelea: clic, clic derecho, Ctrl');
     }
     return true;
+  }
+
+  /// El primer lugar sin rocas ni troncos a [gap] u de [base]: al frente
+  /// ([flat]) y luego abriendo a los costados y un poco más lejos.
+  vm.Vector3 _freeSpot(
+      vm.Vector3 base, vm.Vector3 flat, vm.Vector3 up, double gap) {
+    final world = game.flightWorld;
+    for (final extra in const [0.0, 2.0, 4.0]) {
+      for (final turn in const [0.0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2]) {
+        final c = math.cos(turn), sn = math.sin(turn);
+        final dir = flat * c + up.cross(flat) * sn;
+        final p = base + dir * (gap + extra);
+        final d = p.normalized();
+        final ground = d * (world.surfaceRadius(d) + 0.6);
+        if (!world.isWater(d) && world.obstaclePush(ground, 1.2) == null) {
+          return p;
+        }
+      }
+    }
+    return base + flat * gap;
   }
 
   /// F8 en `--prueba` (§18.10): la salvaje de ritmo a 3 u delante.
@@ -3743,6 +3773,9 @@ class CombatController implements DuelHost {
     statuses: _statusText(f.c),
   );
 
+  /// Ya avisó que la montura se cansa (§9.2).
+  bool _mountWarned = false;
+
   void _updateHud() {
     _syncGear();
     if (_dealt.isNotEmpty) _dealt.removeWhere((_, d) => _clock - d.$2 > 2);
@@ -3810,6 +3843,16 @@ class CombatController implements DuelHost {
     const hint = '';
     // Montado: qué hace cada tecla y cuánto falta (§9.1).
     final ridden = _riding && mine != null && mine.ridden;
+    // Avisa una vez cuando la montura se cansa (§9.2).
+    if (ridden) {
+      final frac = mine.c.hp / mine.c.maxHp;
+      if (MountGuard.warn(frac, warned: _mountWarned)) {
+        _mountWarned = true;
+        _say('Tu montura se cansa', detail: 'Bájate con E o aléjate un rato');
+      } else if (frac > MountGuard.rearmAt) {
+        _mountWarned = false;
+      }
+    }
     final loadout = ridden ? mine.c.loadout : const <Technique>[];
     final mountSlots = !ridden
         ? const <MountSlot>[]

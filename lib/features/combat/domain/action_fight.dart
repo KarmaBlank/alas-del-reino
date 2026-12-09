@@ -7,6 +7,7 @@ import 'body_contact.dart';
 import 'combatant.dart';
 import 'elements.dart';
 import 'melee.dart';
+import 'mount_guard.dart';
 import 'mount_moves.dart';
 import 'posture.dart';
 import 'spells.dart';
@@ -739,6 +740,10 @@ class ActionFight {
   /// Quita [amount] de aguante a [f]; suma atención a [source].
   void _damage(Fighter f, double amount, {required String source}) {
     if (f.tired || amount <= 0) return;
+    // Montada, el jinete la cubre (§9.2): una parte, con tope por golpe.
+    if (!f.wild && f.ridden) {
+      amount = MountGuard.taken(amount, f.c.maxHp.toDouble());
+    }
     f.c.hp = math.max(0, f.c.hp - amount);
     // La de ritmo es para medir: nunca se cansa, se repone (§18.15).
     if (f.rhythm && f.c.hp < f.c.maxHp * 0.2) f.c.hp = f.c.maxHp.toDouble();

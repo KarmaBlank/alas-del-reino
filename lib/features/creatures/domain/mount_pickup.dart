@@ -14,4 +14,8 @@ abstract final class MountPickup {
   /// Rapidez (de la de correr) con que viene: a tope lejos, frena al
   /// final para no pasarse.
   static double pace(double d) => (d / 2).clamp(0.3, 1.0);
+
+  /// A cuánto del jinete se aparta la montura al bajarse (u), según su
+  /// tamaño [size]: fuera de su cuerpo, así la cámara no queda adentro.
+  static double aside(double size) => 0.6 * size + 0.7;
 }

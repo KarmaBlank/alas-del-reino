@@ -173,6 +173,13 @@ class CreatureController {
   /// Montado en la compañera (tierra o agua, §7.3).
   bool _riding = false;
   bool get riding => _riding;
+
+  /// La montura montada: su centro y su tamaño (null a pie).
+  (vm.Vector3, double)? get ridden {
+    final c = _companion;
+    if (!_riding || c == null) return null;
+    return (c.body.center.clone(), c.genome.size);
+  }
   double _bondTime = 0;
 
   /// Cuándo comió la compañera por última vez (§17.4).
@@ -525,7 +532,21 @@ class CreatureController {
     game.creatureSeatPitch = 0;
     game.creatureSeatBank = 0;
     _riding = false;
-    _companion?.body.accelScale = 1;
+    final c = _companion;
+    c?.body.accelScale = 1;
+    // Se aparta a tu costado (`combate.md` §9.2): si no, el jinete queda
+    // dentro de su cuerpo y la cámara no ve nada.
+    final world = _world;
+    if (c != null && !c.leaving && world != null) {
+      final me = game.localState.rider.position;
+      final up = me.normalized();
+      final f = game.localState.active.forward;
+      var side = up.cross(f);
+      if (side.length2 < 1e-6) side = up.cross(vm.Vector3(1, 0, 0));
+      side.normalize();
+      c.body.teleport(
+          world.groundPoint(me + side * MountPickup.aside(c.genome.size)));
+    }
     _say('Bajaste');
   }
 
