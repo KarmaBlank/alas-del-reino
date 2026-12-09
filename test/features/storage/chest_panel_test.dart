@@ -120,28 +120,72 @@ void main() {
     });
   }
 
-  testWidgets('filtrar atenúa lo que no coincide', (tester) async {
+  testWidgets('filtrar junta lo que coincide y esconde lo demás', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(1920, 1080);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final h = _Host();
     final a = h.place(0, 0);
     h.openChestId = a;
-    h.state.chests[a]!
-      ..add(Items.madera, 10)
-      ..add(Items.baya, 5);
+    final c = h.state.chests[a]!;
+    c.slots[3] = const ItemStack(Items.madera, 10);
+    c.slots[17] = const ItemStack(Items.baya, 5);
+    c.slots[20] = const ItemStack(Items.madera, 4);
     final s = ChestStorage(h)..opened();
     await tester.pumpWidget(_app(s, h));
-    s.chestFilter.category = StorageCategory.food;
+    s.chestFilter.search.text = 'MADÉRA';
     await tester.pumpAndSettle();
-    final cells = tester
-        .widgetList<StorageCell>(find.byType(StorageCell))
-        .where((c) => c.stack != null)
-        .toList();
-    final wood = cells.firstWhere((c) => c.stack!.id == Items.madera);
-    final berry = cells.firstWhere((c) => c.stack!.id == Items.baya);
-    expect(wood.dimmed, isTrue);
-    expect(berry.dimmed, isFalse);
+    final chestCells = find.descendant(
+      of: find.byType(StorageGrid).first,
+      matching: find.byType(StorageCell),
+    );
+    final cells = tester.widgetList<StorageCell>(chestCells).toList();
+    // Las dos maderas primero, juntas; las bayas no se dibujan.
+    final full = cells.where((x) => x.stack != null).toList();
+    expect(full.map((x) => x.stack!.id), [Items.madera, Items.madera]);
+    expect(cells.indexOf(full[0]), lessThan(cells.indexOf(full[1])));
+    expect(cells.take(2).every((x) => x.stack != null), isTrue);
+    // La grilla no cambia de tamaño.
+    expect(cells.length, c.size);
+    // Las flechas van por lo que se ve.
+    s.focus = 3;
+    s.move(1, 0);
+    expect(s.focus, 20);
+    // Sin filtro todo vuelve.
+    s.chestFilter.clear();
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widgetList<StorageCell>(chestCells)
+          .where((x) => x.stack != null)
+          .length,
+      3,
+    );
+  });
+
+  test('sin filtro se ven todas las casillas en su orden', () {
+    final inv = Inventory();
+    expect(StorageFilter().order(inv, from: 8), [
+      for (var i = 8; i < inv.size; i++) i,
+    ]);
+  });
+
+  testWidgets('la ficha cambia sin encimar la anterior', (tester) async {
+    final inv = Inventory();
+    inv.slots[8] = const ItemStack(Items.madera, 3);
+    inv.slots[9] = const ItemStack(Items.baya, 2);
+    Widget tip(int i) => MaterialApp(
+      home: Scaffold(
+        body: StorageTip(inv: inv, index: i),
+      ),
+    );
+    await tester.pumpWidget(tip(8));
+    await tester.pumpWidget(tip(9));
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(find.textContaining(Items.of(Items.madera).name), findsNothing);
+    expect(find.textContaining(Items.of(Items.baya).name), findsOneWidget);
   });
 
   test('clic pasa de un lado al otro y el teclado se mueve', () {

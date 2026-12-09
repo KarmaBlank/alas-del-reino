@@ -108,34 +108,39 @@ class ChestStorage {
   // ── Teclado (§4) ──
 
   int get _from => side == 0 ? 0 : Inventory.hotbarSize;
-  int get _size => side == 0 ? (chest?.size ?? 0) : host.inventory.size;
   int get _cols => 8;
 
+  /// Las casillas del lado con foco en el orden en que se ven (con
+  /// filtro, solo las que coinciden).
+  List<int> get _visible {
+    final inv = side == 0 ? chest : host.inventory;
+    return inv == null ? const [] : filter.order(inv, from: _from);
+  }
+
+  /// Flechas: se mueve por lo que se ve; por el borde pasa al otro lado.
   void move(int dx, int dy) {
-    final n = _size - _from;
-    if (n <= 0) return;
-    var i = focus - _from;
-    final col = i % _cols;
+    final order = _visible;
+    var p = order.indexOf(focus);
+    if (p < 0) p = 0;
+    final col = p % _cols;
     if (dx != 0) {
       final c = col + dx;
-      if (c < 0 && side == 1) {
+      if ((c < 0 && side == 1) || (c >= _cols && side == 0)) {
         switchSide();
         return;
       }
-      if (c >= _cols && side == 0) {
-        switchSide();
-        return;
-      }
-      i += dx;
+      p += dx;
     }
-    i += dy * _cols;
-    focus = _from + i.clamp(0, n - 1);
+    p += dy * _cols;
+    if (order.isEmpty) return;
+    focus = order[p.clamp(0, order.length - 1)];
     _bump();
   }
 
   void switchSide() {
     side = 1 - side;
-    focus = _from;
+    final order = _visible;
+    focus = order.isEmpty ? _from : order.first;
     _bump();
   }
 

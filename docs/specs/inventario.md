@@ -23,8 +23,14 @@ De la pestaña Inventario de Ecos (`inventory_tab.dart`, solo lectura):
   que aparecer (`foldSearch`).
 - **Ordenar** con las claves como píldoras; la última usada lleva el borde
   de oro.
-- Lo que no coincide con el filtro **se atenúa** (no desaparece: las
-  casillas no saltan de lugar).
+- Con filtro o búsqueda, **lo que coincide se junta** al principio de la
+  grilla y **lo demás se esconde** (huecos apagados mantienen el tamaño
+  del panel): así la Tierra se encuentra entre 40 casillas. La barra
+  (1–8) no se filtra. Las flechas recorren lo que se ve. Al borrar el
+  filtro todo vuelve a su casilla (filtrar no mueve nada).
+  (Cambió el 2026-12-08: atenuar no se notaba en el juego.)
+- Mientras se escribe en el buscador las teclas son del texto, no del
+  juego (Esc sale del buscador).
 
 Todo en papel del «Cuaderno de viaje» (no los colores de Ecos).
 
@@ -198,7 +204,7 @@ cofres a ≤ 6 u × 48 casillas) al pulsar K, nunca por cuadro.
 - `test/features/storage/chest_stacks_test.dart`: apilar encima, tope 4,
   columnas.
 - `test/features/storage/storage_grid_test.dart`: la grilla se arma a
-  720p y 1080p, filtro atenúa, buscar.
+  720p y 1080p, filtro junta y esconde, buscar.
 - Coop: los cuatro pedidos aplicados en dos `BuildState` dan lo mismo.
 
 ## 12. Pendiente

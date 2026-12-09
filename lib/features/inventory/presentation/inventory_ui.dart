@@ -309,6 +309,12 @@ class _InventoryPanelState extends State<InventoryPanel> {
   void initState() {
     super.initState();
     _sub = widget.commands.listen(_command);
+    _filter.addListener(_onFilter);
+  }
+
+  /// Al escribir o elegir categoría la grilla se rearma (§1).
+  void _onFilter() {
+    if (mounted) setState(() {});
   }
 
   @override
@@ -345,34 +351,40 @@ class _InventoryPanelState extends State<InventoryPanel> {
 
   void _command(PanelCommand c) {
     if (!mounted) return;
-    final size = m.inventory.size;
     final inRecipes = _focus >= 1000;
     final recipes = _recipes;
+    // Las flechas van por lo que se ve: con filtro, la mochila muestra
+    // solo lo que coincide, junto (`inventario.md` §1).
+    const bar = Inventory.hotbarSize;
+    final order = _filter.order(m.inventory, from: bar);
+    final count = bar + order.length;
+    final pos = _focus < bar ? _focus : bar + order.indexOf(_focus).clamp(0, 1 << 30);
+    int at(int p) => p < bar ? p : order[(p - bar).clamp(0, order.length - 1)];
     setState(() {
       switch (c) {
         case PanelCommand.up:
           if (inRecipes) {
             _focus = 1000 + ((_focus - 1000 - 1).clamp(0, recipes.length - 1));
-          } else if (_focus >= _cols) {
-            _focus -= _cols;
+          } else if (pos >= _cols) {
+            _focus = at(pos - _cols);
           }
         case PanelCommand.down:
           if (inRecipes) {
             _focus = 1000 + ((_focus - 1000 + 1).clamp(0, recipes.length - 1));
-          } else if (_focus + _cols < size) {
-            _focus += _cols;
+          } else if (pos + _cols < count) {
+            _focus = at(pos + _cols);
           }
         case PanelCommand.left:
           if (inRecipes) {
             _focus = _cols - 1;
-          } else if (_focus % _cols > 0) {
-            _focus--;
+          } else if (pos % _cols > 0) {
+            _focus = at(pos - 1);
           }
         case PanelCommand.right:
-          if (!inRecipes && _focus % _cols == _cols - 1 && recipes.isNotEmpty) {
+          if (!inRecipes && pos % _cols == _cols - 1 && recipes.isNotEmpty) {
             _focus = 1000;
-          } else if (!inRecipes) {
-            _focus++;
+          } else if (!inRecipes && pos + 1 < count) {
+            _focus = at(pos + 1);
           }
         case PanelCommand.confirm:
           if (inRecipes) {
@@ -455,19 +467,11 @@ class _InventoryPanelState extends State<InventoryPanel> {
     final slot = 54 * k;
     Widget cell(int i) {
       final s = inv.slots[i];
-      // Lo que no pasa el filtro se atenúa, no se esconde (la barra nunca).
-      final dim = _filter.active &&
-          i >= Inventory.hotbarSize &&
-          (s == null || !_filter.shows(s.id));
-      final view = AnimatedOpacity(
-        duration: UiMotion.quick,
-        opacity: dim ? 0.28 : 1,
-        child: _Slot(
-          stack: s,
-          size: slot,
-          selected: i == _held || (i < Inventory.hotbarSize && i == m.selected.value && _held == null),
-          focused: i == _focus || i == _hover,
-        ),
+      final view = _Slot(
+        stack: s,
+        size: slot,
+        selected: i == _held || (i < Inventory.hotbarSize && i == m.selected.value && _held == null),
+        focused: i == _focus || i == _hover,
       );
       return MouseRegion(
         onEnter: (_) {
@@ -513,6 +517,15 @@ class _InventoryPanelState extends State<InventoryPanel> {
     }
 
     final rows = inv.size ~/ _cols;
+    // Con filtro, lo que coincide se junta al principio de la mochila y lo
+    // demás se esconde (`inventario.md` §1); la barra no se filtra.
+    const bar = Inventory.hotbarSize;
+    final order = _filter.order(inv, from: bar);
+    Widget at(int p) {
+      if (p < bar) return cell(p);
+      if (p - bar < order.length) return cell(order[p - bar]);
+      return Opacity(opacity: 0.35, child: _Slot(stack: null, size: slot));
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -534,7 +547,7 @@ class _InventoryPanelState extends State<InventoryPanel> {
         for (var r = 0; r < rows; r++) ...[
           Row(mainAxisSize: MainAxisSize.min, children: [
             for (var c = 0; c < _cols; c++)
-              Padding(padding: EdgeInsets.all(2.5 * k), child: cell(r * _cols + c)),
+              Padding(padding: EdgeInsets.all(2.5 * k), child: at(r * _cols + c)),
           ]),
           if (r == 0)
             Padding(

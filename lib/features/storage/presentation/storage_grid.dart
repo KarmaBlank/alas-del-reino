@@ -40,11 +40,19 @@ class StorageFilter extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Si [id] se ve (lo demás se atenúa, no se esconde: §1).
+  /// Si [id] pasa el filtro.
   bool shows(String id) =>
       StorageQuery.matches(id, filter: _category, query: _query);
 
   bool get active => _category != null || _query.trim().isNotEmpty;
+
+  /// Las casillas de [inv] desde [from] en el orden en que se dibujan:
+  /// sin filtro, todas; con filtro, solo las que coinciden, juntas y en su
+  /// orden (lo demás se esconde: §1).
+  List<int> order(Inventory inv, {int from = 0}) => [
+    for (var i = from; i < inv.size; i++)
+      if (!active || (inv.slots[i] != null && shows(inv.slots[i]!.id))) i,
+  ];
 
   /// La categoría siguiente (Todo → Materiales → … → Todo).
   void nextCategory(int delta) {
@@ -169,13 +177,17 @@ class StorageGrid extends StatelessWidget {
     final k = UiScale.of(context);
     final size = cell * k;
     final gap = UiSpace.xs * k;
+    // Con filtro, lo que coincide va junto al principio y lo demás se
+    // esconde; los huecos que quedan mantienen el tamaño de la grilla.
+    final order = filter.order(inv, from: from);
+    final blanks = inv.size - from - order.length;
     return SizedBox(
       width: columns * size + (columns - 1) * gap,
       child: Wrap(
         spacing: gap,
         runSpacing: gap,
         children: [
-          for (var i = from; i < inv.size; i++)
+          for (final i in order)
             MouseRegion(
               onEnter: (_) => onHover?.call(i),
               onExit: (_) => onHover?.call(null),
@@ -190,12 +202,11 @@ class StorageGrid extends StatelessWidget {
                   size: size,
                   focused: i == focus,
                   held: i == held,
-                  dimmed:
-                      filter.active &&
-                      (inv.slots[i] == null || !filter.shows(inv.slots[i]!.id)),
                 ),
               ),
             ),
+          for (var b = 0; b < blanks; b++)
+            StorageCell(stack: null, size: size, dimmed: true),
         ],
       ),
     );
@@ -304,7 +315,8 @@ class StorageToolbar extends StatelessWidget {
 }
 
 /// La ficha de lo que está bajo el mouse o el foco (§1): nombre,
-/// categoría y cuántas hay en total.
+/// categoría y cuántas hay en total. Una sola línea, sin fundido cruzado:
+/// al pasar rápido de una casilla a otra dos fichas no se enciman.
 class StorageTip extends StatelessWidget {
   const StorageTip({super.key, required this.inv, required this.index});
   final Inventory inv;
@@ -317,29 +329,26 @@ class StorageTip extends StatelessWidget {
     final s = i == null || i < 0 || i >= inv.size ? null : inv.slots[i];
     return SizedBox(
       height: 26 * k,
-      child: AnimatedSwitcher(
-        duration: UiMotion.quick,
-        child: s == null
-            ? const SizedBox.shrink()
-            : Text.rich(
-                key: ValueKey(s.id),
-                TextSpan(
-                  children: [
-                    TextSpan(
-                      text: Items.of(s.id).name,
-                      style: UiText.body(k)
-                          .copyWith(fontWeight: FontWeight.w700),
-                    ),
-                    TextSpan(
-                      text:
-                          '  ·  ${StorageCategory.of(s.id).label}'
-                          '  ·  ${inv.count(s.id)} en total',
-                      style: UiText.detail(k),
-                    ),
-                  ],
-                ),
+      child: s == null
+          ? const SizedBox.shrink()
+          : Text.rich(
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              TextSpan(
+                children: [
+                  TextSpan(
+                    text: Items.of(s.id).name,
+                    style: UiText.body(k).copyWith(fontWeight: FontWeight.w700),
+                  ),
+                  TextSpan(
+                    text:
+                        '  ·  ${StorageCategory.of(s.id).label}'
+                        '  ·  ${inv.count(s.id)} en total',
+                    style: UiText.detail(k),
+                  ),
+                ],
               ),
-      ),
+            ),
     );
   }
 }
