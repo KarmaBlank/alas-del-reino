@@ -12,6 +12,7 @@ import 'features/colossi/presentation/colossus_view.dart';
 import 'features/combat/presentation/bow_photo.dart';
 import 'features/coop/presentation/coop_controller.dart';
 import 'features/race/presentation/race_controller.dart';
+import 'features/scenery/data/plant_generator.dart';
 import 'features/scenery/presentation/obstacle_debug_view.dart';
 import 'features/scenery/presentation/rock_photo.dart';
 import 'features/scenery/presentation/slab_photo.dart';
@@ -89,6 +90,10 @@ Future<void> main(List<String> args) async {
   final tala = args.indexOf('--foto-tala');
   if (tala >= 0 && tala + 1 < args.length) {
     TalaPhoto.dir = args[tala + 1];
+    final kind = args.indexOf('--foto-tala-especie');
+    if (kind >= 0 && kind + 1 < args.length) {
+      TalaPhoto.kind = PlantKind.values.asNameMap()[args[kind + 1]];
+    }
     TestMode.on = true;
     TalaPhoto.start();
   }

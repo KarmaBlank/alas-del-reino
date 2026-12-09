@@ -11,6 +11,7 @@ import '../../flight/presentation/follow_camera.dart';
 import '../../resources/data/scenery_tree_source.dart';
 import '../../resources/domain/chop_swing.dart';
 import '../../resources/domain/resource_nodes.dart';
+import '../../scenery/data/plant_generator.dart';
 import '../../scenery/presentation/scenery_renderer.dart';
 import 'camp_controller.dart';
 
@@ -25,6 +26,13 @@ class TalaPhoto {
 
   /// Carpeta de las fotos (null: apagado). La pone `main.dart`.
   static String? dir;
+
+  /// Solo árboles de esta especie (`--foto-tala-especie oak`), o todos.
+  static PlantKind? kind;
+
+  /// El código de especie de [ResourceNode.species] (pino 0, el resto su
+  /// índice + 1, como en `scenery_tree_source.dart`).
+  static int _code(PlantKind k) => k == PlantKind.pine ? 0 : k.index + 1;
 
   static TalaPhoto? _run;
 
@@ -84,6 +92,7 @@ class TalaPhoto {
         final reach = math.min(45 + 30 * (_clock - 6), 600.0);
         for (final n in _source!.near(rider.position, reach)) {
           if (n.kind != NodeKind.tree || n.height < 3) continue;
+          if (kind != null && n.species != _code(kind!)) continue;
           if (game.flightWorld.isWater(n.base.normalized())) continue;
           final r = n.trunkRadius * n.scale;
           if (best == null || r > best.trunkRadius * best.scale) best = n;
@@ -100,7 +109,8 @@ class TalaPhoto {
         final away = rider.position - best.base;
         final flat = away - best.up * away.dot(best.up);
         _toward = (flat.length2 > 1e-6 ? -flat.normalized() : _anyTangent(best.up));
-        _log('Árbol ${best.id}: ${best.height.toStringAsFixed(1)} u de alto, '
+        _log('Árbol ${best.id} (${kind?.name ?? 'cualquiera'}): '
+            '${best.height.toStringAsFixed(1)} u de alto, '
             'tronco ${(best.trunkRadius * best.scale).toStringAsFixed(2)} u.');
         _phase = 1;
         _at = _clock;
@@ -282,8 +292,11 @@ class TalaPhoto {
     final t = _tree!;
     final r = t.trunkRadius * t.scale;
     final cut = t.base + t.up * t.hitHeight;
-    _eye = cut - _toward! * (r + 0.45) + _side * (r + 0.3) + t.up * 0.3;
-    _look = cut - _toward! * (r * 0.6);
+    // De frente a la V (la muesca va entre dos raíces, `recursos.md`
+    // §5.11), un poco desde arriba.
+    final side = SceneryRenderer.current?.cuts.notchSide(t.id) ?? -_toward!;
+    _eye = cut + side * (r + 0.4) + t.up * 0.12;
+    _look = cut + side * (r * 0.3);
   }
 
   /// De costado y lejos, para que quepa el árbol que cae (cae hacia

@@ -27,38 +27,203 @@ abstract final class TreeCutter {
   /// Anillo un poco más oscuro en la cara del tocón.
   static final Vector3 woodRing = Vector3(0.78, 0.55, 0.32);
 
-  /// La cuña [n] quitada de [m].
+  /// La cuña [n] quitada de [m]. Solo se corta el **fuste**: las piezas
+  /// de la malla que rodean el eje a la altura del corte (los tramos del
+  /// tronco). Las raíces abiertas son aletas aparte que entran al tronco;
+  /// de ellas solo se quita lo que queda dentro del tronco y de la cuña
+  /// (no se ve de afuera), sin tapas: nada asoma del contorno.
   static MeshArrays notch(MeshArrays m, TreeNotch n) {
     final out = _Out();
-    final reach2 = math.pow(n.radius * 3 + n.depth, 2);
+    final role = _roles(m, n);
+    final section = <List<Vector3>>[];
     for (var t = 0; t < m.indices.length; t += 3) {
       final poly = [
         for (var k = 0; k < 3; k++) _vertex(m, m.indices[t + k]),
       ];
-      if (!_near(poly, n.apex, reach2.toDouble())) {
+      final r = role[t ~/ 3];
+      if (r == _Role.none) {
         out.polygon(poly);
         continue;
       }
-      // El triángulo menos la cuña (convexa: sus dos caras y el
-      // octógono del tronco): la parte de afuera de cada plano, dentro de
-      // los anteriores. Así no muerde raíces ni ramas de al lado.
+      if (r == _Role.trunk) {
+        section.add([for (var k = 0; k < 3; k++) m.position(m.indices[t + k])]);
+      }
+      // El triángulo menos la cuña (convexa): la parte de afuera de cada
+      // plano, dentro de los anteriores.
       var inside = poly;
-      for (final g in n.planes) {
+      for (final g in r == _Role.trunk ? n.planes : n.innerPlanes) {
         final outside = _clip(inside, (p) => -g(p));
         if (outside.length >= 3) out.polygon(outside);
         inside = _clip(inside, g);
         if (inside.length < 3) break;
       }
     }
-    // Las dos caras de la cuña (lo que queda a la vista adentro).
-    final section = _barkNear(m, n);
-    for (final face in _caps(section, n.upper, [n.lower, ...n.bounds])) {
+    // Las dos caras de la cuña (lo que queda a la vista adentro): el corte
+    // del fuste, que es convexo, así que no sale de su contorno.
+    for (final face in _caps([section], n.upper, [n.lower, ...n.bounds])) {
       out.cap(face, n.upperNormal, woodColor);
     }
-    for (final face in _caps(section, n.lower, [n.upper, ...n.bounds])) {
+    for (final face in _caps([section], n.lower, [n.upper, ...n.bounds])) {
       out.cap(face, n.lowerNormal, woodColor);
     }
     return out.build();
+  }
+
+  /// El fuste a la altura [y] y por dónde morderlo: su centro y su radio
+  /// de verdad (el del tramo del tronco, no el de las raíces abiertas que
+  /// lo engordan), y el lado más cercano a [side] que cae **entre dos
+  /// raíces**, donde la V se ve entera (de frente a una aleta quedaba
+  /// tapada y solo asomaban astillas). Null si no hay fuste ahí.
+  static ({Vector3 center, double radius, Vector3 side})? bite(
+      MeshArrays m, double y, double nominalRadius, Vector3 side) {
+    final rough = trunkAt(m, y, nominalRadius);
+    if (rough == null) return null;
+    final probe = TreeNotch(
+        center: rough.center, side: side, radius: rough.radius, depth: 0);
+    final role = _roles(m, probe);
+    // El corte del fuste a la altura y.
+    final pts = <Vector3>[];
+    final rootSum = <int, Vector3>{};
+    for (var t = 0; t < role.length; t++) {
+      if (role[t] == _Role.none) continue;
+      final p = [for (var k = 0; k < 3; k++) m.position(m.indices[t * 3 + k])];
+      if (role[t] == _Role.trunk) {
+        for (var k = 0; k < 3; k++) {
+          final a = p[k], b = p[(k + 1) % 3];
+          if ((a.y >= y) == (b.y >= y)) continue;
+          pts.add(a + (b - a) * ((y - a.y) / (b.y - a.y)));
+        }
+      }
+      // Cada triángulo: hacia dónde sale (las raíces, y las cortas que
+      // quedaron soldadas al fuste y lo abultan).
+      final mid = (p[0] + p[1] + p[2]) / 3.0;
+      final key = (mid.x * 50).round() * 100000 + (mid.z * 50).round();
+      rootSum[key] = mid;
+    }
+    if (pts.length < 3) return null;
+    final c = pts.fold(Vector3.zero(), (s, q) => s + q) / pts.length.toDouble();
+    c.y = y;
+    // La mediana: una raíz soldada no engorda el fuste.
+    final rs = [for (final q in pts) Vector3(q.x - c.x, 0, q.z - c.z).length]
+      ..sort();
+    final r = rs[rs.length ~/ 2];
+    // Las direcciones de las raíces (lo de afuera del fuste).
+    final dirs = <double>[];
+    for (final q in rootSum.values) {
+      final d = Vector3(q.x - c.x, 0, q.z - c.z);
+      if (d.length < r * 1.1) continue;
+      dirs.add(math.atan2(d.z, d.x));
+    }
+    var want = Vector3(side.x, 0, side.z)..normalize();
+    if (dirs.length >= 2) {
+      dirs.sort();
+      final a0 = math.atan2(want.z, want.x);
+      // El hueco más ancho entre raíces del lado de los golpes (a menos
+      // de 90°); si no hay, el más ancho de todos.
+      var best = a0, bestScore = -double.infinity;
+      for (var i = 0; i < dirs.length; i++) {
+        final from = dirs[i];
+        var to = dirs[(i + 1) % dirs.length];
+        if (to <= from) to += 2 * math.pi;
+        final mid = (from + to) / 2;
+        var off = (mid - a0) % (2 * math.pi);
+        if (off > math.pi) off -= 2 * math.pi;
+        final score = (to - from) - (off.abs() > math.pi / 2 ? 10 : 0);
+        if (score > bestScore) {
+          bestScore = score;
+          best = mid;
+        }
+      }
+      want = Vector3(math.cos(best), 0, math.sin(best));
+    }
+    return (center: c, radius: r, side: want);
+  }
+
+  /// Qué es cada triángulo para la cuña: fuste (se corta con tapas),
+  /// otra corteza cerca (raíz: solo se le quita lo de adentro del tronco)
+  /// o nada (no se toca: hojas, ramas, lo lejano).
+  static List<_Role> _roles(MeshArrays m, TreeNotch n) {
+    final count = m.indices.length ~/ 3;
+    final ids = <(int, int, int), int>{};
+    int weld(int i) => ids.putIfAbsent(
+        ((m.positions[i * 3] * 1e4).round(),
+            (m.positions[i * 3 + 1] * 1e4).round(),
+            (m.positions[i * 3 + 2] * 1e4).round()),
+        () => ids.length);
+    final key = List<int>.generate(m.vertexCount, weld);
+    final parent = List<int>.generate(ids.length, (i) => i);
+    int find(int a) {
+      while (parent[a] != a) {
+        parent[a] = parent[parent[a]];
+        a = parent[a];
+      }
+      return a;
+    }
+
+    bool bark(int t) {
+      for (var k = 0; k < 3; k++) {
+        if (!_isBark(m.colors[m.indices[t * 3 + k] * 4 + 3])) return false;
+      }
+      return true;
+    }
+
+    for (var t = 0; t < count; t++) {
+      if (!bark(t)) continue;
+      final a = find(key[m.indices[t * 3]]);
+      parent[find(key[m.indices[t * 3 + 1]])] = a;
+      parent[find(key[m.indices[t * 3 + 2]])] = a;
+    }
+    // Por pieza, en la franja de la cuña: qué tan cerca y lejos del eje.
+    final band = n.radius * 1.2;
+    final lo = <int, double>{}, hi = <int, double>{};
+    // Hacia dónde (ángulo alrededor del eje) tiene vértices cada pieza.
+    final around = <int, List<double>>{};
+    final near = List<bool>.filled(count, false);
+    for (var t = 0; t < count; t++) {
+      if (!bark(t)) continue;
+      var y0 = double.infinity, y1 = -double.infinity;
+      for (var k = 0; k < 3; k++) {
+        final y = m.positions[m.indices[t * 3 + k] * 3 + 1];
+        y0 = math.min(y0, y);
+        y1 = math.max(y1, y);
+      }
+      if (y1 < n.apex.y - band || y0 > n.apex.y + band) continue;
+      near[t] = true;
+      final c = find(key[m.indices[t * 3]]);
+      for (var k = 0; k < 3; k++) {
+        final i = m.indices[t * 3 + k];
+        final dx = m.positions[i * 3] - n.center.x;
+        final dz = m.positions[i * 3 + 2] - n.center.z;
+        final r = math.sqrt(dx * dx + dz * dz);
+        lo[c] = math.min(lo[c] ?? double.infinity, r);
+        hi[c] = math.max(hi[c] ?? 0, r);
+        (around[c] ??= []).add(math.atan2(dz, dx));
+      }
+    }
+    // Fuste: rodea el eje (sin huecos de más de 100° alrededor) sin llegar
+    // a él ni abrirse lejos. Una raíz corta cabe en los radios pero se
+    // queda de un lado: no es fuste.
+    bool surrounds(List<double> a) {
+      a.sort();
+      var gap = a.first + 2 * math.pi - a.last;
+      for (var i = 1; i < a.length; i++) {
+        gap = math.max(gap, a[i] - a[i - 1]);
+      }
+      return gap <= math.pi * 100 / 180;
+    }
+
+    bool trunk(int c) =>
+        lo[c]! >= n.radius * 0.3 &&
+        hi[c]! <= n.radius * 1.8 &&
+        surrounds(around[c]!);
+    return [
+      for (var t = 0; t < count; t++)
+        !near[t]
+            ? _Role.none
+            : trunk(find(key[m.indices[t * 3]]))
+                ? _Role.trunk
+                : _Role.root,
+    ];
   }
 
   /// El árbol ya muescado [m] partido por la arista de la cuña [n]:
@@ -179,14 +344,6 @@ abstract final class TreeCutter {
 
   static bool _isLeaf(double a) => a > 0.8 && a < 0.97;
   static bool _isBark(double a) => a < 0.45;
-
-  static bool _near(List<List<double>> poly, Vector3 c, double r2) {
-    for (final v in poly) {
-      final dx = v[0] - c.x, dy = v[1] - c.y, dz = v[2] - c.z;
-      if (dx * dx + dy * dy + dz * dz < r2) return true;
-    }
-    return false;
-  }
 
   /// Lo de [poly] donde [f] ≥ 0 (Sutherland–Hodgman, con atributos).
   static List<List<double>> _clip(
@@ -439,14 +596,25 @@ class TreeNotch {
     for (var k = 0; k < 8; k++) _bound(k * math.pi / 4),
   ];
 
-  double Function(Vector3) _bound(double a) {
+  double Function(Vector3) _bound(double a) => _boundAt(a, reach);
+
+  double Function(Vector3) _boundAt(double a, double k) {
     final d = Vector3(math.cos(a), 0, math.sin(a));
-    final lim = radius * reach;
+    final lim = radius * k;
     return (p) => lim - (p - center).dot(d);
   }
 
   /// Los planos de la cuña (≥ 0 adentro): sus dos caras y el octógono.
   late final List<double Function(Vector3)> planes = [upper, lower, ...bounds];
+
+  /// La cuña para lo que no es fuste (las raíces que entran al tronco):
+  /// solo hasta el borde del tronco (1,1 radios: el tronco es un prisma y
+  /// sus esquinas pasan el radio medio), sin tapas.
+  late final List<double Function(Vector3)> innerPlanes = [
+    upper,
+    lower,
+    for (var k = 0; k < 8; k++) _boundAt(k * math.pi / 4, 1.1),
+  ];
 
   /// ≥ 0 debajo de la cara de arriba (lado de la cuña).
   double upper(Vector3 p) => (p - apex).dot(upperNormal);
@@ -457,6 +625,8 @@ class TreeNotch {
   /// Dentro de la cuña (lo que se quitó).
   bool removes(Vector3 p) => planes.every((g) => g(p) > 1e-6);
 }
+
+enum _Role { none, trunk, root }
 
 /// Junta polígonos (con atributos) y tapas en una malla.
 class _Out {

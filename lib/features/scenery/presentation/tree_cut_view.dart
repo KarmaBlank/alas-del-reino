@@ -66,12 +66,13 @@ class TreeCutView {
     final key = (depth01 * 1000).round() * 4000 +
         ((local.x + 1) * 999).round();
     if (c.notchKey == key && c.whole != null) return true;
-    final trunk = TreeCutter.trunkAt(c.mesh, heightWorld, radiusWorld);
-    if (trunk == null) return false;
-    final r = trunk.radius;
+    // El fuste de verdad y el lado entre dos raíces (`recursos.md` §5.11).
+    final bite = TreeCutter.bite(c.mesh, heightWorld, radiusWorld, local);
+    if (bite == null) return false;
+    final r = bite.radius;
     final n = TreeNotch(
-      center: trunk.center,
-      side: local,
+      center: bite.center,
+      side: bite.side,
       radius: r,
       // Siempre se ve (aun con el primer golpe) y nunca corta del todo.
       depth: (0.18 + 0.67 * depth01.clamp(0.0, 1.0)) * r,
@@ -156,6 +157,14 @@ class TreeCutView {
     }
     c.leafScale = k;
     _placeTop(c);
+  }
+
+  /// Hacia dónde mira la muesca del árbol [id] (en el mundo), o null.
+  vm.Vector3? notchSide(int id) {
+    final c = _cuts[id];
+    final n = c?.notch;
+    if (c == null || n == null) return null;
+    return (c.x * n.side.x + c.z * n.side.z)..normalize();
   }
 
   /// Quita lo de arriba (se partió en troncos o se fue lejos).

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:alas_del_reino/features/scenery/data/mesh_arrays.dart';
 import 'package:alas_del_reino/features/scenery/data/plant_generator.dart';
 import 'package:alas_del_reino/features/scenery/data/tree_cut.dart';
@@ -8,7 +10,8 @@ import 'package:vector_math/vector_math.dart';
 void main() {
   final trees = [
     for (final k in PlantKind.values)
-      if (k.isTree) buildPlant(k, 42, 0),
+      if (k.isTree)
+        for (var v = 0; v < 2; v++) buildPlant(k, 42, v),
   ];
 
   // La malla de la variante al marco derecho, como en el juego (escala 1,3
@@ -19,7 +22,7 @@ void main() {
   }
 
   for (final v in trees) {
-    group(v.kind.name, () {
+    group('${v.kind.name} ${trees.indexOf(v)}', () {
       final m = upright(v);
       final r = v.trunkRadius * 1.3;
       final y = 0.25 * 0.2;
@@ -33,8 +36,12 @@ void main() {
       test('la cuña se lleva la madera del lado de los golpes', () {
         final cut = TreeCutter.notch(m, notch);
         for (var i = 0; i < cut.vertexCount; i++) {
-          // Solo en el tronco (la cuña sigue hacia afuera sin fin).
-          if (cut.position(i).distanceTo(notch.apex) > trunk.radius * 2) {
+          // Dentro del tronco no queda nada en la cuña (las raíces que
+          // pasan por delante, afuera del tronco, siguen enteras).
+          final d = cut.position(i) - notch.center;
+          d.y = 0;
+          if (d.length > trunk.radius * 0.9 ||
+              cut.position(i).distanceTo(notch.apex) > trunk.radius * 2) {
             continue;
           }
           expect(notch.removes(cut.position(i)) &&
@@ -61,8 +68,42 @@ void main() {
           d.y = 0;
           expect(d.length, lessThanOrEqualTo(trunk.radius * 1.25 + 1e-4));
         }
+        // Solo las dos caras de la V (del fuste): nada de láminas sueltas
+        // de las raíces, y cada una del lado que le toca de la otra.
+        final faces = <int>{};
+        for (var i = 0; i < cut.vertexCount; i++) {
+          if (cut.colors[i * 4 + 3] != SurfaceMark.plain) continue;
+          final nrm = Vector3(cut.normals[i * 3], cut.normals[i * 3 + 1],
+              cut.normals[i * 3 + 2]);
+          final up = nrm.dot(notch.upperNormal) > 0.99;
+          final low = nrm.dot(notch.lowerNormal) > 0.99;
+          expect(up || low, isTrue);
+          faces.add(up ? 0 : 1);
+          final p = cut.position(i);
+          if (up) expect(notch.lower(p), greaterThan(-1e-4));
+          if (low) expect(notch.upper(p), greaterThan(-1e-4));
+        }
+        expect(faces, {0, 1});
         // El resto del árbol queda igual (la copa entera).
         expect(cut.triangleCount, greaterThan(m.triangleCount * 0.95));
+      });
+
+      test('la V va entre dos raíces y en el fuste de verdad', () {
+        final want = Vector3(1, 0, 0.3)..normalize();
+        final b = TreeCutter.bite(m, y, r, want)!;
+        // El radio es el del tramo del tronco, no el de las raíces.
+        expect(b.radius, inInclusiveRange(r * 0.5, r * 1.5));
+        // Ninguna raíz asoma a menos de 15° del lado elegido.
+        for (var i = 0; i < m.vertexCount; i++) {
+          if (m.colors[i * 4 + 3] >= 0.45) continue;
+          final p = m.position(i);
+          if ((p.y - y).abs() > b.radius * 0.5) continue;
+          final d = Vector3(p.x - b.center.x, 0, p.z - b.center.z);
+          if (d.length < b.radius * 1.12) continue;
+          expect(d.normalized().dot(b.side), lessThan(math.cos(math.pi / 12)));
+        }
+        // Y no se va al otro lado del árbol.
+        expect(b.side.dot(want), greaterThan(0));
       });
 
       test('al caer se parte por la arista: tocón, madera y hojas', () {

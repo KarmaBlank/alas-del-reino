@@ -511,9 +511,18 @@ el arco blanco del tajo tapaba la vista de cerca. Ahora:
    del sombreado sigue tibia), nunca roja ni
    negra. Su hondura va de 0,18 del radio (primer golpe, ya se ve) a
    0,85 (último, nunca corta del todo), y solo se rehace con un golpe
-   nuevo. La cuña solo muerde el fuste: queda dentro de un octógono de
-   1,15 radios alrededor del eje (las raíces abiertas y las ramas bajas
-   de al lado no se cortan). Saltan astillas claras. Curada (60 s sin golpes) vuelve el
+   nuevo. La cuña solo muerde **el fuste**: las piezas de la malla que
+   rodean el eje a la altura del corte (sin huecos de más de 100° a su
+   alrededor, sin llegar al eje ni abrirse a más de 1,8 radios). Su radio
+   es la mediana del corte del fuste (una raíz soldada no lo engorda). La
+   V se abre **entre dos raíces**: en el hueco más ancho del lado de los
+   golpes (a menos de 90°), para que ninguna aleta la tape. El corte del fuste es convexo, así que la V (dos caras
+   claras que se juntan en el fondo) nunca sale del contorno del tronco.
+   Las raíces abiertas son aletas aparte que entran al tronco: no se
+   cortan con tapas; solo se les quita lo que queda dentro del tronco
+   (0,95 radios) y de la cuña, que no se ve de afuera. Vale para las 10
+   variantes de árbol (las pruebas lo revisan en todas). Saltan astillas
+   claras (partículas que se apagan solas). Curada (60 s sin golpes) vuelve el
    árbol de la escenografía.
 2. **Cae el mismo árbol.** En el último golpe la copia se parte en el
    vértice de la muesca (`TreeCutter.fell`): el tocón queda en su lugar,
