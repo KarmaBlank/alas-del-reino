@@ -33,8 +33,9 @@ acuarela de `foliage.fmat`; corteza y piedra pintadas como hoy.
 
 - **Arbustos**: mata redonda, mata de bayas (las de la fase 1), helecho,
   mata seca.
-- **Piedras**: icosaedro subdividido + ruido + estratos + musgo según la
-  normal; guijarro, roca, peñón y losa.
+- **Piedras**: low-poly talladas (desde §20: bloque con las esquinas
+  cortadas por planos, pocas caras grandes, cel por cara, gris tibio u
+  ocre, musgo neto arriba); redondas, peñón y losa.
 - **Reparto** determinista por parche: dosel en rejilla de 4,8 u,
   sotobosque de 2,4 u. Un ruido de ~300 u da bosque cerrado (0,85),
   abierto (0,45) y claros. Sin árboles bajo el agua ni en pendiente
@@ -716,3 +717,78 @@ los casos se rehornea, el atlas sirve y queda una caché buena; no se usa
 una de otra vista ni de otros árboles. **Falta confirmarlo en el juego**:
 si las manchas siguen, no son impostores (mirar piedras lejanas y la
 alfombra con `WL_SIN=arboles`).
+
+## 20. Piedras low-poly talladas (2026-12-09)
+
+Pedido del dueño: «ponles un diseño más bonito, cel shading, minimalista,
+así como todo lo demás», o quitarlas. Antes se veían como manchas azul
+marino, lisas y con brillo de plástico.
+
+### 20.1 Por qué se veían así
+
+- **Color**: gris azulado (0,25; 0,28; 0,32); con el tinte frío de la
+  sombra cel salía azul marino.
+- **Luz**: como el terreno, la banda cel usaba un 85 % el «arriba» del
+  suelo: toda la piedra caía en un solo tono, sin caras. Con la malla
+  suave (icosaedro de 320 a 1 280 caras) era un huevo liso.
+- **Brillo**: el contorno de luz (emisivo y de composición) y el
+  especular de 0,15 recorrían la silueta redonda: plástico.
+
+### 20.2 La forma (`rock_variants.dart`)
+
+- Un **poliedro convexo**: una caja de 2 × alto × 2·fondo, hundida un
+  40 % del alto, cortada por planos:
+  1. 7–9 **costados** casi verticales (algo hacia adentro): la planta es
+     un polígono irregular, no un ladrillo;
+  2. 4–7 **biseles** arriba que se llevan las aristas de la cara de
+     arriba (en los peñones, un segundo piso);
+  3. la **cara de arriba** algo inclinada.
+- Cada cara con **sus propios vértices y su normal** (facetas netas), en
+  abanico: 16 a 80 triángulos (antes 320 a 1 280). LOD0 y LOD1 son la
+  misma malla: el fundido entre ellos no cambia nada.
+- Siguen 4 variantes (2 redondas, 1 peñón, 1 losa): pocas bien hechas.
+- Color de vértice: cada cara un pelín distinta (±6 %) y más oscuro
+  hacia la base (hasta 0,72): se asienta.
+- La inclinación de la instancia baja a ±0,17 rad (losas ±0,08): con la
+  base hundida un 40 % ningún borde queda en el aire.
+
+### 20.3 El color y la luz (`rock_instances.dart`, `scenery.fmat`)
+
+- **Color propio** (`rockStoneColor`): entre gris tibio (0,44; 0,41;
+  0,36) y ocre (0,52; 0,43; 0,30); en lo seco tira a ocre, en el frío a
+  gris parejo. Tono ±12 %.
+- **Cel por cara**: la banda usa la normal de la cara (solo un 17 % el
+  «arriba»): cada cara cae en uno de los tres tonos (sol, medio, sombra).
+  Sin relieve, vetas ni grietas: el color es casi liso (±5 % de mancha
+  grande).
+- **Musgo**: tono algo más oscuro que el del bioma, en las caras que
+  miran arriba, con orilla neta e irregular (ruido de ~1 u); cuánto
+  sube depende de la humedad del bioma (como antes).
+- **Sombra** clara: el lado oscuro conserva el color de la piedra (un
+  relleno de ~0,3 del color propio): gris tibio algo frío, no azul. Bajo
+  una nube, ver §20.5.
+- **Sin brillo**: especular 0 y sin contorno de luz emisivo; el contorno
+  de composición queda al 30 %. El borde entre caras lo marca el
+  pigmento de la acuarela (donde cambia la luz): un contorno suave.
+
+### 20.4 Fotos y medida
+
+`--foto-rocas <carpeta>` (con `--prueba`): pasa por cuatro vistas fijas
+de las piedras cerca del inicio (de cerca, de lado, la pradera a la
+altura de los ojos y de lejos desde arriba); escribe cada nombre en
+`estado.txt` para que un script saque la captura y anota los ms de
+raster de cada vista en `medidas.txt`.
+
+### 20.5 Bajo una nube
+
+Las nubes cubren ~45 % del cielo y su sombra le quita a todo el 80 % del
+sol (`Light`, `Shade()`). Con eso las caras de la piedra quedaban del
+mismo tono y teñidas de frío: lavanda (y con el color de antes, azul
+marino; era buena parte de lo que se veía en las fotos). Para la piedra:
+
+- pasa algo de luz difusa por la nube (35 % de lo que quita) **en las
+  mismas bandas** que al sol: las caras se siguen leyendo;
+- el tinte frío de la sombra cel, a la mitad.
+
+Medido (release, `--prueba --hora 10`, mismas vistas): raster 2,0–2,1 ms
+contra 2,5–3,2 ms con las piedras de antes; 60 FPS en todas.

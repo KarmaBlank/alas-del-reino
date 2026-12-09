@@ -295,6 +295,10 @@ fragment {
   // el ruido de la acuarela (§14).
   float g_leaf = 0.0;
 
+  // 1 mientras se pinta una piedra (§20): caras planas en bandas cel, sin
+  // brillo de contorno ni especular (se veían de plástico).
+  float g_rock = 0.0;
+
   // Sombra de las nubes, una vez por píxel (la usan Surface y Light).
   float g_shade = -1.0;
   float Shade() {
@@ -304,46 +308,8 @@ fragment {
 
   // --- Piedra y corteza pintadas (escenografía; `scenery.md` §3) -------
   // La escenografía marca sus vértices con alfa: 0,6 piedra, 0,3 corteza
-  // (el terreno trae 1). Todo procedural, sin texturas.
-  float StoneHeight(vec3 q, vec3 up) {
-    float big = CarpetNoise(q * 0.9, 4096.0);
-    float mid = CarpetNoise(q * 2.7 + vec3(5.1), 4096.0);
-    // Vetas: capas a lo largo del "arriba", onduladas.
-    float band = sin(dot(q, up) * 9.0 + big * 5.0);
-    // Grietas: crestas del ruido (líneas finas y hundidas).
-    float crack = 1.0 - abs(CarpetNoise(q * 1.5 + vec3(11.0), 4096.0) * 2.0 - 1.0);
-    // Grieta como surco suave: con borde duro el relieve la dibujaba como
-    // línea punteada (parecían piezas de rompecabezas).
-    return big * 0.5 + mid * 0.3 + band * 0.15 - smoothstep(0.86, 0.99, crack) * 0.12;
-  }
-
-  // Relieve sin texturas: la normal se inclina según cómo cambia la altura
-  // entre píxeles vecinos (bump mapping de Mikkelsen).
-  vec3 Bump(vec3 n, highp vec3 v, float h, float strength) {
-    vec3 dpdx = dFdx(v), dpdy = dFdy(v);
-    vec3 r1 = cross(dpdy, n), r2 = cross(n, dpdx);
-    float det = dot(dpdx, r1);
-    vec3 grad = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2);
-    return normalize(abs(det) * n - grad * strength);
-  }
-
-  vec3 Stone(vec3 albedo, vec3 q, vec3 up, vec3 n, float dist) {
-    float near = 1.0 - smoothstep(30.0, 90.0, dist);
-    float big = CarpetNoise(q * 0.9, 4096.0);
-    float band = sin(dot(q, up) * 9.0 + big * 5.0);
-    float crack = 1.0 - abs(CarpetNoise(q * 1.5 + vec3(11.0), 4096.0) * 2.0 - 1.0);
-    float lichen = smoothstep(0.62, 0.8, CarpetNoise(q * 1.7 + vec3(3.3), 4096.0));
-    // Gris azulado con manchas cálidas y vetas claras; grietas oscuras.
-    vec3 c = albedo * (0.82 + 0.36 * big);
-    // Vetas cálidas y claras (como la piedra pintada de la referencia).
-    c = mix(c, c * vec3(1.3, 1.18, 0.95), smoothstep(0.2, 0.9, band));
-    c = mix(c, vec3(0.5, 0.48, 0.36), lichen * 0.3);
-    c *= 1.0 - smoothstep(0.93, 0.995, crack) * 0.3 * near;
-    // Arriba, donde da el cielo, más clara y cálida (piedra al sol).
-    c *= 0.9 + 0.25 * smoothstep(0.2, 0.9, dot(n, up));
-    return c;
-  }
-
+  // (el terreno trae 1). Todo procedural, sin texturas. La piedra va
+  // en Surface (§20: caras planas, sin relieve).
   // Corteza lisa y cálida (la referencia): vetas suaves, sin rayado.
   vec3 Bark(vec3 albedo, vec3 q, vec3 up) {
     vec3 flat_q = q - up * dot(q, up);
@@ -412,21 +378,20 @@ fragment {
       g_leaf = 1.0;
       albedo = LeafTone(vc.rgb, n);
     } else if (vc.a > 0.45) {
+      // Piedra tallada low-poly (§20): cada cara, un solo tono (la normal
+      // de la cara, sin relieve ni vetas); el color propio de la piedra
+      // (gris tibio u ocre) apenas manchado, y musgo neto en las caras
+      // que miran arriba, con orilla irregular.
+      g_rock = 1.0;
       vec3 q = pattern_position;
-      float near = 1.0 - smoothstep(25.0, 70.0, length(v));
-      // Piedra tallada: caras planas (como las losas de la referencia), no
-      // un huevo liso; encima, el relieve de vetas y grietas.
-      n = normalize(mix(n, flat_n, 0.75));
-      n = Bump(n, v, StoneHeight(q, up_here), 0.25 * near);
-      if (dot(n, v) > 0.0) n = -n;
-      albedo = Stone(vc.rgb, q, up_here, n, length(v));
-      albedo = mix(albedo, vc.rgb * 0.85, material_params.cel_flat * 0.7);
-      // Musgo arriba (donde cae la lluvia y la luz), con orilla irregular.
-      vec3 soft_n = GetWorldNormal();
-      float patchy = CarpetNoise(q * 1.3 + vec3(7.7), 4096.0) - 0.5;
-      float m = smoothstep(0.35, 0.75, dot(soft_n, up_here) + patchy * 0.6) *
-          rock_look.a;
-      albedo = mix(albedo, rock_moss * (0.75 + 0.5 * CarpetNoise(q * 4.1, 4096.0)), m);
+      n = flat_n;
+      albedo = vc.rgb * (0.95 + 0.1 * CarpetNoise(q * 0.35, 4096.0));
+      float up_f = dot(flat_n, up_here);
+      float patchy = CarpetNoise(q * 0.9 + vec3(7.7), 4096.0) - 0.5;
+      float th = 0.97 - 0.3 * rock_look.a;
+      float m = smoothstep(th - 0.02, th + 0.02, up_f + patchy * 0.25) *
+          step(0.01, rock_look.a);
+      albedo = mix(albedo, rock_moss * 0.8, m);
     } else {
       albedo = Bark(vc.rgb, pattern_position, up_here);
       albedo = mix(albedo, vc.rgb * 0.85, material_params.cel_flat * 0.7);
@@ -449,16 +414,20 @@ fragment {
     // velo neutro para que la sombra conserve el color propio (una roca
     // en sombra es gris azulada, no negra).
     vec3 fill = albedo * (ambient * (0.46 - 0.32 * lit) + vec3(0.08) * (1.0 - lit));
+    // Piedra: el lado en sombra conserva su color (gris tibio, algo frío),
+    // no azul marino.
+    fill += albedo * vec3(0.3, 0.28, 0.27) * (1.0 - lit) * g_rock;
     // Borde de luz en los contornos (colinas y crestas recortadas contra
     // el cielo), más fuerte del lado del sol.
     vec3 to_eye = normalize(-v);
     float rim = pow(1.0 - clamp(dot(n, to_eye), 0.0, 1.0), 4.0);
     float sun_side = 0.4 + 0.6 * max(dot(-to_eye, sun) * 0.5 + 0.5, 0.0);
-    material.emissive = fill + material_params.rim_color * rim * sun_side * 0.18;
+    material.emissive = fill + material_params.rim_color * rim * sun_side * 0.18 *
+        (1.0 - g_rock);
     material.roughness = 0.95;
     // Pasto y roca casi no brillan. Con el brillo normal, mirando el suelo
     // de canto reflejaba el cielo y se veía un velo blanquecino.
-    material.specular = 0.15;
+    material.specular = 0.15 * (1.0 - g_rock);
     material.metallic = 0.0;
   }
 
@@ -521,7 +490,7 @@ fragment {
     // Terreno: con la normal de cada faceta, las bandas salían como
     // parches de triángulos; se mezcla con el "arriba" del suelo.
     vec3 cel_n = normalize(mix(light.normal, normalize(GetWorldPosition()),
-                               0.85 * (1.0 - g_leaf)));
+                               0.85 * (1.0 - g_leaf) * (1.0 - 0.8 * g_rock)));
     float ndl = dot(cel_n, light.light_vector);
     ndl += WcBreath();
     // Sin cel (slider «Intensidad» en 0): luz realista con la normal de
@@ -571,8 +540,10 @@ fragment {
         frag_info.directional_light_color.rgb * material_params.cel_gain;
     float lit = clamp(dot(r.direct_diffuse, vec3(1.0)) /
                       max(dot(full, vec3(1.0)), 1e-4), 0.0, 1.0);
+    // Piedra (§20.5): la mitad del tinte frío (en sombra de nube quedaba
+    // lavanda).
     vec3 tint = mix(vec3(1.0), material_params.cel_shadow,
-                    material_params.cel * (1.0 - lit));
+                    material_params.cel * (1.0 - lit) * (1.0 - 0.5 * g_rock));
     highp vec3 color = r.direct_diffuse + r.direct_specular +
         (r.indirect_diffuse + r.emissive) * tint + r.indirect_specular;
     // Brillo de contorno en las siluetas que reciben sol; más fuerte
@@ -583,7 +554,20 @@ fragment {
     float rim = smoothstep(0.72, 0.8, edge);
     float toward_sun = clamp(dot(-to_eye, normalize(material_params.sun_dir)) * 0.5 + 0.5, 0.0, 1.0);
     color += material.base_color.rgb * frag_info.directional_light_color.rgb *
-        (rim * mix(0.25, 1.0, toward_sun) * lit * material_params.cel_rim * 0.7);
+        (rim * mix(0.25, 1.0, toward_sun) * lit * material_params.cel_rim * 0.7 *
+         (1.0 - 0.7 * g_rock));
+    // Piedra bajo una nube (§20.5): la nube le quita el 80 % del sol y
+    // todas las caras quedaban del mismo tono. Pasa algo de luz difusa
+    // por la nube, en las mismas bandas que al sol: las caras se siguen
+    // leyendo (sol, medio, sombra).
+    if (g_rock > 0.5) {
+      float face = dot(material.normal, normalize(material_params.sun_dir));
+      float band = smoothstep(0.0, 0.06, face) *
+          mix(material_params.cel_mid, 1.0, smoothstep(0.27, 0.33, face));
+      color += material.base_color.rgb * (1.0 / 3.14159265) *
+          frag_info.directional_light_color.rgb * material_params.cel_gain *
+          band * Shade() * 0.35;
+    }
     color = Watercolor(color, material.base_color.rgb, lit);
     // Nunca negro (`scenery_v2.md` §19.5): un NaN (normal nula, división
     // por cero) atraviesa la neblina y sale como mancha negra. Si pasa,

@@ -27,46 +27,63 @@ void main() {
       expect(other[0].lod0.positions, isNot(variants[0].lod0.positions));
     });
 
-    test('triángulos dentro del tope (§3): LOD0 ≤ 1 280, LOD1 = 80', () {
-      for (var v = 0; v < rockVariantCount; v++) {
-        final fine = slabVariants.contains(v) || boulderVariants.contains(v);
-        expect(variants[v].lod0.triangleCount, fine ? 1280 : 320);
-        expect(variants[v].lod1.triangleCount, 80);
+    test('low-poly tallada (§20): pocas caras grandes, ≤ 80 triángulos', () {
+      for (final v in variants) {
+        expect(v.lod0.triangleCount, inInclusiveRange(16, 80));
+        // Los dos niveles son la misma malla (el fundido no cambia nada).
+        expect(identical(v.lod1, v.lod0), isTrue);
       }
     });
+
+    // Aristas por posición (cada cara trae sus propios vértices).
+    String key(Vector3 a, Vector3 b) {
+      String k(Vector3 p) => '${(p.x * 1e4).round()},'
+          '${(p.y * 1e4).round()},${(p.z * 1e4).round()}';
+      final ka = k(a), kb = k(b);
+      return ka.compareTo(kb) < 0 ? '$ka|$kb' : '$kb|$ka';
+    }
 
     test('mallas cerradas: cada arista la comparten dos caras', () {
       for (final v in variants) {
-        for (final m in [v.lod0, v.lod1]) {
-          final edges = <int, int>{};
-          for (var t = 0; t < m.indices.length; t += 3) {
-            for (var e = 0; e < 3; e++) {
-              final a = m.indices[t + e], b = m.indices[t + (e + 1) % 3];
-              final key = a < b ? a * 100000 + b : b * 100000 + a;
-              edges[key] = (edges[key] ?? 0) + 1;
-            }
+        final m = v.lod0;
+        Vector3 at(int i) => Vector3(m.positions[i * 3],
+            m.positions[i * 3 + 1], m.positions[i * 3 + 2]);
+        // Por cara (abanico): sus aristas de borde.
+        final edges = <String, int>{};
+        for (var t = 0; t < m.indices.length; t += 3) {
+          for (var e = 0; e < 3; e++) {
+            final k = key(at(m.indices[t + e]), at(m.indices[t + (e + 1) % 3]));
+            edges[k] = (edges[k] ?? 0) + 1;
           }
-          expect(edges.values.every((n) => n == 2), isTrue);
         }
+        // En una malla cerrada de triángulos cada arista sale 2 veces
+        // (las diagonales del abanico, dentro de la cara, también).
+        expect(edges.values.every((n) => n == 2), isTrue);
       }
     });
 
-    test('las caras miran hacia afuera (antihorario, como el terreno)', () {
+    test('las caras miran hacia afuera y son planas (facetas netas)', () {
       for (final v in variants) {
-        for (final m in [v.lod0, v.lod1]) {
-          Vector3 at(int i) => Vector3(m.positions[i * 3],
-              m.positions[i * 3 + 1], m.positions[i * 3 + 2]);
-          Vector3 normal(int i) => Vector3(m.normals[i * 3],
-              m.normals[i * 3 + 1], m.normals[i * 3 + 2]);
-          var outward = 0;
-          final faces = m.triangleCount;
-          for (var t = 0; t < m.indices.length; t += 3) {
-            final a = m.indices[t], b = m.indices[t + 1], c = m.indices[t + 2];
-            final fn = (at(b) - at(a)).cross(at(c) - at(a));
-            if (fn.dot(normal(a) + normal(b) + normal(c)) > 0) outward++;
-          }
-          // Los escalones de los estratos pueden doblar alguna cara chica.
-          expect(outward, greaterThan(faces * 0.97));
+        final m = v.lod0;
+        Vector3 at(int i) => Vector3(m.positions[i * 3],
+            m.positions[i * 3 + 1], m.positions[i * 3 + 2]);
+        Vector3 normal(int i) => Vector3(m.normals[i * 3],
+            m.normals[i * 3 + 1], m.normals[i * 3 + 2]);
+        // Centro del sólido: dentro de un convexo, toda cara le da la
+        // espalda.
+        final c = Vector3.zero();
+        for (var i = 0; i < m.vertexCount; i++) {
+          c.add(at(i));
+        }
+        c.scale(1 / m.vertexCount);
+        for (var t = 0; t < m.indices.length; t += 3) {
+          final a = m.indices[t], b = m.indices[t + 1], cc = m.indices[t + 2];
+          final fn = (at(b) - at(a)).cross(at(cc) - at(a));
+          expect(fn.dot(normal(a)), greaterThan(0));
+          expect(normal(a).dot(at(a) - c), greaterThan(0));
+          // Los tres vértices de un triángulo, con la misma normal.
+          expect((normal(a) - normal(b)).length, lessThan(1e-6));
+          expect((normal(a) - normal(cc)).length, lessThan(1e-6));
         }
       }
     });

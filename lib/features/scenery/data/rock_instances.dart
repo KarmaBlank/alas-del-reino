@@ -27,9 +27,11 @@ import 'rock_variants.dart';
   final rng = math.Random(seed);
   final big = width >= SceneryFade.bigRockWidth;
   final variant = _pickVariant(rng, biome, big: big);
-  // Algo inclinada, como caída ahí (las losas, menos).
+  // Algo inclinada, como caída ahí (las losas, menos). Poco: la base se
+  // hunde un 40 % del alto y con más inclinación un borde quedaba en el
+  // aire (§20).
   final tilt = (rng.nextDouble() - 0.5) *
-      (slabVariants.contains(variant) ? 0.25 : 0.6);
+      (slabVariants.contains(variant) ? 0.16 : 0.34);
   final tiltYaw = rng.nextDouble() * 2 * math.pi;
   final t1 = _tangent(up);
   final t2 = up.cross(t1);
@@ -41,7 +43,8 @@ import 'rock_variants.dart';
   // (x, arriba, z) de mano derecha: si no, la piedra sale espejada y sus
   // caras miran hacia adentro.
   final z = x.cross(rockUp);
-  final tone = 0.85 + rng.nextDouble() * 0.3;
+  final tone = 0.88 + rng.nextDouble() * 0.24;
+  final stone = rockStoneColor(biome, rng.nextDouble()) * tone;
   final moss = _moss[biome] ?? _noMoss;
   final mossAmount = moss.amount * (0.6 + 0.6 * rng.nextDouble());
 
@@ -56,8 +59,8 @@ import 'rock_variants.dart';
       big ? SceneryFade.bigRockOutEnd : SceneryFade.smallRockOutEnd,
       0,
     ])
-    // Gris azulado (0,25; 0,28; 0,32), como las losas de `scenery.md` §8.
-    ..addAll([0.25 * tone, 0.28 * tone, 0.32 * tone, mossAmount])
+    // Color de piedra cálido (§20): gris tibio a ocre según el bioma.
+    ..addAll([stone.x, stone.y, stone.z, mossAmount])
     // Las piedras no se mecen con el viento (w = 0).
     ..addAll([moss.color.x, moss.color.y, moss.color.z, 0])
     ..addAll([
@@ -67,6 +70,24 @@ import 'rock_variants.dart';
       0,
     ]);
   return (up: rockUp, variant: variant);
+}
+
+/// Color propio de una piedra (§20): entre gris tibio y ocre, con [t]
+/// (0..1) al azar. En lo seco tira a ocre; en el frío, a gris parejo.
+/// Nunca el gris azulado de antes (se leía azul marino en sombra).
+Vector3 rockStoneColor(Biome biome, double t) {
+  final grey = Vector3(0.44, 0.41, 0.36);
+  final ochre = Vector3(0.52, 0.43, 0.3);
+  final cold = Vector3(0.43, 0.42, 0.4);
+  final ochreShare = switch (biome) {
+    Biome.dryGrass || Biome.plateau || Biome.rock || Biome.cliffs => 0.35 + 0.65 * t,
+    Biome.tundra || Biome.coldForest => 0.0,
+    _ => 0.6 * t * t,
+  };
+  final base = biome == Biome.tundra || biome == Biome.coldForest
+      ? grey + (cold - grey) * t
+      : grey;
+  return base + (ochre - base) * ochreShare;
 }
 
 int _pickVariant(math.Random rng, Biome biome, {required bool big}) {

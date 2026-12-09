@@ -27,6 +27,7 @@ import '../../race/presentation/altar_panel.dart';
 import '../../race/presentation/race_hud.dart';
 import '../../race/presentation/race_controller.dart';
 import '../../race/presentation/track_controller.dart';
+import '../../scenery/presentation/rock_photo.dart';
 import '../../villages/presentation/arena_controller.dart';
 import '../../loop/presentation/loop_controller.dart';
 import '../../loop/presentation/loop_hud.dart';
@@ -303,6 +304,7 @@ class _WorldPageState extends State<WorldPage> {
       WorldGame.birdDemo ||
       BowPhoto.on ||
       ColossusController.photoDir != null ||
+      RockPhoto.dir != null ||
       CoopController.autoCreate ||
       CoopController.autoJoin != null);
 

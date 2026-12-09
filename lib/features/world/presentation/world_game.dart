@@ -37,6 +37,7 @@ import '../../sky/domain/cloud_field.dart';
 import '../../sky/domain/day_cycle.dart';
 import '../../sky/presentation/cloud_renderer.dart';
 import '../../sky/presentation/wind_wisps_renderer.dart';
+import '../../scenery/presentation/rock_photo.dart';
 import '../../scenery/presentation/scenery_renderer.dart';
 import '../../sky/domain/cloud_wake.dart';
 import '../../vegetation/domain/grass_trail.dart';
@@ -195,6 +196,7 @@ class WorldGame {
         clouds.halfResolution ? 'nubes ½ resolución' : 'nubes completas';
   }
   SceneryRenderer? _scenery;
+  RockPhoto? _rockPhoto;
 
   /// Materiales de otros sistemas con la luz de la escenografía (las
   /// piezas de las bases, `construccion.md` §11).
@@ -1621,6 +1623,9 @@ class WorldGame {
       time: _time,
       sunColor: _sky.glowColor,
     );
+    if (RockPhoto.dir != null) {
+      (_rockPhoto ??= RockPhoto(this)).tick(step, _scenery);
+    }
     for (final m in _sharedLook) {
       setTerrainLook(
         m,

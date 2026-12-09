@@ -18,6 +18,7 @@ import '../data/plant_generator.dart';
 import '../data/rock_variants.dart';
 import '../data/scenery_objects.dart';
 import '../data/scenery_placement.dart';
+import '../data/scenery_records.dart';
 import '../domain/scenery_obstacles.dart';
 import '../domain/scenery_presence.dart';
 import 'impostor_layer.dart';
@@ -170,6 +171,27 @@ class SceneryRenderer {
   int _presenceRevision = -1;
   bool _building = false;
   double _sinceCheck = 0;
+
+  /// Las piedras repartidas a menos de [reach] de [from] (base en el suelo
+  /// y ancho), de la más cercana a la más lejana; para `--foto-rocas`.
+  List<({vm.Vector3 ground, double width})> rocksNear(
+    vm.Vector3 from,
+    double reach,
+  ) {
+    final out = <({vm.Vector3 ground, double width, double d})>[];
+    for (final b in _built.values) {
+      final r = b.data.rocks;
+      for (var i = 0; i + recordStride <= r.length; i += recordStride) {
+        final g = vm.Vector3(r[i + 12], r[i + 13], r[i + 14]);
+        final d = g.distanceTo(from);
+        if (d > reach) continue;
+        final w = vm.Vector3(r[i], r[i + 1], r[i + 2]).length;
+        out.add((ground: g, width: w, d: d));
+      }
+    }
+    out.sort((a, b) => a.d.compareTo(b.d));
+    return [for (final o in out) (ground: o.ground, width: o.width)];
+  }
 
   String get debugStats =>
       'scen=${_built.length}/${_born.length} arb=${_trees.count} '

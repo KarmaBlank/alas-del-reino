@@ -9,6 +9,7 @@ import 'features/colossi/presentation/colossus_controller.dart';
 import 'features/combat/presentation/bow_photo.dart';
 import 'features/coop/presentation/coop_controller.dart';
 import 'features/race/presentation/race_controller.dart';
+import 'features/scenery/presentation/rock_photo.dart';
 import 'features/scenery/presentation/obstacle_debug_view.dart';
 import 'features/world/domain/render_quality.dart';
 import 'features/world/presentation/world_game.dart';
@@ -59,6 +60,13 @@ Future<void> main(List<String> args) async {
   // (`colosales.md` §12.6.2), a `prueba_lomo.txt`.
   if (args.contains('--prueba-lomo')) {
     ColossusController.deckProbe = true;
+    TestMode.on = true;
+  }
+  // `--foto-rocas <carpeta>`: vistas fijas de las piedras cerca del
+  // inicio (`scenery_v2.md` §20.4).
+  final rocks = args.indexOf('--foto-rocas');
+  if (rocks >= 0 && rocks + 1 < args.length) {
+    RockPhoto.dir = args[rocks + 1];
     TestMode.on = true;
   }
   // `--sin-sombra-nubes`: sin la sombra del titán en las nubes (comparar).
