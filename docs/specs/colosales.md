@@ -694,10 +694,35 @@ de cielo, luego el de mar, y sigue con los siguientes.
 - **F11 no repite**: rota tierra → cielo → mar y en cada reino va al más
   cercano no visitado; vuelve a empezar al pasar por todos.
 - **Pasto pegado al lomo** (hundido 1,5 u en su cara).
+- **Borde del lomo**: caminando no se pasa del 85 % del radio del
+  caparazón (antes se salía caminando de costado y caía a la nieve); ahí
+  hay un anillo de piedras bajas que avisa. De un titán solo te baja el
+  salto.
+- **El ave sube a buscarte**: llamada desde lo alto (p. ej. el lomo de un
+  titán del cielo) entra volando a tu altura, no a ras del suelo (subía
+  700 u y no llegaba). Mientras vuela sobre el lomo donde estás, el lomo
+  la lleva: se posa a tu lado como en tierra firme (antes perseguía un
+  punto que se le iba y no se posaba nunca, y E no montaba).
+- **Lomo de los del cielo que se lee**: sin musgo claro (tapaba el dibujo:
+  el lomo era un plano gris), placas azul oscuro con manchas claras,
+  losas en anillos claros y oscuros con rayos y una cresta dorsal de
+  aletas que asoman sobre el horizonte del lomo, adelante y atrás.
 - **Polvo de las pisadas más suave** (opacidad 0,32, crece hasta ×2,4):
   de cerca hacía una pared gris semitransparente junto al cuerpo.
 
 ### 12.7 Pruebas
+
+`--foto-titanes <carpeta>` (con `--prueba`): a los 25 s pasa solo por
+vistas fijas (Manta: lomo mirando adelante y atrás, borde, desde 300 u,
+desde abajo y su sombra desde 120 u; tortuga: lomo, borde y desde 300 u;
+isla: desde 300 u y lomo), con el titán quieto, y escribe el nombre de
+cada una en `estado.txt` cuando está lista (un script de afuera saca la
+captura); al final, «fin».
+
+- Caminando hacia afuera (de costado, hacia atrás, en diagonal) en la
+  tortuga, la Guardaescarcha y la Manta, con el titán andando: nunca pasa
+  del borde y nunca deja de estar sobre el lomo.
+- Llamar al ave desde 700 u de alto: entra más alta que el viajero.
 
 - Semilla 42 y 4 más: un titán de tierra por corredor, 3 de mar en agua
   honda (lejos uno del otro) y 3 de cielo.
