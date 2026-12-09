@@ -118,7 +118,8 @@ class ColossusMesh {
         _groove = Vector3(0.3, 0.38, 0.52);
         _moss = Vector3(0.82, 0.86, 0.92);
         _skin = Vector3(0.25, 0.3, 0.52);
-        _belly = Vector3(0.9, 0.92, 0.95);
+        // Panza oscura: desde abajo se recorta contra el cielo.
+        _belly = Vector3(0.3, 0.36, 0.5);
         _rock = Vector3(0.88, 0.9, 0.95);
         _grass = Vector3(0.78, 0.84, 0.9);
       case ColossusKind.ballena:
@@ -127,7 +128,7 @@ class ColossusMesh {
         _groove = Vector3(0.26, 0.28, 0.34);
         _moss = Vector3(0.75, 0.78, 0.82);
         _skin = Vector3(0.2, 0.26, 0.38);
-        _belly = Vector3(0.86, 0.87, 0.9);
+        _belly = Vector3(0.3, 0.33, 0.42);
         _rock = Vector3(0.8, 0.82, 0.86);
         _grass = Vector3(0.6, 0.7, 0.62);
     }
@@ -204,6 +205,8 @@ class ColossusMesh {
       ColossusKind.escarcha => Vector3(0.78, 0.82, 0.88),
       ColossusKind.arboleda => Vector3(0.56, 0.47, 0.34),
       ColossusKind.duna => Vector3(0.84, 0.74, 0.56),
+      // La isla: un claro de pasto, no una plaza gris (prueba 2026-12-08).
+      ColossusKind.isla => Vector3(0.42, 0.56, 0.3),
       // Losas del color del lomo (no una franja blanca).
       ColossusKind.manta => Vector3(0.34, 0.44, 0.62),
       ColossusKind.ballena => Vector3(0.36, 0.39, 0.46),
@@ -274,7 +277,7 @@ class ColossusMesh {
           final spine = math.cos(ph).abs() > 0.97;
           final spot = (r * 7 + s * 13) % 11 == 0;
           if (spine) col = _groove * 0.9;
-          if (spot) col = _belly;
+          if (spot) col = _rock;
         }
         // Musgo arriba (más en la cima, con manchas); los del cielo, sin
         // musgo: tapaba el dibujo y el lomo quedaba un plano gris claro.
@@ -345,7 +348,9 @@ class ColossusMesh {
         _spire(base, up);
         continue;
       }
-      if (kind == ColossusKind.arboleda) {
+      // La isla, uno de cada tres es un árbol (asoma como una isla).
+      if (kind == ColossusKind.arboleda ||
+          (kind == ColossusKind.isla && i % 3 == 0)) {
         _pine(base, up);
         continue;
       }
@@ -368,13 +373,24 @@ class ColossusMesh {
         _t(base, pts[k], pts[(k + 1) % 5], peak, col, 0, 0, 0);
       }
     }
-    final tufts = kind.realm == TitanRealm.cielo ? 30 : 90;
+    final tufts = switch (kind) {
+      ColossusKind.isla => 160,
+      _ => kind.realm == TitanRealm.cielo ? 30 : 90,
+    };
     for (var i = 0; i < tufts; i++) {
       final th = math.sqrt(_rng.nextDouble()) * 0.95;
       final ph = _rng.nextDouble() * 2 * math.pi;
-      if (_onPlaza(th)) continue;
+      // En la isla también hay pasto en la plaza (va sobre sus losas).
+      final plazaGrass = kind == ColossusKind.isla && _onPlaza(th);
+      if (_onPlaza(th) && !plazaGrass) continue;
       // Hundida 1,5 u: nada queda en el aire sobre una cara del lomo.
-      final base = _shellAt(th, ph, -1.5);
+      final base = plazaGrass
+          ? Vector3(
+              kind.shellW * math.sin(th) * math.sin(ph),
+              kind.plazaY - 0.5,
+              kind.shellL * math.sin(th) * math.cos(ph),
+            )
+          : _shellAt(th, ph, -1.5);
       final up = (_shellAt(th, ph, 10, false) - _shellAt(th, ph, -1.5, false))
         ..normalize();
       final h = 5 + _rng.nextDouble() * 7;
@@ -739,10 +755,11 @@ class ColossusMesh {
     final along = (foot - knee)..normalize();
     // Ancho hacia adelante (en reposo la pata baja y la paleta mira al
     // costado); la manta, enorme.
-    final wide = kind == ColossusKind.manta ? 1.7 : 1.0;
+    final wide = kind == ColossusKind.manta ? 1.9 : 1.0;
     final fwd = Vector3(0, 0, 1);
     final side = along.cross(fwd)..normalize();
-    final len = ColossusShape.lower * 1.7;
+    final len =
+        ColossusShape.lower * (kind == ColossusKind.manta ? 2.4 : 1.7);
     final stations = [
       (0.0, 22.0),
       (0.35, 55.0 * wide),

@@ -131,10 +131,10 @@ void main() {
     }
   });
 
-  test('el primero del cielo pasa por encima del inicio a los ~5 min', () {
+  test('el primero del cielo pasa por encima del inicio a los ~2 min', () {
     final viewer = Vector3(0.3, 0.9, 0.2)..normalize();
     final first = ColossusPlan.skies(42, r, viewer).first;
-    // Arranca a ~900 u y pasa por el viajero (§12.4).
+    // Arranca a ~400 u y pasa por el viajero (§12.4).
     final start = first.route.points.first;
     expect(
       math.acos(start.dot(viewer).clamp(-1.0, 1.0)) * r,
@@ -150,8 +150,8 @@ void main() {
       }
     }
     expect(closest, lessThan(5));
-    // A 3 u/s: en 5–6 min.
-    expect(at / 3 / 60, inInclusiveRange(4.5, 6));
+    // A 3 u/s: en ~2 min.
+    expect(at / 3 / 60, inInclusiveRange(1.5, 3));
     expect(first.route.length, greaterThan(at + 1900));
   });
 

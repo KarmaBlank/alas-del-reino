@@ -642,9 +642,10 @@ class ColossusFloater extends ColossusWalker {
   static const cloudTop = 170.0;
 
   /// Alto de vuelo (el suelo del cuerpo) sobre el mar y mínimo sobre el
-  /// suelo (u, §12.3): lo más bajo del cuerpo (las aletas, ~30 u sobre su
-  /// suelo) queda ≥ 40 u sobre las nubes, siempre arriba de ellas.
-  static const skyHeight = cloudTop + 20, skyClear = 120.0;
+  /// suelo (u, §12.3): bien arriba, ~300 u sobre las nubes (prueba
+  /// 2026-12-08: a 190 u se veía bajo y a través de las nubes, como un
+  /// fantasma).
+  static const skyHeight = cloudTop + 280, skyClear = 120.0;
 
   /// Radio del origen del cuerpo (y = 0) ahora, suavizado.
   double _alt = -1;
@@ -732,8 +733,10 @@ class ColossusFloater extends ColossusWalker {
         _a,
       );
       // Dirección de la aleta en el cuerpo: (afuera, arriba, adelante).
+      // Las del cielo baten alto: arriba asoman sobre el lomo (se ven
+      // desde la plaza, §12.2).
       final (ox, oy, oz) = flies
-          ? (0.95, 0.4 * math.sin(p) - 0.05, -0.15 + 0.05 * math.cos(p))
+          ? (0.95, 0.6 * math.sin(p) + 0.05, -0.15 + 0.05 * math.cos(p))
           : (0.75, -0.45 + 0.2 * math.sin(p), 0.35 * math.cos(p) * fr);
       _b
         ..setFrom(_right)

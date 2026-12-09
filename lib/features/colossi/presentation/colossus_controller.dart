@@ -892,9 +892,11 @@ class ColossusController {
   static const _photos = [
     ('manta_lomo', ColossusKind.manta, 'lomo'),
     ('manta_lomo_atras', ColossusKind.manta, 'atras'),
+    ('manta_lomo_lado', ColossusKind.manta, 'lado'),
     ('manta_borde', ColossusKind.manta, 'borde'),
     ('manta_300', ColossusKind.manta, '300'),
     ('manta_abajo', ColossusKind.manta, 'abajo'),
+    ('manta_suelo_lejos', ColossusKind.manta, 'lejos'),
     ('manta_sombra', ColossusKind.manta, 'sombra'),
     ('nubes_debajo', ColossusKind.manta, 'debajo'),
     ('nubes_arriba', ColossusKind.manta, 'arriba'),
@@ -1019,7 +1021,10 @@ class ColossusController {
       l.collider.update(w);
       l.coasting = false;
     }
-    if (what == 'lomo' || what == 'borde' || what == 'atras') {
+    if (what == 'lomo' ||
+        what == 'borde' ||
+        what == 'atras' ||
+        what == 'lado') {
       final pose = l.collider.pose!;
       // Lomo: junto a la piedra mirando adelante; borde: al 85 % del
       // ancho, mirando afuera.
@@ -1030,6 +1035,7 @@ class ColossusController {
       final look = switch (what) {
         'borde' => pose.toWorld(vm.Vector3(x + 50, h, z)),
         'atras' => pose.toWorld(vm.Vector3(x, h, z - 60)),
+        'lado' => pose.toWorld(vm.Vector3(x + 60, h, z)),
         _ => pose.toWorld(vm.Vector3(x, h, z + 60)),
       };
       _jumpSpot = (spot, look);
@@ -1058,6 +1064,13 @@ class ColossusController {
         // Desde el suelo, a 250 u de su vertical, mirando arriba hacia él.
         final g = (up + w.right * (250 / _radius))..normalize();
         final eye = g * (math.max(game.flightWorld.floorRadius(g), _radius) + 3);
+        game.followOverride(eye, (c - eye)..normalize(), 1);
+      case 'lejos':
+        // Desde el suelo a 1200 u de su vertical (donde cruzan las dos
+        // mallas), mirándolo.
+        final g = (up + w.right * (1200 / _radius))..normalize();
+        final eye =
+            g * (math.max(game.flightWorld.floorRadius(g), _radius) + 3);
         game.followOverride(eye, (c - eye)..normalize(), 1);
       case 'debajo':
         // Bajo la capa de nubes (a 30 u del mar o del suelo), a 150 u de

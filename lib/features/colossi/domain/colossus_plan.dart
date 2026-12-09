@@ -173,8 +173,9 @@ abstract final class ColossusPlan {
   }
 
   /// Distancia del viajero a la que empieza el primero de cielo (u): a
-  /// 3 u/s le pasa por encima a los ~5 min (§12.4).
-  static const skyFirstStart = 900.0;
+  /// 3 u/s le pasa por encima a los ~2 min (§12.4; a los 5 min no se
+  /// alcanzaba a ver).
+  static const skyFirstStart = 400.0;
 
   /// En línea de [from] por encima de [viewer] (direcciones) y 2 km más
   /// allá (§12.4: su sombra le pasa por encima).

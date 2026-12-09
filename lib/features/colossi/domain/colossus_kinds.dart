@@ -101,19 +101,19 @@ enum ColossusKind {
     plaza: 0.3,
   ),
 
-  /// Manta de nubes (cielo): ancha, con un lomo central que sube hasta
-  /// la plaza y aletas enormes (prueba 2026-12-08: el lomo chato y la
-  /// plaza de 270 u se veían como una llanura sin fin).
+  /// Manta de nubes (cielo): lomo angosto y bajo entre aletas enormes
+  /// que baten por encima de él (prueba 2026-12-08: desde un lomo alto y
+  /// ancho no se veían ni las aletas ni la cabeza; era una llanura gris).
   manta(
     'Manta de nubes',
     realm: TitanRealm.cielo,
     fins: true,
     scale: 1.2,
-    shellW: 160,
-    shellL: 130,
+    shellW: 115,
+    shellL: 150,
     rimY: 80,
-    topY: 175,
-    plaza: 0.3,
+    topY: 118,
+    plaza: 0.4,
   ),
 
   /// Ballena de viento (cielo): larga y alta, cola larga.

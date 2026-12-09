@@ -267,9 +267,14 @@ class ColossusView {
     vm.Vector3 camera,
   ) {
     final d = camera.distanceTo(center);
-    final near = 1 - ((d - nearIn) / (nearOut - nearIn)).clamp(0.0, 1.0);
-    final far =
-        (1 - near) * (1 - ((d - farIn) / (farOut - farIn)).clamp(0.0, 1.0));
+    // Cruce sin transparencia: primero aparece el lejano sobre el cercano
+    // (que sigue opaco) y después se va el cercano (con el lejano ya
+    // opaco). Antes los dos quedaban a medias y el cuerpo se veía como un
+    // fantasma (prueba 2026-12-08: la Manta desde el suelo).
+    final t = ((d - nearIn) / (nearOut - nearIn)).clamp(0.0, 1.0);
+    final out = 1 - ((d - farIn) / (farOut - farIn)).clamp(0.0, 1.0);
+    final near = t < 0.5 ? 1.0 : 2 - 2 * t;
+    final far = (t < 0.5 ? 2 * t : 1.0) * out;
     _fade(_near, _nearMat, near);
     _fade(_far, _farMat, far);
     if (near > 0 || far > 0) {
@@ -289,8 +294,9 @@ class ColossusView {
     final mode = a >= 0.998 ? AlphaMode.opaque : AlphaMode.blend;
     if (m.alphaMode != mode) m.alphaMode = mode;
     final c = m.baseColorFactor;
-    if ((c.w - a).abs() > 1e-3) {
-      m.baseColorFactor = vm.Vector4(1, 1, 1, a >= 0.998 ? 1 : a);
+    final alpha = a >= 0.998 ? 1.0 : a;
+    if ((c.w - alpha).abs() > 1e-3) {
+      m.baseColorFactor = vm.Vector4(1, 1, 1, alpha);
     }
   }
 
