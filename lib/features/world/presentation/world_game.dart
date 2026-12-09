@@ -171,6 +171,7 @@ class WorldGame {
   bool _underwater = false;
   CloudField? _cloudField;
   CloudRenderer? _clouds;
+  bool _cloudsOff = false, _cloudsShown = true;
   WindLines? _wind;
   WindWispsRenderer? _wisps;
   GrassRenderer? _grass;
@@ -689,7 +690,10 @@ class WorldGame {
     if (off.contains('arboles')) _scenery!.root.visible = false;
     if (off.contains('puntos')) _landmarks?.root.visible = false;
     if (off.contains('pasto')) _grassTiles!.root.visible = false;
-    if (off.contains('nubes')) _clouds!.visible = false;
+    if (off.contains('nubes')) {
+      _cloudsOff = true;
+      _clouds!.visible = false;
+    }
     if (off.contains('mar')) _ocean!.root.visible = false;
     _loadStep('shaders');
   }
@@ -1940,6 +1944,14 @@ class WorldGame {
     final field = _cloudField;
     final clouds = _clouds;
     if (field == null || clouds == null) return;
+    // Con la cámara bajo el agua no se dibujan (`water.md` §6.2): su pase
+    // va después del agua y sin la niebla, y salían delante del fondo. El
+    // cielo se ve por la ventana de Snell de la superficie.
+    final show = !_cloudsOff && _underFog < 0.5;
+    if (show != _cloudsShown) {
+      _cloudsShown = show;
+      clouds.visible = show;
+    }
     clouds.update(
       camera: _cameraPosition,
       time: _time,

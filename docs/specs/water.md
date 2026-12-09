@@ -151,6 +151,11 @@ Todo depende de que la **cámara** esté bajo el agua (con el fundido de
     con el color del lago oscurecido. La niebla, el tinte y las
     cáusticas ya valían en los lagos (`isWater` y `surfaceRadius` cuentan
     su nivel).
+- **Sin nubes bajo el agua**: con la cámara sumergida (fundido > 0,5) la capa de
+  nubes y sus rayos no se dibujan. Su pase va después del agua y sin la
+  niebla submarina, y salían blancas delante del fondo (fotos de 939ad9f).
+  El cielo se ve por la ventana de Snell (que lee la escena sin nubes).
+  Ahorra el pase de nubes abajo.
 - **Motas en suspensión**: 70 puntitos claros en un cubo de 5 u que
   sigue a la cámara (lo que sale por un lado entra por el otro), con
   deriva lenta; se apagan cerca del ojo y en el borde del cubo.
