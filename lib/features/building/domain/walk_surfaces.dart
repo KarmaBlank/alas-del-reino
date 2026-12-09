@@ -142,6 +142,31 @@ class WalkSurfaces {
     return best;
   }
 
+  /// Lo que mide el cuerpo del viajero de los pies a la cabeza, para
+  /// golpearse con un piso de arriba (§7.1).
+  static const head = 0.45;
+
+  /// Hasta dónde pueden subir los pies en (x, z) sin meter la cabeza en
+  /// una pieza de arriba (§7.1): un piso alto, un bloque, una escalera o
+  /// un techo cuya cara de abajo quede sobre [feet]. null si no hay nada
+  /// encima. Saltando, el cuerpo da contra eso y vuelve a caer.
+  double? headroom(double x, double z, double feet) {
+    final list = _cells[_key((x / _c).floor(), (z / _c).floor())];
+    if (list == null) return null;
+    double? best;
+    for (final p in list) {
+      final t = topOf(p, x, z);
+      if (t == null) continue;
+      // La cara de abajo: el pie de la pieza; la del techo, bajo el faldón.
+      final under =
+          p.shape == WalkShape.roof ? t - 0.09 * _k : p.h;
+      if (under <= feet + 0.05) continue;
+      final most = under - head;
+      if (best == null || most < best) best = most;
+    }
+    return best;
+  }
+
   /// La escalera de mano que se puede trepar desde (x, z) con los pies en
   /// [feet], o null. Se trepa desde su frente (+z local), a menos de
   /// [ladderReach], entre su pie y su tapa.

@@ -3,6 +3,7 @@ import 'dart:io' show exit;
 import 'package:flutter/widgets.dart';
 
 import 'app/app.dart';
+import 'features/building/presentation/building_controller.dart';
 import 'core/session/test_mode.dart';
 import 'core/session/test_sandbox.dart';
 import 'features/colossi/presentation/colossus_controller.dart';
@@ -54,6 +55,17 @@ Future<void> main(List<String> args) async {
   final titans = args.indexOf('--foto-titanes');
   if (titans >= 0 && titans + 1 < args.length) {
     ColossusController.photoDir = args[titans + 1];
+    TestMode.on = true;
+  }
+  // `--prueba-obra [carpeta]`: arma la obra de prueba delante, la recorre
+  // a pie y montado, escribe `prueba_obra.txt` y pasa por tres vistas
+  // (`construccion.md` §7.2).
+  final yard = args.indexOf('--prueba-obra');
+  if (yard >= 0) {
+    BuildingController.probe = true;
+    if (yard + 1 < args.length && !args[yard + 1].startsWith('--')) {
+      BuildingController.probeDir = args[yard + 1];
+    }
     TestMode.on = true;
   }
   // `--prueba-lomo`: la prueba del lomo de los titanes al cargar

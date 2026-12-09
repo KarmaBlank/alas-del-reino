@@ -293,12 +293,15 @@ construcción pone **un piso por base cercana** en
   (donde la rampa ya pasa de un escalón) y atrás, bajo la punta. Quedan
   por debajo de la rampa: el que sube no las toca; de costado o desde
   atrás ya no se atraviesa.
-- **Pisos altos y techos, desde abajo**: bajo cada suelo de nivel ≥ 1 y
-  cada techo, tres varas finas (radio 0,03) a lo ancho, 0,05 u bajo la
-  losa o 0,09 u bajo el faldón (y una más bajo el alero). Saltando por
-  debajo se da la cabeza y se vuelve a caer; antes el salto (~0,73 u)
-  alcanzaba el piso de arriba y te subía encima. Quien está arriba no
-  las toca.
+- **Pisos altos y techos, desde abajo**: `WalkSurfaces.headroom` da
+  hasta dónde pueden subir los pies sin meter la cabeza (0,45 u) en lo de
+  arriba (la cara de abajo de un suelo, bloque o escalera; la del techo,
+  0,16 u bajo el faldón). A pie y en el aire, `_updateFloors` baja al
+  viajero a ese tope y corta la subida: saltando se da la cabeza y se
+  vuelve a caer; antes el salto (~0,73 u) alcanzaba el piso de arriba y
+  te subía encima. (Primero fueron varas sólidas bajo la losa, pero
+  empujaban de costado a la montura que pasaba por debajo y la hacían
+  cruzar la pared: la prueba de §7.2 lo encontró.)
 - Montado, las patas chocan con lo bajo (cercas, muros, medias paredes:
   `granja.md` §6.1, c1ca6c3). Montado no se pisa la obra (§7): la
   montura va por el terreno.
@@ -314,6 +317,37 @@ construcción pone **un piso por base cercana** en
   (sube y baja caminando y corriendo, sin caerse ni trabarse); de
   costado; de la escalera a un bloque; resbalar por una pared de 5
   tramos, pasillo de piso alto, esquina y una casa con puerta.
+
+### 7.2 Prueba de obra (2026-12-09)
+
+- **Mayús+F12** con `--prueba`: arma delante del viajero la **obra de
+  prueba** (`ObraProbe.blueprint`, 7 × 4 celdas): un suelo de 3 × 2 con
+  una escalera encima que sube a un piso alto de 3 × 2, una pared de 4
+  tramos con una puerta y una cerca de 4 tramos. Se proyecta como un
+  plano (se asienta igual: cimiento en pendiente) y se construye entera
+  con el kit.
+- **`--prueba-obra [carpeta]`** (con `--prueba` implícito): a los 20 s,
+  con el viajero parado, arma la obra de prueba y corre
+  `ObraProbe.report` sobre el terreno de verdad (`floorRadius` y los
+  choques del mundo, con la física del viajero y de una montura de
+  tierra de tamaño 1,2, asiento 0,7 u): sube y baja la escalera
+  caminando y corriendo, empuja contra la escalera de costado, salta
+  bajo el piso alto, contra la pared y la cerca (de frente y en
+  diagonal, a pie y montado), por la puerta y contra su marco, resbala
+  por la pared y, montado, prueba la puerta y la escalera. Escribe
+  **`prueba_obra.txt`** en la carpeta (o donde se abrió el juego): la
+  primera línea «Prueba de obra: N bien, M fallas»; cada otra
+  «BIEN», «FALLA» o «NOTA» con lo que midió.
+- Después pasa por tres **vistas fijas** y escribe el nombre de cada
+  una en `estado.txt` cuando está lista (un script de afuera saca la
+  captura, como `--foto-titanes`): `escalera_costado`,
+  `jugador_arriba` (el viajero en el piso alto) y `contra_pared` (pegado
+  a la pared, del lado de la cerca). Al final, «fin».
+- La misma prueba corre en `flutter test` sobre un suelo liso
+  (`obra_probe_test.dart`): ninguna «FALLA».
+- Notas que deja: la puerta no se cierra (el hueco siempre deja pasar);
+  montado no se sube la escalera (montado no se pisa la obra, §7); si la
+  montura cabe por la puerta.
 
 ## 8. Agua (con la sesión de clima)
 
@@ -580,6 +614,9 @@ en `flutter build windows --release`.
   alcanza para cualquier plano (`guia.md` §6).
 - Escaleras y choques (2026-12-09, §7.1): todo suelo se pisa, escalera
   sobre un suelo, costados de la escalera y techos desde abajo.
+- Prueba de obra (2026-12-09, §7.2): Mayús+F12, `--prueba-obra`,
+  `prueba_obra.txt` y tres vistas; la cabeza da contra lo de arriba por
+  `headroom` (ya no con varas sólidas).
 - Pendiente, en este orden:
   1. Probarlo en `--release` (60 FPS con una casa de ladrillo y la plaza
      a la vista) y mirar a ojo los planos del juego.

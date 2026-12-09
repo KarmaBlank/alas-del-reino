@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -15,6 +16,7 @@ import '../../coop/presentation/coop_controller.dart';
 import '../../creatures/data/creature_world_adapter.dart';
 import '../../creatures/presentation/creature_controller.dart';
 import '../../flight/domain/flight_input.dart';
+import '../../flight/domain/flight_state.dart';
 import '../../interaction/domain/interact_target.dart';
 import '../../inventory/domain/inventory.dart';
 import '../../inventory/domain/item_catalog.dart';
@@ -26,7 +28,9 @@ import '../../player/domain/traveler_body.dart';
 import '../../loop/domain/shrine_field.dart';
 import '../../sky/domain/day_cycle.dart';
 import '../../world/presentation/world_game.dart';
+import '../../../core/session/test_mode.dart';
 import '../data/building_store.dart';
+import '../data/obra_probe.dart';
 import '../data/plan_meshes.dart';
 import '../data/piece_records.dart';
 import '../domain/base_grid.dart';
@@ -47,6 +51,7 @@ import 'building_view.dart';
 import 'stable_helpers.dart';
 
 part 'build_hammer.dart';
+part 'obra_probe_run.dart';
 
 /// Qué panel de la fase 9 está abierto.
 enum BuildPanel { chest, travel, gear, bags }
@@ -258,6 +263,10 @@ class BuildingController implements ChestHost {
     _up = rider.up;
 
     _updateFreeCam(dt);
+    if (probe) {
+      (_probeRun ??= _ObraProbeRun(this)).tick(dt);
+      _probeRun!.camera();
+    }
     // El martillo apunta cada cuadro (`construccion.md` §2); sin él, lo
     // que se usa con E, a 30 Hz.
     _hammer.frame(dt);
@@ -285,6 +294,29 @@ class BuildingController implements ChestHost {
       _saveWorld();
     }
     if (_playerDirty) _savePlayer();
+  }
+
+  // ── Prueba de obra (§7.2) ──────────────────────────────────────────
+
+  /// `--prueba-obra`: arma la obra de prueba, la recorre y saca las vistas.
+  static bool probe = false;
+
+  /// Carpeta de `prueba_obra.txt` y de las vistas (null: donde se abrió).
+  static String? probeDir;
+  _ObraProbeRun? _probeRun;
+
+  /// Mayús+F12 en `--prueba`: la obra de prueba delante (un suelo, una
+  /// escalera a un piso alto, una pared con puerta y una cerca). false si
+  /// no es `--prueba`.
+  bool testYard() {
+    if (!TestMode.on) return false;
+    if (game.localState.mounted) {
+      camp.say('Mayús+F12 es a pie: baja de la montura');
+      return true;
+    }
+    final why = _hammer.buildTestYard();
+    if (why != null) camp.say('Obra de prueba: $why');
+    return true;
   }
 
   // ── Modo construcción y cámara libre (§5) ─────────────────────────
@@ -677,6 +709,16 @@ class BuildingController implements ChestHost {
           ? walk.dot(toward).clamp(-1.0, 1.0)
           : _lastInput.pitch;
       climbed = WalkSurfaces.climb(ladder, feet, push, dt);
+    }
+    // Saltando bajo un piso alto o un techo, la cabeza da contra él y se
+    // vuelve a caer (§7.1).
+    final rider = game.localState.rider;
+    if (rider.mode != MotionMode.grounded && climbed == null) {
+      final most = w.headroom(me.x, me.z, feet);
+      if (most != null && feet > most) {
+        game.carry(-_pos.normalized() * (feet - most));
+        rider.climb = math.min(rider.climb, 0);
+      }
     }
     floors[_floorKey] = (d) {
       final l = f.toLocal(d * r);

@@ -304,6 +304,7 @@ class _WorldPageState extends State<WorldPage> {
       WorldGame.birdDemo ||
       BowPhoto.on ||
       ColossusController.photoDir != null ||
+      BuildingController.probe ||
       RockPhoto.dir != null ||
       CoopController.autoCreate ||
       CoopController.autoJoin != null);
@@ -721,6 +722,13 @@ class _WorldPageState extends State<WorldPage> {
     }
     // `--prueba`: la salvaje de ritmo para medir guardia y esquiva (§18.10).
     if (key == LogicalKeyboardKey.f8 && _combat.rhythmWild()) {
+      return KeyEventResult.handled;
+    }
+    // `--prueba`: Mayús+F12, la obra de prueba delante (`construccion.md`
+    // §7.2).
+    if (key == LogicalKeyboardKey.f12 &&
+        HardwareKeyboard.instance.isShiftPressed &&
+        _building.testYard()) {
       return KeyEventResult.handled;
     }
     // `--prueba`: volar a un caserío, pueblo, ciudad o ruina cercanos

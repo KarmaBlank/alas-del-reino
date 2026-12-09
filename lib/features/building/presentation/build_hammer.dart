@@ -774,9 +774,9 @@ class _Hammer {
 
   /// Enter: construye las pendientes que alcancen del andamio que se mira
   /// (o del más cercano en la obra), de abajo arriba, de un solo pago.
-  bool buildAll() {
-    if (!live) return false;
-    var sc = aim?.pending?.scaffold;
+  bool buildAll({Scaffold? only}) {
+    if (!live && only == null) return false;
+    var sc = only ?? aim?.pending?.scaffold;
     if (sc == null) {
       final b = c._state.baseAt(c._pos, extra: 2);
       for (final s in c._state.scaffolds.values) {
@@ -842,6 +842,32 @@ class _Hammer {
       c.camp.say(notes.join('  ·  '));
     }
     return true;
+  }
+
+  /// La base de la última obra de prueba.
+  int? testBase;
+
+  /// La obra de prueba (§7.2) delante del viajero: se proyecta como un
+  /// plano y se construye entera. El motivo si no se pudo, o null.
+  String? buildTestYard() {
+    final bp = ObraProbe.blueprint;
+    final turn = planTurn;
+    planTurn = 0;
+    final a = _aimPlanAhead(bp);
+    planTurn = turn;
+    if (a == null) return 'Mira hacia tierra firme';
+    if (a.why != null) return a.why;
+    final before = c._state.scaffolds.keys.toSet();
+    plan = bp;
+    _project(a);
+    Scaffold? sc;
+    for (final e in c._state.scaffolds.entries) {
+      if (!before.contains(e.key)) sc = e.value;
+    }
+    if (sc == null) return 'No se pudo proyectar';
+    testBase = sc.base;
+    buildAll(only: sc);
+    return null;
   }
 
   /// Ctrl + C (§9.3): primera esquina y luego la otra; guarda el plano.
