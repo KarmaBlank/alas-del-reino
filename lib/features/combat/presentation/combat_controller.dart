@@ -18,7 +18,9 @@ import '../../creatures/domain/creature_flight.dart';
 import '../../creatures/domain/creature_genome.dart';
 import '../../creatures/presentation/creature_controller.dart';
 import '../../villages/domain/duel.dart';
+import '../../farm/domain/farm_items.dart';
 import '../../inventory/domain/item_catalog.dart';
+import '../../liquid/domain/liquid_items.dart';
 import '../../mount/domain/ride.dart';
 import '../../flight/domain/flight_state.dart';
 import '../../world/presentation/world_game.dart';
@@ -429,6 +431,16 @@ class CombatController implements DuelHost {
 
   String? get _held => camp.inventory.slots[camp.selected.value]?.id;
 
+  /// Lo que trabaja con el clic (llenar y echar el balde, regar, arar;
+  /// `water.md` §12.4, `granja.md`): fuera de una pelea el clic es suyo,
+  /// aunque haya salvajes o cosas cerca (`combate.md` §18.28).
+  static const _workTools = {
+    LiquidItems.balde,
+    LiquidItems.baldeAgua,
+    FarmItems.regadera,
+    FarmItems.azada,
+  };
+
   static const _pureWeapons = {
     CombatItems.espada,
     CombatItems.espadaEscudo,
@@ -475,6 +487,7 @@ class CombatController implements DuelHost {
     // Con hacha o pico mirando madera, fuera de una pelea: es talar
     // (`recursos.md` §5.11), sin tajo ni estela.
     if (w.choppingTool && _mine == null && camp.aimsAtWood) return false;
+    if (_mine == null && _workTools.contains(held)) return false;
     if (w.isBow) {
       if (camp.inventory.count(CombatItems.flecha) <= 0) {
         creatures.say('No tienes flechas', detail: 'Palo y pedernal, a mano (×8)');

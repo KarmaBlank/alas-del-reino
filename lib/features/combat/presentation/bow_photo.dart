@@ -67,11 +67,15 @@ abstract final class BowPhoto {
   static bool get lookDown =>
       (ground && _shown >= 1) || (bucket && (_name?.contains('suelo') ?? false));
 
-  /// Con `--foto-balde`, la inclinación del balde que manda (null: la del
-  /// juego): a tope en los pasos «echa».
-  static double? get pourTilt => bucket && (_name?.contains('echa') ?? false)
-      ? HangPose.pourAngle
-      : null;
+  /// La inclinación del balde que manda en las fotos (null: la del
+  /// juego): a tope en los pasos «balde…echa» (`--foto-balde` y
+  /// `--foto-armas`).
+  static double? get pourTilt {
+    final n = _name;
+    return n != null && n.startsWith('balde') && n.contains('echa')
+        ? HangPose.pourAngle
+        : null;
+  }
 
   /// `--foto-balde` (§18.28): el balde con la boca arriba al frente, lleno,
   /// echando, en 3.ª persona y mirando al suelo (al final: la cámara se
@@ -166,6 +170,10 @@ abstract final class BowPhoto {
       ('${name}_reposo', id, null, null, false),
       ('${name}_golpe', id, null, ChopSwing.impactAt, false),
     ],
+    // El balde colgado del asa (§18.28).
+    ('balde_vacio', LiquidItems.balde, null, null, false),
+    ('balde_lleno', LiquidItems.baldeAgua, null, null, false),
+    ('balde_lleno_echa', LiquidItems.baldeAgua, null, null, false),
     ('arco_reposo', CombatItems.arco, WeaponPose.bow(0), null, false),
     ('arco_tenso', CombatItems.arco, WeaponPose.bow(1), null, false),
     ('arco_reposo_3p', CombatItems.arco, WeaponPose.bow(0), null, true),
