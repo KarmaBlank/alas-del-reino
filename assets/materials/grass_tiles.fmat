@@ -387,7 +387,7 @@ vertex {
     float roll = 0.75 + 0.25 * sin(dot(wp - material_params.gust_origin.xyz,
                                        w) * 1.3 - material_params.time * 6.0);
     vec3 offset = (w * (0.018 + 0.03 * gust + 0.09 * g * roll) +
-                   side_w * 0.006 * flutter * (1.0 + 1.5 * g)) * breeze;
+                   side_w * 0.006 * flutter * (1.0 + 0.4 * g)) * breeze;
     sway = min(gust + 1.2 * g * roll, 1.6) * tip;
     tip_v = tip;
     blade_normal = bend;

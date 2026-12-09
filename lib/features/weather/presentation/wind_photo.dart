@@ -8,11 +8,13 @@ import '../../world/presentation/world_game.dart';
 import '../domain/wind_field.dart';
 
 /// `--foto-rafaga <carpeta>` (`clima.md` §11.5): con `--prueba`, fija el
-/// viento en «ventoso», pone la cámara baja sobre el prado mirando a favor
-/// del viento y espera la próxima ráfaga fuerte que pase por delante.
-/// Saca `rafaga_antes`, `rafaga_llega`, `rafaga_cumbre`, `rafaga_pasa` y
-/// `rafaga_despues`; anota en `medidas.txt` la ráfaga y los ms de raster
-/// de cada una. Como `--foto-rocas`: el nombre de cada vista va a
+/// viento (el de `WL_VIENTO` o «ventoso»), pone la cámara baja sobre el
+/// prado mirando a favor del viento y espera la próxima ráfaga fuerte que
+/// pase por delante. Saca `rafaga_antes`, `rafaga_llega`, `rafaga_cumbre`,
+/// `rafaga_pasa` y `rafaga_despues`, más una secuencia `seq_NN` cada
+/// 0,6 s alrededor de la cumbre (para ver el movimiento). En calma
+/// (fondo < 0,2) saca solo la secuencia `calma_NN`. Anota en
+/// `medidas.txt` la ráfaga y los ms de raster. Como `--foto-rocas`: el nombre de cada vista va a
 /// `estado.txt` y un script de afuera saca la captura.
 class WindPhoto {
   WindPhoto(this.game);
@@ -20,8 +22,13 @@ class WindPhoto {
   /// Carpeta de las fotos (null: apagado).
   static String? dir;
 
-  /// El viento de fondo de las fotos (ventoso).
-  static const base = 0.65;
+  /// El viento de fondo de las fotos si `WL_VIENTO` no dice otro.
+  static const defaultBase = 0.65;
+
+  /// Separación de los cuadros de la secuencia (s).
+  static const seqStep = 0.6;
+
+  double? _base;
 
   final WorldGame game;
 
@@ -49,10 +56,12 @@ class WindPhoto {
         }
       };
     }
-    weather?.windBaseOverride = base;
+    if (weather == null) return;
+    final base = _base ??= weather.windBaseOverride ?? defaultBase;
+    weather.windBaseOverride = base;
     if (_shots.isEmpty) {
-      if (_clock < 25 || weather == null) return;
-      _plan(weather.seed);
+      if (_clock < 25) return;
+      _plan(weather.seed, base);
       if (_shots.isEmpty) {
         _note('sin ráfaga en los próximos 3 min');
         _finish();
@@ -73,7 +82,7 @@ class WindPhoto {
   }
 
   /// La cámara y la próxima ráfaga que pasa por donde mira.
-  void _plan(int seed) {
+  void _plan(int seed, double base) {
     final player = game.localState.active.position;
     final up = player.normalized();
     final dir = WindField.direction - up * WindField.direction.dot(up);
@@ -90,6 +99,13 @@ class WindPhoto {
     // El punto donde se mira la ráfaga: un poco delante del viajero.
     final spot = over(player + dir * 4, 0);
     final now = game.worldTime;
+    if (base < 0.2) {
+      for (var i = 0; i < 12; i++) {
+        _shots.add(('calma_${'$i'.padLeft(2, '0')}', now + 5 + i * seqStep));
+      }
+      _note('calma (fondo $base): secuencia de 12 cuadros cada $seqStep s');
+      return;
+    }
     double? start, peakAt, end;
     var peak = 0.0;
     for (var t = now + 8; t < now + 180; t += 0.1) {
@@ -120,6 +136,22 @@ class WindPhoto {
       ..add(('rafaga_cumbre', peakAt))
       ..add(('rafaga_pasa', peakAt + (end - peakAt) * 0.6))
       ..add(('rafaga_despues', end + 3));
+    for (var i = 0; i < 13; i++) {
+      _shots.add(
+          ('seq_${'$i'.padLeft(2, '0')}', peakAt - 3.6 + i * seqStep + 0.05));
+    }
+    _shots.sort((a, b) => a.$2.compareTo(b.$2));
+    // Cuánto giraba la fase del temblor de hojas de antes (eaf5bf2:
+    // sin(time·(2,7 + 4·ráfaga))) contra el de ahora (2,7 rad/s fijo).
+    var spin = 0.0;
+    for (var t = start; t < end; t += 0.05) {
+      final g0 = WindField.gustAt(spot, t, base, seed: seed);
+      final g1 = WindField.gustAt(spot, t + 0.05, base, seed: seed);
+      final rate = (t + 0.05) * (2.7 + 4 * g1) - t * (2.7 + 4 * g0);
+      spin = rate.abs() / 0.05 > spin ? rate.abs() / 0.05 : spin;
+    }
+    _note('temblor de hojas: antes hasta ${spin.toStringAsFixed(0)} rad/s '
+        '(reloj ${now.toStringAsFixed(0)} s), ahora 2,7 rad/s fijos');
     _note('ráfaga de ${peak.toStringAsFixed(2)}, '
         '${(end - start).toStringAsFixed(1)} s, en '
         '${(start - now).toStringAsFixed(0)} s (fondo $base)');

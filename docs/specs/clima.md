@@ -470,6 +470,33 @@ oyen las mismas ráfagas a la vez; no viaja nada nuevo por la red.
   lean `WindUniforms` o `WeatherRig.windGustAt`. El empujón al vuelo
   sigue siendo el de tormenta (§10.9).
 
+### 11.3.1 Más viento = más amplitud, nunca más frecuencia (2026-12-09)
+
+El dueño: con viento fuerte las hojas «tiemblan muchísimo». Causa
+(eaf5bf2): el temblor de hojas era `sin(time·(2,7 + 4·ráfaga))`. La
+fase es `time × frecuencia`, y con el reloj del mundo en miles de
+segundos, un cambio mínimo de la ráfaga corre la fase cientos de
+radianes: la velocidad real de giro es `2,7 + 4g + 4·time·g'`, cientos o
+miles de rad/s mientras la ráfaga sube o baja.
+
+Regla para todo lo que se mece con el viento (pasto, copas, hojas,
+banderas, humo): **la frecuencia es fija** (o, si alguna vez tiene que
+cambiar, se integra una fase acumulada en Dart y se pasa como uniform).
+El viento solo escala **amplitudes** e **inclinación**.
+
+- Copas (`scenery.fmat`): el vaivén lento de siempre (≈1,1 rad/s) crece
+  ×(1 + 0,8·fondo + 1,2·ráfaga). La ráfaga dobla la copa a favor del
+  viento al paso del frente (sube y baja en 3–11 s), con un cabeceo
+  lento (≈0,8 rad/s, antes 4,7).
+- Hojas: temblor a 2,7 rad/s fijos y amplitud ×(1 + 0,3·ráfaga) (antes
+  ×2,5).
+- Pasto (`grass_tiles.fmat`): ya tenía las frecuencias fijas; el
+  aleteo de costado sube ×(1 + 0,4·ráfaga) (antes ×2,5) y lo grande es
+  la inclinación y la ola que corre con el frente.
+- `--foto-rafaga` anota en `medidas.txt` cuánto giraba la fase antes
+  para esa ráfaga y saca una secuencia de cuadros cada 0,6 s; con
+  `WL_VIENTO=calma`, la secuencia en calma.
+
 ### 11.4 Rendimiento
 
 Por vértice de pasto y de planta: 4 frentes con un producto punto y un
