@@ -80,7 +80,11 @@ class SceneryTreeSource implements ResourceNodeSource {
 
   void _build(PatchKey key) {
     if (!_pending.add(key)) return;
-    final keepouts = PracticeSite.keepoutsOf(sampler);
+    // El claro de práctica y los asentamientos (`aldeas_y_liga.md` §14.10).
+    final keepouts = [
+      ...PracticeSite.keepoutsOf(sampler),
+      ...SceneryClearings.all,
+    ];
     unawaited(compute(
             _buildPatch, (sampler: sampler, key: key, keepouts: keepouts))
         .then((list) {

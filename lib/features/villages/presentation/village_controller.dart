@@ -19,6 +19,7 @@ import '../../interaction/domain/interact_target.dart';
 import '../../inventory/domain/inventory.dart';
 import '../../inventory/domain/item_catalog.dart';
 import '../../planet/domain/planet_config.dart';
+import '../../scenery/domain/scenery_keepout.dart';
 import '../../sky/domain/day_cycle.dart';
 import '../../world/presentation/world_game.dart';
 import '../data/person_mesh.dart';
@@ -98,6 +99,12 @@ class VillageController {
   final ValueNotifier<VillageHud?> hud = ValueNotifier(null);
   final ValueNotifier<VillagePanel?> panel = ValueNotifier(null);
 
+  /// Lo que dice en voz alta el vecino más cercano: un solo globo a la
+  /// vez, abajo al centro (§14.4).
+  final ValueNotifier<({String who, String line})?> speech =
+      ValueNotifier(null);
+  double _speechUntil = 0;
+
   /// Opciones que agregan otros sistemas al hablar con alguien (la
   /// granja: contratar a un pariente, `granja.md` §9.4). Cada una
   /// devuelve el mensaje que se muestra después (o null).
@@ -129,6 +136,7 @@ class VillageController {
 
   void dispose() {
     _save();
+    SceneryClearings.put(_clearingOwner, const []);
     game.scene.remove(_root);
     game
       ..onVillageFrame = null
@@ -166,10 +174,15 @@ class VillageController {
       _legendAt = _clock + 1;
       _scanLegends(world);
     }
+    _uploadPart();
     _animatePeople(dt);
     _animateSmoke();
     _stepLegends(dt);
     _windows.emissiveFactor = _windowGlow();
+    if (speech.value != null &&
+        (_clock > _speechUntil || panel.value != null)) {
+      speech.value = null;
+    }
     if (hud.value != null && _invite == null && _clock > _hudUntil) {
       hud.value = null;
     }
@@ -186,13 +199,26 @@ class VillageController {
     _seed = config.seed;
     _world = null;
     _progress = _store.load(config.seed);
+    SceneryClearings.put(_clearingOwner, const []);
     try {
       final world = await _plan(config);
-      if (_seed == config.seed) _world = world;
+      if (_seed == config.seed) {
+        _world = world;
+        // Un claro sin árboles alrededor de cada asentamiento (§14.10).
+        final r = config.radius;
+        SceneryClearings.put(_clearingOwner, [
+          for (final v in world.villages)
+            if (v.buildings.isNotEmpty)
+              SceneryKeepout(v.direction * (r + v.ground),
+                  v.direction * (r + v.ground), v.clearRadius),
+        ]);
+      }
     } finally {
       _loading = false;
     }
   }
+
+  static const _clearingOwner = 'aldeas';
 
   void _save() {
     final seed = _seed;
@@ -212,6 +238,7 @@ class VillageController {
       if (n != null) _root.remove(n);
     }
     _villageNodes.clear();
+    _parts.clear();
     _people.clear();
     _bodies?.clearInstances();
     _heads?.clearInstances();
@@ -227,6 +254,7 @@ class VillageController {
     _legends.clear();
     _invite = null;
     panel.value = null;
+    speech.value = null;
   }
 
   void _notice(String line, {String? detail, double secs = 4}) {
@@ -269,11 +297,20 @@ class VillageController {
 
   void _scanVillages(VillageWorld world) {
     final r = game.config!.radius;
-    for (final v in world.near(_me, forget, r)) {
-      if (v.buildings.isEmpty && v.kind == VillageKind.camp) continue;
-      if (_villageNodes.containsKey(v.id) || _building.contains(v.id)) continue;
-      if (_distanceTo(v) > _reachOf(v)) continue;
-      _buildVillage(v, r);
+    // De a uno, el más cercano primero: cada aldea se arma en un isolate y
+    // se sube en trozos, uno por cuadro (§14.6).
+    if (_building.isEmpty && _parts.isEmpty) {
+      Village? next;
+      var nd = double.infinity;
+      for (final v in world.near(_me, forget, r)) {
+        if (v.buildings.isEmpty && v.kind == VillageKind.camp) continue;
+        if (_villageNodes.containsKey(v.id)) continue;
+        final d = _distanceTo(v);
+        if (d > _reachOf(v) || d >= nd) continue;
+        nd = d;
+        next = v;
+      }
+      if (next != null) _buildVillage(next, r);
     }
     final gone = <int>[];
     for (final e in _villageNodes.entries) {
@@ -281,9 +318,11 @@ class VillageController {
       if (d > forget) {
         gone.add(e.key);
       } else {
-        final solid = e.value?.children.firstOrNull;
-        solid?.shadowCastingMode =
+        final mode =
             d < shadowReach ? ShadowCastingMode.on : ShadowCastingMode.off;
+        for (final part in e.value?.children ?? const <Node>[]) {
+          if (part.name == 'aldea-malla') part.shadowCastingMode = mode;
+        }
       }
     }
     for (final id in gone) {
@@ -304,31 +343,44 @@ class VillageController {
     _building.add(v.id);
     final seed = _seed;
     try {
-      final meshes = await compute(_villageMeshes, (radius: radius, village: v));
+      final parts = await compute(_villageMeshes, (radius: radius, village: v));
       if (seed != _seed) return;
       final node = Node(name: 'aldea-${v.id}');
-      for (final (m, mat) in [(meshes.solid, _solid), (meshes.windows, _windows)]) {
-        if (m.indices.isEmpty) continue;
-        node.add(Node(
-          name: 'aldea-malla',
-          mesh: Mesh(
-            MeshGeometry.fromMeshData(MeshData.build(
-              positions: m.positions,
-              normals: m.normals,
-              colors: m.colors,
-              texCoords: m.uvs,
-              indices: m.indices,
-            )),
-            mat,
-          ),
-        )
-          ..shadowCastingMode = ShadowCastingMode.off
-          ..layers = RenderLayers.clouds);
-      }
       _villageNodes[v.id] = node;
       _root.add(node);
+      for (final part in parts) {
+        _parts.add((node, part));
+      }
     } finally {
       _building.remove(v.id);
+    }
+  }
+
+  /// Trozos de aldea por subir a la GPU, uno por cuadro (§14.6).
+  final List<(Node, VillageMeshes)> _parts = [];
+
+  void _uploadPart() {
+    if (_parts.isEmpty) return;
+    final (node, meshes) = _parts.removeAt(0);
+    // Si la aldea ya se olvidó, su trozo no se sube.
+    if (node.parent == null) return;
+    for (final (m, mat) in [(meshes.solid, _solid), (meshes.windows, _windows)]) {
+      if (m.indices.isEmpty) continue;
+      node.add(Node(
+        name: 'aldea-malla',
+        mesh: Mesh(
+          MeshGeometry.fromMeshData(MeshData.build(
+            positions: m.positions,
+            normals: m.normals,
+            colors: m.colors,
+            texCoords: m.uvs,
+            indices: m.indices,
+          )),
+          mat,
+        ),
+      )
+        ..shadowCastingMode = ShadowCastingMode.off
+        ..layers = RenderLayers.clouds);
     }
   }
 
@@ -793,20 +845,7 @@ class VillageController {
       var side = me - up * me.dot(up);
       if (side.length2 < 1e-12) side = best.basis.$1;
       side.normalize();
-      var foot = up;
-      for (var t = 0; t < 16; t++) {
-        final ang = t * math.pi / 8;
-        final (e1, e2) = best.basis;
-        final dir = t == 0
-            ? side
-            : ((e1 * math.cos(ang) + e2 * math.sin(ang))..normalize());
-        final c = (up + dir * ((best.radius + 4) / r))..normalize();
-        final g = game.flightWorld.surfaceRadius(c) - r;
-        if (g > 0.8) {
-          foot = c;
-          break;
-        }
-      }
+      final foot = _edgeSpot(best, side, r) ?? up;
       _jumpSpot = (foot * game.flightWorld.surfaceRadius(foot), up * r);
       game.respawn();
       _jumpSpot = null;
@@ -820,6 +859,38 @@ class VillageController {
       return true;
     }
     return false;
+  }
+
+  /// Un punto en seco, pasando el edificio más lejano (muralla incluida),
+  /// a ≥ 3 u de todo muro y calle y en suelo parejo; empieza por el lado
+  /// [side] y gira. Null si no hay ninguno (§14.9).
+  vm.Vector3? _edgeSpot(Village v, vm.Vector3 side, double r) {
+    final (e1, e2) = v.basis;
+    final edge = v.clearRadius -
+        (v.kind == VillageKind.ruin ? 3 : Village.clearMargin);
+    final a0 = math.atan2(side.dot(e2), side.dot(e1));
+    vm.Vector3 at(double u, double w) =>
+        (v.direction + (e1 * u + e2 * w) / r)..normalize();
+    double g(double u, double w) => game.flightWorld.surfaceRadius(at(u, w)) - r;
+    vm.Vector3? dry;
+    for (final out in [4.0, 7.0, 11.0]) {
+      for (var t = 0; t < 16; t++) {
+        // 0, +1, −1, +2, −2…: lo más cerca posible de tu lado.
+        final step = (t + 1) ~/ 2 * (t.isOdd ? 1 : -1);
+        final ang = a0 + step * math.pi / 8;
+        final u = math.cos(ang) * (edge + out), w = math.sin(ang) * (edge + out);
+        final h = g(u, w);
+        if (h <= 0.8) continue;
+        dry ??= at(u, w);
+        if (!v.clearOf(u, w, 3)) continue;
+        // Parejo: sin barranco ni pared de roca delante.
+        final hu = g(u + math.cos(ang) * 1.5, w + math.sin(ang) * 1.5);
+        final hd = g(u - math.cos(ang) * 1.5, w - math.sin(ang) * 1.5);
+        if ((hu - h).abs() > 1.2 || (hd - h).abs() > 1.2) continue;
+        return at(u, w);
+      }
+    }
+    return dry;
   }
 
   // ── En la brújula (§14.5) ──────────────────────────────────────────
@@ -897,6 +968,8 @@ class VillageController {
     who
       ..said = VillageChatter.pick(lines, _chatterSalt >> 8, who.said)
       ..sayUntil = _clock + chatterLasts;
+    speech.value = (who: '${p.name} · ${folk.name}', line: who.said!);
+    _speechUntil = who.sayUntil;
   }
 
   // ── Estelas de las ruinas (§14.3) ──────────────────────────────────
@@ -1634,15 +1707,6 @@ class VillageController {
     for (final s in _people) {
       if (s.fade < 0.9 || s.distance > 25) continue;
       final p = s.person;
-      final said = s.said;
-      if (said != null && s.sayUntil > _clock && s.visible) {
-        final pos = _worldPos(s);
-        out.add((
-          at: pos + pos.normalized() * (0.42 * s.tall * s.village.scale),
-          name: '«$said»',
-          far: (s.distance / chatterReach).clamp(0.0, 1.0) * 0.5,
-        ));
-      }
       String? label;
       if (p.role == VillagerRole.master) {
         final m = _memberFor(p);
@@ -1746,8 +1810,8 @@ Future<CreatureMeshData> _legendMeshAsync(int number, int seed) =>
     Isolate.run(() => _legendMesh(number, seed));
 
 // Corre en un isolate.
-VillageMeshes _villageMeshes(_VillageJob job) =>
-    VillageMeshBuilder(job.radius).build(job.village);
+List<VillageMeshes> _villageMeshes(_VillageJob job) =>
+    VillageMeshBuilder(job.radius).buildParts(job.village);
 
 // Corre en un isolate: la malla con skinning de un legendario (fase 5).
 CreatureMeshData _legendMesh(int number, int seed) {

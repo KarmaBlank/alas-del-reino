@@ -46,15 +46,47 @@ class VillagePanelView extends StatelessWidget {
   final VillageController controller;
 
   @override
-  Widget build(BuildContext context) => ValueListenableBuilder<VillagePanel?>(
-        valueListenable: controller.panel,
-        builder: (context, p, _) => AnimatedSwitcher(
-          duration: UiMotion.change,
-          child: p == null
-              ? const SizedBox.shrink()
-              : _Panel(p, key: ValueKey(p.title)),
-        ),
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: Listenable.merge([controller.panel, controller.speech]),
+        builder: (context, _) {
+          final p = controller.panel.value, say = controller.speech.value;
+          return AnimatedSwitcher(
+            duration: UiMotion.change,
+            child: p != null
+                ? _Panel(p, key: ValueKey(p.title))
+                : say != null
+                    ? _Speech(say.who, say.line, key: ValueKey(say.line))
+                    : const SizedBox.shrink(),
+          );
+        },
       );
+}
+
+/// El globo de lo que dice un vecino al pasar (§14.4): uno a la vez,
+/// con fondo y letra de cuerpo, para que se lea sin acercarse.
+class _Speech extends StatelessWidget {
+  const _Speech(this.who, this.line, {super.key});
+  final String who, line;
+
+  @override
+  Widget build(BuildContext context) {
+    final k = UiScale.of(context);
+    return UiCard(
+      width: 520,
+      padding: EdgeInsets.fromLTRB(
+          UiSpace.lg * k, UiSpace.sm * k, UiSpace.lg * k, UiSpace.sm * k),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(who, style: UiText.detail(k)),
+          SizedBox(height: UiSpace.xs * k),
+          Text('«$line»',
+              textAlign: TextAlign.center,
+              style: UiText.body(k).copyWith(fontStyle: FontStyle.italic)),
+        ],
+      ),
+    );
+  }
 }
 
 /// Las dos piezas juntas (avisos arriba, panel abajo), para quien quiera

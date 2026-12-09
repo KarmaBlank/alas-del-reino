@@ -330,7 +330,11 @@ class SceneryRenderer {
           config: config,
           measures: _measures,
           // El claro de práctica queda despejado (`tutorial_combate.md` §2).
-          keepouts: PracticeSite.keepoutsFor(config),
+          // y los asentamientos (`aldeas_y_liga.md` §14.10).
+          keepouts: [
+            ...PracticeSite.keepoutsFor(config),
+            ...SceneryClearings.all,
+          ],
           pieces: [for (final p in pieces) (key: p.key, near: p.near)],
         ));
         for (var i = 0; i < pieces.length; i++) {

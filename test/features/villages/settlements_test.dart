@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:alas_del_reino/features/planet/domain/planet_config.dart';
@@ -159,6 +160,42 @@ void main() {
       expect(dead.buildings.any((b) => b.kind == BuildingKind.tower), isTrue);
       expect(world.chronicles[f.id].chapters, hasLength(4));
       expect(world.chronicles[f.id].fell, isNotNull);
+    }
+  });
+
+  test('la malla sale en trozos que suman lo mismo (§14.6)', () {
+    final b = VillageMeshBuilder(config.radius);
+    final city = scattered().firstWhere((v) => v.kind == VillageKind.metropolis);
+    final whole = b.build(city);
+    final parts = b.buildParts(city);
+    expect(parts.length, greaterThan(2));
+    expect(parts.fold<int>(0, (n, p) => n + p.solid.vertexCount),
+        whole.solid.vertexCount);
+    expect(parts.fold<int>(0, (n, p) => n + p.windows.vertexCount),
+        whole.windows.vertexCount);
+    for (final p in parts) {
+      // Un trozo: ≤ 4000 vértices más el último edificio.
+      expect(p.solid.vertexCount, lessThan(6000));
+    }
+  });
+
+  test('claro sin árboles y borde libre para F12 (§14.9, §14.10)', () {
+    for (final v in scattered()) {
+      final cr = v.clearRadius;
+      for (final b in v.buildings) {
+        final reach = Vector2(b.u, b.v).length;
+        // Toda casa queda dentro del claro con ≥ 8 u de margen.
+        expect(cr, greaterThanOrEqualTo(reach + Village.clearMargin - 1e-6));
+        expect(v.clearOf(b.u, b.v, 0), isFalse);
+      }
+      // Pasando el borde, sin muros ni calles cerca, en algún lado.
+      final edge = cr - Village.clearMargin;
+      var some = false;
+      for (var t = 0; t < 16 && !some; t++) {
+        final a = t * math.pi / 8;
+        some = v.clearOf((edge + 4) * math.cos(a), (edge + 4) * math.sin(a), 3);
+      }
+      expect(some, isTrue, reason: v.name);
     }
   });
 

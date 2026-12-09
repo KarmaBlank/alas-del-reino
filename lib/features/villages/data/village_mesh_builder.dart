@@ -39,9 +39,21 @@ class VillageMeshBuilder {
 
   final double planetRadius;
 
-  VillageMeshes build(Village v) {
+  VillageMeshes build(Village v) => buildParts(v, maxVertices: 1 << 30).first;
+
+  /// Lo mismo en trozos de ≤ ~[maxVertices] vértices sólidos (edificios
+  /// enteros, en el orden del plan): el controlador sube uno por cuadro
+  /// para que llegar a una ciudad no dé un tirón (§14.6).
+  List<VillageMeshes> buildParts(Village v, {int maxVertices = 4000}) {
     final culture = Culture.of(v.culture);
-    final solid = _Builder(), glow = _Builder();
+    final parts = <VillageMeshes>[];
+    var solid = _Builder(), glow = _Builder();
+    void cut() {
+      parts.add(VillageMeshes(solid.finish(), glow.finish()));
+      solid = _Builder();
+      glow = _Builder();
+    }
+
     final rng = math.Random(v.id * 7717 + 3);
     final (e1, e2) = v.basis;
     // Las medidas de detalle están pensadas para escala 1: cada edificio se
@@ -49,6 +61,7 @@ class VillageMeshBuilder {
     final k = v.scale;
     _streets(v, culture, solid);
     for (final world in v.buildings) {
+      if (solid._count >= maxVertices) cut();
       final up = v.at(world.u, world.v, planetRadius);
       final origin = up * planetRadius;
       var f = e1 * math.cos(world.yaw) + e2 * math.sin(world.yaw);
@@ -83,7 +96,8 @@ class VillageMeshBuilder {
       _plaza(_Frame(up * planetRadius, f, s, up, k: k, h0: v.ground), v.ground,
           culture, solid);
     }
-    return VillageMeshes(solid.finish(), glow.finish());
+    cut();
+    return parts;
   }
 
   // ---------------------------------------------------------------------
@@ -323,7 +337,7 @@ class VillageMeshBuilder {
     final top = _mix(_rgb(0xb49c78, 1), _rgb(c.trim, 1), 0.15);
     final side = _mix(top, _rgb(0x6e5a44, 1), 0.5);
     final half = v.streetWidth / 2;
-    final lift = 0.02 * v.scale, skirt = 0.35 * v.scale;
+    final lift = 0.04 * v.scale, skirt = 0.5 * v.scale;
     Vector3 world(double u, double w, double h) =>
         v.at(u, w, planetRadius) * (planetRadius + h);
     for (final line in v.streets) {

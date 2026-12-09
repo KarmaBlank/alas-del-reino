@@ -468,8 +468,12 @@ del atlas (en orden de semilla):
   en vez de quedarse quietos. Es fórmula, sin huesos.
 - **Sereno**: en los pueblos y ciudades, uno trabaja de noche (horario
   corrido 12 h) y da vueltas por la plaza (`Villager.patrol`).
-- **Hablan solos**: cada ~3 s, un aldeano quieto a ≤ 8 u dice una línea
-  corta encima de su cabeza durante 3,5 s (`VillageChatter`): saludos
+- **Hablan solos**: cada ~3 s, el aldeano más cercano a ≤ 10 u dice una
+  línea corta durante 3,5 s (`VillageChatter`). Va en **un solo globo**
+  con fondo, abajo al centro donde sale el panel del aldeano («Nombre ·
+  raza» y la frase en letra de cuerpo); nunca dos a la vez y se esconde
+  al abrir un panel. Prueba del 2026-12-08: como marca sobre la cabeza
+  salía chica y dos frases se encimaban. Son saludos
   según la hora, su oficio, su raza, rumores de otro asentamiento
   cercano («Hay un caserío de Silvanos a unas 1200 u al este») o de
   ruinas («Dicen que los Antiguos vivían al norte»). Los rumores ayudan
@@ -520,9 +524,9 @@ del atlas (en orden de semilla):
 |---|---|---|
 | Humo (todos) | 1 | ≤ 0,05 ms (≤ 320 bocanadas) |
 | Luces lejanas (todas) | 1 | ≤ 0,02 ms |
-| Mallas de asentamientos cercanos | 2 c/u, 2–4 cargados a la vez | — |
+| Mallas de asentamientos cercanos | 2 por trozo; ciudad ~5 trozos, caserío 1 | subir 1 trozo por cuadro |
 | Aldeanos | los mismos 2 de §10 | ≤ 0,15 ms |
-| Charla suelta | 0 (marcas de texto) | despreciable |
+| Charla suelta | 0 (un globo del HUD) | despreciable |
 
 - Armar el mundo de las aldeas con los asentamientos nuevos: ≤ 1 s en
   el isolate al cargar el planeta (medido en la prueba, en debug:
@@ -531,6 +535,13 @@ del atlas (en orden de semilla):
   (`ProtectedZones.fromVillages` los recorre todos): ~190 zonas en vez
   de ~70.
 - Nada nuevo en el reflejo ni en la sombra.
+- **Carga sin tirón**: se arma un asentamiento a la vez, el más cercano
+  primero, en un isolate, partido en trozos de ~4000 vértices (edificios
+  enteros, `VillageMeshBuilder.buildParts`); el controlador sube **un
+  trozo por cuadro**. Prueba del 2026-12-08: al llegar a una ciudad
+  bajaba a 40–43 FPS unos segundos. Una ciudad pesa ~17 000 vértices
+  (~5 trozos). Los trozos también se recortan por cámara dentro de la
+  ciudad.
 
 ### 14.7 Coop y guardado
 
@@ -562,7 +573,11 @@ del atlas (en orden de semilla):
 Solo con `--prueba`, **F12** te deja **a pie y desmontado** (el ave
 espera a tu lado, como al reaparecer) en el borde del asentamiento más
 cercano del tipo que toca, ~4 u pasando su última casa, en seco y
-mirando a su centro. Cada pulsación pasa al siguiente: caserío, pueblo,
+mirando a su centro. El punto queda pasando el edificio más lejano
+(muralla incluida), a ≥ 3 u de todo muro y calle (`Village.clearOf`) y
+en suelo parejo; si no hay a 4 u, prueba a 7 y a 11. Prueba del
+2026-12-08: en un pueblo de nieve te dejó junto a una franja gris que
+cruzaba la vista. Cada pulsación pasa al siguiente: caserío, pueblo,
 ciudad, ruina (si no hay de un tipo, salta al otro). Un aviso dice cuál
 es, su raza y a cuánto estaba. F11 es de los titanes (`colosales.md`).
 Prueba del 2026-12-08: dejarte volando no servía (el ave seguía de largo
@@ -598,10 +613,18 @@ diseñaron para el viajero de 0,2 u y hoy mide 0,49 u
   almenas, puertas donde salen las calles principales y torres en las
   puertas y las esquinas. 28–36 personas.
 - **Calles**: cinta del color del camino que sigue el suelo, con faldón
-  hacia abajo para que no flote (`Village.streets`).
+  de 0,5 × k hacia abajo para que no flote (`Village.streets`). La cinta
+  es plana de lado a lado: cada punto se apoya en lo más alto entre el
+  centro y los dos bordes, así en una ladera no queda medio enterrada
+  (se veía como una franja gris cortada por la nieve).
 - Las aldeas de la liga y las ruinas siguen en anillos, solo más grandes.
 - **Pendiente**: las casas, como siempre (0,35); la muralla y sus
   torres aceptan 0,6.
-- Pendiente: los árboles y el pasto todavía crecen dentro de los pueblos
-  (la escenografía no tiene gancho para despejar). Queda para la sesión
-  de escenografía.
+- **Claro sin árboles**: cada asentamiento registra un claro
+  (`SceneryClearings`, en `scenery/domain/scenery_keepout.dart`) de
+  radio = borde del edificio más lejano + 10 u (las ruinas + 3 u: el
+  bosque encima es parte de su encanto). La escenografía y los árboles
+  que se talan no ponen nada adentro. Prueba del 2026-12-08: un caserío
+  quedó tapado por el bosque. Los parches lejanos armados antes de que
+  termine el plan (< 1 s al cargar) pueden tener árboles; la versión
+  cercana se arma después y sale despejada. El pasto sigue.

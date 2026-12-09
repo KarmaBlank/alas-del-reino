@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:vector_math/vector_math.dart';
@@ -260,6 +261,41 @@ class Village {
 
   /// Hasta dónde llegan sus casas (u).
   final double radius;
+
+  /// Margen sin árboles alrededor de cada casa (u, §14.10).
+  static const clearMargin = 10.0;
+
+  /// Radio del claro que la escenografía deja vacío: hasta el borde del
+  /// edificio más lejano más [clearMargin] (las ruinas, más justo: el
+  /// bosque que las tapa es parte de su encanto).
+  double get clearRadius {
+    var far = 0.0;
+    for (final b in buildings) {
+      final reach = math.sqrt(b.u * b.u + b.v * b.v) +
+          0.5 * math.sqrt(b.width * b.width + b.depth * b.depth);
+      if (reach > far) far = reach;
+    }
+    return far + (kind == VillageKind.ruin ? 3 : clearMargin);
+  }
+
+  /// Si el punto (u, v) del plano local queda a más de [margin] u de todo
+  /// edificio (muralla incluida) y de toda calle: donde F12 te puede
+  /// dejar sin un muro pegado a la cara (§14.9).
+  bool clearOf(double u, double v, double margin) {
+    for (final b in buildings) {
+      final du = u - b.u, dv = v - b.v;
+      final r = 0.5 * math.sqrt(b.width * b.width + b.depth * b.depth) + margin;
+      if (du * du + dv * dv < r * r) return false;
+    }
+    final rs = streetWidth / 2 + margin;
+    for (final line in streets) {
+      for (var i = 0; i + 1 < line.length; i += 3) {
+        final du = u - line[i], dv = v - line[i + 1];
+        if (du * du + dv * dv < rs * rs) return false;
+      }
+    }
+    return true;
+  }
   final List<Building> buildings;
   final List<Villager> people;
 

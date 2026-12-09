@@ -958,22 +958,29 @@ class VillagePlanner {
     }
 
     /// Una calle de (u0, v0) a (u1, v1), con un punto por unidad.
+    var streetW = 0.0;
     void street(double u0, double v0, double u1, double v1) {
       final len = math.sqrt((u1 - u0) * (u1 - u0) + (v1 - v0) * (v1 - v0));
       final n = math.max(1, len.ceil());
       final out = Float32List((n + 1) * 3);
+      // La calle es plana de lado a lado: se apoya en lo más alto entre el
+      // centro y los dos bordes, para que en una ladera no quede medio
+      // enterrada (el borde de abajo lo tapa el faldón), §14.10.
+      final half = streetW / 2;
+      final su = len < 1e-9 ? 0.0 : -(v1 - v0) / len * half;
+      final sv = len < 1e-9 ? 0.0 : (u1 - u0) / len * half;
       for (var i = 0; i <= n; i++) {
         final u = u0 + (u1 - u0) * i / n, v = v0 + (v1 - v0) * i / n;
         out[i * 3] = u;
         out[i * 3 + 1] = v;
-        out[i * 3 + 2] = h(u, v);
+        out[i * 3 + 2] =
+            math.max(h(u, v), math.max(h(u + su, v + sv), h(u - su, v - sv)));
       }
       streets.add(out);
     }
 
     double size(double a, double b) => a + rng.nextDouble() * (b - a);
     final ring0 = (big ? 3.6 : 2.8) * k;
-    var streetW = 0.0;
     var plazaR = (city ? 2.0 : (metro ? 1.8 : 1.0)) * k;
     // Trabajo de los vecinos de un caserío: la huerta.
     final fields = <Building>[];
