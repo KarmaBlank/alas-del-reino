@@ -102,9 +102,13 @@ conseguir una montura acuática»): la sección Criaturas suma la línea
 peces (pesca con caña) · el Códice dice dónde vive cada una»
 (`criaturas.md` §5.1.1 y §8.2.1).
 
-**Zoom a pie** (pedido del dueño, 2026-12-06): a pie la rueda recorre la
-barra, así que **Mayús + rueda** hace zoom siempre (volando, la rueda
-sola sigue haciendo zoom). Si una tecla cambia en un spec, se
+**Vista con F3** (pedido del dueño, 2026-12-09, `primera_persona.md`
+§3.2; reemplaza el «Mayús + rueda» del 2026-12-06): la rueda solo
+recorre la barra (a pie, también corriendo o saltando) y nunca hace
+zoom; **F3** alterna 1.ª persona → 3.ª detrás → 3.ª de frente, a pie y
+montado. En la sección Cámara: «F3 · cambiar la vista: 1.ª persona → 3.ª
+detrás → 3.ª de frente»; en Recursos: «1–8 o rueda · elegir en la barra
+(también corriendo o saltando)». Si una tecla cambia en un spec, se
 cambia también aquí (`lib/features/guide/domain/controls.dart`).
 
 ## 5. Código

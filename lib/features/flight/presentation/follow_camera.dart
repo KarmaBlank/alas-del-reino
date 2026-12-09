@@ -5,6 +5,7 @@ import 'package:vector_math/vector_math.dart' as vm;
 
 import '../../../core/math/smooth_follow.dart';
 import '../domain/camera_clearance.dart';
+import '../domain/camera_view.dart';
 
 import '../domain/flight_state.dart';
 import '../domain/flight_world.dart';
@@ -61,6 +62,24 @@ class FollowCamera {
   double _lookPitch = 0;
   double _idle = 99;
   double _zoom = 1;
+
+  /// 3.ª persona de frente (F3, `primera_persona.md` §3.2): la cámara
+  /// va delante del viajero, en el mismo rumbo, mirándole la cara. En
+  /// 1.ª persona no cuenta (queda puesta para que el paso de frente a 1.ª
+  /// vaya de la cara a los ojos, sin dar la vuelta).
+  bool facing = false;
+  bool _wasFacing = false;
+
+  /// La vista de ahora (1.ª, 3.ª detrás o 3.ª de frente).
+  CameraView get cameraView =>
+      CameraView.of(firstPerson: firstPerson, facing: facing);
+
+  /// F3: pasa a la vista siguiente (1.ª → detrás → de frente → 1.ª).
+  void cycleView() {
+    final next = cameraView.next;
+    firstPerson = next.firstPerson;
+    if (!next.firstPerson) facing = next.facing;
+  }
 
   /// Radianes por píxel (se ajusta en el menú, Esc).
   static double sensitivity = defaultSensitivity;
@@ -254,12 +273,16 @@ class FollowCamera {
     // Manejando con la cámara tampoco sigue la inclinación del vuelo: la
     // cámara manda y el ave la sigue (si no, mirar abajo hacía picar,
     // la cámara bajaba con el ave y picaba más).
-    final follow = steering ? 0.0 : (s.isFalling ? 0.35 : 0.9);
+    // De frente tampoco: la cara del viajero queda a la altura de siempre.
+    final follow =
+        steering || facing ? 0.0 : (s.isFalling ? 0.35 : 0.9);
     final wantedPitch =
         s.pitchAngle.clamp(-1.3, 1.0) * follow * _air * behind;
     _pitch += (wantedPitch - _pitch) * (1 - math.exp(-5 * dt));
     final along = heading * math.cos(_pitch) + up * math.sin(_pitch);
-    var back = -along * (distance * _zoom) + up * (height * _zoom);
+    // De frente (F3): el mismo lugar, pero delante del viajero.
+    var back = (facing ? along : -along) * (distance * _zoom) +
+        up * (height * _zoom);
     if (_lookPitch != 0) {
       final side = back.cross(up);
       if (side.length2 > 1e-8) {
@@ -277,8 +300,8 @@ class FollowCamera {
     }
     var desired = anchor + back;
     // Sobre el hombro al apuntar (§17.9): solo en 3.ª persona.
-    _shoulder += (shoulderAim.clamp(0.0, 1.0) * (1 - firstPersonAmount) -
-            _shoulder) *
+    final aim = facing ? 0.0 : shoulderAim.clamp(0.0, 1.0);
+    _shoulder += (aim * (1 - firstPersonAmount) - _shoulder) *
         (1 - math.exp(-10 * dt));
     final shoulderShift = vm.Vector3.zero();
     if (_shoulder > 1e-4) {
@@ -301,6 +324,12 @@ class FollowCamera {
     }
     // Firme: casi no se queda atrás aunque vayas rapidísimo.
     final t = 1 - math.exp(-(8 + s.speed.abs() * 1.4) * dt);
+    // De detrás a de frente (o al revés) corta al otro lado: girar
+    // alrededor pasaría por el cuerpo del viajero (§3.2).
+    if (facing != _wasFacing) {
+      _wasFacing = facing;
+      _eye = null;
+    }
     final eye = _eye == null ? desired : _eye! + (desired - _eye!) * t;
 
     // Mirando hacia otro lado, el viajero queda al centro.
@@ -308,7 +337,7 @@ class FollowCamera {
         math.min(1.0, ((1 - behind) + _lookPitch.abs()) * 2);
     final target = anchor +
         up * (0.25 * size) +
-        along * (0.4 * size * (1 - looking)) +
+        along * (facing ? 0.0 : 0.4 * size * (1 - looking)) +
         shoulderShift;
     // Hacia dónde mira: desde donde QUERÍA estar la cámara. Si el suelo la
     // empuja hacia arriba, igual sigue mirando hacia arriba (antes, en el

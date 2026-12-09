@@ -33,8 +33,7 @@ const List<(String, List<(String, String)>)> controlSections = [
     'Cámara',
     [
       ('Clic', 'capturar el mouse para mirar'),
-      ('Rueda', 'volando: zoom / primera persona'),
-      ('Mayús + rueda', 'zoom siempre (a pie la rueda es la barra)'),
+      ('F3', 'cambiar la vista: 1.ª persona → 3.ª detrás → 3.ª de frente'),
       ('Esc', 'soltar el mouse · ajustes'),
       ('M', 'ver el planeta'),
     ],
@@ -43,7 +42,7 @@ const List<(String, List<(String, String)>)> controlSections = [
     'Recursos e inventario',
     [
       ('Tab', 'abrir / cerrar el inventario (armar cosas)'),
-      ('1–8 o rueda', 'elegir en la barra'),
+      ('1–8 o rueda', 'elegir en la barra (también corriendo o saltando)'),
       ('Clic', 'usar lo que tienes en la mano (golpear, poner)'),
       ('E', 'recoger · interactuar'),
       ('Mantener E', 'arrancar, desarmar, descansar'),

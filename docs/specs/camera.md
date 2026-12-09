@@ -15,7 +15,8 @@ cámara alrededor del viajero sin cambiar hacia dónde vuela.
 - **Mover el mouse** (sin botón, con el cursor capturado en la ventana)
   gira la cámara alrededor del viajero: horizontal libre (360°), vertical
   entre −60° y +75°.
-- **Rueda**: acerca o aleja (de 1,2 a 8 u).
+- **Rueda**: acerca o aleja (de 1,2 a 8 u). *(Desde 2026-12-09 la
+  rueda es la barra y F3 cambia la vista: `primera_persona.md` §3.2.)*
 - Si no se toca el mouse por **2,5 s**, la cámara vuelve sola, suave, a
   quedar detrás del viajero (como en Sky). En el suelo vuelve más lento.
 - **Esc** suelta el cursor; **clic** en la ventana lo vuelve a capturar.
@@ -47,6 +48,7 @@ Sensibilidad, invertir eje vertical, tiempo de regreso automático.
   arriba → la cámara baja y mira hacia arriba. Vertical entre −60° y +75° sobre el horizonte del
   viajero.
 - **Rueda**: zoom ×0,85 a ×5,5 de la distancia normal (≈1,2 a 8 u).
+  *(Reemplazado: distancia fija y F3, `primera_persona.md` §3.2.)*
 - A los 2,5 s sin mover el mouse vuelve sola detrás (más lento en el
   suelo). Mirando a un lado, el viajero queda al centro de la imagen.
 
@@ -68,8 +70,8 @@ mover al personaje").
 
 ## 7. Primera persona y ave (2026-12-04, `mount.md` §2)
 
-- Rueda pasado el acercamiento mínimo → primera persona (0,25 s);
-  hacia atrás sale. A pie la vista no vuelve sola atrás y WASD camina
+- F3 alterna 1.ª persona (0,25 s) → 3.ª detrás → 3.ª de frente
+  (`primera_persona.md` §3.2; antes, la rueda pasado el mínimo). A pie la vista no vuelve sola atrás y WASD camina
   hacia donde miras.
 - Montado en el ave, la cámara se aleja ×2,6.
 
@@ -110,6 +112,6 @@ de la silla.
 - A pie no cambia nada.
 - **Siempre 3.ª persona al montar** (`primera_persona.md` §3, ya era
   así). Al montar, la cámara pasa a 3.ª y guarda lo que tenías a pie. Al
-  desmontar vuelves a eso. Montado, solo vas a 1.ª si la eliges con la
-  rueda.
+  desmontar vuelves a eso. Montado, solo vas a 1.ª si la eliges con
+  F3.
 - Test: `test/core/smooth_follow_test.dart`.

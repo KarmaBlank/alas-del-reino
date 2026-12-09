@@ -620,6 +620,11 @@ class _WorldPageState extends State<WorldPage> {
       _guide.toggleHidden();
       return KeyEventResult.handled;
     }
+    // F3: cambiar la vista (`primera_persona.md` §3.2).
+    if (key == LogicalKeyboardKey.f3) {
+      _game.cycleView();
+      return KeyEventResult.handled;
+    }
     if (key == LogicalKeyboardKey.escape && _guide.closeControls()) {
       return KeyEventResult.handled;
     }
@@ -1091,18 +1096,17 @@ class _WorldPageState extends State<WorldPage> {
                 },
                 onPointerSignal: (e) {
                   if (e is PointerScrollEvent && mode == ViewMode.flight) {
-                    // A pie la rueda recorre la barra; si no, la cámara.
-                    // Mayús + rueda: zoom siempre (`guia.md` §4). Windows
-                    // manda la rueda con Mayús como horizontal (dx).
+                    // La rueda nunca hace zoom ni cambia la vista (eso es
+                    // F3): a pie recorre la barra, construyendo lo de la
+                    // obra (`primera_persona.md` §3.2). Windows manda la
+                    // rueda con Mayús como horizontal (dx).
                     final dy = e.scrollDelta.dy != 0
                         ? e.scrollDelta.dy
                         : e.scrollDelta.dx;
-                    if (HardwareKeyboard.instance.isShiftPressed) {
-                      _game.zoom(dy / 100);
-                    } else if (_building.building) {
+                    if (_building.building) {
                       _building.wheel(dy / 100);
-                    } else if (!_camp.wheel(dy / 100)) {
-                      _game.zoom(dy / 100);
+                    } else {
+                      _camp.wheel(dy / 100);
                     }
                   }
                 },

@@ -58,13 +58,13 @@ El viajero es diminuto para el mundo (que ya está hecho a su escala de
 ## 3. Cámara
 
 - **1.ª persona por defecto** al empezar (al reaparecer se respeta lo que
-  elegiste a pie). La rueda aleja a
-  3.ª como hoy (`mount.md` §2); acercar pasado el mínimo vuelve a 1.ª.
+  elegiste a pie). **F3 cambia la vista** (§3.2); la rueda ya no.
 - **Al montar se pasa a 3.ª** con cualquier montura: el ave o una
   criatura de tierra, agua o anfibia (`criaturas.md` §7.3.3; la
   transición de 0,25 s de siempre). Lo
-  que elegiste a pie se guarda: al desmontar vuelves a eso. Montado, la
-  rueda todavía puede entrar a 1.ª (los ojos sobre la cabeza del ave,
+  que elegiste a pie se guarda: al desmontar vuelves a eso (la vista de
+  frente no se guarda: al montar o bajar queda detrás). Montado, F3
+  todavía puede entrar a 1.ª (los ojos sobre la cabeza del ave,
   `mount.md` §2).
 - Ojos a pie: `0,12·(1,8 − 1) + 0,125·1,8 = 0,32 u` sobre el centro del
   cuerpo (0,44 u del suelo). Montado: `0,125·1,8` sobre la montura, más
@@ -87,8 +87,39 @@ rueda alejaba hasta ×5,5 (~13 u a pie) y el viajero quedaba diminuto.
   media muestra antes. Se acerca **al instante** y se vuelve a alejar
   con el suavizado de siempre. Solo en 3.ª persona (a pie y montado);
   los cuerpos de las criaturas siguen en `combate.md` §18.15.
-- **Tope de la rueda a pie: ×2,0** (~4,7 u). Montado, ×5,5 como antes.
-  Al bajarte con más alejamiento, se ajusta al tope.
+- **Tope del alejamiento a pie: ×2,0** (~4,7 u). Montado, ×5,5 como
+  antes. Al bajarte con más alejamiento, se ajusta al tope. (Desde §3.2
+  la rueda no aleja: el alejamiento queda en ×1 y solo lo mueven la
+  foto del arco y la galería de aves.)
+
+### 3.2 F3 cambia la vista; la rueda es la barra (pedido del dueño, 2026-12-09)
+
+Tras probar la v0.4.0: «el cambio de vista ya no sea con la rueda del
+ratón, sino con F3, como el botón de Minecraft. Voy corriendo, le doy a
+la rueda para cambiar de arma y me hace zoom en lugar de cambiar el
+arma». La rueda solo recorría la barra con los pies en el suelo; en el
+aire de cada paso de carrera, en un salto o nadando caía al zoom.
+
+- **La rueda nunca hace zoom ni cambia la vista.** A pie (caminando,
+  corriendo, saltando, cayendo o nadando, con o sin algo en la mano)
+  **siempre recorre la barra** (o gira lo que se coloca). Construyendo
+  sigue haciendo lo de la obra (`construccion.md`). Montado no hace
+  nada. Mayús + rueda tampoco hace zoom ya.
+- **F3 alterna la vista**, a pie y montado, en este orden:
+  **1.ª persona → 3.ª detrás → 3.ª de frente → 1.ª**.
+  - Entrar o salir de 1.ª usa la transición de 0,25 s de siempre.
+  - De detrás a de frente la cámara **corta** al otro lado (como el
+    botón de vista de los juegos de bloques): girar alrededor pasaría
+    por el cuerpo del viajero.
+  - **De frente**: la cámara queda delante del viajero, a la misma
+    distancia y altura que detrás, mirándole la cara. El ratón la gira
+    igual que detrás (sigue el mismo rumbo) y WASD camina según ese
+    rumbo, así que W camina hacia la cámara. No sigue la inclinación
+    del vuelo ni se pone sobre el hombro al apuntar.
+- Distancia de la 3.ª persona: **fija** (×1, ≈1,3 u a pie, ×2,6
+  montado en el ave). No hace falta otra tecla de zoom.
+- Código: `CameraView` (`flight/domain/camera_view.dart`, con tests) y
+  `FollowCamera.cycleView`.
 
 ## 4. Manos a la vista (1.ª persona)
 

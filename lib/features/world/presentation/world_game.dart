@@ -925,6 +925,13 @@ class WorldGame {
     double height,
   ) => _followCamera.project(world, width, height);
 
+  /// F3: 1.ª persona → 3.ª detrás → 3.ª de frente (`primera_persona.md`
+  /// §3.2). Solo volando o a pie.
+  void cycleView() {
+    if (_config == null || mode.value != ViewMode.flight) return;
+    _followCamera.cycleView();
+  }
+
   /// Cambia entre volar y ver el planeta desde órbita.
   void toggleMode() => _applyMode(
     mode.value == ViewMode.flight ? ViewMode.planet : ViewMode.flight,
@@ -936,7 +943,8 @@ class WorldGame {
     _followCamera.look(dx, dy);
   }
 
-  /// Rueda del mouse: acercar o alejar la cámara de vuelo.
+  /// Acercar o alejar la cámara de vuelo (ya no la rueda: la foto del
+  /// arco y la galería, `primera_persona.md` §3.2).
   void zoom(double steps) {
     if (_config == null || mode.value != ViewMode.flight) return;
     _followCamera.zoom(steps);
@@ -1489,14 +1497,18 @@ class WorldGame {
       _traveler.rideGirth = _onCreature ? creatureGirth : 0;
       final riding = _view.mounted || _view.mounting;
       // 1.ª persona a pie por defecto; al montar cualquier montura (el ave
-      // o una criatura de tierra o agua), 3.ª; montado, la rueda puede
+      // o una criatura de tierra o agua), 3.ª detrás; montado, F3 puede
       // entrar a 1.ª; al bajar, lo que tenías a pie (`primera_persona.md`
-      // §3).
+      // §3, §3.2).
       final fp = _rideCamera.update(
         riding: riding || _onCreature,
         firstPerson: _followCamera.firstPerson,
       );
-      if (fp != null) _followCamera.firstPerson = fp;
+      if (fp != null) {
+        _followCamera
+          ..firstPerson = fp
+          ..facing = false;
+      }
       _followCamera.update(
         _flight,
         step,

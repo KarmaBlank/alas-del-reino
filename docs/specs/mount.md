@@ -18,9 +18,9 @@ llamas y te atrapa en el aire. Todo se siente suave y nada castiga.
 > 2026-12-07: a pie se empieza en 1.ª persona y al montar se pasa a 3.ª;
 > escala del viajero y ojos en `primera_persona.md` §2–3.
 
-- **Rueda del mouse**: acerca la cámara como hoy. Si sigues girando la
-  rueda pasado el mínimo (≈1,2 u), la cámara entra a **primera persona**
-  (a la altura de los ojos del viajero). Girar hacia atrás la saca.
+- **F3** (desde 2026-12-09, `primera_persona.md` §3.2; antes la rueda
+  pasado el acercamiento mínimo): alterna **primera persona** (a la
+  altura de los ojos del viajero), 3.ª detrás y 3.ª de frente.
 - El paso entre las dos dura 0,25 s, con un fundido rápido del cuerpo
   del viajero para que la cámara no lo atraviese. Nada cambia de golpe.
 - En primera persona el mouse mira (horizontal libre, vertical −85°…+85°),
@@ -146,7 +146,7 @@ animaciones. Se serializa como `FlightState`.
 
 ## 11. Criterios de aceptación
 
-- La rueda pasa de tercera a primera persona y vuelve, sin saltos.
+- F3 pasa de tercera a primera persona y vuelve, sin saltos.
 - En el suelo, WASD mueve en relación a la cámara.
 - Montar y desmontar con E, en el suelo y en el aire.
 - La caída libre y la picada se sienten distintas; el ave atrapa al
@@ -209,7 +209,7 @@ cambios en `flight_physics.dart` (modo `falling`, caminar con `walk`),
   recogidas al volar, cola que se abre y se inclina con el alabeo,
   cabeza nivelada en vuelo, y en el suelo respira, mira alrededor, se
   acicala y da pasitos (gestos al azar con semilla fija).
-- **Cámara**: montado, todo ×2,6 de lejos. Rueda pasado el mínimo →
+- **Cámara**: montado, todo ×2,6 de lejos. F3 →
   primera persona (0,25 s); el viajero se esconde y el ave se ve
   adelante.
 - **HUD**: estado (A pie, Caída libre, Picada, Alas de luz, Volando en

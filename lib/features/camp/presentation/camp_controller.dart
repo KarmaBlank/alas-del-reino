@@ -2189,10 +2189,11 @@ class CampController implements InventoryUiModel {
 
   void toggleHud() => hudVisible.value = !hudVisible.value;
 
-  /// Rueda: a pie recorre la barra (o gira lo que se coloca). Devuelve
+  /// Rueda: a pie recorre la barra (o gira lo que se coloca), también
+  /// corriendo, saltando o nadando (`primera_persona.md` §3.2). Devuelve
   /// true si la usó.
   bool wheel(double steps) {
-    if (!_grounded || open.value) return false;
+    if (!_onFoot || open.value || steps == 0) return false;
     if (_placing) {
       rotatePlacing(steps.sign);
       return true;
