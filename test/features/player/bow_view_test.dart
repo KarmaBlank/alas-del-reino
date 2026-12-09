@@ -19,18 +19,6 @@ void main() {
     return ((p - a).cross(d) / d.length).abs();
   }
 
-  /// Distancia en pantalla de [p] al brazo de arriba (polilínea).
-  double toLimb(Vector2 p, List<Vector3> limb) {
-    var best = double.infinity;
-    for (var k = 0; k + 1 < limb.length; k++) {
-      final a = screen(limb[k]), b = screen(limb[k + 1]);
-      final ab = b - a;
-      final t = ((p - a).dot(ab) / ab.length2).clamp(0.0, 1.0);
-      best = math.min(best, (a + ab * t - p).length);
-    }
-    return best;
-  }
-
   test('tensado: casi acostado, grande, cruza la parte de abajo (§18.23)',
       () {
     for (final d in [0.5, 1.0]) {
