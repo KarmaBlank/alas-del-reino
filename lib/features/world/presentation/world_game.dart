@@ -54,6 +54,7 @@ import '../../sky/presentation/cel_style.dart';
 import '../../sky/presentation/cloud_shadow_params.dart';
 import '../../weather/domain/snow_ground.dart';
 import '../../weather/presentation/weather_rig.dart';
+import '../../planet/domain/underwater_look.dart';
 import '../../planet/domain/water_ripples.dart';
 
 enum ViewMode { flight, planet }
@@ -2308,7 +2309,9 @@ class WorldGame {
     // (Solo se asigna si cambió: no ensuciar el motor cada cuadro.)
     // De noche, más exposición y más cielo: la noche se lee (Ghibli).
     final night = 1 - day;
-    final exposure = 0.72 + 0.3 * golden + 0.3 * night;
+    // Bajo el agua (`water.md` §6.1), un poco más oscuro.
+    final exposure =
+        (0.72 + 0.3 * golden + 0.3 * night) * (1 - UnderwaterLook.dim * under);
     if (_differs(scene.exposure, exposure)) scene.exposure = exposure;
     // El cielo rellena mucho menos que el sol: se nota de dónde viene la luz.
     final env = 0.38 + 0.15 * golden + 0.3 * night + 1.6 * flash;
@@ -2317,9 +2320,24 @@ class WorldGame {
     }
     final post = scene.postProcess;
     // Tibio de día; dorado al atardecer.
-    final temperature = 0.05 + 0.12 * golden - 0.08 * night - 0.07 * gloom;
+    final temperature = (0.05 + 0.12 * golden - 0.08 * night - 0.07 * gloom) *
+            (1 - under) +
+        UnderwaterLook.temperature * under;
     if (_differs(post.colorGrading.temperature, temperature)) {
       post.colorGrading.temperature = temperature;
+    }
+    // Bajo el agua el rojo se apaga primero: la arena del fondo se ve
+    // verde azulada desde cerca, no pálida (`water.md` §6.1).
+    final gain = post.colorGrading.gain;
+    final gr = 1 + (UnderwaterLook.gain.x - 1) * under,
+        gg = 1 + (UnderwaterLook.gain.y - 1) * under,
+        gb = 1 + (UnderwaterLook.gain.z - 1) * under;
+    if (_differs(gain.x, gr) || _differs(gain.y, gg) || _differs(gain.z, gb)) {
+      gain.setValues(gr, gg, gb);
+    }
+    final vignette = 0.2 + UnderwaterLook.vignette * under;
+    if (_differs(post.vignette.intensity, vignette)) {
+      post.vignette.intensity = vignette;
     }
     final bloom = 0.35 + 0.15 * golden;
     if (_differs(post.bloom.intensity, bloom)) post.bloom.intensity = bloom;
@@ -2348,7 +2366,7 @@ class WorldGame {
     // Dentro de una nube, apenas un velo blanco: lo demás (bolitas, huecos,
     // luz) lo dibuja el pase de nubes.
     final white = vm.Vector3(0.85, 0.88, 0.92) * (0.2 + 0.8 * day);
-    final water = vm.Vector3(0.03, 0.2, 0.26);
+    final water = UnderwaterLook.fogColor;
     final color = (air * (1 - cloud) + white * cloud) * (1 - under) +
         water * under;
     // Casi sin neblina en el aire: un velo lejano para que el horizonte no
@@ -2361,7 +2379,7 @@ class WorldGame {
                         (1 - cloud) +
                 (0.002 + 0.01 * _cloudFog) * cloud) *
             (1 - under) +
-        0.12 * under;
+        UnderwaterLook.fogDensity * under;
     final open = (1 - cloud) * (1 - under);
     final fog = scene.fog;
     if (fog.color.distanceTo(color) > 1e-3) fog.color.setFrom(color);

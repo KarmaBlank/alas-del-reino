@@ -86,10 +86,24 @@ usan **igual** la física (`PlanetFlightWorld.surfaceRadius`) y el shader
 - Salir subiendo a ≥ 1,0 → sales volando con ese impulso como un aleteo
   grande. Si no, quedas flotando.
 - La cámara está "bajo el agua" si está bajo la **superficie real con
-  olas**: niebla turquesa (densidad 0,12) y sin reflector.
+  olas**: niebla azul verdosa y sin reflector (§6.1).
 - **A pie** (2026-12-09) el viajero nada hundido hasta el pecho y bucea
   libre en 3D con C y Espacio, con oxígeno: `pesca_y_cocina.md` §5.3 a
   §5.5. Lo de arriba sigue siendo el buceo del ave y de las monturas.
+
+### 6.1 Que se sienta estar abajo (2026-12-09, fotos de `--foto-nado`)
+
+Con solo la neblina (0,12) el fondo a 3–5 u se veía como arena pálida
+bajo el sol, casi sin azul. Ahora, con el mismo fundido de entrada,
+`UnderwaterLook` (`planet/domain/underwater_look.dart`):
+
+- Neblina más densa y más azul: densidad **0,2** (a 4 u tapa ~55 %),
+  color (0,02; 0,17; 0,27).
+- **El rojo se apaga primero**: ganancia por canal (0,7; 0,9; 1,0) en la
+  gradación de color, así hasta lo cercano se ve verde azulado.
+- Balance de blancos **−0,25** (más frío), viñeta **+0,25** y exposición
+  **× 0,88**.
+- Todo son números de la gradación que ya corría: no cuesta cuadros.
 
 ## 7. Rendimiento
 

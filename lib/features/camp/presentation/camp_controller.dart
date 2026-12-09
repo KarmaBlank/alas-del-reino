@@ -1861,19 +1861,22 @@ class CampController implements InventoryUiModel {
       _toast('Necesitas la mano izquierda');
     }
     final rider = game.localState.rider;
+    // Nadando o buceando a pie las manos van libres (`pesca_y_cocina.md`
+    // §5.4.1): nada en la mano, ni en 1.ª ni en 3.ª persona.
+    final swim = _onFoot && (rider.afloat || rider.isDiving);
     if (_torchOn && rider.isDiving) {
       _torchOn = false;
       view.particles.steam(_pos + _up * 0.15, _up);
       _toast('Se apagó la antorcha');
     }
 
-    final axe = _axeInHand && _onFoot;
+    final axe = _axeInHand && _onFoot && !swim;
     view.axeInHand.visible = axe && !first;
-    final tool = _onFoot ? _swingTool : null;
+    final tool = _onFoot && !swim ? _swingTool : null;
     for (final s in swingTools.values) {
       s.inHand.visible = identical(s, tool) && !first;
     }
-    view.torchInHand.visible = _torchOn && !first;
+    view.torchInHand.visible = _torchOn && !first && !swim;
 
     // Brazo derecho: hacha (golpe) o agacharse a recoger.
     if (_crouchT >= 0) {
@@ -1930,6 +1933,7 @@ class CampController implements InventoryUiModel {
         BodyWeapon.shown.contains(held);
     if ((_onFoot || riderRanged) &&
         !first &&
+        !swim &&
         _swingT < 0 &&
         tool == null &&
         _sittingAt == null &&
@@ -1957,6 +1961,7 @@ class CampController implements InventoryUiModel {
       ..body(t, held,
           tilt: BowPhoto.pourTilt,
           show: _onFoot &&
+              !swim &&
               !first &&
               _swingT < 0 &&
               tool == null &&
@@ -1976,7 +1981,9 @@ class CampController implements InventoryUiModel {
       final speed = rider.speed.abs();
       if (_onFoot) _handGait += dt * 2 * math.pi * (0.6 + 0.5 * speed);
       hands
-        ..rightItem = axe
+        ..rightItem = swim
+            ? null
+            : axe
             ? view.handAxe
             : tool?.firstPerson ??
                 // El arco va en la izquierda (`combate.md` §17.3).
@@ -1989,7 +1996,9 @@ class CampController implements InventoryUiModel {
         ..hangTilt = BowPhoto.pourTilt ?? _bucket.tilt
         // La luz del mundo: de noche los brazos se oscurecen con él (§4).
         ..light = 0.92 - (_torchOn ? 0.3 : 0.55) * _night
-        ..leftItem = _torchOn
+        ..leftItem = swim
+            ? null
+            : _torchOn
             ? view.handTorch
             : switch (kind) {
                 WeaponKind.shield => view.handShield,

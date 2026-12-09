@@ -674,6 +674,10 @@ juegos chill (aventura abierta, *Sky*), sin copiar ninguna animación.
 - **Entrar y salir**: el chapuzón de `water.md` §11.2 también al
   sumergirse y al volver a la superficie (antes solo al entrar o salir
   del agua caminando o cayendo). Bajo el agua no hay estela arriba.
+- **Manos libres**: nadando o buceando a pie no se lleva nada en la mano
+  (herramienta, arma, balde ni antorcha), ni en 1.ª ni en 3.ª persona.
+  En las fotos de `--foto-nado` el hacha iba estirada al frente buceando y
+  en 1.ª tapaba la vista (y el pez a mano). Al salir del agua vuelve sola.
 - **Cámara** (`FollowCamera`): nadando en la superficie, los ojos en
   1.ª persona quedan al menos **0,24 u sobre el agua**
   (`swimEyeClear`) y en 3.ª al menos 0,6 u. Antes, con la cabeza baja

@@ -189,7 +189,8 @@ class NadoPhoto {
         }
         if (_clock - _at > 45) return _fail('El oxígeno no llegó a cero.');
       case 5:
-        if (_clock - _at > 1 && _clock - _at < 1.1) {
+        if (_clock - _at > 1 && !_refillLogged) {
+          _refillLogged = true;
           _log('Al salir: ${(wild.breath.fraction * 100).toStringAsFixed(0)} % '
               'de oxígeno a 1 s.');
         }
@@ -268,11 +269,14 @@ class NadoPhoto {
           _shot('5_pez_al_alcance_agarrar');
           if (_lastShot == '5_pez_al_alcance_agarrar' && !_fishLogged) {
             _fishLogged = true;
-            final p = game.project(f.position, 1920, 1080);
+            // Contra la mirada de la cámara de verdad (`project` usa el ojo
+            // de 3.ª persona, guardado antes del fundido a 1.ª).
+            final to = (f.position - eye)..normalize();
+            final deg = math.acos(to.dot(look).clamp(-1.0, 1.0)) * 180 / math.pi;
             _log(
               'Pez a ${f.position.distanceTo(eye).toStringAsFixed(2)} u de los '
-              'ojos, ${p.behind ? 'DETRÁS de la cámara' : 'en pantalla '
-                  '(${p.x.toStringAsFixed(0)}, ${p.y.toStringAsFixed(0)}) de 1920×1080'}; '
+              'ojos, a ${deg.toStringAsFixed(0)}° del centro de la vista '
+              '(${deg < 25 ? 'en pantalla' : 'fuera del centro'}); '
               'aviso «$prompt»; oxígeno ${(wild.breath.fraction * 100).toStringAsFixed(0)} %.',
             );
             _phase = 8;
@@ -323,7 +327,7 @@ class NadoPhoto {
     return true;
   }
 
-  bool _fishLogged = false;
+  bool _fishLogged = false, _refillLogged = false;
 
   /// Alturas sobre el agua (u, + arriba) de cabeza, hombros, pecho y
   /// pies, de la pose que se ve.
