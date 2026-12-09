@@ -511,6 +511,11 @@ class _WorldPageState extends State<WorldPage> {
         (c, r) => _farm.plotNear(c, r + 0.3) ? 'Hay huerta aquí' : null);
     // Arena y nieve no se aran sin tierra encima (`granja.md` §4.2).
     _farm.groundTop = _dig.topAt;
+    // El balde avisa qué hace y también riega la huerta (`water.md`
+    // §12.4, `granja.md` §4.4).
+    _farm
+      ..bucketHint = _liquid.bucketHint
+      ..bucketEmptied = _liquid.emptied;
     // `--choques`: las formas sólidas cercanas (`granja.md` §6.1).
     if (ObstacleDebugView.on) {
       final debug = ObstacleDebugView(

@@ -16,12 +16,20 @@ import '../../sky/domain/cloud_wake.dart';
 import '../../world/presentation/world_game.dart';
 import '../data/liquid_mesher.dart';
 import '../data/planet_liquid_terrain.dart';
+import '../domain/bucket_rules.dart';
 import '../domain/liquid_items.dart';
 import '../domain/liquid_sim.dart';
 
 /// Lo que mira el balde: agua (de celdas o natural) o suelo con la celda
 /// de aire antes.
-typedef _Aim = ({int cell, bool water, bool natural, int before, vm.Vector3 at});
+typedef _Aim = ({
+  int cell,
+  bool water,
+  bool natural,
+  int before,
+  vm.Vector3 at,
+  bool far,
+});
 
 /// El agua líquida por celdas (`water.md` §12): canales desde un lago o
 /// un río, laguitos, cascadas, el balde y la corriente que arrastra.
@@ -145,6 +153,38 @@ class LiquidController {
     final d = p.normalized();
     final w = game.flightWorld;
     return w.isWater(d) && p.length < w.surfaceRadius(d);
+  }
+
+  // ── El balde para los demás (`water.md` §12.4) ─────────────────────
+
+  /// Lo que dice el aviso con el balde en la mano según lo que miras
+  /// (null: no lleva balde). Lo muestra la granja en su aviso, que sabe
+  /// si miras huerta (`granja.md` §4.4).
+  String? bucketHint() {
+    final id = camp.inHand?.id;
+    if (id != LiquidItems.balde && id != LiquidItems.baldeAgua) return null;
+    return BucketRules.hint(
+        full: id == LiquidItems.baldeAgua, aim: _aimKind(_aim()));
+  }
+
+  /// El balde lleno se volcó en la huerta (lo llama la granja): se
+  /// inclina al echar (`combate.md` §18.28) y queda vacío en la mano.
+  void emptied() {
+    camp.pourHeld();
+    _swapHand(LiquidItems.balde);
+  }
+
+  BucketAim _aimKind(_Aim? hit) {
+    if (hit == null) return BucketAim.none;
+    if (hit.water) {
+      if (hit.far) return BucketAim.farWater;
+      if (hit.natural) return BucketAim.naturalWater;
+      final s = _sim;
+      final n = s == null ? 0 : s.reachable(hit.cell, LiquidItems.minTake);
+      return n < LiquidItems.minTake ? BucketAim.fewWater : BucketAim.cellWater;
+    }
+    if (hit.far || hit.before < 0) return BucketAim.none;
+    return BucketAim.ground;
   }
 
   // ── Cuadro ─────────────────────────────────────────────────────────
@@ -480,8 +520,8 @@ class LiquidController {
     if (s == null) return true;
     final hit = _aim();
     if (id == LiquidItems.balde) {
-      if (hit == null || !hit.water) {
-        camp.say('Mira el agua para llenarlo');
+      if (hit == null || !hit.water || hit.far) {
+        camp.say(BucketRules.hint(full: false, aim: _aimKind(hit)));
         return true;
       }
       if (!hit.natural) {
@@ -498,8 +538,8 @@ class LiquidController {
       return true;
     }
     // Balde con agua: se echa en la celda de aire que miras.
-    if (hit == null || (!hit.water && hit.before < 0)) {
-      camp.say('Mira el suelo para echarla');
+    if (hit == null || hit.far || (!hit.water && hit.before < 0)) {
+      camp.say(BucketRules.hint(full: true, aim: BucketAim.none));
       return true;
     }
     if (hit.natural) {
@@ -529,7 +569,9 @@ class LiquidController {
     camp.spend({id: 0}); // avisa que cambió la mochila
   }
 
-  /// El rayo del balde: desde la cámara hacia donde mira, a tu alcance.
+  /// El rayo del balde: desde la cámara hacia donde mira. Pasado tu
+  /// alcance sigue hasta [BucketRules.sightRange] solo para decir
+  /// «Acércate al agua» (`far`).
   _Aim? _aim() {
     final m = game.cameraNode.globalTransform;
     final look = vm.Vector3(m[8], m[9], m[10]);
@@ -537,14 +579,17 @@ class LiquidController {
     look.normalize();
     final eye = game.cameraPosition;
     final me = game.localState.rider.position;
-    final reach = eye.distanceTo(me) + TravelerBody.reach + 0.6;
+    final toMe = eye.distanceTo(me);
+    final reach = toMe + TravelerBody.reach + 0.6;
+    final sight = toMe + BucketRules.sightRange;
     final w = game.flightWorld;
     final p = vm.Vector3.zero();
     var before = -1;
-    for (var t = 0.0; t <= reach; t += 0.04) {
+    for (var t = 0.0; t <= sight; t += t < reach ? 0.04 : 0.12) {
       p
         ..setFrom(eye)
         ..addScaled(look, t);
+      final far = t > reach;
       final r = p.length;
       final d = p / r;
       final cell = cellAt(p);
@@ -558,7 +603,8 @@ class LiquidController {
             water: true,
             natural: false,
             before: before,
-            at: p.clone()
+            at: p.clone(),
+            far: far,
           );
         }
       }
@@ -568,7 +614,8 @@ class LiquidController {
           water: false,
           natural: false,
           before: before,
-          at: p.clone()
+          at: p.clone(),
+          far: far,
         );
       }
       if ((_sim?.isSource(cell) ?? false) ||
@@ -578,7 +625,8 @@ class LiquidController {
           water: true,
           natural: true,
           before: before,
-          at: p.clone()
+          at: p.clone(),
+          far: far,
         );
       }
       before = cell;

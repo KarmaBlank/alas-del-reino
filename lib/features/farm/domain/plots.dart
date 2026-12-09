@@ -142,6 +142,13 @@ abstract final class PlotRules {
           for (var di = -1; di <= 1; di++) (c.$1 + di, c.$2 + dj),
       ];
 
+  /// El cuadro de 5 × 5 que moja un balde lleno volcado (§4.4): un balde
+  /// rinde casi tres cargas de regadera, pero se vacía de una vez.
+  static List<(int, int)> bucketSquare((int, int) c) => [
+        for (var dj = -2; dj <= 2; dj++)
+          for (var di = -2; di <= 2; di++) (c.$1 + di, c.$2 + dj),
+      ];
+
   /// Clave entera estable de una celda (cabe en ±512 celdas: ±200 u).
   static int key(int i, int j) => (i + 512) * 1024 + (j + 512);
   static (int, int) unkey(int k) => (k ~/ 1024 - 512, k % 1024 - 512);

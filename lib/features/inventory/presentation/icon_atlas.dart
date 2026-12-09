@@ -262,17 +262,33 @@ class IconAtlas {
         }
       case LiquidItems.balde:
       case LiquidItems.baldeAgua:
-        _shape(c, [const Offset(14, 24), const Offset(50, 24), const Offset(44, 56),
-            const Offset(20, 56)], _woodCol, shade: const Color(0xFF8A6A3A));
-        if (id == LiquidItems.baldeAgua) {
-          _shape(c, [const Offset(16, 24), const Offset(48, 24), const Offset(46, 31),
-              const Offset(18, 31)], const Color(0xFF8CC4E6));
-        }
-        c.drawArc(const Rect.fromLTRB(16, 6, 48, 40), math.pi, math.pi, false,
+        // Visto un poco desde arriba (`water.md` §12.4): vacío, la boca
+        // oscura; lleno, la boca azul con gotas que saltan. Así se lee en
+        // la barra si va lleno.
+        c.drawArc(const Rect.fromLTRB(14, 4, 50, 44), math.pi, math.pi, false,
             Paint()
               ..color = _ink
               ..style = PaintingStyle.stroke
-              ..strokeWidth = 2);
+              ..strokeWidth = 2.5);
+        _shape(c, [const Offset(13, 26), const Offset(51, 26), const Offset(45, 58),
+            const Offset(19, 58)], _woodCol, shade: const Color(0xFF8A6A3A));
+        for (final y in const [36.0, 50.0]) {
+          c.drawLine(Offset(15 + (y - 26) * 0.19, y), Offset(49 - (y - 26) * 0.19, y),
+              Paint()..color = const Color(0xFF6B4A2A)..strokeWidth = 2.5);
+        }
+        final full = id == LiquidItems.baldeAgua;
+        final mouth = [
+          for (final o in _circle(Offset.zero, 1, 14))
+            Offset(32 + o.dx * 19, 26 + o.dy * 6),
+        ];
+        _shape(c, mouth, full ? const Color(0xFF5DB2EE) : const Color(0xFF5A3D22));
+        if (full) {
+          c.drawLine(const Offset(22, 26), const Offset(30, 24),
+              Paint()..color = const Color(0xFFD8F0FF)..strokeWidth = 2);
+          for (final (o, r) in const [(Offset(44, 14), 3.5), (Offset(52, 20), 2.5)]) {
+            _shape(c, _circle(o, r, 8), const Color(0xFF5DB2EE));
+          }
+        }
       default:
         final spell = Spells.ofScroll(id);
         if (spell != null) {

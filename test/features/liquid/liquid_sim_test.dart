@@ -179,6 +179,20 @@ void main() {
     expect(s.take(cell(-5, 0, -1), 512), 512);
   });
 
+  test('el aviso del balde sabe cuánto alcanza sin sacarlo (§12.4)', () {
+    final t = ToyTerrain();
+    for (var i = 0; i < 3; i++) {
+      t.dug.add(cell(i, 0, 0));
+    }
+    t.wet[col(-5, 0)] = (-3, 0);
+    final s = LiquidSim(t)..pour(cell(0, 0, 0), 150);
+    expect(s.reachable(cell(1, 0, 0), 512), 150);
+    expect(s.reachable(cell(1, 0, 0), 100), 100);
+    expect(total(s), 150, reason: 'mirar no saca agua');
+    expect(s.reachable(cell(-5, 0, -1), 512), 512, reason: 'el lago');
+    expect(s.reachable(cell(9, 0, 0), 512), 0);
+  });
+
   test('un cubito puesto sobre el agua la empuja arriba', () {
     final t = ToyTerrain();
     t.dug.add(cell(0, 0, 0));

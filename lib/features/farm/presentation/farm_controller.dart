@@ -20,6 +20,7 @@ import '../../creatures/domain/companion.dart';
 import '../../digging/domain/dig_materials.dart';
 import '../../fishing/domain/fish_catalog.dart';
 import '../../interaction/domain/interact_target.dart';
+import '../../liquid/domain/liquid_items.dart';
 import '../../inventory/domain/inventory.dart';
 import '../../inventory/domain/item_catalog.dart';
 import '../../mount/data/mesh_arrays.dart';
@@ -140,6 +141,13 @@ class FarmController {
 
   /// El aviso de lo que hace el clic con lo de la mano.
   final ValueNotifier<String?> hint = ValueNotifier(null);
+
+  /// El balde del agua por celdas (`water.md` §12.4), que también riega
+  /// (§4.4). [bucketHint] dice qué hace el clic con el balde donde no hay
+  /// huerta; [bucketEmptied] lo deja vacío en la mano tras regar. Los pone
+  /// `world_page`.
+  String? Function()? bucketHint;
+  void Function()? bucketEmptied;
 
   FarmState _state = FarmState();
   late FarmAuthority _authority = FarmAuthority(_state, build);
@@ -353,6 +361,7 @@ class FarmController {
     if (id == null) return null;
     if (id == FarmItems.azada) return _Tool.hoe;
     if (id == FarmItems.regadera) return _Tool.can;
+    if (id == LiquidItems.baldeAgua) return _Tool.bucket;
     if (Plants.ofSeed(id) != null) return _Tool.seed;
     return null;
   }
@@ -361,7 +370,7 @@ class FarmController {
     _aimed = null;
     _aimWater = false;
     if (!camp.freeOnFoot || game.localState.mounted) {
-      _setHint(null);
+      _setHint(_isBucket ? bucketHint?.call() : null);
       _view?.showCells(const [], 0);
       _anchor = null;
       return;
@@ -371,7 +380,12 @@ class FarmController {
     final handId = camp.inHand?.id;
     if (tool == null && handId != null && _aimHand(handId, hit)) return;
     if (hit == null || hit.at.distanceTo(_pos) > PlotRules.reach) {
-      _setHint(null);
+      _setHint(_isBucket ? bucketHint?.call() : null);
+      _view?.showCells(const [], 0);
+      return;
+    }
+    if (hit.water && tool == _Tool.bucket) {
+      _setHint(bucketHint?.call());
       _view?.showCells(const [], 0);
       return;
     }
@@ -388,7 +402,11 @@ class FarmController {
     final b = build();
     final base = b.baseAt(hit.at);
     if (base == null) {
-      _setHint(tool == _Tool.hoe ? 'Ara dentro de una base' : null);
+      _setHint(tool == _Tool.hoe
+          ? 'Ara dentro de una base'
+          : tool == _Tool.bucket
+              ? bucketHint?.call()
+              : null);
       _view?.showCells(const [], 0);
       return;
     }
@@ -459,6 +477,18 @@ class FarmController {
           final (ci, cj) = PlotRules.unkey(k);
           return empty((ci, cj));
         });
+      case _Tool.bucket:
+        // Lleno sobre la huerta: la riega de una vez (§4.4); si no, el
+        // balde dice qué hace (vaciarlo aquí).
+        final plots = _state.plotsOf(base.id);
+        final wet = [
+          for (final c in PlotRules.bucketSquare((i, j)))
+            if (plots.containsKey(PlotRules.key(c.$1, c.$2))) c
+        ];
+        _setHint(wet.isEmpty
+            ? bucketHint?.call()
+            : 'Clic  Regar la huerta con el balde');
+        _showCells(wet, base, (k) => true);
       case _Tool.can:
         final sq = PlotRules.waterSquare((i, j));
         final any = sq.any((c) => _state.plot(base.id, c.$1, c.$2) != null);
@@ -507,6 +537,9 @@ class FarmController {
           : 'Apunta al suelo cerca para armar la jaula');
     } else if (FarmAnimals.ofItem(id) != null) {
       _setHint(_releaseHint());
+    } else if (id == LiquidItems.balde) {
+      // El balde vacío: qué hace el clic lo sabe el agua (`water.md` §12.4).
+      _setHint(bucketHint?.call());
     } else {
       return false;
     }
@@ -970,9 +1003,39 @@ class FarmController {
       case _Tool.can:
         _waterAt(a);
         return true;
+      case _Tool.bucket:
+        return _bucketWater(a);
       case null:
         return false;
     }
+  }
+
+  bool get _isBucket {
+    final id = camp.inHand?.id;
+    return id == LiquidItems.balde || id == LiquidItems.baldeAgua;
+  }
+
+  /// El balde lleno volcado en la huerta: moja el cuadro de 5 × 5 de una
+  /// vez y queda vacío (§4.4). Sin huerta en el cuadro no hace nada (el
+  /// clic sigue al balde, que lo vacía en el suelo).
+  bool _bucketWater(({int base, int i, int j}) a) {
+    final keys = [
+      for (final (i, j) in PlotRules.bucketSquare((a.i, a.j)))
+        if (_state.plot(a.base, i, j) != null) PlotRules.key(i, j),
+    ];
+    if (keys.isEmpty) return false;
+    _request({'k': 'regar', 'b': a.base, 'c': keys});
+    bucketEmptied?.call();
+    final b = build().bases[a.base];
+    if (b != null) {
+      final c = _cell(b, a.i, a.j);
+      final ps = camp.campView?.particles;
+      for (var k = 0; k < 3; k++) {
+        ps?.chips(c.at + c.up * 0.2, c.x.normalized(), c.up,
+            color: vm.Vector3(0.6, 0.8, 1.0));
+      }
+    }
+    return true;
   }
 
   void _onUseUp() {
@@ -2220,4 +2283,4 @@ class FarmController {
   }
 }
 
-enum _Tool { hoe, seed, can }
+enum _Tool { hoe, seed, can, bucket }

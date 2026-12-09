@@ -318,6 +318,34 @@ abajo primero y luego por clave. Cada celda con agua:
   miras, llenando primero su capa (hasta 9 celdas de aire conectadas) y luego
   hacia arriba. Vuelve a ser `balde`.
 - Un balde llena un hoyo de 3 × 3 cubitos (0,45 u) y casi una capa más.
+- **Se descubre solo** (2026-12-09, el dueño no supo usarlo): con el
+  balde en la mano, el aviso de abajo dice qué hace el clic según lo que
+  miras (`BucketRules.hint`, lo muestra el aviso de la granja):
+
+  | Balde | Miras | Aviso |
+  |---|---|---|
+  | vacío | mar, río, lago o celdas con ≥ 64 | «Clic  Llenar el balde» |
+  | vacío | celdas con menos | «Hay muy poca agua para llenarlo» |
+  | vacío | agua más allá del alcance (≤ 8 u) | «Acércate al agua para llenar el balde» |
+  | vacío | otra cosa | «Balde vacío: mira el agua de cerca para llenarlo» |
+  | lleno | huerta arada (`granja.md` §4.4) | «Clic  Regar la huerta con el balde» |
+  | lleno | mar, río o lago | «Clic  Vaciar el balde en el agua» |
+  | lleno | suelo o agua de celdas | «Clic  Vaciar el balde aquí» |
+  | lleno | nada a tu alcance | «Balde lleno: mira el suelo para vaciarlo o la huerta para regar» |
+
+  El clic sin acción dice lo mismo. «Hay muy poca agua» se sabe antes de
+  sacar (`LiquidSim.reachable`, mira sin tocar).
+- **Lleno o vacío se ve**: el ícono de la barra tiene la boca oscura
+  (vacío) o azul con gotas (lleno); en la mano, el agua se ve en la boca.
+- **En la mano** (`combate.md` §18.28, la mano es de Combate): colgado
+  del asa, con la boca siempre hacia arriba en el mundo; al echar el agua
+  (en el suelo o regando) se inclina hacia adelante
+  (`CampController.pourHeld`).
+- **Riega la huerta**: lleno, mirando huerta arada, moja 5 × 5 celdas de
+  una vez y queda vacío (`granja.md` §4.4).
+- El clic con el balde es del balde fuera de una pelea propia: el combate
+  no lo toma por haber algo cerca (`CombatController`, `combate.md`
+  §18.28).
 - La regadera de la granja ya se llena en cualquier agua donde
   `FlightWorld.isWater` dé verdadero, incluidas las celdas hondas.
 

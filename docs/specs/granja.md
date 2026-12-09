@@ -157,6 +157,15 @@ Las dos van en la mano derecha (herramienta, de a 1).
   (una carga). Arrastrar riega cada cuadro nuevo que pisa el centro.
   Con la regadera en la mano se marcan en verde solo las celdas aradas
   de ese cuadro (naranja si está vacía); sobre el pasto no se marca nada.
+- **El balde lleno también riega** (`water.md` §12.4): mirando la
+  huerta a tu alcance, el aviso dice «Clic  Regar la huerta con el
+  balde», se marcan en verde las celdas aradas del cuadro de **5 × 5**
+  (`PlotRules.bucketSquare`) y el clic las moja todas de una vez; el balde
+  queda vacío y la mano lo inclina al echar. Sin huerta en ese cuadro, el
+  clic es del balde (lo vacía en el suelo). Así el balde y la regadera
+  sirven los dos: la regadera rinde más (10 cargas de 3 × 3), el balde es
+  un solo golpe grande. La granja muestra en su aviso lo que dice el
+  balde fuera de la huerta (`FarmController.bucketHint`).
 - Una celda regada queda **mojada 240 s** (`PlotRules.wetSec`); se ve
   la tierra oscura y brillante.
 - **Lluvia**: cada 30 s, quien decide moja todas las celdas de las bases

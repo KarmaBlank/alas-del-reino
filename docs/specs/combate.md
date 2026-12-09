@@ -2667,12 +2667,6 @@ antebrazo, de lado) y en 3.ª persona no se veía.
   adelanta 0,05 × `depth`; en el cuerpo el brazo sube al frente.
 - La regadera es de la granja (su propio modelo de herramienta, `granja.md`)
   y no cambia aquí.
-- **El clic es del balde**: con balde, balde con agua, regadera o azada en
-  la mano y sin pelea propia, el combate no se queda el clic aunque haya
-  salvajes o cosas cerca (antes pegaba con los puños y el balde no se
-  llenaba).
-- **Fotos**: `--foto-balde` (todo lo de arriba) y, en `--foto-armas`,
-  `balde_vacio`, `balde_lleno` y `balde_lleno_echa`.
 - **Tests**: `hang_pose_test` (boca arriba, asa nivelada, inclinación al
   frente, curva de la inclinación) y `bucket_view_test` (el balde entero a
   la vista, la boca arriba mirando a 0°, 34°, 63° y hacia arriba, y al

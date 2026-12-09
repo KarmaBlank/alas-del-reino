@@ -264,16 +264,46 @@ class LiquidSim {
     return amount - left;
   }
 
+  /// Lo que [take] sacaría de [cell] (hasta [amount]) sin sacarlo: el
+  /// aviso del balde dice antes si alcanza (`water.md` §12.4).
+  int reachable(int cell, int amount) {
+    final connected = _connected(cell);
+    if (connected == null) return amount;
+    var got = 0;
+    for (final c in connected) {
+      got += _level[c] ?? 0;
+      if (got >= amount) return amount;
+    }
+    return got;
+  }
+
   /// Saca hasta [amount] de la celda [cell] y de las celdas con agua
   /// conectadas (las de más arriba primero). De una fuente natural saca
   /// todo. Devuelve lo que sacó.
   int take(int cell, int amount) {
-    if (isSource(cell)) return amount;
+    final queue = _connected(cell);
+    if (queue == null) return amount;
+    var got = 0;
+    for (final c in queue) {
+      if (got >= amount) break;
+      final have = _level[c] ?? 0;
+      final t = math.min(have, amount - got);
+      _set(c, have - t);
+      got += t;
+      wake(c);
+    }
+    return got;
+  }
+
+  /// Las celdas con agua conectadas a [cell] (hasta 64), de arriba abajo;
+  /// null si es una fuente natural (no se acaba).
+  List<int>? _connected(int cell) {
+    if (isSource(cell)) return null;
     for (var k = 0; k < 4; k++) {
       final s = sideOf(cell, k);
-      if ((_level[cell] ?? 0) == 0 && s != null && isSource(s)) return amount;
+      if ((_level[cell] ?? 0) == 0 && s != null && isSource(s)) return null;
     }
-    if ((_level[cell] ?? 0) == 0) return 0;
+    if ((_level[cell] ?? 0) == 0) return const [];
     // Las conectadas (hasta 64), y se vacían de arriba abajo.
     final seen = <int>{cell};
     final queue = <int>[cell];
@@ -293,16 +323,7 @@ class LiquidSim {
       final lb = b & (VoxelGrid.layerCount - 1);
       return la != lb ? lb.compareTo(la) : a.compareTo(b);
     });
-    var got = 0;
-    for (final c in queue) {
-      if (got >= amount) break;
-      final have = _level[c] ?? 0;
-      final t = math.min(have, amount - got);
-      _set(c, have - t);
-      got += t;
-      wake(c);
-    }
-    return got;
+    return queue;
   }
 
   // ── Simular ────────────────────────────────────────────────────────
