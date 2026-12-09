@@ -31,22 +31,27 @@ void main() {
     return best;
   }
 
-  test('alzado: grande, casi vertical a la izquierda, a la altura de la mira',
+  test('alzado: casi vertical a la izquierda, a la altura de la mira, entero',
       () {
     for (final d in [0.0, 0.5, 1.0]) {
       final l = HandView.bowLayout(d, raise: 1);
       final tall = (screen(l.tipDown).y - screen(l.tipUp).y).abs();
-      expect(tall / h, inInclusiveRange(0.55, 0.8), reason: 'd $d');
-      // El agarre apenas a la izquierda y debajo de la mira.
+      expect(tall / h, inInclusiveRange(0.55, 0.9), reason: 'd $d');
+      // La empuñadura un poco abajo y a la izquierda de la mira.
       final grip = screen(l.fist);
-      expect(grip.x, inInclusiveRange(w / 2 - 80, w / 2 - 5), reason: 'd $d');
-      expect(grip.y, inInclusiveRange(h * 0.55, h * 0.72), reason: 'd $d');
-      // La punta de arriba sube más que la mira y va a la izquierda.
+      expect(grip.x, inInclusiveRange(w / 2 - 60, w / 2 - 5), reason: 'd $d');
+      expect(grip.y, inInclusiveRange(h / 2 + 20, h / 2 + 90), reason: 'd $d');
+      // Las dos palas enteras en pantalla.
+      for (final p in [l.tipUp, l.tipDown]) {
+        final q = screen(p);
+        expect(q.x, inInclusiveRange(0, w), reason: 'd $d');
+        expect(q.y, inInclusiveRange(0, h), reason: 'd $d');
+      }
+      // La de arriba sube más que la mira, a su izquierda, sin taparla.
       final top = screen(l.tipUp);
       expect(top.y, lessThan(h / 2 - 60), reason: 'd $d');
       expect(top.x, lessThan(w / 2 - 40), reason: 'd $d');
-      // Ningún brazo tapa la mira.
-      expect(toLimb(cross, l.limbUp), greaterThan(45), reason: 'd $d');
+      expect(toLimb(cross, l.limbUp), greaterThan(20), reason: 'd $d');
     }
   });
 
@@ -99,11 +104,15 @@ void main() {
     final n = HandView.bowNockPart;
     final early = HandView.bowLayout(n * 0.3, raise: 1);
     expect(early.arrowTail, isNull);
+    // Mientras la trae, la cuerda sigue recta.
+    final coming = HandView.bowLayout(n * 0.8, raise: 1);
+    final mid = (coming.tipUp + coming.tipDown)..scale(0.5);
+    expect(coming.nock.distanceTo(mid), lessThan(1e-6));
+    expect(coming.arrowTail, isNotNull);
+    // Encajada: la cuerda en la mano, apenas detrás de la empuñadura.
     final nocked = HandView.bowLayout(n, raise: 1);
-    expect(nocked.arrowTail, isNotNull);
-    final mid = (nocked.tipUp + nocked.tipDown)..scale(0.5);
-    expect(nocked.nock.distanceTo(mid), lessThan(1e-6));
     expect(nocked.hand.distanceTo(nocked.nock), lessThan(1e-6));
+    expect(nocked.hand.distanceTo(nocked.fist), lessThan(0.05));
     // Sin flechas no hay nada que encajar: la cuerda sigue recta.
     final empty = HandView.bowLayout(0.6, loaded: false, raise: 1);
     expect(empty.arrowTail, isNull);
@@ -111,34 +120,41 @@ void main() {
     expect(empty.nock.distanceTo(m2), lessThan(1e-6));
   });
 
-  test('tensado: cuerda en V hasta la mano, abajo y cerca de la cámara', () {
+  test('tensado: la mano abajo a la derecha, la cuerda en V y nada tapa',
+      () {
     final l = HandView.bowLayout(1);
     expect(l.hand.distanceTo(HandView.bowAnchor), lessThan(1e-6));
     expect(l.nock.distanceTo(l.hand), lessThan(1e-6));
     final hand = screen(l.hand);
-    expect(hand.y, inInclusiveRange(h * 0.72, h * 0.9));
-    expect(hand.x, inInclusiveRange(w / 2 - 80, w / 2 + 20));
-    expect(l.hand.z, lessThan(l.fist.z * 0.5));
+    expect(hand.x, greaterThan(w / 2 + 80));
+    expect(hand.y, greaterThan(h * 0.85));
+    expect(l.hand.z, lessThan(l.fist.z * 0.6));
     // La V: las dos mitades de la cuerda abren un ángulo claro.
     final a = screen(l.tipUp) - hand, b = screen(l.tipDown) - hand;
     final ang = math.acos(a.dot(b) / (a.length * b.length));
-    expect(ang, greaterThan(30 * math.pi / 180));
+    expect(ang, greaterThan(25 * math.pi / 180));
+    // La mano derecha (~0,013 u de medio puño) lejos de las palas.
+    final half = 0.013 * (h / 2) / math.tan(25 * math.pi / 180) / l.hand.z;
+    expect(toLimb(hand, l.limbDown), greaterThan(half));
+    expect(toLimb(hand, l.limbUp), greaterThan(half));
   });
 
-  test('la flecha apunta justo a la mira y cruza el arco junto al puño', () {
+  test('la flecha: de la mano por la empuñadura, la punta junto a la mira', () {
     for (final d in [0.2, 0.5, 1.0]) {
       final l = HandView.bowLayout(d, raise: 1);
       final tail = l.arrowTail!, tip = l.arrowTip!;
       final dir = (tip - tail)..normalize();
-      final at = tail + dir * ((HandView.bowAimDistance - tail.z) / dir.z);
-      expect(at.x.abs() + at.y.abs(), lessThan(1e-5), reason: 'd $d');
-      expect(toLine(cross, screen(tail), screen(tip)), lessThan(1),
-          reason: 'd $d');
-      expect(tip.z, greaterThan(l.fist.z), reason: 'd $d');
-      expect(screen(tip).y, greaterThan(h / 2 + 30), reason: 'd $d');
+      // Pasa por la empuñadura, justo arriba del puño.
       final atBow = tail + dir * ((l.fist.z - tail.z) / dir.z);
-      expect(atBow.distanceTo(l.fist), lessThan(0.04), reason: 'd $d');
+      expect(atBow.distanceTo(l.fist), lessThan(0.025), reason: 'd $d');
+      expect(atBow.y, greaterThan(l.fist.y), reason: 'd $d');
+      // Asoma delante del arco y sale de abajo a la derecha.
+      expect(tip.z, greaterThan(l.fist.z), reason: 'd $d');
+      expect(screen(tail).x, greaterThan(screen(tip).x), reason: 'd $d');
     }
+    // A tope la punta queda junto a la mira.
+    final full = HandView.bowLayout(1);
+    expect((screen(full.arrowTip!) - cross).length, lessThan(45));
   });
 
   test('el tensado arranca rápido y frena al final (easing)', () {

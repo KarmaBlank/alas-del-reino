@@ -604,9 +604,8 @@ class CombatController implements DuelHost {
       },
       thirdPerson: (third) {
         if (third) {
-          game
-            ..zoom(1)
-            ..zoom(8);
+          // Cerca, detrás del hombro: el arco se distingue.
+          game.zoom(1);
         } else {
           game
             ..zoom(-40)
@@ -1689,7 +1688,10 @@ class CombatController implements DuelHost {
     }
     final aiming = w.isBow && !_mountFights;
     if (!aiming) _aiming = false;
-    final zoom = math.max(bow.draw, _aiming ? 0.7 : 0.0);
+    // Con `--foto-arco` manda la pose del guion (también sobre el hombro
+    // en 3.ª persona, como al tensar de verdad).
+    final drawn = BowPhoto.pose?.off ?? bow.draw;
+    final zoom = math.max(drawn, _aiming ? 0.7 : 0.0);
     game.aimZoom = aiming ? zoom : 0;
     // La vista con peso (§18.11): el golpe inclina y empuja la cámara (y
     // con ella los brazos).

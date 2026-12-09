@@ -2221,6 +2221,8 @@ modo de los juegos de 1.ª persona con arco (`HandView.bowLayout`):
 
 ### 18.21 Que se lea «arco» de un vistazo (pedido del dueño, 2026-12-08)
 
+> **El reposo de acá quedó aprobado. El tensado lo reemplaza §18.22.**
+
 Con 1d248a3 el dueño seguía viendo el arco feo: «tiene que verse como un
 arco». Referencia: el arco clásico de los juegos de 1.ª persona (en
 reposo se ve de costado, la D entera; al tensar sube, se acerca y la
@@ -2251,3 +2253,56 @@ cuerda viene hacia la cámara). Con malla y arte propios (§18.18):
   reposo abajo a la izquierda, más lejos, de perfil, cuerda recta, sin
   flecha y la mano fuera; encajar la flecha; la V; la flecha por la mira;
   easing; soltar; temblor; igual con 100°.
+
+### 18.22 El tensado clásico, sin manos encima (fotos de 8fc0fc4, 2026-12-08)
+
+Con `--foto-arco` en release (100° de campo de visión): **el reposo quedó
+aprobado** (palas curvas y cuerda recta; algo oscuro y fino). Tensado,
+**no se leía**: los dos antebrazos salían juntos de abajo al centro y
+tapaban la empuñadura y la mitad baja del arco; la flecha y la V de la
+cuerda no se veían; solo asomaba la pala de arriba. Pose nueva
+(`HandView.bowLayout`, medida en la vista de diseño de 50°, 1456 × 819;
+con otro campo de visión se proyecta igual, §18.9):
+
+1. **Arco alzado**: la empuñadura **~25 px a la izquierda y ~55 px abajo
+   de la mira**, a 0,5 u; **las dos palas enteras** en pantalla; la de
+   arriba sube más que la mira, a su izquierda, sin tocarla. Inclinación
+   12°, el mismo perfil del reposo aprobado (el arco ya no gira al
+   alzarse, solo se mueve).
+2. **Brazo izquierdo por abajo a la izquierda**: con el arco alzado el
+   codo va a (−0,8, −0,5, −0,3) (de lado, no al centro); en reposo, la
+   guardia de siempre (aprobada), con transición suave.
+3. **Flecha visible y más gruesa** (astil ×2, punta y plumas más anchas):
+   sale de la mano derecha, abajo a la derecha, **pasa justo arriba del
+   puño** (donde descansa) y a tope **la punta queda junto a la mira**
+   (< 45 px). La derecha tira por esa misma línea, así que la flecha
+   siempre cruza la empuñadura; las plumas quedan junto a la mano.
+4. **Mano derecha abajo a la derecha, cerca de la cámara** (`bowAnchor`:
+   ~150 px a la derecha y ~360 abajo de la mira, a 0,24 u); el codo sale
+   por abajo a la derecha. La **cuerda en V** de las dos puntas a esa
+   mano (> 25°), más gruesa (×1,8) y **clara** (cáñamo claro, lineal
+   0,75 / 0,68 / 0,5): se ve sobre el pasto.
+5. **Ninguna mano tapa el arco ni la flecha**: la derecha queda a más de
+   su medio puño de las dos palas.
+
+- **Más grueso y claro también en reposo**: palas ×1,4, empuñadura ×1,4,
+  madera más clara (lineal 0,55 / 0,28 / 0,1) y puntas de cuerno menos
+  negras.
+- **Encajar** (el primer 15 %): la derecha trae la flecha hasta apenas
+  detrás de la empuñadura, sobre la línea del tiro; la cuerda sigue recta
+  hasta que la toma.
+- **Lo que no se puede a la vez**: con la mano abajo a la derecha y la
+  empuñadura a la izquierda de la mira, la línea de la flecha no puede
+  pasar exacto por el centro (iría de derecha a izquierda). Queda como en
+  los juegos de 1.ª persona: la punta **junto** a la mira y la flecha que
+  vuela sale igual hacia el centro.
+- **3.ª persona**: la pose ya tendía el brazo izquierdo a la mira y
+  llevaba la derecha a la mejilla (`BodyArms.bow`); lo diminuto era la
+  cámara de `--foto-arco` (alejada a tope y sin «sobre el hombro»). Ahora
+  la foto va cerca y, con la pose del guion, entra sobre el hombro como
+  al tensar de verdad.
+- **Test** (`bow_view_test`): alzado con las dos palas enteras, la
+  empuñadura abajo a la izquierda de la mira y la mira libre; reposo
+  como §18.21; encajar; la mano abajo a la derecha, la V y ninguna mano
+  sobre las palas; la flecha por la empuñadura con la punta junto a la
+  mira; easing; soltar; temblor; 100°.
