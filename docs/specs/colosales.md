@@ -605,12 +605,29 @@ encima y se guían.
   plaza (5 u debajo): asoma el lomo como una isla, y quien llega nadando
   sube por la pendiente del lomo (el lomo es piso hasta 4 u bajo él,
   §9.1). Aletas que reman despacio (ciclo de 10 s) y un vaivén suave.
-- **Cielo**: vuelan a 3 u/s a 700 u sobre el nivel del mar, o 450 u sobre
-  el suelo si es más alto (subiendo y bajando despacio). Aletas que baten
-  (ciclo de 14 s) y se inclinan al girar. Se llega en ave.
-- **Sombra**: los del cielo dejan en el suelo una mancha oscura y suave
-  de su tamaño (un disco con borde difuso, 1 dibujo), hasta 3800 u, así se
-  ven desde lejos aunque el sol no proyecte tan lejos.
+- **Cielo** (dueño, 2026-12-08: «tiene que estar bien arriba, por encima
+  de la primera capa del mar de nubes; siempre arriba, y cuando pase, que
+  haga una gran sombra»): vuelan a 3 u/s **siempre por encima de la capa
+  de nubes**. La capa va de 50 a 170 u sobre el mar (`CloudField`; el
+  40–70 de `clouds.md` §2 quedó viejo). El suelo del cuerpo va a 190 u
+  sobre el mar (lo más bajo, las aletas, ~30 u más arriba: ≥ 40 u sobre
+  las nubes), o a ≥ 120 u sobre el suelo donde las montañas pasan de la
+  capa. Sube antes de una loma (mira 300 u adelante). Aletas que baten
+  (ciclo de 14 s) y se inclinan al girar.
+  - Desde el suelo casi no se ve el cuerpo (las nubes lo tapan): lo que se
+    nota es la sombra.
+  - Para llegar hay que subir con el ave por encima de las nubes (nivel de
+    alas 5, sin techo, `flight.md` §4): le da sentido a subir de nivel.
+  - La obra y el rito van igual ahí arriba. Quien cae del lomo, cae libre
+    y el ave lo recoge (`mount.md` §6).
+- **Gran sombra**: los del cielo dejan en el terreno una mancha oscura y
+  suave, más grande que ellos (radio (ancho + 150) × escala × 1,2, más
+  larga por el rumbo; ~400–500 u). Tres discos superpuestos en una sola
+  malla (el centro suma ~50 % de oscuridad, el borde ~20 %), **pegada al
+  terreno** (una grilla polar de 16 × 4, cada punto a 6 u sobre el suelo
+  o el agua; se vuelve a pegar cada 2 s, ~65 muestras). 1 dibujo, hasta
+  3800 u. No oscurece las nubes: eso pide tocar `clouds.fmat` (regla del
+  dueño: no se toca sin preguntar).
 - **Parar** (§11.4): los de mar y cielo frenan en ~15 s y quedan quietos
   flotando (con su vaivén).
 - Rutas: mar, `next` y `toward` con `ColossusGait.ocean` (en el isolate);
@@ -638,16 +655,40 @@ línea a 1,5–2,5 km de él). Lejos de la vista, al doble.
 ### 12.6 F11 de prueba (§11.8) por los tres reinos
 
 F11 recorre los titanes por reino: el más cercano de tierra, luego el
-de cielo, luego el de mar, y sigue con los siguientes. Montado, en el
-aire a ~60 u de su costado, mirándolo; a pie, en su plaza junto a la
-piedra (así se prueba enseguida calmar, construir y guiar).
+de cielo, luego el de mar, y sigue con los siguientes.
+
+- Montado: en el aire a ~60 u de su costado, a la altura de su lomo,
+  mirándolo.
+- A pie, el de tierra: en el suelo a ~60 u de su costado, mirándolo, en
+  el lugar más despejado de 12 alrededor (sin copas de árboles ni agua;
+  primera prueba en release: caía en un bosque cerrado o bajo el cuerpo).
+- A pie, el de mar o de cielo: en su plaza junto a la piedra (a pie no se
+  llega de otro modo).
+
+### 12.6.1 Arreglos de la primera prueba en release (2026-12-08)
+
+- **El lomo entero es pisable**: el caparazón dibujado no tiene relieve
+  donde se camina (u ≤ 0,95; antes las placas subían hasta 2,5 u sobre el
+  suelo del lomo y se caminaba por dentro). Quien queda dentro del
+  caparazón por encima del borde sube al lomo (`above`), y los elipsoides
+  de choque cubren solo el vientre, bajo el borde (antes llegaban más
+  arriba y sacaban de costado a quien quedaba adentro: así se caía).
+- **Se leen como animales**: la piel (patas, cuello, cabeza, cola)
+  contrasta con el caparazón en cada especie (la Guardaescarcha, azul
+  profundo bajo el caparazón nevado), y ojos grandes con aro claro.
+- **Polvo de las pisadas más suave** (opacidad 0,32, crece hasta ×2,4):
+  de cerca hacía una pared gris semitransparente junto al cuerpo.
 
 ### 12.7 Pruebas
 
 - Semilla 42 y 4 más: un titán de tierra por corredor, 3 de mar en agua
   honda (lejos uno del otro) y 3 de cielo.
+- Caminar por el lomo (tortuga y Guardaescarcha, con el titán andando):
+  desde el borde, de un costado, en diagonal y desde adentro del
+  caparazón, a pie hasta la plaza; nunca bajo el lomo.
 - Nadar: el centro va a la altura del agua que pide §12.3; ningún paso de
-  su ruta pisa tierra. Volar: siempre a ≥ 450 u sobre el suelo.
+  su ruta pisa tierra. Volar: siempre a ≥ 120 u sobre el suelo y sobre
+  las nubes en el mar.
 - Barato: avanzar barato 60 s y caminar normal 60 s dejan el titán en la
   misma distancia de su ruta (±1 u).
 - Mallas: cada especie dentro de 4000–20 000 triángulos cerca (las de
