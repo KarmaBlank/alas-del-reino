@@ -126,17 +126,22 @@ class WorldAuthority {
       final h = world.hits[id];
       final total = (h == null || h.healed(now) ? 0 : h.damage) + dmg;
       emit({'k': 'golpe', 'n': id, 'a': angle, 'd': dmg});
+      // Un golpe que no lo corta lo sacude (§5.7).
+      if (total < ChopTuning.bushHits && world.canShake(id, now)) {
+        emit({'k': 'bayas', 'n': id, 'j': who, 'o': _shake(id, node, now)});
+      }
       if (total >= ChopTuning.bushHits) {
-        final y = Yields.bush(rollOf(id));
-        final berries =
-            node['be'] == true && world.hasBerries(id, now) ? 3 : 0;
+        final y = Yields.bush(rollOf(id), dry: _int(node['sp']) == ResourceNode.drySpecies);
+        final berries = node['be'] == true && world.hasBerries(id, now)
+            ? Yields.berriesPerShake
+            : 0;
         emit({
           'k': 'tomado',
           'n': id,
           'j': who,
           'o': {
             Items.palo: y.sticks,
-            Items.hoja: y.leaves,
+            if (y.leaves > 0) Items.hoja: y.leaves,
             if (berries > 0) Items.baya: berries,
           },
         });
@@ -212,9 +217,10 @@ class WorldAuthority {
     final node = (req['node'] as Map?)?.cast<String, Object?>() ?? const {};
     final kind = NodeKind.values[_int(node['k']).clamp(0, 5)];
     if (kind == NodeKind.bush) {
-      if (node['be'] != true || !world.hasBerries(id, now)) return;
+      // Sacudir (§5.7): ramas siempre, bayas si tiene; una vez al día.
+      if (!world.canShake(id, now)) return;
       if (world.presenceOf(id, now).show != NodeShow.present) return;
-      emit({'k': 'bayas', 'n': id, 'j': who, 'o': {Items.baya: 3}});
+      emit({'k': 'bayas', 'n': id, 'j': who, 'o': _shake(id, node, now)});
       return;
     }
     if (world.presenceOf(id, now).show != NodeShow.present) return;
@@ -230,6 +236,16 @@ class WorldAuthority {
     if (items.isEmpty) return;
     emit({'k': 'tomado', 'n': id, 'j': who, 'o': items});
   }
+
+  /// Lo que suelta un arbusto al sacudirlo (§5.7): 1–2 palos (2–3 el de
+  /// rama seca, que cambian cada día) y sus bayas si las tiene.
+  Map<String, int> _shake(int id, Map<String, Object?> node, double now) => {
+        Items.palo: Yields.shakeSticks(
+          rollOf(id, 5 + (now / ChopTuning.day).floor()),
+          dry: _int(node['sp']) == ResourceNode.drySpecies,
+        ),
+        if (node['be'] == true) Items.baya: Yields.berriesPerShake,
+      };
 
   void _hitLog(Map<String, Object?> req, double now,
       void Function(Map<String, Object?>) emit) {

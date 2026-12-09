@@ -85,6 +85,9 @@ class PlacedRecord {
 class WorldChanges implements NodeStateView {
   final Map<int, HitState> hits = {};
   final Map<int, double> taken = {};
+  /// Cuándo se sacudió cada arbusto (§5.7): sus bayas y sus ramas vuelven
+  /// a [ChopTuning.smallRegrow] de esa hora. Se guarda con la clave
+  /// `bayas` (la de antes) para no romper los mundos guardados.
   final Map<int, double> berries = {};
   final Map<int, Felled> felled = {};
   final Map<int, LogRecord> logs = {};
@@ -144,7 +147,11 @@ class WorldChanges implements NodeStateView {
   }
 
   /// Las bayas del arbusto [id] están puestas.
-  bool hasBerries(int id, double worldTime) {
+  bool hasBerries(int id, double worldTime) => canShake(id, worldTime);
+
+  /// El arbusto [id] ya se puede sacudir otra vez (pasó un día desde la
+  /// última vez, o nunca se sacudió).
+  bool canShake(int id, double worldTime) {
     final t = berries[id];
     return t == null || worldTime - t >= ChopTuning.smallRegrow;
   }

@@ -50,7 +50,7 @@ y matas en cualquier PC. Lo que los jugadores cambian se guarda como
 | Recurso (id) | Pila | De dónde (fase 3) | Cómo |
 |---|---|---|---|
 | Madera (`madera`) | 50 | Troncos de árboles talados (§5) y tocones rotos | Hacha |
-| Palo (`palo`) | 50 | **Ramas sueltas** al pie de los árboles; copa de un árbol talado; arbustos talados | Mano (E) / hacha |
+| Palo (`palo`) | 50 | **Ramas sueltas** al pie de los árboles; **cualquier arbusto al sacudirlo** (§5.7); copa de un árbol talado; arbustos talados | Mano (E) / hacha |
 | Hoja (`hoja`) | 50 | Copa de un árbol talado; arbustos talados | Hacha |
 | Fibra (`fibra`) | 50 | **Matas de pasto alto** en prados, pastizales y bordes de bosque | Mano (mantener E 0,5 s) o un golpe de hacha |
 | Piedra (`piedra`) | 50 | **Guijarros** sueltos junto a las rocas, en orillas y lechos de río | Mano (E) |
@@ -73,7 +73,7 @@ sea ~3,2 u de lado):
 | Nodo | Vuelve a los | Cómo vuelve |
 |---|---|---|
 | Rama, guijarro, mata | 1 día de juego (24 min) | Crece con fundido de tamaño en 3 s, solo si ningún jugador está a menos de 8 u |
-| Bayas de un arbusto | 1 día | Las bayas reaparecen en el arbusto con fundido |
+| Bayas y ramas de un arbusto sacudido | 1 día | Las bayas reaparecen en el arbusto con fundido; hasta entonces no suelta nada al sacudirlo |
 | Arbusto talado | 1 día | Igual que un árbol (brote → arbusto) |
 | Árbol talado con tocón | Brote a los **2 días**, árbol completo al **3.º** | §5.6 |
 | Tocón roto | **Nunca** | El árbol ya no reaparece |
@@ -369,6 +369,25 @@ cuelga de la mano derecha. Todo es fórmula, sin animaciones grabadas:
 
 - **Arbusto**: E lo sacude (bayas si tiene); 2 golpes de hacha lo
   cortan: palos 1–2, hojas 2–3, bayas que tuviera. Vuelve en 1 día.
+- **Sacudir da ramas** (2026-12-09, pedido del dueño: «hay pocas
+  ramas… si tienen bayas, me den bayas y ramas; si no tienen bayas, que
+  me den ramas»): **cualquier arbusto** (redondo, de bayas, helecho o de
+  rama seca) se sacude con **E** o con **un golpe que no lo corta**
+  (el primero de los 2, con hacha o a mano). Suelta **1–2 palos**
+  (**2–3** el de rama seca) y, si tiene bayas, **3 bayas**. Luego no
+  suelta nada hasta **1 día de juego** después de la sacudida (el aviso
+  dice «Arbusto (ya sacudido)» y E avisa «mañana tendrá más»); bayas y
+  ramas vuelven juntas. El número de palos sale del id y del día (igual
+  en todas las PCs). Lo decide el anfitrión con el cambio `bayas`
+  (§10.2), que guarda la hora de la sacudida; la clave en el guardado
+  sigue siendo `bayas`, así que los mundos viejos cargan igual.
+- **Arrancar el de rama seca**: los 2 golpes de hacha que cortan un
+  arbusto, en el de rama seca lo **arrancan** y dan **palos 3–4 y hojas
+  0–1** (en vez de 1–2 y 2–3). Vuelve a crecer en 1 día, como todo
+  arbusto. Código: `Yields.shakeSticks` y `Yields.bush`
+  (`resources/domain/chopping.dart`), `WorldAuthority` y
+  `WorldChanges.canShake`; el de rama seca es la especie
+  `ResourceNode.drySpecies`.
 - **Rama suelta, guijarro**: E lo toma (agacharse §5.2) y entra directo
   al inventario.
 - **Mata de pasto alto**: mantener E 0,5 s (la arranca) o un golpe de

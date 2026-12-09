@@ -118,10 +118,25 @@ abstract final class Yields {
   static ({int wood, int resin}) stump(double roll, bool pine) =>
       (wood: 2, resin: pine ? 1 + (roll * 2).floor().clamp(0, 1) : 0);
 
-  static ({int sticks, int leaves}) bush(double roll) => (
-        sticks: 1 + (roll * 2).floor().clamp(0, 1),
-        leaves: 2 + (roll * 2).floor().clamp(0, 1),
-      );
+  /// Al cortar un arbusto: palos 1–2 y hojas 2–3; el de rama seca
+  /// (arrancado) palos 3–4 y hojas 0–1 (§5.7).
+  static ({int sticks, int leaves}) bush(double roll, {bool dry = false}) =>
+      dry
+          ? (
+              sticks: 3 + (roll * 2).floor().clamp(0, 1),
+              leaves: (roll * 2).floor().clamp(0, 1),
+            )
+          : (
+              sticks: 1 + (roll * 2).floor().clamp(0, 1),
+              leaves: 2 + (roll * 2).floor().clamp(0, 1),
+            );
+
+  /// Bayas al sacudir un arbusto que las tiene.
+  static const berriesPerShake = 3;
+
+  /// Palos al sacudir un arbusto (§5.7): 1–2; el de rama seca 2–3.
+  static int shakeSticks(double roll, {bool dry = false}) =>
+      (dry ? 2 : 1) + (roll * 2).floor().clamp(0, 1);
 
   static int fiber(double roll) => 1 + (roll * 2).floor().clamp(0, 1);
 

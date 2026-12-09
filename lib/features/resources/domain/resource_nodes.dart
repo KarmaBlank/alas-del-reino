@@ -36,6 +36,13 @@ class ResourceNode {
 
   bool get isPine => kind == NodeKind.tree && species == 0;
 
+  /// Especie del arbusto de rama seca (`PlantKind.dryBush.index + 1`, la
+  /// numeración de `nodeFromScenery`).
+  static const drySpecies = 9;
+
+  /// Arbusto de rama seca: da más ramas (§5.7).
+  bool get isDryBush => kind == NodeKind.bush && species == drySpecies;
+
   /// Altura del golpe sobre el suelo (§5.3): a la cintura del viajero
   /// (`primera_persona.md` §2, 0,2 u) pero nunca más de un quinto del
   /// árbol.

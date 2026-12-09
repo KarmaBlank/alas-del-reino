@@ -1225,8 +1225,8 @@ class CampController implements InventoryUiModel {
         final n = t.node!;
         _crouchT = 0;
         if (n.kind == NodeKind.bush) {
-          if (!n.hasBerries || !_world.hasBerries(n.id, _age)) {
-            _toast('No tiene bayas');
+          if (!_world.canShake(n.id, _age)) {
+            _toast('Ya lo sacudiste: mañana tendrá más');
             return;
           }
         } else if (n.kind == NodeKind.tree) {
@@ -1867,11 +1867,12 @@ class CampController implements InventoryUiModel {
           NodeKind.tree => axe
               ? 'Clic  Talar  ${_bar(_world.hits[n.id], hitsFor(n))}'
               : 'Necesitas un hacha (Tab: armarla)',
-          NodeKind.bush => n.hasBerries && _world.hasBerries(n.id, _age)
-              ? 'E  Sacudir (bayas)${axe ? '  ·  Clic  Cortar' : ''}'
+          NodeKind.bush => _world.canShake(n.id, _age)
+              ? 'E  Sacudir (${n.hasBerries ? 'bayas y ramas' : 'ramas'})'
+                  '${axe ? '  ·  Clic  ${n.isDryBush ? 'Arrancar' : 'Cortar'}' : ''}'
               : axe
-                  ? 'Clic  Cortar arbusto'
-                  : 'Arbusto',
+                  ? 'Clic  ${n.isDryBush ? 'Arrancar' : 'Cortar'} arbusto'
+                  : 'Arbusto (ya sacudido)',
           NodeKind.branch => 'E  Recoger rama',
           NodeKind.pebble =>
             Yields.isFlint(rollOf(n.id, 2)) ? 'E  Recoger pedernal' : 'E  Recoger piedra',
@@ -1964,8 +1965,11 @@ class CampController implements InventoryUiModel {
   /// objeto, desde donde estaba; en 1.ª persona la mano lo agarra.
   void _flyGained(Map<String, Object?> c, Map<String, int> gained) {
     final k = c['k'];
-    if (c['j'] != _me || (k != 'tomado' && k != 'recogido')) return;
-    final from = _pickFrom.remove(k == 'tomado' ? 'n${c['n']}' : 'i${c['i']}');
+    if (c['j'] != _me || (k != 'tomado' && k != 'recogido' && k != 'bayas')) {
+      return;
+    }
+    final from =
+        _pickFrom.remove(k == 'recogido' ? 'i${c['i']}' : 'n${c['n']}');
     if (from == null) return;
     _view?.flyPickup(gained.keys.first, from, _up);
     if (game.firstPersonAmount > 0.5) _hands?.grab();
