@@ -254,9 +254,10 @@ sobre él). Reemplaza al rayo de 1ª persona y al cono de 70° de 3ª.
   para monturas), el aviso dice solo el nombre con «acércate»
   («Rama  ·  acércate») y la E no lo toca.
 - **La E hace solo la acción del objetivo** (a su alcance). Sin
-  objetivo a su alcance, la E solo sirve para el ave: la monta si está a
-  **≤ 2 u**, o la llama si está más lejos (como siempre). Lo mismo con
-  **X** en el control. Montado, la E baja como siempre. Las invitaciones
+  objetivo a su alcance, la E solo llama al ave si está lejos (a > 16 u;
+  `mount.md` §15.7). Montar el ave o la compañera es la acción de su
+  objetivo: solo bajo el punto de mira y a ≤ 0,5 u de su cuerpo. La
+  **X** en el control llama al ave. Montado, la E baja como siempre. Las invitaciones
   a duelo y los paneles abiertos siguen teniendo la E primero.
   - **Ave tímida (`mount.md` §15.4, Borrador 2026-12-07)**: el ave cede
     ante cualquier otro objetivo en el cono, salvo que la mires de
@@ -266,6 +267,42 @@ sobre él). Reemplaza al rayo de 1ª persona y al cono de 70° de 3ª.
 - Las acciones de mano (clic: talar, golpear) usan el mismo objetivo si
   es un nodo de recurso; si no, la mano actúa delante del viajero como
   antes.
+
+### 5.1.1 Punto de mira (2026-12-09, pedido del dueño)
+
+«Un puntero en medio de la pantalla que ayude a ver a dónde estás
+apuntando y qué estás eligiendo […] un punto blanco y ya.»
+
+- **Un punto blanco** de **4 px** con un **borde oscuro sutil** (se lee
+  sobre cielo y nieve), en el **centro exacto** de la pantalla. Se ve a
+  pie (1.ª y 3.ª persona detrás) y montado.
+- **Lo que se elige sale del punto**: el selector de §5.1 ya mide desde
+  la cámara por el centro de la vista (el rayo por el punto, con un
+  margen de 7,5° alrededor para que no cueste atinar; gana el más
+  centrado). Entre dos cosas cercanas gana la que está más cerca del
+  punto. La etiqueta «E …» es siempre la de ese objetivo.
+- **El golpe de la herramienta también**: el hacha le pega al objetivo
+  elegido; si no hay, el golpe a animales y al corral cae **sobre el
+  rayo del punto**, justo delante del viajero (no hacia donde mira el
+  cuerpo). El pico, la azada, la regadera, las semillas y el arco ya
+  usan el rayo del centro (`picar.md` §7, `granja.md` §4.2,
+  `combate.md` §18.17). El golpe con arma barre la hoja hacia donde
+  mira la cámara (`combate.md` §18.8). El golpe montado no cambia: es
+  de área a propósito (`combate.md` §9.2).
+- **Con acción, lo dice sin ruido**: si el objetivo bajo el punto está
+  a tu alcance (la E haría algo), el punto **crece a 6 px y pasa a
+  dorado suave**, con fundido corto (0,12 s). Sin objetivo vuelve a
+  blanco.
+- **Se esconde** (con fundido): con un menú o panel abierto
+  (mochila, cofre, aldeas, libro), sin el ratón capturado, en la
+  pantalla de inicio, en el mapa (vista de planeta), en la foto, en la
+  vista de frente (F3: la cámara mira tu cara y el centro no apunta a
+  nada) y mientras el arco tensado muestra su propia mira (no se
+  duplican).
+- Presupuesto: un `CustomPaint` de 12 × 12 px que se repinta solo
+  cuando cambia de estado; < 0,01 ms.
+- Código: reglas en `features/interaction/domain/aim_dot.dart`
+  (`AimDot`), vista en `features/interaction/presentation/aim_dot_view.dart`.
 
 ### 5.2 El golpe (animación procedural)
 

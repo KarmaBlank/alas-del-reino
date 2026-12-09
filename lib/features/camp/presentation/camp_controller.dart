@@ -44,6 +44,7 @@ import '../domain/local_lights.dart';
 import '../domain/night.dart';
 import '../domain/respawn.dart';
 import '../domain/test_kit.dart';
+import '../../interaction/domain/aim_dot.dart';
 import '../../interaction/domain/interact_rule.dart';
 import '../../interaction/domain/interact_target.dart';
 import '../../interaction/domain/point_grid.dart';
@@ -934,6 +935,21 @@ class CampController implements InventoryUiModel {
   InteractOffer? _focus;
   bool _focusInReach = false;
 
+  /// Lo que está bajo el punto de mira tiene acción a tu alcance (el
+  /// punto pasa a dorado, `recursos.md` §5.1.1).
+  bool get aimOnAction => _focus != null && _focusInReach;
+
+  /// La cámara te mira la cara (3.ª persona de frente): el centro de la
+  /// pantalla no apunta a nada delante tuyo (§5.1.1).
+  bool get cameraFacing {
+    if (game.firstPersonAmount > 0.5) return false;
+    final m = game.cameraNode.globalTransform;
+    final look = vm.Vector3(m[8], m[9], m[10]);
+    final flat = look - _up * look.dot(_up);
+    if (flat.length2 < 1e-8) return false;
+    return flat.normalized().dot(_fwd) < -0.5;
+  }
+
   /// Qué hace la E sin objetivo de la fase 3 (y qué dice el aviso).
   InteractChoice get _choice => interactChoice(
     hasTarget: false,
@@ -1026,10 +1042,7 @@ class CampController implements InventoryUiModel {
               ? game.cameraKick(0.004, -0.035)
               : game.cameraKick(-0.035, 0.02);
         }
-      } else if (onSwingImpact?.call(_pos +
-              _fwd * TravelerBody.strikeForward +
-              _up * TravelerBody.strikeUp) ??
-          false) {
+      } else if (onSwingImpact?.call(_strikePoint()) ?? false) {
         // Le pegó a un animal (fase 8).
         _swingLanded = true;
       } else if (t != null && t.same(_target)) {
@@ -1040,6 +1053,26 @@ class CampController implements InventoryUiModel {
       if (_swingLanded && tool == null) game.cameraKick(-0.035, 0.02);
     }
     if (_swingT >= _swingTime) _swingT = -1;
+  }
+
+  /// Dónde cae el golpe sin objetivo: sobre el rayo del punto de mira,
+  /// delante del viajero (`recursos.md` §5.1.1). De frente (F3) la cámara
+  /// mira tu cara: ahí, hacia donde mira el cuerpo, como antes.
+  vm.Vector3 _strikePoint() {
+    final body = _pos +
+        _fwd * TravelerBody.strikeForward +
+        _up * TravelerBody.strikeUp;
+    if (cameraFacing) return body;
+    final m = game.cameraNode.globalTransform;
+    final look = vm.Vector3(m[8], m[9], m[10]);
+    if (look.length2 < 1e-12) return body;
+    look.normalize();
+    return AimDot.strikePoint(
+      game.cameraPosition,
+      look,
+      _pos + _up * TravelerBody.chestAboveCenter,
+      ahead: TravelerBody.strikeForward,
+    );
   }
 
   void _hit(_Target t) {

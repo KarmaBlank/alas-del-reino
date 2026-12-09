@@ -75,6 +75,8 @@ import '../../guide/presentation/guide_controller.dart';
 import '../../guide/presentation/guide_views.dart';
 import '../../guide/presentation/practice_controller.dart';
 import '../../guide/presentation/practice_marks.dart';
+import '../../interaction/domain/aim_dot.dart';
+import '../../interaction/presentation/aim_dot_view.dart';
 import '../../interaction/presentation/bird_offer.dart';
 import '../../inventory/domain/item_catalog.dart';
 import '../../inventory/presentation/loot_feed_view.dart';
@@ -1217,6 +1219,25 @@ class _WorldPageState extends State<WorldPage> {
                     goals: _practice.goals,
                     // Arriba de la barra y del equipo, sin tocarlos.
                     bottomReserve: 18 + _barsHeight + 12,
+                  ),
+                ),
+              ),
+            // El punto de mira (`recursos.md` §5.1.1): lo que se elige
+            // sale de él; dorado si hay acción a tu alcance.
+            if (mode == ViewMode.flight && !_showStart && !BowPhoto.on)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: AimDotView(
+                    visible: () => AimDot.visible(
+                      inWorld: _game.mode.value == ViewMode.flight,
+                      captured: _mouse.captured,
+                      menuOpen: _camp.open.value ||
+                          _building.panel.value != null ||
+                          _villages.panelOpen,
+                      bowAiming: _combat.aim.value >= 0,
+                      frontView: _camp.cameraFacing,
+                    ),
+                    action: () => _camp.aimOnAction,
                   ),
                 ),
               ),
