@@ -1083,6 +1083,14 @@ class WorldGame {
     }
   }
 
+  /// El ave sin jinete se mueve [delta] sin salto visible: la lleva el
+  /// lomo de un titán (`colosales.md` §12.6.1).
+  void carryBird(vm.Vector3 delta) {
+    for (final r in [_sim, _simPrev, _view]) {
+      if (!r.mounted) r.bird.body.position = r.bird.body.position + delta;
+    }
+  }
+
   /// Carrera: gira el rumbo del ave montada [angle] rad (remolino).
   void turnBy(double angle) {
     if (!_sim.mounted) return;

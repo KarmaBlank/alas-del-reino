@@ -3,7 +3,9 @@ import 'dart:math' as math;
 import 'package:alas_del_reino/features/colossi/data/colossus_mesh.dart';
 import 'package:alas_del_reino/features/colossi/domain/colossus_kinds.dart';
 import 'package:alas_del_reino/features/colossi/domain/colossus_plan.dart';
+import 'package:alas_del_reino/features/colossi/domain/colossus_pathfinder.dart';
 import 'package:alas_del_reino/features/colossi/domain/colossus_walker.dart';
+import 'package:alas_del_reino/features/colossi/domain/titan_bond.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vector_math/vector_math.dart';
 
@@ -127,5 +129,70 @@ void main() {
       );
       expect(far.arrays.triangleCount, lessThan(2000));
     }
+  });
+
+  test('el primero del cielo pasa por encima del inicio a los ~5 min', () {
+    final viewer = Vector3(0.3, 0.9, 0.2)..normalize();
+    final first = ColossusPlan.skies(42, r, viewer).first;
+    // Arranca a ~900 u y pasa por el viajero (§12.4).
+    final start = first.route.points.first;
+    expect(
+      math.acos(start.dot(viewer).clamp(-1.0, 1.0)) * r,
+      closeTo(ColossusPlan.skyFirstStart, 5),
+    );
+    var closest = double.infinity, at = 0.0;
+    for (var d = 0.0; d < first.route.length; d += 5) {
+      final p = first.route.at(d);
+      final x = math.acos(p.dot(viewer).clamp(-1.0, 1.0)) * r;
+      if (x < closest) {
+        closest = x;
+        at = d;
+      }
+    }
+    expect(closest, lessThan(5));
+    // A 3 u/s: en 5–6 min.
+    expect(at / 3 / 60, inInclusiveRange(4.5, 6));
+    expect(first.route.length, greaterThan(at + 1900));
+  });
+
+  test('vuela sin volcarse: se inclina ≤ 3,5° al girar', () {
+    final k = ColossusKind.manta;
+    // Una ruta con una curva cerrada.
+    final mid = Vector3(math.sin(2000 / r), math.cos(2000 / r), 0);
+    final end = Vector3(math.sin(2000 / r), math.cos(4000 / r),
+        math.sin(2000 / r))
+      ..normalize();
+    final route = ColossusRoute([
+      ...ColossusPlan.skyLine(from, mid, r).points,
+      ...ColossusPlan.skyLine(mid, end, r).points.skip(1),
+    ], r);
+    final w = ColossusFloater(
+      route,
+      (_) => r - 50,
+      flies: true,
+      seaRadius: r,
+      scale: k.scale,
+    );
+    var most = 0.0;
+    for (var t = 0; t < 1500 * 30; t++) {
+      w.update(1 / 30);
+      final tilt = math.asin(w.right.dot(w.direction).clamp(-1.0, 1.0));
+      most = math.max(most, tilt.abs());
+      if (w.atEnd) break;
+    }
+    expect(most, lessThan(3.5 * math.pi / 180));
+  });
+
+  test('el panel habla según el reino', () {
+    final sky = TitanDeck.orders(TitanRealm.cielo, holds: false);
+    expect(sky.first.label, contains('Volar'));
+    expect(sky.last.detail, isNot(contains('valles')));
+    final sea = TitanDeck.orders(TitanRealm.mar, holds: true);
+    expect(sea.first.label, contains('Nadar'));
+    expect(sea[1].label, 'Seguir');
+    expect(
+      TitanDeck.orders(TitanRealm.tierra, holds: false).last.detail,
+      contains('valles'),
+    );
   });
 }

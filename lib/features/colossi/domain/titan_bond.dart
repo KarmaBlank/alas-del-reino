@@ -173,6 +173,51 @@ abstract final class TitanDeck {
   /// Lejos del centro del pueblo (tortuga) y de la piedra (u).
   static const townClear = 10.0, stoneClear = 3.0;
 
+  /// Las órdenes del panel (§11.4) con textos del reino (§12.3): tierra
+  /// camina, mar nada, cielo vuela. [holds]: parado (la 2.ª es «Seguir»).
+  static List<({String label, String detail})> orders(
+    TitanRealm realm, {
+    required bool holds,
+  }) => [
+    switch (realm) {
+      TitanRealm.tierra => (
+        label: 'Ir hacia donde miras',
+        detail: 'Unos 2,5 km, por donde pueda pisar',
+      ),
+      TitanRealm.mar => (
+        label: 'Nadar hacia donde miras',
+        detail: 'Unos 2,5 km, por mar hondo',
+      ),
+      TitanRealm.cielo => (
+        label: 'Volar hacia donde miras',
+        detail: 'Unos 2,5 km, en línea, sobre las nubes',
+      ),
+    },
+    holds
+        ? (label: 'Seguir', detail: 'Retoma lo que hacía')
+        : switch (realm) {
+            TitanRealm.tierra => (
+              label: 'Parar',
+              detail: 'Frena y se para al terminar el paso',
+            ),
+            _ => (label: 'Parar', detail: 'Frena despacio y queda quieto'),
+          },
+    switch (realm) {
+      TitanRealm.tierra => (
+        label: 'Pasear a su aire',
+        detail: 'Por los valles de su continente',
+      ),
+      TitanRealm.mar => (
+        label: 'Nadar a su aire',
+        detail: 'Por los mares hondos',
+      ),
+      TitanRealm.cielo => (
+        label: 'Planear a su aire',
+        detail: 'Sobre las nubes, por todo el cielo',
+      ),
+    },
+  ];
+
   /// El nombre de la obra del lomo de [kind].
   static String baseName(ColossusKind kind) => 'Lomo de ${kind.label}';
 

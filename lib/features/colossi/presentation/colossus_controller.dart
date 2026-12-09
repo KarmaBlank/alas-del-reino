@@ -343,6 +343,7 @@ class ColossusController {
       }
     }
     _ride(riding, me);
+    _carryBird();
     _stepQuake(dt);
     _stepRite(dt, me);
     _stepPanel(me);
@@ -393,6 +394,48 @@ class ColossusController {
     if (h == null || local.y - h > 3) return;
     final delta = l.collider.carry(me, from) - me;
     if (delta.length2 > 1e-10 && delta.length < 5) game.carry(delta);
+  }
+
+  /// El ave sola, posada en un lomo, va con él (§12.6.1: si no, el titán
+  /// se iba y el ave quedaba flotando donde estaba; no se podía volver a
+  /// montar).
+  void _carryBird() {
+    final s = game.localState;
+    if (s.mounted) return;
+    final bird = s.bird.body.position;
+    for (final l in _live) {
+      final from = l.before, pose = l.collider.pose;
+      if (l.coasting || from == null || pose == null) continue;
+      if (l.walker.center.distanceTo(bird) > solidReach * l.kind.scale) {
+        continue;
+      }
+      final local = from.toLocal(bird);
+      final h = l.collider.deckHeight(local.x, local.z);
+      if (h == null || (local.y - h).abs() > 3) continue;
+      final delta = pose.toWorld(local) - bird;
+      if (delta.length2 > 1e-10 && delta.length < 5) game.carryBird(delta);
+      return;
+    }
+  }
+
+  /// Aparta al ave posada junto a la piedra de [l] (no tapa el panel).
+  void _clearStone(_Live l) {
+    final s = game.localState, pose = l.collider.pose;
+    if (s.mounted || pose == null) return;
+    final stone = pose.toWorld(l.kind.stone);
+    final bird = s.bird.body.position;
+    final away = bird - stone;
+    away.sub(pose.up * away.dot(pose.up));
+    if (away.length > 6) return;
+    final dir = away.length2 < 1e-6 ? -pose.right : away.normalized();
+    // Del otro lado de la piedra que el viajero, a 8 u.
+    final me = game.localState.active.position - stone;
+    final side = me.dot(dir) > 0 ? -dir : dir;
+    final to = stone + side * 8;
+    final local = pose.toLocal(to);
+    final h = l.collider.deckHeight(local.x, local.z);
+    if (h == null) return;
+    game.carryBird(pose.toWorld(vm.Vector3(local.x, h, local.z)) - bird);
   }
 
   /// Rumbo (§9.2): cada 6 s mira adelante y se desvía si hace falta.
@@ -643,17 +686,16 @@ class ColossusController {
     ];
   }
 
-  /// El orden de F11 (§12.6), cuál toca y cuándo fue el último.
-  List<_Live> _jumpList = const [];
-  int _jumpNext = 0;
-  double _jumpAt = -100;
+  /// F11 (§12.6): los ya visitados y el reino que toca.
+  final Set<String> _jumped = {};
+  int _jumpRealm = 0;
   (vm.Vector3, vm.Vector3)? _jumpSpot;
 
   /// F11 en `--prueba` (§11.8, §12.6): recorre los titanes por reino (el
   /// más cercano de tierra, de cielo, de mar, y después los siguientes).
   /// Montado deja al viajero en el aire a ~60 u del costado del titán, a
   /// la altura de su lomo y mirándolo; a pie, en su plaza junto a la
-  /// piedra. Otra vez F11 (antes de 30 s) pasa al siguiente. false si no
+  /// piedra. Cada F11 pasa al siguiente sin repetir ([_nextJump]). false si no
   /// es `--prueba`.
   bool testJump() {
     if (!TestMode.on) return false;
@@ -663,15 +705,7 @@ class ColossusController {
     }
     final s = game.localState;
     final me = s.active.position;
-    if (_clock - _jumpAt >= 30 ||
-        _jumpList.length != _live.length ||
-        _jumpList.any((l) => !_live.contains(l))) {
-      _jumpList = _jumpOrder(me);
-      _jumpNext = 0;
-    }
-    final l = _jumpList[_jumpNext % _jumpList.length];
-    _jumpNext++;
-    _jumpAt = _clock;
+    final l = _nextJump(me);
     final w = l.walker, k = l.kind;
     // Si avanzaba barato, que acomode el cuerpo y el choque ya.
     if (l.coasting) {
@@ -709,9 +743,13 @@ class ColossusController {
       _jumpSpot = (spot, stone);
       game.respawn();
       _jumpSpot = null;
-      // El aparecer va al suelo: de ahí, al lomo.
-      game.carry(spot - game.localState.active.position);
+      // El aparecer va al suelo: de ahí, al lomo (con el ave, lejos de la
+      // piedra).
+      final delta = spot - game.localState.active.position;
+      game.carry(delta);
+      game.carryBird(delta);
       _solid(l, true);
+      _clearStone(l);
     }
     final realm = switch (k.realm) {
       TitanRealm.tierra => 'tierra',
@@ -755,22 +793,31 @@ class ColossusController {
     return best ?? w.center.clone();
   }
 
-  /// El orden de F11 desde [me] (§12.6): por reino tierra, cielo, mar, y
-  /// en cada reino del más cercano al más lejano, intercalados.
-  List<_Live> _jumpOrder(vm.Vector3 me) {
-    final lists = [
-      for (final r in const [TitanRealm.tierra, TitanRealm.cielo, TitanRealm.mar])
-        _live.where((l) => l.kind.realm == r).toList()..sort(
-          (a, b) => a.walker.center
-              .distanceTo(me)
-              .compareTo(b.walker.center.distanceTo(me)),
-        ),
-    ];
-    return [
-      for (var i = 0; i < _live.length; i++)
-        for (final list in lists)
-          if (i < list.length) list[i],
-    ];
+  /// El próximo de F11 (§12.6): rota tierra → cielo → mar; en cada
+  /// reino, el más cercano a [me] que todavía no se visitó. Nunca vuelve a
+  /// uno ya visitado hasta pasar por todos (prueba 2026-12-08: volvía a la
+  /// Manta y no llegaba a ninguno de mar).
+  _Live _nextJump(vm.Vector3 me) {
+    const order = [TitanRealm.tierra, TitanRealm.cielo, TitanRealm.mar];
+    if (_live.every((l) => _jumped.contains(l.id))) _jumped.clear();
+    for (var k = 0; k < order.length; k++) {
+      final realm = order[(_jumpRealm + k) % order.length];
+      _Live? best;
+      for (final l in _live) {
+        if (l.kind.realm != realm || _jumped.contains(l.id)) continue;
+        if (best == null ||
+            l.walker.center.distanceTo(me) <
+                best.walker.center.distanceTo(me)) {
+          best = l;
+        }
+      }
+      if (best != null) {
+        _jumpRealm = (_jumpRealm + k + 1) % order.length;
+        _jumped.add(best.id);
+        return best;
+      }
+    }
+    return _live.first;
   }
 
   // ── Rutas ──────────────────────────────────────────────────────────
@@ -873,14 +920,9 @@ class ColossusController {
     final from = l.walker.direction.clone();
     ColossusRoute? route;
     if (l.kind.realm == TitanRealm.cielo) {
-      // En línea hasta ~2 km del viajero, del lado de donde viene.
-      final v = viewer.normalized();
-      final side = from - v * from.dot(v);
-      if (side.length2 < 1e-12) return;
-      side.normalize();
-      final a = 2000 / _radius;
-      final to = v * math.cos(a) + side * math.sin(a);
-      route = ColossusPlan.skyLine(from, to, _radius);
+      // En línea por encima del viajero y 2 km más allá: su gran sombra
+      // le pasa por encima (§12.4).
+      route = ColossusPlan.skyOver(from, viewer, _radius);
     } else {
       final map = _map;
       if (map == null) return;
@@ -947,6 +989,7 @@ class ColossusController {
     if (_book[l.id].tamed || _rite != null) return;
     _rite = TitanRite(l.kind);
     _riteOf = l;
+    _clearStone(l);
     _closePanel();
     say?.call('Calmas a la ${l.kind.label}… quédate junto a la piedra');
   }
@@ -1022,6 +1065,7 @@ class ColossusController {
     }
     _panelOf = l;
     _panelMsg = null;
+    _clearStone(l);
     _refreshPanel();
   }
 
@@ -1137,16 +1181,7 @@ class ColossusController {
     panel.value = TitanPanel(
       title: l.kind.label,
       state: state,
-      options: [
-        (
-          label: 'Ir hacia donde miras',
-          detail: 'Unos 2,5 km, por donde pueda pisar',
-        ),
-        bond.holds
-            ? (label: 'Seguir', detail: 'Retoma lo que hacía')
-            : (label: 'Parar', detail: 'Frena y se para al terminar el paso'),
-        (label: 'Pasear a su aire', detail: 'Por los valles de su continente'),
-      ],
+      options: TitanDeck.orders(l.kind.realm, holds: bond.holds),
       message: _panelMsg,
     );
   }

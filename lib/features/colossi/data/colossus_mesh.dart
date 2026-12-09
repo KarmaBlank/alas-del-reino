@@ -204,7 +204,9 @@ class ColossusMesh {
       ColossusKind.escarcha => Vector3(0.78, 0.82, 0.88),
       ColossusKind.arboleda => Vector3(0.56, 0.47, 0.34),
       ColossusKind.duna => Vector3(0.84, 0.74, 0.56),
-      ColossusKind.manta || ColossusKind.ballena => Vector3(0.82, 0.84, 0.88),
+      // Losas del color del lomo (no una franja blanca).
+      ColossusKind.manta => Vector3(0.5, 0.58, 0.72),
+      ColossusKind.ballena => Vector3(0.52, 0.56, 0.64),
       _ => Vector3(0.7, 0.66, 0.58),
     };
     Vector3 at(double u, int k) {
@@ -258,6 +260,15 @@ class ColossusMesh {
         final groove = !reduced && (r % 2 == 1 || (s + shift) % 3 == 2);
         final top = 1 - r / rings; // 1 en la cima
         var col = groove ? _groove : _plate;
+        // Los del cielo: una franja oscura por el lomo y manchas claras (se
+        // lee el dibujo del animal, no una llanura gris).
+        if (kind.realm == TitanRealm.cielo && !reduced) {
+          final ph = s / segs * 2 * math.pi;
+          final spine = math.cos(ph).abs() > 0.97;
+          final spot = (r * 7 + s * 13) % 11 == 0;
+          if (spine) col = _groove * 0.9;
+          if (spot) col = _belly;
+        }
         // Musgo arriba (más en la cima, con manchas).
         final moss = (top - 0.45 + _jit(0.25)).clamp(0.0, 1.0);
         col = col * (1 - moss) + _moss * moss;
@@ -305,9 +316,10 @@ class ColossusMesh {
         _spire(base, up);
       }
     }
-    // Los del cielo llevan poco encima; los de mar y la duna, sin agujas.
+    // Los del cielo, nubecitas pegadas al lomo (blancas, redondas); la
+    // duna, pocas rocas.
     final rocks = switch (kind.realm) {
-      TitanRealm.cielo => 0,
+      TitanRealm.cielo => 22,
       _ => kind == ColossusKind.duna ? 10 : 34,
     };
     for (var i = 0; i < rocks; i++) {
@@ -323,6 +335,10 @@ class ColossusMesh {
       }
       if (kind == ColossusKind.arboleda) {
         _pine(base, up);
+        continue;
+      }
+      if (kind.realm == TitanRealm.cielo) {
+        _puff(base, up);
         continue;
       }
       final size = 4 + _rng.nextDouble() * 9;
@@ -345,8 +361,9 @@ class ColossusMesh {
       final th = math.sqrt(_rng.nextDouble()) * 0.95;
       final ph = _rng.nextDouble() * 2 * math.pi;
       if (_onPlaza(th)) continue;
-      final base = _shellAt(th, ph, -0.5);
-      final up = (_shellAt(th, ph, 10, false) - _shellAt(th, ph, -0.5, false))
+      // Hundida 1,5 u: nada queda en el aire sobre una cara del lomo.
+      final base = _shellAt(th, ph, -1.5);
+      final up = (_shellAt(th, ph, 10, false) - _shellAt(th, ph, -1.5, false))
         ..normalize();
       final h = 5 + _rng.nextDouble() * 7;
       for (var k = 0; k < 3; k++) {
@@ -367,6 +384,33 @@ class ColossusMesh {
   }
 
   /// Si el ángulo [theta] (desde la cima) cae en la plaza.
+  /// Nubecita pegada al lomo de los del cielo (§12.2): tres bolas
+  /// facetadas, chatas y blancas.
+  void _puff(Vector3 base, Vector3 up) {
+    final t = up.cross(Vector3(0, 0, 1))..normalize();
+    final b = up.cross(t)..normalize();
+    final r0 = 6 + _rng.nextDouble() * 7;
+    for (var k = 0; k < 3; k++) {
+      final a = _rng.nextDouble() * 2 * math.pi;
+      final c = base + (t * math.cos(a) + b * math.sin(a)) * (r0 * 0.7 * k / 2);
+      final r = r0 * (1 - 0.2 * k);
+      const n = 6;
+      final ring = [
+        for (var q = 0; q < n; q++)
+          c +
+              t * (math.cos(q * 2 * math.pi / n) * r) +
+              b * (math.sin(q * 2 * math.pi / n) * r) +
+              up * (r * 0.25),
+      ];
+      final top = c + up * (r * 0.8);
+      final col = _tint(_rock, 0.04);
+      for (var q = 0; q < n; q++) {
+        _t(c, ring[q], ring[(q + 1) % n], top, col, 0, 0, 0);
+        _t(top, ring[q], ring[(q + 1) % n], c - up * 2, col * 0.92, 0, 0, 0);
+      }
+    }
+  }
+
   bool _onPlaza(double theta) =>
       kind.plaza > 0 && math.sin(theta) < kind.plaza + 0.04;
 

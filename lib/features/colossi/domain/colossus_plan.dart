@@ -172,9 +172,33 @@ abstract final class ColossusPlan {
     return out;
   }
 
+  /// Distancia del viajero a la que empieza el primero de cielo (u): a
+  /// 3 u/s le pasa por encima a los ~5 min (§12.4).
+  static const skyFirstStart = 900.0;
+
+  /// En línea de [from] por encima de [viewer] (direcciones) y 2 km más
+  /// allá (§12.4: su sombra le pasa por encima).
+  static ColossusRoute skyOver(Vector3 from, Vector3 viewer, double radius) {
+    final a = from.normalized(), v = viewer.normalized();
+    // El rumbo con que llega, en el viajero.
+    final dir = v - a;
+    dir.sub(v * dir.dot(v));
+    if (dir.length2 < 1e-12) return skyNext(a, 0, 0, radius);
+    dir.normalize();
+    final ang = 2000 / radius;
+    final beyond = (v * math.cos(ang) + dir * math.sin(ang))..normalize();
+    final first = skyLine(a, v, radius);
+    return ColossusRoute([
+      ...first.points,
+      ...skyLine(v, beyond, radius).points.skip(1),
+    ], radius);
+  }
+
   /// Los de cielo (§12.1): [skyCount] repartidos por un gran círculo al
   /// azar (a 120° uno del otro), cada uno en línea a 2–8 km ([skyNext]).
-  static List<TitanPlan> skies(int seed, double radius) {
+  /// El primero, si hay [viewer], empieza a [skyFirstStart] de él y le
+  /// pasa por encima (§12.4: que se vea su gran sombra al empezar).
+  static List<TitanPlan> skies(int seed, double radius, [Vector3? viewer]) {
     final rng = math.Random(seed * 37 + 11);
     final a = _randomDir(rng);
     var axis = a.cross(_randomDir(rng));
@@ -188,6 +212,25 @@ abstract final class ColossusPlan {
           final from = Quaternion.axisAngle(axis, i * 2 * math.pi / skyCount)
               .rotated(a.clone())
             ..normalize();
+          final v = viewer;
+          if (i == 0 && v != null) {
+            // Del lado de un rumbo al azar, a [skyFirstStart] del viajero.
+            final up = v.normalized();
+            var e = Vector3(0, 1, 0).cross(up);
+            if (e.length2 < 1e-6) e = Vector3(1, 0, 0).cross(up);
+            e.normalize();
+            final n = up.cross(e);
+            final b = rng.nextDouble() * 2 * math.pi;
+            final side = e * math.cos(b) + n * math.sin(b);
+            final ang = skyFirstStart / radius;
+            final start = (up * math.cos(ang) + side * math.sin(ang))
+              ..normalize();
+            return (
+              id: '${kind.name}@${200 + i}',
+              kind: kind,
+              route: skyOver(start, up, radius),
+            );
+          }
           return (
             id: '${kind.name}@${200 + i}',
             kind: kind,
@@ -300,7 +343,7 @@ abstract final class ColossusPlan {
       [
         ...lands(map, config.seed, start),
         ...seas(map, config.seed),
-        ...skies(config.seed, map.planetRadius),
+        ...skies(config.seed, map.planetRadius, viewer),
       ],
     );
   }

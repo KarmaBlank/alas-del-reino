@@ -649,6 +649,9 @@ class ColossusFloater extends ColossusWalker {
   /// Radio del origen del cuerpo (y = 0) ahora, suavizado.
   double _alt = -1;
 
+  /// Inclinación al girar (rad), suavizada.
+  double _bank = 0;
+
   /// Radio que quiere el origen del cuerpo en [d].
   double _targetAlt(Vector3 d) => flies
       // Con margen para el vaivén (sube y baja ~6 u).
@@ -691,8 +694,11 @@ class ColossusFloater extends ColossusWalker {
     final pitch = flies
         ? 0.03 * math.sin(_time * 0.21)
         : 0.015 * math.sin(_time * 0.5);
+    // Se inclina poco al girar (≤ 3,4°) y despacio: con 0,25 rad el lomo
+    // se volcaba de golpe y el horizonte parecía saltar.
     final roll = flies
-        ? (_yawRate * 25).clamp(-0.25, 0.25)
+        ? (_bank += ((_yawRate * 1.5).clamp(-0.06, 0.06) - _bank) *
+              (dt == 0 ? 0 : 1 - math.exp(-0.3 * dt)))
         : 0.012 * math.sin(_time * 0.37);
     final bob = flies
         ? 6 * math.sin(_time * 0.25) * scale
