@@ -338,7 +338,7 @@ class DigController {
   }
 
   /// La capa de arriba del suelo en la dirección [dir]: lo sumado si
-  /// cubre el suelo natural, si no la capa natural del bioma (la granja no
+  /// cubre el suelo natural, si no la que se ve (`DigRules.top`; la granja no
   /// ara arena ni nieve sin tierra encima, `granja.md` §4.2).
   DigMaterial topAt(vm.Vector3 dir) {
     final d = dir.normalized();
@@ -348,7 +348,7 @@ class DigController {
     final list = _opsOf(VoxelGrid.chunkAtUv(f.face, f.u, f.v));
     final added = DigOps.addedAt(p.x, p.y, p.z, list);
     if (added != null && _density(p) > 0) return added;
-    return DigRules.natural(g.biome, 0);
+    return DigRules.top(g.biome, g.color);
   }
 
   // ── Apuntar ────────────────────────────────────────────────────────

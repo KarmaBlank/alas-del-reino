@@ -4,6 +4,9 @@ import 'package:alas_del_reino/features/building/domain/pieces.dart';
 import 'package:alas_del_reino/features/building/domain/plants.dart';
 import 'package:alas_del_reino/features/digging/domain/dig_materials.dart';
 import 'package:alas_del_reino/features/farm/domain/farm_authority.dart';
+import 'package:alas_del_reino/features/planet/domain/biome.dart';
+import 'package:alas_del_reino/features/planet/domain/planet_config.dart';
+import 'package:alas_del_reino/features/planet/domain/terrain_sampler.dart';
 import 'package:alas_del_reino/features/farm/domain/farm_items.dart';
 import 'package:alas_del_reino/features/farm/domain/farm_state.dart';
 import 'package:alas_del_reino/features/farm/domain/plots.dart';
@@ -273,5 +276,34 @@ void main() {
     for (final m in [DigMaterial.sod, DigMaterial.soil, DigMaterial.mud]) {
       expect(PlotRules.groundProblem(m), isNull, reason: '$m');
     }
+  });
+
+  test('arena y nieve como se ven, con puntos reales del mundo 1', () {
+    final s = TerrainSampler(const PlanetConfig(seed: 1));
+    (Biome, DigMaterial) at(double x, double y, double z) {
+      final t = s.sample(x, y, z);
+      return (t.biome, DigRules.top(t.biome, t.color));
+    }
+
+    // Duna del interior: meseta a 18 u sobre el mar, pintada de arena.
+    final dune = at(0.9199986211338924, -0.28552634096712354,
+        -0.2684720576254864);
+    expect(dune, (Biome.plateau, DigMaterial.sand));
+    expect(PlotRules.groundProblem(dune.$2), 'Arena: pon tierra para arar');
+    // Cima nevada de un bosque frío (no es el bioma nieve).
+    final peak = at(0.18619088286524016, 0.945119589389709,
+        0.2684807570193628);
+    expect(peak, (Biome.coldForest, DigMaterial.snow));
+    expect(PlotRules.groundProblem(peak.$2), 'Nieve: pon tierra para arar');
+    // Playa y pasto.
+    expect(at(-0.4256575264797093, 0.6146101236136682, 0.6641310609381006),
+        (Biome.beach, DigMaterial.sand));
+    final grass = at(0.3947314081317339, 0.38877905614279956,
+        0.8324890155065425);
+    expect(grass, (Biome.meadow, DigMaterial.sod));
+    expect(PlotRules.groundProblem(grass.$2), isNull);
+    // La roca y los acantilados grises no son arena.
+    expect(
+        DigRules.top(Biome.cliffs, BiomePalette.cliffs), DigMaterial.stone);
   });
 }

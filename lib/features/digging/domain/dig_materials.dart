@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import '../../building/domain/build_materials.dart';
 import '../../inventory/domain/item_catalog.dart';
 import '../../inventory/domain/recipes.dart';
@@ -86,6 +88,25 @@ abstract final class DigRules {
         DigMaterial.mud => DigItems.barro,
         DigMaterial.clay => BuildMaterials.arcilla,
       };
+
+  /// La capa de arriba **como se ve** (`granja.md` §4.2): el bioma no
+  /// alcanza, porque las dunas del interior son tierra seca pintada de
+  /// arena (meseta con el tinte del continente) y la nieve se pinta por
+  /// altura sobre cualquier bioma. Por el color lineal [c] de la
+  /// superficie: casi blanco → nieve; amarillo o tostado claro (rojo
+  /// ≥ 0,3, verde 0,5–0,9 del rojo, azul ≤ 0,5 del rojo; la roca y los
+  /// acantilados son más grises) → arena; si no, la capa natural de [b].
+  static DigMaterial top(Biome b, LinearColor c) {
+    final lo = math.min(c.r, math.min(c.g, c.b));
+    if (lo >= 0.55 && c.b >= c.r * 0.8) return DigMaterial.snow;
+    if (c.r >= 0.3 &&
+        c.g >= c.r * 0.5 &&
+        c.g <= c.r * 0.9 &&
+        c.b <= c.r * 0.5) {
+      return DigMaterial.sand;
+    }
+    return natural(b, 0);
+  }
 
   /// Material natural a [depth] capas bajo la superficie (0 la de
   /// arriba) en el bioma [b]: el perfil del suelo de cada bioma.
