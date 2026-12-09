@@ -4,6 +4,7 @@ import 'package:alas_del_reino/features/planet/domain/biome.dart';
 import 'package:alas_del_reino/features/planet/domain/planet_config.dart';
 import 'package:alas_del_reino/features/planet/domain/terrain_lod.dart';
 import 'package:alas_del_reino/features/planet/domain/terrain_sampler.dart';
+import 'package:alas_del_reino/features/scenery/data/rock_instances.dart';
 import 'package:alas_del_reino/features/scenery/data/rock_variants.dart';
 import 'package:alas_del_reino/features/scenery/data/scenery_placement.dart';
 import 'package:alas_del_reino/features/scenery/data/scenery_records.dart';
@@ -195,9 +196,15 @@ void main() {
         expect(origin.length, greaterThan(config.radius));
         final v = prototypeOf(r, off);
         expect(v, inInclusiveRange(0, rockVariantCount - 1));
-        // Fundido de salida en orden; musgo entre 0 y 1.
+        // Fundido de salida en orden; musgo entre 0 y 1, o la marca del
+        // pasto encima (1 + k, `scenery_v2.md` §20.7).
         expect(r[off + 18], greaterThan(r[off + 17]));
-        expect(r[off + 23], inInclusiveRange(0, 1.1));
+        final moss = r[off + 23];
+        if (moss > 1.1) {
+          expect(moss, closeTo(grassCapAmount, 1e-6));
+        } else {
+          expect(moss, inInclusiveRange(0, 1.1));
+        }
         // Los peñones (anchos) llegan más lejos.
         final width = Vector3(r[off], r[off + 1], r[off + 2]).length;
         expect(
