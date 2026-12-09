@@ -63,6 +63,7 @@ import '../../building/domain/build_state.dart';
 import '../../building/presentation/building_controller.dart';
 import '../../building/presentation/build_catalog.dart';
 import '../../building/presentation/building_ui.dart';
+import '../../digging/domain/dig_materials.dart';
 import '../../farm/presentation/farm_controller.dart';
 import '../../farm/presentation/farm_ui.dart';
 import '../../creatures/domain/codex.dart';
@@ -478,6 +479,10 @@ class _WorldPageState extends State<WorldPage> {
         (c, r) => _farm.plotNear(c, r + 0.3) ? 'Hay huerta aquí' : null);
     // Arena y nieve no se aran sin tierra encima (`granja.md` §4.2).
     _farm.groundTop = _dig.topAt;
+    // Tierra sobre arena o nieve: una capa ancha y baja que cubre la
+    // celda (`granja.md` §4.2).
+    _farm.addSoil = (at) => _dig.addAt(at, DigMaterial.soil,
+        radius: FarmController.soilRadius, amount: FarmController.soilAmount);
     // Ayudantes que se ven y gente contratada (`granja.md` §9.2–§9.4).
     _building.helperOnWork = _farm.helperOnWork;
     _farm.helpersShown = () => _building.helpersShown;

@@ -470,8 +470,17 @@ class FarmController {
             base,
             (k) => _can > 0);
       case null:
-        _setHint(_followHint());
-        _view?.showCells(const [], 0);
+        // Tierra en la mano sobre arena o nieve: se pone con clic (§4.2).
+        final why = handId == DigItems.tierra && plot == null
+            ? _groundProblem(base, i, j)
+            : null;
+        if (why != null) {
+          _setHint('Clic  Poner tierra para arar aquí');
+          _showCells([(i, j)], base, (k) => true);
+        } else {
+          _setHint(_followHint());
+          _view?.showCells(const [], 0);
+        }
     }
   }
 
@@ -739,6 +748,44 @@ class FarmController {
     };
   }
 
+  /// La capa de tierra sobre arena o nieve (`PlotRules.soilRadius`).
+  static const soilRadius = PlotRules.soilRadius,
+      soilAmount = PlotRules.soilAmount;
+
+  /// Suma una capa de tierra en un punto del suelo (el pico, `picar.md`):
+  /// la engancha `world_page`. true si se pudo.
+  bool Function(vm.Vector3 at)? addSoil;
+
+  /// Poniendo tierra: el guardia de la huerta no la frena.
+  bool _addingSoil = false;
+
+  /// Con tierra en la mano sobre una celda de arena o nieve: la cubre con
+  /// una capa ancha y baja de tierra (una sola tierra) y queda arable
+  /// (§4.2). false si esa celda no pide tierra.
+  bool _putSoil(({int base, int i, int j}) a) {
+    final b = build().bases[a.base];
+    final add = addSoil;
+    if (b == null || add == null) return false;
+    if (_groundProblem(b, a.i, a.j) == null) return false;
+    final c = _cell(b, a.i, a.j);
+    if (c.at.distanceTo(_pos) < 0.6) {
+      camp.say('Hazte a un lado para poner la tierra');
+      return true;
+    }
+    _addingSoil = true;
+    final ok = add(c.at);
+    _addingSoil = false;
+    if (!ok) {
+      camp.say('Ahí no cabe');
+      return true;
+    }
+    camp.spend({DigItems.tierra: 1});
+    // El suelo subió: se vuelven a medir las celdas.
+    _cells.clear();
+    _shownRev = -1;
+    return true;
+  }
+
   /// La capa de arriba del suelo en una dirección (el pico: arena, nieve
   /// o la tierra sumada encima). La engancha `world_page`.
   DigMaterial Function(vm.Vector3 dir)? groundTop;
@@ -840,6 +887,9 @@ class FarmController {
     final plot = _state.plot(a.base, a.i, a.j);
     if (plot != null && plot.ripe(_age)) {
       _request({'k': 'cosechar', 'b': a.base, 'c': [PlotRules.key(a.i, a.j)]});
+      return true;
+    }
+    if (id == DigItems.tierra && plot == null && _putSoil(a)) {
       return true;
     }
     switch (_tool) {
@@ -1729,7 +1779,7 @@ class FarmController {
   /// Guardia del pico (`picar.md`, §4.2): hay una celda arada a ≤
   /// [reach] de [center] (en el plano de la base).
   bool plotNear(vm.Vector3 center, double reach) {
-    if (_state.plots.isEmpty) return false;
+    if (_addingSoil || _state.plots.isEmpty) return false;
     final b = build();
     for (final e in _state.plots.entries) {
       final base = b.bases[e.key];

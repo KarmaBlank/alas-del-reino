@@ -90,6 +90,8 @@ class DigBase {
   }
 
   /// El material natural a [depth] capas bajo la superficie en (u, v).
-  DigMaterial naturalAt(int face, double u, double v, int depth) =>
-      DigRules.natural(at(face, u, v).biome, depth);
+  DigMaterial naturalAt(int face, double u, double v, int depth) {
+    final g = at(face, u, v);
+    return DigRules.layer(g.biome, g.color, depth);
+  }
 }

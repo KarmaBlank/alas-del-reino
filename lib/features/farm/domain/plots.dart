@@ -75,6 +75,12 @@ abstract final class PlotRules {
     return false;
   }
 
+  /// La capa de tierra que se pone sobre arena o nieve (§4.2): una
+  /// esfera del pico ancha y baja (radio, alto máximo en u) en el centro
+  /// de la celda. Sube el suelo ≤ 0,12 u y lo de encima es tierra hasta
+  /// ~0,4 u del centro.
+  static const soilRadius = 0.6, soilAmount = 0.12;
+
   /// Por qué no se ara un suelo cuya capa de arriba es [top] (§4.2):
   /// arena y nieve piden tierra encima (sumada con el pico). null: se ara.
   static String? groundProblem(DigMaterial top) => switch (top) {

@@ -101,12 +101,20 @@ Las dos van en la mano derecha (herramienta, de a 1).
   negro (prueba del 2026-12-08).
 - **Arena y nieve no se aran**: la azada se niega con «Arena: pon
   tierra para arar» / «Nieve: pon tierra para arar» y la celda sale en
-  naranja en el recuadro. Se mira la capa de arriba del suelo en el
+  **rojo** en el recuadro (más opaco y con borde oscuro: el naranja
+  translúcido no se leía sobre arena ni nieve; el «sí» es verde con borde
+  verde oscuro). Se mira la capa de arriba del suelo en el
   centro de la celda (`DigController.topAt`) **como se ve**, por el color
   de la superficie (`DigRules.top`): casi blanco es nieve (también la
   nieve de las cimas de cualquier bioma) y amarillo o tostado claro es
   arena (la playa y las dunas del interior, que son meseta pintada de
-  arena); la roca y los acantilados, más grises, no. Si con el pico se **suma
+  arena); la roca y los acantilados, más grises, no. **Poner tierra**: con
+  tierra en la mano (la que da el pico) apuntando a esa celda (hasta 6
+  u, el alcance de la huerta) se ve el recuadro verde y «Clic  Poner
+  tierra para arar aquí»; el clic gasta **una** tierra y pone una capa
+  ancha y baja (`PlotRules.soilRadius` 0,6, hasta 0,12 u) que cubre la
+  celda: queda arable. Si estás parado encima: «Hazte a un lado». El
+  guardia de la huerta no la frena. Si con el pico se **suma
   tierra** encima (clic con tierra en la mano, `picar.md`), la celda se
   vuelve arable y la tierra se ve en el suelo. Pasto, tierra y barro se
   aran como siempre. En coop lo ven igual los dos: los cambios del pico

@@ -334,7 +334,7 @@ class DigController {
     final list = _opsOf(VoxelGrid.chunkAtUv(f.face, f.u, f.v));
     final added = DigOps.addedAt(p.x, p.y, p.z, list);
     return DigOps.materialAt(
-        len - g.radius, added, (d) => DigRules.natural(g.biome, d));
+        len - g.radius, added, (d) => DigRules.layer(g.biome, g.color, d));
   }
 
   /// La capa de arriba del suelo en la dirección [dir]: lo sumado si
@@ -484,7 +484,9 @@ class DigController {
 
   /// Suma una esfera de [m] en [center]. false si no se puede (agua, muy
   /// alto o encima del viajero).
-  bool addAt(vm.Vector3 center, DigMaterial m) {
+  bool addAt(vm.Vector3 center, DigMaterial m,
+      {double radius = DigOps.pickRadius,
+      double amount = DigOps.pickAmount}) {
     if (m == DigMaterial.air) return false;
     final len = center.length;
     final f = VoxelGrid.faceUv(center / len);
@@ -493,8 +495,8 @@ class DigController {
     // No encima de ti.
     if (center.distanceTo(_me) < DigOps.pickRadius + 0.15) return false;
     // Huerta u otro que no deja (el aviso lo da quien llama).
-    if (_guarded(center, DigOps.pickRadius) != null) return false;
-    _submit(DigOp.add(center, m));
+    if (_guarded(center, radius) != null) return false;
+    _submit(DigOp.add(center, m, radius: radius, amount: amount));
     particles.dust(center, center / len);
     _thud(m, false);
     onDig?.call(m, false);
@@ -697,7 +699,8 @@ class DigController {
             VoxelGrid.layer / 2);
   }
 
-  ({double base, Biome biome, List<DigOp> ops}) _cellNature(int cell) {
+  ({double base, Biome biome, LinearColor color, List<DigOp> ops})
+      _cellNature(int cell) {
     final col = VoxelGrid.columnOf(cell);
     final face = VoxelGrid.faceOfColumn(col);
     final u = VoxelGrid.edge(VoxelGrid.iOf(col)) + VoxelGrid.cellSize / 2;
@@ -706,6 +709,7 @@ class DigController {
     return (
       base: g.radius,
       biome: g.biome,
+      color: g.color,
       ops: _opsOf(VoxelGrid.chunkOfColumn(col)),
     );
   }
@@ -722,7 +726,7 @@ class DigController {
     if (now == natural) return null;
     if (!now) return DigMaterial.air;
     return DigOps.addedAt(p.x, p.y, p.z, n.ops) ??
-        DigRules.natural(n.biome, 0);
+        DigRules.layer(n.biome, n.color, 0);
   }
 
   /// De qué es la celda de 0,15 u [cell] ahora (aire si está cavada).
@@ -736,7 +740,7 @@ class DigController {
     if (f <= 0) return DigMaterial.air;
     final added = DigOps.addedAt(p.x, p.y, p.z, n.ops);
     return DigOps.materialAt(
-        len - n.base, added, (d) => DigRules.natural(n.biome, d));
+        len - n.base, added, (d) => DigRules.layer(n.biome, n.color, d));
   }
 
   // ── Trozos re-mallados (§5) ────────────────────────────────────────

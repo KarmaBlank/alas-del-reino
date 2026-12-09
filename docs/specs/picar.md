@@ -106,6 +106,17 @@ Se apoya en `terrain_voxels.md` (el terreno como densidad facetada),
 | roca, acantilados | piedra |
 | nieve | 2 de nieve, luego piedra |
 
+- **Como se ve** (`DigRules.layer`, 2026-12-08): la tierra que se ve de
+  arena (las dunas del interior son meseta pintada de arena) es **arena
+  hasta la capa 6**, y la que se ve nevada (la nieve de las cimas se
+  pinta por altura sobre cualquier bioma), **2 de nieve**; lo de abajo
+  sigue la tabla. Se decide por el color de la superficie
+  (`DigRules.top`, `granja.md` §4.2): el pico suelta arena donde ves
+  arena, y las paredes de esos hoyos son de arena.
+- **Sumar con otro radio** (`addAt`, `radius` y `amount`): la granja pone
+  una capa ancha y baja de tierra (R 0,6, hasta 0,12 u) sobre una celda
+  de arena o nieve.
+
 - **Color**: a menos de 0,1 u de la superficie natural, el color del
   terreno (el mismo que el parche: no se nota dónde empieza lo picado);
   más hondo, el del material. **Lo que cavó una operación** (paredes y

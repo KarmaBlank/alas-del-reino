@@ -108,6 +108,20 @@ abstract final class DigRules {
     return natural(b, 0);
   }
 
+  /// El perfil del suelo **como se ve** a [depth] capas (`picar.md`,
+  /// `granja.md` §4.2): donde la tierra se ve de arena ([top]) es arena
+  /// hasta la capa 6 y donde se ve nevada, nieve en las 2 de arriba; lo
+  /// de abajo (y lo que no es tierra) sigue el perfil de [b].
+  static DigMaterial layer(Biome b, LinearColor c, int depth) {
+    final n = natural(b, depth);
+    if (n != DigMaterial.sod && n != DigMaterial.soil) return n;
+    return switch (top(b, c)) {
+      DigMaterial.sand when depth < 6 => DigMaterial.sand,
+      DigMaterial.snow when depth < 2 => DigMaterial.snow,
+      _ => n,
+    };
+  }
+
   /// Material natural a [depth] capas bajo la superficie (0 la de
   /// arriba) en el bioma [b]: el perfil del suelo de cada bioma.
   static DigMaterial natural(Biome b, int depth) {

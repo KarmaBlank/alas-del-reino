@@ -3,6 +3,7 @@ import 'package:alas_del_reino/features/building/domain/build_state.dart';
 import 'package:alas_del_reino/features/building/domain/pieces.dart';
 import 'package:alas_del_reino/features/building/domain/plants.dart';
 import 'package:alas_del_reino/features/digging/domain/dig_materials.dart';
+import 'package:alas_del_reino/features/digging/domain/dig_ops.dart';
 import 'package:alas_del_reino/features/farm/domain/farm_authority.dart';
 import 'package:alas_del_reino/features/planet/domain/biome.dart';
 import 'package:alas_del_reino/features/planet/domain/planet_config.dart';
@@ -305,5 +306,41 @@ void main() {
     // La roca y los acantilados grises no son arena.
     expect(
         DigRules.top(Biome.cliffs, BiomePalette.cliffs), DigMaterial.stone);
+  });
+
+  test('el pico suelta arena donde se ve arena; la tierra la tapa', () {
+    final s = TerrainSampler(const PlanetConfig(seed: 1));
+    final t = s.sample(0.9199986211338924, -0.28552634096712354,
+        -0.2684720576254864);
+    // La duna: arena arriba y unas capas más, aunque el bioma sea meseta.
+    expect(DigRules.layer(t.biome, t.color, 0), DigMaterial.sand);
+    expect(DigRules.layer(t.biome, t.color, 3), DigMaterial.sand);
+    expect(DigRules.layer(t.biome, t.color, 9),
+        DigRules.natural(t.biome, 9));
+    // El pasto sigue igual.
+    final g = s.sample(0.3947314081317339, 0.38877905614279956,
+        0.8324890155065425);
+    expect(DigRules.layer(g.biome, g.color, 0), DigMaterial.sod);
+    // Una capa de tierra en el centro de la celda: arriba es tierra en el
+    // centro y hasta el medio del borde (más de 0,03 u sobre el suelo).
+    const br = 12500.0;
+    final op = DigOp.add(Vector3(0, br, 0), DigMaterial.soil,
+        radius: PlotRules.soilRadius, amount: PlotRules.soilAmount);
+    double surface(double x) {
+      var lo = br - 0.5, hi = br + 0.5;
+      for (var k = 0; k < 40; k++) {
+        final m = (lo + hi) / 2;
+        if (DigOps.densityWith(br, x, m, 0, [op]) > 0) {
+          lo = m;
+        } else {
+          hi = m;
+        }
+      }
+      return lo - br;
+    }
+
+    expect(surface(0), closeTo(PlotRules.soilAmount, 0.01));
+    expect(surface(BaseRules.cell / 2), greaterThan(0.03));
+    expect(DigOps.addedAt(0, br + 0.06, 0, [op]), DigMaterial.soil);
   });
 }

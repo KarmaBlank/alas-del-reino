@@ -128,15 +128,44 @@ class FarmView {
     // La placa cubre la celda (0,7 u desde la obra ×1,75), con un margen.
     const h = BaseRules.cell / 2 - 0.03, lift = 0.07;
     for (final c in cells) {
-      final color = c.ok ? vm.Vector3(0.5, 1, 0.55) : vm.Vector3(1, 0.6, 0.3);
+      // El «no» en rojo intenso y más opaco: el naranja translúcido no se
+      // leía sobre la arena ni la nieve (prueba del 2026-12-08).
+      final color =
+          c.ok ? vm.Vector3(0.45, 1, 0.5) : vm.Vector3(0.95, 0.12, 0.08);
+      final alpha = c.ok ? 0.4 : 0.6;
       final o = c.at - origin + c.up * lift;
       final ids = [
         for (final (sx, sz) in const [(-1.0, -1.0), (-1.0, 1.0), (1.0, 1.0), (1.0, -1.0)])
-          b.vertex(o + c.x * (sx * h) + c.z * (sz * h), c.up, color, 0.4),
+          b.vertex(o + c.x * (sx * h) + c.z * (sz * h), c.up, color, alpha),
       ];
       b
         ..triangle(ids[0], ids[1], ids[2])
         ..triangle(ids[0], ids[2], ids[3]);
+      // Borde oscuro de la placa: se ve sobre cualquier suelo.
+      const e = 0.035;
+      final edge = c.ok ? vm.Vector3(0.05, 0.3, 0.08) : vm.Vector3(0.3, 0.02, 0.01);
+      final corners = [
+        for (final (sx, sz) in const [(-1.0, -1.0), (-1.0, 1.0), (1.0, 1.0), (1.0, -1.0)])
+          (o + c.x * (sx * h) + c.z * (sz * h),
+              o + c.x * (sx * (h - e)) + c.z * (sz * (h - e))),
+      ];
+      for (var k = 0; k < 4; k++) {
+        final (p0, q0) = corners[k];
+        final (p1, q1) = corners[(k + 1) % 4];
+        final up = c.up * 0.002;
+        final v = [
+          b.vertex(p0 + up, c.up, edge, 0.85),
+          b.vertex(p1 + up, c.up, edge, 0.85),
+          b.vertex(q1 + up, c.up, edge, 0.85),
+          b.vertex(q0 + up, c.up, edge, 0.85),
+        ];
+        // Las dos caras (la cinta no sabe de qué lado se mira).
+        b
+          ..triangle(v[0], v[1], v[2])
+          ..triangle(v[0], v[2], v[3])
+          ..triangle(v[0], v[2], v[1])
+          ..triangle(v[0], v[3], v[2]);
+      }
     }
     final geo = MeshGeometry.fromMeshData(_data(b.build()));
     _preview = Node(name: 'granja-recuadro', mesh: Mesh(geo, _previewMat))

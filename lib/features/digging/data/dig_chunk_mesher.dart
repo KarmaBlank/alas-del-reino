@@ -227,7 +227,8 @@ DigChunkMesh buildDigChunk(
       if (wo > dug) dug = wo;
     }
     final m = DigOps.materialAt(above, added,
-        (depth) => DigRules.natural(g.biome, dug > 0 ? math.max(1, depth) : depth));
+        (depth) => DigRules.layer(
+            g.biome, g.color, dug > 0 ? math.max(1, depth) : depth));
     final (cr, cg, cb) = _color(m, g.color, above, added != null, dug);
     col
       ..[k * 4] = cr
