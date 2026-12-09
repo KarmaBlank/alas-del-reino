@@ -52,13 +52,21 @@ class VillageMeshBuilder {
       final s = up.cross(f)..normalize();
       final frame = _Frame(origin, f, s, up);
       final tone = 0.92 + rng.nextDouble() * 0.12;
-      if (b.kind == BuildingKind.stadium) {
-        _stadium(frame, b, culture, solid);
-        continue;
+      switch (b.kind) {
+        case BuildingKind.stadium:
+          _stadium(frame, b, culture, solid);
+        case BuildingKind.tower:
+          _tower(frame, b, culture, tone, solid, glow,
+              broken: v.kind == VillageKind.ruin);
+        case BuildingKind.ruin:
+          _ruinWalls(frame, b, culture, tone, solid, rng);
+        case BuildingKind.stele:
+          _stele(frame, b, solid);
+        default:
+          _house(frame, b, culture, tone, solid, glow, rng);
       }
-      _house(frame, b, culture, tone, solid, glow, rng);
     }
-    if (v.kind != VillageKind.camp) {
+    if (v.kind != VillageKind.camp && v.kind != VillageKind.ruin) {
       final up = v.direction;
       var f = e1 - up * e1.dot(up);
       f.normalize();
@@ -137,6 +145,136 @@ class VillageMeshBuilder {
       out.box(fr, hd + 0.12, hw * 0.7, 0.015, 0.015, floor, top + 0.55, trim);
       out.box(fr, hd + 0.12, hw * 0.7 - 0.13, 0.008, 0.12, top + 0.3,
           top + 0.52, flag);
+    }
+  }
+
+  /// Torre o campanario (2,5–4 u): se ve de lejos (§14.5). En las ruinas,
+  /// rota, sin techo y del gris de la piedra vieja.
+  void _tower(_Frame fr, Building b, Culture c, double tone, _Builder out,
+      _Builder glow, {required bool broken}) {
+    final hw = b.width / 2;
+    final top = b.floor + b.height;
+    if (broken) {
+      final stone = _mix(_rgb(c.wall, tone), _rgb(0x8c9086, 1), 0.65);
+      final moss = _mix(stone, _rgb(0x6f8a52, 1), 0.35);
+      out.box(fr, 0, 0, hw + 0.06, hw + 0.06, b.base, b.floor + 0.3, moss);
+      out.box(fr, 0, 0, hw, hw, b.floor + 0.3, top * 0.6 + b.floor * 0.4,
+          stone);
+      // Dos pedazos de muro más altos: la torre se partió.
+      out.box(fr, hw * 0.45, -hw * 0.5, hw * 0.55, hw * 0.5,
+          top * 0.6 + b.floor * 0.4, top, stone);
+      out.box(fr, -hw * 0.6, hw * 0.55, hw * 0.4, hw * 0.45,
+          top * 0.6 + b.floor * 0.4, top * 0.85 + b.floor * 0.15, moss);
+      // Piedras caídas al pie.
+      out.box(fr, hw + 0.35, hw * 0.3, 0.12, 0.1, b.floor - 0.05,
+          b.floor + 0.12, stone);
+      out.box(fr, -hw - 0.25, -hw * 0.6, 0.09, 0.14, b.floor - 0.05,
+          b.floor + 0.09, moss);
+      return;
+    }
+    final wall = _rgb(c.wall, tone), roof = _rgb(c.roof, tone);
+    final trim = _rgb(c.trim, tone);
+    out.box(fr, 0, 0, hw + 0.04, hw + 0.04, b.base, b.floor + 0.1,
+        _mix(_rgb(0x8a8478, tone), wall, 0.3));
+    out.box(fr, 0, 0, hw, hw, b.floor + 0.1, top, wall);
+    // Cornisa y campanario con ventanas que brillan de noche.
+    out.box(fr, 0, 0, hw + 0.05, hw + 0.05, top - 0.35, top - 0.28, trim);
+    out.box(fr, 0, 0, hw + 0.05, hw + 0.05, top, top + 0.05, trim);
+    for (final (n, side) in [(fr.f, 1.0), (-fr.f, -1.0)]) {
+      glow.quadFacing(fr, side * (hw + 0.006), 0, top - 0.15, 0.08, 0.1, n,
+          const [1.0, 0.78, 0.42]);
+    }
+    for (final (n, side) in [(fr.s, 1.0), (-fr.s, -1.0)]) {
+      glow.quadFacing(fr, 0, side * (hw + 0.006), top - 0.15, 0.08, 0.1, n,
+          const [1.0, 0.78, 0.42]);
+    }
+    final cap = top + 0.05;
+    switch (c.roofStyle) {
+      case RoofStyle.flat:
+        for (final (a, w) in [(-1, -1), (1, -1), (1, 1), (-1, 1)]) {
+          out.box(fr, a * hw * 0.75, w * hw * 0.75, hw * 0.22, hw * 0.22,
+              cap, cap + 0.16, trim);
+        }
+      case RoofStyle.dome:
+        out.dome(fr, cap, hw * 1.05, roof);
+      case RoofStyle.cone:
+        out.cone(fr, cap, hw * 1.4, b.width * 1.3, roof);
+      case RoofStyle.pagoda:
+        out.hip(fr, hw * 1.5, hw * 1.5, cap, hw * 0.5, roof);
+        out.box(fr, 0, 0, hw * 0.7, hw * 0.7, cap + hw * 0.4, cap + hw * 0.8,
+            wall);
+        out.hip(fr, hw * 1.2, hw * 1.2, cap + hw * 0.8, hw * 0.9, roof);
+      case RoofStyle.gable:
+      case RoofStyle.hip:
+      case RoofStyle.stilts:
+        out.hip(fr, hw + 0.08, hw + 0.08, cap, b.width * 1.2, roof);
+    }
+    // Banderín arriba.
+    final flag = _rgb(b.color == 0 ? c.cloth[0] : b.color, 1);
+    final peak = cap + b.width * 1.25;
+    out.box(fr, 0, 0, 0.012, 0.012, cap, peak + 0.35, trim);
+    out.box(fr, 0, -0.1, 0.006, 0.09, peak + 0.2, peak + 0.34, flag);
+  }
+
+  /// Casa en ruinas (§14.3): muros rotos a distintas alturas, sin techo,
+  /// y piedras caídas.
+  void _ruinWalls(_Frame fr, Building b, Culture c, double tone, _Builder out,
+      math.Random rng) {
+    final stone = _mix(_rgb(c.wall, tone), _rgb(0x8c9086, 1), 0.65);
+    final moss = _mix(stone, _rgb(0x6f8a52, 1), 0.4);
+    final hd = b.depth / 2, hw = b.width / 2;
+    const t = 0.035;
+    out.box(fr, 0, 0, hd + 0.03, hw + 0.03, b.base, b.floor, moss);
+    // Cuatro muros; cada uno, entero, partido o caído.
+    final walls = [
+      (hd, 0.0, t, hw),
+      (-hd, 0.0, t, hw),
+      (0.0, hw, hd, t),
+      (0.0, -hw, hd, t),
+    ];
+    for (final (a, w, ha, hb) in walls) {
+      final r = rng.nextDouble();
+      if (r < 0.2) continue;
+      final ht = b.height * (0.3 + rng.nextDouble() * 0.7);
+      final col = rng.nextBool() ? stone : moss;
+      if (r < 0.55) {
+        // Partido: dos tramos de alturas distintas.
+        final along = ha > hb;
+        final half = (along ? ha : hb) / 2;
+        for (final (k, f) in [(-1.0, 1.0), (1.0, 0.45)]) {
+          out.box(
+            fr,
+            along ? a + k * half : a,
+            along ? w : w + k * half,
+            along ? half * 0.9 : ha,
+            along ? hb : half * 0.9,
+            b.floor,
+            b.floor + ht * f,
+            col,
+          );
+        }
+      } else {
+        out.box(fr, a, w, ha, hb, b.floor, b.floor + ht, col);
+      }
+    }
+    // Piedras caídas.
+    for (var k = 0; k < 2; k++) {
+      final a = (rng.nextDouble() - 0.5) * b.depth;
+      final w = (rng.nextDouble() - 0.5) * b.width;
+      out.box(fr, a, w, 0.07, 0.06, b.floor - 0.03, b.floor + 0.07, stone);
+    }
+  }
+
+  /// Estela con su historia grabada (§14.3): una losa sobre un zócalo.
+  void _stele(_Frame fr, Building b, _Builder out) {
+    final stone = _rgb(0xb8b2a2, 1), dark = _rgb(0x5c5a52, 1);
+    out.box(fr, 0, 0, 0.09, 0.2, b.base, b.floor + 0.06, dark);
+    out.box(fr, 0, 0, 0.04, 0.15, b.floor + 0.06, b.floor + b.height, stone);
+    out.gable(fr, 0.05, 0.16, b.floor + b.height, 0.06, stone);
+    // Las líneas grabadas al frente.
+    for (var k = 0; k < 4; k++) {
+      final y = b.floor + b.height * (0.35 + k * 0.13);
+      out.box(fr, 0.041, 0, 0.002, 0.1, y, y + 0.015, dark);
     }
   }
 

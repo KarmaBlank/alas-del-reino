@@ -72,8 +72,8 @@ void main() {
     final landWithVillage = perContinent.keys
         .where((c) => plates[c].character != ContinentCharacter.openSea);
     expect(landWithVillage.length, greaterThanOrEqualTo(6));
-    // Separadas.
-    final list = towns().toList();
+    // Separadas (las de la liga; las al azar, §14.2, tienen su prueba).
+    final list = world.villages.where((v) => v.leagueSite).toList();
     for (var i = 0; i < list.length; i++) {
       for (var j = i + 1; j < list.length; j++) {
         expect(
@@ -116,8 +116,14 @@ void main() {
         sampler.elevation(d.x, d.y, d.z) * config.maxElevation;
     var count = 0;
     for (final v in towns()) {
-      expect(v.buildings.length,
-          v.kind == VillageKind.city ? greaterThanOrEqualTo(20) : greaterThanOrEqualTo(5));
+      expect(
+        v.buildings.length,
+        switch (v.kind) {
+          VillageKind.city => greaterThanOrEqualTo(20),
+          VillageKind.village => greaterThanOrEqualTo(5),
+          _ => greaterThanOrEqualTo(1),
+        },
+      );
       for (final b in v.buildings) {
         if (b.kind == BuildingKind.stadium) continue;
         final cy = math.cos(b.yaw), sy = math.sin(b.yaw);

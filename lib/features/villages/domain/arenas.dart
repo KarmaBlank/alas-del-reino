@@ -52,11 +52,12 @@ abstract final class Arenas {
   /// Llano: pendiente ≤ esto en [flatRadius] u alrededor.
   static const maxSlope = 0.15, flatRadius = 20.0;
 
-  /// Las arenas de las aldeas de [world] (no los campamentos).
+  /// Las arenas de las aldeas y la ciudad de la liga de [world].
   static List<Arena> plan(VillageWorld world, TerrainSampler sampler) {
     final out = <Arena>[];
     for (final v in world.villages) {
-      if (v.kind == VillageKind.camp) continue;
+      // Solo las de la liga: los asentamientos al azar no tienen arena (§14.2).
+      if (!v.leagueSite) continue;
       final a = arenaOf(v, sampler);
       if (a != null) out.add(a);
     }

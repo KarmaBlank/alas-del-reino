@@ -28,9 +28,8 @@ void main() {
   });
 
   test('una por aldea, fuera de su radio y en llano', () {
-    final towns = world.villages
-        .where((v) => v.kind != VillageKind.camp)
-        .toList();
+    // Solo las de la liga tienen arena (§14.2).
+    final towns = world.villages.where((v) => v.leagueSite).toList();
     // ignore: avoid_print
     print('arenas: ${arenas.length} de ${towns.length} aldeas');
     expect(arenas.length, greaterThanOrEqualTo(towns.length * 0.6));

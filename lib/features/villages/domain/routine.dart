@@ -12,6 +12,9 @@ class VillagerPose {
   double heading = 0;
   bool moving = false;
 
+  /// Llegó a su trabajo y trabaja (se agacha y se alza, §14.4).
+  bool working = false;
+
   /// De noche está en su casa: no se dibuja.
   bool visible = true;
 }
@@ -31,7 +34,8 @@ class Routine {
     double secondsPerHour,
     VillagerPose out,
   ) {
-    final hh = ((hour - p.shift) % 24 + 24) % 24;
+    // El sereno vive corrido 12 h: trabaja de noche (§14.4).
+    final hh = ((hour - p.shift - (p.night ? 12 : 0)) % 24 + 24) % 24;
     final int leg;
     final double since;
     if (hh >= workAt && hh < plazaAt) {
@@ -46,10 +50,34 @@ class Routine {
     }
     final path = p.legs[leg];
     final walked = since * secondsPerHour * speed;
-    final arrived = _along(path, walked, out);
+    var arrived = _along(path, walked, out);
+    out.working = false;
+    final patrol = p.patrol;
+    if (leg == 0 && arrived && patrol != null) {
+      // Da vueltas: sigue caminando por su ronda cerrada.
+      final loop = length(patrol);
+      if (loop > 1e-6) {
+        _along(patrol, (walked - length(path)) % loop, out);
+        arrived = false;
+      }
+    } else if (leg == 0 &&
+        arrived &&
+        (p.role == VillagerRole.neighbor || p.role == VillagerRole.trader)) {
+      out.working = true;
+    }
     out.moving = !arrived;
     // Llegó a casa de noche: adentro.
     out.visible = !(leg == 2 && arrived);
+  }
+
+  /// Largo de un camino (u, v, h por punto), en el plano.
+  static double length(Float32List path) {
+    var sum = 0.0;
+    for (var i = 0; i + 5 < path.length; i += 3) {
+      final du = path[i + 3] - path[i], dv = path[i + 4] - path[i + 1];
+      sum += math.sqrt(du * du + dv * dv);
+    }
+    return sum;
   }
 
   /// Pone [out] a [dist] u del comienzo de [path] (u, v, h por punto);

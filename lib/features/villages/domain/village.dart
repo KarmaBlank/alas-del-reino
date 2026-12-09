@@ -6,11 +6,22 @@ import 'culture.dart';
 import 'duel.dart';
 
 /// Aldea, la ciudad de la liga o el campamento de un entrenador solo (en
-/// una pista o arena, sin casas) (`aldeas_y_liga.md` §4).
-enum VillageKind { village, city, camp }
+/// una pista o arena, sin casas) (`aldeas_y_liga.md` §4). Los
+/// asentamientos al azar (§14) suman caserío, pueblo, ciudad y ruinas.
+enum VillageKind { village, city, camp, hamlet, town, metropolis, ruin }
 
-/// Qué es cada edificio (§5).
-enum BuildingKind { house, market, sage, masterHall, stadium }
+/// Qué es cada edificio (§5). Torre o campanario, muro roto y estela de
+/// las ruinas (§14).
+enum BuildingKind {
+  house,
+  market,
+  sage,
+  masterHall,
+  stadium,
+  tower,
+  ruin,
+  stele,
+}
 
 /// Un edificio, en el plano tangente de su aldea: centro (u, v) en u,
 /// [yaw] (radianes, 0 = mira hacia +u), medidas y alturas sobre el mar.
@@ -109,7 +120,19 @@ class Villager {
     required this.tint,
     this.quest,
     this.element,
+    this.folk = -1,
+    this.night = false,
+    this.patrol,
   });
+
+  /// Sereno: trabaja de noche (su horario va corrido 12 h, §14.4).
+  final bool night;
+
+  /// Vuelta que da en su trabajo (u, v, h por punto, cerrada), o null.
+  final Float32List? patrol;
+
+  /// Raza (índice en `FolkRoster.all`), o −1: la de su aldea (§14.1).
+  final int folk;
 
   /// «aldea:3:5».
   final String id;
@@ -154,11 +177,45 @@ class Village {
     required this.buildings,
     required this.people,
     required this.level,
-  });
+    this.folk = 0,
+    List<String>? rumors,
+  }) : rumors = rumors ?? [];
+
+  /// Lo que se cuenta de otros lugares cercanos (§14.4). Lo llena el
+  /// planificador al final.
+  final List<String> rumors;
 
   final int id;
   final String name;
   final VillageKind kind;
+
+  /// Raza del lugar (índice en `FolkRoster.all`, §14.1).
+  final int folk;
+
+  /// Tiene gente que vive ahí (no campamento ni ruina).
+  bool get inhabited => kind != VillageKind.camp && kind != VillageKind.ruin;
+
+  /// Aldea o ciudad de la liga (con arena, maestro y estadio, §4).
+  bool get leagueSite => kind == VillageKind.village || kind == VillageKind.city;
+
+  /// «caserío», «pueblo», «ruinas»… (§14.2).
+  String get kindLabel => switch (kind) {
+    VillageKind.village => 'aldea',
+    VillageKind.city => 'ciudad de la liga',
+    VillageKind.camp => 'campamento',
+    VillageKind.hamlet => 'caserío',
+    VillageKind.town => 'pueblo',
+    VillageKind.metropolis => 'ciudad',
+    VillageKind.ruin => 'ruinas',
+  };
+
+  /// «un caserío», «una ciudad», «unas ruinas».
+  String get kindWithArticle => switch (kind) {
+    VillageKind.village || VillageKind.city || VillageKind.metropolis =>
+      'una $kindLabel',
+    VillageKind.ruin => 'unas ruinas',
+    _ => 'un $kindLabel',
+  };
   final CultureId culture;
   final int continentId;
 

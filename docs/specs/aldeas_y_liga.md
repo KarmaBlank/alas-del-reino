@@ -417,7 +417,7 @@ del atlas (en orden de semilla):
 
   | Tamaño | Prob. | Casas | Gente | Extra |
   |---|---|---|---|---|
-  | Caserío (`hamlet`) | ~60 % | 3–5 | 3–6 | Huerto |
+  | Caserío (`hamlet`) | ~60 % | 3–5 | 3–6 | — |
   | Pueblo (`town`) | ~32 % | 9–14 | 8–12 | Torre, puesto de trueque, sabio |
   | Ciudad (`metropolis`) | ~8 %, máx. 3, sitio plano | 22–30 | 16–20 | 2 torres, mercado, sabio, mezcla de razas |
 
@@ -426,7 +426,12 @@ del atlas (en orden de semilla):
   bosque; si no, pradera. Un 15 % de los caseríos es de una raza rara
   de ese hábitat (o de cualquiera, si ninguna lo comparte). Si la raza
   del hábitat está extinta, el sitio queda vacío.
-- Tope: 90 asentamientos nuevos por mundo. Seed 42 da ~40–70.
+- Tope: 90 asentamientos nuevos por mundo. Medido: la semilla 42 llega
+  al tope (58 caseríos, 30 pueblos y 3 ciudades); la 1234 también.
+- Los umbrales de terreno salen de medir los sitios: son llanos y bajos
+  (mediana ~6 u sobre el mar), así que picos es > 16 u, montaña > 10 u y
+  costa < 3 u o con mar a 40 u. Bosque: humedad > 0,25 y temperatura
+  > −0,3.
 - La cultura (techos, colores, nombres) sigue siendo la del continente;
   la raza cambia el cuerpo, la escala de las casas (Roqueños ×0,85,
   Celestes ×1,1) y lo que cuentan.
@@ -462,14 +467,20 @@ del atlas (en orden de semilla):
   comerciantes se agachan y se alzan en un ritmo (cavar, martillar)
   en vez de quedarse quietos. Es fórmula, sin huesos.
 - **Sereno**: en los pueblos y ciudades, uno trabaja de noche (horario
-  corrido 12 h) y da vueltas por la plaza.
+  corrido 12 h) y da vueltas por la plaza (`Villager.patrol`).
 - **Hablan solos**: cada ~3 s, un aldeano quieto a ≤ 8 u dice una línea
   corta encima de su cabeza durante 3,5 s (`VillageChatter`): saludos
   según la hora, su oficio, su raza, rumores de otro asentamiento
   cercano («Hay un caserío de Silvanos a unas 1200 u al este») o de
   ruinas («Dicen que los Antiguos vivían al norte»). Los rumores ayudan
   a encontrar lugares volando.
-- El panel de cada aldeano dice su raza («vecino · Roqueños»).
+- El panel de cada aldeano dice su raza («vecino de Tirvanel ·
+  Roqueños») y los sabios tienen la opción «Historia de los …».
+- Tinte de piel: los Llaneros son la malla de referencia; las demás
+  razas tiñen la cabeza con su piel dividida por la de ellos, canal por
+  canal (el sombrero se tiñe un poco también).
+- Si un pueblo no tiene lugar para su torre en la ladera, queda sin
+  torre (la prueba pide ≥ 80 % con torre).
 
 ### 14.5 Que se vean desde lejos y se encuentren al volar
 
@@ -507,7 +518,11 @@ del atlas (en orden de semilla):
 | Charla suelta | 0 (marcas de texto) | despreciable |
 
 - Armar el mundo de las aldeas con los asentamientos nuevos: ≤ 1 s en
-  el isolate al cargar el planeta.
+  el isolate al cargar el planeta (medido en la prueba, en debug:
+  0,4–0,8 s).
+- Los colosales esquivan también los asentamientos nuevos y las ruinas
+  (`ProtectedZones.fromVillages` los recorre todos): ~190 zonas en vez
+  de ~70.
 - Nada nuevo en el reflejo ni en la sombra.
 
 ### 14.7 Coop y guardado

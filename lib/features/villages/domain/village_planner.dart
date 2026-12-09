@@ -10,6 +10,8 @@ import '../../planet/domain/world_atlas.dart';
 import '../../planet/domain/worldgen/continents.dart';
 import 'culture.dart';
 import 'duel.dart';
+import 'folk.dart';
+import 'folk_history.dart';
 import 'league.dart';
 import 'legendaries.dart';
 import 'village.dart';
@@ -17,7 +19,20 @@ import 'village.dart';
 /// Las aldeas, la ciudad, los campamentos de entrenadores y la liga de un
 /// planeta. Función pura de la semilla (`aldeas_y_liga.md` §4–§6).
 class VillageWorld {
-  const VillageWorld(this.villages, this.league, this.legendHomes);
+  VillageWorld(
+    this.villages,
+    this.league,
+    this.legendHomes, {
+    FolkRoster? roster,
+    List<FolkChronicle>? chronicles,
+  }) : roster = roster ?? FolkRoster.of(0),
+       chronicles = chronicles ?? const [];
+
+  /// Las razas del mundo (§14.1).
+  final FolkRoster roster;
+
+  /// La historia de cada raza, en el orden de [FolkRoster.all] (§14.3).
+  final List<FolkChronicle> chronicles;
 
   /// Aldeas, la ciudad y los campamentos de entrenadores (sin casas).
   final List<Village> villages;
@@ -55,6 +70,13 @@ class VillagePlanner {
 
   /// Pendiente máxima bajo una casa.
   static const maxSlope = 0.35;
+
+  /// Asentamientos al azar (§14.2): separación y tope.
+  static const scatterSpacing = 900.0, citySpacing = 1200.0;
+  static const maxScattered = 90, maxCities = 3;
+
+  /// Las razas de este mundo (§14.1).
+  late final FolkRoster roster = FolkRoster.of(seed);
 
   static VillageWorld build(PlanetConfig config) =>
       VillagePlanner(config).plan();
@@ -131,9 +153,13 @@ class VillagePlanner {
           culture,
           cid,
           _zoneLevel(site.direction, start),
+          folk: _leagueFolk(site.direction),
         ),
       );
     }
+
+    // 3b. Caseríos, pueblos y ciudades al azar (§14.2).
+    _scatter(villages, start);
 
     // 4. La liga: 8 maestros en continentes distintos (luego repite).
     final candidates = [
@@ -296,7 +322,7 @@ class VillagePlanner {
       Village? home;
       var best = 2000.0;
       for (final v in villages) {
-        if (v.kind == VillageKind.camp) continue;
+        if (!v.leagueSite) continue;
         final dist = atlas.distance(d, v.direction);
         if (dist < best) {
           best = dist;
@@ -307,6 +333,23 @@ class VillagePlanner {
       villages.add(_camp(villages.length, d, home, _zoneLevel(d, start)));
     }
 
+    final homes = _legendHomes(villages, city, start);
+    final chronicles = [
+      for (final f in roster.all)
+        FolkChronicle.of(
+          f,
+          roster,
+          seed,
+          creature: _implemented[(seed * 13 + f.id * 7).abs() %
+                  _implemented.length]
+              .name,
+        ),
+    ];
+    // 6. Ruinas de las razas que existieron y su sobreviviente (§14.3).
+    _ruins(villages, homes, chronicles, start);
+    // 7. Lo que se cuenta de los lugares cercanos (§14.4).
+    _rumors(villages, chronicles);
+
     return VillageWorld(
       villages,
       League(
@@ -315,8 +358,273 @@ class VillagePlanner {
         champion: champion,
         cityId: city.id,
       ),
-      _legendHomes(villages, city, start),
+      homes,
+      roster: roster,
+      chronicles: chronicles,
     );
+  }
+
+  // ---------------------------------------------------------------------
+  // Asentamientos al azar, razas y ruinas (§14).
+
+  /// Qué terreno es [d] para una raza (§14.2).
+  FolkHome homeAt(Vector3 d) {
+    final h = ground(d);
+    // Los sitios de asentamiento son llanos y bajos (mediana ~6 u): los
+    // umbrales salen de medir la semilla 42.
+    if (h > 16) return FolkHome.peaks;
+    if (h > 10) return FolkHome.mountains;
+    if (h < 3) return FolkHome.coast;
+    final (e1, e2) = tangentBasis(d);
+    for (final (a, b) in const [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)]) {
+      final p = (d + (e1 * a + e2 * b) * (40 / radius))..normalize();
+      if (ground(p) < 0.6) return FolkHome.coast;
+    }
+    final c = sampler.climate(d.x, d.y, d.z);
+    if (c.humidity > 0.25 && c.temperature > -0.3) return FolkHome.forest;
+    return FolkHome.plains;
+  }
+
+  /// La raza de una aldea de la liga: la de su terreno, o los Llaneros si
+  /// esa ya no existe (la liga siempre tiene gente).
+  int _leagueFolk(Vector3 d) {
+    final f = roster.commonOf(homeAt(d));
+    return f.alive ? f.id : 0;
+  }
+
+  bool _farFrom(List<Village> all, Vector3 d, double gap) {
+    for (final v in all) {
+      if (v.kind == VillageKind.camp) continue;
+      final need = (v.kind == VillageKind.city ||
+              v.kind == VillageKind.metropolis)
+          ? math.max(gap, citySpacing)
+          : gap;
+      if (atlas.distance(v.direction, d) < need) return false;
+    }
+    return true;
+  }
+
+  void _scatter(List<Village> villages, Vector3 start) {
+    final rng = math.Random(seed * 6151 + 11);
+    final plates = atlas.continents.plates;
+    // Ánimo de poblado por continente: unos llenos, otros casi vacíos.
+    final busy = [
+      for (final p in plates)
+        p.character == ContinentCharacter.openSea
+            ? 0.15
+            : 0.25 + 0.75 * rng.nextDouble(),
+    ];
+    final sites = [
+      for (final s in atlas.sites)
+        if (s.kind == SiteKind.settlement) s,
+    ]..shuffle(rng);
+    var added = 0, cities = 0;
+    for (final s in sites) {
+      if (added >= maxScattered) break;
+      final roll = rng.nextDouble(), sizeRoll = rng.nextDouble();
+      final rareRoll = rng.nextDouble(), pickRoll = rng.nextInt(1 << 20);
+      final d = s.direction;
+      final cont = atlas.continentAt(d);
+      // Puede que sí, puede que no.
+      if (roll > 0.5 * busy[cont.id]) continue;
+      if (ground(d) < 2 || wet(d)) continue;
+      if (!_farFrom(villages, d, scatterSpacing)) continue;
+      var kind = sizeRoll < 0.08 && s.flatness > 0.6 && cities < maxCities
+          ? VillageKind.metropolis
+          : (sizeRoll < 0.4 ? VillageKind.town : VillageKind.hamlet);
+      if (kind == VillageKind.metropolis &&
+          !_farFrom(villages, d, citySpacing)) {
+        kind = VillageKind.town;
+      }
+      final home = homeAt(d);
+      Folk folk;
+      if (kind == VillageKind.hamlet && rareRoll < 0.15) {
+        final rare = roster.rareOf(home);
+        folk = rare[pickRoll % rare.length];
+      } else {
+        folk = roster.commonOf(home);
+      }
+      // Su raza ya no existe: aquí no vive nadie.
+      if (!folk.alive) continue;
+      final v = _layout(
+        villages.length,
+        d,
+        kind,
+        Culture.forContinent(plates[cont.id], seed),
+        cont.id,
+        _zoneLevel(d, start),
+        folk: folk.id,
+      );
+      if (v.buildings.length < 2) continue;
+      villages.add(v);
+      added++;
+      if (kind == VillageKind.metropolis) cities++;
+    }
+  }
+
+  void _ruins(
+    List<Village> villages,
+    List<LegendHome> homes,
+    List<FolkChronicle> chronicles,
+    Vector3 start,
+  ) {
+    final rng = math.Random(seed * 4513 + 3);
+    final plates = atlas.continents.plates;
+    final sites = [
+      for (final s in atlas.sites)
+        if (s.kind == SiteKind.ruin) s,
+    ]..shuffle(rng);
+    bool clearOfLegends(Vector3 d) => homes.every(
+      (h) => atlas.distance(Vector3(h.x, h.y, h.z), d) >= 80,
+    );
+    var next = 0;
+    for (final folk in roster.extinct) {
+      final story = chronicles[folk.id];
+      final want = 2 + rng.nextInt(3); // la ciudad muerta y 1–3 chicas
+      var made = 0;
+      Village? deadCity;
+      while (made < want && next < sites.length) {
+        final s = sites[next++];
+        final d = s.direction;
+        if (ground(d) < 2 || wet(d)) continue;
+        if (!_farFrom(villages, d, scatterSpacing) || !clearOfLegends(d)) {
+          continue;
+        }
+        final cont = atlas.continentAt(d);
+        final v = _layout(
+          villages.length,
+          d,
+          VillageKind.ruin,
+          Culture.forContinent(plates[cont.id], seed),
+          cont.id,
+          _zoneLevel(d, start),
+          folk: folk.id,
+          name: made == 0 ? story.city : null,
+        );
+        if (v.buildings.where((b) => b.kind == BuildingKind.stele).isEmpty) {
+          continue;
+        }
+        villages.add(v);
+        deadCity ??= v;
+        made++;
+      }
+      // Un sobreviviente, a veces, cerca de su ciudad muerta.
+      if (deadCity == null || rng.nextDouble() >= 0.5) continue;
+      final (e1, e2) = deadCity.basis;
+      for (var t = 0; t < 12; t++) {
+        final a = rng.nextDouble() * math.pi * 2;
+        final dist = 120 + rng.nextDouble() * 200;
+        final d = (deadCity.direction +
+                (e1 * math.cos(a) + e2 * math.sin(a)) * (dist / radius))
+            ..normalize();
+        if (ground(d) < 2 || wet(d)) continue;
+        final cont = atlas.continentAt(d);
+        final v = _hermit(
+          villages.length,
+          d,
+          Culture.forContinent(plates[cont.id], seed),
+          cont.id,
+          _zoneLevel(d, start),
+          folk,
+          story,
+        );
+        if (v == null) continue;
+        villages.add(v);
+        break;
+      }
+    }
+  }
+
+  /// Un ermitaño de una raza extinta: una casa y él (§14.3).
+  Village? _hermit(
+    int id,
+    Vector3 d,
+    CultureId cid,
+    int continentId,
+    int level,
+    Folk folk,
+    FolkChronicle story,
+  ) {
+    final base = _layout(id, d, VillageKind.hamlet, cid, continentId, level,
+        folk: folk.id, name: 'Choza de ${story.last}');
+    final house = base.buildings
+        .where((b) => b.kind == BuildingKind.house)
+        .firstOrNull;
+    if (house == null || base.people.isEmpty) return null;
+    final p = base.people.first;
+    return Village(
+      id: id,
+      name: base.name,
+      kind: VillageKind.hamlet,
+      culture: cid,
+      continentId: continentId,
+      x: d.x,
+      y: d.y,
+      z: d.z,
+      ground: base.ground,
+      radius: math.sqrt(house.u * house.u + house.v * house.v) + house.width,
+      buildings: [house],
+      people: [
+        Villager(
+          id: p.id,
+          name: story.last,
+          role: VillagerRole.sage,
+          temper: Temper.shy,
+          home: p.home,
+          work: p.work,
+          plaza: p.plaza,
+          legs: p.legs,
+          team: p.team,
+          level: level,
+          shift: p.shift,
+          tint: p.tint,
+          folk: folk.id,
+        ),
+      ],
+      level: level,
+      folk: folk.id,
+      rumors: [
+        'Soy el último de los ${folk.name}.',
+        ...story.chapters.skip(2),
+      ],
+    );
+  }
+
+  /// Rumores: el asentamiento más cercano y las ruinas más cercanas.
+  void _rumors(List<Village> villages, List<FolkChronicle> chronicles) {
+    String about(double d) => '${(d / 100).round() * 100} u';
+    for (final v in villages) {
+      if (!v.inhabited) continue;
+      Village? near, ruin;
+      var dn = 2500.0, dr = 5000.0;
+      for (final o in villages) {
+        if (identical(o, v) || o.kind == VillageKind.camp) continue;
+        final d = atlas.distance(v.direction, o.direction);
+        if (o.kind == VillageKind.ruin) {
+          if (d < dr) {
+            dr = d;
+            ruin = o;
+          }
+        } else if (d < dn && d > 50) {
+          dn = d;
+          near = o;
+        }
+      }
+      if (near != null) {
+        v.rumors.add(
+          'Hay ${near.kindWithArticle} ${roster[near.folk].ofThem} a unas '
+          '${about(dn)} ${compass(v.direction, near.direction)}.',
+        );
+      }
+      if (ruin != null) {
+        final f = roster[ruin.folk];
+        v.rumors.add(
+          'Dicen que ${f.ofThem.replaceFirst('de los', 'los')} vivían '
+          '${compass(v.direction, ruin.direction)}, a unas ${about(dr)}. '
+          'Ya no queda nadie.',
+        );
+      }
+    }
   }
 
   // ---------------------------------------------------------------------
@@ -361,7 +669,7 @@ class VillagePlanner {
     int? teacher(Vector3 d) {
       Village? best;
       for (final v in villages) {
-        if (v.kind == VillageKind.camp) continue;
+        if (!v.leagueSite) continue;
         if (best == null ||
             atlas.distance(d, v.direction) <
                 atlas.distance(d, best.direction)) {
@@ -528,12 +836,22 @@ class VillagePlanner {
     VillageKind kind,
     CultureId cid,
     int continentId,
-    int level,
-  ) {
+    int level, {
+    int folk = 0,
+    String? name,
+  }) {
     final culture = Culture.of(cid);
     final rng = math.Random(seed * 7919 + id * 104729 + 1);
     final names = NameGen(culture, seed * 31 + id * 977);
     final city = kind == VillageKind.city;
+    final league = kind == VillageKind.village || city;
+    final metro = kind == VillageKind.metropolis;
+    final town = kind == VillageKind.town;
+    final hamlet = kind == VillageKind.hamlet;
+    final ruin = kind == VillageKind.ruin;
+    final big = city || metro;
+    // Las casas de la liga no cambian; las nuevas, con la escala de su raza.
+    final scale = league ? 1.0 : roster[folk].houseScale;
     final (e1, e2) = tangentBasis(center);
     Vector3 at(double u, double v) =>
         (center + (e1 * u + e2 * v) / radius)..normalize();
@@ -541,8 +859,15 @@ class VillagePlanner {
 
     final buildings = <Building>[];
     final circles = <(double, double, double)>[]; // u, v, radio
+    final clear = city
+        ? 2.6
+        : metro
+        ? 2.2
+        : hamlet
+        ? 1.0
+        : 1.4;
     bool free(double u, double v, double r) =>
-        u * u + v * v > (city ? 2.6 : 1.4) * (city ? 2.6 : 1.4) + r * r &&
+        u * u + v * v > clear * clear + r * r &&
         circles.every((c) {
           final du = u - c.$1, dv = v - c.$2;
           return du * du + dv * dv > (r + c.$3 + 0.15) * (r + c.$3 + 0.15);
@@ -605,53 +930,104 @@ class VillagePlanner {
       return null;
     }
 
+    void put(Building? b) {
+      if (b != null) buildings.add(b);
+    }
+
     double size(double a, double b) => a + rng.nextDouble() * (b - a);
     if (city) {
       // El estadio: un anillo de gradas de 3 u de radio.
-      final s = place(BuildingKind.stadium, 7.5, 6.2, 6.2, 0.6);
-      if (s != null) buildings.add(s);
+      put(place(BuildingKind.stadium, 7.5, 6.2, 6.2, 0.6));
     }
-    final ring0 = city ? 3.6 : 2.8;
-    for (final (bk, color) in [
-      (BuildingKind.market, culture.cloth[0]),
-      (BuildingKind.sage, culture.trim),
-    ]) {
-      final b = place(
-        bk,
-        ring0,
-        size(0.7, 0.9),
-        size(0.6, 0.8),
-        size(0.5, 0.6),
-        color: color,
-      );
-      if (b != null) buildings.add(b);
+    final ring0 = big ? 3.6 : 2.8;
+    if (league || town || metro) {
+      for (final (bk, color) in [
+        (BuildingKind.market, culture.cloth[0]),
+        (BuildingKind.sage, culture.trim),
+      ]) {
+        put(
+          place(
+            bk,
+            ring0,
+            size(0.7, 0.9) * scale,
+            size(0.6, 0.8) * scale,
+            size(0.5, 0.6) * scale,
+            color: color,
+          ),
+        );
+      }
     }
-    if (!city) {
+    if (kind == VillageKind.village) {
       // Reserva para el maestro (si a la aldea le toca uno, §4).
-      final b = place(
-        BuildingKind.masterHall,
-        ring0 + 1.6,
-        1.3,
-        1.1,
-        0.8,
-        color: culture.cloth[1],
+      put(
+        place(
+          BuildingKind.masterHall,
+          ring0 + 1.6,
+          1.3,
+          1.1,
+          0.8,
+          color: culture.cloth[1],
+        ),
       );
-      if (b != null) buildings.add(b);
     }
-    final want = city ? 26 + rng.nextInt(9) : 8 + rng.nextInt(7);
-    final rings = city
+    // Torres: se ven de lejos (§14.5). Las de las ruinas, rotas y altas.
+    if (town || metro || ruin) {
+      final n = metro || (ruin && name != null) ? 2 : 1;
+      for (var k = 0; k < n; k++) {
+        // Si no cabe en su anillo, se prueba más afuera.
+        for (var tries = 0; tries < 3; tries++) {
+          final b = place(
+            BuildingKind.tower,
+            (ruin ? 3.2 + k * 2.4 : ring0 + 1.4 + k * 2.2) + tries * 1.4,
+            0.8 * scale,
+            0.8 * scale,
+            ruin ? size(3, 6) : size(2.5, 4) * scale,
+            color: culture.cloth[k % culture.cloth.length],
+          );
+          if (b == null) continue;
+          buildings.add(b);
+          break;
+        }
+      }
+    }
+    if (ruin) {
+      // Tres estelas que cuentan la historia (§14.3).
+      for (var k = 0; k < 3; k++) {
+        put(place(BuildingKind.stele, 1.7, 0.3, 0.12, 0.55));
+      }
+    }
+    final want = switch (kind) {
+      VillageKind.city => 26 + rng.nextInt(9),
+      VillageKind.village => 8 + rng.nextInt(7),
+      VillageKind.hamlet => 3 + rng.nextInt(3),
+      VillageKind.town => 12 + rng.nextInt(6),
+      VillageKind.metropolis => 26 + rng.nextInt(8),
+      VillageKind.ruin => (name != null ? 18 : 7) + rng.nextInt(6),
+      VillageKind.camp => 0,
+    };
+    final rings = big || (ruin && name != null)
         ? const [4.6, 6.0, 7.4, 8.8, 10.2, 11.6, 13.0, 14.4, 15.8]
+        : hamlet
+        ? const [2.0, 3.0, 4.0]
         : const [2.8, 4.2, 5.6, 7.0, 8.2];
     var ri = 0;
     var misses = 0;
     while (buildings.length < want && misses < 60) {
-      final b = place(
-        BuildingKind.house,
-        rings[ri % rings.length],
-        size(0.6, 1.1),
-        size(0.55, 0.9),
-        size(0.45, 0.7),
-      );
+      final b = ruin
+          ? place(
+              BuildingKind.ruin,
+              rings[ri % rings.length],
+              size(0.6, 1.2) * scale,
+              size(0.55, 1.0) * scale,
+              size(0.15, 0.55) * scale,
+            )
+          : place(
+              BuildingKind.house,
+              rings[ri % rings.length],
+              size(0.6, 1.1) * scale,
+              size(0.55, 0.9) * scale,
+              size(0.45, 0.7) * scale,
+            );
       ri++;
       if (b == null) {
         misses++;
@@ -662,6 +1038,24 @@ class VillagePlanner {
     var reach = 2.0;
     for (final b in buildings) {
       reach = math.max(reach, math.sqrt(b.u * b.u + b.v * b.v) + b.width);
+    }
+    if (ruin) {
+      return Village(
+        id: id,
+        name: name ?? names.name(long: true),
+        kind: kind,
+        culture: cid,
+        continentId: continentId,
+        x: center.x,
+        y: center.y,
+        z: center.z,
+        ground: ground(center),
+        radius: reach,
+        buildings: buildings,
+        people: [],
+        level: level,
+        folk: folk,
+      );
     }
 
     // Aldeanos (§6).
@@ -704,16 +1098,35 @@ class VillagePlanner {
         if (b.kind == BuildingKind.house) b,
     ];
     final roles = <VillagerRole>[
-      VillagerRole.trader,
-      VillagerRole.sage,
-      for (var i = 0; i < (city ? 2 : 2 + rng.nextInt(2)); i++)
-        VillagerRole.trainer,
+      if (!hamlet) ...[VillagerRole.trader, VillagerRole.sage],
+      if (league)
+        for (var i = 0; i < (city ? 2 : 2 + rng.nextInt(2)); i++)
+          VillagerRole.trainer,
+      if (town && rng.nextBool()) VillagerRole.trainer,
+      if (metro)
+        for (var i = 0; i < 1 + rng.nextInt(2); i++) VillagerRole.trainer,
     ];
-    final count = city ? 20 : 6 + rng.nextInt(7);
+    final count = switch (kind) {
+      VillageKind.city => 20,
+      VillageKind.village => 6 + rng.nextInt(7),
+      VillageKind.hamlet => 3 + rng.nextInt(4),
+      VillageKind.town => 8 + rng.nextInt(5),
+      _ => 16 + rng.nextInt(5),
+    };
     while (roles.length < count) {
       roles.add(VillagerRole.neighbor);
     }
-    final plazaR = city ? 2.0 : 1.0;
+    final plazaR = city ? 2.0 : (metro ? 1.8 : 1.0);
+    // Raza de cada uno: las ciudades mezclan (§14.1). Con su propio
+    // generador, para no mover lo que ya salía en las aldeas de la liga.
+    final mix = math.Random(seed * 3907 + id * 61 + 17);
+    final others = [
+      for (final f in roster.living)
+        if (f.id != folk) f.id,
+    ];
+    int folkOf() => big && others.isNotEmpty && mix.nextDouble() < 0.3
+        ? others[mix.nextInt(others.length)]
+        : -1;
     for (var i = 0; i < roles.length; i++) {
       final role = roles[i];
       Building? own;
@@ -757,13 +1170,49 @@ class VillagePlanner {
           shift: (rng.nextDouble() - 0.5) * 0.8,
           tint: culture.cloth[rng.nextInt(culture.cloth.length)],
           quest: _quest(rng, pid, role, culture, continentId, center),
+          folk: folkOf(),
+        ),
+      );
+    }
+    if (town || metro) {
+      // El sereno: de noche da vueltas a la plaza (§14.4).
+      final ringR = plazaR + 0.9;
+      final loop = Float32List(13 * 3);
+      for (var k = 0; k <= 12; k++) {
+        final a = k / 12 * math.pi * 2;
+        final u = math.cos(a) * ringR, v = math.sin(a) * ringR;
+        loop[k * 3] = u;
+        loop[k * 3 + 1] = v;
+        loop[k * 3 + 2] = h(u, v);
+      }
+      final work = Vector3(loop[0], loop[1], loop[2]);
+      final homeB = houses.isEmpty ? null : houses.last;
+      final home = homeB == null ? freeSpot(2, 4) : door(homeB);
+      final plaza = freeSpot(plazaR + 0.3, plazaR + 1.4);
+      people.add(
+        Villager(
+          id: 'aldea:$id:sereno',
+          name: names.name(),
+          role: VillagerRole.neighbor,
+          temper: Temper.values[rng.nextInt(Temper.values.length)],
+          home: home,
+          work: work,
+          plaza: plaza,
+          legs: [leg(home, work), leg(work, plaza), leg(plaza, home)],
+          team: _team(rng, 1, level),
+          level: level,
+          shift: 0,
+          tint: culture.trim,
+          night: true,
+          patrol: loop,
         ),
       );
     }
 
     return Village(
       id: id,
-      name: names.name(long: rng.nextBool()),
+      // Al final, como siempre: así no cambian las aldeas de la liga.
+      name: name ?? names.name(long: rng.nextBool()),
       kind: kind,
       culture: cid,
       continentId: continentId,
@@ -775,6 +1224,7 @@ class VillagePlanner {
       buildings: buildings,
       people: people,
       level: level,
+      folk: folk,
     );
   }
 
