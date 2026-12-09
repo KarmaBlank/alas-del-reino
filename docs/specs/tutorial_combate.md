@@ -119,9 +119,12 @@ no se distinguía ni desde arriba):
 - **La marca ◇ siempre a la vista** (`PracticeMarks`): un **rombo
   dorado** de ~30 px con borde, dibujado (no una letra: el «⟡» podía
   no estar en la fuente) y, debajo, el nombre y **los metros que
-  faltan** (enteros bajo 100 m; 1 u = 8,5 m). Sin límite de distancia
+  faltan** (enteros bajo 100 m, de a 10 m hasta 1 km y después en km:
+  «1,6 km», «162 km»; 1 u = 8,5 m). Sin límite de distancia
   (antes < 60 u y texto chico y tenue). Fuera de cuadro o detrás queda
-  **en el borde, del lado donde está, con una flecha**. Flota sobre el
+  **en el borde, del lado donde está, con una flecha**. Nunca baja a la
+  zona de la barra y el equipo (abajo): queda arriba de ellos, sin
+  tapar los números de la barra (2026-12-08). Flota sobre el
   toldo del armero (1,35 u), la cabeza del muñeco (0,95 u) o el disco
   de la diana (1 u). Sobre el armero dura **hasta que eliges estilo**.
 - **Un armero que se lee**: toldo a rayas rojas y crema que se ve desde

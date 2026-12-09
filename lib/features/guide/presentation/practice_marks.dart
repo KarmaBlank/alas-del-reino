@@ -10,16 +10,80 @@ import '../../world/presentation/world_game.dart';
 /// §2.1): dónde flota, qué dice y a cuántos metros está.
 typedef PracticeGoal = ({vm.Vector3 at, String name, double meters});
 
+/// La distancia como se lee: «8 m», «340 m», «1,6 km», «162 km».
+String formatDistance(double m) {
+  if (m < 100) return '${m.round()} m';
+  if (m < 1000) {
+    final r = (m / 10).round() * 10;
+    return r >= 1000 ? '1 km' : '$r m';
+  }
+  final km = m / 1000;
+  if (km < 10) {
+    final t = (km * 10).round();
+    if (t % 10 == 0) return '${t ~/ 10} km';
+    return '${t ~/ 10},${t % 10} km';
+  }
+  return '${km.round()} km';
+}
+
+/// Dónde va una marca proyectada en (x, y) de una pantalla w×h: dentro
+/// de cuadro, donde está; fuera (o detrás), en el borde del lado donde
+/// está y con [arrow]. Nunca baja a la reserva de abajo (barra y equipo).
+({double x, double y, double? arrow}) markSpot({
+  required double x,
+  required double y,
+  required bool behind,
+  required double w,
+  required double h,
+  double bottomReserve = 0,
+}) {
+  const margin = _PracticeMarksState.margin;
+  // Lo más bajo que puede quedar una marca: arriba de la barra.
+  final floor = math.max(margin, h - bottomReserve - _PracticeMarksState.below);
+  final inside = !behind &&
+      x > margin &&
+      x < w - margin &&
+      y > margin &&
+      y < math.min(h - margin, floor);
+  if (inside) return (x: x, y: y, arrow: null);
+  // En el borde, en la dirección donde está (detrás: al revés).
+  var dx = x - w / 2, dy = y - h / 2;
+  if (behind) {
+    dx = -dx;
+    dy = -dy;
+  }
+  final len = math.sqrt(dx * dx + dy * dy);
+  final ux = len > 0 ? dx / len : 0.0, uy = len > 0 ? dy / len : 1.0;
+  final k = math.min(
+    (w / 2 - margin) / math.max(ux.abs(), 1e-6),
+    (h / 2 - margin) / math.max(uy.abs(), 1e-6),
+  );
+  return (
+    x: w / 2 + ux * k,
+    y: math.min(h / 2 + uy * k, floor),
+    arrow: math.atan2(uy, ux),
+  );
+}
+
 /// Las marcas ◇ del claro (`tutorial_combate.md` §2.1): un rombo grande
 /// y dorado sobre la pieza del subpaso, siempre a la vista (sin límite
 /// de distancia), con su nombre y los metros que faltan. Fuera de
 /// cuadro (o detrás) queda en el borde, del lado donde está, con una
 /// flecha. Se repinta cada cuadro solo mientras hay metas.
 class PracticeMarks extends StatefulWidget {
-  const PracticeMarks({super.key, required this.game, required this.goals});
+  const PracticeMarks({
+    super.key,
+    required this.game,
+    required this.goals,
+    this.bottomReserve = 0,
+  });
 
   final WorldGame game;
   final List<PracticeGoal> Function() goals;
+
+  /// Lo que ocupan abajo la barra y el equipo (px): ninguna marca baja
+  /// hasta ahí, para no tapar los números de la barra (`ui.md`, zonas).
+  final double bottomReserve;
 
   @override
   State<PracticeMarks> createState() => _PracticeMarksState();
@@ -51,6 +115,9 @@ class _PracticeMarksState extends State<PracticeMarks>
 
   static const gold = Color(0xFFFFC94A);
 
+  /// Del punto de la marca al pie de su texto (rombo y dos líneas).
+  static const below = 66.0;
+
   @override
   Widget build(BuildContext context) {
     if (_goals.isEmpty) return const SizedBox.shrink();
@@ -59,35 +126,15 @@ class _PracticeMarksState extends State<PracticeMarks>
       final children = <Widget>[];
       for (final g in _goals) {
         final p = widget.game.project(g.at, w, h);
-        var x = p.x, y = p.y;
-        final inside = !p.behind &&
-            x > margin &&
-            x < w - margin &&
-            y > margin &&
-            y < h - margin;
-        double? arrow;
-        if (!inside) {
-          // En el borde, en la dirección donde está (detrás: al revés).
-          var dx = x - w / 2, dy = y - h / 2;
-          if (p.behind) {
-            dx = -dx;
-            dy = -dy;
-          }
-          final len = math.sqrt(dx * dx + dy * dy);
-          final ux = len > 0 ? dx / len : 0.0,
-              uy = len > 0 ? dy / len : 1.0;
-          final k = math.min(
-            (w / 2 - margin) / math.max(ux.abs(), 1e-6),
-            (h / 2 - margin) / math.max(uy.abs(), 1e-6),
-          );
-          x = w / 2 + ux * k;
-          y = h / 2 + uy * k;
-          arrow = math.atan2(uy, ux);
-        }
-        final m = g.meters;
-        final dist = m < 100
-            ? '${m.round()} m'
-            : '${(m / 10).round() * 10} m';
+        final (:x, :y, :arrow) = markSpot(
+          x: p.x,
+          y: p.y,
+          behind: p.behind,
+          w: w,
+          h: h,
+          bottomReserve: widget.bottomReserve,
+        );
+        final dist = formatDistance(g.meters);
         children.add(Positioned(
           left: x - 110,
           top: y - 24,

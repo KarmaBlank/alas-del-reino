@@ -1177,7 +1177,12 @@ class _WorldPageState extends State<WorldPage> {
             if (mode == ViewMode.flight)
               Positioned.fill(
                 child: IgnorePointer(
-                  child: PracticeMarks(game: _game, goals: _practice.goals),
+                  child: PracticeMarks(
+                    game: _game,
+                    goals: _practice.goals,
+                    // Arriba de la barra y del equipo, sin tocarlos.
+                    bottomReserve: 18 + _barsHeight + 12,
+                  ),
                 ),
               ),
             // Vida junto a la mira, solo cuando no está llena (§14.1).
