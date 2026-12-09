@@ -75,6 +75,10 @@ abstract final class MountTuning {
   /// Agarre de lado (u/s²): a toda carrera traza curvas, no pivota.
   static double grip(CreatureGenome g) => 18 / _heft(g);
 
+  /// Pecho por delante de la silla (u): la cabeza y la grupa también
+  /// chocan (`criaturas.md` §7.3.5).
+  static double chestReach(CreatureGenome g) => 0.4 * g.spineLength;
+
   /// Los números del viajero mientras la monta (null: no se monta así).
   static FlightTuning? forGenome(CreatureGenome g) {
     final kind = g.species.mount;
@@ -100,6 +104,7 @@ abstract final class MountTuning {
           sideGrip: grip(g),
           dodgeSideways: true,
           dodgeDistance: 1.2 * g.size.clamp(0.8, 2.5),
+          chestReach: chestReach(g),
           eyeHeight: 0.125,
         );
       case MountKind.water:
@@ -145,6 +150,7 @@ abstract final class MountTuning {
           sideGrip: grip(g),
           dodgeSideways: true,
           dodgeDistance: 1.2 * g.size.clamp(0.8, 2.5),
+          chestReach: chestReach(g),
         );
       case MountKind.air:
       case MountKind.none:

@@ -34,6 +34,11 @@ typedef FootGroundQuery = Vector3 Function(Vector3 p);
 /// (`criaturas.md` §4.7.1).
 typedef GroundSource = LocalGround Function(Vector3 probe, double reach);
 
+/// Empuje para sacar una esfera de radio `r` en `p` de lo sólido (rocas,
+/// troncos, obra, colosos), o null si no toca nada (`criaturas.md`
+/// §4.7.2). Como `FlightWorld.obstaclePush`.
+typedef SolidPush = Vector3? Function(Vector3 p, double r);
+
 /// El cuerpo procedural de una criatura (`criaturas.md` §4): columna,
 /// colas, patas con IK y pasos planificados, cabeza que mira, nado.
 ///
@@ -360,6 +365,11 @@ class CreatureBody {
   /// vez que avanza [groundRefreshDistance] (corriendo, más seguido). Si
   /// no, quien lo posee pone [ground] a mano.
   GroundSource? groundSource;
+
+  /// Lo sólido del mundo (§4.7.2): si está, la cabeza, el pecho y el
+  /// centro se resbalan por el costado de rocas, troncos, cercas y obra.
+  /// Null: atraviesa (lejos, o saltando).
+  SolidPush? solids;
 
   /// Cada cuánto se refresca el suelo quieta (s) y cuánto se adelanta.
   static const groundPeriod = 0.1,
@@ -924,6 +934,7 @@ class CreatureBody {
     } else if (airborne) {
       _levelInAir(dt, up);
     }
+    if (!_isSwimmer && !airborne) _keepOutOfSolids(up);
 
     // ── Colas ─────────────────────────────────────────────────────────
     final tailRoot = spine.point(spine.count - 1);
@@ -1945,6 +1956,56 @@ class CreatureBody {
   }
 
   final Vector3 _sPivot = Vector3.zero();
+
+  /// Radio mínimo de la esfera de patas (u): ni la más chica pasa por
+  /// debajo de una cerca (§4.7.2).
+  static const solidFeet = 0.12;
+
+  /// Saca de lo sólido la cabeza, el pecho y el centro (§4.7.2), solo de
+  /// lado y sin meterles velocidad (se mueven la posición y la anterior).
+  /// Prueba también las patas: una esfera apoyada en el suelo debajo.
+  /// A la cabeza se le quita la velocidad que entra: se resbala.
+  void _keepOutOfSolids(Vector3 up) {
+    final q = solids;
+    if (q == null) return;
+    final n = spine.count;
+    for (final i in {0, n ~/ 4, n ~/ 2}) {
+      final p = spine.point(i);
+      final r = spine.radii[i];
+      var push = q(p, r);
+      final h = spine.heightAt(ground, i);
+      final rl = math.max(r, solidFeet);
+      // (La más chica, más baja que eso: la esfera de patas va más alta.)
+      if (rl > r || h > rl + 0.02) {
+        final low = q(p - up * (h - rl), rl);
+        if (low != null) push = push == null ? low : push + low;
+      }
+      if (push == null) continue;
+      // Solo de lado, pero lo que haga falta para salir: si la forma la
+      // toca de costado y un poco de arriba (una roca baja bajo el lomo),
+      // el lado solo saca una parte; se estira hasta 4 veces.
+      final all2 = push.length2;
+      push.sub(up * push.dot(up));
+      final l2 = push.length2;
+      if (l2 < 1e-12) continue;
+      push.scale(math.min(4.0, all2 / l2));
+      final k = i * 3;
+      for (final arr in [spine.pos, spine.prev]) {
+        arr[k] += push.x;
+        arr[k + 1] += push.y;
+        arr[k + 2] += push.z;
+      }
+      if (i == 0) {
+        final nrm = push.normalized();
+        final into = velocity.dot(nrm);
+        if (into < 0) velocity.addScaled(nrm, -into);
+      }
+      solidHits++;
+    }
+  }
+
+  /// Cuántas veces lo sacó de algo sólido (para las pruebas).
+  int solidHits = 0;
 
   /// La parte tangente de [v], con su largo.
   static Vector3 _tangentKeep(Vector3 v, Vector3 up) => v - up * v.dot(up);

@@ -729,6 +729,33 @@ Varias criaturas, al salir corriendo, traspasaban el suelo.
     se distingue. Si se notara, el arreglo va del lado del terreno, no
     de las criaturas.
 
+#### 4.7.2 Nada sólido se atraviesa (2026-12-09, pedido del dueño)
+
+Las del Códice (salvajes y compañera) caminaban a través de cercas,
+rocas, árboles, piezas de la obra y titanes. Ahora chocan con las mismas
+formas que el viajero (`FlightWorld.obstaclePush`: escenario, obra,
+granja, santuarios y colosos), como el ganado de la granja
+(`granja.md` §6.1).
+
+- **Qué se prueba**: la cabeza, el pecho (¼ de la columna) y el centro,
+  cada uno con su radio, y bajo cada uno una **esfera de patas**
+  apoyada en el suelo (su radio, y nunca menos de 0,12 u): así no pasan
+  por encima de una cerca de 0,35 u, y ni la más chica pasa por debajo
+  (la del corral deja ~0,16 u libres).
+- **Cómo sale**: solo de lado (el suelo sigue mandando en la altura).
+  Si la forma la toca un poco de arriba (una roca baja bajo el lomo),
+  el empuje de lado se estira (hasta 4 veces) para salir del todo. Se
+  mueven la posición y la anterior del eslabón (no se le mete
+  velocidad: no rebota), y a la cabeza se le quita la velocidad que
+  entra en la forma: **se resbala** por el costado y rodea.
+- **Quién**: solo las que dan pasos a 30 Hz o más (≤ 40 u; lejos no se
+  ve, y el escenario sólido solo está cargado cerca). En el aire y las
+  nadadoras, no. Se apaga durante el salto de la compañera trabada
+  (§7.2).
+- **Costo**: 6 consultas por paso y criatura cercana (cada una mira
+  solo los parches cercanos).
+- Test: `creature_solids_test.dart`.
+
 ### 4.8 LOD del cuerpo (con fundido)
 
 | Nivel | Distancia (cerca de la cámara) | Cuántas | Cuerpo | Dibujo |
@@ -972,6 +999,17 @@ lento). En la fase 6 su advertencia abre la zona de pelea.
   con un fundido a > 60 u y vuelve a salir al acercarte al agua.
 - **Llamar (G, silbido)**: viene a la carrera. A > 150 u (o sin camino)
   aparece a tu lado con el fundido de luz.
+- **Trabada** (2026-12-09): como choca con lo sólido (§4.7.2), puede
+  quedar contra una cerca o una roca. Si quiere moverse y en **3 s** no
+  se acerca 0,25 u a su puesto (`FollowUnstuck`):
+  1. **Rodea**: 1,5 s hacia un costado (75° del camino, cada vez del
+     lado contrario a la anterior).
+  2. Si vuelve a trabarse 3 s: **salta** hacia su puesto (0,9 s, el
+     saltito de siempre, sin chocar mientras está en el aire).
+  3. Si aún así sigue trabada 3 s: **aparece a tu lado** con el
+     fundido de luz.
+  - Al acercarse a su puesto (< 1 u) o al avanzar, vuelve a empezar.
+  - Test: `follow_unstuck_test.dart`.
 
 ### 7.3 Montar
 
@@ -1100,6 +1138,30 @@ s = √(tamaño acotado a 0,8–2,5), en `MountTuning`:
     del sprint, y la más grande más que ella.
   - A toda carrera, un giro de 180° no pasa del agarre.
   - La esquiva no cambia el frente y la mueve de lado.
+
+#### 7.3.5 Montado no se atraviesa nada (2026-12-09, pedido del dueño)
+
+La física del jinete ya probaba una esfera en la silla y otra de patas
+apoyada en el suelo (`granja.md` §6.1). Pero la criatura es larga: la
+cabeza y el pecho van ~½ columna por delante de la silla y entraban en
+rocas, troncos y cercas antes de que la silla tocara nada.
+
+- `FlightTuning.chestReach`: a esa distancia por delante (el pecho) y a
+  0,8 de ella por detrás (la grupa) se prueban esferas del radio del
+  cuerpo a dos alturas: a media altura entre el suelo y la silla, y
+  abajo, con el centro a 0,15 u (`FlightPhysics.chestKnee`; así una
+  cerca la toca de lado y no por arriba). Lo que empujen se suma al
+  empuje de la silla (solo de lado), así que se resbala por el costado.
+- Terrestre y anfibia: `chestReach = 0,4 × largo de la columna`
+  (`MountTuning.chestReach`). A pie y en el ave vale 0 (no cambia).
+- El cuerpo procedural montado también choca (§4.7.2): si algo se cuela
+  entre las esferas, la cabeza se aparta en vez de atravesarlo.
+- Test: `mount_solids_test.dart`. Con la monta de tierra más chica y la
+  más grande, se corre 6 s a toda carrera contra un tronco, una roca y
+  una cerca. Ni la silla ni el pecho ni la grupa quedan dentro de la
+  forma más de 0,03 u de lado (la de patas la prueba
+  `farm_collision_test`), y el pecho no cruza la cerca. Sin pecho (como
+  antes), la grande metía la cabeza al otro lado de la cerca.
 
 ### 7.4 Cambiar de montura sin bajarse
 

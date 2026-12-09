@@ -65,6 +65,7 @@ class FlightTuning {
     this.groundBrake = 8,
     this.sideGrip = double.infinity,
     this.dodgeSideways = false,
+    this.chestReach = 0,
   });
 
   // Suelo.
@@ -187,6 +188,11 @@ class FlightTuning {
   /// La esquiva es un salto lateral que no cambia hacia dónde mira (la
   /// montura, `combate.md` §14); si no, la rodada de a pie.
   final bool dodgeSideways;
+
+  /// Cuánto va el pecho por delante del centro (u; la grupa, 0,8 de eso
+  /// por detrás): montado en una criatura larga, también chocan ahí
+  /// (`criaturas.md` §7.3.5). 0: no se prueba.
+  final double chestReach;
 }
 
 
@@ -196,6 +202,10 @@ class FlightTuning {
 /// La gravedad siempre apunta al centro, así que "arriba" cambia según dónde
 /// estés: puedes dar la vuelta al mundo volando derecho.
 class FlightPhysics {
+  /// Alto (u) del centro de las esferas bajas del pecho y la grupa
+  /// montado (`criaturas.md` §7.3.5).
+  static const chestKnee = 0.15;
+
   FlightPhysics({
     required this.world,
     this.abilities = const FlightAbilities(
@@ -362,6 +372,24 @@ class FlightPhysics {
       final feet = moved - moved.normalized() * (t.groundOffset - knee);
       final low = world.obstaclePush(feet, t.bodyRadius);
       if (low != null) push = push == null ? low : push + low;
+    }
+    // Montado en una criatura larga, la cabeza y la grupa van lejos de
+    // la silla: pecho y grupa, a media altura y a la de las patas (abajo,
+    // una cerca la toca de lado; `criaturas.md` §7.3.5).
+    if (t.chestReach > 0) {
+      final up = moved.normalized();
+      final f = s.forward;
+      for (final h in [
+        math.max(0.0, t.groundOffset - t.bodyRadius) * 0.5,
+        t.groundOffset - math.min(t.bodyRadius, chestKnee),
+      ]) {
+        final at = moved - up * h;
+        for (final k in const [1.0, -0.8]) {
+          final hit =
+              world.obstaclePush(at + f * (t.chestReach * k), t.bodyRadius);
+          if (hit != null) push = push == null ? hit : push + hit;
+        }
+      }
     }
     if (push != null) {
       final up = moved.normalized();

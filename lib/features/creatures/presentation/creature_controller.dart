@@ -29,6 +29,7 @@ import '../../../core/session/test_mode.dart';
 import '../../camp/domain/test_kit.dart';
 import '../domain/creature_lod.dart';
 import '../domain/eggs.dart';
+import '../domain/follow_unstuck.dart';
 import '../domain/spawn_table.dart';
 import '../domain/mount_tuning.dart';
 import '../../player/domain/traveler_body.dart';
@@ -70,6 +71,9 @@ class _Live {
 
   /// Saltitos que le quedan (s): la cría al salir del huevo (§16.5).
   double hop = 0;
+
+  /// La compañera trabada contra algo sólido (§7.2).
+  final FollowUnstuck unstuck = FollowUnstuck();
 
   /// El destello de un golpe (`combate.md` §4.6.1): lo que queda (s), lo
   /// que dura y su color.
@@ -1078,6 +1082,8 @@ class CreatureController {
     final dist = l.distance;
     final isCompanion = identical(l, _companion);
     final hz = l.lod.hz;
+    // Choca con lo sólido solo cerca (§4.7.2), y no saltando trabada.
+    l.body.solids = hz >= 30 && !l.unstuck.hopping ? _solidPush : null;
 
     // Fundido de aparición, salida y presupuesto (§4.8): nada aparece ni
     // se va de golpe.
@@ -1117,7 +1123,7 @@ class CreatureController {
       final bdt = l.brainAcc;
       l.brainAcc = 0;
       if (isCompanion) {
-        _companionBrain(l, me);
+        _companionBrain(l, me, bdt);
       } else {
         final ctx = _trustContext(l, sighting, me);
         final reaction = TrustRules.tick(
@@ -1267,6 +1273,14 @@ class CreatureController {
       hidden: true,
     );
   }
+
+  /// Lo sólido del mundo para el cuerpo (§4.7.2): escenario, obra,
+  /// granja, santuarios y colosos.
+  vm.Vector3? _solidAt(vm.Vector3 p, double r) =>
+      game.flightWorld.obstaclePush(p, r);
+
+  // (Un solo cierre: sin basura por cuadro.)
+  late final SolidPush _solidPush = _solidAt;
 
   /// Si algo tapa la vista de [eye] al pecho del jugador en [me].
   bool _hiddenFrom(vm.Vector3 eye, vm.Vector3 me) {
@@ -1713,9 +1727,10 @@ class CreatureController {
   }
 
   /// La compañera va a un punto detrás y al costado del jugador (§7.2).
-  void _companionBrain(_Live l, vm.Vector3 me) {
+  void _companionBrain(_Live l, vm.Vector3 me, double dt) {
     final b = l.body;
     if (_riding) {
+      l.unstuck.reset();
       _carry(l);
       return;
     }
@@ -1751,7 +1766,22 @@ class CreatureController {
         : d < 0.4
         ? 0.0
         : (run ? l.brain.runSpeed : l.brain.walkSpeed * math.min(2, d / 2));
-    b.desiredVelocity.setFrom(d > 1e-6 ? to / d * speed : vm.Vector3.zero());
+    // Trabada contra algo sólido (§7.2): rodea, salta o aparece a tu lado.
+    switch (l.unstuck.step(dt, d, moving: !swims && speed > 0.05)) {
+      case UnstuckAction.hop:
+        l.hop = hopTime;
+      case UnstuckAction.reappear:
+        b.teleport(_groundNear(me, 2));
+        l.fade = 0;
+        return;
+      case UnstuckAction.detour || UnstuckAction.none:
+        break;
+    }
+    if (swims) {
+      b.desiredVelocity.setFrom(d > 1e-6 ? to / d * speed : vm.Vector3.zero());
+    } else {
+      b.desiredVelocity.setFrom(l.unstuck.steer(to, up) * speed);
+    }
     b.lookTarget = d < 3 ? me : null;
     b.gesture = BodyGesture.stand;
   }
