@@ -169,16 +169,18 @@ abstract final class FarmMeshes {
 
   /// Un lado del borde de la huerta (`granja.md` §4.7): una tabla baja a
   /// lo largo de x (de −c/2 a c/2, el lado de la celda) entre dos postes,
-  /// [BedBorder.height] de alto. Los postes de las esquinas se solapan
-  /// con los del lado vecino.
+  /// [BedBorder.height] de alto, con la tabla y los postes metidos en el
+  /// suelo. Los postes de las esquinas se solapan con los del lado vecino.
   static MeshArrays border() {
     final b = MeshBuilder();
     const h = _c / 2, top = BedBorder.height, t = 0.014, p = 0.022;
     for (final x in [-h, h]) {
-      PieceMeshes.box(b, Vector3(x - p, -0.05, -p), Vector3(x + p, top + 0.02, p),
+      PieceMeshes.box(b, Vector3(x - p, -0.1, -p), Vector3(x + p, top + 0.02, p),
           _woodDark, SurfaceMark.bark);
     }
-    PieceMeshes.box(b, Vector3(-h + p, 0.015, -t), Vector3(h - p, top - 0.01, t),
+    // La tabla baja hasta dentro del suelo (faldón): en una loma no queda
+    // hueco debajo (§4.7).
+    PieceMeshes.box(b, Vector3(-h + p, -0.08, -t), Vector3(h - p, top - 0.01, t),
         _wood, SurfaceMark.bark);
     // Una tabla de arriba más oscura, como en el corral.
     PieceMeshes.box(b, Vector3(-h + p, top - 0.035, -t - 0.004),

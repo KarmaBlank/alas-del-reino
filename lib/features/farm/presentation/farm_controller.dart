@@ -891,7 +891,11 @@ class FarmController {
   // ── Celdas en el mundo ─────────────────────────────────────────────
 
   /// Marco de cada celda (base, clave), calculado una vez: se pregunta
-  /// el suelo en el centro y a los cuatro lados.
+  /// el suelo en las **cuatro esquinas** (§4.2). El bancal y su borde se
+  /// arman con ejes que van de esquina a esquina (x y z no unitarios, con
+  /// la caída de la loma) y arriba siempre vertical: cada esquina queda a
+  /// la altura del suelo (salvo la torcedura, que la faldilla tapa) y los
+  /// postes y las plantas, derechos.
   final Map<(int, int), CellFrame> _cells = {};
 
   CellFrame _cell(BuildBase base, int i, int j) =>
@@ -904,16 +908,19 @@ class FarmController {
           return d * w.floorRadius(d);
         }
 
-        const h = 0.2;
-        final at = g(cx, cz);
-        final e = g(cx + h, cz), wst = g(cx - h, cz);
-        final n = g(cx, cz + h), s = g(cx, cz - h);
-        final x = (e - wst)..normalize();
-        final up = (n - s).cross(e - wst)..normalize();
-        final z = x.cross(up)..normalize();
-        final water = w.isWater(at.normalized());
-        final flat = up.dot(f.up) >= math.cos(BaseRules.maxSlope);
-        return (at: at, x: x, up: up, z: z, ground: flat && !water);
+        const h = BaseRules.cell / 2;
+        final sw = g(cx - h, cz - h), se = g(cx + h, cz - h);
+        final nw = g(cx - h, cz + h), ne = g(cx + h, cz + h);
+        final at = (sw + se + nw + ne)..scale(0.25);
+        final x = ((se + ne) - (sw + nw))..scale(1 / (4 * h));
+        final z = ((nw + ne) - (sw + se))..scale(1 / (4 * h));
+        final up = at.normalized();
+        final water = w.isWater(at.normalized()) ||
+            w.isWater(g(cx, cz).normalized());
+        double hOf(vm.Vector3 p) => f.toLocal(p).h;
+        final steep =
+            PlotRules.tooSteep(hOf(sw), hOf(se), hOf(nw), hOf(ne));
+        return (at: at, x: x, up: up, z: z, ground: !steep && !water);
       });
 
   // ── La mano: clic, soltar y clic derecho ───────────────────────────
@@ -1066,7 +1073,7 @@ class FarmController {
     final b = build().bases[a.base];
     if (b != null) {
       final c = _cell(b, a.i, a.j);
-      camp.campView?.particles.chips(c.at + c.up * 0.15, c.x, c.up,
+      camp.campView?.particles.chips(c.at + c.up * 0.15, c.x.normalized(), c.up,
           color: vm.Vector3(0.6, 0.8, 1.0));
     }
   }
@@ -1103,7 +1110,7 @@ class FarmController {
     for (final (i, j) in cells) {
       if (n++ > 8) break;
       final c = _cell(b, i, j);
-      ps.chips(c.at + c.up * 0.03, c.x, c.up, color: vm.Vector3(0.42, 0.3, 0.2));
+      ps.chips(c.at + c.up * 0.03, c.x.normalized(), c.up, color: vm.Vector3(0.42, 0.3, 0.2));
     }
   }
 
@@ -1514,7 +1521,7 @@ class FarmController {
     if (ps == null) return;
     for (final (i, j) in cells.take(9)) {
       final c = _cell(b, i, j);
-      ps.chips(c.at + c.up * 0.05, c.x, c.up,
+      ps.chips(c.at + c.up * 0.05, c.x.normalized(), c.up,
           color: vm.Vector3(0.55, 0.75, 0.95));
     }
   }

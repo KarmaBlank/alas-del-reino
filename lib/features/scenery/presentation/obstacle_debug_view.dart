@@ -21,7 +21,9 @@ class ObstacleDebugView {
   static const range = 10.0, every = 0.25;
 
   final Scene scene;
-  final SceneryObstacles obstacles;
+  /// Se pide cada vez: el mundo de vuelo se crea después que la página
+  /// (`WorldGame.flightWorld` es `late`).
+  final SceneryObstacles Function() obstacles;
 
   /// Centro y radio de la esfera del viajero (o de su montura).
   final ({vm.Vector3 at, double radius}) Function() player;
@@ -42,7 +44,7 @@ class ObstacleDebugView {
     final me = player();
     final origin = me.at.clone();
     final b = MeshBuilder();
-    obstacles.forEachNear(me.at, range, (o) {
+    obstacles().forEachNear(me.at, range, (o) {
       _capsule(b, o.center - origin, o.up, o.radius, o.halfLength,
           o.radius * o.squash, _solid, 0.3);
     });

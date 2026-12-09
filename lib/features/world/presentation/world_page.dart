@@ -483,9 +483,14 @@ class _WorldPageState extends State<WorldPage> {
     _farm.groundTop = _dig.topAt;
     // `--choques`: las formas sólidas cercanas (`granja.md` §6.1).
     if (ObstacleDebugView.on) {
-      final debug = ObstacleDebugView(_game.scene, _game.flightWorld.obstacles,
+      final debug = ObstacleDebugView(
+          _game.scene,
+          () => _game.flightWorld.obstacles,
           () => (at: _game.localState.rider.position, radius: 0.15));
-      _camp.frameHooks.add(debug.update);
+      // Hasta que carga el planeta no hay mundo de vuelo ni viajero.
+      _camp.frameHooks.add((dt) {
+        if (_game.planetSeed != null) debug.update(dt);
+      });
     }
     // Tierra sobre arena o nieve: una capa ancha y baja que cubre la
     // celda (`granja.md` §4.2).

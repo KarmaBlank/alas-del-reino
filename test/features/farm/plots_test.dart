@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:alas_del_reino/features/building/domain/base_grid.dart';
 import 'package:alas_del_reino/features/building/domain/build_state.dart';
 import 'package:alas_del_reino/features/building/domain/pieces.dart';
@@ -342,5 +344,20 @@ void main() {
     expect(surface(0), closeTo(PlotRules.soilAmount, 0.01));
     expect(surface(BaseRules.cell / 2), greaterThan(0.03));
     expect(DigOps.addedAt(0, br + 0.06, 0, [op]), DigMaterial.soil);
+  });
+
+  test('pendiente: se ara en loma suave, no en fuerte ni torcida (§4.2)', () {
+    const c = BaseRules.cell;
+    // Plano.
+    expect(PlotRules.tooSteep(0, 0, 0, 0), isFalse);
+    // Loma suave de 10° hacia el este.
+    final s10 = c * math.tan(10 * math.pi / 180);
+    expect(PlotRules.tooSteep(0, s10, 0, s10), isFalse);
+    // Fuerte: 20°.
+    final s20 = c * math.tan(20 * math.pi / 180);
+    expect(PlotRules.tooSteep(0, s20, 0, s20), isTrue);
+    // Torcida: una esquina 0,15 u más alta que el plano de las otras.
+    expect(PlotRules.tooSteep(0, 0, 0, 0.15), isTrue);
+    expect(PlotRules.tooSteep(0, 0, 0, 0.08), isFalse);
   });
 }

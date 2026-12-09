@@ -79,6 +79,23 @@ abstract final class PlotRules {
     return false;
   }
 
+  /// La huerta no se ara en pendiente fuerte (§4.2): más de 15° de caída
+  /// o una celda torcida (sus cuatro esquinas a más de 0,03 u de un
+  /// plano, en una loma muy curva). Así el bancal y su borde, que siguen
+  /// el suelo de esquina a esquina, no flotan.
+  static const maxSlope = 15 * math.pi / 180, maxTwist = 0.03;
+
+  /// Si la celda con sus esquinas a esas alturas (sur-oeste, sur-este,
+  /// norte-oeste, norte-este; en u) es muy empinada.
+  static bool tooSteep(double sw, double se, double nw, double ne) {
+    const c = BaseRules.cell;
+    final gx = ((se + ne) - (sw + nw)) / (2 * c);
+    final gz = ((nw + ne) - (sw + se)) / (2 * c);
+    final slope = math.atan(math.sqrt(gx * gx + gz * gz));
+    final twist = ((sw + ne) - (se + nw)).abs() / 4;
+    return slope > maxSlope || twist > maxTwist;
+  }
+
   /// Alto que se pisa sobre una celda arada (§6.1): el bancal de tierra
   /// (`FarmMeshes.soilTop`, 0,04 u) y algo de los lomos; los pies no se
   /// hunden en la huerta. Las plantas no chocan.
@@ -288,14 +305,15 @@ abstract final class BedBorder {
   /// Las cápsulas que chocan (`Obstacle`) de los lados con tabla de
   /// [cells]: cada una a lo largo de su lado, a [axisY] sobre el suelo.
   /// [frame] da el punto del suelo en el medio del lado, la dirección del
-  /// lado y el arriba.
+  /// lado (por unidad de la base: con la caída de la loma) y el arriba.
   static Float32List solids(Iterable<int> cells,
       ({Vector3 at, Vector3 along, Vector3 up}) Function(BedEdge e) frame) {
     final out = <double>[];
     for (final e in of(cells).fence) {
       final f = frame(e);
-      Obstacle(f.at + f.up * axisY, f.along, radius,
-              halfLength: BaseRules.cell / 2)
+      // [along] puede venir con la caída de la loma (no unitario).
+      Obstacle(f.at + f.up * axisY, f.along.normalized(), radius,
+              halfLength: BaseRules.cell / 2 * f.along.length)
           .writeTo(out);
     }
     return Float32List.fromList(out);

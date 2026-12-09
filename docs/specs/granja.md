@@ -82,7 +82,9 @@ Las dos van en la mano derecha (herramienta, de a 1).
   la otra; se ve el rectángulo con un borde de celdas **verdes** (se
   pueden arar) y **naranjas** (no). Al **soltar** se aran las verdes. Un
   clic sin arrastrar ara una sola celda.
-- No se ara: fuera de la base, en agua, con pendiente > 25°, donde hay
+- No se ara: fuera de la base, en agua, con pendiente > **15°** o en una
+  celda **torcida** (sus cuatro esquinas a más de 0,03 u de un plano;
+  `PlotRules.tooSteep`: «Muy empinado»), donde hay
   una pieza de celda (suelo) o libre/de esquina encima, ni pasado el
   tope de 96 por base («La huerta está llena»).
 - Arar no cuesta materiales. El viajero hace el gesto de cavar (el tajo
@@ -93,7 +95,12 @@ Las dos van en la mano derecha (herramienta, de a 1).
   de los surcos más oscuro, color liso sin vetas) **alzado 0,04 u** con
   tres lomos (hasta 0,064 u). Sus bordes **bajan en talud** al suelo
   (sin escalón de losa) y siguen 0,12 u bajo tierra. Al ras lo tapaban el
-  terreno facetado y la hierba. Lo sembrado nace sobre el cantero.
+  terreno facetado y la hierba. **Sigue el suelo** (prueba del
+  2026-12-09: en una loma era una bandeja inclinada que flotaba): el marco
+  de la celda sale del suelo en sus **cuatro esquinas**, con ejes de
+  esquina a esquina (con la caída) y arriba **vertical**; cada esquina
+  queda a la altura del suelo salvo la torcedura (≤ 0,03 u), que tapa el
+  faldón. Las plantas y los postes del borde quedan derechos. Lo sembrado nace sobre el cantero.
   Los colores de vértice de `scenery.fmat` van como los de las piezas y
   la imagen sale sin corrección de gamma: el sol aclara ~×2,2 y la
   sombra deja ~×0,4. Por eso el color es el #5a3d26 ×0,6 (0,21/0,14/
@@ -186,6 +193,9 @@ Las dos van en la mano derecha (herramienta, de a 1).
   centro de la base): dos lados de celda seguidos (**1,4 u**, pasa una
   montura grande); si el grupo no tiene dos seguidos (una celda sola),
   uno (0,7 u, a pie). Empate: la celda de menor clave.
+- La tabla y los postes bajan **dentro del suelo** (0,08–0,1 u) como
+  faldón: en una loma no queda hueco debajo; siguen el marco de la celda
+  (§4.2), así que bajan con la loma.
 - **Choca** (`BedBorder.solids`, cápsula de R 0,045 a 0,07 u del suelo
   por lado): a pie, montado (con la esfera de las patas de §6.1), el ave
   en el suelo y los animales de granja salvajes. Se puede saltar, como
