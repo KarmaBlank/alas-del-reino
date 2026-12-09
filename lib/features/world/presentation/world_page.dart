@@ -8,6 +8,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_scene/scene.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:vector_math/vector_math.dart' as vm;
 
 import '../../../core/ui/ui_components.dart';
 import '../../../core/ui/ui_tokens.dart';
@@ -137,7 +138,25 @@ class _WorldPageState extends State<WorldPage> {
   bool _padHolding = false, _padUse = false;
 
   /// Criaturas, doma y Códice (`criaturas.md`): J, H, V y X.
-  late final CreatureController _creatures = CreatureController(_game);
+  late final CreatureController _creatures = CreatureController(_game)
+    ..onMagic = _creatureMagic;
+
+  /// La magia de guardar, domar o invocar (`criaturas.md` §7.1.1), con
+  /// las partículas de la fase 3.
+  void _creatureMagic(
+    vm.Vector3 body,
+    double radius,
+    vm.Vector3 hand, {
+    required bool absorb,
+    required int color,
+  }) =>
+      _camp.campView?.particles.magic(
+        body,
+        radius,
+        hand,
+        absorb: absorb,
+        color: color,
+      );
 
   /// Peleas por fases en zona y su coop (`combate.md`): 1–6, Intro, clic.
   late final CombatController _combat =

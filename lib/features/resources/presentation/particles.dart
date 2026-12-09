@@ -209,6 +209,49 @@ class ParticleSystem {
     }
   }
 
+  /// Magia al guardar, domar o invocar una criatura (`criaturas.md`
+  /// §7.1.1): chispas que salen de todo su cuerpo ([body], [radius]) y
+  /// vuelan al pecho del jugador ([hand]), achicándose al llegar. Con
+  /// [absorb] en false, al revés: salen de la mano y forman el cuerpo.
+  /// [color]: 0xRRGGBB (se aclara hacia el blanco).
+  void magic(
+    vm.Vector3 body,
+    double radius,
+    vm.Vector3 hand, {
+    bool absorb = true,
+    int color = 0x9fe6ff,
+  }) {
+    final count = (36 + 30 * radius).clamp(36, 110).round();
+    final r = ((color >> 16) & 0xff) / 255,
+        g = ((color >> 8) & 0xff) / 255,
+        b = (color & 0xff) / 255;
+    for (var k = 0; k < count; k++) {
+      final life = 0.55 + _rng.nextDouble() * 0.35;
+      final cloud = body + _randUnit() * (radius * math.sqrt(_rng.nextDouble()));
+      final from = absorb ? cloud : hand + _randUnit() * 0.04;
+      final to = absorb ? hand + _randUnit() * 0.04 : cloud;
+      final p = _take(true)
+        ..alive = true
+        // Salen escalonadas: la nube se deshace (o se arma) de a poco.
+        ..age = -_rng.nextDouble() * 0.25
+        ..life = life
+        ..size = 0.008 + _rng.nextDouble() * 0.01
+        ..gravity = 0
+        ..drag = 0
+        ..grow = absorb ? -0.7 : 0.6
+        ..spin = (_rng.nextDouble() - 0.5) * 6;
+      p.pos.setFrom(from);
+      p.vel.setFrom((to - from)..scale(1 / life));
+      final white = 0.35 + _rng.nextDouble() * 0.5;
+      p.color.setValues(
+        r + (1 - r) * white,
+        g + (1 - g) * white,
+        b + (1 - b) * white,
+        0.9,
+      );
+    }
+  }
+
   void smoke(vm.Vector3 at, vm.Vector3 up) {
     final p = _take(true)
       ..alive = true
@@ -281,6 +324,12 @@ class ParticleSystem {
       final p = list[i];
       if (!p.alive) continue;
       p.age += dt;
+      if (p.age < 0) {
+        // Todavía no sale (salida escalonada de [magic]).
+        mesh.setInstanceTransform(i, _zero);
+        any = true;
+        continue;
+      }
       if (p.age >= p.life) {
         p.alive = false;
         mesh.setInstanceTransform(i, _zero);

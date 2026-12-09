@@ -81,10 +81,14 @@ const List<(String, List<(String, String)>)> controlSections = [
     'Criaturas',
     [
       ('Mantener H', 'extender la mano (domar · absorber)'),
-      ('V', 'sacar / guardar la compañera'),
+      (
+        'V',
+        'guardar la de afuera (ave o compañera) · sin ninguna, invocar '
+            'la última delante',
+      ),
       ('Mantener V', 'rueda: elegir ave o compañera (ratón o 1–5)'),
       ('X', 'silbar: viene la compañera'),
-      ('E', 'montarla · tomar o incubar un huevo'),
+      ('E', 'montarla (mirándola y a su lado) · tomar o incubar un huevo'),
       ('J', 'libro: Tus criaturas y el Códice'),
       (
         'Montura de agua',
@@ -104,7 +108,7 @@ const List<(String, List<(String, String)>)> controlSections = [
       ('Mantener clic derecho', 'bloquear (justo a tiempo: parry)'),
       ('Ctrl', 'esquivar'),
       ('Q', 'soltar la habilidad de tu criatura (cargada)'),
-      ('V', 'sacar o cambiar de criatura'),
+      ('V', 'guardar o invocar · montado: cambiar de montura'),
       ('Montado: clic / clic derecho', 'técnica básica / segunda'),
       ('Montado: Q · Ctrl', 'técnica cargada · la montura esquiva'),
     ],

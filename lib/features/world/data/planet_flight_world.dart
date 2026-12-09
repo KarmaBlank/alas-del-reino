@@ -51,6 +51,11 @@ class PlanetFlightWorld implements FlightWorld {
   /// agua líquida.
   double? Function(Vector3 unitDirection)? liquidSurface;
 
+  /// Lo que se pisa encima del terreno en [d] (el lomo de un titán, el
+  /// pedestal de un santuario), o null: para las criaturas, que caminan
+  /// sobre el piso de verdad (`criaturas.md` §7.1.1).
+  double? raised(Vector3 d) => _raised(d);
+
   /// Lo más alto de [deck] y [floors] en [d], o null.
   double? _raised(Vector3 d) {
     var top = deck?.call(d);

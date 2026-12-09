@@ -53,8 +53,23 @@ class FlightCreatureWorld implements CreatureWorld {
   @override
   Vector3 groundPoint(Vector3 p) {
     final d = p.normalized();
-    return d * world.floorRadius(d);
+    final floor = world.floorRadius(d);
+    // El lomo de un titán o un pedestal (§7.1.1): cuenta como suelo para
+    // la que ya está encima (hasta [raisedReach] u abajo de su punto); la
+    // que va por el terreno debajo de un titán del cielo no sube a él.
+    final w = world;
+    if (w is PlanetFlightWorld) {
+      final top = w.raised(d);
+      if (top != null && top > floor && top <= p.length + raisedReach) {
+        return d * top;
+      }
+    }
+    return d * floor;
   }
+
+  /// Hasta cuánto por encima de su punto un piso alzado cuenta como suelo
+  /// (u): un escalón del lomo, no el titán que pasa por arriba.
+  static const raisedReach = 1.5;
 
   /// El suelo local con curvatura (`criaturas.md` §4.7.1): seis
   /// consultas a [groundPoint] alrededor de [p], a [reach] u.

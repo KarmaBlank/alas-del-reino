@@ -1152,6 +1152,27 @@ class CreatureBody {
   }
 
   /// Mueve el cuerpo entero (al aparecer o al llamarla, §7.2).
+  /// La lleva algo que se mueve bajo ella (el lomo de un titán,
+  /// `criaturas.md` §7.1.1): todo el cuerpo se corre [delta] sin cortar
+  /// el paso ni la velocidad, y lo dibujado también (sin salto).
+  void carry(Vector3 delta) {
+    for (final c in [spine, ...tails]) {
+      c.shift(delta.x, delta.y, delta.z);
+    }
+    for (final f in feet) {
+      f.shift(delta);
+    }
+    ground.point.add(delta);
+    for (var o = 0; o + 2 < frames.length; o += 12) {
+      frames[o] += delta.x;
+      frames[o + 1] += delta.y;
+      frames[o + 2] += delta.z;
+      _prevFrames[o] += delta.x;
+      _prevFrames[o + 1] += delta.y;
+      _prevFrames[o + 2] += delta.z;
+    }
+  }
+
   void teleport(Vector3 to) {
     final delta = to - center;
     for (final c in [spine, ...tails]) {

@@ -29,10 +29,12 @@ import '../../../core/session/test_mode.dart';
 import '../../camp/domain/test_kit.dart';
 import '../domain/creature_lod.dart';
 import '../domain/eggs.dart';
+import '../data/summon_probe.dart';
 import '../domain/follow_post.dart';
 import '../domain/follow_unstuck.dart';
 import '../domain/spawn_table.dart';
 import '../domain/mount_tuning.dart';
+import '../domain/summon_spot.dart';
 import '../../player/domain/traveler_body.dart';
 import '../domain/sight_line.dart';
 import '../domain/trust.dart';
@@ -117,6 +119,7 @@ class CreatureController {
     : _store = store ?? CreatureStore() {
     game
       ..onCreatureFrame = _frame
+      ..onCarried = _carried
       ..creatureTags = _tags;
   }
 
@@ -225,6 +228,7 @@ class CreatureController {
     _nestView.dispose();
     game
       ..onCreatureFrame = null
+      ..onCarried = null
       ..creatureTags = null;
   }
 
@@ -417,6 +421,7 @@ class CreatureController {
           bird.distanceTo(game.localState.rider.position) > 8) {
         game.callBird(); // también vuelve de descansar
       }
+      party.birdLast = true;
       _say('Va tu ave', detail: 'E la monta');
       return;
     }
@@ -449,28 +454,163 @@ class CreatureController {
     _spawnCompanion(c);
   }
 
-  /// V: saca o guarda la compañera (§7.1).
+  /// V (un toque): guarda la que está afuera (la compañera o el ave) o,
+  /// sin ninguna afuera, invoca la última delante de ti (§7.1.1).
   void toggleCompanion() {
+    // Montado no se guarda la montura (§7.1.1): en una criatura, V cambia
+    // a la siguiente montura como siempre; en el ave, primero bajas.
     if (_riding) {
       _swapMount();
       return;
     }
-    if (_companion != null) {
-      _companion!.leaving = true;
-      party.outIndex = null;
-      _say('${_companion!.genome.species.name} descansa');
+    if (game.birdBusy) {
+      _say('Primero bájate', detail: 'E baja · mantén V para cambiar');
       return;
     }
-    final c = party.toggle();
-    if (c == null) {
+    final c = _companion;
+    if (c != null && !c.leaving) {
+      _magicOf(c, absorb: true);
+      c.leaving = true;
+      party.outIndex = null;
+      _say('Guardaste a ${c.genome.species.name}');
+      _saveNow();
+      return;
+    }
+    if (game.birdOut) {
+      final bird = game.localState.bird;
+      final at = bird.body.position.clone();
+      if (game.storeBird()) {
+        _magic(at, 0.6 * bird.genome.size, absorb: true, color: _birdColor());
+        party.birdLast = true;
+        _say('Guardaste a tu ave');
+        _saveNow();
+      }
+      return;
+    }
+    _summonLast();
+  }
+
+  /// Invoca la última que estuvo afuera (§7.1.1).
+  void _summonLast() {
+    final birdOk = !_birdWild;
+    if (party.party.isEmpty && !birdOk) {
       _say(
-        'Todavía no tienes compañeras',
+        'Todavía no tienes criaturas',
         detail: 'Acércate con calma a una criatura',
       );
       return;
     }
-    _spawnCompanion(c);
+    if (party.birdLast && birdOk || party.party.isEmpty) {
+      _summonBird();
+      return;
+    }
+    final i = party.last;
+    final comp = party.party[i];
+    // En el aire solo sale el ave, que te atrapa (§7.1.1).
+    if (_medium() == SummonMedium.air) {
+      _say('Aquí no puede salir ${comp.species.name}',
+          detail: 'En el aire solo sale tu ave');
+      return;
+    }
+    final need = SummonNeed.of(comp.genome);
+    final place = _summonPlace(need, comp.species.name);
+    if (place == null) return;
+    // (En la orilla cualquiera puede estar: solo marca cuál y la última.)
+    party.choose(i, Terrain.shallowWater);
+    _summonCompanion(comp, place, need);
   }
+
+  /// La medida del lugar donde está el jugador (§7.1.1).
+  SummonMedium _medium() {
+    final r = game.localState.rider;
+    if (r.inWater) return SummonMedium.water;
+    return r.isGrounded ? SummonMedium.ground : SummonMedium.air;
+  }
+
+  late final FlightSummonProbe _probe = FlightSummonProbe(game.flightWorld);
+
+  /// Dónde sale [need] (o null, con su aviso).
+  SummonPlace? _summonPlace(SummonNeed need, String name) {
+    final a = game.localState.active;
+    final (place, why) = SummonSpot.find(
+      _probe,
+      need,
+      me: a.position,
+      forward: game.cameraHeading,
+      here: _medium(),
+    );
+    if (place != null) return place;
+    _say(
+      why == SummonRefusal.space
+          ? 'No hay espacio para $name aquí'
+          : 'Aquí no puede salir $name',
+      detail: why == SummonRefusal.space ? 'Busca un lugar más abierto' : null,
+    );
+    return null;
+  }
+
+  void _summonBird() {
+    final bird = game.localState.bird;
+    final need = SummonNeed.bird(bird.genome.size);
+    final here = _medium();
+    final r = game.localState.rider;
+    if (here == SummonMedium.air) {
+      if (game.summonBird(r.position, r.forward, air: true)) {
+        _magic(r.position, 0.6 * bird.genome.size, absorb: false,
+            color: _birdColor());
+        party.birdLast = true;
+        _saveNow();
+      }
+      return;
+    }
+    final place = _summonPlace(need, 'tu ave');
+    if (place == null) return;
+    if (!game.summonBird(place.point, place.forward)) return;
+    _magic(
+      game.localState.bird.body.position,
+      0.6 * bird.genome.size,
+      absorb: false,
+      color: _birdColor(),
+    );
+    party.birdLast = true;
+    _say('Sale tu ave', detail: 'E la monta · V la guarda');
+    _saveNow();
+  }
+
+  /// Sale [c] en [place]: delante, apoyada en el suelo (o a media agua),
+  /// con el fundido de luz y la magia al revés.
+  void _summonCompanion(Companion c, SummonPlace place, SummonNeed need) {
+    _retireCompanion();
+    final up = place.point.normalized();
+    final pos = place.medium == SummonMedium.water
+        ? place.point - up * (0.5 * need.height)
+        : place.point.clone();
+    final l = _makeLive('compañera', c.genome, pos, reduced: false)
+      ..brain.state = BrainState.follow;
+    l.body.lookTarget = game.localState.rider.position.clone();
+    _companion = l;
+    _magicOf(l, absorb: false);
+    _say('${c.name} sale', detail: 'Te sigue · V la guarda · X la llama');
+    _saveNow();
+  }
+
+  /// El efecto de magia (`criaturas.md` §7.1.1), si el juego lo dibuja.
+  void Function(vm.Vector3 body, double radius, vm.Vector3 hand,
+      {required bool absorb, required int color})? onMagic;
+
+  void _magic(vm.Vector3 at, double radius,
+      {required bool absorb, required int color}) {
+    final r = game.localState.rider;
+    final hand = r.position + r.position.normalized() * 0.12;
+    onMagic?.call(at, radius, hand, absorb: absorb, color: color);
+  }
+
+  void _magicOf(_Live l, {required bool absorb}) => _magic(
+    l.body.center,
+    0.5 * math.max(l.genome.spineLength, l.genome.size),
+    absorb: absorb,
+    color: l.genome.species.palette.glow ?? l.genome.species.palette.base,
+  );
 
   /// E cerca de la compañera montable: sube; montado, baja. Devuelve false
   /// si no hizo nada (entonces E es del ave).
@@ -752,6 +892,37 @@ class CreatureController {
     _say('¡${c.genome.species.name} te recogió!', detail: 'E baja');
   }
 
+  /// El lomo de un titán llevó al viajero [delta]: la compañera que está
+  /// parada en ese mismo piso va con él (§7.1.1). Montada ya va con el
+  /// jinete.
+  void _carried(vm.Vector3 delta) {
+    final c = _companion;
+    if (c == null || c.leaving || _riding) return;
+    if (delta.length > 5) return; // un salto de lugar, no el lomo
+    final w = game.flightWorld;
+    final at = c.body.center;
+    final d = at.normalized();
+    final top = w.raised(d);
+    if (top == null) return;
+    // Parada en él: su centro a menos de su alto (más un margen) del piso.
+    final h = at.length - top;
+    if (h < -0.5 || h > c.genome.size * 2 + 1) return;
+    c.body.carry(delta);
+  }
+
+  /// La que estaba afuera en la partida guardada (sale al cargar).
+  int? _pendingOut;
+
+  void _restoreOut() {
+    final i = _pendingOut;
+    if (i == null || _companion != null) return;
+    _pendingOut = null;
+    if (i >= party.party.length || _riding || game.birdBusy) return;
+    final c = party.party[i];
+    party.choose(i, Terrain.shallowWater);
+    _spawnCompanion(c);
+  }
+
   // ── Cuadro ──────────────────────────────────────────────────────────
 
   void _frame(double dt) {
@@ -761,6 +932,7 @@ class CreatureController {
     _clock += dt;
     if (hud.value != null && _clock > _hudUntil) hud.value = null;
     _wheelFrame(dt);
+    _restoreOut();
     // Una sola afuera (`combate.md` §7.1): con una compañera afuera el
     // ave se va a descansar.
     final out = _companion;
@@ -865,6 +1037,9 @@ class CreatureController {
     _starterDone = false;
     final (c, p, t) = _store.load(seed);
     codex = c;
+    // La que estaba afuera al guardar vuelve a salir junto a ti (§7.1.1)
+    // en cuanto haya dónde.
+    _pendingOut = p.outIndex;
     party = p..outIndex = null;
     _tamed
       ..clear()
@@ -1405,6 +1580,8 @@ class CreatureController {
       ),
     );
     _tamed.add(best.key);
+    // Se la absorbe con magia hacia tu pecho (§7.1.1).
+    _magicOf(best, absorb: true);
     best.leaving = true;
     _saveNow();
     _say(

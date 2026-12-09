@@ -270,6 +270,12 @@ class CompanionParty {
   /// La última que salió (V la saca o la guarda).
   int _last = 0;
 
+  /// La última afuera fue el ave (V la invoca a ella, §7.1.1).
+  bool birdLast = false;
+
+  /// La que V invoca: el índice de la última compañera.
+  int get last => party.isEmpty ? 0 : _last.clamp(0, party.length - 1);
+
   Companion? get out => outIndex == null ? null : party[outIndex!];
 
   /// Suma una recién domada: al grupo si hay lugar, si no al establo.
@@ -288,7 +294,8 @@ class CompanionParty {
       return null;
     }
     if (party.isEmpty) return null;
-    outIndex = _last.clamp(0, party.length - 1);
+    outIndex = last;
+    birdLast = false;
     return out;
   }
 
@@ -299,6 +306,7 @@ class CompanionParty {
     if (!canBeAt(party[index].species, here)) return false;
     outIndex = index;
     _last = index;
+    birdLast = false;
     return true;
   }
 
@@ -318,6 +326,11 @@ class CompanionParty {
     'v': 1,
     'party': [for (final c in party) c.toJson()],
     'stable': [for (final c in stable) c.toJson()],
+    // Quién está afuera y quién salió último (§7.1.1): se guarda en la
+    // partida y viaja al coop.
+    'out': ?outIndex,
+    'last': _last,
+    if (birdLast) 'bird': 1,
   };
 
   factory CompanionParty.fromJson(Map<String, Object?> j) {
@@ -328,6 +341,10 @@ class CompanionParty {
     for (final c in (j['stable'] as List? ?? const [])) {
       p.stable.add(Companion.fromJson((c as Map).cast<String, Object?>()));
     }
+    final out = (j['out'] as num?)?.toInt();
+    if (out != null && out >= 0 && out < p.party.length) p.outIndex = out;
+    p._last = ((j['last'] as num?)?.toInt() ?? 0).clamp(0, 1 << 20);
+    p.birdLast = j['bird'] != null;
     return p;
   }
 }

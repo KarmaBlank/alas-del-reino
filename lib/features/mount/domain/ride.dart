@@ -607,6 +607,53 @@ class Ride {
     );
   }
 
+  /// V: la guardas (`criaturas.md` §7.1.1). Se va al momento: el
+  /// efecto de absorción lo pone el juego. Montada, subiendo o salvaje,
+  /// nada (false).
+  bool store(RideState r) {
+    if (r.status != BirdStatus.tame || r.mounted || r.mounting) return false;
+    r.status = BirdStatus.resting;
+    r.bird
+      ..mode = BirdMode.waiting
+      ..timer = restFade;
+    r.bird.velocity.setZero();
+    return true;
+  }
+
+  /// V: la invocas en [point] (el suelo o la superficie del agua bajo su
+  /// centro, de `SummonSpot`), mirando a [forward]. Sobre el agua queda
+  /// flotando posada (§18.1). En el aire ([air]) sale debajo de ti y te
+  /// atrapa ([point] no se usa). Salvaje, montada o subiendo, nada (false).
+  bool summon(
+    RideState r,
+    Vector3 point,
+    Vector3 forward, {
+    bool air = false,
+  }) {
+    if (r.status == BirdStatus.wild || r.mounted || r.mounting) return false;
+    r.status = BirdStatus.tame;
+    final b = r.bird;
+    b
+      ..timer = 0
+      ..mode = BirdMode.waiting;
+    b.velocity.setZero();
+    final up = point.normalized();
+    final f = forward - up * forward.dot(up);
+    if (f.length2 > 1e-8) b.body.forward = f.normalized();
+    if (air) {
+      // Sale debajo de ti y te atrapa al momento, a tu velocidad (cayendo
+      // o planeando no hay dónde posarla).
+      b.body.position = r.rider.position.clone();
+      b.body.position = r.rider.position - (b.saddle - b.body.position);
+      b.velocity.setFrom(r.rider.velocity);
+      _catch(r);
+      return true;
+    }
+    b.body.position = up * (point.length + b.genome.groundOffset);
+    pilot.settle(b);
+    return true;
+  }
+
   /// Descansando y ya fuera de la vista: no se dibuja ni se simula.
   static bool hidden(RideState r) =>
       r.status == BirdStatus.resting && r.bird.timer >= restFade;

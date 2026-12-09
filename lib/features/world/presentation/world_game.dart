@@ -880,6 +880,30 @@ class WorldGame {
     _birdStatus = _sim.status;
   }
 
+  /// El ave está afuera (domada, a la vista, sin jinete): V la guarda
+  /// (`criaturas.md` §7.1.1).
+  bool get birdOut =>
+      _simReady && _sim.status == BirdStatus.tame && !birdBusy;
+
+  /// V: guarda el ave al momento (el efecto lo pone quien llama).
+  bool storeBird() {
+    if (!_simReady || !_ride.store(_sim)) return false;
+    _birdStatus = _sim.status;
+    _simPrev.setFrom(_sim);
+    return true;
+  }
+
+  /// V: invoca el ave en [point] (suelo o agua) mirando a [forward]; en
+  /// el aire ([air]) sale debajo de ti y te atrapa.
+  bool summonBird(vm.Vector3 point, vm.Vector3 forward, {bool air = false}) {
+    if (!_simReady || !_ride.summon(_sim, point, forward, air: air)) {
+      return false;
+    }
+    _birdStatus = _sim.status;
+    _simPrev.setFrom(_sim);
+    return true;
+  }
+
   /// Salió una compañera: el ave se va a descansar.
   void restBird() {
     if (!_simReady || _sim.status != BirdStatus.tame) return;
@@ -1110,7 +1134,12 @@ class WorldGame {
       r.rider.position = r.rider.position + delta;
       if (r.mounted) r.bird.body.position = r.bird.body.position + delta;
     }
+    onCarried?.call(delta);
   }
+
+  /// Al viajero lo llevó [carry] (el lomo de un titán): la compañera que
+  /// va parada en el mismo lomo se mueve igual (`criaturas.md` §7.1.1).
+  void Function(vm.Vector3 delta)? onCarried;
 
   /// El ave sin jinete se mueve [delta] sin salto visible: la lleva el
   /// lomo de un titán (`colosales.md` §12.6.1).

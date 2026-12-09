@@ -88,6 +88,14 @@ class FootState {
   /// Avance del paso en curso (0–1); 0 si está apoyado.
   double get swingProgress => _swinging ? _t.clamp(0.0, 1.0) : 0;
 
+  /// Lo corre todo [d] (lo lleva el suelo que se mueve).
+  void shift(Vector3 d) {
+    planted.add(d);
+    from.add(d);
+    to.add(d);
+    _swingPos.add(d);
+  }
+
   /// Empieza un paso hacia [target].
   void lift(Vector3 target, double duration, double arc) {
     from.setFrom(planted);

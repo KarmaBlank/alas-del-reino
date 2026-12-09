@@ -985,6 +985,95 @@ lento). En la fase 6 su advertencia abre la zona de pelea.
 - **Una sola fuera a la vez, contando el ave** (2026-12-07,
   `combate.md` §7.1): sacar una compañera manda al ave a descansar y
   llamar al ave guarda a la compañera. Se empieza sin ninguna.
+- El toque de **V** ahora guarda e invoca, también al ave: §7.1.1.
+
+#### 7.1.1 Guardar e invocar, con magia (2026-12-09)
+
+Pedido del dueño tras probar v0.4.0: «tiene que haber un botón para
+guardar a la criatura que tenga afuera: el ave, una acuática,
+cualquiera; solo puedo tener una afuera. Invocarla y desinvocarla.
+[…] Si no la guardé, que haga lo que hace ahora».
+
+- **La tecla es la V de siempre** (un toque). No choca con F3 (la vista),
+  la rueda del ratón (la barra) ni la X (llamar). Mantener V sigue
+  abriendo la rueda (§7.4).
+  - **Con una afuera**, la guarda, sea la compañera o el ave. Sirve a
+    cualquier distancia: es la tuya y la ves en el rótulo.
+  - **Sin ninguna afuera**, invoca la última que estuvo afuera
+    (`CompanionParty.last`, o el ave si fue la última: `birdLast`).
+  - **Montado no se guarda la montura.** En una criatura, el toque sigue
+    cambiando a la siguiente montura (§7.4). En el ave dice «Primero
+    bájate».
+  - Si no la guardas, todo sigue igual: te sigue (§7.2.1), la X la llama
+    y la rueda elige.
+- **Magia al guardar y al domar o absorber** (§6.3, §17.3): chispas
+  claras del color de su brillo (del ave, su plumaje) salen de todo su
+  cuerpo, de a poco, y vuelan a tu pecho achicándose. El cuerpo se va
+  con su fundido de siempre; el ave guardada se va al momento.
+  - **Al invocar, al revés**: salen de tu pecho y arman su cuerpo,
+    mientras ella aparece con el fundido de luz.
+  - Son 36–110 partículas brillantes del sistema de la fase 3
+    (`ParticleSystem.magic`, con tope de 300 vivas). Cuestan < 0,05 ms.
+- **Dónde sale** (`SummonSpot`, Dart puro; el mundo se pregunta por
+  `SummonProbe`):
+  - **Delante**, en la dirección de la cámara, con el borde de su cuerpo
+    a **0,9 u (~3 m)** de ti, mirando hacia adelante.
+  - Si ahí no cabe, prueba el doble de lejos y luego girando a tu
+    alrededor (±35°, ±70°, ±110° y atrás) antes de rendirse.
+  - Siempre a tu nivel: a ≤ max(1,5 u, su alto + 0,5 u) de ti. No sale
+    al pie de un acantilado ni debajo del lomo de un titán.
+- **Según dónde estás tú:**
+  - **En el suelo** (también el lomo de un titán, el piso de una obra o
+    un pedestal): las terrestres y las voladoras.
+  - **En el agua**: solo las acuáticas (y las anfibias) y el ave, que
+    queda flotando posada sobre el agua (`mount.md` §18.1).
+  - **En el aire** (cayendo o planeando): solo voladoras. El ave sale
+    debajo de ti y te atrapa al momento. Las compañeras, en el aire,
+    todavía no salen.
+  - Si no se puede: «Aquí no puede salir X».
+- **Se decide por lo que hay bajo el punto de aparición**, no por el
+  planeta:
+  - el piso cuenta lo que se pisa: el terreno, el lomo de un titán y
+    los pedestales (`PlanetFlightWorld.raised`);
+  - el agua cuenta el mar, los lagos y el agua que pone el jugador
+    (`liquidSurface`).
+- **Espacio mínimo**, de su cuerpo (`SummonNeed.of`): largo de la
+  columna × ancho del lomo × alto de pie. El ave posada mide
+  1,6 × tamaño de largo.
+  - **Terrestre**: la huella (5 × 3 puntos) tiene que ser piso a ±max(0,3 u,
+    35 % del largo) del centro, sin agua de más de 0,3 u. Esferas a lo
+    largo del cuerpo, a media altura y arriba, no pueden tocar nada
+    sólido: un hueco estrecho no alcanza.
+  - **Acuática**: toda la huella tiene que ser agua de **al menos media
+    altura de hondo**. Un charco de 1 × 1 no alcanza; un estanque sí.
+  - Si no cabe: «No hay espacio para X aquí».
+- **En un titán viaja con él.** El piso del lomo cuenta como suelo para
+  la que está encima (`FlightCreatureWorld.groundPoint`, hasta 1,5 u
+  por encima de su punto: la que va por el terreno bajo un titán del
+  cielo no sube a él). Cuando el lomo lleva al viajero
+  (`WorldGame.carry`), la compañera parada en él se mueve lo mismo
+  (`WorldGame.onCarried` → `CreatureBody.carry`, sin cortar el paso).
+  - Es el mismo gancho que lleva al viajero, en el orden nuevo de
+    `onColossusFrame`.
+- **Se guarda en la partida** y viaja al coop en `criaturas.json`:
+  `out` (la que está afuera), `last` y `bird`. Al cargar, la que estaba
+  afuera vuelve a salir a tu lado. El ave guardada queda `resting`
+  (`combate.json`).
+- Pendiente:
+  - El agua puesta sobre el lomo de un titán: hoy el agua de celdas
+    solo existe sobre el terreno, así que ahí no sale la acuática.
+  - Si saltas o vuelas fuera del lomo, el titán ya no lleva a la
+    compañera. Se queda donde estaba, y la X o la V la traen.
+- Tests:
+  - `summon_spot_test.dart`: charco chico no, estanque sí, estanque
+    poco hondo no, lomo sí, agua en el lomo sí, borde del lomo, hueco
+    estrecho no, prueba alrededor, reglas por medio, el ave en agua y
+    suelo.
+  - `summon_store_test.dart`: `out`, `last` y `bird` en la partida;
+    partida vieja; el cuerpo viaja con el lomo; medida de cada especie.
+  - `bird_store_test.dart`: guardar el ave, montada no se guarda,
+    invocarla en el suelo, y cayendo te atrapa.
+- Sin probar aún en el juego.
 
 ### 7.2 Seguir y llamar
 
