@@ -352,7 +352,16 @@ class FlightPhysics {
     }
     // Rocas y troncos: se resbala por el costado (solo de lado; el suelo
     // sigue mandando en la altura).
-    final push = world.obstaclePush(moved, t.bodyRadius);
+    var push = world.obstaclePush(moved, t.bodyRadius);
+    // Montado en algo alto, el cuerpo pasa por encima de una cerca baja:
+    // también chocan las patas, una esfera apoyada en el suelo
+    // (`granja.md` §6.1).
+    if (t.groundOffset > t.bodyRadius * 1.2) {
+      final feet =
+          moved - moved.normalized() * (t.groundOffset - t.bodyRadius);
+      final low = world.obstaclePush(feet, t.bodyRadius);
+      if (low != null) push = push == null ? low : push + low;
+    }
     if (push != null) {
       final up = moved.normalized();
       moved = moved + push - up * push.dot(up);

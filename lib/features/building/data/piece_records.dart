@@ -270,6 +270,8 @@ abstract final class PieceRecords {
                 (f.direction(p.yaw) * x + f.up * 0.12) * k;
             obstacle(base, dir, 0.05, s - 0.04);
           }
+          // El comedero de adelante (`granja.md` §6.1); el heno se pisa.
+          capsule(p, 0, s - 0.17, 0.05, 0.07, 0.23);
         case Pieces.corral:
           // Cuatro lados de cerca; al frente (+z), el hueco de la
           // tranquera (`granja.md` §6).
@@ -285,6 +287,9 @@ abstract final class PieceRecords {
           for (final sx in [-1.0, 1.0]) {
             capsule(p, sx * (s + g) / 2, s, 0.1, 0.035, (s - g) / 2);
           }
+          // Comedero y bebedero al fondo (`granja.md` §6.1).
+          capsule(p, -s + 0.23, -s + 0.115, 0.045, 0.065, 0.105);
+          capsule(p, s - 0.21, -s + 0.105, 0.04, 0.055, 0.095);
         case _
             when d.walk == WalkShape.block || d.walk == WalkShape.halfBlock:
           // Cuatro costados bajos: no se atraviesa; se sube por arriba (o

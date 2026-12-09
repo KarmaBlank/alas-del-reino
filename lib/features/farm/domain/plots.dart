@@ -75,6 +75,11 @@ abstract final class PlotRules {
     return false;
   }
 
+  /// Alto que se pisa sobre una celda arada (§6.1): el bancal de tierra
+  /// (`FarmMeshes.soilTop`, 0,04 u) y algo de los lomos; los pies no se
+  /// hunden en la huerta. Las plantas no chocan.
+  static const bedTop = 0.05;
+
   /// La capa de tierra que se pone sobre arena o nieve (§4.2): una
   /// esfera del pico ancha y baja (radio, alto máximo en u) en el centro
   /// de la celda. Sube el suelo ≤ 0,12 u y lo de encima es tierra hasta

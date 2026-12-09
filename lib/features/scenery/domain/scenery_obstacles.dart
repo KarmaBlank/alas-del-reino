@@ -88,6 +88,21 @@ class SceneryObstacles {
   void remove(Object key) => _patches.remove(key);
   void clear() => _patches.clear();
 
+  /// Cada forma a ≤ [r] u de [p] (para dibujarlas con `--choques`).
+  void forEachNear(Vector3 p, double r, void Function(Obstacle o) f) {
+    for (final patch in _patches.values) {
+      final d = patch.reach + r;
+      if (patch.center.distanceToSquared(p) > d * d) continue;
+      final a = patch.data;
+      for (var i = 0; i + Obstacle.stride <= a.length; i += Obstacle.stride) {
+        final c = Vector3(a[i], a[i + 1], a[i + 2]);
+        if (c.distanceTo(p) > r + a[i + 6] + a[i + 7]) continue;
+        f(Obstacle(c, Vector3(a[i + 3], a[i + 4], a[i + 5]), a[i + 6],
+            halfLength: a[i + 7], squash: a[i + 8]));
+      }
+    }
+  }
+
   /// Empuje total para sacar una esfera de radio [r] en [p] de todo lo que
   /// toca (null si no toca nada). Se aplica dos veces por si al salir de
   /// una forma entra en otra (dos troncos juntos).

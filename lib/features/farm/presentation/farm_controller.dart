@@ -36,6 +36,7 @@ import '../domain/farm_items.dart';
 import '../domain/farm_state.dart';
 import '../domain/helper_jobs.dart';
 import '../domain/pens.dart';
+import '../domain/farm_solids.dart';
 import '../domain/plots.dart';
 import '../../villages/domain/culture.dart';
 import '../../villages/domain/village.dart';
@@ -223,6 +224,8 @@ class FarmController {
     _disposed = true;
     if (_dirty) _saveWorld();
     camp.frameHooks.remove(_frame);
+    game.flightWorld.obstacles.remove(_solidsKey);
+    game.flightWorld.floors.remove(_floorKey);
     camp.offerSources.remove(_offers);
     _view?.dispose();
     _bodies?.dispose();
@@ -277,6 +280,7 @@ class FarmController {
     _updateDarts(dt);
     _hookBuild();
     _pens?.update(dt, _state, build(), _pos, camp.nightFactor);
+    _updateSolids();
     _penT -= dt;
     if (_penT <= 0) {
       _penT = 0.25;
@@ -750,6 +754,51 @@ class FarmController {
             _cell(base, i, j).ground &&
             _groundProblem(base, i, j) == null,
     };
+  }
+
+  // ── Choques (§6.1) ─────────────────────────────────────────────────
+
+  static const _solidsKey = ('granja', 'gente'), _floorKey = ('granja', 'huerta');
+
+  /// La gente contratada y las criaturas que ayudan chocan como una roca
+  /// (se rearman cada cuadro: caminan), y sobre la huerta se pisa el
+  /// bancal, no se hunden los pies (solo cerca de una celda arada).
+  void _updateSolids() {
+    final w = game.flightWorld;
+    final feet = <({vm.Vector3 at, double radius})>[
+      for (final s in _handsView?.shown ?? const <({FarmHand h, vm.Vector3 at})>[])
+        if (s.at.distanceTo(_pos) < 12)
+          (at: s.at, radius: FarmSolids.personRadius),
+      for (final s in helpersShown?.call() ??
+          const <({Companion c, vm.Vector3 at})>[])
+        if (s.at.distanceTo(_pos) < 12)
+          (at: s.at, radius: FarmSolids.creatureRadius(s.c.genome.size)),
+    ];
+    if (feet.isEmpty) {
+      w.obstacles.remove(_solidsKey);
+    } else {
+      w.obstacles.put(_solidsKey, FarmSolids.standing(feet));
+    }
+    if (plotNear(_pos, 1.5)) {
+      w.floors[_floorKey] = _bedFloor;
+    } else {
+      w.floors.remove(_floorKey);
+    }
+  }
+
+  /// El piso de la huerta en la dirección [d]: el suelo más el bancal
+  /// donde hay una celda arada, o null.
+  double? _bedFloor(vm.Vector3 d) {
+    final w = game.flightWorld;
+    final ground = w.floorRadius(d);
+    final p = d * ground;
+    final b = build();
+    final base = b.baseAt(p);
+    if (base == null) return null;
+    final l = base.frame.toLocal(p);
+    final (i, j) = PlotRules.cellOf(l.x, l.z);
+    if (_state.plot(base.id, i, j) == null) return null;
+    return ground + PlotRules.bedTop;
   }
 
   /// La capa de tierra sobre arena o nieve (`PlotRules.soilRadius`).

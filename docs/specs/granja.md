@@ -278,6 +278,35 @@ dentro de un corral».
   `PenAnimal`, `PenWalker`, `FarmGuards`); la construcción pregunta con
   `BuildState.placeGuard` y `dismantleGuard`, que la granja engancha.
 
+### 6.1 Qué choca (pedido del dueño, 2026-12-09)
+
+Nada de la granja se atraviesa, ni a pie ni montado (ave en el suelo o
+criatura de tierra):
+
+| Qué | Forma | Dónde |
+|---|---|---|
+| Cerca del corral | 4 lados de cápsulas; la tranquera (0,7 u) se pasa a pie | `PieceRecords.solids` |
+| Comedero y bebedero del corral | una cápsula cada uno, al fondo | ídem |
+| Establo | pared de atrás y lados; el comedero de adelante; el heno se pisa | ídem |
+| Gente contratada | cápsula de pie (R 0,1, 0,36 u de alto) | `FarmSolids.standing`, cada cuadro a ≤ 12 u |
+| Criaturas que ayudan | esfera de R 0,18·tamaño | ídem |
+| Huerta | **no tiene cerca**: se pisa el **bancal** (0,05 u sobre el suelo, `PlotRules.bedTop`), los pies no se hunden; las plantas no frenan | `flightWorld.floors`, solo a ≤ 1,5 u de una celda arada |
+
+- **Montado alto**: la esfera del cuerpo de una montura de tierra (asiento
+  de 0,7–1,1 u) pasaba por encima de una cerca de 0,35 u. Si el asiento es
+  más alto que 1,2 radios, la física de a pie prueba además una esfera de
+  pies apoyada en el suelo (`flight_physics._ground`). Vale para toda
+  forma sólida (obra, rocas, gente).
+- **Animales**: los salvajes de granja se resbalan por las formas
+  sólidas como el viajero (cercas, piezas, rocas y árboles). El ganado ya
+  no sale del corral y además rodea el comedero y el bebedero
+  (`FarmSolids.outOfTroughs`).
+- **`--choques`**: dibuja las formas sólidas a ≤ 10 u (cápsulas magenta
+  translúcidas) y la esfera del viajero (cian), rearmadas 4 veces por
+  segundo. Va con o sin `--prueba`.
+- Pruebas: `farm_collision_test.dart` camina con la física del juego
+  contra cada pieza (a pie y con dos monturas altas).
+
 ## 7. Crianza (como Minecraft)
 
 - **Dar de comer** a un adulto de su comida (E sobre el corral con la

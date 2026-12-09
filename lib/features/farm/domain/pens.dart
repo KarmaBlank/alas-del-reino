@@ -4,6 +4,7 @@ import '../../building/domain/base_grid.dart';
 import '../../building/domain/build_state.dart';
 import '../../building/domain/pieces.dart';
 import 'farm_animals.dart';
+import 'farm_solids.dart';
 import 'farm_state.dart';
 import 'plots.dart';
 
@@ -282,6 +283,10 @@ class PenWalker {
         z += math.sin(heading) * speed * dt;
         x = x.clamp(-PenRules.roam, PenRules.roam);
         z = z.clamp(-PenRules.roam, PenRules.roam);
+        // Rodea el comedero y el bebedero (§6.1).
+        final out = FarmSolids.outOfTroughs(x, z, 0.08);
+        x = out.$1;
+        z = out.$2;
       case PenMove.graze:
       case PenMove.stand:
       case PenMove.sleep:

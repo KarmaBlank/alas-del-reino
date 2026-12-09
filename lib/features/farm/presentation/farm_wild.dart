@@ -151,12 +151,27 @@ class FarmWild {
             !a.dead && l.lure.step(h, dist, speed, l.species.eats(food));
         a.lead = follows ? player : null;
         a.step(h, player, speed, _ground, night: night);
+        if (!a.dead) _collide(a);
         if (a.dead && a.dyingT > 1.0) (gone ??= []).add(a.id);
       }
     }
     for (final id in gone ?? const <int>[]) {
       live.remove(id);
     }
+  }
+
+  /// No atraviesa cercas, piezas, rocas ni árboles (§6.1): se resbala por
+  /// el costado, como el viajero.
+  void _collide(AnimalAgent a) {
+    final up = a.position.normalized();
+    final r = a.def.length * a.size * 0.3;
+    final push = world.obstaclePush(a.position + up * r, r);
+    if (push == null) return;
+    final len = a.position.length;
+    a.position
+      ..add(push - up * push.dot(up))
+      ..normalize()
+      ..scale(len);
   }
 
   /// Los que te siguen ahora.

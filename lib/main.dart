@@ -9,6 +9,7 @@ import 'features/colossi/presentation/colossus_controller.dart';
 import 'features/combat/presentation/bow_photo.dart';
 import 'features/coop/presentation/coop_controller.dart';
 import 'features/race/presentation/race_controller.dart';
+import 'features/scenery/presentation/obstacle_debug_view.dart';
 import 'features/world/domain/render_quality.dart';
 import 'features/world/presentation/world_game.dart';
 
@@ -30,6 +31,8 @@ import 'features/world/presentation/world_game.dart';
 /// guardado aparte que se borra en cada arranque (`guia.md` §6).
 Future<void> main(List<String> args) async {
   TestMode.on = args.contains('--prueba');
+  // `--choques`: dibuja las formas sólidas cercanas (`granja.md` §6.1).
+  ObstacleDebugView.on = args.contains('--choques');
   // `--foto-arco <carpeta>`: guion de capturas del arco (`combate.md`
   // §18.18); va con `--prueba` (no toca el guardado).
   final photo = args.indexOf('--foto-arco');
