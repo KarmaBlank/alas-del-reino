@@ -589,9 +589,9 @@ encima y se guían.
 | Tierra | Arboleda andante | alta, bosquecito de pinos (§9.4) |
 | Tierra | Cresta de piedra | larga y angosta, una fila de lajas de roca a lo largo del lomo |
 | Tierra | Duna andante | muy baja y ancha, color arena, matas secas |
-| Mar | Isla nadadora | caparazón ancho y chato que asoma como una isla con pasto y rocas; aletas |
+| Mar | Isla nadadora | caparazón ancho y chato que asoma como una isla: plaza de pasto (no losas grises), matas también en la plaza, rocas y un árbol de cada tres; aletas |
 | Mar | Caracola errante | caparazón en cono alto que asoma como un peñón; aletas |
-| Cielo | Manta de nubes | ancha, con un lomo central que sube hasta una plaza chica (~110 u: se cruza en ~25 s), franja oscura por el lomo, manchas claras, nubecitas pegadas, aletas enormes que baten lento |
+| Cielo | Manta de nubes | lomo angosto y bajo (plaza de ~110 × 145 u) entre aletas enormes que al batir suben por encima del lomo (se ven desde la plaza a los costados), cabeza adelante, cresta dorsal, placas oscuras con manchas claras y panza oscura (a contraluz se recorta) |
 | Cielo | Ballena de viento | larga y alta, lomo central, aletas medianas, cola larga, el mismo dibujo |
 
 - Todos usan el mismo esqueleto de 12 articulaciones (§7.2: una malla con
@@ -609,14 +609,20 @@ encima y se guían.
   de la primera capa del mar de nubes; siempre arriba, y cuando pase, que
   haga una gran sombra»): vuelan a 3 u/s **siempre por encima de la capa
   de nubes**. La capa va de 50 a 170 u sobre el mar (`CloudField`; el
-  40–70 de `clouds.md` §2 quedó viejo). El suelo del cuerpo va a 190 u
-  sobre el mar (lo más bajo, las aletas, ~30 u más arriba: ≥ 40 u sobre
-  las nubes), o a ≥ 120 u sobre el suelo donde las montañas pasan de la
-  capa. Sube antes de una loma (mira 300 u adelante). Aletas que baten
+  40–70 de `clouds.md` §2 quedó viejo). El suelo del cuerpo va a 450 u
+  sobre el mar (~280 u sobre las nubes: a 190 u se veía bajo y a través
+  de las nubes, prueba 2026-12-08), o a ≥ 120 u sobre el suelo donde las
+  montañas pasan de la capa. Sube antes de una loma (mira 300 u adelante). Aletas que baten
   (ciclo de 14 s). Al girar se inclina poco (≤ 3,4°) y despacio: con más
   el lomo se volcaba y el horizonte parecía saltar.
-  - Desde el suelo casi no se ve el cuerpo (las nubes lo tapan): lo que se
-    nota es la sombra.
+  - Desde el suelo se ve **sólido y oscuro** contra el cielo cuando no lo
+    tapa una nube. **Pendiente**: hoy lo lava la neblina del motor
+    (`world_game.dart`, densidad ~0,0007 y el brillo del sol en la
+    neblina): a 500 u el cuerpo queda gris pálido aunque su color sea
+    negro, y sin esa neblina se ve oscuro y sólido (prueba 2026-12-09).
+    Arreglarlo toca el aire de todo el mundo, no al titán. El cambio de malla cercana a lejana no deja el cuerpo a medias:
+    primero aparece la lejana sobre la cercana opaca y después se va la
+    cercana.
   - Para llegar hay que subir con el ave por encima de las nubes (nivel de
     alas 5, sin techo, `flight.md` §4): le da sentido a subir de nivel.
   - La obra y el rito van igual ahí arriba. Quien cae del lomo, cae libre
@@ -636,17 +642,17 @@ encima y se guían.
 
 ### 12.4 Se ven pronto (como §11.1)
 
-**Sombra en las nubes** (rama `nubes-sombra-titan`, pendiente de que el
-dueño la vea): el titán del cielo más cercano (a ≤ 4 km de la cámara)
-oscurece las nubes que tiene debajo: una elipse suave con la forma de su
-cuerpo y aletas vista desde el sol, que apaga el 72 % del sol de esas
-nubes y enfría su cielo (sombra azul, no gris; el sol dorado sigue en las
-demás). Penumbra que se abre con la distancia bajo él. Va en
-`clouds_raymarch.frag` y en `clouds.fmat` (la misma cuenta): unas pocas
-operaciones por muestra de nube, sin rayos nuevos.
+**Sombra en las nubes** (el dueño la aprobó el 2026-12-08 tras ver los
+pares antes/después; `clouds.md` §11): el titán del cielo más cercano (a
+≤ 4 km de la cámara) oscurece las nubes que tiene debajo: una elipse
+suave con la forma de su cuerpo y aletas vista desde el sol, que apaga
+el 72 % del sol de esas nubes y enfría su cielo (sombra azul, no gris; el
+sol dorado sigue en las demás). Penumbra que se abre con la distancia
+bajo él. Va en `clouds_raymarch.frag` y en `clouds.fmat` (la misma
+cuenta): ~20 operaciones por muestra de nube, sin rayos nuevos.
 
-El primero del cielo empieza a 900 u del inicio y le pasa **por encima**
-a los ~5 min (su gran sombra cruza el lugar donde empezaste), y sigue
+El primero del cielo empieza a 400 u del inicio y le pasa **por encima**
+a los ~2 min (a los 5 min no se alcanzaba a ver) (su gran sombra cruza el lugar donde empezaste), y sigue
 2 km más allá. Cuando uno del cielo viene a la vista, también pasa por
 encima del viajero.
 
