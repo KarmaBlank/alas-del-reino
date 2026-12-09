@@ -1135,7 +1135,9 @@ class _WorldPageState extends State<WorldPage> {
                 (!_mouse.captured &&
                     !_showStart &&
                     !_camp.open.value &&
-                    !WorldGame.birdGallery))
+                    !WorldGame.birdGallery &&
+                    // Las fotos de armas salen sin paneles (§18.24).
+                    !BowPhoto.on))
             Positioned(
               left: 16,
               top: 16,
@@ -1430,7 +1432,7 @@ class _WorldPageState extends State<WorldPage> {
             // el mouse suelto, la sala (`coop.md` §7) va debajo, en la
             // misma columna: antes se dibujaban una encima de la otra
             // (`ui.md` §6, zonas).
-            if (mode == ViewMode.flight && !_showStart)
+            if (mode == ViewMode.flight && !_showStart && !BowPhoto.on)
               Positioned(
                 right: 16,
                 top: 56,

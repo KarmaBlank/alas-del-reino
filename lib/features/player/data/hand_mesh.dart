@@ -16,7 +16,7 @@ abstract final class HandMesh {
   static final Vector3 light = Vector3(0.35, 0.75, -0.55)..normalize();
 
   /// Lo más oscuro de una cara de espaldas a la luz (0–1).
-  static const ambient = 0.62;
+  static const ambient = 0.45;
 
   /// El tono de una cara con normal [n].
   static double shade(Vector3 n) =>
@@ -123,12 +123,45 @@ abstract final class HandMesh {
 
   /// El antebrazo: un brazal de cuero con su correa clara y la manga,
   /// más fina que antes, hasta [forearmLength]: sale siempre por el borde (más corta, en el tajo se veía el corte).
-  static MeshArrays forearm(Vector3 leather, Vector3 strap, Vector3 sleeve) {
+  static MeshArrays forearm(Vector3 leather, Vector3 strap, Vector3 sleeve,
+      {double length = forearmLength}) {
     final m = MeshArrays();
     tube(m, -0.006, -0.034, 0.0092, 0.0104, leather);
     tube(m, -0.016, -0.021, 0.0106, 0.0108, strap);
     tube(m, -0.03, -0.036, 0.0118, 0.0118, leather * 0.85);
-    tube(m, -0.034, -forearmLength, 0.0112, 0.0128, sleeve);
+    tube(m, -0.034, -length, 0.0112, 0.0128 + 0.01 * (length - forearmLength), sleeve);
+    return m;
+  }
+
+  /// Lo más oscuro del lado en sombra de lo que llevan las manos: la luz
+  /// clave contra la sombra queda ~1:2,4 (§18.26).
+  static const itemAmbient = 0.42;
+
+  /// [src] con la luz clave [toLight] (hacia la luz, en los ejes de la
+  /// malla) horneada por cara sobre su color: el lado de la luz entero y
+  /// el otro hasta [itemAmbient]. Las caras casi de frente a la luz
+  /// suman un brillo (el filo del acero).
+  static MeshArrays relit(MeshArrays src, Vector3 toLight) {
+    final l = toLight.normalized();
+    final p = src.positions, c = src.colors, idx = src.indices;
+    final stride = c.length ~/ (p.length ~/ 3);
+    final m = MeshArrays();
+    Vector3 v(int i) => Vector3(p[3 * i], p[3 * i + 1], p[3 * i + 2]);
+    Vector3 col(int i) =>
+        Vector3(c[stride * i], c[stride * i + 1], c[stride * i + 2]);
+    for (var k = 0; k + 2 < idx.length; k += 3) {
+      final a = v(idx[k]), b = v(idx[k + 1]), d = v(idx[k + 2]);
+      final n = (b - a).cross(d - a);
+      if (n.length2 < 1e-24) continue;
+      n.normalize();
+      final lambert = math.max(0.0, n.dot(l));
+      final k1 = itemAmbient + (1 - itemAmbient) * lambert;
+      final shine = math.pow(lambert, 12).toDouble() * 0.25;
+      Vector3 lit(Vector3 x) =>
+          Vector3(x.x * k1 + shine, x.y * k1 + shine, x.z * k1 + shine);
+      m.tri(a, b, d, lit(col(idx[k])), lit(col(idx[k + 1])),
+          lit(col(idx[k + 2])));
+    }
     return m;
   }
 }

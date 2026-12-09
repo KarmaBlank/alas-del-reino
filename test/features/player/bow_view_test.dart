@@ -19,8 +19,8 @@ void main() {
     return ((p - a).cross(d) / d.length).abs();
   }
 
-  test('tensado: casi acostado, grande, cruza la parte de abajo (§18.23)',
-      () {
+  test('tensado (§18.26): casi acostado, entero en ~35–75 % del ancho, '
+      'apenas bajo la mira', () {
     for (final d in [0.5, 1.0]) {
       final l = HandView.bowLayout(d, raise: 1);
       final up = screen(l.tipUp), down = screen(l.tipDown);
@@ -28,17 +28,14 @@ void main() {
       expect(up.x, greaterThan(down.x), reason: 'd $d');
       final rise = math.atan2(down.y - up.y, up.x - down.x) * 180 / math.pi;
       expect(rise, inInclusiveRange(0, 20), reason: 'd $d');
-      expect((up.x - down.x) / w, greaterThan(0.5), reason: 'd $d');
-      // Y entero en pantalla: la cuerda no se sale por la derecha
-      // (§18.24).
-      expect(up.x, lessThan(w - 10), reason: 'd $d');
-      expect(down.x, greaterThan(10), reason: 'd $d');
-      // Todo debajo de la mira; la empuñadura abajo, cerca del centro.
-      expect(up.y, greaterThan(h / 2 + 40), reason: 'd $d');
-      expect(down.y, greaterThan(h / 2 + 40), reason: 'd $d');
+      final span = (up.x - down.x) / w;
+      expect(span, inInclusiveRange(0.35, 0.75), reason: 'd $d');
+      // Debajo de la mira; la empuñadura justo abajo, al centro.
+      expect(up.y, greaterThan(h / 2), reason: 'd $d');
+      expect(down.y, greaterThan(h / 2), reason: 'd $d');
       final grip = screen(l.fist);
-      expect(grip.x, inInclusiveRange(w / 2 - 80, w / 2), reason: 'd $d');
-      expect(grip.y, inInclusiveRange(h / 2 + 80, h * 0.85), reason: 'd $d');
+      expect((grip.x - w / 2).abs(), lessThan(40), reason: 'd $d');
+      expect(grip.y, inInclusiveRange(h / 2 + 20, h / 2 + 120), reason: 'd $d');
     }
   });
 
@@ -76,8 +73,9 @@ void main() {
       return toLine(screen(l.limbUp.first), screen(l.tipUp), screen(l.tipDown));
     }
 
-    expect(bow(0), greaterThan(12));
-    expect(bow(1), greaterThan(bow(0) + 5));
+    // Más lejos desde §18.26: la curva mide menos en pantalla.
+    expect(bow(0), greaterThan(3));
+    expect(bow(1), greaterThan(bow(0) + 2));
   });
 
   test('el puño del arco no se mueve al tensar', () {

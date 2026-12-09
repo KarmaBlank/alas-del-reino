@@ -15,8 +15,8 @@ abstract final class ResourceMeshes {
   static final _bark = Vector3(0.36, 0.22, 0.12);
   static final _barkDark = Vector3(0.24, 0.14, 0.08);
   static final _wood = Vector3(0.78, 0.6, 0.38);
-  static final _leather = Vector3(0.5, 0.31, 0.17);
-  static final _leatherDark = Vector3(0.38, 0.23, 0.12);
+  static final _leather = Vector3(0.36, 0.2, 0.1);
+  static final _leatherDark = Vector3(0.27, 0.15, 0.07);
   static final _stone = Vector3(0.52, 0.5, 0.46);
   static final _flint = Vector3(0.2, 0.22, 0.27);
 
@@ -331,8 +331,8 @@ abstract final class ResourceMeshes {
       case CombatItems.espada:
         // De madera dura (`combate.md` §18.24): hoja de madera clara con el
         // filo más claro, guarda de madera oscura y mango de cuero.
-        final hard = Vector3(0.84, 0.66, 0.42), hardDark = Vector3(0.64, 0.47, 0.28);
-        final edge = Vector3(0.95, 0.84, 0.64);
+        final hard = Vector3(0.74, 0.52, 0.3), hardDark = Vector3(0.56, 0.38, 0.2);
+        final edge = Vector3(0.9, 0.76, 0.56);
         _prism(m, Vector3(0, 0.012, 0), Vector3(0, -0.012, 0), 0.0042, 5,
             _leather, _leatherDark);
         _prism(m, Vector3(0, 0.0125, 0), Vector3(0, 0.017, 0), 0.0055, 5,
@@ -354,8 +354,8 @@ abstract final class ResourceMeshes {
       case CombatItems.mandoble:
         // Más larga y ancha, con mango para las dos manos (§17.2).
         // Acero claro con el filo brillante y mango de cuero (§18.24).
-        final steel = Vector3(0.78, 0.8, 0.84), steelDark = Vector3(0.56, 0.58, 0.63);
-        final shine = Vector3(0.97, 0.98, 1.0);
+        final steel = Vector3(0.62, 0.68, 0.8), steelDark = Vector3(0.44, 0.49, 0.6);
+        final shine = Vector3(0.88, 0.93, 1.0);
         _prism(m, Vector3(0, 0.03, 0), Vector3(0, -0.014, 0), 0.0047, 5,
             _leather, _leatherDark);
         _box(m, Vector3(-0.023, -0.021, -0.0055), Vector3(0.023, -0.014, 0.0055),

@@ -57,12 +57,12 @@ void main() {
     expect(from.x, greaterThan(0.25));
     expect(from.y, greaterThan(0.25));
     expect(to.x, lessThan(-0.25));
-    expect(to.y, lessThan(-0.25));
+    expect(to.y, lessThan(-0.2));
     // A media pasada, la punta pasa junto a la mira.
     expect(mid.x.abs() + mid.y.abs(), lessThan(0.3));
     final a = at(SwingKind.light1, MeleePhase.windup, 1);
     final b = at(SwingKind.light1, MeleePhase.active, 1);
-    expect(a.x - b.x, greaterThan(0.15), reason: 'la mano también');
+    expect(a.x - b.x, greaterThan(0.1), reason: 'la mano también');
   });
 
   test('el débil 2 vuelve: de arriba a la izquierda a abajo a la derecha', () {
@@ -70,8 +70,8 @@ void main() {
     final to = seen(at(SwingKind.light2, MeleePhase.active, 1));
     expect(from.x, lessThan(-0.25));
     expect(from.y, greaterThan(0.25));
-    expect(to.x, greaterThan(0.25));
-    expect(to.y, lessThan(-0.1));
+    expect(to.x, greaterThan(0.2));
+    expect(to.y, lessThan(-0.08));
   });
 
   test('el débil 3 es una estocada: la punta al frente y la mano sale', () {

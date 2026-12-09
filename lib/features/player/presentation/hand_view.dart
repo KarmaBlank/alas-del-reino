@@ -8,7 +8,9 @@ import '../../../app/render_layers.dart';
 import '../../combat/domain/weapon_pose.dart';
 import '../../resources/domain/chop_swing.dart';
 import '../../resources/domain/pickup_feedback.dart';
+import '../../digging/data/dig_meshes.dart';
 import '../../mount/data/mesh_arrays.dart';
+import '../../resources/data/resource_meshes.dart';
 import '../data/hand_mesh.dart';
 import '../domain/hand_sway.dart';
 import '../domain/traveler_body.dart';
@@ -62,6 +64,12 @@ class HandView {
     final thumbGeo = baked(HandMesh.thumb(_v3(_skinColor)));
     final armGeo = baked(HandMesh.forearm(
         _v3(_leatherColor), _v3(_strapColor), _v3(_sleeveColor)));
+    // La izquierda con la manga larga: con el arco tensado llega del borde
+    // de abajo a la izquierda hasta la empuñadura, cerca del centro
+    // (§18.26); con lo demás la manga extra queda fuera de cuadro.
+    final longArmGeo = baked(HandMesh.forearm(
+        _v3(_leatherColor), _v3(_strapColor), _v3(_sleeveColor),
+        length: bowSleeve));
     for (var i = 0; i < 2; i++) {
       final arm = Node(name: i == 0 ? 'mano-der' : 'mano-izq')
         ..visible = false
@@ -78,7 +86,8 @@ class HandView {
         ..add(thumb);
       _fists.add(fist);
       arm
-        ..add(part(armGeo, _baked)..scale = vm.Vector3.all(s))
+        ..add(part(i == 0 ? armGeo : longArmGeo, _baked)
+          ..scale = vm.Vector3.all(s))
         ..add(fist);
       final item = Node(name: 'objeto');
       arm.add(item);
@@ -104,6 +113,10 @@ class HandView {
   /// con [viewFov] sea cual sea el campo de visión del mundo, sin
   /// acercarse al plano cercano.
   final Node _view = Node(name: 'vista-manos');
+
+  /// El largo del brazo izquierdo (malla): con el arco alzado llega del
+  /// borde de abajo a la izquierda hasta la empuñadura (§18.26).
+  static const bowSleeve = 0.4;
   final vm.Vector3 _viewStretch = vm.Vector3.all(1);
   late final void Function(vm.Matrix4) _setView = _poseView;
 
@@ -280,14 +293,19 @@ class HandView {
   static const bowDrawCant = 83 * math.pi / 180;
 
   /// La empuñadura tensando: abajo y apenas a la izquierda de la mira.
-  static final bowFist = vm.Vector3(-0.03, -0.08, 0.34);
+  // §18.26: más lejos (en la vista a 65° queda a z ≈ 0,38) y apenas bajo
+  // la mira: el arco entra en ~60 % del ancho y la flecha llega justo
+  // debajo de la mira.
+  static final bowFist = vm.Vector3(-0.012, -0.045, 0.52);
 
   /// Dónde descansa la flecha: arriba del puño. La flecha pasa por acá.
   static final vm.Vector3 _rest = bowFist + vm.Vector3(0.008, 0.016, 0);
 
   /// La derecha a tope: abajo al centro, cerca de la cámara, justo
   /// detrás de la flecha (que va derecho a la mira).
-  static final bowAnchor = vm.Vector3(_rest.x + 0.004, -0.076, 0.17);
+  // §18.26: la mano abajo al centro, en la línea que va del descanso a
+  // la mira (la flecha se ve paralela a la vista, hacia la mira).
+  static final bowAnchor = vm.Vector3(-0.0025, -0.105, 0.3);
 
   /// La parte del tensado en que la derecha trae la flecha y la encaja en
   /// la cuerda (el resto es tirar).
@@ -520,10 +538,18 @@ class HandView {
   /// grueso que en el cuerpo, para que se lea contra el pasto (§18.23).
   static final vm.Vector3 viewItemScale = vm.Vector3(1.4, 1.1, 1.6);
 
-  /// Cuánto se acorta en la vista lo largo (por el nombre del nodo de
+  /// Cuánto se acorta o alarga en la vista (por el nombre del nodo de
   /// vista): el mandoble y la lanza, para que la punta no pase por el
-  /// círculo de la mira (§18.25).
-  static const viewFit = {'vista-mandoble': 0.75, 'vista-lanza': 0.8};
+  /// círculo de la mira (§18.25); el hacha y la azada, para que la cabeza
+  /// quede a la altura de la mira (§18.26).
+  static const viewFit = {
+    'vista-mandoble': 0.75,
+    'vista-lanza': 0.8,
+    // Las herramientas cortas se alargan: la cabeza arriba a la derecha
+    // de la mira, no debajo (§18.26).
+    'hacha-vista': 1.2,
+    'vista-azada': 1.35,
+  };
 
   /// Dónde va cada cosa de la derecha sin vaivén, con la pose del arma
   /// [w] (ejes de la cámara): el puño, el giro del antebrazo (con la
@@ -580,11 +606,28 @@ class HandView {
   /// cara de frente al sol del mundo (5,8 × coseno / π, exposición
   /// 0,72), así la vista se ve como el mundo de día pero nunca a
   /// contraluz ni a la sombra (§18.24).
-  static const viewGain = 1.35;
+  static const viewGain = 1.0;
 
   /// Lo de la vista con la luz horneada en el color de cada vértice: las
   /// manos y lo que llevan (sus mallas ya traen caras claras y oscuras).
   final UnlitMaterial _baked = UnlitMaterial()..vertexColorWeight = 1;
+
+  /// Hacia dónde está la luz clave de la vista (ejes de la cámara):
+  /// arriba, a la izquierda y del lado de la cámara (§18.26).
+  static final vm.Vector3 keyLight = vm.Vector3(-0.45, 0.75, -0.5)
+    ..normalize();
+
+  /// La malla de lo que se lleva, por el nombre del nodo de vista (para
+  /// hornearle la luz; null si no se conoce y queda con sus colores).
+  static MeshArrays? bakeSource(String name) => switch (name) {
+        'hacha-vista' => ResourceMeshes.axe(),
+        'antorcha-vista' => ResourceMeshes.torch(),
+        'escudo-vista' => ResourceMeshes.shield(),
+        'pico-vista' => DigMeshes.pick(),
+        _ when name.startsWith('vista-') =>
+          ResourceMeshes.held(name.substring(6)),
+        _ => null,
+      };
 
   /// Las mallas que ya pasaron a [_baked] (lo que llevan las manos lo
   /// arma otro y viene con su luz del mundo).
@@ -592,10 +635,36 @@ class HandView {
 
   /// Pasa [n] y sus hijos a la luz propia de la vista: cada parte con
   /// material iluminado se dibuja con [_baked] (sus colores por vértice).
-  void _adopt(Node n) {
+  void _adopt(Node n, int hand) {
     if (!_adopted.add(n)) return;
     final mesh = n.mesh;
-    if (mesh != null &&
+    // Con su malla conocida: la luz clave horneada desde arriba a la
+    // izquierda, con un lado en sombra (§18.26).
+    final src = bakeSource(n.name);
+    if (src != null) {
+      final q = hand == 0
+          ? (() {
+              final r = rightPlace(WeaponPose.rest);
+              return r.arm * r.item;
+            })()
+          : (() {
+              final r = shieldPlace(0, 0);
+              return r.arm * r.item;
+            })();
+      final local = vm.Vector3.copy(keyLight)..applyQuaternion(q.conjugated());
+      final m = HandMesh.relit(src, local);
+      n.mesh = Mesh(
+        MeshGeometry.fromArrays(
+          positions: m.positions,
+          normals: m.normals,
+          colors: m.colors,
+          indices: m.indices,
+          bounds: m.bounds,
+          retainCpuData: false,
+        ),
+        _baked,
+      );
+    } else if (mesh != null &&
         mesh.primitives.any((p) => p.material is PhysicallyBasedMaterial)) {
       n.mesh = Mesh.primitives(primitives: [
         for (final p in mesh.primitives)
@@ -605,7 +674,7 @@ class HandView {
       ]);
     }
     for (final c in n.children) {
-      _adopt(c);
+      _adopt(c, hand);
     }
   }
 
@@ -830,7 +899,8 @@ class HandView {
   }
 
   /// Largo visible de la hoja en la vista (u, ejes de la cámara).
-  static const viewBlade = 0.3 * depth;
+  // La espada de la vista (0,113 de malla × 1,8 × handScale × 1,1, §18.26).
+  static const viewBlade = 0.16 * depth;
 
   /// La hoja que se ve ahora en el mundo (`combate.md` §18.16): del puño
   /// a la punta ([viewBlade] por el −Y del arma de la derecha). null si
@@ -1431,7 +1501,7 @@ class HandView {
       slot.remove(c);
     }
     if (item != null) {
-      _adopt(item);
+      _adopt(item, hand);
       slot.add(item);
     }
     // Lo largo se acorta en la vista para que la punta no pase por la

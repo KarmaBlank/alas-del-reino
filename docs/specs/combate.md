@@ -2529,3 +2529,47 @@ con la vista a 65° y 16:9:
   25–45°, la punta adelante y la cara plana hacia la cámara.
 - **Pendiente**: verlo en el juego con `--foto-armas` (las comprobaciones
   de esta sección son proyecciones de la geometría).
+
+### 18.26 Luz de llave, tajo grande y arco tensado hacia la mira (fotos de d92d1b8, 2026-12-08)
+
+En las fotos de d92d1b8 la vista salía plana y sobreexpuesta, la espada
+en reposo de canto, el tajo chico y lejos (la mano se salía de cuadro),
+la cabeza del hacha sobre la mira y el arco tensado enorme, con la
+flecha hacia arriba a la izquierda y la cuerda fuera de pantalla.
+
+- **Luz de llave horneada**: lo que se lleva en la vista se hornea con
+  una luz de llave fija en la cámara (`HandView.keyLight` = (−0,45;
+  0,75; −0,5), de arriba a la izquierda y desde atrás) llevada al marco
+  del objeto en su pose de reposo (`HandMesh.relit`): cada cara lleva
+  ambiente 0,42 + difusa y un brillo chico (exponente 12, 25 %). El lado
+  en sombra queda a ~1:2–1:3 del lado iluminado. Ganancia de la vista
+  1,0 (antes subía y lo lavaba todo). Mallas conocidas por el nombre del
+  nodo de vista (`bakeSource`): hacha, antorcha, escudo, pico y todo
+  `vista-<id>`.
+- **Colores**: la espada de madera dura más oscura (hoja 0,74/0,52/0,3,
+  filo más claro), el mandoble de acero gris azulado con el filo
+  brillante, el cuero más oscuro.
+- **Tajo grande y cerca**: los tres golpes se reajustaron con la mano
+  casi a la profundidad del reposo (z del golpe en ±0,06) y la mano
+  siempre en cuadro (|x| ≤ 0,85, y ≥ −0,88 en NDC): la hoja mide ≥ 0,9
+  NDC en pantalla y cruza de arriba a la derecha hacia abajo a la
+  izquierda (el débil 2, al revés). `viewBlade` = 0,16 × prof. (el largo
+  real de la espada en la vista; antes 0,3).
+- **Hacha y azada**: se alargan en la vista (`viewFit` hacha 1,2, azada
+  1,35) para que la cabeza quede a la derecha de la mira, a su altura,
+  con el filo a la izquierda y de tres cuartos.
+- **Arco tensado**: el puño del arco más lejos (`bowFist` = (−0,012;
+  −0,045; 0,52), a z ≈ 0,38 en la vista a 65°) y apenas bajo la mira; el
+  arco entero entra en 35–75 % del ancho. La mano de la cuerda abajo al
+  centro (`bowAnchor` = (−0,0025; −0,105; 0,3)): la flecha va de la mano
+  a la empuñadura, paralela a la vista, con la punta justo bajo la mira,
+  y la cuerda forma una V corta hasta la mano. El brazo izquierdo usa
+  una manga más larga (`bowSleeve` = 0,4) para llegar del borde de
+  abajo a la izquierda hasta la empuñadura.
+- **Fotos sin paneles**: con `--foto-armas` (`BowPhoto.on`) no salen el
+  panel de información ni la columna de «Primeros pasos».
+- **Tests**: `bow_view_test` (el arco tensado en 35–75 % del ancho, la
+  empuñadura justo bajo la mira), `weapon_hand_test` (las diagonales de
+  los tajos con los nuevos márgenes) y `blade_contact_test`.
+- **Pendiente**: verlo en el juego con `--foto-armas` (lo de esta
+  sección se comprobó con proyecciones de la geometría).
