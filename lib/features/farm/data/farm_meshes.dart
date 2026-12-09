@@ -150,6 +150,40 @@ abstract final class FarmMeshes {
     return b.build();
   }
 
+  /// Estaca para arar (`granja.md` §9.2): un palito con una cinta roja,
+  /// 0,26 u de alto, en el centro de la celda.
+  static MeshArrays stake() {
+    final b = MeshBuilder();
+    const w = 0.012, top = 0.26;
+    PieceMeshes.box(b, Vector3(-w, -0.04, -w), Vector3(w, top, w), _wood,
+        SurfaceMark.bark);
+    _box(b, Vector3(-w - 0.003, top - 0.06, -w - 0.003),
+        Vector3(w + 0.003, top - 0.035, w + 0.003), _ribbon);
+    _box(b, Vector3(w, top - 0.058, -0.004), Vector3(w + 0.05, top - 0.04, 0.004),
+        _ribbon);
+    return b.build();
+  }
+
+  static final _ribbon = Vector3(0.7, 0.16, 0.12);
+
+  /// Caja de color liso.
+  static void _box(MeshBuilder b, Vector3 lo, Vector3 hi, Vector3 c) {
+    Vector3 p(int x, int y, int z) =>
+        Vector3(x == 0 ? lo.x : hi.x, y == 0 ? lo.y : hi.y, z == 0 ? lo.z : hi.z);
+    _quad(b, [p(0, 1, 0), p(1, 1, 0), p(1, 1, 1), p(0, 1, 1)], c,
+        Vector3(0, 1, 0));
+    _quad(b, [p(0, 0, 0), p(1, 0, 0), p(1, 0, 1), p(0, 0, 1)], c * 0.7,
+        Vector3(0, -1, 0));
+    _quad(b, [p(0, 0, 0), p(1, 0, 0), p(1, 1, 0), p(0, 1, 0)], c * 0.85,
+        Vector3(0, 0, -1));
+    _quad(b, [p(0, 0, 1), p(1, 0, 1), p(1, 1, 1), p(0, 1, 1)], c * 0.85,
+        Vector3(0, 0, 1));
+    _quad(b, [p(0, 0, 0), p(0, 0, 1), p(0, 1, 1), p(0, 1, 0)], c * 0.8,
+        Vector3(-1, 0, 0));
+    _quad(b, [p(1, 0, 0), p(1, 0, 1), p(1, 1, 1), p(1, 1, 0)], c * 0.8,
+        Vector3(1, 0, 0));
+  }
+
   /// Una cara plana de 4 esquinas, vista desde [out] (el lado de afuera):
   /// antihoraria como las cajas de `PieceMeshes.box`.
   static void _quad(MeshBuilder b, List<Vector3> q, Vector3 color,

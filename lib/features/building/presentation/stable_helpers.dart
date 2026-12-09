@@ -53,6 +53,18 @@ class StableWalkers {
   /// El punto de trabajo de cada una (lo engancha la granja).
   WorkPoint? workPoint;
 
+  /// Llegó a su punto de trabajo (`granja.md` §9.3): ahí pasa el trabajo.
+  void Function(Companion c, vm.Vector3 at)? onWork;
+
+  /// Las que se ven ahora y dónde están (para asignarles tarea con E).
+  Iterable<({Companion c, vm.Vector3 at})> get shown sync* {
+    for (final w in _live.values) {
+      if (!w.leaving && w.fade > 0.5) {
+        yield (c: w.companion, at: w.body.center.clone());
+      }
+    }
+  }
+
   /// [stable]: dónde está el establo (null: no hay o está lejos).
   void update(double dt, List<Companion> companions, vm.Vector3? stable,
       vm.Vector3 camera) {
@@ -149,6 +161,9 @@ class StableWalkers {
         if (goal != null) w.goalT += 0.5;
         if (goal == null || goal.distanceTo(center) < 0.4 || w.goalT > 25) {
           if (goal != null) {
+            if (w.working && goal.distanceTo(center) < 0.6) {
+              onWork?.call(w.companion, goal);
+            }
             // Trabajando se queda 4–8 s, con la cabeza gacha (§9.1).
             w.rest = (w.working ? 4.0 : 3.0) + (seed % 5);
             w.body.gesture = w.working || seed.isEven

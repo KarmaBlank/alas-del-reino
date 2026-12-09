@@ -23,7 +23,7 @@ class FarmView {
   }
 
   /// Prototipos (índice en las capas).
-  static const soil = 0, leaves = 1, fruit = 2, cage = 3;
+  static const soil = 0, leaves = 1, fruit = 2, cage = 3, stake = 4;
 
   /// [shareLook] engancha el material a la luz y la **cámara** del mundo
   /// (`WorldGame.shareSceneryLook`). Es obligatorio: `scenery.fmat`
@@ -42,6 +42,7 @@ class FarmView {
       _pair(PieceMeshes.plantLeaves()),
       _pair(PieceMeshes.plantFruit()),
       _pair(FarmMeshes.cage()),
+      _pair(FarmMeshes.stake()),
     ];
     // Cerca con sombra; lejos sin sombra. Nada entra al reflejo (§11).
     final near = InstanceLayer(material, meshes,

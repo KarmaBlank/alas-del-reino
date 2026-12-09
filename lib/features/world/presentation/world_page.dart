@@ -464,6 +464,10 @@ class _WorldPageState extends State<WorldPage> {
         (c, r) => _farm.plotNear(c, r + 0.3) ? 'Hay huerta aquí' : null);
     // Arena y nieve no se aran sin tierra encima (`granja.md` §4.2).
     _farm.groundTop = _dig.topAt;
+    // Ayudantes que se ven y gente contratada (`granja.md` §9.2–§9.4).
+    _building.helperOnWork = _farm.helperOnWork;
+    _farm.helpersShown = () => _building.helpersShown;
+    _villages.extraOptions.add(_farm.hireOptions);
     _game.onMusicFrame = _music.frame; // música (`audio.md` §8)
     // Objetivo único de la E (`recursos.md` §5.1): lo de cada sistema.
     _camp.offerSources.addAll([

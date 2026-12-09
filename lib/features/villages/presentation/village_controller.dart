@@ -21,10 +21,13 @@ import '../../planet/domain/planet_config.dart';
 import '../../sky/domain/day_cycle.dart';
 import '../../world/presentation/world_game.dart';
 import '../data/person_mesh.dart';
+import '../data/smoke_mesh.dart';
 import '../data/village_mesh_builder.dart';
 import '../data/village_store.dart';
+import '../domain/chatter.dart';
 import '../domain/culture.dart';
 import '../domain/duel.dart';
+import '../domain/folk.dart';
 import '../domain/guardian_mood.dart';
 import '../domain/league.dart';
 import '../domain/legendaries.dart';
@@ -91,6 +94,13 @@ class VillageController {
 
   final ValueNotifier<VillageHud?> hud = ValueNotifier(null);
   final ValueNotifier<VillagePanel?> panel = ValueNotifier(null);
+
+  /// Opciones que agregan otros sistemas al hablar con alguien (la
+  /// granja: contratar a un pariente, `granja.md` §9.4). Cada una
+  /// devuelve el mensaje que se muestra después (o null).
+  final List<
+      List<({String label, String? Function() run})> Function(
+          Village v, Villager p, int friendship)> extraOptions = [];
   double _hudUntil = 0;
 
   int? _seed;
@@ -145,12 +155,16 @@ class VillageController {
       _scanVillages(world);
       _scanPeople(world);
       _scanInvite();
+      _scanSmoke(world);
+      _scanArrival(world);
+      _scanChatter(world);
     }
     if (_clock >= _legendAt) {
       _legendAt = _clock + 1;
       _scanLegends(world);
     }
     _animatePeople(dt);
+    _animateSmoke();
     _stepLegends(dt);
     _windows.emissiveFactor = _windowGlow();
     if (hud.value != null && _invite == null && _clock > _hudUntil) {
@@ -198,6 +212,12 @@ class VillageController {
     _people.clear();
     _bodies?.clearInstances();
     _heads?.clearInstances();
+    _activeVillages.clear();
+    _chimneys.clear();
+    _smokeIds.clear();
+    _puffs?.clearInstances();
+    _lights?.clearInstances();
+    _steles.clear();
     for (final l in _legends.values) {
       l.model?.dispose();
     }
@@ -225,12 +245,16 @@ class VillageController {
     ..vertexColorWeight = 1
     ..roughnessFactor = 0.3;
 
-  vm.Vector4 _windowGlow() {
+  /// 0 de día, 1 de noche, con fundido al atardecer y al amanecer.
+  double _nightness() {
     final h = hour;
-    // 0 de día, 1 de noche, con fundido al atardecer y al amanecer.
     final dusk = ((h - 17.5) / 1.5).clamp(0.0, 1.0);
     final dawn = ((6.5 - h) / 1.5).clamp(0.0, 1.0);
-    final n = math.max(dusk, h < 12 ? dawn : 0.0);
+    return math.max(dusk, h < 12 ? dawn : 0.0);
+  }
+
+  vm.Vector4 _windowGlow() {
+    final n = _nightness();
     return vm.Vector4(1.0 * n * 1.4, 0.72 * n * 1.4, 0.38 * n * 1.4, 1);
   }
 
@@ -245,7 +269,7 @@ class VillageController {
     for (final v in world.near(_me, forget, r)) {
       if (v.buildings.isEmpty && v.kind == VillageKind.camp) continue;
       if (_villageNodes.containsKey(v.id) || _building.contains(v.id)) continue;
-      if (_distanceTo(v) > loadReach) continue;
+      if (_distanceTo(v) > _reachOf(v)) continue;
       _buildVillage(v, r);
     }
     final gone = <int>[];
@@ -264,6 +288,14 @@ class VillageController {
       if (n != null) _root.remove(n);
     }
   }
+
+  /// Hasta dónde se carga la malla según el tamaño (§14.5): a esas
+  /// distancias una casa mide menos de un píxel; el humo es lo lejano.
+  static double _reachOf(Village v) => switch (v.kind) {
+    VillageKind.hamlet => 900,
+    VillageKind.town => 1200,
+    _ => loadReach,
+  };
 
   Future<void> _buildVillage(Village v, double radius) async {
     _building.add(v.id);
@@ -313,7 +345,9 @@ class VillageController {
   final vm.Vector3 _p = vm.Vector3.zero(),
       _up = vm.Vector3.zero(),
       _fwd = vm.Vector3.zero(),
-      _side = vm.Vector3.zero();
+      _side = vm.Vector3.zero(),
+      _tu = vm.Vector3.zero(),
+      _tf = vm.Vector3.zero();
 
   void _ensurePeopleMeshes() {
     if (_bodies != null) return;
@@ -356,6 +390,7 @@ class VillageController {
     _ensurePeopleMeshes();
     final old = {for (final p in _people) p.person.id: p.fade};
     _people.clear();
+    _steles.clear();
     _bodies!.clearInstances();
     _heads!.clearInstances();
     final zero = vm.Matrix4.zero();
@@ -364,13 +399,49 @@ class VillageController {
       final (e1, e2) = v.basis;
       for (final p in v.people) {
         final c = _linear(p.tint);
+        // La raza da el cuerpo (alto y ancho) y el color de la piel (§14.1).
+        final folk = world.roster[p.folk >= 0 ? p.folk : v.folk];
+        final skin = folk.base && folk.id == 0
+            ? vm.Vector3(1, 1, 1)
+            : _linear(folk.skin)
+          ..scale(1 / _skin0);
         _bodies!.addInstance(zero, color: vm.Vector4(c.x, c.y, c.z, 1));
-        _heads!.addInstance(zero);
-        _people.add(_Person(v, p, e1, e2)..fade = old[p.id] ?? 0);
+        _heads!.addInstance(
+          zero,
+          color: vm.Vector4(
+            skin.x.clamp(0.0, 1.6),
+            skin.y.clamp(0.0, 1.6),
+            skin.z.clamp(0.0, 1.6),
+            1,
+          ),
+        );
+        _people.add(
+          _Person(v, p, e1, e2)
+            ..fade = old[p.id] ?? 0
+            ..tall = folk.height
+            ..wide = folk.girth,
+        );
         if (_mats.length < _people.length) _mats.add(vm.Matrix4.zero());
+      }
+      // Las estelas de las ruinas cercanas (§14.3).
+      for (var i = 0; i < v.buildings.length; i++) {
+        final b = v.buildings[i];
+        if (b.kind != BuildingKind.stele) continue;
+        final k = _steles.where((x) => x.village == v).length;
+        final up = v.at(b.u, b.v, r);
+        _steles.add(
+          _Stele(v, k, up * (r + b.floor + b.height * 0.6)),
+        );
       }
     }
   }
+
+  /// Luminancia lineal del color de piel de la malla (los Llaneros): las
+  /// demás razas se tiñen relativo a ella.
+  static final double _skin0 = () {
+    final c = _linear(0xdcb08e);
+    return (c.x + c.y + c.z) / 3;
+  }();
 
   static vm.Vector3 _linear(int hex) {
     double lin(int c) => math.pow(c / 255, 2.2).toDouble();
@@ -430,9 +501,11 @@ class VillageController {
           ..z -= _up.z * along;
         if (_fwd.length2 < 1e-10) _fwd.setFrom(s.e1);
         _fwd.normalize();
-        // Vaivén quieto y paso al caminar.
-        s.phase += dt * (_pose.moving ? 9 : 0.8);
-        final sway = _pose.moving ? 0.0 : math.sin(s.phase + s.seed) * 0.12;
+        // Vaivén quieto, paso al caminar y ritmo al trabajar (§14.4).
+        s.phase += dt * (_pose.moving ? 9 : (_pose.working ? 3.2 : 0.8));
+        final sway = _pose.moving || _pose.working
+            ? 0.0
+            : math.sin(s.phase + s.seed) * 0.12;
         if (sway != 0) {
           _side.setFrom(_up);
           _side.crossInto(_fwd, _side);
@@ -443,19 +516,33 @@ class VillageController {
         final bob = _pose.moving ? (math.sin(s.phase)).abs() * 0.008 : 0.0;
         _side.setFrom(_up);
         _side.crossInto(_fwd, _side); // derecha = arriba × frente
+        // Trabaja: se agacha y se alza (cavar, martillar), desde los pies.
+        _tu.setFrom(_up);
+        if (_pose.working) {
+          final bend = 0.42 * (0.5 + 0.5 * math.sin(s.phase + s.seed));
+          final cb = math.cos(bend), sb = math.sin(bend);
+          _tf.setFrom(_fwd);
+          _fwd
+            ..scale(cb)
+            ..addScaled(_up, -sb);
+          _tu
+            ..scale(cb)
+            ..addScaled(_tf, sb);
+        }
         final k = s.fade * s.fade * (3 - 2 * s.fade);
+        final kw = k * s.wide, kh = k * s.tall;
         final st = m.storage;
-        st[0] = _side.x * k;
-        st[1] = _side.y * k;
-        st[2] = _side.z * k;
+        st[0] = _side.x * kw;
+        st[1] = _side.y * kw;
+        st[2] = _side.z * kw;
         st[3] = 0;
-        st[4] = _up.x * k;
-        st[5] = _up.y * k;
-        st[6] = _up.z * k;
+        st[4] = _tu.x * kh;
+        st[5] = _tu.y * kh;
+        st[6] = _tu.z * kh;
         st[7] = 0;
-        st[8] = _fwd.x * k;
-        st[9] = _fwd.y * k;
-        st[10] = _fwd.z * k;
+        st[8] = _fwd.x * kw;
+        st[9] = _fwd.y * kw;
+        st[10] = _fwd.z * kw;
         st[11] = 0;
         st[12] = _p.x + _up.x * bob;
         st[13] = _p.y + _up.y * bob;
@@ -706,6 +793,11 @@ class VillageController {
         }
       case VillagerRole.neighbor:
         break;
+    }
+    for (final hook in extraOptions) {
+      for (final o in hook(v, p, _progress.friendOf(p.id))) {
+        opts.add(_Option(o.label, () => _open(s, message: o.run())));
+      }
     }
     final q = p.quest;
     if (q != null) {
@@ -1177,6 +1269,29 @@ class _Person {
   final vm.Vector3 at = vm.Vector3.zero();
   double fade = 0, phase = 0, distance = 1e9;
   bool visible = false;
+
+  /// Cuerpo de su raza: alto y ancho (§14.1).
+  double tall = 1, wide = 1;
+
+  /// Lo que dice en voz alta y hasta cuándo (§14.4).
+  String? said;
+  double sayUntil = 0;
+}
+
+/// Una estela de unas ruinas: su capítulo [k] y dónde está (§14.3).
+class _Stele {
+  _Stele(this.village, this.k, this.at);
+  final Village village;
+  final int k;
+  final vm.Vector3 at;
+  String get id => 'estela:${village.id}:$k';
+}
+
+/// Una chimenea con su columna de humo y su luz lejana (§14.5).
+class _Chimney {
+  _Chimney(this.base, this.up, this.wind, this.height, this.size, this.seed);
+  final vm.Vector3 base, up, wind;
+  final double height, size, seed;
 }
 
 class _LegendLive {

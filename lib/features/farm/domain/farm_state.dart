@@ -4,6 +4,8 @@ import 'package:vector_math/vector_math.dart';
 
 import '../../building/domain/plants.dart';
 import 'farm_animals.dart';
+import 'farm_hands.dart';
+import 'helper_jobs.dart';
 import 'pens.dart';
 import 'plots.dart';
 
@@ -31,6 +33,15 @@ class FarmState {
   /// Corrales con animales (§6), por id de la pieza.
   final Map<int, PenState> pens = {};
 
+  /// Estacas para arar (§9.2): base → claves de celda.
+  final Map<int, Set<int>> marks = {};
+
+  /// Saco de semillas de cada base (§9.2): base → semilla → cantidad.
+  final Map<int, Map<String, int>> sacks = {};
+
+  /// Gente contratada (§9.4), por id.
+  final Map<int, FarmHand> hands = {};
+
   int seq = 0;
 
   /// Crías nacidas (la vista lo usa para el aviso; no se guarda).
@@ -48,6 +59,35 @@ class FarmState {
       plots[base]?[PlotRules.key(i, j)];
 
   int tilledIn(int base) => plots[base]?.length ?? 0;
+
+  Set<int> marksOf(int base) => marks[base] ?? const {};
+
+  Map<String, int> sackOf(int base) => sacks[base] ?? const {};
+
+  /// La gente que trabaja en [base].
+  Iterable<FarmHand> handsAt(int base) =>
+      hands.values.where((h) => h.base == base);
+
+  /// Si el vecino [from] ya recomendó a alguien.
+  bool recommended(String from) => hands.values.any((h) => h.from == from);
+
+  void _toSack(int base, String seed, int n) {
+    if (n <= 0) return;
+    final m = sacks.putIfAbsent(base, () => {});
+    m[seed] = math.min(HelperJobs.sackMax, (m[seed] ?? 0) + n);
+  }
+
+  void _fromSack(int base, String seed, int n) {
+    final m = sacks[base];
+    if (m == null) return;
+    final left = (m[seed] ?? 0) - n;
+    if (left > 0) {
+      m[seed] = left;
+    } else {
+      m.remove(seed);
+    }
+    if (m.isEmpty) sacks.remove(base);
+  }
 
   /// Si el salvaje [id] anda por ahí a la hora [now].
   bool alive(int id, double now) => (gone[id] ?? -1) <= now;
@@ -82,6 +122,7 @@ class FarmState {
         final m = plots.putIfAbsent(base, () => {});
         for (final k in keys) {
           m.putIfAbsent(k, () => PlotState(tilledAt: now));
+          marks[base]?.remove(k);
         }
       case 'desarada':
         final m = plots[base];
@@ -112,11 +153,17 @@ class FarmState {
       case 'borrada':
         plots.remove(base);
         pens.removeWhere((_, p) => p.base == base);
+        marks.remove(base);
+        sacks.remove(base);
+        hands.removeWhere((_, h) => h.base == base);
       case 'limpia':
         // Bases y corrales que ya no están (§10).
         for (final b in (c['bases'] as List?) ?? const []) {
           plots.remove(_int(b));
           pens.removeWhere((_, p) => p.base == _int(b));
+          marks.remove(_int(b));
+          sacks.remove(_int(b));
+          hands.removeWhere((_, h) => h.base == _int(b));
         }
         for (final p in (c['corrales'] as List?) ?? const []) {
           pens.remove(_int(p));
@@ -171,9 +218,27 @@ class FarmState {
         }
         add(fx.gained, c['o']);
       case 'ayudado':
+        // Aradas (de las estacas) y sembradas del saco (§9.3).
+        for (final k in (c['ar'] as List?) ?? const []) {
+          plots
+              .putIfAbsent(base, () => {})
+              .putIfAbsent(_int(k), () => PlotState(tilledAt: now));
+          marks[base]?.remove(_int(k));
+        }
+        if (marks[base]?.isEmpty ?? false) marks.remove(base);
         final m = plots[base];
+        for (final e in ((c['se'] as Map?) ?? const {}).entries) {
+          final p = m?[int.tryParse('${e.key}') ?? -1];
+          final plant = Plants.of('${e.value}');
+          if (p == null || p.plant != null || plant == null) continue;
+          p.sow(plant.id, now);
+          _fromSack(base, plant.seed, 1);
+        }
         for (final k in keys) {
           m?[k]?.water(now);
+        }
+        for (final e in ((c['sa'] as Map?) ?? const {}).entries) {
+          _toSack(base, '${e.key}', _int(e.value));
         }
         final resow = (c['res'] as Map?) ?? const {};
         for (final k in (c['cos'] as List?) ?? const []) {
@@ -190,6 +255,32 @@ class FarmState {
           }
         }
         add(fx.gained, c['o']);
+      case 'estacada':
+        final on = c['on'] == true;
+        final set = marks.putIfAbsent(base, () => {});
+        for (final k in keys) {
+          if (on) {
+            if (!(plots[base]?.containsKey(k) ?? false)) set.add(k);
+          } else {
+            set.remove(k);
+          }
+        }
+        if (set.isEmpty) marks.remove(base);
+      case 'ensacado':
+        final seed = c['p'] as String? ?? '';
+        final n = _int(c['n']);
+        _toSack(base, seed, n);
+        add(fx.spent, {seed: n});
+      case 'contratada':
+        final h = FarmHand.fromJson(c['h']);
+        if (h == null) break;
+        _bump(h.id);
+        hands[h.id] = h;
+        add(fx.spent, c['o']);
+      case 'tareada':
+        hands[_int(c['h'])]?.task = c['ta'] as String? ?? HelperTask.all;
+      case 'despedida':
+        hands.remove(_int(c['h']));
       case 'sale':
         final pen = pens[_int(c['pen'])];
         final a = pen?.animals.remove(_int(c['a']));
@@ -235,6 +326,14 @@ class FarmState {
         'corrales': {
           for (final e in pens.entries) '${e.key}': e.value.toJson(),
         },
+        if (marks.isNotEmpty)
+          'estacas': {
+            for (final e in marks.entries) '${e.key}': e.value.toList(),
+          },
+        if (sacks.isNotEmpty)
+          'sacos': {for (final e in sacks.entries) '${e.key}': e.value},
+        if (hands.isNotEmpty)
+          'gente': [for (final h in hands.values) h.toJson()],
         'huerta': {
           for (final b in plots.entries)
             '${b.key}': {
@@ -248,6 +347,30 @@ class FarmState {
     gone.clear();
     cages.clear();
     pens.clear();
+    marks.clear();
+    sacks.clear();
+    hands.clear();
+    for (final e in ((m['estacas'] as Map?) ?? const {}).entries) {
+      final id = int.tryParse('${e.key}');
+      final l = e.value;
+      if (id == null || l is! List) continue;
+      marks[id] = {for (final k in l) _int(k)};
+    }
+    for (final e in ((m['sacos'] as Map?) ?? const {}).entries) {
+      final id = int.tryParse('${e.key}');
+      final v = e.value;
+      if (id == null || v is! Map) continue;
+      sacks[id] = {
+        for (final s in v.entries)
+          if (_int(s.value) > 0) '${s.key}': _int(s.value),
+      };
+    }
+    for (final j in (m['gente'] as List?) ?? const []) {
+      final h = FarmHand.fromJson(j);
+      if (h == null) continue;
+      hands[h.id] = h;
+      _bump(h.id);
+    }
     seq = _int(m['seq']);
     nextId = math.max(1, _int(m['next']));
     for (final e in ((m['idos'] as Map?) ?? const {}).entries) {

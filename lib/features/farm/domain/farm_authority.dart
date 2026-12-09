@@ -3,6 +3,7 @@ import '../../building/domain/pieces.dart';
 import '../../building/domain/plants.dart';
 import '../../wildlife/domain/game_animals.dart';
 import 'farm_animals.dart';
+import 'farm_hands.dart';
 import 'farm_state.dart';
 import 'helper_jobs.dart';
 import 'pens.dart';
@@ -216,6 +217,66 @@ class FarmAuthority {
       // ── Ayudantes del establo (§9) ─────────────────────────────────
       case 'ayudar':
         return _help(r, base, now, out);
+      // ── Estacas, saco y gente (§9.2, §9.4) ────────────────────────
+      case 'estacar':
+        final on = r['on'] == true;
+        final marks = state.marksOf(base);
+        if (!on) {
+          final ok = [for (final k in keys.toSet()) if (marks.contains(k)) k];
+          return ok.isEmpty ? null : out('estacada', {'c': ok, 'on': false});
+        }
+        final b = build();
+        if (!b.bases.containsKey(base)) return null;
+        var room = PlotRules.maxPerBase - have.length - marks.length;
+        final ok = <int>[];
+        for (final k in keys.toSet()) {
+          if (room <= 0) break;
+          if (have.containsKey(k) || marks.contains(k)) continue;
+          final (i, j) = PlotRules.unkey(k);
+          if (PlotRules.blocked(b, base, i, j) != null) continue;
+          ok.add(k);
+          room--;
+        }
+        return ok.isEmpty ? null : out('estacada', {'c': ok, 'on': true});
+      case 'saco':
+        final seed = r['p'] as String? ?? '';
+        if (Plants.ofSeed(seed) == null) return null;
+        final room = HelperJobs.sackMax - (state.sackOf(base)[seed] ?? 0);
+        final n = _int(r['n']).clamp(0, room);
+        if (n <= 0) return null;
+        return out('ensacado', {'p': seed, 'n': n});
+      case 'contratar':
+        if (!build().bases.containsKey(base)) return null;
+        final from = r['de'] as String? ?? '';
+        final name = r['n'] as String? ?? '';
+        if (from.isEmpty || name.isEmpty || state.recommended(from)) {
+          return null;
+        }
+        if (state.handsAt(base).length >= HelperJobs.peoplePerBase) {
+          return null;
+        }
+        final hand = FarmHand(
+          id: state.nextId,
+          name: name,
+          tint: _int(r['co']),
+          base: base,
+          from: from,
+          who: who,
+          hiredAt: now,
+        );
+        return out('contratada', {'h': hand.toJson(), 'o': r['o']});
+      case 'tarea':
+        final h = state.hands[_int(r['h'])];
+        final task = r['ta'] as String? ?? '';
+        if (h == null ||
+            !HelperJobs.cycle(h.skills).contains(task) ||
+            h.task == task) {
+          return null;
+        }
+        return out('tareada', {'h': h.id, 'ta': task});
+      case 'despedir':
+        if (!state.hands.containsKey(_int(r['h']))) return null;
+        return out('despedida', {'h': _int(r['h'])});
       case 'sacar':
         final penId = _int(r['pen']);
         final a = _int(r['a']);
@@ -225,36 +286,69 @@ class FarmAuthority {
     return null;
   }
 
-  /// Lo que hacen en la huerta y los corrales de [base] las compañeras
-  /// del establo: regar ([r]`regar`), cultivar con el nivel [r]`cultivar`
-  /// (0: nadie) y cargar los productos ([r]`cargar`). Lo cosechado y lo
-  /// cargado va a quien pide (que lo deja en el cofre).
+  /// Lo que hacen en la huerta y los corrales de [base] las ayudantes
+  /// (`granja.md` §9.3): arar hasta [r]`arar` estacas, sembrar del saco
+  /// ([r]`sembrar`), regar ([r]`regar`), cosechar con el nivel
+  /// [r]`cultivar` (0: nadie) y cuidar los animales ([r]`cargar`). Con
+  /// [r]`solo` (claves) solo esas celdas y estacas; con [r]`pen`, solo ese
+  /// corral (los viajes que se ven). Lo cosechado y lo cuidado va a quien
+  /// pide (que lo deja en el cofre); las semillas que sobran, al saco.
   Map<String, Object?>? _help(Map<String, Object?> r, int base, double now,
       Map<String, Object?> Function(String, Map<String, Object?>) out) {
     final plots = state.plotsOf(base);
-    final wet = <int>[], cut = <int>[];
-    final resow = <String, String>{};
-    final loot = <String, int>{};
+    final only = r['solo'] is List
+        ? {for (final k in r['solo'] as List) _int(k)}
+        : null;
+    bool here(int k) => only == null || only.contains(k);
+    final wet = <int>[], cut = <int>[], tilled = <int>[];
+    final resow = <String, String>{}, sown = <String, String>{};
+    final loot = <String, int>{}, sack = <String, int>{};
     void add(Map<String, int> m) {
       for (final e in m.entries) {
         if (e.value > 0) loot[e.key] = (loot[e.key] ?? 0) + e.value;
       }
     }
 
+    // Arar las estacas (en orden de clave: igual en todas las PCs).
+    final till = _int(r['arar']);
+    if (till > 0) {
+      final b = build();
+      var room = PlotRules.maxPerBase - plots.length;
+      for (final k in [...state.marksOf(base)]..sort()) {
+        if (tilled.length >= till || room <= 0) break;
+        if (!here(k) || plots.containsKey(k)) continue;
+        final (i, j) = PlotRules.unkey(k);
+        if (PlotRules.blocked(b, base, i, j) != null) continue;
+        tilled.add(k);
+        room--;
+      }
+    }
     final level = _int(r['cultivar']);
+    final left = {...state.sackOf(base)};
     for (final e in plots.entries) {
+      if (!here(e.key)) continue;
       final p = e.value, def = p.def;
-      if (def == null) continue;
+      if (def == null) {
+        // Sembrar lo vacío con su plan, si hay semilla en el saco.
+        final plan = Plants.of(p.plan ?? '');
+        if (r['sembrar'] == true &&
+            plan != null &&
+            (left[plan.seed] ?? 0) > 0) {
+          left[plan.seed] = left[plan.seed]! - 1;
+          sown['${e.key}'] = plan.id;
+        }
+        continue;
+      }
       if (p.ripe(now)) {
         if (level <= 0) continue;
         final roll = mixRoll(base, e.key, now.floor());
         final got = HelperJobs.harvest(PlotState.harvest(def, roll), level, roll);
         cut.add(e.key);
-        // Vuelve a sembrar con una semilla de lo que dio.
-        if ((got[def.seed] ?? 0) > 0) {
-          got[def.seed] = got[def.seed]! - 1;
-          resow['${e.key}'] = def.id;
-        }
+        // Vuelve a sembrar con una semilla de lo que dio; las que sobran,
+        // al saco.
+        final seeds = got.remove(def.seed) ?? 0;
+        if (seeds > 0) resow['${e.key}'] = def.id;
+        if (seeds > 1) sack[def.seed] = (sack[def.seed] ?? 0) + seeds - 1;
         add(got);
       } else if (r['regar'] == true && !p.wetAt(now)) {
         wet.add(e.key);
@@ -262,8 +356,10 @@ class FarmAuthority {
     }
     final pens = <String, List<int>>{};
     if (r['cargar'] == true) {
+      final onlyPen = r['pen'] == null ? null : _int(r['pen']);
       for (final e in state.pens.entries) {
         if (e.value.base != base) continue;
+        if (onlyPen != null && e.key != onlyPen) continue;
         final ids = <int>[];
         for (final a in e.value.animals.values) {
           final n = ProductRules.ready(a, now);
@@ -274,13 +370,22 @@ class FarmAuthority {
         if (ids.isNotEmpty) pens['${e.key}'] = ids;
       }
     }
-    if (wet.isEmpty && cut.isEmpty && pens.isEmpty) return null;
+    if (wet.isEmpty &&
+        cut.isEmpty &&
+        pens.isEmpty &&
+        tilled.isEmpty &&
+        sown.isEmpty) {
+      return null;
+    }
     return out('ayudado', {
       'c': wet,
       'cos': cut,
       'res': resow,
       'pens': pens,
       'o': loot,
+      if (tilled.isNotEmpty) 'ar': tilled,
+      if (sown.isNotEmpty) 'se': sown,
+      if (sack.isNotEmpty) 'sa': sack,
     });
   }
 

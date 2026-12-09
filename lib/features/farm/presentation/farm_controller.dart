@@ -31,12 +31,16 @@ import '../data/farm_meshes.dart';
 import '../data/tool_meshes.dart';
 import '../domain/farm_animals.dart';
 import '../domain/farm_authority.dart';
+import '../domain/farm_hands.dart';
 import '../domain/farm_items.dart';
 import '../domain/farm_state.dart';
 import '../domain/helper_jobs.dart';
 import '../domain/pens.dart';
 import '../domain/plots.dart';
+import '../../villages/domain/culture.dart';
+import '../../villages/domain/village.dart';
 import 'farm_bodies.dart';
+import 'farm_hands_view.dart';
 import 'farm_pens.dart';
 import 'farm_view.dart';
 import 'farm_wild.dart';
@@ -167,6 +171,11 @@ class FarmController {
       final k = int.tryParse('${e.key}');
       if (k != null && e.value is num) _trips[k] = (e.value as num).toInt();
     }
+    _tasks.clear();
+    for (final e in ((d?['tareas'] as Map?) ?? const {}).entries) {
+      final k = int.tryParse('${e.key}');
+      if (k != null && e.value is String) _tasks[k] = e.value as String;
+    }
     _can = ((d?['regadera'] as num?)?.toInt() ?? PlotRules.canCharges)
         .clamp(0, PlotRules.canCharges);
   }
@@ -176,6 +185,8 @@ class FarmController {
         'v': 1,
         'regadera': _can,
         'vueltas': {for (final e in _trips.entries) '${e.key}': e.value},
+        if (_tasks.isNotEmpty)
+          'tareas': {for (final e in _tasks.entries) '${e.key}': e.value},
       });
 
   void _saveWorld() {
@@ -215,6 +226,7 @@ class FarmController {
     camp.offerSources.remove(_offers);
     _view?.dispose();
     _bodies?.dispose();
+    _handsView?.dispose();
     camp.swingTools
       ..remove(FarmItems.azada)
       ..remove(FarmItems.regadera);
@@ -284,6 +296,7 @@ class FarmController {
     _updateCanDrag();
     _updateRain(dt);
     _updateHelpers();
+    _updateHands(dt);
     _view?.update(dt);
     _sync(dt);
     _hookGrass();
@@ -398,9 +411,12 @@ class FarmController {
               : '${def!.name}  ${(plot.growth(_age) * 100).round()} %');
         } else if (room <= 0) {
           _setHint('La huerta está llena');
+        } else if (single &&
+            _state.marksOf(base.id).contains(PlotRules.key(i, j))) {
+          _setHint('Estaca  ·  Clic  Arar  ·  Clic derecho  Quitar');
         } else if (single) {
           _setHint(n > 0
-              ? 'Clic  Arar  ·  arrastra para marcar un área'
+              ? 'Clic  Arar  ·  Clic derecho  Estaca para las ayudantes'
               : _tillProblem(base, i, j));
         } else {
           _setHint('Suelta  Arar ${math.min(n, room)} '
@@ -421,8 +437,10 @@ class FarmController {
         if (plot == null && _anchor == null) {
           _setHint('Primero ara con la azada');
         } else if (plot != null && plot.plant != null && _anchor == null) {
+          final inSack = _state.sackOf(base.id)[seedId] ?? 0;
           _setHint('${def!.name}  ${(plot.growth(_age) * 100).round()} %'
-              '${plot.wetAt(_age) ? '  (regada)' : ''}');
+              '${plot.wetAt(_age) ? '  (regada)' : ''}'
+              '  ·  Clic  Al saco ×${HelperJobs.sackPut} (hay $inSack)');
         } else {
           _setHint(n > 0
               ? '${_anchor == null ? 'Clic' : 'Suelta'}  Sembrar '
@@ -869,7 +887,20 @@ class FarmController {
             PlotRules.key(i, j),
       ];
       final n = camp.inventory.count(seed);
-      if (keys.isEmpty || n <= 0) return;
+      if (n <= 0) return;
+      if (keys.isEmpty) {
+        // Clic sobre una celda sembrada: 5 semillas al saco (§9.2).
+        if (cells.length == 1 &&
+            _state.plot(a.base, a.i, a.j)?.plant != null) {
+          _request({
+            'k': 'saco',
+            'b': a.base,
+            'p': seed,
+            'n': math.min(n, HelperJobs.sackPut),
+          });
+        }
+        return;
+      }
       _request({'k': 'sembrar', 'b': a.base, 'c': keys, 'p': p.id, 'n': n});
     }
   }
@@ -878,7 +909,22 @@ class FarmController {
     final a = _aimed;
     if (a == null || _tool != _Tool.hoe) return false;
     final plot = _state.plot(a.base, a.i, a.j);
-    if (plot == null) return false;
+    if (plot == null) {
+      // Estaca para que la aren las ayudantes (§9.2).
+      final b = build().bases[a.base];
+      if (b == null) return false;
+      final k = PlotRules.key(a.i, a.j);
+      if (_state.marksOf(a.base).contains(k)) {
+        _request({'k': 'estacar', 'b': a.base, 'c': [k], 'on': false});
+        return true;
+      }
+      if (!(_tillable(b, [(a.i, a.j)])[k] ?? false)) {
+        camp.say(_tillProblem(b, a.i, a.j));
+        return true;
+      }
+      _request({'k': 'estacar', 'b': a.base, 'c': [k], 'on': true});
+      return true;
+    }
     if (plot.plant != null) {
       camp.say('Cosecha primero');
       return true;
@@ -955,6 +1001,7 @@ class FarmController {
   Iterable<InteractOffer> _offers() sync* {
     yield* _animalOffers();
     yield* _penOffers();
+    yield* _helperOffers();
     final b = build();
     final base = b.baseAt(_pos);
     if (base == null) return;
@@ -1219,42 +1266,308 @@ class FarmController {
     if (HelperJobs.mineBonus(++_dug)) camp.receive({item: 1});
   }
 
-  /// Adónde va a trabajar [c] del establo (§9.1): regar o cultivar, a
-  /// una celda de la huerta de la base; cargar, a la tranquera de un
-  /// corral con animales. Null: no tiene nada que hacer y pasea. La celda
-  /// cambia cada 20 s, por la semilla de la compañera.
+  // ── Tareas y viajes de trabajo (§9.2, §9.3) ───────────────────────
+
+  /// La tarea de cada compañera (semilla del genoma → `HelperTask`); la
+  /// de la gente va en el estado compartido.
+  final Map<int, String> _tasks = {};
+
+  /// Lo que va a hacer cada ayudante al llegar: `c:<semilla>` o
+  /// `h:<id>` → tarea, base y celda (o corral).
+  final Map<String, ({FarmJob job, int base, int? cell, int? pen})>
+      _targets = {};
+
+  /// Las compañeras del establo que se ven (lo da la construcción).
+  Iterable<({Companion c, vm.Vector3 at})> Function()? helpersShown;
+
+  FarmHandsView? _handsView;
+
+  /// «¿Despedir?» pendiente (id de la persona); se olvida al alejarse.
+  int? _firing;
+
+  /// Lo que hace [c] del establo con su tarea.
+  Set<FarmJob> _activeOf(Companion c) =>
+      HelperJobs.active(jobsOf(c), _tasks[c.genome.seed] ?? HelperTask.all);
+
+  /// Adónde va a trabajar [c] del establo (§9.3), o null: pasea.
   vm.Vector3? workPoint(Companion c) {
     final base = stableBase?.call();
     if (base == null) return null;
-    final jobs = jobsOf(c);
+    return _pickWork('c:${c.genome.seed}', c.genome.seed, base, _activeOf(c));
+  }
+
+  /// La compañera [c] llegó a su trabajo: ahí pasa (§9.3).
+  void helperOnWork(Companion c, vm.Vector3 at) =>
+      _doWork('c:${c.genome.seed}', c.level, at);
+
+  /// Elige qué hacer en [base] con [jobs]: una estaca, una celda vacía
+  /// con plan y semilla en el saco, una sembrada seca, una madura o la
+  /// tranquera de un corral con productos. Cambia cada 20 s por [seed].
+  vm.Vector3? _pickWork(String who, int seed, BuildBase base,
+      Set<FarmJob> jobs) {
+    _targets.remove(who);
+    if (jobs.isEmpty) return null;
     final now = _age;
-    final pick = mixRoll(c.genome.seed, (now / 20).floor(), 0x77);
-    final waters = jobs.contains(FarmJob.water);
-    if (waters || jobs.contains(FarmJob.cultivate)) {
-      final keys = [
-        for (final e in _state.plotsOf(base.id).entries)
-          if (e.value.plant != null && (waters || e.value.ripe(now))) e.key,
-      ];
-      if (keys.isNotEmpty) {
-        final (i, j) = PlotRules.unkey(keys[pick % keys.length]);
-        return _cell(base, i, j).at;
+    final plots = _state.plotsOf(base.id);
+    final sack = _state.sackOf(base.id);
+    final work = <({FarmJob job, int? cell, int? pen})>[];
+    if (jobs.contains(FarmJob.till)) {
+      for (final k in _state.marksOf(base.id)) {
+        work.add((job: FarmJob.till, cell: k, pen: null));
+      }
+    }
+    for (final e in plots.entries) {
+      final p = e.value;
+      if (p.plant == null) {
+        final plan = Plants.of(p.plan ?? '');
+        if (jobs.contains(FarmJob.sow) &&
+            plan != null &&
+            (sack[plan.seed] ?? 0) > 0) {
+          work.add((job: FarmJob.sow, cell: e.key, pen: null));
+        }
+      } else if (p.ripe(now)) {
+        if (jobs.contains(FarmJob.cultivate)) {
+          work.add((job: FarmJob.cultivate, cell: e.key, pen: null));
+        }
+      } else if (jobs.contains(FarmJob.water) && !p.wetAt(now)) {
+        work.add((job: FarmJob.water, cell: e.key, pen: null));
       }
     }
     if (jobs.contains(FarmJob.carry)) {
-      final b = build();
-      final pens = [
-        for (final e in _state.pens.entries)
-          if (e.value.base == base.id && e.value.animals.isNotEmpty) e.key,
-      ];
-      if (pens.isNotEmpty) {
-        final piece = b.pieces[pens[pick % pens.length]];
-        if (piece != null) {
-          final g = PenRules.toBase(piece, 0, PenRules.half + 0.35);
-          return base.frame.toWorld(g.x, g.z, piece.h);
-        }
+      for (final e in _state.pens.entries) {
+        if (e.value.base != base.id) continue;
+        if (ProductRules.of(e.value.animals.values, now).isEmpty) continue;
+        work.add((job: FarmJob.carry, cell: null, pen: e.key));
       }
     }
-    return null;
+    if (work.isEmpty) return null;
+    final pick = work[mixRoll(seed, (now / 20).floor(), 0x77) % work.length];
+    _targets[who] = (job: pick.job, base: base.id, cell: pick.cell, pen: pick.pen);
+    final cell = pick.cell;
+    if (cell != null) {
+      final (i, j) = PlotRules.unkey(cell);
+      return _cell(base, i, j).at;
+    }
+    final piece = build().pieces[pick.pen];
+    if (piece == null) return null;
+    final g = PenRules.toBase(piece, 0, PenRules.half + 0.35);
+    return base.frame.toWorld(g.x, g.z, piece.h);
+  }
+
+  /// Hace el trabajo elegido para [who] (nivel [level]): un pedido
+  /// `ayudar` con solo esa celda o ese corral, y lo que se ve.
+  void _doWork(String who, int level, vm.Vector3 at) {
+    final t = _targets.remove(who);
+    if (t == null) return;
+    final base = build().bases[t.base];
+    if (base == null || base.center.distanceTo(_pos) > StableHelp.awakeReach) {
+      return;
+    }
+    final needsChest = t.job == FarmJob.cultivate || t.job == FarmJob.carry;
+    if (needsChest && !_chestRoom(t.base)) return;
+    final req = <String, Object?>{'k': 'ayudar', 'b': t.base};
+    switch (t.job) {
+      case FarmJob.till:
+        req['arar'] = 1;
+      case FarmJob.sow:
+        req['sembrar'] = true;
+      case FarmJob.water:
+        req['regar'] = true;
+      case FarmJob.cultivate:
+        req['cultivar'] = math.max(1, level);
+      case FarmJob.carry:
+        req['cargar'] = true;
+        req['pen'] = t.pen;
+      case FarmJob.mine || FarmJob.fish:
+        return;
+    }
+    final cell = t.cell;
+    if (cell != null) req['solo'] = [cell];
+    _request(req);
+    if (cell != null) {
+      final (i, j) = PlotRules.unkey(cell);
+      if (t.job == FarmJob.water) {
+        _splash(base, [(i, j)]);
+      } else {
+        _dust(base, [(i, j)]);
+      }
+    }
+  }
+
+  bool _chestRoom(int base) =>
+      build().chestsOf(base).any((c) => c.$2.roomFor('huevo') > 0);
+
+  /// Gotas de la regadera (o de la ayudante que riega).
+  void _splash(BuildBase b, List<(int, int)> cells) {
+    final ps = camp.campView?.particles;
+    if (ps == null) return;
+    for (final (i, j) in cells.take(9)) {
+      final c = _cell(b, i, j);
+      ps.chips(c.at + c.up * 0.05, c.x, c.up,
+          color: vm.Vector3(0.55, 0.75, 0.95));
+    }
+  }
+
+  // ── Gente contratada (§9.4) ────────────────────────────────────────
+
+  /// La casa de [h]: el centro de su base.
+  vm.Vector3 _handHome(FarmHand h) =>
+      build().bases[h.base]?.center ?? vm.Vector3.zero();
+
+  void _updateHands(double dt) {
+    if (_state.hands.isEmpty && _handsView == null) return;
+    final v = _handsView ??=
+        FarmHandsView(game.scene, (p) {
+      final d = p.normalized();
+      return d * game.flightWorld.floorRadius(d);
+    });
+    final b = build();
+    v.update(
+      dt,
+      [
+        for (final h in _state.hands.values)
+          if (b.bases.containsKey(h.base)) h,
+      ],
+      game.cameraPosition,
+      home: _handHome,
+      work: (h) {
+        final base = b.bases[h.base];
+        if (base == null) return null;
+        return _pickWork('h:${h.id}', h.id * 31 + 7, base, h.jobs);
+      },
+      onWork: (h, at) {
+        // La hace trabajar la PC de quien la contrató (§9.6).
+        if (h.who != _me) {
+          _targets.remove('h:${h.id}');
+          return;
+        }
+        _doWork('h:${h.id}', HelperJobs.peopleLevel, at);
+      },
+      night: camp.nightFactor > 0.5,
+    );
+    final f = _firing;
+    if (f != null) {
+      final h = _state.hands[f];
+      if (h == null || _handHome(h).distanceTo(_pos) > 30) _firing = null;
+    }
+  }
+
+  /// E mirando a una ayudante: pasa a la tarea siguiente (§9.2).
+  Iterable<InteractOffer> _helperOffers() sync* {
+    if (game.localState.mounted) return;
+    final shown = helpersShown?.call() ?? const [];
+    for (final s in shown) {
+      if (s.at.distanceTo(_pos) > 2.5) continue;
+      final c = s.c, seed = c.genome.seed;
+      final task = _tasks[seed] ?? HelperTask.all;
+      final name = c.name.isEmpty ? c.species.name : c.name;
+      yield InteractOffer(
+        key: 'granja-ayudante:$seed',
+        point: s.at + s.at.normalized() * (0.1 + 0.2 * c.genome.size),
+        radius: 0.15 + 0.2 * c.genome.size,
+        reach: 1.5,
+        label: 'E  $name: ${HelperJobs.label(task)} · cambiar tarea',
+        name: name,
+        act: () {
+          final next = HelperJobs.next(jobsOf(c), task);
+          if (next == HelperTask.all) {
+            _tasks.remove(seed);
+          } else {
+            _tasks[seed] = next;
+          }
+          _targets.remove('c:$seed');
+          _savePlayer();
+          camp.say('$name ahora: ${HelperJobs.label(next)}');
+          return true;
+        },
+      );
+    }
+    for (final s in _handsView?.shown ?? const <({FarmHand h, vm.Vector3 at})>[]) {
+      if (s.at.distanceTo(_pos) > 2.5) continue;
+      final h = s.h;
+      final task = _firing == h.id ? HelperJobs.fire : h.task;
+      yield InteractOffer(
+        key: 'granja-peon:${h.id}',
+        point: s.at + s.at.normalized() * 0.12,
+        radius: 0.12,
+        reach: 1.5,
+        label: task == HelperJobs.fire
+            ? 'E  Despedir a ${h.name}'
+            : 'E  ${h.name}: ${HelperJobs.label(task)} · cambiar tarea',
+        name: h.name,
+        act: () {
+          if (task == HelperJobs.fire) {
+            _firing = null;
+            _request({'k': 'despedir', 'h': h.id});
+            camp.say('${h.name} vuelve a su aldea');
+            return true;
+          }
+          final next = HelperJobs.next(h.skills, task, canFire: true);
+          if (next == HelperJobs.fire) {
+            _firing = h.id;
+            camp.say('${h.name}: ¿despedir? (E otra vez)');
+            return true;
+          }
+          _request({'k': 'tarea', 'h': h.id, 'ta': next});
+          camp.say('${h.name} ahora: ${HelperJobs.label(next)}');
+          return true;
+        },
+      );
+    }
+  }
+
+  /// La opción de contratar al hablar con un vecino (§9.4). La engancha
+  /// la página en `VillageController.extraOptions`.
+  List<({String label, String? Function() run})> hireOptions(
+      Village v, Villager p, int friendship) {
+    if (p.role != VillagerRole.neighbor) return const [];
+    if (_state.recommended(p.id)) return const [];
+    const label = 'Contratar a un pariente para tu base (azada y regadera)';
+    return [
+      (
+        label: label,
+        run: () {
+          if (friendship < 30) return 'Todavía no te conoce tanto (amistad 30)';
+          final base = _nearestBase();
+          if (base == null) return 'Primero funda una base';
+          if (_state.handsAt(base.id).length >= HelperJobs.peoplePerBase) {
+            return 'En ${base.name} ya trabajan ${HelperJobs.peoplePerBase}';
+          }
+          final inv = camp.inventory;
+          if (inv.count(FarmItems.azada) < 1 ||
+              inv.count(FarmItems.regadera) < 1) {
+            return 'Necesita una azada y una regadera para trabajar';
+          }
+          final name =
+              NameGen(Culture.of(v.culture), p.id.hashCode * 31 + 17).name();
+          const kin = ['mi sobrina', 'mi sobrino', 'mi prima', 'mi hijo'];
+          final who = kin[p.id.hashCode.abs() % kin.length];
+          _request({
+            'k': 'contratar',
+            'b': base.id,
+            'n': name,
+            'co': p.tint,
+            'de': p.id,
+            'o': {FarmItems.azada: 1, FarmItems.regadera: 1},
+          });
+          return 'Mira, $who $name busca trabajo. Va a ${base.name}.';
+        },
+      ),
+    ];
+  }
+
+  /// La base más cercana a ti (≤ 2 000 u), o la del establo.
+  BuildBase? _nearestBase() {
+    BuildBase? best;
+    var d = StableHelp.awakeReach;
+    for (final b in build().bases.values) {
+      final x = b.center.distanceTo(_pos);
+      if (x < d) {
+        d = x;
+        best = b;
+      }
+    }
+    return best ?? stableBase?.call();
   }
 
   /// Afuera contigo: la que pesca alarga la ventana de clavar (§9.2).
@@ -1266,29 +1579,59 @@ class FarmController {
 
   void _updateHelpers() {
     final p = party?.call();
-    final base = stableBase?.call();
     final now = _age;
-    if (p == null || base == null || p.stable.isEmpty) {
-      _helpedUntil = now;
-      return;
-    }
     if (_helpedUntil < 0) _helpedUntil = now;
     final trips = StableHelp.tripsBetween(_helpedUntil, now);
     if (trips <= 0) return;
     _helpedUntil = now;
-    // Lejos, la base duerme (como el establo).
-    if (base.center.distanceTo(_pos) > StableHelp.awakeReach) return;
     final n = math.min(trips, 5);
+    // Las compañeras del establo, en la base del establo.
+    final base = stableBase?.call();
+    if (p != null && base != null && p.stable.isNotEmpty &&
+        base.center.distanceTo(_pos) <= StableHelp.awakeReach) {
+      final mine = p.stable
+          .take(HelperJobs.maxPerBase - _state.handsAt(base.id).length)
+          .toList();
+      _work(base, n, [
+        for (final c in mine)
+          (seed: c.genome.seed, level: c.level, hearts: c.hearts,
+              jobs: _activeOf(c), bond: c),
+      ]);
+    }
+    // La gente que contraté, en su base (§9.6).
+    final byBase = <int, List<FarmHand>>{};
+    for (final h in _state.hands.values) {
+      if (h.who == _me) byBase.putIfAbsent(h.base, () => []).add(h);
+    }
+    for (final e in byBase.entries) {
+      final b = build().bases[e.key];
+      if (b == null || b.center.distanceTo(_pos) > StableHelp.awakeReach) {
+        continue;
+      }
+      _work(b, n, [
+        for (final h in e.value)
+          (seed: h.id * 7919, level: HelperJobs.peopleLevel, hearts: 0,
+              jobs: h.jobs, bond: null),
+      ]);
+    }
+  }
+
+  /// [n] vueltas de 120 s de [who] en [base] (§9.3): Minar y Pescar al
+  /// cofre; lo de la huerta y los corrales, un pedido `ayudar`.
+  void _work(BuildBase base, int n,
+      List<({int seed, int level, int hearts, Set<FarmJob> jobs, Companion? bond})>
+          who) {
+    final now = _age;
     final items = <String, int>{};
-    var water = false, carry = false;
-    var grow = 0;
+    var water = false, carry = false, sow = false;
+    var grow = 0, till = 0;
     final night = camp.nightFactor > 0.5;
     final pond = _waterNear(base);
     final slot = (now / StableHelp.interval).floor();
-    for (final c in p.stable.take(HelperJobs.maxPerBase)) {
-      final jobs = jobsOf(c);
+    for (final w in who) {
+      final jobs = w.jobs;
       for (var k = 0; k < n; k++) {
-        final roll = mixRoll(c.genome.seed, slot - k, 0x6a7a);
+        final roll = mixRoll(w.seed, slot - k, 0x6a7a);
         void add(Map<String, int> m) {
           for (final e in m.entries) {
             items[e.key] = (items[e.key] ?? 0) + e.value;
@@ -1296,37 +1639,42 @@ class FarmController {
         }
 
         if (jobs.contains(FarmJob.mine)) {
-          add(HelperJobs.mineTrip(c.level, c.hearts, roll));
+          add(HelperJobs.mineTrip(w.level, w.hearts, roll));
         }
         if (jobs.contains(FarmJob.fish)) {
-          add(HelperJobs.fishTrip(pond, c.level, roll, night: night));
+          add(HelperJobs.fishTrip(pond, w.level, roll, night: night));
         }
       }
       if (jobs.contains(FarmJob.water)) water = true;
       if (jobs.contains(FarmJob.carry)) carry = true;
-      if (jobs.contains(FarmJob.cultivate)) grow = math.max(grow, c.level);
+      if (jobs.contains(FarmJob.sow)) sow = true;
+      if (jobs.contains(FarmJob.till)) till += HelperJobs.tillPerTrip * n;
+      if (jobs.contains(FarmJob.cultivate)) grow = math.max(grow, w.level);
       // Vínculo por trabajar (+1 cada 10 vueltas; nunca baja).
-      final before = _trips[c.genome.seed] ?? 0;
-      _trips[c.genome.seed] = before + n;
-      final bond = HelperJobs.bondFrom(before, before + n);
-      if (bond > 0) c.bond = math.min(100.0, c.bond + bond);
+      final c = w.bond;
+      if (c != null && jobs.isNotEmpty) {
+        final before = _trips[w.seed] ?? 0;
+        _trips[w.seed] = before + n;
+        final bond = HelperJobs.bondFrom(before, before + n);
+        if (bond > 0) c.bond = math.min(100.0, c.bond + bond);
+      }
     }
     _savePlayer();
     if (items.isNotEmpty) toChest?.call(base.id, items);
-    // Cosechar y cargar solo si hay cofre con lugar adonde llevarlo.
-    final chests = build().chestsOf(base.id);
-    final room = chests.any((c) => c.$2.roomFor('huevo') > 0);
-    if (!room) {
+    // Cosechar y cuidar solo si hay cofre con lugar adonde llevarlo.
+    if (!_chestRoom(base.id)) {
       grow = 0;
       carry = false;
     }
-    if (!water && grow == 0 && !carry) return;
+    if (!water && grow == 0 && !carry && !sow && till == 0) return;
     _request({
       'k': 'ayudar',
       'b': base.id,
       'regar': water,
       'cultivar': grow,
       'cargar': carry,
+      if (sow) 'sembrar': true,
+      if (till > 0) 'arar': till,
     });
   }
 
@@ -1466,6 +1814,20 @@ class FarmController {
         v.put(key, recs, recs.length ~/ _stride, shadow: shadow, born: born);
       }
     }
+    for (final entry in _state.marks.entries) {
+      final base = b.bases[entry.key];
+      if (base == null || base.center.distanceTo(cam) > _drawRange) continue;
+      final shadow = base.center.distanceTo(cam) < _shadowRange;
+      for (final k in entry.value) {
+        final key = ('estaca', base.id, k);
+        keep.add(key);
+        final (i, j) = PlotRules.unkey(k);
+        final rec = _record(_cell(base, i, j), 1, FarmView.stake,
+            yaw: (k * 1.7) % 6.28);
+        final born = _shown.putIfAbsent(key, () => v.clock);
+        v.put(key, rec, 1, shadow: shadow, born: born);
+      }
+    }
     for (final c in _state.cages.values) {
       if (c.at.distanceTo(cam) > _drawRange) continue;
       final key = ('jaula', c.id);
@@ -1570,6 +1932,12 @@ class FarmController {
         camp.say('No se pudo arar');
       case 'sembrar':
         camp.say('No se pudo sembrar');
+      case 'estacar':
+        camp.say('Aquí no va una estaca (huerta llena o algo construido)');
+      case 'saco':
+        camp.say('El saco de esa semilla está lleno');
+      case 'contratar':
+        camp.say('No se pudo contratar');
       case 'armar':
         camp.say('Ya hay ${CageRules.maxPerWorld} jaulas en este mundo');
       case 'soltar':

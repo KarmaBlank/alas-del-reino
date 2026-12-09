@@ -3,6 +3,7 @@ import 'package:alas_del_reino/features/building/domain/mount_gear.dart';
 import 'package:alas_del_reino/features/building/domain/plants.dart';
 import 'package:alas_del_reino/features/creatures/domain/creature_family.dart';
 import 'package:alas_del_reino/features/farm/domain/farm_authority.dart';
+import 'package:alas_del_reino/features/farm/domain/farm_hands.dart';
 import 'package:alas_del_reino/features/farm/domain/farm_state.dart';
 import 'package:alas_del_reino/features/farm/domain/helper_jobs.dart';
 import 'package:alas_del_reino/features/farm/domain/plots.dart';
@@ -29,7 +30,7 @@ void main() {
               mount: MountKind.none,
               aquatic: false,
               size: 0.2),
-          {FarmJob.cultivate, FarmJob.mine});
+          {FarmJob.sow, FarmJob.cultivate, FarmJob.till, FarmJob.mine});
       // Las grandes cargan aunque no se monten; el ave no.
       expect(
           HelperJobs.of(
@@ -167,6 +168,115 @@ void main() {
       expect(Recipes.byId('alforjas_lana')!.result, GearItems.alforjas);
       final learned = Crafting().learnFrom(FarmItems.lana).map((r) => r.id);
       expect(learned, containsAll(['cuerda_lana', 'alforjas_lana']));
+    });
+  });
+
+  group('tareas, estacas, saco y gente (§9.2–§9.4)', () {
+    late BuildState build;
+    late FarmState state;
+    late FarmAuthority host;
+    Map<String, Object?>? ask(Map<String, Object?> r, double now,
+            [String who = 'yo']) =>
+        host.decide(r, now: now, who: who);
+    void run(Map<String, Object?> r, double now, [String who = 'yo']) =>
+        state.apply(ask(r, now, who)!, me: who);
+    setUp(() {
+      build = BuildState();
+      build.bases[1] =
+          BuildBase(1, Vector3(0, 100, 0), Vector3(0, 1, 0), 'Prueba');
+      state = FarmState();
+      host = FarmAuthority(state, () => build);
+    });
+
+    test('la lista de tareas: todo, aptitudes, descansa y despedir', () {
+      const skills = {FarmJob.water, FarmJob.fish};
+      expect(HelperJobs.cycle(skills),
+          ['todo', 'water', 'fish', 'descansa']);
+      expect(HelperJobs.next(skills, 'descansa'), 'todo');
+      expect(HelperJobs.next(HelperJobs.people, 'descansa', canFire: true),
+          HelperJobs.fire);
+      expect(HelperJobs.active(skills, 'todo'), skills);
+      expect(HelperJobs.active(skills, 'fish'), {FarmJob.fish});
+      expect(HelperJobs.active(skills, 'descansa'), isEmpty);
+      // Una tarea que ya no sabe cuenta como todo.
+      expect(HelperJobs.active(skills, 'till'), skills);
+      expect(HelperJobs.label('water'), 'Regar');
+    });
+
+    test('las estacas se aran de a 4 por vuelta, en orden', () {
+      final keys = [for (var i = 0; i < 6; i++) PlotRules.key(i, 0)];
+      run({'k': 'estacar', 'b': 1, 'c': keys, 'on': true}, 0);
+      expect(state.marksOf(1).length, 6);
+      run({'k': 'ayudar', 'b': 1, 'arar': HelperJobs.tillPerTrip}, 1);
+      expect(state.tilledIn(1), 4);
+      expect(state.marksOf(1).length, 2);
+      // Un viaje que se ve: solo esa celda.
+      run({'k': 'ayudar', 'b': 1, 'arar': 1, 'solo': [keys[5]]}, 2);
+      expect(state.plotsOf(1).containsKey(keys[5]), isTrue);
+      expect(state.marksOf(1), {keys[4]});
+      // Quitar la estaca; sobre lo arado no se pone.
+      run({'k': 'estacar', 'b': 1, 'c': [keys[4]], 'on': false}, 3);
+      expect(state.marksOf(1), isEmpty);
+      expect(ask({'k': 'estacar', 'b': 1, 'c': [keys[0]], 'on': true}, 4),
+          isNull);
+    });
+
+    test('sembrar del saco con el plan; lo que sobra de semilla al saco',
+        () {
+      final k = PlotRules.key(0, 0);
+      run({'k': 'arar', 'b': 1, 'c': [k]}, 0);
+      run({'k': 'sembrar', 'b': 1, 'c': [k], 'p': 'nabo_claro', 'n': 1}, 0);
+      final def = Plants.of('nabo_claro')!;
+      // Cosechada a mano: queda vacía con su plan.
+      run({'k': 'cosechar', 'b': 1, 'c': [k]}, def.growSec * 4);
+      expect(state.plotsOf(1)[k]!.plant, isNull);
+      expect(state.plotsOf(1)[k]!.plan, 'nabo_claro');
+      // Sin semillas en el saco no siembra.
+      expect(ask({'k': 'ayudar', 'b': 1, 'sembrar': true}, def.growSec * 4),
+          isNull);
+      run({'k': 'saco', 'b': 1, 'p': def.seed, 'n': 5}, def.growSec * 4);
+      expect(state.sackOf(1)[def.seed], 5);
+      run({'k': 'ayudar', 'b': 1, 'sembrar': true}, def.growSec * 4 + 1);
+      expect(state.plotsOf(1)[k]!.plant, 'nabo_claro');
+      expect(state.sackOf(1)[def.seed], 4);
+      // El saco tiene tope.
+      run({'k': 'saco', 'b': 1, 'p': def.seed, 'n': 99}, 0);
+      expect(state.sackOf(1)[def.seed], HelperJobs.sackMax);
+      // Se guarda.
+      final copy = FarmState()..loadJson(state.toJson());
+      expect(copy.sackOf(1), state.sackOf(1));
+      expect(copy.plotsOf(1)[k]!.plan, 'nabo_claro');
+    });
+
+    test('contratar: pago, un pariente por vecino, 3 por base', () {
+      Map<String, Object?> hire(String from) => {
+            'k': 'contratar',
+            'b': 1,
+            'n': 'Ilse $from',
+            'co': 0x336699,
+            'de': from,
+            'o': {'azada': 1, 'regadera': 1},
+          };
+      final fx = state.apply(ask(hire('a'), 5)!, me: 'yo');
+      expect(fx.spent, {'azada': 1, 'regadera': 1});
+      expect(state.handsAt(1).single.name, 'Ilse a');
+      expect(state.handsAt(1).single.who, 'yo');
+      expect(ask(hire('a'), 6), isNull);
+      run(hire('b'), 6);
+      run(hire('c'), 6);
+      expect(ask(hire('d'), 6), isNull);
+      // Tarea y despedir.
+      final h = state.handsAt(1).first;
+      run({'k': 'tarea', 'h': h.id, 'ta': 'water'}, 7);
+      expect(state.hands[h.id]!.jobs, {FarmJob.water});
+      expect(ask({'k': 'tarea', 'h': h.id, 'ta': 'fish'}, 7), isNull);
+      final copy = FarmState()..loadJson(state.toJson());
+      expect(copy.hands[h.id]!.task, 'water');
+      expect(FarmHand.fromJson(h.toJson())!.from, h.from);
+      run({'k': 'despedir', 'h': h.id}, 8);
+      expect(state.handsAt(1).length, 2);
+      // Sin la base no hay contrato.
+      expect(ask({...hire('z'), 'b': 9}, 9), isNull);
     });
   });
 }

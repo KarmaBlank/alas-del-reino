@@ -152,8 +152,9 @@ abstract final class PlotRules {
 /// sembrar y de los ratos mojados: nada avanza cuadro a cuadro.
 class PlotState {
   PlotState({this.plant, this.plantedAt = 0, this.tilledAt = 0,
-      List<(double, double)>? wet})
-      : wet = wet ?? [];
+      List<(double, double)>? wet, String? plan})
+      : wet = wet ?? [],
+        plan = plan ?? plant;
 
   /// Id de la planta (null: arada y vacía).
   String? plant;
@@ -161,6 +162,10 @@ class PlotState {
 
   /// Cuándo se aró (para que la tierra entre con fundido).
   double tilledAt;
+
+  /// Lo último que se sembró aquí (`granja.md` §9.2): queda al cosechar y
+  /// Sembrar lo repone.
+  String? plan;
 
   /// Ratos mojados [desde, hasta), en orden y sin solaparse.
   final List<(double, double)> wet;
@@ -212,6 +217,7 @@ class PlotState {
 
   void sow(String id, double now) {
     plant = id;
+    plan = id;
     plantedAt = now;
     // Lo mojado antes de sembrar sigue mojando lo que queda del rato.
     wet.removeWhere((w) => w.$2 <= now);
@@ -227,13 +233,16 @@ class PlotState {
         if (plant != null) 'p': plant,
         if (plant != null) 't': plantedAt,
         'a': tilledAt,
+        if (plan != null && plan != plant) 'pl': plan,
         if (wet.isNotEmpty) 'r': [for (final w in wet) [w.$1, w.$2]],
       };
 
   static PlotState fromJson(Object? m) {
     if (m is! Map) return PlotState();
     final p = m['p'] as String?;
+    final plan = m['pl'] as String?;
     return PlotState(
+      plan: plan != null && Plants.of(plan) != null ? plan : null,
       plant: p != null && Plants.of(p) != null ? p : null,
       plantedAt: (m['t'] as num?)?.toDouble() ?? 0,
       tilledAt: (m['a'] as num?)?.toDouble() ?? 0,

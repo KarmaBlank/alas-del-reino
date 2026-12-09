@@ -7,6 +7,7 @@ import 'package:flutter_scene/scene.dart'
     show Mesh, MeshGeometry, Node, PhysicallyBasedMaterial, ShadowCastingMode;
 import 'package:vector_math/vector_math.dart' as vm;
 
+import '../../creatures/domain/companion.dart';
 import '../../../app/render_layers.dart';
 import '../../camp/domain/night.dart';
 import '../../camp/presentation/camp_controller.dart';
@@ -207,7 +208,8 @@ class BuildingController implements ChestHost {
     if (d != null && coop.session == null) _state.loadJson(d);
     _walkers?.dispose();
     _walkers = StableWalkers(game.scene, FlightCreatureWorld(game.flightWorld))
-      ..workPoint = (c) => helperWorkPoint?.call(c);
+      ..workPoint = ((c) => helperWorkPoint?.call(c))
+      ..onWork = ((c, at) => helperOnWork?.call(c, at));
     _helpedUntil = -1;
   }
 
@@ -1232,6 +1234,14 @@ class BuildingController implements ChestHost {
   /// Adónde va a trabajar cada compañera del establo (la huerta o el
   /// corral, `granja.md` §9.1); null: pasea. Lo engancha la granja.
   WorkPoint? helperWorkPoint;
+
+  /// La compañera llegó a su trabajo (`granja.md` §9.3); la engancha la
+  /// granja, que hace ahí el trabajo.
+  void Function(Companion c, vm.Vector3 at)? helperOnWork;
+
+  /// Las compañeras del establo que se ven y dónde están (para la E).
+  Iterable<({Companion c, vm.Vector3 at})> get helpersShown =>
+      _walkers?.shown ?? const [];
 
   BuildBase? get _myStableBase {
     final id = _stableBase[_seed];

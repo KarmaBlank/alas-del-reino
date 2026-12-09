@@ -1,6 +1,7 @@
-# Spec: Granja — huerta con azada, animales de granja, corral, crianza, productos y criaturas ayudantes
+# Spec: Granja — huerta con azada, animales de granja, corral, crianza, productos y ayudantes (criaturas y gente contratada)
 
-Estado: **Aprobado** (2026-12-07). Lo que pidió el dueño cuenta como
+Estado: **Aprobado** (2026-12-07; §9 rehecho el 2026-12-08, pedido del
+dueño: ayudantes que se ven, tareas y gente contratada). Lo que pidió el dueño cuenta como
 aprobado; lo que quedaba abierto está en §12 con la recomendación, que es
 lo que se implementa.
 
@@ -301,79 +302,142 @@ dentro de un corral».
   con id propio (`Recipe.key`: `cuerda_lana`, `alforjas_lana`) porque
   dan lo mismo que otra receta.
 
-## 9. Criaturas ayudantes
+## 9. Ayudantes: criaturas y gente contratada
 
-### 9.1 Cómo encaja con la doma v2 (fase 5)
+Pedido del dueño (2026-12-08, Aprobado): «ayudantes que automatizan la
+granja, como en Ecos del Tiempo, con animales y también personas». Las
+ayudantes **hacen solas** el trabajo de la base y **se ve** quién hace
+qué. Asignarlas es claro: se mira a la ayudante y se aprieta E. Nada de
+grindeo: no hay sueldo diario ni hambre de la gente.
 
-- Regla de siempre: **una sola compañera afuera** contigo
-  (`CompanionParty.out`). Las del **establo** (`CompanionParty.stable`)
-  viven en la base de tu establo (`construccion.md` §9) y **trabajan
-  ahí**.
-- Cada compañera tiene un **oficio** que sale de su especie
-  (`HelperJobs.of(elementos, montura, acuática)`), sin elegirlo:
+### 9.1 Quién trabaja y qué sabe hacer (aptitud)
 
-| Oficio | Quién | Qué hace en la base (cada 120 s del mundo) |
-|---|---|---|
-| **Regar** | elemento Agua | moja toda la huerta de la base (cada celda plantada queda mojada 240 s) y las macetas (§9 de construcción) |
-| **Cultivar** | elemento Planta | cosecha lo maduro de la huerta y vuelve a sembrar con la semilla que dio; lo demás al cofre |
-| **Cargar** | montables de tierra o anfibias (y las grandes, tamaño ≥ 0,7) | lleva los **productos de los corrales** de la base al cofre |
-| **Minar** | elementos Tierra o Piedra | piedra 2–4, pedernal (1 de 2) y cristal (1 de 3) al cofre (antes «traer piedras») |
-| **Pescar** | acuáticas o montura de agua | si hay agua a < 30 u del centro de la base, 1 pez del catálogo por vuelta al cofre |
-| **Dar luz**, **traer plumas**, **recoger bayas** | Fuego/Luz, Viento, Planta | lo de `construccion.md` §9, sin cambios |
+- **Criaturas del establo**: las de tu establo (`CompanionParty.stable`)
+  trabajan en la base de tu establo (`construccion.md` §9). Una sola
+  afuera contigo (`CompanionParty.out`), como siempre.
+- **Gente contratada** (§9.4): trabaja en la base donde la contrataste.
+- Tope **10** trabajando por base, entre criaturas y gente
+  (`mundo_vivo.md` §5.3); gente, **3 por base**.
+- La **aptitud** sale de la especie (criaturas) o es la de todo peón
+  (gente):
 
-- Una compañera puede tener **dos oficios** (su elemento y su forma: una
-  montura acuática de agua riega y pesca).
-- **Progreso** (`criaturas.md` §17): la cantidad de cada vuelta crece con
-  el **nivel** (×(1 + 0,02 · (nivel − 1)), redondeado por tirada) y con
-  **4 o más corazones** de vínculo sale una tirada extra de lo «a veces».
-  Trabajar en la base **no** da experiencia (la XP sigue siendo de las
-  peleas) pero sí **vínculo**: +1 cada 10 vueltas (se suma al volver a
-  sacarla; nunca baja).
-- Tope **10** trabajando por base (`mundo_vivo.md` §5.3). Lejos del dueño
-  (> 2 000 u) la base duerme, como hoy; al volver se cuentan las vueltas
-  que faltan (como los ayudantes de Ecos).
-- **Se ve**: hasta 4 pasean (lo de hoy, `StableWalkers`); la que tiene
-  algo que hacer **camina a la huerta o al corral** (su punto de trabajo)
-  y se queda ahí 4–8 s antes de volver a pasear (una vuelta trabaja, la
-  siguiente pasea). Regar va a una celda sembrada; Cultivar, a una
-  madura; Cargar, a la tranquera de un corral con animales (la celda o
-  el corral cambian cada 20 s, por la semilla). Minar y Pescar no tienen
-  punto: pasean. Si en 25 s no llega, lo deja. Gancho:
-  `StableWalkers.workPoint` ← `BuildingController.helperWorkPoint` ←
-  `FarmController.workPoint`.
-- Implementación (`farm/domain/helper_jobs.dart`, `FarmController`):
-  - cada 120 s del mundo, quien tiene el establo cuenta las vueltas (≤ 5
-    de una vez) de sus compañeras del establo (≤ 10);
-  - Minar y Pescar dan cosas que van directo al cofre de la base
-    (`BuildingController.helpToChest`, el pedido `ayuda` de siempre);
-  - Regar, Cultivar y Cargar son el pedido `ayudar` de la granja: el
-    anfitrión decide el cambio `ayudado` (celdas mojadas, cosechadas y
-    vueltas a sembrar, animales cuyo producto se llevó) y lo cosechado o
-    cargado va al cofre. Cultivar y Cargar no trabajan si la base no
-    tiene un cofre con lugar (lo maduro y lo listo esperan);
-  - Pescar mira una vez por base si hay agua a ≤ 30 u (16 rumbos a 8,
-    16, 24 y 30 u) y saca un pez de esa agua (`FishCatalog.roll`);
-  - el vínculo ganado se suma a la compañera al momento y las vueltas se
-    guardan en `jugador_granja.json`.
-- «Traer piedras» del establo (`StableHelp`) ya no da piedras: ahora es
-  Minar, aquí.
+| Tarea | Qué hace en la base | Criaturas | Gente |
+|---|---|---|---|
+| **Arar** | ara las celdas que marcaste con estacas (§9.2) | Tierra o Piedra | sí |
+| **Sembrar** | siembra las celdas aradas vacías con lo que tenían (su «plan»), con semillas del **saco de semillas** de la base | Planta | sí |
+| **Regar** | moja lo sembrado (240 s) y las macetas | Agua | sí |
+| **Cosechar** | cosecha lo maduro y vuelve a sembrar con la semilla que dio; las semillas que sobran van al saco (hasta 30 de cada una), lo demás al cofre | Planta | sí |
+| **Cuidar animales** | junta los productos de los corrales y los lleva al cofre (antes «Cargar») | montables de tierra o anfibias, o grandes (≥ 0,7) | sí |
+| **Minar** | piedra 2–4, pedernal (1 de 2) y cristal (1 de 3) al cofre | Tierra o Piedra | no |
+| **Pescar** | un pez por vuelta si hay agua a ≤ 30 u | acuáticas o montura de agua | no |
+| **Dar luz**, **traer plumas**, **recoger bayas** | lo de `construccion.md` §9 | Fuego/Luz, Viento, Planta | no |
 
-### 9.2 Afuera, contigo
+- **Progreso** (`criaturas.md` §17), igual que antes: rinde ×(1 + 0,02 ·
+  (nivel − 1)); con 4 corazones, tirada extra de lo «a veces»; +1 de
+  vínculo cada 10 vueltas. La gente trabaja como nivel 10.
 
-- **Pescar**: si la compañera que llevas afuera tiene el oficio Pescar,
-  la **ventana para clavar** del minijuego de pesca dura **25 % más**
-  (el minijuego no tiene «zona buena»: es lo más parecido;
-  `HelperJobs.fishingBonus`, `FishingMinigame.windowScale`).
-- **Cargar**: la compañera de carga afuera suma **+4 casillas** a las
-  alforjas del ave (con las alforjas puestas: 14 en vez de 10;
-  `MountGear.carrier`, `helperSlots`). Si se va, lo que quedó en esas 4
-  se ve y se puede sacar, pero no entra más (`bagRoom`, `putInBags`,
-  `shownSlots`).
-- **Minar**: con la compañera que mina afuera, **1 de cada 3** bloques
-  que rompes con el pico (`picar.md`) da uno más de lo mismo
-  (`HelperJobs.mineEvery`, `DigController.onDig` encadenado).
-- El menú de criaturas (`menu_criaturas.md`) muestra el oficio con
-  `HelperJobs.describe` (qué hace en la base y afuera).
+### 9.2 Asignar (claro, sin menús)
+
+- Cada ayudante tiene una **tarea**: **«Todo lo que sabe»** (de
+  entrada), **una** de sus aptitudes, o **«Descansa»**.
+- **E mirando a la ayudante** en la base (a ≤ 2,5 u): pasa a la tarea
+  siguiente de la lista (Todo → cada aptitud → Descansa → Todo). El
+  aviso dice «E  Lila: Regar · cambiar tarea» y, al cambiar, «Lila ahora:
+  Regar». Las criaturas que no pasean (aves, peces) se asignan igual
+  desde el menú de criaturas más adelante; mientras, hacen «Todo».
+- La gente tiene además **«¿Despedir?»** después de «Descansa»: con E
+  ahí se va (vuelve a su aldea; no devuelve el pago). Si te alejas, la
+  pregunta se olvida y queda en «Todo».
+- **Estacas** (para Arar): con la **azada**, **clic derecho sobre el
+  pasto** pone o quita una estaca en esa celda. Solo donde se podría
+  arar (§4.2:
+  base, sin agua, pendiente, arena o nieve). Tope: lo arado más lo
+  marcado ≤ 96 por base. Una estaca es un palito con cinta.
+- **Saco de semillas**: cada base tiene uno (no ocupa lugar). Lo llenan
+  las cosechas de las ayudantes; también **clic con semillas en la mano
+  sobre una celda ya sembrada** guarda 5 de esas semillas en el saco
+  («Saco: nabo claro ×12»). El aviso al apuntar con semillas lo dice.
+- **Plan de la celda**: lo último que se sembró ahí (lo cosechado a
+  mano queda arado y vacío con su plan; Sembrar lo repone).
+
+### 9.3 Que se vea
+
+- Las que pasean (hasta 4 criaturas, `StableWalkers`, y toda la gente
+  de la base) **caminan a su trabajo**: una celda para arar, sembrar,
+  regar o cosechar, o la tranquera de un corral. Al llegar se quedan
+  4–8 s (criaturas con la cabeza gacha; gente agachándose) y **en ese
+  momento** pasa: la celda se ara (tierra que salta), se siembra, se
+  moja (gotas azules) o se cosecha; el corral queda sin productos.
+  Elige su trabajo entre todo lo que hay por hacer de sus tareas (cambia
+  cada 20 s, por su semilla); si no hay nada, pasea. Es un pedido
+  `ayudar` con **solo esa celda o ese corral**.
+- Además, cada **120 s** del mundo, la base cuenta las vueltas de todas
+  (lo de antes, para las que no se ven, las que trabajan lejos de la
+  cámara y las que no pasean): Regar moja todo, Cosechar todo lo maduro,
+  Sembrar todo lo vacío con plan y semilla en el saco, Arar **hasta 4**
+  estacas por ayudante, Cuidar todos los corrales, Minar y Pescar al
+  cofre. Lejos (> 2 000 u del dueño) la base duerme.
+- Cosechar y Cuidar no trabajan si la base no tiene cofre con lugar.
+- La gente se dibuja como los aldeanos (`PersonMesh`: cuerpo con el
+  color de su ropa y cabeza), camina a 0,5 u/s y de noche (22–6 h) se
+  queda junto al establo o al centro de la base, quieta.
+
+### 9.4 Contratar gente
+
+- En una **aldea** o en el **pueblo de la tortuga**, hablando con un
+  **vecino** (rol `neighbor`) con **amistad ≥ 30**, sale la opción
+  «Contratar a un pariente para tu base». No hay monedas en el juego: se
+  le **dan sus herramientas**, una **azada** y una **regadera** de tu
+  mochila (una vez; no hay sueldo).
+- Viene un **pariente** (no el vecino, que sigue en su aldea): nombre de
+  la cultura de la aldea (`NameGen`, por la semilla), ropa del color del
+  vecino. «Mira, mi sobrina Ilse busca trabajo. Va a tu base.» Cada
+  vecino recomienda a **uno** solo.
+- Va a **la base más cercana a ti** (a ≤ 2 000 u; si no, la del establo;
+  en coop las bases son de todos). Si no hay base, esa base ya tiene 3,
+  falta amistad o no llevas azada y regadera, la opción lo dice.
+- Hace las tareas de la gente (§9.1) con la misma regla de asignar.
+
+### 9.5 Afuera, contigo
+
+- **Pescar**: la **ventana para clavar** dura **25 % más**
+  (`HelperJobs.fishingBonus`, `FishingMinigame.windowScale`).
+- **Cuidar animales** (antes Cargar): **+4 casillas** en las alforjas
+  del ave (14 en vez de 10; `MountGear.carrier`, `helperSlots`). Si se
+  va, lo que quedó se ve y se saca, pero no entra más.
+- **Minar**: **1 de cada 3** bloques que rompes con el pico da uno más
+  (`HelperJobs.mineEvery`, `DigController.onDig`).
+- El menú de criaturas muestra la aptitud con `HelperJobs.describe`.
+
+### 9.6 Implementación y coop
+
+- Dominio (`farm/domain/helper_jobs.dart`, `farm_state.dart`,
+  `farm_authority.dart`):
+  - `FarmJob`: `till`, `sow`, `water`, `cultivate` (Cosechar), `carry`
+    (Cuidar animales), `mine`, `fish`. `HelperJobs.of` (criaturas),
+    `HelperJobs.people`, `HelperJobs.cycle` (la lista de tareas) y
+    `HelperJobs.active` (qué hace con su tarea).
+  - `FarmState`: `marks` (estacas por base), `sacks` (saco de semillas
+    por base), `PlotState.plan`, `hands` (gente contratada: id, nombre,
+    color, base, de quién vino, quién la contrató y su tarea).
+  - Pedidos nuevos: `estacar` (poner o quitar), `saco` (guardar
+    semillas), `contratar`, `tarea` (de la gente), `despedir`; `ayudar`
+    lleva `arar` (cuántas estacas), `sembrar`, `regar`, `cultivar`
+    (nivel), `cargar` y, para los viajes que se ven, `solo` (las celdas)
+    o `pen` (el corral). Cambios: `estacada`, `ensacado`, `contratada`,
+    `tareada`, `despedida`, `ayudado` (con `ar` aradas y `se` sembradas).
+- **Coop**: todo lo de la base (estacas, saco, plan, gente y sus tareas)
+  lo decide el anfitrión y lo ven todos igual. Las criaturas son de cada
+  jugador: su tarea se guarda con su dueño (`jugador_granja.json`) y
+  cada PC pide el trabajo de las suyas; la gente la hace trabajar la PC
+  de quien la contrató (si no está, la base duerme). Los paseos se
+  dibujan en cada PC (como los animales del corral); lo que hacen llega
+  igual a todas.
+- Presentación: `FarmController` (asignar, estacas, viajes),
+  `farm_hands.dart` (la gente que camina), `StableWalkers.onWork` (la
+  criatura llegó a su trabajo) y `StableWalkers.shown` (dónde está cada
+  una, para la E), `VillageController.extraOptions` (la opción de
+  contratar).
 
 ## 10. Coop y guardado
 
@@ -384,8 +448,9 @@ dentro de un corral».
   `jaula` (armada, levantada, vaciada), `ida` (cazado o capturado:
   «ido hasta»), `entra` (al corral), `sale` (cargado a la mano),
   `limpia` (bases y corrales que la construcción ya borró),
-  `comida` (enamorar, cría), `recogido`, `ayuda` (lo de los
-  ayudantes en la huerta y los corrales).
+  `comida` (enamorar, cría), `recogido`, `ayudado` (lo de los
+  ayudantes en la huerta y los corrales), `estacada`, `ensacado`,
+  `contratada`, `tareada`, `despedida` (§9.6).
 - **Mundo** (lo escribe el anfitrión o quien juega solo):
   `mundos/<semilla>/granja.json`: huerta por base, corrales con sus
   animales, jaulas y los animales idos. A lo más cada 20 s y al salir.
@@ -434,8 +499,9 @@ dentro de un corral».
    producto). Más después.
 5. **¿Los animales tienen hambre?** No (chill): dan productos siempre;
    la comida es para atraer y criar.
-6. **Oficio**: sale de la especie, no se elige (menos menús); el progreso
-   de la doma v2 lo hace rendir más.
+6. **Oficio**: la aptitud sale de la especie; desde el 2026-12-08 se
+   elige la **tarea** entre sus aptitudes con E mirándola (§9.2), sin
+   menús. El progreso de la doma v2 lo hace rendir más.
 7. **Corral como pieza única** (y no cercas que encierran): siempre
    funciona, se ve bien y se guarda como cualquier pieza.
 
@@ -454,7 +520,10 @@ dentro de un corral».
 - Productos: acumular hasta 3, recoger, crías sin productos.
 - Ayudantes: oficios por especie (dos oficios), cantidad por nivel,
   tirada extra con 4 corazones, regar y cultivar la huerta, cargar
-  productos, minar, pescar con agua cerca, tope 10; afuera: alforjas de
+  productos, minar, pescar con agua cerca, tope 10; tareas (ciclo,
+  activas), estacas que se aran, sembrar desde el saco, semillas que
+  sobran al saco, contratar (amistad, pago, tope 3, un pariente por
+  vecino), despedir, viajes con solo una celda; afuera: alforjas de
   14 con la de carga, el bloque extra de la que mina, recetas de lana.
 - Coop: los cambios aplicados en dos estados dan lo mismo; ida y vuelta
   por JSON.

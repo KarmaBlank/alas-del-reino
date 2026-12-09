@@ -2,16 +2,23 @@ import '../../building/domain/plants.dart';
 import '../../creatures/domain/creature_family.dart';
 import '../../fishing/domain/fish_catalog.dart';
 
-/// Los oficios de las criaturas en la granja (`granja.md` §9).
+/// Las tareas de las ayudantes en la granja (`granja.md` §9.1). El orden
+/// es el de la lista de tareas al asignar (§9.2).
 enum FarmJob {
+  /// Ara las celdas con estaca (Tierra o Piedra; la gente).
+  till,
+
+  /// Siembra lo arado vacío con su plan, del saco de semillas (Planta).
+  sow,
+
   /// Riega la huerta (elemento Agua).
   water,
 
   /// Cosecha lo maduro y vuelve a sembrar (elemento Planta).
   cultivate,
 
-  /// Lleva los productos de los corrales al cofre (montables de tierra,
-  /// anfibias o grandes).
+  /// Cuida los animales: lleva los productos de los corrales al cofre
+  /// (montables de tierra, anfibias o grandes; antes «Cargar»).
   carry,
 
   /// Piedra, pedernal y cristal (Tierra o Piedra; antes «traer piedras»).
@@ -19,6 +26,13 @@ enum FarmJob {
 
   /// Un pez por vuelta si hay agua cerca (acuáticas o montura de agua).
   fish,
+}
+
+/// La tarea asignada a una ayudante (§9.2): todo lo que sabe, una de sus
+/// aptitudes o descansa. Se guarda como texto: `todo`, el nombre de la
+/// tarea (`water`…) o `descansa`.
+abstract final class HelperTask {
+  static const all = 'todo', rest = 'descansa';
 }
 
 /// Qué hace cada compañera, cuánto y cómo se dice. Dart puro: no lee la
@@ -47,7 +61,7 @@ abstract final class HelperJobs {
   /// El bloque número [broken] (desde 1) da uno más.
   static bool mineBonus(int broken) => broken > 0 && broken % mineEvery == 0;
 
-  /// Los oficios de una especie: salen de su elemento y su forma.
+  /// Las aptitudes de una especie: salen de su elemento y su forma.
   static Set<FarmJob> of({
     required Iterable<CreatureElement> elements,
     required MountKind mount,
@@ -57,8 +71,10 @@ abstract final class HelperJobs {
     for (final e in elements)
       ...switch (e) {
         CreatureElement.water => const [FarmJob.water],
-        CreatureElement.plant => const [FarmJob.cultivate],
-        CreatureElement.earth || CreatureElement.stone => const [FarmJob.mine],
+        CreatureElement.plant => const [FarmJob.sow, FarmJob.cultivate],
+        CreatureElement.earth ||
+        CreatureElement.stone =>
+          const [FarmJob.till, FarmJob.mine],
         _ => const <FarmJob>[],
       },
     if (mount == MountKind.land ||
@@ -67,6 +83,83 @@ abstract final class HelperJobs {
       FarmJob.carry,
     if (aquatic || mount == MountKind.water) FarmJob.fish,
   };
+
+  /// Lo que sabe hacer toda la gente contratada (§9.4): la huerta y los
+  /// animales, no minar ni pescar.
+  static const people = {
+    FarmJob.till,
+    FarmJob.sow,
+    FarmJob.water,
+    FarmJob.cultivate,
+    FarmJob.carry,
+  };
+
+  /// La gente trabaja como una compañera de este nivel.
+  static const peopleLevel = 10;
+
+  /// Gente por base (§9.1).
+  static const peoplePerBase = 3;
+
+  /// Estacas que ara cada ayudante por vuelta de 120 s (§9.3).
+  static const tillPerTrip = 4;
+
+  /// Tope de cada semilla en el saco de la base.
+  static const sackMax = 30;
+
+  /// Semillas que se guardan en el saco con un clic (§9.2).
+  static const sackPut = 5;
+
+  /// La lista de tareas para asignar (§9.2): todo, cada aptitud en orden,
+  /// descansa y, si [canFire] (gente), «¿despedir?».
+  static List<String> cycle(Set<FarmJob> skills, {bool canFire = false}) => [
+        HelperTask.all,
+        for (final j in FarmJob.values)
+          if (skills.contains(j)) j.name,
+        HelperTask.rest,
+        if (canFire) fire,
+      ];
+
+  /// La tarea de «¿despedir?» (solo la gente; no se guarda).
+  static const fire = 'despedir';
+
+  /// La tarea que sigue a [task] en la lista.
+  static String next(Set<FarmJob> skills, String task, {bool canFire = false}) {
+    final l = cycle(skills, canFire: canFire);
+    final i = l.indexOf(task);
+    return l[(i + 1) % l.length];
+  }
+
+  /// Qué hace con la tarea [task]: todo lo que sabe, una sola o nada.
+  /// Una tarea que ya no sabe (o rara) cuenta como todo.
+  static Set<FarmJob> active(Set<FarmJob> skills, String task) {
+    if (task == HelperTask.rest || task == fire) return const {};
+    for (final j in FarmJob.values) {
+      if (j.name == task) return skills.contains(j) ? {j} : skills;
+    }
+    return skills;
+  }
+
+  /// El nombre de la tarea para los avisos.
+  static String label(String task) => switch (task) {
+        HelperTask.all => 'Todo lo que sabe',
+        HelperTask.rest => 'Descansa',
+        fire => '¿Despedir? (E otra vez)',
+        _ => FarmJob.values
+                .where((j) => j.name == task)
+                .map(jobName)
+                .firstOrNull ??
+            'Todo lo que sabe',
+      };
+
+  static String jobName(FarmJob j) => switch (j) {
+        FarmJob.till => 'Arar',
+        FarmJob.sow => 'Sembrar',
+        FarmJob.water => 'Regar',
+        FarmJob.cultivate => 'Cosechar',
+        FarmJob.carry => 'Cuidar animales',
+        FarmJob.mine => 'Minar',
+        FarmJob.fish => 'Pescar',
+      };
 
   /// Cuánto rinde a [level]: ×(1 + 0,02 · (nivel − 1)).
   static double scale(int level) => 1 + 0.02 * (level - 1).clamp(0, 99);
@@ -131,18 +224,28 @@ abstract final class HelperJobs {
         for (final j in FarmJob.values)
           if (jobs.contains(j))
             switch (j) {
+              FarmJob.till => (
+                  job: 'Arar',
+                  base: 'Ara las celdas con estaca',
+                  out: '—',
+                ),
+              FarmJob.sow => (
+                  job: 'Sembrar',
+                  base: 'Siembra lo arado vacío con semillas del saco',
+                  out: '—',
+                ),
               FarmJob.water => (
                   job: 'Regar',
                   base: 'Moja la huerta y las macetas cada 2 min',
                   out: '—',
                 ),
               FarmJob.cultivate => (
-                  job: 'Cultivar',
+                  job: 'Cosechar',
                   base: 'Cosecha lo maduro y vuelve a sembrar',
                   out: '—',
                 ),
               FarmJob.carry => (
-                  job: 'Cargar',
+                  job: 'Cuidar animales',
                   base: 'Lleva huevos, lana, leche y trufas al cofre',
                   out: '+4 casillas en las alforjas del ave',
                 ),
