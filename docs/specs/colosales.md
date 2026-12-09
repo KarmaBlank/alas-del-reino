@@ -541,3 +541,20 @@ ante el jugador; en el código siguen siendo `Colossus*`.
   mismo lugar del cuerpo tras caminar), los choques transformados
   coinciden con los armados en el mundo, y la guarda rechaza piezas
   fuera del claro, junto al pueblo y junto a la piedra.
+
+### 11.8 Encontrarlos y probarlos (2026-12-08)
+
+Pedido para probar en release: «volé un rato y no encontré ninguno».
+
+- **Brújula**: cada titán a ≤ 3 km del viajero aparece en la brújula
+  con su nombre (como el claro de práctica: más allá del borde del radar,
+  pegado al borde en su dirección). Sirve también al dueño para
+  encontrarlo.
+- **F11, solo con `--prueba`**: lleva al viajero junto al titán más
+  cercano, a ~60 u de su costado derecho, mirándolo:
+  - montado, en el aire a la altura del lomo + 30 u (el ave sigue
+    volando, girada hacia él);
+  - a pie, en el suelo junto a él (como el viaje rápido: sin caída), con
+    el ave al lado.
+  Otra vez F11 antes de 30 s pasa al siguiente de los tres. Sin
+  `--prueba` la tecla no hace nada.

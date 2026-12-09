@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
+import '../../../core/session/test_mode.dart';
 import '../../coop/presentation/coop_controller.dart';
 import '../../interaction/domain/interact_target.dart';
 import '../../planet/domain/planet_config.dart';
@@ -90,6 +91,9 @@ class ColossusController {
     TitanStore? store,
   }) : _store = store ?? TitanStore() {
     game.onColossusFrame = _frame;
+    // F11 en `--prueba` (§11.8): aparecer junto a un titán.
+    final previousSpawn = game.spawnSpot;
+    game.spawnSpot = () => _jumpSpot ?? previousSpawn?.call();
     final c = coop;
     if (c != null) {
       final previous = c.onGame;
@@ -543,6 +547,82 @@ class ColossusController {
         },
       );
     }
+  }
+
+  // ── Brújula y atajo de prueba (§11.8) ─────────────────────────────
+
+  /// Hasta dónde marca la brújula a un titán (u).
+  static const compassReach = 3000.0;
+
+  /// Los titanes a ≤ [compassReach] del viajero, para la brújula (ids
+  /// negativos, propios).
+  List<({int id, String name, vm.Vector3 at})> radarBlips() {
+    final me = game.localState.active.position;
+    return [
+      for (final l in _live)
+        if (l.walker.center.distanceTo(me) <= compassReach)
+          (
+            id: -20 - l.kind.index,
+            name: l.kind.label,
+            at: l.walker.center.clone(),
+          ),
+    ];
+  }
+
+  /// Cuál toca en el próximo F11, y cuándo fue el último.
+  int _jumpNext = -1;
+  double _jumpAt = -100;
+  (vm.Vector3, vm.Vector3)? _jumpSpot;
+
+  /// F11 en `--prueba`: deja al viajero a ~60 u del costado del titán
+  /// más cercano, a la altura de su lomo y mirándolo (montado, en el
+  /// aire; a pie, en el suelo, sin caída). Otra vez F11 (antes de 30 s)
+  /// pasa al siguiente de los tres. false si no es `--prueba`.
+  bool testJump() {
+    if (!TestMode.on) return false;
+    if (_live.isEmpty) {
+      say?.call('Los titanes todavía no caminan');
+      return true;
+    }
+    final s = game.localState;
+    final me = s.active.position;
+    final _Live l;
+    if (_jumpNext >= 0 && _clock - _jumpAt < 30) {
+      l = _live[_jumpNext % _live.length];
+    } else {
+      l = _live.reduce(
+        (a, b) =>
+            a.walker.center.distanceTo(me) <= b.walker.center.distanceTo(me)
+            ? a
+            : b,
+      );
+    }
+    _jumpNext = _live.indexOf(l) + 1;
+    _jumpAt = _clock;
+    final w = l.walker, k = l.kind;
+    // A su derecha, por fuera del caparazón.
+    final side = k.shellW * k.scale + 60;
+    final foot = w.center + w.right * side;
+    final up = foot.normalized();
+    final toward = w.center - foot;
+    final look = (toward - up * toward.dot(up))..normalize();
+    if (s.mounted) {
+      final ground = game.flightWorld.surfaceRadius(up);
+      final air = up * (ground + k.plazaY * k.scale + 30);
+      game.carry(air - s.active.position);
+      final body = s.active;
+      final f = body.forward - body.up * body.forward.dot(body.up);
+      final ang = math.atan2(f.cross(look).dot(body.up), f.dot(look));
+      // El signo del giro de `turnBy`, comprobado con el mismo cuaternión.
+      final t = vm.Quaternion.axisAngle(body.up, ang).rotated(f.normalized());
+      game.turnBy(t.dot(look) > 0.99 ? ang : -ang);
+    } else {
+      _jumpSpot = (foot, w.center.clone());
+      game.respawn();
+      _jumpSpot = null;
+    }
+    say?.call('Prueba: junto a la ${k.label} · F11 el siguiente');
+    return true;
   }
 
   // ── Rutas ──────────────────────────────────────────────────────────

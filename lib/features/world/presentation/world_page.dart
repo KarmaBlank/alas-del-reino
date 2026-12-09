@@ -503,6 +503,8 @@ class _WorldPageState extends State<WorldPage> {
     _coop.extraBlips = () => [
           ...?shrineBlips?.call(),
           ..._practice.radarBlips(),
+          // Los titanes a ≤ 3 km (`colosales.md` §11.8).
+          ..._colossus.radarBlips(),
         ];
     // El viajero nuevo aparece mirando al claro (`tutorial_combate.md`
     // §2.1); la marca ◇ sobre la pieza va en [PracticeMarks].
@@ -710,6 +712,11 @@ class _WorldPageState extends State<WorldPage> {
     }
     if (key == LogicalKeyboardKey.f10) {
       _camp.toggleHud();
+      return KeyEventResult.handled;
+    }
+    // `--prueba`: junto al titán más cercano; otra vez, el siguiente
+    // (`colosales.md` §11.8).
+    if (key == LogicalKeyboardKey.f11 && _colossus.testJump()) {
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.keyM) {
