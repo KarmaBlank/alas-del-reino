@@ -1,8 +1,27 @@
-/// Aliento bajo el agua (`pesca_y_cocina.md` §5.3). Sin daño: al
-/// acabarse, el jugador sube solo.
+import 'dart:math' as math;
+
+/// Oxígeno bajo el agua (`pesca_y_cocina.md` §5.3): baja buceando, se
+/// llena arriba y, vacío, duele poco a poco ([drownPerSec]).
 class Breath {
   static const baseSec = 30.0;
   static const refillSec = 3.0;
+
+  /// Vida por segundo que se pierde sin oxígeno (de 100: 25 s).
+  static const drownPerSec = 4.0;
+
+  /// Barra (§5.3): fundido de entrada y salida (1/s) y cuánto sigue a la
+  /// vista después de llenarse (s).
+  static const fadeRate = 6.0, lingerSec = 1.0;
+
+  /// Visibilidad de la barra (0–1).
+  double shown = 0;
+  double _fullFor = lingerSec;
+
+  /// Daño de este paso de [dt]: [drownPerSec]·dt si está vacío bajo el
+  /// agua (y no [free]), si no 0.
+  static double drownDamage(double dt,
+          {required bool underwater, required bool empty, bool free = false}) =>
+      underwater && empty && !free ? drownPerSec * dt : 0;
 
   /// Segundos que quedan.
   double left = baseSec;
@@ -33,5 +52,8 @@ class Breath {
     } else {
       left = (left + max / refillSec * dt).clamp(0.0, max);
     }
+    _fullFor = full ? _fullFor + dt : 0;
+    final want = _fullFor < lingerSec ? 1.0 : 0.0;
+    shown += (want - shown) * (1 - math.exp(-fadeRate * dt));
   }
 }

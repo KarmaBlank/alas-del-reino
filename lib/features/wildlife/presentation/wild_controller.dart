@@ -110,8 +110,8 @@ class WildHud {
   /// Carga del lance (−1: no se carga).
   double charge = -1;
 
-  /// Aliento 0–1 (−1: lleno, no se muestra).
-  double breath = -1;
+  /// Oxígeno 0–1 y qué tanto se ve la barra (0: oculta, §5.3).
+  double breath = 1, breathAlpha = 0;
 
   /// Efectos activos (texto corto con el tiempo).
   List<String> meals = const [];
@@ -249,6 +249,7 @@ class WildController {
     _updateAmbient(dt);
     _updateFishing(dt);
     _updateSchools(dt);
+    _findHandFish();
     _draw();
     _updateHud();
 
@@ -379,28 +380,26 @@ class WildController {
 
   static String _effectName(MealEffectKind k) => switch (k) {
         MealEffectKind.regen => 'Vida más rápido',
-        MealEffectKind.breath => 'Aliento ×2',
+        MealEffectKind.breath => 'Oxígeno ×2',
         MealEffectKind.nightSight => 'Ves mejor de noche',
         MealEffectKind.mountStamina => 'Montura: más estamina',
         MealEffectKind.companionEndurance => 'Compañera: más aguante',
         MealEffectKind.companionStrength => 'Compañera: más fuerza',
       };
 
-  // ── Aliento (§5.3) ─────────────────────────────────────────────────
+  // ── Oxígeno (§5.3) ─────────────────────────────────────────────────
 
   void _updateBreath(double dt) {
     final ride = game.localState;
-    final rider = ride.rider;
-    final under = rider.isDiving;
+    final under = ride.rider.isDiving;
+    // Montado (ave o criatura) no baja: la buceadora lleva su burbuja.
+    final free = ride.mounted || game.onCreature;
     breath.step(dt,
-        underwater: under,
-        free: ride.mounted,
-        multiplier: buffs.breathMultiplier);
-    if (under && breath.empty && !ride.mounted) {
-      // Sin aliento: sube solo, sin daño.
-      rider.position = rider.position + rider.up * (1.8 * dt);
-      rider.climb = math.max(rider.climb, 1.8);
-    }
+        underwater: under, free: free, multiplier: buffs.breathMultiplier);
+    // Vacío: duele poco a poco, sin sacudida (ya no sube solo).
+    final hurt = Breath.drownDamage(dt,
+        underwater: under, empty: breath.empty, free: free);
+    if (hurt > 0) game.hurtPlayer(hurt);
   }
 
   // ── Fauna (§3) ─────────────────────────────────────────────────────
@@ -1479,30 +1478,57 @@ class WildController {
     }
   }
 
+  /// El pez a mano buceando (§5.2), o null; lo busca [_findHandFish].
+  SchoolFish? _handFish;
+  FishSchool? _handSchool;
+  final vm.Vector3 _look = vm.Vector3.zero();
+
+  /// Busca el pez a mano: delante de los ojos y dentro de la mirada.
+  void _findHandFish() {
+    _handFish = null;
+    _handSchool = null;
+    final ride = game.localState;
+    if (!ride.rider.isDiving || ride.mounted || _schoolsFade < 0.5) return;
+    final cam = game.cameraNode.globalTransform;
+    _look.setValues(cam.storage[8], cam.storage[9], cam.storage[10]);
+    if (_look.length2 < 1e-8) return;
+    _look.normalize();
+    final eye = game.cameraPosition;
+    var best = double.infinity;
+    for (final list in _schools.values) {
+      for (final s in list) {
+        final f = s.inReach(eye, _look);
+        if (f == null) continue;
+        final d = f.position.distanceToSquared(eye);
+        if (d < best) {
+          best = d;
+          _handFish = f;
+          _handSchool = s;
+        }
+      }
+    }
+  }
+
   bool _onInteractFirst() {
     final rider = game.localState.rider;
     if (!rider.isDiving || game.localState.mounted) return false;
-    _tmp
-      ..setFrom(_pos)
-      ..addScaled(_up, 0.08)
-      ..addScaled(_fwd, 0.1);
-    for (final list in _schools.values) {
-      for (final s in list) {
-        final f = s.grabbable(_tmp, _speed);
-        if (f == null) continue;
-        s.fish.remove(f);
-        final until = camp.worldAge + 300;
-        state.kill(f.id, until);
-        _dirty = true;
-        camp.receive({s.def.itemId: 1});
-        camp.say('¡Agarraste ${s.def.name.toLowerCase()}!');
-        coop.session?.sendGame({'k': 'f8caza', 'i': f.id, 'h': until});
-        return true;
-      }
+    _findHandFish();
+    final f = _handFish, s = _handSchool;
+    // Sin pez a mano, la E no es de la pesca (§5.2).
+    if (f == null || s == null) return false;
+    if (_speed > FishSchool.scareSpeed) {
+      camp.say('Nada despacio para agarrarlo');
+      return true;
     }
-    // Ninguno a mano: si van rápido, avisarlo.
-    if (_speed > FishSchool.scareSpeed) camp.say('Despacio, se asustan');
-    return false;
+    s.fish.remove(f);
+    final until = camp.worldAge + 300;
+    state.kill(f.id, until);
+    _dirty = true;
+    camp.receive({s.def.itemId: 1});
+    camp.say('¡Agarraste ${s.def.name.toLowerCase()}!');
+    coop.session?.sendGame({'k': 'f8caza', 'i': f.id, 'h': until});
+    _handFish = null;
+    return true;
   }
 
   // ── Dibujo ─────────────────────────────────────────────────────────
@@ -1876,7 +1902,8 @@ class WildController {
       ..caught = _landT >= FishLanding.flySec * 0.6 ? _caughtText : null
       ..caughtAlpha = _landT < 0 ? 0 : FishLanding.alpha(_landT)
       ..charge = fishing.phase == FishPhase.charging ? fishing.power : -1
-      ..breath = breath.full ? -1 : breath.fraction;
+      ..breath = breath.fraction
+      ..breathAlpha = breath.shown;
     // Efectos (texto solo cuando cambia el minuto).
     final key = [
       for (final a in buffs.active) '${a.kind.index}:${(a.left / 60).ceil()}',
@@ -1901,9 +1928,11 @@ class WildController {
             ? 'Se cansó: mantén clic para recoger'
             : _pullSentence(),
       };
-    } else if (game.localState.rider.isDiving && _schoolsFade > 0.5) {
-      camp.prompt.value =
-          _speed > FishSchool.scareSpeed ? 'Nada despacio' : 'E  Agarrar un pez';
+    } else if (_handFish != null && _handSchool != null) {
+      // Solo con un pez a mano (§5.2); sin pez, ningún aviso.
+      camp.prompt.value = _speed > FishSchool.scareSpeed
+          ? 'Nada despacio para agarrarlo'
+          : 'E  Agarrar ${_handSchool!.def.name.toLowerCase()}';
     }
     hudTick.value++;
   }

@@ -1470,6 +1470,19 @@ class WorldGame {
                 walkSpeed: _physics.tuning.walkSpeed,
                 runSpeed: _physics.tuning.runSpeed));
       }
+      // Buceando a pie: nado libre hacia donde miras, también arriba o
+      // abajo (`pesca_y_cocina.md` §5.5).
+      if (body.isDiving &&
+          !_onCreature &&
+          heading.length2 > 0.5 &&
+          !autopilot &&
+          !birdDemo) {
+        final up = body.up;
+        final pitch = _followCamera.lookPitch;
+        final look = heading * math.cos(pitch) - up * math.sin(pitch);
+        walk = look * input.pitch + up.cross(heading) * input.turn;
+        if (walk.length > 1) walk.normalize();
+      }
       crouch.step(step,
           held: crouchHeld,
           allowed: body.isGrounded &&
@@ -1527,8 +1540,10 @@ class WorldGame {
             action: input.action || _actionLatch,
             interact: _interactLatch,
             dodge: _dodgeLatch && _deathT < 0,
-            // C montado en una de agua: bucea (`mount.md` §18.4).
-            descend: crouchHeld && _onCreature,
+            // C montado en una de agua: bucea (`mount.md` §18.4); a pie,
+            // en el agua o buceando, también (`pesca_y_cocina.md` §5.5).
+            descend: crouchHeld &&
+                (_onCreature || _sim.rider.inWater || _sim.rider.isDiving),
           ),
           _clock.step,
         );

@@ -107,7 +107,8 @@ abstract final class PlayerSnapshot {
       d.setFloat32(o, v);
       o += 4;
     }
-    d.setUint8(o, f.inWater ? 1 : 0);
+    // Bit 1: en el agua; bit 2: flotando (`pesca_y_cocina.md` §5.4).
+    d.setUint8(o, (f.inWater ? 1 : 0) | (f.afloat ? 2 : 0));
     return o + 1;
   }
 
@@ -138,7 +139,8 @@ abstract final class PlayerSnapshot {
       ..tumble = next()
       ..lift = next()
       ..flapPower = next()
-      ..inWater = d.getUint8(o) != 0;
+      ..inWater = d.getUint8(o) & 1 != 0
+      ..afloat = d.getUint8(o) & 2 != 0;
     return o + 1;
   }
 

@@ -66,7 +66,38 @@ class FlightTuning {
     this.sideGrip = double.infinity,
     this.dodgeSideways = false,
     this.chestReach = 0,
+    this.swimDepth = 0,
+    this.freeSwim = false,
+    this.swimSpeed = 1.4,
+    this.swimBoostSpeed = 2.2,
+    this.swimVertical = 1.0,
+    this.swimResponse = 3,
+    this.swimFloat = 0.15,
+    this.diveMinDepth = 0.9,
   });
+
+  /// El viajero a pie (`pesca_y_cocina.md` §5.4 y §5.5): nada hundido
+  /// hasta el pecho y bucea libre en 3D. Las monturas usan sus propios
+  /// números (`mount_tuning.dart`) y el ave los suyos: no lo llevan.
+  static const traveler = FlightTuning(swimDepth: 0.3, freeSwim: true);
+
+  /// Nadando en agua honda, cuánto van los pies bajo la superficie (u):
+  /// la línea del agua queda al pecho. 0: el centro va [groundOffset]
+  /// sobre el agua, como antes (monturas).
+  final double swimDepth;
+
+  /// Bucea a pie (`pesca_y_cocina.md` §5.5): C se sumerge flotando en
+  /// agua de al menos [diveMinDepth] u; bajo el agua, nado libre en 3D
+  /// hacia [FlightInput.walk] (con la mirada), C baja y Espacio sube.
+  final bool freeSwim;
+
+  /// Nado libre: rapidez (u/s), con Shift, de subir o bajar con Espacio
+  /// o C, resorte de la velocidad (1/s) y lo que sube solo sin teclas.
+  final double swimSpeed, swimBoostSpeed, swimVertical, swimResponse,
+      swimFloat;
+
+  /// Hondura mínima del agua (superficie − fondo, u) para sumergirse.
+  final double diveMinDepth;
 
   // Suelo.
   final double walkSpeed, runSpeed, swimFactor, groundTurnRate;
@@ -409,11 +440,37 @@ class FlightPhysics {
       s.position = moved;
       _takeOff(s, lift: 0);
     } else {
-      s.position = dir * (surface + t.groundOffset);
       s.inWater = world.isWater(dir);
+      s.afloat = false;
+      if (s.inWater && t.swimDepth > 0) {
+        // Hundido hasta el pecho en agua honda; en agua baja, por el
+        // fondo. Entre una y otra, un resorte (`pesca_y_cocina.md` §5.4).
+        final floor = world.floorRadius(dir) + t.groundOffset;
+        final float = surface + t.groundOffset - t.swimDepth;
+        s.afloat = float > floor;
+        final cur = moved.length;
+        final want = math.max(floor, float);
+        s.position = dir * math.max(floor, cur + (want - cur) * _ease(8, dt));
+      } else {
+        s.position = dir * (surface + t.groundOffset);
+      }
       if (s.inWater && t.hoverOverWater && canFly) {
         // El ave no se para en el agua (`mount.md` §18.2): alza el vuelo.
         _takeOff(s, lift: math.max(t.jumpLift, 2));
+        _reproject(s);
+        return;
+      }
+      if (s.inWater &&
+          input.descend &&
+          t.freeSwim &&
+          !canFly &&
+          surface - world.floorRadius(dir) >= t.diveMinDepth) {
+        // C flotando en agua honda: a pie se sumerge (§5.5).
+        s
+          ..mode = MotionMode.diving
+          ..afloat = false
+          ..speed = s.speed.abs()
+          ..climb = -0.6;
         _reproject(s);
         return;
       }
@@ -674,6 +731,10 @@ class FlightPhysics {
   /// rápido hacia arriba, sales volando con todo ese impulso.
   void _dive(FlightState s, FlightInput input, bool pressed, double dt) {
     final t = tuning;
+    if (t.freeSwim && !canFly) {
+      _swimFree(s, input, dt);
+      return;
+    }
     final up = s.up;
 
     _yaw(s, input.turn * t.airTurnRate * dt);
@@ -737,6 +798,80 @@ class FlightPhysics {
     _reproject(s);
     s.bank += (input.turn * t.bankMax - s.bank) * _ease(4, dt);
     s.wingPhase += dt * (pressed ? 20 : 4);
+  }
+
+  /// Buceo a pie (`pesca_y_cocina.md` §5.5): la velocidad sigue con un
+  /// resorte a la pedida, en 3D: [FlightInput.walk] (con la mirada) por
+  /// la rapidez, C baja y Espacio sube; sin nada, sube despacio. Al
+  /// llegar a la superficie vuelve a flotar, sin salir disparado.
+  void _swimFree(FlightState s, FlightInput input, double dt) {
+    final t = tuning;
+    final up = s.up;
+    final want = Vector3.zero();
+    final w = input.walk;
+    final moving = w != null && w.length2 > 0.0025;
+    if (moving) {
+      want.addScaled(w, input.boost ? t.swimBoostSpeed : t.swimSpeed);
+    }
+    var vertical = 0.0;
+    if (input.descend) vertical -= t.swimVertical;
+    if (input.action) vertical += t.swimVertical;
+    if (!moving && vertical == 0) vertical = t.swimFloat;
+    want.addScaled(up, vertical);
+
+    // Velocidad de ahora (al entrar de un clavado, con tope).
+    final vel = s.forward * s.speed + up * s.climb;
+    if (vel.length > t.waterMaxSpeed) vel.scale(t.waterMaxSpeed / vel.length);
+    vel.add((want - vel)..scale(_ease(t.swimResponse, dt)));
+    s.climb = vel.dot(up);
+    final flat = vel - up * s.climb;
+    final h = flat.length;
+    if (h > 1e-3) {
+      // El cuerpo gira hacia donde nada (como al caminar).
+      final d = flat / h;
+      final angle = math.atan2(s.forward.cross(d).dot(up), s.forward.dot(d));
+      final most = t.faceTurnRate * dt;
+      _yaw(s, angle.clamp(-most, most));
+      _reproject(s);
+    }
+    s.speed = flat.dot(s.forward);
+    // Sin cabeceo: la cámara lo sigue fuera del suelo y nadar hacia donde
+    // miras se volvería un círculo. La pose sale de la velocidad.
+    s.pitchAngle += (0 - s.pitchAngle) * _ease(6, dt);
+    s.charges += t.groundRecharge * 0.5 * dt;
+    s.updraft = 0;
+    s.position = s.position + vel * dt;
+
+    final push = world.obstaclePush(s.position, t.bodyRadius);
+    if (push != null) s.position = s.position + push;
+
+    // No atravesar el fondo.
+    var dir = s.position.normalized();
+    final floor = world.floorRadius(dir) + t.groundOffset;
+    if (s.position.length < floor) {
+      s.position = dir * floor;
+      s.climb = math.max(s.climb, 0);
+    }
+
+    // La superficie (o una orilla): a flotar o de pie.
+    dir = s.position.normalized();
+    final surface = world.surfaceRadius(dir);
+    final water = world.isWater(dir);
+    final float = surface + t.groundOffset - t.swimDepth;
+    if (!water || (s.position.length >= float && s.climb >= 0)) {
+      final floorHere = world.floorRadius(dir) + t.groundOffset;
+      s
+        ..mode = MotionMode.grounded
+        ..inWater = water
+        ..afloat = water && float > floorHere
+        ..position = dir *
+            (water ? math.max(float, floorHere) : surface + t.groundOffset)
+        ..speed = s.speed.clamp(-t.walkSpeed, t.walkSpeed)
+        ..climb = 0;
+    }
+    _reproject(s);
+    s.bank += (0 - s.bank) * _ease(4, dt);
+    s.wingPhase += dt * (moving ? 6 : 3);
   }
 
   void _yaw(FlightState s, double angle) {

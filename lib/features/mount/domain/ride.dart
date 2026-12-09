@@ -99,6 +99,7 @@ class Ride {
         world: world,
         abilities: walkerAbilities,
         canFly: false,
+        tuning: FlightTuning.traveler,
       ),
       flyer = FlightPhysics(
         world: world,
@@ -118,7 +119,7 @@ class Ride {
       world: walker.world,
       abilities: walkerAbilities,
       canFly: false,
-      tuning: tuning ?? const FlightTuning(),
+      tuning: tuning ?? FlightTuning.traveler,
     );
   }
 

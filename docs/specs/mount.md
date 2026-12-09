@@ -636,8 +636,10 @@ dejar estela, rocío o chapuzón.
   `FlightTuning.surfaceDive`); bajo el agua, C mantiene la nariz abajo;
   soltándola, sube sola despacio (su flotación). Espacio da brazadas.
   W/S cabecean como antes. Detalle en `criaturas.md` §18.1.
-- A pie y en las terrestres C sigue siendo agacharse (`primera_persona.md`
-  §10); en el agua no se agacha.
+- En tierra, a pie y en las terrestres, C sigue siendo agacharse
+  (`primera_persona.md` §10). En el agua no agacha: **a pie, flotando en
+  agua honda, C bucea** y bajo el agua C baja y Espacio sube
+  (`pesca_y_cocina.md` §5.5).
 
 ### 18.5 Pruebas
 

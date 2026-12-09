@@ -544,21 +544,103 @@ tierra: apunta al agua» aunque sí apuntabas al agua.
 - Cuerpo: tres piezas (cabeza, cuerpo, cola) que ondulan con un seno a
   lo largo (la cola más), más fuerte al nadar rápido.
 
-### 5.2 Agarrar
+### 5.2 Agarrar (2026-12-09, pedido del dueño)
 
-- **E** con un pez a < 0,3 u de la cabeza del jugador y yendo despacio
-  (≤ 2,5 u/s): lo agarras (va al inventario). Si vas rápido, el
-  cardumen se dispersa y no hay nada que agarrar.
+El aviso «E  Agarrar un pez» salía con solo estar en modo buceo, aunque
+no hubiera ningún cardumen cerca (el dueño lo vio sin ver ningún pez).
+Ahora el aviso y la E piden lo mismo: **un pez a mano**.
+
+- **Pez a mano**: el más cercano a **≤ 0,5 u** de un punto **0,25 u
+  delante de los ojos** (la cámara, hacia donde miras), dentro de **50°**
+  de la mirada y ya visible (su fundido ≥ 0,5).
+- Con un pez a mano y nadando despacio (≤ 2,5 u/s): aviso
+  **«E  Agarrar <nombre>»** (p. ej. «E  Agarrar trucha»). E lo agarra
+  (va al inventario).
+- Con un pez a mano pero yendo rápido: **«Nada despacio para
+  agarrarlo»**. Si el cardumen está disperso (se asustó), no hay pez a
+  mano.
+- **Sin pez a mano: ningún aviso**, y la E no dice nada.
 - Un pez agarrado reaparece en su cardumen a los 300 s.
 
-### 5.3 Aliento
+### 5.3 Oxígeno (2026-12-09, reemplaza el aliento sin daño)
 
-- **30 s** de aliento (60 s con la sopa del pescador). Se ve como un
-  arco de burbujas junto a la mira, solo mientras baja o no está lleno.
-- Al acabarse, **subes solo** a la superficie (empuje hacia arriba),
-  sin daño. En la superficie o fuera del agua se llena en 3 s.
-- Montado en una criatura acuática no se gasta (§11); hoy: si vas
-  montado, no se gasta.
+- **30 s** de oxígeno (60 s con la sopa del pescador). Baja **solo con
+  la cabeza bajo el agua**, es decir, buceando (`MotionMode.diving`).
+  Nadando en la superficie (§5.4) no baja.
+- Fuera del buceo se **llena en 3 s**.
+- **Montado no baja**: en el ave o en cualquier criatura
+  (`WorldGame.onCreature`). La burbuja de aire de las buceadoras es cosa
+  de `criaturas.md`; la barra de oxígeno queda llena y no se ve.
+- **Al acabarse**: ya no te sube solo. Pierdes **4 de vida por segundo**
+  (de 100: 25 s de llena a nada), sin sacudida ni pantalla roja, y la
+  vida no se recupera mientras dure. Si llega a 0, reapareces como
+  siempre (fogata o cama, sin perder nada, `loop_criaturas.md` §14.1).
+  Al volver a tener oxígeno, deja de doler.
+- **Barra** (estilo de las barras de vida, `combate.md` §4.1.1, que son
+  las de `ui.md`):
+  - 160 × 8 px × escala, redondeada, **centrada 46 px × escala sobre la
+    mira**.
+  - Pista oscura (45 %), borde oscuro de 1,2 px y relleno **celeste**
+    `#7FD3F0`. Bajo 25 % late de celeste a teja `#E07A3A` (1,5 Hz).
+  - A la izquierda, una burbujita (círculo celeste con brillo) como
+    ícono.
+  - Aparece con fundido al empezar a bajar y se va 1 s después de
+    llenarse. Reemplaza el arco de burbujas.
+
+### 5.4 Nadar a pie (2026-12-09, pedido del dueño)
+
+Antes el viajero nadaba con el centro 0,12 u **sobre** el agua, como
+parado en ella: se veía flotando encima, casi seco y con las piernas
+arriba (la pose de nado lo echaba 63° adelante).
+
+- **Hundido hasta el pecho**: en agua honda, los pies van **0,30 u bajo
+  la superficie** (`FlightTuning.swimDepth`). La línea del agua queda a
+  la altura del pecho; la cabeza y los hombros, fuera, con los ojos
+  ~0,14 u sobre el agua.
+- **Vadear**: si el agua tiene menos de 0,30 u de hondo, caminas por el
+  fondo (más lento, como siempre en el agua). Al hacerse honda, empiezas
+  a flotar.
+- **Sin saltos**: entre caminar por el fondo y flotar, la altura sigue
+  un resorte de 8/s. Al caer al agua, baja suave desde la superficie.
+- `FlightState.afloat`: flota (los pies no tocan el fondo). Viaja por
+  red con `inWater` en el mismo byte (bit 2).
+- **Pose** (solo con `afloat`):
+  - casi derecho, como pataleando en el sitio: 0,3 rad adelante quieto
+    y hasta 0,7 rad nadando a toda rapidez;
+  - brazada de pecho al frente, bajo el agua;
+  - patada de piernas abajo.
+  Vadeando, la pose es la de caminar.
+- Solo el viajero a pie: las monturas (sus `FlightTuning` de
+  `mount_tuning.dart`) y el ave siguen igual. Lo enciende
+  `FlightTuning.traveler` (`swimDepth` 0,30 y `freeSwim`).
+
+### 5.5 Bucear a pie (2026-12-09, pedido del dueño)
+
+- **Sumergirse**: flotando (§5.4), en agua de al menos **0,9 u** de
+  hondo (`diveMinDepth`, 0,6 u bajo los pies), **mantener C** (la tecla de agacharse, que en el agua no
+  agacha; como montado, `mount.md` §18.4) te sumerge. Pasas a
+  `MotionMode.diving` y bajas a 0,6 u/s.
+- **Nado libre en 3D** (`FlightTuning.freeSwim`):
+  - W/S/A/D en relación a la cámara, **incluida la mirada arriba o
+    abajo**: W mirando al fondo baja, mirando arriba sube.
+  - **C baja** y **Espacio sube** (1 u/s cada uno, sumados a lo demás).
+  - Rapidez **1,4 u/s**, **2,2 u/s con Shift**. La velocidad sigue a la
+    pedida con un resorte de **3/s** (inercia de agua).
+  - Sin teclas, **subes despacio** (0,15 u/s): flotas.
+  - El cuerpo gira hacia la parte horizontal de donde nadas (como al
+    caminar). `pitchAngle` queda en 0, porque la cámara lo sigue fuera
+    del suelo y nadar hacia donde miras se volvería un círculo. La pose
+    se inclina según la velocidad: de cabeza al bajar, derecho quieto y
+    horizontal al avanzar.
+- No atraviesa el fondo. **Al llegar a la superficie vuelves a flotar**
+  (§5.4), aunque subas rápido: a pie no sales disparado del agua. Si
+  llegas a una orilla que sale del agua, quedas de pie en ella.
+- **Bajo el agua**: la niebla turquesa de `water.md` §6, cuando la
+  cámara está bajo la superficie con olas. Ya existía. Al hundirse hasta
+  el pecho, la cámara queda arriba; buceando, abajo.
+- La pose de buceo es la de antes (brazos adelante, piernas que
+  ondulan).
+- La física la prueba `swim_dive_test.dart` (§11).
 
 ## 6. Cocina
 
@@ -617,7 +699,9 @@ ingrediente principal: pez, carne, hueso o huevo).
 | Jalar a un lado (peleando) | A / D o mover el ratón | stick izquierdo |
 | Recoger el sedal (peleando) | mantener clic | mantener RT |
 | Soltar la línea | clic derecho | B |
-| Agarrar un pez buceando | E | X |
+| Sumergirse / bajar buceando | mantener C | mantener el de agacharse |
+| Subir buceando | mantener Espacio | mantener el de saltar |
+| Agarrar un pez buceando (con uno a mano) | E | X |
 | Revisar la trampa | E (mantener: desarmar) | X |
 | Comer un plato | clic con el plato en la mano | RT |
 
@@ -691,8 +775,18 @@ Tope de la fase 8: **≤ 15 draws más en ScenePass**, instanciado, y
 - Cocina: recetas con «pez» gastan primero los comunes; fino con pez
   raro; efectos se renuevan sin sumarse; tope de 3; guardado ida y
   vuelta.
-- Aliento: baja bajo el agua, se llena arriba, doble con la sopa.
+- Oxígeno (§5.3): baja bajo el agua, se llena arriba en 3 s, doble con
+  la sopa, no baja montado; vacío duele 4/s y no antes.
 - Boids: el cardumen no se separa de su casa; huye del nadador rápido.
+- Pez a mano (§5.2, `FishSchool.inReach`): agarra al que está delante a
+  ≤ 0,5 u y dentro de 50°; no al de atrás ni al lejano; no si el
+  cardumen está disperso.
+- Nadar y bucear a pie (§5.4 y §5.5, `swim_dive_test.dart`): en agua
+  honda flota con los pies 0,30 u bajo la superficie (no encima); en
+  agua baja camina por el fondo; C se sumerge y baja; W mirando abajo
+  baja y mirando arriba sube; Espacio sube; sin teclas sube despacio; al
+  llegar a la superficie vuelve a flotar sin salir disparado; no
+  atraviesa el fondo; las monturas (sin `freeSwim`) siguen igual.
 
 ## 12. Decisiones al implementar
 

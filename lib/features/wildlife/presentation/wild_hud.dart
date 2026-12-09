@@ -5,7 +5,8 @@ import 'package:flutter/widgets.dart';
 import 'wild_controller.dart';
 
 /// HUD de la fase 8 (`pesca_y_cocina.md` §4.2.3, §5.3, §6.1): guía de
-/// la pelea de pesca, carga del lance, arco de aliento y efectos de comida. Un solo
+/// la pelea de pesca, carga del lance, barra de oxígeno y efectos de
+/// comida. Un solo
 /// `CustomPainter` que se repinta con [WildController.hudTick]: no
 /// reconstruye widgets por cuadro.
 class WildHudView extends StatelessWidget {
@@ -90,27 +91,8 @@ class _HudPainter extends CustomPainter {
       canvas.restore();
     }
 
-    // Aliento: arco de burbujas junto a la mira (solo si no está lleno).
-    if (hud.breath >= 0) {
-      const n = 10;
-      final full = (hud.breath * n).ceil();
-      for (var i = 0; i < n; i++) {
-        final a = -math.pi * 0.75 + i / (n - 1) * math.pi * 0.5;
-        final p = center + Offset(math.cos(a), math.sin(a)) * 40 * k +
-            Offset(-30 * k, 0);
-        final on = i < full;
-        canvas.drawCircle(
-            p,
-            4.5 * k,
-            Paint()
-              ..color = on
-                  ? (hud.breath < 0.25
-                      ? const Color(0xFFE76A4A)
-                      : const Color(0xFFBFE3F2))
-                  : const Color(0x33FFFFFF));
-        if (on) canvas.drawCircle(p, 4.5 * k, _stroke..strokeWidth = 1.2);
-      }
-    }
+    // Oxígeno (§5.3): barra como las de vida, sobre la mira.
+    if (hud.breathAlpha > 0.01) _paintBreath(canvas, center, k);
 
     // Efectos de comida: abajo a la izquierda, sobre la barra.
     if (hud.meals.isNotEmpty) {
@@ -361,6 +343,50 @@ class _HudPainter extends CustomPainter {
       ..close();
     canvas.drawPath(p, Paint()..color = const Color(0xFF4F7F8F));
     canvas.drawPath(p, _stroke..strokeWidth = 1.5);
+  }
+
+  /// Barra de oxígeno (`pesca_y_cocina.md` §5.3): 160 × 8, 46 px sobre
+  /// la mira, con el estilo de las barras de vida (`combate.md` §4.1.1)
+  /// y una burbujita a la izquierda. Bajo 25 % late a teja.
+  void _paintBreath(Canvas canvas, Offset center, double k) {
+    final a = hud.breathAlpha.clamp(0.0, 1.0);
+    final w = 160 * k, h = 8 * k;
+    final rect = Rect.fromCenter(
+        center: center + Offset(0, -46 * k), width: w, height: h);
+    final r = RRect.fromRectAndRadius(rect, Radius.circular(h / 2));
+    var c = const Color(0xFF7FD3F0);
+    if (hud.breath < 0.25) {
+      final t = 0.5 + 0.5 * math.sin(hud.time * 2 * math.pi * 1.5);
+      c = Color.lerp(const Color(0xFFE07A3A), c, t)!;
+    }
+    canvas.drawRRect(r, Paint()..color = Color.fromRGBO(10, 8, 6, 0.45 * a));
+    canvas.save();
+    canvas.clipRRect(r);
+    canvas.drawRect(
+      Rect.fromLTWH(rect.left, rect.top, w * hud.breath.clamp(0.0, 1.0), h),
+      Paint()..color = c.withValues(alpha: a),
+    );
+    canvas.restore();
+    canvas.drawRRect(
+      r,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2 * k
+        ..color = Color.fromRGBO(26, 20, 16, 0.85 * a),
+    );
+    // La burbujita: círculo celeste con borde y un brillo.
+    final b = Offset(rect.left - 12 * k, rect.center.dy);
+    canvas.drawCircle(
+        b, 6 * k, Paint()..color = c.withValues(alpha: 0.9 * a));
+    canvas.drawCircle(
+        b,
+        6 * k,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.2 * k
+          ..color = Color.fromRGBO(26, 20, 16, 0.85 * a));
+    canvas.drawCircle(b + Offset(-2 * k, -2 * k), 1.6 * k,
+        Paint()..color = Color.fromRGBO(255, 255, 255, 0.9 * a));
   }
 
   @override

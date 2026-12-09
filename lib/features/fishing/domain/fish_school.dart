@@ -153,6 +153,37 @@ class FishSchool {
     return best;
   }
 
+  /// Alcance de la mano buceando (`pesca_y_cocina.md` §5.2): radio
+  /// alrededor de un punto [handAhead] delante de los ojos y el cono de
+  /// la mirada (coseno de 50°).
+  static const handReach = 0.5, handAhead = 0.25;
+  static final double handCone = math.cos(50 * math.pi / 180);
+
+  /// El pez a mano: el más cercano a ≤ [handReach] del punto [handAhead]
+  /// delante de [eye] en la dirección [look] (unitaria), dentro del cono
+  /// de la mirada y ya visible (fundido ≥ 0,5). Null si no hay o si el
+  /// cardumen está disperso. No mira la rapidez: eso lo decide quien
+  /// agarra (§5.2).
+  SchoolFish? inReach(Vector3 eye, Vector3 look) {
+    if (scared > 0) return null;
+    final hand = eye + look * handAhead;
+    SchoolFish? best;
+    var bd = handReach * handReach;
+    for (final f in fish) {
+      if (f.fade < 0.5) continue;
+      final d = f.position.distanceToSquared(hand);
+      if (d > bd) continue;
+      _tmp
+        ..setFrom(f.position)
+        ..sub(eye);
+      final len = _tmp.length;
+      if (len > 1e-6 && _tmp.dot(look) / len < handCone) continue;
+      bd = d;
+      best = f;
+    }
+    return best;
+  }
+
   /// Largo de un pez en u (a 1,5× de lo real, para que se vea).
   static double lengthOf(int cm) => cm * 0.0018;
 }

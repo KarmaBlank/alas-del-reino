@@ -24,6 +24,7 @@ class FlightState {
     this.wingPhase = 0,
     this.actionHeld = false,
     this.inWater = false,
+    this.afloat = false,
     this.updraft = 0,
     this.tumble = 0,
     this.dodge = 0,
@@ -73,6 +74,10 @@ class FlightState {
   /// Si está parado o flotando sobre agua.
   bool inWater;
 
+  /// Flota en agua honda: los pies no tocan el fondo (el viajero a pie,
+  /// `pesca_y_cocina.md` §5.4). Vadeando, [inWater] sin [afloat].
+  bool afloat;
+
   /// Subida que le está dando el aire ahora mismo (para efectos y HUD).
   double updraft;
 
@@ -115,6 +120,7 @@ class FlightState {
     wingPhase = o.wingPhase;
     actionHeld = o.actionHeld;
     inWater = o.inWater;
+    afloat = o.afloat;
     updraft = o.updraft;
     tumble = o.tumble;
     dodge = o.dodge;

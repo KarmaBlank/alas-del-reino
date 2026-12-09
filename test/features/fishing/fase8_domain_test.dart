@@ -316,6 +316,56 @@ void main() {
       b.step(1, underwater: true, free: true, multiplier: 2);
       expect(b.left, 60);
     });
+
+    test('oxígeno vacío duele 4/s, no antes ni montado', () {
+      expect(Breath.drownDamage(1, underwater: true, empty: false), 0);
+      expect(Breath.drownDamage(1, underwater: false, empty: true), 0);
+      expect(
+          Breath.drownDamage(1, underwater: true, empty: true, free: true), 0);
+      expect(Breath.drownDamage(0.5, underwater: true, empty: true),
+          closeTo(2, 1e-9));
+    });
+
+    test('la barra se ve al bajar y se va 1 s después de llenarse', () {
+      final b = Breath();
+      b.step(0.5, underwater: false);
+      expect(b.shown, lessThan(0.01));
+      for (var i = 0; i < 60; i++) {
+        b.step(1 / 60, underwater: true);
+      }
+      expect(b.shown, greaterThan(0.9));
+      for (var i = 0; i < 60 * 5; i++) {
+        b.step(1 / 60, underwater: false);
+      }
+      expect(b.shown, lessThan(0.05));
+    });
+
+    test('pez a mano: delante y cerca; no atrás, lejos ni disperso', () {
+      final s = school();
+      for (final f in s.fish) {
+        f.fade = 1;
+      }
+      final f = s.fish.first;
+      final look = Vector3(1, 0, 0);
+      // Ojos 0,4 u detrás del pez, mirándolo.
+      expect(s.inReach(f.position - look * 0.4, look), isNotNull);
+      // De espaldas: no.
+      expect(s.inReach(f.position + look * 0.4, look), isNull);
+      // Lejos: no.
+      final far = f.position - look * 3;
+      final got = s.inReach(far, look);
+      expect(got == null || got.position.distanceTo(far) < 1, isTrue);
+      // Aún sin aparecer: no.
+      for (final g in s.fish) {
+        g.fade = 0.2;
+      }
+      expect(s.inReach(f.position - look * 0.4, look), isNull);
+      for (final g in s.fish) {
+        g.fade = 1;
+      }
+      s.scared = 1;
+      expect(s.inReach(f.position - look * 0.4, look), isNull);
+    });
   });
 
   group('cocina (§6)', () {

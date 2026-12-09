@@ -87,6 +87,9 @@ usan **igual** la física (`PlanetFlightWorld.surfaceRadius`) y el shader
   grande. Si no, quedas flotando.
 - La cámara está "bajo el agua" si está bajo la **superficie real con
   olas**: niebla turquesa (densidad 0,12) y sin reflector.
+- **A pie** (2026-12-09) el viajero nada hundido hasta el pecho y bucea
+  libre en 3D con C y Espacio, con oxígeno: `pesca_y_cocina.md` §5.3 a
+  §5.5. Lo de arriba sigue siendo el buceo del ave y de las monturas.
 
 ## 7. Rendimiento
 

@@ -131,6 +131,10 @@ class TravelerModel {
   /// Mezcla de cada pose (0..1), suavizadas.
   double _fall = 0, _ride = 0, _swim = 0, _under = 0, _tuck = 0;
 
+  /// Buceando a pie: inclinación de la velocidad (+ sube, − baja),
+  /// suavizada (`pesca_y_cocina.md` §5.5).
+  double _diveTilt = 0;
+
   /// Caída normal (salto, bajar una loma) y paso atrás de la esquiva.
   double _hop = 0, _back = 0;
 
@@ -229,7 +233,10 @@ class TravelerModel {
     _fall = ease(_fall, skydiving ? 1 : 0, 6);
     _hop = ease(_hop, falling && !skydiving ? 1 : 0, 10);
     _ride = ease(_ride, riding ? 1 : 0, 10);
-    _swim = ease(_swim, s.isGrounded && s.inWater && !riding ? 1 : 0, 6);
+    // Nada solo flotando; vadeando camina (`pesca_y_cocina.md` §5.4).
+    _swim = ease(_swim, s.isGrounded && s.afloat && !riding ? 1 : 0, 6);
+    _diveTilt = ease(_diveTilt,
+        math.atan2(s.climb, math.max(s.speed.abs(), 0.05)), 4);
     _under = ease(_under, s.isDiving ? 1 : 0, 6);
     _tuck = ease(_tuck, (s.tumble > 0 || rolling) ? 1 : 0, 16);
     _back = ease(_back, stepping ? 1 : 0, 16);
@@ -248,8 +255,9 @@ class TravelerModel {
     var lean = 0.06 + 0.16 * speed01 * (1 - _fall);
     lean += _fall * (math.pi / 2 + 1.15 * headDown);
     lean += _ride * (0.75 + 0.25 * (birdSpeed / 20).clamp(0.0, 1.0));
-    lean += _under * (math.pi / 2 - s.pitchAngle);
-    lean += _swim * 1.1;
+    lean += _under * (math.pi / 2 - (riding ? s.pitchAngle : _diveTilt));
+    // Flotando: casi derecho, pataleando; nadando, un poco adelante.
+    lean += _swim * (0.3 + 0.4 * (s.speed.abs() / 1.2).clamp(0.0, 1.0));
     if (s.tumble > 0) lean += (1 - s.tumble / 0.9) * 2 * math.pi;
     // Rodada de la esquiva: una vuelta entera hacia adelante.
     if (rolling) lean += (1 - s.dodge / _dodgeTime) * 2 * math.pi;
