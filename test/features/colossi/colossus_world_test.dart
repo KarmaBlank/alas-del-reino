@@ -108,10 +108,13 @@ void main() {
         }
       }
       expect(checked, greaterThan(100));
-      // Contra el costado del caparazón, a media altura: choca.
+      // Contra el costado, bajo el borde (el vientre): choca. Sobre el
+      // borde, lo de adentro sube al lomo (`ColossusCollider.above`).
       final side = pose.toWorld(
-        Vector3(kind.shellW * 0.9 * s, kind.rimY * s, 0),
+        Vector3(kind.shellW * 0.9 * s, kind.rimY * 0.6 * s, 0),
       );
+      expect(c.above(pose.toWorld(Vector3(kind.shellW * 0.5 * s,
+          kind.rimY * s + 2, 0))), isTrue);
       expect(_pushed(data, side, 0.2), isTrue);
       // Junto a un pie: choca con la pata.
       final foot = w.foot(0) + w.up * 20;

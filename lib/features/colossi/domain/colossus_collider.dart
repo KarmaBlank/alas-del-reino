@@ -63,13 +63,16 @@ class ColossusCollider {
   }
 
   /// Si [p] (en el mundo) está sobre el lomo: dentro de lo caminable y no
-  /// más de [below] u por debajo de él.
+  /// más de [below] u por debajo de él, o dentro del caparazón por encima
+  /// del borde (así quien quede adentro sube al lomo y no cae: pedido
+  /// 2026-12-08).
   bool above(Vector3 p, {double below = 4}) {
     final pose = _pose;
     if (pose == null) return false;
     final l = pose.toLocal(p);
     final h = deckHeight(l.x, l.z);
-    return h != null && l.y >= h - below;
+    return h != null &&
+        (l.y >= h - below || l.y >= kind.rimY * _s);
   }
 
   /// Radio (desde el centro del planeta) del lomo en la dirección
@@ -100,21 +103,23 @@ class ColossusCollider {
   }
 
   /// Las formas sólidas en el mundo (`Obstacle.stride` números cada una):
-  /// el caparazón (dos elipsoides por debajo del lomo, así nunca
-  /// empujan a quien camina arriba), cuello, cabeza, cola y patas.
+  /// el vientre del caparazón (tres elipsoides bajo el borde, así nunca
+  /// empujan a quien va en el lomo), cuello, cabeza, cola y patas.
   Float32List obstacles(ColossusWalker w) {
     final pose = _pose ?? ColossusPose.of(w);
     final s = _s;
     final out = <double>[];
-    // Caparazón: centro a la altura del borde; el alto, bajo el lomo.
-    final deckTop = kind.plaza > 0 ? kind.plazaY : kind.topY;
-    final h = 0.85 * (deckTop - kind.rimY) * s;
+    // Caparazón: solo lo que queda bajo el borde (el vientre). Por encima
+    // del borde manda el lomo ([above]): antes los elipsoides llegaban
+    // más arriba y a quien quedaba adentro lo sacaban de costado, fuera
+    // del lomo, y caía (pedido 2026-12-08).
+    final h = 0.4 * kind.rimY * s;
     final rad = kind.shellW * 0.97 * s;
     final shift = (kind.shellL - kind.shellW) * s;
     // Tres: el del medio da el ancho, los de las puntas el largo.
     for (final z in [-shift, 0.0, shift]) {
       Obstacle(
-        pose.toWorld(Vector3(0, kind.rimY * s, z)),
+        pose.toWorld(Vector3(0, kind.rimY * s - h, z)),
         pose.up,
         rad,
         squash: h / rad,

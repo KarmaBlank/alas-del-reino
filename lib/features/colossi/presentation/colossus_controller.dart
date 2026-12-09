@@ -9,6 +9,7 @@ import '../../../core/session/test_mode.dart';
 import '../../coop/presentation/coop_controller.dart';
 import '../../interaction/domain/interact_target.dart';
 import '../../planet/domain/planet_config.dart';
+import '../../scenery/data/scenery_placement.dart';
 import '../../villages/data/village_mesh_builder.dart';
 import '../../villages/domain/village.dart';
 import '../../villages/domain/village_planner.dart';
@@ -313,19 +314,15 @@ class ColossusController {
       }
       w.footfalls.clear();
       l.view.update(dt, w.frames, w.center, camera);
-      // La sombra del de cielo en el suelo (§12.3).
+      // La gran sombra del de cielo en el terreno (§12.3).
       if (l.kind.realm == TitanRealm.cielo) {
-        final d = w.direction;
-        final floor = math.max(
-          game.flightWorld.surfaceRadius(d),
-          _radius,
-        );
         l.view.shadow(
-          d * (floor + 3),
-          d,
+          dt,
+          w.direction,
           w.heading,
-          (l.kind.shellW + 90) * l.kind.scale,
+          (l.kind.shellW + 150) * l.kind.scale * 1.2,
           camera,
+          _shadowGround,
         );
       }
       final pose = l.collider.pose;
@@ -529,6 +526,10 @@ class ColossusController {
     // vuelve a probar hasta otro planeta.
   }
 
+  /// El suelo para la sombra: el terreno o el agua, lo más alto.
+  double _shadowGround(vm.Vector3 d) =>
+      math.max(game.flightWorld.floorRadius(d), _radius);
+
   /// Las mallas, una por especie (§12.5): las comparten todos los de esa
   /// especie.
   final Map<ColossusKind, Future<ColossusMeshData>> _meshes = {};
@@ -693,8 +694,16 @@ class ColossusController {
       // El signo del giro de `turnBy`, comprobado con el mismo cuaternión.
       final t = vm.Quaternion.axisAngle(body.up, ang).rotated(f.normalized());
       game.turnBy(t.dot(look) > 0.99 ? ang : -ang);
+    } else if (k.realm == TitanRealm.tierra) {
+      // A pie, el de tierra: en un claro a ~60 u de su costado, mirándolo
+      // (pedido 2026-12-08: no en un bosque cerrado ni bajo el cuerpo).
+      final spot = _clearing(w, k.halfWidth + 60);
+      _jumpSpot = (spot, w.center.clone());
+      game.respawn();
+      _jumpSpot = null;
     } else {
-      // Junto a la piedra, del lado de afuera de la plaza.
+      // A pie, el de mar o de cielo: en su plaza junto a la piedra (de
+      // otro modo no se llega a pie).
       final stone = plaza + w.forward * (k.stone.z);
       final spot = stone + w.right * 3 + w.up * 1.5;
       _jumpSpot = (spot, stone);
@@ -711,6 +720,39 @@ class ColossusController {
     };
     say?.call('Prueba ($realm): junto a la ${k.label} · F11 el siguiente');
     return true;
+  }
+
+  /// El lugar más despejado a [reach] u del centro de [w], alrededor de
+  /// él (12 rumbos, empezando por su derecha): sin copas de árboles, ni
+  /// agua, ni bajo el cuerpo.
+  vm.Vector3 _clearing(ColossusWalker w, double reach) {
+    final world = game.flightWorld;
+    final sea = world.seaRadius;
+    final up = w.direction;
+    vm.Vector3? best;
+    var bestScore = double.infinity;
+    for (var i = 0; i < 12; i++) {
+      final a = i * math.pi / 6;
+      final side = w.right * math.cos(a) + w.heading * math.sin(a);
+      final dir = (up + side * (reach / _radius))..normalize();
+      final ground = world.floorRadius(dir);
+      final height = ground - sea;
+      final p = dir * ground;
+      final cover = height <= 1
+          ? 2.0
+          : canopyCover(
+              p,
+              world.sampler.sample(dir.x, dir.y, dir.z).biome,
+              height,
+            ).cover;
+      // A igual cobertura, el de la derecha (el primero).
+      final score = cover + i * 0.001;
+      if (score < bestScore) {
+        bestScore = score;
+        best = p;
+      }
+    }
+    return best ?? w.center.clone();
   }
 
   /// El orden de F11 desde [me] (§12.6): por reino tierra, cielo, mar, y

@@ -638,8 +638,13 @@ class ColossusFloater extends ColossusWalker {
   final bool flies;
   final double seaRadius, waterY;
 
-  /// Alto de vuelo sobre el mar y mínimo sobre el suelo (u).
-  static const skyHeight = 700.0, skyClear = 450.0;
+  /// Tope de la capa de nubes sobre el mar (`CloudField.top`, u).
+  static const cloudTop = 170.0;
+
+  /// Alto de vuelo (el suelo del cuerpo) sobre el mar y mínimo sobre el
+  /// suelo (u, §12.3): lo más bajo del cuerpo (las aletas, ~30 u sobre su
+  /// suelo) queda ≥ 40 u sobre las nubes, siempre arriba de ellas.
+  static const skyHeight = cloudTop + 20, skyClear = 120.0;
 
   /// Radio del origen del cuerpo (y = 0) ahora, suavizado.
   double _alt = -1;

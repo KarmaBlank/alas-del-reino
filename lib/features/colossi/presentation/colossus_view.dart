@@ -40,10 +40,7 @@ class ColossusView {
       ..visible = false;
     root.add(_dustNode);
     if (skyShadow) {
-      _shadowNode = Node(
-        name: 'colosal-sombra',
-        mesh: Mesh(_disc(), _shadowMat),
-      )
+      _shadowNode = Node(name: 'colosal-sombra')
         ..shadowCastingMode = ShadowCastingMode.off
         ..layers = RenderLayers.clouds
         ..visible = false;
@@ -52,52 +49,107 @@ class ColossusView {
   }
 
   /// La sombra del de cielo (`colosales.md` §12.3): una mancha oscura y
-  /// suave en el suelo (1 dibujo).
+  /// suave, grande, pegada al terreno (1 dibujo).
   Node? _shadowNode;
   final _shadowMat = UnlitMaterial()
     ..alphaMode = AlphaMode.blend
-    ..baseColorFactor = vm.Vector4(0.05, 0.08, 0.16, 0.14);
+    ..baseColorFactor = vm.Vector4(0.04, 0.06, 0.14, _shadowAlpha);
 
-  /// Pone la sombra en [at] (en el suelo), con [up] y el rumbo [forward],
-  /// de [radius] u; se funde con la distancia de [camera] como el cuerpo.
+  /// Opacidad de cada uno de los 3 discos (el centro suma ~0,5).
+  static const _shadowAlpha = 0.2;
+
+  /// Rayos y anillos de la malla de la sombra, y cada cuánto se vuelve a
+  /// pegar al terreno (s).
+  static const _spokes = 16, _rings = 4, _redrape = 2.0;
+  double _drapeAge = _redrape;
+
+  /// Pone la sombra bajo [at] (dirección del centro del cuerpo), de
+  /// [radius] u, alargada por el rumbo [forward]; pegada al terreno que da
+  /// [surface] (radio en una dirección). Se funde con la distancia de
+  /// [camera] como el cuerpo.
   void shadow(
+    double dt,
     vm.Vector3 at,
-    vm.Vector3 up,
     vm.Vector3 forward,
     double radius,
     vm.Vector3 camera,
+    double Function(vm.Vector3 dir) surface,
   ) {
     final node = _shadowNode;
     if (node == null) return;
-    final d = camera.distanceTo(at);
+    final up = at.normalized();
+    final anchor = up * surface(up);
+    final d = camera.distanceTo(anchor);
     final a = 1 - ((d - farIn) / (farOut - farIn)).clamp(0.0, 1.0);
     node.visible = a > 0.002;
-    if (!node.visible) return;
-    _shadowMat.baseColorFactor = vm.Vector4(0.05, 0.08, 0.16, 0.14 * a);
+    if (!node.visible) {
+      _drapeAge = _redrape;
+      return;
+    }
+    _shadowMat.baseColorFactor = vm.Vector4(
+      0.04,
+      0.06,
+      0.14,
+      _shadowAlpha * a,
+    );
     final f = (forward - up * forward.dot(up))..normalize();
     final r = up.cross(f)..normalize();
-    // Un poco más larga que ancha, como el cuerpo.
+    // Se vuelve a pegar al terreno cada tanto (~65 muestras): entre medio
+    // la malla va con el cuerpo.
+    _drapeAge += dt;
+    if (_drapeAge >= _redrape) {
+      _drapeAge = 0;
+      node.mesh = Mesh(_drape(anchor, up, r, f, radius, surface), _shadowMat);
+    }
     node.localTransform = vm.Matrix4.columns(
-      vm.Vector4(r.x, r.y, r.z, 0) * radius,
+      vm.Vector4(r.x, r.y, r.z, 0),
       vm.Vector4(up.x, up.y, up.z, 0),
-      vm.Vector4(f.x, f.y, f.z, 0) * (radius * 1.2),
-      vm.Vector4(at.x, at.y, at.z, 1),
+      vm.Vector4(f.x, f.y, f.z, 0),
+      vm.Vector4(anchor.x, anchor.y, anchor.z, 1),
     );
   }
 
-  /// Tres discos de radio 1 (1, 0,75, 0,5) en una sola malla: al
-  /// superponerse, el centro queda más oscuro y el borde suave.
-  static MeshGeometry _disc() {
+  /// Tres discos (radio 1, 0,75 y 0,5 de [radius], más largos por [f])
+  /// en una malla, con cada punto a 6 u sobre el terreno, en el marco
+  /// ([r], [up], [f]) con origen en [anchor].
+  static MeshGeometry _drape(
+    vm.Vector3 anchor,
+    vm.Vector3 up,
+    vm.Vector3 r,
+    vm.Vector3 f,
+    double radius,
+    double Function(vm.Vector3 dir) surface,
+  ) {
+    // Alturas en una grilla polar: el centro y [_rings] anillos.
+    final pts = <List<vm.Vector3>>[];
+    for (var k = 0; k <= _rings; k++) {
+      final row = <vm.Vector3>[];
+      for (var s = 0; s < (k == 0 ? 1 : _spokes); s++) {
+        final ang = s / _spokes * 2 * math.pi;
+        final x = math.cos(ang) * radius * k / _rings;
+        final z = math.sin(ang) * radius * 1.25 * k / _rings;
+        final dir = (anchor + r * x + f * z)..normalize();
+        final w = dir * (surface(dir) + 6) - anchor;
+        row.add(vm.Vector3(w.dot(r), w.dot(up), w.dot(f)));
+      }
+      pts.add(row);
+    }
     final m = MeshArrays();
-    final w = vm.Vector3(1, 1, 1);
-    const n = 24;
-    for (final s in const [1.0, 0.75, 0.5]) {
-      final c = vm.Vector3(0, 0.01 * (1 - s), 0);
-      for (var k = 0; k < n; k++) {
-        final a0 = k * 2 * math.pi / n, a1 = (k + 1) * 2 * math.pi / n;
-        final a = vm.Vector3(math.cos(a0) * s, c.y, math.sin(a0) * s);
-        final b = vm.Vector3(math.cos(a1) * s, c.y, math.sin(a1) * s);
-        m.tri(c, b, a, w, w, w);
+    final c = vm.Vector3(1, 1, 1);
+    // Cada disco usa los anillos hasta el suyo (4, 3 y 2 de 4).
+    for (final last in const [4, 3, 2]) {
+      for (var k = 0; k < last; k++) {
+        for (var s = 0; s < _spokes; s++) {
+          final s1 = (s + 1) % _spokes;
+          final b0 = pts[k + 1][s], b1 = pts[k + 1][s1];
+          if (k == 0) {
+            m.tri(pts[0][0], b1, b0, c, c, c);
+          } else {
+            final a0 = pts[k][s], a1 = pts[k][s1];
+            m.tri(a0, a1, b0, c, c, c);
+            m.tri(a1, b1, b0, c, c, c);
+          }
+        }
       }
     }
     return MeshGeometry.fromArrays(
@@ -270,7 +322,9 @@ class ColossusView {
         ..setFrom(out * (6 + _rng.nextDouble() * 8))
         ..addScaled(up, 2 + _rng.nextDouble() * 3);
       final g = 0.62 + _rng.nextDouble() * 0.1;
-      p.color.setValues(g + 0.08, g, g - 0.12, 0.55);
+      // Suave: con 0,55 y bolas de hasta 50 u, de cerca hacía una pared
+      // gris semitransparente junto al cuerpo (pedido 2026-12-08).
+      p.color.setValues(g + 0.08, g, g - 0.12, 0.32);
     }
   }
 
@@ -294,7 +348,7 @@ class ColossusView {
       p.pos.addScaled(p.vel, dt);
       final t = p.age / p.life;
       final fade = math.min(1.0, math.min(t * 5, (1 - t) * 1.6));
-      final s = p.size * (1 + 2.2 * t);
+      final s = p.size * (1 + 1.4 * t);
       _m
         ..setIdentity()
         ..setTranslation(p.pos)

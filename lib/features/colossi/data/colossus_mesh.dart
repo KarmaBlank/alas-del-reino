@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:vector_math/vector_math.dart';
 
 import '../../creatures/data/creature_mesh.dart';
+import '../domain/colossus_collider.dart';
 import '../domain/colossus_kinds.dart';
 import '../domain/colossus_walker.dart';
 
@@ -60,8 +61,10 @@ class ColossusMesh {
         _plate = Vector3(0.5, 0.55, 0.62);
         _groove = Vector3(0.3, 0.34, 0.4);
         _moss = Vector3(0.9, 0.93, 0.97);
-        _skin = Vector3(0.55, 0.58, 0.62);
-        _belly = Vector3(0.74, 0.77, 0.8);
+        // Piel azul profundo: patas, cuello y cabeza se leen contra el
+        // caparazón nevado.
+        _skin = Vector3(0.22, 0.32, 0.44);
+        _belly = Vector3(0.58, 0.66, 0.74);
         _rock = Vector3(0.62, 0.86, 0.95); // cristal de hielo
         _grass = Vector3(0.85, 0.9, 0.95);
       case ColossusKind.arboleda:
@@ -69,8 +72,8 @@ class ColossusMesh {
         _plate = Vector3(0.4, 0.3, 0.2);
         _groove = Vector3(0.24, 0.17, 0.11);
         _moss = Vector3(0.3, 0.46, 0.2);
-        _skin = Vector3(0.45, 0.42, 0.33);
-        _belly = Vector3(0.62, 0.55, 0.4);
+        _skin = Vector3(0.36, 0.45, 0.28);
+        _belly = Vector3(0.66, 0.6, 0.42);
         _rock = Vector3(0.22, 0.4, 0.22); // copa de pino
         _grass = Vector3(0.4, 0.58, 0.24);
       case ColossusKind.cresta:
@@ -78,8 +81,8 @@ class ColossusMesh {
         _plate = Vector3(0.38, 0.38, 0.4);
         _groove = Vector3(0.22, 0.22, 0.24);
         _moss = Vector3(0.42, 0.48, 0.3);
-        _skin = Vector3(0.42, 0.4, 0.38);
-        _belly = Vector3(0.6, 0.57, 0.52);
+        _skin = Vector3(0.56, 0.38, 0.25);
+        _belly = Vector3(0.76, 0.62, 0.46);
         _rock = Vector3(0.66, 0.63, 0.58); // lajas
         _grass = Vector3(0.5, 0.58, 0.32);
       case ColossusKind.duna:
@@ -87,8 +90,8 @@ class ColossusMesh {
         _plate = Vector3(0.76, 0.62, 0.42);
         _groove = Vector3(0.55, 0.42, 0.27);
         _moss = Vector3(0.82, 0.7, 0.48);
-        _skin = Vector3(0.66, 0.55, 0.4);
-        _belly = Vector3(0.82, 0.72, 0.55);
+        _skin = Vector3(0.58, 0.35, 0.23);
+        _belly = Vector3(0.84, 0.7, 0.52);
         _rock = Vector3(0.7, 0.55, 0.38);
         _grass = Vector3(0.7, 0.62, 0.35);
       case ColossusKind.isla:
@@ -114,7 +117,7 @@ class ColossusMesh {
         _plate = Vector3(0.44, 0.55, 0.7);
         _groove = Vector3(0.3, 0.38, 0.52);
         _moss = Vector3(0.82, 0.86, 0.92);
-        _skin = Vector3(0.5, 0.6, 0.74);
+        _skin = Vector3(0.25, 0.3, 0.52);
         _belly = Vector3(0.9, 0.92, 0.95);
         _rock = Vector3(0.88, 0.9, 0.95);
         _grass = Vector3(0.78, 0.84, 0.9);
@@ -123,7 +126,7 @@ class ColossusMesh {
         _plate = Vector3(0.42, 0.45, 0.52);
         _groove = Vector3(0.26, 0.28, 0.34);
         _moss = Vector3(0.75, 0.78, 0.82);
-        _skin = Vector3(0.46, 0.5, 0.58);
+        _skin = Vector3(0.2, 0.26, 0.38);
         _belly = Vector3(0.86, 0.87, 0.9);
         _rock = Vector3(0.8, 0.82, 0.86);
         _grass = Vector3(0.6, 0.7, 0.62);
@@ -237,7 +240,10 @@ class ColossusMesh {
       (r) => List.generate(segs, (s) {
         final th = (r / rings) * math.pi / 2;
         final ph = s / segs * 2 * math.pi;
-        return _shellAt(th, ph, r == 0 || reduced ? 0 : _jit(2.5));
+        // Sin relieve donde se camina (§9.1: el dibujo coincide con el
+        // suelo del lomo; con placas más altas se caminaba por dentro).
+        final walk = math.sin(th) <= ColossusCollider.walkable + 0.03;
+        return _shellAt(th, ph, walk || reduced ? 0 : _jit(2.5));
       }),
     );
     for (var r = 0; r < rings; r++) {
@@ -560,15 +566,21 @@ class ColossusMesh {
     for (var k = 0; k < segs; k++) {
       _t(hc, last[k], last[(k + 1) % segs], tip, _bone, hj, hj, hj);
     }
-    // Ojos: un rombo oscuro a cada lado, apenas afuera de la piel.
+    // Ojos: un rombo oscuro sobre un aro claro a cada lado, grandes para
+    // que la cara se lea de lejos (pedido 2026-12-08).
     for (final side in [-1.0, 1.0]) {
       final c = _on(hj, side * 20.5, 8, len * 0.42);
       final out = _axis(hj, 0) * side;
       final up = _axis(hj, 1), fwd = _axis(hj, 2);
-      final e = c + out * 1.2;
-      final pts = [e + up * 3.2, e + fwd * 4.5, e - up * 3.2, e - fwd * 4.5];
-      for (var k = 0; k < 4; k++) {
-        _t(c, pts[k], pts[(k + 1) % 4], e + out * 0.6, _eye, hj, hj, hj);
+      for (final (lift, h, w, col) in [
+        (1.2, 7.0, 9.0, _bone * 1.15),
+        (1.9, 4.6, 6.0, _eye),
+      ]) {
+        final e = c + out * lift;
+        final pts = [e + up * h, e + fwd * w, e - up * h, e - fwd * w];
+        for (var k = 0; k < 4; k++) {
+          _t(c, pts[k], pts[(k + 1) % 4], e + out * 0.6, col, hj, hj, hj);
+        }
       }
     }
   }
