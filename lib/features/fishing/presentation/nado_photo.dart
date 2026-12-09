@@ -2,11 +2,15 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'dart:ui' as ui;
+
+import 'package:flutter/scheduler.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
 import '../../camp/presentation/camp_controller.dart';
 import '../../flight/domain/flight_state.dart';
 import '../../flight/domain/flight_world.dart';
+import '../../flight/presentation/follow_camera.dart';
 import '../../wildlife/presentation/wild_controller.dart';
 import '../../world/presentation/world_game.dart';
 import '../domain/breath.dart';
@@ -58,6 +62,10 @@ class NadoPhoto {
     final game = camp.game;
     if (!game.loadTimes.containsKey('shaders')) return true;
     _clock += dt;
+    if (!_timed) {
+      _timed = true;
+      SchedulerBinding.instance.addTimingsCallback(_onTimings);
+    }
     if (_hook == null || !identical(game.onBuildFrame, _hook)) {
       final previous = game.onBuildFrame;
       _hook = (dt) {
@@ -319,6 +327,90 @@ class NadoPhoto {
       case 9:
         if (_clock - _at > 1.5) {
           game.crouchHeld = false;
+          _phase = 10;
+          _at = _clock;
+        }
+      case 10:
+        // Bajo el agua (`water.md` §6.2): agua de ≥ 7 u para bajar a 5.
+        final deep = _deepWater(w, rider.position, 7);
+        if (deep == null) {
+          _log('Sin agua de 7 u de hondo: sin vistas de hondura.');
+          _write('estado.txt', 'fin');
+          return false;
+        }
+        _deepDir = deep.normalized();
+        _log('Agua de ${(w.surfaceRadius(_deepDir!) - w.floorRadius(_deepDir!)).toStringAsFixed(1)} u '
+            'para las vistas de hondura.');
+        if (game.firstPersonAmount < 0.5) game.zoom(-40);
+        _step = 0;
+        _phase = 11;
+        _at = _clock;
+      case 11:
+        // Las vistas: a 1, 3 y 5 u, al frente y mirando arriba (1.ª), y a
+        // 3 u en 3.ª persona; al final, la cámara cruzando la superficie.
+        final views = _depthViews;
+        if (_step >= views.length) {
+          _phase = 12;
+          _at = _clock;
+          return true;
+        }
+        final v = views[_step];
+        final d = _deepDir!;
+        final surface = w.surfaceRadius(d);
+        // Quieto a esa hondura (los ojos a [v.depth] bajo el agua).
+        final eyeUp = game.cameraPosition.length - rider.position.length;
+        final eye = v.depth;
+        rider.position.setFrom(d * (surface - eye - (v.third ? 0.3 : eyeUp)));
+        rider
+          ..speed = 0
+          ..climb = 0
+          ..mode = v.depth < 0.05 ? rider.mode : MotionMode.diving;
+        wild.breath.left = wild.breath.max;
+        if (v.third) {
+          if (game.firstPersonAmount > 0.01) game.zoom(40);
+          final up = d;
+          final side = _tangent(up);
+          _eye = rider.position + side * 1.6 + up * 0.5;
+          _look = rider.position - up * 0.4;
+        } else {
+          _eye = _look = null;
+          game.followOverride(null, null, 0);
+          if (game.firstPersonAmount < 0.5) game.zoom(-40);
+          final want = v.pitch;
+          if ((game.lookPitch - want).abs() > 0.02) {
+            game.look(0, (want - game.lookPitch) / FollowCamera.sensitivity);
+          }
+        }
+        final t = _clock - _at;
+        if (t > 2.5 && _ms == null && v.measure) _ms = [];
+        if (t > 2.2) _shot(v.name);
+        if (t > (v.measure ? 6.5 : 3.2)) {
+          final under = game.underwaterAmount;
+          _log(
+            '${v.name}: ojos a ${(-_aboveWater(w, game.cameraPosition)).toStringAsFixed(2)} u '
+            'bajo el agua, bajo el agua ${(under * 100).toStringAsFixed(0)} %, '
+            'hondura de la cámara ${game.underwaterDepth.toStringAsFixed(2)} u, '
+            'burbujas ${wild.debugBubbles}.',
+          );
+          if (v.measure) _logMs('raster ${v.name}');
+          _step++;
+          _at = _clock;
+        }
+      case 12:
+        // El mismo raster en la superficie, flotando y mirando al frente.
+        final d = _deepDir!;
+        if (_clock - _at < 0.1) {
+          rider.position.setFrom(d * (w.surfaceRadius(d) + 0.12));
+          rider
+            ..mode = MotionMode.grounded
+            ..speed = 0
+            ..climb = 0;
+          final want = 0.0;
+          game.look(0, (want - game.lookPitch) / FollowCamera.sensitivity);
+        }
+        if (_clock - _at > 2.5 && _ms == null) _ms = [];
+        if (_clock - _at > 6.5) {
+          _logMs('raster flotando al frente (comparar)');
           _write('estado.txt', 'fin');
           _log('Fin.');
           return false;
@@ -328,6 +420,44 @@ class NadoPhoto {
   }
 
   bool _fishLogged = false, _refillLogged = false;
+
+  vm.Vector3? _deepDir;
+  bool _timed = false;
+  int _step = 0;
+  List<double>? _ms;
+
+  /// Las vistas de hondura (`water.md` §6.2): nombre, hondura de los ojos,
+  /// inclinación de la mirada (+ abajo, − arriba), 3.ª persona y si se
+  /// mide el raster.
+  static const _depthViews = [
+    (name: '7_hondo_1u_al_frente', depth: 1.0, pitch: 0.0, third: false, measure: false),
+    (name: '8_hondo_1u_arriba', depth: 1.0, pitch: -0.9, third: false, measure: false),
+    (name: '9_hondo_3u_al_frente', depth: 3.0, pitch: 0.0, third: false, measure: true),
+    (name: '10_hondo_3u_arriba', depth: 3.0, pitch: -0.9, third: false, measure: false),
+    (name: '11_hondo_5u_al_frente', depth: 5.0, pitch: 0.0, third: false, measure: false),
+    (name: '12_hondo_5u_arriba', depth: 5.0, pitch: -0.9, third: false, measure: false),
+    (name: '13_hondo_3u_3a_persona', depth: 3.0, pitch: 0.0, third: true, measure: false),
+    (name: '14_cruzando_superficie', depth: 0.02, pitch: 0.0, third: false, measure: false),
+  ];
+
+  void _onTimings(List<ui.FrameTiming> list) {
+    final ms = _ms;
+    if (ms == null) return;
+    for (final f in list) {
+      ms.add(f.rasterDuration.inMicroseconds / 1000);
+    }
+  }
+
+  void _logMs(String name) {
+    final ms = _ms;
+    _ms = null;
+    if (ms == null || ms.isEmpty) return;
+    ms.sort();
+    final avg = ms.reduce((a, b) => a + b) / ms.length;
+    final p95 = ms[(ms.length * 0.95).floor().clamp(0, ms.length - 1)];
+    _log('$name · ${avg.toStringAsFixed(2)} ms (p95 '
+        '${p95.toStringAsFixed(2)}) · ${ms.length} cuadros');
+  }
 
   /// Alturas sobre el agua (u, + arriba) de cabeza, hombros, pecho y
   /// pies, de la pose que se ve.

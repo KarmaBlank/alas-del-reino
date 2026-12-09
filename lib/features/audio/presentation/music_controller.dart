@@ -233,6 +233,7 @@ class MusicController {
         cloud: game.cloudInside,
         breeze: wind.gust,
         windBase: wind.base,
+        underwater: game.underwaterAmount,
       ),
     );
   }

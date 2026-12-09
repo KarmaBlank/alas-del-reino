@@ -19,6 +19,7 @@ import '../../flight/domain/flight_input.dart';
 import '../../fishing/domain/fish_catalog.dart';
 import '../../fishing/domain/fish_landing.dart';
 import '../../fishing/domain/fish_school.dart';
+import '../../fishing/presentation/underwater_fx.dart';
 import '../../fishing/domain/fishing_minigame.dart';
 import '../../fishing/domain/rod_aim.dart';
 import '../../inventory/domain/inventory.dart';
@@ -212,6 +213,7 @@ class WildController {
 
   void dispose() {
     if (identical(live, this)) live = null;
+    _underFx?.root.parent?.remove(_underFx!.root);
     _save();
     camp.frameHooks.remove(_frame);
     camp
@@ -263,6 +265,7 @@ class WildController {
     _updateAmbient(dt);
     _updateFishing(dt);
     _updateSchools(dt);
+    _updateUnderwater(dt);
     _findHandFish();
     _draw();
     _updateHud();
@@ -1490,6 +1493,32 @@ class WildController {
           ..surface = hs);
       }
     }
+  }
+
+  /// Columnas de luz, motas y burbujas bajo el agua (`water.md` §6.2).
+  UnderwaterFx? _underFx;
+
+  /// Solo `--foto-nado`: las burbujas vivas.
+  int get debugBubbles => _underFx?.bubblesAlive ?? 0;
+
+  void _updateUnderwater(double dt) {
+    final fx = _underFx ??= UnderwaterFx(game.scene);
+    final ride = game.localState;
+    final r = ride.rider;
+    // Burbujas del viajero solo buceando a pie (montado, la burbuja de
+    // aire de la criatura, `criaturas.md` §18.6).
+    final diving = r.isDiving && !ride.mounted && !game.onCreature;
+    fx.update(
+      dt,
+      camera: game.cameraPosition,
+      under: game.underwaterAmount,
+      surface: game.underwaterSurface,
+      sun: game.sunDirection,
+      daylight: game.daylight,
+      diver: diving ? r.position + r.forward * 0.18 + r.up * 0.12 : null,
+      diverSpeed: _speed,
+      surfaceAt: game.flightWorld.surfaceRadius,
+    );
   }
 
   /// El pez a mano buceando (§5.2), o null; lo busca [_findHandFish].

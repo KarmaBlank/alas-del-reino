@@ -12,6 +12,7 @@ class AmbientContext {
     this.cloud = 0,
     this.breeze = 0,
     this.windBase = 0,
+    this.underwater = 0,
   });
 
   /// Alto del viajero (o su ave) sobre el suelo, en u.
@@ -34,6 +35,10 @@ class AmbientContext {
 
   /// La fuerza del viento del clima en el lugar (0 calma, 1 tormenta).
   final double windBase;
+
+  /// Cuánto está la cámara bajo el agua (0..1, con su fundido; `water.md`
+  /// §6.2).
+  final double underwater;
 }
 
 /// Niveles buscados de las capas (0..1); el isolate los sigue con
@@ -107,7 +112,9 @@ abstract final class AmbientDirector {
     final base = _clamp01(c.windBase);
     // 1 de día, 0 de noche (con el anochecer suave).
     final day = _smooth(0.1, 0.35, c.daylight);
-    final muffle = _clamp01(c.cloud);
+    // Bajo el agua, todo apagado como en la nube más espesa (§9.1).
+    final under = _clamp01(c.underwater);
+    final muffle = _clamp01(c.cloud > under ? c.cloud : under);
     // En calma, casi silencio; el viento llega con la brisa (más en lo
     // alto) y con la rapidez (al cuadrado: caminar no sopla, volar sí).
     // Con tormenta, un fondo más presente y ráfagas más fuertes, pero
@@ -115,15 +122,16 @@ abstract final class AmbientDirector {
     var wind = _clamp01(
         calm + 0.2 * base + b * (0.4 + 0.3 * h + 0.2 * base) + 0.8 * s * s);
     // De noche, más quieto (§9.1); dentro de la nube, algo más bajo.
-    wind *= (0.6 + 0.4 * day) * (1 - 0.3 * muffle);
+    wind *= (0.6 + 0.4 * day) * (1 - 0.3 * muffle) * (1 - 0.6 * under);
     final gust =
         (0.2 + 0.5 * b + 0.2 * base + 0.3 * (h > s ? h : s)) *
             (0.5 + 0.5 * day);
-    final leaves = c.forest
+    final leaves = c.forest && under < 1
         ? 0.9 *
             day *
             (0.08 + 0.92 * b) *
-            (1 - _clamp01(c.heightAboveGround / leavesBelow))
+            (1 - _clamp01(c.heightAboveGround / leavesBelow)) *
+            (1 - under)
         : 0.0;
     return AmbientLevels(
         wind: wind, gust: _clamp01(gust), leaves: leaves, muffle: muffle);

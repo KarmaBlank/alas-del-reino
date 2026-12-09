@@ -105,6 +105,71 @@ bajo el sol, casi sin azul. Ahora, con el mismo fundido de entrada,
   **× 0,88**.
 - Todo son números de la gradación que ya corría: no cuesta cuadros.
 
+### 6.2 Bajo el agua bonito (2026-12-09, pedido del dueño)
+
+El dueño: «debajo del agua debería haber algún tipo de filtro… los rayos
+del sol, la iluminación tiene que verse bonito… sentirse que uno está
+debajo del agua». En el estilo del juego (suave, acuarela), sin copiar.
+Todo depende de que la **cámara** esté bajo el agua (con el fundido de
+§6.1) y vale buceando a pie, en el ave o montado.
+
+- **Niebla y tinte según la hondura** (`UnderwaterLook`): cerca de la
+  superficie, densidad 0,17 y color (0,03; 0,2; 0,28); a **14 u** o más,
+  0,3 y casi negro azulado (0,008; 0,06; 0,13), con paso suave. La
+  exposición baja de × 0,88 a × 0,65 con la hondura. De noche la niebla
+  se oscurece con la luz del día (× 0,15 a 1). Lo de §6.1 (rojo
+  apagado, frío, viñeta) sigue.
+- **Rayos del sol del motor** (`godRays`) encendidos bajo el agua,
+  turquesa claros: 0,55 cerca de la superficie, × e^(−hondura/9), a la
+  mitad en lo hondo; de día. Salen hacia el sol cuando se mira arriba.
+- **Columnas de luz** (`UnderwaterFx`, `fishing/presentation/`): 14
+  cintas verticales sin luz, con alfa, que bajan 6–13 u desde la
+  superficie, de 0,5–1,6 u de ancho, inclinadas hacia donde va la luz
+  del sol y de frente a la cámara. Se mecen con las olas (± 0,35 u),
+  respiran (alfa × 0,1–1) y se apagan en los bordes, arriba y abajo, cerca
+  de la cámara (< 2,3 u) y lejos (> 8,8 u; se reponen a ~11 u). Alfa
+  máximo 0,13 × sol × bajo el agua: suaves, no linternas.
+- **Cáusticas** (`terrain.fmat`, parámetro `under_water`): sobre el fondo
+  sumergido a < 25–45 u de la cámara, la luz del sol × (1 + 1,6 ·
+  cáustica). La cáustica son líneas claras donde se cruzan cinco ondas
+  animadas (largos ~1 u); sus vectores son enteros × 2π/64, así se
+  repiten justo cada 64 u y no saltan cuando avanza el origen del
+  moteado. Más fuertes en lo bajo (× e^(−0,18·hondura)) y donde el sol da
+  de frente. Con la cámara bajo el agua, el fondo de un **lago** (sobre el
+  nivel del mar) también va con la luz difusa de lo sumergido (antes
+  solo el mar: el fondo de los lagos se veía como tierra seca al sol).
+  **Pendiente**: sobre el viajero, las rocas y los árboles hundidos
+  (`scenery.fmat`, de otra sesión ahora; el viajero usa el material del
+  motor).
+- **La superficie desde abajo** (`water.fmat`): **ventana de Snell**: el
+  cielo se ve en un cono de ~49° sobre la cabeza (borde suave de cos 0,6
+  a 0,72 y un anillo claro); afuera, reflexión total, el agua honda. El
+  sol dentro de la ventana brilla con halo.
+- **Motas en suspensión**: 70 puntitos claros en un cubo de 5 u que
+  sigue a la cámara (lo que sale por un lado entra por el otro), con
+  deriva lenta; se apagan cerca del ojo y en el borde del cubo.
+- **Burbujas** del viajero buceando a pie (montado, la burbuja de la
+  criatura): 14 al sumergirse, una estela según la rapidez (3,5 por u
+  nadada) y una exhalación de 5 cada ~3 s. Suben bamboleándose a
+  0,45–0,8 u/s (las grandes, más rápido) y se deshacen en la
+  superficie. Hasta 48 a la vez.
+- **Sonido**: el pasabajos del ambiente (el de la nube, `audio.md` §9.1)
+  al máximo, el viento a 40 % y sin hojas. La música no cambia.
+- **Al cruzar la superficie**: el ambiente pasa con la histéresis de
+  §6 (entra a 0,12 u bajo la ola, sale a 0,1 u sobre ella) y el fundido
+  de 0,2 s; nadando arriba los ojos nunca bajan de 0,24 u sobre el agua
+  (`pesca_y_cocina.md` §5.4.1), así que la línea solo se ve al bucear o
+  salir.
+- **Rendimiento**: sin agua no se dibuja nada nuevo (el nodo se esconde
+  y el shader del terreno salta la rama). Abajo: 3 mallas instanciadas
+  (14 cintas de 40 triángulos, 70 octaedros, 48 esferas de 128) y una
+  rama más en el terreno cercano. `--foto-nado` mide el raster a 3 u de
+  hondo y flotando (`medidas.txt`); se mide en release antes de darlo por
+  bueno (60 FPS en GTX 1060).
+- **Fotos**: `--foto-nado` suma las vistas 7–14: a 1, 3 y 5 u de hondo
+  al frente y mirando arriba (1.ª persona), a 3 u en 3.ª, y la cámara
+  cruzando la superficie.
+
 ## 7. Rendimiento
 
 Dentro de 3 ms de GPU (incluye volver a dibujar la escena para el

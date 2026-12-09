@@ -276,6 +276,7 @@ y `WorldGame.cloudInside`. Pruebas: `test/features/audio/ambient_test.dart`.
 | Ráfagas | una curva lenta al azar (cada 4 a 10 s) que sube volumen y brillo del viento | más hondas en lo alto y volando; de noche, la mitad |
 | Hojas | ruido agudo (2–6 kHz) con un temblor rápido al azar que sigue a las ráfagas | con la brisa, de día, en bosque, bosque frío o pantano, cerca del suelo (< 20 u); se va al anochecer |
 | Dentro de nube | el viento pasa por un pasabajos que baja a ~600 Hz y suena un poco más bajo | según la densidad de nube donde está la cámara |
+| Bajo el agua | el mismo pasabajos al máximo, el viento a 40 % y sin hojas (`water.md` §6.2) | con la cámara bajo el agua, con su fundido; la música sigue igual |
 
 - **De noche, más quieto**: el viento baja a 60 %, las ráfagas a la
   mitad y no hay hojas.

@@ -22,6 +22,8 @@ const _materials = [
   'assets/materials/grass.fmat',
   'assets/materials/grass_tiles.fmat',
   'assets/materials/terrain.fmat',
+  // El agua, también vista desde abajo (`water.md` §6.2).
+  'assets/materials/water.fmat',
 ];
 
 void main() {

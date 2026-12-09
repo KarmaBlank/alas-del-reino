@@ -227,6 +227,14 @@ class WorldGame {
   double _cloudInside = 0;
   double _cloudFog = 0;
   double _underFog = 0;
+
+  /// La cámara bajo el agua (`water.md` §6.2): cuánto (0..1, con su
+  /// fundido), a qué hondura (u) y el radio de la superficie sobre ella.
+  double get underwaterAmount => _smooth01(_underFog);
+  double get underwaterDepth => _underDepth;
+  double get underwaterSurface => _underSurface;
+  double _underDepth = 0, _underSurface = 0;
+  final vm.Vector4 _underSent = vm.Vector4.zero();
   int _celVersion = -1;
 
   /// Reloj del mundo (olas, y más adelante el día y la noche).
@@ -446,6 +454,9 @@ class WorldGame {
 
   /// Cuánto día hay (0 noche cerrada, 1 pleno día): para la música.
   double get daylight => _sky.daylight;
+
+  /// Hacia el sol (unitario; de noche, la luna va del otro lado).
+  vm.Vector3 get sunDirection => _sky.sunDirection;
 
   /// Densidad de nube donde está la cámara, 0..1 (el ambiente la usa
   /// para apagar el viento, `audio.md` §9.1).
@@ -1698,6 +1709,8 @@ class WorldGame {
       final under =
           _world.isWater(dir) && depth > (_underwater ? -0.1 : 0.12);
       _underwater = under;
+      _underDepth = math.max(depth, 0);
+      _underSurface = _world.surfaceRadius(dir);
     }
     _lap('agua');
     _thermals?.update(step, _cameraPosition);
@@ -1715,6 +1728,17 @@ class WorldGame {
       bounceColor: _bounceColor,
       time: _time,
     );
+    // Cáusticas y luz de agua en el fondo con la cámara abajo (`water.md`
+    // §6.2): solo si cambió.
+    final terrainMat = _terrain?.material;
+    final uw = vm.Vector4(_underSurface, _smooth01(_underFog),
+        UnderwaterLook.caustics * _sky.daylight, 0);
+    if (terrainMat != null &&
+        (uw.y > 0 || _underSent.y > 0) &&
+        (uw - _underSent).length2 > 1e-8) {
+      terrainMat.parameters.setVec4('under_water', uw);
+      _underSent.setFrom(uw);
+    }
     _lap('terreno');
     _scenery?.update(
       camera: _cameraPosition,
@@ -2311,7 +2335,8 @@ class WorldGame {
     final night = 1 - day;
     // Bajo el agua (`water.md` §6.1), un poco más oscuro.
     final exposure =
-        (0.72 + 0.3 * golden + 0.3 * night) * (1 - UnderwaterLook.dim * under);
+        (0.72 + 0.3 * golden + 0.3 * night) *
+            (1 - UnderwaterLook.dimAt(_underDepth) * under);
     if (_differs(scene.exposure, exposure)) scene.exposure = exposure;
     // El cielo rellena mucho menos que el sol: se nota de dónde viene la luz.
     final env = 0.38 + 0.15 * golden + 0.3 * night + 1.6 * flash;
@@ -2346,10 +2371,15 @@ class WorldGame {
       post.bloom.lensFlare.intensity = flare;
     }
     final rays = scene.godRays;
-    final raysIntensity = (0.35 + 0.25 * golden) * sunUp;
+    // Bajo el agua, rayos turquesa desde la superficie, que se apagan
+    // hacia lo hondo (`water.md` §6.2).
+    final raysIntensity = (0.35 + 0.25 * golden) * sunUp +
+        UnderwaterLook.raysAt(_underDepth) * under * _smooth01((day - 0.1) / 0.2);
     if (_differs(rays.intensity, raysIntensity)) rays.intensity = raysIntensity;
-    if (rays.color.distanceTo(_sky.sunColor) > 1e-3) {
-      rays.color.setFrom(_sky.sunColor);
+    final raysColor = _sky.sunColor * (1 - under) +
+        UnderwaterLook.raysColor * under;
+    if (rays.color.distanceTo(raysColor) > 1e-3) {
+      rays.color.setFrom(raysColor);
     }
 
     // Perspectiva aérea: de día verde-cian claro (capas de colinas que se
@@ -2366,7 +2396,9 @@ class WorldGame {
     // Dentro de una nube, apenas un velo blanco: lo demás (bolitas, huecos,
     // luz) lo dibuja el pase de nubes.
     final white = vm.Vector3(0.85, 0.88, 0.92) * (0.2 + 0.8 * day);
-    final water = UnderwaterLook.fogColor;
+    // Más oscura y espesa cuanto más hondo (`water.md` §6.2); de noche,
+    // casi negra.
+    final water = UnderwaterLook.fogColorAt(_underDepth) * (0.15 + 0.85 * day);
     final color = (air * (1 - cloud) + white * cloud) * (1 - under) +
         water * under;
     // Casi sin neblina en el aire: un velo lejano para que el horizonte no
@@ -2379,7 +2411,7 @@ class WorldGame {
                         (1 - cloud) +
                 (0.002 + 0.01 * _cloudFog) * cloud) *
             (1 - under) +
-        UnderwaterLook.fogDensity * under;
+        UnderwaterLook.fogDensityAt(_underDepth) * under;
     final open = (1 - cloud) * (1 - under);
     final fog = scene.fog;
     if (fog.color.distanceTo(color) > 1e-3) fog.color.setFrom(color);

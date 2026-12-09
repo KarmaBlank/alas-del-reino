@@ -74,6 +74,10 @@ material {
     // Huellas en la nieve: caja (centro relativo a pattern_origin, radio;
     // 0 = ninguna) y 16 tramos: a = (inicio, medio ancho), b = (fin,
     // frescura 0..1; 0 = vacío). Relativos a pattern_origin.
+    // Bajo el agua (`water.md` §6.2): x radio de la superficie del agua
+    // junto a la cámara, y cuánto está la cámara bajo el agua (fundido),
+    // z fuerza de las cáusticas. Con y = 0 no cambia nada.
+    { type: vec4, name: under_water, default: [0, 0, 1, 0] },
     { type: vec4, name: trail_box, default: [0, 0, 0, 0] },
     { type: vec4, name: trail_a0, default: [0, 0, 0, 0] },
     { type: vec4, name: trail_a1, default: [0, 0, 0, 0] },
@@ -208,6 +212,22 @@ fragment {
     highp float z = dot(t, f) / (g.w * 1.25);
     float q = max(1.0 - float(x * x + z * z), 0.0);
     return material_params.titan_ground_axis.w * q * sqrt(sqrt(q));
+  }
+
+  // Cáusticas (`water.md` §6.2): la luz que las olas juntan en el fondo.
+  // Ondas cruzadas cuyo vector es entero por 2π/64: se repiten justo cada
+  // 64 u, así no saltan cuando `pattern_origin` avanza de 64 en 64. Las
+  // líneas claras salen donde la suma pasa por 0.
+  float Caustics(highp vec3 q, float t) {
+    const highp float k = 6.2831853 / 64.0;
+    highp float a = sin(dot(q, vec3(41.0, 17.0, 29.0) * k) + t * 1.1) +
+        sin(dot(q, vec3(-23.0, 37.0, 19.0) * k) - t * 0.9) +
+        sin(dot(q, vec3(13.0, -31.0, 43.0) * k) + t * 0.7);
+    highp float b = sin(dot(q, vec3(-53.0, 11.0, 37.0) * k) - t * 1.3) +
+        sin(dot(q, vec3(29.0, 47.0, -17.0) * k) + t * 1.0);
+    float c1 = 1.0 - smoothstep(0.0, 0.55, abs(a));
+    float c2 = 1.0 - smoothstep(0.0, 0.4, abs(b));
+    return c1 * c1 * 0.7 + c2 * c2 * 0.5;
   }
 
   float CloudShadow(highp vec3 p) {
@@ -649,9 +669,25 @@ fragment {
     // empinadas de los desniveles sumergidos, la sombra del mapa salía en
     // zigzag (escalones de sus píxeles) y el agua la dejaba a la vista.
     highp float sea = material_params.cloud_shell.z;
-    float dry = smoothstep(sea - 1.5, sea - 0.1, length(GetWorldPosition()));
+    highp float radius = length(GetWorldPosition());
+    float dry = smoothstep(sea - 1.5, sea - 0.1, radius);
     float under = (0.55 + 0.45 * ndl) * light.cone_attenuation *
         material_params.cel_gain;
+    // Con la cámara bajo el agua (`water.md` §6.2), el fondo de un lago
+    // (sobre el nivel del mar) también va con la luz de abajo, y todo lo
+    // sumergido cerca lleva cáusticas: más fuertes en lo bajo y donde da
+    // el sol de frente.
+    vec4 uw = material_params.under_water;
+    if (uw.y > 0.0) {
+      float near = 1.0 - smoothstep(25.0, 45.0, length(relative_position));
+      float lake = uw.y * near * smoothstep(uw.x - 0.15, uw.x - 0.8, radius);
+      dry = min(dry, 1.0 - lake);
+      float depth = max(uw.x - radius, 0.0);
+      float caustic = Caustics(pattern_position, material_params.time) *
+          uw.y * uw.z * near * (1.0 - dry) * exp(-depth * 0.18) *
+          smoothstep(0.0, 0.35, ndl);
+      under *= 1.0 + 1.6 * caustic;
+    }
     k = mix(under, k, dry);
     LightTerms terms;
     terms.diffuse = material.base_color.rgb * (1.0 / 3.14159265) *

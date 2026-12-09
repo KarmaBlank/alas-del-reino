@@ -61,6 +61,17 @@ void main() {
       expect(lv(cloud).wind, lessThan(lv(day).wind));
     });
 
+    test('bajo el agua: apagado, sin hojas y con menos viento', () {
+      const dry = AmbientContext(heightAboveGround: 2, breeze: 1, forest: true);
+      const wet = AmbientContext(
+          heightAboveGround: 2, breeze: 1, forest: true, underwater: 1);
+      expect(lv(wet).muffle, 1);
+      expect(lv(wet).leaves, 0);
+      expect(lv(wet).wind, lessThan(lv(dry).wind * 0.5));
+      const half = AmbientContext(heightAboveGround: 2, underwater: 0.5);
+      expect(lv(half).muffle, closeTo(0.5, 1e-9));
+    });
+
     test('ida y vuelta por mensaje', () {
       const a = AmbientLevels(wind: 0.5, gust: 0.4, leaves: 0.3, muffle: 0.2);
       final b = AmbientLevels.fromList(a.toList());
