@@ -272,9 +272,9 @@ y `WorldGame.cloudInside`. Pruebas: `test/features/audio/ambient_test.dart`.
 
 | Capa | Cómo se hace | Cuándo y cuánto |
 |---|---|---|
-| Viento | ruido rosado estéreo (dos ruidos distintos, uno por oído) por un pasabanda suave que se mueve con las ráfagas | siempre un poco; sube con el alto sobre el suelo (pleno a ≥ 120 u) y con la rapidez (pleno a 30 u/s, el tope de un ave grande) |
+| Viento | ruido rosado estéreo (dos ruidos distintos, uno por oído) por un pasabanda suave que se mueve con las ráfagas | en calma casi nada; suena con las brisas (§9.5), más en lo alto, y con la rapidez (pleno a 30 u/s, el tope de un ave grande) |
 | Ráfagas | una curva lenta al azar (cada 4 a 10 s) que sube volumen y brillo del viento | más hondas en lo alto y volando; de noche, la mitad |
-| Hojas | ruido agudo (2–6 kHz) con un temblor rápido al azar que sigue a las ráfagas | de día, en bosque, bosque frío o pantano, cerca del suelo (< 20 u); se va al anochecer |
+| Hojas | ruido agudo (2–6 kHz) con un temblor rápido al azar que sigue a las ráfagas | con la brisa, de día, en bosque, bosque frío o pantano, cerca del suelo (< 20 u); se va al anochecer |
 | Dentro de nube | el viento pasa por un pasabajos que baja a ~600 Hz y suena un poco más bajo | según la densidad de nube donde está la cámara |
 
 - **De noche, más quieto**: el viento baja a 60 %, las ráfagas a la
@@ -301,6 +301,7 @@ y `WorldGame.cloudInside`. Pruebas: `test/features/audio/ambient_test.dart`.
 En el isolate de la música: tres filtros de estado variable y unos
 pocos ruidos por muestra, ≪ 1 % de un núcleo. En el hilo del juego, solo
 calcular los niveles cada 0,5 s (vuelta `musica` de `--medir`).
+`Breeze.at` cuesta ~50 ns y se llama dos o tres veces por cuadro.
 
 ### 9.4 Pruebas
 
@@ -309,6 +310,37 @@ hojas solo de día en bosque y cerca del suelo, aquieta la noche y apaga
 dentro de la nube; la síntesis suena sin NaN ni pasarse y queda bajo la
 música; los cambios de nivel van en rampa (ningún salto entre muestras
 mayor que un tope); el volumen en 0 calla el ambiente.
+
+### 9.5 Brisas: el viento solo cuando pasa una (2026-12-09)
+
+Pedido del dueño al probar v0.4.0: «el sonido ambiental de viento se
+escucha mucho. Debería solo escucharse cuando pase una brisa, y tiene
+que ser un poco más sutil». Cuenta como aprobado; manda sobre §9.1 y
+§9.2 donde choquen.
+
+- **Brisas** (`sky/domain/breeze.dart`, función pura del tiempo del
+  mundo, sin estado; la misma para el sonido y lo que se ve): cada tramo
+  de 40 s tiene una brisa de **4 a 8 s** que empieza al azar dejando 8 s
+  de margen a cada lado, así que entre una y otra hay **16 a 56 s** de
+  calma (~15 % del tiempo hay brisa). Sube y baja como un seno al
+  cuadrado, con una cumbre de 0,6 a 1.
+- **Calma**: el viento queda en 0,04 (−67 dBFS con Ambiente al 60 %:
+  casi silencio) y las hojas en 8 %.
+- **Con la brisa**: viento `0,04 + brisa·(0,4 + 0,3·alto)`, ráfagas más
+  hondas y hojas plenas en el bosque. **En vuelo** sigue el viento de
+  velocidad, al cuadrado de la rapidez (`0,8·(v/30)²`): caminar no
+  sopla, volar rápido sí.
+- **Más sutil**: ganancias `windGain` 0,2→0,14 y `leavesGain`
+  0,09→0,065 (−3 dB).
+- **Lo que se ve va junto**: los hilos de viento nacen sobre todo en la
+  brisa (`clouds.md` §9) y el soplo de un hilo que nace en calma suena
+  a 30 % (`0,3 + 0,7·brisa`). El pasto del shader (`grass_tiles.fmat`)
+  todavía no sigue la brisa: queda pendiente.
+- Medido (RMS, Ambiente al 60 % / 100 %): calma −67 / −62 dBFS; brisa
+  de 0,8 en el suelo −49 / −44, en el bosque −47 / −43, de noche
+  −52 / −48, a 60 u −47 / −42; vuelo alto y rápido −41 / −37 (antes
+  −35 / −30). Todo bajo la música (−27 dBFS).
+- Sigue el volumen «Ambiente» y los fundidos de ~1,5 s de §9.2.
 
 ## 10. Efectos y música más sutil (2026-12-07)
 

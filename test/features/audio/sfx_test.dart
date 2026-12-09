@@ -6,6 +6,7 @@ import 'package:alas_del_reino/features/audio/domain/music/synth.dart';
 import 'package:alas_del_reino/features/audio/domain/music_director.dart';
 import 'package:alas_del_reino/features/audio/domain/sfx_rules.dart';
 import 'package:alas_del_reino/features/planet/domain/biome.dart';
+import 'package:alas_del_reino/features/sky/domain/breeze.dart';
 import 'package:alas_del_reino/features/sky/domain/wind_wisps.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vector_math/vector_math.dart';
@@ -215,12 +216,14 @@ void main() {
     test('avisan cuando un hilo empieza a verse, con su vida', () {
       final w = WindWisps();
       final births = <double>[];
+      // Desde que empieza una brisa (§9.5), cuando nacen.
+      final (t0, _) = Breeze.window(0);
       for (var k = 0; k < 600; k++) {
-        w.update(k / 60, Vector3(0, 0, 12500), Vector3(3.2, 0, 1.1));
+        w.update(t0 + k / 60, Vector3(0, 0, 12500), Vector3(3.2, 0, 1.1));
         births.addAll(w.takeBirths());
       }
-      // 10 s con 8 hilos de 2,6–4,4 s y 0,5–4 s de descanso.
-      expect(births.length, inInclusiveRange(8, 40));
+      // 10 s con 8 hilos de 2,6–4,4 s.
+      expect(births.length, inInclusiveRange(6, 40));
       for (final life in births) {
         expect(life, inInclusiveRange(2.6, 4.4));
       }

@@ -12,32 +12,41 @@ void main() {
   group('director', () {
     AmbientLevels lv(AmbientContext c) => AmbientDirector.levels(c);
 
-    test('el viento sube con el alto y con la rapidez', () {
-      final ground = lv(const AmbientContext());
-      final high = lv(const AmbientContext(heightAboveGround: 150));
-      final fast = lv(const AmbientContext(speed: 30));
-      final both = lv(const AmbientContext(heightAboveGround: 150, speed: 30));
-      expect(ground.wind, greaterThan(0.1));
-      expect(high.wind, greaterThan(ground.wind));
-      expect(fast.wind, greaterThan(ground.wind));
-      expect(both.wind, 1);
-      expect(high.gust, greaterThan(ground.gust));
+    test('en calma, casi silencio; el viento llega con la brisa', () {
+      final calm = lv(const AmbientContext());
+      final breeze = lv(const AmbientContext(breeze: 1));
+      expect(calm.wind, lessThan(0.05));
+      expect(breeze.wind, greaterThan(0.35));
+      // Caminar no sopla; volar rápido, sí.
+      expect(lv(const AmbientContext(speed: 6)).wind, lessThan(0.1));
+      expect(lv(const AmbientContext(speed: 30)).wind, greaterThan(0.75));
+      // La brisa en lo alto sopla más.
+      expect(lv(const AmbientContext(heightAboveGround: 150, breeze: 1)).wind,
+          greaterThan(breeze.wind));
+      expect(lv(const AmbientContext(heightAboveGround: 150, speed: 30, breeze: 1))
+          .wind, 1);
+      expect(breeze.gust, greaterThan(calm.gust));
     });
 
-    test('hojas solo de día, en bosque y cerca del suelo', () {
-      expect(lv(const AmbientContext(forest: true)).leaves, greaterThan(0.5));
-      expect(lv(const AmbientContext()).leaves, 0);
-      expect(lv(const AmbientContext(forest: true, heightAboveGround: 25))
+    test('hojas solo de día, en bosque y cerca del suelo; con la brisa', () {
+      const f = AmbientContext(forest: true, breeze: 1);
+      expect(lv(f).leaves, greaterThan(0.5));
+      expect(lv(const AmbientContext(forest: true)).leaves, lessThan(0.1));
+      expect(lv(const AmbientContext(breeze: 1)).leaves, 0);
+      expect(lv(const AmbientContext(
+              forest: true, breeze: 1, heightAboveGround: 25))
           .leaves, 0);
-      expect(lv(const AmbientContext(forest: true, daylight: 0.05)).leaves, 0);
+      expect(lv(const AmbientContext(forest: true, breeze: 1, daylight: 0.05))
+          .leaves, 0);
     });
 
     test('de noche, más quieto; en la nube, apagado', () {
-      const day = AmbientContext(heightAboveGround: 60);
-      const night = AmbientContext(heightAboveGround: 60, daylight: 0);
+      const day = AmbientContext(heightAboveGround: 60, breeze: 1);
+      const night =
+          AmbientContext(heightAboveGround: 60, breeze: 1, daylight: 0);
       expect(lv(night).wind, closeTo(lv(day).wind * 0.6, 1e-9));
       expect(lv(night).gust, closeTo(lv(day).gust * 0.5, 1e-9));
-      const cloud = AmbientContext(heightAboveGround: 60, cloud: 1);
+      const cloud = AmbientContext(heightAboveGround: 60, breeze: 1, cloud: 1);
       expect(lv(cloud).muffle, 1);
       expect(lv(cloud).wind, lessThan(lv(day).wind));
     });
@@ -73,9 +82,9 @@ void main() {
       render(a, 6); // que llegue a los niveles
       final (peak, rms, _) = render(a, 10);
       expect(peak, lessThan(0.5));
-      // Pleno viento con hojas: entre −40 y −26 dBFS (§9.2).
+      // Pleno viento con hojas: entre −40 y −30 dBFS (§9.5).
       final db = 20 * math.log(rms) / math.ln10;
-      expect(db, inInclusiveRange(-40, -26));
+      expect(db, inInclusiveRange(-40, -30));
     });
 
     test('los cambios van en rampa: sin cortes', () {

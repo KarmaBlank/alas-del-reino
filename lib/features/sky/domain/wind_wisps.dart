@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:vector_math/vector_math.dart';
 
+import 'breeze.dart';
+
 /// Hilos de viento (`clouds.md` §9): soplos blancos, cortos y curvos que
 /// pasan cerca del viajero a favor del viento, como en las películas de
 /// Ghibli. Pocos y espaciados: se ve que sopla, sin llamar la atención.
@@ -38,6 +40,10 @@ class WindWisps {
     return out;
   }
 
+  /// Por debajo de esta brisa es calma, y en calma solo esta parte de
+  /// los hilos que tocaba nacer nace.
+  static const calmBelow = 0.15, calmChance = 0.06;
+
   /// Cuánto dura un hilo y cuánto espera hasta el siguiente.
   double _newLife() => 2.6 + _rng.nextDouble() * 1.8;
   double _rest() => 0.5 + _rng.nextDouble() * 3.5;
@@ -50,15 +56,27 @@ class WindWisps {
     if (w.length2 < 1e-8) return;
     w.normalize();
     final side = up.cross(w);
+    // Nacen sobre todo con la brisa (`Breeze`); en calma, de vez en
+    // cuando uno suelto.
+    final breeze = Breeze.at(time);
     for (var i = 0; i < count; i++) {
       // Lejos del viajero (se fue volando) también renace.
       final far = _origin[i].distanceTo(center) > 7;
       if (!_placed || far || time >= _next[i]) {
+        if (breeze < calmBelow && _rng.nextDouble() > calmChance) {
+          // Calma: esperar un poco y volver a probar, sin verse.
+          _born[i] = time - 1e4;
+          _next[i] = time + 1 + _rng.nextDouble() * 2;
+          _origin[i].setFrom(center);
+          continue;
+        }
         // Al empezar o al quedar lejos, escalonados para que no aparezcan
         // todos a la vez.
         _born[i] = time + (!_placed || far ? _rng.nextDouble() * 3 : 0);
         _life[i] = _newLife();
-        _next[i] = _born[i] + _life[i] + _rest();
+        _next[i] = _born[i] +
+            _life[i] +
+            (breeze >= calmBelow ? 0.2 + _rng.nextDouble() : _rest());
         _origin[i] = center +
             w * (-2.5 + _rng.nextDouble() * 2.5) +
             side * (-2.5 + _rng.nextDouble() * 5) +

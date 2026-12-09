@@ -296,6 +296,13 @@ viajero se veían como rayas blancas largas que cruzaban el pasto
 con esto: empujan sin dibujo propio. Código: `sky/domain/wind_wisps.dart`,
 `sky/presentation/wind_wisps_renderer.dart`, `wind_wisps.fmat`.
 
+**Con las brisas (2026-12-09, `audio.md` §9.5)**: los hilos nacen sobre
+todo cuando pasa una brisa (`sky/domain/breeze.dart`, cada 16–56 s,
+de 4–8 s): ahí descansan solo 0,2–1,2 s y se ven ~2 por segundo. En
+calma, cada vez que a un hilo le tocaba nacer solo nace con 6 % de
+probabilidad (si no, vuelve a probar en 1–3 s): queda uno suelto cada
+varios segundos. Así lo que se ve y el viento que se oye llegan juntos.
+
 ## 10. Look acuarela (2026-12-03)
 
 Para que las nubes peguen con la pradera pintada:

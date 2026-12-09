@@ -5,6 +5,7 @@ import 'package:vector_math/vector_math.dart' as vm;
 
 import '../../loop/domain/shrine_field.dart';
 import '../../planet/domain/biome.dart';
+import '../../sky/domain/breeze.dart';
 import '../../world/presentation/world_game.dart';
 import '../data/music_engine.dart';
 import '../data/music_settings_store.dart';
@@ -118,12 +119,14 @@ class MusicController {
       }
       final wisps = game.windWisps;
       if (wisps != null) {
+        // En calma el soplo casi no se oye; con la brisa, sí (§9.5).
+        final breeze = 0.3 + 0.7 * Breeze.at(game.worldTime);
         for (final life in wisps.takeBirths()) {
           if (wisps.strength < 0.05) continue;
           final side = _rng.nextBool();
           playSfx(SfxEvent(
             SfxKind.whoosh,
-            gain: wisps.strength * (0.6 + 0.4 * _rng.nextDouble()),
+            gain: wisps.strength * breeze * (0.6 + 0.4 * _rng.nextDouble()),
             pan: side ? 0.15 : 0.85,
             length: life,
           ));
@@ -220,6 +223,7 @@ class MusicController {
         daylight: game.daylight,
         forest: forest,
         cloud: game.cloudInside,
+        breeze: Breeze.at(game.worldTime),
       ),
     );
   }

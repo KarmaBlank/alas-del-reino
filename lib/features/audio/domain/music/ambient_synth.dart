@@ -100,9 +100,9 @@ class AmbientSynth {
   /// Muestras entre recálculos de filtros (≈ 1,5 ms).
   static const _block = 64;
 
-  /// Ganancias de calibración: a pleno viento ronda −30 dBFS (§9.2).
-  static const windGain = 0.2;
-  static const leavesGain = 0.09;
+  /// Ganancias de calibración: a pleno viento ronda −33 dBFS (§9.5).
+  static const windGain = 0.14;
+  static const leavesGain = 0.065;
 
   /// Fundidos (s) de los niveles (§9.2).
   static const fade = 1.5;
