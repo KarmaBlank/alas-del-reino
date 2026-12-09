@@ -1,3 +1,4 @@
+import '../domain/mount_controls.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/scheduler.dart' show Ticker;
@@ -82,8 +83,12 @@ class CombatView {
     this.spell = '',
     this.spellReady = true,
     this.hp = 1,
+    this.mount = const [],
   });
   final bool inFight;
+
+  /// Montado en pelea: qué hace cada tecla y su recarga (§9.1).
+  final List<MountSlot> mount;
 
   /// Tu vida (0–1, §18.1).
   final double hp;
@@ -129,6 +134,7 @@ class CombatView {
       other.spell == spell &&
       other.spellReady == spellReady &&
       _same(other.wild, wild) &&
+      _same(other.mount, mount) &&
       _same(other.log, log);
 
   static bool _same<T>(List<T> a, List<T> b) {
@@ -704,6 +710,38 @@ Widget _bottom(CombatView v, double k) {
             ),
           ),
         ],
+      ),
+    if (v.mount.isNotEmpty)
+      Padding(
+        padding: EdgeInsets.only(top: UiSpace.xs * k),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final m in v.mount) ...[
+              UiKey(m.key),
+              SizedBox(width: UiSpace.xs * k),
+              SizedBox(
+                width: 84 * k,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      m.label,
+                      overflow: TextOverflow.ellipsis,
+                      style: UiText.detail(k,
+                          color: m.ready >= 1 ? UiColors.ink : UiColors.inkMuted),
+                    ),
+                    SizedBox(height: 2 * k),
+                    _bar(m.ready, m.ready >= 1 ? UiColors.moss : UiColors.goldInk, k,
+                        height: 4),
+                  ],
+                ),
+              ),
+              SizedBox(width: UiSpace.sm * k),
+            ],
+          ],
+        ),
       ),
     if (v.draw > 0 || v.heavy > 0)
       Padding(

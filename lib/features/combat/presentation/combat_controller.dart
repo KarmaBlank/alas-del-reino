@@ -41,6 +41,7 @@ import '../domain/fixed_step.dart';
 import '../domain/hit_parts.dart';
 import '../domain/hit_feedback.dart';
 import '../domain/melee.dart';
+import '../domain/mount_controls.dart';
 import '../domain/mount_moves.dart';
 import '../domain/spells.dart';
 import '../domain/surrender.dart';
@@ -2898,6 +2899,13 @@ class CombatController implements DuelHost {
       return;
     }
     final m = f.fight.creatureOf(_me);
+    // Se ve y se siente quién pega (§9.1): la montura se lanza, baja la
+    // cabeza o pisa, y la cámara acusa el golpe.
+    final tech = m == null ? null : MountMoves.techniqueFor(move, m.c.loadout);
+    final strike = MountControls.strikeFor(move, tech?.kind);
+    creatures.mountStrike(strike);
+    final (yaw, pitch) = MountControls.kickFor(strike);
+    _kick(yaw, pitch);
     final el = m?.c.elements.firstOrNull ?? CreatureElement.wind;
     for (final k in keys) {
       final p = creatures.centerOf(k);
@@ -3796,6 +3804,24 @@ class CombatController implements DuelHost {
     final mine = b.creatureOf(_me);
     // Sin pistas de estado (§18.1): se lee en el cuerpo y en las barras.
     const hint = '';
+    // Montado: qué hace cada tecla y cuánto falta (§9.1).
+    final ridden = _riding && mine != null && mine.ridden;
+    final loadout = ridden ? mine.c.loadout : const <Technique>[];
+    final mountSlots = !ridden
+        ? const <MountSlot>[]
+        : MountControls.slots(
+            rider: _riderRanged
+                ? (Weapons.of(_held).isBow ? 'arco' : 'hechizo')
+                : (_riderMelee ? 'tajo' : null),
+            basic: MountMoves.techniqueFor(MountMove.basic, loadout)?.name,
+            second: MountMoves.techniqueFor(MountMove.second, loadout)?.name,
+            charged: MountMoves.techniqueFor(MountMove.charged, loadout)?.name,
+            basicLeft: (mine.basicCd * 10).ceilToDouble() / 10,
+            basicFull: MountMoves.basicCooldown / mine.rel,
+            secondLeft: (mine.secondCd * 10).ceilToDouble() / 10,
+            secondFull: MountMoves.secondCooldown,
+            charge: _q(mine.charge, 20),
+          );
     final next = CombatView(
       inFight: true,
       wild: [for (final w in b.wild) _unit(w)],
@@ -3812,6 +3838,7 @@ class CombatController implements DuelHost {
       spell: spellText,
       spellReady: ready,
       hp: _q(game.health.fraction, 40),
+      mount: mountSlots,
     );
     if (hud.value != next) hud.value = next;
   }

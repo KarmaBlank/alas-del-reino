@@ -690,6 +690,51 @@ y tus clics son sus técnicas.
 - **Volando**, los clics van hacia donde miras (también hacia abajo):
   el ave puede picar sobre una salvaje del suelo.
 
+### 9.1 Cómo se ve y se lee la pelea montada (pedido del dueño, 2026-12-08)
+
+Las reglas de arriba ya estaban (`ActionFight.mountMove`,
+`MountMoves`), y también el jinete con arco, hechizos o espada (§17.10)
+y la embestida a > 8 u/s. Faltaba **ver quién pega**: solo se dibujaba
+un rayo fino de la montura al blanco.
+
+- **Qué hace cada tecla montado** (depende de lo que llevas en la mano):
+
+  | Tecla | Sin arma | Con arco o bastón | Con espada, mandoble, lanza o maza |
+  |---|---|---|---|
+  | Clic | Técnica básica de la montura | Tu arco o tu hechizo | Tu tajo desde la silla |
+  | Clic der. | Segunda técnica de la montura | Apuntar o la Barrera | Segunda técnica de la montura |
+  | Q | Habilidad cargada de la montura | Igual | Igual |
+  | Ctrl | La montura esquiva | Igual | Igual |
+
+- **La montura se mueve al pegar** (`MountStrike`, procedural, sin
+  memoria por cuadro). Cada golpe tiene tres tiempos: **prepara**
+  (30 %, hacia atrás o arriba), **pega** (25 %, rápido) y **vuelve**
+  (45 %, suave):
+  - **Básica (mordisco o zarpazo, 0,35 s)**: el cuerpo se adelanta
+    `0,35 × tamaño` u y la cabeza baja `0,5 × tamaño` u.
+  - **Segunda de golpe (0,45 s)**: se encabrita (nariz arriba, la silla
+    sube) y suelta al frente.
+  - **Segunda de área (pisotón, 0,55 s)**: se alza `0,25 × tamaño` u y
+    pisa con la cabeza baja.
+  - **Embestida (Q, 0,6 s)**: el cuerpo se lanza `1 × tamaño` u adelante
+    con la cabeza baja. Es un empujón visual del cuerpo: el jinete no se
+    mueve más allá de lo que siga al lomo (la física de la montura no
+    cambia).
+  - El **jinete va con el lomo**: el cabeceo del golpe se suma al de la
+    silla (`creatureSeatPitch`) y el rebote a `creatureBob`.
+  - **La cámara acusa el golpe**: 0,015 rad (básica), 0,02 (golpe), 0,035
+    (pisotón) y 0,04 (embestida).
+  - El rayo del color del elemento hacia cada blanco sigue igual.
+- **HUD montado** (`MountControls.slots`, en pelea): una fila con
+  **Clic, Clic der., Q y Ctrl**, cada una con el nombre de lo que hace
+  (la técnica de la montura, «Tu arco», «Tu tajo», «Apuntar»…) y una
+  barrita de recarga (verde lista, dorada cargando). Q muestra la carga.
+  Sin segunda técnica no aparece el clic derecho.
+- **Test** (`mount_strike_test`): la curva del golpe; cada golpe se mueve
+  > 0,2 u (la embestida > 1,2 u y el pisotón > 0,3 u de rebote) y vuelve a
+  cero; qué golpe sale de cada tecla y técnica; la fila del HUD con
+  recargas; con arco o tajo, el clic es del jinete.
+
 ## 10. Noche: las nocturnas
 
 - De noche (nocturnidad > 0,75) las nocturnas territoriales te

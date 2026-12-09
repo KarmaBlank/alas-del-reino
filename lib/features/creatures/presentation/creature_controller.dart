@@ -11,6 +11,7 @@ import '../../planet/domain/world_atlas.dart';
 import '../../world/presentation/world_game.dart';
 import '../domain/mount_camera.dart';
 import '../domain/mount_pickup.dart';
+import '../domain/mount_strike.dart';
 import '../domain/creature_state_codec.dart';
 import '../data/creature_store.dart';
 import '../data/creature_world_adapter.dart';
@@ -682,6 +683,14 @@ class CreatureController {
     _say('¡Fiu!');
   }
 
+  /// El golpe montado en curso (`combate.md` §9.1).
+  MountStrike? _strike;
+
+  /// La montura que llevas pega: arranca su animación (§9.1).
+  void mountStrike(MountStrikeKind kind) {
+    if (_riding) _strike = MountStrike(kind);
+  }
+
   /// Cuánto dura el «viene a recogerte» del silbido (s).
   static const pickupTime = 8.0;
   double _pickupUntil = -1;
@@ -1122,7 +1131,11 @@ class CreatureController {
     }
 
     // Montada: sigue al jinete en cada cuadro (no a 10 Hz).
-    if (isCompanion && _riding && l.drive == null) _carry(l);
+    if (isCompanion && _riding && l.drive == null) {
+      _strike?.step(dt);
+      if (_strike?.done ?? false) _strike = null;
+      _carry(l);
+    }
 
     // Cuerpo a paso fijo: 60 Hz cerca, 30 y 15 Hz más lejos; fuera de lo
     // que se dibuja, quieto (§4.8 y §10).
@@ -1772,10 +1785,15 @@ class CreatureController {
       b.teleport(target);
       return;
     }
+    // Pegando montada (`combate.md` §9.1): el cuerpo se adelanta y la
+    // cabeza baja al golpe; el jinete va con el lomo.
+    final hit = _strike?.pose(l.genome.size);
+    if (hit != null) err.addScaled(fwd, hit.surge);
     final v = a.velocity.clone();
     if (!l.genome.species.aquatic) v.sub(up * v.dot(up));
     b.desiredVelocity.setFrom(v + err * 6);
     b.lookTarget = b.headPosition + fwd * 5;
+    if (hit != null) b.lookTarget!.addScaled(up, -hit.dip * 5);
     b.gesture = BodyGesture.stand;
     // El rebote de los pasos ya va en la silla (§7.3.1).
     game.creatureBob = 0;
@@ -1818,6 +1836,11 @@ class CreatureController {
     );
     final right = up.cross(_seatFwd)..normalize();
     game.creatureSeatBank = math.asin(_seatUp.dot(right).clamp(-1.0, 1.0));
+    // El golpe montado se siente en la silla (§9.1).
+    if (_strike?.pose(l.genome.size) case final hit?) {
+      game.creatureSeatPitch -= hit.pitch;
+      game.creatureBob = hit.bob;
+    }
     game.creatureGirth = b.saddleGirth;
     // Lo alto de la cabeza: en 1.ª la vista pasa por encima (§7.3.3).
     (game.creatureHeadTop ??= vm.Vector3.zero())
