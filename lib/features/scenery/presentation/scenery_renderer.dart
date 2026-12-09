@@ -23,6 +23,7 @@ import '../domain/scenery_obstacles.dart';
 import '../domain/scenery_presence.dart';
 import 'impostor_layer.dart';
 import 'instance_layer.dart';
+import 'tree_cut_view.dart';
 import '../../guide/data/practice_site.dart';
 import '../domain/scenery_keepout.dart';
 
@@ -45,13 +46,23 @@ class SceneryRenderer {
     this._bushes,
     this._impostors,
     this._measures,
+    PreprocessedMaterial cutMaterial,
+    List<MeshArrays?> treeMeshes,
   ) : _level = sceneryPatchLevel(config),
       _sampler = TerrainSampler(config) {
+    // La tala en la misma malla (`recursos.md` §5.11).
+    cuts = TreeCutView(
+      cutMaterial,
+      (proto) => proto >= 0 && proto < treeMeshes.length ? treeMeshes[proto] : null,
+      plantRecord,
+    );
+    current = this;
     root
       ..add(_rocks.root)
       ..add(_trees.root)
       ..add(_bushes.root)
-      ..add(_impostors.root);
+      ..add(_impostors.root)
+      ..add(cuts.root);
     // Matas y piedras chicas (≤ 0,5 u de alto) sobre lo picado no se
     // dibujan (`picar.md` §1).
     bool cut(Float32List r, int off) {
@@ -67,6 +78,35 @@ class SceneryRenderer {
   /// Qué queda en pie (la tala de la fase 3). Se vuelve a preguntar cuando
   /// cambia su `revision`.
   static SceneryPresence? presence;
+
+  /// La escenografía del mundo que se ve (para la tala, `recursos.md`
+  /// §5.11).
+  static SceneryRenderer? current;
+
+  /// Los árboles que se talan, con su propia malla cortada.
+  late final TreeCutView cuts;
+  int _cutsRevision = 0;
+
+  /// Lo que se dibuja: lo que queda en pie, menos lo que dibuja [cuts].
+  SceneryPresence? get _shown {
+    final p = presence;
+    if (cuts.ids.isEmpty) return p;
+    return _CutPresence(p, cuts);
+  }
+
+  /// El registro del árbol [id] (cargado cerca), o null.
+  Float32List? plantRecord(int id) {
+    for (final b in _built.values) {
+      if (!b.near) continue;
+      final ids = b.data.plantIds;
+      for (var i = 0; i < ids.length; i++) {
+        if (ids[i] != id) continue;
+        return Float32List.sublistView(
+            b.data.plants, i * recordStride, (i + 1) * recordStride);
+      }
+    }
+    return null;
+  }
 
   /// El suelo picado (matas y piedras chicas sobre un hoyo no se dibujan).
   static SceneryGroundCut? groundCut;
@@ -119,7 +159,7 @@ class SceneryRenderer {
     );
     final impostors = await ImpostorLayer.create(assets.atlas);
     return SceneryRenderer._(config, obstacles, rocks, trees, bushes,
-        impostors, assets.measures);
+        impostors, assets.measures, await material(-2, -1), assets.treeMeshes);
   }
 
   final PlanetConfig config;
@@ -133,6 +173,7 @@ class SceneryRenderer {
   Iterable<PreprocessedMaterial> get _materials => [
     for (final l in _layers) l.material,
     _impostors.material,
+    cuts.material,
   ];
 
   /// Reloj que solo avanza (s): nacimiento de lo que aparece (fundido de
@@ -292,8 +333,10 @@ class SceneryRenderer {
     final cut = groundCut;
     final cutChanged = cut != null && cut.revision != _cutRevision;
     if (cutChanged) _cutRevision = cut.revision;
-    if (p != null && p.revision != _presenceRevision) {
-      _presenceRevision = p.revision;
+    if ((p != null && p.revision != _presenceRevision) ||
+        cuts.revision != _cutsRevision) {
+      _presenceRevision = p?.revision ?? -1;
+      _cutsRevision = cuts.revision;
       _applyPresence(camera);
     } else if (cutChanged) {
       _applyCut(camera);
@@ -402,7 +445,7 @@ class SceneryRenderer {
       }
       final tier = _tiers[k] = _tier(_tiers[k], d);
       for (final l in _layers) {
-        l.setTier(k, tier, presence);
+        l.setTier(k, tier, _shown);
       }
       if (d > _solidOut && _solid.remove(k)) obstacles.remove(k);
     }
@@ -434,7 +477,7 @@ class SceneryRenderer {
       // Ya no se muestra (o se olvidó): nada que poner.
       if (b == null || born == null) continue;
       final tier = _tiers[k] ?? PatchTier.far;
-      final p = presence;
+      final p = _shown;
       final data = b.data;
       switch (stage) {
         case 0:
@@ -487,8 +530,8 @@ class SceneryRenderer {
   void _applyCut(vm.Vector3 camera) {
     for (final k in _born.keys) {
       if (_distance(k, camera) > _cutReach) continue;
-      _rocks.refresh(k, presence);
-      _bushes.refresh(k, presence);
+      _rocks.refresh(k, _shown);
+      _bushes.refresh(k, _shown);
     }
   }
 
@@ -498,10 +541,11 @@ class SceneryRenderer {
   void _applyPresence(vm.Vector3 camera) {
     for (final k in _born.keys) {
       if (_distance(k, camera) > _presenceReach) continue;
+      final shown = _shown;
       for (final l in _layers) {
-        l.refresh(k, presence);
+        l.refresh(k, shown);
       }
-      _impostors.refresh(k, presence);
+      _impostors.refresh(k, shown);
       if (_solid.contains(k)) obstacles.put(k, _solids(_built[k]!.data));
     }
   }
@@ -520,6 +564,7 @@ class SceneryRenderer {
 // --- Isolates ---------------------------------------------------------------
 
 typedef _Assets = ({
+  List<MeshArrays?> treeMeshes,
   List<({MeshData lod0, MeshData lod1})> rocks,
   List<({MeshData lod0, MeshData lod1})> plants,
   ImpostorAtlas atlas,
@@ -539,6 +584,8 @@ MeshData _meshData(MeshArrays m) => MeshData.build(
 _Assets _buildAssets(int seed) {
   final plants = buildPlantVariants(seed);
   return (
+    // La malla de detalle de cada árbol, en la CPU: la tala la corta.
+    treeMeshes: [for (final p in plants) p.kind.isTree ? p.lod0 : null],
     rocks: [
       for (final v in buildRockVariants(seed))
         (lod0: _meshData(v.lod0), lod1: _meshData(v.lod1)),
@@ -579,3 +626,16 @@ List<SceneryPatch> _place(_Job job) {
   ];
 }
 
+/// Lo que queda en pie, sin lo que dibuja la tala (§5.11).
+class _CutPresence implements SceneryPresence {
+  _CutPresence(this._base, this._cuts);
+  final SceneryPresence? _base;
+  final TreeCutView _cuts;
+
+  @override
+  int get revision => (_base?.revision ?? 0) * 7919 + _cuts.revision;
+
+  @override
+  double scaleOf(int id) =>
+      _cuts.hides(id) ? 0 : (_base?.scaleOf(id) ?? 1.0);
+}

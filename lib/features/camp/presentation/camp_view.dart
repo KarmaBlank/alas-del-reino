@@ -12,12 +12,14 @@ import '../../mount/data/mesh_arrays.dart';
 import '../../player/domain/traveler_body.dart';
 import '../../resources/data/resource_meshes.dart';
 import '../../resources/domain/chopping.dart';
+import '../../resources/domain/drop_fall.dart';
 import '../../resources/domain/notch_voxels.dart';
 import '../../resources/domain/pickup_feedback.dart';
 import '../../resources/domain/resource_nodes.dart';
 import '../../resources/domain/world_authority.dart';
 import '../../resources/domain/world_changes.dart';
 import '../../resources/presentation/particles.dart';
+import '../../scenery/presentation/scenery_renderer.dart';
 import '../../sky/domain/cloud_field.dart';
 import '../../vegetation/domain/grass_wind.dart';
 import '../data/ground_decal_mesh.dart';
@@ -363,9 +365,17 @@ class CampView {
   static int _stumpKey(int treeId) => -1 - treeId;
 
   /// Pone el tronco [id] con su eje [axis] centrado en [center] (si no
-  /// se movió, no hace nada).
+  /// se movió, no hace nada). Con [record] de un árbol que se acaba de
+  /// talar, lo que cae es **el mismo árbol** (`recursos.md` §5.11): su
+  /// copia cortada sigue la pose del tronco y la copa se deshace al tocar
+  /// el suelo; el tronco genérico solo queda para los ya caídos de antes.
   void showLog(int id, vm.Vector3 center, vm.Vector3 axis, double length,
-      double radius) {
+      double radius, {LogRecord? record}) {
+    if (record != null && _treeTop(id, record, center, axis, length)) {
+      if (_logs.has(id)) _logs.remove(id);
+      _logPose[id] = (center.clone(), axis.clone());
+      return;
+    }
     final last = _logPose[id];
     if (last != null && last.$1 == center && last.$2 == axis) return;
     _logPose[id] = (center.clone(), axis.clone());
@@ -379,18 +389,76 @@ class CampView {
   void removeLog(int id) {
     _logPose.remove(id);
     _logs.remove(id);
+    final tree = _logTree.remove(id);
+    if (tree != null) {
+      SceneryRenderer.current?.cuts.dropTop(tree);
+      _topFrom.remove(tree);
+    }
+  }
+
+  // ── La tala en la misma malla (`recursos.md` §5.11) ───────────────
+
+  /// El árbol de cada tronco que se dibuja con la copia del árbol.
+  final Map<int, int> _logTree = {};
+
+  /// Por árbol talado: el punto del corte y su arriba al caer, y cuándo
+  /// la punta llegó al suelo (para deshacer la copa).
+  final Map<int, (vm.Vector3, vm.Vector3)> _topFrom = {};
+  final Map<int, double> _landedAt = {};
+
+  /// Lo de arriba del árbol cortado sigue al tronco [id]. False si no hay
+  /// copia (un tronco de antes, o el árbol no está cargado).
+  bool _treeTop(int id, LogRecord l, vm.Vector3 center, vm.Vector3 axis,
+      double length) {
+    final cuts = SceneryRenderer.current?.cuts;
+    if (cuts == null || l.short) return false;
+    final tree = l.tree;
+    if (!cuts.hasTop(tree)) {
+      // Recién talado (cae ahora): se parte la copia por la muesca.
+      final fall = l.fall;
+      if (fall == null || l.settled || _topFrom.containsKey(tree)) {
+        return false;
+      }
+      final from = l.center - l.axis * (length / 2);
+      if (!cuts.fell(tree,
+          sideWorld: -fall,
+          cutPoint: from,
+          radiusWorld: l.radius)) {
+        return false;
+      }
+      _topFrom[tree] = (from, l.axis.normalized());
+    }
+    final origin = _topFrom[tree];
+    if (origin == null) return false;
+    _logTree[id] = tree;
+    final (from, up) = origin;
+    final bottom = center - axis.normalized() * (length / 2);
+    cuts.poseTop(tree, from, up, bottom, axis);
+    // Tendido (más de ~70° del arriba de antes): la copa se deshace en
+    // 0,5 s (las hojas sueltas ya las tira el golpe contra el suelo).
+    if (axis.normalized().dot(up) < 0.35) _landedAt.putIfAbsent(tree, () => _now);
+    return true;
   }
 
   Iterable<int> get logIds => _logPose.keys;
 
   void syncStumps(Map<int, Felled> stumps) {
+    final cuts = SceneryRenderer.current?.cuts;
     for (final id in _stumps.toList()) {
       if (!stumps.containsKey(id)) {
         _stumps.remove(id);
         _logs.remove(_stumpKey(id));
+        cuts?.dropStump(id);
       }
     }
     for (final e in stumps.entries) {
+      // El tocón de la misma malla (§5.11), si lo hay; si no, el genérico.
+      if (cuts != null && cuts.hasStump(e.key)) {
+        if (_stumps.add(e.key) || _logs.has(_stumpKey(e.key))) {
+          _logs.remove(_stumpKey(e.key));
+        }
+        continue;
+      }
       if (!_stumps.add(e.key)) continue;
       final f = e.value;
       final h = ResourceNode.cutHeight(f.height);
@@ -404,6 +472,48 @@ class CampView {
   /// Muescas de los árboles golpeados: [depth] 0..1, del lado [side].
   void syncNotches(
       Map<int, ({ResourceNode node, double depth, double side})> m) {
+    // La muesca se talla en el mismo tronco (`recursos.md` §5.11): una
+    // cuña de madera clara que se abre con cada golpe. La cuña oscura y
+    // la franja de cubitos de antes solo quedan si no hay copia.
+    final cuts = SceneryRenderer.current?.cuts;
+    if (cuts != null) {
+      for (final id in _notched.toList()) {
+        if (m.containsKey(id)) continue;
+        // Curada (60 s sin golpes): vuelve el árbol de la escenografía.
+        // Talada (ya tiene tocón: `syncStumps` va antes): la copia sigue,
+        // y la parte el tronco que cae (`showLog`).
+        _notched.remove(id);
+        if (_stumps.contains(id) || _topFrom.containsKey(id)) continue;
+        cuts.forget(id);
+      }
+      final rest = <int, ({ResourceNode node, double depth, double side})>{};
+      for (final e in m.entries) {
+        final n = e.value.node;
+        final before = _notchDepth[e.key];
+        if (cuts.notch(e.key,
+            sideWorld: dirAt(n.up, e.value.side),
+            heightWorld: n.hitHeight,
+            depth01: e.value.depth,
+            radiusWorld: n.trunkRadius * n.scale)) {
+          _notched.add(e.key);
+          // Lo que salta del corte: astillas claras.
+          if (before != null && e.value.depth > before) {
+            final dir = dirAt(n.up, e.value.side);
+            final r = n.trunkRadius * n.scale;
+            particles.chips(n.base + n.up * n.hitHeight + dir * r, dir, n.up,
+                color: _woodLight.rgb,
+                count: 3,
+                speed: 0.6,
+                size: (0.3 * r / 0.009).clamp(1.0, 4.0));
+          }
+          _notchDepth[e.key] = e.value.depth;
+        } else {
+          rest[e.key] = e.value;
+        }
+      }
+      _notchDepth.removeWhere((id, _) => !m.containsKey(id));
+      m = rest;
+    }
     for (final id in _notches.ids.toList()) {
       if (!m.containsKey(id)) _notches.remove(id);
     }
@@ -425,6 +535,10 @@ class CampView {
     }
     _syncBand(m);
   }
+
+  /// Árboles con la muesca en su propia malla, y la hondura vista.
+  final Set<int> _notched = {};
+  final Map<int, double> _notchDepth = {};
 
   // ── Franja de voxels del corte (`primera_persona.md` §5.3) ─────────
 
@@ -526,6 +640,7 @@ class CampView {
       final d = drops[id];
       if (d == null || d.position.distanceToSquared(near) > r2) {
         _drops[_dropItem.remove(id)]!.remove(id);
+        _dropSims.remove(id);
       }
     }
     for (final d in drops.values) {
@@ -535,23 +650,60 @@ class CampView {
       }
       _dropItem[d.id] = d.item;
       _dropLayer(d.item).add(d.id, vm.Matrix4.translation(d.position));
+      // Nada flota (§6.1): lo recién soltado sale con impulso y cae; lo
+      // que ya estaba (al cargar o al llegar de lejos) solo cae al suelo.
+      _dropSims[d.id] = _dropsPrimed && !_dropFar.contains(d.id)
+          ? DropFall.thrown(d.position, d.id)
+          : DropFall.resting(d.position);
     }
+    _dropFar
+      ..clear()
+      ..addAll([
+        for (final d in drops.values)
+          if (!_dropItem.containsKey(d.id)) d.id,
+      ]);
+    _dropsPrimed = true;
   }
 
-  /// Gira y sube y baja; [pull] los que vuelan hacia el jugador.
+  /// La física de cada objeto suelto que se ve (§6.1).
+  final Map<int, DropFall> _dropSims = {};
+
+  /// Los que había lejos en la última vuelta (al acercarse no se tiran).
+  final Set<int> _dropFar = {};
+  bool _dropsPrimed = false;
+  double _dropAcc = 0, _dropAt = 0;
+
+  /// Cuánto sube cada malla para apoyarse con su parte de abajo.
+  final Map<String, double> _dropLift = {};
+
+  /// Caen, rebotan y se apoyan (§6.1); [pull] los que vuelan hacia el
+  /// jugador. Quietos, no giran ni flotan: solo brillan.
   void animateDrops(Map<int, DropRecord> drops, Map<int, vm.Vector3> pull) {
+    _dropAcc = math.min(_dropAcc + (_now - _dropAt), 0.1);
+    _dropAt = _now;
+    const step = 1 / 120;
+    while (_dropAcc >= step) {
+      _dropAcc -= step;
+      for (final f in _dropSims.values) {
+        f.step(step, surfaceRadius);
+        if (f.bouncedNow) particles.dust(f.position, f.position.normalized());
+      }
+    }
     _dropItem.forEach((id, item) {
       final d = drops[id];
       if (d == null) return;
-      final up = d.position.normalized();
-      final bob = 0.012 + 0.008 * math.sin(_now * 2.5 + id);
+      final f = _dropSims[id];
+      final at = pull[id] ?? f?.position ?? d.position;
+      final up = at.normalized();
+      final lift = _dropLift[item] ??=
+          math.max(0.0, -ResourceMeshes.item(item).bounds.min.y) * 1.6;
       _tmp
-        ..setFrom(pull[id] ?? d.position)
-        ..addScaled(up, bob);
+        ..setFrom(at)
+        ..addScaled(up, lift - (f == null ? 0 : DropFall.radius));
       _drops[item]!.move(
           id,
-          vm.Matrix4.compose(
-              _tmp, _orient(up, _now * 1.2 + id), vm.Vector3.all(1.6)));
+          vm.Matrix4.compose(_tmp, _orient(up, id * 2.39 + (f?.angle ?? 0)),
+              vm.Vector3.all(1.6)));
     });
   }
 
@@ -807,6 +959,16 @@ class CampView {
   void update(double dt, vm.Vector3 camera, double night,
       {vm.Vector3? torchAt, vm.Vector3? torchUp, vm.Vector3? torchLean}) {
     _now += dt;
+    // La copa del árbol caído se deshace en 0,5 s (aunque el tronco ya
+    // se haya dormido y no se mueva más).
+    if (_landedAt.isNotEmpty) {
+      final cuts = SceneryRenderer.current?.cuts;
+      _landedAt.removeWhere((tree, at) {
+        final k = 1 - ((_now - at) / 0.5).clamp(0.0, 1.0);
+        cuts?.shrinkLeaves(tree, k);
+        return k <= 0;
+      });
+    }
     for (final l in _small.values) {
       l.fade(_now);
     }

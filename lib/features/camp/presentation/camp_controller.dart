@@ -149,8 +149,12 @@ class _Presence implements SceneryPresence {
 /// talar, troncos, fogatas, lechos, antorcha, noche, dormir y reaparecer.
 /// Se engancha al juego como el loop de plumas (`onCampFrame`).
 class CampController implements InventoryUiModel {
+  /// El de la partida que se ve (para `--foto-tala`, `recursos.md` §5.11).
+  static CampController? live;
+
   CampController(this.game, this.coop, {CampStore? store})
       : _store = store ?? CampStore() {
+    live = this;
     game
       ..onCampFrame = _frame
       ..spawnSpot = _spawnSpot;
@@ -280,6 +284,19 @@ class CampController implements InventoryUiModel {
   final List<int> _nearStumps = [];
 
   _Target? _target;
+
+  /// Apuntas a un árbol, un tocón o un tronco caído: el clic con hacha
+  /// es talar, no un tajo de pelea (`recursos.md` §5.11: el arco blanco
+  /// del tajo tapaba la vista de cerca).
+  bool get aimsAtWood {
+    final t = _target;
+    if (t == null) return false;
+    return switch (t.kind) {
+      _TargetKind.stump || _TargetKind.log => true,
+      _TargetKind.node => t.node?.kind == NodeKind.tree,
+      _ => false,
+    };
+  }
 
   // Golpe (§5.2): anticipación, golpe a 0,33 s, rebote.
   static const _swingTime = ChopSwing.duration, _impactAt = ChopSwing.impactAt;
@@ -1468,7 +1485,7 @@ class CampController implements InventoryUiModel {
         view.showLog(l.id, l.center, l.axis, l.length, l.radius);
         continue;
       }
-      view.showLog(l.id, s.center, s.axis, l.length, l.radius);
+      view.showLog(l.id, s.center, s.axis, l.length, l.radius, record: l);
       if (s.landedNow) {
         final tip = s.center + s.axis * (l.length / 2);
         view.particles

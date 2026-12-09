@@ -35,6 +35,7 @@ import '../../villages/presentation/arena_controller.dart';
 import '../../loop/presentation/loop_controller.dart';
 import '../../loop/presentation/loop_hud.dart';
 import '../../camp/presentation/camp_controller.dart';
+import '../../camp/presentation/tala_photo.dart';
 import '../../inventory/presentation/inventory_ui.dart';
 import '../../creatures/presentation/companion_wheel_view.dart';
 import '../../creatures/presentation/codex_view.dart';
@@ -329,6 +330,7 @@ class _WorldPageState extends State<WorldPage> {
       ColossusController.photoDir != null ||
       BuildingController.probe ||
       RockPhoto.dir != null ||
+      TalaPhoto.dir != null ||
       CloudPhoto.dir != null ||
       WindPhoto.dir != null ||
       CoopController.autoCreate ||

@@ -494,6 +494,51 @@ no:
    antes de juntar madera (`guia.md` §2), y el aviso de un árbol sin
    hacha dice «Necesitas un hacha (Tab: armarla)».
 
+### 5.11 La tala en el mismo árbol (2026-12-09, pedido del dueño)
+
+El dueño, tras la v0.4.0: «se ve horrible cuando voy talando». La
+muesca era una cuña oscura pegada encima y una franja de cubitos; al
+caer, el árbol se cambiaba por un tronco genérico; el botín flotaba; y
+el arco blanco del tajo tapaba la vista de cerca. Ahora:
+
+1. **La muesca se talla en la malla del árbol.** Al primer golpe, el
+   árbol de la escenografía se esconde y en su lugar se dibuja una
+   copia de la misma malla (mismo modelo, misma escala y giro, sin
+   mecerse) a la que se le quita una cuña del lado del golpe, a la
+   altura del corte (`TreeCutter.notch`, `scenery/data/tree_cut.dart`).
+   La cuña tiene cara de arriba inclinada y cara de abajo casi plana; las
+   dos caras se tapan con madera clara y cálida (0,93; 0,72; 0,42: en la sombra azulada
+   del sombreado sigue tibia), nunca roja ni
+   negra. Su hondura va de 0,18 del radio (primer golpe, ya se ve) a
+   0,85 (último, nunca corta del todo), y solo se rehace con un golpe
+   nuevo. La cuña solo muerde el fuste: queda dentro de un octógono de
+   1,15 radios alrededor del eje (las raíces abiertas y las ramas bajas
+   de al lado no se cortan). Saltan astillas claras. Curada (60 s sin golpes) vuelve el
+   árbol de la escenografía.
+2. **Cae el mismo árbol.** En el último golpe la copia se parte en el
+   vértice de la muesca (`TreeCutter.fell`): el tocón queda en su lugar,
+   con el corte tapado en madera clara y un anillo, y lo de arriba
+   (tronco **y copa**) es la pieza que cae. Esa pieza sigue la pose del
+   tronco que simula `FallingLog` (§5.4: bisagra en la base, cuerpo
+   rígido, golpe contra el suelo, rueda un poco y se duerme). Al quedar
+   tendida, la copa se encoge en 0,5 s (las hojas sueltas ya las tiró el
+   golpe) y queda el tronco, que se parte como en §5.5. Nunca se cambia
+   por otro modelo. Los troncos caídos de antes (guardados o lejanos) y
+   los cortos siguen con la malla genérica.
+3. **El clic con hacha mirando madera es talar.** Con hacha o pico,
+   fuera de una pelea, apuntando a un árbol, tocón o tronco, el combate
+   no toma el clic: no hay tajo ni estela blanca (el arco tapaba la vista
+   de cerca).
+4. **El botín cae** (§6.1).
+5. `--foto-tala <carpeta>` (con `--prueba`): tala el árbol más grueso
+   cerca del inicio con los mismos clics que el jugador y avisa en
+   `estado.txt` las vistas golpe 2, golpe 5 (en 1.ª persona y de cerca a
+   la muesca), cayendo, botín y tocón; los ms de raster de la caída van
+   a `medidas.txt`.
+
+Presupuesto: la copia es una malla de detalle con 1 o 2 dibujos (2 o 3
+al caer); cortar cuesta < 2 ms en un golpe, nunca cada cuadro.
+
 ## 6. Objetos sueltos (en el suelo)
 
 - Lo que suelta un árbol, lo que no cabe en la mochila y lo que tiras
@@ -501,7 +546,8 @@ no:
   y hora en que cayó.
 - Se ven como una versión chica del ícono en 3D (troncos, piedras,
   hojas…) que gira lento y **brilla suave** (brillo en el color del
-  objeto, sin luz real).
+  objeto, sin luz real). Quieto no gira ni sube y baja: está apoyado
+  (§6.1).
 - **Imán**: a menos de **1,2 u** de un jugador a pie, vuela hacia él en
   0,25 s y entra al inventario (si cabe). Montado no atrae (no se
   recoge sin querer al pasar volando).
@@ -509,6 +555,23 @@ no:
   del paraguas). Se guardan al cerrar.
 - Tope de **200 objetos sueltos** en el mundo; al pasarse, los más
   viejos se juntan con el más cercano del mismo tipo (no se pierden).
+
+### 6.1 Nada flota (2026-12-09, pedido del dueño)
+
+«El loot… siempre debe caer, con físicas.» Cada objeto suelto que se ve
+tiene su física (`resources/domain/drop_fall.dart`, paso fijo de 1/120):
+
+- **Recién soltado** sale con un impulso: hacia afuera de un lado (0,5 a
+  1 u/s) y hacia arriba (1,1 a 1,6 u/s), con giro. El lado sale del id
+  del objeto, así cae igual en todas las PCs.
+- Cae con la gravedad (7 u/s²), **rebota** (35 %), roza (55 % de lo de
+  lado por golpe) y se duerme quieto tras 0,25 s.
+- El suelo es el de `surfaceRadius`: terreno, agua, el lomo de un titán
+  o el piso de una obra. Se apoya con la parte de abajo de su malla.
+- Lo que ya estaba (al cargar o al llegar de lejos) solo cae hasta el
+  suelo, sin impulso. Lo enterrado sube.
+- La posición guardada sigue siendo la que pone el anfitrión: la física
+  es solo para dibujarlo.
 
 ## 7. Crafteo, fogata, antorcha, lecho y colocar
 

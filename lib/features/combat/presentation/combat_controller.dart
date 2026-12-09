@@ -472,6 +472,9 @@ class CombatController implements DuelHost {
           'con ${_held ?? '?'} en la mano: pega el jinete, no la montura');
     }
     final w = Weapons.of(held);
+    // Con hacha o pico mirando madera, fuera de una pelea: es talar
+    // (`recursos.md` §5.11), sin tajo ni estela.
+    if (w.choppingTool && _mine == null && camp.aimsAtWood) return false;
     if (w.isBow) {
       if (camp.inventory.count(CombatItems.flecha) <= 0) {
         creatures.say('No tienes flechas', detail: 'Palo y pedernal, a mano (×8)');

@@ -3,9 +3,10 @@ import 'dart:io' show exit;
 import 'package:flutter/widgets.dart';
 
 import 'app/app.dart';
-import 'features/building/presentation/building_controller.dart';
 import 'core/session/test_mode.dart';
 import 'core/session/test_sandbox.dart';
+import 'features/building/presentation/building_controller.dart';
+import 'features/camp/presentation/tala_photo.dart';
 import 'features/colossi/presentation/colossus_controller.dart';
 import 'features/colossi/presentation/colossus_view.dart';
 import 'features/combat/presentation/bow_photo.dart';
@@ -82,6 +83,14 @@ Future<void> main(List<String> args) async {
   if (slab >= 0 && slab + 1 < args.length) {
     RockPhoto.dir = SlabPhoto.dir = args[slab + 1];
     TestMode.on = true;
+  }
+  // `--foto-tala <carpeta>`: tala el árbol más grueso del inicio y saca
+  // la muesca, la caída y el botín (`recursos.md` §5.11).
+  final tala = args.indexOf('--foto-tala');
+  if (tala >= 0 && tala + 1 < args.length) {
+    TalaPhoto.dir = args[tala + 1];
+    TestMode.on = true;
+    TalaPhoto.start();
   }
   // `--prueba-obra [carpeta]`: arma la obra de prueba delante, la recorre
   // a pie y montado, escribe `prueba_obra.txt` y pasa por tres vistas
