@@ -1733,7 +1733,10 @@ class WorldGame {
     final terrainMat = _terrain?.material;
     final uw = vm.Vector4(_underSurface, _smooth01(_underFog),
         UnderwaterLook.caustics * _sky.daylight, 0);
+    // Solo si el material lo declara: escribir uno que no existe lanza cada
+    // cuadro (pasó en bab2621).
     if (terrainMat != null &&
+        terrainMat.parameters.hasParameter('under_water') &&
         (uw.y > 0 || _underSent.y > 0) &&
         (uw - _underSent).length2 > 1e-8) {
       terrainMat.parameters.setVec4('under_water', uw);
