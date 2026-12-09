@@ -731,6 +731,12 @@ class _WorldPageState extends State<WorldPage> {
     }
     // `--prueba`: junto al titán más cercano; otra vez, el siguiente
     // (`colosales.md` §11.8).
+    // Mayús+F11: a pie en el centro del lomo del más cercano (§12.6.2).
+    if (key == LogicalKeyboardKey.f11 &&
+        HardwareKeyboard.instance.isShiftPressed &&
+        _colossus.testDeck()) {
+      return KeyEventResult.handled;
+    }
     if (key == LogicalKeyboardKey.f11 && _colossus.testJump()) {
       return KeyEventResult.handled;
     }

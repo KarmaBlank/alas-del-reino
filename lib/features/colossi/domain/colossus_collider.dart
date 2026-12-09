@@ -53,7 +53,20 @@ class ColossusCollider {
   static const edge = 0.85;
 
   /// Toma la pose de [w] (cada paso fijo, o cada cuadro).
-  void update(ColossusWalker w) => _pose = ColossusPose.of(w);
+  void update(ColossusWalker w) {
+    _pose = ColossusPose.of(w);
+    _frames = w.frames;
+  }
+
+  Float64List? _frames;
+
+  /// Lo sólido de encima del lomo (§12.6.2): cápsulas de [propStride]
+  /// números (articulación, centro, eje, radio, medio largo) en el marco
+  /// de reposo de su articulación, sin escalar. Las pone la malla.
+  Float32List props = Float32List(0);
+  static const propStride = 9;
+
+  static final Float64List _rest = ColossusWalker.restFrames();
 
   double get _s => kind.scale;
 
@@ -68,18 +81,85 @@ class ColossusCollider {
 
   /// Dónde dejar a quien camina en [p] para que no pase del borde
   /// ([edge]), o null si no hace falta moverlo.
+  ///
+  /// Tampoco se entra caminando al cuello ni a la cabeza donde asoman
+  /// sobre el lomo (§12.6.2: en la duna el cuello sale por encima del
+  /// borde de adelante; el choque solo empuja de costado y, parado
+  /// encima, se caminaba adentro): se vuelve hacia el centro hasta
+  /// quedar afuera.
   Vector3? keepIn(Vector3 p) {
     final pose = _pose;
     if (pose == null) return null;
     final l = pose.toLocal(p);
     final s = _s;
     final u = kind.radial(l.x / s, l.z / s);
-    if (u <= edge) return null;
-    final f = edge / u;
-    final x = l.x * f, z = l.z * f;
-    final h = deckHeight(x, z);
-    if (h == null) return null;
-    return pose.toWorld(Vector3(x, math.max(h, l.y), z));
+    var f = u <= edge ? 1.0 : edge / u;
+    if (f == 1 && !inHead(p)) return null;
+    for (var k = 0; k < 60; k++) {
+      final h = deckHeight(l.x * f, l.z * f);
+      if (h == null) return null;
+      final q = pose.toWorld(Vector3(l.x * f, math.max(h, l.y), l.z * f));
+      if (!inHead(q) || f <= 0.05) return f == 1 ? null : q;
+      f -= 0.01;
+    }
+    return null;
+  }
+
+  /// Si [p] (mundo) está dentro del cuello o la cabeza, con 0,6 u de
+  /// margen (los radios del tubo de `colossus_mesh.dart`: 32 → 23 en el
+  /// cuello, 22 → 6 la cabeza).
+  bool inHead(Vector3 p) {
+    final f = _frames;
+    if (f == null) return false;
+    final s = _s;
+    Vector3 on(int j, double x, double y, double z) {
+      final o = j * 12;
+      return Vector3(
+        f[o] + f[o + 3] * x + f[o + 6] * y + f[o + 9] * z,
+        f[o + 1] + f[o + 4] * x + f[o + 7] * y + f[o + 10] * z,
+        f[o + 2] + f[o + 5] * x + f[o + 8] * y + f[o + 11] * z,
+      );
+    }
+
+    bool inside(Vector3 a, Vector3 b, double ra, double rb) {
+      final d = b - a;
+      final t = ((p - a).dot(d) / d.length2).clamp(0.0, 1.0);
+      // × 1,08: los anillos «arrugados» del tubo salen 6 % más anchos.
+      final r = (ra + (rb - ra) * t) * s * 1.08 + 0.8;
+      return (a + d * t).distanceToSquared(p) < r * r;
+    }
+
+    const nj = ColossusShape.neckJ, hj = ColossusShape.headJ;
+    // El primer anillo del tubo va pegado al cuerpo (no al cuello): al
+    // levantar el cuello, ese tramo se estira desde ahí.
+    final r = _rest, o = nj * 12;
+    final root = _skin(
+      f,
+      ColossusShape.body,
+      r[o] + r[o + 6] * -4 + r[o + 9] * -30,
+      r[o + 1] + r[o + 7] * -4 + r[o + 10] * -30,
+      r[o + 2] + r[o + 8] * -4 + r[o + 11] * -30,
+      1,
+    );
+    final base = on(nj, 0, 0, 0);
+    if (inside(root, base, 32, 31) ||
+        inside(base, on(nj, 0, 0, ColossusShape.neck), 31, 23)) {
+      return true;
+    }
+    // La cabeza por tramos (anchos de `colossus_mesh.dart`).
+    const at = [0.0, 0.25, 0.55, 0.8, 1.0];
+    const wide = [22.0, 22.0, 18.0, 13.0, 6.0];
+    for (var q = 0; q + 1 < at.length; q++) {
+      if (inside(
+        on(hj, 0, 2, at[q] * ColossusShape.head),
+        on(hj, 0, 2, at[q + 1] * ColossusShape.head),
+        wide[q],
+        wide[q + 1],
+      )) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /// Si [p] (en el mundo) está sobre el lomo: dentro de lo caminable y no
@@ -176,6 +256,47 @@ class ColossusCollider {
     bone(at(hj), at(hj) + axis(hj, 2) * (ColossusShape.head * s), 24 * s);
     final tj = ColossusShape.tailJ;
     bone(at(tj), at(tj) + axis(tj, 2) * (ColossusShape.tail * s), 15 * s);
+    // La piedra del lomo (`titan_stone_mesh.dart`: 3,5 u, radio 0,75).
+    Obstacle(
+      pose.toWorld(kind.stone) + pose.up * 1.75,
+      pose.up,
+      0.85,
+      halfLength: 1.0,
+    ).writeTo(out);
+    // Lo de encima (§12.6.2), con su articulación: de reposo al mundo.
+    final p = props;
+    for (var i = 0; i + propStride <= p.length; i += propStride) {
+      final j = p[i].toInt();
+      final c = _skin(f, j, p[i + 1], p[i + 2], p[i + 3], 1);
+      final a = _skin(f, j, p[i + 4], p[i + 5], p[i + 6], 0);
+      final len = a.length;
+      if (len < 1e-9) continue;
+      // Los marcos ya llevan la escala: el largo del eje la dice.
+      Obstacle(
+        c,
+        a / len,
+        p[i + 7] * len,
+        halfLength: p[i + 8] * len,
+      ).writeTo(out);
+    }
     return Float32List.fromList(out);
+  }
+
+  /// Un punto ([w] = 1) o una dirección ([w] = 0) del marco de reposo de
+  /// la articulación [j] llevado al de ahora ([f], los marcos del cuerpo).
+  static Vector3 _skin(Float64List f, int j, double x, double y, double z,
+      double w) {
+    final o = j * 12;
+    final r = _rest;
+    // A lo local de la articulación (los ejes de reposo son ortonormales).
+    final dx = x - r[o] * w, dy = y - r[o + 1] * w, dz = z - r[o + 2] * w;
+    final lx = dx * r[o + 3] + dy * r[o + 4] + dz * r[o + 5];
+    final ly = dx * r[o + 6] + dy * r[o + 7] + dz * r[o + 8];
+    final lz = dx * r[o + 9] + dy * r[o + 10] + dz * r[o + 11];
+    return Vector3(
+      f[o] * w + f[o + 3] * lx + f[o + 6] * ly + f[o + 9] * lz,
+      f[o + 1] * w + f[o + 4] * lx + f[o + 7] * ly + f[o + 10] * lz,
+      f[o + 2] * w + f[o + 5] * lx + f[o + 8] * ly + f[o + 11] * lz,
+    );
   }
 }

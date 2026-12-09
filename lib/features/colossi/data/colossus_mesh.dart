@@ -17,15 +17,43 @@ class ColossusMesh {
   ColossusMesh({this.reduced = false, this.kind = ColossusKind.tortuga})
     : rest = ColossusWalker.restFrames() {
     _paint();
-    _shell();
-    if (kind.plaza > 0) _plaza();
-    _body();
-    _neckAndHead();
-    _tail();
+    _part('caparazón', _shell);
+    if (kind.plaza > 0) _part('plaza', _plaza);
+    _part('cuerpo', _body);
+    _part('cabeza', _neckAndHead);
+    _part('cola', _tail);
     for (var k = 0; k < 4; k++) {
-      _leg(k);
+      _part(kind.fins ? 'aleta' : 'pata', () => _leg(k));
     }
     if (!reduced) _shellLife();
+  }
+
+  /// Lo sólido de encima del lomo para el choque (`colosales.md`
+  /// §12.6.2): cápsulas de [ColossusProps.stride] números cada una, en el
+  /// marco de reposo de su articulación.
+  final List<double> props = [];
+
+  /// Qué triángulos son qué ([partNames] y tramos [inicio, fin) en
+  /// [partRanges]), para la prueba del lomo.
+  final List<String> partNames = [];
+  final List<int> partRanges = [];
+
+  void _part(String name, void Function() build) {
+    final from = arrays.triangleCount;
+    build();
+    partNames.add(name);
+    partRanges
+      ..add(from)
+      ..add(arrays.triangleCount);
+  }
+
+  /// Una cápsula sólida (centro, eje, radio, medio largo) pegada a [joint].
+  void _prop(Vector3 c, Vector3 axis, double r, double half, [int joint = 0]) {
+    if (reduced) return;
+    final a = axis.normalized();
+    props.addAll([
+      joint.toDouble(), c.x, c.y, c.z, a.x, a.y, a.z, r, math.max(0, half),
+    ]);
   }
 
   final bool reduced;
@@ -315,8 +343,8 @@ class ColossusMesh {
   /// Rocas y matas de pasto sobre el lomo (lo que más adelante será el
   /// suelo del pueblo, §8).
   void _shellLife() {
-    _deckEdge();
-    if (kind.realm == TitanRealm.cielo) _dorsal();
+    _part('borde', _deckEdge);
+    if (kind.realm == TitanRealm.cielo) _part('cresta', _dorsal);
     // Cresta de piedra: una fila de lajas a lo largo del lomo (§12.2).
     if (kind == ColossusKind.cresta) {
       for (var i = 0; i < 16; i++) {
@@ -327,8 +355,8 @@ class ColossusMesh {
         final up =
             (_shellAt(th, ph, 10, false) - _shellAt(th, ph, -1, false))
               ..normalize();
-        _spire(base, up);
-        _spire(base, up);
+        _part('aguja', () => _spire(base, up));
+        _part('aguja', () => _spire(base, up));
       }
     }
     // Los del cielo, nubecitas pegadas al lomo (blancas, redondas); la
@@ -345,17 +373,17 @@ class ColossusMesh {
       final up = (_shellAt(th, ph, 10, false) - _shellAt(th, ph, -1, false))
         ..normalize();
       if (kind == ColossusKind.escarcha) {
-        _spire(base, up);
+        _part('aguja', () => _spire(base, up));
         continue;
       }
       // La isla, uno de cada tres es un árbol (asoma como una isla).
       if (kind == ColossusKind.arboleda ||
           (kind == ColossusKind.isla && i % 3 == 0)) {
-        _pine(base, up);
+        _part('pino', () => _pine(base, up));
         continue;
       }
       if (kind.realm == TitanRealm.cielo) {
-        _puff(base, up);
+        _part('nube', () => _puff(base, up));
         continue;
       }
       final size = 4 + _rng.nextDouble() * 9;
@@ -367,16 +395,26 @@ class ColossusMesh {
               t * (math.cos(k * 1.2566) * size * (0.8 + _jit(0.3))) +
               b * (math.sin(k * 1.2566) * size * (0.8 + _jit(0.3))),
       ];
-      final peak = base + up * size * (0.8 + _rng.nextDouble() * 0.6);
+      final tall = size * (0.8 + _rng.nextDouble() * 0.6);
+      final peak = base + up * tall;
       final col = _tint(_rock, 0.12);
-      for (var k = 0; k < 5; k++) {
-        _t(base, pts[k], pts[(k + 1) % 5], peak, col, 0, 0, 0);
-      }
+      _part('roca', () {
+        for (var k = 0; k < 5; k++) {
+          _t(base, pts[k], pts[(k + 1) % 5], peak, col, 0, 0, 0);
+        }
+      });
+      // Cono bajo: la cápsula hasta media altura, del ancho de la base.
+      final r = size * 0.95;
+      _prop(base + up * (tall * 0.3), up, r, tall * 0.3 - r * 0.5);
     }
     final tufts = switch (kind) {
       ColossusKind.isla => 160,
       _ => kind.realm == TitanRealm.cielo ? 30 : 90,
     };
+    _part('pasto', () => _tufts(tufts));
+  }
+
+  void _tufts(int tufts) {
     for (var i = 0; i < tufts; i++) {
       final th = math.sqrt(_rng.nextDouble()) * 0.95;
       final ph = _rng.nextDouble() * 2 * math.pi;
@@ -439,6 +477,7 @@ class ColossusMesh {
       for (var k = 0; k < 4; k++) {
         _t(under, pts[k], pts[(k + 1) % 4], tip, _tint(col, 0.06), 0, 0, 0);
       }
+      _prop(base + up * (h * 0.4), up, w * 1.6, h * 0.4);
     }
   }
 
@@ -472,6 +511,8 @@ class ColossusMesh {
         final under = base - up * 5;
         _t(under, a + side * 1.2, a - side * 1.2, tip, col * 0.9, 0, 0, 0);
         _t(under, b + side * 1.2, b - side * 1.2, tip, col * 0.9, 0, 0, 0);
+        // La hoja, a lo largo de su pie (también lo que sube del lomo).
+        _prop(base + up * 3, along, 5, len);
       }
     }
   }
@@ -523,6 +564,7 @@ class ColossusMesh {
     for (var k = 0; k < 4; k++) {
       _t(base, ring[k], ring[(k + 1) % 4], tip, col, 0, 0, 0);
     }
+    _prop(base + axis * (h * 0.4), axis, w * 1.2, h * 0.4);
   }
 
   /// Pino chico (Arboleda andante): tronco y dos conos de copa.
@@ -545,6 +587,8 @@ class ColossusMesh {
     }
 
     cone(base, 1.4, h * 0.45, trunk, 4);
+    // El tronco (la copa empieza alta: se pasa por debajo).
+    _prop(base + up * (h * 0.2), up, 1.6, h * 0.2);
     cone(base + up * (h * 0.25), h * 0.3, h * 0.5, _rock, 6);
     cone(base + up * (h * 0.55), h * 0.22, h * 0.45, _rock * 1.1, 6);
   }
@@ -774,6 +818,24 @@ class ColossusMesh {
       top.add(c + fwd * (w * 0.5) + back);
       bot.add(c - fwd * (w * 0.5) + back);
     }
+    // Sólida (§12.6.2): cápsulas a lo ancho de la paleta, de un tramo al
+    // siguiente, tan juntas que nada pasa entre ellas.
+    const lines = 9;
+    for (var q = 0; q < stations.length - 1; q++) {
+      for (var i = 0; i < lines; i++) {
+        final f = i / (lines - 1);
+        final p0 = bot[q] + (top[q] - bot[q]) * f;
+        final p1 = bot[q + 1] + (top[q + 1] - bot[q + 1]) * f;
+        final d = p1 - p0;
+        final gap = math.max(
+          (top[q] - bot[q]).length,
+          (top[q + 1] - bot[q + 1]).length,
+        ) / (lines - 1);
+        final r = math.max(4.0, gap * 0.6);
+        if (d.length < 1e-3) continue;
+        _prop((p0 + p1) * 0.5, d, r, d.length / 2, sh);
+      }
+    }
     const thick = 3.0;
     for (var q = 0; q < stations.length - 1; q++) {
       final a = top[q], b = top[q + 1], c = bot[q + 1], d = bot[q];
@@ -863,10 +925,20 @@ class ColossusMesh {
 /// Lo que sale del isolate: las dos mallas intercaladas y los marcos de
 /// reposo.
 class ColossusMeshData {
-  ColossusMeshData(this.near, this.nearIdx, this.far, this.farIdx, this.rest);
+  ColossusMeshData(
+    this.near,
+    this.nearIdx,
+    this.far,
+    this.farIdx,
+    this.rest,
+    this.props,
+  );
   final Float32List near, far;
   final TypedData nearIdx, farIdx;
   final Float64List rest;
+
+  /// Lo sólido de encima ([ColossusMesh.props]).
+  final Float32List props;
 
   static ColossusMeshData build([ColossusKind kind = ColossusKind.tortuga]) {
     final n = ColossusMesh(kind: kind);
@@ -877,6 +949,7 @@ class ColossusMeshData {
       f.arrays.interleaved(),
       f.arrays.indices(),
       n.rest,
+      Float32List.fromList(n.props),
     );
   }
 }

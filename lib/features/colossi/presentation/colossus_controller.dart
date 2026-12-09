@@ -19,6 +19,7 @@ import '../../villages/domain/village.dart';
 import '../../villages/domain/village_planner.dart';
 import '../../world/presentation/world_game.dart';
 import '../data/colossus_mesh.dart';
+import '../data/deck_probe.dart';
 import '../data/colossus_plan_worker.dart';
 import '../data/colossus_town_mesh.dart';
 import '../data/titan_store.dart';
@@ -259,6 +260,7 @@ class ColossusController {
   }
 
   void _frame(double dt) {
+    _runDeckProbe();
     final config = game.config;
     if (config?.atlas == null) return;
     if (config!.seed != _seed) _reset(config.seed);
@@ -669,6 +671,8 @@ class ColossusController {
           );
     final view = ColossusView(mesh, skyShadow: kind.realm == TitanRealm.cielo);
     final live = _Live(id, _live.length, kind, w, view);
+    // Lo sólido de encima del lomo (§12.6.2).
+    live.collider.props = mesh.props;
     game.scene.add(view.root);
     game.scene.add(live.stone.root);
     _live.add(live);
@@ -887,6 +891,70 @@ class ColossusController {
   /// sombra) y escribe el nombre de cada una en `estado.txt` cuando está
   /// lista; un script de afuera saca la captura. Al final escribe «fin».
   static String? photoDir;
+
+  /// `--prueba-lomo` (§12.6.2): al cargar corre la prueba del lomo de
+  /// todas las especies y escribe `prueba_lomo.txt` (en la carpeta de
+  /// `--foto-titanes` si la hay; si no, donde se abrió el juego).
+  static bool deckProbe = false;
+  bool _deckProbeStarted = false;
+
+  void _runDeckProbe() {
+    if (!deckProbe || _deckProbeStarted) return;
+    _deckProbeStarted = true;
+    say?.call('Prueba del lomo: corriendo…');
+    Isolate.run(DeckProbe.reportAll).then((text) {
+      final dir = photoDir ?? Directory.current.path;
+      File('$dir${Platform.pathSeparator}prueba_lomo.txt').writeAsStringSync(
+        text,
+      );
+      say?.call('Prueba del lomo: ${text.split('\n').first}');
+    });
+  }
+
+  /// Mayús+F11 en `--prueba` (§12.6.2): a pie en el centro del lomo del
+  /// titán más cercano, de cualquier reino. false si no es `--prueba`.
+  bool testDeck() {
+    if (!TestMode.on) return false;
+    if (_live.isEmpty) {
+      say?.call('Los titanes todavía no caminan');
+      return true;
+    }
+    final s = game.localState;
+    if (s.mounted) {
+      say?.call('Mayús+F11 es a pie: baja del ave primero');
+      return true;
+    }
+    final me = s.active.position;
+    _Live? l;
+    for (final c in _live) {
+      if (l == null ||
+          c.walker.center.distanceTo(me) < l.walker.center.distanceTo(me)) {
+        l = c;
+      }
+    }
+    final live = l!;
+    final w = live.walker;
+    if (live.coasting) {
+      w.update(0);
+      live.collider.update(w);
+      live.coasting = false;
+    }
+    final col = live.collider;
+    final pose = col.pose;
+    final h = col.deckHeight(0, 0);
+    if (pose == null || h == null) return true;
+    final spot = pose.toWorld(vm.Vector3(0, h + 0.15, 0));
+    _jumpSpot = (spot, spot + pose.forward * 10);
+    game.respawn();
+    _jumpSpot = null;
+    final delta = spot - game.localState.active.position;
+    game.carry(delta);
+    game.carryBird(delta);
+    _solid(live, true);
+    _clearStone(live);
+    say?.call('Prueba: en el centro del lomo de la ${live.kind.label}');
+    return true;
+  }
 
   /// Las vistas: nombre, especie y qué hacer.
   static const _photos = [

@@ -55,6 +55,12 @@ Future<void> main(List<String> args) async {
     ColossusController.photoDir = args[titans + 1];
     TestMode.on = true;
   }
+  // `--prueba-lomo`: la prueba del lomo de los titanes al cargar
+  // (`colosales.md` §12.6.2), a `prueba_lomo.txt`.
+  if (args.contains('--prueba-lomo')) {
+    ColossusController.deckProbe = true;
+    TestMode.on = true;
+  }
   // `--sin-sombra-nubes`: sin la sombra del titán en las nubes (comparar).
   ColossusController.noCloudShadow = args.contains('--sin-sombra-nubes');
   // En las fotos de armas no sale el ave (§18.24).
