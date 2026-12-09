@@ -41,6 +41,20 @@ void main() {
     expect(breeze, greaterThan(calm * 3));
   });
 
+  test('la ráfaga puede venir de afuera (el clima)', () {
+    int count(double gust) {
+      final wisps = WindWisps();
+      var n = 0;
+      for (var t = 0.0; t < 20; t += 1 / 30) {
+        wisps.update(t, center, wind, breeze: gust);
+        n += wisps.takeBirths().length;
+      }
+      return n;
+    }
+
+    expect(count(1), greaterThan(count(0) * 3));
+  });
+
   test('si el viajero se va lejos, renacen junto a él', () {
     final wisps = WindWisps();
     wisps.update(inBreeze, center, wind);

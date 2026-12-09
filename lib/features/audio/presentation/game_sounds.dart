@@ -11,6 +11,13 @@ abstract final class GameSounds {
   /// el campamento (sus nodos de recursos); null: solo cuenta el bioma.
   static bool Function(Vector3 p, double radius)? tallPlantsNear;
 
+  /// El viento donde está el jugador (§9.5): [gust] la ráfaga que pasa
+  /// (0..1, la misma que se ve en el pasto y los hilos) y [base] la
+  /// fuerza del viento del clima (0 calma, 1 tormenta). Lo pone el clima;
+  /// null: el reloj propio de brisas (`Breeze.at`) y base 0.
+  static ({double gust, double base}) Function(Vector3 p, double time)?
+      windAt;
+
   /// Una pisada de coloso a [distance] u del viajero (§10.6). [size]:
   /// tamaño relativo (1 el coloso normal). Llamar una vez por pisada; el
   /// sonido ya trae su retraso por distancia.

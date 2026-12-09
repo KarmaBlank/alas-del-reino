@@ -50,7 +50,9 @@ class WindWisps {
 
   /// Avanza al tiempo [time]: los hilos que terminaron renacen alrededor de
   /// [center] (el viajero), del lado de donde viene el viento.
-  void update(double time, Vector3 center, Vector3 wind) {
+  ///
+  /// [breeze]: la ráfaga que pasa (0..1); null, el reloj de `Breeze`.
+  void update(double time, Vector3 center, Vector3 wind, {double? breeze}) {
     final up = center.normalized();
     final w = (wind - up * wind.dot(up));
     if (w.length2 < 1e-8) return;
@@ -58,12 +60,12 @@ class WindWisps {
     final side = up.cross(w);
     // Nacen sobre todo con la brisa (`Breeze`); en calma, de vez en
     // cuando uno suelto.
-    final breeze = Breeze.at(time);
+    final gust = breeze ?? Breeze.at(time);
     for (var i = 0; i < count; i++) {
       // Lejos del viajero (se fue volando) también renace.
       final far = _origin[i].distanceTo(center) > 7;
       if (!_placed || far || time >= _next[i]) {
-        if (breeze < calmBelow && _rng.nextDouble() > calmChance) {
+        if (gust < calmBelow && _rng.nextDouble() > calmChance) {
           // Calma: esperar un poco y volver a probar, sin verse.
           _born[i] = time - 1e4;
           _next[i] = time + 1 + _rng.nextDouble() * 2;
@@ -76,7 +78,7 @@ class WindWisps {
         _life[i] = _newLife();
         _next[i] = _born[i] +
             _life[i] +
-            (breeze >= calmBelow ? 0.2 + _rng.nextDouble() : _rest());
+            (gust >= calmBelow ? 0.2 + _rng.nextDouble() : _rest());
         _origin[i] = center +
             w * (-2.5 + _rng.nextDouble() * 2.5) +
             side * (-2.5 + _rng.nextDouble() * 5) +

@@ -11,6 +11,7 @@ class AmbientContext {
     this.forest = false,
     this.cloud = 0,
     this.breeze = 0,
+    this.windBase = 0,
   });
 
   /// Alto del viajero (o su ave) sobre el suelo, en u.
@@ -30,6 +31,9 @@ class AmbientContext {
 
   /// La brisa que pasa (0 calma, 1 cumbre; `Breeze.at`, §9.5).
   final double breeze;
+
+  /// La fuerza del viento del clima en el lugar (0 calma, 1 tormenta).
+  final double windBase;
 }
 
 /// Niveles buscados de las capas (0..1); el isolate los sigue con
@@ -100,16 +104,21 @@ abstract final class AmbientDirector {
     final h = _clamp01(c.heightAboveGround / fullHeight);
     final s = _clamp01(c.speed / fullSpeed);
     final b = _clamp01(c.breeze);
+    final base = _clamp01(c.windBase);
     // 1 de día, 0 de noche (con el anochecer suave).
     final day = _smooth(0.1, 0.35, c.daylight);
     final muffle = _clamp01(c.cloud);
     // En calma, casi silencio; el viento llega con la brisa (más en lo
     // alto) y con la rapidez (al cuadrado: caminar no sopla, volar sí).
-    var wind = _clamp01(calm + b * (0.4 + 0.3 * h) + 0.8 * s * s);
+    // Con tormenta, un fondo más presente y ráfagas más fuertes, pero
+    // siempre sutil.
+    var wind = _clamp01(
+        calm + 0.2 * base + b * (0.4 + 0.3 * h + 0.2 * base) + 0.8 * s * s);
     // De noche, más quieto (§9.1); dentro de la nube, algo más bajo.
     wind *= (0.6 + 0.4 * day) * (1 - 0.3 * muffle);
     final gust =
-        (0.2 + 0.5 * b + 0.3 * (h > s ? h : s)) * (0.5 + 0.5 * day);
+        (0.2 + 0.5 * b + 0.2 * base + 0.3 * (h > s ? h : s)) *
+            (0.5 + 0.5 * day);
     final leaves = c.forest
         ? 0.9 *
             day *

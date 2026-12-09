@@ -341,6 +341,17 @@ que ser un poco más sutil». Cuenta como aprobado; manda sobre §9.1 y
   −52 / −48, a 60 u −47 / −42; vuelo alto y rápido −41 / −37 (antes
   −35 / −30). Todo bajo la música (−27 dBFS).
 - Sigue el volumen «Ambiente» y los fundidos de ~1,5 s de §9.2.
+- **Lo manda el clima (2026-12-09, ampliación del dueño)**: el viento
+  debe seguir el clima dinámico del lugar; cuando pasa una ráfaga se ve
+  (hilos blancos, el pasto se mueve más) y se oye a la vez. El reloj de
+  `Breeze` es solo el respaldo: el clima pone
+  `GameSounds.windAt = (p, time) => (gust: 0..1, base: 0..1)` (ráfaga que
+  pasa y fuerza base del viento en el jugador) y el sonido lee eso; los
+  hilos reciben la misma ráfaga en `WindWispsRenderer.update(breeze:)`.
+  Con la base del clima: viento
+  `0,04 + 0,2·base + ráfaga·(0,4 + 0,3·alto + 0,2·base) + 0,8·(v/30)²`
+  y ráfagas internas más hondas (`+0,2·base`): con tormenta, un fondo
+  presente pero siempre bajo la música.
 
 ## 10. Efectos y música más sutil (2026-12-07)
 

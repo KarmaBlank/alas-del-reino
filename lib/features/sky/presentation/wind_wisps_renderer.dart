@@ -68,17 +68,19 @@ class WindWispsRenderer {
   /// Vida (s) de los hilos que empezaron a verse (`audio.md` §10.4).
   List<double> takeBirths() => _wisps.takeBirths();
 
-  /// [strength]: 0..1 (de noche y muy arriba se apagan).
+  /// [strength]: 0..1 (de noche y muy arriba se apagan). [breeze]: la
+  /// ráfaga del clima (0..1); null, el reloj de `Breeze` (`audio.md` §9.5).
   void update({
     required double time,
     required vm.Vector3 player,
     required vm.Vector3 camera,
     required double strength,
+    double? breeze,
   }) {
     root.localTransform = vm.Matrix4.translation(player);
     root.visible = strength > 0.01;
     this.strength = strength;
-    _wisps.update(time, player, CloudField.wind);
+    _wisps.update(time, player, CloudField.wind, breeze: breeze);
     final active = _wisps.active(time);
     _material.parameters
       ..setVec3('camera', camera)

@@ -120,7 +120,7 @@ class MusicController {
       final wisps = game.windWisps;
       if (wisps != null) {
         // En calma el soplo casi no se oye; con la brisa, sí (§9.5).
-        final breeze = 0.3 + 0.7 * Breeze.at(game.worldTime);
+        final breeze = 0.3 + 0.7 * _wind(body.position).gust;
         for (final life in wisps.takeBirths()) {
           if (wisps.strength < 0.05) continue;
           final side = _rng.nextBool();
@@ -135,6 +135,13 @@ class MusicController {
     } catch (_) {
       // El mundo todavía no está.
     }
+  }
+
+  /// La ráfaga y el viento base donde está el jugador (§9.5): del clima
+  /// si lo da, si no del reloj de brisas.
+  ({double gust, double base}) _wind(vm.Vector3 pos) {
+    final t = game.worldTime;
+    return GameSounds.windAt?.call(pos, t) ?? (gust: Breeze.at(t), base: 0);
   }
 
   void _footstep(vm.Vector3 pos, {required bool mounted}) {
@@ -206,6 +213,7 @@ class MusicController {
         biome == Biome.coldForest ||
         biome == Biome.swamp;
     final height = pos.length - ground;
+    final wind = _wind(pos);
     final music = MusicContext(
       daylight: game.daylight,
       flying: s.mounted && !s.bird.body.isGrounded,
@@ -223,7 +231,8 @@ class MusicController {
         daylight: game.daylight,
         forest: forest,
         cloud: game.cloudInside,
-        breeze: Breeze.at(game.worldTime),
+        breeze: wind.gust,
+        windBase: wind.base,
       ),
     );
   }

@@ -28,6 +28,16 @@ void main() {
       expect(breeze.gust, greaterThan(calm.gust));
     });
 
+    test('con tormenta, más presente pero sutil', () {
+      final calm = lv(const AmbientContext());
+      final storm = lv(const AmbientContext(windBase: 1));
+      final stormGust = lv(const AmbientContext(windBase: 1, breeze: 1));
+      expect(storm.wind, greaterThan(calm.wind * 3));
+      expect(storm.wind, lessThan(lv(const AmbientContext(breeze: 1)).wind));
+      expect(stormGust.wind, greaterThan(lv(const AmbientContext(breeze: 1)).wind));
+      expect(stormGust.wind, lessThan(1));
+    });
+
     test('hojas solo de día, en bosque y cerca del suelo; con la brisa', () {
       const f = AmbientContext(forest: true, breeze: 1);
       expect(lv(f).leaves, greaterThan(0.5));
