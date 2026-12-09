@@ -2,8 +2,10 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
 import '../../../core/session/test_mode.dart';
@@ -11,6 +13,7 @@ import '../../coop/presentation/coop_controller.dart';
 import '../../interaction/domain/interact_target.dart';
 import '../../planet/domain/planet_config.dart';
 import '../../scenery/data/scenery_placement.dart';
+import '../../sky/presentation/cloud_renderer.dart';
 import '../../villages/data/village_mesh_builder.dart';
 import '../../villages/domain/village.dart';
 import '../../villages/domain/village_planner.dart';
@@ -346,6 +349,7 @@ class ColossusController {
         }
       }
     }
+    _cloudShadow(camera);
     _ride(riding, me);
     _carryBird(riding);
     _stepQuake(dt);
@@ -399,6 +403,38 @@ class ColossusController {
     final delta = l.collider.carry(me, from) - me;
     if (delta.length2 > 1e-10 && delta.length < 5) game.carry(delta);
     _keepOnDeck(l);
+  }
+
+  /// `--sin-sombra-nubes`: sin la sombra en las nubes (para comparar
+  /// antes y después con el mismo juego).
+  static bool noCloudShadow = false;
+
+  /// La sombra del titán del cielo más cercano en las nubes (§12.4):
+  /// la elipse de su cuerpo con las aletas, para el shader de nubes.
+  void _cloudShadow(vm.Vector3 camera) {
+    _Live? best;
+    var bestD = 4000.0;
+    for (final l in _live) {
+      if (l.kind.realm != TitanRealm.cielo || l.coasting) continue;
+      final d = l.walker.center.distanceTo(camera);
+      if (d < bestD) {
+        bestD = d;
+        best = l;
+      }
+    }
+    final l = best;
+    if (l == null || noCloudShadow) {
+      CloudRenderer.titanShadow = null;
+      return;
+    }
+    final w = l.walker, k = l.kind;
+    final up = w.center.normalized();
+    final c = w.center + up * (k.rimY * k.scale);
+    final half = k.halfWidth;
+    final long = (k.shellL + 70) * k.scale;
+    CloudRenderer.titanShadow = vm.Vector4(c.x, c.y, c.z, half);
+    final f = w.forward;
+    CloudRenderer.titanAxis = vm.Vector4(f.x, f.y, f.z, long / half);
   }
 
   /// Caminando no se pasa del borde del lomo ([ColossusCollider.edge]):
@@ -860,6 +896,8 @@ class ColossusController {
     ('manta_300', ColossusKind.manta, '300'),
     ('manta_abajo', ColossusKind.manta, 'abajo'),
     ('manta_sombra', ColossusKind.manta, 'sombra'),
+    ('nubes_debajo', ColossusKind.manta, 'debajo'),
+    ('nubes_arriba', ColossusKind.manta, 'arriba'),
     ('tortuga_lomo', ColossusKind.tortuga, 'lomo'),
     ('tortuga_borde', ColossusKind.tortuga, 'borde'),
     ('tortuga_300', ColossusKind.tortuga, '300'),
@@ -875,6 +913,10 @@ class ColossusController {
   bool _photoHooked = false;
 
   void _photoTick(double dt) {
+    if (!_timingsOn) {
+      _timingsOn = true;
+      SchedulerBinding.instance.addTimingsCallback(_onTimings);
+    }
     if (!_photoHooked) {
       // La cámara libre se pone después de la construcción (que la apaga
       // cada cuadro).
@@ -894,8 +936,10 @@ class ColossusController {
     }
     if (_photo >= _photos.length) return;
     final t = _clock - _photoAt;
+    if (t > 2 && t <= 5) _photoMs ??= [];
     if (!_photoShot && t > 5) {
       _photoShot = true;
+      _photoLog(_photos[_photo].$1);
       _photoWrite(_photos[_photo].$1);
     } else if (t > 7) {
       _photo++;
@@ -905,6 +949,43 @@ class ColossusController {
         return;
       }
       _photoStart();
+    }
+  }
+
+  /// ms de raster y de armado de cada cuadro de la vista (de 2 a 5 s),
+  /// para comparar costos (`FrameTiming`, como `--medir`).
+  List<(double, double)>? _photoMs;
+  bool _timingsOn = false;
+
+  void _onTimings(List<ui.FrameTiming> list) {
+    final ms = _photoMs;
+    if (ms == null) return;
+    for (final f in list) {
+      ms.add((
+        f.rasterDuration.inMicroseconds / 1000,
+        f.buildDuration.inMicroseconds / 1000,
+      ));
+    }
+  }
+
+  void _photoLog(String name) {
+    final ms = _photoMs;
+    _photoMs = null;
+    final dir = photoDir;
+    if (ms == null || ms.isEmpty || dir == null) return;
+    final raster = ms.map((m) => m.$1).toList()..sort();
+    final build = ms.map((m) => m.$2).reduce((a, b) => a + b) / ms.length;
+    final avg = raster.reduce((a, b) => a + b) / raster.length;
+    final p95 = raster[(raster.length * 0.95).floor().clamp(0, raster.length - 1)];
+    try {
+      File('$dir${Platform.pathSeparator}medidas.txt').writeAsStringSync(
+        '$name · raster ${avg.toStringAsFixed(2)} ms (p95 '
+        '${p95.toStringAsFixed(2)}) · armado ${build.toStringAsFixed(2)} ms · '
+        '${ms.length} cuadros\n',
+        mode: FileMode.append,
+      );
+    } on FileSystemException {
+      // Sin carpeta.
     }
   }
 
@@ -978,6 +1059,20 @@ class ColossusController {
         final g = (up + w.right * (250 / _radius))..normalize();
         final eye = g * (math.max(game.flightWorld.floorRadius(g), _radius) + 3);
         game.followOverride(eye, (c - eye)..normalize(), 1);
+      case 'debajo':
+        // Bajo la capa de nubes (a 30 u del mar o del suelo), a 150 u de
+        // su vertical, mirando arriba hacia él.
+        final g = (up + w.right * (150 / _radius))..normalize();
+        final floor = math.max(game.flightWorld.floorRadius(g), _radius);
+        final eye = g * (floor + 30);
+        game.followOverride(eye, (c - eye)..normalize(), 1);
+      case 'arriba':
+        // Sobre la capa de nubes, a 450 u de costado y a la altura de su
+        // lomo, mirando las nubes bajo él.
+        final g = (up - w.right * (450 / _radius))..normalize();
+        final eye = g * (c.length + 40);
+        final under = up * (_radius + 120);
+        game.followOverride(eye, (under - eye)..normalize(), 1);
       case 'sombra':
         // A 120 u del suelo, a 420 u de la sombra, mirándola.
         final floor = up * math.max(game.flightWorld.floorRadius(up), _radius);

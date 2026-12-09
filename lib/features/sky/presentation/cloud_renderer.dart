@@ -159,6 +159,13 @@ class CloudRenderer {
   double shaftScale = 1;
   double _stepScale = 1;
 
+  /// El titán del cielo más cercano, para su sombra en las nubes
+  /// (`colosales.md` §12.4): xyz centro, w medio ancho; null sin titán.
+  /// [titanAxis]: xyz adelante, w largo/ancho. Los pone el controlador
+  /// de colosos.
+  static vm.Vector4? titanShadow;
+  static vm.Vector4 titanAxis = vm.Vector4(0, 0, 1, 1);
+
   /// La esfera de las nubes (se mueve con la cámara).
   final Node root;
 
@@ -212,6 +219,18 @@ class CloudRenderer {
           sizes[4 * k + 2], sizes[4 * k + 3]));
     }
     params.setVec4('wake_bounds', CloudWakes.bounds(wakes));
+    // Sombra del titán del cielo (`colosales.md` §12.4).
+    final shadow = titanShadow ?? vm.Vector4.zero();
+    final axis = titanShadow == null
+        ? vm.Vector4(0, 0, 1, 0)
+        : titanAxis;
+    params
+      ..setVec4('titan_shadow', shadow)
+      ..setVec4('titan_axis', axis);
+    if (_pass != null) {
+      _putInfo(39, shadow);
+      _putInfo(40, axis);
+    }
     _updateShafts(camera, time, sunDirection, sunColor);
     if (_pass != null) {
       _putInfo3(4, sunDirection);

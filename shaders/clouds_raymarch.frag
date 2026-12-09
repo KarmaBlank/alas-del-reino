@@ -60,11 +60,36 @@ uniform CloudInfo {
   vec4 wake21;
   vec4 wake22;
   vec4 wake23;
+  vec4 titan_shadow;  // xyz centro del titán del cielo, w medio ancho
+  vec4 titan_axis;    // xyz adelante, w largo/ancho (0 = sin titán)
 }
 cl;
 
 in vec2 v_uv;
 out vec4 frag_color;
+
+// Sombra del titán del cielo sobre las nubes (`colosales.md` §12.4): una
+// elipse suave, la del cuerpo vista desde el sol, que apaga el sol y
+// enfría el cielo de las nubes que quedan debajo (sombra azul, no gris).
+// cl.titan_axis.w = 0: no hay titán cerca.
+float TitanShade(highp vec3 p, vec3 sun) {
+  if (cl.titan_axis.w <= 0.0) return 0.0;
+  highp vec3 v = p - cl.titan_shadow.xyz;
+  float along = dot(v, sun);
+  if (along > -2.0) return 0.0;
+  highp vec3 lat = v - sun * along;
+  vec3 f = cl.titan_axis.xyz - sun * dot(cl.titan_axis.xyz, sun);
+  if (dot(f, f) < 1e-6) return 0.0;
+  f = normalize(f);
+  vec3 side = cross(sun, f);
+  float x = dot(lat, f) / (cl.titan_shadow.w * cl.titan_axis.w);
+  float y = dot(lat, side) / cl.titan_shadow.w;
+  float r = length(vec2(x, y));
+  // Penumbra que se abre con la distancia bajo el titán.
+  float soft = 0.18 + min(-along * 0.0012, 0.35);
+  return (1.0 - smoothstep(1.0 - soft, 1.0 + soft, r)) *
+      smoothstep(2.0, 25.0, -along);
+}
 
 // --- Ruido idéntico a CloudField (Dart) --------------------------------
 highp float Hash(highp vec3 p) {
@@ -362,6 +387,10 @@ void main() {
         // La luz que rebota dentro de la nube: lo de adentro no queda
         // negro (como en las nubes de verdad, brillan por dentro).
         float sun_t = max(exp(-optical), 0.42 * exp(-optical * 0.2));
+        // Bajo el titán del cielo: menos sol (queda algo de luz que entra
+        // por los costados) y un cielo más frío.
+        float titan = TitanShade(p, sun);
+        sun_t *= 1.0 - 0.72 * titan;
         // Bordes delgados más oscuros que el corazón: se ven esponjosas.
         float powder = mix(1.0 - exp(-d * 3.0), 1.0, cl.paint.x * 0.5);
         // Acuarela (cohesión con la pradera pintada): la sombra no es
@@ -372,6 +401,7 @@ void main() {
         vec3 ambient = mix(cl.sky_bottom.xyz *
                                mix(vec3(0.82, 0.86, 1.05), vec3(0.74, 0.84, 1.14), warm),
                            cl.sky_top.xyz * 1.2, hf);
+        ambient *= mix(vec3(1.0), vec3(0.8, 0.88, 1.04), titan);
         // Pliegues: lo más denso recibe menos cielo (suave, sin manchas).
         float crease = 1.0 - 0.25 * smoothstep(0.3, 1.0, d);
         vec3 lit = ambient * (0.5 + 0.5 * hf) * crease +

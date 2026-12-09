@@ -78,6 +78,10 @@ material {
     // nubes de Zelda TotK): x suavidad (menos coliflor, bultos grandes y
     // blandos), y calidez (sol dorado, sombra azul), z y w sin uso.
     { type: vec4, name: paint, default: [0.6, 0.7, 0, 0] },
+    // Sombra del titán del cielo (`colosales.md` §12.4): xyz centro y w
+    // medio ancho; eje: xyz adelante y w largo/ancho (0 = sin titán).
+    { type: vec4, name: titan_shadow, default: [0, 0, 0, 0] },
+    { type: vec4, name: titan_axis, default: [0, 0, 1, 0] },
   ],
 }
 
@@ -265,6 +269,28 @@ fragment {
     return vec2(max(outer.x, 0.0), hitsInner ? inner.x : outer.y);
   }
 
+  // Sombra del titán del cielo sobre las nubes (`colosales.md` §12.4):
+  // la misma cuenta que `TitanShade` de `shaders/clouds_raymarch.frag`.
+  float TitanShade(highp vec3 p, vec3 sun) {
+    vec4 ax = material_params.titan_axis;
+    vec4 sh = material_params.titan_shadow;
+    if (ax.w <= 0.0) return 0.0;
+    highp vec3 v = p - sh.xyz;
+    float along = dot(v, sun);
+    if (along > -2.0) return 0.0;
+    highp vec3 lat = v - sun * along;
+    vec3 f = ax.xyz - sun * dot(ax.xyz, sun);
+    if (dot(f, f) < 1e-6) return 0.0;
+    f = normalize(f);
+    vec3 side = cross(sun, f);
+    float x = dot(lat, f) / (sh.w * ax.w);
+    float y = dot(lat, side) / sh.w;
+    float r = length(vec2(x, y));
+    float soft = 0.18 + min(-along * 0.0012, 0.35);
+    return (1.0 - smoothstep(1.0 - soft, 1.0 + soft, r)) *
+        smoothstep(2.0, 25.0, -along);
+  }
+
   void Surface(inout MaterialInputs material) {
     highp vec3 cam = frag_info.camera_position.xyz;
     highp vec3 dir = normalize(GetWorldPosition() - cam);
@@ -372,6 +398,8 @@ fragment {
           // La luz que rebota dentro de la nube: lo de adentro no queda
           // negro (como en las nubes de verdad, brillan por dentro).
           float sun_t = max(exp(-optical), 0.42 * exp(-optical * 0.2));
+          float titan = TitanShade(p, sun);
+          sun_t *= 1.0 - 0.72 * titan;
           // Bordes delgados más oscuros que el corazón: se ven esponjosas.
           float powder = mix(1.0 - exp(-d * 3.0), 1.0, material_params.paint.x * 0.5);
           // Acuarela (cohesión con la pradera pintada): la sombra no es
@@ -382,6 +410,7 @@ fragment {
           vec3 ambient = mix(material_params.sky_bottom *
                                  mix(vec3(0.82, 0.86, 1.05), vec3(0.74, 0.84, 1.14), warm),
                              material_params.sky_top * 1.2, hf);
+          ambient *= mix(vec3(1.0), vec3(0.8, 0.88, 1.04), titan);
           // Pliegues: lo más denso recibe menos cielo (suave, sin manchas).
           float crease = 1.0 - 0.25 * smoothstep(0.3, 1.0, d);
           vec3 lit = ambient * (0.5 + 0.5 * hf) * crease +

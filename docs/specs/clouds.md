@@ -306,3 +306,20 @@ Para que las nubes peguen con la pradera pintada:
   1,05)) y el de arriba es el cielo alto × 1,2.
 - El oscurecimiento por densidad ("pliegues") se limita al 25 %.
 
+
+## 11. Sombra del titán del cielo (2026-12-08, el dueño aprobó: «Sí, pásala»)
+
+- El titán del cielo más cercano (a ≤ 4 km de la cámara) oscurece las
+  nubes que tiene debajo (`colosales.md` §12.4): una elipse suave con la
+  forma de su cuerpo y aletas vista desde el sol (centro, medio ancho y
+  eje en `titan_shadow` / `titan_axis`; eje.w = 0 sin titán).
+- En esas nubes apaga el 72 % del sol y enfría su cielo (× (0,8; 0,88;
+  1,04)): la sombra es azul, no gris, y el sol dorado sigue en las demás
+  (la regla de §10 y de las nubes de TotK). Penumbra que se abre con la
+  distancia bajo el titán.
+- Va en `clouds_raymarch.frag` y en `clouds.fmat` (la misma cuenta,
+  `TitanShade`).
+- **Costo**: ~20 operaciones por muestra de nube, solo donde hay nube; sin
+  rayos nuevos ni texturas. A 60 FPS en la PC de pruebas con y sin
+  sombra; falta medirlo con `--medir` en una GTX 1060.
+- `--sin-sombra-nubes` la apaga (opción de prueba, para comparar).

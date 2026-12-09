@@ -52,6 +52,8 @@ Future<void> main(List<String> args) async {
     ColossusController.photoDir = args[titans + 1];
     TestMode.on = true;
   }
+  // `--sin-sombra-nubes`: sin la sombra del titán en las nubes (comparar).
+  ColossusController.noCloudShadow = args.contains('--sin-sombra-nubes');
   // En las fotos de armas no sale el ave (§18.24).
   if (BowPhoto.on) WorldGame.hideBird = true;
   // `--prueba` corre con su propio APPDATA: se relanza aislado y este

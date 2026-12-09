@@ -636,6 +636,15 @@ encima y se guían.
 
 ### 12.4 Se ven pronto (como §11.1)
 
+**Sombra en las nubes** (rama `nubes-sombra-titan`, pendiente de que el
+dueño la vea): el titán del cielo más cercano (a ≤ 4 km de la cámara)
+oscurece las nubes que tiene debajo: una elipse suave con la forma de su
+cuerpo y aletas vista desde el sol, que apaga el 72 % del sol de esas
+nubes y enfría su cielo (sombra azul, no gris; el sol dorado sigue en las
+demás). Penumbra que se abre con la distancia bajo él. Va en
+`clouds_raymarch.frag` y en `clouds.fmat` (la misma cuenta): unas pocas
+operaciones por muestra de nube, sin rayos nuevos.
+
 El primero del cielo empieza a 900 u del inicio y le pasa **por encima**
 a los ~5 min (su gran sombra cruza el lugar donde empezaste), y sigue
 2 km más allá. Cuando uno del cielo viene a la vista, también pasa por
