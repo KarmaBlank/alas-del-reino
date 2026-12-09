@@ -535,5 +535,97 @@ void main() {
       }
       expect(walls, greaterThan(10));
     });
+
+    test('una duna real: hoyo de arena y borde sin dobleces', () {
+      // Duna del interior del mundo 1 (meseta pintada de arena).
+      final base = DigBase.of(const PlanetConfig(seed: 1));
+      final d0 = Vector3(0.9199986211338924, -0.28552634096712354,
+              -0.2684720576254864)
+          .normalized();
+      double nat(Vector3 p) {
+        final f = VoxelGrid.faceUv(p.normalized());
+        return base.radiusAt(f.face, f.u, f.v);
+      }
+
+      final f0 = VoxelGrid.faceUv(d0);
+      final g0 = base.at(f0.face, f0.u, f0.v);
+      expect(DigRules.layer(g0.biome, g0.color, 2), DigMaterial.sand);
+      final t0 = d0 * nat(d0);
+      final e1 = d0.cross(Vector3(0, 0, 1)).normalized(), e2 = d0.cross(e1);
+      for (var k = 0; k < 4; k++) {
+        // 5 golpes en el mismo hoyo, desde cada lado, como en 1.ª persona.
+        final s = e1 * math.cos(k * math.pi / 2) + e2 * math.sin(k * math.pi / 2);
+        final ops = <DigOp>[];
+        final eye0 = t0 - s * 1.4;
+        final eye = eye0.normalized() * (nat(eye0) + 1.6);
+        final look = (s * math.cos(0.6) - d0 * math.sin(0.6))..normalize();
+        for (var hit = 0; hit < 5; hit++) {
+          for (var j = 0; j < 200; j++) {
+            final p = eye + look * (j * 0.03);
+            if (DigOps.densityWith(nat(p), p.x, p.y, p.z, ops) > 0) {
+              ops.add(DigOp.dig(p + look * 0.08));
+              break;
+            }
+          }
+        }
+        expect(ops.length, 5);
+        final chunks = <int>{
+          for (final o in ops)
+            for (final a in [-0.6, 0.0, 0.6])
+              for (final b in [-0.6, 0.0, 0.6])
+                () {
+                  final f = VoxelGrid.faceUv(
+                      (o.center + e1 * a + e2 * b).normalized());
+                  return VoxelGrid.chunkAtUv(f.face, f.u, f.v);
+                }(),
+        };
+        int sides(int c) {
+          final face = VoxelGrid.faceOfChunk(c);
+          final a = VoxelGrid.ciOf(c), b = VoxelGrid.cjOf(c);
+          bool has(int aa, int bb) =>
+              chunks.contains(VoxelGrid.chunkKey(face, aa, bb));
+          return (has(a - 1, b) ? DigSides.lowI : 0) |
+              (has(a + 1, b) ? DigSides.highI : 0) |
+              (has(a, b - 1) ? DigSides.lowJ : 0) |
+              (has(a, b + 1) ? DigSides.highJ : 0);
+        }
+
+        var sand = 0;
+        for (final c in chunks) {
+          final m = buildDigChunk(base, c, ops, sides(c));
+          Vector3 at(int v) => m.origin +
+              Vector3(m.positions[v * 3], m.positions[v * 3 + 1],
+                  m.positions[v * 3 + 2]);
+          double far(Vector3 p) =>
+              ops.map((o) => o.center.distanceTo(p)).reduce(math.min);
+          // Lejos del hoyo nada mira hacia abajo (ni caras ni normales).
+          for (var t = 0; t < m.indices.length; t += 3) {
+            final a = at(m.indices[t]), b = at(m.indices[t + 1]),
+                cc = at(m.indices[t + 2]);
+            final n = (b - a).cross(cc - a);
+            if (n.length < 1e-9 || far(a) < 0.6) continue;
+            expect(n.normalized().dot(a.normalized()), greaterThan(-0.3));
+          }
+          for (var v = 0; v < m.positions.length ~/ 3; v++) {
+            final p = at(v);
+            if (far(p) > 0.7) {
+              final nn = Vector3(m.normals[v * 3], m.normals[v * 3 + 1],
+                  m.normals[v * 3 + 2]);
+              expect(nn.dot(p.normalized()), greaterThan(0.5));
+            }
+            // Las paredes del hoyo: arena del color de la duna.
+            final dug = ops.fold(
+                0.0, (w, o) => math.max(w, o.weight(p.x, p.y, p.z)));
+            if (dug < 0.5) continue;
+            final f = VoxelGrid.faceUv(p.normalized());
+            final top = base.at(f.face, f.u, f.v).color;
+            expect(m.colors[v * 4], closeTo(top.r, 0.02));
+            expect(m.colors[v * 4 + 2], closeTo(top.b, 0.02));
+            sand++;
+          }
+        }
+        expect(sand, greaterThan(10));
+      }
+    });
   });
 }

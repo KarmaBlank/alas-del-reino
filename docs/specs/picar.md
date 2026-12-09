@@ -112,7 +112,9 @@ Se apoya en `terrain_voxels.md` (el terreno como densidad facetada),
   pinta por altura sobre cualquier bioma), **2 de nieve**; lo de abajo
   sigue la tabla. Se decide por el color de la superficie
   (`DigRules.top`, `granja.md` §4.2): el pico suelta arena donde ves
-  arena, y las paredes de esos hoyos son de arena.
+  arena, y las paredes de esos hoyos son de arena. Esa arena (y esa
+  nieve) toma **el color de su suelo** (`DigRules.color`): la duna
+  tostada no abre un hoyo amarillo claro ni suelta cubitos de otro tono.
 - **Sumar con otro radio** (`addAt`, `radius` y `amount`): la granja pone
   una capa ancha y baja de tierra (R 0,6, hasta 0,12 u) sobre una celda
   de arena o nieve.
@@ -184,6 +186,13 @@ se re-malla desde la densidad modificada:
   quedaría una rendija por donde se ve lo hundido (una línea negra en el
   pasto). Los cuadros que caen enteros sobre la línea del borde (sin
   área, con la normal al azar) no se emiten.
+- En una pendiente (dunas) la superficie cruza varias capas en la misma
+  columna del borde: al llevarlas todas a la línea y al suelo, algunos
+  triángulos se doblan y miran hacia abajo (triángulos negros desde el
+  hoyo). Los triángulos con un vértice del borde que miran hacia abajo o
+  contra el aire no se emiten (el borde queda lejos de lo picado: ahí
+  todo mira hacia arriba), y la **normal de los vértices del borde es la
+  del suelo natural**, la misma del parche vecino.
 - El origen de cada trozo va en una rejilla de 64 u (exacta en float32):
   los vecinos comparten origen y la costura entre trozos no abre
   rendijas de redondeo.

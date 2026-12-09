@@ -96,7 +96,11 @@ abstract final class DigRules {
   /// superficie: casi blanco → nieve; amarillo o tostado claro (rojo
   /// ≥ 0,3, verde 0,5–0,9 del rojo, azul ≤ 0,5 del rojo; la roca y los
   /// acantilados son más grises) → arena; si no, la capa natural de [b].
-  static DigMaterial top(Biome b, LinearColor c) {
+  static DigMaterial top(Biome b, LinearColor c) => looks(c) ?? natural(b, 0);
+
+  /// Nieve o arena si el color lineal [c] de la superficie lo parece; si
+  /// no, null (ver [top]).
+  static DigMaterial? looks(LinearColor c) {
     final lo = math.min(c.r, math.min(c.g, c.b));
     if (lo >= 0.55 && c.b >= c.r * 0.8) return DigMaterial.snow;
     if (c.r >= 0.3 &&
@@ -105,7 +109,7 @@ abstract final class DigRules {
         c.b <= c.r * 0.5) {
       return DigMaterial.sand;
     }
-    return natural(b, 0);
+    return null;
   }
 
   /// El perfil del suelo **como se ve** a [depth] capas (`picar.md`,
@@ -167,10 +171,14 @@ abstract final class DigRules {
   }
 
   /// Color lineal del cubito: [top] es el color del bioma en la superficie
-  /// (el del terreno), para que el pasto de un cubito sea el del prado.
+  /// (el del terreno), para que el pasto de un cubito sea el del prado. La
+  /// arena y la nieve que se ven ([looks]) son del color de su suelo: la
+  /// duna tostada no abre un hoyo amarillo claro.
   static (double, double, double) color(DigMaterial m, LinearColor top) =>
       switch (m) {
         DigMaterial.sod => (top.r, top.g, top.b),
+        DigMaterial.sand || DigMaterial.snow when looks(top) == m =>
+          (top.r, top.g, top.b),
         DigMaterial.soil => (0.30, 0.2, 0.12),
         DigMaterial.sand => (0.78, 0.68, 0.46),
         DigMaterial.stone => (0.46, 0.45, 0.43),

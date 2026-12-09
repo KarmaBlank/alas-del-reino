@@ -251,10 +251,21 @@ DigChunkMesh buildDigChunk(
     final n1 = (world[b2] - world[a]).cross(world[c] - world[a]);
     final flip = n1.dot(out) < 0;
     final tris = flip ? [a, c, b2, a, d, c] : [a, b2, c, a, c, d];
-    idx.addAll(tris);
     for (var t = 0; t < 6; t += 3) {
       final x = world[tris[t]], y = world[tris[t + 1]], z = world[tris[t + 2]];
       final fn = (y - x).cross(z - x);
+      // En una pendiente la superficie cruza varias capas en la misma
+      // columna del borde: al llevarlas todas a la línea del borde y al
+      // suelo, sus triángulos se doblan y miran hacia abajo (negros, y
+      // oscurecían las normales de alrededor). Esos no se emiten: debajo
+      // está el parche, a la misma altura. El borde queda lejos de lo
+      // picado (§5), así que ahí todo mira hacia arriba.
+      if (snappedV[tris[t]] + snappedV[tris[t + 1]] + snappedV[tris[t + 2]] >
+              0 &&
+          (fn.dot(out) <= 0 || fn.dot(x) <= 0)) {
+        continue;
+      }
+      idx.addAll([tris[t], tris[t + 1], tris[t + 2]]);
       for (var s = 0; s < 3; s++) {
         nacc[tris[t + s]].add(fn);
       }
@@ -306,7 +317,11 @@ DigChunkMesh buildDigChunk(
   }
   for (var k = 0; k < vc; k++) {
     final v = nacc[k];
-    if (v.length2 > 1e-30) {
+    if (snappedV[k] == 1) {
+      // En el borde, la normal del suelo natural: la misma que el parche
+      // vecino (sin costura de luz) y sin los dobleces de la pendiente.
+      v.setFrom(_baseNormal(base, face, world[k]));
+    } else if (v.length2 > 1e-30) {
       v.normalize();
     } else {
       v.setFrom(world[k].normalized());
@@ -318,6 +333,21 @@ DigChunkMesh buildDigChunk(
   }
   return DigChunkMesh(
       chunk, origin, pos, nor, col, uv, Uint32List.fromList(idx));
+}
+
+/// La normal del suelo natural en [p] (diferencias de 0,15 u en la base).
+Vector3 _baseNormal(DigBase base, int face, Vector3 p) {
+  final up = p.normalized();
+  final f = VoxelGrid.faceUv(up);
+  const e = VoxelGrid.cellSize / 2;
+  Vector3 at(double u, double v) =>
+      VoxelGrid.direction(face, u, v) * base.radiusAt(face, u, v);
+  final du = at(f.u + e, f.v) - at(f.u - e, f.v);
+  final dv = at(f.u, f.v + e) - at(f.u, f.v - e);
+  final n = du.cross(dv);
+  if (n.length2 < 1e-30) return up;
+  n.normalize();
+  return n.dot(up) < 0 ? -n : n;
 }
 
 /// Rejilla del origen de los trozos (u): múltiplos exactos en float32.
