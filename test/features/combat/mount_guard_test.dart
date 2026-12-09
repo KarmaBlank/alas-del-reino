@@ -24,7 +24,7 @@ void main() {
     expect(2 / MountGuard.cap, greaterThan(30));
   });
 
-  test('avisa una vez al bajar del 35 % y se rearma al reponerse', () {
+  test('avisa una vez al bajar del 30 % y se rearma al reponerse', () {
     expect(MountGuard.warn(0.5, warned: false), isFalse);
     expect(MountGuard.warn(0.3, warned: false), isTrue);
     expect(MountGuard.warn(0.2, warned: true), isFalse);
@@ -36,6 +36,12 @@ void main() {
       // El borde: ~0,5 × tamaño del centro.
       expect(MountGuard.practiceGap(size) - 0.5 * size,
           greaterThanOrEqualTo(6));
+    }
+  });
+
+  test('F6 en el ave: fuera de la punta del ala, a 6 u o más', () {
+    for (final span in [2.0, 3.7, 6.0]) {
+      expect(MountGuard.birdGap(span) - span / 2, greaterThanOrEqualTo(6));
     }
   });
 

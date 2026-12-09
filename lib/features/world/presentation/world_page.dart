@@ -1407,16 +1407,6 @@ class _WorldPageState extends State<WorldPage> {
                 ),
               ),
             ),
-            // Montado en pelea: la montura y sus teclas a la derecha, sobre
-            // la barra (`combate.md` §9.2): no tapan la montura ni los
-            // avisos de criaturas del centro.
-            Positioned(
-              right: 16,
-              bottom: 24 + 80 * UiScale.of(context),
-              child: IgnorePointer(
-                child: CombatMountView(view: _combat.hud),
-              ),
-            ),
             // Registro de la pelea: a la izquierda, al medio (la zona A
             // solo se usa con el mouse suelto).
             Positioned(
@@ -1488,6 +1478,10 @@ class _WorldPageState extends State<WorldPage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
+                      // Montado en pelea: la montura y sus teclas arriba
+                      // de la píldora del ave y del radar, en la misma
+                      // columna: nunca se pisan (`combate.md` §9.2).
+                      CombatMountView(view: _combat.hud, gap: 8),
                       CompanionOutView(out: _creatures.outNow),
                       const SizedBox(height: 8),
                       CoopRadar(blips: _coop.radar),

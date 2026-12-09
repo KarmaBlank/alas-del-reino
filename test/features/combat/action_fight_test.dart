@@ -2,6 +2,7 @@ import 'package:alas_del_reino/features/combat/domain/action_fight.dart';
 import 'package:alas_del_reino/features/combat/domain/combatant.dart';
 import 'package:alas_del_reino/features/combat/domain/fixed_step.dart';
 import 'package:alas_del_reino/features/combat/domain/melee.dart';
+import 'package:alas_del_reino/features/combat/domain/mount_guard.dart';
 import 'package:alas_del_reino/features/combat/domain/mount_moves.dart';
 import 'package:alas_del_reino/features/combat/domain/techniques.dart';
 import 'package:alas_del_reino/features/creatures/domain/creature_family.dart';
@@ -310,6 +311,45 @@ void main() {
       run(f, 1);
       expect(f.mountMove('a', MountMove.second, ['w0']), isFalse);
       expect(f.mountMove('a', MountMove.charged, ['w0']), isFalse);
+    });
+
+    test('quieto contra una salvaje más fuerte: avisa pasados 30 s y se '
+        'cansa pasados 40 s (§9.2)', () {
+      final f = ActionFight(
+        zoneId: 1,
+        wild: [Fighter(creature('w0', Side.wild, level: 6))..pos.setFrom(at(3, 0))],
+        ambush: true,
+        seed: 3,
+      );
+      f.join(
+        'a',
+        creature: Fighter(creature('p:a:1', Side.party, owner: 'a'), owner: 'a')
+          ..pos.setFrom(at(0, 0)),
+        mounted: true,
+      );
+      f.players['a']!.pos.setFrom(at(0, 0));
+      final m = f.fighters['p:a:1']!;
+      var t = 0.0;
+      double? warnT, tiredT;
+      while (t < 120 && tiredT == null) {
+        // Como el controlador: cada mordida al jinete cae en la montura.
+        final bites = <double>[];
+        run(f, 0.1, onEvent: (e) {
+          if (e.kind == FightEventKind.impact && e.actor == 'w0') {
+            bites.add(e.value == 0 ? 1 : e.value);
+          }
+        });
+        for (final w in bites) {
+          f.mountHit('a', 'w0', w);
+        }
+        f.events.clear();
+        t += 0.1;
+        if (warnT == null && m.c.hp / m.c.maxHp <= MountGuard.warnAt) warnT = t;
+        if (m.tired || m.c.hp <= 0) tiredT = t;
+      }
+      expect(warnT, isNotNull);
+      expect(warnT!, greaterThan(30));
+      expect(tiredT ?? 120, greaterThan(40));
     });
 
     test('la montura cansada te baja', () {

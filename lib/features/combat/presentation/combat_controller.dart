@@ -660,7 +660,12 @@ class CombatController implements DuelHost {
     // libre: prueba al frente y luego a los costados (§9.2).
     final mount = creatures.ridden;
     final base = mount?.$1 ?? me;
-    final gap = mount == null ? 6.0 : MountGuard.practiceGap(mount.$2);
+    // En el ave (no es una criatura): desde la punta del ala.
+    final gap = mount != null
+        ? MountGuard.practiceGap(mount.$2)
+        : game.localState.mounted
+            ? MountGuard.birdGap(game.birdWingspan)
+            : 6.0;
     final spot = flier
         ? me + flat * 10
         : rhythm
@@ -2924,6 +2929,12 @@ class CombatController implements DuelHost {
       _openByHit(keys.first, move: move, targets: keys);
       return;
     }
+    // En pelea y sin nadie al alcance: que se sepa por qué no pega (§9.2).
+    if (keys.isEmpty && move == MountMove.basic) {
+      _say('Fuera de alcance',
+          detail: 'Acércate: tu montura pega a '
+              '${MountMoves.basicReach(size).toStringAsFixed(1)} u');
+    }
     final ids = [for (final k in keys) ?_combatantIdOf(f, k)];
     final used = f.host
         ? f.fight.mountMove(_me, move, ids)
@@ -3287,6 +3298,24 @@ class CombatController implements DuelHost {
           _dealt[e.target] = (e.value.round(), _clock);
           _pop(e.value.round(), strong: _clock < _headPopUntil);
           _headPopUntil = -1;
+        }
+        // Montado, los golpes de tu montura también se notan (§9.2): el
+        // número, el destello grande y el retroceso en la salvaje.
+        final mount = b.players[_me]?.creature;
+        if (mount != null &&
+            e.actor == mount &&
+            e.value > 0 &&
+            (b.fighters[mount]?.ridden ?? false)) {
+          _dealt[e.target] = (e.value.round(), _clock);
+          _pop(e.value.round(), strong: true);
+          final key = f.wildKeys[e.target];
+          final at = key == null ? null : creatures.centerOf(key);
+          if (key != null && at != null) {
+            creatures.hitReaction(
+                key, at - _mountPos, HitFeedback.recoil(SwingKind.heavy));
+            view.burst(at, vm.Vector3(2.4, 2.0, 1.4), big: true);
+          }
+          GameSounds.combat(SfxKind.thump, gain: 0.7, pitch: 1.1);
         }
         // Las chispas de mis golpes ya salieron al darlos.
         if (e.actor != 'j:$_me' && e.at != null) {

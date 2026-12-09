@@ -218,11 +218,18 @@ class CombatBottomView extends StatelessWidget {
 /// aviso cuando se cansa) y una fila por tecla con su nombre entero y su
 /// recarga. Cada tecla sale una vez.
 class CombatMountView extends StatelessWidget {
-  const CombatMountView({super.key, required this.view});
+  const CombatMountView({super.key, required this.view, this.gap = 0});
   final ValueNotifier<CombatView?> view;
 
+  /// Espacio debajo del panel cuando se ve (en una columna con más cosas).
+  final double gap;
+
   @override
-  Widget build(BuildContext context) => _Switch(view, _mountPanel);
+  Widget build(BuildContext context) => _Switch(view, (v, k) {
+        final panel = _mountPanel(v, k);
+        if (gap <= 0 || panel is SizedBox) return panel;
+        return Padding(padding: EdgeInsets.only(bottom: gap * k), child: panel);
+      });
 }
 
 Widget _mountPanel(CombatView v, double k) {

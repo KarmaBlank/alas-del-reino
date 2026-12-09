@@ -10,8 +10,9 @@ abstract final class MountGuard {
   static const share = 0.35;
 
   /// El tope por golpe, en fracción de su aguante: hacen falta al menos
-  /// 1 / [cap] ≈ 17 golpes para cansarla.
-  static const cap = 0.06;
+  /// 1 / [cap] = 20 golpes para cansarla (con una salvaje que muerde cada
+  /// ~2,4 s, ~48 s quieto; antes 0,06 y en el juego avisaba a los 20 s).
+  static const cap = 0.05;
 
   /// Lo que le quita a la montura montada un golpe de [amount] si su
   /// aguante máximo es [maxHp].
@@ -19,7 +20,7 @@ abstract final class MountGuard {
       math.min(amount * share, maxHp * cap);
 
   /// Con menos de esto (fracción del aguante) avisa que se cansa.
-  static const warnAt = 0.35;
+  static const warnAt = 0.3;
 
   /// Si el aviso tiene que salir: bajó de [warnAt] y no había avisado.
   static bool warn(double fraction, {required bool warned}) =>
@@ -31,4 +32,8 @@ abstract final class MountGuard {
   /// A cuánto del borde de la montura aparece la salvaje de práctica
   /// montado (u, `F6`): del borde, no del jinete.
   static double practiceGap(double size) => 0.6 * size + 6;
+
+  /// Lo mismo en el ave: fuera de la punta del ala ([wingspan] u de
+  /// envergadura), 6 u más allá.
+  static double birdGap(double wingspan) => wingspan / 2 + 6;
 }

@@ -770,6 +770,10 @@ class WorldGame {
 
   BirdLineage get birdLineage => _view.bird.genome.lineage;
 
+  /// La envergadura del ave (u): F6 montado pone la salvaje fuera de las
+  /// alas (`combate.md` §9.2).
+  double get birdWingspan => _view.bird.genome.wingspan;
+
   /// Nombre de la paleta del ave (para el HUD).
   String get birdName {
     final g = _view.bird.genome;

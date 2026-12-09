@@ -745,8 +745,9 @@ tapaba la montura y chocaba con los avisos del Códice; al bajarse, la
 cámara quedaba dentro del cuerpo de la montura.
 
 - **Aguante montada** (`MountGuard`): el jinete la cubre. Recibe el
-  **35 %** del golpe y nunca más del **6 % de su aguante** por golpe:
-  hacen falta 17 golpes o más para cansarla, así una pelea normal
+  **35 %** del golpe y nunca más del **6 % de su aguante** por golpe
+  (5 % desde la segunda prueba, abajo): hacen falta 17 golpes o más para
+  cansarla, así una pelea normal
   montado dura 30 s o más (a un golpe cada ~2 s). A pie no cambia nada.
 - **Aviso antes de cansarse**: el aguante se ve siempre en una barra
   que baja (panel de la montura). Con **35 %** o menos se pone teja con
@@ -767,6 +768,33 @@ cámara quedaba dentro del cuerpo de la montura.
 - **Test** (`mount_guard_test`): 17 golpes o más con golpes de 8 a 90,
   más de 30 s, el aviso una vez, F6 desde el borde, la montura fuera de
   su cuerpo al bajarse y cada tecla una vez con su nombre.
+
+**Segunda prueba (bc97d2a, montado en el ave en el suelo con F6).**
+Bajarse ya funciona y la barra se ve. Fallaba: el lobo salía pegado al
+ala; los clics (Soplo) no se notaban y la barra del lobo no bajaba;
+quieto, la montura avisaba «¡se cansa!» a los ~20 s; el panel chocaba
+con la píldora «En tu ave · V cambiar» y con el radar.
+
+- **F6 en el ave**: el ave no es una criatura y `ridden` daba null, así
+  que se medía desde el jinete. Ahora en el ave la salvaje sale **6 u
+  más allá de la punta del ala** (envergadura / 2 + 6,
+  `MountGuard.birdGap`).
+- **Se nota quién pega**: cuando tu montura golpea, sale el número de
+  daño (grande), un destello grande en la salvaje, su retroceso y un
+  golpe sordo; la barra de la salvaje baja con el daño. Si el clic de la
+  montura no alcanza a nadie en pelea, avisa «Fuera de alcance ·
+  Acércate: tu montura pega a N u» (la básica llega a 1,6 + 0,8 ×
+  tamaño u, en un cono de 45°).
+- **Aguante**: tope por golpe **5 %** (antes 6 %) y aviso con **30 %**
+  (antes 35 %). Medido en una pelea simulada (salvaje 2 niveles arriba
+  que muerde cada ~2,4 s, jinete quieto): avisa pasados los 30 s y se
+  cansa pasados los 40 s (antes 26 s y 40 s). Si en el juego avisa
+  antes, la montura entró a la pelea sin el aguante lleno.
+- **Panel montado**: va en la misma columna de abajo a la derecha que la
+  píldora del ave y el radar, arriba de ellas: ya no se pisan.
+- **Test** (`action_fight_test`): la pelea montada simulada, quieto,
+  avisa pasados 30 s y se cansa pasados 40 s. `mount_guard_test`: F6 en
+  el ave fuera de la punta del ala.
 
 ## 10. Noche: las nocturnas
 
