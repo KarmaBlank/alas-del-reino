@@ -2,7 +2,7 @@
 
 Un solo lugar para ver todo el trabajo en curso. Lo mantiene la sesión
 principal: cada vez que una sesión termina algo, se actualiza aquí.
-Última actualización: 2026-12-08 (tarde).
+Última actualización: 2026-12-09.
 
 ## Cómo se trabaja
 
@@ -15,7 +15,35 @@ principal: cada vez que una sesión termina algo, se actualiza aquí.
 - El dueño prueba cuando algo está listo y manda sus notas a la sesión
   principal. Ella las reparte.
 
-## Para el dueño (2026-12-08): v0.3.0 publicada
+## Para el dueño (2026-12-09): v0.4.0 publicada
+
+Instalador `AlasDelReino-Setup-0.4.0.exe` en
+https://github.com/KarmaBlank/alas-del-reino/releases/tag/v0.4.0
+(commit 52c6458; 1746 pruebas y `flutter analyze` limpios). Los que
+tienen 0.3.x la reciben desde el juego.
+
+**Probado en el juego** (release, 60 FPS):
+
+- Lomo de los titanes: de pie encima no te caes; aletas, cresta, rocas
+  y borde chocan (487f30f).
+- Huerta: el borde no se cruza, y el bancal sigue la loma (9ce414c).
+- Obra: escaleras, paredes en loma y puertas con E; `--prueba-obra` da
+  37 bien y 0 fallas (09ee207).
+- Pelea montada: pega desde la montura (a60af2f). Armas en 1.ª persona
+  (06b3a79).
+- Piedras nuevas talladas (961405b). Sombra de la Manta en las nubes
+  (d174ba2).
+- Neblina que baja con la altura: la Manta ya no sale pálida desde el
+  suelo (62faf75, fotos de Mundo).
+
+**No probado en juego:** choques de criaturas (7758011), montura
+acuática y cuello de las criaturas.
+
+**Para otra versión:** construir no despeja árboles ni piedras dentro
+de la base. Si la vista desde muy alto queda demasiado nítida, se sube
+el piso de la neblina (12 %).
+
+## Antes: v0.3.0 (2026-12-08)
 
 Instalador `AlasDelReino-Setup-0.3.0.exe` en
 https://github.com/KarmaBlank/alas-del-reino/releases/tag/v0.3.0
