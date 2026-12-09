@@ -73,6 +73,17 @@ material {
     { type: float, name: clock, default: 0 },
     // Fundido LOD0 → LOD1 (u desde la cámara).
     { type: vec2, name: lod_band, default: [24, 30] },
+    // Viento (`clima.md` §11.3, `WindUniforms`): rumbo (w: 1/velocidad
+    // del frente), costado (w: fondo 0..1), origen (w: período de las
+    // franjas) y por frente la fase, 1/largo, cumbre, franja y medio ancho.
+    { type: vec4, name: gust_axis, default: [1, 0, 0, 0.125] },
+    { type: vec4, name: gust_side, default: [0, 0, 1, 0.3] },
+    { type: vec4, name: gust_origin, default: [0, 0, 0, 260] },
+    { type: vec4, name: gust_phase, default: [-1, -1, -1, -1] },
+    { type: vec4, name: gust_inv_length, default: [0, 0, 0, 0] },
+    { type: vec4, name: gust_peak, default: [0, 0, 0, 0] },
+    { type: vec4, name: gust_offset, default: [0, 0, 0, 0] },
+    { type: vec4, name: gust_half_width, default: [1, 1, 1, 1] },
   ],
   instance_attributes: [
     { type: vec4, name: fade },
@@ -95,6 +106,41 @@ vertex {
   float Ramp(float x, float a, float b) {
     return clamp((x - a) / (b - a), 0.0, 1.0);
   }
+
+  // Ráfaga en wp (`clima.md` §11.3; la misma cuenta que
+  // `WindField.gustAt`, con los frentes de `WindUniforms`).
+  float GustLane(float side, float offset, float hw) {
+    float period = material_params.gust_origin.w;
+    float x = side / period + offset;
+    float d = abs(x - floor(x + 0.5)) * period;
+    return 1.0 - smoothstep(hw * 0.55, hw, d);
+  }
+
+  float GustOne(float along, float side, float a, float il, float pk,
+                float offset, float hw) {
+    if (pk <= 0.0) return 0.0;
+    float ph = a - along * material_params.gust_axis.w * il;
+    if (ph <= 0.0 || ph >= 1.0) return 0.0;
+    float s = sin(3.14159265 * ph);
+    return pk * s * s * GustLane(side, offset, hw);
+  }
+
+  float GustAt(highp vec3 wp) {
+    highp vec3 rel = wp - material_params.gust_origin.xyz;
+    float along = dot(rel, material_params.gust_axis.xyz);
+    float side = dot(rel, material_params.gust_side.xyz);
+    vec4 a = material_params.gust_phase;
+    vec4 il = material_params.gust_inv_length;
+    vec4 pk = material_params.gust_peak;
+    vec4 of = material_params.gust_offset;
+    vec4 hw = material_params.gust_half_width;
+    float g = GustOne(along, side, a.x, il.x, pk.x, of.x, hw.x);
+    g = max(g, GustOne(along, side, a.y, il.y, pk.y, of.y, hw.y));
+    g = max(g, GustOne(along, side, a.z, il.z, pk.z, of.z, hw.z));
+    g = max(g, GustOne(along, side, a.w, il.w, pk.w, of.w, hw.w));
+    return g;
+  }
+
 
   void Vertex(inout VertexInputs vertex) {
     vec4 f = instance_fade;
@@ -140,12 +186,25 @@ vertex {
       vec3 side = vec3(sin(t) + 0.35 * sin(t * 2.3 + 1.0), 0.0,
                        0.6 * cos(t * 0.8 + phase * 3.0));
       vertex.world_position += (vertex.model_transform * vec4(side * bend, 0.0)).xyz;
-      // Las hojas además tiemblan un poco, cada racimo a su ritmo.
+      // Viento del clima (`clima.md` §11.3): la copa se inclina a favor
+      // del viento con el fondo y mucho más cuando pasa una ráfaga (la
+      // ráfaga de la planta entera, medida en su pie), con un cabeceo.
+      float g = GustAt(origin);
+      float base_w = material_params.gust_side.w;
+      vec3 up_o = normalize(origin);
+      vec3 ww = material_params.gust_axis.xyz -
+          up_o * dot(material_params.gust_axis.xyz, up_o);
+      ww = normalize(ww + vec3(1e-5));
+      float scale_m = length(vertex.model_transform[0].xyz);
+      float push = 0.5 * base_w + 2.2 * g * (0.85 + 0.15 * sin(t * 4.3));
+      vertex.world_position += ww * (bend * scale_m * push);
+      // Las hojas además tiemblan un poco, cada racimo a su ritmo (más con
+      // la ráfaga).
       if (vertex.color.a > 0.8 && vertex.color.a < 0.97) {
-        float flutter = sin(material_params.time * 2.7 +
+        float flutter = sin(material_params.time * (2.7 + 4.0 * g) +
             dot(vertex.position, vec3(1.7, 0.9, 1.3)));
         vertex.world_position += vertex.world_normal * flutter * 0.035 *
-            instance_moss.w;
+            instance_moss.w * (1.0 + 1.5 * g);
       }
     }
     relative_position = vertex.world_position - material_params.camera;

@@ -14,9 +14,11 @@ import '../domain/storm_gust.dart';
 import '../domain/weather_field.dart';
 import '../domain/weather_state.dart';
 import '../domain/weather_tracker.dart';
+import '../domain/wind_field.dart';
 import 'lightning_renderer.dart';
 import 'rain_renderer.dart';
 import 'snow_uniforms.dart';
+import 'wind_uniforms.dart';
 
 /// Algo que pisa la nieve (`clima.md` §10.8): [id] estable, medio ancho de
 /// la huella [width] (u) y si va apoyado en el suelo ([grounded]).
@@ -34,7 +36,7 @@ typedef SnowWalker = ({
 class WeatherRig {
   WeatherRig({
     required this.sampler,
-    required int seed,
+    required this.seed,
     required this.baseClouds,
   }) : field = WeatherField(seed: seed, region: PlanetWeatherRegion(sampler)),
        state = WeatherState(seed: seed) {
@@ -63,6 +65,34 @@ class WeatherRig {
 
   RainRenderer? _rain;
   LightningRenderer? _bolt;
+
+  /// La semilla del mundo (el viento sale de ella, `clima.md` §11).
+  final int seed;
+
+  /// El viento donde está la cámara ahora (`clima.md` §11): rumbo, fondo
+  /// del clima de ahí y la ráfaga que pasa. **El sonido lee esto**
+  /// (`wind.gust` 0..1, `wind.strength` 0..1), no inventa ráfagas.
+  WindSample wind = WindSample.calm;
+
+  /// Las ráfagas cercanas para el pasto y los árboles (§11.3).
+  final WindUniforms windUniforms = WindUniforms();
+
+  /// Fuerza de fondo fija (`WL_VIENTO` o `--foto-rafaga`); null: la del
+  /// clima del lugar.
+  double? windBaseOverride;
+
+  /// `WL_VIENTO`: `calma`, `brisa`, `ventoso`, `tormenta` o un número.
+  static const windNamed = {
+    'calma': 0.0,
+    'brisa': 0.3,
+    'ventoso': 0.65,
+    'tormenta': 1.0,
+  };
+
+  /// La ráfaga (0..1) en [p] al tiempo [time], con el fondo de donde
+  /// está la cámara (para los hilos de viento y lo que pase cerca).
+  double windGustAt(vm.Vector3 p, double time) =>
+      WindField.gustAt(p, time, wind.base, seed: seed);
 
   /// El planeta (para la nieve de siempre de las cimas).
   final TerrainSampler sampler;
@@ -119,6 +149,10 @@ class WeatherRig {
   /// Si `WL_CLIMA` fuerza un clima (`despejado`, `nublado`, `lluvia`,
   /// `tormenta` o un número 0..1), lo aplica desde [time].
   void applyEnvironment(double time) {
+    final wv = Platform.environment['WL_VIENTO']?.trim().toLowerCase();
+    if (wv != null && wv.isNotEmpty) {
+      windBaseOverride = windNamed[wv] ?? double.tryParse(wv);
+    }
     final v = Platform.environment['WL_CLIMA'];
     if (v == null || v.isEmpty) return;
     final name = v.trim().toLowerCase();
@@ -163,13 +197,23 @@ class WeatherRig {
   }) {
     final altitude = camera.length - baseClouds.seaRadius;
     final w = tracker.update(dt, camera, time, altitude: altitude);
+    final fixed = windBaseOverride;
+    wind = fixed == null
+        ? WindField.sample(w, camera, time, seed: seed)
+        : WindSample(
+            direction: WindField.direction,
+            base: fixed,
+            gust: WindField.gustAt(camera, time, fixed, seed: seed),
+          );
+    windUniforms.pack(camera, time, wind.base, seed: seed);
     _rain?.update(
       dt: dt,
       time: time,
       camera: camera,
       rain: w.rain,
       snow: w.snow,
-      wind: w.wind,
+      // Con la ráfaga, la lluvia y la nieve se inclinan más.
+      wind: math.max(w.wind, wind.strength),
       color: (light ?? _grey) * 0.9 + _grey * 0.15,
       // Muy por encima de la base de las nubes ya no llueve (la lluvia
       // cae desde ahí).

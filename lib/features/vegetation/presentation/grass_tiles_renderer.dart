@@ -142,6 +142,9 @@ class GrassTilesRenderer {
 
   void setClouds(CloudField field) => setCloudShadowParams(_material, field);
 
+  /// El material del prado (el clima le pone el viento, `clima.md` §11.3).
+  PreprocessedMaterial get material => _material;
+
   double _snow = -1, _snowLine = -1;
 
   /// La nieve fresca la tapa (`clima.md` §10.8): [cover] 0..1 sobre la cota

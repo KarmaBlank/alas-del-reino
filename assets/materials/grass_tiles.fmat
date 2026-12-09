@@ -49,6 +49,17 @@ material {
     // Nieve fresca (`clima.md` §10.8): x = cuánta (0..1), y = cota desde
     // la que nieva (u sobre el mar). La tapa: briznas agachadas y blancas.
     { type: vec4, name: snow, default: [0, 100000, 0, 0] },
+    // Viento (`clima.md` §11.3, `WindUniforms`): rumbo (w: 1/velocidad
+    // del frente), costado (w: fondo 0..1), origen (w: período de las
+    // franjas) y por frente la fase, 1/largo, cumbre, franja y medio ancho.
+    { type: vec4, name: gust_axis, default: [1, 0, 0, 0.125] },
+    { type: vec4, name: gust_side, default: [0, 0, 1, 0.3] },
+    { type: vec4, name: gust_origin, default: [0, 0, 0, 260] },
+    { type: vec4, name: gust_phase, default: [-1, -1, -1, -1] },
+    { type: vec4, name: gust_inv_length, default: [0, 0, 0, 0] },
+    { type: vec4, name: gust_peak, default: [0, 0, 0, 0] },
+    { type: vec4, name: gust_offset, default: [0, 0, 0, 0] },
+    { type: vec4, name: gust_half_width, default: [1, 1, 1, 1] },
     // Hacia dónde sopla (mundo; se proyecta al suelo de cada mata).
     { type: vec3, name: wind, default: [1.0, 0.0, 0.35] },
     { type: vec3, name: camera, default: [0, 0, 0] },
@@ -172,6 +183,40 @@ vertex {
     float a = sin(p.x * 0.9 + p.z * 0.4) * sin(p.y * 0.7 - p.z * 1.1);
     float b = sin(p.x * 0.31 - p.y * 0.47 + 1.7) * sin(p.z * 0.37 + p.y * 0.23);
     return clamp(0.6 * a + 0.6 * b, -1.0, 1.0);
+  }
+
+  // Ráfaga en wp (`clima.md` §11.3; la misma cuenta que
+  // `WindField.gustAt`, con los frentes de `WindUniforms`).
+  float GustLane(float side, float offset, float hw) {
+    float period = material_params.gust_origin.w;
+    float x = side / period + offset;
+    float d = abs(x - floor(x + 0.5)) * period;
+    return 1.0 - smoothstep(hw * 0.55, hw, d);
+  }
+
+  float GustOne(float along, float side, float a, float il, float pk,
+                float offset, float hw) {
+    if (pk <= 0.0) return 0.0;
+    float ph = a - along * material_params.gust_axis.w * il;
+    if (ph <= 0.0 || ph >= 1.0) return 0.0;
+    float s = sin(3.14159265 * ph);
+    return pk * s * s * GustLane(side, offset, hw);
+  }
+
+  float GustAt(highp vec3 wp) {
+    highp vec3 rel = wp - material_params.gust_origin.xyz;
+    float along = dot(rel, material_params.gust_axis.xyz);
+    float side = dot(rel, material_params.gust_side.xyz);
+    vec4 a = material_params.gust_phase;
+    vec4 il = material_params.gust_inv_length;
+    vec4 pk = material_params.gust_peak;
+    vec4 of = material_params.gust_offset;
+    vec4 hw = material_params.gust_half_width;
+    float g = GustOne(along, side, a.x, il.x, pk.x, of.x, hw.x);
+    g = max(g, GustOne(along, side, a.y, il.y, pk.y, of.y, hw.y));
+    g = max(g, GustOne(along, side, a.z, il.z, pk.z, of.z, hw.z));
+    g = max(g, GustOne(along, side, a.w, il.w, pk.w, of.w, hw.w));
+    return g;
   }
 
   void Vertex(inout VertexInputs vertex) {
@@ -329,9 +374,16 @@ vertex {
     float flutter = sin(material_params.time * 5.0 +
                         dot(wp, vec3(13.1, 11.7, 9.3)));
     vec3 side_w = normalize(cross(up, w));
-    vec3 offset = (w * (0.018 + 0.03 * gust) +
-                   side_w * 0.006 * flutter) * breeze;
-    sway = gust * tip;
+    // Viento del clima (`clima.md` §11.3): el fondo mece más o menos todo
+    // el prado; la ráfaga que pasa lo agacha de golpe, con una ola que
+    // corre con el frente, y lo aclara (el brillo de `sway`).
+    float g = GustAt(wp);
+    breeze *= 0.7 + 0.9 * material_params.gust_side.w;
+    float roll = 0.75 + 0.25 * sin(dot(wp - material_params.gust_origin.xyz,
+                                       w) * 1.3 - material_params.time * 6.0);
+    vec3 offset = (w * (0.018 + 0.03 * gust + 0.09 * g * roll) +
+                   side_w * 0.006 * flutter * (1.0 + 1.5 * g)) * breeze;
+    sway = min(gust + 1.2 * g * roll, 1.6) * tip;
     tip_v = tip;
     blade_normal = bend;
     float cam_dist = distance(wp, material_params.camera);

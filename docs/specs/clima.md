@@ -396,3 +396,92 @@ celdas, sin `touch`).
     `game.shelters['techos'] = (p) => …` con los techos de las bases.
 - Es por cámara: bajo un alero, tampoco se ve la lluvia de afuera. Es lo
   barato; si se nota, se cambia por una caja de lluvia recortada.
+
+## 11. Viento de verdad (2026-12-09, pedido del dueño; Borrador hasta que vea las fotos)
+
+Pedido (v0.4.0): «el viento de acuerdo al clima que esté en ese momento,
+en el lugar en el que esté; si pasa una ráfaga, unas líneas sutiles
+blancas por encima del pasto, el pasto se mueve más, que reaccione todo».
+
+### 11.1 Una sola fuente (`weather/domain/wind_field.dart`)
+
+`WindField` es Dart puro y sin estado: función de la semilla, la
+posición, el reloj del mundo y el clima del lugar. En coop todos ven y
+oyen las mismas ráfagas a la vez; no viaja nada nuevo por la red.
+
+- **Rumbo**: el de las nubes (`CloudField.wind`), el mismo en todo el
+  mundo. Así las nubes, el pasto y la lluvia van hacia el mismo lado.
+- **Fondo** (`baseAt`, 0..1): el mayor entre el viento del clima
+  (`WeatherSample.wind`, que sube con las nubes y la tormenta) y una mancha
+  de viento lenta (celdas de ~3000 u que cambian en ~25 min). Con cielo
+  limpio casi la mitad del tiempo hay calma, lo común es brisa y a veces
+  sopla fuerte. Nombres: calma < 0,15 ≤ brisa < 0,45 ≤ ventoso < 0,8 ≤
+  tormenta.
+- **Ráfagas** (`gustAt`, 0..1): frentes planos, perpendiculares al
+  viento, que barren el planeta a 8 u/s. Cada punto tiene su «tiempo de
+  frente» `τ = t − p·rumbo / 8`: lo que pasa aquí pasa 80 u más adelante
+  10 s después.
+  - Un frente posible por tramo de 12 s de τ. Trae ráfaga con
+    probabilidad `0,07 + 0,83·suave(0,1; 0,9; fondo)`: una cada ~3 min
+    en calma y casi seguidas en tormenta.
+  - En cada punto sube y baja como un seno al cuadrado (sin saltos) en
+    3–7 s, más hasta 4 s con tormenta. Cumbre `(0,35 + 0,65·fondo)·(0,65
+    a 1)`.
+  - De costado cubre franjas de 40–115 u de medio ancho que se repiten
+    cada 260 u: la ráfaga pasa por una zona, no por todo el mundo.
+  - Medido en pruebas: con calma hay ráfaga menos del 5 % del tiempo; con
+    tormenta, más del doble que con brisa.
+- `WindSample.strength` = `0,6·fondo + ráfaga·(0,55 + 0,45·fondo)`: lo
+  que inclina la lluvia y suena.
+
+### 11.2 Quién lo lee
+
+- **Sonido** (`audio.md` §9.5): `GameSounds.windAt(p, t)` devuelve
+  `(gust, base)` de `WeatherRig.windGustAt` y `WeatherRig.wind.base`. Lo
+  pone `WorldGame` cada cuadro. El reloj propio de brisas (`Breeze`)
+  queda solo si no hay clima.
+- `WeatherRig.wind`: el `WindSample` donde está la cámara, cada cuadro.
+- **Hilos de viento** (`clouds.md` §9): reciben la ráfaga del clima
+  (`breeze:`) y nacen con ella, así que las líneas blancas finas sobre el
+  pasto salen solo cuando pasa una ráfaga.
+- **Lluvia y nieve**: se inclinan con `max(viento del clima, strength)`.
+
+### 11.3 En los shaders (`WindUniforms`)
+
+- Cada cuadro se arman los frentes que tocan algo a menos de 90 u de la
+  cámara (hasta 4), relativos a la cámara (la GPU no pierde precisión a
+  12 500 u del centro). Son 8 `vec4`: `gust_axis`, `gust_side`,
+  `gust_origin`, `gust_phase`, `gust_inv_length`, `gust_peak`,
+  `gust_offset` y `gust_half_width`.
+- `GustAt` (la misma cuenta que `gustAt`) va en:
+  - **`grass_tiles.fmat`**: el fondo mece el prado (×0,7 en calma a ×1,6
+    en tormenta). La ráfaga agacha las briznas hasta 0,09 u a favor del
+    viento, con una ola que corre con el frente. También aclara el pasto
+    (el brillo de `sway`), así que la franja de la ráfaga se ve avanzar.
+  - **`scenery.fmat`** (árboles, arbustos, matas; las piedras y las
+    piezas no se mecen): la copa se inclina a favor del viento,
+    `0,5·fondo + 2,2·ráfaga` veces su vaivén, con cabeceo. Las hojas
+    tiemblan más.
+- Solo se escriben en los materiales que declaran `gust_axis` (escribir
+  un parámetro que no existe lanza y congela el cuadro, ver `bab2621`).
+- **Falta**: la sombra de las nubes y las nubes no aceleran con la
+  ráfaga (se moverían de golpe). El humo de las fogatas, las banderas y
+  las ondas del agua tampoco la sienten todavía; cuando lo hagan, que
+  lean `WindUniforms` o `WeatherRig.windGustAt`. El empujón al vuelo
+  sigue siendo el de tormenta (§10.9).
+
+### 11.4 Rendimiento
+
+Por vértice de pasto y de planta: 4 frentes con un producto punto y un
+seno cada uno, sin texturas. Presupuesto: ≤ 0,2 ms de GPU sobre lo de
+antes en el prado (GTX 1060, Media). **Sin medir todavía.**
+
+### 11.5 Pruebas y fotos
+
+- `WL_VIENTO=calma|brisa|ventoso|tormenta|<número>` fija el fondo.
+- `--foto-rafaga <carpeta>` (con `--prueba`): fija «ventoso», pone la
+  cámara baja detrás del viajero mirando a favor del viento y espera la
+  próxima ráfaga fuerte (≥ 0,35) que pase 4 u delante. Saca
+  `rafaga_antes`, `rafaga_llega`, `rafaga_cumbre`, `rafaga_pasa` y
+  `rafaga_despues`, y anota la ráfaga y los ms de raster en
+  `medidas.txt`.

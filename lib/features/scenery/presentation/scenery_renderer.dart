@@ -241,6 +241,10 @@ class SceneryRenderer {
     }
   }
 
+  /// Los materiales de piedras, árboles y arbustos (el clima les pone el
+  /// viento, `clima.md` §11.3).
+  Iterable<PreprocessedMaterial> get materials => _materials;
+
   /// Arma lo cercano antes de mostrar el mundo.
   Future<void> load(vm.Vector3 camera) async {
     for (var i = 0; i < 80; i++) {

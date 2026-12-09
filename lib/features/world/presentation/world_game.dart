@@ -40,6 +40,8 @@ import '../../sky/presentation/cloud_renderer.dart';
 import '../../sky/presentation/wind_wisps_renderer.dart';
 import '../../scenery/presentation/rock_photo.dart';
 import '../../sky/presentation/cloud_photo.dart';
+import '../../audio/presentation/game_sounds.dart';
+import '../../weather/presentation/wind_photo.dart';
 import '../../scenery/presentation/scenery_renderer.dart';
 import '../../sky/domain/cloud_wake.dart';
 import '../../vegetation/domain/grass_trail.dart';
@@ -200,6 +202,7 @@ class WorldGame {
   SceneryRenderer? _scenery;
   RockPhoto? _rockPhoto;
   CloudPhoto? _cloudPhoto;
+  WindPhoto? _windPhoto;
 
   /// Materiales de otros sistemas con la luz de la escenografía (las
   /// piezas de las bases, `construccion.md` §11).
@@ -1601,6 +1604,8 @@ class WorldGame {
         player: _flight.position,
         camera: _cameraPosition,
         strength: _sky.daylight * low * (1 - speed01),
+        // Los hilos salen con la ráfaga del clima (`clima.md` §11.3).
+        breeze: _weather?.wind.gust,
       );
       _lap('viento');
       _publishHud();
@@ -1653,6 +1658,7 @@ class WorldGame {
       (_rockPhoto ??= RockPhoto(this)).tick(step, _scenery);
     }
     if (CloudPhoto.dir != null) (_cloudPhoto ??= CloudPhoto(this)).tick(step);
+    if (WindPhoto.dir != null) (_windPhoto ??= WindPhoto(this)).tick(step);
     for (final m in _sharedLook) {
       setTerrainLook(
         m,
@@ -1750,6 +1756,17 @@ class WorldGame {
       weather.snowUniforms.applyTo(m);
     }
     _grassTiles?.setSnow(weather.now.snowCover, weather.now.snowLine);
+    // Viento del clima (`clima.md` §11.3): ráfagas en el pasto y la
+    // escenografía; el sonido oye la misma ráfaga (`audio.md` §9.5).
+    final wind = weather.windUniforms;
+    if (_grassTiles case final g?) wind.applyTo(g.material);
+    for (final m in _scenery?.materials ?? const <PreprocessedMaterial>[]) {
+      wind.applyTo(m);
+    }
+    // (Se reasigna cada cuadro: si el mundo se rearma, nunca queda el
+    // clima de antes.)
+    GameSounds.windAt = (p, t) =>
+        (gust: weather.windGustAt(p, t), base: weather.wind.base);
     final depth = weather.snowDepthAt('viajero', s.rider.position);
     _ride.walker
       ..groundSpeedScale = SnowGround.walkScale(depth)

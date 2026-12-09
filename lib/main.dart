@@ -14,6 +14,7 @@ import 'features/scenery/presentation/obstacle_debug_view.dart';
 import 'features/scenery/presentation/rock_photo.dart';
 import 'features/sky/presentation/cloud_photo.dart';
 import 'features/sky/presentation/cloud_renderer.dart';
+import 'features/weather/presentation/wind_photo.dart';
 import 'features/world/domain/render_quality.dart';
 import 'features/world/presentation/world_game.dart';
 
@@ -88,6 +89,13 @@ Future<void> main(List<String> args) async {
   final cloudShots = args.indexOf('--foto-nubes');
   if (cloudShots >= 0 && cloudShots + 1 < args.length) {
     CloudPhoto.dir = args[cloudShots + 1];
+    TestMode.on = true;
+  }
+  // `--foto-rafaga <carpeta>`: una ráfaga pasando por el prado, cinco
+  // fotos (`clima.md` §11.5).
+  final gustShots = args.indexOf('--foto-rafaga');
+  if (gustShots >= 0 && gustShots + 1 < args.length) {
+    WindPhoto.dir = args[gustShots + 1];
     TestMode.on = true;
   }
   // `--sin-capa-alta` / `--nubes-corte-duro`: las nubes de antes, sin la
