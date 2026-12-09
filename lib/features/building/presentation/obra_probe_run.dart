@@ -52,7 +52,9 @@ class _ObraProbeRun {
         final text = b == null
             ? 'Prueba de obra: no encontré la obra'
             : ObraProbe.report(b, pieces,
-                ground: w.floorRadius, push: w.obstaclePush);
+                ground: w.floorRadius,
+                push: w.obstaclePush,
+                setDoor: (open) => _door(b, pieces, open));
         _write('prueba_obra.txt', '$text\n');
         c.camp.say(text.split('\n').first);
         _phase = 2;
@@ -126,6 +128,21 @@ class _ObraProbeRun {
   void _put(vm.Vector3 to) {
     final want = to + to.normalized() * TravelerBody.feetBelowCenter;
     c.game.carry(want - c.game.localState.rider.position);
+  }
+
+  /// Abre o cierra la puerta de la obra ya mismo (la prueba no espera al
+  /// pedido): el estado, lo que choca y la hoja.
+  void _door(BuildBase b, List<PieceRecord> pieces, bool open) {
+    for (final p in pieces) {
+      if (p.def.use != PieceUse.door) continue;
+      open ? c._state.openDoors.add(p.id) : c._state.openDoors.remove(p.id);
+    }
+    c._state.revision++;
+    c.game.flightWorld.obstacles.put(
+        ('base', b.id),
+        PieceRecords.solids(b, c._state.piecesOf(b.id),
+            open: c._state.openDoors,
+            groundAt: (x, z) => c._terrainH(b.frame, x, z)));
   }
 
   void _write(String name, String text) {

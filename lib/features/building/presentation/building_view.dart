@@ -45,6 +45,8 @@ class BuildingView {
     final plants = [
       _pair(PieceMeshes.plantLeaves()),
       _pair(PieceMeshes.plantFruit()),
+      // Las hojas de las puertas (`PieceRecords.leafPrototype`, §7.3).
+      for (final id in PieceRecords.leafIds) _pair(PieceMeshes.doorLeaf(id)),
     ];
     final meshes = [
       for (final p in Pieces.all) _pair(PieceMeshes.build(p.id)),

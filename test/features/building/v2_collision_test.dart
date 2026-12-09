@@ -17,10 +17,20 @@ const c = BaseRules.cell, L = BuildGrid.level;
 
 /// Suelo liso con una base encima: sus pisos (como `_updateFloors`) y lo
 /// que choca (como `_syncView`), igual que en el juego.
-ProbeYard yardOf(List<PieceRecord> pieces, {bool mounted = false}) {
+/// Las puertas, abiertas salvo [closed] (§7.3).
+ProbeYard yardOf(List<PieceRecord> pieces,
+    {bool mounted = false, bool closed = false}) {
   final base = BuildBase(1, Vector3(0, _r, 0), Vector3(0, 1, 0), '');
   final solids = SceneryObstacles()
-    ..put('base', PieceRecords.solids(base, pieces));
+    ..put(
+        'base',
+        PieceRecords.solids(base, pieces,
+            open: {
+              if (!closed)
+                for (final p in pieces)
+                  if (p.def.use == PieceUse.door) p.id,
+            },
+            groundAt: (_, _) => 0));
   return ProbeYard(base, pieces,
       ground: (_) => _r, push: solids.push, mounted: mounted);
 }
@@ -214,6 +224,25 @@ void main() {
         });
       }
     }
+
+    test('puertas cerradas: no se pasa, ni a pie ni montado (§7.3)', () {
+      for (final type in [Pieces.puerta, Pieces.puertaRedonda]) {
+        for (final mounted in [false, true]) {
+          final yard = yardOf(numbered([
+            for (var i = -5; i <= 5; i++)
+              piece(i == 0 ? type : Pieces.pared, edgeX + i * c, 0),
+          ]), mounted: mounted, closed: true);
+          final tuning = mounted ? landMount(1.0, 1.2) : const FlightTuning();
+          for (final side in [-1.0, 1.0]) {
+            for (final boost in [false, true]) {
+              final w = run(yard, edgeX, -side * 1.2, 0, side,
+                  seconds: 1.5, boost: boost, tuning: tuning);
+              expect(w.z * side, lessThan(0), reason: '$type $mounted');
+            }
+          }
+        }
+      }
+    });
 
     test('puertas y arco: se pasa por el medio, no por el marco', () {
       for (final type in [Pieces.puerta, Pieces.puertaRedonda, Pieces.arco]) {

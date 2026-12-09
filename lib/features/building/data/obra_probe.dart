@@ -40,7 +40,7 @@ class ProbeYard implements FlightWorld {
   /// El empuje de lo sólido (rocas, árboles y las piezas).
   final Vector3? Function(Vector3 position, double radius) push;
 
-  /// Montado no se pisa la obra (§7): la montura va por el terreno.
+  /// Montado: pisa la obra igual (§7.3), pero sin el golpe de cabeza.
   final bool mounted;
 
   /// Pies del que camina (los pone [probeWalk] cada paso).
@@ -50,7 +50,6 @@ class ProbeYard implements FlightWorld {
   BaseFrame get f => base.frame;
 
   double? _floor(Vector3 d) {
-    if (mounted) return null;
     final l = f.toLocal(d * radius);
     final top = walk.floorAt(l.x, l.z, feet);
     if (top == null) return null;
@@ -290,6 +289,7 @@ abstract final class ObraProbe {
     List<PieceRecord> pieces, {
     required double Function(Vector3) ground,
     required Vector3? Function(Vector3, double) push,
+    required void Function(bool open) setDoor,
   }) {
     final found = find(pieces);
     if (found == null) {
@@ -381,15 +381,32 @@ abstract final class ObraProbe {
     against(ride, mount, 'montado', wall, 'la pared');
     against(ride, mount, 'montado', fence, 'la cerca');
 
-    // La puerta: el hueco deja pasar; el marco, no.
+    // La puerta (§7.3): cerrada no deja pasar; abierta, el hueco sí y el
+    // marco no.
     {
       final ((ax, az), (nx, nz)) = _edge(door);
+      setDoor(false);
       for (final s in [-1.0, 1.0]) {
         final w = probeWalk(foot, door.x + nx * s * 1.0, door.z + nz * s * 1.0,
             -nx * s, -nz * s,
             seconds: 1.2, boost: false, h: door.h);
         final side = (w.x - door.x) * nx * s + (w.z - door.z) * nz * s;
-        check(side < -0.5, 'a pie, pasa por la puerta',
+        check(side > 0, 'a pie, contra la puerta cerrada',
+            'quedó a ${u(side)} de su línea');
+        final m = probeWalk(ride, door.x + nx * s * 1.5, door.z + nz * s * 1.5,
+            -nx * s, -nz * s,
+            seconds: 1.2, boost: false, tuning: mount, h: door.h);
+        final mSide = (m.x - door.x) * nx * s + (m.z - door.z) * nz * s;
+        check(mSide > 0, 'montado, contra la puerta cerrada',
+            'quedó a ${u(mSide)} de su línea');
+      }
+      setDoor(true);
+      for (final s in [-1.0, 1.0]) {
+        final w = probeWalk(foot, door.x + nx * s * 1.0, door.z + nz * s * 1.0,
+            -nx * s, -nz * s,
+            seconds: 1.2, boost: false, h: door.h);
+        final side = (w.x - door.x) * nx * s + (w.z - door.z) * nz * s;
+        check(side < -0.5, 'a pie, pasa por la puerta abierta',
             'quedó a ${u(-side)} del otro lado');
         final m = probeWalk(foot, door.x + nx * s * 1.0 + ax * 0.37,
             door.z + nz * s * 1.0 + az * 0.37, -nx * s, -nz * s,
@@ -400,13 +417,12 @@ abstract final class ObraProbe {
         check(mSide > 0 || off < 0.2, 'a pie, contra el marco de la puerta',
             'quedó a ${u(mSide)} de su línea y a ${u(off)} del medio');
       }
-      note('la puerta',
-          'no se cierra en el juego: el hueco siempre deja pasar (§7.1)');
       final w = probeWalk(ride, door.x + nx * 1.5, door.z + nz * 1.5, -nx, -nz,
           seconds: 1.5, boost: false, tuning: mount, h: door.h);
       final side = (w.x - door.x) * nx + (w.z - door.z) * nz;
-      note('montado, por la puerta',
+      note('montado, por la puerta abierta',
           side < 0 ? 'cabe y pasa' : 'no cabe (quedó a ${u(side)})');
+      setDoor(false);
     }
 
     // Resbalar a lo largo de la pared sin trabarse.
@@ -427,12 +443,24 @@ abstract final class ObraProbe {
       final side = (w.x - ax) * px + (w.z - az) * pz;
       check(side > 0, 'montado, contra la escalera de costado',
           'quedó a ${u(side)} de su eje');
-      final up = probeWalk(ride, stair.x - ux * 1.6 * c,
-          stair.z - uz * 1.6 * c, ux, uz,
-          seconds: 2, tuning: mount, h: stair.h);
-      note('montado, la escalera',
-          'no se sube (montado no se pisa la obra, §7): pies a '
-              '${u(up.maxFeet)} como mucho');
+    }
+
+    // Montado, la escalera (§7.3): la montura de tierra sube y baja.
+    for (final run in [false, true]) {
+      final how = run ? 'corriendo' : 'caminando';
+      final up = probeWalk(ride, stair.x - ux * 1.4 * c,
+          stair.z - uz * 1.4 * c, ux, uz,
+          seconds: 3, reach: 3.4 * c, boost: run, tuning: mount, h: stair.h);
+      check((up.feet - top).abs() < 0.05 && !up.fell,
+          'montado, sube la escalera $how',
+          'pies a ${u(up.feet)}; el piso alto, a ${u(top)}'
+              '${up.fell ? '; se cayó' : ''}');
+      final down = probeWalk(ride, stair.x + ux * 2.2 * c,
+          stair.z + uz * 2.2 * c, -ux, -uz,
+          seconds: 3, reach: 3.4 * c, boost: run, tuning: mount, h: top);
+      check(down.feet < stair.h + 0.1 && down.path > 2.2 * c,
+          'montado, baja la escalera $how',
+          'pies a ${u(down.feet)}; anduvo ${u(down.path)}');
     }
 
     return [

@@ -47,13 +47,19 @@ void main() {
             yaw: 0,
             author: '',
             born: 0);
-        final s = PieceRecords.solids(b, [rec]);
+        // Abierta (cerrada, la hoja tapa el hueco, §7.3).
+        final s = PieceRecords.solids(b, [rec], open: {1});
         // Obstacle: centro (3), eje (3), radio, medio largo, achate.
         var gap = double.infinity;
         for (var k = 0; k + 9 <= s.length; k += 9) {
           final along = (s[k] - b.frame.center.x) * b.frame.east.x +
               (s[k + 1] - b.frame.center.y) * b.frame.east.y +
               (s[k + 2] - b.frame.center.z) * b.frame.east.z;
+          // El dintel queda arriba del viajero (más de 0,6 u).
+          final up = (s[k] - b.frame.center.x) * b.frame.up.x +
+              (s[k + 1] - b.frame.center.y) * b.frame.up.y +
+              (s[k + 2] - b.frame.center.z) * b.frame.up.z;
+          if (up > 0.6) continue;
           final free = along.abs() - s[k + 6] - s[k + 7];
           if (free < gap) gap = free;
         }

@@ -142,13 +142,13 @@ void main() {
       expect(PieceRecords.fruitPrototype, Pieces.all.length + 1);
     });
 
-    test('lo que choca: paredes con dos cápsulas, el suelo nada', () {
+    test('lo que choca: paredes con tres cápsulas, el suelo nada', () {
       final b = BuildBase(1, Vector3(0, 12500, 0), Vector3(0, 1, 0), 'A');
       PieceRecord p(String type) => PieceRecord(
           id: 1, base: 1, type: type, x: 0.2, z: 0, h: 0, yaw: 0,
           author: '', born: 0);
       expect(PieceRecords.solids(b, [p(Pieces.suelo)]), isEmpty);
-      expect(PieceRecords.solids(b, [p(Pieces.pared)]).length, 2 * 9);
+      expect(PieceRecords.solids(b, [p(Pieces.pared)]).length, 3 * 9);
     });
 
     test('la planta muestra fruto desde la mitad', () {

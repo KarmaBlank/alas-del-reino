@@ -67,6 +67,10 @@ enum PieceUse {
 
   /// Mesa de cantero: sillar y grava.
   mason,
+
+  /// Puerta con hoja: E la abre y la cierra; cerrada no deja pasar
+  /// (`construccion.md` §7.3).
+  door,
 }
 
 /// Una pieza que se construye. Datos puros: la malla sale de
@@ -244,7 +248,8 @@ abstract final class Pieces {
     ),
     PieceDef(pared, 'Pared de madera', Snap.edge, {'madera': 2, 'palo': 1}),
     PieceDef(ventana, 'Ventana', Snap.edge, {'madera': 2, 'palo': 2}),
-    PieceDef(puerta, 'Puerta', Snap.edge, {'madera': 3, 'cuerda': 1}),
+    PieceDef(puerta, 'Puerta', Snap.edge, {'madera': 3, 'cuerda': 1},
+        use: PieceUse.door),
     PieceDef(
       techo,
       'Techo de paja',
@@ -474,7 +479,7 @@ abstract final class Pieces {
     PieceDef(puertaRedonda, 'Puerta redonda', Snap.edge, {
       'madera': 4,
       'palo': 2,
-    }, categoryOverride: PieceCategory.openings),
+    }, categoryOverride: PieceCategory.openings, use: PieceUse.door),
     PieceDef(arco, 'Arco de sillar', Snap.edge, {
       'sillar': 3,
     }, categoryOverride: PieceCategory.openings),

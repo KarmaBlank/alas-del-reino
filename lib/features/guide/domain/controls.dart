@@ -128,7 +128,7 @@ const List<(String, List<(String, String)>)> controlSections = [
   (
     'Cofres y viaje',
     [
-      ('E', 'abrir un cofre, la olla o el establo'),
+      ('E', 'abrir un cofre, la olla, el establo o una puerta'),
       ('K', 'depositar en los cofres cercanos'),
       ('Cofre: flechas · Intro', 'moverte · pasar la pila'),
       ('Cofre: Tab · 1–4', 'cambiar de lado · pila'),

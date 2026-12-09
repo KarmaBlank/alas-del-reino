@@ -6,9 +6,11 @@ import 'package:vector_math/vector_math.dart';
 import '../../scenery/data/scenery_records.dart';
 import '../../scenery/domain/scenery_obstacles.dart';
 import '../domain/base_grid.dart';
+import '../domain/build_grid.dart';
 import '../domain/build_state.dart';
 import '../domain/pieces.dart';
 import '../domain/plants.dart';
+import '../domain/walk_surfaces.dart';
 import 'piece_meshes.dart';
 
 /// Del estado de las bases a lo que dibuja la escenografía y a lo que choca
@@ -20,6 +22,20 @@ abstract final class PieceRecords {
   /// Prototipos de las plantas, después de las piezas.
   static int get leavesPrototype => Pieces.all.length;
   static int get fruitPrototype => Pieces.all.length + 1;
+
+  /// Prototipos de las hojas de puerta (§7.3), en el orden de [leafIds].
+  static int leafPrototype(String id) =>
+      Pieces.all.length + 2 + leafIds.indexOf(id);
+  static const leafIds = [Pieces.puerta, Pieces.puertaRedonda];
+
+  /// La hoja de la puerta [p]: cerrada en el hueco o abierta hacia
+  /// adentro.
+  static Float32List leafRecord(BuildBase b, PieceRecord p,
+      {required bool open, double scale = 1}) {
+    final m = matrix(b, p, scale: scale * p.def.scale)
+      ..multiply(PieceMeshes.leafPose(p.type, open: open));
+    return record(m, leafPrototype(p.type), height: p.def.height);
+  }
 
   /// La matriz de la pieza [p] de la base [b] (con [scale] alrededor de su
   /// pie: al entrar y al irse).
@@ -198,8 +214,25 @@ abstract final class PieceRecords {
   /// Formas sólidas de todas las piezas de [b] (`Obstacle`, §4). Las
   /// medidas de abajo van en unidades de modelo y se agrandan con la pieza
   /// (§3.1).
-  static Float32List solids(BuildBase b, Iterable<PieceRecord> pieces) {
+  ///
+  /// [open]: las puertas abiertas (las demás, cerradas, tapan el hueco,
+  /// §7.3). [groundAt]: el alto del terreno en el marco de la base; una
+  /// pared, cerca o puerta suelta que quede por encima del terreno choca
+  /// hasta el suelo (en una loma la obra queda al nivel de su punto alto).
+  static Float32List solids(
+    BuildBase b,
+    Iterable<PieceRecord> pieces, {
+    Set<int> open = const {},
+    double Function(double x, double z)? groundAt,
+  }) {
     final out = <double>[];
+    final walk = groundAt == null
+        ? null
+        : WalkSurfaces([
+            for (final p in pieces)
+              if (p.def.walk != WalkShape.none && !p.def.isPath)
+                (id: p.id, x: p.x, z: p.z, h: p.h, yaw: p.yaw, shape: p.def.walk),
+          ]);
     final f = b.frame;
     var k = 1.0;
     // Una cápsula de modelo (centro, eje, radio, medio largo) al mundo.
@@ -230,12 +263,14 @@ abstract final class PieceRecords {
       if (d.walk == WalkShape.stair) _stairSides(out, f, p);
       if (!d.solid) continue;
       k = d.scale;
+      final from = out.length;
       switch (d.id) {
         case Pieces.pared ||
             Pieces.paredPiedra ||
             Pieces.ventana ||
             Pieces.hastial:
-          for (final y in [0.09, 0.27]) {
+          // Hasta arriba (0,40 de modelo): una montura no la salta.
+          for (final y in [0.09, 0.27, 0.40]) {
             capsule(p, 0, 0, y, 0.05, 0.16);
           }
         // v2 (`construccion.md` §7): las puertas, el arco y las de
@@ -245,6 +280,11 @@ abstract final class PieceRecords {
           for (final s in [-1.0, 1.0]) {
             for (final y in [0.09, 0.27]) {
               capsule(p, s * 0.185, 0, y, 0.02, 0.01);
+            }
+          }
+          if (!open.contains(p.id)) {
+            for (final y in [0.09, 0.27]) {
+              capsule(p, 0, 0, y, 0.04, 0.15);
             }
           }
         case Pieces.arco:
@@ -259,6 +299,14 @@ abstract final class PieceRecords {
           for (final s in [-1.0, 1.0]) {
             for (final y in [0.09, 0.27]) {
               capsule(p, s * 0.155, 0, y, 0.045, 0.012);
+            }
+          }
+          // El dintel, a lo ancho (el que pasa no llega).
+          capsule(p, 0, 0, 0.40, 0.05, 0.16);
+          // Cerrada, la hoja tapa el hueco (§7.3).
+          if (!open.contains(p.id)) {
+            for (final y in [0.09, 0.27]) {
+              capsule(p, 0, 0, y, 0.045, PieceMeshes.doorOpen);
             }
           }
         case Pieces.cerca:
@@ -327,6 +375,9 @@ abstract final class PieceRecords {
             vertical: true,
           );
       }
+      if (walk != null && groundAt != null && d.snap == Snap.edge) {
+        _skirt(out, from, f, p, walk, groundAt);
+      }
     }
     return Float32List.fromList(out);
   }
@@ -345,18 +396,75 @@ abstract final class PieceRecords {
     Obstacle((a + b) * 0.5, dir / len, r, halfLength: len / 2).writeTo(out);
   }
 
-  /// La escalera (rampa de −z a +z): varas bajas en los costados donde la
-  /// rampa ya pasa de un escalón y atrás, bajo su punta. Quedan por debajo
-  /// de la rampa: el que sube no las toca.
-  static void _stairSides(List<double> out, BaseFrame f, PieceRecord p) {
-    const half = BaseRules.cell / 2, r = 0.06;
-    for (final side in [-1.0, 1.0]) {
-      final x = side * (half - r);
-      _segment(out, f, p, x, -0.12, x, half - r, 0.1, r);
-      _segment(out, f, p, x, 0.1, x, half - r, 0.3, r);
+  /// Una pared, cerca o puerta suelta (sin piso a ningún lado) más alta
+  /// que el terreno: sus cápsulas más bajas se repiten hacia abajo hasta
+  /// el suelo, para no pasar por debajo (§7.2). Con piso a un lado (casa,
+  /// balcón) no: debajo ya hay cimiento o se puede pasar.
+  static void _skirt(List<double> out, int from, BaseFrame f, PieceRecord p,
+      WalkSurfaces walk, double Function(double x, double z) groundAt) {
+    if (out.length <= from) return;
+    final ax = math.cos(p.yaw), az = math.sin(p.yaw);
+    final nx = -az, nz = ax;
+    const side = 0.15, reach = 0.3;
+    var ground = double.infinity;
+    for (final s in [-1.0, 1.0]) {
+      final x = p.x + nx * side * s, z = p.z + nz * side * s;
+      final top = walk.floorAt(x, z, p.h);
+      if (top != null && top > p.h - 0.1) return;
+      for (final a in [-reach, 0.0, reach]) {
+        ground = math.min(ground, groundAt(x + ax * a, z + az * a));
+      }
     }
-    for (final y in [0.1, 0.3]) {
-      _segment(out, f, p, -half + r, half - r, half - r, half - r, y, r);
+    final gap = p.h - ground;
+    if (!(gap > 0.05) || gap > 2 * BuildGrid.level + 0.1) return;
+    // Las cápsulas de la fila más baja (por su alto sobre la pieza).
+    final base = f.toWorld(p.x, p.z, p.h);
+    double yOf(int i) =>
+        (Vector3(out[i], out[i + 1], out[i + 2]) - base).dot(f.up);
+    var low = double.infinity;
+    for (var i = from; i < out.length; i += Obstacle.stride) {
+      low = math.min(low, yOf(i));
+    }
+    final row = [
+      for (var i = from; i < out.length; i += Obstacle.stride)
+        if (yOf(i) < low + 0.02) out.sublist(i, i + Obstacle.stride),
+    ];
+    const step = 0.25;
+    for (var y = low - step; y > -gap - step + 0.12; y -= step) {
+      final dy = math.max(y, -gap + 0.12) - low;
+      for (final o in row) {
+        out
+          ..addAll([
+            o[0] + f.up.x * dy,
+            o[1] + f.up.y * dy,
+            o[2] + f.up.z * dy,
+          ])
+          ..addAll(o.sublist(3));
+      }
     }
   }
+
+  /// La escalera (rampa de −z a +z): en cada costado, dos varas bajas (a
+  /// 0,02 u y a 0,2 u) desde donde la rampa ya no se sube de un paso hasta
+  /// la punta, y una atrás, bajo la punta. Las de los costados van 0,075
+  /// u por fuera del borde: las patas de una montura más ancha que la
+  /// escalera (radio 0,36) no las tocan al subir (§7.3); el que viene de
+  /// costado por el suelo, sí, y no se resbala hasta el pie de la rampa.
+  static void _stairSides(List<double> out, BaseFrame f, PieceRecord p) {
+    const half = BaseRules.cell / 2, r = 0.06, c = BaseRules.cell;
+    const level = BaseRules.wallHeight;
+    // Donde la rampa (`WalkSurfaces`) pasa de un escalón (0,22) menos 0,05.
+    const from = (0.17 - 0.01) / level * c - half;
+    const end = half - r, rim = half + 0.075;
+    for (final side in [-1.0, 1.0]) {
+      final x = side * rim;
+      for (final y in [0.02, 0.2]) {
+        _segment(out, f, p, x, from, x, end, y, r);
+      }
+    }
+    // Atrás, una sola y baja: una a 0,3 u la alcanzaban las patas de la
+    // montura que sube.
+    _segment(out, f, p, -rim, end, rim, end, 0.1, r);
+  }
+
 }

@@ -142,6 +142,11 @@ class BuildAuthority {
           'j': who,
           'o': PotState.harvest(def, mixRoll(id, now.floor())),
         });
+      case 'puerta':
+        // Abrir o cerrar una puerta (§7.3): cualquiera, en cualquier base.
+        final id = _int(req['p']);
+        if (state.pieces[id]?.def.use != PieceUse.door) return out;
+        emit({'k': 'puerta', 'p': id, 'a': req['a'] == true});
       case 'ayuda':
         _help(req, now, emit);
     }

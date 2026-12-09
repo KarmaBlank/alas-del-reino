@@ -680,8 +680,13 @@ class BuildingController implements ChestHost {
   /// través de `FlightWorld.floors`.
   void _updateFloors(double dt) {
     final floors = game.flightWorld.floors;
-    final b = _state.baseAt(_pos, extra: 1);
-    if (b == null || game.localState.mounted) {
+    // Montado, la montura (de tierra, o el ave en el suelo) también pisa
+    // la obra y sube escaleras (§7.3): sus pies, bajo su cuerpo.
+    final mounted = game.localState.mounted;
+    final body = mounted ? game.localState.bird.body : game.localState.rider;
+    final at = body.position;
+    final b = _state.baseAt(at, extra: 1);
+    if (b == null) {
       floors.remove(_floorKey);
       return;
     }
@@ -696,11 +701,14 @@ class BuildingController implements ChestHost {
     }
     final w = _walk!;
     final f = b.frame;
-    final me = f.toLocal(_pos);
-    final feet = me.h - TravelerBody.feetBelowCenter;
-    final r = _pos.length;
-    // Escalera de mano: adelante sube, atrás baja (§7.2).
-    final ladder = w.ladderAt(me.x, me.z, feet);
+    final me = f.toLocal(at);
+    final feet = me.h -
+        (mounted
+            ? game.localState.bird.genome.groundOffset
+            : TravelerBody.feetBelowCenter);
+    final r = at.length;
+    // Escalera de mano: adelante sube, atrás baja (§7.2); solo a pie.
+    final ladder = mounted ? null : w.ladderAt(me.x, me.z, feet);
     double? climbed;
     if (ladder != null) {
       final toward = f.east * ladder.fx + f.north * ladder.fz;
@@ -713,7 +721,7 @@ class BuildingController implements ChestHost {
     // Saltando bajo un piso alto o un techo, la cabeza da contra él y se
     // vuelve a caer (§7.1).
     final rider = game.localState.rider;
-    if (rider.mode != MotionMode.grounded && climbed == null) {
+    if (!mounted && rider.mode != MotionMode.grounded && climbed == null) {
       final most = w.headroom(me.x, me.z, feet);
       if (most != null && feet > most) {
         game.carry(-_pos.normalized() * (feet - most));
@@ -830,6 +838,10 @@ class BuildingController implements ChestHost {
         return onAltar == null
             ? 'Altar de carreras'
             : 'E  Altar de carreras: abrir pistas y correr';
+      case PieceUse.door:
+        return _state.openDoors.contains(p.id)
+            ? 'E  Cerrar la puerta'
+            : 'E  Abrir la puerta';
       case PieceUse.lantern:
       case PieceUse.pen: // lo atiende la granja (`granja.md` §6)
       case PieceUse.none:
@@ -916,6 +928,10 @@ class BuildingController implements ChestHost {
         final open = onAltar;
         if (b == null || open == null) return false;
         open(b.frame.toWorld(p.x, p.z, p.h));
+        return true;
+      case PieceUse.door:
+        _request(
+            {'k': 'puerta', 'p': p.id, 'a': !_state.openDoors.contains(p.id)});
         return true;
       default:
         return false;
@@ -1446,13 +1462,17 @@ class BuildingController implements ChestHost {
       // local y lo pasa al mundo cada vez que se mueve.
       for (final b in _state.bases.values) {
         if (b.carrier != null) {
-          _carriedSolids[b.id] =
-              PieceRecords.solids(_localOf(b), _state.piecesOf(b.id));
+          _carriedSolids[b.id] = PieceRecords.solids(
+              _localOf(b), _state.piecesOf(b.id),
+              open: _state.openDoors);
           _placeCarriedSolids(b);
           continue;
         }
-        game.flightWorld.obstacles
-            .put(('base', b.id), PieceRecords.solids(b, _state.piecesOf(b.id)));
+        game.flightWorld.obstacles.put(
+            ('base', b.id),
+            PieceRecords.solids(b, _state.piecesOf(b.id),
+                open: _state.openDoors,
+                groundAt: (x, z) => _terrainH(b.frame, x, z)));
       }
       for (final id in _carriedSolids.keys.toList()) {
         if (_state.bases[id]?.carrier == null) {
@@ -1513,6 +1533,12 @@ class BuildingController implements ChestHost {
   }
 
   /// Sube la pieza (y su planta) a la capa que toca.
+  /// El alto del terreno (sin la obra) en (x, z) del marco [f].
+  double _terrainH(BaseFrame f, double x, double z) {
+    final d = f.toWorld(x, z).normalized();
+    return f.toLocal(d * game.flightWorld.floorRadius(d)).h;
+  }
+
   void _put(BuildingView v, _Shown s) {
     final b = _state.bases[s.base];
     if (b == null) {
@@ -1541,6 +1567,19 @@ class BuildingController implements ChestHost {
       v.putCarried(b.id, s.piece.id, rec, shadow: s.shadow, born: s.born);
     } else {
       v.put(s.piece.id, rec, shadow: s.shadow, born: s.born);
+    }
+    // La hoja de la puerta (§7.3): la clave negativa (una puerta no es
+    // maceta).
+    if (s.piece.def.use == PieceUse.door) {
+      final leaf = PieceRecords.leafRecord(
+          carried ? _localOf(b) : b, s.piece,
+          open: _state.openDoors.contains(s.piece.id), scale: scale);
+      if (carried) {
+        v.putCarried(b.id, -s.piece.id, leaf, shadow: s.shadow, born: s.born);
+      } else {
+        v.put(-s.piece.id, leaf, shadow: s.shadow, born: s.born);
+      }
+      return;
     }
     // La planta de la maceta: la clave negativa.
     final pot = _state.pots[s.piece.id];

@@ -386,7 +386,13 @@ abstract final class PieceMeshes {
       _woodDark,
       SurfaceMark.bark,
     );
-    // La hoja de la puerta, entreabierta hacia adentro (−z).
+    // La hoja va aparte ([doorLeaf]): se abre y se cierra (§7.3).
+  }
+
+  /// La hoja de la puerta (de [Pieces.puerta]): bisagra en el origen, a
+  /// lo largo de +x, en unidades de modelo.
+  static MeshBuilder _doorPanel() {
+    const open = doorOpen, top = 0.32;
     final panel = MeshBuilder();
     box(
       panel,
@@ -402,11 +408,30 @@ abstract final class PieceMeshes {
       _iron,
       SurfaceMark.plain,
     );
-    _appendTransformed(
-      b,
-      panel.build(),
-      Matrix4.translationValues(-open, 0, 0)..rotateY(0.7),
-    );
+    return panel;
+  }
+
+  /// Medio hueco de la puerta de madera (modelo).
+  static const doorOpen = 0.11;
+
+  /// La hoja de una puerta (`construccion.md` §7.3), en unidades de
+  /// modelo: se dibuja con [leafPose] sobre la matriz de la pieza.
+  static MeshArrays doorLeaf(String id) => switch (id) {
+        Pieces.puertaRedonda => v2RoundDoorLeaf().build(),
+        _ => _doorPanel().build(),
+      };
+
+  /// Dónde va la hoja en el marco de la pieza (modelo): cerrada, en el
+  /// hueco; abierta, girada hacia adentro (−z).
+  static Matrix4 leafPose(String id, {required bool open}) {
+    final a = open ? 1.45 : 0.0;
+    if (id == Pieces.puertaRedonda) {
+      const r = v2RoundDoorRadius, cy = v2RoundDoorCenter;
+      return Matrix4.translationValues(-r, cy, 0)
+        ..rotateY(a)
+        ..translateByDouble(r, 0.0, 0.0, 1.0);
+    }
+    return Matrix4.translationValues(-doorOpen, 0, 0)..rotateY(a);
   }
 
   static void _roof(MeshBuilder b) {

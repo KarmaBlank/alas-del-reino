@@ -605,10 +605,13 @@ List<Vector3> _v2Octagon(double r, double cy, double z) => [
 ];
 
 /// Ventana o puerta redondas (casa del Hobbit) en una pared de adobe.
+/// Radio del hueco de la puerta redonda y alto de su centro (modelo).
+const v2RoundDoorRadius = 0.16, v2RoundDoorCenter = 0.19;
+
 void _v2RoundOpening(MeshBuilder b, {required bool door}) {
   // La puerta: 0,32 de modelo de hueco (0,56 u en el mundo, §3.1).
-  final r = door ? 0.16 : 0.07;
-  final cy = door ? 0.19 : 0.24;
+  final r = door ? v2RoundDoorRadius : 0.07;
+  final cy = door ? v2RoundDoorCenter : 0.24;
   _v2WallSkirt(b, _adobe * 0.8);
   // Paños de adobe alrededor del hueco (cuadrado del lado del octágono).
   final hx = r * 0.95;
@@ -663,7 +666,22 @@ void _v2RoundOpening(MeshBuilder b, {required bool door}) {
       SurfaceMark.stone,
     );
   }
-  // La hoja: un disco verde (la puerta, entreabierta) o el vidrio.
+  // La hoja de la puerta va aparte (`PieceMeshes.doorLeaf`, §7.3); la
+  // ventana lleva su vidrio.
+  if (door) return;
+  PieceMeshes._appendTransformed(
+    b,
+    _v2RoundDisk(r, door: false).build(),
+    Matrix4.translationValues(0, cy, 0),
+  );
+}
+
+/// La hoja de la puerta redonda: el disco verde con su pomo, centrado en
+/// el origen.
+MeshBuilder v2RoundDoorLeaf() => _v2RoundDisk(v2RoundDoorRadius, door: true);
+
+MeshBuilder _v2RoundDisk(double r, {required bool door}) {
+  // Un disco verde (la puerta) o el vidrio.
   final disk = MeshBuilder();
   final rim = _v2Octagon(r - 0.004, 0, 0);
   final col = door ? _hobbitGreen : _glass;
@@ -701,15 +719,7 @@ void _v2RoundOpening(MeshBuilder b, {required bool door}) {
     // Pomo dorado al medio.
     PieceMeshes._gem(disk, Vector3(0, 0, 0.02), 0.012, Vector3(0.9, 0.72, 0.3));
   }
-  PieceMeshes._appendTransformed(
-    b,
-    disk.build(),
-    door
-        ? (Matrix4.translationValues(-r, cy, 0)
-            ..rotateY(0.55)
-            ..translateByDouble(r, 0.0, 0.0, 1.0))
-        : Matrix4.translationValues(0, cy, 0),
-  );
+  return disk;
 }
 
 void _v2Arch(MeshBuilder b) {

@@ -159,6 +159,9 @@ class BuildState {
   final Map<int, ChestMeta> chestMeta = {};
   final Map<int, PotState> pots = {};
 
+  /// Las puertas abiertas (`construccion.md` §7.3); las demás, cerradas.
+  final Set<int> openDoors = {};
+
   /// Andamios de planos proyectados (`construccion.md` §9.2).
   final Map<int, Scaffold> scaffolds = {};
 
@@ -581,6 +584,7 @@ class BuildState {
         chests.remove(_int(c['i']));
         chestMeta.remove(_int(c['i']));
         pots.remove(_int(c['i']));
+        openDoors.remove(_int(c['i']));
         gain(c['o']);
         if (p != null) _log(c, () => UndoEntry(_int(c['e']), false, p));
       case 'borrada':
@@ -596,6 +600,7 @@ class BuildState {
           chests.remove(g);
           chestMeta.remove(g);
           pots.remove(g);
+          openDoors.remove(g);
         }
       case 'cofre':
         final chest = chests[_int(c['c'])];
@@ -659,6 +664,11 @@ class BuildState {
       case 'cosechada':
         pots[_int(c['m'])]?.clear();
         gain(c['o']);
+      case 'puerta':
+        final id = _int(c['p']);
+        if (pieces[id]?.def.use == PieceUse.door) {
+          c['a'] == true ? openDoors.add(id) : openDoors.remove(id);
+        }
       case 'ayuda':
         final chest = chests[_int(c['c'])];
         final items = c['o'];
@@ -784,6 +794,10 @@ class BuildState {
         'macetas': {
           for (final e in pots.entries) '${e.key}': e.value.toJson(),
         },
+        'puertas': [
+          for (final id in openDoors)
+            if (pieces.containsKey(id)) id,
+        ],
         'deshacer': [for (final u in undo) u.toJson()],
         'andamios': [for (final sc in scaffolds.values) sc.toJson()],
       };
@@ -795,6 +809,7 @@ class BuildState {
     chests.clear();
     chestMeta.clear();
     pots.clear();
+    openDoors.clear();
     undo.clear();
     scaffolds.clear();
     seq = _int(m['seq']);
@@ -834,6 +849,10 @@ class BuildState {
     for (final e in ((m['macetas'] as Map?) ?? const {}).entries) {
       final id = int.tryParse('${e.key}') ?? -1;
       if (pots.containsKey(id)) pots[id] = PotState.fromJson(e.value);
+    }
+    for (final d in (m['puertas'] as List?) ?? const []) {
+      final id = _int(d);
+      if (pieces[id]?.def.use == PieceUse.door) openDoors.add(id);
     }
     for (final a in (m['andamios'] as List?) ?? const []) {
       final sc = Scaffold.fromJson(a);

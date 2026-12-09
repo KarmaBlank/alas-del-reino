@@ -289,10 +289,13 @@ construcción pone **un piso por base cercana** en
   entraban) y sobre el piso de arriba; contra una pared, en la celda de
   este lado. No comparten celda con un bloque, un medio bloque ni otra
   escalera (ni al colocar ni al proyectar un plano).
-- **Escalera, de costado y por detrás**: varas bajas en los dos costados
-  (donde la rampa ya pasa de un escalón) y atrás, bajo la punta. Quedan
-  por debajo de la rampa: el que sube no las toca; de costado o desde
-  atrás ya no se atraviesa.
+- **Escalera, de costado y por detrás**: en cada costado, dos varas
+  horizontales (a 0,02 u y 0,2 u) desde donde la rampa pasa de un
+  escalón hasta la punta, 0,075 u por fuera del borde; atrás, una baja
+  (0,1 u) bajo la punta. El que sube no las toca, ni las patas de una
+  montura más ancha que la escalera (§7.3); de costado o desde atrás ya
+  no se atraviesa. (Varas inclinadas siguiendo la rampa empujaban hacia
+  atrás a la montura; una trasera a 0,3 u la alcanzaban sus patas.)
 - **Pisos altos y techos, desde abajo**: `WalkSurfaces.headroom` da
   hasta dónde pueden subir los pies sin meter la cabeza (0,45 u) en lo de
   arriba (la cara de abajo de un suelo, bloque o escalera; la del techo,
@@ -303,8 +306,7 @@ construcción pone **un piso por base cercana** en
   empujaban de costado a la montura que pasaba por debajo y la hacían
   cruzar la pared: la prueba de §7.2 lo encontró.)
 - Montado, las patas chocan con lo bajo (cercas, muros, medias paredes:
-  `granja.md` §6.1, c1ca6c3). Montado no se pisa la obra (§7): la
-  montura va por el terreno.
+  `granja.md` §6.1, c1ca6c3). Montado también se pisa la obra (§7.3).
 - Las puertas no se cierran: el hueco siempre deja pasar y el marco no.
 - Para ver las formas: `--choques` (`granja.md` §6.1) dibuja las
   cápsulas cercanas.
@@ -333,8 +335,10 @@ construcción pone **un piso por base cercana** en
   tierra de tamaño 1,2, asiento 0,7 u): sube y baja la escalera
   caminando y corriendo, empuja contra la escalera de costado, salta
   bajo el piso alto, contra la pared y la cerca (de frente y en
-  diagonal, a pie y montado), por la puerta y contra su marco, resbala
-  por la pared y, montado, prueba la puerta y la escalera. Escribe
+  diagonal, a pie y montado), contra la puerta cerrada (a pie y
+  montado), por la puerta abierta y contra su marco, resbala por la
+  pared y, montado, sube y baja la escalera. Deja la puerta cerrada.
+  Escribe
   **`prueba_obra.txt`** en la carpeta (o donde se abrió el juego): la
   primera línea «Prueba de obra: N bien, M fallas»; cada otra
   «BIEN», «FALLA» o «NOTA» con lo que midió.
@@ -343,11 +347,35 @@ construcción pone **un piso por base cercana** en
   captura, como `--foto-titanes`): `escalera_costado`,
   `jugador_arriba` (el viajero en el piso alto) y `contra_pared` (pegado
   a la pared, del lado de la cerca). Al final, «fin».
-- La misma prueba corre en `flutter test` sobre un suelo liso
-  (`obra_probe_test.dart`): ninguna «FALLA».
-- Notas que deja: la puerta no se cierra (el hueco siempre deja pasar);
-  montado no se sube la escalera (montado no se pisa la obra, §7); si la
-  montura cabe por la puerta.
+- La misma prueba corre en `flutter test` (`obra_probe_test.dart`),
+  asentada con `PlanSeat` en un suelo liso y en cinco lomas: ninguna
+  «FALLA». La única nota: si la montura cabe por la puerta abierta.
+- **Lo que encontró la primera corrida en el juego** (63d7eaa, 20 bien y
+  9 fallas): en una loma la obra queda al nivel de su punto alto y la
+  pared, la puerta y la cerca, sueltas (sin piso a ningún lado), flotan
+  sobre el terreno: se pasaba por debajo, a pie y montado. Ahora
+  `PieceRecords.solids` recibe el alto del terreno y, para una pieza de
+  borde suelta hasta dos niveles por encima del suelo, repite su fila
+  de cápsulas más baja cada 0,25 u hasta el suelo. Con piso a un lado
+  (una casa, un balcón) no: abajo hay cimiento, o se puede pasar. Las
+  paredes y la puerta chocan además hasta arriba (0,40 de modelo, el
+  dintel): una montura que cae de un piso no se las salta.
+
+### 7.3 Puertas que se cierran y montura en la obra (2026-12-09)
+
+- **Puertas** (`PieceUse.door`: la de madera y la redonda): **E** abre
+  o cierra (`'puerta'` al que manda, `BuildState.openDoors`, se guarda
+  en `puertas` y viaja en el coop). Nacen **cerradas**: la hoja tapa el
+  hueco (cápsulas en `PieceRecords.solids`) y no se pasa, ni a pie ni
+  montado; abierta, la hoja gira 1,45 rad hacia adentro y el hueco deja
+  pasar como antes. La hoja es su propio prototipo
+  (`PieceRecords.leafPrototype`, `PieceMeshes.doorLeaf` y `leafPose`),
+  con la clave negativa de la pieza; el arco no tiene hoja.
+- **Montado se pisa la obra**: `_updateFloors` usa los pies de la
+  montura (su centro menos `groundOffset`) cuando vas montado, así que
+  la montura de tierra, o el ave en el suelo, camina sobre pisos y
+  sube y baja escaleras como a pie. Sin escalera de mano ni golpe de
+  cabeza (eso, solo a pie).
 
 ## 8. Agua (con la sesión de clima)
 
@@ -617,6 +645,9 @@ en `flutter build windows --release`.
 - Prueba de obra (2026-12-09, §7.2): Mayús+F12, `--prueba-obra`,
   `prueba_obra.txt` y tres vistas; la cabeza da contra lo de arriba por
   `headroom` (ya no con varas sólidas).
+- Paredes sueltas en lomas, puertas que se cierran con E y montura en
+  la obra (2026-12-09, §7.2, §7.3): la prueba en el juego dio 9 fallas;
+  en `flutter test`, en llano y cinco lomas, 0.
 - Pendiente, en este orden:
   1. Probarlo en `--release` (60 FPS con una casa de ladrillo y la plaza
      a la vista) y mirar a ojo los planos del juego.
