@@ -145,6 +145,12 @@ Todo depende de que la **cámara** esté bajo el agua (con el fundido de
   cielo se ve en un cono de ~49° sobre la cabeza (borde suave de cos 0,6
   a 0,72 y un anillo claro); afuera, reflexión total, el agua honda. El
   sol dentro de la ventana brilla con halo.
+  - Los **lagos de montaña** (`lake.fmat`, f6b6bd8) hacen lo mismo. Como
+    el lago no lee la escena, dentro de la ventana baja el alfa a 0,55
+    para que se vea lo de arriba, teñido; afuera queda casi opaco (0,97),
+    con el color del lago oscurecido. La niebla, el tinte y las
+    cáusticas ya valían en los lagos (`isWater` y `surfaceRadius` cuentan
+    su nivel).
 - **Motas en suspensión**: 70 puntitos claros en un cubo de 5 u que
   sigue a la cámara (lo que sale por un lado entra por el otro), con
   deriva lenta; se apagan cerca del ojo y en el borde del cubo.
