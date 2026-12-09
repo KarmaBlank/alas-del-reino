@@ -52,6 +52,11 @@ material {
     { type: float, name: cloud_scale, default: 220 },
     { type: vec3, name: cloud_wind, default: [3.2, 0.0, 1.1] },
     { type: vec3, name: cloud_seed, default: [0, 0, 0] },
+    // Sombra del titán del cielo en el suelo (`colosales.md` §12.3):
+    // xyz dirección del centro, w radio (u; 0 = ninguna); y xyz rumbo,
+    // w cuánto oscurece en el centro.
+    { type: vec4, name: titan_ground, default: [0, 1, 0, 0] },
+    { type: vec4, name: titan_ground_axis, default: [0, 0, 1, 0] },
   ],
   varyings: [
     { type: vec2, name: card_uv },
@@ -114,7 +119,7 @@ fragment {
   }
 
   // Igual que en terrain.fmat.
-  float CloudShadow(highp vec3 p) {
+  float CloudLayerShadow(highp vec3 p) {
     vec3 sun = normalize(material_params.sun_dir);
     highp float mid = mix(material_params.cloud_shell.x,
                           material_params.cloud_shell.y, 0.4);
@@ -137,6 +142,29 @@ fragment {
     return smoothstep(0.35 - edge, 0.35 + edge, spot) *
         smoothstep(0.05, 0.3, sun_up) *
         inside;
+  }
+
+  // Sombra del titán del cielo (`colosales.md` §12.3): una mancha suave
+  // justo bajo su cuerpo, como la de una nube, que se suma a la de las
+  // nubes. Elipse de radio w (1,25 veces más larga por el rumbo) con
+  // `fuerza · (1 − ρ²)^1,25`: sin borde.
+  float TitanGroundShadow(highp vec3 p) {
+    highp vec4 g = material_params.titan_ground;
+    if (g.w <= 0.0) return 0.0;
+    highp vec3 n = normalize(p);
+    highp float c = dot(n, g.xyz);
+    if (c <= 0.0) return 0.0;
+    highp vec3 t = (n - g.xyz * c) * length(p);
+    highp vec3 f = material_params.titan_ground_axis.xyz;
+    highp vec3 r = cross(g.xyz, f);
+    highp float x = dot(t, r) / g.w;
+    highp float z = dot(t, f) / (g.w * 1.25);
+    float q = max(1.0 - float(x * x + z * z), 0.0);
+    return material_params.titan_ground_axis.w * q * sqrt(sqrt(q));
+  }
+
+  float CloudShadow(highp vec3 p) {
+    return max(CloudLayerShadow(p), TitanGroundShadow(p));
   }
 
   // Una hoja: almendra con punta, a lo largo de x en su marco. Devuelve

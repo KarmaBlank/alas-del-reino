@@ -7,6 +7,7 @@ import 'features/building/presentation/building_controller.dart';
 import 'core/session/test_mode.dart';
 import 'core/session/test_sandbox.dart';
 import 'features/colossi/presentation/colossus_controller.dart';
+import 'features/colossi/presentation/colossus_view.dart';
 import 'features/combat/presentation/bow_photo.dart';
 import 'features/coop/presentation/coop_controller.dart';
 import 'features/race/presentation/race_controller.dart';
@@ -99,6 +100,15 @@ Future<void> main(List<String> args) async {
     ColossusController.deckProbe = true;
     TestMode.on = true;
   }
+  // `--prueba-temblor`: mide el temblor del viajero quieto en el lomo de
+  // tres titanes y escribe prueba_temblor.txt (`colosales.md` §12.6.3).
+  if (args.contains('--prueba-temblor')) {
+    ColossusController.jitterProbe = true;
+    TestMode.on = true;
+  }
+  // `--temblor-viejo`: el titán se mueve después de dibujar al viajero,
+  // como antes (para comparar).
+  WorldGame.lateColossus = args.contains('--temblor-viejo');
   // `--foto-nubes <carpeta>`: una nube cruzando un cerro (tres fotos
   // seguidas), de lejos y la capa alta (`clouds.md` §13.1).
   final cloudShots = args.indexOf('--foto-nubes');
@@ -117,6 +127,9 @@ Future<void> main(List<String> args) async {
   // capa alta o cortadas contra los cerros (`clouds.md` §12–13; comparar).
   CloudRenderer.highLayer = !args.contains('--sin-capa-alta');
   CloudRenderer.softContact = !args.contains('--nubes-corte-duro');
+  // `--sombra-titan-vieja`: la sombra del titán del cielo como antes
+  // (comparar, `colosales.md` §12.3).
+  ColossusView.oldSkyShadow = args.contains('--sombra-titan-vieja');
   // `--sin-sombra-nubes`: sin la sombra del titán en las nubes (comparar).
   ColossusController.noCloudShadow = args.contains('--sin-sombra-nubes');
   // `--neblina-plana`: la neblina de antes, pareja a toda altura (comparar).

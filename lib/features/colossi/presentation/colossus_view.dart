@@ -7,6 +7,7 @@ import 'package:vector_math/vector_math.dart' as vm;
 
 import '../../../app/render_layers.dart';
 import '../../mount/data/mesh_arrays.dart';
+import '../../sky/presentation/cloud_shadow_params.dart';
 import '../data/colossus_mesh.dart';
 
 /// La tortuga colosal dibujada (`colosales.md` §7.2): dos mallas con
@@ -26,7 +27,10 @@ class ColossusView {
       _joints.add(node);
       root.add(node);
     }
-    _near = _mesh(data.near, data.nearIdx, _nearMat, skin, shadow: true);
+    // Los del cielo no proyectan la sombra del motor: a 450 u del suelo
+    // salía recortada y temblando; la suya es la mancha suave (§12.3).
+    _near = _mesh(data.near, data.nearIdx, _nearMat, skin,
+        shadow: !skyShadow || oldSkyShadow);
     _far = _mesh(data.far, data.farIdx, _farMat, skin, shadow: false);
     _dust = InstancedMesh(geometry: _puff(), material: _dustMat);
     for (var i = 0; i < _maxPuffs; i++) {
@@ -39,35 +43,32 @@ class ColossusView {
       ..layers = RenderLayers.clouds
       ..visible = false;
     root.add(_dustNode);
-    if (skyShadow) {
-      _shadowNode = Node(name: 'colosal-sombra')
-        ..shadowCastingMode = ShadowCastingMode.off
-        ..layers = RenderLayers.clouds
-        ..visible = false;
-      root.add(_shadowNode!);
-    }
   }
 
-  /// La sombra del de cielo (`colosales.md` §12.3): una mancha oscura y
-  /// suave, grande, pegada al terreno (1 dibujo).
-  Node? _shadowNode;
-  final _shadowMat = UnlitMaterial()
-    ..alphaMode = AlphaMode.blend
-    ..baseColorFactor = vm.Vector4(0.04, 0.06, 0.14, _shadowAlpha);
+  /// Cuánto oscurece la sombra del de cielo en el centro (1 = como bajo
+  /// una nube; `colosales.md` §12.3).
+  static const shadowStrength = 1.0;
 
-  /// Opacidad de cada uno de los 3 discos (el centro suma ~0,5).
-  static const _shadowAlpha = 0.2;
+  /// `--sombra-titan-vieja`: como antes (el cuerpo proyecta la sombra del
+  /// motor y no hay sombra en los materiales), para comparar en fotos.
+  static bool oldSkyShadow = false;
 
-  /// Rayos y anillos de la malla de la sombra, y cada cuánto se vuelve a
-  /// pegar al terreno (s).
-  static const _spokes = 16, _rings = 4, _redrape = 2.0;
-  double _drapeAge = _redrape;
+  /// Retardo del centro y el rumbo de la sombra (s): sigue al titán sin
+  /// su vaivén ni su aleteo.
+  static const _shadowLag = 2.0;
 
-  /// Pone la sombra bajo [at] (dirección del centro del cuerpo), de
-  /// [radius] u, alargada por el rumbo [forward]; pegada al terreno que da
-  /// [surface] (radio en una dirección). Se funde con la distancia de
-  /// [camera] como el cuerpo.
-  void shadow(
+  /// Dónde empieza a fundirse de lejos (u de la cámara).
+  static const shadowFadeIn = 2200.0;
+
+  vm.Vector3? _shadowUp, _shadowFwd;
+
+  /// La sombra del de cielo en el suelo (§12.3), que dibujan el terreno,
+  /// el pasto, las piedras y los árboles con la de las nubes
+  /// ([TitanGroundShadow]): bajo [at] (dirección del centro del cuerpo),
+  /// de [radius] u, alargada por el rumbo [forward]. Sigue a [at] y
+  /// [forward] con un retardo suave y se funde de lejos con la distancia
+  /// de [camera] al suelo bajo él ([surface]: radio en una dirección).
+  void groundShadow(
     double dt,
     vm.Vector3 at,
     vm.Vector3 forward,
@@ -75,91 +76,27 @@ class ColossusView {
     vm.Vector3 camera,
     double Function(vm.Vector3 dir) surface,
   ) {
-    final node = _shadowNode;
-    if (node == null) return;
-    final up = at.normalized();
-    final anchor = up * surface(up);
-    final d = camera.distanceTo(anchor);
-    final a = 1 - ((d - farIn) / (farOut - farIn)).clamp(0.0, 1.0);
-    node.visible = a > 0.002;
-    if (!node.visible) {
-      _drapeAge = _redrape;
-      return;
+    final target = at.normalized();
+    var up = _shadowUp;
+    var fw = _shadowFwd;
+    // La primera vez o tras un salto (más de ~60 u): de una.
+    if (up == null || fw == null || up.dot(target) < 0.99999) {
+      up = target.clone();
+      fw = forward.clone();
+    } else {
+      final k = 1 - math.exp(-dt / _shadowLag);
+      up = (up + (target - up) * k)..normalize();
+      fw = fw + (forward - fw) * k;
     }
-    _shadowMat.baseColorFactor = vm.Vector4(
-      0.04,
-      0.06,
-      0.14,
-      _shadowAlpha * a,
-    );
-    final f = (forward - up * forward.dot(up))..normalize();
-    final r = up.cross(f)..normalize();
-    // Se vuelve a pegar al terreno cada tanto (~65 muestras): entre medio
-    // la malla va con el cuerpo.
-    _drapeAge += dt;
-    if (_drapeAge >= _redrape) {
-      _drapeAge = 0;
-      node.mesh = Mesh(_drape(anchor, up, r, f, radius, surface), _shadowMat);
-    }
-    node.localTransform = vm.Matrix4.columns(
-      vm.Vector4(r.x, r.y, r.z, 0),
-      vm.Vector4(up.x, up.y, up.z, 0),
-      vm.Vector4(f.x, f.y, f.z, 0),
-      vm.Vector4(anchor.x, anchor.y, anchor.z, 1),
-    );
-  }
-
-  /// Tres discos (radio 1, 0,75 y 0,5 de [radius], más largos por [f])
-  /// en una malla, con cada punto a 6 u sobre el terreno, en el marco
-  /// ([r], [up], [f]) con origen en [anchor].
-  static MeshGeometry _drape(
-    vm.Vector3 anchor,
-    vm.Vector3 up,
-    vm.Vector3 r,
-    vm.Vector3 f,
-    double radius,
-    double Function(vm.Vector3 dir) surface,
-  ) {
-    // Alturas en una grilla polar: el centro y [_rings] anillos.
-    final pts = <List<vm.Vector3>>[];
-    for (var k = 0; k <= _rings; k++) {
-      final row = <vm.Vector3>[];
-      for (var s = 0; s < (k == 0 ? 1 : _spokes); s++) {
-        final ang = s / _spokes * 2 * math.pi;
-        final x = math.cos(ang) * radius * k / _rings;
-        final z = math.sin(ang) * radius * 1.25 * k / _rings;
-        final dir = (anchor + r * x + f * z)..normalize();
-        final w = dir * (surface(dir) + 6) - anchor;
-        row.add(vm.Vector3(w.dot(r), w.dot(up), w.dot(f)));
-      }
-      pts.add(row);
-    }
-    final m = MeshArrays();
-    final c = vm.Vector3(1, 1, 1);
-    // Cada disco usa los anillos hasta el suyo (4, 3 y 2 de 4).
-    for (final last in const [4, 3, 2]) {
-      for (var k = 0; k < last; k++) {
-        for (var s = 0; s < _spokes; s++) {
-          final s1 = (s + 1) % _spokes;
-          final b0 = pts[k + 1][s], b1 = pts[k + 1][s1];
-          if (k == 0) {
-            m.tri(pts[0][0], b1, b0, c, c, c);
-          } else {
-            final a0 = pts[k][s], a1 = pts[k][s1];
-            m.tri(a0, a1, b0, c, c, c);
-            m.tri(a1, b1, b0, c, c, c);
-          }
-        }
-      }
-    }
-    return MeshGeometry.fromArrays(
-      positions: m.positions,
-      normals: m.normals,
-      colors: m.colors,
-      indices: m.indices,
-      bounds: m.bounds,
-      retainCpuData: false,
-    );
+    _shadowUp = up;
+    _shadowFwd = fw;
+    final d = camera.distanceTo(up * surface(up));
+    final t =
+        ((d - shadowFadeIn) / (farOut - shadowFadeIn)).clamp(0.0, 1.0);
+    final a = 1 - t * t * (3 - 2 * t);
+    final f = (fw - up * fw.dot(up))..normalize();
+    TitanGroundShadow.set(
+        up, radius, f, oldSkyShadow ? 0 : shadowStrength * a);
   }
 
   /// Distancias del fundido (§7.2): cerca ↔ lejos, y lejos ↔ nada (antes
@@ -192,8 +129,7 @@ class ColossusView {
   int get drawCost =>
       (_near.visible ? 1 : 0) +
       (_far.visible ? 1 : 0) +
-      (_dustNode.visible ? 1 : 0) +
-      ((_shadowNode?.visible ?? false) ? 1 : 0);
+      (_dustNode.visible ? 1 : 0);
 
   static PhysicallyBasedMaterial _skinMaterial() => PhysicallyBasedMaterial()
     ..baseColorFactor = vm.Vector4(1, 1, 1, 1)

@@ -273,8 +273,12 @@ class WorldGame {
   /// Aldeas, liga y legendarios (`aldeas_y_liga.md`): su cuadro y marcas.
   void Function(double dt)? onVillageFrame;
 
-  /// La tortuga colosal (`colosales.md` §7), cada cuadro.
+  /// La tortuga colosal (`colosales.md` §7), cada cuadro, antes de la
+  /// física (§12.6.3).
   void Function(double dt)? onColossusFrame;
+
+  /// `--temblor-viejo`: los titanes después del dibujo, como antes.
+  static bool lateColossus = false;
   List<NameTag> Function()? villageTags;
   (vm.Vector3, vm.Vector3)? Function()? spawnSpot;
 
@@ -1500,6 +1504,14 @@ class WorldGame {
           interact: input.interact,
         );
       }
+      // Los titanes se mueven y llevan a quien va en su lomo ANTES de la
+      // física, la cámara y el dibujo del cuadro: si no, el viajero y la
+      // cámara quedaban un cuadro atrás del lomo y temblaban sobre él
+      // (`colosales.md` §12.6.3).
+      if (!lateColossus) {
+        _guard('colosal', onColossusFrame, step);
+        _lap('colosal');
+      }
       final steps = _clock.advance(dt);
       for (var i = 0; i < steps; i++) {
         _simPrev.setFrom(_sim);
@@ -1608,8 +1620,10 @@ class WorldGame {
       _lap('criaturas');
       _guard('aldeas', onVillageFrame, step);
       _lap('aldeas');
-      _guard('colosal', onColossusFrame, step);
-      _lap('colosal');
+      if (lateColossus) {
+        _guard('colosal', onColossusFrame, step);
+        _lap('colosal');
+      }
       _guard('bases', onBuildFrame, step);
       _lap('bases');
       _guard('musica', onMusicFrame, step);

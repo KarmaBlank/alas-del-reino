@@ -170,7 +170,8 @@ después (§8).
 - **Polvo al pisar**: cada pisada levanta una nube (14 bolas que crecen,
   suben y se desvanecen en ~4 s), una tanda instanciada (1 llamada). Solo
   si la pisada está a < 1500 u.
-- Total: ≤ 2 mallas + 1 polvo + 1 sombra = **≤ 4 llamadas**, y casi
+- Total: ≤ 2 mallas + 1 polvo = **≤ 3 llamadas** (la sombra del de
+  cielo la dibujan los materiales del suelo, §12.3), y casi
   siempre 1 (de lejos). CPU: el paso del cuerpo, < 0,05 ms.
 - Fuera del reflejo del agua (capa de las criaturas, como ellas).
 
@@ -616,25 +617,49 @@ encima y se guían.
   (ciclo de 14 s). Al girar se inclina poco (≤ 3,4°) y despacio: con más
   el lomo se volcaba y el horizonte parecía saltar.
   - Desde el suelo se ve **sólido y oscuro** contra el cielo cuando no lo
-    tapa una nube. **Pendiente**: hoy lo lava la neblina del motor
-    (`world_game.dart`, densidad ~0,0007 y el brillo del sol en la
-    neblina): a 500 u el cuerpo queda gris pálido aunque su color sea
-    negro, y sin esa neblina se ve oscuro y sólido (prueba 2026-12-09).
-    Arreglarlo toca el aire de todo el mundo, no al titán. El cambio de malla cercana a lejana no deja el cuerpo a medias:
+    tapa una nube: la neblina baja con la altura y mirando hacia arriba
+    (`lighting.md`, «Neblina que baja con la altura», 2026-12-09); antes
+    la neblina pareja lo dejaba gris pálido a 500 u. El cambio de malla cercana a lejana no deja el cuerpo a medias:
     primero aparece la lejana sobre la cercana opaca y después se va la
     cercana.
   - Para llegar hay que subir con el ave por encima de las nubes (nivel de
     alas 5, sin techo, `flight.md` §4): le da sentido a subir de nivel.
   - La obra y el rito van igual ahí arriba. Quien cae del lomo, cae libre
     y el ave lo recoge (`mount.md` §6).
-- **Gran sombra**: los del cielo dejan en el terreno una mancha oscura y
-  suave, más grande que ellos (radio (ancho + 150) × escala × 1,2, más
-  larga por el rumbo; ~400–500 u). Tres discos superpuestos en una sola
-  malla (el centro suma ~50 % de oscuridad, el borde ~20 %), **pegada al
-  terreno** (una grilla polar de 16 × 4, cada punto a 6 u sobre el suelo
-  o el agua; se vuelve a pegar cada 2 s, ~65 muestras). 1 dibujo, hasta
-  3800 u. No oscurece las nubes: eso pide tocar `clouds.fmat` (regla del
-  dueño: no se toca sin preguntar).
+- **Gran sombra**: el del cielo más cercano a la cámara deja en el suelo
+  una sombra **como la de una nube grande**, más grande que él (radio
+  (ancho + 150) × escala × 1,2, 1,25 veces más larga por el rumbo;
+  ~400–500 u).
+  - **La dibujan los materiales del suelo** (terreno, pasto, piedras,
+    árboles e impostores: `TitanGroundShadow` en sus `.fmat`), sumada a
+    la sombra de las nubes (`max` de las dos): baja el sol igual que
+    bajo una nube, con el tono frío del cel, y el pasto y las piedras
+    también la reciben. Antes era una malla transparente 6 u sobre el
+    terreno: desde los ojos del viajero (a ~1,8 u) quedaba siempre por
+    encima y de espaldas, así que **a pie no se veía**. Lo que el dueño
+    veía era la sombra del motor del cuerpo (abajo).
+  - **Suave, sin contorno**: elipse con `(1 − ρ²)^1,25` (ρ de 0 a 1): en
+    el centro oscurece lo mismo que una nube (0,7 se notaba apenas en
+    las fotos), a media distancia ~0,7, al 80 % ~0,28, en el borde 0. Sin
+    aletas ni escalones.
+  - `--sombra-titan-vieja`: como antes (sombra del motor y sin la de los
+    materiales), para comparar.
+  - **Lenta y sin temblar**: va justo debajo del cuerpo (no proyectada
+    por el sol) y su centro y su rumbo siguen al titán con un retardo
+    suave de ~2 s: nada del aleteo ni del vaivén, y al girar rota
+    despacio. Si el titán salta lejos (prueba, F11), se pone de una.
+  - **El cuerpo no proyecta la sombra del motor** en los del cielo
+    (dueño, v0.4.0: «la sombra del titán se mueve demasiado… no está
+    bien»): a 450 u sobre el suelo, la del mapa de sombras salía como una
+    mancha verde muy oscura, recortada con las aletas, y con el sol
+    inclinado cada aleteo y vaivén se multiplicaba en el suelo. Su lomo
+    tampoco recibe la sombra de las aletas (el cel por caras sigue).
+  - **Se funde de lejos**: de 2200 a 3800 u de la cámara (suave), así
+    nunca aparece de golpe.
+  - Costo: 0 dibujos (antes 1); ~20 operaciones por píxel en los
+    materiales del suelo (dos veces donde se mira la sombra dos veces),
+    y 2 uniformes que se pasan solo si cambian. No oscurece las nubes
+    desde arriba (eso es §12.4).
 - **Parar** (§11.4): los de mar y cielo frenan en ~15 s y quedan quietos
   flotando (con su vaivén).
 - Rutas: mar, `next` y `toward` con `ColossusGait.ocean` (en el isolate);
@@ -670,7 +695,8 @@ línea a 1,5–2,5 km de él). Lejos de la vista, al doble.
   los pies donde está (sin que se vea: se dibuja desde 3800 u).
 - Con ~17 titanes: < 0,05 ms por cuadro los lejanos; los cercanos como
   §9.6. GPU como §7.2 por titán a la vista (LOD cerca/lejos con
-  fundido, nada a > 3800 u); la sombra del cielo, 1 dibujo.
+  fundido, nada a > 3800 u); la sombra del cielo, en los materiales
+  del suelo (§12.3).
 - La malla se arma una vez por especie (en un isolate) y sirve a todos
   los de esa especie.
 
@@ -763,6 +789,46 @@ borde de la isla.
   rumbos sin caer, 0 atravesadas…». La misma cuenta corre en
   `flutter test`, y ahí cada especie debe dar 8/8 sin caer y 0
   atravesadas.
+
+### 12.6.3 Sin temblor encima del titán (dueño, v0.4.0)
+
+«El personaje tiembla muchísimo al estar encima de un titán. Sobre todo
+en el volador». Causa: el titán se movía y llevaba a quien iba en su lomo
+en el gancho del cuadro que corre **después** de la física, la cámara y
+el dibujo del viajero. El lomo se dibujaba en su pose nueva y el viajero
+y la cámara en la del cuadro anterior: quedaban un paso del titán atrás,
+y ese paso cambia de un cuadro a otro (el cuadro dura distinto, el vaivén
+sube y baja), así que temblaban contra el lomo.
+
+- **Orden del cuadro**: los titanes (`onColossusFrame`: andar, pose,
+  llevar al de encima y al ave) corren **antes** de la física de paso
+  fijo. La física, la interpolación del dibujo (`_simPrev`/`_sim` con el
+  mismo alfa, los dos ya llevados por el lomo), la cámara y el viajero
+  ven el lomo en la misma pose con la que se dibuja.
+- `--temblor-viejo`: el orden de antes (para comparar).
+- **Medida** (`--prueba-temblor`, escribe `prueba_temblor.txt`): a pie y
+  quieto en el centro del lomo de la tortuga, la isla y la Manta, con el
+  titán andando, 4 s para asentarse y 6 s midiendo al final de cada
+  cuadro el viajero dibujado y la cámara en el marco del lomo dibujado.
+  Pide: el viajero respecto del lomo cambia **< 1 mm por cuadro** (paso y
+  segunda diferencia, p95).
+- **Medido en release (2026-12-09)**, paso del viajero respecto del lomo
+  por cuadro (la cámara da lo mismo):
+
+  | Titán | Antes (media · p95) | Ahora (media · p95) |
+  |---|---|---|
+  | Tortuga | 78 · 137 mm | 0,63 · 1,5 mm |
+  | Isla | 107 · 150 mm | 0,71 · 1,6 mm |
+  | Manta | 121 · 137 mm | 0,63 · 1,5 mm |
+
+  Antes la segunda diferencia era el doble del paso (240–270 mm en la
+  Manta): el viajero iba y venía 12–24 cm cada cuadro sobre el lomo.
+- Lo que queda es la precisión de `float` a radio ~12 950: el paso de los
+  números de 32 bits es ~1 mm por eje (√3 ≈ 1,7 mm en diagonal). El
+  estado del viajero y el dibujo son de 32 bits, así que la media queda
+  bajo 1 mm y el p95 en ese escalón: menos de medio píxel a la distancia
+  de la cámara (1 px ≈ 4 mm a 3 u). Bajarlo más pediría pasar el estado y
+  el dibujo a coordenadas relativas al titán (no hace falta).
 
 ### 12.7 Pruebas
 

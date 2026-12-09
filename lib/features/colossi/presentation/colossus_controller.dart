@@ -14,6 +14,7 @@ import '../../interaction/domain/interact_target.dart';
 import '../../planet/domain/planet_config.dart';
 import '../../scenery/data/scenery_placement.dart';
 import '../../sky/presentation/cloud_renderer.dart';
+import '../../sky/presentation/cloud_shadow_params.dart';
 import '../../villages/data/village_mesh_builder.dart';
 import '../../villages/domain/village.dart';
 import '../../villages/domain/village_planner.dart';
@@ -275,16 +276,21 @@ class ColossusController {
     }
     _clock += dt;
     if (photoDir != null) _photoTick(dt);
+    if (jitterProbe) _jitterTick();
     final camera = game.cameraPosition;
     final me = game.localState.active.position;
     final host = _authority;
     _Live? riding;
+    _Live? shadowOf;
+    var shadowD = ColossusView.farOut;
     for (final l in _live) {
       final w = l.walker;
       final bond = _book[l.id];
       // Quieto mientras se calma o se fotografía (`--foto-titanes`).
-      w.hold =
-          bond.holds || identical(_riteOf, l) || identical(_photoOf, l);
+      // (La vista de la sombra pasando lo deja andar.)
+      w.hold = bond.holds ||
+          identical(_riteOf, l) ||
+          (identical(_photoOf, l) && _photoWhat != 'paso');
       // Lejos de la vista, el que viene a mostrarse camina al doble.
       w.pace = !host
           ? l.guestPace
@@ -323,16 +329,14 @@ class ColossusController {
       }
       w.footfalls.clear();
       l.view.update(dt, w.frames, w.center, camera);
-      // La gran sombra del de cielo en el terreno (§12.3).
+      // La gran sombra del de cielo en el suelo (§12.3): la del más
+      // cercano a la cámara.
       if (l.kind.realm == TitanRealm.cielo) {
-        l.view.shadow(
-          dt,
-          w.direction,
-          w.heading,
-          (l.kind.shellW + 150) * l.kind.scale * 1.2,
-          camera,
-          _shadowGround,
-        );
+        final d = w.center.distanceTo(camera);
+        if (d < shadowD) {
+          shadowD = d;
+          shadowOf = l;
+        }
       }
       final pose = l.collider.pose;
       if (pose != null) {
@@ -350,6 +354,18 @@ class ColossusController {
           carried?.call(l.id, pose.toWorld(c), pose.up, pose.right);
         }
       }
+    }
+    if (shadowOf case final l?) {
+      l.view.groundShadow(
+        dt,
+        l.walker.direction,
+        l.walker.heading,
+        (l.kind.shellW + 150) * l.kind.scale * 1.2,
+        camera,
+        _shadowGround,
+      );
+    } else {
+      TitanGroundShadow.clear();
     }
     _cloudShadow(camera);
     _ride(riding, me);
@@ -933,6 +949,14 @@ class ColossusController {
       }
     }
     final live = l!;
+    if (!_putOnDeck(live)) return true;
+    say?.call('Prueba: en el centro del lomo de la ${live.kind.label}');
+    return true;
+  }
+
+  /// Pone al viajero a pie en el centro del lomo de [live] (false si el
+  /// lomo todavía no tiene pose).
+  bool _putOnDeck(_Live live) {
     final w = live.walker;
     if (live.coasting) {
       w.update(0);
@@ -942,7 +966,7 @@ class ColossusController {
     final col = live.collider;
     final pose = col.pose;
     final h = col.deckHeight(0, 0);
-    if (pose == null || h == null) return true;
+    if (pose == null || h == null) return false;
     final spot = pose.toWorld(vm.Vector3(0, h + 0.15, 0));
     _jumpSpot = (spot, spot + pose.forward * 10);
     game.respawn();
@@ -952,8 +976,132 @@ class ColossusController {
     game.carryBird(delta);
     _solid(live, true);
     _clearStone(live);
-    say?.call('Prueba: en el centro del lomo de la ${live.kind.label}');
     return true;
+  }
+
+  // ── Prueba del temblor en el lomo (§12.6.3) ──────────────────────────
+
+  /// `--prueba-temblor`: a pie y quieto en el centro del lomo de la
+  /// tortuga, la isla y la Manta (andando), mide cuadro a cuadro dónde se
+  /// dibujan el viajero y la cámara respecto del lomo dibujado, y escribe
+  /// `prueba_temblor.txt`.
+  static bool jitterProbe = false;
+
+  static const _jitterKinds = [
+    ColossusKind.tortuga,
+    ColossusKind.isla,
+    ColossusKind.manta,
+  ];
+
+  int _jitterStage = -1;
+  double _jitterAt = 0;
+  _Live? _jitterOf;
+  bool _jitterHooked = false;
+  final _jitterRider = <vm.Vector3>[];
+  final _jitterEye = <vm.Vector3>[];
+  final _jitterOrigin = <vm.Vector3>[];
+  final _jitterLines = <String>[];
+
+  void _jitterTick() {
+    if (!_jitterHooked) {
+      // Se mide al final del cuadro: lo que se dibuja (viajero, cámara y
+      // lomo) ya está puesto.
+      _jitterHooked = true;
+      final previous = game.onBuildFrame;
+      game.onBuildFrame = (dt) {
+        previous?.call(dt);
+        _jitterSample();
+      };
+    }
+    if (_jitterStage < 0) {
+      if (_clock < 25) return;
+      _jitterStage = 0;
+      _jitterStart();
+      return;
+    }
+    if (_jitterStage >= _jitterKinds.length) return;
+    if (_clock - _jitterAt <= 10) return;
+    _jitterReport();
+    _jitterStage++;
+    if (_jitterStage < _jitterKinds.length) {
+      _jitterStart();
+      return;
+    }
+    final text = _jitterLines.join('\n');
+    try {
+      File('${Directory.current.path}${Platform.pathSeparator}'
+              'prueba_temblor.txt')
+          .writeAsStringSync('$text\n');
+    } on FileSystemException {
+      // Sin carpeta.
+    }
+    say?.call('Prueba del temblor: lista');
+  }
+
+  void _jitterStart() {
+    _jitterAt = _clock;
+    _jitterRider.clear();
+    _jitterEye.clear();
+    _jitterOrigin.clear();
+    final kind = _jitterKinds[_jitterStage];
+    _jitterOf = null;
+    for (final l in _live) {
+      if (l.kind == kind) {
+        _jitterOf = l;
+        break;
+      }
+    }
+    final l = _jitterOf;
+    if (l == null || !_putOnDeck(l)) _jitterOf = null;
+  }
+
+  void _jitterSample() {
+    final l = _jitterOf;
+    if (l == null || _jitterStage < 0) return;
+    final t = _clock - _jitterAt;
+    // 4 s para asentarse, 6 s de medición.
+    if (t < 4 || t > 10) return;
+    final pose = l.collider.pose;
+    if (pose == null) return;
+    _jitterRider.add(pose.toLocal(game.riderDrawBase));
+    _jitterEye.add(pose.toLocal(game.cameraPosition));
+    _jitterOrigin.add(pose.origin.clone());
+  }
+
+  void _jitterReport() {
+    final name = _jitterKinds[_jitterStage].name;
+    if (_jitterOf == null || _jitterRider.length < 10) {
+      _jitterLines.add('$name: sin datos');
+      return;
+    }
+    // Paso de un cuadro al siguiente (mm) y su segunda diferencia (el
+    // temblor: un movimiento parejo no la sube).
+    List<double> steps(List<vm.Vector3> p) => [
+      for (var i = 1; i < p.length; i++) p[i].distanceTo(p[i - 1]) * 1000,
+    ];
+    List<double> jerk(List<vm.Vector3> p) => [
+      for (var i = 2; i < p.length; i++)
+        (p[i] - p[i - 1] * 2 + p[i - 2]).length * 1000,
+    ];
+    String stats(List<double> v) {
+      final s = [...v]..sort();
+      final mean = s.reduce((a, b) => a + b) / s.length;
+      final p95 = s[(s.length * 0.95).floor().clamp(0, s.length - 1)];
+      return 'media ${mean.toStringAsFixed(2)} · p95 '
+          '${p95.toStringAsFixed(2)} · máx ${s.last.toStringAsFixed(2)} mm';
+    }
+
+    final r = _jitterRider, e = _jitterEye, o = _jitterOrigin;
+    final drift = r.last.distanceTo(r.first) * 1000;
+    final speed = o.last.distanceTo(o.first) / 6;
+    _jitterLines
+      ..add('$name (${r.length} cuadros, el lomo anda a '
+          '${speed.toStringAsFixed(2)} u/s):')
+      ..add('  viajero/lomo, paso por cuadro: ${stats(steps(r))}')
+      ..add('  viajero/lomo, temblor (2.ª dif.): ${stats(jerk(r))}')
+      ..add('  viajero/lomo, deriva en 6 s: ${drift.toStringAsFixed(1)} mm')
+      ..add('  cámara/lomo, paso por cuadro: ${stats(steps(e))}')
+      ..add('  cámara/lomo, temblor (2.ª dif.): ${stats(jerk(e))}');
   }
 
   /// Las vistas: nombre, especie y qué hacer.
@@ -966,6 +1114,7 @@ class ColossusController {
     ('manta_abajo', ColossusKind.manta, 'abajo'),
     ('manta_suelo_lejos', ColossusKind.manta, 'lejos'),
     ('manta_sombra', ColossusKind.manta, 'sombra'),
+    ('manta_sombra_paso', ColossusKind.manta, 'paso'),
     ('nubes_debajo', ColossusKind.manta, 'debajo'),
     ('nubes_arriba', ColossusKind.manta, 'arriba'),
     ('tortuga_lomo', ColossusKind.tortuga, 'lomo'),
@@ -1007,6 +1156,17 @@ class ColossusController {
     if (_photo >= _photos.length) return;
     final t = _clock - _photoAt;
     if (t > 2 && t <= 5) _photoMs ??= [];
+    // La sombra pasando (§12.3): 9 cuadros, uno cada 0,5 s, cámara fija.
+    if (_photoWhat == 'paso') {
+      final i = ((t - 5) / 0.5).floor();
+      if (i >= 0 && i < 9 && i != _pasoShot) {
+        if (i == 0) _photoLog(_photos[_photo].$1);
+        _pasoShot = i;
+        _photoWrite('${_photos[_photo].$1}_$i');
+      }
+      if (t <= 10) return;
+      _photoShot = true;
+    }
     if (!_photoShot && t > 5) {
       _photoShot = true;
       _photoLog(_photos[_photo].$1);
@@ -1069,9 +1229,15 @@ class ColossusController {
     }
   }
 
+  /// La vista de la sombra pasando: cámara fija desde que empieza.
+  int _pasoShot = -1;
+  vm.Vector3? _pasoEye, _pasoLook;
+
   void _photoStart() {
     _photoAt = _clock;
     _photoShot = false;
+    _pasoShot = -1;
+    _pasoEye = null;
     final (_, kind, what) = _photos[_photo];
     _photoWhat = what;
     _photoOf = null;
@@ -1154,6 +1320,19 @@ class ColossusController {
         final eye = g * (c.length + 40);
         final under = up * (_radius + 120);
         game.followOverride(eye, (under - eye)..normalize(), 1);
+      case 'paso':
+        // A ras de suelo (2 u, los ojos del viajero) dentro de su sombra,
+        // a 250 u por delante de su vertical, fija, mirando hacia adelante
+        // y un poco abajo: se ve el borde suave de la sombra avanzar.
+        if (_pasoEye == null) {
+          final world = game.flightWorld;
+          final g = (up + w.forward * (250 / _radius))..normalize();
+          _pasoEye = g * (math.max(world.floorRadius(g), _radius) + 2);
+          final ahead = (up + w.forward * (650 / _radius))..normalize();
+          final far = ahead * math.max(world.floorRadius(ahead), _radius);
+          _pasoLook = (far - _pasoEye!)..normalize();
+        }
+        game.followOverride(_pasoEye, _pasoLook, 1);
       case 'sombra':
         // A 120 u del suelo, a 420 u de la sombra, mirándola.
         final floor = up * math.max(game.flightWorld.floorRadius(up), _radius);
