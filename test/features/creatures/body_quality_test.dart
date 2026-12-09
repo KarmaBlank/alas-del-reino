@@ -181,10 +181,15 @@ void main() {
           reason: 'salto máx ${check.maxJump}',
         );
         // Una pata en el aire va más rápido que el cuerpo (el paso dura
-        // menos que el apoyo), pero tampoco salta.
+        // menos que el apoyo), pero tampoco salta. Girando en el lugar
+        // (§4.5.6) la cadera se mueve además hasta `pivotTop` × la pata.
         expect(
           check.maxLegJump,
-          lessThan((maxSpeed * _dt) * 6 + 0.03 * size),
+          lessThan(
+            (maxSpeed * _dt) * 6 +
+                0.03 * size +
+                CreatureBody.pivotTop * _dt * body.genome.legLength,
+          ),
           reason: 'salto de pata máx ${check.maxLegJump}',
         );
         expect(check.minHeight, greaterThan(-0.005));

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import '../../flight/domain/flight_physics.dart';
 import 'creature_family.dart';
 import 'creature_genome.dart';
@@ -59,6 +61,20 @@ abstract final class MountTuning {
   static double jumpLift(CreatureGenome g) =>
       jumps(g) ? 4.5 * (0.8 + 0.4 * g.species.legLength.clamp(0.3, 1.0)) : 0;
 
+  /// Peso al andar (`criaturas.md` §7.3.4): cuanto más grande, más
+  /// despacio arranca, frena y gira. Tamaño acotado a 0,8–2,5.
+  static double _heft(CreatureGenome g) => math.sqrt(g.size.clamp(0.8, 2.5));
+
+  /// Giro hacia donde se camina (rad/s), parada o al paso.
+  static double faceTurn(CreatureGenome g) => 3.2 / g.size.clamp(0.8, 2.5);
+
+  /// Cómo llega a la rapidez pedida (1/s): arranca y frena con peso.
+  static double response(CreatureGenome g) => 3.0 / _heft(g);
+  static double brake(CreatureGenome g) => 4.0 / _heft(g);
+
+  /// Agarre de lado (u/s²): a toda carrera traza curvas, no pivota.
+  static double grip(CreatureGenome g) => 18 / _heft(g);
+
   /// Los números del viajero mientras la monta (null: no se monta así).
   static FlightTuning? forGenome(CreatureGenome g) {
     final kind = g.species.mount;
@@ -78,7 +94,12 @@ abstract final class MountTuning {
           bodyRadius: 0.3 * g.size,
           jumpLift: jumpLift(g),
           stepDownToFall: 0.5 * g.size,
-          faceTurnRate: 5,
+          faceTurnRate: faceTurn(g),
+          groundResponse: response(g),
+          groundBrake: brake(g),
+          sideGrip: grip(g),
+          dodgeSideways: true,
+          dodgeDistance: 1.2 * g.size.clamp(0.8, 2.5),
           eyeHeight: 0.125,
         );
       case MountKind.water:
@@ -118,7 +139,12 @@ abstract final class MountTuning {
           buoyancy: 0.8,
           diveMinSink: 0.8,
           surfaceDive: true,
-          faceTurnRate: 3,
+          faceTurnRate: math.min(3, faceTurn(g)),
+          groundResponse: response(g),
+          groundBrake: brake(g),
+          sideGrip: grip(g),
+          dodgeSideways: true,
+          dodgeDistance: 1.2 * g.size.clamp(0.8, 2.5),
         );
       case MountKind.air:
       case MountKind.none:

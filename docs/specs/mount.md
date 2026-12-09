@@ -602,3 +602,23 @@ dejar estela, rocío o chapuzón.
 `water_life_test.dart`: el ave busca tierra cerca y, sin tierra, queda
 suspendida sobre el agua sin bajar a ella; montada rozando no se posa;
 C bucea solo con `surfaceDive`.
+
+## 19. A pie no te metes en el ave (2026-12-08, pedido del dueño)
+
+En 1.ª persona, retroceder contra el ave posada metía la cámara en sus
+plumas: nada empujaba al viajero fuera del ave.
+
+- `Ride.keepOutOfBird`, después de caminar en cada paso:
+  - El cuerpo del ave es una cápsula en planta, de la cola (−0,6 ×
+    tamaño) al pecho (+0,3 × tamaño), con radio 0,8 ×
+    `BirdGenome.bodyRadius`.
+  - Si el viajero queda a menos de eso + su radio + 0,12 u de margen
+    para el ojo (`birdCameraMargin`), se lo saca de lado sin cambiar su
+    altura.
+  - Con el ave en el aire (más de 1,2 × tamaño + 0,3 u de altura), no
+    hace nada.
+- Montar sigue igual: la E monta hasta 2 u (§15.4), mucho más que el
+  margen.
+- Test: `test/features/mount/bird_keep_out_test.dart`. Caminando 3 s
+  contra el costado y contra la cola, con cuatro aves, el viajero no
+  entra en el margen. Sin el arreglo llegaba a 2 mm del eje.

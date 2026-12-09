@@ -61,6 +61,10 @@ class FlightTuning {
     this.dodgeInvulnerable = 0.2,
     this.surfaceDive = false,
     this.hoverOverWater = false,
+    this.groundResponse = 8,
+    this.groundBrake = 8,
+    this.sideGrip = double.infinity,
+    this.dodgeSideways = false,
   });
 
   // Suelo.
@@ -169,6 +173,20 @@ class FlightTuning {
   /// Nunca se posa en el agua: la roza planeando (el ave, `mount.md`
   /// §18.2).
   final bool hoverOverWater;
+
+  /// Qué tan rápido llega a la rapidez pedida en el suelo (1/s, resorte
+  /// exponencial): acelerando y frenando. A pie, 8 (casi al instante); las
+  /// monturas, menos cuanto más grandes (`criaturas.md` §7.3.4).
+  final double groundResponse, groundBrake;
+
+  /// Aceleración de lado máxima en el suelo (u/s²): a toda carrera gira
+  /// como mucho `sideGrip / rapidez` rad/s, así una montura grande traza
+  /// curvas en vez de pivotar (`criaturas.md` §7.3.4). A pie, sin tope.
+  final double sideGrip;
+
+  /// La esquiva es un salto lateral que no cambia hacia dónde mira (la
+  /// montura, `combate.md` §14); si no, la rodada de a pie.
+  final bool dodgeSideways;
 }
 
 
@@ -271,6 +289,7 @@ class FlightPhysics {
   void _ground(FlightState s, FlightInput input, bool pressed, double dt) {
     final t = tuning;
     var target = 0.0;
+    var dodgeSlide = 0.0;
     final walk = input.walk;
     if (s.dodge <= 0 &&
         input.dodge &&
@@ -285,7 +304,9 @@ class FlightPhysics {
       s.dodge = math.max(0, s.dodge - dt);
       final u = 1 - s.dodge / t.dodgeTime;
       final v = 1.5 * t.dodgeDistance / t.dodgeTime * (1 - u * u);
-      s.speed = s.speed.isNegative ? -v : v;
+      // De lado (montada): la rapidez hacia adelante se conserva.
+      if (s.dodgeSide == 0) s.speed = s.speed.isNegative ? -v : v;
+      dodgeSlide = v * s.dodgeSide;
       if (s.dodge <= 0) s.dodgeCooldown = t.dodgeCooldown;
       pressed = false;
     } else if (s.tumble > 0) {
@@ -300,7 +321,12 @@ class FlightPhysics {
       if (amount > 0.05) {
         final d = w.normalized();
         final angle = math.atan2(s.forward.cross(d).dot(up), s.forward.dot(d));
-        final most = t.faceTurnRate * dt;
+        // Con agarre (monturas), a más rapidez gira menos (§7.3.4).
+        final rate = math.min(
+          t.faceTurnRate,
+          t.sideGrip / math.max(0.1, s.speed.abs()),
+        );
+        final most = rate * dt;
         _yaw(s, angle.clamp(-most, most));
         // Mientras gira mucho, avanza menos (no patina de lado).
         final facing = math.max(0.0, math.cos(angle));
@@ -314,10 +340,16 @@ class FlightPhysics {
     }
     if (s.inWater) target *= t.swimFactor;
     target *= groundSpeedScale;
-    if (s.dodge <= 0) s.speed += (target - s.speed) * _ease(8, dt);
+    if (s.dodge <= 0) {
+      final k = target.abs() > s.speed.abs() ? t.groundResponse : t.groundBrake;
+      s.speed += (target - s.speed) * _ease(k, dt);
+    }
 
     final before = s.position.length - t.groundOffset;
     var moved = s.position + s.forward * (s.speed * dt);
+    if (dodgeSlide != 0) {
+      moved.addScaled(s.up.cross(s.forward), dodgeSlide * dt);
+    }
     // Rocas y troncos: se resbala por el costado (solo de lado; el suelo
     // sigue mandando en la altura).
     final push = world.obstaclePush(moved, t.bodyRadius);
@@ -372,6 +404,14 @@ class FlightPhysics {
     final up = s.up;
     final w = walk == null ? null : walk - up * walk.dot(up);
     s.dodge = tuning.dodgeTime;
+    s.dodgeSide = 0;
+    if (tuning.dodgeSideways) {
+      // Salto lateral hacia el lado de la dirección pedida (sin dirección,
+      // a la derecha); no gira ni frena.
+      final side = up.cross(s.forward);
+      s.dodgeSide = w != null && w.dot(side) < 0 ? -1 : 1;
+      return;
+    }
     if (w != null && w.length > 0.2) {
       s.forward = w.normalized();
       s.speed = 1;

@@ -277,6 +277,18 @@ class CreatureBody {
   /// El cuerpo: aceleración angular (rad/s²) y tope base (rad/s, ÷ tamaño).
   static const turnAccel = 40.0, turnTop = 6.0;
 
+  /// Lo más que el frente del cuerpo (patas) se adelanta a la columna
+  /// dibujada al girar (rad, §4.5.6).
+  static const spineLead = 0.6;
+
+  /// Giro en el lugar hacia lo que mira (rad/s, §4.5.6): despacio.
+  static const pivotTop = 1.5;
+
+  /// Con patas y sin blanco que encarar, solo avanza dentro de este cono
+  /// alrededor de su frente (rad, §4.5.6); lo demás lo gira primero.
+  static const walkCone = 0.6;
+
+
   final Vector3 _recoil = Vector3.zero(), _recoilVel = Vector3.zero();
   double _recoilLift = 0;
   double _turnVel = 0;
@@ -748,10 +760,21 @@ class CreatureBody {
       // En el aire va donde le piden, también arriba y abajo.
     } else if (!_isSwimmer) {
       want = _tangentKeep(want, up);
+      // Con patas gira antes de ir hacia atrás o de lado (§4.5.6): avanza
+      // dentro de un cono, más lento cuanto más tiene que girar.
+      // (Montada o lanzándose, accelScale alto, manda quien la lleva.)
+      if (_legged && faceTarget == null && accelScale <= 1.5) {
+        _steer = want.length2 > 1e-6 ? want.normalized() : null;
+        want = _turnFirst(want, up);
+      } else {
+        _steer = null;
+      }
     } else {
       want = _swimPlane(want, up);
     }
+    if (_isSwimmer || airborne) _steer = null;
     final dv = want - velocity;
+
     final dvl = dv.length;
     if (dvl > maxAccel * dt) dv.scale(maxAccel * dt / dvl);
     velocity.add(dv);
@@ -772,10 +795,21 @@ class CreatureBody {
     } else if (_windupDir != null) {
       // La anticipación: gira hacia donde va a salir (§4.6.1, suave).
       _turnSmooth(_windupDir, up, dt);
+    } else if (_steer != null && _wanted) {
+      // Gira hacia donde le piden ir, no hacia donde ya va (§4.5.6).
+      _turnSmooth(_steer, up, dt);
     } else if (sp2 > 0.05) {
       _turnSmooth(_tangent(velocity, up), up, dt);
     } else {
-      _turnSmooth(null, up, dt);
+      // Quieta: si lo que mira pasa el tope del cuello, gira el cuerpo
+      // (§4.5.6); si no, deja de girar.
+      // Despacio, a pasitos: como mucho [pivotTop] rad/s.
+      _turnSmooth(
+        _lookBeyondNeck(up),
+        up,
+        dt,
+        topScale: pivotTop * math.max(0.6, genome.size) / turnTop,
+      );
     }
     _windupDir = null;
     // Peso: aceleración hacia adelante, suavizada.
@@ -795,6 +829,16 @@ class CreatureBody {
         : (yawRate * sp2 / 9.8 * 1.2).clamp(-0.3, 0.3);
     _bank += (bankWant - _bank) * math.min(1.0, 6 * dt);
 
+    // Girando despacio o quieta (§4.5.6): la columna gira con el cuerpo
+    // alrededor de su centro (si no, solo giraban las patas). Andando
+    // rápido, la cabeza ya lleva la columna.
+    if (_legged && !airborne && _yawStep != 0) {
+      final slow = 1 - math.min(1.0, sp2 / (0.5 * math.max(0.5, genome.size)));
+      // Despacio, a pasitos: como mucho [pivotTop] rad/s.
+      final most = pivotTop * dt;
+      if (slow > 0) _pivotSpine(up, (_yawStep * slow).clamp(-most, most));
+    }
+    _yawStep = 0;
     final head = spine.point(0)..addScaled(velocity, dt);
     if (airborne) {
       // Volando: sin resorte a la altura de pie; el suelo, solo tope.
@@ -1851,20 +1895,88 @@ class CreatureBody {
     return t.normalized();
   }
 
+  Vector3? _steer;
+
+  /// Lo que giró el frente en este paso (rad, + a la derecha).
+  double _yawStep = 0;
+
+  /// Lo pedido, dentro del cono [walkCone] alrededor del frente (§4.5.6).
+  /// Fuera de él va por el borde del cono y más lento: a 180° avanza al
+  /// 20 %, así traza una curva corta en vez de recular o patinar de lado.
+  Vector3 _turnFirst(Vector3 want, Vector3 up) {
+    final l = want.length;
+    if (l < 1e-6) return want;
+    final c = want.dot(_forward) / l;
+    if (c >= math.cos(walkCone)) return want;
+    final side = up.cross(_forward);
+    final s = want.dot(side) >= 0 ? 1.0 : -1.0;
+    final k = math.max(0.2, (1 + c) * 0.5) * l;
+    return (_forward * math.cos(walkCone) + side * (s * math.sin(walkCone)))
+      ..scale(k);
+  }
+
+  /// Quieta: hacia dónde girar el cuerpo si lo que mira pasa el 80 % del
+  /// tope de la cabeza; null si no hace falta.
+  Vector3? _lookBeyondNeck(Vector3 up) {
+    final look = lookTarget;
+    if (look == null || !_legged || airborne) return null;
+    final d = _tangentKeep(look - center, up);
+    if (d.length2 < 1e-6) return null;
+    d.normalize();
+    final err = math.atan2(up.dot(_forward.cross(d)), _forward.dot(d));
+    return err.abs() > lookYawMax * 0.8 ? d : null;
+  }
+
+  /// Gira la columna (posición y la anterior, sin meterle velocidad)
+  /// [ang] rad alrededor de [up] por su centro (§4.5.6).
+  void _pivotSpine(Vector3 up, double ang) {
+    final c = center;
+    final r = _sPivot;
+    for (final arr in [spine.pos, spine.prev]) {
+      for (var i = 0; i < spine.count; i++) {
+        final k = i * 3;
+        r.setValues(arr[k] - c.x, arr[k + 1] - c.y, arr[k + 2] - c.z);
+        _rotAbout(r, up, ang);
+        arr[k] = c.x + r.x;
+        arr[k + 1] = c.y + r.y;
+        arr[k + 2] = c.z + r.z;
+      }
+    }
+  }
+
+  final Vector3 _sPivot = Vector3.zero();
+
   /// La parte tangente de [v], con su largo.
   static Vector3 _tangentKeep(Vector3 v, Vector3 up) => v - up * v.dot(up);
 
   /// Gira el cuerpo hacia [dir] (tangente, unitario; null: deja de girar) con
   /// velocidad angular limitada (§4.6.1): sube con [turnAccel] hasta
   /// [turnTop] / tamaño y frena al llegar, sin pasarse.
-  void _turnSmooth(Vector3? dir, Vector3 up, double dt) {
+  void _turnSmooth(Vector3? dir, Vector3 up, double dt, {double topScale = 1}) {
     if (dir == null) {
       // Quieta: deja de girar (las patas plantadas no la siguen).
       _turnVel = 0;
       return;
     }
-    final top = turnTop / math.max(0.6, genome.size);
+    var top = turnTop * topScale / math.max(0.6, genome.size);
     final err = math.atan2(up.dot(_forward.cross(dir)), _forward.dot(dir));
+    // El frente no se adelanta a la columna dibujada más de [spineLead]
+    // (§4.5.6): si no, las patas giran y el lomo no, y la cabeza queda
+    // detrás. Frena antes de llegar al tope, como en la meta.
+    var lead = 0.0;
+    final leadCheck = _legged && !airborne;
+    if (leadCheck) {
+      final sd = _tangentKeep(
+        spine.point(0) - spine.point(spine.count ~/ 2),
+        up,
+      );
+      if (sd.length2 > 1e-8) {
+        sd.normalize();
+        lead = math.atan2(up.dot(sd.cross(_forward)), sd.dot(_forward));
+        final room = math.max(0.0, spineLead - lead * err.sign);
+        top = math.min(top, math.sqrt(2 * turnAccel * room));
+      }
+    }
     // Busca 20 × el error, pero nunca más de lo que deja frenar a tiempo
     // (ω ≤ √(2·a·|error|)): llega sin pasarse ni pararse de golpe.
     final brake = math.sqrt(2 * turnAccel * err.abs()) + turnAccel * dt * 0.5;
@@ -1876,7 +1988,15 @@ class CreatureBody {
       ang = err;
       _turnVel = err / math.max(dt, 1e-6) * 0.5;
     }
+    // Tope duro, por si la columna se fue de golpe.
+    if (leadCheck) {
+      final next = lead + ang;
+      if (next.abs() > spineLead + 0.15 && next.abs() > lead.abs()) {
+        ang = next.sign * math.max(spineLead + 0.15, lead.abs()) - lead;
+      }
+    }
     if (ang.abs() < 1e-7) return;
+    _yawStep += ang;
     final side = up.cross(_forward);
     _forward
       ..scale(math.cos(ang))

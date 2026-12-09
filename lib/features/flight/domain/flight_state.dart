@@ -28,6 +28,7 @@ class FlightState {
     this.tumble = 0,
     this.dodge = 0,
     this.dodgeCooldown = 0,
+    this.dodgeSide = 0,
     this.impact = 0,
   });
 
@@ -86,6 +87,10 @@ class FlightState {
   /// Segundos hasta poder esquivar otra vez.
   double dodgeCooldown;
 
+  /// Esquiva montada (`combate.md` §14, salto lateral): −1 a la izquierda,
+  /// +1 a la derecha, 0 si la esquiva es la rodada de a pie.
+  double dodgeSide;
+
   /// Rapidez de bajada (u/s) con la que tocó el suelo en este paso, o 0
   /// si no aterrizó. La lee el juego para el daño por caída (§14.1); no
   /// viaja por red.
@@ -114,6 +119,7 @@ class FlightState {
     tumble = o.tumble;
     dodge = o.dodge;
     dodgeCooldown = o.dodgeCooldown;
+    dodgeSide = o.dodgeSide;
     impact = o.impact;
   }
 

@@ -256,6 +256,7 @@ class Ride {
       return;
     }
     walker.step(r.rider, input, dt);
+    keepOutOfBird(r.rider, r.bird, walker.tuning.bodyRadius);
     switch (r.status) {
       case BirdStatus.tame:
         if (input.interact) call(r);
@@ -265,6 +266,42 @@ class Ride {
       case BirdStatus.resting:
         _rest(r, dt);
     }
+  }
+
+  /// Margen extra para la cámara en 1.ª persona (u): el ojo no se mete
+  /// en las plumas al retroceder contra el ave (`mount.md` §19).
+  static const birdCameraMargin = 0.12;
+
+  /// El cuerpo del ave como cápsula en planta: de la cola al pecho, con
+  /// radio 0,8 × [BirdGenome.bodyRadius]. Si el viajero a pie quedó
+  /// dentro (más [radius] y [birdCameraMargin]), lo saca de lado, sin
+  /// cambiar su altura. No hace nada si el ave está en el aire.
+  static void keepOutOfBird(FlightState rider, BirdState bird, double radius) {
+    final g = bird.genome;
+    final b = bird.body;
+    final up = rider.up;
+    final rel = b.position - rider.position;
+    final h = rel.dot(up);
+    if (h.abs() > 1.2 * g.size + 0.3) return;
+    final fwd = b.forward - up * b.forward.dot(up);
+    if (fwd.length2 < 1e-8) return;
+    fwd.normalize();
+    // Segmento cola–pecho (u desde el centro del ave).
+    final tail = -0.6 * g.size, chest = 0.3 * g.size;
+    final flat = rel - up * h; // del viajero al ave, en planta
+    final along = (-flat.dot(fwd)).clamp(tail, chest);
+    final closest = flat + fwd * along; // del viajero al eje, en planta
+    final d = closest.length;
+    final need = 0.8 * g.bodyRadius + radius + birdCameraMargin;
+    if (d >= need) return;
+    final away = d > 1e-6
+        ? closest / -d
+        : up.cross(fwd).normalized();
+    final len = rider.position.length;
+    rider.position
+      ..addScaled(away, need - d)
+      ..normalize()
+      ..scale(len);
   }
 
   /// Pone al viajero en el ave de una (vuelo de prueba, multijugador).

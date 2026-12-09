@@ -550,6 +550,51 @@ puro).
   - Dos metas que se alternan a 10 Hz no la hacen ir y venir.
   - Una meta que tiembla 3° no mueve la cabeza.
 
+### 4.5.6 Cuello real y el cuerpo sigue lo que mira (2026-12-08, pedido del dueño)
+
+La cabeza todavía «daba la vuelta entera». No era la mirada (§4.5.5),
+sino la columna:
+- La columna la lleva la cabeza, que va a la velocidad pedida. Al pedirle
+  ir hacia atrás de golpe, la cabeza iba directo hacia atrás y la
+  columna se plegaba 180° sobre el cuerpo.
+- El frente del cuerpo (lo que mueve caderas y patas) giraba hasta
+  6 / tamaño rad/s, mucho más rápido de lo que la columna lo seguía.
+- Una sonda con todas las especies con patas (ir, volver de golpe,
+  zigzag) daba un cuello de 180° en casi todas.
+
+**Arreglo** (`CreatureBody`):
+- **Gira antes de ir** (`walkCone` = 0,6 rad).
+  - Con patas, sin blanco que encarar (`faceTarget`) y sin que la lleve
+    otro (`accelScale` ≤ 1,5), solo avanza dentro de un cono alrededor
+    de su frente.
+  - Fuera del cono va por el borde, más lento: a 180° avanza al 20 %.
+    Traza una curva corta en vez de recular o patinar de lado.
+  - El cuerpo gira hacia donde le piden ir, no hacia donde ya va.
+- **El frente no se adelanta a la columna** (`spineLead` = 0,6 rad,
+  medido de la cabeza al centro de la columna).
+  - Cerca del tope frena como al llegar a la meta (ω ≤ √(2·a·margen)).
+  - Tope duro en +0,15 rad.
+- **Girando despacio o quieta, gira la columna entera.**
+  - La columna (posición y posición anterior, sin meterle velocidad)
+    gira con el cuerpo alrededor de su centro, como mucho a `pivotTop`
+    = 1,5 rad/s, en proporción a lo quieta que está.
+  - Antes, al girar en el lugar solo giraban las patas.
+- **Quieta, mira algo más allá del 80 % del tope de la cabeza** (tabla
+  de §4.5.4): gira el cuerpo hacia ahí, despacio (1,5 rad/s), y la
+  cabeza hace el resto dentro de su tope.
+- Con la misma sonda: cuello ≤ ~55°, columna de punta a punta ≤ ~55°.
+
+**Test** (`test/features/creatures/neck_turn_test.dart`):
+- Todas las especies con patas van, vuelven de golpe y zigzaguean:
+  cuello < 80° y columna < 90° (antes, 180°).
+- Pedirle ir atrás: nunca va hacia donde tiene la cola y termina dada
+  vuelta.
+- Quieta, con algo detrás al costado: el cuerpo gira más de 40°, la
+  columna queda alineada y la cabeza mira la meta dentro de su tope.
+- `body_quality_test`: la tolerancia de una pata en el aire suma
+  `pivotTop` × largo de pata por paso, porque girando en el lugar la
+  cadera también se mueve.
+
 ### 4.6 De los eslabones a la malla: *skinning*
 
 - Cada eslabón y hueso es una **articulación**. La malla se arma una sola
@@ -1020,6 +1065,41 @@ En 1.ª, la cabeza de la montura tapaba medio cuadro abajo al centro.
 - Test: `mount_camera_test.dart`. Revisa la regla de 1.ª y 3.ª, y que
   en cada montura de tierra y agua, quieta y caminando, la cámara quede
   fuera de las esferas del cuerpo y de la cola.
+
+#### 7.3.4 Montura terrestre firme y con peso (2026-12-08, pedido del dueño)
+
+Montado, el andar era «demasiado loco»:
+- Llegaba al tope en ~0,3 s.
+- Giraba 5 rad/s a toda carrera, sin importar el tamaño.
+- La esquiva la daba vuelta de golpe hacia la dirección pedida, o daba
+  un salto hacia atrás.
+
+Ahora la física del jinete (`FlightTuning`) lleva peso por tamaño, con
+s = √(tamaño acotado a 0,8–2,5), en `MountTuning`:
+
+| Número | Terrestre y anfibia | A pie |
+|---|---|---|
+| Giro parada o al paso (`faceTurnRate`) | 3,2 / tamaño rad/s (anfibia ≤ 3) | 10 |
+| Arranque (`groundResponse`) | 3 / s (1/s) | 8 |
+| Frenado (`groundBrake`) | 4 / s (1/s) | 8 |
+| Agarre de lado (`sideGrip`) | 18 / s u/s² | sin tope |
+| Esquiva (`dodgeSideways`) | salto lateral de 1,2 × tamaño u | rodada |
+
+- **Agarre.** A toda carrera gira como mucho `sideGrip / rapidez` rad/s,
+  así una montura grande traza curvas en vez de pivotar. Como ya frenaba
+  al girar mucho (avanza × cos del ángulo), un giro de 180° primero
+  frena y después gira.
+- **Esquiva lateral** (`combate.md` §14): salta al lado de la dirección
+  pedida (sin dirección, a la derecha). No cambia hacia dónde mira ni
+  frena; `FlightState.dodgeSide` guarda el lado.
+- El cuerpo procedural montado sigue al jinete como antes (§7.3). La
+  regla de «girar antes de ir» de §4.5.6 no se aplica montada: ahí manda
+  el jinete.
+- **Test** (`mount_weight_test.dart`):
+  - La montura terrestre más chica tarda más de 0,5 s en llegar al 90 %
+    del sprint, y la más grande más que ella.
+  - A toda carrera, un giro de 180° no pasa del agarre.
+  - La esquiva no cambia el frente y la mueve de lado.
 
 ### 7.4 Cambiar de montura sin bajarse
 
