@@ -26,11 +26,12 @@ class CloudPhoto {
 
   /// Vistas: nombre y segundos desde que se puso la cámara del cerro.
   static const _views = [
-    ('monte_0', 12.0),
-    ('monte_1', 18.0),
-    ('monte_2', 24.0),
-    ('monte_lejos', 34.0),
-    ('capa_alta', 46.0),
+    // El cerro puede quedar a 3 km: espera a que cargue el terreno ahí.
+    ('monte_0', 22.0),
+    ('monte_1', 28.0),
+    ('monte_2', 34.0),
+    ('monte_lejos', 46.0),
+    ('capa_alta', 58.0),
   ];
 
   double _clock = 0;
@@ -65,7 +66,7 @@ class CloudPhoto {
       if (_clock < 25) return;
       final field = game.cloudField;
       if (field == null || !_findPeak(field)) {
-        _note('sin cerro en la capa cerca del inicio');
+        _note('sin cerro: $_found');
         _finish();
         return;
       }
@@ -123,9 +124,10 @@ class CloudPhoto {
     return dir * math.max(radius, floor + 4);
   }
 
-  /// Busca el cerro: cima dentro de la capa (80–160 u sobre el mar) y una
-  /// nube que la cruce entre los segundos 10 y 26 desde ahora; la cámara
-  /// de costado al viento con vista libre.
+  /// Busca el cerro: cima dentro de la capa (60–165 u sobre el mar) a
+  /// menos de 3 km, la que tenga más nube cruzándola entre los segundos
+  /// 20 y 36 desde ahora (si ninguna, la más alta); la cámara de costado
+  /// al viento con vista libre.
   bool _findPeak(CloudField field) {
     final world = game.flightWorld;
     final sea = world.seaRadius;
@@ -141,14 +143,15 @@ class CloudPhoto {
     wind.normalize();
     vm.Vector3? best;
     vm.Vector3? bestSide;
-    var bestScore = 0.0;
-    const step = 40.0, reach = 1000.0;
+    var bestScore = -1.0;
+    var peaks = 0;
+    const step = 60.0, reach = 3000.0;
     for (var x = -reach; x <= reach; x += step) {
       for (var y = -reach; y <= reach; y += step) {
         final dir = (here + east * x + north * y).normalized();
         final r = world.floorRadius(dir);
         final h = r - sea;
-        if (h < 80 || h > 160 || world.isWater(dir)) continue;
+        if (h < 60 || h > 165 || world.isWater(dir)) continue;
         // Cima: más alta que lo que la rodea a 40 u.
         final top = dir * r;
         var isPeak = true;
@@ -158,10 +161,12 @@ class CloudPhoto {
           if (world.floorRadius(p.normalized()) > r) isPeak = false;
         }
         if (!isPeak) continue;
+        peaks++;
         // ¿Le llega una nube? La nube corre con el viento: lo que hay en
         // la cima al tiempo t es la densidad en ese punto a ese t.
-        var score = 0.0;
-        for (var dt = 10.0; dt <= 26; dt += 4) {
+        // Sin nube, gana la cima más alta (puntaje bajo, menor que 0,01).
+        var score = h * 1e-5;
+        for (var dt = 20.0; dt <= 36; dt += 4) {
           for (final lift in [-12.0, -4.0, 6.0]) {
             score += field.density(top + dir * lift, now + dt);
           }
@@ -180,10 +185,15 @@ class CloudPhoto {
         }
       }
     }
-    if (best == null) return false;
+    if (best == null) {
+      _found = '$peaks cimas en la capa a menos de 3 km, ninguna con vista '
+          'libre';
+      return false;
+    }
     _peak = best;
     _side = bestSide;
-    _found = 'cerro a ${(best - here).length.toStringAsFixed(0)} u, cima '
+    _found = '$peaks cimas en la capa; cerro a '
+        '${(best - here).length.toStringAsFixed(0)} u, cima '
         '${(best.length - sea).toStringAsFixed(0)} u sobre el mar, nube '
         '${bestScore.toStringAsFixed(2)}';
     return true;

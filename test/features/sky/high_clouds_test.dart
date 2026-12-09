@@ -71,7 +71,7 @@ void main() {
   test('sigue al clima, a la mitad', () {
     expect(HighClouds.coverageFor(0.45), closeTo(HighClouds.baseCoverage, 1e-9));
     expect(HighClouds.coverageFor(0.85), greaterThan(HighClouds.baseCoverage));
-    expect(HighClouds.coverageFor(0.1), greaterThanOrEqualTo(0.15));
+    expect(HighClouds.coverageFor(0.1), greaterThanOrEqualTo(0.25));
     expect(low.copyWith(coverage: 0.85).high.coverage,
         HighClouds.coverageFor(0.85));
   });

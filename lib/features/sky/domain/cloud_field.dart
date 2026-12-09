@@ -184,7 +184,7 @@ class HighClouds {
   final Vector3? _seed;
 
   /// Cobertura con el cielo de siempre (la baja en 0,45).
-  static const baseCoverage = 0.3;
+  static const baseCoverage = 0.42;
 
   /// Cáscara que la contiene (sobre el mar).
   static const bottom = 350.0, top = 600.0;
@@ -204,7 +204,7 @@ class HighClouds {
   /// La cobertura de la capa alta para la de la baja [low]: sigue al
   /// clima, la mitad de fuerte.
   static double coverageFor(double low) =>
-      (baseCoverage + (low - 0.45) * 0.5).clamp(0.15, 0.6);
+      (baseCoverage + (low - 0.45) * 0.5).clamp(0.25, 0.65);
 
   Vector3 get _offset => (_seed ?? Vector3.zero()) + seedShift;
 
@@ -227,8 +227,10 @@ class HighClouds {
   }
 
   /// Qué tan adentro de una mancha está [q] (ya corrido por el viento).
+  /// Orilla de 0,1 (la baja, 0,2): con menos cobertura, si no, ninguna
+  /// mancha llegaba a tener corazón (el ruido casi no pasa de 0,75).
   double patch(Vector3 q) => _smoothstep(
-      1 - coverage, 1 - coverage + 0.2, CloudField.fbm2(q / coverageScale));
+      1 - coverage, 1 - coverage + 0.1, CloudField.fbm2(q / coverageScale));
 
   /// Altura dentro del domo de su mancha (0 base, 1 tope) a [h] sobre el
   /// mar.

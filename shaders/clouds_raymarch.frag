@@ -258,7 +258,9 @@ highp vec3 HighDrift(highp vec3 p) {
 
 float HighPatch(highp vec3 q) {
   float cov = cl.high_shell.w;
-  return smoothstep(1.0 - cov, 1.0 - cov + 0.2, Fbm2(q / cl.high_misc.x));
+  // Orilla más corta que la de abajo (0,1): con la cobertura baja, si no,
+  // ninguna mancha llegaba a tener corazón y las nubes salían enanas.
+  return smoothstep(1.0 - cov, 1.0 - cov + 0.1, Fbm2(q / cl.high_misc.x));
 }
 
 // Altura dentro del domo de su mancha (0 base, 1 tope).

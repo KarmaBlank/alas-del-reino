@@ -339,16 +339,21 @@ suelo del cuerpo a ~450 u (`colosales.md`); la capa de §8 queda debajo.
 
 - **Forma** (`HighClouds` en `sky/domain/cloud_field.dart`, `HighDensity`
   en `shaders/clouds_raymarch.frag`; la misma cuenta):
-  - Más rala: cobertura 0,3 (la baja 0,45), manchas de 340 u, bolitas
-    de 40 u, siempre algo blanda (lod 0,5: sin la octava fina ni la
-    coliflor).
+  - Rala a cada altura: cobertura 0,42 con orilla de 0,1 (la baja: 0,45
+    y 0,2), manchas de 340 u, bolitas de 40 u, siempre algo blanda
+    (lod 0,5: sin la octava fina ni la coliflor). Hay alguna nube en ~18 %
+    de las columnas del cielo (la baja, ~16 %), pero a una altura dada
+    solo en 3–5 %: repartidas en alto.
+    - 2026-12-09, primera prueba (201fcaf): con 0,3 y orilla de 0,2 el
+      ruido (que casi no pasa de 0,75) solo cruzaba el umbral en el 7 %
+      del cielo y ninguna mancha tenía corazón: no se veía ninguna nube.
   - Cada mancha **flota a su altura**: base entre 360 y 510 u (ruido de
     900 u), domo de 80 u. Unas quedan enteras bajo el titán, otras
     enteras encima y otras lo cruzan: el titán pasa entre nubes.
   - Cáscara de 350 a 600 u. Corre con el viento 1,35 veces más rápido que
     la baja (se nota que está más lejos).
-  - Sigue al clima a la mitad: `coverageFor(baja) = 0,3 + (baja − 0,45) ×
-    0,5`, entre 0,15 y 0,6.
+  - Sigue al clima a la mitad: `coverageFor(baja) = 0,42 + (baja − 0,45)
+    × 0,5`, entre 0,25 y 0,65.
 - **Luz**: la misma receta que la baja (`CloudLit`: sol dorado, sombra
   lavanda, cimas con el cielo, borde plateado y la sombra del titán de
   §11). Una mirada al sol a 8 u con la forma y una larga con la cobertura.
@@ -402,11 +407,13 @@ una densidad que cayera a cero: era el corte duro contra el suelo.
 ### 13.1 Fotos y medida
 
 - `--foto-nubes <carpeta>` (con `--prueba`; `sky/presentation/cloud_photo.dart`):
-  busca a menos de 1000 u del inicio una cima entre 80 y 160 u sobre el
-  mar a la que le llegue una nube en los próximos 10–26 s y pone la
-  cámara de costado al viento, a 150 u. Saca `monte_0`, `monte_1`,
-  `monte_2` (cada 6 s), `monte_lejos` (330 u) y `capa_alta` (desde la
-  cima, mirando arriba). Anota en `medidas.txt` el cerro elegido y los
-  ms de raster de cada vista.
+  busca a menos de 3 km del inicio una cima entre 60 y 165 u sobre el
+  mar, la que tenga más nube cruzándola en los próximos 20–36 s (si
+  ninguna, la más alta), y pone la cámara de costado al viento, a 150 u.
+  Saca `monte_0`, `monte_1`, `monte_2` (a los 22, 28 y 34 s: el terreno
+  de allá tiene tiempo de cargar), `monte_lejos` (330 u) y `capa_alta`
+  (desde la cima, mirando arriba). Anota en `medidas.txt` cuántas cimas
+  vio, el cerro elegido y los ms de raster de cada vista. (201fcaf
+  buscaba a 1000 u entre 80 y 160 u y no encontró ninguna.)
 - La capa alta desde el lomo de la Manta: `--foto-titanes` (`colosales.md`
   §12.7) con y sin `--sin-capa-alta`.
