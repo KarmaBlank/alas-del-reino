@@ -202,6 +202,8 @@ class CodexView extends StatelessWidget {
         if (e.favoriteKnown) 'Le gusta: ${_food(s.favorite)}',
         _temper(s.temperament),
       ],
+      // Pista de montura y dónde vive, aun sin verla (§8.2.1).
+      ...Codex.hints(s),
       if (bonded && s.rideable) 'Se monta',
       if (e.rareSeen) '✦ viste la rara',
     ];

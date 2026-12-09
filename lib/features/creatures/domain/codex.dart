@@ -104,6 +104,42 @@ class Codex {
   static String displayName(SpeciesDef s, CodexLevel level) =>
       !s.implemented || level == CodexLevel.unknown ? '???' : s.name;
 
+  /// La pista de la ficha (`criaturas.md` §8.2.1): las montables dicen,
+  /// aunque no las hayas visto, qué montura son y dónde viven; las de
+  /// agua y las anfibias, además, con qué se doman. Así el Códice da un
+  /// camino claro a la montura acuática. Las reservadas no dicen nada.
+  static List<String> hints(SpeciesDef s) {
+    if (!s.implemented || !s.rideable) return const [];
+    final kind = switch (s.mount) {
+      MountKind.air => 'Montura de aire',
+      MountKind.land => 'Montura de tierra',
+      MountKind.water => 'Montura de agua',
+      MountKind.amphibious => 'Montura anfibia (agua y tierra)',
+      MountKind.none => '',
+    };
+    final where = s.habitats.map(habitatLabel).join(', ');
+    return [
+      where.isEmpty ? kind : '$kind · vive en $where',
+      if (s.mount == MountKind.water || s.mount == MountKind.amphibious)
+        s.favorite == Food.fish
+            ? 'Se doma con peces (pesca con caña)'
+            : 'Le gusta lo que da el agua; acepta peces o bayas (más lento)',
+    ];
+  }
+
+  /// Dónde vive, en palabras del jugador (§16.2).
+  static String habitatLabel(Habitat h) => switch (h) {
+    Habitat.forest => 'bosques',
+    Habitat.peaks => 'picos',
+    Habitat.shallowSea => 'mar poco hondo de la costa',
+    Habitat.bay => 'bahías',
+    Habitat.meadow => 'praderas',
+    Habitat.dryland => 'tierra seca',
+    Habitat.frost => 'tierras frías',
+    Habitat.wetland => 'pantanos y orillas',
+    Habitat.rocky => 'rocas y colinas',
+  };
+
   Map<String, Object?> toJson() => {
     'v': 1,
     'e': {for (final e in _entries.entries) '${e.key}': e.value.toJson()},

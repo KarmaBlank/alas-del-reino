@@ -87,6 +87,11 @@ const List<(String, List<(String, String)>)> controlSections = [
       ('X', 'silbar: viene la compañera'),
       ('E', 'montarla · tomar o incubar un huevo'),
       ('J', 'libro: Tus criaturas y el Códice'),
+      (
+        'Montura de agua',
+        'en pantanos, orillas y bahías de la costa; se doma con peces '
+            '(pesca con caña) · el Códice dice dónde vive cada una',
+      ),
       ('En el libro: Q / E', 'página anterior / siguiente'),
       ('En el libro: ← / →', 'otra criatura'),
       ('En el libro: ↑ / ↓ · Intro', 'elegir mejora · subirla'),

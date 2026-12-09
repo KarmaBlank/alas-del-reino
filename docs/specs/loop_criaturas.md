@@ -186,6 +186,14 @@ Todo lo de esta sección vale para **cualquier montura**: aves
   encima (el jugador respira mientras va montado). En tierra se arrastran
   muy lento, igual que las terrestres en el agua.
 - Bajarse en el agua deja al jugador nadando (`water.md`).
+- **Cómo se consigue una acuática** (pedido del dueño, 2026-12-08: «no
+  sé cómo conseguir una montura acuática»): en cualquier costa. La
+  ranura de la orilla de cada celda (`criaturas.md` §5.1.1) pone en
+  pantanos, playas, orillas de lago y bahías una montura de agua o
+  anfibia que se doma con **peces** (caña: 3 palos y 2 cuerdas). El
+  Códice (J) dice de cada montable, aun sin verla, qué montura es y
+  dónde vive (`criaturas.md` §8.2.1); el panel F1 lo resume
+  (`guia.md` §4).
 
 ### 4.5 Habilidades del ave
 

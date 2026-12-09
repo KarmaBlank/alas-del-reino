@@ -203,6 +203,10 @@ poco profundo cerca de la costa** (≤ 25 u de hondo) y el guardián en
 (`mundo_vivo.md` §6.0), la familia vive en la suya y, más rara, en las
 vecinas.
 
+**Montura de agua en la costa** (2026-12-08): además, la ranura de la
+orilla (§5.1.1) asegura monturas de agua o anfibias en pantanos,
+orillas y bahías, para que conseguir una no dependa de la suerte.
+
 ## 4. El cuerpo procedural
 
 ### 4.1 La idea (la técnica de *Rain World*, en 3D)
@@ -729,6 +733,40 @@ por articulación.
 - Las salvajes no entran a una base (radio de la fogata) ni aparecen a
   < 30 u del jugador (nunca frente a la cara).
 
+#### 5.1.1 La ranura de la orilla: montura de agua asegurada (2026-12-08)
+
+Pedido del dueño: «no sé cómo conseguir una montura acuática». Antes
+las montables de agua solo salían por peso en la tabla (×0,35 por ser
+montables, y repartidas con todas las de su hábitat), y las acuáticas
+que caían en tierra se descartaban al bajarlas al suelo: en la costa
+casi nunca se veía una.
+
+- La **ranura 0** de cada celda (`SpawnTable.shoreSlot`) es la de la
+  orilla. Si su punto cae en **humedal** (pantano, playa, orilla de
+  lago) o en **bahía** (agua de ≤ 6 u), la especie se elige solo entre
+  las **monturas de agua o anfibias cuya favorita son los peces**
+  (`SpawnTable.isShoreMount`), con sus pesos de hora y de región:
+  - en el humedal (tierra), solo las **anfibias** (se pueden bajar al
+    suelo seco): el **Guardián del juncal** (#063, dormilón: no huye);
+  - en la bahía, las anfibias y las de agua que nadan: Guardián de la
+    bahía (#027), Guardián del juncal (#063), Selkie (#082), Nāga del
+    templo (#116) y Carpa-dragón (#124).
+- Si no hay ninguna (otro hábitat), la ranura sigue como siempre. El
+  azar de la ranura no cambia (mismo orden de tiradas): solo se filtra
+  la lista, así que sigue siendo **determinista por semilla** y el id
+  de 32 bits es el mismo.
+- Con ~5,3 criaturas por celda de 256 u, en una costa hay del orden de
+  una montura de agua por cada celda cuya ranura 0 cae en la orilla: a
+  < 400 u (el radio de activación) de cualquier playa o pantano suele
+  haber alguna. Aparecen con el fundido de siempre.
+- **Cómo se doma** (§17): con **peces** (caña: 3 palos y 2 cuerdas;
+  `pesca_y_cocina.md`). Pescado crudo en la mano junto a ella (< 8 u,
+  también nadando o desde la orilla): +1 corazón cada uno; con 3,
+  mantén H. Las territoriales (Nāga, Carpa-dragón, Guardián de la
+  bahía) también se rinden tras una pelea (§17.3).
+- Costo: ninguno nuevo (sin consultas extra al mundo; el filtro es una
+  lista de a lo más 10 especies por ranura 0).
+
 ### 5.2 Cerebro (IA barata)
 
 Máquina de estados chica, decidida a **10 Hz**, con las criaturas
@@ -1047,6 +1085,23 @@ después; no se duplica.
   - conocida: dibujo en **sepia** con sus datos;
   - vinculada: a **color**, con sus técnicas (fase 6) y cómo crece.
 - Las reservadas de la fase 10 muestran solo el número y «???».
+
+#### 8.2.1 Pista de las montables (2026-12-08)
+
+Para que el Códice dé un camino a cada montura (pedido del dueño: no
+sabía cómo conseguir una acuática), la ficha de **toda especie montable
+hecha** muestra, aunque esté en «???» (`Codex.hints`):
+
+- «Montura de agua / de tierra / de aire / anfibia (agua y tierra) ·
+  vive en …» con sus hábitats en palabras del jugador (bosques, picos,
+  mar poco hondo de la costa, bahías, praderas, tierra seca, tierras
+  frías, pantanos y orillas, rocas y colinas);
+- las de agua y las anfibias, además, con qué se doman: «Se doma con
+  peces (pesca con caña)» si su favorita son los peces; si no (algas),
+  «acepta peces o bayas (más lento)», porque las algas aún no se pueden
+  dar.
+
+El nombre sigue en «???» hasta verla (§8.1).
 - Con el libro abierto el juego sigue (coop) y la UI respeta su
   presupuesto (§21.5 del paraguas: ≤ 1 ms con la UI abierta).
 

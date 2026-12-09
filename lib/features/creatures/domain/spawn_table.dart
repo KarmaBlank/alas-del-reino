@@ -53,6 +53,27 @@ class SpawnTable {
   /// Probabilidad de que una ranura esté vacía.
   static const emptyChance = 0.25;
 
+  /// La ranura de la orilla (`criaturas.md` §5.1.1): la 0 de cada celda.
+  /// Si cae en humedal (playa, orilla de lago, pantano) o en bahía, sale
+  /// siempre una montura de agua o anfibia que se doma con peces (la
+  /// comida que el jugador puede darle: la pesca con caña). Así hay un
+  /// camino claro a la montura acuática en cualquier costa.
+  static const shoreSlot = 0;
+
+  /// Puede salir en la ranura de la orilla de [habitat]: montura de agua
+  /// o anfibia, favorita los peces y que pueda estar ahí (en el humedal,
+  /// que es tierra, solo las anfibias; en la bahía, las que nadan y las
+  /// anfibias).
+  static bool isShoreMount(SpeciesDef s, Habitat habitat) {
+    if (s.favorite != Food.fish) return false;
+    final amphibious = s.mount == MountKind.amphibious;
+    return switch (habitat) {
+      Habitat.wetland => amphibious,
+      Habitat.bay => amphibious || (s.mount == MountKind.water && s.aquatic),
+      _ => false,
+    };
+  }
+
   static (int, int, int) cellOf(Vector3 p) => (
     (p.x / cellSize).floor(),
     (p.y / cellSize).floor(),
@@ -114,7 +135,16 @@ class SpawnTable {
     );
     final habitat = habitatAt(pos);
     if (habitat == null) return null;
-    final options = candidates(habitat, phase, cultureAt?.call(pos));
+    var options = candidates(habitat, phase, cultureAt?.call(pos));
+    // La ranura de la orilla (§5.1.1): en humedal o bahía es una montura
+    // de agua que se doma con peces. Mismo azar: solo filtra la lista.
+    if (slot == shoreSlot) {
+      final shore = [
+        for (final o in options)
+          if (isShoreMount(o.$1, habitat)) o,
+      ];
+      if (shore.isNotEmpty) options = shore;
+    }
     if (options.isEmpty) return null;
     var total = 0.0;
     for (final o in options) {

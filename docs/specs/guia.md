@@ -96,6 +96,12 @@ cruzando volando el rayo dorado de un santuario despierto (y la revancha,
 igual desde el podio); N abandona la carrera en curso o, si no hay,
 pide otro circuito (`coop_loop.md` §3.1).
 
+**Montura de agua** (pedido del dueño, 2026-12-08: «no sé cómo
+conseguir una montura acuática»): la sección Criaturas suma la línea
+«Montura de agua: en pantanos, orillas y bahías de la costa; se doma con
+peces (pesca con caña) · el Códice dice dónde vive cada una»
+(`criaturas.md` §5.1.1 y §8.2.1).
+
 **Zoom a pie** (pedido del dueño, 2026-12-06): a pie la rueda recorre la
 barra, así que **Mayús + rueda** hace zoom siempre (volando, la rueda
 sola sigue haciendo zoom). Si una tecla cambia en un spec, se
