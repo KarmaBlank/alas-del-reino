@@ -113,7 +113,9 @@ Las dos van en la mano derecha (herramienta, de a 1).
   u, el alcance de la huerta) se ve el recuadro verde y «Clic  Poner
   tierra para arar aquí»; el clic gasta **una** tierra y pone una capa
   ancha y baja (`PlotRules.soilRadius` 0,6, hasta 0,12 u) que cubre la
-  celda: queda arable. Si estás parado encima: «Hazte a un lado». El
+  celda: queda arable. Si estás parado encima (a menos de 0,6 u del
+  centro), la celda sale en rojo con «Hazte a un lado para poner la
+  tierra» antes del clic, y el clic no gasta nada. El
   guardia de la huerta no la frena. Si con el pico se **suma
   tierra** encima (clic con tierra en la mano, `picar.md`), la celda se
   vuelve arable y la tierra se ve en el suelo. Pasto, tierra y barro se

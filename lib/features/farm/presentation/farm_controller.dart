@@ -475,8 +475,12 @@ class FarmController {
             ? _groundProblem(base, i, j)
             : null;
         if (why != null) {
-          _setHint('Clic  Poner tierra para arar aquí');
-          _showCells([(i, j)], base, (k) => true);
+          // Parado encima: en rojo y avisado antes del clic.
+          final onIt = _onCell(base, i, j);
+          _setHint(onIt
+              ? 'Hazte a un lado para poner la tierra'
+              : 'Clic  Poner tierra para arar aquí');
+          _showCells([(i, j)], base, (k) => !onIt);
         } else {
           _setHint(_followHint());
           _view?.showCells(const [], 0);
@@ -762,13 +766,17 @@ class FarmController {
   /// Con tierra en la mano sobre una celda de arena o nieve: la cubre con
   /// una capa ancha y baja de tierra (una sola tierra) y queda arable
   /// (§4.2). false si esa celda no pide tierra.
+  /// Estás parado sobre la celda (la capa de tierra te cubriría los pies).
+  bool _onCell(BuildBase b, int i, int j) =>
+      _cell(b, i, j).at.distanceTo(_pos) < PlotRules.soilRadius;
+
   bool _putSoil(({int base, int i, int j}) a) {
     final b = build().bases[a.base];
     final add = addSoil;
     if (b == null || add == null) return false;
     if (_groundProblem(b, a.i, a.j) == null) return false;
     final c = _cell(b, a.i, a.j);
-    if (c.at.distanceTo(_pos) < 0.6) {
+    if (_onCell(b, a.i, a.j)) {
       camp.say('Hazte a un lado para poner la tierra');
       return true;
     }
