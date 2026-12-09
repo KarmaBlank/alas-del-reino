@@ -556,8 +556,8 @@ Pedido para probar en release: «volé un rato y no encontré ninguno».
     volando, girada hacia él);
   - a pie, en el suelo junto a él (como el viaje rápido: sin caída), con
     el ave al lado.
-  Otra vez F11 antes de 30 s pasa al siguiente (desde §12, por los tres
-  reinos: §12.6). Sin `--prueba` la tecla no hace nada.
+  Otra vez F11 pasa al siguiente (desde §12, por los tres reinos y sin
+  repetir: §12.6, §12.6.1). Sin `--prueba` la tecla no hace nada.
 
 ## 12. Titanes en todo el planeta: tierra, mar y cielo (Aprobado, 2026-12-08)
 
@@ -591,8 +591,8 @@ encima y se guían.
 | Tierra | Duna andante | muy baja y ancha, color arena, matas secas |
 | Mar | Isla nadadora | caparazón ancho y chato que asoma como una isla con pasto y rocas; aletas |
 | Mar | Caracola errante | caparazón en cono alto que asoma como un peñón; aletas |
-| Cielo | Manta de nubes | muy chata y ancha, aletas enormes que baten lento |
-| Cielo | Ballena de viento | larga y alta, aletas medianas, cola larga |
+| Cielo | Manta de nubes | ancha, con un lomo central que sube hasta una plaza chica (~110 u: se cruza en ~25 s), franja oscura por el lomo, manchas claras, nubecitas pegadas, aletas enormes que baten lento |
+| Cielo | Ballena de viento | larga y alta, lomo central, aletas medianas, cola larga, el mismo dibujo |
 
 - Todos usan el mismo esqueleto de 12 articulaciones (§7.2: una malla con
   *skinning*, cerca y lejos con fundido). Los de mar y cielo llevan
@@ -613,7 +613,8 @@ encima y se guían.
   sobre el mar (lo más bajo, las aletas, ~30 u más arriba: ≥ 40 u sobre
   las nubes), o a ≥ 120 u sobre el suelo donde las montañas pasan de la
   capa. Sube antes de una loma (mira 300 u adelante). Aletas que baten
-  (ciclo de 14 s) y se inclinan al girar.
+  (ciclo de 14 s). Al girar se inclina poco (≤ 3,4°) y despacio: con más
+  el lomo se volcaba y el horizonte parecía saltar.
   - Desde el suelo casi no se ve el cuerpo (las nubes lo tapan): lo que se
     nota es la sombra.
   - Para llegar hay que subir con el ave por encima de las nubes (nivel de
@@ -634,6 +635,12 @@ encima y se guían.
   cielo, en línea a un punto a 2–8 km (sin mapa, al instante).
 
 ### 12.4 Se ven pronto (como §11.1)
+
+El primero del cielo empieza a 900 u del inicio y le pasa **por encima**
+a los ~5 min (su gran sombra cruza el lugar donde empezaste), y sigue
+2 km más allá. Cuando uno del cielo viene a la vista, también pasa por
+encima del viajero.
+
 
 Cada 10 s, el más cercano no visto de cada reino a ≤ 12 km viene hacia
 el viajero: tierra, si camina en su continente; mar, si hay agua honda a
@@ -676,6 +683,17 @@ de cielo, luego el de mar, y sigue con los siguientes.
 - **Se leen como animales**: la piel (patas, cuello, cabeza, cola)
   contrasta con el caparazón en cada especie (la Guardaescarcha, azul
   profundo bajo el caparazón nevado), y ojos grandes con aro claro.
+- **El ave sola va con el lomo**: posada en un titán, el lomo la lleva
+  como al viajero (antes el titán se iba y el ave quedaba flotando: no se
+  podía volver a montar). Al abrir el panel o empezar el rito, si el ave
+  está a ≤ 6 u de la piedra, se aparta 8 u del otro lado.
+- **El panel habla según el reino**: tierra «Ir hacia donde miras / Por
+  los valles de su continente»; mar «Nadar hacia donde miras / Por los
+  mares hondos»; cielo «Volar hacia donde miras / Sobre las nubes, por
+  todo el cielo».
+- **F11 no repite**: rota tierra → cielo → mar y en cada reino va al más
+  cercano no visitado; vuelve a empezar al pasar por todos.
+- **Pasto pegado al lomo** (hundido 1,5 u en su cara).
 - **Polvo de las pisadas más suave** (opacidad 0,32, crece hasta ×2,4):
   de cerca hacía una pared gris semitransparente junto al cuerpo.
 
