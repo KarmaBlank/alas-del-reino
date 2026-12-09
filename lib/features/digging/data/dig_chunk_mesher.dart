@@ -85,6 +85,7 @@ DigChunkMesh buildDigChunk(
     final len = o.center.length;
     switch (o.kind) {
       case DigOpKind.dig:
+      case DigOpKind.carve:
         lo = math.min(lo, len - o.radius - 0.3);
       case DigOpKind.add:
         hi = math.max(hi, len + o.radius + 0.3);

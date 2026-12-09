@@ -27,7 +27,7 @@ Se apoya en `terrain_voxels.md` (el terreno como densidad facetada),
 ## 1. Qué se ve
 
 - Con el **pico** en la mano, el clic da un tajo de arriba abajo. Pega
-  donde miras (a tu alcance) y **resta una esfera** de ~0,35 u: queda un
+  donde miras (a tu alcance) y **saca una esfera** de 0,25 u: queda un
   **cráter redondeado, chico y facetado**, del mismo color del suelo de
   alrededor (y de lo que hay debajo a medida que se ahonda: tierra,
   piedra, arena…). Nunca una cuadrícula ni cubitos.
@@ -141,20 +141,29 @@ construcción (los bloques siguen siendo el cimiento de las piezas,
   lo que se ve). La densidad natural en un punto `p` es
   `base(p̂) − |p|`: positiva adentro (sólido), negativa afuera (aire).
 - Cada operación cambia la densidad, **en orden**:
-  - **Cavar** (pico): `f ← f − h·w(p)`;
+  - **Picar** (pico, desde 2026-12-09): `f ← min(f, |p − c| − R)`, con
+    `R = 0,25` (código 4, `carve`). Saca la esfera **entera**, así cada
+    golpe ahonda lo mismo a cualquier hondura: ~0,33 u (apunta 0,08 u
+    adentro de lo que miras). La prueba en juego del 2026-12-09 lo pidió:
+    con la resta suave de abajo, cada golpe dejaba la densidad más
+    empinada y el hoyo se estancaba (0,18 u el primero, 0,05 a 1,5 u de
+    hondo; un túnel avanzaba 1,4 u en 60 golpes). `minar_test`;
+  - **Cavar** (la v1 del pico; queda para los mundos guardados antes y
+    para el agua de celdas): `f ← f − h·w(p)`;
   - **Sumar** (material en la mano): `f ← f + h·w(p)`;
   - **Aplanar** (azada, clic derecho): `f ← f + w(p)·((plano − |p|) − f)`;
   - **Solo cortar** (aplanar sin tierra para rellenar, §1.1):
     `f ← f + w(p)·min(0, (plano − |p|) − f)` (código 3, `flatCut`);
 
   con `w(p) = (1 − (|p − c| / R)²)²` dentro de la esfera de centro `c` y
-  radio `R` (0 afuera): suave, sin bordes. Pico: `R = 0,35`, `h = 0,35`
-  (un cráter de ~0,7 u de ancho y ~0,35 de hondo). Aplanar: `R = 1,0`
+  radio `R` (0 afuera): suave, sin bordes. Cavar: `R = 0,35`, `h = 0,35`
+  (un cráter de ~0,7 u de ancho y ~0,2 de hondo). Aplanar: `R = 1,0`
   (antes 0,6: una huerta pedía ~60 tajos) con meseta: `w = s²(3 − 2s)`, `s = clamp(2(1 − |p − c|/R), 0, 1)`
   (1 en la mitad de adentro: deja el plano exacto donde miras y se
   funde hacia afuera).
-- **Cavar y sumar la misma esfera se anulan** (es una suma): rearmar un
-  hoyo con lo que salió de él deja el suelo como estaba.
+- **Cavar y sumar la misma esfera se anulan** (es una suma). Un golpe de
+  pico (`carve`) no se anula así: rearmar un hoyo es rellenarlo con
+  montones o aplanarlo con la azada.
 - Hondura máxima: **2,1 u** bajo la superficie natural (el terreno
   hundido, §5, está a 2,4 u). Más abajo es «roca dura». Hasta 3 u por
   encima para los montículos.
@@ -237,6 +246,8 @@ construcción (los bloques siguen siendo el cimiento de las piezas,
   mina (`granja.md` §9) sigue siendo la otra forma de juntar pedernal y
   cristal.
 - **Roca dura**: a **2,1 u** bajo el suelo natural no se cava más. El
+  último golpe sube su esfera lo justo para que el fondo quede en 2,1 u
+  (`DigOps.carveAt`); con el fondo ahí, el
   golpe suena sordo (el «tock» grave de la piedra), saltan lascas grises
   y abajo dice «Roca dura: no se puede cavar más hondo». Aplanar tampoco
   baja más de ahí (el nivel se recorta).
@@ -430,7 +441,11 @@ Con `--prueba`, al cargar: busca cerca del inicio una ladera de pasto
 (pradera o loma, 8–20° de caída, sin agua) y lleva ahí al viajero. Pasa
 por seis vistas fijas y escribe en `estado.txt` el nombre de cada una
 cuando está lista (un script de afuera saca la foto, como
-`--prueba-obra`, `foto_aplanar.ps1`); al final, «fin»:
+`--prueba-obra`, `foto_aplanar.ps1`); al final, «fin». Las vistas son
+de 3.ª persona y con la herramienta del paso en la mano (azada al
+aplanar, pico al minar). El cuadro que se aplana va en los ejes de la
+grilla de la base que se funda ahí, así coincide con las celdas de la
+huerta:
 
 1. `antes`: la ladera intacta, de costado.
 2. `aplanado`: después de nivelar 4 × 4 u al nivel del centro con
@@ -438,9 +453,10 @@ cuando está lista (un script de afuera saca la foto, como
    paga el relleno).
 3. `huerta`: con una base fundada ahí y la huerta arada en lo
    aplanado.
-4. `zanja`: 4 u más arriba, una zanja de 1,5 u de largo y 1 u de hondo
-   picada con golpes de pico de verdad (`digAt`), con un **pozo** en el
-   medio picado hasta la roca dura.
+4. `zanja`: 4 u más arriba, primero un **pozo** picado hasta la roca
+   dura (se anota cada capa desde el pasto) y alrededor una zanja de
+   1,5 u de largo y 1 u de hondo, con golpes de pico de verdad
+   (`digAt`). El viajero al borde, con el pico en la mano.
 5. `tunel`: un túnel de ~2,5 u hacia adentro de la loma desde la pared
    alta de la zanja, picado como un jugador (rayo desde el ojo, golpe,
    avanzar).
@@ -453,7 +469,7 @@ rellenado (u³) y lo que entró y salió de la mochila, la diferencia de
 alturas que queda en el cuadro (≤ 0,05 u), la capa de arriba en 9 puntos
 (tierra), cuántas celdas de la huerta se pueden arar (todas las del
 cuadro); lo que dio el pozo capa por capa (tierra arriba, piedra abajo,
-pedernal) y a qué hondura llegó la roca dura (2,1 u ± 0,15); el largo
+pedernal) y a qué hondura llegó la roca dura (2,1 u ± 0,1); el largo
 del túnel, aire en su eje y techo sólido encima; y lo que se movió el
 viajero y la cámara parados en el hoyo (≤ 1 mm por cuadro), con «bien»
 o «falla» en cada línea.

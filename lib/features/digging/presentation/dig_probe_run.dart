@@ -31,7 +31,11 @@ class _DigProbeRun {
       // La cámara después de todo lo demás (construcción la suelta cada
       // cuadro).
       _hooked = true;
-      c.camp.frameHooks.add((_) => _camera());
+      final previous = c.game.onBuildFrame;
+      c.game.onBuildFrame = (dt) {
+        previous?.call(dt);
+        _camera();
+      };
     }
     final t = _clock - _at;
     switch (_phase) {
@@ -47,6 +51,8 @@ class _DigProbeRun {
           return;
         }
         _put(_center + _across * (half + 1.6));
+        final hoe = c.levelTool;
+        if (hoe != null) _hold(hoe);
         _view();
         _next();
       case 1:
@@ -57,6 +63,8 @@ class _DigProbeRun {
       case 2:
         if (t > 2) {
           _flatten();
+          // Parado en lo aplanado, de cara a la loma, con la azada.
+          _put(_sq(half - 0.6, half - 0.6));
           _next();
         }
       case 3:
@@ -77,11 +85,14 @@ class _DigProbeRun {
         }
       case 6:
         if (t > 2) {
+          _hold(DigItems.pico);
           _mine();
           _next();
         }
       case 7:
         if (t > 1) {
+          // Al borde de la zanja, del lado bajo, con el pico.
+          _put(_at2(_mineAlong + 0.75, 1.3) * 1.0);
           _viewTrench();
           _next();
         }
@@ -132,7 +143,23 @@ class _DigProbeRun {
   void _camera() {
     final eye = _eye, look = _look;
     if (eye == null || look == null) return;
+    // En 3.ª persona: se ve al viajero con la herramienta (en 1.ª la
+    // mano tapa la foto).
+    if (c.game.firstPersonAmount > 0.5 && _clock - _zoomedAt > 0.6) {
+      _zoomedAt = _clock;
+      c.game.zoom(1);
+    }
     c.game.followOverride(eye, (look - eye)..normalize(), 1);
+  }
+
+  double _zoomedAt = -1;
+
+  /// Pone [id] en la mano (lo trae a la barra; si no hay, lo da).
+  void _hold(String id) {
+    final inv = c.camp.inventory;
+    if (inv.count(id) == 0) inv.add(id, 1);
+    final slot = inv.bringToBar(id, swapWith: () => 7);
+    if (slot != null) c.camp.select(slot);
   }
 
   /// De tres cuartos, del lado bajo: se ve la caída y lo nivelado.
@@ -226,6 +253,14 @@ class _DigProbeRun {
     return true;
   }
 
+  /// La dirección a (x, z) u del centro en los ejes de la grilla de la
+  /// base que se funda ahí (`BaseFrame`: x = arriba × (0,1,0)): el cuadro
+  /// que se aplana coincide con las celdas de la huerta.
+  vm.Vector3 _sq(double x, double z) {
+    final (e1, e2) = _axes(_up);
+    return (_center + e1 * x + e2 * z).normalized();
+  }
+
   /// La dirección a (a lo largo de la caída, de costado) u del centro.
   vm.Vector3 _at2(double along, double side) =>
       (_center + _down * along + _across * side).normalized();
@@ -243,13 +278,15 @@ class _DigProbeRun {
     _plane = c.surfaceAt(_center.normalized());
     var taps = 0, cutOnly = 0;
     var cut = 0.0, fill = 0.0, dev = 0.0;
+    // Lo alto primero (corta y junta tierra), después lo bajo (rellena).
+    double heightAt((double, double) q) => c.surfaceAt(_sq(q.$1, q.$2));
     final spots = <(double, double)>[
       for (var i = -3; i <= 3; i++)
         for (var j = -3; j <= 3; j++) (i * 0.7, j * 0.7),
-    ]..sort((a, b) => a.$1.compareTo(b.$1)); // lo alto primero
+    ]..sort((a, b) => heightAt(b).compareTo(heightAt(a)));
     for (var pass = 0; pass < 4; pass++) {
-      for (final (along, side) in spots) {
-        final d = _at2(along, side);
+      for (final (x, z) in spots) {
+        final d = _sq(x, z);
         final s = c.surfaceAt(d);
         if ((s - _plane).abs() < 0.02) continue;
         final r = c.flattenAt(d * s, _plane);
@@ -280,7 +317,7 @@ class _DigProbeRun {
     final seen = <String>{};
     for (final a in [-1.5, 0.0, 1.5]) {
       for (final b in [-1.5, 0.0, 1.5]) {
-        final m = c.topAt(_at2(a, b));
+        final m = c.topAt(_sq(a, b));
         if (m == DigMaterial.soil) soil++;
         seen.add(m.name);
       }
@@ -293,7 +330,7 @@ class _DigProbeRun {
     var dev = 0.0;
     for (var i = -8; i <= 8; i++) {
       for (var j = -8; j <= 8; j++) {
-        final d = _at2(i * half / 8, j * half / 8);
+        final d = _sq(i * half / 8, j * half / 8);
         dev = math.max(dev, (c.surfaceAt(d) - _plane).abs());
       }
     }
@@ -341,10 +378,11 @@ class _DigProbeRun {
       final s = c.surfaceAt(d);
       if (base - s >= depth) break;
       final center = d * (s - 0.08);
-      final deep =
-          base - (s - 0.08) + DigOps.pickAmount > DigController.maxDepth;
+      if (DigOps.carveAt(center, base) == null) {
+        c.digAt(center, at: d * s); // el «tock» y el aviso
+        return (got: got, hard: base - s);
+      }
       final m = c.digAt(center, at: d * s);
-      if (deep) return (got: got, hard: base - s);
       if (m != null) got.add((m, base - s));
     }
     return (got: got, hard: null);
@@ -353,17 +391,19 @@ class _DigProbeRun {
   void _mine() {
     final inv = c.camp.inventory;
     final flint0 = inv.count(Items.pedernal);
+    // Primero el pozo en el medio, hasta la roca dura: se ven todas las
+    // capas desde el pasto.
+    final pit = _digDown(_at2(_mineAlong, 0), 9);
     // Zanja: 7 columnas de 0,25 u de costado, 1 u de hondo.
     var hits = 0;
     for (var k = -3; k <= 3; k++) {
+      if (k == 0) continue;
       hits += _digDown(_at2(_mineAlong, k * 0.25), 1.0).got.length;
     }
     final trenchFloor = c._baseAtDir(_at2(_mineAlong, 0.6)) -
         c.surfaceAt(_at2(_mineAlong, 0.6));
     _check(trenchFloor > 0.8,
         'Zanja: $hits golpes que cavaron, fondo a ${trenchFloor.toStringAsFixed(2)} u');
-    // Pozo en el medio, hasta la roca dura.
-    final pit = _digDown(_at2(_mineAlong, 0), 9);
     final runs = <String>[];
     DigMaterial? last;
     var n = 0;
@@ -393,7 +433,7 @@ class _DigProbeRun {
         pit.got.last.$1 == DigMaterial.stone;
     _check(layersOk, 'Pozo, capa por capa: ${runs.join(', ')}');
     final hard = pit.hard;
-    _check(hard != null && (hard - DigController.maxDepth).abs() < 0.35,
+    _check(hard != null && (hard - DigController.maxDepth).abs() < 0.1,
         'Roca dura a ${hard?.toStringAsFixed(2) ?? '—'} u bajo el suelo natural (2,1)');
     _lines.add('       pedernal: +${inv.count(Items.pedernal) - flint0}');
     _tunnel();

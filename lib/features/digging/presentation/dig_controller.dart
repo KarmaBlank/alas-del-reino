@@ -489,8 +489,10 @@ class DigController {
       if (toInventory) camp.say('Aquí hay agua');
       return null;
     }
-    // Hondura máxima (§2): el fondo del cráter no pasa de 2,1 u.
-    if (g.radius - len + DigOps.pickAmount > maxDepth) {
+    // Hondura máxima (§3.1): el fondo no pasa de 2,1 u bajo el suelo
+    // natural; el último golpe sube su esfera para llegar justo (`DigOps.carveAt`).
+    final carve = DigOps.carveAt(center, g.radius);
+    if (carve == null) {
       if (toInventory) camp.say('Roca dura: no se puede cavar más hondo');
       _thud(DigMaterial.stone, false);
       return null;
@@ -521,7 +523,7 @@ class DigController {
       return null;
     }
     _damage.remove(key);
-    _submit(DigOp.dig(center));
+    _submit(carve);
     particles
       ..chips(from, out, up, color: tint, count: 8, speed: 0.9, size: 2)
       ..dust(from, up);
@@ -536,8 +538,8 @@ class DigController {
     return m;
   }
 
-  /// Hondura máxima bajo la superficie natural (§2).
-  static const maxDepth = 2.1;
+  /// Hondura máxima bajo la superficie natural (§3.1).
+  static const maxDepth = DigOps.maxDepth;
 
   /// Suma una esfera de [m] en [center]. false si no se puede (agua, muy
   /// alto o encima del viajero).

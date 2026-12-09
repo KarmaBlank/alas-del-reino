@@ -7,8 +7,11 @@ import 'voxel_grid.dart';
 
 /// Qué hace una operación (`picar.md` §2). El índice es el código que se
 /// guarda: no reordenar. [flatCut] aplana sin rellenar (no alcanzó la
-/// tierra, §1.1).
-enum DigOpKind { dig, add, flat, flatCut }
+/// tierra, §1.1). [carve] es el golpe del pico desde 2026-12-09: saca una
+/// esfera entera (`min`), así cada golpe ahonda lo mismo a cualquier
+/// hondura; [dig] (resta suave) queda para los mundos guardados antes y
+/// para el agua de celdas.
+enum DigOpKind { dig, add, flat, flatCut, carve }
 
 /// Una operación sobre la densidad del suelo (`picar.md` §2): cavar o
 /// sumar una esfera, o aplanar al plano [plane] (un radio). Dart puro; es
@@ -23,6 +26,17 @@ class DigOp {
           double amount = DigOps.pickAmount}) =>
       DigOp(DigOpKind.dig, c.x, c.y, c.z, radius, amount,
           material: DigMaterial.air);
+
+  /// Un golpe del pico (§2): saca la esfera de radio [radius].
+  factory DigOp.carve(Vector3 c, {double radius = DigOps.carveRadius}) => DigOp(
+    DigOpKind.carve,
+    c.x,
+    c.y,
+    c.z,
+    radius,
+    0,
+    material: DigMaterial.air,
+  );
 
   /// Sumar [m] donde miras.
   factory DigOp.add(Vector3 c, DigMaterial m,
@@ -64,6 +78,15 @@ class DigOp {
   /// Aplica la operación a la densidad [f] en el punto (px, py, pz) a
   /// distancia [len] del centro del planeta.
   double apply(double f, double px, double py, double pz, double len) {
+    if (kind == DigOpKind.carve) {
+      // La distancia con signo a la esfera (> 0 afuera): el suelo queda
+      // con la menor. Un poco más allá del radio también, para que la
+      // malla corte el borde donde va.
+      final dx = px - x, dy = py - y, dz = pz - z;
+      final d = math.sqrt(dx * dx + dy * dy + dz * dz);
+      if (d >= radius + VoxelGrid.layer) return f;
+      return math.min(f, d - radius);
+    }
     final w = weight(px, py, pz);
     if (w == 0) return f;
     switch (kind) {
@@ -75,6 +98,8 @@ class DigOp {
         return f + w * ((plane - len) - f);
       case DigOpKind.flatCut:
         return f + w * math.min(0.0, (plane - len) - f);
+      case DigOpKind.carve:
+        return f;
     }
   }
 
@@ -125,6 +150,25 @@ class DigOps {
 
   /// El pico (§2): R y alto de la esfera.
   static const pickRadius = 0.35, pickAmount = 0.35;
+
+  /// El golpe del pico desde 2026-12-09 (§2): la esfera que saca.
+  static const carveRadius = 0.25;
+
+  /// La roca dura (§3.1): hondura máxima bajo el suelo natural.
+  static const maxDepth = 2.1;
+
+  /// El golpe del pico apuntado a [center] (0,08 u adentro de lo que
+  /// miras) con el suelo natural a [natural] (un radio). Cerca de la roca
+  /// dura la esfera sube lo justo para que el fondo quede en [maxDepth];
+  /// null si el fondo ya está ahí (§3.1).
+  static DigOp? carveAt(Vector3 center, double natural) {
+    final len = center.length;
+    final depth = natural - len;
+    if (depth >= maxDepth + 0.05) return null;
+    if (depth + carveRadius <= maxDepth) return DigOp.carve(center);
+    final up = center / len;
+    return DigOp.carve(up * (natural - (maxDepth - carveRadius)));
+  }
 
   /// Aplanar (§1.1): R (plano exacto en la mitad de adentro).
   static const flatRadius = 1.0;
@@ -453,6 +497,13 @@ class DigOps {
     var added = false;
     var dug = 0.0;
     for (final o in ops) {
+      if (o.kind == DigOpKind.carve) {
+        // La pared del golpe (en el borde el peso ya es 0) es cavada.
+        final dx = px - o.x, dy = py - o.y, dz = pz - o.z;
+        final r = o.radius + 0.1;
+        if (dx * dx + dy * dy + dz * dz <= r * r) dug = 1;
+        continue;
+      }
       final w = o.weight(px, py, pz);
       if (w == 0) continue;
       switch (o.kind) {
@@ -462,6 +513,7 @@ class DigOps {
             added = true;
           }
         case DigOpKind.dig:
+        case DigOpKind.carve:
           if (w > dug) dug = w;
         case DigOpKind.flat:
         case DigOpKind.flatCut:
