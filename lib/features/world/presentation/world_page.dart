@@ -462,6 +462,8 @@ class _WorldPageState extends State<WorldPage> {
     // (`picar.md`, `granja.md` §4.2): el cantero quedaba colgando.
     _dig.guards.add(
         (c, r) => _farm.plotNear(c, r + 0.3) ? 'Hay huerta aquí' : null);
+    // Arena y nieve no se aran sin tierra encima (`granja.md` §4.2).
+    _farm.groundTop = _dig.topAt;
     _game.onMusicFrame = _music.frame; // música (`audio.md` §8)
     // Objetivo único de la E (`recursos.md` §5.1): lo de cada sistema.
     _camp.offerSources.addAll([

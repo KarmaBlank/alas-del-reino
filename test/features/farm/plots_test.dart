@@ -2,6 +2,7 @@ import 'package:alas_del_reino/features/building/domain/base_grid.dart';
 import 'package:alas_del_reino/features/building/domain/build_state.dart';
 import 'package:alas_del_reino/features/building/domain/pieces.dart';
 import 'package:alas_del_reino/features/building/domain/plants.dart';
+import 'package:alas_del_reino/features/digging/domain/dig_materials.dart';
 import 'package:alas_del_reino/features/farm/domain/farm_authority.dart';
 import 'package:alas_del_reino/features/farm/domain/farm_items.dart';
 import 'package:alas_del_reino/features/farm/domain/farm_state.dart';
@@ -262,5 +263,15 @@ void main() {
     expect(PlotRules.near(keys, c + 0.2, c + 0.2, 0.3), isTrue);
     expect(PlotRules.near(keys, c + 0.25, c + 0.25, 0.3), isFalse);
     expect(PlotRules.near(const [], 0, 0, 5), isFalse);
+  });
+
+  test('arena y nieve piden tierra encima; lo demás se ara', () {
+    expect(PlotRules.groundProblem(DigMaterial.sand),
+        'Arena: pon tierra para arar');
+    expect(PlotRules.groundProblem(DigMaterial.snow),
+        'Nieve: pon tierra para arar');
+    for (final m in [DigMaterial.sod, DigMaterial.soil, DigMaterial.mud]) {
+      expect(PlotRules.groundProblem(m), isNull, reason: '$m');
+    }
   });
 }

@@ -4,6 +4,7 @@ import '../../building/domain/base_grid.dart';
 import '../../building/domain/build_state.dart';
 import '../../building/domain/pieces.dart';
 import '../../building/domain/plants.dart';
+import '../../digging/domain/dig_materials.dart';
 
 /// Números de la huerta (`granja.md` §3–§4).
 abstract final class PlotRules {
@@ -73,6 +74,14 @@ abstract final class PlotRules {
     }
     return false;
   }
+
+  /// Por qué no se ara un suelo cuya capa de arriba es [top] (§4.2):
+  /// arena y nieve piden tierra encima (sumada con el pico). null: se ara.
+  static String? groundProblem(DigMaterial top) => switch (top) {
+        DigMaterial.sand => 'Arena: pon tierra para arar',
+        DigMaterial.snow => 'Nieve: pon tierra para arar',
+        _ => null,
+      };
 
   static (double, double) center(int i, int j) =>
       ((i + 0.5) * BaseRules.cell, (j + 0.5) * BaseRules.cell);

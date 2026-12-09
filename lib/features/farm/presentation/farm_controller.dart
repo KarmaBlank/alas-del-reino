@@ -716,8 +716,21 @@ class FarmController {
         PlotRules.key(i, j): !_state.plotsOf(base.id)
                 .containsKey(PlotRules.key(i, j)) &&
             PlotRules.blocked(b, base.id, i, j) == null &&
-            _cell(base, i, j).ground,
+            _cell(base, i, j).ground &&
+            _groundProblem(base, i, j) == null,
     };
+  }
+
+  /// La capa de arriba del suelo en una dirección (el pico: arena, nieve
+  /// o la tierra sumada encima). La engancha `world_page`.
+  DigMaterial Function(vm.Vector3 dir)? groundTop;
+
+  /// Arena o nieve sin tierra encima (§4.2). Se mira cada vez: sumar
+  /// tierra con el pico la vuelve arable.
+  String? _groundProblem(BuildBase base, int i, int j) {
+    final top = groundTop;
+    if (top == null) return null;
+    return PlotRules.groundProblem(top(_cell(base, i, j).at));
   }
 
   String _tillProblem(BuildBase base, int i, int j) {
@@ -729,6 +742,8 @@ class FarmController {
           ? 'No se ara en el agua'
           : 'Muy empinado';
     }
+    final g = _groundProblem(base, i, j);
+    if (g != null) return g;
     return 'No se puede arar aquí';
   }
 

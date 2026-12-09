@@ -98,6 +98,14 @@ Las dos van en la mano derecha (herramienta, de a 1).
   sombra deja ~×0,4. Por eso el color es el #5a3d26 ×0,6 (0,21/0,14/
   0,085): tal cual se veía tostado claro (~#c8a070) y pasado a lineal,
   negro (prueba del 2026-12-08).
+- **Arena y nieve no se aran**: la azada se niega con «Arena: pon
+  tierra para arar» / «Nieve: pon tierra para arar» y la celda sale en
+  naranja en el recuadro. Se mira la capa de arriba del suelo en el
+  centro de la celda (`DigController.topAt`): si con el pico se **suma
+  tierra** encima (clic con tierra en la mano, `picar.md`), la celda se
+  vuelve arable y la tierra se ve en el suelo. Pasto, tierra y barro se
+  aran como siempre. En coop lo ven igual los dos: los cambios del pico
+  ya se comparten, y la regla sale de ellos y de la semilla.
 - **Picar, aplanar y sumar** (`picar.md`) no tocan el suelo a menos de
   0,3 u de una celda arada (más el radio de la esfera): «Hay huerta
   aquí». Si no, el cantero quedaba colgando sobre el hoyo
