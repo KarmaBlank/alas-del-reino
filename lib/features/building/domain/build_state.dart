@@ -310,11 +310,17 @@ class BuildState {
       return placeGuard?.call(base, def, x, z);
     }
     final slot = BuildGrid.slotOf(def, x, z, yaw, BuildGrid.groundLevel(h + 0.06));
+    // La escalera va sobre un suelo (otra capa de la celda), pero no con un
+    // bloque (§7.1): la clave del bloque de su celda, y al revés.
+    final cross = slot == null ? null : _crossSlot(def, slot);
     final r = _footprint(def);
     for (final p in piecesOf(base)) {
       if (p.id == replacing) continue;
       if (slot != null) {
         if (p.slot == slot) return 'Ya hay algo aquí';
+        if (cross != null && p.slot == cross && _solidCell(p.def) != null) {
+          return 'Ya hay algo aquí';
+        }
         continue;
       }
       // Muebles, establo y corral: chocan entre ellos en su nivel.
@@ -334,6 +340,24 @@ class BuildState {
       }
     }
     return placeGuard?.call(base, def, x, z);
+  }
+
+  /// Si [d] llena su celda: bloque o medio bloque (false) o escalera (true).
+  static bool? _solidCell(PieceDef d) => switch (d.walk) {
+        WalkShape.block || WalkShape.halfBlock => false,
+        WalkShape.stair => true,
+        _ => null,
+      };
+
+  /// La clave de la otra capa que choca con [def] en su celda: la de la
+  /// escalera para un bloque y la de los bloques para una escalera.
+  static String? _crossSlot(PieceDef def, String slot) {
+    final kind = _solidCell(def);
+    if (kind == null) return null;
+    final parts = slot.split(':');
+    if (parts.length != 5 || parts[0] != 'c') return null;
+    parts[3] = '${(kind ? CellLayer.floor : CellLayer.stair).index}';
+    return parts.join(':');
   }
 
   /// Las piezas de un plano que chocan al proyectarlo en [base] (§9.2):
@@ -369,6 +393,9 @@ class BuildState {
       if (slot == null) {
         why = placementProblem(base, p.type, p.x, p.z, p.yaw, h: p.h);
       } else if (built[slot] case final hit?) {
+        why = 'Choca con ${hit.def.name.toLowerCase()}';
+      } else if (built[_crossSlot(def, slot)] case final hit?
+          when _solidCell(hit.def) != null) {
         why = 'Choca con ${hit.def.name.toLowerCase()}';
       } else if (others.contains(slot)) {
         why = 'Choca con otro andamio';

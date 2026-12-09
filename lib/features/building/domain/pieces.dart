@@ -26,6 +26,10 @@ enum CellLayer {
 
   /// Caminos y pavimento: pegados al terreno, sin nivel (§6).
   path,
+
+  /// Escaleras: van encima de un suelo de su celda (§7.1), no con un
+  /// bloque ni con otra escalera.
+  stair,
 }
 
 /// Pestaña del catálogo (`construccion.md` §5.2).
@@ -134,8 +138,9 @@ class PieceDef {
   WalkShape get walk =>
       walkOverride ??
       switch (id) {
-        Pieces.suelo || Pieces.sueloPiedra => WalkShape.slab,
         Pieces.techo => WalkShape.roof,
+        // Todo suelo se pisa (los de sillar y ladrillo también).
+        _ when category == PieceCategory.floors => WalkShape.slab,
         _ => WalkShape.none,
       };
 
@@ -511,6 +516,7 @@ abstract final class Pieces {
       'Escalera de madera',
       Snap.cell,
       {'madera': 3},
+      layer: CellLayer.stair,
       solid: false,
       categoryOverride: PieceCategory.stairs,
       walkOverride: WalkShape.stair,
@@ -521,6 +527,7 @@ abstract final class Pieces {
       'Escalera de sillar',
       Snap.cell,
       {'sillar': 3},
+      layer: CellLayer.stair,
       solid: false,
       categoryOverride: PieceCategory.stairs,
       walkOverride: WalkShape.stair,

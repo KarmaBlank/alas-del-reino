@@ -9,6 +9,7 @@ import '../domain/base_grid.dart';
 import '../domain/build_state.dart';
 import '../domain/pieces.dart';
 import '../domain/plants.dart';
+import '../domain/walk_surfaces.dart';
 import 'piece_meshes.dart';
 
 /// Del estado de las bases a lo que dibuja la escenografía y a lo que choca
@@ -223,6 +224,15 @@ abstract final class PieceRecords {
 
     for (final p in pieces) {
       final d = p.def;
+      // Pisos altos y techos se pisan por arriba; por abajo, saltando, el
+      // cuerpo da contra ellos (§7.1). Las escaleras chocan por el costado
+      // y por detrás, bajo la rampa.
+      if ((d.walk == WalkShape.slab && p.h > BaseRules.wallHeight / 2) ||
+          d.walk == WalkShape.roof) {
+        _ceiling(out, f, p);
+      } else if (d.walk == WalkShape.stair) {
+        _stairSides(out, f, p);
+      }
       if (!d.solid) continue;
       k = d.scale;
       switch (d.id) {
@@ -324,5 +334,49 @@ abstract final class PieceRecords {
       }
     }
     return Float32List.fromList(out);
+  }
+
+  /// Una cápsula entre dos puntos del marco de [p] (x a lo ancho, z a lo
+  /// largo, como `WalkSurfaces.local`) a la altura [y] sobre su pie, en
+  /// unidades del mundo.
+  static void _segment(List<double> out, BaseFrame f, PieceRecord p,
+      double x0, double z0, double x1, double z1, double y, double r) {
+    final c = math.cos(p.yaw), s = math.sin(p.yaw);
+    Vector3 at(double lx, double lz) =>
+        f.toWorld(p.x + lx * c - lz * s, p.z + lx * s + lz * c, p.h + y);
+    final a = at(x0, z0), b = at(x1, z1);
+    final dir = b - a;
+    final len = dir.length;
+    Obstacle((a + b) * 0.5, dir / len, r, halfLength: len / 2).writeTo(out);
+  }
+
+  /// Bajo un piso alto o un techo: tres varas finas, a lo ancho, por debajo
+  /// de lo que se pisa (el que está encima no las toca; el que salta desde
+  /// abajo da la cabeza).
+  static void _ceiling(List<double> out, BaseFrame f, PieceRecord p) {
+    const half = BaseRules.cell / 2, r = 0.03;
+    final roof = p.def.walk == WalkShape.roof;
+    final wp = (id: 0, x: 0.0, z: 0.0, h: 0.0, yaw: 0.0, shape: p.def.walk);
+    // El techo, además, bajo el alero (−z): si no, saltando se agarraba de
+    // él, que queda a un escalón de la cabeza.
+    for (final lz in [if (roof) -0.42, -0.25, 0.0, 0.25]) {
+      final y = roof ? WalkSurfaces.topOf(wp, 0, lz)! - 0.09 : -0.05;
+      _segment(out, f, p, -half + r, lz, half - r, lz, y, r);
+    }
+  }
+
+  /// La escalera (rampa de −z a +z): varas bajas en los costados donde la
+  /// rampa ya pasa de un escalón y atrás, bajo su punta. Quedan por debajo
+  /// de la rampa: el que sube no las toca.
+  static void _stairSides(List<double> out, BaseFrame f, PieceRecord p) {
+    const half = BaseRules.cell / 2, r = 0.06;
+    for (final side in [-1.0, 1.0]) {
+      final x = side * (half - r);
+      _segment(out, f, p, x, -0.12, x, half - r, 0.1, r);
+      _segment(out, f, p, x, 0.1, x, half - r, 0.3, r);
+    }
+    for (final y in [0.1, 0.3]) {
+      _segment(out, f, p, -half + r, half - r, half - r, half - r, y, r);
+    }
   }
 }

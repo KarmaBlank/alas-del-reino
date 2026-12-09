@@ -278,6 +278,43 @@ construcción pone **un piso por base cercana** en
   muebles sólidos **chocan** (cápsulas de `obstacles`, por base, como v1;
   los bloques con 4 cápsulas bajas de su contorno).
 
+### 7.1 Escaleras y choques (2026-12-09, «revisa que se puedan poner escaleras»)
+
+- **Todo suelo se pisa**: los de sillar y ladrillo no entraban a la tabla
+  (`PieceDef.walk` solo conocía los de v1) y en un piso alto de esos se
+  caía al de abajo. Ahora toda pieza de la pestaña Suelos es losa.
+- **Las escaleras van en su propia capa de la celda**
+  (`CellLayer.stair`): se ponen en el terreno, **encima de un suelo**
+  (antes «Ya hay algo aquí», así que dentro de una casa con piso no
+  entraban) y sobre el piso de arriba; contra una pared, en la celda de
+  este lado. No comparten celda con un bloque, un medio bloque ni otra
+  escalera (ni al colocar ni al proyectar un plano).
+- **Escalera, de costado y por detrás**: varas bajas en los dos costados
+  (donde la rampa ya pasa de un escalón) y atrás, bajo la punta. Quedan
+  por debajo de la rampa: el que sube no las toca; de costado o desde
+  atrás ya no se atraviesa.
+- **Pisos altos y techos, desde abajo**: bajo cada suelo de nivel ≥ 1 y
+  cada techo, tres varas finas (radio 0,03) a lo ancho, 0,05 u bajo la
+  losa o 0,09 u bajo el faldón (y una más bajo el alero). Saltando por
+  debajo se da la cabeza y se vuelve a caer; antes el salto (~0,73 u)
+  alcanzaba el piso de arriba y te subía encima. Quien está arriba no
+  las toca.
+- Montado, las patas chocan con lo bajo (cercas, muros, medias paredes:
+  `granja.md` §6.1, c1ca6c3). Montado no se pisa la obra (§7): la
+  montura va por el terreno.
+- Las puertas no se cierran: el hueco siempre deja pasar y el marco no.
+- Para ver las formas: `--choques` (`granja.md` §6.1) dibuja las
+  cápsulas cercanas.
+- Pruebas (`v2_collision_test.dart`): el viajero de verdad
+  (`FlightPhysics`, 120 Hz) camina y corre contra cada pieza: cada pared,
+  ventana y valla en hilera (a pie, montado bajo y alto; de frente, de
+  lado y en diagonal), muebles, postes, bloques; puertas y arco (pasa por
+  el hueco, no por el marco ni la unión); salto bajo cada suelo y techo;
+  escalera en los 4 giros, en el terreno, entre paredes y sobre un suelo
+  (sube y baja caminando y corriendo, sin caerse ni trabarse); de
+  costado; de la escalera a un bloque; resbalar por una pared de 5
+  tramos, pasillo de piso alto, esquina y una casa con puerta.
+
 ## 8. Agua (con la sesión de clima)
 
 - Toda pieza dice si **retiene agua** (`PieceDef.watertight`): bloques,
@@ -541,6 +578,8 @@ en `flutter build windows --release`.
 - Segunda prueba (2026-12-08): Enter avisa qué falta, el plano se suelta
   al proyectar, casas de tierra con terraplén y el kit de `--prueba`
   alcanza para cualquier plano (`guia.md` §6).
+- Escaleras y choques (2026-12-09, §7.1): todo suelo se pisa, escalera
+  sobre un suelo, costados de la escalera y techos desde abajo.
 - Pendiente, en este orden:
   1. Probarlo en `--release` (60 FPS con una casa de ladrillo y la plaza
      a la vista) y mirar a ojo los planos del juego.

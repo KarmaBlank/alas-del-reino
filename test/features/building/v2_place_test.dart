@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:alas_del_reino/features/building/domain/base_grid.dart';
 import 'package:alas_del_reino/features/building/domain/build_authority.dart';
 import 'package:alas_del_reino/features/building/domain/build_grid.dart';
@@ -116,6 +118,61 @@ void main() {
       r.build(Pieces.suelo, c / 2, c / 2, at: _here);
       final b = r.host.bases.values.single.id;
       expect(r.build(Pieces.pared, 1.0, 0, base: b, h: 3 * l), hasLength(1));
+    });
+  });
+
+  group('Escaleras se colocan (§7.1)', () {
+    BuildAim aim(double x, double h, double z, double nx, double ny,
+            double nz, {bool ground = false}) =>
+        (x: x, h: h, z: z, nx: nx, ny: ny, nz: nz, ground: ground);
+    final stair = Pieces.of(Pieces.escalera)!;
+    double flat(double x, double z) => 0;
+
+    test('en el suelo, sobre un suelo y en el piso de arriba', () {
+      final r = _Room();
+      r.build(Pieces.suelo, c / 2, c / 2, at: _here);
+      final b = r.host.bases.values.single.id;
+      // Sobre un suelo del nivel 0 (antes: «Ya hay algo aquí»).
+      expect(r.build(Pieces.escalera, c / 2, c / 2, base: b), hasLength(1));
+      // En el terreno, al lado.
+      expect(r.build(Pieces.escalera, 1.5 * c, c / 2, base: b), hasLength(1));
+      // Arriba: sobre un piso del nivel 1.
+      r.build(Pieces.suelo, 2.5 * c, c / 2, base: b, h: l);
+      expect(r.build(Pieces.escalera, 2.5 * c, c / 2, base: b, h: l),
+          hasLength(1));
+      // Un suelo debajo de una escalera ya puesta también entra.
+      expect(r.build(Pieces.suelo, 1.5 * c, c / 2, base: b), hasLength(1));
+    });
+
+    test('no con un bloque, ni dos escaleras en la misma celda', () {
+      final r = _Room();
+      r.build(Pieces.bloquePiedra, c / 2, c / 2, at: _here);
+      final b = r.host.bases.values.single.id;
+      expect(r.build(Pieces.escalera, c / 2, c / 2, base: b), isEmpty);
+      expect(r.build(Pieces.escalera, 1.5 * c, c / 2, base: b), hasLength(1));
+      expect(r.build(Pieces.escaleraSillar, 1.5 * c, c / 2, base: b),
+          isEmpty);
+      expect(r.build(Pieces.medioMadera, 1.5 * c, c / 2, base: b), isEmpty);
+      // Encima del bloque, en el nivel 1, sí.
+      expect(r.build(Pieces.escalera, c / 2, c / 2, base: b, h: l),
+          hasLength(1));
+    });
+
+    test('el martillo: mirando un suelo, una pared o el piso de arriba', () {
+      // La tapa de un suelo del nivel 0: la escalera va en su celda.
+      var p = BuildGrid.place(stair, aim(0.3, 0.05, 0.3, 0, 1, 0), 0,
+          grid: true, groundAt: flat);
+      expect((p.x, p.z, p.level), (c / 2, c / 2, 0));
+      // La cara de una pared (borde z = 0, mirando a −z): la celda de
+      // este lado, contra la pared.
+      p = BuildGrid.place(stair, aim(0.3, 0.4, -0.03, 0, 0, -1), math.pi,
+          grid: true, groundAt: flat);
+      expect((p.x, p.z, p.level), (c / 2, -c / 2, 0));
+      // La tapa de un piso alto: nivel 1.
+      p = BuildGrid.place(stair, aim(0.3, l + 0.05, 0.3, 0, 1, 0), 0,
+          grid: true, groundAt: flat);
+      expect(p.level, 1);
+      expect(p.h, closeTo(l, 1e-9));
     });
   });
 
