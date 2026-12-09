@@ -9,6 +9,7 @@ import 'features/creatures/presentation/doma_photo.dart';
 import 'features/building/presentation/building_controller.dart';
 import 'features/digging/presentation/dig_controller.dart';
 import 'features/camp/presentation/piedra_photo.dart';
+import 'features/fishing/presentation/nado_photo.dart';
 import 'features/camp/presentation/tala_photo.dart';
 import 'features/colossi/presentation/colossus_controller.dart';
 import 'features/colossi/presentation/colossus_view.dart';
@@ -124,6 +125,14 @@ Future<void> main(List<String> args) async {
     DomaPhoto.dir = args[doma + 1];
     TestMode.on = true;
     DomaPhoto.start();
+  }
+  // `--foto-nado <carpeta>`: flotar, bucear a pie, el oxígeno y el pez a
+  // mano (`pesca_y_cocina.md` §5.2–§5.5, §11).
+  final nado = args.indexOf('--foto-nado');
+  if (nado >= 0 && nado + 1 < args.length) {
+    NadoPhoto.dir = args[nado + 1];
+    TestMode.on = true;
+    NadoPhoto.start();
   }
   // `--prueba-obra [carpeta]`: arma la obra de prueba delante, la recorre
   // a pie y montado, escribe `prueba_obra.txt` y pasa por tres vistas

@@ -116,6 +116,9 @@ class TravelerModel {
   /// `recursos.md` §5.2): se aplican después de [update]. Índice 0, el
   /// lado derecho; 1, el izquierdo. La mano queda a 0,044 bajo el codo.
   Node get torso => _torso;
+
+  /// La cabeza (para medir la línea del agua, `--foto-nado`).
+  Node get head => _head;
   List<Node> get shoulders => _shoulders;
   List<Node> get elbows => _elbows;
   List<Node> get hips => _hips;

@@ -37,6 +37,7 @@ import '../../loop/presentation/loop_controller.dart';
 import '../../loop/presentation/loop_hud.dart';
 import '../../camp/presentation/camp_controller.dart';
 import '../../camp/presentation/piedra_photo.dart';
+import '../../fishing/presentation/nado_photo.dart';
 import '../../camp/presentation/tala_photo.dart';
 import '../../inventory/presentation/inventory_ui.dart';
 import '../../creatures/presentation/doma_photo.dart';
@@ -338,6 +339,7 @@ class _WorldPageState extends State<WorldPage> {
       TalaPhoto.dir != null ||
       DomaPhoto.dir != null ||
       PiedraPhoto.dir != null ||
+      NadoPhoto.dir != null ||
       CloudPhoto.dir != null ||
       WindPhoto.dir != null ||
       CoopController.autoCreate ||

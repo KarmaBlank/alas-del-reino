@@ -1,0 +1,465 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:math' as math;
+
+import 'package:vector_math/vector_math.dart' as vm;
+
+import '../../camp/presentation/camp_controller.dart';
+import '../../flight/domain/flight_state.dart';
+import '../../flight/domain/flight_world.dart';
+import '../../wildlife/presentation/wild_controller.dart';
+import '../../world/presentation/world_game.dart';
+import '../domain/breath.dart';
+import '../domain/fish_school.dart';
+
+/// `--foto-nado <carpeta>` (`pesca_y_cocina.md` §11): con `--prueba`, va
+/// al agua honda más cercana y deja que la física lo ponga a flotar; saca
+/// la línea del agua de costado (3.ª) y en 1.ª persona, bucea con C hasta
+/// el fondo (oxígeno a media y en cero, cuánto duele), y en otro buceo se
+/// acerca despacio a un pez de un cardumen hasta tenerlo a mano
+/// («Agarrar») y luego se aleja (sin aviso). Cada vista se anuncia en
+/// `estado.txt` y lo medido va a `medidas.txt`.
+class NadoPhoto {
+  NadoPhoto._();
+
+  /// Carpeta de las fotos (null: apagado). La pone `main.dart`.
+  static String? dir;
+
+  static NadoPhoto? _run;
+
+  static void start() {
+    if (dir == null || _run != null) return;
+    final run = _run = NadoPhoto._();
+    var last = DateTime.now();
+    Timer.periodic(const Duration(milliseconds: 16), (t) {
+      final now = DateTime.now();
+      final dt = now.difference(last).inMicroseconds / 1e6;
+      last = now;
+      if (!run._tick(dt.clamp(0.0, 0.1))) t.cancel();
+    });
+  }
+
+  double _clock = 0, _at = 0;
+  int _phase = 0;
+  void Function(double dt)? _hook;
+  vm.Vector3? _eye, _look;
+
+  /// Agua honda donde flota y su lado (para la cámara de costado).
+  vm.Vector3? _side;
+  double? _divedAt, _emptyAt, _healthAtEmpty;
+  SchoolFish? _fish;
+  int _tries = 0;
+  bool _logged = false;
+
+  bool _tick(double dt) {
+    final camp = CampController.live;
+    final wild = WildController.live;
+    if (camp == null || wild == null) return true;
+    final game = camp.game;
+    if (!game.loadTimes.containsKey('shaders')) return true;
+    _clock += dt;
+    if (_hook == null || !identical(game.onBuildFrame, _hook)) {
+      final previous = game.onBuildFrame;
+      _hook = (dt) {
+        previous?.call(dt);
+        if (_eye != null) {
+          game.followOverride(_eye, (_look! - _eye!)..normalize(), 1);
+        }
+      };
+      game.onBuildFrame = _hook;
+    }
+    final w = game.flightWorld;
+    final rider = game.localState.rider;
+    final up = rider.position.normalized();
+    switch (_phase) {
+      case 0:
+        // En 3.ª persona y a pie.
+        if (_clock < 12 || game.localState.mounted) return true;
+        if (game.firstPersonAmount > 0.01) {
+          game.zoom(40);
+          return true;
+        }
+        final deep = _deepWater(w, rider.position, 2.5);
+        if (deep == null) return _fail('Sin agua honda (≥ 2,5 u) a < 1500 u.');
+        final d = deep.normalized();
+        _log(
+          'Agua de ${(w.surfaceRadius(d) - w.floorRadius(d)).toStringAsFixed(1)} u '
+          'de hondo a ${deep.distanceTo(rider.position).toStringAsFixed(0)} u '
+          'del inicio.',
+        );
+        _side = _tangent(d);
+        // Encima del agua y quieto: la física lo hunde hasta flotar.
+        rider.position.setFrom(d * (w.surfaceRadius(d) + 0.12));
+        rider.forward = d.cross(_side!).normalized();
+        rider
+          ..speed = 0
+          ..climb = 0
+          ..mode = MotionMode.grounded;
+        _phase = 1;
+        _at = _clock;
+      case 1:
+        // Flotando, la cámara de costado a ras del agua.
+        final water = w.surfaceRadius(up);
+        final me = rider.position;
+        _eye = (me - up * (me.length - water - 0.08)) + _side! * 1.3;
+        _look = me + up * 0.1;
+        if (_clock - _at > 4) {
+          _shot('1_nadando_3a_persona');
+          if (!_logged) {
+            _logged = true;
+            _logHeights(game, w);
+          }
+        }
+        if (_clock - _at > 5.5) {
+          _eye = _look = null;
+          game.followOverride(null, null, 0);
+          _phase = 2;
+          _at = _clock;
+        }
+      case 2:
+        if (game.firstPersonAmount < 0.5 && _clock - _at > 0.3) game.zoom(-40);
+        if (game.firstPersonAmount > 0.99 && _clock - _at > 3) {
+          _shot('2_nadando_1a_persona');
+          _log(
+            '1.ª persona: ojos a ${_aboveWaterText(w, game.cameraPosition)} u del '
+            'agua.',
+          );
+          _phase = 3;
+          _at = _clock;
+        }
+      case 3:
+        if (_clock - _at < 1.5) return true;
+        if (game.firstPersonAmount > 0.01) {
+          game.zoom(40);
+          return true;
+        }
+        // C mantenida: se sumerge y baja hasta el fondo.
+        game.crouchHeld = true;
+        if (rider.isDiving && _divedAt == null) {
+          _divedAt = _clock;
+          _log('Bajo el agua a los ${(_clock - _at).toStringAsFixed(1)} s de C.');
+        }
+        if (_divedAt != null) {
+          _frameDiver(rider);
+          if (wild.breath.fraction <= 0.5) {
+            _shot('3_buceando_oxigeno_a_media');
+            _log(
+              'Oxígeno a ${(wild.breath.fraction * 100).toStringAsFixed(0)} % a '
+              'los ${(_clock - _divedAt!).toStringAsFixed(1)} s bajo el agua; '
+              'hondo ${(-_aboveWater(w, rider.position)).toStringAsFixed(2)} u.',
+            );
+            _phase = 4;
+            _at = _clock;
+          }
+        }
+        if (_clock - _at > 40) return _fail('No buceó con C.');
+      case 4:
+        game.crouchHeld = true;
+        _frameDiver(rider);
+        if (wild.breath.empty && _emptyAt == null) {
+          _emptyAt = _clock;
+          _healthAtEmpty = game.health.value;
+          _log(
+            'Oxígeno en cero a los ${(_clock - _divedAt!).toStringAsFixed(1)} s '
+            'bajo el agua (Breath.baseSec = ${Breath.baseSec}).',
+          );
+        }
+        final e = _emptyAt;
+        if (e != null && _clock - e > 2.5) _shot('4_oxigeno_en_cero');
+        if (e != null && _clock - e > 4) {
+          final lost = _healthAtEmpty! - game.health.value;
+          _log(
+            'Sin oxígeno: −${lost.toStringAsFixed(1)} de vida en '
+            '${(_clock - e).toStringAsFixed(1)} s '
+            '(${(lost / (_clock - e)).toStringAsFixed(2)}/s; vida '
+            '${game.health.value.toStringAsFixed(0)} de 100).',
+          );
+          // Arriba de un salto (aquí no hay Espacio) y a respirar.
+          game.crouchHeld = false;
+          _eye = _look = null;
+          game.followOverride(null, null, 0);
+          final d = rider.position.normalized();
+          rider.position.setFrom(d * (w.surfaceRadius(d) + 0.12));
+          rider
+            ..climb = 0
+            ..speed = 0
+            ..mode = MotionMode.grounded;
+          _phase = 5;
+          _at = _clock;
+        }
+        if (_clock - _at > 45) return _fail('El oxígeno no llegó a cero.');
+      case 5:
+        if (_clock - _at > 1 && _clock - _at < 1.1) {
+          _log('Al salir: ${(wild.breath.fraction * 100).toStringAsFixed(0)} % '
+              'de oxígeno a 1 s.');
+        }
+        if (_clock - _at < 4.5) return true;
+        _log('Al salir: ${(wild.breath.fraction * 100).toStringAsFixed(0)} % '
+            'de oxígeno a 4,5 s.');
+        // Otro buceo, en 1.ª persona, a buscar un pez.
+        if (game.firstPersonAmount < 0.5) game.zoom(-40);
+        _divedAt = null;
+        _phase = 6;
+        _at = _clock;
+      case 6:
+        game.crouchHeld = !rider.isDiving || _clock - _at < 2.5;
+        if (!rider.isDiving) {
+          if (_clock - _at > 15) return _fail('No volvió a bucear.');
+          return true;
+        }
+        _divedAt ??= _clock;
+        if (_clock - _divedAt! < 2.5) return true;
+        game.crouchHeld = false;
+        _fish = _nearestFish(wild, rider.position);
+        if (_fish == null) {
+          if (++_tries > 5) {
+            _log('Sin cardúmenes en 5 aguas hondas: sin vista 5.');
+            _phase = 8;
+            _at = _clock;
+            return true;
+          }
+          // Otra agua honda, más allá; sigue buceando a media agua.
+          final far = rider.position + _tangent(up) * 70;
+          final deep = _deepWater(w, far, 2.5);
+          if (deep == null) return _fail('Sin más agua honda.');
+          final d = deep.normalized();
+          rider.position.setFrom(
+            d * (w.floorRadius(d) + 0.5 * (w.surfaceRadius(d) - w.floorRadius(d))),
+          );
+          _divedAt = _clock;
+          return true;
+        }
+        final f = _fish!;
+        _log('Pez a ${f.position.distanceTo(rider.position).toStringAsFixed(1)} u '
+            '(intento ${_tries + 1}).');
+        // A 3 u del pez de un salto (fuera de los 1,5 u en que se espanta)
+        // y quieto 1,5 s, para que el empujón no cuente como nadar rápido.
+        final fu = f.position.normalized();
+        var back = rider.position - f.position;
+        back -= fu * back.dot(fu);
+        if (back.length2 < 1e-8) back = _tangent(fu);
+        back.normalize();
+        if (f.position.distanceTo(rider.position) > 3) {
+          rider.position.setFrom(f.position + back * 3);
+        }
+        _phase = 7;
+        _at = _clock;
+      case 7:
+        if (_clock - _at < 1.5) {
+          game.crouchHeld = false;
+          return true;
+        }
+        // Se acerca despacio (≤ 0,9 u/s: no lo espanta) hasta tenerlo a
+        // 0,3 u delante de los ojos.
+        game.crouchHeld = false;
+        final f = _fish!;
+        final eye = game.cameraPosition;
+        final look = _camLook(game);
+        if (look == null) return true;
+        final want = f.position - look * 0.3;
+        final step = want - eye;
+        final d = step.length;
+        final most = 0.9 * dt;
+        if (d > most) step.scale(most / d);
+        rider.position.add(step);
+        rider.speed = 0;
+        final prompt = camp.prompt.value ?? '';
+        if (prompt.contains('Agarrar') && _clock - _at > 2.5) {
+          _shot('5_pez_al_alcance_agarrar');
+          if (_lastShot == '5_pez_al_alcance_agarrar' && !_fishLogged) {
+            _fishLogged = true;
+            final p = game.project(f.position, 1920, 1080);
+            _log(
+              'Pez a ${f.position.distanceTo(eye).toStringAsFixed(2)} u de los '
+              'ojos, ${p.behind ? 'DETRÁS de la cámara' : 'en pantalla '
+                  '(${p.x.toStringAsFixed(0)}, ${p.y.toStringAsFixed(0)}) de 1920×1080'}; '
+              'aviso «$prompt»; oxígeno ${(wild.breath.fraction * 100).toStringAsFixed(0)} %.',
+            );
+            _phase = 8;
+            _at = _clock;
+          }
+        }
+        if (_clock - _at > 20) {
+          _log('No llegó al pez en 20 s (aviso «$prompt»).');
+          _phase = 8;
+          _at = _clock;
+        }
+      case 8:
+        // Se aleja de todos los peces: mirando el agua, sin aviso.
+        game.crouchHeld = false;
+        final away = _awayFromFish(wild, rider.position);
+        if (away != null && rider.isDiving) {
+          final step = away * (0.9 * dt);
+          rider.position.add(step);
+        }
+        final near = _nearestFishDist(wild, game.cameraPosition);
+        if ((near == null || near > 3) && _clock - _at > 1.5) {
+          _shot('6_sin_pez_sin_aviso');
+          final prompt = camp.prompt.value;
+          _log(
+            'Sin pez: el más cerca a '
+            '${near == null ? '—' : near.toStringAsFixed(1)} u de los ojos; '
+            'aviso ${prompt == null ? 'ninguno' : '«$prompt»'}; '
+            '${rider.isDiving ? 'buceando' : 'flotando'}.',
+          );
+          _phase = 9;
+          _at = _clock;
+        }
+        if (_clock - _at > 20) {
+          _shot('6_sin_pez_sin_aviso');
+          _log('No se alejó a 3 u de los peces en 20 s '
+              '(aviso «${camp.prompt.value}»).');
+          _phase = 9;
+          _at = _clock;
+        }
+      case 9:
+        if (_clock - _at > 1.5) {
+          game.crouchHeld = false;
+          _write('estado.txt', 'fin');
+          _log('Fin.');
+          return false;
+        }
+    }
+    return true;
+  }
+
+  bool _fishLogged = false;
+
+  /// Alturas sobre el agua (u, + arriba) de cabeza, hombros, pecho y
+  /// pies, de la pose que se ve.
+  void _logHeights(WorldGame game, FlightWorld w) {
+    final t = game.traveler;
+    final head = t.head.globalTransform;
+    final torso = t.torso.globalTransform;
+    final top = head.transformed3(vm.Vector3(0, 0.062, 0));
+    final mid = head.transformed3(vm.Vector3(0, 0.024, 0));
+    final shoulders = torso.transformed3(vm.Vector3(0, 0.072, 0));
+    final chest = torso.transformed3(vm.Vector3(0, 0.045, 0));
+    final r = game.localState.rider;
+    _log(
+      'Flotando (afloat ${r.afloat}, inWater ${r.inWater}) respecto al agua: '
+      'coronilla ${_aboveWaterText(w, top)} u, centro de la cabeza '
+      '${_aboveWaterText(w, mid)} u, hombros ${_aboveWaterText(w, shoulders)} u, '
+      'pecho ${_aboveWaterText(w, chest)} u, centro del cuerpo '
+      '${_aboveWaterText(w, r.position)} u.',
+    );
+  }
+
+  String _aboveWaterText(FlightWorld w, vm.Vector3 p) =>
+      _aboveWater(w, p).toStringAsFixed(3);
+
+  double _aboveWater(FlightWorld w, vm.Vector3 p) =>
+      p.length - w.surfaceRadius(p.normalized());
+
+  /// De costado y un poco arriba del buzo, bajo el agua.
+  void _frameDiver(FlightState r) {
+    final up = r.position.normalized();
+    final side = _side!;
+    _eye = r.position + side * 1.2 + up * 0.35;
+    _look = r.position.clone();
+  }
+
+  /// Hacia dónde mira la cámara (como el pez a mano, §5.2).
+  vm.Vector3? _camLook(WorldGame game) {
+    final m = game.cameraNode.globalTransform;
+    final f = vm.Vector3(m.storage[8], m.storage[9], m.storage[10]);
+    if (f.length2 < 1e-8) return null;
+    return f..normalize();
+  }
+
+  SchoolFish? _nearestFish(WildController wild, vm.Vector3 from) {
+    SchoolFish? best;
+    var bestD = double.infinity;
+    for (final f in wild.debugFish) {
+      if (f.fade < 0.5) continue;
+      final d = f.position.distanceToSquared(from);
+      if (d < bestD) {
+        bestD = d;
+        best = f;
+      }
+    }
+    return best;
+  }
+
+  double? _nearestFishDist(WildController wild, vm.Vector3 from) {
+    final f = _nearestFish(wild, from);
+    return f?.position.distanceTo(from);
+  }
+
+  /// Dirección (en planta) que aleja de todos los peces cerca.
+  vm.Vector3? _awayFromFish(WildController wild, vm.Vector3 from) {
+    final up = from.normalized();
+    final sum = vm.Vector3.zero();
+    for (final f in wild.debugFish) {
+      final d = from - f.position;
+      final l = d.length;
+      if (l < 1e-6 || l > 6) continue;
+      sum.addScaled(d, 1 / (l * l));
+    }
+    sum.sub(up * sum.dot(up));
+    if (sum.length2 < 1e-10) return null;
+    return sum..normalize();
+  }
+
+  /// El punto de agua con ≥ [depth] u de hondo (y hondo a 6 u a los
+  /// cuatro lados) más cerca de [from], en la superficie.
+  vm.Vector3? _deepWater(FlightWorld w, vm.Vector3 from, double depth) {
+    final up = from.normalized();
+    final t = _tangent(up), b = up.cross(t)..normalize();
+    for (var r = 0.0; r < 1500; r += 12) {
+      final n = math.max(1, (2 * math.pi * r / 12).ceil());
+      for (var k = 0; k < n; k++) {
+        final a = 2 * math.pi * k / n;
+        final p = (from + t * (r * math.cos(a)) + b * (r * math.sin(a)))
+            .normalized();
+        if (!w.isWater(p)) continue;
+        if (w.surfaceRadius(p) - w.floorRadius(p) < depth) continue;
+        var open = true;
+        for (final o in [t, -t, b, -b]) {
+          final p2 = (p * w.surfaceRadius(p) + o * 6).normalized();
+          if (!w.isWater(p2) ||
+              w.surfaceRadius(p2) - w.floorRadius(p2) < depth * 0.7) {
+            open = false;
+            break;
+          }
+        }
+        if (!open) continue;
+        return p * w.surfaceRadius(p);
+      }
+    }
+    return null;
+  }
+
+  static vm.Vector3 _tangent(vm.Vector3 up) =>
+      up.cross(up.y.abs() < 0.9 ? vm.Vector3(0, 1, 0) : vm.Vector3(1, 0, 0))
+        ..normalize();
+
+  bool _fail(String why) {
+    _log(why);
+    _write('estado.txt', 'fin');
+    return false;
+  }
+
+  String? _lastShot;
+
+  void _shot(String name) {
+    if (_lastShot == name) return;
+    _lastShot = name;
+    _write('estado.txt', name);
+  }
+
+  void _log(String text) => _write('medidas.txt', '$text\n', append: true);
+
+  void _write(String file, String text, {bool append = false}) {
+    final d = dir;
+    if (d == null) return;
+    try {
+      File('$d${Platform.pathSeparator}$file').writeAsStringSync(
+        text,
+        mode: append ? FileMode.append : FileMode.write,
+      );
+    } on FileSystemException {
+      // Sin carpeta.
+    }
+  }
+}

@@ -123,6 +123,7 @@ class WildHud {
 class WildController {
   WildController(this.game, this.camp, this.coop, {CampStore? store})
       : _store = store ?? CampStore() {
+    live = this;
     // Se encadena (como el pico, el balde y la granja): si se creara
     // después de ellos, reemplazarlo les quitaba el clic.
     final prevUse = camp.onUse;
@@ -197,7 +198,20 @@ class WildController {
 
   bool get _authorityHere => coop.session == null || coop.session!.isHost;
 
+  /// La de la partida que se ve (para `--foto-nado`).
+  static WildController? live;
+
+  /// Solo `--foto-nado`: los peces de los cardúmenes cerca.
+  Iterable<SchoolFish> get debugFish sync* {
+    for (final list in _schools.values) {
+      for (final s in list) {
+        yield* s.fish;
+      }
+    }
+  }
+
   void dispose() {
+    if (identical(live, this)) live = null;
     _save();
     camp.frameHooks.remove(_frame);
     camp

@@ -787,6 +787,20 @@ Tope de la fase 8: **≤ 15 draws más en ScenePass**, instanciado, y
   baja y mirando arriba sube; Espacio sube; sin teclas sube despacio; al
   llegar a la superficie vuelve a flotar sin salir disparado; no
   atraviesa el fondo; las monturas (sin `freeSwim`) siguen igual.
+- En juego, `--prueba --foto-nado <carpeta>` (`NadoPhoto`): va al agua
+  honda (≥ 2,5 u) más cercana y deja que la física lo ponga a flotar.
+  Vistas, cada una anunciada en `estado.txt` (y «fin» al terminar):
+  `1_nadando_3a_persona` (de costado, cámara a ras del agua),
+  `2_nadando_1a_persona`, `3_buceando_oxigeno_a_media` (C mantenida
+  hasta el fondo), `4_oxigeno_en_cero` (2,5 s sin aire),
+  `5_pez_al_alcance_agarrar` (otro buceo en 1.ª: salta a 3 u de un pez
+  de cardumen, espera quieto y se acerca a ≤ 0,9 u/s hasta que sale
+  «Agarrar») y `6_sin_pez_sin_aviso` (se aleja a > 3 u de los peces).
+  En `medidas.txt`: coronilla, cabeza, hombros y pecho respecto al agua,
+  los ojos en 1.ª, los segundos hasta media barra y hasta cero, la vida
+  perdida por segundo sin aire, el oxígeno al salir y el aviso que había
+  con y sin pez. Para volver arriba tras la vista 4 lo sube de un salto
+  (no hay Espacio en la prueba).
 
 ## 12. Decisiones al implementar
 
