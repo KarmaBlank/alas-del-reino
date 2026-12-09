@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'app/app.dart';
 import 'core/session/test_mode.dart';
 import 'core/session/test_sandbox.dart';
+import 'features/colossi/presentation/colossus_controller.dart';
 import 'features/combat/presentation/bow_photo.dart';
 import 'features/coop/presentation/coop_controller.dart';
 import 'features/race/presentation/race_controller.dart';
@@ -42,6 +43,13 @@ Future<void> main(List<String> args) async {
   if (arms >= 0 && arms + 1 < args.length) {
     BowPhoto.dir = args[arms + 1];
     BowPhoto.weapons = true;
+    TestMode.on = true;
+  }
+  // `--foto-titanes <carpeta>`: vistas fijas de los titanes (el lomo a
+  // pie, desde 300 u, desde abajo y la sombra; `colosales.md` §12.7).
+  final titans = args.indexOf('--foto-titanes');
+  if (titans >= 0 && titans + 1 < args.length) {
+    ColossusController.photoDir = args[titans + 1];
     TestMode.on = true;
   }
   // En las fotos de armas no sale el ave (§18.24).

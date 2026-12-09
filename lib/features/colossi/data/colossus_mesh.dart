@@ -205,8 +205,8 @@ class ColossusMesh {
       ColossusKind.arboleda => Vector3(0.56, 0.47, 0.34),
       ColossusKind.duna => Vector3(0.84, 0.74, 0.56),
       // Losas del color del lomo (no una franja blanca).
-      ColossusKind.manta => Vector3(0.5, 0.58, 0.72),
-      ColossusKind.ballena => Vector3(0.52, 0.56, 0.64),
+      ColossusKind.manta => Vector3(0.34, 0.44, 0.62),
+      ColossusKind.ballena => Vector3(0.36, 0.39, 0.46),
       _ => Vector3(0.7, 0.66, 0.58),
     };
     Vector3 at(double u, int k) {
@@ -222,7 +222,14 @@ class ColossusMesh {
       final u0 = r / rings, u1 = (r + 1) / rings;
       for (var k = 0; k < segs; k++) {
         final edge = r == rings - 1 && !reduced;
-        final col = _tint(edge ? stone * 0.72 : stone, edge ? 0.06 : 0.1);
+        var shade = edge ? 0.72 : 1.0;
+        // Los del cielo: anillos claros y oscuros con rayos (el piso se
+        // lee como dibujo del animal, no un plano liso).
+        if (kind.realm == TitanRealm.cielo && !reduced && !edge) {
+          if (r.isOdd) shade = 1.45;
+          if (k % 8 == 0) shade *= 0.75;
+        }
+        final col = _tint(stone * shade, edge ? 0.06 : 0.1);
         if (r == 0) {
           _t(inside, Vector3(0, y, 0), at(u1, k), at(u1, k + 1), col, 0, 0, 0);
         } else {
@@ -269,8 +276,11 @@ class ColossusMesh {
           if (spine) col = _groove * 0.9;
           if (spot) col = _belly;
         }
-        // Musgo arriba (más en la cima, con manchas).
-        final moss = (top - 0.45 + _jit(0.25)).clamp(0.0, 1.0);
+        // Musgo arriba (más en la cima, con manchas); los del cielo, sin
+        // musgo: tapaba el dibujo y el lomo quedaba un plano gris claro.
+        final moss = kind.realm == TitanRealm.cielo
+            ? 0.0
+            : (top - 0.45 + _jit(0.25)).clamp(0.0, 1.0);
         col = col * (1 - moss) + _moss * moss;
         col = _tint(col, 0.07);
         if (r == 0) {
@@ -302,6 +312,8 @@ class ColossusMesh {
   /// Rocas y matas de pasto sobre el lomo (lo que más adelante será el
   /// suelo del pueblo, §8).
   void _shellLife() {
+    _deckEdge();
+    if (kind.realm == TitanRealm.cielo) _dorsal();
     // Cresta de piedra: una fila de lajas a lo largo del lomo (§12.2).
     if (kind == ColossusKind.cresta) {
       for (var i = 0; i < 16; i++) {
@@ -379,6 +391,71 @@ class ColossusMesh {
           0,
           0,
         );
+      }
+    }
+  }
+
+  /// El borde del lomo (§12.6.1): un anillo de piedras bajas donde ya no
+  /// se puede seguir caminando ([ColossusCollider.edge]): avisa antes de
+  /// la caída.
+  void _deckEdge() {
+    const n = 72;
+    final th = math.asin(ColossusCollider.edge + 0.01);
+    final col = _tint(_groove * 1.1, 0.05);
+    for (var i = 0; i < n; i++) {
+      final ph = (i + _jit(0.2)) / n * 2 * math.pi;
+      final base = _shellAt(th, ph, -0.5, false);
+      final up = (_shellAt(th, ph, 10, false) - _shellAt(th, ph, -1, false))
+        ..normalize();
+      final t = up.cross(Vector3(0, 1, 0));
+      if (t.length2 < 1e-6) continue;
+      t.normalize();
+      final b = up.cross(t)..normalize();
+      final w = 1.6 + _rng.nextDouble() * 0.8, h = 2.2 + _rng.nextDouble() * 1.4;
+      final pts = [
+        for (var k = 0; k < 4; k++)
+          base +
+              t * (math.cos(k * math.pi / 2 + 0.6) * w * 1.6) +
+              b * (math.sin(k * math.pi / 2 + 0.6) * w),
+      ];
+      final tip = base + up * h;
+      final under = base - up * 3;
+      for (var k = 0; k < 4; k++) {
+        _t(under, pts[k], pts[(k + 1) % 4], tip, _tint(col, 0.06), 0, 0, 0);
+      }
+    }
+  }
+
+  /// Cresta dorsal de los del cielo (§12.2): aletas altas en fila por el
+  /// lomo, adelante y atrás de la plaza, más altas que el piso de la
+  /// plaza (se ven desde ahí sobre el horizonte del lomo: se lee el
+  /// animal).
+  void _dorsal() {
+    const n = 7;
+    final col = _tint(_groove * 0.85, 0.03);
+    for (final ph in [0.0, math.pi]) {
+      for (var i = 0; i < n; i++) {
+        final u = kind.plaza + 0.1 + i / (n - 1) * (0.78 - kind.plaza - 0.1);
+        final th = math.asin(u);
+        final base = _shellAt(th, ph, -1, false);
+        final up = (_shellAt(th, ph, 10, false) - _shellAt(th, ph, -1, false))
+          ..normalize();
+        // Hasta unos 25 u sobre la plaza, más bajas hacia la punta.
+        final above = kind.plazaY - base.y;
+        final h = math.max(8.0, above + 16 - i * 2.0);
+        final along = Vector3(0, 0, ph == 0 ? 1 : -1);
+        final side = up.cross(along)..normalize();
+        final len = 26 - i * 2.0;
+        // Hoja fina, inclinada hacia atrás (afuera).
+        final a = base + along * len, b = base - along * len;
+        final tip = base + up * h - along * (len * 0.6);
+        for (final sg in [1.0, -1.0]) {
+          final o = side * (1.2 * sg);
+          _t(base - side * (4 * sg), a + o, tip + o * 0.3, b + o, col, 0, 0, 0);
+        }
+        final under = base - up * 5;
+        _t(under, a + side * 1.2, a - side * 1.2, tip, col * 0.9, 0, 0, 0);
+        _t(under, b + side * 1.2, b - side * 1.2, tip, col * 0.9, 0, 0, 0);
       }
     }
   }

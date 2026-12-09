@@ -48,6 +48,10 @@ class ColossusCollider {
   /// El lomo es suelo hasta esta fracción del radio: más afuera es pared.
   static const walkable = 0.92;
 
+  /// Caminando no se pasa de esta fracción (el borde de piedras del lomo,
+  /// §12.6.1): de un titán solo te baja el salto.
+  static const edge = 0.85;
+
   /// Toma la pose de [w] (cada paso fijo, o cada cuadro).
   void update(ColossusWalker w) => _pose = ColossusPose.of(w);
 
@@ -60,6 +64,22 @@ class ColossusCollider {
     if (kind.radial(x / s, z / s) > walkable) return null;
     final top = kind.shellTop(x / s, z / s);
     return top == null ? null : top * s + skin;
+  }
+
+  /// Dónde dejar a quien camina en [p] para que no pase del borde
+  /// ([edge]), o null si no hace falta moverlo.
+  Vector3? keepIn(Vector3 p) {
+    final pose = _pose;
+    if (pose == null) return null;
+    final l = pose.toLocal(p);
+    final s = _s;
+    final u = kind.radial(l.x / s, l.z / s);
+    if (u <= edge) return null;
+    final f = edge / u;
+    final x = l.x * f, z = l.z * f;
+    final h = deckHeight(x, z);
+    if (h == null) return null;
+    return pose.toWorld(Vector3(x, math.max(h, l.y), z));
   }
 
   /// Si [p] (en el mundo) está sobre el lomo: dentro de lo caminable y no

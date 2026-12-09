@@ -301,6 +301,7 @@ class _WorldPageState extends State<WorldPage> {
   bool _showStart = !(WorldGame.autopilot ||
       WorldGame.birdDemo ||
       BowPhoto.on ||
+      ColossusController.photoDir != null ||
       CoopController.autoCreate ||
       CoopController.autoJoin != null);
 

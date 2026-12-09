@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:isolate';
 import 'dart:math' as math;
 
@@ -268,6 +269,7 @@ class ColossusController {
       return;
     }
     _clock += dt;
+    if (photoDir != null) _photoTick(dt);
     final camera = game.cameraPosition;
     final me = game.localState.active.position;
     final host = _authority;
@@ -275,7 +277,9 @@ class ColossusController {
     for (final l in _live) {
       final w = l.walker;
       final bond = _book[l.id];
-      w.hold = bond.holds || identical(_riteOf, l);
+      // Quieto mientras se calma o se fotografía (`--foto-titanes`).
+      w.hold =
+          bond.holds || identical(_riteOf, l) || identical(_photoOf, l);
       // Lejos de la vista, el que viene a mostrarse camina al doble.
       w.pace = !host
           ? l.guestPace
@@ -343,7 +347,7 @@ class ColossusController {
       }
     }
     _ride(riding, me);
-    _carryBird();
+    _carryBird(riding);
     _stepQuake(dt);
     _stepRite(dt, me);
     _stepPanel(me);
@@ -394,12 +398,29 @@ class ColossusController {
     if (h == null || local.y - h > 3) return;
     final delta = l.collider.carry(me, from) - me;
     if (delta.length2 > 1e-10 && delta.length < 5) game.carry(delta);
+    _keepOnDeck(l);
+  }
+
+  /// Caminando no se pasa del borde del lomo ([ColossusCollider.edge]):
+  /// de un titán solo te baja el salto (§12.6.1; antes se salía caminando
+  /// por el costado y caía a la nieve).
+  void _keepOnDeck(_Live l) {
+    final s = game.localState;
+    if (s.mounted || !s.rider.isGrounded) return;
+    final me = s.rider.position;
+    final to = l.collider.keepIn(me);
+    if (to == null) return;
+    final delta = to - me;
+    if (delta.length < 5) game.carry(delta);
   }
 
   /// El ave sola, posada en un lomo, va con él (§12.6.1: si no, el titán
   /// se iba y el ave quedaba flotando donde estaba; no se podía volver a
-  /// montar).
-  void _carryBird() {
+  /// montar). Si el viajero está en el lomo de [riding], también la lleva
+  /// mientras vuela sobre él (hasta 150 u arriba): así se posa a su lado
+  /// como en tierra firme (antes perseguía un punto que se le iba y no se
+  /// posaba nunca).
+  void _carryBird(_Live? riding) {
     final s = game.localState;
     if (s.mounted) return;
     final bird = s.bird.body.position;
@@ -411,7 +432,10 @@ class ColossusController {
       }
       final local = from.toLocal(bird);
       final h = l.collider.deckHeight(local.x, local.z);
-      if (h == null || (local.y - h).abs() > 3) continue;
+      if (h == null) continue;
+      final over = local.y - h;
+      final near = identical(l, riding) ? over < 150 && over > -3 : over.abs() <= 3;
+      if (!near) continue;
       final delta = pose.toWorld(local) - bird;
       if (delta.length2 > 1e-10 && delta.length < 5) game.carryBird(delta);
       return;
@@ -818,6 +842,151 @@ class ColossusController {
       }
     }
     return _live.first;
+  }
+
+  // ── Fotos de prueba (`--foto-titanes`, §12.7) ─────────────────────
+
+  /// `--foto-titanes <carpeta>`: con `--prueba`, pasa solo por vistas
+  /// fijas de los titanes (el lomo a pie, desde 300 u, desde abajo y la
+  /// sombra) y escribe el nombre de cada una en `estado.txt` cuando está
+  /// lista; un script de afuera saca la captura. Al final escribe «fin».
+  static String? photoDir;
+
+  /// Las vistas: nombre, especie y qué hacer.
+  static const _photos = [
+    ('manta_lomo', ColossusKind.manta, 'lomo'),
+    ('manta_lomo_atras', ColossusKind.manta, 'atras'),
+    ('manta_borde', ColossusKind.manta, 'borde'),
+    ('manta_300', ColossusKind.manta, '300'),
+    ('manta_abajo', ColossusKind.manta, 'abajo'),
+    ('manta_sombra', ColossusKind.manta, 'sombra'),
+    ('tortuga_lomo', ColossusKind.tortuga, 'lomo'),
+    ('tortuga_borde', ColossusKind.tortuga, 'borde'),
+    ('tortuga_300', ColossusKind.tortuga, '300'),
+    ('isla_300', ColossusKind.isla, '300'),
+    ('isla_lomo', ColossusKind.isla, 'lomo'),
+  ];
+
+  int _photo = -1;
+  double _photoAt = 0;
+  bool _photoShot = false;
+  _Live? _photoOf;
+  String _photoWhat = '';
+  bool _photoHooked = false;
+
+  void _photoTick(double dt) {
+    if (!_photoHooked) {
+      // La cámara libre se pone después de la construcción (que la apaga
+      // cada cuadro).
+      _photoHooked = true;
+      final previous = game.onBuildFrame;
+      game.onBuildFrame = (dt) {
+        previous?.call(dt);
+        _photoCamera();
+      };
+    }
+    // Espera a que el mundo cargue alrededor.
+    if (_photo < 0) {
+      if (_clock < 25) return;
+      _photo = 0;
+      _photoStart();
+      return;
+    }
+    if (_photo >= _photos.length) return;
+    final t = _clock - _photoAt;
+    if (!_photoShot && t > 5) {
+      _photoShot = true;
+      _photoWrite(_photos[_photo].$1);
+    } else if (t > 7) {
+      _photo++;
+      if (_photo >= _photos.length) {
+        game.followOverride(null, null, 0);
+        _photoWrite('fin');
+        return;
+      }
+      _photoStart();
+    }
+  }
+
+  void _photoWrite(String text) {
+    final dir = photoDir;
+    if (dir == null) return;
+    try {
+      File('$dir${Platform.pathSeparator}estado.txt').writeAsStringSync(text);
+    } on FileSystemException {
+      // Sin carpeta: no hay fotos.
+    }
+  }
+
+  void _photoStart() {
+    _photoAt = _clock;
+    _photoShot = false;
+    final (_, kind, what) = _photos[_photo];
+    _photoWhat = what;
+    _photoOf = null;
+    for (final l in _live) {
+      if (l.kind == kind) {
+        _photoOf = l;
+        break;
+      }
+    }
+    final l = _photoOf;
+    if (l == null) return;
+    final w = l.walker, k = l.kind;
+    if (l.coasting) {
+      w.update(0);
+      l.collider.update(w);
+      l.coasting = false;
+    }
+    if (what == 'lomo' || what == 'borde' || what == 'atras') {
+      final pose = l.collider.pose!;
+      // Lomo: junto a la piedra mirando adelante; borde: al 85 % del
+      // ancho, mirando afuera.
+      final x = what == 'borde' ? k.shellW * 0.8 * k.scale : 4.0;
+      final z = what == 'borde' ? 0.0 : k.stone.z;
+      final h = l.collider.deckHeight(x, z) ?? k.plazaY * k.scale;
+      final spot = pose.toWorld(vm.Vector3(x, h + 0.2, z));
+      final look = switch (what) {
+        'borde' => pose.toWorld(vm.Vector3(x + 50, h, z)),
+        'atras' => pose.toWorld(vm.Vector3(x, h, z - 60)),
+        _ => pose.toWorld(vm.Vector3(x, h, z + 60)),
+      };
+      _jumpSpot = (spot, look);
+      game.respawn();
+      _jumpSpot = null;
+      final delta = spot - game.localState.active.position;
+      game.carry(delta);
+      game.carryBird(delta + pose.right * -8);
+      _solid(l, true);
+    }
+  }
+
+  /// La cámara libre de las vistas de afuera (cada cuadro: el titán
+  /// se mueve un poco con el vaivén).
+  void _photoCamera() {
+    final l = _photoOf;
+    if (l == null || _photo < 0 || _photo >= _photos.length) return;
+    final w = l.walker;
+    final c = w.center;
+    final up = w.direction;
+    switch (_photoWhat) {
+      case '300':
+        final eye = c + w.right * 300 + w.forward * 120 + up * 40;
+        game.followOverride(eye, (c - eye)..normalize(), 1);
+      case 'abajo':
+        // Desde el suelo, a 250 u de su vertical, mirando arriba hacia él.
+        final g = (up + w.right * (250 / _radius))..normalize();
+        final eye = g * (math.max(game.flightWorld.floorRadius(g), _radius) + 3);
+        game.followOverride(eye, (c - eye)..normalize(), 1);
+      case 'sombra':
+        // A 120 u del suelo, a 420 u de la sombra, mirándola.
+        final floor = up * math.max(game.flightWorld.floorRadius(up), _radius);
+        final g = (up - w.right * (420 / _radius))..normalize();
+        final eye = g * (math.max(game.flightWorld.floorRadius(g), _radius) + 120);
+        game.followOverride(eye, (floor - eye)..normalize(), 1);
+      default:
+        game.followOverride(null, null, 0);
+    }
   }
 
   // ── Rutas ──────────────────────────────────────────────────────────

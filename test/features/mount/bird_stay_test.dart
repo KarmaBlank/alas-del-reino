@@ -152,4 +152,15 @@ void main() {
 
     expect(at(30).distanceTo(at(144)), lessThan(1e-6));
   });
+
+  test('llamada desde lo alto: entra a tu altura, no a ras del suelo', () {
+    // En el lomo de un titán del cielo (`colosales.md` §12.6.1).
+    final ride = Ride(world: FakeWorld(), genome: _genome);
+    final r = _scene(10);
+    r.rider.position = Vector3(0, radius + 700, 0);
+    ride.call(r);
+    expect(r.bird.mode, BirdMode.coming);
+    expect(r.bird.body.position.length, greaterThan(r.rider.position.length));
+    expect(_flat(r), inInclusiveRange(300.0, Ride.farCall));
+  });
 }

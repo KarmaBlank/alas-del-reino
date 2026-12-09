@@ -399,8 +399,13 @@ class Ride {
       final ground = walker.world.surfaceRadius(up);
       final start = rider + flat.normalized() * (farCall * 0.95);
       final dir = start.normalized();
+      // A tu altura si estás en lo alto (p. ej. en el lomo de un titán
+      // del cielo, `colosales.md` §12.6.1): si no, subía 700 u.
       b.body.position = dir *
-          (math.max(walker.world.surfaceRadius(dir), ground) + 30);
+          math.max(
+            math.max(walker.world.surfaceRadius(dir), ground) + 30,
+            rider.length + 10,
+          );
       b.velocity.setFrom(-flat.normalized() * 14);
     } else if (b.body.isGrounded) {
       // Despega: un saltito hacia arriba.

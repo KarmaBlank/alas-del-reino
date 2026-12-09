@@ -124,4 +124,86 @@ void main() {
       });
     }
   }
+
+  // Pedido 2026-12-08: «caminé de costado y terminé en la nieve, debajo
+  // del borde». Caminando hacia afuera no se pasa del borde del lomo.
+  for (final kind in [
+    ColossusKind.tortuga,
+    ColossusKind.escarcha,
+    ColossusKind.manta,
+  ]) {
+    for (final (name, ax, az) in [
+      ('de costado', 1.0, 0.0),
+      ('hacia atrás', 0.0, -1.0),
+      ('en diagonal', -0.7, 0.7),
+    ]) {
+      test('${kind.label}: caminando $name no se sale del lomo', () {
+        final world = _World();
+        final from = Vector3(0, 1, 0);
+        final to = Vector3(math.sin(3000 / _r), math.cos(3000 / _r), 0);
+        final w = kind.realm == TitanRealm.tierra
+            ? ColossusWalker(
+                ColossusPlan.skyLine(from, to, _r),
+                (_) => _r,
+                scale: kind.scale,
+              )
+            : ColossusFloater(
+                ColossusPlan.skyLine(from, to, _r),
+                (_) => _r - 300,
+                flies: true,
+                seaRadius: _r - 300,
+                scale: kind.scale,
+              );
+        final col = ColossusCollider(kind);
+        for (var t = 0; t < 30 * 30; t++) {
+          w.update(1 / 30);
+        }
+        col.update(w);
+        final pose = col.pose!;
+        final h = col.deckHeight(0, 0)!;
+        final state = FlightState(
+          position: pose.toWorld(Vector3(0, h + 0.12, 0)),
+          forward: pose.right,
+        );
+        final walker = FlightPhysics(
+          world: world,
+          abilities: walkerAbilities,
+          canFly: false,
+        );
+        var most = 0.0;
+        for (var t = 0; t < 90 * 60; t++) {
+          if (t.isEven) {
+            final before = col.pose!;
+            w.update(1 / 30);
+            col.update(w);
+            world.obstacles.put('c', col.obstacles(w));
+            if (col.above(state.position)) {
+              world.deck = col.deckRadius;
+              final local = col.pose!.toLocal(state.position);
+              final dh = col.deckHeight(local.x, local.z);
+              if (dh != null && local.y - dh <= 3) {
+                state.position = col.carry(state.position, before);
+              }
+            } else {
+              world.deck = null;
+            }
+            if (state.isGrounded) {
+              final keep = col.keepIn(state.position);
+              if (keep != null) state.position = keep;
+            }
+          }
+          final p = col.pose!;
+          final dir = p.right * ax + p.forward * az;
+          walker.step(state, FlightInput(walk: dir.normalized()), 1 / 60);
+          final l = p.toLocal(state.position);
+          final s = kind.scale;
+          most = math.max(most, kind.radial(l.x / s, l.z / s));
+          expect(col.above(state.position), isTrue, reason: 't=$t');
+        }
+        // ignore: avoid_print
+        print('${kind.name} $name: hasta ${most.toStringAsFixed(3)}');
+        expect(most, lessThan(ColossusCollider.walkable));
+      });
+    }
+  }
 }
