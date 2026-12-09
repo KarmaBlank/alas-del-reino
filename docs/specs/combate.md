@@ -2601,3 +2601,39 @@ flecha hacia arriba a la izquierda y la cuerda fuera de pantalla.
   hoja de madera es más ancha (0,0124 → 0,0164 con los filos): se lee la
   cara. Los tres tajos se reajustaron a ese agarre (la hoja nunca de
   frente: su componente hacia adelante ≥ 0,08).
+
+### 18.27 La mano no entra en el mundo (nota del dueño en v0.4.0, 2026-12-09)
+
+El dueño: «Lo que llevo en la mano, si bajo la cámara, traspasa el suelo.
+Todavía». Mirando abajo con la espada, el pasto tapaba el puño y la
+guarda y solo quedaba una tabla de madera cortada por el suelo.
+
+- **Por qué no es una pasada aparte**: el motor (flutter_scene 0.24) deja
+  dibujar otra vista encima (`RenderView.order`), pero cada vista dibuja
+  el cielo (`Scene.skybox`) y taparía el mundo. El paso propio
+  (`CustomRenderPass.drawObjects`) solo pinta siluetas planas. Y en
+  Windows la profundidad es de 24 bits: no hay profundidad flotante
+  invertida que haga gratis un plano cercano muy chico.
+- **Lo que se hace — encoger la vista hacia los ojos** (`ViewTuck`): la
+  mano, el antebrazo y lo que llevan se escalan alrededor del ojo por un
+  mismo factor `s`. Cada punto sigue en su rayo, así que **en pantalla
+  no cambia nada**; solo queda más cerca que el mundo. Cada cuadro, tras
+  posar las manos, se prueban puntos de lo que se ve: los puños, el
+  objeto a lo largo del mango y los dos lados de una cabeza, y las puntas
+  del arco. Se busca el `s` más grande (de 0,2 a 1, búsqueda binaria de 8
+  pasos) con el que ninguno queda dentro de algo sólido: bajo el suelo o
+  el agua (`surfaceRadius`) o en una piedra, tronco, pared o coloso
+  (`obstaclePush`). Sin suelo ni nada a 1,2 u de los ojos (en vuelo) no
+  se mira.
+- **Plano cercano**: mientras la vista está encogida (`s < 1`), la
+  cámara usa el plano cercano ajustado (0,035 u, `FollowCamera.tightNear`)
+  para no cortar el puño. Lo que se corta es solo el antebrazo hacia
+  atrás, que ya salía de cuadro.
+- **Costo**: casi siempre son ~12 consultas por cuadro (todo libre a
+  tamaño completo); mirando al suelo, unas 100.
+- **Fotos** (`--foto-mano <carpeta>`, con `--prueba`): cada arma mirando
+  al suelo todo lo que deja la cámara (~63°: la cámara no baja más de
+  1,1 rad), en reposo y a media pasada, más el hacha, la azada y el arco
+  tensado. Pegado a una piedra o una pared y montado se prueba a mano.
+- **Test**: `view_tuck_test` (encoge justo hasta salir del suelo, no se
+  mueve nada en pantalla, se queda en el mínimo si no alcanza).

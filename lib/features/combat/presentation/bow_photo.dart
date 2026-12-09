@@ -30,6 +30,7 @@ typedef PhotoStep = (
 ///   suelto) en 1.ª y 3.ª persona.
 /// - `--foto-armas`: reposo, golpe y bloqueo de cada arma y herramienta,
 ///   y el arco en reposo, tensado y en 3.ª persona.
+/// - `--foto-mano`: cada arma mirando al suelo (§18.27).
 abstract final class BowPhoto {
   /// La carpeta de `estado.txt` (null: apagado).
   static String? dir;
@@ -37,9 +38,38 @@ abstract final class BowPhoto {
   /// El guion de todas las armas (`--foto-armas`) en vez del del arco.
   static bool weapons = false;
 
+  /// El guion de la mano contra el suelo (`--foto-mano`, §18.27).
+  static bool ground = false;
+
   static bool get on => dir != null;
 
-  static List<PhotoStep> get steps => weapons ? weaponSteps : bowSteps;
+  static List<PhotoStep> get steps =>
+      ground ? groundSteps : weapons ? weaponSteps : bowSteps;
+
+  /// Con `--foto-mano`, la cámara mira al suelo todo lo que se puede
+  /// (después de la primera foto, que mira al frente).
+  static bool get lookDown => ground && _shown >= 1;
+
+  /// `--foto-mano` (§18.27): cada arma mirando al suelo todo lo que deja
+  /// la cámara (~63°), en reposo y a media pasada; la mano no debe entrar
+  /// en el pasto.
+  static final List<PhotoStep> groundSteps = [
+    ('inicio', CombatItems.espada, WeaponPose.rest, null, false),
+    for (final (name, id, strike) in const [
+      ('espada', CombatItems.espada, SwingKind.light1),
+      ('mandoble', CombatItems.mandoble, SwingKind.heavy),
+      ('lanza', CombatItems.lanza, SwingKind.light3),
+      ('escudo', CombatItems.espadaEscudo, SwingKind.light1),
+    ]) ...[
+      ('suelo_${name}_reposo', id, WeaponPose.rest, null, false),
+      ('suelo_${name}_golpe', id, WeaponPose.swingFrame(strike, 0.45), null,
+          false),
+    ],
+    ('suelo_hacha', Items.hacha, null, null, false),
+    ('suelo_hacha_golpe', Items.hacha, null, ChopSwing.impactAt, false),
+    ('suelo_azada', FarmItems.azada, null, null, false),
+    ('suelo_arco_tenso', CombatItems.arco, WeaponPose.bow(1), null, false),
+  ];
 
   /// El guion del arco. La primera, sin arco: el inicio mirando al claro.
   static final List<PhotoStep> bowSteps = [

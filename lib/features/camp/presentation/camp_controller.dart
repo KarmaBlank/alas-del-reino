@@ -1752,6 +1752,7 @@ class CampController implements InventoryUiModel {
             swingT: BowPhoto.swingT ?? _swingT,
             swingHit: _swingLanded,
             fovY: game.fovY);
+      game.handsTucked = hands.tuckAway(_handSolid) < 1;
     }
 
     // La antorcha alumbra con una luz de verdad (§9.2, `_updateLights`).
@@ -1769,6 +1770,28 @@ class CampController implements InventoryUiModel {
     view.torchShadow(_torchOn && _onFoot ? _pos : null, _torchFlameAt, _up,
         _night, dt);
   }
+
+  /// Si [p] está dentro de algo sólido para las manos de 1.ª persona
+  /// (`combate.md` §18.27): bajo el suelo (o el agua) o en una piedra,
+  /// tronco, pared o coloso. Sin suelo ni nada a ~1 u de los ojos (en
+  /// vuelo) ni se mira.
+  bool _handSolid(vm.Vector3 p) {
+    final world = game.flightWorld;
+    final eye = game.cameraPosition;
+    if (!identical(_solidEye, eye) || _solidEyeAt != eye) {
+      _solidEye = eye;
+      _solidEyeAt.setFrom(eye);
+      _solidNear = eye.length - world.surfaceRadius(eye.normalized()) < 1.2 ||
+          world.obstaclePush(eye, 1.2) != null;
+    }
+    if (!_solidNear) return false;
+    return p.length < world.surfaceRadius(p.normalized()) + 0.01 ||
+        world.obstaclePush(p, 0.01) != null;
+  }
+
+  Object? _solidEye;
+  final vm.Vector3 _solidEyeAt = vm.Vector3.zero();
+  bool _solidNear = false;
 
   double _torchGait = 0, _torchSway = 0;
 

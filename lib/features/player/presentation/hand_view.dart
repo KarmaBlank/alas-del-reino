@@ -14,6 +14,7 @@ import '../../resources/data/resource_meshes.dart';
 import '../data/hand_mesh.dart';
 import '../domain/hand_sway.dart';
 import '../domain/traveler_body.dart';
+import '../domain/view_tuck.dart';
 
 /// Qué hace la mano izquierda de la vista (`combate.md` §17.1).
 enum OffHand {
@@ -118,6 +119,76 @@ class HandView {
   /// borde de abajo a la izquierda hasta la empuñadura (§18.26).
   static const bowSleeve = 0.4;
   final vm.Vector3 _viewStretch = vm.Vector3.all(1);
+  double _stretch = 1, _tuck = 1;
+
+  /// Cuánto está encogida la vista hacia los ojos (1: nada), §18.27.
+  double get tuck => _tuck;
+
+  /// Las puntas del arco en la vista (para [tuckAway]).
+  final List<vm.Vector3> _bowTips = [vm.Vector3.zero(), vm.Vector3.zero()];
+
+  /// Puntos de lo que lleva cada mano (en la malla, antes de
+  /// [TravelerBody.scale]): a lo largo del mango hasta más allá de la
+  /// punta del mandoble y los dos lados de una cabeza (§18.27). Si sobran
+  /// en algo corto, solo se encoge un poco antes: en pantalla no cambia
+  /// nada.
+  static final List<vm.Vector3> _itemSamples = [
+    for (final (x, y) in const [
+      (0.0, 0.03),
+      (0.0, -0.05),
+      (0.0, -0.11),
+      (0.0, -0.17),
+      (0.035, -0.1),
+      (-0.035, -0.1),
+    ])
+      vm.Vector3(x, y, 0)..scale(TravelerBody.scale),
+  ];
+  final List<vm.Vector3> _tuckPoints = [];
+
+  /// Encoge la vista hacia los ojos lo justo para que nada de las manos
+  /// quede dentro de algo sólido ([solid]: suelo, paredes, piedras), §18.27.
+  /// En pantalla se ve igual (cada punto sigue en su rayo); solo queda más
+  /// cerca que el mundo. Se llama después de [update]. Devuelve el factor.
+  double tuckAway(bool Function(vm.Vector3 p) solid) {
+    _tuck = 1;
+    if (_shown < 0.002) return 1;
+    final pts = _tuckPoints..clear();
+    final m = vm.Matrix4.zero();
+    void add(vm.Vector3 local) {
+      // De la vista (sin encoger) al mundo.
+      final c = vm.Vector3(local.x * _stretch, local.y * _stretch, local.z)
+        ..applyQuaternion(_camRot)
+        ..add(_eye);
+      pts.add(c);
+    }
+
+    for (var i = 0; i < 2; i++) {
+      final arm = _arms[i];
+      if (!arm.visible) continue;
+      add(arm.position);
+      final item = _items[i];
+      if (item.visible && item.children.isNotEmpty) {
+        m
+          ..setFrom(arm.localTransform)
+          ..multiply(item.localTransform);
+        for (final q in _itemSamples) {
+          add(m.transformed3(q));
+        }
+      }
+    }
+    if (_bowRig.visible) {
+      for (final t in _bowTips) {
+        add(t);
+      }
+    }
+    if (pts.isEmpty) return 1;
+    _tuck = ViewTuck.solve(_eye, pts, solid);
+    if (_tuck < 1) {
+      _viewStretch.setValues(_stretch * _tuck, _stretch * _tuck, _tuck);
+      _view.mutateLocalTransform(_setView);
+    }
+    return _tuck;
+  }
   late final void Function(vm.Matrix4) _setView = _poseView;
 
   void _poseView(vm.Matrix4 m) =>
@@ -1092,7 +1163,9 @@ class HandView {
     _m3.setValues(_r.x, _r.y, _r.z, _u.x, _u.y, _u.z, _f.x, _f.y, _f.z);
     _camRot.setFromRotation(_m3);
     final eye = _eye..setValues(cam[12], cam[13], cam[14]);
-    final k = viewStretch(fovY);
+    final k = _stretch = viewStretch(fovY);
+    // Se posa a tamaño completo; [tuckAway] la encoge después (§18.27).
+    _tuck = 1;
     _viewStretch.setValues(k, k, 1);
     _view.mutateLocalTransform(_setView);
     final hide = (1 - _shown) * 0.12 * depth;
@@ -1356,6 +1429,8 @@ class HandView {
     right.rotation = ra;
     _thumbInside(0, 1);
     _poseBow(l);
+    _bowTips[0].setFrom(l.limbUp.last);
+    _bowTips[1].setFrom(l.limbDown.last);
   }
 
   /// Los antebrazos con el arco (izquierdo, derecho) según cuánto está

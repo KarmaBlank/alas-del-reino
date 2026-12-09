@@ -304,6 +304,10 @@ class WorldGame {
   /// El campo de visión vertical de la cámara (radianes).
   double get fovY => _followCamera.fovY;
 
+  /// Las manos de 1.ª persona encogidas hacia los ojos: plano cercano
+  /// ajustado (`combate.md` §18.27).
+  set handsTucked(bool v) => _followCamera.tightNear = v;
+
   /// Sacudida de la cámara al golpear (`primera_persona.md` §3).
   void cameraKick(double yaw, double pitch) => _followCamera.kick(yaw, pitch);
 

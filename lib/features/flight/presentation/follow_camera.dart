@@ -175,6 +175,11 @@ class FollowCamera {
   /// de profundidad.
   static const nearWide = 0.1, nearTight = 0.035, nearTightReach = 0.45;
 
+  /// Las manos de 1.ª persona están encogidas hacia los ojos para no
+  /// entrar en el mundo (`combate.md` §18.27): el plano cercano se acerca
+  /// para no cortarlas.
+  bool tightNear = false;
+
   /// Si se pidió primera persona (la transición dura [_fpTime]). El juego
   /// empieza en 1.ª persona (`primera_persona.md` §3).
   bool firstPerson = true;
@@ -390,7 +395,9 @@ class FollowCamera {
     final clear = world.obstaclePush(eye, nearClearance);
     if (clear != null) eye.add(clear);
     _projection.near =
-        world.obstaclePush(eye, nearTightReach) != null ? nearTight : nearWide;
+        tightNear || world.obstaclePush(eye, nearTightReach) != null
+            ? nearTight
+            : nearWide;
     _eye = eye;
     var shown = eye;
     final free = overrideAmount.clamp(0.0, 1.0);

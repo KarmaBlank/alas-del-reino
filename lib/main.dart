@@ -48,6 +48,13 @@ Future<void> main(List<String> args) async {
   }
   // `--foto-armas <carpeta>`: lo mismo con reposo, golpe y bloqueo de
   // cada arma y herramienta (§18.23).
+  // `--foto-mano <carpeta>`: cada arma mirando al suelo (§18.27).
+  final ground = args.indexOf('--foto-mano');
+  if (ground >= 0 && ground + 1 < args.length) {
+    BowPhoto.dir = args[ground + 1];
+    BowPhoto.ground = true;
+    TestMode.on = true;
+  }
   final arms = args.indexOf('--foto-armas');
   if (arms >= 0 && arms + 1 < args.length) {
     BowPhoto.dir = args[arms + 1];
