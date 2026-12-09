@@ -136,13 +136,34 @@ fragment {
       touch_foam = foam * near;
     }
     vec3 view = normalize(-q);
+    float day = mix(0.18, 1.0, material_params.daylight);
+    if (dot(view, up) < 0.0) {
+      // Desde abajo (`water.md` §6.2, como `water.fmat`): ventana de
+      // Snell. El cielo se ve en un cono de ~49° sobre la cabeza (cos
+      // 0,66), con borde suave y un anillo claro; afuera, reflexión
+      // total: el agua honda del lago. Dentro de la ventana el agua deja
+      // pasar lo de arriba (alfa bajo); afuera casi opaca. El sol, si cae
+      // en la ventana, brilla con un halo.
+      float c = clamp(-dot(n, view), 0.0, 1.0);
+      float window = smoothstep(0.6, 0.72, c);
+      float ring = exp(-pow((c - 0.68) / 0.035, 2.0)) * 0.22;
+      vec3 above = mix(material_params.sky_horizon, material_params.sky_zenith,
+                       sqrt(c)) * vec3(0.6, 0.9, 0.92) * 1.1 * day;
+      vec3 mirror = material_params.shallow_color * day * 0.45;
+      float sd = max(dot(-view, material_params.sun_dir), 0.0);
+      float sun_in = pow(sd, 60.0) * 0.6 + pow(sd, 900.0) * 2.0;
+      vec3 under_col = mix(mirror, above, window) +
+          day * ring * vec3(0.7, 1.0, 0.95) +
+          vec3(1.0, 0.97, 0.85) * sun_in * window * material_params.daylight;
+      material.base_color = vec4(under_col, mix(0.97, 0.55, window));
+      return;
+    }
     float ndv = clamp(dot(n, view), 0.0, 1.0);
     float fres = 0.04 + 0.96 * pow(1.0 - ndv, 5.0);
     vec3 refl = reflect(-view, n);
     float sky_t = clamp(dot(refl, up), 0.0, 1.0);
     vec3 sky = mix(material_params.sky_horizon, material_params.sky_zenith,
                    sqrt(sky_t));
-    float day = mix(0.18, 1.0, material_params.daylight);
     vec3 col = mix(material_params.shallow_color * day, sky, fres);
     float spec = pow(max(dot(refl, material_params.sun_dir), 0.0), 240.0);
     col += vec3(1.0, 0.95, 0.85) * spec * 2.5 * material_params.daylight;
