@@ -54,6 +54,14 @@ class CloudField {
   double get innerRadius => seaRadius + bottom;
   double get outerRadius => seaRadius + top;
 
+  /// La capa alta (§12), entre los titanes del cielo; más rala que esta
+  /// y un poco más cargada cuando esta se carga (el clima).
+  HighClouds get high => HighClouds(
+        seaRadius: seaRadius,
+        coverage: HighClouds.coverageFor(coverage),
+        seedOffset: seedOffset,
+      );
+
   /// Desplazamiento del ruido según la semilla.
   Vector3 get seedOffset =>
       Vector3((seed % 997) * 13.37, (seed % 787) * 7.71, (seed % 563) * 11.13);
@@ -146,6 +154,102 @@ class CloudField {
       noise(p * 4.11 + Vector3.all(11.7)) * 0.15;
 
   static double _fract(double x) => x - x.floorToDouble();
+  static double _mix(double a, double b, double t) => a + (b - a) * t;
+
+  static double _smoothstep(double e0, double e1, double x) {
+    final t = ((x - e0) / (e1 - e0)).clamp(0.0, 1.0);
+    return t * t * (3 - 2 * t);
+  }
+}
+
+
+/// La capa alta de nubes (`clouds.md` §12): más rala, a la altura de los
+/// titanes del cielo (~450 u), para que pasen entre nubes, unas arriba y
+/// otras abajo. Cada mancha flota a su propia altura (base de [baseLow] a
+/// [baseLow] + [baseSpan]) y es un domo de [thickness]; corre con el
+/// viento [windScale] veces más rápido que la capa baja.
+///
+/// Es la misma cuenta que `HighDensity` de `shaders/clouds_raymarch.frag`.
+class HighClouds {
+  const HighClouds({
+    required this.seaRadius,
+    this.coverage = baseCoverage,
+    Vector3? seedOffset,
+  }) : _seed = seedOffset;
+
+  final double seaRadius;
+
+  /// Qué tanto del cielo cubre (0 = apagada).
+  final double coverage;
+  final Vector3? _seed;
+
+  /// Cobertura con el cielo de siempre (la baja en 0,45).
+  static const baseCoverage = 0.3;
+
+  /// Cáscara que la contiene (sobre el mar).
+  static const bottom = 350.0, top = 600.0;
+
+  /// La base más baja, cuánto puede subir cada mancha y lo alto del domo.
+  static const baseLow = 360.0, baseSpan = 150.0, thickness = 80.0;
+
+  /// Tamaño de las manchas y de las bolitas; cuánto más corre que la baja.
+  static const coverageScale = 340.0, shapeScale = 40.0, windScale = 1.35;
+
+  /// Corrimiento del ruido respecto de la capa baja (otras manchas).
+  static final Vector3 seedShift = Vector3(531.7, 211.3, 97.1);
+
+  /// Siempre algo blanda (sin la octava fina del todo).
+  static const lod = 0.5;
+
+  /// La cobertura de la capa alta para la de la baja [low]: sigue al
+  /// clima, la mitad de fuerte.
+  static double coverageFor(double low) =>
+      (baseCoverage + (low - 0.45) * 0.5).clamp(0.15, 0.6);
+
+  Vector3 get _offset => (_seed ?? Vector3.zero()) + seedShift;
+
+  /// Densidad en [p] (mundo) al tiempo [time]: 0 aire limpio, 1 espesa.
+  double density(Vector3 p, double time) {
+    if (coverage <= 0) return 0;
+    final h = p.length - seaRadius;
+    if (h <= bottom || h >= top) return 0;
+    final q = p + CloudField.wind * (time * windScale) + _offset;
+    final c = patch(q);
+    if (c <= 0.01) return 0;
+    final t = heightIn(q, h);
+    if (t <= 0 || t >= 1) return 0;
+    final s = q / shapeScale;
+    final shape = CloudField.noise(s) * 0.55 +
+        CloudField.noise(s * 2.07 + Vector3.all(5.3)) * 0.3 +
+        _mix(CloudField.noise(s * 4.11 + Vector3.all(11.7)) * 0.15, 0.075,
+            lod);
+    return cumulus(c, t, shape, lod);
+  }
+
+  /// Qué tan adentro de una mancha está [q] (ya corrido por el viento).
+  double patch(Vector3 q) => _smoothstep(
+      1 - coverage, 1 - coverage + 0.2, CloudField.fbm2(q / coverageScale));
+
+  /// Altura dentro del domo de su mancha (0 base, 1 tope) a [h] sobre el
+  /// mar.
+  static double heightIn(Vector3 q, double h) {
+    final base = baseLow +
+        baseSpan *
+            _smoothstep(0.3, 0.7, CloudField.noise(q / 900 + Vector3.all(7.7)));
+    return (h - base) / thickness;
+  }
+
+  /// El domo con orillas suavizadas por [lod] (como `Cumulus` del shader).
+  static double cumulus(double c, double t, double shape, double lod) {
+    final topEdge = c * 0.82 - t + (shape - 0.5) * 0.5;
+    final baseEdge = t - 0.06 - (1 - c) * 0.4 - (0.5 - shape) * 0.3;
+    final gaps = _smoothstep(0.42 - 0.12 * lod, 0.54 + 0.06 * lod, shape);
+    return (math.min(topEdge, baseEdge) * _mix(6, 2, lod)).clamp(0.0, 1.0) *
+        _smoothstep(1, 0.9, t) *
+        (c * 5).clamp(0.0, 1.0) *
+        gaps;
+  }
+
   static double _mix(double a, double b, double t) => a + (b - a) * t;
 
   static double _smoothstep(double e0, double e1, double x) {

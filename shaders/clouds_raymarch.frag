@@ -62,6 +62,12 @@ uniform CloudInfo {
   vec4 wake23;
   vec4 titan_shadow;  // xyz centro del titán del cielo, w medio ancho
   vec4 titan_axis;    // xyz adelante, w largo/ancho (0 = sin titán)
+  // Capa alta (`clouds.md` §12): x/y radios de la cáscara, z altura de la
+  // base más baja sobre el mar, w cobertura (0 = apagada).
+  vec4 high_shell;
+  // x tamaño de las manchas, y de las bolitas, z viento ×, w 1 = la nube
+  // toca el suelo con borde suave y se pega a la ladera (§13), 0 = corte.
+  vec4 high_misc;
 }
 cl;
 
@@ -202,12 +208,15 @@ float Carve(highp vec3 p, out float rim) {
 
 // Nivel de detalle: lod 0 = todo el detalle (cerca), 1 = sin el detalle
 // fino (lejos o para la luz). Lejos el detalle fino solo daba granitos.
-float Shape(highp vec3 q, float lod) {
-  highp vec3 s = q / cl.scales.y;
+float ShapeScaled(highp vec3 s, float lod) {
   float base = Noise(s) * 0.55 + Noise(s * 2.07 + vec3(5.3)) * 0.3;
   // 0.075 es el promedio de la octava que falta.
   if (lod >= 0.99) return base + 0.075;
   return base + mix(Noise(s * 4.11 + vec3(11.7)) * 0.15, 0.075, lod);
+}
+
+float Shape(highp vec3 q, float lod) {
+  return ShapeScaled(q / cl.scales.y, lod);
 }
 
 // Densidad para mirar hacia el sol: la mancha (cover) cambia muy
@@ -233,6 +242,74 @@ float Density(highp vec3 p, float h, out float cover, float lod) {
   return d;
 }
 
+// --- Capa alta (`clouds.md` §12; igual que `HighClouds` en Dart) -------
+// Más rala, entre los titanes del cielo (~450 u): cada mancha flota a su
+// altura (base de 360 a 510 u) y es un domo de 80 u: unas quedan enteras
+// bajo los titanes y otras encima. Corre más rápido que la de abajo (se
+// nota la distancia). Siempre algo suave (lod 0,5).
+const float kHighSpan = 150.0;
+const float kHighThick = 80.0;
+const float kHighLod = 0.5;
+
+highp vec3 HighDrift(highp vec3 p) {
+  return p + cl.wind.xyz * (cl.misc.x * cl.high_misc.z) +
+         cl.seed_offset.xyz + vec3(531.7, 211.3, 97.1);
+}
+
+float HighPatch(highp vec3 q) {
+  float cov = cl.high_shell.w;
+  return smoothstep(1.0 - cov, 1.0 - cov + 0.2, Fbm2(q / cl.high_misc.x));
+}
+
+// Altura dentro del domo de su mancha (0 base, 1 tope).
+float HighT(highp vec3 q, float h) {
+  float base = cl.high_shell.z +
+      kHighSpan * smoothstep(0.3, 0.7, Noise(q / 900.0 + vec3(7.7)));
+  return (h - base) / kHighThick;
+}
+
+float HighDensity(highp vec3 p, float h, out float cover, float lod) {
+  highp vec3 q = HighDrift(p);
+  cover = HighPatch(q);
+  if (cover <= 0.01) return 0.0;
+  float t = HighT(q, h);
+  if (t <= 0.0 || t >= 1.0) return 0.0;
+  float l = max(lod, kHighLod);
+  return Cumulus(cover, t, ShapeScaled(q / cl.high_misc.y, l), l);
+}
+
+// La luz de la capa baja y de la alta (la misma receta: sol dorado,
+// sombra lavanda, cimas con el cielo, borde plateado).
+vec3 CloudLit(float d, float hf, float optical, float titan, float sun_up,
+              float phase) {
+  // La luz que rebota dentro de la nube: lo de adentro no queda negro.
+  float sun_t = max(exp(-optical), 0.42 * exp(-optical * 0.2));
+  // Bajo el titán del cielo: menos sol y un cielo más frío.
+  sun_t *= 1.0 - 0.72 * titan;
+  // Bordes delgados más oscuros que el corazón: se ven esponjosas.
+  float powder = mix(1.0 - exp(-d * 3.0), 1.0, cl.paint.x * 0.5);
+  // Acuarela: la sombra no es gris sino azul lavanda clara, y las cimas
+  // reciben todo el cielo; pintadas, sol dorado y sombra azul.
+  float warm = cl.paint.y;
+  vec3 ambient = mix(cl.sky_bottom.xyz *
+                         mix(vec3(0.82, 0.86, 1.05), vec3(0.74, 0.84, 1.14), warm),
+                     cl.sky_top.xyz * 1.2, hf);
+  ambient *= mix(vec3(1.0), vec3(0.8, 0.88, 1.04), titan);
+  // Pliegues: lo más denso recibe menos cielo (suave, sin manchas).
+  float crease = 1.0 - 0.25 * smoothstep(0.3, 1.0, d);
+  return ambient * (0.5 + 0.5 * hf) * crease +
+      cl.sun_color.xyz * mix(vec3(1.0), vec3(1.08, 1.0, 0.84), warm) *
+      sun_up * sun_t * (0.5 + 0.5 * powder) * phase * 3.1;
+}
+
+// Borde suave donde la nube toca algo sólido (`clouds.md` §13): se
+// desvanece en los últimos metros antes del suelo en vez de cortarse.
+float Contact(highp float scene_t, highp float t) {
+  if (cl.high_misc.w < 0.5 || scene_t > 3700.0) return 1.0;
+  float w = clamp(0.03 * t + 3.0, 3.0, 30.0);
+  return smoothstep(0.0, w, scene_t - t);
+}
+
 // Dónde entra y sale un rayo de una esfera centrada en el planeta.
 // Devuelve (cerca, lejos); x > y si no la toca.
 highp vec2 Sphere(highp vec3 o, highp vec3 d, highp float r) {
@@ -249,9 +326,8 @@ highp vec2 Sphere(highp vec3 o, highp vec3 d, highp float r) {
 // desde dentro o desde encima, el rayo baja de la capa y, por la curva
 // del planeta, vuelve a entrar más adelante: ese es el segundo tramo
 // (x > y si no hay).
-highp vec2 ShellSegment(highp vec3 o, highp vec3 d, out highp vec2 second) {
-  highp float ri = cl.shell.x;
-  highp float rout = cl.shell.y;
+highp vec2 ShellSegmentR(highp vec3 o, highp vec3 d, highp float ri,
+                         highp float rout, out highp vec2 second) {
   highp float rc = length(o);
   highp vec2 outer = Sphere(o, d, rout);
   highp vec2 inner = Sphere(o, d, ri);
@@ -272,6 +348,87 @@ highp vec2 ShellSegment(highp vec3 o, highp vec3 d, out highp vec2 second) {
     return vec2(1.0, -1.0);
   }
   return vec2(max(outer.x, 0.0), hitsInner ? inner.x : outer.y);
+}
+
+highp vec2 ShellSegment(highp vec3 o, highp vec3 d, out highp vec2 second) {
+  return ShellSegmentR(o, d, cl.shell.x, cl.shell.y, second);
+}
+
+// Recorre la capa alta (§12): pocos pasos, largos en aire limpio y finos
+// dentro de una mancha. Devuelve el color (premultiplicado) y en w la luz
+// que deja pasar.
+vec4 MarchHigh(highp vec3 cam, highp vec3 dir, highp float scene_t,
+               highp float sea_t, vec3 sun, float sun_up, float phase,
+               float jitter) {
+  const float kHighFar = 2400.0;
+  highp vec2 seg2;
+  highp vec2 seg = ShellSegmentR(cam, dir, cl.high_shell.x, cl.high_shell.y,
+                                 seg2);
+  highp float reach = min(min(scene_t, sea_t), kHighFar);
+  seg.y = min(seg.y, reach);
+  seg2.y = min(seg2.y, reach);
+  highp float end = seg2.x < seg2.y ? seg2.y : seg.y;
+  if (!(seg.x < end)) return vec4(0.0, 0.0, 0.0, 1.0);
+  float entry_fade = 1.0 - smoothstep(kHighFar * 0.45, kHighFar, seg.x);
+  vec3 color = vec3(0.0);
+  float transmit = 1.0;
+  highp float t = seg.x + clamp(0.03 * seg.x + 6.0, 6.0, 70.0) * jitter;
+  highp float last_step = 0.0;
+  bool was_coarse = false;
+  highp float fine_until = -1.0;
+  for (int i = 0; i < 64; i++) {
+    if (t >= seg.y && t < seg2.x) t = seg2.x;
+    if (t >= end) break;
+    highp vec3 p = cam + dir * t;
+    float h = length(p) - cl.shell.z;
+    float cover;
+    float lod = smoothstep(150.0, 600.0, t);
+    float d = HighDensity(p, h, cover, lod);
+    if (cover > 0.01 && was_coarse && last_step > 4.0) {
+      fine_until = t;
+      t -= last_step * 0.95;
+      was_coarse = false;
+      continue;
+    }
+    bool fine = cover > 0.01 || t < fine_until;
+    highp float step = fine ? clamp(0.008 * t + 2.0, 2.0, 12.0)
+                            : clamp(0.03 * t + 6.0, 6.0, 70.0);
+    was_coarse = !fine;
+    step *= max(cl.scales.z, 1.0);
+    if (d > 0.0) {
+      d *= Contact(scene_t, t);
+      // Lejos se adelgazan y toman el color del horizonte, como las de
+      // abajo pero más tarde (están más altas: se ven desde más lejos).
+      float haze = smoothstep(450.0, kHighFar, t);
+      d *= (1.0 - haze) * (1.0 - haze);
+      highp vec3 q = HighDrift(p);
+      float ht = HighT(q, h);
+      float hf = clamp(ht, 0.0, 1.0);
+      // Sombra propia: una mirada al sol con la forma y una larga con la
+      // cobertura (como abajo).
+      highp vec3 s2 = p + sun * 8.0;
+      highp vec3 q2 = HighDrift(s2);
+      float t2 = HighT(q2, length(s2) - cl.shell.z);
+      float d2 = (t2 <= 0.0 || t2 >= 1.0) ? 0.0
+          : Cumulus(cover, t2, ShapeScaled(q2 / cl.high_misc.y, 1.0), kHighLod);
+      float t3 = ht + dot(sun, normalize(p)) * 40.0 / kHighThick;
+      float c3 = cover * smoothstep(cover + 0.12, cover - 0.08, t3);
+      float optical = d2 * 4.8 + c3 * 1.2;
+      vec3 lit = CloudLit(d, hf, optical, TitanShade(p, sun), sun_up, phase);
+      float a = 1.0 - exp(-d * step * 0.35);
+      lit = mix(lit, cl.sky_bottom.xyz * 1.25, haze * 0.85);
+      if (transmit * (1.0 - a) < 0.06) {
+        color += transmit * lit;
+        transmit = 0.0;
+        break;
+      }
+      color += transmit * a * lit;
+      transmit *= 1.0 - a;
+    }
+    last_step = step;
+    t += step;
+  }
+  return vec4(color * entry_fade, 1.0 - (1.0 - transmit) * entry_fade);
 }
 
 void main() {
@@ -307,24 +464,35 @@ void main() {
   // Dónde termina todo el recorrido (al final del segundo tramo si hay).
   highp float end = seg2.x < seg2.y ? seg2.y : seg.y;
 
+  // Desfase por píxel con un patrón parejo y fijo (ruido de gradiente
+  // intercalado): quita las bandas sin el chisporroteo del azar.
+  float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy,
+                                             vec2(0.06711056, 0.00583715))));
+  // Luz que rebota hacia adelante: bordes plateados mirando al sol.
+  float mu = dot(dir, sun);
+  float g = 0.55;
+  float phase = 0.35 + 0.65 * (1.0 - g * g) /
+      pow(1.0 + g * g - 2.0 * g * mu, 1.5) * 0.25;
+  float bottom = cl.shell.x - cl.shell.z;
+  float top = cl.shell.y - cl.shell.z;
+  highp float sea_t = (sea.x <= sea.y && sea.x > 0.0) ? sea.x : 1e9;
+
+  // Capa alta (§12): por encima de la de abajo, se ve primero si la cámara
+  // ya pasó la de abajo; si no, queda detrás.
+  bool high_on = cl.high_shell.w > 0.001;
+  bool high_first = high_on && length(cam) > cl.shell.y;
+  vec4 high = vec4(0.0, 0.0, 0.0, 1.0);
+  if (high_first) {
+    high = MarchHigh(cam, dir, scene_t, sea_t, sun, sun_up, phase, jitter);
+  }
+
   vec3 color = vec3(0.0);
   float transmit = 1.0;
-  if (seg.x < end) {
+  if (seg.x < end && high.w > 0.02) {
     // Pasos cortos cerca (se ven las bolitas) y largos lejos; en aire
     // limpio se salta más rápido.
     const int kSteps = 150;
-    // Desfase por píxel con un patrón parejo y fijo (ruido de gradiente
-    // intercalado): quita las bandas sin el chisporroteo del azar.
-    float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy,
-                                               vec2(0.06711056, 0.00583715))));
     highp float t = seg.x + (0.045 * seg.x + 0.8) * jitter;
-    float bottom = cl.shell.x - cl.shell.z;
-    float top = cl.shell.y - cl.shell.z;
-    // Luz que rebota hacia adelante: bordes plateados mirando al sol.
-    float mu = dot(dir, sun);
-    float g = 0.55;
-    float phase = 0.35 + 0.65 * (1.0 - g * g) /
-        pow(1.0 + g * g - 2.0 * g * mu, 1.5) * 0.25;
     // Pasos largos en aire limpio: al caer dentro de una mancha, se
     // vuelve atrás y se recorre ese tramo con pasos finos. Sin esto, desde
     // lo alto el rayo saltaba por encima de pedazos de nube y
@@ -365,6 +533,7 @@ void main() {
       if (d > 0.0) {
         float rim;
         d *= Carve(p, rim) * (1.0 + 0.8 * rim);
+        d *= Contact(scene_t, t);
         // Lejos se adelgazan y toman el color del horizonte (como la
         // neblina del aire): así, volando a su altura, las del fondo no
         // forman una pared cortada por la base de la capa.
@@ -384,30 +553,8 @@ void main() {
         // Fuerte a propósito: cada bolita le hace sombra a la de atrás y
         // se notan los contornos; por los huecos entra el sol.
         float optical = d2 * 4.8 + c3 * 1.2;
-        // La luz que rebota dentro de la nube: lo de adentro no queda
-        // negro (como en las nubes de verdad, brillan por dentro).
-        float sun_t = max(exp(-optical), 0.42 * exp(-optical * 0.2));
-        // Bajo el titán del cielo: menos sol (queda algo de luz que entra
-        // por los costados) y un cielo más frío.
         float titan = TitanShade(p, sun);
-        sun_t *= 1.0 - 0.72 * titan;
-        // Bordes delgados más oscuros que el corazón: se ven esponjosas.
-        float powder = mix(1.0 - exp(-d * 3.0), 1.0, cl.paint.x * 0.5);
-        // Acuarela (cohesión con la pradera pintada): la sombra no es
-        // gris sino azul lavanda clara, y las cimas reciben todo el cielo.
-        // Pintadas: la sombra azul y el sol dorado, como en las
-        // pinturas de cielo (contraste cálido/frío, no gris).
-        float warm = cl.paint.y;
-        vec3 ambient = mix(cl.sky_bottom.xyz *
-                               mix(vec3(0.82, 0.86, 1.05), vec3(0.74, 0.84, 1.14), warm),
-                           cl.sky_top.xyz * 1.2, hf);
-        ambient *= mix(vec3(1.0), vec3(0.8, 0.88, 1.04), titan);
-        // Pliegues: lo más denso recibe menos cielo (suave, sin manchas).
-        float crease = 1.0 - 0.25 * smoothstep(0.3, 1.0, d);
-        vec3 lit = ambient * (0.5 + 0.5 * hf) * crease +
-            cl.sun_color.xyz * mix(vec3(1.0), vec3(1.08, 1.0, 0.84), warm) *
-            sun_up * sun_t *
-            (0.5 + 0.5 * powder) * phase * 3.1;
+        vec3 lit = CloudLit(d, hf, optical, titan, sun_up, phase);
         float a = 1.0 - exp(-d * step * 0.35);
         lit = mix(lit, cl.sky_bottom.xyz * 1.25, haze * 0.85);
         // Corte temprano: casi opaca, lo que falta se pinta con esta misma
@@ -423,10 +570,55 @@ void main() {
       last_step = step;
       t += step;
     }
+    // La nube que choca con una montaña (§13): lo que quedaría dentro del
+    // cerro no se pierde, se pega a la ladera como un manto (la nube la
+    // rodea en vez de desaparecer). Solo en lo sólido dentro de la capa y
+    // no pegado a la cámara (el ave, el viajero).
+    if (transmit > 0.02 && cl.high_misc.w > 0.5 && scene_t < 3700.0 &&
+        scene_t <= reach + 0.5 && scene_t > 15.0) {
+      highp vec3 ps = cam + dir * scene_t;
+      float hs = length(ps) - cl.shell.z;
+      if (hs > bottom && hs < top) {
+        float cs;
+        float lod_s = max(smoothstep(150.0, 500.0, scene_t), 0.6);
+        float ds = Density(ps, hs, cs, lod_s);
+        if (cs > 0.01) {
+          float w = clamp(0.03 * scene_t + 3.0, 3.0, 30.0);
+          highp vec3 pi = ps + dir * w;
+          float ci;
+          float di = Density(pi, length(pi) - cl.shell.z, ci, lod_s);
+          float dw = 0.5 * (ds + di);
+          float haze = smoothstep(150.0, cl.misc.y, scene_t);
+          float a = (1.0 - exp(-dw * w * 0.5)) *
+              smoothstep(15.0, 40.0, scene_t) * (1.0 - haze) * (1.0 - haze);
+          if (a > 0.003) {
+            float hf = clamp((hs - bottom) / (top - bottom), 0.0, 1.0);
+            highp vec3 s3 = ps + sun * 30.0;
+            float t3 = LayerT(length(s3) - cl.shell.z);
+            float c3 = cs * smoothstep(cs + 0.12, cs - 0.08, t3);
+            float optical = LightDensity(ps + sun * 5.0, cs) * 4.8 + c3 * 1.2;
+            vec3 lit = CloudLit(dw, hf, optical, TitanShade(ps, sun), sun_up,
+                                phase);
+            lit = mix(lit, cl.sky_bottom.xyz * 1.25, haze * 0.85);
+            color += transmit * a * lit;
+            transmit *= 1.0 - a;
+          }
+        }
+      }
+    }
   }
 
   float cloud_a = (1.0 - transmit) * entry_fade;
   color *= entry_fade;
+  // La capa alta, detrás (vista desde abajo) o delante (desde arriba).
+  if (high_on && !high_first && cloud_a < 0.98) {
+    high = MarchHigh(cam, dir, scene_t, sea_t, sun, sun_up, phase, jitter);
+    color += (1.0 - cloud_a) * high.rgb;
+    cloud_a = 1.0 - (1.0 - cloud_a) * high.w;
+  } else if (high_first) {
+    color = high.rgb + high.w * color;
+    cloud_a = 1.0 - high.w * (1.0 - cloud_a);
+  }
   // La sombra de las nubes en el suelo la pone cada material (terreno,
   // pasto, árboles): aquí dependía de la cámara (`lighting.md`).
   float alpha = cloud_a;

@@ -39,6 +39,7 @@ import '../../sky/domain/day_cycle.dart';
 import '../../sky/presentation/cloud_renderer.dart';
 import '../../sky/presentation/wind_wisps_renderer.dart';
 import '../../scenery/presentation/rock_photo.dart';
+import '../../sky/presentation/cloud_photo.dart';
 import '../../scenery/presentation/scenery_renderer.dart';
 import '../../sky/domain/cloud_wake.dart';
 import '../../vegetation/domain/grass_trail.dart';
@@ -198,6 +199,7 @@ class WorldGame {
   }
   SceneryRenderer? _scenery;
   RockPhoto? _rockPhoto;
+  CloudPhoto? _cloudPhoto;
 
   /// Materiales de otros sistemas con la luz de la escenografía (las
   /// piezas de las bases, `construccion.md` §11).
@@ -1627,6 +1629,7 @@ class WorldGame {
     if (RockPhoto.dir != null) {
       (_rockPhoto ??= RockPhoto(this)).tick(step, _scenery);
     }
+    if (CloudPhoto.dir != null) (_cloudPhoto ??= CloudPhoto(this)).tick(step);
     for (final m in _sharedLook) {
       setTerrainLook(
         m,
@@ -1802,7 +1805,8 @@ class WorldGame {
     clouds.shaftScale = _weather?.shaftScale ?? 1;
     // Densidad donde está la cámara.
     _cloudInside = mode.value == ViewMode.flight
-        ? field.density(_cameraPosition, _time)
+        ? math.max(field.density(_cameraPosition, _time),
+            field.high.density(_cameraPosition, _time))
         : 0.0;
   }
 

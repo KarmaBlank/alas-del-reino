@@ -330,3 +330,83 @@ Para que las nubes peguen con la pradera pintada:
   rayos nuevos ni texturas. A 60 FPS en la PC de pruebas con y sin
   sombra; falta medirlo con `--medir` en una GTX 1060.
 - `--sin-sombra-nubes` la apaga (opción de prueba, para comparar).
+
+## 12. Capa alta, entre los titanes (2026-12-09, pedido del dueño; Borrador hasta que vea las fotos)
+
+Pedido: «agrega un nivel más de nubes a la altura de los titanes, más o
+menos en medio de los titanes». Los titanes del cielo vuelan con el
+suelo del cuerpo a ~450 u (`colosales.md`); la capa de §8 queda debajo.
+
+- **Forma** (`HighClouds` en `sky/domain/cloud_field.dart`, `HighDensity`
+  en `shaders/clouds_raymarch.frag`; la misma cuenta):
+  - Más rala: cobertura 0,3 (la baja 0,45), manchas de 340 u, bolitas
+    de 40 u, siempre algo blanda (lod 0,5: sin la octava fina ni la
+    coliflor).
+  - Cada mancha **flota a su altura**: base entre 360 y 510 u (ruido de
+    900 u), domo de 80 u. Unas quedan enteras bajo el titán, otras
+    enteras encima y otras lo cruzan: el titán pasa entre nubes.
+  - Cáscara de 350 a 600 u. Corre con el viento 1,35 veces más rápido que
+    la baja (se nota que está más lejos).
+  - Sigue al clima a la mitad: `coverageFor(baja) = 0,3 + (baja − 0,45) ×
+    0,5`, entre 0,15 y 0,6.
+- **Luz**: la misma receta que la baja (`CloudLit`: sol dorado, sombra
+  lavanda, cimas con el cielo, borde plateado y la sombra del titán de
+  §11). Una mirada al sol a 8 u con la forma y una larga con la cobertura.
+  Neblina desde 450 u hasta 2400 u (más tarde que la baja: está más alta).
+- **Orden**: con la cámara bajo el tope de la capa baja, la alta va
+  detrás; más arriba, delante. Si la de delante ya tapa (≥ 98 %), la otra
+  no se recorre.
+- **Pasos**: hasta 64; 6–70 u en aire limpio, 2–12 u dentro de una
+  mancha, con la vuelta atrás de §8 al caer en una. Desde el suelo, el
+  rayo solo la alcanza mirando a más de ~10° sobre el horizonte (a 2400 u
+  se apaga).
+- **Dentro**: el velo blanco de la cámara (`_cloudInside`) toma la mayor
+  de las dos densidades.
+- **Falta**: no hace sombra en el suelo (`CloudShadow` de los materiales)
+  ni pasa por la máscara de los rayos de sol; el respaldo `clouds.fmat`
+  no la tiene (la regla del dueño: ese archivo no se toca sin medir).
+- `--sin-capa-alta` la apaga (para comparar con el mismo juego).
+- **Presupuesto**: la capa baja medida en §8.1 más ≤ 0,5 ms de GPU con la
+  capa alta a la vista desde el lomo de la Manta (GTX 1060, Media).
+  **Sin medir todavía**.
+
+## 13. Nubes que chocan con un cerro (2026-12-09, pedido del dueño; Borrador hasta que vea las fotos)
+
+Pedido: «las nubes que van a chocar con una montaña no deberían
+desaparecer: deberían deformarse un poco para pasar, o solo atravesarla».
+
+**Por qué se apagaban.** El rayo de la nube termina en lo primero sólido
+(la profundidad de la escena, §3). Una nube que entra en un cerro queda
+recortada por la ladera: lo que está dentro de la roca no se dibuja y,
+mientras avanza, parece que el cerro se la come. No había un fundido ni
+una densidad que cayera a cero: era el corte duro contra el suelo.
+
+**Ahora** (`Contact` y el manto en `clouds_raymarch.frag`):
+1. **Borde suave**: en los últimos `w = 3 + 0,03·t` u (hasta 30 u) antes
+   de lo sólido, la nube se desvanece en vez de cortarse en seco.
+2. **Manto en la ladera**: donde lo sólido cae dentro de la capa, la nube
+   que queda en la ladera y la de `w` u más adentro se pintan sobre la
+   ladera como un manto (opacidad `1 − e^(−densidad·w·0,5)`, con la
+   misma luz). Así la nube que entra en el cerro lo envuelve y sale del
+   otro lado; no desaparece.
+   - Solo a más de 15–40 u de la cámara: el ave y el viajero dentro de
+     una nube no quedan cubiertos de blanco.
+   - Cuesta dos densidades y una mirada al sol, solo en los píxeles de
+     cerro dentro de la capa.
+3. La capa alta tiene el borde suave (los titanes la cruzan), sin manto.
+- `--nubes-corte-duro` vuelve al corte de antes (para comparar).
+- **Falta**: una deformación de verdad (la nube que sube por la ladera)
+  necesitaría la altura del terreno dentro del shader; con el manto se ve
+  que la nube rodea el cerro sin ese costo.
+
+### 13.1 Fotos y medida
+
+- `--foto-nubes <carpeta>` (con `--prueba`; `sky/presentation/cloud_photo.dart`):
+  busca a menos de 1000 u del inicio una cima entre 80 y 160 u sobre el
+  mar a la que le llegue una nube en los próximos 10–26 s y pone la
+  cámara de costado al viento, a 150 u. Saca `monte_0`, `monte_1`,
+  `monte_2` (cada 6 s), `monte_lejos` (330 u) y `capa_alta` (desde la
+  cima, mirando arriba). Anota en `medidas.txt` el cerro elegido y los
+  ms de raster de cada vista.
+- La capa alta desde el lomo de la Manta: `--foto-titanes` (`colosales.md`
+  §12.7) con y sin `--sin-capa-alta`.

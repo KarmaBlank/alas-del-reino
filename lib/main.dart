@@ -12,6 +12,8 @@ import 'features/coop/presentation/coop_controller.dart';
 import 'features/race/presentation/race_controller.dart';
 import 'features/scenery/presentation/obstacle_debug_view.dart';
 import 'features/scenery/presentation/rock_photo.dart';
+import 'features/sky/presentation/cloud_photo.dart';
+import 'features/sky/presentation/cloud_renderer.dart';
 import 'features/world/domain/render_quality.dart';
 import 'features/world/presentation/world_game.dart';
 
@@ -81,6 +83,17 @@ Future<void> main(List<String> args) async {
     ColossusController.deckProbe = true;
     TestMode.on = true;
   }
+  // `--foto-nubes <carpeta>`: una nube cruzando un cerro (tres fotos
+  // seguidas), de lejos y la capa alta (`clouds.md` §13.1).
+  final cloudShots = args.indexOf('--foto-nubes');
+  if (cloudShots >= 0 && cloudShots + 1 < args.length) {
+    CloudPhoto.dir = args[cloudShots + 1];
+    TestMode.on = true;
+  }
+  // `--sin-capa-alta` / `--nubes-corte-duro`: las nubes de antes, sin la
+  // capa alta o cortadas contra los cerros (`clouds.md` §12–13; comparar).
+  CloudRenderer.highLayer = !args.contains('--sin-capa-alta');
+  CloudRenderer.softContact = !args.contains('--nubes-corte-duro');
   // `--sin-sombra-nubes`: sin la sombra del titán en las nubes (comparar).
   ColossusController.noCloudShadow = args.contains('--sin-sombra-nubes');
   // `--neblina-plana`: la neblina de antes, pareja a toda altura (comparar).

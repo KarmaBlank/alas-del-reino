@@ -47,9 +47,9 @@ class CloudPass extends CustomRenderPass {
   double resolutionScale = 0.5;
 
   /// Los parámetros del rayo, en el orden del bloque `CloudInfo`
-  /// (41 vec4). Los llena `CloudRenderer`.
+  /// (43 vec4). Los llena `CloudRenderer`.
   final Float32List info = Float32List(_infoFloats);
-  static const _infoFloats = 41 * 4;
+  static const _infoFloats = 43 * 4;
 
   gpu.Texture? _half;
   gpu.UniformSlot? _depthSlot, _cameraSlot, _infoSlot;

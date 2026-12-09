@@ -65,7 +65,8 @@ class CloudRenderer {
         .._putInfo3(2, CloudField.wind)
         .._putInfo3(3, field.seedOffset)
         // misc: x tiempo, y far_fade (el valor por omisión del material).
-        .._putInfo(9, vm.Vector4(0, 1200, 0, 0));
+        .._putInfo(9, vm.Vector4(0, 1200, 0, 0))
+        .._putHigh();
     }
     return renderer;
   }
@@ -76,6 +77,36 @@ class CloudRenderer {
         field.seaRadius,
         field.coverage,
       );
+
+  /// `--sin-capa-alta`: sin la capa alta de nubes (§12; para comparar).
+  static bool highLayer = true;
+
+  /// `--nubes-corte-duro`: la nube se corta contra las montañas como antes,
+  /// sin borde suave ni manto en la ladera (§13; para comparar).
+  static bool softContact = true;
+
+  /// La capa alta y el contacto con el suelo (slots 41 y 42 de `CloudInfo`).
+  void _putHigh() {
+    final high = _field.high;
+    _putInfo(
+      41,
+      vm.Vector4(
+        high.seaRadius + HighClouds.bottom,
+        high.seaRadius + HighClouds.top,
+        HighClouds.baseLow,
+        highLayer ? high.coverage : 0,
+      ),
+    );
+    _putInfo(
+      42,
+      vm.Vector4(
+        HighClouds.coverageScale,
+        HighClouds.shapeScale,
+        HighClouds.windScale,
+        softContact ? 1 : 0,
+      ),
+    );
+  }
 
   void _putInfo(int slot, vm.Vector4 v) {
     final info = _pass!.info;
@@ -144,7 +175,10 @@ class CloudRenderer {
   set field(CloudField f) {
     _field = f;
     _material.parameters.setVec4('shell', _shell);
-    if (_pass != null) _putInfo(0, _shell);
+    if (_pass != null) {
+      _putInfo(0, _shell);
+      _putHigh();
+    }
   }
 
   final PreprocessedMaterial _material;
