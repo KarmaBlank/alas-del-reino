@@ -122,7 +122,7 @@ abstract final class HandMesh {
   static const forearmLength = 0.15;
 
   /// El antebrazo: un brazal de cuero con su correa clara y la manga,
-  /// más fina que antes, hasta [forearmLength].
+  /// más fina que antes, hasta [forearmLength]: sale siempre por el borde (más corta, en el tajo se veía el corte).
   static MeshArrays forearm(Vector3 leather, Vector3 strap, Vector3 sleeve) {
     final m = MeshArrays();
     tube(m, -0.006, -0.034, 0.0092, 0.0104, leather);

@@ -70,7 +70,10 @@ class HandView {
         ..position = vm.Vector3(-0.0105 * s, 0.002 * s, 0.006 * s)
         ..scale = vm.Vector3.all(s);
       _thumbs.add(thumb);
+      // Los dedos se cierran alrededor del eje Y del brazo, por donde pasa
+      // el mango (§18.25): el mango sale por arriba y por abajo del puño.
       final fist = Node(name: 'puño')
+        ..rotation = fistTurn(i == 0 ? 1 : -1)
         ..add(part(fistGeo, _baked)..scale = vm.Vector3.all(s))
         ..add(thumb);
       _fists.add(fist);
@@ -268,7 +271,9 @@ class HandView {
   static const bowTwist = 75 * math.pi / 180;
 
   /// El puño en reposo (el aprobado, §18.21).
-  static final bowRestFist = vm.Vector3(-0.09438, -0.11092, 0.58);
+  ///
+  /// §18.25: a la izquierda (~27 % del ancho), lejos de la mira.
+  static final bowRestFist = vm.Vector3(-0.29, -0.12, 0.58);
 
   /// Inclinación del arco tensado desde la vertical: casi acostado, la
   /// pala de arriba hacia la derecha (sube ~7° hacia la derecha).
@@ -316,7 +321,9 @@ class HandView {
   static final vm.Vector3 _pullStart = _rest - _arrowDir * 0.03;
 
   /// La pose de reposo: cuánto más se inclina a la izquierda (rad).
-  static const bowLowRoll = 10 * math.pi / 180;
+  // §18.25: la punta de arriba apenas hacia la derecha (−22° deshace los
+  // 12° de [bowCant] y deja ~10° hacia la derecha).
+  static const bowLowRoll = -22 * math.pi / 180;
 
   /// Hacia atrás del arco en el marco de armado (el de §18.21).
   static final vm.Vector3 _bowBack =
@@ -511,7 +518,12 @@ class HandView {
   /// La escala de lo que lleva la derecha en la vista (ejes del objeto:
   /// x el ancho del filo, y el largo, z el grosor): más grande y más
   /// grueso que en el cuerpo, para que se lea contra el pasto (§18.23).
-  static final vm.Vector3 viewItemScale = vm.Vector3(1.5, 1.3, 1.9);
+  static final vm.Vector3 viewItemScale = vm.Vector3(1.4, 1.1, 1.6);
+
+  /// Cuánto se acorta en la vista lo largo (por el nombre del nodo de
+  /// vista): el mandoble y la lanza, para que la punta no pase por el
+  /// círculo de la mira (§18.25).
+  static const viewFit = {'vista-mandoble': 0.75, 'vista-lanza': 0.8};
 
   /// Dónde va cada cosa de la derecha sin vaivén, con la pose del arma
   /// [w] (ejes de la cámara): el puño, el giro del antebrazo (con la
@@ -544,9 +556,11 @@ class HandView {
   /// Dónde va la mano que lleva algo, en el espacio de la cámara (x a la
   /// derecha, y arriba, z adelante): abajo a la derecha, en el tercio de
   /// abajo de la vista y medio fuera del borde.
-  static const double holdX = 0.09 * depth,
-      holdY = -0.078 * depth,
-      holdZ = 0.15 * depth;
+  /// Encuadre del reposo (§18.25): el puño al ~80 % del ancho y ~95 % del
+  /// alto (casi en la esquina de abajo a la derecha) con la vista a 65°.
+  static const double holdX = 0.151 * depth,
+      holdY = -0.127 * depth,
+      holdZ = 0.222 * depth;
 
   // Los colores van en **lineal** (lo que espera el motor): escritos en
   // sRGB, al sol la piel salía casi blanca (§4, «mano blanca»; lo mismo
@@ -715,11 +729,15 @@ class HandView {
   /// por la esquina de abajo a la derecha, en diagonal). Más de lado que
   /// hacia atrás: la manga cruza el borde de la pantalla antes del plano
   /// cercano de la cámara.
-  static final vm.Vector3 _toElbow = vm.Vector3(0.55, -0.6, -0.58);
+  static final vm.Vector3 _toElbow = vm.Vector3(0.35, -0.55, -0.75);
 
   /// Hacia dónde apunta la cabeza de la herramienta en guardia: arriba,
   /// adelante y apenas hacia adentro (como en Minecraft/Skyrim).
-  static final vm.Vector3 _headUp = vm.Vector3(-0.2, 0.8, 0.55);
+  ///
+  /// §18.25: inclinada ~35° hacia el centro y la punta algo adelante; la
+  /// punta o la cabeza queda al ~62 % del ancho, a la altura de la mira,
+  /// fuera del círculo de la mira.
+  static final vm.Vector3 _headUp = vm.Vector3(-0.38, 0.8, 0.45);
 
   /// El brazo en guardia (mano derecha).
   static final vm.Quaternion _armGuard =
@@ -728,7 +746,10 @@ class HandView {
   /// La herramienta en guardia: cabeza arriba y el filo hacia adentro,
   /// de perfil a la cámara (se lee qué es).
   static final vm.Quaternion _itemGuard =
-      _fromXY(vm.Vector3(-1, 0, -0.2), -_headUp);
+      // El filo al frente y a la izquierda (§18.25): la hoja muestra su
+      // cara plana casi de frente y la cabeza de las herramientas se ve
+      // de tres cuartos.
+      _fromXY(vm.Vector3(-0.85, 0, 0.5), -_headUp);
 
   /// La herramienta dentro del puño (fija respecto del brazo).
   static final vm.Quaternion _itemInFist = _armGuard.conjugated() * _itemGuard;
@@ -1333,23 +1354,36 @@ class HandView {
     _thumbInside(1, -1);
   }
 
+  /// El giro de la malla del puño (dedos a lo largo de X) para que cierre
+  /// alrededor del mango (eje Y del brazo): el dorso hacia afuera
+  /// ([side] 1 derecha, −1 izquierda).
+  static vm.Quaternion fistTurn(double side) =>
+      vm.Quaternion.axisAngle(_z, -side * math.pi / 2);
+
   /// Cuánto baja la derecha al bloquear con escudo (u): sale de cuadro.
-  static const shieldSwordDrop = 0.16;
+  static const shieldSwordDrop = 0.3;
 
   /// El escudo sin vaivén con la subida [k] (0–1) y el empujón [wz] de
   /// la pose (ejes de la cámara): el puño, el antebrazo y el escudo en
   /// el puño.
+  /// Dónde se arma el escudo (el encuadre aprobado de §18.23; el reposo
+  /// de la derecha se alejó en §18.25 y el escudo no).
+  static const double _shieldX = 0.09 * depth,
+      _shieldY = -0.078 * depth,
+      _shieldZ = 0.15 * depth;
+
   static ({vm.Vector3 at, vm.Quaternion arm, vm.Quaternion item}) shieldPlace(
       double k, double wz) {
     final arm = vm.Quaternion.copy(_armGuard);
     _mirror(arm);
     return (
       at: vm.Vector3(
-          -holdX * 0.9 + holdX * 1.2 * k,
+          // En reposo más a la orilla y abajo, lejos de la mira (§18.25).
+          -_shieldX * 1.12 + _shieldX * 1.42 * k,
           // Al bloquear no sube: se adelanta al centro y el borde de
           // arriba queda justo bajo la mira (tapa la mitad de abajo).
-          holdY + 0.006 * depth,
-          holdZ + (0.01 + 0.06 * k + wz * k) * depth),
+          _shieldY + 0.006 * depth - 0.015 * depth * (1 - k),
+          _shieldZ + (0.01 + 0.06 * k + wz * k) * depth),
       arm: arm,
       item: shieldInFist(k),
     );
@@ -1399,6 +1433,13 @@ class HandView {
     if (item != null) {
       _adopt(item);
       slot.add(item);
+    }
+    // Lo largo se acorta en la vista para que la punta no pase por la
+    // mira (§18.25).
+    if (hand == 0) {
+      final fit = viewFit[item?.name] ?? 1;
+      _items[0].scale = vm.Vector3(viewItemScale.x, viewItemScale.y * fit,
+          viewItemScale.z);
     }
   }
 

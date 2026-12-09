@@ -2437,7 +2437,7 @@ iluminadas.
   la izquierda; el 2 vuelve de arriba a la izquierda a abajo a la
   derecha; el fuerte cae casi vertical. Los tajos barren todo junto con
   la curva (sin el estirón del primer tercio, que queda solo para la
-  estocada). La mano se adelanta hasta 0,4 × prof. en la vista; el
+  estocada). La mano se adelanta hasta ~0,3 × prof. en la vista; el
   cuerpo en 3.ª persona usa la misma pose con la mano a lo más 0,1 ×
   prof. del pecho (`HandView.bodyReach`), al alcance del brazo. El
   contacto (§18.8) sigue saliendo de la hoja que se ve.
@@ -2457,3 +2457,47 @@ iluminadas.
   vuelta); `blade_contact_test` (el barrido no salta un blanco chico
   puesto en el camino de la punta); `bow_view_test` (el arco tensado
   entero en pantalla); `hand_pose_test` (piel y manga claras).
+
+### 18.25 Encuadre del reposo como la referencia: puño en la esquina y la mira libre (pedido del dueño, 2026-12-08)
+
+El dueño: «la posición y el ángulo se ven mal». En las fotos de
+armas_0fc6097 todo quedaba en el centro: la cabeza del hacha y la del
+pico tapaban la mira (y a quien le hablas en los pueblos), la espada
+subía casi recta y el mango parecía pegado al dorso de un bloque.
+Medidas contra la referencia (Tainted Grail, ss_9c00e471 y ss_64b45ad0),
+con la vista a 65° y 16:9:
+
+- **El reposo de la derecha**: el puño al ~80 % del ancho y ~95 % del alto
+  (`holdX/Y/Z` = 0,151 / −0,127 / 0,222 × prof., más lejos que antes); la
+  punta o la cabeza al ~62–68 % del ancho y 40–50 % del alto. **Nada pasa
+  por el círculo de la mira** (radio 15 % del alto). La hoja va
+  inclinada ~35° hacia el centro y la punta algo adelante (se aleja de la
+  cámara; `_headUp` = (−0,38; 0,8; 0,45)).
+- **El objeto en el puño**: el filo al frente y a la izquierda
+  (−0,85; 0; 0,5): la espada muestra su cara plana casi de frente, con la
+  guarda casi horizontal, y la cabeza de las herramientas se ve de tres
+  cuartos. Lo que lleva la derecha va ×1,4 de ancho, ×1,1 de largo y ×1,6
+  de grueso (antes ×1,5/1,3/1,9). Lo largo se acorta en la vista
+  (`viewFit`: mandoble 0,75, lanza 0,8) para no pasar por la mira.
+- **El puño cierra el mango**: la malla del puño gira 90° sobre el eje
+  del antebrazo (`fistTurn`): los dedos se cierran alrededor del eje Y
+  del brazo, por donde pasa el mango, y el mango sale por arriba y por
+  abajo del puño; el dorso mira afuera y el pulgar cierra arriba. El
+  antebrazo sale hacia abajo a la derecha (`_toElbow` = (0,35; −0,55;
+  −0,75)) y se ve poco en reposo.
+- **Escudo**: el encuadre aprobado en §18.23 se conserva con sus propias
+  constantes (`_shieldX/Y/Z`, no las del reposo de la derecha). En reposo
+  va más a la orilla y abajo, inclinado y de tres cuartos; al bloquear,
+  al centro abajo, y la espada baja `shieldSwordDrop` = 0,3 u y queda
+  detrás.
+- **Arco en reposo**: a la izquierda (~27 % del ancho,
+  `bowRestFist` x = −0,29), casi vertical con la punta de arriba ~10°
+  hacia la derecha (`bowLowRoll` = −22°), la cuerda a la vista.
+- **Tajos**: los de §18.24 se reajustaron a la nueva guardia (mismas
+  metas en pantalla: diagonal de esquina a esquina con la punta junto a
+  la mira, la hoja nunca de frente).
+- **Test** (`weapon_view_test`): el puño en la esquina, la punta en su
+  recuadro, la hoja entera fuera del círculo de la mira, inclinada
+  25–45°, la punta adelante y la cara plana hacia la cámara.
+- **Pendiente**: verlo en el juego con `--foto-armas` (las comprobaciones
+  de esta sección son proyecciones de la geometría).
