@@ -52,7 +52,7 @@ class ColossusTown {
 
   /// El pueblo de [kind] en el mundo [seed], o null si no tiene plaza.
   static ColossusTown? of(ColossusKind kind, int seed) {
-    if (kind.plaza <= 0) return null;
+    if (!kind.hasTown) return null;
     final deck = kind.plazaY * kind.scale + ColossusCollider.skin;
     final rng = math.Random(seed * 7919 + kind.index * 131 + 5);
     final culture = CultureId.values[rng.nextInt(CultureId.values.length)];

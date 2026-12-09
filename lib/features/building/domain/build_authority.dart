@@ -40,6 +40,8 @@ class BuildAuthority {
     switch (req['k']) {
       case 'fundar':
         _found(req, who, emit);
+      case 'fundar_lomo':
+        _foundCarried(req, who, emit);
       case 'construir':
         // Una pendiente de andamio: tiene que seguir ahí, la misma.
         final a = req['a'];
@@ -156,6 +158,32 @@ class BuildAuthority {
       if (b.campfire == fire) return;
     }
     _foundAt(at, req['u'], who, emit, fire: fire);
+  }
+
+  /// La obra del lomo de un titán recién domado (`colosales.md` §11.3):
+  /// una por titán; su marco (centro, arriba y x) lo da quien conoce la
+  /// pose y después lo mueve cada cuadro.
+  void _foundCarried(Map<String, Object?> req, String who,
+      void Function(Map<String, Object?>) emit) {
+    final carrier = req['lomo'];
+    if (carrier is! String || carrier.isEmpty) return;
+    for (final b in state.bases.values) {
+      if (b.carrier == carrier) return;
+    }
+    if (state.bases.length >= BaseRules.maxBases) return;
+    final c = req['c'], u = req['u'], e = req['e'];
+    if (c == null || u == null || e == null) return;
+    final id = _newId();
+    emit({
+      'k': 'fundada',
+      'b': id,
+      'c': c,
+      'u': u,
+      'e': e,
+      'lomo': carrier,
+      'nombre': (req['nombre'] as String?) ?? 'Lomo',
+      'j': who,
+    });
   }
 
   /// Funda una base en [at] (con fogata [fire] o sin ella). Devuelve su
@@ -421,7 +449,8 @@ class BuildAuthority {
     });
     // Sin piezas ni fogata, la base se va.
     final b = state.bases[p.base];
-    if (b != null && state.countOf(b.id) <= 1) {
+    // La obra del lomo es la plaza del titán: no se borra vacía.
+    if (b != null && b.carrier == null && state.countOf(b.id) <= 1) {
       final fire = b.campfire;
       if (fire == null || campfireAt(fire) == null) {
         emit({'k': 'borrada', 'b': b.id});

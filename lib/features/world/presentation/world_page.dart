@@ -13,7 +13,9 @@ import '../../../core/ui/ui_components.dart';
 import '../../../core/ui/ui_tokens.dart';
 import '../../colossi/domain/protected_zones.dart';
 import '../../colossi/domain/terrain_cost_map.dart' show ProtectedZone;
+import '../../colossi/domain/titan_bond.dart';
 import '../../colossi/presentation/colossus_controller.dart';
+import '../../colossi/presentation/titan_panel.dart';
 import '../../../app/app_version.dart';
 import '../../coop/presentation/coop_controller.dart';
 import '../../mount/domain/bird_genome.dart';
@@ -57,6 +59,7 @@ import '../../wildlife/presentation/wild_controller.dart';
 import '../../wildlife/presentation/wild_hud.dart';
 import '../../audio/presentation/game_sounds.dart';
 import '../../audio/presentation/music_controller.dart';
+import '../../building/domain/build_state.dart';
 import '../../building/presentation/building_controller.dart';
 import '../../building/presentation/build_catalog.dart';
 import '../../building/presentation/building_ui.dart';
@@ -152,11 +155,13 @@ class _WorldPageState extends State<WorldPage> {
     scare: _wild.scareFrom,
     // Lo que los jugadores construyeron: el rumbo lo esquiva (§9.2).
     keepouts: () => [
+      // La obra del lomo de un titán viaja: no es una zona fija (§11.3).
       for (final b in _building.state.bases.values)
-        ProtectedZone.at(
-          b.center.normalized(),
-          _building.state.radiusOf(b.id) + ProtectedZones.margin,
-        ),
+        if (b.carrier == null)
+          ProtectedZone.at(
+            b.center.normalized(),
+            _building.state.radiusOf(b.id) + ProtectedZones.margin,
+          ),
       for (final p in _camp.placed)
         ProtectedZone.at(p.position.normalized(), ProtectedZones.margin),
     ],
@@ -164,6 +169,11 @@ class _WorldPageState extends State<WorldPage> {
     step: (d, s) => GameSounds.colossusStep(distance: d, size: s),
     // La gente del pueblo del lomo habla como en las aldeas (§10.1).
     talk: (v, p) => _villages.talkTo(v, p),
+    // Los titanes: la sala, los avisos y la obra del lomo (§11).
+    coop: _coop,
+    say: (t) => _camp.say(t),
+    carried: (k, c, u, e) => _building.moveCarrier(k, c, u, e),
+    foundBase: (k, n, c, u, e) => _building.foundCarried(k, n, c, u, e),
   );
 
   /// La música sintetizada (`audio.md` §8).
@@ -434,6 +444,10 @@ class _WorldPageState extends State<WorldPage> {
     _villages.hud; // aldeas y liga (`aldeas_y_liga.md`)
     _arenas.wantsE; // arenas junto a las aldeas, después de ellas
     _colossus.walker; // la tortuga colosal (`colosales.md` §7)
+    // Dónde se construye en la obra del lomo de un titán (§11.3).
+    BuildState.carrierGuard = TitanDeck.guard;
+    // Lo del campamento no viaja: sobre un titán, solo el martillo.
+    _camp.placeBlocked = (_) => _game.flightWorld.deck != null;
     _villages.duels = _combat; // los duelos pelean de verdad (`combate.md`)
     _building.active; // bases y viaje (`construccion.md`)
     // Granja (`granja.md`), después de la fauna y la construcción.
@@ -649,6 +663,11 @@ class _WorldPageState extends State<WorldPage> {
     // (`carreras_tierra_agua.md` §5.1).
     if (_tracks.altarPick(_digits.indexOf(key)) ||
         (key == LogicalKeyboardKey.escape && _tracks.closeAltar())) {
+      return KeyEventResult.handled;
+    }
+    // Panel del titán domado: 1–3 eligen, Esc cierra (`colosales.md` §11.4).
+    if (_colossus.panelPick(_digits.indexOf(key)) ||
+        (key == LogicalKeyboardKey.escape && _colossus.closePanel())) {
       return KeyEventResult.handled;
     }
     // Junto a un poste de carrera: 1–6 ponen un cristal
@@ -1339,6 +1358,7 @@ class _WorldPageState extends State<WorldPage> {
                       const SizedBox(height: 8),
                       VillagePanelView(controller: _villages),
                       AltarPanelView(panel: _tracks.altar),
+                      TitanPanelView(panel: _colossus.panel),
                       const SizedBox(height: 8),
                       CreatureHudView(hud: _creatures.hud),
                       if (mode == ViewMode.flight && !_showStart) ...[

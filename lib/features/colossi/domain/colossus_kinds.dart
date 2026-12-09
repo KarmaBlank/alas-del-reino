@@ -21,7 +21,8 @@ enum ColossusKind {
   ),
 
   /// Guardaescarcha: caparazón más bajo y ancho, gris azulado, nieve en
-  /// el lomo y agujas de cristal de hielo.
+  /// el lomo y agujas de cristal de hielo, con un claro de nieve arriba
+  /// (§11.3).
   escarcha(
     'Guardaescarcha',
     scale: 1.15,
@@ -29,11 +30,11 @@ enum ColossusKind {
     shellL: 160,
     rimY: 82,
     topY: 178,
-    plaza: 0,
+    plaza: 0.45,
   ),
 
   /// Arboleda andante: caparazón alto de corteza con un bosquecito de
-  /// pinos encima.
+  /// pinos encima y un claro en el medio (§11.3).
   arboleda(
     'Arboleda andante',
     scale: 1.1,
@@ -41,7 +42,7 @@ enum ColossusKind {
     shellL: 165,
     rimY: 92,
     topY: 210,
-    plaza: 0,
+    plaza: 0.45,
   );
 
   const ColossusKind(
@@ -75,6 +76,24 @@ enum ColossusKind {
 
   /// Altura de la plaza (marco del cuerpo, escala 1).
   double get plazaY => rimY + (topY - rimY) * math.sqrt(1 - plaza * plaza);
+
+  /// Solo la tortuga lleva el pueblo del lomo (§10).
+  bool get hasTown => this == ColossusKind.tortuga;
+
+  /// La piedra del lomo (§11.2), en el marco del cuerpo ya escalado: al
+  /// frente de la plaza, sobre las losas.
+  Vector3 get stone =>
+      Vector3(0, plazaY * scale, shellL * plaza * 0.75 * scale);
+
+  /// El centro de la obra del lomo (§11.3), en el marco del cuerpo ya
+  /// escalado: detrás del pueblo en la tortuga, al centro en los otros.
+  Vector3 get baseCenter =>
+      Vector3(0, plazaY * scale, hasTown ? -shellL * plaza * 0.4 * scale : 0);
+
+  /// Si (x, z) del marco del cuerpo ya escalado cae en lo plano de la
+  /// plaza (con un margen al borde).
+  bool onPlaza(double x, double z) =>
+      plaza > 0 && radial(x / scale, z / scale) <= plaza * 0.95;
 
   static ColossusKind? byName(Object? name) {
     for (final k in values) {

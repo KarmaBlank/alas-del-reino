@@ -110,6 +110,28 @@ class ColossusWalker {
   final double speed;
   double currentSpeed = 0;
 
+  /// Cuánto más rápido va de crucero (§11.1: al doble lejos de la vista).
+  double pace = 1;
+
+  /// Parar (§11.4): frena y queda quieto al terminar un paso, con las
+  /// cuatro patas en el suelo. Al soltarlo sigue su ruta.
+  bool get hold => _hold;
+  set hold(bool v) {
+    if (v == _hold) return;
+    _hold = v;
+    if (v) {
+      // El primer fin de paso (cuarto de ciclo) a ≥ 10 u.
+      final q = _stride / 4;
+      _stopAt = ((travel + 10) / q).ceilToDouble() * q;
+    }
+  }
+
+  bool _hold = false;
+  double _stopAt = 0;
+
+  /// Parado del todo (por [hold]).
+  bool get stopped => _hold && currentSpeed == 0;
+
   /// Recorrido a lo largo de [route] y en total (la fase de los pasos).
   double distance;
   double travel = 0;
@@ -177,10 +199,20 @@ class ColossusWalker {
     _time += dt;
     // Arranca y frena en ~5 s; frena al final de la ruta.
     final left = route.length - distance;
-    final want = left > 1 ? math.min(speed, math.max(0.0, left * 0.2)) : 0.0;
+    final cruise = speed * pace;
+    var want = left > 1 ? math.min(cruise, math.max(0.0, left * 0.2)) : 0.0;
+    if (_hold) want = math.min(want, math.max(0.0, (_stopAt - travel) * 0.2));
     currentSpeed += (want - currentSpeed) * (1 - math.exp(-0.6 * dt));
     if (currentSpeed < 1e-4 && want == 0) currentSpeed = 0;
-    final ds = currentSpeed * dt;
+    var ds = currentSpeed * dt;
+    if (_hold) {
+      // Llega justo al fin del paso y ahí queda (sin pie en el aire).
+      final rest = _stopAt - travel;
+      if (rest <= 0.05 || ds >= rest) {
+        ds = math.max(0.0, rest);
+        currentSpeed = 0;
+      }
+    }
     distance = math.min(route.length, distance + ds);
     travel += ds;
     _dir.setFrom(route.at(distance));

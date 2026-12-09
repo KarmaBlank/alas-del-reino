@@ -1498,6 +1498,7 @@ class CampController implements InventoryUiModel {
       if (p.position.distanceTo(at) < PlaceRules.minGap) ok = false;
     }
     if (game.flightWorld.obstaclePush(at + n * 0.05, 0.08) != null) ok = false;
+    if (placeBlocked?.call(at) ?? false) ok = false;
     final yaw = _yawToward(n) + _placeYaw;
     _ghostAt = at;
     _ghostOk = ok;
@@ -2023,6 +2024,10 @@ class CampController implements InventoryUiModel {
   /// Mesa de trabajo a menos de 2 u de [at] (la pone la fase 9,
   /// `construccion.md` §4).
   bool Function(vm.Vector3 at)? workbenchNear;
+
+  /// Si no se puede poner nada en [at] (sobre un titán: lo puesto no
+  /// viaja con él, `colosales.md` §11.3; ahí se construye con el martillo).
+  bool Function(vm.Vector3 at)? placeBlocked;
 
   // ── Puertas de la fase 8 (`pesca_y_cocina.md`) ─────────────────────
 

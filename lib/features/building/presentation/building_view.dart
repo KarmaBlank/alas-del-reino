@@ -22,7 +22,8 @@ enum PlanLook { scaffold, ghost, bad, badBox, copyBox, outline }
 /// de la escenografía), las plantas, el fantasma, el equipo del ave y el
 /// polvo. Recibe qué mostrar; no decide nada.
 class BuildingView {
-  BuildingView._(this.scene, this.material, this.near, this.far) {
+  BuildingView._(this.scene, this.material, this.near, this.far,
+      this._meshes, this._simple) {
     root
       ..add(near.root)
       ..add(far.root);
@@ -59,7 +60,7 @@ class BuildingView {
         name: 'bases-cerca', singleLod: true, shadowLods: const {1});
     final far = InstanceLayer(material, simple,
         name: 'bases-lejos', singleLod: true);
-    return BuildingView._(scene, material, near, far);
+    return BuildingView._(scene, material, near, far, meshes, simple);
   }
 
   static ({MeshData lod0, MeshData lod1}) _pair(MeshArrays m) {
@@ -78,7 +79,14 @@ class BuildingView {
   final Scene scene;
   final PreprocessedMaterial material;
   final InstanceLayer near, far;
+  final List<({MeshData lod0, MeshData lod1})> _meshes, _simple;
   final Node root = Node(name: 'fase9');
+
+  /// Las obras que viajan sobre un titán (`colosales.md` §11.3): cada una
+  /// con sus capas colgadas de un nodo cuya matriz es su marco. Las piezas
+  /// van en el marco local y no se reescriben al caminar.
+  final Map<int, ({Node node, InstanceLayer near, InstanceLayer far})>
+      _carried = {};
   final ParticleSystem particles = ParticleSystem();
 
   /// Reloj del material (nacimientos de las instancias).
@@ -109,9 +117,60 @@ class BuildingView {
   void remove(Object key) {
     near.remove(key);
     far.remove(key);
+    for (final c in _carried.values) {
+      c.near.remove(key);
+      c.far.remove(key);
+    }
   }
 
-  int get liveMeshes => near.liveMeshes + far.liveMeshes;
+  ({Node node, InstanceLayer near, InstanceLayer far}) _carrier(int base) =>
+      _carried[base] ??= () {
+        // Sin recorte por instancia: las matrices van en el marco local.
+        final n = InstanceLayer(material, _meshes,
+            name: 'lomo-cerca', singleLod: true, shadowLods: const {1},
+            cullInstances: false);
+        final f = InstanceLayer(material, _simple,
+            name: 'lomo-lejos', singleLod: true, cullInstances: false);
+        final node = Node(name: 'obra-lomo-$base')
+          ..add(n.root)
+          ..add(f.root);
+        root.add(node);
+        return (node: node, near: n, far: f);
+      }();
+
+  /// Mueve la obra que viaja [base] a su marco [m] (local → mundo).
+  void carry(int base, vm.Matrix4 m) => _carrier(base).node.localTransform = m;
+
+  /// Como [put], para una pieza de la obra que viaja [base] (registro en
+  /// su marco local).
+  void putCarried(int base, Object key, Float32List record,
+      {required bool shadow, required double born}) {
+    final c = _carrier(base);
+    (shadow ? c.far : c.near).remove(key);
+    (shadow ? c.near : c.far).put(key, record, Int64List.fromList(const [0]),
+        born: born, tier: PatchTier.detail);
+  }
+
+  /// Como [putMany], en la obra que viaja [base].
+  void putManyCarried(int base, Object key, Float32List records, int count,
+      {required bool shadow, required double born}) {
+    final c = _carrier(base);
+    (shadow ? c.far : c.near).remove(key);
+    (shadow ? c.near : c.far).put(key, records, Int64List(count),
+        born: born, tier: PatchTier.detail);
+  }
+
+  /// Quita las capas de una obra que viaja que ya no está.
+  void dropCarried(int base) {
+    final c = _carried.remove(base);
+    c?.node.parent?.remove(c.node);
+  }
+
+  int get liveMeshes =>
+      near.liveMeshes +
+      far.liveMeshes +
+      _carried.values
+          .fold(0, (n, c) => n + c.near.liveMeshes + c.far.liveMeshes);
 
   // ── Fantasma (§5) ──────────────────────────────────────────────────
 

@@ -174,6 +174,27 @@ abstract final class PieceRecords {
     };
   }
 
+  /// Las formas [local] (`Obstacle.stride` números cada una, en el marco
+  /// local) en el mundo con el marco [f].
+  static Float32List carrySolids(Float32List local, BaseFrame f) {
+    final out = Float32List(local.length);
+    const n = Obstacle.stride;
+    for (var i = 0; i + n <= local.length; i += n) {
+      final x = local[i], y = local[i + 1], z = local[i + 2];
+      final ax = local[i + 3], ay = local[i + 4], az = local[i + 5];
+      out[i] = f.center.x + f.east.x * x + f.up.x * y + f.north.x * z;
+      out[i + 1] = f.center.y + f.east.y * x + f.up.y * y + f.north.y * z;
+      out[i + 2] = f.center.z + f.east.z * x + f.up.z * y + f.north.z * z;
+      out[i + 3] = f.east.x * ax + f.up.x * ay + f.north.x * az;
+      out[i + 4] = f.east.y * ax + f.up.y * ay + f.north.y * az;
+      out[i + 5] = f.east.z * ax + f.up.z * ay + f.north.z * az;
+      out[i + 6] = local[i + 6];
+      out[i + 7] = local[i + 7];
+      out[i + 8] = local[i + 8];
+    }
+    return out;
+  }
+
   /// Formas sólidas de todas las piezas de [b] (`Obstacle`, §4). Las
   /// medidas de abajo van en unidades de modelo y se agrandan con la pieza
   /// (§3.1).

@@ -17,7 +17,7 @@ void main() {
 
   test('solo la tortuga lleva pueblo, y es el mismo cada vez', () {
     for (final k in ColossusKind.values) {
-      expect(ColossusTown.of(k, 42) == null, k.plaza <= 0);
+      expect(ColossusTown.of(k, 42) == null, !k.hasTown);
     }
     final again = ColossusTown.of(kind, 42)!;
     expect(again.village.name, town.village.name);
@@ -51,10 +51,15 @@ void main() {
     for (var i = 0; i < solids.length; i++) {
       for (var j = i + 1; j < solids.length; j++) {
         final a = solids[i], b = solids[j];
-        final gap = Vector2(a.center.x - b.center.x, a.center.z - b.center.z)
-            .length;
-        expect(gap, greaterThan(a.radius + b.radius - 0.15),
-            reason: '$i con $j');
+        final gap = Vector2(
+          a.center.x - b.center.x,
+          a.center.z - b.center.z,
+        ).length;
+        expect(
+          gap,
+          greaterThan(a.radius + b.radius - 0.15),
+          reason: '$i con $j',
+        );
       }
       final s = solids[i];
       for (var k = 0; k < 8; k++) {
@@ -78,8 +83,10 @@ void main() {
       far = math.max(far, math.sqrt(p[i] * p[i] + p[i + 2] * p[i + 2]));
     }
     // ignore: avoid_print
-    print('pueblo: ${m.solid.triangleCount} triángulos, alto $lo..$hi, '
-        'radio $far');
+    print(
+      'pueblo: ${m.solid.triangleCount} triángulos, alto $lo..$hi, '
+      'radio $far',
+    );
     expect(lo, greaterThan(-0.25)); // el zócalo apenas bajo el piso
     expect(hi, lessThan(3));
     expect(far, lessThan(8));
@@ -131,8 +138,12 @@ void main() {
     );
     final obstacles = [
       for (final s in town.solids)
-        Obstacle(pose.toWorld(s.center), pose.up, s.radius,
-            squash: s.height / s.radius),
+        Obstacle(
+          pose.toWorld(s.center),
+          pose.up,
+          s.radius,
+          squash: s.height / s.radius,
+        ),
     ];
     bool pushed(Vector3 p) => obstacles.any((o) => o.push(p, 0.15) != null);
     final h = town.village.buildings[3];

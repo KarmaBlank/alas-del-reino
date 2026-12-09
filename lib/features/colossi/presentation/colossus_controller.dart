@@ -1,10 +1,11 @@
 import 'dart:async';
 import 'dart:isolate';
 import 'dart:math' as math;
-import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
+import '../../coop/presentation/coop_controller.dart';
 import '../../interaction/domain/interact_target.dart';
 import '../../planet/domain/planet_config.dart';
 import '../../villages/data/village_mesh_builder.dart';
@@ -14,6 +15,7 @@ import '../../world/presentation/world_game.dart';
 import '../data/colossus_mesh.dart';
 import '../data/colossus_plan_worker.dart';
 import '../data/colossus_town_mesh.dart';
+import '../data/titan_store.dart';
 import '../domain/colossus_collider.dart';
 import '../domain/colossus_kinds.dart';
 import '../domain/colossus_pathfinder.dart';
@@ -23,20 +25,27 @@ import '../domain/colossus_town.dart';
 import '../domain/colossus_walker.dart';
 import '../domain/protected_zones.dart';
 import '../domain/terrain_cost_map.dart';
+import '../domain/titan_bond.dart';
 import 'colossus_town_view.dart';
 import 'colossus_view.dart';
+import 'titan_panel.dart';
+import 'titan_stone_view.dart';
 
 /// Un colosal vivo: su especie, cómo camina, su rumbo, su choque y su
 /// dibujo.
 class _Live {
   _Live(this.kind, this.walker, this.view)
-    : collider = ColossusCollider(kind),
+    : stone = TitanStoneView(kind),
+      collider = ColossusCollider(kind),
       steer = ColossusSteer(halfWidth: kind.halfWidth),
       gait = ColossusGait.land(kind.height);
 
   final ColossusKind kind;
   final ColossusWalker walker;
   final ColossusView view;
+
+  /// La piedra del lomo (§11.2).
+  final TitanStoneView stone;
   final ColossusCollider collider;
   final ColossusSteer steer;
   final ColossusGait gait;
@@ -48,6 +57,15 @@ class _Live {
 
   /// El pueblo del lomo (§10), si la especie tiene plaza y ya se armó.
   ColossusTownView? town;
+
+  /// Va hacia el viajero para que lo vea (§11.1).
+  bool approaching = false;
+
+  /// Cuántas veces cambió de ruta (el coop la reconoce por esto, §11.5).
+  int routeId = 0;
+
+  /// Invitado: rapidez para alcanzar el recorrido del anfitrión.
+  double guestPace = 1;
 }
 
 /// Los colosales del planeta (`colosales.md` §7, §9): la tortuga del
@@ -65,8 +83,20 @@ class ColossusController {
     this.keepouts,
     this.step,
     this.talk,
-  }) {
+    this.coop,
+    this.say,
+    this.carried,
+    this.foundBase,
+    TitanStore? store,
+  }) : _store = store ?? TitanStore() {
     game.onColossusFrame = _frame;
+    final c = coop;
+    if (c != null) {
+      final previous = c.onGame;
+      c.onGame = (from, data) {
+        if (!_onGame(from, data)) previous?.call(from, data);
+      };
+    }
   }
 
   final WorldGame game;
@@ -89,6 +119,34 @@ class ColossusController {
   /// aldeas: `VillageController.talkTo`).
   final void Function(Village v, Villager p)? talk;
 
+  /// La sala (§11.5): el anfitrión simula; el invitado sigue sus rutas.
+  final CoopController? coop;
+
+  /// Un aviso corto en pantalla (la fase 3).
+  final void Function(String text)? say;
+
+  /// La obra del lomo de [carrier] toma su marco (centro, arriba y x en
+  /// el mundo) cada cuadro (§11.3; lo hace la construcción).
+  final void Function(
+    String carrier,
+    vm.Vector3 center,
+    vm.Vector3 up,
+    vm.Vector3 east,
+  )?
+  carried;
+
+  /// Funda la obra del lomo de un titán recién domado (§11.3).
+  final void Function(
+    String carrier,
+    String name,
+    vm.Vector3 center,
+    vm.Vector3 up,
+    vm.Vector3 east,
+  )?
+  foundBase;
+
+  final TitanStore _store;
+
   /// Radio del susto de una pisada (§7.3).
   static const scareRadius = 160.0;
 
@@ -104,6 +162,26 @@ class ColossusController {
 
   int? _seed;
   bool _loading = false;
+
+  /// Lo que se sabe de cada titán (§11.5).
+  TitanBook _book = TitanBook();
+  bool _bookDirty = false;
+  double _bookSaveAt = 0, _placeAt = 0, _scanAt = 0, _poseAt = 0;
+
+  /// La calma en curso (§11.2) y de quién.
+  TitanRite? _rite;
+  _Live? _riteOf;
+
+  /// El panel del titán domado (§11.4) y de cuál.
+  final ValueNotifier<TitanPanel?> panel = ValueNotifier(null);
+  _Live? _panelOf;
+  String? _panelMsg;
+  double _panelAt = 0;
+
+  /// La sala vista por última vez, y si el invitado ya recibió los
+  /// titanes del anfitrión.
+  Object? _sessionSeen;
+  bool _gotWorld = false;
   double _waited = 0, _clock = 0;
   TerrainCostMap? _map;
 
@@ -124,28 +202,41 @@ class ColossusController {
   Iterable<ColossusWalker> get walkers => _live.map((l) => l.walker);
 
   void dispose() {
+    _saveBook();
     _clearAll();
     _worker?.dispose();
     _worker = null;
+    panel.dispose();
     game.onColossusFrame = null;
   }
 
   void _clearAll() {
     for (final l in _live) {
       l.view.dispose();
+      l.stone.dispose();
       l.town?.dispose();
       game.flightWorld.obstacles.remove(('coloso', l.kind.name));
     }
     _live.clear();
+    _rite = null;
+    _riteOf = null;
+    _closePanel();
     game.flightWorld.deck = null;
+  }
+
+  /// Si esta máquina simula los titanes: sola o anfitriona (§11.5).
+  bool get _authority {
+    final s = coop?.session;
+    return s == null || s.isHost;
   }
 
   void _frame(double dt) {
     final config = game.config;
     if (config?.atlas == null) return;
     if (config!.seed != _seed) _reset(config.seed);
+    _watchSession();
     if (_live.isEmpty) {
-      if (!_loading) {
+      if (!_loading && _authority) {
         _waited += dt;
         final v = villages();
         if (v != null || _waited > _villageWait) _load(config, v);
@@ -155,14 +246,27 @@ class ColossusController {
     _clock += dt;
     final camera = game.cameraPosition;
     final me = game.localState.active.position;
+    final host = _authority;
     _Live? riding;
     for (final l in _live) {
       final w = l.walker;
+      final bond = _book[l.kind];
+      w.hold = bond.holds || identical(_riteOf, l);
+      // Lejos de la vista, el que viene a mostrarse camina al doble.
+      w.pace = !host
+          ? l.guestPace
+          : (!bond.tamed && l.approaching && w.center.distanceTo(me) > 4500)
+          ? 2
+          : 1;
       l.before = l.collider.pose;
       w.update(dt);
       l.collider.update(w);
-      if (w.atEnd && !l.planning && _clock >= l.retryAt) _planNext(l);
-      _steer(l);
+      if (host) _atEnd(l, bond);
+      if (host) _steer(l);
+      if (!bond.seen && w.center.distanceTo(me) <= 3800) {
+        bond.seen = true;
+        _bookDirty = true;
+      }
       final near = w.center.distanceTo(me) < solidReach * l.kind.scale;
       _solid(l, near);
       if (near && riding == null && l.collider.above(me)) riding = l;
@@ -176,10 +280,32 @@ class ColossusController {
       w.footfalls.clear();
       l.view.update(dt, w.frames, w.center, camera);
       final pose = l.collider.pose;
-      if (pose != null) l.town?.update(dt, pose, me, game.hour.value);
+      if (pose != null) {
+        l.town?.update(dt, pose, me, game.hour.value);
+        l.stone.update(
+          dt,
+          pose,
+          me,
+          tamed: bond.tamed,
+          calm: identical(_riteOf, l) ? _rite?.fraction : null,
+        );
+        // La obra del lomo va con él (§11.3).
+        if (bond.tamed) {
+          final c = l.kind.baseCenter..y += ColossusCollider.skin;
+          carried?.call(l.kind.name, pose.toWorld(c), pose.up, pose.right);
+        }
+      }
     }
     _ride(riding, me);
     _stepQuake(dt);
+    _stepRite(dt, me);
+    _stepPanel(me);
+    if (host) {
+      _scan(me);
+      _keepPlaces();
+      _broadcastPoses();
+      if (_bookDirty && _clock - _bookSaveAt > 15) _saveBook();
+    }
   }
 
   /// Choque cerca del viajero (§9.1): las formas del cuerpo en los
@@ -228,7 +354,20 @@ class ColossusController {
     if (_clock < l.steer.nextCheck) return;
     final map = _map;
     final w = l.walker;
-    final zones = [..._zones, ...?keepouts?.call()];
+    // Lo que va sobre su propio lomo (su obra, una fogata) no se esquiva
+    // (§11.3): está a menos de su medio ancho de él.
+    final d = w.direction, r = w.route.planetRadius, half = l.kind.halfWidth;
+    final zones = [
+      ..._zones,
+      for (final z in keepouts?.call() ?? const <ProtectedZone>[])
+        if (((z.x - d.x) * (z.x - d.x) +
+                    (z.y - d.y) * (z.y - d.y) +
+                    (z.z - d.z) * (z.z - d.z)) *
+                r *
+                r >
+            half * half)
+          z,
+    ];
     if (zones.isEmpty) {
       l.steer.nextCheck = _clock + ColossusSteer.every;
       return;
@@ -242,7 +381,7 @@ class ColossusController {
           ? null
           : (d) => map.standable(map.cellOf(d.x, d.y, d.z), l.gait),
     );
-    if (out != null) w.follow(out);
+    if (out != null) _follow(l, out);
   }
 
   /// Temblor por cercanía (§9.5): suave, «que tiemble un poquito».
@@ -272,6 +411,7 @@ class ColossusController {
   }
 
   void _reset(int seed) {
+    if (_seed != null) _saveBook();
     _seed = seed;
     _clearAll();
     _map = null;
@@ -281,6 +421,9 @@ class ColossusController {
     _loading = false;
     _waited = 0;
     _clock = 0;
+    _gotWorld = false;
+    _book = TitanBook.fromJson(_authority ? _store.load(seed) : null);
+    _bookDirty = false;
   }
 
   Future<void> _load(PlanetConfig config, VillageWorld? v) async {
@@ -307,25 +450,59 @@ class ColossusController {
           .catchError((Object _) {}),
     );
     _zones = zones;
-    final world = game.flightWorld;
     final plan = [if (first != null) (ColossusKind.tortuga, first), ...others];
-    for (final (kind, route) in plan) {
-      final mesh = await _meshAsync(kind);
+    for (final (kind, planned) in plan) {
+      // Domado: aparece donde quedó (§11.5).
+      final bond = _book[kind];
+      final at = bond.at, heading = bond.heading;
+      final parked = bond.tamed && at != null && heading != null
+          ? _parking(at, heading)
+          : null;
+      final route = parked ?? planned;
+      await _spawn(kind, route, seed, start: parked == null ? 0 : route.length);
       if (_seed != seed) return;
-      final w = ColossusWalker(
-        route,
-        world.floorRadius,
-        speed: ColossusPlan.speed,
-        scale: kind.scale,
-      );
-      final view = ColossusView(mesh);
-      game.scene.add(view.root);
-      final live = _Live(kind, w, view);
-      _live.add(live);
-      if (kind.plaza > 0) unawaited(_addTown(live, seed));
+      if (parked != null && bond.order == TitanOrder.ir) {
+        final target = bond.target;
+        if (target != null) unawaited(_goToward(_live.last, target));
+      }
     }
     // Sin colosales (ningún lugar a la vista ni corredores): no se
     // vuelve a probar hasta otro planeta.
+  }
+
+  /// Pone a caminar un titán [kind] por [route] desde [start].
+  Future<_Live?> _spawn(
+    ColossusKind kind,
+    ColossusRoute route,
+    int seed, {
+    double start = 0,
+  }) async {
+    final mesh = await _meshAsync(kind);
+    if (_seed != seed) return null;
+    final w = ColossusWalker(
+      route,
+      game.flightWorld.floorRadius,
+      speed: ColossusPlan.speed,
+      start: start,
+      scale: kind.scale,
+    );
+    final view = ColossusView(mesh);
+    final live = _Live(kind, w, view);
+    game.scene.add(view.root);
+    game.scene.add(live.stone.root);
+    _live.add(live);
+    if (kind.hasTown) unawaited(_addTown(live, seed));
+    return live;
+  }
+
+  /// Una ruta corta que termina en [at] mirando a [heading]: el titán
+  /// domado vuelve a aparecer ahí, quieto.
+  ColossusRoute _parking(vm.Vector3 at, vm.Vector3 heading) {
+    final r = game.flightWorld.floorRadius(at.normalized());
+    final up = at.normalized();
+    final h = (heading - up * heading.dot(up))..normalize();
+    final back = (up - h * (40 / r))..normalize();
+    return ColossusRoute([back, up], r);
   }
 
   /// Arma el pueblo del lomo de [l] (§10) en un isolate y lo pone.
@@ -339,16 +516,61 @@ class ColossusController {
     l.town = view;
   }
 
-  /// La gente de los pueblos del lomo a la que la E puede hablarle
-  /// (`recursos.md` §5.1).
+  /// La gente de los pueblos del lomo y las piedras de los titanes a las
+  /// que la E puede hablarle o tocar (`recursos.md` §5.1, §11.2).
   Iterable<InteractOffer> interactOffers() sync* {
-    final talk = this.talk;
-    if (talk == null) return;
     final me = game.localState.active.position;
+    final talk = this.talk;
     for (final l in _live) {
       final town = l.town;
-      if (town != null) yield* town.offers(me, talk);
+      if (town != null && talk != null) yield* town.offers(me, talk);
+      final pose = l.collider.pose;
+      if (pose == null || identical(_riteOf, l)) continue;
+      final foot = pose.toWorld(l.kind.stone);
+      if (foot.distanceTo(me) > TitanRite.startReach + 2) continue;
+      final tamed = _book[l.kind].tamed;
+      final name = 'la ${l.kind.label}';
+      yield InteractOffer(
+        key: ('titan', l.kind.name),
+        point: foot + pose.up * 1.7,
+        radius: 0.8,
+        reach: TitanRite.startReach + 1.2,
+        label: tamed ? 'E  Guiar a $name' : 'E  Calmar a $name',
+        name: 'Piedra del lomo',
+        act: () {
+          tamed ? _togglePanel(l) : _startRite(l);
+          return true;
+        },
+      );
     }
+  }
+
+  // ── Rutas ──────────────────────────────────────────────────────────
+
+  /// Cambia la ruta de [l] (y la manda a la sala, §11.5).
+  void _follow(_Live l, ColossusRoute route) {
+    l.walker.follow(route);
+    l.routeId++;
+    _send({'k': 't9ruta', ..._routeJson(l)});
+  }
+
+  /// Al final de su ruta (§7.1, §11.4): salvaje o paseando, otra; domado
+  /// con «ir», llegó y se para.
+  void _atEnd(_Live l, TitanBond bond) {
+    final w = l.walker;
+    if (!w.atEnd) return;
+    l.approaching = false;
+    if (bond.tamed && bond.order == TitanOrder.ir) {
+      bond
+        ..order = TitanOrder.parado
+        ..target = null;
+      _bookDirty = true;
+      _notify('La ${l.kind.label} llegó');
+      _sendBook();
+      return;
+    }
+    if (bond.tamed && bond.order != TitanOrder.pasear) return;
+    if (!l.planning && _clock >= l.retryAt) _planNext(l);
   }
 
   Future<void> _planNext(_Live l) async {
@@ -361,15 +583,498 @@ class ColossusController {
     final worker = _worker;
     final next = worker != null
         ? await worker.next(from, seed, leg, l.gait)
-        : await _next(map, from, seed, leg, l.gait);
+        : await _solve(map, (0, from, null, seed, leg, l.gait));
     l.planning = false;
     if (_seed != seed || !_live.contains(l)) return;
     // Si no encontró, espera y vuelve a probar (otro destino).
     if (next != null) {
-      w.follow(next);
+      _follow(l, next);
     } else {
       l.retryAt = _clock + 30;
     }
+  }
+
+  /// Que lo vea pronto (§11.1): cada 10 s, el titán salvaje no visto que
+  /// camina en el continente del viajero viene hacia él.
+  void _scan(vm.Vector3 me) {
+    if (_clock < _scanAt) return;
+    _scanAt = _clock + 10;
+    final map = _map, seed = _seed;
+    if (map == null || seed == null) return;
+    final mine = map.continents[map.cellOf(me.x, me.y, me.z)];
+    for (final l in _live) {
+      final bond = _book[l.kind];
+      if (bond.seen || bond.tamed || l.approaching || l.planning) continue;
+      // La tortuga todavía en su primera ruta ya viene a la vista (§4).
+      if (l.leg == 0 && l.walker.route.sightingDistance > 0) continue;
+      final w = l.walker;
+      final at = map.cellOf(w.direction.x, w.direction.y, w.direction.z);
+      if (map.continents[at] != mine) continue;
+      unawaited(_approach(l, me.normalized(), seed));
+    }
+  }
+
+  Future<void> _approach(_Live l, vm.Vector3 viewer, int seed) async {
+    final map = _map;
+    if (map == null) return;
+    l.planning = true;
+    final from = l.walker.direction.clone();
+    final worker = _worker;
+    final route = worker != null
+        ? await worker.approach(from, viewer, seed, l.gait)
+        : await _solve(map, (2, from, viewer, seed, 0, l.gait));
+    l.planning = false;
+    if (_seed != seed || !_live.contains(l) || route == null) return;
+    if (_book[l.kind].tamed) return;
+    l.approaching = true;
+    _follow(l, route);
+  }
+
+  /// «Ir hacia donde miras» (§11.4) hasta [target] (dirección).
+  Future<void> _goToward(_Live l, vm.Vector3 target) async {
+    final map = _map, seed = _seed;
+    if (map == null || seed == null) return;
+    l.planning = true;
+    final from = l.walker.direction.clone();
+    final worker = _worker;
+    final route = worker != null
+        ? await worker.toward(from, target, seed, l.gait)
+        : await _solve(map, (1, from, target, seed, 0, l.gait));
+    l.planning = false;
+    if (_seed != seed || !_live.contains(l)) return;
+    final bond = _book[l.kind];
+    if (route == null) {
+      bond.order = TitanOrder.parado;
+      _bookDirty = true;
+      _sendBook();
+      _notify('No encuentra camino por ahí');
+      return;
+    }
+    bond
+      ..order = TitanOrder.ir
+      ..target = target.clone()
+      ..paused = false;
+    _bookDirty = true;
+    _follow(l, route);
+    _sendBook();
+    _notify(
+      'La ${l.kind.label} va hacia allá · '
+      '${(route.length / 1000).toStringAsFixed(1).replaceAll('.', ',')} km',
+    );
+  }
+
+  // ── La calma (§11.2) ───────────────────────────────────────────────
+
+  void _startRite(_Live l) {
+    if (_book[l.kind].tamed || _rite != null) return;
+    _rite = TitanRite(l.kind);
+    _riteOf = l;
+    _closePanel();
+    say?.call('Calmas a la ${l.kind.label}… quédate junto a la piedra');
+  }
+
+  void _stepRite(double dt, vm.Vector3 me) {
+    final rite = _rite, l = _riteOf;
+    if (rite == null || l == null) return;
+    final pose = l.collider.pose;
+    if (pose == null || !_live.contains(l)) {
+      _rite = null;
+      _riteOf = null;
+      return;
+    }
+    final d = pose.toWorld(l.kind.stone).distanceTo(me);
+    switch (rite.step(dt, d, onDeck: l.collider.above(me))) {
+      case RiteStep.calming:
+        break;
+      case RiteStep.broken:
+        _rite = null;
+        _riteOf = null;
+        say?.call('Se te escapó la calma');
+      case RiteStep.done:
+        _rite = null;
+        _riteOf = null;
+        if (_authority) {
+          _tame(l);
+        } else {
+          _send({'k': 't9pedido', 'q': 'domar', 'o': l.kind.name});
+        }
+    }
+  }
+
+  /// Domado por la sala (§11.2): parado, con su obra del lomo (§11.3).
+  void _tame(_Live l) {
+    final bond = _book[l.kind];
+    if (bond.tamed) return;
+    bond
+      ..tamed = true
+      ..seen = true
+      ..order = TitanOrder.parado
+      ..paused = false
+      ..target = null;
+    l.approaching = false;
+    _keepPlace(l);
+    _saveBook();
+    final pose = l.collider.pose;
+    if (pose != null) {
+      final c = l.kind.baseCenter..y += ColossusCollider.skin;
+      foundBase?.call(
+        l.kind.name,
+        TitanDeck.baseName(l.kind),
+        pose.toWorld(c),
+        pose.up,
+        pose.right,
+      );
+    }
+    _sendBook(tamed: l.kind.name);
+    _tamedNotice(l.kind);
+  }
+
+  void _tamedNotice(ColossusKind kind) =>
+      say?.call('La ${kind.label} es de la sala: E en la piedra para guiarla');
+
+  // ── Panel y órdenes (§11.4) ────────────────────────────────────────
+
+  /// Hasta dónde sigue abierto el panel (u de la piedra).
+  static const panelReach = 6.0;
+
+  void _togglePanel(_Live l) {
+    if (identical(_panelOf, l)) {
+      _closePanel();
+      return;
+    }
+    _panelOf = l;
+    _panelMsg = null;
+    _refreshPanel();
+  }
+
+  void _closePanel() {
+    _panelOf = null;
+    _panelMsg = null;
+    panel.value = null;
+  }
+
+  /// Esc: cierra el panel si estaba abierto.
+  bool closePanel() {
+    if (_panelOf == null) return false;
+    _closePanel();
+    return true;
+  }
+
+  /// 1–3 en el panel: ir, parar o seguir, pasear. false si no hay panel.
+  bool panelPick(int i) {
+    final l = _panelOf;
+    if (l == null || i < 0 || i > 2) return false;
+    final what = const ['ir', 'parar', 'pasear'][i];
+    final aim = game.cameraHeading.clone();
+    if (_authority) {
+      _order(l, what, aim);
+    } else {
+      _send({
+        'k': 't9pedido',
+        'q': what,
+        'o': l.kind.name,
+        'a': [aim.x, aim.y, aim.z],
+      });
+      _panelMsg = 'Pedido a la sala…';
+      _refreshPanel();
+    }
+    return true;
+  }
+
+  /// Aplica una orden (anfitrión o solo).
+  void _order(_Live l, String what, vm.Vector3 aim) {
+    final bond = _book[l.kind];
+    if (!bond.tamed) return;
+    switch (what) {
+      case 'ir':
+        final w = l.walker;
+        final target = TitanCourse.aimTarget(
+          w.direction,
+          aim,
+          w.route.planetRadius,
+        );
+        if (target == null) return;
+        _notify('La ${l.kind.label} busca el camino…');
+        unawaited(_goToward(l, target));
+      case 'parar':
+        if (bond.holds) {
+          bond.paused = false;
+          if (bond.order == TitanOrder.parado) {
+            bond.order = TitanOrder.pasear;
+            if (l.walker.atEnd && !l.planning) _planNext(l);
+          }
+          _notify('La ${l.kind.label} sigue');
+        } else {
+          bond.paused = true;
+          _notify('La ${l.kind.label} frena');
+        }
+      case 'pasear':
+        bond
+          ..order = TitanOrder.pasear
+          ..paused = false
+          ..target = null;
+        if (!l.planning) _planNext(l);
+        _notify('La ${l.kind.label} pasea a su aire');
+    }
+    _bookDirty = true;
+    _sendBook();
+    _refreshPanel();
+  }
+
+  /// Un aviso de una orden: al panel si está abierto, si no en pantalla.
+  void _notify(String text) {
+    if (_panelOf != null) {
+      _panelMsg = text;
+      _refreshPanel();
+    } else {
+      say?.call(text);
+    }
+  }
+
+  void _stepPanel(vm.Vector3 me) {
+    final l = _panelOf;
+    if (l == null) return;
+    final pose = l.collider.pose;
+    if (!_live.contains(l) ||
+        pose == null ||
+        pose.toWorld(l.kind.stone).distanceTo(me) > panelReach) {
+      _closePanel();
+      return;
+    }
+    if (_clock >= _panelAt) _refreshPanel();
+  }
+
+  void _refreshPanel() {
+    final l = _panelOf;
+    if (l == null) return;
+    _panelAt = _clock + 0.5;
+    final bond = _book[l.kind], w = l.walker;
+    String km(double u) =>
+        '${(u / 1000).toStringAsFixed(1).replaceAll('.', ',')} km';
+    final state = bond.holds
+        ? (w.currentSpeed > 0.05 ? 'Frenando…' : 'Parada')
+        : bond.order == TitanOrder.ir
+        ? 'Va a su destino · ${km(w.route.length - w.distance)}'
+        : 'Pasea a su aire';
+    panel.value = TitanPanel(
+      title: l.kind.label,
+      state: state,
+      options: [
+        (
+          label: 'Ir hacia donde miras',
+          detail: 'Unos 2,5 km, por donde pueda pisar',
+        ),
+        bond.holds
+            ? (label: 'Seguir', detail: 'Retoma lo que hacía')
+            : (label: 'Parar', detail: 'Frena y se para al terminar el paso'),
+        (label: 'Pasear a su aire', detail: 'Por los valles de su continente'),
+      ],
+      message: _panelMsg,
+    );
+  }
+
+  // ── Guardado (§11.5) ───────────────────────────────────────────────
+
+  /// Cada 10 s anota dónde está cada titán domado.
+  void _keepPlaces() {
+    if (_clock < _placeAt) return;
+    _placeAt = _clock + 10;
+    for (final l in _live) {
+      if (_book[l.kind].tamed) _keepPlace(l);
+    }
+  }
+
+  void _keepPlace(_Live l) {
+    final bond = _book[l.kind], w = l.walker;
+    final at = bond.at, now = w.direction;
+    if (at != null && at.distanceTo(now) < 1e-6) return;
+    bond
+      ..at = now.clone()
+      ..heading = w.heading.clone();
+    _bookDirty = true;
+  }
+
+  void _saveBook() {
+    final seed = _seed;
+    _bookSaveAt = _clock;
+    if (seed == null || !_bookDirty || !_authority) return;
+    _bookDirty = false;
+    _store.save(seed, _book.toJson());
+  }
+
+  // ── Coop (§11.5) ───────────────────────────────────────────────────
+
+  void _send(Map<String, Object?> data) {
+    final s = coop?.session;
+    if (s != null) s.sendGame(data);
+  }
+
+  void _sendBook({String? tamed}) {
+    if (!_authority) return;
+    _send({'k': 't9lazos', 'b': _book.toJson(), 'domado': ?tamed});
+  }
+
+  Map<String, Object?> _routeJson(_Live l) => {
+    'o': l.kind.name,
+    'id': l.routeId,
+    'd': l.walker.distance,
+    'p': [
+      for (final p in l.walker.route.points) ...[p.x, p.y, p.z],
+    ],
+  };
+
+  void _broadcastPoses() {
+    final s = coop?.session;
+    if (s == null || !s.isHost || _clock < _poseAt) return;
+    _poseAt = _clock + 2;
+    s.sendGame({
+      'k': 't9pose',
+      'p': [
+        for (final l in _live)
+          {'o': l.kind.name, 'id': l.routeId, 'd': l.walker.distance},
+      ],
+    });
+  }
+
+  /// Si esta máquina es invitada de una sala (sus titanes son los del
+  /// anfitrión).
+  bool _guest = false;
+
+  void _watchSession() {
+    final s = coop?.session;
+    if (identical(s, _sessionSeen)) return;
+    _sessionSeen = s;
+    final guest = s != null && !s.isHost;
+    final seed = _seed;
+    // Al entrar como invitado o al dejar de serlo, se rehacen los titanes.
+    if (guest != _guest && seed != null) {
+      _guest = guest;
+      _reset(seed);
+    }
+    _guest = guest;
+    if (guest) s.sendGame({'k': 't9hola'});
+  }
+
+  _Live? _liveOf(Object? name) {
+    final kind = ColossusKind.byName(name);
+    for (final l in _live) {
+      if (l.kind == kind) return l;
+    }
+    return null;
+  }
+
+  static ColossusRoute? _routeFrom(Object? flat, double radius) {
+    if (flat is! List || flat.length < 6) return null;
+    final pts = <vm.Vector3>[];
+    for (var i = 0; i + 2 < flat.length; i += 3) {
+      final x = flat[i], y = flat[i + 1], z = flat[i + 2];
+      if (x is! num || y is! num || z is! num) return null;
+      pts.add(vm.Vector3(x.toDouble(), y.toDouble(), z.toDouble()));
+    }
+    return ColossusRoute(pts, radius);
+  }
+
+  double get _radius => game.config?.radius ?? 12500;
+
+  bool _onGame(int from, Map<String, Object?> d) {
+    final k = d['k'];
+    if (k is! String || !k.startsWith('t9')) return false;
+    final s = coop?.session;
+    if (s == null) return true;
+    switch (k) {
+      case 't9hola':
+        if (!s.isHost) return true;
+        s.sendGame({
+          'k': 't9mundo',
+          'para': '$from',
+          'b': _book.toJson(),
+          't': [for (final l in _live) _routeJson(l)],
+        });
+      case 't9mundo':
+        if (s.isHost || d['para'] != '${s.localId}' || _gotWorld) return true;
+        if (_seed == null) return true;
+        _gotWorld = true;
+        _book = TitanBook.fromJson(d['b']);
+        unawaited(_spawnAll(d['t']));
+      case 't9ruta':
+        if (s.isHost) return true;
+        final l = _liveOf(d['o']);
+        final route = _routeFrom(d['p'], _radius);
+        if (l == null || route == null) return true;
+        l.walker.follow(route);
+        l.walker.distance = ((d['d'] as num?) ?? 0).toDouble();
+        l.routeId = ((d['id'] as num?) ?? 0).toInt();
+      case 't9pose':
+        if (s.isHost) return true;
+        for (final p in (d['p'] as List?) ?? const []) {
+          if (p is! Map) continue;
+          final l = _liveOf(p['o']);
+          if (l == null || p['id'] != l.routeId) continue;
+          _correct(l, ((p['d'] as num?) ?? 0).toDouble());
+        }
+      case 't9lazos':
+        if (s.isHost) return true;
+        _book = TitanBook.fromJson(d['b']);
+        final tamed = ColossusKind.byName(d['domado']);
+        if (tamed != null) _tamedNotice(tamed);
+        _refreshPanel();
+      case 't9pedido':
+        if (!s.isHost) return true;
+        final l = _liveOf(d['o']);
+        if (l == null) return true;
+        final q = d['q'];
+        if (q == 'domar') {
+          _tame(l);
+        } else if (q is String) {
+          final a = d['a'];
+          final aim = a is List && a.length == 3
+              ? vm.Vector3(
+                  (a[0] as num).toDouble(),
+                  (a[1] as num).toDouble(),
+                  (a[2] as num).toDouble(),
+                )
+              : l.walker.heading.clone();
+          _order(l, q, aim);
+        }
+    }
+    return true;
+  }
+
+  /// Invitado: los titanes del anfitrión, cada uno en su ruta y recorrido.
+  Future<void> _spawnAll(Object? list) async {
+    final seed = _seed;
+    if (seed == null || list is! List) return;
+    for (final t in list) {
+      if (t is! Map) continue;
+      final kind = ColossusKind.byName(t['o']);
+      final route = _routeFrom(t['p'], _radius);
+      if (kind == null || route == null || _liveOf(kind.name) != null) {
+        continue;
+      }
+      final l = await _spawn(
+        kind,
+        route,
+        seed,
+        start: ((t['d'] as num?) ?? 0).toDouble().clamp(0, route.length),
+      );
+      if (l == null) return;
+      l.routeId = ((t['id'] as num?) ?? 0).toInt();
+    }
+  }
+
+  /// Invitado: alcanza el recorrido [host] del anfitrión sin saltos (hasta
+  /// ±30 % de rapidez); muy desfasado, salta solo si no se ve (§11.5).
+  void _correct(_Live l, double host) {
+    final w = l.walker;
+    // Lo que el anfitrión avanzó mientras llegaba el mensaje (~0,1 s).
+    final diff = host + w.currentSpeed * 0.1 - w.distance;
+    final me = game.localState.active.position;
+    if (diff.abs() > 300 && w.center.distanceTo(me) > 3800) {
+      w.distance = host.clamp(0, w.route.length);
+      l.guestPace = 1;
+      return;
+    }
+    l.guestPace = (1 + diff / 60).clamp(0.7, 1.3);
   }
 }
 
@@ -378,13 +1083,10 @@ Future<(TerrainCostMap, ColossusRoute?, List<(ColossusKind, ColossusRoute)>)>
 _all(PlanetConfig config, List<ProtectedZone> zones, vm.Vector3 viewer) =>
     Isolate.run(() => ColossusPlan.all(config, zones, viewer));
 
-Future<ColossusRoute?> _next(
+Future<ColossusRoute?> _solve(
   TerrainCostMap map,
-  vm.Vector3 from,
-  int seed,
-  int leg,
-  ColossusGait gait,
-) => Isolate.run(() => ColossusPlan.next(map, from, seed, leg, gait: gait));
+  (int, vm.Vector3, vm.Vector3?, int, int, ColossusGait) job,
+) => Isolate.run(() => solvePlanJob(map, job));
 
 Future<ColossusMeshData> _meshAsync(ColossusKind kind) =>
     Isolate.run(() => ColossusMeshData.build(kind));

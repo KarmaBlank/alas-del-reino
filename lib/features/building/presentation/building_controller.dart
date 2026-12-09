@@ -1337,6 +1337,11 @@ class BuildingController implements ChestHost {
       v?.remove(-id);
     }
     _shown.clear();
+    for (final id in _carriedSolids.keys) {
+      v?.dropCarried(id);
+    }
+    _carriedSolids.clear();
+    _localBases.clear();
     for (final b in _baseNear.keys) {
       game.flightWorld.obstacles.remove(('base', b));
     }
@@ -1395,10 +1400,24 @@ class BuildingController implements ChestHost {
       for (final s in _shown.values) {
         _put(v, s);
       }
-      // Lo que choca, por base.
+      // Lo que choca, por base. La obra que viaja lo arma en su marco
+      // local y lo pasa al mundo cada vez que se mueve.
       for (final b in _state.bases.values) {
+        if (b.carrier != null) {
+          _carriedSolids[b.id] =
+              PieceRecords.solids(_localOf(b), _state.piecesOf(b.id));
+          _placeCarriedSolids(b);
+          continue;
+        }
         game.flightWorld.obstacles
             .put(('base', b.id), PieceRecords.solids(b, _state.piecesOf(b.id)));
+      }
+      for (final id in _carriedSolids.keys.toList()) {
+        if (_state.bases[id]?.carrier == null) {
+          _carriedSolids.remove(id);
+          _localBases.remove(id);
+          v.dropCarried(id);
+        }
       }
       for (final id in _baseNear.keys.toList()) {
         if (!_state.bases.containsKey(id)) {
@@ -1462,7 +1481,13 @@ class BuildingController implements ChestHost {
     final scale = s.dying >= 0
         ? math.max(0.001, 1 - s.dying)
         : 0.85 + 0.15 * (s.grow * s.grow * (3 - 2 * s.grow));
-    final rec = PieceRecords.pieceRecord(b, s.piece, scale: scale);
+    // La obra que viaja: en su marco local, en su capa (§11.3).
+    final carried = b.carrier != null;
+    final rec = PieceRecords.pieceRecord(
+      carried ? _localOf(b) : b,
+      s.piece,
+      scale: scale,
+    );
     if (s.piece.def.use == PieceUse.lantern) {
       s.lit = _nightLit && _lightHelp(s.base);
       final k = _nightLit ? (s.lit ? 1.5 : 1.2) : 1.0;
@@ -1470,7 +1495,11 @@ class BuildingController implements ChestHost {
       rec[21] = k;
       rec[22] = k;
     }
-    v.put(s.piece.id, rec, shadow: s.shadow, born: s.born);
+    if (carried) {
+      v.putCarried(b.id, s.piece.id, rec, shadow: s.shadow, born: s.born);
+    } else {
+      v.put(s.piece.id, rec, shadow: s.shadow, born: s.born);
+    }
     // La planta de la maceta: la clave negativa.
     final pot = _state.pots[s.piece.id];
     final def = pot?.def;
@@ -1481,12 +1510,85 @@ class BuildingController implements ChestHost {
     }
     final g = pot.growth(_age);
     s.plantGrowth = g;
-    final recs = PieceRecords.plantRecords(b, s.piece, def, g);
+    final recs =
+        PieceRecords.plantRecords(carried ? _localOf(b) : b, s.piece, def, g);
     final all = Float32List(recs.length * recs.first.$2.length);
     for (var i = 0; i < recs.length; i++) {
       all.setAll(i * recs.first.$2.length, recs[i].$2);
     }
-    v.putMany(-s.piece.id, all, recs.length, shadow: s.shadow, born: s.born);
+    if (carried) {
+      v.putManyCarried(b.id, -s.piece.id, all, recs.length,
+          shadow: s.shadow, born: s.born);
+    } else {
+      v.putMany(-s.piece.id, all, recs.length, shadow: s.shadow, born: s.born);
+    }
+  }
+
+  // ── Obras que viajan sobre un titán (`colosales.md` §11.3) ─────────
+
+  /// La copia de cada obra que viaja con el marco local (origen, x, y, z):
+  /// sus registros y choques se arman ahí.
+  final Map<int, BuildBase> _localBases = {};
+
+  /// Lo que choca de cada obra que viaja, en su marco local.
+  final Map<int, Float32List> _carriedSolids = {};
+
+  BuildBase _localOf(BuildBase b) => _localBases[b.id] ??= BuildBase(
+        b.id,
+        vm.Vector3.zero(),
+        vm.Vector3(0, 1, 0),
+        b.name,
+        carrier: b.carrier,
+        east: vm.Vector3(1, 0, 0),
+      );
+
+  /// Si hay una obra que viaja sobre [carrier] (la especie del titán).
+  bool hasCarried(String carrier) =>
+      _state.bases.values.any((b) => b.carrier == carrier);
+
+  /// El titán [carrier] se movió: su obra toma el marco nuevo (centro,
+  /// arriba y x en el mundo). Lo llama el titán cada cuadro, después de
+  /// caminar, así las piezas, los pisos y el martillo no se atrasan.
+  void moveCarrier(
+      String carrier, vm.Vector3 center, vm.Vector3 up, vm.Vector3 east) {
+    for (final b in _state.bases.values) {
+      if (b.carrier != carrier) continue;
+      b.frame.moveTo(center, up, east);
+      final f = b.frame;
+      _view?.carry(
+        b.id,
+        vm.Matrix4.columns(
+          vm.Vector4(f.east.x, f.east.y, f.east.z, 0),
+          vm.Vector4(f.up.x, f.up.y, f.up.z, 0),
+          vm.Vector4(f.north.x, f.north.y, f.north.z, 0),
+          vm.Vector4(f.center.x, f.center.y, f.center.z, 1),
+        ),
+      );
+      _placeCarriedSolids(b);
+    }
+  }
+
+  /// Pasa lo que choca de la obra que viaja [b] de su marco al mundo.
+  void _placeCarriedSolids(BuildBase b) {
+    final local = _carriedSolids[b.id];
+    if (local == null) return;
+    game.flightWorld.obstacles
+        .put(('base', b.id), PieceRecords.carrySolids(local, b.frame));
+  }
+
+  /// Funda la obra del lomo del titán [carrier] recién domado, con su
+  /// marco ahora (la sala la valida: una por titán).
+  void foundCarried(String carrier, String name, vm.Vector3 center,
+      vm.Vector3 up, vm.Vector3 east) {
+    if (hasCarried(carrier)) return;
+    _request({
+      'k': 'fundar_lomo',
+      'lomo': carrier,
+      'nombre': name,
+      'c': buildVecJson(center),
+      'u': buildVecJson(up),
+      'e': buildVecJson(east),
+    });
   }
 
   // ── Pedidos y cambios (§12) ────────────────────────────────────────
@@ -1543,7 +1645,8 @@ class BuildingController implements ChestHost {
       switch (c['k']) {
         case 'fundada':
           _activeBase = (c['b'] as num).toInt();
-          camp.say('Fundaste ${c['nombre']}');
+          // La del lomo la anuncia el titán (`colosales.md` §11.2).
+          if (c['lomo'] == null) camp.say('Fundaste ${c['nombre']}');
         case 'deshecha':
           break;
       }

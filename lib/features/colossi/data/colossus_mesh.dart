@@ -141,7 +141,13 @@ class ColossusMesh {
     final segs = reduced ? 12 : 48, rings = reduced ? 1 : 6;
     final y = kind.plazaY + 0.25;
     final inside = Vector3(0, y - 10, 0);
-    final stone = Vector3(0.7, 0.66, 0.58);
+    // Losas claras; en la Guardaescarcha, azuladas (claro de nieve); en
+    // la Arboleda, de tierra (claro del bosque) (§11.3).
+    final stone = switch (kind) {
+      ColossusKind.escarcha => Vector3(0.78, 0.82, 0.88),
+      ColossusKind.arboleda => Vector3(0.56, 0.47, 0.34),
+      ColossusKind.tortuga => Vector3(0.7, 0.66, 0.58),
+    };
     Vector3 at(double u, int k) {
       final a = k / segs * 2 * math.pi;
       return Vector3(

@@ -202,8 +202,7 @@ después (§8).
 ## 8. Lo que sigue (Borrador)
 
 - ~~Un pueblo de NPCs en el lomo~~: hecho en §10.
-- **Base sobre él** al domarlo: la plaza ya es plana y caminable (§9.1);
-  falta la base que viaja (§9.3).
+- ~~**Base sobre él** al domarlo~~: hecho en §11.3 (la obra del lomo).
 - Tumbar árboles y arbustos a su paso, huellas en los voxels.
 - ~~Choque con el jugador~~: hecho en §9.1.
 - Detenerse a beber y comer; colosal de mar por la ruta oceánica.
@@ -269,8 +268,7 @@ más grandes», «que tiemble un poquito, no tanto»).
 - La plaza es plana, caminable y del tamaño de una base. Para construir
   ahí falta una **base que viaja**: su `BaseFrame` en el marco del
   caparazón (`ColossusPose`) en vez de fijo en el mundo, y sus piezas
-  colgando de un nodo que sigue al colosal. Queda para cuando se dome
-  (§8), con `construccion.md`.
+  colgando de un nodo que sigue al colosal. Hecho en §11.3.
 
 ### 9.4 Más colosales (y un poco más grandes)
 
@@ -399,3 +397,147 @@ tiene plaza, así que solo ella lleva pueblo.
 - La gente: tendero y maestra quietos en su puerta; los vecinos
   recorren su ciclo y vuelven al mismo lugar a los 40 s.
 - Los choques: chocan contra una casa, no contra el medio de una calle.
+
+## 11. Los titanes: verlos, domarlos, vivir encima y guiarlos (Aprobado, 2026-12-08)
+
+Pedido del dueño (2026-12-08), que cuenta como aprobado: «los demás
+titanes, que existan, caminen y se vean pronto», «un camino para hacerlo
+tuyo, sin grindeo», «caminar y construir encima de cualquiera, la base
+viaja con él, también en coop» y «dirigirlo (adónde va, parar) sin que
+sea rápido ni rompa el terreno». «Titán» es como el juego los llama
+ante el jugador; en el código siguen siendo `Colossus*`.
+
+### 11.1 Los tres caminan, y se ven pronto
+
+- **Siempre están los tres** de §9.4 (tortuga, Guardaescarcha y
+  Arboleda andante). Los de otros continentes van como en §9.4; si no
+  hay corredores suficientes en otros continentes, el que falta usa el
+  siguiente corredor más largo de cualquier continente (también el de
+  inicio) y, si ya se usó, lo camina al revés (de b hacia a). Si no hay
+  ningún corredor, no hay más titanes (como antes).
+- **A la vista pronto en cada continente**: cada 10 s se mira en qué
+  continente está el viajero (la celda del mapa bajo él). Si ahí camina
+  un titán salvaje que **todavía no vio** (nunca estuvo a ≤ 3800 u del
+  viajero), su ruta pasa a ser `approach` desde donde está hacia el
+  viajero: pasa a 1–3 km de él y después sigue su camino (`next`).
+  - Mientras está a > 4500 u del viajero (fuera de la vista: no se
+    dibuja desde 3800 u) camina al doble (6 u/s), así llega pronto sin
+    que nadie lo vea apurarse. Cerca, 3 u/s como siempre.
+  - Queda **visto** en cuanto está a ≤ 3800 u del viajero (se guarda,
+    §11.5): un titán visto no vuelve a buscarlo.
+  - La tortuga del continente de inicio sigue con `firstSighting` (§4).
+
+### 11.2 Domarlo: el rito del lomo
+
+- Cada titán lleva en el lomo una **piedra del lomo**: un menhir de ~3,5
+  u con runas, adelante de su plaza (§11.3), mirando hacia la cabeza.
+  Salvaje, las runas son de un azul tenue; domado, doradas.
+- **E** a ≤ 2 u de la piedra (salvaje): empieza la **calma**, 8 s. El
+  titán frena (§11.4: se para con las cuatro patas en el suelo) y baja la
+  cabeza. Si el viajero se aleja a > 4 u de la piedra o baja del lomo, la
+  calma se corta («Se te escapó la calma») y el titán sigue. Al llegar a
+  8 s queda **domado** por la sala: «La Tortuga de montaña es tuya».
+- **Sin grindeo** (`mundo_vivo.md` §9): no pide objetos, nivel ni
+  repetir. Lo único que pide es **llegar ahí**: un lomo a ~200–250 u de
+  alto que camina, o sea, una montura que vuele y aterrizar en él. Es
+  una vez por titán y no se pierde nunca (ni al morir ni al salir).
+- Domado, sigue parado hasta que alguien lo guíe (§11.4).
+
+### 11.3 Vivir y construir encima
+
+- **Los tres tienen plaza**: la tortuga la de §9.1 (55 %); la
+  Guardaescarcha, un **claro de nieve** (45 %, losas claras azuladas); la
+  Arboleda, un **claro del bosque** (45 %, losas de tierra). Las agujas
+  de hielo y los pinos quedan fuera del claro. El pueblo del lomo (§10)
+  sigue siendo solo de la tortuga.
+- **Caminar encima** vale para los tres (es el lomo de §9.1: piso hasta
+  el 92 % del radio, quien va parado se mueve con él).
+- **La obra del lomo**: al domarlo nace una **obra que viaja** (una base
+  de `construccion.md`, «Lomo de …»). Su marco es el del cuerpo del
+  titán (`ColossusPose`): centro en la plaza, arriba el del cuerpo, x a
+  la derecha y z hacia la cabeza. En la tortuga, el centro va 40 % de la
+  plaza hacia atrás (detrás del pueblo); en los otros, al centro.
+  - Se construye igual que en el suelo, con el titán parado o caminando
+    (la grilla se mueve con él, como uno).
+  - Solo dentro de la plaza (lo plano): «Fuera del claro del lomo». En la
+    tortuga, nada a < 10 u del centro del pueblo; en todos, nada a < 3 u
+    de la piedra.
+  - No se borra al quedar vacía (es la plaza del titán).
+  - Lo del campamento (fogata, cofre, cama…) **no** se pone sobre un
+    titán: no viajaría con él. Ahí se construye con el martillo.
+  - El rumbo (§9.2) no esquiva su propia obra.
+- **Técnica**: el marco de la obra se recalcula cada cuadro con la pose
+  del titán. Las piezas se dibujan en su propia capa colgada de un nodo
+  cuya matriz es ese marco (se arman una vez en el marco local, nunca se
+  reescriben al caminar); lo que choca se arma una vez en el marco local y
+  se pasa al mundo cada cuadro; los pisos y la grilla del martillo ya
+  preguntan al marco. Nada tiembla porque el lomo lleva al viajero
+  (§9.1) con la misma pose.
+
+### 11.4 Guiarlo (domado)
+
+- **E** a ≤ 2 u de la piedra (domado): el panel del titán, con su estado
+  («Parada», «Va hacia el noreste · 2,1 km», «Pasea a su aire»):
+  1. **Ir hacia donde miras**: un punto a 2,5 km del titán en la
+     dirección (horizontal) de la cámara; la celda caminable más cercana
+     a ≤ 600 u de ahí; ruta por el mapa de costo (§3: pendiente, agua y
+     zonas protegidas) y el rumbo de §9.2. Al llegar, se para. Si no hay
+     camino: «No encuentra camino por ahí».
+  2. **Parar / Seguir**: frena despacio (~15 s) y se para **al terminar
+     el paso**, con las cuatro patas en el suelo. Seguir retoma la orden.
+  3. **Pasear a su aire**: vuelve a sus rutas por su continente (§7.1).
+  Esc o E cierran; el panel se cierra solo a > 6 u de la piedra.
+- **Nunca rápido**: domado va a 3 u/s y gira ≤ 0,04 rad/s como siempre.
+  **No rompe el terreno**: no pica voxels ni deja surcos; esquiva lo que
+  hay que cuidar (§9.2).
+- `ColossusWalker.hold`: con la orden de parar, elige el primer cuarto
+  de ciclo (fin de un paso, `stride·escala/4`) a ≥ 10 u y frena para
+  llegar justo ahí; al llegar queda quieto (velocidad 0) y ningún pie
+  queda en el aire.
+
+### 11.5 Guardado y coop
+
+- `mundos/<semilla>/titanes.json` (lo escribe quien juega solo o el
+  anfitrión): por especie, `visto`, `domado`, la orden (`parado`, `ir`,
+  `pasear`), el destino de `ir`, y si está domado, dónde está (dirección)
+  y su rumbo. Al volver a entrar, un titán domado aparece donde quedó,
+  parado o siguiendo su orden; los salvajes vuelven a planear (§7.4).
+- La obra del lomo va en `bases.json` como cualquier obra, con `lomo`
+  (la especie) y su marco en el cuerpo del titán.
+- **Coop**: el anfitrión simula los titanes. Cuando un titán cambia de
+  ruta manda la ruta (`t9ruta`: puntos, especie, de dónde arranca); cada
+  2 s manda `t9pose` (recorrido, parado o no, domado). El invitado no
+  planea: sigue las mismas rutas y corrige su recorrido sin saltos
+  (hasta ±30 % de rapidez; si se desfasa > 300 u, salta solo si el titán
+  está a > 3800 u, si no, sigue corrigiendo). Calmar y las órdenes de un
+  invitado son pedidos al anfitrión (`t9pedido`); al entrar recibe todo
+  (`t9mundo`). La obra del lomo va por los cambios de la construcción
+  (§12 de `construccion.md`), así todos ven y construyen la misma.
+
+### 11.6 Presupuesto
+
+- La piedra: 2 dibujos por titán (piedra y runas) a ≤ 1500 u, sin
+  sombra; lejos no se dibuja.
+- La obra del lomo: las llamadas de su capa (una por tipo de pieza
+  usado, como las bases), solo a ≤ 1500 u; mover el nodo no cuesta.
+  Pasar lo que choca al mundo: < 0,05 ms con 300 piezas.
+- Planear «ir» o `approach`: en el isolate de los tramos (§9.6), nunca
+  en el hilo principal.
+
+### 11.7 Pruebas
+
+- Semilla 42 y 4 semillas más: siempre tres titanes con rutas; si faltan
+  corredores, uno camina al revés.
+- Visto y `approach`: un titán no visto en el continente del viajero
+  recibe una ruta que pasa a 1–3 km de él; ya visto, no.
+- `hold`: frena, se para en un fin de paso, ninguna pata en el aire y
+  velocidad 0; seguir arranca de nuevo.
+- La calma: llega a domado a los 8 s a ≤ 4 u; se corta al alejarse;
+  JSON de ida y vuelta del estado de los titanes.
+- «Ir hacia donde miras»: la ruta termina a ≤ 600 u del punto pedido,
+  caminable.
+- Plazas: las tres planas y caminables; ninguna aguja ni pino dentro.
+- La obra del lomo: su marco sigue la pose (una pieza puesta queda en el
+  mismo lugar del cuerpo tras caminar), los choques transformados
+  coinciden con los armados en el mundo, y la guarda rechaza piezas
+  fuera del claro, junto al pueblo y junto a la piedra.

@@ -14,8 +14,11 @@ import 'plants.dart';
 
 /// Una base (`construccion.md` §3).
 class BuildBase {
-  BuildBase(this.id, Vector3 center, Vector3 up, this.name, {this.campfire})
-      : frame = BaseFrame(center, up);
+  BuildBase(this.id, Vector3 center, Vector3 up, this.name,
+      {this.campfire, this.carrier, Vector3? east})
+      : frame = east == null
+            ? BaseFrame(center, up)
+            : BaseFrame.axes(center, up, east);
 
   final int id;
   final String name;
@@ -23,6 +26,10 @@ class BuildBase {
 
   /// La fogata que la fundó (puede ya no estar).
   final int? campfire;
+
+  /// El titán que la lleva (la especie, `colosales.md` §11.3), o null si
+  /// está quieta en el mundo. Su marco lo mueve quien conoce la pose.
+  final String? carrier;
 
   Vector3 get center => frame.center;
   Vector3 get up => frame.up;
@@ -272,6 +279,12 @@ class BuildState {
   String? Function(int base, PieceDef def, double x, double z)? placeGuard;
   String? Function(PieceRecord piece)? dismantleGuard;
 
+  /// Dónde se puede construir en una obra que viaja (`colosales.md`
+  /// §11.3): la plaza del titán [carrier], fuera del pueblo y de la
+  /// piedra; (x, z) en el marco de la obra. Lo engancha quien conoce los
+  /// titanes, una vez (vale para todos los estados).
+  static String? Function(String carrier, double x, double z)? carrierGuard;
+
   String? placementProblem(int base, String type, double x, double z,
       double yaw, {double h = 0, bool free = false, int? replacing}) {
     final b = bases[base];
@@ -280,6 +293,10 @@ class BuildState {
     if (countOf(base) >= BaseRules.maxPieces) return 'La base está llena';
     if (math.sqrt(x * x + z * z) > radiusOf(base)) {
       return 'Fuera de la base';
+    }
+    if (b.carrier case final c?) {
+      final why = carrierGuard?.call(c, x, z);
+      if (why != null) return why;
     }
     // Sin grilla (§3): solo no dos iguales en el mismo punto.
     if (free) {
@@ -482,7 +499,9 @@ class BuildState {
         final id = _int(c['b']);
         bases[id] = BuildBase(id, _v(c['c']), _v(c['u']),
             (c['nombre'] as String?) ?? names[id % names.length],
-            campfire: (c['f'] as num?)?.toInt());
+            campfire: (c['f'] as num?)?.toInt(),
+            carrier: c['lomo'] as String?,
+            east: c['e'] == null ? null : _v(c['e']));
         _bump(id);
         gain(c['o']);
       case 'construida':
@@ -723,6 +742,8 @@ class BuildState {
               'u': _j(b.up),
               'f': b.campfire,
               'nombre': b.name,
+              if (b.carrier != null) 'lomo': b.carrier,
+              if (b.carrier != null) 'e': _j(b.frame.east),
             },
         ],
         'piezas': [for (final p in pieces.values) p.toJson()],
@@ -756,7 +777,9 @@ class BuildState {
       final id = _int(b['b']);
       bases[id] = BuildBase(id, _v(b['c']), _v(b['u']),
           (b['nombre'] as String?) ?? names[id % names.length],
-          campfire: (b['f'] as num?)?.toInt());
+          campfire: (b['f'] as num?)?.toInt(),
+          carrier: b['lomo'] as String?,
+          east: b['e'] == null ? null : _v(b['e']));
       _bump(id);
     }
     for (final p in (m['piezas'] as List?) ?? const []) {

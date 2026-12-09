@@ -7,6 +7,7 @@ import 'colossus_kinds.dart';
 import 'colossus_pathfinder.dart';
 import 'colossus_walker.dart';
 import 'terrain_cost_map.dart';
+import 'titan_bond.dart';
 
 /// Las rutas de la tortuga colosal (`colosales.md` §7.1): la primera pasa
 /// a la vista del jugador; después camina de un punto de corredor a otro
@@ -78,37 +79,100 @@ abstract final class ColossusPlan {
   /// Las especies de los otros continentes, en orden.
   static const otherKinds = [ColossusKind.escarcha, ColossusKind.arboleda];
 
-  /// Los colosales de los otros continentes (§9.4): en los corredores más
-  /// largos de continentes que no son [startContinent], uno por
-  /// continente, hasta [othersMax]. Cada uno camina de una punta de su
+  /// Los colosales de los otros continentes (§9.4, §11.1): en los
+  /// corredores más largos de continentes que no son [startContinent], uno
+  /// por continente, hasta [othersMax]. Si faltan, el que falta usa el
+  /// siguiente corredor más largo de cualquier continente y, si ya se usó,
+  /// lo camina al revés (de b hacia a). Cada uno camina de una punta de su
   /// corredor a la otra (después, [next]). Determinista.
   static List<(ColossusKind, ColossusRoute)> others(
     TerrainCostMap map,
     int seed,
     int startContinent,
   ) {
-    final corridors =
-        map.corridors.values
-            .where((c) => c.continent != startContinent)
-            .toList()
-          ..sort((a, b) {
-            final d = b.length.compareTo(a.length);
-            return d != 0 ? d : a.continent.compareTo(b.continent);
-          });
+    int byLength(Corridor a, Corridor b) {
+      final d = b.length.compareTo(a.length);
+      return d != 0 ? d : a.continent.compareTo(b.continent);
+    }
+
+    final all = map.corridors.values.toList()..sort(byLength);
     final finder = ColossusPathfinder(map, seed: seed);
     final out = <(ColossusKind, ColossusRoute)>[];
-    for (final c in corridors) {
-      if (out.length >= othersMax) break;
+    // Lo ya usado: (continente, al revés).
+    final used = <(int, bool)>{};
+    bool add(Corridor c, {required bool reverse}) {
+      if (out.length >= othersMax || !used.add((c.continent, reverse))) {
+        return false;
+      }
       final kind = otherKinds[out.length];
       final route = finder.findPath(
-        map.direction(c.a),
-        map.direction(c.b),
+        map.direction(reverse ? c.b : c.a),
+        map.direction(reverse ? c.a : c.b),
         ColossusGait.land(kind.height),
       );
-      if (route != null && route.length > 500) out.add((kind, route));
+      if (route == null || route.length <= 500) {
+        used.remove((c.continent, reverse));
+        return false;
+      }
+      out.add((kind, route));
+      return true;
+    }
+
+    // Primero, uno por cada otro continente.
+    for (final c in all) {
+      if (c.continent != startContinent) add(c, reverse: false);
+    }
+    // Faltan: cualquier corredor (también el de inicio), y después al revés.
+    for (final c in all) {
+      add(c, reverse: false);
+    }
+    for (final c in all) {
+      add(c, reverse: true);
     }
     return out;
   }
+
+  /// «Ir hacia donde miras» (§11.4): de [from] a la celda caminable más
+  /// cercana a [target] (direcciones), a ≤ [TitanCourse.aimSlack] u de
+  /// él. Null si no hay celda o camino.
+  static ColossusRoute? toward(
+    TerrainCostMap map,
+    Vector3 from,
+    Vector3 target,
+    int seed,
+    ColossusGait gait,
+  ) {
+    final t = target.normalized();
+    final near = map.cellOf(t.x, t.y, t.z);
+    // Desde la celda del punto, por vecinos, la primera que se puede pisar.
+    final seen = {near};
+    final queue = [near];
+    int? best;
+    for (var k = 0; k < queue.length && best == null; k++) {
+      final c = queue[k];
+      if (map.distanceTo(c, t.x, t.y, t.z) > TitanCourse.aimSlack) continue;
+      if (map.standable(c, gait)) {
+        best = c;
+        break;
+      }
+      for (var m = 0; m < 8; m++) {
+        final o = map.neighbors[c * 8 + m];
+        if (o >= 0 && seen.add(o)) queue.add(o);
+      }
+    }
+    if (best == null) return null;
+    final finder = ColossusPathfinder(map, seed: seed);
+    return finder.findPath(from, map.direction(best), gait);
+  }
+
+  /// Que lo vea pronto (§11.1): de [from] a 1–3 km de [viewer].
+  static ColossusRoute? approach(
+    TerrainCostMap map,
+    Vector3 from,
+    Vector3 viewer,
+    int seed,
+    ColossusGait gait,
+  ) => ColossusPathfinder(map, seed: seed).approach(from, viewer, gait);
 
   /// La tortuga y los demás en un solo isolate (~1 s).
   static (TerrainCostMap, ColossusRoute?, List<(ColossusKind, ColossusRoute)>)

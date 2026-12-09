@@ -824,8 +824,11 @@ los restos.
 > terrestre del continente de inicio** que camina y se ve pronto
 > (detalle en `colosales.md` §7–§8). El pueblo en el lomo pasó a
 > Aprobado y está hecho el 2026-12-08 (`colosales.md` §10: tienda, gremio,
-> casas y su gente sobre la plaza de la tortuga). La base sobre él, la
-> base voladora y el colosal de mar siguen en Borrador.
+> casas y su gente sobre la plaza de la tortuga). La base sobre él pasó
+> a Aprobado y está hecha el 2026-12-08 (`colosales.md` §11: los tres
+> titanes se ven pronto, se doman con el rito del lomo, llevan una obra
+> que viaja y se guían a 3 u/s). La base voladora y el colosal de mar
+> siguen en Borrador.
 
 Idea del dueño: una base que camina como un castillo vagabundo, una
 base voladora sostenida por criaturas, y pueblos o ciudades que viven

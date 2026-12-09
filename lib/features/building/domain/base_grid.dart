@@ -47,15 +47,46 @@ abstract final class BaseRules {
 /// plano (x este, z norte, de mano derecha con y arriba). Pasa del mundo
 /// a la grilla y de vuelta.
 class BaseFrame {
-  BaseFrame(this.center, Vector3 up) : up = up.normalized() {
-    final ref = this.up.y.abs() < 0.9 ? Vector3(0, 1, 0) : Vector3(1, 0, 0);
-    east = this.up.cross(ref)..normalize();
-    // z = x × y: (x, y, z) de mano derecha.
-    north = east.cross(this.up)..normalize();
+  BaseFrame(Vector3 center, Vector3 up)
+    : this.axes(center, up, _eastFor(up.normalized()));
+
+  /// Con su eje x pedido ([east], se endereza al plano de [up]): el de
+  /// una obra que viaja sobre un titán (`colosales.md` §11.3).
+  BaseFrame.axes(this.center, Vector3 up, Vector3 east)
+    : up = up.normalized(),
+      east = Vector3.zero(),
+      north = Vector3.zero() {
+    _orient(east);
   }
 
-  final Vector3 center, up;
-  late final Vector3 east, north;
+  static Vector3 _eastFor(Vector3 up) {
+    final ref = up.y.abs() < 0.9 ? Vector3(0, 1, 0) : Vector3(1, 0, 0);
+    return up.cross(ref)..normalize();
+  }
+
+  /// Los vectores no cambian de identidad: una obra que viaja los mueve
+  /// en su lugar ([moveTo]) y quien los tenga ve el marco nuevo.
+  final Vector3 center, up, east, north;
+
+  void _orient(Vector3 x) {
+    east
+      ..setFrom(x)
+      ..addScaled(up, -x.dot(up))
+      ..normalize();
+    // z = x × y: (x, y, z) de mano derecha.
+    north
+      ..setFrom(east.cross(up))
+      ..normalize();
+  }
+
+  /// Mueve el marco (la obra del lomo, cada cuadro con la pose del titán).
+  void moveTo(Vector3 center, Vector3 up, Vector3 east) {
+    this.center.setFrom(center);
+    this.up
+      ..setFrom(up)
+      ..normalize();
+    _orient(east);
+  }
 
   /// (x, z, h) del punto [p]: sobre el plano y alto sobre el centro.
   ({double x, double z, double h}) toLocal(Vector3 p) {

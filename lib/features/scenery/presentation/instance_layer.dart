@@ -48,6 +48,7 @@ class InstanceLayer {
     Set<int> reflectLods = const {},
     this.firstPrototype = 0,
     this.shadowProxy = false,
+    bool cullInstances = true,
   }) : _prototypes = meshes.length,
        root = Node(name: name) {
     for (var lod = 0; lod < 3; lod++) {
@@ -67,7 +68,9 @@ class InstanceLayer {
         final mesh = InstancedMesh(
           geometry: MeshGeometry.fromMeshData(geometry),
           material: material,
-          cullInstances: true,
+          // Sin recorte por instancia si la capa cuelga de un nodo que se
+          // mueve (la obra del lomo, `colosales.md` §11.3).
+          cullInstances: cullInstances,
         );
         final node = Node(name: '$name-lod$lod')
           ..addComponent(InstancedMeshComponent(mesh))
