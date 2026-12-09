@@ -161,13 +161,26 @@ abstract final class DigRules {
                 ? DigMaterial.clay
                 : DigMaterial.soil;
       case Biome.hills:
-        return depth == 0 ? DigMaterial.sod : DigMaterial.stone;
+        // 2 de tierra antes de la piedra (2026-12-09: el primer golpe ya
+        // sacaba piedra).
+        return depth == 0
+            ? DigMaterial.sod
+            : depth < 3
+                ? DigMaterial.soil
+                : DigMaterial.stone;
       case Biome.rock:
       case Biome.cliffs:
         return DigMaterial.stone;
       case Biome.snow:
         return depth < 2 ? DigMaterial.snow : DigMaterial.stone;
     }
+  }
+
+  /// La capa que deja aplanar (`picar.md` §1.1): la de arriba del lugar
+  /// como se ve, sin pasto (tierra donde hay pasto).
+  static DigMaterial flatTop(Biome b, LinearColor c) {
+    final m = layer(b, c, 0);
+    return m == DigMaterial.sod ? DigMaterial.soil : m;
   }
 
   /// Color lineal del cubito: [top] es el color del bioma en la superficie
@@ -179,12 +192,14 @@ abstract final class DigRules {
         DigMaterial.sod => (top.r, top.g, top.b),
         DigMaterial.sand || DigMaterial.snow when looks(top) == m =>
           (top.r, top.g, top.b),
-        DigMaterial.soil => (0.30, 0.2, 0.12),
+        // La piedra, la roca del terreno un poco más clara; la de antes
+        // (0,46) se veía casi blanca al sol (2026-12-09, `picar.md` §3).
+        DigMaterial.soil => (0.26, 0.17, 0.10),
         DigMaterial.sand => (0.78, 0.68, 0.46),
-        DigMaterial.stone => (0.46, 0.45, 0.43),
+        DigMaterial.stone => (0.20, 0.185, 0.165),
         DigMaterial.snow => (0.92, 0.94, 0.97),
         DigMaterial.mud => (0.24, 0.19, 0.12),
-        DigMaterial.clay => (0.62, 0.36, 0.24),
+        DigMaterial.clay => (0.42, 0.24, 0.15),
         DigMaterial.air => (0, 0, 0),
       };
 }

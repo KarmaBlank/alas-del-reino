@@ -128,6 +128,16 @@ Las dos van en la mano derecha (herramienta, de a 1).
   vuelve arable y la tierra se ve en el suelo. Pasto, tierra y barro se
   aran como siempre. En coop lo ven igual los dos: los cambios del pico
   ya se comparten, y la regla sale de ellos y de la semilla.
+- **Lo aplanado se ara** (2026-12-09, `picar.md` §1.1): aplanar deja
+  0,3 u de la capa de arriba del lugar sin pasto (tierra en praderas,
+  bosques y lomas, aunque debajo haya piedra). Las celdas se vuelven a
+  medir cada vez que el pico cambia el suelo (también por coop): una
+  ladera aplanada deja de ser «Muy empinado». El fondo de un hoyo en la
+  piedra no se ara: «Piedra: pon tierra para arar» (`DigController.topAt`
+  mira lo que de verdad queda arriba). **Aplanar es de la azada**: clic
+  derecho (mantener) fuera de lo arado aplana a tus pies (decisión del
+  dueño, 2026-12-09); sobre una celda arada vacía la sigue devolviendo a
+  pasto.
 - **Picar, aplanar y sumar** (`picar.md`) no tocan el suelo a menos de
   0,3 u de una celda arada (más el radio de la esfera): «Hay huerta
   aquí». Si no, el cantero quedaba colgando sobre el hoyo
@@ -435,8 +445,9 @@ grindeo: no hay sueldo diario ni hambre de la gente.
 - La gente tiene además **«¿Despedir?»** después de «Descansa»: con E
   ahí se va (vuelve a su aldea; no devuelve el pago). Si te alejas, la
   pregunta se olvida y queda en «Todo».
-- **Estacas** (para Arar): con la **azada**, **clic derecho sobre el
-  pasto** pone o quita una estaca en esa celda. Solo donde se podría
+- **Estacas** (para Arar): con la **azada**, **Mayús + clic derecho
+  sobre el pasto** pone o quita una estaca en esa celda (2026-12-09: el
+  clic derecho solo, fuera de lo arado, **aplana**, `picar.md` §1.1). Solo donde se podría
   arar (§4.2:
   base, sin agua, pendiente, arena o nieve). Tope: lo arado más lo
   marcado ≤ 96 por base. Una estaca es un palito con cinta.

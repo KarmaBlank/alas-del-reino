@@ -6,6 +6,7 @@ import 'app/app.dart';
 import 'core/session/test_mode.dart';
 import 'core/session/test_sandbox.dart';
 import 'features/building/presentation/building_controller.dart';
+import 'features/digging/presentation/dig_controller.dart';
 import 'features/camp/presentation/tala_photo.dart';
 import 'features/colossi/presentation/colossus_controller.dart';
 import 'features/colossi/presentation/colossus_view.dart';
@@ -112,6 +113,16 @@ Future<void> main(List<String> args) async {
     BuildingController.probe = true;
     if (yard + 1 < args.length && !args[yard + 1].startsWith('--')) {
       BuildingController.probeDir = args[yard + 1];
+    }
+    TestMode.on = true;
+  }
+  // `--prueba-aplanar [carpeta]`: nivela una ladera de pasto con el pico,
+  // ara una huerta encima y pasa por tres vistas (`picar.md` §12).
+  final flat = args.indexOf('--prueba-aplanar');
+  if (flat >= 0) {
+    DigController.probe = true;
+    if (flat + 1 < args.length && !args[flat + 1].startsWith('--')) {
+      DigController.probeDir = args[flat + 1];
     }
     TestMode.on = true;
   }

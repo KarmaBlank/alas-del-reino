@@ -108,10 +108,13 @@ abstract final class PlotRules {
   static const soilRadius = 0.6, soilAmount = 0.12;
 
   /// Por qué no se ara un suelo cuya capa de arriba es [top] (§4.2):
-  /// arena y nieve piden tierra encima (sumada con el pico). null: se ara.
+  /// arena, nieve y piedra piden tierra encima (sumada con el pico). null: se ara.
   static String? groundProblem(DigMaterial top) => switch (top) {
         DigMaterial.sand => 'Arena: pon tierra para arar',
         DigMaterial.snow => 'Nieve: pon tierra para arar',
+        // El fondo de un hoyo en la piedra (`picar.md` §3.1); lo aplanado
+        // queda de tierra y se ara.
+        DigMaterial.stone => 'Piedra: pon tierra para arar',
         _ => null,
       };
 

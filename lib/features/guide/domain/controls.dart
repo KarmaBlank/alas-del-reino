@@ -56,8 +56,9 @@ const List<(String, List<(String, String)>)> controlSections = [
   (
     'Herramientas',
     [
-      ('Pico: clic', 'picar el cubito que miras (la piedra aguanta 3)'),
-      ('Tierra, piedra…: clic', 'poner un cubito donde se ve el fantasma'),
+      ('Pico: clic', 'picar donde miras (la piedra aguanta 3)'),
+      ('Pico: mantener clic', 'seguir picando: zanjas, pozos y túneles'),
+      ('Tierra, piedra…: clic', 'poner un montón donde se ve el fantasma'),
       ('Balde: clic', 'tomar agua · con agua, echarla en un hoyo'),
       ('Armadura: clic', 'ponértela (la anterior vuelve a la mochila)'),
       ('Mayús + clic', 'con la mano vacía, quitarte armadura y complemento'),
@@ -67,7 +68,8 @@ const List<(String, List<(String, String)>)> controlSections = [
     'Granja',
     [
       ('Azada: clic y arrastrar', 'arar (en tu base; un clic, una celda)'),
-      ('Azada: clic derecho', 'devolver a pasto una celda vacía'),
+      ('Azada: clic derecho', 'aplanar a tus pies (mantener) · en lo arado, volver a pasto'),
+      ('Azada: Mayús + clic derecho', 'estaca para las ayudantes'),
       ('Semilla: clic o arrastrar', 'sembrar una fila'),
       ('Regadera: clic', 'llenarla en el agua · regar 3 × 3'),
       ('Clic o E', 'cosechar una planta madura'),

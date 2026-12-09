@@ -87,6 +87,16 @@ rueda alejaba hasta ×5,5 (~13 u a pie) y el viajero quedaba diminuto.
   media muestra antes. Se acerca **al instante** y se vuelve a alejar
   con el suavizado de siempre. Solo en 3.ª persona (a pie y montado);
   los cuerpos de las criaturas siguen en `combate.md` §18.15.
+- **Sin temblor** (2026-12-09, el dueño en un hoyo picado: «empiezo a
+  temblar muchísimo»): el ojo que sigue al viajero es el **sin
+  recortar**; el recorte se aplica aparte. Antes se guardaba el ojo
+  recortado: al cuadro siguiente se alejaba, volvía a chocar y se
+  recortaba de a 1/8 del brazo, sin parar, siempre que hubiera suelo
+  detrás (un hoyo, una zanja). Entre la última muestra libre y la
+  primera tapada se busca el borde por **bisección** (8 pasos) y la
+  cámara queda 1/16 del brazo antes; ese largo baja al instante y vuelve
+  a subir con 4/s (`CameraClearance.reachFine` y `follow`,
+  `camera_clearance_test`).
 - **Tope del alejamiento a pie: ×2,0** (~4,7 u). Montado, ×5,5 como
   antes. Al bajarte con más alejamiento, se ajusta al tope. (Desde §3.2
   la rueda no aleja: el alejamiento queda en ×1 y solo lo mueven la

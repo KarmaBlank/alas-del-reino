@@ -276,6 +276,9 @@ void main() {
         'Arena: pon tierra para arar');
     expect(PlotRules.groundProblem(DigMaterial.snow),
         'Nieve: pon tierra para arar');
+    // El fondo de un hoyo en la piedra (`picar.md` §3.1).
+    expect(PlotRules.groundProblem(DigMaterial.stone),
+        'Piedra: pon tierra para arar');
     for (final m in [DigMaterial.sod, DigMaterial.soil, DigMaterial.mud]) {
       expect(PlotRules.groundProblem(m), isNull, reason: '$m');
     }

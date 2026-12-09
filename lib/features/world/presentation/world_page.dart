@@ -24,6 +24,7 @@ import '../../mount/domain/ride.dart' show BirdStatus;
 import '../../coop/presentation/coop_panels.dart';
 import '../../coop/presentation/coop_radar.dart';
 import '../../digging/presentation/dig_controller.dart';
+import '../../digging/presentation/dig_hint_view.dart';
 import '../../race/presentation/altar_panel.dart';
 import '../../race/presentation/race_hud.dart';
 import '../../race/presentation/race_controller.dart';
@@ -69,6 +70,7 @@ import '../../building/presentation/building_controller.dart';
 import '../../building/presentation/build_catalog.dart';
 import '../../building/presentation/building_ui.dart';
 import '../../digging/domain/dig_materials.dart';
+import '../../farm/domain/farm_items.dart';
 import '../../farm/presentation/farm_controller.dart';
 import '../../scenery/presentation/obstacle_debug_view.dart';
 import '../../farm/presentation/farm_ui.dart';
@@ -329,6 +331,7 @@ class _WorldPageState extends State<WorldPage> {
       BowPhoto.on ||
       ColossusController.photoDir != null ||
       BuildingController.probe ||
+      DigController.probe ||
       RockPhoto.dir != null ||
       TalaPhoto.dir != null ||
       CloudPhoto.dir != null ||
@@ -531,6 +534,16 @@ class _WorldPageState extends State<WorldPage> {
     // celda (`granja.md` §4.2).
     _farm.addSoil = (at) => _dig.addAt(at, DigMaterial.soil,
         radius: FarmController.soilRadius, amount: FarmController.soilAmount);
+    // El pico cambia el suelo: la granja vuelve a medir sus celdas; la
+    // prueba de aplanar funda una base y ara (`picar.md` §1.1, §12).
+    _dig
+      ..groundListeners.add((_) => _farm.groundChanged())
+      ..probeFoundBase = _building.foundProbeBase
+      ..probeTill = _farm.probeTill
+      // La azada aplana con clic derecho (mantener sigue).
+      ..levelTool = FarmItems.azada
+      ..rightHeld = (() => _rightHeld)
+      ..otherHint = (() => _farm.hint.value != null);
     // Ayudantes que se ven y gente contratada (`granja.md` §9.2–§9.4).
     _building.helperOnWork = _farm.helperOnWork;
     _farm.helpersShown = () => _building.helpersShown;
@@ -1486,6 +1499,7 @@ class _WorldPageState extends State<WorldPage> {
                         ),
                         const SizedBox(height: 8),
                         FarmHintView(controller: _farm),
+                        DigHintView(controller: _dig),
                       ],
                     ],
                   ),

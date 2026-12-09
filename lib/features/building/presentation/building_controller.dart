@@ -306,6 +306,27 @@ class BuildingController implements ChestHost {
   static String? probeDir;
   _ObraProbeRun? _probeRun;
 
+  /// `--prueba-aplanar` (`picar.md` §12): funda una base en [at] con un
+  /// andamio de una cerca, que se quita enseguida. El id de la base, o
+  /// null si no se pudo.
+  int? foundProbeBase(vm.Vector3 at) {
+    final before = _state.scaffolds.keys.toSet();
+    _request({
+      'k': 'proyectar',
+      'fb': {'c': buildVecJson(at), 'u': buildVecJson(at.normalized())},
+      'nombre': 'Prueba',
+      'p': [
+        [Pieces.cerca, 6.3, 0.0, 0.0, 0.0],
+      ],
+    });
+    for (final e in _state.scaffolds.entries) {
+      if (before.contains(e.key)) continue;
+      _request({'k': 'quitar_andamio', 'i': e.key});
+      return e.value.base;
+    }
+    return null;
+  }
+
   /// Mayús+F12 en `--prueba`: la obra de prueba delante (un suelo, una
   /// escalera a un piso alto, una pared con puerta y una cerca). false si
   /// no es `--prueba`.

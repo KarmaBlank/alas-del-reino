@@ -32,6 +32,9 @@ class FollowCamera {
 
   vm.Vector3? _eye;
 
+  /// Cuánto del brazo de la cámara se usa (0–1) por lo que tapa (§3.1).
+  double _clearK = 1;
+
   /// Lo que se muestra (con la cámara libre mezclada, si hay).
   vm.Vector3? _shownEye;
 
@@ -364,17 +367,24 @@ class FollowCamera {
     final minR =
         (s.isDiving ? world.floorRadius(dir) : world.surfaceRadius(dir)) + 0.25;
     if (eye.length < minR) eye.setFrom(dir * minR);
+    // Lo que sigue al viajero es el ojo sin recortar: si se guardaba el
+    // recortado, al cuadro siguiente volvía a alejarse, chocaba y se
+    // recortaba otra vez (en un hoyo la cámara temblaba sin parar).
+    _eye = eye.clone();
     // Ni dentro de rocas, troncos o lomas (§3.1): se acerca al viajero
     // hasta lo primero que tapa (al instante; vuelve a alejarse suave).
     if (firstPersonAmount < 0.999) {
       final pivot = anchor + up * (0.25 * size);
       final r = cameraRadius * size;
-      final k = CameraClearance.reach(pivot, eye, (p) {
+      final free = CameraClearance.reachFine(pivot, eye, (p) {
         final d = p.normalized();
         return p.length < world.surfaceRadius(d) + 0.05 ||
             world.obstaclePush(p, r) != null;
       });
-      if (k < 1) eye.setFrom(pivot + (eye - pivot) * k);
+      _clearK = CameraClearance.follow(_clearK, free, dt);
+      if (_clearK < 1) eye.setFrom(pivot + (eye - pivot) * _clearK);
+    } else {
+      _clearK = 1;
     }
 
     // Primera persona: los ojos del viajero, mirando con el mouse.
@@ -398,7 +408,6 @@ class FollowCamera {
         tightNear || world.obstaclePush(eye, nearTightReach) != null
             ? nearTight
             : nearWide;
-    _eye = eye;
     var shown = eye;
     final free = overrideAmount.clamp(0.0, 1.0);
     final oEye = overrideEye, oView = overrideView;

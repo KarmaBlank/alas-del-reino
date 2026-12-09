@@ -2,7 +2,14 @@
 
 Estado: **Aprobado por el orquestador por encargo del dueño, 2026-12-08**.
 Reemplaza la v1 de cubitos (2026-12-07). Lo que quedaba abierto está en
-§11 con la recomendación, que es lo que se implementa.
+§11 con la recomendación, que es lo que se implementa. **Revisión del
+2026-12-09** (prueba del dueño en una loma: «solo le salieron hoyos»,
+piedra casi blanca, manchas azules y triángulos verdes sueltos; no sabía
+que Mayús aplana; «me meto en el hoyito que hice, empiezo a temblar
+muchísimo»): la azada aplana al nivel, corta y rellena (§1.1), lo
+aplanado de tierra que se ara, terraplén propio (§1.2), minería (§3.1),
+colores de las paredes (§3), sin temblor en los hoyos (§6) y la prueba
+`--prueba-aplanar` (§12).
 
 Pedido del dueño (2026-12-07): «Recuerda que todo es voxels: en teoría
 todo el mundo debería poderse destruir y rearmar con voxels.» Al probar
@@ -29,8 +36,7 @@ Se apoya en `terrain_voxels.md` (el terreno como densidad facetada),
   el sonido avisan; el cráter sale al tercero).
 - **Mantener el clic** sigue picando cada ~0,35 s: así se hacen zanjas y
   túneles.
-- **Mayús + clic** con el pico **aplana**: lleva el suelo de donde miras
-  al plano de tus pies (sirve para preparar el suelo antes de construir).
+- El pico **solo pica**: aplanar es de la azada (§1.1).
 - **Rearmar**: con tierra, piedra, arena, nieve o barro en la mano, el
   clic **suma una esfera** igual: un montículo que se funde con el
   suelo. Un **fantasma** (esfera translúcida) muestra dónde.
@@ -56,6 +62,77 @@ Se apoya en `terrain_voxels.md` (el terreno como densidad facetada),
   aplanar y sumar. La granja pone el suyo: no se toca el suelo a menos
   de ~0,3 u de una celda arada («Hay huerta aquí»).
 
+- **Pista en pantalla** (2026-12-09: el dueño no sabía cómo aplanar):
+  abajo al centro, donde la granja da las suyas. Con el pico: «Clic
+  Picar  ·  Mantener  Zanja o túnel». Con la azada, fuera de la huerta:
+  «Clic derecho  Aplanar a tus pies (mantener)»; dentro de la base la
+  pista de la huerta lo dice junto a arar («Clic  Arar  ·  Clic derecho
+  Aplanar  ·  Mayús + clic derecho  Estaca», o el problema de la celda
+  más «Clic derecho  Aplanar»).
+
+### 1.1 Aplanar con la azada
+
+Pedido del dueño (2026-12-09): «Digamos, yo quiero en esta colina poner
+cultivos. ¿Cómo le hago para aplanar?». Y después: «el pico se dedica a
+picar y hacer hoyos, y la azada con el clic derecho aplana terreno».
+**El pico ya no aplana** (Mayús + clic con el pico era la v1).
+
+- **Clic derecho** con la **azada** aplana alrededor de donde miras
+  hasta el **nivel**; **mantenerlo** sigue aplanando, un tajo cada
+  0,36 s. El clic izquierdo de la azada sigue arando (`granja.md`
+  §4.2); sobre una celda arada el clic derecho la devuelve a pasto, y la
+  **estaca** de las ayudantes pasa a **Mayús + clic derecho**
+  (`granja.md` §9.2). Cada tajo es un disco de **R = 1 u** (plano
+  exacto en la mitad de adentro, §2): una huerta de 4 × 4 u en una loma
+  de 15° se nivela en ~40 tajos (~15 s con el clic derecho apretado,
+  caminando; `aplanar_test`: 40 tajos, desnivel final 0,04 u).
+- **El nivel**: el de **tus pies** al empezar. Queda **fijo** mientras
+  sigas aplanando cerca: se olvida a los 30 s sin aplanar o a más de
+  12 u del último tajo. Así se baja por la loma rellenando sin que el
+  nivel baje contigo.
+- **Fantasma**: mientras se aplana, un disco translúcido de R = 1 u en el
+  nivel, sobre donde miras (verde claro; rojo si ahí no se puede: agua,
+  huerta).
+- **Corta y rellena**. Lo que el tajo **corta** va a la mochila: **1
+  objeto por cada 0,1 u³** del material que salió (tierra, piedra,
+  arena…; lo que sobra se acumula para el próximo tajo). Lo que
+  **rellena** se paga primero con lo cortado en el mismo tajo y lo que
+  falta con **tierra** de la mochila (1 por 0,1 u³). Sin tierra
+  suficiente el tajo **solo corta** (`flatCut`, §2) y avisa «Te falta
+  tierra para rellenar». Una loma de 15° nivelada a media altura da y
+  pide más o menos lo mismo (~5,9 u³ de cada para 4 × 4 u: ~60 objetos
+  cortados que pagan el relleno).
+- **Lo aplanado queda con la capa de arriba del lugar** (sin pasto):
+  **tierra** en praderas, bosques, pasto seco, meseta, tundra y lomas;
+  **arena** donde se ve arena (playa, dunas); **nieve** donde se ve
+  nieve; **barro** en el pantano; **piedra** en la roca y los
+  acantilados. Es una capa de **0,3 u** bajo la superficie aplanada (lo
+  que se corta arrastra la tierra de arriba): por eso una loma de pasto
+  aplanada se ve de tierra y **se ara** (`granja.md` §4.2), aunque bajo
+  el pasto de las lomas haya piedra. Picar más hondo en lo aplanado
+  vuelve a dar el perfil natural (§3).
+- La granja vuelve a medir sus celdas cada vez que cambia el suelo
+  (cualquier operación, también por coop): una celda aplanada deja de
+  ser «Muy empinado».
+
+### 1.2 Terraplén propio (subir el suelo)
+
+Pedido del dueño: «¿Puedo crearme yo una plataforma y poner tierra y
+hacerlo nivelado?». Decisión: **aplanar hacia arriba**, no un bloque de
+construcción (los bloques siguen siendo el cimiento de las piezas,
+`construccion.md`).
+
+- Con tierra en la mano, clic: un **montón** (§1). Parado **sobre el
+  montón**, el nivel es el de tus pies: aplanar alrededor con la azada
+  **rellena** hasta ahí con tierra de la mochila (1 por 0,1 u³), y el
+  nivel queda fijo al bajar del montón (§1.1). Un terraplén de 4 × 4 u
+  y 0,5 u de alto pide ~80 de tierra: se saca aplanando o picando en
+  otro lado.
+- La cara de arriba queda plana y de tierra (§1.1); los costados bajan
+  en talud (el borde suave del disco).
+- Hasta **3 u** sobre el suelo natural (el tope de sumar, §2); más
+  arriba se construye con piezas.
+
 ## 2. La densidad
 
 - El suelo natural es la superficie de alturas del planeta tal como se
@@ -66,12 +143,14 @@ Se apoya en `terrain_voxels.md` (el terreno como densidad facetada),
 - Cada operación cambia la densidad, **en orden**:
   - **Cavar** (pico): `f ← f − h·w(p)`;
   - **Sumar** (material en la mano): `f ← f + h·w(p)`;
-  - **Aplanar** (Mayús): `f ← f + w(p)·((plano − |p|) − f)`;
+  - **Aplanar** (azada, clic derecho): `f ← f + w(p)·((plano − |p|) − f)`;
+  - **Solo cortar** (aplanar sin tierra para rellenar, §1.1):
+    `f ← f + w(p)·min(0, (plano − |p|) − f)` (código 3, `flatCut`);
 
   con `w(p) = (1 − (|p − c| / R)²)²` dentro de la esfera de centro `c` y
   radio `R` (0 afuera): suave, sin bordes. Pico: `R = 0,35`, `h = 0,35`
-  (un cráter de ~0,7 u de ancho y ~0,35 de hondo). Aplanar: `R = 0,6`
-  con meseta: `w = s²(3 − 2s)`, `s = clamp(2(1 − |p − c|/R), 0, 1)`
+  (un cráter de ~0,7 u de ancho y ~0,35 de hondo). Aplanar: `R = 1,0`
+  (antes 0,6: una huerta pedía ~60 tajos) con meseta: `w = s²(3 − 2s)`, `s = clamp(2(1 − |p − c|/R), 0, 1)`
   (1 en la mitad de adentro: deja el plano exacto donde miras y se
   funde hacia afuera).
 - **Cavar y sumar la misma esfera se anulan** (es una suma): rearmar un
@@ -88,7 +167,7 @@ Se apoya en `terrain_voxels.md` (el terreno como densidad facetada),
 | sod (tierra con pasto) | 1 | tierra | el del bioma |
 | soil (tierra) | 1 | tierra | marrón |
 | sand (arena) | 1 | arena | arena |
-| stone (piedra) | 3 | piedra | gris |
+| stone (piedra) | 3 | piedra (y a veces pedernal, §3.1) | gris oscuro, el de la roca |
 | snow (nieve) | 1 | nieve | blanco |
 | mud (barro) | 1 | barro | marrón oscuro |
 
@@ -102,7 +181,7 @@ Se apoya en `terrain_voxels.md` (el terreno como densidad facetada),
 | pradera, bosque, pasto seco, meseta | 1 con pasto, 4 de tierra, piedra |
 | bosque frío, tundra | 1 con pasto, 2 de tierra, piedra |
 | pantano | 4 de barro, luego tierra |
-| lomas | 1 con pasto, piedra |
+| lomas | 1 con pasto, 2 de tierra, piedra |
 | roca, acantilados | piedra |
 | nieve | 2 de nieve, luego piedra |
 
@@ -115,16 +194,52 @@ Se apoya en `terrain_voxels.md` (el terreno como densidad facetada),
   arena, y las paredes de esos hoyos son de arena. Esa arena (y esa
   nieve) toma **el color de su suelo** (`DigRules.color`): la duna
   tostada no abre un hoyo amarillo claro ni suelta cubitos de otro tono.
+- 2026-12-09: las lomas tenían 1 capa con pasto y luego piedra: el
+  primer golpe ya sacaba piedra («enseguida una capa gris-blanca»). Ahora
+  tienen 2 capas de tierra (0,3 u) antes de la piedra.
+- **Lo cubierto** (en orden, la última gana): una suma cubre con su
+  material lo que está por encima del suelo natural; un aplanado cubre
+  con la capa de arriba del lugar (§1.1, `DigRules.flatTop`) lo que
+  queda entre su superficie y 0,3 u más abajo (`DigOps.materialWith`).
 - **Sumar con otro radio** (`addAt`, `radius` y `amount`): la granja pone
   una capa ancha y baja de tierra (R 0,6, hasta 0,12 u) sobre una celda
   de arena o nieve.
 
+- **Colores** (lineales, 2026-12-09): la piedra era (0,46; 0,45; 0,43),
+  ~2,7× la roca del terreno (0,17; 0,155; 0,14): al sol se veía casi
+  blanca y, en las caras a la sombra, el relleno azul del cielo la volvía
+  manchas azules. Ahora: piedra (0,20; 0,185; 0,165) (la roca del
+  terreno, un poco más clara), tierra (0,26; 0,17; 0,10) (cerca del
+  cantero arado), arcilla (0,42; 0,24; 0,15); arena, nieve y barro como
+  estaban.
+- **Sin pedazos sueltos**: picar de lado en una loma deja láminas finas
+  de suelo colgando (el borde del cráter de arriba): de lejos, triángulos
+  verdes sueltos. Al re-mallar un trozo, cada pedazo de malla **suelto**
+  (sin arista compartida con el resto) de menos de 24 triángulos que no
+  toca el borde del trozo **no se emite** (la física puede seguir
+  pisándolo: es menos de un golpe de pico).
 - **Color**: a menos de 0,1 u de la superficie natural, el color del
   terreno (el mismo que el parche: no se nota dónde empieza lo picado);
   más hondo, el del material. **Lo que cavó una operación** (paredes y
   techo de un hoyo, aunque estén cerca de la superficie) toma el color
   de lo de adentro (sin el pasto de la capa de arriba) según su peso: el
   borde del hoyo se funde y la pared nunca queda verde.
+### 3.1 Minería: qué sale bajando
+
+- Bajando con el pico sale el perfil del lugar (la tabla de arriba): en
+  una pradera 0,15 u de tierra con pasto, 0,6 u de tierra y después
+  piedra; en una loma, 0,45 u de tierra y piedra; en la playa, arena y
+  arcilla; en el pantano, barro y arcilla.
+- **Piedra**: cada esfera rota da 1 piedra; **1 de cada 8** (al azar de
+  quien pica) da además 1 **pedernal** («Pedernal», el de las recetas).
+  Menas de color (cristal, metal) todavía no: cuando entren, son vetas en
+  la capa de piedra que se ven en la pared del hoyo, y la ayudante que
+  mina (`granja.md` §9) sigue siendo la otra forma de juntar pedernal y
+  cristal.
+- **Roca dura**: a **2,1 u** bajo el suelo natural no se cava más. El
+  golpe suena sordo (el «tock» grave de la piedra), saltan lascas grises
+  y abajo dice «Roca dura: no se puede cavar más hondo». Aplanar tampoco
+  baja más de ahí (el nivel se recorta).
 - Objetos: `pico_piedra` (herramienta, receta a mano: 3 palos, 3
   piedras, 2 fibras; se aprende al recoger piedra), `tierra`, `arena`,
   `nieve`, `barro` y `piedra`. Ya no hay «cubos de voxel» para
@@ -219,6 +334,18 @@ se re-malla desde la densidad modificada:
   dirección; un techo no se choca todavía, §10.)
 - El agua de celdas (`water.md` §12) ve cada celda de 0,15 u como sólida
   si la densidad en su centro es > 0 (`materialAt`).
+- **Quieto en lo picado** (2026-12-09: «me meto en el hoyito que hice,
+  empiezo a temblar muchísimo»). El temblor era de la **cámara**: en un
+  hoyo, el suelo queda detrás del viajero y la cámara de 3.ª persona se
+  acerca hasta lo primero que tapa (`primera_persona.md` §3.1). Guardaba
+  el ojo ya recortado: al cuadro siguiente volvía a alejarse, chocaba y
+  se recortaba de a 1/8 del brazo, cuadro tras cuadro. Ahora sigue al
+  ojo sin recortar, el recorte es continuo (bisección del borde) y se
+  acerca al instante pero se aleja suave (`CameraClearance.reachFine`,
+  `follow`). La física del viajero parado en un cráter, un pozo hondo,
+  una zanja, un montículo y lo aplanado queda quieta (< 0,1 mm por
+  paso; `hoyo_quieto_test`), y la cámara contra la pared del hoyo
+  también (`camera_clearance_test`). La prueba en juego lo mide (§12).
 
 ## 7. El pico y el feedback
 
@@ -250,7 +377,17 @@ se re-malla desde la densidad modificada:
 - `raycast(desde, dirección, alcance)` → punto de la superficie;
 - `digAt(punto, power:, toInventory:)` → el material si cavó;
 - `addAt(punto, material)` → si sumó;
-- `flattenAt(punto, plano)`;
+- `flattenAt(punto, plano)` → lo cortado y lo rellenado (u³), y si
+  solo cortó;
+- `level` y `levelAt(punto)` (el nivel de aplanar, §1.1);
+- `levelTool` (lo que aplana con clic derecho: la azada), `rightHeld`
+  (el clic derecho sigue apretado) y `otherHint` (la huerta ya da su
+  pista); los engancha la página;
+- `surfaceAt(dirección)` (la superficie de arriba de la densidad) y
+  `topAt(dirección)` (la capa que queda a la vista);
+- `hint`: la pista de la mano (§1);
+- `groundListeners`: cada operación (propia o de coop) que cambió el
+  suelo; la granja vuelve a medir sus celdas;
 - `materialAt(celda)` y `edits.at(celda)` (celdas de 0,15 u: el agua de
   celdas);
 - `onDig(material, cavó)`: gancho para el sonido y las ayudantes (la
@@ -263,7 +400,11 @@ se re-malla desde la densidad modificada:
 ## 10. Limitaciones (se nombran para no cerrar puertas)
 
 - La física no choca con techos (un túnel se camina por adentro, pero
-  saltar no pega en el techo).
+  saltar no pega en el techo). En un túnel la cámara de 3.ª persona se
+  pega al viajero (lo de afuera del túnel la tapa); en 1.ª persona se
+  ve normal.
+- No se cava más hondo que 2,1 u bajo el suelo natural (§3.1): un túnel
+  en una loma de 15° llega a ~5–8 u antes de la roca dura.
 - Árboles, matas y piedras de la escenografía siguen donde están aunque
   se cave bajo ellos.
 - Un trozo en el borde de una cara del cubo usa solo su cara (puede
@@ -279,5 +420,41 @@ se re-malla desde la densidad modificada:
    hundido no se ve); más hondo cuando el planeta entero sea densidad.
 2. ¿Pico mejor? → después; `power` ya está en la API (más golpes de
    piedra por tajo).
-3. ¿Aplanar cuesta o da material? → v1: ni cuesta ni da (es una
-   herramienta de preparar el suelo).
+3. ¿Aplanar cuesta o da material? → **desde 2026-12-09, sí** (§1.1): lo
+   cortado da material y el relleno cuesta tierra (antes ni costaba ni
+   daba, y el relleno salía de la nada).
+
+## 12. Prueba: `--prueba-aplanar [carpeta]`
+
+Con `--prueba`, al cargar: busca cerca del inicio una ladera de pasto
+(pradera o loma, 8–20° de caída, sin agua) y lleva ahí al viajero. Pasa
+por seis vistas fijas y escribe en `estado.txt` el nombre de cada una
+cuando está lista (un script de afuera saca la foto, como
+`--prueba-obra`, `foto_aplanar.ps1`); al final, «fin»:
+
+1. `antes`: la ladera intacta, de costado.
+2. `aplanado`: después de nivelar 4 × 4 u al nivel del centro con
+   tajos de aplanar de verdad (`flattenAt`, con la mochila: lo cortado
+   paga el relleno).
+3. `huerta`: con una base fundada ahí y la huerta arada en lo
+   aplanado.
+4. `zanja`: 4 u más arriba, una zanja de 1,5 u de largo y 1 u de hondo
+   picada con golpes de pico de verdad (`digAt`), con un **pozo** en el
+   medio picado hasta la roca dura.
+5. `tunel`: un túnel de ~2,5 u hacia adentro de la loma desde la pared
+   alta de la zanja, picado como un jugador (rayo desde el ojo, golpe,
+   avanzar).
+6. `hoyo_quieto`: el viajero parado en el fondo de la zanja, con la
+   cámara de siempre (sin vista fija): se miden 2 s de su posición y de
+   la cámara.
+
+Escribe `prueba_aplanar.txt`: la caída antes, cuántos tajos, lo cortado y
+rellenado (u³) y lo que entró y salió de la mochila, la diferencia de
+alturas que queda en el cuadro (≤ 0,05 u), la capa de arriba en 9 puntos
+(tierra), cuántas celdas de la huerta se pueden arar (todas las del
+cuadro); lo que dio el pozo capa por capa (tierra arriba, piedra abajo,
+pedernal) y a qué hondura llegó la roca dura (2,1 u ± 0,15); el largo
+del túnel, aire en su eje y techo sólido encima; y lo que se movió el
+viajero y la cámara parados en el hoyo (≤ 1 mm por cuadro), con «bien»
+o «falla» en cada línea.
+

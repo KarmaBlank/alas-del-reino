@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show HardwareKeyboard;
 import 'package:flutter_scene/scene.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
@@ -439,11 +440,12 @@ class FarmController {
           _setHint('La huerta está llena');
         } else if (single &&
             _state.marksOf(base.id).contains(PlotRules.key(i, j))) {
-          _setHint('Estaca  ·  Clic  Arar  ·  Clic derecho  Quitar');
+          _setHint('Estaca  ·  Clic  Arar  ·  Mayús + clic derecho  Quitar');
         } else if (single) {
+          // Clic derecho aplana (`picar.md` §1.1); la estaca, con Mayús.
           _setHint(n > 0
-              ? 'Clic  Arar  ·  Clic derecho  Estaca para las ayudantes'
-              : _tillProblem(base, i, j));
+              ? 'Clic  Arar  ·  Clic derecho  Aplanar  ·  Mayús + clic derecho  Estaca'
+              : '${_tillProblem(base, i, j)}  ·  Clic derecho  Aplanar');
         } else {
           _setHint('Suelta  Arar ${math.min(n, room)} '
               '${n == 1 ? 'celda' : 'celdas'}');
@@ -780,6 +782,43 @@ class FarmController {
     if (hint.value != t) hint.value = t;
   }
 
+  /// Cambió el suelo (picar, aplanar o sumar, también por coop): las
+  /// celdas se vuelven a medir (`picar.md` §1.1; una loma aplanada deja de
+  /// ser «Muy empinado»).
+  void groundChanged() {
+    _cells.clear();
+    _shownRev = -1;
+  }
+
+  /// `--prueba-aplanar` (`picar.md` §12): ara las celdas de la base en
+  /// [at] cuyo centro cae a ≤ [half] u de [at] en cada eje y que se pueden
+  /// arar. Devuelve (las que se pidieron, todas las del cuadro) y el
+  /// primer problema.
+  ({int ok, int total, String? why}) probeTill(vm.Vector3 at, double half) {
+    final base = build().baseAt(at);
+    if (base == null) return (ok: 0, total: 0, why: 'Sin base');
+    final l = base.frame.toLocal(at);
+    const c = BaseRules.cell;
+    final cells = <(int, int)>[
+      for (var i = ((l.x - half) / c).floor(); i <= ((l.x + half) / c).ceil(); i++)
+        for (var j = ((l.z - half) / c).floor(); j <= ((l.z + half) / c).ceil(); j++)
+          if ((PlotRules.center(i, j).$1 - l.x).abs() <= half - c / 2 &&
+              (PlotRules.center(i, j).$2 - l.z).abs() <= half - c / 2)
+            (i, j),
+    ];
+    final ok = _tillable(base, cells);
+    final keys = [for (final e in ok.entries) if (e.value) e.key];
+    String? why;
+    for (final (i, j) in cells) {
+      if (ok[PlotRules.key(i, j)] != true) {
+        why = _tillProblem(base, i, j);
+        break;
+      }
+    }
+    if (keys.isNotEmpty) _request({'k': 'arar', 'b': base.id, 'c': keys});
+    return (ok: keys.length, total: cells.length, why: why);
+  }
+
   /// Qué celdas de [cells] se pueden arar (por clave).
   Map<int, bool> _tillable(BuildBase base, List<(int, int)> cells) {
     final b = build();
@@ -1091,6 +1130,8 @@ class FarmController {
     if (a == null || _tool != _Tool.hoe) return false;
     final plot = _state.plot(a.base, a.i, a.j);
     if (plot == null) {
+      // Sin Mayús, el clic derecho de la azada aplana (`picar.md` §1.1).
+      if (!HardwareKeyboard.instance.isShiftPressed) return false;
       // Estaca para que la aren las ayudantes (§9.2).
       final b = build().bases[a.base];
       if (b == null) return false;

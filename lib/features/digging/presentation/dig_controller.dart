@@ -1,5 +1,7 @@
+import 'dart:io';
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart' show HardwareKeyboard;
 import 'package:flutter_scene/scene.dart' hide ParticleSystem;
 import 'package:vector_math/vector_math.dart' as vm;
 
@@ -9,7 +11,9 @@ import '../../audio/presentation/game_sounds.dart';
 import '../../camp/data/camp_store.dart';
 import '../../camp/presentation/camp_controller.dart';
 import '../../coop/presentation/coop_controller.dart';
+import '../../flight/domain/flight_state.dart';
 import '../../inventory/domain/inventory.dart';
+import '../../inventory/domain/item_catalog.dart';
 import '../../mount/data/mesh_arrays.dart';
 import '../../planet/domain/biome.dart';
 import '../../player/domain/traveler_body.dart';
@@ -23,6 +27,8 @@ import '../data/dig_meshes.dart';
 import '../domain/dig_materials.dart';
 import '../domain/dig_ops.dart';
 import '../domain/voxel_grid.dart';
+
+part 'dig_probe_run.dart';
 
 /// Lo que devuelve [DigController.raycast]: el punto de la superficie que
 /// miras y si es suelo de agua.
@@ -62,8 +68,18 @@ class DigController {
       ..shadowCastingMode = ShadowCastingMode.off
       ..layers = RenderLayers.clouds
       ..visible = false;
+    _levelMat = UnlitMaterial()
+      ..alphaMode = AlphaMode.blend
+      ..baseColorFactor = vm.Vector4(0.7, 1, 0.6, 0.28);
+    _levelGhost = Node(
+        name: 'nivel-aplanar',
+        mesh: Mesh(_geo(DigMeshes.sphere()), _levelMat))
+      ..shadowCastingMode = ShadowCastingMode.off
+      ..layers = RenderLayers.clouds
+      ..visible = false;
     root
       ..add(_ghost)
+      ..add(_levelGhost)
       ..add(particles.root);
     particles.root.layers = RenderLayers.clouds;
     game.scene.add(root);
@@ -93,6 +109,10 @@ class DigController {
       _holding = false;
       prevUp?.call();
     };
+    // Clic derecho con la azada: aplanar (§1.1). Lo de la huerta va
+    // primero (volver a pasto una celda arada, estacas con Mayús).
+    final prevCancel = camp.onCancel;
+    camp.onCancel = () => (prevCancel?.call() ?? false) || _levelPress();
     camp.frameHooks.add(_frame);
     SceneryRenderer.groundCut = _cut;
     final prevGame = coop.onGame;
@@ -100,6 +120,17 @@ class DigController {
       if (!_onGame(from, data)) prevGame?.call(from, data);
     };
   }
+
+  /// `--prueba-aplanar [carpeta]` (`picar.md` §12).
+  static bool probe = false;
+  static String? probeDir;
+  _DigProbeRun? _probeRun;
+
+  /// Para la prueba: fundar una base en un punto (su id) y arar la huerta
+  /// en un cuadro (los engancha la página).
+  int? Function(vm.Vector3 at)? probeFoundBase;
+  ({int ok, int total, String? why}) Function(vm.Vector3 at, double half)?
+      probeTill;
 
   /// El pico va ~1,8× más rápido que el hacha: un golpe cada ~0,36 s
   /// (`picar.md` §7).
@@ -121,6 +152,14 @@ class DigController {
   /// Cada celda de 0,15 u que cambió una operación (también las de coop):
   /// el agua de celdas despierta ahí (`water.md` §12.7).
   final List<void Function(int cell)> cellListeners = [];
+
+  /// Cada operación (propia o de coop) que cambió el suelo: la granja
+  /// vuelve a medir sus celdas (`picar.md` §1.1).
+  final List<void Function(DigOp op)> groundListeners = [];
+
+  /// La pista de la mano (`picar.md` §1): con el pico, cómo picar y
+  /// aplanar. null si no hay.
+  final ValueNotifier<String?> hint = ValueNotifier(null);
 
   /// Quien no deja tocar el suelo en una esfera (centro, radio) devuelve
   /// el aviso («Hay huerta aquí»); null si se puede. Valen para picar,
@@ -148,8 +187,8 @@ class DigController {
   final Node root = Node(name: 'picar');
   final ParticleSystem particles = ParticleSystem();
   late final PhysicallyBasedMaterial _toolMat;
-  late final UnlitMaterial _ghostMat;
-  late final Node _ghost, _pickInHand;
+  late final UnlitMaterial _ghostMat, _levelMat;
+  late final Node _ghost, _levelGhost, _pickInHand;
 
   int? _seed;
   DigOps? _ops;
@@ -195,6 +234,7 @@ class DigController {
         _holding = false;
       }
     }
+    if (probe) (_probeRun ??= _DigProbeRun(this)).tick(dt);
     _syncChunks();
     _updateHoles();
     if (_grassDirty) {
@@ -202,6 +242,7 @@ class DigController {
       game.grassTiles?.refreshHidden();
     }
     _stepGhost();
+    _stepLevel();
     particles.update(dt, game.cameraPosition);
     if (_dirty && _clock - _saveAt > 10) {
       _saveAt = _clock;
@@ -220,6 +261,9 @@ class DigController {
     _chunks.clear();
     _wanted.clear();
     _damage.clear();
+    _bank.clear();
+    _fillDebt = 0;
+    _level = null;
     _groundCache.clear();
     _opsCache.clear();
     _shownCache.clear();
@@ -326,29 +370,43 @@ class DigController {
     return DigOps.densityWith(br, p.x, p.y, p.z, list);
   }
 
-  /// Qué hay en [p] (`picar.md` §3).
+  /// Qué hay en [p] (`picar.md` §3): lo cubierto o el perfil del lugar.
   DigMaterial _materialAtPoint(vm.Vector3 p) {
     final len = p.length;
     final f = VoxelGrid.faceUv(p / len);
     final g = _b.at(f.face, f.u, f.v);
     final list = _opsOf(VoxelGrid.chunkAtUv(f.face, f.u, f.v));
-    final added = DigOps.addedAt(p.x, p.y, p.z, list);
-    return DigOps.materialAt(
-        len - g.radius, added, (d) => DigRules.layer(g.biome, g.color, d));
+    return DigOps.materialWith(
+            p.x,
+            p.y,
+            p.z,
+            g.radius,
+            list,
+            (d) => DigRules.layer(g.biome, g.color, d),
+            DigRules.flatTop(g.biome, g.color))
+        .m;
   }
 
-  /// La capa de arriba del suelo en la dirección [dir]: lo sumado si
-  /// cubre el suelo natural, si no la que se ve (`DigRules.top`; la granja no
-  /// ara arena ni nieve sin tierra encima, `granja.md` §4.2).
+  /// El radio de la superficie de arriba en la dirección [d] (unitaria):
+  /// la de la densidad (lo picado, aplanado o sumado).
+  double surfaceAt(vm.Vector3 d) {
+    final f = VoxelGrid.faceUv(d);
+    final base = _b.radiusAt(f.face, f.u, f.v);
+    final list = _opsOf(VoxelGrid.chunkAtUv(f.face, f.u, f.v));
+    if (list.isEmpty) return base;
+    double dens(double r) =>
+        DigOps.densityWith(base, d.x * r, d.y * r, d.z * r, list);
+    return DigOps.surfaceBelow(dens, base + 3.6, base - maxDepth - 0.6) ??
+        base;
+  }
+
+  /// La capa de arriba del suelo en la dirección [dir], la que queda a la
+  /// vista: lo sumado, lo aplanado (tierra en el pasto), la pared de un
+  /// hoyo o la natural como se ve (`DigRules.top`; la granja no ara arena,
+  /// nieve ni piedra sin tierra encima, `granja.md` §4.2).
   DigMaterial topAt(vm.Vector3 dir) {
     final d = dir.normalized();
-    final f = VoxelGrid.faceUv(d);
-    final g = _b.at(f.face, f.u, f.v);
-    final p = d * (g.radius + 0.06);
-    final list = _opsOf(VoxelGrid.chunkAtUv(f.face, f.u, f.v));
-    final added = DigOps.addedAt(p.x, p.y, p.z, list);
-    if (added != null && _density(p) > 0) return added;
-    return DigRules.top(g.biome, g.color);
+    return _materialAtPoint(d * (surfaceAt(d) - 0.06));
   }
 
   // ── Apuntar ────────────────────────────────────────────────────────
@@ -406,11 +464,6 @@ class DigController {
     if (hit == null) return false;
     if (hit.wet) {
       camp.say('Aquí hay agua');
-      return true;
-    }
-    if (HardwareKeyboard.instance.isShiftPressed) {
-      final plane = _me.length - TravelerBody.feetBelowCenter;
-      flattenAt(hit.point, plane);
       return true;
     }
     digAt(hit.point + look * 0.08, at: hit.point);
@@ -474,7 +527,11 @@ class DigController {
       ..dust(from, up);
     _thud(m, true);
     final item = DigRules.yieldOf(m);
-    if (toInventory && item != null) camp.receive({item: 1});
+    if (toInventory && item != null) {
+      // 1 de cada 8 piedras da además un pedernal (§3.1).
+      final flint = m == DigMaterial.stone && _rng.nextInt(8) == 0;
+      camp.receive({item: 1, if (flint) Items.pedernal: 1});
+    }
     onDig?.call(m, true);
     return m;
   }
@@ -503,21 +560,216 @@ class DigController {
     return true;
   }
 
-  /// Aplana alrededor de [center] hasta el radio [plane] (el de los pies).
-  void flattenAt(vm.Vector3 center, double plane) {
+  final math.Random _rng = math.Random();
+
+  /// Aplana alrededor de [center] hasta el radio [plane] (el nivel,
+  /// `picar.md` §1.1): lo cortado va a la mochila (1 por
+  /// [DigOps.flatUnit] u³ de cada material) y el relleno se paga con lo
+  /// cortado y, lo que falta, con tierra; sin tierra solo corta. Devuelve
+  /// lo cortado y rellenado (u³) y si solo cortó; null si no se pudo.
+  ({double cut, double fill, bool cutOnly})? flattenAt(
+      vm.Vector3 center, double plane) {
     final len = center.length;
     final f = VoxelGrid.faceUv(center / len);
     final g = _b.at(f.face, f.u, f.v);
-    if (g.wet) return;
+    if (g.wet) {
+      camp.say('Aquí hay agua');
+      return null;
+    }
     final why = _guarded(center, DigOps.flatRadius);
     if (why != null) {
       camp.say(why);
-      return;
+      return null;
     }
     final p = plane.clamp(g.radius - maxDepth + 0.1, g.radius + 3.0);
-    _submit(DigOp.flat(center, p));
+    var op = DigOp.flat(center, p);
+    var x = DigOps.exchange(op, _density, _materialAtPoint);
+    // Lo que el corte no paga sale de la tierra de la mochila.
+    final need = ((_fillDebt + x.fill - x.cut) / DigOps.flatUnit).floor();
+    final have = camp.inventory.count(DigItems.tierra);
+    final cutOnly = need > have;
+    if (cutOnly) {
+      op = DigOp.flat(center, p, fill: false);
+      x = DigOps.exchange(op, _density, _materialAtPoint);
+    }
+    if (x.cut <= 0 && x.fill <= 0) {
+      _level = p;
+      _levelTouch(center);
+      return (cut: 0, fill: 0, cutOnly: cutOnly);
+    }
+    _submit(op);
+    _levelTouch(center);
+    _settle(x.cut, x.fill, x.cutBy);
     particles.dust(center, center / len);
-    _thud(DigMaterial.soil, false);
+    _thud(x.cutBy.containsKey(DigMaterial.stone)
+        ? DigMaterial.stone
+        : DigMaterial.soil, x.cut > 0);
+    return (cut: x.cut, fill: x.fill, cutOnly: cutOnly);
+  }
+
+  /// Lo cortado que no se acabó de pagar en objetos (u³ por objeto) y el
+  /// relleno que todavía no se cobró (§1.1).
+  final Map<String, double> _bank = {};
+  double _fillDebt = 0;
+  double _shortAt = -10;
+
+  /// Paga el relleno con lo cortado y la tierra, y da lo que sobra.
+  void _settle(double cut, double fill, Map<DigMaterial, double> cutBy) {
+    // El relleno se come primero lo cortado (parejo entre materiales).
+    final keep = cut <= 0 ? 0.0 : math.max(0.0, cut - fill) / cut;
+    _fillDebt += math.max(0.0, fill - cut);
+    final give = <String, int>{};
+    for (final e in cutBy.entries) {
+      final item = DigRules.yieldOf(e.key);
+      if (item == null) continue;
+      final v = (_bank[item] ?? 0) + e.value * keep;
+      final n = (v / DigOps.flatUnit).floor();
+      _bank[item] = v - n * DigOps.flatUnit;
+      if (n > 0) give[item] = (give[item] ?? 0) + n;
+    }
+    // La tierra que sale del corte paga la deuda antes de ir a la mochila.
+    final owe = (_fillDebt / DigOps.flatUnit).floor();
+    if (owe > 0) {
+      final fromCut = math.min(owe, give[DigItems.tierra] ?? 0);
+      if (fromCut > 0) {
+        give[DigItems.tierra] = give[DigItems.tierra]! - fromCut;
+      }
+      final rest = owe - fromCut;
+      final have = camp.inventory.count(DigItems.tierra);
+      final pay = math.min(rest, have);
+      if (pay > 0) camp.spend({DigItems.tierra: pay});
+      _fillDebt -= (fromCut + pay) * DigOps.flatUnit;
+    }
+    give.removeWhere((_, n) => n <= 0);
+    if (give.isNotEmpty) camp.receive(give);
+  }
+
+  // ── El nivel de aplanar (§1.1) ─────────────────────────────────────
+
+  /// El nivel fijado (un radio), dónde y cuándo se aplanó por última vez.
+  double? _level;
+  vm.Vector3? _levelPos;
+  double _levelTime = -100;
+
+  /// Se olvida a los [levelForget] s sin aplanar o a más de
+  /// [levelReach] u del último tajo.
+  static const levelForget = 30.0, levelReach = 12.0;
+
+  /// El nivel vigente cerca de [at], o null si no hay.
+  double? get level {
+    final l = _level, at = _levelPos;
+    if (l == null || at == null) return null;
+    if (_clock - _levelTime > levelForget ||
+        at.distanceTo(_me) > levelReach) {
+      return null;
+    }
+    return l;
+  }
+
+  /// El nivel con que se aplana en [at]: el fijado o el de tus pies (y
+  /// queda fijado).
+  double levelAt(vm.Vector3 at) {
+    final l = level ?? (_me.length - TravelerBody.feetBelowCenter);
+    _level = l;
+    _levelTouch(at);
+    return l;
+  }
+
+  void _levelTouch(vm.Vector3 at) {
+    _levelPos = at.clone();
+    _levelTime = _clock;
+  }
+
+  /// Lo que aplana con clic derecho (la azada; la engancha la página).
+  String? levelTool;
+
+  /// El clic derecho sigue apretado (la página; mantener sigue aplanando).
+  bool Function()? rightHeld;
+
+  /// Hay otra pista en pantalla (la de la huerta): la del pico no va.
+  bool Function()? otherHint;
+
+  bool _flatHeld = false;
+  double _flatNext = 0;
+
+  /// Un tajo de aplanar cada tanto mientras se mantiene (como el pico).
+  static const flatEvery = 0.36;
+
+  bool get _levelInHand =>
+      levelTool != null && camp.inHand?.id == levelTool && camp.freeOnFoot;
+
+  /// Clic derecho con la azada: aplana ya y sigue mientras se mantenga.
+  bool _levelPress() {
+    if (!_levelInHand) return false;
+    _flatHeld = true;
+    _flatNext = _clock + flatEvery;
+    _flatTap();
+    return true;
+  }
+
+  /// Un tajo de aplanar donde miras, al nivel (§1.1).
+  void _flatTap() {
+    final look = _look();
+    final hit = look == null ? null : _aim(look);
+    if (hit == null) {
+      camp.say('Apunta al suelo a tu alcance');
+      _flatHeld = false;
+      return;
+    }
+    final r = flattenAt(hit.point, levelAt(hit.point));
+    if (r != null && r.cutOnly && _clock - _shortAt > 3) {
+      _shortAt = _clock;
+      camp.say('Te falta tierra para rellenar');
+    }
+    if (r == null) _flatHeld = false;
+  }
+
+  /// La pista de la mano, aplanar mantenido y el disco del nivel.
+  double _levelAtClock = 0;
+
+  void _stepLevel() {
+    final pick = camp.inHand?.id == DigItems.pico && camp.freeOnFoot;
+    final hoe = _levelInHand;
+    if (_flatHeld) {
+      if (!hoe || !(rightHeld?.call() ?? false)) {
+        _flatHeld = false;
+      } else if (_clock >= _flatNext) {
+        _flatNext = _clock + flatEvery;
+        _flatTap();
+      }
+    }
+    final other = otherHint?.call() ?? false;
+    final text = other
+        ? null
+        : pick
+            ? 'Clic  Picar  ·  Mantener  Zanja o túnel'
+            : hoe
+                ? 'Clic derecho  Aplanar a tus pies (mantener)'
+                : null;
+    if (hint.value != text) hint.value = text;
+    if (!hoe || !_flatHeld) {
+      _levelGhost.visible = false;
+      return;
+    }
+    if (_clock - _levelAtClock < 1 / 15) return;
+    _levelAtClock = _clock;
+    final look = _look();
+    final hit = look == null ? null : _aim(look);
+    if (hit == null) {
+      _levelGhost.visible = false;
+      return;
+    }
+    final up = hit.point.normalized();
+    final l = level ?? (_me.length - TravelerBody.feetBelowCenter);
+    final bad = hit.wet || _guarded(hit.point, DigOps.flatRadius) != null;
+    _levelMat.baseColorFactor =
+        bad ? vm.Vector4(1, 0.35, 0.3, 0.3) : vm.Vector4(0.7, 1, 0.6, 0.28);
+    _levelGhost
+      ..position = up * (l + 0.01)
+      ..rotation = vm.Quaternion.fromTwoVectors(vm.Vector3(0, 1, 0), up)
+      ..scale = vm.Vector3(DigOps.flatRadius * 0.75, 0.015,
+          DigOps.flatRadius * 0.75)
+      ..visible = true;
   }
 
   /// El sonido del golpe: «tock» de piedra más grave en la piedra.
@@ -586,6 +838,9 @@ class DigController {
     _groundCache.clear();
     _desiredAt = -10;
     _grassDirty = true;
+    for (final f in groundListeners) {
+      f(op);
+    }
     if (cellListeners.isEmpty) return;
     for (final cell in _cellsOf(op)) {
       for (final f in cellListeners) {
@@ -669,6 +924,9 @@ class DigController {
         if (w == null) return true;
         ops.loadJson(w);
         _grassDirty = true;
+        for (final f in groundListeners) {
+          f(const DigOp(DigOpKind.add, 0, 0, 0, 1, 0));
+        }
         for (final c in _chunks.values) {
           c.mark();
         }
@@ -725,8 +983,15 @@ class DigController {
     final now = DigOps.densityWith(n.base, p.x, p.y, p.z, n.ops) > 0;
     if (now == natural) return null;
     if (!now) return DigMaterial.air;
-    return DigOps.addedAt(p.x, p.y, p.z, n.ops) ??
-        DigRules.layer(n.biome, n.color, 0);
+    return DigOps.materialWith(
+            p.x,
+            p.y,
+            p.z,
+            n.base,
+            n.ops,
+            (d) => DigRules.layer(n.biome, n.color, d),
+            DigRules.flatTop(n.biome, n.color))
+        .m;
   }
 
   /// De qué es la celda de 0,15 u [cell] ahora (aire si está cavada).
@@ -738,9 +1003,15 @@ class DigController {
         ? n.base - len
         : DigOps.densityWith(n.base, p.x, p.y, p.z, n.ops);
     if (f <= 0) return DigMaterial.air;
-    final added = DigOps.addedAt(p.x, p.y, p.z, n.ops);
-    return DigOps.materialAt(
-        len - n.base, added, (d) => DigRules.layer(n.biome, n.color, d));
+    return DigOps.materialWith(
+            p.x,
+            p.y,
+            p.z,
+            n.base,
+            n.ops,
+            (d) => DigRules.layer(n.biome, n.color, d),
+            DigRules.flatTop(n.biome, n.color))
+        .m;
   }
 
   // ── Trozos re-mallados (§5) ────────────────────────────────────────

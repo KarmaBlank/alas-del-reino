@@ -89,6 +89,7 @@ DigChunkMesh buildDigChunk(
       case DigOpKind.add:
         hi = math.max(hi, len + o.radius + 0.3);
       case DigOpKind.flat:
+      case DigOpKind.flatCut:
         lo = math.min(lo, o.plane - 0.3);
         hi = math.max(hi, o.plane + 0.3);
     }
@@ -216,20 +217,18 @@ DigChunkMesh buildDigChunk(
     // Color: el del terreno cerca de la superficie natural; más hondo (o
     // sumado), el del material (§3).
     final above = r - g.radius;
-    final added = DigOps.addedAt(w.x, w.y, w.z, ops);
-    // Cuánto lo cavó o aplanó alguna operación: las paredes y el techo de
-    // un hoyo son del material de adentro aunque estén cerca de la
-    // superficie (si no, quedaban verdes y a la sombra casi negras).
-    var dug = 0.0;
-    for (final o in ops) {
-      if (o.kind == DigOpKind.add) continue;
-      final wo = o.weight(w.x, w.y, w.z);
-      if (wo > dug) dug = wo;
-    }
-    final m = DigOps.materialAt(above, added,
-        (depth) => DigRules.layer(
-            g.biome, g.color, dug > 0 ? math.max(1, depth) : depth));
-    final (cr, cg, cb) = _color(m, g.color, above, added != null, dug);
+    // Las paredes y el techo de un hoyo son del material de adentro
+    // aunque estén cerca de la superficie (si no, quedaban verdes y a la
+    // sombra casi negras); lo aplanado, de la capa de arriba sin pasto.
+    final (:m, :added, :dug) = DigOps.materialWith(
+        w.x,
+        w.y,
+        w.z,
+        g.radius,
+        ops,
+        (depth) => DigRules.layer(g.biome, g.color, depth),
+        DigRules.flatTop(g.biome, g.color));
+    final (cr, cg, cb) = _color(m, g.color, above, added, dug);
     col
       ..[k * 4] = cr
       ..[k * 4 + 1] = cg
@@ -315,6 +314,7 @@ DigChunkMesh buildDigChunk(
       }
     }
   }
+  dropLooseTriangles(idx, vc, vcell, nc);
   for (var k = 0; k < vc; k++) {
     final v = nacc[k];
     if (snappedV[k] == 1) {
@@ -333,6 +333,53 @@ DigChunkMesh buildDigChunk(
   }
   return DigChunkMesh(
       chunk, origin, pos, nor, col, uv, Uint32List.fromList(idx));
+}
+
+/// Pedazos de malla sueltos de menos de este número de triángulos que
+/// no tocan el borde del trozo no se emiten (`picar.md` §3): láminas de
+/// suelo colgando del borde de un cráter en una loma.
+const looseMaxTriangles = 24;
+
+/// Quita de [idx] los pedazos sueltos (unidos por vértices compartidos)
+/// chicos y lejos del borde del trozo ([vcell]: la celda (p, q) de cada
+/// vértice; las celdas 0 y [nc] − 1 son el borde).
+void dropLooseTriangles(List<int> idx, int vc, List<int> vcell, int nc) {
+  final parent = List<int>.generate(vc, (k) => k);
+  int find(int a) {
+    while (parent[a] != a) {
+      parent[a] = parent[parent[a]];
+      a = parent[a];
+    }
+    return a;
+  }
+
+  for (var t = 0; t < idx.length; t += 3) {
+    final a = find(idx[t]);
+    for (var s = 1; s < 3; s++) {
+      final b = find(idx[t + s]);
+      if (a != b) parent[b] = a;
+    }
+  }
+  final count = <int, int>{};
+  final edge = <int>{};
+  for (var t = 0; t < idx.length; t += 3) {
+    final r = find(idx[t]);
+    count[r] = (count[r] ?? 0) + 1;
+  }
+  for (var k = 0; k < vc; k++) {
+    final p = vcell[k * 2], q = vcell[k * 2 + 1];
+    if (p <= 1 || q <= 1 || p >= nc - 2 || q >= nc - 2) edge.add(find(k));
+  }
+  if (count.length < 2) return;
+  final out = <int>[];
+  for (var t = 0; t < idx.length; t += 3) {
+    final r = find(idx[t]);
+    if (count[r]! < looseMaxTriangles && !edge.contains(r)) continue;
+    out.addAll([idx[t], idx[t + 1], idx[t + 2]]);
+  }
+  idx
+    ..clear()
+    ..addAll(out);
 }
 
 /// La normal del suelo natural en [p] (diferencias de 0,15 u en la base).

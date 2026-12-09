@@ -464,6 +464,13 @@ giro) relativa a su esquina:
   pegados al suelo, como al ponerlos a mano (§6). Si el desnivel de la
   huella pide más de **2 bloques** de cimiento, el fantasma va rojo:
   «Muy desnivelado: busca un lugar más plano».
+- **Preparar el suelo** (2026-12-09): en una loma, antes de proyectar se
+  puede **aplanar con el pico** (Mayús + clic, `picar.md` §1.1): corta y
+  rellena hasta un nivel fijo, y lo cortado da tierra y piedra. Para un
+  piso más alto que el suelo, **terraplén** con Mayús + clic derecho
+  (`picar.md` §1.2). Lo aplanado queda de tierra (también sirve para la
+  huerta, `granja.md` §4.2); el cimiento automático sigue para lo que
+  falte.
 - **Escalón de entrada**: si una puerta (o arco) del nivel 0 queda más de
   0,15 u sobre el suelo de afuera, el plano agrega una **escalera** en la
   celda de afuera, del nivel de abajo hasta la puerta (con cimiento

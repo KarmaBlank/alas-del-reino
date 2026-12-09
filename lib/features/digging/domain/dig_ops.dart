@@ -6,8 +6,9 @@ import 'dig_materials.dart';
 import 'voxel_grid.dart';
 
 /// Qué hace una operación (`picar.md` §2). El índice es el código que se
-/// guarda: no reordenar.
-enum DigOpKind { dig, add, flat }
+/// guarda: no reordenar. [flatCut] aplana sin rellenar (no alcanzó la
+/// tierra, §1.1).
+enum DigOpKind { dig, add, flat, flatCut }
 
 /// Una operación sobre la densidad del suelo (`picar.md` §2): cavar o
 /// sumar una esfera, o aplanar al plano [plane] (un radio). Dart puro; es
@@ -29,10 +30,16 @@ class DigOp {
           double amount = DigOps.pickAmount}) =>
       DigOp(DigOpKind.add, c.x, c.y, c.z, radius, amount, material: m);
 
-  /// Aplanar alrededor de [c] hasta el radio [plane] (el de tus pies).
+  /// Aplanar alrededor de [c] hasta el radio [plane] (el nivel). Con
+  /// [fill] false solo corta (§1.1).
   factory DigOp.flat(Vector3 c, double plane,
-          {double radius = DigOps.flatRadius}) =>
-      DigOp(DigOpKind.flat, c.x, c.y, c.z, radius, 1, plane: plane);
+          {double radius = DigOps.flatRadius, bool fill = true}) =>
+      DigOp(fill ? DigOpKind.flat : DigOpKind.flatCut, c.x, c.y, c.z,
+          radius, 1,
+          plane: plane);
+
+  /// Aplana (corta o rellena) hasta un plano.
+  bool get flattens => kind == DigOpKind.flat || kind == DigOpKind.flatCut;
 
   final DigOpKind kind;
   final double x, y, z, radius, amount, plane;
@@ -46,7 +53,7 @@ class DigOp {
     final dx = px - x, dy = py - y, dz = pz - z;
     final q = (dx * dx + dy * dy + dz * dz) / (radius * radius);
     if (q >= 1) return 0;
-    if (kind == DigOpKind.flat) {
+    if (flattens) {
       final s = math.min(1.0, 2 * (1 - math.sqrt(q)));
       return s * s * (3 - 2 * s);
     }
@@ -66,6 +73,8 @@ class DigOp {
         return f + amount * w;
       case DigOpKind.flat:
         return f + w * ((plane - len) - f);
+      case DigOpKind.flatCut:
+        return f + w * math.min(0.0, (plane - len) - f);
     }
   }
 
@@ -117,8 +126,16 @@ class DigOps {
   /// El pico (§2): R y alto de la esfera.
   static const pickRadius = 0.35, pickAmount = 0.35;
 
-  /// Aplanar (§1): R.
-  static const flatRadius = 0.6;
+  /// Aplanar (§1.1): R (plano exacto en la mitad de adentro).
+  static const flatRadius = 1.0;
+
+  /// Lo aplanado queda con la capa de arriba del lugar hasta esta hondura
+  /// bajo su superficie (§1.1).
+  static const flatSoil = 0.3;
+
+  /// Cuánto suelo vale un objeto al aplanar (§1.1): lo cortado da 1 y lo
+  /// rellenado pide 1 por cada tanto (u³).
+  static const flatUnit = 0.1;
 
   /// Columnas de margen alrededor de lo cambiado que se re-mallan (§5).
   static const margin = 12;
@@ -413,6 +430,90 @@ class DigOps {
       }
     }
     return m;
+  }
+
+  /// Qué hay en (px, py, pz) con el suelo natural a [base] (un radio) y
+  /// las operaciones [ops] en orden (`picar.md` §3): lo cubierto (la
+  /// última suma sobre el suelo natural, o la capa [flatTop] de un
+  /// aplanado hasta [flatSoil] bajo su superficie) o, si no, el perfil
+  /// [natural] a esa hondura (desde la capa 1 si alguna operación lo cavó:
+  /// la pared de un hoyo no es la capa con pasto). [added]: lo cubrió una
+  /// suma; [dug]: el mayor peso de lo que cavó o aplanó.
+  static ({DigMaterial m, bool added, double dug}) materialWith(
+      double px,
+      double py,
+      double pz,
+      double base,
+      Iterable<DigOp> ops,
+      DigMaterial Function(int depth) natural,
+      DigMaterial flatTop) {
+    final len = math.sqrt(px * px + py * py + pz * pz);
+    final above = len - base;
+    DigMaterial? cover;
+    var added = false;
+    var dug = 0.0;
+    for (final o in ops) {
+      final w = o.weight(px, py, pz);
+      if (w == 0) continue;
+      switch (o.kind) {
+        case DigOpKind.add:
+          if (above > 0.03) {
+            cover = o.material;
+            added = true;
+          }
+        case DigOpKind.dig:
+          if (w > dug) dug = w;
+        case DigOpKind.flat:
+        case DigOpKind.flatCut:
+          if (w > dug) dug = w;
+          // La superficie que deja (sin otras operaciones): entre el suelo
+          // natural y el plano según el peso.
+          final top = base + w * (o.plane - base);
+          if (len <= top + 0.03 && top - len < flatSoil) {
+            cover = flatTop;
+            added = false;
+          }
+      }
+    }
+    if (cover != null) return (m: cover, added: added, dug: dug);
+    final depth = math.max(0, (-above / VoxelGrid.layer).floor());
+    return (
+      m: natural(dug > 0 ? math.max(1, depth) : depth),
+      added: false,
+      dug: dug,
+    );
+  }
+
+  /// Lo que cambia [op] en el suelo, muestreado cada [step] u dentro de su
+  /// esfera (`picar.md` §1.1): u³ que corta (por material, el de antes)
+  /// y que rellena. [density] es la densidad de antes (> 0 sólido).
+  static ({double cut, double fill, Map<DigMaterial, double> cutBy})
+      exchange(DigOp op, double Function(Vector3 p) density,
+          DigMaterial Function(Vector3 p) material,
+          {double step = 0.15}) {
+    final cutBy = <DigMaterial, double>{};
+    var cut = 0.0, fill = 0.0;
+    final vol = step * step * step;
+    final n = (op.radius / step).ceil();
+    final p = Vector3.zero();
+    for (var a = -n; a <= n; a++) {
+      for (var b = -n; b <= n; b++) {
+        for (var c = -n; c <= n; c++) {
+          p.setValues(op.x + a * step, op.y + b * step, op.z + c * step);
+          if (op.weight(p.x, p.y, p.z) == 0) continue;
+          final f0 = density(p);
+          final f1 = op.apply(f0, p.x, p.y, p.z, p.length);
+          if (f0 > 0 && f1 <= 0) {
+            cut += vol;
+            final m = material(p);
+            cutBy[m] = (cutBy[m] ?? 0) + vol;
+          } else if (f0 <= 0 && f1 > 0) {
+            fill += vol;
+          }
+        }
+      }
+    }
+    return (cut: cut, fill: fill, cutBy: cutBy);
   }
 
   /// Qué hay en un punto (§3): si está [above] u por encima del suelo
