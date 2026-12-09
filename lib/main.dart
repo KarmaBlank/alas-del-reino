@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'app/app.dart';
 import 'core/session/test_mode.dart';
 import 'core/session/test_sandbox.dart';
+import 'features/creatures/presentation/doma_photo.dart';
 import 'features/building/presentation/building_controller.dart';
 import 'features/digging/presentation/dig_controller.dart';
 import 'features/camp/presentation/tala_photo.dart';
@@ -104,6 +105,14 @@ Future<void> main(List<String> args) async {
     }
     TestMode.on = true;
     TalaPhoto.start();
+  }
+  // `--foto-doma <carpeta>`: patos junto al viajero y una acuática domada
+  // de punta a punta, nadando (`criaturas.md` §6.1.1).
+  final doma = args.indexOf('--foto-doma');
+  if (doma >= 0 && doma + 1 < args.length) {
+    DomaPhoto.dir = args[doma + 1];
+    TestMode.on = true;
+    DomaPhoto.start();
   }
   // `--prueba-obra [carpeta]`: arma la obra de prueba delante, la recorre
   // a pie y montado, escribe `prueba_obra.txt` y pasa por tres vistas

@@ -38,6 +38,7 @@ import '../../loop/presentation/loop_hud.dart';
 import '../../camp/presentation/camp_controller.dart';
 import '../../camp/presentation/tala_photo.dart';
 import '../../inventory/presentation/inventory_ui.dart';
+import '../../creatures/presentation/doma_photo.dart';
 import '../../creatures/presentation/companion_wheel_view.dart';
 import '../../creatures/presentation/codex_view.dart';
 import '../../creatures/presentation/creature_controller.dart';
@@ -334,6 +335,7 @@ class _WorldPageState extends State<WorldPage> {
       DigController.probe ||
       RockPhoto.dir != null ||
       TalaPhoto.dir != null ||
+      DomaPhoto.dir != null ||
       CloudPhoto.dir != null ||
       WindPhoto.dir != null ||
       CoopController.autoCreate ||

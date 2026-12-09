@@ -938,6 +938,55 @@ Sigue §5 del paraguas al pie de la letra; aquí van los números.
   recuerda. Si llegó a ≥ 70, **recuerda 30**: la próxima vez empieza
   ahí (también si cambia de ciclo: el recuerdo va por su semilla).
 
+#### 6.1.1 Doma en el agua (2026-12-09, pedido del dueño)
+
+El dueño, tras probar la v0.4: «no sé cómo domar a los animales
+acuáticos. Me acerco, nada, no pasa nada». Había tres causas:
+
+- En el agua no hay agacharse (la C bucea), así que nadar nunca era
+  «acercarse con calma»; y bucear contaba como saltar (brusco: la tímida
+  huía y perdía 15).
+- Sin confianza no se veía nada sobre ella: los corazones salían recién
+  con algo de confianza. No había pista de qué hacer.
+- Mantén H miraba 3 u **al centro** y la comida 8 u al centro. La
+  acuática salvaje nada a media agua (1,5 radios bajo la superficie); el
+  Guardián de la bahía (#027, ~3,5 de tamaño) tiene el centro a más de
+  3 u de quien flota encima, aunque su lomo esté al lado. H nunca la
+  tomaba.
+
+Ahora:
+
+- **Nadar despacio cuenta como acercarse con calma**
+  (`TrustRules.swimMotion`). En la superficie, hasta **1,6 u/s** (el nado
+  normal va a ~1,2); buceando, hasta **1,8 u/s** (el nado libre bajo el
+  agua va a 1,4 y rápido a 2,2, `pesca_y_cocina.md` §5.4). Más rápido
+  cuenta como caminar: no suma pero tampoco asusta. Quieto en el agua,
+  como quieto en tierra.
+- **La pista**: a < 8 u del borde de su cuerpo, sin que huya ni te
+  advierta, sobre la salvaje salen sus corazones (vacíos si aún no
+  confía) y qué hacer: «Nada despacio a su lado · dale un pez» (acuática
+  o tú en el agua) o «Agáchate (C) cerca · dale bayas o un pez» (en
+  tierra). Con 3 corazones, «Mantén H», como siempre. El aviso del Códice
+  al conocer una acuática dice lo mismo.
+  Además, las etiquetas de las criaturas casi no se veían: pasaban la
+  distancia en u donde la HUD espera 0–1 (opacidad 1 − 0,6 × lejanía), y
+  a más de ~1,7 u quedaban transparentes. Ahora la lejanía es la
+  distancia entre 12 u: enteras de cerca y al 40 % a 12 u.
+- **Alcance al cuerpo, en 3D** (`TrustRules.bodyGap`, al borde del
+  eslabón más cercano de la columna): Mantén H a **≤ 2,5 u**
+  (`bondReach`) y la comida a **≤ 8 u** (`feedReach`).
+- **La que confía sube**: la salvaje que te sigue (le diste de comer) o
+  que ya tiene 3 corazones nada cerca de la superficie, como la
+  compañera (§18.1), y queda a tu alcance.
+- Costo: ninguno notable (el borde del cuerpo recorre la columna, ≤ 12
+  eslabones, solo de las que están a < 12 u).
+- **Prueba en juego**: `--prueba --foto-doma <carpeta>` busca agua con
+  patos y los fotografía junto al viajero. Después pone un Guardián de
+  la bahía en agua honda, se le acerca nadando despacio, le da peces,
+  mantiene H hasta domarlo y lo saca con V. Anuncia cada vista en
+  `estado.txt` y lo medido va a `medidas.txt`. Pruebas de dominio en
+  `aquatic_taming_test.dart`.
+
 ### 6.2 La territorial en la fase 5
 
 **Fase 6 hecha** (`combate.md` §2 y §2.1, regla del 2026-12-06): con

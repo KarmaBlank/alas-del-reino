@@ -44,7 +44,43 @@ class WildAmbient {
     required this.seaRadius,
     required this.habitatAt,
   })  : jumps = FishJumps(seed ^ 0x1e),
-        insects = Insects(seed ^ 0x1f5);
+        insects = Insects(seed ^ 0x1f5) {
+    live = this;
+  }
+
+  /// La de la partida que se ve (para `--foto-doma`).
+  static WildAmbient? live;
+
+  /// Dónde están los patos vivos (para `--foto-doma`).
+  List<vm.Vector3> get duckSpots => [
+        for (final g in _ducks.values)
+          for (final d in g.ducks) d.position,
+      ];
+
+  /// Solo para `--foto-doma`: la celda con patos más cerca de [from], a
+  /// < [reach] u (la misma regla que los hace nacer), o null.
+  vm.Vector3? duckWaterNear(vm.Vector3 from, double reach) {
+    vm.Vector3? best;
+    var bd = double.infinity;
+    for (final c in grid.cellsNear(from, reach)) {
+      final probe = grid.direction(c, 0.5, 0.5);
+      if (!ground.isWater(probe)) continue;
+      final s = AmbientSpawner.ducksIn(seed, c, calm: _calm(probe));
+      if (s == null) continue;
+      final dir = grid.direction(c, s.fu, s.fv);
+      if (!ground.isWater(dir) ||
+          ground.surfaceRadius(dir) - ground.floorRadius(dir) < 0.3) {
+        continue;
+      }
+      final p = dir * ground.surfaceRadius(dir);
+      final d = p.distanceTo(from);
+      if (d < bd) {
+        bd = d;
+        best = p;
+      }
+    }
+    return best;
+  }
 
   final int seed;
   final SurfaceGrid grid;

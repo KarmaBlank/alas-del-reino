@@ -853,6 +853,11 @@ sincroniza: cada máquina ve la suya.
   (~1,5 s). A < 3 u se alejan nadando; si el jugador corre o el ave
   pasa a < 2,5 u, **despegan** aleteando sobre el agua y vuelven a
   posarse a ~10 u. De noche duermen flotando con la cabeza bajo el ala.
+  **Tamaño** (2026-12-09, «muy chiquitos»): escala **0,17**
+  (`Duck.size`); el cuerpo que se ve mide ~0,17 u de pico a cola, un
+  ánade real de ~58 cm junto al viajero de 0,49 u (~1,7 m). Antes 0,09
+  (~28 cm): medio pato. Los gorriones (0,04 u ≈ 14 cm) y
+  los peces que saltan (0,06–0,12 u ≈ 20–40 cm) ya iban a escala.
 - **Peces que saltan**: en agua dulce y bahía a 6–25 u del jugador, un
   salto cada 2–6 s (más seguido al amanecer y al atardecer). Arco de
   0,45 s y 0,15–0,35 u de alto, con salpicadura (un anillo que crece y

@@ -1,5 +1,9 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 
+import 'package:vector_math/vector_math.dart';
+
+import 'creature_brain.dart';
 import 'creature_family.dart';
 
 /// Lo que la criatura percibe de un jugador para la confianza (§6.1).
@@ -105,6 +109,42 @@ abstract final class TrustRules {
 
   /// Te sigue a esta distancia más su tamaño (u).
   static const followGap = 2.5;
+
+  /// Mantén H: a esta distancia (u) del **borde de su cuerpo**, en 3D
+  /// (§6.1.1). Antes eran 3 u al centro: la acuática grande, a media
+  /// agua, nunca quedaba a tiro.
+  static const bondReach = 2.5;
+
+  /// Darle comida: a esta distancia de su cuerpo (§6.1.1).
+  static const feedReach = 8.0;
+
+  /// Nadando en la superficie, hasta esta rapidez (u/s) es acercarse con
+  /// calma (como agachado en tierra); buceando, hasta [calmDive]
+  /// (§6.1.1). Más rápido es caminar: no suma pero no asusta.
+  static const calmSwim = 1.6, calmDive = 1.8;
+
+  /// Cómo se ve al que nada a [speed] u/s (§6.1.1): quieto, con calma
+  /// (cuenta como agachado) o caminando. Nunca brusco.
+  static PlayerMotion swimMotion(double speed, {bool diving = false}) {
+    if (speed < 0.3) return PlayerMotion.still;
+    return speed < (diving ? calmDive : calmSwim)
+        ? PlayerMotion.crouched
+        : PlayerMotion.walking;
+  }
+
+  /// Lo que queda de [me] al borde del eslabón más cercano de la columna
+  /// ([pos] x, y, z por eslabón; [radii]), en 3D (§6.1.1).
+  static double bodyGap(Float64List pos, Float64List radii, Vector3 me) {
+    var gap = double.infinity;
+    for (var i = 0; i < radii.length; i++) {
+      final dx = pos[i * 3] - me.x,
+          dy = pos[i * 3 + 1] - me.y,
+          dz = pos[i * 3 + 2] - me.z;
+      final g = math.sqrt(dx * dx + dy * dy + dz * dz) - radii[i];
+      if (g < gap) gap = g;
+    }
+    return gap;
+  }
 
   /// Cuánto suma por segundo acercarse con calma según el temperamento.
   static double calmRate(Temperament t, {bool asleep = false}) =>

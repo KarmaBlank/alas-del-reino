@@ -117,6 +117,7 @@ class _Live {
 class CreatureController {
   CreatureController(this.game, {CreatureStore? store})
     : _store = store ?? CreatureStore() {
+    live = this;
     game
       ..onCreatureFrame = _frame
       ..onCarried = _carried
@@ -219,6 +220,7 @@ class CreatureController {
   }
 
   void dispose() {
+    if (live == this) live = null;
     _saveNow();
     for (final l in _live.values) {
       l.model?.dispose();
@@ -771,10 +773,10 @@ class CreatureController {
   bool offerFood(Food food) {
     final me = game.localState.rider.position;
     _Live? best;
-    var bd = 8.0;
+    var bd = TrustRules.feedReach;
     for (final l in _live.values) {
       if (l.leaving) continue;
-      final d = l.body.center.distanceTo(me);
+      final d = _gapTo(l, me);
       if (d < bd) {
         bd = d;
         best = l;
@@ -1241,6 +1243,11 @@ class CreatureController {
     if (s.mounted && !a.isGrounded) {
       final alt = a.position.length - game.flightWorld.surfaceRadius(a.up);
       motion = alt < 20 ? PlayerMotion.flyingLow : PlayerMotion.still;
+    } else if (!s.mounted && (a.isDiving || a.isGrounded && a.inWater)) {
+      // Nadando (§6.1.1): en el agua no hay agacharse (la C bucea), así
+      // que nadar despacio es acercarse con calma; rápido, caminar (no
+      // suma ni asusta). Bucear ya no cuenta como saltar.
+      motion = TrustRules.swimMotion(speed, diving: a.isDiving);
     } else if (!a.isGrounded) {
       motion = PlayerMotion.running; // saltando o cayendo: brusco
     } else if (speed < 0.3) {
@@ -1327,6 +1334,9 @@ class CreatureController {
         if (reaction == TrustReaction.flee) l.brain.state = BrainState.flee;
         // Le diste de comer: te sigue (§17.2).
         l.brain.trail = l.trust.following ? me : null;
+        // La acuática que confía sube cerca de la superficie, a tu
+        // alcance (§6.1.1); si no, sigue a media agua.
+        l.body.surfaceSwim = l.trust.following || l.trust.ready;
         final wasWarn = l.brain.state == BrainState.warn;
         l.brain.decide(
           bdt,
@@ -1525,11 +1535,58 @@ class CreatureController {
         codex.markKnown(n, sawEating: l.brain.eating)) {
       _say(
         'Códice: conoces ${l.genome.species.name}',
-        detail: 'Acércate con calma para ganar su confianza',
+        detail: l.genome.species.aquatic
+            ? 'Nada despacio a su lado o dale un pez para ganar su confianza'
+            : 'Acércate con calma para ganar su confianza',
       );
       _saveNow();
     }
   }
+
+  // ── Prueba (`--foto-doma`, §6.1.1) ─────────────────────────────────
+
+  /// El de la partida que se ve (para `--foto-doma`).
+  static CreatureController? live;
+
+  /// Solo con `--prueba`: una salvaje de [s] en [spot] (la acuática, a
+  /// media agua). Devuelve su clave.
+  String debugSpawnWild(SpeciesDef s, vm.Vector3 spot, {int seed = 4242}) {
+    final key = 'prueba:$seed';
+    _live[key] = _makeLive(key, CreatureGenome(s, seed), spot, reduced: false);
+    return key;
+  }
+
+  /// Lo que la prueba mira de la salvaje [key] (null si ya no está).
+  ({vm.Vector3 center, double trust, bool tamed, double gap})? debugWild(
+    String key,
+  ) {
+    final l = _live[key];
+    final me = game.localState.rider.position;
+    if (l == null) return null;
+    return (
+      center: l.body.center.clone(),
+      trust: l.trust.value,
+      tamed: _tamed.contains(key),
+      gap: _gapTo(l, me),
+    );
+  }
+
+  /// Solo con `--prueba`: guarda la que está afuera y saca con V la
+  /// compañera [i] (la recién domada), como el jugador.
+  void debugSummon(int i) {
+    final c = _companion;
+    if (c != null && !c.leaving) toggleCompanion();
+    if (game.birdOut) game.storeBird();
+    party.choose(i, Terrain.deepWater);
+    party
+      ..outIndex = null
+      ..birdLast = false;
+    toggleCompanion();
+  }
+
+  /// De [me] al borde del cuerpo de [l], en 3D (§6.1.1).
+  double _gapTo(_Live l, vm.Vector3 me) =>
+      TrustRules.bodyGap(l.body.spine.pos, l.body.spine.radii, me);
 
   /// Rendida tras perder la pelea: se puede absorber (§17.3).
   bool _subdued(_Live l) => _clock < l.calmUntil;
@@ -1544,10 +1601,11 @@ class CreatureController {
     }
     if (!_bondHeld) return;
     _Live? best;
-    var bd = 3.0;
+    // Al borde de su cuerpo, en 3D (§6.1.1): la acuática grande también.
+    var bd = TrustRules.bondReach;
     for (final l in _live.values) {
       if (l.leaving || !(l.trust.ready || _subdued(l))) continue;
-      final d = l.body.center.distanceTo(me);
+      final d = _gapTo(l, me);
       if (d < bd) {
         bd = d;
         best = l;
@@ -2128,7 +2186,12 @@ class CreatureController {
       if (l.leaving || l.fade < 0.5) continue;
       final d = l.body.center.distanceTo(me);
       final subdued = _subdued(l);
-      if (d > TrustRules.showRadius || (l.trust.value <= 0 && !subdued)) {
+      // Cerca y en calma, aunque aún no confíe: la pista (§6.1.1).
+      final near = _gapTo(l, me) < TrustRules.calmRadius &&
+          l.brain.state != BrainState.flee &&
+          l.brain.state != BrainState.warn;
+      if (d > TrustRules.showRadius ||
+          (l.trust.value <= 0 && !subdued && !near)) {
         continue;
       }
       final up = l.body.center.normalized();
@@ -2136,14 +2199,26 @@ class CreatureController {
       final hearts = '♥' * l.trust.hearts + '♡' * (Hearts.max - l.trust.hearts);
       final label = subdued && !l.trust.ready
           ? '✦ Mantén H: absorber'
-          : (l.trust.ready ? '$hearts Mantén H' : hearts);
+          : (l.trust.ready
+                ? '$hearts Mantén H'
+                : (near ? '$hearts  ${_tameHint(l)}' : hearts));
       out.add((
         at: l.body.headPosition + up * (l.genome.size * 0.6 + 0.2),
         name: label,
-        far: d,
+        // 0 cerca – 1 a 12 u (la etiqueta se apaga hasta 40 %). Antes iba
+        // la distancia en u: a > 1,7 u no se veía (§6.1.1).
+        far: (d / TrustRules.showRadius).clamp(0.0, 1.0),
       ));
     }
     return out;
+  }
+
+  /// Cómo se gana su confianza (§6.1.1): en el agua no hay agacharse.
+  String _tameHint(_Live l) {
+    final wet = l.genome.species.aquatic || game.localState.rider.inWater;
+    return wet
+        ? 'Nada despacio a su lado · dale un pez'
+        : 'Agáchate (C) cerca · dale bayas o un pez';
   }
 
   void _say(String line, {String? detail}) {

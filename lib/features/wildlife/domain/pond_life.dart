@@ -23,7 +23,7 @@ class Duck {
     required this.id,
     required this.home,
     required int seed,
-    this.length = 0.09,
+    this.length = Duck.size,
   }) : _rand = math.Random(seed) {
     position.setFrom(home);
     _goal.setFrom(home);
@@ -34,6 +34,12 @@ class Duck {
     shade = 0.92 + 0.16 * _rand.nextDouble();
     drake = _rand.nextDouble() < 0.5;
   }
+
+  /// Escala del pato (u): el cuerpo que se ve mide de pico a
+  /// cola, ~1 × esto: un ánade real de ~58 cm junto al viajero de 0,49 u
+  /// (~1,7 m; `pesca_y_cocina.md` §13.2). Antes 0,09 (~28 cm): medio
+  /// pato, «muy chiquitos».
+  static const size = 0.17;
 
   final int id;
 
