@@ -83,6 +83,8 @@ Future<void> main(List<String> args) async {
   }
   // `--sin-sombra-nubes`: sin la sombra del titán en las nubes (comparar).
   ColossusController.noCloudShadow = args.contains('--sin-sombra-nubes');
+  // `--neblina-plana`: la neblina de antes, pareja a toda altura (comparar).
+  WorldGame.flatHaze = args.contains('--neblina-plana');
   // En las fotos de armas no sale el ave (§18.24).
   if (BowPhoto.on) WorldGame.hideBird = true;
   // `--prueba` corre con su propio APPDATA: se relanza aislado y este

@@ -379,3 +379,46 @@ arreglos:
 La sombra proyectada sigue fría (`cel_shadow`, azulada) y la de los
 árboles toma la silueta dentada de las hojas (el pase de sombra recorta
 igual que el de color).
+
+## Neblina que baja con la altura (2026-12-09)
+
+El dueño vio pálida la Manta (titán de cielo, su suelo a 450 u) mirada
+desde el suelo: entre ella y el viajero hay ~600 u de neblina pareja
+(0,0007 → ~35 % de velo, más el brillo del sol). Eligió **menos neblina
+arriba**: el aire se aclara con la altura, como el real.
+
+- **Modelo**: la densidad del aire cae con la altura,
+  `ρ(h) = ρ₀ · e^(−h/H)`, con `ρ₀` la de siempre (0,0007 + hora dorada +
+  lluvia) y escala **H = 160 u**. La niebla del motor es pareja (su
+  «neblina por altura» usa el eje Y del mundo, que en un planeta no es
+  arriba), así que cada cuadro se le pasa la densidad **media de un rayo
+  típico** de la vista: el que sale de la cámara con la elevación de la
+  mirada y recorre **D = 600 u**:
+  `ρ = ρ₀ · e^(−h_c/H) · g(D·s/H)`, `g(x) = (1 − e^(−x)) / x` (g(0) = 1).
+  - `h_c`: altura de la cámara sobre el suelo o el mar, **menos 20 u**
+    (a pie, montado y en vuelo bajo no cambia nada).
+  - `s`: seno de la elevación de la mirada sobre el horizonte local
+    **menos un cuarto del campo de visión vertical** (~15°): mientras el
+    horizonte ocupa la mitad baja de la pantalla, la neblina es la de
+    siempre. Mirando abajo desde lo alto `g > 1` y la densidad vuelve
+    hacia la del suelo (nunca pasa de `ρ₀`).
+  - Piso: nunca menos del **12 %** de `ρ₀` (lo lejano sigue fundiéndose
+    con el cielo).
+- El brillo del sol en la neblina (`sunInScatter` 0,28 + hora dorada)
+  baja con el mismo factor (con el sol detrás de la Manta, ese brillo
+  era lo que más la blanqueaba: en las fotos, bajar solo la densidad
+  apenas se notaba).
+- **No cambia**: la neblina dentro de una nube, bajo el agua, el color
+  de la perspectiva aérea ni el horizonte y los valles mirados a ras de
+  suelo (con la mirada dentro de ±15° del horizonte y la cámara a menos
+  de 20 u del suelo, el factor es exactamente 1).
+- Ejemplos: desde el suelo mirando la Manta a 45° → ~45 % de la densidad
+  (velo ~17 % en vez de ~35 %, y el brillo del sol a 45 %); volando a 400 u mirando al frente →
+  ~16 %.
+- `--neblina-plana`: la neblina de antes (para comparar en fotos).
+
+**Presupuesto**: CPU < 0,01 ms (un `exp` y una raíz por cuadro, solo
+números); GPU 0 (misma niebla del motor). 60 FPS en release
+(medido 2026-12-09 con `--medir` en Alta: 16,7 ms de media por cuadro,
+raster 2,6 ms; las vistas de `--foto-titanes` iguales con y sin
+`--neblina-plana`).

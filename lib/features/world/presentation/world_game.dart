@@ -10,6 +10,7 @@ import '../../../core/session/test_mode.dart';
 import '../../flight/domain/flight_input.dart';
 import '../../flight/domain/fixed_step.dart';
 import '../../flight/domain/flight_physics.dart';
+import '../../sky/domain/air_haze.dart';
 import '../../flight/domain/flight_state.dart';
 import '../../mount/domain/bird.dart';
 import '../../mount/domain/bird_genome.dart';
@@ -2234,9 +2235,13 @@ class WorldGame {
     final color = (air * (1 - cloud) + white * cloud) * (1 - under) +
         water * under;
     // Casi sin neblina en el aire: un velo lejano para que el horizonte no
-    // corte; más brumoso al atardecer.
+    // corte; más brumoso al atardecer. Arriba el aire se aclara: menos
+    // neblina con la altura de la cámara y mirando hacia arriba (`lighting.md`,
+    // «Neblina que baja con la altura»).
+    final thin = flying ? _airThin() : 1.0;
     final density = ((0.0007 + 0.0005 * golden + 0.0016 * rain) *
-                    (1 - cloud) +
+                        thin *
+                        (1 - cloud) +
                 (0.002 + 0.01 * _cloudFog) * cloud) *
             (1 - under) +
         0.12 * under;
@@ -2247,8 +2252,28 @@ class WorldGame {
     // Hacia el sol la neblina se enciende (aire dorado de contraluz).
     final sky = 0.25 * open;
     if (_differs(fog.skyColorInfluence, sky)) fog.skyColorInfluence = sky;
-    final scatter = (0.28 + 0.3 * golden) * open * (1 - 0.8 * gloom);
+    final scatter = (0.28 + 0.3 * golden) *
+        open *
+        (1 - 0.8 * gloom) *
+        thin;
     if (_differs(fog.sunInScatter, scatter)) fog.sunInScatter = scatter;
+  }
+
+  /// `--neblina-plana`: la neblina pareja de antes (comparar en fotos).
+  static bool flatHaze = false;
+
+  /// Cuánto de la neblina del aire queda este cuadro ([AirHaze]).
+  double _airThin() {
+    if (flatHaze || _config == null) return 1;
+    final eye = _followCamera.eye;
+    final r = eye.length;
+    if (r < 1) return 1;
+    final up = eye / r;
+    final world = _physics.world;
+    final ground = math.max(world.surfaceRadius(up), world.seaRadius);
+    final view = _followCamera.view;
+    final elevation = math.asin(view.dot(up).clamp(-1.0, 1.0));
+    return AirHaze.factor(r - ground, elevation, _followCamera.fovY);
   }
 
   static bool _differs(double a, double b, [double eps = 1e-3]) =>

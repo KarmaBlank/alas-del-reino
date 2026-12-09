@@ -440,6 +440,9 @@ class FollowCamera {
   final vm.Vector3 _view = vm.Vector3(0, 0, 1);
   final vm.Vector3 _up = vm.Vector3(0, 1, 0);
 
+  /// Hacia dónde mira la cámara (unitario, del último cuadro).
+  vm.Vector3 get view => _view;
+
   /// El campo de visión vertical de ahora (radianes).
   double get fovY => _projection.fovRadiansY;
 
