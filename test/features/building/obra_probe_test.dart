@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:alas_del_reino/features/building/data/obra_probe.dart';
 import 'package:alas_del_reino/features/building/data/piece_records.dart';
 import 'package:alas_del_reino/features/building/domain/blueprints.dart';
@@ -13,19 +15,23 @@ import 'package:vector_math/vector_math.dart';
 /// por encima del terreno): todo «BIEN», ninguna «FALLA».
 void main() {
   const r = 12500.0;
-  for (final (name, sx, sz) in [
-    ('suelo liso', 0.0, 0.0),
-    ('loma que sube hacia la cerca', 0.12, 0.0),
-    ('loma que baja hacia la cerca', -0.12, 0.0),
-    ('loma que sube hacia el piso alto', 0.0, 0.12),
-    ('loma que baja hacia el piso alto', 0.0, -0.12),
-    ('loma en diagonal', 0.06, 0.06),
+  for (final (name, sx, sz, bump) in [
+    ('suelo liso', 0.0, 0.0, 0.0),
+    ('loma que sube hacia la cerca', 0.12, 0.0, 0.0),
+    ('loma que baja hacia la cerca', -0.12, 0.0, 0.0),
+    ('loma que sube hacia el piso alto', 0.0, 0.12, 0.0),
+    ('loma que baja hacia el piso alto', 0.0, -0.12, 0.0),
+    ('loma en diagonal', 0.06, 0.06, 0.0),
+    // Con baches (bajo las uniones de los tramos, el terreno más bajo).
+    ('loma con baches', 0.1, 0.03, 0.08),
+    ('llano con baches', 0.0, 0.0, 0.1),
   ]) {
     test('la obra de prueba en $name: sube, baja, no atraviesa ni se traba',
         () {
       final base = BuildBase(1, Vector3(0, r, 0), Vector3(0, 1, 0), '');
       final f = base.frame;
-      double g(double x, double z) => sx * x + sz * z;
+      double g(double x, double z) =>
+          sx * x + sz * z + bump * math.sin(9 * x) * math.cos(7 * z);
       final seat = PlanSeat.seat(
           ObraProbe.blueprint, 0, -2 * ObraProbe.c, -1 * ObraProbe.c, g);
       expect(seat.why, isNull);

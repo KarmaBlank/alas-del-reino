@@ -405,18 +405,24 @@ abstract final class PieceRecords {
     if (out.length <= from) return;
     final ax = math.cos(p.yaw), az = math.sin(p.yaw);
     final nx = -az, nz = ax;
-    const side = 0.15, reach = 0.3;
-    var ground = double.infinity;
+    const side = 0.15;
     for (final s in [-1.0, 1.0]) {
-      final x = p.x + nx * side * s, z = p.z + nz * side * s;
-      final top = walk.floorAt(x, z, p.h);
+      final top = walk.floorAt(p.x + nx * side * s, p.z + nz * side * s, p.h);
       if (top != null && top > p.h - 0.1) return;
-      for (final a in [-reach, 0.0, reach]) {
-        ground = math.min(ground, groundAt(x + ax * a, z + az * a));
+    }
+    // El terreno más bajo a lo largo de todo el tramo (hasta las uniones)
+    // y hasta donde llegan las patas de una montura (0,4 u a cada lado).
+    var ground = double.infinity;
+    final half = BaseRules.cell / 2;
+    for (final d in [-0.4, -0.15, 0.0, 0.15, 0.4]) {
+      for (var k = -2; k <= 2; k++) {
+        final a = half * k / 2;
+        ground = math.min(
+            ground, groundAt(p.x + nx * d + ax * a, p.z + nz * d + az * a));
       }
     }
     final gap = p.h - ground;
-    if (!(gap > 0.05) || gap > 2 * BuildGrid.level + 0.1) return;
+    if (!(gap > 0.05) || gap > 3 * BuildGrid.level) return;
     // Las cápsulas de la fila más baja (por su alto sobre la pieza).
     final base = f.toWorld(p.x, p.z, p.h);
     double yOf(int i) =>

@@ -49,11 +49,14 @@ class _ObraProbeRun {
         final b = c._state.bases[_base];
         final pieces = b == null ? const <PieceRecord>[] : c._state.piecesOf(b.id).toList();
         final w = c.game.flightWorld;
+        // Solo lo que choca de la obra (sobre el terreno de verdad): un
+        // árbol o una piedra que quedó adentro no es falla de la obra.
+        if (b != null) _door(b, pieces, false);
         final text = b == null
             ? 'Prueba de obra: no encontré la obra'
             : ObraProbe.report(b, pieces,
                 ground: w.floorRadius,
-                push: w.obstaclePush,
+                push: _solids.push,
                 setDoor: (open) => _door(b, pieces, open));
         _write('prueba_obra.txt', '$text\n');
         c.camp.say(text.split('\n').first);
@@ -138,12 +141,15 @@ class _ObraProbeRun {
       open ? c._state.openDoors.add(p.id) : c._state.openDoors.remove(p.id);
     }
     c._state.revision++;
-    c.game.flightWorld.obstacles.put(
-        ('base', b.id),
-        PieceRecords.solids(b, c._state.piecesOf(b.id),
-            open: c._state.openDoors,
-            groundAt: (x, z) => c._terrainH(b.frame, x, z)));
+    final solids = PieceRecords.solids(b, c._state.piecesOf(b.id),
+        open: c._state.openDoors,
+        groundAt: (x, z) => c._terrainH(b.frame, x, z));
+    c.game.flightWorld.obstacles.put(('base', b.id), solids);
+    _solids.put('obra', solids);
   }
+
+  /// Lo que choca de la obra sola, para la prueba.
+  final _solids = SceneryObstacles();
 
   void _write(String name, String text) {
     try {

@@ -24,6 +24,7 @@ import '../../inventory/domain/recipes.dart';
 import '../../loop/data/progress_store.dart';
 import '../../mount/data/mesh_arrays.dart' as mount;
 import '../../scenery/data/mesh_arrays.dart';
+import '../../scenery/domain/scenery_obstacles.dart';
 import '../../player/domain/traveler_body.dart';
 import '../../loop/domain/shrine_field.dart';
 import '../../sky/domain/day_cycle.dart';

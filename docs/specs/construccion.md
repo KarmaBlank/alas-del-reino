@@ -348,15 +348,24 @@ construcción pone **un piso por base cercana** en
   `jugador_arriba` (el viajero en el piso alto) y `contra_pared` (pegado
   a la pared, del lado de la cerca). Al final, «fin».
 - La misma prueba corre en `flutter test` (`obra_probe_test.dart`),
-  asentada con `PlanSeat` en un suelo liso y en cinco lomas: ninguna
-  «FALLA». La única nota: si la montura cabe por la puerta abierta.
+  asentada con `PlanSeat` en un suelo liso, cinco lomas y dos terrenos
+  con baches: ninguna «FALLA». La única nota: si la montura cabe por la
+  puerta abierta (no: la puerta es para el viajero).
+- En el juego la prueba choca solo con la obra (sobre el terreno de
+  verdad): un árbol o una piedra que quedó adentro no cuenta como falla
+  de la obra. La segunda corrida (849d1d5, 34 bien y 3 fallas) se trabó
+  al pasar por la puerta abierta y una montura se metió en diagonal
+  bajo una unión de la pared, donde el terreno bajaba más que en los
+  tres puntos que se miraban.
 - **Lo que encontró la primera corrida en el juego** (63d7eaa, 20 bien y
   9 fallas): en una loma la obra queda al nivel de su punto alto y la
   pared, la puerta y la cerca, sueltas (sin piso a ningún lado), flotan
   sobre el terreno: se pasaba por debajo, a pie y montado. Ahora
   `PieceRecords.solids` recibe el alto del terreno y, para una pieza de
-  borde suelta hasta dos niveles por encima del suelo, repite su fila
-  de cápsulas más baja cada 0,25 u hasta el suelo. Con piso a un lado
+  borde suelta hasta tres niveles por encima del suelo, repite su fila
+  de cápsulas más baja cada 0,25 u hasta el punto más bajo del terreno
+  a lo largo de todo el tramo (hasta las uniones) y a 0,4 u a cada
+  lado (las patas de una montura). Con piso a un lado
   (una casa, un balcón) no: abajo hay cimiento, o se puede pasar. Las
   paredes y la puerta chocan además hasta arriba (0,40 de modelo, el
   dintel): una montura que cae de un piso no se las salta.
