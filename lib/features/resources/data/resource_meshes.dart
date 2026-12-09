@@ -405,11 +405,29 @@ abstract final class ResourceMeshes {
             Vector3(0.8, 0.77, 0.68));
       case LiquidItems.balde:
       case LiquidItems.baldeAgua:
-        // Colgado del asa: el balde queda debajo del puño (−Y).
-        _prism(m, Vector3(0, -0.012, 0), Vector3(0, -0.045, 0), 0.02, 8, _wood,
-            _bark);
+        // Colgado del asa (`combate.md` §18.28): el puño en el origen, en
+        // lo alto del asa; la boca hacia +Y y el balde debajo. La mano lo
+        // gira para que la boca quede siempre arriba (`HangPose`).
+        _prism(m, Vector3(0, -bucketRim, 0), Vector3(0, -0.065, 0), 0.02, 8,
+            _wood, _bark);
+        // El aro de la boca, más oscuro.
+        _prism(m, Vector3(0, -bucketRim + 0.001, 0),
+            Vector3(0, -bucketRim - 0.004, 0), 0.0215, 8, _bark, _barkDark);
+        // El asa de metal: medio arco de un lado de la boca al otro.
+        const n = 6;
+        for (var k = 0; k < n; k++) {
+          Vector3 at(int i) {
+            final a = math.pi * i / n;
+            return Vector3(0.0205 * math.cos(a),
+                -bucketRim + bucketRim * math.sin(a), 0);
+          }
+
+          _prism(m, at(k), at(k + 1), 0.0012, 4, metal, metalDark);
+        }
         if (id == LiquidItems.baldeAgua) {
-          _prism(m, Vector3(0, -0.0115, 0), Vector3(0, -0.013, 0), 0.018, 8,
+          // El agua, un poco bajo la boca: se ve desde arriba.
+          _prism(m, Vector3(0, -bucketRim - 0.003, 0),
+              Vector3(0, -bucketRim - 0.0045, 0), 0.0185, 8,
               Vector3(0.55, 0.75, 0.9), Vector3(0.4, 0.6, 0.8));
         }
       case Items.cana:
@@ -423,6 +441,9 @@ abstract final class ResourceMeshes {
 
   /// Medio arco y hondo de la curva (unidades de la malla de mano).
   static const bowHalf = 0.09, bowDepth = 0.022;
+
+  /// Del puño (lo alto del asa) a la boca del balde (malla de mano).
+  static const bucketRim = 0.03;
 
   /// Las puntas del arco: [side] 1 arriba (+Y), −1 abajo.
   static Vector3 bowTip(double side) => Vector3(-bowDepth, side * bowHalf, 0);

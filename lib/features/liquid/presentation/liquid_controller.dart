@@ -516,6 +516,8 @@ class LiquidController {
     }
     coop.session?.sendGame(LiquidSim.bucketMessage(cell, n));
     game.waterRipples.touch(hit.at, 0.6, splash: true);
+    // Se inclina al echarla (`combate.md` §18.28).
+    camp.pourHeld();
     _swapHand(LiquidItems.balde);
     return true;
   }

@@ -58,6 +58,13 @@ Future<void> main(List<String> args) async {
     BowPhoto.ground = true;
     TestMode.on = true;
   }
+  // `--foto-balde <carpeta>`: el balde colgado del asa (§18.28).
+  final bucket = args.indexOf('--foto-balde');
+  if (bucket >= 0 && bucket + 1 < args.length) {
+    BowPhoto.dir = args[bucket + 1];
+    BowPhoto.bucket = true;
+    TestMode.on = true;
+  }
   final arms = args.indexOf('--foto-armas');
   if (arms >= 0 && arms + 1 < args.length) {
     BowPhoto.dir = args[arms + 1];

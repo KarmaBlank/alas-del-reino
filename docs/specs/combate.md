@@ -2637,3 +2637,37 @@ guarda y solo quedaba una tabla de madera cortada por el suelo.
   tensado. Pegado a una piedra o una pared y montado se prueba a mano.
 - **Test**: `view_tuck_test` (encoge justo hasta salir del suelo, no se
   mueve nada en pantalla, se queda en el mínimo si no alcanza).
+
+### 18.28 El balde cuelga del asa (nota del dueño, 2026-12-09)
+
+El dueño: «la lleva sujetada de manera vertical en donde si hubiera agua
+se caería». El balde iba fijo en el puño como un mango (a lo largo del
+antebrazo, de lado) y en 3.ª persona no se veía.
+
+- **Malla** (`ResourceMeshes.held('balde')`): el puño en lo alto de un asa
+  de metal (medio arco de un lado de la boca al otro); la boca 0,03 bajo
+  el puño (`bucketRim`) y el fondo a 0,065. Con agua, el disco azul un
+  poco bajo la boca: mirando abajo se ve dentro.
+- **Nivelado** (`HangPose.level`): la boca va **siempre hacia arriba del
+  mundo**, mires adonde mires; el asa sigue el mango del puño, sin dejar
+  de estar horizontal.
+- **1.ª persona** (`HandView.carryPlace`): el puño de lado (el asa cruza
+  los dedos), más arriba, más adentro y más lejos que la guardia
+  (`carryLift` 0,11, `carryIn` 0,03 y `carryOut` 0,09, × `depth`). Así el
+  balde entero queda abajo a la derecha (al frente: del 63 al 80 % del
+  ancho y del 55 al 95 % del alto) y no tapa media vista. El balde vacío
+  y el lleno son el mismo para la mano: se cambian sin bajarla.
+- **3.ª persona** (`HeldBucket.body`): cuelga de la mano derecha con el
+  brazo al costado, nivelado, con el asa de adelante atrás. Como la
+  antorcha, se ubica en el mundo y se pasa al espacio del codo.
+- **Al echar el agua** (`HangPose.tilt`, `CampController.pourHeld`, desde
+  el balde de `water.md` §12.4): se inclina hacia adelante hasta 1,75 rad
+  (la boca pasa un poco del frente, hacia abajo) en 0,25 s, se queda y
+  vuelve en los últimos 0,3 s (0,9 s en total). En la vista el puño se
+  adelanta 0,05 × `depth`; en el cuerpo el brazo sube al frente.
+- La regadera es de la granja (su propio modelo de herramienta, `granja.md`)
+  y no cambia aquí.
+- **Tests**: `hang_pose_test` (boca arriba, asa nivelada, inclinación al
+  frente, curva de la inclinación) y `bucket_view_test` (el balde entero a
+  la vista, la boca arriba mirando a 0°, 34°, 63° y hacia arriba, y al
+  frente al echar).

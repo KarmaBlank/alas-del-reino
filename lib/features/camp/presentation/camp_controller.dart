@@ -26,6 +26,7 @@ import '../../inventory/presentation/icon_atlas.dart';
 import '../../inventory/presentation/inventory_ui.dart';
 import '../../player/domain/traveler_body.dart';
 import '../../player/presentation/hand_view.dart';
+import '../../player/presentation/held_bucket.dart';
 import '../../resources/data/scenery_tree_source.dart';
 import '../../resources/data/small_node_field.dart';
 import '../../resources/domain/chop_swing.dart';
@@ -326,6 +327,12 @@ class CampController implements InventoryUiModel {
 
   /// El arma en el cuerpo en 3.ª persona (`combate.md` §17.9).
   BodyWeapon? _bodyWeapon;
+
+  /// El balde colgado del asa (`combate.md` §18.28).
+  late final HeldBucket _bucket = HeldBucket((id) => _view?.bodyItem(id));
+
+  /// Al echar el agua del balde: se inclina un rato (§18.28).
+  void pourHeld() => _bucket.pour();
 
   /// La mano de hechizos (`combate.md` §17.4): el color del hechizo
   /// elegido y si la Barrera está arriba. Los pone el combate.
@@ -1716,6 +1723,19 @@ class CampController implements InventoryUiModel {
     } else {
       _bodyWeapon?.hide();
     }
+    // El balde cuelga del asa con la boca arriba (§18.28).
+    _bucket
+      ..step(dt)
+      ..body(t, held,
+          tilt: BowPhoto.pourTilt,
+          show: _onFoot &&
+              !first &&
+              _swingT < 0 &&
+              tool == null &&
+              _sittingAt == null &&
+              _lyingOn == null,
+          up: _up,
+          fwd: _fwd);
     // La antorcha siempre derecha, con la llama arriba (§7.3): se ubica en
     // el mundo y se pasa al espacio del codo, sea cual sea la pose.
     if (view.torchInHand.visible) _uprightTorch(view, t);
@@ -1738,6 +1758,7 @@ class CampController implements InventoryUiModel {
                     ? view.heldView(_inHand!.id)
                     : null)
         ..overhead = tool?.overhead ?? false
+        ..hangTilt = BowPhoto.pourTilt ?? _bucket.tilt
         // La luz del mundo: de noche los brazos se oscurecen con él (§4).
         ..light = 0.92 - (_torchOn ? 0.3 : 0.55) * _night
         ..leftItem = _torchOn

@@ -13,6 +13,7 @@ import '../../mount/data/mesh_arrays.dart';
 import '../../resources/data/resource_meshes.dart';
 import '../data/hand_mesh.dart';
 import '../domain/hand_sway.dart';
+import '../domain/hang_pose.dart';
 import '../domain/traveler_body.dart';
 import '../domain/view_tuck.dart';
 
@@ -842,6 +843,36 @@ class HandView {
   /// horizontal.
   bool overhead = false;
 
+  /// Cuánto se inclina lo que cuelga del asa al echar el agua (rad,
+  /// `HangPose.tilt`; `combate.md` §18.28).
+  double hangTilt = 0;
+
+  /// La derecha lleva algo colgado del asa (el balde): nivelado con el
+  /// mundo, no fijo en el puño.
+  bool get _hangs => _hanging(_shownRight);
+
+  static bool _hanging(Node? item) {
+    final n = item?.name;
+    return n != null && n.startsWith('vista-') && HangPose.hangs(n.substring(6));
+  }
+
+  /// El antebrazo con el balde: el puño de lado (el asa cruza de
+  /// derecha a izquierda por los dedos), con la manga en su cono.
+  static final vm.Quaternion _carryArm = (() {
+    final a = _fromYZ(vm.Vector3(-0.9, 0.2, 0.35), -_toElbow);
+    return sleeveFix(a) * a;
+  })();
+
+  /// Cuánto sube, entra y se aleja el puño con el balde (u, ejes de la
+  /// cámara): con la guardia de siempre el balde quedaba fuera de cuadro,
+  /// debajo del puño, y tan cerca que tapaba media vista.
+  static const carryLift = 0.11 * depth,
+      carryIn = 0.03 * depth,
+      carryOut = 0.09 * depth;
+
+  /// Cuánto se adelanta el puño al echar, con la inclinación a tope.
+  static const pourReach = 0.05 * depth;
+
   /// Cuánto se ve (0 escondidas abajo, 1 a la vista): sigue a la 1.ª
   /// persona con fundido.
   double _shown = 0;
@@ -1132,7 +1163,14 @@ class HandView {
 
     // Cambio de lo que llevas: baja, cambia y sube.
     if (!identical(rightItem, _shownRight) && !sway.swapping) {
-      sway.startSwap();
+      // El balde vacío y lleno son el mismo: cambia sin bajar la mano,
+      // así se ve inclinarse al echar (§18.28).
+      if (_hanging(rightItem) && _hanging(_shownRight)) {
+        _setItem(0, rightItem);
+        _shownRight = rightItem;
+      } else {
+        sway.startSwap();
+      }
     }
     final swapNow = sway.step(dt,
         gait: gait,
@@ -1221,6 +1259,8 @@ class HandView {
         if (offHand == OffHand.shield) {
           _local.y -= shieldSwordDrop * _shieldUp;
         }
+        // El balde, más arriba para que se vea; al echar, adelante.
+        if (_hangs) _local.add(carryShift(hangTilt));
       }
       if (grabRight) _reachOut(_local, grabReach, 0.02 * depth);
       _place(right, eye, _local);
@@ -1242,6 +1282,7 @@ class HandView {
         final fixed = sleeveFix(arm) * arm;
         right.rotation = _q3 * _q2 * fixed;
         _items[0].rotation = fixed.conjugated() * arm * _itemInFist;
+        if (_hangs) _hang(right, eye);
       } else if (overhead) {
         _q3.setAxisAngle(_x, -pitch);
         right.rotation = _q2 * _q3 * _q;
@@ -1569,6 +1610,44 @@ class HandView {
           1 - 0.3 * open - 0.08 * shut, 1 + 0.2 * open - 0.15 * shut);
     }
   }
+
+  /// El balde colgado del asa (§18.28): el brazo de lado y el balde con
+  /// la boca arriba en el mundo, inclinado [hangTilt] al echar.
+  void _hang(Node right, vm.Vector3 eye) {
+    right.rotation = _q3 * _q2 * _carryArm;
+    // El arriba del mundo en los ejes de la cámara (columnas: _r, _u, _f).
+    final up = eye.normalized();
+    _hangUp.setValues(up.dot(_r), up.dot(_u), up.dot(_f));
+    _items[0].rotation = hangInFist(right.rotation, _hangUp, hangTilt);
+  }
+
+  /// Cuánto se mueve el puño con el balde desde la guardia (ejes de la
+  /// cámara) con la inclinación [tilt].
+  static vm.Vector3 carryShift(double tilt) {
+    final p = (tilt / HangPose.pourAngle).clamp(0.0, 1.0);
+    return vm.Vector3(
+        -carryIn, carryLift + 0.3 * pourReach * p, carryOut + pourReach * p);
+  }
+
+  /// El giro del balde dentro del puño con el antebrazo [arm], el arriba
+  /// del mundo [up] (ejes de la cámara) y la inclinación [tilt].
+  static vm.Quaternion hangInFist(vm.Quaternion arm, vm.Vector3 up, double tilt) {
+    final grip = arm.asRotationMatrix().transformed(vm.Vector3(0, 1, 0));
+    return arm.conjugated() *
+        HangPose.level(up, grip, _hangFwd, tiltAngle: tilt);
+  }
+
+  /// Dónde va la derecha con el balde, sin vaivén (como [rightPlace]).
+  static ({vm.Vector3 at, vm.Quaternion arm, vm.Quaternion item}) carryPlace(
+          vm.Vector3 up, double tilt) =>
+      (
+        at: vm.Vector3(holdX, holdY, holdZ) + carryShift(tilt),
+        arm: _carryArm.clone(),
+        item: hangInFist(_carryArm, up, tilt),
+      );
+
+  static final vm.Vector3 _hangFwd = vm.Vector3(0, 0, 1);
+  final vm.Vector3 _hangUp = vm.Vector3.zero();
 
   void _setItem(int hand, Node? item) {
     final slot = _items[hand];

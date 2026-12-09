@@ -4,6 +4,8 @@ import '../../building/domain/build_materials.dart';
 import '../../digging/domain/dig_materials.dart';
 import '../../farm/domain/farm_items.dart';
 import '../../inventory/domain/item_catalog.dart';
+import '../../liquid/domain/liquid_items.dart';
+import '../../player/domain/hang_pose.dart';
 import '../../resources/domain/chop_swing.dart';
 import '../domain/combat_items.dart';
 import '../domain/melee.dart';
@@ -31,6 +33,8 @@ typedef PhotoStep = (
 /// - `--foto-armas`: reposo, golpe y bloqueo de cada arma y herramienta,
 ///   y el arco en reposo, tensado y en 3.ª persona.
 /// - `--foto-mano`: cada arma mirando al suelo (§18.27).
+/// - `--foto-balde`: el balde colgado del asa, vacío, lleno, echando,
+///   mirando al suelo y en 3.ª persona (§18.28).
 abstract final class BowPhoto {
   /// La carpeta de `estado.txt` (null: apagado).
   static String? dir;
@@ -41,14 +45,47 @@ abstract final class BowPhoto {
   /// El guion de la mano contra el suelo (`--foto-mano`, §18.27).
   static bool ground = false;
 
+  /// El guion del balde (`--foto-balde`, §18.28).
+  static bool bucket = false;
+
   static bool get on => dir != null;
 
-  static List<PhotoStep> get steps =>
-      ground ? groundSteps : weapons ? weaponSteps : bowSteps;
+  static List<PhotoStep> get steps => bucket
+      ? bucketSteps
+      : ground
+          ? groundSteps
+          : weapons
+              ? weaponSteps
+              : bowSteps;
+
+  /// El paso de ahora (null: todavía no empieza o ya terminó).
+  static String? _name;
 
   /// Con `--foto-mano`, la cámara mira al suelo todo lo que se puede
-  /// (después de la primera foto, que mira al frente).
-  static bool get lookDown => ground && _shown >= 1;
+  /// (después de la primera foto, que mira al frente); con `--foto-balde`,
+  /// en los pasos «suelo».
+  static bool get lookDown =>
+      (ground && _shown >= 1) || (bucket && (_name?.contains('suelo') ?? false));
+
+  /// Con `--foto-balde`, la inclinación del balde que manda (null: la del
+  /// juego): a tope en los pasos «echa».
+  static double? get pourTilt => bucket && (_name?.contains('echa') ?? false)
+      ? HangPose.pourAngle
+      : null;
+
+  /// `--foto-balde` (§18.28): el balde con la boca arriba al frente, lleno,
+  /// echando, en 3.ª persona y mirando al suelo (al final: la cámara se
+  /// queda abajo).
+  static final List<PhotoStep> bucketSteps = [
+    ('inicio', LiquidItems.balde, null, null, false),
+    ('balde_frente', LiquidItems.balde, null, null, false),
+    ('balde_agua_frente', LiquidItems.baldeAgua, null, null, false),
+    ('balde_agua_echa', LiquidItems.baldeAgua, null, null, false),
+    ('balde_agua_3p', LiquidItems.baldeAgua, null, null, true),
+    ('balde_agua_echa_3p', LiquidItems.baldeAgua, null, null, true),
+    ('balde_agua_suelo', LiquidItems.baldeAgua, null, null, false),
+    ('balde_suelo', LiquidItems.balde, null, null, false),
+  ];
 
   /// `--foto-mano` (§18.27): cada arma mirando al suelo todo lo que deja
   /// la cámara (~63°), en reposo y a media pasada; la mano no debe entrar
@@ -162,6 +199,7 @@ abstract final class BowPhoto {
     if (i >= all.length) {
       if (_shown != all.length) {
         _shown = all.length;
+        _name = null;
         pose = null;
         swingT = null;
         _write('fin');
@@ -170,6 +208,7 @@ abstract final class BowPhoto {
       return;
     }
     final (name, item, p, swing, third) = all[i];
+    _name = name;
     pose = p;
     swingT = swing;
     if (i != _shown) {
