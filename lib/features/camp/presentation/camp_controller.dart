@@ -955,7 +955,6 @@ class CampController implements InventoryUiModel {
     hasTarget: false,
     hasFocus: _focus != null,
     focusInReach: _focusInReach,
-    canMount: game.marks.value.mountPrompt != null,
   );
 
   /// El brillo de borde del objetivo.
@@ -1192,10 +1191,9 @@ class CampController implements InventoryUiModel {
           // Algo delante pero lejos («acércate»): la E no hace nada; no
           // cae en llamar al ave (`mount.md` §15).
           return true;
-        case InteractChoice.mount:
         case InteractChoice.call:
         case InteractChoice.target:
-          // Montar o llamar al ave: lo hace el juego.
+          // Llamar al ave (si está lejos): lo hace el juego.
           return false;
       }
     }
@@ -1871,9 +1869,6 @@ class CampController implements InventoryUiModel {
       text = switch (_choice) {
         // Lo de otro sistema (§5.1).
         InteractChoice.focus => _focus!.label,
-        // Sin objetivo a su alcance y con el ave al lado: la E la monta,
-        // aunque no la mires de frente.
-        InteractChoice.mount => 'E  Montar',
         // Algo lejos para su acción.
         InteractChoice.approach => '${_focus!.name}  ·  acércate',
         InteractChoice.call || InteractChoice.target => null,

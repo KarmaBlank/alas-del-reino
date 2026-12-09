@@ -11,12 +11,17 @@ import '../flight/flight_physics_test.dart' show FakeWorld, radius;
 const _dt = 1 / 120;
 final _genome = BirdGenome.fromSeed(3);
 
-RideState _near({double birdZ = 1.2}) {
+RideState _near({double? birdZ}) {
   final rider = FlightState(
     position: Vector3(0, radius + 1 + 0.12, 0),
     forward: Vector3(1, 0, 0),
   );
-  final birdPos = Vector3(0, radius, birdZ).normalized();
+  // Al lado: su cuerpo a 0,4 u (`mount.md` §15.7).
+  final birdPos = Vector3(
+    0,
+    radius,
+    birdZ ?? 0.8 * _genome.bodyRadius + 0.4,
+  ).normalized();
   final bird = BirdState(
     genome: _genome,
     body: FlightState(

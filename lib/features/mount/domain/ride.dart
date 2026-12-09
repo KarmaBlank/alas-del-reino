@@ -147,16 +147,29 @@ class Ride {
 
   static const mountTime = 0.4;
 
-  /// A esta distancia (sobre el suelo, al centro del ave) aparece «E
-  /// Montar».
-  ///
-  /// Al menos [mountNear]: con el ave al lado, E la monta en vez de
-  /// llamarla (`recursos.md` §5.1).
-  static double mountReach(BirdGenome g) =>
-      math.max(0.6 + 1.6 * g.size, mountNear);
+  /// Montar se mide al cuerpo del ave, no a su centro (`mount.md` §15.7):
+  /// del viajero a la cápsula cola–pecho ([keepOutOfBird]), en planta.
+  /// Con su borde a esto o menos (~1,5 m), «E Montar»; y solo si la miras
+  /// (el objetivo bajo el punto de mira, [aimed]).
+  static const mountGap = 0.5;
 
-  /// Con el ave a esta distancia o menos, la E siempre la monta.
-  static const mountNear = 2.0;
+  /// Hasta dónde llega montar, del viajero al centro del ave en el peor
+  /// caso (la cola hacia ti): para la oferta de la E y el cono.
+  static double mountReach(BirdGenome g) =>
+      0.6 * g.size + 0.8 * g.bodyRadius + mountGap;
+
+  /// Al llamarla apunta a posarse con el pecho a esto de ti: se posa
+  /// hasta 0,4 u antes (del lado por donde llega) y [keepOutOfBird] no la
+  /// deja más cerca de ~0,2 u, así queda entre las dos, a un paso, dentro
+  /// de [mountGap].
+  static const callGap = 0.05;
+
+  /// Si la E de este paso va dirigida al ave (es el objetivo bajo el
+  /// punto de mira, `recursos.md` §5.1). Lo pone el juego antes de cada
+  /// [step]. Sin mirarla, la E no la monta ni la trae a tu lado si ya
+  /// está cerca (§15.7). Por defecto true: la física sola (pruebas,
+  /// vuelo de prueba) se comporta como siempre.
+  bool aimed = true;
 
   /// Cuánto dura subirse desde [from]: [mountTime] al lado; desde más de
   /// 1,5 u, un salto algo más largo.
@@ -217,8 +230,27 @@ class Ride {
       r.rider.isGrounded &&
       r.rider.tumble <= 0 &&
       r.bird.mode == BirdMode.waiting &&
-      _flatDistance(r.rider.position, r.bird.body.position) <
-          mountReach(r.bird.genome);
+      bodyGap(r.rider.position, r.bird) <= mountGap;
+
+  /// Del viajero en [p] al borde del cuerpo del ave posada (la cápsula
+  /// cola–pecho de [keepOutOfBird]), en planta.
+  static double bodyGap(Vector3 p, BirdState bird) {
+    final g = bird.genome;
+    final b = bird.body;
+    final up = p.normalized();
+    final rel = b.position - p;
+    final flat = rel - up * rel.dot(up);
+    final fwd = b.forward - up * b.forward.dot(up);
+    if (fwd.length2 < 1e-8) return flat.length - 0.8 * g.bodyRadius;
+    fwd.normalize();
+    final along = (-flat.dot(fwd)).clamp(-0.6 * g.size, 0.3 * g.size);
+    return (flat + fwd * along).length - 0.8 * g.bodyRadius;
+  }
+
+  /// Ya está cerca y esperando: la E sin mirarla no la llama (§15.7).
+  bool _settledNear(RideState r) =>
+      r.bird.mode == BirdMode.waiting &&
+      _flatDistance(r.rider.position, r.bird.body.position) < leaveRadius;
 
   /// Distancia sobre el suelo (sin la diferencia de altura: el lomo del
   /// ave queda más alto que el viajero).
@@ -251,7 +283,7 @@ class Ride {
 
     // E antes que la física: si en el mismo paso llega Espacio, el salto
     // no le gana a subirse.
-    if (input.interact && canMount(r)) {
+    if (input.interact && aimed && canMount(r)) {
       _startMount(r);
       return;
     }
@@ -259,7 +291,7 @@ class Ride {
     keepOutOfBird(r.rider, r.bird, walker.tuning.bodyRadius);
     switch (r.status) {
       case BirdStatus.tame:
-        if (input.interact) call(r);
+        if (input.interact && (aimed || !_settledNear(r))) call(r);
         _flyAlone(r, dt);
       case BirdStatus.wild:
         _stayAtNest(r, dt);
@@ -511,8 +543,10 @@ class Ride {
           var side = b.body.position - rider.position;
           side.addScaled(up, -side.dot(up));
           if (side.length2 < 1e-6) side = rider.forward.clone();
-          final spot =
-              rider.position + side.normalized() * (0.6 + 1.2 * b.genome.size);
+          // De frente a ti: el pecho queda a [callGap] (§15.7).
+          final g = b.genome;
+          final spot = rider.position +
+              side.normalized() * (0.3 * g.size + 0.8 * g.bodyRadius + callGap);
           final dir = spot.normalized();
           // Si nadas, se queda suspendida a tu lado (`mount.md` §18.1).
           final point = pilot.world.isWater(dir)

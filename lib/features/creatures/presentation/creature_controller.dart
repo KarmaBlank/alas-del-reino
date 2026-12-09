@@ -29,6 +29,7 @@ import '../../../core/session/test_mode.dart';
 import '../../camp/domain/test_kit.dart';
 import '../domain/creature_lod.dart';
 import '../domain/eggs.dart';
+import '../domain/follow_post.dart';
 import '../domain/follow_unstuck.dart';
 import '../domain/spawn_table.dart';
 import '../domain/mount_tuning.dart';
@@ -410,13 +411,11 @@ class CreatureController {
         cur.leaving = true;
         party.outIndex = null;
       }
-      // Lejos, la llama (la E sin objetivo); cerca ya está ahí y la E la
-      // montaría, así que no.
+      // Lejos, la llama (como la X); cerca ya está ahí, así que no.
       final bird = game.localState.bird.body.position;
-      if (game.birdStatus == BirdStatus.resting) {
-        game.callBird(); // vuelve de descansar
-      } else if (bird.distanceTo(game.localState.rider.position) > 8) {
-        game.interact();
+      if (game.birdStatus == BirdStatus.resting ||
+          bird.distanceTo(game.localState.rider.position) > 8) {
+        game.callBird(); // también vuelve de descansar
       }
       _say('Va tu ave', detail: 'E la monta');
       return;
@@ -484,7 +483,12 @@ class CreatureController {
     if (c == null || c.leaving || !c.genome.rideable) return false;
     if (c.genome.species.mount == MountKind.air || game.birdBusy) return false;
     final me = game.localState.rider.position;
-    if (c.body.center.distanceTo(me) > _mountReach(c)) return false;
+    final (_, gap) = MountPickup.nearestLink(
+      c.body.spine.pos,
+      c.body.spine.radii,
+      me,
+    );
+    if (gap > MountPickup.bodyGap) return false;
     _mount(c);
     return true;
   }
@@ -500,12 +504,25 @@ class CreatureController {
       return;
     }
     if (c.genome.species.mount == MountKind.air || game.birdBusy) return;
-    final r = 0.5 * c.genome.size;
+    // Desde el punto de su cuerpo más cercano a ti, a ≤ ~1,5 m de su borde
+    // (`mount.md` §15.7). Tímida como el ave: lo de enfrente le gana,
+    // salvo que la mires de frente y estés al lado.
+    final me = game.localState.rider.position;
+    final sp = c.body.spine;
+    final (i, _) = MountPickup.nearestLink(sp.pos, sp.radii, me);
+    final r = sp.radii[i];
+    final p = vm.Vector3(sp.pos[i * 3], sp.pos[i * 3 + 1], sp.pos[i * 3 + 2]);
+    // La oferta mide en 3D; el lomo va alto: el alcance suma esa altura
+    // para que valga ≤ [MountPickup.bodyGap] en planta.
+    final h = (p - me).dot(me.normalized());
+    final flat = r + MountPickup.bodyGap;
+    final near = math.sqrt(flat * flat + h * h);
     yield InteractOffer(
       key: 'compañera',
-      point: c.body.center.clone(),
+      point: p,
       radius: r,
-      reach: _mountReach(c) - r,
+      reach: near - r,
+      shyNear: near,
       label: 'E  Montar',
       name: c.genome.species.name,
       act: tryMount,
@@ -1736,18 +1753,32 @@ class CreatureController {
     }
     final up = me.normalized();
     final a = game.localState.active;
-    final back = -a.forward + up * -a.forward.dot(up);
-    if (back.length2 < 1e-6) back.setValues(0, 0, -1);
-    back.normalize();
-    final side = up.cross(back)..normalize();
     // Viniendo a recogerte (silbido, `combate.md` §17.10.5) corre hasta
-    // tu costado, dentro del alcance de montar; si no, a su puesto de
-    // siempre detrás y al costado, que queda fuera de ese alcance.
+    // tu costado, dentro del alcance de montar; si no, a su puesto (§7.2.1):
+    // detrás de hacia donde caminas, y quieto no te rodea ni se te pega.
     final pickup = _pickupUntil >= 0;
-    final dist = l.genome.size * 1.2 + 1.5;
-    final goal = pickup
-        ? me + side * MountPickup.gap(l.genome.size)
-        : me + back * dist + side * (dist * 0.5);
+    final vm.Vector3 goal;
+    if (pickup) {
+      final back = -a.forward + up * -a.forward.dot(up);
+      if (back.length2 < 1e-6) back.setValues(0, 0, -1);
+      back.normalize();
+      final side = up.cross(back)..normalize();
+      goal = me + side * MountPickup.gap(l.genome.size);
+    } else {
+      final (_, gap) = MountPickup.nearestLink(b.spine.pos, b.spine.radii, me);
+      goal = FollowPost.goal(
+            me: me,
+            up: up,
+            velocity: a.velocity,
+            center: b.center,
+            gap: gap,
+            dist: FollowPost.distance(
+              l.genome.size,
+              0.5 * b.spine.restLength,
+            ),
+          ) ??
+          b.center.clone();
+    }
     // La nadadora te sigue también en altura, un poco más abajo que tú
     // (§18.1); las demás, por el suelo.
     final swims = l.genome.species.aquatic;

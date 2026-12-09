@@ -19,7 +19,10 @@ RideState _onGround({Vector3? birdAt}) {
     position: Vector3(0, radius + 1 + 0.12, 0),
     forward: Vector3(1, 0, 0),
   );
-  final birdPos = (birdAt ?? Vector3(0, radius, 1.2)).normalized();
+  // Al lado: su cuerpo a 0,4 u (`mount.md` §15.7).
+  final birdPos = (birdAt ??
+          Vector3(0, radius, 0.8 * _genome.bodyRadius + 0.4))
+      .normalized();
   final bird = BirdState(
     genome: _genome,
     body: FlightState(
@@ -162,8 +165,10 @@ void main() {
     expect(r.bird.mode, BirdMode.waiting);
     printOnFailure('ave a ${r.bird.body.position.distanceTo(r.rider.position)} '
         'alt ${_altitude(r.bird.body)}');
-    expect(r.bird.body.position.distanceTo(r.rider.position),
-        inInclusiveRange(1.2, 2.8));
+    // A un paso: su cuerpo dentro del alcance de montar, sin quedar
+    // pegada (`mount.md` §15.7).
+    expect(Ride.bodyGap(r.rider.position, r.bird),
+        inInclusiveRange(0.15, Ride.mountGap));
     expect(ride.canMount(r), isTrue);
   });
 

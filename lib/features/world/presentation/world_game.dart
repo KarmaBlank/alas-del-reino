@@ -482,6 +482,10 @@ class WorldGame {
   bool _actionLatch = false;
   bool _interactLatch = false;
 
+  /// La E de [_interactLatch] va al ave bajo el punto de mira (`mount.md`
+  /// §15.7): solo así la monta.
+  bool _interactAimed = false;
+
   /// X: llamar al ave en el siguiente paso (`mount.md` §15).
   bool _callLatch = false;
 
@@ -794,7 +798,12 @@ class WorldGame {
   }
 
   /// E: montar, bajar o llamar al ave (lo recibe el siguiente paso).
-  void interact() => _interactLatch = true;
+  /// [aimed]: el ave es el objetivo bajo el punto de mira; sin eso no la
+  /// monta, y si ya está cerca tampoco la llama (`mount.md` §15.7).
+  void interact({bool aimed = false}) {
+    _interactLatch = true;
+    _interactAimed = _interactAimed || aimed;
+  }
 
   /// Llama al ave (X): viene rapidito a donde estás (`mount.md` §15).
   void callBird() => _callLatch = true;
@@ -1462,6 +1471,7 @@ class WorldGame {
           _ride.call(_sim);
           _callLatch = false;
         }
+        _ride.aimed = _interactAimed || birdDemo;
         _ride.step(
           _sim,
           input.copyWith(
@@ -1476,6 +1486,7 @@ class WorldGame {
         );
         _actionLatch = false;
         _interactLatch = false;
+        _interactAimed = false;
         _dodgeLatch = false;
         _stepHealth(_clock.step);
       }

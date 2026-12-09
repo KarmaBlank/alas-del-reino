@@ -254,9 +254,10 @@ sobre él). Reemplaza al rayo de 1ª persona y al cono de 70° de 3ª.
   para monturas), el aviso dice solo el nombre con «acércate»
   («Rama  ·  acércate») y la E no lo toca.
 - **La E hace solo la acción del objetivo** (a su alcance). Sin
-  objetivo a su alcance, la E solo sirve para el ave: la monta si está a
-  **≤ 2 u**, o la llama si está más lejos (como siempre). Lo mismo con
-  **X** en el control. Montado, la E baja como siempre. Las invitaciones
+  objetivo a su alcance, la E solo llama al ave si está lejos (a > 16 u;
+  `mount.md` §15.7). Montar el ave o la compañera es la acción de su
+  objetivo: solo bajo el punto de mira y a ≤ 0,5 u de su cuerpo. La
+  **X** en el control llama al ave. Montado, la E baja como siempre. Las invitaciones
   a duelo y los paneles abiertos siguen teniendo la E primero.
   - **Ave tímida (`mount.md` §15.4, Borrador 2026-12-07)**: el ave cede
     ante cualquier otro objetivo en el cono, salvo que la mires de

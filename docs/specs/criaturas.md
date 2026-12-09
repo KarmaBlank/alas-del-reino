@@ -990,7 +990,8 @@ lento). En la fase 6 su advertencia abre la zona de pelea.
 
 - **Seguir**: va a un punto detrás y al costado del jugador, a
   `1,5 + 1,2 × tamaño` u. Si el jugador se para, ella se para cerca y
-  hace gestos (olfatea, se sienta, mira lo que mira el jugador).
+  hace gestos (olfatea, se sienta, mira lo que mira el jugador). El
+  puesto exacto está en §7.2.1.
   Esquiva al jugador con un radio de separación (nunca se le mete
   debajo).
 - Va **a pie, nadando o volando** según su tipo y lo que hay: una
@@ -1011,9 +1012,35 @@ lento). En la fase 6 su advertencia abre la zona de pelea.
   - Al acercarse a su puesto (< 1 u) o al avanzar, vuelve a empezar.
   - Test: `follow_unstuck_test.dart`.
 
+#### 7.2.1 Cerca, pero no tan cerca (2026-12-09)
+
+Pedido del dueño tras probar v0.4.0: «si se va a acercar que se acerque,
+pero no tan cerca». Antes, el puesto salía de hacia dónde mira el
+jugador. Al girar quieto, ella daba la vuelta a tu alrededor y pasaba a
+tu costado o por delante. Ahora (`FollowPost`):
+
+- **Caminando** (> 0,6 u/s): el puesto queda detrás de **hacia donde
+  caminas**, no de hacia donde miras. Va del costado en que ya está, así
+  no te cruza por delante.
+- **Quieto**:
+  - si ya está a ≤ 1,6 × su distancia de ti, **se queda donde está**: no
+    te rodea ni se te pone delante;
+  - si está más lejos, viene derecho desde donde está y para a su
+    distancia, de su lado.
+- **Nunca para más cerca de 0,8 u (~2,7 m)** de ti, al borde de su
+  cuerpo. Su distancia es `max(1,5 + 1,2 × tamaño, 0,8 + media
+  columna)`.
+  - Si te le acercas tú (para montarla), no se aparta.
+- Montarla con E: solo si es el objetivo bajo el punto de mira y estás a
+  ≤ 0,5 u (~1,5 m) del borde de su cuerpo (`mount.md` §15.7).
+  - El silbido que viene a recogerte (`combate.md` §17.10.5) no cambia:
+    corre a tu costado y te monta sola.
+- Test: `follow_post_test.dart`.
+
 ### 7.3 Montar
 
-- **E cerca** de una montable: el viajero sube (salto corto hacia la
+- **E mirándola y cerca** de una montable (≤ 0,5 u de su cuerpo, bajo el
+  punto de mira; `mount.md` §15.7): el viajero sube (salto corto hacia la
   montura de 0,35 s; IK de las piernas a los costados del lomo).
 - **Va sentado a horcajadas**, con la misma pose que en el ave
   (`TravelerModel.update(riding: true)`: piernas abiertas a los

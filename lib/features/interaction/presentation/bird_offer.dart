@@ -2,8 +2,9 @@ import '../../mount/domain/ride.dart';
 import '../../world/presentation/world_game.dart';
 import '../domain/interact_target.dart';
 
-/// El ave como objetivo único de la E (`recursos.md` §5.1): si es el
-/// objetivo, la E la monta (si está al lado y esperando) o la llama.
+/// El ave como objetivo único de la E (`recursos.md` §5.1): solo si es el
+/// objetivo bajo el punto de mira, la E la monta (a ≤ [Ride.mountGap] de
+/// su cuerpo y esperando) o la llama (`mount.md` §15.7).
 /// Salvaje, la E le da las bayas con [feed] (`mount.md` §16);
 /// descansando, no está.
 Iterable<InteractOffer> birdOffers(
@@ -42,8 +43,10 @@ Iterable<InteractOffer> birdOffers(
     shyNear: Ride.mountReach(bird.genome) + bird.genome.groundOffset,
     label: canMount ? 'E  Montar' : 'E  Llamar al ave',
     name: 'Ave',
+    // Es el objetivo bajo el punto de mira: la E va a ella (montarla al
+    // lado, llamarla de lejos; `mount.md` §15.7).
     act: () {
-      game.interact();
+      game.interact(aimed: true);
       return true;
     },
   );

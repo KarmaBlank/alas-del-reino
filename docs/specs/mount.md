@@ -461,10 +461,11 @@ dos cambios:
   la E la monta** aunque no la mires de frente: es tu montura (prueba de
   26b15b8, 2026-12-08). Antes, en ese caso, el aviso decía «E Montar» y
   la E no hacía nada.
+  - **Reemplazado el 2026-12-09 (§15.7)**: ya no se monta sin mirarla.
 - **El aviso y la E usan la misma regla** (`InteractChoice`, en este
-  orden): lo de la fase 3 al alcance; lo de otro sistema al alcance;
-  montar el ave si se puede; «acércate» (la E no hace nada); llamar al
-  ave. Lo que dice el aviso es lo que hace la E.
+  orden): lo de la fase 3 al alcance; lo de otro sistema al alcance
+  (montar es uno de esos desde §15.7); «acércate» (la E no hace nada);
+  llamar al ave. Lo que dice el aviso es lo que hace la E.
   Test: `interact_rule_test.dart`.
 
 ### 15.5 Pruebas
@@ -500,6 +501,47 @@ dos cambios:
   también al ave.
 - `world/presentation/world_game.dart`: `callBird()`, aplicado en el
   paso fijo antes de `Ride.step`.
+- Sin probar aún en el juego.
+
+### 15.7 Montar solo lo que miras, y de cerca (2026-12-09)
+
+Nota del dueño tras probar v0.4.0: «si se va a acercar que se acerque,
+pero no tan cerca. Se me pone al lado y sale el prompt de montar cuando
+intento recoger otra cosa que tengo enfrente; como el ave se movía atrás
+mío, prioriza el ave. Y para montarme tengo que estar más cerca».
+
+- **Sin regla aparte por cercanía.** El ave y la compañera montable son
+  objetivos más de la E (`recursos.md` §5.1 y §5.1.1). Solo se montan si
+  son **el objetivo bajo el punto de mira**. Si están detrás o a un lado,
+  fuera de la vista, no sale «E Montar». Se quitó `InteractChoice.mount`,
+  que montaba el ave al lado aunque miraras otra cosa (§15.4).
+- **Lo de enfrente gana**: las dos son ofertas tímidas (`shyNear`).
+  Ceden ante cualquier otro objetivo en el cono, salvo que las mires de
+  frente y estés a su alcance de montar.
+- **Alcance: ~1,5 m de su cuerpo** (`Ride.mountGap` =
+  `MountPickup.bodyGap` = **0,5 u**), medido en planta:
+  - el ave: hasta su cápsula cola–pecho (`Ride.bodyGap`, la misma de
+    `keepOutOfBird`);
+  - la compañera: hasta el borde del eslabón de su columna más cercano
+    (`MountPickup.nearestLink`).
+  - Antes: ≥ 2 u al centro del ave y 1,2 + 1,6 × tamaño al centro de la
+    compañera.
+- **La E sin mirarla no la trae a tu lado.** Sin objetivo bajo la mira,
+  la E ya no llama al ave si está esperando a < 16 u (el radio de
+  §15.1): ya está ahí. Esto la traía a tu lado al fallar la E sobre
+  algo. Más lejos, la E sin objetivo la sigue llamando. La X sigue igual.
+  - Cómo: `WorldGame.interact(aimed:)` y `Ride.aimed`. La oferta del ave
+    pasa `aimed: true`; la E sin objetivo, false.
+- **Llamada (X)**: se posa de frente con el pecho a ~0,2–0,45 u de ti
+  (`Ride.callGap`), a un paso y dentro del alcance. Antes se posaba a
+  0,6 + 1,2 × tamaño de su centro.
+- Lo que te sigue se queda más lejos: `criaturas.md` §7.2.1. El ave ya
+  se posaba a 8 u (§15.1).
+- Tests:
+  - `mount_near_test.dart`: a 0,4 u monta y a 0,7 u no; sin mirarla y
+    cerca, la E no la monta ni la llama; lejos sí la llama.
+  - `interact_rule_test.dart`: no hay elección «montar».
+  - `ride_test.dart`: la llamada la deja a un paso.
 - Sin probar aún en el juego.
 
 ## 16. El ave deja de ser obligatoria (Aprobado, 2026-12-07)
