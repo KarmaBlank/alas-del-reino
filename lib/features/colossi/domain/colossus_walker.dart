@@ -188,6 +188,13 @@ class ColossusWalker {
 
   /// Avanza [dt] (en pasos fijos de [step]).
   void update(double dt) {
+    if (_stale) {
+      // Vuelve de avanzar barato: acomoda los pies donde está.
+      _stale = false;
+      _coastAcc = 0;
+      _placeFeetAtStart();
+      _pose(0);
+    }
     _acc += math.min(dt, 0.25);
     while (_acc >= step) {
       _acc -= step;
@@ -195,8 +202,44 @@ class ColossusWalker {
     }
   }
 
+  /// Avance barato lejos de la vista (`colosales.md` §12.5): una vez por
+  /// segundo corre por su ruta (distancia, rumbo y centro), sin pies,
+  /// marcos ni rebote. El próximo [update] acomoda los pies.
+  void coast(double dt) {
+    _coastAcc += math.min(dt, 0.25);
+    if (_coastAcc < 1) return;
+    final h = _coastAcc;
+    _coastAcc = 0;
+    _time += h;
+    _advance(h);
+    _coastPose();
+    _stale = true;
+  }
+
+  bool _stale = false;
+  double _coastAcc = 0;
+
+  /// El centro sin pies (avance barato): sobre el suelo, a la altura de
+  /// la cadera.
+  void _coastPose() {
+    _up.setFrom(_dir);
+    _f.setFrom(_fwd);
+    _dir.crossInto(_fwd, _right);
+    _right.normalize();
+    _origin
+      ..setFrom(_dir)
+      ..scale(ground(_dir) + scale * ColossusShape.hipHeight);
+  }
+
   void _step(double dt) {
     _time += dt;
+    _advance(dt);
+    _stepFeet();
+    _pose(dt);
+  }
+
+  /// Rapidez, recorrido y rumbo de un paso de [dt].
+  void _advance(double dt) {
     // Arranca y frena en ~5 s; frena al final de la ruta.
     final left = route.length - distance;
     final cruise = speed * pace;
@@ -224,8 +267,6 @@ class ColossusWalker {
     final turn = ang.clamp(-maxTurn * dt, maxTurn * dt);
     _rotateAbout(_fwd, _dir, turn);
     _yawRate += (turn / dt - _yawRate) * (1 - math.exp(-2 * dt));
-    _stepFeet();
-    _pose(dt);
   }
 
   /// La tangente (unitaria) de la ruta en [s], en el plano de [_dir].
@@ -573,5 +614,127 @@ class ColossusWalker {
       }
     }
     return out;
+  }
+}
+
+/// Un titán de mar o de cielo (`colosales.md` §12.3): mismo esqueleto y
+/// mismas rutas que [ColossusWalker], pero sin pisar. El de mar flota con
+/// el agua justo bajo la plaza ([waterY], en el marco del cuerpo ya
+/// escalado) y rema; el de cielo vuela a 700 u sobre el mar o 450 u sobre
+/// el suelo y bate las aletas. [ground] es el suelo (el del cielo lo usa
+/// para no bajar de más); [seaRadius], el radio del nivel del mar.
+class ColossusFloater extends ColossusWalker {
+  ColossusFloater(
+    super.route,
+    super.ground, {
+    required this.flies,
+    required this.seaRadius,
+    this.waterY = 0,
+    super.speed,
+    super.start,
+    super.scale,
+  });
+
+  final bool flies;
+  final double seaRadius, waterY;
+
+  /// Alto de vuelo sobre el mar y mínimo sobre el suelo (u).
+  static const skyHeight = 700.0, skyClear = 450.0;
+
+  /// Radio del origen del cuerpo (y = 0) ahora, suavizado.
+  double _alt = -1;
+
+  /// Radio que quiere el origen del cuerpo en [d].
+  double _targetAlt(Vector3 d) => flies
+      // Con margen para el vaivén (sube y baja ~6 u).
+      ? math.max(seaRadius + skyHeight, ground(d) + skyClear + 12 * scale)
+      : seaRadius - waterY;
+
+  @override
+  void _placeFeetAtStart() {}
+
+  @override
+  void _stepFeet() {}
+
+  @override
+  void _coastPose() {
+    final t = _targetAlt(_dir);
+    _alt = _alt < 0 ? t : _alt + (t - _alt) * 0.15;
+    _up.setFrom(_dir);
+    _f.setFrom(_fwd);
+    _dir.crossInto(_fwd, _right);
+    _right.normalize();
+    _origin
+      ..setFrom(_dir)
+      ..scale(_alt + scale * ColossusShape.hipHeight);
+  }
+
+  @override
+  void _pose(double dt) {
+    // Mira ~300 u adelante: sube antes de llegar a la loma.
+    final target = math.max(
+      _targetAlt(_dir),
+      _targetAlt(route.at(distance + 300)),
+    );
+    _alt = _alt < 0 || dt == 0
+        ? (_alt < 0 ? target : _alt)
+        : _alt + (target - _alt) * (1 - math.exp(-0.15 * dt));
+    _dir.crossInto(_fwd, _right); // derecha = arriba × adelante
+    _right.normalize();
+    // Vaivén: el de mar cabecea con las olas; el de cielo se inclina al
+    // girar y sube y baja despacio.
+    final pitch = flies
+        ? 0.03 * math.sin(_time * 0.21)
+        : 0.015 * math.sin(_time * 0.5);
+    final roll = flies
+        ? (_yawRate * 25).clamp(-0.25, 0.25)
+        : 0.012 * math.sin(_time * 0.37);
+    final bob = flies
+        ? 6 * math.sin(_time * 0.25) * scale
+        : 0.8 * math.sin(_time * 0.6) * scale;
+    _f
+      ..setFrom(_fwd)
+      ..addScaled(_dir, pitch)
+      ..normalize();
+    _right
+      ..addScaled(_dir, roll)
+      ..normalize();
+    _f.crossInto(_right, _up);
+    _up.normalize();
+    _up.crossInto(_f, _right);
+    _right.normalize();
+    _origin
+      ..setFrom(_dir)
+      ..scale(_alt + bob)
+      ..addScaled(_up, scale * ColossusShape.hipHeight);
+    // Aletas: reman (mar, 10 s) o baten (cielo, 14 s); las de adelante
+    // y las de atrás, en contra.
+    final cycle = flies ? 14.0 : 10.0;
+    final reach = (ColossusShape.upper + ColossusShape.lower) * scale * 0.92;
+    for (var k = 0; k < 4; k++) {
+      final sd = ColossusShape.side(k), fr = ColossusShape.front(k);
+      final p = 2 * math.pi * _time / cycle + (fr > 0 ? 0 : math.pi * 0.6);
+      _local(
+        sd * (scale * ColossusShape.hipX),
+        scale * ColossusShape.hipHeight,
+        fr * (scale * ColossusShape.hipZ),
+        _a,
+      );
+      // Dirección de la aleta en el cuerpo: (afuera, arriba, adelante).
+      final (ox, oy, oz) = flies
+          ? (0.95, 0.4 * math.sin(p) - 0.05, -0.15 + 0.05 * math.cos(p))
+          : (0.75, -0.45 + 0.2 * math.sin(p), 0.35 * math.cos(p) * fr);
+      _b
+        ..setFrom(_right)
+        ..scale(sd * ox)
+        ..addScaled(_up, oy)
+        ..addScaled(_f, oz)
+        ..normalize();
+      _feet[k]
+        ..setFrom(_a)
+        ..addScaled(_b, reach);
+      _base[k].setFrom(_feet[k]);
+    }
+    _writeFrames();
   }
 }

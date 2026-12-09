@@ -14,7 +14,7 @@ import '../data/colossus_mesh.dart';
 /// lejos, liviana y sin sombra) que se funden por distancia, y una tanda
 /// instanciada de polvo. ≤ 4 llamadas de dibujo; casi siempre 1.
 class ColossusView {
-  ColossusView(this.data) {
+  ColossusView(this.data, {bool skyShadow = false}) {
     final skin = Skin();
     for (var j = 0; j < data.rest.length ~/ 12; j++) {
       final node = Node(name: 'colosal-j$j');
@@ -39,6 +39,75 @@ class ColossusView {
       ..layers = RenderLayers.clouds
       ..visible = false;
     root.add(_dustNode);
+    if (skyShadow) {
+      _shadowNode = Node(
+        name: 'colosal-sombra',
+        mesh: Mesh(_disc(), _shadowMat),
+      )
+        ..shadowCastingMode = ShadowCastingMode.off
+        ..layers = RenderLayers.clouds
+        ..visible = false;
+      root.add(_shadowNode!);
+    }
+  }
+
+  /// La sombra del de cielo (`colosales.md` §12.3): una mancha oscura y
+  /// suave en el suelo (1 dibujo).
+  Node? _shadowNode;
+  final _shadowMat = UnlitMaterial()
+    ..alphaMode = AlphaMode.blend
+    ..baseColorFactor = vm.Vector4(0.05, 0.08, 0.16, 0.14);
+
+  /// Pone la sombra en [at] (en el suelo), con [up] y el rumbo [forward],
+  /// de [radius] u; se funde con la distancia de [camera] como el cuerpo.
+  void shadow(
+    vm.Vector3 at,
+    vm.Vector3 up,
+    vm.Vector3 forward,
+    double radius,
+    vm.Vector3 camera,
+  ) {
+    final node = _shadowNode;
+    if (node == null) return;
+    final d = camera.distanceTo(at);
+    final a = 1 - ((d - farIn) / (farOut - farIn)).clamp(0.0, 1.0);
+    node.visible = a > 0.002;
+    if (!node.visible) return;
+    _shadowMat.baseColorFactor = vm.Vector4(0.05, 0.08, 0.16, 0.14 * a);
+    final f = (forward - up * forward.dot(up))..normalize();
+    final r = up.cross(f)..normalize();
+    // Un poco más larga que ancha, como el cuerpo.
+    node.localTransform = vm.Matrix4.columns(
+      vm.Vector4(r.x, r.y, r.z, 0) * radius,
+      vm.Vector4(up.x, up.y, up.z, 0),
+      vm.Vector4(f.x, f.y, f.z, 0) * (radius * 1.2),
+      vm.Vector4(at.x, at.y, at.z, 1),
+    );
+  }
+
+  /// Tres discos de radio 1 (1, 0,75, 0,5) en una sola malla: al
+  /// superponerse, el centro queda más oscuro y el borde suave.
+  static MeshGeometry _disc() {
+    final m = MeshArrays();
+    final w = vm.Vector3(1, 1, 1);
+    const n = 24;
+    for (final s in const [1.0, 0.75, 0.5]) {
+      final c = vm.Vector3(0, 0.01 * (1 - s), 0);
+      for (var k = 0; k < n; k++) {
+        final a0 = k * 2 * math.pi / n, a1 = (k + 1) * 2 * math.pi / n;
+        final a = vm.Vector3(math.cos(a0) * s, c.y, math.sin(a0) * s);
+        final b = vm.Vector3(math.cos(a1) * s, c.y, math.sin(a1) * s);
+        m.tri(c, b, a, w, w, w);
+      }
+    }
+    return MeshGeometry.fromArrays(
+      positions: m.positions,
+      normals: m.normals,
+      colors: m.colors,
+      indices: m.indices,
+      bounds: m.bounds,
+      retainCpuData: false,
+    );
   }
 
   /// Distancias del fundido (§7.2): cerca ↔ lejos, y lejos ↔ nada (antes
@@ -71,7 +140,8 @@ class ColossusView {
   int get drawCost =>
       (_near.visible ? 1 : 0) +
       (_far.visible ? 1 : 0) +
-      (_dustNode.visible ? 1 : 0);
+      (_dustNode.visible ? 1 : 0) +
+      ((_shadowNode?.visible ?? false) ? 1 : 0);
 
   static PhysicallyBasedMaterial _skinMaterial() => PhysicallyBasedMaterial()
     ..baseColorFactor = vm.Vector4(1, 1, 1, 1)

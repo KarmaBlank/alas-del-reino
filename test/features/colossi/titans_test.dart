@@ -95,7 +95,7 @@ void main() {
 
     test('JSON de ida y vuelta', () {
       final book = TitanBook();
-      book[ColossusKind.escarcha]
+      book['escarcha@3']
         ..seen = true
         ..tamed = true
         ..order = TitanOrder.ir
@@ -104,15 +104,20 @@ void main() {
         ..at = Vector3(1, 0, 0)
         ..heading = Vector3(0, 0, 1);
       final back = TitanBook.fromJson(book.toJson());
-      final b = back[ColossusKind.escarcha];
+      final b = back['escarcha@3'];
       expect(b.seen && b.tamed && b.paused, isTrue);
       expect(b.order, TitanOrder.ir);
       expect(b.holds, isTrue);
       expect(b.target, Vector3(0, 1, 0));
       expect(b.at, Vector3(1, 0, 0));
       expect(b.heading, Vector3(0, 0, 1));
-      expect(back[ColossusKind.tortuga].tamed, isFalse);
-      expect(TitanBook.fromJson('basura')[ColossusKind.arboleda].seen, false);
+      expect(back['tortuga'].tamed, isFalse);
+      expect(back['escarcha@4'].seen, isFalse);
+      expect(TitanBook.fromJson('basura')['arboleda@1'].seen, false);
+      // La especie sale del id (§12.1).
+      expect(TitanIds.kindOf('isla@100'), ColossusKind.isla);
+      expect(TitanIds.kindOf('tortuga'), ColossusKind.tortuga);
+      expect(TitanIds.kindOf('nadie@3'), isNull);
     });
 
     test('ir hacia donde miras: 2,5 km por la superficie', () {
@@ -125,9 +130,10 @@ void main() {
   });
 
   group('Plazas y obra del lomo (colosales.md §11.3)', () {
-    test('los tres tienen plaza plana; solo la tortuga lleva pueblo', () {
+    test('todos tienen plaza plana; solo la tortuga lleva pueblo', () {
       for (final k in ColossusKind.values) {
-        expect(k.plaza, greaterThan(0.4));
+        // Plana y ancha: ≥ 35 u de radio a lo ancho (§11.3, §12.2).
+        expect(k.shellW * k.plaza * k.scale, greaterThanOrEqualTo(35));
         expect(k.hasTown, k == ColossusKind.tortuga);
         final col = ColossusCollider(k);
         final s = k.scale;
@@ -157,6 +163,9 @@ void main() {
       // En la Arboleda el centro sí se puede (sin pueblo).
       expect(TitanDeck.guard(ColossusKind.arboleda.name, 0, 0), isNull);
       expect(TitanDeck.guard('nadie', 0, 0), isNull);
+      // Por id: la guarda reconoce la especie (§12.7).
+      expect(TitanDeck.guard('manta@201', 500, 0), isNotNull);
+      expect(TitanDeck.guard('manta@201', 0, 0), isNull);
     });
 
     test('la piedra: malla chica, cerrada hacia afuera', () {
@@ -281,16 +290,53 @@ void main() {
       home = map.continents[map.cellOf(s.x, s.y, s.z)];
     });
 
-    test('siempre dos más que la tortuga, aunque falten continentes', () {
-      final others = ColossusPlan.others(map, 42, home);
-      expect(others.length, ColossusPlan.othersMax);
-      // Si todos los corredores fueran del continente de inicio, igual.
-      final all = ColossusPlan.others(map, 42, -1);
-      expect(all.length, ColossusPlan.othersMax);
-      expect({for (final (k, _) in all) k}.length, 2);
+    void expectPlanet(TerrainCostMap m, int seed, int h) {
+      final lands = ColossusPlan.lands(m, seed, h);
+      final seas = ColossusPlan.seas(m, seed);
+      final skies = ColossusPlan.skies(seed, m.planetRadius);
+      // ignore: avoid_print
+      print(
+        'semilla $seed: ${m.corridors.length} corredores · '
+        '${[for (final t in [...lands, ...seas, ...skies]) '${t.id} ${t.route.length.round()} u']}',
+      );
+      // Uno por continente con corredor, salvo el de la tortuga (§12.1).
+      final others = {...m.corridors.keys}..remove(h);
+      expect(lands.length, greaterThanOrEqualTo(others.length - 1));
+      expect(lands.length, lessThanOrEqualTo(others.length));
+      for (final t in lands) {
+        expect(t.kind.realm, TitanRealm.tierra);
+        final p = t.route.points.first;
+        expect(m.continents[m.cellOf(p.x, p.y, p.z)], isNot(h));
+      }
+      expect(seas.length, ColossusPlan.seaCount);
+      for (final t in seas) {
+        expect(t.kind.realm, TitanRealm.mar);
+        for (final p in t.route.points) {
+          expect(m.standable(m.cellOf(p.x, p.y, p.z), ColossusGait.ocean),
+              isTrue);
+        }
+      }
+      for (var i = 0; i < seas.length; i++) {
+        for (var j = i + 1; j < seas.length; j++) {
+          final a = seas[i].route.points.first, b = seas[j].route.points.first;
+          expect(TitanCourse.arc(a, b, m.planetRadius), greaterThan(3000));
+        }
+      }
+      expect(skies.length, ColossusPlan.skyCount);
+      expect({for (final t in skies) t.kind}.length, 2);
+      final ids = [for (final t in [...lands, ...seas, ...skies]) t.id];
+      expect(ids.toSet().length, ids.length);
+    }
+
+    test('en todo el planeta: tierra por continente, mar y cielo', () {
+      expectPlanet(map, 42, home);
+      // Mismo planeta, mismos titanes.
+      final again = ColossusPlan.lands(map, 42, home);
+      expect([for (final t in again) t.id],
+          [for (final t in ColossusPlan.lands(map, 42, home)) t.id]);
     });
 
-    test('cuatro semillas más: siempre tres titanes', () {
+    test('cuatro semillas más: titanes en todo el planeta', () {
       for (final seed in [1, 2, 99, 1234]) {
         var config = PlanetConfig(seed: seed);
         final atlas = AtlasBuilder.build(config);
@@ -300,13 +346,7 @@ void main() {
           zones: ProtectedZones.fromAtlas(atlas),
         );
         final s = TerrainSampler.startDirection.normalized();
-        final h = m.continents[m.cellOf(s.x, s.y, s.z)];
-        final others = ColossusPlan.others(m, seed, h);
-        // ignore: avoid_print
-        print(
-          'semilla $seed: ${[for (final (k, r) in others) '${k.label} ${r.length.round()} u']}',
-        );
-        expect(others.length, ColossusPlan.othersMax);
+        expectPlanet(m, seed, m.continents[m.cellOf(s.x, s.y, s.z)]);
       }
     });
 

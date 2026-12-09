@@ -2,6 +2,10 @@ import 'dart:math' as math;
 
 import 'package:vector_math/vector_math.dart';
 
+/// Los tres reinos de los titanes (`colosales.md` §12). El nombre va al
+/// guardado: no renombrar.
+enum TitanRealm { tierra, mar, cielo }
+
 /// Las especies de colosales de tierra (`colosales.md` §9.4). Todas usan
 /// el esqueleto de cuatro patas de `ColossusWalker` con su escala; cambian
 /// el caparazón, los colores y lo que crece encima. El nombre del valor va
@@ -43,10 +47,91 @@ enum ColossusKind {
     rimY: 92,
     topY: 210,
     plaza: 0.45,
+  ),
+
+  /// Cresta de piedra: larga y angosta, con una fila de lajas de roca a lo
+  /// largo del lomo (§12.2).
+  cresta(
+    'Cresta de piedra',
+    scale: 1.15,
+    shellW: 95,
+    shellL: 190,
+    rimY: 90,
+    topY: 190,
+    plaza: 0.4,
+  ),
+
+  /// Duna andante: muy baja y ancho, color arena, con matas secas.
+  duna(
+    'Duna andante',
+    scale: 1.2,
+    shellW: 150,
+    shellL: 165,
+    rimY: 78,
+    topY: 150,
+    plaza: 0.5,
+  ),
+
+  /// Isla nadadora (mar): ancha y chata; asoma como una isla con pasto y
+  /// rocas. Aletas.
+  isla(
+    'Isla nadadora',
+    realm: TitanRealm.mar,
+    fins: true,
+    scale: 1.3,
+    shellW: 160,
+    shellL: 185,
+    rimY: 80,
+    topY: 160,
+    plaza: 0.55,
+  ),
+
+  /// Caracola errante (mar): caparazón en cono alto que asoma como un
+  /// peñón. Aletas.
+  caracola(
+    'Caracola errante',
+    realm: TitanRealm.mar,
+    fins: true,
+    cone: 0.85,
+    scale: 1.2,
+    shellW: 110,
+    shellL: 120,
+    rimY: 85,
+    topY: 260,
+    plaza: 0.3,
+  ),
+
+  /// Manta de nubes (cielo): muy chata y ancha, aletas enormes.
+  manta(
+    'Manta de nubes',
+    realm: TitanRealm.cielo,
+    fins: true,
+    scale: 1.2,
+    shellW: 190,
+    shellL: 150,
+    rimY: 85,
+    topY: 120,
+    plaza: 0.6,
+  ),
+
+  /// Ballena de viento (cielo): larga y alta, cola larga.
+  ballena(
+    'Ballena de viento',
+    realm: TitanRealm.cielo,
+    fins: true,
+    scale: 1.15,
+    shellW: 100,
+    shellL: 210,
+    rimY: 88,
+    topY: 175,
+    plaza: 0.45,
   );
 
   const ColossusKind(
     this.label, {
+    this.realm = TitanRealm.tierra,
+    this.fins = false,
+    this.cone = 0,
     required this.scale,
     required this.shellW,
     required this.shellL,
@@ -56,6 +141,15 @@ enum ColossusKind {
   });
 
   final String label;
+
+  /// Tierra, mar o cielo (§12).
+  final TitanRealm realm;
+
+  /// Aletas (paletas chatas) en vez de patas con pie (mar y cielo).
+  final bool fins;
+
+  /// Caparazón: 0 cúpula, 1 cono (§12.2).
+  final double cone;
 
   /// Tamaño respecto de las medidas base de `ColossusShape`.
   final double scale;
@@ -72,10 +166,21 @@ enum ColossusKind {
   double get height => topY * scale;
 
   /// Medio ancho para los desvíos (u, escalado): el pie más afuera.
-  double get halfWidth => 140 * scale;
+  double get halfWidth => math.max(140.0, shellW + 20) * scale;
+
+  /// Alto del caparazón (0–1 sobre el borde) a la fracción radial [u]:
+  /// cúpula, o cono con [cone].
+  double profile(double u) {
+    final dome = math.sqrt(math.max(0.0, 1 - u * u));
+    return cone == 0 ? dome : dome * (1 - cone) + (1 - u) * cone;
+  }
 
   /// Altura de la plaza (marco del cuerpo, escala 1).
-  double get plazaY => rimY + (topY - rimY) * math.sqrt(1 - plaza * plaza);
+  double get plazaY => rimY + (topY - rimY) * profile(plaza);
+
+  /// Las especies de [realm], en orden.
+  static List<ColossusKind> of(TitanRealm realm) =>
+      [for (final k in values) if (k.realm == realm) k];
 
   /// Solo la tortuga lleva el pueblo del lomo (§10).
   bool get hasTown => this == ColossusKind.tortuga;
@@ -112,7 +217,7 @@ enum ColossusKind {
   double? shellTop(double x, double z) {
     final u = radial(x, z);
     if (u >= 1) return null;
-    final dome = rimY + (topY - rimY) * math.sqrt(1 - u * u);
+    final dome = rimY + (topY - rimY) * profile(u);
     return plaza > 0 ? math.min(dome, plazaY) : dome;
   }
 
@@ -120,9 +225,12 @@ enum ColossusKind {
   /// la cima, [phi] alrededor (0 adelante). [bump] la agranda.
   Vector3 domeAt(double theta, double phi, [double bump = 0]) {
     final s = math.sin(theta);
+    final c = math.cos(theta);
+    // El cono, solo sobre el borde (lo de abajo sigue la cúpula).
+    final h = cone == 0 || c < 0 ? c : c * (1 - cone) + (1 - s) * cone;
     return Vector3(
       (shellW + bump) * s * math.sin(phi),
-      rimY + (topY - rimY + bump) * math.cos(theta),
+      rimY + (topY - rimY + bump) * h,
       (shellL + bump) * s * math.cos(phi),
     );
   }

@@ -80,24 +80,36 @@ class TitanBond {
 
 /// Los titanes de un mundo (`titanes.json`).
 class TitanBook {
-  final Map<ColossusKind, TitanBond> bonds = {
-    for (final k in ColossusKind.values) k: TitanBond(),
-  };
+  /// Por id de titán (§12.1: `especie@n`; la tortuga de inicio, `tortuga`).
+  final Map<String, TitanBond> bonds = {};
 
-  TitanBond operator [](ColossusKind k) => bonds[k]!;
+  TitanBond operator [](String id) => bonds.putIfAbsent(id, TitanBond.new);
 
   Map<String, Object?> toJson() => {
-    'version': 1,
-    for (final e in bonds.entries) e.key.name: e.value.toJson(),
+    'version': 2,
+    for (final e in bonds.entries) e.key: e.value.toJson(),
   };
 
   static TitanBook fromJson(Object? m) {
     final book = TitanBook();
     if (m is! Map) return book;
-    for (final k in ColossusKind.values) {
-      book.bonds[k] = TitanBond.fromJson(m[k.name]);
+    for (final e in m.entries) {
+      final k = e.key;
+      if (k is String && e.value is Map) {
+        book.bonds[k] = TitanBond.fromJson(e.value);
+      }
     }
     return book;
+  }
+}
+
+/// Los ids de los titanes (§12.1): `especie@n` (o el nombre solo).
+abstract final class TitanIds {
+  /// La especie de [id], o null.
+  static ColossusKind? kindOf(Object? id) {
+    if (id is! String) return null;
+    final at = id.indexOf('@');
+    return ColossusKind.byName(at < 0 ? id : id.substring(0, at));
   }
 }
 
@@ -162,17 +174,13 @@ abstract final class TitanDeck {
   static const townClear = 10.0, stoneClear = 3.0;
 
   /// El nombre de la obra del lomo de [kind].
-  static String baseName(ColossusKind kind) => switch (kind) {
-    ColossusKind.tortuga => 'Lomo de la Tortuga',
-    ColossusKind.escarcha => 'Lomo de la Guardaescarcha',
-    ColossusKind.arboleda => 'Lomo de la Arboleda',
-  };
+  static String baseName(ColossusKind kind) => 'Lomo de ${kind.label}';
 
   /// Por qué no va una pieza en (x, z) del marco de la obra del lomo de
-  /// [carrier] (la especie), o null. El marco de la obra es el del cuerpo
+  /// [carrier] (el id del titán), o null. El marco de la obra es el del cuerpo
   /// corrido a [ColossusKind.baseCenter] (x a la derecha, z adelante).
   static String? guard(String carrier, double x, double z) {
-    final kind = ColossusKind.byName(carrier);
+    final kind = TitanIds.kindOf(carrier);
     if (kind == null) return null;
     final c = kind.baseCenter;
     final bx = x + c.x, bz = z + c.z;

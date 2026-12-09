@@ -224,7 +224,10 @@ void main() {
           '${k.label}: ${near.arrays.triangleCount} / '
           '${far.arrays.triangleCount} triángulos',
         );
-        expect(near.arrays.triangleCount, inInclusiveRange(4000, 20000));
+        expect(
+          near.arrays.triangleCount,
+          inInclusiveRange(k.fins ? 3000 : 4000, 20000),
+        );
         expect(far.arrays.triangleCount, lessThan(2000));
         final p = near.arrays.positions;
         for (var i = 1; i < p.length; i += 3) {
@@ -244,7 +247,9 @@ void main() {
       );
       final start = TerrainSampler.startDirection.normalized();
       final home = map.continents[map.cellOf(start.x, start.y, start.z)];
-      final others = ColossusPlan.others(map, 42, home);
+      final others = [
+        for (final t in ColossusPlan.lands(map, 42, home)) (t.kind, t.route),
+      ];
       // ignore: avoid_print
       print(
         'otros colosales: ${[for (final (k, r) in others) '${k.label} ${r.length.round()} u']}',
@@ -255,11 +260,11 @@ void main() {
         expect(map.continents[map.cellOf(p.x, p.y, p.z)], isNot(home));
       }
       // Lejos uno del otro (cada uno en su corredor).
-      if (others.length == 2) {
+      if (others.length >= 2) {
         final a = others[0].$2.points.first, b = others[1].$2.points.first;
         expect(math.acos(a.dot(b).clamp(-1.0, 1.0)) * _r, greaterThan(1000));
       }
-      final again = ColossusPlan.others(map, 42, home);
+      final again = ColossusPlan.lands(map, 42, home);
       expect(again.length, others.length);
     });
   });

@@ -13,6 +13,9 @@ import 'titan_bond.dart';
 /// a la vista del jugador; después camina de un punto de corredor a otro
 /// de su continente. Dart puro y determinista (semilla); las cuentas
 /// largas van en un isolate.
+/// Un titán por poner (§12.1): su id, su especie y su primera ruta.
+typedef TitanPlan = ({String id, ColossusKind kind, ColossusRoute route});
+
 abstract final class ColossusPlan {
   /// Cómo camina: de tierra, de [ColossusShape.height] de alto.
   static final gait = ColossusGait.land(ColossusShape.height);
@@ -49,7 +52,7 @@ abstract final class ColossusPlan {
     final here = map.cellOf(from.x, from.y, from.z);
     final continent = map.continents[here];
     final candidates = <int>[];
-    final corridor = map.corridors[continent];
+    final corridor = g.sea ? null : map.corridors[continent];
     if (corridor != null) {
       for (final c in corridor.cells) {
         final d = map.distance(here, c);
@@ -58,7 +61,8 @@ abstract final class ColossusPlan {
     }
     if (candidates.isEmpty) {
       for (var c = 0; c < map.cellCount; c++) {
-        if (map.continents[c] != continent) continue;
+        // Los de mar van por cualquier mar (§12.3).
+        if (!g.sea && map.continents[c] != continent) continue;
         if (!map.standable(c, g)) continue;
         final d = map.distance(here, c);
         if (d > 2000 && d < 8000) candidates.add(c);
@@ -73,63 +77,171 @@ abstract final class ColossusPlan {
     return null;
   }
 
-  /// Cuántos colosales hay además de la tortuga (§9.4).
-  static const othersMax = 2;
+  /// Las especies de tierra de los otros continentes, en rueda (§12.1).
+  static const landKinds = [
+    ColossusKind.escarcha,
+    ColossusKind.arboleda,
+    ColossusKind.cresta,
+    ColossusKind.duna,
+  ];
 
-  /// Las especies de los otros continentes, en orden.
-  static const otherKinds = [ColossusKind.escarcha, ColossusKind.arboleda];
+  /// Cuántos de mar y de cielo (§12.1).
+  static const seaCount = 3, skyCount = 3;
 
-  /// Los colosales de los otros continentes (§9.4, §11.1): en los
-  /// corredores más largos de continentes que no son [startContinent], uno
-  /// por continente, hasta [othersMax]. Si faltan, el que falta usa el
-  /// siguiente corredor más largo de cualquier continente y, si ya se usó,
-  /// lo camina al revés (de b hacia a). Cada uno camina de una punta de su
-  /// corredor a la otra (después, [next]). Determinista.
-  static List<(ColossusKind, ColossusRoute)> others(
+  /// Los de tierra (§12.1): uno por cada continente con corredor que no
+  /// es [startContinent] (el de la tortuga), del corredor más largo al más
+  /// corto, cada uno de una punta de su corredor a la otra. La especie
+  /// rota por [landKinds]. Determinista.
+  static List<TitanPlan> lands(
     TerrainCostMap map,
     int seed,
     int startContinent,
   ) {
-    int byLength(Corridor a, Corridor b) {
-      final d = b.length.compareTo(a.length);
-      return d != 0 ? d : a.continent.compareTo(b.continent);
-    }
-
-    final all = map.corridors.values.toList()..sort(byLength);
+    final all = map.corridors.values.toList()
+      ..sort((a, b) {
+        final d = b.length.compareTo(a.length);
+        return d != 0 ? d : a.continent.compareTo(b.continent);
+      });
     final finder = ColossusPathfinder(map, seed: seed);
-    final out = <(ColossusKind, ColossusRoute)>[];
-    // Lo ya usado: (continente, al revés).
-    final used = <(int, bool)>{};
-    bool add(Corridor c, {required bool reverse}) {
-      if (out.length >= othersMax || !used.add((c.continent, reverse))) {
-        return false;
-      }
-      final kind = otherKinds[out.length];
-      final route = finder.findPath(
-        map.direction(reverse ? c.b : c.a),
-        map.direction(reverse ? c.a : c.b),
-        ColossusGait.land(kind.height),
-      );
+    final out = <TitanPlan>[];
+    for (final c in all) {
+      if (c.continent == startContinent) continue;
+      final kind = landKinds[out.length % landKinds.length];
+      final g = ColossusGait.land(kind.height);
+      var route = finder.findPath(map.direction(c.a), map.direction(c.b), g);
       if (route == null || route.length <= 500) {
-        used.remove((c.continent, reverse));
-        return false;
+        route = next(map, map.direction(c.a), seed, c.continent, gait: g);
       }
-      out.add((kind, route));
-      return true;
-    }
-
-    // Primero, uno por cada otro continente.
-    for (final c in all) {
-      if (c.continent != startContinent) add(c, reverse: false);
-    }
-    // Faltan: cualquier corredor (también el de inicio), y después al revés.
-    for (final c in all) {
-      add(c, reverse: false);
-    }
-    for (final c in all) {
-      add(c, reverse: true);
+      if (route == null) continue;
+      out.add((id: '${kind.name}@${c.continent}', kind: kind, route: route));
     }
     return out;
+  }
+
+  /// Los de mar (§12.1): [seaCount] en agua honda, lejos uno del otro
+  /// (el primero al azar por la semilla; cada siguiente, el más lejano de
+  /// los ya puestos). Nadan de ahí a otro mar a 2–8 km ([next]).
+  static List<TitanPlan> seas(TerrainCostMap map, int seed) {
+    final deep = [
+      for (var c = 0; c < map.cellCount; c += 5)
+        if (map.standable(c, ColossusGait.ocean)) c,
+    ];
+    if (deep.isEmpty) return const [];
+    final rng = math.Random(seed * 31 + 5);
+    final kinds = ColossusKind.of(TitanRealm.mar);
+    final picks = <int>[];
+    final out = <TitanPlan>[];
+    // Unos intentos: un mar puede quedar encerrado (se busca el siguiente
+    // más lejano).
+    for (var tries = 0; out.length < seaCount && tries < 12; tries++) {
+      final int pick;
+      if (picks.isEmpty) {
+        pick = deep[rng.nextInt(deep.length)];
+      } else {
+        var best = -1;
+        var far = -1.0;
+        for (final c in deep) {
+          var near = double.infinity;
+          for (final p in picks) {
+            near = math.min(near, map.distance(c, p));
+          }
+          if (near > far) {
+            far = near;
+            best = c;
+          }
+        }
+        if (best < 0 || far < 3000) break;
+        pick = best;
+      }
+      picks.add(pick);
+      final n = 100 + out.length;
+      ColossusRoute? route;
+      for (var leg = 0; leg < 3 && route == null; leg++) {
+        route = next(
+          map,
+          map.direction(pick),
+          seed,
+          n + 10 * leg,
+          gait: ColossusGait.ocean,
+        );
+      }
+      if (route == null) continue;
+      final kind = kinds[out.length % kinds.length];
+      out.add((id: '${kind.name}@$n', kind: kind, route: route));
+    }
+    return out;
+  }
+
+  /// Los de cielo (§12.1): [skyCount] repartidos por un gran círculo al
+  /// azar (a 120° uno del otro), cada uno en línea a 2–8 km ([skyNext]).
+  static List<TitanPlan> skies(int seed, double radius) {
+    final rng = math.Random(seed * 37 + 11);
+    final a = _randomDir(rng);
+    var axis = a.cross(_randomDir(rng));
+    if (axis.length2 < 1e-6) axis = a.cross(Vector3(0, 1, 0.3));
+    axis.normalize();
+    final kinds = ColossusKind.of(TitanRealm.cielo);
+    return [
+      for (var i = 0; i < skyCount; i++)
+        () {
+          final kind = kinds[i % kinds.length];
+          final from = Quaternion.axisAngle(axis, i * 2 * math.pi / skyCount)
+              .rotated(a.clone())
+            ..normalize();
+          return (
+            id: '${kind.name}@${200 + i}',
+            kind: kind,
+            route: skyNext(from, seed, 200 + i, radius),
+          );
+        }(),
+    ];
+  }
+
+  static Vector3 _randomDir(math.Random rng) {
+    final z = rng.nextDouble() * 2 - 1, t = rng.nextDouble() * 2 * math.pi;
+    final r = math.sqrt(1 - z * z);
+    return Vector3(r * math.cos(t), z, r * math.sin(t));
+  }
+
+  /// Un vuelo (§12.3): de [from] en línea (gran círculo) a 2–8 km hacia
+  /// un rumbo al azar. Sin mapa: al instante y el mismo en cualquier
+  /// máquina.
+  static ColossusRoute skyNext(
+    Vector3 from,
+    int seed,
+    int leg,
+    double radius,
+  ) {
+    final rng = math.Random(seed * 7919 + leg * 104729 + 17);
+    final up = from.normalized();
+    var east = Vector3(0, 1, 0).cross(up);
+    if (east.length2 < 1e-6) east = Vector3(1, 0, 0).cross(up);
+    east.normalize();
+    final north = up.cross(east);
+    final bearing = rng.nextDouble() * 2 * math.pi;
+    final dir = east * math.cos(bearing) + north * math.sin(bearing);
+    final d = 2000 + rng.nextDouble() * 6000;
+    final ang = d / radius;
+    final to = (up * math.cos(ang) + dir * math.sin(ang))..normalize();
+    return skyLine(up, to, radius);
+  }
+
+  /// Línea por el gran círculo de [from] a [to] (direcciones), con un
+  /// punto cada ~250 u.
+  static ColossusRoute skyLine(Vector3 from, Vector3 to, double radius) {
+    final a = from.normalized(), b = to.normalized();
+    final ang = math.acos(a.dot(b).clamp(-1.0, 1.0));
+    final n = math.max(1, (ang * radius / 250).ceil());
+    final s = math.sin(ang);
+    return ColossusRoute([
+      for (var k = 0; k <= n; k++)
+        if (s < 1e-9)
+          a.clone()
+        else
+          (a * (math.sin((1 - k / n) * ang) / s) +
+                b * (math.sin(k / n * ang) / s))
+            ..normalize(),
+    ], radius);
   }
 
   /// «Ir hacia donde miras» (§11.4): de [from] a la celda caminable más
@@ -174,11 +286,22 @@ abstract final class ColossusPlan {
     ColossusGait gait,
   ) => ColossusPathfinder(map, seed: seed).approach(from, viewer, gait);
 
-  /// La tortuga y los demás en un solo isolate (~1 s).
-  static (TerrainCostMap, ColossusRoute?, List<(ColossusKind, ColossusRoute)>)
-  all(PlanetConfig config, List<ProtectedZone> zones, Vector3 viewer) {
+  /// La tortuga y todos los demás (§12.1) en un solo isolate (~1–2 s).
+  static (TerrainCostMap, ColossusRoute?, List<TitanPlan>) all(
+    PlanetConfig config,
+    List<ProtectedZone> zones,
+    Vector3 viewer,
+  ) {
     final (map, first) = ColossusPlan.first(config, zones, viewer);
     final start = map.continents[map.cellOf(viewer.x, viewer.y, viewer.z)];
-    return (map, first, others(map, config.seed, start));
+    return (
+      map,
+      first,
+      [
+        ...lands(map, config.seed, start),
+        ...seas(map, config.seed),
+        ...skies(config.seed, map.planetRadius),
+      ],
+    );
   }
 }

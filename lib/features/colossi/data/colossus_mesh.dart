@@ -73,6 +73,60 @@ class ColossusMesh {
         _belly = Vector3(0.62, 0.55, 0.4);
         _rock = Vector3(0.22, 0.4, 0.22); // copa de pino
         _grass = Vector3(0.4, 0.58, 0.24);
+      case ColossusKind.cresta:
+        // Pizarra gris oscura con lajas claras.
+        _plate = Vector3(0.38, 0.38, 0.4);
+        _groove = Vector3(0.22, 0.22, 0.24);
+        _moss = Vector3(0.42, 0.48, 0.3);
+        _skin = Vector3(0.42, 0.4, 0.38);
+        _belly = Vector3(0.6, 0.57, 0.52);
+        _rock = Vector3(0.66, 0.63, 0.58); // lajas
+        _grass = Vector3(0.5, 0.58, 0.32);
+      case ColossusKind.duna:
+        // Arena y ocre, matas secas.
+        _plate = Vector3(0.76, 0.62, 0.42);
+        _groove = Vector3(0.55, 0.42, 0.27);
+        _moss = Vector3(0.82, 0.7, 0.48);
+        _skin = Vector3(0.66, 0.55, 0.4);
+        _belly = Vector3(0.82, 0.72, 0.55);
+        _rock = Vector3(0.7, 0.55, 0.38);
+        _grass = Vector3(0.7, 0.62, 0.35);
+      case ColossusKind.isla:
+        // Verde de isla, roca oscura y piel de tortuga marina.
+        _plate = Vector3(0.36, 0.4, 0.3);
+        _groove = Vector3(0.2, 0.24, 0.2);
+        _moss = Vector3(0.34, 0.55, 0.26);
+        _skin = Vector3(0.38, 0.5, 0.48);
+        _belly = Vector3(0.7, 0.72, 0.6);
+        _rock = Vector3(0.45, 0.43, 0.4);
+        _grass = Vector3(0.42, 0.66, 0.28);
+      case ColossusKind.caracola:
+        // Nácar rosado y crema, con algas.
+        _plate = Vector3(0.86, 0.72, 0.66);
+        _groove = Vector3(0.66, 0.5, 0.46);
+        _moss = Vector3(0.36, 0.5, 0.36);
+        _skin = Vector3(0.55, 0.6, 0.58);
+        _belly = Vector3(0.85, 0.8, 0.72);
+        _rock = Vector3(0.72, 0.62, 0.58);
+        _grass = Vector3(0.3, 0.5, 0.36);
+      case ColossusKind.manta:
+        // Azul de cielo arriba, panza clara.
+        _plate = Vector3(0.44, 0.55, 0.7);
+        _groove = Vector3(0.3, 0.38, 0.52);
+        _moss = Vector3(0.82, 0.86, 0.92);
+        _skin = Vector3(0.5, 0.6, 0.74);
+        _belly = Vector3(0.9, 0.92, 0.95);
+        _rock = Vector3(0.88, 0.9, 0.95);
+        _grass = Vector3(0.78, 0.84, 0.9);
+      case ColossusKind.ballena:
+        // Gris pizarra con vetas blancas.
+        _plate = Vector3(0.42, 0.45, 0.52);
+        _groove = Vector3(0.26, 0.28, 0.34);
+        _moss = Vector3(0.75, 0.78, 0.82);
+        _skin = Vector3(0.46, 0.5, 0.58);
+        _belly = Vector3(0.86, 0.87, 0.9);
+        _rock = Vector3(0.8, 0.82, 0.86);
+        _grass = Vector3(0.6, 0.7, 0.62);
     }
   }
 
@@ -146,7 +200,9 @@ class ColossusMesh {
     final stone = switch (kind) {
       ColossusKind.escarcha => Vector3(0.78, 0.82, 0.88),
       ColossusKind.arboleda => Vector3(0.56, 0.47, 0.34),
-      ColossusKind.tortuga => Vector3(0.7, 0.66, 0.58),
+      ColossusKind.duna => Vector3(0.84, 0.74, 0.56),
+      ColossusKind.manta || ColossusKind.ballena => Vector3(0.82, 0.84, 0.88),
+      _ => Vector3(0.7, 0.66, 0.58),
     };
     Vector3 at(double u, int k) {
       final a = k / segs * 2 * math.pi;
@@ -229,7 +285,26 @@ class ColossusMesh {
   /// Rocas y matas de pasto sobre el lomo (lo que más adelante será el
   /// suelo del pueblo, §8).
   void _shellLife() {
-    for (var i = 0; i < 34; i++) {
+    // Cresta de piedra: una fila de lajas a lo largo del lomo (§12.2).
+    if (kind == ColossusKind.cresta) {
+      for (var i = 0; i < 16; i++) {
+        final u = kind.plaza + 0.08 + (i ~/ 2) / 8 * (0.85 - kind.plaza);
+        final th = math.asin(u.clamp(0.0, 1.0));
+        final ph = i.isEven ? 0.0 : math.pi;
+        final base = _shellAt(th, ph, -1);
+        final up =
+            (_shellAt(th, ph, 10, false) - _shellAt(th, ph, -1, false))
+              ..normalize();
+        _spire(base, up);
+        _spire(base, up);
+      }
+    }
+    // Los del cielo llevan poco encima; los de mar y la duna, sin agujas.
+    final rocks = switch (kind.realm) {
+      TitanRealm.cielo => 0,
+      _ => kind == ColossusKind.duna ? 10 : 34,
+    };
+    for (var i = 0; i < rocks; i++) {
       final th = math.sqrt(_rng.nextDouble()) * 0.75;
       final ph = _rng.nextDouble() * 2 * math.pi;
       if (_onPlaza(th)) continue;
@@ -259,7 +334,8 @@ class ColossusMesh {
         _t(base, pts[k], pts[(k + 1) % 5], peak, col, 0, 0, 0);
       }
     }
-    for (var i = 0; i < 90; i++) {
+    final tufts = kind.realm == TitanRealm.cielo ? 30 : 90;
+    for (var i = 0; i < tufts; i++) {
       final th = math.sqrt(_rng.nextDouble()) * 0.95;
       final ph = _rng.nextDouble() * 2 * math.pi;
       if (_onPlaza(th)) continue;
@@ -514,7 +590,67 @@ class ColossusMesh {
     );
   }
 
+  /// Aleta (mar y cielo, §12.2): muslo fino y una paleta chata y ancha
+  /// desde la rodilla, que sigue más allá del pie. Sin pie ni garras.
+  void _fin(int leg) {
+    final th = ColossusShape.thigh(leg), sh = th + 1;
+    final hip = _on(th, 0, 0, 0);
+    final knee = _on(sh, 0, 0, 0);
+    final foot = _on(sh, 0, ColossusShape.lower, 0);
+    _tube(
+      [hip + (hip - knee).normalized() * 14, hip, knee],
+      [20, 19, 16],
+      [th, th, sh],
+      _skin,
+    );
+    final along = (foot - knee)..normalize();
+    // Ancho hacia adelante (en reposo la pata baja y la paleta mira al
+    // costado); la manta, enorme.
+    final wide = kind == ColossusKind.manta ? 1.7 : 1.0;
+    final fwd = Vector3(0, 0, 1);
+    final side = along.cross(fwd)..normalize();
+    final len = ColossusShape.lower * 1.7;
+    final stations = [
+      (0.0, 22.0),
+      (0.35, 55.0 * wide),
+      (0.75, 48.0 * wide),
+      (1.0, 12.0),
+    ];
+    final top = <Vector3>[], bot = <Vector3>[];
+    for (final (t, w) in stations) {
+      final c = knee + along * (len * t);
+      // Barrida hacia atrás al ir hacia la punta.
+      final back = fwd * (-w * 0.35 * t);
+      top.add(c + fwd * (w * 0.5) + back);
+      bot.add(c - fwd * (w * 0.5) + back);
+    }
+    const thick = 3.0;
+    for (var q = 0; q < stations.length - 1; q++) {
+      final a = top[q], b = top[q + 1], c = bot[q + 1], d = bot[q];
+      final mid = (a + b + c + d) * 0.25;
+      for (final sgn in [1.0, -1.0]) {
+        final o = side * (thick * sgn);
+        // Cada cara mira hacia su lado (el «adentro» queda del otro).
+        final inner = mid - side * (10 * sgn);
+        final col = _tint(sgn > 0 ? _skin : _belly * 0.9, 0.05);
+        _t(inner, a + o, b + o, c + o, col, sh, sh, sh);
+        _t(inner, a + o, c + o, d + o, col, sh, sh, sh);
+      }
+      // Bordes de adelante y de atrás.
+      final rim = _skin * 0.8;
+      final t = side * thick;
+      _t(mid, a + t, a - t, b - t, rim, sh, sh, sh);
+      _t(mid, a + t, b - t, b + t, rim, sh, sh, sh);
+      _t(mid, d + t, c - t, d - t, rim, sh, sh, sh);
+      _t(mid, d + t, c + t, c - t, rim, sh, sh, sh);
+    }
+  }
+
   void _leg(int leg) {
+    if (kind.fins) {
+      _fin(leg);
+      return;
+    }
     final th = ColossusShape.thigh(leg), sh = th + 1;
     final hip = _on(th, 0, 0, 0);
     final knee = _on(sh, 0, 0, 0);
