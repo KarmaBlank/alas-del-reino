@@ -699,6 +699,11 @@ class _WorldPageState extends State<WorldPage> {
     if (key == LogicalKeyboardKey.f8 && _combat.rhythmWild()) {
       return KeyEventResult.handled;
     }
+    // `--prueba`: volar a un caserío, pueblo, ciudad o ruina cercanos
+    // (`aldeas_y_liga.md` §14.9).
+    if (key == LogicalKeyboardKey.f12 && _villages.testJump()) {
+      return KeyEventResult.handled;
+    }
     if (key == LogicalKeyboardKey.f9) {
       _game.toggleCloudResolution();
       return KeyEventResult.handled;

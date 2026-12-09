@@ -6,6 +6,7 @@ import 'package:flutter_scene/scene.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
 import '../../../app/render_layers.dart';
+import '../../../core/session/test_mode.dart';
 import '../../creatures/data/creature_mesh.dart';
 import '../../creatures/data/creature_world_adapter.dart';
 import '../../creatures/domain/body/creature_body.dart';
@@ -733,6 +734,61 @@ class VillageController {
 
   /// Bocanadas y luces lejanas en escena (para la medición).
   int get smokeColumns => _chimneys.length;
+
+  // ── Atajo de prueba (§14.9) ────────────────────────────────────────
+
+  static const _testKinds = [
+    VillageKind.hamlet,
+    VillageKind.town,
+    VillageKind.metropolis,
+    VillageKind.ruin,
+  ];
+  int _testNext = 0;
+
+  /// Solo con `--prueba`: deja al jugador volando a ~80 u del
+  /// asentamiento más cercano del tipo que toca (caserío, pueblo, ciudad,
+  /// ruina; cada llamada pasa al siguiente), mirándolo. True si lo hizo.
+  bool testJump() {
+    final world = _world, config = game.config;
+    if (!TestMode.on || world == null || config == null) return false;
+    final r = config.radius;
+    final me = _me.normalized();
+    for (var tries = 0; tries < _testKinds.length; tries++) {
+      final kind = _testKinds[_testNext];
+      _testNext = (_testNext + 1) % _testKinds.length;
+      Village? best;
+      var bd = double.infinity;
+      for (final v in world.villages) {
+        if (v.kind != kind) continue;
+        // El ermitaño no cuenta como caserío.
+        if (kind == VillageKind.hamlet && v.people.length < 2) continue;
+        final d = math.acos(v.direction.dot(me).clamp(-1.0, 1.0)) * r;
+        if (d < bd) {
+          bd = d;
+          best = v;
+        }
+      }
+      if (best == null) continue;
+      final up = best.direction;
+      // Desde el lado del jugador (o desde e1 si ya está encima).
+      var side = me - up * me.dot(up);
+      if (side.length2 < 1e-12) side = best.basis.$1;
+      side.normalize();
+      final at = (up + side * (80 / r))..normalize();
+      final pos = at * (r + math.max(best.ground, 2) + 25);
+      final target = up * (r + best.ground + 2);
+      game.placeForRace(pos, target - pos);
+      final folk = world.roster[best.folk];
+      _notice(
+        'Prueba: ${best.kindLabel} ${best.name}',
+        detail: '${folk.name} (${folk.fate.name}) · estaba a '
+            '${(bd / 100).round() * 100} u · F12: el siguiente tipo',
+        secs: 6,
+      );
+      return true;
+    }
+    return false;
+  }
 
   // ── Llegar a un lugar (§14.5) ──────────────────────────────────────
 

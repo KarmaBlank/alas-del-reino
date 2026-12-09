@@ -549,3 +549,11 @@ del atlas (en orden de semilla):
 - `VillageProgress` con `visited` y `lore` va y vuelve por JSON y lee el
   JSON viejo sin ellos.
 - El armado entero tarda < 2 s en la prueba (debug).
+
+### 14.9 Atajo de prueba
+
+Solo con `--prueba`, **F12** te deja volando a ~80 u y 25 u sobre el
+asentamiento más cercano del tipo que toca, mirándolo. Cada pulsación
+pasa al siguiente: caserío, pueblo, ciudad, ruina (si no hay de un
+tipo, salta al otro). Un aviso dice cuál es, su raza y a cuánto estaba.
+F11 es de los titanes (`colosales.md`).
