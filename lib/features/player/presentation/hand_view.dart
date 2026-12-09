@@ -252,34 +252,34 @@ class HandView {
       ..scale = vm.Vector3(1, len, 1);
   }
 
-  // ── El arco en la vista (`combate.md` §18.9, §18.18, §18.20) ──────────
+  // ── El arco en la vista (`combate.md` §18.9, §18.18, §18.21) ──────────
   // Todo en los ejes de la cámara (x derecha, y arriba, z adelante), en u,
   // sin vaivén. Campo de visión vertical de 50° (con otro, [bowForFov]).
-  // Dos poses (como en los juegos de 1.ª persona con arco):
-  // - **alzado** (al tensar): el arco casi vertical a la izquierda de la
-  //   mira, la flecha sube desde la mano (abajo, cerca de la cámara) y
-  //   apunta justo a la mira; la cuerda hace una V hasta la mano;
-  // - **bajo** (en reposo): el mismo arco girado y bajado a la izquierda,
-  //   con la flecha encordada.
-  // Se arma alzado y se baja con un giro rígido en torno al puño
-  // ([raise] 1 alzado, 0 bajo): la flecha nunca se sale de la cuerda.
+  // Como el arco clásico de los juegos de 1.ª persona:
+  // - **en reposo**: en la izquierda, abajo a la izquierda y casi
+  //   vertical, **de perfil** (la D: dos palas curvas, la empuñadura y la
+  //   cuerda recta al costado), sin flecha y la derecha fuera de cuadro;
+  // - **al tensar**: la derecha encaja una flecha, sube el arco hacia el
+  //   centro y **se acerca**; la cuerda se tira hacia la cámara en V y la
+  //   flecha apunta justo a la mira; a tope tiembla un poco.
+  // Se arma alzado y se baja con un movimiento rígido en torno al puño
+  // ([raise] 1 alzado, 0 bajo).
 
   /// Inclinación del arco alzado: la punta de arriba hacia la izquierda.
-  static const bowCant = 25 * math.pi / 180;
+  static const bowCant = 12 * math.pi / 180;
 
-  /// Cuánto gira el arco sobre su eje (la curva mira atrás y a la
-  /// izquierda): de canto, la curva iba hacia la cámara y no se veía; a
-  /// la izquierda se ve sin cruzar la mira.
-  static const bowTwist = 50 * math.pi / 180;
+  /// Cuánto gira el arco sobre su eje para verse de perfil: la curva
+  /// (hacia la cuerda) mira casi de lado, a la izquierda; de canto era
+  /// un palo.
+  static const bowTwist = 75 * math.pi / 180;
 
   /// La derecha a tope: en la mejilla, abajo de la vista y cerca de la
-  /// cámara (se ve el puño abajo, apenas a la izquierda del centro, con la
-  /// cuerda en V). La flecha sale de ahí hacia la mira.
+  /// cámara. La flecha sale de ahí hacia la mira.
   static final bowAnchor = vm.Vector3(-0.0056, -0.054, 0.2);
 
-  /// En reposo (con flecha) la derecha ya tiene la cuerda un poco tirada
-  /// (esta fracción del camino a la mejilla): se lee «encordada».
-  static const bowReady = 0.3;
+  /// La parte del tensado en que la derecha trae la flecha y la encaja en
+  /// la cuerda (el resto es tirar).
+  static const bowNockPart = 0.15;
 
   /// Hasta dónde apunta la flecha: la mira, a esta distancia (u).
   static const bowAimDistance = 8.0;
@@ -293,33 +293,34 @@ class HandView {
 
   /// El puño izquierdo con el arco alzado: al frente, apenas a la
   /// izquierda y abajo de la mira; la flecha descansa encima, en el
-  /// costado del agarre. Quieto al tensar.
+  /// costado de la empuñadura. Quieto al tensar.
   static final bowFist =
-      vm.Vector3(_rest.x - 0.014, _rest.y - 0.016, _rest.z);
+      vm.Vector3(_rest.x - 0.014, _rest.y - 0.024, _rest.z);
 
-  /// La derecha sin flechas: abajo a la derecha, fuera de cuadro.
+  /// La derecha sin flecha en la cuerda: abajo a la derecha, fuera de
+  /// cuadro.
   static final bowIdleHand = vm.Vector3(0.07, -0.16, 0.22);
 
-  /// Medio arco (u, del puño a la punta): alzado ocupa ~⅔ del alto.
+  /// Medio arco (u, del puño a la punta).
   static const bowHalfView = 0.15;
 
-  /// Medio agarre (u): de ahí salen los brazos.
+  /// Media empuñadura (u): de ahí salen las palas.
   static const bowGripHalf = 0.018;
 
-  /// La curva de los brazos hacia la cuerda (u, en la punta), en reposo y
+  /// La curva de las palas hacia la cuerda (u, en la punta), en reposo y
   /// cuánto más a tope; y la recurva de las puntas (hacia afuera), que se
   /// abre la mitad a tope.
-  static const bowBend = 0.045, bowFlex = 0.034, bowRecurve = 0.02;
+  static const bowBend = 0.045, bowFlex = 0.03, bowRecurve = 0.02;
 
-  /// Largo de la flecha en la vista (u): a tope asoma ~0,035 u delante
+  /// Largo de la flecha en la vista (u): a tope asoma ~0,06 u delante
   /// del arco.
-  static final arrowLength = bowAnchor.distanceTo(_rest) + 0.035;
+  static final arrowLength = bowAnchor.distanceTo(_rest) + 0.06;
 
-  /// La pose baja (reposo): cuánto más se inclina a la izquierda (rad),
-  /// cuánto se tumba la punta hacia adelante (rad) y adónde se corre el
-  /// puño (u): abajo a la izquierda.
-  static const bowLowRoll = 30 * math.pi / 180, bowLowPitch = 15 * math.pi / 180;
-  static final bowLowShift = vm.Vector3(-0.06, -0.06, -0.01);
+  /// La pose de reposo: cuánto más se inclina a la izquierda (rad) y
+  /// adónde se corre el puño (u): a la izquierda, abajo y **más lejos**
+  /// (al tensar se acerca).
+  static const bowLowRoll = 10 * math.pi / 180;
+  static final bowLowShift = vm.Vector3(-0.075, -0.035, 0.08);
 
   /// Hacia la mano que tira (fijo: el arco no gira al tensar).
   static final vm.Vector3 _bowBack = (bowAnchor - bowFist)..normalize();
@@ -330,16 +331,16 @@ class HandView {
     return (u - _bowBack * u.dot(_bowBack))..normalize();
   }();
 
-  /// Hacia dónde se curvan los brazos: hacia la cuerda ([_bowBack]),
-  /// girado [bowTwist] hacia la izquierda de la pantalla.
+  /// Hacia dónde se curvan las palas (y queda la cuerda): hacia
+  /// [_bowBack], girado [bowTwist] a la izquierda de la pantalla.
   static final vm.Vector3 _bowCurve = () {
     final right = _bowBack.cross(_bowUp)..normalize();
-    return (_bowBack * math.cos(bowTwist) + right * math.sin(bowTwist))
+    return (_bowBack * math.cos(bowTwist) - right * math.sin(bowTwist))
       ..normalize();
   }();
 
-  /// Un brazo del arco ([side] 1 arriba, −1 abajo) con la tensión [d]:
-  /// [bowSegments] + 1 puntos del agarre a la punta.
+  /// Una pala del arco ([side] 1 arriba, −1 abajo) con la tensión [d]:
+  /// [bowSegments] + 1 puntos de la empuñadura a la punta.
   static List<vm.Vector3> _limb(double side, double d) {
     final bend = bowBend + bowFlex * d, recurve = bowRecurve * (1 - 0.5 * d);
     final tipY = bowHalfView * (1 - 0.05 * d);
@@ -355,55 +356,55 @@ class HandView {
     ];
   }
 
-  /// Dónde va cada cosa del arco (§18.18, §18.20) con la tensión [d]
-  /// (0–1), el tirón de soltar [release] (1 → 0), si quedan flechas
-  /// ([loaded]) y cuánto está alzado ([raise], 0 bajo – 1 alzado; por
-  /// omisión alzado si tensa o acaba de soltar):
-  /// - en reposo el arco va bajo a la izquierda con la flecha
-  ///   **encordada**;
-  /// - al tensar sube, la derecha lleva la cuerda a la mejilla (rápido al
-  ///   principio, lento al final) y los brazos se doblan;
-  /// - al soltar la mano sigue atrás, vuelve a la cuerda con otra flecha
-  ///   y la cuerda vibra.
-  /// Sin flechas, la derecha queda abajo fuera de cuadro.
+  /// Dónde va cada cosa del arco (§18.21) con la tensión [d] (0–1), el
+  /// tirón de soltar [release] (1 → 0), si quedan flechas ([loaded]) y
+  /// cuánto está alzado ([raise], 0 en reposo – 1 alzado; por omisión
+  /// alzado si tensa o acaba de soltar):
+  /// - en reposo la cuerda va **recta** y no hay flecha; la derecha,
+  ///   fuera de cuadro;
+  /// - al tensar, el primer [bowNockPart] la derecha trae la flecha a la
+  ///   cuerda; luego la tira hasta la mejilla (rápido al principio, lento
+  ///   al final) y las palas se doblan;
+  /// - al soltar la mano sigue atrás y baja; la cuerda vuelve y vibra.
   static BowLayout bowLayout(double d,
       {double release = 0, bool loaded = true, double? raise}) {
     d = d.clamp(0.0, 1.0);
     release = d > 0 ? 0.0 : release.clamp(0.0, 1.0);
     raise = (raise ?? (d > 0 || release > 0 ? 1.0 : 0.0)).clamp(0.0, 1.0);
-    final up = _limb(1, d), down = _limb(-1, d);
+    final pull = loaded && d > bowNockPart
+        ? (d - bowNockPart) / (1 - bowNockPart)
+        : 0.0;
+    final up = _limb(1, pull), down = _limb(-1, pull);
     final restNock = (up.last + down.last)..scale(0.5);
-    final ready = restNock + (bowAnchor - restNock) * bowReady;
-    final e = 1 - (1 - d) * (1 - d);
-    final vm.Vector3 hand;
-    var withArrow = loaded;
+    double ease(double k) => k * k * (3 - 2 * k);
+    var hand = bowIdleHand.clone();
+    var onString = false;
     if (release > 0) {
-      // El primer 25 %: de la mejilla a [bowFollow]; el resto, de vuelta a
-      // la cuerda (o abajo, sin flechas). La flecha nueva aparece al
-      // llegar.
+      // El primer 25 %: de la mejilla a [bowFollow]; luego baja.
       final t = 1 - release;
-      double ease(double k) => k * k * (3 - 2 * k);
-      final back = loaded ? ready : bowIdleHand;
       hand = t < 0.25
           ? bowAnchor + (bowFollow - bowAnchor) * ease(t / 0.25)
-          : bowFollow + (back - bowFollow) * ease((t - 0.25) / 0.75);
-      withArrow = loaded && t > 0.75;
-    } else if (loaded) {
-      hand = ready + (bowAnchor - ready) * e;
-    } else {
-      hand = bowIdleHand.clone();
+          : bowFollow + (bowIdleHand - bowFollow) * ease((t - 0.25) / 0.75);
+    } else if (loaded && d > 0) {
+      if (d < bowNockPart) {
+        // Trae la flecha desde abajo hasta la cuerda.
+        hand = bowIdleHand +
+            (restNock - bowIdleHand) * ease(d / bowNockPart);
+      } else {
+        final e = 1 - (1 - pull) * (1 - pull);
+        hand = restNock + (bowAnchor - restNock) * e;
+        onString = true;
+      }
     }
-    final pulling = loaded && release <= 0;
+    // La flecha se ve desde que la mano llega cerca de la cuerda.
+    final withArrow = loaded && d > bowNockPart * 0.5 && release <= 0;
     // La cuerda suelta vibra un instante (3 vaivenes que se apagan).
     final shake = 0.006 * release * math.sin(release * math.pi * 6);
-    final nock =
-        pulling ? hand.clone() : (restNock + _bowBack * shake);
-    final from = pulling ? nock : hand;
-    final dir = (vm.Vector3(0, 0, bowAimDistance) - from)..normalize();
-    // Bajarlo: giro rígido en torno al puño, con easing.
-    final k = 1 - raise * raise * (3 - 2 * raise);
-    final q = vm.Quaternion.axisAngle(_z, bowLowRoll * k) *
-        vm.Quaternion.axisAngle(_x, bowLowPitch * k);
+    final nock = onString ? hand.clone() : (restNock + _bowBack * shake);
+    final dir = (vm.Vector3(0, 0, bowAimDistance) - hand)..normalize();
+    // Reposo: corrido y un poco más inclinado, con easing.
+    final k = 1 - ease(raise);
+    final q = vm.Quaternion.axisAngle(_z, bowLowRoll * k);
     vm.Vector3 low(vm.Vector3 p) {
       if (k <= 0) return p.clone();
       return (p - bowFist)
@@ -414,13 +415,12 @@ class HandView {
 
     return BowLayout(
       fist: low(bowFist),
-      // Sin flechas la derecha no lleva la cuerda: queda donde está.
-      hand: loaded || release > 0 ? low(hand) : hand,
+      hand: low(hand),
       limbUp: [for (final p in up) low(p)],
       limbDown: [for (final p in down) low(p)],
       nock: low(nock),
-      arrowTail: withArrow ? low(from) : null,
-      arrowTip: withArrow ? low(from + dir * arrowLength) : null,
+      arrowTail: withArrow ? low(hand) : null,
+      arrowTip: withArrow ? low(hand + dir * arrowLength) : null,
     );
   }
 

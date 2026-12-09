@@ -5,7 +5,7 @@ import '../domain/weapon_pose.dart';
 
 /// `--foto-arco <carpeta>` (herramienta de desarrollo, `combate.md`
 /// §18.18): con `--prueba`, pone el arco en la mano y pasa solo por sus
-/// poses (reposo, a medias, a tope, recién suelto) en 1.ª y 3.ª persona,
+/// poses (reposo, encajando la flecha, a medias, a tope, recién suelto) en 1.ª y 3.ª persona,
 /// 3 s cada una, y escribe el nombre de cada una en `estado.txt` de la
 /// carpeta; un script de afuera saca la captura al cambiar. Al final
 /// escribe «fin» y cierra el juego. No toca el guardado (`--prueba`).
@@ -20,6 +20,7 @@ abstract final class BowPhoto {
   static const steps = [
     ('inicio', -1.0, 0.0, false),
     ('reposo', 0.0, 0.0, false),
+    ('encaja', 0.12, 0.0, false),
     ('medio', 0.5, 0.0, false),
     ('tenso', 1.0, 0.0, false),
     ('suelta', 0.0, 0.85, false),

@@ -1660,7 +1660,9 @@ class CampController implements InventoryUiModel {
         bowArrow: view.bodyBowArrow,
       )).apply(t, riderRanged ? heldKind : kind, held, weaponPose,
           pitch: game.lookPitch,
-          loaded: inventory.count(CombatItems.flecha) > 0);
+          // Como en la vista: la flecha se encaja al tensar (§18.21).
+          loaded: inventory.count(CombatItems.flecha) > 0 &&
+              weaponPose.off > 0);
     } else {
       _bodyWeapon?.hide();
     }

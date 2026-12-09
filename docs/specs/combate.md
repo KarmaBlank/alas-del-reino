@@ -2021,8 +2021,8 @@ la flecha va de verdad a su centro también en 3.ª persona.
 
 ### 18.18 El arco rehecho, encordado y con su curva (prueba de e2e9469, 2026-12-08)
 
-> **La pose (lugar, inclinación, mejilla, giro de la curva) la reemplaza
-> §18.20**; el modelo, la cuerda, el encordado y el soltar siguen como
+> **La pose (lugar, inclinación, mejilla, giro de la curva) la reemplazan
+> §18.20 y §18.21**; el modelo, la cuerda, el encordado y el soltar siguen como
 > acá.
 
 Con capturas del juego: en reposo era **un palo recto** delante de la
@@ -2124,6 +2124,9 @@ en el aire» y el volador de práctica de `--prueba`.
 
 ### 18.20 El arco se alza al tensar (prueba de bab2621, 2026-12-08)
 
+> **El reposo (bajo con la flecha encordada) y la curva a la derecha los
+> reemplaza §18.21.**
+
 En el juego (no en `--foto-arco`) el arco seguía sin leerse: en reposo y
 a tope la pose era casi igual, el arco abajo al centro como un palo curvo,
 el puño derecho un cubo que tapaba la mitad, al tensar **no subía** a la
@@ -2170,3 +2173,36 @@ modo de los juegos de 1.ª persona con arco (`HandView.bowLayout`):
   curva; el puño quieto al tensar; encordada en las dos poses; la V con
   la mano abajo cerca de la cámara; la flecha por la mira; el easing;
   soltar; el temblor; igual con 100°.
+
+### 18.21 Que se lea «arco» de un vistazo (pedido del dueño, 2026-12-08)
+
+Con 1d248a3 el dueño seguía viendo el arco feo: «tiene que verse como un
+arco». Referencia: el arco clásico de los juegos de 1.ª persona (en
+reposo se ve de costado, la D entera; al tensar sube, se acerca y la
+cuerda viene hacia la cámara). Con malla y arte propios (§18.18):
+
+- **De perfil**: el arco gira **75°** sobre su eje (`bowTwist`) con la
+  curva hacia la **izquierda**: se ven las dos palas curvas, la
+  empuñadura y la cuerda apartada > 25 px de ella. Inclinación alzado
+  **12°**.
+- **Reposo**: en la izquierda, abajo a la izquierda, casi vertical (+10°)
+  y **más lejos** (+0,08 u): entero en pantalla. **Cuerda recta y sin
+  flecha**; la derecha, fuera de cuadro. En 3.ª persona tampoco hay
+  flecha hasta tensar.
+- **Tensar** (0,8 s): el primer **15 %** (`bowNockPart`) la derecha trae
+  la flecha desde abajo y la **encaja** en el centro de la cuerda (se ve
+  desde la mitad de ese tramo); el resto la tira hasta la mejilla con
+  easing y las palas se doblan. El arco sube y **se acerca** (§18.20:
+  sube rápido, baja tranquilo, alzado 0,6 s tras soltar).
+- **A tope**: cuerda en V hasta la mano, cerca de la cámara; la flecha
+  apunta **justo a la mira** y asoma **0,06 u** delante del arco; el puño
+  izquierdo va 0,024 u bajo la flecha (no la tapa). Zoom −20 % (§18.11)
+  y temblor mínimo tras 1,5 s (§18.20).
+- **Soltar**: la mano sigue atrás y **baja** fuera de cuadro; la cuerda
+  vuelve a quedar recta y vibra; no hay flecha nueva hasta tensar otra
+  vez.
+- `--foto-arco` suma el paso **encaja** (tensión 0,12).
+- **Test** (`bow_view_test`): alzado a la izquierda con la mira libre;
+  reposo abajo a la izquierda, más lejos, de perfil, cuerda recta, sin
+  flecha y la mano fuera; encajar la flecha; la V; la flecha por la mira;
+  easing; soltar; temblor; igual con 100°.
