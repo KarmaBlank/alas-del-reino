@@ -336,6 +336,36 @@ void main() {
           [for (final t in ColossusPlan.lands(map, 42, home)) t.id]);
     });
 
+    test('el primero de mar sale en el agua honda más cercana al inicio '
+        '(§11.8.1)', () {
+      final s = TerrainSampler.startDirection.normalized();
+      final viewer = s * map.planetRadius;
+      final seas = ColossusPlan.seas(map, 42, viewer);
+      expect(seas.length, ColossusPlan.seaCount);
+      // El agua honda más cercana, contada igual que el plan.
+      final v = map.cellOf(viewer.x, viewer.y, viewer.z);
+      var near = double.infinity;
+      for (var c = 0; c < map.cellCount; c += 5) {
+        if (!map.standable(c, ColossusGait.ocean)) continue;
+        near = math.min(near, map.distance(c, v));
+      }
+      final p = seas.first.route.points.first;
+      final from = map.distance(map.cellOf(p.x, p.y, p.z), v);
+      // ignore: avoid_print
+      print('primero de mar: a ${from.round()} u del inicio '
+          '(agua honda más cercana a ${near.round()} u)');
+      // El agua honda más cercana puede ser un lago cerrado: vale la
+      // primera donde se puede nadar, y debe quedar al alcance del «que lo
+      // vea pronto» (12 km, §12.4) para que venga hacia la costa.
+      expect(from, greaterThanOrEqualTo(near - map.cellSize));
+      expect(from, lessThan(12000));
+      // Los otros dos siguen lejos de él.
+      for (final t in seas.skip(1)) {
+        expect(TitanCourse.arc(p, t.route.points.first, map.planetRadius),
+            greaterThan(3000));
+      }
+    });
+
     test('cuatro semillas más: titanes en todo el planeta', () {
       for (final seed in [1, 2, 99, 1234]) {
         var config = PlanetConfig(seed: seed);

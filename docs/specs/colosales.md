@@ -560,6 +560,40 @@ Pedido para probar en release: «volé un rato y no encontré ninguno».
   Otra vez F11 pasa al siguiente (desde §12, por los tres reinos y sin
   repetir: §12.6, §12.6.1). Sin `--prueba` la tecla no hace nada.
 
+#### 11.8.1 Pistas para encontrarlos jugando (dueño, v0.4.0)
+
+«¿Y el titán acuático? No lo he visto, no sé qué tengo que hacer.» Sin
+`--prueba` los de mar viven en mares hondos lejanos, la brújula solo
+marcaba a ≤ 3 km y F11 no anda: no había cómo encontrarlos.
+
+- **Brújula más larga para mar y cielo**: los de mar y cielo salen en la
+  brújula a **≤ 9 km** (los de tierra siguen a ≤ 3 km: hay uno por
+  continente y vienen solos, §11.1). Más allá del borde del radar van
+  pegados al borde con su distancia, como los lugares lejanos.
+- **Los conocidos siempre**: de cada reino, el más cercano **ya visto o
+  del que oíste un rumor** sale en la brújula a cualquier distancia
+  (dirección y distancia aproximada en km). Los rumoreados sin ver llevan
+  «(rumor)» tras el nombre. Así, a lo sumo 3 marcas más.
+- **Rumores en las aldeas**: al llegar a una aldea (a ≤ 600 u de su
+  centro), los aldeanos hablan del titán más cercano **no visto** de cada
+  reino que todavía no era rumor: queda rumoreado (se guarda con el libro
+  de titanes, `rumor` en su JSON, y va por la sala como lo demás) y sale
+  un aviso, p. ej. «En la aldea hablan de titanes: una Isla viva nada en
+  el mar a unos 14 km y una Manta de nubes vuela sobre las nubes a unos
+  9 km. Salen en tu brújula.». Una vez por titán.
+- **Primera pasada del de mar**: el primer titán de mar empieza en el
+  mar hondo más cercano al inicio (antes: uno al azar). Si queda a
+  ≤ 12 km, el «que lo vea pronto» (§12.4, cada 10 s) lo trae nadando
+  hacia la costa más cercana al viajero, como el del cielo que pasa por
+  encima del inicio. Los otros dos siguen lejos uno del otro.
+- Pruebas: qué marca la brújula (alcance por reino, el conocido de cada
+  reino a cualquier distancia, sin repetir), a quién toca el rumor (el
+  más cercano no visto ni rumoreado de cada reino), el `rumor` del libro
+  de ida y vuelta en JSON y que el primero de mar salga en el agua honda
+  más cercana al inicio.
+- Queda para después: una página de titanes en el Códice (la J) con
+  todos los vistos y rumoreados; hoy el Códice es el libro de criaturas.
+
 ## 12. Titanes en todo el planeta: tierra, mar y cielo (Aprobado, 2026-12-08)
 
 Corrección del dueño (2026-12-08), que cuenta como aprobada: «tienen que

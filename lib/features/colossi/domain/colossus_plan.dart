@@ -119,9 +119,15 @@ abstract final class ColossusPlan {
   }
 
   /// Los de mar (§12.1): [seaCount] en agua honda, lejos uno del otro
-  /// (el primero al azar por la semilla; cada siguiente, el más lejano de
-  /// los ya puestos). Nadan de ahí a otro mar a 2–8 km ([next]).
-  static List<TitanPlan> seas(TerrainCostMap map, int seed) {
+  /// (el primero, en el agua honda más cercana a [viewer] si lo hay
+  /// (§11.8.1: que pase cerca de la costa del inicio), o al azar por la
+  /// semilla; cada siguiente, el más lejano de los ya puestos). Nadan de
+  /// ahí a otro mar a 2–8 km ([next]).
+  static List<TitanPlan> seas(
+    TerrainCostMap map,
+    int seed, [
+    Vector3? viewer,
+  ]) {
     final deep = [
       for (var c = 0; c < map.cellCount; c += 5)
         if (map.standable(c, ColossusGait.ocean)) c,
@@ -131,6 +137,48 @@ abstract final class ColossusPlan {
     final kinds = ColossusKind.of(TitanRealm.mar);
     final picks = <int>[];
     final out = <TitanPlan>[];
+    // Una ruta de 2–8 km desde [pick] (null si su mar es chico o cerrado).
+    ColossusRoute? swim(int pick, int n) {
+      ColossusRoute? route;
+      for (var leg = 0; leg < 3 && route == null; leg++) {
+        route = next(
+          map,
+          map.direction(pick),
+          seed,
+          n + 10 * leg,
+          gait: ColossusGait.ocean,
+        );
+      }
+      return route;
+    }
+
+    void add(int pick, ColossusRoute route) {
+      final n = 100 + out.length;
+      final kind = kinds[out.length % kinds.length];
+      out.add((id: '${kind.name}@$n', kind: kind, route: route));
+    }
+
+    // El primero, en el agua honda más cercana al inicio donde se pueda
+    // nadar (§11.8.1): las más cercanas pueden ser un lago hondo cerrado,
+    // así que se prueban en orden (saltando las vecinas de una que falló).
+    if (viewer != null) {
+      final v = map.cellOf(viewer.x, viewer.y, viewer.z);
+      final byNear = [...deep]
+        ..sort((a, b) => map.distance(a, v).compareTo(map.distance(b, v)));
+      final failed = <int>[];
+      for (final c in byNear) {
+        if (failed.length >= 10) break;
+        if (failed.any((f) => map.distance(c, f) < 800)) continue;
+        final route = swim(c, 100);
+        if (route == null) {
+          failed.add(c);
+          continue;
+        }
+        picks.add(c);
+        add(c, route);
+        break;
+      }
+    }
     // Unos intentos: un mar puede quedar encerrado (se busca el siguiente
     // más lejano).
     for (var tries = 0; out.length < seaCount && tries < 12; tries++) {
@@ -154,20 +202,9 @@ abstract final class ColossusPlan {
         pick = best;
       }
       picks.add(pick);
-      final n = 100 + out.length;
-      ColossusRoute? route;
-      for (var leg = 0; leg < 3 && route == null; leg++) {
-        route = next(
-          map,
-          map.direction(pick),
-          seed,
-          n + 10 * leg,
-          gait: ColossusGait.ocean,
-        );
-      }
+      final route = swim(pick, 100 + out.length);
       if (route == null) continue;
-      final kind = kinds[out.length % kinds.length];
-      out.add((id: '${kind.name}@$n', kind: kind, route: route));
+      add(pick, route);
     }
     return out;
   }
@@ -343,7 +380,7 @@ abstract final class ColossusPlan {
       first,
       [
         ...lands(map, config.seed, start),
-        ...seas(map, config.seed),
+        ...seas(map, config.seed, viewer),
         ...skies(config.seed, map.planetRadius, viewer),
       ],
     );

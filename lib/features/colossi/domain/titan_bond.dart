@@ -29,6 +29,10 @@ enum TitanOrder {
 /// serializable.
 class TitanBond {
   bool seen = false, tamed = false;
+
+  /// Se oyó de él en una aldea (§11.8.1): sale en la brújula aunque no
+  /// se haya visto.
+  bool rumored = false;
   TitanOrder order = TitanOrder.parado;
 
   /// Parar sin olvidar la orden (Seguir la retoma).
@@ -46,6 +50,7 @@ class TitanBond {
   Map<String, Object?> toJson() => {
     'visto': seen,
     'domado': tamed,
+    if (rumored) 'rumor': true,
     'orden': order.name,
     if (paused) 'pausa': true,
     if (target != null) 'destino': _j(target!),
@@ -59,6 +64,7 @@ class TitanBond {
     b
       ..seen = m['visto'] == true
       ..tamed = m['domado'] == true
+      ..rumored = m['rumor'] == true
       ..order = TitanOrder.byName(m['orden'])
       ..paused = m['pausa'] == true
       ..target = _v(m['destino'])

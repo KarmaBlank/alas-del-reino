@@ -34,6 +34,7 @@ import '../domain/colossus_walker.dart';
 import '../domain/protected_zones.dart';
 import '../domain/terrain_cost_map.dart';
 import '../domain/titan_bond.dart';
+import '../domain/titan_hints.dart';
 import 'colossus_town_view.dart';
 import 'colossus_view.dart';
 import 'titan_panel.dart';
@@ -368,6 +369,7 @@ class ColossusController {
       TitanGroundShadow.clear();
     }
     _cloudShadow(camera);
+    _hearRumors(me);
     _ride(riding, me);
     _carryBird(riding);
     _stepQuake(dt);
@@ -748,22 +750,65 @@ class ColossusController {
 
   // ── Brújula y atajo de prueba (§11.8) ─────────────────────────────
 
-  /// Hasta dónde marca la brújula a un titán (u).
-  static const compassReach = 3000.0;
+  /// Lo que se sabe de cada titán vivo, para las pistas (§11.8.1).
+  List<TitanSpot> _spots() => [
+    for (final l in _live)
+      (
+        realm: l.kind.realm,
+        at: l.walker.center,
+        seen: _book[l.id].seen || _book[l.id].tamed,
+        rumored: _book[l.id].rumored,
+      ),
+  ];
 
-  /// Los titanes a ≤ [compassReach] del viajero, para la brújula (ids
-  /// negativos, propios).
+  /// Los titanes de la brújula (§11.8, §11.8.1; ids negativos, propios):
+  /// los de tierra a ≤ 3 km, los de mar y cielo a ≤ 9 km y, de cada
+  /// reino, el más cercano visto o rumoreado a cualquier distancia.
   List<({int id, String name, vm.Vector3 at})> radarBlips() {
     final me = game.localState.active.position;
+    final spots = _spots();
     return [
-      for (final l in _live)
-        if (l.walker.center.distanceTo(me) <= compassReach)
-          (
-            id: -100 - l.index,
-            name: l.kind.label,
-            at: l.walker.center.clone(),
-          ),
+      for (final i in TitanHints.marked(spots, me))
+        (
+          id: -100 - _live[i].index,
+          name: spots[i].seen || !spots[i].rumored
+              ? _live[i].kind.label
+              : '${_live[i].kind.label} (rumor)',
+          at: _live[i].walker.center.clone(),
+        ),
     ];
+  }
+
+  /// Cuándo se vuelve a mirar si hay una aldea cerca (s de [_clock]).
+  double _rumorAt = 0;
+
+  /// Rumores en las aldeas (§11.8.1): cerca de una, el más cercano no
+  /// visto de cada reino queda rumoreado y sale un aviso.
+  void _hearRumors(vm.Vector3 me) {
+    if (_clock < _rumorAt) return;
+    _rumorAt = _clock + 2;
+    final world = villages();
+    if (world == null ||
+        world.near(me, TitanHints.villageReach, _radius).isEmpty) {
+      return;
+    }
+    final spots = _spots();
+    final heard = TitanHints.rumors(spots, me);
+    if (heard.isEmpty) return;
+    for (final i in heard) {
+      _book[_live[i].id].rumored = true;
+    }
+    _bookDirty = true;
+    _notify(
+      TitanHints.rumorText([
+        for (final i in heard)
+          (
+            label: _live[i].kind.label,
+            realm: spots[i].realm,
+            d: spots[i].at.distanceTo(me),
+          ),
+      ]),
+    );
   }
 
   /// F11 (§12.6): los ya visitados y el reino que toca.
