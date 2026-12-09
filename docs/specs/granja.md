@@ -173,6 +173,29 @@ Las dos van en la mano derecha (herramienta, de a 1).
   de la celda y la hora). La celda queda **arada y vacía**.
 - Lo cosechado salta a la mano (como lo recogido, `recursos.md`).
 
+### 4.7 Borde de la huerta (pedido del dueño, 2026-12-09)
+
+«Que si hay una huerta, que no traspases la huerta.»
+
+- Cada **grupo** de celdas aradas que se tocan por un lado tiene un borde
+  bajo de tablas (0,16 u, postes en las esquinas, estilo del corral) en
+  todos sus lados de afuera; si hay un hueco sin arar adentro, también
+  lo rodea. Sale de las celdas (`BedBorder.of`): no se guarda, es igual
+  en todas las PC y cambia solo al arar o al volver la tierra a pasto.
+- **Una entrada por grupo**, en el costado más cercano a la casa (el
+  centro de la base): dos lados de celda seguidos (**1,4 u**, pasa una
+  montura grande); si el grupo no tiene dos seguidos (una celda sola),
+  uno (0,7 u, a pie). Empate: la celda de menor clave.
+- **Choca** (`BedBorder.solids`, cápsula de R 0,045 a 0,07 u del suelo
+  por lado): a pie, montado (con la esfera de las patas de §6.1), el ave
+  en el suelo y los animales de granja salvajes. Se puede saltar, como
+  la cerca del corral.
+- **Se siembra, riega y cosecha desde afuera y desde adentro**: la mira
+  apunta al suelo y el borde no la corta (alcance de 6 u).
+- Las cápsulas se cargan para las bases a ≤ 60 u y se rearman cuando
+  cambia la huerta; el dibujo, una instancia por lado (prototipo 5 de
+  `FarmView`, `FarmMeshes.border`).
+
 ## 5. Animales de granja
 
 ### 5.1 Especies (originales; tamaño a la escala del viajero ×1,8)
@@ -290,13 +313,15 @@ criatura de tierra):
 | Establo | pared de atrás y lados; el comedero de adelante; el heno se pisa | ídem |
 | Gente contratada | cápsula de pie (R 0,1, 0,36 u de alto) | `FarmSolids.standing`, cada cuadro a ≤ 12 u |
 | Criaturas que ayudan | esfera de R 0,18·tamaño | ídem |
-| Huerta | **no tiene cerca**: se pisa el **bancal** (0,05 u sobre el suelo, `PlotRules.bedTop`), los pies no se hunden; las plantas no frenan | `flightWorld.floors`, solo a ≤ 1,5 u de una celda arada |
+| Huerta | **borde bajo con una entrada** (§4.7); adentro se pisa el **bancal** (0,05 u sobre el suelo, `PlotRules.bedTop`), los pies no se hunden; las plantas no frenan | `flightWorld.floors`, solo a ≤ 1,5 u de una celda arada |
 
 - **Montado alto**: la esfera del cuerpo de una montura de tierra (asiento
-  de 0,7–1,1 u) pasaba por encima de una cerca de 0,35 u. Si el asiento es
-  más alto que 1,2 radios, la física de a pie prueba además una esfera de
-  pies apoyada en el suelo (`flight_physics._ground`). Vale para toda
-  forma sólida (obra, rocas, gente).
+  de 0,7–1,1 u) y el ave en el suelo pasaban por encima de una cerca de
+  0,35 u. Si la panza queda a más de 0,05 u del suelo (asiento − radio),
+  la física de a pie prueba además una esfera de patas del radio del
+  cuerpo, con el centro a 0,12 u del suelo (o menos): empuja de lado aun
+  contra el borde de la huerta (`flight_physics._ground`). Vale para
+  toda forma sólida (obra, rocas, gente).
 - **Animales**: los salvajes de granja se resbalan por las formas
   sólidas como el viajero (cercas, piezas, rocas y árboles). El ganado ya
   no sale del corral y además rodea el comedero y el bebedero

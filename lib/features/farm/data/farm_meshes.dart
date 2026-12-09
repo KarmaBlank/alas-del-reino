@@ -5,6 +5,7 @@ import 'package:vector_math/vector_math.dart';
 import '../../building/data/piece_meshes.dart';
 import '../../building/domain/base_grid.dart';
 import '../../scenery/data/mesh_arrays.dart';
+import '../domain/plots.dart';
 
 /// Mallas de la granja (`granja.md` §11), en el marco de su celda o de su
 /// objeto: x a lo largo, y arriba, z de frente; el origen en el suelo.
@@ -165,6 +166,25 @@ abstract final class FarmMeshes {
   }
 
   static final _ribbon = Vector3(0.7, 0.16, 0.12);
+
+  /// Un lado del borde de la huerta (`granja.md` §4.7): una tabla baja a
+  /// lo largo de x (de −c/2 a c/2, el lado de la celda) entre dos postes,
+  /// [BedBorder.height] de alto. Los postes de las esquinas se solapan
+  /// con los del lado vecino.
+  static MeshArrays border() {
+    final b = MeshBuilder();
+    const h = _c / 2, top = BedBorder.height, t = 0.014, p = 0.022;
+    for (final x in [-h, h]) {
+      PieceMeshes.box(b, Vector3(x - p, -0.05, -p), Vector3(x + p, top + 0.02, p),
+          _woodDark, SurfaceMark.bark);
+    }
+    PieceMeshes.box(b, Vector3(-h + p, 0.015, -t), Vector3(h - p, top - 0.01, t),
+        _wood, SurfaceMark.bark);
+    // Una tabla de arriba más oscura, como en el corral.
+    PieceMeshes.box(b, Vector3(-h + p, top - 0.035, -t - 0.004),
+        Vector3(h - p, top - 0.01, t + 0.004), _woodDark * 1.1, SurfaceMark.bark);
+    return b.build();
+  }
 
   /// Caja de color liso.
   static void _box(MeshBuilder b, Vector3 lo, Vector3 hi, Vector3 c) {

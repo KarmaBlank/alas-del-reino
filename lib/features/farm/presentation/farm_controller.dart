@@ -226,6 +226,9 @@ class FarmController {
     camp.frameHooks.remove(_frame);
     game.flightWorld.obstacles.remove(_solidsKey);
     game.flightWorld.floors.remove(_floorKey);
+    for (final id in _borderBases) {
+      game.flightWorld.obstacles.remove(('granja', 'borde', id));
+    }
     camp.offerSources.remove(_offers);
     _view?.dispose();
     _bodies?.dispose();
@@ -281,6 +284,7 @@ class FarmController {
     _hookBuild();
     _pens?.update(dt, _state, build(), _pos, camp.nightFactor);
     _updateSolids();
+    _syncBorderSolids();
     _penT -= dt;
     if (_penT <= 0) {
       _penT = 0.25;
@@ -1921,6 +1925,18 @@ class FarmController {
         v.put(key, recs, recs.length ~/ _stride, shadow: shadow, born: born);
       }
     }
+    for (final entry in _state.plots.entries) {
+      final base = b.bases[entry.key];
+      if (base == null || entry.value.isEmpty) continue;
+      if (base.center.distanceTo(cam) > _drawRange) continue;
+      final key = ('borde', base.id, _state.revision);
+      keep.add(key);
+      if (_shown.containsKey(key)) continue;
+      final recs = _borderRecords(base, entry.value.keys);
+      final born = _shown.putIfAbsent(key, () => v.clock - 10);
+      v.put(key, recs, recs.length ~/ _stride,
+          shadow: base.center.distanceTo(cam) < _shadowRange, born: born);
+    }
     for (final entry in _state.marks.entries) {
       final base = b.bases[entry.key];
       if (base == null || base.center.distanceTo(cam) > _drawRange) continue;
@@ -1957,6 +1973,63 @@ class FarmController {
   }
 
   static const _stride = 32;
+
+  /// El marco del lado [e] del borde (§4.7): en el suelo del medio del
+  /// lado, con x a lo largo del lado.
+  CellFrame _edgeFrame(BuildBase base, BedEdge e) {
+    final c = _cell(base, e.i, e.j);
+    const h = BaseRules.cell / 2;
+    final at = c.at + c.x * (e.dx * h) + c.z * (e.dz * h);
+    return e.dx != 0
+        ? (at: at, x: c.z, up: c.up, z: -c.x, ground: c.ground)
+        : (at: at, x: c.x, up: c.up, z: c.z, ground: c.ground);
+  }
+
+  Float32List _borderRecords(BuildBase base, Iterable<int> cells) {
+    final edges = BedBorder.of(cells).fence;
+    final all = Float32List(edges.length * _stride);
+    for (var k = 0; k < edges.length; k++) {
+      all.setAll(
+          k * _stride, _record(_edgeFrame(base, edges[k]), 1, FarmView.border));
+    }
+    return all;
+  }
+
+  /// Las cápsulas del borde de la huerta de las bases a ≤ 60 u (§4.7),
+  /// rearmadas cuando cambia la huerta.
+  int _borderRev = -1;
+  final Set<int> _borderBases = {};
+
+  void _syncBorderSolids() {
+    final b = build();
+    final near = <int>{
+      for (final e in _state.plots.entries)
+        if (e.value.isNotEmpty &&
+            (b.bases[e.key]?.center.distanceTo(_pos) ?? 1e9) < 60)
+          e.key,
+    };
+    if (_borderRev == _state.revision && near.length == _borderBases.length &&
+        near.containsAll(_borderBases)) {
+      return;
+    }
+    _borderRev = _state.revision;
+    final w = game.flightWorld;
+    for (final id in _borderBases.difference(near)) {
+      w.obstacles.remove(('granja', 'borde', id));
+    }
+    _borderBases
+      ..clear()
+      ..addAll(near);
+    for (final id in near) {
+      final base = b.bases[id]!;
+      w.obstacles.put(
+          ('granja', 'borde', id),
+          BedBorder.solids(_state.plots[id]!.keys, (e) {
+            final f = _edgeFrame(base, e);
+            return (at: f.at, along: f.x, up: f.up);
+          }));
+    }
+  }
 
   Float32List _plotRecords(BuildBase b, int i, int j, PlotState p, double now) {
     final c = _cell(b, i, j);

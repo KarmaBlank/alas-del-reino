@@ -1,10 +1,14 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
+
+import 'package:vector_math/vector_math.dart';
 
 import '../../building/domain/base_grid.dart';
 import '../../building/domain/build_state.dart';
 import '../../building/domain/pieces.dart';
 import '../../building/domain/plants.dart';
 import '../../digging/domain/dig_materials.dart';
+import '../../scenery/domain/scenery_obstacles.dart';
 
 /// Números de la huerta (`granja.md` §3–§4).
 abstract final class PlotRules {
@@ -263,5 +267,118 @@ class PlotState {
             ((w[0] as num).toDouble(), (w[1] as num).toDouble()),
       ],
     );
+  }
+}
+
+/// Un lado del borde de la huerta (§4.7): el de la celda (i, j) que mira
+/// hacia (dx, dz) (uno de los dos es 0).
+typedef BedEdge = ({int i, int j, int dx, int dz});
+
+/// El borde bajo de tablas alrededor de la huerta (§4.7): rodea cada
+/// grupo de celdas aradas que se tocan por un lado, con **una entrada**
+/// de dos lados de celda (1,4 u; uno si no hay dos seguidos) en el lado
+/// más cercano a la casa (el centro de la base). Sale de las celdas: no
+/// se guarda y es igual en todas las PC.
+abstract final class BedBorder {
+  /// Alto de las tablas, y la cápsula que choca (radio y alto de su eje).
+  static const height = 0.16, radius = 0.045, axisY = 0.07;
+
+  static const _dirs = [(1, 0), (-1, 0), (0, 1), (0, -1)];
+
+  /// Las cápsulas que chocan (`Obstacle`) de los lados con tabla de
+  /// [cells]: cada una a lo largo de su lado, a [axisY] sobre el suelo.
+  /// [frame] da el punto del suelo en el medio del lado, la dirección del
+  /// lado y el arriba.
+  static Float32List solids(Iterable<int> cells,
+      ({Vector3 at, Vector3 along, Vector3 up}) Function(BedEdge e) frame) {
+    final out = <double>[];
+    for (final e in of(cells).fence) {
+      final f = frame(e);
+      Obstacle(f.at + f.up * axisY, f.along, radius,
+              halfLength: BaseRules.cell / 2)
+          .writeTo(out);
+    }
+    return Float32List.fromList(out);
+  }
+
+  /// El punto medio (x, z) del lado [e] en la base.
+  static (double, double) mid(BedEdge e) {
+    final (cx, cz) = PlotRules.center(e.i, e.j);
+    return (cx + e.dx * BaseRules.cell / 2, cz + e.dz * BaseRules.cell / 2);
+  }
+
+  /// Los lados con tabla y los de la entrada de las celdas [cells]
+  /// (claves `PlotRules.key`), con la casa en ([homeX], [homeZ]).
+  static ({List<BedEdge> fence, List<BedEdge> door}) of(Iterable<int> cells,
+      {double homeX = 0, double homeZ = 0}) {
+    final set = {for (final k in cells) PlotRules.unkey(k)};
+    final seen = <(int, int)>{};
+    final fence = <BedEdge>[], door = <BedEdge>[];
+    final sorted = set.toList()
+      ..sort((a, b) => a.$1 != b.$1 ? a.$1 - b.$1 : a.$2 - b.$2);
+    for (final start in sorted) {
+      if (!seen.add(start)) continue;
+      // Un grupo: las celdas que se tocan por un lado.
+      final group = <(int, int)>[start];
+      for (var q = 0; q < group.length; q++) {
+        final (i, j) = group[q];
+        for (final (dx, dz) in _dirs) {
+          final n = (i + dx, j + dz);
+          if (set.contains(n) && seen.add(n)) group.add(n);
+        }
+      }
+      final outer = <BedEdge>[
+        for (final (i, j) in group)
+          for (final (dx, dz) in _dirs)
+            if (!set.contains((i + dx, j + dz))) (i: i, j: j, dx: dx, dz: dz),
+      ];
+      double far(double x, double z) =>
+          (x - homeX) * (x - homeX) + (z - homeZ) * (z - homeZ);
+      int rank(BedEdge e) =>
+          PlotRules.key(e.i, e.j) * 4 + _dirs.indexOf((e.dx, e.dz));
+
+      // La entrada: dos lados seguidos del mismo costado (1,4 u: pasa una
+      // montura grande), el par más cercano a la casa; si no hay pares, el
+      // lado más cercano.
+      final outerSet = outer.toSet();
+      final pairs = <(BedEdge, BedEdge)>[
+        for (final e in outer)
+          if (e.dx != 0 &&
+              outerSet.contains((i: e.i, j: e.j + 1, dx: e.dx, dz: e.dz)))
+            (e, (i: e.i, j: e.j + 1, dx: e.dx, dz: e.dz))
+          else if (e.dz != 0 &&
+              outerSet.contains((i: e.i + 1, j: e.j, dx: e.dx, dz: e.dz)))
+            (e, (i: e.i + 1, j: e.j, dx: e.dx, dz: e.dz)),
+      ];
+      double pairFar((BedEdge, BedEdge) p) {
+        final (x0, z0) = mid(p.$1);
+        final (x1, z1) = mid(p.$2);
+        return far((x0 + x1) / 2, (z0 + z1) / 2);
+      }
+
+      final Set<BedEdge> open;
+      if (pairs.isNotEmpty) {
+        pairs.sort((a, b) {
+          final d = pairFar(a).compareTo(pairFar(b));
+          return d != 0 ? d : rank(a.$1) - rank(b.$1);
+        });
+        open = {pairs.first.$1, pairs.first.$2};
+      } else {
+        double one(BedEdge e) {
+          final (x, z) = mid(e);
+          return far(x, z);
+        }
+
+        outer.sort((a, b) {
+          final d = one(a).compareTo(one(b));
+          return d != 0 ? d : rank(a) - rank(b);
+        });
+        open = {outer.first};
+      }
+      for (final e in outer) {
+        (open.contains(e) ? door : fence).add(e);
+      }
+    }
+    return (fence: fence, door: door);
   }
 }

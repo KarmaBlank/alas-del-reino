@@ -354,11 +354,12 @@ class FlightPhysics {
     // sigue mandando en la altura).
     var push = world.obstaclePush(moved, t.bodyRadius);
     // Montado en algo alto, el cuerpo pasa por encima de una cerca baja:
-    // también chocan las patas, una esfera apoyada en el suelo
-    // (`granja.md` §6.1).
-    if (t.groundOffset > t.bodyRadius * 1.2) {
-      final feet =
-          moved - moved.normalized() * (t.groundOffset - t.bodyRadius);
+    // también chocan las patas, una esfera a la altura de las rodillas
+    // del viajero (0,12 u o menos): así empuja de lado aun contra el
+    // borde de la huerta (`granja.md` §4.7, §6.1).
+    if (t.groundOffset - t.bodyRadius > 0.05) {
+      final knee = math.min(t.bodyRadius, 0.12);
+      final feet = moved - moved.normalized() * (t.groundOffset - knee);
       final low = world.obstaclePush(feet, t.bodyRadius);
       if (low != null) push = push == null ? low : push + low;
     }
