@@ -29,6 +29,7 @@ import '../../player/presentation/hand_view.dart';
 import '../domain/blade_sweep.dart';
 import '../domain/body_contact.dart';
 import '../domain/posture.dart';
+import '../domain/mount_aim.dart';
 import '../domain/mount_log.dart';
 import '../domain/rhythm_log.dart';
 import '../domain/combat_items.dart';
@@ -458,7 +459,7 @@ class CombatController implements DuelHost {
       return true;
     }
     if (_mountFights) {
-      final reach = MountMoves.basicReach(_mountSize) + 1;
+      final reach = _basicReach + 1;
       if (_mine == null && _candidates(_mountPos, reach).isEmpty) {
         _mountClickLog(MountMove.basic, 0, 0, 'sin pelea ni salvaje cerca');
         return false;
@@ -741,7 +742,7 @@ class CombatController implements DuelHost {
       move: move.name,
       nearest: nearest,
       reach: switch (move) {
-        MountMove.basic => MountMoves.basicReach(_mountSize),
+        MountMove.basic => _basicReach,
         MountMove.second => MountMoves.secondRange,
         MountMove.charged => MountMoves.chargeDistance,
       },
@@ -1103,6 +1104,16 @@ class CombatController implements DuelHost {
     }
     return 1;
   }
+
+  /// Medio cuerpo de la montura (u): en el ave, medio ala.
+  double get _mountHalf =>
+      creatures.riding ? 0.4 * _mountSize : game.birdWingspan / 2;
+
+  /// Alcance del golpe básico montado desde el centro de la montura: en
+  /// el ave llega a [MountAim.close] u de la punta del ala (§9.2).
+  double get _basicReach => creatures.riding
+      ? MountMoves.basicReach(_mountSize)
+      : math.max(MountMoves.basicReach(1), _mountHalf + MountAim.close);
 
   bool _airborne() {
     final a = game.localState.active;
@@ -2930,15 +2941,17 @@ class CombatController implements DuelHost {
 
   void _mountPress(MountMove move) {
     final me = _mountPos;
-    final size = _mountSize;
     final look = _lookDir();
     final keys = <String>[];
     switch (move) {
       case MountMove.basic:
-        final reach = MountMoves.basicReach(size);
-        for (final c in _candidates(me, reach)) {
-          final to = (c.center - me)..normalize();
-          if (to.dot(look) >= math.cos(math.pi / 4)) keys.add(c.key);
+        // Desde la montura y no desde la cámara: lo pegado al costado
+        // recibe y, si no hay nadie al frente, apunta solo (§9.2).
+        final cs = _candidates(me, _basicReach);
+        for (final i in MountAim.pick(
+            me, look, [for (final c in cs) (c.center, c.radius)], _basicReach,
+            mountRadius: _mountHalf)) {
+          keys.add(cs[i].key);
         }
       case MountMove.second:
         // La de área toca alrededor; la de golpe, la que miras.
@@ -2963,16 +2976,18 @@ class CombatController implements DuelHost {
           }
         }
       case MountMove.charged:
-        for (final c in _candidates(me, MountMoves.chargeDistance)) {
-          final to = (c.center - me)..normalize();
-          if (to.dot(look) >= math.cos(math.pi / 6)) keys.add(c.key);
+        final cs = _candidates(me, MountMoves.chargeDistance);
+        for (final i in MountAim.pick(me, look,
+            [for (final c in cs) (c.center, c.radius)], MountMoves.chargeDistance,
+            mountRadius: _mountHalf, cone: math.pi / 6)) {
+          keys.add(cs[i].key);
         }
     }
     final f = _mine;
     final inReach = _candidates(
             me,
             switch (move) {
-              MountMove.basic => MountMoves.basicReach(size),
+              MountMove.basic => _basicReach,
               MountMove.second => MountMoves.secondRange,
               MountMove.charged => MountMoves.chargeDistance,
             })
@@ -2986,9 +3001,23 @@ class CombatController implements DuelHost {
     }
     // En pelea y sin nadie al alcance: que se sepa por qué no pega (§9.2).
     if (keys.isEmpty && move == MountMove.basic) {
+      // Solo si de verdad no hay nadie al alcance: dice quién está más
+      // cerca y a cuánto de tu montura.
+      String? who;
+      var gap = double.infinity;
+      for (final c in _candidates(me, 60)) {
+        final g = c.center.distanceTo(me) - c.radius - _mountHalf;
+        if (g < gap) {
+          gap = g;
+          final id = _combatantIdOf(f, c.key);
+          who = id == null ? null : f.fight.fighters[id]?.c.name;
+        }
+      }
       _say('Fuera de alcance',
-          detail: 'Acércate: tu montura pega a '
-              '${MountMoves.basicReach(size).toStringAsFixed(1)} u');
+          detail: who == null
+              ? 'Acércate: tu montura pega a '
+                  '${(_basicReach - _mountHalf).toStringAsFixed(1)} u'
+              : '$who está a ${gap.toStringAsFixed(1)} u: acércate');
     }
     final ids = [for (final k in keys) ?_combatantIdOf(f, k)];
     final used = f.host

@@ -804,6 +804,19 @@ con la píldora «En tu ave · V cambiar» y con el radar.
   montura) y cada golpe que da o recibe la montura (quién, a quién, el
   daño y el aguante antes y después). Así se ve sin abrir el juego por
   qué un clic no hizo daño (`mount_log_test`).
+- **A quién le pega la montura** (lo encontró el registro de 06b3a79: la
+  salvaje estaba a 0,5–0,8 u, al costado, y el cono de la cámara no la
+  veía): el golpe ya no apunta desde la cámara (`MountAim`).
+  - Lo que está a menos de 1,2 u del borde de la montura recibe siempre.
+  - Si no, el cono se mide **desde la montura**, en el plano del suelo,
+    hacia donde mira la cámara (medio ángulo 45°; la embestida, 30°).
+  - Si en el cono no hay nadie pero sí al alcance, apunta solo a la más
+    cercana.
+  - En el ave el borde es la punta del ala: el básico llega a 1,2 u de
+    ella (alcance = máx(2,4; ala/2 + 1,2) desde el cuerpo).
+  - «Fuera de alcance» solo sale si de verdad no hay nadie al alcance, y
+    dice quién está más cerca y a cuánto («La Tortuga sabia está a 3,1 u:
+    acércate»). Test: `mount_aim_test`.
 
 ## 10. Noche: las nocturnas
 
