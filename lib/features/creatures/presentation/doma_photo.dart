@@ -1,6 +1,9 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
+
+import 'package:flutter/scheduler.dart';
 
 import 'package:vector_math/vector_math.dart' as vm;
 
@@ -11,6 +14,7 @@ import '../../wildlife/domain/pond_life.dart';
 import '../../wildlife/presentation/wild_ambient.dart';
 import '../domain/creature_family.dart';
 import '../domain/trust.dart';
+import 'air_bubble_view.dart';
 import 'creature_controller.dart';
 
 /// `--foto-doma <carpeta>` (`criaturas.md` §6.1.1): con `--prueba`, va
@@ -53,6 +57,7 @@ class DomaPhoto {
   String? _key;
   vm.Vector3? _duck;
   bool _duckLogged = false;
+  bool _timed = false;
   int _partyBefore = 0;
 
   bool _tick(double dt) {
@@ -63,6 +68,10 @@ class DomaPhoto {
     _clock += dt;
     // Encima de lo que haya en `onBuildFrame` (la obra pone su cámara en
     // cada paso y se engancha tarde): si alguien lo cambió, de nuevo.
+    if (!_timed) {
+      _timed = true;
+      SchedulerBinding.instance.addTimingsCallback(_onTimings);
+    }
     if (_hook == null || !identical(game.onBuildFrame, _hook)) {
       final previous = game.onBuildFrame;
       _hook = (dt) {
@@ -164,7 +173,8 @@ class DomaPhoto {
       case 3:
         // Agua honda (≥ 2,5 u) cerca: la acuática a media agua.
         final from = rider.position;
-        final deep = _deepWater(w, from, 2.5);
+        final deep = _deepWater(w, from, 3.5);
+        _anchor = deep;
         if (deep == null) {
           _log('Sin agua honda a < 1500 u.');
           _write('estado.txt', 'fin');
@@ -278,15 +288,147 @@ class DomaPhoto {
           _at = _clock;
         }
       case 10:
-        if (_clock - _at > 2) {
+        // Montada (E a su lado) y a bucear con C (§18.6).
+        if (_clock - _at < 1.5) return true;
+        _eye = _look = null;
+        game.followOverride(null, null, 0);
+        cc.debugMount();
+        if (!cc.riding) return _fail('No se pudo montar.');
+        _log('Montado en ${cc.party.out?.name}.');
+        _phase = 11;
+        _at = _clock;
+      case 11:
+        // C mantenida: baja hasta el fondo de la bahía y se queda.
+        final r = game.localState.rider;
+        final up = r.position.normalized();
+        final depth = game.flightWorld.surfaceRadius(up) - r.position.length;
+        game.crouchHeld = _clock - _at > 1;
+        _steer(game);
+        if (r.isDiving && _divedAt == null) {
+          _divedAt = _clock;
+          _log('Bajo el agua a los ${(_clock - _at).toStringAsFixed(1)} s.');
+        }
+        final at = _divedAt;
+        // Adentro de la burbuja, detrás y arriba del jinete.
+        if (at != null && _clock - at > 2) {
+          final f = r.forward - up * r.forward.dot(up);
+          if (f.length2 > 1e-8) f.normalize();
+          final rad = cc.bubble.radius;
+          _eye = r.position - f * (0.55 * rad) + up * (0.35 * rad);
+          _look = r.position + f * 1.5;
+        }
+        if (at != null && _clock - at > 3) _shot('buceando_montado');
+        if (at != null && _clock - at > 4) {
+          final b = cc.bubble;
+          _log(
+            'Burbuja: radio ${b.radius.toStringAsFixed(2)} u, '
+            'fundido ${b.fade.toStringAsFixed(2)}, hondo '
+            '${depth.toStringAsFixed(2)} u.',
+          );
+          // De costado, fuera de la burbuja.
+          final side = _tangent(up);
+          _eye = b.center + side * (b.radius + 2.5) + up * 0.6;
+          _look = b.center.clone();
+          _phase = 12;
+          _at = _clock;
+        }
+        if (_clock - _at > 25) return _fail('No buceó.');
+      case 12:
+        _holdDepth(game);
+        if (_clock - _at > 1.5) _shot('burbuja_de_lado');
+        // Control: la misma vista con la burbuja en alfa 0.
+        AirBubbleView.debugZeroAlpha = _clock - _at > 2.2 && _clock - _at < 3;
+        if (_clock - _at > 2.7) _shot('control_alfa_cero');
+        if (_clock - _at > 3.2) {
+          // Raster con la burbuja (vista de montar) y sin ella.
           _eye = _look = null;
           game.followOverride(null, null, 0);
+          _ms = [];
+          _phase = 13;
+          _at = _clock;
+        }
+      case 13:
+        _holdDepth(game);
+        if (_clock - _at > 5) {
+          _logMs('con burbuja (cámara de montar)');
+          AirBubbleView.debugHidden = true;
+          _ms = [];
+          _phase = 14;
+          _at = _clock;
+        }
+      case 14:
+        _holdDepth(game);
+        if (_clock - _at > 5) {
+          _logMs('sin burbuja (misma vista)');
+          AirBubbleView.debugHidden = false;
+          game.crouchHeld = false;
+          _phase = 15;
+          _at = _clock;
+        }
+      case 15:
+        // A la superficie: la burbuja se apaga con fundido.
+        final r = game.localState.rider;
+        if (!r.isDiving && _surfacedAt == null) _surfacedAt = _clock;
+        final at = _surfacedAt;
+        if (at != null && _clock - at > 0.25) _shot('saliendo');
+        if (at != null && _clock - at > 2) {
+          _log(
+            'Burbuja al salir: fundido ${cc.bubble.fade.toStringAsFixed(2)}.',
+          );
           _write('estado.txt', 'fin');
           _log('Fin.');
           return false;
         }
+        if (_clock - _at > 30) return _fail('No salió a la superficie.');
     }
     return true;
+  }
+
+  double? _divedAt, _surfacedAt;
+  vm.Vector3? _anchor;
+  List<double>? _ms;
+
+  /// Sigue con C mantenida (sin C la flotación la sube y deja de
+  /// bucear) y la dirige en círculo alrededor del agua honda: buceando
+  /// nada sin parar, como el jugador que gira con el mouse.
+  void _holdDepth(WorldGame game) {
+    game.crouchHeld = true;
+    _steer(game);
+  }
+
+  void _steer(WorldGame game) {
+    final r = game.localState.rider;
+    final up = r.position.normalized();
+    var to = _anchor! - r.position;
+    to -= up * to.dot(up);
+    final d = to.length;
+    if (d < 1e-6) return;
+    to.scale(1 / d);
+    final side = up.cross(to);
+    final want = d > 7 ? to : (side * 0.8 + to * (0.6 * d / 7));
+    if (want.length2 < 1e-8) return;
+    r.forward = want.normalized();
+  }
+
+  void _onTimings(List<ui.FrameTiming> list) {
+    final ms = _ms;
+    if (ms == null) return;
+    for (final f in list) {
+      ms.add(f.rasterDuration.inMicroseconds / 1000);
+    }
+  }
+
+  void _logMs(String name) {
+    final ms = _ms;
+    _ms = null;
+    if (ms == null || ms.isEmpty) return;
+    ms.sort();
+    final avg = ms.reduce((a, b) => a + b) / ms.length;
+    final p95 = ms[(ms.length * 0.95).floor().clamp(0, ms.length - 1)];
+    _log(
+      '$name · raster ${avg.toStringAsFixed(2)} ms (p95 '
+      '${p95.toStringAsFixed(2)}) · ${ms.length} cuadros',
+    );
   }
 
   bool _fail(String why) {
@@ -364,12 +506,18 @@ class DomaPhoto {
         if (!w.isWater(p)) continue;
         final d = w.surfaceRadius(p) - w.floorRadius(p);
         if (d < depth) continue;
-        // Y que alrededor también sea hondo (no un pozo).
-        final p2 = (p * w.surfaceRadius(p) + t * 10).normalized();
-        if (!w.isWater(p2)) continue;
-        if (w.surfaceRadius(p2) - w.floorRadius(p2) < depth) {
-          continue;
+        // Y que alrededor (12 u a los cuatro lados) también sea hondo: la
+        // montura buceando nada sin parar y tiene que poder dar vueltas.
+        var open = true;
+        for (final o in [t, -t, b, -b]) {
+          final p2 = (p * w.surfaceRadius(p) + o * 12).normalized();
+          if (!w.isWater(p2) ||
+              w.surfaceRadius(p2) - w.floorRadius(p2) < depth * 0.7) {
+            open = false;
+            break;
+          }
         }
+        if (!open) continue;
         return p * w.surfaceRadius(p);
       }
     }

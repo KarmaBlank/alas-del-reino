@@ -1,0 +1,67 @@
+// Burbuja de aire de la montura que bucea (`docs/specs/criaturas.md`
+// §18.6): pedido del dueño, «una burbuja bien transparente, bien
+// transparente». Sin color: nada de frente, un borde fresnel tenue
+// (más luz donde se mira de canto), un brillo chico donde da la luz y un
+// leve temblor de película de jabón en el borde (solo luminosidad, sin
+// arcoíris). Se dibujan las dos caras (con la cámara adentro también se
+// ve el borde) y sin escribir profundidad: no tapa nada.
+material {
+  name: "AirBubble",
+  shading_model: unlit,
+  blending: alpha,
+  culling: none,
+  depth_write: false,
+  parameters: [
+    { type: float, name: time, default: 0 },
+    // 0–1: fundido de entrada y salida.
+    { type: float, name: fade, default: 0 },
+    // Dónde está la cámara (para el borde).
+    { type: vec3, name: camera, default: [0, 0, 0] },
+    // Hacia dónde está la luz (el sol, o "arriba" bajo el agua).
+    { type: vec3, name: light, default: [0, 1, 0] },
+    // 0–1: la cámara está adentro (de adentro no hay borde de canto: se
+    // nota por la película y el brillo de la cara interior).
+    { type: float, name: inside, default: 0 },
+  ],
+  varyings: [
+    { type: vec3, name: bubble_n },
+    { type: vec3, name: bubble_local },
+  ],
+}
+
+vertex {
+  void Vertex(inout VertexInputs vertex) {
+    bubble_n = vertex.world_normal;
+    bubble_local = normalize(vertex.position);
+  }
+}
+
+fragment {
+  void Surface(inout MaterialInputs material) {
+    vec3 n = normalize(bubble_n);
+    vec3 v = normalize(material_params.camera - GetWorldPosition());
+    // Las dos caras: la de atrás (la que mira lejos de la cámara) va a la
+    // mitad, para que no se sume un disco lechoso.
+    float facing = dot(n, v);
+    float ndv = abs(facing);
+    float side = facing >= 0.0 ? 1.0 : 0.5;
+    float rim = pow(1.0 - ndv, 4.0);
+    // Brillo chico donde se refleja la luz (solo la cara de afuera).
+    vec3 h = normalize(normalize(material_params.light) + v);
+    float glint = pow(max(dot(n, h), 0.0), 120.0) * step(0.0, facing);
+    // Película que tiembla despacio: bandas suaves de luminosidad que se
+    // mueven por la superficie, solo en el borde.
+    vec3 l = bubble_local;
+    float t = material_params.time;
+    float film = 0.5 + 0.5 * sin(l.y * 9.0 + sin(l.x * 4.0 + t * 0.7) * 2.0 + t * 0.9);
+    float edge = rim * (0.7 + 0.3 * film) * side;
+    // Desde adentro: un velo que tiembla (bandas finas que pasan) y el
+    // brillo de la luz en la cara interior. Muy poco: se nota al moverse.
+    float band = smoothstep(0.82, 1.0, film);
+    vec3 hi = normalize(normalize(material_params.light) - v);
+    float glint_in = pow(max(dot(-n, hi), 0.0), 40.0);
+    float veil = (0.03 + band * 0.05 + glint_in * 0.18) * material_params.inside;
+    float alpha = (edge * 0.16 + glint * 0.3 + veil) * material_params.fade;
+    material.base_color = vec4(vec3(1.0), clamp(alpha, 0.0, 1.0));
+  }
+}

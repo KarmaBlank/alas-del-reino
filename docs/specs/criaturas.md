@@ -2122,3 +2122,43 @@ que los animales entiendan el agua.
 ras y no se hunde en 10 s; en agua baja camina por el fondo; el
 cerebro evita metas en el agua; la acuática en nado de superficie sube
 hasta el jinete.
+
+### 18.6 Burbuja de aire al bucear montado (2026-12-09, pedido del dueño)
+
+El dueño: «si tenés una criatura que pueda bucear y estás encima de él
+y empezás a bucear, se te genera como una burbuja alrededor de que la
+criatura te está protegiendo y te está generando oxígeno. Pero una
+burbuja bien transparente, bien transparente».
+
+- **Cuándo**: montado en tu criatura y bajo el agua (el viajero
+  buceando, C en la superficie, §18.1). Entra con un fundido de 0,6 s
+  y sale igual al subir a la superficie, al bajarte o al guardarla.
+- **Qué envuelve**: al jinete y a todo el cuerpo de la criatura
+  (`AirBubble.enclose`). El centro es el medio de la caja que contiene
+  la columna y al jinete; el radio llega al borde más lejano más 0,25 u.
+  Sigue a la montura cuadro a cuadro y el radio se acomoda en ~0,3 s si
+  se estira o se encoge.
+- **Cómo se ve** (`bubble.fmat`): sin color. De frente nada; un borde
+  fresnel tenue (hasta ~16 % justo de canto, cae rápido) con un temblor
+  lento de película de jabón (solo luminosidad, sin arcoíris) y un
+  brillo chico hacia arriba. Se dibujan las dos caras (con la cámara
+  adentro también se ve el borde); la de atrás a la mitad, para que no
+  se sume un disco lechoso. Sin escribir profundidad y sin sombra.
+  **Desde adentro** no hay borde de canto: con la cámara adentro (la de
+  montar suele estarlo) se suma un velo muy tenue, del 3 % más bandas
+  finas que pasan (hasta 8 %), y el brillo de la luz en la cara
+  interior. Entra suave en el último 15 % del radio.
+  Foto de control con alfa 0 en `--foto-doma` (`control_alfa_cero`): la
+  burbuja no deja disco ni mancha.
+- **Oxígeno** (de Pesca, `pesca_y_cocina.md` §5.5): montado en cualquier
+  criatura no baja (`WildController._updateBreath`, con
+  `WorldGame.onCreature`). Si te bajas bajo el agua, empieza a bajar.
+  La barra solo sale si no está llena, así que montado no se ve.
+- **Coop**: no se manda nada. La burbuja se deriva de «montado y bajo el
+  agua», que ya viaja con el estado del jugador.
+- **Costo**: un nodo con una esfera de 32 × 18 (~1150 triángulos), oculto
+  fuera del agua. Con la cámara adentro es una pasada de mezcla a
+  pantalla casi completa. Medido en release con `--foto-doma` (ver
+  `medidas.txt`): raster medio con y sin la burbuja.
+- Pruebas: `air_bubble_test.dart` (envuelve columna y jinete, fundido de
+  entrada y salida, el radio no salta).

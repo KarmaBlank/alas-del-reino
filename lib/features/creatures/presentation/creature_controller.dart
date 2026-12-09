@@ -22,6 +22,7 @@ import '../domain/companion_sheet.dart';
 import '../domain/creature_upgrades.dart';
 import '../domain/companion_wheel.dart';
 import '../domain/creature_brain.dart';
+import '../domain/air_bubble.dart';
 import '../domain/creature_family.dart';
 import '../domain/creature_flight.dart';
 import '../domain/creature_genome.dart';
@@ -38,6 +39,7 @@ import '../domain/summon_spot.dart';
 import '../../player/domain/traveler_body.dart';
 import '../domain/sight_line.dart';
 import '../domain/trust.dart';
+import 'air_bubble_view.dart';
 import 'creature_model.dart';
 import 'egg_nest_view.dart';
 
@@ -118,6 +120,8 @@ class CreatureController {
   CreatureController(this.game, {CreatureStore? store})
     : _store = store ?? CreatureStore() {
     live = this;
+    // La burbuja carga su material ya (y se precalienta con lo demás).
+    _bubbleView = AirBubbleView(game);
     game
       ..onCreatureFrame = _frame
       ..onCarried = _carried
@@ -221,6 +225,7 @@ class CreatureController {
 
   void dispose() {
     if (live == this) live = null;
+    _bubbleView.dispose();
     _saveNow();
     for (final l in _live.values) {
       l.model?.dispose();
@@ -996,6 +1001,33 @@ class CreatureController {
     }
     _tickBond(dt, me);
     _eggFrame(dt, me);
+    _bubbleFrame(dt);
+  }
+
+  // ── Burbuja de aire al bucear montado (§18.6) ──────────────────────
+
+  /// La burbuja de la montura que bucea (estado) y su dibujo.
+  final AirBubble bubble = AirBubble();
+  late final AirBubbleView _bubbleView;
+
+  /// Montado en una criatura y bajo el agua: te envuelve la burbuja (el
+  /// oxígeno no baja: lo decide Pesca con `onCreature`).
+  void _bubbleFrame(double dt) {
+    final c = _companion;
+    final rider = game.localState.rider;
+    final on = _riding && c != null && !c.leaving && rider.isDiving;
+    if (!on && !bubble.visible) return;
+    if (c != null) {
+      final (at, r) = AirBubble.enclose(
+        c.body.spine.pos,
+        c.body.spine.radii,
+        rider.position,
+      );
+      bubble.step(dt, on: on, wantCenter: at, wantRadius: r);
+    } else {
+      bubble.step(dt, on: false, wantCenter: bubble.center, wantRadius: bubble.radius);
+    }
+    _bubbleView.update(dt, bubble);
   }
 
   /// Presupuesto de dibujo (§10): ≤ 30 draws, sombra solo cerca.
@@ -1582,6 +1614,13 @@ class CreatureController {
       ..outIndex = null
       ..birdLast = false;
     toggleCompanion();
+  }
+
+  /// Solo con `--prueba`: monta a la compañera de afuera (como E a su
+  /// lado).
+  void debugMount() {
+    final c = _companion;
+    if (c != null && !c.leaving && !_riding) _mount(c);
   }
 
   /// De [me] al borde del cuerpo de [l], en 3D (§6.1.1).
