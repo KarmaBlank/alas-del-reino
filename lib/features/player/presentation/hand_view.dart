@@ -818,7 +818,7 @@ class HandView {
       // El filo al frente y a la izquierda (§18.25): la hoja muestra su
       // cara plana casi de frente y la cabeza de las herramientas se ve
       // de tres cuartos.
-      _fromXY(vm.Vector3(-0.85, 0, 0.5), -_headUp);
+      _fromXY(vm.Vector3(-0.85, -0.35, 0.25), -_headUp);
 
   /// La herramienta dentro del puño (fija respecto del brazo).
   static final vm.Quaternion _itemInFist = _armGuard.conjugated() * _itemGuard;

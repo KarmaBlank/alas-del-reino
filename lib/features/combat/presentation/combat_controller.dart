@@ -29,6 +29,7 @@ import '../../player/presentation/hand_view.dart';
 import '../domain/blade_sweep.dart';
 import '../domain/body_contact.dart';
 import '../domain/posture.dart';
+import '../domain/mount_log.dart';
 import '../domain/rhythm_log.dart';
 import '../domain/combat_items.dart';
 import '../domain/combat_net.dart';
@@ -458,9 +459,16 @@ class CombatController implements DuelHost {
     }
     if (_mountFights) {
       final reach = MountMoves.basicReach(_mountSize) + 1;
-      if (_mine == null && _candidates(_mountPos, reach).isEmpty) return false;
+      if (_mine == null && _candidates(_mountPos, reach).isEmpty) {
+        _mountClickLog(MountMove.basic, 0, 0, 'sin pelea ni salvaje cerca');
+        return false;
+      }
       _mountPress(MountMove.basic);
       return true;
+    }
+    if (_riding && TestMode.on) {
+      _mountClickLog(MountMove.basic, 0, 0,
+          'con ${_held ?? '?'} en la mano: pega el jinete, no la montura');
     }
     final w = Weapons.of(held);
     if (w.isBow) {
@@ -719,6 +727,43 @@ class CombatController implements DuelHost {
   bool rhythmWild() => practice(rhythm: true);
 
   /// Anota una mordida de la de ritmo en el depurador y en
+  /// Un clic montado en el registro de `--prueba` (§9.2): la salvaje más
+  /// cerca de la montura, cuántas al alcance y en la mira, y qué pasó.
+  void _mountClickLog(MountMove move, int inReach, int aimed, String result) {
+    if (!TestMode.on) return;
+    final me = _mountPos;
+    var nearest = double.infinity;
+    for (final c in _candidates(me, 60, tired: true)) {
+      nearest = math.min(nearest, c.center.distanceTo(me) - c.radius);
+    }
+    _mountLogWrite(MountLog.click(
+      t: _clock,
+      move: move.name,
+      nearest: nearest,
+      reach: switch (move) {
+        MountMove.basic => MountMoves.basicReach(_mountSize),
+        MountMove.second => MountMoves.secondRange,
+        MountMove.charged => MountMoves.chargeDistance,
+      },
+      inReach: inReach,
+      aimed: aimed,
+      result: result,
+    ));
+  }
+
+  /// `%APPDATA%/alas_del_reino/prueba_montura.log` (en `--prueba`).
+  void _mountLogWrite(String line) {
+    debugPrint('[montura] $line');
+    final base = Platform.environment['APPDATA'];
+    if (base == null) return;
+    try {
+      final sep = Platform.pathSeparator;
+      File('$base${sep}alas_del_reino$sep${MountLog.fileName}')
+        ..parent.createSync(recursive: true)
+        ..writeAsStringSync('$line\n', mode: FileMode.append);
+    } catch (_) {}
+  }
+
   /// `%APPDATA%/alas_del_reino/prueba_ritmo.log` (en `--prueba`, la
   /// carpeta del sandbox).
   void _rhythmLog(
@@ -2924,7 +2969,17 @@ class CombatController implements DuelHost {
         }
     }
     final f = _mine;
+    final inReach = _candidates(
+            me,
+            switch (move) {
+              MountMove.basic => MountMoves.basicReach(size),
+              MountMove.second => MountMoves.secondRange,
+              MountMove.charged => MountMoves.chargeDistance,
+            })
+        .length;
     if (f == null) {
+      _mountClickLog(move, inReach, keys.length,
+          keys.isEmpty ? 'sin pelea y nadie en la mira' : 'abre la pelea');
       if (keys.isEmpty) return;
       _openByHit(keys.first, move: move, targets: keys);
       return;
@@ -2939,6 +2994,23 @@ class CombatController implements DuelHost {
     final used = f.host
         ? f.fight.mountMove(_me, move, ids)
         : _send(CombatNet.mountMove(f.zone.id, move, ids));
+    if (TestMode.on) {
+      final m = f.fight.creatureOf(_me);
+      _mountClickLog(
+        move,
+        inReach,
+        keys.length,
+        used
+            ? 'usado (${ids.length} en la pelea)'
+            : m == null
+                ? 'no salió: no traes montura en la pelea'
+                : !m.ridden
+                    ? 'no salió: la montura no cuenta como montada'
+                    : m.tired
+                        ? 'no salió: la montura está cansada'
+                        : 'no salió: recargando',
+      );
+    }
     if (!used) {
       if (move == MountMove.charged) {
         creatures.say('Todavía cargando');
@@ -3294,6 +3366,20 @@ class CombatController implements DuelHost {
       case FightEventKind.interrupt:
         f.marks.remove(e.actor);
       case FightEventKind.hit:
+        if (TestMode.on) {
+          final mine = b.players[_me]?.creature;
+          if (mine != null && (e.actor == mine || e.target == mine)) {
+            final to = b.fighters[e.target];
+            _mountLogWrite(MountLog.hit(
+              t: _clock,
+              from: name(e.actor),
+              to: name(e.target),
+              damage: e.value,
+              hpAfter: to?.c.hp ?? 0,
+              maxHp: (to?.c.maxHp ?? 0).toDouble(),
+            ));
+          }
+        }
         if (e.actor == 'j:$_me' && e.value > 0) {
           _dealt[e.target] = (e.value.round(), _clock);
           _pop(e.value.round(), strong: _clock < _headPopUntil);

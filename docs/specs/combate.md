@@ -795,6 +795,15 @@ con la píldora «En tu ave · V cambiar» y con el radar.
 - **Test** (`action_fight_test`): la pelea montada simulada, quieto,
   avisa pasados 30 s y se cansa pasados 40 s. `mount_guard_test`: F6 en
   el ave fuera de la punta del ala.
+- **Registro en `--prueba`** (`prueba_montura.log` en
+  `%APPDATA%/alas_del_reino`, y en la consola de debug como `[montura]`):
+  cada clic montado (la técnica, la salvaje más cerca del borde de la
+  montura, cuántas al alcance y en la mira, y si salió o por qué no:
+  sin pelea, montura que no cuenta como montada, cansada, recargando, o
+  un arma del jinete en la mano, que hace pegar al jinete y no a la
+  montura) y cada golpe que da o recibe la montura (quién, a quién, el
+  daño y el aguante antes y después). Así se ve sin abrir el juego por
+  qué un clic no hizo daño (`mount_log_test`).
 
 ## 10. Noche: las nocturnas
 
@@ -2573,3 +2582,9 @@ flecha hacia arriba a la izquierda y la cuerda fuera de pantalla.
   los tajos con los nuevos márgenes) y `blade_contact_test`.
 - **Pendiente**: verlo en el juego con `--foto-armas` (lo de esta
   sección se comprobó con proyecciones de la geometría).
+- **Segunda vuelta (fotos de acc70f0)**: la espada en reposo mostraba el
+  canto. El filo en el puño gira más hacia abajo a la izquierda
+  (−0,85; −0,35; 0,25), casi perpendicular a la hoja en pantalla, y la
+  hoja de madera es más ancha (0,0124 → 0,0164 con los filos): se lee la
+  cara. Los tres tajos se reajustaron a ese agarre (la hoja nunca de
+  frente: su componente hacia adelante ≥ 0,08).

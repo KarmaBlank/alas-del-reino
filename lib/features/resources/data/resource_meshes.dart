@@ -339,14 +339,15 @@ abstract final class ResourceMeshes {
             _bark, _barkDark);
         _box(m, Vector3(-0.017, -0.018, -0.0045), Vector3(0.017, -0.012, 0.0045),
             _bark, dark: _barkDark, face: _bark);
-        _box(m, Vector3(-0.0045, -0.1, -0.0018), Vector3(0.0045, -0.018, 0.0018),
+        // La hoja más ancha: en la vista se lee la cara (§18.26).
+        _box(m, Vector3(-0.0062, -0.1, -0.0018), Vector3(0.0062, -0.018, 0.0018),
             hard, dark: hardDark, face: hard);
         for (final x in [-1.0, 1.0]) {
-          _box(m, Vector3(x > 0 ? 0.0045 : -0.0062, -0.1, -0.0012),
-              Vector3(x > 0 ? 0.0062 : -0.0045, -0.018, 0.0012), edge,
+          _box(m, Vector3(x > 0 ? 0.0062 : -0.0082, -0.1, -0.0012),
+              Vector3(x > 0 ? 0.0082 : -0.0062, -0.018, 0.0012), edge,
               dark: edge * 0.85, face: edge);
         }
-        _prism(m, Vector3(0, -0.1, 0), Vector3(0, -0.113, 0), 0.0062, 4, edge,
+        _prism(m, Vector3(0, -0.1, 0), Vector3(0, -0.113, 0), 0.0082, 4, edge,
             hard);
       case CombatItems.espadaEscudo:
         // La espada de la derecha (el escudo va aparte, `shield`).
