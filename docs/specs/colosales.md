@@ -556,5 +556,101 @@ Pedido para probar en release: «volé un rato y no encontré ninguno».
     volando, girada hacia él);
   - a pie, en el suelo junto a él (como el viaje rápido: sin caída), con
     el ave al lado.
-  Otra vez F11 antes de 30 s pasa al siguiente de los tres. Sin
-  `--prueba` la tecla no hace nada.
+  Otra vez F11 antes de 30 s pasa al siguiente (desde §12, por los tres
+  reinos: §12.6). Sin `--prueba` la tecla no hace nada.
+
+## 12. Titanes en todo el planeta: tierra, mar y cielo (Aprobado, 2026-12-08)
+
+Corrección del dueño (2026-12-08), que cuenta como aprobada: «tienen que
+salir en todo el mundo, uno por continente por decirte algo, y tienen
+que ser tanto voladores, acuáticos como terrestres». Todo §11 vale para
+todos: se ven pronto, se doman con el rito, se camina y se construye
+encima y se guían.
+
+### 12.1 Cuántos y dónde
+
+- **Tierra**: uno por cada continente con corredor (§2; 10–11 por
+  planeta). El del continente de inicio es la tortuga (§7); los demás
+  rotan las especies de tierra según el continente.
+- **Mar**: 3, en mares hondos lejos uno del otro (el punto más lejano de
+  los ya puestos, determinista). Van por agua honda (`ColossusGait.ocean`).
+- **Cielo**: 3, repartidos sobre el planeta (lejos uno del otro). Vuelan
+  en línea por el gran círculo, por encima de todo: no esquivan nada
+  porque no pisan nada.
+- Cada titán tiene un **id** propio (`especie@n`; la tortuga de inicio,
+  `tortuga`): guardado, coop, su obra del lomo y su choque van por id.
+
+### 12.2 Las especies (originales, siluetas distintas)
+
+| Reino | Especie | Silueta |
+|---|---|---|
+| Tierra | Tortuga de montaña | cúpula de placas con musgo (§7) |
+| Tierra | Guardaescarcha | baja y ancha, agujas de hielo (§9.4) |
+| Tierra | Arboleda andante | alta, bosquecito de pinos (§9.4) |
+| Tierra | Cresta de piedra | larga y angosta, una fila de lajas de roca a lo largo del lomo |
+| Tierra | Duna andante | muy baja y ancha, color arena, matas secas |
+| Mar | Isla nadadora | caparazón ancho y chato que asoma como una isla con pasto y rocas; aletas |
+| Mar | Caracola errante | caparazón en cono alto que asoma como un peñón; aletas |
+| Cielo | Manta de nubes | muy chata y ancha, aletas enormes que baten lento |
+| Cielo | Ballena de viento | larga y alta, aletas medianas, cola larga |
+
+- Todos usan el mismo esqueleto de 12 articulaciones (§7.2: una malla con
+  *skinning*, cerca y lejos con fundido). Los de mar y cielo llevan
+  **aletas** (paletas chatas) en vez de patas con pie.
+- El caparazón puede ser cúpula o cono (`cone`, 0–1). Todos tienen plaza.
+
+### 12.3 Cómo se mueven
+
+- **Mar**: nadan a 3 u/s por su ruta. El agua les llega justo bajo la
+  plaza (5 u debajo): asoma el lomo como una isla, y quien llega nadando
+  sube por la pendiente del lomo (el lomo es piso hasta 4 u bajo él,
+  §9.1). Aletas que reman despacio (ciclo de 10 s) y un vaivén suave.
+- **Cielo**: vuelan a 3 u/s a 700 u sobre el nivel del mar, o 450 u sobre
+  el suelo si es más alto (subiendo y bajando despacio). Aletas que baten
+  (ciclo de 14 s) y se inclinan al girar. Se llega en ave.
+- **Sombra**: los del cielo dejan en el suelo una mancha oscura y suave
+  de su tamaño (un disco con borde difuso, 1 dibujo), hasta 3800 u, así se
+  ven desde lejos aunque el sol no proyecte tan lejos.
+- **Parar** (§11.4): los de mar y cielo frenan en ~15 s y quedan quietos
+  flotando (con su vaivén).
+- Rutas: mar, `next` y `toward` con `ColossusGait.ocean` (en el isolate);
+  cielo, en línea a un punto a 2–8 km (sin mapa, al instante).
+
+### 12.4 Se ven pronto (como §11.1)
+
+Cada 10 s, el más cercano no visto de cada reino a ≤ 12 km viene hacia
+el viajero: tierra, si camina en su continente; mar, si hay agua honda a
+1–3 km del viajero (`approach` con el paso de mar); cielo, siempre (en
+línea a 1,5–2,5 km de él). Lejos de la vista, al doble.
+
+### 12.5 Presupuesto: lo que no se ve va barato
+
+- A > 4500 u del viajero (y sin nadie encima), cada titán **avanza
+  barato**: una vez por segundo corre por su ruta (distancia, rumbo y
+  altura), sin pies, sin marcos ni choque. Al volver a < 4500 u acomoda
+  los pies donde está (sin que se vea: se dibuja desde 3800 u).
+- Con ~17 titanes: < 0,05 ms por cuadro los lejanos; los cercanos como
+  §9.6. GPU como §7.2 por titán a la vista (LOD cerca/lejos con
+  fundido, nada a > 3800 u); la sombra del cielo, 1 dibujo.
+- La malla se arma una vez por especie (en un isolate) y sirve a todos
+  los de esa especie.
+
+### 12.6 F11 de prueba (§11.8) por los tres reinos
+
+F11 recorre los titanes por reino: el más cercano de tierra, luego el
+de cielo, luego el de mar, y sigue con los siguientes. Montado, en el
+aire a ~60 u de su costado, mirándolo; a pie, en su plaza junto a la
+piedra (así se prueba enseguida calmar, construir y guiar).
+
+### 12.7 Pruebas
+
+- Semilla 42 y 4 más: un titán de tierra por corredor, 3 de mar en agua
+  honda (lejos uno del otro) y 3 de cielo.
+- Nadar: el centro va a la altura del agua que pide §12.3; ningún paso de
+  su ruta pisa tierra. Volar: siempre a ≥ 450 u sobre el suelo.
+- Barato: avanzar barato 60 s y caminar normal 60 s dejan el titán en la
+  misma distancia de su ruta (±1 u).
+- Mallas: cada especie dentro de 4000–20 000 triángulos cerca (las de
+  aletas, sin pies ni garras, desde 3000) y < 2000 lejos.
+- Ids: JSON de ida y vuelta del libro de titanes por id; la guarda de la
+  obra del lomo reconoce la especie por el id.
