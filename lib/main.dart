@@ -44,6 +44,8 @@ Future<void> main(List<String> args) async {
     BowPhoto.weapons = true;
     TestMode.on = true;
   }
+  // En las fotos de armas no sale el ave (§18.24).
+  if (BowPhoto.on) WorldGame.hideBird = true;
   // `--prueba` corre con su propio APPDATA: se relanza aislado y este
   // proceso se cierra antes de abrir la ventana.
   if (TestMode.on && await TestSandbox.relaunch(args)) exit(0);

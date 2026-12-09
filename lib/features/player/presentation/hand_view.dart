@@ -8,6 +8,8 @@ import '../../../app/render_layers.dart';
 import '../../combat/domain/weapon_pose.dart';
 import '../../resources/domain/chop_swing.dart';
 import '../../resources/domain/pickup_feedback.dart';
+import '../../mount/data/mesh_arrays.dart';
+import '../data/hand_mesh.dart';
 import '../domain/hand_sway.dart';
 import '../domain/traveler_body.dart';
 
@@ -42,70 +44,38 @@ class HandView {
     final skin = _material(_skinColor, 0.85);
     // Los dedos un poco más oscuros: se lee la mano cerrada (no un bulto).
     final fingers = _material(_fingerColor, 0.85);
-    final sleeve = _material(_sleeveColor, 0.95);
-    final cuff = _material(_cuffColor, 0.95);
     const s = TravelerBody.scale;
     Node part(Geometry g, Material m) => Node(mesh: Mesh(g, m))
       ..shadowCastingMode = ShadowCastingMode.off
       ..layers = RenderLayers.clouds;
+    // Las manos con su luz horneada (§18.24): puño con dedos que cierran
+    // el agarre, pulgar, brazal de cuero y un antebrazo corto y fino.
+    MeshGeometry baked(MeshArrays m) => MeshGeometry.fromArrays(
+          positions: m.positions,
+          normals: m.normals,
+          colors: m.colors,
+          indices: m.indices,
+          bounds: m.bounds,
+          retainCpuData: false,
+        );
+    final fistGeo = baked(HandMesh.fist(_v3(_skinColor), _v3(_fingerColor)));
+    final thumbGeo = baked(HandMesh.thumb(_v3(_skinColor)));
+    final armGeo = baked(HandMesh.forearm(
+        _v3(_leatherColor), _v3(_strapColor), _v3(_sleeveColor)));
     for (var i = 0; i < 2; i++) {
       final arm = Node(name: i == 0 ? 'mano-der' : 'mano-izq')
         ..visible = false
         ..scale = vm.Vector3.all(handScale);
-      // Mano cerrada facetada (§4): palma, dedos doblados al frente y el
-      // pulgar por el lado de adentro (lo pone [_thumbInside] cada cuadro).
-      final thumb = part(
-          CapsuleGeometry(
-              radius: 0.0042 * s,
-              height: 0.011 * s,
-              radialSegments: 6,
-              capRings: 1),
-          skin)
+      final thumb = part(thumbGeo, _baked)
         ..position = vm.Vector3(-0.0105 * s, 0.002 * s, 0.006 * s)
-        ..rotation = vm.Quaternion.axisAngle(_x, math.pi / 2 - 0.4);
+        ..scale = vm.Vector3.all(s);
       _thumbs.add(thumb);
       final fist = Node(name: 'puño')
-        ..add(part(CuboidGeometry(vm.Vector3(0.018, 0.02, 0.02) * s), skin))
-        ..add(part(CuboidGeometry(vm.Vector3(0.019, 0.011, 0.009) * s),
-            fingers)
-          ..position = vm.Vector3(0, 0.003 * s, 0.012 * s))
+        ..add(part(fistGeo, _baked)..scale = vm.Vector3.all(s))
         ..add(thumb);
       _fists.add(fist);
-      // El antebrazo va del puño (origen) hacia atrás (−Z), hacia el codo:
-      // la muñeca, el puño de la manga y una manga larga que sale por el
-      // borde de la pantalla (§4: no se le ve el final; antes terminaba a
-      // media vista y el plano cercano la cortaba).
-      vm.Quaternion along() => vm.Quaternion.axisAngle(_x, math.pi / 2);
       arm
-        ..add(part(
-            CylinderGeometry(
-                bottomRadius: 0.0078 * s,
-                topRadius: 0.0088 * s,
-                height: 0.03 * s,
-                radialSegments: 10),
-            skin)
-          ..position = vm.Vector3(0, 0, -0.018 * s)
-          ..rotation = along())
-        ..add(part(
-            CylinderGeometry(
-                bottomRadius: 0.0128 * s,
-                topRadius: 0.0128 * s,
-                height: 0.012 * s,
-                radialSegments: 10),
-            cuff)
-          ..position = vm.Vector3(0, 0, -0.036 * s)
-          ..rotation = along())
-        ..add(part(
-            CylinderGeometry(
-                bottomRadius: 0.0155 * s,
-                topRadius: 0.0122 * s,
-                height: sleeveLength * s,
-                radialSegments: 10,
-                bottomCap: false,
-                topCap: false),
-            sleeve)
-          ..position = vm.Vector3(0, 0, -(0.04 + sleeveLength / 2) * s)
-          ..rotation = along())
+        ..add(part(armGeo, _baked)..scale = vm.Vector3.all(s))
         ..add(fist);
       final item = Node(name: 'objeto');
       arm.add(item);
@@ -195,18 +165,20 @@ class HandView {
   /// Radio de cada tramo, del agarre a la punta (× [TravelerBody.scale] ×
   /// [handScale] ≈ ×1,75 en el mundo: ~14 px en el agarre a 0,4 u del
   /// ojo con 50°, ~6 en la punta).
-  static const _limbRadius = [0.003, 0.0027, 0.0023, 0.0019, 0.0015];
+  static const _limbRadius = [0.0042, 0.0037, 0.0032, 0.0026, 0.002];
 
   Node _buildBow(Node Function(Geometry, Material) part) {
     const s = TravelerBody.scale;
     // Colores en lineal (lo que espera el motor; en sRGB salían lavados).
-    final wood = _material(vm.Vector4(0.55, 0.28, 0.1, 1), 0.6);
-    final horn = _material(vm.Vector4(0.16, 0.08, 0.035, 1), 0.5);
-    final grip = _material(vm.Vector4(0.11, 0.045, 0.02, 1), 0.9);
-    final string = _material(vm.Vector4(0.75, 0.68, 0.5, 1), 0.9);
-    final shaft = _material(vm.Vector4(0.45, 0.3, 0.13, 1), 0.8);
-    final tip = _material(vm.Vector4(0.2, 0.21, 0.24, 1), 0.45);
-    final feather = _material(vm.Vector4(0.62, 0.06, 0.035, 1), 0.9);
+    // Sin luz del mundo (§18.24): colores claros que se leen.
+    final wood = _material(vm.Vector4(0.66, 0.4, 0.17, 1), 0.6);
+    final horn = _material(vm.Vector4(0.3, 0.17, 0.08, 1), 0.5);
+    final grip = _material(vm.Vector4(0.36, 0.2, 0.1, 1), 0.9);
+    final string = _material(vm.Vector4(0.92, 0.88, 0.74, 1), 0.9);
+    final shaft = _material(vm.Vector4(0.86, 0.68, 0.42, 1), 0.8);
+    final tip = _material(vm.Vector4(0.72, 0.74, 0.78, 1), 0.45);
+    final feather = _material(vm.Vector4(0.85, 0.12, 0.06, 1), 0.9);
+    final featherB = _material(vm.Vector4(0.95, 0.93, 0.88, 1), 0.9);
     Node seg(double r0, double r1, Material m) {
       final n = Node(name: 'tramo')
         ..add(part(
@@ -231,22 +203,23 @@ class HandView {
     }
     // Cuerda de ~1,5 px a 0,4 u (cruda, no blanca).
     for (var k = 0; k < 2; k++) {
-      _bowString.add(seg(0.0004, 0.0004, string));
+      _bowString.add(seg(0.0006, 0.0006, string));
     }
-    _arrow = seg(0.0016, 0.0016, shaft);
+    // Gruesa y clara, con plumas roja y blanca (§18.24).
+    _arrow = seg(0.0026, 0.0026, shaft);
     // La punta y las plumas, en el espacio de la flecha (y de −0,5 a 0,5
     // a lo largo; las escala [_segment] con el largo, así que el alto va
     // dividido por él): punta de ~0,02 u en rombo y plumas de ~0,05 u.
     const headLen = 0.04, featherLen = 0.1;
     _arrow
-      ..add(part(CuboidGeometry(vm.Vector3(0.006, headLen, 0.006) * s), tip)
+      ..add(part(CuboidGeometry(vm.Vector3(0.009, headLen, 0.009) * s), tip)
         ..position = vm.Vector3(0, 0.5 - headLen * s / 2, 0)
         ..rotation = vm.Quaternion.axisAngle(_y, math.pi / 4))
       ..add(part(
-          CuboidGeometry(vm.Vector3(0.0005, featherLen, 0.008) * s), feather)
+          CuboidGeometry(vm.Vector3(0.0008, featherLen, 0.012) * s), feather)
         ..position = vm.Vector3(0, -0.5 + featherLen * s / 2 + 0.03, 0))
       ..add(part(
-          CuboidGeometry(vm.Vector3(0.008, featherLen, 0.0005) * s), feather)
+          CuboidGeometry(vm.Vector3(0.012, featherLen, 0.0008) * s), featherB)
         ..position = vm.Vector3(0, -0.5 + featherLen * s / 2 + 0.03, 0));
     return _bowRig;
   }
@@ -302,7 +275,7 @@ class HandView {
   static const bowDrawCant = 83 * math.pi / 180;
 
   /// La empuñadura tensando: abajo y apenas a la izquierda de la mira.
-  static final bowFist = vm.Vector3(-0.018, -0.072, 0.3);
+  static final bowFist = vm.Vector3(-0.03, -0.08, 0.34);
 
   /// Dónde descansa la flecha: arriba del puño. La flecha pasa por acá.
   static final vm.Vector3 _rest = bowFist + vm.Vector3(0.008, 0.016, 0);
@@ -477,7 +450,7 @@ class HandView {
   /// Hacia dónde va cada codo con el arco alzado (ejes de la cámara): el
   /// izquierdo entra por abajo a la **izquierda** y el derecho baja por
   /// abajo al centro, atrás.
-  static final vm.Vector3 bowLeftElbow = vm.Vector3(-0.75, -0.55, -0.35)
+  static final vm.Vector3 bowLeftElbow = vm.Vector3(-0.35, -0.8, -0.5)
     ..normalize();
   static final vm.Vector3 bowRightElbow = vm.Vector3(0.3, -0.6, -0.75)
     ..normalize();
@@ -578,10 +551,49 @@ class HandView {
   // Los colores van en **lineal** (lo que espera el motor): escritos en
   // sRGB, al sol la piel salía casi blanca (§4, «mano blanca»; lo mismo
   // que la tierra arada, `granja.md`). × 0,8 porque la luz al sol aclara.
-  static final vm.Vector4 _skinColor = _linear(0xc4906c, 0.8),
-      _fingerColor = _linear(0xaa7656, 0.8),
-      _sleeveColor = _linear(0x2e4f8a, 0.8),
-      _cuffColor = _linear(0x203a66, 0.8);
+  // Sin luz del mundo (§18.24) van enteros: la ganancia [viewGain] los
+  // pone como una cara al sol.
+  static final vm.Vector4 _skinColor = _linear(0xd9a27e, 1),
+      _fingerColor = _linear(0xc48a66, 1),
+      _sleeveColor = _linear(0x6a8fcc, 1),
+      _cuffColor = _linear(0x4a6aa0, 1),
+      _leatherColor = _linear(0x9a6638, 1),
+      _strapColor = _linear(0xe0bc84, 1);
+
+  static vm.Vector3 _v3(vm.Vector4 c) => vm.Vector3(c.x, c.y, c.z);
+
+  /// Cuánto más claro va lo de la vista que su color (sin luz): ~ una
+  /// cara de frente al sol del mundo (5,8 × coseno / π, exposición
+  /// 0,72), así la vista se ve como el mundo de día pero nunca a
+  /// contraluz ni a la sombra (§18.24).
+  static const viewGain = 1.35;
+
+  /// Lo de la vista con la luz horneada en el color de cada vértice: las
+  /// manos y lo que llevan (sus mallas ya traen caras claras y oscuras).
+  final UnlitMaterial _baked = UnlitMaterial()..vertexColorWeight = 1;
+
+  /// Las mallas que ya pasaron a [_baked] (lo que llevan las manos lo
+  /// arma otro y viene con su luz del mundo).
+  final Set<Node> _adopted = {};
+
+  /// Pasa [n] y sus hijos a la luz propia de la vista: cada parte con
+  /// material iluminado se dibuja con [_baked] (sus colores por vértice).
+  void _adopt(Node n) {
+    if (!_adopted.add(n)) return;
+    final mesh = n.mesh;
+    if (mesh != null &&
+        mesh.primitives.any((p) => p.material is PhysicallyBasedMaterial)) {
+      n.mesh = Mesh.primitives(primitives: [
+        for (final p in mesh.primitives)
+          MeshPrimitive(
+              p.geometry,
+              p.material is PhysicallyBasedMaterial ? _baked : p.material),
+      ]);
+    }
+    for (final c in n.children) {
+      _adopt(c);
+    }
+  }
 
   /// Un color sRGB #rrggbb pasado a lineal, por [tone].
   static vm.Vector4 _linear(int hex, double tone) {
@@ -594,13 +606,14 @@ class HandView {
   @visibleForTesting
   static List<vm.Vector4> get armColors =>
       [_skinColor, _fingerColor, _sleeveColor, _cuffColor];
-  final List<(PhysicallyBasedMaterial, vm.Vector4)> _materials = [];
+  final List<(UnlitMaterial, vm.Vector4)> _materials = [];
 
-  PhysicallyBasedMaterial _material(vm.Vector4 color, double rough) {
-    final m = PhysicallyBasedMaterial()
-      ..baseColorFactor = vm.Vector4.copy(color)
-      ..roughnessFactor = rough
-      ..metallicFactor = 0;
+  /// Un color liso de la vista, sin luz del mundo (§18.24). [rough] queda
+  /// por compatibilidad de las llamadas.
+  UnlitMaterial _material(vm.Vector4 color, double rough) {
+    final m = UnlitMaterial()
+      ..vertexColorWeight = 0
+      ..baseColorFactor = vm.Vector4.copy(color);
     _materials.add((m, color));
     return m;
   }
@@ -765,6 +778,10 @@ class HandView {
     final x = -side * 0.0105 * TravelerBody.scale;
     if (t.position.x != x) {
       t.position = vm.Vector3(x, t.position.y, t.position.z);
+      // El pulgar cruza hacia el centro del puño: del otro lado, girado.
+      t.rotation = side > 0
+          ? vm.Quaternion.identity()
+          : vm.Quaternion.axisAngle(_z, math.pi);
     }
   }
 
@@ -820,8 +837,18 @@ class HandView {
   /// Para el cuerpo en 3.ª persona (`combate.md` §17.9): cuánto se movió
   /// la mano desde su guardia y hacia dónde va la hoja (ejes de la
   /// cámara, sin normalizar la mano).
+  // La vista adelanta la mano en los tajos (§18.24) para que la hoja
+  // cruce la pantalla; el cuerpo no tiene ese brazo: al frente, a lo más
+  // [bodyReachZ].
+  static const bodyReachZ = 0.1;
+
+  /// Lo más que se aparta la mano del cuerpo a los lados o en alto.
+  static const bodyReach = 0.1;
+
   static (vm.Vector3, vm.Vector3) bladeForBody(WeaponPose w) => (
-        vm.Vector3(w.x * depth, w.y * depth, w.z * depth),
+        vm.Vector3(w.x.clamp(-bodyReach, bodyReach) * depth,
+            w.y.clamp(-bodyReach, bodyReach) * depth,
+            math.min(w.z, bodyReachZ) * depth),
         vm.Vector3(0, -1, 0)..applyQuaternion(weaponArm(w) * _itemInFist),
       );
 
@@ -981,9 +1008,11 @@ class HandView {
     if (light != _shownLight) {
       _shownLight = light;
       final k = light.clamp(0.0, 1.0);
+      final g = k * viewGain;
       for (final (m, c) in _materials) {
-        m.baseColorFactor.setValues(c.x * k, c.y * k, c.z * k, 1);
+        m.baseColorFactor.setValues(c.x * g, c.y * g, c.z * g, 1);
       }
+      _baked.baseColorFactor.setValues(g, g, g, 1);
     }
 
     // Derecha: con el tajo, gira alrededor del hombro.
@@ -1024,6 +1053,10 @@ class HandView {
           ..x += w.x * depth
           ..y += w.y * depth
           ..z += w.z * depth;
+        // Bloqueando con escudo, la espada baja detrás de él (§18.24).
+        if (offHand == OffHand.shield) {
+          _local.y -= shieldSwordDrop * _shieldUp;
+        }
       }
       if (grabRight) _reachOut(_local, grabReach, 0.02 * depth);
       _place(right, eye, _local);
@@ -1225,7 +1258,9 @@ class HandView {
     _items[1].rotation = _q4.conjugated() * _bowUpright;
     _bowRig.rotation = _q4.conjugated();
     _thumbInside(1, -1);
-    _local.setValues(l.hand.x - sx, l.hand.y + sy, l.hand.z);
+    // El puño debajo de la flecha (la cola encima de los nudillos): no la
+    // tapa (§18.24).
+    _local.setValues(l.hand.x - sx, l.hand.y + sy - bowFistDrop, l.hand.z);
     _place(right, eye, _local);
     right.rotation = ra;
     _thumbInside(0, 1);
@@ -1256,7 +1291,10 @@ class HandView {
 
   /// El puño derecho con el arco (cerca de la cámara se veía enorme y
   /// tapaba medio arco).
-  static const bowFistScale = 0.75;
+  static const bowFistScale = 0.65;
+
+  /// Cuánto baja el puño derecho bajo la flecha con el arco (u).
+  static const bowFistDrop = 0.012;
   bool _smallFist = false;
 
   /// El temblor del pulso con el arco a tope hace [held] s (u, x e y):
@@ -1294,6 +1332,9 @@ class HandView {
     _items[1].rotation = p.item;
     _thumbInside(1, -1);
   }
+
+  /// Cuánto baja la derecha al bloquear con escudo (u): sale de cuadro.
+  static const shieldSwordDrop = 0.16;
 
   /// El escudo sin vaivén con la subida [k] (0–1) y el empujón [wz] de
   /// la pose (ejes de la cámara): el puño, el antebrazo y el escudo en
@@ -1355,7 +1396,10 @@ class HandView {
     for (final c in slot.children.toList()) {
       slot.remove(c);
     }
-    if (item != null) slot.add(item);
+    if (item != null) {
+      _adopt(item);
+      slot.add(item);
+    }
   }
 
   /// [a] ← slerp(a, b, t), sin reservar.

@@ -93,47 +93,50 @@ class WeaponPose {
 
   /// Dónde empieza (preparado) y termina (barrido) cada golpe.
   static (WeaponPose, WeaponPose) _arc(SwingKind k) => switch (k) {
-    // Derecha a izquierda. Preparado (§18.10): la hoja de costado,
-    // levantada arriba a la derecha (punta ≈ (0,70; 0,69; 0,22)), a la
-    // vista entera; no de punta hacia la cámara.
+    // Tajos en diagonal (`combate.md` §18.24): la hoja de canto cruza la
+    // pantalla; la punta va de una esquina de arriba, pasa por la mira y
+    // sale por la esquina contraria de abajo, y la mano baja de la orilla
+    // derecha al borde de abajo. La hoja nunca apunta de frente (no
+    // «empuja un palo»): su avance hacia el fondo queda ≤ 0,6.
+    // Débil 1: de arriba a la derecha a abajo a la izquierda.
     SwingKind.light1 => (
       const WeaponPose(
-        x: 0.12,
-        y: 0.1,
-        z: -0.03,
-        yaw: -0.8,
-        pitch: -0.2,
-        roll: -0.8,
-        extend: 0.3,
+        x: 0.32,
+        y: 0.03,
+        z: 0.37,
+        yaw: -0.23,
+        pitch: -0.55,
+        roll: 0.03,
       ),
       const WeaponPose(
-        x: -0.14,
-        y: -0.02,
-        z: 0.06,
-        yaw: 1.15,
-        roll: 0.3,
-        extend: 1,
+        x: -0.13,
+        y: -0.21,
+        z: 0.36,
+        yaw: 0.82,
+        pitch: -0.25,
+        roll: 1.5,
+        extend: 0.4,
       ),
     ),
-    // Izquierda a derecha. Preparado: la hoja de costado, arriba a la
-    // izquierda (punta ≈ (−0,65; 0,71; 0,27)).
+    // Débil 2, de vuelta: de arriba a la izquierda a abajo a la derecha.
     SwingKind.light2 => (
       const WeaponPose(
-        x: -0.1,
-        y: 0.1,
-        z: -0.03,
-        yaw: 0.6,
-        pitch: -0.3,
-        roll: 0.4,
-        extend: 0.3,
+        x: -0.18,
+        y: 0.01,
+        z: 0.28,
+        yaw: 1.05,
+        pitch: -0.83,
+        roll: 1.01,
+        extend: 0.76,
       ),
       const WeaponPose(
-        x: 0.14,
-        y: -0.03,
-        z: 0.06,
-        yaw: -1.1,
-        roll: -0.3,
-        extend: 1,
+        x: 0.21,
+        y: -0.28,
+        z: 0.4,
+        yaw: -0.7,
+        pitch: -0.19,
+        roll: -0.92,
+        extend: 0.37,
       ),
     ),
     // Estocada: se recoge atrás y sale recta al frente (§4.2).
@@ -141,34 +144,40 @@ class WeaponPose {
       const WeaponPose(x: 0.02, y: 0.02, z: -0.09, pitch: -0.12, extend: 1),
       const WeaponPose(x: -0.05, y: 0.01, z: 0.17, pitch: 0.06, extend: 1),
     ),
-    // Fuerte: atrás y arriba, a la diagonal.
+    // Fuerte: de arriba casi vertical, la punta del borde de arriba a
+    // abajo a la izquierda pasando por la mira (§18.24).
     SwingKind.heavy => (
       const WeaponPose(
-        x: 0.12,
-        y: 0.16,
-        z: -0.06,
-        yaw: -0.7,
-        pitch: -1.0,
-        roll: -0.6,
-        extend: 1,
+        x: 0.17,
+        y: 0.09,
+        z: 0.33,
+        yaw: -0.53,
+        pitch: -0.73,
+        roll: 0.11,
+        extend: 0.06,
       ),
       const WeaponPose(
-        x: -0.10,
-        y: -0.10,
-        z: 0.10,
-        yaw: 0.7,
-        pitch: 0.8,
-        roll: 0.4,
-        extend: 1,
+        x: -0.07,
+        y: -0.25,
+        z: 0.4,
+        yaw: 0.44,
+        pitch: 0.32,
+        roll: 1.22,
+        extend: 0.22,
       ),
     ),
   };
 
   /// El golpe [k] a [p] (0–1) de su pasada (la fase activa), para las
   /// fotos (`combate.md` §18.23).
-  static WeaponPose swingFrame(SwingKind k, double p) {
+  static WeaponPose swingFrame(SwingKind k, double p) => _active(k, p);
+
+  /// La pasada [p] (0–1) del golpe [k]. Los tajos (§18.24) barren todo
+  /// junto con la curva; la estocada se tiende en el primer tercio.
+  static WeaponPose _active(SwingKind k, double p) {
     final (from, to) = _arc(k);
     final pose = from.lerp(to, _sweep(p));
+    if (k != SwingKind.light3) return pose;
     final e = _smooth(p * 3);
     return WeaponPose(
       x: pose.x,
@@ -196,21 +205,7 @@ class WeaponPose {
         final (from, _) = _arc(m.swing);
         return rest.lerp(from, _smooth(p));
       case MeleePhase.active:
-        final (from, to) = _arc(m.swing);
-        final pose = from.lerp(to, _sweep(p));
-        // El brazo se estira en el primer tercio (§18.10): la hoja baja
-        // del preparado y cruza el centro ya tendida.
-        final e = _smooth(p * 3);
-        return WeaponPose(
-          x: pose.x,
-          y: pose.y,
-          z: pose.z,
-          yaw: pose.yaw,
-          pitch: pose.pitch,
-          roll: pose.roll,
-          extend: from.extend + (to.extend - from.extend) * e,
-          off: pose.off,
-        );
+        return _active(m.swing, p);
       case MeleePhase.recover:
         final (_, to) = _arc(m.swing);
         return rest.lerp(to, _spring(p));

@@ -15,6 +15,8 @@ abstract final class ResourceMeshes {
   static final _bark = Vector3(0.36, 0.22, 0.12);
   static final _barkDark = Vector3(0.24, 0.14, 0.08);
   static final _wood = Vector3(0.78, 0.6, 0.38);
+  static final _leather = Vector3(0.5, 0.31, 0.17);
+  static final _leatherDark = Vector3(0.38, 0.23, 0.12);
   static final _stone = Vector3(0.52, 0.5, 0.46);
   static final _flint = Vector3(0.2, 0.22, 0.27);
 
@@ -327,27 +329,46 @@ abstract final class ResourceMeshes {
         _prism(m, Vector3(0.016, -0.02, 0), Vector3(0.04, -0.045, 0), 0.0035,
             5, tin, tinDark);
       case CombatItems.espada:
-        _prism(m, Vector3(0, 0.012, 0), Vector3(0, -0.012, 0), 0.004, 5, _bark,
-            _barkDark);
-        _box(m, Vector3(-0.016, -0.017, -0.004), Vector3(0.016, -0.012, 0.004),
-            metalDark);
-        _box(m, Vector3(-0.0055, -0.1, -0.0016), Vector3(0.0055, -0.017, 0.0016),
-            metal, dark: metalDark);
-        _prism(m, Vector3(0, -0.1, 0), Vector3(0, -0.112, 0), 0.0055, 4, metal,
-            metalDark);
+        // De madera dura (`combate.md` §18.24): hoja de madera clara con el
+        // filo más claro, guarda de madera oscura y mango de cuero.
+        final hard = Vector3(0.84, 0.66, 0.42), hardDark = Vector3(0.64, 0.47, 0.28);
+        final edge = Vector3(0.95, 0.84, 0.64);
+        _prism(m, Vector3(0, 0.012, 0), Vector3(0, -0.012, 0), 0.0042, 5,
+            _leather, _leatherDark);
+        _prism(m, Vector3(0, 0.0125, 0), Vector3(0, 0.017, 0), 0.0055, 5,
+            _bark, _barkDark);
+        _box(m, Vector3(-0.017, -0.018, -0.0045), Vector3(0.017, -0.012, 0.0045),
+            _bark, dark: _barkDark, face: _bark);
+        _box(m, Vector3(-0.0045, -0.1, -0.0018), Vector3(0.0045, -0.018, 0.0018),
+            hard, dark: hardDark, face: hard);
+        for (final x in [-1.0, 1.0]) {
+          _box(m, Vector3(x > 0 ? 0.0045 : -0.0062, -0.1, -0.0012),
+              Vector3(x > 0 ? 0.0062 : -0.0045, -0.018, 0.0012), edge,
+              dark: edge * 0.85, face: edge);
+        }
+        _prism(m, Vector3(0, -0.1, 0), Vector3(0, -0.113, 0), 0.0062, 4, edge,
+            hard);
       case CombatItems.espadaEscudo:
         // La espada de la derecha (el escudo va aparte, `shield`).
         return held(CombatItems.espada);
       case CombatItems.mandoble:
         // Más larga y ancha, con mango para las dos manos (§17.2).
-        _prism(m, Vector3(0, 0.03, 0), Vector3(0, -0.014, 0), 0.0045, 5, _bark,
-            _barkDark);
-        _box(m, Vector3(-0.022, -0.02, -0.005), Vector3(0.022, -0.014, 0.005),
-            metalDark);
-        _box(m, Vector3(-0.0075, -0.15, -0.002), Vector3(0.0075, -0.02, 0.002),
-            metal, dark: metalDark);
-        _prism(m, Vector3(0, -0.15, 0), Vector3(0, -0.166, 0), 0.0075, 4,
-            metal, metalDark);
+        // Acero claro con el filo brillante y mango de cuero (§18.24).
+        final steel = Vector3(0.78, 0.8, 0.84), steelDark = Vector3(0.56, 0.58, 0.63);
+        final shine = Vector3(0.97, 0.98, 1.0);
+        _prism(m, Vector3(0, 0.03, 0), Vector3(0, -0.014, 0), 0.0047, 5,
+            _leather, _leatherDark);
+        _box(m, Vector3(-0.023, -0.021, -0.0055), Vector3(0.023, -0.014, 0.0055),
+            steelDark, face: steel * 0.85);
+        _box(m, Vector3(-0.0062, -0.15, -0.002), Vector3(0.0062, -0.021, 0.002),
+            steel, dark: steelDark, face: steel);
+        for (final x in [-1.0, 1.0]) {
+          _box(m, Vector3(x > 0 ? 0.0062 : -0.0082, -0.15, -0.0013),
+              Vector3(x > 0 ? 0.0082 : -0.0062, -0.021, 0.0013), shine,
+              dark: shine * 0.85, face: shine);
+        }
+        _prism(m, Vector3(0, -0.15, 0), Vector3(0, -0.167, 0), 0.0082, 4,
+            shine, steel);
       case CombatItems.baston:
         // Bastón (§17.4): largo, nudoso, con una piedra clara en la punta.
         _prism(m, Vector3(0, 0.05, 0), Vector3(0.002, -0.06, 0), 0.0038, 5,
@@ -367,8 +388,9 @@ abstract final class ResourceMeshes {
       case CombatItems.lanza:
         _prism(m, Vector3(0, 0.03, 0), Vector3(0, -0.13, 0), 0.0035, 5, _wood,
             _bark);
-        _prism(m, Vector3(0, -0.128, 0), Vector3(0, -0.155, 0), 0.006, 4,
-            _flint * 1.4, _flint);
+        // Punta de hueso (Lanza de hueso, §18.24): marfil claro.
+        _prism(m, Vector3(0, -0.128, 0), Vector3(0, -0.157, 0), 0.0065, 4,
+            Vector3(0.93, 0.89, 0.78), Vector3(0.76, 0.71, 0.6));
       case CombatItems.maza:
         _prism(m, Vector3(0, 0.01, 0), Vector3(0, -0.07, 0), 0.0045, 5, _wood,
             _bark);
@@ -428,14 +450,29 @@ abstract final class ResourceMeshes {
   /// cara hacia +Z), el agarre en el origen.
   static MeshArrays shield() {
     final m = MeshArrays();
-    final metal = Vector3(0.55, 0.57, 0.6), metalDark = Vector3(0.36, 0.38, 0.42);
+    final metal = Vector3(0.74, 0.76, 0.8), metalDark = Vector3(0.52, 0.54, 0.6);
+    // El borde de metal: un octógono apenas más grande, detrás de la
+    // madera (§18.24).
+    _prism(m, Vector3(0, 0, -0.0034), Vector3(0, 0, 0.0034), 0.0545, 8,
+        metal, metalDark, caps: metalDark);
+    // Las tablas, claras de las dos caras.
     _prism(m, Vector3(0, 0, -0.004), Vector3(0, 0, 0.004), 0.05, 8, _wood,
-        _bark);
-    // El umbo al frente y una tabla cruzada más oscura.
-    _box(m, Vector3(-0.05, -0.006, 0.004), Vector3(0.05, 0.006, 0.0052),
-        _barkDark);
-    _prism(m, Vector3(0, 0, 0.004), Vector3(0, 0, 0.012), 0.012, 6, metal,
-        metalDark);
+        _bark, caps: _wood * 0.95);
+    // Las juntas de las tablas (de las dos caras).
+    for (final x in [-0.025, 0.0, 0.025]) {
+      final h = math.sqrt(0.05 * 0.05 - x * x) * 0.92;
+      for (final z in [0.004, -0.0047]) {
+        _box(m, Vector3(x - 0.0009, -h, z), Vector3(x + 0.0009, h, z + 0.0007),
+            _barkDark, face: _barkDark);
+      }
+    }
+    // Una tabla cruzada, el umbo al frente y la correa de cuero detrás.
+    _box(m, Vector3(-0.046, -0.006, 0.0047), Vector3(0.046, 0.006, 0.006),
+        _bark, face: _bark);
+    _prism(m, Vector3(0, 0, 0.004), Vector3(0, 0, 0.013), 0.012, 6, metal,
+        metalDark, caps: metal);
+    _box(m, Vector3(-0.014, -0.0045, -0.0062), Vector3(0.014, 0.0045, -0.004),
+        _leather, face: _leather);
     return m;
   }
 
@@ -551,8 +588,10 @@ abstract final class ResourceMeshes {
 
   /// Caja alineada a los ejes de [lo] a [hi], con las caras hacia afuera.
   static void _box(MeshArrays m, Vector3 lo, Vector3 hi, Vector3 c,
-      {Vector3? dark}) {
+      {Vector3? dark, Vector3? face}) {
     final d = dark ?? c * 0.7;
+    // [face]: las caras ±Z (el plano de una hoja, que es lo que se ve).
+    final fz = face ?? d;
     Vector3 p(int x, int y, int z) =>
         Vector3(x == 0 ? lo.x : hi.x, y == 0 ? lo.y : hi.y, z == 0 ? lo.z : hi.z);
     final mid = (lo + hi) * 0.5;
@@ -568,8 +607,8 @@ abstract final class ResourceMeshes {
       }
     }
 
-    quad(p(0, 0, 0), p(1, 0, 0), p(1, 1, 0), p(0, 1, 0), d); // −Z
-    quad(p(0, 0, 1), p(1, 0, 1), p(1, 1, 1), p(0, 1, 1), d); // +Z
+    quad(p(0, 0, 0), p(1, 0, 0), p(1, 1, 0), p(0, 1, 0), fz * 0.92); // −Z
+    quad(p(0, 0, 1), p(1, 0, 1), p(1, 1, 1), p(0, 1, 1), fz); // +Z
     quad(p(0, 1, 0), p(1, 1, 0), p(1, 1, 1), p(0, 1, 1), c); // +Y
     quad(p(0, 0, 0), p(1, 0, 0), p(1, 0, 1), p(0, 0, 1), d * 0.8); // −Y
     quad(p(0, 0, 0), p(0, 1, 0), p(0, 1, 1), p(0, 0, 1), d); // −X

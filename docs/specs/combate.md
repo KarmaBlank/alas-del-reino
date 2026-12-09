@@ -2385,13 +2385,75 @@ carpeta de notas.
    espada, mandoble, lanza y maza; reposo, golpe y bloqueo con escudo;
    reposo y golpe de hacha, pico, azada y martillo; y el arco en reposo
    y tensado en 1.ª y 3.ª persona. Escribe cada nombre en `estado.txt`.
-- **Pendiente**: los arcos del golpe (§18.10) no cambiaron. A media
-  pasada la hoja apunta al frente y se acorta; el preparado del tajo
-  queda fuera de cuadro arriba a la derecha. Si en las fotos el golpe no
-  «barre la pantalla», es lo siguiente (toca `WeaponPose._arc` y los
-  tests del filo).
+- ~~Pendiente: los arcos del golpe~~ → resuelto en §18.24 (tajos en
+  diagonal).
 - **Test** (`weapon_view_test`, `bow_view_test`): el estiramiento por
   campo de visión; el puño en la esquina y la punta en el tercio de
   arriba; la escala de la vista; el escudo en guardia y bloqueando; la
   izquierda en el mango a dos manos; el arco tensado acostado, la mano
   abajo al centro, la V y la flecha hacia la mira.
+
+### 18.24 La vista con luz propia, manos con dedos y tajos en diagonal (fotos de 0fc6097, 2026-12-08)
+
+Las fotos en release de §18.23 mostraron el tamaño y la entrada desde la
+esquina bien, pero todo casi negro (a contraluz o en la sombra del
+jugador), las manos como bloques con un tubo azul oscuro enorme de manga,
+el tajo que «empuja un palo» y, en el arco, el puño tapando la flecha y
+la cuerda fuera de cuadro. Referencia: Tainted Grail
+(`referencia_armas_1a_persona.md`), donde las armas siempre se ven bien
+iluminadas.
+
+- **Luz propia**: todo lo de la vista (manos, arco, flecha, escudo y lo
+  que lleva la derecha) se dibuja **sin luz del mundo** (material sin
+  luz) y no recibe sombras. Los colores llevan la luz **horneada**: las
+  manos, por cara, desde arriba y desde la cámara, con un mínimo de 0,62
+  (`HandMesh.shade`), así ninguna cara sale negra; las armas ya traen
+  caras claras y oscuras en sus colores por vértice. Ganancia
+  `HandView.viewGain` = 1,35 (≈ una cara de frente al sol del mundo con
+  la exposición de día), por el mismo atenuado de noche y cueva de
+  antes. Lo que llega a la mano con su material iluminado del mundo pasa
+  a este material al tomarlo (`_adopt`).
+- **Colores que se leen**: la espada «de madera dura» es de madera clara
+  con el filo más claro, guarda de madera oscura y mango de cuero; el
+  mandoble, de acero claro con el filo brillante; la lanza de hueso, con
+  la punta de marfil; el escudo, de tablones claros con las juntas
+  marcadas, una tabla cruzada, el umbo y **el borde de metal**, y la
+  correa de cuero atrás. El plano de las hojas (caras ±Z) va con el
+  color claro (antes salía con el oscuro de los costados).
+- **Manos** (`player/data/hand_mesh.dart`, Dart puro): el puño con la
+  palma y **cuatro dedos que envuelven el mango** en tres tramos
+  (nudillos arriba, el medio por delante, las puntas abajo), en dos tonos
+  alternos para que se lea cada dedo; el pulgar cruza por delante del
+  lado de adentro. El antebrazo es **corto y fino**: un brazal de cuero
+  con su correa clara y la manga azul clara, 0,15 u de malla (la mitad
+  de antes) y ~1,1 cm de radio. La piel es un tostado claro.
+- **Tajos en diagonal** (reemplaza los arcos de §18.10): en los débiles 1
+  y 2 y el fuerte, la hoja va **de canto** cruzando la pantalla: la
+  punta sale de una esquina de arriba, pasa junto a la mira a media
+  pasada y termina en la esquina contraria de abajo, y la mano baja de la
+  orilla derecha al borde de abajo. En toda la pasada el avance de la
+  hoja hacia el fondo queda entre 0,05 y 0,65 (nunca de punta a la
+  cámara ni de frente). El débil 1 va de arriba a la derecha a abajo a
+  la izquierda; el 2 vuelve de arriba a la izquierda a abajo a la
+  derecha; el fuerte cae casi vertical. Los tajos barren todo junto con
+  la curva (sin el estirón del primer tercio, que queda solo para la
+  estocada). La mano se adelanta hasta 0,4 × prof. en la vista; el
+  cuerpo en 3.ª persona usa la misma pose con la mano a lo más 0,1 ×
+  prof. del pecho (`HandView.bodyReach`), al alcance del brazo. El
+  contacto (§18.8) sigue saliendo de la hoja que se ve.
+- **Escudo bloqueando**: la espada baja `shieldSwordDrop` = 0,16 u con
+  la subida del escudo y sale de cuadro detrás de él.
+- **Arco tensado**: el arco algo más lejos (puño en z 0,34) para que la
+  cuerda y las dos palas queden enteras en pantalla; el puño derecho
+  más chico y **debajo de la flecha** (0,012 u), sin taparla; la flecha
+  más gruesa y clara, con la punta de metal claro y plumas roja y blanca;
+  la cuerda clara; la madera café clara; el codo izquierdo sale por
+  abajo (no cruza media pantalla).
+- **Fotos** (`--foto-armas`, `--foto-arco`): sin el ave
+  (`WorldGame.hideBird`) y sin los paneles de depuración (F10).
+- **Test**: `hand_mesh_test` (luz horneada sin caras negras, dedos
+  alrededor del mango, antebrazo corto y fino); `weapon_hand_test` (el
+  débil 1 en diagonal y de canto, pasando junto a la mira; el 2 de
+  vuelta); `blade_contact_test` (el barrido no salta un blanco chico
+  puesto en el camino de la punta); `bow_view_test` (el arco tensado
+  entero en pantalla); `hand_pose_test` (piel y manga claras).

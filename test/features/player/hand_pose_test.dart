@@ -59,16 +59,17 @@ void main() {
     expect(sleeveEnd, greaterThan(t), reason: 'la manga llega hasta el borde');
   });
 
-  test('la piel va en lineal: al sol no sale blanca', () {
+  test('la piel y la manga se leen sin luz del mundo (§18.24)', () {
     final [skin, fingers, sleeve, cuff] = HandView.armColors;
-    // Lineal: un tostado medio queda bajo 0,5 en el rojo y bajo 0,25 en
-    // el verde (en sRGB serían ~0,8 y ~0,6, casi blanco con luz fuerte).
-    expect(skin.x, inInclusiveRange(0.3, 0.5));
-    expect(skin.y, lessThan(0.25));
+    // Colores lineales enteros (la vista no recibe la luz del mundo): un
+    // tostado claro, nunca blanco ni oscuro.
+    expect(skin.x, inInclusiveRange(0.5, 0.85));
+    expect(skin.y, inInclusiveRange(0.25, 0.5));
     expect(skin.x, greaterThan(skin.y));
     expect(skin.y, greaterThan(skin.z));
     expect(fingers.x, lessThan(skin.x));
     expect(sleeve.z, greaterThan(sleeve.x), reason: 'la manga es azul');
+    expect(sleeve.z, greaterThan(0.4), reason: 'clara, no un tubo oscuro');
     expect(cuff.z, lessThan(sleeve.z));
   });
 }

@@ -594,6 +594,8 @@ class CombatController implements DuelHost {
 
   /// `--foto-arco` (§18.18): el guion de poses del arco.
   void _photoTick(double dt) {
+    // Sin los paneles de depuración (F10) en las fotos (§18.24).
+    if (camp.hudVisible.value) camp.hudVisible.value = false;
     BowPhoto.tick(
       dt,
       equip: (id) {

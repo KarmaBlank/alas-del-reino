@@ -28,7 +28,11 @@ void main() {
       expect(up.x, greaterThan(down.x), reason: 'd $d');
       final rise = math.atan2(down.y - up.y, up.x - down.x) * 180 / math.pi;
       expect(rise, inInclusiveRange(0, 20), reason: 'd $d');
-      expect((up.x - down.x) / w, greaterThan(0.6), reason: 'd $d');
+      expect((up.x - down.x) / w, greaterThan(0.5), reason: 'd $d');
+      // Y entero en pantalla: la cuerda no se sale por la derecha
+      // (§18.24).
+      expect(up.x, lessThan(w - 10), reason: 'd $d');
+      expect(down.x, greaterThan(10), reason: 'd $d');
       // Todo debajo de la mira; la empuñadura abajo, cerca del centro.
       expect(up.y, greaterThan(h / 2 + 40), reason: 'd $d');
       expect(down.y, greaterThan(h / 2 + 40), reason: 'd $d');

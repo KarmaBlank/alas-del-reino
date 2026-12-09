@@ -1273,6 +1273,9 @@ class WorldGame {
   /// llamarla, que te atrape, y primera persona.
   static bool birdDemo = false;
 
+  /// Esconde el ave (para las fotos de las armas, `combate.md` §18.24).
+  static bool hideBird = false;
+
   /// TEMPORAL (`--galeria-aves`, `mount.md` §14.5): un ave de cada linaje
   /// en fila frente al viajero, de perfil, para capturas.
   static bool birdGallery = false;
@@ -1513,7 +1516,9 @@ class WorldGame {
       _bird
         ..camera = _cameraPosition
         ..update(_view.bird, step);
-      if (!birdGallery) _bird.root.visible = !Ride.hidden(_view);
+      // Con `--foto-arco`/`--foto-armas` el ave no sale en las fotos
+      // (`combate.md` §18.24): tapaba la 3.ª persona.
+      if (!birdGallery) _bird.root.visible = !Ride.hidden(_view) && !hideBird;
       // Galería: las aves se muestran y se esconden cada 15 s, para medir
       // cuánto cuestan con la misma vista (`mount.md` §14.5).
       _galleryClock += step;
