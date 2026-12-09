@@ -36,6 +36,14 @@ Future<void> main(List<String> args) async {
     BowPhoto.dir = args[photo + 1];
     TestMode.on = true;
   }
+  // `--foto-armas <carpeta>`: lo mismo con reposo, golpe y bloqueo de
+  // cada arma y herramienta (§18.23).
+  final arms = args.indexOf('--foto-armas');
+  if (arms >= 0 && arms + 1 < args.length) {
+    BowPhoto.dir = args[arms + 1];
+    BowPhoto.weapons = true;
+    TestMode.on = true;
+  }
   // `--prueba` corre con su propio APPDATA: se relanza aislado y este
   // proceso se cierra antes de abrir la ventana.
   if (TestMode.on && await TestSandbox.relaunch(args)) exit(0);

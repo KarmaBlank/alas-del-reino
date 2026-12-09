@@ -164,6 +164,23 @@ class WeaponPose {
     ),
   };
 
+  /// El golpe [k] a [p] (0–1) de su pasada (la fase activa), para las
+  /// fotos (`combate.md` §18.23).
+  static WeaponPose swingFrame(SwingKind k, double p) {
+    final (from, to) = _arc(k);
+    final pose = from.lerp(to, _sweep(p));
+    final e = _smooth(p * 3);
+    return WeaponPose(
+      x: pose.x,
+      y: pose.y,
+      z: pose.z,
+      yaw: pose.yaw,
+      pitch: pose.pitch,
+      roll: pose.roll,
+      extend: from.extend + (to.extend - from.extend) * e,
+    );
+  }
+
   static const _block = WeaponPose(x: -0.04, y: 0.06, z: 0.02, roll: 1.25);
 
   /// La pose de [m] ahora. [time]: reloj para el temblor de la carga.

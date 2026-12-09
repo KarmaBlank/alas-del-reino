@@ -13,6 +13,7 @@ import '../../combat/domain/combat_items.dart';
 import '../../combat/domain/weapon_pose.dart';
 import '../../combat/domain/weapons.dart';
 import '../../combat/presentation/body_weapon.dart';
+import '../../combat/presentation/bow_photo.dart';
 import '../../coop/presentation/coop_controller.dart';
 import '../../flight/domain/flight_input.dart';
 import '../../flight/presentation/traveler_model.dart';
@@ -1716,7 +1717,8 @@ class CampController implements InventoryUiModel {
             walk: _onFoot ? (speed / 2.2).clamp(0.0, 1.0) : 0,
             run: _onFoot ? ((speed - 2.2) / 2).clamp(0.0, 1.0) : 0,
             grounded: rider.isGrounded,
-            swingT: _swingT,
+            // Con `--foto-armas`, el golpe del guion (§18.23).
+            swingT: BowPhoto.swingT ?? _swingT,
             swingHit: _swingLanded,
             fovY: game.fovY);
     }

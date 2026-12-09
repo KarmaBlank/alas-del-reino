@@ -2256,6 +2256,9 @@ cuerda viene hacia la cámara). Con malla y arte propios (§18.18):
 
 ### 18.22 El tensado clásico, sin manos encima (fotos de 8fc0fc4, 2026-12-08)
 
+> **El tensado de acá lo reemplaza §18.23** (pedido del dueño con la
+> referencia de *Tainted Grail*).
+
 Con `--foto-arco` en release (100° de campo de visión): **el reposo quedó
 aprobado** (palas curvas y cuerda recta; algo oscuro y fino). Tensado,
 **no se leía**: los dos antebrazos salían juntos de abajo al centro y
@@ -2306,3 +2309,56 @@ con otro campo de visión se proyecta igual, §18.9):
   como §18.21; encajar; la mano abajo a la derecha, la V y ninguna mano
   sobre las palas; la flecha por la empuñadura con la punta junto a la
   mira; easing; soltar; temblor; 100°.
+
+### 18.23 Armas en 1.ª persona: encuadre, tamaño y agarre (pedido del dueño, 2026-12-08)
+
+Pedido: «Las armas, cómo se ven en primera persona, el agarre, se ve
+horrible. Mira cómo se ve en Tainted Grail». Se toma de esa referencia
+el **encuadre, el tamaño y el agarre**, no los modelos (arte nuestro,
+facetado). Notas y enlaces: `referencia_armas_1a_persona.md` en la
+carpeta de notas.
+
+1. **Campo de visión propio de 65°** (`HandView.viewFov`): manos y armas
+   cuelgan de un nodo de la cámara que estira x e y en
+   `tan(fov/2)/tan(32,5°)` (×1,87 con los 100° del dueño). Se proyectan
+   como con 65° sea cual sea el del mundo, sin acercarse al plano
+   cercano (z no cambia). Antes, con 100°, todo se veía a menos de la
+   mitad y estirado. El arco sigue con su vista de diseño de 50°
+   (`bowForFov(…, viewFov)`), así el reposo aprobado no cambia.
+2. **Grandes y desde la esquina**: lo de la derecha va ×1,5 de ancho,
+   ×1,3 de largo y ×1,9 de grueso (`viewItemScale`). El puño queda en la
+   esquina de abajo a la derecha (`holdY` −0,078 × `depth`), se ve el
+   puño y un antebrazo corto que sale por el borde, y la hoja sube en
+   diagonal (15–45° desde la vertical) hasta el **tercio de arriba**.
+   Vale para espada, maza, lanza, mandoble y las herramientas (hacha,
+   pico, azada, martillo), que comparten la guardia.
+3. **Escudo**: en guardia abajo a la izquierda, de tres cuartos (girado
+   0,3 rad hacia adentro, se ve el frente); al bloquear se adelanta al
+   centro sin subir: tapa la mitad de abajo con el borde de arriba
+   justo bajo la mira y ocupa más de un cuarto del ancho.
+4. **Arco tensado** (reemplaza §18.22): el arco grande y **casi
+   acostado** (83° desde la vertical, la pala de arriba a la derecha,
+   sube ~7°) cruza la parte de abajo de la pantalla; la izquierda en la
+   empuñadura, abajo y apenas a la izquierda de la mira, con el codo
+   por abajo a la izquierda; la derecha a tope **abajo al centro**, cerca
+   de la cámara; la cuerda en V de las dos puntas a esa mano; la flecha
+   sale de la mano, pasa justo arriba del puño y sube hacia la mira (la
+   punta, debajo y cerca). El arco es una pieza rígida que pasa del
+   marco del reposo (el aprobado, §18.21) al del tensado con [raise].
+5. **3.ª persona**: sin cambios (`BodyArms.bow`: brazo izquierdo
+   tendido a la mira, la derecha a la mejilla).
+6. **`--foto-armas <carpeta>`** (con `--prueba`, como `--foto-arco`):
+   reposo, golpe (a media pasada, `WeaponPose.swingFrame`) y bloqueo de
+   espada, mandoble, lanza y maza; reposo, golpe y bloqueo con escudo;
+   reposo y golpe de hacha, pico, azada y martillo; y el arco en reposo
+   y tensado en 1.ª y 3.ª persona. Escribe cada nombre en `estado.txt`.
+- **Pendiente**: los arcos del golpe (§18.10) no cambiaron. A media
+  pasada la hoja apunta al frente y se acorta; el preparado del tajo
+  queda fuera de cuadro arriba a la derecha. Si en las fotos el golpe no
+  «barre la pantalla», es lo siguiente (toca `WeaponPose._arc` y los
+  tests del filo).
+- **Test** (`weapon_view_test`, `bow_view_test`): el estiramiento por
+  campo de visión; el puño en la esquina y la punta en el tercio de
+  arriba; la escala de la vista; el escudo en guardia y bloqueando; la
+  izquierda en el mango a dos manos; el arco tensado acostado, la mano
+  abajo al centro, la V y la flecha hacia la mira.

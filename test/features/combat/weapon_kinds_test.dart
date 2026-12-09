@@ -101,7 +101,9 @@ void main() {
     Vector3 face(double k) =>
         Vector3(0, 0, 1)..applyQuaternion(left * HandView.shieldInFist(k));
     expect(face(1).z, greaterThan(0.99));
-    expect(face(0).x, greaterThan(0.3), reason: 'en guardia, hacia adentro');
+    // En guardia, de tres cuartos (§18.23): girado hacia adentro.
+    expect(face(0).x, greaterThan(0.2), reason: 'en guardia, hacia adentro');
+    expect(face(0).z, greaterThan(0.9), reason: 'se ve el frente');
   });
 
   test('arco: la tensión va a la mano izquierda (§17.3)', () {

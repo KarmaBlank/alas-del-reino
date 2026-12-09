@@ -1663,6 +1663,8 @@ class CombatController implements DuelHost {
         blockKick: _blockKick,
       ).withOff(0, sweep: w.sweepScale);
     }
+    // Con `--foto-armas` manda la pose del guion (§18.23).
+    if (BowPhoto.pose case final p?) pose = p;
     // La mano de la vista la dibuja (§4.6, `HandView.weapon`).
     // Rebote al conectar y desacomodo al recibir (§4.6.1), con fundido;
     // agotado, la mano baja y tiembla (§4.1).
