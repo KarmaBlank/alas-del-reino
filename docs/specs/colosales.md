@@ -725,6 +725,45 @@ de cielo, luego el de mar, y sigue con los siguientes.
 - **Polvo de las pisadas más suave** (opacidad 0,32, crece hasta ×2,4):
   de cerca hacía una pared gris semitransparente junto al cuerpo.
 
+### 12.6.2 Lo sólido del lomo (pedido del dueño, 2026-12-09)
+
+«Revisa bien las colisiones encima de los titanes»: en la prueba en
+release se atravesaban la cresta dorsal de la Manta y las piedras del
+borde de la isla.
+
+- **Bloquea** lo que es roca, madera o cuerpo:
+  - las piedras del borde;
+  - las rocas;
+  - las agujas de hielo;
+  - el tronco de los pinos (la copa queda alta: se pasa por debajo);
+  - las aletas de la cresta dorsal;
+  - la piedra del lomo;
+  - las aletas que baten (varias cápsulas a lo ancho de cada aleta).
+- **No bloquea**: el pasto y las nubecitas pegadas al lomo de los del
+  cielo.
+- **Cuello y cabeza**: donde asoman sobre el lomo (en la duna y la isla
+  el cuello sale por encima del borde de adelante), caminando no se
+  entra en ellos. El choque solo empuja de costado y, parado encima, se
+  caminaba adentro. El borde del lomo (`keepIn`) también vuelve hacia el
+  centro a quien quedaría dentro del tubo del cuello o de la cabeza, con
+  los radios de la malla (+8 % y 0,8 u de margen), moviéndose con ellos.
+- La malla anota dónde puso cada cosa sólida (en el marco de su
+  articulación), y el choque la mueve con el cuerpo.
+- **Mayús+F11** (con `--prueba`): a pie en el centro del lomo del titán
+  más cercano, de cualquier reino.
+- **`--prueba-lomo`** (con `--prueba`): al cargar, en cada especie pone
+  al viajero en el centro del lomo, con el titán andando, y lo hace
+  caminar en 8 rumbos hasta el borde. En cada paso anota:
+  - si hay lomo debajo;
+  - la altura sobre el lomo;
+  - si cruzó alguna malla sólida (aleta, cabeza, caparazón, rocas,
+    árboles, cresta, borde o la piedra).
+
+  Escribe `prueba_lomo.txt`, una línea por especie: «tortuga: 8/8
+  rumbos sin caer, 0 atravesadas…». La misma cuenta corre en
+  `flutter test`, y ahí cada especie debe dar 8/8 sin caer y 0
+  atravesadas.
+
 ### 12.7 Pruebas
 
 `--foto-titanes <carpeta>` (con `--prueba`): a los 25 s pasa solo por
