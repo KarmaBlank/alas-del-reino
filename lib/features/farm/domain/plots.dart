@@ -168,12 +168,17 @@ abstract final class PlotRules {
     }
     // Clave v2 (`construccion.md` §3): lleva el nivel; se ara bajo el
     // cielo, así que cuenta el suelo del nivel 0.
+    // Un bloque del nivel 0 tapa la tierra igual (`construccion.md` §7.4).
     final floor = 'c:$i:$j:${CellLayer.floor.index}:0';
+    final block = 'c:$i:$j:${CellLayer.block.index}:0';
     for (final p in build.piecesOf(base)) {
       final d = p.def;
       if (d.snap == Snap.cell) {
         if (d.layer == CellLayer.floor && p.slot == floor) {
           return 'Ahí hay un suelo';
+        }
+        if (d.layer == CellLayer.block && p.slot == block) {
+          return 'Ahí hay un bloque';
         }
         continue;
       }

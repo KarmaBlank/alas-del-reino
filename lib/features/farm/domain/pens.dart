@@ -91,7 +91,9 @@ abstract final class FarmGuards {
     final tilled = farm.plotsOf(base);
     if (tilled.isEmpty) return null;
     if (def.snap == Snap.cell) {
-      if (def.layer != CellLayer.floor) return null;
+      if (def.layer != CellLayer.floor && def.layer != CellLayer.block) {
+        return null;
+      }
       final (i, j) = PlotRules.cellOf(x, z);
       return tilled.containsKey(PlotRules.key(i, j)) ? 'Ahí hay huerta' : null;
     }

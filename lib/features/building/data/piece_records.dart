@@ -60,6 +60,74 @@ abstract final class PieceRecords {
     );
   }
 
+  /// Dónde el rayo de [eye] hacia [dir] (unitario) toca la caja de apuntar
+  /// de [p] (`construccion.md` §7.4): la distancia y la normal de la cara
+  /// (en el mundo), o null si no la toca antes de [maxT].
+  ///
+  /// Trabaja en los ejes de la pieza con la resta `eye − pie de la pieza`
+  /// (sin invertir la matriz: a radio 12 500 la inversa en 32 bits pierde
+  /// los centímetros).
+  static (double, Vector3)? rayHit(BuildBase b, PieceRecord p, Vector3 eye,
+      Vector3 dir, double maxT) {
+    final box = aimBox(p.def);
+    final f = b.frame;
+    final at = f.toWorld(p.x, p.z, p.h);
+    // Prueba barata: la esfera que envuelve la caja (crece con la pieza).
+    final mid = (box.$1 + box.$2)..scale(0.5);
+    final r = (box.$2 - box.$1).length / 2 + 0.05;
+    final ox0 = eye.x - at.x, oy0 = eye.y - at.y, oz0 = eye.z - at.z;
+    final cx = f.up.x * mid.y - ox0,
+        cy = f.up.y * mid.y - oy0,
+        cz = f.up.z * mid.y - oz0;
+    final along = cx * dir.x + cy * dir.y + cz * dir.z;
+    if (along < -r - 0.6 || along > maxT + r + 0.6) return null;
+    final px = cx - dir.x * along,
+        py = cy - dir.y * along,
+        pz = cz - dir.z * along;
+    final rr = r + 0.35 + mid.length;
+    if (px * px + py * py + pz * pz > rr * rr) return null;
+    // Los ejes de la pieza, como en [matrix].
+    var x = f.direction(p.yaw);
+    var up = f.up;
+    if (p.tilt case final t?) {
+      final ny = math.sqrt(math.max(0.0, 1 - t.$1 * t.$1 - t.$2 * t.$2));
+      up = (f.east * t.$1 + f.up * ny + f.north * t.$2)..normalize();
+      x = (x - up * x.dot(up))..normalize();
+    }
+    final z = x.cross(up)..normalize();
+    final axes = [x, up, z];
+    double dot3(Vector3 a, double bx, double by, double bz) =>
+        a.x * bx + a.y * by + a.z * bz;
+    final os = [for (final a in axes) dot3(a, ox0, oy0, oz0)];
+    final ds = [for (final a in axes) dot3(a, dir.x, dir.y, dir.z)];
+    final lo = [box.$1.x, box.$1.y, box.$1.z],
+        hi = [box.$2.x, box.$2.y, box.$2.z];
+    var t0 = -1e9, t1 = 1e9;
+    var axis = 0;
+    var sign = 1.0;
+    for (var k = 0; k < 3; k++) {
+      if (ds[k].abs() < 1e-9) {
+        if (os[k] < lo[k] || os[k] > hi[k]) return null;
+        continue;
+      }
+      var a = (lo[k] - os[k]) / ds[k], e = (hi[k] - os[k]) / ds[k];
+      var s = -1.0;
+      if (a > e) {
+        (a, e) = (e, a);
+        s = 1.0;
+      }
+      if (a > t0) {
+        t0 = a;
+        axis = k;
+        sign = s;
+      }
+      t1 = math.min(t1, e);
+      if (t0 > t1) return null;
+    }
+    if (t0 <= 0 || t0 >= maxT) return null;
+    return (t0, (axes[axis] * sign)..normalize());
+  }
+
   /// El registro (`scenery_records.dart`) de una pieza o una planta.
   static Float32List record(
     Matrix4 m,

@@ -313,8 +313,9 @@ class BuildState {
       return placeGuard?.call(base, def, x, z);
     }
     final slot = BuildGrid.slotOf(def, x, z, yaw, BuildGrid.groundLevel(h + 0.06));
-    // La escalera va sobre un suelo (otra capa de la celda), pero no con un
-    // bloque (§7.1): la clave del bloque de su celda, y al revés.
+    // La escalera y el bloque van sobre un suelo (otras capas de la celda),
+    // pero no juntos (§7.1, §7.4): la clave del bloque de su celda, y al
+    // revés.
     final cross = slot == null ? null : _crossSlot(def, slot);
     final r = _footprint(def);
     for (final p in piecesOf(base)) {
@@ -345,6 +346,26 @@ class BuildState {
     return placeGuard?.call(base, def, x, z);
   }
 
+  /// Ocupado → arriba (`construccion.md` §3): si el lugar de [place] ya
+  /// tiene una pieza, una de borde o un bloque prueba hasta dos niveles más
+  /// arriba (mirar una pared con otra la apila). Un bloque sobre un suelo
+  /// no sube: va en su capa (§7.4).
+  Placement freeAbove(int base, PieceDef def, Placement place) {
+    var p = place;
+    for (var k = 0; k < 2; k++) {
+      final slot = p.slot;
+      if (slot == null || !piecesOf(base).any((q) => q.slot == slot)) break;
+      if (def.snap == Snap.edge ||
+          def.walk == WalkShape.block ||
+          def.walk == WalkShape.halfBlock) {
+        p = BuildGrid.up(def, p);
+      } else {
+        break;
+      }
+    }
+    return p;
+  }
+
   /// Si [d] llena su celda: bloque o medio bloque (false) o escalera (true).
   static bool? _solidCell(PieceDef d) => switch (d.walk) {
         WalkShape.block || WalkShape.halfBlock => false,
@@ -359,7 +380,7 @@ class BuildState {
     if (kind == null) return null;
     final parts = slot.split(':');
     if (parts.length != 5 || parts[0] != 'c') return null;
-    parts[3] = '${(kind ? CellLayer.floor : CellLayer.stair).index}';
+    parts[3] = '${(kind ? CellLayer.block : CellLayer.stair).index}';
     return parts.join(':');
   }
 

@@ -3,8 +3,10 @@ part of 'building_controller.dart';
 /// `--prueba-obra [carpeta]` (`construccion.md` §7.2): con `--prueba`, al
 /// cargar arma la obra de prueba delante del viajero, corre las
 /// caminatas de [ObraProbe] sobre el terreno de verdad, escribe
-/// `prueba_obra.txt` y pasa por tres vistas fijas (la escalera de
-/// costado, el viajero arriba y el viajero contra la pared). Cuando cada
+/// `prueba_obra.txt` y pasa por cinco vistas fijas (la escalera de
+/// costado, el viajero arriba, el viajero contra la pared y, con el
+/// martillo y el bloque de piedra, el fantasma sobre el piso alto y contra
+/// la pared: §7.4, que anota en `fantasma.txt`). Cuando cada
 /// vista está lista escribe su nombre en `estado.txt` para que un script
 /// de afuera saque la captura; al final, «fin».
 class _ObraProbeRun {
@@ -12,7 +14,19 @@ class _ObraProbeRun {
 
   final BuildingController c;
 
-  static const _views = ['escalera_costado', 'jugador_arriba', 'contra_pared'];
+  static const _views = [
+    'escalera_costado',
+    'jugador_arriba',
+    'contra_pared',
+    'bloque_sobre_piso',
+    'bloque_contra_pared',
+  ];
+
+  /// Lo que dijo el fantasma en cada vista con el martillo (§7.4).
+  final List<String> _ghostLines = [];
+
+  /// Qué pieza y qué lado debe tocar el fantasma de la vista actual.
+  ({PieceRecord piece, double sx, double sz})? _expect;
 
   double _clock = 0, _at = 0;
   int _phase = 0;
@@ -66,6 +80,7 @@ class _ObraProbeRun {
         final t = _clock - _at;
         if (!_shot && t > 3) {
           _shot = true;
+          _noteGhost();
           _write('estado.txt', _views[_view]);
         } else if (t > 5) {
           _next();
@@ -102,6 +117,10 @@ class _ObraProbeRun {
     final nx = -math.sin(wall.yaw), nz = math.cos(wall.yaw);
     final ax = math.cos(wall.yaw), az = math.sin(wall.yaw);
     vm.Vector3 at(double x, double z, double h) => f.toWorld(x, z, h);
+    // Del lado de la cerca (sin piso encima).
+    final side = ((fence.x - wall.x) * nx + (fence.z - wall.z) * nz).sign;
+    final sx = nx * side, sz = nz * side;
+    _expect = null;
     switch (_views[_view]) {
       case 'escalera_costado':
         // El viajero a un lado; la cámara de costado a la escalera.
@@ -117,14 +136,83 @@ class _ObraProbeRun {
             top + 1.6);
         _look = at(upper.x, upper.z, top + 0.3);
       case 'contra_pared':
-        // Del lado de la cerca (sin piso encima), pegado a la pared.
-        final side = ((fence.x - wall.x) * nx + (fence.z - wall.z) * nz).sign;
-        final sx = nx * side, sz = nz * side;
+        // Del lado de la cerca, pegado a la pared.
         _put(at(wall.x + sx * 0.26, wall.z + sz * 0.26, wall.h + 0.05));
         _eye = at(wall.x + sx * 2.4 + ax * 1.6, wall.z + sz * 2.4 + az * 1.6,
             wall.h + 1.2);
         _look = at(wall.x + sx * 0.2, wall.z + sz * 0.2, wall.h + 0.35);
+      case 'bloque_sobre_piso':
+        // Con el martillo y el bloque, mirando desde arriba la tapa del
+        // piso alto: el fantasma va apoyado en él (§7.4). El viajero, abajo
+        // al lado de la escalera (fuera del lugar).
+        _holdBlock();
+        _put(at(stair.x - ux * 2.2 * ObraProbe.c, stair.z - uz * 2.2 * ObraProbe.c,
+            stair.h + 0.1));
+        final top = upper.h + WalkSurfaces.slabTop;
+        _eye = at(upper.x - px * 1.3 - ux * 1.3, upper.z - pz * 1.3 - uz * 1.3,
+            top + 1.5);
+        _look = at(upper.x, upper.z, top);
+        _expect = (piece: upper, sx: 0, sz: 0);
+      case 'bloque_contra_pared':
+        // Mirando la cara de la pared del lado de la cerca, a media altura:
+        // el bloque en la celda de este lado.
+        _holdBlock();
+        _put(at(wall.x + sx * 2.0 + ax * 1.2, wall.z + sz * 2.0 + az * 1.2,
+            wall.h + 0.05));
+        _eye = at(wall.x + sx * 1.6 + ax * 0.5, wall.z + sz * 1.6 + az * 0.5,
+            wall.h + 0.9);
+        _look = at(wall.x + sx * 0.03, wall.z + sz * 0.03, wall.h + 0.3);
+        _expect = (piece: wall, sx: sx, sz: sz);
     }
+  }
+
+  /// El martillo en la mano y el bloque de piedra elegido.
+  void _holdBlock() {
+    final inv = c.inventory;
+    const id = BuildMaterials.martillo;
+    if (inv.count(id) == 0) inv.add(id, 1);
+    final slot = inv.bringToBar(id, swapWith: () => 7);
+    if (slot != null) c.camp.select(slot);
+    final k = Pieces.all.indexWhere((d) => d.id == Pieces.bloquePiedra);
+    if (k >= 0 && c.selectedPiece.id != Pieces.bloquePiedra) c.select(k);
+  }
+
+  /// Anota en `fantasma.txt` qué mira el martillo en esta vista y dónde
+  /// cae el bloque (BIEN si toca la pieza esperada y va de su lado).
+  void _noteGhost() {
+    final want = _expect;
+    if (want == null) return;
+    final a = c._hammer.aim;
+    final name = _views[_view];
+    final String line;
+    if (a == null) {
+      line = 'FALLA $name: sin fantasma (el martillo no mira nada)';
+    } else {
+      final p = a.place, w = want.piece;
+      final hit = a.piece?.id == w.id;
+      final bool ok;
+      if (want.sx == 0 && want.sz == 0) {
+        // Sobre el piso: su celda y su nivel, apoyado.
+        ok = hit &&
+            (p.x - w.x).abs() < 0.36 &&
+            (p.z - w.z).abs() < 0.36 &&
+            (p.h - w.h).abs() < 0.01;
+      } else {
+        // Contra la pared: su nivel, del lado que se mira.
+        ok = hit &&
+            (p.h - w.h).abs() < 0.01 &&
+            (p.x - w.x) * want.sx + (p.z - w.z) * want.sz > 0.2;
+      }
+      line = '${ok ? 'BIEN' : 'FALLA'} $name: mira '
+          '${a.piece?.def.name.toLowerCase() ?? 'el terreno'}; el bloque va en '
+          'x ${p.x.toStringAsFixed(2)}, z ${p.z.toStringAsFixed(2)}, '
+          'alto ${p.h.toStringAsFixed(3)} (nivel ${p.level}; la pieza '
+          'mirada: x ${w.x.toStringAsFixed(2)}, z ${w.z.toStringAsFixed(2)}, '
+          'alto ${w.h.toStringAsFixed(3)})'
+          '${a.why == null ? ', verde' : ', rojo: ${a.why}'}';
+    }
+    _ghostLines.add(line);
+    _write('fantasma.txt', '${_ghostLines.join('\n')}\n');
   }
 
   /// Lleva al viajero a [to] (a sus pies, más el alto del cuerpo).

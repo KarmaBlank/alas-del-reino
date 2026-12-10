@@ -137,7 +137,8 @@ encima de las paredes. Se escala **toda la obra ×1,75**
   de 0,15 u bajo tierra (como v1).
 - **Ocupado → arriba**: si el lugar ya tiene una pared (o un bloque), el
   fantasma prueba un nivel más arriba: mirar una pared con otra pared la
-  apila.
+  apila. Un bloque sobre un **suelo** no sube: va en su propia capa de
+  la celda (§7.4).
 - **Sin grilla**: la pieza va donde apuntas (sobre la cara que miras, o
   apoyada en el terreno), con su giro de a 15°; puede encimarse con otras.
 - Los **caminos** siempre se pegan al terreno (§6), con grilla o sin ella.
@@ -385,6 +386,43 @@ construcción pone **un piso por base cercana** en
   la montura de tierra, o el ave en el suelo, camina sobre pisos y
   sube y baja escaleras como a pie. Sin escalera de mano ni golpe de
   cabeza (eso, solo a pie).
+
+### 7.4 Bloques sobre un suelo y el fantasma delante de las nubes (2026-12-09)
+
+Lo que vio el dueño (47e3de0): con un piso de madera puesto, el bloque
+de piedra no se podía poner encima; el fantasma verde salía en el aire,
+detrás de una nube, y parecía un cubo gigante.
+
+- **Por qué**: el bloque y el suelo iban en la misma capa de la celda.
+  Al mirar la cara de arriba del piso, el lugar del nivel 0 estaba
+  ocupado y el martillo subía el bloque un nivel (0,735 u): quedaba
+  flotando a 0,67 u sobre las tablas. Y el fantasma, translúcido, no
+  dejaba su profundidad: las nubes, que se pegan después de la escena
+  según la profundidad, lo tapaban como si estuviera en el cielo.
+- **Los bloques tienen su capa** (`CellLayer.block`, al final de la
+  lista: el índice va en la clave del lugar). Un bloque o medio bloque
+  entra en una celda con suelo de su nivel (apoyado: tapa el suelo, que
+  sigue ahí) y no con otro bloque ni con una escalera (§7.1). Un suelo
+  también entra donde hay un bloque. La huerta y los corrales miran las
+  dos capas: un bloque en el nivel 0 tapa la tierra como un suelo.
+- **Qué se apila**: mirando la cara de arriba de un suelo, el bloque
+  va en esa celda y ese nivel; la de arriba de un bloque, el nivel de
+  encima; la de un costado, la celda vecina (Minecraft). Contra una
+  pared, en la celda de este lado.
+- **El rayo** (`PieceRecords.rayHit`): choca con toda pieza de las
+  bases cercanas, en el marco de la pieza (resta de vectores, sin
+  invertir la matriz a radio 12 500). Sin pieza ni terreno a su
+  alcance (4 u; 30 u en la vista de obra), **no hay fantasma**.
+- **El fantasma deja su profundidad** a lo que se dibuja después
+  (`ghost.fmat`, `effects_depth`): las nubes y los rayos de sol van
+  detrás de él, como del resto de la obra. Sigue translúcido (no tapa
+  la profundidad de lo que está detrás dentro de la escena).
+- Pruebas: `aim_stack_test.dart` (un piso puesto; el rayo a su cara de
+  arriba la toca con la normal hacia arriba a radio 12 500, y el bloque
+  cae en esa celda, nivel 0, sin «Ya hay algo aquí»; sobre un bloque,
+  nivel 1; contra una pared, la celda de este lado). En el juego, con
+  `--prueba-obra`, dos vistas más: `bloque_sobre_piso` y
+  `bloque_contra_pared`.
 
 ## 8. Agua (con la sesión de clima)
 

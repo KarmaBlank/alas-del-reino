@@ -38,6 +38,7 @@ class BuildingView {
 
   static Future<BuildingView> create(Scene scene) async {
     final material = await loadFmatMaterial('assets/materials/scenery.fmat');
+    await _loadGhost();
     // Caras planas (tallado de madera y piedra) y un solo nivel.
     material.parameters
       ..setFloat('facet', 0.85)
@@ -193,6 +194,28 @@ class BuildingView {
     ..alphaMode = AlphaMode.blend
     ..baseColorFactor = vm.Vector4(1, 0.4, 0.35, 0.9);
 
+  /// Los mismos colores en `ghost.fmat`, que deja su profundidad a las
+  /// nubes (§7.4); null hasta que cargan (o si no cargan: los de arriba).
+  static Material? _gGood, _gBad, _gGoodBox, _gBadBox;
+
+  static Future<void> _loadGhost() async {
+    if (_gGood != null) return;
+    Future<Material?> tinted(vm.Vector4 c) async {
+      try {
+        final m = await loadFmatMaterial('assets/materials/ghost.fmat');
+        m.parameters.setVec4('tint', c);
+        return m;
+      } catch (_) {
+        return null;
+      }
+    }
+
+    _gGood = await tinted(_good.baseColorFactor);
+    _gBad = await tinted(_bad.baseColorFactor);
+    _gGoodBox = await tinted(_goodBox.baseColorFactor);
+    _gBadBox = await tinted(_badBox.baseColorFactor);
+  }
+
   /// Muestra el fantasma de [type] con la matriz [m] (null: lo esconde).
   void showGhost(String? type, vm.Matrix4? m, bool ok) {
     if (type == null || m == null) {
@@ -210,7 +233,9 @@ class BuildingView {
           type,
           () => MeshGeometry.fromMeshData(
               _data(PlanMeshes.opaque(PieceMeshes.build(type)))));
-      _ghost = Node(name: 'fantasma', mesh: Mesh(geo, ok ? _good : _bad))
+      _ghost = Node(
+          name: 'fantasma',
+          mesh: Mesh(geo, ok ? (_gGood ?? _good) : (_gBad ?? _bad)))
         ..shadowCastingMode = ShadowCastingMode.off
         ..layers = RenderLayers.clouds;
       // La caja de selección: asoma sobre el pasto aunque sea un suelo.
@@ -220,7 +245,9 @@ class BuildingView {
         return MeshGeometry.fromMeshData(
             _data(PlanMeshes.selectionBox(lo, hi)));
       });
-      _box = Node(name: 'fantasma-caja', mesh: Mesh(box, ok ? _goodBox : _badBox))
+      _box = Node(
+          name: 'fantasma-caja',
+          mesh: Mesh(box, ok ? (_gGoodBox ?? _goodBox) : (_gBadBox ?? _badBox)))
         ..shadowCastingMode = ShadowCastingMode.off
         ..layers = RenderLayers.clouds;
       root

@@ -419,18 +419,7 @@ class _Hammer {
     var place = BuildGrid.place(def, aimed, rotate,
         grid: grid, groundAt: groundAt);
     // Ocupado (con grilla): prueba arriba (mirar una pared la apila).
-    if (base != null && place.slot != null) {
-      for (var k = 0; k < 2; k++) {
-        if (!_taken(base.id, place.slot!)) break;
-        if (def.snap == Snap.edge ||
-            def.walk == WalkShape.block ||
-            def.walk == WalkShape.halfBlock) {
-          place = BuildGrid.up(def, place);
-        } else {
-          break;
-        }
-      }
-    }
+    if (base != null) place = c._state.freeAbove(base.id, def, place);
     (double, double)? tilt;
     if (def.isPath) tilt = _tiltAt(frame, place.x, place.z);
     // Un cofre sobre otro se apila (`inventario.md` §7).
@@ -622,13 +611,6 @@ class _Hammer {
     );
   }
 
-  bool _taken(int base, String slot) {
-    for (final p in c._state.piecesOf(base)) {
-      if (p.slot == slot) return true;
-    }
-    return false;
-  }
-
   /// El camino que ya hay en ese lugar (para cambiarle el material).
   PieceRecord? _pathAt(int base, Placement place) {
     if (place.slot == null) return null;
@@ -657,50 +639,8 @@ class _Hammer {
   /// Rayo contra la caja de la pieza [p]: (distancia, normal en el mundo)
   /// si pega antes de [maxT].
   (double, vm.Vector3)? _rayBox(BuildBase b, PieceRecord p, vm.Vector3 eye,
-      vm.Vector3 dir, double maxT) {
-    // Prueba barata: la esfera que envuelve la caja de la pieza (crece
-    // con la pieza, §3.1).
-    final box = PieceRecords.aimBox(p.def);
-    final mid = (box.$1 + box.$2)..scale(0.5);
-    final r = (box.$2 - box.$1).length / 2 + 0.05;
-    final center = b.frame.toWorld(p.x, p.z, p.h + mid.y);
-    final oc = center - eye;
-    final along = oc.dot(dir);
-    if (along < -r - 0.6 || along > maxT + r + 0.6) return null;
-    if ((oc - dir * along).length2 > (r + 0.35) * (r + 0.35)) return null;
-    final m = PieceRecords.matrix(b, p);
-    final inv = vm.Matrix4.inverted(m);
-    final o = inv.transformed3(eye.clone());
-    final d = inv.rotated3(dir.clone());
-    var t0 = -1e9, t1 = 1e9;
-    var axis = 0;
-    var sign = 1.0;
-    final os = [o.x, o.y, o.z], ds = [d.x, d.y, d.z];
-    final lo = [box.$1.x, box.$1.y, box.$1.z], hi = [box.$2.x, box.$2.y, box.$2.z];
-    for (var k = 0; k < 3; k++) {
-      if (ds[k].abs() < 1e-9) {
-        if (os[k] < lo[k] || os[k] > hi[k]) return null;
-        continue;
-      }
-      var a = (lo[k] - os[k]) / ds[k], e = (hi[k] - os[k]) / ds[k];
-      var s = -1.0;
-      if (a > e) {
-        (a, e) = (e, a);
-        s = 1.0;
-      }
-      if (a > t0) {
-        t0 = a;
-        axis = k;
-        sign = s;
-      }
-      t1 = math.min(t1, e);
-      if (t0 > t1) return null;
-    }
-    if (t0 <= 0 || t0 >= maxT) return null;
-    final ln = vm.Vector3.zero()..[axis] = sign;
-    final n = m.rotated3(ln)..normalize();
-    return (t0, n);
-  }
+          vm.Vector3 dir, double maxT) =>
+      PieceRecords.rayHit(b, p, eye, dir, maxT);
 
   // ── Acciones ──────────────────────────────────────────────────────
 

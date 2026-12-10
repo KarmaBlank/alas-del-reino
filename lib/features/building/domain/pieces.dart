@@ -30,6 +30,10 @@ enum CellLayer {
   /// Escaleras: van encima de un suelo de su celda (§7.1), no con un
   /// bloque ni con otra escalera.
   stair,
+
+  /// Bloques y medio bloques: van encima de un suelo de su celda (lo
+  /// tapan, §7.4), no con otro bloque ni con una escalera.
+  block,
 }
 
 /// Pestaña del catálogo (`construccion.md` §5.2).
@@ -380,6 +384,7 @@ abstract final class Pieces {
       {'piedra': 3},
       categoryOverride: PieceCategory.blocks,
       walkOverride: WalkShape.block,
+      layer: CellLayer.block,
     ),
     PieceDef(
       bloqueSillar,
@@ -388,6 +393,7 @@ abstract final class Pieces {
       {'sillar': 2},
       categoryOverride: PieceCategory.blocks,
       walkOverride: WalkShape.block,
+      layer: CellLayer.block,
     ),
     PieceDef(
       bloqueLadrillo,
@@ -396,6 +402,7 @@ abstract final class Pieces {
       {'ladrillo': 4},
       categoryOverride: PieceCategory.blocks,
       walkOverride: WalkShape.block,
+      layer: CellLayer.block,
     ),
     PieceDef(
       bloqueAdobe,
@@ -404,6 +411,7 @@ abstract final class Pieces {
       {'adobe': 2},
       categoryOverride: PieceCategory.blocks,
       walkOverride: WalkShape.block,
+      layer: CellLayer.block,
     ),
     PieceDef(
       bloqueTierra,
@@ -412,6 +420,7 @@ abstract final class Pieces {
       {'tierra': 3},
       categoryOverride: PieceCategory.blocks,
       walkOverride: WalkShape.block,
+      layer: CellLayer.block,
     ),
     PieceDef(
       medioMadera,
@@ -421,6 +430,7 @@ abstract final class Pieces {
       height: 0.21,
       categoryOverride: PieceCategory.blocks,
       walkOverride: WalkShape.halfBlock,
+      layer: CellLayer.block,
     ),
     PieceDef(
       medioSillar,
@@ -430,6 +440,7 @@ abstract final class Pieces {
       height: 0.21,
       categoryOverride: PieceCategory.blocks,
       walkOverride: WalkShape.halfBlock,
+      layer: CellLayer.block,
     ),
     PieceDef(paredSillar, 'Pared de sillar', Snap.edge, {
       'sillar': 3,

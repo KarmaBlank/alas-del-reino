@@ -1,0 +1,34 @@
+// Fantasma de la obra (`docs/specs/construccion.md` §7.4): la pieza que
+// se va a poner, translúcida, verde o roja. Deja su profundidad a lo que
+// se dibuja después de la escena (`effects_depth`): sin eso las nubes y
+// los rayos de sol, que se pegan según la profundidad, lo tapaban como si
+// estuviera en el cielo. No escribe profundidad dentro de la escena: lo
+// de detrás se sigue viendo a través.
+material {
+  name: "BuildGhost",
+  shading_model: unlit,
+  blending: alpha,
+  culling: back,
+  depth_write: false,
+  effects_depth: true,
+  parameters: [
+    // rgb: el color; a: la opacidad.
+    { type: vec4, name: tint, default: [0.45, 1.0, 0.5, 0.5] },
+  ],
+  varyings: [
+    { type: vec3, name: ghost_color },
+  ],
+}
+
+vertex {
+  void Vertex(inout VertexInputs vertex) {
+    ghost_color = vertex.color.rgb;
+  }
+}
+
+fragment {
+  void Surface(inout MaterialInputs material) {
+    material.base_color = vec4(ghost_color * material_params.tint.rgb,
+                               material_params.tint.a);
+  }
+}
