@@ -1663,7 +1663,8 @@ class FarmController {
     }
     for (final s
         in _handsView?.shown ?? const <({FarmHand h, vm.Vector3 at})>[]) {
-      yield (who: 'h:${s.h.id}', at: s.at);
+      // Desde los pies a la cintura, como el centro de una criatura.
+      yield (who: 'h:${s.h.id}', at: s.at + s.at.normalized() * 0.28);
     }
   }
 
@@ -1794,8 +1795,8 @@ class FarmController {
       final task = _firing == h.id ? HelperJobs.fire : h.task;
       yield InteractOffer(
         key: 'granja-peon:${h.id}',
-        point: s.at + s.at.normalized() * 0.12,
-        radius: 0.12,
+        point: s.at + s.at.normalized() * 0.28,
+        radius: 0.22,
         reach: 1.5,
         label: task == HelperJobs.fire
             ? 'E  Despedir a ${h.name}'

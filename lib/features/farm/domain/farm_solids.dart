@@ -45,9 +45,10 @@ abstract final class FarmSolids {
     return (x, z);
   }
 
-  /// Cápsula de una persona contratada (de pie, como el viajero) y de una
+  /// Cápsula de una persona contratada (de pie, ~0,5 u como el viajero y
+  /// la gente de las aldeas, `VillageScale.k`) y de una
   /// criatura que ayuda, según su tamaño.
-  static const personRadius = 0.1, personHalf = 0.08;
+  static const personRadius = 0.1, personHalf = 0.15;
   static double creatureRadius(double size) => 0.18 * size.clamp(0.5, 3.0);
 
   /// Cápsulas paradas (`Obstacle`) sobre los puntos del suelo [feet], cada

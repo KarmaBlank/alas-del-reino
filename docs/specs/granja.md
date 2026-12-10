@@ -485,7 +485,9 @@ grindeo: no hay sueldo diario ni hambre de la gente.
   cofre. Lejos (> 2 000 u del dueño) la base duerme.
 - Cosechar y Cuidar no trabajan si la base no tiene cofre con lugar.
 - La gente se dibuja como los aldeanos (`PersonMesh`: cuerpo con el
-  color de su ropa y cabeza), camina a 0,5 u/s y de noche (22–6 h) se
+  color de su ropa y cabeza), a su misma escala (× `VillageScale.k`,
+  ~0,5 u, la altura del viajero; desde 2026-12-10, antes medía la
+  mitad), camina a 0,5 u/s y de noche (22–6 h) se
   queda junto al establo o al centro de la base, quieta.
 
 ### 9.4 Contratar gente

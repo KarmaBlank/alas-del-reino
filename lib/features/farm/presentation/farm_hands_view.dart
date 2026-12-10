@@ -7,6 +7,7 @@ import '../../../app/render_layers.dart';
 import '../../villages/data/person_mesh.dart';
 import '../../villages/data/village_mesh_builder.dart';
 import '../../villages/domain/recruit.dart';
+import '../../villages/domain/village.dart' show VillageScale;
 import '../domain/farm_hands.dart';
 
 /// Una persona contratada que camina por la base.
@@ -219,10 +220,14 @@ class FarmHandsView {
       final up = _up * math.cos(a) + _fwd * math.sin(a);
       final fwd = _fwd * math.cos(a) - _up * math.sin(a);
       final moving = g != null && w.rest <= 0;
-      final bob = moving ? math.sin(w.phase * 9).abs() * 0.008 : 0.0;
+      final bob = moving
+          ? math.sin(w.phase * 9).abs() * 0.008 * VillageScale.k
+          : 0.0;
       final k = w.fade * w.fade * (3 - 2 * w.fade);
-      // El cuerpo de su raza: ancho y alto relativos a `PersonMesh`.
-      final kw = k * w.hand.wide, kt = k * w.hand.tall;
+      // A la escala de la gente de las aldeas (al lado del viajero de
+      // ~0,49 u) y con el cuerpo de su raza, relativo a `PersonMesh`.
+      final kw = k * VillageScale.k * w.hand.wide,
+          kt = k * VillageScale.k * w.hand.tall;
       final st = m.storage;
       st[0] = _side.x * kw;
       st[1] = _side.y * kw;
