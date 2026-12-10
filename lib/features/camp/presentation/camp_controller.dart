@@ -258,7 +258,11 @@ class CampController implements InventoryUiModel {
   // ── Mundo ──────────────────────────────────────────────────────────
 
   WorldChanges _world = WorldChanges();
-  late WorldAuthority _authority = WorldAuthority(_world);
+  late WorldAuthority _authority = WorldAuthority(_world, floor: _floorOf);
+
+  /// El suelo real para que ningún suelto nazca enterrado (`recursos.md`
+  /// §6.1).
+  double _floorOf(vm.Vector3 d) => game.flightWorld.floorRadius(d);
   int? _seed;
   SmallNodeField? _field;
 
@@ -577,7 +581,7 @@ class CampController implements InventoryUiModel {
 
   void _resetWorld() {
     _world = WorldChanges();
-    _authority = WorldAuthority(_world);
+    _authority = WorldAuthority(_world, floor: _floorOf);
     _presenceRev++;
     _sims.clear();
     _logSent.clear();

@@ -47,9 +47,17 @@ Map<String, Object> nodeJson(ResourceNode n) => {
 /// **pedidos** y devuelve los **cambios** que todos aplican. El primero que
 /// llega gana: un pedido que ya no vale devuelve una lista vacía.
 class WorldAuthority {
-  WorldAuthority(this.world);
+  WorldAuthority(this.world, {this.floor});
 
   final WorldChanges world;
+
+  /// El radio del suelo real en una dirección (terreno picado incluido,
+  /// `FlightWorld.floorRadius`): ningún suelto nace bajo él (§6.1). Null
+  /// en las pruebas sin terreno.
+  final double Function(Vector3 unitDirection)? floor;
+
+  /// Cuánto sobre el suelo nace un suelto que quedaba enterrado (u).
+  static const dropLift = 0.05;
 
   /// Arma los cambios de un pedido hecho a la hora [now]. Cada cambio sale
   /// con su número de orden `s` y su hora `t`, pero **no** se aplica aquí:
@@ -371,7 +379,17 @@ class WorldAuthority {
   }
 
   Map<String, Object> _drop(String item, int count, Vector3 at) =>
-      {'i': _newId(), 'o': item, 'c': count, 'p': vecJson(at)};
+      {'i': _newId(), 'o': item, 'c': count, 'p': vecJson(onFloor(at))};
+
+  /// [at] subido sobre el suelo real si quedaba debajo (§6.1): la copa
+  /// de un árbol que cae hacia la ladera apunta bajo el terreno.
+  Vector3 onFloor(Vector3 at) {
+    final f = floor;
+    if (f == null || at.length2 < 1e-12) return at;
+    final dir = at.normalized();
+    final min = f(dir) + dropLift;
+    return at.length < min ? dir * min : at;
+  }
 }
 
 /// Reglas de colocar (§7.4), a la escala del viajero (mide 0,2).

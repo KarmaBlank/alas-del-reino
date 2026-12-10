@@ -779,6 +779,12 @@ tiene su física (`resources/domain/drop_fall.dart`, paso fijo de 1/120):
   suelo, sin impulso. Lo enterrado sube.
 - La posición guardada sigue siendo la que pone el anfitrión: la física
   es solo para dibujarlo.
+- **Nunca nace bajo el terreno** (2026-12-10): el anfitrión sube cada
+  suelto que quedaría enterrado a 0,05 u sobre el suelo real
+  (`floorRadius`, con lo picado en voxels), en la misma dirección. Pasaba
+  con la copa de un árbol que cae hacia la ladera: el botín nacía hasta
+  1,3 u bajo tierra. Lo de arriba del suelo no se baja: cae al dibujarse.
+  `WorldAuthority.onFloor`.
 
 ### 6.2 Recoger siempre al pasar por encima (2026-12-09, pedido del dueño)
 
