@@ -2727,3 +2727,67 @@ alargaban hasta la altura de la mira (§18.26).
 - **Fotos**: `hacha_reposo`, `pico_reposo`, `azada_reposo`,
   `martillo_reposo` y sus golpes en `--foto-armas`; `suelo_hacha` y
   `suelo_azada` en `--foto-mano`.
+
+### 18.30 La flecha con física y según dónde cae (nota del dueño, 2026-12-09)
+
+El dueño: «no se ve la flecha que sale. Es como una línea. Si disparo
+hacia arriba completamente, la línea sigue saliendo de frente».
+
+- **Antes:**
+  - **Hacia arriba salía de frente.** La flecha salía con el rumbo de la
+    cámara (`cameraHeading`), que es horizontal.
+  - **Se veía como una línea.** Detrás de una flecha de 0,2 u iba una
+    estela de hasta 5 u.
+  - **Se perdía al caer.** Al tocar el suelo se clavaba 1 s y
+    desaparecía, fuera de lo que fuera.
+
+**Ahora:**
+
+- **Sale por donde mira la cámara**, con su inclinación
+  (`CombatController._aimDir`, la columna adelante de la cámara). Hacia
+  arriba sale hacia arriba.
+- **Balística, a paso fijo.**
+  - **Física:** como antes, salida de 10 + 26 × tensión (tope 36 u/s) y
+    gravedad 7 u/s² hacia el centro del planeta.
+  - **Vida de 12 s** (antes 4 s): tirada vertical sube ~92 u, se frena
+    y vuelve a caer cerca de donde salió.
+  - **Alcance:** a 45° y tensión plena llega a ~185 u; con menos
+    tensión, menos lejos.
+  - **Orientación:** sigue su velocidad (ya lo hacía).
+- **Estela corta**: lo de 0,03 s, tope 0,9 u y más fina. Ahora se ve la
+  flecha, no una raya.
+- **Según dónde cae** (`ArrowSurface`, `ArrowFlight.step`):
+  - **Criatura:** como antes. Daño por tensión, se clava 3 s y 1 de
+    cada 2 se recupera.
+  - **Madera** (árboles, troncos, construcciones; lo que no es piedra
+    en `flightWorld.obstacles`, cruzado con `SceneryObstacles.firstAlong`
+    sin saltarse troncos finos): se clava, entra 0,04 u y **se queda
+    10 min**. Se recoge al pasar a menos de 0,9 u (`pickNear`, aviso
+    «+1 flecha»).
+  - **Piedra** (las rocas, y el suelo de los biomas de roca y
+    acantilado): **se rompe** con astillas grises y desaparece.
+  - **Tierra, arena o pasto:** cae y **queda tirada** como objeto suelto
+    del mundo (`camp.dropAt`, el mensaje `soltar` de siempre). Se recoge
+    igual que lo demás y viaja en el coop.
+  - **Agua** (el mar): **se hunde** con una salpicadura. Los lagos de
+    celdas (`water.md` §12) todavía no la paran.
+  - **Los titanes** no cuentan como madera: sus formas se saltan.
+- **Flecha de fuego** (`fuego.md`): la que pasa cerca de una fogata o de
+  una celda que arde se prende. Al caer, prende lo que arde y se
+  consume; si no prende nada, se apaga y cae como cualquiera.
+- **Serializable:**
+  - `Arrow.toJson` y `fromJson` guardan id, posición, velocidad,
+    tensión, edad, clavada y encendida;
+  - `ArrowFlight.toJson` y `loadJson` guardan las clavadas en madera;
+  - la física es determinista (sin azar).
+  - Pendiente: guardarlas con el mundo y mandarlas por el coop.
+- **Tope de 48 flechas** en vuelo o clavadas (antes 24); con más, se va
+  la más vieja.
+- **Tests** (`arrow_physics_test`):
+  - sube, se frena y vuelve;
+  - más tensión, más lejos;
+  - en madera se clava, se queda y se recoge;
+  - en piedra se rompe, en tierra cae y en agua se hunde;
+  - la criatura delante del árbol se lleva la flecha;
+  - se prende al pasar por fuego;
+  - las clavadas se guardan y vuelven.

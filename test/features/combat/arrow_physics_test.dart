@@ -1,0 +1,145 @@
+import 'package:alas_del_reino/features/combat/domain/bow.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:vector_math/vector_math.dart';
+
+/// `combate.md` §18.30: la flecha con física y lo que le pasa según dónde
+/// cae. Planeta de prueba de radio 1000, suelo liso.
+void main() {
+  const r = 1000.0, dt = 1 / 60;
+  double ground(Vector3 _) => r;
+
+  /// Vuela hasta tocar algo (o 15 s); devuelve el primer golpe.
+  ArrowHit? fly(
+    ArrowFlight f, {
+    ArrowSurface Function(Vector3 dir)? kind,
+    ArrowSolid? Function(Vector3 a, Vector3 b)? solid,
+    List<ArrowTarget> targets = const [],
+    List<ArrowFire> fires = const [],
+    void Function(Arrow a)? watch,
+  }) {
+    for (var i = 0; i < 15 * 60; i++) {
+      if (watch != null && f.arrows.isNotEmpty) watch(f.arrows.first);
+      final hits = f.step(dt,
+          ground: ground,
+          groundKind: kind,
+          solid: solid,
+          targets: targets,
+          fires: fires);
+      if (hits.isNotEmpty) return hits.first;
+    }
+    return null;
+  }
+
+  test('hacia arriba sube, se frena y vuelve a caer', () {
+    final f = ArrowFlight();
+    final from = Vector3(0, r + 1, 0);
+    f.shoot(from, Vector3(0, 1, 0), 1);
+    var top = 0.0;
+    final hit = fly(f, watch: (a) {
+      top = a.position.y > top ? a.position.y : top;
+    });
+    expect(hit, isNotNull, reason: 'vuelve al suelo antes de 12 s');
+    // v² / 2g = 36² / 14 ≈ 92 u de alto.
+    expect(top - from.y, closeTo(92.6, 2));
+    // Cae casi donde salió.
+    expect(Vector2(hit!.at.x, hit.at.z).length, lessThan(1));
+  });
+
+  test('más tensión, más lejos', () {
+    double range(double draw) {
+      final f = ArrowFlight()
+        ..shoot(Vector3(0, r + 1, 0), Vector3(0, 1, 1)..normalize(), draw);
+      return fly(f)!.at.z;
+    }
+
+    final weak = range(0.2), mid = range(0.6), full = range(1);
+    expect(weak, lessThan(mid));
+    expect(mid, lessThan(full));
+    // A 45° con 36 u/s: ~ v²/g = 185 u.
+    expect(full, closeTo(186, 6));
+  });
+
+  test('en madera se clava, se queda y se recoge', () {
+    final f = ArrowFlight()
+      ..shoot(Vector3(0, r + 1, 0), Vector3(0, 0, 1), 1);
+    // Un tronco a 10 u.
+    ArrowSolid? trunk(Vector3 a, Vector3 b) =>
+        a.z < 10 && b.z >= 10
+            ? (t: (10 - a.z) / (b.z - a.z), surface: ArrowSurface.wood)
+            : null;
+    final hit = fly(f, solid: trunk)!;
+    expect(hit.surface, ArrowSurface.wood);
+    final a = f.arrows.single;
+    expect(a.lodged, isTrue);
+    expect(a.position.z, closeTo(10 + ArrowFlight.woodBite, 0.01));
+    // Pasan 5 minutos: sigue ahí.
+    for (var i = 0; i < 300; i++) {
+      f.step(1, ground: ground, solid: trunk);
+    }
+    expect(f.arrows, hasLength(1));
+    // Lejos no se recoge; al pasar al lado, sí.
+    expect(f.pickNear(Vector3(0, r + 1, 5), 0.9), 0);
+    expect(f.pickNear(Vector3(0, r + 1, 9.5), 0.9), 1);
+    expect(f.arrows, isEmpty);
+  });
+
+  test('en piedra se rompe; en tierra cae; en agua se hunde', () {
+    for (final s in [ArrowSurface.stone, ArrowSurface.soil, ArrowSurface.water]) {
+      final f = ArrowFlight()
+        ..shoot(Vector3(0, r + 1, 0), Vector3(0, 0, 1), 0.5);
+      final hit = fly(f, kind: (_) => s)!;
+      expect(hit.surface, s);
+      expect(hit.key, isNull);
+      expect(f.arrows, isEmpty, reason: '$s');
+    }
+    // Una piedra de por medio también la rompe.
+    final f = ArrowFlight()..shoot(Vector3(0, r + 1, 0), Vector3(0, 0, 1), 1);
+    final hit = fly(f,
+        solid: (a, b) => a.z < 5 && b.z >= 5
+            ? (t: (5 - a.z) / (b.z - a.z), surface: ArrowSurface.stone)
+            : null)!;
+    expect(hit.surface, ArrowSurface.stone);
+    expect(hit.at.z, closeTo(5, 0.01));
+    expect(f.arrows, isEmpty);
+  });
+
+  test('la criatura de delante del árbol se lleva la flecha', () {
+    final f = ArrowFlight()..shoot(Vector3(0, r + 1, 0), Vector3(0, 0, 1), 1);
+    final hit = fly(f,
+        targets: [(key: 'w', center: Vector3(0, r + 1, 6), radius: 0.5)],
+        solid: (a, b) => a.z < 10 && b.z >= 10
+            ? (t: (10 - a.z) / (b.z - a.z), surface: ArrowSurface.wood)
+            : null)!;
+    expect(hit.key, 'w');
+    expect(hit.surface, isNull);
+  });
+
+  test('al pasar por fuego se prende y llega encendida', () {
+    final f = ArrowFlight()..shoot(Vector3(0, r + 1, 0), Vector3(0, 0, 1), 1);
+    final hit = fly(f, fires: [(center: Vector3(0, r + 1, 3), radius: 0.35)])!;
+    expect(hit.burning, isTrue);
+    final g = ArrowFlight()..shoot(Vector3(0, r + 1, 0), Vector3(0, 0, 1), 1);
+    final miss = fly(g, fires: [(center: Vector3(2, r + 1, 3), radius: 0.35)])!;
+    expect(miss.burning, isFalse);
+  });
+
+  test('las clavadas en madera se guardan y vuelven igual', () {
+    final f = ArrowFlight()
+      ..shoot(Vector3(0, r + 1, 0), Vector3(0, 0, 1), 1);
+    fly(f,
+        solid: (a, b) => a.z < 4 && b.z >= 4
+            ? (t: (4 - a.z) / (b.z - a.z), surface: ArrowSurface.wood)
+            : null);
+    final json = f.toJson();
+    expect(json, hasLength(1));
+    final g = ArrowFlight()..loadJson(json);
+    final a = f.arrows.single, b = g.arrows.single;
+    expect(b.lodged, isTrue);
+    expect(b.position.distanceTo(a.position), lessThan(1e-6));
+    expect(b.velocity.normalized().dot(a.velocity.normalized()),
+        closeTo(1, 1e-6));
+    // Una nueva no repite el id.
+    expect(g.shoot(Vector3(0, r + 1, 0), Vector3(0, 0, 1), 1).id,
+        greaterThan(b.id));
+  });
+}

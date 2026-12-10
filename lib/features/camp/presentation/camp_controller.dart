@@ -2538,6 +2538,18 @@ class CampController implements InventoryUiModel {
   bool get groundedOnFoot => _grounded;
   bool get busy => open.value || _sleepT >= 0;
 
+  /// Deja [count] de [item] sueltos en el suelo bajo [at] (la flecha que
+  /// cae en tierra, `combate.md` §18.30): se recogen como los demás.
+  void dropAt(String item, int count, vm.Vector3 at) {
+    final d = at.normalized();
+    _request({
+      'k': 'soltar',
+      'o': item,
+      'c': count,
+      'p': vecJson(d * (game.flightWorld.surfaceRadius(d) + 0.02)),
+    });
+  }
+
   void _dropAtFeet(String item, int count) {
     final at = _pos + _fwd * 0.2;
     final d = at.normalized();

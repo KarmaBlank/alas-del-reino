@@ -76,6 +76,7 @@ import '../../building/presentation/building_ui.dart';
 import '../../digging/domain/dig_materials.dart';
 import '../../farm/domain/farm_items.dart';
 import '../../farm/presentation/farm_controller.dart';
+import '../../fire/presentation/fire_controller.dart';
 import '../../scenery/presentation/obstacle_debug_view.dart';
 import '../../farm/presentation/farm_ui.dart';
 import '../../creatures/domain/codex.dart';
@@ -173,6 +174,9 @@ class _WorldPageState extends State<WorldPage> {
   /// Peleas por fases en zona y su coop (`combate.md`): 1–6, Intro, clic.
   late final CombatController _combat =
       CombatController(_game, _coop, _creatures, _camp);
+
+  /// El fuego que se propaga y prende flechas (`fuego.md`).
+  late final FireController _fire = FireController(_game, _camp);
 
   /// Aldeas, entrenadores, liga y legendarios (`aldeas_y_liga.md`).
   late final VillageController _villages = VillageController(
@@ -595,6 +599,17 @@ class _WorldPageState extends State<WorldPage> {
     _combat
       ..extraArrowTargets = _farm.arrowTargets
       ..onExtraArrowHit = _farm.arrowHit;
+    // El fuego (`fuego.md`): la lluvia lo frena, no entra en las bases
+    // (§4) y prende las flechas que pasan (§5).
+    _fire
+      ..rainAt = ((p) =>
+          _game.weather?.field.sample(p, _game.worldTime).rain ?? 0)
+      ..protectedAt = ((p) =>
+          _building.state.baseAt(p, extra: FireController.baseMargin) != null)
+      ..burningArrows = (() => _combat.burningArrowTips);
+    _combat
+      ..fireSources = _fire.sourcesNear
+      ..igniteAt = _fire.ignite;
     // Ayudantes del establo en la granja (`granja.md` §9).
     _farm
       ..party = (() => _creatures.party)

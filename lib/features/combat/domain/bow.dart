@@ -70,6 +70,22 @@ class BowDraw {
   double get moveFactor => drawing ? 0.55 : 1;
 }
 
+/// Dónde cae una flecha (`combate.md` §18.30): qué le pasa depende de
+/// lo que toca.
+enum ArrowSurface {
+  /// Árboles, troncos y construcciones: se clava y se puede recoger.
+  wood,
+
+  /// Piedra o roca: se rompe en astillas y desaparece.
+  stone,
+
+  /// Tierra, arena o pasto: cae y queda tirada (se recoge).
+  soil,
+
+  /// Agua: se hunde.
+  water,
+}
+
 /// Una flecha en vuelo.
 class Arrow {
   Arrow(this.id, this.owner, this.position, this.velocity, this.draw, this.gravity);
@@ -78,23 +94,32 @@ class Arrow {
 
   /// Quién la disparó ('' para la PC local).
   final String owner;
+
+  /// La posición de la punta y la velocidad (al clavarse queda la
+  /// dirección con la que entró).
   final Vector3 position, velocity;
   final double draw, gravity;
   double age = 0;
 
-  /// Clavada en el suelo (se desvanece en 1 s) o en una criatura
-  /// ([stuckTo], 3 s, `combate.md` §17.3).
+  /// Clavada en madera del mundo (se recoge, `combate.md` §18.30) o en
+  /// una criatura ([stuckTo], 3 s, §17.3).
   bool stuck = false;
 
-  /// La criatura donde quedó clavada (null: el suelo o en vuelo).
+  /// Pasó por fuego y lleva la punta encendida (`fuego.md` §1).
+  bool burning = false;
+
+  /// La criatura donde quedó clavada (null: la madera o en vuelo).
   String? stuckTo;
 
   /// Dónde, respecto del centro de esa criatura (lo sigue).
   final Vector3 stuckOffset = Vector3.zero();
 
+  /// Clavada en madera: se puede recoger.
+  bool get lodged => stuck && stuckTo == null;
+
   /// Cuánto dura clavada.
   double get stuckLife =>
-      stuckTo == null ? ArrowFlight.stuckLife : ArrowFlight.creatureStuckLife;
+      stuckTo == null ? ArrowFlight.woodStuckLife : ArrowFlight.creatureStuckLife;
 
   /// Cuánto se ve (1 entera, 0 desaparecida): se encoge en los últimos
   /// 0,4 s de clavada.
@@ -105,28 +130,79 @@ class Arrow {
   bool done = false;
 
   Map<String, Object> toJson() => {
+    'i': id,
     'o': owner,
     'p': [position.x, position.y, position.z],
     'v': [velocity.x, velocity.y, velocity.z],
     'd': draw,
     'g': gravity,
+    'a': age,
+    if (stuck) 's': stuckAge,
+    if (burning) 'f': true,
   };
+
+  /// La flecha de [toJson] (las clavadas en criaturas no se guardan).
+  static Arrow fromJson(Map<String, Object?> j) {
+    Vector3 v(Object? o) {
+      final l = (o as List).cast<num>();
+      return Vector3(l[0].toDouble(), l[1].toDouble(), l[2].toDouble());
+    }
+
+    final a = Arrow(
+      (j['i'] as num).toInt(),
+      j['o'] as String,
+      v(j['p']),
+      v(j['v']),
+      (j['d'] as num).toDouble(),
+      (j['g'] as num).toDouble(),
+    )
+      ..age = (j['a'] as num?)?.toDouble() ?? 0
+      ..burning = j['f'] == true;
+    final s = j['s'] as num?;
+    if (s != null) {
+      a
+        ..stuck = true
+        ..stuckAge = s.toDouble();
+    }
+    return a;
+  }
 }
 
 /// Algo que una flecha puede tocar: una criatura (centro y radio).
 typedef ArrowTarget = ({String key, Vector3 center, double radius});
 
-/// Una flecha tocó algo ([key] null: el suelo).
-typedef ArrowHit = ({Arrow arrow, String? key, Vector3 at});
+/// Una flecha tocó algo: una criatura ([key]) o el mundo ([surface]).
+/// [burning]: llegó encendida.
+typedef ArrowHit = ({
+  Arrow arrow,
+  String? key,
+  Vector3 at,
+  ArrowSurface? surface,
+  bool burning,
+});
 
-/// Las flechas en vuelo con su física (§5): salida 10 + 26 × tensión
-/// (tope 36), gravedad 7 u/s² hacia el centro del planeta, 4 s de vida;
-/// tocan una criatura si su recorrido del paso pasa a menos de su radio.
+/// Lo sólido que cruza el tramo de un paso: en qué fracción del tramo
+/// (0–1) y de qué es.
+typedef ArrowSolid = ({double t, ArrowSurface surface});
+
+/// Un fuego que prende las flechas que pasan (`fuego.md` §5).
+typedef ArrowFire = ({Vector3 center, double radius});
+
+/// Las flechas en vuelo con su física (§5, §18.30): salida 10 + 26 ×
+/// tensión (tope 36), gravedad 7 u/s² hacia el centro del planeta y 12 s
+/// de vida (tirada hacia arriba sube, se frena y vuelve a caer); tocan una
+/// criatura si su recorrido del paso pasa a menos de su radio.
 class ArrowFlight {
-  static const gravity = 7.0, life = 4.0, stuckLife = 1.0, maxArrows = 24;
+  static const gravity = 7.0, life = 12.0, maxArrows = 48;
 
   /// Clavada en una criatura (§17.3).
   static const creatureStuckLife = 3.0;
+
+  /// Clavada en madera: se queda hasta que la recojas (10 min).
+  static const woodStuckLife = 600.0;
+
+  /// Cuánto entra la punta en la madera (u).
+  static const woodBite = 0.04;
 
   /// Las clavadas en criaturas siguen su cuerpo: [centerOf] da su centro
   /// ahora (null si ya no está: se va).
@@ -144,6 +220,35 @@ class ArrowFlight {
         ..add(a.stuckOffset);
     }
     arrows.removeWhere((a) => a.done);
+  }
+
+  /// Recoge las clavadas en madera a ≤ [r] de [p]: cuántas.
+  int pickNear(Vector3 p, double r) {
+    var n = 0;
+    for (final a in arrows) {
+      if (a.lodged && !a.done && a.position.distanceTo(p) <= r) {
+        a.done = true;
+        n++;
+      }
+    }
+    if (n > 0) arrows.removeWhere((a) => a.done);
+    return n;
+  }
+
+  /// Las clavadas en madera, para guardarlas (`coop.md`).
+  List<Map<String, Object>> toJson() => [
+        for (final a in arrows)
+          if (a.lodged && !a.done) a.toJson(),
+      ];
+
+  /// Vuelve a poner las clavadas en madera de [toJson].
+  void loadJson(List<Object?> list) {
+    arrows.removeWhere((a) => a.lodged);
+    for (final j in list.cast<Map<String, Object?>>()) {
+      final a = Arrow.fromJson(j);
+      arrows.add(a);
+      _next = math.max(_next, a.id + 1);
+    }
   }
 
   static double speedFor(double draw) => math.min(36, 10 + 26 * draw);
@@ -182,16 +287,27 @@ class ArrowFlight {
   final Vector3 _prev = Vector3.zero(), _seg = Vector3.zero();
 
   /// Avanza [dt]. [ground]: radio del suelo bajo una dirección (desde el
-  /// centro del planeta). Devuelve lo que tocaron en este paso. Una
-  /// flecha que toca a una criatura termina; la que toca el suelo se
-  /// clava.
+  /// centro del planeta); [groundKind]: de qué es ese suelo (tierra si no
+  /// se dice). [solid]: lo sólido del mundo que cruza el tramo de un paso
+  /// (árboles, piedras, construcciones). [fires]: lo que las prende al
+  /// pasar. Devuelve lo que tocaron en este paso (§18.30):
+  ///
+  /// - criatura: se clava en ella y la sigue 3 s;
+  /// - madera: se clava y queda hasta que la recojas ([pickNear]);
+  /// - piedra: se rompe (termina);
+  /// - tierra: cae (termina; quien llama la deja tirada en el mundo);
+  /// - agua: se hunde (termina).
   List<ArrowHit> step(
     double dt, {
     required double Function(Vector3 dir) ground,
+    ArrowSurface Function(Vector3 dir)? groundKind,
+    ArrowSolid? Function(Vector3 from, Vector3 to)? solid,
     List<ArrowTarget> targets = const [],
+    Iterable<ArrowFire> fires = const [],
   }) {
     final hits = <ArrowHit>[];
     for (final a in arrows) {
+      if (a.done) continue;
       if (a.stuck) {
         a.stuckAge += dt;
         if (a.stuckAge >= a.stuckLife) a.done = true;
@@ -206,21 +322,57 @@ class ArrowFlight {
       final up = a.position.normalized();
       a.velocity.addScaled(up, -a.gravity * dt);
       a.position.addScaled(a.velocity, dt);
-      // Criaturas: el segmento del paso contra su esfera.
       _seg
         ..setFrom(a.position)
         ..sub(_prev);
       final len2 = _seg.length2;
+      double along(Vector3 c) => len2 < 1e-12
+          ? 0.0
+          : ((c - _prev).dot(_seg) / len2).clamp(0.0, 1.0);
+      // El fuego la prende al pasar (`fuego.md` §1).
+      if (!a.burning) {
+        for (final f in fires) {
+          if ((_prev + _seg * along(f.center)).distanceTo(f.center) <=
+              f.radius) {
+            a.burning = true;
+            break;
+          }
+        }
+      }
+      // Criaturas: el segmento del paso contra su esfera.
       String? hitKey;
       var best = double.infinity;
       for (final t in targets) {
-        var k = len2 < 1e-12 ? 0.0 : (t.center - _prev).dot(_seg) / len2;
-        k = k.clamp(0.0, 1.0);
+        final k = along(t.center);
         final closest = _prev + _seg * k;
         if (closest.distanceTo(t.center) <= t.radius && k < best) {
           best = k;
           hitKey = t.key;
         }
+      }
+      // Lo sólido del mundo, si está antes que la criatura.
+      final wall = solid?.call(_prev, a.position);
+      if (wall != null && wall.t < best) {
+        final dir = _seg.normalized();
+        final at = _prev + _seg * wall.t;
+        if (wall.surface == ArrowSurface.wood) {
+          at.addScaled(dir, woodBite);
+          a
+            ..stuck = true
+            ..position.setFrom(at);
+        } else {
+          a
+            ..done = true
+            ..position.setFrom(at);
+        }
+        hits.add((
+          arrow: a,
+          key: null,
+          at: at,
+          surface: wall.surface,
+          burning: a.burning,
+        ));
+        continue;
       }
       if (hitKey != null) {
         // Se clava en la criatura y la sigue (§17.3). La esfera de
@@ -240,16 +392,31 @@ class ArrowFlight {
         a.stuckOffset
           ..setFrom(at)
           ..sub(center);
-        hits.add((arrow: a, key: hitKey, at: at));
+        hits.add((
+          arrow: a,
+          key: hitKey,
+          at: at,
+          surface: null,
+          burning: a.burning,
+        ));
         continue;
       }
-      // Suelo: se clava.
+      // El suelo: según de qué es.
       final dir = a.position.normalized();
       final g = ground(dir);
       if (a.position.length <= g) {
         a.position.setFrom(dir * g);
-        a.stuck = true;
-        hits.add((arrow: a, key: null, at: a.position.clone()));
+        var kind = groundKind?.call(dir) ?? ArrowSurface.soil;
+        // El suelo no es madera: si dicen madera, cae como en tierra.
+        if (kind == ArrowSurface.wood) kind = ArrowSurface.soil;
+        a.done = true;
+        hits.add((
+          arrow: a,
+          key: null,
+          at: a.position.clone(),
+          surface: kind,
+          burning: a.burning,
+        ));
       }
     }
     arrows.removeWhere((a) => a.done);

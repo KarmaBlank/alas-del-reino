@@ -155,4 +155,66 @@ class SceneryObstacles {
     }
     return total;
   }
+
+  /// Lo primero que toca una esfera de radio [r] que va de [a] a [b] (la
+  /// flecha, `combate.md` §18.30): en qué fracción del tramo (0–1), la
+  /// clave del parche y si es piedra. Se prueba cada [probe] u, solo con
+  /// las formas que pasan cerca del tramo. null si no toca nada.
+  ({double t, Object key, bool rock})? firstAlong(Vector3 a, Vector3 b,
+      double r, {double probe = 0.05}) {
+    final seg = b - a;
+    final len = seg.length;
+    final mid = (a + b)..scale(0.5);
+    ({double t, Object key, bool rock})? best;
+    final p = Vector3.zero();
+    for (final e in _patches.entries) {
+      final patch = e.value;
+      final d = patch.reach + r + len / 2;
+      if (patch.center.distanceToSquared(mid) > d * d) continue;
+      final f = patch.data;
+      for (var i = 0; i + Obstacle.stride <= f.length; i += Obstacle.stride) {
+        // Rápido: el tramo contra la esfera que envuelve la forma.
+        final reach = f[i + 6] + f[i + 7] + r;
+        final cx = f[i] - a.x, cy = f[i + 1] - a.y, cz = f[i + 2] - a.z;
+        final k = len < 1e-9
+            ? 0.0
+            : ((cx * seg.x + cy * seg.y + cz * seg.z) / (len * len))
+                .clamp(0.0, 1.0);
+        final qx = cx - seg.x * k, qy = cy - seg.y * k, qz = cz - seg.z * k;
+        if (qx * qx + qy * qy + qz * qz > reach * reach) continue;
+        final steps = math.max(1, (len / probe).ceil());
+        final limit = best == null ? steps : (best.t * steps).floor();
+        for (var s = 0; s <= limit; s++) {
+          final t = s / steps;
+          p
+            ..setFrom(seg)
+            ..scale(t)
+            ..add(a);
+          final hit = _push(p, r, f[i], f[i + 1], f[i + 2], f[i + 3],
+              f[i + 4], f[i + 5], f[i + 6], f[i + 7], f[i + 8], rockHulls);
+          if (hit == null) continue;
+          best = (t: t, key: e.key, rock: RockHull.isRock(f[i + 8]));
+          break;
+        }
+      }
+    }
+    return best;
+  }
+
+  /// La primera forma que toca la esfera de radio [r] en [p]: su clave y
+  /// si es piedra (el fuego busca árboles, `fuego.md` §2). null si nada.
+  ({Object key, bool rock})? touching(Vector3 p, double r) {
+    for (final e in _patches.entries) {
+      final patch = e.value;
+      final d = patch.reach + r;
+      if (patch.center.distanceToSquared(p) > d * d) continue;
+      final f = patch.data;
+      for (var i = 0; i + Obstacle.stride <= f.length; i += Obstacle.stride) {
+        final hit = _push(p, r, f[i], f[i + 1], f[i + 2], f[i + 3], f[i + 4],
+            f[i + 5], f[i + 6], f[i + 7], f[i + 8], rockHulls);
+        if (hit != null) return (key: e.key, rock: RockHull.isRock(f[i + 8]));
+      }
+    }
+    return null;
+  }
 }

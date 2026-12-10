@@ -13,6 +13,7 @@ import 'features/fishing/presentation/nado_photo.dart';
 import 'features/camp/presentation/tala_photo.dart';
 import 'features/colossi/presentation/colossus_controller.dart';
 import 'features/colossi/presentation/colossus_view.dart';
+import 'features/combat/presentation/arrow_photo.dart';
 import 'features/combat/presentation/bow_photo.dart';
 import 'features/coop/presentation/coop_controller.dart';
 import 'features/race/presentation/race_controller.dart';
@@ -69,6 +70,13 @@ Future<void> main(List<String> args) async {
   if (bucket >= 0 && bucket + 1 < args.length) {
     BowPhoto.dir = args[bucket + 1];
     BowPhoto.bucket = true;
+    TestMode.on = true;
+  }
+  // `--foto-flecha <carpeta>`: la flecha con física y el fuego
+  // (`combate.md` §18.30, `fuego.md`).
+  final arrow = args.indexOf('--foto-flecha');
+  if (arrow >= 0 && arrow + 1 < args.length) {
+    ArrowPhoto.dir = args[arrow + 1];
     TestMode.on = true;
   }
   final arms = args.indexOf('--foto-armas');

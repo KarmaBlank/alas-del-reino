@@ -102,7 +102,7 @@ class FightZoneView {
       ..add(_trailsNode);
   }
 
-  static const maxMarks = 12, maxSparks = 200, maxArrows = 24;
+  static const maxMarks = 12, maxSparks = 200, maxArrows = ArrowFlight.maxArrows;
   static const maxWalls = 2;
   static final _zero = vm.Matrix4.zero();
 
@@ -789,16 +789,17 @@ class FightZoneView {
         _trails.setInstanceTransform(i, _zero);
         continue;
       }
-      // La estela: lo que recorrió en los últimos 0,15 s, fina, detrás
-      // de las plumas.
+      // La estela: corta y fina detrás de las plumas (lo de 0,03 s, tope
+      // 0,9 u). Antes medía hasta 5 u y la flecha se veía como una línea
+      // (§18.30).
       if (a.speed > 1) {
         trails = true;
-        final len = math.min(a.speed * 0.15, 5.0);
+        final len = math.min(a.speed * 0.03, 0.9);
         _q.setFrom(vm.Quaternion.fromTwoVectors(vm.Vector3(0, 0, 1), a.to));
         _m.setFromTranslationRotationScale(
           a.from - a.to * (ArrowMesh.length + len / 2),
           _q,
-          vm.Vector3(0.008, 0.008, len / 2),
+          vm.Vector3(0.005, 0.005, len / 2),
         );
         _trails.setInstanceTransform(i, _m);
       } else {

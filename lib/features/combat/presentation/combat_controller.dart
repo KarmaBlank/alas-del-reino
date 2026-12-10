@@ -20,6 +20,7 @@ import '../../creatures/presentation/creature_controller.dart';
 import '../../villages/domain/duel.dart';
 import '../../farm/domain/farm_items.dart';
 import '../../inventory/domain/item_catalog.dart';
+import '../../planet/domain/biome.dart';
 import '../../liquid/domain/liquid_items.dart';
 import '../../mount/domain/ride.dart';
 import '../../flight/domain/flight_state.dart';
@@ -59,6 +60,7 @@ import '../domain/weapon_pose.dart';
 import '../domain/weapons.dart';
 import '../domain/wild_strike.dart';
 import '../domain/wild_moves.dart';
+import 'arrow_photo.dart';
 import 'bow_photo.dart';
 import 'combat_hud.dart';
 import 'fight_zone_view.dart';
@@ -271,6 +273,11 @@ class CombatController implements DuelHost {
   /// cerca de un punto, y quién atiende su golpe (true si era suyo).
   List<ArrowTarget> Function(vm.Vector3 near)? extraArrowTargets;
   bool Function(String key, vm.Vector3 at)? onExtraArrowHit;
+
+  /// El fuego (`fuego.md` §5): lo que prende las flechas cerca de un
+  /// punto, y prender el suelo donde cae una encendida (true si prendió).
+  List<ArrowFire> Function(vm.Vector3 near, double r)? fireSources;
+  bool Function(vm.Vector3 at)? igniteAt;
 
   /// Tajos en curso (territoriales y nocturnas, §2.1), con la meta que se
   /// reusa cada cuadro.
@@ -640,6 +647,64 @@ class CombatController implements DuelHost {
           game
             ..zoom(-40)
             ..zoom(-1);
+        }
+      },
+    );
+  }
+
+  /// `--foto-flecha` (§18.30, `fuego.md`): la flecha con física, lo que
+  /// queda donde cae y el fuego.
+  void _arrowPhotoTick(double dt) {
+    if (camp.hudVisible.value) camp.hudVisible.value = false;
+    vm.Vector3 groundAhead(double k) {
+      final d = (_myPos + _lookDir() * k)..normalize();
+      return d * game.flightWorld.surfaceRadius(d);
+    }
+
+    void shootAt(vm.Vector3 target, double draw, {bool fire = false}) {
+      final eye = game.cameraPosition;
+      final dir = (target - eye)..normalize();
+      final a = arrows.shoot(eye + dir * shotStart, dir, draw);
+      a.burning = fire;
+    }
+
+    ArrowPhoto.tick(
+      dt,
+      ready: () {
+        final inv = camp.inventory;
+        if (inv.count(CombatItems.arco) == 0) inv.add(CombatItems.arco, 1);
+        if (inv.count(CombatItems.flecha) < 20) {
+          inv.add(CombatItems.flecha, 20);
+        }
+        final slot = inv.bringToBar(CombatItems.arco,
+            swapWith: () => camp.selected.value);
+        if (slot != null) camp.select(slot);
+      },
+      look: (l) {
+        switch (l) {
+          case PhotoLook.up:
+            game.look(0, -400);
+          case PhotoLook.down:
+            game.look(0, 400);
+          case PhotoLook.level:
+            break;
+        }
+      },
+      act: (a) {
+        switch (a) {
+          // De frente, floja: a la captura (~0,4 s) va a unos 7 u.
+          case PhotoAct.shoot:
+            _shoot(0.3);
+          case PhotoAct.shootUp:
+            _shoot(1);
+          case PhotoAct.shootGround:
+            shootAt(groundAhead(4), 0.5);
+          case PhotoAct.ignite:
+            igniteAt?.call(groundAhead(2.5));
+          case PhotoAct.shootFire:
+            shootAt(groundAhead(10), 0.25, fire: true);
+          case PhotoAct.none:
+            break;
         }
       },
     );
@@ -1702,6 +1767,7 @@ class CombatController implements DuelHost {
     if (game.planetSeed == null) return;
     _clock += dt;
     if (BowPhoto.on) _photoTick(dt);
+    if (ArrowPhoto.on) _arrowPhotoTick(dt);
     game
       ..walkScale = _riding ? 1 : walkFactor
       ..fallScale = equipment.fallFactor;
@@ -2042,11 +2108,15 @@ class CombatController implements DuelHost {
     if (arrows.arrows.isNotEmpty) {
       for (final h in arrows.step(
         dt,
-        ground: game.flightWorld.surfaceRadius,
+        ground: _arrowGround,
+        groundKind: _arrowGroundKind,
+        solid: _arrowSolid,
         targets: _arrowTargets,
+        fires: _arrowFires(),
       )) {
         _arrowHit(h);
       }
+      _pickArrows();
     }
     if (bolts.bolts.isNotEmpty) {
       for (final h in bolts.step(
@@ -2457,7 +2527,9 @@ class CombatController implements DuelHost {
   void _shoot(double draw) {
     if (!camp.inventory.remove(CombatItems.flecha, 1)) return;
     final eye = game.cameraPosition;
-    final look = _lookDir();
+    // Por donde mira la cámara, con su inclinación: hacia arriba sale
+    // hacia arriba (§18.30; el rumbo de [_lookDir] es horizontal).
+    final look = _aimDir();
     // Agotado, la flecha sale torcida (§4.1).
     if (melee.stamina.exhausted) {
       final up = eye.normalized();
@@ -2503,6 +2575,70 @@ class CombatController implements DuelHost {
   /// A cuánto (u, por la mirada) nace la flecha en 1.ª persona.
   static const shotStart = 0.6;
 
+  /// Hacia dónde mira la cámara de verdad (con la inclinación).
+  vm.Vector3 _aimDir() {
+    final m = game.cameraNode.globalTransform;
+    final f = vm.Vector3(m[8], m[9], m[10]);
+    return f.length2 < 1e-8 ? _lookDir() : (f..normalize());
+  }
+
+  // ── La flecha en el mundo (§18.30) ──────────────────────────────────
+
+  /// El suelo para la flecha: el del terreno o, sobre el mar, el agua.
+  double _arrowGround(vm.Vector3 dir) {
+    final w = game.flightWorld;
+    final g = w.surfaceRadius(dir);
+    return w.isWater(dir) ? math.max(g, w.seaRadius) : g;
+  }
+
+  /// De qué es el suelo donde cae: agua, roca o tierra.
+  ArrowSurface _arrowGroundKind(vm.Vector3 dir) {
+    final w = game.flightWorld;
+    if (w.isWater(dir) && w.seaRadius >= w.surfaceRadius(dir)) {
+      return ArrowSurface.water;
+    }
+    final p = dir * w.surfaceRadius(dir);
+    return switch (w.sampler.sample(p.x, p.y, p.z).biome) {
+      Biome.rock || Biome.cliffs => ArrowSurface.stone,
+      _ => ArrowSurface.soil,
+    };
+  }
+
+  /// Lo sólido del mundo en el tramo: piedras (se rompe), árboles y
+  /// construcciones (se clava). Los titanes no: son criaturas.
+  ArrowSolid? _arrowSolid(vm.Vector3 from, vm.Vector3 to) {
+    final hit = game.flightWorld.obstacles.firstAlong(from, to, 0.01);
+    if (hit == null) return null;
+    final k = hit.key;
+    if (k is (String, Object) && k.$1 == 'coloso') return null;
+    return (
+      t: hit.t,
+      surface: hit.rock ? ArrowSurface.stone : ArrowSurface.wood,
+    );
+  }
+
+  List<ArrowFire> _arrowFires() =>
+      fireSources?.call(_myPos, 120) ?? const <ArrowFire>[];
+
+  /// Las puntas de las flechas encendidas en vuelo (para sus llamas).
+  Iterable<vm.Vector3> get burningArrowTips sync* {
+    for (final a in arrows.arrows) {
+      if (a.burning && !a.stuck) yield a.position;
+    }
+  }
+
+  /// Recoge las clavadas en madera al pasar a su lado (§18.30).
+  void _pickArrows() {
+    final up = _myPos.normalized();
+    final n = arrows.pickNear(_myPos + up * 0.25, pickReach);
+    if (n == 0) return;
+    camp.inventory.add(CombatItems.flecha, n);
+    creatures.say(n == 1 ? '+1 flecha' : '+$n flechas');
+  }
+
+  /// A cuánto (u) del cuerpo se recoge una flecha clavada.
+  static const pickReach = 0.9;
+
   /// Hasta dónde llega la mira (u): el primer blanco de flecha o el suelo
   /// que cruza el rayo de [eye] por [look]; si nada, [aimReachMax].
   double _aimReach(vm.Vector3 eye, vm.Vector3 look) {
@@ -2540,6 +2676,7 @@ class CombatController implements DuelHost {
     final key = h.key;
     if (key == null) {
       _airShots.remove(h.arrow.id);
+      _arrowWorld(h);
       return;
     }
     // Acierto (§17.3): chispas y sonido del material y el hit-marker.
@@ -2581,6 +2718,35 @@ class CombatController implements DuelHost {
     );
     // 1 de cada 2 se recupera (§5.1).
     if (h.arrow.id.isEven) camp.inventory.add(CombatItems.flecha, 1);
+  }
+
+  /// La flecha cayó en el mundo (§18.30): según dónde, se clava, se
+  /// rompe, queda tirada o se hunde. Encendida, prende lo que arde y se
+  /// consume (`fuego.md` §1).
+  void _arrowWorld(ArrowHit h) {
+    final a = h.arrow;
+    if (h.burning &&
+        h.surface != ArrowSurface.water &&
+        (igniteAt?.call(h.at) ?? false)) {
+      a.done = true;
+      view.burst(h.at, vm.Vector3(1, 0.55, 0.15));
+      return;
+    }
+    a.burning = false;
+    switch (h.surface) {
+      case ArrowSurface.stone:
+        // Astillas grises y el golpe duro.
+        view.burst(h.at, vm.Vector3(0.7, 0.68, 0.62));
+        GameSounds.combat(SfxKind.hitHard, gain: 0.6, pitch: 1.3);
+      case ArrowSurface.water:
+        view.burst(h.at, vm.Vector3(0.75, 0.88, 1));
+        GameSounds.combat(SfxKind.hitWet, gain: 0.5, pitch: 1.2);
+      case ArrowSurface.wood:
+        GameSounds.combat(SfxKind.hitHard, gain: 0.5, pitch: 0.8);
+      case ArrowSurface.soil || null:
+        // Queda tirada: un objeto suelto del mundo (se recoge al pasar).
+        camp.dropAt(CombatItems.flecha, 1, h.at);
+    }
   }
 
   // ── La magia (§17.4–17.6) ────────────────────────────────────────────

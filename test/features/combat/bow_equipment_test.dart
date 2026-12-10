@@ -97,9 +97,9 @@ void main() {
       expect(ArrowFlight.damageFor(1), 14);
     });
 
-    test('como mucho 24 en vuelo', () {
+    test('como mucho 48 en vuelo o clavadas (§18.30)', () {
       final f = ArrowFlight();
-      for (var i = 0; i < 30; i++) {
+      for (var i = 0; i < ArrowFlight.maxArrows + 6; i++) {
         f.shoot(Vector3(0, r + 1, 0), Vector3(0, 0, 1), 0.5);
       }
       expect(f.arrows.length, ArrowFlight.maxArrows);
