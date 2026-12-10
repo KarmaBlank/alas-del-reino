@@ -34,6 +34,7 @@ import '../../resources/domain/tool_sweep.dart';
 import '../../resources/domain/chopping.dart';
 import '../../resources/domain/drop_magnet.dart';
 import '../../resources/domain/falling_log.dart';
+import '../../resources/domain/night_glow.dart';
 import '../../resources/domain/resource_nodes.dart';
 import '../../resources/domain/world_authority.dart';
 import '../../resources/domain/world_changes.dart';
@@ -692,6 +693,7 @@ class CampController implements InventoryUiModel {
     view.swayGrass(game.cameraPosition, game.worldTime);
     view.update(dt, game.cameraPosition, _night,
         torchAt: _torchFlameAt, torchUp: _up, torchLean: _fwd * -0.05);
+    view.updateNight(dt, _pos, _night, quality: game.qualityMode.value);
     _updateLights(dt);
 
     // Guardados (no en cada cuadro).
@@ -1091,6 +1093,7 @@ class CampController implements InventoryUiModel {
           NodeKind.flint => 'Pedernal',
           NodeKind.tallGrass => 'Hierba alta',
           NodeKind.rock => n.scale >= 1.8 ? 'Peñasco' : 'Roca',
+          NodeKind.glowPlant => GlowSpecies.of(n.species).label,
         };
       case _TargetKind.stump:
         return 'Tocón';
@@ -2291,6 +2294,7 @@ class CampController implements InventoryUiModel {
           NodeKind.rock => _pickInHand
               ? 'Clic  Picar  ${_bar(_world.chipped[n.id], hitsFor(n))}'
               : 'Necesitas un pico',
+          NodeKind.glowPlant => 'E  Recoger brote de luz',
         };
       case _TargetKind.stump:
         final st = t.felled!.stumpHits;
