@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'package:vector_math/vector_math.dart' as vm;
 
 import '../../flight/domain/flight_state.dart';
+import '../../flight/presentation/follow_camera.dart';
 import '../../resources/data/scenery_tree_source.dart';
 import '../../resources/data/small_node_field.dart';
 import '../../resources/domain/night_glow.dart';
@@ -260,6 +261,23 @@ class FloraPhoto {
       _put(game, eye);
     }
     _view(eye, look);
+    _aimAt(game, look);
+  }
+
+  /// Gira la vista de 1.ª persona hacia [target] (rumbo y cabeceo), como
+  /// lo haría el jugador con el mouse.
+  void _aimAt(WorldGame game, vm.Vector3 target) {
+    final eye = game.cameraPosition;
+    final up = eye.normalized();
+    final to = target - eye;
+    final flat = to - up * to.dot(up);
+    final h = game.cameraHeading;
+    if (flat.length2 < 1e-8 || h.length2 < 1e-8) return;
+    final want = flat.normalized();
+    final yaw = math.atan2(h.cross(want).dot(up), h.dot(want));
+    final pitch = -math.atan2(to.dot(up), flat.length);
+    game.look(yaw / FollowCamera.sensitivity,
+        (pitch - game.lookPitch) / FollowCamera.sensitivity);
   }
 
   /// Un lugar en el suelo a [dist] u de [n], girado [angle] desde su

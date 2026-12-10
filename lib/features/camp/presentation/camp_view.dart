@@ -453,10 +453,10 @@ class CampView {
         ..scale(0.16 * n.scale)
         ..add(n.base);
       final d = _glowAt.distanceTo(_cam);
-      _billboard(_glowAt, (0.32 + 0.014 * d) * n.scale);
+      _billboard(_glowAt, (0.5 + 0.035 * d) * n.scale);
       final g = s.glow;
       // Lejos, algo más opaco (el disco es más chico en pantalla).
-      final a = kk * (0.5 + 0.25 * (d / haloRange).clamp(0.0, 1.0));
+      final a = kk * (0.7 + 0.25 * (d / haloRange).clamp(0.0, 1.0));
       _flyC.setValues(g.x, g.y, g.z, a);
       _glowHalos.mesh
         ..setInstanceTransform(i, _flyM)
@@ -509,15 +509,15 @@ class CampView {
         _flyM
           ..setIdentity()
           ..setTranslation(f.position)
-          ..scaleByDouble(0.022, 0.022, 0.022, 1);
+          ..scaleByDouble(0.028, 0.028, 0.028, 1);
         _flyC.setValues(1.0, 0.9, 0.45, b);
         _flies.mesh
           ..setInstanceTransform(slot, _flyM)
           ..setInstanceColor(slot, _flyC);
         // Su halo: se lee de lejos.
         final d = f.position.distanceTo(_cam);
-        _billboard(f.position, 0.09 + 0.006 * d);
-        _flyC.setValues(1.0, 0.82, 0.35, b * 0.65);
+        _billboard(f.position, 0.14 + 0.014 * d);
+        _flyC.setValues(1.0, 0.82, 0.35, b * 0.9);
         _flyHalos.mesh
           ..setInstanceTransform(slot, _flyM)
           ..setInstanceColor(slot, _flyC);

@@ -879,7 +879,7 @@ oscurece Clima (`clima.md`); esto le pone puntos de luz suaves.
 - **Se ven de lejos** (2026-12-10, fotos de `--foto-flora`: «un puntito
   blanco a 21 u»): emisivo ×2,2 y un **halo** por planta, el mismo disco
   suave puesto de frente a la cámara a 0,16 u del suelo, de radio
-  0,32 + 0,014 × distancia (≈ 0,6 u a 20 u), alfa 0,5–0,75 según la
+  0,5 + 0,035 × distancia (≈ 1,2 u a 20 u), alfa 0,7–0,95 según la
   distancia. Hasta **40 u** (las plantas enteras, hasta 25 u como lo
   chico).
 - **Costo:** 3 especies × (tallo + parte que brilla) + charcos = 7
@@ -907,8 +907,8 @@ tintes) queda para después.
 - Solo de noche (con la misma rampa) y solo los enjambres más cercanos
   a menos de 35 u: **9** en Alta/Automática, **5** en Media, **ninguno**
   en Baja (hasta 135 luciérnagas). Dos dibujos: el punto cálido (0,03 u)
-  y su **halo** (disco suave de frente, radio 0,09 + 0,006 × distancia,
-  alfa 0,65 del destello), que se lee a 20 u.
+  y su **halo** (disco suave de frente, radio 0,14 + 0,014 × distancia,
+  alfa 0,9 del destello), que se lee a 20 u.
 - **Presupuesto:** todo lo de esta sección < 0,3 ms por cuadro, con 60
   FPS firmes (medir en release).
 - Prueba: `night_glow_test.dart` (rampa sin saltos, reparto por bioma y
