@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/app_version.dart';
+import '../../../core/session/test_mode.dart';
 import '../../../core/ui/ui_components.dart';
 import '../../../core/ui/ui_tokens.dart';
 import '../data/patch_notes_store.dart';
@@ -112,7 +113,9 @@ class _UpdateCornerState extends State<UpdateCorner> {
       _notes = notes;
       _unseen = hasUnseenPatchNotes(notes, _store.loadSeen());
     });
-    if (_unseen && widget.autoOpenNotes) await _openNotes();
+    // En las pruebas (`--prueba`, fotos) no se abren solas: taparían las
+    // fotos, y no se marcan como vistas para el jugador.
+    if (_unseen && widget.autoOpenNotes && !TestMode.on) await _openNotes();
   }
 
   Future<void> _openNotes() async {

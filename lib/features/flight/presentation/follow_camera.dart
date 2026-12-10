@@ -95,6 +95,10 @@ class FollowCamera {
   /// Zoom de apuntar (0–1): la tensión del arco (`combate.md` §17.3).
   double aimZoom = 0;
 
+  /// Aumento del catalejo (`mapa_y_marcas.md` §6.2): 1 sin catalejo; el
+  /// campo de visión se divide por él.
+  double scope = 1;
+
   /// Cuánto cierra el campo de visión [aimZoom] a tope (`combate.md`
   /// §18.11).
   static const aimFovClose = 0.2;
@@ -484,9 +488,13 @@ class FollowCamera {
     // Apuntar con el arco cierra la vista hasta 20 % (`combate.md` §17.3,
     // §18.11).
     final fov = (base + _maxExtraFov * speed01) *
-        (1 - aimFovClose * aimZoom.clamp(0.0, 1.0));
+        (1 - aimFovClose * aimZoom.clamp(0.0, 1.0)) /
+        math.max(scope, 1);
+    // El catalejo entra y sale rápido (~0,25 s); lo demás, suave.
+    final rate =
+        scope > 1.01 || _projection.fovRadiansY < fov * 0.8 ? 12.0 : 3.0;
     _projection.fovRadiansY +=
-        (fov - _projection.fovRadiansY) * (1 - math.exp(-3 * dt));
+        (fov - _projection.fovRadiansY) * (1 - math.exp(-rate * dt));
   }
 
   /// Cámara montada (`camera.md` §8): la altura (distancia al centro del

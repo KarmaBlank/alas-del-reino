@@ -162,9 +162,16 @@ class _PracticeMarksState extends State<PracticeMarks>
         // §12, punto 5).
         final alpha = markOpacity(
             x: x, y: y, w: w, h: h, meters: g.meters, edge: arrow != null);
+        // Discreta (`mapa_y_marcas.md` §2): a la vista, solo un ◇ chico
+        // sin texto (más chico aún en el tercio central, para no tapar
+        // el centro); el nombre y los metros, solo pegada a un borde.
+        final edge = arrow != null;
+        final central =
+            !edge && (x - w / 2).abs() < w / 6 && (y - h / 2).abs() < h / 6;
+        final scale = edge ? 1.0 : (central ? 0.5 : 0.7);
         children.add(Positioned(
           left: x - 110,
-          top: y - 24,
+          top: y - 24 * scale,
           width: 220,
           child: Opacity(
             opacity: alpha,
@@ -172,12 +179,15 @@ class _PracticeMarksState extends State<PracticeMarks>
               mainAxisSize: MainAxisSize.min,
               children: [
                 SizedBox(
-                  width: 48,
-                  height: 48,
-                  child: CustomPaint(painter: _DiamondPainter(arrow)),
+                  width: 48 * scale,
+                  height: 48 * scale,
+                  child: Transform.scale(
+                    scale: scale,
+                    child: CustomPaint(painter: _DiamondPainter(arrow)),
+                  ),
                 ),
-                _label(g.name, 13, FontWeight.w600),
-                _label(dist, 15, FontWeight.w700),
+                if (edge) _label(g.name, 13, FontWeight.w600),
+                if (edge) _label(dist, 15, FontWeight.w700),
               ],
             ),
           ),

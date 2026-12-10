@@ -13,6 +13,7 @@ import '../../digging/domain/dig_materials.dart';
 import '../../farm/domain/farm_items.dart';
 import '../../liquid/domain/liquid_items.dart';
 import '../../stations/domain/metal_items.dart';
+import '../../map/domain/map_items.dart';
 import '../domain/item_catalog.dart';
 
 /// Íconos de los objetos (`recursos.md` §8.4): se dibujan **una vez** al
@@ -374,6 +375,19 @@ class IconAtlas {
       return;
     }
     switch (id) {
+      case MapItems.catalejo:
+        // El catalejo (`mapa_y_marcas.md` §6): tubo de cuero en diagonal,
+        // aros de latón y el vidrio celeste en la punta.
+        _stick(c, const Offset(12, 52), const Offset(36, 28), 7,
+            const Color(0xFF7A4E2E));
+        _stick(c, const Offset(34, 30), const Offset(52, 12), 5,
+            const Color(0xFFC9A04A));
+        for (final p in const [Offset(14, 50), Offset(34, 30)]) {
+          _shape(c, _circle(p, 7.5, 8), const Color(0xFFD9B25A),
+              shade: const Color(0xFFA9823A));
+        }
+        _shape(c, _circle(const Offset(52, 12), 5, 8),
+            const Color(0xFFA9DDF0));
       case Items.cana:
         _stick(c, const Offset(10, 56), const Offset(54, 8), 2.6, const Color(0xFF8A5A32));
         c.drawLine(const Offset(54, 8), const Offset(56, 46),

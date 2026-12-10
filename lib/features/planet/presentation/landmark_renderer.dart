@@ -3,8 +3,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_scene/scene.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
-import '../../../app/render_layers.dart';
-
 import '../../sky/domain/cloud_field.dart';
 import '../../sky/presentation/cel_style.dart';
 import '../../sky/presentation/cloud_shadow_params.dart';
@@ -25,15 +23,9 @@ import 'terrain_look.dart';
 /// Todas se dibujan fusionadas por material: 4 draws por pase (arcos
 /// cercanos con sombra, arcos lejanos sin sombra, cascadas y lagos), no
 /// uno por pieza (`presupuesto_fps`: ≤ 15 draws, sombra ≤ 10).
-///
-/// Los lagos cuelgan de un nodo espejo con un reflector plano en el plano
-/// del lago más cercano (`water.md` §14): una pasada más de la escena a
-/// ½ resolución, solo cerca de un lago y fuera de Calidad Baja.
 class LandmarkRenderer {
   LandmarkRenderer._(this.config, this.atlas, this._rock, this._fall,
-      this._lake, this.onSolids) {
-    root.add(_mirror);
-  }
+      this._lake, this.onSolids);
 
   /// [onSolids]: recibe las cápsulas de un arco cercano (o null para
   /// quitarlas), para que el viajero choque con él.
@@ -58,33 +50,6 @@ class LandmarkRenderer {
   void setRipples(RippleUniforms r) => r.applyTo(_lake);
   final void Function(Object key, Float32List? solids) onSolids;
   final Node root = Node(name: 'landmarks');
-
-  /// El espejo de los lagos (`water.md` §14). Sin el mar (se reflejaría
-  /// encima) ni las nubes (van pegadas a la cámara real: el agua las
-  /// calcula).
-  final PlanarReflectorComponent _reflector = PlanarReflectorComponent(
-    resolutionScale: mirrorScale,
-    layerMask: kRenderLayerAll & ~RenderLayers.ocean & ~RenderLayers.clouds,
-  )..enabled = false;
-  late final Node _mirror = Node(name: 'lagos-espejo')
-    ..addComponent(_reflector);
-
-  /// Resolución de la captura del espejo de los lagos.
-  static const mirrorScale = 0.5;
-
-  /// El espejo se prende con un lago a menos de esto (u, desde su orilla).
-  static const mirrorReach = 1500.0;
-
-  /// Falso en Calidad Baja: los lagos reflejan solo cielo y nubes, como
-  /// antes.
-  bool mirrorAllowed = true;
-
-  /// El lago del espejo (id) y su marco (origen a su nivel, +Y arriba).
-  int? _mirrorLake;
-  vm.Matrix4 _mirrorFrame = vm.Matrix4.identity();
-
-  /// Para la medición y las pruebas.
-  bool get mirroring => _reflector.enabled;
 
   static const _reach = 4500.0;
   static const _forget = 5200.0;
@@ -118,18 +83,7 @@ class LandmarkRenderer {
   int get drawCount => _batches.values.fold(0, (a, l) => a + l.length);
 
   void applyCel() => CelStyle.applyTo(_rock);
-  void setClouds(CloudField field) {
-    setCloudShadowParams(_rock, field);
-    _lake.parameters
-      ..setVec4(
-        'cloud_shell',
-        vm.Vector4(field.innerRadius, field.outerRadius, field.seaRadius,
-            field.coverage),
-      )
-      ..setFloat('cloud_scale', field.coverageScale)
-      ..setVec3('cloud_wind', CloudField.wind)
-      ..setVec3('cloud_seed', field.seedOffset);
-  }
+  void setClouds(CloudField field) => setCloudShadowParams(_rock, field);
 
   /// Arma lo que está a la vista antes de mostrar el mundo.
   Future<void> load(vm.Vector3 camera) async {
@@ -140,7 +94,6 @@ class LandmarkRenderer {
     }
     _updateSolids(camera);
     _updateShadows(camera);
-    _pickMirror(camera);
     _rebuild();
   }
 
@@ -156,9 +109,6 @@ class LandmarkRenderer {
     vm.Vector3? rimColor,
     vm.Vector3? bounceColor,
     vm.Vector3? sunColor,
-    vm.Vector3? cloudLit,
-    vm.Vector3? cloudShade,
-    double wind = 0,
   }) {
     setTerrainLook(
       _rock,
@@ -183,10 +133,6 @@ class LandmarkRenderer {
     if (sunColor != null) f.setVec3('sun_color', sunColor);
     if (skyZenith != null) l.setVec3('sky_zenith', skyZenith);
     if (skyHorizon != null) l.setVec3('sky_horizon', skyHorizon);
-    if (cloudLit != null) l.setVec3('cloud_lit', cloudLit);
-    if (cloudShade != null) l.setVec3('cloud_shade', cloudShade);
-    l.setFloat('lake_wind', wind);
-    _updateMirror(camera);
 
     _sinceCheck += dt;
     if (_building || _sinceCheck < 0.5) return;
@@ -194,70 +140,9 @@ class LandmarkRenderer {
     _updateSolids(camera);
     _forgetFar(camera);
     _updateShadows(camera);
-    _pickMirror(camera);
     _rebuild();
     final missing = _missing(camera);
     if (missing.isNotEmpty) _build(missing.take(_batch).toList());
-  }
-
-  /// El lago del espejo: el cargado más cercano (por su orilla) dentro de
-  /// [mirrorReach]. Mover el espejo de plano no se nota: el otro lago
-  /// queda lejos.
-  void _pickMirror(vm.Vector3 camera) {
-    final dir = camera.normalized();
-    int? best;
-    var bestGap = mirrorReach;
-    for (final e in _meshes.entries) {
-      if (!e.value.any((m) => m.kind == LandmarkMesh.lake)) continue;
-      final l = atlas.landmark(e.key);
-      final gap = atlas.distance(dir, l.direction) - l.radius;
-      if (gap < bestGap) {
-        bestGap = gap;
-        best = e.key;
-      }
-    }
-    if (best == _mirrorLake) return;
-    _mirrorLake = best;
-    if (best == null) return;
-    final l = atlas.landmark(best);
-    final up = l.direction.normalized();
-    _mirrorFrame = _frameAt(up, up * (config.radius + l.a));
-    _mirror.localTransform = _mirrorFrame;
-    final inv = vm.Matrix4.inverted(_mirrorFrame);
-    for (final n in _batches[LandmarkMesh.lake] ?? const <Node>[]) {
-      n.localTransform = inv;
-    }
-    _lake.parameters
-      ..setVec3('mirror_center', up * (config.radius + l.a))
-      ..setVec3('mirror_up', up);
-  }
-
-  /// Prende el espejo solo cuando sirve: hay lago cerca, la cámara está
-  /// sobre su agua (no buceando) y la calidad lo permite.
-  void _updateMirror(vm.Vector3 camera) {
-    final id = _mirrorLake;
-    var on = false;
-    if (mirrorAllowed && id != null) {
-      final l = atlas.landmark(id);
-      final above = camera.length - (config.radius + l.a);
-      final gap =
-          atlas.distance(camera.normalized(), l.direction) - l.radius;
-      on = above > 0.05 && gap < mirrorReach;
-    }
-    if (on != _reflector.enabled) {
-      _reflector.enabled = on;
-      _lake.parameters.setFloat('mirror_on', on ? 1 : 0);
-    }
-  }
-
-  /// Marco con +Y = [up] y origen en [origin].
-  static vm.Matrix4 _frameAt(vm.Vector3 up, vm.Vector3 origin) {
-    final helper =
-        up.y.abs() < 0.9 ? vm.Vector3(0, 1, 0) : vm.Vector3(1, 0, 0);
-    final x = helper.cross(up)..normalize();
-    final z = x.cross(up)..normalize();
-    return vm.Matrix4(x.x, x.y, x.z, 0, up.x, up.y, up.z, 0, z.x, z.y, z.z, 0,
-        origin.x, origin.y, origin.z, 1);
   }
 
   List<Landmark> _missing(vm.Vector3 camera) => [
@@ -283,7 +168,7 @@ class LandmarkRenderer {
     if (_dirty.isEmpty) return;
     for (final kind in _dirty) {
       for (final n in _batches.remove(kind) ?? const <Node>[]) {
-        (kind == LandmarkMesh.lake ? _mirror : root).remove(n);
+        root.remove(n);
       }
       final near = <LandmarkMesh>[], far = <LandmarkMesh>[];
       for (final e in _meshes.entries) {
@@ -302,13 +187,8 @@ class LandmarkRenderer {
         if (near.isNotEmpty) _node(kind, near, material, shadow: true),
         if (far.isNotEmpty) _node(kind, far, material, shadow: false),
       ];
-      final parent = kind == LandmarkMesh.lake ? _mirror : root;
       for (final n in nodes) {
-        // Bajo el espejo: la malla sigue en coordenadas del mundo.
-        if (parent == _mirror) {
-          n.localTransform = vm.Matrix4.inverted(_mirrorFrame);
-        }
-        parent.add(n);
+        root.add(n);
       }
       _batches[kind] = nodes;
     }

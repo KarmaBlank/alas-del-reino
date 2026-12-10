@@ -297,7 +297,7 @@ Panel modal (`UiPanel`, ancho 460) con estas entradas, en orden:
 | Entrada | Qué hace |
 |---|---|
 | Continuar | cierra y vuelve a capturar el mouse (igual que Esc) |
-| Mapa | abre el mapa (`mapa_y_marcas.md` §4; mientras no esté, la vista del planeta) |
+| Mapa | abre el mapa cartografiado (`mapa_y_marcas.md` §4); al cerrarlo se vuelve al juego. La vista del planeta queda en Mayús+M |
 | Personaje | pasa a Personaje (§13.7): armadura y complemento |
 | Inventario | abre el inventario (Tab); al cerrarlo, se vuelve al juego |
 | Códice | abre el libro de la J |

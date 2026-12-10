@@ -22,7 +22,10 @@ import '../../coop/presentation/coop_controller.dart';
 import '../../mount/domain/bird_genome.dart';
 import '../../mount/domain/ride.dart' show BirdStatus;
 import '../../coop/presentation/coop_panels.dart';
-import '../../coop/presentation/coop_radar.dart';
+import '../../map/domain/map_marks.dart';
+import '../../map/presentation/map_controller.dart';
+import '../../map/presentation/map_photo.dart';
+import '../../map/presentation/map_views.dart';
 import '../../digging/presentation/dig_controller.dart';
 import '../../digging/presentation/dig_hint_view.dart';
 import '../../race/presentation/altar_panel.dart';
@@ -284,6 +287,11 @@ class _WorldPageState extends State<WorldPage> {
     guide: _guide,
   );
 
+  /// El mapa, la cartografía, las marcas y el catalejo
+  /// (`mapa_y_marcas.md`).
+  late final MapController _map = MapController(_game, _camp)
+    ..say = _camp.say;
+
   /// El control (Xbox, PlayStation…), junto con el teclado.
   late final GamepadInput _pad = GamepadInput(onAction: _onPad);
 
@@ -384,6 +392,7 @@ class _WorldPageState extends State<WorldPage> {
       CloudPhoto.dir != null ||
       WindPhoto.dir != null ||
       SkyPhoto.dir != null ||
+      MapPhoto.dir != null ||
       LakePhoto.dir != null ||
       StationController.photoDir != null ||
       CoopController.autoCreate ||
@@ -413,7 +422,8 @@ class _WorldPageState extends State<WorldPage> {
       case PauseEntry.resume:
         _setCaptured(true);
       case PauseEntry.map:
-        if (_game.mode.value == ViewMode.flight) _game.toggleMode();
+        // El mapa cartografiado (`mapa_y_marcas.md` §4); el planeta, Mayús+M.
+        _map.open();
       case PauseEntry.inventory:
         _capturedBeforeInventory = true;
         if (!_camp.open.value) {
@@ -431,6 +441,34 @@ class _WorldPageState extends State<WorldPage> {
       case PauseEntry.options || PauseEntry.character:
         break;
     }
+  }
+
+  /// Teclas con el mapa abierto (`mapa_y_marcas.md` §4): M o Esc cierra,
+  /// C centra, 1–6 eligen el ícono.
+  void _mapKey(LogicalKeyboardKey key) {
+    if (key == LogicalKeyboardKey.keyM || key == LogicalKeyboardKey.escape) {
+      _map.close();
+    } else if (key == LogicalKeyboardKey.keyC) {
+      _map.recenter();
+    } else {
+      const digits = [
+        LogicalKeyboardKey.digit1,
+        LogicalKeyboardKey.digit2,
+        LogicalKeyboardKey.digit3,
+        LogicalKeyboardKey.digit4,
+        LogicalKeyboardKey.digit5,
+        LogicalKeyboardKey.digit6,
+      ];
+      final i = digits.indexOf(key);
+      if (i >= 0) _map.icon.value = MarkIcon.values[i];
+    }
+  }
+
+  /// Abrir el mapa suelta el ratón; cerrarlo lo vuelve a tomar.
+  void _onMapOpen() {
+    if (!mounted) return;
+    _setCaptured(!_map.isOpen.value);
+    setState(() {});
   }
 
   /// Teclas con el menú abierto: se queda con todas (§13.2).
@@ -553,6 +591,8 @@ class _WorldPageState extends State<WorldPage> {
     _arenas.dispose();
     _villages.dispose();
     _colossus.dispose();
+    _map.isOpen.removeListener(_onMapOpen);
+    _map.dispose();
     _farm.dispose();
     BuildingOverlay.stationPanel = null;
     _stations.dispose();
@@ -739,15 +779,10 @@ class _WorldPageState extends State<WorldPage> {
     ]);
     // El claro de práctica en la brújula, junto al santuario
     // (`tutorial_combate.md` §2.1).
-    final shrineBlips = _coop.extraBlips;
-    _coop.extraBlips = () => [
-          ...?shrineBlips?.call(),
-          ..._practice.radarBlips(),
-          // Los titanes a ≤ 3 km (`colosales.md` §11.8).
-          ..._colossus.radarBlips(),
-          // Los asentamientos cercanos (`aldeas_y_liga.md` §14.5).
-          ..._villages.radarBlips(),
-        ];
+    // El minimapa no marca nada que no hayas marcado tú
+    // (`mapa_y_marcas.md` §2): ni santuarios, ni titanes, ni aldeas;
+    // solo la meta del tutorial mientras su paso está activo.
+    _coop.extraBlips = _practice.radarBlips;
     // El viajero nuevo aparece mirando al claro (`tutorial_combate.md`
     // §2.1); la marca ◇ sobre la pieza va en [PracticeMarks].
     _game.spawnLookAt = _practice.spawnLookAt;
@@ -756,6 +791,7 @@ class _WorldPageState extends State<WorldPage> {
     // `primera_persona.md` §4.
     _camp.hideHands = () => _showStart || _building.active.value;
     _guide.view; // primeros pasos (`guia.md`)
+    _map.isOpen.addListener(_onMapOpen); // el mapa (`mapa_y_marcas.md`)
     _start();
   }
 
@@ -811,6 +847,11 @@ class _WorldPageState extends State<WorldPage> {
       if (event is KeyDownEvent) _menuKey(event.logicalKey);
       return KeyEventResult.handled;
     }
+    // El mapa abierto se queda con las teclas (`mapa_y_marcas.md` §4).
+    if (_map.isOpen.value && event is! KeyUpEvent) {
+      if (event is KeyDownEvent) _mapKey(event.logicalKey);
+      return KeyEventResult.handled;
+    }
     // H se mantiene para vincularse (`criaturas.md` §6.3).
     if (event.logicalKey == LogicalKeyboardKey.keyH && !_showStart) {
       if (event is KeyDownEvent) _creatures.setBondHeld(true);
@@ -858,6 +899,11 @@ class _WorldPageState extends State<WorldPage> {
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.escape && _guide.closeControls()) {
+      return KeyEventResult.handled;
+    }
+    // Esc deja de mirar por el catalejo (`mapa_y_marcas.md` §6.2).
+    if (key == LogicalKeyboardKey.escape && _map.spying) {
+      _map.stopSpy();
       return KeyEventResult.handled;
     }
     // Bases, viaje y equipo del ave (`construccion.md` §5, §13).
@@ -997,9 +1043,13 @@ class _WorldPageState extends State<WorldPage> {
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.keyM) {
-      // La vista del planeta (antes Tab).
-      _setCaptured(false);
-      _game.toggleMode();
+      if (shift) {
+        // La vista del planeta (antes M; `mapa_y_marcas.md` §4).
+        _setCaptured(false);
+        _game.toggleMode();
+      } else {
+        _map.open();
+      }
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.keyK && _building.depositNearby()) {
@@ -1343,6 +1393,8 @@ class _WorldPageState extends State<WorldPage> {
                         : e.scrollDelta.dx;
                     if (_building.building) {
                       _building.wheel(dy / 100);
+                    } else if (_map.spying) {
+                      _map.spyWheel(dy / 100); // aumento del catalejo
                     } else {
                       _camp.wheel(dy / 100);
                     }
@@ -1386,7 +1438,10 @@ class _WorldPageState extends State<WorldPage> {
                             !_wild.steer(dx, dy)) {
                           // Peleando con un pez, el ratón jala
                           // (`pesca_y_cocina.md` §4.2.2).
-                          _game.look(dx + px, dy + py);
+                          // El catalejo baja la sensibilidad
+                          // (`mapa_y_marcas.md` §6.2).
+                          final ls = _map.lookScale;
+                          _game.look((dx + px) * ls, (dy + py) * ls);
                         }
                         // Con el inicio abierto se escribe el nombre: las
                         // teclas no mueven al viajero.
@@ -1790,10 +1845,18 @@ class _WorldPageState extends State<WorldPage> {
                       CombatMountView(view: _combat.hud, gap: 8),
                       CompanionOutView(out: _creatures.outNow),
                       const SizedBox(height: 8),
-                      CoopRadar(blips: _coop.radar),
+                      // El minimapa (`mapa_y_marcas.md` §2).
+                      MiniMap(map: _map, others: _coop.radar),
                     ],
                   ),
                 ),
+              ),
+            // El catalejo y el mapa grande (`mapa_y_marcas.md` §4, §6).
+            if (mode == ViewMode.flight && !_showStart)
+              Positioned.fill(child: SpyglassView(map: _map)),
+            if (mode == ViewMode.flight && !_showStart && _map.isOpen.value)
+              Positioned.fill(
+                child: MapScreen(map: _map, onClose: _map.close),
               ),
             // Menú de pausa (`ui.md` §13): encima de todo el HUD.
             if (mode == ViewMode.flight && !_showStart)

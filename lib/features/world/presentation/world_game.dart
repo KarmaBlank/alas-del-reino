@@ -323,6 +323,10 @@ class WorldGame {
   /// física (§12.6.3).
   void Function(double dt)? onColossusFrame;
 
+  /// El mapa, la cartografía y el catalejo (`mapa_y_marcas.md`), cada
+  /// cuadro.
+  void Function(double dt)? onMapFrame;
+
   /// `--temblor-viejo`: los titanes después del dibujo, como antes.
   static bool lateColossus = false;
   List<NameTag> Function()? villageTags;
@@ -366,6 +370,9 @@ class WorldGame {
 
   /// Zoom leve al tensar el arco (0–1, `combate.md` §17.3).
   set aimZoom(double v) => _followCamera.aimZoom = v;
+
+  /// Aumento del catalejo (1 = sin catalejo; `mapa_y_marcas.md` §6.2).
+  set scopeZoom(double v) => _followCamera.scope = v;
 
   /// Hacia dónde mira la cámara (unitario; el rayo del catalejo).
   vm.Vector3 get cameraLook => _followCamera.view;
@@ -1417,10 +1424,6 @@ class WorldGame {
   /// controles (null: los del teclado).
   FlightInput? Function(double dt)? scriptInput;
 
-  /// Apaga el espejo de los lagos (`water.md` §14): para medir cuánto
-  /// cuesta (`--espejo`).
-  bool lakeMirrorOff = false;
-
   /// La vista a pie al bajarte del ave (true: 1.ª persona). El tráiler la
   /// pone en 3.ª antes de soltarse en el aire (`trailer.md` §3).
   set footFirstPerson(bool v) => _rideCamera.footFirstPerson = v;
@@ -1763,6 +1766,8 @@ class WorldGame {
       }
       _guard('bases', onBuildFrame, step);
       _lap('bases');
+      _guard('mapa', onMapFrame, step);
+      _lap('mapa');
       _guard('musica', onMusicFrame, step);
       _lap('musica');
       _ride.flyer
@@ -1879,9 +1884,6 @@ class WorldGame {
         time: _time,
       );
     }
-    // El espejo de los lagos: fuera de Calidad Baja (`water.md` §14).
-    _landmarks?.mirrorAllowed =
-        qualityMode.value != QualityMode.low && !lakeMirrorOff;
     _landmarks?.update(
       camera: _cameraPosition,
       dt: step,
@@ -1896,9 +1898,6 @@ class WorldGame {
       rimColor: _sky.skyHorizon * (0.2 + 0.8 * _sky.daylight),
       bounceColor: _bounceColor,
       sunColor: _sky.glowColor,
-      cloudLit: _sky.sunColor * (0.9 * _sky.daylight) + _sky.skyTop * 0.35,
-      cloudShade: _sky.skyBottom * 0.75,
-      wind: _weather?.now.wind ?? 0,
     );
     _lap('escenario');
     _updateGrass(step);

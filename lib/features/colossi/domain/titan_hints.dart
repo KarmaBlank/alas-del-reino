@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:vector_math/vector_math.dart';
 
 import 'colossus_kinds.dart';
@@ -81,15 +83,44 @@ abstract final class TitanHints {
       ? 'unos ${(meters / 1000).round()} km'
       : 'unos ${(meters / 100).round() * 100} m';
 
+  /// Hacia dónde queda [at] visto desde [me] (el norte es +Y del
+  /// planeta, como el mapa, `mapa_y_marcas.md` §4): «al norte», «al
+  /// sureste»…
+  static String toward(Vector3 me, Vector3 at) {
+    final up = me.normalized();
+    var north = Vector3(0, 1, 0) - up * up.y;
+    if (north.length2 < 1e-10) north = Vector3(1, 0, 0) - up * up.x;
+    north.normalize();
+    final east = up.cross(north);
+    final t = at - up * at.dot(up);
+    final a = math.atan2(t.dot(east), t.dot(north));
+    const names = [
+      'al norte',
+      'al noreste',
+      'al este',
+      'al sureste',
+      'al sur',
+      'al suroeste',
+      'al oeste',
+      'al noroeste',
+    ];
+    final k = ((a / (math.pi / 4)).round() % 8 + 8) % 8;
+    return names[k];
+  }
+
   /// El aviso de los rumores: «En la aldea hablan de titanes: una Isla
-  /// viva nada en el mar a unos 14 km y …. Salen en tu brújula.».
-  static String rumorText(List<({String label, TitanRealm realm, double d})> heard) {
+  /// viva nada en el mar a unos 14 km al norte y ….». La brújula no los
+  /// marca (`mapa_y_marcas.md` §2): se buscan mirando, y se marcan.
+  static String rumorText(
+      List<({String label, TitanRealm realm, double d, String toward})>
+          heard) {
     final parts = [
-      for (final h in heard) 'una ${h.label} ${verb(h.realm)} a ${about(h.d)}',
+      for (final h in heard)
+        'una ${h.label} ${verb(h.realm)} a ${about(h.d)} ${h.toward}',
     ];
     final list = parts.length <= 1
         ? parts.join()
         : '${parts.sublist(0, parts.length - 1).join(', ')} y ${parts.last}';
-    return 'En la aldea hablan de titanes: $list. Salen en tu brújula.';
+    return 'En la aldea hablan de titanes: $list.';
   }
 }

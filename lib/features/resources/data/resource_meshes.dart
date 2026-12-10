@@ -6,6 +6,7 @@ import '../../combat/domain/combat_items.dart';
 import '../../farm/domain/farm_items.dart';
 import '../../inventory/domain/item_catalog.dart';
 import '../../liquid/domain/liquid_items.dart';
+import '../../map/domain/map_items.dart';
 import '../../mount/data/mesh_arrays.dart';
 
 /// Mallas procedurales de la fase 3 (`recursos.md` §5–7), facetadas y con
@@ -436,6 +437,18 @@ abstract final class ResourceMeshes {
       case Items.cana:
         _prism(m, Vector3(0, 0.015, 0), Vector3(0, -0.16, 0), 0.0028, 5, _wood,
             _bark);
+      case MapItems.catalejo:
+        // El catalejo (`mapa_y_marcas.md` §6): tubo de cuero y, más fino,
+        // el de latón; aros en las juntas.
+        final brass = Vector3(0.85, 0.68, 0.32), brassDark = Vector3(0.6, 0.45, 0.2);
+        _prism(m, Vector3(0, 0.02, 0), Vector3(0, -0.04, 0), 0.011, 8,
+            Vector3(0.48, 0.3, 0.18), Vector3(0.36, 0.22, 0.13));
+        _prism(m, Vector3(0, -0.04, 0), Vector3(0, -0.085, 0), 0.008, 8,
+            brass, brassDark);
+        _prism(m, Vector3(0, 0.022, 0), Vector3(0, 0.012, 0), 0.0125, 8,
+            brass, brassDark);
+        _prism(m, Vector3(0, -0.036, 0), Vector3(0, -0.044, 0), 0.0115, 8,
+            brass, brassDark);
       default:
         return null;
     }
@@ -570,6 +583,13 @@ abstract final class ResourceMeshes {
         return MeshArrays()..addAll(bed(), Matrix4.diagonal3Values(0.4, 0.4, 0.4));
       case Items.trampa:
         return MeshArrays()..addAll(trap(), Matrix4.diagonal3Values(0.6, 0.6, 0.6));
+      case MapItems.catalejo:
+        final m = MeshArrays();
+        _prism(m, Vector3(-0.05, 0.011, 0), Vector3(0.01, 0.011, 0), 0.011, 8,
+            Vector3(0.48, 0.3, 0.18), Vector3(0.36, 0.22, 0.13));
+        _prism(m, Vector3(0.01, 0.011, 0), Vector3(0.055, 0.011, 0), 0.008, 8,
+            Vector3(0.85, 0.68, 0.32), Vector3(0.6, 0.45, 0.2));
+        return m;
       case Items.cana:
         final m = MeshArrays();
         _prism(m, Vector3(-0.07, 0.006, 0), Vector3(0.07, 0.006, 0), 0.0035, 5,

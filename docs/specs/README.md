@@ -6,7 +6,7 @@ Cada sistema se describe aquí **antes** de programarse (ver `CLAUDE.md`).
 |---|---|---|
 | [planet.md](planet.md) | Planeta procedural, escala, LOD del terreno | Aprobado (implementado) |
 | [flight.md](flight.md) | Caminar, planear, aletear, progresión de alas, corrientes | Aprobado (implementado) |
-| [water.md](water.md) | Mar, lagos, olas, reflejos, bucear; agua que reacciona (§11); agua líquida por celdas: canales, balde, cascadas y corriente (§12); lagos de montaña con espejo (§14) | Aprobado (implementado; §12 falta probarlo jugando y medirlo) |
+| [water.md](water.md) | Mar, lagos, olas, reflejos, bucear; agua que reacciona (§11); agua líquida por celdas: canales, balde, cascadas y corriente (§12) | Aprobado (implementado; §12 falta probarlo jugando y medirlo) |
 | [terrain_voxels.md](terrain_voxels.md) | Terreno de voxels facetado, cuevas | Aprobado |
 | [micro_voxels.md](micro_voxels.md) | Voxels chiquititos, arena y agua con física | En pausa (parcela de prueba hecha) |
 | [camera.md](camera.md) | Cámara de vuelo con mouse | Aprobado (implementado) |

@@ -19,6 +19,8 @@ import 'features/colossi/presentation/colossus_view.dart';
 import 'features/combat/presentation/arrow_photo.dart';
 import 'features/combat/presentation/bow_photo.dart';
 import 'features/combat/presentation/spell_photo.dart';
+import 'features/map/presentation/map_controller.dart';
+import 'features/map/presentation/map_photo.dart';
 import 'features/coop/presentation/coop_controller.dart';
 import 'features/race/presentation/race_controller.dart';
 import 'features/scenery/data/plant_generator.dart';
@@ -221,6 +223,17 @@ Future<void> main(List<String> args) async {
     ColossusController.deckProbe = true;
     TestMode.on = true;
   }
+  // `--sin-mapa`: sin cartografía, minimapa ni haces (medir A/B,
+  // `mapa_y_marcas.md` §8).
+  MapController.off = args.contains('--sin-mapa');
+  // `--foto-mapa <carpeta>`: minimapa, mapa grande, catalejo y haz
+  // (`mapa_y_marcas.md` §9).
+  final mapShots = args.indexOf('--foto-mapa');
+  if (mapShots >= 0 && mapShots + 1 < args.length) {
+    MapPhoto.dir = args[mapShots + 1];
+    TestMode.on = true;
+    MapPhoto.start();
+  }
   // `--prueba-temblor`: mide el temblor del viajero quieto en el lomo de
   // tres titanes y escribe prueba_temblor.txt (`colosales.md` §12.6.3).
   if (args.contains('--prueba-temblor')) {
@@ -273,9 +286,6 @@ Future<void> main(List<String> args) async {
     TrailerDirector.on = true;
     TrailerDirector.dir = argAfter(trailer) ?? frames;
     TrailerDirector.shots = args.contains('--fotos');
-    // `--espejo`: en vez del tráiler, la prueba del espejo de los lagos
-    // (`water.md` §14): fotos en calma, sin espejo y con viento, y sus ms.
-    TrailerDirector.mirrorTest = args.contains('--espejo');
     if (frames != null) {
       TrailerCapture.dir = frames;
       MusicController.capture = true;

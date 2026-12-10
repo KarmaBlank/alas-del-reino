@@ -54,13 +54,24 @@ void main() {
   test('el aviso del rumor', () {
     expect(
       TitanHints.rumorText([
-        (label: 'Isla viva', realm: TitanRealm.mar, d: 14200),
-        (label: 'Manta de nubes', realm: TitanRealm.cielo, d: 820),
+        (label: 'Isla viva', realm: TitanRealm.mar, d: 14200,
+            toward: 'al norte'),
+        (label: 'Manta de nubes', realm: TitanRealm.cielo, d: 820,
+            toward: 'al sureste'),
       ]),
       'En la aldea hablan de titanes: una Isla viva nada en el mar a unos '
-      '14 km y una Manta de nubes vuela sobre las nubes a unos 800 m. '
-      'Salen en tu brújula.',
+      '14 km al norte y una Manta de nubes vuela sobre las nubes a unos '
+      '800 m al sureste.',
     );
+  });
+
+  test('hacia dónde queda (el norte es +Y)', () {
+    final me = Vector3(0, 0, 12500);
+    expect(TitanHints.toward(me, Vector3(0, 300, 12500)), 'al norte');
+    expect(TitanHints.toward(me, Vector3(0, -300, 12500)), 'al sur');
+    // Derecha = arriba × norte = (0,0,1) × (0,1,0) = (−1,0,0).
+    expect(TitanHints.toward(me, Vector3(-300, 0, 12500)), 'al este');
+    expect(TitanHints.toward(me, Vector3(300, 300, 12500)), 'al noroeste');
   });
 
   test('el rumor va y vuelve en el JSON del libro', () {

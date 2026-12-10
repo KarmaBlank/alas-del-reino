@@ -566,28 +566,28 @@ Pedido para probar en release: «volé un rato y no encontré ninguno».
 `--prueba` los de mar viven en mares hondos lejanos, la brújula solo
 marcaba a ≤ 3 km y F11 no anda: no había cómo encontrarlos.
 
-- **Brújula más larga para mar y cielo**: los de mar y cielo salen en la
-  brújula a **≤ 9 km** (los de tierra siguen a ≤ 3 km: hay uno por
-  continente y vienen solos, §11.1). Más allá del borde del radar van
-  pegados al borde con su distancia, como los lugares lejanos.
-- **Los conocidos siempre**: de cada reino, el más cercano **ya visto o
-  del que oíste un rumor** sale en la brújula a cualquier distancia
-  (dirección y distancia aproximada en km). Los rumoreados sin ver llevan
-  «(rumor)» tras el nombre. Así, a lo sumo 3 marcas más.
+- **La brújula ya no los marca** (dueño, 2026-12-09, `mapa_y_marcas.md`
+  §2: «que no se marque nada… vos marcas, no el juego»). Antes salían a
+  ≤ 3 km (tierra) o ≤ 9 km (mar y cielo), y el conocido de cada reino a
+  cualquier distancia. Ahora se descubren **mirando**: con el catalejo
+  se ven de lejos y se marcan con un haz. `TitanHints.marked` queda sin
+  uso.
 - **Rumores en las aldeas**: al llegar a una aldea (a ≤ 600 u de su
   centro), los aldeanos hablan del titán más cercano **no visto** de cada
   reino que todavía no era rumor: queda rumoreado (se guarda con el libro
   de titanes, `rumor` en su JSON, y va por la sala como lo demás) y sale
-  un aviso, p. ej. «En la aldea hablan de titanes: una Isla viva nada en
-  el mar a unos 14 km y una Manta de nubes vuela sobre las nubes a unos
-  9 km. Salen en tu brújula.». Una vez por titán.
+  un aviso con la distancia en metros reales (1 u ≈ 8,5 m) y hacia
+  dónde (el norte del mapa), p. ej. «En la aldea hablan de titanes: una
+  Isla viva nada en el mar a unos 14 km al norte y una Manta de nubes
+  vuela sobre las nubes a unos 9 km al sureste.». Una vez por titán.
+  Hasta el 2026-12-09 el aviso pasaba unidades como si fueran metros
+  (todo parecía 8,5 veces más cerca).
 - **Primera pasada del de mar**: el primer titán de mar empieza en el
   mar hondo más cercano al inicio (antes: uno al azar). Si queda a
   ≤ 12 km, el «que lo vea pronto» (§12.4, cada 10 s) lo trae nadando
   hacia la costa más cercana al viajero, como el del cielo que pasa por
   encima del inicio. Los otros dos siguen lejos uno del otro.
-- Pruebas: qué marca la brújula (alcance por reino, el conocido de cada
-  reino a cualquier distancia, sin repetir), a quién toca el rumor (el
+- Pruebas: hacia dónde queda (norte = +Y), a quién toca el rumor (el
   más cercano no visto ni rumoreado de cada reino), el `rumor` del libro
   de ida y vuelta en JSON y que el primero de mar salga en el agua honda
   más cercana al inicio.

@@ -7,6 +7,7 @@ import '../../digging/domain/dig_materials.dart';
 import '../../farm/domain/farm_items.dart';
 import '../../fishing/domain/fish_catalog.dart';
 import '../../liquid/domain/liquid_items.dart';
+import '../../map/domain/map_items.dart';
 import '../../stations/domain/metal_items.dart';
 import 'inventory.dart';
 import 'item_catalog.dart';
@@ -98,6 +99,8 @@ abstract final class Recipes {
     ...Fase8Recipes.all,
     // Fase 6 (`combate.md` §8): en la mesa de trabajo.
     ...CombatItems.recipes,
+    // El catalejo (`mapa_y_marcas.md` §6.1): en la mesa de trabajo.
+    ...MapItems.recipes,
     // Metal y tela (`estaciones.md` §2): en el horno, el telar y el yunque.
     ...MetalItems.recipes,
   ];

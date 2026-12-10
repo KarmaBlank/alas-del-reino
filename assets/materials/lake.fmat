@@ -1,20 +1,13 @@
 // Lagos de montaña (`docs/specs/worldgen.md` §13.3): un disco plano a su
-// propio nivel. Refleja la escena con su espejo plano (`water.md` §14: el
-// lago más cercano tiene un `PlanarReflectorComponent` en su plano), las
-// nubes como el mar, el cielo de respaldo y el brillo del sol; los rizos
-// crecen con el viento y rompen el reflejo. Deja ver el fondo turquesa
-// cuando se mira desde arriba.
-//
-// `lit` solo porque el espejo plano lo pide (`planar_reflection` va por
-// el juego de entradas de la luz); la luz del motor no se usa: el color
-// sale entero de Composite().
+// propio nivel. Sin la captura del reflejo plano (costaría otra pasada de
+// la escena): refleja el cielo con fresnel y el brillo del sol, y deja ver
+// el fondo turquesa cuando se mira desde arriba.
 material {
   name: "Lake",
-  shading_model: lit,
+  shading_model: unlit,
   blending: alpha,
   culling: none,
   depth_write: false,
-  engine_inputs: [planar_reflection],
   parameters: [
     { type: float, name: time, default: 0 },
     { type: vec3, name: camera_pos, default: [0, 0, 0] },
@@ -23,22 +16,6 @@ material {
     { type: vec3, name: sky_zenith, default: [0.05, 0.19, 0.62] },
     { type: vec3, name: sky_horizon, default: [0.48, 0.66, 0.92] },
     { type: vec3, name: shallow_color, default: [0.1, 0.46, 0.46] },
-    // El espejo (`water.md` §14): el plano del lago que lo tiene (centro
-    // a su nivel y arriba) y si está prendido. Los otros lagos no lo
-    // usan: su plano es otro.
-    { type: vec3, name: mirror_center, default: [0, 0, 0] },
-    { type: vec3, name: mirror_up, default: [0, 1, 0] },
-    { type: float, name: mirror_on, default: 0 },
-    // Viento sobre el agua (0 calma: espejo nítido; 1 ráfagas: rizos que
-    // lo rompen).
-    { type: float, name: lake_wind, default: 0 },
-    // Las nubes en el reflejo (los mismos valores que `water.fmat`).
-    { type: vec4, name: cloud_shell, default: [12550, 12670, 12500, 0.45] },
-    { type: float, name: cloud_scale, default: 220 },
-    { type: vec3, name: cloud_wind, default: [1.0, 0.0, 0.35] },
-    { type: vec3, name: cloud_seed, default: [0, 0, 0] },
-    { type: vec3, name: cloud_lit, default: [1.0, 1.0, 1.0] },
-    { type: vec3, name: cloud_shade, default: [0.45, 0.5, 0.6] },
     // Lo que toca el agua (`water.md` §11, `WaterRipples`): por anillo
     // (x, y, z, edad; edad < 0 = vacío) y su fuerza en ripple_str (de a 4;
     // +2 si levanta gotas). Los pone `RippleUniforms`.
@@ -115,111 +92,15 @@ fragment {
     foam = max(foam, e * smoothstep(0.7, 1.0, cos(x * kW)) * env * 0.5);
   }
 
-  // --- Ruido idéntico a CloudField / clouds.fmat (como `water.fmat`) ---
-  highp float CloudHash(highp vec3 p) {
-    p = fract(p * 0.1031);
-    p += dot(p, p.zyx + 31.32);
-    return fract((p.x + p.y) * p.z);
-  }
-
-  highp float CloudNoise(highp vec3 p) {
-    highp vec3 i = floor(p);
-    highp vec3 f = p - i;
-    f = f * f * (3.0 - 2.0 * f);
-    float x00 = mix(CloudHash(i), CloudHash(i + vec3(1, 0, 0)), f.x);
-    float x10 = mix(CloudHash(i + vec3(0, 1, 0)), CloudHash(i + vec3(1, 1, 0)), f.x);
-    float x01 = mix(CloudHash(i + vec3(0, 0, 1)), CloudHash(i + vec3(1, 0, 1)), f.x);
-    float x11 = mix(CloudHash(i + vec3(0, 1, 1)), CloudHash(i + vec3(1, 1, 1)), f.x);
-    return mix(mix(x00, x10, f.y), mix(x01, x11, f.y), f.z);
-  }
-
-  // Las nubes en el agua (la misma cuenta que `water.fmat`): el espejo no
-  // las captura (van pegadas a la cámara). Devuelve (color, cuánta nube).
-  vec4 CloudReflection(highp vec3 p, vec3 rd, vec3 up) {
-    float rise = dot(rd, up);
-    if (rise <= 0.02) return vec4(0.0);
-    highp float rp = length(p);
-    highp float b = dot(p, rd);
-    float cov = material_params.cloud_shell.w;
-    float amount = 0.0, spot = 0.0;
-    highp float first = 0.0;
-    for (int k = 0; k < 2; k++) {
-      float layer = k == 0 ? 0.22 : 0.48;
-      highp float r = mix(material_params.cloud_shell.x,
-                          material_params.cloud_shell.y, layer);
-      highp float c2 = (rp - r) * (rp + r);
-      highp float t = -b + sqrt(max(b * b - c2, 0.0));
-      if (k == 0) first = t;
-      highp vec3 q = p + rd * t + material_params.cloud_wind * material_params.time +
-          material_params.cloud_seed;
-      highp vec3 s = q / material_params.cloud_scale;
-      float n = CloudNoise(s) * 0.65 + CloudNoise(s * 2.03 + vec3(17.1)) * 0.35;
-      float c = smoothstep(1.0 - cov, 1.0 - cov + 0.2, n);
-      float dome = clamp(min(c * 0.82 - layer, layer - 0.06 - (1.0 - c) * 0.4) * 3.0,
-                         0.0, 1.0) * clamp(c * 3.0, 0.0, 1.0);
-      amount = max(amount, dome);
-      spot = max(spot, c);
-    }
-    amount = smoothstep(0.0, 0.8, amount) * smoothstep(0.0, 0.2, rise) *
-        (1.0 - smoothstep(400.0, 1200.0, first));
-    vec3 color = mix(material_params.cloud_shade, material_params.cloud_lit,
-                     0.65 + 0.35 * spot);
-    return vec4(color, amount);
-  }
-
-  // Dónde cae un punto del mundo en la captura del espejo.
-  vec3 PlanarUv(highp vec3 world) {
-    highp vec4 clip = planar_reflection_info.view_projection * vec4(world, 1.0);
-    if (clip.w <= 0.0) return vec3(0.0);
-    return vec3(0.5 + 0.5 * clip.x / clip.w, 0.5 - 0.5 * clip.y / clip.w, 1.0);
-  }
-
-  // El espejo del lago: el disco es plano y el espejo está en su plano,
-  // así que el punto mismo cae en el píxel correcto de la captura. Los
-  // rizos lo corren en pantalla ([wobble] u en el mundo por unidad de
-  // inclinación). En .a cuánto confiar (0 = cielo y nubes de respaldo):
-  // solo en el lago del espejo y apagándose en los bordes de la captura
-  // (los mismos de la pantalla).
-  vec4 LakeMirror(highp vec3 p, vec3 tilt, float wobble) {
-    if (planar_reflection_info.params.x < 0.5 ||
-        material_params.mirror_on < 0.5) {
-      return vec4(0.0);
-    }
-    if (abs(dot(p - material_params.mirror_center,
-                material_params.mirror_up)) > 0.6) {
-      return vec4(0.0);
-    }
-    vec3 uv3 = PlanarUv(p + tilt * wobble);
-    if (uv3.z < 0.5) return vec4(0.0);
-    vec2 uv = uv3.xy;
-    vec2 edge = min(uv, 1.0 - uv);
-    float inside = smoothstep(0.0, 0.1, min(edge.x, edge.y));
-    uv = clamp(uv, vec2(0.001), vec2(0.999));
-    return vec4(texture(planar_reflection, uv).rgb, inside);
-  }
-
   void Surface(inout MaterialInputs material) {
-    material.base_color = vec4(0.0, 0.0, 0.0, 1.0);
-    material.normal = normalize(lake_up);
-    material.roughness = 1.0;
-    material.metallic = 0.0;
-  }
-
-  highp vec4 Composite(MaterialInputs material, LightingResult r) {
     vec3 up = normalize(lake_up);
     vec3 q = lake_rel;
     vec2 w = lake_uv * 180.0;
+    // Rizos suaves para que el brillo del sol no sea un punto quieto.
     float t = material_params.time;
-    // Rizos: casi nada con calma (espejo nítido), cruzados y rápidos con
-    // viento (el reflejo se rompe).
-    float wind = clamp(material_params.lake_wind, 0.0, 1.0);
-    float amp = mix(0.006, 0.05, wind);
-    vec3 n = normalize(up + amp * vec3(sin(w.x * 0.9 + t * 1.3),
-                                       sin(w.y * 0.8 - t * 1.1),
-                                       sin((w.x + w.y) * 0.6 + t * 0.9)) +
-                       0.03 * wind * vec3(sin(w.x * 2.7 - w.y * 1.9 + t * 3.1),
-                                          sin(w.y * 3.1 + w.x * 1.3 - t * 2.7),
-                                          sin((w.x - w.y) * 2.3 + t * 3.4)));
+    vec3 n = normalize(up + 0.035 * vec3(sin(w.x * 0.9 + t * 1.3),
+                                         sin(w.y * 0.8 - t * 1.1),
+                                         sin((w.x + w.y) * 0.6 + t * 0.9)));
     // Ondas de lo que toca el agua (`water.md` §11), cerca de la cámara.
     float touch_foam = 0.0;
     if (length(q) < 60.0) {
@@ -287,7 +168,8 @@ fragment {
       mirror += material_params.shallow_color * day * 0.12 *
           clamp(dot(n - inward * dot(n, inward), d_up) * 6.0 + 0.5, 0.0, 1.0);
       vec3 under_col = mix(mirror, through, window * 0.92);
-      return vec4(under_col, 0.97);
+      material.base_color = vec4(under_col, 0.97);
+      return;
     }
     float ndv = clamp(dot(n, view), 0.0, 1.0);
     float fres = 0.04 + 0.96 * pow(1.0 - ndv, 5.0);
@@ -295,23 +177,10 @@ fragment {
     float sky_t = clamp(dot(refl, up), 0.0, 1.0);
     vec3 sky = mix(material_params.sky_horizon, material_params.sky_zenith,
                    sqrt(sky_t));
-    // Respaldo: el cielo y sus nubes. Las nubes solo por encima de lo que
-    // tapa el espejo (montes y árboles quedan bajo ~20°).
-    highp vec3 p = GetWorldPosition();
-    vec4 clouds = CloudReflection(p, refl, up);
-    vec3 env = mix(sky, clouds.rgb * (0.35 + 0.65 * day), clouds.a * 0.85);
-    vec3 tilt = n - up * dot(n, up);
-    vec4 planar = LakeMirror(p, tilt, mix(0.6, 9.0, wind));
-    float over = clouds.a * 0.85 * smoothstep(0.3, 0.55, sky_t);
-    vec3 seen = mix(env, mix(planar.rgb, clouds.rgb * (0.35 + 0.65 * day), over),
-                    planar.a);
-    // Agua quieta de acuarela: con espejo refleja al menos un tercio
-    // también mirando hacia abajo (el Fresnel de verdad lo apagaba cerca).
-    float k = mix(fres, max(fres, 0.35), planar.a);
-    vec3 col = mix(material_params.shallow_color * day, seen, k);
+    vec3 col = mix(material_params.shallow_color * day, sky, fres);
     float spec = pow(max(dot(refl, material_params.sun_dir), 0.0), 240.0);
     col += vec3(1.0, 0.95, 0.85) * spec * 2.5 * material_params.daylight;
     col = mix(col, vec3(0.92, 0.95, 0.97) * day, touch_foam);
-    return vec4(col, max(mix(0.62, 0.97, k), touch_foam));
+    material.base_color = vec4(col, max(mix(0.62, 0.96, fres), touch_foam));
   }
 }

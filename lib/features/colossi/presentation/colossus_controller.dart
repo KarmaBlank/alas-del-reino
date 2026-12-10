@@ -13,6 +13,7 @@ import '../../coop/presentation/coop_controller.dart';
 import '../../interaction/domain/interact_target.dart';
 import '../../planet/domain/planet_config.dart';
 import '../../scenery/data/scenery_placement.dart';
+import '../../coop/domain/radar.dart';
 import '../../sky/presentation/cloud_renderer.dart';
 import '../../sky/presentation/cloud_shadow_params.dart';
 import '../../villages/data/village_mesh_builder.dart';
@@ -817,7 +818,9 @@ class ColossusController {
           (
             label: _live[i].kind.label,
             realm: spots[i].realm,
-            d: spots[i].at.distanceTo(me),
+            // En metros (1 u ≈ 8,5 m).
+            d: spots[i].at.distanceTo(me) * Radar.metersPerUnit,
+            toward: TitanHints.toward(me, spots[i].at),
           ),
       ]),
     );
