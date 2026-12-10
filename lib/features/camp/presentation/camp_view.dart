@@ -926,6 +926,11 @@ class CampView {
   /// Cuánto sube cada malla para apoyarse con su parte de abajo.
   final Map<String, double> _dropLift = {};
 
+  /// Dónde se ve el suelto [id] si está en el agua (lo pone el agua,
+  /// `water.md` §12.11); null: no está en el agua.
+  vm.Vector3? Function(int id)? dropAfloat;
+  final Set<int> _dropWet = {};
+
   /// Caen, rebotan y se apoyan (§6.1); [pull] los que vuelan hacia el
   /// jugador. Quietos, no giran ni flotan: solo brillan.
   void animateDrops(Map<int, DropRecord> drops, Map<int, vm.Vector3> pull) {
@@ -938,6 +943,22 @@ class CampView {
         f.step(step, surfaceRadius);
         if (f.bouncedNow) particles.dust(f.position, f.position.normalized());
       }
+    }
+    // En el agua manda el agua (`water.md` §12.11): flota y lo lleva la
+    // corriente, o se hunde; al salir vuelve a caer.
+    final afloat = dropAfloat;
+    if (afloat != null) {
+      _dropSims.forEach((id, f) {
+        final at = afloat(id);
+        if (at != null) {
+          f.position.setFrom(at);
+          f.velocity.setZero();
+          f.asleep = true;
+          _dropWet.add(id);
+        } else if (_dropWet.remove(id)) {
+          f.asleep = false;
+        }
+      });
     }
     _dropItem.forEach((id, item) {
       final d = drops[id];

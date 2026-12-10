@@ -17,6 +17,7 @@ import '../../world/presentation/world_game.dart';
 import '../data/liquid_mesher.dart';
 import '../data/planet_liquid_terrain.dart';
 import '../domain/bucket_rules.dart';
+import '../domain/float_sim.dart';
 import '../domain/liquid_items.dart';
 import '../domain/liquid_sim.dart';
 
@@ -226,6 +227,7 @@ class LiquidController {
     }
     _syncMeshes();
     _drag(dt);
+    _floatDrops(dt);
     _splashes();
     _placeWarm();
     _material?.parameters.setFloat('time', _clock % 1000);
@@ -407,24 +409,133 @@ class LiquidController {
         if (v.length2 > 0) game.carry(v * (dt * 0.8));
       }
     }
-    // Los objetos tirados que quedan en el agua de celdas flotan y viajan.
-    final me = rider.position;
-    for (final drop in camp.drops.values) {
-      if (drop.position.distanceToSquared(me) > 60 * 60) continue;
-      final c = cellAt(drop.position);
-      final b = LiquidSim.below(c);
-      final wet = s.storedAt(c) > 0 || (b != null && s.storedAt(b) > 0);
-      if (!wet) continue;
-      final v = currentAt(drop.position);
-      final d = drop.position.normalized();
-      final surface = _surface(d);
-      if (v.length2 == 0 && surface == null) continue;
-      drop.position.addScaled(v, dt);
-      if (surface != null) {
-        final up = drop.position.normalized();
-        drop.position.setFrom(up * (surface + 0.02));
-      }
+  }
+
+  // ── Lo que flota (`water.md` §12.11) ──────────────────────────────
+
+  /// La corriente del agua natural (ríos) en un punto, si alguien la
+  /// pone (el planeta o el clima); sin ella el mar, los lagos y los ríos
+  /// están quietos y lo que flota solo se mece.
+  vm.Vector3 Function(vm.Vector3 position)? naturalCurrent;
+
+  /// Los sueltos que están en el agua (por id), a paso fijo.
+  final Map<int, FloatBody> _floats = {};
+  late final FloatWater _floatWater = _LiquidFloatWater(this);
+
+  /// El agua para lo que flota (celdas y luego la natural), para que otras
+  /// sesiones (hojas, troncos, flechas) usen `FloatRules.step` igual.
+  FloatWater get floatWater => _floatWater;
+  double _floatAcc = 0, _floatSentAt = 0;
+
+  /// Lo que pasó desde el último paso de lo que flota (para dibujarlo
+  /// suave entre pasos).
+  double get _floatLerp => _floatAcc;
+
+  /// Dónde se dibuja el suelto [id] si está en el agua (flotando y
+  /// meciéndose, o hundido); null si no está en el agua. Lo pregunta la
+  /// vista de los sueltos en cada cuadro.
+  vm.Vector3? dropAfloat(int id) {
+    final b = _floats[id];
+    if (b == null) return null;
+    final at = b.position + b.velocity * _floatLerp;
+    if (b.floats) {
+      at.addScaled(at.normalized(), FloatRules.bob(id, _clock));
     }
+    return at;
+  }
+
+  /// Cuántos sueltos hay en el agua (pruebas y `--medir`).
+  int get floating => _floats.length;
+
+  void _floatDrops(double dt) {
+    camp.campView?.dropAfloat ??= dropAfloat;
+    _floatAcc += dt;
+    const step = 1 / FloatRules.hz;
+    if (_floatAcc < step) return;
+    _floatAcc = (_floatAcc - step).clamp(0.0, step);
+    final drops = camp.drops;
+    _floats.removeWhere((id, _) => !drops.containsKey(id));
+    final me = game.localState.rider.position;
+    final view = camp.campView;
+    for (final d in drops.values) {
+      final b = _floats[d.id];
+      if (b != null) {
+        if (FloatRules.step(b, _floatWater)) {
+          d.position.setFrom(b.position);
+        } else {
+          _floats.remove(d.id);
+        }
+        continue;
+      }
+      if (d.position.distanceToSquared(me) > 60 * 60) continue;
+      // Cayó al agua: lo que se ve tocó la superficie.
+      final at = view?.dropShownAt(d.id) ?? d.position;
+      final dir = at.normalized();
+      final top = _floatWater.surface(dir);
+      if (top == null || at.length > top + 0.06) continue;
+      final nb = FloatBody(d.id, dir * (top - FloatRules.draft),
+          floats: FloatRules.floats(d.item));
+      _floats[d.id] = nb;
+      d.position.setFrom(nb.position);
+      game.waterRipples.touch(nb.position, 0.25);
+    }
+    _sendFloats();
+  }
+
+  /// El anfitrión manda cada 1 s dónde va lo que se mueve en el agua
+  /// (`{"k":"flota","d":[id, x, y, z, …]}`): todos simulan igual, esto
+  /// corrige lo que se aparte.
+  void _sendFloats() {
+    final s = coop.session;
+    if (s == null || !s.isHost || _clock - _floatSentAt < 1) return;
+    _floatSentAt = _clock;
+    final out = <num>[];
+    for (final b in _floats.values) {
+      if (b.velocity.length2 < 1e-6) continue;
+      out.addAll([b.id, b.position.x, b.position.y, b.position.z]);
+    }
+    if (out.isNotEmpty) s.sendGame({'k': 'flota', 'd': out});
+  }
+
+  void _readFloats(Object? d) {
+    if (d is! List) return;
+    for (var k = 0; k + 3 < d.length; k += 4) {
+      final id = d[k], x = d[k + 1], y = d[k + 2], z = d[k + 3];
+      if (id is! num || x is! num || y is! num || z is! num) continue;
+      final b = _floats[id.toInt()];
+      final at = vm.Vector3(x.toDouble(), y.toDouble(), z.toDouble());
+      if (b != null) b.position.setFrom(at);
+      camp.drops[id.toInt()]?.position.setFrom(at);
+    }
+  }
+
+  /// La superficie del agua de celdas de la columna (cualquier hondura).
+  double? _cellTop(int col) {
+    final s = _sim, t = _terrain;
+    if (s == null || t == null || s.length == 0) return null;
+    final top = t.naturalTop(col);
+    for (var l = top + 64; l >= top - VoxelGrid.maxDepth - 2; l--) {
+      final lv = s.storedAt(VoxelGrid.cellKey(col, l));
+      if (lv == 0) continue;
+      return VoxelGrid.layerBottom(_radius, l) +
+          lv / LiquidSim.full * VoxelGrid.layer;
+    }
+    return null;
+  }
+
+  /// El fondo del agua de celdas de la columna: lo sólido bajo el agua.
+  double _cellFloor(int col) {
+    final s = _sim!, t = _terrain!;
+    final top = t.naturalTop(col);
+    for (var l = top + 64; l >= top - VoxelGrid.maxDepth - 2; l--) {
+      if (s.storedAt(VoxelGrid.cellKey(col, l)) == 0) continue;
+      var b = l;
+      while (b > l - 64 && !t.solid(VoxelGrid.cellKey(col, b - 1))) {
+        b--;
+      }
+      return VoxelGrid.layerBottom(_radius, b);
+    }
+    return game.flightWorld.floorRadius(VoxelGrid.columnDirection(col));
   }
 
   // ── Cascadas que salpican ─────────────────────────────────────────
@@ -678,6 +789,9 @@ class LiquidController {
         }
         _dirty = true;
         return true;
+      case 'flota':
+        if (s != null && !s.isHost) _readFloats(d['d']);
+        return true;
       case 'aguatrozo':
         if (s == null || s.isHost || sim == null) return true;
         final t = d['t'], w = d['w'];
@@ -706,6 +820,34 @@ class LiquidController {
     if (_askedWorld || s.isHost) return;
     _askedWorld = true;
     s.sendGame({'k': 'aguahola'});
+  }
+}
+
+/// El agua para lo que flota: celdas primero y luego el agua natural.
+class _LiquidFloatWater implements FloatWater {
+  _LiquidFloatWater(this.c);
+  final LiquidController c;
+
+  @override
+  double? surface(vm.Vector3 d) {
+    final top = c._cellTop(VoxelGrid.columnAt(d));
+    if (top != null) return top;
+    final w = c.game.flightWorld;
+    return w.isWater(d) ? w.surfaceRadius(d) : null;
+  }
+
+  @override
+  double floor(vm.Vector3 d) {
+    final col = VoxelGrid.columnAt(d);
+    if (c._cellTop(col) != null) return c._cellFloor(col);
+    return c.game.flightWorld.floorRadius(d);
+  }
+
+  @override
+  vm.Vector3 current(vm.Vector3 p) {
+    final v = c.currentAt(p);
+    if (v.length2 > 0) return v;
+    return c.naturalCurrent?.call(p) ?? vm.Vector3.zero();
   }
 }
 

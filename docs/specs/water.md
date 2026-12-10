@@ -404,9 +404,9 @@ abajo primero y luego por clave. Cada celda con agua:
   planeta), o cero fuera del agua de celdas. El mar y los lagos quietos no
   tienen corriente.
 - **Arrastra**: al viajero que nada en agua de celdas (`WorldGame.carry`
-  × 0,8) y a los objetos tirados (`DropRecord`) que quedan en una celda
-  con agua (flotan en su superficie). Así un canal lleva lo que le tiras
-  hasta donde termina: la base de las automatizaciones.
+  × 0,8) y a los objetos tirados que flotan (§12.11). Así un canal lleva
+  lo que le tiras hasta donde termina: la base de las automatizaciones.
+- **Se ve** (§12.6): vetas de espuma que corren con el agua.
 
 ### 12.4 Balde
 
@@ -491,6 +491,13 @@ abajo primero y luego por clave. Cada celda con agua:
   mueve ondas finas en el sentido de la corriente, pone espuma en la
   cascada (rayas que bajan) y usa el mismo color limpio y casi incoloro
   de los lagos, con transparencia según el ángulo.
+- **Vetas de corriente** (2026-12-09, el dueño: «que se vea que el agua
+  si tiene inclinación genera corriente»): en la tapa, a menos de 50 u,
+  rayas de espuma cortas en carriles a lo largo de la corriente que
+  avanzan a su velocidad. Mapa de flujo de dos fases de 2 s que se funden
+  (no se estiran con el tiempo); aparecen desde 0,06 u/s y son plenas
+  desde ~0,5 u/s. Agua quieta: sin vetas. Reemplazan los puntos que
+  parpadeaban en la corriente rápida.
 - Se rehace una malla como mucho 4 veces por segundo y ≤ 2 por cuadro.
   El pie de una cascada toca `WaterRipples` con gotas cada 0,4 s (§11):
   salen las gotas y los anillos (§11.3, también en el agua de celdas).
@@ -555,7 +562,52 @@ deben avisar con `wake(celda)` (o ponerse como cubitos).
    arriba.
 4. ¿Simular lejos? → Solo lo despierto, y a menos de 250 u de algún
    jugador de esta PC; lo demás espera dormido.
-5. Pendiente: agua que cruza aristas de cara; que el agua arrastre criaturas; los
-   objetos tirados se mueven con la corriente en cada PC por su cuenta
-   (su nueva posición no viaja por coop todavía: `WorldChanges` es de
-   recursos); medir en el juego.
+5. Pendiente: agua que cruza aristas de cara; que el agua arrastre
+   criaturas; medir en el juego. (Los objetos tirados ya flotan y su
+   posición viaja por coop: §12.11.)
+
+### 12.11 Lo que flota (2026-12-09, pedido del dueño)
+
+El dueño: «tirar objetos… y los objetos que caen en el agua siguen la
+corriente». Dominio: `liquid/domain/float_sim.dart` (`FloatRules`,
+`FloatBody`, `FloatWater`); lo aplica `LiquidController`.
+
+- **Qué flota**: todo menos piedra, pedernal, cristal, conchas, el hacha
+  de piedra, las armas de metal y el catalejo (`FloatRules.sinkers`, y
+  cualquier id con «piedra»): esos **se hunden** a 0,35 u/s hasta el
+  fondo y ahí quedan (se sacan buceando), sin que los mueva la corriente.
+- **Lo que flota** va en la superficie (1 cm hundido). Cada paso su
+  velocidad se acerca un 30 % a la del agua (tope 1,6 u/s, tangente al
+  planeta). En agua quieta se frena (× 0,75 por paso) y queda en su sitio
+  **meciéndose** (±1,2 cm, 0,55 vueltas/s, fase según el id; solo se
+  dibuja). Si el paso siguiente cae fuera del agua, la orilla lo frena.
+- **El agua** (`FloatWater`): la superficie de las celdas (cualquier
+  hondura, también un charco) y si no la natural (mar, lagos, ríos); el
+  fondo es lo sólido bajo las celdas o `floorRadius`. Corriente: la de
+  las celdas (§12.3) y, en el agua natural,
+  `LiquidController.naturalCurrent`. Mientras nadie la ponga, el mar,
+  los lagos y los ríos están quietos (los ríos del terreno no tienen
+  pendiente ni sentido, `TerrainSampler`): lo que cae ahí se mece.
+- **Entra al agua** el suelto que toca la superficie (a ≤ 0,06 u),
+  mirado donde se ve (`CampView.dropShownAt`), a menos de 60 u de ti;
+  salpica un poco. **Sale** cuando el agua se seca bajo él (un charco que
+  se evapora): vuelve a ser un suelto que cae (`DropFall`).
+- **Paso fijo** de 10 Hz como `LiquidSim`, en orden de id: el mismo agua
+  da lo mismo en todas las PCs. `DropRecord.position` sigue al cuerpo
+  (recoger y guardar ven dónde está). Se dibuja interpolado entre pasos
+  (`LiquidController.dropAfloat`, lo pregunta `CampView.dropAfloat`).
+- **Coop**: todos simulan; el anfitrión manda cada 1 s dónde va lo que
+  se mueve, `{"k":"flota","d":[id, x, y, z, …]}`, y los demás lo ponen
+  ahí. Serializable: `FloatBody.toJson`/`fromJson`.
+- **Rendimiento**: ≤ 0,3 ms por cuadro. Un paso por objeto en el agua
+  son 2–3 lecturas de columna (~80 capas como mucho cada una); con 50
+  objetos flotando, ~0,1 ms cada 0,1 s. Los de más de 60 u no entran.
+- **Falta**: los troncos caídos (`recursos.md`, sesión de Recursos) y
+  las flechas (`combate.md`) son de otras sesiones, y las hojas que caen
+  al agua son de Clima; usan `FloatRules.step` con un `FloatBody` propio
+  y `LiquidController.floatWater`.
+  La corriente de los ríos es del planeta o del clima. Foto de
+  `--foto-balde` con un canal en pendiente y un tronco arrastrado:
+  pendiente (`bow_photo.dart` es de Combate).
+- Pruebas: `float_sim_test.dart` (la corriente lo lleva, en agua quieta
+  se mece, la piedra se hunde, la orilla lo frena, determinista).

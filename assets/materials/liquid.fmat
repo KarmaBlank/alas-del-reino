@@ -150,11 +150,33 @@ fragment {
       float s = fract(along * 3.0 + t * speed + Hash(vec2(col, 7.0)));
       foam = smoothstep(0.55, 0.95, s) * (0.6 + 0.4 * Hash(vec2(col, 1.0)));
       alpha = max(alpha, 0.55);
-    } else {
-      // La corriente rápida blanquea un poco la tapa.
+    } else if (kind > 0.75 && dist < 50.0) {
+      // Vetas de espuma que corren con el agua (`water.md` §12.11): se
+      // ve hacia dónde va y qué tan rápido. Mapa de flujo de dos fases
+      // (cada una corre 2 s y se funde con la otra), sin estirarse con
+      // el tiempo. flow = velocidad / 1,6 u/s.
       float speed = length(flow);
-      float n2 = Hash(floor(p * 9.0) + floor(t * 3.0));
-      foam = smoothstep(0.55, 1.0, speed) * step(0.82, n2) * 0.5;
+      if (speed > 0.04) {
+        vec3 fd = flow / speed;
+        vec3 fs = normalize(cross(up, fd));
+        highp vec2 q = vec2(dot(wp, fd), dot(wp, fs));
+        float vel = speed * 1.6;
+        float streak = 0.0;
+        for (int k = 0; k < 2; k++) {
+          float ph = fract(t * 0.5 + 0.5 * float(k));
+          float w = 1.0 - abs(2.0 * ph - 1.0);
+          highp vec2 r = q - vec2(ph * 2.0 * vel, 0.0);
+          float lane = floor(r.y * 26.0);
+          float h = Hash(vec2(lane, 13.0 * float(k) + 1.0));
+          float seg = fract(r.x * 2.5 + h * 7.0);
+          float across = fract(r.y * 26.0);
+          float line = smoothstep(0.0, 0.3, across) *
+                       (1.0 - smoothstep(0.55, 0.9, across));
+          streak += w * step(0.5, h) * smoothstep(0.55, 0.9, seg) * line;
+        }
+        foam = streak * smoothstep(0.04, 0.35, speed) * 0.6 *
+               (1.0 - smoothstep(30.0, 50.0, dist));
+      }
     }
     foam = max(foam, touch_foam);
     color = mix(color, vec3(0.95, 0.97, 1.0), foam);
