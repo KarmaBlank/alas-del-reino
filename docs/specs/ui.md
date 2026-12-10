@@ -383,10 +383,12 @@ Código: `menu/domain/character_sheet.dart` y
   dónde se fabrican.
 - **En plena pelea** no se cambia: lo dice el aviso de siempre («No en
   plena pelea · Cámbiate al terminar», `combate.md` §6).
-- **Guardado y coop**: lo puesto se guarda en `combate.json` y viaja en
-  la sala (solo el id) como ya lo hacía `Equipment` (`combate.md` §6).
-  Cómo se ve cada armadura sobre el viajero en 3.ª persona y para los
-  demás es de `combate.md`.
+- **Guardado y coop**: lo puesto se guarda en `combate.json`
+  (`Equipment.toJson`, serializable). **Todavía no viaja en la sala** ni
+  se ve sobre el viajero en 3.ª persona: es de `combate.md`, pendiente
+  detrás de flechas, fuego y hechizos (confirmado con la sesión de
+  combate el 2026-12-09). Mientras, la figura de esta pantalla es la
+  única que muestra lo puesto.
 - Pruebas: `test/features/menu/character_test.dart` (ranura de cada
   objeto, los textos de los efectos, la mochila en orden, quitar una
   ranura deja la otra; en la vista, clic pone, Quitar devuelve y
