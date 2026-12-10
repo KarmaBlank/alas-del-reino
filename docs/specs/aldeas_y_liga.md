@@ -628,3 +628,87 @@ diseñaron para el viajero de 0,2 u y hoy mide 0,49 u
   quedó tapado por el bosque. Los parches lejanos armados antes de que
   termine el plan (< 1 s al cargar) pueden tener árboles; la versión
   cercana se arma después y sale despejada. El pasto sigue.
+
+## 15. Reclutar aldeanos para tu base (Aprobado, pedido del dueño 2026-12-10)
+
+Pedido: el crafteo se automatiza con criaturas o NPCs. Los NPCs son
+aldeanos que **reclutas** en su asentamiento **por amistad, por un pago
+o por una misión**; **se mudan a tu base**, donde necesitan **una cama o
+una casita**, y **trabajan donde los asigne la granja** (`granja.md` §9,
+estaciones de crafteo de `recursos.md`). Su aspecto y su raza salen de
+las razas de §14.1. Esta sección es el lado de las aldeas; dónde viven y
+qué hacen en la base es de la granja.
+
+### 15.1 Quién se puede reclutar
+
+- Vecinos, comerciantes y entrenadores de los asentamientos con gente
+  (`RecruitRules.canRecruit`). Los maestros de la liga, los sabios, el
+  ermitaño y las ruinas, no.
+- Se muda **la persona misma**: deja de verse en su asentamiento (la
+  aldea pregunta `isRecruited`) y vuelve a su casa si la granja la
+  despide.
+
+### 15.2 Las tres vías
+
+En el panel del aldeano, la opción **«Invitar a vivir en tu base»** abre
+otro panel con las tres vías (1–3) y «Volver». Siempre lo mismo para la
+misma semilla (`RecruitRules.terms`, por el id del aldeano):
+
+| Vía | Qué pide |
+|---|---|
+| **Amistad** | amistad ≥ 60 (charlar a diario, encargos, regalos). Gratis. |
+| **Pago** | desde amistad 20: madera 8–12, cuerda 2–4 y 4–7 de lo de su tierra (costa: concha; bosque: resina; montaña: pedernal; cumbres: piedra; llanura: fibra); los comerciantes, también 2–3 cuero. No hay monedas. |
+| **Misión** | desde amistad 20: una de tres, aceptada primero (se guarda en `VillageProgress.recruitMissions`): **traer** cuero, carne, plumas o bayas (se entregan al mudarse); **ir a conocer** el asentamiento con gente más cercano (vale haber llegado, §14.5); o **leer una estela** de las ruinas más cercanas (§14.3). |
+
+- Si falta algo, la opción lo dice («Te falta cuerda ×3», «Todavía no:
+  Ve a conocer Tirvanel (pueblo) y vuelve»).
+- El texto de la misión dice el lugar; la brújula ya marca los 2
+  asentamientos cercanos (§14.5).
+
+### 15.3 Mudarse
+
+- Antes de cobrar nada, la aldea pregunta a la granja si se puede
+  mudar (`recruitCheck`): sin base, sin cama o casita libre en ella, o
+  la base llena, la opción dice por qué y no se saca nada de la mochila.
+- Si se puede: se saca el pago (o lo traído), la granja la agrega a la
+  base (`recruitMove`) y el panel dice «Se muda a <base>» con una frase
+  suya («Junto mis cosas y voy»).
+- **Cama o casita**: una por residente. La cuenta la granja: un
+  **lecho** (`Items.lecho`, de `recursos.md`) puesto dentro de la base o
+  una casita de construcción, cuando exista.
+
+### 15.4 Lo que recibe la granja (`Recruit`, `villages/domain/recruit.dart`)
+
+`villagerId`, `villageId`, `villageName`, `name`, `folk` (id de la
+raza), `folkName`, `tint` (ropa), `skin` (piel 0xRRGGBB), `tall` y
+`wide` (cuerpo de su raza, relativos a `PersonMesh`), `trade` («vecino»,
+«comerciante», «hortelano»…) y `way` (la vía). Se dibuja con
+`PersonMesh` como en la aldea: ancho × `wide`, alto × `tall`, cabeza
+teñida con `RecruitLook.headTint(skin)`; todo a la escala de las
+aldeas (× `VillageScale.k`).
+
+Ganchos en `VillageController` (los engancha `world_page` con la
+granja; si son null, la opción no aparece):
+
+- `String? Function(Recruit) recruitCheck`: null o el motivo.
+- `String Function(Recruit) recruitMove`: la muda; devuelve el texto.
+- `bool Function(String villagerId) isRecruited`: ya vive en una base.
+
+### 15.5 Coop y guardado
+
+- Quién vive en qué base lo decide el anfitrión en el estado de la
+  granja (`FarmState.hands`, `granja.md` §9.6): un solo lugar, va por
+  coop. Las aldeas solo guardan las misiones aceptadas (por jugador).
+- Las razas, lo que pide cada aldeano y su aspecto salen de la semilla:
+  no se mandan.
+
+### 15.6 Pruebas (`test/features/villages/recruit_test.dart`)
+
+- Maestros, sabios y ruinas no se reclutan; hay > 50 reclutables.
+- Lo que pide es fijo por semilla, con objetos que existen, y las
+  misiones apuntan a lugares reales (con gente o ruinas con estelas);
+  salen las tres clases de misión.
+- Las tres vías se bloquean y se abren según amistad, mochila y misión.
+- El `Recruit` lleva la raza viva y el cuerpo de su raza;
+  `headTint` de la piel de la malla es (1, 1, 1).
+- Las misiones aceptadas van y vuelven por JSON.

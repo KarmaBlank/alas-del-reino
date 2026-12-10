@@ -45,6 +45,9 @@ class VillageProgress {
   /// Estelas leídas (`estela:<aldea>:<k>`, §14.3).
   final Set<String> lore = {};
 
+  /// Aldeanos cuya misión para mudarse aceptaste (id, §15.2).
+  final Set<String> recruitMissions = {};
+
   int friendOf(String villager) => friendship[villager] ?? 0;
 
   void addFriend(String villager, int amount) {
@@ -68,6 +71,7 @@ class VillageProgress {
     'arenas': arenaDay,
     'visitados': visited.toList()..sort(),
     'cronica': lore.toList()..sort(),
+    'reclutas': recruitMissions.toList()..sort(),
   };
 
   factory VillageProgress.fromJson(Map<String, Object?> j) {
@@ -108,6 +112,9 @@ class VillageProgress {
     p.legendDefeated.addAll(ints(j['vencidos']));
     p.arenaDay.addAll(intMap(j['arenas']));
     p.visited.addAll(ints(j['visitados']));
+    p.recruitMissions.addAll([
+      for (final x in (j['reclutas'] as List? ?? const [])) '$x',
+    ]);
     p.lore.addAll([for (final x in (j['cronica'] as List? ?? const [])) '$x']);
     return p;
   }
