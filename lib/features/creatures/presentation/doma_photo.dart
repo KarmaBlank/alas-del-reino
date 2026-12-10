@@ -16,6 +16,7 @@ import '../domain/creature_family.dart';
 import '../domain/trust.dart';
 import 'air_bubble_view.dart';
 import 'creature_controller.dart';
+import 'rider_photo.dart';
 
 /// `--foto-doma <carpeta>` (`criaturas.md` §6.1.1): con `--prueba`, va
 /// al agua con patos más cercana y los fotografía junto al viajero;
@@ -32,18 +33,24 @@ class DomaPhoto {
   /// La especie que se doma (por número del Códice).
   static int species = 27;
 
+  /// `--jinete 40,42,87,27`: en vez de la doma, el jinete montado en esas
+  /// especies ([RiderPhoto], `criaturas.md` §7.3.7–§7.3.8).
+  static List<int>? riders;
+
   static DomaPhoto? _run;
 
   /// Arranca el recorrido (con su propio reloj: no engancha otro código).
   static void start() {
     if (dir == null || _run != null) return;
     final run = _run = DomaPhoto._();
+    final rider = riders == null ? null : RiderPhoto(dir!, riders!);
     var last = DateTime.now();
     Timer.periodic(const Duration(milliseconds: 16), (t) {
       final now = DateTime.now();
       final dt = now.difference(last).inMicroseconds / 1e6;
       last = now;
-      if (!run._tick(dt.clamp(0.0, 0.1))) t.cancel();
+      final step = dt.clamp(0.0, 0.1);
+      if (!(rider?.tick(step) ?? run._tick(step))) t.cancel();
     });
   }
 

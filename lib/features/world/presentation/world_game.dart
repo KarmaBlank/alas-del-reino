@@ -893,6 +893,10 @@ class WorldGame {
   /// Grosor del lomo montado (u), para abrir las piernas del jinete.
   double creatureGirth = 0;
 
+  /// El corte del cuerpo bajo la silla (`CreatureBody.rideSection`): las
+  /// piernas del jinete a horcajadas (`criaturas.md` §7.3.7).
+  List<(double, double, double)> creatureSection = const [];
+
   /// Montado en una criatura: el tamaño de la cámara en 3.ª persona
   /// (`MountCamera.sizeFor`, `criaturas.md` §7.3.3) y lo alto de su
   /// cabeza (para que la vista en 1.ª pase por encima). Los pone el
@@ -1637,6 +1641,7 @@ class WorldGame {
           ..bank = creatureSeatBank;
       }
       _traveler.rideGirth = _onCreature ? creatureGirth : 0;
+      _traveler.rideSection = _onCreature ? creatureSection : const [];
       final riding = _view.mounted || _view.mounting;
       // 1.ª persona a pie por defecto; al montar cualquier montura (el ave
       // o una criatura de tierra o agua), 3.ª detrás; montado, F3 puede

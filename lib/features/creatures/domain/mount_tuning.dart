@@ -94,6 +94,10 @@ abstract final class MountTuning {
 
   static const shoreMargin = 1.5;
 
+  /// Hasta qué hondura vadea una de tierra (u): el largo de sus patas.
+  /// Más honda, el agua es un muro (§7.3.8).
+  static double wadeDepth(CreatureGenome g) => math.max(0.2, g.legLength);
+
   /// Los números del viajero mientras la monta (null: no se monta así).
   static FlightTuning? forGenome(CreatureGenome g) {
     final kind = g.species.mount;
@@ -121,6 +125,9 @@ abstract final class MountTuning {
           dodgeDistance: 1.2 * g.size.clamp(0.8, 2.5),
           chestReach: chestReach(g),
           eyeHeight: 0.125,
+          // No nada (§7.3.8): el agua más honda que sus patas es un muro.
+          wadeDepth: wadeDepth(g),
+          shoreReach: chestReach(g),
         );
       case MountKind.water:
         // Sin patas: solo agua (§7.3.6). Rapidez de crucero manejable y
@@ -172,7 +179,9 @@ abstract final class MountTuning {
           strokeBoost: top * 0.15,
           buoyancy: 0.8,
           diveMinSink: 0.8,
-          surfaceDive: true,
+          // No bucea (§7.3.8): su cuerpo de patas nada a ras del agua y,
+          // con C, solo bajaba el jinete. C no hace nada.
+          surfaceDive: false,
           faceTurnRate: math.min(3, faceTurn(g)),
           groundResponse: response(g),
           groundBrake: brake(g),

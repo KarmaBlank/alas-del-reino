@@ -252,6 +252,34 @@ huesos ──► matrices de skinning ──► una malla por criatura en la GPU
   demás eslabones lo siguen («sigue al líder» con las restricciones). Por
   eso al girar el cuerpo se curva solo y la cola barre detrás.
 
+#### 4.2.1 Tope de la columna entera (2026-12-09, pedido del dueño)
+
+El dueño: «todavía se siguen dando vuelta, el cuello como que hace 360
+grados. Probablemente tienen muchas particiones en la columna». La
+columna es una sola cadena desde la cabeza (eslabón 0), con un tope de
+0,45 rad por eslabón y ninguno para la curva entera: con 8–12 eslabones
+la cabeza podía quedar a 200–300° de la cadera.
+
+- **Tope total** (`VerletChain.maxTotalBend`): ningún tramo puede
+  quedar a más de ese ángulo del primero (el del cuello). Se aplica
+  después del tope por eslabón, en la misma pasada. Así la curva
+  entera queda acotada, tenga los eslabones que tenga.
+- **Con patas: 100°** (`CreatureBody.legBodyBend`), cuello incluido.
+  La cabeza ya tenía sus topes de giro y cabeceo respecto del cuerpo
+  (`HeadAim`, §4.5.4). Sin patas (serpientes, peces), sin tope: se
+  enroscan.
+- Sin amortiguación extra: un arrastre relativo (`relativeDrag`) de 3–6 %
+  metía saltos al andar en el bípedo y en la de nueve colas
+  (`body_quality_test`). Lo que estabiliza es el tope total, el lomo
+  estirado nadando y, montada, mirar hacia el jinete (§7.3.8).
+- No hay torsión que acumular: los marcos salen de las posiciones y del
+  «arriba» del suelo en cada paso.
+- No se bajó el número de eslabones: con el tope total, los que sobran
+  ya no se enroscan y la malla queda suave.
+- **Test** (`spine_limit_test.dart`): cada especie con patas, 60 s de
+  giros al azar de hasta media vuelta cada medio segundo, a pie y en
+  agua honda. Ningún tramo pasa de 100° del primero y no hay NaN.
+
 ### 4.3 Patas: IK de dos huesos y pasos que se planifican
 
 Cada pata tiene **cadera** (pegada a un eslabón de la columna), **dos
@@ -1234,6 +1262,8 @@ apoya en el lomo real**:
   ancho (alce, elefante) abre los muslos por encima del costado y deja
   colgar las piernas (rodilla 2,2 → 1,3 rad, apertura 0,45 → 1,35). La
   rodilla siempre queda fuera del costado (`kneeOut > radio`).
+  Sobre una criatura se usa la pierna a horcajadas por geometría
+  (§7.3.7); esto queda para el ave.
 
 #### 7.3.2 Saltar montado (2026-12-07)
 
@@ -1348,12 +1378,17 @@ como muy atrás». Había cuatro problemas:
 **Medios por especie.** Cada montable tiene un medio, que sale de
 `MountKind` y del cuerpo:
 
-| Medio | Quiénes | Agua | Tierra | Aire |
-|---|---|---|---|---|
-| Aire (`air`) | las aves | la roza planeando; no se posa (`mount.md` §18.2) | camina | vuela |
-| Tierra (`land`) | cuadrúpedas y bípedas de tierra | vadea lenta (70 / 35 / 10 %, §7.3) | corre y salta | salta |
-| Agua (`water`) | sin patas: Manta del velo, Guardián de la bahía, Nāga del templo, Carpa-dragón | nada y bucea | **no sale** | no |
-| Agua y tierra (`amphibious`) | con patas: Honu, Guardián del juncal, Hipopótamo de loto, Selkie, Caballo del lago, Búfalo de agua | nada y bucea, lenta | camina y sale del agua | no (algunas saltan) |
+| Medio | Quiénes | Agua | Tierra | Aire | Compañera afuera (§7.3.9) |
+|---|---|---|---|---|---|
+| Aire (`air`) | las aves | la roza planeando; no se posa (`mount.md` §18.2) | camina | vuela | te sigue por donde vayas |
+| Tierra (`land`) | cuadrúpedas y bípedas de tierra | vadea hasta el largo de sus patas; más hondo es un muro (§7.3.8) | corre y salta | salta | se guarda si cruzas agua a más de 40 u de ella |
+| Agua (`water`) | sin patas: Manta del velo, Guardián de la bahía, Nāga del templo, Carpa-dragón | nada y bucea | **no sale** | no | se guarda si te vas por tierra a más de 40 u |
+| Agua y tierra (`amphibious`) | con patas: Honu, Guardián del juncal, Hipopótamo de loto, Selkie, Caballo del lago, Búfalo de agua | nada a ras, lenta; **no bucea** (§7.3.8) | camina y sale del agua | no (algunas saltan) | te sigue por donde vayas |
+
+Las compañeras que no se montan siguen la misma regla según su cuerpo
+(`CompanionReach.mediumOf`): las acuáticas (peces, mantas, serpientes
+de bahía) son de agua; las que vuelan, de cualquier medio; las demás,
+de tierra.
 
 - Un test (`water_mount_test.dart`) asegura que las de agua no tienen
   patas y que las anfibias sí. Una montura de agua con patas o una
@@ -1435,6 +1470,147 @@ diagonal contra ella), con el Guardián de la bahía 3★:
   0,6 × tamaño.
 - La ondulación (§4.4) y la estela (§18.4) ya estaban. Lo que cambia la
   sensación es el peso: arranque, frenado, giro y cabeceo suaves.
+
+#### 7.3.7 Pose a horcajadas desde todos los ángulos (2026-12-09, pedido del dueño)
+
+El dueño, de espaldas en 3.ª persona sobre una terrestre: «se ve
+rarísimo el personaje sentado así… de lado se ve bien, pero así parece
+que está rota las piernas». La pierna salía de escalares (apertura en
+z, balanceo en x, rodilla en x). Con la apertura grande (~1,35 rad) el
+eje de la rodilla quedaba casi vertical. Al doblarla, la caña giraba
+de lado en vez de colgar, y una pierna entraba en el cuerpo.
+
+**Ahora la pierna sale del corte del cuerpo bajo la silla**:
+- `CreatureBody.rideSection`: círculos (afuera, altura, radio) desde lo
+  alto del lomo, en u. Son el lomo (la malla llega a 0,95 × radio, así
+  que el círculo tiene ese radio, bajo lo alto) y, si las patas están a
+  menos de 0,15 u de la silla a lo largo de la columna, la cadera y el
+  muslo de las de un lado (radio de pata × 1,2).
+- `TravelerBody.rideLeg(corte)`: la cadera va 1 cm sobre el lomo y
+  0,034 u al costado. El muslo va un 30 % adelante y baja por el flanco
+  lo más colgado que puede sin entrar (de −8° a 100° bajo la horizontal,
+  mirando de la mitad a la rodilla). La caña va 12 % atrás y cuelga lo
+  más vertical que puede sin entrar (de 0 a 80° hacia afuera). La piel
+  cede un 40 % del radio de la pierna.
+- De las dos direcciones sale la rotación de la cadera (manda −y al
+  muslo y −z a la parte de la caña que no va con él) y el doblez de la
+  rodilla (el ángulo entre ambas). Siempre es una rodilla que se dobla
+  hacia atrás, nunca de lado. La izquierda es el espejo.
+- Se calcula una vez por montura (`TravelerModel._straddle`) y se mezcla
+  con la pose de antes según cuánto vas montado (`_ride`), con nlerp.
+- El ave sigue con `rideLegs` (§7.3.1): agachado sobre un lomo angosto.
+
+**Test** (`rider_legs_test.dart`), con cada montable de tierra, anfibia
+y de agua y dos semillas:
+- La rotación de la cadera y la rodilla ponen el muslo y la caña donde
+  dice la geometría (error < 1e-6), y la rodilla dobla entre 0 y 180°.
+- Muslo y caña quedan fuera del corte. En las anchas (oso, elefante)
+  la caña roza el flanco, a lo más 5 cm dentro de la piel que cede: va
+  por el costado, como unas piernas sobre un barril.
+- La rodilla queda por fuera de la cadera y el pie baja.
+
+#### 7.3.8 La terrestre no entra a nadar; montar nadando (2026-12-09, pedido del dueño)
+
+El dueño llevó una terrestre al lago: «se volvió loco en medio del
+agua… empieza a girar de la nada». Y después: «si la montura no puede
+entrar al agua, que no me deja entrar al agua, literalmente. Aunque yo
+le dé adelante que no».
+
+**El muro de agua honda** (`FlightTuning.wadeDepth`, `MountTuning
+.wadeDepth`):
+- Las de tierra (`land`, §7.3.6) vadean hasta el largo de sus patas
+  (mínimo 0,2 u). Más hondo (superficie − fondo), el agua es un muro.
+- Es la misma orilla de las de agua, con el medio al revés
+  (`FlightPhysics._keepIn`). Se mira la silla y el pecho
+  (`chestReach`) más adelante. Lo que va hacia el agua honda se saca
+  del paso y se desliza a lo largo. Frena `(1 − a)² × 30` por segundo
+  (`FlightPhysics.wallBrake`; con el 8 de las de agua seguían «corriendo»
+  a 1,1–1,5 u/s contra el muro, porque arrancan con más fuerza) y gira
+  a lo largo de la orilla.
+- Si ya está en agua honda (cayó de un risco), no se la traba: sale
+  nadando como antes.
+- Las anfibias nadan (sin muro).
+
+**Por qué se volvía loca** (simulada como montada en agua honda, con
+`mount_in_water_test`):
+- **El cuello parado.** Nadando, la cabeza flotaba a `0,9 × su radio`
+  sobre el agua y el lomo más hundido (`floatSink`). En las grandes, esa
+  diferencia es casi un tramo de columna: el primer tramo quedaba a
+  67–73° y el resto colgaba bajo la cabeza como una cadena. Ahora la
+  cabeza nadando sube a lo más 30° sobre el lomo
+  (`CreatureBody.neckAfloat`). Además, cada eslabón va, en planta,
+  detrás del anterior a lo largo del rumbo (`_stretchAfloat`, resorte de
+  16/s que mueve posición y anterior, sin meter velocidad).
+- **La media vuelta.** Montada, el cuerpo miraba hacia donde lo
+  empujaba el resorte de la silla (`_carry`). Si se pasaba del jinete
+  al frenar, el resorte pedía ir hacia atrás y el cuerpo daba media
+  vuelta («empieza a girar de la nada»). Ahora mira hacia donde mira el
+  jinete (`faceTarget`) y corrige de lado o hacia atrás sin girar. Al
+  bajarte se suelta.
+- La columna enroscada (§4.2.1) sumaba: con el tope total ya no pasa.
+
+**Montada y quieta no gira** (pedido del dueño: «cuando me dejo de
+mover encima de una montura… empiezan a girar en círculos en el mismo
+lugar»). La nadadora sin patas no usaba `faceTarget` y giraba hacia la
+velocidad del resorte de la silla. Como la silla va en el cuello, al
+girar se corría la silla, el resorte la perseguía y daba vueltas. Ahora
+toda montura mira hacia donde mira el jinete (las de agua, con su
+cabeceo). No es la IA: montada, el cerebro no corre (`_carry`).
+
+**Bucear montado** (el dueño: «solo mi modelado buceó»):
+- Las de agua: montada, el cuerpo sube y baja como el jinete
+  (`CreatureBody.ridden`), sin la rampa de 15° ni la franja cómoda del
+  nado libre. Con ellas, la Manta, la Nāga y la Carpa-dragón quedaban
+  2–3 u arriba del jinete buceando; solo el Guardián lo seguía.
+- Las anfibias **no bucean** por ahora (`surfaceDive: false`): su cuerpo
+  de patas nada a ras del agua y con C bajaba solo el jinete. C no hace
+  nada. Que un cuerpo de patas nade bajo el agua queda pendiente.
+
+**Montar nadando** (`InteractPicker.gate`): el objetivo de la E solo se
+buscaba a pie en el suelo y fuera del agua, así que nadando no salía
+«E Montar». Ahora, nadando, se buscan las ofertas de los otros sistemas
+(montar a la compañera) pero no lo propio del campamento (recoger,
+sentarse). Montado o en el aire, nada.
+
+**Tests**:
+- `land_shore_test.dart`: cada terrestre, desde la playa a toda
+  carrera hacia el lago durante 10 s, vadea lo bajo y nunca pisa lo
+  hondo, y termina frenada (< 1 u/s). En diagonal se desliza más de
+  4 u.
+- `mount_in_water_test.dart`: cada montura con patas llevada como
+  montada (la velocidad del jinete más el resorte a la silla, el salto
+  bajo el jinete a más de 3 u). Anda 1 s en seco, el agua sube en 2 s
+  hasta 4 patas de hondo y nada 17 s girando a un lado y al otro, a su
+  giro de a pie, con paradas. Sin NaN, ningún tramo estirado más de
+  1,35× (dio ≤ 1,03), el rumbo a menos de 100° del jinete andando (dio
+  ≤ 12°) y el cuello a menos de 40° (dio ≤ 38°; antes 67–73°).
+- `swim_gate_test.dart`: nadando se buscan las ofertas de otros
+  sistemas; montado o en el aire, nada.
+- `ridden_water_test.dart`: con cada montura de agua, en mar hondo, la
+  física del jinete y el cuerpo llevado como en `_carry`. Montada y sin
+  tocar nada 30 s, ni el jinete ni el cuerpo giran más de 5°. Con C, el
+  jinete bucea y la silla nunca queda más lejos de él que lo que se
+  corre lo dibujado (0,6 × tamaño). Las anfibias no bucean.
+
+#### 7.3.9 La compañera que no puede seguirte vuelve a descansar (2026-12-09, pedido del dueño)
+
+El dueño: «yo invoco una criatura acuática y me salí del mar y me alejo
+y no hay donde la criatura me siga, pues se guarda automáticamente…
+Si fuera acuática y terrestre, sale del agua y me sigue».
+
+- Cada compañera tiene un medio (`CompanionReach.mediumOf`, tabla de
+  §7.3.6): agua, tierra o cualquiera.
+- Si estás sobre un medio que no es el suyo (sobre agua o sobre tierra,
+  a pie, nadando o volando) y a más de **40 u** de ella
+  (`CompanionReach.restAfter`), se guarda sola, con la misma magia que
+  V, y avisa una vez: «X volvió a descansar».
+- Más cerca te espera en la orilla. Las de medio mixto te siguen
+  siempre. Viniendo a recogerte (silbido) no se guarda.
+- Antes, pasando 150 u la compañera aparecía en el suelo junto a ti,
+  también una acuática en tierra. Ahora se guarda mucho antes.
+- **Test** (`companion_reach_test.dart`): la acuática se guarda si te
+  vas por tierra pasando el radio, no antes ni sobre agua. La terrestre,
+  si cruzas agua lejos de ella. Las mixtas, nunca.
 
 ### 7.4 Cambiar de montura sin bajarse
 

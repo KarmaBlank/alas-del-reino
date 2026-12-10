@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 
+import 'package:vector_math/vector_math.dart';
+
 /// El tamaño dibujado del viajero (`primera_persona.md` §2): el modelo se
 /// agranda × [scale] desde los pies; la física (centro a [feetBelowCenter]
 /// de los pies, radio, velocidades) no cambia. Lo que sale del tamaño del
@@ -72,6 +74,116 @@ abstract final class TravelerBody {
     );
   }
 
+  // ── Pierna a horcajadas por geometría (`criaturas.md` §7.3.7) ────────
+
+  /// La caña dibujada hasta la planta (u) y los radios de muslo y caña.
+  static const shin = 0.056 * scale,
+      thighRadius = 0.014 * scale,
+      shinRadius = 0.012 * scale;
+
+  /// La articulación de la cadera sobre lo alto del lomo (u): la pelvis
+  /// se apoya [saddleGap] arriba y la cadera cuelga [ridePelvisDrop].
+  static const hipAboveBack = saddleGap - ridePelvisDrop;
+
+  /// Cuánto va el muslo hacia adelante (fracción del largo): las rodillas
+  /// un poco por delante de la cadera, como en una silla.
+  static const thighForward = 0.3;
+
+  /// Cuánto va la caña hacia atrás (fracción del largo): el pie cuelga
+  /// apenas detrás de la rodilla.
+  static const shinBack = 0.12;
+
+  /// Lo que la pierna puede apoyarse en la piel (× su radio): pelaje y
+  /// montura ceden un poco.
+  static const skinGive = 0.4;
+
+  /// La pierna derecha a horcajadas sobre el corte del cuerpo bajo la
+  /// silla: [section] son círculos (afuera, altura, radio) en u, medidos
+  /// desde lo alto del lomo en el medio (el lomo y, si quedan cerca, los
+  /// hombros de la montura). El muslo baja por el flanco lo más que puede
+  /// sin entrar; la caña cuelga lo más vertical que puede sin entrar.
+  /// Devuelve las direcciones del muslo y de la caña en el modelo (x a la
+  /// derecha, y arriba, z adelante), la rotación de la cadera y el doblez
+  /// de la rodilla (que gira en x local) para ponerlas así. La izquierda
+  /// es el espejo ([mirror]).
+  static RideLeg rideLeg(List<(double, double, double)> section) {
+    final hipX = hipHalf, hipY = hipAboveBack;
+    final fz = thigh * thighForward;
+    final d = math.sqrt(thigh * thigh - fz * fz);
+    // Cuánto le falta a un punto para quedar fuera de todo (− = adentro).
+    double clear(double x, double y, double r) {
+      var worst = double.infinity;
+      for (final (cx, cy, cr) in section) {
+        final dx = x - cx, dy = y - cy;
+        worst = math.min(worst, math.sqrt(dx * dx + dy * dy) - cr - r);
+      }
+      return worst;
+    }
+
+    // Muslo: el ángulo bajo la horizontal (de −8° a 100°), el más
+    // colgado que queda afuera; si ninguno, el que menos entra. Se mira
+    // de la mitad a la rodilla: junto a la cadera va sobre el lomo.
+    double thighClear(double a) {
+      var worst = double.infinity;
+      for (final t in const [0.6, 0.8, 1.0]) {
+        worst = math.min(
+          worst,
+          clear(hipX + d * math.cos(a) * t, hipY - d * math.sin(a) * t,
+              thighRadius * (1 - skinGive)),
+        );
+      }
+      return worst;
+    }
+
+    const lowest = -8 * math.pi / 180;
+    var alpha = lowest, best = -double.infinity, bestA = alpha;
+    for (var a = lowest; a <= 100 * math.pi / 180; a += math.pi / 90) {
+      final c = thighClear(a);
+      if (c >= 0) alpha = a;
+      if (c > best) {
+        best = c;
+        bestA = a;
+      }
+    }
+    if (thighClear(alpha) < 0) alpha = bestA;
+    final kx = hipX + d * math.cos(alpha), ky = hipY - d * math.sin(alpha);
+
+    // Caña: abierta afuera desde la vertical (0° a 80°), la más vertical
+    // que queda afuera.
+    final sb = shin * shinBack;
+    final sd = math.sqrt(shin * shin - sb * sb);
+    double shinClear(double b) {
+      var worst = double.infinity;
+      for (final t in const [0.35, 0.7, 1.0]) {
+        worst = math.min(
+          worst,
+          clear(kx + sd * math.sin(b) * t, ky - sd * math.cos(b) * t,
+              shinRadius * (1 - skinGive)),
+        );
+      }
+      return worst;
+    }
+
+    var beta = -1.0, bestC = -double.infinity, bestB = 0.0;
+    for (var b = 0.0; b <= 80 * math.pi / 180; b += math.pi / 90) {
+      final c = shinClear(b);
+      if (c >= 0) {
+        beta = b;
+        break;
+      }
+      if (c > bestC) {
+        bestC = c;
+        bestB = b;
+      }
+    }
+    if (beta < 0) beta = bestB;
+
+    final t = Vector3(kx - hipX, ky - hipY, fz)..normalize();
+    final sh = Vector3(sd * math.sin(beta), -sd * math.cos(beta), -sb)
+      ..normalize();
+    return RideLeg.fromDirections(t, sh);
+  }
+
   /// Hasta dónde llega la rodilla hacia el costado (u) con [rideLegs].
   static double kneeOut(double girth) {
     final l = rideLegs(girth);
@@ -79,4 +191,39 @@ abstract final class TravelerBody {
     final down = math.cos(l.swing);
     return hipHalf + thigh * down * math.sin(l.spread);
   }
+}
+
+/// Una pierna a horcajadas (`criaturas.md` §7.3.7): hacia dónde van el
+/// muslo y la caña en el modelo, la rotación de la cadera y el doblez de
+/// la rodilla (en x local) que las ponen así.
+class RideLeg {
+  RideLeg._(this.thigh, this.shin, this.hip, this.knee);
+
+  /// Desde las direcciones del muslo [t] y de la caña [s] (unitarias).
+  /// En reposo la pierna cuelga en −y y la rodilla, girando +k en x,
+  /// lleva la caña hacia −z: la cadera manda −y a [t] y −z a la parte
+  /// de [s] perpendicular a [t].
+  factory RideLeg.fromDirections(Vector3 t, Vector3 s) {
+    final c = s.dot(t).clamp(-1.0, 1.0);
+    var p = s - t * c;
+    if (p.length2 < 1e-10) {
+      // Pierna recta: la rodilla mira adelante (la caña iría atrás).
+      p = Vector3(0, 0, -1) - t * (-t.z);
+    }
+    p.normalize();
+    final x = t.cross(p)..normalize();
+    final m = Matrix3.columns(x, -t, -p);
+    return RideLeg._(t.clone(), s.clone(), Quaternion.fromRotation(m),
+        math.acos(c));
+  }
+
+  final Vector3 thigh, shin;
+  final Quaternion hip;
+  final double knee;
+
+  /// La pierna del otro lado (espejo en x).
+  RideLeg get mirror => RideLeg.fromDirections(
+        Vector3(-thigh.x, thigh.y, thigh.z),
+        Vector3(-shin.x, shin.y, shin.z),
+      );
 }

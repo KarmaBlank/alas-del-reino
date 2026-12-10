@@ -147,6 +147,13 @@ Future<void> main(List<String> args) async {
   final doma = args.indexOf('--foto-doma');
   if (doma >= 0 && doma + 1 < args.length) {
     DomaPhoto.dir = args[doma + 1];
+    // `--jinete 40,42,87,27`: montado en esas especies (§7.3.7–§7.3.8).
+    final jinete = args.indexOf('--jinete');
+    if (jinete >= 0 && jinete + 1 < args.length) {
+      DomaPhoto.riders = [
+        for (final n in args[jinete + 1].split(',')) int.parse(n.trim()),
+      ];
+    }
     TestMode.on = true;
     DomaPhoto.start();
   }

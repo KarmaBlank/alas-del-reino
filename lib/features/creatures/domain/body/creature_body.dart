@@ -71,6 +71,10 @@ class CreatureBody {
       segmentLengths: List.filled(n - 1, segLen),
       radii: radii,
       maxBend: _isSwimmer ? 0.5 : 0.45,
+      // Con patas, la columna entera (cuello incluido) dobla a lo más
+      // [legBodyBend] (§4.2.1): nunca se enrosca, tenga los eslabones que
+      // tenga. Sin patas (serpientes, peces), libre.
+      maxTotalBend: _legged ? legBodyBend : math.pi,
       drag: 0.08,
       straighten: _isSwimmer ? 0.05 : 0.12,
       buoyancy: _isSwimmer ? 1.0 : 2.0,
@@ -318,6 +322,11 @@ class CreatureBody {
   /// o te lleva puede subir hasta tener el lomo a ras del agua (si no, se
   /// queda a media agua).
   bool surfaceSwim = false;
+
+  /// La lleva un jinete (§7.3.8): nadando sube y baja como él, sin la
+  /// rampa suave ni la franja cómoda de [_swimPlane] (con ellas, al
+  /// bucear montado bajaba solo el jinete).
+  bool ridden = false;
 
   /// Una de patas en agua más honda que su altura de pie: flota con el
   /// lomo a ras y pedalea (§18.2).
@@ -658,6 +667,36 @@ class CreatureBody {
   /// aplana el anillo a 0,9 y el pelaje sobresale un poco.
   static const backTop = 0.95;
 
+  /// El corte del cuerpo bajo la silla, para las piernas del jinete
+  /// (§7.3.7): círculos (afuera, altura, radio) en u, medidos desde lo alto
+  /// del lomo en el medio. El lomo y, si quedan a menos de [rideReach] de
+  /// la silla a lo largo de la columna, la cadera y el muslo de las patas
+  /// de un lado (las mismas esferas que [hitSpheres]). En reposo: no cambia.
+  late final List<(double, double, double)> rideSection = () {
+    final r = saddleGirth;
+    final top = r * backTop;
+    // El lomo: la malla llega a [backTop] × radio (aplana el anillo).
+    final out = <(double, double, double)>[(0.0, -top, top)];
+    final legR = math.max(0.05, genome.legLength * 0.14);
+    final seg = genome.spineLength / math.max(1, spine.count - 1);
+    for (var l = 0; l < _hipAt.length; l++) {
+      if (_side[l] < 0) continue;
+      if ((_hipAt[l] - saddleAt).abs() * seg > rideReach + legR) continue;
+      out
+        ..add((_hipWidth[l], -top, legR * 1.2))
+        ..add((_hipWidth[l], -top - genome.legLength * 0.33, legR * 1.2));
+    }
+    return List<(double, double, double)>.unmodifiable(out);
+  }();
+
+  /// Hasta dónde (u, a lo largo de la columna) las patas cuentan para las
+  /// piernas del jinete: más o menos lo que ocupan muslo y caña.
+  static const rideReach = 0.15;
+
+  /// Lo más que dobla la columna de una con patas, de la cabeza a la
+  /// cadera (rad, §4.2.1): ~100°.
+  static const legBodyBend = 100 * math.pi / 180;
+
   /// Grosor del lomo en la silla (u): para abrir las piernas del jinete.
   double get saddleGirth {
     final i = saddleAt.floor().clamp(0, spine.count - 1);
@@ -811,7 +850,11 @@ class CreatureBody {
       // Gira con un tope: las grandes giran más despacio. Volando, quieta
       // en el aire, encara a su blanco.
       final turn = (6 / math.max(0.6, genome.size)) * dt;
-      if (sp2 > 0.05) {
+      if (!airborne && face != null && (face - center).length2 > 1e-4) {
+        // Montada (§7.3.8): mira hacia donde mira el jinete, no hacia
+        // donde la empuja el resorte de la silla.
+        _turnToward(_forward, (face - center).normalized(), turn);
+      } else if (sp2 > 0.05) {
         _turnToward(_forward, velocity.normalized(), turn);
       } else if (airborne && face != null && (face - center).length2 > 1e-4) {
         _turnToward(_forward, (face - center).normalized(), turn);
@@ -887,8 +930,17 @@ class CreatureBody {
           (gesture == BodyGesture.eat ? _standHeight * 0.55 : 0) -
           _stepDip();
       final h = ground.heightOf(head.x, head.y, head.z) - spine.groundFix[0];
-      // Nadando: la cabeza afuera del agua, sin buscar el fondo (§18.2).
-      final want = _swimming ? floatH + spine.radii[0] * 0.9 : targetH;
+      // Nadando: la cabeza afuera del agua, sin buscar el fondo (§18.2),
+      // pero el cuello a lo más a [neckAfloat] sobre el lomo que flota
+      // (§7.3.8): con la cabeza más alta el cuello quedaba vertical.
+      final want = _swimming
+          ? math.min(
+              floatH + spine.radii[0] * 0.9,
+              ground.waterHeight -
+                  spine.radii[1] * floatSink +
+                  spine.lengths[0] * math.sin(neckAfloat),
+            )
+          : targetH;
       head.addScaled(up, (want - h) * math.min(1.0, 12 * dt));
       // Nunca dentro del suelo (al subir una loma corriendo, el resorte se
       // atrasa): tope duro en su radio (§4.7.1).
@@ -944,6 +996,10 @@ class CreatureBody {
 
     // Apoyo: el lomo se sostiene sobre las patas (no se hunde al suelo).
     if (_legged && !airborne) _supportSpine(dt, up);
+    // Nadando con patas (§7.3.8): el lomo derecho a ras del agua detrás
+    // de la cabeza. Sin esto el cuello quedaba vertical (67–73°) y el
+    // cuerpo colgaba como cadena bajo la cabeza.
+    if (_swimming) _stretchAfloat(dt, up);
     // En el agua: cada eslabón flota a la altura de la cabeza (resorte al
     // plano del nado). Sin esto la cola quedaba colgando o subía sola.
     if (_isSwimmer) {
@@ -1210,6 +1266,7 @@ class CreatureBody {
   /// profundidad preferida (mitad del agua, lejos del fondo y de la
   /// superficie). Así huir de alguien que está arriba no la pone vertical.
   Vector3 _swimPlane(Vector3 want, Vector3 up) {
+    if (ridden) return want;
     final vUp = want.dot(up);
     final horiz = want - up * vUp;
     // Sube o baja en rampa suave (≤ ~15°), nunca en picada.
@@ -1231,6 +1288,45 @@ class CreatureBody {
     }
     return horiz..addScaled(up, v.clamp(-maxV * 1.5, maxV * 1.5));
   }
+
+  /// Nadando una de patas: cada eslabón va, en planta, detrás del
+  /// anterior a lo largo del rumbo (su altura la pone [_supportSpine]). Se
+  /// mueven la posición y la anterior: no mete velocidad.
+  void _stretchAfloat(double dt, Vector3 up) {
+    final back = _forward - up * _forward.dot(up);
+    if (back.length2 < 1e-10) return;
+    back
+      ..normalize()
+      ..negate();
+    final k = math.min(1.0, afloatStretch * dt);
+    final p = spine.pos, q = spine.prev;
+    final want = _sPivot;
+    for (var i = 1; i < spine.count; i++) {
+      final a = (i - 1) * 3, o = i * 3;
+      want.setValues(
+        p[a] + back.x * spine.lengths[i - 1] - p[o],
+        p[a + 1] + back.y * spine.lengths[i - 1] - p[o + 1],
+        p[a + 2] + back.z * spine.lengths[i - 1] - p[o + 2],
+      );
+      // Solo en planta.
+      final h = want.dot(up);
+      want
+        ..addScaled(up, -h)
+        ..scale(k);
+      p[o] += want.x;
+      p[o + 1] += want.y;
+      p[o + 2] += want.z;
+      q[o] += want.x;
+      q[o + 1] += want.y;
+      q[o + 2] += want.z;
+    }
+  }
+
+  /// Qué tan rápido se estira el lomo nadando (1/s).
+  static const afloatStretch = 16.0;
+
+  /// Lo más que sube el cuello nadando, sobre el lomo (rad): 30°.
+  static const neckAfloat = 30 * math.pi / 180;
 
   /// Lleva cada eslabón a la altura de la cabeza, sin sumarle velocidad, y
   /// frena lo vertical (flotación y arrastre del agua por eslabón).

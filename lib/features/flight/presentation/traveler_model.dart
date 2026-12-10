@@ -183,6 +183,35 @@ class TravelerModel {
 
   /// Grosor del lomo de la criatura montada (u; 0 en el ave o a pie).
   double rideGirth = 0;
+
+  /// El corte del cuerpo bajo la silla (vacío en el ave o a pie): con él,
+  /// las piernas a horcajadas salen por geometría (`criaturas.md` §7.3.7).
+  List<(double, double, double)> rideSection = const [];
+  List<(double, double, double)>? _legsFor;
+  List<RideLeg>? _rideLegs;
+
+  /// Las dos piernas a horcajadas para [rideSection] (se calculan una vez
+  /// por montura). Índice como [hips]: lado −1 y +1.
+  List<RideLeg>? get _straddle {
+    final sec = rideSection;
+    if (sec.isEmpty) return null;
+    if (!identical(sec, _legsFor)) {
+      final right = TravelerBody.rideLeg(sec);
+      _rideLegs = [right.mirror, right];
+      _legsFor = sec;
+    }
+    return _rideLegs;
+  }
+
+  static vm.Quaternion _nlerp(vm.Quaternion a, vm.Quaternion b, double t) {
+    final s = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w < 0 ? -1.0 : 1.0;
+    return vm.Quaternion(
+      a.x + (b.x * s - a.x) * t,
+      a.y + (b.y * s - a.y) * t,
+      a.z + (b.z * s - a.z) * t,
+      a.w + (b.w * s - a.w) * t,
+    )..normalize();
+  }
   double _walkAmt = 0, _runAmt = 0;
 
   /// [riding]: va sobre el ave (agachado). [birdSpeed]: para inclinarse.
@@ -421,8 +450,18 @@ class TravelerModel {
       legSwing = _mix(legSwing, -1.7, _tuck * (1 - _fall));
       knee = _mix(knee, 2.3, _tuck * (1 - _fall));
 
-      _hips[i].rotation = vm.Quaternion.axisAngle(_z, side * spread) *
+      var hipQ = vm.Quaternion.axisAngle(_z, side * spread) *
           vm.Quaternion.axisAngle(_x, legSwing);
+      // Sobre una criatura: la pierna sale del corte del cuerpo bajo la
+      // silla (§7.3.7): muslo por el flanco, rodilla afuera y la caña que
+      // cuelga, desde cualquier ángulo.
+      final straddle = _straddle;
+      if (straddle != null && _ride > 0) {
+        final leg = straddle[i];
+        hipQ = _nlerp(hipQ, leg.hip, _ride);
+        knee = _mix(knee, leg.knee, _ride);
+      }
+      _hips[i].rotation = hipQ;
       _knees[i].rotation = vm.Quaternion.axisAngle(_x, knee);
     }
 

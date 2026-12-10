@@ -18,6 +18,7 @@ import '../data/creature_world_adapter.dart';
 import '../domain/body/creature_body.dart';
 import '../domain/codex.dart';
 import '../domain/companion.dart';
+import '../domain/companion_reach.dart';
 import '../domain/companion_sheet.dart';
 import '../domain/creature_upgrades.dart';
 import '../domain/companion_wheel.dart';
@@ -701,7 +702,10 @@ class CreatureController {
     game.creatureSeatBank = 0;
     _riding = false;
     final c = _companion;
-    c?.body.accelScale = 1;
+    c?.body
+      ?..accelScale = 1
+      ..ridden = false
+      ..faceTarget = null;
     // Se aparta a tu costado (`combate.md` §9.2): si no, el jinete queda
     // dentro de su cuerpo y la cámara no ve nada.
     final world = _world;
@@ -1616,11 +1620,15 @@ class CreatureController {
     toggleCompanion();
   }
 
-  /// Solo con `--prueba`: monta a la compañera de afuera (como E a su
-  /// lado).
   /// Solo `--foto-doma`: el cuerpo de la montura de ahora.
   CreatureBody? get debugRidden => _riding ? _companion?.body : null;
 
+  /// Solo `--foto-doma`: el cuerpo de la compañera de afuera.
+  CreatureBody? get debugCompanion =>
+      _companion?.leaving == false ? _companion?.body : null;
+
+  /// Solo con `--prueba`: monta a la compañera de afuera (como E a su
+  /// lado).
   void debugMount() {
     final c = _companion;
     if (c != null && !c.leaving && !_riding) _mount(c);
@@ -2029,6 +2037,21 @@ class CreatureController {
       return;
     }
     final up = me.normalized();
+    // Te fuiste por donde no puede seguirte (§7.3.9): vuelve a descansar.
+    if (!l.leaving &&
+        _pickupUntil < 0 &&
+        CompanionReach.rests(
+          l.genome.species,
+          overWater: game.flightWorld.isWater(up),
+          dist: b.center.distanceTo(me),
+        )) {
+      _magicOf(l, absorb: true);
+      l.leaving = true;
+      party.outIndex = null;
+      _say('${l.genome.species.name} volvió a descansar');
+      _saveNow();
+      return;
+    }
     final a = game.localState.active;
     // Viniendo a recogerte (silbido, `combate.md` §17.10.5) corre hasta
     // tu costado, dentro del alcance de montar; si no, a su puesto (§7.2.1):
@@ -2152,6 +2175,16 @@ class CreatureController {
     final v = a.velocity.clone();
     if (!l.genome.species.aquatic) v.sub(up * v.dot(up));
     b.desiredVelocity.setFrom(v + err * 6);
+    // Mira hacia donde mira el jinete, no hacia donde la lleva el resorte
+    // (§7.3.8): si se pasa al frenar, corrige de lado o hacia atrás sin
+    // dar media vuelta («empieza a girar de la nada»).
+    // Las de agua, con el cabeceo del jinete (bucean); las demás, en
+    // planta. Sin esto, quieta, la nadadora giraba hacia el resorte y,
+    // con la silla en el cuello, daba vueltas en el lugar.
+    b
+      ..ridden = true
+      ..faceTarget =
+          b.center + (l.genome.species.aquatic ? a.forward : fwd) * 10;
     b.lookTarget = b.headPosition + fwd * 5;
     if (hit != null) b.lookTarget!.addScaled(up, -hit.dip * 5);
     b.gesture = BodyGesture.stand;
@@ -2202,6 +2235,7 @@ class CreatureController {
       game.creatureBob = hit.bob;
     }
     game.creatureGirth = b.saddleGirth;
+    game.creatureSection = b.rideSection;
     // Lo alto de la cabeza: en 1.ª la vista pasa por encima (§7.3.3).
     (game.creatureHeadTop ??= vm.Vector3.zero())
       ..setFrom(b.headPosition)

@@ -122,6 +122,7 @@ class VerletChain {
     required List<double> segmentLengths,
     required List<double> radii,
     this.maxBend = 0.6,
+    this.maxTotalBend = math.pi,
     this.drag = 0.04,
     this.gravity = 9.8,
     this.straighten = 0.0,
@@ -140,6 +141,8 @@ class VerletChain {
     assert(segmentLengths.length == radii.length - 1);
     _cosMaxBend = math.cos(maxBend);
     _sinMaxBend = math.sin(maxBend);
+    _cosMaxTotal = math.cos(maxTotalBend);
+    _sinMaxTotal = math.sin(maxTotalBend);
   }
 
   final int count;
@@ -167,6 +170,14 @@ class VerletChain {
   /// Ángulo máximo entre dos tramos seguidos (rad): rigidez del gen.
   final double maxBend;
   late final double _cosMaxBend, _sinMaxBend;
+
+  /// Ángulo máximo de cualquier tramo con el primero (rad, `criaturas.md`
+  /// §4.2.1): la curva entera, sumando eslabones. Sin él, con muchos
+  /// eslabones la cadena se enrosca (la cabeza da la vuelta al cuerpo).
+  /// π: sin tope (serpientes, colas).
+  final double maxTotalBend;
+  late final double _cosMaxTotal, _sinMaxTotal;
+  double _fx = 0, _fy = 0, _fz = 0;
   final Float64List _rootPrev = Float64List(3);
 
   /// Dirección del cuerpo del que cuelga la raíz (unitaria). Si
@@ -358,6 +369,26 @@ class VerletChain {
             dx = px * _cosMaxBend + qx * _sinMaxBend;
             dy = py * _cosMaxBend + qy * _sinMaxBend;
             dz = pz * _cosMaxBend + qz * _sinMaxBend;
+          }
+        }
+      }
+      // La curva entera: ningún tramo a más de [maxTotalBend] del primero.
+      if (i == 1) {
+        _fx = dx;
+        _fy = dy;
+        _fz = dz;
+      } else if (maxTotalBend < math.pi) {
+        final dot = dx * _fx + dy * _fy + dz * _fz;
+        if (dot < _cosMaxTotal) {
+          var qx = dx - _fx * dot, qy = dy - _fy * dot, qz = dz - _fz * dot;
+          final ql = math.sqrt(qx * qx + qy * qy + qz * qz);
+          if (ql > 1e-9) {
+            qx /= ql;
+            qy /= ql;
+            qz /= ql;
+            dx = _fx * _cosMaxTotal + qx * _sinMaxTotal;
+            dy = _fy * _cosMaxTotal + qy * _sinMaxTotal;
+            dz = _fz * _cosMaxTotal + qz * _sinMaxTotal;
           }
         }
       }

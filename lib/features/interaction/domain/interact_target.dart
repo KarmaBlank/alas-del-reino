@@ -65,6 +65,20 @@ abstract final class InteractPicker {
   /// El de antes sigue mientras esté a menos de esto del mejor.
   static const keepMargin = 1 * math.pi / 180;
 
+  /// Cuándo se busca objetivo (§5.1): a pie en el suelo, todo; a pie
+  /// nadando, solo lo de los otros sistemas (montar a la compañera
+  /// acuática, `criaturas.md` §7.3.6), sin recoger ni sentarse.
+  /// Montado, cayendo o en el aire: nada.
+  static ({bool any, bool own}) gate({
+    required bool onFoot,
+    required bool grounded,
+    required bool inWater,
+  }) {
+    if (!onFoot) return (any: false, own: false);
+    if (inWater) return (any: true, own: false);
+    return (any: grounded, own: grounded);
+  }
+
   /// Cuánto se aparta [o] del centro de la vista (radianes, ya
   /// descontado su tamaño), o null si no entra en el cono o el alcance.
   static double? offCenter(

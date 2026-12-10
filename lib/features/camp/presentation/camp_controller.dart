@@ -689,6 +689,14 @@ class CampController implements InventoryUiModel {
     _fwd.setFrom(rider.forward);
     _onFoot = !ride.mounted && !ride.mounting;
     _grounded = _onFoot && rider.isGrounded && !rider.inWater;
+    // Nadando también se busca, pero solo lo de otros sistemas (montar a
+    // la acuática, `criaturas.md` §7.3.6).
+    final gate = InteractPicker.gate(
+      onFoot: _onFoot,
+      grounded: rider.isGrounded,
+      inWater: rider.inWater,
+    );
+    _pickOwn = gate.own;
     barDimmed.value = !_grounded;
     if (TestMode.on && !_testFireDone && _grounded && _clock > 1.5) {
       _testCampfire();
@@ -698,7 +706,7 @@ class CampController implements InventoryUiModel {
     _updatePresence();
     _scan();
     _pickT -= dt;
-    if (!_grounded || open.value || _sleepT >= 0) {
+    if (!gate.any || open.value || _sleepT >= 0) {
       _clearFocus();
     } else if (_pickT <= 0) {
       _pickT = 0.05;
@@ -1044,7 +1052,7 @@ class CampController implements InventoryUiModel {
         : best;
 
     final offers = <InteractOffer>[
-      if (own != null) _offerFor(own),
+      if (own != null && _pickOwn) _offerFor(own),
       for (final src in offerSources) ...src(),
     ];
     final focus = InteractPicker.pick(offers,
@@ -1164,6 +1172,9 @@ class CampController implements InventoryUiModel {
 
   /// El objetivo de ahora (con contorno) y si está a su alcance.
   InteractOffer? _focus;
+
+  /// Si [_pick] ofrece lo propio (recoger, sentarse…): no nadando.
+  bool _pickOwn = true;
   bool _focusInReach = false;
 
   /// Lo que está bajo el punto de mira tiene acción a tu alcance (el
