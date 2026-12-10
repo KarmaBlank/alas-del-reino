@@ -145,6 +145,11 @@ class WakeEmitter {
   double _travel = 0;
   double _since = 0;
 
+  /// El chapuzón del último [step] (para su sonido, `audio.md` §10.9.2):
+  /// si entró o salió del agua y su rapidez hacia abajo (u/s); null si no
+  /// hubo.
+  ({bool entering, double down})? splash;
+
   /// Olvida el estado (lejos del agua, teletransporte).
   void reset() {
     _has = false;
@@ -165,6 +170,7 @@ class WakeEmitter {
     double size = 1,
     required Vector3 Function(Vector3 p) surface,
   }) {
+    splash = null;
     if (!_has) {
       _last.setFrom(position);
       _has = true;
@@ -189,6 +195,7 @@ class WakeEmitter {
           ? 0.35 + math.min(0.65, down.abs() / 6)
           : 0.3 + math.min(0.4, speed / 8);
       ripples.touch(surface(position), hit * s / 1.5, splash: true);
+      splash = (entering: inWater, down: down);
       _travel = 0;
       _since = 0;
     }

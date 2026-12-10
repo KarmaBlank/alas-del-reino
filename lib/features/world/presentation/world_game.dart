@@ -40,6 +40,7 @@ import '../../sky/presentation/cloud_renderer.dart';
 import '../../sky/presentation/wind_wisps_renderer.dart';
 import '../../scenery/presentation/rock_photo.dart';
 import '../../sky/presentation/cloud_photo.dart';
+import '../../audio/domain/world_sounds.dart' as sounds;
 import '../../audio/presentation/game_sounds.dart';
 import '../../weather/presentation/wind_photo.dart';
 import '../../sky/presentation/sky_photo.dart';
@@ -446,6 +447,7 @@ class WorldGame {
 
     final bird = _sim.bird.body;
     wake(_birdWake, bird.position, bird.inWater, _sim.mounted ? 2 : 1.4);
+    _splashSound(_birdWake, bird.position, 2);
     if (_sim.mounted) {
       _riderWake.reset();
     } else {
@@ -453,6 +455,50 @@ class WorldGame {
       // (`pesca_y_cocina.md` §5.4.1); bajo el agua, sin estela arriba.
       final r = _sim.rider;
       wake(_riderWake, r.position, r.inWater && !r.isDiving, 1);
+      _splashSound(_riderWake, r.position, 1);
+    }
+    _wingSound(step);
+  }
+
+  // ── Sonidos del ave y del agua (`audio.md` §10.9) ─────────────────
+
+  final sounds.WingSounds _wings = sounds.WingSounds();
+
+  /// De qué lado suena [p] (0 izquierda, 1 derecha).
+  double _panTo(vm.Vector3 p) {
+    final to = p - _cameraPosition;
+    final look = cameraLook;
+    final up = _cameraPosition.normalized();
+    return sounds.panFor((x: to.x, y: to.y, z: to.z),
+        (x: look.x, y: look.y, z: look.z), (x: up.x, y: up.y, z: up.z));
+  }
+
+  void _splashSound(WakeEmitter e, vm.Vector3 p, double size) {
+    final s = e.splash;
+    if (s == null) return;
+    final ev = sounds.splash(
+      entering: s.entering,
+      down: s.down,
+      distance: p.distanceTo(_cameraPosition),
+      size: size,
+      pan: _panTo(p),
+    );
+    if (ev != null) GameSounds.play(ev);
+  }
+
+  void _wingSound(double step) {
+    final b = _sim.bird.body;
+    for (final e in _wings.step(
+      step,
+      wingPhase: b.wingPhase,
+      strength: (b.lift / 3.5).clamp(0.0, 1.0),
+      airborne: !b.isGrounded && !b.inWater,
+      speed: b.speed.abs(),
+      distance: b.position.distanceTo(_cameraPosition),
+      pan: _panTo(b.position),
+      size: 1.6,
+    )) {
+      GameSounds.play(e);
     }
   }
 
@@ -1652,6 +1698,10 @@ class WorldGame {
         if (_callLatch) {
           _ride.call(_sim);
           _callLatch = false;
+          // Contesta con un grito (`audio.md` §10.9.1).
+          final at = _sim.bird.body.position;
+          GameSounds.play(sounds.birdCall(
+              distance: at.distanceTo(_cameraPosition), pan: _panTo(at)));
         }
         _ride.aimed = _interactAimed || birdDemo;
         _ride.step(
@@ -1994,6 +2044,7 @@ class WorldGame {
     }
     // (Se reasigna cada cuadro: si el mundo se rearma, nunca queda el
     // clima de antes.)
+    GameSounds.install();
     GameSounds.windAt = (p, t) =>
         (gust: weather.windGustAt(p, t), base: weather.wind.base);
     final depth = weather.snowDepthAt('viajero', s.rider.position);

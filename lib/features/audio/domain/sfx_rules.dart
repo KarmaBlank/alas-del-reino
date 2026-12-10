@@ -42,6 +42,18 @@ enum SfxKind {
   pant,
   // La capa grave de cada impacto (`combate.md` §18.11): el peso.
   thump,
+  // El ave (§10.9): un golpe de ala al bajar, el viento en las plumas al
+  // planear ([SfxEvent.length] s) y el grito cuando la llamas.
+  flap,
+  glide,
+  birdCall,
+  // El agua (§10.9): chapuzón; [SfxEvent.bright] es el tamaño (1 caer
+  // de alto, ~0,5 entrar nadando, ~0,2 salir a la orilla).
+  splash,
+  // La pesca (§10.9): el sedal que zumba al lanzar y el «plop» del
+  // corcho.
+  lineCast,
+  bobberPlop,
 }
 
 /// Un efecto para el isolate (se manda como lista).

@@ -101,6 +101,12 @@ class _Voice {
       SfxKind.hurt => 0.4,
       SfxKind.pant => 0.55,
       SfxKind.thump => 0.32,
+      SfxKind.flap => 0.24 / _pitch.clamp(0.5, 2.0),
+      SfxKind.glide => math.max(0.6, e.length),
+      SfxKind.birdCall => 1.05,
+      SfxKind.splash => 0.35 + 0.55 * e.bright,
+      SfxKind.lineCast => 0.6,
+      SfxKind.bobberPlop => 0.32,
     };
     final p1 = _pitch;
     _b1 = switch (e.kind) {
@@ -127,6 +133,13 @@ class _Voice {
       // El resoplido: aire en la banda de la voz.
       SfxKind.hurt => _Band(1100 * p1, q: 1.3),
       SfxKind.pant => _Band(900 * p1, q: 1.1),
+      // El aire que empuja el ala, más grave cuanto más grande.
+      SfxKind.flap => _Band(420 * p1, q: 0.7),
+      SfxKind.glide => _Band(900 * p1, q: 0.9),
+      SfxKind.splash => _Band(600 * p1, q: 0.8),
+      SfxKind.lineCast => _Band(2600 * p1, q: 1.6),
+      SfxKind.bobberPlop => _Band(1800 * p1, q: 0.9),
+      SfxKind.birdCall => _Band(3200 * p1, q: 1.0),
       _ => _Band(300),
     };
     _lp = switch (e.kind) {
@@ -140,8 +153,21 @@ class _Voice {
       SfxKind.thump => _Low(220 * p1),
       SfxKind.spellFire => _Low(1200 * p1),
       SfxKind.spellEarth => _Low(260 * p1),
+      SfxKind.flap => _Low(260 * p1),
+      SfxKind.splash => _Low(300 + 300 * e.bright),
       _ => _Low(8000),
     };
+    if (e.kind == SfxKind.splash) {
+      // Burbujas: 3 a 6, a destiempo, más graves si es grande.
+      final n = 3 + (_n.unit() * 3).floor();
+      for (var k = 0; k < n; k++) {
+        _bubbles.add((
+          at: 0.04 + _n.unit() * (0.12 + 0.3 * e.bright),
+          hz: (500 + 900 * _n.unit()) * p1 * (1.15 - 0.4 * e.bright),
+          amp: 0.5 + 0.5 * _n.unit(),
+        ));
+      }
+    }
     if (e.kind == SfxKind.step && e.surface == Surface.water) {
       _bubble = 550 + 500 * _n.unit();
     }
@@ -156,6 +182,7 @@ class _Voice {
   late final _Band _b1;
   late final _Low _lp;
   double _ph = 0, _ph2 = 0, _bubble = 0, _gate = 1;
+  final List<({double at, double hz, double amp})> _bubbles = [];
 
   /// Nivel de cada tipo frente al ambiente (~−30 dBFS) y a la música
   /// (−27): los pasos y el roce, sutiles (pico ≈ −22 dBFS al 100 %).
@@ -182,6 +209,15 @@ class _Voice {
         SfxKind.hurt => 0.9,
         SfxKind.pant => 0.5,
         SfxKind.thump => 1,
+        // Medidos contra los pasos (pico ≈ −23 dBFS): el ala ≈ −21 (suena
+        // 2–3 veces por segundo), el grito ≈ −18, el chapuzón grande ≈
+        // −12 y el chico ≈ −25, el sedal ≈ −23, el corcho ≈ −20.
+        SfxKind.flap => 0.45,
+        SfxKind.glide => 0.35,
+        SfxKind.birdCall => 0.75,
+        SfxKind.splash => 0.6,
+        SfxKind.lineCast => 0.8,
+        SfxKind.bobberPlop => 0.4,
       };
 
   void render(Float64List l, Float64List r, int frames, double volume) {
@@ -233,6 +269,22 @@ class _Voice {
         // Soplo que sube y baja (los de movimiento).
         _b1.tune((400 + 1400 * math.sin(math.pi * (t / _length).clamp(0.0, 1.0))) *
             _pitch);
+      case SfxKind.flap:
+        // El ala baja: el aire empujado cae de ~600 a ~300 Hz.
+        _b1.tune((620 - 320 * (t / _length).clamp(0.0, 1.0)) * _pitch);
+      case SfxKind.glide:
+        // El viento en las plumas sube y baja con la ráfaga.
+        _b1.tune((800 + 700 * math.sin(math.pi * (t / _length).clamp(0.0, 1.0))) *
+            _pitch);
+        _gate = 0.75 + 0.25 * math.sin(_twoPi * 11 * t + 1.3 * math.sin(_twoPi * 3 * t));
+      case SfxKind.splash:
+        // El agua que salta: el ruido sube de grave a brillante.
+        _b1.tune((450 + 2200 * math.min(1.0, t / (0.12 + 0.1 * e.bright))) *
+            _pitch);
+      case SfxKind.lineCast:
+        // El carrete suelta sedal cada vez más despacio: el zumbido se
+        // corta a ~60 → 20 golpes por segundo.
+        _gate = math.sin(_twoPi * (60 * t - 33 * t * t)) > -0.2 ? 1 : 0.35;
       case SfxKind.spellZap:
         // El chisporroteo del rayo: el ruido se corta a saltos.
         _gate = _n.unit() < 0.5 ? 1 : 0.1;
@@ -414,6 +466,86 @@ class _Voice {
             math.exp(-t / 0.11);
         final knock = _lp.run(w) * math.exp(-t / 0.02);
         return (sub * 0.85 + knock * 1.5) * 0.5;
+      case SfxKind.flap:
+        // «Fum»: un golpe de aire grave y un poco de pluma arriba.
+        final env = (t < 0.012 ? t / 0.012 : 1) * math.exp(-t / 0.07);
+        final air = _b1.run(w) * env * 1.1 + _lp.run(w) * env * 1.4;
+        final feather = w * math.exp(-t / 0.03) * 0.06;
+        return (air + feather) * 0.5;
+      case SfxKind.glide:
+        final k = math.sin(math.pi * (t / _length).clamp(0.0, 1.0));
+        return _b1.run(w) * _gate * k * k * 0.5;
+      case SfxKind.birdCall:
+        // Un grito de ave grande, propio: «kii» corto que sube y un
+        // «iiiar» largo que cae, con vibrato, armónicos y un eco.
+        // La envolvente: el «kii» (0–0,14 s) y el «iiiar» (desde 0,2 s).
+        double cry(double t0) {
+          if (t0 < 0) return 0;
+          if (t0 < 0.14) return math.sin(math.pi * t0 / 0.14);
+          final u = t0 - 0.2;
+          if (u < 0) return 0;
+          return (u < 0.03 ? u / 0.03 : 1) * math.exp(-u / 0.28);
+        }
+        // Fases acumuladas (la del grito y la de su eco).
+        final env1 = cry(t), env2 = cry(t - 0.19);
+        double hzAt(double t0) {
+          if (t0 < 0.14) return 1500 + 500 * (t0 / 0.14);
+          return 2000 - 700 * math.min(1.0, math.max(0.0, t0 - 0.2) / 0.5);
+        }
+        final vib = 1 + 0.025 * math.sin(_twoPi * 7 * t);
+        _ph += hzAt(t) * vib * _pitch / musicRate;
+        if (t >= 0.19) _ph2 += hzAt(t - 0.19) * vib * _pitch / musicRate;
+        // De lejos ([SfxEvent.bright] bajo) los armónicos se apagan.
+        final h = e.bright;
+        double voice(double ph) =>
+            math.sin(_twoPi * ph) +
+            0.45 * h * math.sin(2 * _twoPi * ph) +
+            0.2 * h * math.sin(3 * _twoPi * ph);
+        final rasp = _b1.run(w) * 0.12;
+        return (voice(_ph) * env1 * (1 + rasp) + voice(_ph2) * env2 * 0.22) *
+            0.16;
+      case SfxKind.splash:
+        // Golpe en el agua, el rocío que sube y burbujas.
+        final big = e.bright;
+        final hit = (t < 0.006 ? t / 0.006 : 1) *
+            math.exp(-t / (0.05 + 0.1 * big));
+        final spray = _b1.run(w) *
+            (t < 0.02 ? t / 0.02 : math.exp(-(t - 0.02) / (0.08 + 0.18 * big)));
+        final body = _lp.run(w) * hit * (0.5 + 0.6 * big);
+        final thud = _sin(70 * _pitch * (1 + math.exp(-t * 30))) *
+            math.exp(-t / 0.08) *
+            big;
+        var bubbles = 0.0;
+        for (final b in _bubbles) {
+          final bt = t - b.at;
+          if (bt < 0 || bt > 0.12) continue;
+          // Una burbuja: un seno que sube rápido y se apaga.
+          bubbles += math.sin(_twoPi * b.hz * (1 + 4 * bt) * bt) *
+              math.exp(-bt / 0.03) *
+              b.amp;
+        }
+        return (spray * 0.9 + body + thud * 0.5 + bubbles * 0.18) * 0.5;
+      case SfxKind.lineCast:
+        // El silbido de la caña al principio y el zumbido del sedal que
+        // sale del carrete.
+        final swish = t < 0.14
+            ? math.sin(math.pi * t / 0.14) * math.sin(math.pi * t / 0.14)
+            : 0.0;
+        final k = (t / _length).clamp(0.0, 1.0);
+        final zip = (t < 0.08 ? 0.0 : math.min(1.0, (t - 0.08) / 0.05)) *
+            (1 - k) *
+            (1 - k);
+        return (_b1.run(w) * (_gate * zip * 0.7) + w * swish * 0.08) * 0.5;
+      case SfxKind.bobberPlop:
+        // «Plop»: una gota grave que sube de tono, y su salpicadura.
+        final plop = math.sin(_twoPi * 260 * _pitch * (1 + 6 * t) * t) *
+            (t < 0.004 ? t / 0.004 : 1) *
+            math.exp(-t / 0.05);
+        final drip = _b1.run(w) * math.exp(-t / 0.025);
+        final ring = math.sin(_twoPi * 900 * _pitch * (1 + 3 * t) * t) *
+            math.exp(-math.pow((t - 0.08) / 0.02, 2).toDouble()) *
+            0.25;
+        return (plop * 0.9 + drip * 0.5 + ring) * 0.45;
       case SfxKind.colossus:
         // Seno que cae de 55 a 32 Hz (más grave si es más grande) y
         // retumbo de ruido grave; de lejos, apagado.

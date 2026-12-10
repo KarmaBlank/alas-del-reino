@@ -116,10 +116,10 @@ lo que tarde en dibujarse, y cada cuadro se guarda en la carpeta:
 Para unirlos (ffmpeg):
 `ffmpeg -framerate 60 -i %05d.png -i audio.wav -c:v libx264 -pix_fmt yuv420p -crf 16 -c:a aac -b:a 192k -shortest trailer.mp4`.
 
-Sonidos que hoy no existen en el mezclador (y por eso no suenan): el
-aleteo y el grito del ave, el chapoteo en el lago y el lanzamiento de la
-caña. Los que sí: la música (día, noche, vuelo), el viento y las ráfagas,
-los pasos y el roce de las hierbas.
+Suenan la música (día, noche, vuelo), el viento y las ráfagas, los pasos
+y el roce de las hierbas y, desde el 2026-12-10, el aleteo, el planeo y
+el grito del ave, los chapuzones y el lance y el corcho de la pesca
+(`audio.md` §10.9).
 
 ## 7. v2: el lago con la montaña (2026-12-10, pedido del dueño)
 
@@ -172,5 +172,8 @@ timelapse y nunca hacia atrás) y `climb_path_test.dart`.
 
 ### 7.4 Sonidos que faltan
 
-El mezclador de Dart no tiene aleteo ni grito del ave, chapoteo ni
-lanzamiento de la caña (§6): siguen sin sonar.
+Resuelto el 2026-12-10 (`audio.md` §10.9): el ave aletea al despegar y
+al subir, el viento suena al planear, grita cuando la llamas, el agua
+salpica al caer, al entrar y al salir, y la caña zumba al lanzar y el
+corcho hace «plop». Pasan por el mezclador, así que salen en el
+`audio.wav` de `--video-cuadros`.

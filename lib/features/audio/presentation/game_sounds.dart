@@ -1,5 +1,6 @@
 import 'package:vector_math/vector_math.dart';
 
+import '../../fishing/domain/fishing_minigame.dart';
 import '../domain/sfx_rules.dart';
 import 'music_controller.dart';
 
@@ -30,6 +31,22 @@ abstract final class GameSounds {
   /// roce de la esquiva. [pitch] < 1 suena más grave (el fuerte).
   static void combat(SfxKind kind, {double gain = 1, double pitch = 1}) =>
       MusicController.playSfx(SfxEvent(kind, gain: gain, pitch: pitch));
+
+  /// Cualquier efecto ya armado (los de `world_sounds.dart`).
+  static void play(SfxEvent e) => MusicController.playSfx(e);
+
+  /// La pesca del jugador (§10.9.3): el sedal al lanzar y el «plop» del
+  /// corcho al caer al agua (en tierra no suena: se pierde el lance).
+  static void fishPhase(FishPhase from, FishPhase to) {
+    if (to == FishPhase.flying) {
+      MusicController.playSfx(const SfxEvent(SfxKind.lineCast));
+    } else if (from == FishPhase.flying && to == FishPhase.waiting) {
+      MusicController.playSfx(const SfxEvent(SfxKind.bobberPlop, gain: 0.8));
+    }
+  }
+
+  /// Conecta los avisos de otras features (la pesca).
+  static void install() => FishingMinigame.onPhase = fishPhase;
 
   /// Algo entró a la mochila (§10.5).
   static void pickup() =>

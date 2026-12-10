@@ -487,9 +487,75 @@ lista: los números viejos no cambian):
 `pitch` cambia el tono (el fuerte suena más grave) y `gain` la fuerza.
 Pico de cada uno por debajo de −6 dBFS al 100 %.
 
-### 10.9 Pruebas
+### 10.9 Ave, agua y pesca (2026-12-10)
+
+Los que faltaban (pedido del dueño tras el tráiler v2). Como el resto:
+sintetizados en `sfx_synth.dart`, nada grabado ni bajado (propios). Las
+reglas de cuándo suenan viven en `audio/domain/world_sounds.dart` (Dart
+puro); el juego (`world_game`) y la pesca solo las llaman. Al pasar por
+el mezclador, también quedan en el `audio.wav` de `--video-cuadros`.
+
+Todos bajan con la distancia a la cámara (`1 / (1 + (d/½)²)`, ½ = 12 u;
+15 u el agua; 40 u el grito) y se panean según el lado de la mirada.
+Niveles medidos contra los pasos (pico ≈ −23 dBFS).
+
+#### 10.9.1 El ave
+
+- **Aleteo** (`flap`, pico ≈ −21 dBFS): un «fum» de aire, una banda de
+  ~600 → 300 Hz más un grave y un toque de pluma, 0,24 s. Suena en cada
+  bajada del ala (la fase pasa por arriba) mientras empuja fuerte
+  (`lift/3,5 ≥ 0,3`): al despegar y al subir aletea a ~2,5 golpes por
+  segundo. Los primeros golpes (el despegue) suenan plenos y, aleteando
+  seguido, bajan hasta la mitad (`½ + ½·e^(−n/4)`; tras 1,2 s sin aletear
+  vuelve a pleno): en el tráiler la subida dura 8 s y a pleno cansaba.
+  El ave de montar es más grande: tono ×0,85.
+- **Planeo** (`glide`): planeando a más de 6 u/s, el viento en las
+  plumas (banda que sube y baja, 1,8 s) cada ~3,2 s, más fuerte cuanto
+  más rápido (pleno a 25 u/s). En tierra o en el agua, nada.
+- **Grito** al llamarla (`birdCall`, pico ≈ −18): voz propia de ave
+  grande, un «kii» corto que sube (1500 → 2000 Hz) y un «iiiar» largo
+  que cae a 1300 Hz con vibrato de 7 Hz, armónicos y un eco a 0,19 s.
+  Contesta a los 0,3 s (más tarde de lejos, hasta +1,2 s); lejos se oye
+  apagado (sin armónicos) pero nunca por debajo de 0,35.
+
+#### 10.9.2 El agua
+
+Un chapuzón (`splash`) cada vez que el viajero o el ave entran o salen
+del agua (lo mismo que ya levanta el anillo con gotas, `water.md`
+§11.2). Golpe de ruido grave, el rocío que sube de 450 a ~2600 Hz y de 3
+a 6 burbujas (senos que suben y se apagan en ~30 ms). El tamaño:
+
+| Caso | Tamaño | Pico |
+|---|---|---|
+| Caer de alto (≥ 8 u/s hacia abajo) | 1 | ≈ −11 dBFS |
+| Entrar nadando o caminando | ~0,3–0,4 | ≈ −19 |
+| Salir a la orilla | 0,18 | ≈ −28 |
+
+El ave suena más grave (tono ÷ tamaño^¼). El pisar dentro del agua
+sigue siendo el paso con burbuja de §10.2.
+
+#### 10.9.3 La pesca
+
+- **Lance** (`lineCast`, pico ≈ −23): al soltar el clic (fase
+  `flying`), el silbido de la caña y el zumbido del sedal que sale del
+  carrete, cortado a ~60 → 20 golpes por segundo, 0,6 s.
+- **Corcho** (`bobberPlop`, pico ≈ −20): al caer al agua (`flying →
+  waiting`), una gota grave que sube de tono (260 Hz ×), una salpicadura
+  corta y un anillo agudo a los 80 ms. En tierra no suena.
+
+`FishingMinigame.onPhase` avisa cada cambio de fase; el audio lo conecta
+con `GameSounds.install()`.
+
+### 10.10 Pruebas
 
 Suelo según bioma, agua y nieve; la zancada da dos pasos por ciclo y
 ninguno quieto ni en el aire; cada efecto suena sin NaN ni pasarse; el
 pum del coloso baja con la distancia, se calla lejos y llega con
 retraso; la música queda más baja y con silencios más largos.
+
+Ave, agua y pesca (`world_sounds_test.dart`): un golpe por bajada del
+ala al aletear fuerte, nada en tierra ni con aleteo flojo, el viento al
+planear cada ~3 s, más suave lejos; caer de alto suena más grande que
+entrar nadando y que salir; el grito contesta con retraso y de lejos se
+oye apagado; el pan sigue el lado de la mirada; la pesca avisa el lance
+y el corcho una vez por cambio.

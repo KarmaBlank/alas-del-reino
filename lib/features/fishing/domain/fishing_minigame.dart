@@ -127,7 +127,20 @@ class FishingMinigame {
 
   final double Function() _rand;
 
-  FishPhase phase = FishPhase.idle;
+  /// La fase (§4.2). Cada cambio avisa a [onPhase].
+  FishPhase get phase => _phase;
+  set phase(FishPhase v) {
+    if (v == _phase) return;
+    final from = _phase;
+    _phase = v;
+    onPhase?.call(from, v);
+  }
+
+  FishPhase _phase = FishPhase.idle;
+
+  /// Avisa cada cambio de fase de la pesca del jugador (los sonidos del
+  /// lance y del corcho, `audio.md` §10.9.3). Lo pone el audio.
+  static void Function(FishPhase from, FishPhase to)? onPhase;
 
   /// Cuánto más dura la ventana de clavar (la compañera que pesca,
   /// `granja.md` §9.2): 1 normal.
