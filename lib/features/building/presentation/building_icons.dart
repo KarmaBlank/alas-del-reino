@@ -184,6 +184,20 @@ class PieceIconPainter extends CustomPainter {
         _rect(c, 30, 20, 34, 58, _woodDark);
         _poly(c, const [Offset(24, 10), Offset(40, 10), Offset(38, 26),
             Offset(26, 26)], const Color(0xFFFFD27A));
+      case Pieces.farolCobre:
+        _rect(c, 30, 24, 34, 58, _woodDark);
+        _poly(c, const [Offset(24, 12), Offset(40, 12), Offset(40, 28),
+            Offset(24, 28)], const Color(0xFFFFD27A));
+        _poly(c, const [Offset(22, 12), Offset(32, 4), Offset(42, 12)],
+            const Color(0xFFC6743A));
+        _rect(c, 22, 28, 42, 31, const Color(0xFFC6743A));
+      case Pieces.veletaCobre:
+        _rect(c, 30, 22, 34, 58, _woodDark);
+        _rect(c, 14, 16, 50, 19, const Color(0xFFC6743A));
+        _poly(c, const [Offset(50, 17), Offset(42, 10), Offset(42, 24)],
+            const Color(0xFFC6743A));
+        _poly(c, const [Offset(16, 17), Offset(8, 8), Offset(8, 26)],
+            const Color(0xFF5C9E85));
       case Pieces.altar:
         _rect(c, 18, 26, 46, 54, _stone);
         _poly(c, const [Offset(32, 6), Offset(40, 18), Offset(32, 26),

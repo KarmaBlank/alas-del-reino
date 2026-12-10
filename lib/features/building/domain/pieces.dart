@@ -251,6 +251,10 @@ abstract final class Pieces {
   static const telar = 'telar';
   static const yunque = 'yunque';
 
+  /// Las piezas de cobre (`estaciones.md` §2.2, `construccion.md` §5.4).
+  static const farolCobre = 'farol_cobre';
+  static const veletaCobre = 'veleta_cobre';
+
   static const List<PieceDef> all = [
     PieceDef(
       suelo,
@@ -725,6 +729,29 @@ abstract final class Pieces {
       radius: 0.1,
       height: 0.12,
       use: PieceUse.anvil,
+      categoryOverride: PieceCategory.furniture,
+    ),
+    // De cobre (`construccion.md` §5.4): el farol alumbra como el de
+    // madera; la veleta apunta a donde va el viento y se mece.
+    PieceDef(
+      farolCobre,
+      'Farol de cobre',
+      Snap.free,
+      {'lingote_cobre': 1, 'vidrio': 1, 'resina': 1},
+      radius: 0.05,
+      height: 0.34,
+      use: PieceUse.lantern,
+      solid: false,
+      categoryOverride: PieceCategory.furniture,
+    ),
+    PieceDef(
+      veletaCobre,
+      'Veleta de cobre',
+      Snap.free,
+      {'lingote_cobre': 2, 'palo': 2},
+      radius: 0.05,
+      height: 0.46,
+      solid: false,
       categoryOverride: PieceCategory.furniture,
     ),
   ];

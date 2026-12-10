@@ -36,6 +36,10 @@ abstract final class PieceMeshes {
   static final _glow = Vector3(1.0, 0.86, 0.5);
   static final _cloth = Vector3(0.82, 0.36, 0.3);
 
+  /// Cobre nuevo y con verdín (`construccion.md` §5.4).
+  static final _copper = Vector3(0.78, 0.42, 0.2);
+  static final _verdigris = Vector3(0.36, 0.62, 0.52);
+
   /// La malla simple de lejos (`construccion.md` §13) de la pieza [id].
   static MeshArrays lod(String id) => _scaled(
       _lodOf(model(id), Pieces.of(id)?.walk ?? WalkShape.none), id);
@@ -86,6 +90,10 @@ abstract final class PieceMeshes {
         _pot(b);
       case Pieces.farol:
         _lantern(b);
+      case Pieces.farolCobre:
+        _copperLantern(b);
+      case Pieces.veletaCobre:
+        _vaneMast(b);
       case Pieces.altar:
         _altar(b);
       case Pieces.hastial:
@@ -420,6 +428,7 @@ abstract final class PieceMeshes {
   /// modelo: se dibuja con [leafPose] sobre la matriz de la pieza.
   static MeshArrays doorLeaf(String id) => switch (id) {
         Pieces.puertaRedonda => v2RoundDoorLeaf().build(),
+        Pieces.veletaCobre => _vaneArrow().build(),
         _ => _doorPanel().build(),
       };
 
@@ -765,6 +774,95 @@ abstract final class PieceMeshes {
     _cylinder(b, 0.064, 0.066, 0.06, 0.075, 8, _clay * 0.9, SurfaceMark.plain);
     _cylinder(b, 0.055, 0.055, 0.07, 0.072, 8, _soil, SurfaceMark.plain);
   }
+
+  /// El farol de cobre (§5.4): un poste con brazo de cobre y una caja de
+  /// vidrio con techito a cuatro aguas y verdín en los bordes.
+  static void _copperLantern(MeshBuilder b) {
+    _post(b, 0, 0, 0.31, w: 0.014, color: _woodDark);
+    box(b, Vector3(-0.004, 0.285, -0.008), Vector3(0.075, 0.297, 0.008),
+        _copper, SurfaceMark.plain);
+    // Vidrio con luz.
+    box(b, Vector3(0.042, 0.19, -0.022), Vector3(0.09, 0.255, 0.022), _glow,
+        SurfaceMark.plain);
+    // Marco: base, tapa y cuatro varillas.
+    box(b, Vector3(0.036, 0.18, -0.028), Vector3(0.096, 0.19, 0.028),
+        _copper, SurfaceMark.plain);
+    box(b, Vector3(0.034, 0.255, -0.03), Vector3(0.098, 0.265, 0.03),
+        _verdigris, SurfaceMark.plain);
+    for (final (x, z) in const [
+      (0.038, -0.026), (0.088, -0.026), (0.038, 0.018), (0.088, 0.018),
+    ]) {
+      box(b, Vector3(x, 0.19, z), Vector3(x + 0.008, 0.255, z + 0.008),
+          _copper, SurfaceMark.plain);
+    }
+    // Techito (pirámide) y argolla.
+    final apex = Vector3(0.066, 0.29, 0);
+    final c = [
+      Vector3(0.032, 0.265, -0.032),
+      Vector3(0.1, 0.265, -0.032),
+      Vector3(0.1, 0.265, 0.032),
+      Vector3(0.032, 0.265, 0.032),
+    ];
+    for (var k = 0; k < 4; k++) {
+      _tri(b, c[(k + 1) % 4], c[k], apex, _copper);
+    }
+  }
+
+  /// El mástil de la veleta (§5.4): poste, cruz con los rumbos y un pomo.
+  /// La flecha va aparte ([doorLeaf]) y gira con el viento.
+  static void _vaneMast(MeshBuilder b) {
+    _post(b, 0, 0, 0.34, w: 0.016);
+    _cylinder(b, 0.006, 0.006, 0.34, 0.44, 6, _copper, SurfaceMark.plain);
+    // La cruz de los rumbos (fija: el norte de la base).
+    box(b, Vector3(-0.07, 0.355, -0.004), Vector3(0.07, 0.363, 0.004),
+        _verdigris, SurfaceMark.plain);
+    box(b, Vector3(-0.004, 0.355, -0.07), Vector3(0.004, 0.363, 0.07),
+        _verdigris, SurfaceMark.plain);
+    _cylinder(b, 0.012, 0.0, 0.44, 0.465, 6, _copper, SurfaceMark.plain);
+  }
+
+  /// La flecha de la veleta, en el marco de la pieza: gira en el eje del
+  /// mástil a la altura [vaneHeight]; la punta en +x, la cola en −x.
+  static MeshBuilder _vaneArrow() {
+    final b = MeshBuilder();
+    const y = vaneHeight, t = 0.003;
+    box(b, Vector3(-0.09, y - t, -t), Vector3(0.08, y + t, t), _copper,
+        SurfaceMark.plain);
+    // Punta (dos caras) y cola ancha (dos caras).
+    final tip = [
+      Vector3(0.11, y, 0),
+      Vector3(0.075, y + 0.022, 0),
+      Vector3(0.075, y - 0.022, 0),
+    ];
+    _tri(b, tip[0], tip[1], tip[2], _copper);
+    _tri(b, tip[0], tip[2], tip[1], _copper);
+    final tail = [
+      Vector3(-0.06, y, 0),
+      Vector3(-0.11, y + 0.045, 0),
+      Vector3(-0.12, y - 0.03, 0),
+    ];
+    _tri(b, tail[0], tail[1], tail[2], _verdigris);
+    _tri(b, tail[0], tail[2], tail[1], _verdigris);
+    return b;
+  }
+
+  /// Un triángulo plano (a, b, c antihorario visto de frente).
+  static void _tri(
+      MeshBuilder m, Vector3 a, Vector3 b, Vector3 c, Vector3 color) {
+    final n = (b - a).cross(c - a);
+    if (n.length2 < 1e-16) return;
+    n.normalize();
+    m.triangle(m.vertex(a, n, color, SurfaceMark.plain),
+        m.vertex(b, n, color, SurfaceMark.plain),
+        m.vertex(c, n, color, SurfaceMark.plain));
+  }
+
+  /// Alto de la flecha de la veleta (modelo).
+  static const vaneHeight = 0.405;
+
+  /// Dónde va la flecha de la veleta: girada [angle] (radianes, desde +x
+  /// de la pieza hacia −z) sobre el mástil.
+  static Matrix4 vanePose(double angle) => Matrix4.rotationY(angle);
 
   static void _lantern(MeshBuilder b) {
     _post(b, 0, 0, 0.3, w: 0.014);

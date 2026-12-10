@@ -26,7 +26,33 @@ abstract final class PieceRecords {
   /// Prototipos de las hojas de puerta (§7.3), en el orden de [leafIds].
   static int leafPrototype(String id) =>
       Pieces.all.length + 2 + leafIds.indexOf(id);
-  static const leafIds = [Pieces.puerta, Pieces.puertaRedonda];
+  static const leafIds = [
+    Pieces.puerta,
+    Pieces.puertaRedonda,
+    // La flecha de la veleta (`construccion.md` §5.4).
+    Pieces.veletaCobre,
+  ];
+
+  /// El giro de la flecha de la veleta [p] para que la punta mire de
+  /// donde viene el viento [wind] (el rumbo hacia donde sopla), más
+  /// [sway] (radianes) de vaivén.
+  static double vaneAngle(BuildBase b, PieceRecord p, Vector3 wind,
+      {double sway = 0}) {
+    final up = b.frame.up;
+    final x = b.frame.direction(p.yaw);
+    final z = x.cross(up)..normalize();
+    final from = -wind;
+    // rotateY(a) lleva +x a (cos a, 0, −sin a).
+    return math.atan2(-from.dot(z), from.dot(x)) + sway;
+  }
+
+  /// La flecha de la veleta [p], girada [angle] sobre su mástil.
+  static Float32List vaneRecord(BuildBase b, PieceRecord p, double angle,
+      {double scale = 1}) {
+    final m = matrix(b, p, scale: scale * p.def.scale)
+      ..multiply(PieceMeshes.vanePose(angle));
+    return record(m, leafPrototype(p.type), height: p.def.height);
+  }
 
   /// La hoja de la puerta [p]: cerrada en el hueco o abierta hacia
   /// adentro.

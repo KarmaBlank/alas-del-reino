@@ -28,6 +28,7 @@ import '../../scenery/domain/scenery_obstacles.dart';
 import '../../player/domain/traveler_body.dart';
 import '../../loop/domain/shrine_field.dart';
 import '../../sky/domain/day_cycle.dart';
+import '../../weather/domain/wind_field.dart';
 import '../../world/presentation/world_game.dart';
 import '../../../core/session/test_mode.dart';
 import '../data/building_store.dart';
@@ -79,6 +80,9 @@ class _Shown {
   bool shadow = false;
   double plantGrowth = -1;
   bool lit = false;
+
+  /// El giro de la flecha de la veleta (`construccion.md` §5.4).
+  double vane = 0;
 }
 
 /// La fase 9 en el juego (`construccion.md`): bases, modo construcción con
@@ -234,6 +238,36 @@ class BuildingController implements ChestHost {
     _helpedUntil = -1;
   }
 
+  double _vanesAt = 0;
+
+  /// Las veletas cercanas siguen el viento y se mecen con las ráfagas
+  /// (§5.4), 5 veces por segundo y a menos de 60 u.
+  void _updateVanes(double dt) {
+    final v = _view;
+    if (v == null || _clock - _vanesAt < 0.2) return;
+    _vanesAt = _clock;
+    final cam = game.cameraPosition;
+    for (final s in _shown.values) {
+      if (s.piece.type != Pieces.veletaCobre || s.dying >= 0) continue;
+      final b = _state.bases[s.base];
+      if (b == null || b.center.distanceTo(cam) > 60 + _state.radiusOf(b.id)) {
+        continue;
+      }
+      if ((_vaneAngle(b, s) - s.vane).abs() > 0.01) _put(v, s);
+    }
+  }
+
+  /// A dónde mira la flecha de la veleta [s]: de donde viene el viento,
+  /// con un vaivén que crece con la ráfaga.
+  double _vaneAngle(BuildBase b, _Shown s) {
+    final at = b.frame.toWorld(s.piece.x, s.piece.z, s.piece.h);
+    final gust = game.weather?.windGustAt(at, _clock) ?? 0;
+    final sway = (0.08 + 0.35 * gust.clamp(0.0, 1.0)) *
+        math.sin(_clock * 2.3 + s.piece.id);
+    return PieceRecords.vaneAngle(b, s.piece, WindField.direction,
+        sway: sway);
+  }
+
   /// El borde de las bases (§4.1): postes, el anillo con el martillo o la
   /// azada, y «Entras a tu base» / «Sales de tu base» al cruzarlo.
   void _updateBorder(double dt) {
@@ -318,6 +352,7 @@ class BuildingController implements ChestHost {
         dt, creatures.party.stable, _stablePosition(), game.cameraPosition);
     _view?.update(dt, game.cameraPosition);
     _updateBorder(dt);
+    _updateVanes(dt);
 
     if (_worldDirty && _clock - _worldSaveAt > 20) {
       _worldSaveAt = _clock;
@@ -1643,6 +1678,19 @@ class BuildingController implements ChestHost {
       v.putCarried(b.id, s.piece.id, rec, shadow: s.shadow, born: s.born);
     } else {
       v.put(s.piece.id, rec, shadow: s.shadow, born: s.born);
+    }
+    // La flecha de la veleta (§5.4): la clave negativa, como la hoja.
+    if (s.piece.type == Pieces.veletaCobre) {
+      s.vane = _vaneAngle(b, s);
+      final arrow = PieceRecords.vaneRecord(
+          carried ? _localOf(b) : b, s.piece, s.vane,
+          scale: scale);
+      if (carried) {
+        v.putCarried(b.id, -s.piece.id, arrow, shadow: s.shadow, born: s.born);
+      } else {
+        v.put(-s.piece.id, arrow, shadow: s.shadow, born: s.born);
+      }
+      return;
     }
     // La hoja de la puerta (§7.3): la clave negativa (una puerta no es
     // maceta).

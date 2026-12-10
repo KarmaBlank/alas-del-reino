@@ -270,6 +270,24 @@ una pared o un suelo cuesta ~2 del material, un bloque ~3, un camino 1.
   con la tapa verde del prado; cuatro juntas hacen un domo. La puerta y
   la ventana redondas van en una pared de adobe.
 
+### 5.4 Piezas de cobre (2026-12-10, `estaciones.md` §2.2)
+
+El cobre sale de fundir las menas (`picar.md` §14) en el horno. Dos
+muebles libres (a 0,1 u, como el farol), sin cuerpo que choque:
+
+| Pieza | Costo | Qué hace |
+|---|---|---|
+| Farol de cobre (`farol_cobre`) | lingote de cobre 1, vidrio 1, resina 1 | Alumbra como el farol de madera (`PieceUse.lantern`: se enciende de noche con la ayuda de la base). Poste con brazo y caja de vidrio con marco de cobre y techito con verdín. |
+| Veleta de cobre (`veleta_cobre`) | lingote de cobre 2, palo 2 | Adorno: un mástil con la cruz de los rumbos y una flecha que apunta **de donde viene el viento** (`WindField.direction`) y se mece con las ráfagas (vaivén de 0,08 rad en calma a 0,43 rad en ráfaga plena). |
+
+- La flecha es una pieza aparte de la veleta, como la hoja de una
+  puerta (§7.3): mismo índice de prototipos (`PieceRecords.leafIds`) y la
+  clave negativa. Se vuelve a poner 5 veces por segundo, solo en las bases
+  a menos de 60 u, y solo si giró más de 0,01 rad.
+- Pruebas (`test/features/building/cobre_test.dart`): costo, uso, mallas,
+  prototipos de hoja sin choques y la punta contra el viento con
+  cualquier giro de la pieza.
+
 ## 6. Caminos y pavimento
 
 - Son losetas de una celda que **siguen el terreno**: se apoyan en el
