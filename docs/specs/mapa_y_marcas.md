@@ -146,6 +146,12 @@ El borde entre lo cartografiado y lo blanco se dibuja suave (fundido de
   - **clic** sobre una marca la quita;
   - **clic derecho** sobre una marca le prende o apaga el **haz** (§5.2).
 - **Teclas con el mapa abierto**: 1–6 eligen el ícono.
+- **Estilo** (`ui.md` R6–R10): velo `UiColors.scrim` detrás, título
+  sobre el mundo con `UiShadows.text`, y las teclas al pie de la paleta
+  con `UiKeyLegend` (Clic Marcar o quitar · Clic der. Haz de luz ·
+  Arrastra Mover · Rueda Acercar · C Centrar · M Cerrar). Mientras está
+  abierto se van con fundido la barra de herramientas, la tarjeta de
+  primeros pasos y «Jugar con amigos».
 - **Mando (pendiente)**: el stick izquierdo moverá el centro, los
   gatillos harán zoom, A marcará o quitará en el centro, X cambiará el
   ícono, Y alternará el haz y B cerrará. Hoy el mapa grande se usa con
@@ -205,7 +211,12 @@ Con el catalejo en la mano, a pie, montado o volando:
    - zoom ×4: el campo de visión pasa a ¼, con un fundido de 0,25 s;
    - un aro de latón oscuro alrededor (viñeta) y una cruz fina al
      centro;
-   - abajo, la distancia al punto al que apuntas («1,2 km»);
+   - abajo, la distancia al punto al que apuntas («1,2 km») sobre el
+     mundo, y debajo las teclas en papel (`UiKeyLegend`); el aro mide
+     0,40 del lado corto y sube un poco para dejarles sitio. La barra de
+     herramientas y la tarjeta de primeros pasos se van mientras miras,
+     y al dejar de mirar todo se funde (`UiMotion.exit`) con la última
+     vista;
    - la sensibilidad de la cámara baja a ×0,3;
    - la rueda ajusta el zoom de ×2 a ×8.
 2. **Mirando**, **clic izquierdo** pone una marca con haz en el punto

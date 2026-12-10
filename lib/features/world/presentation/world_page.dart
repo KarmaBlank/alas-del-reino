@@ -1611,10 +1611,17 @@ class _WorldPageState extends State<WorldPage> {
                 right: 0,
                 bottom: 18,
                 child: Center(
-                  child: ValueListenableBuilder<bool>(
-                    valueListenable: _building.active,
-                    builder: (_, building, child) =>
-                        UiFade(visible: !building, child: child!),
+                  // Se va al construir y con el mapa o el catalejo
+                  // (`ui.md` R6: no se pisan con su lectura).
+                  child: ListenableBuilder(
+                    listenable: Listenable.merge(
+                        [_building.active, _map.isOpen, _map.spy]),
+                    builder: (_, child) => UiFade(
+                      visible: !_building.active.value &&
+                          !_map.isOpen.value &&
+                          !_map.spying,
+                      child: child!,
+                    ),
                     child: HotbarView(model: _camp),
                   ),
                 ),
@@ -1803,10 +1810,19 @@ class _WorldPageState extends State<WorldPage> {
                         valueListenable: _building.active,
                         builder: (_, building, _) => building
                             ? const SizedBox.shrink()
-                            : GuideCard(guide: _guide),
+                            // Con el mapa o el catalejo, fuera (`ui.md` R6).
+                            : ListenableBuilder(
+                                listenable:
+                                    Listenable.merge([_map.isOpen, _map.spy]),
+                                builder: (_, child) => UiFade(
+                                  visible: !_map.isOpen.value && !_map.spying,
+                                  child: child!,
+                                ),
+                                child: GuideCard(guide: _guide),
+                              ),
                       ),
                     ),
-                    if (!_mouse.captured) ...[
+                    if (!_mouse.captured && !_map.isOpen.value) ...[
                       const SizedBox(height: 8),
                       CoopRoomPanel(
                         coop: _coop,

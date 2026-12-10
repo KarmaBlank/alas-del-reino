@@ -5,6 +5,7 @@ import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
+import '../../../core/ui/ui_components.dart';
 import '../../../core/ui/ui_tokens.dart';
 import '../../coop/domain/radar.dart';
 import '../../coop/presentation/coop_radar.dart';
@@ -306,7 +307,7 @@ class _MapScreenState extends State<MapScreen> {
       builder: (context, box) {
         final side = math.min(box.maxWidth, box.maxHeight - 150 * k) * 0.92;
         return Container(
-          color: UiColors.ink.withValues(alpha: 0.45),
+          color: UiColors.scrim,
           alignment: Alignment.center,
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -355,11 +356,8 @@ class _MapScreenState extends State<MapScreen> {
 
   Widget _title(double k) => Text(
     'Mapa',
-    style: TextStyle(
-      color: UiColors.paperSolid,
-      fontSize: UiFontSize.title * k,
-      fontWeight: FontWeight.w800,
-    ),
+    style: UiText.title(k, color: UiColors.onWorld)
+        .copyWith(shadows: UiShadows.text),
   );
 
   Widget _palette(double k) => ValueListenableBuilder<MarkIcon>(
@@ -403,16 +401,15 @@ class _MapScreenState extends State<MapScreen> {
                 ),
             ],
           ),
-          SizedBox(height: 6 * k),
-          Text(
-            'Clic: marcar o quitar · Clic derecho: haz de luz · '
-            'Arrastrar: mover · Rueda: acercar · C: centrar · M: cerrar',
-            style: TextStyle(
-              color: UiColors.inkSoft,
-              fontSize: UiFontSize.tiny * k,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
+          SizedBox(height: UiSpace.sm * k),
+          const UiKeyLegend([
+            ('Clic', 'Marcar o quitar'),
+            ('Clic der.', 'Haz de luz'),
+            ('Arrastra', 'Mover'),
+            ('Rueda', 'Acercar'),
+            ('C', 'Centrar'),
+            ('M', 'Cerrar'),
+          ]),
         ],
       ),
     ),
@@ -466,8 +463,8 @@ class _IconPainter extends CustomPainter {
       text: TextSpan(
         text: key,
         style: TextStyle(
-          color: UiColors.inkSoft,
-          fontSize: UiFontSize.tiny * 0.85 * k,
+          color: UiColors.inkMuted,
+          fontSize: UiFontSize.tiny * k,
           fontWeight: FontWeight.w700,
         ),
       ),
@@ -586,28 +583,85 @@ class _BigPainter extends CustomPainter {
 // ── Catalejo (§6.2) ────────────────────────────────────────────────────
 
 /// Lo que se ve por el catalejo: el aro de latón, la cruz, la distancia
-/// y las teclas.
-class SpyglassView extends StatelessWidget {
+/// y las teclas. Entra y se va con fundido (`ui.md` R7); al irse sigue
+/// mostrando la última vista.
+class SpyglassView extends StatefulWidget {
   const SpyglassView({super.key, required this.map});
   final MapController map;
+
+  @override
+  State<SpyglassView> createState() => _SpyglassViewState();
+}
+
+class _SpyglassViewState extends State<SpyglassView> {
+  SpyView? _last;
 
   @override
   Widget build(BuildContext context) {
     final k = UiScale.of(context);
     return IgnorePointer(
       child: ValueListenableBuilder<SpyView?>(
-        valueListenable: map.spy,
-        builder: (context, s, _) => AnimatedOpacity(
-          opacity: s == null ? 0 : 1,
-          duration: const Duration(milliseconds: 250),
-          child: s == null
-              ? const SizedBox.expand()
-              : CustomPaint(
-                  painter: _SpyPainter(s, k),
-                  child: const SizedBox.expand(),
-                ),
-        ),
+        valueListenable: widget.map.spy,
+        builder: (context, s, _) {
+          if (s != null) _last = s;
+          final v = s ?? _last;
+          return AnimatedOpacity(
+            opacity: s == null ? 0 : 1,
+            duration: s == null ? UiMotion.exit : UiMotion.enter,
+            curve: s == null ? UiMotion.curveOut : UiMotion.curveIn,
+            child: v == null
+                ? const SizedBox.expand()
+                : Stack(
+                    children: [
+                      Positioned.fill(
+                        child: CustomPaint(painter: _SpyPainter(v, k)),
+                      ),
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        bottom: UiSpace.lg * k,
+                        child: _readout(v, k),
+                      ),
+                    ],
+                  ),
+          );
+        },
       ),
+    );
+  }
+
+  /// Distancia y aumento sobre el mundo; debajo, las teclas en papel.
+  Widget _readout(SpyView s, double k) {
+    final dist = s.distance;
+    final text = [
+      if (dist != null) formatMeters(dist * Radar.metersPerUnit) else '—',
+      '×${s.zoom.toStringAsFixed(s.zoom % 1 == 0 ? 0 : 1)}',
+    ].join('   ');
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          text,
+          style: UiText.body(k, color: UiColors.onWorld)
+              .copyWith(shadows: UiShadows.text),
+        ),
+        SizedBox(height: UiSpace.sm * k),
+        Container(
+          padding: EdgeInsets.symmetric(
+            horizontal: UiSpace.md * k,
+            vertical: UiSpace.xs * k,
+          ),
+          decoration: BoxDecoration(
+            color: UiColors.paper,
+            borderRadius: BorderRadius.circular(UiRadius.md * k),
+          ),
+          child: UiKeyLegend([
+            ('Clic', s.onMark ? 'Quitar la marca' : 'Marcar aquí'),
+            ('Clic der.', 'Salir'),
+            ('Rueda', 'Aumento'),
+          ]),
+        ),
+      ],
     );
   }
 }
@@ -619,8 +673,9 @@ class _SpyPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final c = size.center(Offset.zero);
-    final r = size.shortestSide * 0.44;
+    // Deja abajo sitio para la distancia y las teclas.
+    final r = size.shortestSide * 0.40;
+    final c = size.center(Offset.zero) - Offset(0, size.shortestSide * 0.04);
     final outside = Path()
       ..fillType = PathFillType.evenOdd
       ..addRect(Offset.zero & size)
@@ -668,37 +723,6 @@ class _SpyPainter extends CustomPainter {
       ..drawLine(c - Offset(g, 0), c - Offset(l, 0), cross)
       ..drawLine(c + Offset(0, g), c + Offset(0, l), cross)
       ..drawLine(c - Offset(0, g), c - Offset(0, l), cross);
-    final dist = s.distance;
-    final text = [
-      if (dist != null) formatMeters(dist * Radar.metersPerUnit) else '—',
-      '×${s.zoom.toStringAsFixed(s.zoom % 1 == 0 ? 0 : 1)}',
-    ].join('   ');
-    final help = s.onMark
-        ? 'Clic: quitar la marca · Clic derecho: salir · Rueda: aumento'
-        : 'Clic: marcar aquí · Clic derecho: salir · Rueda: aumento';
-    for (final (t, y, size2) in [
-      (text, c.dy + r + 18 * k, UiFontSize.body),
-      (help, c.dy + r + 44 * k, UiFontSize.tiny),
-    ]) {
-      final tp = TextPainter(
-        text: TextSpan(
-          text: t,
-          style: TextStyle(
-            color: const Color(0xFFF5EBD1),
-            fontSize: size2 * k,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-        textDirection: TextDirection.ltr,
-      )..layout();
-      tp.paint(
-        canvas,
-        Offset(
-          c.dx - tp.width / 2,
-          math.min(y, size.height - tp.height - 8 * k),
-        ),
-      );
-    }
   }
 
   @override
