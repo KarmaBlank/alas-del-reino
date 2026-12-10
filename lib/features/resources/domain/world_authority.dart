@@ -182,13 +182,15 @@ class WorldAuthority {
       return;
     }
     if (!world.treeStanding(id, now)) return;
-    final h = world.hits[id];
-    final prev = h == null || h.healed(now) ? 0.0 : h.damage;
-    final sides = [if (h != null && !h.healed(now)) ...h.sides, angle];
-    // Donde pegó la hoja (§5.13), acotado; la muesca abierta manda.
+    // Donde pegó la hoja (§5.13), acotado. Cerca de la muesca abierta la
+    // ahonda; claramente en otro lado abre una nueva ahí.
     final hitY = req['y'] is num
         ? ChopTuning.cutAt(_d(req['y']), height)
         : null;
+    final h0 = world.hits[id];
+    final h = h0 == null || h0.startsNew(hitY, now) ? null : h0;
+    final prev = h?.damage ?? 0.0;
+    final sides = [...?h?.sides, angle];
     emit({
       'k': 'golpe',
       'n': id,
@@ -202,7 +204,7 @@ class WorldAuthority {
     // ¡Cae! Del lado opuesto a la muesca.
     final side = HitState(sides: sides).side;
     final fall = dirAt(up, fallAngle(side, id));
-    final open = h != null && !h.healed(now) ? h.height : null;
+    final open = h?.height;
     final cut = open ?? hitY ?? ResourceNode.cutHeight(height);
     // El fuste, del corte a donde empezaba la copa (§5.11.2), no el árbol
     // entero.

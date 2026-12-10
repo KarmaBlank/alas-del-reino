@@ -707,19 +707,35 @@ a originar desde donde le está pegando el hacha.»
 - Primero va lo de los animales (fase 8), como antes. Si la hoja no
   toca nada, solo lo chico del suelo (rama, guijarro, pedernal) se
   golpea por la mira, como la E. El aviso de la E sigue como ayuda.
-- **La altura del tajo la da la mira**: donde la línea de la vista
-  cruza el objeto, entre **0,06 u y 0,42 u** sobre los pies (rodillas a
-  hombros). Sin mira (F3), la cintura (0,2 u).
+- **La altura del tajo la da la mira desde los ojos del viajero**
+  (~0,44 u sobre los pies), no desde la cámara: donde la línea de la
+  vista que sale de los ojos cruza el objeto, entre **0,05 u y 0,5 u**
+  sobre los pies (un poco sobre la raíz hasta lo que alcanza el hacha en
+  alto). Mirar arriba pega alto; de frente, a la altura de los ojos;
+  mirar abajo, al pie. Igual en 1.ª y 3.ª persona (2026-12-09, segunda
+  queja del dueño: «de donde pegue el hacha en el árbol, ahí se tiene
+  que generar el quiebre del tronco»; en 3.ª persona el rayo de la
+  cámara, atrás y arriba, caía casi siempre al pie del tronco y el corte
+  quedaba donde siempre). Sin mira (F3), la cintura (0,2 u).
 - **La muesca nace donde pegó la hoja**: el primer golpe de una muesca
   nueva fija su altura sobre la base del árbol, acotada a
-  `ChopTuning.cutAt`: entre **0,05 u** y el menor de **0,45 u** y el
-  **40 %** del árbol. Los golpes siguientes ahondan esa misma muesca
-  aunque peguen un poco más arriba o abajo. Si se cura (60 s sin
-  golpes), la próxima nace donde pegue el nuevo golpe. En una pendiente
+  `ChopTuning.cutAt`: entre **0,05 u** (`cutMin`) y el menor de
+  **0,5 u** (`cutMax`) y el **40 %** del árbol. Los golpes siguientes a
+  menos de **0,12 u** (`ChopTuning.newNotchGap`) ahondan esa misma
+  muesca. Un golpe **claramente en otro lado** (a más de 0,12 u) abre
+  una **muesca nueva ahí**: los golpes de la de antes dejan de contar
+  (`HitState.startsNew`, igual en el anfitrión y al aplicar). Si se cura
+  (60 s sin golpes), la próxima nace donde pegue el nuevo golpe. En una pendiente
   el árbol de más abajo se corta más arriba de su base, a la altura del
   tajo.
-- El tocón y el tronco que cae salen de esa altura: el cambio `caida`
-  lleva `ch` (altura del corte) y `Felled.cutHeight` la guarda.
+- **El árbol se parte justo en la muesca**: el tocón mide su altura y
+  el tronco que cae va de la muesca hacia arriba (al fin del fuste,
+  §5.11.2). Pegar alto deja un tocón alto y un tronco más corto; pegar
+  bajo, al revés. El cambio `caida` lleva `ch` (altura del corte) y
+  `Felled.cutHeight` la guarda.
+- **Prueba**: `--foto-tala <carpeta> --foto-tala-altura 0.45` (o
+  `0.08`) mira para pegar a esa altura y anota en `medidas.txt` a qué
+  altura quedó la muesca y a cuál se partió.
 - **Coop y guardado**: el pedido `golpe` lleva `y` (altura del golpe
   sobre la base); el anfitrión la acota y la manda en el cambio
   `golpe`; `HitState.height` la guarda (`y` en el JSON) y `Felled`

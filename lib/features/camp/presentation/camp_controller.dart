@@ -1295,12 +1295,15 @@ class CampController implements InventoryUiModel {
     final facing = cameraFacing || look.length2 < 1e-12;
     if (!facing) look.normalize();
     // Hacia donde mira la cámara (de frente, F3: hacia donde mira el
-    // cuerpo).
+    // cuerpo). La altura del tajo (§5.13) es la de la vista desde los
+    // ojos del viajero, no desde la cámara: en 3.ª persona la cámara va
+    // atrás y arriba, y su rayo caía al pie del tronco. Mirar arriba pega
+    // alto; mirar abajo, al pie.
     final sweep = ToolSweep(
       center: _pos,
       up: _up,
       forward: facing ? _fwd : look,
-      eye: facing ? null : game.cameraPosition,
+      eye: facing ? null : _pos + _up * TravelerBody.eyeAboveCenter(),
       look: facing ? null : look,
     );
     _Target? best;
@@ -1366,6 +1369,11 @@ class CampController implements InventoryUiModel {
 
   /// Registro de los tajos que conectan (§5.13): lo engancha una prueba.
   static void Function(String line)? hitLog;
+
+  /// La altura de la muesca abierta del árbol [id], o la de su corte si ya
+  /// cayó (§5.13; para `--foto-tala`). Null: ni muesca ni corte.
+  double? cutHeightOf(int id) =>
+      _world.felled[id]?.cutHeight ?? _world.hits[id]?.height;
 
   /// Dónde se ve el suelto [id] (§6.1), para las pruebas.
   vm.Vector3? dropShownAt(int id) => _view?.dropShownAt(id);
@@ -2406,9 +2414,7 @@ class CampController implements InventoryUiModel {
       _invChanged();
       _view?.particles.dust(vecFromJson(c['p']), vecFromJson(c['u']));
     }
-    if (c['k'] == 'caida') {
-      _toast('¡Cae el árbol!');
-    }
+    // «¡Cae el árbol!» ya no se dice: se ve (`ui.md` R11, §12).
     if (gained.isEmpty) return;
     _flyGained(c, gained);
     receive(gained);

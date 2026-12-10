@@ -106,6 +106,11 @@ Future<void> main(List<String> args) async {
     if (kind >= 0 && kind + 1 < args.length) {
       TalaPhoto.kind = PlantKind.values.asNameMap()[args[kind + 1]];
     }
+    // `--foto-tala-altura 0.4`: mira para pegarle a esa altura (§5.13).
+    final at = args.indexOf('--foto-tala-altura');
+    if (at >= 0 && at + 1 < args.length) {
+      TalaPhoto.hitAt = double.tryParse(args[at + 1]);
+    }
     TestMode.on = true;
     TalaPhoto.start();
   }

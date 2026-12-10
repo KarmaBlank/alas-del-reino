@@ -49,11 +49,19 @@ abstract final class ChopTuning {
   }
 
   /// Altura del corte de un árbol de alto [treeHeight] cuando la hoja le
-  /// pegó a [y] u de su base (§5.13): entre 0,05 u y el menor de 0,45 u
-  /// y el 40 % del árbol.
+  /// pegó a [y] u de su base (§5.13): entre [cutMin] (un poco sobre la
+  /// raíz) y el menor de [cutMax] (lo que alcanza el viajero con el
+  /// hacha) y el 40 % del árbol.
   static double cutAt(double y, double treeHeight) =>
-      y.clamp(0.05, math.max(0.05, math.min(0.45, treeHeight * 0.4)))
+      y.clamp(cutMin, math.max(cutMin, math.min(cutMax, treeHeight * 0.4)))
           .toDouble();
+
+  /// Lo más bajo y lo más alto que corta el hacha (u sobre la base).
+  static const cutMin = 0.05, cutMax = 0.5;
+
+  /// Un golpe a más de esto (u) de la muesca abierta abre una nueva ahí
+  /// (§5.13): la de antes deja de contar.
+  static const newNotchGap = 0.12;
 }
 
 /// Números del pico en las piedras del mundo (`recursos.md` §5.12).
@@ -109,15 +117,25 @@ class HitState {
   /// La muesca ya se cerró (nadie la golpeó en [ChopTuning.notchHeal]).
   bool healed(double now) => now - lastHit > ChopTuning.notchHeal;
 
+  /// Un golpe a [height] empieza una muesca nueva: la de antes se curó, o
+  /// pega claramente en otro lado del fuste (a más de
+  /// [ChopTuning.newNotchGap], §5.13).
+  bool startsNew(double? height, double now, {bool heals = true}) =>
+      (heals && healed(now)) ||
+      (height != null &&
+          this.height != null &&
+          (height - this.height!).abs() > ChopTuning.newNotchGap);
+
   /// [heals]: false en una piedra (sus lascas no se curan, §5.12).
   void hit(double angle, double amount, double now,
       {bool heals = true, double? height}) {
-    if (heals && healed(now)) {
+    if (startsNew(height, now, heals: heals)) {
       damage = 0;
       sides.clear();
       this.height = null;
     }
-    // La muesca nace donde pegó el primer golpe y ahí se queda.
+    // La muesca nace donde pegó el primer golpe y ahí se queda: los
+    // siguientes cerca la ahondan.
     if (damage == 0 && sides.isEmpty) this.height = height;
     damage += amount;
     sides.add(angle);

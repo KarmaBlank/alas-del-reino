@@ -157,8 +157,9 @@ void main() {
       final a = WorldAuthority(w);
       final need = ChopTuning.hitsToFell(0.1);
       for (var i = 0; i < need; i++) {
-        // Los demás golpes pegan más arriba: la muesca no se mueve.
-        for (final c in a.handle(hit(i == 0 ? 0.32 : 0.1), i.toDouble())) {
+        // Los demás pegan cerca (a menos de newNotchGap): la ahondan, la
+        // muesca no se mueve.
+        for (final c in a.handle(hit(i == 0 ? 0.32 : 0.25), i.toDouble())) {
           w.apply(c, me: 'yo');
           guest.apply(c, me: 'ana');
         }
@@ -179,7 +180,7 @@ void main() {
 
     test('acotada: ni en el suelo ni en la copa', () {
       expect(ChopTuning.cutAt(0, 3), 0.05);
-      expect(ChopTuning.cutAt(2, 3), 0.45);
+      expect(ChopTuning.cutAt(2, 3), ChopTuning.cutMax);
       expect(ChopTuning.cutAt(2, 0.6), closeTo(0.24, 1e-9));
     });
 
@@ -197,11 +198,86 @@ void main() {
 
     test('la muesca curada empieza otra vez donde pegue el nuevo golpe', () {
       final hs = HitState()..hit(0, 1, 0, height: 0.3);
-      hs.hit(0, 1, 1, height: 0.1);
+      hs.hit(0, 1, 1, height: 0.22);
       expect(hs.height, 0.3);
       hs.hit(0, 1, 1 + ChopTuning.notchHeal + 1, height: 0.12);
       expect(hs.height, 0.12);
       expect(HitState.fromJson(hs.toJson()).height, 0.12);
+    });
+
+    /// Tala [tree] pegando siempre a [y]; devuelve el mundo.
+    WorldChanges fellAt(double y) {
+      final w = WorldChanges();
+      final a = WorldAuthority(w);
+      for (var i = 0; i < ChopTuning.hitsToFell(0.1); i++) {
+        for (final c in a.handle(hit(y), i.toDouble())) {
+          w.apply(c, me: 'yo');
+        }
+      }
+      return w;
+    }
+
+    test('pegar alto deja un tocón alto; bajo, uno bajo', () {
+      final high = fellAt(0.45), low = fellAt(0.08);
+      expect(high.felled[tree.id]!.cutHeight, closeTo(0.45, 1e-9));
+      expect(low.felled[tree.id]!.cutHeight, closeTo(0.08, 1e-9));
+      // El tronco caído mide de la muesca hacia arriba.
+      final lh = high.logs.values.single, ll = low.logs.values.single;
+      expect(ll.length - lh.length, closeTo(0.45 - 0.08, 1e-9));
+      expect((lh.center - tree.base).dot(_up) - lh.length / 2,
+          closeTo(0.45, 1e-4));
+      expect((ll.center - tree.base).dot(_up) - ll.length / 2,
+          closeTo(0.08, 1e-4));
+    });
+
+    test('pegar claramente en otro lado abre una muesca nueva ahí', () {
+      final w = WorldChanges();
+      final a = WorldAuthority(w);
+      final need = ChopTuning.hitsToFell(0.1);
+      var t = 0.0;
+      void play(double y) {
+        for (final c in a.handle(hit(y), t)) {
+          w.apply(c, me: 'yo');
+        }
+        t += 1;
+      }
+
+      // Casi talado abajo…
+      for (var i = 0; i < need - 1; i++) {
+        play(0.1);
+      }
+      expect(w.hits[tree.id]!.height, closeTo(0.1, 1e-9));
+      // …un golpe arriba (lejos) empieza de cero ahí, no lo voltea.
+      play(0.1 + ChopTuning.newNotchGap + 0.1);
+      expect(w.felled, isEmpty);
+      final h = w.hits[tree.id]!;
+      expect(h.height, closeTo(0.32, 1e-9));
+      expect(h.damage, 1);
+      // Y se termina en la muesca nueva.
+      for (var i = 0; i < need - 1; i++) {
+        play(0.3);
+      }
+      expect(w.felled[tree.id]!.cutHeight, closeTo(0.32, 1e-9));
+    });
+
+    test('mirando desde los ojos: arriba pega alto, abajo al pie', () {
+      final base = Vector3(0.4, _r, 0);
+      double at(double pitchDeg) {
+        final p = pitchDeg * math.pi / 180;
+        final s = _sweep(look: Vector3(math.cos(p), math.sin(p), 0));
+        return s.trunk(base, _up, 0.1, 3)!.height;
+      }
+
+      final up = at(25), level = at(0), down = at(-40);
+      expect(up, greaterThan(level));
+      expect(level, greaterThan(down));
+      // De frente, a la altura de los ojos (dentro del alcance).
+      expect(level, closeTo(
+          math.min(ToolSweep.maxHeight,
+              TravelerBody.feetBelowCenter + TravelerBody.eyeAboveCenter()),
+          1e-4));
+      expect(down, lessThan(0.15));
+      expect(up, ToolSweep.maxHeight);
     });
   });
 }

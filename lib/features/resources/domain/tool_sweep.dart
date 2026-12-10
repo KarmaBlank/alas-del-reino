@@ -39,8 +39,9 @@ class ToolSweep {
   /// Medio arco del barrido (rad): 75° a cada lado.
   static const halfArc = 75 * math.pi / 180;
 
-  /// Altura del tajo sobre los pies: de las rodillas a los hombros.
-  static const minHeight = 0.06, maxHeight = 0.42;
+  /// Altura del tajo sobre los pies: de un poco sobre la raíz a lo que
+  /// alcanza el viajero con el hacha en alto (`ChopTuning.cutMin`/`cutMax`).
+  static const minHeight = 0.05, maxHeight = 0.5;
 
   Vector3 get feet => center - up * TravelerBody.feetBelowCenter;
 

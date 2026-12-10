@@ -8,6 +8,7 @@ import 'package:vector_math/vector_math.dart' as vm;
 
 import '../../flight/domain/flight_state.dart';
 import '../../flight/presentation/follow_camera.dart';
+import '../../player/domain/traveler_body.dart';
 import '../../resources/data/scenery_tree_source.dart';
 import '../../resources/domain/chop_swing.dart';
 import '../../resources/domain/resource_nodes.dart';
@@ -29,6 +30,10 @@ class TalaPhoto {
 
   /// Solo árboles de esta especie (`--foto-tala-especie oak`), o todos.
   static PlantKind? kind;
+
+  /// A qué altura sobre la base pegarle (`--foto-tala-altura 0.4`,
+  /// `recursos.md` §5.13): mira ahí desde los ojos. Null: la de siempre.
+  static double? hitAt;
 
   /// El código de especie de [ResourceNode.species] (pino 0, el resto su
   /// índice + 1, como en `scenery_tree_source.dart`).
@@ -129,11 +134,13 @@ class TalaPhoto {
           _at = _clock;
         }
       case 2:
-        // Mira un poco hacia abajo, al tajo.
+        // Mira a la altura del tajo (§5.13: ahí nace la muesca).
         if (_clock - _at > 0.6) {
           final t = _tree!;
-          final eyeH = 0.17, hitH = t.hitHeight;
-          final d = t.trunkRadius * t.scale + 0.45;
+          final eyeH =
+              TravelerBody.feetBelowCenter + TravelerBody.eyeAboveCenter();
+          final hitH = hitAt ?? t.hitHeight;
+          final d = t.trunkRadius * t.scale + 0.42;
           final want = math.atan2(eyeH - hitH, d);
           game.look(0, (want - game.lookPitch) / FollowCamera.sensitivity);
           _phase = 3;
@@ -144,6 +151,10 @@ class TalaPhoto {
         // Golpes encadenados hasta el 2.º: foto.
         camp.use();
         if (_clock - _chopFrom > ChopSwing.duration * 1 + 0.6) {
+          _log('Mira a ${(hitAt ?? _tree!.hitHeight).toStringAsFixed(2)} u; '
+              'la muesca quedó a '
+              '${camp.cutHeightOf(_tree!.id)?.toStringAsFixed(2) ?? '-'} u '
+              'sobre la base.');
           _shot('golpe_2');
           _phase = 4;
           _at = _clock;
@@ -197,6 +208,9 @@ class TalaPhoto {
         if (cuts != null && cuts.hasTop(_tree!.id)) {
           _felledId = _tree!.id;
           _felledAt = _clock;
+          _log('Cae partido a '
+              '${camp.cutHeightOf(_felledId!)?.toStringAsFixed(2) ?? '-'} u '
+              'sobre la base (el tocón y el pie del tronco).');
           _ms = [];
           _sideView();
           _phase = 10;
@@ -296,11 +310,15 @@ class TalaPhoto {
 
   vm.Vector3 get _side => _tree!.up.cross(_toward!).normalized();
 
+  /// La altura de la muesca o del corte de verdad (§5.13).
+  double get _cutY =>
+      CampController.live?.cutHeightOf(_tree!.id) ?? hitAt ?? _tree!.hitHeight;
+
   /// La cámara cerca de la muesca, de costado y un poco arriba.
   void _closeUp() {
     final t = _tree!;
     final r = t.trunkRadius * t.scale;
-    final cut = t.base + t.up * t.hitHeight;
+    final cut = t.base + t.up * _cutY;
     // De frente a la V (la muesca va entre dos raíces, `recursos.md`
     // §5.11), un poco desde arriba.
     final side = SceneryRenderer.current?.cuts.notchSide(t.id) ?? -_toward!;
@@ -341,7 +359,7 @@ class TalaPhoto {
 
   void _stumpView() {
     final t = _tree!;
-    final cut = t.base + t.up * t.hitHeight;
+    final cut = t.base + t.up * _cutY;
     _eye = cut - _toward! * 0.55 + _side * 0.35 + t.up * 0.5;
     _look = cut;
   }
