@@ -16,6 +16,10 @@ abstract final class ChopTuning {
   /// Ramas, guijarros, matas, bayas y arbustos vuelven al día (§2).
   static const smallRegrow = day;
 
+  /// Fundidos de la fruta del arbusto (s, §5.7.1): se va rápido al
+  /// sacudirlo y vuelve, sin prisa, al recargarse.
+  static const berryFadeOut = 0.35, berryFadeIn = 1.2;
+
   /// Golpes para partir un tronco caído y para deshacer un tronco corto.
   static const splitHits = 4, logHits = 3;
 

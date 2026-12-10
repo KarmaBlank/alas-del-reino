@@ -151,6 +151,19 @@ class _Presence implements SceneryPresence {
   }
 }
 
+/// La fruta de las matas de bayas, para la escenografía (`recursos.md`
+/// §5.7.1): 0 sacudida, 1 puesta, con fundido entre medio.
+class _BerryPresence implements SceneryPresence {
+  _BerryPresence(this.camp);
+  final CampController camp;
+
+  @override
+  int get revision => camp._berryRev;
+
+  @override
+  double scaleOf(int id) => camp._world.berriesShown(id, camp._age);
+}
+
 /// La fase 3 en el juego (`recursos.md`): inventario, barra, recoger,
 /// talar, troncos, fogatas, lechos, antorcha, noche, dormir y reaparecer.
 /// Se engancha al juego como el loop de plumas (`onCampFrame`).
@@ -249,6 +262,13 @@ class CampController implements InventoryUiModel {
   int _presenceWorldRev = -1;
   double _presenceTickAt = 0;
   late final _Presence _presence = _Presence(this);
+  late final _BerryPresence _berryPresence = _BerryPresence(this);
+
+  /// Sube cuando la fruta de alguna mata cambia (§5.7.1).
+  int _berryRev = 0;
+  int _berryWorldRev = -1;
+  bool _berryWasFading = false;
+  double _berryTickAt = -1e9;
   CampView? _view;
   RespawnBook _respawn = RespawnBook();
 
@@ -521,6 +541,7 @@ class CampController implements InventoryUiModel {
         false;
     _treesV2 = SceneryTreeSource(game.flightWorld.sampler);
     SceneryRenderer.presence = _presence;
+    SceneryRenderer.berryPresence = _berryPresence;
     _resetWorld();
     final d = _store.loadWorld(seed);
     if (d != null && coop.session == null) {
@@ -577,6 +598,9 @@ class CampController implements InventoryUiModel {
     _detachTools();
     _view?.dispose();
     _outline?.dispose();
+    if (identical(SceneryRenderer.berryPresence, _berryPresence)) {
+      SceneryRenderer.berryPresence = null;
+    }
     if (identical(SceneryRenderer.presence, _presence)) {
       SceneryRenderer.presence = null;
     }
@@ -693,6 +717,7 @@ class CampController implements InventoryUiModel {
   ResourceNodeSource get _treeSource => _treesV2!;
 
   void _updatePresence() {
+    _updateBerries();
     if (_world.revision != _presenceWorldRev) {
       _presenceWorldRev = _world.revision;
       _presenceRev++;
@@ -705,6 +730,29 @@ class CampController implements InventoryUiModel {
         return;
       }
     }
+  }
+
+  /// La fruta se va al sacudir y vuelve al día (§5.7.1): mientras alguna
+  /// se funde, la capa de las bayas se rehace cada cuadro (solo lo
+  /// cercano); si no, al cambiar el mundo y cada 2 s (por si el reloj
+  /// saltó al dormir).
+  void _updateBerries() {
+    var fading = false;
+    for (final id in _world.berries.keys) {
+      if (_world.berriesFading(id, _age)) {
+        fading = true;
+        break;
+      }
+    }
+    if (fading ||
+        _berryWasFading ||
+        _world.revision != _berryWorldRev ||
+        _clock - _berryTickAt >= 2) {
+      _berryRev++;
+      _berryWorldRev = _world.revision;
+      _berryTickAt = _clock;
+    }
+    _berryWasFading = fading;
   }
 
   void _scan() {
@@ -894,6 +942,13 @@ class CampController implements InventoryUiModel {
         final r = n.trunkRadius * n.scale + _trunkConeExtra;
         consider(_TargetKind.node, n.id, at, r, () => _Target.node(n, at, r));
       } else if (p.show == NodeShow.present) {
+        // El arbusto ya sacudido no se ofrece si no hay nada que hacerle:
+        // su fruta ya no se ve (§5.7.1) y no lleva aviso de estado.
+        if (n.kind == NodeKind.bush &&
+            !_axeInHand &&
+            !_world.canShake(n.id, _age)) {
+          return;
+        }
         final at = n.base + n.up * 0.1;
         consider(_TargetKind.node, n.id, at, n.pickRadius,
             () => _Target.node(n, at, n.pickRadius));
@@ -1523,10 +1578,8 @@ class CampController implements InventoryUiModel {
         final n = t.node!;
         _crouchT = 0;
         if (n.kind == NodeKind.bush) {
-          if (!_world.canShake(n.id, _age)) {
-            _toast('Ya lo sacudiste: mañana tendrá más');
-            return;
-          }
+          // Ya sacudido: sin fruta a la vista y sin aviso (§5.7.1).
+          if (!_world.canShake(n.id, _age)) return;
         } else if (n.kind == NodeKind.tree) {
           _toast(_axeInHand
               ? 'Clic para talar'
@@ -2228,9 +2281,8 @@ class CampController implements InventoryUiModel {
           NodeKind.bush => _world.canShake(n.id, _age)
               ? 'E  Sacudir (${n.hasBerries ? 'bayas y ramas' : 'ramas'})'
                   '${axe ? '  ·  Clic  ${n.isDryBush ? 'Arrancar' : 'Cortar'}' : ''}'
-              : axe
-                  ? 'Clic  ${n.isDryBush ? 'Arrancar' : 'Cortar'} arbusto'
-                  : 'Arbusto (ya sacudido)',
+              // Ya sacudido solo se ofrece con el hacha (§5.7.1).
+              : 'Clic  ${n.isDryBush ? 'Arrancar' : 'Cortar'} arbusto',
           NodeKind.branch => 'E  Recoger rama',
           NodeKind.pebble =>
             Yields.isFlint(rollOf(n.id, 2)) ? 'E  Recoger pedernal' : 'E  Recoger piedra',

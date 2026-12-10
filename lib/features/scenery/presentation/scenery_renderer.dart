@@ -45,6 +45,7 @@ class SceneryRenderer {
     this._rocks,
     this._trees,
     this._bushes,
+    this._berries,
     this._impostors,
     this._measures,
     PreprocessedMaterial cutMaterial,
@@ -64,6 +65,7 @@ class SceneryRenderer {
       ..add(_rocks.root)
       ..add(_trees.root)
       ..add(_bushes.root)
+      ..add(_berries.root)
       ..add(_impostors.root)
       ..add(cuts.root)
       ..add(breaks.root);
@@ -77,11 +79,18 @@ class SceneryRenderer {
 
     _rocks.cutAt = cut;
     _bushes.cutAt = cut;
+    _berries.cutAt = cut;
   }
 
   /// Qué queda en pie (la tala de la fase 3). Se vuelve a preguntar cuando
   /// cambia su `revision`.
   static SceneryPresence? presence;
+
+  /// Cuánto se ve la fruta de cada mata de bayas (`recursos.md` §5.7.1):
+  /// 0 sacudida, 1 puesta. Con su propia [SceneryPresence.revision]: al
+  /// cambiar solo se rehace la capa de las bayas de lo cercano.
+  static SceneryPresence? berryPresence;
+  int _berryRevision = -1;
 
   /// La escenografía del mundo que se ve (para la tala, `recursos.md`
   /// §5.11).
@@ -181,21 +190,32 @@ class SceneryRenderer {
       singleLod: true,
       firstPrototype: treePrototypeCount,
     );
+    // La fruta de las matas de bayas, aparte (`recursos.md` §5.7.1): con el
+    // material de las matas (el mismo viento) y un prototipo por mata; las
+    // que no dan fruta no tienen malla aquí.
+    final berries = InstanceLayer(
+      bushes.material,
+      assets.berries,
+      name: 'berries',
+      singleLod: true,
+      firstPrototype: treePrototypeCount,
+    );
     final impostors = await ImpostorLayer.create(assets.atlas);
-    return SceneryRenderer._(config, obstacles, rocks, trees, bushes,
+    return SceneryRenderer._(config, obstacles, rocks, trees, bushes, berries,
         impostors, assets.measures, await material(-2, -1), assets.treeMeshes);
   }
 
   final PlanetConfig config;
   final SceneryObstacles obstacles;
-  final InstanceLayer _rocks, _trees, _bushes;
+  final InstanceLayer _rocks, _trees, _bushes, _berries;
   final ImpostorLayer _impostors;
   final PlantMeasures _measures;
 
-  Iterable<InstanceLayer> get _layers => [_rocks, _trees, _bushes];
+  Iterable<InstanceLayer> get _layers => [_rocks, _trees, _bushes, _berries];
 
   Iterable<PreprocessedMaterial> get _materials => [
-    for (final l in _layers) l.material,
+    // Las bayas usan el material de las matas.
+    for (final l in [_rocks, _trees, _bushes]) l.material,
     _impostors.material,
     cuts.material,
   ];
@@ -365,6 +385,15 @@ class SceneryRenderer {
     } else if (cutChanged) {
       _applyCut(camera);
     }
+    // La fruta sacudida o que vuelve (`recursos.md` §5.7.1).
+    final berry = berryPresence;
+    _berries.alsoScale = berry;
+    if (berry != null && berry.revision != _berryRevision) {
+      _berryRevision = berry.revision;
+      for (final k in _born.keys) {
+        if (_distance(k, camera) <= _cutReach) _berries.refresh(k, _shown);
+      }
+    }
     _pump(_putBudget, camera);
     _sinceCheck += dt;
     if (_building || _sinceCheck < 0.3) return;
@@ -515,6 +544,8 @@ class SceneryRenderer {
         case 2:
           _bushes.put(k, data.understory, data.understoryIds,
               born: _bushBorn[k] ?? born, tier: tier, presence: p);
+          _berries.put(k, data.understory, data.understoryIds,
+              born: _bushBorn[k] ?? born, tier: tier, presence: p);
           spent += data.understoryCount;
         case 3:
           _impostors.put(k, data.plants, data.plantIds, born: born, presence: p);
@@ -556,6 +587,7 @@ class SceneryRenderer {
       if (_distance(k, camera) > _cutReach) continue;
       _rocks.refresh(k, _shown);
       _bushes.refresh(k, _shown);
+      _berries.refresh(k, _shown);
     }
   }
 
@@ -591,6 +623,7 @@ typedef _Assets = ({
   List<MeshArrays?> treeMeshes,
   List<({MeshData lod0, MeshData lod1})> rocks,
   List<({MeshData lod0, MeshData lod1})> plants,
+  List<({MeshData lod0, MeshData lod1})?> berries,
   ImpostorAtlas atlas,
   PlantMeasures measures,
 });
@@ -616,6 +649,14 @@ _Assets _buildAssets(int seed) {
     ],
     plants: [
       for (final p in plants) (lod0: _meshData(p.lod0), lod1: _meshData(p.lod1)),
+    ],
+    // La fruta de cada mata (§5.7.1 de `recursos.md`), de las matas en adelante.
+    berries: [
+      for (final p in plants.skip(treePrototypeCount))
+        switch (p.berryMesh) {
+          null => null,
+          final m => (lod0: _meshData(m), lod1: _meshData(m)),
+        },
     ],
     // Desde el disco si ya se horneó este mismo bosque (§19).
     atlas: bakeImpostorsCached([

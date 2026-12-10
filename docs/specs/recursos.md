@@ -412,8 +412,8 @@ cuelga de la mano derecha. Todo es fórmula, sin animaciones grabadas:
   rama seca) se sacude con **E** o con **un golpe que no lo corta**
   (el primero de los 2, con hacha o a mano). Suelta **1–2 palos**
   (**2–3** el de rama seca) y, si tiene bayas, **3 bayas**. Luego no
-  suelta nada hasta **1 día de juego** después de la sacudida (el aviso
-  dice «Arbusto (ya sacudido)» y E avisa «mañana tendrá más»); bayas y
+  suelta nada hasta **1 día de juego** después de la sacudida (sin
+  aviso de estado: se ve, §5.7.1); bayas y
   ramas vuelven juntas. El número de palos sale del id y del día (igual
   en todas las PCs). Lo decide el anfitrión con el cambio `bayas`
   (§10.2), que guarda la hora de la sacudida; la clave en el guardado
@@ -430,6 +430,37 @@ cuelga de la mano derecha. Todo es fórmula, sin animaciones grabadas:
 - **Mata de pasto alto**: mantener E 0,5 s (la arranca) o un golpe de
   hacha: fibra 1–2. La hierba de `grass_v2` alrededor **no** se toca en
   esta fase (ver pregunta 2).
+
+#### 5.7.1 La fruta se ve o no (2026-12-09, pedido del dueño)
+
+«Si veo los arbustos, yo veo que no tienen nada, no lo voy a
+sacudir… si ya lo sacudí y me dio bayas, que no salgan las bayas… y
+que el día siguiente pues sí tenga los puntitos de que tiene bayas.»
+
+- La fruta de la mata de bayas es una **malla aparte** de la mata
+  (`PlantVariant.berryMesh`) y va en su **propia capa instanciada**
+  (`berries` en `SceneryRenderer`), con el material de las matas (se
+  mece con el mismo viento). Un prototipo por variante; las matas sin
+  fruta no tienen malla en esa capa. Sin sombra, fuera del reflejo,
+  como las matas: suma un dibujo por variante de mata de bayas con
+  instancias cerca.
+- **Al sacudirla, la fruta se va** con un fundido rápido de
+  **0,35 s** (se achica hacia el pie de la mata) y la mata queda **sin
+  puntitos**. **Vuelve** cuando se recarga (1 día de juego después de
+  la sacudida, como sus ramas, §5.7) con un fundido de **1,2 s**.
+  `ChopTuning.berryFadeOut` / `berryFadeIn`.
+- El estado sale solo de la hora de la sacudida, que ya viaja en el
+  cambio `bayas` y se guarda con la clave `bayas`:
+  `WorldChanges.berriesShown(id, t)` da 0–1 igual en todas las PCs y
+  tras cargar. El invitado con el reloj algo atrasado la ve entera hasta
+  que le llega su hora.
+- **Sin aviso de estado**: el arbusto ya sacudido no dice
+  «(ya sacudido)» ni E avisa «mañana tendrá más». Sin hacha no se
+  ofrece (no hay nada que hacerle); con el hacha ofrece «Clic Cortar
+  arbusto» / «Arrancar». Que se pueda sacudir o no se lee en la mata.
+- La capa de bayas se rehace solo en lo cercano (parches a ≤ 110 u):
+  cada cuadro mientras alguna fruta se funde, al cambiar el mundo y
+  cada 2 s (por si el reloj saltó al dormir).
 
 ### 5.8 Partículas
 

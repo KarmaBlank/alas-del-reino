@@ -105,6 +105,7 @@ class PlantVariant {
     required this.boundsCenter,
     required this.boundsRadius,
     required this.berries,
+    this.berryMesh,
     this.masses = 0,
     this.tiers = 0,
   });
@@ -122,6 +123,11 @@ class PlantVariant {
   final Vector3 boundsCenter;
   final double boundsRadius;
   final bool berries;
+
+  /// La fruta de la mata de bayas, aparte de [lod0] (`recursos.md`
+  /// §5.7.1): se dibuja en su propia capa para que se vaya al sacudir la
+  /// mata y vuelva al día siguiente. Null: sin fruta.
+  final MeshArrays? berryMesh;
 
   /// Masas de la copa (hoja ancha, §16.1) y pisos (pino, §16.2).
   final int masses, tiers;
@@ -444,7 +450,9 @@ class _Grower {
         coarse.append(_clusterCards(tree ? 16 : 5, s.card * (tree ? 1.6 : 1.5)));
     }
     final berries = kind == PlantKind.berryBush;
-    if (berries) fine.append(_berries());
+    // Aparte de la mata (§5.7.1 de `recursos.md`); en el mismo punto de la
+    // tirada que antes, para que la mata salga igual.
+    final berryMesh = berries ? _berries() : null;
     final lod0 = fine.build(), lod1 = coarse.build();
     final (center, radius) = _bounds(lod0);
     return PlantVariant(
@@ -460,6 +468,7 @@ class _Grower {
       boundsCenter: center,
       boundsRadius: radius,
       berries: berries,
+      berryMesh: berryMesh,
       masses: kind.isTree
           ? _blobs.where((b) => !b.core && !b.curtain && !b.loose).length
           : 0,

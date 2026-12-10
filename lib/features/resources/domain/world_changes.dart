@@ -162,6 +162,29 @@ class WorldChanges implements NodeStateView {
   /// Las bayas del arbusto [id] están puestas.
   bool hasBerries(int id, double worldTime) => canShake(id, worldTime);
 
+  /// Cuánto se ve la fruta del arbusto [id] (§5.7.1): 1 puesta, 0 sin
+  /// fruta. Al sacudirlo se va en [ChopTuning.berryFadeOut] y vuelve en
+  /// [ChopTuning.berryFadeIn] cuando se recarga (al día). Sale solo de la
+  /// hora de la sacudida, que viaja en el cambio `bayas` y se guarda: igual
+  /// en todas las PCs. Con el reloj algo atrasado (el invitado) se ve
+  /// entera hasta que le llega su hora.
+  double berriesShown(int id, double worldTime) {
+    final t = berries[id];
+    if (t == null) return 1;
+    final age = worldTime - t;
+    if (age < ChopTuning.smallRegrow) {
+      return (1 - age / ChopTuning.berryFadeOut).clamp(0.0, 1.0);
+    }
+    return ((age - ChopTuning.smallRegrow) / ChopTuning.berryFadeIn)
+        .clamp(0.0, 1.0);
+  }
+
+  /// La fruta del arbusto [id] está a medio fundido (se va o vuelve).
+  bool berriesFading(int id, double worldTime) {
+    final k = berriesShown(id, worldTime);
+    return k > 0 && k < 1;
+  }
+
   /// El arbusto [id] ya se puede sacudir otra vez (pasó un día desde la
   /// última vez, o nunca se sacudió).
   bool canShake(int id, double worldTime) {

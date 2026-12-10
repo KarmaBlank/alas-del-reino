@@ -41,7 +41,7 @@ const farOutEnd = 180.0;
 class InstanceLayer {
   InstanceLayer(
     this.material,
-    List<({MeshData lod0, MeshData lod1})> meshes, {
+    List<({MeshData lod0, MeshData lod1})?> meshes, {
     required String name,
     this.singleLod = false,
     Set<int> shadowLods = const {},
@@ -56,11 +56,15 @@ class InstanceLayer {
         // Con un solo nivel, las mallas del nivel 0 hacen de nivel 1 (el
         // que se va a lo lejos) y el nivel 0 queda sin mallas. El nivel 2
         // es el sustituto de sombra.
-        final geometry = switch (lod) {
-          0 => singleLod ? null : m.lod0,
-          1 => singleLod ? m.lod0 : m.lod1,
-          _ => shadowProxy ? m.lod1 : null,
-        };
+        // Un prototipo sin malla (null) no se dibuja en esta capa (las
+        // matas sin fruta en la de las bayas).
+        final geometry = m == null
+            ? null
+            : switch (lod) {
+                0 => singleLod ? null : m.lod0,
+                1 => singleLod ? m.lod0 : m.lod1,
+                _ => shadowProxy ? m.lod1 : null,
+              };
         if (geometry == null) {
           _slots.add(null);
           continue;
@@ -97,6 +101,10 @@ class InstanceLayer {
   /// Si el objeto del registro en [off] no se dibuja por el suelo picado
   /// (`picar.md` §1). Null: esta capa no lo mira (los árboles).
   bool Function(Float32List records, int off)? cutAt;
+
+  /// Cuánto más se achica el objeto [id], además de lo talado (la fruta
+  /// sacudida, `recursos.md` §5.7.1). Null: nada más.
+  SceneryPresence? alsoScale;
 
   /// Prototipo (de los registros) de la primera malla de [meshes].
   final int firstPrototype;
@@ -167,7 +175,8 @@ class InstanceLayer {
       final proto = prototypeOf(r, off) - firstPrototype;
       if (proto < 0 || proto >= _prototypes) continue;
       if (e.tier == PatchTier.far && r[off + 18] <= farOutEnd) continue;
-      final k = presence?.scaleOf(e.ids[i]) ?? 1.0;
+      var k = presence?.scaleOf(e.ids[i]) ?? 1.0;
+      if (k > 0) k *= alsoScale?.scaleOf(e.ids[i]) ?? 1.0;
       if (k <= 0) continue;
       if (cutAt?.call(r, off) ?? false) continue;
       if (e.tier == PatchTier.detail) {
@@ -177,7 +186,9 @@ class InstanceLayer {
           e.used.add(proto);
         }
       }
-      _slots[_prototypes + proto]!.add(key, r, off, e.born, k);
+      final s1 = _slots[_prototypes + proto];
+      if (s1 == null) continue;
+      s1.add(key, r, off, e.born, k);
       e.used.add(_prototypes + proto);
       final shadow = _slots[2 * _prototypes + proto];
       if (shadow != null && e.tier != PatchTier.far) {
