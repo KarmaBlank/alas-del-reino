@@ -161,6 +161,43 @@ encima de las paredes. Se escala **toda la obra ×1,75**
   menos 16 u. Con 24, «Ya hay 24 obras en este mundo».
 - Una base sin piezas ni fogata se borra sola (v1).
 
+### 4.1 El borde de la base (2026-12-10, «delimita bien el área de la base»)
+
+El dueño no sabía hasta dónde llegaba su base. El borde es el de la
+regla de arriba: la esfera de radio `radio` (16 u + 0,1 u por pieza,
+tope 64 u) alrededor del centro; sobre el suelo, en cada rumbo, donde
+el suelo corta esa esfera (en una loma queda más cerca en planta).
+Dart puro: `BaseBorder` y `BaseCrossing` (`base_border.dart`).
+
+- **Cómo se crea y cómo crece** (sin cambios, ahora dicho en el juego):
+  la base nace con su primera pieza fuera de toda base (o al fundarla
+  junto a una fogata) y su radio crece solo con cada pieza. No hay
+  estandarte ni tótem que mejorar: crecer es construir. (Si el dueño
+  quiere un tótem mejorable, entra como pieza que sube el tope; queda en
+  §14.)
+- **Postes con banderín en el perímetro**, siempre visibles a menos de
+  150 u del borde: un poste de madera de 0,85 u (un poco más alto que el
+  viajero) cada ~6 u del perímetro (al menos 8; 67 con 64 u), con un
+  banderín de tela del color de la base (6 tonos por id). Se arman en un
+  isolate sobre el suelo natural y se rehacen cuando el radio cambia más
+  de 0,2 u (mientras, se ven los de antes). Una malla por base. Las obras
+  que viajan sobre un titán no tienen postes.
+- **Anillo en el suelo con la herramienta de obra**: con el martillo en
+  la mano (también con un plano elegido) o la azada, una cinta clara de
+  0,12 u, levantada 0,07 u, sigue el borde (sin sombra, después de las
+  nubes, como los fantasmas). Aparece y se va en el mismo cuadro que la
+  herramienta.
+- **Aviso al cruzar** (`ui.md` §12, arriba): «Entras a tu base: nombre»
+  y «Sales de tu base», una vez por cruce, con 0,6 u de margen a cada
+  lado de la línea (parado en el borde no se repite). Al cargar o
+  reaparecer no avisa; si la base se borra estando adentro, tampoco.
+- **Minimapa**: una línea del borde sobre el mapa la dibuja `mapa_y_marcas.md`
+  (pedido a esa sesión) con `BuildState.bases` y `radiusOf`.
+- **Pruebas** (`test/features/building/base_border_test.dart`): postes
+  por perímetro; el anillo solo con martillo o azada; el borde a la
+  distancia del radio en un llano y en una loma, sin borde contra un
+  acantilado; el aviso una vez, con margen y no al cargar; las mallas.
+
 ## 5. Piezas y materiales
 
 ### 5.1 Materiales de obra
@@ -216,7 +253,7 @@ las nuevas van al final de `Pieces.all`. Cada pieza tiene **categoría**
 | Escaleras | escalera (madera, sillar) inclinada de un nivel, **escalera de mano** (madera) | celda / borde |
 | Vallas | cerca (v1), valla de tablas, baranda (madera), muro bajo (piedra), poste (madera), columna (sillar) | borde / esquina |
 | Caminos | camino de tierra, de grava, adoquines (piedra), losas (sillar), ladrillo, **concreto** (cemento) | celda pegada al terreno |
-| Muebles y otros | mesa de trabajo, mesa de cantero, horno, cofre, maceta, farol, nido, altar, establo, corral, lecho de paja, banco, mesa | libre / esquina |
+| Muebles y otros | mesa de trabajo, mesa de cantero, horno, telar, yunque, cofre, maceta, farol, nido, altar, establo, corral, lecho de paja, banco, mesa | libre / esquina |
 
 Costos: cada pieza en §15 (tabla de datos de `pieces.dart`); como regla,
 una pared o un suelo cuesta ~2 del material, un bloque ~3, un camino 1.
@@ -652,6 +689,11 @@ en `flutter build windows --release`.
 6. **¿Concreto ya?** → El material (cemento) ya; las piezas de concreto
    de obra, en una pasada siguiente (la loseta de concreto ya está).
 7. **¿Los muebles pisan la grilla?** → Libres, a 0,1 u, como v1.
+8. **¿Estandarte o tótem que agranda la base?** (2026-12-10, §4.1) → No
+   por ahora: el radio crece con las piezas y el borde ya se ve (postes,
+   anillo, aviso). Si el dueño lo quiere, un tótem de tres niveles que
+   sube el tope (64 → 96 → 128 u) sería una pieza más, sin cambiar la
+   regla de las piezas.
 
 ## 15. Datos y pruebas
 

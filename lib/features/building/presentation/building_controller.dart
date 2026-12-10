@@ -31,6 +31,7 @@ import '../../sky/domain/day_cycle.dart';
 import '../../world/presentation/world_game.dart';
 import '../../../core/session/test_mode.dart';
 import '../data/building_store.dart';
+import '../domain/base_border.dart';
 import '../data/obra_probe.dart';
 import '../data/plan_meshes.dart';
 import '../data/piece_records.dart';
@@ -48,6 +49,7 @@ import '../domain/travel.dart';
 import '../domain/walk_surfaces.dart';
 import '../../storage/domain/storage_category.dart';
 import '../../storage/presentation/chest_storage.dart';
+import 'base_border_view.dart';
 import 'building_view.dart';
 import 'stable_helpers.dart';
 
@@ -85,6 +87,7 @@ class BuildingController implements ChestHost {
     camp.workbenchNear = _workbenchNear;
     Crafting.nearStation = _stationNear;
     _hookHammer();
+    game.scene.add(_border.root);
     // Se incuba junto a una fogata (`criaturas.md` §16.5).
     creatures.campfires = () => [
           for (final p in camp.placed)
@@ -105,6 +108,10 @@ class BuildingController implements ChestHost {
       _shownRev = -1;
     }));
   }
+
+  /// El borde de las bases y el aviso al cruzarlo (§4.1).
+  final BaseBorderView _border = BaseBorderView();
+  final BaseCrossing _crossing = BaseCrossing();
 
   final WorldGame game;
   final CoopController coop;
@@ -219,8 +226,19 @@ class BuildingController implements ChestHost {
     _helpedUntil = -1;
   }
 
+  /// El borde de las bases (§4.1): postes, el anillo con el martillo o la
+  /// azada, y «Entras a tu base» / «Sales de tu base» al cruzarlo.
+  void _updateBorder(double dt) {
+    _border.update(dt, _state, game.cameraPosition, game.config,
+        ring: BaseBorder.showsRing(camp.inHand?.id));
+    final notice = _crossing.step(_state, _pos);
+    if (notice != null) camp.say(notice);
+  }
+
   void _resetState() {
     _clearView();
+    _border.clear();
+    _crossing.reset();
     _state = BuildState();
     _authority = _newAuthority();
     _shownRev = -1;
@@ -232,6 +250,8 @@ class BuildingController implements ChestHost {
     if (_worldDirty) _saveWorld();
     if (_playerDirty) _savePlayer();
     _clearView();
+    _border.clear();
+    game.scene.remove(_border.root);
     _view?.dispose();
     _walkers?.dispose();
     game
@@ -289,6 +309,7 @@ class BuildingController implements ChestHost {
     _walkers?.update(
         dt, creatures.party.stable, _stablePosition(), game.cameraPosition);
     _view?.update(dt, game.cameraPosition);
+    _updateBorder(dt);
 
     if (_worldDirty && _clock - _worldSaveAt > 20) {
       _worldSaveAt = _clock;
