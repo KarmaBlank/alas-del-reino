@@ -682,7 +682,11 @@ misma semilla (`RecruitRules.terms`, por el id del aldeano):
 `villagerId`, `villageId`, `villageName`, `name`, `folk` (id de la
 raza), `folkName`, `tint` (ropa), `skin` (piel 0xRRGGBB), `tall` y
 `wide` (cuerpo de su raza, relativos a `PersonMesh`), `trade` («vecino»,
-«comerciante», «hortelano»…) y `way` (la vía). Se dibuja con
+«comerciante», «hortelano»…), `craft` (`RecruitCraft`: huerta, herrería,
+telar o carpintería) y `way` (la vía). El oficio: comerciantes, telar;
+gente de caserío, huerta; razas de montaña y cumbres, casi siempre
+herrería; del bosque, casi siempre carpintería; el resto, por su id. En
+qué estación trabaja cada oficio lo decide la granja. Se dibuja con
 `PersonMesh` como en la aldea: ancho × `wide`, alto × `tall`, cabeza
 teñida con `RecruitLook.headTint(skin)`; todo a la escala de las
 aldeas (× `VillageScale.k`).

@@ -130,7 +130,13 @@ void main() {
       expect(r.wide, folk.girth);
       expect(r.tint, p.tint);
       expect(r.trade, isNotEmpty);
+      expect(r.craft, RecruitRules.craft(world, v, p));
+      if (p.role == VillagerRole.trader) expect(r.craft, RecruitCraft.weaver);
     }
+    final crafts = {
+      for (final (v, p) in recruitable()) RecruitRules.craft(world, v, p),
+    };
+    expect(crafts, hasLength(RecruitCraft.values.length));
     final (r, g, b) = RecruitLook.headTint(RecruitLook.meshSkin);
     expect(r, closeTo(1, 1e-9));
     expect(g, closeTo(1, 1e-9));

@@ -10,6 +10,22 @@ import 'village_progress.dart';
 /// (`aldeas_y_liga.md` §15).
 enum RecruitWay { friendship, payment, mission }
 
+/// Qué sabe fabricar en la base (§15.4); la granja decide en qué
+/// estación trabaja cada oficio.
+enum RecruitCraft {
+  /// Huerta (lo de `granja.md` §9.1).
+  farmer,
+
+  /// Yunque y horno.
+  smith,
+
+  /// Telar.
+  weaver,
+
+  /// Mesa de trabajo.
+  carpenter,
+}
+
 /// Qué pide la misión de un aldeano antes de mudarse (§15.2).
 enum RecruitMissionKind {
   /// Traer [RecruitMission.count] de [RecruitMission.item].
@@ -69,6 +85,7 @@ typedef Recruit = ({
   double tall,
   double wide,
   String trade,
+  RecruitCraft craft,
   RecruitWay way,
 });
 
@@ -109,6 +126,29 @@ abstract final class RecruitRules {
     _ when v.kind == VillageKind.hamlet => 'hortelano',
     _ when p.night => 'sereno',
     _ => 'vecino',
+  };
+
+  /// Su oficio en la base (§15.4): los de caserío y el sereno, la
+  /// huerta; los comerciantes tejen; los de montaña y cumbres, herreros;
+  /// los del bosque, carpinteros; los demás, por su id.
+  static RecruitCraft craft(VillageWorld w, Village v, Villager p) {
+    if (p.role == VillagerRole.trader) return RecruitCraft.weaver;
+    if (v.kind == VillageKind.hamlet) return RecruitCraft.farmer;
+    final folk = folkOf(w, v, p);
+    final h = _hash(p.id);
+    return switch (folk.home) {
+      FolkHome.mountains || FolkHome.peaks when h % 3 != 0 => RecruitCraft.smith,
+      FolkHome.forest when h % 3 != 0 => RecruitCraft.carpenter,
+      _ => RecruitCraft.values[h % RecruitCraft.values.length],
+    };
+  }
+
+  /// Nombre del oficio, neutro (lo dice el panel de la granja).
+  static String craftLabel(RecruitCraft c) => switch (c) {
+    RecruitCraft.farmer => 'huerta',
+    RecruitCraft.smith => 'herrería',
+    RecruitCraft.weaver => 'telar',
+    RecruitCraft.carpenter => 'carpintería',
   };
 
   /// Lo que trae cada raza de su tierra (para el pago).
@@ -277,6 +317,7 @@ abstract final class RecruitRules {
       tall: folk.height,
       wide: folk.girth,
       trade: trade(v, p),
+      craft: craft(w, v, p),
       way: way,
     );
   }
