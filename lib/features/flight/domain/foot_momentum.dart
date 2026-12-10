@@ -89,3 +89,31 @@ abstract final class FootMomentum {
   static double landKeep(double impact) =>
       1 - 0.04 * math.max(0.0, impact - 3).clamp(0.0, 10.0);
 }
+
+/// Deslizarse agachado (`flight.md` «Deslizarse con C», dueño
+/// 2026-12-09: «si vas corriendo y te agachas con la C, que te empieces a
+/// deslizar… si estoy en una pendiente, me voy a ir deslizando»).
+abstract final class FootSlide {
+  /// Rapidez mínima para entrar (corriendo) y bajo la cual se levanta.
+  static const start = 3.2, stop = 1.0;
+
+  /// Roce en llano (u/s²): de correr (4,2) se para en ~2,5 s y ~4 u.
+  static const friction = 1.3;
+
+  /// Cuánto de la gravedad (7 u/s²) empuja por la pendiente: bajando
+  /// 0,3 ya gana rapidez.
+  static const slopePull = 0.8 * 7;
+
+  /// Tope de la rapidez deslizando (u/s).
+  static const maxSpeed = 10.0;
+
+  /// Lo que se puede corregir la dirección (rad/s).
+  static const steer = 1.2;
+
+  /// La rapidez tras [dt] deslizando con pendiente [grade] hacia
+  /// adelante (+ sube, − baja).
+  static double next(double speed, double grade, double dt) {
+    final accel = -friction - slopePull * grade;
+    return (speed + accel * dt).clamp(0.0, maxSpeed);
+  }
+}

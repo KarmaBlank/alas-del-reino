@@ -41,6 +41,9 @@ class MusicController {
   static double? _ambientVolume;
   AmbientLevels? _lastAmbient;
   final StepClock _steps = StepClock();
+
+  /// Roce al deslizarse (`flight.md` «Deslizarse con C»).
+  double _slideRub = 0;
   final math.Random _rng = math.Random(5);
 
   /// Manda un efecto al isolate (`audio.md` §10); sin isolate, nada.
@@ -114,8 +117,18 @@ class MusicController {
           speed > SfxRules.minStepSpeed;
       final cycles =
           s.mounted ? SfxRules.birdCycles : SfxRules.travelerCycles(speed);
-      if (_steps.advance(dt, cycles, moving: moving) > 0) {
+      final sliding = !s.mounted && body.sliding && body.isGrounded;
+      if (_steps.advance(dt, cycles, moving: moving && !sliding) > 0) {
         _footstep(body.position, mounted: s.mounted);
+      }
+      // Deslizando: un roce suave y seguido, más fuerte con la rapidez.
+      _slideRub -= dt;
+      if (sliding && _slideRub <= 0) {
+        _slideRub = 0.11;
+        playSfx(SfxEvent(SfxKind.brush,
+            gain: (0.15 + 0.05 * speed).clamp(0.0, 0.5),
+            pitch: 0.7 + 0.03 * speed,
+            pan: 0.5));
       }
       final wisps = game.windWisps;
       if (wisps != null) {

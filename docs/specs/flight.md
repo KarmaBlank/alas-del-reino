@@ -251,3 +251,30 @@ fijo (1/60 s). Números en `flight/domain/foot_momentum.dart`, pruebas en
   bajo de la coronilla y la pelvis al rodar, y la rapidez bajando.
 - **Pendiente**: la espalda no se curva (el modelo no tiene columna), así
   que la bolita es más grande que la de una persona de verdad.
+
+## Deslizarse con C (2026-12-09, pedido del dueño)
+
+«Si vas corriendo y te agachas con la C, que te empieces a deslizar… si
+estoy en una pendiente, me voy a ir deslizando.» Solo el viajero a pie
+(con «Momentum a pie»); números en `FootSlide` (`foot_momentum.dart`),
+pruebas en `test/features/flight/foot_slide_test.dart`.
+
+- **Entrar**: C a pie en tierra a ≥ 3,2 u/s (corriendo). Caminando, C es
+  agacharse como siempre. En el agua C sigue siendo bucear.
+- **En llano**: se conserva la rapidez que traías y se pierde por roce,
+  1,3 u/s²: desde correr se para en ~2,5 s y ~4 u.
+- **En pendiente**: tira 0,8 de la gravedad (7) por la pendiente: bajando
+  0,3 ya gana rapidez; tope 10 u/s. Sigue mientras mantengas C.
+- **Dirección**: solo se corrige un poco, 1,2 rad/s hacia donde apuntas.
+  Los giros dejan derrape como al correr.
+- **Salir**: soltar C, o bajar de 1 u/s, lo levanta: sigue corriendo con
+  lo que lleve (la curva de «Momentum a pie»). Saltar deslizando conserva
+  el impulso (salto con `hop`).
+- **Cómo se ve**: echado 0,55 rad atrás, 0,07 u más bajo, la pierna
+  izquierda estirada adelante, la derecha doblada debajo y los brazos
+  abiertos. La cámara baja con el agacharse de siempre. Mientras, no se
+  dibuja agachado ni da pasos.
+- **Polvo y sonido**: polvo de los pies cada 0,09 s
+  (`particles.dust`) y un roce suave cada 0,11 s (`SfxKind.brush`, más
+  fuerte con la rapidez). Sin pisadas mientras desliza.
+- **Fotos**: `--foto-correr` suma la vista 11, deslizándose loma abajo.

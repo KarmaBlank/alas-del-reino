@@ -290,6 +290,9 @@ class CampController implements InventoryUiModel {
   Object? _sessionSeen;
 
   double _clock = 0;
+
+  /// Cada cuánto salta polvo deslizando (`flight.md` «Deslizarse con C»).
+  double _slideDust = 0;
   final List<(String, double)> _toastList = [];
 
   // ── Cuadro a cuadro ────────────────────────────────────────────────
@@ -689,6 +692,15 @@ class CampController implements InventoryUiModel {
     _fwd.setFrom(rider.forward);
     _onFoot = !ride.mounted && !ride.mounting;
     _grounded = _onFoot && rider.isGrounded && !rider.inWater;
+    // Deslizando: polvo o pasto que salta de los pies (`flight.md`).
+    if (_onFoot && rider.sliding && rider.isGrounded) {
+      _slideDust -= dt;
+      if (_slideDust <= 0) {
+        _slideDust = 0.09;
+        view.particles
+            .dust(rider.position - _up * 0.1 + rider.forward * 0.12, _up);
+      }
+    }
     // Nadando también se busca, pero solo lo de otros sistemas (montar a
     // la acuática, `criaturas.md` §7.3.6).
     final gate = InteractPicker.gate(

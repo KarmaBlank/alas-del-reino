@@ -14,7 +14,7 @@ import '../domain/flight_world.dart';
 /// `--prueba`, busca un llano abierto y corre de costado a la cámara:
 /// arranca, corre, gira 90° derrapando, salta corriendo, aterriza, frena
 /// y rueda (en cámara lenta × 0,15 para que se vea la bolita); luego baja
-/// una loma si hay. Cada vista se anuncia en `estado.txt` (el script de
+/// una loma si hay, corriendo y deslizándose con C. Cada vista se anuncia en `estado.txt` (el script de
 /// afuera saca la foto) y lo medido va a `medidas.txt`.
 class CorrerPhoto {
   CorrerPhoto._();
@@ -234,6 +234,20 @@ class CorrerPhoto {
         if (t > 4) {
           _log('Bajando la loma: hasta ${_best.toStringAsFixed(2)} u/s '
               '(correr en llano: ${_tuning.runSpeed}).');
+          _best = 0;
+          _next(9);
+        }
+      case 9:
+        // Sigue bajando, ahora deslizándose con C.
+        game
+          ..debugWalk = _tangentTo(up, _dir!)
+          ..crouchHeld = true;
+        _best = math.max(_best, r.speed);
+        if (t > 0.7) _shot('11_deslizando');
+        if (t > 2.5 || (t > 0.5 && !r.sliding)) {
+          _log('Deslizando loma abajo: ${r.sliding ? 'sigue' : 'se levantó'}'
+              ', hasta ${_best.toStringAsFixed(2)} u/s.');
+          game.crouchHeld = false;
           return _end(game);
         }
     }

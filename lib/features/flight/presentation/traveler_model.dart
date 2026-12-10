@@ -160,6 +160,10 @@ class TravelerModel {
   /// torso adelante y la raíz más baja. Lo pone el juego cada cuadro.
   double crouch = 0;
 
+  /// Deslizándose (`flight.md` «Deslizarse con C»): cuerpo bajo y echado
+  /// atrás, una pierna adelante. Mientras, no se dibuja agachado.
+  double _slide = 0, _crouchShown = 0;
+
   /// Paracaídas o caída normal, según cuánto lleva cayendo.
   final FallPose _fallPose = FallPose();
 
@@ -296,6 +300,8 @@ class TravelerModel {
     final swimLean = SwimPose.surfaceLean(_swimMove);
     _tuck = ease(_tuck, (s.tumble > 0 || rolling) ? 1 : 0, rolling ? 28 : 16);
     _back = ease(_back, stepping ? 1 : 0, 16);
+    _slide = ease(_slide, s.sliding && s.isGrounded && !riding ? 1 : 0, 12);
+    _crouchShown = crouch * (1 - _slide);
 
     // Picada: la presión (∝ v²) y qué tan de cabeza va llevan los brazos
     // hacia atrás.
@@ -329,13 +335,19 @@ class TravelerModel {
     // Paso atrás: el cuerpo se echa un poco hacia atrás.
     lean -= 0.3 * _back;
     // Caída normal: casi derecho, un poco adelante; al aterrizar, se dobla.
-    lean += 0.1 * _hop + 0.3 * _land + 0.35 * crouch;
+    lean += 0.1 * _hop + 0.3 * _land + 0.35 * _crouchShown;
+    // Deslizando, echado atrás.
+    lean -= 0.55 * _slide;
     lean += _accLean;
     _place(s, riding ? s.pitchAngle - lean : -lean, riding);
 
     // ── Extremidades ───────────────────────────────────────────────────
     // Caminar/correr: zancada desde la fase de pasos de la física.
-    final ground = (1 - _fall) * (1 - _ride) * (1 - _swim) * (1 - _under);
+    final ground = (1 - _fall) *
+        (1 - _ride) *
+        (1 - _swim) *
+        (1 - _under) *
+        (1 - _slide);
     final phase = _gait;
     final run = _runAmt;
     // La zancada crece con el largo del paso (0,45 rad caminando, ~0,9
@@ -399,6 +411,10 @@ class TravelerModel {
       // Bolita (voltereta, rodada): brazos abrazando las rodillas.
       swing = _mix(swing, -1.3, _tuck * (1 - _fall));
       elbowFwd = _mix(elbowFwd, 1.4, _tuck * (1 - _fall));
+      // Deslizando: brazos abiertos para el equilibrio, uno adelante.
+      abduct = _mix(abduct, 0.75, _slide);
+      swing = _mix(swing, i == 0 ? -0.5 : 0.25, _slide);
+      elbowFwd = _mix(elbowFwd, 0.3, _slide);
 
       _shoulders[i].rotation = vm.Quaternion.axisAngle(_z, side * abduct) *
           vm.Quaternion.axisAngle(_x, swing);
@@ -442,13 +458,17 @@ class TravelerModel {
       legSwing = _mix(legSwing, i == 0 ? -0.4 : 0.15, _hop);
       knee = _mix(knee, 0.6, _hop);
       // Aterrizaje: muslos adelante y rodillas dobladas que se estiran.
-      legSwing += -0.6 * _land - 0.7 * crouch;
-      knee += 1.1 * _land + 1.3 * crouch;
+      legSwing += -0.6 * _land - 0.7 * _crouchShown;
+      knee += 1.1 * _land + 1.3 * _crouchShown;
       // Paso atrás: piernas un poco dobladas.
       knee = _mix(knee, 0.5, _back);
       // Bolita.
       legSwing = _mix(legSwing, -1.7, _tuck * (1 - _fall));
       knee = _mix(knee, 2.3, _tuck * (1 - _fall));
+      // Deslizando: la izquierda estirada adelante, la derecha doblada
+      // debajo.
+      legSwing = _mix(legSwing, i == 0 ? -1.4 : -0.1, _slide);
+      knee = _mix(knee, i == 0 ? 0.15 : 1.9, _slide);
 
       var hipQ = vm.Quaternion.axisAngle(_z, side * spread) *
           vm.Quaternion.axisAngle(_x, legSwing);
@@ -527,7 +547,12 @@ class TravelerModel {
     // se hundan; montado no sube (la pelvis queda en la montura).
     const k = TravelerBody.scale;
     var p = s.position +
-        up * (bob - 0.035 * _ride - 0.025 * _land - 0.05 * crouch) +
+        up *
+            (bob -
+                0.035 * _ride -
+                0.025 * _land -
+                0.05 * _crouchShown -
+                0.07 * _slide) +
         u * TravelerBody.rootLift(_ride);
     // Hecha bolita: el centro de la bolita apoyado en el suelo y el cuerpo
     // girando alrededor de él (no de la pelvis, `RollPose`).

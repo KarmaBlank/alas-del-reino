@@ -1613,9 +1613,14 @@ class WorldGame {
             interact: _interactLatch,
             dodge: _dodgeLatch && _deathT < 0,
             // C montado en una de agua: bucea (`mount.md` §18.4); a pie,
-            // en el agua o buceando, también (`pesca_y_cocina.md` §5.5).
+            // en el agua o buceando, también (`pesca_y_cocina.md` §5.5); a
+            // pie en tierra, corriendo, se desliza (`flight.md`
+            // «Deslizarse con C»).
             descend: crouchHeld &&
-                (_onCreature || _sim.rider.inWater || _sim.rider.isDiving),
+                (_onCreature ||
+                    _sim.rider.inWater ||
+                    _sim.rider.isDiving ||
+                    !_sim.mounted),
           ),
           _clock.step,
         );

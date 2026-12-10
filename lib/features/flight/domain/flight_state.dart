@@ -33,7 +33,11 @@ class FlightState {
     this.impact = 0,
     Vector3? drift,
     this.hop = false,
+    this.sliding = false,
   }) : drift = drift ?? Vector3.zero();
+
+  /// Deslizándose agachado a pie (`flight.md` «Deslizarse con C»).
+  bool sliding;
 
   /// En el aire porque saltó o bajó un escalón a pie (no soltándose del
   /// ave): ahí se conserva la rapidez (`flight.md` «Momentum a pie»).
@@ -141,6 +145,7 @@ class FlightState {
     impact = o.impact;
     drift.setFrom(o.drift);
     hop = o.hop;
+    sliding = o.sliding;
   }
 
   /// Este estado pasa a ser el punto [t] (0..1) entre [a] y [b]: lo que se

@@ -364,6 +364,15 @@ class FlightPhysics {
     final walk = input.walk;
     final mom = t.footMomentum;
     final oldFwd = s.forward.clone();
+    // Deslizarse (§ «Deslizarse con C»): corriendo y C entra; soltar C o
+    // perder rapidez lo levanta. En el agua C sigue siendo bucear.
+    if (mom) {
+      final want = input.descend && !s.inWater && s.dodge <= 0 && s.tumble <= 0;
+      if (!s.sliding && want && s.speed >= FootSlide.start) s.sliding = true;
+      if (s.sliding && (!want || s.speed < FootSlide.stop)) s.sliding = false;
+    } else {
+      s.sliding = false;
+    }
     if (s.dodge <= 0 &&
         input.dodge &&
         s.dodgeCooldown <= 0 &&
@@ -386,6 +395,19 @@ class FlightPhysics {
       // Voltereta: sin control, rodando hasta pararse.
       s.tumble = math.max(0, s.tumble - dt);
       pressed = false;
+    } else if (s.sliding) {
+      // Deslizando: solo se corrige un poco la dirección.
+      if (walk != null) {
+        final up = s.up;
+        final w = walk - up * walk.dot(up);
+        if (w.length > 0.05) {
+          final d = w.normalized();
+          final angle =
+              math.atan2(s.forward.cross(d).dot(up), s.forward.dot(d));
+          final most = FootSlide.steer * dt;
+          _yaw(s, angle.clamp(-most, most));
+        }
+      }
     } else if (walk != null) {
       // En relación a la cámara: el cuerpo gira hacia donde se camina.
       final up = s.up;
@@ -437,7 +459,13 @@ class FlightPhysics {
       }
     }
     if (s.dodge <= 0) {
-      if (mom) {
+      if (s.sliding) {
+        final here = world.surfaceRadius(s.position.normalized());
+        final ahead = world.surfaceRadius(
+            (s.position + s.forward * FootMomentum.slopeProbe).normalized());
+        s.speed = FootSlide.next(
+            s.speed, (ahead - here) / FootMomentum.slopeProbe, dt);
+      } else if (mom) {
         s.speed = FootMomentum.approach(s.speed, target, dt,
             carryAbove: t.runSpeed);
       } else {
@@ -592,6 +620,7 @@ class FlightPhysics {
       s
         ..mode = MotionMode.falling
         ..hop = true
+        ..sliding = false
         ..climb = lift
         ..lift = 0
         ..flapPower = 0
