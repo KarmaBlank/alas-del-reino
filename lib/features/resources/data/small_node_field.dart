@@ -59,6 +59,19 @@ class SmallNodeField implements ResourceNodeSource {
     _chunks.removeWhere((k, _) => !keepKeys.contains(k));
   }
 
+  /// Los trozos de la rejilla alrededor de [p] (otras capas que usan la
+  /// misma rejilla, como los nenúfares de `water.md` §13).
+  Iterable<int> chunkKeysAround(Vector3 p, double radius) =>
+      _chunkKeysAround(p, radius);
+
+  /// Celdas por lado de cada cara del cubo.
+  int get cells => _cells;
+
+  /// Cara y coordenadas (−1..1) de la dirección [d], y al revés.
+  static (int, double, double) faceOf(Vector3 d) => _toFace(d);
+  static Vector3 facePoint(int face, double u, double v) =>
+      _fromFace(face, u, v);
+
   Iterable<int> _chunkKeysAround(Vector3 p, double radius) sync* {
     final dir = p.normalized();
     final (face, u, v) = _toFace(dir);

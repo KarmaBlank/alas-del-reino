@@ -43,6 +43,8 @@ import '../../scenery/presentation/scenery_renderer.dart';
 import '../../sky/domain/day_cycle.dart';
 import '../../world/data/planet_flight_world.dart';
 import '../../world/presentation/world_game.dart';
+import '../../vegetation/data/lily_pad_field.dart';
+import '../../vegetation/presentation/lily_pad_layer.dart';
 import '../data/camp_store.dart';
 import '../domain/local_lights.dart';
 import '../domain/night.dart';
@@ -256,6 +258,9 @@ class CampController implements InventoryUiModel {
   late WorldAuthority _authority = WorldAuthority(_world);
   int? _seed;
   SmallNodeField? _field;
+
+  /// Nenúfares (`water.md` §13).
+  LilyPadLayer? _lilies;
   SceneryTreeSource? _treesV2;
 
   /// Para la escenografía: sube con cada cambio del mundo y, mientras
@@ -534,6 +539,8 @@ class CampController implements InventoryUiModel {
     _view?.dispose();
     _view = CampView(game.scene, game.flightWorld.surfaceRadius);
     _field = SmallNodeField(game.flightWorld.sampler);
+    _lilies?.dispose();
+    _lilies = LilyPadLayer(game.scene, LilyPadField(_field!));
     // Roce de hierbas al pasar (`audio.md` §10.3).
     // Escondite al agacharse (`primera_persona.md` §10).
     game.coverAt = _coverAt;
@@ -605,6 +612,7 @@ class CampController implements InventoryUiModel {
     if (_worldDirty) _saveWorld();
     _detachTools();
     _view?.dispose();
+    _lilies?.dispose();
     _outline?.dispose();
     if (identical(SceneryRenderer.berryPresence, _berryPresence)) {
       SceneryRenderer.berryPresence = null;
@@ -701,6 +709,8 @@ class CampController implements InventoryUiModel {
     view.update(dt, game.cameraPosition, _night,
         torchAt: _torchFlameAt, torchUp: _up, torchLean: _fwd * -0.05);
     view.updateNight(dt, _pos, _night, quality: game.qualityMode.value);
+    _lilies?.update(dt, game.cameraPosition, _pos,
+        (p) => game.waterRipples.height(p, game.worldTime));
     _updateLights(dt);
 
     // Guardados (no en cada cuadro).

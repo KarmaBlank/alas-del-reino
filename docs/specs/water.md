@@ -611,3 +611,52 @@ corriente». Dominio: `liquid/domain/float_sim.dart` (`FloatRules`,
   pendiente (`bow_photo.dart` es de Combate).
 - Pruebas: `float_sim_test.dart` (la corriente lo lleva, en agua quieta
   se mece, la piedra se hunde, la orilla lo frena, determinista).
+
+## 13. Nenúfares (2026-12-09, pedido del dueño)
+
+El dueño quiere «lily pads» en el agua: hojas redondas y planas, a veces
+con flor, en lagos y aguas quietas de poca hondura cerca de la orilla,
+que se mezan con las olas y se aparten al pasar nadando o con la montura.
+Baratos y por semilla.
+
+### 13.1 Dónde (`LilyPadField`, `LilyRules`)
+
+- En la rejilla de lo chico del suelo (`SmallNodeField`, celdas de
+  ~3,2 u, trozos de 16 × 16 en un isolate), capa de ids 30.
+- Por celda, con su propia tirada de la semilla: 35 % de un **grupo**
+  si el agua ahí tiene **0,05–1,4 u** de hondura y casi **sin oleaje**
+  (`swell` ≤ 0,08: lagos, ríos, caletas; también los lagos de montaña,
+  a su nivel). Lo bajo queda cerca de la orilla solo.
+- Cada grupo: 4–9 hojas a menos de 0,7 u de su centro, cada una en agua
+  de 0,05–1,4 u (las que caen en la orilla o en lo hondo no salen);
+  radio 0,08–0,15 u, giro al azar y 20 % con flor.
+- El nivel del agua quieta se guarda con la hoja al armarla: dibujarla
+  no vuelve a muestrear el terreno.
+
+### 13.2 Se mecen y se apartan (`LilyPush`)
+
+- **Olas:** cada hoja suma el alto de las ondas (§11.1,
+  `waterRipples.height`) donde está: se mecen con las estelas, los
+  chapuzones y lo que pasa. Están en agua sin oleaje del mar, así que no
+  hace falta más.
+- **Empuje:** quien está a ras del agua (±0,6 u del nivel; el viajero
+  nadando, o su montura) a menos de **0,55 u** la corre hacia afuera
+  (hasta 0,7 u) y gira un poco; vuelve sola, como un resorte blando
+  (~5 s). Sin física por hoja: un corrimiento y una velocidad, paso fijo
+  de 1/60 s. Es solo visual y local (no viaja por red).
+
+### 13.3 Dibujo (`LilyPadLayer`, `LilyPadMesh`)
+
+- Hoja: disco facetado de 12 caras con su muesca, apenas abombado, borde
+  más oscuro, por las dos caras (se ve desde abajo al bucear). Flor: 12
+  pétalos blancos con punta rosa y centro amarillo.
+- **Dos dibujos** instanciados (hojas, flores), sin sombra y fuera del
+  reflejo. A menos de **40 u** de la cámara; entran y salen con un
+  fundido de escala de 0,4 s (nada aparece de golpe).
+- Solo se reescriben las instancias que se mueven: las de menos de 6 u
+  de quien nada, las que vuelven a su sitio y las que se funden. El
+  conjunto se revisa cada 0,5 s (si te moviste 2 u o llegó un trozo).
+- **Presupuesto:** < 0,15 ms por cuadro (medir en release).
+- Pruebas: `lily_pads_test.dart` (solo en agua quieta y baja, iguales
+  por semilla, pocas flores, se apartan y vuelven, igual a 30 y 60 FPS,
+  mallas chicas).
