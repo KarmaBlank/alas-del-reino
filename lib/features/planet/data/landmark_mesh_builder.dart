@@ -251,8 +251,9 @@ class LandmarkMeshBuilder {
     final e2 = c.cross(e1)..normalize();
     final center = b.vertex(c * (radius + level), up, 0, 0, 0, 1, 0.5, 0.5);
     const segs = 40;
-    // Un poco más grande que la cuenca: el borde queda bajo el terreno.
-    final r = l.radius * 1.02;
+    // Apenas adentro del radio: ahí la cuenca ya está a nivel + labio
+    // (`worldgen.md` §13.3), así que el borde nunca queda en el aire.
+    final r = l.radius * 0.995;
     for (var k = 0; k < segs; k++) {
       final ang = k / segs * 2 * math.pi;
       final d = (c + (e1 * math.cos(ang) + e2 * math.sin(ang)) * (r / radius))

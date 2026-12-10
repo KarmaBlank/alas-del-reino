@@ -331,8 +331,35 @@ Dos clases:
 
 - Hoy toda el agua está a nivel del mar (§9, decisión 3). Esta fase
   agrega **discos de agua planos** a la altura de cada lago (malla de
-  abanico que sigue la orilla, un poco más grande que la cuenca: el
-  terreno tapa el borde).
+  abanico de radio 0,995 r).
+- **El agua nunca flota** (corregido el 2026-12-10; el dueño vio en el
+  tráiler un lago «flotando», como una losa con canto):
+  - La cuenca llega a **nivel + labio** justo en el radio r del agua.
+    El labio mide 0,8 u, y 0,4 u del lado de la salida de la cascada,
+    donde antes el borde bajaba hasta el nivel y el disco quedaba a
+    0,3 u sobre el suelo.
+  - De r a 1,05 r la orilla sube hasta nivel + reborde y después se
+    funde con el terreno como antes.
+  - Después de todos los modificadores, una pasada de **guarda** levanta
+    a nivel + labio lo que otro punto de interés haya hundido entre r y
+    1,05 r. Más afuera, una pendiente de 4:1.
+  - La causa de los −55 u era la poza al pie de una cascada corta, que
+    quedaba pegada al lago de arriba: su cuenca pisaba el borde del lago
+    con su propio fondo.
+  - Test (`atlas_test.dart`) sobre los ~410 lagos de la semilla 42: en
+    120 rumbos, el suelo en el borde del disco (0,995 r) y hasta 1,3 r
+    nunca queda bajo el nivel del agua.
+- **Sin escalones en la franja de fundido**: el relieve chico que vuelve
+  encima de un modificador se mezcla según cuánto levantó el atlas el
+  suelo. Mezcla entre el de la altura original y el de la altura nueva,
+  en 14 u.
+  - Antes saltaba de golpe donde la base cruzaba el nivel del mar: un
+    lecho de río o un bajo dentro de la franja de un lago recibía todo el
+    relieve, y su vecino casi nada.
+  - Eso dejaba paredes de 3–7 u, coloreadas de roca beige por la
+    pendiente.
+  - Test: dentro de la franja de cada lago, el suelo no sube ni baja más
+    de 2,5 u por cada u.
 - Se ven con el material del agua pero **sin la captura del reflejo
   plano** (solo cielo y fresnel): un segundo reflejo costaría otra
   captura. Desde lejos se ven como espejos turquesa.

@@ -434,27 +434,39 @@ class WorldAtlas {
           final r = l.radius;
           final edge = r * 1.05;
           final blendRun = lakeBlend(l);
-          if (dist >= edge + blendRun) continue;
+          if (dist >= edge + blendRun + 14) continue;
+          final level = l.a;
+          final lip = _lip(l, x, y, z, dist);
           var rim = l.c;
           if (l.d > 0) {
-            // La salida: el borde baja hasta el nivel del agua.
-            final dot = _towards(l, x, y, z, dist);
-            rim *= 1 - _smooth(0.9, 0.99, dot);
+            // La salida: el borde baja hasta el labio (la cascada sale ahí).
+            rim *= 1 - _smooth(0.9, 0.99, _towards(l, x, y, z, dist));
           }
-          final level = l.a;
-          final q = math.min(dist / edge, 1.0);
-          final inside = level - l.b + (l.b + rim) * q * q;
+          // La cuenca llega a nivel + labio justo en el radio del agua
+          // (§13.3: el agua nunca flota) y sube hasta el reborde en 1,05 r.
+          // De r al reborde la orilla sube suave (pendiente ≤ 0,3): con
+          // 0,05 r quedaba una banda empinada y oscura alrededor del agua.
+          final top = math.max(rim, lip);
+          final shoreEnd = math.max(edge, r + (top - lip) / 0.3);
+          final double inside;
+          if (dist <= r) {
+            final q = dist / r;
+            inside = level - l.b + (l.b + lip) * q * q;
+          } else {
+            final t = math.min((dist - r) / (shoreEnd - r), 1.0);
+            inside = level + lip + (top - lip) * t;
+          }
           if (l.c <= 0) {
             // Lago cráter: las paredes del volcán ya lo encierran.
             final blend = _smooth(r * 1.3, r * 0.9, dist);
             h = math.max(h, inside) + (inside - math.max(h, inside)) * blend;
-          } else if (dist <= edge) {
+          } else if (dist <= shoreEnd) {
             h = inside;
           } else {
             // Afuera se funde con el terreno en una franja ancha (nunca un
             // escalón ni una terraza plana): pendiente suave de la orilla.
-            final t = _smooth(edge + blendRun, edge, dist);
-            h += (level + rim - h) * t;
+            final t = _smooth(shoreEnd + blendRun, shoreEnd, dist);
+            h += (level + top - h) * t;
           }
         case LandmarkKind.canyon:
           if (dist > l.radius) continue;
@@ -488,7 +500,35 @@ class WorldAtlas {
           break;
       }
     }
+    // Guarda (§13.3): ningún otro modificador (la poza de una cascada
+    // corta, un cañón) deja la orilla de un lago bajo su agua.
+    for (var k = _cellStart[c]; k < end; k++) {
+      final i = _cellIds[k];
+      final l = ls[i] ?? landmark(i);
+      if (l.kind != LandmarkKind.mountainLake) continue;
+      final dist = _dist(x, y, z, l.x, l.y, l.z);
+      final r = l.radius, edge = r * 1.05;
+      if (dist > edge + 40) continue;
+      final lip = _lip(l, x, y, z, dist);
+      // Dentro de la cuenca, su propio perfil (la poza de abajo no la
+      // muerde); afuera, nivel + labio bajando 4:1.
+      final double floor;
+      if (dist <= r) {
+        final q = dist / r;
+        floor = l.a - l.b + (l.b + lip) * q * q;
+      } else {
+        floor = l.a + lip - math.max(0.0, dist - edge) * 4;
+      }
+      if (h < floor) h = floor;
+    }
     return h;
+  }
+
+  /// Cuánto queda la orilla sobre el agua en el radio del lago: 0,8 u, y
+  /// 0,4 u del lado de la salida de la cascada (§13.3).
+  double _lip(Landmark l, double x, double y, double z, double dist) {
+    if (l.d <= 0) return 0.8;
+    return 0.8 - 0.4 * _smooth(0.9, 0.99, _towards(l, x, y, z, dist));
   }
 
   // ---------------------------------------------------------------------
@@ -580,7 +620,8 @@ class WorldAtlas {
   /// Hasta dónde llega un punto de interés (para las celdas).
   double _reach(Landmark l) => switch (l.kind) {
     LandmarkKind.flagshipIsland || LandmarkKind.seaStack => l.radius * 1.3,
-    LandmarkKind.mountainLake => l.radius * 1.05 + lakeBlend(l),
+    // + 14: la orilla suave puede pasar de 1,05 r (reborde de 4 u).
+    LandmarkKind.mountainLake => l.radius * 1.05 + lakeBlend(l) + 14,
     LandmarkKind.canyon || LandmarkKind.waterfall => l.radius + 20,
     _ => l.radius,
   };

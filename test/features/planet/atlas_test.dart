@@ -482,4 +482,61 @@ void main() {
       expect(e.value.last, lessThan(stack ? 8.0 : 9.0), reason: e.key.name);
     }
   });
+
+  // `worldgen.md` §13.3: el agua nunca flota (el dueño vio en el tráiler
+  // un lago «flotando», como una losa con canto, 2026-12-10).
+  test('ningún lago flota: la orilla rodea el agua y sin escalones', () {
+    final sampler = TerrainSampler(config.withAtlas(atlas));
+    final bare = TerrainSampler(config);
+    final r0 = config.radius;
+    var lakes = 0;
+    final floating = <String>[];
+    final walls = <String>[];
+    for (final l in atlas.landmarks) {
+      if (l.kind != LandmarkKind.mountainLake) continue;
+      lakes++;
+      final c = l.direction.normalized();
+      final helper = c.y.abs() < 0.9 ? Vector3(0, 1, 0) : Vector3(1, 0, 0);
+      final e1 = c.cross(helper)..normalize();
+      final e2 = c.cross(e1)..normalize();
+      Vector3 at(double ang, double dist) =>
+          (c + (e1 * math.cos(ang) + e2 * math.sin(ang)) * (dist / r0))
+            ..normalize();
+      double h(TerrainSampler s, Vector3 d) =>
+          s.elevation(d.x, d.y, d.z) * config.maxElevation;
+      // El borde del disco de agua (0,995 r) y la orilla hasta 1,05 r:
+      // nunca bajo el nivel (el punto más bajo de la cuenca lo contiene).
+      var low = double.infinity;
+      for (var k = 0; k < 120; k++) {
+        final a = k / 120 * 2 * math.pi;
+        for (final f in const [0.995, 1.0, 1.025, 1.05]) {
+          low = math.min(low, h(sampler, at(a, l.radius * f)) - l.a);
+        }
+      }
+      if (low < 0) floating.add('lago r=${l.radius.round()}: ${low.toStringAsFixed(2)} u');
+      // Ninguna pared en la cuenca ni en su franja: el suelo no salta
+      // más de 4,5 u por cada u (la guarda baja 4:1 hacia la poza de una
+      // cascada; el terreno sin atlas puede ser más empinado).
+      final far = l.radius * 1.05 + WorldAtlas.lakeBlend(l);
+      for (var k = 0; k < 24; k++) {
+        final a = k / 24 * 2 * math.pi;
+        var prev = h(sampler, at(a, l.radius * 0.8));
+        var prevBare = h(bare, at(a, l.radius * 0.8));
+        for (var dd = l.radius * 0.8 + 1; dd < far; dd += 1) {
+          final d = at(a, dd);
+          final now = h(sampler, d), nowBare = h(bare, d);
+          final jump = (now - prev).abs();
+          if (jump > math.max(4.5, (nowBare - prevBare).abs() * 1.5 + 1)) {
+            walls.add('lago r=${l.radius.round()} a ${(dd / l.radius).toStringAsFixed(2)} r: '
+                '${jump.toStringAsFixed(1)} u');
+          }
+          prev = now;
+          prevBare = nowBare;
+        }
+      }
+    }
+    expect(lakes, greaterThan(300));
+    expect(floating, isEmpty);
+    expect(walls, isEmpty);
+  }, timeout: const Timeout(Duration(minutes: 3)));
 }

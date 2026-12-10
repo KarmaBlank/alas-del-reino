@@ -284,10 +284,10 @@ class TerrainSampler {
         // veía una pared de triángulos en sierra.
         final bank = -2.0 + math.max(0.0, c.weirdness.abs() - width) * 22;
         final riverBed = bank + (1 - flow) * 400;
-        if (riverBed < h) {
-          h = riverBed;
-          bumps = 0;
-        }
+        // El relieve sigue contado aparte (la base queda en cauce − relieve):
+        // sin atlas da lo mismo, y con atlas la orilla de un río dentro de
+        // la franja de un lago ya no salta (`worldgen.md` §13.3).
+        if (riverBed < h) h = riverBed;
       }
 
       // Lagos en las llanuras: hunden algunos bajos bajo el nivel del mar,
@@ -317,12 +317,17 @@ class TerrainSampler {
       final shaped = a.shape(x, y, z, base);
       if (shaped != base || bumps != 0) {
         var detail = bumps;
-        // Lo que el atlas levantó del mar (islas) no tenía relieve.
-        // Entra de a poco en los primeros 14 u: con la rampa normal (0,84 u)
-        // el pie de un farallón o una isla se volvía un escalón de hasta
-        // 17 u en la línea del agua (`worldgen.md` §13.5).
-        if (relief && base <= 0 && shaped > 0) {
-          detail = _bumps(c, wx, wy, wz, shaped) * _smoothstep(0, 14, shaped);
+        // Lo que el atlas levantó (islas del mar, la franja de un lago
+        // sobre un río o un bajo) recibe el relieve de su altura nueva,
+        // mezclado según cuánto subió (14 u). Entra de a poco en los
+        // primeros 14 u sobre el mar: con la rampa normal (0,84 u) el pie
+        // de un farallón se volvía un escalón de hasta 17 u (§13.5). Antes
+        // se elegía uno u otro según la base cruzara el mar, y eso dejaba
+        // paredes de 3–7 u junto a los lagos (§13.3).
+        if (relief && shaped > base) {
+          final lifted =
+              _bumps(c, wx, wy, wz, shaped) * _smoothstep(0, 14, shaped);
+          detail += (lifted - detail) * _smoothstep(0, 14, shaped - base);
         }
         final calm = a.calm(x, y, z);
         h = (shaped + detail * (1 - calm)).clamp(-top, top);

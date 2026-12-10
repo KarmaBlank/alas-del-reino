@@ -30,6 +30,7 @@ import 'features/sky/presentation/cloud_renderer.dart';
 import 'features/weather/presentation/wind_photo.dart';
 import 'features/sky/presentation/sky_photo.dart';
 import 'features/audio/presentation/music_controller.dart';
+import 'features/planet/presentation/lake_photo.dart';
 import 'features/trailer/presentation/trailer_capture.dart';
 import 'features/trailer/presentation/trailer_director.dart';
 import 'features/weather/presentation/leaf_drift_renderer.dart';
@@ -242,6 +243,14 @@ Future<void> main(List<String> args) async {
   if (gustShots >= 0 && gustShots + 1 < args.length) {
     WindPhoto.dir = args[gustShots + 1];
     TestMode.on = true;
+  }
+  // `--foto-lagos <carpeta>`: el lago del tráiler y tres con cascada,
+  // desde la orilla y desde el aire (`worldgen.md` §13.3).
+  final lakeShots = args.indexOf('--foto-lagos');
+  if (lakeShots >= 0 && lakeShots + 1 < args.length) {
+    LakePhoto.dir = args[lakeShots + 1];
+    TestMode.on = true;
+    LakePhoto.start();
   }
   // `--foto-cielo <carpeta>`: el sol de día, al atardecer y al ponerse, y
   // las estrellas y la luna (`lighting.md`, «Sol de verdad y estrellas»).

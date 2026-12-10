@@ -367,6 +367,9 @@ class WorldGame {
   /// Zoom leve al tensar el arco (0–1, `combate.md` §17.3).
   set aimZoom(double v) => _followCamera.aimZoom = v;
 
+  /// Hacia dónde mira la cámara (unitario; el rayo del catalejo).
+  vm.Vector3 get cameraLook => _followCamera.view;
+
   /// Apuntar en 3.ª persona: la cámara sobre el hombro (`combate.md`
   /// §17.9).
   set shoulderAim(double v) => _followCamera.shoulderAim = v;

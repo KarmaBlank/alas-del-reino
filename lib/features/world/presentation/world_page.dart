@@ -105,6 +105,7 @@ import '../../menu/domain/character_sheet.dart';
 import '../../menu/presentation/character_view.dart';
 import '../../menu/presentation/pause_menu_controller.dart';
 import '../../menu/presentation/pause_menu_view.dart';
+import '../../planet/presentation/lake_photo.dart';
 
 /// Pantalla principal: volar sobre el planeta, o verlo desde órbita (Tab).
 class WorldPage extends StatefulWidget {
@@ -383,6 +384,7 @@ class _WorldPageState extends State<WorldPage> {
       CloudPhoto.dir != null ||
       WindPhoto.dir != null ||
       SkyPhoto.dir != null ||
+      LakePhoto.dir != null ||
       StationController.photoDir != null ||
       CoopController.autoCreate ||
       CoopController.autoJoin != null ||
