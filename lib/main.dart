@@ -7,6 +7,7 @@ import 'core/session/test_mode.dart';
 import 'core/session/test_sandbox.dart';
 import 'features/creatures/presentation/doma_photo.dart';
 import 'features/building/presentation/building_controller.dart';
+import 'features/stations/presentation/station_controller.dart';
 import 'features/digging/presentation/dig_controller.dart';
 import 'features/camp/presentation/piedra_photo.dart';
 import 'features/fishing/presentation/nado_photo.dart';
@@ -181,6 +182,13 @@ Future<void> main(List<String> args) async {
     TensionPhoto.dir = args[tension + 1];
     TestMode.on = true;
     TensionPhoto.start();
+  }
+  // `--foto-estaciones <carpeta>`: arma un taller con las cinco estaciones
+  // trabajando y pasa por sus vistas (`estaciones.md` §6).
+  final stations = args.indexOf('--foto-estaciones');
+  if (stations >= 0 && stations + 1 < args.length) {
+    StationController.photoDir = args[stations + 1];
+    TestMode.on = true;
   }
   // `--prueba-obra [carpeta]`: arma la obra de prueba delante, la recorre
   // a pie y montado, escribe `prueba_obra.txt` y pasa por tres vistas

@@ -1,3 +1,6 @@
+import 'dart:io';
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
@@ -177,6 +180,7 @@ class StationController {
     _updateAttend();
     _updateWork(dt);
     _updateLooks(dt);
+    if (photoDir != null) _photo(dt);
 
     if (_dirty && _clock - _saveAt > 20) {
       _saveAt = _clock;
@@ -389,6 +393,164 @@ class StationController {
         revision.value++;
     }
     return true;
+  }
+
+  // ── Fotos (`--foto-estaciones`, `estaciones.md` §6) ────────────────
+
+  /// Carpeta de las fotos; null: sin recorrido.
+  static String? photoDir;
+
+  static const _photoViews = [
+    'taller',
+    'mesa_trabajo',
+    'horno',
+    'telar',
+    'yunque',
+    'mesa_cantero',
+    'panel_horno',
+  ];
+
+  /// Las piezas del taller de prueba: en fila, de frente al sur.
+  static const _photoRow = [
+    ('mesa_trabajo', -1.6),
+    ('horno', -0.8),
+    ('telar', 0.0),
+    ('yunque', 0.8),
+    ('mesa_cantero', 1.6),
+  ];
+
+  double _photoClock = 0, _photoAt = 0, _sparkT = 0;
+  int _photoPhase = 0, _photoView = -1;
+  bool _photoShot = false, _photoHooked = false;
+  int? _photoBase;
+  final Map<String, int> _photoIds = {};
+  vm.Vector3? _eye, _look;
+
+  void _photoWrite(String name, String text) {
+    try {
+      File('$photoDir${Platform.pathSeparator}$name').writeAsStringSync(text);
+    } catch (_) {}
+  }
+
+  void _photo(double dt) {
+    _photoClock += dt;
+    final rider = game.localState.rider;
+    switch (_photoPhase) {
+      case 0:
+        if (_photoClock < 20 || game.localState.mounted || !rider.isGrounded) {
+          return;
+        }
+        final base = _photoBase = building.placeForPhoto([
+          for (final (t, x) in _photoRow) (t, x, 0.0, math.pi),
+          ('cofre', 0.0, 0.9, math.pi),
+        ]);
+        if (base == null) {
+          _photoWrite('estado.txt', 'fin');
+          _photoPhase = 9;
+          return;
+        }
+        for (final p in build.piecesOf(base)) {
+          _photoIds[p.type] = p.id;
+        }
+        final chest = build.chests[_photoIds['cofre']];
+        chest?.add('mena_cobre', 20);
+        chest?.add('mena_hierro', 12);
+        chest?.add('madera', 20);
+        chest?.add('lana', 12);
+        chest?.add('palo', 10);
+        chest?.add('cuero', 6);
+        chest?.add('lingote_hierro', 6);
+        chest?.add('piedra', 12);
+        chest?.add('cuerda', 8);
+        chest?.add('fibra', 8);
+        // Que se conozcan las recetas de cada estación.
+        camp.receive({
+          'mena_cobre': 1,
+          'mena_hierro': 1,
+          'lana': 1,
+          'lingote_hierro': 1,
+          'piedra': 1,
+          'cuerda': 1,
+        });
+        for (final (station, recipe, n) in const [
+          ('horno', 'lingote_hierro', 5),
+          ('horno', 'lingote_cobre', 4),
+          ('yunque', 'hacha_hierro', 1),
+          ('telar', 'tela', 3),
+          ('mesa_trabajo', 'silla_montura', 1),
+          ('mesa_cantero', 'sillar', 6),
+        ]) {
+          _request({'k': 'est_pedir', 'i': _photoIds[station], 'r': recipe,
+              'n': n});
+        }
+        _request({'k': 'est_pedir', 'i': _photoIds['telar'], 'r': 'tela',
+            'n': 1, 'm': 20});
+        for (final (station, _) in _photoRow) {
+          _request({'k': 'est_atender', 'i': _photoIds[station],
+              'w': 'c:foto', 'on': true});
+        }
+        _photoPhase = 1;
+        _photoAt = _photoClock;
+      case 1:
+        if (_photoClock - _photoAt < 3) return;
+        _photoPhase = 2;
+        _photoNext();
+      case 2:
+        final t = _photoClock - _photoAt;
+        if (!_photoShot && t > 2.5) {
+          _photoShot = true;
+          _photoWrite('estado.txt', _photoViews[_photoView]);
+        } else if (t > 4.5) {
+          _photoNext();
+        }
+    }
+    // Chispas y lascas como si alguien golpeara.
+    _sparkT -= dt;
+    if (_photoPhase >= 1 && _sparkT <= 0) {
+      _sparkT = 0.9;
+      _strokeFx(_photoIds['yunque'] ?? -1, Station.anvil);
+      _strokeFx(_photoIds['mesa_cantero'] ?? -1, Station.mason);
+    }
+    if (!_photoHooked) {
+      // La cámara va al armar el cuadro, después de la del viajero.
+      _photoHooked = true;
+      final previous = game.onBuildFrame;
+      game.onBuildFrame = (dt) {
+        previous?.call(dt);
+        final eye = _eye, look = _look;
+        if (eye != null && look != null) {
+          game.followOverride(eye, (look - eye)..normalize(), 1);
+        }
+      };
+    }
+  }
+
+  void _photoNext() {
+    _photoView++;
+    _photoAt = _photoClock;
+    _photoShot = false;
+    final b = build.bases[_photoBase];
+    if (_photoView >= _photoViews.length || b == null) {
+      _eye = _look = null;
+      game.followOverride(null, null, 0);
+      close();
+      _photoWrite('estado.txt', 'fin');
+      _photoPhase = 9;
+      return;
+    }
+    final f = b.frame;
+    final name = _photoViews[_photoView];
+    vm.Vector3 at(double x, double z, double h) => f.toWorld(x, z, h);
+    switch (name) {
+      case 'taller' || 'panel_horno':
+        _eye = at(0, -2.6, 1.2);
+        _look = at(0, 0, 0.2);
+        if (name == 'panel_horno') _open(_photoIds['horno']!);
+      default:
+        final x = _photoRow.firstWhere((e) => e.$1 == name).$2;
+        _eye = at(x + 0.35, -0.8, 0.55);
+        _look = at(x, 0, 0.2);
+    }
   }
 
   // ── Guardado ───────────────────────────────────────────────────────

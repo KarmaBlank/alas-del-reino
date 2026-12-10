@@ -375,6 +375,48 @@ class BuildingController implements ChestHost {
     revision.value++;
   }
 
+  /// `--foto-estaciones` (`estaciones.md` §6): jugando solo, funda una
+  /// base al pie del viajero y pone las piezas [items] (tipo, x, z, giro)
+  /// sobre el suelo, sin pagar. Devuelve la base, o null.
+  int? placeForPhoto(List<(String, double, double, double)> items) {
+    if (coop.session != null) return null;
+    final w = game.flightWorld;
+    final dir = _pos.normalized();
+    final center = dir * w.floorRadius(dir);
+    var seq = _state.seq;
+    final base = _state.nextId;
+    final changes = <Map<String, Object?>>[
+      {
+        'k': 'fundada',
+        'b': base,
+        'c': buildVecJson(center),
+        'u': buildVecJson(dir),
+        'nombre': 'Taller de prueba',
+        's': ++seq,
+      },
+    ];
+    final frame = BuildBase(base, center, dir, '').frame;
+    var id = base + 1;
+    for (final (type, x, z, yaw) in items) {
+      final at = frame.toWorld(x, z);
+      final d = at.normalized();
+      changes.add({
+        'k': 'construida',
+        'i': id++,
+        'b': base,
+        'o': type,
+        'x': x,
+        'z': z,
+        'h': (d * w.floorRadius(d) - center).dot(dir),
+        'g': yaw,
+        'l': true,
+        's': ++seq,
+      });
+    }
+    _applyAll(changes);
+    return base;
+  }
+
   // ── Prueba de obra (§7.2) ──────────────────────────────────────────
 
   /// `--prueba-obra`: arma la obra de prueba, la recorre y saca las vistas.

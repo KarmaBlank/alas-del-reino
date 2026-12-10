@@ -381,6 +381,7 @@ class _WorldPageState extends State<WorldPage> {
       CloudPhoto.dir != null ||
       WindPhoto.dir != null ||
       SkyPhoto.dir != null ||
+      StationController.photoDir != null ||
       CoopController.autoCreate ||
       CoopController.autoJoin != null);
 
