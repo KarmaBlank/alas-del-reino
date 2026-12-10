@@ -64,12 +64,16 @@ class BuildingOverlay extends StatelessWidget {
               ? const SizedBox.shrink()
               : ListenableBuilder(
                   key: ValueKey(p),
-                  listenable: c.revision,
+                  // Al cerrar se borra lo abierto (cofre, alforjas); el
+                  // panel que se va deja de redibujarse para no fundirse
+                  // en blanco.
+                  listenable: _WhileOpen(c.revision, () => c.panel.value == p),
                   builder: (context, _) => switch (p) {
                     BuildPanel.chest => ChestPanel(
                         storage: c.storage,
-                        refresh: Listenable.merge(
-                            [c.revision, c.camp.revision]),
+                        refresh: _WhileOpen(
+                            Listenable.merge([c.revision, c.camp.revision]),
+                            () => c.panel.value == p),
                         onClose: c.closePanel,
                       ),
                     BuildPanel.bags => _ChestPanel(c),
@@ -83,6 +87,30 @@ class BuildingOverlay extends StatelessWidget {
         ),
       ),
     ]);
+  }
+}
+
+/// Pasa los avisos de [source] solo mientras [open] diga que sí.
+class _WhileOpen implements Listenable {
+  _WhileOpen(this.source, this.open);
+  final Listenable source;
+  final bool Function() open;
+  final _wrapped = <VoidCallback, VoidCallback>{};
+
+  @override
+  void addListener(VoidCallback listener) {
+    void gated() {
+      if (open()) listener();
+    }
+
+    _wrapped[listener] = gated;
+    source.addListener(gated);
+  }
+
+  @override
+  void removeListener(VoidCallback listener) {
+    final gated = _wrapped.remove(listener);
+    if (gated != null) source.removeListener(gated);
   }
 }
 
