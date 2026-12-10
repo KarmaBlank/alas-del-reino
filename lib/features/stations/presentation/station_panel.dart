@@ -27,72 +27,82 @@ class _StationPanelState extends State<StationPanel> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-        listenable: Listenable.merge(
-            [c.revision, c.opened, c.camp.revision, c.building.revision]),
-        builder: (context, _) {
-          final id = c.opened.value;
-          final kind = id == null ? null : StationState.stationOf(c.build, id);
-          if (id == null || kind == null) return const SizedBox.shrink();
-          final k = UiScale.of(context);
-          final recipes = c.knownOf(kind);
-          final chosen = recipes.contains(_chosen)
-              ? _chosen
-              : (recipes.isEmpty ? null : recipes.first);
-          final q = c.state.queues[id];
-          return UiPanel(
-            open: true,
-            title: StationRules.nameOf(kind),
-            closeHint: 'Esc cerrar',
-            onClose: c.close,
-            maxWidth: 980,
-            maxHeight: 720,
-            child: SingleChildScrollView(
-              child: Column(
+    listenable: Listenable.merge([
+      c.revision,
+      c.opened,
+      c.camp.revision,
+      c.building.revision,
+    ]),
+    // Entra con UiEnter, como el inventario (`ui.md` R7).
+    builder: (context, _) => _panel(context),
+  );
+
+  Widget _panel(BuildContext context) {
+    final id = c.opened.value;
+    final kind = id == null ? null : StationState.stationOf(c.build, id);
+    if (id == null || kind == null) {
+      return const SizedBox.shrink();
+    }
+    final k = UiScale.of(context);
+    final recipes = c.knownOf(kind);
+    final chosen = recipes.contains(_chosen)
+        ? _chosen
+        : (recipes.isEmpty ? null : recipes.first);
+    final q = c.state.queues[id];
+    return UiPanel(
+      key: ValueKey(id),
+      open: true,
+      title: StationRules.nameOf(kind),
+      closeHint: 'Esc cerrar',
+      onClose: c.close,
+      maxWidth: 980,
+      maxHeight: 720,
+      child: UiEnter(
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      SizedBox(
-                        width: 300 * k,
-                        child: _recipes(recipes, chosen, k),
-                      ),
-                      SizedBox(width: UiSpace.lg * k),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (chosen != null) _detail(chosen, k),
-                            SizedBox(height: UiSpace.md * k),
-                            _queue(q, k),
-                          ],
-                        ),
-                      ),
-                    ],
+                  SizedBox(width: 300 * k, child: _recipes(recipes, chosen, k)),
+                  SizedBox(width: UiSpace.lg * k),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (chosen != null) _detail(chosen, k),
+                        SizedBox(height: UiSpace.md * k),
+                        _queue(q, k),
+                      ],
+                    ),
                   ),
-                  SizedBox(height: UiSpace.md * k),
-                  _tray(q, k),
-                  const UiKeyLegend([
-                    ('Clic', 'encargar 1'),
-                    ('Mayús+clic', 'encargar 5'),
-                    ('Clic der. en receta', 'mantener 20'),
-                    ('Clic der. en pedido', 'cancelarlo'),
-                  ]),
                 ],
               ),
-            ),
-          );
-        },
-      );
+              SizedBox(height: UiSpace.md * k),
+              _tray(q, k),
+              const UiKeyLegend([
+                ('Clic', 'encargar 1'),
+                ('Mayús+clic', 'encargar 5'),
+                ('Clic der. en receta', 'mantener 20'),
+                ('Clic der. en pedido', 'cancelarlo'),
+              ]),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   Widget _recipes(List<Recipe> recipes, Recipe? chosen, double k) {
     if (recipes.isEmpty) {
       return Text(
-          'Aún no conoces recetas de aquí: recoge materiales nuevos para '
-          'aprenderlas.',
-          style: UiText.detail(k));
+        'Aún no conoces recetas de aquí: recoge materiales nuevos para '
+        'aprenderlas.',
+        style: UiText.detail(k),
+      );
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -125,25 +135,33 @@ class _StationPanelState extends State<StationPanel> {
                         ? UiColors.paperDeep
                         : const Color(0x00000000),
                     border: Border.all(
-                        color: r == chosen
-                            ? UiColors.gold
-                            : const Color(0x00000000),
-                        width: 2 * k),
+                      color: r == chosen
+                          ? UiColors.gold
+                          : const Color(0x00000000),
+                      width: 2 * k,
+                    ),
                   ),
-                  child: Row(children: [
-                    ItemIcon(r.result, size: 34 * k),
-                    SizedBox(width: 8 * k),
-                    Expanded(
-                      child: Text(
+                  child: Row(
+                    children: [
+                      ItemIcon(r.result, size: 34 * k),
+                      SizedBox(width: 8 * k),
+                      Expanded(
+                        child: Text(
                           r.count > 1
                               ? '${Items.of(r.result).name} ×${r.count}'
                               : Items.of(r.result).name,
-                          style: UiText.body(k,
-                              color: ok ? UiColors.ink : UiColors.missing)),
-                    ),
-                    Text('${StationRules.secondsOf(r).round()} s',
-                        style: UiText.detail(k)),
-                  ]),
+                          style: UiText.body(
+                            k,
+                            color: ok ? UiColors.ink : UiColors.missing,
+                          ),
+                        ),
+                      ),
+                      Text(
+                        '${StationRules.secondsOf(r).round()} s',
+                        style: UiText.detail(k),
+                      ),
+                    ],
+                  ),
                 ),
               );
             },
@@ -157,40 +175,46 @@ class _StationPanelState extends State<StationPanel> {
       r.ingredients.entries.every((e) => c.available(e.key) >= e.value);
 
   Widget _detail(Recipe r, double k) => Container(
-        padding: EdgeInsets.all(UiSpace.md * k),
-        decoration: BoxDecoration(
-          color: UiColors.paperDeep.withValues(alpha: 0.5),
-          borderRadius: BorderRadius.circular(UiRadius.md * k),
-          border: Border.all(color: UiColors.inkSoft, width: 1.2 * k),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(Items.of(r.result).name, style: UiText.subtitle(k)),
-            SizedBox(height: UiSpace.xs * k),
-            for (final e in r.ingredients.entries)
-              Padding(
-                padding: EdgeInsets.symmetric(vertical: 1.5 * k),
-                child: Row(children: [
-                  ItemIcon(e.key, size: 24 * k),
-                  SizedBox(width: 6 * k),
-                  Text(
-                    '${Items.of(e.key).name}  ${c.available(e.key)} / '
-                    '${e.value}',
-                    style: UiText.detail(k,
-                        color: c.available(e.key) >= e.value
-                            ? UiColors.ink
-                            : UiColors.ember),
+    padding: EdgeInsets.all(UiSpace.md * k),
+    decoration: BoxDecoration(
+      color: UiColors.paperDeep.withValues(alpha: 0.5),
+      borderRadius: BorderRadius.circular(UiRadius.md * k),
+      border: Border.all(color: UiColors.inkSoft, width: 1.2 * k),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(Items.of(r.result).name, style: UiText.subtitle(k)),
+        SizedBox(height: UiSpace.xs * k),
+        for (final e in r.ingredients.entries)
+          Padding(
+            padding: EdgeInsets.symmetric(vertical: 1.5 * k),
+            child: Row(
+              children: [
+                ItemIcon(e.key, size: 24 * k),
+                SizedBox(width: 6 * k),
+                Text(
+                  '${Items.of(e.key).name}  ${c.available(e.key)} / '
+                  '${e.value}',
+                  style: UiText.detail(
+                    k,
+                    color: c.available(e.key) >= e.value
+                        ? UiColors.ink
+                        : UiColors.ember,
                   ),
-                ]),
-              ),
-            SizedBox(height: 4 * k),
-            Text('Cuenta tu mochila y los cofres de la base',
-                style: UiText.detail(k)),
-          ],
+                ),
+              ],
+            ),
+          ),
+        SizedBox(height: 4 * k),
+        Text(
+          'Cuenta tu mochila y los cofres de la base',
+          style: UiText.detail(k),
         ),
-      );
+      ],
+    ),
+  );
 
   Widget _queue(StationQueue? q, double k) {
     final orders = q?.orders ?? const <StationOrder>[];
@@ -198,20 +222,21 @@ class _StationPanelState extends State<StationPanel> {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        UiSectionTitle(
-            'Cola  ${orders.length} / ${StationRules.maxOrders}'),
+        UiSectionTitle('Cola  ${orders.length} / ${StationRules.maxOrders}'),
         SizedBox(height: UiSpace.xs * k),
-        if (orders.isEmpty)
-          Text('Nada encargado', style: UiText.detail(k)),
-        for (final o in orders) _orderRow(q!, o, k),
+        if (orders.isEmpty) Text('Nada encargado', style: UiText.detail(k)),
+        // Solo la orden nueva entra animada (id estable).
+        for (final o in orders)
+          UiEnter(key: ValueKey(o.id), child: _orderRow(q!, o, k)),
         if (q != null && q.speed > 0)
           Padding(
             padding: EdgeInsets.only(top: UiSpace.xs * k),
             child: Text(
-                q.workers.any(StationRules.isHelper)
-                    ? 'Trabajando, con ayuda'
-                    : 'Trabajando',
-                style: UiText.detail(k, color: UiColors.moss)),
+              q.workers.any(StationRules.isHelper)
+                  ? 'Trabajando, con ayuda'
+                  : 'Trabajando',
+              style: UiText.detail(k, color: UiColors.moss),
+            ),
           ),
       ],
     );
@@ -229,29 +254,35 @@ class _StationPanelState extends State<StationPanel> {
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(UiRadius.sm * k),
           border: Border.all(
-              color: current ? UiColors.gold : UiColors.inkFaint,
-              width: 1.2 * k),
+            color: current ? UiColors.gold : UiColors.inkFaint,
+            width: 1.2 * k,
+          ),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Row(children: [
-              ItemIcon(r?.result ?? o.recipe, size: 26 * k),
-              SizedBox(width: 6 * k),
-              Expanded(
-                child: Text(
+            Row(
+              children: [
+                ItemIcon(r?.result ?? o.recipe, size: 26 * k),
+                SizedBox(width: 6 * k),
+                Expanded(
+                  child: Text(
                     o.keep == null
                         ? '${Items.of(r?.result ?? o.recipe).name}  ×${o.left}'
                         : '${Items.of(r?.result ?? o.recipe).name}  '
-                            'mantener ${o.keep} · hay '
-                            '${StationState.haveOf(c.build, q, o)}',
-                    style: UiText.body(k)),
-              ),
-              if (waiting)
-                Text('Faltan materiales',
-                    style: UiText.detail(k, color: UiColors.ember)),
-            ]),
+                              'mantener ${o.keep} · hay '
+                              '${StationState.haveOf(c.build, q, o)}',
+                    style: UiText.body(k),
+                  ),
+                ),
+                if (waiting)
+                  Text(
+                    'Faltan materiales',
+                    style: UiText.detail(k, color: UiColors.ember),
+                  ),
+              ],
+            ),
             if (current) ...[
               SizedBox(height: 4 * k),
               _bar(q.unit!.progress, k),
@@ -263,34 +294,38 @@ class _StationPanelState extends State<StationPanel> {
   }
 
   Widget _bar(double p, double k) => ClipRRect(
-        borderRadius: BorderRadius.circular(3 * k),
-        child: SizedBox(
-          height: 7 * k,
-          child: Stack(children: [
-            Positioned.fill(child: ColoredBox(color: UiColors.paperDeep)),
-            FractionallySizedBox(
-              widthFactor: p.clamp(0.0, 1.0),
-              child: const ColoredBox(color: UiColors.gold),
-            ),
-          ]),
-        ),
-      );
+    borderRadius: BorderRadius.circular(3 * k),
+    child: SizedBox(
+      height: 7 * k,
+      child: Stack(
+        children: [
+          Positioned.fill(child: ColoredBox(color: UiColors.paperDeep)),
+          FractionallySizedBox(
+            widthFactor: p.clamp(0.0, 1.0),
+            child: const ColoredBox(color: UiColors.gold),
+          ),
+        ],
+      ),
+    ),
+  );
 
   Widget _tray(StationQueue? q, double k) {
     final tray = q?.tray ?? const <String, int>{};
     if (tray.isEmpty) return const SizedBox.shrink();
     return Padding(
       padding: EdgeInsets.only(bottom: UiSpace.sm * k),
-      child: Row(children: [
-        Text('Bandeja', style: UiText.subtitle(k)),
-        SizedBox(width: UiSpace.sm * k),
-        for (final e in tray.entries) ...[
-          ItemIcon(e.key, size: 28 * k),
-          Text(' ${e.value}  ', style: UiText.body(k)),
+      child: Row(
+        children: [
+          Text('Bandeja', style: UiText.subtitle(k)),
+          SizedBox(width: UiSpace.sm * k),
+          for (final e in tray.entries) ...[
+            ItemIcon(e.key, size: 28 * k),
+            Text(' ${e.value}  ', style: UiText.body(k)),
+          ],
+          const Spacer(),
+          UiButton(label: 'Recoger', primary: true, onTap: c.collect),
         ],
-        const Spacer(),
-        UiButton(label: 'Recoger', primary: true, onTap: c.collect),
-      ]),
+      ),
     );
   }
 }
