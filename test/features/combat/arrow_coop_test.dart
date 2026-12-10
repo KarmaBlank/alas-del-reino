@@ -23,14 +23,6 @@ void main() {
     return null;
   }
 
-  List<ArrowHit> run(ArrowFlight f, double secs) {
-    final hits = <ArrowHit>[];
-    for (var t = 0.0; t < secs; t += dt) {
-      hits.addAll(f.step(dt, ground: ground, solid: trunk));
-    }
-    return hits;
-  }
-
   test('la flecha va y vuelve por la red sin cambiar', () {
     final f = ArrowFlight();
     final a = f.shoot(Vector3(0, r + 1, 0), Vector3(1, 0.2, 0.1), 0.7)
@@ -51,14 +43,13 @@ void main() {
     final other = ArrowFlight();
     final a = shooter.shoot(Vector3(0, r + 0.2, 0), Vector3(1, 0.05, 0), 1);
     other.adopt(Arrow.fromJson(wire({...a.toJson(), 'o': '1'})));
-    for (var i = 0; i < 20; i++) {
-      shooter.step(dt, ground: ground, solid: trunk);
-      other.step(dt, ground: ground, solid: trunk);
-      if (shooter.arrows.isEmpty) break;
+    final h1 = <ArrowHit>[], h2 = <ArrowHit>[];
+    for (var i = 0; i < 120; i++) {
+      h1.addAll(shooter.step(dt, ground: ground, solid: trunk));
+      h2.addAll(other.step(dt, ground: ground, solid: trunk));
       expect(other.arrows.single.position.distanceTo(a.position),
           lessThan(1e-9));
     }
-    final h1 = run(shooter, 2), h2 = run(other, 2);
     expect(h1.single.surface, ArrowSurface.wood);
     expect(h2.single.surface, ArrowSurface.wood);
     expect(h2.single.at.distanceTo(h1.single.at), lessThan(1e-9));

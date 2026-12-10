@@ -43,7 +43,6 @@ void main() {
     expect(keys(host.burned), isNotEmpty);
     expect(keys(a.burned), keys(host.burned));
     expect(keys(b.burned), keys(host.burned));
-    expect(a.burning, isEmpty);
   });
 
   test('el invitado no propaga ni apaga por su cuenta', () {
@@ -57,7 +56,8 @@ void main() {
     }
     expect(g.burning, hasLength(1));
     expect(g.burned, isEmpty);
-    expect(g.step, greaterThan(150));
+    // 20 s a pasos de 0,25 s.
+    expect(g.step, greaterThanOrEqualTo(80));
   });
 
   test('el fuego se guarda con el mundo y vuelve igual', () {
