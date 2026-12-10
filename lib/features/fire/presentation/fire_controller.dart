@@ -10,10 +10,19 @@ import 'fire_view.dart';
 /// El fuego en el mundo (`fuego.md`): el campo de celdas, lo que arde en
 /// cada punto (bioma, árboles, agua y bases) y su vista. Avanza con el
 /// cuadro del campamento.
+///
+/// Coop (`fuego.md` §6): manda el anfitrión. Él simula y manda lo que
+/// prende y se apaga (`f8fuego`); el invitado solo lo aplica y le pide
+/// prender (`f8prende`). Se guarda con el mundo y viaja en `f3mundo`.
 class FireController {
   FireController(this.game, this.camp) {
     game.scene.add(view.root);
     camp.frameHooks.add(_frame);
+    final prev = camp.coop.onGame;
+    camp.coop.onGame = (from, data) {
+      if (!_onGame(from, data)) prev?.call(from, data);
+    };
+    camp.worldExtra('fuego', save: () => _field?.toJson(), load: _load);
   }
 
   final WorldGame game;
@@ -41,6 +50,28 @@ class FireController {
   /// Cuánto más allá del radio de una base no entra el fuego (u, §4).
   static const baseMargin = 2.0;
 
+  /// Lo guardado que llegó antes que el planeta.
+  Map<String, Object?>? _pending;
+
+  void _load(Object? json) {
+    final j = (json as Map?)?.cast<String, Object?>();
+    final f = _field;
+    if (f == null) {
+      _pending = j;
+      return;
+    }
+    if (j == null) {
+      f.reset();
+    } else {
+      f.loadJson(j);
+    }
+  }
+
+  bool get _guest {
+    final s = camp.coop.session;
+    return s != null && !s.isHost;
+  }
+
   void _frame(double dt) {
     _time += dt;
     final seed = game.planetSeed;
@@ -48,8 +79,13 @@ class FireController {
     if (_seed != seed) {
       _seed = seed;
       _field = FireField(seed: seed, fuelAt: _fuelAt, toGround: _toGround);
+      final p = _pending;
+      _pending = null;
+      if (p != null) _field!.loadJson(p);
     }
     final f = _field!;
+    f.follower = _guest;
+    _send(f);
     final arrows = burningArrows?.call() ?? const <vm.Vector3>[];
     if (!f.active && f.burned.isEmpty && arrows.isEmpty) {
       f.update(dt);
@@ -67,9 +103,54 @@ class FireController {
   double rainNear(vm.Vector3 p) => rainAt?.call(p) ?? 0;
 
   /// Prende el suelo en [p] (una flecha encendida que cae). true si
-  /// prendió algo.
-  bool ignite(vm.Vector3 p) =>
-      _field?.ignite(p, rain: rainNear(p)) ?? false;
+  /// prendió algo. El invitado se lo pide al anfitrión y dice que sí si
+  /// aquí hay qué arda.
+  bool ignite(vm.Vector3 p) {
+    final f = _field;
+    if (f == null) return false;
+    final s = camp.coop.session;
+    if (s != null && !s.isHost) {
+      final rain = rainNear(p);
+      if (rain >= FireField.rainDouses) return false;
+      final g = _toGround(p.clone());
+      if (_fuelAt(g) == FireFuel.none) return false;
+      s.sendGame({'k': 'f8prende', 'p': [p.x, p.y, p.z]});
+      return true;
+    }
+    final lit = f.ignite(p, rain: rainNear(p));
+    if (lit) _send(f);
+    return lit;
+  }
+
+  /// El anfitrión manda lo que cambió (y marca el mundo para guardar).
+  void _send(FireField f) {
+    if (f.follower) return;
+    final e = f.takeEvents();
+    if (e.isEmpty) return;
+    camp.markWorldDirty();
+    camp.coop.session?.sendGame({'k': 'f8fuego', 's': f.step, 'e': e});
+  }
+
+  bool _onGame(int from, Map<String, Object?> d) {
+    final k = d['k'];
+    if (k is! String || !k.startsWith('f8')) return false;
+    final s = camp.coop.session;
+    final f = _field;
+    if (s == null || f == null) return true;
+    switch (k) {
+      case 'f8prende':
+        if (!s.isHost) return true;
+        final p = (d['p'] as List?)?.cast<num>();
+        if (p == null || p.length < 3) return true;
+        ignite(vm.Vector3(
+            p[0].toDouble(), p[1].toDouble(), p[2].toDouble()));
+      case 'f8fuego':
+        if (s.isHost) return true;
+        f.applyEvents((d['e'] as List?) ?? const [],
+            (d['s'] as num?)?.toInt() ?? f.step);
+    }
+    return true;
+  }
 
   /// Lo que prende las flechas a ≤ [r] de [p]: las fogatas colocadas y
   /// las celdas que arden (`fuego.md` §5).

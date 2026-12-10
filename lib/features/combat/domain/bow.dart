@@ -223,16 +223,45 @@ class ArrowFlight {
   }
 
   /// Recoge las clavadas en madera a ≤ [r] de [p]: cuántas.
-  int pickNear(Vector3 p, double r) {
-    var n = 0;
+  int pickNear(Vector3 p, double r) => pickedNear(p, r).length;
+
+  /// Como [pickNear], pero dice cuáles (dueño e id), para mandarlo por el
+  /// coop (§18.30).
+  List<(String, int)> pickedNear(Vector3 p, double r) {
+    final out = <(String, int)>[];
     for (final a in arrows) {
       if (a.lodged && !a.done && a.position.distanceTo(p) <= r) {
         a.done = true;
-        n++;
+        out.add((a.owner, a.id));
       }
     }
-    if (n > 0) arrows.removeWhere((a) => a.done);
-    return n;
+    if (out.isNotEmpty) arrows.removeWhere((a) => a.done);
+    return out;
+  }
+
+  /// La flecha [id] de [owner] (null si ya no está).
+  Arrow? find(String owner, int id) {
+    for (final a in arrows) {
+      if (a.id == id && a.owner == owner) return a;
+    }
+    return null;
+  }
+
+  /// Pone la flecha de otro jugador (`coop.md`, §18.30): la de su disparo,
+  /// que aquí se simula con la misma física, o la que quedó clavada. Si
+  /// ya estaba, la reemplaza.
+  void adopt(Arrow a) {
+    arrows.removeWhere((b) => b.id == a.id && b.owner == a.owner);
+    if (arrows.length >= maxArrows) arrows.removeAt(0);
+    arrows.add(a);
+  }
+
+  /// Saca las flechas [ids] (dueño e id): las recogió alguien.
+  int removeAll(Iterable<(String, int)> ids) {
+    final set = ids.toSet();
+    final before = arrows.length;
+    arrows.removeWhere((a) => set.contains((a.owner, a.id)));
+    return before - arrows.length;
   }
 
   /// Las clavadas en madera, para guardarlas (`coop.md`).

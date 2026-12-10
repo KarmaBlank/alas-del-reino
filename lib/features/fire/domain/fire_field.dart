@@ -90,6 +90,51 @@ class FireField {
 
   /// Pasos dados desde que nació el campo.
   int step = 0;
+
+  /// Sigue a otro (el invitado del coop, §6): no propaga ni apaga por su
+  /// cuenta; solo aplica los cambios del anfitrión ([applyEvents]) y deja
+  /// correr el reloj.
+  bool follower = false;
+
+  /// Lo que cambió desde el último [takeEvents] (el anfitrión lo manda):
+  /// `[0, clave, x, y, z, combustible, resto, saltos]` cuando prende una
+  /// celda y `[1, clave, paso]` cuando se apaga.
+  final List<List<num>> _events = [];
+
+  /// Los cambios acumulados, y los olvida.
+  List<List<num>> takeEvents() {
+    final out = List.of(_events);
+    _events.clear();
+    return out;
+  }
+
+  /// Aplica los cambios del anfitrión, que iba en el paso [hostStep].
+  void applyEvents(List<Object?> events, int hostStep) {
+    for (final e in events.cast<List>()) {
+      final key = (e[1] as num).toInt();
+      if ((e[0] as num).toInt() == 0) {
+        burned.remove(key);
+        burning[key] = FireCell(
+          key,
+          Vector3((e[2] as num).toDouble(), (e[3] as num).toDouble(),
+              (e[4] as num).toDouble()),
+          FireFuel.values[(e[5] as num).toInt()],
+          (e[6] as num).toDouble(),
+          (e[7] as num).toInt(),
+        );
+      } else {
+        final c = burning.remove(key);
+        if (c != null) {
+          burned[key] = (center: c.center, at: (e[2] as num).toInt());
+        }
+      }
+    }
+    if (hostStep > step) {
+      step = hostStep;
+      _acc = 0;
+    }
+    _forget();
+  }
   double _acc = 0;
 
   /// Las celdas que arden, por clave.
@@ -129,7 +174,10 @@ class FireField {
       hops = from == FireFuel.grass ? fromHops + 1 : (from == null ? 0 : 1);
       if (hops > grassHops) return false;
     }
-    burning[key] = FireCell(key, ground.clone(), fuel, fuel.burnTime, hops);
+    final c = burning[key] =
+        FireCell(key, ground.clone(), fuel, fuel.burnTime, hops);
+    _events.add([0, key, c.center.x, c.center.y, c.center.z, fuel.index,
+      c.left, hops]);
     return true;
   }
 
@@ -142,6 +190,20 @@ class FireField {
 
   /// Avanza [dt] con la lluvia [rain] (0–1) del lugar.
   void update(double dt, {double rain = 0}) {
+    if (follower) {
+      // Solo el reloj y el consumirse a la vista; apaga el anfitrión.
+      _acc += dt;
+      final n = (_acc / tick).floor();
+      _acc -= n * tick;
+      if (n > 0) {
+        step += n;
+        for (final c in burning.values) {
+          c.left = math.max(0.05, c.left - n * tick);
+        }
+        _forget();
+      }
+      return;
+    }
     if (burning.isEmpty) {
       // Sin fuego, el reloj sigue (lo quemado se recupera igual).
       _acc += dt;
@@ -180,6 +242,7 @@ class FireField {
     for (final k in _out) {
       final c = burning.remove(k)!;
       burned[k] = (center: c.center, at: step);
+      _events.add([1, k, step]);
     }
     for (final (n, hops, from) in _new) {
       final k = keyOf(n);
@@ -246,9 +309,19 @@ class FireField {
         ],
       };
 
+  /// Sin fuego ni quemado (un mundo nuevo).
+  void reset() {
+    step = 0;
+    _acc = 0;
+    burning.clear();
+    burned.clear();
+    _events.clear();
+  }
+
   void loadJson(Map<String, Object?> j) {
     step = (j['s'] as num).toInt();
     _acc = 0;
+    _events.clear();
     burning.clear();
     burned.clear();
     for (final r in (j['b'] as List).cast<List>()) {

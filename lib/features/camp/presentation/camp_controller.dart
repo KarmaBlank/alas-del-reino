@@ -557,6 +557,7 @@ class CampController implements InventoryUiModel {
       _world.loadJson(d);
       _age = (d['edad'] as num?)?.toDouble() ?? 0;
     }
+    _loadExtras(coop.session == null ? d : null);
     _respawn = RespawnBook.fromJson(_store.loadRespawn(seed));
     _attachTools();
   }
@@ -587,7 +588,39 @@ class CampController implements InventoryUiModel {
     final seed = _seed;
     _worldDirty = false;
     if (seed == null || !_authorityHere || TestMode.on) return;
-    _store.saveWorld(seed, {..._world.toJson(_age), 'edad': _age});
+    _store.saveWorld(
+        seed, {..._world.toJson(_age), 'edad': _age, ..._extrasJson()});
+  }
+
+  // ── Partes del mundo de otros (flechas clavadas, fuego; `coop.md`) ──
+
+  final Map<String, (Object? Function(), void Function(Object?))> _extras =
+      {};
+  Map<String, Object?> _extraData = const {};
+
+  /// Otra parte del mundo que se guarda con él y viaja al que entra a la
+  /// sala (en `f3mundo`): [save] da su JSON; [load] lo pone (null: nada
+  /// guardado, empezar de cero). Si el mundo ya se cargó, [load] se llama
+  /// ya.
+  void worldExtra(String name,
+      {required Object? Function() save,
+      required void Function(Object? json) load}) {
+    _extras[name] = (save, load);
+    load(_extraData[name]);
+  }
+
+  /// Algo de una parte de [worldExtra] cambió: guardar el mundo.
+  void markWorldDirty() => _worldDirty = true;
+
+  Map<String, Object?> _extrasJson() => {
+        'extra': {for (final e in _extras.entries) e.key: e.value.$1()},
+      };
+
+  void _loadExtras(Map<String, Object?>? d) {
+    _extraData = (d?['extra'] as Map?)?.cast<String, Object?>() ?? const {};
+    for (final e in _extras.entries) {
+      e.value.$2(_extraData[e.key]);
+    }
   }
 
   void _attachTools() {
@@ -2612,7 +2645,7 @@ class CampController implements InventoryUiModel {
         s.sendGame({
           'k': 'f3mundo',
           'para': '$from',
-          'w': _world.toJson(_age),
+          'w': {..._world.toJson(_age), ..._extrasJson()},
           'edad': _age,
         });
       case 'f3mundo':
@@ -2621,6 +2654,7 @@ class CampController implements InventoryUiModel {
         _resetWorld();
         final w = (d['w'] as Map?)?.cast<String, Object?>();
         if (w != null) _world.loadJson(w);
+        _loadExtras(w);
         _age = (d['edad'] as num?)?.toDouble() ?? _age;
       case 'f3edad':
         if (s.isHost) return true;

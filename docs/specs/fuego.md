@@ -99,13 +99,31 @@ Se apoya en:
 - **Antorcha.** La de la mano no cuenta: con el arco la izquierda no
   la lleva. Las antorchas de pared no existen aún.
 
-## 6. Coop
+## 6. Coop (el dueño: «que se vea igual en coop», 2026-12-09)
 
-- **Lo que se manda:** el anfitrión recibe cada encendido (punto del
-  suelo y paso), y el campo es determinista desde ahí.
-- **Al entrar,** un invitado pide el `toJson()` completo.
-- **Pendiente:** la mensajería de red no está conectada en v1; el estado
-  ya se puede serializar y reproducir.
+**Manda el anfitrión.** No se usa la simulación determinista en cada
+máquina: lo que arde depende de los árboles y las bases cargados cerca
+de cada jugador y de la lluvia del lugar, y eso no es igual en todos.
+
+- **El anfitrión (o el que juega solo) simula.**
+  - Cada paso junta lo que cambió (`FireField.takeEvents`): celda que
+    prende (clave, centro, combustible, tiempo que le queda, saltos) y
+    celda que se apaga (clave y paso).
+  - Lo manda en `f8fuego` con su paso.
+  - Solo hay mensaje cuando algo cambia: unas pocas celdas por paso.
+- **El invitado sigue** (`FireField.follower`):
+  - no propaga ni apaga por su cuenta;
+  - aplica los cambios (`applyEvents`) y toma el paso del anfitrión;
+  - deja correr el reloj, para que lo quemado se recupere igual.
+- **Prender desde el invitado:** su flecha encendida o su Bola de fuego
+  piden `f8prende` con el punto. El anfitrión lo prende con sus reglas y
+  lo manda como a todos.
+- **Al entrar a la sala:** el fuego (`toJson`) viaja en `f3mundo` junto
+  con el mundo (`CampController.worldExtra`).
+- **Guardado:** se guarda con el mundo (`extra.fuego` en el JSON del
+  mundo) y vuelve al cargarlo. Lo guarda solo quien manda en el mundo.
+- **Límite:** el anfitrión decide qué arde con lo que tiene cargado. Lejos
+  de él, un árbol que no cargó cuenta como el pasto de su bioma.
 
 ## 7. Tests
 
@@ -119,4 +137,9 @@ Se apoya en:
 - lo quemado no vuelve a prender hasta recuperarse;
 - el mismo resultado con la misma semilla;
 - `toJson` y `fromJson` reproducen el mismo fuego;
+- coop (`fire_coop_test`):
+  - dos invitados que reciben los mismos `f8fuego` terminan iguales al
+    anfitrión;
+  - el invitado no propaga por su cuenta;
+  - el guardado vuelve igual;
 - el tiempo por paso.

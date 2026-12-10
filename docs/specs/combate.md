@@ -2781,7 +2781,25 @@ hacia arriba completamente, la línea sigue saliendo de frente».
     tensión, edad, clavada y encendida;
   - `ArrowFlight.toJson` y `loadJson` guardan las clavadas en madera;
   - la física es determinista (sin azar).
-  - Pendiente: guardarlas con el mundo y mandarlas por el coop.
+- **Coop** (el dueño: «que las flechas sí se vean en coop»):
+  - **Al disparar,** quien dispara manda `f7flecha` con la flecha
+    (posición, velocidad, tensión, gravedad y si va encendida). Los demás
+    la simulan con la misma física, que es determinista y no usa azar, y
+    la ven volar.
+  - **Al caer manda quien disparó.** Hace el daño, deja lo tirado y
+    prende. Después manda `f7flechafin`:
+    - clavada en madera: la flecha entera, que queda igual para todos;
+    - en una criatura: los demás no la dejan clavada en madera;
+    - si no, se acabó: rota, hundida, tirada en tierra o consumida.
+  - **Las copias de los demás solo se ven y se oyen:** sin daño, sin
+    soltar y sin prender.
+  - **Tiradas en tierra:** son objetos sueltos del mundo (`soltar`) y
+    viajan como siempre.
+  - **Recoger:** `f7recoge` lleva dueño e id. La saca para todos.
+  - **Guardado:** las clavadas en madera se guardan con el mundo
+    (`extra.flechas`, `CampController.worldExtra`) y viajan al que entra
+    en `f3mundo`.
+  - **Tests:** `arrow_coop_test`.
 - **Tope de 48 flechas** en vuelo o clavadas (antes 24); con más, se va
   la más vieja.
 - **Tests** (`arrow_physics_test`):

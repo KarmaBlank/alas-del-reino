@@ -118,6 +118,9 @@ class CombatController implements DuelHost {
       ..noFights = _peaceful;
     game.scene.add(view.root);
     camp.lightHooks.add(_spellLightsFor);
+    // Las clavadas en madera se guardan con el mundo y viajan al que
+    // entra (§18.30, `coop.md`).
+    camp.worldExtra('flechas', save: _lodgedJson, load: _loadLodged);
     _load();
   }
 
@@ -2146,7 +2149,12 @@ class CombatController implements DuelHost {
         targets: _arrowTargets,
         fires: _arrowFires(),
       )) {
-        _arrowHit(h);
+        if (h.arrow.owner.isNotEmpty) {
+          _remoteArrowHit(h);
+        } else {
+          _arrowHit(h);
+          _sendArrowEnd(h.arrow);
+        }
       }
       _pickArrows();
     }
@@ -2600,6 +2608,7 @@ class CombatController implements DuelHost {
     }
     final target = creatures.aimedWild(eye, look, 80);
     if (target != null) _arrowAim[a.id] = target;
+    _sendArrow(a);
     GameSounds.combat(SfxKind.bowString, pitch: 0.85 + 0.3 * draw);
     _arrowTargets = _targetsForArrows();
   }
@@ -2662,14 +2671,118 @@ class CombatController implements DuelHost {
   /// Recoge las clavadas en madera al pasar a su lado (§18.30).
   void _pickArrows() {
     final up = _myPos.normalized();
-    final n = arrows.pickNear(_myPos + up * 0.25, pickReach);
+    final got = arrows.pickedNear(_myPos + up * 0.25, pickReach);
+    final n = got.length;
     if (n == 0) return;
+    camp.markWorldDirty();
+    coop.session?.sendGame({
+      'k': 'f7recoge',
+      'l': [
+        for (final (o, i) in got) [_ownerOut(o), i],
+      ],
+    });
     camp.inventory.add(CombatItems.flecha, n);
     creatures.say(n == 1 ? '+1 flecha' : '+$n flechas');
   }
 
   /// A cuánto (u) del cuerpo se recoge una flecha clavada.
   static const pickReach = 0.9;
+
+  // ── Flechas por el coop (§18.30) ──
+  //
+  // Quien dispara manda la flecha (`f7flecha`: posición, velocidad,
+  // tensión, gravedad, encendida); los demás la simulan con la misma
+  // física, que es determinista, y la ven volar. Cómo termina lo decide
+  // quien la disparó (`f7flechafin`): clavada en madera (igual para
+  // todos), en una criatura o se acabó. Recoger una la saca para todos
+  // (`f7recoge`). Las tiradas en tierra son objetos sueltos del mundo
+  // (`soltar`) y ya viajan.
+
+  /// El dueño de una flecha para el mensaje ('' es la mía).
+  String _ownerOut(String o) => o.isEmpty ? _me : o;
+
+  /// El dueño de una flecha que llega (la mía vuelve a ser '').
+  String _ownerIn(Object? o) => o == _me ? '' : '$o';
+
+  void _sendArrow(Arrow a) {
+    coop.session?.sendGame({
+      'k': 'f7flecha',
+      'a': {...a.toJson(), 'o': _me},
+    });
+  }
+
+  void _sendArrowEnd(Arrow a) {
+    if (a.lodged) camp.markWorldDirty();
+    coop.session?.sendGame({
+      'k': 'f7flechafin',
+      'i': a.id,
+      if (a.lodged) 'a': {...a.toJson(), 'o': _me},
+      if (a.stuckTo != null) 'c': true,
+    });
+  }
+
+  /// La flecha de otro tocó algo aquí: solo lo que se ve y se oye (el daño
+  /// y lo que queda lo pone quien la disparó).
+  void _remoteArrowHit(ArrowHit h) {
+    if (h.key != null) {
+      view.burst(h.at, _sparkColor(_materialOf(h.key!), false));
+      return;
+    }
+    switch (h.surface) {
+      case ArrowSurface.stone:
+        view.burst(h.at, vm.Vector3(0.7, 0.68, 0.62));
+      case ArrowSurface.water:
+        view.burst(h.at, vm.Vector3(0.75, 0.88, 1));
+      default:
+    }
+  }
+
+  /// Una flecha de otro jugador [from] (`f7flecha`, `f7flechafin`,
+  /// `f7recoge`).
+  void _arrowMessage(int from, String k, Map<String, Object?> d) {
+    final who = '$from';
+    switch (k) {
+      case 'f7flecha':
+        final j = (d['a'] as Map?)?.cast<String, Object?>();
+        if (j == null) return;
+        arrows.adopt(Arrow.fromJson({...j, 'o': who}));
+      case 'f7flechafin':
+        final id = (d['i'] as num?)?.toInt();
+        if (id == null) return;
+        final j = (d['a'] as Map?)?.cast<String, Object?>();
+        if (j != null) {
+          arrows.adopt(Arrow.fromJson({...j, 'o': who}));
+          camp.markWorldDirty();
+        } else if (d['c'] != true ||
+            (arrows.find(who, id)?.lodged ?? false)) {
+          // Se acabó (o allá dio en una criatura y aquí en madera: no
+          // queda clavada para recogerla dos veces).
+          arrows.removeAll([(who, id)]);
+        }
+      case 'f7recoge':
+        final l = (d['l'] as List?) ?? const [];
+        if (arrows.removeAll([
+              for (final e in l.cast<List>())
+                (_ownerIn(e[0]), (e[1] as num).toInt()),
+            ]) >
+            0) {
+          camp.markWorldDirty();
+        }
+    }
+  }
+
+  /// Las clavadas en madera para guardar (con su dueño de verdad).
+  Object? _lodgedJson() => [
+        for (final j in arrows.toJson()) {...j, 'o': _ownerOut(j['o'] as String)},
+      ];
+
+  void _loadLodged(Object? json) {
+    final l = (json as List?) ?? const [];
+    arrows.loadJson([
+      for (final j in l.cast<Map>())
+        {...j.cast<String, Object?>(), 'o': _ownerIn(j['o'])},
+    ]);
+  }
 
   /// Hasta dónde llega la mira (u): el primer blanco de flecha o el suelo
   /// que cruza el rayo de [eye] por [look]; si nada, [aimReachMax].
@@ -4119,6 +4232,8 @@ class CombatController implements DuelHost {
     Map<String, Object?>? map(String key) =>
         (d[key] as Map?)?.cast<String, Object?>();
     switch (k) {
+      case 'f7flecha' || 'f7flechafin' || 'f7recoge':
+        _arrowMessage(from, k, d);
       case 'f7salv':
         if (s.isHost) return true;
         final (origin, list) = CombatNet.readWilds(d);
