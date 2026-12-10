@@ -164,7 +164,7 @@ baja».
 | Parry | **nada**: te devuelve **10** |
 | Tensar el arco | **5/s** mientras tensas (con 8/s el arco quedaba 24 % bajo la media de §17.8) |
 | Soltar la flecha | **3** |
-| Correr a pie (Shift) | **10/s** (no se recupera mientras corres) |
+| Correr a pie (Shift) | **nada** (dueño, 2026-12-09: «la estamina que no se use para correr»; ver `flight.md` «Momentum a pie») |
 | Cargar un hechizo | nada, pero **no se recupera** mientras cargas (el hechizo gasta maná) |
 | La Barrera | maná (12/s), no estamina |
 
@@ -172,7 +172,8 @@ baja».
 - **Con lo que quede**: una acción sale si te queda algo (> 0) y baja
   hasta 0. No hace falta tener el costo entero (se siente ágil).
 - **Agotado** (llega a 0), hasta volver a **30**:
-  - No atacas, no esquivas ni corres. Te mueves al **70 %**.
+  - No atacas ni esquivas. Te mueves al **70 %** (caminando o
+    corriendo: correr sigue permitido).
   - El fuerte que cargabas sale con la carga que tenía.
   - El arco no tensa más: la tensión baja sola (1,2/s) y la flecha sale
     torcida (hasta 0,04 rad).

@@ -182,3 +182,72 @@ cambia: sigue respondiendo al instante.
   apenas.
 - **Rebote**: suave, sin picos (antes era un `abs(sin)`). Caminando sube
   al pasar sobre la pierna de apoyo; corriendo baja ahí.
+
+## Momentum a pie (2026-12-09, pedido del dueño)
+
+El dueño: «la estamina que no se use para correr… que mantengas inercia…
+que se sienta divertido moverse por el mapa. En tercera persona, el
+rodar se ve horrible, muy barato». Cambia «Caminar con peso»: ahora la
+**física** también tiene inercia, no solo el dibujo. Solo el viajero a
+pie (`FlightTuning.footMomentum`, en `FlightTuning.traveler`); las
+monturas siguen con su resorte (`criaturas.md` §7.3). Todo en el paso
+fijo (1/60 s). Números en `flight/domain/foot_momentum.dart`, pruebas en
+`test/features/flight/foot_momentum_test.dart`.
+
+- **Correr es gratis**: Shift no gasta estamina (`combate.md` §4.1), ni
+  agotado. La estamina la gastan solo atacar, cargar el fuerte, esquivar,
+  bloquear y tensar el arco. Agotado se mueve al 70 % (caminando o
+  corriendo). Nadar, bucear y trepar no gastan estamina: bucear gasta
+  oxígeno (`pesca_y_cocina.md` §5.5) y no hay trepar.
+- **Arranque y frenada en curva**: resorte con tope de aceleración.
+  - Arrancar: 6/s, como mucho 9 u/s². De quieto llega al 90 % de correr
+    (4,2) en ~0,5 s y al de caminar en < 0,45 s. Un paso nunca pasa de
+    0,2 u/s.
+  - Soltar o pedir menos: 9/s, como mucho 20 u/s². Corriendo resbala
+    0,3–0,8 u y se para en < 0,75 s; soltar Shift baja al paso en
+    < 0,3 s (preciso para pelear y construir).
+  - Más rápido que correr sin soltar (lo ganado bajando): se pierde
+    despacio, 1,5/s, así se lleva al llano.
+- **Giro con derrape**: el cuerpo gira a 10 rad/s al paso y más ancho
+  corriendo (10 / (1 + 0,4 · (rapidez − 2,2)): ~5,5 rad/s a 4,2). La
+  velocidad vieja que ya no va hacia adelante queda como **derrape**
+  (`FlightState.drift`) y se apaga con el agarre (8/s; 14/s en el agua;
+  tope 5 u/s; × 0,3 contra una roca). Un giro de 90° corriendo sigue un
+  poco hacia donde iba; media vuelta frena, gira y sale en 0,4–1,4 s. Al
+  dibujar, el cuerpo se inclina hacia dentro de la curva («Caminar con
+  peso»).
+- **Laderas**: lo pedido se escala por la pendiente medida 0,4 u
+  adelante: bajando hasta +55 % (pendiente 1:1), subiendo hasta −30 %.
+- **Salto**: en el aire tras saltar o bajar un escalón a pie
+  (`FlightState.hop`) casi no se frena (0,05/s, ~5 % en un salto). La
+  caída de verdad y soltarse del ave frenan como antes (0,6/s).
+- **Aterrizaje**: las piernas absorben (la flexión de «Caminar con peso»)
+  y se sigue. Se conserva la rapidez hasta 1,6 × correr, × (1 − 0,04 ·
+  (bajada − 3)) entre 3 y 13 u/s de bajada: saltar en el llano no pierde
+  nada y una caída de 8 u/s deja 80 %.
+- **Correr no es caminar rápido** (`player/domain/gait.dart`, dueño
+  2026-12-09, la misma regla que las criaturas): la rapidez sale de una
+  zancada más larga con fase en el aire; la cadencia sube poco. Hasta
+  caminar, 0,6 + 0,5·rapidez ciclos/s (1,7 a 2,2 u/s); más rápido,
+  1,7·(rapidez/2,2)^0,32: al doble, +25 % (2,1 ciclos/s corriendo, < 4,5
+  pasos/s). El paso corriendo es ~1,6 × más largo y el muslo va de 0,45
+  rad a ~0,9. Las pisadas usan la misma cadencia (`audio.md` §10.2), una
+  por apoyo, más graves y un poco más bajas corriendo.
+- **Voltereta hecha bolita** (`player/domain/roll_pose.dart`): antes el
+  cuerpo daba una vuelta sobre la pelvis, a 0,22 u del suelo; la cabeza
+  se hundía y la bolita flotaba. Ahora gira sobre el **centro de la
+  bolita** (media espalda, 0,045 sobre la pelvis y 0,02 adelante en el
+  modelo), apoyado a 0,19 u del suelo, con el mentón al pecho (0,7 rad) y
+  brazos abrazando las rodillas. El giro arranca despacio, es rápido en
+  medio y frena al pararse (2π·n·(u − 0,12·sin 2πu)). La rodada de la
+  esquiva da **2 vueltas** (~2,4 u rodando sin patinar contra los 2 u que
+  recorre) y la voltereta al caer fuerte, 1. Se hace bolita a 28/s al
+  rodar.
+- **Fotos**: `--foto-correr <carpeta>` busca un llano abierto y corre de
+  costado a la cámara: 1 arranque, 2 corriendo, 3 giro con derrape, 4
+  salto en el aire, 5 aterrizaje, 6 frenada, 7–9 rodada al 25/50/75 % (en
+  cámara lenta × 0,15) y 10 bajando una loma si la hay. En
+  `medidas.txt`: tiempos, derrape, rapidez al saltar y aterrizar, lo más
+  bajo de la coronilla y la pelvis al rodar, y la rapidez bajando.
+- **Pendiente**: la espalda no se curva (el modelo no tiene columna), así
+  que la bolita es más grande que la de una persona de verdad.

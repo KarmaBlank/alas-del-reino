@@ -10,6 +10,7 @@ import 'features/building/presentation/building_controller.dart';
 import 'features/digging/presentation/dig_controller.dart';
 import 'features/camp/presentation/piedra_photo.dart';
 import 'features/fishing/presentation/nado_photo.dart';
+import 'features/flight/presentation/correr_photo.dart';
 import 'features/camp/presentation/tala_photo.dart';
 import 'features/colossi/presentation/colossus_controller.dart';
 import 'features/colossi/presentation/colossus_view.dart';
@@ -156,6 +157,14 @@ Future<void> main(List<String> args) async {
     NadoPhoto.dir = args[nado + 1];
     TestMode.on = true;
     NadoPhoto.start();
+  }
+  // `--foto-correr <carpeta>`: arrancar, girar, saltar, frenar y rodar a
+  // pie con inercia (`flight.md` «Momentum a pie»).
+  final correr = args.indexOf('--foto-correr');
+  if (correr >= 0 && correr + 1 < args.length) {
+    CorrerPhoto.dir = args[correr + 1];
+    TestMode.on = true;
+    CorrerPhoto.start();
   }
   // `--prueba-obra [carpeta]`: arma la obra de prueba delante, la recorre
   // a pie y montado, escribe `prueba_obra.txt` y pasa por tres vistas

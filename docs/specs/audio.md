@@ -378,8 +378,10 @@ hilos). Pruebas: `test/features/audio/sfx_test.dart`.
 ### 10.2 Pasos
 
 - **Cuándo**: con la misma fase de pasos que anima al viajero
-  (`traveler_model.dart`: la zancada avanza `0,6 + 0,5·rapidez` ciclos por
-  segundo; dos pasos por ciclo), y con la del ave en el suelo (8 rad/s,
+  (`Gait.cycles`: hasta caminar `0,6 + 0,5·rapidez` ciclos por segundo;
+  más rápido crece con la potencia 0,32, así correr al doble da solo +25 %
+  de pasos: la rapidez sale de la zancada, `flight.md` «Correr no es
+  caminar rápido»; dos pasos por ciclo), y con la del ave en el suelo (8 rad/s,
   dos pasos por ciclo). Se cuentan aunque el modelo no se dibuje (1.ª
   persona). Solo pisando el suelo y moviéndose (> 0,2 u/s).
 - **Suelo**, en este orden: pies bajo el nivel del mar → **agua**;
@@ -392,7 +394,8 @@ hilos). Pruebas: `test/features/audio/sfx_test.dart`.
   crujido agudo corto; roca, clic seco; arena, roce grave sin golpe;
   agua, chapoteo con burbujas; nieve, crujido granulado.
 - El viajero (1,8 ×) pisa más grave que antes; la montura, más grave y
-  fuerte según su tamaño. Izquierda y derecha alternan un poco en el
+  fuerte según su tamaño. Corriendo, cada apoyo suena más grave (tono
+  0,85 → 0,75) y un poco más bajo (0,9 → 0,75), sin ráfaga de pasos. Izquierda y derecha alternan un poco en el
   estéreo. En 1.ª persona igual se oyen (son los pies propios).
 
 ### 10.3 Roce de hierbas

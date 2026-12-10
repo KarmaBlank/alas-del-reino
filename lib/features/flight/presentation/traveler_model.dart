@@ -4,6 +4,8 @@ import 'package:flutter_scene/scene.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
 import '../../mount/presentation/wing_spring.dart';
+import '../../player/domain/gait.dart';
+import '../../player/domain/roll_pose.dart';
 import '../../player/domain/swim_pose.dart';
 import '../../player/domain/traveler_body.dart';
 import '../domain/fall_pose.dart';
@@ -228,9 +230,9 @@ class TravelerModel {
       _fwd.normalize();
     }
     final speedAbs = s.speed.abs();
-    // Paso: cadencia que sube con la rapidez (1,7 vueltas/s caminando,
-    // 2,7 corriendo).
-    if (onFoot) _gait += dt * 2 * math.pi * (0.6 + 0.5 * speedAbs);
+    // Paso: cadencia que sube poco con la rapidez (1,7 vueltas/s
+    // caminando, 2,1 corriendo): correr alarga la zancada (`Gait`).
+    if (onFoot) _gait += dt * 2 * math.pi * Gait.cycles(speedAbs);
     _walkAmt = ease(_walkAmt, onFoot ? (speedAbs / 2.2).clamp(0.0, 1.0) : 0, 12);
     _runAmt = ease(_runAmt, onFoot ? ((speedAbs - 2.2) / 2).clamp(0.0, 1.0) : 0, 8);
     // Se inclina hacia dentro de la curva y hacia adelante al arrancar.
@@ -263,7 +265,7 @@ class TravelerModel {
         _mix(SwimPose.phaseRate(_swimMove),
             SwimPose.phaseRate(_underMove, under: true), _under);
     final swimLean = SwimPose.surfaceLean(_swimMove);
-    _tuck = ease(_tuck, (s.tumble > 0 || rolling) ? 1 : 0, 16);
+    _tuck = ease(_tuck, (s.tumble > 0 || rolling) ? 1 : 0, rolling ? 28 : 16);
     _back = ease(_back, stepping ? 1 : 0, 16);
 
     // Picada: la presión (∝ v²) y qué tan de cabeza va llevan los brazos
@@ -287,9 +289,14 @@ class TravelerModel {
             : SwimPose.underLean(_diveTilt, _underMove));
     // Flotando: casi derecho, pataleando; con crol, hasta ~40°.
     lean += _swim * swimLean;
-    if (s.tumble > 0) lean += (1 - s.tumble / 0.9) * 2 * math.pi;
-    // Rodada de la esquiva: una vuelta entera hacia adelante.
-    if (rolling) lean += (1 - s.dodge / _dodgeTime) * 2 * math.pi;
+    // Hecha bolita, rodando sobre su centro (`RollPose`): la voltereta al
+    // caer fuerte (una vuelta) y la rodada de la esquiva (dos).
+    if (s.tumble > 0) {
+      lean += RollPose.spin(1 - s.tumble / 0.9, RollPose.tumbleTurns);
+    }
+    if (rolling) {
+      lean += RollPose.spin(1 - s.dodge / _dodgeTime, RollPose.dodgeTurns);
+    }
     // Paso atrás: el cuerpo se echa un poco hacia atrás.
     lean -= 0.3 * _back;
     // Caída normal: casi derecho, un poco adelante; al aterrizar, se dobla.
@@ -302,7 +309,11 @@ class TravelerModel {
     final ground = (1 - _fall) * (1 - _ride) * (1 - _swim) * (1 - _under);
     final phase = _gait;
     final run = _runAmt;
-    final stride = (0.45 + 0.35 * run) * _walkAmt * ground;
+    // La zancada crece con el largo del paso (0,45 rad caminando, ~0,9
+    // corriendo).
+    final stride = (speedAbs > Gait.walkSpeed ? Gait.swing(speedAbs) : 0.45) *
+        _walkAmt *
+        ground;
     final breath = math.sin(_clock * 2.2) * 0.04 * (1 - speed01);
 
     for (var i = 0; i < 2; i++) {
@@ -433,7 +444,8 @@ class TravelerModel {
           -0.9 * _fall * (1 - headDown) -
               0.5 * _ride -
               0.9 * _under +
-              _swim * SwimPose.surfaceHead(swimLean),
+              _swim * SwimPose.surfaceHead(swimLean) +
+              RollPose.chin * _tuck * (1 - _fall),
         );
     _handEntries(before);
 
@@ -475,9 +487,19 @@ class TravelerModel {
     // desde los pies (`primera_persona.md` §2): la raíz sube para que no
     // se hundan; montado no sube (la pelvis queda en la montura).
     const k = TravelerBody.scale;
-    final p = s.position +
+    var p = s.position +
         up * (bob - 0.035 * _ride - 0.025 * _land - 0.05 * crouch) +
         u * TravelerBody.rootLift(_ride);
+    // Hecha bolita: el centro de la bolita apoyado en el suelo y el cuerpo
+    // girando alrededor de él (no de la pelvis, `RollPose`).
+    final ball = _tuck * (1 - _fall) * (1 - _ride);
+    if (ball > 0.001) {
+      final center = s.position +
+          up * (RollPose.radius - TravelerBody.feetBelowCenter);
+      final rooted = center -
+          (u * RollPose.centerUp + fwd * RollPose.centerFwd) * k;
+      p = p + (rooted - p) * ball;
+    }
     root.localTransform = vm.Matrix4(
       r.x * k, r.y * k, r.z * k, 0, //
       u.x * k, u.y * k, u.z * k, 0,

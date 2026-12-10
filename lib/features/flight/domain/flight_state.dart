@@ -31,7 +31,19 @@ class FlightState {
     this.dodgeCooldown = 0,
     this.dodgeSide = 0,
     this.impact = 0,
-  });
+    Vector3? drift,
+    this.hop = false,
+  }) : drift = drift ?? Vector3.zero();
+
+  /// En el aire porque saltó o bajó un escalón a pie (no soltándose del
+  /// ave): ahí se conserva la rapidez (`flight.md` «Momentum a pie»).
+  bool hop;
+
+  /// A pie con inercia (`flight.md` «Momentum a pie»): lo que queda de la
+  /// velocidad vieja que no va hacia [forward] (el derrape al girar
+  /// corriendo, u/s, tangente). Se apaga con el agarre del suelo. No
+  /// viaja por red (lo rehace la física de cada uno).
+  final Vector3 drift;
 
   /// Posición en el mundo (el centro del planeta es el origen).
   Vector3 position;
@@ -127,6 +139,8 @@ class FlightState {
     dodgeCooldown = o.dodgeCooldown;
     dodgeSide = o.dodgeSide;
     impact = o.impact;
+    drift.setFrom(o.drift);
+    hop = o.hop;
   }
 
   /// Este estado pasa a ser el punto [t] (0..1) entre [a] y [b]: lo que se
@@ -156,6 +170,10 @@ class FlightState {
     tumble = mix(a.tumble, b.tumble);
     dodge = mix(a.dodge, b.dodge);
     dodgeCooldown = mix(a.dodgeCooldown, b.dodgeCooldown);
+    drift
+      ..setFrom(a.drift)
+      ..scale(1 - t)
+      ..addScaled(b.drift, t);
   }
 
   /// Velocidad en el mundo (horizontal hacia adelante + vertical). En el
@@ -163,7 +181,8 @@ class FlightState {
   Vector3 get velocity =>
       forward *
           (mode == MotionMode.airborne ? speed * math.cos(pitchAngle) : speed) +
-      up * climb;
+      up * climb +
+      drift;
 
   bool get isGrounded => mode == MotionMode.grounded;
   bool get isDiving => mode == MotionMode.diving;

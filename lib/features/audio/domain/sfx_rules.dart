@@ -5,6 +5,8 @@ library;
 
 import 'dart:math' as math;
 
+import '../../player/domain/gait.dart';
+
 import '../../planet/domain/biome.dart';
 
 /// Suelo que se pisa (§10.2).
@@ -107,8 +109,8 @@ abstract final class SfxRules {
   static const minStepSpeed = 0.2;
 
   /// Ciclos de zancada por segundo del viajero a [speed] u/s: la misma
-  /// cadencia que lo anima (`traveler_model.dart`). Dos pasos por ciclo.
-  static double travelerCycles(double speed) => 0.6 + 0.5 * speed.abs();
+  /// cadencia que lo anima ([Gait.cycles]). Dos pasos por ciclo.
+  static double travelerCycles(double speed) => Gait.cycles(speed);
 
   /// Ciclos por segundo del ave en el suelo (`bird_model.dart`: 8 rad/s).
   static const birdCycles = 8 / (2 * math.pi);

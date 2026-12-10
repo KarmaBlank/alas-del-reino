@@ -14,13 +14,12 @@ class PlayerStamina {
   static const regenDelay = 0.7, regen = 35.0;
 
   /// Lo que se gasta por segundo (§4.1): cargar el fuerte, mantener el
-  /// bloqueo, tensar el arco y correr. Soltar la flecha cuesta
-  /// [bowRelease].
+  /// bloqueo y tensar el arco. Soltar la flecha cuesta [bowRelease].
+  /// Correr a pie no gasta (dueño, 2026-12-09).
   static const heavyHold = 12.0,
       blockHold = 3.0,
       bowHold = 5.0,
-      bowRelease = 3.0,
-      sprint = 10.0;
+      bowRelease = 3.0;
 
   /// Agotado: se camina al 70 % (§4.1).
   static const exhaustedWalk = 0.7;

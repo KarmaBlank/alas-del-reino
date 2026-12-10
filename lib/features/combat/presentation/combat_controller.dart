@@ -33,7 +33,6 @@ import '../domain/bow.dart';
 import '../../player/presentation/hand_view.dart';
 import '../domain/blade_sweep.dart';
 import '../domain/body_contact.dart';
-import '../domain/posture.dart';
 import '../domain/mount_aim.dart';
 import '../domain/mount_log.dart';
 import '../domain/rhythm_log.dart';
@@ -2065,10 +2064,7 @@ class CombatController implements DuelHost {
       p.dummy.step(dt);
     }
     _tickArms(dt);
-    // Correr a pie gasta; agotado no se corre (§4.1).
-    final st = melee.stamina;
-    if (game.runningOnFoot && !_riding) st.drain(PlayerStamina.sprint, dt);
-    game.runAllowed = st.canAct;
+    // Correr a pie no gasta estamina (§4.1, dueño 2026-12-09).
     for (final f in _fights.values) {
       if (!f.finished) _syncPositions(f);
     }

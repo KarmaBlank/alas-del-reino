@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:vector_math/vector_math.dart';
 
 import 'flight_abilities.dart';
+import 'foot_momentum.dart';
 import 'flight_input.dart';
 import 'flight_state.dart';
 import 'flight_world.dart';
@@ -76,12 +77,20 @@ class FlightTuning {
     this.diveMinDepth = 0.9,
     this.waterOnly = false,
     this.shoreReach = 0,
+    this.footMomentum = false,
   });
+
+  /// A pie con inercia (`flight.md` «Momentum a pie», [FootMomentum]):
+  /// arranque y frenada en curva, giro más lento corriendo con derrape,
+  /// rapidez que se gana bajando y se conserva al saltar y aterrizar.
+  /// Solo el viajero; las monturas usan su resorte de siempre.
+  final bool footMomentum;
 
   /// El viajero a pie (`pesca_y_cocina.md` §5.4 y §5.5): nada hundido
   /// hasta el pecho y bucea libre en 3D. Las monturas usan sus propios
   /// números (`mount_tuning.dart`) y el ave los suyos: no lo llevan.
-  static const traveler = FlightTuning(swimDepth: 0.3, freeSwim: true);
+  static const traveler =
+      FlightTuning(swimDepth: 0.3, freeSwim: true, footMomentum: true);
 
   /// Nadando en agua honda, cuánto van los pies bajo la superficie (u):
   /// la línea del agua queda al pecho. 0: el centro va [groundOffset]
@@ -296,6 +305,7 @@ class FlightPhysics {
     final pressed = input.action && !s.actionHeld;
     s.actionHeld = input.action;
     s.impact = 0;
+    if (s.mode != MotionMode.falling) s.hop = false;
     s.dodgeCooldown = math.max(0, s.dodgeCooldown - dt);
     if (!s.isGrounded && s.dodge > 0) {
       // Se acabó el suelo a mitad de la rodada: se corta.
@@ -344,6 +354,8 @@ class FlightPhysics {
     var target = 0.0;
     var dodgeSlide = 0.0;
     final walk = input.walk;
+    final mom = t.footMomentum;
+    final oldFwd = s.forward.clone();
     if (s.dodge <= 0 &&
         input.dodge &&
         s.dodgeCooldown <= 0 &&
@@ -375,10 +387,12 @@ class FlightPhysics {
         final d = w.normalized();
         final angle = math.atan2(s.forward.cross(d).dot(up), s.forward.dot(d));
         // Con agarre (monturas), a más rapidez gira menos (§7.3.4).
-        final rate = math.min(
+        var rate = math.min(
           t.faceTurnRate,
           t.sideGrip / math.max(0.1, s.speed.abs()),
         );
+        // Con inercia, corriendo gira más ancho (§ «Momentum a pie»).
+        if (mom) rate = math.min(rate, FootMomentum.turnRate(s.speed));
         final most = rate * dt;
         _yaw(s, angle.clamp(-most, most));
         // Mientras gira mucho, avanza menos (no patina de lado).
@@ -391,15 +405,43 @@ class FlightPhysics {
           ? input.pitch * (input.boost ? t.runSpeed : t.walkSpeed)
           : input.pitch * t.walkSpeed * 0.6;
     }
+    if (mom && target > 0 && !s.inWater) {
+      // Cuesta abajo se gana rapidez; cuesta arriba se pierde un poco.
+      final here = world.surfaceRadius(s.position.normalized());
+      final ahead = world.surfaceRadius(
+          (s.position + s.forward * FootMomentum.slopeProbe).normalized());
+      target *= FootMomentum.slopeScale((ahead - here) / FootMomentum.slopeProbe);
+    }
     if (s.inWater) target *= t.swimFactor;
     target *= groundSpeedScale;
+    if (mom) {
+      // El derrape: al girar, la velocidad vieja que ya no va hacia
+      // adelante queda de lado y se apaga con el agarre.
+      if (s.dodge > 0 || s.tumble > 0 && s.speed.abs() < 0.05) {
+        s.drift.setZero();
+      } else {
+        s.drift.addScaled(oldFwd - s.forward, s.speed);
+      }
+      s.drift.scale(math.exp(
+          -(s.inWater ? FootMomentum.waterGrip : FootMomentum.grip) * dt));
+      if (s.drift.length > FootMomentum.driftMax) {
+        s.drift.scale(FootMomentum.driftMax / s.drift.length);
+      }
+    }
     if (s.dodge <= 0) {
-      final k = target.abs() > s.speed.abs() ? t.groundResponse : t.groundBrake;
-      s.speed += (target - s.speed) * _ease(k, dt);
+      if (mom) {
+        s.speed = FootMomentum.approach(s.speed, target, dt,
+            carryAbove: t.runSpeed);
+      } else {
+        final k =
+            target.abs() > s.speed.abs() ? t.groundResponse : t.groundBrake;
+        s.speed += (target - s.speed) * _ease(k, dt);
+      }
     }
 
     final before = s.position.length - t.groundOffset;
     var moved = s.position + s.forward * (s.speed * dt);
+    if (mom) moved.addScaled(s.drift, dt);
     if (dodgeSlide != 0) {
       moved.addScaled(s.up.cross(s.forward), dodgeSlide * dt);
     }
@@ -437,6 +479,8 @@ class FlightPhysics {
     if (push != null) {
       final up = moved.normalized();
       moved = moved + push - up * push.dot(up);
+      // Contra una roca no se sigue derrapando.
+      if (mom) s.drift.scale(0.3);
     }
     if (t.waterOnly && s.inWater) moved = _keepInWater(s, moved, dt);
     final dir = moved.normalized();
@@ -467,6 +511,7 @@ class FlightPhysics {
       } else {
         s.position = dir * (surface + t.groundOffset);
       }
+      if (mom) s.drift.addScaled(dir, -s.drift.dot(dir));
       if (s.inWater && t.hoverOverWater && canFly) {
         // El ave no se para en el agua (`mount.md` §18.2): alza el vuelo.
         _takeOff(s, lift: math.max(t.jumpLift, 2));
@@ -534,6 +579,7 @@ class FlightPhysics {
     if (!canFly) {
       s
         ..mode = MotionMode.falling
+        ..hop = true
         ..climb = lift
         ..lift = 0
         ..flapPower = 0
@@ -682,7 +728,16 @@ class FlightPhysics {
     var accel = -t.gravity + t.gravity * v * v.abs() / (terminal * terminal);
     accel = accel.clamp(-t.gravity, 2 * t.gravity);
     s.climb += accel * dt;
-    s.speed += -s.speed * (dive ? 0.15 : t.fallDrag) * dt;
+    // Saltando o bajando un escalón a pie, casi toda la rapidez se
+    // conserva (§ «Momentum a pie»); la caída de verdad frena como antes.
+    if (falling) s.hop = false;
+    final hop = t.footMomentum && s.hop;
+    s.speed += -s.speed *
+        (dive ? 0.15 : (hop ? FootMomentum.hopDrag : t.fallDrag)) *
+        dt;
+    if (t.footMomentum) {
+      s.drift.scale(math.exp(-(hop ? 0.8 : t.fallDrag) * dt));
+    }
     final pitchTarget = dive ? -1.3 : (brake ? 0.1 : -0.05);
     s.pitchAngle += (pitchTarget - s.pitchAngle) * _ease(3, dt);
     s.lift = 0;
@@ -691,6 +746,7 @@ class FlightPhysics {
         s.forward * (s.speed * dt) +
         up * (s.climb * dt) +
         gust * dt;
+    if (t.footMomentum) s.position.addScaled(s.drift, dt);
 
     final push = world.obstaclePush(s.position, t.bodyRadius);
     if (push != null) {
@@ -723,10 +779,16 @@ class FlightPhysics {
       s
         ..position = dir * minR
         ..mode = MotionMode.grounded
+        ..hop = false
         ..inWater = water
         // Caer al agua no golpea (§14.1).
         ..impact = water ? 0 : impact
-        ..speed = s.speed.clamp(0.0, t.runSpeed)
+        // Con inercia, las piernas absorben y se sigue: se conserva lo
+        // ganado (hasta 1,6 × correr) menos lo que cuesta el golpe.
+        ..speed = t.footMomentum
+            ? s.speed.clamp(0.0, t.runSpeed * FootMomentum.landCarry) *
+                (water ? 1.0 : FootMomentum.landKeep(impact))
+            : s.speed.clamp(0.0, t.runSpeed)
         ..lift = 0
         ..climb = 0
         ..updraft = 0

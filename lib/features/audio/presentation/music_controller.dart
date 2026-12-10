@@ -153,10 +153,17 @@ class MusicController {
     final surface = SfxRules.surface(sample.biome,
         r: c.r, g: c.g, b: c.b, underSea: ground < world.seaRadius);
     // El viajero (1,8 ×) pisa grave; la montura, más grave y fuerte.
-    final pitch = mounted ? 0.65 : 0.85;
+    // Corriendo, cada apoyo pesa: más grave, no más seguido (§10.2).
+    final run = mounted
+        ? 0.0
+        : ((game.localState.active.speed.abs() - 2.2) / 2).clamp(0.0, 1.0);
+    final pitch = mounted ? 0.65 : 0.85 - 0.1 * run;
     final pan = 0.5 + (_steps.foot == 0 ? -0.06 : 0.06);
     playSfx(SfxEvent(SfxKind.step,
-        surface: surface, gain: mounted ? 1.2 : 0.9, pitch: pitch, pan: pan));
+        surface: surface,
+        gain: mounted ? 1.2 : 0.9 - 0.15 * run,
+        pitch: pitch,
+        pan: pan));
     final tall = GameSounds.tallPlantsNear?.call(pos, SfxRules.brushRadius) ??
         false;
     final brush = SfxRules.brush(tallPlants: tall, surface: surface);

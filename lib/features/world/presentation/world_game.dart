@@ -1219,10 +1219,8 @@ class WorldGame {
   /// combate cada cuadro.
   double walkScale = 1;
 
-  /// Correr a pie gasta estamina (`combate.md` §4.1): el combate lo
-  /// prohíbe agotado ([runAllowed]) y lee si se corrió en el cuadro
-  /// ([runningOnFoot]).
-  bool runAllowed = true;
+  /// Si se corrió a pie en el cuadro. Correr no gasta estamina
+  /// (`combate.md` §4.1, dueño 2026-12-09): siempre se puede.
   bool runningOnFoot = false;
 
   /// Agacharse (`primera_persona.md` §10): la C mantenida lo pide.
@@ -1232,6 +1230,11 @@ class WorldGame {
   /// (en el mundo), con Shift si [debugBoost], como con el teclado.
   vm.Vector3? debugWalk;
   bool debugBoost = false;
+
+  /// Solo modos de foto (`--foto-correr`): Espacio mantenido y la física
+  /// en cámara lenta (× [debugTimeScale]) para fotografiar la rodada.
+  bool debugJump = false;
+  double debugTimeScale = 1;
   final Crouch crouch = Crouch();
 
   /// Alto de lo que te tapa en un punto (pasto alto, arbusto); lo pone
@@ -1516,7 +1519,7 @@ class WorldGame {
         final up = body.up;
         walk = heading * input.pitch + up.cross(heading) * input.turn;
         if (walk.length > 1) walk.normalize();
-        final run = input.boost && runAllowed && !_sim.mounted;
+        final run = input.boost && !_sim.mounted;
         runningOnFoot = run && walk.length2 > 0.04;
         walk.scale(walkScale *
             crouch.walkScale(
@@ -1543,7 +1546,7 @@ class WorldGame {
         input = FlightInput(
           turn: input.turn,
           pitch: input.pitch,
-          action: input.action,
+          action: input.action || debugJump,
           boost: debugBoost,
           interact: input.interact,
         );
@@ -1590,7 +1593,7 @@ class WorldGame {
         _guard('colosal', onColossusFrame, step);
         _lap('colosal');
       }
-      final steps = _clock.advance(dt);
+      final steps = _clock.advance(dt * debugTimeScale);
       for (var i = 0; i < steps; i++) {
         _simPrev.setFrom(_sim);
         if (_callLatch) {
