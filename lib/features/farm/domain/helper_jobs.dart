@@ -26,6 +26,40 @@ enum FarmJob {
 
   /// Un pez por vuelta si hay agua cerca (acuáticas o montura de agua).
   fish,
+
+  // Las estaciones (§9.7): toman pedidos de la cola, buscan los
+  // materiales en los cofres y entregan el producto.
+
+  /// Mesa de trabajo (Planta o Tierra; carpinteras).
+  bench,
+
+  /// Horno o fundición (Fuego; herreras).
+  smelt,
+
+  /// Yunque (Piedra, o Fuego y grande; herreras).
+  forge,
+
+  /// Telar (Planta o Viento: fibras y plumas; tejedoras).
+  weave,
+}
+
+/// Las estaciones donde fabrican las ayudantes (§9.7). El nombre es el
+/// que usa la cola de pedidos de Recursos.
+enum CraftStation { bench, kiln, loom, anvil }
+
+/// El oficio de la gente contratada (§9.7). Se guarda con su nombre.
+enum HandTrade {
+  /// La huerta y los animales (lo de antes de §9.7).
+  campo,
+
+  /// Horno y yunque.
+  herreria,
+
+  /// Telar.
+  tejido,
+
+  /// Mesa de trabajo.
+  carpinteria,
 }
 
 /// La tarea asignada a una ayudante (§9.2): todo lo que sabe, una de sus
@@ -71,10 +105,15 @@ abstract final class HelperJobs {
     for (final e in elements)
       ...switch (e) {
         CreatureElement.water => const [FarmJob.water],
-        CreatureElement.plant => const [FarmJob.sow, FarmJob.cultivate],
-        CreatureElement.earth ||
-        CreatureElement.stone =>
-          const [FarmJob.till, FarmJob.mine],
+        CreatureElement.plant =>
+          const [FarmJob.sow, FarmJob.cultivate, FarmJob.bench, FarmJob.weave],
+        CreatureElement.earth => const [FarmJob.till, FarmJob.mine, FarmJob.bench],
+        CreatureElement.stone => const [FarmJob.till, FarmJob.mine, FarmJob.forge],
+        CreatureElement.fire => [
+            FarmJob.smelt,
+            if (size >= carrySize) FarmJob.forge,
+          ],
+        CreatureElement.wind => const [FarmJob.weave],
         _ => const <FarmJob>[],
       },
     if (mount == MountKind.land ||
@@ -93,6 +132,27 @@ abstract final class HelperJobs {
     FarmJob.cultivate,
     FarmJob.carry,
   };
+
+  /// Lo que sabe la gente con el oficio [t] (§9.7).
+  static Set<FarmJob> trade(HandTrade t) => switch (t) {
+        HandTrade.campo => people,
+        HandTrade.herreria => const {FarmJob.smelt, FarmJob.forge},
+        HandTrade.tejido => const {FarmJob.weave},
+        HandTrade.carpinteria => const {FarmJob.bench},
+      };
+
+  /// La estación de una tarea de fabricar (null: no es de estación).
+  static CraftStation? stationOf(FarmJob j) => switch (j) {
+        FarmJob.bench => CraftStation.bench,
+        FarmJob.smelt => CraftStation.kiln,
+        FarmJob.forge => CraftStation.anvil,
+        FarmJob.weave => CraftStation.loom,
+        _ => null,
+      };
+
+  /// Las estaciones que sabe usar con [jobs].
+  static Set<CraftStation> stations(Set<FarmJob> jobs) =>
+      {for (final j in jobs) ?stationOf(j)};
 
   /// La gente trabaja como una compañera de este nivel.
   static const peopleLevel = 10;
@@ -159,6 +219,10 @@ abstract final class HelperJobs {
         FarmJob.carry => 'Cuidar animales',
         FarmJob.mine => 'Minar',
         FarmJob.fish => 'Pescar',
+        FarmJob.bench => 'Carpintería',
+        FarmJob.smelt => 'Fundir',
+        FarmJob.forge => 'Forjar',
+        FarmJob.weave => 'Tejer',
       };
 
   /// Cuánto rinde a [level]: ×(1 + 0,02 · (nivel − 1)).
@@ -258,6 +322,26 @@ abstract final class HelperJobs {
                   job: 'Pescar',
                   base: 'Trae un pez si hay agua cerca de la base',
                   out: 'La picada dura 25 % más',
+                ),
+              FarmJob.bench => (
+                  job: 'Carpintería',
+                  base: 'Hace los pedidos de la mesa de trabajo',
+                  out: '—',
+                ),
+              FarmJob.smelt => (
+                  job: 'Fundir',
+                  base: 'Hace los pedidos del horno',
+                  out: '—',
+                ),
+              FarmJob.forge => (
+                  job: 'Forjar',
+                  base: 'Hace los pedidos del yunque',
+                  out: '—',
+                ),
+              FarmJob.weave => (
+                  job: 'Tejer',
+                  base: 'Hace los pedidos del telar',
+                  out: '—',
                 ),
             },
       ];

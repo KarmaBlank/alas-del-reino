@@ -13,6 +13,7 @@ class FarmHand {
     required this.who,
     this.task = HelperTask.all,
     this.hiredAt = 0,
+    this.trade = HandTrade.campo,
   });
 
   final int id;
@@ -36,7 +37,10 @@ class FarmHand {
   /// Hora del mundo en que llegó (entra con fundido).
   final double hiredAt;
 
-  Set<FarmJob> get skills => HelperJobs.people;
+  /// Su oficio (§9.7): qué sabe hacer.
+  final HandTrade trade;
+
+  Set<FarmJob> get skills => HelperJobs.trade(trade);
 
   Set<FarmJob> get jobs => HelperJobs.active(skills, task);
 
@@ -49,6 +53,7 @@ class FarmHand {
         'j': who,
         'ta': task,
         'h': hiredAt,
+        if (trade != HandTrade.campo) 'of': trade.name,
       };
 
   static FarmHand? fromJson(Object? m) {
@@ -65,6 +70,7 @@ class FarmHand {
       who: '${m['j'] ?? ''}',
       task: m['ta'] as String? ?? HelperTask.all,
       hiredAt: (m['h'] as num?)?.toDouble() ?? 0,
+      trade: HandTrade.values.asNameMap()[m['of']] ?? HandTrade.campo,
     );
   }
 }

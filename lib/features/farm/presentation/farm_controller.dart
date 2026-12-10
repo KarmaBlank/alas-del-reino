@@ -1584,7 +1584,12 @@ class FarmController {
       case FarmJob.carry:
         req['cargar'] = true;
         req['pen'] = t.pen;
-      case FarmJob.mine || FarmJob.fish:
+      case FarmJob.mine ||
+            FarmJob.fish ||
+            FarmJob.bench ||
+            FarmJob.smelt ||
+            FarmJob.forge ||
+            FarmJob.weave:
         return;
     }
     final cell = t.cell;

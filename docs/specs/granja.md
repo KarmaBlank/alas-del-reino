@@ -1,7 +1,8 @@
 # Spec: Granja — huerta con azada, animales de granja, corral, crianza, productos y ayudantes (criaturas y gente contratada)
 
 Estado: **Aprobado** (2026-12-07; §9 rehecho el 2026-12-08, pedido del
-dueño: ayudantes que se ven, tareas y gente contratada). Lo que pidió el dueño cuenta como
+dueño: ayudantes que se ven, tareas y gente contratada; §9.7 el
+2026-12-10: ayudantes que fabrican en las estaciones). Lo que pidió el dueño cuenta como
 aprobado; lo que quedaba abierto está en §12 con la recomendación, que es
 lo que se implementa.
 
@@ -497,7 +498,7 @@ grindeo: no hay sueldo diario ni hambre de la gente.
 - Viene un **pariente** (no el vecino, que sigue en su aldea): nombre de
   la cultura de la aldea (`NameGen`, por la semilla), ropa del color del
   vecino. «Mira, mi sobrina Ilse busca trabajo. Va a tu base.» Cada
-  vecino recomienda a **uno** solo.
+  vecino recomienda a **uno** solo. Viene con un **oficio** (§9.7).
 - Va a **la base más cercana a ti** (a ≤ 2 000 u; si no, la del establo;
   en coop las bases son de todos). Si no hay base, esa base ya tiene 3,
   falta amistad o no llevas azada y regadera, la opción lo dice.
@@ -543,6 +544,92 @@ grindeo: no hay sueldo diario ni hambre de la gente.
   criatura llegó a su trabajo) y `StableWalkers.shown` (dónde está cada
   una, para la E), `VillageController.extraOptions` (la opción de
   contratar).
+
+### 9.7 Fabricar en las estaciones (pedido del dueño, 2026-12-10)
+
+Pedido del dueño (Aprobado): «que puedas automatizar la creación de
+cosas, todo lo demás, que ya sea por criaturas o por NPCs». El crafteo a
+mano en el Tab sigue igual; esto es **además**.
+
+**Estaciones y cola** (`estaciones.md`, de Recursos). La mesa de
+trabajo, el horno (fundición), el telar y el yunque de una base tienen
+una **cola de pedidos**. Cada unidad toma sus materiales de los cofres
+de la base y, al terminar, deja el producto en el primer cofre con
+lugar. La unidad solo avanza mientras **alguien atiende** la estación:
+un viajero ×1, una ayudante ×0,75, hasta ×2. Dos clases de pedido:
+
+- **Suelto**: «haz 6 tablas». Sale de la cola al terminar.
+- **Permanente**: «mantener 20 lingotes de hierro». Mientras en los
+  cofres de la base haya menos de 20, la estación hace; al llegar,
+  espera. Nunca se acaba (lo guarda la cola, `estaciones.md` §4).
+
+**Quién sabe usar cada estación** (cuatro tareas nuevas en la lista de
+§9.2, después de Pescar):
+
+| Tarea | Estación | Criaturas | Gente |
+|---|---|---|---|
+| **Carpintería** | mesa de trabajo | Planta o Tierra | carpintera |
+| **Fundir** | horno | Fuego | herrera |
+| **Forjar** | yunque | Piedra, o Fuego y grande (≥ 0,7) | herrera |
+| **Tejer** | telar | Planta o Viento (fibras y plumas) | tejedora |
+
+- La gente contratada tiene un **oficio** (`FarmHand.trade`): `campo`
+  (la huerta y los animales, lo de §9.1), `herreria` (Fundir y Forjar),
+  `tejido` (Tejer) o `carpinteria` (Carpintería). Lo de antes, sin
+  oficio, es `campo`. El oficio sale del vecino que la recomienda
+  (Pueblos lo decide al contratar).
+- «Todo lo que sabe» incluye las estaciones; con E se elige una sola
+  como cualquier tarea.
+
+**Elegir estación.** Cada 2 s, la que no tiene trabajo mira las
+estaciones de su base con un pedido que se puede hacer
+(`StationState.openJobs`), que sepa usar y que no esperen materiales.
+Va a la que nadie atiende; si todas tienen a alguien, a una con menos
+de **2 ayudantes** (los viajeros no ocupan lugar); a igualdad, la que le
+toca por su semilla, para que no vayan todas a la misma.
+
+**Un viaje (que se vea quién hace qué).** Igual que la huerta (§9.3):
+
+1. **Va al cofre** de la base que tiene los materiales (el más viejo,
+   como la estación), se agacha 1 s y sale con un **bulto** (un cubito
+   con el color del material) en el lomo o en los brazos.
+2. **Va a la estación** y la **atiende** (`est_atender` con `on`):
+   criaturas con la cabeza gacha meciéndose, gente agachada con el brazo
+   arriba y abajo; chispas, humo o hilos los pone la estación. La barra
+   de la unidad avanza ×0,75 por ella.
+3. Cuando la estación **termina una unidad** y la deja en un cofre, la
+   que atendía **lleva el bulto a ese cofre** (`est_atender` con `off`
+   al irse), se agacha 1 s y vuelve a elegir.
+4. Después de **40 s** seguidos atendiendo sin que salga nada, se estira
+   y vuelve a elegir (el paseo se renueva).
+
+- El bulto es solo lo que se ve: los materiales y el producto los mueve
+  la estación, en sus cambios (`estaciones.md` §4). Cerrar el juego a
+  medio viaje no pierde nada.
+- Sobre la cabeza, a ≤ 10 u (tope 6), un cartelito: «Lila · Lingote de
+  hierro» (y «· 12/20» si es permanente). Mirando a la ayudante, el
+  aviso de E dice también qué está haciendo.
+- **Las que no pasean** (aves, peces, las que están lejos de la cámara):
+  atienden desde el establo mientras la base está despierta (≤ 2 000 u
+  del dueño), sin paseo ni cartelito.
+
+**API** (`estaciones.md` §4.1): `StationState.openJobs(base)` (las
+estaciones con trabajo, quién atiende y si faltan materiales), el
+pedido `est_atender` (`on` y `off`) y el cambio `est_hecho` (la
+estación, lo que salió y a qué cofre fue). Granja: `HelperJobs`
+(aptitudes y oficios), `farm/domain/craft_trips.dart` (`CraftTrips.pick`,
+`CraftTrip` y sus tramos).
+
+**Coop y guardado.** La cola la decide el anfitrión y todos la ven
+igual. Cada viaje lo hace la PC del dueño de la criatura o de quien
+contrató a la persona (§9.6); esa PC manda `est_atender`. Los paseos se
+dibujan en cada PC con lo que dice la cola (quién atiende qué). Quién
+atiende no se guarda (al cargar, vuelven a elegir); el oficio de la
+gente sí, en `granja.json` (`FarmHand`, clave `of`).
+
+**Rendimiento.** Sin dibujos nuevos salvo el bulto (instancias de un
+cubito) y los cartelitos (texto del HUD). Elegir: a lo más una vez cada
+2 s por ayudante. ≤ 0,05 ms por cuadro.
 
 ## 10. Coop y guardado
 
@@ -628,7 +715,9 @@ grindeo: no hay sueldo diario ni hambre de la gente.
   productos, minar, pescar con agua cerca, tope 10; tareas (ciclo,
   activas), estacas que se aran, sembrar desde el saco, semillas que
   sobran al saco, contratar (amistad, pago, tope 3, un pariente por
-  vecino), despedir, viajes con solo una celda; afuera: alforjas de
+  vecino), despedir, viajes con solo una celda; estaciones (§9.7):
+  aptitud por especie y oficio, elegir estación (materiales, tope 2,
+  reparto por semilla), tramos del viaje, `est_atender`, JSON; afuera: alforjas de
   14 con la de carga, el bloque extra de la que mina, recetas de lana.
 - Coop: los cambios aplicados en dos estados dan lo mismo; ida y vuelta
   por JSON.

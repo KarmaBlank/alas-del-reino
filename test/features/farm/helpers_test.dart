@@ -30,7 +30,15 @@ void main() {
               mount: MountKind.none,
               aquatic: false,
               size: 0.2),
-          {FarmJob.sow, FarmJob.cultivate, FarmJob.till, FarmJob.mine});
+          {
+            FarmJob.sow,
+            FarmJob.cultivate,
+            FarmJob.bench,
+            FarmJob.weave,
+            FarmJob.till,
+            FarmJob.mine,
+            FarmJob.forge,
+          });
       // Las grandes cargan aunque no se monten; el ave no.
       expect(
           HelperJobs.of(
@@ -38,14 +46,14 @@ void main() {
               mount: MountKind.none,
               aquatic: false,
               size: 0.8),
-          {FarmJob.carry});
+          {FarmJob.carry, FarmJob.smelt, FarmJob.forge});
       expect(
           HelperJobs.of(
               elements: [CreatureElement.wind],
               mount: MountKind.air,
               aquatic: false,
               size: 0.4),
-          isEmpty);
+          {FarmJob.weave});
       expect(HelperJobs.describe({FarmJob.fish, FarmJob.water}).map((d) => d.job),
           ['Regar', 'Pescar']);
     });
