@@ -773,6 +773,9 @@ class TrailerDirector {
     }
     if (k > 0.25) _shot('15_picada');
     if (k > 0.6) _shot('16_montana_delante');
+    if (k > 0.72) _shot('16_1_bajando');
+    if (k > 0.78) _shot('16_2_bajando');
+    if (k > 0.84) _shot('16_3_bajando');
     if (k > 0.9) _shot('17_llegando');
     if (k >= 1) {
       b.speed = 0;
@@ -839,8 +842,9 @@ class TrailerDirector {
       final up = me.normalized();
       final gap = spot.stand - me;
       final flat = gap - up * gap.dot(up);
-      final ahead = (me + _flatTo(up, flat) * 0.8).normalized();
-      if (flat.length > 0.6 &&
+      // Con margen: caminando no frena en seco (con 0,8 u entraba al agua).
+      final ahead = (me + _flatTo(up, flat) * 2.5).normalized();
+      if (flat.length > 0.9 &&
           _t < 3.0 &&
           !_game.flightWorld.isWater(ahead)) {
         return const FlightInput(pitch: 1);
@@ -955,7 +959,11 @@ class TrailerDirector {
         final eyeAt = sup *
                 (_game.flightWorld.surfaceRadius(sup) + TrailerPlan.shoreEye) -
             look * 1.2;
-        off = off * (1 - fix) + (eyeAt - r) * fix;
+        // En arco por encima de las copas (en línea recta cruzaba un
+        // árbol: un cuadro entero verde).
+        off = off * (1 - fix) +
+            (eyeAt - r) * fix +
+            up * (14 * math.sin(math.pi * fix));
         final toIt = (r + up * 0.6 - eyeAt)..normalize();
         final calm = (look + sup * 0.05)..normalize();
         final see = (toIt * 0.4 + calm * 0.6)..normalize();
