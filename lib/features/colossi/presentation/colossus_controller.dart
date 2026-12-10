@@ -111,6 +111,7 @@ class ColossusController {
     this.foundBase,
     TitanStore? store,
   }) : _store = store ?? TitanStore() {
+    live = this;
     game.onColossusFrame = _frame;
     // F11 en `--prueba` (§11.8): aparecer junto a un titán.
     final previousSpawn = game.spawnSpot;
@@ -233,6 +234,7 @@ class ColossusController {
   Iterable<ColossusWalker> get walkers => _live.map((l) => l.walker);
 
   void dispose() {
+    if (identical(live, this)) live = null;
     _saveBook();
     _clearAll();
     _worker?.dispose();
@@ -759,6 +761,16 @@ class ColossusController {
         seen: _book[l.id].seen || _book[l.id].tamed,
         rumored: _book[l.id].rumored,
       ),
+  ];
+
+  /// El de la partida (para el tráiler, `trailer.md` §2).
+  static ColossusController? live;
+
+  /// Dónde está cada titán vivo ahora (centro del cuerpo) y si es del
+  /// cielo (`trailer.md` §2–§3).
+  List<({vm.Vector3 at, bool sky})> get titanCenters => [
+    for (final l in _live)
+      (at: l.walker.center.clone(), sky: l.kind.realm == TitanRealm.cielo),
   ];
 
   /// Los titanes de la brújula (§11.8, §11.8.1; ids negativos, propios):

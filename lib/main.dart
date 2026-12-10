@@ -29,6 +29,9 @@ import 'features/sky/presentation/cloud_photo.dart';
 import 'features/sky/presentation/cloud_renderer.dart';
 import 'features/weather/presentation/wind_photo.dart';
 import 'features/sky/presentation/sky_photo.dart';
+import 'features/audio/presentation/music_controller.dart';
+import 'features/trailer/presentation/trailer_capture.dart';
+import 'features/trailer/presentation/trailer_director.dart';
 import 'features/weather/presentation/leaf_drift_renderer.dart';
 import 'features/world/domain/render_quality.dart';
 import 'features/world/presentation/world_game.dart';
@@ -246,6 +249,27 @@ Future<void> main(List<String> args) async {
   if (skyShots >= 0 && skyShots + 1 < args.length) {
     SkyPhoto.dir = args[skyShots + 1];
     TestMode.on = true;
+  }
+  // `--video-trailer [carpeta] [--fotos]`: el tráiler de ~30 s que corre
+  // solo, sin HUD, en Alta y despejado (`trailer.md`). Con
+  // `--video-cuadros <carpeta>`, a paso fijo y guardando cada cuadro y el
+  // audio (§6).
+  String? argAfter(int i) =>
+      i >= 0 && i + 1 < args.length && !args[i + 1].startsWith('--')
+          ? args[i + 1]
+          : null;
+  final trailer = args.indexOf('--video-trailer');
+  final frames = argAfter(args.indexOf('--video-cuadros'));
+  if (trailer >= 0 || frames != null) {
+    TrailerDirector.on = true;
+    TrailerDirector.dir = argAfter(trailer) ?? frames;
+    TrailerDirector.shots = args.contains('--fotos');
+    if (frames != null) {
+      TrailerCapture.dir = frames;
+      MusicController.capture = true;
+    }
+    TestMode.on = true;
+    TrailerDirector.start();
   }
   // `--sin-hojas`: sin hojas ni briznas al viento (`clima.md` §11.6).
   LeafDriftRenderer.enabled = !args.contains('--sin-hojas');

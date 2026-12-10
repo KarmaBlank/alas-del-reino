@@ -1410,6 +1410,14 @@ class WorldGame {
     _frameLaps[name] = (_frameLaps[name] ?? 0) + ms;
   }
 
+  /// El tráiler (`trailer.md` §4): cada cuadro, antes de la física, sus
+  /// controles (null: los del teclado).
+  FlightInput? Function(double dt)? scriptInput;
+
+  /// La vista a pie al bajarte del ave (true: 1.ª persona). El tráiler la
+  /// pone en 3.ª antes de soltarse en el aire (`trailer.md` §3).
+  set footFirstPerson(bool v) => _rideCamera.footFirstPerson = v;
+
   /// TEMPORAL (`--prueba-ave`): recorre solo lo del ave para verlo en
   /// capturas: esperar a su lado, montar, subir, soltarse en picada,
   /// llamarla, que te atrape, y primera persona.
@@ -1521,6 +1529,12 @@ class WorldGame {
     if (birdDemo) {
       input = _birdDemo(dt.clamp(0.0, _clock.maxFrame));
       if (input.interact) _interactLatch = true;
+    }
+    // El tráiler (`trailer.md`): sus controles en lugar del teclado.
+    final script = scriptInput;
+    if (script != null) {
+      final s = script(dt.clamp(0.0, _clock.maxFrame));
+      if (s != null) input = s;
     }
     // Lo visual avanza con el tiempo real (salvo una pausa larga, que se
     // descarta igual que en el reloj de la física).

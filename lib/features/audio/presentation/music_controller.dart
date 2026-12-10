@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:isolate';
 import 'dart:math' as math;
 
@@ -46,6 +47,35 @@ class MusicController {
   double _slideRub = 0;
   final math.Random _rng = math.Random(5);
 
+  /// El video por cuadros (`trailer.md` §6): la mezcla no suena, avanza
+  /// con cada cuadro del juego y se graba en un `.wav`.
+  static bool capture = false;
+
+  /// El isolate ya está (en [capture], para no perder el principio).
+  static bool get ready => _live?._port != null;
+
+  /// Desde ahora se graba (en [capture]).
+  static void startRecording() => _live?._send({'record': true});
+
+  /// Hasta acá se graba (el último cuadro del video).
+  static void stopRecording() => _live?._send({'record': false});
+
+  /// Escribe el `.wav` grabado en [path]; true si quedó.
+  static Future<bool> saveRecording(String path) async {
+    final port = _live?._port;
+    if (port == null) return false;
+    final rx = ReceivePort();
+    port.send({'save': path, 'reply': rx.sendPort});
+    try {
+      final ok = await rx.first.timeout(const Duration(seconds: 20));
+      return ok == true;
+    } on TimeoutException {
+      return false;
+    } finally {
+      rx.close();
+    }
+  }
+
   /// Manda un efecto al isolate (`audio.md` §10); sin isolate, nada.
   static void playSfx(SfxEvent e) => _live?._send({'sfx': e.toList()});
 
@@ -75,6 +105,7 @@ class MusicController {
 
   /// Un cuadro del juego.
   void frame(double dt) {
+    if (capture) _send({'render': dt});
     _effects(dt);
     _acc += dt;
     if (_acc < 0.5) return;
@@ -194,7 +225,7 @@ class MusicController {
   void _start() {
     if (_starting) return;
     _starting = true;
-    spawnMusicEngine().then((port) {
+    spawnMusicEngine(capture: capture).then((port) {
       if (port == null || !identical(_live, this)) {
         port?.send({'stop': true});
         return;

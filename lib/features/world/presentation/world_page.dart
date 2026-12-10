@@ -34,6 +34,8 @@ import '../../sky/presentation/cloud_photo.dart';
 import '../../weather/presentation/wind_photo.dart';
 import '../../weather/presentation/leaf_drift_renderer.dart';
 import '../../sky/presentation/sky_photo.dart';
+import '../../trailer/presentation/trailer_capture.dart';
+import '../../trailer/presentation/trailer_director.dart';
 import '../../villages/presentation/arena_controller.dart';
 import '../../loop/presentation/loop_controller.dart';
 import '../../loop/presentation/loop_hud.dart';
@@ -383,7 +385,12 @@ class _WorldPageState extends State<WorldPage> {
       SkyPhoto.dir != null ||
       StationController.photoDir != null ||
       CoopController.autoCreate ||
-      CoopController.autoJoin != null);
+      CoopController.autoJoin != null ||
+      TrailerDirector.on);
+
+  /// El tráiler (`trailer.md` §1): solo el mundo, sin HUD ni avisos.
+  List<Widget> _trailerScene(List<Widget> all) =>
+      TrailerDirector.on ? all.take(1).toList() : all;
 
   /// El menú de pausa de Esc (`ui.md` §13).
   final PauseMenuController _menu = PauseMenuController();
@@ -1272,7 +1279,7 @@ class _WorldPageState extends State<WorldPage> {
       child: ValueListenableBuilder<ViewMode>(
         valueListenable: _game.mode,
         builder: (context, mode, _) => Stack(
-          children: [
+          children: _trailerScene([
             Positioned.fill(
               // Volando: clic captura el mouse para mirar (Esc lo suelta) y
               // la rueda acerca o aleja.
@@ -1340,7 +1347,7 @@ class _WorldPageState extends State<WorldPage> {
                   }
                 },
                 child: MouseRegion(
-                  cursor: _mouse.captured
+                  cursor: _mouse.captured || TrailerDirector.on
                       ? SystemMouseCursors.none
                       : MouseCursor.defer,
                   child: CameraControls(
@@ -1350,10 +1357,16 @@ class _WorldPageState extends State<WorldPage> {
                     // (`render_quality.md`).
                     child: ValueListenableBuilder<double>(
                       valueListenable: _game.renderScale,
-                      builder: (context, scale, _) => SceneView(
+                      builder: (context, scale, _) => TrailerCapture.frame(
+                          context, SceneView(
                       _game.scene,
-                      pixelRatio: View.of(context).devicePixelRatio * scale,
+                      // El video por cuadros (`trailer.md` §6): 1920×1080 y
+                      // paso fijo; espera a que se guarden los cuadros.
+                      pixelRatio: TrailerCapture.pixelRatio(context) ??
+                          View.of(context).devicePixelRatio * scale,
                       onTick: (_, dt) {
+                        if (TrailerCapture.holding) return;
+                        dt = TrailerCapture.step(dt);
                         final (dx, dy) = _mouse.take();
                         // En pausa (menú en solo, `ui.md` §13.1) el
                         // mundo no avanza: ni física, ni criaturas, ni
@@ -1393,7 +1406,7 @@ class _WorldPageState extends State<WorldPage> {
                         }
                         _wasCaptured = _mouse.captured;
                       },
-                    ),
+                    )),
                     ),
                   ),
                 ),
@@ -1820,7 +1833,7 @@ class _WorldPageState extends State<WorldPage> {
                 child: UpdateCorner(
                     beforeExit: _coop.leave, controller: _updates),
               ),
-          ],
+          ]),
         ),
       ),
     );
