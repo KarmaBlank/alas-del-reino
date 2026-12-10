@@ -51,9 +51,19 @@ class BuildingOverlay extends StatelessWidget {
       Positioned.fill(
         child: ValueListenableBuilder<BuildPanel?>(
           valueListenable: c.panel,
-          builder: (context, p, _) => p == null
+          // Los paneles entran con su `UiEnter` y se van con fundido
+          // (`ui.md` R7); mientras se van no reciben clics.
+          builder: (context, p, _) => AnimatedSwitcher(
+            duration: UiMotion.enter,
+            reverseDuration: UiMotion.exit,
+            transitionBuilder: (child, anim) => FadeTransition(
+              opacity: anim,
+              child: _IgnoreWhileLeaving(animation: anim, child: child),
+            ),
+            child: p == null
               ? const SizedBox.shrink()
               : ListenableBuilder(
+                  key: ValueKey(p),
                   listenable: c.revision,
                   builder: (context, _) => switch (p) {
                     BuildPanel.chest => ChestPanel(
@@ -69,10 +79,29 @@ class BuildingOverlay extends StatelessWidget {
                       stationPanel?.call() ?? const SizedBox.shrink(),
                   },
                 ),
+          ),
         ),
       ),
     ]);
   }
+}
+
+/// Deja pasar los clics a través de un panel que se está yendo.
+class _IgnoreWhileLeaving extends StatelessWidget {
+  const _IgnoreWhileLeaving({required this.animation, required this.child});
+  final Animation<double> animation;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+        animation: animation,
+        builder: (context, child) => IgnorePointer(
+          ignoring: animation.status == AnimationStatus.reverse ||
+              animation.status == AnimationStatus.dismissed,
+          child: child,
+        ),
+        child: child,
+      );
 }
 
 /// La pista de construir (`'B  Fundar una base aquí'`, …) como aviso de
