@@ -144,12 +144,12 @@ Todo depende de que la **cámara** esté bajo el agua (con el fundido de
   motor).
 - **La superficie desde abajo** (`water.fmat`): **ventana de Snell**,
   ver §6.2.1 (la primera versión, un disco liso con anillo, se cambió).
-  - Los **lagos de montaña** (`lake.fmat`, f6b6bd8) hacen lo mismo. Como
-    el lago no lee la escena, dentro de la ventana baja el alfa a 0,55
-    para que se vea lo de arriba, teñido; afuera queda casi opaco (0,97),
-    con el color del lago oscurecido. La niebla, el tinte y las
-    cáusticas ya valían en los lagos (`isWater` y `surfaceRadius` cuentan
-    su nivel).
+  - Los **lagos de montaña** (`lake.fmat`) hacen lo mismo que el mar
+    de §6.2.1: el cielo analítico y el sol refractados por los rizos
+    (× 2,5) dentro de la ventana, y afuera reflexión total con el color
+    del lago oscurecido. Casi opaco (0,97). Sin nubes: el lago no tiene
+    su reflejo. La niebla, el tinte y las cáusticas ya valían en los
+    lagos (`isWater` y `surfaceRadius` cuentan su nivel).
 - **Sin nubes bajo el agua**: con la cámara sumergida (fundido > 0,5) la capa de
   nubes y sus rayos no se dibujan. Su pase va después del agua y sin la
   niebla submarina, y salían blancas delante del fondo (fotos de 939ad9f).
