@@ -101,7 +101,7 @@ void main() {
       expect(out.x, closeTo(CastGuide.maxReach, 1e-6));
     });
 
-    test('mirando agua a 25 u: cae al alcance y dice «Muy lejos» (§4.2.9)',
+    test('mirando agua a 25 u: cae al alcance y no avisa (ui.md §12)',
         () {
       final out = vm.Vector3.zero(), hit = vm.Vector3.zero();
       final d = CastGuide.target(eye, lookDown(math.atan(0.3 / 25)), from,
@@ -112,7 +112,7 @@ void main() {
       expect(flat(hit), closeTo(25, 0.3));
       expect(
           CastGuide.aimHint(landingWater: false, aimWater: true, aimDist: d),
-          CastGuide.farText);
+          isNull);
     });
 
     test('mirando agua a 10 u con poca carga dice «Carga más»', () {

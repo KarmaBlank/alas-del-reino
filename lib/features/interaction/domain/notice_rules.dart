@@ -4,16 +4,23 @@ abstract final class NoticeRules {
   /// vez que se pidió (s).
   static const repeatWindow = 6.0;
 
-  /// Lo que cuenta como tecla al principio de una acción.
-  static final RegExp _key = RegExp(
-    r'^(Clic derecho|Clic|Mantén|Mantener|Suelta|Tab|Espacio|Rueda|Ctrl|'
-    r'Mayús|F\d{0,2}|[ERQTXVGCB]|\d(–\d)?)(\s|$)',
-  );
+  /// Lo más larga que puede ser una tecla: lo mismo que `parseKeyHints`
+  /// (`ui_components.dart`), para que lo que pinta como tecla y lo que
+  /// cuenta como acción no se separen.
+  static const maxKeyLength = 14;
 
   static final RegExp _sep = RegExp(r'\s+·\s+');
 
-  /// Si [part] empieza con una tecla (`'Clic  Talar'`, `'Mantén E  …'`).
-  static bool isAction(String part) => _key.hasMatch(part.trim());
+  /// Si [part] es una acción con su tecla, escrita como en los specs:
+  /// la tecla, **dos espacios** y la acción (`'Clic  Talar'`, `'Mantén E
+  /// Arrancar'`, `'H  Enlazar'`, `'RT  Golpe'`). Sin los dos espacios es
+  /// texto suelto (un estado, un nombre).
+  static bool isAction(String part) {
+    final p = part.trimLeft();
+    final i = p.indexOf('  ');
+    if (i <= 0 || i > maxKeyLength) return false;
+    return p.substring(i).trim().isNotEmpty;
+  }
 
   /// Lo que va bajo la mira: de `'A  ·  B'` quedan solo las partes que
   /// son una acción con su tecla; sin ninguna, nada (null).

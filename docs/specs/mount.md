@@ -456,7 +456,8 @@ dos cambios:
   - y estás **cerca**: a ≤ alcance de montar + su altura sobre el suelo.
 - **Sin nada más en el cono**, el ave vuelve a ser el objetivo («si no
   hay nada más que hacer»).
-- **Algo delante pero lejos** («Rama · acércate»): la E no hace nada.
+- **Algo delante pero lejos**: la E no hace nada y, desde `ui.md` §12
+  (2026-12-09), no hay aviso (antes, «Rama · acércate»).
   Ya no cae en llamar al ave. Pero **si el ave está al lado y esperando,
   la E la monta** aunque no la mires de frente: es tu montura (prueba de
   26b15b8, 2026-12-08). Antes, en ese caso, el aviso decía «E Montar» y

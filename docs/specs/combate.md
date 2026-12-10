@@ -818,8 +818,8 @@ con la píldora «En tu ave · V cambiar» y con el radar.
   - En el ave el borde es la punta del ala: el básico llega a 1,2 u de
     ella (alcance = máx(2,4; ala/2 + 1,2) desde el cuerpo).
   - «Fuera de alcance» solo sale si de verdad no hay nadie al alcance, y
-    dice quién está más cerca y a cuánto («La Tortuga sabia está a 3,1 u:
-    acércate»). Test: `mount_aim_test`.
+    dice quién está más cerca y a cuánto («La Tortuga sabia está a 3,1
+    u»; sin «acércate» desde `ui.md` §12). Test: `mount_aim_test`.
 
 ## 10. Noche: las nocturnas
 

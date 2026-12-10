@@ -251,8 +251,8 @@ sobre él). Reemplaza al rayo de 1ª persona y al cono de 70° de 3ª.
   «E  Abrir cofre», «E  Hablar con Ana», «E  Montar». Si el objetivo
   está lejos para su acción (cada candidato trae su **alcance**, el de
   siempre: 0,35 u + radio para nodos, 1,2 u para hablar, el de montar
-  para monturas), el aviso dice solo el nombre con «acércate»
-  («Rama  ·  acércate») y la E no lo toca.
+  para monturas), no hay aviso (`ui.md` §12, 2026-12-09; antes, «Rama
+  ·  acércate») y la E no lo toca.
 - **La E hace solo la acción del objetivo** (a su alcance). Sin
   objetivo a su alcance, la E solo llama al ave si está lejos (a > 16 u;
   `mount.md` §15.7). Montar el ave o la compañera es la acción de su

@@ -1609,8 +1609,8 @@ class VillageController {
     }
     if (want.noticed && live.fade > 0.5 &&
         _progress.legendSeen.contains(live.legend.number)) {
-      _notice('${live.legend.species.name} se alza y te mira',
-          detail: 'Acércate y pulsa E para enfrentarlo', secs: 4);
+      // Sin «acércate» (`ui.md` §12): de cerca sale «E» bajo la mira.
+      _notice('${live.legend.species.name} se alza y te mira', secs: 4);
     }
     if (want.lookAtPlayer) {
       body.lookTarget = me + up * 0.15;

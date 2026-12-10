@@ -255,10 +255,13 @@ ve en el mundo; el texto solo debe decir lo que puedes hacer.
 Dart puro, con tests):
 
 - `NoticeRules.prompt` filtra todo lo que va bajo la mira: de un aviso
-  `'A  ·  B'` quedan solo las partes que empiezan con una tecla (`Clic`,
-  `Clic derecho`, `E`, `Mantén`, `Mantener`, `Suelta`, `F`, `R`, `Q`, `T`,
-  `X`, `V`, `G`, `C`, `B`, `Tab`, `Espacio`, `Rueda`, `Ctrl`, `Mayús`, un
-  número); si no queda ninguna, no hay aviso. Lo pasa
+  `'A  ·  B'` quedan solo las partes que son una acción con su tecla,
+  escrita como la lee `parseKeyHints`: la tecla (hasta 14 letras), **dos
+  espacios** y la acción (`'Clic  Talar'`, `'H  Enlazar'`, `'RT
+  Golpe'`). Lo demás es texto suelto (un estado, un nombre); si no queda
+  ninguna acción, no hay aviso. (Revisado con ui-diseno el 2026-12-09: la
+  primera versión tenía una lista de teclas que dejaba fuera H, J, K, N,
+  Y, Z, Esc y los botones del control.) Lo pasa
   `CampController._updatePrompt`, por donde salen los avisos de todos los
   sistemas (cavar, balde, granja, aldeas, armero…).
 - `NoticeLog` lleva la cuenta del punto 4; la usa `CampController.say`,

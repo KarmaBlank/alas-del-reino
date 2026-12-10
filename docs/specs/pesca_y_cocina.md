@@ -476,8 +476,9 @@ tierra: apunta al agua» aunque sí apuntabas al agua.
    El corcho sigue cayendo al alcance de la carga (§4.2.7).
 2. **Aviso mientras cargas**, en un cartel rojo sobre la mira (el
    anillo sigue rojo), y el mismo al soltar si cae en tierra:
-   - la mira mira agua a **más de 14 u**: **«Muy lejos: acércate al
-     agua»**;
+   - la mira mira agua a **más de 14 u**: sin aviso (`ui.md` §12,
+     2026-12-09: nada de «acércate»; antes, «Muy lejos: acércate al
+     agua»);
    - la mira mira agua dentro de 14 u pero la carga no llega: **«Carga
      más para llegar al agua»**;
    - la mira mira tierra (o el cielo) y cae en tierra: «Cayó en tierra:
@@ -803,8 +804,8 @@ Tope de la fase 8: **≤ 15 draws más en ScenePass**, instanciado, y
   pega en el lago y el corcho cae ahí si la carga alcanza; si no
   alcanza, cae al alcance; mirando al cielo, al alcance; mirando a los
   pies, a 1,5 u; se pesca con agua hasta 0,12 u y no más hondo; mirando
-  agua a más de 14 u dice «Muy lejos», dentro de 14 u sin carga «Carga
-  más» (§4.2.9).
+  agua a más de 14 u no avisa (`ui.md` §12), dentro de 14 u sin carga
+  «Carga más» (§4.2.9).
 - Apuntar el lance (`CastGuide`, §4.2.6): sale hacia el adelante de la
   cámara aplanado (y el del cuerpo si mira recto abajo); el anillo crece
   con la carga; el corcho nunca se achica de su tamaño base y crece con

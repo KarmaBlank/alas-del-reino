@@ -503,7 +503,7 @@ class CreatureController {
     if (party.party.isEmpty && !birdOk) {
       _say(
         'Todavía no tienes criaturas',
-        detail: 'Acércate con calma a una criatura',
+        detail: 'Doma una para llamarla',
       );
       return;
     }
@@ -1569,7 +1569,7 @@ class CreatureController {
         'Códice: conoces ${l.genome.species.name}',
         detail: l.genome.species.aquatic
             ? 'Nada despacio a su lado o dale un pez para ganar su confianza'
-            : 'Acércate con calma para ganar su confianza',
+            : 'Camina despacio a su lado para ganar su confianza',
       );
       _saveNow();
     }

@@ -3057,7 +3057,7 @@ class CombatController implements DuelHost {
       }
       final at = creatures.centerOf(CreatureLink.companionKey) ?? c.pos;
       if (at.distanceTo(_myPos) > Spells.creatureRange) {
-        creatures.say('Está muy lejos', detail: 'Acércate (20 u)');
+        creatures.say('Está muy lejos', detail: 'Llega a 20 u');
         return false;
       }
       if (f.host) {
@@ -3225,11 +3225,12 @@ class CombatController implements DuelHost {
           who = id == null ? null : f.fight.fighters[id]?.c.name;
         }
       }
+      // Sin «acércate» (`ui.md` §12): la distancia ya lo dice.
       _say('Fuera de alcance',
           detail: who == null
-              ? 'Acércate: tu montura pega a '
+              ? 'Tu montura pega a '
                   '${(_basicReach - _mountHalf).toStringAsFixed(1)} u'
-              : '$who está a ${gap.toStringAsFixed(1)} u: acércate');
+              : '$who está a ${gap.toStringAsFixed(1)} u');
     }
     final ids = [for (final k in keys) ?_combatantIdOf(f, k)];
     final used = f.host

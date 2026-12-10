@@ -14,6 +14,11 @@ void main() {
         'F  Aletazo',
         'Tab  Abrir',
         '1–5  Elegir',
+        'H  Enlazar',
+        'Mantén H  Soltar',
+        'K  Depositar',
+        'Esc  Salir',
+        'RT  Golpe',
       ]) {
         expect(NoticeRules.prompt(t), t, reason: t);
       }
@@ -50,10 +55,15 @@ void main() {
       );
     });
 
-    test('una palabra que empieza como tecla no cuenta', () {
+    test('sin los dos espacios de la tecla es texto suelto', () {
       expect(NoticeRules.isAction('Entra al claro'), isFalse);
       expect(NoticeRules.isAction('Clicar no'), isFalse);
       expect(NoticeRules.isAction('Tabla'), isFalse);
+      // Una «tecla» de más de 14 letras no es tecla (`parseKeyHints`).
+      expect(NoticeRules.isAction('Muchísimaspalabras  x'), isFalse);
+      // Solo la tecla, sin acción.
+      expect(NoticeRules.isAction('E  '), isFalse);
+      expect(NoticeRules.isAction('  ●●●'), isFalse);
     });
   });
 

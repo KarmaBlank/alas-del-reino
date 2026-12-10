@@ -98,7 +98,7 @@ class WildHud {
   /// vertical de la cámara (rad) para proyectarlo.
   bool aimOn = false, aimWater = false;
 
-  /// Aviso junto al anillo («Muy lejos: acércate al agua», §4.2.9).
+  /// Aviso junto al anillo («Carga más para llegar al agua», §4.2.9).
   String? aimHint;
 
   /// El aviso de abajo está bajado (caña en la mano, §4.2.9).

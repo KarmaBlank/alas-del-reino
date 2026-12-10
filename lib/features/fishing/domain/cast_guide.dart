@@ -44,7 +44,6 @@ abstract final class CastGuide {
   static const rayStep = 0.25, raySplits = 6;
   static const farStep = 1.0, farLook = 40.0;
 
-  static const farText = 'Muy lejos: acércate al agua';
   static const moreText = 'Carga más para llegar al agua';
 
   /// Hondura máxima para pescar parado en el agua (u, la cintura).
@@ -71,7 +70,9 @@ abstract final class CastGuide {
       required bool aimWater,
       required double aimDist}) {
     if (landingWater) return null;
-    if (aimWater && aimDist > maxReach) return farText;
+    // El agua más allá del alcance: sin aviso (`ui.md` §12, nada de
+    // «acércate»); el anillo en tierra ya lo dice.
+    if (aimWater && aimDist > maxReach) return null;
     if (aimWater && aimDist >= 0) return moreText;
     return landText;
   }
