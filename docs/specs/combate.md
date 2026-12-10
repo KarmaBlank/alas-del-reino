@@ -2677,3 +2677,50 @@ antebrazo, de lado) y en 3.ª persona no se veía.
   frente, curva de la inclinación) y `bucket_view_test` (el balde entero a
   la vista, la boca arriba mirando a 0°, 34°, 63° y hacia arriba, y al
   frente al echar).
+
+### 18.29 Herramientas a la orilla y con el filo al frente (nota del dueño, 2026-12-09)
+
+El dueño, con el pico en la mano: «están como muy en el centro y muy
+apuntando hacia adelante… el hacha se ve muy de lado… que el filo vea
+hacia el frente, igual el pico». Con la guardia de las armas (§18.25),
+las herramientas tenían el mango tumbado unos 35° hacia la mira y
+adelante, y el filo hacia la izquierda. Así se veía la cara del hacha
+entera, como de perfil. Además, el hacha (× 1,2) y la azada (× 1,35) se
+alargaban hasta la altura de la mira (§18.26).
+
+- **Guardia propia de las herramientas** (`HandView.toolViews`: hacha,
+  pico, martillo, azada y regadera):
+  - **Mango casi derecho**: ~25° hacia adentro en pantalla y apenas
+    adelante (`_toolHeadUp` (−0,3; 0,92; 0,18)).
+  - **Filo del hacha y punta del pico al frente**, girados ~23° hacia
+    adentro (`_toolEdge` (−0,45; 0; 0,9)). Se ve algo de la cara, lo
+    justo para que se lea la silueta.
+- **Las armas no cambian.** Sus tajos están medidos desde su guardia,
+  `_armGuard`. Los golpes de las herramientas terminan en la misma pose
+  del mundo que antes (`_toolStrike` y `_toolStrikeDown` se definen
+  desde su agarre).
+- **Encuadre en reposo**, con la vista a 65°:
+  - el puño en la misma esquina de siempre (~80 % del ancho y ~95 % del
+    alto, brazo corto);
+  - la cabeza a la orilla: su centro a la derecha del 62 % del ancho y
+    bajo la mitad del alto;
+  - nada de la herramienta a la izquierda del 58 %, por encima del 42 %
+    del alto ni dentro del círculo de la mira.
+  - Medido: hacha 67 % y 57 %, pico 72 % y 57 %, azada 68 % y 51 %.
+- **Largos de la vista** (`viewFit`): el hacha vuelve a × 1, la azada
+  queda en × 1,1 y el pico baja a × 0,9.
+- **El FOV no cambia.** La vista ya se dibuja con su propio campo de
+  65° (§18.23), sea cual sea el del mundo. La deformación venía del
+  ángulo de la herramienta, no del FOV.
+- **ViewTuck (§18.27) y golpes** siguen igual. La antorcha y el balde
+  tienen sus propias poses.
+- **Tests**: `tool_view_test` cubre:
+  - qué cuenta como herramienta;
+  - la cabeza a la orilla, medida con las mallas del hacha, el pico y
+    la azada;
+  - el mango casi derecho;
+  - el filo al frente con algo de cara;
+  - el golpe en la misma pose de antes.
+- **Fotos**: `hacha_reposo`, `pico_reposo`, `azada_reposo`,
+  `martillo_reposo` y sus golpes en `--foto-armas`; `suelo_hacha` y
+  `suelo_azada` en `--foto-mano`.

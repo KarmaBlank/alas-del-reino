@@ -612,29 +612,31 @@ class HandView {
 
   /// Cuánto se acorta o alarga en la vista (por el nombre del nodo de
   /// vista): el mandoble y la lanza, para que la punta no pase por el
-  /// círculo de la mira (§18.25); el hacha y la azada, para que la cabeza
-  /// quede a la altura de la mira (§18.26).
+  /// círculo de la mira (§18.25); las herramientas, para que la cabeza
+  /// quede bajo la mitad de la vista (§18.29).
   static const viewFit = {
     'vista-mandoble': 0.75,
     'vista-lanza': 0.8,
-    // Las herramientas cortas se alargan: la cabeza arriba a la derecha
-    // de la mira, no debajo (§18.26).
-    'hacha-vista': 1.2,
-    'vista-azada': 1.35,
+    // Las herramientas, a la orilla y con la cabeza bajo la mitad de la
+    // vista (§18.29; antes se alargaban hasta la mira, §18.26).
+    'vista-azada': 1.1,
+    'pico-vista': 0.9,
   };
 
   /// Dónde va cada cosa de la derecha sin vaivén, con la pose del arma
   /// [w] (ejes de la cámara): el puño, el giro del antebrazo (con la
   /// manga en su cono, §18.7) y el del objeto dentro del puño.
+  /// Con [tool], la guardia de las herramientas de trabajo (§18.29).
   static ({vm.Vector3 at, vm.Quaternion arm, vm.Quaternion item}) rightPlace(
-      WeaponPose w) {
-    final arm = weaponArm(w);
+      WeaponPose w,
+      {bool tool = false}) {
+    final arm = weaponArm(w, tool: tool);
     final fixed = sleeveFix(arm) * arm;
     return (
       at: vm.Vector3(holdX + w.x * depth, holdY + w.y * depth,
           holdZ + w.z * depth),
       arm: fixed,
-      item: fixed.conjugated() * arm * _itemInFist,
+      item: fixed.conjugated() * arm * (tool ? _toolInFist : _itemInFist),
     );
   }
 
@@ -716,7 +718,8 @@ class HandView {
     if (src != null) {
       final q = hand == 0
           ? (() {
-              final r = rightPlace(WeaponPose.rest);
+              final r = rightPlace(WeaponPose.rest,
+                  tool: toolViews.contains(n.name));
               return r.arm * r.item;
             })()
           : (() {
@@ -935,6 +938,51 @@ class HandView {
       _fromXY(vm.Vector3(0, -1, 0), vm.Vector3(0, 0, -1)) *
           _itemInFist.conjugated();
 
+  // Las herramientas de trabajo (§18.29): su propia guardia, más a la
+  // orilla de la vista que la de las armas. El mango casi derecho (~25°
+  // hacia adentro, apenas adelante) y el filo del hacha o la punta del
+  // pico al frente, girado ~25° hacia adentro para que se lea la silueta.
+  // Las armas siguen con [_armGuard]: sus tajos están medidos desde ella.
+
+  /// Hacia dónde apunta la cabeza de la herramienta en guardia.
+  static final vm.Vector3 _toolHeadUp = vm.Vector3(-0.3, 0.92, 0.18);
+
+  /// Hacia dónde mira el filo en guardia: al frente y un poco adentro.
+  static final vm.Vector3 _toolEdge = vm.Vector3(-0.45, 0, 0.9);
+
+  static final vm.Quaternion _toolArmGuard = _fromYZ(_toolHeadUp, -_toElbow);
+  static final vm.Quaternion _toolInFist = _toolArmGuard.conjugated() *
+      _fromXY(_toolEdge, -_toolHeadUp);
+
+  /// Los golpes de la herramienta: la misma herramienta en el mundo que
+  /// con [_armStrike] y [_armStrikeDown] (el golpe no cambia).
+  static final vm.Quaternion _toolStrike =
+      _fromXY(vm.Vector3(-1, 0, 0), vm.Vector3(0, 0, -1)) *
+          _toolInFist.conjugated();
+  static final vm.Quaternion _toolStrikeDown =
+      _fromXY(vm.Vector3(0, -1, 0), vm.Vector3(0, 0, -1)) *
+          _toolInFist.conjugated();
+  static final vm.Quaternion _toolGuardBase =
+      vm.Quaternion.axisAngle(_y, -ChopSwing.guard * 0.8) * _toolArmGuard;
+
+  /// Los nodos de vista de las herramientas de trabajo (§18.29).
+  static const toolViews = {
+    'hacha-vista',
+    'pico-vista',
+    'martillo-vista',
+    'vista-azada',
+    'vista-regadera',
+  };
+
+  /// La derecha lleva una herramienta de trabajo (no un arma).
+  bool get _tool => toolViews.contains(_shownRight?.name);
+
+  /// Las poses de guardia de las herramientas, para los tests: (brazo,
+  /// herramienta en el puño).
+  @visibleForTesting
+  static (vm.Quaternion, vm.Quaternion) get toolGuard =>
+      (_toolArmGuard, _toolInFist);
+
   /// La antorcha dentro del puño: el palo arriba (la llama en −Y de la
   /// malla), inclinada hacia adelante y apenas hacia afuera.
   static final vm.Quaternion _torchInFist = _armGuard.conjugated() *
@@ -991,9 +1039,9 @@ class HandView {
   /// El brazo derecho con la pose del arma [w] (sin el giro de la vista):
   /// de la guardia al tajo según [WeaponPose.extend] y luego girado
   /// (giro + a la izquierda, cabeceo + abajo, alabeo + a la izquierda).
-  static vm.Quaternion weaponArm(WeaponPose w) {
-    final q = vm.Quaternion.copy(_armGuard);
-    _slerp(q, _armStrike, w.extend.clamp(0.0, 1.0));
+  static vm.Quaternion weaponArm(WeaponPose w, {bool tool = false}) {
+    final q = vm.Quaternion.copy(tool ? _toolArmGuard : _armGuard);
+    _slerp(q, tool ? _toolStrike : _armStrike, w.extend.clamp(0.0, 1.0));
     return vm.Quaternion.axisAngle(_y, -w.yaw) *
         vm.Quaternion.axisAngle(_x, w.pitch) *
         vm.Quaternion.axisAngle(_z, w.roll) *
@@ -1267,10 +1315,17 @@ class HandView {
       // Brazo: de la guardia (antebrazo en diagonal hacia la esquina,
       // cabeza arriba) al tajo (mango adelante, filo hacia la izquierda),
       // girado con el barrido. La herramienta va fija en el puño.
-      _q.setFrom(_guardBase);
-      _slerp(_q, overhead ? _armStrikeDown : _armStrike, raise);
+      final tool = _tool;
+      _q.setFrom(tool ? _toolGuardBase : _guardBase);
+      _slerp(
+          _q,
+          overhead
+              ? (tool ? _toolStrikeDown : _armStrikeDown)
+              : (tool ? _toolStrike : _armStrike),
+          raise);
       _q2.setAxisAngle(_y, yaw);
-      _items[0].rotation = _itemInFist;
+      final inFist = tool ? _toolInFist : _itemInFist;
+      _items[0].rotation = inFist;
       _thumbInside(0, 1);
       if (!active) {
         // Guardia o pose del arma (en reposo es la misma guardia).
@@ -1278,10 +1333,10 @@ class HandView {
         _q3.setAxisAngle(_z, sway.roll);
         // La manga en su cono (§18.7): el antebrazo se corrige y el
         // arma, con el inverso en el puño, sigue apuntando igual.
-        final arm = weaponArm(w);
+        final arm = weaponArm(w, tool: tool);
         final fixed = sleeveFix(arm) * arm;
         right.rotation = _q3 * _q2 * fixed;
-        _items[0].rotation = fixed.conjugated() * arm * _itemInFist;
+        _items[0].rotation = fixed.conjugated() * arm * inFist;
         if (_hangs) _hang(right, eye);
       } else if (overhead) {
         _q3.setAxisAngle(_x, -pitch);
