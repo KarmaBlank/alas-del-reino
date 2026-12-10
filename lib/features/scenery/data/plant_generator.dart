@@ -63,6 +63,26 @@ int plantPrototype(PlantKind kind, int variant) =>
 int get plantPrototypeCount => _firstPrototype.last;
 int get treePrototypeCount => _firstPrototype[PlantKind.roundBush.index];
 
+/// Hasta dónde llega el **fuste** del prototipo [proto] de la semilla
+/// [seed], como fracción de su alto (`recursos.md` §5.11.2): lo que mide
+/// el tronco caído. En los de hoja, el tronco pelado hasta donde empieza
+/// la copa. El pino tiene ramas desde abajo: su fuste es el tronco que
+/// llega hasta cerca de la punta ([pineStemShare]).
+double plantStemShare(int seed, int proto) {
+  final kind = plantKindOf(proto);
+  if (kind == PlantKind.pine) return pineStemShare;
+  final variant = proto - _firstPrototype[kind.index];
+  final rng = math.Random(seed * 31337 + kind.index * 7907 + variant * 613);
+  final s = _specFor(kind, rng, variant);
+  if (s.height <= 0) return 1;
+  final crownLow = s.crownCenter.y - s.crownRadii.y;
+  return (crownLow / s.height).clamp(0.1, 1.0);
+}
+
+/// El fuste del pino: hasta ahí llega su tronco (más arriba, solo la
+/// punta de ramas). Medido en sus mallas: 0,81–0,84 del alto.
+const pineStemShare = 0.8;
+
 /// La especie del prototipo [proto].
 PlantKind plantKindOf(int proto) {
   for (final k in PlantKind.values.reversed) {

@@ -27,6 +27,7 @@ class SceneryObject {
     required this.trunkRadius,
     required this.scale,
     required this.hasBerries,
+    this.stemTop = 0,
   });
 
   /// Id estable (`sceneryObjectId`): el mismo en todas las máquinas.
@@ -48,6 +49,10 @@ class SceneryObject {
 
   /// Mata de bayas.
   final bool hasBerries;
+
+  /// Hasta dónde llega el fuste de un árbol sobre su pie (u; 0 si no es
+  /// árbol): lo que mide el tronco caído (`recursos.md` §5.11.2).
+  final double stemTop;
 }
 
 /// Nivel de los parches de escenografía (dos más gruesos que los finos
@@ -61,15 +66,19 @@ List<SceneryObject> sceneryObjects(TerrainSampler sampler, PatchKey key,
     {PlantMeasures? measures, List<SceneryKeepout> keepouts = const []}) {
   final p = placeScenery(sampler, key,
       near: true, measures: measures, keepouts: keepouts);
+  final seed = sampler.config.seed;
   return [
-    ..._decode(p.plants, p.plantIds, plant: true),
-    ..._decode(p.understory, p.understoryIds, plant: true),
-    ..._decode(p.rocks, p.rockIds, plant: false),
+    ..._decode(p.plants, p.plantIds, plant: true, seed: seed),
+    ..._decode(p.understory, p.understoryIds, plant: true, seed: seed),
+    ..._decode(p.rocks, p.rockIds, plant: false, seed: seed),
   ];
 }
 
+/// El fuste de cada prototipo, por semilla (se cuenta una vez).
+final Map<int, double> _stemShares = {};
+
 Iterable<SceneryObject> _decode(Float32List r, Int64List ids,
-    {required bool plant}) sync* {
+    {required bool plant, required int seed}) sync* {
   for (var i = 0; i < ids.length; i++) {
     final o = i * recordStride;
     final proto = prototypeOf(r, o);
@@ -91,6 +100,11 @@ Iterable<SceneryObject> _decode(Float32List r, Int64List ids,
       trunkRadius: r[o + 30],
       scale: scaleOf(r, o),
       hasBerries: r[o + 31] > 0.5,
+      stemTop: species != null && species.isTree
+          ? r[o + 29] *
+              _stemShares.putIfAbsent(
+                  seed * 4096 + proto, () => plantStemShare(seed, proto))
+          : 0,
     );
   }
 }

@@ -40,6 +40,7 @@ Map<String, Object> nodeJson(ResourceNode n) => {
       'sp': n.species,
       'be': n.hasBerries,
       if (n.kind == NodeKind.rock) 'w': n.scale,
+      if (n.stemTop > 0) 'st': n.stemTop,
     };
 
 /// Quien decide (§10.2): el anfitrión, o uno mismo jugando solo. Recibe
@@ -203,7 +204,9 @@ class WorldAuthority {
     final fall = dirAt(up, fallAngle(side, id));
     final open = h != null && !h.healed(now) ? h.height : null;
     final cut = open ?? hitY ?? ResourceNode.cutHeight(height);
-    final length = math.max(0.3, height - cut);
+    // El fuste, del corte a donde empezaba la copa (§5.11.2), no el árbol
+    // entero.
+    final length = ChopTuning.fallenLength(height, _d(node['st']), cut);
     final center = base + up * (cut + length / 2);
     final crown = base + fall * (height * 0.7) + up * 0.1;
     final y = Yields.crown(rollOf(id, 1), pine);

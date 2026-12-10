@@ -36,6 +36,14 @@ abstract final class ChopTuning {
   /// tronco, de costado.
   static const treeReach = 1.0;
 
+  /// Largo del tronco caído (§5.11.2): del corte [cut] al fin del fuste
+  /// [stemTop] (sin copa); sin fuste conocido, hasta el alto [height].
+  /// Nunca menos de 0,3 u.
+  static double fallenLength(double height, double stemTop, double cut) {
+    final top = stemTop > cut + 0.3 ? math.min(stemTop, height) : height;
+    return math.max(0.3, top - cut);
+  }
+
   /// Altura del corte de un árbol de alto [treeHeight] cuando la hoja le
   /// pegó a [y] u de su base (§5.13): entre 0,05 u y el menor de 0,45 u
   /// y el 40 % del árbol.

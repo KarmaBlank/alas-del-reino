@@ -458,7 +458,11 @@ class CampView {
                 speed: 1.2,
                 size: 3.5);
         }
-        cuts.shrinkLeaves(tree, 0);
+        // Queda solo el tronco (§5.11.2): la copia del árbol (ramas y
+        // copa) se va y el tronco del largo del fuste sigue al cuerpo
+        // que cae.
+        cuts.dropTop(tree);
+        return false;
       }
     }
     return true;

@@ -132,6 +132,7 @@ ResourceNode? nodeFromScenery(SceneryObject o) {
     height: o.height,
     // Alto y radio ya vienen en unidades del mundo.
     trunkRadius: tree ? o.trunkRadius : 0.05,
+    stemTop: tree ? o.stemTop : 0,
     scale: tree ? 1 : o.scale,
     hasBerries: o.hasBerries,
   );

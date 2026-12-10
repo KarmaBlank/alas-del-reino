@@ -560,6 +560,29 @@ tronco, sin viento (lo de arriba nunca se mece) y sin copa que dibujar.
 Las hojas recogibles son el botín `hoja` de la caída (§6.1), que cae
 con física. Antes la copa se achicaba en 0,5 s ya tendida.
 
+### 5.11.2 El tronco caído mide el fuste (2026-12-09, pedido del dueño)
+
+«Cuando talo un árbol […] el largo del tronco es muchísimo más largo que
+el tamaño real del árbol. Debe ser por lo menos algo proporcional.» El
+tronco caído medía el árbol entero menos el corte (copa incluida), y
+con el grosor del pie de punta a punta: un cilindro de 10 u en un
+frondoso de 10 u con 3,4 u de tronco a la vista.
+
+- **Largo:** del corte al fin del **fuste** (`ChopTuning.fallenLength`):
+  en los de hoja, hasta donde empieza la copa (de 23 % del alto en el
+  roble a 50 % en el sauce); en el pino, que tiene ramas desde abajo,
+  hasta donde llega su tronco (0,8 del alto). El fuste de cada árbol
+  (`stemTop`, u sobre su pie) sale de su prototipo
+  (`plantStemShare`) y viaja en el pedido (`'st'`); un pedido sin él
+  usa el alto, como antes.
+- **Grosor:** el del tronco al pie (el mismo del tocón).
+- **Al caer:** cae la copia del árbol (§5.11); cuando la copa toca el
+  suelo y estalla (§5.11.1), la copia (ramas y copa) se quita y queda el
+  tronco del largo del fuste, sobre el mismo cuerpo que cae. Así lo que
+  se ve, lo que choca y lo que se troza miden lo mismo.
+- **Prueba:** `fallen_log_length_test.dart` arma cada especie y variante
+  y compara el tronco caído con el fuste del árbol en pie (±10 %).
+
 ### 5.12 Picar las piedras del mundo (2026-12-09, pedido del dueño)
 
 El dueño, tras 69beeb1: «no puedo picar las piedras que están en el

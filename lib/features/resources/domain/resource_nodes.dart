@@ -23,6 +23,7 @@ class ResourceNode {
     this.trunkRadius = 0.05,
     this.scale = 1,
     this.hasBerries = false,
+    this.stemTop = 0,
   });
 
   final int id;
@@ -36,6 +37,10 @@ class ResourceNode {
   final Vector3 base, up;
   final double height, trunkRadius, scale;
   final bool hasBerries;
+
+  /// Hasta dónde llega el fuste de un árbol sobre su pie (u; 0: no se
+  /// sabe, se usa el alto). Lo que mide el tronco caído (§5.11.2).
+  final double stemTop;
 
   bool get isPine => kind == NodeKind.tree && species == 0;
 
