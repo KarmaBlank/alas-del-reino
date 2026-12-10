@@ -441,11 +441,10 @@ class _Grower {
         // Matas (§17): muchas hojitas dentadas, más chicas.
         // §18: debajo de los racimos, un domo facetado por masa (la masa
         // se lee como un grupo con su luz) y los racimos en su borde.
-        if (kind != PlantKind.willow) {
-          fine.append(_massShells(coarse: false));
-          // Las matas solo usan su malla completa (capa de un nivel, §13).
-          if (tree) coarse.append(_massShells(coarse: true));
-        }
+        // El sauce también (§22): antes solo tarjetas y se veía de papel.
+        fine.append(_massShells(coarse: false));
+        // Las matas solo usan su malla completa (capa de un nivel, §13).
+        if (tree) coarse.append(_massShells(coarse: true));
         fine.append(_clusterCards(tree ? 100 : 50, s.card * (tree ? 0.95 : 0.85)));
         coarse.append(_clusterCards(tree ? 16 : 5, s.card * (tree ? 1.6 : 1.5)));
     }
@@ -652,17 +651,24 @@ class _Grower {
   }
 
   /// Sauce: cortinas que cuelgan de las puntas altas.
+  ///
+  /// §22 (2026-12-09, «una gran separación, aire, y de repente están las
+  /// hojas que caen»): cada cortina es un **volumen** facetado alargado
+  /// que nace en la punta de su rama (arranca un poco más arriba, la
+  /// envuelve) y se angosta al caer; ya no tiras planas corridas afuera.
   void _curtains() {
     final floor = s.height * 0.15;
-    final every = math.max(1, _tips.length ~/ 26);
+    final every = math.max(1, _tips.length ~/ 18);
     for (var k = 0; k < _tips.length; k += every) {
       final t = _tips[k];
       final out = Vector3(t.x, 0, t.z);
-      if (out.length < s.crownRadii.x * 0.45) continue;
-      final drop = (t.y - floor) * (0.55 + 0.3 * rng.nextDouble());
+      if (out.length < s.crownRadii.x * 0.4) continue;
+      final drop = (t.y - floor) * (0.5 + 0.3 * rng.nextDouble());
+      final top = t.y + 0.25;
+      final w = 0.5 + 0.2 * rng.nextDouble();
       _blobs.add(_Blob(
-        Vector3(t.x * 1.08, t.y - drop * 0.5, t.z * 1.08),
-        Vector3(0.38, drop * 0.5, 0.38),
+        Vector3(t.x, top - drop * 0.5, t.z),
+        Vector3(w, drop * 0.5, w),
         curtain: true,
       ));
     }
@@ -965,14 +971,26 @@ class _Grower {
     // Lejos (LOD1): 2 anillos de 5 lados (20 triángulos). Con uno solo
     // (bipirámide) se leía como rombos o platillos. Las matas, de cerca,
     // con 6 lados (son chicas).
-    final rings = kind.isTree && !coarse ? 4 : 3;
-    final segs = coarse ? 5 : (kind.isTree ? 8 : 6);
     final (u, v) = leafUv(0, 0, LeafShape.cluster, 0);
+    var curtains = 0;
     for (final bl in _blobs) {
       // Lejos, las matas sueltas del borde solo con sus racimos.
-      if (bl.curtain || (coarse && bl.loose)) continue;
-      final k = bl.core ? 0.9 : 0.78;
+      if (coarse && bl.loose) continue;
+      // Las cortinas del sauce (§22), más simples: son muchas y angostas.
+      // Lejos, una de cada dos y de 4 lados (gruesas, se leen igual).
+      if (bl.curtain && coarse && (curtains++).isOdd) continue;
+      final rings = bl.curtain && coarse
+          ? 2
+          : (kind.isTree && !coarse && !bl.curtain ? 4 : 3);
+      final segs = bl.curtain
+          ? (coarse ? 4 : 6)
+          : (coarse ? 5 : (kind.isTree ? 8 : 6));
+      final k = bl.core ? 0.9 : (bl.curtain ? 0.85 : 0.78);
       final r = bl.r * k;
+      if (bl.curtain && coarse) {
+        r.x *= 1.35;
+        r.z *= 1.35;
+      }
       final turn = rng.nextDouble() * math.pi;
       final idx = <int>[];
       final top = b.vertex(bl.c + Vector3(0, r.y, 0),
@@ -987,7 +1005,11 @@ class _Grower {
           final w = 0.88 + 0.24 * rng.nextDouble();
           final d = Vector3(math.sin(th) * math.cos(ph), math.cos(th),
               math.sin(th) * math.sin(ph));
-          final p = bl.c + Vector3(d.x * r.x, d.y * r.y, d.z * r.z) * w;
+          // Cortina de sauce (§22): gota al revés, ancha arriba (pegada a
+          // la rama) y angosta abajo.
+          final taper = bl.curtain ? 0.35 + 0.65 * (1 + d.y) / 2 : 1.0;
+          final p = bl.c +
+              Vector3(d.x * r.x * taper, d.y * r.y, d.z * r.z * taper) * w;
           idx.add(b.vertex(p, _shellNormal(bl, d), _leafColor(p, mass: bl),
               SurfaceMark.leaves, u: u, v: v));
         }
@@ -1044,12 +1066,15 @@ class _Grower {
       // Lo muy hondo no se ve: mejor gastar la tarjeta en el borde.
       if (_field(p.x, p.y, p.z) < -size * 0.6) continue;
       if (bl.curtain) {
-        // Cortina de sauce: tiras que cuelgan, mirando hacia afuera.
-        final out = Vector3(p.x, 0, p.z);
-        if (out.length2 < 1e-6) out.setValues(1, 0, 0);
-        out.normalize();
-        _card(b, p, out + _randomDir() * 0.4, size * 1.3, size * 0.45,
-            LeafShape.needles, along: Vector3(0, -1, 0), mass: bl);
+        // Cortina de sauce (§22): racimos sobre su volumen, de frente
+        // hacia afuera y algo largos hacia abajo (no tiras de papel).
+        final q = p - bl.c;
+        final face = Vector3(q.x, q.y * 0.3, q.z);
+        if (face.length2 < 1e-6) face.setValues(1, 0, 0);
+        face.normalize();
+        final k = 0.75 + 0.35 * rng.nextDouble();
+        _card(b, p, face + _randomDir() * 0.25, size * k * 1.15, size * k * 0.8,
+            LeafShape.cluster, along: Vector3(0, -1, 0), mass: bl);
       } else {
         // Mira hacia afuera de su masa, con un giro al azar.
         // §18: poco giro, casi de frente hacia afuera (como escamas). Con

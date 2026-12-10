@@ -903,3 +903,26 @@ tintes) queda para después.
   FPS firmes (medir en release).
 - Prueba: `night_glow_test.dart` (rampa sin saltos, reparto por bioma y
   por semilla, vagar, destellar, apartarse e igual a 30 y 60 FPS).
+
+## 22. Sauce con volumen (pedido del dueño, 2026-12-09)
+
+«Los demás árboles de puta madre. Ese árbol se ve súper mal.» / «Está
+como las ramas y luego hay una gran separación, aire, y de repente están
+las hojas que caen.» El sauce era el único árbol sin domos (§18): su copa
+eran solo tarjetas, y las cortinas, tiras planas de agujas corridas un
+8 % hacia afuera de la punta de su rama (de ahí el aire).
+
+- **Masas con domo**, como los demás árboles (§18).
+- **Cortinas = volúmenes:** cada una es una gota al revés facetada
+  (6 lados, 3 anillos) que **nace en la punta de su rama** (arranca
+  0,25 u más arriba y la envuelve), ancha arriba (0,5–0,7 u) y angosta
+  abajo (35 %), hasta 0,5–0,8 de lo que hay hasta el 15 % del alto. Una
+  por cada ~18 puntas, a más de 0,4 del radio de la copa.
+- Sobre ellas, **racimos** (la hoja de las demás copas) de frente hacia
+  afuera y algo largos hacia abajo; ya no tiras de agujas.
+- **Lejos (LOD1):** una cortina de cada dos, de 4 lados y 35 % más
+  ancha.
+- **Triángulos:** cerca ~1 800–2 050 (tope 2 500), lejos ≤ 420.
+- Todo es hoja (`SurfaceMark.leaves`): el viento, el estallido de la
+  copa al talar (`recursos.md` §5.11.1), el fundido del LOD y la huella
+  del impostor (que se rehornea solo) siguen igual.
