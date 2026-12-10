@@ -627,9 +627,23 @@ toca por su semilla, para que no vayan todas a la misma.
 **API** (`estaciones.md` §4.1): `StationState.openJobs(base)` (las
 estaciones con trabajo, quién atiende y si faltan materiales), el
 pedido `est_atender` (`on` y `off`) y el cambio `est_hecho` (la
-estación, lo que salió y a qué cofre fue). Granja: `HelperJobs`
-(aptitudes y oficios), `farm/domain/craft_trips.dart` (`CraftTrips.pick`,
-`CraftTrip` y sus tramos).
+estación, lo que salió y a qué cofre fue). Granja:
+
+- `HelperJobs` (aptitudes y oficios) y `farm/domain/craft_trips.dart`
+  (`CraftTrips.pick`, `CraftTrip` y sus tramos).
+- `farm/domain/craft_crew.dart` (`CraftCrew`): el viaje de cada una, la
+  pieza adonde va (cofre o estación), `est_atender` al llegar y al
+  irse, las que atienden sin pasear y soltar a los 30 s sin verse.
+- `farm/presentation/farm_crafting.dart`: la pieza como punto (delante
+  de ella, del lado del centro de la base), el bulto y los cartelitos
+  (`WorldGame.farmTags`).
+- Ganchos de `FarmController` que pone la página con Recursos:
+  `stationJobs` (de `openJobs`), `stationRequest` (manda el pedido) y
+  `stationDone(estación, cofre)` (con `est_hecho`). Sin `stationJobs`
+  las ayudantes hacen solo la huerta.
+- Las criaturas que pasean (`StableWalkers`) dan una vuelta corta entre
+  ronda y ronda de trabajo, como en la huerta; la estación sigue
+  atendida mientras tanto (el viaje no se suelta).
 
 **Coop y guardado.** La cola la decide el anfitrión y todos la ven
 igual. Cada viaje lo hace la PC del dueño de la criatura o de quien

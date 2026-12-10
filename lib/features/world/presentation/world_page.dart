@@ -675,6 +675,7 @@ class _WorldPageState extends State<WorldPage> {
       ..recruitCheck = _farm.recruitCheck
       ..recruitMove = _farm.recruitMove
       ..isRecruited = _farm.isRecruited;
+    _game.farmTags = _farm.craftTags;
     _game.onMusicFrame = _music.frame; // música (`audio.md` §8)
     // Objetivo único de la E (`recursos.md` §5.1): lo de cada sistema.
     _camp.offerSources.addAll([

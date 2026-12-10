@@ -43,7 +43,9 @@ import '../domain/plots.dart';
 import '../../villages/domain/culture.dart';
 import '../../villages/domain/recruit.dart';
 import '../../villages/domain/village.dart';
+import '../domain/craft_trips.dart';
 import 'farm_bodies.dart';
+import 'farm_crafting.dart';
 import 'farm_hands_view.dart';
 import 'farm_pens.dart';
 import 'farm_view.dart';
@@ -222,6 +224,7 @@ class FarmController {
   }
 
   void _resetState() {
+    _crafting?.crew.clear();
     for (final k in _shown.keys.toList()) {
       _view?.remove(k);
     }
@@ -244,6 +247,7 @@ class FarmController {
     _view?.dispose();
     _bodies?.dispose();
     _handsView?.dispose();
+    _crafting?.dispose();
     camp.swingTools
       ..remove(FarmItems.azada)
       ..remove(FarmItems.regadera);
@@ -316,6 +320,7 @@ class FarmController {
     _updateRain(dt);
     _updateHelpers();
     _updateHands(dt);
+    _updateCrafting(dt);
     _view?.update(dt);
     _sync(dt);
     _hookGrass();
@@ -1501,12 +1506,22 @@ class FarmController {
   vm.Vector3? workPoint(Companion c) {
     final base = stableBase?.call();
     if (base == null) return null;
-    return _pickWork('c:${c.genome.seed}', c.genome.seed, base, _activeOf(c));
+    final who = 'c:${c.genome.seed}';
+    // Primero las estaciones (§9.7); si no hay, la huerta.
+    final st = stationJobs == null
+        ? null
+        : _craft.point(who, c.name, c.genome.seed, base.id, _activeOf(c),
+            mine: true);
+    if (st != null) return st;
+    return _pickWork(who, c.genome.seed, base, _activeOf(c));
   }
 
   /// La compañera [c] llegó a su trabajo: ahí pasa (§9.3).
-  void helperOnWork(Companion c, vm.Vector3 at) =>
-      _doWork('c:${c.genome.seed}', c.level, at);
+  void helperOnWork(Companion c, vm.Vector3 at) {
+    final who = 'c:${c.genome.seed}';
+    if (_crafting?.crew.arrive(who) ?? false) return;
+    _doWork(who, c.level, at);
+  }
 
   /// Elige qué hacer en [base] con [jobs]: una estaca, una celda vacía
   /// con plan y semilla en el saco, una sembrada seca, una madura o la
@@ -1621,6 +1636,78 @@ class FarmController {
     }
   }
 
+  // ── Fabricar en las estaciones (§9.7) ──────────────────────────────
+
+  FarmCrafting? _crafting;
+  FarmCrafting get _craft => _crafting ??= FarmCrafting(game.scene, build)
+    ..crew.jobs = stationJobs
+    ..crew.request = stationRequest;
+
+  /// Las estaciones con trabajo de una base (`estaciones.md` §4.1) y cómo
+  /// mandarles `est_atender`. Las engancha la página con Recursos.
+  Iterable<StationJob> Function(int base)? stationJobs;
+  void Function(Map<String, Object?> req)? stationRequest;
+
+  /// La estación [station] terminó una unidad y la dejó en [chest]
+  /// (`est_hecho`): la ayudante que la atendía lleva el bulto.
+  void stationDone(int station, int? chest) =>
+      _crafting?.crew.done(station, chest);
+
+  double _remoteT = 0;
+
+  /// Quién se ve y dónde (criaturas y gente), con su clave de viaje.
+  Iterable<({String who, vm.Vector3 at})> _shownHelpers() sync* {
+    for (final s in helpersShown?.call() ??
+        const <({Companion c, vm.Vector3 at})>[]) {
+      yield (who: 'c:${s.c.genome.seed}', at: s.at);
+    }
+    for (final s
+        in _handsView?.shown ?? const <({FarmHand h, vm.Vector3 at})>[]) {
+      yield (who: 'h:${s.h.id}', at: s.at);
+    }
+  }
+
+  void _updateCrafting(double dt) {
+    if (stationJobs == null) return;
+    final c = _craft
+      ..crew.jobs = stationJobs
+      ..crew.request = stationRequest;
+    final shown = _shownHelpers().toList();
+    c.update(dt, shown);
+    _remoteT -= dt;
+    if (_remoteT > 0) return;
+    _remoteT = CraftTrips.rethink;
+    // Las que no pasean atienden desde el establo (§9.7).
+    final walking = {for (final s in shown) s.who};
+    final helpers = <({String who, int seed, int base, Set<FarmJob> jobs})>[];
+    final p = party?.call();
+    final base = stableBase?.call();
+    if (p != null &&
+        base != null &&
+        base.center.distanceTo(_pos) <= StableHelp.awakeReach) {
+      for (final comp in p.stable.take(HelperJobs.maxPerBase)) {
+        final who = 'c:${comp.genome.seed}';
+        if (walking.contains(who)) continue;
+        helpers.add((who: who, seed: comp.genome.seed, base: base.id,
+            jobs: _activeOf(comp)));
+      }
+    }
+    for (final h in _state.hands.values) {
+      final who = 'h:${h.id}';
+      if (h.who != _me || walking.contains(who)) continue;
+      final b = build().bases[h.base];
+      if (b == null || b.center.distanceTo(_pos) > StableHelp.awakeReach) {
+        continue;
+      }
+      helpers.add((who: who, seed: h.id * 31 + 7, base: h.base, jobs: h.jobs));
+    }
+    c.crew.syncRemote(helpers);
+  }
+
+  /// Los cartelitos de quién fabrica qué (§9.7).
+  List<NameTag> craftTags() =>
+      _crafting?.tags(_shownHelpers(), game.cameraPosition) ?? const [];
+
   // ── Gente contratada (§9.4) ────────────────────────────────────────
 
   /// La casa de [h]: el centro de su base.
@@ -1646,9 +1733,15 @@ class FarmController {
       work: (h) {
         final base = b.bases[h.base];
         if (base == null) return null;
+        final st = stationJobs == null
+            ? null
+            : _craft.point('h:${h.id}', h.name, h.id * 31 + 7, base.id,
+                h.jobs, mine: h.who == _me);
+        if (st != null) return st;
         return _pickWork('h:${h.id}', h.id * 31 + 7, base, h.jobs);
       },
       onWork: (h, at) {
+        if (_crafting?.crew.arrive('h:${h.id}') ?? false) return;
         // La hace trabajar la PC de quien la contrató (§9.6).
         if (h.who != _me) {
           _targets.remove('h:${h.id}');

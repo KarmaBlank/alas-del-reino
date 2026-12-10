@@ -320,6 +320,9 @@ class WorldGame {
   /// `--temblor-viejo`: los titanes después del dibujo, como antes.
   static bool lateColossus = false;
   List<NameTag> Function()? villageTags;
+
+  /// Quién fabrica qué en las estaciones (`granja.md` §9.7).
+  List<NameTag> Function()? farmTags;
   (vm.Vector3, vm.Vector3)? Function()? spawnSpot;
 
   /// Hacia dónde mira el viajero al aparecer sin fogata ni cama (null: de
@@ -2226,6 +2229,7 @@ class WorldGame {
       ...?loopTags?.call(),
       ...?creatureTags?.call(),
       ...?villageTags?.call(),
+      ...?farmTags?.call(),
     ];
     final old = marks.value;
     if (prompt == null && coming == null && tags.isEmpty &&
