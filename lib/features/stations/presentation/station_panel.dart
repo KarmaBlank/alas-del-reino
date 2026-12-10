@@ -23,6 +23,10 @@ class StationPanel extends StatefulWidget {
 class _StationPanelState extends State<StationPanel> {
   Recipe? _chosen;
 
+  /// La última estación abierta: al cerrar, el panel se sigue viendo
+  /// mientras se funde (`ui.md` R7).
+  int? _last;
+
   StationController get c => widget.controller;
 
   @override
@@ -38,7 +42,7 @@ class _StationPanelState extends State<StationPanel> {
   );
 
   Widget _panel(BuildContext context) {
-    final id = c.opened.value;
+    final id = _last = c.opened.value ?? _last;
     final kind = id == null ? null : StationState.stationOf(c.build, id);
     if (id == null || kind == null) {
       return const SizedBox.shrink();
