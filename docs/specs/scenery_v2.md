@@ -873,8 +873,15 @@ oscurece Clima (`clima.md`); esto le pone puntos de luz suaves.
   sobre el factor de noche, que ya trae el fundido del atardecer; nada
   con noche < 0,15, pleno a 0,85) con un pulso lento de ±7,5 %.
 - **Alumbran un poco, barato:** sin luces dinámicas. Debajo de cada una,
-  un **charco falso** (el disco del charco de la fogata, radio 0,55 u,
-  del color de su brillo, alfa 0,22 de noche). En calidad Baja, sin charco.
+  un **charco falso** sobre el pasto (el disco del charco de la fogata,
+  radio 1,1 u, del color de su brillo, alfa 0,34 de noche). En calidad
+  Baja, sin charco.
+- **Se ven de lejos** (2026-12-10, fotos de `--foto-flora`: «un puntito
+  blanco a 21 u»): emisivo ×2,2 y un **halo** por planta, el mismo disco
+  suave puesto de frente a la cámara a 0,16 u del suelo, de radio
+  0,32 + 0,014 × distancia (≈ 0,6 u a 20 u), alfa 0,5–0,75 según la
+  distancia. Hasta **40 u** (las plantas enteras, hasta 25 u como lo
+  chico).
 - **Costo:** 3 especies × (tallo + parte que brilla) + charcos = 7
   dibujos instanciados; el brillo es un uniforme por especie, sin tocar
   instancias en cada cuadro.
@@ -888,9 +895,10 @@ tintes) queda para después.
 
 ### 21.3 Luciérnagas
 
-- **Enjambres de 6** alrededor del 7 % de las matas de pasto alto y del
-  30 % de las plantas de luz (tirada de su id): eso los deja cerca del
-  agua, del pasto alto y del bosque.
+- **Enjambres de 6 a 15** (tirada del id) alrededor del 12 % de las
+  matas de pasto alto y del 60 % de las plantas de luz: eso los deja
+  cerca del agua (las flores de luna son de orilla), del pasto alto y
+  del bosque.
 - **Vagan** a 0,08–0,6 u del suelo y a menos de ~1,3 u de su lugar,
   lentas (≤ 0,5 u/s), con un rumbo que gira despacio. **Destellan**:
   ~0,7 s encendidas cada 2,2–4,6 s, cada una a su ritmo. **Se apartan**
@@ -898,7 +906,9 @@ tintes) queda para después.
   (`FireflySwarm`, Dart puro, probado).
 - Solo de noche (con la misma rampa) y solo los enjambres más cercanos
   a menos de 35 u: **9** en Alta/Automática, **5** en Media, **ninguno**
-  en Baja. Un solo dibujo (puntitos sin luz, amarillo verdoso).
+  en Baja (hasta 135 luciérnagas). Dos dibujos: el punto cálido (0,03 u)
+  y su **halo** (disco suave de frente, radio 0,09 + 0,006 × distancia,
+  alfa 0,65 del destello), que se lee a 20 u.
 - **Presupuesto:** todo lo de esta sección < 0,3 ms por cuadro, con 60
   FPS firmes (medir en release).
 - Prueba: `night_glow_test.dart` (rampa sin saltos, reparto por bioma y

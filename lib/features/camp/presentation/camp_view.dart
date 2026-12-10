@@ -197,7 +197,9 @@ class CampView {
       ..._glowTop.values,
       _glowPools,
       _cavePools,
+      _glowHalos,
       _flies,
+      _flyHalos,
       ..._small.values,
       _logs,
       _notches,
@@ -265,8 +267,16 @@ class CampView {
 
   late final Map<GlowSpecies, _Layer> _glowBody, _glowTop;
   late final Map<GlowSpecies, PhysicallyBasedMaterial> _glowMat;
-  late final _Layer _glowPools, _cavePools, _flies;
+  late final _Layer _glowPools, _cavePools, _glowHalos, _flies, _flyHalos;
   late final UnlitMaterial _glowPoolMat, _cavePoolMat;
+
+  /// La cámara del último cuadro (los halos la miran de frente).
+  final vm.Vector3 _cam = vm.Vector3.zero();
+
+  /// Las plantas de luz a menos de [haloRange] (más que las que se
+  /// dibujan enteras): su halo se ve de lejos (§21.1).
+  final Map<int, ResourceNode> _haloNodes = {};
+  static const haloRange = 40.0;
 
   /// Donde puede haber un enjambre (ids de las matas y las plantas de
   /// luz cercanas que lo tienen), y los enjambres vivos.
@@ -282,7 +292,7 @@ class CampView {
         _ => 9,
       };
 
-  static const _fliesMax = 9 * 6;
+  static const _fliesMax = 9 * 15;
 
   void _buildGlow() {
     _glowBody = {};
@@ -305,16 +315,21 @@ class CampView {
     // Los de cueva (§21.4), siempre encendidos.
     _cavePoolMat = UnlitMaterial()
       ..alphaMode = AlphaMode.blend
-      ..baseColorFactor = vm.Vector4(1, 1, 1, 0.28);
+      ..baseColorFactor = vm.Vector4(1, 1, 1, 0.32);
     _cavePools = _Layer(_poolGeo(), _cavePoolMat);
-    final flyMat = UnlitMaterial()
+    UnlitMaterial glowMat() => UnlitMaterial()
       ..alphaMode = AlphaMode.blend
       ..baseColorFactor = vm.Vector4(1, 1, 1, 1);
-    _flies = _Layer(_geo(ResourceMeshes.flame()), flyMat);
+    // El halo de cada planta: el disco del charco, de frente a la cámara.
+    _glowHalos = _Layer(_poolGeo(), glowMat());
+    _flies = _Layer(_geo(ResourceMeshes.flame()), glowMat());
+    _flyHalos = _Layer(_poolGeo(), glowMat());
     for (var i = 0; i < _fliesMax; i++) {
       _flies.add(-1 - i, vm.Matrix4.zero(), color: vm.Vector4.zero());
+      _flyHalos.add(-1 - i, vm.Matrix4.zero(), color: vm.Vector4.zero());
     }
     _flies.node.visible = false;
+    _flyHalos.node.visible = false;
   }
 
   void _syncGlow(Map<int, ResourceNode> want) {
@@ -333,11 +348,11 @@ class CampView {
     }
     _swarmSpots.clear();
     for (final n in want.values) {
-      if (n.kind == NodeKind.tallGrass && rollOf(n.id, 13) < 0.07) {
+      if (n.kind == NodeKind.tallGrass && rollOf(n.id, 13) < 0.12) {
         _swarmSpots[n.id] = (n.base, n.up);
       }
       if (n.kind != NodeKind.glowPlant) continue;
-      if (rollOf(n.id, 13) < 0.3) _swarmSpots[n.id] = (n.base, n.up);
+      if (rollOf(n.id, 13) < 0.6) _swarmSpots[n.id] = (n.base, n.up);
       final s = GlowSpecies.of(n.species);
       final body = _glowBody[s]!;
       if (body.has(n.id)) continue;
@@ -346,13 +361,34 @@ class CampView {
           n.base, _orient(n.up, yaw), vm.Vector3.all(n.scale));
       body.add(n.id, m, fadeFrom: _now);
       _glowTop[s]!.add(n.id, m, fadeFrom: _now);
-      // Charco falso de luz (sin luces de verdad): un disco tenue.
+      // Charco falso de luz (sin luces de verdad): un disco tenue sobre
+      // el pasto.
       final g = s.glow;
       (s.alwaysOn ? _cavePools : _glowPools).add(
           n.id,
-          vm.Matrix4.compose(n.base + n.up * 0.01, _orient(n.up, 0),
-              vm.Vector3.all(0.55 * n.scale)),
+          vm.Matrix4.compose(n.base + n.up * 0.02, _orient(n.up, 0),
+              vm.Vector3.all(1.1 * n.scale)),
           color: vm.Vector4(g.x, g.y, g.z, 1));
+    }
+  }
+
+  /// Las plantas de luz a menos de [haloRange] (la lista la arma quien
+  /// recorre el mundo): las que tienen halo.
+  void syncGlowFar(Iterable<ResourceNode> plants) {
+    final keep = <int>{};
+    for (final n in plants) {
+      if (n.kind != NodeKind.glowPlant) continue;
+      keep.add(n.id);
+      if (_haloNodes.containsKey(n.id)) continue;
+      _haloNodes[n.id] = n;
+      final g = GlowSpecies.of(n.species).glow;
+      _glowHalos.add(n.id, vm.Matrix4.zero(),
+          color: vm.Vector4(g.x, g.y, g.z, 0));
+    }
+    for (final id in _haloNodes.keys.toList()) {
+      if (keep.contains(id)) continue;
+      _haloNodes.remove(id);
+      _glowHalos.remove(id);
     }
   }
 
@@ -365,24 +401,75 @@ class CampView {
       _glowBody[s]!.fade(_now);
       _glowTop[s]!.fade(_now);
       final e = s.glow *
-          (1.3 * (s.alwaysOn ? 1.0 : k) * GlowPlants.pulse(s, _now));
+          (2.2 * (s.alwaysOn ? 1.0 : k) * GlowPlants.pulse(s, _now));
       _glowMat[s]!.emissiveFactor = vm.Vector4(e.x, e.y, e.z, 1);
     }
     final pools = quality != QualityMode.low && k > 0.01;
     _glowPools.node.visible = pools && _glowPools.ids.isNotEmpty;
-    if (pools) _glowPoolMat.baseColorFactor = vm.Vector4(1, 1, 1, 0.22 * k);
+    if (pools) _glowPoolMat.baseColorFactor = vm.Vector4(1, 1, 1, 0.34 * k);
     _cavePools.node.visible =
         quality != QualityMode.low && _cavePools.ids.isNotEmpty;
+    _updateHalos(k);
     _updateFlies(dt, traveler, k, swarmsFor(quality));
   }
 
   final vm.Matrix4 _flyM = vm.Matrix4.zero();
   final vm.Vector4 _flyC = vm.Vector4.zero();
+  final vm.Vector3 _toCam = vm.Vector3.zero(), _glowAt = vm.Vector3.zero();
+  static final vm.Vector3 _yAxis = vm.Vector3(0, 1, 0);
+
+  /// Pone un disco de frente a la cámara en [at], de radio [r].
+  void _billboard(vm.Vector3 at, double r) {
+    _toCam
+      ..setFrom(_cam)
+      ..sub(at);
+    if (_toCam.length2 < 1e-8) _toCam.setValues(0, 1, 0);
+    _toCam.normalize();
+    _flyM.setFromTranslationRotationScale(
+        at, vm.Quaternion.fromTwoVectors(_yAxis, _toCam), vm.Vector3.all(r));
+  }
+
+  /// El halo de cada planta de luz: un disco suave de frente, que crece
+  /// un poco con la distancia para que se vea a 15–30 u (§21.1).
+  void _updateHalos(double k) {
+    if (_haloNodes.isEmpty) {
+      _glowHalos.node.visible = false;
+      return;
+    }
+    var any = false;
+    for (var i = 0; i < _glowHalos.ids.length; i++) {
+      final n = _haloNodes[_glowHalos.ids[i]];
+      if (n == null) continue;
+      final s = GlowSpecies.of(n.species);
+      final kk = (s.alwaysOn ? 1.0 : k) * GlowPlants.pulse(s, _now);
+      if (kk < 0.01) {
+        _flyM.setZero();
+        _glowHalos.mesh.setInstanceTransform(i, _flyM);
+        continue;
+      }
+      any = true;
+      _glowAt
+        ..setFrom(n.up)
+        ..scale(0.16 * n.scale)
+        ..add(n.base);
+      final d = _glowAt.distanceTo(_cam);
+      _billboard(_glowAt, (0.32 + 0.014 * d) * n.scale);
+      final g = s.glow;
+      // Lejos, algo más opaco (el disco es más chico en pantalla).
+      final a = kk * (0.5 + 0.25 * (d / haloRange).clamp(0.0, 1.0));
+      _flyC.setValues(g.x, g.y, g.z, a);
+      _glowHalos.mesh
+        ..setInstanceTransform(i, _flyM)
+        ..setInstanceColor(i, _flyC);
+    }
+    _glowHalos.node.visible = any;
+  }
 
   void _updateFlies(double dt, vm.Vector3 traveler, double k, int maxSwarms) {
     if (k < 0.02 || maxSwarms == 0) {
       if (_flies.node.visible) {
         _flies.node.visible = false;
+        _flyHalos.node.visible = false;
         _swarms.clear();
         _activeSwarms.clear();
       }
@@ -403,10 +490,13 @@ class CampView {
       _swarms.removeWhere((id, _) => !_activeSwarms.contains(id));
       for (final id in _activeSwarms) {
         final (at, up) = _swarmSpots[id]!;
-        _swarms[id] ??= FireflySwarm(at.clone(), up.clone(), id & 0x3FFFFFFF);
+        // De 6 a 15 por enjambre (tirada del id).
+        _swarms[id] ??= FireflySwarm(at.clone(), up.clone(), id & 0x3FFFFFFF,
+            count: 6 + (rollOf(id, 17) * 10).floor().clamp(0, 9));
       }
     }
     _flies.node.visible = true;
+    _flyHalos.node.visible = true;
     var slot = 0;
     for (final id in _activeSwarms) {
       final sw = _swarms[id];
@@ -415,12 +505,20 @@ class CampView {
       for (final f in sw.flies) {
         if (slot >= _fliesMax) break;
         final b = sw.brightness(f) * k;
+        // El punto: chico y cálido.
         _flyM
           ..setIdentity()
           ..setTranslation(f.position)
-          ..scaleByDouble(0.014, 0.014, 0.014, 1);
-        _flyC.setValues(1.0 * b, 0.95 * b, 0.45 * b, b);
+          ..scaleByDouble(0.022, 0.022, 0.022, 1);
+        _flyC.setValues(1.0, 0.9, 0.45, b);
         _flies.mesh
+          ..setInstanceTransform(slot, _flyM)
+          ..setInstanceColor(slot, _flyC);
+        // Su halo: se lee de lejos.
+        final d = f.position.distanceTo(_cam);
+        _billboard(f.position, 0.09 + 0.006 * d);
+        _flyC.setValues(1.0, 0.82, 0.35, b * 0.65);
+        _flyHalos.mesh
           ..setInstanceTransform(slot, _flyM)
           ..setInstanceColor(slot, _flyC);
         slot++;
@@ -429,6 +527,7 @@ class CampView {
     _flyM.setZero();
     for (var i = slot; i < _fliesMax; i++) {
       _flies.mesh.setInstanceTransform(i, _flyM);
+      _flyHalos.mesh.setInstanceTransform(i, _flyM);
     }
   }
 
@@ -1241,6 +1340,7 @@ class CampView {
   void update(double dt, vm.Vector3 camera, double night,
       {vm.Vector3? torchAt, vm.Vector3? torchUp, vm.Vector3? torchLean}) {
     _now += dt;
+    _cam.setFrom(camera);
     // Los árboles cuya copa ya estalló: se olvidan al rato.
     _landedAt.removeWhere((_, at) => _now - at > 5);
     // Los pedazos de las piedras partidas (§5.12).

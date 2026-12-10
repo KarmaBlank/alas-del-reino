@@ -886,6 +886,18 @@ class CampController implements InventoryUiModel {
       }
     }
     view.syncSmall(_small);
+    // El halo de las plantas de luz se ve más lejos (`scenery_v2.md` §21.1).
+    const glowR2 = CampView.haloRange * CampView.haloRange;
+    view.syncGlowFar([
+      for (final n in [
+        ...field.near(_pos, CampView.haloRange),
+        ..._caveGlow,
+      ])
+        if (n.kind == NodeKind.glowPlant &&
+            n.base.distanceToSquared(_pos) <= glowR2 &&
+            _world.presenceOf(n.id, _age).show == NodeShow.present)
+          n,
+    ]);
     _smallGrid.clear();
     for (final n in _small.values) {
       _smallGrid.add(n, n.base);

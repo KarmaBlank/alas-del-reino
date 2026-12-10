@@ -116,34 +116,39 @@ class FloraPhoto {
         _log('Sauce ${best.id} a ${bestD.toStringAsFixed(0)} u, alto '
             '${best.height.toStringAsFixed(1)}; vecino: '
             '${_other == null ? 'ninguno' : '${_other!.id} a ${od.toStringAsFixed(1)} u'}.');
-        _put(game, best.base + _side(best) * (best.height * 1.2));
         _next(1);
       case 1:
         final w = _willow!;
         final h = w.height;
         final mid = w.base + w.up * (h * 0.55);
-        if (t > 3 && t < 6) {
-          _view(mid - _away(w) * (h * 1.1) + w.up * (h * 0.15), mid);
-          if (t > 5) _shot('sauce_cerca');
-        } else if (t >= 6 && t < 9) {
-          _view(mid + _side(w) * (h * 1.1) + w.up * (h * 0.05), mid);
-          if (t > 8) _shot('sauce_lado');
-        } else if (t >= 9 && t < 12) {
-          _view(mid - _away(w) * (h * 3.2) + w.up * (h * 0.5), mid);
-          if (t > 11) _shot('sauce_lejos');
-        } else if (t >= 12 && t < 15) {
+        if (t < 3.5) {
+          _frame(game, 'cerca', _spotAt(game, w, 0, h * 1.3) + w.up * (h * 0.15),
+              mid);
+          if (t > 3) _shot('sauce_cerca');
+        } else if (t < 7) {
+          _frame(game, 'lado',
+              _spotAt(game, w, math.pi / 2, h * 1.4) + w.up * (h * 0.1), mid);
+          if (t > 6.5) _shot('sauce_lado');
+        } else if (t < 10.5) {
+          _frame(game, 'lejos',
+              _spotAt(game, w, 0, h * 3.2) + w.up * (h * 0.45), mid);
+          if (t > 10) _shot('sauce_lejos');
+        } else if (t < 14) {
           final o = _other;
           if (o == null) {
             _next(2);
-          } else {
-            final both = (w.base + o.base) * 0.5 + w.up * (h * 0.5);
-            final span = w.base.distanceTo(o.base);
-            final across = (o.base - w.base).normalized();
-            final out = w.up.cross(across).normalized();
-            _view(both + out * (span * 1.1 + h * 1.6) + w.up * (h * 0.2), both);
-            if (t > 14) _shot('sauce_y_vecino');
+            return true;
           }
-        } else if (t >= 15) {
+          final both = (w.base + o.base) * 0.5 + w.up * (h * 0.5);
+          final span = w.base.distanceTo(o.base);
+          final across = (o.base - w.base).normalized();
+          var out = w.up.cross(across).normalized();
+          final dist = span * 0.9 + h * 1.4;
+          if (!_clear(game, both + out * dist)) out = -out;
+          _frame(game, 'vecino',
+              _ground(game, both + out * dist) + w.up * (h * 0.25), both);
+          if (t > 13.5) _shot('sauce_y_vecino');
+        } else {
           _next(2);
         }
       // ── De noche: plantas de luz y luciérnagas ────────────────────
@@ -152,6 +157,7 @@ class FloraPhoto {
           _eye = _look = null;
           game.followOverride(null, null, 0);
           game.setHour(22);
+          _framed = null;
         }
         _small ??= SmallNodeField(sampler);
         final reach = math.min(40 + 30 * t, 600.0);
@@ -175,7 +181,6 @@ class FloraPhoto {
         _glow = best;
         _log('Planta de luz ${GlowSpecies.of(best.species).label} a '
             '${bestD.toStringAsFixed(0)} u.');
-        _put(game, best.base + _side(best) * 1.4);
         _next(3);
       case 3:
         final g = _glow;
@@ -183,14 +188,15 @@ class FloraPhoto {
           _next(4);
           return true;
         }
-        final mid = g.base + g.up * 0.12;
-        if (t > 4 && t < 7) {
-          _view(mid - _away(g) * 0.9 + g.up * 0.35, mid);
-          if (t > 6) _shot('noche_planta');
-        } else if (t >= 7 && t < 10) {
-          _view(mid - _away(g) * 5 + g.up * 1.6, mid + g.up * 0.3);
-          if (t > 9) _shot('noche_lejos');
-        } else if (t >= 10) {
+        final mid = g.base + g.up * 0.15;
+        if (t < 5) {
+          // De cerca (4 u), a la altura de los ojos.
+          _frame(game, 'n_cerca', _spotAt(game, g, 0, 4) + g.up * 0.55, mid);
+          if (t > 4.5) _shot('noche_planta');
+        } else if (t < 9) {
+          _frame(game, 'n_lejos', _spotAt(game, g, 0, 20) + g.up * 1.2, mid);
+          if (t > 8.5) _shot('noche_lejos');
+        } else {
           _next(4);
         }
       // ── Nenúfares ─────────────────────────────────────────────────
@@ -242,6 +248,47 @@ class FloraPhoto {
         }
     }
     return true;
+  }
+
+  String? _framed;
+
+  /// Una vista: la primera vez para al viajero bajo [eye] (así el pasto
+  /// y lo chico se arman alrededor de la cámara) y fija la cámara.
+  void _frame(WorldGame game, String name, vm.Vector3 eye, vm.Vector3 look) {
+    if (_framed != name) {
+      _framed = name;
+      _put(game, eye);
+    }
+    _view(eye, look);
+  }
+
+  /// Un lugar en el suelo a [dist] u de [n], girado [angle] desde su
+  /// frente, libre de agua y de troncos (prueba vueltas de 30° si no).
+  vm.Vector3 _spotAt(WorldGame game, ResourceNode n, double angle, double dist) {
+    final a = _away(n), b = _side(n);
+    for (var k = 0; k < 12; k++) {
+      final turn = angle + (k.isEven ? 1 : -1) * ((k + 1) ~/ 2) * math.pi / 6;
+      final p = n.base - (a * math.cos(turn) + b * math.sin(turn)) * dist;
+      if (_clear(game, p)) return _ground(game, p);
+    }
+    return _ground(
+        game, n.base - (a * math.cos(angle) + b * math.sin(angle)) * dist);
+  }
+
+  /// Sin agua y sin un tronco a menos de 1,5 u.
+  bool _clear(WorldGame game, vm.Vector3 p) {
+    final d = p.normalized();
+    if (game.flightWorld.isWater(d)) return false;
+    for (final n in _trees?.near(p, 6) ?? const <ResourceNode>[]) {
+      if (n.kind != NodeKind.tree) continue;
+      if (n.base.distanceTo(p) < n.trunkRadius + 1.5) return false;
+    }
+    return true;
+  }
+
+  static vm.Vector3 _ground(WorldGame game, vm.Vector3 p) {
+    final d = p.normalized();
+    return d * game.flightWorld.surfaceRadius(d);
   }
 
   void _next(int phase) {
