@@ -54,7 +54,9 @@ import '../../creatures/presentation/doma_photo.dart';
 import '../../creatures/presentation/companion_wheel_view.dart';
 import '../../creatures/presentation/codex_view.dart';
 import '../../creatures/presentation/creature_controller.dart';
+import '../../combat/presentation/arrow_photo.dart';
 import '../../combat/presentation/bow_photo.dart';
+import '../../combat/presentation/spell_photo.dart';
 import '../../combat/presentation/combat_controller.dart';
 import '../../combat/presentation/combat_hud.dart';
 import '../../villages/presentation/village_controller.dart';
@@ -380,6 +382,8 @@ class _WorldPageState extends State<WorldPage> {
   bool _showStart = !(WorldGame.autopilot ||
       WorldGame.birdDemo ||
       BowPhoto.on ||
+      ArrowPhoto.dir != null ||
+      SpellPhoto.dir != null ||
       ColossusController.photoDir != null ||
       BuildingController.probe ||
       DigController.probe ||
