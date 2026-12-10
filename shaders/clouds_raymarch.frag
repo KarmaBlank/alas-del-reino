@@ -68,6 +68,10 @@ uniform CloudInfo {
   // x tamaño de las manchas, y de las bolitas, z viento ×, w 1 = la nube
   // toca el suelo con borde suave y se pega a la ladera (§13), 0 = corte.
   vec4 high_misc;
+  // Cielo (`lighting.md`, «Sol de verdad y estrellas»): x disco del sol
+  // (0..1, lo apaga el cielo gris), y estrellas (0..1, 0 en calidad
+  // Baja), z tamaño del disco (×), w libre.
+  vec4 sky_fx;
 }
 cl;
 
@@ -625,12 +629,69 @@ void main() {
   // pasto, árboles): aquí dependía de la cámara (`lighting.md`).
   float alpha = cloud_a;
 
-  // La luna, detrás de las nubes: solo donde se ve el cielo (nada opaco
-  // antes del lejano de la cámara, ni el mar ni el planeta delante).
-  float glow = cl.moon_dir.w;
-  if (glow > 0.001 && scene_t > 3800.0 && !(sea.x <= sea.y && sea.x > 0.0)) {
+  // Lo que se ve del cielo: nada opaco antes del lejano de la cámara (ni
+  // montañas ni titanes), ni el mar ni el planeta delante.
+  bool open_sky = scene_t > 3800.0 && !(sea.x <= sea.y && sea.x > 0.0);
+  if (open_sky) {
     highp vec2 ground = Sphere(cam, dir, cl.shell.z - 150.0);
-    if (!(ground.x <= ground.y && ground.x > 0.0)) {
+    open_sky = !(ground.x <= ground.y && ground.x > 0.0);
+  }
+  float through_sky = 1.0 - cloud_a;
+
+  // Estrellas (`lighting.md`): puntitos fijos en el cielo, de noche y
+  // detrás de las nubes; titilan a su ritmo fijo (la amplitud, no la
+  // frecuencia). Se apagan hacia el horizonte.
+  float night_sky = cl.moon_dir.w * cl.sky_fx.y;
+  if (night_sky > 0.001 && open_sky && through_sky > 0.02) {
+    highp vec3 sp = dir * 150.0;
+    highp vec3 cell = floor(sp);
+    float h = Hash(cell);
+    if (h > 0.93) {
+      vec3 off = vec3(Hash(cell + 17.1), Hash(cell + 31.7),
+                      Hash(cell + 47.3)) * 0.5 + 0.25;
+      float d = length(vec3(fract(sp)) - off);
+      float bright = (h - 0.93) / 0.07;
+      float twinkle = 0.75 + 0.25 * sin(cl.misc.x * (1.3 + 2.0 * h) +
+                                        h * 91.0);
+      float star = (1.0 - smoothstep(0.05, 0.22 + 0.12 * bright, d)) *
+          (0.35 + 1.4 * bright * bright) * twinkle;
+      float lift = smoothstep(0.02, 0.25, dot(dir, up));
+      vec3 tint = mix(vec3(0.75, 0.85, 1.0), vec3(1.0, 0.92, 0.8),
+                      Hash(cell + 5.3));
+      float sa = clamp(star * lift * night_sky, 0.0, 1.0);
+      color += through_sky * sa * tint * 1.6;
+      alpha += through_sky * sa * (1.0 - alpha);
+    }
+  }
+
+  // El sol (`lighting.md`): un disco chico y nítido de borde suave, con un
+  // halo cálido; al bajar, más grande y naranja. Detrás de nubes,
+  // montañas y titanes. El resplandor ancho lo pone el cielo del motor y
+  // el brillo, el bloom.
+  float sun_on = cl.sky_fx.x;
+  float sun_h = dot(sun, up);
+  if (sun_on > 0.001 && open_sky && sun_h > -0.06) {
+    float ang = sqrt(max(2.0 * (1.0 - dot(dir, sun)), 0.0));
+    float low = 1.0 - smoothstep(0.0, 0.3, sun_h);
+    float r = mix(0.0105, 0.017, low) * cl.sky_fx.z;
+    if (ang < r * 12.0) {
+      float disk = 1.0 - smoothstep(r * 0.82, r, ang);
+      float halo = exp(-ang / r * 1.4) * 0.35 + exp(-ang / r * 0.35) * 0.06;
+      vec3 face = mix(vec3(1.0, 0.96, 0.86) * 3.2,
+                      vec3(1.0, 0.5, 0.18) * 2.6, low * low);
+      vec3 halo_col = mix(vec3(1.0, 0.85, 0.6), vec3(1.0, 0.45, 0.2), low);
+      // Bajo el horizonte lo corta `ground`; esto es el fundido de la noche.
+      float set = smoothstep(-0.06, 0.0, sun_h);
+      float sa = max(disk, halo) * sun_on * set;
+      color += through_sky * sa * mix(halo_col, face, disk);
+      alpha += through_sky * sa * (1.0 - alpha);
+    }
+  }
+
+  // La luna, detrás de las nubes: solo donde se ve el cielo.
+  float glow = cl.moon_dir.w;
+  if (glow > 0.001 && open_sky) {
+    {
       vec3 md = normalize(cl.moon_dir.xyz);
       // Ángulo (radianes) entre el rayo y el centro de la luna.
       float ang = sqrt(max(2.0 * (1.0 - dot(dir, md)), 0.0));
@@ -655,9 +716,8 @@ void main() {
       float moon_a = max(disk, halo) * glow;
       vec3 moon_col = mix(halo_col, face, disk);
       // Lo que dejan pasar las nubes.
-      float through = 1.0 - cloud_a;
-      color += through * moon_a * moon_col;
-      alpha = cloud_a + through * moon_a;
+      color += through_sky * moon_a * moon_col;
+      alpha += through_sky * moon_a * (1.0 - alpha);
     }
   }
   // Premultiplicado: el pase que las pega hace la mezcla alfa.

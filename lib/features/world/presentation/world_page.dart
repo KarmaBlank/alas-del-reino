@@ -32,6 +32,7 @@ import '../../race/presentation/track_controller.dart';
 import '../../scenery/presentation/rock_photo.dart';
 import '../../sky/presentation/cloud_photo.dart';
 import '../../weather/presentation/wind_photo.dart';
+import '../../sky/presentation/sky_photo.dart';
 import '../../villages/presentation/arena_controller.dart';
 import '../../loop/presentation/loop_controller.dart';
 import '../../loop/presentation/loop_hud.dart';
@@ -342,6 +343,7 @@ class _WorldPageState extends State<WorldPage> {
       NadoPhoto.dir != null ||
       CloudPhoto.dir != null ||
       WindPhoto.dir != null ||
+      SkyPhoto.dir != null ||
       CoopController.autoCreate ||
       CoopController.autoJoin != null);
 

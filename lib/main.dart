@@ -23,6 +23,7 @@ import 'features/scenery/presentation/slab_photo.dart';
 import 'features/sky/presentation/cloud_photo.dart';
 import 'features/sky/presentation/cloud_renderer.dart';
 import 'features/weather/presentation/wind_photo.dart';
+import 'features/sky/presentation/sky_photo.dart';
 import 'features/world/domain/render_quality.dart';
 import 'features/world/presentation/world_game.dart';
 
@@ -184,6 +185,16 @@ Future<void> main(List<String> args) async {
     WindPhoto.dir = args[gustShots + 1];
     TestMode.on = true;
   }
+  // `--foto-cielo <carpeta>`: el sol de día, al atardecer y al ponerse, y
+  // las estrellas y la luna (`lighting.md`, «Sol de verdad y estrellas»).
+  final skyShots = args.indexOf('--foto-cielo');
+  if (skyShots >= 0 && skyShots + 1 < args.length) {
+    SkyPhoto.dir = args[skyShots + 1];
+    TestMode.on = true;
+  }
+  // `--sin-sol` / `--sin-estrellas`: el cielo de antes (comparar).
+  CloudRenderer.sunDisc = !args.contains('--sin-sol');
+  CloudRenderer.stars = !args.contains('--sin-estrellas');
   // `--sin-capa-alta` / `--nubes-corte-duro`: las nubes de antes, sin la
   // capa alta o cortadas contra los cerros (`clouds.md` §12–13; comparar).
   CloudRenderer.highLayer = !args.contains('--sin-capa-alta');

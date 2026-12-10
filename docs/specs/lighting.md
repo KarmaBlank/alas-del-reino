@@ -422,3 +422,83 @@ números); GPU 0 (misma niebla del motor). 60 FPS en release
 (medido 2026-12-09 con `--medir` en Alta: 16,7 ms de media por cuadro,
 raster 2,6 ms; las vistas de `--foto-titanes` iguales con y sin
 `--neblina-plana`).
+
+## Sol de verdad y estrellas (2026-12-09, pedido del dueño; Borrador hasta que vea las fotos)
+
+El dueño: «que el sol se vea como un sol, un circulito ahí… y efectos
+que no coman muchos recursos». Antes el sol era solo el resplandor
+difuso del cielo del motor (`sunSharpness` 600) más el bloom.
+
+### Disco del sol
+
+- Se dibuja en el pase de nubes (`clouds_raymarch.frag`), donde ya
+  estaba la luna. Así queda **detrás** de las nubes (lo atenúa lo que
+  dejan pasar) y lo tapan montañas y titanes (la profundidad de la
+  escena) y el planeta bajo el horizonte.
+- **Mediodía**: radio de 0,6° (0,0105 rad), blanco tibio en HDR ×3,2,
+  con borde suave (18 % del radio) y un halo cálido corto (35 % que cae
+  con el radio, más un 6 % ancho). El resplandor ancho sigue siendo el
+  del cielo del motor y el bloom.
+- **Al bajar** (altura del sol de 0,3 a 0): el radio crece a 1° y el
+  color pasa a naranja (1; 0,5; 0,18) ×2,6, con el halo naranja. Bajo
+  el horizonte se funde entre −3,4° y 0°.
+- **Cielo gris**: el disco se apaga como los rayos entre nubes
+  (`shaftScale`: 1 − 0,95 · gloom).
+- **Luna**: ya existía (§«Noche con luna»); ahora comparte la misma
+  prueba de cielo abierto y la misma mezcla con lo que dejan pasar las
+  nubes.
+
+### Estrellas
+
+- Celdas de 1/150 rad en la esfera del cielo. El 7 % tiene una estrella,
+  con brillo variado, color de azulado a tibio y un titileo a
+  frecuencia fija por estrella (solo cambia la amplitud, ±25 %).
+- Aparecen con la luna (`moonGlow`), van detrás de las nubes y se
+  apagan hacia el horizonte (altura 0,02–0,25).
+- El cielo no gira: las estrellas quedan fijas mientras el sol y la luna
+  pasan. Basta para el estilo; girarlas pide el eje del día.
+
+### Efectos: qué se eligió
+
+Varios de la lista ya estaban y no se duplicaron:
+- bloom suave (umbral 0,95);
+- destello de lente del motor (2 fantasmas, halo 0,35, intensidad
+  0,18 · sol alto);
+- rayos crepusculares: entre nubes (`clouds.md` §8.2.8) y en el aire
+  (godRays);
+- viñeta 0,2;
+- aire dorado de contraluz en la hora dorada (`sunInScatter`).
+
+Lo nuevo con más efecto por menos costo:
+1. **Disco del sol**, más grande y naranja al ponerse.
+2. **Estrellas** de noche.
+
+Propuesto para después: **polen o motas al sol** (puntitos dorados
+alrededor de la cámara de día, como las motas de bajo el agua de
+`water.md` §6.2), si las fotos piden más vida.
+
+### Calidad y presupuesto
+
+- Calidad Baja (pasos de nube ×2): sin estrellas.
+- El disco queda en todas las calidades. Cuesta un producto punto por
+  píxel de cielo del pase de nubes a media resolución, y la cuenta
+  completa solo a menos de 12 radios del sol.
+- `--sin-sol` y `--sin-estrellas` los apagan para comparar.
+- Presupuesto: ≤ 0,05 ms de GPU los dos juntos (de 0,5 ms para todo el
+  pedido). Las estrellas cuestan 1 hash por píxel de cielo de noche, y 4
+  más donde hay estrella. **Sin medir todavía.**
+- El respaldo `clouds.fmat` (si el pase no carga) no tiene sol ni
+  estrellas; no se tocó.
+
+### Fotos
+
+`--foto-cielo <carpeta>` (con `--prueba`) saca:
+- `sol_manana`;
+- `sol_atardecer` (sol a 0,05, unos 3°);
+- `sol_ocaso` (en el horizonte);
+- `noche_estrellas`;
+- `noche_luna`.
+
+La cámara va a 1,8 u sobre el viajero. En `medidas.txt` quedan la hora,
+la altura del sol y los ms de raster. Para comparar, se repite con
+`--sin-sol --sin-estrellas`.

@@ -42,6 +42,7 @@ import '../../scenery/presentation/rock_photo.dart';
 import '../../sky/presentation/cloud_photo.dart';
 import '../../audio/presentation/game_sounds.dart';
 import '../../weather/presentation/wind_photo.dart';
+import '../../sky/presentation/sky_photo.dart';
 import '../../scenery/presentation/scenery_renderer.dart';
 import '../../sky/domain/cloud_wake.dart';
 import '../../vegetation/domain/grass_trail.dart';
@@ -205,6 +206,7 @@ class WorldGame {
   RockPhoto? _rockPhoto;
   CloudPhoto? _cloudPhoto;
   WindPhoto? _windPhoto;
+  SkyPhoto? _skyPhoto;
 
   /// Materiales de otros sistemas con la luz de la escenografía (las
   /// piezas de las bases, `construccion.md` §11).
@@ -1780,6 +1782,7 @@ class WorldGame {
     }
     if (CloudPhoto.dir != null) (_cloudPhoto ??= CloudPhoto(this)).tick(step);
     if (WindPhoto.dir != null) (_windPhoto ??= WindPhoto(this)).tick(step);
+    if (SkyPhoto.dir != null) (_skyPhoto ??= SkyPhoto(this)).tick(step);
     for (final m in _sharedLook) {
       setTerrainLook(
         m,

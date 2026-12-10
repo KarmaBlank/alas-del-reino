@@ -85,6 +85,31 @@ class CloudRenderer {
   /// sin borde suave ni manto en la ladera (§13; para comparar).
   static bool softContact = true;
 
+  /// `--sin-sol`: sin el disco del sol (`lighting.md`, «Sol de verdad y
+  /// estrellas»; para comparar).
+  static bool sunDisc = true;
+
+  /// `--sin-estrellas`: sin estrellas de noche. En calidad Baja (pasos
+  /// de nube ×2) se apagan solas.
+  static bool stars = true;
+
+  /// Tamaño del disco del sol (×; 1 = 0,6° al mediodía, 1° al ponerse).
+  static double sunDiscScale = 1;
+
+  /// El sol y las estrellas (slot 43 de `CloudInfo`): el disco se apaga
+  /// con el cielo gris (como los rayos entre nubes).
+  void _putSky() {
+    _putInfo(
+      43,
+      vm.Vector4(
+        sunDisc ? shaftScale.clamp(0.0, 1.0) : 0,
+        stars && _stepScale < 1.9 ? 1 : 0,
+        sunDiscScale,
+        0,
+      ),
+    );
+  }
+
   /// La capa alta y el contacto con el suelo (slots 41 y 42 de `CloudInfo`).
   void _putHigh() {
     final high = _field.high;
@@ -267,6 +292,7 @@ class CloudRenderer {
     }
     _updateShafts(camera, time, sunDirection, sunColor);
     if (_pass != null) {
+      _putSky();
       _putInfo3(4, sunDirection);
       _putInfo3(5, sunColor);
       _putInfo3(6, skyTop);
