@@ -325,6 +325,14 @@ void main() {
         'o': {'azada': 1, 'regadera': 1},
       }, 6);
       expect(state.handsAt(1).length, 2);
+      // El vecino que recomendó a un pariente sigue en su casa y se puede
+      // mudar él mismo; la que ya se mudó, no otra vez.
+      expect(state.moved('vecino'), isFalse);
+      expect(state.recommended('vecino'), isTrue);
+      expect(state.moved('v1'), isTrue);
+      beds = 3;
+      expect(ask(move('v1'), 7), isNull);
+      expect(ask(move('vecino'), 7), isNotNull);
       // Ida y vuelta por JSON.
       final copy = FarmState()..loadJson(state.toJson());
       final back = copy.hands[h.id]!;

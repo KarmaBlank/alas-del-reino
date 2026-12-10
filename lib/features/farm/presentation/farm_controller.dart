@@ -1883,7 +1883,7 @@ class FarmController {
   /// Si [r] se puede mudar a tu base (`aldeas_y_liga.md` §15.3): null, o
   /// el motivo. Lo engancha la página en `VillageController.recruitCheck`.
   String? recruitCheck(Recruit r) {
-    if (_state.recommended(r.villagerId)) return '${r.name} ya vive en una base';
+    if (_state.moved(r.villagerId)) return '${r.name} ya vive en una base';
     final base = _nearestBase();
     if (base == null) return 'Primero funda una base';
     if (_state.handsAt(base.id).length >= HelperJobs.peoplePerBase) {
@@ -1916,7 +1916,7 @@ class FarmController {
   }
 
   /// Ya vive en una base (la aldea no la dibuja).
-  bool isRecruited(String villagerId) => _state.recommended(villagerId);
+  bool isRecruited(String villagerId) => _state.moved(villagerId);
 
   /// La base más cercana a ti (≤ 2 000 u), o la del establo.
   BuildBase? _nearestBase() {

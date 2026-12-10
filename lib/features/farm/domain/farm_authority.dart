@@ -258,13 +258,15 @@ class FarmAuthority {
         if (!build().bases.containsKey(base)) return null;
         final from = r['de'] as String? ?? '';
         final name = r['n'] as String? ?? '';
-        if (from.isEmpty || name.isEmpty || state.recommended(from)) {
-          return null;
-        }
+        final village = r['ald'] as String? ?? '';
+        // La que se muda va una vez; cada vecino recomienda a un pariente.
+        final taken = village.isNotEmpty
+            ? state.moved(from)
+            : state.recommended(from);
+        if (from.isEmpty || name.isEmpty || taken) return null;
         if (state.handsAt(base).length >= HelperJobs.peoplePerBase) {
           return null;
         }
-        final village = r['ald'] as String? ?? '';
         // La que se muda necesita cama libre (`aldeas_y_liga.md` §15.3).
         if (village.isNotEmpty && freeBeds(base) <= 0) return null;
         final hand = FarmHand(

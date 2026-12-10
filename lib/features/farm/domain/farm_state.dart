@@ -71,6 +71,11 @@ class FarmState {
   /// Si el vecino [from] ya recomendó a alguien.
   bool recommended(String from) => hands.values.any((h) => h.from == from);
 
+  /// Si la aldeana [id] se mudó ella misma a una base (`aldeas_y_liga.md`
+  /// §15). Un vecino que solo recomendó a un pariente sigue en su casa.
+  bool moved(String id) =>
+      hands.values.any((h) => h.from == id && h.recruit);
+
   void _toSack(int base, String seed, int n) {
     if (n <= 0) return;
     final m = sacks.putIfAbsent(base, () => {});
