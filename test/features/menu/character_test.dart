@@ -1,6 +1,8 @@
 import 'package:alas_del_reino/core/ui/ui_tokens.dart';
 import 'package:alas_del_reino/features/combat/domain/combat_items.dart';
 import 'package:alas_del_reino/features/combat/domain/equipment.dart';
+import 'package:alas_del_reino/features/combat/domain/weapons.dart';
+import 'package:alas_del_reino/features/inventory/domain/inventory.dart';
 import 'package:alas_del_reino/features/menu/domain/character_sheet.dart';
 import 'package:alas_del_reino/features/menu/presentation/character_view.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -20,33 +22,46 @@ void main() {
     });
 
     test('los efectos salen de los números de combate.md §6', () {
-      expect(CharacterSheet.effects(GearSlot.armor, CombatItems.cotaEscamas),
-          ['Resta 35 % del daño', 'Caminas 8 % más lento']);
-      expect(CharacterSheet.effects(GearSlot.armor, CombatItems.mantoPlumas),
-          ['Resta 10 % del daño', 'Las caídas hacen 50 % menos']);
-      expect(CharacterSheet.effects(GearSlot.trinket, CombatItems.colmillo),
-          ['+15 % de daño cuerpo a cuerpo']);
-      expect(CharacterSheet.effects(GearSlot.trinket, CombatItems.brote),
-          ['La vida vuelve tras 2 s sin daño (no 5)']);
-      expect(CharacterSheet.effects(GearSlot.armor, null),
-          ['Ropa de viaje: no resta daño']);
+      expect(CharacterSheet.effects(GearSlot.armor, CombatItems.cotaEscamas), [
+        'Resta 35 % del daño',
+        'Caminas 8 % más lento',
+      ]);
+      expect(CharacterSheet.effects(GearSlot.armor, CombatItems.mantoPlumas), [
+        'Resta 10 % del daño',
+        'Las caídas hacen 50 % menos',
+      ]);
+      expect(CharacterSheet.effects(GearSlot.trinket, CombatItems.colmillo), [
+        '+15 % de daño cuerpo a cuerpo',
+      ]);
+      expect(CharacterSheet.effects(GearSlot.trinket, CombatItems.brote), [
+        'La vida vuelve tras 2 s sin daño (no 5)',
+      ]);
+      expect(CharacterSheet.effects(GearSlot.armor, null), [
+        'Ropa de viaje: no resta daño',
+      ]);
       // Todo objeto de equipo dice al menos una cosa.
       for (final id in [...CombatItems.armors, ...CombatItems.trinkets]) {
-        expect(CharacterSheet.effects(CharacterSheet.slotOf(id)!, id),
-            isNotEmpty,
-            reason: id);
+        expect(
+          CharacterSheet.effects(CharacterSheet.slotOf(id)!, id),
+          isNotEmpty,
+          reason: id,
+        );
       }
     });
 
     test('la mochila: solo lo que tienes, armaduras primero', () {
       final bag = {CombatItems.lazo: 1, CombatItems.cotaCuero: 2};
-      expect(CharacterSheet.wearables((id) => bag[id] ?? 0),
-          [CombatItems.cotaCuero, CombatItems.lazo]);
+      expect(CharacterSheet.wearables((id) => bag[id] ?? 0), [
+        CombatItems.cotaCuero,
+        CombatItems.lazo,
+      ]);
     });
 
     test('quitar una ranura deja la otra', () {
       final e = Equipment(
-          armor: CombatItems.cotaCuero, trinket: CombatItems.colmillo);
+        armor: CombatItems.cotaCuero,
+        trinket: CombatItems.colmillo,
+      );
       expect(e.takeOffSlot(armor: false), CombatItems.colmillo);
       expect(e.armor, CombatItems.cotaCuero);
       expect(e.trinket, isNull);
@@ -56,50 +71,100 @@ void main() {
     });
   });
 
+  group('La mano (combate.md §6)', () {
+    test('un arma dice cómo pega; lo demás, como los puños', () {
+      final sword = CharacterSheet.handLines(CombatItems.espada);
+      final w = Weapons.of(CombatItems.espada);
+      expect(sword.first, startsWith(CharacterSheet.kindLabel(w.kind)));
+      expect(sword.join(' '), contains('Alcance'));
+      expect(CharacterSheet.handLines(null).single, startsWith('Daño 3'));
+      expect(
+        CharacterSheet.handLines(CombatItems.colmillo).first,
+        'No es un arma: pegas con los puños',
+      );
+    });
+  });
+
   group('Pantalla de personaje', () {
     late Equipment eq;
     late Map<String, int> bag;
     late ValueNotifier<int> changed;
 
+    HandHooks? hand;
+
     CharacterHooks hooks() => CharacterHooks(
-          armor: () => eq.armor,
-          trinket: () => eq.trinket,
-          changed: changed,
-          count: (id) => bag[id] ?? 0,
-          wear: (id) {
-            if ((bag[id] ?? 0) == 0) return false;
-            bag[id] = bag[id]! - 1;
-            final old = eq.wear(id);
-            if (old != null) bag[old] = (bag[old] ?? 0) + 1;
-            changed.value++;
-            return true;
-          },
-          takeOff: (s) {
-            final old = eq.takeOffSlot(armor: s == GearSlot.armor);
-            if (old == null) return false;
-            bag[old] = (bag[old] ?? 0) + 1;
-            changed.value++;
-            return true;
-          },
-        );
+      hand: hand,
+      armor: () => eq.armor,
+      trinket: () => eq.trinket,
+      changed: changed,
+      count: (id) => bag[id] ?? 0,
+      wear: (id) {
+        if ((bag[id] ?? 0) == 0) return false;
+        bag[id] = bag[id]! - 1;
+        final old = eq.wear(id);
+        if (old != null) bag[old] = (bag[old] ?? 0) + 1;
+        changed.value++;
+        return true;
+      },
+      takeOff: (s) {
+        final old = eq.takeOffSlot(armor: s == GearSlot.armor);
+        if (old == null) return false;
+        bag[old] = (bag[old] ?? 0) + 1;
+        changed.value++;
+        return true;
+      },
+    );
 
     Widget app() => MaterialApp(
-          home: Scaffold(
-            body: MediaQuery(
-              data: const MediaQueryData(size: Size(1920, 1080)),
-              child: SizedBox(
-                width: 800,
-                child: CharacterView(hooks: hooks()),
-              ),
-            ),
-          ),
-        );
+      home: Scaffold(
+        body: MediaQuery(
+          data: const MediaQueryData(size: Size(1920, 1080)),
+          child: SizedBox(width: 800, child: CharacterView(hooks: hooks())),
+        ),
+      ),
+    );
 
     setUp(() {
       eq = Equipment();
       bag = {CombatItems.cotaCuero: 1, CombatItems.colmillo: 1};
       changed = ValueNotifier(0);
+      hand = null;
       UiScale.user = 1;
+    });
+
+    testWidgets('la mano es la barra: muestra lo elegido y clic elige otra', (
+      t,
+    ) async {
+      await t.binding.setSurfaceSize(const Size(1920, 1080));
+      final bar = <ItemStack?>[
+        const ItemStack('hacha_piedra', 1),
+        ItemStack(CombatItems.espada, 1),
+        ...List.filled(6, null),
+      ];
+      final sel = ValueNotifier(0);
+      hand = HandHooks(
+        bar: () => bar,
+        selected: () => sel.value,
+        select: (i) => sel.value = i,
+        changed: sel,
+      );
+      await t.pumpWidget(app());
+      expect(find.text('Mano · casilla 1 de la barra'), findsOneWidget);
+      expect(
+        find.text(const ItemStack('hacha_piedra', 1).def.name),
+        findsOneWidget,
+      );
+      await t.tap(find.bySemanticsLabel(RegExp('Casilla 2,')));
+      await t.pump();
+      expect(sel.value, 1);
+      expect(find.text('Mano · casilla 2 de la barra'), findsOneWidget);
+      expect(
+        find.text(ItemStack(CombatItems.espada, 1).def.name),
+        findsOneWidget,
+      );
+      await t.tap(find.bySemanticsLabel('Casilla 5, vacía'));
+      await t.pump();
+      expect(find.text('Nada: los puños'), findsOneWidget);
     });
 
     testWidgets('dos ranuras vacías y lo de la mochila', (t) async {
@@ -127,8 +192,7 @@ void main() {
       expect(bag[CombatItems.cotaCuero], 1);
     });
 
-    testWidgets('arrastrar a la ranura equivocada no hace nada',
-        (t) async {
+    testWidgets('arrastrar a la ranura equivocada no hace nada', (t) async {
       await t.binding.setSurfaceSize(const Size(1920, 1080));
       await t.pumpWidget(app());
       final from = t.getCenter(find.text('Colmillo'));

@@ -361,7 +361,8 @@ pasos mide 280 y se pliega a los 10 s.
 
 Pedido del dueño: «que haya una pantalla de personaje, donde te puedas
 equipar el complemento, la armadura. […] Son 2 ranuras, armadura y
-complemento.» Lo de la mano es la barra y aquí no va. Las reglas y los
+complemento.» La mano no es una tercera ranura: es la barra, y aquí
+solo se ve y se elige (abajo). Las reglas y los
 números son los de `combate.md` §6; esta pantalla no agrega ninguno.
 Código: `menu/domain/character_sheet.dart` y
 `menu/presentation/character_view.dart`.
@@ -379,6 +380,15 @@ Código: `menu/domain/character_sheet.dart` y
   `Equipment` (resta al daño, caminar, caídas, cuerpo a cuerpo,
   postura, vida, habilidad, arco), así que nunca se desfasan. Lo puesto
   tiene el botón **Quitar**, que lo devuelve a la mochila.
+- **Mano** (2026-12-10), debajo de las ranuras: «Mano · casilla N de
+  la barra», el nombre de lo elegido (o «Nada: los puños») y cómo pega,
+  en verde musgo, con los números de `Weapons` (`combate.md` §4.5):
+  cómo se lleva (a una mano, con escudo, a dos manos, arco, hechizos),
+  daño, velocidad y alcance. Lo que no es arma dice «No es un arma:
+  pegas con los puños». Debajo, las **8 casillas de la barra** (44 px,
+  número arriba a la izquierda, la elegida con borde de oro y número en
+  negrita): **clic** o **1–8** eligen otra, igual que en el juego
+  (`CampController.select`). No mueve objetos: para eso, el inventario.
 - **Abajo, «En la mochila»**: las armaduras y complementos que tienes,
   armaduras primero. **Clic** se lo pone en su ranura (lo anterior
   vuelve a la mochila). También se **arrastra** a la ranura; la ranura
@@ -395,4 +405,5 @@ Código: `menu/domain/character_sheet.dart` y
 - Pruebas: `test/features/menu/character_test.dart` (ranura de cada
   objeto, los textos de los efectos, la mochila en orden, quitar una
   ranura deja la otra; en la vista, clic pone, Quitar devuelve y
-  arrastrar a la ranura equivocada no hace nada).
+  arrastrar a la ranura equivocada no hace nada; la mano: cómo pega un
+  arma y lo demás, y clic en una casilla de la barra la elige).

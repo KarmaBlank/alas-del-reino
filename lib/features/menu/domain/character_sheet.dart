@@ -1,5 +1,6 @@
 import '../../combat/domain/combat_items.dart';
 import '../../combat/domain/equipment.dart';
+import '../../combat/domain/weapons.dart';
 
 /// Las dos ranuras de la pantalla de personaje (`ui.md` §13.7,
 /// `combate.md` §6). La mano es la barra: aquí no va.
@@ -53,6 +54,40 @@ abstract final class CharacterSheet {
       if (e.abilityFactor > 1)
         'La habilidad de tu criatura carga ${_pct(e.abilityFactor - 1)} más rápido',
       if (e.hawkEye) 'El arco tensa más rápido y la flecha cae la mitad',
+    ];
+  }
+
+  /// «1,15» (coma decimal, sin ceros de más).
+  static String _num(double v) {
+    final t = v == v.roundToDouble()
+        ? v.toStringAsFixed(0)
+        : v.toStringAsFixed(v * 10 == (v * 10).roundToDouble() ? 1 : 2);
+    return t.replaceAll('.', ',');
+  }
+
+  /// Cómo se lleva un arma, para la tarjeta de la mano.
+  static String kindLabel(WeaponKind k) => switch (k) {
+    WeaponKind.oneHand => 'A una mano',
+    WeaponKind.shield => 'Con escudo',
+    WeaponKind.twoHand => 'A dos manos',
+    WeaponKind.bow => 'Arco',
+    WeaponKind.caster => 'Hechizos',
+  };
+
+  /// Cómo pega lo que llevas en la mano ([id] de la casilla elegida de
+  /// la barra; null: nada), con los números de [Weapons] (`combate.md`
+  /// §4.5). Lo que no es arma pega como los puños.
+  static List<String> handLines(String? id) {
+    final w = Weapons.of(id);
+    if (identical(w, Weapons.fists)) {
+      return [
+        if (id != null) 'No es un arma: pegas con los puños',
+        'Daño ${_num(w.damage)} · Velocidad ×${_num(w.speed)}',
+      ];
+    }
+    return [
+      '${kindLabel(w.kind)} · Daño ${_num(w.damage)}',
+      'Velocidad ×${_num(w.speed)} · Alcance ${_num(w.reach)}',
     ];
   }
 

@@ -495,6 +495,9 @@ class _WorldPageState extends State<WorldPage> {
         final out = _menu.choose(s.current);
         if (out != null) _onMenuChoice(out);
       }
+    } else if (s.screen == PauseScreen.character && _digits.contains(key)) {
+      // En Personaje, 1–8 cambian la mano como en el juego (§13.7).
+      _camp.select(_digits.indexOf(key));
     }
   }
 
@@ -1903,6 +1906,15 @@ class _WorldPageState extends State<WorldPage> {
                     wear: _combat.wear,
                     takeOff: (s) =>
                         _combat.takeOffSlot(armor: s == GearSlot.armor),
+                    hand: HandHooks(
+                      bar: () => _camp.inventory.slots
+                          .take(_digits.length) // las 8 de la barra
+                          .toList(),
+                      selected: () => _camp.selected.value,
+                      select: _camp.select,
+                      changed: Listenable.merge(
+                          [_camp.revision, _camp.selected]),
+                    ),
                   ),
                 ),
               ),

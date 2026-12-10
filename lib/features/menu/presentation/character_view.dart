@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/ui/ui_components.dart';
 import '../../../core/ui/ui_tokens.dart';
+import '../../inventory/domain/inventory.dart';
 import '../../inventory/presentation/icon_atlas.dart';
 import '../domain/character_sheet.dart';
 
@@ -14,7 +15,12 @@ class CharacterHooks {
     required this.count,
     required this.wear,
     required this.takeOff,
+    this.hand,
   });
+
+  /// La mano, que es la barra (`combate.md` §6). Sin ella, solo se
+  /// explica con texto.
+  final HandHooks? hand;
 
   /// Lo puesto ahora (id o null).
   final String? Function() armor, trinket;
@@ -31,6 +37,29 @@ class CharacterHooks {
 
   /// Quitarse lo de la ranura (vuelve a la mochila).
   final bool Function(GearSlot slot) takeOff;
+}
+
+/// La barra vista desde Personaje: lo que hay en cada casilla, cuál
+/// está elegida (lo que llevas en la mano) y cómo elegir otra.
+class HandHooks {
+  const HandHooks({
+    required this.bar,
+    required this.selected,
+    required this.select,
+    required this.changed,
+  });
+
+  /// Las casillas de la barra, de la 1 a la 8.
+  final List<ItemStack?> Function() bar;
+
+  /// La casilla elegida (0–7).
+  final int Function() selected;
+
+  /// Elegir otra casilla: es lo mismo que apretar 1–8.
+  final void Function(int slot) select;
+
+  /// Avisa cuando cambia la barra o la casilla elegida.
+  final Listenable changed;
 }
 
 /// Personaje (`ui.md` §13.7): el viajero a la izquierda con lo puesto, las
@@ -60,7 +89,7 @@ class _CharacterViewState extends State<CharacterView> {
     final k = UiScale.of(context);
     final h = widget.hooks;
     return ListenableBuilder(
-      listenable: h.changed,
+      listenable: Listenable.merge([h.changed, h.hand?.changed]),
       builder: (context, _) {
         final armor = h.armor(), trinket = h.trinket();
         final bag = CharacterSheet.wearables(h.count);
@@ -91,11 +120,14 @@ class _CharacterViewState extends State<CharacterView> {
                               onTakeOff: () => _takeOff(slot),
                             ),
                           ),
-                        Text(
-                          'En la mano va lo de la barra (1–8): herramientas '
-                          'y armas no van aquí.',
-                          style: UiText.detail(k),
-                        ),
+                        if (h.hand case final hand?)
+                          _HandCard(hand: hand)
+                        else
+                          Text(
+                            'En la mano va lo de la barra (1–8): herramientas '
+                            'y armas no van aquí.',
+                            style: UiText.detail(k),
+                          ),
                       ],
                     ),
                   ),
@@ -124,8 +156,9 @@ class _CharacterViewState extends State<CharacterView> {
                   ],
                 ),
               SizedBox(height: UiSpace.sm * k),
-              const UiKeyLegend([
+              UiKeyLegend([
                 ('Clic', 'ponerte'),
+                if (h.hand != null) ('1–8', 'cambiar la mano'),
                 ('Arrastrar', 'a su ranura'),
                 ('Esc', 'volver'),
               ]),
@@ -204,6 +237,125 @@ class _SlotCard extends StatelessWidget {
             ),
             if (id != null) UiButton(label: 'Quitar', onTap: onTakeOff),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// La mano: lo elegido en la barra, cómo pega y las 8 casillas para
+/// elegir otra con un clic (igual que 1–8). No es una ranura aparte: la
+/// mano es la barra (`combate.md` §6).
+class _HandCard extends StatelessWidget {
+  const _HandCard({required this.hand});
+  final HandHooks hand;
+
+  @override
+  Widget build(BuildContext context) {
+    final k = UiScale.of(context);
+    final bar = hand.bar();
+    final sel = hand.selected();
+    final held = sel < bar.length ? bar[sel] : null;
+    return UiCard(
+      shadow: false,
+      padding: EdgeInsets.all(UiSpace.md * k),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Mano · casilla ${sel + 1} de la barra', style: UiText.label(k)),
+          Text(
+            held == null ? 'Nada: los puños' : held.def.name,
+            style: UiText.body(k).copyWith(fontWeight: FontWeight.w700),
+          ),
+          for (final line in CharacterSheet.handLines(held?.id))
+            Text(line, style: UiText.detail(k, color: UiColors.moss)),
+          SizedBox(height: UiSpace.sm * k),
+          Wrap(
+            spacing: UiSpace.xs * k,
+            runSpacing: UiSpace.xs * k,
+            children: [
+              for (var i = 0; i < bar.length; i++)
+                _BarSlot(
+                  number: i + 1,
+                  stack: bar[i],
+                  selected: i == sel,
+                  onTap: () => hand.select(i),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Una casilla de la barra en Personaje: número, ícono y borde de oro
+/// si es la elegida (R5: además, el número va en negrita).
+class _BarSlot extends StatelessWidget {
+  const _BarSlot({
+    required this.number,
+    required this.stack,
+    required this.selected,
+    required this.onTap,
+  });
+  final int number;
+  final ItemStack? stack;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final k = UiScale.of(context);
+    final stack = this.stack;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label:
+          'Casilla $number${stack == null ? ', vacía' : ', ${stack.def.name}'}',
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          onTap: onTap,
+          child: AnimatedContainer(
+            duration: UiMotion.quick,
+            width: 44 * k,
+            height: 44 * k,
+            decoration: BoxDecoration(
+              color: selected ? UiColors.paperSolid : UiColors.paperDeep,
+              borderRadius: BorderRadius.circular(UiRadius.sm * k),
+              border: Border.all(
+                color: selected ? UiColors.gold : UiColors.inkSoft,
+                width: (selected ? 2.4 : 1.2) * k,
+              ),
+            ),
+            child: ExcludeSemantics(
+              child: Stack(
+                children: [
+                  if (stack != null)
+                    Center(child: ItemIcon(stack.id, size: 30 * k)),
+                  Positioned(
+                    left: 3 * k,
+                    top: 1 * k,
+                    child: Text(
+                      '$number',
+                      style:
+                          UiText.detail(
+                            k,
+                            color: selected
+                                ? UiColors.goldInk
+                                : UiColors.inkMuted,
+                          ).copyWith(
+                            fontSize: UiFontSize.tiny * k,
+                            fontWeight: selected
+                                ? FontWeight.w800
+                                : FontWeight.w500,
+                          ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
         ),
       ),
     );
