@@ -65,6 +65,29 @@ String formatDistance(double m) {
   );
 }
 
+/// Cuánto se ve una marca (`ui.md` §12, punto 5): cerca del centro de
+/// la pantalla (donde van la mira y su aviso) y a menos de 4 m se atenúa
+/// hasta [markDimmest]; en el borde (con flecha), entera.
+double markOpacity({
+  required double x,
+  required double y,
+  required double w,
+  required double h,
+  required double meters,
+  required bool edge,
+}) {
+  if (edge) return 1;
+  const clearPx = 220.0, nearMeters = 4.0, farMeters = 8.0;
+  final dx = x - w / 2, dy = y - h / 2;
+  final byCenter = (math.sqrt(dx * dx + dy * dy) / clearPx).clamp(0.0, 1.0);
+  final byNear =
+      ((meters - nearMeters) / (farMeters - nearMeters)).clamp(0.0, 1.0);
+  return markDimmest + (1 - markDimmest) * math.max(byCenter, byNear);
+}
+
+/// Lo menos que se ve una marca atenuada.
+const markDimmest = 0.25;
+
 /// Las marcas ◇ del claro (`tutorial_combate.md` §2.1): un rombo grande
 /// y dorado sobre la pieza del subpaso, siempre a la vista (sin límite
 /// de distancia), con su nombre y los metros que faltan. Fuera de
@@ -135,21 +158,28 @@ class _PracticeMarksState extends State<PracticeMarks>
           bottomReserve: widget.bottomReserve,
         );
         final dist = formatDistance(g.meters);
+        // Cerca y al centro se atenúa: manda el aviso de la E (`ui.md`
+        // §12, punto 5).
+        final alpha = markOpacity(
+            x: x, y: y, w: w, h: h, meters: g.meters, edge: arrow != null);
         children.add(Positioned(
           left: x - 110,
           top: y - 24,
           width: 220,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SizedBox(
-                width: 48,
-                height: 48,
-                child: CustomPaint(painter: _DiamondPainter(arrow)),
-              ),
-              _label(g.name, 13, FontWeight.w600),
-              _label(dist, 15, FontWeight.w700),
-            ],
+          child: Opacity(
+            opacity: alpha,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox(
+                  width: 48,
+                  height: 48,
+                  child: CustomPaint(painter: _DiamondPainter(arrow)),
+                ),
+                _label(g.name, 13, FontWeight.w600),
+                _label(dist, 15, FontWeight.w700),
+              ],
+            ),
           ),
         ));
       }

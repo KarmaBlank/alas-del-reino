@@ -51,6 +51,12 @@ como teclas y texto de 10–13 px (estudio §4–§5).
   Ningún aviso tapa la mira ni abre una ventana en pleno vuelo.
 - **R10. Modales.** Inventario, Códice, F1 y aldeano usan velo
   (`UiColors.scrim`) y papel sólido; uno a la vez; el juego no se pausa.
+- **R11. Solo avisos que sirven** (pedido del dueño, 2026-12-09; §12).
+  Bajo la mira, solo la acción que puedes hacer **ahora** con su tecla;
+  nada de «acércate» ni de estados («ya sacudido», «balde lleno: mira…»).
+  Herramienta equivocada: «Necesitas un pico / un hacha» **al hacer
+  clic**, una vez. Un clic que no hace nada, en silencio. Ningún aviso
+  se repite mientras sigas en la misma situación.
 
 ## 3. Tokens
 
@@ -210,3 +216,53 @@ de los íconos (`recursos.md` §8.4).
   `test/features/world/quality_picker_test.dart`.
 - `UiKey` ya no se estira a todo el alto dentro de una fila (se veía
   como una columna en el aviso bajo la mira).
+
+## 12. Solo avisos que sirven (R11, 2026-12-09)
+
+Queja del dueño: «salen muchos prompts abajo… acércate, o balde lleno,
+mira el suelo para hacerlo»; «cada rato me sale arriba un snack bar de
+balde vacío… ya lo subiste, mañana tendrá más». En su foto, mirando un
+arbusto con el pico, salían a la vez «Arbusto (ya sacudido)», «Clic
+Picar · Mantener Zanja o túnel» y la marca del Armero. El estado ya se
+ve en el mundo; el texto solo debe decir lo que puedes hacer.
+
+**La regla, para todo sistema que muestre un aviso:**
+
+1. **Bajo la mira (zona D) solo van acciones posibles ahora**, con su
+   tecla delante: `'Clic  Talar'`, `'E  Montar'`, `'Mantén E
+   Desarmar'`, y sobre un objetivo **a tu alcance**. Nada de:
+   - «X · acércate» ni ningún «acércate» (lejos no hay aviso);
+   - estados o nombres sueltos: «Arbusto (ya sacudido)», «Tocón»,
+     «Tronco», «Balde lleno: mira el suelo…», «Hay muy poca agua»,
+     «No se puede colocar aquí» (el fantasma ya se ve rojo);
+   - «Necesitas un hacha» flotando: eso va al hacer clic (punto 2).
+2. **Herramienta equivocada: un aviso breve arriba al hacer clic.**
+   Hacha (o mano) sobre una roca → «Necesitas un pico»; pico, azada u
+   otra herramienta (o mano) sobre un árbol, tocón o tronco →
+   «Necesitas un hacha». Una vez (punto 4), nunca flotando.
+3. **Un clic o una E que no hacen nada, en silencio.** Llenar el balde
+   en tierra, sacudir un arbusto ya sacudido, E sobre un árbol con el
+   hacha en la mano (el aviso ya dice «Clic Talar»).
+4. **Nada de repetir.** Un aviso de arriba (zona B) con el mismo texto
+   no vuelve a salir hasta **6 s** después de la última vez que se
+   pidió: si sigues haciendo clic en lo mismo, sigue callado.
+5. **Las marcas del mundo no tapan el centro.** Las metas ◇ del claro
+   de práctica se atenúan (hasta 25 %) cerca del centro de la pantalla
+   y a menos de 4 m, donde manda el aviso de la E.
+
+**Cómo se aplica** (`lib/features/interaction/domain/notice_rules.dart`,
+Dart puro, con tests):
+
+- `NoticeRules.prompt` filtra todo lo que va bajo la mira: de un aviso
+  `'A  ·  B'` quedan solo las partes que empiezan con una tecla (`Clic`,
+  `Clic derecho`, `E`, `Mantén`, `Mantener`, `Suelta`, `F`, `R`, `Q`, `T`,
+  `X`, `V`, `G`, `C`, `B`, `Tab`, `Espacio`, `Rueda`, `Ctrl`, `Mayús`, un
+  número); si no queda ninguna, no hay aviso. Lo pasa
+  `CampController._updatePrompt`, por donde salen los avisos de todos los
+  sistemas (cavar, balde, granja, aldeas, armero…).
+- `NoticeLog` lleva la cuenta del punto 4; la usa `CampController.say`,
+  por donde pasan los avisos de arriba de todos los sistemas.
+- Cada sistema **además** quita en origen sus avisos de estado y sus
+  «acércate» (el filtro es la red, no la excusa): un aviso nuevo se
+  escribe ya con su tecla o no se escribe.
+

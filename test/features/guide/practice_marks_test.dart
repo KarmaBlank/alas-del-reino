@@ -56,4 +56,16 @@ void main() {
     expect(s.y, 400);
     expect(s.arrow, isNull);
   });
+
+  // Las metas no tapan el centro (`ui.md` §12, punto 5).
+  test('cerca y al centro la marca se atenúa; lejos o en el borde, entera',
+      () {
+    double at(double x, double y, double m, {bool edge = false}) =>
+        markOpacity(x: x, y: y, w: 1920, h: 1080, meters: m, edge: edge);
+    expect(at(960, 540, 2), closeTo(markDimmest, 1e-9));
+    expect(at(960, 540, 30), 1);
+    expect(at(200, 200, 2), 1);
+    expect(at(960, 540, 2, edge: true), 1);
+    expect(at(1040, 560, 6), inExclusiveRange(markDimmest, 1));
+  });
 }

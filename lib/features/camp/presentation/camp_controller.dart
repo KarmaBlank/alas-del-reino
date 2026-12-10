@@ -50,6 +50,7 @@ import '../domain/respawn.dart';
 import '../domain/test_kit.dart';
 import '../../interaction/domain/aim_dot.dart';
 import '../../interaction/domain/interact_rule.dart';
+import '../../interaction/domain/notice_rules.dart';
 import '../../interaction/domain/interact_target.dart';
 import '../../interaction/domain/point_grid.dart';
 import '../../interaction/presentation/target_outline.dart';
@@ -1221,6 +1222,16 @@ class CampController implements InventoryUiModel {
         _swingLanded = true;
         _hit(t);
         game.cameraKick(0.006, -0.045);
+      } else if (tool != null &&
+          tool.overhead &&
+          t != null &&
+          t.same(_target) &&
+          (t.node?.kind == NodeKind.tree ||
+              t.kind == _TargetKind.stump ||
+              t.kind == _TargetKind.log)) {
+        // El pico en un árbol, un tocón o un tronco: no cava al pie; dice
+        // una vez qué hace falta (`ui.md` §12, punto 2).
+        _toast('Necesitas un hacha');
       } else if (tool != null) {
         // Herramienta de otro sistema: ella decide a qué pegó.
         final m = game.cameraNode.globalTransform;
@@ -1447,7 +1458,7 @@ class CampController implements InventoryUiModel {
   /// el pedido. Con el hacha no se pica.
   void _hitRock(_Target t, ResourceNode n, vm.Vector3 out) {
     if (!_pickInHand) {
-      _toast('Con el pico');
+      _toast('Necesitas un pico');
       return;
     }
     rockHits++;
@@ -1584,14 +1595,12 @@ class CampController implements InventoryUiModel {
           // Ya sacudido: sin fruta a la vista y sin aviso (§5.7.1).
           if (!_world.canShake(n.id, _age)) return;
         } else if (n.kind == NodeKind.tree) {
-          _toast(_axeInHand
-              ? 'Clic para talar'
-              : 'Necesitas un hacha (Tab: armarla)');
+          // Con el hacha, el aviso ya dice «Clic  Talar»: la E calla
+          // (`ui.md` §12, punto 3).
+          if (!_axeInHand) _toast('Necesitas un hacha');
           return;
         } else if (n.kind == NodeKind.rock) {
-          _toast(_pickInHand
-              ? 'Clic para picar'
-              : 'Necesitas un pico (Tab: armarlo)');
+          if (!_pickInHand) _toast('Necesitas un pico');
           return;
         }
         _pickFrom['n${n.id}'] = t.point.clone();
@@ -1610,7 +1619,7 @@ class CampController implements InventoryUiModel {
         }
       case _TargetKind.stump:
       case _TargetKind.log:
-        _toast(_axeInHand ? 'Clic para cortar' : 'Necesitas un hacha');
+        if (!_axeInHand) _toast('Necesitas un hacha');
     }
   }
 
@@ -2255,9 +2264,11 @@ class CampController implements InventoryUiModel {
       text = switch (_choice) {
         // Lo de otro sistema (§5.1).
         InteractChoice.focus => _focus!.label,
-        // Algo lejos para su acción.
-        InteractChoice.approach => '${_focus!.name}  ·  acércate',
-        InteractChoice.call || InteractChoice.target => null,
+        // Lejos no hay aviso (`ui.md` §12, punto 1).
+        InteractChoice.approach ||
+        InteractChoice.call ||
+        InteractChoice.target =>
+          null,
       };
     }
     // Lo de la casilla elegida va sobre la barra un momento (no aquí).
@@ -2269,6 +2280,9 @@ class CampController implements InventoryUiModel {
       final dots = '●' * (1 + (_holdT / need * 4).floor().clamp(0, 4));
       text = '${text ?? ''}  $dots';
     }
+    // Solo acciones posibles ahora, con su tecla (`ui.md` R11, §12): lo
+    // de todos los sistemas pasa por aquí.
+    text = NoticeRules.prompt(text);
     if (prompt.value != text) prompt.value = text;
   }
 
@@ -2322,7 +2336,12 @@ class CampController implements InventoryUiModel {
     }
   }
 
+  /// Lo que ya se dijo arriba: no se repite mientras sigas en lo mismo
+  /// (`ui.md` §12, punto 4).
+  final NoticeLog _said = NoticeLog();
+
   void _toast(String text) {
+    if (!_said.admit(text, _clock)) return;
     _toastList.add((text, _clock));
     if (_toastList.length > 4) _toastList.removeAt(0);
     toasts.value = [for (final t in _toastList) t.$1];
