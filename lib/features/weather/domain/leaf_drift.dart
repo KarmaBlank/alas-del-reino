@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:vector_math/vector_math.dart';
 
+import '../../liquid/domain/float_sim.dart';
 import 'wind_field.dart';
 
 /// Lo que las hojas preguntan al mundo (`clima.md` §11.6): el suelo, el
@@ -380,7 +381,10 @@ class LeafDrift {
       }
       l.ground = world.surfaceRadius(d);
     }
-    final bob = 0.0015 * math.sin(2 * math.pi * (0.6 * l.age + l.seed));
+    // El mismo ritmo que todo lo que flota (`FloatRules.bobHz`), más
+    // bajito: una hoja casi no tiene calado.
+    final bob = 0.15 * FloatRules.bobHeight *
+        math.sin(2 * math.pi * (FloatRules.bobHz * l.age + l.seed));
     l.pos
       ..normalize()
       ..scale(l.ground + 0.001 + bob);

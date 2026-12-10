@@ -32,6 +32,7 @@ import '../../race/presentation/track_controller.dart';
 import '../../scenery/presentation/rock_photo.dart';
 import '../../sky/presentation/cloud_photo.dart';
 import '../../weather/presentation/wind_photo.dart';
+import '../../weather/presentation/leaf_drift_renderer.dart';
 import '../../sky/presentation/sky_photo.dart';
 import '../../villages/presentation/arena_controller.dart';
 import '../../loop/presentation/loop_controller.dart';
@@ -574,6 +575,9 @@ class _WorldPageState extends State<WorldPage> {
     _wild.hud; // caza, pesca y cocina (`pesca_y_cocina.md`)
     _dig.edits; // pico y cubitos (`picar.md`)
     _liquid.sim; // agua líquida por celdas (`water.md` §12)
+    // Las hojas que caen al agua las lleva la misma corriente que lo que
+    // flota (`clima.md` §11.6, `water.md` §12.11).
+    PlanetLeafWorld.current = (p) => _liquid.floatWater.current(p);
     _creatures.hud; // criaturas y Códice (`criaturas.md`)
     _combat.hud; // peleas (`combate.md`), después de las criaturas
     _villages.hud; // aldeas y liga (`aldeas_y_liga.md`)

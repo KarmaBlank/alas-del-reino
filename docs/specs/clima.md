@@ -525,9 +525,10 @@ suelo y queden ahí… y si caen al agua, que floten y tengan físicas».
   - giran sobre un eje propio.
 - **En el suelo**: se acuestan y quedan 150–260 s, y se desvanecen en
   6 s. Una ráfaga > 0,55 puede volver a levantarlas.
-- **En el agua**: flotan pegadas a la superficie y se mecen ±0,0015 u a
-  0,6 Hz fijos. Las lleva la corriente (`LeafWorld.currentAt`) y un poco
-  el viento. Si la corriente las saca a la orilla, quedan en el suelo.
+- **En el agua**: flotan pegadas a la superficie y se mecen al ritmo de
+  todo lo que flota (`FloatRules.bobHz` 0,55 Hz) con el 15 % de su
+  altura (±0,0018 u). Las lleva la corriente (`LeafWorld.currentAt`) y
+  un poco el viento. Si la corriente las saca a la orilla, quedan en el suelo.
   Duran 120–200 s.
 - **Tope de quietas**: 56 (24 en Baja) entre suelo y agua. Pasado el
   tope, la más vieja se va en 2 s.
@@ -535,9 +536,11 @@ suelo y queden ahí… y si caen al agua, que floten y tengan físicas».
 - **Suelo y agua**: los da `LeafWorld` (el planeta, con
   `surfaceRadius`/`isWater` del vuelo, que cuentan lagos y charcos). Una
   hoja en el aire mide el suelo cada 6 cuadros, que es lo caro.
-- **Corriente**: todavía cero. Granja hace la corriente y la flotación
-  de objetos; cuando la exponga, se enchufa en
-  `PlanetLeafWorld.current`, la misma regla para todo lo que flota.
+- **Corriente**: la misma que lo que flota (`water.md` §12.11).
+  `PlanetLeafWorld.current` apunta a `LiquidController.floatWater.current`:
+  la de las celdas de agua y, si no, `naturalCurrent`, el gancho de los
+  ríos, que hoy están quietos. Las hojas no usan `FloatRules.step` a
+  10 Hz: son adorno y se integran por cuadro con esa corriente.
 
 **Dibujo** (`LeafDriftRenderer`):
 - Una malla instanciada sin luz: un rombo de dos caras, hoja de
