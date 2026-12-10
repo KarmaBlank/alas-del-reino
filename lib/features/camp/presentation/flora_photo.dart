@@ -1,0 +1,294 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:math' as math;
+
+import 'package:vector_math/vector_math.dart' as vm;
+
+import '../../flight/domain/flight_state.dart';
+import '../../resources/data/scenery_tree_source.dart';
+import '../../resources/data/small_node_field.dart';
+import '../../resources/domain/night_glow.dart';
+import '../../resources/domain/resource_nodes.dart';
+import '../../scenery/data/plant_generator.dart';
+import '../../vegetation/data/lily_pad_field.dart';
+import '../../vegetation/domain/lily_pads.dart';
+import '../../world/presentation/world_game.dart';
+import 'camp_controller.dart';
+
+/// `--foto-flora <carpeta>` (`scenery_v2.md` §21–22, `water.md` §13): con
+/// `--prueba`, saca el sauce (de cerca, de lado y de lejos, y junto a un
+/// roble o árbol alto), una planta de luz de noche con sus luciérnagas y
+/// un grupo de nenúfares. Cada vista se anuncia en `estado.txt` (un
+/// script saca la captura) y lo que encontró va a `medidas.txt`.
+class FloraPhoto {
+  FloraPhoto._();
+
+  /// Carpeta de las fotos (null: apagado). La pone `main.dart`.
+  static String? dir;
+
+  static FloraPhoto? _run;
+
+  static void start() {
+    if (dir == null || _run != null) return;
+    final run = _run = FloraPhoto._();
+    var last = DateTime.now();
+    Timer.periodic(const Duration(milliseconds: 16), (t) {
+      final now = DateTime.now();
+      final dt = now.difference(last).inMicroseconds / 1e6;
+      last = now;
+      if (!run._tick(dt.clamp(0.0, 0.1))) t.cancel();
+    });
+  }
+
+  double _clock = 0, _at = 0;
+  int _phase = 0;
+  bool _hooked = false;
+  vm.Vector3? _eye, _look;
+  SceneryTreeSource? _trees;
+  SmallNodeField? _small;
+  LilyPadField? _lilies;
+  ResourceNode? _willow, _other, _glow;
+  LilyPad? _pad;
+  String? _lastShot;
+
+  static int _speciesOf(PlantKind k) => k.index + 1;
+
+  bool _tick(double dt) {
+    final camp = CampController.live;
+    if (camp == null) return true;
+    final game = camp.game;
+    if (!game.loadTimes.containsKey('shaders')) return true;
+    _clock += dt;
+    if (!_hooked) {
+      _hooked = true;
+      final previous = game.onBuildFrame;
+      game.onBuildFrame = (dt) {
+        previous?.call(dt);
+        if (_eye != null) {
+          game.followOverride(_eye, (_look! - _eye!)..normalize(), 1);
+        }
+      };
+    }
+    final rider = game.localState.rider;
+    final sampler = game.flightWorld.sampler;
+    final t = _clock - _at;
+    switch (_phase) {
+      // ── El sauce ──────────────────────────────────────────────────
+      case 0:
+        if (_clock < 14 || game.localState.mounted) return true;
+        _trees ??= SceneryTreeSource(sampler);
+        final reach = math.min(60 + 40 * (_clock - 14), 900.0);
+        ResourceNode? best;
+        var bestD = double.infinity;
+        for (final n in _trees!.near(rider.position, reach)) {
+          if (n.kind != NodeKind.tree ||
+              n.species != _speciesOf(PlantKind.willow)) {
+            continue;
+          }
+          final d = n.base.distanceTo(rider.position);
+          if (d < bestD) {
+            bestD = d;
+            best = n;
+          }
+        }
+        if (best == null) {
+          if (_clock > 40) {
+            _log('No encontré un sauce.');
+            _next(3);
+          }
+          return true;
+        }
+        _willow = best;
+        // Un roble o árbol alto cerca, para comparar.
+        var od = double.infinity;
+        for (final n in _trees!.near(best.base, 60)) {
+          if (n.kind != NodeKind.tree) continue;
+          if (n.species != _speciesOf(PlantKind.oak) &&
+              n.species != _speciesOf(PlantKind.tallForest)) {
+            continue;
+          }
+          final d = n.base.distanceTo(best.base);
+          if (d > 4 && d < od) {
+            od = d;
+            _other = n;
+          }
+        }
+        _log('Sauce ${best.id} a ${bestD.toStringAsFixed(0)} u, alto '
+            '${best.height.toStringAsFixed(1)}; vecino: '
+            '${_other == null ? 'ninguno' : '${_other!.id} a ${od.toStringAsFixed(1)} u'}.');
+        _put(game, best.base + _side(best) * (best.height * 1.2));
+        _next(1);
+      case 1:
+        final w = _willow!;
+        final h = w.height;
+        final mid = w.base + w.up * (h * 0.55);
+        if (t > 3 && t < 6) {
+          _view(mid - _away(w) * (h * 1.1) + w.up * (h * 0.15), mid);
+          if (t > 5) _shot('sauce_cerca');
+        } else if (t >= 6 && t < 9) {
+          _view(mid + _side(w) * (h * 1.1) + w.up * (h * 0.05), mid);
+          if (t > 8) _shot('sauce_lado');
+        } else if (t >= 9 && t < 12) {
+          _view(mid - _away(w) * (h * 3.2) + w.up * (h * 0.5), mid);
+          if (t > 11) _shot('sauce_lejos');
+        } else if (t >= 12 && t < 15) {
+          final o = _other;
+          if (o == null) {
+            _next(2);
+          } else {
+            final both = (w.base + o.base) * 0.5 + w.up * (h * 0.5);
+            final span = w.base.distanceTo(o.base);
+            final across = (o.base - w.base).normalized();
+            final out = w.up.cross(across).normalized();
+            _view(both + out * (span * 1.1 + h * 1.6) + w.up * (h * 0.2), both);
+            if (t > 14) _shot('sauce_y_vecino');
+          }
+        } else if (t >= 15) {
+          _next(2);
+        }
+      // ── De noche: plantas de luz y luciérnagas ────────────────────
+      case 2:
+        if (t < 0.1) {
+          _eye = _look = null;
+          game.followOverride(null, null, 0);
+          game.setHour(22);
+        }
+        _small ??= SmallNodeField(sampler);
+        final reach = math.min(40 + 30 * t, 600.0);
+        ResourceNode? best;
+        var bestD = double.infinity;
+        for (final n in _small!.near(rider.position, reach)) {
+          if (n.kind != NodeKind.glowPlant) continue;
+          final d = n.base.distanceTo(rider.position);
+          if (d < bestD) {
+            bestD = d;
+            best = n;
+          }
+        }
+        if (best == null) {
+          if (t > 25) {
+            _log('No encontré plantas de luz.');
+            _next(4);
+          }
+          return true;
+        }
+        _glow = best;
+        _log('Planta de luz ${GlowSpecies.of(best.species).label} a '
+            '${bestD.toStringAsFixed(0)} u.');
+        _put(game, best.base + _side(best) * 1.4);
+        _next(3);
+      case 3:
+        final g = _glow;
+        if (g == null) {
+          _next(4);
+          return true;
+        }
+        final mid = g.base + g.up * 0.12;
+        if (t > 4 && t < 7) {
+          _view(mid - _away(g) * 0.9 + g.up * 0.35, mid);
+          if (t > 6) _shot('noche_planta');
+        } else if (t >= 7 && t < 10) {
+          _view(mid - _away(g) * 5 + g.up * 1.6, mid + g.up * 0.3);
+          if (t > 9) _shot('noche_lejos');
+        } else if (t >= 10) {
+          _next(4);
+        }
+      // ── Nenúfares ─────────────────────────────────────────────────
+      case 4:
+        if (t < 0.1) {
+          _eye = _look = null;
+          game.followOverride(null, null, 0);
+          game.setHour(10);
+        }
+        _lilies ??= LilyPadField(_small ?? SmallNodeField(sampler));
+        final reach = math.min(60 + 40 * t, 1500.0);
+        LilyPad? best;
+        var bestD = double.infinity;
+        final r = sampler.config.radius;
+        for (final p in _lilies!.near(rider.position, reach)) {
+          final d = (p.dir * r).distanceTo(rider.position);
+          if (d < bestD) {
+            bestD = d;
+            best = p;
+          }
+        }
+        if (best == null) {
+          if (t > 40) {
+            _log('No encontré nenúfares.');
+            _finish();
+            return false;
+          }
+          return true;
+        }
+        _pad = best;
+        _log('Nenúfares a ${bestD.toStringAsFixed(0)} u.');
+        final at = best.dir * best.level;
+        _put(game, at + _tangent(best.dir) * 4);
+        _next(5);
+      case 5:
+        final p = _pad!;
+        final up = p.dir;
+        final at = up * p.level;
+        final side = _tangent(up);
+        if (t > 4 && t < 7) {
+          _view(at + side * 2.2 + up * 1.1, at);
+          if (t > 6) _shot('nenufares');
+        } else if (t >= 7 && t < 10) {
+          _view(at + side * 0.8 + up * 0.45, at);
+          if (t > 9) _shot('nenufares_cerca');
+        } else if (t >= 10) {
+          _finish();
+          return false;
+        }
+    }
+    return true;
+  }
+
+  void _next(int phase) {
+    _phase = phase;
+    _at = _clock;
+  }
+
+  void _finish() {
+    _write('estado.txt', 'fin');
+  }
+
+  void _view(vm.Vector3 eye, vm.Vector3 look) {
+    _eye = eye;
+    _look = look;
+  }
+
+  /// Para al viajero en [at] (sobre el suelo o el agua).
+  void _put(WorldGame game, vm.Vector3 at) {
+    final rider = game.localState.rider;
+    final up = at.normalized();
+    rider.position.setFrom(up * (game.flightWorld.surfaceRadius(up) + 0.12));
+    rider.speed = 0;
+    rider.mode = MotionMode.grounded;
+  }
+
+  static vm.Vector3 _tangent(vm.Vector3 up) =>
+      up.cross(up.y.abs() < 0.9 ? vm.Vector3(0, 1, 0) : vm.Vector3(1, 0, 0))
+        ..normalize();
+
+  static vm.Vector3 _side(ResourceNode n) => _tangent(n.up);
+  static vm.Vector3 _away(ResourceNode n) =>
+      n.up.cross(_side(n)).normalized();
+
+  void _shot(String name) {
+    if (_lastShot == name) return;
+    _lastShot = name;
+    _write('estado.txt', name);
+  }
+
+  void _log(String text) => _write('medidas.txt', '$text\n', append: true);
+
+  void _write(String file, String text, {bool append = false}) {
+    final d = dir;
+    if (d == null) return;
+    try {
+      File('$d/$file').writeAsStringSync(text,
+          mode: append ? FileMode.append : FileMode.write);
+    } catch (_) {}
+  }
+}

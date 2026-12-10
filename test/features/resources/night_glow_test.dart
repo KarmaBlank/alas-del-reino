@@ -1,4 +1,6 @@
+import 'package:alas_del_reino/features/digging/domain/dig_ops.dart';
 import 'package:alas_del_reino/features/planet/domain/biome.dart';
+import 'package:alas_del_reino/features/resources/data/cave_glow.dart';
 import 'package:alas_del_reino/features/planet/domain/planet_config.dart';
 import 'package:alas_del_reino/features/planet/domain/terrain_sampler.dart';
 import 'package:alas_del_reino/features/resources/data/glow_meshes.dart';
@@ -137,6 +139,62 @@ void main() {
       }
       for (var k = 0; k < a.flies.length; k++) {
         expect(a.flies[k].position.distanceTo(b.flies[k].position), lessThan(1e-9));
+      }
+    });
+  });
+
+  group('hongos de cueva (§21.4)', () {
+    // Un túnel de 60 esferas a 6 u bajo el suelo, y una boca.
+    final up = Vector3(0.3, 0.9, 0.2)..normalize();
+    final side = up.cross(Vector3(1, 0, 0))..normalize();
+    final tunnel = [
+      for (var k = 0; k < 60; k++)
+        DigOp.carve(up * 12494 + side * (k * 1.1), radius: 1.5),
+    ];
+    final mouth = {tunnel.first, tunnel[1]};
+
+    test('en el piso de verdad, nunca en la boca ni flotando', () {
+      final plants = CaveGlow.plants(tunnel, open: mouth);
+      expect(plants, isNotEmpty);
+      expect(plants.length, lessThan(tunnel.length * 0.5));
+      for (final n in plants) {
+        expect(GlowSpecies.of(n.species), GlowSpecies.caveMushroom);
+        expect(n.kind, NodeKind.glowPlant);
+        // Sobre el borde de alguna esfera, no adentro de otra.
+        var inside = 0, onEdge = 0;
+        for (final o in tunnel) {
+          final d = n.base.distanceTo(o.center);
+          if (d < o.radius - 0.1) inside++;
+          if ((d - o.radius).abs() < 0.1) onEdge++;
+        }
+        expect(inside, 0);
+        expect(onEdge, greaterThan(0));
+        for (final o in mouth) {
+          expect(n.base.distanceTo(o.center), greaterThan(o.radius - 0.1));
+        }
+      }
+      final ids = {for (final n in plants) n.id};
+      expect(ids.length, plants.length, reason: 'ids únicos');
+    });
+
+    test('los mismos aunque cambie el orden', () {
+      final a = CaveGlow.plants(tunnel, open: mouth);
+      final b = CaveGlow.plants(tunnel.reversed.toList(), open: mouth);
+      expect({for (final n in a) n.id}, {for (final n in b) n.id});
+    });
+
+    test('lo que se picó se lleva su piso', () {
+      final before = CaveGlow.plants(tunnel, open: mouth);
+      final n = before.first;
+      final after = CaveGlow.plants(tunnel,
+          open: mouth, carved: [DigOp.carve(n.base, radius: 0.6)]);
+      expect(after.any((m) => m.id == n.id), isFalse);
+    });
+
+    test('brillan de día', () {
+      expect(GlowSpecies.caveMushroom.alwaysOn, isTrue);
+      for (final s in GlowSpecies.values) {
+        if (s != GlowSpecies.caveMushroom) expect(s.alwaysOn, isFalse);
       }
     });
   });

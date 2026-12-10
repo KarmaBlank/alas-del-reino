@@ -13,6 +13,7 @@ abstract final class GlowMeshes {
   static ({MeshArrays body, MeshArrays glow}) of(GlowSpecies s) =>
       switch (s) {
         GlowSpecies.mushroom => _mushrooms(),
+        GlowSpecies.caveMushroom => _mushrooms(cave: true),
         GlowSpecies.flower => _flower(),
         GlowSpecies.fern => _fern(),
       };
@@ -22,11 +23,17 @@ abstract final class GlowMeshes {
   static final _leafDark = Vector3(0.15, 0.3, 0.15);
 
   /// Racimo de 3 hongos: pie pálido, sombrero cian pálido.
-  static ({MeshArrays body, MeshArrays glow}) _mushrooms() {
+  static ({MeshArrays body, MeshArrays glow}) _mushrooms({bool cave = false}) {
     final body = MeshArrays(), glow = MeshArrays();
+    // El de cueva: 5 sombreritos, más azules.
     const spots = [(0.0, 0.0, 1.0), (0.07, 0.03, 0.7), (-0.04, 0.07, 0.55)];
-    final cap = Vector3(0.62, 0.8, 0.86), under = Vector3(0.5, 0.66, 0.72);
-    for (final (x, z, k) in spots) {
+    const caveSpots = [
+      (0.0, 0.0, 1.1), (0.08, 0.02, 0.75), (-0.05, 0.08, 0.6),
+      (0.03, -0.09, 0.5), (-0.09, -0.03, 0.65),
+    ];
+    final cap = cave ? Vector3(0.5, 0.65, 0.92) : Vector3(0.62, 0.8, 0.86);
+    final under = cave ? Vector3(0.38, 0.5, 0.78) : Vector3(0.5, 0.66, 0.72);
+    for (final (x, z, k) in cave ? caveSpots : spots) {
       final h = 0.1 * k, r = 0.055 * k;
       final a = Vector3(x, 0, z), b = Vector3(x, h, z);
       _prism(body, a, b, 0.012 * k + 0.004, 5, _stem);

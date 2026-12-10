@@ -15,19 +15,28 @@ enum GlowSpecies {
   flower,
 
   /// Helecho de luz: puntas de las hojas verdes.
-  fern;
+  fern,
+
+  /// Hongo de cueva (§21.4): como el de luz pero azul y siempre encendido
+  /// (en la cueva siempre es de noche).
+  caveMushroom;
+
+  /// Brilla también de día.
+  bool get alwaysOn => this == GlowSpecies.caveMushroom;
 
   /// El color del brillo (lineal), a pleno de noche.
   Vector3 get glow => switch (this) {
         GlowSpecies.mushroom => Vector3(0.25, 0.85, 1.0),
         GlowSpecies.flower => Vector3(0.35, 1.0, 0.8),
         GlowSpecies.fern => Vector3(0.45, 1.0, 0.45),
+        GlowSpecies.caveMushroom => Vector3(0.3, 0.6, 1.0),
       };
 
   String get label => switch (this) {
         GlowSpecies.mushroom => 'Hongo de luz',
         GlowSpecies.flower => 'Flor de luna',
         GlowSpecies.fern => 'Helecho de luz',
+        GlowSpecies.caveMushroom => 'Hongo de cueva',
       };
 
   static GlowSpecies of(int species) =>
@@ -53,7 +62,11 @@ abstract final class GlowPlants {
   static GlowSpecies speciesFor(Biome biome, double roll, {bool shore = false}) {
     if (shore) return GlowSpecies.flower;
     return switch (biome) {
-      Biome.swamp => GlowSpecies.values[(roll * 3).floor().clamp(0, 2)],
+      Biome.swamp => const [
+          GlowSpecies.mushroom,
+          GlowSpecies.flower,
+          GlowSpecies.fern,
+        ][(roll * 3).floor().clamp(0, 2)],
       Biome.coldForest => GlowSpecies.fern,
       _ => roll < 0.6 ? GlowSpecies.mushroom : GlowSpecies.fern,
     };

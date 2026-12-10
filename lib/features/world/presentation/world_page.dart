@@ -43,6 +43,7 @@ import '../../villages/presentation/arena_controller.dart';
 import '../../loop/presentation/loop_controller.dart';
 import '../../loop/presentation/loop_hud.dart';
 import '../../camp/presentation/camp_controller.dart';
+import '../../camp/presentation/flora_photo.dart';
 import '../../camp/presentation/piedra_photo.dart';
 import '../../fishing/presentation/nado_photo.dart';
 import '../../fishing/presentation/tension_photo.dart';
@@ -386,6 +387,7 @@ class _WorldPageState extends State<WorldPage> {
       TalaPhoto.dir != null ||
       DomaPhoto.dir != null ||
       PiedraPhoto.dir != null ||
+      FloraPhoto.dir != null ||
       NadoPhoto.dir != null ||
       CorrerPhoto.dir != null ||
       TensionPhoto.dir != null ||
@@ -718,6 +720,9 @@ class _WorldPageState extends State<WorldPage> {
     // la que mina da un bloque más de cada 3; en la base, las ayudantes
     // caminan a la huerta o al corral (§9.1).
     _farm.gear = _building.gear;
+    // Hongos de cueva (`scenery_v2.md` §21.4): salen de las esferas de las
+    // cuevas que arma el pico.
+    _camp.caveOps = () => _dig.ops;
     final digPrev = _dig.onDig;
     _dig.onDig = (m, broke) {
       digPrev?.call(m, broke);

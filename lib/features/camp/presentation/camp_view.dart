@@ -196,6 +196,7 @@ class CampView {
       ..._glowBody.values,
       ..._glowTop.values,
       _glowPools,
+      _cavePools,
       _flies,
       ..._small.values,
       _logs,
@@ -264,8 +265,8 @@ class CampView {
 
   late final Map<GlowSpecies, _Layer> _glowBody, _glowTop;
   late final Map<GlowSpecies, PhysicallyBasedMaterial> _glowMat;
-  late final _Layer _glowPools, _flies;
-  late final UnlitMaterial _glowPoolMat;
+  late final _Layer _glowPools, _cavePools, _flies;
+  late final UnlitMaterial _glowPoolMat, _cavePoolMat;
 
   /// Donde puede haber un enjambre (ids de las matas y las plantas de
   /// luz cercanas que lo tienen), y los enjambres vivos.
@@ -301,6 +302,11 @@ class CampView {
       ..alphaMode = AlphaMode.blend
       ..baseColorFactor = vm.Vector4(1, 1, 1, 0);
     _glowPools = _Layer(_poolGeo(), _glowPoolMat);
+    // Los de cueva (§21.4), siempre encendidos.
+    _cavePoolMat = UnlitMaterial()
+      ..alphaMode = AlphaMode.blend
+      ..baseColorFactor = vm.Vector4(1, 1, 1, 0.28);
+    _cavePools = _Layer(_poolGeo(), _cavePoolMat);
     final flyMat = UnlitMaterial()
       ..alphaMode = AlphaMode.blend
       ..baseColorFactor = vm.Vector4(1, 1, 1, 1);
@@ -320,8 +326,10 @@ class CampView {
         }
       }
     }
-    for (final id in _glowPools.ids.toList()) {
-      if (!want.containsKey(id)) _glowPools.remove(id);
+    for (final pools in [_glowPools, _cavePools]) {
+      for (final id in pools.ids.toList()) {
+        if (!want.containsKey(id)) pools.remove(id);
+      }
     }
     _swarmSpots.clear();
     for (final n in want.values) {
@@ -340,7 +348,7 @@ class CampView {
       _glowTop[s]!.add(n.id, m, fadeFrom: _now);
       // Charco falso de luz (sin luces de verdad): un disco tenue.
       final g = s.glow;
-      _glowPools.add(
+      (s.alwaysOn ? _cavePools : _glowPools).add(
           n.id,
           vm.Matrix4.compose(n.base + n.up * 0.01, _orient(n.up, 0),
               vm.Vector3.all(0.55 * n.scale)),
@@ -356,12 +364,15 @@ class CampView {
     for (final s in GlowSpecies.values) {
       _glowBody[s]!.fade(_now);
       _glowTop[s]!.fade(_now);
-      final e = s.glow * (1.3 * k * GlowPlants.pulse(s, _now));
+      final e = s.glow *
+          (1.3 * (s.alwaysOn ? 1.0 : k) * GlowPlants.pulse(s, _now));
       _glowMat[s]!.emissiveFactor = vm.Vector4(e.x, e.y, e.z, 1);
     }
     final pools = quality != QualityMode.low && k > 0.01;
     _glowPools.node.visible = pools && _glowPools.ids.isNotEmpty;
     if (pools) _glowPoolMat.baseColorFactor = vm.Vector4(1, 1, 1, 0.22 * k);
+    _cavePools.node.visible =
+        quality != QualityMode.low && _cavePools.ids.isNotEmpty;
     _updateFlies(dt, traveler, k, swarmsFor(quality));
   }
 

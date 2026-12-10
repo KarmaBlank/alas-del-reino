@@ -15,6 +15,7 @@ import '../../combat/domain/weapons.dart';
 import '../../combat/presentation/body_weapon.dart';
 import '../../combat/presentation/bow_photo.dart';
 import '../../coop/presentation/coop_controller.dart';
+import '../../digging/domain/dig_ops.dart';
 import '../../flight/domain/flight_input.dart';
 import '../../flight/presentation/traveler_model.dart';
 import '../../storage/domain/storage_category.dart';
@@ -28,6 +29,7 @@ import '../../player/domain/traveler_body.dart';
 import '../../player/presentation/hand_view.dart';
 import '../../player/presentation/held_bucket.dart';
 import '../../resources/data/scenery_tree_source.dart';
+import '../../resources/data/cave_glow.dart';
 import '../../resources/data/small_node_field.dart';
 import '../../resources/domain/chop_swing.dart';
 import '../../resources/domain/tool_sweep.dart';
@@ -262,6 +264,13 @@ class CampController implements InventoryUiModel {
 
   /// Nenúfares (`water.md` §13).
   LilyPadLayer? _lilies;
+
+  /// Las operaciones del pico, con las esferas de las cuevas
+  /// (`picar.md` §13): de ahí salen los hongos de cueva
+  /// (`scenery_v2.md` §21.4). Lo pone quien arma la página.
+  DigOps Function()? caveOps;
+  int _caveOpsVersion = -1;
+  List<ResourceNode> _caveGlow = const [];
   SceneryTreeSource? _treesV2;
 
   /// Para la escenografía: sube con cada cambio del mundo y, mientras
@@ -835,7 +844,16 @@ class CampController implements InventoryUiModel {
     // 1 u en cada cuadro); los cambios del mundo se ven enseguida.
     final moved = _scanAt == null ||
         (_scanAt!.distanceTo(_pos) > 1 && _clock - _scanClock >= 0.1);
+    final caves = caveOps?.call();
+    final cavesChanged = caves != null && caves.version != _caveOpsVersion;
+    if (cavesChanged) {
+      _caveOpsVersion = caves.version;
+      _caveGlow = CaveGlow.plants(caves.natural,
+          open: {for (final o in caves.natural) if (caves.isOpen(o)) o},
+          carved: caves.done);
+    }
     if (!moved &&
+        !cavesChanged &&
         _scanWorldRev == _world.revision &&
         _scanFieldRev == field.revision &&
         _scanTreeRev == _treesV2!.revision) {
@@ -854,6 +872,12 @@ class CampController implements InventoryUiModel {
     _small.clear();
     for (final n in field.near(_pos, _showRadius)) {
       if (_world.presenceOf(n.id, _age).show == NodeShow.present) {
+        _small[n.id] = n;
+      }
+    }
+    for (final n in _caveGlow) {
+      if (n.base.distanceToSquared(_pos) <= _showRadius * _showRadius &&
+          _world.presenceOf(n.id, _age).show == NodeShow.present) {
         _small[n.id] = n;
       }
     }

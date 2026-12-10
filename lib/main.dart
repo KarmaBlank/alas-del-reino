@@ -9,6 +9,7 @@ import 'features/creatures/presentation/doma_photo.dart';
 import 'features/building/presentation/building_controller.dart';
 import 'features/stations/presentation/station_controller.dart';
 import 'features/digging/presentation/dig_controller.dart';
+import 'features/camp/presentation/flora_photo.dart';
 import 'features/camp/presentation/piedra_photo.dart';
 import 'features/fishing/presentation/nado_photo.dart';
 import 'features/fishing/presentation/tension_photo.dart';
@@ -149,6 +150,15 @@ Future<void> main(List<String> args) async {
     PiedraPhoto.big = args.contains('--foto-piedra-grande');
     TestMode.on = true;
     PiedraPhoto.start();
+  }
+  // `--foto-flora <carpeta>`: el sauce (cerca, de lado, lejos y junto a
+  // otro árbol), una planta de luz de noche y nenúfares
+  // (`scenery_v2.md` §21–22, `water.md` §13).
+  final flora = args.indexOf('--foto-flora');
+  if (flora >= 0 && flora + 1 < args.length) {
+    FloraPhoto.dir = args[flora + 1];
+    TestMode.on = true;
+    FloraPhoto.start();
   }
   // `--foto-doma <carpeta>`: patos junto al viajero y una acuática domada
   // de punta a punta, nadando (`criaturas.md` §6.1.1).

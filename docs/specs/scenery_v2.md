@@ -904,6 +904,26 @@ tintes) queda para después.
 - Prueba: `night_glow_test.dart` (rampa sin saltos, reparto por bioma y
   por semilla, vagar, destellar, apartarse e igual a 30 y 60 FPS).
 
+### 21.4 Hongos de cueva (2026-12-10)
+
+Para que la antorcha y la noche oscura tengan sentido también bajo
+tierra: en las cuevas (`picar.md` §13) crece una cuarta especie.
+
+- **Hongo de cueva** (`GlowSpecies.caveMushroom`): racimo de 5
+  sombreritos azules; brilla **siempre** (en la cueva siempre es de
+  noche), con su charco falso (alfa 0,28; sin charco en Baja).
+- **Dónde** (`CaveGlow.plants`): en el 30 % de las esferas de cada cueva
+  que no son de la boca, en su piso (corrido hasta 0,35 del radio del
+  fondo), parado hacia el centro de la esfera. Si el punto queda dentro
+  del hueco de otra esfera (flotaría) o de algo que se picó, no sale. La
+  tirada sale del centro de la esfera (no del orden): igual en todas las
+  PCs; ids en la capa 29.
+- Se recogen igual (1 brote de luz) y reaparecen como lo chico. Las
+  esferas llegan de `DigController.ops` (`CampController.caveOps`, lo
+  conecta `world_page`); se recalculan cuando cambian.
+- Pruebas en `night_glow_test.dart`: piso de verdad, nunca en la boca,
+  ids únicos, iguales en otro orden, lo picado se los lleva.
+
 ## 22. Sauce con volumen (pedido del dueño, 2026-12-09)
 
 «Los demás árboles de puta madre. Ese árbol se ve súper mal.» / «Está
