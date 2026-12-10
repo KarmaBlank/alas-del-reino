@@ -49,7 +49,7 @@ abstract final class UnderwaterLook {
 
   /// Rayos de sol del motor bajo el agua (`godRays`): intensidad cerca de
   /// la superficie (se apagan hacia lo hondo) y su color.
-  static const rays = 0.55;
+  static const rays = 0.3;
   static final raysColor = Vector3(0.75, 1.0, 0.95);
 
   static double raysAt(double depth) =>

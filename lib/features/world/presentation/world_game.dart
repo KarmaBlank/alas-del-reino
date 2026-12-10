@@ -1762,6 +1762,12 @@ class WorldGame {
       final depth = _world.surfaceRadius(dir) - eye.length;
       final under =
           _world.isWater(dir) && depth > (_underwater ? -0.1 : 0.12);
+      // Al cruzar la superficie con la cámara, un salpicón donde la cruza
+      // (`water.md` §6.2.1): tapa el cambio de un lado al otro.
+      if (under != _underwater && _world.isWater(dir)) {
+        waterRipples.touch(dir * _world.surfaceRadius(dir), 0.45,
+            splash: true);
+      }
       _underwater = under;
       _underDepth = math.max(depth, 0);
       _underSurface = _world.surfaceRadius(dir);

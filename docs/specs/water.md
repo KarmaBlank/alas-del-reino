@@ -120,7 +120,8 @@ Todo depende de que la **cámara** esté bajo el agua (con el fundido de
   se oscurece con la luz del día (× 0,15 a 1). Lo de §6.1 (rojo
   apagado, frío, viñeta) sigue.
 - **Rayos del sol del motor** (`godRays`) encendidos bajo el agua,
-  turquesa claros: 0,55 cerca de la superficie, × e^(−hondura/9), a la
+  turquesa claros: 0,3 cerca de la superficie (antes 0,55: con la
+  superficie hacían un disco blanco como un foco), × e^(−hondura/9), a la
   mitad en lo hondo; de día. Salen hacia el sol cuando se mira arriba.
 - **Columnas de luz** (`UnderwaterFx`, `fishing/presentation/`): 14
   cintas verticales sin luz, con alfa, que bajan 6–13 u desde la
@@ -141,10 +142,8 @@ Todo depende de que la **cámara** esté bajo el agua (con el fundido de
   **Pendiente**: sobre el viajero, las rocas y los árboles hundidos
   (`scenery.fmat`, de otra sesión ahora; el viajero usa el material del
   motor).
-- **La superficie desde abajo** (`water.fmat`): **ventana de Snell**: el
-  cielo se ve en un cono de ~49° sobre la cabeza (borde suave de cos 0,6
-  a 0,72 y un anillo claro); afuera, reflexión total, el agua honda. El
-  sol dentro de la ventana brilla con halo.
+- **La superficie desde abajo** (`water.fmat`): **ventana de Snell**,
+  ver §6.2.1 (la primera versión, un disco liso con anillo, se cambió).
   - Los **lagos de montaña** (`lake.fmat`, f6b6bd8) hacen lo mismo. Como
     el lago no lee la escena, dentro de la ventana baja el alfa a 0,55
     para que se vea lo de arriba, teñido; afuera queda casi opaco (0,97),
@@ -154,8 +153,8 @@ Todo depende de que la **cámara** esté bajo el agua (con el fundido de
 - **Sin nubes bajo el agua**: con la cámara sumergida (fundido > 0,5) la capa de
   nubes y sus rayos no se dibujan. Su pase va después del agua y sin la
   niebla submarina, y salían blancas delante del fondo (fotos de 939ad9f).
-  El cielo se ve por la ventana de Snell (que lee la escena sin nubes).
-  Ahorra el pase de nubes abajo.
+  Las nubes se ven por la ventana de Snell, deformadas (§6.2.1). Ahorra
+  el pase de nubes abajo.
 - **Motas en suspensión**: 70 puntitos claros en un cubo de 5 u que
   sigue a la cámara (lo que sale por un lado entra por el otro), con
   deriva lenta; se apagan cerca del ojo y en el borde del cubo.
@@ -180,6 +179,40 @@ Todo depende de que la **cámara** esté bajo el agua (con el fundido de
 - **Fotos**: `--foto-nado` suma las vistas 7–14: a 1, 3 y 5 u de hondo
   al frente y mirando arriba (1.ª persona), a 3 u en 3.ª, y la cámara
   cruzando la superficie.
+
+### 6.2.1 La superficie vista desde abajo (2026-12-09, segunda versión)
+
+El dueño, buceando y mirando arriba: «debería verse la superficie, pero
+distorsionada con el agua. Se ve horrible. Salgo y de repente aparecen
+las nubes». La primera versión mostraba la escena plana teñida dentro de
+un cono: un disco blanco celeste liso, como un foco, con un anillo en U,
+sin olas ni nubes. Las nubes reales se apagan bajo el agua, así que al
+salir aparecían de golpe.
+
+- **Refracción de verdad**: el rayo que sube se dobla al salir al aire
+  (`refract`, índice 1,33) con la normal de las olas (`WaterNormal`, la
+  misma de arriba, con la inclinación × 2,5 para que se note). Lo que
+  sale se colorea con el **cielo analítico** del agua (`sky_horizon` a
+  `sky_zenith` según lo alto), las **nubes** (`CloudReflection`, las
+  mismas formas que se reflejan desde arriba) y el **sol**: un punto
+  chico (pow 700 × 1,6) y un halo localizado (pow 40 × 0,18). Todo se
+  deforma y se mueve con las olas. Teñido (0,62; 0,86; 0,88) y apagado
+  de noche.
+- **Ventana**: donde el rayo sí sale (sin reflexión total), con el borde
+  suave según lo alto del rayo afuera (smoothstep 0–0,35): cerca del
+  borde casi todo es reflejo, como en el agua de verdad. Sin anillo.
+- **Afuera de la ventana**: reflexión total, el color hondo del agua
+  × 0,7, apenas más claro en las crestas.
+- **Al cruzar la superficie con la cámara**: un salpicón donde la cruza
+  (`waterRipples.touch`, fuerza 0,45). Las nubes de verdad vuelven a
+  la mitad del fundido de 0,2 s; como bajo el agua ya se veían por la
+  ventana, no «aparecen».
+- **Los lagos** (`lake.fmat`, de Clima) siguen con la ventana simple
+  (§6.2): el lago no lee la escena.
+- **Costo**: la rama de abajo solo corre mirando la cara de atrás del
+  agua (bajo el agua). Una refracción y dos muestras de nube por píxel,
+  sin leer la escena. Se mide con `--foto-nado` (vistas 8, 10 y 12 a 1,
+  3 y 5 u mirando arriba; 14 cruzando).
 
 ## 7. Rendimiento
 
@@ -611,6 +644,7 @@ corriente». Dominio: `liquid/domain/float_sim.dart` (`FloatRules`,
   pendiente (`bow_photo.dart` es de Combate).
 - Pruebas: `float_sim_test.dart` (la corriente lo lleva, en agua quieta
   se mece, la piedra se hunde, la orilla lo frena, determinista).
+
 
 ## 13. Nenúfares (2026-12-09, pedido del dueño)
 
