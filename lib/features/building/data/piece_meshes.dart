@@ -7,6 +7,7 @@ import '../../scenery/data/mesh_arrays.dart';
 import '../domain/base_grid.dart';
 import '../domain/pieces.dart';
 
+part 'piece_meshes_stations.dart';
 part 'piece_meshes_v2.dart';
 
 /// Las mallas de las piezas (`construccion.md` §4, §11), en el marco de la
@@ -77,7 +78,8 @@ abstract final class PieceMeshes {
       case Pieces.nido:
         _nest(b);
       case Pieces.mesa:
-        _workbench(b);
+        // Con herramientas y virutas (`estaciones.md` §3).
+        _stWorkbench(b);
       case Pieces.cofre:
         _chest(b);
       case Pieces.maceta:
@@ -721,50 +723,6 @@ abstract final class PieceMeshes {
       Vector3(0.06, 0.03, 0.06),
       _straw,
       SurfaceMark.bark,
-    );
-  }
-
-  static void _workbench(MeshBuilder b) {
-    const hx = 0.13, hz = 0.08, top = 0.14;
-    box(
-      b,
-      Vector3(-hx, top - 0.025, -hz),
-      Vector3(hx, top, hz),
-      _woodLight,
-      SurfaceMark.bark,
-    );
-    for (final x in [-hx + 0.02, hx - 0.02]) {
-      for (final z in [-hz + 0.02, hz - 0.02]) {
-        box(
-          b,
-          Vector3(x - 0.012, -0.05, z - 0.012),
-          Vector3(x + 0.012, top - 0.025, z + 0.012),
-          _woodDark,
-          SurfaceMark.bark,
-        );
-      }
-    }
-    box(
-      b,
-      Vector3(-hx + 0.02, 0.04, -hz + 0.02),
-      Vector3(hx - 0.02, 0.05, hz - 0.02),
-      _wood,
-      SurfaceMark.bark,
-    );
-    // Herramientas: un mazo y una sierra.
-    box(
-      b,
-      Vector3(0.03, top, -0.03),
-      Vector3(0.09, top + 0.025, 0.0),
-      _iron,
-      SurfaceMark.plain,
-    );
-    box(
-      b,
-      Vector3(-0.1, top, 0.01),
-      Vector3(-0.02, top + 0.006, 0.05),
-      _iron * 1.6,
-      SurfaceMark.plain,
     );
   }
 

@@ -46,6 +46,7 @@ Cada sistema se describe aquí **antes** de programarse (ver `CLAUDE.md`).
 | [carreras_tierra_agua.md](carreras_tierra_agua.md) | Fase 12: carreras terrestres y acuáticas con compañeras montadas (circuitos sobre el terreno desde las pistas del atlas), cristales de habilidad por montura, altar de carreras y arenas de duelos junto a las aldeas | Aprobado (2026-12-06; dominio implementado, presentación en curso) |
 | [fuego.md](fuego.md) | Fuego que se propaga por celdas (pasto verde poco, seco mucho, árboles largo; no cruza agua, la lluvia lo frena, no entra en bases, deja quemado que se recupera) y flechas con física que se clavan en madera, se rompen en piedra y se prenden al pasar por fuego | Aprobado (2026-12-09, pedido del dueño) |
 | [mapa_y_marcas.md](mapa_y_marcas.md) | Minimapa limpio (sin marcas del juego), cartografía que se revela donde estuviste y más desde lo alto, mapa grande en M, marcas del jugador con 6 íconos y haz de luz, catalejo crafteable que hace zoom y marca a lo lejos | Aprobado (2026-12-09, pedido del dueño) |
+| [estaciones.md](estaciones.md) | Estaciones de crafteo bien hechas (mesa de trabajo, horno y fundición, telar, yunque, mesa de cantero) con cola de pedidos por estación (sueltos y permanentes), tiempo por unidad, materiales de los cofres de la base, quien atiende (viajero o ayudante de la granja), barra, fuego y chispas; metal: lingotes de cobre y de hierro, hacha y pico de hierro | Aprobado (2026-12-10, pedido del dueño) |
 
 ## Presupuesto de rendimiento (60 FPS = 16,6 ms por cuadro)
 

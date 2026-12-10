@@ -32,6 +32,7 @@ import '../../resources/data/small_node_field.dart';
 import '../../resources/domain/chop_swing.dart';
 import '../../resources/domain/tool_sweep.dart';
 import '../../resources/domain/chopping.dart';
+import '../../stations/domain/metal_items.dart';
 import '../../resources/domain/drop_magnet.dart';
 import '../../resources/domain/falling_log.dart';
 import '../../resources/domain/night_glow.dart';
@@ -1220,7 +1221,11 @@ class CampController implements InventoryUiModel {
   // ── Lo de la mano ──────────────────────────────────────────────────
 
   ItemStack? get _inHand => inventory.slots[selected.value];
-  bool get _axeInHand => _inHand?.id == Items.hacha;
+  bool get _axeInHand => ToolPower.isAxe(_inHand?.id);
+
+  /// Lo que vale un golpe con lo de la mano: el hierro, 1,6
+  /// (`estaciones.md` §2.1).
+  double get _power => ToolPower.of(_inHand?.id);
 
   /// Herramientas de otros sistemas que se blanden con el mismo tajo que
   /// el hacha (el pico, `picar.md` §6): id del objeto → herramienta.
@@ -1492,7 +1497,7 @@ class CampController implements InventoryUiModel {
           'n': n.id,
           'node': nodeJson(n),
           'a': angleAround(n.base, n.up, _pos),
-          'd': 1,
+          'd': _power,
           // Donde pegó la hoja: ahí nace la muesca (§5.13).
           if (t.hitHeight != null) 'y': t.hitHeight,
         });
@@ -1513,7 +1518,7 @@ class CampController implements InventoryUiModel {
             species: f.pine ? 0 : 1,
           )),
           'a': angleAround(f.base, f.up, _pos),
-          'd': 1,
+          'd': _power,
         });
       case _TargetKind.log:
         final l = t.log!;
@@ -1525,7 +1530,7 @@ class CampController implements InventoryUiModel {
           'k': 'golpeTronco',
           'l': l.id,
           'a': angleAround(t.point, t.point.normalized(), _pos),
-          'd': 1,
+          'd': _power,
         });
       case _TargetKind.drop:
       case _TargetKind.placed:
@@ -1550,7 +1555,7 @@ class CampController implements InventoryUiModel {
         vm.Vector3.all(0.45);
     view.particles.chips(at, out, _up, color: color, count: 8, speed: 0.7, size: 2);
     final h = _world.chipped[n.id];
-    final last = (h?.damage ?? 0) + 1 >= hitsFor(n);
+    final last = (h?.damage ?? 0) + _power >= hitsFor(n);
     GameSounds.combat(SfxKind.hitHard, gain: 0.65, pitch: last ? 0.75 : 0.9);
     GameSounds.combat(SfxKind.thump, gain: last ? 0.9 : 0.45);
     _request({
@@ -1558,7 +1563,7 @@ class CampController implements InventoryUiModel {
       'n': n.id,
       'node': nodeJson(n),
       'a': angleAround(n.base, n.up, _pos),
-      'd': 1,
+      'd': _power,
       'p': vecJson(at),
     });
   }
@@ -2542,6 +2547,18 @@ class CampController implements InventoryUiModel {
   /// Un aviso corto abajo (lo usa también la fase 9).
   void say(String text) => _toast(text);
 
+  /// Un golpe de trabajo en una estación (`estaciones.md` §3): el mismo
+  /// vaivén del hacha, sin pegarle a nada. false si ya estaba golpeando
+  /// o no está de pie.
+  bool workStroke() {
+    if (!_onFoot || !_grounded || _swingT >= 0 || open.value) return false;
+    _swingT = 0;
+    _swingHit = true;
+    _swingLanded = true;
+    _swingTarget = null;
+    return true;
+  }
+
   /// Las fogatas y lechos del mundo (fase 9: fundar bases y viajar).
   Iterable<PlacedRecord> get placed => _world.placed.values;
 
@@ -2756,6 +2773,8 @@ class CampController implements InventoryUiModel {
 
   @override
   void craft(Recipe r) {
+    // Lo de estación se encarga en ella (`estaciones.md` §2).
+    if (!Crafting.inTab(r)) return;
     final left = Crafting.craft(r, inventory,
         nearCampfire: nearCampfire(), nearWorkbench: nearWorkbench());
     if (left == null) return;

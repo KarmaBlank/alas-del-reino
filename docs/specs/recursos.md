@@ -845,6 +845,11 @@ del agua.
   §4.2 (si no cabe, cae al suelo junto al jugador).
 - Fabricar es **local**: no pasa por el anfitrión (el inventario es
   tuyo, §10).
+- **Lo de estación no se fabrica en el Tab** (`estaciones.md` §2, desde
+  el 2026-12-10). Lo de la mesa de trabajo, el horno, la mesa de
+  cantero, el telar y el yunque se lista con «Se encarga en …» y se
+  encarga con E en la estación, a su cola. El Tab hace al instante lo de
+  a mano y lo de la fogata.
 
 ### 7.3 Antorcha
 

@@ -75,6 +75,8 @@ abstract final class FarmItems {
       ingredients: {lana: 1},
       learnedBy: {lana},
       group: RecipeGroup.materials,
+      // Se hila en el telar (`estaciones.md` §2).
+      station: Station.loom,
     ),
     Recipe(
       key: 'alforjas_lana',
@@ -82,7 +84,7 @@ abstract final class FarmItems {
       ingredients: {lana: 4, 'cuerda': 2, 'cuero': 1},
       learnedBy: {lana},
       group: RecipeGroup.mounts,
-      station: Station.workbench,
+      station: Station.loom,
     ),
   ];
 }

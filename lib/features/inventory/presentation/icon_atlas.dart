@@ -12,6 +12,7 @@ import '../../combat/domain/spells.dart';
 import '../../digging/domain/dig_materials.dart';
 import '../../farm/domain/farm_items.dart';
 import '../../liquid/domain/liquid_items.dart';
+import '../../stations/domain/metal_items.dart';
 import '../domain/item_catalog.dart';
 
 /// Íconos de los objetos (`recursos.md` §8.4): se dibujan **una vez** al
@@ -166,6 +167,49 @@ class IconAtlas {
   /// Herramientas, armas y lo de la granja y el agua (antes salían «?»).
   static bool _drawTool(Canvas c, String id) {
     switch (id) {
+      // El metal y la tela (`estaciones.md` §2).
+      case MetalItems.menaCobre || MetalItems.menaHierro:
+        final fleck = id == MetalItems.menaCobre
+            ? const Color(0xFFD9823E)
+            : const Color(0xFFA34A32);
+        _shape(c, _circle(const Offset(32, 36), 20, 9, 3),
+            const Color(0xFF8E8A84), shade: const Color(0xFF6A6660));
+        for (final o in const [Offset(24, 30), Offset(38, 28), Offset(30, 44),
+            Offset(42, 42)]) {
+          _shape(c, _circle(o, 4.5, 6, 1), fleck);
+        }
+      case MetalItems.lingoteCobre || MetalItems.lingoteHierro:
+        final copper = id == MetalItems.lingoteCobre;
+        final top = copper ? const Color(0xFFE39A5A) : const Color(0xFFB4BCC8);
+        final side = copper ? const Color(0xFFB36A34) : const Color(0xFF7E8794);
+        _shape(c, [const Offset(8, 40), const Offset(56, 40), const Offset(50, 52),
+            const Offset(14, 52)], side);
+        _shape(c, [const Offset(14, 24), const Offset(50, 24), const Offset(56, 40),
+            const Offset(8, 40)], top, shade: side);
+        _stick(c, const Offset(18, 29), const Offset(40, 29), 2,
+            const Color(0x80FFFFFF));
+      case MetalItems.tela:
+        _shape(c, [const Offset(8, 22), const Offset(52, 16), const Offset(58, 44),
+            const Offset(14, 50)], const Color(0xFF5279A0),
+            shade: const Color(0xFF3A5A7C));
+        for (var k = 0; k < 3; k++) {
+          _stick(c, Offset(11 + k * 1.0, 30 + k * 7.0),
+              Offset(54 + k * 1.0, 24 + k * 7.0), 1.6, const Color(0xFFE6DCC8));
+        }
+      case MetalItems.hachaHierro:
+        _stick(c, const Offset(16, 56), const Offset(42, 10), 3.5, _woodCol);
+        _shape(c, [const Offset(30, 10), const Offset(54, 6), const Offset(58, 32),
+            const Offset(36, 24)], const Color(0xFFA8B2C0),
+            shade: const Color(0xFF6E7888));
+        _stick(c, const Offset(55, 8), const Offset(58, 30), 2,
+            const Color(0xFFEAF0F6));
+      case MetalItems.picoHierro:
+        _stick(c, const Offset(18, 58), const Offset(36, 14), 3.5, _woodCol);
+        _shape(c, [const Offset(8, 22), const Offset(34, 6), const Offset(60, 22),
+            const Offset(36, 15)], const Color(0xFFA8B2C0),
+            shade: const Color(0xFF6E7888));
+        _stick(c, const Offset(9, 21), const Offset(16, 15), 2,
+            const Color(0xFFEAF0F6));
       case DigItems.pico:
         _stick(c, const Offset(18, 58), const Offset(36, 14), 3.5, _woodCol);
         _shape(c, [const Offset(10, 20), const Offset(34, 8), const Offset(58, 22),

@@ -60,7 +60,8 @@ abstract final class BuildingItems {
       ingredients: {'fibra': 8, 'cuerda': 4, 'hoja': 6},
       learnedBy: {'cuerda'},
       group: RecipeGroup.mounts,
-      station: Station.workbench,
+      // Se tejen (`estaciones.md` §2).
+      station: Station.loom,
     ),
     Recipe(
       result: GearItems.amuletoSaciedad,

@@ -190,6 +190,27 @@ class ParticleSystem {
     p.color.setValues(1, 0.7, 0.25, 1);
   }
 
+  /// Chispas de un martillazo en el yunque (`estaciones.md` §3): saltan
+  /// de [at] hacia arriba y a los lados, caen con gravedad y se apagan.
+  void forgeSparks(vm.Vector3 at, vm.Vector3 up, int count) {
+    for (var k = 0; k < count; k++) {
+      final p = _take(true)
+        ..alive = true
+        ..age = 0
+        ..life = 0.35 + _rng.nextDouble() * 0.35
+        ..size = 0.0028 + _rng.nextDouble() * 0.0018
+        ..gravity = 5
+        ..drag = 0.4
+        ..grow = -0.8
+        ..spin = 0;
+      p.pos.setFrom(at);
+      p.vel.setFrom((up * 0.9 + _randUnit() * 0.7).normalized() *
+          (0.9 + _rng.nextDouble() * 0.9));
+      final hot = _rng.nextDouble();
+      p.color.setValues(1.4, 0.75 + 0.35 * hot, 0.25 + 0.25 * hot, 1);
+    }
+  }
+
   /// Destello al recoger (`recursos.md` §5.9): chispas cálidas que se
   /// abren en anillo y se apagan rápido, para que se note en la mano.
   void glint(vm.Vector3 at, vm.Vector3 up, {int count = 10}) {

@@ -7,12 +7,14 @@ import '../../digging/domain/dig_materials.dart';
 import '../../farm/domain/farm_items.dart';
 import '../../fishing/domain/fish_catalog.dart';
 import '../../liquid/domain/liquid_items.dart';
+import '../../stations/domain/metal_items.dart';
 import 'inventory.dart';
 import 'item_catalog.dart';
 
 /// Dónde se hace una receta (`recursos.md` §7.1; la mesa de trabajo es de
-/// la fase 9; el horno y la mesa de cantero, de `construccion.md` §5.1).
-enum Station { hand, campfire, workbench, kiln, mason }
+/// la fase 9; el horno y la mesa de cantero, de `construccion.md` §5.1;
+/// el telar y el yunque, de `estaciones.md` §1).
+enum Station { hand, campfire, workbench, kiln, mason, loom, anvil }
 
 /// Grupos del crafteo (pestañas, §8.2).
 enum RecipeGroup { tools, fire, materials, rest, mounts, travel, cooking }
@@ -27,6 +29,7 @@ class Recipe {
     this.count = 1,
     this.station = Station.hand,
     this.key,
+    this.seconds,
   });
 
   final String result;
@@ -43,6 +46,10 @@ class Recipe {
   final String? key;
 
   String get id => key ?? result;
+
+  /// Segundos por unidad en su estación (`estaciones.md` §2); null: lo
+  /// de la estación.
+  final double? seconds;
 }
 
 /// Las recetas de la fase 3 (§7.1) y de la fase 8 (`pesca_y_cocina.md`
@@ -91,6 +98,8 @@ abstract final class Recipes {
     ...Fase8Recipes.all,
     // Fase 6 (`combate.md` §8): en la mesa de trabajo.
     ...CombatItems.recipes,
+    // Metal y tela (`estaciones.md` §2): en el horno, el telar y el yunque.
+    ...MetalItems.recipes,
   ];
 
   static Recipe? byId(String id) {
@@ -151,6 +160,11 @@ class Crafting {
   /// construcción; sin gancho, no).
   static bool Function(Station s)? nearStation;
 
+  /// Se hace desde el Tab (`estaciones.md` §2): a mano o junto a la
+  /// fogata. Lo demás se encarga en su estación.
+  static bool inTab(Recipe r) =>
+      r.station == Station.hand || r.station == Station.campfire;
+
   /// Está en la estación que pide.
   static bool atStation(Recipe r,
           {required bool nearCampfire, bool nearWorkbench = false}) =>
@@ -158,7 +172,11 @@ class Crafting {
         Station.hand => true,
         Station.campfire => nearCampfire,
         Station.workbench => nearWorkbench,
-        Station.kiln || Station.mason => nearStation?.call(r.station) ?? false,
+        Station.kiln ||
+        Station.mason ||
+        Station.loom ||
+        Station.anvil =>
+          nearStation?.call(r.station) ?? false,
       };
 
   static bool canCraft(Recipe r, Inventory inv,

@@ -231,7 +231,8 @@ abstract final class CombatItems {
       ingredients: {Items.pluma: 8, Items.fibra: 4},
       learnedBy: {Items.pluma},
       group: RecipeGroup.tools,
-      station: Station.workbench,
+      // Se teje (`estaciones.md` §2).
+      station: Station.loom,
     ),
     // Complementos (§6.2).
     Recipe(

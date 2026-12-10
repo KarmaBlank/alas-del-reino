@@ -119,8 +119,15 @@ bool _buildV2(MeshBuilder b, String id) {
       _v2Concrete(b);
     case Pieces.horno:
       _v2Kiln(b);
+      _stKilnExtras(b);
     case Pieces.mesaCantero:
       _v2MasonBench(b);
+      _stMasonExtras(b);
+    // Las estaciones nuevas (`estaciones.md` §1).
+    case Pieces.telar:
+      _stLoom(b);
+    case Pieces.yunque:
+      _stAnvil(b);
     case Pieces.banco:
       _v2Bench(b);
     case Pieces.mesaComer:

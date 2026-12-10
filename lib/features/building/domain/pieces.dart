@@ -72,6 +72,12 @@ enum PieceUse {
   /// Mesa de cantero: sillar y grava.
   mason,
 
+  /// Telar: lana y tela (`estaciones.md` §1).
+  loom,
+
+  /// Yunque y forja: herramientas de hierro (`estaciones.md` §1).
+  anvil,
+
   /// Puerta con hoja: E la abre y la cierra; cerrada no deja pasar
   /// (`construccion.md` §7.3).
   door,
@@ -240,6 +246,10 @@ abstract final class Pieces {
   static const mesaCantero = 'mesa_cantero';
   static const banco = 'banco';
   static const mesaComer = 'mesa';
+
+  /// Estaciones nuevas (`estaciones.md` §1).
+  static const telar = 'telar';
+  static const yunque = 'yunque';
 
   static const List<PieceDef> all = [
     PieceDef(
@@ -695,6 +705,26 @@ abstract final class Pieces {
       {'madera': 3},
       radius: 0.1,
       height: 0.12,
+      categoryOverride: PieceCategory.furniture,
+    ),
+    PieceDef(
+      telar,
+      'Telar',
+      Snap.free,
+      {'madera': 6, 'palo': 4, 'cuerda': 3},
+      radius: 0.12,
+      height: 0.22,
+      use: PieceUse.loom,
+      categoryOverride: PieceCategory.furniture,
+    ),
+    PieceDef(
+      yunque,
+      'Yunque',
+      Snap.free,
+      {'piedra': 6, 'lingote_hierro': 2, 'madera': 2},
+      radius: 0.1,
+      height: 0.12,
+      use: PieceUse.anvil,
       categoryOverride: PieceCategory.furniture,
     ),
   ];

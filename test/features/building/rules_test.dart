@@ -128,7 +128,9 @@ void main() {
     test('las recetas de la mesa de trabajo piden la mesa', () {
       expect(BuildingItems.recipes, isNotEmpty);
       for (final r in BuildingItems.recipes) {
-        expect(r.station, Station.workbench);
+        // Las alforjas se tejen en el telar (`estaciones.md` §2).
+        expect(r.station,
+            r.result == GearItems.alforjas ? Station.loom : Station.workbench);
         expect(Recipes.all, contains(r));
       }
     });

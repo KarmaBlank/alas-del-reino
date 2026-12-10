@@ -6,6 +6,7 @@ import '../../digging/domain/dig_materials.dart';
 import '../../farm/domain/farm_items.dart';
 import '../../fishing/domain/fish_catalog.dart';
 import '../../liquid/domain/liquid_items.dart';
+import '../../stations/domain/metal_items.dart';
 
 /// Qué tipo de objeto es (`recursos.md` §4.1).
 enum ItemKind { material, food, tool, light, placeable }
@@ -98,6 +99,8 @@ abstract final class Items {
     ...DigItems.all,
     // El balde (`water.md` §12.4).
     ...LiquidItems.all,
+    // Menas, lingotes, tela y herramientas de hierro (`estaciones.md` §2).
+    ...MetalItems.all,
     for (final d in Dishes.all) ...[
       ItemDef(d.id, d.name, ItemKind.food, stack: 10),
       ItemDef(d.fineId, '${d.name} (fino)', ItemKind.food, stack: 10),

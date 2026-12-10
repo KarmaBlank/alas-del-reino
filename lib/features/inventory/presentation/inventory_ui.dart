@@ -417,7 +417,10 @@ class _InventoryPanelState extends State<InventoryPanel> {
     m.craft(r);
     _repeat?.cancel();
     _repeat = Timer.periodic(const Duration(milliseconds: 250), (_) {
-      if (!Crafting.canCraft(r, m.inventory, nearCampfire: m.nearCampfire(), nearWorkbench: m.nearWorkbench())) {
+      if (!Crafting.inTab(r) ||
+          !Crafting.canCraft(r, m.inventory,
+              nearCampfire: m.nearCampfire(),
+              nearWorkbench: m.nearWorkbench())) {
         _repeat?.cancel();
         return;
       }
@@ -619,8 +622,10 @@ class _InventoryPanelState extends State<InventoryPanel> {
               itemCount: recipes.length,
               itemBuilder: (context, i) {
                 final r = recipes[i];
-                final ok = Crafting.canCraft(r, m.inventory,
-                    nearCampfire: m.nearCampfire(), nearWorkbench: m.nearWorkbench());
+                final ok = Crafting.inTab(r) &&
+                    Crafting.canCraft(r, m.inventory,
+                        nearCampfire: m.nearCampfire(),
+                        nearWorkbench: m.nearWorkbench());
                 final focused = _focus == 1000 + i;
                 return GestureDetector(
                   onTap: () => setState(() {
@@ -669,9 +674,11 @@ class _InventoryPanelState extends State<InventoryPanel> {
   Widget _detail(Recipe r, double k) {
     final inv = m.inventory;
     final near = m.nearCampfire(), bench = m.nearWorkbench();
+    // Lo de estación se encarga en ella (`estaciones.md` §2).
+    final tab = Crafting.inTab(r);
     final atStation =
-        Crafting.atStation(r, nearCampfire: near, nearWorkbench: bench);
-    final ok =
+        tab && Crafting.atStation(r, nearCampfire: near, nearWorkbench: bench);
+    final ok = tab &&
         Crafting.canCraft(r, inv, nearCampfire: near, nearWorkbench: bench);
     return Container(
       padding: EdgeInsets.all(UiSpace.md * k),
@@ -706,14 +713,11 @@ class _InventoryPanelState extends State<InventoryPanel> {
               (Station.hand, _) => 'Se hace a mano',
               (Station.campfire, true) => 'Junto a la fogata',
               (Station.campfire, false) => 'Necesitas estar junto a una fogata',
-              (Station.workbench, true) => 'En la mesa de trabajo',
-              (Station.workbench, false) =>
-                'Necesitas estar junto a una mesa de trabajo',
-              (Station.kiln, true) => 'En el horno',
-              (Station.kiln, false) => 'Necesitas estar junto a un horno',
-              (Station.mason, true) => 'En la mesa de cantero',
-              (Station.mason, false) =>
-                'Necesitas estar junto a una mesa de cantero',
+              (Station.workbench, _) => 'Se encarga en la mesa de trabajo',
+              (Station.kiln, _) => 'Se encarga en el horno',
+              (Station.mason, _) => 'Se encarga en la mesa de cantero',
+              (Station.loom, _) => 'Se encarga en el telar',
+              (Station.anvil, _) => 'Se encarga en el yunque',
             },
             style: UiText.detail(k,
                 color: atStation ? UiColors.inkMuted : UiColors.ember),

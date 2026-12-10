@@ -75,6 +75,8 @@ import '../../building/domain/build_state.dart';
 import '../../building/presentation/building_controller.dart';
 import '../../building/presentation/build_catalog.dart';
 import '../../building/presentation/building_ui.dart';
+import '../../stations/presentation/station_controller.dart';
+import '../../stations/presentation/station_panel.dart';
 import '../../digging/domain/dig_materials.dart';
 import '../../farm/domain/farm_items.dart';
 import '../../farm/presentation/farm_controller.dart';
@@ -90,7 +92,10 @@ import '../../guide/presentation/practice_marks.dart';
 import '../../interaction/domain/aim_dot.dart';
 import '../../interaction/presentation/aim_dot_view.dart';
 import '../../interaction/presentation/bird_offer.dart';
+import '../../farm/domain/craft_trips.dart';
+import '../../farm/domain/helper_jobs.dart';
 import '../../inventory/domain/item_catalog.dart';
+import '../../inventory/domain/recipes.dart';
 import '../../inventory/presentation/loot_feed_view.dart';
 import '../../liquid/presentation/liquid_controller.dart';
 import '../../menu/domain/pause_menu.dart';
@@ -229,6 +234,10 @@ class _WorldPageState extends State<WorldPage> {
       BuildingController(_game, _coop, _camp, _creatures);
 
   /// Granja: huerta, animales, corral y ayudantes (`granja.md`).
+  /// Estaciones de crafteo y sus colas (`estaciones.md`).
+  late final StationController _stations =
+      StationController(_game, _coop, _camp, _building);
+
   late final FarmController _farm =
       FarmController(_game, _coop, _camp, () => _building.state);
 
@@ -535,6 +544,8 @@ class _WorldPageState extends State<WorldPage> {
     _villages.dispose();
     _colossus.dispose();
     _farm.dispose();
+    BuildingOverlay.stationPanel = null;
+    _stations.dispose();
     _building.dispose();
     _music.dispose();
     _tracks.dispose();
@@ -575,6 +586,36 @@ class _WorldPageState extends State<WorldPage> {
     _pad.connected.addListener(_onPadConnected);
     _race.hud; // crea el controlador de carreras (se engancha al juego)
     _tracks.crystals; // pistas de tierra y agua, después de las carreras
+    // Estaciones (`estaciones.md`): su panel y la luz del horno encendido.
+    final stations = _stations;
+    BuildingOverlay.stationPanel = () => StationPanel(controller: stations);
+    // Las ayudantes de la granja trabajan en las colas (`granja.md` §9.7).
+    _farm
+      ..stationJobs = ((base) => [
+            for (final j in stations.state.openJobs(stations.build, base))
+              if (_craftKind(j.kind) case final kind?)
+                StationJob(
+                  station: j.station,
+                  kind: kind,
+                  label: Items.of(Recipes.byId(j.recipe)?.result ?? j.recipe)
+                      .name,
+                  attending: j.workers,
+                  missing: j.missing,
+                  keep: j.keep,
+                  have: j.have,
+                ),
+          ])
+      ..stationRequest = stations.requestFromHelper;
+    stations.onDone = _farm.stationDone;
+    _camp.lightHooks.add((lights) {
+      for (final (id, at, rate) in stations.kilnLights) {
+        lights.ask('horno:$id')
+          ..position.setFrom(at)
+          ..range = 4
+          ..color.setValues(1, 0.55, 0.22)
+          ..intensity = 5 * rate;
+      }
+    });
     _building.onAltar = (at) {
       _tracks.openFromAltar(at);
     };
@@ -2348,3 +2389,13 @@ class _ArcPainter extends CustomPainter {
   @override
   bool shouldRepaint(_ArcPainter old) => old.fraction != fraction;
 }
+
+/// La estación de la cola como la conoce la granja (la mesa de cantero no
+/// la atienden ayudantes, `granja.md` §9.7).
+CraftStation? _craftKind(Station s) => switch (s) {
+      Station.workbench => CraftStation.bench,
+      Station.kiln => CraftStation.kiln,
+      Station.loom => CraftStation.loom,
+      Station.anvil => CraftStation.anvil,
+      _ => null,
+    };

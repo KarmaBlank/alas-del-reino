@@ -20,6 +20,10 @@ class BuildingOverlay extends StatelessWidget {
   const BuildingOverlay({super.key, required this.controller});
   final BuildingController controller;
 
+  /// El panel de la estación abierta (`estaciones.md` §4): lo pone el
+  /// controlador de las estaciones.
+  static Widget Function()? stationPanel;
+
   @override
   Widget build(BuildContext context) {
     final c = controller;
@@ -61,6 +65,8 @@ class BuildingOverlay extends StatelessWidget {
                     BuildPanel.bags => _ChestPanel(c),
                     BuildPanel.travel => _TravelPanel(c),
                     BuildPanel.gear => _GearPanel(c),
+                    BuildPanel.station =>
+                      stationPanel?.call() ?? const SizedBox.shrink(),
                   },
                 ),
         ),

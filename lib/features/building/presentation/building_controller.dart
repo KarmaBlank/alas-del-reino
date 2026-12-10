@@ -57,7 +57,15 @@ part 'build_hammer.dart';
 part 'obra_probe_run.dart';
 
 /// Qué panel de la fase 9 está abierto.
-enum BuildPanel { chest, travel, gear, bags }
+enum BuildPanel {
+  chest,
+  travel,
+  gear,
+  bags,
+
+  /// El panel de una estación (`estaciones.md` §4).
+  station,
+}
 
 /// Una pieza mostrada: su registro, en qué capa y desde cuándo.
 class _Shown {
@@ -316,6 +324,20 @@ class BuildingController implements ChestHost {
       _saveWorld();
     }
     if (_playerDirty) _savePlayer();
+    for (final f in afterFrame.toList()) {
+      f(dt);
+    }
+  }
+
+  /// Otros sistemas de la base que corren tras su cuadro (las estaciones,
+  /// `estaciones.md`).
+  final List<void Function(double dt)> afterFrame = [];
+
+  /// Otro sistema tocó los cofres (las colas de las estaciones): rearmar
+  /// la vista y guardar el mundo de la obra.
+  void chestsChanged() {
+    _worldDirty = true;
+    revision.value++;
   }
 
   // ── Prueba de obra (§7.2) ──────────────────────────────────────────
@@ -869,12 +891,13 @@ class BuildingController implements ChestHost {
         return _stableBase[_seed] == p.base
             ? 'Establo: tus compañeras viven aquí'
             : 'E  Llevar a tus compañeras aquí';
+      // Las estaciones abren su panel (`estaciones.md` §4).
       case PieceUse.workbench:
-        return 'Tab  Fabricar en la mesa de trabajo';
       case PieceUse.kiln:
-        return 'Tab  Cocer en el horno (ladrillo, teja, vidrio)';
       case PieceUse.mason:
-        return 'Tab  Tallar en la mesa de cantero (sillar)';
+      case PieceUse.loom:
+      case PieceUse.anvil:
+        return onStation == null ? null : 'E  ${p.def.name}';
       case PieceUse.nest:
         return creatures.incubatorPrompt('nido:${p.id}');
       case PieceUse.altar:
@@ -895,6 +918,10 @@ class BuildingController implements ChestHost {
   /// El altar de carreras (`carreras_tierra_agua.md` §5): abre las pistas
   /// cercanas y larga una carrera. Lo engancha la página.
   void Function(vm.Vector3 at)? onAltar;
+
+  /// Abre el panel de la estación [id] (`estaciones.md` §4); true si lo
+  /// abrió. Lo engancha el controlador de las estaciones.
+  bool Function(int id)? onStation;
 
   String? get _handItem => inventory.slots[camp.selected.value]?.id;
 
@@ -976,6 +1003,12 @@ class BuildingController implements ChestHost {
         _request(
             {'k': 'puerta', 'p': p.id, 'a': !_state.openDoors.contains(p.id)});
         return true;
+      case PieceUse.workbench:
+      case PieceUse.kiln:
+      case PieceUse.mason:
+      case PieceUse.loom:
+      case PieceUse.anvil:
+        return onStation?.call(p.id) ?? false;
       default:
         return false;
     }
