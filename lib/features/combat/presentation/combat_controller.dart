@@ -1050,6 +1050,34 @@ class CombatController implements DuelHost {
 
   // ── Equipo (§6) ──────────────────────────────────────────────────────
 
+  /// Ponerse [id] desde la pantalla de personaje (`ui.md` §13.7). En
+  /// plena pelea no (lo dice) y devuelve false.
+  bool wear(String id) {
+    if (!Equipment.isGear(id) || camp.inventory.count(id) == 0) return false;
+    if (_mine != null) {
+      creatures.say('No en plena pelea', detail: 'Cámbiate al terminar');
+      return false;
+    }
+    _wear(id);
+    return true;
+  }
+
+  /// Quitarse solo la armadura ([armor]) o solo el complemento; vuelve a
+  /// la mochila (`ui.md` §13.7). En plena pelea no.
+  bool takeOffSlot({required bool armor}) {
+    if (_mine != null) {
+      creatures.say('No en plena pelea', detail: 'Cámbiate al terminar');
+      return false;
+    }
+    final old = equipment.takeOffSlot(armor: armor);
+    if (old == null) return false;
+    camp.inventory.add(old, 1);
+    creatures.say('Te quitaste: ${_name(old)}');
+    _save();
+    _syncGear();
+    return true;
+  }
+
   void _wear(String id) {
     if (!camp.inventory.remove(id, 1)) return;
     final old = equipment.wear(id);

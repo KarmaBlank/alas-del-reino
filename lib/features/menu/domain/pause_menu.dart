@@ -7,6 +7,7 @@ library;
 enum PauseEntry {
   resume('Continuar'),
   map('Mapa'),
+  character('Personaje'),
   inventory('Inventario'),
   codex('Códice'),
   options('Opciones'),
@@ -29,7 +30,7 @@ enum OptionsTab {
   final String label;
 }
 
-enum PauseScreen { main, options }
+enum PauseScreen { main, options, character }
 
 /// Estado del menú. `open` en falso: no se dibuja ni se queda con teclas.
 class PauseMenu {
@@ -58,14 +59,19 @@ class PauseMenu {
     screen = PauseScreen.main;
   }
 
-  /// Esc: desde Opciones vuelve a la principal; desde la principal
-  /// cierra (= Continuar); cerrado, abre.
+  /// Esc: desde Opciones o Personaje vuelve a la principal (con esa
+  /// entrada marcada); desde la principal cierra (= Continuar); cerrado,
+  /// abre.
   void escape() {
     if (!open) {
       show();
-    } else if (screen == PauseScreen.options) {
+    } else if (screen != PauseScreen.main) {
+      selected =
+          (screen == PauseScreen.options
+                  ? PauseEntry.options
+                  : PauseEntry.character)
+              .index;
       screen = PauseScreen.main;
-      selected = PauseEntry.options.index;
     } else {
       close();
     }
@@ -78,7 +84,7 @@ class PauseMenu {
       final n = PauseEntry.values.length;
       selected = (selected + delta) % n;
       if (selected < 0) selected += n;
-    } else {
+    } else if (screen == PauseScreen.options) {
       final n = OptionsTab.values.length;
       tab = OptionsTab.values[((tab.index + delta) % n + n) % n];
     }
@@ -86,11 +92,15 @@ class PauseMenu {
 
   /// Elegir una entrada (clic o Enter). Devuelve lo que la página debe
   /// hacer afuera del menú, o null si el menú lo resolvió solo (abrir
-  /// Opciones). Toda entrada que sale al juego cierra el menú.
+  /// Opciones o Personaje). Toda entrada que sale al juego cierra el menú.
   PauseEntry? choose(PauseEntry e) {
     selected = e.index;
     if (e == PauseEntry.options) {
       screen = PauseScreen.options;
+      return null;
+    }
+    if (e == PauseEntry.character) {
+      screen = PauseScreen.character;
       return null;
     }
     // «Guardar y salir» deja el menú abierto hasta que el juego cierra.

@@ -43,6 +43,18 @@ class Equipment {
     return t;
   }
 
+  /// Se quita solo la armadura ([armor]) o solo el complemento (la
+  /// pantalla de personaje, `ui.md` §13.7). Devuelve el id, o null.
+  String? takeOffSlot({required bool armor}) {
+    final old = armor ? this.armor : trinket;
+    if (armor) {
+      this.armor = null;
+    } else {
+      trinket = null;
+    }
+    return old;
+  }
+
   // ── Lo que hace cada cosa (§6.1, §6.2) ──
 
   /// Fracción del daño que la armadura resta.

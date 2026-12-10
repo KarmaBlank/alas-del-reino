@@ -507,6 +507,9 @@ Para probar todo esto sin buscar una pelea:
   el inventario.
 - **Mayús + clic** con una armadura o complemento puesto y la mano
   vacía: se lo quita (vuelve al inventario).
+- También se cambian en **Esc › Personaje** (`ui.md` §13.7): las 2
+  ranuras con sus efectos; clic o arrastrar desde la mochila para
+  ponerse y «Quitar» para sacarse una sola.
 - Se guarda en `combate.json` del jugador (§12) y viaja en la sala para
   que los demás vean tu armadura (solo el id).
 

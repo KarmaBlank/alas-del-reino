@@ -295,6 +295,7 @@ Panel modal (`UiPanel`, ancho 460) con estas entradas, en orden:
 |---|---|
 | Continuar | cierra y vuelve a capturar el mouse (igual que Esc) |
 | Mapa | abre el mapa (`mapa_y_marcas.md` §4; mientras no esté, la vista del planeta) |
+| Personaje | pasa a Personaje (§13.7): armadura y complemento |
 | Inventario | abre el inventario (Tab); al cerrarlo, se vuelve al juego |
 | Códice | abre el libro de la J |
 | Opciones | pasa a Opciones (§13.3) |
@@ -349,6 +350,44 @@ Pestañas (`UiChip`, ← y → las cambian). Todo se guarda al soltar en
 orden, la pausa solo en solo, Esc abre, vuelve y cierra, las flechas
 dan la vuelta y qué entradas cierran el menú.
 `test/features/menu/pause_menu_view_test.dart`: cerrado no responde a
-clics, abierto muestra las siete entradas, en sala dice que el mundo
+clics, abierto muestra todas las entradas, en sala dice que el mundo
 sigue, cada pestaña de Opciones trae lo suyo, y la tarjeta de primeros
 pasos mide 280 y se pliega a los 10 s.
+
+### 13.7 Personaje (2026-12-09)
+
+Pedido del dueño: «que haya una pantalla de personaje, donde te puedas
+equipar el complemento, la armadura. […] Son 2 ranuras, armadura y
+complemento.» Lo de la mano es la barra y aquí no va. Las reglas y los
+números son los de `combate.md` §6; esta pantalla no agrega ninguno.
+Código: `menu/domain/character_sheet.dart` y
+`menu/presentation/character_view.dart`.
+
+- Es una pantalla del menú (ancho 820). Esc vuelve a la principal con
+  «Personaje» marcada. En solo el mundo sigue en pausa; en una sala no.
+- **A la izquierda**, el viajero dibujado en tinta (170 × 250 a
+  1080 p): el torso y los brazos toman el tono de la armadura, el manto
+  de plumas agrega la capa y el complemento es un dije de oro al
+  cuello. Es una silueta y no una vista 3D: no cuesta nada y se lee
+  igual. Cambia con fundido.
+- **A la derecha, las 2 ranuras**: Armadura y Complemento. Cada una
+  muestra el ícono, el nombre (o «Nada puesto») y sus efectos en verde
+  musgo, uno por línea. Los textos se arman con los números de
+  `Equipment` (resta al daño, caminar, caídas, cuerpo a cuerpo,
+  postura, vida, habilidad, arco), así que nunca se desfasan. Lo puesto
+  tiene el botón **Quitar**, que lo devuelve a la mochila.
+- **Abajo, «En la mochila»**: las armaduras y complementos que tienes,
+  armaduras primero. **Clic** se lo pone en su ranura (lo anterior
+  vuelve a la mochila). También se **arrastra** a la ranura; la ranura
+  que lo acepta se marca de oro y la otra no lo recibe. Sin nada, dice
+  dónde se fabrican.
+- **En plena pelea** no se cambia: lo dice el aviso de siempre («No en
+  plena pelea · Cámbiate al terminar», `combate.md` §6).
+- **Guardado y coop**: lo puesto se guarda en `combate.json` y viaja en
+  la sala (solo el id) como ya lo hacía `Equipment` (`combate.md` §6).
+  Cómo se ve cada armadura sobre el viajero en 3.ª persona y para los
+  demás es de `combate.md`.
+- Pruebas: `test/features/menu/character_test.dart` (ranura de cada
+  objeto, los textos de los efectos, la mochila en orden, quitar una
+  ranura deja la otra; en la vista, clic pone, Quitar devuelve y
+  arrastrar a la ranura equivocada no hace nada).

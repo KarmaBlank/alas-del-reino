@@ -12,6 +12,7 @@ import '../../world/domain/render_quality.dart';
 import '../../world/presentation/quality_picker.dart';
 import '../../world/presentation/world_game.dart';
 import '../domain/pause_menu.dart';
+import 'character_view.dart';
 import 'pause_menu_controller.dart';
 
 /// Lo que Opciones › Gráficos lee y cambia del juego.
@@ -40,7 +41,11 @@ class PauseMenuView extends StatelessWidget {
     required this.onShowControls,
     this.onChanged,
     this.updates,
+    this.character,
   });
+
+  /// La pantalla de personaje (§13.7); null: la entrada no hace nada.
+  final CharacterHooks? character;
 
   final PauseMenuController menu;
 
@@ -66,21 +71,34 @@ class PauseMenuView extends StatelessWidget {
       builder: (context, _) {
         final s = menu.state;
         final options = s.screen == PauseScreen.options;
+        final sheet = s.screen == PauseScreen.character;
+        final sub = options || sheet;
         return UiPaperTheme(
           child: UiPanel(
             open: s.open,
             title: options
                 ? 'Opciones'
+                : sheet
+                ? 'Personaje'
                 : inRoom()
                 ? 'Menú'
                 : 'En pausa',
-            closeHint: options ? 'Esc volver' : 'Esc continuar',
-            onClose: options ? menu.back : menu.close,
-            maxWidth: options ? 760 : 460,
-            maxHeight: options ? 720 : 760,
+            closeHint: sub ? 'Esc volver' : 'Esc continuar',
+            onClose: sub ? menu.back : menu.close,
+            maxWidth: sheet
+                ? 820
+                : options
+                ? 760
+                : 460,
+            maxHeight: sub ? 720 : 760,
             child: AnimatedSwitcher(
               duration: UiMotion.quick,
-              child: options
+              child: sheet && character != null
+                  ? CharacterView(
+                      key: const ValueKey('personaje'),
+                      hooks: character!,
+                    )
+                  : options
                   ? _Options(
                       key: const ValueKey('opciones'),
                       menu: menu,

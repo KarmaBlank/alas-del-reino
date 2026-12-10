@@ -7,6 +7,7 @@ void main() {
       expect(PauseEntry.values.map((e) => e.label), [
         'Continuar',
         'Mapa',
+        'Personaje',
         'Inventario',
         'Códice',
         'Opciones',
@@ -80,6 +81,18 @@ void main() {
       final m = PauseMenu()..show();
       expect(m.choose(PauseEntry.saveQuit), PauseEntry.saveQuit);
       expect(m.open, isTrue);
+    });
+
+    test('Personaje es una pantalla del menú; Esc vuelve con ella marcada', () {
+      final m = PauseMenu()..show();
+      expect(m.choose(PauseEntry.character), isNull);
+      expect(m.open, isTrue);
+      expect(m.screen, PauseScreen.character);
+      m.move(1); // las flechas no cambian nada aquí
+      expect(m.tab, OptionsTab.graphics);
+      m.escape();
+      expect(m.screen, PauseScreen.main);
+      expect(m.current, PauseEntry.character);
     });
   });
 }

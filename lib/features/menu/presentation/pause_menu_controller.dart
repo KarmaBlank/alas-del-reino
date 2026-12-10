@@ -13,7 +13,7 @@ class PauseMenuController extends ChangeNotifier {
   void move(int delta) => _do(() => state.move(delta));
   void pickTab(OptionsTab t) => _do(() => state.tab = t);
   void back() => _do(() {
-    if (state.screen == PauseScreen.options) state.escape();
+    if (state.screen != PauseScreen.main) state.escape();
   });
 
   /// Elige y avisa; devuelve lo que la página debe hacer (o null).

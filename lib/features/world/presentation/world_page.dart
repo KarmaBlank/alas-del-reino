@@ -90,6 +90,8 @@ import '../../inventory/domain/item_catalog.dart';
 import '../../inventory/presentation/loot_feed_view.dart';
 import '../../liquid/presentation/liquid_controller.dart';
 import '../../menu/domain/pause_menu.dart';
+import '../../menu/domain/character_sheet.dart';
+import '../../menu/presentation/character_view.dart';
 import '../../menu/presentation/pause_menu_controller.dart';
 import '../../menu/presentation/pause_menu_view.dart';
 
@@ -398,7 +400,7 @@ class _WorldPageState extends State<WorldPage> {
         _camp.saveNow();
         await _coop.leave();
         exit(0);
-      case PauseEntry.options:
+      case PauseEntry.options || PauseEntry.character:
         break;
     }
   }
@@ -1727,6 +1729,16 @@ class _WorldPageState extends State<WorldPage> {
                     if (!_guide.controlsOpen.value) _guide.toggleControls();
                   },
                   onChanged: () => setState(() {}),
+                  // Personaje (§13.7): armadura y complemento.
+                  character: CharacterHooks(
+                    armor: () => _combat.equipment.armor,
+                    trinket: () => _combat.equipment.trinket,
+                    changed: _combat.gear,
+                    count: _camp.inventory.count,
+                    wear: _combat.wear,
+                    takeOff: (s) =>
+                        _combat.takeOffSlot(armor: s == GearSlot.armor),
+                  ),
                 ),
               ),
             // Versión, actualización y notas del parche (`distribution.md`).

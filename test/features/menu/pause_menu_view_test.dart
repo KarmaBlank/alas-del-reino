@@ -59,7 +59,7 @@ void main() {
     expect(menu.open, isFalse);
   });
 
-  testWidgets('Esc abre la principal con las siete entradas', (t) async {
+  testWidgets('Esc abre la principal con todas las entradas', (t) async {
     await t.binding.setSurfaceSize(const Size(1920, 1080));
     await t.pumpWidget(app());
     menu.escape();
