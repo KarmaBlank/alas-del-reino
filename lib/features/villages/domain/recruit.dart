@@ -229,7 +229,7 @@ abstract final class RecruitRules {
             : 'Todavía no te conoce tanto (amistad $f de $friendNeeded)';
       case RecruitWay.payment:
         if (f < listenFrom) {
-          return 'Charla con él unos días primero (amistad $listenFrom)';
+          return 'Charlen unos días primero (amistad $listenFrom)';
         }
         for (final e in t.pay.entries) {
           if (!has(e.key, e.value)) {
@@ -239,7 +239,7 @@ abstract final class RecruitRules {
         return null;
       case RecruitWay.mission:
         if (f < listenFrom) {
-          return 'Charla con él unos días primero (amistad $listenFrom)';
+          return 'Charlen unos días primero (amistad $listenFrom)';
         }
         if (!missionTaken(p, pr)) return 'Primero acepta la misión';
         return missionDone(t.mission, pr, has: has)

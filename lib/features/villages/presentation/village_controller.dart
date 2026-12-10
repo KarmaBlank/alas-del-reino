@@ -32,6 +32,7 @@ import '../domain/duel.dart';
 import '../domain/guardian_mood.dart';
 import '../domain/league.dart';
 import '../domain/legendaries.dart';
+import '../domain/recruit.dart';
 import '../domain/routine.dart';
 import '../domain/village.dart';
 import '../domain/village_planner.dart';
@@ -112,6 +113,15 @@ class VillageController {
       List<({String label, String? Function() run})> Function(
           Village v, Villager p, int friendship)> extraOptions = [];
   double _hudUntil = 0;
+
+  /// Reclutar aldeanos (§15.4): los engancha la granja. Null: la opción
+  /// no aparece.
+  /// - [recruitCheck]: null si se puede mudar, o el motivo.
+  /// - [recruitMove]: la muda (pedido de la granja); devuelve el texto.
+  /// - [isRecruited]: ese aldeano ya vive en una base (no se dibuja aquí).
+  String? Function(Recruit r)? recruitCheck;
+  String Function(Recruit r)? recruitMove;
+  bool Function(String villagerId)? isRecruited;
 
   int? _seed;
   bool _loading = false;
@@ -432,13 +442,26 @@ class VillageController {
     }
   }
 
+  /// Aldeanos de los asentamientos activos que viven en una base.
+  final Set<String> _awayIds = {};
+
   void _scanPeople(VillageWorld world) {
     final r = game.config!.radius;
     final now = <int>{
       for (final v in world.near(_me, peopleReach + 30, r))
         if (_distanceTo(v) - v.radius < peopleReach) v.id,
     };
-    if (setEquals(now, _activeVillages)) return;
+    // Quién de ahí se mudó a una base (§15.1): si cambia, se rearma.
+    final gone = <String>{
+      if (isRecruited != null)
+        for (final id in now)
+          for (final p in world.village(id).people)
+            if (isRecruited!(p.id)) p.id,
+    };
+    if (setEquals(now, _activeVillages) && setEquals(gone, _awayIds)) return;
+    _awayIds
+      ..clear()
+      ..addAll(gone);
     _activeVillages
       ..clear()
       ..addAll(now);
@@ -453,6 +476,7 @@ class VillageController {
       final v = world.village(id);
       final (e1, e2) = v.basis;
       for (final p in v.people) {
+        if (gone.contains(p.id)) continue;
         final c = _linear(p.tint);
         // La raza da el cuerpo (alto y ancho) y el color de la piel (§14.1).
         final folk = world.roster[p.folk >= 0 ? p.folk : v.folk];
@@ -1263,6 +1287,13 @@ class VillageController {
       case VillagerRole.neighbor:
         break;
     }
+    final w = _world;
+    if (w != null &&
+        recruitMove != null &&
+        RecruitRules.canRecruit(v, p) &&
+        !(isRecruited?.call(p.id) ?? false)) {
+      opts.add(_Option('Invitar a vivir en tu base', () => _openRecruit(s)));
+    }
     for (final hook in extraOptions) {
       for (final o in hook(v, p, _progress.friendOf(p.id))) {
         opts.add(_Option(o.label, () => _open(s, message: o.run())));
@@ -1297,6 +1328,87 @@ class VillageController {
       options: [for (final o in opts) o.label],
       message: message,
     );
+  }
+
+  // ── Reclutar (§15) ─────────────────────────────────────────────────
+
+  /// El panel de las tres vías para que [s] se mude a tu base.
+  void _openRecruit(_Person s, {String? message}) {
+    final w = _world;
+    if (w == null) return;
+    final p = s.person, v = s.village;
+    final t = RecruitRules.terms(w, v, p);
+    final f = _progress.friendOf(p.id);
+    final m = t.mission;
+    String list(Map<String, int> items) => [
+      for (final e in items.entries)
+        '${Items.of(e.key).name.toLowerCase()} ×${e.value}',
+    ].join(', ');
+    final taken = RecruitRules.missionTaken(p, _progress);
+    final opts = <_Option>[
+      _Option(
+        'Por amistad ($f de ${RecruitRules.friendNeeded})',
+        () => _recruit(s, RecruitWay.friendship, t),
+      ),
+      _Option('Pagar: ${list(t.pay)}', () => _recruit(s, RecruitWay.payment, t)),
+      if (!taken)
+        _Option('Misión: ${m.text}', () {
+          if (f < RecruitRules.listenFrom) {
+            return _openRecruit(s,
+                message: RecruitRules.blocked(
+                    RecruitWay.mission, t, p, _progress, has: _has));
+          }
+          _progress.recruitMissions.add(p.id);
+          _changed();
+          _openRecruit(s, message: 'Aceptaste: ${m.text}');
+        })
+      else
+        _Option('Cumplir la misión: ${m.text}',
+            () => _recruit(s, RecruitWay.mission, t)),
+      _Option('Volver', () => _open(s)),
+    ];
+    _options = opts;
+    final folk = RecruitRules.folkOf(w, v, p);
+    panel.value = VillagePanel(
+      title: 'Invitar a ${p.name}',
+      subtitle: '${RecruitRules.trade(v, p)} de ${v.name} · ${folk.name}'
+          ' · amistad $f',
+      talk: _recruitLine(p, folk.name),
+      options: [for (final o in opts) o.label],
+      message: message,
+    );
+  }
+
+  String _recruitLine(Villager p, String folk) => switch (p.temper) {
+    Temper.kind => '¿Vivir en tu base? Me gustaría ayudar.',
+    Temper.grumpy => 'No dejo mi casa por cualquiera.',
+    Temper.curious => '¿Cómo es tu base? Nunca vi una de cerca.',
+    Temper.shy => 'Los $folk no solemos irnos lejos…',
+  };
+
+  bool _has(String item, int count) => inventory().count(item) >= count;
+
+  void _recruit(_Person s, RecruitWay way, RecruitTerms t) {
+    final w = _world, move = recruitMove;
+    if (w == null || move == null) return;
+    final p = s.person, v = s.village;
+    final why = RecruitRules.blocked(way, t, p, _progress, has: _has);
+    if (why != null) return _openRecruit(s, message: why);
+    final r = RecruitRules.recruitOf(w, v, p, way);
+    // La granja dice si hay base, cama y lugar antes de cobrar (§15.3).
+    final no = recruitCheck?.call(r);
+    if (no != null) return _openRecruit(s, message: no);
+    final inv = inventory();
+    for (final e in RecruitRules.cost(way, t).entries) {
+      inv.remove(e.key, e.value);
+    }
+    _progress.recruitMissions.remove(p.id);
+    _changed();
+    final said = move(r);
+    close();
+    _notice('${p.name}: «Junto mis cosas y voy»', detail: said, secs: 6);
+    // Se va de la aldea: se rearma la gente en el próximo vistazo.
+    _activeVillages.clear();
   }
 
   String _pretty(String id) {
