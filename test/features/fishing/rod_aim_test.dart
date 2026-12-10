@@ -81,6 +81,81 @@ void main() {
     expect(aim.side, closeTo(RodAim.centerBias + RodAim.sideBend, 0.01));
   });
 
+  group('la tensión que se ve (§4.2.10)', () {
+    RodAim settle(FishingMinigame g, double pull, {RodAim? aim, double sec = 1.5}) {
+      final a = aim ?? RodAim();
+      for (var i = 0; i < sec * 60; i++) {
+        g.steerKeys(pull);
+        a.step(g, 1 / 60, i / 60);
+      }
+      return a;
+    }
+
+    test('cambiar de lado cruza con peso: pasa de largo y vuelve', () {
+      final g = fighting()..tension = 0.6;
+      final aim = settle(g, 1);
+      var most = 0.0;
+      for (var i = 0; i < 90; i++) {
+        g.steerKeys(-1);
+        aim.step(g, 1 / 60, 0);
+        most = math.min(most, aim.lean);
+      }
+      expect(most, lessThan(-1.08), reason: 'rebota más allá del lado');
+      expect(most, greaterThan(-1.4), reason: 'sin latigazo exagerado');
+      expect(aim.lean, closeTo(-1, 0.03));
+    });
+
+    test('jalar a la derecha gira cuerpo y cámara a la derecha; suelto, al '
+        'centro', () {
+      final g = fighting()..tension = 0.8;
+      final aim = settle(g, 1);
+      expect(aim.camYaw, greaterThan(0.04));
+      expect(aim.camYaw, lessThan(0.1));
+      expect(aim.camRoll, greaterThan(0));
+      // El modelo tiene +X a la izquierda: a la derecha es Y negativo.
+      expect(aim.torsoYaw, lessThan(-0.2));
+      expect(aim.torsoRoll, greaterThan(0));
+      settle(g, -1, aim: aim);
+      expect(aim.camYaw, lessThan(-0.04));
+      expect(aim.torsoYaw, greaterThan(0.2));
+      settle(g, 0, aim: aim);
+      expect(aim.camYaw.abs(), lessThan(0.005));
+      expect(aim.torsoYaw.abs(), lessThan(0.02));
+    });
+
+    test('con más tensión el cuerpo y la cámara se van más', () {
+      final low = settle(fighting()..tension = 0.1, 1);
+      final high = settle(fighting()..tension = 0.95, 1);
+      expect(high.camYaw, greaterThan(low.camYaw * 1.5));
+      expect(high.torsoYaw.abs(), greaterThan(low.torsoYaw.abs() * 1.5));
+    });
+
+    test('el sedal va tenso si el pez tira o recoges, y cuelga si descansa',
+        () {
+      final g = fighting()
+        ..tension = 0.5
+        ..mood = FishMood.run;
+      expect(settle(g, 0).taut, greaterThan(0.65));
+      g.mood = FishMood.tired;
+      expect(settle(g, 0).taut, lessThan(0.3));
+      g.press();
+      expect(RodAim.tautTarget(g), greaterThanOrEqualTo(0.6));
+    });
+
+    test('la punta se dobla en arco con la tensión y tiembla en el tope', () {
+      final g = fighting()..tension = 0.2;
+      final soft = settle(g, 0);
+      g.tension = 1;
+      final hard = settle(g, 0);
+      expect(hard.bend(0.3), greaterThan(soft.bend(0.3) + 0.4));
+      final samples = [for (var t = 0.0; t < 0.2; t += 0.01) hard.bend(t)];
+      final spread = samples.reduce(math.max) - samples.reduce(math.min);
+      expect(spread, greaterThan(0.02), reason: 'tiembla');
+      final calm = [for (var t = 0.0; t < 0.2; t += 0.01) soft.bend(t)];
+      expect(calm.reduce(math.max) - calm.reduce(math.min), lessThan(1e-9));
+    });
+  });
+
   test('la punta de la caña de la mano queda dentro de la vista', () {
     // Mano y largo de la caña de la vista (`HandView`, §4.2.5), campo
     // vertical de 50° y pantalla 16:9.

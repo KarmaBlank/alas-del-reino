@@ -40,6 +40,7 @@ import '../../loop/presentation/loop_hud.dart';
 import '../../camp/presentation/camp_controller.dart';
 import '../../camp/presentation/piedra_photo.dart';
 import '../../fishing/presentation/nado_photo.dart';
+import '../../fishing/presentation/tension_photo.dart';
 import '../../flight/presentation/correr_photo.dart';
 import '../../camp/presentation/tala_photo.dart';
 import '../../inventory/presentation/inventory_ui.dart';
@@ -367,6 +368,7 @@ class _WorldPageState extends State<WorldPage> {
       PiedraPhoto.dir != null ||
       NadoPhoto.dir != null ||
       CorrerPhoto.dir != null ||
+      TensionPhoto.dir != null ||
       CloudPhoto.dir != null ||
       WindPhoto.dir != null ||
       SkyPhoto.dir != null ||

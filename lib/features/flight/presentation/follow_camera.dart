@@ -104,6 +104,12 @@ class FollowCamera {
   /// combate cada cuadro; la cámara las sigue suave.
   double leanRoll = 0, leanPitch = 0, leanPush = 0;
 
+  /// El tirón del pez (`pesca_y_cocina.md` §4.2.10): giro (rad, + derecha)
+  /// e inclinación (rad, + baja la derecha) hacia el lado al que jalas.
+  /// La cámara los sigue en ~0,3 s y vuelve sola al centro cuando bajan.
+  double pullYaw = 0, pullRoll = 0;
+  double _pullYaw = 0, _pullRoll = 0;
+
   /// Apuntar en 3.ª persona (`combate.md` §17.9), 0–1: tensando el arco o
   /// cargando un hechizo, la cámara se pone sobre el hombro derecho (se
   /// acerca y se corre a la derecha) y la mira queda al centro.
@@ -451,13 +457,18 @@ class FollowCamera {
     _roll += (leanRoll * share - _roll) * lk;
     _leanP += (leanPitch * share - _leanP) * lk;
     _push += (leanPush * share - _push) * lk;
+    final pk = 1 - math.exp(-6 * dt);
+    _pullYaw += (pullYaw - _pullYaw) * pk;
+    _pullRoll += (pullRoll - _pullRoll) * pk;
+    if (_pullYaw.abs() > 1e-5) view = _rotate(view, up, _pullYaw).normalized();
+    final roll = _roll + _pullRoll;
     var camUp = up;
-    if (_roll.abs() > 1e-5 || _leanP.abs() > 1e-5) {
+    if (roll.abs() > 1e-5 || _leanP.abs() > 1e-5) {
       final side = view.cross(up);
       if (side.length2 > 1e-8) {
         side.normalize();
         view = _rotate(view, side, _leanP).normalized();
-        camUp = _rotate(up, view, -_roll);
+        camUp = _rotate(up, view, -roll);
       }
     }
     if (_push.abs() > 1e-5) shown = shown + view * _push;

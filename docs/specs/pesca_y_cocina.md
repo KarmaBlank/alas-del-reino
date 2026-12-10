@@ -489,6 +489,35 @@ tierra: apunta al agua» aunque sí apuntabas al agua.
    para no tapar el anillo de la mira. La barra de tensión y el riel de
    la pelea bajan con él (0,15·alto + 44 px·k bajo el centro).
 
+#### 4.2.10 La tensión que se ve (2026-12-09, pedido del dueño)
+
+«Cuando mueves la caña hacia un lado… se vea que hay tensión… cambias de
+lado tú también… tu cámara.» Los controles no cambian; solo lo que se ve.
+Números en `RodAim` (`rod_aim.dart`), pruebas en `rod_aim_test.dart`.
+
+- **La caña cruza con peso**: peleando, el lado sigue un resorte con
+  rebote (9 rad/s, amortiguación 0,45): al cambiar de lado pasa ~10–30 %
+  de largo y vuelve. Inclinación a tope: 0,35 rad (como antes).
+- **Arco y temblor**: la punta se dobla hacia el sedal 0,1 + 0,9 ×
+  tensión (suavizada, 6/s); desde tensión 0,7 tiembla, hasta ±0,12 en el
+  tope.
+- **El sedal**: recto cuando el pez tira (corre: 0,45 + 0,55 × tensión) o
+  cuando recoges (≥ 0,6); cuelga cuando descansa (0,5 × tensión). Lo que
+  cuelga: 0,04 × largo × (1 − tenso).
+- **El cuerpo** (3.ª persona): el tronco gira hasta 0,35 rad e inclina
+  hasta 0,12 rad hacia el lado al que jalas, × (0,4 + 0,6 × tensión), sin
+  moverse del sitio.
+- **La cámara** (1.ª y 3.ª): gira hasta ~4° (0,07 rad) e inclina ~3°
+  (0,05 rad) hacia ese lado, con el mismo peso; la sigue en ~0,3 s y
+  vuelve sola al centro al soltar. Canal propio (`FollowCamera.pullYaw`,
+  `pullRoll`): no pisa la vista con peso del combate.
+- **1.ª persona**: la caña de la mano usa el mismo resorte y el mismo
+  doblez; los brazos la siguen como antes.
+- **Montado**: lo mismo; la cámara y la caña no dependen de estar a pie.
+  El tronco se gira igual sobre la silla.
+- **Fotos** (las saca el orquestador): pelea con jalar a la izquierda, al
+  centro y a la derecha, con tensión baja y alta.
+
 #### 4.2.4 Preguntas abiertas (con la recomendación tomada)
 
 1. **¿Se puede caminar con la línea afuera?** Esperando sí (como

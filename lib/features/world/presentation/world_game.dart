@@ -362,6 +362,12 @@ class WorldGame {
   /// §17.9).
   set shoulderAim(double v) => _followCamera.shoulderAim = v;
 
+  /// La cámara hacia el lado al que jalas el pez (`pesca_y_cocina.md`
+  /// §4.2.10).
+  void cameraPull(double yaw, double roll) => _followCamera
+    ..pullYaw = yaw
+    ..pullRoll = roll;
+
   /// La vista con peso del golpe (`combate.md` §18.11).
   void cameraLean(double roll, double pitch, double push) => _followCamera
     ..leanRoll = roll

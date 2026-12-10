@@ -10,6 +10,7 @@ import 'features/building/presentation/building_controller.dart';
 import 'features/digging/presentation/dig_controller.dart';
 import 'features/camp/presentation/piedra_photo.dart';
 import 'features/fishing/presentation/nado_photo.dart';
+import 'features/fishing/presentation/tension_photo.dart';
 import 'features/flight/presentation/correr_photo.dart';
 import 'features/camp/presentation/tala_photo.dart';
 import 'features/colossi/presentation/colossus_controller.dart';
@@ -172,6 +173,14 @@ Future<void> main(List<String> args) async {
     CorrerPhoto.dir = args[correr + 1];
     TestMode.on = true;
     CorrerPhoto.start();
+  }
+  // `--foto-tension <carpeta>`: la caña con tensión a cada lado, el cruce
+  // y la 1.ª persona (`pesca_y_cocina.md` §4.2.10).
+  final tension = args.indexOf('--foto-tension');
+  if (tension >= 0 && tension + 1 < args.length) {
+    TensionPhoto.dir = args[tension + 1];
+    TestMode.on = true;
+    TensionPhoto.start();
   }
   // `--prueba-obra [carpeta]`: arma la obra de prueba delante, la recorre
   // a pie y montado, escribe `prueba_obra.txt` y pasa por tres vistas

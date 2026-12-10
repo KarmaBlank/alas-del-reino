@@ -815,6 +815,28 @@ class WildController {
     _fishAng = _rand.nextDouble() * 2 * math.pi;
   }
 
+  /// Para `--foto-tension`: lanza con [power] como si soltaras el clic.
+  void debugCast(double power) {
+    fishing.press();
+    fishing.power = power;
+    fishing.release();
+    _startCast();
+  }
+
+  /// Para `--foto-tension`: clava si está picando (true si clavó).
+  bool debugHook() {
+    if (fishing.phase != FishPhase.bite) return false;
+    _hookFish();
+    return fishing.fighting;
+  }
+
+  /// Para `--foto-tension`: peleando, fija lo que jalas (−1..1) y la
+  /// tensión (sin romper el sedal) cada cuadro. null: lo normal.
+  double? debugPull, debugTension;
+
+  /// Lo que se ve de la tensión ahora (para medir en las fotos).
+  RodAim get debugRodAim => _rodAim;
+
   void _hookFish() {
     // Marco de la pelea: del jugador hacia la boya, con su derecha.
     _fightFrom.setFrom(_pos);
@@ -841,7 +863,17 @@ class WildController {
     final first = game.firstPersonAmount > 0.5;
     final hold = _rodInHand && _canFish && !camp.busy;
     view.rodInHand.visible = hold && !first;
+    final dp = debugPull, dtn = debugTension;
+    if (fishing.fighting && dp != null && dtn != null) {
+      fishing
+        ..steerKeys(dp)
+        ..tension = dtn
+        ..breakHold = 0
+        ..mood = FishMood.run;
+    }
     _rodAim.step(fishing, dt, _clock);
+    // La cámara se va un poco hacia el lado al que jalas (§4.2.10).
+    game.cameraPull(hold ? _rodAim.camYaw : 0, hold ? _rodAim.camRoll : 0);
     final viewTip = _placeRodView(first && hold);
     if (!first && hold) _poseArmForRod();
     if (first) {
@@ -1265,6 +1297,13 @@ class WildController {
     t.shoulders[0].rotation = shoulder;
     t.elbows[0].rotation =
         vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0), -0.9 * k);
+    // El tronco gira e inclina hacia el lado al que jalas, sin moverse
+    // del sitio (§4.2.10).
+    t.torso.rotation =
+        vm.Quaternion.axisAngle(vm.Vector3(0, 1, 0), _rodAim.torsoYaw * k) *
+            vm.Quaternion.axisAngle(
+                vm.Vector3(0, 0, 1), _rodAim.torsoRoll * k) *
+            t.torso.rotation;
   }
 
   double _rodAimWeight3 = 0;
@@ -1679,7 +1718,6 @@ class WildController {
       water.stretch(_tmp, _tmp2, 0.003 * k, 0xf4f0e6);
       double width(vm.Vector3 at) =>
           math.max(0.0012, 0.0009 * at.distanceTo(eye));
-      final tension = fishing.fighting ? fishing.tension : 0.0;
       // Punta doblada: 3 tramos que se curvan del palo hacia el sedal,
       // 0,9·tensión rad en total.
       _lineDir
@@ -1688,9 +1726,9 @@ class WildController {
       if (_lineDir.length2 > 1e-12) _lineDir.normalize();
       _tmp2.setFrom(_tip);
       _seg.setFrom(_rodDir);
-      final bend = fishing.phase == FishPhase.flying
-          ? 0.0
-          : math.min(RodAim.tipBend * tension + 0.1, 1.0);
+      // En arco con la tensión, temblando cerca del tope (§4.2.10).
+      final bend =
+          fishing.phase == FishPhase.flying ? 0.0 : _rodAim.bend(_clock);
       for (var i = 0; i < 3; i++) {
         // Gira el tramo hacia el sedal (mezcla, no pasa de largo).
         _seg
@@ -1704,13 +1742,14 @@ class WildController {
         _tmp2.setFrom(_tmp);
       }
       _lineFrom.setFrom(_tmp2);
-      // Sedal: curva colgante (catenaria aproximada), más curva cuanto
-      // más flojo; recto mientras vuela el corcho.
+      // Sedal: curva colgante (catenaria aproximada): recto cuando el pez
+      // tira o recoges, cuelga cuando descansa (§4.2.10); recto mientras
+      // vuela el corcho.
       const segs = 14;
       final len = _lineFrom.distanceTo(_bobber);
       final sag = fishing.phase == FishPhase.flying
           ? 0.0
-          : 0.025 * len * (1 - tension);
+          : 0.04 * len * (1 - _rodAim.taut);
       final rgb = fishing.fighting && fishing.tension > 0.85
           ? 0xf0b0a0
           : 0xe8e4da;
