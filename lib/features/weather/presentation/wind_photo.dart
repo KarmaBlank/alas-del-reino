@@ -35,7 +35,7 @@ class WindPhoto {
   double _clock = 0;
   bool _hooked = false;
   bool _done = false;
-  vm.Vector3? _eye, _look;
+  vm.Vector3? _eye, _look, _dir;
   final List<(String, double)> _shots = [];
   int _shot = 0;
   List<double>? _ms;
@@ -71,6 +71,15 @@ class WindPhoto {
     final now = game.worldTime;
     if (_shot >= _shots.length) return;
     final (name, at) = _shots[_shot];
+    // Las hojas en el suelo (`clima.md` §11.6): mirando abajo, a favor
+    // del viento.
+    final dir = _dir;
+    if (name == 'hojas_suelo' && now > at - 1.5 && dir != null) {
+      final p = game.localState.active.position;
+      final up = p.normalized();
+      _eye = p - dir * 0.45 + up * 0.55;
+      _look = p + dir * 0.5;
+    }
     if (now > at - 2 && _ms == null) _ms = [];
     if (now < at) return;
     _log(name);
@@ -88,6 +97,7 @@ class WindPhoto {
     final dir = WindField.direction - up * WindField.direction.dot(up);
     if (dir.length2 < 1e-8) return;
     dir.normalize();
+    _dir = dir.clone();
     final world = game.flightWorld;
     vm.Vector3 over(vm.Vector3 p, double high) {
       final d = p.normalized();
@@ -135,7 +145,8 @@ class WindPhoto {
       ..add(('rafaga_llega', start + (peakAt - start) * 0.5))
       ..add(('rafaga_cumbre', peakAt))
       ..add(('rafaga_pasa', peakAt + (end - peakAt) * 0.6))
-      ..add(('rafaga_despues', end + 3));
+      ..add(('rafaga_despues', end + 3))
+      ..add(('hojas_suelo', end + 9));
     for (var i = 0; i < 13; i++) {
       _shots.add(
           ('seq_${'$i'.padLeft(2, '0')}', peakAt - 3.6 + i * seqStep + 0.05));
@@ -179,8 +190,10 @@ class WindPhoto {
     ms.sort();
     final avg = ms.reduce((a, b) => a + b) / ms.length;
     final p95 = ms[(ms.length * 0.95).floor().clamp(0, ms.length - 1)];
+    final leaves = game.leaves?.census;
     _note('$name · raster ${avg.toStringAsFixed(2)} ms (p95 '
-        '${p95.toStringAsFixed(2)}) · ${ms.length} cuadros');
+        '${p95.toStringAsFixed(2)}) · ${ms.length} cuadros'
+        '${leaves == null ? '' : ' · hojas: $leaves'}');
   }
 
   void _note(String line) {

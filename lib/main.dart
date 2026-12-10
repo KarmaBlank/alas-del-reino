@@ -24,6 +24,7 @@ import 'features/sky/presentation/cloud_photo.dart';
 import 'features/sky/presentation/cloud_renderer.dart';
 import 'features/weather/presentation/wind_photo.dart';
 import 'features/sky/presentation/sky_photo.dart';
+import 'features/weather/presentation/leaf_drift_renderer.dart';
 import 'features/world/domain/render_quality.dart';
 import 'features/world/presentation/world_game.dart';
 
@@ -197,6 +198,8 @@ Future<void> main(List<String> args) async {
     SkyPhoto.dir = args[skyShots + 1];
     TestMode.on = true;
   }
+  // `--sin-hojas`: sin hojas ni briznas al viento (`clima.md` §11.6).
+  LeafDriftRenderer.enabled = !args.contains('--sin-hojas');
   // `--sin-sol` / `--sin-estrellas`: el cielo de antes (comparar).
   CloudRenderer.sunDisc = !args.contains('--sin-sol');
   CloudRenderer.stars = !args.contains('--sin-estrellas');

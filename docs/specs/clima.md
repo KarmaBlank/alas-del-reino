@@ -497,6 +497,69 @@ El viento solo escala **amplitudes** e **inclinación**.
   para esa ráfaga y saca una secuencia de cuadros cada 0,6 s; con
   `WL_VIENTO=calma`, la secuencia en calma.
 
+### 11.6 Hojas y briznas al viento (2026-12-09, pedido del dueño; Borrador hasta que vea las fotos)
+
+El dueño: «partículas de hojas volando, a veces pasto… que caigan al
+suelo y queden ahí… y si caen al agua, que floten y tengan físicas».
+
+**Dominio** (`weather/domain/leaf_drift.dart`, Dart puro):
+- **Pool fijo**: 128 hojas (48 en calidad Baja), sin crear ni borrar
+  mientras se juega. Es adorno: no se guarda ni viaja en el coop.
+- **De dónde salen**: de los árboles y arbustos a menos de 9 u de la
+  cámara. Son los 24 más cercanos, del mismo reparto que la escenografía
+  (`SceneryTreeSource`), y se buscan una vez por segundo. Salen de la
+  copa; los arbustos sueltan menos.
+- **Cuántas por segundo**: `0,25 + 2,5·fondo² + 9·ráfaga` entre todas.
+  En calma, una cada 4 s; con ráfaga, una lluvia. Color: 72 % verdes y el
+  resto amarillas o naranjas (no hay estaciones; si llegan, en otoño
+  más amarillas).
+- **Briznas de pasto**: solo con ráfaga > 0,25, `10·(ráfaga − 0,25)`
+  por segundo. Saltan del suelo del lado de donde viene el viento, vuelan
+  2,5–4,5 s y se apagan. No se quedan.
+- **En el aire**:
+  - siguen el viento (`0,06 + 0,3·fondo + 0,55·ráfaga` u/s) y caen a
+    0,085 u/s;
+  - el vaivén de lado va a **0,9 Hz fijos**: el viento solo sube la
+    amplitud (§11.3.1);
+  - la ráfaga las levanta un poco;
+  - giran sobre un eje propio.
+- **En el suelo**: se acuestan y quedan 150–260 s, y se desvanecen en
+  6 s. Una ráfaga > 0,55 puede volver a levantarlas.
+- **En el agua**: flotan pegadas a la superficie y se mecen ±0,0015 u a
+  0,6 Hz fijos. Las lleva la corriente (`LeafWorld.currentAt`) y un poco
+  el viento. Si la corriente las saca a la orilla, quedan en el suelo.
+  Duran 120–200 s.
+- **Tope de quietas**: 56 (24 en Baja) entre suelo y agua. Pasado el
+  tope, la más vieja se va en 2 s.
+- Se apagan las que quedan a más de 13,5 u de la cámara.
+- **Suelo y agua**: los da `LeafWorld` (el planeta, con
+  `surfaceRadius`/`isWater` del vuelo, que cuentan lagos y charcos). Una
+  hoja en el aire mide el suelo cada 6 cuadros, que es lo caro.
+- **Corriente**: todavía cero. Granja hace la corriente y la flotación
+  de objetos; cuando la exponga, se enchufa en
+  `PlanetLeafWorld.current`, la misma regla para todo lo que flota.
+
+**Dibujo** (`LeafDriftRenderer`):
+- Una malla instanciada sin luz: un rombo de dos caras, hoja de
+  0,011 × 0,014 u y brizna de 0,0035 × 0,022.
+- Color oscurecido de noche (luz 0,22 a 1) y un poco en el suelo o el
+  agua.
+- Sin sombra ni reflejo. Solo en la vista de vuelo y a pie; se oculta
+  en órbita.
+
+**Rendimiento**:
+- CPU del pool lleno en la prueba: 0,04 ms por cuadro con un suelo
+  falso (`leaf_drift_test`). En el juego se suman unas 20 muestras de
+  suelo por cuadro.
+- GPU: 128 instancias de 4 triángulos.
+- Presupuesto: < 0,3 ms en total. **Sin medir en el juego todavía.**
+
+**Fotos**:
+- `--foto-rafaga` (con `WL_VIENTO=tormenta`) anota en cada vista
+  cuántas hojas hay en el aire, en el suelo y en el agua.
+- Al final saca `hojas_suelo`, mirando el suelo a favor del viento.
+- `--sin-hojas` las apaga para comparar.
+
 ### 11.4 Rendimiento
 
 Por vértice de pasto y de planta: 4 frentes con un producto punto y un

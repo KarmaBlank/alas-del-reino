@@ -43,6 +43,7 @@ import '../../sky/presentation/cloud_photo.dart';
 import '../../audio/presentation/game_sounds.dart';
 import '../../weather/presentation/wind_photo.dart';
 import '../../sky/presentation/sky_photo.dart';
+import '../../weather/presentation/leaf_drift_renderer.dart';
 import '../../scenery/presentation/scenery_renderer.dart';
 import '../../sky/domain/cloud_wake.dart';
 import '../../vegetation/domain/grass_trail.dart';
@@ -148,8 +149,31 @@ class WorldGame {
     _setUpLook(mode.value);
   }
 
+  /// Hojas al viento (`clima.md` §11.6): del mundo de ahora; se arman
+  /// la primera vez y de nuevo si cambia el planeta.
+  void _updateLeaves(double step) {
+    final weather = _weather;
+    if (weather == null) return;
+    var leaves = _leaves;
+    if (leaves == null || !identical(leaves.world, _world)) {
+      if (leaves != null) scene.remove(leaves.root);
+      leaves = _leaves = LeafDriftRenderer(_world)
+        ..low = renderScale.value <= 0.6;
+      scene.add(leaves.root);
+    }
+    leaves.update(
+      step,
+      camera: _cameraPosition,
+      wind: weather.wind,
+      gustAt: (p) => weather.windGustAt(p, _time),
+      light: _sky.daylight + 0.3 * _sky.moonlight * (1 - _sky.daylight),
+      visible: mode.value == ViewMode.flight,
+    );
+  }
+
   void _applyScale(double scale) {
     renderScale.value = scale;
+    _leaves?.low = scale <= 0.6;
     _clouds?.stepScale = QualityLevels.cloudStepFor(scale);
   }
 
@@ -175,6 +199,10 @@ class WorldGame {
   bool _cloudsOff = false, _cloudsShown = true;
   WindLines? _wind;
   WindWispsRenderer? _wisps;
+
+  /// Hojas y briznas que vuelan con el viento (`clima.md` §11.6).
+  LeafDriftRenderer? _leaves;
+  LeafDriftRenderer? get leaves => _leaves;
   GrassRenderer? _grass;
   bool _grassV1InScene = false;
 
@@ -1714,6 +1742,7 @@ class WorldGame {
         // Los hilos salen con la ráfaga del clima (`clima.md` §11.3).
         breeze: _weather?.wind.gust,
       );
+      _updateLeaves(step);
       _lap('viento');
       _publishHud();
       // Al meter la cámara al agua cambia el ambiente (neblina turquesa).
