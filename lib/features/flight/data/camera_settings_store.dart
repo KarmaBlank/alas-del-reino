@@ -61,4 +61,11 @@ class CameraSettingsStore {
   static bool loadFlag(String key) => _read()[key] == true;
 
   static void saveFlag(String key, bool value) => _write(key, value);
+
+  /// Un número suelto de Opciones (p. ej. `tamano_interfaz`, `ui.md`
+  /// §13.3).
+  static double? loadNumber(String key) =>
+      (_read()[key] as num?)?.toDouble();
+
+  static void saveNumber(String key, double value) => _write(key, value);
 }

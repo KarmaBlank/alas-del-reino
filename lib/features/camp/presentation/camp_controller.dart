@@ -570,6 +570,12 @@ class CampController implements InventoryUiModel {
     }
   }
 
+  /// Guarda ya lo pendiente (Esc › Guardar y salir, `ui.md` §13.2).
+  void saveNow() {
+    if (_playerDirty) _savePlayer();
+    if (_worldDirty) _saveWorld();
+  }
+
   void _saveWorld() {
     final seed = _seed;
     _worldDirty = false;

@@ -10,8 +10,14 @@ import 'package:material_ui/material_ui.dart';
 
 /// Escala de la UI con el alto de la ventana (1 a 1080 p).
 abstract final class UiScale {
+  /// Tamaño de la interfaz que elige el jugador (Opciones ›
+  /// Accesibilidad, `ui.md` §13.3): multiplica la escala de la ventana.
+  static double user = 1;
+
+  static const userMin = 0.8, userMax = 1.4;
+
   static double of(BuildContext context) =>
-      (MediaQuery.sizeOf(context).height / 1080).clamp(0.7, 1.6);
+      (MediaQuery.sizeOf(context).height / 1080).clamp(0.7, 1.6) * user;
 }
 
 /// La paleta: papel cálido, tinta marrón, oro de acento y sombras

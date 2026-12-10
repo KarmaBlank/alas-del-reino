@@ -59,7 +59,6 @@ import '../../flight/presentation/mouse_capture.dart';
 import '../../planet/domain/planet_config.dart';
 import '../../voxels/presentation/voxel_lab_page.dart';
 import '../domain/render_quality.dart';
-import 'quality_picker.dart';
 import 'world_game.dart';
 import '../../sky/presentation/cel_style.dart';
 import '../../update/data/update_service.dart';
@@ -90,6 +89,9 @@ import '../../interaction/presentation/bird_offer.dart';
 import '../../inventory/domain/item_catalog.dart';
 import '../../inventory/presentation/loot_feed_view.dart';
 import '../../liquid/presentation/liquid_controller.dart';
+import '../../menu/domain/pause_menu.dart';
+import '../../menu/presentation/pause_menu_controller.dart';
+import '../../menu/presentation/pause_menu_view.dart';
 
 /// Pantalla principal: volar sobre el planeta, o verlo desde órbita (Tab).
 class WorldPage extends StatefulWidget {
@@ -266,6 +268,21 @@ class _WorldPageState extends State<WorldPage> {
 
   void _onPad(PadAction action) {
     if (!mounted || _showStart) return;
+    // Menú de pausa abierto (`ui.md` §13.2): Start/B cierra o vuelve,
+    // la cruceta elige y A entra.
+    if (_menu.open) {
+      final key = switch (action) {
+        PadAction.menu || PadAction.cancel => LogicalKeyboardKey.escape,
+        PadAction.up => LogicalKeyboardKey.arrowUp,
+        PadAction.down => LogicalKeyboardKey.arrowDown,
+        PadAction.left => LogicalKeyboardKey.arrowLeft,
+        PadAction.right => LogicalKeyboardKey.arrowRight,
+        PadAction.interact || PadAction.confirm => LogicalKeyboardKey.enter,
+        _ => null,
+      };
+      if (key != null) _menuKey(key);
+      return;
+    }
     switch (action) {
       case PadAction.interact:
         if (_camp.open.value) {
@@ -284,7 +301,7 @@ class _WorldPageState extends State<WorldPage> {
       case PadAction.newRace:
         _race.newRace();
       case PadAction.menu:
-        _setCaptured(!_mouse.captured);
+        if (_game.mode.value == ViewMode.flight) _openMenu();
       case PadAction.dodge:
         if (_combat.canDodge) _game.dodge();
       case PadAction.up:
@@ -346,6 +363,72 @@ class _WorldPageState extends State<WorldPage> {
       SkyPhoto.dir != null ||
       CoopController.autoCreate ||
       CoopController.autoJoin != null);
+
+  /// El menú de pausa de Esc (`ui.md` §13).
+  final PauseMenuController _menu = PauseMenuController();
+
+  /// F4: el panel de desarrollo (viajero, ave, hora, cel shading); nunca
+  /// sale solo (`ui.md` §13.4).
+  bool _devPanel = false;
+
+  /// Abre el menú (Esc sin nada que cerrar): suelta el mouse.
+  void _openMenu() {
+    _setCaptured(false);
+    _menu.escape();
+  }
+
+  /// Una entrada del menú que sale al juego (§13.2).
+  Future<void> _onMenuChoice(PauseEntry e) async {
+    switch (e) {
+      case PauseEntry.resume:
+        _setCaptured(true);
+      case PauseEntry.map:
+        if (_game.mode.value == ViewMode.flight) _game.toggleMode();
+      case PauseEntry.inventory:
+        _capturedBeforeInventory = true;
+        if (!_camp.open.value) {
+          _camp.toggleInventory();
+          setState(() {});
+        }
+      case PauseEntry.codex:
+        if (!_creatures.codexOpen.value) _creatures.toggleCodex();
+      case PauseEntry.friends:
+        setState(() => _showStart = true);
+      case PauseEntry.saveQuit:
+        _camp.saveNow();
+        await _coop.leave();
+        exit(0);
+      case PauseEntry.options:
+        break;
+    }
+  }
+
+  /// Teclas con el menú abierto: se queda con todas (§13.2).
+  void _menuKey(LogicalKeyboardKey key) {
+    final s = _menu.state;
+    if (key == LogicalKeyboardKey.escape) {
+      _menu.escape();
+      if (!_menu.open) _setCaptured(true);
+    } else if (key == LogicalKeyboardKey.arrowUp ||
+        key == LogicalKeyboardKey.keyW) {
+      if (s.screen == PauseScreen.main) _menu.move(-1);
+    } else if (key == LogicalKeyboardKey.arrowDown ||
+        key == LogicalKeyboardKey.keyS) {
+      if (s.screen == PauseScreen.main) _menu.move(1);
+    } else if (key == LogicalKeyboardKey.arrowLeft ||
+        key == LogicalKeyboardKey.arrowRight) {
+      if (s.screen == PauseScreen.options) {
+        _menu.move(key == LogicalKeyboardKey.arrowLeft ? -1 : 1);
+      }
+    } else if (key == LogicalKeyboardKey.enter ||
+        key == LogicalKeyboardKey.numpadEnter ||
+        key == LogicalKeyboardKey.space) {
+      if (s.screen == PauseScreen.main) {
+        final out = _menu.choose(s.current);
+        if (out != null) _onMenuChoice(out);
+      }
+    }
+  }
 
   /// Aviso del coop arriba al centro (p. ej. «El anfitrión cerró la sala»).
   String? _banner;
@@ -434,6 +517,7 @@ class _WorldPageState extends State<WorldPage> {
     _loop.dispose();
     _practice.dispose();
     _guide.dispose();
+    _menu.dispose();
     _combat.dispose();
     _creatures.dispose();
     _arenas.dispose();
@@ -463,6 +547,11 @@ class _WorldPageState extends State<WorldPage> {
     if (saved != null) FollowCamera.sensitivity = saved;
     final fov = CameraSettingsStore.loadFirstPersonFov();
     if (fov != null) FollowCamera.firstPersonFov = fov.clamp(40.0, 100.0);
+    UiScale.user = (CameraSettingsStore.loadNumber('tamano_interfaz') ?? 1)
+        .clamp(UiScale.userMin, UiScale.userMax);
+    _menu.addListener(() {
+      if (mounted) setState(() {});
+    });
     // `--calidad` manda al arrancar; después, los botones de Esc.
     _game.setQualityMode(WorldGame.measureQuality ??
         QualityMode.parse(CameraSettingsStore.loadQuality()));
@@ -634,6 +723,12 @@ class _WorldPageState extends State<WorldPage> {
       }
       return KeyEventResult.ignored;
     }
+    // El menú de pausa abierto se queda con las teclas (`ui.md` §13.2);
+    // las que se sueltan siguen de largo (no quedan apretadas).
+    if (_menu.open && !_showStart && event is! KeyUpEvent) {
+      if (event is KeyDownEvent) _menuKey(event.logicalKey);
+      return KeyEventResult.handled;
+    }
     // H se mantiene para vincularse (`criaturas.md` §6.3).
     if (event.logicalKey == LogicalKeyboardKey.keyH && !_showStart) {
       if (event is KeyDownEvent) _creatures.setBondHeld(true);
@@ -667,6 +762,12 @@ class _WorldPageState extends State<WorldPage> {
     }
     if (key == LogicalKeyboardKey.f2) {
       _guide.toggleHidden();
+      return KeyEventResult.handled;
+    }
+    // F4: panel de desarrollo (`ui.md` §13.4).
+    if (key == LogicalKeyboardKey.f4) {
+      setState(() => _devPanel = !_devPanel);
+      if (_devPanel) _setCaptured(false);
       return KeyEventResult.handled;
     }
     // F3: cambiar la vista (`primera_persona.md` §3.2).
@@ -831,8 +932,14 @@ class _WorldPageState extends State<WorldPage> {
       _creatures.whistle();
       return KeyEventResult.handled;
     }
+    // Esc sin nada que cerrar: el menú de pausa (`ui.md` §13); en la
+    // vista del planeta, volver al mundo.
     if (key == LogicalKeyboardKey.escape) {
-      _setCaptured(false);
+      if (_game.mode.value == ViewMode.flight) {
+        _openMenu();
+      } else {
+        _game.toggleMode();
+      }
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.keyL) {
@@ -1098,7 +1205,7 @@ class _WorldPageState extends State<WorldPage> {
               // la rueda acerca o aleja.
               child: Listener(
                 onPointerDown: (e) {
-                  if (mode == ViewMode.flight && !_showStart) {
+                  if (mode == ViewMode.flight && !_showStart && !_menu.open) {
                     // Ya capturado: clic izquierdo usa lo de la mano y el
                     // derecho cancela (`recursos.md` §4.3).
                     if (_mouse.captured && _building.building) {
@@ -1175,6 +1282,13 @@ class _WorldPageState extends State<WorldPage> {
                       pixelRatio: View.of(context).devicePixelRatio * scale,
                       onTick: (_, dt) {
                         final (dx, dy) = _mouse.take();
+                        // En pausa (menú en solo, `ui.md` §13.1) el
+                        // mundo no avanza: ni física, ni criaturas, ni
+                        // hora.
+                        if (PauseMenu.pausesWorld(
+                            open: _menu.open, inRoom: _coop.inRoom)) {
+                          return;
+                        }
                         _pollRight(mode);
                         final (px, py) =
                             _pad.look(dt, FollowCamera.sensitivity);
@@ -1212,12 +1326,13 @@ class _WorldPageState extends State<WorldPage> {
                 ),
               ),
             ),
-            // El panel de info solo con el mouse suelto (Esc): jugando,
-            // la pantalla queda limpia (pedido del dueño). Con el
-            // inventario (Tab) abierto no: su velo lo tapa y los clics no
-            // le llegaban (se veía pero no respondía).
+            // Panel de desarrollo (F4, `ui.md` §13.4): viajero, ave, hora
+            // y cel shading. Nunca sale solo: la pantalla de juego queda
+            // limpia y los ajustes de verdad viven en Esc › Opciones. En
+            // la vista del planeta, su panel de siempre.
             if (mode != ViewMode.flight ||
-                (!_mouse.captured &&
+                (_devPanel &&
+                    !_menu.open &&
                     !_showStart &&
                     !_camp.open.value &&
                     !WorldGame.birdGallery &&
@@ -1247,11 +1362,6 @@ class _WorldPageState extends State<WorldPage> {
                       child: SingleChildScrollView(
                         child: _CameraSettings(
                           game: _game,
-                          updates: _updates,
-                          onQuit: () async {
-                            await _coop.leave();
-                            exit(0);
-                          },
                           pad: _pad.connected,
                           onChanged: () => setState(() {}),
                         ),
@@ -1284,7 +1394,8 @@ class _WorldPageState extends State<WorldPage> {
                     visible: () => AimDot.visible(
                       inWorld: _game.mode.value == ViewMode.flight,
                       captured: _mouse.captured,
-                      menuOpen: _camp.open.value ||
+                      menuOpen: _menu.open ||
+                          _camp.open.value ||
                           _building.panel.value != null ||
                           _villages.panelOpen,
                       bowAiming: _combat.aim.value >= 0,
@@ -1596,6 +1707,28 @@ class _WorldPageState extends State<WorldPage> {
                   ),
                 ),
               ),
+            // Menú de pausa (`ui.md` §13): encima de todo el HUD.
+            if (mode == ViewMode.flight && !_showStart)
+              Positioned.fill(
+                child: PauseMenuView(
+                  menu: _menu,
+                  onChoose: _onMenuChoice,
+                  inRoom: () => _coop.inRoom,
+                  updates: _updates,
+                  graphics: GraphicsHooks(
+                    quality: _game.qualityMode,
+                    renderScale: _game.renderScale,
+                    setQuality: _game.setQualityMode,
+                  ),
+                  guideHidden: () => _guide.hidden,
+                  onToggleGuide: _guide.toggleHidden,
+                  onShowControls: () {
+                    _menu.close();
+                    if (!_guide.controlsOpen.value) _guide.toggleControls();
+                  },
+                  onChanged: () => setState(() {}),
+                ),
+              ),
             // Versión, actualización y notas del parche (`distribution.md`).
             if (_showStart && mode == ViewMode.flight)
               Positioned(
@@ -1846,21 +1979,16 @@ class _Speedometer extends StatelessWidget {
 }
 
 /// Ajustes de la cámara (`camera.md` §6): aparecen con el mouse suelto.
+/// Panel de desarrollo (F4, `ui.md` §13.4): el ave, la hora y el cel
+/// shading en vivo. Lo del jugador (calidad, sonido, controles) vive en
+/// Esc › Opciones (`pause_menu_view.dart`).
 class _CameraSettings extends StatelessWidget {
   const _CameraSettings({
     required this.game,
     required this.pad,
     required this.onChanged,
-    required this.updates,
-    required this.onQuit,
   });
   final WorldGame game;
-
-  /// Buscar e instalar versiones nuevas (`distribution.md`).
-  final UpdateController updates;
-
-  /// Cierra el juego (sale de la sala del coop antes).
-  final Future<void> Function() onQuit;
 
   /// El control conectado (nombre) o null.
   final ValueListenable<String?> pad;
@@ -1898,24 +2026,23 @@ class _CameraSettings extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final small = UiPaperTheme.of(context).textTheme.bodySmall;
-    final factor = FollowCamera.sensitivity / FollowCamera.defaultSensitivity;
     // Los clics en el papel no pasan al mundo (no capturan el mouse), y
     // los controles no se quedan con el teclado: si no, Espacio (aletear)
     // volvía a apretar el último botón o interruptor tocado.
     return Listener(
       behavior: HitTestBehavior.opaque,
       child: ExcludeFocus(
-        child: _settings(context, small, factor),
+        child: _settings(context, small),
       ),
     );
   }
 
-  Widget _settings(BuildContext context, TextStyle? small, double factor) {
+  Widget _settings(BuildContext context, TextStyle? small) {
     return SizedBox(
       width: 360 * UiScale.of(context),
       child: _Panel(
         children: [
-          Text('Worldloom v$appVersion',
+          Text('Desarrollo (F4) · Worldloom v$appVersion',
               style: small?.copyWith(color: UiColors.inkMuted)),
           // Si el juego ve el control (para saberlo sin esperar el aviso).
           ValueListenableBuilder<String?>(
@@ -1967,142 +2094,6 @@ class _CameraSettings extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 8),
-          // Calidad gráfica (`render_quality.md`). Escucha la calidad del
-          // juego: el botón elegido se marca aunque nadie más reconstruya.
-          ListenableBuilder(
-            listenable: Listenable.merge([game.renderScale, game.qualityMode]),
-            builder: (context, _) => Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Calidad · ${game.qualityMode.value.label}'
-                  ' (resolución ${(game.renderScale.value * 100).round()} %)',
-                  style: small?.copyWith(color: UiColors.ink),
-                ),
-                Text(
-                    WorldGame.autopilot && WorldGame.measureQuality != null
-                        ? 'Fijada por la medición (--medir).'
-                        : 'Automática baja la resolución si no llega a 60 FPS.',
-                    style: small?.copyWith(color: UiColors.inkMuted)),
-                const SizedBox(height: 4),
-                // Eligen al apretar (`quality_picker.dart`): como chips
-                // con tap «no respondían» en la prueba del build.
-                QualityPicker(
-                  selected: game.qualityMode.value,
-                  onPick: (m) {
-                    CameraSettingsStore.saveQuality(m.name);
-                    game.setQualityMode(m);
-                    onChanged();
-                  },
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 8),
-          // Volumen de la música (`audio.md` §8.4).
-          Text(
-            'Música · ${(MusicController.volume * 100).round()} %',
-            style: small?.copyWith(color: UiColors.ink),
-          ),
-          Slider(
-            value: MusicController.volume,
-            onChanged: (v) {
-              MusicController.volume = v;
-              onChanged();
-            },
-            onChangeEnd: (_) => MusicController.saveVolume(),
-          ),
-          // Volumen del ambiente: viento y hojas (`audio.md` §9.2).
-          Text(
-            'Ambiente · ${(MusicController.ambientVolume * 100).round()} %',
-            style: small?.copyWith(color: UiColors.ink),
-          ),
-          Slider(
-            value: MusicController.ambientVolume,
-            onChanged: (v) {
-              MusicController.ambientVolume = v;
-              onChanged();
-            },
-            onChangeEnd: (_) => MusicController.saveAmbientVolume(),
-          ),
-          Text(
-            'Sensibilidad de la cámara · ×${factor.toStringAsFixed(2)}',
-            style: small?.copyWith(color: UiColors.ink),
-          ),
-          Slider(
-            value: factor.clamp(0.2, 2.5),
-            min: 0.2,
-            max: 2.5,
-            onChanged: (v) {
-              FollowCamera.sensitivity = FollowCamera.defaultSensitivity * v;
-              onChanged();
-            },
-            onChangeEnd: (_) =>
-                CameraSettingsStore.saveSensitivity(FollowCamera.sensitivity),
-          ),
-          Text(
-            'Campo de visión en primera persona · '
-            '${FollowCamera.firstPersonFov.round()}°',
-            style: small?.copyWith(color: UiColors.ink),
-          ),
-          Slider(
-            value: FollowCamera.firstPersonFov.clamp(40.0, 100.0),
-            min: 40,
-            max: 100,
-            onChanged: (v) {
-              FollowCamera.firstPersonFov = v;
-              onChanged();
-            },
-            onChangeEnd: (v) => CameraSettingsStore.saveFirstPersonFov(v),
-          ),
-          // Controles (pedido del dueño): con teclas o con la cámara, e
-          // invertir.
-          Text('Manejar el ave',
-              style: small?.copyWith(color: UiColors.ink)),
-          Wrap(
-            spacing: 6,
-            children: [
-              for (final (label, camera) in [
-                ('Con teclas', false),
-                ('Con la cámara', true),
-              ])
-                ChoiceChip(
-                  label: Text(label),
-                  selected: FollowCamera.steerByCamera == camera,
-                  onSelected: (_) {
-                    FollowCamera.steerByCamera = camera;
-                    CameraSettingsStore.saveFlag('ave_con_camara', camera);
-                    onChanged();
-                  },
-                ),
-            ],
-          ),
-          for (final (label, key, get, set) in [
-            (
-              'Invertir vuelo (W baja, S sube)',
-              'invertir_vuelo',
-              () => WorldGame.invertFlight,
-              (bool v) => WorldGame.invertFlight = v,
-            ),
-            (
-              'Invertir cámara (mouse arriba mira abajo)',
-              'invertir_camara',
-              () => FollowCamera.invertY,
-              (bool v) => FollowCamera.invertY = v,
-            ),
-          ])
-            SwitchListTile(
-              dense: true,
-              contentPadding: EdgeInsets.zero,
-              title: Text(label,
-                  style: small?.copyWith(color: UiColors.ink)),
-              value: get(),
-              onChanged: (v) {
-                set(v);
-                CameraSettingsStore.saveFlag(key, v);
-                onChanged();
-              },
-            ),
           // Hora del día en vivo (pedido del dueño): mientras se arrastra
           // cambian el sol, el cielo, la neblina y la luz.
           ValueListenableBuilder<double>(
@@ -2172,64 +2163,10 @@ class _CameraSettings extends StatelessWidget {
             child: TextButton(
               onPressed: () {
                 CelStyle.reset();
-                FollowCamera.sensitivity = FollowCamera.defaultSensitivity;
-                FollowCamera.firstPersonFov = FollowCamera.defaultFirstPersonFov;
-                CameraSettingsStore.saveFirstPersonFov(
-                    FollowCamera.firstPersonFov);
-                CameraSettingsStore.saveSensitivity(FollowCamera.sensitivity);
                 onChanged();
               },
               child: const Text('Valores por defecto'),
             ),
-          ),
-          // Versión nueva y salir (pedido del dueño).
-          ListenableBuilder(
-            listenable: updates,
-            builder: (context, _) {
-              final status = switch (updates.phase) {
-                UpdatePhase.idle => 'Versión $appVersion',
-                UpdatePhase.checking => 'Buscando…',
-                UpdatePhase.upToDate =>
-                  updates.message ?? 'Tienes la última versión ($appVersion).',
-                UpdatePhase.available =>
-                  'Hay una versión nueva: ${updates.release?.version}',
-                UpdatePhase.downloading =>
-                  'Descargando… ${(updates.progress * 100).round()} %',
-                UpdatePhase.installing => 'Instalando (el juego se cierra)…',
-                UpdatePhase.failed =>
-                  'No se pudo: ${updates.message ?? 'sin conexión'}',
-              };
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(status, style: small?.copyWith(color: UiColors.inkMuted)),
-                  Wrap(
-                    spacing: 8,
-                    children: [
-                      if (updates.phase == UpdatePhase.available)
-                        FilledButton(
-                          onPressed: updates.update,
-                          child: const Text('Actualizar'),
-                        )
-                      else
-                        OutlinedButton(
-                          onPressed: updates.busy ? null : updates.check,
-                          child: const Text('Buscar actualización'),
-                        ),
-                      OutlinedButton(
-                        onPressed: onQuit,
-                        child: const Text('Salir del juego'),
-                      ),
-                    ],
-                  ),
-                ],
-              );
-            },
-          ),
-          const SizedBox(height: 6),
-          Text(
-            'Clic en el mundo para volver a mirar con el mouse',
-            style: small?.copyWith(color: UiColors.inkMuted),
           ),
         ],
       ),

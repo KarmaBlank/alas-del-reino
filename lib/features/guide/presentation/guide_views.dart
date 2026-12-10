@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/ui/ui_components.dart';
@@ -14,9 +16,14 @@ class GuideCard extends StatelessWidget {
   const GuideCard({super.key, required this.guide});
   final GuideController guide;
 
+  /// Ancho a 1080 p (antes 340: tapaba el mundo, `ui.md` §13.5).
+  static const double width = 280;
+
+  /// Cuánto se ve el texto largo de un paso antes de plegarse.
+  static const expandedFor = Duration(seconds: 10);
+
   @override
   Widget build(BuildContext context) {
-    final k = UiScale.of(context);
     return ValueListenableBuilder<GuideView?>(
       valueListenable: guide.view,
       builder: (_, v, _) => AnimatedSwitcher(
@@ -32,49 +39,91 @@ class GuideCard extends StatelessWidget {
         ),
         child: v == null
             ? const SizedBox.shrink()
-            : UiCard(
-                key: ValueKey('${v.number}-${v.done}-${v.header}'),
-                width: 340,
-                padding: EdgeInsets.fromLTRB(
-                  UiSpace.lg * k,
-                  UiSpace.md * k,
-                  UiSpace.lg * k,
-                  UiSpace.md * k,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      v.header ??
-                          (v.done
-                              ? 'Primeros pasos'
-                              : 'Primeros pasos · ${v.number} de ${v.total}'),
-                      style: UiText.label(k),
-                    ),
-                    SizedBox(height: UiSpace.xs * k),
-                    Text(v.title, style: UiText.subtitle(k)),
-                    SizedBox(height: UiSpace.xs * k),
-                    Text(v.body, style: UiText.body(k)),
-                    if (v.keys.isNotEmpty) ...[
-                      SizedBox(height: UiSpace.sm * k),
-                      Text(
-                        v.keys,
-                        style: UiText.detail(k, color: UiColors.sky),
-                      ),
-                    ],
-                    SizedBox(height: UiSpace.sm * k),
-                    Wrap(
-                      spacing: UiSpace.md * k,
-                      runSpacing: UiSpace.xs * k,
-                      children: const [
-                        _SmallKeyHint('F1', 'controles'),
-                        _SmallKeyHint('F2', 'ocultar'),
-                      ],
-                    ),
-                  ],
-                ),
+            : GuideStepCard(
+                key: ValueKey('${v.number}-${v.done}-${v.header}-${v.title}'),
+                view: v,
               ),
+      ),
+    );
+  }
+}
+
+/// La tarjeta en sí (`ui.md` §13.5): 280 de ancho y textos de detalle.
+/// Al llegar un paso muestra todo; a los [GuideCard.expandedFor] se pliega a
+/// rótulo, título y teclas para no tapar el mundo. F2 la oculta.
+/// Un paso o subpaso nuevo (otro título) la vuelve a abrir.
+class GuideStepCard extends StatefulWidget {
+  const GuideStepCard({super.key, required this.view});
+  final GuideView view;
+
+  @override
+  State<GuideStepCard> createState() => _GuideStepCardState();
+}
+
+class _GuideStepCardState extends State<GuideStepCard> {
+  bool _folded = false;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer(GuideCard.expandedFor, () {
+      if (mounted) setState(() => _folded = true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final k = UiScale.of(context);
+    final v = widget.view;
+    return UiCard(
+      width: GuideCard.width,
+      padding: EdgeInsets.fromLTRB(
+        UiSpace.md * k,
+        UiSpace.sm * k,
+        UiSpace.md * k,
+        UiSpace.sm * k,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            v.header ??
+                (v.done
+                    ? 'Primeros pasos'
+                    : 'Primeros pasos · ${v.number} de ${v.total}'),
+            style: UiText.label(k),
+          ),
+          SizedBox(height: UiSpace.xs * k),
+          Text(v.title, style: UiText.body(k).copyWith(fontWeight: FontWeight.w700)),
+          AnimatedSize(
+            duration: UiMotion.change,
+            curve: UiMotion.curveIn,
+            alignment: Alignment.topLeft,
+            child: _folded
+                ? const SizedBox(width: double.infinity)
+                : Padding(
+                    padding: EdgeInsets.only(top: UiSpace.xs * k),
+                    child: Text(v.body, style: UiText.detail(k, color: UiColors.ink)),
+                  ),
+          ),
+          if (v.keys.isNotEmpty) ...[
+            SizedBox(height: UiSpace.xs * k),
+            Text(
+              v.keys,
+              style: UiText.detail(k, color: UiColors.sky),
+            ),
+          ],
+          SizedBox(height: UiSpace.xs * k),
+          const _SmallKeyHint('F2', 'ocultar'),
+        ],
       ),
     );
   }

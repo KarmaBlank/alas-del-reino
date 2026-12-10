@@ -102,12 +102,13 @@ otra ni se salga de la pantalla.
 | F | abajo a la derecha | compañera afuera y radar |
 | G | abajo a la izquierda | avisos de botín |
 | — | a la izquierda, al medio | registro de la pelea |
-| Centro | modal | inventario, Códice, F1, hojas de construcción, inicio, podio y cuenta de la carrera |
+| Centro | modal | menú de pausa (Esc, §13), inventario, Códice, F1, hojas de construcción, inicio, podio y cuenta de la carrera |
 
-Pendiente conocido: con el mouse suelto, el panel de info y ajustes
-(zona A) puede tapar el botín de los últimos 3 s.
+Desde el 2026-12-09 la zona A (arriba a la izquierda) solo tiene el
+**panel de desarrollo** (F4, §13.4): jugando, nunca sale sola. Los
+ajustes del jugador viven en Esc › Opciones (§13.3).
 
-El panel de info y ajustes (zona A) **termina encima de las barras** de
+El panel de desarrollo (zona A) **termina encima de las barras** de
 vida, estamina y maná y del equipo (abajo a la izquierda): se mide su
 alto en el cuadro anterior y el panel deja ese espacio + 30 px. Nunca
 se pisan (prueba del dueño, 2026-12-07); si la ventana es baja, los
@@ -266,3 +267,88 @@ Dart puro, con tests):
   «acércate» (el filtro es la red, no la excusa): un aviso nuevo se
   escribe ya con su tecla o no se escribe.
 
+## 13. Menú de pausa (Esc, 2026-12-09)
+
+Pedido del dueño: «El menú del ESC. Hay que cambiarlo ya a un juego
+normal.» Antes, Esc solo soltaba el mouse y a la izquierda salían los
+paneles de depuración (viajero, ave, cel shading, hora) junto con los
+ajustes. Código: `lib/features/menu/` (reglas en
+`domain/pause_menu.dart`, vista en `presentation/pause_menu_view.dart`).
+
+### 13.1 Qué hace Esc
+
+- Jugando, **Esc** cierra primero lo que esté abierto (F1, inventario,
+  Códice, paneles de aldea, cofre, construir…). Si no hay nada, abre el
+  **menú de pausa** y suelta el mouse.
+- **En solo el mundo se detiene** mientras el menú está abierto: no
+  avanzan la física, las criaturas ni la hora (no se llama a
+  `WorldGame.tick`). La música sigue.
+- **En una sala del coop no se detiene**: los demás siguen jugando. El
+  título dice «Menú» en vez de «En pausa» y una línea lo aclara.
+- En la vista del planeta, Esc vuelve al mundo.
+
+### 13.2 Pantalla principal
+
+Panel modal (`UiPanel`, ancho 460) con estas entradas, en orden:
+
+| Entrada | Qué hace |
+|---|---|
+| Continuar | cierra y vuelve a capturar el mouse (igual que Esc) |
+| Mapa | abre el mapa (`mapa_y_marcas.md` §4; mientras no esté, la vista del planeta) |
+| Inventario | abre el inventario (Tab); al cerrarlo, se vuelve al juego |
+| Códice | abre el libro de la J |
+| Opciones | pasa a Opciones (§13.3) |
+| Jugar con amigos | la pantalla de inicio del coop (crear sala o unirse) |
+| Guardar y salir | guarda lo pendiente de recursos y mundo, sale de la sala y cierra el juego |
+
+- Teclado: ↑/↓ (o W/S) marcan, Enter o Espacio entran y Esc cierra.
+  Mando: Start abre y cierra, la cruceta marca, A entra y B vuelve.
+- Con el menú abierto, el menú se queda con todas las teclas que se
+  aprietan; las que se sueltan siguen de largo (nada queda apretado).
+- Los clics no pasan al mundo y no capturan el mouse.
+- Al pie: la versión y «Buscar actualización» (`distribution.md`).
+- El punto de mira se oculta con el menú abierto (`recursos.md`
+  §5.1.1).
+
+### 13.3 Opciones
+
+Pestañas (`UiChip`, ← y → las cambian). Todo se guarda al soltar en
+`%APPDATA%\alas_del_reino\ajustes.json` (las mismas claves de antes):
+
+- **Gráficos**: calidad (`QualityPicker`, `render_quality.md`) y
+  campo de visión en primera persona.
+- **Sonido**: música y ambiente (`audio.md` §8.4, §9.2).
+- **Controles**: sensibilidad de la cámara, manejar el ave con teclas o
+  con la cámara, invertir cámara, invertir vuelo, «Ver todas las teclas
+  (F1)» y «Valores por defecto».
+- **Accesibilidad**: **tamaño de la interfaz** del 80 % al 140 % (en
+  pasos de 5 %; `UiScale.user` multiplica la escala de la ventana; clave
+  `tamano_interfaz`) y mostrar u ocultar la tarjeta de primeros pasos
+  (F2).
+- **Idioma**: por ahora solo español; lo dice.
+- Esc vuelve a la principal con «Opciones» marcada.
+
+### 13.4 Panel de desarrollo (F4)
+
+- El viajero (estado, altura, velocidad), el selector de ave, la hora
+  del día y los deslizadores de cel shading y acuarela salen **solo con
+  F4** (tecla de desarrollo), arriba a la izquierda. F4 otra vez los
+  esconde. Nunca aparecen al apretar Esc.
+
+### 13.5 Tarjeta de primeros pasos y del circuito
+
+- Más chica: **280** de ancho a 1080 p (antes 340), título en cuerpo y
+  texto en detalle.
+- Al llegar un paso o subpaso (otro título) se ve entera; a los
+  **10 s** se pliega a rótulo, título y teclas, con un `AnimatedSize`.
+- **F2** la oculta (y lo dice al pie); también Opciones › Accesibilidad.
+
+### 13.6 Pruebas
+
+`test/features/menu/pause_menu_test.dart`: entradas y pestañas en
+orden, la pausa solo en solo, Esc abre, vuelve y cierra, las flechas
+dan la vuelta y qué entradas cierran el menú.
+`test/features/menu/pause_menu_view_test.dart`: cerrado no responde a
+clics, abierto muestra las siete entradas, en sala dice que el mundo
+sigue, cada pestaña de Opciones trae lo suyo, y la tarjeta de primeros
+pasos mide 280 y se pliega a los 10 s.
