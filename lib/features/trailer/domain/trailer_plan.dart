@@ -7,14 +7,21 @@ abstract final class TrailerPlan {
   /// Imagen quieta antes de la acción (s).
   static const stillSec = 2.5;
 
-  /// El día en 1.ª persona (s) y cuánto gira la vista (rad) y sube.
-  static const daySec = 4.0;
-  static const dayYaw = 22 * math.pi / 180, dayPitch = -0.06;
+  /// El día en 1.ª persona (s) y cuánto gira la vista (rad) y sube. La
+  /// toma quieta mira [dayYaw] a la izquierda de la montaña; el giro la
+  /// centra.
+  static const daySec = 3.5;
+  static const dayYaw = 14 * math.pi / 180, dayPitch = -0.03;
 
-  /// El timelapse de la noche (s) y las horas: de la tarde dorada a la
-  /// mañana del día siguiente.
-  static const nightSec = 4.0;
+  /// El timelapse (s) y las horas por defecto (v1: de la tarde dorada a
+  /// la mañana; la v2 elige la hora por el sol del lugar).
+  static const nightSec = 4.6;
   static const startHour = 16.85, endHour = 7.4;
+
+  /// La noche del timelapse: del anochecer al alba se le da casi la mitad
+  /// del tiempo (que se note: estrellas), el día pasa rápido.
+  static const duskHour = 19.6, dawnHour = 5.3;
+  static const duskAt = 0.3, dawnAt = 0.74;
 
   /// El ave se llama a los [callAt] s del timelapse (llega cuando
   /// amanece) y la toma la espera hasta [mountWait] s.
@@ -22,26 +29,39 @@ abstract final class TrailerPlan {
 
   /// La subida (s) y la altura sobre el mar a la que se suelta: encima de
   /// la capa alta de nubes (360–510 u, `clouds.md` §12).
-  static const climbSec = 7.0, releaseAboveSea = 560.0;
+  static const climbSec = 11.0, releaseAboveSea = 720.0;
 
   /// Lo que avanza el ave hacia el titán mientras sube (u).
   static const climbReach = 170.0;
 
   /// La caída: cuándo se llama al ave (s desde que te sueltas), el tope
   /// para que te atrape, y de qué a qué distancia se aleja la cámara.
-  static const fallCallAt = 1.6, catchWait = 5.0;
+  static const fallCallAt = 2.4, catchWait = 8.0;
+
+  /// En picada (W) los primeros segundos: cruza la nube alta de abajo. La
+  /// picada del juego llega a 30 u/s (cruzar 300 u tomaba 10 s): en
+  /// [plungeSec] s el guion baja [plungeDrop] u con easing y después
+  /// sigue la física, ya abierto (S, ~8 u/s), y el ave lo atrapa.
+  static const fallDiveSec = 3.4, plungeSec = 3.6, plungeDrop = 280.0;
 
   /// Desde cuándo frena la caída abriéndose (S, la de verdad): en picada
   /// cae casi tan rápido como vuela el ave y no lo alcanza.
-  static const fallBrakeAt = 0.7;
+  static const fallBrakeAt = 3.4;
   static const fallCamFrom = 1.5, fallCamTo = 7.0, fallCamSec = 2.2;
 
   /// La bajada al lago (s) y a qué altura sobre el suelo la suelta el
   /// guion (el resto lo hace el ave).
-  static const descendSec = 5.0, handOffAbove = 2.0;
+  static const descendSec = 7.0, handOffAbove = 2.0;
 
   /// La pesca: carga (s) y lo que dura el plano del lago al final.
   static const chargeSec = 0.9, endShotSec = 2.6;
+
+  /// El cielo de la segunda mitad: más nubes, sin lluvia (la lluvia
+  /// empieza en 0,42, `clima`).
+  static const cloudyIntensity = 0.32;
+
+  /// El clima de la foto «con viento» de `--espejo` (`water.md` §14).
+  static const windyIntensity = 0.8;
 
   /// Cuánto espera el terreno a cargar en el lugar antes de grabar (s).
   static const settleSec = 6.0;
@@ -60,9 +80,63 @@ abstract final class TrailerPlan {
 
   /// La hora del timelapse con [k] 0..1: de [startHour] a [endHour] del
   /// día siguiente, siempre hacia adelante (0–24).
-  static double nightHour(double k) {
-    final span = 24 - startHour + endHour;
-    return (startHour + span * ease(k)) % 24;
+  static double nightHour(double k) => timelapseHour(k, startHour, endHour);
+
+  /// La hora del timelapse con [k] 0..1, de [from] a [to] (del día
+  /// siguiente si hace falta: siempre pasa una noche), siempre hacia
+  /// adelante: rápido de día, despacio de noche ([duskAt]..[dawnAt]), con
+  /// arranque y final suaves (curva cúbica monótona).
+  static double timelapseHour(double k, double from, double to) {
+    var span = (to - from) % 24;
+    if (span < 6) span += 24;
+    final eDusk = (duskHour - from) % 24;
+    final eDawn = eDusk + (dawnHour - duskHour) % 24;
+    final double e;
+    if (eDusk <= 0.5 || eDawn >= span - 0.5) {
+      e = span * ease(k);
+    } else {
+      e = monotone(const [0, duskAt, dawnAt, 1], [0, eDusk, eDawn, span],
+          k.clamp(0.0, 1.0));
+    }
+    return (from + e) % 24;
+  }
+
+  /// Curva cúbica monótona (Fritsch–Carlson) por los puntos ([xs], [ys]),
+  /// con pendiente cero en las puntas.
+  static double monotone(List<double> xs, List<double> ys, double x) {
+    final n = xs.length;
+    final d = [
+      for (var i = 0; i < n - 1; i++)
+        (ys[i + 1] - ys[i]) / (xs[i + 1] - xs[i]),
+    ];
+    final m = List<double>.filled(n, 0);
+    for (var i = 1; i < n - 1; i++) {
+      m[i] = d[i - 1] * d[i] <= 0 ? 0 : (d[i - 1] + d[i]) / 2;
+    }
+    for (var i = 0; i < n - 1; i++) {
+      if (d[i] == 0) {
+        m[i] = m[i + 1] = 0;
+        continue;
+      }
+      final a = m[i] / d[i], b = m[i + 1] / d[i];
+      final h = a * a + b * b;
+      if (h > 9) {
+        final t = 3 / math.sqrt(h);
+        m[i] = t * a * d[i];
+        m[i + 1] = t * b * d[i];
+      }
+    }
+    var i = 0;
+    while (i < n - 2 && x > xs[i + 1]) {
+      i++;
+    }
+    final w = xs[i + 1] - xs[i];
+    final t = ((x - xs[i]) / w).clamp(0.0, 1.0);
+    final t2 = t * t, t3 = t2 * t;
+    return (2 * t3 - 3 * t2 + 1) * ys[i] +
+        (t3 - 2 * t2 + t) * w * m[i] +
+        (-2 * t3 + 3 * t2) * ys[i + 1] +
+        (t3 - t2) * w * m[i + 1];
   }
 
   /// La altura (sobre el mar) de la subida con [k] 0..1, de [from] a
@@ -78,6 +152,9 @@ abstract final class TrailerPlan {
     final e = 1 - math.pow(1 - k.clamp(0.0, 1.0), 2.2).toDouble();
     return from + (to - from) * (0.35 * ease(k) + 0.65 * e);
   }
+
+  /// Cuánto bajó la picada del guion a [t] s de soltarse (u).
+  static double plunge(double t) => plungeDrop * smooth(t / plungeSec);
 
   /// La distancia de la cámara en la caída a [t] s de soltarse.
   static double fallCamDistance(double t) =>

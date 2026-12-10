@@ -694,3 +694,76 @@ Baratos y por semilla.
 - Pruebas: `lily_pads_test.dart` (solo en agua quieta y baja, iguales
   por semilla, pocas flores, se apartan y vuelven, igual a 30 y 60 FPS,
   mallas chicas).
+
+## 14. Lagos que reflejan montes y árboles (2026-12-10, pedido del dueño)
+
+El dueño, viendo el tráiler: «el agua no estaba reflejando nada». El mar
+y los lagos al nivel del mar ya tenían el espejo plano (§5); los **lagos
+de montaña** (`lake.fmat`, `worldgen.md` §13.3) solo reflejaban el
+degradado del cielo.
+
+### 14.1 Técnica: espejo plano en el plano del lago
+
+Se eligió el **reflejo plano** y no el SSR:
+
+- El lago de montaña es un **disco plano** a su nivel: un espejo en ese
+  plano es exacto (ni corrección por curvatura).
+- El SSR solo refleja lo que está en pantalla: el monte cortado por el
+  borde de arriba, los árboles de esta orilla y lo que hay detrás de la
+  cámara no salen, y desde la orilla (la vista del tráiler y de la
+  pesca) eso es buena parte del reflejo; en el mar ya se descartó por
+  eso (`OceanRenderer`). Una marcha corta además se corta en los montes
+  lejanos (el rayo casi rasante recorre cientos de u).
+- El motor ya lo tiene probado en el mar (`PlanarReflectorComponent`).
+
+Cómo:
+
+- `LandmarkRenderer` cuelga las mallas de los lagos de un nodo
+  **`lagos-espejo`** con un `PlanarReflectorComponent` a **½
+  resolución** (`mirrorScale`). Su marco se pone en el centro del **lago
+  cargado más cercano** a su nivel (+Y su arriba); las mallas llevan la
+  transformada inversa, así siguen en coordenadas del mundo. Se elige
+  cada 0,5 s.
+- Una sola captura para todos los lagos: el shader solo la usa en el
+  lago de su plano (`mirror_center`, `mirror_up`, a ±0,6 u); los demás
+  (lejos) reflejan cielo y nubes como antes.
+- La captura no lleva el mar ni las nubes (capas `ocean` y `clouds`, como
+  el espejo del mar): las nubes se calculan en el agua (`CloudReflection`,
+  la misma cuenta que `water.fmat`).
+- Se prende solo con un lago a ≤ **1500 u** de su orilla, la cámara sobre
+  su agua (buceando no) y fuera de **Calidad Baja**. Lejos de los lagos
+  no cuesta nada.
+- `lake.fmat` pasa a `lit` solo porque `planar_reflection` lo exige (va
+  con las entradas de la luz); el color sale entero de `Composite()`.
+
+### 14.2 Aspecto
+
+- **Calma → espejo nítido; viento → roto.** Los rizos crecen con el
+  viento del clima (`WeatherField.wind`, 0..1 → `lake_wind`): amplitud
+  0,006 → 0,05 más un segundo juego cruzado y rápido, y el desvío del
+  espejo de 0,6 a 9 u por unidad de inclinación.
+- **Fresnel** (Schlick, 0,04 de base). Con espejo, piso de 0,35: el agua
+  quieta de acuarela refleja también mirando hacia abajo cerca de la
+  orilla.
+- **Bordes de pantalla:** la captura sigue a la cámara; el espejo se
+  funde al cielo y las nubes de respaldo en el 10 % del borde.
+- **Nubes:** encima de lo que tapa el espejo solo por arriba de ~20° (los
+  montes y árboles quedan debajo).
+- El mar queda como estaba (§5): ya reflejaba orillas y montes, y su
+  reflejo ya se rompe con el oleaje de tormenta (`sea_weather`, las
+  olas crecen y tuercen el espejo).
+
+### 14.3 Calidad Baja
+
+Igual que antes: sin la captura de los lagos (`mirrorAllowed` falso),
+solo cielo, nubes y sol.
+
+### 14.4 Medir y probar
+
+- `--video-trailer <carpeta> --fotos --espejo`: va al lago de montaña
+  con monte al fondo mejor puesto entre los 12 más cercanos, en Alta, y
+  mide 4 s cada uno: con espejo en calma, **sin espejo** y con espejo con
+  viento (clima forzado a 0,8). Fotos `espejo_calma`, `sin_espejo` y
+  `espejo_viento`; los ms de raster (media y p95) en `medidas.txt`.
+- Presupuesto: la captura a ½ resolución, **≤ 2 ms** de raster más que
+  sin espejo; 60 FPS firmes en GTX 1060.

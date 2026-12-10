@@ -286,6 +286,9 @@ Future<void> main(List<String> args) async {
     TrailerDirector.on = true;
     TrailerDirector.dir = argAfter(trailer) ?? frames;
     TrailerDirector.shots = args.contains('--fotos');
+    // `--espejo`: en vez del tráiler, la prueba del espejo de los lagos
+    // (`water.md` §14): fotos en calma, sin espejo y con viento, y sus ms.
+    TrailerDirector.mirrorTest = args.contains('--espejo');
     if (frames != null) {
       TrailerCapture.dir = frames;
       MusicController.capture = true;

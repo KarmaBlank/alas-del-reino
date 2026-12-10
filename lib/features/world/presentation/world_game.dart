@@ -1424,6 +1424,10 @@ class WorldGame {
   /// controles (null: los del teclado).
   FlightInput? Function(double dt)? scriptInput;
 
+  /// Apaga el espejo de los lagos (`water.md` §14): para medir cuánto
+  /// cuesta (`--espejo`).
+  bool lakeMirrorOff = false;
+
   /// La vista a pie al bajarte del ave (true: 1.ª persona). El tráiler la
   /// pone en 3.ª antes de soltarse en el aire (`trailer.md` §3).
   set footFirstPerson(bool v) => _rideCamera.footFirstPerson = v;
@@ -1884,6 +1888,9 @@ class WorldGame {
         time: _time,
       );
     }
+    // El espejo de los lagos: fuera de Calidad Baja (`water.md` §14).
+    _landmarks?.mirrorAllowed =
+        qualityMode.value != QualityMode.low && !lakeMirrorOff;
     _landmarks?.update(
       camera: _cameraPosition,
       dt: step,
@@ -1898,6 +1905,9 @@ class WorldGame {
       rimColor: _sky.skyHorizon * (0.2 + 0.8 * _sky.daylight),
       bounceColor: _bounceColor,
       sunColor: _sky.glowColor,
+      cloudLit: _sky.sunColor * (0.9 * _sky.daylight) + _sky.skyTop * 0.35,
+      cloudShade: _sky.skyBottom * 0.75,
+      wind: _weather?.now.wind ?? 0,
     );
     _lap('escenario');
     _updateGrass(step);

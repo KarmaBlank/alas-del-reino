@@ -29,6 +29,9 @@ solo da los controles y la cámara.
 
 ## 2. El lugar
 
+> **v1.** La v2 (§7, 2026-12-10) cambia el lugar, la subida, la caída
+> y la bajada; esta sección y la §3 quedan como historia.
+
 Antes de grabar, el guion busca **la orilla de un lago** entre los 12
 lagos del atlas (`mountainLake`) más cercanos al inicio (hasta 12 km):
 
@@ -117,3 +120,57 @@ Sonidos que hoy no existen en el mezclador (y por eso no suenan): el
 aleteo y el grito del ave, el chapoteo en el lago y el lanzamiento de la
 caña. Los que sí: la música (día, noche, vuelo), el viento y las ráfagas,
 los pasos y el roce de las hierbas.
+
+## 7. v2: el lago con la montaña (2026-12-10, pedido del dueño)
+
+El dueño: el lugar tiene que ser **un lago con una montaña al fondo** que
+se refleje con los árboles; subir **más lejos**, atravesar las nubes y
+ver el sol; soltarse en la cima, bajar la cámara a mirar el mundo abajo,
+llamar al ave, bajar en picada hacia **ese mismo lago** y pescar pegado
+a la orilla. 35–45 s, la noche corta pero que se note.
+
+### 7.1 El lugar (`lake_view.dart`, `LakeViewFinder`)
+
+- Agua **quieta que refleja**: río o lago al nivel del mar
+  (`water.fmat`, con el espejo del mar; `swell < 0,05`, sin
+  `lakeLevel`). Los lagos de montaña ahora también reflejan
+  (`water.md` §14), pero el del v1 quedaba con el agua sobre la orilla
+  (lo arregla Mundo, `worldgen.md`).
+- Búsqueda en grilla (paso 70 u) alrededor del inicio, hasta 5 km: en
+  cada orilla, 10 direcciones; el viajero a 1,6 u del agua, 0–3 u sobre
+  ella, con la espalda plana. Para cada una, 5 rumbos de mirada.
+- Puntaje: agua abierta delante (45–420 u), **la cumbre más alta** detrás
+  de la otra orilla (el ángulo sobre los ojos, con la caída por la
+  curvatura, hasta 7 km; ≥ 4°), bosque en la otra orilla, menos lejos.
+- Con la semilla 42: a 3,3 km del inicio, montaña de 173 u a 333 u
+  (26° sobre los ojos), 100 u de agua delante, 73 % de bosque enfrente.
+- La hora: el sol **bajo (≈ 13°) y detrás o de costado** de la cámara, de
+  mañana si se puede; la noche termina 1 h 15 min después de esa hora del
+  día siguiente (misma luz).
+
+### 7.2 El guion
+
+| s | Momento | Cómo |
+|---|---|---|
+| 0–2,5 | Quieta | 1.ª persona, sin manos, mirando 14° a la izquierda de la montaña. |
+| 2,5–6 | Día | Giro de 14° que centra la montaña y su reflejo. |
+| 6–10,6 | Noche | Timelapse con curva monótona: el día pasa rápido y de 19:36 a 5:18 se queda casi la mitad del tiempo (estrellas). En plena noche el cielo se carga un poco (clima 0,32: más nubes, sin lluvia). X llama al ave a los 3 s. |
+| 10,6–12 | Montar | La vista sigue al ave; E monta. |
+| 12–23 | Subida | 11 s hasta **720 u** sobre el mar (encima de la capa alta, 350–600). Curva en el plano tierra adentro que da la vuelta y termina mirando al lago (`climb_path.dart`): entre 24 rumbos × 3 alcances × 2 giros, la que más nube cruza (las dos capas, con el viento a su hora) y más nube alta deja bajo la cima, algo a favor del sol. Cámara 9 u detrás; al final baja al horizonte (el mar de nubes) y se tuerce un poco hacia el sol. |
+| 23 | Soltarse | E en la cima. Vista a pie en 3.ª. |
+| 23–31 | Caída | La cámara sube detrás y arriba y se inclina a mirar abajo (el mundo bajo las nubes). Los primeros 3,6 s una picada del guion de 280 u con easing (la física sola, a 30 u/s, no cruza la nube a tiempo; el ave baja lo mismo); después S (se abre) y a los 2,4 s X: el ave lo atrapa (la de verdad; ~8 s). |
+| 31–38 | Bajada | Bézier desde la atrapada pasando 150 u tierra adentro del lugar, a 60 u del suelo, hasta 3,5 u detrás de la orilla: la montaña queda **delante** en la picada. Cámara detrás y arriba del ave, mirando entre ella y la cumbre. Al cielo vuelve el despejado. |
+| 38–45 | Pesca | Se posa (quieta sobre el lugar), E baja, 1.ª persona con la caña; camina hasta el agua (no entra), apunta abajo y lanza (0,9 s). Termina subiendo la vista a la montaña y su reflejo. |
+
+### 7.3 Probado
+
+Hoja de fotos en release (`foto_trailer.ps1`, ahora solo sigue a un
+proceso con su carpeta en la línea de comandos: otra sesión abrió su
+juego en medio y el script se le pegó): ~45 s, 60 FPS de media.
+Pruebas: `trailer_plan_test.dart` (duración 35–45 s, la noche ≥ ¼ del
+timelapse y nunca hacia atrás) y `climb_path_test.dart`.
+
+### 7.4 Sonidos que faltan
+
+El mezclador de Dart no tiene aleteo ni grito del ave, chapoteo ni
+lanzamiento de la caña (§6): siguen sin sonar.
