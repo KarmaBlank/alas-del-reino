@@ -82,6 +82,17 @@ class FightZoneView {
     for (var i = 0; i < maxMarks; i++) {
       _marks.addInstance(_zero, color: vm.Vector4.zero());
     }
+    // Anillos del impacto de los hechizos (§18.31).
+    _rings = InstancedMesh(
+      geometry: _geo(ZoneWallMesh.flatRing(28, 0.72)),
+      material: UnlitMaterial()
+        ..alphaMode = AlphaMode.blend
+        ..baseColorFactor = vm.Vector4(1, 1, 1, 1),
+    );
+    for (var i = 0; i < maxRings; i++) {
+      _rings.addInstance(_zero, color: vm.Vector4.zero());
+      _rg.add(_Ring());
+    }
     for (var i = 0; i < maxSparks; i++) {
       _sparks.addInstance(_zero, color: vm.Vector4.zero());
       _sp.add(_Spark());
@@ -95,20 +106,26 @@ class FightZoneView {
     _sparksNode = _layer('efectos', _sparks);
     _arrowsNode = _layer('flechas', _arrows);
     _trailsNode = _layer('estelas', _trails);
+    _ringsNode = _layer('anillos', _rings);
     root
       ..add(_marksNode)
+      ..add(_ringsNode)
       ..add(_sparksNode)
       ..add(_arrowsNode)
       ..add(_trailsNode);
   }
 
   static const maxMarks = 12, maxSparks = 200, maxArrows = ArrowFlight.maxArrows;
+  static const maxRings = 8;
   static const maxWalls = 2;
   static final _zero = vm.Matrix4.zero();
 
   final Node root = Node(name: 'peleas');
-  late final InstancedMesh _marks, _sparks, _arrows, _trails;
-  late final Node _marksNode, _sparksNode, _arrowsNode, _trailsNode;
+  late final InstancedMesh _marks, _sparks, _arrows, _trails, _rings;
+  late final Node _marksNode, _sparksNode, _arrowsNode, _trailsNode,
+      _ringsNode;
+  final List<_Ring> _rg = [];
+  int _nextRing = 0;
   final Map<int, _Wall> _walls = {};
   final List<_Spark> _sp = [];
   final List<_Arrow> _ar = [];
@@ -270,8 +287,8 @@ class FightZoneView {
   /// tamaño y la apertura; [life], la duración (el golpe cuerpo a cuerpo
   /// usa [hitScale] y [hitLife], §18.16).
   void burst(vm.Vector3 at, vm.Vector3 color,
-      {bool big = false, double scale = 1, double life = 1}) {
-    final n = big ? 40 : 18;
+      {bool big = false, double scale = 1, double life = 1, int? count}) {
+    final n = count ?? (big ? 40 : 18);
     for (var i = 0; i < n; i++) {
       final s = _take();
       s.pos.setFrom(at);
@@ -330,6 +347,84 @@ class FightZoneView {
     }
   }
 
+  /// El anillo de un hechizo (§18.31): se abre plano en [at] (sobre el
+  /// suelo de normal [up]) hasta [radius] u en [time] s y se apaga.
+  void ring(vm.Vector3 at, vm.Vector3 up, vm.Vector3 color,
+      {double radius = 1, double time = 0.45}) {
+    final r = _rg[_nextRing];
+    _nextRing = (_nextRing + 1) % maxRings;
+    r.pos.setFrom(at);
+    r.up.setFrom(up.normalized());
+    r.color.setFrom(color);
+    r
+      ..radius = radius
+      ..life = time
+      ..age = 0;
+  }
+
+  /// La carga (§18.31): [n] motas nacen a [reach] u de [to] y se cierran
+  /// hacia ella en [time] s (llegan apenas antes de apagarse).
+  void gather(vm.Vector3 to, vm.Vector3 color,
+      {int n = 1, double reach = 0.4, double time = 0.35, double size = 0.03}) {
+    for (var i = 0; i < n; i++) {
+      final s = _take();
+      final off = _jitter(1);
+      if (off.length2 < 1e-4) off.setValues(0, 1, 0);
+      off
+        ..normalize()
+        ..scale(reach);
+      s.pos.setFrom(to + off);
+      // Con el freno del aire (×(1 − 1,5·dt)) llega cerca del centro.
+      s.vel.setFrom(off * (-1.35 / time));
+      s
+        ..life = time
+        ..age = 0
+        ..size = size
+        ..near = 0.3
+        ..color.setFrom(color);
+    }
+  }
+
+  /// Motas que suben de [at] por [up] (§18.31): curación, brasas, polvo.
+  /// [fall] > 0: además caen (gotas).
+  void rise(vm.Vector3 at, vm.Vector3 up, vm.Vector3 color,
+      {int n = 12,
+      double spread = 0.5,
+      double speed = 1.2,
+      double fall = 0,
+      double life = 0.9,
+      double size = 0.05}) {
+    final u = up.normalized();
+    for (var i = 0; i < n; i++) {
+      final s = _take();
+      final side = _jitter(spread);
+      side.addScaled(u, -side.dot(u));
+      s.pos.setFrom(at + side * 0.6);
+      s.vel
+        ..setFrom(side)
+        ..addScaled(u, speed * (0.6 + 0.4 * _rng.nextDouble()));
+      s.acc.setFrom(u * -fall);
+      s
+        ..life = life * (0.7 + 0.3 * _rng.nextDouble())
+        ..age = -0.015 * i
+        ..size = size
+        ..color.setFrom(color);
+    }
+  }
+
+  /// Un destello breve y grande en [at] (al soltar un hechizo, §18.31).
+  void flash(vm.Vector3 at, vm.Vector3 color, {double size = 0.3}) {
+    final s = _take();
+    s.pos.setFrom(at);
+    s.vel.setZero();
+    s
+      ..life = 0.12
+      ..age = 0
+      ..size = size
+      ..near = 0.6
+      ..color.setFrom(color);
+  }
+
   /// Chispas donde algo choca con la pared (lanzado desde fuera).
   void fizzle(vm.Vector3 at) => burst(at, vm.Vector3(1.6, 1.4, 0.9));
 
@@ -357,6 +452,7 @@ class FightZoneView {
     final s = _sp[_nextSpark];
     _nextSpark = (_nextSpark + 1) % maxSparks;
     s.near = 1;
+    s.acc.setZero();
     return s;
   }
 
@@ -693,6 +789,7 @@ class FightZoneView {
     _tickDummy(dt);
     _tickProps(dt);
     _tickBanner();
+    _tickRings(dt);
     // Paredes: fundido de la zona y latido suave de las runas.
     final walls = _walls.values.toList()
       ..sort(
@@ -762,7 +859,9 @@ class FightZoneView {
       if (s.age < 0) continue;
       any = true;
       s.pos.addScaled(s.vel, dt);
-      s.vel.scale(1 - 1.5 * dt);
+      s.vel
+        ..scale(1 - 1.5 * dt)
+        ..addScaled(s.acc, dt);
       final t = s.age / s.life;
       // Nunca en la cara de la cámara (§18.6): se achica y se apaga.
       final near = ((s.pos.distanceTo(_camera) - nearNone * s.near) /
@@ -822,6 +921,35 @@ class FightZoneView {
     _trailsNode.visible = trails;
   }
 
+  /// Los anillos (§18.31): se abren rápido al principio y se apagan.
+  void _tickRings(double dt) {
+    var any = false;
+    for (var i = 0; i < maxRings; i++) {
+      final r = _rg[i];
+      if (r.life <= 0) continue;
+      r.age += dt;
+      if (r.age >= r.life) {
+        r.life = 0;
+        _rings.setInstanceTransform(i, _zero);
+        continue;
+      }
+      any = true;
+      final t = r.age / r.life;
+      final open = 1 - (1 - t) * (1 - t) * (1 - t);
+      final rad = math.max(0.02, r.radius * (0.15 + 0.85 * open));
+      _q.setFrom(_orient(r.up));
+      _m.setFromTranslationRotationScale(
+        r.pos + r.up * 0.04,
+        _q,
+        vm.Vector3(rad, 1, rad),
+      );
+      _rings.setInstanceTransform(i, _m);
+      _c.setValues(r.color.x, r.color.y, r.color.z, 0.85 * (1 - t));
+      _rings.setInstanceColor(i, _c);
+    }
+    _ringsNode.visible = any;
+  }
+
   /// Cuánto entra en lo que la clava (u, §18.17).
   static const buried = 0.04;
 
@@ -831,7 +959,8 @@ class FightZoneView {
       (_marksNode.visible ? 1 : 0) +
       (_sparksNode.visible ? 1 : 0) +
       (_arrowsNode.visible ? 1 : 0) +
-      (_trailsNode.visible ? 1 : 0);
+      (_trailsNode.visible ? 1 : 0) +
+      (_ringsNode.visible ? 1 : 0);
 }
 
 class _Wall {
@@ -842,8 +971,17 @@ class _Wall {
   final vm.Vector3 tint;
 }
 
+class _Ring {
+  final vm.Vector3 pos = vm.Vector3.zero(), up = vm.Vector3(0, 1, 0);
+  final vm.Vector3 color = vm.Vector3.zero();
+  double age = 0, life = 0, radius = 1;
+}
+
 class _Spark {
   final vm.Vector3 pos = vm.Vector3.zero(), vel = vm.Vector3.zero();
+
+  /// Aceleración propia (las gotas que caen, §18.31); cero casi siempre.
+  final vm.Vector3 acc = vm.Vector3.zero();
   final vm.Vector3 color = vm.Vector3.zero();
   double age = 0, life = 0, size = 0;
 

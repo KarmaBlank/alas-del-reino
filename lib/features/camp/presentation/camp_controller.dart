@@ -2195,6 +2195,10 @@ class CampController implements InventoryUiModel {
   /// mayor intensidad / distancia² a la cámara, con fundido.
   final LocalLightPicker _lightPicker = LocalLightPicker();
 
+  /// Otras luces breves que piden su lugar entre las 4 (la del impacto de
+  /// un hechizo, `combate.md` §18.31): se llaman cada cuadro.
+  final List<void Function(LocalLightPicker lights)> lightHooks = [];
+
   void _updateLights(double dt) {
     final view = _view;
     if (view == null) return;
@@ -2219,6 +2223,9 @@ class CampController implements InventoryUiModel {
         ..color.setValues(1, 0.58, 0.26)
         ..intensity = byHour(FireLook.fireDay, FireLook.fireNight) *
             FireLook.flicker(_clock + p.position.x);
+    }
+    for (final h in lightHooks) {
+      h(_lightPicker);
     }
     _lightPicker.step(dt, cam);
     view.showLights(_lightPicker.slots);
@@ -2537,6 +2544,10 @@ class CampController implements InventoryUiModel {
   ItemStack? get inHand => _inHand;
   bool get groundedOnFoot => _grounded;
   bool get busy => open.value || _sleepT >= 0;
+
+  /// Salió un hechizo: la luz de la mano de la vista se infla
+  /// (`combate.md` §18.31).
+  void castFlash() => _hands?.castFlash();
 
   /// Deja [count] de [item] sueltos en el suelo bajo [at] (la flecha que
   /// cae en tierra, `combate.md` §18.30): se recogen como los demás.

@@ -5,6 +5,7 @@ import 'package:flutter_scene/scene.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
 import '../../../app/render_layers.dart';
+import '../../combat/domain/spell_look.dart';
 import '../../combat/domain/weapon_pose.dart';
 import '../../resources/domain/chop_swing.dart';
 import '../../resources/domain/pickup_feedback.dart';
@@ -1202,6 +1203,10 @@ class HandView {
     _hasPrev = true;
 
     _spellT += dt;
+    if (_castT >= 0) {
+      _castT += dt;
+      if (_castT >= SpellLook.flashTime) _castT = -1;
+    }
     if (_grabT >= 0) {
       _grabT += dt;
       if (_grabT >= GrabGesture.duration) _grabT = -1;
@@ -1453,14 +1458,68 @@ class HandView {
     final orb = _shownLeft!;
     const s = TravelerBody.scale;
     final flicker = 1 + 0.08 * math.sin(_spellT * 31) * c;
-    final g = (0.75 + 1.3 * c) * flicker;
+    // A carga plena late (§18.31); al soltar, se infla un instante.
+    final full = c >= 0.999 ? 1 + 0.18 * math.sin(_spellT * 12) : 1.0;
+    final g = (0.75 + 1.3 * c) * flicker * full +
+        1.6 * SpellLook.flashScale(_castT);
     orb
       ..position = vm.Vector3(0, (0.012 + 0.01 * b) * s, (0.02 + 0.01 * c) * s)
       ..scale = vm.Vector3(
           s * (g + 3.2 * b), s * (g + 3.2 * b), s * (g * (1 - b) + 0.35 * b));
+    _orbMotes(orb, c * (1 - b), g);
   }
 
   double _spellT = 0;
+
+  /// Desde que salió el último hechizo (s; −1: nada), para el destello.
+  double _castT = -1;
+
+  /// Salió un hechizo (§18.31): la luz de la mano se infla 0,2 s.
+  void castFlash() => _castT = 0;
+
+  /// Las motas de la carga (§18.31): giran alrededor de la luz de la mano
+  /// y se cierran hacia ella con la carga [c]. Usan la malla de la luz
+  /// (su mismo color). [g]: la escala de la luz, para que la órbita no
+  /// crezca con ella.
+  final List<Node> _motes = [];
+  Node? _motesOn;
+
+  @visibleForTesting
+  static const moteCount = 5;
+
+  /// El radio de la órbita de las motas (u del cuerpo, antes de la escala
+  /// del modelo) con la carga [c]: de 0,045 a 0,016.
+  static double moteOrbit(double c) => 0.045 - 0.029 * c.clamp(0.0, 1.0);
+
+  void _orbMotes(Node orb, double c, double g) {
+    if (!identical(_motesOn, orb)) {
+      for (final m in _motes) {
+        m.parent?.remove(m);
+      }
+      _motes.clear();
+      for (var i = 0; i < moteCount; i++) {
+        final m = Node(name: 'mota', mesh: orb.mesh)
+          ..shadowCastingMode = ShadowCastingMode.off
+          ..layers = orb.layers;
+        _motes.add(m);
+        orb.add(m);
+      }
+      _motesOn = orb;
+    }
+    final on = c > 0.02;
+    final r = moteOrbit(c) / math.max(0.3, g);
+    final spin = _spellT * (3 + 9 * c);
+    for (var i = 0; i < _motes.length; i++) {
+      final m = _motes[i]..visible = on;
+      if (!on) continue;
+      final a = spin + i * 2 * math.pi / _motes.length;
+      final tilt = math.sin(a * 0.5 + i) * 0.6;
+      m
+        ..position = vm.Vector3(math.cos(a) * r, math.sin(tilt) * r * 0.5,
+            math.sin(a) * r)
+        ..scale = vm.Vector3.all((0.22 + 0.12 * c) / math.max(0.3, g));
+    }
+  }
 
   /// La izquierda sobre el pomo del arma de la derecha (el mandoble,
   /// §17.2): misma orientación, un poco más atrás en el mango.

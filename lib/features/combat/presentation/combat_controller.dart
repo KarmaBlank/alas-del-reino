@@ -9,6 +9,8 @@ import 'package:vector_math/vector_math.dart' as vm;
 import '../../../core/session/test_mode.dart';
 import '../../audio/domain/sfx_rules.dart';
 import '../../audio/presentation/game_sounds.dart';
+import '../../camp/domain/local_lights.dart';
+import '../../flight/presentation/follow_camera.dart';
 import '../../camp/presentation/camp_controller.dart';
 import '../../coop/presentation/coop_controller.dart';
 import '../../creatures/domain/body/creature_body.dart';
@@ -49,6 +51,7 @@ import '../domain/melee.dart';
 import '../domain/mount_controls.dart';
 import '../domain/mount_guard.dart';
 import '../domain/mount_moves.dart';
+import '../domain/spell_look.dart';
 import '../domain/spells.dart';
 import '../domain/surrender.dart';
 import '../domain/training_dummy.dart';
@@ -61,6 +64,7 @@ import '../domain/weapons.dart';
 import '../domain/wild_strike.dart';
 import '../domain/wild_moves.dart';
 import 'arrow_photo.dart';
+import 'spell_photo.dart';
 import 'bow_photo.dart';
 import 'combat_hud.dart';
 import 'fight_zone_view.dart';
@@ -114,6 +118,7 @@ class CombatController implements DuelHost {
       ..extraTags = _tags
       ..noFights = _peaceful;
     game.scene.add(view.root);
+    camp.lightHooks.add(_spellLightsFor);
     _load();
   }
 
@@ -650,6 +655,35 @@ class CombatController implements DuelHost {
         }
       },
     );
+  }
+
+  /// `--foto-hechizos` (§18.31): cada hechizo en carga, disparo e
+  /// impacto, con el bastón en la mano.
+  void _spellPhotoTick(double dt) {
+    if (camp.hudVisible.value) camp.hudVisible.value = false;
+    SpellPhoto.tick(dt, start: (shot) {
+      final inv = camp.inventory;
+      if (inv.count(CombatItems.baston) == 0) inv.add(CombatItems.baston, 1);
+      final slot = inv.bringToBar(CombatItems.baston,
+          swapWith: () => camp.selected.value);
+      if (slot != null) camp.select(slot);
+      spell = shot.spell;
+      spellHand.cooldowns.clear();
+      mana.value = Mana.max;
+      game.health.value = game.health.tuning.max;
+      // La cámara: arriba del todo y de ahí a la altura del paso.
+      final flip = FollowCamera.invertY ? -1.0 : 1.0;
+      game
+        ..look(0, -1e5 * flip)
+        ..look(0, (shot.pitch + 1.45) / FollowCamera.sensitivity * flip);
+      if (shot.third) {
+        game.zoom(1);
+      } else {
+        game
+          ..zoom(-40)
+          ..zoom(-1);
+      }
+    });
   }
 
   /// `--foto-flecha` (§18.30, `fuego.md`): la flecha con física, lo que
@@ -1768,6 +1802,7 @@ class CombatController implements DuelHost {
     _clock += dt;
     if (BowPhoto.on) _photoTick(dt);
     if (ArrowPhoto.on) _arrowPhotoTick(dt);
+    if (SpellPhoto.on) _spellPhotoTick(dt);
     game
       ..walkScale = _riding ? 1 : walkFactor
       ..fallScale = equipment.fallFactor;
@@ -1892,6 +1927,7 @@ class CombatController implements DuelHost {
     for (final b in bolts.bolts) {
       view.trail(b.position, spellColor(b.spell),
           size: 0.09 + 0.05 * b.charge, core: spellCore(b.spell));
+      _boltTrail(b.position, b.spell);
     }
     final aiming = w.isBow && !_mountFights;
     if (!aiming) _aiming = false;
@@ -2037,7 +2073,7 @@ class CombatController implements DuelHost {
       if (!f.finished) _syncPositions(f);
     }
     final w = melee.weapon;
-    final attack = _attackHeld || _attackTap;
+    final attack = SpellPhoto.attack ?? (_attackHeld || _attackTap);
     _attackTap = false;
     if (_mountFights || !w.isCaster) {
       mana.step(dt);
@@ -2761,7 +2797,7 @@ class CombatController implements DuelHost {
   List<SpellDef> get knownSpells => [
     for (final s in Spells.all)
       if (s.kind != SpellKind.defense &&
-          Spells.activeIds.contains(s.id) &&
+          (SpellPhoto.on || Spells.activeIds.contains(s.id)) &&
           (TestMode.on || camp.inventory.count(s.scroll) > 0))
         s,
   ];
@@ -2827,6 +2863,7 @@ class CombatController implements DuelHost {
       ..burst(at, spellColor(s), big: big)
       ..burst(at, spellCore(s));
     if (s?.id == Spells.tierra) view.burst(at, vm.Vector3(0.62, 0.58, 0.5), big: true);
+    if (s != null) _spellImpact(at, s);
   }
 
   static SfxKind _spellSound(SpellDef s) => switch (s.id) {
@@ -2841,6 +2878,8 @@ class CombatController implements DuelHost {
 
   /// Cada cuadro: el aura, la caída lenta y las chispas de la carga.
   void _tickSpells(double dt) {
+    _tickSpellLights(dt);
+    _gatherCharge(dt);
     if (auraLeft > 0) {
       auraLeft = math.max(0, auraLeft - dt);
       if (auraLeft <= 0 || aura <= 0) {
@@ -2954,7 +2993,11 @@ class CombatController implements DuelHost {
             eye + look * Spells.boltRange;
         view.bolt(hand, at, color, time: 0.06);
         view.bolt(hand, at, spellCore(s), time: 0.05);
-        if (key != null) _spellHit(key, s, c.charge, at);
+        if (key != null) {
+          _spellHit(key, s, c.charge, at);
+        } else {
+          _spellImpact(at, s);
+        }
       case Spells.tierra:
         // Cono de 60° y 5 u: empuja y quiebra.
         for (final t in _candidates(eye, Spells.quakeRange + 1)) {
@@ -2980,8 +3023,125 @@ class CombatController implements DuelHost {
       return;
     }
     GameSounds.combat(_spellSound(s), pitch: 0.9 + 0.2 * c.charge);
-    _kick(0.008, 0.012 + 0.01 * c.charge);
-    view.trail(hand, color, size: 0.05);
+    // El destello del disparo (§18.31): núcleo grande y breve, unas
+    // chispas, la luz de la mano que se infla y un retroceso que crece
+    // con la carga.
+    final (side, lift) = SpellLook.kick(c.charge);
+    _kick(side, lift);
+    view
+      ..flash(hand, spellCore(s), size: 0.22 + 0.14 * c.charge)
+      ..burst(hand, color,
+          scale: 0.45, life: 0.5, count: SpellLook.flashSparks)
+      ..trail(hand, color, size: 0.05);
+    camp.castFlash();
+    // Los que no viajan muestran su efecto donde caen (§18.31).
+    switch (s.id) {
+      case Spells.impulso || Spells.caidaLenta || Spells.pasoFugaz ||
+            Spells.curar || Spells.aura:
+        _spellImpact(_myPos, s);
+      default:
+    }
+  }
+
+  /// La estela propia del elemento (§18.31), una mota por cuadro y
+  /// proyectil: brasas que suben, escarcha, gotas.
+  void _boltTrail(vm.Vector3 at, SpellDef s) {
+    final look = SpellLook.of(s.id);
+    if (look == null) return;
+    final up = at.normalized();
+    switch (look.shape) {
+      case SpellShape.fire:
+        view.rise(at, up, vm.Vector3(1.4, 0.55, 0.08),
+            n: 1, spread: 0.08, speed: 0.7, life: 0.5, size: 0.035);
+      case SpellShape.ice:
+        view.rise(at, up, vm.Vector3(0.85, 1.15, 1.4),
+            n: 1, spread: 0.05, speed: 0, life: 0.45, size: 0.03);
+      case SpellShape.water:
+        view.rise(at, up, spellCore(s),
+            n: 1, spread: 0.15, speed: 0.3, fall: 5, life: 0.5, size: 0.035);
+      default:
+    }
+  }
+
+  /// La carga en 3.ª persona (§18.31): motas del color que caen hacia la
+  /// luz de la mano del cuerpo, más seguido cuanto más cargada.
+  double _gatherDue = 0;
+
+  void _gatherCharge(double dt) {
+    if (!spellHand.charging || game.firstPersonAmount > 0.5) {
+      _gatherDue = 0;
+      return;
+    }
+    final orb = camp.campView?.bodyOrb;
+    if (orb == null || orb.parent == null) return;
+    _gatherDue += dt * SpellLook.chargeRate(spellHand.charge);
+    if (_gatherDue < 1) return;
+    final n = _gatherDue.floor();
+    _gatherDue -= n;
+    final at = orb.globalTransform.getTranslation();
+    view.gather(at, spellColor(_chosen), n: n);
+  }
+
+  /// El impacto de [s] en [at] (§18.31): el anillo, las motas de su
+  /// elemento y una luz breve.
+  void _spellImpact(vm.Vector3 at, SpellDef s) {
+    final look = SpellLook.of(s.id);
+    if (look == null) return;
+    final up = at.normalized();
+    final color = spellColor(s), core = spellCore(s);
+    view.ring(at, up, color, radius: look.ring, time: look.ringTime);
+    final n = look.motes;
+    switch (look.shape) {
+      case SpellShape.fire:
+        view.rise(at, up, vm.Vector3(1.4, 0.6, 0.1),
+            n: n, spread: 0.5, speed: 1.8, life: 0.9, size: 0.045);
+      case SpellShape.ice:
+        view.rise(at, up, vm.Vector3(0.85, 1.15, 1.4),
+            n: n, spread: 1.4, speed: 1.6, fall: 4, life: 0.6, size: 0.04);
+      case SpellShape.water:
+        view.rise(at, up, core,
+            n: n, spread: 0.8, speed: 2.6, fall: 7, life: 0.8, size: 0.045);
+      case SpellShape.zap:
+        view
+          ..flash(at, vm.Vector3(1.4, 1.4, 1.4), size: 0.6)
+          ..rise(at, up, core,
+              n: n, spread: 1.6, speed: 0.4, life: 0.3, size: 0.03);
+      case SpellShape.earth:
+        view.rise(at, up, vm.Vector3(0.62, 0.58, 0.5),
+            n: n, spread: 1.0, speed: 0.9, fall: 1.5, life: 1.0, size: 0.08);
+      case SpellShape.heal || SpellShape.ward:
+        view.rise(at, up, color,
+            n: n, spread: 0.3, speed: 1.3, life: 1.2, size: 0.04);
+      case SpellShape.wind:
+        view.rise(at, up, vm.Vector3(1.2, 1.4, 1.5),
+            n: n, spread: 0.9, speed: 1.6, life: 0.5, size: 0.035);
+    }
+    if (look.light > 0) {
+      if (_spellLights.length >= 2) _spellLights.removeAt(0);
+      _spellLights.add(_SpellLight(at.clone(), color, look.light, look.lightTime));
+    }
+  }
+
+  /// Las luces breves de los impactos (≤ 2, §18.31).
+  final List<_SpellLight> _spellLights = [];
+
+  void _tickSpellLights(double dt) {
+    for (final l in _spellLights) {
+      l.age += dt;
+    }
+    _spellLights.removeWhere((l) => l.age >= l.life);
+  }
+
+  void _spellLightsFor(LocalLightPicker lights) {
+    for (final l in _spellLights) {
+      final k = 1 - l.age / l.life;
+      final m = math.max(1e-3, math.max(l.color.x, math.max(l.color.y, l.color.z)));
+      lights.ask(l)
+        ..position.setFrom(l.at + l.at.normalized() * 0.3)
+        ..range = l.range
+        ..color.setValues(l.color.x / m, l.color.y / m, l.color.z / m)
+        ..intensity = 10 * k;
+    }
   }
 
   /// La pieza de práctica en la mira a menos de [range] (la más cerca).
@@ -3068,6 +3228,7 @@ class CombatController implements DuelHost {
         _sendSpell(s, charge, zoneId: f.zone.id);
       }
       view.burst(at, spellColor(s), big: true);
+      _spellImpact(at, s);
       return true;
     }
     // Fuera de pelea: Sanar repone su aguante guardado; Vigor no sirve.
@@ -3095,6 +3256,7 @@ class CombatController implements DuelHost {
     }
     _save();
     view.burst(at, spellColor(s), big: true);
+    _spellImpact(at, s);
     return true;
   }
 
@@ -3127,6 +3289,7 @@ class CombatController implements DuelHost {
     if (key == null) {
       _spellBurst(h.at, s);
       GameSounds.combat(_spellSound(s), gain: 0.5, pitch: 1.2);
+      if (s.id == Spells.fuego) igniteAt?.call(h.at);
       return;
     }
     if (onExtraArrowHit?.call(key, h.at) ?? false) return;
@@ -4298,4 +4461,12 @@ class _Prop {
       (kind == PropKind.target ? PropLook.targetY : TrainingDummy.center);
   double get radius =>
       kind == PropKind.target ? PropLook.targetRadius : TrainingDummy.radius;
+}
+
+/// Una luz breve del impacto de un hechizo (§18.31).
+class _SpellLight {
+  _SpellLight(this.at, this.color, this.range, this.life);
+  final vm.Vector3 at, color;
+  final double range, life;
+  double age = 0;
 }

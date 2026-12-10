@@ -2791,3 +2791,76 @@ hacia arriba completamente, la línea sigue saliendo de frente».
   - la criatura delante del árbol se lleva la flecha;
   - se prende al pasar por fuego;
   - las clavadas se guardan y vuelven.
+
+### 18.31 Hechizos que se leen de un vistazo (pedido del dueño, 2026-12-09)
+
+El dueño: «a los hechizos ponles efectos más claros y más convincentes.
+Que se note que estás lanzando un hechizo». Antes había chispas sueltas
+al soltar, la luz de la mano crecía con la carga y el impacto era un
+estallido de chispas.
+
+Ahora cada hechizo tiene cinco momentos. Cada uno con su color y su
+forma (`SpellLook`, `combat/domain/spell_look.dart`):
+
+1. **Pose y mano encendida.**
+   - **3.ª persona:** como hasta ahora, la izquierda sube con la luz
+     (`BodyArms`).
+   - **1.ª persona:** la luz de la mano (`HandView._spell`) late más
+     fuerte a carga plena.
+2. **Carga.** El color del elemento se junta en la mano:
+   - **1.ª persona:** motas (`HandView`, 5 motas) giran alrededor de la
+     luz y se cierran hacia ella a medida que carga; a carga plena giran
+     rápido y pegadas.
+   - **3.ª persona:** motas del mundo (`FightZoneView.gather`) caen
+     hacia la luz del cuerpo desde 0,4 u. Son unas 12 por segundo al
+     empezar y 30 a carga plena.
+   - **Pendiente:** el coop no manda la carga, así que los demás todavía
+     no la ven.
+3. **Disparo.**
+   - Un destello en la mano: el núcleo grande y breve (0,12 s) más 6
+     chispas.
+   - En la vista, la luz de la mano se infla al soltar
+     (`HandView.castFlash`, 0,2 s).
+   - Un retroceso de cámara mayor que antes, que crece con la carga.
+   - El sonido del elemento, como antes.
+4. **Proyectil.** La estela del núcleo (§17.6.2) más una estela propia
+   del elemento:
+   - **fuego:** brasas que suben;
+   - **hielo:** escarcha clara;
+   - **agua:** gotas;
+   - **rayo:** destello en la línea, como antes.
+5. **Impacto.** El estallido de antes, más:
+   - un **anillo** que se abre plano sobre el suelo
+     (`FightZoneView.ring`, ≤ 8 a la vez, 1 draw);
+   - **motas** propias del elemento;
+   - una **luz breve** del color (`CampController.lightHooks`, entre las
+     4 luces de siempre).
+
+| Hechizo | Forma | Anillo (u, s) | Luz (alcance, s) | Extra |
+|---|---|---|---|---|
+| Bola de fuego | fuego | 1,3 · 0,45 | 6 · 0,4 | brasas que suben; en el suelo **prende el pasto** (`fuego.md`) |
+| Lanza de hielo | hielo | 1,0 · 0,4 | 5 · 0,3 | astillas claras |
+| Ola (agua) | agua | 1,6 · 0,55 | 4 · 0,3 | gotas que suben y caen |
+| Rayo | rayo | 0,9 · 0,25 | 7 · 0,15 | destello blanco grande en el blanco |
+| Puño de tierra | tierra | 2,0 · 0,6 | — | polvo claro |
+| Curar, Sanar | curación | 1,1 · 0,7 | 4 · 0,5 | motas verdes que suben en columna |
+| Vigor, Aura | guarda | 1,1 · 0,7 | 4 · 0,5 | motas doradas que suben |
+| Impulso, Paso fugaz, Caída lenta | viento | 0,9 · 0,35 | — | — |
+
+**Presupuesto:**
+- todo sale de las chispas de siempre (tope 200, 1 draw) y de los
+  anillos (tope 8, 1 draw);
+- un hechizo suma a lo más 60 chispas (carga 30/s, impacto ≤ 60) y una
+  luz;
+- `spell_look_test` comprueba los topes;
+- < 0,3 ms por hechizo.
+
+**Más:**
+- la Bola de fuego que cae al suelo prende el pasto (`fuego.md`);
+- con `--foto-hechizos` se pueden lanzar también los del catálogo que
+  todavía no se aprenden (fuego, hielo, tierra), solo para las fotos.
+
+**Fotos:**
+- `--foto-hechizos` saca cada hechizo activo en 1.ª persona en sus tres
+  momentos: `<id>_carga`, `<id>_disparo` e `<id>_impacto`;
+- la bola de fuego, también en 3.ª persona.

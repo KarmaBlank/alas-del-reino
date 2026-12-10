@@ -15,6 +15,7 @@ import 'features/colossi/presentation/colossus_controller.dart';
 import 'features/colossi/presentation/colossus_view.dart';
 import 'features/combat/presentation/arrow_photo.dart';
 import 'features/combat/presentation/bow_photo.dart';
+import 'features/combat/presentation/spell_photo.dart';
 import 'features/coop/presentation/coop_controller.dart';
 import 'features/race/presentation/race_controller.dart';
 import 'features/scenery/data/plant_generator.dart';
@@ -77,6 +78,13 @@ Future<void> main(List<String> args) async {
   final arrow = args.indexOf('--foto-flecha');
   if (arrow >= 0 && arrow + 1 < args.length) {
     ArrowPhoto.dir = args[arrow + 1];
+    TestMode.on = true;
+  }
+  // `--foto-hechizos <carpeta>`: cada hechizo en carga, disparo e
+  // impacto (`combate.md` §18.31).
+  final spells = args.indexOf('--foto-hechizos');
+  if (spells >= 0 && spells + 1 < args.length) {
+    SpellPhoto.dir = args[spells + 1];
     TestMode.on = true;
   }
   final arms = args.indexOf('--foto-armas');

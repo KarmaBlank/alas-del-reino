@@ -160,4 +160,30 @@ abstract final class ZoneWallMesh {
     }
     return m;
   }
+
+  /// Anillo plano de radio 1 (el impacto de un hechizo, `combate.md`
+  /// §18.31): de [inner] a 1, opaco en el medio de la banda y suave en
+  /// los dos bordes.
+  static WallArrays flatRing(int segments, double inner) {
+    final m = WallArrays();
+    final mid = (1 + inner) / 2;
+    for (var k = 0; k < segments; k++) {
+      final t = k * 2 * math.pi / segments;
+      final c = math.cos(t), s = math.sin(t);
+      for (final (r, a) in [(inner, 0.0), (mid, 1.0), (1.0, 0.0)]) {
+        m.pos.addAll([c * r, 0, s * r]);
+        m.nrm.addAll([0, 1, 0]);
+        m.col.addAll([1, 1, 1, a]);
+      }
+    }
+    for (var k = 0; k < segments; k++) {
+      final a = k * 3, b = ((k + 1) % segments) * 3;
+      for (var j = 0; j < 2; j++) {
+        // Las dos caras: se ve desde arriba y desde abajo.
+        m.idx.addAll([a + j, b + j, a + j + 1, b + j, b + j + 1, a + j + 1]);
+        m.idx.addAll([a + j, a + j + 1, b + j, b + j, a + j + 1, b + j + 1]);
+      }
+    }
+    return m;
+  }
 }
