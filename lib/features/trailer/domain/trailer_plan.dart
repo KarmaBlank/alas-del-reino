@@ -53,6 +53,10 @@ abstract final class TrailerPlan {
   /// guion (el resto lo hace el ave).
   static const descendSec = 7.0, handOffAbove = 2.0;
 
+  /// La cámara fija del final de la bajada: a esta altura sobre la orilla
+  /// (u), bajo las copas de los árboles.
+  static const shoreEye = 2.0;
+
   /// La pesca: carga (s) y lo que dura el plano del lago al final.
   static const chargeSec = 0.9, endShotSec = 2.6;
 

@@ -726,6 +726,9 @@ class TrailerDirector {
     final right = toLake.cross(up0)..normalize();
     var endDir = (spot?.stand ?? _from).normalized();
     if (spot != null) {
+      // Detrás de la orilla (a un costado, donde la orilla se curva, el
+      // viajero bajaba al agua): la cámara fija del final mira el lago y
+      // el ave se posa a su espalda.
       for (final (back, side) in const [(3.5, 1.5), (3.5, -1.5), (5.0, 0.0)]) {
         final p = spot.stand - toLake * back + right * side;
         final d = p.normalized();
@@ -881,7 +884,8 @@ class TrailerDirector {
   void _blendCamera(double dt) {
     final active = _beat == _Beat.climb ||
         _beat == _Beat.fall ||
-        _beat == _Beat.descend;
+        _beat == _Beat.descend ||
+        (_beat == _Beat.land && !_did1);
     final want = active ? 1.0 : 0.0;
     _override = want > _override
         ? math.min(want, _override + dt / 0.9)
@@ -921,7 +925,9 @@ class TrailerDirector {
     } else {
       // El rumbo, suave; al final, el del lago (cerca del suelo el de la
       // posición se volvía inestable y la cámara quedaba mirando al cielo).
-      final kd = (_t / TrailerPlan.descendSec).clamp(0.0, 1.0);
+      final kd = _beat == _Beat.land
+          ? 1.0
+          : (_t / TrailerPlan.descendSec).clamp(0.0, 1.0);
       final want = _descHeading.length2 > 0.5 ? _descHeading : _flat;
       final end = TrailerPlan.smooth((kd - 0.75) / 0.2);
       final target = _flatTo(up, want * (1 - end) + _flat * end);
@@ -930,8 +936,7 @@ class TrailerDirector {
         ..add((target - h)..scale(1 - math.exp(-3 * dt)))
         ..setFrom(_flatTo(up, h));
       final heading = h;
-      // Al acercarse al suelo sube sobre las copas (pasaba entre hojas).
-      off = heading * -10 + up * (3.2 + 7 * end);
+      off = heading * -10 + up * 3.2;
       final eye = r + off;
       final toBird = (r + up * 0.8 - eye)..normalize();
       final peak = _peak;
@@ -939,6 +944,23 @@ class TrailerDirector {
           ? toBird
           : ((peak - eye).normalized() * 0.45 + toBird * 0.55)
         ..normalize();
+      // El final: la cámara baja a la orilla, a la altura de la cabeza,
+      // mirando el lago y la montaña, y ahí espera al viajero (detrás del
+      // ave, entre los árboles de la orilla, solo se veían hojas).
+      final spot = _spot;
+      final fix = TrailerPlan.smooth((kd - 0.68) / 0.22);
+      if (spot != null && fix > 0) {
+        final sup = spot.stand.normalized();
+        final look = _view?.look ?? _flatTo(sup, spot.lake - spot.stand);
+        final eyeAt = sup *
+                (_game.flightWorld.surfaceRadius(sup) + TrailerPlan.shoreEye) -
+            look * 1.2;
+        off = off * (1 - fix) + (eyeAt - r) * fix;
+        final toIt = (r + up * 0.6 - eyeAt)..normalize();
+        final calm = (look + sup * 0.05)..normalize();
+        final see = (toIt * 0.4 + calm * 0.6)..normalize();
+        view = (view * (1 - fix) + see * fix)..normalize();
+      }
       // Nunca más de ~8° hacia arriba: la montaña y el lago en cuadro.
       final rise = view.dot(up);
       if (rise > 0.14) view = (view - up * (rise - 0.14))..normalize();

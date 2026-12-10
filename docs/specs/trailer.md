@@ -159,8 +159,8 @@ a la orilla. 35–45 s, la noche corta pero que se note.
 | 12–23 | Subida | 11 s hasta **720 u** sobre el mar (encima de la capa alta, 350–600). Curva en el plano tierra adentro que da la vuelta y termina mirando al lago (`climb_path.dart`): entre 24 rumbos × 3 alcances × 2 giros, la que más nube cruza (las dos capas, con el viento a su hora) y más nube alta deja bajo la cima, algo a favor del sol. Cámara 9 u detrás; al final baja al horizonte (el mar de nubes) y se tuerce un poco hacia el sol. |
 | 23 | Soltarse | E en la cima. Vista a pie en 3.ª. |
 | 23–31 | Caída | La cámara sube detrás y arriba y se inclina a mirar abajo (el mundo bajo las nubes). Los primeros 3,6 s una picada del guion de 280 u con easing (la física sola, a 30 u/s, no cruza la nube a tiempo; el ave baja lo mismo); después S (se abre) y a los 2,4 s X: el ave lo atrapa (la de verdad; ~8 s). |
-| 31–38 | Bajada | Bézier desde la atrapada pasando 150 u tierra adentro del lugar, a 60 u del suelo, hasta 3,5 u detrás de la orilla: la montaña queda **delante** en la picada. Cámara detrás y arriba del ave, mirando entre ella y la cumbre. Al cielo vuelve el despejado. |
-| 38–45 | Pesca | Se posa (quieta sobre el lugar), E baja, 1.ª persona con la caña; camina hasta el agua (no entra), apunta abajo y lanza (0,9 s). Termina subiendo la vista a la montaña y su reflejo. |
+| 31–38 | Bajada | Bézier desde la atrapada pasando 150 u tierra adentro del lugar, a 60 u del suelo, hasta 3,5 u detrás de la orilla: la montaña queda **delante** en la picada. Cámara detrás y arriba del ave, mirando entre ella y la cumbre (como mucho ~8° hacia arriba); desde el 68 % baja a la orilla, a 2 u del suelo, mirando el lago y la montaña, y ahí espera hasta que el viajero se baja (detrás del ave, entre los árboles de la orilla, solo se veían hojas). Al cielo vuelve el despejado. |
+| 38–45 | Pesca | Se posa 3,5 u detrás de la orilla (quieta sobre el lugar; a un costado el viajero bajaba al agua), E baja, 1.ª persona con la caña; camina hasta el agua (no entra), apunta abajo y lanza (0,9 s). Termina subiendo la vista a la montaña y su reflejo. |
 
 ### 7.3 Probado
 
