@@ -109,9 +109,12 @@ void main() {
     });
 
     test('lo que da cada material se puede volver a poner', () {
+      // Las menas (§14) no se ponen: sus objetos se funden o van a la
+      // obra (`estaciones.md` §2).
+      const ores = {DigMaterial.copper, DigMaterial.iron, DigMaterial.crystal};
       for (final m in DigMaterial.values) {
         final item = DigRules.yieldOf(m);
-        if (item == null) continue;
+        if (item == null || ores.contains(m)) continue;
         expect(DigItems.isBlock(item), isTrue, reason: item);
         expect(Items.isKnown(item), isTrue, reason: item);
       }

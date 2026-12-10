@@ -1,0 +1,167 @@
+import 'dart:math' as math;
+
+import 'package:alas_del_reino/features/digging/domain/dig_caves.dart';
+import 'package:alas_del_reino/features/digging/domain/dig_ops.dart';
+import 'package:alas_del_reino/features/digging/domain/voxel_grid.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:vector_math/vector_math.dart';
+
+/// Las cuevas (`picar.md` §13): gusanos de esferas picadas, iguales en
+/// todas las máquinas por semilla, que entran por una ladera y nunca pasan
+/// la roca dura ni bajan al mar.
+void main() {
+  const sea = 12500.0;
+
+  // Lomas de 20 u de alto cada ~90 u, 40 u sobre el mar.
+  double ground(Vector3 d) {
+    final x = d.x * sea, z = d.z * sea, y = d.y * sea;
+    return sea + 40 + 20 * math.sin(x / 15) * math.cos(z / 13 + y / 17);
+  }
+
+  /// Todas las cuevas de una franja de regiones de la cara 0.
+  List<DigCave> sample(int seed) => [
+        for (var a = 20; a < 28; a++)
+          for (var b = 20; b < 28; b++)
+            ?DigCaves.caveOf(seed, (0, a, b), ground, sea),
+      ];
+
+  final caves = sample(7);
+
+  test('hay cuevas, y la misma semilla arma las mismas', () {
+    expect(caves.length, inInclusiveRange(10, 54));
+    final again = sample(7);
+    expect(again.length, caves.length);
+    for (var k = 0; k < caves.length; k++) {
+      expect(again[k].ops, caves[k].ops);
+    }
+    final other = sample(8);
+    expect(other.map((c) => c.region).toSet(),
+        isNot(caves.map((c) => c.region).toSet()));
+  });
+
+  test('ninguna esfera pasa la roca dura ni baja al mar', () {
+    for (final c in caves) {
+      expect(c.ops.length, greaterThan(20));
+      for (final op in c.ops) {
+        final d = op.center.normalized();
+        final bottom = op.center.length - op.radius;
+        expect(ground(d) - bottom, lessThanOrEqualTo(DigOps.maxDepth + 1e-6),
+            reason: 'fondo bajo la roca dura en ${c.region}');
+        expect(bottom, greaterThanOrEqualTo(sea + DigCaves.seaGap - 1e-6));
+      }
+    }
+  });
+
+  test('la boca abre la ladera y el túnel es continuo', () {
+    for (final c in caves) {
+      final first = c.ops.first;
+      final g = ground(first.center.normalized());
+      // La primera esfera asoma sobre el suelo: hay boca.
+      expect(first.center.length + first.radius, greaterThan(g));
+      // Cada esfera toca la anterior (salvo donde nace la rama).
+      var breaks = 0;
+      for (var k = 1; k < c.ops.length; k++) {
+        final a = c.ops[k - 1], b = c.ops[k];
+        if (a.center.distanceTo(b.center) > (a.radius + b.radius) * 0.9) {
+          breaks++;
+        }
+      }
+      expect(breaks, lessThanOrEqualTo(2), reason: '${c.region}');
+    }
+  });
+
+  test('adentro se camina y se pica: aire en el túnel, piedra a 12 u', () {
+    for (final c in caves.take(5)) {
+      final mid = c.ops[c.ops.length ~/ 3];
+      final d = mid.center.normalized();
+      final g = ground(d);
+      final ops = c.ops;
+      // En el centro del túnel, aire; bajo el piso, roca.
+      expect(DigOps.densityWith(g, mid.x, mid.y, mid.z, ops), lessThan(0));
+      // El piso: la primera roca bajo el centro (las esferas se
+      // solapan, el piso puede estar un poco más abajo que una sola).
+      double dens(double r) =>
+          DigOps.densityWith(g, d.x * r, d.y * r, d.z * r, ops);
+      final floor = DigOps.surfaceBelow(
+          dens, mid.center.length, g - DigOps.maxDepth - 0.6);
+      expect(floor, isNotNull);
+      expect(mid.center.length - floor!, lessThan(mid.radius * 2));
+      // Picar el piso de la cueva se puede salvo que ya sea la roca dura
+      // (el fondo de las cuevas hondas, §3.1).
+      final hit = floor - 0.08;
+      expect(DigOps.carveAt(d * hit, g) == null,
+          g - hit >= DigOps.maxDepth + 0.05);
+      expect(g - floor, lessThanOrEqualTo(DigOps.maxDepth + 0.05));
+    }
+  });
+
+  test('las regiones cercanas incluyen la propia y se arman rápido', () {
+    final p = VoxelGrid.direction(0, -1 + 24.5 * 2 / DigCaves.regions,
+            -1 + 24.5 * 2 / DigCaves.regions) *
+        sea;
+    final rs = DigCaves.regionsNear(p, 150);
+    expect(rs, contains(DigCaves.regionOf(p.normalized())));
+    final sw = Stopwatch()..start();
+    DigCaves.near(7, p, 150, ground, sea);
+    expect(sw.elapsedMilliseconds, lessThan(50));
+  });
+
+  test('en las operaciones: antes que todas, sin guardarse, hierba solo '
+      'en la boca', () {
+    final c = caves.first;
+    final o = DigOps(sea);
+    final mine = DigOp.carve(c.ops[3].center);
+    o.push(mine);
+    o.setNatural(c.ops, open: c.open);
+    expect(c.open, isNotEmpty);
+    expect(c.open.length, lessThan(c.ops.length));
+    expect(o.all.first, c.ops.first);
+    expect(o.all.last, mine);
+    expect(o.isNatural(c.ops[5]), isTrue);
+    expect(o.isNatural(mine), isFalse);
+    // El trozo de una esfera enterrada la tiene, antes que las propias.
+    final buried = c.ops.firstWhere((op) => !c.open.contains(op));
+    final k = o.touched(buried).first;
+    expect(o.chunks, contains(k));
+    expect(o.opsFor(k), contains(buried));
+    // El guardado no las lleva; cargar no las borra.
+    final j = o.toJson();
+    expect((j['ops']! as List).length, 1);
+    o.loadJson(j);
+    expect(o.natural.length, c.ops.length);
+    // La hierba: la boca sí, lo enterrado no.
+    final m = c.open.first;
+    expect(o.bareAt(m.center), isTrue);
+    final b = buried.center;
+    final far = DigOps(sea)..setNatural([buried]);
+    expect(far.bareAt(b), isFalse);
+    expect(far.nearest(b), isEmpty);
+    expect(far.isEmpty, isFalse);
+    o.clear();
+    expect(o.natural, isEmpty);
+  });
+
+  test('bajo techo de roca oscurece; en un pozo abierto no', () {
+    // Al aire y apenas bajo el suelo: nada.
+    expect(DigOps.roofCover(100, 100, 101), 0);
+    expect(DigOps.roofCover(100, 100, 99.9), 0);
+    // Pozo abierto: lo de más arriba es el fondo, bajo la cámara.
+    expect(DigOps.roofCover(100, 90, 91), 0);
+    // Túnel: roca encima; sube suave hasta 1.
+    final a = DigOps.roofCover(100, 100, 99.2);
+    final b = DigOps.roofCover(100, 100, 98.5);
+    expect(a, greaterThan(0));
+    expect(b, greaterThan(a));
+    expect(DigOps.roofCover(100, 100, 96), 1);
+    // En la cueva de verdad, a media hondura.
+    final c = caves.first;
+    final mid = c.ops[c.ops.length ~/ 2];
+    final d = mid.center.normalized();
+    final g = ground(d);
+    double dens(double r) =>
+        DigOps.densityWith(g, d.x * r, d.y * r, d.z * r, c.ops);
+    final top = DigOps.surfaceBelow(dens, g + 3.6, g - 13)!;
+    expect(DigOps.roofCover(g, top, mid.center.length),
+        greaterThan(0.5));
+  });
+}

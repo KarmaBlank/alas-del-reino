@@ -7,6 +7,7 @@ import '../../planet/domain/biome.dart';
 import '../../planet/domain/planet_config.dart';
 import '../domain/dig_materials.dart';
 import '../domain/dig_ops.dart';
+import '../domain/dig_ores.dart';
 import '../domain/voxel_grid.dart';
 import 'dig_base.dart';
 
@@ -40,7 +41,7 @@ class DigChunkMesh {
 /// operaciones que lo tocan (en orden).
 typedef DigChunkJob = ({
   PlanetConfig config,
-  List<({int chunk, int sides, List<List<num>> ops})> chunks,
+  List<({int chunk, int sides, List<List<num>> ops, bool cave})> chunks,
 });
 
 /// Corre en un isolate: re-malla los trozos del trabajo.
@@ -50,7 +51,7 @@ List<DigChunkMesh> buildDigChunks(DigChunkJob job) {
     for (final c in job.chunks)
       buildDigChunk(base, c.chunk, [
         for (final o in c.ops) ?DigOp.fromList(o),
-      ], c.sides),
+      ], c.sides, cave: c.cave),
   ];
 }
 
@@ -58,8 +59,11 @@ List<DigChunkMesh> buildDigChunks(DigChunkJob job) {
 /// surface nets sobre puntos en los centros de las columnas (el trozo más
 /// una columna de cada lado) y capas de 0,15 u. Cada trozo emite solo las
 /// aristas de sus columnas, así dos vecinos no se pisan ni dejan rendija.
+///
+/// [cave]: el trozo tiene una cueva (las menas son más ricas, §14).
 DigChunkMesh buildDigChunk(
-    DigBase base, int chunk, List<DigOp> ops, int sides) {
+    DigBase base, int chunk, List<DigOp> ops, int sides, {bool cave = false}) {
+  final seed = base.sampler.config.seed;
   const n = VoxelGrid.chunk, np = n + 2; // puntos: −1..16
   final face = VoxelGrid.faceOfChunk(chunk);
   final i0 = VoxelGrid.ciOf(chunk) * n, j0 = VoxelGrid.cjOf(chunk) * n;
@@ -222,7 +226,7 @@ DigChunkMesh buildDigChunk(
     // Las paredes y el techo de un hoyo son del material de adentro
     // aunque estén cerca de la superficie (si no, quedaban verdes y a la
     // sombra casi negras); lo aplanado, de la capa de arriba sin pasto.
-    final (:m, :added, :dug) = DigOps.materialWith(
+    final (m: m0, :added, :dug) = DigOps.materialWith(
         w.x,
         w.y,
         w.z,
@@ -230,6 +234,9 @@ DigChunkMesh buildDigChunk(
         ops,
         (depth) => DigRules.layer(g.biome, g.color, depth),
         DigRules.flatTop(g.biome, g.color));
+    // Las vetas de la piedra (§14), en el punto de la superficie.
+    final m = DigOres.refine(seed, m0, added, w.x, w.y, w.z, -above,
+        cave: cave ? 1 : 0);
     final (cr, cg, cb) = _color(m, g.color, above, added, dug);
     col
       ..[k * 4] = cr

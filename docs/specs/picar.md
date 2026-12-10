@@ -242,10 +242,10 @@ construcción (los bloques siguen siendo el cimiento de las piezas,
   arcilla; en el pantano, barro y arcilla.
 - **Piedra**: cada esfera rota da 1 piedra; **1 de cada 8** (al azar de
   quien pica) da además 1 **pedernal** («Pedernal», el de las recetas).
-  Menas de color (cristal, metal) todavía no: cuando entren, son vetas en
-  la capa de piedra que se ven en la pared del hoyo, y la ayudante que
-  mina (`granja.md` §9) sigue siendo la otra forma de juntar pedernal y
-  cristal.
+  Desde 2026-12-10, en la piedra hay **menas** (§14): vetas de cobre y
+  de hierro y racimos de cristal que se ven en la pared del hoyo. La
+  ayudante que mina (`granja.md` §9) sigue siendo la otra forma de
+  juntar pedernal y cristal.
 - **Roca dura**: a **12 u** bajo el suelo natural no se cava más
   (`DigOps.maxDepth` = `VoxelGrid.maxDepth` capas: 80 × 0,15 u). El
   último golpe sube su esfera lo justo para que el fondo quede en 12 u
@@ -398,6 +398,11 @@ se re-malla desde la densidad modificada:
 - La física pregunta `voxelGround` solo cerca de una operación (prueba
   de distancia barata); si no, el suelo de siempre.
 - Densidad por punto: solo las operaciones del trozo (índice por trozo).
+- Cuevas (§13): se arman en un isolate al cambiar las regiones cercanas
+  (~1 vez cada 400 u de camino); las esferas enterradas se mallan a
+  menos de 40 u y sin margen de vecinos (~100 trozos por cueva entera,
+  menos de la mitad a la vez). La física y la hierba no miran las
+  enterradas lejos (la hierba solo las de la boca).
 
 ## 9. API para otros sistemas
 
@@ -439,9 +444,9 @@ se re-malla desde la densidad modificada:
   se cave bajo ellos.
 - Un trozo en el borde de una cara del cubo usa solo su cara (puede
   verse la costura si se cava justo ahí).
-- Las cuevas de `terrain_voxels.md` §3 (densidad del planeta) todavía no
-  se dibujan en el juego; cuando entren, la base de §2 pasa a ser esa
-  densidad y las operaciones siguen igual.
+- Las cuevas de `terrain_voxels.md` §3 (densidad del planeta) no se
+  dibujan; desde 2026-12-10 las cuevas son operaciones de pico que salen
+  de la semilla (§13), con la base de §2 igual.
 - Sin derrumbes.
 
 ## 11. Preguntas abiertas (con la recomendación que se implementa)
@@ -494,3 +499,94 @@ del túnel, aire en su eje y techo sólido encima; y lo que se movió el
 viajero y la cámara parados en el hoyo (≤ 1 mm por cuadro), con «bien»
 o «falla» en cada línea.
 
+## 13. Cuevas (2026-12-10)
+
+El dueño: «cavar dentro de las cuevas voxel». Las cuevas son
+**operaciones de pico que salen de la semilla** (`DigCaves`,
+`dig_caves.dart`), no un campo de densidad aparte: un gusano de esferas
+picadas ([DigOpKind.carve]) que entra por una ladera y baja hasta unos
+metros bajo el suelo. Así se dibujan, se chocan y se pican con lo mismo
+de §2–§6, y lo que el jugador pica adentro es una operación como
+cualquiera.
+
+- **Dónde.** Cada cara del cubo se parte en 48 × 48 regiones (~400 u). En
+  cada una, con probabilidad 0,45, hay una cueva. La boca: la ladera más
+  empinada de 10 puntos al azar de la región (pendiente > 0,25, ≈ 14°),
+  a más de 3 u sobre el mar y sin agua (mar o lago cuentan como el nivel
+  del mar).
+- **Forma.** Túnel de radio 1,2–1,8 u (el viajero y una montura de
+  tierra caben de pie), de 40–90 u de largo, con esferas cada 0,75 R
+  (pared tallada, no lisa), rumbo horizontal con giros suaves, y bajada
+  de a lo sumo 0,45 del paso (~24°) hasta una hondura de 3,5–9 u bajo el
+  suelo natural. Al fondo, una sala de radio 1,7 R. A veces (0,45) una
+  rama desde la mitad, de 0,4 del largo.
+- **Límites.** Ninguna esfera baja de la roca dura (§3.1) medida en la
+  columna más alta sobre ella (centro y 4 puntos a 0,7 R): en una ladera
+  el fondo no se pasa. Ninguna baja a menos de 1,5 u sobre el mar. Pasada
+  la boca, el techo queda a ≥ 1,5 R del suelo (no se abre). Si adelante
+  hay costa o agua, da la vuelta.
+- **Determinismo y coop.** Igual en todas las máquinas por (semilla,
+  región) y el suelo natural de `DigBase`. **No se guardan ni se mandan**:
+  cada máquina arma las de las regiones a menos de 200 u del viajero
+  (`DigOps.setNatural`) y las aplica **antes** que las numeradas y las
+  pendientes. `toJson` no las lleva.
+- **Picar adentro.** Igual que afuera: la hondura se mide desde el suelo
+  natural de esa columna, así que el piso de una cueva honda puede ya ser
+  la roca dura («Roca dura: no se puede cavar más hondo»).
+- **Hierba y escenografía.** Solo las esferas de la boca (las que llegan a
+  menos de 0,9 u del suelo natural) quitan hierba, matas y piedras chicas
+  y van al shader de la hierba. Las enterradas no tocan la superficie.
+- **Dibujo.** Las esferas de la boca se mallan como un hoyo (a 90 u); las
+  enterradas, a menos de 40 u, sin el margen de vecinos de §5 (las cuevas
+  no cambian), y se sueltan a 55 u.
+- **Oscuridad.** Bajo techo de roca (la cámara a más de 0,3 u bajo el
+  suelo natural y con roca encima: no en un pozo abierto) el sol y la
+  luna se apagan y el cielo rellena un 12 %: entre 0,3 y 2,8 u de
+  hondura pasa suave de la luz de afuera a casi negro
+  (`DigOps.roofCover`, cada 0,25 s, suavizado en `WorldGame`). La luz es
+  la antorcha (`recursos.md` §9.2) y la boca de la cueva se ve clara
+  desde adentro. Las plantas que brillan (`scenery_v2.md` §21) pueden ir
+  en las salas después.
+- **Pruebas** (`test/features/digging/cuevas_test.dart`): determinismo;
+  ninguna esfera bajo la roca dura ni el mar; boca abierta y túnel
+  continuo; aire en el túnel, piso de roca y picable salvo en la roca
+  dura; regiones cercanas en < 50 ms; el guardado sin cuevas, las cuevas
+  antes que las numeradas, la hierba solo con las bocas; oscuro bajo
+  techo y no en un pozo abierto.
+
+## 14. Menas (2026-12-10)
+
+El dueño: «vetas de metal (cobre, hierro) y cristal en la capa de
+piedra, visibles en las paredes de los pozos y cuevas, que den su
+material; más ricas hondo y en cuevas; deterministas por semilla».
+
+- **Materiales nuevos** (al final de `DigMaterial`, códigos 8–10):
+  `copper`, `iron`, `crystal`. Nunca son la capa natural de un bioma:
+  donde el perfil (§3) da **piedra natural** (no la sumada), `DigOres`
+  decide si ese punto es mena. Lo usan la malla (color de cada vértice)
+  y el pico (lo que sale), así lo que se ve es lo que se saca.
+
+| Mena | Desde (u bajo el suelo) | Forma | Parte de la piedra (a 2 u → 11 u) | Golpes | Da | Color lineal |
+|---|---|---|---|---|---|---|
+| Cobre | 0,9 | vetas anchas, en la mitad de las zonas | ~5 % → ~9 % | 4 | `mena_cobre` | (0,62, 0,30, 0,12) |
+| Hierro | 4 | vetas finas, solo en algunas zonas | 0 → ~10 % | 5 | `mena_hierro` | (0,40, 0,14, 0,08) |
+| Cristal | 2 | racimos sueltos | ~2 % → ~5 % | 3 | `cristal` | (0,55, 0,80, 0,95) |
+
+- **Cómo.** Ruido de valores 3D con hash entero (igual en todas las
+  máquinas) sobre la posición del mundo y la semilla del planeta. Las
+  vetas son la franja cerca de la mitad de un ruido de ~3 u de período,
+  abiertas por otro ruido de ~25 u (zonas con y sin). La riqueza sube con
+  la hondura (0 a 0,9 u, 1 en la roca dura) y **+0,5 en los trozos con
+  cueva** (§13): las paredes de una cueva tienen más vetas.
+- **Lo que da.** Cada esfera rota da 1 de su mena (el pedernal sigue
+  siendo solo de la piedra lisa). Los objetos `mena_cobre` y
+  `mena_hierro` los declara `estaciones.md` §2 (se funden en el horno);
+  `cristal` es el de la obra. Las menas suenan y se aran como piedra
+  (`DigRules.isRock`).
+- **Coop y guardado.** Nada nuevo: las menas salen de la semilla y del
+  punto; las operaciones siguen igual.
+- **Pruebas** (`test/features/digging/menas_test.dart`): códigos fijos;
+  golpes, lo que da y color distinto de la piedra; determinismo por
+  semilla; ninguna arriba de 0,9 u, hierro y cristal solo hondo, más
+  ricas hondo, el cristal más raro que el metal; más junto a una cueva;
+  solo la piedra natural; vetas en la pared de un pozo de 10 u.

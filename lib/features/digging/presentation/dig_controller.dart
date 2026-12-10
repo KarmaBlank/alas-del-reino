@@ -22,10 +22,13 @@ import '../../scenery/domain/scenery_presence.dart';
 import '../../scenery/presentation/scenery_renderer.dart';
 import '../../world/presentation/world_game.dart';
 import '../data/dig_base.dart';
+import '../data/dig_cave_job.dart';
 import '../data/dig_chunk_mesher.dart';
 import '../data/dig_meshes.dart';
+import '../domain/dig_caves.dart';
 import '../domain/dig_materials.dart';
 import '../domain/dig_ops.dart';
+import '../domain/dig_ores.dart';
 import '../domain/voxel_grid.dart';
 
 part 'dig_probe_run.dart';
@@ -235,6 +238,8 @@ class DigController {
       }
     }
     if (probe) (_probeRun ??= _DigProbeRun(this)).tick(dt);
+    _updateCaves();
+    _updateCover();
     _syncChunks();
     _updateHoles();
     if (_grassDirty) {
@@ -267,6 +272,9 @@ class DigController {
     _groundCache.clear();
     _opsCache.clear();
     _shownCache.clear();
+    _caves.clear();
+    _caveRegions = const {};
+    _cavesAt = -10;
     _grassDirty = true;
     _desiredAt = -10;
     // En coop, el invitado espera las operaciones del anfitrión.
@@ -370,22 +378,28 @@ class DigController {
     return DigOps.densityWith(br, p.x, p.y, p.z, list);
   }
 
-  /// Qué hay en [p] (`picar.md` §3): lo cubierto o el perfil del lugar.
+  /// Qué hay en [p] (`picar.md` §3): lo cubierto o el perfil del lugar,
+  /// con las vetas de la piedra (§14).
   DigMaterial _materialAtPoint(vm.Vector3 p) {
     final len = p.length;
     final f = VoxelGrid.faceUv(p / len);
     final g = _b.at(f.face, f.u, f.v);
-    final list = _opsOf(VoxelGrid.chunkAtUv(f.face, f.u, f.v));
-    return DigOps.materialWith(
-            p.x,
-            p.y,
-            p.z,
-            g.radius,
-            list,
-            (d) => DigRules.layer(g.biome, g.color, d),
-            DigRules.flatTop(g.biome, g.color))
-        .m;
+    final chunk = VoxelGrid.chunkAtUv(f.face, f.u, f.v);
+    final list = _opsOf(chunk);
+    final (:m, :added, dug: _) = DigOps.materialWith(
+        p.x,
+        p.y,
+        p.z,
+        g.radius,
+        list,
+        (d) => DigRules.layer(g.biome, g.color, d),
+        DigRules.flatTop(g.biome, g.color));
+    return DigOres.refine(_seed ?? 0, m, added, p.x, p.y, p.z, g.radius - len,
+        cave: _hasCave(chunk) ? 1 : 0);
   }
+
+  /// Si el trozo [chunk] tiene una cueva (§13): las menas, más ricas.
+  bool _hasCave(int chunk) => _opsOf(chunk).any(ops.isNatural);
 
   /// El radio de la superficie de arriba en la dirección [d] (unitaria):
   /// la de la densidad (lo picado, aplanado o sumado).
@@ -776,7 +790,7 @@ class DigController {
 
   /// El sonido del golpe: «tock» de piedra más grave en la piedra.
   void _thud(DigMaterial m, bool broke) {
-    final stone = m == DigMaterial.stone;
+    final stone = DigRules.isRock(m);
     GameSounds.combat(SfxKind.hitHard,
         gain: 0.6, pitch: stone ? (broke ? 0.75 : 0.9) : 0.6);
     GameSounds.combat(SfxKind.thump, gain: broke ? 0.8 : 0.45);
@@ -1016,6 +1030,110 @@ class DigController {
         .m;
   }
 
+  // ── Cuevas (§13) ──────────────────────────────────────────────────
+
+  /// Se arman las cuevas de las regiones a menos de esto (u).
+  static const caveRange = 200.0;
+
+  /// Las esferas enterradas de una cueva se mallan a menos de esto (u);
+  /// las de la boca, a [_drawRange] (se ven desde afuera).
+  static const caveDrawRange = 40.0;
+
+  /// Región → su cueva (null: no tiene). Se arman en un isolate.
+  final Map<(int, int, int), DigCave?> _caves = {};
+  Set<(int, int, int)> _caveRegions = const {};
+  double _cavesAt = -10;
+  bool _cavesBuilding = false;
+
+  /// Las cuevas cercanas: cada 1 s mira las regiones a [caveRange]; si
+  /// cambiaron, arma las que faltan (en un isolate) y las pone en [ops].
+  void _updateCaves() {
+    if (_cavesBuilding || _clock - _cavesAt < 1) return;
+    _cavesAt = _clock;
+    final seed = _seed, config = game.config;
+    if (seed == null || config == null) return;
+    final want = DigCaves.regionsNear(_me, caveRange);
+    if (setEquals(want, _caveRegions)) return;
+    final missing = [
+      for (final r in want)
+        if (!_caves.containsKey(r)) r,
+    ];
+    if (missing.isEmpty) {
+      _setCaves(want);
+      return;
+    }
+    _cavesBuilding = true;
+    final DigCaveJob job = (config: config, seed: seed, regions: missing);
+    compute(buildDigCaves, job).then((caves) {
+      _cavesBuilding = false;
+      if (seed != _seed) return;
+      for (var i = 0; i < missing.length; i++) {
+        _caves[missing[i]] = caves[i];
+      }
+      if (_caves.length > 64) {
+        _caves.removeWhere((r, _) => !want.contains(r));
+      }
+      _setCaves(want);
+    }, onError: (Object e) {
+      _cavesBuilding = false;
+    });
+  }
+
+  void _setCaves(Set<(int, int, int)> regions) {
+    _caveRegions = regions;
+    // En orden de región: igual en todas las máquinas.
+    final sorted = regions.toList()
+      ..sort((a, b) => a.$1 != b.$1
+          ? a.$1 - b.$1
+          : a.$2 != b.$2
+              ? a.$2 - b.$2
+              : a.$3 - b.$3);
+    final list = <DigOp>[];
+    final open = <DigOp>{};
+    for (final r in sorted) {
+      final c = _caves[r];
+      if (c == null) continue;
+      list.addAll(c.ops);
+      open.addAll(c.open);
+    }
+    final o = ops;
+    if (listEquals(list, o.natural)) return;
+    o.setNatural(list, open: open);
+    _groundCache.clear();
+    _grassDirty = true;
+    _desiredAt = -10;
+    for (final op in list) {
+      for (final k in o.touched(op)) {
+        _chunks[k]?.mark();
+      }
+    }
+  }
+
+  double _coverAt = -10;
+
+  /// Bajo techo de roca (§13): la cámara bajo el suelo natural y con roca
+  /// encima (no en un pozo abierto). De 0 a 1 en los primeros 2,5 u.
+  /// 4 veces por segundo; `WorldGame` lo suaviza.
+  void _updateCover() {
+    if (_clock - _coverAt < 0.25) return;
+    _coverAt = _clock;
+    game.underground = coverAt(game.cameraPosition);
+  }
+
+  /// Cuánto techo de roca hay sobre [p] (0..1, §13).
+  double coverAt(vm.Vector3 p) {
+    final len = p.length;
+    if (len < 1) return 0;
+    final d = p / len;
+    final natural = _baseAtDir(d);
+    if (natural - len < DigOps.coverStart) return 0;
+    return DigOps.roofCover(natural, surfaceAt(d), len);
+  }
+
+  /// Hasta dónde se malla [op]: las cuevas enterradas, de cerca.
+  double _rangeOf(DigOp op) =>
+      ops.isNatural(op) && !ops.isOpen(op) ? caveDrawRange : _drawRange;
+
   // ── Trozos re-mallados (§5) ────────────────────────────────────────
 
   /// Se arman a menos de [_drawRange] u y se sueltan a [_dropRange].
@@ -1066,6 +1184,7 @@ class DigController {
             chunk: e.key,
             sides: _sides(e.key),
             ops: [for (final o in _opsOf(e.key)) o.toList()],
+            cave: _hasCave(e.key),
           ),
       ],
     );
@@ -1093,8 +1212,10 @@ class DigController {
     final me = _me;
     final want = <int>{};
     for (final op in ops.all) {
-      if (op.center.distanceTo(me) > _drawRange) continue;
-      want.addAll(_shownCache[op] ??= ops.shownFor(op));
+      if (op.center.distanceTo(me) > _rangeOf(op)) continue;
+      // Las cuevas no cambian: sin margen de vecinos (§13).
+      want.addAll(_shownCache[op] ??=
+          ops.isNatural(op) ? ops.touched(op) : ops.shownFor(op));
     }
     _wanted.removeWhere((k, t) => _clock - t > 5);
     for (final k in _wanted.keys) {
@@ -1109,8 +1230,10 @@ class DigController {
     }
     for (final k in _chunks.keys.toList()) {
       if (want.contains(k)) continue;
-      if (_chunkCenter(k).distanceTo(me) < _dropRange &&
-          ops.chunks.contains(k)) {
+      final dist = _chunkCenter(k).distanceTo(me);
+      if (dist < _dropRange &&
+          ops.chunks.contains(k) &&
+          (dist < caveDrawRange + 15 || !_onlyBuried(k))) {
         continue;
       }
       final c = _chunks.remove(k)!;
@@ -1125,6 +1248,14 @@ class DigController {
       game.terrain?.setSinks(_meshedChunks());
       _groundCache.clear();
     }
+  }
+
+  /// Si en el trozo [k] solo hay cuevas enterradas (esos se sueltan a
+  /// [caveDrawRange] + 15 u, sin esperar a [_dropRange]).
+  bool _onlyBuried(int k) {
+    final list = _opsOf(k);
+    return list.isNotEmpty &&
+        list.every((op) => ops.isNatural(op) && !ops.isOpen(op));
   }
 
   /// Los vecinos re-mallados de [k] (misma cara), en bits de [DigSides].
@@ -1272,7 +1403,7 @@ class DigController {
       final me = _me;
       _nearOps = [
         for (final op in ops.all)
-          if (op.center.distanceTo(me) < 150) op,
+          if (op.center.distanceTo(me) < _rangeOf(op) + 60) op,
       ];
     }
     return _nearOps;

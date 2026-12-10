@@ -114,7 +114,11 @@ abstract final class PlotRules {
         DigMaterial.snow => 'Nieve: pon tierra para arar',
         // El fondo de un hoyo en la piedra (`picar.md` §3.1); lo aplanado
         // queda de tierra y se ara.
-        DigMaterial.stone => 'Piedra: pon tierra para arar',
+        DigMaterial.stone ||
+        DigMaterial.copper ||
+        DigMaterial.iron ||
+        DigMaterial.crystal =>
+          'Piedra: pon tierra para arar',
         _ => null,
       };
 

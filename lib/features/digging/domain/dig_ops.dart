@@ -207,6 +207,13 @@ class DigOps {
   /// Trozo → índices (en [_done]) de las operaciones que lo tocan.
   final Map<int, List<int>> _byChunk = {};
 
+  /// Las cuevas cercanas (§13): esferas que salen de la semilla, se
+  /// aplican antes que todas y no se guardan ni se mandan. [_open]: las
+  /// de las bocas (las únicas que llegan a la hierba).
+  final List<DigOp> _natural = [];
+  final Set<DigOp> _naturalSet = {}, _open = {};
+  final Map<int, List<int>> _naturalByChunk = {};
+
   /// Sube con cada cambio (para cachés).
   int version = 0;
 
@@ -215,10 +222,40 @@ class DigOps {
 
   int get length => _done.length;
   int get pendingCount => _pending.length;
-  bool get isEmpty => _done.isEmpty && _pending.isEmpty;
+  bool get isEmpty => _done.isEmpty && _pending.isEmpty && _natural.isEmpty;
 
-  /// Todas en el orden en que se aplican.
+  /// Las de las cuevas (§13), en orden.
+  List<DigOp> get natural => List.unmodifiable(_natural);
+
+  /// Si [op] es de una cueva, y si es de una boca.
+  bool isNatural(DigOp op) => _naturalSet.contains(op);
+  bool isOpen(DigOp op) => _open.contains(op);
+
+  /// Reemplaza las de las cuevas (§13): [ops] en orden y, de ellas, las
+  /// que abren el suelo ([open]).
+  void setNatural(Iterable<DigOp> ops, {Set<DigOp> open = const {}}) {
+    _natural
+      ..clear()
+      ..addAll(ops);
+    _naturalSet
+      ..clear()
+      ..addAll(_natural);
+    _open
+      ..clear()
+      ..addAll(open.where(_naturalSet.contains));
+    _naturalByChunk.clear();
+    for (var i = 0; i < _natural.length; i++) {
+      for (final k in touched(_natural[i])) {
+        (_naturalByChunk[k] ??= []).add(i);
+      }
+    }
+    version++;
+  }
+
+  /// Todas en el orden en que se aplican: las cuevas, las numeradas y
+  /// las pendientes.
   Iterable<DigOp> get all sync* {
+    yield* _natural;
     yield* _done;
     for (final p in _pending) {
       yield p.$2;
@@ -266,8 +303,11 @@ class DigOps {
   /// Las operaciones (en orden) que cambian la densidad en el trozo
   /// [chunk].
   List<DigOp> opsFor(int chunk) {
+    final nat = _naturalByChunk[chunk];
     final idx = _byChunk[chunk];
     return [
+      if (nat != null)
+        for (final i in nat) _natural[i],
       if (idx != null)
         for (final i in idx) _done[i],
       for (final p in _pending)
@@ -277,6 +317,7 @@ class DigOps {
 
   /// Trozos con alguna operación (numerada o pendiente).
   Set<int> get chunks => {
+        ..._naturalByChunk.keys,
         ..._byChunk.keys,
         for (final p in _pending) ...touched(p.$2),
       };
@@ -332,6 +373,10 @@ class DigOps {
     _early.clear();
     _earlyIds.clear();
     _byChunk.clear();
+    _natural.clear();
+    _naturalSet.clear();
+    _open.clear();
+    _naturalByChunk.clear();
     version++;
   }
 
@@ -360,11 +405,13 @@ class DigOps {
   /// [margin] (≤ [bareMargin]): cuánto más allá de la esfera cuenta.
   bool bareAt(Vector3 p, {Set<DigOp>? except, double margin = bareMargin}) {
     assert(margin <= bareMargin);
-    if (_done.isEmpty && _pending.isEmpty) return false;
+    if (_done.isEmpty && _pending.isEmpty && _open.isEmpty) return false;
     if (_bareVersion != version) {
       _bareVersion = version;
       _bare.clear();
+      // De las cuevas, solo las bocas: las enterradas no llegan.
       for (final op in all) {
+        if (_naturalSet.contains(op) && !_open.contains(op)) continue;
         final m = op.radius + bareMargin;
         final (x0, y0, z0) = _bareKey(op.x - m, op.y - m, op.z - m);
         final (x1, y1, z1) = _bareKey(op.x + m, op.y + m, op.z + m);
@@ -402,7 +449,9 @@ class DigOps {
       {int n = shaderSlots, double within = shaderRange}) {
     final near = <(double, DigOp)>[
       for (final op in all)
-        if (op.center.distanceTo(p) < within) (op.center.distanceTo(p), op),
+        if ((!_naturalSet.contains(op) || _open.contains(op)) &&
+            op.center.distanceTo(p) < within)
+          (op.center.distanceTo(p), op),
     ]..sort((a, b) => a.$1.compareTo(b.$1));
     return [for (final e in near.take(n)) e.$2];
   }
@@ -486,6 +535,22 @@ class DigOps {
       }
     }
     return (solid + air) / 2;
+  }
+
+  /// Desde cuánto bajo el suelo natural empieza a oscurecer, y en cuánto
+  /// más llega a oscuro (§13).
+  static const coverStart = 0.3, coverRamp = 2.5;
+
+  /// Cuánto techo de roca hay a radio [r] (0..1, §13), con el suelo
+  /// natural a [natural] y la superficie de más arriba a [top]: 0 al aire
+  /// o en un pozo abierto (lo de arriba está bajo [r]); con roca encima,
+  /// sube suave de 0 a 1 entre [coverStart] y [coverStart] + [coverRamp]
+  /// bajo el suelo natural.
+  static double roofCover(double natural, double top, double r) {
+    final below = natural - r;
+    if (below < coverStart || top < r + 0.2) return 0;
+    final t = ((below - coverStart) / coverRamp).clamp(0.0, 1.0);
+    return t * t * (3 - 2 * t);
   }
 
   /// El material sumado que cubre (px, py, pz): el de la última suma

@@ -93,6 +93,10 @@ class SkyRig {
   /// dorada se apaga. Lo pone el clima antes de [update].
   double gloom = 0;
 
+  /// Bajo techo de roca (`picar.md` §13): 0 al aire, 1 en una cueva. El
+  /// sol (y la luna) se apagan con él.
+  double cover = 0;
+
   /// Color de la luz de luna (fría, azulada).
   static final vm.Vector3 moonColor = vm.Vector3(0.62, 0.74, 1.0);
 
@@ -183,7 +187,8 @@ class SkyRig {
         ..intensity = 5.8 *
             daylight *
             _smoothstep(0.02, 0.1, daylight) *
-            (1 - 0.72 * grey)
+            (1 - 0.72 * grey) *
+            (1 - cover)
         ..color = sunColor
         ..castsShadow = daylight > 0.2;
     } else {
@@ -193,7 +198,7 @@ class SkyRig {
       _light
         ..direction = sunDirection
         // La mitad que antes (`lighting.md`, «Noche más oscura»).
-        ..intensity = 0.85 * moonlight * (1 - 0.8 * grey)
+        ..intensity = 0.85 * moonlight * (1 - 0.8 * grey) * (1 - cover)
         ..color = sunColor
         ..castsShadow = false;
     }

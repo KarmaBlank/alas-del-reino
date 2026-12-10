@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import '../../building/domain/build_materials.dart';
+import '../../building/domain/building_items.dart';
 import '../../inventory/domain/item_catalog.dart';
 import '../../inventory/domain/recipes.dart';
 import '../../planet/domain/biome.dart';
@@ -24,6 +25,13 @@ enum DigMaterial {
   /// Arcilla: bajo la arena de la playa y el barro del pantano
   /// (`construccion.md` §5.1). Se cuece en ladrillos y tejas.
   clay,
+
+  /// Menas en la capa de piedra (`picar.md` §14): vetas de cobre y de
+  /// hierro y racimos de cristal. Nunca son la capa natural de un bioma:
+  /// salen de `DigOres` donde la piedra está a la vista.
+  copper,
+  iron,
+  crystal,
 }
 
 /// Lo que se recoge y lo que se pone (`picar.md` §3).
@@ -33,6 +41,12 @@ abstract final class DigItems {
   static const arena = 'arena';
   static const nieve = 'nieve';
   static const barro = 'barro';
+
+  /// Lo que dan las menas (`picar.md` §14). Los objetos los declara
+  /// `estaciones.md` §2 (`MetalItems`); el cristal es el de la obra.
+  static const menaCobre = 'mena_cobre';
+  static const menaHierro = 'mena_hierro';
+  static const cristal = BuildingItems.cristal;
 
   static final List<ItemDef> all = [
     const ItemDef(pico, 'Pico de piedra', ItemKind.tool),
@@ -76,7 +90,17 @@ abstract final class DigRules {
         DigMaterial.sod || DigMaterial.soil || DigMaterial.sand => 1,
         DigMaterial.snow || DigMaterial.mud || DigMaterial.clay => 1,
         DigMaterial.stone => 3,
+        DigMaterial.crystal => 3,
+        DigMaterial.copper => 4,
+        DigMaterial.iron => 5,
       };
+
+  /// Piedra o mena: suena a piedra, no se ara, sale al picar hondo.
+  static bool isRock(DigMaterial m) =>
+      m == DigMaterial.stone ||
+      m == DigMaterial.copper ||
+      m == DigMaterial.iron ||
+      m == DigMaterial.crystal;
 
   /// Lo que da al romperse (un objeto).
   static String? yieldOf(DigMaterial m) => switch (m) {
@@ -87,6 +111,9 @@ abstract final class DigRules {
         DigMaterial.snow => DigItems.nieve,
         DigMaterial.mud => DigItems.barro,
         DigMaterial.clay => BuildMaterials.arcilla,
+        DigMaterial.copper => DigItems.menaCobre,
+        DigMaterial.iron => DigItems.menaHierro,
+        DigMaterial.crystal => DigItems.cristal,
       };
 
   /// La capa de arriba **como se ve** (`granja.md` §4.2): el bioma no
@@ -200,6 +227,12 @@ abstract final class DigRules {
         DigMaterial.snow => (0.92, 0.94, 0.97),
         DigMaterial.mud => (0.24, 0.19, 0.12),
         DigMaterial.clay => (0.42, 0.24, 0.15),
+        // Las menas, bien distintas de la piedra (0,20) a la luz de una
+        // antorcha: cobre anaranjado con verdín, hierro óxido, cristal
+        // celeste claro (§14).
+        DigMaterial.copper => (0.62, 0.30, 0.12),
+        DigMaterial.iron => (0.40, 0.14, 0.08),
+        DigMaterial.crystal => (0.55, 0.80, 0.95),
         DigMaterial.air => (0, 0, 0),
       };
 }

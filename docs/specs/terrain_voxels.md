@@ -91,8 +91,9 @@ voxels usarán el mismo material.
 
 Excavar y construir: el primer paso está en `picar.md` (una rejilla de
 columnas sobre la superficie, cambios guardados y compartidos en coop,
-trozos de cubitos donde hay cambios). Editar la densidad de las cuevas
-sigue pendiente. Cuevas
+trozos de cubitos donde hay cambios). Desde 2026-12-10 las cuevas del
+juego son operaciones de pico que salen de la semilla (`picar.md` §13),
+no el `DensityField` de §3, y se pican como cualquier suelo. Cuevas
 bajo el mar, salientes que sobresalgan de la piel (arcos, rocas
 colgantes).
 

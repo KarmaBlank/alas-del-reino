@@ -259,6 +259,12 @@ class WorldGame {
   double _cloudFog = 0;
   double _underFog = 0;
 
+  /// Bajo techo de roca (`picar.md` §13): 0 al aire, 1 hondo en una
+  /// cueva o un túnel. Lo pone el pico cada cuadro; sin sol ni cielo, la
+  /// antorcha es la luz.
+  double underground = 0;
+  double _cover = 0;
+
   /// La cámara bajo el agua (`water.md` §6.2): cuánto (0..1, con su
   /// fundido), a qué hondura (u) y el radio de la superficie sobre ella.
   double get underwaterAmount => _smooth01(_underFog);
@@ -2420,6 +2426,9 @@ class WorldGame {
     final flash = _weather?.flash ?? 0.0;
     final sunUp =
         _smooth01((day - 0.1) / 0.2) * (1 - under) * (1 - 0.9 * gloom);
+    // Bajo techo de roca: sin sol y casi sin cielo (`picar.md` §13).
+    _cover += (underground - _cover) * rate * 0.6;
+    _sky.cover = _cover;
 
     // Con el sol fuerte, más exposición quemaba el pasto a un verde
     // blanquecino; más al atardecer: con el sol rasante quedaba oscuro.
@@ -2434,7 +2443,8 @@ class WorldGame {
     // El cielo rellena mucho menos que el sol: se nota de dónde viene la luz.
     // De noche menos que antes (`lighting.md`, «Noche más oscura»): que la
     // antorcha tenga sentido.
-    final env = 0.38 + 0.15 * golden + 0.12 * night + 1.6 * flash;
+    final env = (0.38 + 0.15 * golden + 0.12 * night + 1.6 * flash) *
+        (1 - 0.88 * _cover);
     if (_differs(scene.environmentIntensity, env)) {
       scene.environmentIntensity = env;
     }
