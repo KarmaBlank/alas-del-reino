@@ -34,8 +34,9 @@ abstract final class VoxelGrid {
   static const minLayer = -1024;
   static const layerCount = 4096;
 
-  /// Hasta cuántas capas bajo la superficie natural se puede picar.
-  static const maxDepth = 14;
+  /// Hasta cuántas capas bajo la superficie natural se puede picar
+  /// (12 u: el fondo de las cuevas, `picar.md` §3.1; antes 14 capas, 2,1 u).
+  static const maxDepth = 80;
 
   /// Cuánto se hunde el terreno de alturas bajo un trozo de voxels (u):
   /// más que lo que se puede picar, para que nunca se vea.

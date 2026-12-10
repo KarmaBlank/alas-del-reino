@@ -164,8 +164,9 @@ construcción (los bloques siguen siendo el cimiento de las piezas,
 - **Cavar y sumar la misma esfera se anulan** (es una suma). Un golpe de
   pico (`carve`) no se anula así: rearmar un hoyo es rellenarlo con
   montones o aplanarlo con la azada.
-- Hondura máxima: **2,1 u** bajo la superficie natural (el terreno
-  hundido, §5, está a 2,4 u). Más abajo es «roca dura». Hasta 3 u por
+- Hondura máxima: **12 u** bajo la superficie natural (el fondo posible
+  de las cuevas, `terrain_voxels.md` §3; hasta el 2026-12-09 era 2,1 u).
+  El terreno hundido (§5) está a 12,3 u. Más abajo es «roca dura». Hasta 3 u por
   encima para los montículos.
 - No se cava ni se suma donde hay agua (mar o lago: «Aquí hay agua»).
 
@@ -245,8 +246,9 @@ construcción (los bloques siguen siendo el cimiento de las piezas,
   la capa de piedra que se ven en la pared del hoyo, y la ayudante que
   mina (`granja.md` §9) sigue siendo la otra forma de juntar pedernal y
   cristal.
-- **Roca dura**: a **2,1 u** bajo el suelo natural no se cava más. El
-  último golpe sube su esfera lo justo para que el fondo quede en 2,1 u
+- **Roca dura**: a **12 u** bajo el suelo natural no se cava más
+  (`DigOps.maxDepth` = `VoxelGrid.maxDepth` capas: 80 × 0,15 u). El
+  último golpe sube su esfera lo justo para que el fondo quede en 12 u
   (`DigOps.carveAt`); con el fondo ahí, el
   golpe suena sordo (el «tock» grave de la piedra), saltan lascas grises
   y abajo dice «Roca dura: no se puede cavar más hondo». Aplanar tampoco
@@ -301,7 +303,11 @@ se re-malla desde la densidad modificada:
   mismas facetas, luz, niebla y cel. Sin operaciones cerca, la
   superficie de un trozo es exactamente la del parche (la base es su
   misma interpolación), así que el borde no se nota.
-- Bajo esos trozos el parche se **hunde** 2,4 u
+- Bajo esos trozos el parche se **hunde** 12,3 u (`VoxelGrid.sink`: la
+  roca dura más 2 capas; antes 2,4 u, cuando se cavaba hasta 2,1). La
+  hierba escondida sobre ellos se entierra 16 u (`grassBuryDepth`): más
+  que el pozo más hondo. Cada trozo se malla desde el fondo de sus
+  operaciones hasta arriba (como mucho la roca dura + 0,6 u)
   (`TerrainRenderer.setSinks`, la regla de antes: un vértice se hunde si
   él y sus 8 vecinos caen en trozos re-mallados). En el borde del
   conjunto, los vértices de la malla nueva se llevan **justo a la línea
@@ -339,6 +345,10 @@ se re-malla desde la densidad modificada:
   trozos re-mallados con alguna operación cerca: la superficie de la
   densidad modificada. Así el viajero, las criaturas, los troncos y los
   objetos sueltos caen al fondo del cráter y no flotan sobre un hueco.
+- El suelo se busca bajando por la recta con pasos según la densidad
+  (en el aire es casi la distancia a lo sólido: 0,4 de ella; mínimo
+  0,05 u el primer metro y 0,15 u, una capa, más abajo), así un pozo de
+  12 u cuesta ~100 consultas y no 240 (`minar_test`).
 - Túneles: cerca del viajero, el suelo es la primera superficie **por
   debajo de sus pies** (hasta 0,35 u más arriba, para subir escalones);
   lejos de él, la de más arriba. (`FlightWorld` solo pregunta por
@@ -422,8 +432,9 @@ se re-malla desde la densidad modificada:
   saltar no pega en el techo). En un túnel la cámara de 3.ª persona se
   pega al viajero (lo de afuera del túnel la tapa); en 1.ª persona se
   ve normal.
-- No se cava más hondo que 2,1 u bajo el suelo natural (§3.1): un túnel
-  en una loma de 15° llega a ~5–8 u antes de la roca dura.
+- No se cava más hondo que 12 u bajo el suelo natural (§3.1): un túnel
+  en una loma de 15° llega a ~45 u antes de la roca dura. Para salir de
+  un pozo hondo: volar, o subir con montículos (material en la mano).
 - Árboles, matas y piedras de la escenografía siguen donde están aunque
   se cave bajo ellos.
 - Un trozo en el borde de una cara del cubo usa solo su cara (puede
@@ -435,8 +446,9 @@ se re-malla desde la densidad modificada:
 
 ## 11. Preguntas abiertas (con la recomendación que se implementa)
 
-1. ¿Cuánto se puede cavar? → 2,1 u bajo la superficie (el terreno
-   hundido no se ve); más hondo cuando el planeta entero sea densidad.
+1. ¿Cuánto se puede cavar? → 12 u bajo la superficie (2026-12-09, «dale
+   con todo» del dueño: pozos y túneles largos de verdad); el terreno
+   hundido baja con eso. Más hondo cuando el planeta entero sea densidad.
 2. ¿Pico mejor? → después; `power` ya está en la API (más golpes de
    piedra por tajo).
 3. ¿Aplanar cuesta o da material? → **desde 2026-12-09, sí** (§1.1): lo
@@ -477,7 +489,7 @@ rellenado (u³) y lo que entró y salió de la mochila, la diferencia de
 alturas que queda en el cuadro (≤ 0,05 u), la capa de arriba en 9 puntos
 (tierra), cuántas celdas de la huerta se pueden arar (todas las del
 cuadro); lo que dio el pozo capa por capa (tierra arriba, piedra abajo,
-pedernal) y a qué hondura llegó la roca dura (2,1 u ± 0,1); el largo
+pedernal) y a qué hondura llegó la roca dura (12 u ± 0,1); el largo
 del túnel, aire en su eje y techo sólido encima; y lo que se movió el
 viajero y la cámara parados en el hoyo (≤ 1 mm por cuadro), con «bien»
 o «falla» en cada línea.

@@ -84,8 +84,8 @@ Float32List? buildGrassTile(
 }
 
 /// Cuánto se entierra una tesela de hierba escondida: más que el hoyo
-/// más hondo (2,1 u) y que el parche hundido (2,4 u), `picar.md` §1.
-const grassBuryDepth = 6.0;
+/// más hondo (12 u) y que el parche hundido (12,3 u), `picar.md` §1.
+const grassBuryDepth = 16.0;
 
 /// La matriz de una tesela escondida ([d] de [buildGrassTile]): la misma,
 /// enterrada [grassBuryDepth] u bajo su suelo. No se aplasta en cero: el

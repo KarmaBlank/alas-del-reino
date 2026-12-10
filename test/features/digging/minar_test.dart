@@ -8,7 +8,7 @@ import 'package:vector_math/vector_math.dart';
 
 /// Minar con el pico (`picar.md` §2, §3.1): cada golpe saca una esfera
 /// entera, así un pozo ahonda lo mismo a cualquier hondura hasta la roca
-/// dura (2,1 u) y un túnel avanza. Suelo plano cerca del polo de un
+/// dura (12 u, el fondo de las cuevas) y un túnel avanza. Suelo plano cerca del polo de un
 /// planeta de radio 12 500.
 void main() {
   const radius = 12500.0;
@@ -19,20 +19,24 @@ void main() {
   double density(Vector3 p, List<DigOp> ops) =>
       DigOps.densityWith(radius, p.x, p.y, p.z, ops);
 
+  var calls = 0;
   double surface(double x, double z, List<DigOp> ops) {
     final d = Vector3(x, radius, z).normalized();
     return DigOps.surfaceBelow(
-      (r) => DigOps.densityWith(radius, d.x * r, d.y * r, d.z * r, ops),
+      (r) {
+        calls++;
+        return DigOps.densityWith(radius, d.x * r, d.y * r, d.z * r, ops);
+      },
       radius + 3.6,
-      radius - 3,
+      radius - DigOps.maxDepth - 0.6,
     )!;
   }
 
-  test('un pozo ahonda parejo hasta la roca dura, justo a 2,1 u', () {
+  test('un pozo ahonda parejo hasta la roca dura, justo a 12 u', () {
     final ops = <DigOp>[];
     final steps = <double>[];
     double? hard;
-    for (var k = 0; k < 40; k++) {
+    for (var k = 0; k < 60; k++) {
       final s = surface(0, 0, ops);
       final center = point(0, 0, s - 0.08);
       final op = DigOps.carveAt(center, radius);
@@ -49,7 +53,13 @@ void main() {
     for (final d in steps.take(steps.length - 1)) {
       expect(d, closeTo(0.08 + DigOps.carveRadius, 0.02));
     }
-    expect(steps.length, lessThanOrEqualTo(8));
+    expect(DigOps.maxDepth, closeTo(12, 1e-9));
+    expect(steps.length, lessThanOrEqualTo(38));
+    // El suelo del pozo hondo se encuentra sin marchar de a 0,05 u los
+    // 12 u de aire (`surfaceBelow` baja según la distancia).
+    calls = 0;
+    expect(surface(0, 0, ops), closeTo(radius - DigOps.maxDepth, 0.02));
+    expect(calls, lessThan(120));
   });
 
   test('la resta suave de antes se estancaba (por eso el golpe nuevo)', () {

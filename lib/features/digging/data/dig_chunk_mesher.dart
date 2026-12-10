@@ -95,7 +95,8 @@ DigChunkMesh buildDigChunk(
         hi = math.max(hi, o.plane + 0.3);
     }
   }
-  lo = math.max(lo, minB - 2.7);
+  // Hasta la roca dura (`picar.md` §3.1), con un pelín de aire debajo.
+  lo = math.max(lo, minB - DigOps.maxDepth - 0.6);
   hi = math.min(hi, maxB + 3.6);
   const layer = VoxelGrid.layer;
   final nl = ((hi - lo) / layer).ceil() + 1;

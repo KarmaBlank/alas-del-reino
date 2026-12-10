@@ -374,7 +374,7 @@ class _DigProbeRun {
       vm.Vector3 d, double depth) {
     final got = <(DigMaterial, double)>[];
     final base = c._baseAtDir(d);
-    for (var guard = 0; guard < 120; guard++) {
+    for (var guard = 0; guard < 400; guard++) {
       final s = c.surfaceAt(d);
       if (base - s >= depth) break;
       final center = d * (s - 0.08);
@@ -393,7 +393,7 @@ class _DigProbeRun {
     final flint0 = inv.count(Items.pedernal);
     // Primero el pozo en el medio, hasta la roca dura: se ven todas las
     // capas desde el pasto.
-    final pit = _digDown(_at2(_mineAlong, 0), 9);
+    final pit = _digDown(_at2(_mineAlong, 0), 99);
     // Zanja: 7 columnas de 0,25 u de costado, 1 u de hondo.
     var hits = 0;
     for (var k = -3; k <= 3; k++) {
@@ -434,7 +434,7 @@ class _DigProbeRun {
     _check(layersOk, 'Pozo, capa por capa: ${runs.join(', ')}');
     final hard = pit.hard;
     _check(hard != null && (hard - DigController.maxDepth).abs() < 0.1,
-        'Roca dura a ${hard?.toStringAsFixed(2) ?? '—'} u bajo el suelo natural (2,1)');
+        'Roca dura a ${hard?.toStringAsFixed(2) ?? '—'} u bajo el suelo natural (${DigController.maxDepth.toStringAsFixed(1)})');
     _lines.add('       pedernal: +${inv.count(Items.pedernal) - flint0}');
     _tunnel();
   }

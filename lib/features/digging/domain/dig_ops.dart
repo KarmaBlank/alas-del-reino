@@ -170,7 +170,7 @@ class DigOps {
   }
 
   /// La roca dura (§3.1): hondura máxima bajo el suelo natural.
-  static const maxDepth = 2.1;
+  static const maxDepth = VoxelGrid.maxDepth * VoxelGrid.layer;
 
   /// El golpe del pico apuntado a [center] (0,08 u adentro de lo que
   /// miras) con el suelo natural a [natural] (un radio). Cerca de la roca
@@ -456,10 +456,20 @@ class DigOps {
       }
       return _bisect(density, r, top);
     }
+    // En el aire la densidad es casi la distancia a lo sólido (una esfera
+    // picada lo es; la resta suave crece hasta ~2,5× más rápido): se baja
+    // de a 0,4 de esa distancia. El primer metro, nunca menos de [step]
+    // (escalones finos bajo los pies); más abajo, nunca menos de una capa
+    // (0,15 u, lo que dibuja la malla). Un pozo de 12 u son ~100
+    // consultas, no 240.
+    var d = density(r);
     while (r > floor) {
-      final next = r - step;
-      if (density(next) > 0) return _bisect(density, next, r);
+      final min = r > from - 1 ? step : VoxelGrid.layer;
+      final next = r - math.max(min, -d * 0.4);
+      final dn = density(next);
+      if (dn > 0) return _bisect(density, next, r);
       r = next;
+      d = dn;
     }
     return null;
   }
