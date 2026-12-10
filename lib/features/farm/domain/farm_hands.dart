@@ -14,6 +14,10 @@ class FarmHand {
     this.task = HelperTask.all,
     this.hiredAt = 0,
     this.trade = HandTrade.campo,
+    this.skin,
+    this.tall = 1,
+    this.wide = 1,
+    this.village = '',
   });
 
   final int id;
@@ -40,6 +44,16 @@ class FarmHand {
   /// Su oficio (§9.7): qué sabe hacer.
   final HandTrade trade;
 
+  /// Aldeana reclutada (`aldeas_y_liga.md` §15): piel (0xRRGGBB; null,
+  /// la de la malla), cuerpo de su raza (relativo a `PersonMesh`) y el
+  /// nombre de su aldea. [from] es entonces el id de la aldeana misma.
+  final int? skin;
+  final double tall, wide;
+  final String village;
+
+  /// Se mudó ella misma (y no un pariente de §9.4): necesita cama.
+  bool get recruit => village.isNotEmpty;
+
   Set<FarmJob> get skills => HelperJobs.trade(trade);
 
   Set<FarmJob> get jobs => HelperJobs.active(skills, task);
@@ -54,6 +68,10 @@ class FarmHand {
         'ta': task,
         'h': hiredAt,
         if (trade != HandTrade.campo) 'of': trade.name,
+        if (skin != null) 'pi': skin,
+        if (tall != 1) 'al': tall,
+        if (wide != 1) 'an': wide,
+        if (village.isNotEmpty) 'ald': village,
       };
 
   static FarmHand? fromJson(Object? m) {
@@ -71,6 +89,10 @@ class FarmHand {
       task: m['ta'] as String? ?? HelperTask.all,
       hiredAt: (m['h'] as num?)?.toDouble() ?? 0,
       trade: HandTrade.values.asNameMap()[m['of']] ?? HandTrade.campo,
+      skin: (m['pi'] as num?)?.toInt(),
+      tall: (m['al'] as num?)?.toDouble() ?? 1,
+      wide: (m['an'] as num?)?.toDouble() ?? 1,
+      village: m['ald'] as String? ?? '',
     );
   }
 }

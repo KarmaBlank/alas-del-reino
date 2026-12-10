@@ -286,5 +286,50 @@ void main() {
       // Sin la base no hay contrato.
       expect(ask({...hire('z'), 'b': 9}, 9), isNull);
     });
+
+    test('una aldeana reclutada se muda con su oficio y necesita lecho', () {
+      Map<String, Object?> move(String id) => {
+            'k': 'contratar',
+            'b': 1,
+            'n': 'Tova $id',
+            'co': 0x884422,
+            'de': id,
+            'of': 'herreria',
+            'pi': 0x8a5a3a,
+            'al': 1.1,
+            'an': 0.9,
+            'ald': 'Tirvanel',
+          };
+      var beds = 0;
+      host.beds = (b) => b == 1 ? beds : 0;
+      expect(ask(move('v1'), 5), isNull);
+      beds = 1;
+      run(move('v1'), 5);
+      final h = state.handsAt(1).single;
+      expect(h.recruit, isTrue);
+      expect(h.trade, HandTrade.herreria);
+      expect(h.skills, {FarmJob.smelt, FarmJob.forge});
+      expect(HelperJobs.stations(h.jobs),
+          {CraftStation.kiln, CraftStation.anvil});
+      expect((h.skin, h.tall, h.wide, h.village),
+          (0x8a5a3a, 1.1, 0.9, 'Tirvanel'));
+      // El lecho ya está ocupado; un pariente (§9.4) no necesita.
+      expect(host.freeBeds(1), 0);
+      expect(ask(move('v2'), 6), isNull);
+      run({
+        'k': 'contratar',
+        'b': 1,
+        'n': 'Ilse',
+        'co': 1,
+        'de': 'vecino',
+        'o': {'azada': 1, 'regadera': 1},
+      }, 6);
+      expect(state.handsAt(1).length, 2);
+      // Ida y vuelta por JSON.
+      final copy = FarmState()..loadJson(state.toJson());
+      final back = copy.hands[h.id]!;
+      expect((back.trade, back.skin, back.tall, back.wide, back.village),
+          (h.trade, h.skin, h.tall, h.wide, h.village));
+    });
   });
 }

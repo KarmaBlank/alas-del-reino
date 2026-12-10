@@ -503,6 +503,17 @@ grindeo: no hay sueldo diario ni hambre de la gente.
   en coop las bases son de todos). Si no hay base, esa base ya tiene 3,
   falta amistad o no llevas azada y regadera, la opción lo dice.
 - Hace las tareas de la gente (§9.1) con la misma regla de asignar.
+- **Aldeanas reclutadas** (`aldeas_y_liga.md` §15, desde el
+  2026-12-10): en el panel del aldeano, «Invitar a vivir en tu base»
+  (amistad, pago o misión). La granja responde con `recruitCheck` (sin
+  base, base con 3, o **sin lecho libre**: lo dice y no cobra) y
+  `recruitMove` (un pedido `contratar` con `of` oficio, `pi` piel, `al`
+  y `an` alto y ancho de su raza, `ald` su aldea). Se muda **ella
+  misma** (la aldea pregunta `isRecruited` y deja de dibujarla); si la
+  despides, vuelve a su casa. Necesita **un lecho** (`Items.lecho`)
+  puesto dentro de la base por cada reclutada; los parientes de antes,
+  no. Se dibuja con el cuerpo y la piel de su raza. Su oficio sale de
+  `RecruitCraft`: huerta → campo, herrería, telar → tejido, carpintería.
 
 ### 9.5 Afuera, contigo
 

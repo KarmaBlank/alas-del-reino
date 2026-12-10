@@ -20,6 +20,15 @@ class FarmAuthority {
   /// Lo construido (para no arar bajo una pieza).
   final BuildState Function() build;
 
+  /// Lechos puestos dentro de cada base (los da el campamento; sin
+  /// gancho, ninguno). Una aldeana reclutada necesita uno libre.
+  int Function(int base)? beds;
+
+  /// Lechos de [base] que no ocupa ninguna aldeana reclutada.
+  int freeBeds(int base) =>
+      (beds?.call(base) ?? 0) -
+      state.handsAt(base).where((h) => h.recruit).length;
+
   /// El número del próximo cambio. No toca `state.seq`: ese lo sube
   /// `FarmState.apply`, y quien aplica descarta lo que no sea nuevo
   /// (como `BuildAuthority`).
@@ -255,6 +264,9 @@ class FarmAuthority {
         if (state.handsAt(base).length >= HelperJobs.peoplePerBase) {
           return null;
         }
+        final village = r['ald'] as String? ?? '';
+        // La que se muda necesita cama libre (`aldeas_y_liga.md` §15.3).
+        if (village.isNotEmpty && freeBeds(base) <= 0) return null;
         final hand = FarmHand(
           id: state.nextId,
           name: name,
@@ -263,6 +275,11 @@ class FarmAuthority {
           from: from,
           who: who,
           hiredAt: now,
+          trade: HandTrade.values.asNameMap()[r['of']] ?? HandTrade.campo,
+          skin: (r['pi'] as num?)?.toInt(),
+          tall: (r['al'] as num?)?.toDouble() ?? 1,
+          wide: (r['an'] as num?)?.toDouble() ?? 1,
+          village: village,
         );
         return out('contratada', {'h': hand.toJson(), 'o': r['o']});
       case 'tarea':

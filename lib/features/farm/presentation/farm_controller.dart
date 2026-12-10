@@ -41,6 +41,7 @@ import '../domain/pens.dart';
 import '../domain/farm_solids.dart';
 import '../domain/plots.dart';
 import '../../villages/domain/culture.dart';
+import '../../villages/domain/recruit.dart';
 import '../../villages/domain/village.dart';
 import 'farm_bodies.dart';
 import 'farm_hands_view.dart';
@@ -151,7 +152,8 @@ class FarmController {
   void Function()? bucketEmptied;
 
   FarmState _state = FarmState();
-  late FarmAuthority _authority = FarmAuthority(_state, build);
+  late FarmAuthority _authority = FarmAuthority(_state, build)
+    ..beds = _bedsIn;
   FarmView? _view;
   FarmBodies? _bodies;
   FarmWild? _wild;
@@ -225,7 +227,7 @@ class FarmController {
     }
     _shown.clear();
     _state = FarmState();
-    _authority = FarmAuthority(_state, build);
+    _authority = FarmAuthority(_state, build)..beds = _bedsIn;
     _shownRev = -1;
   }
 
@@ -1766,6 +1768,62 @@ class FarmController {
       ),
     ];
   }
+
+  /// Lechos puestos dentro de [base] (`aldeas_y_liga.md` §15.3).
+  int _bedsIn(int base) {
+    final b = build();
+    var n = 0;
+    for (final p in camp.placed) {
+      if (p.type == Items.lecho && b.baseAt(p.position)?.id == base) n++;
+    }
+    return n;
+  }
+
+  /// El oficio de la granja para el de la aldea (§9.7).
+  static HandTrade tradeOf(RecruitCraft c) => switch (c) {
+        RecruitCraft.farmer => HandTrade.campo,
+        RecruitCraft.smith => HandTrade.herreria,
+        RecruitCraft.weaver => HandTrade.tejido,
+        RecruitCraft.carpenter => HandTrade.carpinteria,
+      };
+
+  /// Si [r] se puede mudar a tu base (`aldeas_y_liga.md` §15.3): null, o
+  /// el motivo. Lo engancha la página en `VillageController.recruitCheck`.
+  String? recruitCheck(Recruit r) {
+    if (_state.recommended(r.villagerId)) return '${r.name} ya vive en una base';
+    final base = _nearestBase();
+    if (base == null) return 'Primero funda una base';
+    if (_state.handsAt(base.id).length >= HelperJobs.peoplePerBase) {
+      return 'En ${base.name} ya viven ${HelperJobs.peoplePerBase}';
+    }
+    if (_authority.freeBeds(base.id) <= 0) {
+      return 'Necesita un lecho libre en ${base.name}';
+    }
+    return null;
+  }
+
+  /// La muda de [r] a tu base (§15.3): un pedido `contratar` con su
+  /// oficio y su aspecto. Devuelve el texto del panel.
+  String recruitMove(Recruit r) {
+    final base = _nearestBase();
+    if (base == null) return 'Primero funda una base';
+    _request({
+      'k': 'contratar',
+      'b': base.id,
+      'n': r.name,
+      'co': r.tint,
+      'de': r.villagerId,
+      'of': tradeOf(r.craft).name,
+      'pi': r.skin,
+      'al': r.tall,
+      'an': r.wide,
+      'ald': r.villageName,
+    });
+    return 'Se muda a ${base.name}';
+  }
+
+  /// Ya vive en una base (la aldea no la dibuja).
+  bool isRecruited(String villagerId) => _state.recommended(villagerId);
 
   /// La base más cercana a ti (≤ 2 000 u), o la del establo.
   BuildBase? _nearestBase() {

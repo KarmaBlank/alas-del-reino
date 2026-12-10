@@ -670,6 +670,11 @@ class _WorldPageState extends State<WorldPage> {
     _building.helperOnWork = _farm.helperOnWork;
     _farm.helpersShown = () => _building.helpersShown;
     _villages.extraOptions.add(_farm.hireOptions);
+    // Reclutar aldeanos: se mudan a la base (`aldeas_y_liga.md` §15).
+    _villages
+      ..recruitCheck = _farm.recruitCheck
+      ..recruitMove = _farm.recruitMove
+      ..isRecruited = _farm.isRecruited;
     _game.onMusicFrame = _music.frame; // música (`audio.md` §8)
     // Objetivo único de la E (`recursos.md` §5.1): lo de cada sistema.
     _camp.offerSources.addAll([

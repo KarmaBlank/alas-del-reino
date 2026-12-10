@@ -6,6 +6,7 @@ import 'package:vector_math/vector_math.dart' as vm;
 import '../../../app/render_layers.dart';
 import '../../villages/data/person_mesh.dart';
 import '../../villages/data/village_mesh_builder.dart';
+import '../../villages/domain/recruit.dart';
 import '../domain/farm_hands.dart';
 
 /// Una persona contratada que camina por la base.
@@ -179,9 +180,17 @@ class FarmHandsView {
       _heads.clearInstances();
       final zero = vm.Matrix4.zero();
       for (final id in ids) {
-        final c = _linear(_live[id]!.hand.tint);
+        final h = _live[id]!.hand;
+        final c = _linear(h.tint);
         _bodies.addInstance(zero, color: vm.Vector4(c.x, c.y, c.z, 1));
-        _heads.addInstance(zero);
+        // La piel de su raza (`aldeas_y_liga.md` §15.4).
+        final skin = h.skin;
+        if (skin == null) {
+          _heads.addInstance(zero);
+        } else {
+          final (r, g, b) = RecruitLook.headTint(skin);
+          _heads.addInstance(zero, color: vm.Vector4(r, g, b, 1));
+        }
       }
       while (_mats.length < ids.length) {
         _mats.add(vm.Matrix4.zero());
@@ -212,18 +221,20 @@ class FarmHandsView {
       final moving = g != null && w.rest <= 0;
       final bob = moving ? math.sin(w.phase * 9).abs() * 0.008 : 0.0;
       final k = w.fade * w.fade * (3 - 2 * w.fade);
+      // El cuerpo de su raza: ancho y alto relativos a `PersonMesh`.
+      final kw = k * w.hand.wide, kt = k * w.hand.tall;
       final st = m.storage;
-      st[0] = _side.x * k;
-      st[1] = _side.y * k;
-      st[2] = _side.z * k;
+      st[0] = _side.x * kw;
+      st[1] = _side.y * kw;
+      st[2] = _side.z * kw;
       st[3] = 0;
-      st[4] = up.x * k;
-      st[5] = up.y * k;
-      st[6] = up.z * k;
+      st[4] = up.x * kt;
+      st[5] = up.y * kt;
+      st[6] = up.z * kt;
       st[7] = 0;
-      st[8] = fwd.x * k;
-      st[9] = fwd.y * k;
-      st[10] = fwd.z * k;
+      st[8] = fwd.x * kw;
+      st[9] = fwd.y * kw;
+      st[10] = fwd.z * kw;
       st[11] = 0;
       st[12] = w.at.x + _up.x * bob;
       st[13] = w.at.y + _up.y * bob;
