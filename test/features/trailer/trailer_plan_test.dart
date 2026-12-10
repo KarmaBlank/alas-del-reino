@@ -66,18 +66,39 @@ void main() {
           closeTo((TrailerPlan.fallCamFrom + TrailerPlan.fallCamTo) / 2, 1e-9));
     });
 
-    test('el guion dura unos 30 s', () {
+    test('el guion dura entre 35 y 45 s', () {
       const total = TrailerPlan.stillSec +
           TrailerPlan.daySec +
           TrailerPlan.nightSec +
           2 + // montar
           TrailerPlan.climbSec +
-          3.5 + // la caída hasta que te atrapa
+          5.5 + // la caída hasta que te atrapa
           TrailerPlan.descendSec +
-          1.5 + // bajarse y sacar la caña
+          2 + // posarse y bajarse
+          2 + // caminar a la orilla
           TrailerPlan.chargeSec +
           TrailerPlan.endShotSec;
-      expect(total, inInclusiveRange(28, 37));
+      expect(total, inInclusiveRange(35, 45));
+    });
+
+    test('el timelapse se queda en la noche y nunca va para atrás', () {
+      for (final (from, to) in const [(8.0, 9.25), (16.85, 7.4), (7.0, 8.25)]) {
+        var prev = from, passed = 0.0, night = 0;
+        const n = 600;
+        for (var i = 1; i <= n; i++) {
+          final h = TrailerPlan.timelapseHour(i / n, from, to);
+          final step = (h - prev + 24) % 24;
+          expect(step, lessThan(0.6), reason: '$from→$to k=${i / n}');
+          passed += step;
+          prev = h;
+          if (h > 21 || h < 4) night++;
+        }
+        var span = (to - from) % 24;
+        if (span < 6) span += 24;
+        expect(passed, closeTo(span, 1e-6));
+        // Noche cerrada (21–4 h) al menos un cuarto del tiempo.
+        expect(night / n, greaterThan(0.25), reason: '$from→$to');
+      }
     });
   });
 
