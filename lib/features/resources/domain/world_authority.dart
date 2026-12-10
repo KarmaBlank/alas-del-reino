@@ -290,6 +290,7 @@ class WorldAuthority {
         Yields.isFlint(roll) ? {Items.pedernal: 1} : {Items.piedra: 1},
       NodeKind.flint => {Items.pedernal: 1},
       NodeKind.tallGrass => {Items.fibra: Yields.fiber(roll)},
+      NodeKind.glowPlant => {Items.broteLuz: 1},
       _ => const {},
     };
     if (items.isEmpty) return;

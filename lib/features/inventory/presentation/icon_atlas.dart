@@ -399,6 +399,11 @@ class IconAtlas {
             const Color(0xFF4C5462), shade: const Color(0xFF343A44));
         c.drawLine(const Offset(28, 20), const Offset(36, 30),
             Paint()..color = const Color(0xFFDDE6F2)..strokeWidth = 2.4);
+      case Items.broteLuz:
+        _stick(c, const Offset(32, 58), const Offset(32, 30), 3, const Color(0xFF4E7A3C));
+        c.drawCircle(const Offset(32, 24), 14, _fill(const Color(0x5578E6D2)));
+        _shape(c, _circle(const Offset(32, 24), 9, 7), const Color(0xFF9FF0DE),
+            shade: const Color(0xFF6CCDB8));
       case Items.resina:
         _shape(c, [const Offset(32, 8), const Offset(48, 38), const Offset(32, 56), const Offset(16, 38)],
             const Color(0xFFE79A2A), shade: const Color(0xFFC4741A));

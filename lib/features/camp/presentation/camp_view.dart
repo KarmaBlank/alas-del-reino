@@ -10,9 +10,11 @@ import '../../combat/presentation/body_weapon.dart';
 import '../../inventory/domain/item_catalog.dart';
 import '../../mount/data/mesh_arrays.dart';
 import '../../player/domain/traveler_body.dart';
+import '../../resources/data/glow_meshes.dart';
 import '../../resources/data/resource_meshes.dart';
 import '../../resources/domain/chopping.dart';
 import '../../resources/domain/drop_fall.dart';
+import '../../resources/domain/night_glow.dart';
 import '../../resources/domain/notch_voxels.dart';
 import '../../resources/domain/pickup_feedback.dart';
 import '../../resources/domain/resource_nodes.dart';
@@ -23,6 +25,7 @@ import '../../scenery/data/rock_break.dart';
 import '../../scenery/presentation/scenery_renderer.dart';
 import '../../sky/domain/cloud_field.dart';
 import '../../vegetation/domain/grass_wind.dart';
+import '../../world/domain/render_quality.dart';
 import '../data/ground_decal_mesh.dart';
 import '../domain/local_lights.dart';
 
@@ -188,7 +191,12 @@ class CampView {
       ..alphaMode = AlphaMode.blend
       ..baseColorFactor = vm.Vector4(1, 1, 1, 1);
     _pools = _Layer(_poolGeo(), poolMat);
+    _buildGlow();
     for (final l in [
+      ..._glowBody.values,
+      ..._glowTop.values,
+      _glowPools,
+      _flies,
       ..._small.values,
       _logs,
       _notches,
@@ -248,6 +256,168 @@ class CampView {
       final m = vm.Matrix4.compose(n.base, _orient(n.up, yaw),
           vm.Vector3.all(n.scale * _smallScale(n.kind)));
       layer.add(n.id, m, fadeFrom: _now);
+    }
+    _syncGlow(want);
+  }
+
+  // ── Lo que brilla de noche (`scenery_v2.md` §21) ───────────────────
+
+  late final Map<GlowSpecies, _Layer> _glowBody, _glowTop;
+  late final Map<GlowSpecies, PhysicallyBasedMaterial> _glowMat;
+  late final _Layer _glowPools, _flies;
+  late final UnlitMaterial _glowPoolMat;
+
+  /// Donde puede haber un enjambre (ids de las matas y las plantas de
+  /// luz cercanas que lo tienen), y los enjambres vivos.
+  final Map<int, (vm.Vector3, vm.Vector3)> _swarmSpots = {};
+  final Map<int, FireflySwarm> _swarms = {};
+  double _swarmPickAt = -10;
+  final List<int> _activeSwarms = [];
+
+  /// Enjambres a la vez según la calidad (Baja: ninguno).
+  static int swarmsFor(QualityMode q) => switch (q) {
+        QualityMode.low => 0,
+        QualityMode.medium => 5,
+        _ => 9,
+      };
+
+  static const _fliesMax = 9 * 6;
+
+  void _buildGlow() {
+    _glowBody = {};
+    _glowTop = {};
+    _glowMat = {};
+    for (final s in GlowSpecies.values) {
+      final m = GlowMeshes.of(s);
+      _glowBody[s] = _Layer(_geo(m.body), _lit);
+      final mat = PhysicallyBasedMaterial()
+        ..baseColorFactor = vm.Vector4(1, 1, 1, 1)
+        ..roughnessFactor = 0.7
+        ..emissiveFactor = vm.Vector4(0, 0, 0, 1);
+      _glowMat[s] = mat;
+      _glowTop[s] = _Layer(_geo(m.glow), mat);
+    }
+    _glowPoolMat = UnlitMaterial()
+      ..alphaMode = AlphaMode.blend
+      ..baseColorFactor = vm.Vector4(1, 1, 1, 0);
+    _glowPools = _Layer(_poolGeo(), _glowPoolMat);
+    final flyMat = UnlitMaterial()
+      ..alphaMode = AlphaMode.blend
+      ..baseColorFactor = vm.Vector4(1, 1, 1, 1);
+    _flies = _Layer(_geo(ResourceMeshes.flame()), flyMat);
+    for (var i = 0; i < _fliesMax; i++) {
+      _flies.add(-1 - i, vm.Matrix4.zero(), color: vm.Vector4.zero());
+    }
+    _flies.node.visible = false;
+  }
+
+  void _syncGlow(Map<int, ResourceNode> want) {
+    for (final s in GlowSpecies.values) {
+      for (final layer in [_glowBody[s]!, _glowTop[s]!]) {
+        for (final id in layer.ids.toList()) {
+          final n = want[id];
+          if (n == null || n.kind != NodeKind.glowPlant) layer.remove(id);
+        }
+      }
+    }
+    for (final id in _glowPools.ids.toList()) {
+      if (!want.containsKey(id)) _glowPools.remove(id);
+    }
+    _swarmSpots.clear();
+    for (final n in want.values) {
+      if (n.kind == NodeKind.tallGrass && rollOf(n.id, 13) < 0.07) {
+        _swarmSpots[n.id] = (n.base, n.up);
+      }
+      if (n.kind != NodeKind.glowPlant) continue;
+      if (rollOf(n.id, 13) < 0.3) _swarmSpots[n.id] = (n.base, n.up);
+      final s = GlowSpecies.of(n.species);
+      final body = _glowBody[s]!;
+      if (body.has(n.id)) continue;
+      final yaw = rollOf(n.id, 9) * 2 * math.pi;
+      final m = vm.Matrix4.compose(
+          n.base, _orient(n.up, yaw), vm.Vector3.all(n.scale));
+      body.add(n.id, m, fadeFrom: _now);
+      _glowTop[s]!.add(n.id, m, fadeFrom: _now);
+      // Charco falso de luz (sin luces de verdad): un disco tenue.
+      final g = s.glow;
+      _glowPools.add(
+          n.id,
+          vm.Matrix4.compose(n.base + n.up * 0.01, _orient(n.up, 0),
+              vm.Vector3.all(0.55 * n.scale)),
+          color: vm.Vector4(g.x, g.y, g.z, 1));
+    }
+  }
+
+  /// Lo de noche: el brillo de las plantas (con el fundido del atardecer
+  /// que ya trae [night]) y las luciérnagas alrededor de [traveler].
+  void updateNight(double dt, vm.Vector3 traveler, double night,
+      {QualityMode quality = QualityMode.auto}) {
+    final k = GlowPlants.strength(night);
+    for (final s in GlowSpecies.values) {
+      _glowBody[s]!.fade(_now);
+      _glowTop[s]!.fade(_now);
+      final e = s.glow * (1.3 * k * GlowPlants.pulse(s, _now));
+      _glowMat[s]!.emissiveFactor = vm.Vector4(e.x, e.y, e.z, 1);
+    }
+    final pools = quality != QualityMode.low && k > 0.01;
+    _glowPools.node.visible = pools && _glowPools.ids.isNotEmpty;
+    if (pools) _glowPoolMat.baseColorFactor = vm.Vector4(1, 1, 1, 0.22 * k);
+    _updateFlies(dt, traveler, k, swarmsFor(quality));
+  }
+
+  final vm.Matrix4 _flyM = vm.Matrix4.zero();
+  final vm.Vector4 _flyC = vm.Vector4.zero();
+
+  void _updateFlies(double dt, vm.Vector3 traveler, double k, int maxSwarms) {
+    if (k < 0.02 || maxSwarms == 0) {
+      if (_flies.node.visible) {
+        _flies.node.visible = false;
+        _swarms.clear();
+        _activeSwarms.clear();
+      }
+      return;
+    }
+    // Una vez por segundo: los enjambres más cercanos (a menos de 35 u).
+    if (_now - _swarmPickAt > 1) {
+      _swarmPickAt = _now;
+      final near = _swarmSpots.entries
+          .where((e) => e.value.$1.distanceToSquared(traveler) < 35 * 35)
+          .toList()
+        ..sort((a, b) => a.value.$1
+            .distanceToSquared(traveler)
+            .compareTo(b.value.$1.distanceToSquared(traveler)));
+      _activeSwarms
+        ..clear()
+        ..addAll(near.take(maxSwarms).map((e) => e.key));
+      _swarms.removeWhere((id, _) => !_activeSwarms.contains(id));
+      for (final id in _activeSwarms) {
+        final (at, up) = _swarmSpots[id]!;
+        _swarms[id] ??= FireflySwarm(at.clone(), up.clone(), id & 0x3FFFFFFF);
+      }
+    }
+    _flies.node.visible = true;
+    var slot = 0;
+    for (final id in _activeSwarms) {
+      final sw = _swarms[id];
+      if (sw == null) continue;
+      sw.advance(dt, traveler);
+      for (final f in sw.flies) {
+        if (slot >= _fliesMax) break;
+        final b = sw.brightness(f) * k;
+        _flyM
+          ..setIdentity()
+          ..setTranslation(f.position)
+          ..scaleByDouble(0.014, 0.014, 0.014, 1);
+        _flyC.setValues(1.0 * b, 0.95 * b, 0.45 * b, b);
+        _flies.mesh
+          ..setInstanceTransform(slot, _flyM)
+          ..setInstanceColor(slot, _flyC);
+        slot++;
+      }
+    }
+    _flyM.setZero();
+    for (var i = slot; i < _fliesMax; i++) {
+      _flies.mesh.setInstanceTransform(i, _flyM);
     }
   }
 

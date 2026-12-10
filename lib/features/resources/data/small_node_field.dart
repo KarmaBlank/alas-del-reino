@@ -6,6 +6,7 @@ import 'package:vector_math/vector_math.dart';
 
 import '../../planet/domain/biome.dart';
 import '../../planet/domain/terrain_sampler.dart';
+import '../domain/night_glow.dart';
 import '../domain/resource_nodes.dart';
 
 /// Ramas sueltas, guijarros y matas de pasto alto (`recursos.md` §2):
@@ -189,6 +190,21 @@ List<ResourceNode> _buildChunk(
       } else if (roll < grass + pebble + branch) {
         kind = NodeKind.branch;
       } else {
+        // Plantas que brillan (`scenery_v2.md` §21.1): en lo que queda de
+        // la celda, con una tirada propia (las de antes no cambian).
+        final glow = rng.nextDouble(), pick = rng.nextDouble();
+        final odds = shore ? GlowPlants.shoreOdds : (GlowPlants.odds[t.biome] ?? 0.0);
+        if (glow >= odds) continue;
+        final g = GlowPlants.speciesFor(t.biome, pick, shore: shore);
+        out.add(ResourceNode(
+          id: NodeIds.pack(face, SmallNodeField.level, i, j, 0, NodeKind.glowPlant.index),
+          kind: NodeKind.glowPlant,
+          base: dir * (r + t.elevation * top),
+          up: dir,
+          species: g.index,
+          height: 0.2,
+          scale: 0.8 + size * 0.5,
+        ));
         continue;
       }
       final base = dir * (r + t.elevation * top);

@@ -848,3 +848,58 @@ rocas, y es que el bioma lo permite, tenga pasto también. Poquito.»
   mismo registro: el pasto sigue en la cara de arriba mientras quede, y
   se va con los pedazos. Las caras frescas (inclinadas) no lo llevan.
 
+
+## 21. Lo que brilla de noche: plantas de luz y luciérnagas (pedido del dueño, 2026-12-09)
+
+«Deberían de haber también tipos de plantas que brillen un poco. O
+luciérnagas también estaría bonito. Que alumbren un poco.» La noche la
+oscurece Clima (`clima.md`); esto le pone puntos de luz suaves.
+
+### 21.1 Plantas de luz
+
+- **Tres especies chicas** (`GlowSpecies`, `night_glow.dart`; mallas en
+  `glow_meshes.dart`, facetadas, < 0,4 u):
+  - **Hongo de luz:** racimo de 3, pie pálido, sombrero cian.
+  - **Flor de luna:** tallo con dos hojas, corola de 5 pétalos verde agua.
+  - **Helecho de luz:** 5 frondas arqueadas; brilla el último cuarto.
+- **Dónde:** en la rejilla de los nodos chicos (`SmallNodeField`, celdas
+  de ~3,2 u, `recursos.md` §2), en las celdas donde no salió mata,
+  guijarro ni rama, con una tirada propia (las de antes no cambian):
+  bosque 3,5 %, bosque frío 2 % (solo helechos), pantano 7 % (las tres)
+  y orilla 3 % (solo flores). En el bosque, 60 % hongos y 40 % helechos.
+  Por semilla, iguales en todas las PCs; la especie va en `species`.
+- **De día** se ven normales (su color, luz del sol). **De noche** la
+  parte que brilla sube su emisivo (`GlowPlants.strength`: rampa suave
+  sobre el factor de noche, que ya trae el fundido del atardecer; nada
+  con noche < 0,15, pleno a 0,85) con un pulso lento de ±7,5 %.
+- **Alumbran un poco, barato:** sin luces dinámicas. Debajo de cada una,
+  un **charco falso** (el disco del charco de la fogata, radio 0,55 u,
+  del color de su brillo, alfa 0,22 de noche). En calidad Baja, sin charco.
+- **Costo:** 3 especies × (tallo + parte que brilla) + charcos = 7
+  dibujos instanciados; el brillo es un uniforme por especie, sin tocar
+  instancias en cada cuadro.
+
+### 21.2 Recogerlas
+
+Con E, como una rama: dejan **1 brote de luz** (`brote_luz`, material) y
+reaparecen como lo chico del suelo (`recursos.md` §3). Aviso: «E  Recoger
+brote de luz»; nombre: el de su especie. Su uso (luz para la base,
+tintes) queda para después.
+
+### 21.3 Luciérnagas
+
+- **Enjambres de 6** alrededor del 7 % de las matas de pasto alto y del
+  30 % de las plantas de luz (tirada de su id): eso los deja cerca del
+  agua, del pasto alto y del bosque.
+- **Vagan** a 0,08–0,6 u del suelo y a menos de ~1,3 u de su lugar,
+  lentas (≤ 0,5 u/s), con un rumbo que gira despacio. **Destellan**:
+  ~0,7 s encendidas cada 2,2–4,6 s, cada una a su ritmo. **Se apartan**
+  del viajero a menos de 0,5 u (hasta 1,4 u/s). Paso fijo de 1/60 s
+  (`FireflySwarm`, Dart puro, probado).
+- Solo de noche (con la misma rampa) y solo los enjambres más cercanos
+  a menos de 35 u: **9** en Alta/Automática, **5** en Media, **ninguno**
+  en Baja. Un solo dibujo (puntitos sin luz, amarillo verdoso).
+- **Presupuesto:** todo lo de esta sección < 0,3 ms por cuadro, con 60
+  FPS firmes (medir en release).
+- Prueba: `night_glow_test.dart` (rampa sin saltos, reparto por bioma y
+  por semilla, vagar, destellar, apartarse e igual a 30 y 60 FPS).

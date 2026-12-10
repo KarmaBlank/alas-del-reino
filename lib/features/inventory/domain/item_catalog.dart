@@ -42,6 +42,9 @@ abstract final class Items {
   static const piedra = 'piedra';
   static const pedernal = 'pedernal';
   static const resina = 'resina';
+
+  /// Lo que deja una planta que brilla (`scenery_v2.md` §21.2).
+  static const broteLuz = 'brote_luz';
   static const cuerda = 'cuerda';
   static const baya = 'baya';
   static const hacha = 'hacha_piedra';
@@ -67,6 +70,7 @@ abstract final class Items {
     const ItemDef(piedra, 'Piedra', ItemKind.material),
     const ItemDef(pedernal, 'Pedernal', ItemKind.material),
     const ItemDef(resina, 'Resina', ItemKind.material),
+    const ItemDef(broteLuz, 'Brote de luz', ItemKind.material),
     const ItemDef(cuerda, 'Cuerda', ItemKind.material),
     const ItemDef(baya, 'Bayas', ItemKind.food),
     const ItemDef(hacha, 'Hacha de piedra', ItemKind.tool),

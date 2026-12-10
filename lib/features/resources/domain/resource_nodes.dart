@@ -7,7 +7,19 @@ import '../../player/domain/traveler_body.dart';
 /// Qué es un nodo de recurso (`recursos.md` §2–3). Las piedras de la
 /// escenografía (`rock`, §5.12) van al final: el índice viaja en los
 /// pedidos y no debe cambiar.
-enum NodeKind { tree, bush, branch, pebble, flint, tallGrass, rock }
+enum NodeKind {
+  tree,
+  bush,
+  branch,
+  pebble,
+  flint,
+  tallGrass,
+  rock,
+
+  /// Planta que brilla de noche (`scenery_v2.md` §21); su especie
+  /// (`GlowSpecies`) va en `ResourceNode.species`.
+  glowPlant,
+}
 
 /// Un objeto del mundo que se puede talar o recoger. Su [id] es estable:
 /// sale de la semilla y de su lugar en la rejilla (el id
