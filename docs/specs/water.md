@@ -361,12 +361,20 @@ abajo primero y luego por clave. Cada celda con agua:
    lo suyo − 1 (lo que no se divide exacto queda en la celda). Una
    vecina con aire abajo recibe y en el paso siguiente lo deja caer: así
    sale la **cascada**.
-3. **Película**: con ≤ 2 sobre suelo sólido se seca (si no, se estira
-   sin fin en capas de nada).
+3. **Charco** (2026-12-09): una celda con ≤ 16 sobre suelo sólido, sin
+   agua encima y sin agua natural al lado que la llene, pierde 1 cada
+   **10 pasos** (se evapora). Con niveles enteros el reparto se para en
+   una loma de un nivel por celda; sin esto un balde en la piedra quedaba
+   para siempre. Antes la película de ≤ 3 se secaba de golpe.
 4. **Se escurre**: sobre la capa natural de arriba de una columna sin
-   picar (tierra, pasto, arena, nieve o barro; la piedra no) pierde 2 por
-   paso. Un arroyo que escapa de tus obras por el campo se acaba solo; en
-   un hoyo picado, sobre cubitos puestos o sobre piedra, el agua se queda.
+   picar (tierra, pasto, arena, nieve o barro; la piedra no) pierde 1
+   cada **8 pasos** (antes 2 por paso: un balde en el pasto duraba 1 s).
+   Un arroyo que escapa de tus obras por el campo se acaba solo; en un
+   hoyo picado, sobre cubitos puestos o sobre piedra, lo hondo se queda.
+   Lo que pasa «cada N pasos» va desfasado por columna
+   (`(paso + columna) % N`): igual en todas las PCs y los charcos no bajan
+   todos a la vez. Una celda que se está secando se sigue mirando cada
+   paso hasta que se acaba.
 5. **Dentro de algo sólido** (pusiste un cubito encima): sube a la de
    arriba (o se pierde si está tapada).
 
@@ -383,8 +391,8 @@ abajo primero y luego por clave. Cada celda con agua:
   un empujón de una celda con presión empuja lo que no se divide exacto a
   sus vecinas (nunca de vuelta hacia de donde vino). Así un canal largo
   se llena entero hasta el nivel del lago y queda quieto.
-- Tope total: **60 000 celdas** con agua por mundo; pasado eso, el balde
-  no echa más («El agua no cabe»).
+- Tope total: **60 000 celdas** con agua por mundo; pasado eso, lo que
+  echa el balde se derrama y se pierde (sin mensaje).
 
 ### 12.3 Corriente (`LiquidSim.currentAt`)
 
@@ -406,11 +414,25 @@ abajo primero y luego por clave. Cada celda con agua:
   Clic mirando agua (a tu alcance): se llena y pasa a `balde_agua`. Del
   mar, un río o un lago no se acaba nunca; de las celdas, saca hasta
   **512** (8 celdas llenas) de la celda que miras y sus vecinas
-  conectadas (con menos de 64: «Hay muy poca agua»).
-- `balde_agua`, clic mirando suelo: echa 512 en la celda de aire que
-  miras, llenando primero su capa (hasta 9 celdas de aire conectadas) y luego
-  hacia arriba. Vuelve a ser `balde`.
-- Un balde llena un hoyo de 3 × 3 cubitos (0,45 u) y casi una capa más.
+  conectadas (con menos de 64 no saca nada).
+- `balde_agua`, clic: **se vacía en cualquier lado y nunca falla**
+  (2026-12-09, el dueño: «el agua debería de poder tirar en cualquier
+  lado… se tiene que comportar como un líquido»). Vuelve a ser `balde`.
+  - Mirando el mar, un río o un lago, **aunque esté lejos** (hasta 8 u,
+    desde la orilla): el agua vuelve al agua (salpica).
+  - Mirando suelo o agua de celdas a tu alcance: echa 512 en la celda de
+    aire de delante, llenando primero su capa (hasta 9 celdas de aire
+    conectadas) y luego hacia arriba. Si la celda quedó dentro de algo
+    sólido sube hasta el aire (`LiquidSim.pour`).
+  - Mirando otra cosa (el cielo, lejos): a tus pies; parado en el agua
+    natural, vuelve a ella.
+  - Lo que no cabe se derrama y se pierde: nunca sale «no cabe».
+- Como líquido (§12.2): sobre suelo plano se extiende en un charco, en
+  pendiente escurre cuesta abajo y se va: en el pasto se escurre en
+  ~4 s; en la piedra se evapora en ~7 s. En un hoyo picado lo llena y se
+  queda (un balde llena uno de 3 × 3 cubitos, 0,45 u, y casi una capa
+  más). Lo prueban `liquid_sim_test` («un balde volcado se porta como
+  líquido»).
 - **Se descubre solo** (2026-12-09, el dueño no supo usarlo): con el
   balde en la mano, el aviso de abajo dice qué hace el clic según lo que
   miras (`BucketRules.hint`, lo muestra el aviso de la granja):
@@ -418,18 +440,22 @@ abajo primero y luego por clave. Cada celda con agua:
   | Balde | Miras | Aviso |
   |---|---|---|
   | vacío | mar, río, lago o celdas con ≥ 64 | «Clic  Llenar el balde» |
-  | vacío | celdas con menos | «Hay muy poca agua para llenarlo» |
-  | vacío | agua más allá del alcance (≤ 8 u) | «Acércate al agua para llenar el balde» |
-  | vacío | otra cosa | «Balde vacío: mira el agua de cerca para llenarlo» |
+  | vacío | otra cosa (tierra, cielo, agua lejos o con menos de 64) | (nada) |
   | lleno | huerta arada (`granja.md` §4.4) | «Clic  Regar la huerta con el balde» |
-  | lleno | mar, río o lago | «Clic  Vaciar el balde en el agua» |
-  | lleno | suelo o agua de celdas | «Clic  Vaciar el balde aquí» |
-  | lleno | nada a tu alcance | «Balde lleno: mira el suelo para vaciarlo o la huerta para regar» |
+  | lleno | mar, río o lago (≤ 8 u) | «Clic  Vaciar el balde en el agua» |
+  | lleno | otra cosa | «Clic  Vaciar el balde» |
 
-  El clic sin acción dice lo mismo. «Hay muy poca agua» se sabe antes de
-  sacar (`LiquidSim.reachable`, mira sin tocar).
+  **Menos avisos** (2026-12-09, `ui.md` R11): bajo la mira va solo la
+  acción que hace el clic ahora, con su tecla; el clic que no hace nada
+  (llenar mirando tierra, agua lejos o celdas con menos de 64) va en
+  silencio, sin aviso ni mensaje. Que alcanza se sabe antes de sacar
+  (`LiquidSim.reachable`, mira sin tocar).
 - **Lleno o vacío se ve**: el ícono de la barra tiene la boca oscura
-  (vacío) o azul con gotas (lleno); en la mano, el agua se ve en la boca.
+  (vacío) o azul con gotas (lleno). En la mano, el lleno lleva el agua
+  **a ras del borde**: un disco azul claro brillante (0,62 / 0,86 / 1,0,
+  tapa 0,78 / 0,94 / 1,0) apenas sobre la tapa del aro
+  (`ResourceMeshes.held`). Antes quedaba bajo esa tapa y no se veía
+  (2026-12-09, el dueño no notaba que estaba lleno).
 - **En la mano** (`combate.md` §18.28, la mano es de Combate): colgado
   del asa, con la boca siempre hacia arriba en el mundo; al echar el agua
   (en el suelo o regando) se inclina hacia adelante

@@ -162,7 +162,14 @@ Las dos van en la mano derecha (herramienta, de a 1).
 ### 4.4 Regar (como Ecos)
 
 - La **regadera** tiene **10 cargas**. Se llena con clic mirando agua a
-  < 3 u («Regadera llena»), o sola mientras llueve sobre ti.
+  < 3 u («Regadera llena», solo cuando de verdad se llenó), o sola
+  mientras llueve sobre ti.
+- **Avisos** (2026-12-09, `ui.md` R11): bajo la mira solo la acción
+  posible con su tecla («Clic  Llenar la regadera», «Clic  Regar · n/10»,
+  «Clic  Armar la jaula»). El clic que no hace nada (regadera vacía,
+  llena mirando agua, jaula sin suelo cerca) va en silencio; ya no salen
+  «Regadera vacía: llénala en el agua», «Aquí no hay huerta», «Ara
+  dentro de una base» ni «Apunta al suelo cerca».
 - **Clic** riega un cuadro de **3 × 3** celdas alrededor de la apuntada
   (una carga). Arrastrar riega cada cuadro nuevo que pisa el centro.
   Con la regadera en la mano se marcan en verde solo las celdas aradas

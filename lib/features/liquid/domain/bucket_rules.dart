@@ -12,7 +12,8 @@ enum BucketAim {
   /// Agua de celdas que alcanza para llenarlo.
   cellWater,
 
-  /// El mar, un río o un lago.
+  /// El mar, un río o un lago (con el balde lleno, también más allá del
+  /// alcance: se tira al agua desde la orilla).
   naturalWater,
 
   /// Suelo a tu alcance (con aire delante donde echarla).
@@ -34,26 +35,25 @@ abstract final class BucketRules {
   /// la regadera moja 3 × 3 por carga).
   static const cropSide = 5;
 
-  /// El aviso para el balde [full] mirando [aim].
-  static String hint({required bool full, required BucketAim aim}) {
+  /// El aviso para el balde [full] mirando [aim]: solo la acción que hace
+  /// el clic ahora, con su tecla; null si el clic no hace nada (`ui.md`
+  /// R11, `water.md` §12.4).
+  ///
+  /// El lleno siempre se vacía: en el agua natural que miras (aunque esté
+  /// lejos, desde la orilla), en el suelo a tu alcance o a tus pies.
+  static String? hint({required bool full, required BucketAim aim}) {
     if (!full) {
       return switch (aim) {
         BucketAim.cellWater ||
         BucketAim.naturalWater =>
           'Clic  Llenar el balde',
-        BucketAim.fewWater => 'Hay muy poca agua para llenarlo',
-        BucketAim.farWater => 'Acércate al agua para llenar el balde',
-        _ => 'Balde vacío: mira el agua de cerca para llenarlo',
+        _ => null,
       };
     }
     return switch (aim) {
       BucketAim.crops => 'Clic  Regar la huerta con el balde',
       BucketAim.naturalWater => 'Clic  Vaciar el balde en el agua',
-      BucketAim.cellWater ||
-      BucketAim.fewWater ||
-      BucketAim.ground =>
-        'Clic  Vaciar el balde aquí',
-      _ => 'Balde lleno: mira el suelo para vaciarlo o la huerta para regar',
+      _ => 'Clic  Vaciar el balde',
     };
   }
 }

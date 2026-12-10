@@ -392,10 +392,8 @@ class FarmController {
     }
     if (hit.water) {
       _aimWater = hit.at.distanceTo(_pos) < PlotRules.refillReach;
-      _setHint(tool == _Tool.can && _aimWater
-          ? (_can < PlotRules.canCharges
-              ? 'Clic  Llenar la regadera'
-              : 'Regadera llena')
+      _setHint(tool == _Tool.can && _aimWater && _can < PlotRules.canCharges
+          ? 'Clic  Llenar la regadera'
           : null);
       _view?.showCells(const [], 0);
       return;
@@ -403,11 +401,7 @@ class FarmController {
     final b = build();
     final base = b.baseAt(hit.at);
     if (base == null) {
-      _setHint(tool == _Tool.hoe
-          ? 'Ara dentro de una base'
-          : tool == _Tool.bucket
-              ? bucketHint?.call()
-              : null);
+      _setHint(tool == _Tool.bucket ? bucketHint?.call() : null);
       _view?.showCells(const [], 0);
       return;
     }
@@ -494,11 +488,10 @@ class FarmController {
       case _Tool.can:
         final sq = PlotRules.waterSquare((i, j));
         final any = sq.any((c) => _state.plot(base.id, c.$1, c.$2) != null);
-        _setHint(_can <= 0
-            ? 'Regadera vacía: llénala en el agua'
-            : any
-                ? 'Clic  Regar  ·  $_can/${PlotRules.canCharges}'
-                : 'Aquí no hay huerta');
+        // Solo la acción posible, con su tecla (`ui.md` R11).
+        _setHint(_can > 0 && any
+            ? 'Clic  Regar  ·  $_can/${PlotRules.canCharges}'
+            : null);
         // Solo se marcan las celdas aradas del cuadro: sobre el pasto
         // salían placas naranjas que se leían como cuadros beige (§4.4).
         final plots = _state.plotsOf(base.id);
@@ -534,9 +527,7 @@ class FarmController {
     if (id == FarmItems.dardo) {
       _setHint('Clic  Lanzar dardo de sueño  ·  ${camp.inventory.count(id)}');
     } else if (id == FarmItems.jaula) {
-      _setHint(_cageSpot(hit) != null
-          ? 'Clic  Armar la jaula'
-          : 'Apunta al suelo cerca para armar la jaula');
+      _setHint(_cageSpot(hit) != null ? 'Clic  Armar la jaula' : null);
     } else if (FarmAnimals.ofItem(id) != null) {
       _setHint(_releaseHint());
     } else if (id == LiquidItems.balde) {
@@ -1004,12 +995,9 @@ class FarmController {
       return true;
     }
     if (id == FarmItems.jaula) {
+      // Sin suelo cerca el clic no hace nada, en silencio (`ui.md` R11).
       final at = _cageSpot(_rayGround());
-      if (at == null) {
-        camp.say('Apunta al suelo cerca');
-      } else {
-        _request({'k': 'armar', 'p': [at.x, at.y, at.z]});
-      }
+      if (at != null) _request({'k': 'armar', 'p': [at.x, at.y, at.z]});
       return true;
     }
     if (id != null && FarmAnimals.ofItem(id) != null) {
@@ -1161,10 +1149,8 @@ class FarmController {
 
   void _waterAt(({int base, int i, int j}) a) {
     _canHeld = true;
-    if (_can <= 0) {
-      camp.say('Regadera vacía: llénala en el agua');
-      return;
-    }
+    // Vacía, el clic no hace nada (en silencio, `ui.md` R11).
+    if (_can <= 0) return;
     final keys = [
       for (final (i, j) in PlotRules.waterSquare((a.i, a.j)))
         if (_state.plot(a.base, i, j) != null) PlotRules.key(i, j),
@@ -1198,10 +1184,8 @@ class FarmController {
   }
 
   void _refill() {
-    if (_can >= PlotRules.canCharges) {
-      camp.say('Regadera llena');
-      return;
-    }
+    // Ya llena: nada que decir (`ui.md` R11); solo avisa al llenarse.
+    if (_can >= PlotRules.canCharges) return;
     _can = PlotRules.canCharges;
     _savePlayer();
     camp.say('Regadera llena');

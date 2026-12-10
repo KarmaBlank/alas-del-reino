@@ -54,12 +54,19 @@ class LiquidSim {
   /// Desde cuánto se reparte a los lados.
   static const spreadFrom = 4;
 
-  /// Una película de esto o menos sobre suelo se seca (si no tiene al
-  /// lado nada de más de [spreadFrom]).
-  static const film = 3;
+  /// Un charco de esto o menos sobre suelo (sin agua encima y sin que lo
+  /// llene el agua natural) se seca de a poco: 1 cada [dryEvery] pasos.
+  /// Con niveles enteros el reparto se para en una loma de un nivel por
+  /// celda; sin esto un balde en la piedra quedaría para siempre.
+  static const film = 16;
 
-  /// Lo que se escurre por paso en el suelo natural sin picar.
-  static const soak = 2;
+  /// Pasos por nivel que se seca un charco (`water.md` §12.2).
+  static const dryEvery = 10;
+
+  /// Lo que se escurre en el suelo natural sin picar: [soak] cada
+  /// [soakEvery] pasos (de a poco: un balde en el pasto se ve unos
+  /// segundos, `water.md` §12.4).
+  static const soak = 1, soakEvery = 8;
 
   /// Suavizado del flujo por paso y tope de la corriente (u/s).
   static const flowKeep = 0.7, maxCurrent = 1.6;
@@ -231,6 +238,12 @@ class LiquidSim {
   int pour(int cell, int amount) {
     var left = amount;
     var start = cell;
+    // Si la celda quedó dentro de algo sólido, sube hasta el aire.
+    for (var k = 0; k < 8 && terrain.solid(start); k++) {
+      final up = above(start);
+      if (up == null) break;
+      start = up;
+    }
     for (var layer = 0; layer < 8 && left > 0; layer++) {
       if (terrain.solid(start)) break;
       final seen = <int>{start};
@@ -549,28 +562,33 @@ class LiquidSim {
         a -= given;
         if (given > 0) moved = true;
       }
-    } else if (floor && a <= film && _thinAround(c)) {
-      // 3. Película: se seca.
-      a = 0;
+    }
+    // 3. Charco: se seca de a poco (y se sigue mirando hasta que se
+    // acaba, aunque no cambie en este paso).
+    var drying = false;
+    if (a > 0 &&
+        floor &&
+        !fed &&
+        a <= film &&
+        (up == null || (_level[up] ?? 0) == 0)) {
+      drying = true;
+      if (_due(c, dryEvery)) a--;
     }
     // 4. Se escurre en el suelo natural sin picar.
     if (a > 0 && floor && d != null && terrain.soaks(d)) {
-      a = math.max(0, a - soak);
+      drying = true;
+      if (_due(c, soakEvery)) a = math.max(0, a - soak);
     }
     if (a != start) _set(c, a);
     // Lo que pasó agua (aunque quede igual, como la de al lado del lago
     // que da y se vuelve a llenar) se mira de nuevo el paso siguiente.
-    if (moved || a != start) wake(c);
+    if (moved || a != start || (drying && a > 0)) wake(c);
   }
 
-  /// Si ninguna vecina de la capa tiene más de [spreadFrom].
-  bool _thinAround(int c) {
-    for (var k = 0; k < 4; k++) {
-      final s = sideOf(c, k);
-      if (s != null && (_level[s] ?? 0) > spreadFrom) return false;
-    }
-    return true;
-  }
+  /// Si en este paso le toca a la celda [c] lo que pasa cada [every]
+  /// pasos (desfasado por columna: los charcos no bajan todos a la vez;
+  /// igual en todas las PCs).
+  bool _due(int c, int every) => (ticks + (c >> 12)) % every == 0;
 
   // ── Corriente ──────────────────────────────────────────────────────
 

@@ -4,30 +4,33 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   test('vacío: el aviso dice cómo llenarlo según lo que miras', () {
-    String h(BucketAim a) => BucketRules.hint(full: false, aim: a);
+    String? h(BucketAim a) => BucketRules.hint(full: false, aim: a);
     expect(h(BucketAim.naturalWater), 'Clic  Llenar el balde');
     expect(h(BucketAim.cellWater), 'Clic  Llenar el balde');
-    expect(h(BucketAim.fewWater), 'Hay muy poca agua para llenarlo');
-    expect(h(BucketAim.farWater), 'Acércate al agua para llenar el balde');
-    for (final a in [BucketAim.none, BucketAim.ground, BucketAim.crops]) {
-      expect(h(a), 'Balde vacío: mira el agua de cerca para llenarlo',
-          reason: '$a');
+    // Si el clic no hace nada, no hay aviso (`ui.md` R11).
+    for (final a in [
+      BucketAim.none,
+      BucketAim.ground,
+      BucketAim.crops,
+      BucketAim.fewWater,
+      BucketAim.farWater,
+    ]) {
+      expect(h(a), isNull, reason: '$a');
     }
   });
 
-  test('lleno: riega la huerta, se vacía en el agua o en el suelo', () {
-    String h(BucketAim a) => BucketRules.hint(full: true, aim: a);
+  test('lleno: riega la huerta y si no se vacía siempre', () {
+    String? h(BucketAim a) => BucketRules.hint(full: true, aim: a);
     expect(h(BucketAim.crops), 'Clic  Regar la huerta con el balde');
     expect(h(BucketAim.naturalWater), 'Clic  Vaciar el balde en el agua');
     for (final a in [
+      BucketAim.none,
       BucketAim.ground,
       BucketAim.cellWater,
       BucketAim.fewWater,
+      BucketAim.farWater,
     ]) {
-      expect(h(a), 'Clic  Vaciar el balde aquí', reason: '$a');
-    }
-    for (final a in [BucketAim.none, BucketAim.farWater]) {
-      expect(h(a), startsWith('Balde lleno: mira el suelo'), reason: '$a');
+      expect(h(a), 'Clic  Vaciar el balde', reason: '$a');
     }
   });
 

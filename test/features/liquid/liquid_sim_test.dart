@@ -82,6 +82,9 @@ void main() {
     final s = LiquidSim(t);
     s.pour(cell(0, 0, 6), 64 * 5);
     var sawFall = false;
+    // Lo que cayó llega al suelo (capa 1), al lado del pilar (después el
+    // charco en la piedra se seca de a poco).
+    var low = 0;
     for (var k = 0; k < 200; k++) {
       s.runTicks(1);
       for (var l = 2; l <= 5; l++) {
@@ -90,15 +93,15 @@ void main() {
           if (s.falling(side)) sawFall = true;
         }
       }
+      var now = 0;
+      for (var i = -3; i <= 3; i++) {
+        for (var j = -3; j <= 3; j++) {
+          now += s.storedAt(cell(i, j, 1));
+        }
+      }
+      if (now > low) low = now;
     }
     expect(sawFall, isTrue);
-    // Lo que cayó está en el suelo (capa 1), al lado del pilar.
-    var low = 0;
-    for (var i = -3; i <= 3; i++) {
-      for (var j = -3; j <= 3; j++) {
-        low += s.storedAt(cell(i, j, 1));
-      }
-    }
     expect(low, greaterThan(0));
   });
 
@@ -203,4 +206,77 @@ void main() {
     expect(s.storedAt(cell(0, 0, 0)), 0);
     expect(s.storedAt(cell(0, 0, 1)), greaterThan(0));
   });
+
+  group('un balde volcado se porta como líquido (§12.4)', () {
+    /// Pasos hasta que no queda agua (o [max]).
+    int dries(LiquidSim s, {int max = 600}) {
+      for (var k = 1; k <= max; k++) {
+        s.runTicks(1);
+        if (total(s) == 0) return k;
+      }
+      return max + 1;
+    }
+
+    test('en el pasto se extiende en charco y se escurre en segundos', () {
+      final s = LiquidSim(ToyTerrain());
+      expect(s.pour(cell(0, 0, 1), 512), 512);
+      s.runTicks(10);
+      // Al segundo es un charco ancho que todavía se ve.
+      expect(s.length, greaterThan(20));
+      expect(total(s), greaterThan(200));
+      final k = dries(s);
+      expect(k + 10, inInclusiveRange(25, 80), reason: 'pasos: ${k + 10}');
+    });
+
+    test('en la piedra no se escurre pero se seca de a poco', () {
+      final s = LiquidSim(ToyTerrain()..stone = true);
+      s.pour(cell(0, 0, 1), 512);
+      s.runTicks(20);
+      expect(total(s), greaterThan(300));
+      final k = dries(s);
+      expect(k + 20, inInclusiveRange(40, 200), reason: 'pasos: ${k + 20}');
+      s.runTicks(3);
+      expect(s.settled, isTrue);
+    });
+
+    test('en pendiente escurre cuesta abajo', () {
+      final s = LiquidSim(_Slope()..stone = true);
+      s.pour(cell(0, 0, 1), 512);
+      var down = 0;
+      for (var k = 0; k < 60; k++) {
+        s.runTicks(1);
+        for (var i = 4; i <= 12; i++) {
+          for (var j = -3; j <= 3; j++) {
+            final c = col(i, j);
+            for (var l = -5; l <= 1; l++) {
+              if (s.storedAt(VoxelGrid.cellKey(c, l)) > 0) down++;
+            }
+          }
+        }
+      }
+      expect(down, greaterThan(0));
+    });
+
+    test('echado dentro del suelo sube hasta el aire (nunca «no cabe»)', () {
+      final s = LiquidSim(ToyTerrain()..stone = true);
+      expect(s.pour(cell(0, 0, 0), 512), 512);
+      expect(s.storedAt(cell(0, 0, 0)), 0);
+      expect(s.storedAt(cell(0, 0, 1)), greaterThan(0));
+    });
+
+    test('los hoyos picados y el agua honda no se secan', () {
+      final t = ToyTerrain()..stone = true;
+      t.dug.add(cell(0, 0, 0));
+      final s = LiquidSim(t);
+      s.pour(cell(0, 0, 0), 64);
+      s.runTicks(300);
+      expect(total(s), 64);
+    });
+  });
+}
+
+/// Una loma de piedra que baja una capa cada 3 columnas hacia +i.
+class _Slope extends ToyTerrain {
+  @override
+  int topOf(int col) => -((VoxelGrid.iOf(col) - 5000) ~/ 3);
 }

@@ -163,8 +163,8 @@ class LiquidController {
   String? bucketHint() {
     final id = camp.inHand?.id;
     if (id != LiquidItems.balde && id != LiquidItems.baldeAgua) return null;
-    return BucketRules.hint(
-        full: id == LiquidItems.baldeAgua, aim: _aimKind(_aim()));
+    final full = id == LiquidItems.baldeAgua;
+    return BucketRules.hint(full: full, aim: _aimKind(_aim(), full: full));
   }
 
   /// El balde lleno se volcó en la huerta (lo llama la granja): se
@@ -174,9 +174,11 @@ class LiquidController {
     _swapHand(LiquidItems.balde);
   }
 
-  BucketAim _aimKind(_Aim? hit) {
+  BucketAim _aimKind(_Aim? hit, {bool full = false}) {
     if (hit == null) return BucketAim.none;
     if (hit.water) {
+      // Lleno, al mar o al lago se tira desde la orilla.
+      if (full && hit.natural) return BucketAim.naturalWater;
       if (hit.far) return BucketAim.farWater;
       if (hit.natural) return BucketAim.naturalWater;
       final s = _sim;
@@ -520,46 +522,57 @@ class LiquidController {
     if (s == null) return true;
     final hit = _aim();
     if (id == LiquidItems.balde) {
-      if (hit == null || !hit.water || hit.far) {
-        camp.say(BucketRules.hint(full: false, aim: _aimKind(hit)));
-        return true;
-      }
+      // Vacío: solo hace algo mirando agua a tu alcance; si no, nada (ni
+      // mensaje: el aviso de abajo ya lo dice, `water.md` §12.4).
+      if (hit == null || !hit.water || hit.far) return true;
       if (!hit.natural) {
+        final n = s.reachable(hit.cell, LiquidItems.minTake);
+        if (n < LiquidItems.minTake) return true;
         final got = take(hit.cell, LiquidItems.bucket);
-        if (got < LiquidItems.minTake) {
-          if (got > 0) pour(hit.cell, got);
-          camp.say('Hay muy poca agua');
-          return true;
-        }
         coop.session?.sendGame(LiquidSim.bucketMessage(hit.cell, -got));
       }
       game.waterRipples.touch(hit.at, 0.4);
       _swapHand(LiquidItems.baldeAgua);
       return true;
     }
-    // Balde con agua: se echa en la celda de aire que miras.
-    if (hit == null || hit.far || (!hit.water && hit.before < 0)) {
-      camp.say(BucketRules.hint(full: true, aim: BucketAim.none));
-      return true;
-    }
-    if (hit.natural) {
-      // En el mar o el lago: se vuelve a llenar, nada más.
-      game.waterRipples.touch(hit.at, 0.5, splash: true);
-      _swapHand(LiquidItems.balde);
-      return true;
-    }
-    final cell = hit.water ? hit.cell : hit.before;
-    final n = pour(cell, LiquidItems.bucket);
-    if (n == 0) {
-      camp.say('El agua no cabe');
-      return true;
-    }
-    coop.session?.sendGame(LiquidSim.bucketMessage(cell, n));
-    game.waterRipples.touch(hit.at, 0.6, splash: true);
+    _spill(s, hit);
     // Se inclina al echarla (`combate.md` §18.28).
     camp.pourHeld();
     _swapHand(LiquidItems.balde);
     return true;
+  }
+
+  /// Vacía el balde lleno: nunca falla (`water.md` §12.4). En el agua
+  /// natural que miras (aunque esté lejos: se tira desde la orilla) vuelve
+  /// al agua; en el suelo o el agua de celdas a tu alcance cae ahí; si no,
+  /// a tus pies. Lo que no cabe se derrama y se pierde.
+  void _spill(LiquidSim s, _Aim? hit) {
+    if (hit != null && hit.natural) {
+      game.waterRipples.touch(hit.at, 0.5, splash: true);
+      return;
+    }
+    int cell;
+    vm.Vector3 at;
+    if (hit != null && !hit.far) {
+      cell = hit.water || hit.before < 0 ? hit.cell : hit.before;
+      at = hit.at;
+    } else {
+      at = game.localState.rider.position.clone();
+      cell = cellAt(at);
+      final d = at.normalized();
+      final w = game.flightWorld;
+      if (s.isSource(cell) ||
+          (levelAt(cell) == 0 &&
+              w.isWater(d) &&
+              at.length < w.surfaceRadius(d))) {
+        // Parado en el agua natural: vuelve a ella.
+        game.waterRipples.touch(at, 0.5, splash: true);
+        return;
+      }
+    }
+    final n = pour(cell, LiquidItems.bucket);
+    if (n > 0) coop.session?.sendGame(LiquidSim.bucketMessage(cell, n));
+    game.waterRipples.touch(at, 0.6, splash: true);
   }
 
   void _swapHand(String id) {
