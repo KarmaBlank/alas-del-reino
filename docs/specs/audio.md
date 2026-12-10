@@ -393,7 +393,15 @@ hilos). Pruebas: `test/features/audio/sfx_test.dart`.
   tierra, golpe sordo con un poco de ruido grave; pasto, golpe suave y
   crujido agudo corto; roca, clic seco; arena, roce grave sin golpe;
   agua, chapoteo con burbujas; nieve, crujido granulado.
-- El viajero (1,8 ×) pisa más grave que antes; la montura, más grave y
+- **Montado en una criatura** suenan sus patas, no un reloj: un golpe
+  cada vez que una pata toca el suelo (`StepPlanner`, `criaturas.md`
+  §4.3.0), así el galope suena «ta-ta-tam» y el paso, de a uno. Suave
+  (fuerza 0,45, antes 0,9 del viajero a la cadencia de la montura, que
+  sonaba seguido y fuerte). El tono baja con el tamaño (`0,75 / √tamaño`,
+  entre 0,45 y 0,9). Antes, montado en una criatura sonaban los pasos del
+  viajero a la rapidez de la montura: 8 por segundo corriendo. El roce
+  de hierbas suena una vez cada 4 apoyos (un ciclo), no con cada pata.
+- El viajero (1,8 ×) pisa más grave que antes; el ave, más grave y
   fuerte según su tamaño. Corriendo, cada apoyo suena más grave (tono
   0,85 → 0,75) y un poco más bajo (0,9 → 0,75), sin ráfaga de pasos. Izquierda y derecha alternan un poco en el
   estéreo. En 1.ª persona igual se oyen (son los pies propios).

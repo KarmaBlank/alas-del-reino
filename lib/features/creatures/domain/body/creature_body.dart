@@ -1029,7 +1029,10 @@ class CreatureBody {
     if (pl != null) {
       final fwd = _forward;
       final ideal = _ideal;
-      final stance = 0.5 * pl.swingTimeFor(sp2);
+      // Volando o nadando, las patas no galopan: el adelanto de siempre.
+      final lead = airborne || _swimming
+          ? pl.walkSwingTimeFor(sp2)
+          : pl.leadFor(sp2);
       for (var l = 0; l < feet.length; l++) {
         final hip = _hip(l, up, fwd, _sHip);
         final h = ground.heightOf(hip.x, hip.y, hip.z);
@@ -1041,7 +1044,7 @@ class CreatureBody {
         ideal[l]
           ..setFrom(hip)
           ..addScaled(up, -drop)
-          ..addScaled(velocity, stance + pl.swingTimeFor(sp2) * 0.5);
+          ..addScaled(velocity, lead);
         // Volando bajo, las patas recogidas no se meten en el suelo
         // (§4.7.1).
         if (airborne) {
@@ -1061,6 +1064,11 @@ class CreatureBody {
           pickTarget: footQuery == null || _swimming || airborne
               ? null
               : (l, p) => footQuery!(p),
+          // Volando o nadando, las patas no galopan (§4.3.0).
+          phased: !_swimming && !airborne,
+          heightOf: _swimming || airborne
+              ? null
+              : (p) => ground.heightOf(p.x, p.y, p.z),
         );
       }
     }
@@ -1426,13 +1434,22 @@ class CreatureBody {
   /// pies de adelante y los de atrás (en una loma el cuerpo se inclina).
   /// Peso al pisar: mientras una pata va en el aire el cuerpo baja un
   /// poco (más a mitad del paso), como un animal que carga el peso.
+  /// Corriendo (§4.3.1) el vaivén es menor (la mitad) y, al galope, con
+  /// todas las patas en el aire el cuerpo sube un poco: la fase en vuelo.
   double _stepDip() {
     if (feet.isEmpty) return 0;
-    var dip = 0.0;
+    var dip = 0.0, up = 0;
     for (final f in feet) {
       dip += math.sin(f.swingProgress * math.pi);
+      if (f.swinging) up++;
     }
-    return dip / feet.length * _standHeight * 0.06;
+    final pl = planner;
+    final fast = pl == null ? 0.0 : pl.fastness(velocity.length);
+    var out = dip / feet.length * _standHeight * (0.06 - 0.03 * fast);
+    if (up == feet.length && feet.length > 2 && pl?.gait == Gait.gallop) {
+      out -= _standHeight * 0.04;
+    }
+    return out;
   }
 
   void _supportSpine(double dt, Vector3 up) {

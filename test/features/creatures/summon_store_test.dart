@@ -62,7 +62,8 @@ void main() {
     final feet0 = [for (final f in b.feet) f.position.clone()];
     final delta = Vector3(0.3, 0.05, -0.2);
     b.carry(delta);
-    expect(b.center.distanceTo(c0 + delta), lessThan(1e-9));
+    // La columna se guarda en float32: 1e-6 es el redondeo, no un error.
+    expect(b.center.distanceTo(c0 + delta), lessThan(1e-6));
     expect(b.velocity.distanceTo(v0), lessThan(1e-9));
     for (var k = 0; k < b.feet.length; k++) {
       expect(b.feet[k].position.distanceTo(feet0[k] + delta), lessThan(1e-6));

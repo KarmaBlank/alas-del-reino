@@ -9,31 +9,39 @@ import 'package:vector_math/vector_math.dart';
 
 const _dt = 1 / 60;
 
-/// El giro en planta más grande de un tramo de la columna respecto del
-/// primero (rad): lo que el dueño veía como «el cuello da 360°». El
-/// cabeceo (subir y bajar) no cuenta: lo ponen el apoyo y la flotación.
+/// Cuánto se enrosca la columna (rad): lo que el dueño veía como «el
+/// cuello da 360°». Por tramo, el menor entre su giro en planta respecto
+/// del primero (sin el cabeceo, que ponen el apoyo y la flotación) y su
+/// ángulo en 3D (en planta, con la cabeza gacha, un tramo inclinado
+/// proyecta más ángulo del que dobla). Enroscarse de verdad sube los dos.
 double _totalYaw(CreatureBody b) {
   final p = b.spine.pos;
-  Vector3 seg(int i) =>
-      Vector3(p[i * 3 + 3] - p[i * 3], 0, p[i * 3 + 5] - p[i * 3 + 2]);
+  Vector3 seg(int i) => Vector3(
+    p[i * 3 + 3] - p[i * 3],
+    p[i * 3 + 4] - p[i * 3 + 1],
+    p[i * 3 + 5] - p[i * 3 + 2],
+  );
+  double angle(Vector3 a, Vector3 b) =>
+      math.acos(a.normalized().dot(b.normalized()).clamp(-1.0, 1.0));
   final first = seg(0);
+  final flat0 = Vector3(first.x, 0, first.z);
   if (first.length2 < 1e-10) return 0;
-  first.normalize();
   var worst = 0.0;
   for (var i = 1; i + 1 < b.spine.count; i++) {
     final d = seg(i);
     if (d.length2 < 1e-10) continue;
-    worst = math.max(
-      worst,
-      math.acos(d.normalized().dot(first).clamp(-1.0, 1.0)),
-    );
+    final flat = Vector3(d.x, 0, d.z);
+    final inPlan = flat0.length2 < 1e-10 || flat.length2 < 1e-10
+        ? 0.0
+        : angle(flat, flat0);
+    worst = math.max(worst, math.min(inPlan, angle(d, first)));
   }
   return worst;
 }
 
 /// `criaturas.md` §4.2.1: la columna de las de patas (cuello incluido)
-/// nunca se enrosca: 60 s de giros bruscos, a pie y en agua honda, el
-/// giro en planta no pasa del tope y no hay NaN.
+/// nunca se enrosca: 60 s de giros bruscos, a pie y en agua honda, la
+/// columna no dobla más que el tope y no hay NaN.
 void main() {
   final legged = [
     for (final s in codexSpecies)

@@ -304,14 +304,79 @@ huesos** (muslo y pierna) y **pie**.
     tiempo de vuelo que baja con la velocidad.
   - **Coordinación**: una pata no levanta si su pareja diagonal (o la
     del mismo lado, según el andar) está en el aire. De ahí sale el
-    andar sin programarlo: al paso, de a una; al trote, en diagonal; al
-    galope, delanteras y traseras juntas (la regla cambia con la
-    velocidad: `v / largo de pata` > 1,8 → galope).
+    andar al paso, de a una. El trote y el galope van a su hora del
+    ciclo (§4.3.0). La regla cambia con la velocidad: `v / largo de
+    pata` > 0,8 → trote; > 1,8 → galope.
 - **El cuerpo se apoya en las patas**: la altura y la inclinación del
   pecho y la cadera salen del promedio de los pies apoyados (en una loma
   el cuerpo se inclina con ella; al subir una piedra se levanta).
 - **Cansada o con hambre** (§4.2–4.3 del paraguas): paso más corto,
   cabeza baja (sale del mismo IK con otros números).
+
+#### 4.3.0 Correr no es caminar rápido: zancada y galope (2026-12-10, pedido del dueño)
+
+El dueño: «es como que solo caminan muchísimo más rápido… pasito,
+pasito, pasito… que sea la velocidad, no que entre más rápido sean los
+pasitos». Antes el largo de paso dejaba de crecer a `v / pata = 3`. Desde
+ahí, más rapidez era solo pasos más seguidos: una montura corriendo daba
+5–6 pasos por pata y por segundo. Ahora (`StepPlanner`, misma regla que
+el viajero, `flight.md`, `Gait`):
+
+- **Cadencia** (ciclos de cada pata por segundo, `cyclesFor`):
+  - Al paso, como antes: `r / (0,45 + 0,25 r)`, con `r = v / largo de
+    pata`.
+  - Desde el trote (`r > 0,8`) crece con la potencia 0,32 de la rapidez:
+    al doble, × 1,25.
+- **Zancada** (`strideFor`): lo que avanza la pata en un ciclo, `v /
+  cadencia`. Es de donde sale la rapidez.
+- **Apoyo** (`dutyFor`): la parte del ciclo con el pie en el suelo. Es
+  0,65 al paso y baja a 0,4 al galope. El apoyo nunca mide más de 0,9 ×
+  la pata (`contactMax`); lo que sobra de la zancada se hace volando.
+  - El pie pisa medio apoyo adelante de la cadera y despega medio apoyo
+    atrás (`leadFor`).
+  - El vuelo dura lo que queda del ciclo: zancada larga volada, no
+    arrastrada.
+- **Trote y galope a su hora**: cada pata despega en su momento del
+  ciclo (`touchAt`) para pisar en su tiempo.
+  - Al trote, en diagonal.
+  - Al galope, tres tiempos, «ta-ta-tam»: una trasera; la otra trasera
+    con la delantera opuesta; la delantera que guía. Después hay una
+    fase con las cuatro en el aire, en que el cuerpo sube un poco.
+  - A saltos (liebres, gacelas): las traseras juntas y después las
+    delanteras.
+  - Al paso sigue la regla por distancia de arriba (de a una), y sin
+    moverse (girando en el lugar) también.
+  - Si una pata queda muy atrás (más de 2,2 zancadas, un tirón), levanta
+    igual.
+- **El pie en vuelo**:
+  - El arco sube con la zancada, a lo más 0,3 × la pata (más alto, el
+    pie llegaba a la cadera y la rodilla se doblaba de golpe).
+  - En los pasos de trote y galope nunca baja del suelo: pasa sobre las
+    lomas.
+- **Volando y nadando las patas no galopan**: usan el vuelo y el adelanto
+  del paso de siempre.
+- **Quieta no da pasos en el lugar**:
+  - La distancia al punto ideal se mide en planta. Su altura es la del
+    plano aproximado del suelo y en una loma no es la real.
+  - Sin moverse, una pata pide 1,6 zancadas de distancia y 1 s apoyada
+    antes de dar otro paso. Antes, en una loma, el vaivén de cada paso
+    movía el ideal y una pata pisaba sin fin.
+- **Menos vaivén**: corriendo, el cuerpo baja la mitad que al paso con
+  cada pata en el aire (0,03 en vez de 0,06 × la altura de pie).
+- **Transiciones suaves**: la histéresis de los andares sigue igual.
+  Además, el tiempo de vuelo y el adelanto del pie se mezclan desde el
+  paso hasta un trote franco (`r` de 0,8 a 1,2).
+- **Las pisadas suenan al pisar** (`audio.md` §10.2): cada apoyo de la
+  montura es un golpe suave, así el galope suena con su ritmo.
+- **Test** (`creature_cadence_test.dart`):
+  - La regla: al doble de rapidez, la cadencia sube × 1,2–1,3 y la
+    zancada, más de × 1,5.
+  - En el cuerpo, en todas las de patas no acuáticas, corriendo a la
+    mitad y al total de su rapidez de montura: la cadencia medida sube a
+    lo más 1,4 × lo que manda la rapidez lograda. Medido: × 1,20–1,31, y
+    2–3,4 ciclos por segundo a toda carrera.
+  - Al galope, las de cuatro patas pasan tiempo con las cuatro en el
+    aire.
 
 #### 4.3.1 Hombros proporcionales (2026-12-07, pedido del dueño)
 

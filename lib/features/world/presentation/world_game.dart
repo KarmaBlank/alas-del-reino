@@ -918,6 +918,12 @@ class WorldGame {
   /// Grosor del lomo montado (u), para abrir las piernas del jinete.
   double creatureGirth = 0;
 
+  /// Apoyos de las patas de la montura de ahora desde que salió y su
+  /// tamaño (`audio.md` §10.2): cada pisada suena cuando la pata toca
+  /// el suelo, con el ritmo de su andar («ta-ta-tam» al galope).
+  int creatureTouchdowns = 0;
+  double creatureSize = 1;
+
   /// El corte del cuerpo bajo la silla (`CreatureBody.rideSection`): las
   /// piernas del jinete a horcajadas (`criaturas.md` §7.3.7).
   List<(double, double, double)> creatureSection = const [];

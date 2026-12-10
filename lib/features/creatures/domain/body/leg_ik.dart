@@ -83,6 +83,15 @@ class FootState {
   bool _swinging = false;
   double _t = 0, _duration = 0.2, _arc = 0.1;
 
+  /// Segundos apoyado desde el último paso.
+  double resting = 0;
+
+  /// Si el paso en curso es largo (trote o galope).
+  bool climb = false;
+
+  /// Apoyos desde que se armó (cada vez que el pie toca el suelo).
+  int touchdowns = 0;
+
   bool get swinging => _swinging;
 
   /// Avance del paso en curso (0–1); 0 si está apoyado.
@@ -97,7 +106,10 @@ class FootState {
   }
 
   /// Empieza un paso hacia [target].
-  void lift(Vector3 target, double duration, double arc) {
+  /// [climb]: paso largo de trote o galope; en vuelo no baja del suelo
+  /// (`StepPlanner.update`).
+  void lift(Vector3 target, double duration, double arc, {bool climb = false}) {
+    this.climb = climb;
     from.setFrom(planted);
     to.setFrom(target);
     _swingPos.setFrom(planted);
@@ -109,11 +121,16 @@ class FootState {
 
   /// Avanza el vuelo del pie; [up] es la normal del suelo.
   void advance(double dt, Vector3 up) {
-    if (!_swinging) return;
+    if (!_swinging) {
+      resting += dt;
+      return;
+    }
     _t += dt / _duration;
     if (_t >= 1) {
       planted.setFrom(to);
       _swinging = false;
+      touchdowns++;
+      resting = 0;
       return;
     }
     // Suave al despegar y al llegar; arco senoidal.
@@ -123,6 +140,12 @@ class FootState {
       ..scale(1 - s)
       ..addScaled(to, s)
       ..addScaled(up, math.sin(_t * math.pi) * _arc);
+  }
+
+  /// Sube el pie en vuelo [dh] a lo largo de [up] (pasa por encima de
+  /// una loma entre apoyos).
+  void raise(double dh, Vector3 up) {
+    if (_swinging) _swingPos.addScaled(up, dh);
   }
 
   /// Pone el pie en [p] sin paso (al armar el cuerpo o al teletransportar).
@@ -172,16 +195,115 @@ class StepPlanner {
     return Gait.walk;
   }
 
-  /// Largo de paso con el que un pie levanta.
-  double strideFor(double speed) =>
-      legLength * (0.45 + 0.25 * math.min(speed / legLength, 3.0));
+  /// Velocidad relativa (1/s) donde termina el paso y empieza el trote.
+  static const trotEdge = 0.8;
 
-  /// Tiempo en el aire de un paso: baja con la velocidad y crece con el
-  /// largo de la pata (un animal grande mueve las patas más despacio, con
-  /// peso; si no, la pata «salta» de un cuadro a otro al galope).
-  double swingTimeFor(double speed) =>
+  /// Ciclos de zancada por segundo de cada pata (§4.3.1, dueño
+  /// 2026-12-09: «que sea la velocidad, no que entre más rápido sean los
+  /// pasitos»). Al paso, como siempre; más rápido crece con la potencia
+  /// 0,32 de la rapidez (al doble, × 1,25) y la rapidez sale de una
+  /// zancada más larga con fase en el aire.
+  double cyclesFor(double speed) {
+    final r = speed.abs() / math.max(1e-6, legLength);
+    if (r <= trotEdge) return r / (0.45 + 0.25 * r);
+    return trotEdge /
+        (0.45 + 0.25 * trotEdge) *
+        math.pow(r / trotEdge, 0.32).toDouble();
+  }
+
+  /// Lo que avanza cada pata en un ciclo (u): la zancada entera.
+  double strideFor(double speed) {
+    final r = speed.abs() / math.max(1e-6, legLength);
+    if (r <= trotEdge) return legLength * (0.45 + 0.25 * r);
+    return speed.abs() / cyclesFor(speed);
+  }
+
+  /// Parte del ciclo con el pie apoyado: 0,65 al paso, 0,4 al galope, y
+  /// nunca un apoyo más largo que [contactMax] (la pata no alcanza).
+  double dutyFor(double speed) {
+    final r = speed.abs() / math.max(1e-6, legLength);
+    final base = r <= trotEdge
+        ? 0.65
+        : (0.65 - 0.25 * ((r - trotEdge) / (1.8 - trotEdge))).clamp(0.4, 0.65);
+    final d = strideFor(speed);
+    return d <= 0 ? base : math.min(base, contactMax * legLength / d);
+  }
+
+  /// El largo más grande de un apoyo, en largos de pata (§4.3.1).
+  static const contactMax = 0.9;
+
+  /// Cuánto se mezcla la zancada nueva: 0 al paso, 1 desde un trote
+  /// franco (sin saltos en el borde).
+  double fastness(double speed) {
+    final r = speed.abs() / math.max(1e-6, legLength);
+    final t = ((r - trotEdge) / 0.4).clamp(0.0, 1.0);
+    return t * t * (3 - 2 * t);
+  }
+
+  /// Tiempo en el aire de un paso. Al paso baja con la velocidad y crece
+  /// con el largo de la pata (un animal grande mueve las patas más
+  /// despacio, con peso). Más rápido, lo que queda del ciclo fuera del
+  /// apoyo: así la zancada larga se vuela, no se arrastra.
+  double swingTimeFor(double speed) {
+    final walk = walkSwingTimeFor(speed);
+    final k = fastness(speed);
+    if (k <= 0) return walk;
+    final run = math.max(0.12, (1 - dutyFor(speed)) / cyclesFor(speed));
+    return walk + (run - walk) * k;
+  }
+
+  /// El tiempo de vuelo del paso (también volando y nadando, donde las
+  /// patas no galopan).
+  double walkSwingTimeFor(double speed) =>
       (0.32 - 0.05 * math.min(speed / legLength, 3.0)).clamp(0.12, 0.32) *
       math.sqrt(legLength / 0.6).clamp(1.0, 1.6);
+
+  /// Cuánto se adelanta el punto ideal de un pie (s × velocidad): lo que
+  /// dura el vuelo y, corriendo, medio apoyo más (el pie pisa adelante de
+  /// la cadera y despega atrás, parejo).
+  double leadFor(double speed) {
+    final ts = swingTimeFor(speed);
+    final v = speed.abs();
+    if (v < 1e-6) return ts;
+    final half = 0.5 * dutyFor(speed) * strideFor(speed) / v;
+    return ts + half * fastness(speed);
+  }
+
+  /// Momento del ciclo (0–1) en que pisa cada pata, por andar
+  /// (§4.3.1). Patas: 0 delantera izq., 1 delantera der., 2 trasera
+  /// izq., 3 trasera der.
+  double touchAt(int leg) {
+    if (legCount == 2) return leg == 0 ? 0 : 0.5;
+    if (legCount != 4) return leg.isOdd ? 0.5 : 0;
+    switch (gait) {
+      case Gait.walk:
+        return const [0.25, 0.75, 0.0, 0.5][leg];
+      case Gait.trot when bounds:
+      case Gait.gallop when bounds:
+        // A saltos: las traseras juntas, después las delanteras.
+        return const [0.45, 0.5, 0.0, 0.05][leg];
+      case Gait.trot:
+        return const [0.0, 0.5, 0.5, 0.0][leg];
+      case Gait.gallop:
+        // Tres tiempos, «ta-ta-tam»: una trasera, la otra trasera con la
+        // delantera opuesta y la delantera que guía; después, en el aire.
+        return const [0.2, 0.4, 0.0, 0.2][leg];
+    }
+  }
+
+  /// Fase del ciclo (0–1) de los andares rápidos.
+  double phase = 0;
+
+  /// Apoyos de todas las patas desde que se armó.
+  int get touchdowns {
+    var n = 0;
+    for (final f in _feet) {
+      n += f.touchdowns;
+    }
+    return n;
+  }
+
+  List<FootState> _feet = const [];
 
   /// Pata que tiene que estar apoyada para que [leg] pueda levantar.
   /// Patas en orden: 0 delantera izq., 1 delantera der., 2 trasera izq.,
@@ -229,12 +351,49 @@ class StepPlanner {
     double speed,
     Vector3 up, {
     Vector3 Function(int leg, Vector3 ideal)? pickTarget,
+    bool phased = true,
+    double Function(Vector3 p)? heightOf,
   }) {
+    _feet = feet;
     gait = gaitFor(speed, legLength, gait);
     final stride = strideFor(speed);
-    final swing = swingTimeFor(speed);
+    final swing = phased ? swingTimeFor(speed) : walkSwingTimeFor(speed);
     for (var i = 0; i < feet.length; i++) {
-      feet[i].advance(dt, up);
+      final f = feet[i]..advance(dt, up);
+      // En vuelo, nunca bajo el suelo: la zancada larga pasa sobre lomas.
+      if (heightOf != null && f.swinging && f.climb) {
+        final h = heightOf(f.position);
+        if (h < 0.01) f.raise(0.01 - h, up);
+      }
+    }
+    // Trote y galope (§4.3.1): cada pata despega a su hora del ciclo, para
+    // pisar en su tiempo. El paso sigue siendo por distancia.
+    final was = phase;
+    phase = (phase + cyclesFor(speed) * dt) % 1.0;
+    if (phased && gait != Gait.walk) {
+      final away = 1 - dutyFor(speed);
+      // Más alto con la zancada, pero nunca más de 0,3 × la pata: más
+      // arriba el pie llega a la cadera y la rodilla se dobla de golpe.
+      final arc = math.min(legLength * 0.3, legLength * 0.18 + stride * 0.15);
+      var any = false;
+      for (var i = 0; i < feet.length; i++) {
+        final f = feet[i];
+        if (f.swinging) continue;
+        final far = _flat(f.planted, ideal[i], up);
+        final lift = (touchAt(i) - away) % 1.0;
+        final crossed = was <= phase
+            ? (lift > was && lift <= phase)
+            : (lift > was || lift <= phase);
+        // Sin moverse (gira en el lugar) no pisa por la hora: por distancia.
+        if (!(crossed && far > 0.25 * stride * dutyFor(speed)) &&
+            far < stride * 2.2) {
+          continue;
+        }
+        final target = pickTarget?.call(i, ideal[i]) ?? ideal[i];
+        f.lift(target, swing, arc, climb: true);
+        any = true;
+      }
+      if (any || speed.abs() > 0.3 * legLength) return;
     }
     // El pie más atrasado respecto de su ideal elige primero.
     // (Orden por inserción sobre una lista fija: sin basura por paso.)
@@ -261,8 +420,12 @@ class StepPlanner {
     for (final i in order) {
       final f = feet[i];
       if (f.swinging) continue;
-      final far = f.planted.distanceTo(ideal[i]);
-      if (far < stride) continue;
+      final far = _flat(f.planted, ideal[i], up);
+      // Quieta pide más: el cuerpo se mece con cada paso y, en una loma,
+      // eso volvía a mover el ideal y daba pasos en el lugar sin fin.
+      final still = speed.abs() < 0.05 * legLength;
+      if (far < stride * (still ? 1.6 : 1)) continue;
+      if (still && f.resting < 1.0) continue;
       var blocked = false;
       for (final b in blockers(i)) {
         if (b < feet.length && feet[b].swinging) {
@@ -275,6 +438,15 @@ class StepPlanner {
       final target = pickTarget?.call(i, ideal[i]) ?? ideal[i];
       f.lift(target, swing, legLength * 0.18 + far * 0.15);
     }
+  }
+
+  /// Distancia en planta de [a] a [b]: la altura del ideal es la del
+  /// plano aproximado del suelo y en una loma no coincide con la real;
+  /// contarla hacía dar pasos en el lugar, uno tras otro.
+  static double _flat(Vector3 a, Vector3 b, Vector3 up) {
+    final dx = a.x - b.x, dy = a.y - b.y, dz = a.z - b.z;
+    final v = dx * up.x + dy * up.y + dz * up.z;
+    return math.sqrt(math.max(0.0, dx * dx + dy * dy + dz * dz - v * v));
   }
 
   /// Cuántos pies van en el aire.

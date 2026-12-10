@@ -149,7 +149,21 @@ class MusicController {
       final cycles =
           s.mounted ? SfxRules.birdCycles : SfxRules.travelerCycles(speed);
       final sliding = !s.mounted && body.sliding && body.isGrounded;
-      if (_steps.advance(dt, cycles, moving: moving && !sliding) > 0) {
+      if (game.onCreature) {
+        // En una criatura suenan sus patas al pisar, no un reloj
+        // (§10.2): así el galope suena «ta-ta-tam».
+        final td = game.creatureTouchdowns;
+        final n = td - _mountSteps;
+        _mountSteps = td;
+        if (n > 0 && n < 8 && body.isGrounded && !body.inWater) {
+          // El roce de hierbas, una vez por ciclo, no por pata.
+          _mountBrush += n;
+          final brush = _mountBrush >= 4;
+          if (brush) _mountBrush = 0;
+          _footstep(body.position,
+              mounted: true, size: game.creatureSize, brush: brush);
+        }
+      } else if (_steps.advance(dt, cycles, moving: moving && !sliding) > 0) {
         _footstep(body.position, mounted: s.mounted);
       }
       // Deslizando: un roce suave y seguido, más fuerte con la rapidez.
@@ -188,7 +202,12 @@ class MusicController {
     return GameSounds.windAt?.call(pos, t) ?? (gust: Breeze.at(t), base: 0);
   }
 
-  void _footstep(vm.Vector3 pos, {required bool mounted}) {
+  int _mountSteps = 0, _mountBrush = 0;
+
+  /// [size]: el tamaño de la criatura montada (más grande, más grave);
+  /// 0 en el ave.
+  void _footstep(vm.Vector3 pos,
+      {required bool mounted, double size = 0, bool brush = true}) {
     final dir = pos.normalized();
     final world = game.flightWorld;
     final ground = world.surfaceRadius(dir);
@@ -201,18 +220,23 @@ class MusicController {
     final run = mounted
         ? 0.0
         : ((game.localState.active.speed.abs() - 2.2) / 2).clamp(0.0, 1.0);
-    final pitch = mounted ? 0.65 : 0.85 - 0.1 * run;
+    final pitch = size > 0
+        ? (0.75 / math.sqrt(size)).clamp(0.45, 0.9)
+        : mounted
+            ? 0.65
+            : 0.85 - 0.1 * run;
     final pan = 0.5 + (_steps.foot == 0 ? -0.06 : 0.06);
     playSfx(SfxEvent(SfxKind.step,
         surface: surface,
-        gain: mounted ? 1.2 : 0.9 - 0.15 * run,
+        // La criatura, cada pata, suave: son 3–4 por ciclo (§10.2).
+        gain: size > 0 ? 0.45 : (mounted ? 1.2 : 0.9 - 0.15 * run),
         pitch: pitch,
         pan: pan));
     final tall = GameSounds.tallPlantsNear?.call(pos, SfxRules.brushRadius) ??
         false;
-    final brush = SfxRules.brush(tallPlants: tall, surface: surface);
-    if (brush > 0) {
-      playSfx(SfxEvent(SfxKind.brush, gain: brush, pitch: pitch, pan: pan));
+    final rub = brush ? SfxRules.brush(tallPlants: tall, surface: surface) : 0.0;
+    if (rub > 0) {
+      playSfx(SfxEvent(SfxKind.brush, gain: rub, pitch: pitch, pan: pan));
     }
   }
 

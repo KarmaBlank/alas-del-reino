@@ -2153,6 +2153,9 @@ class CreatureController {
   /// jinete; el cuerpo procedural lo sigue con su propio andar.
   void _carry(_Live l) {
     final b = l.body;
+    game
+      ..creatureTouchdowns = b.planner?.touchdowns ?? 0
+      ..creatureSize = l.genome.size;
     final a = game.localState.rider;
     final up = a.position.normalized();
     final seat = MountTuning.saddleHeight(l.genome);
