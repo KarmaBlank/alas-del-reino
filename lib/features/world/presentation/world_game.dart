@@ -2004,8 +2004,9 @@ class WorldGame {
         _nightFill * (1 - _sky.daylight);
   }
 
-  static final _nightFill = vm.Vector3(0.08, 0.12, 0.24);
-  static final _nightBounce = vm.Vector3(0.03, 0.04, 0.06);
+  // La mitad que antes (`lighting.md`, «Noche más oscura»).
+  static final _nightFill = vm.Vector3(0.042, 0.062, 0.13);
+  static final _nightBounce = vm.Vector3(0.015, 0.02, 0.03);
 
   /// Detalle del terreno al volar (multiplica a qué distancia se parten
   /// los parches): más alto, montañas lejanas más definidas.
@@ -2369,11 +2370,13 @@ class WorldGame {
     final night = 1 - day;
     // Bajo el agua (`water.md` §6.1), un poco más oscuro.
     final exposure =
-        (0.72 + 0.3 * golden + 0.3 * night) *
+        (0.72 + 0.3 * golden + 0.2 * night) *
             (1 - UnderwaterLook.dimAt(_underDepth) * under);
     if (_differs(scene.exposure, exposure)) scene.exposure = exposure;
     // El cielo rellena mucho menos que el sol: se nota de dónde viene la luz.
-    final env = 0.38 + 0.15 * golden + 0.3 * night + 1.6 * flash;
+    // De noche menos que antes (`lighting.md`, «Noche más oscura»): que la
+    // antorcha tenga sentido.
+    final env = 0.38 + 0.15 * golden + 0.12 * night + 1.6 * flash;
     if (_differs(scene.environmentIntensity, env)) {
       scene.environmentIntensity = env;
     }

@@ -192,7 +192,8 @@ class SkyRig {
       sunColor = moonColor.clone();
       _light
         ..direction = sunDirection
-        ..intensity = 1.7 * moonlight * (1 - 0.8 * grey)
+        // La mitad que antes (`lighting.md`, «Noche más oscura»).
+        ..intensity = 0.85 * moonlight * (1 - 0.8 * grey)
         ..color = sunColor
         ..castsShadow = false;
     }

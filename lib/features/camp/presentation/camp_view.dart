@@ -1224,8 +1224,10 @@ abstract final class FireLook {
 
   /// Luces de verdad (§9.2): alcance, intensidad de noche y de día.
   static const torchRange = 6.0, fireRange = 8.0;
-  static const torchNight = 5.0, torchDay = 2.5;
-  static const fireNight = 7.0, fireDay = 3.0;
+  // De noche más que antes: con la noche más oscura la antorcha tiene
+  // que destacar (`lighting.md`, «Noche más oscura»).
+  static const torchNight = 7.5, torchDay = 2.5;
+  static const fireNight = 9.0, fireDay = 3.0;
 
   /// Caída con la distancia (exponente) y el radio de la fuente (no se
   /// pasa de su brillo pegado a la llama).

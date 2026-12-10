@@ -4,13 +4,15 @@ import 'dart:ui' as ui;
 import 'package:flutter/scheduler.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
+import '../../camp/presentation/camp_controller.dart';
 import '../../world/presentation/world_game.dart';
 
 /// `--foto-cielo <carpeta>` (`lighting.md`, «Sol de verdad y estrellas»):
 /// con `--prueba`, pone la hora y mira al cielo desde el viajero. Saca
 /// `sol_manana` (sol a media altura), `sol_atardecer` (sol a ~3° del
 /// horizonte), `sol_ocaso` (tocándolo), `noche_estrellas` (alto, lejos de
-/// la luna) y `noche_luna`, y anota en `medidas.txt` la altura del sol y
+/// la luna), `noche_luna`, y el prado de noche desde atrás del viajero
+/// sin antorcha (`noche_prado`) y con ella (`noche_antorcha`), y anota en `medidas.txt` la altura del sol y
 /// los ms de raster de cada una. Con `--sin-sol --sin-estrellas`, lo
 /// mismo sin ellos (para comparar fotos y ms). Como `--foto-rocas`: el
 /// nombre de cada vista va a `estado.txt` y un script de afuera saca la
@@ -39,7 +41,12 @@ class SkyPhoto {
     ('sol_ocaso', 16.5, 0.0, 'sol'),
     ('noche_estrellas', 23.5, null, 'cielo'),
     ('noche_luna', 23.5, null, 'luna'),
+    ('noche_prado', 23.5, null, 'viajero'),
+    ('noche_antorcha', 23.5, null, 'antorcha'),
   ];
+
+  /// Ojo para mirar al viajero desde atrás y arriba (null: desde él).
+  vm.Vector3? _eye;
 
   void tick(double dt) {
     if (_done) return;
@@ -53,7 +60,7 @@ class SkyPhoto {
         final look = _look;
         if (look != null) {
           final up = game.localState.active.position.normalized();
-          final eye = game.localState.active.position + up * 1.8;
+          final eye = _eye ?? game.localState.active.position + up * 1.8;
           game.followOverride(eye, look, 1);
         }
       };
@@ -75,11 +82,25 @@ class SkyPhoto {
       game.setHour(_hour);
       return;
     }
-    _look = switch (aim) {
-      'sol' => sun,
-      'luna' => -sun,
-      _ => _skyAway(up, -sun),
-    };
+    final pos = game.localState.active.position;
+    final onPlayer = aim == 'viajero' || aim == 'antorcha';
+    CampController.photoTorch = onPlayer ? aim == 'antorcha' : null;
+    if (onPlayer) {
+      // Atrás y arriba del viajero, del lado contrario a la luna: el
+      // prado iluminado solo por la luna (o por la antorcha).
+      var back = sun - up * sun.dot(up);
+      if (back.length2 < 1e-6) back = vm.Vector3(1, 0, 0) - up * up.x;
+      back.normalize();
+      _eye = pos + back * 2.6 + up * 1.3;
+      _look = (pos + up * 0.1 - _eye!).normalized();
+    } else {
+      _eye = null;
+      _look = switch (aim) {
+        'sol' => sun,
+        'luna' => -sun,
+        _ => _skyAway(up, -sun),
+      };
+    }
     final settle = target != null ? _since > 3 && _searchDone(h, target) : _since > 4;
     if (_since > 2 && _ms == null) _ms = [];
     if (!settle) return;
@@ -105,6 +126,8 @@ class SkyPhoto {
   void _finish() {
     _done = true;
     _look = null;
+    _eye = null;
+    CampController.photoTorch = null;
     game.followOverride(null, null, 0);
     _write('fin');
   }

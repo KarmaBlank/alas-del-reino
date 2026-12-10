@@ -1863,6 +1863,10 @@ class CampController implements InventoryUiModel {
 
   vm.Vector3? _torchFlameAt;
 
+  /// Modo de fotos (`--foto-cielo`): pide la antorcha prendida (si hay
+  /// una) o apagada; null: lo decide el jugador.
+  static bool? photoTorch;
+
   /// T: prende o apaga la antorcha (si tienes una).
   void toggleTorch() {
     if (!_torchOn && inventory.count(Items.antorcha) == 0) {
@@ -1877,6 +1881,9 @@ class CampController implements InventoryUiModel {
     final view = _view!;
     final t = game.traveler;
     final first = game.firstPersonAmount > 0.5;
+    if (photoTorch case final want?) {
+      _torchOn = want && inventory.count(Items.antorcha) > 0;
+    }
     if (_torchOn && inventory.count(Items.antorcha) == 0) _torchOn = false;
     // Espada y escudo, mandoble, arco o bastón ocupan la izquierda
     // (`combate.md` §17.1): la antorcha se apaga.

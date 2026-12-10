@@ -502,3 +502,38 @@ alrededor de la cámara de día, como las motas de bajo el agua de
 La cámara va a 1,8 u sobre el viajero. En `medidas.txt` quedan la hora,
 la altura del sol y los ms de raster. Para comparar, se repite con
 `--sin-sol --sin-estrellas`.
+
+## Noche más oscura (2026-12-09, pedido del dueño; Borrador hasta que vea las fotos)
+
+El dueño: «la luna brilla demasiado… debería ser un poco más oscura la
+noche, para que tenga sentido usar una antorcha». Sigue sin ser negra:
+azul profunda, con siluetas y relieve.
+
+**Cambios** (mandan sobre «Noche con luna»):
+
+| | Antes | Ahora |
+|---|---|---|
+| Luz de luna | 1,7 · moonlight | 0,85 · moonlight |
+| Relleno nocturno | (0,08; 0,12; 0,24) | (0,042; 0,062; 0,13) |
+| Rebote nocturno | (0,03; 0,04; 0,06) | (0,015; 0,02; 0,03) |
+| Exposición de noche | +0,3 | +0,2 |
+| Luz del cielo de noche | +0,3 | +0,12 |
+
+Lo iluminado queda alrededor de la mitad.
+
+**Fuego** (`FireLook`, `recursos.md` §9.2):
+- Antorcha de noche: 5 → 7,5.
+- Fogata de noche: 7 → 9.
+
+Mismo alcance (6 y 8 u): con la noche a la mitad, el charco cálido
+destaca unas tres veces más que antes contra el prado.
+
+**Sin compensaciones**: no hay autoexposición (la exposición la fija
+`_tuneLook` por hora) ni brillo de la interfaz que toque la escena.
+
+**Luna**: siempre llena, todavía sin fases. Si se agregan, que la luz y
+el disco escalen con la fase: nueva ×0,5, llena ×1,15.
+
+**Fotos**: `--foto-cielo` saca también `noche_prado` y `noche_antorcha`,
+la misma vista desde atrás del viajero, sin y con la antorcha
+(`CampController.photoTorch`).
