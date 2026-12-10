@@ -123,7 +123,8 @@ hay estaciones.
 ## 4. La cola de cada estación
 
 - **Panel.** E junto a una estación (a menos de 1,6 u) abre su panel,
-  con el estilo de `ui.md`:
+  con el estilo de `ui.md`. El aviso bajo la mira es solo «E  Usar
+  horno» (`ui.md` R11); Esc lo cierra y el juego no se pausa (R10):
   - **izquierda:** las recetas conocidas de esa estación;
   - **derecha:** la cola. Cada pedido muestra cuántas faltan, la barra
     de la unidad actual y «Faltan materiales» si no alcanza;
