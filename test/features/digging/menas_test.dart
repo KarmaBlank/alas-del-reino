@@ -62,8 +62,10 @@ void main() {
     for (final m in [DigMaterial.copper, DigMaterial.iron, DigMaterial.crystal]) {
       expect(DigOres.share(7, m, 0.5), 0);
     }
-    expect(DigOres.share(7, DigMaterial.iron, 3), 0);
-    expect(DigOres.share(7, DigMaterial.crystal, 1.5), 0);
+    // Hierro y cristal: bolsas con el centro desde 2 u (§15.2) y radio
+    // ≤ 0,9 u; las vetas de hierro, desde 4 u.
+    expect(DigOres.share(7, DigMaterial.iron, 1.05), 0);
+    expect(DigOres.share(7, DigMaterial.crystal, 1.05), 0);
     final copper2 = DigOres.share(7, DigMaterial.copper, 2);
     final copper11 = DigOres.share(7, DigMaterial.copper, 11);
     expect(copper2, inInclusiveRange(0.02, 0.08));

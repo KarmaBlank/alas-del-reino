@@ -23,6 +23,9 @@ abstract final class DigOres {
   static DigMaterial? at(int seed, double x, double y, double z,
       double depth, {double cave = 0}) {
     if (depth < minDepth) return null;
+    // Las bolsas (§15.2): las que garantizan menas en cada trozo.
+    final pocket = pocketAt(seed, x, y, z, depth);
+    if (pocket != null) return pocket;
     // 0 arriba, 1 en la roca dura (12 u).
     final t = ((depth - minDepth) / 11.1).clamp(0.0, 1.0);
     final rich = t + cave * 0.5;
@@ -44,6 +47,76 @@ abstract final class DigOres {
     if (gate > 0.5) {
       final v = _noise(seed + 53, x * 0.35, y * 0.35, z * 0.35) - 0.5;
       if (v.abs() < 0.022 + 0.035 * rich) return DigMaterial.copper;
+    }
+    return null;
+  }
+
+  // ── Bolsas de mena (§15.2) ────────────────────────────────────────
+
+  /// Lado de la celda de las bolsas (u, en x, y, z del mundo).
+  static const pocketCell = 6.0;
+
+  /// Bolsas por celda.
+  static const pocketsPerCell = 3;
+
+  /// Radio de una bolsa (u).
+  static const pocketMinRadius = 0.45, pocketMaxRadius = 0.9;
+
+  /// Las bolsas de la celda (i, j, k): centro, radio y su mena según la
+  /// hondura del centro, que da [depthOf] (u bajo el suelo natural). Sin
+  /// mena (arriba o la tirada vacía) no se devuelve.
+  static List<({double x, double y, double z, double r, DigMaterial ore})>
+      pocketsOf(int seed, int i, int j, int k,
+          double Function(double x, double y, double z) depthOf) {
+    final out = <({double x, double y, double z, double r, DigMaterial ore})>[];
+    for (var n = 0; n < pocketsPerCell; n++) {
+      double h(int salt) => _hash(seed + 7001 + n * 13 + salt, i, j, k);
+      final x = (i + h(0)) * pocketCell;
+      final y = (j + h(1)) * pocketCell;
+      final z = (k + h(2)) * pocketCell;
+      final r = pocketMinRadius + (pocketMaxRadius - pocketMinRadius) * h(3);
+      final ore = pocketOre(depthOf(x, y, z), h(4));
+      if (ore != null) out.add((x: x, y: y, z: z, r: r, ore: ore));
+    }
+    return out;
+  }
+
+  /// La mena de una bolsa con el centro a [depth] u y la tirada [roll]
+  /// (0..1), según la tabla de §15.2; null si no hay.
+  static DigMaterial? pocketOre(double depth, double roll) {
+    if (depth < minDepth) return null;
+    if (depth < 2) return roll < 0.7 ? DigMaterial.copper : null;
+    final (cu, fe, cr) = depth < 4 ? (0.45, 0.30, 0.15) : (0.35, 0.40, 0.20);
+    if (roll < cu) return DigMaterial.copper;
+    if (roll < cu + fe) return DigMaterial.iron;
+    if (roll < cu + fe + cr) return DigMaterial.crystal;
+    return null;
+  }
+
+  /// La mena de la bolsa que tiene al punto (x, y, z), a [depth] u bajo
+  /// el suelo natural; null si ninguna. La hondura del centro de cada
+  /// bolsa se toma de la del punto (la diferencia de radios).
+  static DigMaterial? pocketAt(
+      int seed, double x, double y, double z, double depth) {
+    final len = math.sqrt(x * x + y * y + z * z);
+    double depthOf(double cx, double cy, double cz) =>
+        depth + len - math.sqrt(cx * cx + cy * cy + cz * cz);
+    const reach = pocketMaxRadius;
+    final i0 = ((x - reach) / pocketCell).floor(),
+        i1 = ((x + reach) / pocketCell).floor();
+    final j0 = ((y - reach) / pocketCell).floor(),
+        j1 = ((y + reach) / pocketCell).floor();
+    final k0 = ((z - reach) / pocketCell).floor(),
+        k1 = ((z + reach) / pocketCell).floor();
+    for (var i = i0; i <= i1; i++) {
+      for (var j = j0; j <= j1; j++) {
+        for (var k = k0; k <= k1; k++) {
+          for (final p in pocketsOf(seed, i, j, k, depthOf)) {
+            final dx = x - p.x, dy = y - p.y, dz = z - p.z;
+            if (dx * dx + dy * dy + dz * dz < p.r * p.r) return p.ore;
+          }
+        }
+      }
     }
     return null;
   }

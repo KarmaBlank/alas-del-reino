@@ -611,7 +611,7 @@ Además de las vetas de §14, la piedra tiene **bolsas de mena**: manchas
 redondas que salen de la semilla y se ven de golpe al abrir la pared.
 
 - **La rejilla.** El mundo se parte en celdas de **6 u** de lado (en x, y,
-  z del mundo). Cada celda tiene **2 bolsas**, cada una con su centro al
+  z del mundo). Cada celda tiene **3 bolsas**, cada una con su centro al
   azar en la celda y radio **0,45–0,9 u**. Todo sale de un hash de la
   semilla y la celda: igual en todas las máquinas, sin guardar nada.
 - **Qué mena es.** Según la hondura de su centro bajo el suelo natural:
@@ -624,18 +624,20 @@ redondas que salen de la semilla y se ven de golpe al abrir la pared.
 | ≥ 4 u | 35 % | 40 % | 20 % | 5 % |
 
 - **Lo que da un trozo.** Un **trozo** es una parcela de **16 × 16 u** de
-  suelo. Entre 0,9 y 6 u de hondura caben ~6 celdas: **~12 bolsas, de las
-  que ~10 son mena** (~5 de cobre, ~3 de hierro, ~1,5 de cristal), y en
-  ninguna parcela menos de **5**. Una bolsa da **2–6 menas** (cada esfera
-  rota da 1, §14): un pozo de 3–4 u en cualquier lado da para un
-  lingote de cobre y uno de hierro en pocos minutos.
+  suelo. Entre 0,9 y 6 u de hondura caben ~6 celdas: **~15 bolsas con
+  mena** (medido en 40 parcelas: ~8 de cobre, ~5 de hierro, ~2 de
+  cristal), y en ninguna menos de **8**. Una bolsa da **2–6 menas** (cada
+  esfera rota da 1, §14). Con las vetas, un pozo de **2 u de ancho y 4 u
+  de hondo** en cualquier lado da con mena en **2 de cada 3** lugares:
+  para un lingote de cobre y uno de hierro alcanzan unos minutos.
 - Solo en la **piedra natural** (no en la tierra de arriba, ni en lo
   sumado), como las vetas. Las vetas siguen igual.
 - **Pruebas** (`test/features/digging/bolsas_test.dart`): igual por
-  semilla; ninguna arriba de 0,9 u; hierro solo desde 2 u; en 40
-  parcelas al azar, todas con ≥ 5 bolsas de mena entre 0,9 y 6 u y un
-  promedio de 8–14; un pozo hacia abajo de 4 u en una parcela cruza al
-  menos una mena en la mitad de las parcelas.
+  semilla; ninguna arriba de 0,9 u; hierro y cristal solo desde 2 u; en
+  40 parcelas al azar, todas con ≥ 8 bolsas de mena entre 0,9 y 6 u y un
+  promedio de 12–18; un pozo de 2 u de ancho y 4 u de hondo da con mena
+  en ≥ 65 % de 60 lugares al azar. `menas_test.dart` sigue igual, salvo
+  que el hierro y el cristal de las bolsas empiezan más arriba.
 
 ### 15.3 Cavernas: agua, cascada y flores
 
