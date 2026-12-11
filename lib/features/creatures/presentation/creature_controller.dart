@@ -194,6 +194,7 @@ class CreatureController {
     if (!_riding || c == null) return null;
     return (c.body.center.clone(), c.genome.size);
   }
+
   double _bondTime = 0;
 
   /// Cuándo comió la compañera por última vez (§17.4).
@@ -502,10 +503,7 @@ class CreatureController {
   void _summonLast() {
     final birdOk = !_birdWild;
     if (party.party.isEmpty && !birdOk) {
-      _say(
-        'Todavía no tienes criaturas',
-        detail: 'Doma una para llamarla',
-      );
+      _say('Todavía no tienes criaturas', detail: 'Doma una para llamarla');
       return;
     }
     if (party.birdLast && birdOk || party.party.isEmpty) {
@@ -516,8 +514,10 @@ class CreatureController {
     final comp = party.party[i];
     // En el aire solo sale el ave, que te atrapa (§7.1.1).
     if (_medium() == SummonMedium.air) {
-      _say('Aquí no puede salir ${comp.species.name}',
-          detail: 'En el aire solo sale tu ave');
+      _say(
+        'Aquí no puede salir ${comp.species.name}',
+        detail: 'En el aire solo sale tu ave',
+      );
       return;
     }
     final need = SummonNeed.of(comp.genome);
@@ -564,8 +564,12 @@ class CreatureController {
     final r = game.localState.rider;
     if (here == SummonMedium.air) {
       if (game.summonBird(r.position, r.forward, air: true)) {
-        _magic(r.position, 0.6 * bird.genome.size, absorb: false,
-            color: _birdColor());
+        _magic(
+          r.position,
+          0.6 * bird.genome.size,
+          absorb: false,
+          color: _birdColor(),
+        );
         party.birdLast = true;
         _saveNow();
       }
@@ -603,11 +607,21 @@ class CreatureController {
   }
 
   /// El efecto de magia (`criaturas.md` §7.1.1), si el juego lo dibuja.
-  void Function(vm.Vector3 body, double radius, vm.Vector3 hand,
-      {required bool absorb, required int color})? onMagic;
+  void Function(
+    vm.Vector3 body,
+    double radius,
+    vm.Vector3 hand, {
+    required bool absorb,
+    required int color,
+  })?
+  onMagic;
 
-  void _magic(vm.Vector3 at, double radius,
-      {required bool absorb, required int color}) {
+  void _magic(
+    vm.Vector3 at,
+    double radius, {
+    required bool absorb,
+    required int color,
+  }) {
     final r = game.localState.rider;
     final hand = r.position + r.position.normalized() * 0.12;
     onMagic?.call(at, radius, hand, absorb: absorb, color: color);
@@ -717,7 +731,8 @@ class CreatureController {
       if (side.length2 < 1e-6) side = up.cross(vm.Vector3(1, 0, 0));
       side.normalize();
       c.body.teleport(
-          world.groundPoint(me + side * MountPickup.aside(c.genome.size)));
+        world.groundPoint(me + side * MountPickup.aside(c.genome.size)),
+      );
     }
     _say('Bajaste');
   }
@@ -798,11 +813,7 @@ class CreatureController {
         mine != null &&
         !pal.leaving &&
         pal.body.center.distanceTo(me) < math.min(bd, 3.0)) {
-      final gain = BondRules.feed(
-        mine,
-        food,
-        sinceLast: _clock - _palFedAt,
-      );
+      final gain = BondRules.feed(mine, food, sinceLast: _clock - _palFedAt);
       if (gain <= 0) return false;
       _palFedAt = _clock;
       pal.body
@@ -1029,7 +1040,12 @@ class CreatureController {
       );
       bubble.step(dt, on: on, wantCenter: at, wantRadius: r);
     } else {
-      bubble.step(dt, on: false, wantCenter: bubble.center, wantRadius: bubble.radius);
+      bubble.step(
+        dt,
+        on: false,
+        wantCenter: bubble.center,
+        wantRadius: bubble.radius,
+      );
     }
     _bubbleView.update(dt, bubble);
   }
@@ -1086,11 +1102,13 @@ class CreatureController {
     if (TestMode.on && party.party.isEmpty) {
       final sp = TestKit.companionSpecies();
       codex.markBonded(sp.number);
-      party.add(Companion(
-        genome: CreatureGenome(sp, TestKit.companionSeed),
-        name: sp.name,
-        bond: BondRules.absorbed,
-      ));
+      party.add(
+        Companion(
+          genome: CreatureGenome(sp, TestKit.companionSeed),
+          name: sp.name,
+          bond: BondRules.absorbed,
+        ),
+      );
     }
     final e = _store.loadEggs(seed);
     try {
@@ -1214,17 +1232,18 @@ class CreatureController {
     final up = ground.normal;
     var heading = up.cross(vm.Vector3(0, 1, 0));
     if (heading.length2 < 1e-6) heading = up.cross(vm.Vector3(1, 0, 0));
-    final body = CreatureBody(
-      genome,
-      position: spot,
-      heading: heading,
-      ground: ground,
-      reduced: reduced,
-    )
-      ..footQuery = world.groundPoint
-      // El cuerpo refresca su suelo solo, adelantado y más seguido si
-      // corre (§4.7.1).
-      ..groundSource = (p, reach) => world.localGround(p, reach: reach);
+    final body =
+        CreatureBody(
+            genome,
+            position: spot,
+            heading: heading,
+            ground: ground,
+            reduced: reduced,
+          )
+          ..footQuery = world.groundPoint
+          // El cuerpo refresca su suelo solo, adelantado y más seguido si
+          // corre (§4.7.1).
+          ..groundSource = (p, reach) => world.localGround(p, reach: reach);
     final brain = CreatureBrain(
       temperament: genome.temperament,
       active: genome.species.active,
@@ -1417,7 +1436,8 @@ class CreatureController {
       // Solo en 3.ª persona: en 1.ª la cámara es los ojos del viajero y
       // la criatura de al lado tiene que verse siempre (para montarla).
       // Montada, la cámara va sobre ella a propósito: nunca se oculta.
-      l.cameraInside = game.firstPersonAmount < 0.5 &&
+      l.cameraInside =
+          game.firstPersonAmount < 0.5 &&
           !(isCompanion && _riding) &&
           _cameraInside(l, game.cameraPosition);
       final visible = l.fade > 0 && !l.cameraInside;
@@ -1747,20 +1767,12 @@ class CreatureController {
       _nests = const [];
       return;
     }
-    final sites = atlas.sitesNear(
-      me,
-      EggNests.reach + 200,
-      kinds: _nestKinds,
-    );
+    final sites = atlas.sitesNear(me, EggNests.reach + 200, kinds: _nestKinds);
     final found = EggNests.near(
       planetSeed: seed,
       sites: [
         for (final s in sites)
-          (
-            index: s.id,
-            direction: s.direction.normalized(),
-            radius: s.radius,
-          ),
+          (index: s.id, direction: s.direction.normalized(), radius: s.radius),
       ],
       me: me,
       planetRadius: atlas.radius,
@@ -2066,16 +2078,14 @@ class CreatureController {
       goal = me + side * MountPickup.gap(l.genome.size);
     } else {
       final (_, gap) = MountPickup.nearestLink(b.spine.pos, b.spine.radii, me);
-      goal = FollowPost.goal(
+      goal =
+          FollowPost.goal(
             me: me,
             up: up,
             velocity: a.velocity,
             center: b.center,
             gap: gap,
-            dist: FollowPost.distance(
-              l.genome.size,
-              0.5 * b.spine.restLength,
-            ),
+            dist: FollowPost.distance(l.genome.size, 0.5 * b.spine.restLength),
           ) ??
           b.center.clone();
     }
@@ -2165,9 +2175,14 @@ class CreatureController {
     // Lo que va bajo el jinete es la silla, no el centro (§7.3.6): en la
     // serpiente, el cuello; así no queda muy atrás de la cabeza.
     final want = b.saddleSpine;
-    final err = target - want;
-    if (!l.genome.species.aquatic) err.sub(up * err.dot(up));
-    if (err.length > 3) {
+    final aquatic = l.genome.species.aquatic;
+    // Las nadadoras, por la cabeza (§7.3.8, `CreatureBody.rideError`).
+    final err = b.rideError(
+      target,
+      aquatic && a.forward.length2 > 1e-8 ? a.forward.normalized() : fwd,
+    );
+    if (!aquatic) err.sub(up * err.dot(up));
+    if ((target - want).length > 3) {
       b.teleport(target + (b.center - want));
       return;
     }
@@ -2267,7 +2282,8 @@ class CreatureController {
       final d = l.body.center.distanceTo(me);
       final subdued = _subdued(l);
       // Cerca y en calma, aunque aún no confíe: la pista (§6.1.1).
-      final near = _gapTo(l, me) < TrustRules.calmRadius &&
+      final near =
+          _gapTo(l, me) < TrustRules.calmRadius &&
           l.brain.state != BrainState.flee &&
           l.brain.state != BrainState.warn;
       if (d > TrustRules.showRadius ||

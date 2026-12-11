@@ -655,6 +655,26 @@ class CreatureBody {
 
   /// La línea de la columna en la silla (sin el alto del lomo), con los
   /// eslabones de ahora: lo que el jinete lleva debajo (§7.3).
+  /// Cuánto le falta al cuerpo para llevar la silla a [seat] (§7.3.8):
+  /// el resorte del jinete (`CreatureController._carry`). [fwd]: hacia
+  /// donde mira el jinete (unitario; las de agua, con su cabeceo).
+  ///
+  /// Las nadadoras llevan la cabeza a su lugar delante de la silla, a lo
+  /// largo de [fwd], y el cuerpo la sigue. Con el error medido en la silla
+  /// y aplicado a la cabeza (la raíz de la cadena), un cuerpo doblado no
+  /// iba hacia donde lo empujaban: la cabeza daba vueltas alrededor del
+  /// jinete a ~5 u/s con la serpiente enroscada en anillo, para siempre.
+  Vector3 rideError(Vector3 seat, Vector3 fwd) {
+    if (!_isSwimmer) return seat - saddleSpine;
+    final i = saddleAt.floor().clamp(0, spine.count - 1);
+    var arc = 0.0;
+    for (var j = 0; j < i && j < spine.lengths.length; j++) {
+      arc += spine.lengths[j];
+    }
+    if (i < spine.lengths.length) arc += spine.lengths[i] * (saddleAt - i);
+    return seat + fwd * arc - spine.point(0);
+  }
+
   Vector3 get saddleSpine {
     final i = saddleAt.floor().clamp(0, spine.count - 1);
     final k = math.min(i + 1, spine.count - 1);
@@ -970,6 +990,11 @@ class CreatureBody {
       final lv = _level(head);
       if (ground.waterHeight > 0 && lv > top) {
         head.addScaled(ground.waterUp, top - lv);
+        // Topó con la superficie: lo que subía se acaba. Si no, montada
+        // quieta guardaba ~1,3 u/s hacia arriba que nunca la movían y que
+        // el agua le pasaba a la cola como empuje.
+        final rise = velocity.dot(ground.waterUp);
+        if (rise > 0) velocity.addScaled(ground.waterUp, -rise);
       }
       final h = ground.heightOf(head.x, head.y, head.z) - spine.groundFix[0];
       if (h < r) head.addScaled(up, r - h);
@@ -1009,7 +1034,17 @@ class CreatureBody {
     // Nadando con patas (§7.3.8): el lomo derecho a ras del agua detrás
     // de la cabeza. Sin esto el cuello quedaba vertical (67–73°) y el
     // cuerpo colgaba como cadena bajo la cabeza.
-    if (_swimming) _stretchAfloat(dt, up);
+    if (_swimming) _stretchAfloat(dt, up, afloatStretch);
+    // Montada y casi quieta, la nadadora se estira despacio detrás de la
+    // cabeza (§7.3.8). El resorte de la silla sujeta el cuello bajo el
+    // jinete y la cabeza es la raíz: para enderezarse la cabeza tendría
+    // que alejarse de la silla, y el resorte la devolvía. Tras girar y
+    // nadar, la serpiente quedaba enroscada en anillo para siempre.
+    if (_isSwimmer && ridden && !airborne) {
+      final slow =
+          1 - math.min(1.0, sp2 / (idleStretchBelow * math.max(0.5, genome.size)));
+      if (slow > 0) _stretchAfloat(dt, ground.waterUp, idleStretch * slow);
+    }
     // En el agua: cada eslabón flota a la altura de la cabeza (resorte al
     // plano del nado). Sin esto la cola quedaba colgando o subía sola.
     if (_isSwimmer) {
@@ -1311,13 +1346,13 @@ class CreatureBody {
   /// Nadando una de patas: cada eslabón va, en planta, detrás del
   /// anterior a lo largo del rumbo (su altura la pone [_supportSpine]). Se
   /// mueven la posición y la anterior: no mete velocidad.
-  void _stretchAfloat(double dt, Vector3 up) {
+  void _stretchAfloat(double dt, Vector3 up, double rate) {
     final back = _forward - up * _forward.dot(up);
     if (back.length2 < 1e-10) return;
     back
       ..normalize()
       ..negate();
-    final k = math.min(1.0, afloatStretch * dt);
+    final k = math.min(1.0, rate * dt);
     final p = spine.pos, q = spine.prev;
     final want = _sPivot;
     for (var i = 1; i < spine.count; i++) {
@@ -1343,6 +1378,14 @@ class CreatureBody {
 
   /// Qué tan rápido se estira el lomo nadando (1/s).
   static const afloatStretch = 16.0;
+
+  /// Montada y quieta, qué tan rápido se estira la nadadora (1/s, §7.3.8):
+  /// despacio, para que se vea desenroscarse y no un salto.
+  static const idleStretch = 1.2;
+
+  /// Bajo esta rapidez (u/s × tamaño) cuenta como quieta: nadando más
+  /// rápido, la curva del giro es suya.
+  static const idleStretchBelow = 0.6;
 
   /// Lo más que sube el cuello nadando, sobre el lomo (rad): 30°.
   static const neckAfloat = 30 * math.pi / 180;

@@ -1657,6 +1657,30 @@ giro: el cuerpo medía la superficie contra el suelo, no contra un nivel.
   no llegaba. Aire no aplica: las de aire no se montan (solo el ave, que
   no tiene cuerpo de criatura).
 
+**Enroscada en anillo y dando vueltas** (2026-12-11, tras el arreglo de
+arriba): quieta 5 min, el Guardián ya no giraba ni asomaba, pero quedaba
+enroscado en anillo (264° de curva sumando articulaciones) y con picos
+sueltos de 1,5 a 23 radios fuera del agua. Pasaba tras girar en el lugar
+y nadar (al volver hacia la orilla). La cadena sola, con el mismo suelo,
+se enderezaba en segundos; con el resorte de la silla, nunca.
+- El resorte medía el error en la silla (el cuello) y se lo aplicaba a la
+  cabeza, que es la raíz de la cadena. Con el cuerpo doblado, mover la
+  cabeza no lleva la silla hacia el mismo lado: la cabeza daba vueltas
+  alrededor del jinete a ~4,7 u/s con el anillo detrás, estable para
+  siempre. El rumbo no cambiaba (lo pone el jinete), por eso la prueba
+  de giro no lo veía.
+- Ahora las nadadoras llevan la **cabeza** a su lugar delante de la
+  silla, a lo largo de hacia donde mira el jinete
+  (`CreatureBody.rideError`, el arco de la columna hasta la silla); el
+  cuerpo la sigue y se estira, y quieta la silla cae bajo el jinete. Las
+  demás siguen por la silla.
+- Montada y casi quieta (bajo 0,6 u/s × tamaño), la nadadora se estira
+  despacio detrás de la cabeza en el plano del agua (`_stretchAfloat` a
+  1,2/s, sin meter velocidad): recta o en curva suave, nunca enroscada.
+- Si la cabeza topa con la superficie, se le acaba lo que subía. Quieta
+  guardaba ~1,3 u/s hacia arriba que no la movían, pero que el agua le
+  pasaba a cada eslabón como empuje.
+
 **Bucear montado** (el dueño: «solo mi modelado buceó»):
 - Las de agua: montada, el cuerpo sube y baja como el jinete
   (`CreatureBody.ridden`), sin la rampa de 15° ni la franja cómoda del
@@ -1701,7 +1725,10 @@ sentarse). Montado o en el aire, nada.
   eslabón asoma más de un radio sobre el agua (salvo donde se apoya en
   la playa) y la silla queda a lo más a 0,1 u más que lo que se corre lo
   dibujado (0,6 × tamaño). Sin el arreglo, en la pendiente asomaba 2,2
-  radios.
+  radios. Además, las acuáticas giran en el lugar (90°, 143° y 180°) y
+  nadan 1–3 s antes de quedarse quietas: la columna dobla menos de 30°
+  en total y el cuerpo va a menos de 0,3 u/s (sin el arreglo, 264° y
+  dando vueltas).
 
 #### 7.3.9 La compañera que no puede seguirte vuelve a descansar (2026-12-09, pedido del dueño)
 

@@ -50,7 +50,15 @@ class _Shore implements FlightWorld {
 /// Montada y sin tocar nada junto a la orilla, de frente a ella: la física
 /// del jinete y el cuerpo llevado como en `CreatureController._carry`.
 /// [waves]: la lluvia y el viento mueven el agua bajo el cuerpo (± u).
-({double turn, double gap, double above, double bodyTurn}) _idle(
+({
+  double turn,
+  double gap,
+  double above,
+  double bodyTurn,
+  double curl,
+  double speed,
+})
+_idle(
   SpeciesDef s, {
   required double x,
   required double deep,
@@ -58,6 +66,8 @@ class _Shore implements FlightWorld {
   double waves = 0,
   double cove = 0,
   double facing = 1,
+  double preTurn = 0,
+  double preSwim = 0,
 }) {
   final g = CreatureGenome(s, 1);
   final t = MountTuning.forGenome(g)!;
@@ -106,13 +116,19 @@ class _Shore implements FlightWorld {
 
   void carry() {
     final up = rider.position.normalized();
-    final err = gapOf();
-    if (err.length > 3) {
-      b.teleport(b.center + err);
+    final gap = gapOf();
+    if (gap.length > 3) {
+      b.teleport(b.center + gap);
       return;
     }
     final fwd = rider.forward - up * rider.forward.dot(up);
     if (fwd.length2 > 1e-8) fwd.normalize();
+    // Como `_carry`: las nadadoras, por la cabeza (`rideError`).
+    final err = b.rideError(
+      rider.position - up * seat,
+      aquatic ? rider.forward.normalized() : fwd,
+    );
+    if (!aquatic) err.sub(up * err.dot(up));
     final v = rider.velocity.clone();
     if (!aquatic) v.sub(up * v.dot(up));
     b
@@ -137,9 +153,30 @@ class _Shore implements FlightWorld {
       final d = p.normalized();
       return d * world.floorRadius(d);
     });
+  // Como en el juego antes de quedarse quieta: gira [preTurn] rad en el
+  // lugar (2 s) y nada [preSwim] s hacia donde quedó mirando.
+  final up0 = rider.position.normalized();
+  final turnSteps = (2 / _dt).round();
+  for (var i = 0; i < turnSteps && preTurn != 0; i++) {
+    time += _dt;
+    rider.forward = Quaternion.axisAngle(
+      up0,
+      preTurn / turnSteps,
+    ).rotated(rider.forward)..normalize();
+    p.step(rider, const FlightInput(), _dt);
+    carry();
+    b.step(_dt);
+  }
+  for (var i = 0; i < (preSwim / _dt).round(); i++) {
+    time += _dt;
+    final f = rider.forward - up0 * rider.forward.dot(up0);
+    p.step(rider, FlightInput(walk: f.normalized()), _dt);
+    carry();
+    b.step(_dt);
+  }
   final f0 = rider.forward.clone();
   final b0 = b.forward.clone();
-  var gap = 0.0, above = 0.0, bodyTurn = 0.0;
+  var gap = 0.0, above = 0.0, bodyTurn = 0.0, speed = 0.0;
   final n = (minutes * 60 / _dt).round();
   for (var i = 0; i < n; i++) {
     time = i * _dt;
@@ -148,6 +185,7 @@ class _Shore implements FlightWorld {
     b.step(_dt);
     if (i > 600) {
       gap = math.max(gap, gapOf().length);
+      speed = math.max(speed, b.speed);
       bodyTurn = math.max(
         bodyTurn,
         math.acos(b.forward.dot(b0).clamp(-1.0, 1.0)),
@@ -188,7 +226,20 @@ class _Shore implements FlightWorld {
     gap: gap,
     above: above,
     bodyTurn: bodyTurn,
+    curl: _curl(b),
+    speed: speed,
   );
+}
+
+/// Lo que dobla la columna, sumando cada articulación (rad).
+double _curl(CreatureBody b) {
+  var sum = 0.0;
+  for (var k = 2; k < b.spine.count; k++) {
+    final a = (b.spine.point(k - 1) - b.spine.point(k - 2))..normalize();
+    final c = (b.spine.point(k) - b.spine.point(k - 1))..normalize();
+    sum += math.acos(a.dot(c).clamp(-1.0, 1.0));
+  }
+  return sum;
 }
 
 /// `criaturas.md` §7.3.8: montada y quieta, nunca gira sola, ni junto a la
@@ -256,4 +307,40 @@ void main() {
       }
     });
   }
+
+  // El dueño: el Guardián quieto montado quedaba enroscado en anillo y
+  // daba vueltas (la cabeza orbitaba al jinete a ~5 u/s). Pasaba tras girar
+  // en el lugar y nadar (volver hacia la orilla).
+  test('acuática que gira en el lugar y nada: quieta se estira y no '
+      'orbita', () {
+    for (final name in ['Guardián de la bahía', 'Manta del velo']) {
+      final s = byName(name);
+      for (final (turn, swim) in [
+        (math.pi, 3.0),
+        (2.5, 1.0),
+        (-math.pi / 2, 2.0),
+      ]) {
+        final r = _idle(
+          s,
+          x: -10,
+          deep: 3,
+          minutes: 5,
+          preTurn: turn,
+          preSwim: swim,
+        );
+        final why = '$name giro $turn nado $swim';
+        // Recta o en una curva suave, nunca en anillo.
+        expect(r.curl, lessThan(30 * math.pi / 180), reason: '$why curva');
+        // Quieta de verdad: la cabeza no da vueltas.
+        expect(r.speed, lessThan(0.3), reason: '$why rapidez');
+        expect(r.turn, lessThan(five), reason: '$why jinete');
+        expect(r.above, lessThan(1.0), reason: '$why asoma');
+        expect(
+          r.gap,
+          lessThan(0.1 + 0.6 * CreatureGenome(s, 1).size),
+          reason: '$why silla',
+        );
+      }
+    }
+  });
 }
