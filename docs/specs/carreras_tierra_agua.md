@@ -1,5 +1,10 @@
 # Spec: Carreras de tierra y agua, cristales de habilidad, altar y arenas (fase 12)
 
+> **En pausa (dueño 2026-12-11).** Las carreras de tierra y agua, sus
+> pistas, el altar y los cristales se esconden del juego: el código y
+> los sitios del atlas quedan, sin dibujarse ni largarse
+> (`Paused.races`, `--con-carreras` para probar).
+
 Estado: **Aprobado** (2026-12-06, «sigue con todo lo que queda», con mis
 recomendaciones; tarea de la noche de la sesión principal). Baja a
 números `loop_criaturas.md` §12.1–12.2 y §19 (fase 12), sobre lo que ya

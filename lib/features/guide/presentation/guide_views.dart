@@ -8,6 +8,7 @@ import '../domain/combat_course.dart';
 import '../domain/controls.dart';
 import 'guide_controller.dart';
 import 'practice_controller.dart';
+import '../../../core/session/paused_features.dart';
 
 /// La tarjeta de «Primeros pasos» (`guia.md` §1), en papel del cuaderno
 /// (`ui.md`). Cambia de paso en dos tiempos: el paso viejo se desvanece
@@ -102,7 +103,10 @@ class _GuideStepCardState extends State<GuideStepCard> {
             style: UiText.label(k),
           ),
           SizedBox(height: UiSpace.xs * k),
-          Text(v.title, style: UiText.body(k).copyWith(fontWeight: FontWeight.w700)),
+          Text(
+            v.title,
+            style: UiText.body(k).copyWith(fontWeight: FontWeight.w700),
+          ),
           AnimatedSize(
             duration: UiMotion.change,
             curve: UiMotion.curveIn,
@@ -111,15 +115,15 @@ class _GuideStepCardState extends State<GuideStepCard> {
                 ? const SizedBox(width: double.infinity)
                 : Padding(
                     padding: EdgeInsets.only(top: UiSpace.xs * k),
-                    child: Text(v.body, style: UiText.detail(k, color: UiColors.ink)),
+                    child: Text(
+                      v.body,
+                      style: UiText.detail(k, color: UiColors.ink),
+                    ),
                   ),
           ),
           if (v.keys.isNotEmpty) ...[
             SizedBox(height: UiSpace.xs * k),
-            Text(
-              v.keys,
-              style: UiText.detail(k, color: UiColors.sky),
-            ),
+            Text(v.keys, style: UiText.detail(k, color: UiColors.sky)),
           ],
           SizedBox(height: UiSpace.xs * k),
           const _SmallKeyHint('F2', 'ocultar'),
@@ -172,38 +176,43 @@ class ControlsPanel extends StatelessWidget {
             runSpacing: UiSpace.lg * k,
             children: [
               for (final (title, rows) in controlSections)
-                SizedBox(
-                  width: 320 * k,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      UiSectionTitle(title),
-                      for (final (key, what) in rows)
-                        Padding(
-                          padding: EdgeInsets.only(bottom: UiSpace.xs * k),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.center,
-                            children: [
-                              SizedBox(
-                                width: 128 * k,
-                                child: Align(
-                                  alignment: Alignment.centerLeft,
-                                  child: UiKey(key),
+                // Las carreras, en pausa (dueño 2026-12-11).
+                if (!(Paused.races && title == 'Carreras'))
+                  SizedBox(
+                    width: 320 * k,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        UiSectionTitle(title),
+                        for (final (key, what) in rows)
+                          Padding(
+                            padding: EdgeInsets.only(bottom: UiSpace.xs * k),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.center,
+                              children: [
+                                SizedBox(
+                                  width: 128 * k,
+                                  child: Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: UiKey(key),
+                                  ),
                                 ),
-                              ),
-                              SizedBox(width: UiSpace.sm * k),
-                              Expanded(
-                                child: Text(
-                                  what,
-                                  style: UiText.detail(k, color: UiColors.ink),
+                                SizedBox(width: UiSpace.sm * k),
+                                Expanded(
+                                  child: Text(
+                                    what,
+                                    style: UiText.detail(
+                                      k,
+                                      color: UiColors.ink,
+                                    ),
+                                  ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
-                        ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
             ],
           ),
         ),
@@ -239,7 +248,9 @@ class RackStrip extends StatelessWidget {
                   children: [
                     for (final (i, s) in CourseStyle.values.indexed)
                       Padding(
-                        padding: EdgeInsets.symmetric(horizontal: UiSpace.xs * k),
+                        padding: EdgeInsets.symmetric(
+                          horizontal: UiSpace.xs * k,
+                        ),
                         child: SizedBox(
                           width: 132 * k,
                           child: Column(

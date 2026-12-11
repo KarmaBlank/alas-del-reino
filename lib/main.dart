@@ -3,6 +3,7 @@ import 'dart:io' show exit;
 import 'package:flutter/widgets.dart';
 
 import 'app/app.dart';
+import 'core/session/paused_features.dart';
 import 'core/session/test_mode.dart';
 import 'core/session/test_sandbox.dart';
 import 'features/creatures/presentation/doma_photo.dart';
@@ -271,6 +272,10 @@ Future<void> main(List<String> args) async {
   // `--sin-mapa`: sin cartografía, minimapa ni haces (medir A/B,
   // `mapa_y_marcas.md` §8).
   MapController.off = args.contains('--sin-mapa');
+  // Carreras y liga en pausa (dueño 2026-12-11): `--con-carreras` y
+  // `--con-liga` las muestran para probar.
+  Paused.races = !args.contains('--con-carreras');
+  Paused.league = !args.contains('--con-liga');
   // `--foto-mapa <carpeta>`: minimapa, mapa grande, catalejo y haz
   // (`mapa_y_marcas.md` §9).
   final mapShots = args.indexOf('--foto-mapa');

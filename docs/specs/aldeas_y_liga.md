@@ -163,6 +163,13 @@ cultura y es distinto en cada mundo.
 
 ## 8. Duelos: el enganche con el combate
 
+> **En pausa (dueño 2026-12-11).** La liga (los 8 maestros, el consejo
+> y el campeón) y las arenas de duelo se esconden: no salen sus personas,
+> carteles ni duelos (`Paused.league`, `Paused.races`; `--con-liga` y
+> `--con-carreras` para probar). La ciudad, el estadio y lo demás de las
+> aldeas quedan. El legendario que pide haber ganado la liga (§9) no se
+> puede conseguir mientras tanto.
+
 ```dart
 enum DuelKind { trainer, master, council, champion, guardian }
 class DuelCreature { int species; int level; int seed; }

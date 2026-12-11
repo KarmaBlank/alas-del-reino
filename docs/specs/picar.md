@@ -590,3 +590,81 @@ material; más ricas hondo y en cuevas; deterministas por semilla».
   semilla; ninguna arriba de 0,9 u, hierro y cristal solo hondo, más
   ricas hondo, el cristal más raro que el metal; más junto a una cueva;
   solo la piedra natural; vetas en la pared de un pozo de 10 u.
+
+## 15. Minería simple y cavernas (2026-12-11)
+
+Estado: **Aprobado por pedido del dueño (2026-12-11)**. El dueño: «¿Puedo
+minar? Aquí abajo. Pum. Estoy minando. Y ya está». Nada de minas por
+niveles ni mineros contratados, y «no tener que andar minando 20 horas».
+
+### 15.1 Cómo se mina
+
+- **Donde sea.** El pico pica en cualquier lado, también **hacia abajo**,
+  bajo los pies (§7). No hay entradas de mina, niveles, permisos ni
+  oficios: bajas, ves el color de la mena en la pared y la picas.
+- **No reaparecen.** Lo picado es una operación guardada (§4): una mena
+  sacada no vuelve. Para más, te mueves a otro lado.
+
+### 15.2 Cuántas hay: bolsas por trozo
+
+Además de las vetas de §14, la piedra tiene **bolsas de mena**: manchas
+redondas que salen de la semilla y se ven de golpe al abrir la pared.
+
+- **La rejilla.** El mundo se parte en celdas de **6 u** de lado (en x, y,
+  z del mundo). Cada celda tiene **2 bolsas**, cada una con su centro al
+  azar en la celda y radio **0,45–0,9 u**. Todo sale de un hash de la
+  semilla y la celda: igual en todas las máquinas, sin guardar nada.
+- **Qué mena es.** Según la hondura de su centro bajo el suelo natural:
+
+| Hondura del centro | Cobre | Hierro | Cristal | Nada |
+|---|---|---|---|---|
+| < 0,9 u | — | — | — | 100 % |
+| 0,9–2 u | 70 % | — | — | 30 % |
+| 2–4 u | 45 % | 30 % | 15 % | 10 % |
+| ≥ 4 u | 35 % | 40 % | 20 % | 5 % |
+
+- **Lo que da un trozo.** Un **trozo** es una parcela de **16 × 16 u** de
+  suelo. Entre 0,9 y 6 u de hondura caben ~6 celdas: **~12 bolsas, de las
+  que ~10 son mena** (~5 de cobre, ~3 de hierro, ~1,5 de cristal), y en
+  ninguna parcela menos de **5**. Una bolsa da **2–6 menas** (cada esfera
+  rota da 1, §14): un pozo de 3–4 u en cualquier lado da para un
+  lingote de cobre y uno de hierro en pocos minutos.
+- Solo en la **piedra natural** (no en la tierra de arriba, ni en lo
+  sumado), como las vetas. Las vetas siguen igual.
+- **Pruebas** (`test/features/digging/bolsas_test.dart`): igual por
+  semilla; ninguna arriba de 0,9 u; hierro solo desde 2 u; en 40
+  parcelas al azar, todas con ≥ 5 bolsas de mena entre 0,9 y 6 u y un
+  promedio de 8–14; un pozo hacia abajo de 4 u en una parcela cruza al
+  menos una mena en la mitad de las parcelas.
+
+### 15.3 Cavernas: agua, cascada y flores
+
+La sala del fondo de cada cueva (§13) es una **caverna**:
+
+- **Poza.** En el **70 %** de las salas, agua quieta en el fondo: un
+  disco a **0,3 u** sobre el piso de la sala, del ancho de la esfera a
+  esa altura (el borde se mete en la roca). Se dibuja con el agua de
+  celdas (`liquid.fmat`, tinte verde azulado).
+- **Cascada.** Toda sala con poza tiene una cascada: una cinta de
+  **0,5–0,8 u** de ancho que nace en la pared a 1,6 del radio sobre el
+  piso y baja pegada a la pared hasta la poza, con la niebla al pie
+  (`waterfall.fmat`, el de las cascadas de los puntos de interés). Bajo
+  techo de roca su luz es la de la cueva: azul tenue.
+- **Flores de cueva.** Una cuarta planta que brilla siempre
+  (`GlowSpecies.caveFlower`, «Flor de cueva»), violeta: **6–10** en el
+  piso de cada sala, alrededor de la poza, más **1 de cada 5** esferas
+  del túnel. Se recogen como las otras (1 brote de luz). Con los hongos
+  de cueva (`scenery_v2.md` §21.4), la sala se ve aunque no lleves
+  antorcha.
+- **Luz.** Cada sala con flores a menos de 25 u suma una luz puntual
+  azul violácea de alcance 5 u en su centro (de las 8 locales que hay).
+- **Lo picado manda.** Si el jugador picó dentro de la sala, la poza y
+  la cascada se van (con fundido de 0,6 s) y las flores en un hueco no
+  salen.
+- **Determinismo y coop.** Todo sale de la cueva (semilla y región): nada
+  se guarda ni se manda.
+- **Rendimiento.** Se arma a menos de 60 u y se suelta a 75 u: como
+  mucho 2 draws más (pozas y cascadas fusionadas por material).
+- **Prueba:** `--foto-cueva <carpeta>` va a la sala más cercana con poza
+  y saca `caverna.png` (agua, cascada y flores) y `picar_abajo.png`
+  (picando bajo los pies hasta abrir una bolsa).

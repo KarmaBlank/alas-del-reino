@@ -21,6 +21,7 @@ import '../domain/skill_crystals.dart';
 import '../domain/terrain_course.dart';
 import 'altar_panel.dart';
 import 'race_controller.dart';
+import '../../../core/session/paused_features.dart';
 
 /// Las pistas del mundo, sus postes y muelles, la E para largar y los
 /// cristales de habilidad (`carreras_tierra_agua.md` §3–§5). Se engancha
@@ -126,6 +127,8 @@ class TrackController {
   // ── Cuadro ─────────────────────────────────────────────────────────
 
   void _frame(double dt) {
+    // En pausa (dueño 2026-12-11): ni postes, ni muelles, ni altar.
+    if (Paused.races) return;
     final config = game.config;
     if (config?.atlas == null) return;
     if (config!.seed != _seed && !_loading) _load(config);
@@ -354,7 +357,7 @@ class TrackController {
   /// cierra). Devuelve cuántas pistas abrió.
   int openFromAltar(vm.Vector3 at) {
     final config = _config;
-    if (config == null) return 0;
+    if (config == null || Paused.races) return 0;
     if (closeAltar()) return 0;
     final up = at.normalized();
     var opened = 0;
@@ -583,6 +586,7 @@ class TrackController {
   }
 
   List<NameTag> _tags() {
+    if (Paused.races) return const [];
     final me = _me;
     final out = <NameTag>[];
     for (final e in _nodes.entries) {

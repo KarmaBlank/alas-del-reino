@@ -7,6 +7,7 @@ import '../domain/blueprints.dart';
 import '../domain/pieces.dart';
 import 'building_controller.dart';
 import 'building_icons.dart';
+import '../../../core/session/paused_features.dart';
 
 /// El catálogo del martillo (`construccion.md` §2): pestañas por categoría
 /// y las piezas de cada una con su costo, más la de **Planos** (§9). Clic
@@ -46,7 +47,13 @@ class _BuildCatalogState extends State<BuildCatalog> {
     final sel = c.selectedPiece;
     final tab = _tab ?? (c.plan != null ? _plansTab : sel.category);
     final pieces =
-        tab is PieceCategory ? Pieces.inCategory(tab) : const <PieceDef>[];
+        tab is PieceCategory
+            ? [
+                for (final p in Pieces.inCategory(tab))
+                  // El altar de carreras, en pausa (dueño 2026-12-11).
+                  if (!(Paused.races && p.id == Pieces.altar)) p,
+              ]
+            : const <PieceDef>[];
     return Stack(children: [
       Positioned.fill(
         child: GestureDetector(

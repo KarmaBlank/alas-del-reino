@@ -38,6 +38,7 @@ import '../domain/village.dart';
 import '../domain/village_planner.dart';
 import '../domain/village_progress.dart';
 import '../domain/village_rules.dart';
+import '../../../core/session/paused_features.dart';
 
 /// Un aviso arriba (se va solo) o una invitación (queda hasta responder).
 class VillageHud {
@@ -477,6 +478,9 @@ class VillageController {
       final (e1, e2) = v.basis;
       for (final p in v.people) {
         if (gone.contains(p.id)) continue;
+        // La liga en pausa (dueño 2026-12-11): sin maestros, consejo ni
+        // campeón; el estadio queda como edificio.
+        if (Paused.league && p.role == VillagerRole.master) continue;
         final c = _linear(p.tint);
         // La raza da el cuerpo (alto y ancho) y el color de la piel (§14.1).
         final folk = world.roster[p.folk >= 0 ? p.folk : v.folk];

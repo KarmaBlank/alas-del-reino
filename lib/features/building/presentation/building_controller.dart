@@ -53,6 +53,7 @@ import '../../storage/presentation/chest_storage.dart';
 import 'base_border_view.dart';
 import 'building_view.dart';
 import 'stable_helpers.dart';
+import '../../../core/session/paused_features.dart';
 
 part 'build_hammer.dart';
 part 'obra_probe_run.dart';
@@ -616,6 +617,8 @@ class BuildingController implements ChestHost {
   /// Elige la pieza [index] de [Pieces.all] (catálogo).
   void select(int index) {
     if (index < 0 || index >= Pieces.all.length) return;
+    // El altar de carreras, en pausa (dueño 2026-12-11).
+    if (Paused.races && Pieces.all[index].id == Pieces.altar) return;
     selected.value = index;
     _hammer.rotate = 0;
     _hammer.plan = null;

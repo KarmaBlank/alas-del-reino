@@ -120,6 +120,10 @@ Una sesión típica (20–40 min, 2–4 jugadores):
 
 ## 3. Carreras aéreas
 
+> **En pausa (dueño 2026-12-11).** Las carreras aéreas (C, N, el rayo de
+> un santuario) y el arco de vuelo de las pistas (§3.2) no se largan
+> (`Paused.races`). Las plumas y los santuarios siguen.
+
 - **Circuito**: 8–14 **aros de viento** (anillos de luz) entre puntos del
   terreno: entre montañas, por un cañón, rozando un lago, atravesando
   nubes. Generado por la semilla y el santuario, siempre volable con el

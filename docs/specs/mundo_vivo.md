@@ -326,6 +326,8 @@ Lo de Ecos del Tiempo, generado en vez de escrito a mano (las reglas de
 
 ### 7.1 Gremios
 
+> **En pausa (dueño 2026-12-11).** Los gremios no se hacen por ahora.
+
 En pueblos grandes y ciudades. Unirse es libre. Cada gremio tiene
 **rangos** que suben con lo que haces (sin grindeo: cada rango pide
 cosas distintas, no repetir lo mismo) y da acceso a encargos, recetas y
@@ -702,6 +704,8 @@ Se puede cambiar después desde las opciones del mundo.
 
 ## 16. De fundador a rey: tu pueblo como estrategia
 
+> **En pausa (dueño 2026-12-11).** Ser rey no se hace por ahora.
+
 - Tu pueblo (§7.3) crece de caserío a ciudad. Según el tamaño eres
   **líder**, **alcalde**, **señor** y, con una ciudad y aliados,
   **rey o reina**.
@@ -728,6 +732,9 @@ Se puede cambiar después desde las opciones del mundo.
   tranquilo igual.
 
 ## 17. Romance, matrimonio e hijos (procedural)
+
+> **En pausa (dueño 2026-12-11).** Romance, matrimonio e hijos no se hacen por
+> ahora.
 
 - **Relación con NPCs**: la amistad (§6.3) puede volverse **cariño**
   si hay **afinidad**, que sale de las personalidades, los gustos y las

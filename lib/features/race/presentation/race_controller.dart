@@ -15,6 +15,7 @@ import '../data/gate_meshes.dart';
 import '../domain/race.dart';
 import '../domain/skill_crystals.dart';
 import '../domain/terrain_course.dart';
+import '../../../core/session/paused_features.dart';
 
 /// Lo que la pantalla muestra de la carrera.
 typedef RaceHud = ({
@@ -235,6 +236,7 @@ class RaceController {
   /// [clean] (Mayús+C): carrera limpia, sin plumas de poder.
   /// N: desde el podio, la carrera del santuario donde estás ahora.
   void newRace({bool clean = false}) {
+    if (Paused.races) return;
     final finished = _over;
     if (active && !finished) return;
     final from = _startHere();
@@ -329,6 +331,9 @@ class RaceController {
     RaceKind kind = RaceKind.air,
     String? track,
   }) {
+    // Las carreras están en pausa (dueño 2026-12-11): ni C, ni N, ni el
+    // rayo del santuario, ni lo que pida un invitado.
+    if (Paused.races) return;
     final last = _last;
     late final vm.Vector3 at, forward;
     late final bool powers;

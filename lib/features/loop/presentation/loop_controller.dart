@@ -16,6 +16,7 @@ import '../domain/feather_field.dart';
 import '../domain/flight_progress.dart';
 import '../domain/shrine_field.dart';
 import '../domain/track_air_gate.dart';
+import '../../../core/session/paused_features.dart';
 
 /// Lo que muestra el HUD de plumas (arriba al centro, 3 s).
 typedef LoopHud = ({String line, String? detail, bool levelUp});
@@ -168,11 +169,15 @@ class LoopController {
       _shrineScanAt = now + 1.0;
       _scanShrines(pos);
     }
-    if (now >= _trackScanAt) {
-      _trackScanAt = now + 1.0;
-      _scanTrackGates(pos, now);
+    // Los arcos de vuelo de las pistas, en pausa con las carreras (dueño
+    // 2026-12-11).
+    if (!Paused.races) {
+      if (now >= _trackScanAt) {
+        _trackScanAt = now + 1.0;
+        _scanTrackGates(pos, now);
+      }
+      _stepTrackGates(pos);
     }
-    _stepTrackGates(pos);
     _pickFeathers(pos);
     _animateFeathers(now);
     _stepShrines(pos, now);

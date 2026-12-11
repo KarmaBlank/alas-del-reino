@@ -12,6 +12,7 @@ import '../../world/presentation/world_game.dart';
 import '../domain/arenas.dart';
 import '../domain/culture.dart';
 import 'village_controller.dart';
+import '../../../core/session/paused_features.dart';
 
 /// Las arenas de duelos junto a las aldeas (`carreras_tierra_agua.md`
 /// §6): el círculo de piedras, la E en el borde para retar al guardián
@@ -56,6 +57,8 @@ class ArenaController {
   vm.Vector3 get _me => game.localState.active.position;
 
   void _frame(double dt) {
+    // En pausa con las carreras (dueño 2026-12-11).
+    if (Paused.races) return;
     final config = game.config;
     final world = villages.world;
     if (config == null || world == null) return;
@@ -206,7 +209,7 @@ class ArenaController {
 
   List<NameTag> _tags() {
     final config = game.config;
-    if (config == null) return const [];
+    if (config == null || Paused.races) return const [];
     final me = _me;
     final out = <NameTag>[];
     for (final a in _arenas) {
