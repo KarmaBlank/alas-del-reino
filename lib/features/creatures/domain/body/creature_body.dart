@@ -941,7 +941,13 @@ class CreatureBody {
                   spine.lengths[0] * math.sin(neckAfloat),
             )
           : targetH;
-      head.addScaled(up, (want - h) * math.min(1.0, 12 * dt));
+      // El agua es un nivel: nadando se mide en vertical, no sobre el
+      // suelo real bajo la cabeza (§7.3.8).
+      final at = _swimming ? _level(head) : h;
+      head.addScaled(
+        _swimming ? ground.waterUp : up,
+        (want - at) * math.min(1.0, 12 * dt),
+      );
       // Nunca dentro del suelo (al subir una loma corriendo, el resorte se
       // atrasa): tope duro en su radio (§4.7.1).
       final hh =
@@ -955,13 +961,17 @@ class CreatureBody {
       // Debajo de la superficie y sobre el fondo (en nado de superficie,
       // la cabeza puede asomar, §18.1). Con el suelo real si está lejos
       // del centro del parche (§4.7.1).
-      final h = ground.heightOf(head.x, head.y, head.z) - spine.groundFix[0];
+      // La superficie es un nivel (§7.3.8): el tope se mide en vertical.
+      // Medido sobre el suelo real (lejos del parche, junto a la orilla),
+      // quieta montada la cabeza se hundía donde el fondo baja y salía
+      // como una columna donde sube.
       final r = spine.radii[0];
-      final top = math.max(
-        r,
-        ground.waterHeight - r * (surfaceSwim ? 0.2 : 1.5),
-      );
-      if (h > top) head.addScaled(up, top - h);
+      final top = ground.waterHeight - r * (surfaceSwim ? 0.2 : 1.5);
+      final lv = _level(head);
+      if (ground.waterHeight > 0 && lv > top) {
+        head.addScaled(ground.waterUp, top - lv);
+      }
+      final h = ground.heightOf(head.x, head.y, head.z) - spine.groundFix[0];
       if (h < r) head.addScaled(up, r - h);
     }
     // Retroceso de un golpe (§4.6.1): resorte crítico en la cabeza; la
@@ -1003,7 +1013,8 @@ class CreatureBody {
     // En el agua: cada eslabón flota a la altura de la cabeza (resorte al
     // plano del nado). Sin esto la cola quedaba colgando o subía sola.
     if (_isSwimmer) {
-      _levelInWater(dt, up);
+      // A nivel con el agua, no con el fondo (§7.3.8).
+      _levelInWater(dt, ground.waterUp);
     } else if (airborne) {
       _levelInAir(dt, up);
     }
@@ -1365,14 +1376,20 @@ class CreatureBody {
     }
   }
 
+  /// Altura de [p] en vertical: la que se compara con
+  /// [LocalGround.waterHeight] (la superficie es un nivel, §7.3.8).
+  double _level(Vector3 p) => ground.levelOf(p.x, p.y, p.z);
+
   void _levelInWater(double dt, Vector3 up) {
     final k = 1 - math.exp(-20 * dt);
     final pos = spine.pos, prev = spine.prev;
-    final h0 = ground.heightOf(pos[0], pos[1], pos[2]);
+    // A la altura de la cabeza en vertical: el agua es un nivel (§7.3.8).
+    final h0 = ground.levelOf(pos[0], pos[1], pos[2]);
     for (var i = 1; i < spine.count; i++) {
       final o = i * 3;
-      final h = ground.heightOf(pos[o], pos[o + 1], pos[o + 2]);
-      if (h > ground.waterHeight) continue; // fuera del agua: gravedad
+      // Fuera del agua (o sobre lo seco), gravedad.
+      if (!spine.underWater(ground, i)) continue;
+      final h = spine.levelAt(ground, i);
       final d = (h0 - h) * k;
       final vy =
           (pos[o] - prev[o]) * up.x +
@@ -1487,7 +1504,13 @@ class CreatureBody {
       final h = spine.heightAt(ground, i);
       // El vientre dibujado nunca dentro del suelo (§4.7.1).
       final floor = spine.radii[i] * bellyFlat + 0.01;
-      var d = (math.max(target, floor) - h) * k;
+      // Nadando, el agua es un nivel: en vertical (§7.3.8). Subir por la
+      // normal sube su coseno en vertical.
+      var d = _swimming
+          ? (target - spine.levelAt(ground, i)) *
+                k /
+                math.max(0.5, up.dot(ground.waterUp))
+          : (math.max(target, floor) - h) * k;
       if (h + d < floor) d = floor - h;
       spine.pos[o] += up.x * d;
       spine.pos[o + 1] += up.y * d;

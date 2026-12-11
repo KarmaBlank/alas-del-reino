@@ -12,9 +12,14 @@ import 'package:vector_math/vector_math.dart';
 /// Sin ella, en una hondonada o al subir una loma el terreno real queda
 /// por encima del plano y la criatura lo atraviesa.
 class LocalGround {
-  LocalGround({Vector3? point, Vector3? normal, this.waterHeight = 0})
-    : point = point ?? Vector3.zero(),
-      normal = normal ?? Vector3(0, 1, 0);
+  LocalGround({
+    Vector3? point,
+    Vector3? normal,
+    this.waterHeight = 0,
+    Vector3? waterUp,
+  }) : point = point ?? Vector3.zero(),
+       normal = normal ?? Vector3(0, 1, 0),
+       waterUp = (waterUp ?? normal ?? Vector3(0, 1, 0)).clone();
 
   /// Ajusta el parche al terreno alrededor de [p] con seis consultas a
   /// [groundAt] (el punto del suelo bajo un punto): el centro, dos pares
@@ -41,7 +46,12 @@ class LocalGround {
     // Pendiente muy fuerte: se mezcla con «arriba»; el plano local nunca
     // deja a una criatura parada de costado.
     if (n.dot(up) < 0.5) n = (n + up)..normalize();
-    final g = LocalGround(point: c, normal: n, waterHeight: waterHeight);
+    final g = LocalGround(
+      point: c,
+      normal: n,
+      waterHeight: waterHeight,
+      waterUp: up,
+    );
     final tu = (t - n * t.dot(n))..normalize();
     final tv = n.cross(tu)..normalize();
     g.tu.setFrom(tu);
@@ -84,8 +94,22 @@ class LocalGround {
   /// Hasta dónde vale la curvatura (u); más lejos se mantiene la del borde.
   double reach = 1e9;
 
-  /// Altura del agua sobre el suelo, a lo largo de la normal (0: seco).
+  /// Altura del agua sobre [point] en vertical ([waterUp]; 0: seco).
   double waterHeight;
+
+  /// «Arriba» de verdad, para el agua (`criaturas.md` §7.3.8): la
+  /// superficie es un nivel, no paralela al fondo. Con la normal del
+  /// parche (inclinada en la playa, hasta 60°) el agua quedaba inclinada
+  /// para la criatura: quieta montada, un extremo flotaba sobre la
+  /// superficie como una columna y el cuerpo se enroscaba.
+  final Vector3 waterUp;
+
+  /// Altura de un punto sobre [point] en vertical: se compara con
+  /// [waterHeight].
+  double levelOf(double x, double y, double z) =>
+      (x - point.x) * waterUp.x +
+      (y - point.y) * waterUp.y +
+      (z - point.z) * waterUp.z;
 
   /// Altura de [p] sobre el suelo.
   double heightOf(double x, double y, double z) {
@@ -108,6 +132,7 @@ class LocalGround {
     cvv = o.cvv;
     reach = o.reach;
     waterHeight = o.waterHeight;
+    waterUp.setFrom(o.waterUp);
   }
 }
 
@@ -166,6 +191,25 @@ class VerletChain {
   double heightAt(LocalGround ground, int i) =>
       ground.heightOf(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]) -
       groundFix[i];
+
+  /// Si el eslabón [i] está bajo el agua (`criaturas.md` §7.3.8). La
+  /// superficie es un nivel: [LocalGround.waterHeight] en vertical, no
+  /// sobre el suelo de cada eslabón. Con [groundFix] (lejos
+  /// del parche, junto a la orilla) el suelo real sube: medido contra él,
+  /// un eslabón ya sobre el agua seguía «en el agua», el empuje lo subía
+  /// sin fin y la serpiente quieta se paraba como una columna.
+  bool underWater(LocalGround ground, int i) {
+    final w = ground.waterHeight;
+    if (w <= 0) return false;
+    final level = levelAt(ground, i);
+    // Bajo la superficie y con agua encima del suelo real.
+    return level < w && level - heightAt(ground, i) < w;
+  }
+
+  /// Altura del eslabón [i] en vertical ([LocalGround.levelOf]): lo que
+  /// se compara con [LocalGround.waterHeight] (la superficie es un nivel).
+  double levelAt(LocalGround ground, int i) =>
+      ground.levelOf(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]);
 
   /// Ángulo máximo entre dos tramos seguidos (rad): rigidez del gen.
   final double maxBend;
@@ -271,8 +315,7 @@ class VerletChain {
     _rootPrev[2] = pos[2];
     for (var i = start; i < count; i++) {
       final k = i * 3;
-      final h = heightAt(ground, i);
-      final inWater = h < ground.waterHeight;
+      final inWater = underWater(ground, i);
       final damp = 1 - (inWater ? math.min(0.6, drag * 4) : drag);
       // En el agua la gravedad se compensa con el empuje.
       final gEff = inWater ? g * (buoyancy - 1) : g;

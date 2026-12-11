@@ -6,6 +6,7 @@ import 'app/app.dart';
 import 'core/session/test_mode.dart';
 import 'core/session/test_sandbox.dart';
 import 'features/creatures/presentation/doma_photo.dart';
+import 'features/creatures/presentation/rider_photo.dart';
 import 'features/building/presentation/building_controller.dart';
 import 'features/stations/presentation/station_controller.dart';
 import 'features/digging/presentation/dig_controller.dart';
@@ -172,6 +173,17 @@ Future<void> main(List<String> args) async {
         for (final n in args[jinete + 1].split(',')) int.parse(n.trim()),
       ];
     }
+    TestMode.on = true;
+    DomaPhoto.start();
+  }
+  // `--foto-montura-quieta <carpeta>`: montado sin tocar nada 3 min en
+  // una de tierra y en dos de agua junto a la orilla (`criaturas.md`
+  // §7.3.8): fotos cada 30 s y el rumbo, la silla y la columna cada 1 s.
+  final quieta = args.indexOf('--foto-montura-quieta');
+  if (quieta >= 0 && quieta + 1 < args.length) {
+    DomaPhoto.dir = args[quieta + 1];
+    DomaPhoto.riders = [27, 25, 40];
+    RiderPhoto.idleSeconds = 180;
     TestMode.on = true;
     DomaPhoto.start();
   }

@@ -30,6 +30,10 @@ class RiderPhoto {
   /// final: se montan nadando.
   final List<int> species;
 
+  /// `--foto-montura-quieta`: en vez del recorrido, montada y sin tocar
+  /// nada estos segundos (0: apagado), con fotos cada 30 s.
+  static double idleSeconds = 0;
+
   double _clock = 0, _at = 0;
   int _phase = 0, _index = 0;
   vm.Vector3? _eye, _look;
@@ -45,10 +49,13 @@ class RiderPhoto {
 
   /// Un paso; false cuando terminó.
   bool tick(double dt) {
+    _wait += dt;
     final cc = CreatureController.live;
-    if (cc == null) return true;
+    if (cc == null) return _waiting('sin CreatureController');
     final game = cc.game;
-    if (!game.loadTimes.containsKey('shaders')) return true;
+    if (!game.loadTimes.containsKey('shaders')) {
+      return _waiting('sombreadores sin cargar');
+    }
     _clock += dt;
     if (_hook == null || !identical(game.onBuildFrame, _hook)) {
       final previous = game.onBuildFrame;
@@ -64,7 +71,8 @@ class RiderPhoto {
     final r = game.localState.rider;
     switch (_phase) {
       case 0:
-        if (_clock < 12 || game.localState.mounted) return true;
+        if (_clock < 12) return true;
+        if (game.localState.mounted) return _waiting('montado en el ave');
         if (game.firstPersonAmount > 0.01) {
           game.zoom(40);
           return true;
@@ -99,7 +107,14 @@ class RiderPhoto {
           ..position = spot * (w.surfaceRadius(spot) + (water ? 0.12 : 0.3))
           ..forward = toWater
           ..speed = 0
-          ..mode = MotionMode.grounded;
+          ..mode = MotionMode.grounded
+          // V la saca según el medio del jinete: ya en el agua.
+          ..inWater = water;
+        // Con el grupo lleno (el guardado), la nueva iría al establo y V
+        // sacaría otra (`--prueba` no guarda).
+        if (cc.party.party.length >= CompanionParty.size) {
+          cc.party.party.removeLast();
+        }
         cc.party.add(Companion(genome: CreatureGenome(sp, 1), name: sp.name));
         cc.debugSummon(cc.party.party.length - 1);
         _log(
@@ -113,7 +128,7 @@ class RiderPhoto {
         if (_clock - _at < 3) return true;
         cc.debugMount();
         if (!cc.riding) return _fail('No se pudo montar a ${_sp.name}.');
-        _phase = 3;
+        _phase = idleSeconds > 0 ? 30 : 3;
         _at = _clock;
       case 3:
         // Quieta: atrás, de lado y en 3/4.
@@ -268,9 +283,131 @@ class RiderPhoto {
         if (_clock - _at > 4) {
           _eye = _look = null;
           game.followOverride(null, null, 0);
+          if (idleSeconds > 0 && cc.riding) {
+            _phase = 30;
+            _at = _clock;
+            return true;
+          }
           if (cc.riding) cc.tryMount();
           return _next();
         }
+      case 30:
+        return _idle(cc, r, w);
+    }
+    return true;
+  }
+
+  vm.Vector3? _idleFwd, _idleBody, _idlePos;
+  bool _ashore = false;
+  double _logAt = 0, _shotAt = 0, _worstTurn = 0, _worstBody = 0;
+  double _worstGap = 0, _worstAbove = 0;
+
+  /// Montada y quieta [idleSeconds] s (§7.3.8): cada 1 s el giro del
+  /// jinete y del cuerpo desde el principio, la distancia de la silla y
+  /// lo que asoma del agua; una foto cada 30 s desde atrás y arriba.
+  bool _idle(CreatureController cc, FlightState r, FlightWorld w) {
+    final b = cc.debugRidden;
+    if (b == null) return _fail('Se bajó de ${_sp.name}.');
+    final game = cc.game;
+    final up = r.position.normalized();
+    vm.Vector3 flat(vm.Vector3 v) {
+      final f = v - up * v.dot(up);
+      return f.length2 > 1e-10 ? f.normalized() : vm.Vector3(0, 0, 0);
+    }
+
+    double signed(vm.Vector3 a, vm.Vector3 b) =>
+        math.atan2(a.cross(b).dot(up), a.dot(b));
+    // Las de agua, primero nadan hasta la orilla (como el dueño: llegó
+    // junto a la orilla y se quedó quieto) y ahí empieza la cuenta.
+    if (_idleFwd == null && w.isWater(up) && !_ashore) {
+      var to = _land! - r.position;
+      to -= up * to.dot(up);
+      final near = to.length < 3 + 2 * b.genome.size;
+      if (!near && _clock - _at < 40) {
+        game.debugWalk = to.normalized();
+        return true;
+      }
+      game.debugWalk = null;
+      _ashore = true;
+      _at = _clock;
+      _log('Nadó hasta ${to.length.toStringAsFixed(1)} u de la orilla.');
+    }
+    if (_clock - _at < 1.5 && _idleFwd == null) return true;
+    final t = _clock - _at;
+    if (_idleFwd == null) {
+      _idleFwd = flat(r.forward);
+      _idleBody = flat(b.forward);
+      _idlePos = r.position.clone();
+      _logAt = _shotAt = 0;
+      _worstTurn = _worstBody = _worstGap = _worstAbove = 0;
+      _log(
+        'Quieta ${idleSeconds.toStringAsFixed(0)} s, montada en '
+        '${_sp.name}, ${w.isWater(up) ? 'en el agua' : 'en tierra'}.',
+      );
+    }
+    final turn = signed(_idleFwd!, flat(r.forward));
+    final body = signed(_idleBody!, flat(b.forward));
+    final seat = MountTuning.saddleHeight(b.genome);
+    final gap = (r.position - up * seat).distanceTo(b.saddleSpine);
+    var above = 0.0;
+    if (w.isWater(up)) {
+      final sea = w.surfaceRadius(up);
+      for (var k = 0; k < b.spine.count; k++) {
+        final q = b.spine.point(k);
+        above = math.max(above, (q.length - sea) / b.spine.radii[k]);
+      }
+    }
+    _worstTurn = math.max(_worstTurn, turn.abs());
+    _worstBody = math.max(_worstBody, body.abs());
+    _worstGap = math.max(_worstGap, gap);
+    _worstAbove = math.max(_worstAbove, above);
+    _measure(cc, r);
+    if (t - _logAt >= 1) {
+      _logAt = t;
+      String deg(double a) => (a * 180 / math.pi).toStringAsFixed(1);
+      _log(
+        't=${t.toStringAsFixed(0)} jinete ${deg(turn)}° cuerpo '
+        '${deg(body)}° silla ${gap.toStringAsFixed(2)} u asoma '
+        '${above.toStringAsFixed(2)} r se movió '
+        '${r.position.distanceTo(_idlePos!).toStringAsFixed(2)} u '
+        'v=${r.speed.toStringAsFixed(2)} agua=${r.inWater}',
+      );
+    }
+    // La foto: desde atrás y arriba del jinete de hace 30 s.
+    final f = _idleFwd!;
+    _eye = r.position - f * (3 + 2 * b.genome.size) + up * (2 + b.genome.size);
+    _look = r.position;
+    if (t - _shotAt >= 30) {
+      _shotAt = t;
+      _shot('${_slug(_sp.name)}_quieta_${t.round()}s');
+    }
+    if (t < idleSeconds) return true;
+    String deg(double a) => (a * 180 / math.pi).toStringAsFixed(1);
+    _log(
+      'Resumen ${_sp.name}: el jinete giró hasta ${deg(_worstTurn)}°, el '
+      'cuerpo ${deg(_worstBody)}°; silla hasta '
+      '${_worstGap.toStringAsFixed(2)} u; asoma hasta '
+      '${_worstAbove.toStringAsFixed(2)} radios; columna dobla hasta '
+      '${deg(_maxBend)}°${_nan ? ', ¡NaN!' : ''}.',
+    );
+    _idleFwd = null;
+    _ashore = false;
+    _eye = _look = null;
+    game.followOverride(null, null, 0);
+    cc.tryMount();
+    _phase = 5;
+    _at = _clock;
+    return true;
+  }
+
+  double _wait = 0, _waitLog = 0;
+
+  /// Lo que se espera al empezar, al registro cada 10 s (para saber por
+  /// qué no arranca).
+  bool _waiting(String why) {
+    if (_wait - _waitLog >= 10) {
+      _waitLog = _wait;
+      _log('Esperando (${_wait.toStringAsFixed(0)} s): $why.');
     }
     return true;
   }

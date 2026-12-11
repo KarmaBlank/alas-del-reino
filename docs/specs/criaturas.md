@@ -1622,6 +1622,35 @@ girar se corría la silla, el resorte la perseguía y daba vueltas. Ahora
 toda montura mira hacia donde mira el jinete (las de agua, con su
 cabeceo). No es la IA: montada, el cerebro no corre (`_carry`).
 
+**Seguía girando y se paraba como una columna** (2026-12-10, el dueño:
+«eso le pasa a todas las criaturas cuando estás montado y te quedas
+quieto»; visto en el Guardián de la bahía junto a la orilla, de noche
+con lluvia). La prueba de 30 s en mar hondo y con suelo plano no lo
+atrapaba. En el juego (`--foto-montura-quieta`), quieta junto a la
+orilla, la serpiente se enroscaba en U con la cabeza y la cola fuera del
+agua (hasta 37 radios), la silla se alejaba hasta 1,8 u del jinete y, de
+pronto, el jinete giraba 25° sin tocar nada. La causa era el agua, no el
+giro: el cuerpo medía la superficie contra el suelo, no contra un nivel.
+- El parche de suelo (`LocalGround`) guarda la hondura del agua en el
+  centro, pero el cuerpo la comparaba con la altura sobre el fondo de
+  cada eslabón (con `groundFix`, el suelo real lejos del parche) y a lo
+  largo de la normal del parche, que en la playa se inclina hasta 60°.
+  Donde el fondo sube, un eslabón ya fuera del agua seguía «en el agua»:
+  el empuje lo subía sin fin. Donde baja, la cabeza quedaba hundida bajo
+  el jinete y el resorte de la silla tiraba de ella.
+- Ahora la superficie es un nivel: `LocalGround.waterUp` (el «arriba» de
+  verdad) y `levelOf` dan la altura en vertical, y eso se compara con
+  `waterHeight`. Un eslabón está en el agua si queda bajo ese nivel y el
+  fondo real bajo él también (`VerletChain.underWater`). Así miden el
+  empuje de la cadena, el tope de la cabeza de la nadadora, el nivel de
+  su cuerpo (`_levelInWater`) y la cabeza y el lomo de las de patas
+  nadando.
+- `--foto-montura-quieta <carpeta>`: el Guardián, la Manta del velo y el
+  Carnero de tormenta, cada uno montado 3 min sin tocar nada (las de agua
+  después de nadar hasta la orilla), con fotos cada 30 s. Cada segundo
+  anota en `medidas.txt` el giro del jinete y del cuerpo, la distancia de
+  la silla y cuánto asoma del agua.
+
 **Bucear montado** (el dueño: «solo mi modelado buceó»):
 - Las de agua: montada, el cuerpo sube y baja como el jinete
   (`CreatureBody.ridden`), sin la rampa de 15° ni la franja cómoda del
@@ -1656,6 +1685,17 @@ sentarse). Montado o en el aire, nada.
   tocar nada 30 s, ni el jinete ni el cuerpo giran más de 5°. Con C, el
   jinete bucea y la silla nunca queda más lejos de él que lo que se
   corre lo dibujado (0,6 × tamaño). Las anfibias no bucean.
+- `idle_mount_test.dart`: montada y quieta 5 min, con la física del
+  jinete, el cuerpo como en `_carry` (con `accelScale` 6), el suelo
+  ajustado como en el juego (`LocalGround.fit`) y los eslabones lejanos
+  sobre el suelo real (`footQuery`). Terrestres en tierra de frente al
+  agua honda. Acuáticas al pie de la playa, en la pendiente y junto a la
+  orilla de una bahía redonda, en agua calma y con olas de lluvia y
+  viento (±0,25 u). Ni el jinete ni el cuerpo giran más de 5°, ningún
+  eslabón asoma más de un radio sobre el agua (salvo donde se apoya en
+  la playa) y la silla queda a lo más a 0,1 u más que lo que se corre lo
+  dibujado (0,6 × tamaño). Sin el arreglo, en la pendiente asomaba 2,2
+  radios.
 
 #### 7.3.9 La compañera que no puede seguirte vuelve a descansar (2026-12-09, pedido del dueño)
 
