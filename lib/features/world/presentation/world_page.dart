@@ -53,6 +53,7 @@ import '../../inventory/presentation/inventory_ui.dart';
 import '../../creatures/presentation/doma_photo.dart';
 import '../../creatures/presentation/companion_wheel_view.dart';
 import '../../creatures/presentation/codex_view.dart';
+import '../../creatures/presentation/taming_view.dart';
 import '../../creatures/presentation/creature_controller.dart';
 import '../../combat/presentation/arrow_photo.dart';
 import '../../combat/presentation/bow_photo.dart';
@@ -168,7 +169,9 @@ class _WorldPageState extends State<WorldPage> {
 
   /// Criaturas, doma y Códice (`criaturas.md`): J, H, V y X.
   late final CreatureController _creatures = CreatureController(_game)
-    ..onMagic = _creatureMagic;
+    ..onMagic = _creatureMagic
+    // Acariciar: la mano se estira (`criaturas.md` §17.10.5).
+    ..onPet = _camp.handTouch;
 
   /// La magia de guardar, domar o invocar (`criaturas.md` §7.1.1), con
   /// las partículas de la fase 3.
@@ -1530,6 +1533,13 @@ class _WorldPageState extends State<WorldPage> {
             ),
             if (mode == ViewMode.flight)
               Positioned.fill(child: IgnorePointer(child: _Marks(game: _game))),
+            // Cómo se doma, la primera vez (`criaturas.md` §17.10.1).
+            if (mode == ViewMode.flight)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: TameIntroCard(show: _creatures.tameIntro),
+                ),
+              ),
             // La meta del claro de práctica, siempre a la vista (§2.1).
             if (mode == ViewMode.flight)
               Positioned.fill(
@@ -2420,6 +2430,18 @@ class _Marks extends StatelessWidget {
                 ),
               ));
             }
+          }
+          // Corazones grandes de las salvajes (`criaturas.md` §17.10.2);
+          // su texto (lo que puedes hacer) va justo debajo, en [m.tags].
+          for (final tag in m.hearts) {
+            final p = game.project(tag.at, w, h);
+            if (p.behind) continue;
+            children.add(Positioned(
+              left: p.x - 220,
+              bottom: h - p.y + 6,
+              width: 440,
+              child: Center(child: HeartRow(tag: tag)),
+            ));
           }
           for (final tag in m.tags) {
             final p = game.project(tag.at, w, h);

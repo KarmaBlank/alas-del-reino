@@ -54,6 +54,8 @@ enum SfxKind {
   // corcho.
   lineCast,
   bobberPlop,
+  // La doma (`criaturas.md` §17.10.2): sube un corazón, dos notas suaves.
+  heartUp,
 }
 
 /// Un efecto para el isolate (se manda como lista).

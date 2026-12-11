@@ -2559,6 +2559,86 @@ corazones y puntos; equipo por casilla (silla solo en montables);
 `CompanionSheet` con habilidades y textos; ida y vuelta por JSON y
 partida vieja.
 
+## 17.10 Doma que se entiende (Aprobado, 2026-12-11, pedido del dueño)
+
+El dueño: «¿cómo se doma a los animales? ¿Dándoles comida?
+¿Acariciándolos? ¿O solo estando ahí cerca?… se ve un letrerito arriba
+tan chiquitito». Las reglas de §6.1 y §17 no cambian; cambia **que se
+vean**. Todo con los tokens y componentes de `ui.md` (R1–R11).
+
+### 17.10.1 Aviso de la primera vez
+
+- La primera vez que una salvaje que se puede domar está a < 12 u y a
+  la vista (1 s en el cono de la cámara, como el «viste» del Códice),
+  sale un **aviso grande** en el centro, un poco arriba
+  (`Alignment(0, −0,38)`, sobre la zona D), en una `UiCard` resaltada:
+  - Título: «Así se gana a una criatura».
+  - Tres caminos, uno por línea, con su tecla (`UiKeyHint`):
+    - `C` «Agáchate cerca y quédate tranquilo».
+    - `J` «Dale su comida favorita (la ves en el Códice)».
+    - `Clic` «Si te ataca, véncela».
+  - Al pie: «Con 3 ♥, mantén H: es tuya».
+- Dura **12 s**, con fundido de entrada y salida (`UiMotion`). No sale
+  montado en el ave ni peleando.
+- Una vez por jugador: `Codex.tameIntroSeen` se guarda con el Códice
+  (`'i'`).
+
+### 17.10.2 Corazones grandes
+
+- Sobre la cabeza de la salvaje, en vez del texto `♥♥♡♡♡`, van **5
+  corazones dibujados** de 30 px a 1080p (× `UiScale`): llenos en rojo
+  cálido con borde de tinta; vacíos solo con el borde. El siguiente se
+  llena desde abajo con lo que lleva (`Hearts.progress`). Así se lee de
+  lejos y no solo por el color (R5: lleno y vacío también son forma).
+- Se ven a < 12 u, como antes, y se apagan hasta el 40 % al alejarse.
+  Debajo, solo lo que puedes hacer: «Mantén H» al llegar a 3 ♥, o la
+  pista corta mientras estás cerca y en calma.
+- **Al subir un corazón**: ese corazón salta (escala 1 → 1,7 → 1 en
+  0,6 s), con un aro de brillo que se abre y se apaga, y suena un
+  **acorde suave sintetizado** (`SfxKind.heartUp`: dos notas de
+  campanita, sol y re, ~−24 dBFS; nada de archivos de terceros).
+
+### 17.10.3 La criatura responde
+
+- **Gana un corazón**: levanta la cabeza y te mira 2,5 s (mira a tu
+  cabeza, un poco más arriba).
+- **Come**: se acerca y te sigue (§17.2); además va de inmediato hacia
+  ti hasta 2,5 u + su tamaño.
+- **Se asusta** (correr, volar bajo o saltar cerca, §6.1): se aparta.
+  La curiosa retrocede 1,2 s alejándose de ti (antes solo perdía
+  confianza y no se movía); la tímida huye y la territorial advierte,
+  como antes.
+
+### 17.10.4 Comida favorita
+
+- La favorita sale en el Códice **apenas la conoces** (nivel «conocida»:
+  la tuviste a < 8 u), no solo si la viste comerla: «Le encanta:
+  bayas». El aviso de «Códice: conoces …» ya la dice.
+- Al darle la favorita, además del aviso de arriba, flota sobre ella un
+  **«¡Le encanta!»** grande (título, 26 px) 1,8 s, con fundido.
+
+### 17.10.5 Acariciar
+
+- Con **1 ♥ o más**, a ≤ 1,5 u del borde de su cuerpo y sin que huya,
+  la E ofrece **«E  Acariciar»** (objetivo único de la E,
+  `recursos.md` §5.1).
+- Suma **+4** de confianza (`TrustRules.petGain`), una vez cada **8 s**
+  (`petCooldown`; antes de eso la E no se ofrece).
+- Gesto: tu mano se estira (en 1.ª persona, el gesto de agarrar de
+  `HandView`) y la criatura entorna los ojos y acerca la cabeza a tu
+  mano 1,2 s.
+
+### 17.10.6 Pruebas y fotos
+
+- `taming_clarity_test.dart`: el aviso sale una vez y se guarda; los
+  corazones saltan al subir y no al bajar; acariciar suma +4 con 1 ♥, 0
+  sin corazones y 0 antes de 8 s; la curiosa asustada retrocede; el
+  Códice muestra la favorita al conocerla.
+- `--foto-doma-clara <carpeta>`: en un llano, una salvaje curiosa de
+  tierra; fotos del aviso, de los corazones subiendo, de cuando te mira,
+  de cuando se aparta, de acariciarla, de darle la favorita («¡Le
+  encanta!»), del Códice con la favorita y de domarla con H.
+
 ## 18. Criaturas y agua (Aprobado, 2026-12-07)
 
 Pedido del dueño: subirse a las monturas acuáticas, nadar y bucear; y

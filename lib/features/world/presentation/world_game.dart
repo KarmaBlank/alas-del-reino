@@ -82,6 +82,23 @@ typedef WorldMarks = ({
   vm.Vector3? mountPrompt,
   vm.Vector3? birdComing,
   List<NameTag> tags,
+  List<HeartTag> hearts,
+});
+
+/// Los corazones de confianza sobre una salvaje (`criaturas.md`
+/// §17.10.2): [hearts] llenos (0–5), lo que lleva del siguiente
+/// ([progress]); [pulse] 0–1 del salto del que subió ([which]); [far] 0
+/// cerca – 1 lejos; [loved] 0–1 del «¡Le encanta!»; [hint] lo que
+/// puedes hacer, en grande encima (null: nada).
+typedef HeartTag = ({
+  vm.Vector3 at,
+  int hearts,
+  double progress,
+  double pulse,
+  int which,
+  double far,
+  double loved,
+  String? hint,
 });
 
 /// Un nombre flotante: dónde y qué dice; [far] de 0 (cerca) a 1 (lejos).
@@ -289,7 +306,12 @@ class WorldGame {
 
   /// Marcas sobre la imagen; [project] las pasa a la pantalla.
   final ValueNotifier<WorldMarks> marks =
-      ValueNotifier((mountPrompt: null, birdComing: null, tags: const []));
+      ValueNotifier((
+        mountPrompt: null,
+        birdComing: null,
+        tags: const [],
+        hearts: const [],
+      ));
 
   // ── Enganches del coop (`coop.md`) ──────────────────────────────────
 
@@ -317,6 +339,9 @@ class WorldGame {
   /// La música (`audio.md` §8), cada cuadro.
   void Function(double dt)? onMusicFrame;
   List<NameTag> Function()? creatureTags;
+
+  /// Corazones grandes de las salvajes (`criaturas.md` §17.10.2).
+  List<HeartTag> Function()? heartTags;
 
   /// Aldeas, liga y legendarios (`aldeas_y_liga.md`): su cuadro y marcas.
   void Function(double dt)? onVillageFrame;
@@ -2363,13 +2388,20 @@ class WorldGame {
       ...?villageTags?.call(),
       ...?farmTags?.call(),
     ];
+    final hearts = heartTags?.call() ?? const <HeartTag>[];
     final old = marks.value;
     if (prompt == null && coming == null && tags.isEmpty &&
+        hearts.isEmpty &&
         old.mountPrompt == null && old.birdComing == null &&
-        old.tags.isEmpty) {
+        old.tags.isEmpty && old.hearts.isEmpty) {
       return;
     }
-    marks.value = (mountPrompt: prompt, birdComing: coming, tags: tags);
+    marks.value = (
+      mountPrompt: prompt,
+      birdComing: coming,
+      tags: tags,
+      hearts: hearts,
+    );
   }
 
   void _spawn() {

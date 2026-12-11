@@ -2047,6 +2047,10 @@ class CreatureBody {
 
   /// Apertura del párpado (0 cerrado, 1 abierto) y giro de los ojos.
   double eyeOpen = 1;
+
+  /// A gusto (s que le quedan): la acariciaron y entorna los ojos
+  /// (§17.10.5).
+  double pleased = 0;
   double _blinkIn = 1.5, _blinkT = -1, _eyeYaw = 0, _eyePitch = 0;
   double _saccadeIn = 1, _sacYaw = 0, _sacPitch = 0;
   bool _doubleBlink = false;
@@ -2080,7 +2084,8 @@ class CreatureBody {
       BodyGesture.eat => 0.55,
       _ => 1.0 - 0.4 * tiredness,
     };
-    final want = rest * (1 - blink);
+    if (pleased > 0) pleased = math.max(0.0, pleased - dt);
+    final want = (pleased > 0 ? math.min(rest, 0.3) : rest) * (1 - blink);
     eyeOpen += (want - eyeOpen) * math.min(1.0, (want < eyeOpen ? 40 : 14) * dt);
 
     // Mirada: a lo que mira la cabeza, al jugador, o saltitos en reposo.

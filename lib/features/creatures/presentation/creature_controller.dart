@@ -40,6 +40,8 @@ import '../domain/summon_spot.dart';
 import '../../player/domain/traveler_body.dart';
 import '../domain/sight_line.dart';
 import '../domain/trust.dart';
+import '../../audio/domain/sfx_rules.dart' show SfxEvent, SfxKind;
+import '../../audio/presentation/game_sounds.dart';
 import 'air_bubble_view.dart';
 import 'creature_model.dart';
 import 'egg_nest_view.dart';
@@ -108,6 +110,12 @@ class _Live {
   /// de otro jugador). Sin cerebro: sigue esta meta.
   _NetTarget? net;
 
+  /// La doma que se entiende (§17.10): el salto de los corazones y hasta
+  /// qué reloj te mira, se aparta, dice «¡Le encanta!» o se deja
+  /// acariciar.
+  final HeartPulse pulse = HeartPulse();
+  double lookUntil = 0, backOffUntil = 0, lovedUntil = 0, petUntil = 0;
+
   /// Ventana de calma tras pelear (`criaturas.md` §6): hasta este reloj.
   /// Mientras dura está rendida y se puede absorber (§17.3).
   double calmUntil = 0;
@@ -126,7 +134,8 @@ class CreatureController {
     game
       ..onCreatureFrame = _frame
       ..onCarried = _carried
-      ..creatureTags = _tags;
+      ..creatureTags = _tags
+      ..heartTags = _heartTags;
   }
 
   final WorldGame game;
@@ -135,6 +144,23 @@ class CreatureController {
   /// Avisos del HUD (null: nada).
   final ValueNotifier<CreatureHud?> hud = ValueNotifier(null);
   double _hudUntil = 0;
+
+  /// El aviso grande de cómo se doma (§17.10.1): a la vista o no.
+  final ValueNotifier<bool> tameIntro = ValueNotifier(false);
+  double _introUntil = 0;
+
+  /// Cuánto dura el aviso de cómo se doma (s).
+  static const introTime = 12.0;
+
+  /// Ya le fue bien (subió un corazón, comió o la acariciaste): el aviso
+  /// se va en 1,5 s y deja ver los corazones (§17.10.1).
+  void _introDone() {
+    if (tameIntro.value) _introUntil = math.min(_introUntil, _clock + 1.5);
+  }
+
+  /// Al acariciar: el gesto de la mano (lo conecta la página con la mano
+  /// de 1.ª persona, §17.10.5).
+  void Function()? onPet;
 
   /// El Códice abierto (tecla J) y su contenido.
   final ValueNotifier<bool> codexOpen = ValueNotifier(false);
@@ -238,7 +264,8 @@ class CreatureController {
     game
       ..onCreatureFrame = null
       ..onCarried = null
-      ..creatureTags = null;
+      ..creatureTags = null
+      ..heartTags = null;
   }
 
   // ── Teclas ──────────────────────────────────────────────────────────
@@ -662,6 +689,7 @@ class CreatureController {
   Iterable<InteractOffer> interactOffers() sync* {
     final c = _companion;
     yield* _eggOffers();
+    yield* _petOffers();
     if (_riding || c == null || c.leaving || !c.genome.rideable) {
       return;
     }
@@ -689,6 +717,73 @@ class CreatureController {
       name: c.genome.species.name,
       act: tryMount,
     );
+  }
+
+  /// «E  Acariciar» a la salvaje con 1 ♥ o más a tu lado (§17.10.5),
+  /// desde el punto de su cuerpo más cercano a ti.
+  Iterable<InteractOffer> _petOffers() sync* {
+    if (_riding || game.localState.mounted) return;
+    final me = game.localState.rider.position;
+    for (final l in _live.values) {
+      if (l.leaving || l.fade < 0.5 || l.drive != null || l.net != null) {
+        continue;
+      }
+      if (!l.trust.canPet || l.brain.state == BrainState.flee) continue;
+      final sp = l.body.spine;
+      final (i, gap) = MountPickup.nearestLink(sp.pos, sp.radii, me);
+      if (gap > TrustRules.petReach + 1) continue;
+      yield InteractOffer(
+        key: 'acariciar:${l.key}',
+        point: vm.Vector3(sp.pos[i * 3], sp.pos[i * 3 + 1], sp.pos[i * 3 + 2]),
+        radius: sp.radii[i],
+        reach: TrustRules.petReach,
+        label: 'E  Acariciar',
+        name: l.genome.species.name,
+        act: () => _pet(l),
+      );
+    }
+  }
+
+  /// La acaricia (§17.10.5): suma un poco, tu mano se estira y ella
+  /// entorna los ojos y acerca la cabeza.
+  bool _pet(_Live l) {
+    if (TrustRules.pet(l.trust) <= 0) return false;
+    l.petUntil = _clock + 1.2;
+    _introDone();
+    l.body
+      ..pleased = 1.2
+      ..desiredVelocity.setZero();
+    onPet?.call();
+    final s = l.genome.species;
+    if (codex.markKnown(s.number)) _saveNow();
+    final h = l.trust.hearts;
+    _say(
+      '${s.name} se deja acariciar',
+      detail: '${'♥' * h}${'♡' * (Hearts.max - h)}',
+    );
+    return true;
+  }
+
+  /// Lo que responde a la doma (§17.10.3): asustada se aparta; al ganar
+  /// un corazón te mira; acariciada, quieta, con la cabeza hacia tu mano.
+  void _respond(_Live l, vm.Vector3 me) {
+    final up = me.normalized();
+    if (_clock < l.backOffUntil) {
+      final away = l.body.center - me;
+      away.sub(up * away.dot(up));
+      if (away.length2 > 1e-6) {
+        l.body.desiredVelocity.setFrom(
+          away.normalized() * (1.6 + 0.8 * l.genome.size),
+        );
+      }
+      l.body.lookTarget = me + up * 1.4;
+    } else if (_clock < l.petUntil) {
+      l.body.desiredVelocity.setZero();
+      l.body.lookTarget = me + up * 0.9;
+    } else if (_clock < l.lookUntil) {
+      // Levanta la cabeza y te mira a la cara.
+      l.body.lookTarget = me + up * 1.9;
+    }
   }
 
   void _mount(_Live c) {
@@ -842,6 +937,9 @@ class CreatureController {
       ..gesture = BodyGesture.eat
       ..lookTarget = me;
     final fav = food == s.favorite;
+    // «¡Le encanta!» grande sobre ella (§17.10.4).
+    if (fav) best.lovedUntil = _clock + 1.8;
+    _introDone();
     if (codex.markKnown(s.number, sawEating: fav) || fav) _saveNow();
     final h = best.trust.hearts;
     _say(
@@ -953,6 +1051,7 @@ class CreatureController {
     if (_seed != seed) _load(seed);
     _clock += dt;
     if (hud.value != null && _clock > _hudUntil) hud.value = null;
+    if (tameIntro.value && _clock > _introUntil) tameIntro.value = false;
     _wheelFrame(dt);
     _restoreOut();
     // Una sola afuera (`combate.md` §7.1): con una compañera afuera el
@@ -1387,6 +1486,15 @@ class CreatureController {
           bdt,
         );
         if (reaction == TrustReaction.flee) l.brain.state = BrainState.flee;
+        // La curiosa asustada se aparta un poco (§17.10.3).
+        if (reaction == TrustReaction.backOff) l.backOffUntil = _clock + 1.2;
+        // Subió un corazón: salta con brillo, suena y te mira (§17.10.2–3).
+        if (l.pulse.update(l.trust.hearts, _clock) &&
+            dist < TrustRules.showRadius) {
+          l.lookUntil = _clock + 2.5;
+          GameSounds.play(const SfxEvent(SfxKind.heartUp));
+          _introDone();
+        }
         // Le diste de comer: te sigue (§17.2).
         l.brain.trail = l.trust.following ? me : null;
         // La acuática que confía sube cerca de la superficie, a tu
@@ -1405,6 +1513,7 @@ class CreatureController {
         if (!wasWarn && l.brain.state == BrainState.warn) onWarn?.call(l.key);
         l.body.desiredVelocity.setFrom(l.brain.desiredVelocity);
         l.body.lookTarget = l.brain.lookAt;
+        _respond(l, me);
         l.body.gesture = switch (l.brain.state) {
           BrainState.sleep => BodyGesture.sleep,
           BrainState.warn => BodyGesture.stand,
@@ -1587,13 +1696,25 @@ class CreatureController {
         _saveNow();
       }
     }
+    // La primera salvaje a la vista y cerca: el aviso grande de cómo se
+    // doma, una vez por jugador (§17.10.1).
+    if (!codex.tameIntroSeen &&
+        l.seenFor >= 1 &&
+        inFront &&
+        l.drive == null &&
+        !game.localState.mounted &&
+        l.body.center.distanceTo(me) < TrustRules.showRadius) {
+      codex.tameIntroSeen = true;
+      tameIntro.value = true;
+      _introUntil = _clock + introTime;
+      _saveNow();
+    }
     if (l.body.center.distanceTo(me) < Codex.knownRadius &&
         codex.markKnown(n, sawEating: l.brain.eating)) {
+      // Conocerla ya dice qué le encanta (§17.10.4).
       _say(
         'Códice: conoces ${l.genome.species.name}',
-        detail: l.genome.species.aquatic
-            ? 'Nada despacio a su lado o dale un pez para ganar su confianza'
-            : 'Camina despacio a su lado para ganar su confianza',
+        detail: 'Le encanta: ${Codex.foodLabel(l.genome.species.favorite)}',
       );
       _saveNow();
     }
@@ -1610,6 +1731,13 @@ class CreatureController {
     final key = 'prueba:$seed';
     _live[key] = _makeLive(key, CreatureGenome(s, seed), spot, reduced: false);
     return key;
+  }
+
+  /// Solo fotos: la confianza de la salvaje [key] (0–100).
+  void debugSetTrust(String key, double value) {
+    final l = _live[key];
+    if (l == null) return;
+    l.trust.value = value;
   }
 
   /// Lo que la prueba mira de la salvaje [key] (null si ya no está).
@@ -2282,6 +2410,7 @@ class CreatureController {
   List<NameTag> _tags() {
     final me = game.localState.rider.position;
     final out = <NameTag>[...?extraTags?.call()];
+    _hearts.clear();
     // «E Montar» ya no flota sobre la compañera: va en el aviso del
     // objetivo único, bajo la mira (`recursos.md` §5.1).
     for (final l in _live.values) {
@@ -2298,23 +2427,32 @@ class CreatureController {
         continue;
       }
       final up = l.body.center.normalized();
-      // Corazones (§17.1); rendida, «absorber» (§17.3).
-      final hearts = '♥' * l.trust.hearts + '♡' * (Hearts.max - l.trust.hearts);
+      final top = l.body.headPosition + up * (l.genome.size * 0.6 + 0.2);
+      // 0 cerca – 1 a 12 u (se apaga hasta 40 %). Antes iba la distancia
+      // en u: a > 1,7 u no se veía (§6.1.1).
+      final far = (d / TrustRules.showRadius).clamp(0.0, 1.0);
+      // Corazones dibujados y grandes (§17.10.2), con lo que puedes hacer
+      // en grande encima; rendida, «absorber» (§17.3).
       final label = subdued && !l.trust.ready
           ? '✦ Mantén H: absorber'
-          : (l.trust.ready
-                ? '$hearts Mantén H'
-                : (near ? '$hearts  ${_tameHint(l)}' : hearts));
-      out.add((
-        at: l.body.headPosition + up * (l.genome.size * 0.6 + 0.2),
-        name: label,
-        // 0 cerca – 1 a 12 u (la etiqueta se apaga hasta 40 %). Antes iba
-        // la distancia en u: a > 1,7 u no se veía (§6.1.1).
-        far: (d / TrustRules.showRadius).clamp(0.0, 1.0),
+          : (l.trust.ready ? 'Mantén H' : (near ? _tameHint(l) : null));
+      _hearts.add((
+        at: top,
+        hearts: l.trust.hearts,
+        progress: l.trust.heartProgress,
+        pulse: l.pulse.t(_clock),
+        which: l.pulse.which,
+        far: far,
+        loved: _clock < l.lovedUntil ? (l.lovedUntil - _clock) / 1.8 : 0,
+        hint: label,
       ));
     }
     return out;
   }
+
+  /// Los corazones grandes del último [_tags] (`criaturas.md` §17.10.2).
+  final List<HeartTag> _hearts = [];
+  List<HeartTag> _heartTags() => List.of(_hearts);
 
   /// Cómo se gana su confianza (§6.1.1): en el agua no hay agacharse.
   String _tameHint(_Live l) {

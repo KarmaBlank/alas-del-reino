@@ -35,8 +35,9 @@ class TrustContext {
   final bool asleep;
 }
 
-/// Cómo reacciona a un susto.
-enum TrustReaction { none, flee, warn }
+/// Cómo reacciona a un susto: nada, huye (tímida), advierte
+/// (territorial) o se aparta un poco (curiosa, §17.10.3).
+enum TrustReaction { none, flee, warn, backOff }
 
 /// Confianza de **un jugador** con **una criatura** (§6.1).
 class TrustState {
@@ -47,6 +48,7 @@ class TrustState {
   /// Piso que recuerda (30 si alguna vez llegó a 70).
   double memory;
   double _foodCooldown = 0;
+  double _petCooldown = 0;
 
   /// Segundos que aún te sigue tras darle de comer (`criaturas.md` §17.2).
   /// No se guarda: dura segundos.
@@ -61,6 +63,10 @@ class TrustState {
 
   /// Te sigue ahora (le diste de comer hace poco).
   bool get following => follow > 0;
+
+  /// Se deja acariciar ahora: 1 ♥ o más y pasó [TrustRules.petCooldown]
+  /// desde la última vez (§17.10.5).
+  bool get canPet => hearts >= 1 && _petCooldown <= 0;
 
   Map<String, Object> toJson() => {'v': value, 'm': memory};
   factory TrustState.fromJson(Map<String, Object?> j) => TrustState(
@@ -93,10 +99,12 @@ abstract final class TrustRules {
   static const forgetRadius = 30.0;
   static const songRadius = 20.0;
   static const handRadius = 2.0;
+
   /// La favorita: un corazón (§17.2; antes 25).
   static const favoriteGain = 20.0;
   static const otherFoodGain = 5.0;
   static const foodCooldown = 10.0;
+
   /// Si llegó a 2 corazones, la próxima vez empieza en 1 (§17.1).
   static const rememberAt = 40.0;
   static const remembered = 20.0;
@@ -117,6 +125,10 @@ abstract final class TrustRules {
 
   /// Darle comida: a esta distancia de su cuerpo (§6.1.1).
   static const feedReach = 8.0;
+
+  /// Acariciar (§17.10.5): cuánto suma, cada cuánto y a qué distancia
+  /// del borde de su cuerpo (u).
+  static const petGain = 4.0, petCooldown = 8.0, petReach = 1.5;
 
   /// Nadando en la superficie, hasta esta rapidez (u/s) es acercarse con
   /// calma (como agachado en tierra); buceando, hasta [calmDive]
@@ -147,13 +159,12 @@ abstract final class TrustRules {
   }
 
   /// Cuánto suma por segundo acercarse con calma según el temperamento.
-  static double calmRate(Temperament t, {bool asleep = false}) =>
-      switch (t) {
-        Temperament.curious => 3,
-        Temperament.shy => 1.5,
-        Temperament.territorial => 2,
-        Temperament.sleepy => asleep ? 4 : 2,
-      };
+  static double calmRate(Temperament t, {bool asleep = false}) => switch (t) {
+    Temperament.curious => 3,
+    Temperament.shy => 1.5,
+    Temperament.territorial => 2,
+    Temperament.sleepy => asleep ? 4 : 2,
+  };
 
   /// Un tick de confianza de [dt] segundos. Devuelve si se asusta.
   static TrustReaction tick(
@@ -163,9 +174,8 @@ abstract final class TrustRules {
     double dt,
   ) {
     s._foodCooldown = (s._foodCooldown - dt).clamp(0, foodCooldown);
-    s.follow = c.distance > forgetRadius
-        ? 0
-        : math.max(0.0, s.follow - dt);
+    s._petCooldown = (s._petCooldown - dt).clamp(0, petCooldown);
+    s.follow = c.distance > forgetRadius ? 0 : math.max(0.0, s.follow - dt);
     final mult = c.calmWindow ? 4.0 : 1.0;
     var reaction = TrustReaction.none;
 
@@ -178,6 +188,7 @@ abstract final class TrustRules {
         case Temperament.curious:
           _add(s, -5);
           s.follow = 0;
+          reaction = TrustReaction.backOff;
         case Temperament.territorial:
           reaction = TrustReaction.warn;
         case Temperament.sleepy:
@@ -214,8 +225,58 @@ abstract final class TrustRules {
     return gain;
   }
 
+  /// La acaricia (§17.10.5). Devuelve lo que sumó: 0 sin corazones o si
+  /// aún no pasaron [petCooldown] s.
+  static double pet(TrustState s) {
+    if (!s.canPet) return 0;
+    _add(s, petGain);
+    s._petCooldown = petCooldown;
+    return petGain;
+  }
+
   static void _add(TrustState s, double d) {
     s.value = (s.value + d).clamp(s.memory, 100);
     if (s.value >= rememberAt && s.memory < remembered) s.memory = remembered;
+  }
+}
+
+/// Lo que se ve al subir un corazón (§17.10.2): el salto con brillo dura
+/// [time] s desde que subió; al bajar no salta. La primera lectura no
+/// salta (la que ya tenía corazones de antes).
+class HeartPulse {
+  static const time = 0.6;
+
+  int _last = -1;
+
+  /// Reloj (s) de cuando subió el último, o null si nunca.
+  double? at;
+
+  /// Cuál subió (0–4), o -1.
+  int which = -1;
+
+  /// Mira los corazones de ahora ([now]: el reloj, en s); true si acaba de
+  /// subir uno.
+  bool update(int hearts, double now) {
+    final up = _last >= 0 && hearts > _last;
+    if (up) {
+      at = now;
+      which = hearts - 1;
+    }
+    _last = hearts;
+    return up;
+  }
+
+  /// 0–1 del salto en [now] (0 si no salta).
+  double t(double now) {
+    final a = at;
+    if (a == null) return 0;
+    final d = now - a;
+    return d >= 0 && d < time ? d / time : 0;
+  }
+
+  /// La escala del corazón que subió: 1 → 1,7 → 1.
+  double scale(double now) {
+    final x = t(now);
+    return x > 0 ? 1 + 0.7 * math.sin(math.pi * x) : 1;
   }
 }

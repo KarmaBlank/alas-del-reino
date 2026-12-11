@@ -7,6 +7,7 @@ import 'core/session/paused_features.dart';
 import 'core/session/test_mode.dart';
 import 'core/session/test_sandbox.dart';
 import 'features/creatures/presentation/doma_photo.dart';
+import 'features/creatures/presentation/doma_clara_photo.dart';
 import 'features/creatures/presentation/rider_photo.dart';
 import 'features/building/presentation/building_controller.dart';
 import 'features/stations/presentation/station_controller.dart';
@@ -208,6 +209,15 @@ Future<void> main(List<String> args) async {
         ? [for (final n in args[only + 1].split(',')) int.parse(n.trim())]
         : [40, 46, 21];
     RiderPhoto.jumpMode = true;
+    TestMode.on = true;
+    DomaPhoto.start();
+  }
+  // `--foto-doma-clara <carpeta>`: la doma que se entiende, de principio
+  // a fin, con una salvaje curiosa en un llano (`criaturas.md` §17.10.6).
+  final clara = args.indexOf('--foto-doma-clara');
+  if (clara >= 0 && clara + 1 < args.length) {
+    DomaPhoto.dir = args[clara + 1];
+    DomaClaraPhoto.on = true;
     TestMode.on = true;
     DomaPhoto.start();
   }

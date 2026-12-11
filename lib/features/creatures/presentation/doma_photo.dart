@@ -16,6 +16,7 @@ import '../domain/creature_family.dart';
 import '../domain/trust.dart';
 import 'air_bubble_view.dart';
 import 'creature_controller.dart';
+import 'doma_clara_photo.dart';
 import 'rider_photo.dart';
 
 /// `--foto-doma <carpeta>` (`criaturas.md` §6.1.1): con `--prueba`, va
@@ -44,13 +45,15 @@ class DomaPhoto {
     if (dir == null || _run != null) return;
     final run = _run = DomaPhoto._();
     final rider = riders == null ? null : RiderPhoto(dir!, riders!);
+    final clara = DomaClaraPhoto.on ? DomaClaraPhoto(dir!) : null;
     var last = DateTime.now();
     Timer.periodic(const Duration(milliseconds: 16), (t) {
       final now = DateTime.now();
       final dt = now.difference(last).inMicroseconds / 1e6;
       last = now;
       final step = dt.clamp(0.0, 0.1);
-      if (!(rider?.tick(step) ?? run._tick(step))) t.cancel();
+      final going = clara?.tick(step) ?? rider?.tick(step) ?? run._tick(step);
+      if (!going) t.cancel();
     });
   }
 

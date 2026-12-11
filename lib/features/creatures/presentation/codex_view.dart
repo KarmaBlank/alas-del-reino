@@ -199,7 +199,8 @@ class CodexView extends StatelessWidget {
     final details = <String>[
       if (level.index >= CodexLevel.known.index) ...[
         s.elements.map(_element).join(' / '),
-        if (e.favoriteKnown) 'Le gusta: ${_food(s.favorite)}',
+        // Conocerla ya dice qué le encanta (§17.10.4).
+        'Le encanta: ${_food(s.favorite)}',
         _temper(s.temperament),
       ],
       // Pista de montura y dónde vive, aun sin verla (§8.2.1).
@@ -276,15 +277,7 @@ class CodexView extends StatelessWidget {
     CreatureElement.light => 'Luz',
   };
 
-  static String _food(Food f) => switch (f) {
-    Food.berries => 'bayas',
-    Food.fruit => 'fruta',
-    Food.fish => 'peces',
-    Food.seeds => 'semillas',
-    Food.kelp => 'algas',
-    Food.mushrooms => 'hongos',
-    Food.honey => 'miel',
-  };
+  static String _food(Food f) => Codex.foodLabel(f);
 
   static String _temper(Temperament t) => switch (t) {
     Temperament.shy => 'Tímida',

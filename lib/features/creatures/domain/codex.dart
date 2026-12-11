@@ -57,10 +57,14 @@ class Codex {
 
   final Map<int, CodexEntryProgress> _entries = {};
 
+  /// Ya vio el aviso de cómo se doma (§17.10.1): sale una vez.
+  bool tameIntroSeen = false;
+
   CodexEntryProgress entry(int number) =>
       _entries[number] ?? CodexEntryProgress();
 
-  CodexLevel levelOf(int number) => _entries[number]?.level ?? CodexLevel.unknown;
+  CodexLevel levelOf(int number) =>
+      _entries[number]?.level ?? CodexLevel.unknown;
 
   int countAtLeast(CodexLevel level) =>
       _entries.values.where((e) => e.level.index >= level.index).length;
@@ -68,7 +72,12 @@ class Codex {
   int get bondedSpecies => countAtLeast(CodexLevel.bonded);
 
   /// La vio (en su pantalla o cerca de un amigo, a < 60 u, 1 s).
-  bool markSeen(int number, {List<double>? at, int day = 0, bool rare = false}) {
+  bool markSeen(
+    int number, {
+    List<double>? at,
+    int day = 0,
+    bool rare = false,
+  }) {
     final e = _entries.putIfAbsent(number, CodexEntryProgress.new);
     if (rare) e.rareSeen = true;
     if (e.level.index >= CodexLevel.seen.index) return false;
@@ -79,11 +88,12 @@ class Codex {
     return true;
   }
 
-  /// Se acercó a < 8 u, la vio comer o peleó con ella.
+  /// Se acercó a < 8 u, la vio comer o peleó con ella. Conocerla ya dice
+  /// su comida favorita (§17.10.4).
   bool markKnown(int number, {bool sawEating = false}) {
     markSeen(number);
     final e = _entries[number]!;
-    if (sawEating) e.favoriteKnown = true;
+    e.favoriteKnown = true;
     if (e.level.index >= CodexLevel.known.index) return false;
     e.level = CodexLevel.known;
     return true;
@@ -127,6 +137,17 @@ class Codex {
     ];
   }
 
+  /// La comida, en palabras del jugador (§17.10.4).
+  static String foodLabel(Food f) => switch (f) {
+    Food.berries => 'bayas',
+    Food.fruit => 'fruta',
+    Food.fish => 'peces',
+    Food.seeds => 'semillas',
+    Food.kelp => 'algas',
+    Food.mushrooms => 'hongos',
+    Food.honey => 'miel',
+  };
+
   /// Dónde vive, en palabras del jugador (§16.2).
   static String habitatLabel(Habitat h) => switch (h) {
     Habitat.forest => 'bosques',
@@ -142,11 +163,12 @@ class Codex {
 
   Map<String, Object?> toJson() => {
     'v': 1,
+    if (tameIntroSeen) 'i': true,
     'e': {for (final e in _entries.entries) '${e.key}': e.value.toJson()},
   };
 
   factory Codex.fromJson(Map<String, Object?> j) {
-    final c = Codex();
+    final c = Codex()..tameIntroSeen = j['i'] == true;
     final m = (j['e'] as Map?) ?? const {};
     for (final e in m.entries) {
       c._entries[int.parse(e.key as String)] = CodexEntryProgress.fromJson(

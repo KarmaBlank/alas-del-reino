@@ -107,6 +107,7 @@ class _Voice {
       SfxKind.splash => 0.35 + 0.55 * e.bright,
       SfxKind.lineCast => 0.6,
       SfxKind.bobberPlop => 0.32,
+      SfxKind.heartUp => 1.0,
     };
     final p1 = _pitch;
     _b1 = switch (e.kind) {
@@ -218,6 +219,7 @@ class _Voice {
         SfxKind.splash => 0.6,
         SfxKind.lineCast => 0.8,
         SfxKind.bobberPlop => 0.4,
+        SfxKind.heartUp => 0.55,
       };
 
   void render(Float64List l, Float64List r, int frames, double volume) {
@@ -550,6 +552,16 @@ class _Voice {
             math.exp(-math.pow((t - 0.08) / 0.02, 2).toDouble()) *
             0.25;
         return (plop * 0.9 + drip * 0.5 + ring) * 0.45;
+      case SfxKind.heartUp:
+        // Dos notas de campanita, sol y re, suaves y largas: la 2.ª a los
+        // 0,12 s; ataque de 12 ms para que no piquen.
+        double note(double hz, double t0) {
+          if (t0 < 0) return 0;
+          final env = (t0 < 0.012 ? t0 / 0.012 : 1) * math.exp(-t0 / 0.22);
+          final p = _twoPi * hz * _pitch * t0;
+          return (math.sin(p) + 0.15 * math.sin(2 * p)) * env;
+        }
+        return (note(784, t) + 0.85 * note(1175, t - 0.12)) * 0.07;
       case SfxKind.colossus:
         // Seno que cae de 55 a 32 Hz (más grave si es más grande) y
         // retumbo de ruido grave; de lejos, apagado.

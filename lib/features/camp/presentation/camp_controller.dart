@@ -385,6 +385,12 @@ class CampController implements InventoryUiModel {
   /// Las manos a la vista en 1.ª persona (`primera_persona.md` §4).
   HandView? _hands;
 
+  /// La mano se estira hacia algo (acariciar una criatura,
+  /// `criaturas.md` §17.10.5): en 1.ª persona, el gesto de agarrar.
+  void handTouch() {
+    if (game.firstPersonAmount > 0.5) _hands?.grab();
+  }
+
   /// La hoja de la mano de la vista en el mundo (`combate.md` §18.16):
   /// null si no se ve.
   (vm.Vector3, vm.Vector3)? get visibleBlade => _hands?.bladeWorld();
