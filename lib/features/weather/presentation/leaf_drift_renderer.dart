@@ -86,7 +86,9 @@ class LeafDriftRenderer {
   set low(bool v) {
     drift
       ..maxActive = v ? 48 : drift.capacity
-      ..maxResting = v ? 24 : 56;
+      ..maxResting = v ? 24 : 56
+      ..maxAir = v ? 16 : 28
+      ..maxBlades = v ? 4 : 8;
   }
 
   /// Avanza y dibuja. [wind] el viento del clima en la cámara y [gustAt]

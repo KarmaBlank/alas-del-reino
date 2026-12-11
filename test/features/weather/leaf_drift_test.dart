@@ -139,6 +139,55 @@ void main() {
     expect(d.active, lessThanOrEqualTo(48));
   });
 
+  test('con tormenta vuelan sueltas, nunca en bandada (§11.6.1)', () {
+    final d = LeafDrift();
+    var maxAir = 0, maxBlades = 0, maxCrowd = 0;
+    final spreads = <double>[];
+    for (var i = 0; i < 90 * 60; i++) {
+      d.update(1 / 60,
+          camera: _cam,
+          world: _World(),
+          sources: _trees(),
+          wind: _wind(1, 1),
+          gustAt: (_) => 1);
+      if (i % 30 != 0 || i < 10 * 60) continue;
+      final air = [
+        for (final l in d.leaves)
+          if (l.mode == LeafMode.air && !l.grass) l.pos.clone(),
+      ];
+      maxAir = air.length > maxAir ? air.length : maxAir;
+      maxBlades = d.blades > maxBlades ? d.blades : maxBlades;
+      // Cuántas hojas en el aire caben a 0,25 u de una cualquiera.
+      for (final p in air) {
+        final n = air.where((q) => q.distanceTo(p) < 0.25).length - 1;
+        if (n > maxCrowd) maxCrowd = n;
+      }
+      // Lo separadas que van: la distancia media al centro del grupo.
+      if (air.length > 3) {
+        final c = air.fold(Vector3.zero(), (a, b) => a + b) / air.length.toDouble();
+        spreads.add(air.map((p) => p.distanceTo(c)).reduce((a, b) => a + b) /
+            air.length);
+      }
+    }
+    final spread = spreads.reduce((a, b) => a + b) / spreads.length;
+    // ignore: avoid_print
+    print('aire $maxAir, briznas $maxBlades, apiñadas $maxCrowd, '
+        'separación ${spread.toStringAsFixed(2)} u');
+    expect(maxAir, lessThanOrEqualTo(d.maxAir));
+    expect(maxBlades, lessThanOrEqualTo(d.maxBlades));
+    expect(maxCrowd, lessThanOrEqualTo(4));
+    expect(spread, greaterThan(1.5));
+  });
+
+  test('cada hoja con su peso: el viento no las lleva a todas igual', () {
+    final d = _run(20, _wind(1, 0.6));
+    final drags = {
+      for (final l in d.leaves)
+        if (l.mode != LeafMode.off && !l.grass) (l.drag * 100).round(),
+    };
+    expect(drags.length, greaterThan(5));
+  });
+
   test('el vaivén no acelera con el viento (frecuencia fija)', () {
     // Con más viento cambia cuánto se mueve, no a qué ritmo: la fase solo
     // depende de la edad de la hoja.

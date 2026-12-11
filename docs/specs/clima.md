@@ -509,11 +509,11 @@ suelo y queden ahí… y si caen al agua, que floten y tengan físicas».
   cámara. Son los 24 más cercanos, del mismo reparto que la escenografía
   (`SceneryTreeSource`), y se buscan una vez por segundo. Salen de la
   copa; los arbustos sueltan menos.
-- **Cuántas por segundo**: `0,25 + 2,5·fondo² + 9·ráfaga` entre todas.
+- **Cuántas por segundo**: `0,25 + 1,2·fondo² + 3·ráfaga` entre todas (§11.6.1).
   En calma, una cada 4 s; con ráfaga, una lluvia. Color: 72 % verdes y el
   resto amarillas o naranjas (no hay estaciones; si llegan, en otoño
   más amarillas).
-- **Briznas de pasto**: solo con ráfaga > 0,25, `10·(ráfaga − 0,25)`
+- **Briznas de pasto**: solo con ráfaga > 0,25, `4·(ráfaga − 0,25)`
   por segundo. Saltan del suelo del lado de donde viene el viento, vuelan
   2,5–4,5 s y se apagan. No se quedan.
 - **En el aire**:
@@ -562,6 +562,23 @@ suelo y queden ahí… y si caen al agua, que floten y tengan físicas».
   cuántas hojas hay en el aire, en el suelo y en el agua.
 - Al final saca `hojas_suelo`, mirando el suelo a favor del viento.
 - `--sin-hojas` las apaga para comparar.
+
+### 11.6.1 Nunca en bandada (2026-12-10, pedido del dueño)
+
+Con tormenta salían ~12 hojas por segundo y el pool entero (120 de 128)
+quedaba en el aire a la vez, todas llevadas igual por el viento: se veía
+como un enjambre. Ahora, sutil y bonito:
+
+- **Tope en el aire**: 28 hojas y 8 briznas a la vez (Baja: 16 y 4). Una
+  ráfaga que levanta hojas del suelo también respeta el tope.
+- **Menos por segundo**: `0,25 + 1,2·fondo² + 3·ráfaga` (tormenta ~4,5/s;
+  calma igual que antes) y briznas `4·(ráfaga − 0,25)`.
+- **Cada hoja con su peso**: `drag` 0,5–1,2 multiplica lo que la lleva el
+  viento y `sink` 0,7–1,4 lo que cae (y divide lo que la levanta la
+  ráfaga). Se abren en el aire en vez de ir juntas.
+- Prueba (`leaf_drift_test`, 90 s de tormenta a 6 árboles): en el aire
+  como mucho 28 (antes 120), a 0,25 u de una hoja como mucho 2 más (antes
+  5) y separadas en promedio > 1,5 u del centro del grupo.
 
 ### 11.4 Rendimiento
 

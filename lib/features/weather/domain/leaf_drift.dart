@@ -52,6 +52,11 @@ class Leaf {
   /// Se está yendo antes de tiempo (pasó el tope de quietas).
   bool leaving = false;
 
+  /// Cuánto la lleva el viento y cuánto cae, propios de cada hoja
+  /// (pesada o liviana): así se separan en el aire y nunca vuelan en
+  /// bandada (§11.6.1).
+  double drag = 1, sink = 1;
+
   /// Radio del suelo medido la última vez (para no muestrear cada cuadro).
   double ground = 0;
   int checkIn = 0;
@@ -93,6 +98,10 @@ class LeafDrift {
   /// Tope de hojas quietas (suelo o agua): de ahí, la más vieja se va.
   int maxResting = 56;
 
+  /// Tope de hojas y de briznas en el aire a la vez: con tormenta vuelan
+  /// unas cuantas sueltas, nunca una nube (§11.6.1).
+  int maxAir = 28, maxBlades = 8;
+
   final List<Leaf> leaves = [];
   final math.Random _rng;
 
@@ -100,12 +109,13 @@ class LeafDrift {
 
   /// Hojas por segundo entre todos los árboles cercanos: casi nada en
   /// calma, muchas con ráfaga y tormenta.
+  /// Crece despacio y se satura: con tormenta, ~4,5 por segundo.
   static double leafRate(double base, double gust) =>
-      0.25 + 2.5 * base * base + 9 * gust;
+      0.25 + 1.2 * base * base + 3 * gust;
 
   /// Briznas por segundo con la ráfaga (ninguna sin ráfaga).
   static double grassRate(double gust) =>
-      gust < 0.25 ? 0 : 10 * (gust - 0.25);
+      gust < 0.25 ? 0 : 4 * (gust - 0.25);
 
   /// Rapidez del viento que lleva a una hoja (u/s).
   static double windSpeed(double base, double gust) =>
@@ -131,6 +141,16 @@ class LeafDrift {
   int _next = 0;
 
   int get active => leaves.where((l) => l.mode != LeafMode.off).length;
+
+  /// Hojas (no briznas) en el aire.
+  int get airborne =>
+      leaves.where((l) => l.mode == LeafMode.air && !l.grass).length;
+
+  /// Briznas en el aire.
+  int get blades =>
+      leaves.where((l) => l.mode == LeafMode.air && l.grass).length;
+
+  int _inAir = 0, _bladesInAir = 0;
   /// Quietas en el suelo o el agua que no se están yendo por el tope.
   int get resting => leaves
       .where((l) =>
@@ -155,6 +175,7 @@ class LeafDrift {
     _spawn(dt, camera, world, sources, wind);
     final dir = WindField.direction;
     var restingNow = 0;
+    var air = 0, blades = 0;
     Leaf? oldestRest;
     for (final l in leaves) {
       if (l.mode == LeafMode.off) continue;
@@ -173,12 +194,17 @@ class LeafDrift {
         case LeafMode.off:
           break;
       }
+      if (l.mode == LeafMode.air) {
+        l.grass ? blades++ : air++;
+      }
       if ((l.mode == LeafMode.ground || l.mode == LeafMode.water) &&
           !l.leaving) {
         restingNow++;
         if (oldestRest == null || l.age > oldestRest.age) oldestRest = l;
       }
     }
+    _inAir = air;
+    _bladesInAir = blades;
     // Tope de quietas: la más vieja se va en 2 s (una por cuadro alcanza:
     // caen pocas por segundo).
     if (restingNow > maxResting && oldestRest != null) {
@@ -194,10 +220,11 @@ class LeafDrift {
       _leafDebt += dt * leafRate(wind.base, wind.gust);
       while (_leafDebt >= 1) {
         _leafDebt -= 1;
+        if (_inAir >= maxAir) continue;
         final s = sources[_rng.nextInt(sources.length)];
         // Los arbustos sueltan menos.
         if (s.bush && _rng.nextDouble() < 0.6) continue;
-        _leaf(s);
+        if (_leaf(s)) _inAir++;
       }
     } else {
       _leafDebt = 0;
@@ -205,7 +232,8 @@ class LeafDrift {
     _grassDebt += dt * grassRate(wind.gust);
     while (_grassDebt >= 1) {
       _grassDebt -= 1;
-      _blade(camera, world);
+      if (_bladesInAir >= maxBlades) continue;
+      if (_blade(camera, world)) _bladesInAir++;
     }
   }
 
@@ -220,9 +248,9 @@ class LeafDrift {
     return null;
   }
 
-  void _leaf(LeafSource s) {
+  bool _leaf(LeafSource s) {
     final l = _take();
-    if (l == null) return;
+    if (l == null) return false;
     final t1 = _tangent(s.up), t2 = s.up.cross(t1)..normalize();
     final a = _rng.nextDouble() * 2 * math.pi;
     final r = s.height * (s.bush ? 0.35 : 0.28) * math.sqrt(_rng.nextDouble());
@@ -233,14 +261,15 @@ class LeafDrift {
       ..addScaled(t2, math.sin(a) * r);
     l.vel.setZero();
     _start(l, grass: false);
+    return true;
   }
 
-  void _blade(Vector3 camera, LeafWorld world) {
+  bool _blade(Vector3 camera, LeafWorld world) {
     final l = _take();
-    if (l == null) return;
+    if (l == null) return false;
     final up = camera.normalized();
     final dir = WindField.direction - up * WindField.direction.dot(up);
-    if (dir.length2 < 1e-8) return;
+    if (dir.length2 < 1e-8) return false;
     dir.normalize();
     final side = up.cross(dir)..normalize();
     // Del lado de donde viene el viento: pasan por delante.
@@ -248,13 +277,14 @@ class LeafDrift {
         dir * (-1.5 - 2.5 * _rng.nextDouble()) +
         side * ((_rng.nextDouble() - 0.5) * 5);
     final d = p.normalized();
-    if (world.isWater(d)) return;
+    if (world.isWater(d)) return false;
     l.pos.setFrom(d * (world.surfaceRadius(d) + 0.01));
     l.vel
       ..setFrom(up)
       ..scale(0.08 + 0.08 * _rng.nextDouble());
     _start(l, grass: true);
     l.life = grassLife.$1 + (grassLife.$2 - grassLife.$1) * _rng.nextDouble();
+    return true;
   }
 
   void _start(Leaf l, {required bool grass}) {
@@ -272,7 +302,9 @@ class LeafDrift {
           : (_rng.nextDouble() < 0.72 ? 0 : (_rng.nextBool() ? 1 : 2))
       ..ground = 0
       ..leaving = false
-      ..checkIn = _rng.nextInt(checkEvery);
+      ..checkIn = _rng.nextInt(checkEvery)
+      ..drag = 0.5 + 0.7 * _rng.nextDouble()
+      ..sink = 0.7 + 0.7 * _rng.nextDouble();
     l.axis
       ..setValues(_rng.nextDouble() - 0.5, _rng.nextDouble() - 0.5,
           _rng.nextDouble() - 0.5)
@@ -285,15 +317,17 @@ class LeafDrift {
     final g = gustAt(l.pos);
     final w = dir - up * dir.dot(up);
     if (w.length2 > 1e-8) w.normalize();
-    final speed = windSpeed(wind.base, g);
+    final speed = windSpeed(wind.base, g) * l.drag;
     final side = up.cross(w);
     // Vaivén de hoja: de lado y un poco arriba-abajo, a frecuencia fija.
     final ph = 2 * math.pi * (flutterHz * l.age + l.seed);
     final amp = flutterAmp * (1 + 1.5 * g + wind.base);
     final target = w * speed +
         side * (math.sin(ph) * amp) +
-        up * (-(l.grass ? fall * 0.6 : fall) * (0.75 + 0.5 * math.cos(ph)) +
-            0.035 * g);
+        up * (-(l.grass ? fall * 0.6 : fall) *
+                l.sink *
+                (0.75 + 0.5 * math.cos(ph)) +
+            0.035 * g / l.sink);
     // Se acerca a lo que pide el aire (las briznas, más rápido).
     final k = 1 - math.exp(-dt * (l.grass ? 3.0 : 1.6));
     l.vel.addScaled(target - l.vel, k);
@@ -340,7 +374,10 @@ class LeafDrift {
     // Una ráfaga fuerte la vuelve a levantar (pocas veces).
     if (wind.gust > liftGust * 0.8) {
       final g = gustAt(l.pos);
-      if (g > liftGust && _rng.nextDouble() < dt * 0.15 * g) {
+      if (g > liftGust &&
+          _inAir < maxAir &&
+          _rng.nextDouble() < dt * 0.15 * g) {
+        _inAir++;
         l.vel
           ..setFrom(l.pos.normalized())
           ..scale(0.1 + 0.1 * g);
