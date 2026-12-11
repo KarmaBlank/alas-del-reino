@@ -12,6 +12,7 @@ import 'features/creatures/presentation/rider_photo.dart';
 import 'features/building/presentation/building_controller.dart';
 import 'features/stations/presentation/station_controller.dart';
 import 'features/digging/presentation/dig_controller.dart';
+import 'features/farm/presentation/recruit_probe.dart';
 import 'features/camp/presentation/flora_photo.dart';
 import 'features/camp/presentation/piedra_photo.dart';
 import 'features/fishing/presentation/nado_photo.dart';
@@ -261,6 +262,13 @@ Future<void> main(List<String> args) async {
     if (yard + 1 < args.length && !args[yard + 1].startsWith('--')) {
       BuildingController.probeDir = args[yard + 1];
     }
+    TestMode.on = true;
+  }
+  // `--prueba-recluta <carpeta>`: invita a un aldeano a la base de punta a
+  // punta y lo mira trabajar (`aldeas_y_liga.md` §15.7).
+  final recruit = args.indexOf('--prueba-recluta');
+  if (recruit >= 0 && recruit + 1 < args.length) {
+    RecruitProbe.dir = args[recruit + 1];
     TestMode.on = true;
   }
   // `--prueba-aplanar [carpeta]`: nivela una ladera de pasto con el pico,

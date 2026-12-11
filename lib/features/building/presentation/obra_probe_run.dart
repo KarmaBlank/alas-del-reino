@@ -85,7 +85,178 @@ class _ObraProbeRun {
         } else if (t > 5) {
           _next();
         }
+      case 3:
+        // La casa: la cámara ya mira hacia afuera; se proyecta y se
+        // construye entera (§16, pendiente 1).
+        if (_clock - _at < 1.5) return;
+        _houseBuild();
+      case 4:
+        final t = _clock - _at;
+        // Mide los FPS mientras se mira la casa (los 2 s antes de la foto).
+        if (t > 1.5 && t <= 3.5) {
+          _fpsSum += c.game.fps.value;
+          _fpsN++;
+          _worst = math.max(_worst, c.game.worstFrameMs.value);
+        }
+        if (!_shot && t > 3.5) {
+          _shot = true;
+          _noteHouse();
+          _write('estado.txt', _houseViews[_view]);
+        } else if (t > 5.5) {
+          _houseNext();
+        }
     }
+  }
+
+  void _finish() {
+    _eye = _look = null;
+    c.game.followOverride(null, null, 0);
+    _write('estado.txt', 'fin');
+    _phase = 9;
+  }
+
+  // ── La casa de un plano (§16, pendiente 1) ─────────────────────────
+
+  static const _houseViews = ['casa_frente', 'casa_lado', 'casa_adentro'];
+  static const _housePlan = 'casa_ladrillo';
+
+  /// Hacia dónde se levanta la casa (lejos de la obra) y su base.
+  vm.Vector3? _houseAhead;
+  int? _houseBase;
+  final Set<int> _before = {};
+  final List<String> _houseLines = [];
+  double _fpsSum = 0, _worst = 0;
+  int _fpsN = 0;
+
+  /// El viajero a 9 u de la obra, del lado opuesto a la cerca, mirando
+  /// hacia afuera: ahí va la casa.
+  void _houseStart(BuildBase b, PieceRecord wall) {
+    final f = b.frame;
+    final w = f.toWorld(wall.x, wall.z, wall.h);
+    var away = w - b.center;
+    away.sub(f.up * away.dot(f.up));
+    if (away.length2 < 1e-6) away = f.east.clone();
+    away.normalize();
+    final spot = b.center + away * 9.0;
+    final d = spot.normalized();
+    final foot = d * c.game.flightWorld.floorRadius(d);
+    _put(foot);
+    _houseAhead = away;
+    _eye = foot + d * 1.4;
+    _look = foot + away * 6.0 + d * 0.2;
+    _before
+      ..clear()
+      ..addAll([for (final p in c._state.pieces.values) p.id]);
+    _phase = 3;
+    _at = _clock;
+  }
+
+  void _houseBuild() {
+    final bp = Blueprints.of(_housePlan);
+    final why = bp == null ? 'no está el plano' : c._hammer.buildPlanAhead(bp);
+    final base = c._hammer.testBase;
+    final made = [
+      for (final p in c._state.pieces.values)
+        if (!_before.contains(p.id)) p,
+    ];
+    final sc = c._state.scaffolds[c._hammer.testScaffold];
+    final left = sc == null ? 0 : sc.pending.length;
+    _houseLines.add(why != null
+        ? 'FALLA casa: no se pudo poner el plano «$_housePlan» · $why'
+        : '${left == 0 ? 'BIEN' : 'FALLA'} casa: ${made.length} piezas '
+            'construidas${left == 0 ? '' : ', $left sin construir'}');
+    _write('casa.txt', '${_houseLines.join('\n')}\n');
+    if (why != null || made.isEmpty || base == null) {
+      _finish();
+      return;
+    }
+    _houseBase = base;
+    c.game.zoom(1); // 3.ª persona: el viajero se ve junto a la casa.
+    // Sin el martillo: su fantasma taparía la vista de adentro.
+    c.camp.select(0);
+    _phase = 4;
+    _view = -1;
+    _houseNext();
+  }
+
+  void _houseNext() {
+    _view++;
+    _at = _clock;
+    _shot = false;
+    _fpsSum = 0;
+    _fpsN = 0;
+    _worst = 0;
+    final b = c._state.bases[_houseBase];
+    final ahead = _houseAhead;
+    final made = [
+      for (final p in c._state.pieces.values)
+        if (!_before.contains(p.id) && p.base == _houseBase) p,
+    ];
+    if (_view >= _houseViews.length || b == null || ahead == null ||
+        made.isEmpty) {
+      _finish();
+      return;
+    }
+    // El centro y el alto de la casa, en el marco de su base; la puerta
+    // dice dónde está el frente y a qué alto está el piso.
+    var x = 0.0, z = 0.0, top = 0.0;
+    for (final p in made) {
+      x += p.x;
+      z += p.z;
+      top = math.max(top, p.h);
+    }
+    x /= made.length;
+    z /= made.length;
+    final door = made.where((p) => p.def.use == PieceUse.door).firstOrNull;
+    final f = b.frame;
+    var ox = ahead.dot(f.east), oz = ahead.dot(f.north);
+    var floor = made.map((p) => p.h).reduce(math.min);
+    var dx = x, dz = z;
+    if (door != null) {
+      floor = door.h;
+      dx = door.x;
+      dz = door.z;
+      // Hacia afuera: la normal de la puerta, del lado contrario al centro.
+      var nx = -math.sin(door.yaw), nz = math.cos(door.yaw);
+      if ((door.x - x) * nx + (door.z - z) * nz < 0) {
+        nx = -nx;
+        nz = -nz;
+      }
+      ox = nx;
+      oz = nz;
+    }
+    final sx = -oz, sz = ox;
+    final mid = floor + (top - floor) * 0.5;
+    vm.Vector3 at(double px, double pz, double h) => f.toWorld(px, pz, h);
+    switch (_houseViews[_view]) {
+      case 'casa_frente':
+        // Delante de la puerta, un poco en diagonal y arriba.
+        _put(at(dx + ox * 2.2 + sx * 1.2, dz + oz * 2.2 + sz * 1.2,
+            floor + 0.05));
+        _eye = at(x + ox * 7.5 + sx * 3.0, z + oz * 7.5 + sz * 3.0, top + 1.8);
+        _look = at(x, z, mid);
+      case 'casa_lado':
+        // Desde la esquina de atrás, para ver el costado y el techo.
+        _eye = at(x - ox * 5.5 + sx * 6.5, z - oz * 5.5 + sz * 6.5, top + 1.2);
+        _look = at(x, z, mid);
+      case 'casa_adentro':
+        // Recién entrando por la puerta, mirando hacia adentro.
+        _put(at(dx - ox * 0.5, dz - oz * 0.5, floor + 0.05));
+        _eye = at(dx - ox * 0.25 + sx * 0.25, dz - oz * 0.25 + sz * 0.25,
+            floor + 0.95);
+        _look = at(x - ox * 0.9 - sx * 0.4, z - oz * 0.9 - sz * 0.4,
+            floor + 0.55);
+    }
+  }
+
+  /// Anota los FPS de la vista de la casa (60 firmes, §16).
+  void _noteHouse() {
+    final avg = _fpsN == 0 ? 0.0 : _fpsSum / _fpsN;
+    final ok = avg >= 58 && _worst < 25;
+    _houseLines.add('${ok ? 'BIEN' : 'FALLA'} ${_houseViews[_view]}: '
+        '${avg.toStringAsFixed(1)} FPS de media, peor cuadro '
+        '${_worst.toStringAsFixed(1)} ms');
+    _write('casa.txt', '${_houseLines.join('\n')}\n');
   }
 
   /// La cámara de la vista (después de la de construcción, que la suelta
@@ -103,11 +274,12 @@ class _ObraProbeRun {
     final b = c._state.bases[_base];
     final found =
         b == null ? null : ObraProbe.find(c._state.piecesOf(b.id).toList());
+    if (_view >= _views.length && b != null && found != null) {
+      _houseStart(b, found.wall);
+      return;
+    }
     if (_view >= _views.length || b == null || found == null) {
-      _eye = _look = null;
-      c.game.followOverride(null, null, 0);
-      _write('estado.txt', 'fin');
-      _phase = 9;
+      _finish();
       return;
     }
     final f = b.frame;

@@ -33,7 +33,7 @@ reciben solo ganchos chicos.
 2. **Cultivos como en Ecos**: con la **azada** delimitas un área y
    preparas la tierra; **plantas**, **riegas** y crece hasta la cosecha.
 3. **Criaturas ayudantes que automatizan**: riegan, cargan cosas y
-   ayudan a **minar** y a **pescar**. Son las domadas del Códice; una
+   ayudan a **pescar** (minar: **en pausa**, §9.1). Son las domadas del Códice; una
    sola va afuera contigo y las demás pueden quedarse trabajando en la
    base.
 
@@ -434,10 +434,17 @@ grindeo: no hay sueldo diario ni hambre de la gente.
 | **Regar** | moja lo sembrado (240 s) y las macetas | Agua | sí |
 | **Cosechar** | cosecha lo maduro y vuelve a sembrar con la semilla que dio; las semillas que sobran van al saco (hasta 30 de cada una), lo demás al cofre | Planta | sí |
 | **Cuidar animales** | junta los productos de los corrales y los lleva al cofre (antes «Cargar») | montables de tierra o anfibias, o grandes (≥ 0,7) | sí |
-| **Minar** | piedra 2–4, pedernal (1 de 2) y cristal (1 de 3) al cofre | Tierra o Piedra | no |
+| **Minar** — **En pausa (dueño 2026-12-11)** | piedra 2–4, pedernal (1 de 2) y cristal (1 de 3) al cofre | Tierra o Piedra | no |
 | **Pescar** | un pez por vuelta si hay agua a ≤ 30 u | acuáticas o montura de agua | no |
 | **Dar luz**, **traer plumas**, **recoger bayas** | lo de `construccion.md` §9 | Fuego/Luz, Viento, Planta | no |
 
+- **Minar: En pausa (dueño 2026-12-11).** Nada de mineros contratados:
+  la minería es simple, a lo Minecraft (`picar.md` §15), y la haces tú
+  con el pico; las ayudantes solo viven y trabajan en la base. Ninguna
+  criatura ofrece «Minar» (ni los viajes a la base ni el bloque de más
+  afuera contigo): `FarmController.jobsOf` lo quita mientras
+  `Paused.helperMining` siga en `true`. `FarmJob.mine`,
+  `HelperJobs.mineTrip` y `mineBonus` quedan en el código y sus pruebas.
 - **Progreso** (`criaturas.md` §17), igual que antes: rinde ×(1 + 0,02 ·
   (nivel − 1)); con 4 corazones, tirada extra de lo «a veces»; +1 de
   vínculo cada 10 vueltas. La gente trabaja como nivel 10.
@@ -525,7 +532,7 @@ grindeo: no hay sueldo diario ni hambre de la gente.
 - **Cuidar animales** (antes Cargar): **+4 casillas** en las alforjas
   del ave (14 en vez de 10; `MountGear.carrier`, `helperSlots`). Si se
   va, lo que quedó se ve y se saca, pero no entra más.
-- **Minar**: **1 de cada 3** bloques que rompes con el pico da uno más
+- **Minar** (en pausa, §9.1): **1 de cada 3** bloques que rompes con el pico da uno más
   (`HelperJobs.mineEvery`, `DigController.onDig`).
 - El menú de criaturas muestra la aptitud con `HelperJobs.describe`.
 

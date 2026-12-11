@@ -677,6 +677,16 @@ misma semilla (`RecruitRules.terms`, por el id del aldeano):
 - Antes de cobrar nada, la aldea pregunta a la granja si se puede
   mudar (`recruitCheck`): sin base, sin cama o casita libre en ella, o
   la base llena, la opción dice por qué y no se saca nada de la mochila.
+  Los motivos dicen también qué hacer: «Primero funda una base: pon la
+  primera pieza con el martillo», «Necesita un lecho libre en <base>:
+  fabrica un lecho y ponlo dentro de la base», «En <base> ya viven 3:
+  despide a alguien o funda otra base».
+- **A qué base se muda** (`FarmController._recruitBase`, 2026-12-11):
+  la más cercana **que tenga lugar y un lecho libre**, por lejos que
+  quede la aldea; si ninguna, la más cercana (para decir qué le falta).
+  Antes solo se miraban las bases a ≤ 2 000 u y desde una aldea lejana
+  decía «Primero funda una base» aunque tuvieras una (lo encontró
+  `--prueba-recluta`: la aldea estaba a 2 800 u).
 - Si se puede: se saca el pago (o lo traído), la granja la agrega a la
   base (`recruitMove`) y el panel dice «Se muda a <base>» con una frase
   suya («Junto mis cosas y voy»).
@@ -723,3 +733,32 @@ granja; si son null, la opción no aparece):
 - El `Recruit` lleva la raza viva y el cuerpo de su raza;
   `headTint` de la piel de la malla es (1, 1, 1).
 - Las misiones aceptadas van y vuelven por JSON.
+
+### 15.7 Prueba en el juego (`--prueba-recluta <carpeta>`, 2026-12-11)
+
+Con `--prueba` implícito (`RecruitProbe`,
+`farm/presentation/recruit_probe.dart`), a los 20 s y con el viajero
+parado:
+
+1. Funda al pie del viajero una base con mesa de trabajo, horno, telar,
+   yunque y cofre (con materiales y pedidos en cada estación) y ara una
+   huerta de 3 × 3 al lado. **Sin lecho.**
+2. Va junto al aldeano reclutable de día más cercano (de preferencia
+   uno de oficio, no de huerta, para verlo en una estación) y abre su
+   panel: tiene que estar «Invitar a vivir en tu base».
+3. Prueba lo que falta, en orden: amistad (no alcanza), pago con
+   amistad 20 (dice qué falta), aceptar la misión y, con amistad 60,
+   la base sin lecho («Necesita un lecho libre…»).
+4. Pone un lecho en la base, lo invita por amistad y comprueba que se
+   mudó (`isRecruited`).
+5. Vuelve a la base: aparece (`FarmController.handsShown`) y a los 30 s
+   está trabajando (dice junto a qué estación).
+
+Escribe **`recluta.txt`** («Prueba de reclutar: N bien, M fallas» y una
+línea BIEN o FALLA por paso, con el mensaje del panel) y pide una foto
+por paso en `estado.txt`: `recluta_1_aldeano`, `recluta_2_falta_amistad`,
+`recluta_3_pago`, `recluta_4_mision`, `recluta_5_falta_lecho`,
+`recluta_6_se_muda`, `aldeano_llega` y `aldeano_trabaja`; al final,
+«fin». Primera corrida en `--release` (2026-12-11): 9 bien y 0 fallas;
+Cairach, comerciante de una aldea a 2 800 u, se mudó y tejió en el
+telar.

@@ -545,6 +545,19 @@ class CampController implements InventoryUiModel {
     });
   }
 
+  /// Pruebas con guion (`--prueba-recluta`): pone [type] (fogata o
+  /// lecho) en [at], sin sacarlo de la mochila.
+  void placeForProbe(String type, vm.Vector3 at) {
+    final n = _normalAt(at);
+    _request({
+      'k': 'colocar',
+      'o': type,
+      'p': vecJson(at),
+      'u': vecJson(n),
+      'g': _yawToward(n),
+    });
+  }
+
   void _savePlayer() {
     _playerDirty = false;
     // `--prueba` no guarda: la partida de siempre queda como estaba.

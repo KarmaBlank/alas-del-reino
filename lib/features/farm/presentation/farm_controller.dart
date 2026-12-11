@@ -6,6 +6,7 @@ import 'package:flutter_scene/scene.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
 import '../../../app/render_layers.dart';
+import '../../../core/session/paused_features.dart';
 import '../../building/data/piece_records.dart';
 import '../../building/domain/base_grid.dart';
 import '../../building/domain/build_state.dart';
@@ -1447,12 +1448,14 @@ class FarmController {
   /// Agua para pescar cerca de cada base (null: no hay).
   final Map<int, FishWater?> _baseWater = {};
 
+  /// Lo que sabe hacer [c]; «Minar» no, mientras siga en pausa
+  /// ([Paused.helperMining]).
   static Set<FarmJob> jobsOf(Companion c) => HelperJobs.of(
         elements: c.species.elements,
         mount: c.species.mount,
         aquatic: c.species.aquatic,
         size: c.genome.size,
-      );
+      )..removeWhere((j) => j == FarmJob.mine && Paused.helperMining);
 
   /// El equipo del ave (la construcción): la compañera de carga afuera
   /// suma casillas a las alforjas (§9.2).
@@ -1885,21 +1888,50 @@ class FarmController {
   /// el motivo. Lo engancha la página en `VillageController.recruitCheck`.
   String? recruitCheck(Recruit r) {
     if (_state.moved(r.villagerId)) return '${r.name} ya vive en una base';
-    final base = _nearestBase();
-    if (base == null) return 'Primero funda una base';
+    final base = _recruitBase();
+    if (base == null) {
+      return 'Primero funda una base: pon la primera pieza con el martillo';
+    }
     if (_state.handsAt(base.id).length >= HelperJobs.peoplePerBase) {
-      return 'En ${base.name} ya viven ${HelperJobs.peoplePerBase}';
+      return 'En ${base.name} ya viven ${HelperJobs.peoplePerBase}: '
+          'despide a alguien o funda otra base';
     }
     if (_authority.freeBeds(base.id) <= 0) {
-      return 'Necesita un lecho libre en ${base.name}';
+      return 'Necesita un lecho libre en ${base.name}: '
+          'fabrica un lecho y ponlo dentro de la base';
     }
     return null;
+  }
+
+  /// Adónde se muda quien reclutas (§15.3): la base más cercana con
+  /// lugar y lecho libre, por lejos que esté la aldea; si ninguna tiene,
+  /// la más cercana (para decir qué le falta). Antes solo miraba las
+  /// bases a ≤ 2 000 u y, desde una aldea lejana, decía «Primero funda
+  /// una base» aunque tuvieras una.
+  BuildBase? _recruitBase() {
+    BuildBase? ready, any;
+    var dr = double.infinity, da = double.infinity;
+    for (final b in build().bases.values) {
+      final x = b.center.distanceTo(_pos);
+      if (x < da) {
+        da = x;
+        any = b;
+      }
+      final roomy =
+          _state.handsAt(b.id).length < HelperJobs.peoplePerBase &&
+              _authority.freeBeds(b.id) > 0;
+      if (roomy && x < dr) {
+        dr = x;
+        ready = b;
+      }
+    }
+    return ready ?? any;
   }
 
   /// La muda de [r] a tu base (§15.3): un pedido `contratar` con su
   /// oficio y su aspecto. Devuelve el texto del panel.
   String recruitMove(Recruit r) {
-    final base = _nearestBase();
+    final base = _recruitBase();
     if (base == null) return 'Primero funda una base';
     _request({
       'k': 'contratar',
@@ -1915,6 +1947,10 @@ class FarmController {
     });
     return 'Se muda a ${base.name}';
   }
+
+  /// La gente contratada que se ve ahora y dónde está (las pruebas).
+  Iterable<({FarmHand h, vm.Vector3 at})> get handsShown =>
+      _handsView?.shown ?? const [];
 
   /// Ya vive en una base (la aldea no la dibuja).
   bool isRecruited(String villagerId) => _state.moved(villagerId);

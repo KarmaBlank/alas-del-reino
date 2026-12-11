@@ -143,10 +143,14 @@ double _v2Hash(int k, int salt) => PieceMeshes._hash(k, salt);
 // ── Muros por hileras ────────────────────────────────────────────────
 
 /// Zócalo bajo tierra de una pared (como v1).
+/// El faldón bajo la pared (tapa el hueco en pendientes suaves). Va
+/// hundido dentro del mortero (±0,027): en el piso alto baja dentro de la
+/// pared de abajo y, si asomara, peleaba con sus ladrillos (franja gris
+/// ondulada a media casa, prueba de obra 2026-12-11).
 void _v2WallSkirt(MeshBuilder b, Vector3 color) => PieceMeshes.box(
   b,
-  Vector3(-_half, -PieceMeshes.skirt, -0.03),
-  Vector3(_half, 0.01, 0.03),
+  Vector3(-_half, -PieceMeshes.skirt, -0.022),
+  Vector3(_half, 0.01, 0.022),
   color,
   SurfaceMark.stone,
 );

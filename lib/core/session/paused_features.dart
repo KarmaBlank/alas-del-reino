@@ -11,4 +11,10 @@ abstract final class Paused {
   /// La liga: los 8 maestros, el consejo y el campeón
   /// (`aldeas_y_liga.md`).
   static bool league = true;
+
+  /// «Minar» de las ayudantes (`granja.md` §9.1): nada de mineros
+  /// contratados; la minería es simple y la haces tú con el pico, y las
+  /// ayudantes solo viven y trabajan en la base. `FarmJob.mine` y sus
+  /// viajes siguen en el código, solo no se ofrecen.
+  static bool helperMining = true;
 }

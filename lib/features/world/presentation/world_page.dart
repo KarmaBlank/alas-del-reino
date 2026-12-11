@@ -88,6 +88,7 @@ import '../../stations/presentation/station_controller.dart';
 import '../../stations/presentation/station_panel.dart';
 import '../../digging/domain/dig_materials.dart';
 import '../../farm/domain/farm_items.dart';
+import '../../farm/presentation/recruit_probe.dart';
 import '../../farm/presentation/farm_controller.dart';
 import '../../fire/presentation/fire_controller.dart';
 import '../../scenery/presentation/obstacle_debug_view.dart';
@@ -404,6 +405,7 @@ class _WorldPageState extends State<WorldPage> {
       MapPhoto.dir != null ||
       LakePhoto.dir != null ||
       StationController.photoDir != null ||
+      RecruitProbe.dir != null ||
       DigController.cavePhotoDir != null ||
       CoopController.autoCreate ||
       CoopController.autoJoin != null ||
@@ -784,6 +786,28 @@ class _WorldPageState extends State<WorldPage> {
       ..recruitCheck = _farm.recruitCheck
       ..recruitMove = _farm.recruitMove
       ..isRecruited = _farm.isRecruited;
+    // `--prueba-recluta`: el reclutamiento de punta a punta, con la cámara
+    // después de la de la obra (`aldeas_y_liga.md` §15.7).
+    if (RecruitProbe.dir != null) {
+      final probe = RecruitProbe(
+        game: _game,
+        villages: _villages,
+        farm: _farm,
+        building: _building,
+        camp: _camp,
+        stations: _stations,
+      );
+      var hooked = false;
+      _camp.frameHooks.add((_) {
+        if (hooked) return;
+        hooked = true;
+        final previous = _game.onBuildFrame;
+        _game.onBuildFrame = (dt) {
+          previous?.call(dt);
+          probe.frame(dt);
+        };
+      });
+    }
     _game.farmTags = _farm.craftTags;
     _game.onMusicFrame = _music.frame; // música (`audio.md` §8)
     // Objetivo único de la E (`recursos.md` §5.1): lo de cada sistema.

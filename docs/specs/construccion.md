@@ -425,6 +425,29 @@ construcción pone **un piso por base cercana** en
   (una casa, un balcón) no: abajo hay cimiento, o se puede pasar. Las
   paredes y la puerta chocan además hasta arriba (0,40 de modelo, el
   dintel): una montura que cae de un piso no se las salta.
+- **Corrida en `--release` (2026-12-11, sobre 916d3a2)**: 37 bien y 0
+  fallas en una loma suave (la única nota sigue siendo que la montura
+  no cabe por la puerta abierta); el fantasma del bloque, BIEN en sus
+  dos vistas.
+- **La casa de un plano** (2026-12-11, pendiente 1 de §16): al terminar
+  las vistas de la obra, `--prueba-obra` lleva al viajero a 9 u de ella
+  (del lado de la pared), proyecta delante el plano **Casa de
+  ladrillo** con `BuildHammer.buildPlanAhead` (como con el plano en la
+  mano) y la construye entera con el kit. Pasa a 3.ª persona, guarda el
+  martillo y saca tres vistas: `casa_frente` (delante de la puerta, en
+  diagonal y alto), `casa_lado` (desde la esquina de atrás) y
+  `casa_adentro` (recién entrando por la puerta). En cada una mide los
+  FPS los 2 s antes de la foto y escribe **`casa.txt`**: «BIEN casa: N
+  piezas construidas» (o FALLA con lo que no se pudo) y, por vista,
+  BIEN si la media es ≥ 58 FPS y el peor cuadro < 25 ms. Primera
+  corrida: 62 piezas, 60 FPS y 17,5–18 ms de peor cuadro en las tres.
+- **Lo que vio la casa**: a media altura de las paredes de ladrillo
+  salía una franja gris ondulada. Era el faldón de las paredes del piso
+  alto (baja 0,15 de modelo para tapar huecos en pendiente): bajaba
+  dentro de la pared de abajo con ±0,03 de grosor, por fuera de su
+  mortero (±0,027) y entre sus ladrillos, y peleaba con ellos. Ahora el
+  faldón va de ±0,022, dentro del mortero (`_v2WallSkirt`; ladrillo y
+  adobe): en el piso alto no se ve y en el suelo sigue tapando el hueco.
 
 ### 7.3 Puertas que se cierran y montura en la obra (2026-12-09)
 
@@ -762,9 +785,14 @@ en `flutter build windows --release`.
 - Paredes sueltas en lomas, puertas que se cierran con E y montura en
   la obra (2026-12-09, §7.2, §7.3): la prueba en el juego dio 9 fallas;
   en `flutter test`, en llano y cinco lomas, 0.
+- Prueba en `--release` (2026-12-11, §7.2): la obra de prueba en una
+  loma da 0 fallas (las 9 de las paredes sueltas quedaron arregladas);
+  `--prueba-obra` además levanta la Casa de ladrillo de su plano (62
+  piezas) y la mira por fuera y por dentro a 60 FPS (peor cuadro
+  ≤ 18 ms); el faldón del piso alto ya no asoma a media pared.
 - Pendiente, en este orden:
-  1. Probarlo en `--release` (60 FPS con una casa de ladrillo y la plaza
-     a la vista) y mirar a ojo los planos del juego.
+  1. Mirar a ojo los demás planos del juego (la plaza y la torre) y
+     medir con la plaza a la vista.
   2. Esconder el pasto bajo los caminos (§6).
   3. Desarmar arrastrando el clic derecho (§2).
   4. Sonido al colocar y desarmar (hoy solo polvo y la sacudida de la

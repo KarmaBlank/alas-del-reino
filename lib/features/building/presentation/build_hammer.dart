@@ -787,10 +787,19 @@ class _Hammer {
   /// La base de la última obra de prueba.
   int? testBase;
 
+  /// El andamio de la última obra de prueba (si queda, lo que no se pudo
+  /// construir).
+  int? testScaffold;
+
   /// La obra de prueba (§7.2) delante del viajero: se proyecta como un
   /// plano y se construye entera. El motivo si no se pudo, o null.
-  String? buildTestYard() {
-    final bp = ObraProbe.blueprint;
+  String? buildTestYard() => buildPlanAhead(ObraProbe.blueprint);
+
+  /// Proyecta [bp] delante del viajero, como con el plano en la mano, y lo
+  /// construye entero con lo que alcance (la obra de prueba, §7.2, y la
+  /// casa de `--prueba-obra`, §16). null si quedó proyectado; si no, por
+  /// qué. Deja su base en [testBase].
+  String? buildPlanAhead(Blueprint bp) {
     final turn = planTurn;
     planTurn = 0;
     final a = _aimPlanAhead(bp);
@@ -806,6 +815,7 @@ class _Hammer {
     }
     if (sc == null) return 'No se pudo proyectar';
     testBase = sc.base;
+    testScaffold = sc.id;
     buildAll(only: sc);
     return null;
   }
