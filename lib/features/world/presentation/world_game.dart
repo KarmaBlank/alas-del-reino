@@ -382,6 +382,10 @@ class WorldGame {
   /// §17.9).
   set shoulderAim(double v) => _followCamera.shoulderAim = v;
 
+  /// Pescando en 3.ª persona: la cámara sobre el hombro, más suave
+  /// (`pesca_y_cocina.md` §4.2.12).
+  set fishingShoulder(double v) => _followCamera.fishingShoulder = v;
+
   /// La cámara hacia el lado al que jalas el pez (`pesca_y_cocina.md`
   /// §4.2.10).
   void cameraPull(double yaw, double roll) => _followCamera
@@ -947,7 +951,14 @@ class WorldGame {
   void setCreatureMount(FlightTuning? tuning) {
     _ride.setWalkerTuning(tuning);
     _onCreature = tuning != null;
+    // Las de agua bucean con el jinete encima (`criaturas.md` §18.1).
+    _onSwimMount = tuning?.surfaceDive ?? false;
   }
+
+  /// Montado en una criatura de agua (pescar montado,
+  /// `pesca_y_cocina.md` §4.2.11).
+  bool get onSwimMount => _onCreature && _onSwimMount;
+  bool _onSwimMount = false;
 
   /// Montado en una criatura: el viajero va sentado a horcajadas.
   bool _onCreature = false;

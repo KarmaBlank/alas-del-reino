@@ -157,4 +157,26 @@ void main() {
     expect(can(ground: false), isFalse);
     expect(can(foot: false), isFalse);
   });
+
+  test('montado en una de agua: quieta o lenta en la superficie (§4.2.11)',
+      () {
+    bool can(
+            {bool water = true,
+            bool diving = false,
+            double speed = 0,
+            bool lineOut = false}) =>
+        CastGuide.canFishMounted(
+            inWater: water, diving: diving, speed: speed, lineOut: lineOut);
+    expect(can(), isTrue);
+    expect(can(speed: 0.5), isTrue);
+    // Avanzando: guarda la caña.
+    expect(can(speed: 1.2), isFalse);
+    // Con la línea afuera tolera el vaivén, no nadar.
+    expect(can(speed: 0.8), isFalse);
+    expect(can(speed: 0.8, lineOut: true), isTrue);
+    expect(can(speed: 1.5, lineOut: true), isFalse);
+    // Buceando o fuera del agua, no.
+    expect(can(diving: true), isFalse);
+    expect(can(water: false), isFalse);
+  });
 }

@@ -62,6 +62,22 @@ abstract final class CastGuide {
           required double depth}) =>
       onFoot && grounded && (!inWater || depth <= wadeMaxDepth);
 
+  /// Montado en una de agua (§4.2.11): se empieza a pescar con ella
+  /// quieta o lenta (≤ [mountSlow] u/s) en la superficie; con la línea
+  /// afuera se tolera hasta [mountKeep] (el vaivén), y más rápido o
+  /// buceando se guarda la caña.
+  static const mountSlow = 0.6, mountKeep = 0.9;
+
+  static bool canFishMounted(
+          {required bool inWater,
+          required bool diving,
+          required double speed,
+          required bool lineOut}) =>
+      inWater && !diving && speed.abs() <= (lineOut ? mountKeep : mountSlow);
+
+  /// El aviso al querer pescar montada sin poder.
+  static const mountText = 'Quieta en la superficie para pescar';
+
   /// El aviso junto al anillo mientras cargas y al caer en tierra
   /// (§4.2.9): null si cae en agua. [aimWater] y [aimDist] son lo que
   /// mira la mira (agua o no y su distancia en el suelo; < 0 si no pega).

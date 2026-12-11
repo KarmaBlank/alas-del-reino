@@ -120,6 +120,11 @@ class FollowCamera {
   double shoulderAim = 0;
   double _shoulder = 0;
 
+  /// Pescando con la línea afuera en 3.ª persona (`pesca_y_cocina.md`
+  /// §4.2.12), 0–1: el mismo hombro, más suave; manda el mayor de los
+  /// dos (el combate pone [shoulderAim] cada cuadro).
+  double fishingShoulder = 0;
+
   /// Cuánto se acerca y cuánto se corre a la derecha sobre el hombro
   /// (fracción de la distancia, u a la escala del viajero).
   static const shoulderCloser = 0.45, shoulderSide = 0.4;
@@ -331,7 +336,9 @@ class FollowCamera {
     }
     var desired = anchor + back;
     // Sobre el hombro al apuntar (§17.9): solo en 3.ª persona.
-    final aim = facing ? 0.0 : shoulderAim.clamp(0.0, 1.0);
+    final aim = facing
+        ? 0.0
+        : math.max(shoulderAim, fishingShoulder).clamp(0.0, 1.0);
     _shoulder += (aim * (1 - firstPersonAmount) - _shoulder) *
         (1 - math.exp(-10 * dt));
     final shoulderShift = vm.Vector3.zero();
@@ -378,9 +385,19 @@ class FollowCamera {
     // Que la cámara no se meta bajo tierra al pasar cerca de colinas.
     final dir = eye.normalized();
     // Buceando, la cámara puede bajar al agua (solo no atraviesa el fondo).
-    final minR =
-        (s.isDiving ? world.floorRadius(dir) : world.surfaceRadius(dir)) + 0.25;
-    if (eye.length < minR) eye.setFrom(dir * minR);
+    double minAt(vm.Vector3 d) =>
+        (s.isDiving ? world.floorRadius(d) : world.surfaceRadius(d)) + 0.25;
+    final minR = minAt(dir);
+    if (eye.length < minR) {
+      // Primero se acerca al viajero por la línea de vista (como chocar
+      // con la loma): al pie de un barranco, subirla en vertical la
+      // dejaba en la cima, lejos y alta, sin ver al viajero ni la caña
+      // (fotos de la tensión, `pesca_y_cocina.md` §4.2.12). Solo si ni
+      // cerca hay lugar, se sube como antes.
+      final closer = CameraClearance.pullIn(anchor + up * (0.25 * size),
+          eye, (c) => c.length >= minAt(c.normalized()));
+      eye.setFrom(closer ?? dir * minR);
+    }
     // Lo que sigue al viajero es el ojo sin recortar: si se guardaba el
     // recortado, al cuadro siguiente volvía a alejarse, chocaba y se
     // recortaba otra vez (en un hoyo la cámara temblaba sin parar).

@@ -64,4 +64,21 @@ abstract final class CameraClearance {
     if (free <= prev) return free;
     return prev + (free - prev) * (1 - math.exp(-outRate * dt));
   }
+
+  /// Bajo el suelo (`pesca_y_cocina.md` §4.2.12): el ojo de 3.ª se acerca
+  /// a [pivot] por la línea de vista (85 %, 70 %… hasta 25 % del brazo)
+  /// hasta el primer punto sobre el suelo ([above]); null si ninguno lo
+  /// está (entonces se sube en vertical, como antes). Al pie de un
+  /// barranco subirla la dejaba en la cima, lejos y alta.
+  static Vector3? pullIn(
+    Vector3 pivot,
+    Vector3 eye,
+    bool Function(Vector3 p) above,
+  ) {
+    for (var k = 0.85; k > 0.2; k -= 0.15) {
+      final c = pivot + (eye - pivot) * k;
+      if (above(c)) return c;
+    }
+    return null;
+  }
 }

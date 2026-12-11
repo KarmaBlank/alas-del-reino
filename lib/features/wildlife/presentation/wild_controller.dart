@@ -690,6 +690,14 @@ class WildController {
   bool get _canFish {
     final ride = game.localState;
     final rider = ride.rider;
+    // Montado en una de agua: quieta o lenta en la superficie (§4.2.11).
+    if (game.onSwimMount) {
+      return CastGuide.canFishMounted(
+          inWater: rider.inWater,
+          diving: rider.isDiving,
+          speed: rider.speed,
+          lineOut: fishing.active);
+    }
     var depth = 0.0;
     if (rider.inWater) {
       final d = rider.position.normalized();
@@ -726,7 +734,9 @@ class WildController {
     if (hand == null) return false;
     if (hand.id == Items.cana) {
       if (!_canFish) {
-        camp.say('Pesca con los pies en el suelo');
+        camp.say(game.onSwimMount
+            ? CastGuide.mountText
+            : 'Pesca con los pies en el suelo');
         return true;
       }
       // En la picada, clic clava; si no, carga, recoge o (antes de la
@@ -837,6 +847,24 @@ class WildController {
   /// Lo que se ve de la tensión ahora (para medir en las fotos).
   RodAim get debugRodAim => _rodAim;
 
+  /// Para `--foto-tension`: la caña en la mano (no guardada).
+  bool get debugRodVisible => _holding;
+
+  /// Para `--foto-tension`: si la caña de 3.ª se dibuja, su punta respecto
+  /// del jinete (u) y el ángulo del hombro derecho (rad).
+  String get debugRodPose {
+    final v = _view;
+    if (v == null) return 'sin vista';
+    final tip = v.rodTip.globalTransform.getTranslation() -
+        game.localState.rider.position;
+    final q = game.traveler.shoulders[0].rotation;
+    return 'caña 3.ª ${v.rodInHand.visible}, cuerpo ${game.traveler.root.visible}, '
+        'punta a ${tip.length.toStringAsFixed(2)} u del jinete, hombro '
+        '${(2 * math.acos(q.w.clamp(-1.0, 1.0))).toStringAsFixed(2)} rad, '
+        'peso ${_rodAimWeight3.toStringAsFixed(2)}';
+  }
+  bool _holding = false;
+
   void _hookFish() {
     // Marco de la pelea: del jugador hacia la boya, con su derecha.
     _fightFrom.setFrom(_pos);
@@ -862,6 +890,7 @@ class WildController {
     final view = _view!;
     final first = game.firstPersonAmount > 0.5;
     final hold = _rodInHand && _canFish && !camp.busy;
+    _holding = hold;
     view.rodInHand.visible = hold && !first;
     final dp = debugPull, dtn = debugTension;
     if (fishing.fighting && dp != null && dtn != null) {
@@ -872,6 +901,9 @@ class WildController {
         ..mood = FishMood.run;
     }
     _rodAim.step(fishing, dt, _clock);
+    // Con la línea afuera en 3.ª persona, sobre el hombro (§4.2.12):
+    // detrás, el cartel y la barra de la pelea tapaban el cuerpo.
+    game.fishingShoulder = hold && fishing.active && !first ? 0.6 : 0;
     // La cámara se va un poco hacia el lado al que jalas (§4.2.10).
     game.cameraPull(hold ? _rodAim.camYaw : 0, hold ? _rodAim.camRoll : 0);
     final viewTip = _placeRodView(first && hold);

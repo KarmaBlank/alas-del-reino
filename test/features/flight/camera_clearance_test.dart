@@ -74,4 +74,28 @@ void main() {
       expect(wall(shown.last), isFalse);
     });
   });
+
+  group('Bajo el suelo: se acerca antes de subir (pesca_y_cocina.md §4.2.12)',
+      () {
+    final pivot = Vector3(0, 1, 0), eye = Vector3(0, 0.5, -4);
+
+    test('al pie de un barranco: queda en la línea de vista, cerca', () {
+      // El barranco empieza a 2 u detrás y sube a 3 u de alto.
+      bool above(Vector3 p) => p.y >= (p.z < -2 ? 3.0 : 0.0) + 0.25;
+      final c = CameraClearance.pullIn(pivot, eye, above);
+      expect(c, isNotNull);
+      expect(c!.z, greaterThanOrEqualTo(-2));
+      // Sigue en la línea de vista: no sube a la cima (3 u).
+      expect(c.y, lessThan(1.1));
+    });
+
+    test('sin lugar en el brazo: null (se sube como antes)', () {
+      expect(CameraClearance.pullIn(pivot, eye, (_) => false), isNull);
+    });
+
+    test('el primer punto libre desde lejos', () {
+      final c = CameraClearance.pullIn(pivot, eye, (_) => true)!;
+      expect((c - (pivot + (eye - pivot) * 0.85)).length, lessThan(1e-9));
+    });
+  });
 }

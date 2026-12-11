@@ -518,6 +518,48 @@ Números en `RodAim` (`rod_aim.dart`), pruebas en `rod_aim_test.dart`.
 - **Fotos** (las saca el orquestador): pelea con jalar a la izquierda, al
   centro y a la derecha, con tensión baja y alta.
 
+#### 4.2.11 Pescar montado en una de agua (2026-12-09, pedido del dueño)
+
+- **Cuándo**: montado en una criatura de agua (`MountKind.water`, la que
+  bucea con el jinete), en la superficie, quieta o lenta (≤ 0,6 u/s): la
+  caña sale y se lanza igual que a pie, con el mismo minijuego
+  (`CastGuide.canFishMounted`).
+- **La montura**: con la línea afuera sin tocar nada se queda (frena con
+  su arrastre del agua) y se mece con su vaivén de siempre. Peleando, la
+  entrada se la toma la pelea (no avanza).
+- **Guardar**: avanzar (más de 0,9 u/s con la línea afuera; el margen es
+  para el vaivén) o bucear (C) recoge la línea y guarda la caña, como
+  salir del suelo a pie. Clic sin poder: «Quieta en la superficie para
+  pescar».
+- **La pose**: el brazo derecho y el tronco de la pesca (§4.2.10) se
+  ponen sobre la pose a horcajadas de Criaturas (`criaturas.md` §7.3.7);
+  las piernas no cambian.
+- Las de tierra que vadean siguen con la regla de a pie (§4.2.7).
+
+#### 4.2.12 La cámara de la pelea en las fotos de release (2026-12-10)
+
+Fotos de `--foto-tension` en 7b04e9e: en 3.ª persona (1–6) la cámara
+salía alta y lejos, sin el viajero ni la caña; en 1.ª (7–9) una losa
+oscura tapaba la izquierda.
+
+- **Qué era**: la orilla que eligía la foto estaba al pie de un
+  barranco. Detrás del viajero (donde va la cámara de 3.ª) el terreno
+  estaba más alto que la cámara, y `FollowCamera` la subía en vertical
+  hasta el suelo de ahí: quedaba en la cima, lejos y alta, con el
+  barranco tapando al viajero. La losa de 1.ª era la pared del barranco
+  en sombra, con la espuma del agua en su pie (ni el ave ni el brazo).
+- **La cámara** (sirve para todo el juego, no solo la pesca): si el ojo
+  de 3.ª cae bajo el suelo, primero se acerca al viajero por la línea de
+  vista (85 %, 70 %… hasta 25 % del camino) y solo si ni así hay lugar
+  se sube como antes.
+- **Sobre el hombro**: con la línea afuera en 3.ª persona la cámara se
+  pone sobre el hombro derecho al 60 % (`FollowCamera.fishingShoulder`,
+  el mismo de apuntar con el arco, §17.9 de `combate.md`): justo detrás,
+  el cartel y la barra de la pelea tapaban el cuerpo y la caña.
+- **La foto** busca una orilla suave: detrás (1–3 u) y a los lados
+  (1,5 u) el suelo no pasa de 0,5 u sobre los pies; y deja la cámara
+  con el acercamiento de siempre (antes alejaba al tope, × 2).
+
 #### 4.2.4 Preguntas abiertas (con la recomendación tomada)
 
 1. **¿Se puede caminar con la línea afuera?** Esperando sí (como

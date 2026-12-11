@@ -5,6 +5,10 @@ import 'dart:math' as math;
 import 'package:vector_math/vector_math.dart' as vm;
 
 import '../../camp/presentation/camp_controller.dart';
+import '../../creatures/domain/companion.dart';
+import '../../creatures/domain/creature_family.dart';
+import '../../creatures/domain/creature_genome.dart';
+import '../../creatures/presentation/creature_controller.dart';
 import '../../flight/domain/flight_state.dart';
 import '../../flight/domain/flight_world.dart';
 import '../../inventory/domain/item_catalog.dart';
@@ -17,8 +21,10 @@ import '../domain/fishing_minigame.dart';
 /// y clava; en la pelea fija lo que jalas y la tensión y pasa por
 /// izquierda, centro y derecha con tensión baja y alta (3.ª persona), el
 /// cruce de derecha a izquierda (el rebote) y los dos lados en 1.ª
-/// persona. Cada vista se anuncia en `estado.txt` (el script de afuera
-/// saca la foto) y lo medido va a `medidas.txt`.
+/// persona. Después pesca montado en el Guardián de la bahía (#027,
+/// §4.2.11): pelea en 3.ª persona, espera meciéndose, avanza (guarda la
+/// caña) y bucea (también). Cada vista se anuncia en `estado.txt` (el
+/// script de afuera saca la foto) y lo medido va a `medidas.txt`.
 class TensionPhoto {
   TensionPhoto._();
 
@@ -57,6 +63,7 @@ class TensionPhoto {
 
   double _clock = 0, _at = 0;
   int _phase = 0, _view = 0;
+  bool _leftFirst = false;
   double _minLean = 0;
 
   bool _tick(double dt) {
@@ -72,8 +79,13 @@ class TensionPhoto {
     switch (_phase) {
       case 0:
         if (_clock < 12 || game.localState.mounted) return true;
+        // A 3.ª persona con el acercamiento de siempre (no el tope: así
+        // la ve quien pesca; `zoom(40)` repetido la alejaba al máximo).
         if (game.firstPersonAmount > 0.01) {
-          game.zoom(40);
+          if (!_leftFirst) {
+            _leftFirst = true;
+            game.zoom(1);
+          }
           return true;
         }
         if (camp.hudVisible.value) camp.hudVisible.value = false;
@@ -155,9 +167,188 @@ class TensionPhoto {
           _advance();
         }
       case 4:
-        if (_clock - _at > 1) return _end(game, wild);
+        if (_clock - _at > 1) {
+          wild
+            ..debugPull = null
+            ..debugTension = null;
+          fishing.reelIn();
+          if (game.firstPersonAmount > 0.01) game.zoom(1);
+          _next(10);
+        }
+      default:
+        return _mounted(game, wild, w, rider);
     }
     return true;
+  }
+
+  // ── Pescar montado (§4.2.11) ──
+  double _bobMin = 1e9, _bobMax = -1e9, _summonAt = 0;
+
+  bool _mounted(WorldGame game, WildController wild, FlightWorld w,
+      FlightState rider) {
+    final cc = CreatureController.live;
+    if (cc == null) return _fail('Sin criaturas.');
+    final fishing = wild.fishing;
+    final t = _clock - _at;
+    switch (_phase) {
+      case 10:
+        if (game.firstPersonAmount > 0.01) return true;
+        final deep = _deepWater(w, rider.position, 3);
+        if (deep == null) return _fail('Sin agua honda para montar.');
+        final up = deep.normalized();
+        rider
+          ..position = up * (w.surfaceRadius(up) + 0.12)
+          ..forward = _tangent(up)
+          ..speed = 0
+          ..mode = MotionMode.grounded;
+        final sp = codexSpecies.firstWhere((s) => s.number == 27);
+        cc.party.add(Companion(genome: CreatureGenome(sp, 1), name: sp.name));
+        cc.debugSummon(cc.party.party.length - 1);
+        _next(11);
+      case 11:
+        // La acuática sale nadando: se espera a que exista. Si el ave
+        // estaba afuera, la primera vez solo la guarda: se vuelve a llamar.
+        if (cc.debugCompanion == null) {
+          if (t > 12) {
+            return _fail('No salió el Guardián (ave afuera ${game.birdOut}, '
+                'ocupada ${game.birdBusy}).');
+          }
+          if (t - _summonAt > 2) {
+            _summonAt = t;
+            cc.debugSummon(cc.party.party.length - 1);
+          }
+          return true;
+        }
+        if (t < 3) return true;
+        cc.debugMount();
+        if (!cc.riding) return _fail('No se pudo montar al Guardián.');
+        _next(12);
+      case 12:
+        if (t < 3) return true;
+        _log('Montado: en una de agua ${game.onSwimMount}, en el agua '
+            '${rider.inWater}, rapidez ${rider.speed.abs().toStringAsFixed(2)} u/s.');
+        wild.debugCast(0.45);
+        _next(13);
+      case 13:
+        if (fishing.phase == FishPhase.waiting &&
+            fishing.biteAt > fishing.phaseTime + 0.3) {
+          fishing.biteAt = fishing.phaseTime + 0.3;
+          fishing.nibbles.clear();
+        }
+        if (fishing.phase == FishPhase.lost ||
+            fishing.phase == FishPhase.idle) {
+          return _fail('Montado: se perdió el lance: ${fishing.lostReason}.');
+        }
+        if (wild.debugHook()) {
+          wild
+            ..debugPull = 1
+            ..debugTension = 0.6;
+          _next(14);
+        } else if (t > 15) {
+          return _fail('Montado: no picó en 15 s.');
+        }
+      case 14:
+        if (t > _hold && t < _hold + 1) {
+          _shot('10_montado_pelea');
+        }
+        if (t > _hold + 1) {
+          _measure('10_montado_pelea', wild);
+          _log('10_montado_pelea: ${wild.debugRodPose}.');
+          wild
+            ..debugPull = null
+            ..debugTension = null;
+          fishing.reelIn();
+          _next(15);
+        }
+      case 15:
+        // Lanza de nuevo y espera sin tocar nada: la montura se mece.
+        if (t < 1) return true;
+        if (!fishing.active) wild.debugCast(0.45);
+        // Que no pique mientras se mide.
+        if (fishing.phase == FishPhase.waiting) {
+          fishing.biteAt = fishing.phaseTime + 30;
+        }
+        if (t > 3) {
+          // Respecto del agua de aquí (no del radio: el agua no es plana).
+          final d = rider.position.normalized();
+          final r = rider.position.length - w.surfaceRadius(d);
+          _bobMin = math.min(_bobMin, r);
+          _bobMax = math.max(_bobMax, r);
+        }
+        if (t > 7) {
+          _shot('11_montado_esperando');
+          _log('11_montado_esperando: línea afuera ${fishing.active}, '
+              'caña visible ${wild.debugRodVisible}, vaivén '
+              '${(_bobMax - _bobMin).toStringAsFixed(3)} u, rapidez '
+              '${rider.speed.abs().toStringAsFixed(2)} u/s; altura sobre el '
+              'agua ${_bobMin.toStringAsFixed(2)}…${_bobMax.toStringAsFixed(2)} '
+              'u; ${wild.debugRodPose}.');
+          _next(16);
+        }
+      case 16:
+        // Avanza: la caña se guarda.
+        game.debugWalk = rider.forward.clone();
+        if (t > 2.5) {
+          _shot('12_montado_avanza');
+          _log('12_montado_avanza: rapidez '
+              '${rider.speed.abs().toStringAsFixed(2)} u/s, línea afuera '
+              '${fishing.active}, caña visible ${wild.debugRodVisible}.');
+          game.debugWalk = null;
+          _next(17);
+        }
+      case 17:
+        // Quieta otra vez, lanza y bucea con C: la caña se guarda.
+        if (t < 2.5) return true;
+        if (t < 4) {
+          if (!fishing.active) wild.debugCast(0.45);
+          return true;
+        }
+        _log('Antes de bucear: línea afuera ${fishing.active}.');
+        game.crouchHeld = true;
+        _next(18);
+      case 18:
+        if (t > 2.5) {
+          _shot('13_montado_buceando');
+          _log('13_montado_buceando: buceando ${rider.isDiving}, línea '
+              'afuera ${fishing.active}, caña visible ${wild.debugRodVisible}.');
+          game.crouchHeld = false;
+          _next(19);
+        }
+      case 19:
+        if (t > 3) {
+          if (cc.riding) cc.tryMount();
+          return _end(game, wild);
+        }
+    }
+    return true;
+  }
+
+  /// Agua de ≥ [depth] u de hondo con lo mismo a 10 u a los lados.
+  vm.Vector3? _deepWater(FlightWorld w, vm.Vector3 from, double depth) {
+    final up = from.normalized();
+    final t = _tangent(up), b = up.cross(t)..normalize();
+    for (var r = 0.0; r < 1500; r += 12) {
+      final n = math.max(1, (2 * math.pi * r / 12).ceil());
+      for (var k = 0; k < n; k++) {
+        final a = 2 * math.pi * k / n;
+        final p = (from + t * (r * math.cos(a)) + b * (r * math.sin(a)))
+            .normalized();
+        if (!w.isWater(p) || w.surfaceRadius(p) - w.floorRadius(p) < depth) {
+          continue;
+        }
+        var open = true;
+        for (final o in [t, -t, b, -b]) {
+          final p2 = (p * w.surfaceRadius(p) + o * 10).normalized();
+          if (!w.isWater(p2) ||
+              w.surfaceRadius(p2) - w.floorRadius(p2) < depth * 0.7) {
+            open = false;
+            break;
+          }
+        }
+        if (open) return p * w.surfaceRadius(p);
+      }
+    }
+    return null;
   }
 
   void _advance() {
@@ -218,6 +409,20 @@ class TensionPhoto {
             if (!w.isWater(q) || w.surfaceRadius(q) - w.floorRadius(q) < 1.2) {
               ok = false;
             }
+          }
+          // Orilla suave: detrás y a los lados (donde va la cámara de 3.ª
+          // y lo que se ve en 1.ª) nada más de 0,5 u sobre los pies. Al pie
+          // de un barranco la cámara subía a la cima y en 1.ª la pared
+          // tapaba la izquierda (fotos de 7b04e9e).
+          final side = up.cross(o)..normalize();
+          final base = pt.length;
+          for (final off in [
+            -o * 1.0, -o * 2.0, -o * 3.0, side * 1.5, -side * 1.5,
+            (side - o) * 1.5, (-side - o) * 1.5,
+          ]) {
+            if (!ok) break;
+            final q = (pt + off).normalized();
+            if (w.surfaceRadius(q) - base > 0.5) ok = false;
           }
           if (ok) return (pt, o);
         }
