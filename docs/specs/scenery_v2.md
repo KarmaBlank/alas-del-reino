@@ -934,6 +934,18 @@ tierra: en las cuevas (`picar.md` §13) crece una cuarta especie.
 - Pruebas en `night_glow_test.dart`: piso de verdad, nunca en la boca,
   ids únicos, iguales en otro orden, lo picado se los lleva.
 
+### 21.5 Fotos de prueba (`--foto-flora <carpeta>`)
+
+- Con `--prueba --jugador N`: el sauce (de cerca, de lado, de lejos y
+  junto a un roble o árbol alto), una planta de luz a las 22 h a **4 u**
+  y a **20 u** con sus luciérnagas, y los nenúfares.
+- En cada vista el viajero se para bajo la cámara (lo chico y el pasto
+  se arman a su alrededor), en un lugar sin agua ni tronco a 1,5 u, y la
+  vista de 1.ª persona gira hacia el objetivo como el mouse.
+- `medidas.txt` anota lo encontrado y, por cada foto, la distancia real
+  de la cámara al objetivo, el desvío de la mirada y dónde quedó el
+  viajero: así se comprueba sin mirar la foto que el recorrido sirvió.
+
 ## 22. Sauce con volumen (pedido del dueño, 2026-12-09)
 
 «Los demás árboles de puta madre. Ese árbol se ve súper mal.» / «Está
