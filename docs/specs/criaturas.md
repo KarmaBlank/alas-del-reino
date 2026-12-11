@@ -1645,11 +1645,17 @@ giro: el cuerpo medía la superficie contra el suelo, no contra un nivel.
   empuje de la cadena, el tope de la cabeza de la nadadora, el nivel de
   su cuerpo (`_levelInWater`) y la cabeza y el lomo de las de patas
   nadando.
-- `--foto-montura-quieta <carpeta>`: el Guardián, la Manta del velo y el
-  Carnero de tormenta, cada uno montado 3 min sin tocar nada (las de agua
-  después de nadar hasta la orilla), con fotos cada 30 s. Cada segundo
-  anota en `medidas.txt` el giro del jinete y del cuerpo, la distancia de
-  la silla y cuánto asoma del agua.
+- `--foto-montura-quieta <carpeta> [--segundos N] [--jinete 40,27]`: el
+  Carnero de tormenta, el Guardián y la Manta del velo (o las especies de
+  `--jinete`; la de tierra va primero porque, después de guardar una de
+  agua, V no la sacaba), cada una montada N s (3 min si no se dice) sin
+  tocar nada (las de agua después de nadar hasta la orilla), con
+  fotos cada 30 s. Cada segundo anota en `medidas.txt` el giro del jinete
+  y del cuerpo, la distancia de la silla y cuánto asoma del agua. Para
+  montar nadando se acerca hasta que alcanza la E (el borde del eslabón
+  más cercano, como `tryMount`); con la distancia a la silla, a la Manta
+  no llegaba. Aire no aplica: las de aire no se montan (solo el ave, que
+  no tiene cuerpo de criatura).
 
 **Bucear montado** (el dueño: «solo mi modelado buceó»):
 - Las de agua: montada, el cuerpo sube y baja como el jinete

@@ -176,14 +176,23 @@ Future<void> main(List<String> args) async {
     TestMode.on = true;
     DomaPhoto.start();
   }
-  // `--foto-montura-quieta <carpeta>`: montado sin tocar nada 3 min en
-  // una de tierra y en dos de agua junto a la orilla (`criaturas.md`
-  // §7.3.8): fotos cada 30 s y el rumbo, la silla y la columna cada 1 s.
+  // `--foto-montura-quieta <carpeta> [--segundos 300] [--jinete 40]`:
+  // montado sin tocar nada (3 min, o lo que diga `--segundos`) en una de
+  // tierra y en dos de agua junto a la orilla, o en las de `--jinete`
+  // (`criaturas.md` §7.3.8): fotos cada 30 s y el rumbo, la silla y la
+  // columna cada 1 s.
   final quieta = args.indexOf('--foto-montura-quieta');
   if (quieta >= 0 && quieta + 1 < args.length) {
     DomaPhoto.dir = args[quieta + 1];
-    DomaPhoto.riders = [27, 25, 40];
-    RiderPhoto.idleSeconds = 180;
+    // La de tierra primero: después de guardar una de agua, V no la sacaba.
+    final only = args.indexOf('--jinete');
+    DomaPhoto.riders = only >= 0 && only + 1 < args.length
+        ? [for (final n in args[only + 1].split(',')) int.parse(n.trim())]
+        : [40, 27, 25];
+    final secs = args.indexOf('--segundos');
+    RiderPhoto.idleSeconds = secs >= 0 && secs + 1 < args.length
+        ? double.tryParse(args[secs + 1]) ?? 180
+        : 180;
     TestMode.on = true;
     DomaPhoto.start();
   }

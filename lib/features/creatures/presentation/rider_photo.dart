@@ -10,6 +10,7 @@ import '../../sky/presentation/cloud_renderer.dart';
 import '../domain/companion.dart';
 import '../domain/creature_family.dart';
 import '../domain/creature_genome.dart';
+import '../domain/mount_pickup.dart';
 import '../domain/mount_tuning.dart';
 import 'creature_controller.dart';
 
@@ -244,9 +245,17 @@ class RiderPhoto {
         to -= up * to.dot(up);
         final gap = to.length;
         to.normalize();
-        // Se le acerca nadando hasta ~1 u de su borde.
-        final reach = b.spine.radii[0] + 1.0;
-        final step = gap > reach ? 1.2 * dt : 0.0;
+        // Se le acerca nadando hasta que la E alcanza (lo que mide
+        // `tryMount`: el borde del eslabón más cercano, en 3D). Con la
+        // distancia en planta a la silla, a la Manta (ancha y plana) no
+        // llegaba y no montaba.
+        final (_, edge) = MountPickup.nearestLink(
+          b.spine.pos,
+          b.spine.radii,
+          r.position,
+        );
+        final near = edge <= MountPickup.bodyGap * 0.7 || gap < 0.3;
+        final step = near ? 0.0 : 1.2 * dt;
         final pos = (r.position + to * step).normalized();
         r
           ..position = pos * (w.surfaceRadius(pos) + 0.12)
@@ -258,11 +267,12 @@ class RiderPhoto {
         _look = b.saddleSpine;
         final camp = CampController.live;
         final aim = camp?.aimOnAction ?? false;
-        if (_clock - _at > 5 && gap <= reach + 0.2) {
+        if (_clock - _at > 5 && near) {
           if (_clock - _at > 6) _shot('${_slug(_sp.name)}_nadando_e_montar');
           if (_clock - _at > 7) {
             _log(
-              'Nadando a ${gap.toStringAsFixed(2)} u de su silla: '
+              'Nadando a ${gap.toStringAsFixed(2)} u de su silla y '
+              '${edge.toStringAsFixed(2)} u de su borde: '
               '${aim ? 'sale «E Montar»' : 'NO sale el aviso'}.',
             );
             final ok = cc.tryMount();
