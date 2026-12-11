@@ -313,6 +313,8 @@ Future<void> main(List<String> args) async {
     TrailerDirector.mirrorTest =
         args.contains('--espejo') || args.contains('--espejo-mar');
     TrailerDirector.seaTest = args.contains('--espejo-mar');
+    // `--vuelo-sonido`: 60 s de vuelo sobre el agua (`audio.md` §10.9.4).
+    TrailerDirector.soundFlight = args.contains('--vuelo-sonido');
     if (frames != null) {
       TrailerCapture.dir = frames;
       MusicController.capture = true;

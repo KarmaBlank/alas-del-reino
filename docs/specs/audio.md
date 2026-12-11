@@ -501,17 +501,26 @@ Niveles medidos contra los pasos (pico ≈ −23 dBFS).
 
 #### 10.9.1 El ave
 
-- **Aleteo** (`flap`, pico ≈ −21 dBFS): un «fum» de aire, una banda de
-  ~600 → 300 Hz más un grave y un toque de pluma, 0,24 s. Suena en cada
-  bajada del ala (la fase pasa por arriba) mientras empuja fuerte
-  (`lift/3,5 ≥ 0,3`): al despegar y al subir aletea a ~2,5 golpes por
-  segundo. Los primeros golpes (el despegue) suenan plenos y, aleteando
-  seguido, bajan hasta la mitad (`½ + ½·e^(−n/4)`; tras 1,2 s sin aletear
-  vuelve a pleno): en el tráiler la subida dura 8 s y a pleno cansaba.
-  El ave de montar es más grande: tono ×0,85.
-- **Planeo** (`glide`): planeando a más de 6 u/s, el viento en las
-  plumas (banda que sube y baja, 1,8 s) cada ~3,2 s, más fuerte cuanto
-  más rápido (pleno a 25 u/s). En tierra o en el agua, nada.
+- **Aleteo** (`flap`, pico ≈ −30 dBFS): aire y plumas, no tela: ruido
+  en banda que cae de ~1600 a ~900 Hz, entrada suave de 35 ms (sin
+  golpe), sin graves (−13 dB bajo 400 Hz), 0,24 s. **Solo suena en el
+  despegue** (los 3 primeros golpes al dejar el suelo o el agua) **y al
+  empezar a subir** tras 2,5 s sin aletear fuerte (2 golpes). Aleteando
+  seguido —sostenerse sobre el agua a toques, crucero— no se repite cada
+  golpe: queda el viento suave de abajo. Cada golpe varía al azar el tono
+  (±7 %) y el volumen (0 a −3 dB), con semilla. El ave de montar es más
+  grande: tono ×0,85.
+  - *Por qué (2026-12-10):* el dueño: «el aleteo del ave mientras está
+    encima del agua es demasiado exagerado y molesta al oído». Sobre el
+    agua el ave planea rozando (`mount.md` §18.2) y el jugador aletea a
+    toques para sostenerse; cada toque deja el empuje > 0,8 un rato y el
+    ala bate a ~2,5 golpes por segundo, y antes sonaba cada golpe a −21
+    dBFS con un «fum» grave (sábana sacudida). No había chapoteo extra:
+    el ave en vuelo no entra ni sale del agua.
+- **Viento en las plumas** (`glide`, pico ≈ −33 dBFS): planeando a más
+  de 6 u/s o aleteando seguido, una banda que sube y baja, 1,8 s, cada
+  ~3,2 s (±20 %, tono ±10 %); más fuerte cuanto más rápido (pleno a 25
+  u/s), aleteando seguido al 60 %. En tierra o en el agua, nada.
 - **Grito** al llamarla (`birdCall`, pico ≈ −18): voz propia de ave
   grande, un «kii» corto que sube (1500 → 2000 Hz) y un «iiiar» largo
   que cae a 1300 Hz con vibrato de 7 Hz, armónicos y un eco a 0,19 s.
@@ -531,7 +540,8 @@ a 6 burbujas (senos que suben y se apagan en ~30 ms). El tamaño:
 | Entrar nadando o caminando | ~0,3–0,4 | ≈ −19 |
 | Salir a la orilla | 0,18 | ≈ −28 |
 
-El ave suena más grave (tono ÷ tamaño^¼). El pisar dentro del agua
+El ave suena más grave (tono ÷ tamaño^¼). Dos chapuzones del mismo
+cuerpo quedan al menos a 0,6 s (un ave que se mece en la orilla). El pisar dentro del agua
 sigue siendo el paso con burbuja de §10.2.
 
 #### 10.9.3 La pesca
@@ -546,6 +556,26 @@ sigue siendo el paso con burbuja de §10.2.
 `FishingMinigame.onPhase` avisa cada cambio de fase; el audio lo conecta
 con `GameSounds.install()`.
 
+#### 10.9.4 Prueba en vuelo
+
+`--video-cuadros <carpeta> --vuelo-sonido`: el ave llega al llamarla, se
+monta y vuela 60 s de verdad (física real, sin guion de posición) sobre
+el agua junto a la orilla del tráiler v2: 25 s a 5 u sobre el agua, 20 s
+a 15 u y 15 s a 4 u, aleteando a toques cuando queda bajo, girando hacia
+donde hay más agua. `medidas.txt` anota la altura cada ½ s con el
+segundo del `audio.wav`. Meta: en crucero (después del despegue) las alas
+y el viento en las plumas nunca pasan de −30 dBFS. Abrirlo con
+`--jugador 9` (u otro número libre): cada `--prueba` sin él borra la
+carpeta de prueba compartida y tumba el juego de otra sesión.
+
+Medido el 2026-12-11 (62,6 s, 60 FPS, 0 cuadros lentos): 3–31 s a ~6 u
+sobre el agua, luego a 15 u y el final sobre tierra. Separando lo tonal
+(la música) de lo ruidoso (alas, viento, agua) en el espectrograma:
+despegue −32,5 dBFS; en crucero lo ruidoso queda entre −38 y −49 dBFS
+(los golpes al volver a subir, ~−42). Los únicos picos por encima de −30
+caen justo en el ataque de las notas del piano (13–19, 41, 49–52 y 61 s,
+hasta −14 dBFS): son la música, no el ave.
+
 ### 10.10 Pruebas
 
 Suelo según bioma, agua y nieve; la zancada da dos pasos por ciclo y
@@ -553,9 +583,12 @@ ninguno quieto ni en el aire; cada efecto suena sin NaN ni pasarse; el
 pum del coloso baja con la distancia, se calla lejos y llega con
 retraso; la música queda más baja y con silencios más largos.
 
-Ave, agua y pesca (`world_sounds_test.dart`): un golpe por bajada del
-ala al aletear fuerte, nada en tierra ni con aleteo flojo, el viento al
-planear cada ~3 s, más suave lejos; caer de alto suena más grande que
+Ave, agua y pesca (`world_sounds_test.dart`): al despegar solo 3
+golpes y luego viento suave; al volver a subir tras planear, 2; los
+toques para sostenerse no suman golpes; cada golpe varía de tono y
+volumen; nada en tierra ni con aleteo flojo; el viento al planear cada
+~3 s, más suave lejos; 60 s de crucero sobre el agua sintetizados nunca
+pasan de −30 dBFS; dos chapuzones del mismo cuerpo no se pisan (0,6 s); caer de alto suena más grande que
 entrar nadando y que salir; el grito contesta con retraso y de lejos se
 oye apagado; el pan sigue el lado de la mirada; la pesca avisa el lance
 y el corcho una vez por cambio.

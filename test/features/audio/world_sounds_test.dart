@@ -11,63 +11,137 @@ import 'package:flutter_test/flutter_test.dart';
 /// El ave, el agua y la pesca (`docs/specs/audio.md` §10.9).
 void main() {
   group('alas', () {
-    List<SfxEvent> fly(WingSounds w,
+    /// [ground] s en el suelo y luego [seconds] s en el aire con la fuerza
+    /// [strength] (o la de [strengthAt]) y el ala a [rate] rad/s.
+    List<(double, SfxEvent)> fly(WingSounds w,
         {required double seconds,
-        required double rate,
-        required double strength,
+        double rate = 16,
+        double strength = 0.9,
+        double Function(double t)? strengthAt,
         double speed = 10,
-        bool airborne = true,
+        double ground = 0.5,
         double distance = 3}) {
-      final out = <SfxEvent>[];
+      final out = <(double, SfxEvent)>[];
       var phase = 0.0;
-      for (var t = 0.0; t < seconds; t += 1 / 60) {
-        phase += rate / 60;
-        out.addAll(w.step(1 / 60,
+      for (var t = 0.0; t < ground + seconds; t += 1 / 60) {
+        final air = t >= ground;
+        phase += (air ? rate : 0) / 60;
+        for (final e in w.step(1 / 60,
             wingPhase: phase,
-            strength: strength,
-            airborne: airborne,
-            speed: speed,
-            distance: distance));
+            strength: air ? (strengthAt?.call(t - ground) ?? strength) : 0,
+            airborne: air,
+            speed: air ? speed : 0,
+            distance: distance)) {
+          out.add((t - ground, e));
+        }
       }
       return out;
     }
 
-    test('un golpe por cada bajada del ala al aletear fuerte', () {
-      // 16 rad/s: ~2,5 aleteos por segundo (`flight_physics`).
-      final e = fly(WingSounds(), seconds: 4, rate: 16, strength: 0.9);
-      final flaps = e.where((x) => x.kind == SfxKind.flap).length;
-      expect(flaps, inInclusiveRange(9, 11));
-      expect(e.where((x) => x.kind == SfxKind.glide), isEmpty);
-      // El despegue suena pleno; subiendo largo baja hasta ~la mitad.
-      expect(e.last.gain, closeTo(e.first.gain * 0.5, e.first.gain * 0.1));
+    int flaps(List<(double, SfxEvent)> e) =>
+        e.where((x) => x.$2.kind == SfxKind.flap).length;
+
+    test('al despegar, solo los primeros golpes; después, viento suave', () {
+      final e = fly(WingSounds(), seconds: 12);
+      expect(flaps(e), WingSounds.takeoffBeats);
+      expect(e.where((x) => x.$2.kind == SfxKind.flap).last.$1,
+          lessThan(1.5));
+      final wind = e.where((x) => x.$2.kind == SfxKind.glide).toList();
+      expect(wind.length, inInclusiveRange(2, 5));
+      // Aleteando seguido, el viento es más suave que al planear.
+      final glide = fly(WingSounds(), seconds: 12, rate: 2.5, strength: 0.1)
+          .where((x) => x.$2.kind == SfxKind.glide);
+      expect(wind.first.$2.gain, lessThan(glide.first.$2.gain));
     });
 
-    test('en el suelo no suena; aleteo flojo tampoco', () {
-      expect(
-          fly(WingSounds(), seconds: 3, rate: 16, strength: 0.9, airborne: false),
-          isEmpty);
-      expect(
-          fly(WingSounds(), seconds: 3, rate: 2.5, strength: 0.1, speed: 2),
+    test('al volver a subir tras planear, un par de golpes', () {
+      // 3 s aleteando, 4 s planeando y otros 3 s aleteando.
+      final e = fly(WingSounds(),
+          seconds: 10, strengthAt: (t) => t < 3 || t > 7 ? 0.9 : 0.1);
+      expect(flaps(e), WingSounds.takeoffBeats + WingSounds.climbBeats);
+      // Un toque para sostenerse poco después de otro: nada nuevo.
+      final taps = fly(WingSounds(),
+          seconds: 20, strengthAt: (t) => (t % 1.5) < 0.6 ? 0.9 : 0.1);
+      expect(flaps(taps), WingSounds.takeoffBeats);
+    });
+
+    test('cada golpe varía un poco de tono y volumen', () {
+      final e = fly(WingSounds(seed: 7), seconds: 2)
+          .where((x) => x.$2.kind == SfxKind.flap)
+          .map((x) => x.$2)
+          .toList();
+      expect(e.map((x) => x.pitch).toSet().length, e.length);
+      expect(e.map((x) => x.gain).toSet().length, e.length);
+      for (final x in e) {
+        expect(x.pitch, inInclusiveRange(0.93, 1.07));
+      }
+    });
+
+    test('en el suelo no suena; aleteo flojo y lento tampoco', () {
+      expect(fly(WingSounds(), seconds: 0, ground: 3), isEmpty);
+      expect(fly(WingSounds(), seconds: 3, rate: 2.5, strength: 0.1, speed: 2),
           isEmpty);
     });
 
     test('planeando rápido, el viento en las plumas cada ~3 s', () {
       final e = fly(WingSounds(), seconds: 12, rate: 2.5, strength: 0.1,
           speed: 20);
-      final glides = e.where((x) => x.kind == SfxKind.glide).toList();
+      final glides = e.where((x) => x.$2.kind == SfxKind.glide).toList();
       expect(glides.length, inInclusiveRange(3, 5));
-      expect(glides.first.length, greaterThan(1));
+      expect(glides.first.$2.length, greaterThan(1));
     });
 
     test('de lejos más suave, y muy lejos nada', () {
-      final near = fly(WingSounds(), seconds: 2, rate: 16, strength: 1);
-      final far =
-          fly(WingSounds(), seconds: 2, rate: 16, strength: 1, distance: 30);
-      expect(far.first.gain, lessThan(near.first.gain * 0.3));
-      expect(
-          fly(WingSounds(), seconds: 2, rate: 16, strength: 1, distance: 400),
+      final near = fly(WingSounds(), seconds: 2, strength: 1);
+      final far = fly(WingSounds(), seconds: 2, strength: 1, distance: 30);
+      expect(far.first.$2.gain, lessThan(near.first.$2.gain * 0.3));
+      expect(fly(WingSounds(), seconds: 2, strength: 1, distance: 400),
           isEmpty);
     });
+
+    test('60 s de crucero sobre el agua: nunca pasa de −30 dBFS', () {
+      // Sostenerse sobre el agua: un toque cada 0,7 s, a 15 u/s, con la
+      // cámara a 4 u (pedido del dueño, 2026-12-10).
+      final w = WingSounds();
+      final s = SfxSynth()..volume = 1;
+      var phase = 0.0;
+      var peakCruise = 0.0, peakAll = 0.0;
+      const block = 735; // 1/60 s
+      for (var f = 0; f < 62 * 60; f++) {
+        final t = f / 60;
+        final air = t >= 0.5;
+        final tap = air && ((t - 0.5) % 0.7) < 0.35;
+        phase += (air ? (tap ? 16 : 2.5) : 0) / 60;
+        for (final e in w.step(1 / 60,
+            wingPhase: phase,
+            strength: tap ? 0.9 : 0.1,
+            airborne: air,
+            speed: air ? 15 : 0,
+            distance: 4)) {
+          s.play(e);
+        }
+        final l = Float64List(block), r = Float64List(block);
+        s.render(l, r, block);
+        for (var i = 0; i < block; i++) {
+          final a = math.max(l[i].abs(), r[i].abs());
+          peakAll = math.max(peakAll, a);
+          if (t > 3) peakCruise = math.max(peakCruise, a);
+        }
+      }
+      double db(double x) => 20 * math.log(x) / math.ln10;
+      expect(db(peakCruise), lessThan(-30));
+      expect(peakCruise, greaterThan(0), reason: 'el viento suave se oye');
+      // El despegue, unos 9 dB por debajo de antes (≈ −21 dBFS).
+      expect(db(peakAll), lessThan(-29));
+    });
+  });
+
+  test('dos chapuzones seguidos del mismo cuerpo no se pisan', () {
+    final g = SplashGate();
+    expect(g.step(1 / 60, true), isTrue);
+    expect(g.step(0.2, true), isFalse);
+    expect(g.step(0.2, false), isFalse);
+    expect(g.step(0.3, true), isTrue);
   });
 
   group('agua', () {

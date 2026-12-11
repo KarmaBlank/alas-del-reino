@@ -14,27 +14,50 @@ double hearAt(double distance, {double half = 12}) {
   return 1 / (1 + k * k);
 }
 
-/// Las alas de un ave (§10.9.1): un golpe de aire en cada bajada del ala
-/// cuando aletea fuerte (al despegar, al subir) y, planeando rápido, el
-/// viento en las plumas cada pocos segundos.
+/// Las alas de un ave (§10.9.1). Un golpe de aire solo en el despegue
+/// (los primeros [takeoffBeats] golpes) y al empezar a subir tras un rato
+/// sin aletear ([climbBeats]); aleteando seguido (sostenerse sobre el
+/// agua, crucero) no se repite cada golpe: queda un viento suave, como al
+/// planear rápido. Cada golpe varía un poco de tono y volumen.
 class WingSounds {
-  /// Fuerza del aleteo (0..1) desde la que suena cada golpe.
+  WingSounds({int seed = 1}) : _seed = seed == 0 ? 1 : seed;
+
+  /// Fuerza del aleteo (0..1) desde la que cuenta como golpe.
   static const minFlap = 0.3;
 
-  /// Rapidez (u/s) desde la que se oye el viento al planear.
+  /// Golpes que suenan al despegar (del suelo o del agua).
+  static const takeoffBeats = 3;
+
+  /// Golpes que suenan al volver a subir en el aire, tras [restSec] s sin
+  /// aletear fuerte.
+  static const climbBeats = 2;
+  static const restSec = 2.5;
+
+  /// Rapidez (u/s) desde la que se oye el viento en las plumas.
   static const glideSpeed = 6.0;
 
   /// Cada cuánto (s) el viento en las plumas, con algo de azar.
   static const glideEvery = 3.2;
 
-  double? _lastPhase;
-  double _glideWait = 1.0;
+  /// Volumen del viento aleteando seguido (sobre el de planear).
+  static const sustainGain = 0.6;
 
-  // Aleteo seguido: los primeros golpes (el despegue) suenan plenos y
-  // luego bajan hasta la mitad, para que subir largo no canse.
-  int _streak = 0;
-  double _sinceFlap = 9;
-  int _n = 0;
+  int _seed;
+  double? _lastPhase;
+  bool _wasAir = false;
+  double _glideWait = 1.0;
+  int _beatsLeft = 0;
+  double _rest = 99;
+
+  /// 0..1, determinista por semilla (las pruebas y el video se repiten).
+  double _rand() {
+    _seed ^= _seed << 13;
+    _seed &= 0xffffffff;
+    _seed ^= _seed >> 17;
+    _seed ^= _seed << 5;
+    _seed &= 0xffffffff;
+    return _seed / 0x100000000;
+  }
 
   /// Avanza [dt] s. [wingPhase]: la fase del aleteo (rad, la del dibujo:
   /// el ala arriba en π/2 de cada vuelta); [strength] 0..1 cuánto empuja
@@ -52,46 +75,81 @@ class WingSounds {
     double size = 1,
   }) {
     final out = <SfxEvent>[];
-    _sinceFlap += dt;
-    if (_sinceFlap > 1.2) _streak = 0;
     final last = _lastPhase;
     _lastPhase = wingPhase;
+    final wasAir = _wasAir;
+    _wasAir = airborne;
     if (!airborne || last == null) {
       _glideWait = 1.0;
+      _beatsLeft = 0;
+      _rest = 99;
       return out;
+    }
+    // Recién despegado: el despegue suena.
+    if (!wasAir) _beatsLeft = takeoffBeats;
+    final flapping = strength >= minFlap;
+    if (flapping) {
+      // Empieza a subir tras un rato sin aletear: unos golpes.
+      if (_rest >= restSec) _beatsLeft = math.max(_beatsLeft, climbBeats);
+      _rest = 0;
+    } else {
+      _rest += dt;
     }
     final hear = hearAt(distance);
     final pitch = 1 / math.pow(size.clamp(0.4, 3.0), 0.35).toDouble();
     // Una bajada del ala: la fase pasa por π/2 (arriba) de alguna vuelta.
-    if (strength >= minFlap && wingPhase > last) {
+    if (flapping && _beatsLeft > 0 && wingPhase > last) {
       final top = (last - math.pi / 2) / (2 * math.pi);
       final now = (wingPhase - math.pi / 2) / (2 * math.pi);
       if (now.floor() > top.floor()) {
-        final tire = 0.5 + 0.5 * math.exp(-_streak / 4);
-        _streak++;
-        _sinceFlap = 0;
-        final g = (0.45 + 0.55 * strength) * tire * hear;
+        _beatsLeft--;
+        // Al azar: tono ±7 % y volumen 0 a −3 dB.
+        final g = (0.45 + 0.55 * strength) *
+            (0.7 + 0.3 * _rand()) *
+            hear;
         if (g > 0.02) {
-          out.add(SfxEvent(SfxKind.flap, gain: g, pan: pan, pitch: pitch));
+          out.add(SfxEvent(SfxKind.flap,
+              gain: g, pan: pan, pitch: pitch * (0.93 + 0.14 * _rand())));
         }
       }
     }
-    // Planeando rápido: el viento en las plumas.
-    if (strength < minFlap && speed > glideSpeed) {
+    // Viento en las plumas: planeando rápido o aleteando seguido.
+    final sustained = flapping && _beatsLeft == 0;
+    if (speed > glideSpeed && (!flapping || sustained)) {
       _glideWait -= dt;
       if (_glideWait <= 0) {
-        _n++;
-        _glideWait = glideEvery * (0.8 + 0.4 * ((_n * 0.618) % 1));
-        final g = math.min(1.0, speed / 25) * hear;
+        _glideWait = glideEvery * (0.8 + 0.4 * _rand());
+        final g = math.min(1.0, speed / 25) *
+            (sustained ? sustainGain : 1) *
+            (0.8 + 0.2 * _rand()) *
+            hear;
         if (g > 0.02) {
           out.add(SfxEvent(SfxKind.glide,
-              gain: g, pan: pan, pitch: pitch, length: 1.8));
+              gain: g,
+              pan: pan,
+              pitch: pitch * (0.9 + 0.2 * _rand()),
+              length: 1.8));
         }
       }
     } else {
       _glideWait = math.min(_glideWait, 0.6);
     }
     return out;
+  }
+}
+
+/// Que dos chapuzones del mismo cuerpo no se pisen (§10.9.2): uno cada
+/// [gap] s como mucho (un ave que roza o se mece en la orilla).
+class SplashGate {
+  static const gap = 0.6;
+  double _since = gap;
+
+  /// Avanza [dt]; true si este chapuzón [want] puede sonar.
+  bool step(double dt, bool want) {
+    _since += dt;
+    if (!want || _since < gap) return false;
+    _since = 0;
+    return true;
   }
 }
 

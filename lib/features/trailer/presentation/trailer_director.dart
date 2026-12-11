@@ -41,6 +41,7 @@ enum _Beat {
   land,
   fish,
   mirror,
+  cruise,
   end,
 }
 
@@ -70,6 +71,12 @@ class TrailerDirector {
   /// (la orilla del tráiler v2, `water.fmat`), comparando con el agua de
   /// antes de `water.md` §14.5 en vez de sin espejo.
   static bool seaTest = false;
+
+  /// `--vuelo-sonido` (`audio.md` §10.9.4): en vez del tráiler, llama al
+  /// ave, monta y vuela 60 s de verdad sobre el lago y el mar, bajo,
+  /// aleteando a toques para sostenerse; anota la altura cada ½ s para
+  /// medir el sonido del crucero en el `audio.wav`.
+  static bool soundFlight = false;
 
   void _mirrorOff(bool off) => seaTest
       ? _game.seaMirrorOld = off
@@ -195,6 +202,7 @@ class TrailerDirector {
       _Beat.land => _land(dt),
       _Beat.fish => _fish(dt),
       _Beat.mirror => _mirrorTest(),
+      _Beat.cruise => _cruise(dt),
       _Beat.end => null,
     };
     _blendCamera(dt);
@@ -346,6 +354,62 @@ class TrailerDirector {
       if (v != null && (best == null || v.score > best.score)) best = v;
     }
     return best;
+  }
+
+  // ── El vuelo del sonido (`--vuelo-sonido`) ─────────────────────────
+
+  /// Hacia dónde hay más agua delante (u, cada ½ s).
+  double _cruiseTurn = 0, _cruiseLog = 0, _cruiseFrom = -1;
+
+  /// 60 s de vuelo de verdad: despega, se queda bajo sobre el agua
+  /// (5 u), sube a 15 u a mitad y vuelve a bajar; aletea a toques cuando
+  /// queda bajo la altura pedida, como un jugador. Gira hacia donde hay
+  /// más agua.
+  FlightInput? _cruise(double dt) {
+    final w = _game.flightWorld;
+    final b = _game.localState.bird.body;
+    final up = b.position.normalized();
+    if (_cruiseFrom < 0) {
+      _cruiseFrom = _rec;
+      _note('Despega a los ${_rec.toStringAsFixed(2)} s del audio.');
+    }
+    final want = _t < 25 ? 5.0 : (_t < 45 ? 15.0 : 4.0);
+    final h = b.position.length - w.surfaceRadius(up);
+    // Cada ½ s: anota y elige el rumbo con más agua a 30–120 u.
+    if (_t - _cruiseLog >= 0.5 || _cruiseLog == 0) {
+      _cruiseLog = _t;
+      final fwd = _flatTo(up, b.forward);
+      final side = up.cross(fwd)..normalize();
+      var best = -1.0, bestA = 0.0;
+      for (var a = -1.0; a <= 1.0; a += 0.25) {
+        final d = (fwd * math.cos(a) + side * math.sin(a))..normalize();
+        var water = 0.0;
+        for (final r in const [30.0, 60.0, 90.0, 120.0]) {
+          if (w.isWater((b.position + d * r).normalized())) water += 1;
+        }
+        final score = water - 0.3 * a.abs();
+        if (score > best) {
+          best = score;
+          bestA = a;
+        }
+      }
+      _cruiseTurn = (bestA * 2).clamp(-1.0, 1.0);
+      _note('crucero ${_rec.toStringAsFixed(2)} s: alto '
+          '${h.toStringAsFixed(1)} u (pide ${want.toStringAsFixed(0)}), '
+          '${w.isWater(up) ? 'agua' : 'tierra'}, '
+          '${b.speed.toStringAsFixed(1)} u/s, empuje '
+          '${b.lift.toStringAsFixed(2)}, cargas '
+          '${b.charges.toStringAsFixed(1)}');
+    }
+    // Toques de aleteo: 0,3 s apretado cada 0,7 s mientras está bajo.
+    final tap = (h < want || b.isGrounded) && (_t % 0.7) < 0.3;
+    if (_t >= 60) {
+      _note('Fin del vuelo a los ${_rec.toStringAsFixed(2)} s del audio.');
+      _next(_Beat.end);
+      _finish();
+      return const FlightInput();
+    }
+    return FlightInput(turn: _cruiseTurn, action: tap);
   }
 
   // ── La prueba del espejo (`--espejo`) ──────────────────────────────
@@ -521,7 +585,11 @@ class TrailerDirector {
       }
     }
     _state('grabar');
-    _next(mirrorTest ? _Beat.mirror : _Beat.still);
+    _next(mirrorTest
+        ? _Beat.mirror
+        : soundFlight
+            ? _Beat.mount
+            : _Beat.still);
     return const FlightInput();
   }
 
@@ -574,6 +642,11 @@ class TrailerDirector {
   }
 
   FlightInput? _mount(double dt) {
+    if (soundFlight && !_did3) {
+      _did3 = true;
+      _game.callBird();
+      _note('Llama al ave a los ${_rec.toStringAsFixed(2)} s del audio.');
+    }
     final ride = _game.localState;
     final bird = ride.bird;
     final me = ride.rider.position;
@@ -593,6 +666,11 @@ class TrailerDirector {
       _game.interact(aimed: true);
     }
     if (ride.mounting) _shot('6_montando');
+    if (ride.mounted && soundFlight) {
+      _note('Montó a los ${_rec.toStringAsFixed(2)} s del audio.');
+      _next(_Beat.cruise);
+      return const FlightInput();
+    }
     if (ride.mounted) {
       _planClimb();
       _note('Montó a los ${_t.toStringAsFixed(1)} s del final de la noche.');

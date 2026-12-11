@@ -134,7 +134,7 @@ class _Voice {
       SfxKind.hurt => _Band(1100 * p1, q: 1.3),
       SfxKind.pant => _Band(900 * p1, q: 1.1),
       // El aire que empuja el ala, más grave cuanto más grande.
-      SfxKind.flap => _Band(420 * p1, q: 0.7),
+      SfxKind.flap => _Band(1300 * p1, q: 0.55),
       SfxKind.glide => _Band(900 * p1, q: 0.9),
       SfxKind.splash => _Band(600 * p1, q: 0.8),
       SfxKind.lineCast => _Band(2600 * p1, q: 1.6),
@@ -153,7 +153,6 @@ class _Voice {
       SfxKind.thump => _Low(220 * p1),
       SfxKind.spellFire => _Low(1200 * p1),
       SfxKind.spellEarth => _Low(260 * p1),
-      SfxKind.flap => _Low(260 * p1),
       SfxKind.splash => _Low(300 + 300 * e.bright),
       _ => _Low(8000),
     };
@@ -209,11 +208,12 @@ class _Voice {
         SfxKind.hurt => 0.9,
         SfxKind.pant => 0.5,
         SfxKind.thump => 1,
-        // Medidos contra los pasos (pico ≈ −23 dBFS): el ala ≈ −21 (suena
-        // 2–3 veces por segundo), el grito ≈ −18, el chapuzón grande ≈
-        // −12 y el chico ≈ −25, el sedal ≈ −23, el corcho ≈ −20.
-        SfxKind.flap => 0.45,
-        SfxKind.glide => 0.35,
+        // Medidos contra los pasos (pico ≈ −23 dBFS): el ala ≈ −30 (solo
+        // al despegar, `world_sounds.dart`), el viento en las plumas ≈
+        // −33, el grito ≈ −18, el chapuzón grande ≈ −12 y el chico ≈ −25,
+        // el sedal ≈ −23, el corcho ≈ −20.
+        SfxKind.flap => 0.085,
+        SfxKind.glide => 0.093,
         SfxKind.birdCall => 0.75,
         SfxKind.splash => 0.6,
         SfxKind.lineCast => 0.8,
@@ -271,7 +271,9 @@ class _Voice {
             _pitch);
       case SfxKind.flap:
         // El ala baja: el aire empujado cae de ~600 a ~300 Hz.
-        _b1.tune((620 - 320 * (t / _length).clamp(0.0, 1.0)) * _pitch);
+        // El ala baja: el aire que pasa entre las plumas cae de ~1600 a
+        // ~900 Hz (sin graves: aire, no tela).
+        _b1.tune((1600 - 700 * (t / _length).clamp(0.0, 1.0)) * _pitch);
       case SfxKind.glide:
         // El viento en las plumas sube y baja con la ráfaga.
         _b1.tune((800 + 700 * math.sin(math.pi * (t / _length).clamp(0.0, 1.0))) *
@@ -467,10 +469,12 @@ class _Voice {
         final knock = _lp.run(w) * math.exp(-t / 0.02);
         return (sub * 0.85 + knock * 1.5) * 0.5;
       case SfxKind.flap:
-        // «Fum»: un golpe de aire grave y un poco de pluma arriba.
-        final env = (t < 0.012 ? t / 0.012 : 1) * math.exp(-t / 0.07);
-        final air = _b1.run(w) * env * 1.1 + _lp.run(w) * env * 1.4;
-        final feather = w * math.exp(-t / 0.03) * 0.06;
+        // «Fsss»: aire y plumas, con entrada suave (sin golpe) y un poco
+        // de roce arriba.
+        final rise = t < 0.035 ? math.sin(math.pi / 2 * t / 0.035) : 1.0;
+        final env = rise * rise * math.exp(-math.max(0.0, t - 0.035) / 0.07);
+        final air = _b1.run(w) * env;
+        final feather = w * env * 0.12;
         return (air + feather) * 0.5;
       case SfxKind.glide:
         final k = math.sin(math.pi * (t / _length).clamp(0.0, 1.0));

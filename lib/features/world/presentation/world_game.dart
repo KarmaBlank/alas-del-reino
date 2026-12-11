@@ -447,7 +447,7 @@ class WorldGame {
 
     final bird = _sim.bird.body;
     wake(_birdWake, bird.position, bird.inWater, _sim.mounted ? 2 : 1.4);
-    _splashSound(_birdWake, bird.position, 2);
+    _splashSound(_birdWake, _birdSplash, step, bird.position, 2);
     if (_sim.mounted) {
       _riderWake.reset();
     } else {
@@ -455,7 +455,7 @@ class WorldGame {
       // (`pesca_y_cocina.md` §5.4.1); bajo el agua, sin estela arriba.
       final r = _sim.rider;
       wake(_riderWake, r.position, r.inWater && !r.isDiving, 1);
-      _splashSound(_riderWake, r.position, 1);
+      _splashSound(_riderWake, _riderSplash, step, r.position, 1);
     }
     _wingSound(step);
   }
@@ -463,6 +463,8 @@ class WorldGame {
   // ── Sonidos del ave y del agua (`audio.md` §10.9) ─────────────────
 
   final sounds.WingSounds _wings = sounds.WingSounds();
+  final sounds.SplashGate _birdSplash = sounds.SplashGate(),
+      _riderSplash = sounds.SplashGate();
 
   /// De qué lado suena [p] (0 izquierda, 1 derecha).
   double _panTo(vm.Vector3 p) {
@@ -473,9 +475,10 @@ class WorldGame {
         (x: look.x, y: look.y, z: look.z), (x: up.x, y: up.y, z: up.z));
   }
 
-  void _splashSound(WakeEmitter e, vm.Vector3 p, double size) {
+  void _splashSound(WakeEmitter e, sounds.SplashGate gate, double step,
+      vm.Vector3 p, double size) {
     final s = e.splash;
-    if (s == null) return;
+    if (!gate.step(step, s != null) || s == null) return;
     final ev = sounds.splash(
       entering: s.entering,
       down: s.down,
