@@ -2,7 +2,7 @@
 
 Un solo lugar para ver todo el trabajo en curso. Lo mantiene la sesión
 principal: cada vez que una sesión termina algo, se actualiza aquí.
-Última actualización: 2026-12-09.
+Última actualización: 2026-12-11.
 
 ## Cómo se trabaja
 
@@ -14,6 +14,35 @@ principal: cada vez que una sesión termina algo, se actualiza aquí.
   worktrees; si alguno se crea, se borra al terminar, junto con su rama.
 - El dueño prueba cuando algo está listo y manda sus notas a la sesión
   principal. Ella las reparte.
+
+## Para el dueño (2026-12-11): v0.5.0 publicada
+
+Instalador `AlasDelReino-Setup-0.5.0.exe` en
+https://github.com/KarmaBlank/alas-del-reino/releases/tag/v0.5.0
+(commit 6f93d5a). Los que tienen 0.4.x la reciben desde el juego.
+
+**Reglas desde el 2026-12-11:** máximo 2 sesiones trabajando a la vez y
+un solo juego abierto (con `pantalla.lock`); las pruebas abren en el
+monitor 2 y en silencio (c5981c8).
+
+**Visto en fotos de release** (cada sesión, revisadas por la principal):
+bajo el agua y la orilla desde abajo (639d872, 7ed734b), tensión y pesca
+montada (b40d902), noche oscura (bc28537), plantas de luz de noche
+(c44c2ab), flechas, fuego y hechizos (b1fe88c, 35b64a8), salto montado
+(c13de15). Build completo de 6f93d5a abre y marca 60 FPS en el menú.
+
+**Pendiente / para la próxima:**
+
+- Sol: sigue siendo un resplandor sin disco; decide el dueño si se baja
+  el brillo al mirarlo.
+- Planta de luz: de lejos es un punto chico (¿halo que crezca con la
+  distancia?).
+- Lagos sin la orilla vista desde abajo (solo el mar); palo de la caña
+  poco visible montado.
+- Flecha clavada y armadura en 3.ª se ven chicas; el Ciervo cruza las
+  patas al aterrizar.
+- Sin verificar en juego: balde y ríos (d9b5190, 2e86cc1), aleteo
+  suave del ave (6033a06).
 
 ## Para el dueño (2026-12-09): v0.4.0 publicada
 
