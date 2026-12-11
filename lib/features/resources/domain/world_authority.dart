@@ -77,6 +77,8 @@ class WorldAuthority {
         _take(req, now, who, emit);
       case 'golpeTronco':
         _hitLog(req, now, emit);
+      case 'quemar':
+        _burnTree(req, now, emit);
       case 'tronco':
         if (world.logs.containsKey(_int(req['l']))) {
           emit({'k': 'tronco', 'l': req['l'], 'c': req['c'], 'x': req['x']});
@@ -375,6 +377,34 @@ class WorldAuthority {
       'u': req['u'],
       'g': req['g'],
       'j': who,
+    });
+  }
+
+  /// Un árbol de pie que el fuego terminó de quemar (`fuego.md` §7.1):
+  /// queda el fuste chamuscado y suelta carbón al pie. Rebrota como uno
+  /// talado.
+  void _burnTree(Map<String, Object?> req, double now,
+      void Function(Map<String, Object?>) emit) {
+    final id = _int(req['n']);
+    final node = (req['node'] as Map?)?.cast<String, Object?>() ?? const {};
+    if (_int(node['k']) != NodeKind.tree.index) return;
+    if (!world.treeStanding(id, now)) return;
+    final base = vecFromJson(node['b']), up = vecFromJson(node['u']);
+    final height = _d(node['h']), radius = _d(node['r']);
+    final side = dirAt(up, rollOf(id, 6) * 2 * math.pi);
+    emit({
+      'k': 'quemado',
+      'n': id,
+      'b': vecJson(base),
+      'u': vecJson(up),
+      'h': height,
+      'r': radius,
+      'p': _int(node['sp']) == 0,
+      'ch': height * Yields.burntStump,
+      'sueltos': [
+        _drop(Items.carbon, Yields.charcoal(rollOf(id, 5), height),
+            base + side * (radius + 0.15) + up * 0.05),
+      ],
     });
   }
 

@@ -62,6 +62,31 @@ typedef BurnedCell = ({Vector3 center, int at});
 /// puro, a paso fijo y determinista: el dado es un hash de la semilla, la
 /// celda, el paso y la dirección.
 class FireField {
+  /// Radio de la llama de la antorcha como fuente de fuego (u, §5).
+  static const torchRadius = 0.25;
+
+  /// Los árboles que terminaron de arder en los eventos [events] (§7.1):
+  /// las celdas de árbol que prenden se anotan en [tracked] (clave →
+  /// centro) y, al apagarse, se devuelve su centro.
+  static List<Vector3> treesBurnt(
+      List<List<num>> events, Map<int, Vector3> tracked) {
+    final out = <Vector3>[];
+    for (final e in events) {
+      if (e.length < 2) continue;
+      final key = e[1].toInt();
+      if (e[0] == 0 && e.length >= 6 && e[5] == FireFuel.tree.index) {
+        tracked[key] = Vector3(
+            e[2].toDouble(), e[3].toDouble(), e[4].toDouble());
+      } else if (e[0] == 1) {
+        final c = tracked.remove(key);
+        if (c != null) out.add(c);
+      }
+    }
+    // Sin crecer sin tope si se pierden eventos.
+    if (tracked.length > maxActive * 2) tracked.clear();
+    return out;
+  }
+
   FireField({
     required this.seed,
     required this.fuelAt,

@@ -185,6 +185,30 @@ typedef ArrowHit = ({
 /// (0–1) y de qué es.
 typedef ArrowSolid = ({double t, ArrowSurface surface});
 
+/// El agua de celdas en el tramo de un paso de la flecha (§18.30).
+abstract final class ArrowWater {
+  /// Puntos que se miran en cada tramo (a 36 u/s y 60 pasos por segundo,
+  /// cada 0,15 u: no se salta una capa de agua).
+  static const samples = 4;
+
+  /// La fracción del tramo [from]–[to] donde entra en el agua (null: no
+  /// entra, o ya estaba adentro al empezar).
+  static double? firstWet(
+      Vector3 from, Vector3 to, bool Function(Vector3 p) wet) {
+    if (wet(from)) return null;
+    final p = Vector3.zero();
+    for (var i = 1; i <= samples; i++) {
+      final k = i / samples;
+      p
+        ..setFrom(from)
+        ..scale(1 - k)
+        ..addScaled(to, k);
+      if (wet(p)) return k;
+    }
+    return null;
+  }
+}
+
 /// Un fuego que prende las flechas que pasan (`fuego.md` §5).
 typedef ArrowFire = ({Vector3 center, double radius});
 

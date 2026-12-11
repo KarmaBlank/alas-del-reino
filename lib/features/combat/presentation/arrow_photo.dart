@@ -1,18 +1,69 @@
 import 'dart:io';
 
-/// Qué hace la cámara en un paso de [ArrowPhoto].
-enum PhotoLook { level, up, down }
+import 'photo_hold.dart';
 
 /// Qué se hace al empezar un paso.
-enum PhotoAct { none, shoot, shootUp, ignite, shootFire, shootGround }
+enum PhotoAct {
+  none,
 
-/// Un paso: nombre de la captura, cámara, qué se hace al empezar, a los
-/// cuántos s se captura y cuánto dura.
-typedef ArrowPhotoStep = (String, PhotoLook, PhotoAct, double, double);
+  /// Prende el árbol de la toma (`fuego.md` §5.1).
+  igniteTree,
 
-/// `--foto-flecha <carpeta>` (`combate.md` §18.30, `fuego.md`): el guion
-/// de la flecha con física y el fuego. Como `--foto-arco`, escribe el
-/// nombre de cada captura en `estado.txt` y un script saca la pantalla.
+  /// Una flecha floja que cruza la vista de perfil, a 1,3 u.
+  crossing,
+
+  /// Lo mismo, encendida.
+  crossingFire,
+  shootUp,
+
+  /// Al suelo, a 2 u delante.
+  shootGround,
+
+  /// Prende el pasto a 3 u delante.
+  ignite,
+
+  /// Una flecha encendida al suelo, a 5,5 u delante.
+  shootFire,
+
+  /// Lleva al viajero a 2,5 u del árbol más cercano y lo mira.
+  goTree,
+
+  /// Una flecha al tronco del árbol.
+  shootTree,
+}
+
+/// Un paso (`combate.md` §18.32): nombre de la captura, en 3.ª persona o
+/// no, cuánto mira hacia abajo (rad, − arriba; el árbol, si lo hay, lo
+/// mira derecho), qué se hace al empezar, a los cuántos s se captura y
+/// cuánto dura.
+typedef ArrowPhotoStep = ({
+  String name,
+  bool third,
+  double pitch,
+  PhotoAct act,
+  double shotAt,
+  double length,
+});
+
+ArrowPhotoStep _step(String name, double pitch, PhotoAct act, double shotAt,
+        double length, {bool third = false}) =>
+    (
+      name: name,
+      third: third,
+      pitch: pitch,
+      act: act,
+      shotAt: shotAt,
+      length: length,
+    );
+
+/// `--foto-flecha <carpeta>` (`combate.md` §18.30, §18.32, `fuego.md`): el
+/// guion de la flecha con física y el fuego. Como `--foto-arco`, escribe
+/// el nombre de cada captura en `estado.txt` y un script saca la pantalla.
+///
+/// Cada toma encuadra lo suyo: la flecha cruza de perfil cerca, el fuego
+/// se ve desde atrás y arriba (3.ª persona, a ~3 u) y la flecha clavada,
+/// de cerca en un árbol. Al escribir cada captura empieza la pausa de
+/// las fotos ([PhotoHold]).
 abstract final class ArrowPhoto {
   static String? dir;
   static bool get on => dir != null;
@@ -21,23 +72,27 @@ abstract final class ArrowPhoto {
   static const warmUp = 14.0;
 
   static final List<ArrowPhotoStep> steps = [
-    ('inicio', PhotoLook.level, PhotoAct.none, 1.6, 3),
-    // La flecha recién salida, de frente: se ve la flecha, no una raya.
-    ('tiro_frente', PhotoLook.level, PhotoAct.shoot, 0.12, 3),
+    _step('inicio', 0, PhotoAct.none, 1.6, 3),
+    // La flecha en vuelo, de perfil y cerca: se ve la flecha, no una raya.
+    _step('tiro_frente', 0.03, PhotoAct.crossing, 0.05, 1.5),
+    _step('flecha_fuego', 0.03, PhotoAct.crossingFire, 0.05, 1.5),
     // Hacia arriba: sube…
-    ('tiro_arriba', PhotoLook.up, PhotoAct.shootUp, 0.6, 2),
+    _step('tiro_arriba', -1.2, PhotoAct.shootUp, 0.6, 2),
     // …y vuelve a caer cerca (la cámara sigue mirando arriba).
-    ('tiro_arriba_cae', PhotoLook.up, PhotoAct.none, 8.5, 10),
-    // Mirando al suelo: una flecha cae en la tierra y queda tirada.
-    ('flecha_tirada', PhotoLook.down, PhotoAct.shootGround, 1.6, 3),
-    // Se prende el pasto de delante.
-    ('fuego_prende', PhotoLook.down, PhotoAct.ignite, 1.2, 2),
-    ('fuego_crece', PhotoLook.down, PhotoAct.none, 3, 4),
-    // Una flecha encendida que cae y prende más allá.
-    ('flecha_fuego', PhotoLook.down, PhotoAct.shootFire, 0.15, 3),
-    ('fuego_lejos', PhotoLook.down, PhotoAct.none, 3, 4),
-    // Lo quemado que queda.
-    ('quemado', PhotoLook.down, PhotoAct.none, 12, 14),
+    _step('tiro_arriba_cae', -1.2, PhotoAct.none, 8.5, 10),
+    // Mirando al suelo delante: una flecha cae en la tierra y queda.
+    _step('flecha_tirada', 0.55, PhotoAct.shootGround, 1.6, 3),
+    // El fuego, desde atrás y arriba: se prende el pasto delante…
+    _step('fuego_prende', 0.35, PhotoAct.ignite, 1.2, 2, third: true),
+    _step('fuego_crece', 0.35, PhotoAct.none, 2.5, 3, third: true),
+    // …una flecha encendida cae y prende más allá…
+    _step('fuego_lejos', 0.3, PhotoAct.shootFire, 2.5, 3.5, third: true),
+    // …y queda lo quemado.
+    _step('quemado', 0.4, PhotoAct.none, 10, 11, third: true),
+    // La flecha clavada en la madera, de cerca.
+    _step('arbol', 0, PhotoAct.goTree, 2, 2.5),
+    _step('flecha_clavada', 0, PhotoAct.shootTree, 1.2, 2),
+    _step('arbol_arde', 0, PhotoAct.igniteTree, 3, 3.5),
   ];
 
   static double _t = 0, _stepT = 0;
@@ -45,12 +100,13 @@ abstract final class ArrowPhoto {
   static bool _shot = false;
 
   /// El nombre de la captura de ahora (null fuera del guion).
-  static String? get current => _i >= 0 && _i < steps.length ? steps[_i].$1 : null;
+  static String? get current => _i >= 0 && _i < steps.length ? steps[_i].name : null;
 
-  /// Avanza. [look] mueve la cámara; [act] hace lo del paso (una vez).
+  /// Avanza. [look] pone la cámara (cada cuadro; `start` al empezar el
+  /// paso); [act] hace lo del paso (una vez).
   static void tick(
     double dt, {
-    required void Function(PhotoLook look) look,
+    required void Function(ArrowPhotoStep step, bool start) look,
     required void Function(PhotoAct act) act,
     required void Function() ready,
   }) {
@@ -58,17 +114,19 @@ abstract final class ArrowPhoto {
     _t += dt;
     if (_t < warmUp) return;
     if (_i < 0) {
-      ready();
+      _guard('ready', ready);
       _next();
     }
     if (_i >= steps.length) return;
-    final (name, cam, what, shotAt, length) = steps[_i];
-    look(cam);
+    final step = steps[_i];
+    final (:name, act: what, :shotAt, :length, third: _, pitch: _) = step;
+    final start = _stepT == 0;
+    _guard('look', () => look(step, start));
     _stepT += dt;
     // Lo del paso, cuando la cámara ya llegó.
     if (!_shot && _stepT >= 0.4) {
       _shot = true;
-      act(what);
+      _guard(name, () => act(what));
     }
     if (_shot && _stepT - 0.4 >= shotAt && _written != _i) {
       _written = _i;
@@ -89,7 +147,34 @@ abstract final class ArrowPhoto {
     }
   }
 
+  /// Corre [f]; si falla, lo anota en `errores.txt` y el guion sigue
+  /// (antes un fallo en `ready` lo dejaba quieto sin ninguna foto).
+  static final Set<String> _failed = {};
+
+  /// Anota [s] en `notas.txt` (qué prendió, qué árbol halló).
+  static void note(String s) {
+    if (dir == null) return;
+    try {
+      File('$dir${Platform.pathSeparator}notas.txt')
+          .writeAsStringSync('$s\n', mode: FileMode.append);
+    } catch (_) {}
+  }
+
+  static void _guard(String where, void Function() f) {
+    try {
+      f();
+    } catch (e, st) {
+      if (!_failed.add(where)) return;
+      try {
+        File('$dir${Platform.pathSeparator}errores.txt').writeAsStringSync(
+            '$where: $e\n$st\n',
+            mode: FileMode.append);
+      } catch (_) {}
+    }
+  }
+
   static void _write(String s) {
+    if (s != 'fin') PhotoHold.start();
     try {
       File('$dir${Platform.pathSeparator}estado.txt').writeAsStringSync(s);
     } catch (_) {}

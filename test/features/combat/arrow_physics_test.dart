@@ -142,4 +142,28 @@ void main() {
     expect(g.shoot(Vector3(0, r + 1, 0), Vector3(0, 0, 1), 1).id,
         greaterThan(b.id));
   });
+
+  // Los lagos y canales de celdas (`water.md` §12) paran la flecha.
+  test('un lago de celdas la para: se hunde donde entra', () {
+    // Agua de celdas a partir de z = 6, hasta 0,5 u sobre el suelo.
+    bool wet(Vector3 p) => p.z >= 6 && p.length < r + 0.5;
+    final f = ArrowFlight()
+      ..shoot(Vector3(0, r + 0.45, 0), Vector3(0, 0, 1), 0.3);
+    final hit = fly(f, solid: (a, b) {
+      final t = ArrowWater.firstWet(a, b, wet);
+      return t == null ? null : (t: t, surface: ArrowSurface.water);
+    })!;
+    expect(hit.surface, ArrowSurface.water);
+    expect(hit.at.z, inInclusiveRange(6, 6.8));
+    expect(f.arrows, isEmpty);
+  });
+
+  test('si ya iba dentro del agua no la para el tramo', () {
+    expect(ArrowWater.firstWet(Vector3.zero(), Vector3(0, 0, 1), (_) => true),
+        isNull);
+    expect(
+        ArrowWater.firstWet(
+            Vector3.zero(), Vector3(0, 0, 1), (p) => p.z > 0.6),
+        0.75);
+  });
 }

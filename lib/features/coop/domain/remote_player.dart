@@ -39,6 +39,10 @@ class RemotePlayer {
     }
   }
 
+  /// Lo que lleva puesto (`combate.md` §18.34, mensaje `f7equipo`):
+  /// armadura y complemento (null: nada).
+  String? armor, trinket;
+
   /// Ida y vuelta con este jugador, en ms (solo si es conexión directa).
   double? pingMs;
 

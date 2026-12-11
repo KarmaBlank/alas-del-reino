@@ -1,6 +1,7 @@
 import 'package:vector_math/vector_math.dart' as vm;
 
 import '../../camp/presentation/camp_controller.dart';
+import '../../inventory/domain/inventory.dart';
 import '../../inventory/domain/item_catalog.dart';
 import '../../planet/domain/biome.dart';
 import '../../world/presentation/world_game.dart';
@@ -23,6 +24,61 @@ class FireController {
       if (!_onGame(from, data)) prev?.call(from, data);
     };
     camp.worldExtra('fuego', save: () => _field?.toJson(), load: _load);
+    // Clic con la antorcha prendida mirando al pasto cercano: lo prende
+    // (§5).
+    final prevUse = camp.onUse;
+    camp.onUse = (hand) => _torchUse(hand) || (prevUse?.call(hand) ?? false);
+  }
+
+  /// Dónde va la llama de la antorcha prendida en el mundo (null: no
+  /// hay). Se estima desde el cuerpo: la de la vista en 1.ª persona está
+  /// achicada cerca de la cámara (`combate.md` §18.27).
+  vm.Vector3? get torchFlame {
+    if (!camp.torchLit) return null;
+    final r = game.localState.rider;
+    final up = r.position.normalized();
+    var f = r.forward - up * r.forward.dot(up);
+    if (f.length2 < 1e-8) return null;
+    f = f.normalized();
+    return r.position + up * torchHeight + f * torchReach;
+  }
+
+  /// La llama sobre el centro del cuerpo y adelante (u).
+  static const torchHeight = 0.3, torchReach = 0.2;
+
+  /// Cuánto lleva la antorcha tocando un árbol (s) y cuánto hace falta.
+  double _torchTouch = 0;
+  static const torchCatch = 0.6;
+
+  /// Hasta dónde llega la antorcha al pasto con el clic (u desde el
+  /// cuerpo) y cuánto hay que mirar hacia abajo (rad).
+  static const torchGround = 0.6, torchLookDown = 0.45;
+
+  bool _torchUse(ItemStack? hand) {
+    if (hand?.id != Items.antorcha || !camp.torchLit) return false;
+    if (game.lookPitch < torchLookDown) return false;
+    final r = game.localState.rider;
+    final up = r.position.normalized();
+    var f = game.cameraHeading - up * game.cameraHeading.dot(up);
+    if (f.length2 < 1e-8) return false;
+    f = f.normalized();
+    return ignite(r.position + f * torchGround);
+  }
+
+  /// La antorcha que toca un árbol lo prende al rato (§5).
+  void _torchTrees(double dt) {
+    final t = torchFlame;
+    final hit = t == null
+        ? null
+        : game.flightWorld.obstacles.touching(t, FireField.torchRadius);
+    if (hit == null || hit.rock || hit.key is Record) {
+      _torchTouch = 0;
+      return;
+    }
+    _torchTouch += dt;
+    if (_torchTouch < torchCatch) return;
+    _torchTouch = -3;
+    ignite(t!);
   }
 
   final WorldGame game;
@@ -85,6 +141,7 @@ class FireController {
     }
     final f = _field!;
     f.follower = _guest;
+    _torchTrees(dt);
     _send(f);
     final arrows = burningArrows?.call() ?? const <vm.Vector3>[];
     if (!f.active && f.burned.isEmpty && arrows.isEmpty) {
@@ -122,11 +179,18 @@ class FireController {
     return lit;
   }
 
+  /// Las celdas de árbol que arden (clave → centro): al apagarse, el
+  /// árbol se quema (§7.1).
+  final Map<int, vm.Vector3> _treeCells = {};
+
   /// El anfitrión manda lo que cambió (y marca el mundo para guardar).
   void _send(FireField f) {
     if (f.follower) return;
     final e = f.takeEvents();
     if (e.isEmpty) return;
+    for (final burnt in FireField.treesBurnt(e, _treeCells)) {
+      camp.burnTreeNear(burnt);
+    }
     camp.markWorldDirty();
     camp.coop.session?.sendGame({'k': 'f8fuego', 's': f.step, 'e': e});
   }
@@ -152,11 +216,15 @@ class FireController {
     return true;
   }
 
-  /// Lo que prende las flechas a ≤ [r] de [p]: las fogatas colocadas y
-  /// las celdas que arden (`fuego.md` §5).
+  /// Lo que prende las flechas a ≤ [r] de [p]: las fogatas colocadas,
+  /// la antorcha prendida y las celdas que arden (`fuego.md` §5).
   List<({vm.Vector3 center, double radius})> sourcesNear(
       vm.Vector3 p, double r) {
     final out = <({vm.Vector3 center, double radius})>[];
+    final t = torchFlame;
+    if (t != null && t.distanceToSquared(p) <= r * r) {
+      out.add((center: t, radius: FireField.torchRadius));
+    }
     for (final c in camp.placed) {
       if (c.type != Items.fogata) continue;
       if (c.position.distanceToSquared(p) > r * r) continue;
@@ -189,7 +257,9 @@ class FireController {
       if (hit.key is Record || hit.rock) return FireFuel.none;
       return FireFuel.tree;
     }
-    return fuelOfBiome(w.sampler.sample(g.x, g.y, g.z).biome);
+    // El muestreador pide la dirección (unitaria), no el punto: con el
+    // punto el bioma salía cualquiera y el pasto no prendía nunca.
+    return fuelOfBiome(w.sampler.sample(up.x, up.y, up.z).biome);
   }
 
   /// Lo que arde en cada bioma, sin árboles (`fuego.md` §1).

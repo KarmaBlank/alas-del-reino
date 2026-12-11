@@ -186,6 +186,13 @@ abstract final class Yields {
         resin: pine && roll < 0.2 ? 1 : 0,
       );
 
+  /// Carbón de un árbol quemado (`fuego.md` §7.1): 2–4, más el grande.
+  static int charcoal(double roll, double height) =>
+      2 + (roll * 2).floor().clamp(0, 1) + (height > 2.5 ? 1 : 0);
+
+  /// Qué parte del árbol queda en pie, chamuscada, al quemarse.
+  static const burntStump = 0.3;
+
   static ({int wood, int resin}) stump(double roll, bool pine) =>
       (wood: 2, resin: pine ? 1 + (roll * 2).floor().clamp(0, 1) : 0);
 

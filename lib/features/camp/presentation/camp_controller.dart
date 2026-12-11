@@ -2064,6 +2064,46 @@ class CampController implements InventoryUiModel {
   /// una) o apagada; null: lo decide el jugador.
   static bool? photoTorch;
 
+  /// La antorcha está prendida (`fuego.md` §5: también prende fuego).
+  bool get torchLit => _torchOn;
+
+  /// El fuego terminó de quemar en [p] (`fuego.md` §7.1): el árbol de pie
+  /// cuyo tronco está a ≤ [reach] u se quema (queda chamuscado, suelta
+  /// carbón y rebrota). Lo decide quien manda en el mundo.
+  void burnTreeNear(vm.Vector3 p, {double reach = 0.9}) {
+    ResourceNode? best;
+    var bestD = reach * reach;
+    _treeGrid.near(p, reach + 1, (n) {
+      if (n.kind != NodeKind.tree) return;
+      final d = n.base.distanceToSquared(p);
+      if (d > bestD || !_world.treeStanding(n.id, _age)) return;
+      bestD = d;
+      best = n;
+    });
+    final n = best;
+    if (n == null) return;
+    _request({'k': 'quemar', 'n': n.id, 'node': nodeJson(n)});
+  }
+
+  /// La base del árbol de pie más cercano a [p] (a ≤ [range] u y no más
+  /// cerca que [beyond]; con [broadleaf], no un pino), o null.
+  /// Para el guion de `--foto-flecha` (`combate.md` §18.32).
+  vm.Vector3? nearestTreeBase(vm.Vector3 p, double range,
+      {double beyond = 0, bool broadleaf = false}) {
+    ResourceNode? best;
+    var bestD = range * range;
+    if (_treesV2 == null) return null;
+    for (final n in _treeSource.near(p, range)) {
+      if (n.kind != NodeKind.tree || (broadleaf && n.isPine)) continue;
+      final d = n.base.distanceToSquared(p);
+      if (d < beyond * beyond) continue;
+      if (d > bestD || !_world.treeStanding(n.id, _age)) continue;
+      bestD = d;
+      best = n;
+    }
+    return best?.base.clone();
+  }
+
   /// T: prende o apaga la antorcha (si tienes una).
   void toggleTorch() {
     if (!_torchOn && inventory.count(Items.antorcha) == 0) {
@@ -2857,7 +2897,9 @@ class CampController implements InventoryUiModel {
     }
     final name = hand.def.name;
     slotHint.value = hand.id == Items.antorcha
-        ? '$name  ·  Clic / T: ${_torchOn ? 'guardar' : 'prender'}'
+        ? _torchOn
+              ? '$name  ·  Clic / T: guardar  ·  Clic mirando al pasto: prenderlo'
+              : '$name  ·  Clic / T: prender'
         : name;
     _slotHintUntil = _clock + slotHintSeconds;
   }

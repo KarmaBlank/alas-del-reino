@@ -6,6 +6,10 @@ enum SpellShape { fire, ice, water, zap, earth, heal, ward, wind }
 /// Cómo se ve un hechizo en sus cinco momentos (§18.31): la carga, el
 /// disparo, la estela y el impacto. Dart puro: los números y los topes;
 /// el color lo pone la vista.
+///
+/// §18.32: el impacto suma una cúpula del color que se infla ([dome]),
+/// las motas salen alargadas y cada elemento su forma: el rayo cae del
+/// cielo, el hielo brota en astillas, el agua salpica en columna.
 class SpellLook {
   const SpellLook(
     this.shape, {
@@ -14,6 +18,8 @@ class SpellLook {
     this.light = 0,
     this.lightTime = 0,
     this.motes = 14,
+    this.dome = 0.7,
+    this.domeTime = 0.4,
   });
 
   final SpellShape shape;
@@ -27,6 +33,21 @@ class SpellLook {
   /// Motas propias del elemento en el impacto.
   final int motes;
 
+  /// Radio al que se infla la cúpula del impacto (u) y cuánto tarda (s).
+  final double dome, domeTime;
+
+  /// Chispas de la forma propia del impacto: los tramos del rayo (7 y una
+  /// rama) y las astillas del hielo (7).
+  int get extra => switch (shape) {
+        SpellShape.zap => 8,
+        SpellShape.ice => 7,
+        _ => 0,
+      };
+
+  /// El círculo que se abre delante de la mano al soltar: radio (u) y
+  /// tiempo (s).
+  static const castRing = 0.22, castRingTime = 0.3;
+
   /// Chispas de la carga por segundo con la carga [c] (0–1).
   static double chargeRate(double c) => 12 + 18 * c.clamp(0.0, 1.0);
 
@@ -37,7 +58,7 @@ class SpellLook {
   /// Tope de chispas que suma un hechizo entero (carga de 1 s, disparo e
   /// impacto) sin contar el estallido de siempre (§18.31: ≤ 60).
   static int budget(SpellLook l) =>
-      (chargeRate(1)).ceil() + flashSparks + l.motes;
+      (chargeRate(1)).ceil() + flashSparks + l.motes + l.extra;
 
   /// Chispas del destello al soltar.
   static const flashSparks = 6;
@@ -62,15 +83,19 @@ class SpellLook {
 
   static const Map<String, SpellLook> _all = {
     Spells.fuego: SpellLook(SpellShape.fire,
-        ring: 1.3, ringTime: 0.45, light: 6, lightTime: 0.4, motes: 18),
+        ring: 1.3, ringTime: 0.45, light: 7, lightTime: 0.45, motes: 18,
+        dome: 0.9, domeTime: 0.4),
     Spells.hielo: SpellLook(SpellShape.ice,
-        ring: 1.0, ringTime: 0.4, light: 5, lightTime: 0.3, motes: 16),
+        ring: 1.0, ringTime: 0.4, light: 5, lightTime: 0.35, motes: 14,
+        dome: 0.6, domeTime: 0.3),
     Spells.agua: SpellLook(SpellShape.water,
-        ring: 1.6, ringTime: 0.55, light: 4, lightTime: 0.3, motes: 20),
+        ring: 1.6, ringTime: 0.55, light: 4, lightTime: 0.3, motes: 22,
+        dome: 0.8, domeTime: 0.45),
     Spells.rayo: SpellLook(SpellShape.zap,
-        ring: 0.9, ringTime: 0.25, light: 7, lightTime: 0.15, motes: 10),
+        ring: 0.9, ringTime: 0.3, light: 9, lightTime: 0.2, motes: 12,
+        dome: 0.55, domeTime: 0.22),
     Spells.tierra: SpellLook(SpellShape.earth,
-        ring: 2.0, ringTime: 0.6, motes: 20),
+        ring: 2.0, ringTime: 0.6, motes: 20, dome: 1.1, domeTime: 0.5),
     Spells.curar: SpellLook(SpellShape.heal,
         ring: 1.1, ringTime: 0.7, light: 4, lightTime: 0.5, motes: 18),
     Spells.sanar: SpellLook(SpellShape.heal,
@@ -79,8 +104,8 @@ class SpellLook {
         ring: 1.1, ringTime: 0.7, light: 4, lightTime: 0.5, motes: 18),
     Spells.aura: SpellLook(SpellShape.ward,
         ring: 1.1, ringTime: 0.7, light: 4, lightTime: 0.5, motes: 18),
-    Spells.impulso: SpellLook(SpellShape.wind, ring: 0.9, ringTime: 0.35,
-        motes: 10),
+    Spells.impulso: SpellLook(SpellShape.wind, ring: 1.1, ringTime: 0.4,
+        motes: 14, dome: 0.6, domeTime: 0.3),
     Spells.pasoFugaz: SpellLook(SpellShape.wind, ring: 0.9, ringTime: 0.35,
         motes: 10),
     Spells.caidaLenta: SpellLook(SpellShape.wind, ring: 0.9, ringTime: 0.35,

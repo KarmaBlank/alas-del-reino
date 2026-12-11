@@ -1,6 +1,7 @@
 import 'package:flutter_scene/scene.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
+import '../../combat/domain/gear_look.dart';
 import '../../flight/presentation/traveler_model.dart';
 import '../../mount/presentation/bird_model.dart';
 import '../domain/remote_player.dart';
@@ -61,6 +62,7 @@ class RemoteAvatar {
     if (!visible || !p.hasState) return;
 
     final riding = s.mounted || s.mounting;
+    _traveler.setGear(GearLook.of(p.armor, p.trinket));
     _traveler.update(s.rider, dt,
         riding: riding, birdSpeed: s.bird.body.speed.abs());
     _bird.update(s.bird, dt);

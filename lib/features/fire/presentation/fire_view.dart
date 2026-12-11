@@ -8,9 +8,9 @@ import '../data/fire_meshes.dart';
 import '../domain/fire_field.dart';
 
 /// Lo que se ve del fuego (`fuego.md` §3): las llamas de las celdas que
-/// arden y de las flechas encendidas (1 draw) y las manchas quemadas (1
-/// draw). Sin luz, sin sombra y fuera del reflejo del agua. Sin fuego,
-/// los nodos se esconden.
+/// arden y de las flechas encendidas (1 draw), el humo (1 draw) y las
+/// manchas quemadas (1 draw). Sin luz, sin sombra y fuera del reflejo del
+/// agua. Sin fuego, los nodos se esconden.
 class FireView {
   FireView() {
     _flames = InstancedMesh(
@@ -31,20 +31,34 @@ class FireView {
     for (var i = 0; i < maxScorch; i++) {
       _scorch.addInstance(_zero, color: vm.Vector4.zero());
     }
+    _smoke = InstancedMesh(
+      geometry: _geo(FireMeshes.smoke()),
+      material: UnlitMaterial()
+        ..alphaMode = AlphaMode.blend
+        ..baseColorFactor = vm.Vector4(1, 1, 1, 1),
+    );
+    for (var i = 0; i < maxSmoke; i++) {
+      _smoke.addInstance(_zero, color: vm.Vector4.zero());
+    }
     _flamesNode = _layer('fuego-llamas', _flames);
     _scorchNode = _layer('fuego-quemado', _scorch);
+    _smokeNode = _layer('fuego-humo', _smoke);
     root
       ..add(_scorchNode)
-      ..add(_flamesNode);
+      ..add(_flamesNode)
+      ..add(_smokeNode);
   }
 
   /// Llamas: las celdas ([FireField.maxActive]) y las flechas encendidas.
   static const maxFlames = FireField.maxActive + 48, maxScorch = 256;
+
+  /// Bocanadas de humo: una por cada celda que arde, hasta 48 (§18.32).
+  static const maxSmoke = 48;
   static final _zero = vm.Matrix4.zero();
 
   final Node root = Node(name: 'fuego');
-  late final InstancedMesh _flames, _scorch;
-  late final Node _flamesNode, _scorchNode;
+  late final InstancedMesh _flames, _scorch, _smoke;
+  late final Node _flamesNode, _scorchNode, _smokeNode;
   int _scorchStep = -1;
 
   static Node _layer(String name, InstancedMesh m) => Node(name: name)
@@ -66,11 +80,13 @@ class FireView {
   final vm.Vector4 _c = vm.Vector4.zero();
   static final vm.Vector3 _yAxis = vm.Vector3(0, 1, 0);
 
-  /// Alto y ancho de la llama de cada combustible (u).
+  /// Alto y ancho de la llama de cada combustible (u; el viajero mide
+  /// ~0,5 u). Algo más grandes que al principio, para que se lean entre
+  /// el pasto (`combate.md` §18.32).
   static (double, double) size(FireFuel f) => switch (f) {
-        FireFuel.grass => (0.45, 0.35),
-        FireFuel.dryGrass => (0.8, 0.5),
-        FireFuel.tree => (2.2, 0.9),
+        FireFuel.grass => (0.6, 0.45),
+        FireFuel.dryGrass => (0.95, 0.6),
+        FireFuel.tree => (2.6, 1.0),
         FireFuel.none => (0, 0),
       };
 
@@ -99,7 +115,7 @@ class FireView {
       final flick = 0.8 + 0.2 * math.sin(time * 17 + i);
       _q.setFrom(vm.Quaternion.fromTwoVectors(_yAxis, p.normalized()));
       _m.setFromTranslationRotationScale(
-          p, _q, vm.Vector3(0.05, 0.13 * flick, 0.05));
+          p, _q, vm.Vector3(0.07, 0.18 * flick, 0.07));
       _flames.setInstanceTransform(i, _m);
       _c.setValues(1, 1, 1, 1);
       _flames.setInstanceColor(i, _c);
@@ -110,11 +126,39 @@ class FireView {
       _flames.setInstanceTransform(i, _zero);
     }
     _flamesNode.visible = any;
+    _smokeAll(field, time);
     // Las manchas cambian solo a cada paso del fuego (4 por segundo).
     if (field.step != _scorchStep) {
       _scorchStep = field.step;
       _scorchAll(field);
     }
+  }
+
+  /// El humo: de cada celda que arde (hasta [maxSmoke]) sube una
+  /// bocanada que crece y se desvanece, cada una con su fase.
+  void _smokeAll(FireField field, double time) {
+    var i = 0;
+    for (final c in field.burning.values) {
+      if (i >= maxSmoke) break;
+      final (h, _) = size(c.fuel);
+      final up = c.center.normalized();
+      final phase = (time * 0.45 + (c.key % 101) / 101) % 1;
+      final rise = h * (0.9 + phase * 2.6);
+      final r = h * (0.18 + 0.4 * phase);
+      _q.setFrom(vm.Quaternion.fromTwoVectors(_yAxis, up));
+      _m.setFromTranslationRotationScale(
+          c.center + up * rise, _q, vm.Vector3.all(r));
+      _smoke.setInstanceTransform(i, _m);
+      final a = math.sqrt(c.strength) * (1 - phase) * math.min(1.0, phase * 6);
+      _c.setValues(0.32, 0.31, 0.3, 0.55 * a);
+      _smoke.setInstanceColor(i, _c);
+      i++;
+    }
+    final any = i > 0;
+    for (; i < maxSmoke; i++) {
+      _smoke.setInstanceTransform(i, _zero);
+    }
+    _smokeNode.visible = any;
   }
 
   void _scorchAll(FireField field) {
@@ -123,9 +167,9 @@ class FireView {
       final up = at.normalized();
       _q.setFrom(vm.Quaternion.fromTwoVectors(_yAxis, up));
       _m.setFromTranslationRotationScale(
-          at + up * 0.02, _q, vm.Vector3.all(FireField.cell * 0.75));
+          at + up * 0.03, _q, vm.Vector3.all(FireField.cell * 0.95));
       _scorch.setInstanceTransform(i, _m);
-      _c.setValues(0.05, 0.04, 0.035, 0.85 * dark);
+      _c.setValues(0.04, 0.035, 0.03, 0.95 * dark);
       _scorch.setInstanceColor(i, _c);
       i++;
     }
@@ -147,5 +191,8 @@ class FireView {
   }
 
   /// Draws de este cuadro (para el presupuesto).
-  int get draws => (_flamesNode.visible ? 1 : 0) + (_scorchNode.visible ? 1 : 0);
+  int get draws =>
+      (_flamesNode.visible ? 1 : 0) +
+      (_scorchNode.visible ? 1 : 0) +
+      (_smokeNode.visible ? 1 : 0);
 }

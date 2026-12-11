@@ -713,7 +713,9 @@ class _WorldPageState extends State<WorldPage> {
       ..burningArrows = (() => _combat.burningArrowTips);
     _combat
       ..fireSources = _fire.sourcesNear
-      ..igniteAt = _fire.ignite;
+      ..igniteAt = _fire.ignite
+      // Los lagos y canales de celdas paran las flechas (`water.md` §12).
+      ..cellWaterAt = ((p) => _liquid.levelAt(_liquid.cellAt(p)) > 0);
     // Ayudantes del establo en la granja (`granja.md` §9).
     _farm
       ..party = (() => _creatures.party)

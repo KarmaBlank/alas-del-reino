@@ -68,4 +68,22 @@ abstract final class FireMeshes {
     }
     return m;
   }
+
+  /// Una bocanada de humo: un poliedro de 8 caras de radio 1, gris claro
+  /// y algo transparente (el color de la instancia lo tiñe y lo apaga).
+  static FireArrays smoke() {
+    final m = FireArrays();
+    const c = [1.0, 1.0, 1.0, 1.0], e = [0.85, 0.85, 0.85, 0.7];
+    final top = m._v(0, 1, 0, c), bottom = m._v(0, -0.8, 0, e);
+    final ring = <int>[];
+    for (var k = 0; k < 4; k++) {
+      final a = k * math.pi / 2 + 0.4;
+      ring.add(m._v(math.cos(a), 0.1, math.sin(a), c));
+    }
+    for (var k = 0; k < 4; k++) {
+      final n = (k + 1) % 4;
+      m.idx.addAll([ring[k], top, ring[n], ring[n], bottom, ring[k]]);
+    }
+    return m;
+  }
 }

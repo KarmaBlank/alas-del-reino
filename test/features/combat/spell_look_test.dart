@@ -60,4 +60,31 @@ void main() {
     expect(l1, greaterThan(l0));
     expect(l1, lessThan(0.06));
   });
+
+  // §18.32: impactos que se leen.
+  test('cada impacto se infla en una cúpula visible y breve', () {
+    for (final s in Spells.all) {
+      final l = SpellLook.of(s.id);
+      if (l == null) continue;
+      expect(l.dome, inInclusiveRange(0.4, 1.2), reason: s.id);
+      expect(l.domeTime, inInclusiveRange(0.15, 0.6), reason: s.id);
+    }
+  });
+
+  test('el rayo cae en tramos y el hielo brota en astillas, dentro del tope',
+      () {
+    expect(SpellLook.of(Spells.rayo)!.extra, greaterThanOrEqualTo(6));
+    expect(SpellLook.of(Spells.hielo)!.extra, greaterThanOrEqualTo(5));
+    expect(SpellLook.of(Spells.fuego)!.extra, 0);
+    for (final s in Spells.all) {
+      final l = SpellLook.of(s.id);
+      if (l == null) continue;
+      expect(SpellLook.budget(l), lessThanOrEqualTo(60), reason: s.id);
+    }
+  });
+
+  test('al soltar se abre un círculo chico delante de la mano', () {
+    expect(SpellLook.castRing, inInclusiveRange(0.1, 0.4));
+    expect(SpellLook.castRingTime, inInclusiveRange(0.15, 0.5));
+  });
 }

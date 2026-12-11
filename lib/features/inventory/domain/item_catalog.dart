@@ -45,6 +45,9 @@ abstract final class Items {
   static const pedernal = 'pedernal';
   static const resina = 'resina';
 
+  /// Lo que deja un árbol quemado (`fuego.md` §7.1).
+  static const carbon = 'carbon';
+
   /// Lo que deja una planta que brilla (`scenery_v2.md` §21.2).
   static const broteLuz = 'brote_luz';
   static const cuerda = 'cuerda';
@@ -72,6 +75,7 @@ abstract final class Items {
     const ItemDef(piedra, 'Piedra', ItemKind.material),
     const ItemDef(pedernal, 'Pedernal', ItemKind.material),
     const ItemDef(resina, 'Resina', ItemKind.material),
+    const ItemDef(carbon, 'Carbón', ItemKind.material),
     const ItemDef(broteLuz, 'Brote de luz', ItemKind.material),
     const ItemDef(cuerda, 'Cuerda', ItemKind.material),
     const ItemDef(baya, 'Bayas', ItemKind.food),

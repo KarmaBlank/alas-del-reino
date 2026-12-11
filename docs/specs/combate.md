@@ -2770,8 +2770,10 @@ hacia arriba completamente, la línea sigue saliendo de frente».
   - **Tierra, arena o pasto:** cae y **queda tirada** como objeto suelto
     del mundo (`camp.dropAt`, el mensaje `soltar` de siempre). Se recoge
     igual que lo demás y viaja en el coop.
-  - **Agua** (el mar): **se hunde** con una salpicadura. Los lagos de
-    celdas (`water.md` §12) todavía no la paran.
+  - **Agua** (el mar o un lago de celdas, `water.md` §12): **se hunde**
+    con una salpicadura. Los lagos se miran con `cellWaterAt` en 4
+    muestras del tramo (`ArrowWater.firstWet`), así no los cruza de un
+    salto (§18.32).
   - **Los titanes** no cuentan como madera: sus formas se saltan.
 - **Flecha de fuego** (`fuego.md`): la que pasa cerca de una fogata o de
   una celda que arde se prende. Al caer, prende lo que arde y se
@@ -2833,8 +2835,7 @@ forma (`SpellLook`, `combat/domain/spell_look.dart`):
    - **3.ª persona:** motas del mundo (`FightZoneView.gather`) caen
      hacia la luz del cuerpo desde 0,4 u. Son unas 12 por segundo al
      empezar y 30 a carga plena.
-   - **Pendiente:** el coop no manda la carga, así que los demás todavía
-     no la ven.
+   - **Coop:** los demás ven la carga sobre tu mano (§18.33).
 3. **Disparo.**
    - Un destello en la mano: el núcleo grande y breve (0,12 s) más 6
      chispas.
@@ -2883,3 +2884,79 @@ forma (`SpellLook`, `combat/domain/spell_look.dart`):
 - `--foto-hechizos` saca cada hechizo activo en 1.ª persona en sus tres
   momentos: `<id>_carga`, `<id>_disparo` e `<id>_impacto`;
 - la bola de fuego, también en 3.ª persona.
+
+
+### 18.32 Fotos que encuadran lo suyo y hechizos más claros (pedido del dueño, 2026-12-10)
+
+El dueño: «a los hechizos ponles efectos más claros y más convincentes.
+Que se note que estás lanzando un hechizo». Además, en las fotos de
+`--foto-armas` la manga tapaba media pantalla y las de `--foto-flecha`
+no mostraban lo que nombraban.
+
+**Golpe de trabajo con la manga en su cono.**
+- El golpe de hacha o pico (`ChopSwing`) arma el brazo con
+  `HandView.swingArm` y le aplica `sleeveFix` como el reposo (§18.27).
+- La herramienta se corrige en la mano: la punta queda donde estaba.
+- `sleeve_test` recorre el golpe entero: el codo nunca sale del cono.
+
+**Fotos con pausa (`PhotoHold`).**
+- La captura llega 0,3–0,5 s después de `estado.txt`. Al escribirlo, el
+  combate y el guion quedan quietos 1,1 s: la foto muestra ese instante.
+
+**`--foto-flecha`, cada toma con lo suyo.**
+- Antes de empezar lleva al viajero fuera de la base de la prueba (en
+  su radio no arde nada): 8 u más allá del primer árbol a ≥ 40 u. Busca
+  el rumbo con menos piedras y troncos en los primeros 7 u y mira hacia
+  ahí todo el guion. Lo que pasa se anota en `notas.txt` y los fallos en
+  `errores.txt` (el guion ya no se queda quieto si algo falla).
+- `tiro_frente` y `flecha_fuego`: la flecha cruza de perfil a 0,75 u
+  frente a la cámara.
+- `tiro_arriba`, `tiro_arriba_cae`, `flecha_tirada`.
+- `fuego_prende`, `fuego_crece`, `fuego_lejos` y `quemado`, en 3.ª
+  persona desde atrás: el pasto prende en tres puntos en abanico.
+- `arbol`, `flecha_clavada` y `arbol_arde`: lleva al viajero a 2,5 u del
+  árbol de pie más cercano, de hoja ancha si hay (las ramas bajas del
+  pino tapan la flecha); la flecha sale desde 1,2 u al costado para
+  quedar clavada en diagonal, y después el árbol se prende.
+- La armadura va puesta (cota de escamas y un complemento): las tomas en
+  3.ª persona la muestran (§18.34).
+
+**Hechizos.** Además de §18.31:
+- **Al soltar:** un anillo de frente hacia la mira (0,22 u, 0,3 s).
+- **Al impactar:** anillo, **cúpula** (media esfera que se infla y se
+  desvanece, `FightZoneView.dome`, ≤ 4, 1 draw) y destello. Más, según
+  el elemento:
+  - **fuego:** estelas de brasas;
+  - **hielo:** astillas en punta y escarcha;
+  - **agua:** una columna que salpica;
+  - **rayo:** cae del cielo en zigzag con una rama
+    (`FightZoneView.lightning`), con destello grande y estelas; sin
+    blanco, pega en el suelo de la mira;
+  - **viento:** anillo doble y rachas.
+- Las chispas alargadas (`streaks`, `spikes`) se orientan por su eje.
+- **Presupuesto:** `SpellLook.budget` suma los extras (rayo 8, hielo 7)
+  y sigue bajo el tope; `spell_look_test` lo comprueba.
+- `--foto-hechizos` mira hacia la piedra o el tronco más cercano a
+  3,5–8 u (en campo abierto el hechizo se iba lejos) y saca el impacto
+  0,2 s después de que pega de verdad (respaldo a 3,6 s): el destello de
+  0,12 s ya pasó y se ven el anillo, la cúpula y las motas.
+- La cúpula es translúcida (alfa 0,45) y no sale en curar ni en guardar,
+  que caen sobre uno: tapaba toda la vista.
+
+### 18.33 La carga del hechizo se ve en coop (2026-12-10)
+
+- Mientras cargas, mandas `f7carga` cada 0,2 s con el hechizo y la
+  carga (`ChargeSender`).
+- Los demás (`RemoteCharges`) dibujan motas que se cierran en la mano de
+  tu viajero, con un destello cada 0,1 s. Sin mensaje en 0,7 s, se
+  olvida.
+- `remote_charge_test`.
+
+### 18.34 La armadura sobre el viajero (2026-12-10)
+
+- Lo puesto se ve en 3.ª persona (`GearLook.of`): peto o cota del tono
+  de la armadura, hombreras, cinturón, la capa del manto de plumas y el
+  dije del complemento. Son nodos del `TravelerModel` (`setGear`).
+- **Coop:** `f7equipo` con armadura y complemento al cambiar y cada 4 s;
+  cada avatar remoto se viste igual.
+- `gear_look_test`.

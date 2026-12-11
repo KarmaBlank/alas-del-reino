@@ -18,6 +18,7 @@ class Felled {
     required this.radius,
     required this.pine,
     this.stumpBroken = false,
+    this.burned = false,
     HitState? stumpHits,
     double? cutHeight,
   })  : stumpHits = stumpHits ?? HitState(),
@@ -32,6 +33,10 @@ class Felled {
   final double cutHeight;
   final bool pine;
   bool stumpBroken;
+
+  /// Se quemó (`fuego.md` §7.1): queda el fuste chamuscado y rebrota
+  /// igual que uno talado.
+  final bool burned;
   final HitState stumpHits;
 }
 
@@ -248,6 +253,19 @@ class WorldChanges implements NodeStateView {
           fall: _v(c['fd']),
         );
         _bump(l);
+      case 'quemado':
+        final n = _int(c['n']);
+        hits.remove(n);
+        felled[n] = Felled(
+          time: now,
+          base: _v(c['b']),
+          up: _v(c['u']),
+          height: _d(c['h']),
+          radius: _d(c['r']),
+          pine: c['p'] == true,
+          cutHeight: (c['ch'] as num?)?.toDouble(),
+          burned: true,
+        );
       case 'tocon':
         final f = felled[_int(c['n'])];
         f?.stumpHits.hit(_d(c['a']), _d(c['d']), now);
@@ -382,6 +400,7 @@ class WorldChanges implements NodeStateView {
                 'p': e.value.pine,
                 'roto': e.value.stumpBroken,
                 'ch': e.value.cutHeight,
+                if (e.value.burned) 'q': true,
                 'g': e.value.stumpHits.toJson(),
               },
         },
@@ -461,6 +480,7 @@ class WorldChanges implements NodeStateView {
         pine: f['p'] == true,
         stumpBroken: f['roto'] == true,
         cutHeight: (f['ch'] as num?)?.toDouble(),
+        burned: f['q'] == true,
         stumpHits: HitState.fromJson(((f['g'] as Map?) ?? const {}).cast()),
       );
     }

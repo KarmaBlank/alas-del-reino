@@ -775,7 +775,9 @@ class CampView {
       _logs.add(
           _stumpKey(e.key),
           vm.Matrix4.compose(f.base + f.up * (h / 2 - 0.01), _orient(f.up),
-              vm.Vector3(f.radius, h, f.radius)));
+              vm.Vector3(f.radius, h, f.radius)),
+          // El quemado, chamuscado (`fuego.md` §7.1).
+          color: f.burned ? vm.Vector4(0.16, 0.13, 0.11, 1) : null);
     }
   }
 

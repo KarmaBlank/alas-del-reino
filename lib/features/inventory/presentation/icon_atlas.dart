@@ -462,6 +462,13 @@ class IconAtlas {
         c.drawCircle(const Offset(32, 24), 14, _fill(const Color(0x5578E6D2)));
         _shape(c, _circle(const Offset(32, 24), 9, 7), const Color(0xFF9FF0DE),
             shade: const Color(0xFF6CCDB8));
+      case Items.carbon:
+        _shape(c, [const Offset(12, 42), const Offset(22, 20), const Offset(40, 18), const Offset(44, 40), const Offset(30, 50)],
+            const Color(0xFF2E2A28), shade: const Color(0xFF1C1918));
+        _shape(c, [const Offset(36, 48), const Offset(44, 30), const Offset(56, 36), const Offset(52, 52)],
+            const Color(0xFF3A3532), shade: const Color(0xFF23201E));
+        c.drawLine(const Offset(24, 24), const Offset(34, 22),
+            Paint()..color = const Color(0xFF6E6660)..strokeWidth = 2);
       case Items.resina:
         _shape(c, [const Offset(32, 8), const Offset(48, 38), const Offset(32, 56), const Offset(16, 38)],
             const Color(0xFFE79A2A), shade: const Color(0xFFC4741A));

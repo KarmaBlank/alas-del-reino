@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter_scene/scene.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
+import '../../combat/domain/gear_look.dart';
 import '../../mount/presentation/wing_spring.dart';
 import '../../player/domain/gait.dart';
 import '../../player/domain/roll_pose.dart';
@@ -109,8 +110,86 @@ class TravelerModel {
       _knees.add(knee);
     }
 
+    // Lo puesto (`combate.md` §18.34): escondido hasta [setGear].
+    _gearMat = mat(1, 1, 1);
+    _trimMat = mat(1, 1, 1);
+    final gold = mat(0.95, 0.72, 0.25)
+      ..emissiveFactor = vm.Vector4(0.35, 0.25, 0.06, 1);
+    _shell = Node(name: 'peto', mesh: capsule(0.0335, 0.041, _gearMat))
+      ..position = vm.Vector3(0, 0.046, 0.001)
+      ..scale = vm.Vector3(1.13, 1, 0.88)
+      ..visible = false;
+    for (final side in [-1.0, 1.0]) {
+      _pauldrons.add(Node(name: 'hombrera', mesh: sphere(0.0145, _trimMat))
+        ..position = vm.Vector3(side * 0.042, 0.075, 0)
+        ..scale = vm.Vector3(1.15, 0.7, 1.1)
+        ..visible = false);
+    }
+    _belt = Node(
+        name: 'cinturon',
+        mesh: Mesh(
+            TorusGeometry(
+                radius: 0.031,
+                tubeRadius: 0.0055,
+                radialSegments: 5,
+                tubularSegments: 10),
+            _trimMat))
+      ..position = vm.Vector3(0, 0.014, 0)
+      ..rotation = vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0), math.pi / 2)
+      ..scale = vm.Vector3(1.05, 0.85, 1)
+      ..visible = false;
+    // La capa cuelga de los hombros por la espalda, abierta abajo.
+    _cape = Node(name: 'capa')
+      ..position = vm.Vector3(0, 0.08, -0.028)
+      ..rotation = vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0), -0.18)
+      ..visible = false;
+    _cape.add(Node(mesh: box(0.072, 0.088, 0.005, _trimMat))
+      ..position = vm.Vector3(0, -0.044, 0));
+    _pendant = Node(name: 'dije', mesh: sphere(0.0065, gold))
+      ..position = vm.Vector3(0, 0.074, 0.028)
+      ..visible = false;
+    _torso
+      ..add(_shell)
+      ..add(_belt)
+      ..add(_cape)
+      ..add(_pendant);
+    for (final p in _pauldrons) {
+      _torso.add(p);
+    }
+
     root = Node(name: 'traveler')..add(_torso);
   }
+
+  late final PhysicallyBasedMaterial _gearMat, _trimMat;
+  late final Node _shell, _belt, _cape, _pendant;
+  final List<Node> _pauldrons = [];
+  GearLook _gear = GearLook.none;
+
+  /// Lo puesto se ve encima de la ropa (`combate.md` §18.34).
+  void setGear(GearLook g) {
+    if (g == _gear) return;
+    _gear = g;
+    void tint(PhysicallyBasedMaterial m, (double, double, double)? c) {
+      if (c == null) return;
+      final (r, gg, b) = c;
+      m
+        ..baseColorFactor = vm.Vector4(r, gg, b, 1)
+        ..emissiveFactor = vm.Vector4(r * 0.12, gg * 0.12, b * 0.12, 1);
+    }
+
+    tint(_gearMat, g.tone);
+    tint(_trimMat, g.trim);
+    _shell.visible = g.tone != null;
+    for (final p in _pauldrons) {
+      p.visible = g.pauldrons;
+    }
+    _belt.visible = g.belt;
+    _cape.visible = g.cape;
+    _pendant.visible = g.pendant;
+  }
+
+  /// Lo puesto que se ve ahora (para las pruebas).
+  GearLook get gear => _gear;
 
   late final Node root;
   late final Node _torso, _head;

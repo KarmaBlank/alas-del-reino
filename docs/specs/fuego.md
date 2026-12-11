@@ -96,8 +96,27 @@ Se apoya en:
 
 - **Fogatas colocadas** (`Items.fogata`), punto y radio 0,35.
 - **Celdas que arden**, centro y radio 0,5.
-- **Antorcha.** La de la mano no cuenta: con el arco la izquierda no
-  la lleva. Las antorchas de pared no existen aún.
+- **Antorcha prendida** (2026-12-10): la llama de la mano cuenta como
+  fuente (radio 0,25), así que prende flechas.
+  - Clic mirando al pasto (mirada ≥ 0,45 hacia abajo): prende el pasto
+    0,6 u delante.
+  - Tenerla 0,6 s contra un tronco prende el árbol.
+  - Las antorchas de pared no existen aún.
+
+- **Arreglo (2026-12-11):** el combustible del pasto se busca con la
+  dirección unitaria del punto (`sampler.sample(up)`), como el resto del
+  juego. Antes se pasaba el punto entero, el bioma salía cualquiera y el
+  pasto no prendía nunca; solo ardían los árboles. Lo mismo para el
+  suelo donde cae la flecha (`_arrowGroundKind`).
+
+### 5.1 Árboles quemados (2026-12-10)
+
+- Cuando se apaga una celda de árbol, quien manda en el mundo quema el
+  árbol de pie más cercano (≤ 0,9 u): pide `quemar`.
+- El árbol queda como **tocón chamuscado** (30 % de su alto, oscuro) y
+  suelta **carbón** (2–4, más si era alto). Rebrota como uno talado.
+- Viaja en el coop (`quemado`) y se guarda con el mundo (clave `q`).
+- `tree_burn_test`.
 
 ## 6. Coop (el dueño: «que se vea igual en coop», 2026-12-09)
 

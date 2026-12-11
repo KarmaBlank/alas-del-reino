@@ -606,6 +606,8 @@ abstract final class ResourceMeshes {
         return pebble(seed: 3);
       case Items.pedernal:
         return pebble(flint: true, seed: 5);
+      case Items.carbon:
+        return _tint(pebble(seed: 7), Vector3(0.16, 0.14, 0.13));
       case Items.resina:
         final m = MeshArrays()
           ..addAll(flame(),

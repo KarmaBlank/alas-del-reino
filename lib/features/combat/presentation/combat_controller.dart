@@ -50,6 +50,9 @@ import '../domain/melee.dart';
 import '../domain/mount_controls.dart';
 import '../domain/mount_guard.dart';
 import '../domain/mount_moves.dart';
+import '../../player/domain/traveler_body.dart';
+import '../domain/gear_look.dart';
+import '../domain/remote_charge.dart';
 import '../domain/spell_look.dart';
 import '../domain/spells.dart';
 import '../domain/surrender.dart';
@@ -63,6 +66,7 @@ import '../domain/weapons.dart';
 import '../domain/wild_strike.dart';
 import '../domain/wild_moves.dart';
 import 'arrow_photo.dart';
+import 'photo_hold.dart';
 import 'spell_photo.dart';
 import 'bow_photo.dart';
 import 'combat_hud.dart';
@@ -285,6 +289,10 @@ class CombatController implements DuelHost {
   /// punto, y prender el suelo donde cae una encendida (true si prendió).
   List<ArrowFire> Function(vm.Vector3 near, double r)? fireSources;
   bool Function(vm.Vector3 at)? igniteAt;
+
+  /// Si hay agua de celdas (lagos, canales, `water.md` §12) en un punto:
+  /// la flecha que entra se hunde (§18.30).
+  bool Function(vm.Vector3 p)? cellWaterAt;
 
   /// Tajos en curso (territoriales y nocturnas, §2.1), con la meta que se
   /// reusa cada cuadro.
@@ -675,11 +683,7 @@ class CombatController implements DuelHost {
       spellHand.cooldowns.clear();
       mana.value = Mana.max;
       game.health.value = game.health.tuning.max;
-      // La cámara: arriba del todo y de ahí a la altura del paso.
-      final flip = FollowCamera.invertY ? -1.0 : 1.0;
-      game
-        ..look(0, -1e5 * flip)
-        ..look(0, (shot.pitch + 1.45) / FollowCamera.sensitivity * flip);
+      _spellHeading ??= _photoTargetHeading() ?? _photoClearHeading();
       if (shot.third) {
         game.zoom(1);
       } else {
@@ -688,10 +692,20 @@ class CombatController implements DuelHost {
           ..zoom(-1);
       }
     });
+    // Cada cuadro (la cámara vuelve sola a su altura): de frente a campo
+    // abierto, sin una roca delante que tape el impacto (§18.32), y a la
+    // altura del paso.
+    final shot = SpellPhoto.current;
+    if (shot == null) return;
+    if (_spellHeading case final h?) _yawToward(h);
+    final flip = FollowCamera.invertY ? -1.0 : 1.0;
+    game
+      ..look(0, -1e5 * flip)
+      ..look(0, (shot.pitch + 1.45) / FollowCamera.sensitivity * flip);
   }
 
-  /// `--foto-flecha` (§18.30, `fuego.md`): la flecha con física, lo que
-  /// queda donde cae y el fuego.
+  /// `--foto-flecha` (§18.30, §18.32, `fuego.md`): la flecha con física,
+  /// lo que queda donde cae y el fuego, cada toma encuadrando lo suyo.
   void _arrowPhotoTick(double dt) {
     if (camp.hudVisible.value) camp.hudVisible.value = false;
     vm.Vector3 groundAhead(double k) {
@@ -699,10 +713,27 @@ class CombatController implements DuelHost {
       return d * game.flightWorld.surfaceRadius(d);
     }
 
-    void shootAt(vm.Vector3 target, double draw, {bool fire = false}) {
-      final eye = game.cameraPosition;
+    void shootAt(vm.Vector3 target, double draw,
+        {bool fire = false, double side = 0}) {
+      var eye = game.cameraPosition;
+      if (side != 0) {
+        final up = eye.normalized();
+        eye += _lookDir().cross(up).normalized() * side;
+      }
       final dir = (target - eye)..normalize();
       final a = arrows.shoot(eye + dir * shotStart, dir, draw);
+      a.burning = fire;
+    }
+
+    // Floja y de perfil: nace 0,45 u a la izquierda, 0,75 u delante, y
+    // cruza hacia la derecha (10 u/s: a la captura va por el centro).
+    void crossing({bool fire = false}) {
+      final eye = game.cameraPosition;
+      final up = eye.normalized();
+      final f = _lookDir();
+      final right = f.cross(up)..normalize();
+      final from = eye + f * 0.75 - right * 0.45 - up * 0.03;
+      final a = arrows.shoot(from, (right + up * 0.08)..normalize(), 0);
       a.burning = fire;
     }
 
@@ -717,35 +748,197 @@ class CombatController implements DuelHost {
         final slot = inv.bringToBar(CombatItems.arco,
             swapWith: () => camp.selected.value);
         if (slot != null) camp.select(slot);
+        // Lejos de la base de la prueba (radio de 16 a 64 u, más 2): ahí no
+        // arde nada (`fuego.md` §4). Va 8 u más allá del árbol más
+        // cercano fuera de ella, o 40 u por el rumbo libre.
+        final spawn = _myPos.clone();
+        final tree = camp.nearestTreeBase(spawn, 80, beyond: 40);
+        final out = tree == null
+            ? _photoClearHeading() * 40
+            : (tree - spawn) * ((tree.distanceTo(spawn) + 8) /
+                tree.distanceTo(spawn));
+        final there = (spawn + out)..normalize();
+        game.carry(there * (game.flightWorld.surfaceRadius(there) + 0.05) -
+            spawn);
+        ArrowPhoto.note('lejos de la base: ${out.length.toStringAsFixed(1)} u'
+            '${tree == null ? ' (sin árbol)' : ''}');
+        _photoHeading = _photoClearHeading();
+        // Con armadura puesta: las tomas en 3.ª persona la muestran (§18.34).
+        equipment
+          ..armor = CombatItems.cotaEscamas
+          ..trinket = CombatItems.trinkets.first;
       },
-      look: (l) {
-        switch (l) {
-          case PhotoLook.up:
-            game.look(0, -400);
-          case PhotoLook.down:
-            game.look(0, 400);
-          case PhotoLook.level:
-            break;
+      look: (step, start) {
+        if (start) {
+          game
+            ..zoom(-40)
+            ..zoom(-1);
+          // 3.ª persona, desde atrás y arriba, a ~3 u.
+          if (step.third) {
+            game
+              ..zoom(1)
+              ..zoom(8);
+          }
         }
+        // Cada cuadro, para que la cámara no vuelva sola detrás.
+        final eye = game.cameraPosition;
+        final up = eye.normalized();
+        final at = _photoTree;
+        var pitch = step.pitch;
+        vm.Vector3? want = _photoHeading;
+        if (at != null) {
+          final to = at - eye;
+          final rise = to.dot(up);
+          final flat = to - up * rise;
+          pitch = -math.atan2(rise, flat.length);
+          want = flat;
+        }
+        if (want != null) _yawToward(want);
+        final flip = FollowCamera.invertY ? -1.0 : 1.0;
+        game
+          ..look(0, -1e5 * flip)
+          ..look(0, (pitch + 1.45) / FollowCamera.sensitivity * flip);
       },
       act: (a) {
         switch (a) {
-          // De frente, floja: a la captura (~0,4 s) va a unos 7 u.
-          case PhotoAct.shoot:
-            _shoot(0.3);
+          case PhotoAct.crossing:
+            crossing();
+          case PhotoAct.crossingFire:
+            crossing(fire: true);
           case PhotoAct.shootUp:
             _shoot(1);
           case PhotoAct.shootGround:
-            shootAt(groundAhead(4), 0.5);
+            shootAt(groundAhead(1.6), 0.3);
           case PhotoAct.ignite:
-            igniteAt?.call(groundAhead(2.5));
+            // Tres puntos en abanico, lejos de piedras y troncos: el
+            // pasto prende en cada uno y se nota desde atrás.
+            var lit = 0;
+            for (final (k, side) in const [
+              (3.0, 0.0),
+              (3.6, -0.9),
+              (3.6, 0.9),
+            ]) {
+              final up = _myPos.normalized();
+              final f = _lookDir();
+              final right = f.cross(up)..normalize();
+              final d = (_myPos + f * k + right * side)..normalize();
+              final g = d * game.flightWorld.surfaceRadius(d);
+              if (igniteAt?.call(g) ?? false) lit++;
+            }
+            ArrowPhoto.note('fuego prendido en $lit de 3');
           case PhotoAct.shootFire:
-            shootAt(groundAhead(10), 0.25, fire: true);
+            shootAt(groundAhead(5.5), 0.3, fire: true);
+          case PhotoAct.goTree:
+            _photoTree = _photoGoTree();
+          case PhotoAct.shootTree:
+            // Desde el costado: clavada en diagonal se ve; de frente
+            // quedaba de punta.
+            if (_photoTree case final t?) shootAt(t, 0.6, side: -1.2);
+          case PhotoAct.igniteTree:
+            if (_photoTree case final t?) {
+              final lit = igniteAt?.call(t) ?? false;
+              ArrowPhoto.note('árbol prendido $lit');
+            }
           case PhotoAct.none:
             break;
         }
       },
     );
+  }
+
+  /// El rumbo de 16 con menos estorbo en los primeros 7 u (sin piedras ni
+  /// troncos delante): ahí cruza la flecha y prende el pasto.
+  vm.Vector3 _photoClearHeading() {
+    final me = _myPos;
+    final up = me.normalized();
+    final (a, b) = _basis(up);
+    vm.Vector3? best;
+    var bestGap = -1.0;
+    for (var i = 0; i < 16; i++) {
+      final t = i * math.pi / 8;
+      final dir = a * math.cos(t) + b * math.sin(t);
+      var gap = 8.0;
+      game.flightWorld.obstacles.forEachNear(me + dir * 4, 6, (o) {
+        final to = o.center - me;
+        final along = to.dot(dir);
+        if (along < 0 || along > 8) return;
+        final side = (to - dir * along - up * to.dot(up)).length;
+        if (side - o.radius - o.halfLength > 1.6) return;
+        gap = math.min(gap, along - o.radius);
+      });
+      if (gap > bestGap) {
+        bestGap = gap;
+        best = dir;
+      }
+    }
+    ArrowPhoto.note('rumbo libre ${bestGap.toStringAsFixed(1)} u');
+    return best ?? _lookDir();
+  }
+
+  /// Gira la cámara (solo el rumbo) hacia [want].
+  void _yawToward(vm.Vector3 want) {
+    final up = game.cameraPosition.normalized();
+    final h = _lookDir();
+    final w = want - up * want.dot(up);
+    if (w.length2 < 1e-8) return;
+    w.normalize();
+    final yaw = math.atan2(up.dot(h.cross(w)), h.dot(w));
+    if (yaw.abs() > 1e-3) game.look(yaw / FollowCamera.sensitivity, 0);
+  }
+
+  /// Hacia la piedra o el tronco más cercano a 3,5–8 u: el hechizo pega
+  /// ahí, cerca y a la vista (en campo abierto se iba lejos).
+  vm.Vector3? _photoTargetHeading() {
+    final me = _myPos;
+    final up = me.normalized();
+    vm.Vector3? best;
+    var bestD = double.infinity;
+    game.flightWorld.obstacles.forEachNear(me, 8, (o) {
+      final to = o.center - me;
+      final flat = to - up * to.dot(up);
+      final d = flat.length;
+      if (d < 3.5 || d > 8 || d >= bestD) return;
+      bestD = d;
+      best = flat..normalize();
+    });
+    ArrowPhoto.note('blanco de hechizos: '
+        '${best == null ? 'ninguno' : '${bestD.toStringAsFixed(1)} u'}');
+    return best;
+  }
+
+  /// Hacia dónde miran las fotos de hechizos.
+  vm.Vector3? _spellHeading;
+
+  /// Hacia dónde mira el guion de `--foto-flecha` sin árbol.
+  vm.Vector3? _photoHeading;
+
+  /// El tronco que mira el guion de `--foto-flecha` (§18.32).
+  vm.Vector3? _photoTree;
+
+  /// Lleva al viajero a 2,5 u del tronco más cercano (a ≤ 80 u) y
+  /// devuelve el punto del tronco a la altura de los ojos. null si no hay
+  /// árbol.
+  vm.Vector3? _photoGoTree() {
+    final me = _myPos;
+    // De hoja ancha si hay: las ramas bajas del pino tapan la flecha.
+    final best = camp.nearestTreeBase(me, 80, broadleaf: true) ??
+        camp.nearestTreeBase(me, 80);
+    ArrowPhoto.note(
+      'árbol ${best == null ? 'no hallado' : 'a ${best.distanceTo(me).toStringAsFixed(1)} u'}',
+    );
+    final trunk = best;
+    if (trunk == null) return null;
+    final w = game.flightWorld;
+    final tu = trunk.normalized();
+    final base = tu * w.surfaceRadius(tu);
+    var away = me - base;
+    away -= tu * away.dot(tu);
+    if (away.length2 < 1e-6) away = _basis(tu).$1;
+    away.normalize();
+    final spotDir = (base + away * 2.5)..normalize();
+    final spot = spotDir * (w.surfaceRadius(spotDir) + 0.05);
+    game.carry(spot - me);
+    return base + tu * 0.45;
   }
 
   /// F6 en `--prueba` (§4.8): una salvaje de tierra a 6 u delante que
@@ -1805,8 +1998,13 @@ class CombatController implements DuelHost {
     if (game.planetSeed == null) return;
     _clock += dt;
     if (BowPhoto.on) _photoTick(dt);
-    if (ArrowPhoto.on) _arrowPhotoTick(dt);
-    if (SpellPhoto.on) _spellPhotoTick(dt);
+    // Las fotos de flecha y hechizos (§18.32): en la pausa de cada
+    // captura ni el guion ni el combate avanzan.
+    if (!PhotoHold.on) {
+      if (ArrowPhoto.on) _arrowPhotoTick(dt);
+      if (SpellPhoto.on) _spellPhotoTick(dt);
+    }
+    dt = PhotoHold.pass(dt);
     game
       ..walkScale = _riding ? 1 : walkFactor
       ..fallScale = equipment.fallFactor;
@@ -1880,6 +2078,8 @@ class CombatController implements DuelHost {
     _recover(dt);
     _brote(dt);
     _net(dt);
+    _netCharge(dt);
+    _gear(dt);
     final w = Weapons.of(held);
     camp
       ..spellColor = spellColor(_chosen)
@@ -2640,8 +2840,9 @@ class CombatController implements DuelHost {
     if (w.isWater(dir) && w.seaRadius >= w.surfaceRadius(dir)) {
       return ArrowSurface.water;
     }
-    final p = dir * w.surfaceRadius(dir);
-    return switch (w.sampler.sample(p.x, p.y, p.z).biome) {
+    // El muestreador pide la dirección unitaria, no el punto.
+    final d = dir.normalized();
+    return switch (w.sampler.sample(d.x, d.y, d.z).biome) {
       Biome.rock || Biome.cliffs => ArrowSurface.stone,
       _ => ArrowSurface.soil,
     };
@@ -2650,14 +2851,26 @@ class CombatController implements DuelHost {
   /// Lo sólido del mundo en el tramo: piedras (se rompe), árboles y
   /// construcciones (se clava). Los titanes no: son criaturas.
   ArrowSolid? _arrowSolid(vm.Vector3 from, vm.Vector3 to) {
+    final water = _arrowCellWater(from, to);
     final hit = game.flightWorld.obstacles.firstAlong(from, to, 0.01);
-    if (hit == null) return null;
-    final k = hit.key;
-    if (k is (String, Object) && k.$1 == 'coloso') return null;
+    final k = hit?.key;
+    if (hit == null || (k is (String, Object) && k.$1 == 'coloso')) {
+      return water;
+    }
+    if (water != null && water.t < hit.t) return water;
     return (
       t: hit.t,
       surface: hit.rock ? ArrowSurface.stone : ArrowSurface.wood,
     );
+  }
+
+  /// El agua de celdas en el tramo (§18.30): el primero de
+  /// [ArrowWater.samples] puntos con agua, si el comienzo no la tenía.
+  ArrowSolid? _arrowCellWater(vm.Vector3 from, vm.Vector3 to) {
+    final wet = cellWaterAt;
+    if (wet == null) return null;
+    final t = ArrowWater.firstWet(from, to, wet);
+    return t == null ? null : (t: t, surface: ArrowSurface.water);
   }
 
   List<ArrowFire> _arrowFires() =>
@@ -3098,10 +3311,13 @@ class CombatController implements DuelHost {
         // Instantáneo: a lo que miras, hasta 18 u.
         final key = _aimedProp(eye, look, Spells.boltRange) ??
             creatures.aimedWild(eye, look, Spells.boltRange);
-        final at = (key == null
+        // Sin blanco, al suelo que marca la mira (§18.32), no al aire.
+        final aim = _aimDir();
+        final at =
+            (key == null
                 ? null
                 : _propCenter(key) ?? creatures.centerOf(key)) ??
-            eye + look * Spells.boltRange;
+            eye + aim * math.min(Spells.boltRange, _aimReach(eye, aim));
         view.bolt(hand, at, color, time: 0.06);
         view.bolt(hand, at, spellCore(s), time: 0.05);
         if (key != null) {
@@ -3141,9 +3357,17 @@ class CombatController implements DuelHost {
     _kick(side, lift);
     view
       ..flash(hand, spellCore(s), size: 0.22 + 0.14 * c.charge)
-      ..burst(hand, color,
-          scale: 0.45, life: 0.5, count: SpellLook.flashSparks)
-      ..trail(hand, color, size: 0.05);
+      ..burst(hand, color, scale: 0.45, life: 0.5, count: SpellLook.flashSparks)
+      ..trail(hand, color, size: 0.05)
+      // Un círculo del color que se abre delante de la mano, de frente a
+      // la vista (§18.32): se lee «estoy lanzando».
+      ..ring(
+        hand + _aimDir() * 0.15,
+        _aimDir(),
+        color,
+        radius: SpellLook.castRing * (1 + 0.6 * c.charge),
+        time: SpellLook.castRingTime,
+      );
     camp.castFlash();
     // Los que no viajan muestran su efecto donde caen (§18.31).
     switch (s.id) {
@@ -3193,30 +3417,96 @@ class CombatController implements DuelHost {
     view.gather(at, spellColor(_chosen), n: n);
   }
 
-  /// El impacto de [s] en [at] (§18.31): el anillo, las motas de su
-  /// elemento y una luz breve.
+  /// El impacto de [s] en [at] (§18.31, §18.32): el anillo, la cúpula
+  /// del color, la forma de su elemento y una luz breve.
   void _spellImpact(vm.Vector3 at, SpellDef s) {
+    SpellPhoto.impact();
     final look = SpellLook.of(s.id);
     if (look == null) return;
     final up = at.normalized();
     final color = spellColor(s), core = spellCore(s);
-    view.ring(at, up, color, radius: look.ring, time: look.ringTime);
+    view
+      ..ring(at, up, color, radius: look.ring, time: look.ringTime)
+      ..flash(at + up * 0.1, core, size: 0.18 + 0.12 * look.dome);
+    // La cúpula, solo lejos de uno: curar y guardar caen sobre ti y la
+    // cúpula tapaba toda la vista.
+    if (look.shape != SpellShape.heal && look.shape != SpellShape.ward) {
+      view.dome(at, up, color, radius: look.dome, time: look.domeTime);
+    }
     final n = look.motes;
     switch (look.shape) {
       case SpellShape.fire:
-        view.rise(at, up, vm.Vector3(1.4, 0.6, 0.1),
-            n: n, spread: 0.5, speed: 1.8, life: 0.9, size: 0.045);
+        // Brasas que saltan y suben, alargadas.
+        view.streaks(
+          at,
+          up,
+          vm.Vector3(1.6, 0.7, 0.15),
+          n: n,
+          speed: 3,
+          lift: 0.9,
+          fall: -0.6,
+          life: 0.8,
+          size: 0.03,
+          stretch: 3.5,
+        );
       case SpellShape.ice:
-        view.rise(at, up, vm.Vector3(0.85, 1.15, 1.4),
-            n: n, spread: 1.4, speed: 1.6, fall: 4, life: 0.6, size: 0.04);
-      case SpellShape.water:
-        view.rise(at, up, core,
-            n: n, spread: 0.8, speed: 2.6, fall: 7, life: 0.8, size: 0.045);
-      case SpellShape.zap:
+        // Astillas que brotan del suelo y un polvo de escarcha.
         view
-          ..flash(at, vm.Vector3(1.4, 1.4, 1.4), size: 0.6)
-          ..rise(at, up, core,
-              n: n, spread: 1.6, speed: 0.4, life: 0.3, size: 0.03);
+          ..spikes(
+            at,
+            up,
+            vm.Vector3(0.8, 1.1, 1.35),
+            n: look.extra,
+            length: 0.55,
+            life: 1.1,
+            size: 0.045,
+          )
+          ..streaks(
+            at,
+            up,
+            vm.Vector3(1.2, 1.4, 1.6),
+            n: n,
+            speed: 2,
+            lift: 0.4,
+            fall: 3,
+            life: 0.6,
+            size: 0.025,
+            stretch: 2.5,
+          );
+      case SpellShape.water:
+        // Una columna que salpica y cae en gotas.
+        view.streaks(
+          at,
+          up,
+          core,
+          n: n,
+          speed: 3.4,
+          lift: 2.2,
+          fall: 8,
+          life: 0.9,
+          size: 0.035,
+          stretch: 2.5,
+        );
+      case SpellShape.zap:
+        // Cae del cielo sobre el blanco y chisporrotea.
+        view
+          ..lightning(
+            at + up * 5 + _jitterOn(up, 0.8),
+            at,
+            vm.Vector3(1.6, 1.7, 2.0),
+          )
+          ..flash(at + up * 0.15, vm.Vector3(1.8, 1.8, 2.0), size: 0.25)
+          ..streaks(
+            at,
+            up,
+            core,
+            n: n,
+            speed: 3.5,
+            lift: 0.3,
+            life: 0.3,
+            size: 0.02,
+            stretch: 4,
+          );
       case SpellShape.earth:
         view.rise(at, up, vm.Vector3(0.62, 0.58, 0.5),
             n: n, spread: 1.0, speed: 0.9, fall: 1.5, life: 1.0, size: 0.08);
@@ -3224,13 +3514,38 @@ class CombatController implements DuelHost {
         view.rise(at, up, color,
             n: n, spread: 0.3, speed: 1.3, life: 1.2, size: 0.04);
       case SpellShape.wind:
-        view.rise(at, up, vm.Vector3(1.2, 1.4, 1.5),
-            n: n, spread: 0.9, speed: 1.6, life: 0.5, size: 0.035);
+        // Un remolino: dos anillos y rachas que suben girando.
+        view
+          ..ring(
+            at,
+            up,
+            vm.Vector3(1.3, 1.45, 1.55),
+            radius: look.ring * 0.6,
+            time: look.ringTime * 0.7,
+          )
+          ..streaks(
+            at,
+            up,
+            vm.Vector3(1.3, 1.45, 1.55),
+            n: n,
+            speed: 2.4,
+            lift: 1.2,
+            life: 0.5,
+            size: 0.025,
+            stretch: 4,
+          );
     }
     if (look.light > 0) {
       if (_spellLights.length >= 2) _spellLights.removeAt(0);
       _spellLights.add(_SpellLight(at.clone(), color, look.light, look.lightTime));
     }
+  }
+
+  /// Un desvío al azar de hasta [r] u en el plano de [up].
+  vm.Vector3 _jitterOn(vm.Vector3 up, double r) {
+    final (t, b) = _basis(up);
+    final a = (_clock * 7.31) % 1 * 2 * math.pi;
+    return (t * math.cos(a) + b * math.sin(a)) * r;
   }
 
   /// Las luces breves de los impactos (≤ 2, §18.31).
@@ -4222,6 +4537,77 @@ class CombatController implements DuelHost {
     if (list.isNotEmpty) s.sendGame(CombatNet.wilds([me.x, me.y, me.z], list));
   }
 
+  // Lo puesto sobre el viajero y en el coop (§18.34).
+  (String?, String?)? _gearSent;
+  double _gearAcc = 0;
+
+  /// Lo puesto se ve sobre mi viajero y viaja a los demás: al cambiar y,
+  /// por si alguien entró después, cada [gearResend] s.
+  void _gear(double dt) {
+    final now = (equipment.armor, equipment.trinket);
+    game.traveler.setGear(GearLook.of(now.$1, now.$2));
+    final s = coop.session;
+    if (s == null || s.players.isEmpty) {
+      _gearSent = null;
+      return;
+    }
+    _gearAcc += dt;
+    if (_gearSent == now && _gearAcc < gearResend) return;
+    _gearSent = now;
+    _gearAcc = 0;
+    s.sendGame(GearLook.message(now.$1, now.$2));
+  }
+
+  static const gearResend = 4.0;
+
+  // La carga de hechizo en el coop (§18.33).
+  final ChargeSender _chargeSender = ChargeSender();
+  final RemoteCharges remoteCharges = RemoteCharges();
+  final Map<int, double> _remoteGather = {}, _remoteOrb = {};
+
+  /// Manda mi carga y muestra la de los demás: motas que se juntan en su
+  /// mano y la luz que late, como la tuya en 3.ª persona.
+  void _netCharge(double dt) {
+    final s = coop.session;
+    if (s == null || s.players.isEmpty) return;
+    final m = _chargeSender.tick(
+      dt,
+      spellHand.charging ? _chosen?.id : null,
+      spellHand.charge,
+    );
+    if (m != null) s.sendGame(m);
+    final seen = <int>{};
+    for (final c in remoteCharges.active(_clock)) {
+      final p = s.players[c.from];
+      final spell = Spells.byId(c.spell);
+      if (p == null || spell == null) continue;
+      seen.add(c.from);
+      final r = p.view.rider;
+      final up = r.position.normalized();
+      final hand =
+          r.position +
+          up * TravelerBody.chestAboveCenter +
+          _flatLook(up, r.forward) * 0.16;
+      final color = spellColor(spell);
+      var due =
+          (_remoteGather[c.from] ?? 0) + dt * SpellLook.chargeRate(c.charge);
+      if (due >= 1) {
+        final n = due.floor();
+        due -= n;
+        view.gather(hand, color, n: n);
+      }
+      _remoteGather[c.from] = due;
+      var orb = (_remoteOrb[c.from] ?? 0) - dt;
+      if (orb <= 0) {
+        orb = 0.1;
+        view.flash(hand, spellCore(spell), size: 0.07 + 0.09 * c.charge);
+      }
+      _remoteOrb[c.from] = orb;
+    }
+    _remoteGather.removeWhere((k, _) => !seen.contains(k));
+    _remoteOrb.removeWhere((k, _) => !seen.contains(k));
+  }
+
   bool _onGame(int from, Map<String, Object?> d) {
     final k = d['k'];
     if (k is! String || !(k.startsWith('f6') || k.startsWith('f7'))) {
@@ -4234,6 +4620,16 @@ class CombatController implements DuelHost {
     Map<String, Object?>? map(String key) =>
         (d[key] as Map?)?.cast<String, Object?>();
     switch (k) {
+      case 'f7carga':
+        remoteCharges.apply(from, d, _clock);
+      case 'f7equipo':
+        final p = s.players[from];
+        if (p != null) {
+          final (armor, trinket) = GearLook.read(d);
+          p
+            ..armor = armor
+            ..trinket = trinket;
+        }
       case 'f7flecha' || 'f7flechafin' || 'f7recoge':
         _arrowMessage(from, k, d);
       case 'f7salv':

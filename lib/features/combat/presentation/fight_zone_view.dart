@@ -93,6 +93,18 @@ class FightZoneView {
       _rings.addInstance(_zero, color: vm.Vector4.zero());
       _rg.add(_Ring());
     }
+    // Cúpulas del impacto de los hechizos (§18.32): una media esfera que
+    // se infla y se apaga, del color del elemento.
+    _domes = InstancedMesh(
+      geometry: SphereGeometry(radius: 1, segments: 10, rings: 6),
+      material: UnlitMaterial()
+        ..alphaMode = AlphaMode.blend
+        ..baseColorFactor = vm.Vector4(1, 1, 1, 1),
+    );
+    for (var i = 0; i < maxDomes; i++) {
+      _domes.addInstance(_zero, color: vm.Vector4.zero());
+      _dm.add(_Ring());
+    }
     for (var i = 0; i < maxSparks; i++) {
       _sparks.addInstance(_zero, color: vm.Vector4.zero());
       _sp.add(_Spark());
@@ -107,25 +119,27 @@ class FightZoneView {
     _arrowsNode = _layer('flechas', _arrows);
     _trailsNode = _layer('estelas', _trails);
     _ringsNode = _layer('anillos', _rings);
+    _domesNode = _layer('cupulas', _domes);
     root
       ..add(_marksNode)
       ..add(_ringsNode)
+      ..add(_domesNode)
       ..add(_sparksNode)
       ..add(_arrowsNode)
       ..add(_trailsNode);
   }
 
   static const maxMarks = 12, maxSparks = 200, maxArrows = ArrowFlight.maxArrows;
-  static const maxRings = 8;
+  static const maxRings = 8, maxDomes = 4;
   static const maxWalls = 2;
   static final _zero = vm.Matrix4.zero();
 
   final Node root = Node(name: 'peleas');
-  late final InstancedMesh _marks, _sparks, _arrows, _trails, _rings;
+  late final InstancedMesh _marks, _sparks, _arrows, _trails, _rings, _domes;
   late final Node _marksNode, _sparksNode, _arrowsNode, _trailsNode,
-      _ringsNode;
-  final List<_Ring> _rg = [];
-  int _nextRing = 0;
+      _ringsNode, _domesNode;
+  final List<_Ring> _rg = [], _dm = [];
+  int _nextRing = 0, _nextDome = 0;
   final Map<int, _Wall> _walls = {};
   final List<_Spark> _sp = [];
   final List<_Arrow> _ar = [];
@@ -166,6 +180,8 @@ class FightZoneView {
     }
     return vm.Aabb3.minMax(min, max);
   }
+
+  static final vm.Vector3 _yUp = vm.Vector3(0, 1, 0);
 
   /// Gira +Y hacia [up].
   static vm.Quaternion _orient(vm.Vector3 up) =>
@@ -425,6 +441,132 @@ class FightZoneView {
       ..color.setFrom(color);
   }
 
+  /// La cúpula de un impacto (§18.32): media esfera en [at] (suelo de
+  /// normal [up]) que se infla hasta [radius] u en [time] s, achatada
+  /// × [squash] en su alto, y se apaga.
+  void dome(vm.Vector3 at, vm.Vector3 up, vm.Vector3 color,
+      {double radius = 1, double time = 0.4, double squash = 0.7}) {
+    final d = _dm[_nextDome];
+    _nextDome = (_nextDome + 1) % maxDomes;
+    d.pos.setFrom(at);
+    d.up.setFrom(up.normalized());
+    d.color.setFrom(color);
+    d
+      ..radius = radius
+      ..life = time
+      ..age = 0
+      ..squash = squash;
+  }
+
+  /// Chispas alargadas que salen de [at] en abanico (§18.32): brasas,
+  /// gotas, astillas. Se estiran × [stretch] por donde van; [lift] las
+  /// abre hacia [up] (0: en todas direcciones).
+  void streaks(vm.Vector3 at, vm.Vector3 up, vm.Vector3 color,
+      {int n = 12,
+      double speed = 2.5,
+      double lift = 0.6,
+      double fall = 0,
+      double life = 0.6,
+      double size = 0.035,
+      double stretch = 3}) {
+    final u = up.normalized();
+    for (var i = 0; i < n; i++) {
+      final s = _take();
+      final dir = _jitter(1);
+      if (dir.length2 < 1e-4) dir.setFrom(u);
+      dir
+        ..normalize()
+        ..addScaled(u, lift);
+      if (dir.dot(u) < 0.05) dir.addScaled(u, 0.05 - dir.dot(u));
+      dir.normalize();
+      s.pos.setFrom(at + dir * 0.05);
+      s.vel.setFrom(dir * speed * (0.6 + 0.4 * _rng.nextDouble()));
+      s.acc.setFrom(u * -fall);
+      s
+        ..life = life * (0.75 + 0.25 * _rng.nextDouble())
+        ..age = 0
+        ..size = size
+        ..stretch = stretch
+        ..color.setFrom(color);
+    }
+  }
+
+  /// Astillas quietas que brotan de [at] (el hielo, §18.32): [n] puntas
+  /// de [length] u, hacia arriba y abiertas, que crecen y se quedan
+  /// [life] s.
+  void spikes(vm.Vector3 at, vm.Vector3 up, vm.Vector3 color,
+      {int n = 7, double length = 0.5, double life = 1.0, double size = 0.05}) {
+    final u = up.normalized();
+    final (t, b) = _tangents(u);
+    for (var i = 0; i < n; i++) {
+      final s = _take();
+      final a = i * 2 * math.pi / n + _rng.nextDouble() * 0.5;
+      final open = 0.35 + 0.4 * _rng.nextDouble();
+      final dir = (u + (t * math.cos(a) + b * math.sin(a)) * open)
+        ..normalize();
+      final len = length * (0.6 + 0.4 * _rng.nextDouble());
+      s.pos.setFrom(at + dir * (len / 2));
+      s.vel.setZero();
+      s.axis.setFrom(dir);
+      s
+        ..life = life
+        ..age = 0
+        ..size = size
+        ..stretch = len / (2 * size)
+        ..color.setFrom(color);
+    }
+  }
+
+  /// Un rayo que cae de [from] a [to] (§18.32): un zigzag de [segments]
+  /// tramos finos y claros, breve, con una rama.
+  void lightning(vm.Vector3 from, vm.Vector3 to, vm.Vector3 color,
+      {int segments = 7, double width = 0.025, double life = 0.22}) {
+    final along = to - from;
+    final len = along.length;
+    if (len < 1e-4) return;
+    final dir = along / len;
+    final (t, b) = _tangents(dir);
+    final pts = <vm.Vector3>[from.clone()];
+    for (var i = 1; i < segments; i++) {
+      final k = i / segments;
+      final off = (t * (_rng.nextDouble() * 2 - 1) +
+              b * (_rng.nextDouble() * 2 - 1)) *
+          (len * 0.06);
+      pts.add(from + along * k + off);
+    }
+    pts.add(to.clone());
+    void seg(vm.Vector3 a, vm.Vector3 c, double w) {
+      final d = c - a;
+      final l = d.length;
+      if (l < 1e-4) return;
+      final s = _take();
+      s.pos.setFrom((a + c) * 0.5);
+      s.vel.setZero();
+      s.axis.setFrom(d / l);
+      s
+        ..life = life
+        ..age = 0
+        ..size = w
+        ..stretch = l / (2 * w)
+        ..near = 0.3
+        ..color.setFrom(color);
+    }
+
+    for (var i = 0; i < pts.length - 1; i++) {
+      seg(pts[i], pts[i + 1], width);
+    }
+    // Una rama corta desde el medio.
+    final mid = pts[segments ~/ 2];
+    seg(mid, mid + (dir + t * 0.8).normalized() * (len * 0.18), width * 0.7);
+  }
+
+  /// Dos tangentes de [n] (unitario).
+  static (vm.Vector3, vm.Vector3) _tangents(vm.Vector3 n) {
+    final a = n.x.abs() < 0.9 ? vm.Vector3(1, 0, 0) : vm.Vector3(0, 1, 0);
+    final t = n.cross(a)..normalize();
+    return (t, n.cross(t)..normalize());
+  }
+
   /// Chispas donde algo choca con la pared (lanzado desde fuera).
   void fizzle(vm.Vector3 at) => burst(at, vm.Vector3(1.6, 1.4, 0.9));
 
@@ -452,7 +594,9 @@ class FightZoneView {
     final s = _sp[_nextSpark];
     _nextSpark = (_nextSpark + 1) % maxSparks;
     s.near = 1;
+    s.stretch = 1;
     s.acc.setZero();
+    s.axis.setZero();
     return s;
   }
 
@@ -869,11 +1013,26 @@ class FightZoneView {
           .clamp(0.0, 1.0);
       final fade = math.min(1.0, math.min(t * 8, (1 - t) * 3)) * near;
       final sz = s.size * fade;
-      _m.setFromTranslationRotationScale(
-        s.pos,
-        vm.Quaternion.identity(),
-        vm.Vector3.all(sz),
-      );
+      if (s.stretch > 1) {
+        // Alargada por donde va (o por su eje, las quietas, §18.32).
+        final ax = s.axis.length2 > 0.5 ? s.axis : s.vel;
+        if (ax.length2 > 1e-8) {
+          _q.setFrom(vm.Quaternion.fromTwoVectors(_yUp, ax.normalized()));
+        } else {
+          _q.setValues(0, 0, 0, 1);
+        }
+        _m.setFromTranslationRotationScale(
+          s.pos,
+          _q,
+          vm.Vector3(sz, sz * s.stretch, sz),
+        );
+      } else {
+        _m.setFromTranslationRotationScale(
+          s.pos,
+          vm.Quaternion.identity(),
+          vm.Vector3.all(sz),
+        );
+      }
       _sparks.setInstanceTransform(i, _m);
       _c.setValues(s.color.x, s.color.y, s.color.z, fade);
       _sparks.setInstanceColor(i, _c);
@@ -948,6 +1107,33 @@ class FightZoneView {
       _rings.setInstanceColor(i, _c);
     }
     _ringsNode.visible = any;
+    var domes = false;
+    for (var i = 0; i < maxDomes; i++) {
+      final d = _dm[i];
+      if (d.life <= 0) continue;
+      d.age += dt;
+      if (d.age >= d.life) {
+        d.life = 0;
+        _domes.setInstanceTransform(i, _zero);
+        continue;
+      }
+      domes = true;
+      final t = d.age / d.life;
+      final open = 1 - (1 - t) * (1 - t);
+      final rad = math.max(0.02, d.radius * (0.35 + 0.65 * open));
+      _q.setFrom(_orient(d.up));
+      _m.setFromTranslationRotationScale(
+        d.pos,
+        _q,
+        vm.Vector3(rad, rad * d.squash, rad),
+      );
+      _domes.setInstanceTransform(i, _m);
+      // Translúcida: se lee el borde que se infla sin tapar el blanco.
+      final a = 0.45 * (1 - t * t);
+      _domes.setInstanceColor(
+          i, _c..setValues(d.color.x, d.color.y, d.color.z, a));
+    }
+    _domesNode.visible = domes;
   }
 
   /// Cuánto entra en lo que la clava (u, §18.17).
@@ -960,7 +1146,8 @@ class FightZoneView {
       (_sparksNode.visible ? 1 : 0) +
       (_arrowsNode.visible ? 1 : 0) +
       (_trailsNode.visible ? 1 : 0) +
-      (_ringsNode.visible ? 1 : 0);
+      (_ringsNode.visible ? 1 : 0) +
+      (_domesNode.visible ? 1 : 0);
 }
 
 class _Wall {
@@ -975,6 +1162,9 @@ class _Ring {
   final vm.Vector3 pos = vm.Vector3.zero(), up = vm.Vector3(0, 1, 0);
   final vm.Vector3 color = vm.Vector3.zero();
   double age = 0, life = 0, radius = 1;
+
+  /// Las cúpulas: cuánto se achatan en su alto.
+  double squash = 1;
 }
 
 class _Spark {
@@ -982,6 +1172,12 @@ class _Spark {
 
   /// Aceleración propia (las gotas que caen, §18.31); cero casi siempre.
   final vm.Vector3 acc = vm.Vector3.zero();
+
+  /// El eje de las alargadas quietas (astillas, rayo; cero: por donde va).
+  final vm.Vector3 axis = vm.Vector3.zero();
+
+  /// Cuánto se alarga por su eje (1: redonda, §18.32).
+  double stretch = 1;
   final vm.Vector3 color = vm.Vector3.zero();
   double age = 0, life = 0, size = 0;
 
