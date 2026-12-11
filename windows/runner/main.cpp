@@ -28,6 +28,29 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
 
   FlutterWindow window(project);
   Win32Window::Point origin(10, 10);
+  // Compilaciones de prueba (el exe corre desde `build\windows\`): abren en
+  // un monitor que no sea el principal, si hay, para no tapar al dueño. El
+  // juego instalado no se toca.
+  wchar_t exe_path[MAX_PATH];
+  ::GetModuleFileNameW(nullptr, exe_path, MAX_PATH);
+  if (wcsstr(exe_path, L"\\build\\windows\\") != nullptr) {
+    RECT other = {};
+    ::EnumDisplayMonitors(
+        nullptr, nullptr,
+        [](HMONITOR m, HDC, LPRECT, LPARAM out) -> BOOL {
+          MONITORINFO info = {sizeof(info)};
+          if (::GetMonitorInfoW(m, &info) &&
+              !(info.dwFlags & MONITORINFOF_PRIMARY)) {
+            *reinterpret_cast<RECT*>(out) = info.rcWork;
+            return FALSE;
+          }
+          return TRUE;
+        },
+        reinterpret_cast<LPARAM>(&other));
+    if (other.right > other.left) {
+      origin = Win32Window::Point(other.left + 40, other.top + 40);
+    }
+  }
   Win32Window::Size size(1280, 720);
   if (!window.Create(L"Worldloom", origin, size)) {
     return EXIT_FAILURE;
