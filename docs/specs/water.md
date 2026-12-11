@@ -144,12 +144,13 @@ Todo depende de que la **cámara** esté bajo el agua (con el fundido de
   motor).
 - **La superficie desde abajo** (`water.fmat`): **ventana de Snell**,
   ver §6.2.1 (la primera versión, un disco liso con anillo, se cambió).
-  - Los **lagos de montaña** (`lake.fmat`) hacen lo mismo que el mar
-    de §6.2.1: el cielo analítico y el sol refractados por los rizos
-    (× 2,5) dentro de la ventana, y afuera reflexión total con el color
-    del lago oscurecido. Casi opaco (0,97). Sin nubes: el lago no tiene
-    su reflejo. La niebla, el tinte y las cáusticas ya valían en los
-    lagos (`isWater` y `surfaceRadius` cuentan su nivel).
+  - Los **lagos de montaña** (`lake.fmat`) hacen la misma cuenta que
+    el mar (§6.2.1, tercera versión): rizos finos de abajo, cielo, nubes
+    (`CloudReflection`, que el lago tiene desde su espejo, §14) y sol
+    dentro de la ventana, y afuera reflexión total con el color del lago
+    oscurecido. Casi opaco (0,97). La niebla, el tinte y las cáusticas
+    ya valían en los lagos (`isWater` y `surfaceRadius` cuentan su
+    nivel).
 - **Sin nubes bajo el agua**: con la cámara sumergida (fundido > 0,5) la capa de
   nubes y sus rayos no se dibujan. Su pase va después del agua y sin la
   niebla submarina, y salían blancas delante del fondo (fotos de 939ad9f).
@@ -176,9 +177,10 @@ Todo depende de que la **cámara** esté bajo el agua (con el fundido de
   rama más en el terreno cercano. `--foto-nado` mide el raster a 3 u de
   hondo y flotando (`medidas.txt`); se mide en release antes de darlo por
   bueno (60 FPS en GTX 1060).
-- **Fotos**: `--foto-nado` suma las vistas 7–14: a 1, 3 y 5 u de hondo
-  al frente y mirando arriba (1.ª persona), a 3 u en 3.ª, y la cámara
-  cruzando la superficie.
+- **Fotos**: `--foto-nado` suma las vistas 7–15: a 1, 3 y 5 u de hondo
+  al frente y mirando arriba (1.ª persona), a 3 u en 3.ª, la cámara
+  cruzando la superficie y a 10 u mirando arriba (busca agua de ≥ 12 u;
+  si no hay, la salta). Mirando arriba mide el raster a 3, 5 y 10 u.
 
 ### 6.2.1 La superficie vista desde abajo (2026-12-09, segunda versión)
 
@@ -207,12 +209,50 @@ salir aparecían de golpe.
   (`waterRipples.touch`, fuerza 0,45). Las nubes de verdad vuelven a
   la mitad del fundido de 0,2 s; como bajo el agua ya se veían por la
   ventana, no «aparecen».
-- **Los lagos** (`lake.fmat`, de Clima) siguen con la ventana simple
-  (§6.2): el lago no lee la escena.
+- **Los lagos** (`lake.fmat`): la misma cuenta (ver §6.2 y la tercera
+  versión abajo).
 - **Costo**: la rama de abajo solo corre mirando la cara de atrás del
   agua (bajo el agua). Una refracción y dos muestras de nube por píxel,
   sin leer la escena. Se mide con `--foto-nado` (vistas 8, 10 y 12 a 1,
   3 y 5 u mirando arriba; 14 cruzando).
+
+#### 6.2.1.1 Tercera versión (2026-12-10, fotos de 7b04e9e)
+
+En las fotos de release (`--foto-nado` 8, 10 y 12, mirando arriba a 1, 3
+y 5 u) la ventana salía como una **lente azul gigante con borde liso**,
+«horrible»: la ventana era la de verdad, pero (1) el picado de arriba es
+largo (2,6–5,3 u) y a esa distancia la superficie es lisa, así que el
+borde quedaba perfecto como el de una burbuja; (2) la niebla del motor
+(exponencial, va después del shader) apagaba el cielo hasta el azul de
+la niebla; (3) las nubes casi no se veían.
+
+- **Rizos finos de abajo** (`UnderRipples`): cinco ondas cortas
+  (0,61; 0,37; 0,23; 0,14 y 0,09 u; pendiente 0,13 → 0,08) con las
+  crestas torcidas y la fuerza cambiando por zonas (si no, salía una
+  grilla de manchas iguales), en
+  coordenadas relativas a la cámara, cada una apagada entre 25 y 70
+  veces su largo de distancia (antes de ser más chica que un píxel) y
+  todo −45 % de 3 a 12 u. Se
+  suman a la marejada (× 2,5). Rompen el borde de la ventana en ondas y
+  hacen temblar el cielo de adentro, como el agua de verdad.
+- **Borde corto**: smoothstep 0–0,12 de lo alto del rayo afuera (antes
+  0,35): el borde lo dibujan los rizos, no un degradado ancho.
+- **Cielo claro**: el cielo de la ventana se aclara hacia blanco
+  (35 % en el cénit, 65 % en el borde; visto desde abajo es lo más claro
+  que hay), tinte suave (0,78; 0,95; 0,97), nubes con su cobertura
+  entera, sol más marcado (pow 700 × 2,5 + pow 60 × 0,35).
+- **Contra la niebla**: lo que se ve por la ventana se multiplica por
+  `exp(0,75 · densidad · distancia)` (tope × 8; la densidad es la de la
+  niebla del motor, `fog.params1.x`): la niebla le quita solo un cuarto
+  de lo que le quitaría y la ventana sigue siendo lo más claro mirando
+  arriba también a 5 u.
+- **Afuera**: el agua honda × 0,55, con crestas apenas más claras según
+  los rizos.
+- **Costo** (release, `--foto-nado`, raster medio del cuadro, RTX
+  5070): mirando arriba 1,23 ms a 3 u, 1,13 a 5 u y 1,20 a 10 u, contra
+  1,19 al frente a 3 u y 1,12 flotando: no se nota. La rama corre solo
+  en la cara de atrás. Fotos a 1, 5 y 10 u: techo claro que ondula, sol y
+  nubes en la ventana, borde roto, sin lente ni pared azul.
 
 ## 7. Rendimiento
 

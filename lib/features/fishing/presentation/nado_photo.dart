@@ -331,8 +331,10 @@ class NadoPhoto {
           _at = _clock;
         }
       case 10:
-        // Bajo el agua (`water.md` §6.2): agua de ≥ 7 u para bajar a 5.
-        final deep = _deepWater(w, rider.position, 7);
+        // Bajo el agua (`water.md` §6.2): agua de ≥ 12 u para bajar a 10
+        // (si no hay, ≥ 7 u y sin la vista a 10).
+        final deep = _deepWater(w, rider.position, 12) ??
+            _deepWater(w, rider.position, 7);
         if (deep == null) {
           _log('Sin agua de 7 u de hondo: sin vistas de hondura.');
           _write('estado.txt', 'fin');
@@ -347,7 +349,8 @@ class NadoPhoto {
         _at = _clock;
       case 11:
         // Las vistas: a 1, 3 y 5 u, al frente y mirando arriba (1.ª), y a
-        // 3 u en 3.ª persona; al final, la cámara cruzando la superficie.
+        // 3 u en 3.ª persona; la cámara cruzando la superficie y a 10 u
+        // mirando arriba.
         final views = _depthViews;
         if (_step >= views.length) {
           _phase = 12;
@@ -357,6 +360,12 @@ class NadoPhoto {
         final v = views[_step];
         final d = _deepDir!;
         final surface = w.surfaceRadius(d);
+        if (v.depth > surface - w.floorRadius(d) - 1) {
+          _log('${v.name}: el agua no es tan honda aquí; sin esta vista.');
+          _step++;
+          _at = _clock;
+          return true;
+        }
         // Quieto a esa hondura (los ojos a [v.depth] bajo el agua).
         final eyeUp = game.cameraPosition.length - rider.position.length;
         final eye = v.depth;
@@ -433,11 +442,12 @@ class NadoPhoto {
     (name: '7_hondo_1u_al_frente', depth: 1.0, pitch: 0.0, third: false, measure: false),
     (name: '8_hondo_1u_arriba', depth: 1.0, pitch: -0.9, third: false, measure: false),
     (name: '9_hondo_3u_al_frente', depth: 3.0, pitch: 0.0, third: false, measure: true),
-    (name: '10_hondo_3u_arriba', depth: 3.0, pitch: -0.9, third: false, measure: false),
+    (name: '10_hondo_3u_arriba', depth: 3.0, pitch: -0.9, third: false, measure: true),
     (name: '11_hondo_5u_al_frente', depth: 5.0, pitch: 0.0, third: false, measure: false),
-    (name: '12_hondo_5u_arriba', depth: 5.0, pitch: -0.9, third: false, measure: false),
+    (name: '12_hondo_5u_arriba', depth: 5.0, pitch: -0.9, third: false, measure: true),
     (name: '13_hondo_3u_3a_persona', depth: 3.0, pitch: 0.0, third: true, measure: false),
     (name: '14_cruzando_superficie', depth: 0.02, pitch: 0.0, third: false, measure: false),
+    (name: '15_hondo_10u_arriba', depth: 10.0, pitch: -0.9, third: false, measure: true),
   ];
 
   void _onTimings(List<ui.FrameTiming> list) {

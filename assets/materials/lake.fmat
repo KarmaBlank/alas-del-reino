@@ -198,6 +198,44 @@ fragment {
     return vec4(texture(planar_reflection, uv).rgb, inside);
   }
 
+  // Rizos finos vistos desde abajo (`water.md` §6.2.1, tercera versión;
+  // la misma cuenta que `water.fmat`).
+  // El picado de arriba es largo (2,6–5,3 u) y a 1–5 u de hondo la
+  // ventana de Snell salía lisa, con borde de lente: una burbuja gigante.
+  // Cinco ondas cortas (0,09–0,6 u) en coordenadas de la cámara (números
+  // chicos), cada una se apaga antes de ser más chica que un píxel.
+  // Devuelve la inclinación (en el plano de la superficie).
+  void UnderRipple(highp vec2 uv, vec2 d, float lambda, float slope,
+                   float speed, float dist, inout vec2 g) {
+    float fade = 1.0 - smoothstep(lambda * 25.0, lambda * 70.0, dist);
+    if (fade <= 0.0) return;
+    float k = 6.2831853 / lambda;
+    // Crestas torcidas y fuerza que cambia por zonas: con ondas rectas el
+    // borde de la ventana salía como una grilla de manchas iguales.
+    vec2 across = vec2(-d.y, d.x);
+    highp float a = k * dot(uv, d) - speed * material_params.time +
+        1.8 * sin(k * 0.29 * dot(uv, across) + material_params.time * 0.6);
+    float zone = 0.45 + 0.55 * sin(k * 0.11 * dot(uv, d + across) + lambda * 37.0);
+    g += d * (cos(a) * slope * fade * zone);
+  }
+
+  vec3 UnderRipples(highp vec3 p, vec3 up, float dist) {
+    vec3 ax = normalize(cross(up, abs(up.y) < 0.9 ? vec3(0.0, 1.0, 0.0)
+                                                  : vec3(1.0, 0.0, 0.0)));
+    vec3 ay = cross(up, ax);
+    highp vec3 q = p - floor(material_params.camera_pos / 64.0) * 64.0;
+    highp vec2 uv = vec2(dot(q, ax), dot(q, ay));
+    vec2 g = vec2(0.0);
+    UnderRipple(uv, vec2(0.8, 0.6), 0.61, 0.13, 2.1, dist, g);
+    UnderRipple(uv, vec2(-0.45, 0.89), 0.37, 0.13, 2.9, dist, g);
+    UnderRipple(uv, vec2(0.96, -0.28), 0.23, 0.12, 3.8, dist, g);
+    UnderRipple(uv, vec2(-0.71, -0.71), 0.14, 0.10, 4.9, dist, g);
+    UnderRipple(uv, vec2(0.2, -0.98), 0.09, 0.08, 6.3, dist, g);
+    // Lejos, más suave (a 5 u de hondo el borde está a ~7 u).
+    g *= 1.0 - 0.45 * smoothstep(3.0, 12.0, dist);
+    return ax * g.x + ay * g.y;
+  }
+
   void Surface(inout MaterialInputs material) {
     material.base_color = vec4(0.0, 0.0, 0.0, 1.0);
     material.normal = normalize(lake_up);
@@ -257,36 +295,43 @@ fragment {
     vec3 view = normalize(-q);
     float day = mix(0.18, 1.0, material_params.daylight);
     if (dot(view, up) < 0.0) {
-      // Desde abajo (`water.md` §6.2.1, como `water.fmat`): la
-      // superficie con el cielo refractado. El rayo que sube se dobla al
-      // salir al aire por la normal de los rizos (× 2,5): dentro de la
-      // ventana de Snell (~49°) el cielo y el sol, moviéndose; afuera,
-      // reflexión total, el agua honda del lago. Sin nubes (el lago no
-      // tiene su reflejo); casi opaca, como el mar.
+      // Desde abajo (`water.md` §6.2.1, la misma cuenta que `water.fmat`):
+      // el cielo, las nubes y el sol refractados por los rizos del lago
+      // más los rizos finos de abajo dentro de la ventana de Snell (~49°),
+      // con el borde roto; afuera, reflexión total, el agua honda del
+      // lago. Casi opaca, como el mar.
+      highp vec3 pw = GetWorldPosition();
+      float dist = length(q);
       vec3 inward = -up;
-      vec3 nw = normalize(inward + (n - inward * dot(n, inward)) * 2.5);
+      vec3 swell_tilt = (n - inward * dot(n, inward)) * 2.5;
+      vec3 fine = UnderRipples(pw, up, dist);
+      vec3 nw = normalize(inward + swell_tilt - fine);
       vec3 d_up = -view;
       vec3 out_dir = refract(d_up, nw, 1.33);
       float k_out = dot(out_dir, out_dir);
-      float window = k_out > 0.0
-          ? smoothstep(0.0, 0.35, dot(normalize(out_dir), up))
-          : 0.0;
       vec3 rd_air = k_out > 0.0 ? normalize(out_dir) : up;
       float rise_air = clamp(dot(rd_air, up), 0.0, 1.0);
+      float window = k_out > 0.0 ? smoothstep(0.0, 0.12, rise_air) : 0.0;
       vec3 sky_air = mix(material_params.sky_horizon,
                          material_params.sky_zenith,
-                         smoothstep(0.0, 0.7, sqrt(rise_air)));
+                         smoothstep(0.05, 0.9, rise_air));
+      sky_air = mix(sky_air, vec3(0.92, 0.97, 1.0), 0.35 + 0.3 * (1.0 - rise_air));
+      vec4 cl = CloudReflection(pw, rd_air, up);
+      sky_air = mix(sky_air, cl.rgb * (0.35 + 0.65 * day), cl.a);
       vec3 sun = material_params.sun_dir;
       float sun_up = smoothstep(-0.05, 0.25, dot(sun, up));
       float sd = max(dot(rd_air, sun), 0.0);
       sky_air += vec3(1.0, 0.96, 0.85) *
-          (pow(sd, 700.0) * 1.6 + pow(sd, 40.0) * 0.18) * sun_up *
+          (pow(sd, 700.0) * 2.5 + pow(sd, 60.0) * 0.35) * sun_up *
           material_params.daylight;
-      vec3 through = sky_air * vec3(0.62, 0.86, 0.88) * (0.25 + 0.75 * day);
-      vec3 mirror = material_params.shallow_color * day * 0.4;
-      mirror += material_params.shallow_color * day * 0.12 *
-          clamp(dot(n - inward * dot(n, inward), d_up) * 6.0 + 0.5, 0.0, 1.0);
-      vec3 under_col = mix(mirror, through, window * 0.92);
+      vec3 through = sky_air * vec3(0.78, 0.95, 0.97) * (0.2 + 0.8 * day);
+      // Lo que la niebla del motor le quitará (ver `water.fmat`).
+      float fog_k = fog.params0.y > 0.5 ? fog.params1.x : 0.0;
+      through *= min(exp(fog_k * dist * 0.75), 8.0);
+      vec3 mirror = material_params.shallow_color * day * 0.3;
+      mirror += material_params.shallow_color * day * 0.1 *
+          clamp(dot(swell_tilt * 0.4 + fine, d_up) * 4.0 + 0.5, 0.0, 1.0);
+      vec3 under_col = mix(mirror, through, window);
       return vec4(under_col, 0.97);
     }
     float ndv = clamp(dot(n, view), 0.0, 1.0);
