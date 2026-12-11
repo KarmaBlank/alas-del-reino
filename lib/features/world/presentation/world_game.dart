@@ -1480,6 +1480,10 @@ class WorldGame {
   /// cuesta (`--espejo`).
   bool lakeMirrorOff = false;
 
+  /// El agua del mar como antes de `water.md` §14.5 (sin los árboles de
+  /// la orilla en el reflejo ni el piso del Fresnel), para comparar.
+  bool seaMirrorOld = false;
+
   /// La vista a pie al bajarte del ave (true: 1.ª persona). El tráiler la
   /// pone en 3.ª antes de soltarse en el aire (`trailer.md` §3).
   set footFirstPerson(bool v) => _rideCamera.footFirstPerson = v;
@@ -1947,6 +1951,11 @@ class WorldGame {
     // El espejo de los lagos: fuera de Calidad Baja (`water.md` §14).
     _landmarks?.mirrorAllowed =
         qualityMode.value != QualityMode.low && !lakeMirrorOff;
+    // El mar y los lagos al nivel del mar con los árboles de la orilla y
+    // el piso del Fresnel (§14.5); Baja queda como antes.
+    final seaMirror = qualityMode.value != QualityMode.low && !seaMirrorOld;
+    _scenery?.reflectNearTrees = seaMirror;
+    _ocean?.mirrorFloor = seaMirror;
     _landmarks?.update(
       camera: _cameraPosition,
       dt: step,

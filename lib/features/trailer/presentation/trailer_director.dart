@@ -66,6 +66,17 @@ class TrailerDirector {
   /// (`water.md` §14) en un lago de montaña con monte al fondo.
   static bool mirrorTest = false;
 
+  /// `--espejo-mar`: la misma prueba en el agua quieta al nivel del mar
+  /// (la orilla del tráiler v2, `water.fmat`), comparando con el agua de
+  /// antes de `water.md` §14.5 en vez de sin espejo.
+  static bool seaTest = false;
+
+  void _mirrorOff(bool off) => seaTest
+      ? _game.seaMirrorOld = off
+      : _game.lakeMirrorOff = off;
+
+  String get _p => seaTest ? 'mar_' : '';
+
   static TrailerDirector? _run;
 
   static void start() {
@@ -224,7 +235,7 @@ class TrailerDirector {
       },
       radius: w.seaRadius,
     );
-    final view = mirrorTest
+    final view = mirrorTest && !seaTest
         ? _mountainLakeView(r.position.normalized())
         : finder.find(r.position.normalized());
     _note('Búsqueda del lago con montaña: ${watch.elapsedMilliseconds} ms.');
@@ -374,20 +385,21 @@ class TrailerDirector {
     _aimAt(_target(), pitch: 0.1, rate: 6);
     if (!_did1) {
       _did1 = true;
-      _note('Espejo de los lagos: ${_game.qualityMode.value.name}.');
+      _note('Espejo de ${seaTest ? 'el agua al nivel del mar' : 'los lagos'}: '
+          '${_game.qualityMode.value.name}.');
     }
     if (_t > 1.5 && _t < 5.5) {
       if (_raster == null) _measure('con espejo (calma)');
-      if (_t > 5.0) _shot('espejo_calma');
+      if (_t > 5.0) _shot('${_p}espejo_calma');
     } else if (_t >= 5.5 && _t < 6.5) {
       _measure(null);
-      _game.lakeMirrorOff = true;
+      _mirrorOff(true);
     } else if (_t >= 6.5 && _t < 10.5) {
-      if (_raster == null) _measure('sin espejo');
-      if (_t > 10.0) _shot('sin_espejo');
+      if (_raster == null) _measure(seaTest ? 'agua de antes' : 'sin espejo');
+      if (_t > 10.0) _shot(seaTest ? 'mar_antes' : 'sin_espejo');
     } else if (_t >= 10.5 && _t < 13.0) {
       _measure(null);
-      _game.lakeMirrorOff = false;
+      _mirrorOff(false);
       if (!_did2) {
         _did2 = true;
         _forceWeather(TrailerPlan.windyIntensity);
@@ -398,7 +410,7 @@ class TrailerDirector {
         _note('Viento sobre el lago: '
             '${(_game.weather?.now.wind ?? 0).toStringAsFixed(2)}.');
       }
-      if (_t > 16.5) _shot('espejo_viento');
+      if (_t > 16.5) _shot('${_p}espejo_viento');
     } else if (_t >= 17.0) {
       _measure(null);
       for (final e in _rasterBy.entries) {

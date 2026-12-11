@@ -106,6 +106,16 @@ class InstanceLayer {
   /// sacudida, `recursos.md` §5.7.1). Null: nada más.
   SceneryPresence? alsoScale;
 
+  /// Mete también el nivel 0 (el detallado, cerca) en el reflejo del agua
+  /// o lo saca (`water.md` §14.5): fuera de Calidad Baja los árboles de la
+  /// orilla se reflejan. Solo cambia la capa de los nodos.
+  set reflectNear(bool on) {
+    for (final s in _slots) {
+      if (s == null || s.lod != 0) continue;
+      s.node.layers = on ? kRenderLayerDefault : RenderLayers.clouds;
+    }
+  }
+
   /// Prototipo (de los registros) de la primera malla de [meshes].
   final int firstPrototype;
   final int _prototypes;

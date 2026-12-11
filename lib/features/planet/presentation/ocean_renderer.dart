@@ -175,6 +175,16 @@ class OceanRenderer {
   bool _computing = false;
   bool _disposed = false;
 
+  /// El piso del Fresnel con espejo en agua quieta (`water.md` §14.5);
+  /// apagado, el agua de antes (para comparar).
+  set mirrorFloor(bool on) {
+    if (on == _mirrorFloor) return;
+    _mirrorFloor = on;
+    _material.parameters.setFloat('mirror_floor', on ? 1 : 0);
+  }
+
+  bool _mirrorFloor = true;
+
   /// Las nubes que se reflejan: la misma capa que dibuja [CloudRenderer].
   void setClouds(CloudField field) {
     _material.parameters

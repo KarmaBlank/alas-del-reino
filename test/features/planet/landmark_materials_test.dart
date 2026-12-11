@@ -27,6 +27,16 @@ void main() {
   );
   final sceneShaders = _packageRoot('flutter_scene')?.resolve('shaders/');
 
+  test('el agua quieta del mar refleja también mirando hacia abajo '
+      '(water.md §14.5)', () {
+    final src = File('assets/materials/water.fmat').readAsStringSync();
+    // Se puede apagar para comparar, y el piso es 35 % en calma y 15 %
+    // con oleaje, solo donde hay captura del espejo.
+    expect(src, contains('name: mirror_floor, default: 1.0'));
+    expect(src, contains('mix(0.15, 0.35, calm_water)'));
+    expect(src, contains('float kf = mix(fresnel, mirror_k, planar.a);'));
+  });
+
   for (final path in _materials) {
     test('$path compila', () async {
       final compiled = compileFmat(

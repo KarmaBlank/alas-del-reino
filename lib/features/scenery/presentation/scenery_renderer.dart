@@ -324,6 +324,16 @@ class SceneryRenderer {
     }
   }
 
+  /// Los árboles cercanos también en el reflejo del agua (`water.md`
+  /// §14.5); en Calidad Baja, solo el nivel simple, como antes.
+  set reflectNearTrees(bool on) {
+    if (on == _reflectNear) return;
+    _reflectNear = on;
+    _trees.reflectNear = on;
+  }
+
+  bool _reflectNear = false;
+
   void setClouds(CloudField field) {
     for (final m in _materials) {
       setCloudShadowParams(m, field);

@@ -767,3 +767,40 @@ solo cielo, nubes y sol.
   `espejo_viento`; los ms de raster (media y p95) en `medidas.txt`.
 - Presupuesto: la captura a ½ resolución, **≤ 2 ms** de raster más que
   sin espejo; 60 FPS firmes en GTX 1060.
+
+### 14.5 El mar y los lagos al nivel del mar también (2026-12-10, pedido del dueño)
+
+El dueño seguía viendo que «el agua no estaba reflejando nada» en el mar
+y los lagos al nivel del mar (`water.fmat`, que ya tenía su espejo plano,
+§5). Dos causas:
+
+- **Los árboles de la orilla no entraban en la captura**: solo el nivel
+  simple (> 30 u) estaba en el reflejo (`scenery_v2.md` §13), así que los
+  árboles cercanos, justo los que se ven reflejados desde la orilla,
+  faltaban.
+- **El Fresnel de verdad sin piso**: mirando el agua a ~20° desde la
+  orilla, la reflexión era ~14 % y lo de abajo la tapaba.
+
+Cambios (fuera de Calidad Baja; Baja queda como antes):
+
+- **Árboles cercanos en el reflejo**: el nivel 0 de los árboles entra en
+  la capa del espejo (`SceneryRenderer.reflectNearTrees`). Son hasta 7
+  dibujos más en el pase de reflejo, solo con árboles a < 30 u de la
+  cámara, a ½ resolución, sin sombra. Matas, piedras y criaturas siguen
+  fuera («nada pequeño en el reflejo»).
+- **Piso del Fresnel con espejo**, como en los lagos de montaña (§14.2):
+  `max(fresnel, piso)` donde hay captura, con piso **35 %** en agua
+  quieta (marejada < 0,05: lagos, bahías) y **15 %** con oleaje (la
+  marejada ×(1 + 2 · tormenta) lo baja), y se apaga a 150–400 u. Lo de
+  abajo (color y fondo) se ve con 1 − ese valor.
+- **Olas**: el espejo sigue torcido por la normal de las olas y los rizos
+  (`reflection_distortion`), así que con viento se rompe; el Fresnel con
+  las olas de verdad decide el resto.
+- `mirror_floor` (1/0) y `WorldGame.seaMirrorOld` apagan lo nuevo para
+  comparar.
+
+**Medir**: `--video-trailer <carpeta> --fotos --espejo-mar` va a la orilla
+del tráiler v2 (agua quieta al nivel del mar con monte y bosque) y mide
+4 s en calma con lo nuevo, el agua de antes y con viento. Fotos
+`mar_espejo_calma`, `mar_antes`, `mar_espejo_viento`. Presupuesto:
+**≤ 0,5 ms** de GPU en una GTX 1060 sobre el agua de antes.

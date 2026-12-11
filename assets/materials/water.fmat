@@ -43,6 +43,9 @@ material {
     { type: float, name: daylight, default: 1.0 },
     { type: float, name: refraction_strength, default: 1.2 },
     { type: float, name: reflection_distortion, default: 0.6 },
+    // Piso del Fresnel con espejo (water.md §14.5): 1 encendido, 0 el
+    // agua de antes (para comparar).
+    { type: float, name: mirror_floor, default: 1.0 },
     // Las nubes en el reflejo (mismos valores que `clouds.fmat`).
     // x: radio de la base, y: radio de la cima, z: radio del mar, w: cobertura.
     { type: vec4, name: cloud_shell, default: [12550, 12670, 12500, 0.45] },
@@ -547,7 +550,16 @@ fragment {
     float rise = clamp(dot(rd, up), 0.0, 1.0);
     vec3 sky = mix(material_params.sky_horizon, material_params.sky_zenith,
                    smoothstep(0.0, 0.7, sqrt(rise)));
-    vec3 reflection = mix(sky * fresnel, planar.rgb * fresnel, planar.a);
+    // Agua quieta de acuarela (water.md §14.5): con espejo refleja al
+    // menos un 35 % en lagos y mar en calma y un 15 % con oleaje, también
+    // mirando hacia abajo desde la orilla (el Fresnel de verdad lo dejaba
+    // en ~14 % a 20° y el agua «no reflejaba nada»).
+    float calm_water = 1.0 - smoothstep(0.05, 0.6, swell_amount *
+        (1.0 + 2.0 * material_params.sea_weather.x));
+    float mirror_k = max(fresnel, material_params.mirror_floor *
+        mix(0.15, 0.35, calm_water) * (1.0 - smoothstep(150.0, 400.0, dist)));
+    float kf = mix(fresnel, mirror_k, planar.a);
+    vec3 reflection = mix(sky * fresnel, planar.rgb * mirror_k, planar.a);
     vec4 clouds = CloudReflection(GetWorldPosition(), rd, up);
     reflection = mix(reflection, clouds.rgb * fresnel, clouds.a * 0.85);
     // Con el Fresnel de verdad, una nube a 30° sobre el horizonte se
@@ -624,7 +636,7 @@ fragment {
     float caps = whitecap * smoothstep(0.55, 0.7, breakup2 + whitecap * 0.2);
     foam = max(foam, caps * 0.8);
 
-    vec3 color = (below + sss) * (1.0 - fresnel) + reflection + vec3(glint);
+    vec3 color = (below + sss) * (1.0 - kf) + reflection + vec3(glint);
     color = mix(color, clouds.rgb, cloud_mirror);
     color = mix(color, light * 0.95, foam * 0.85);
     // Muy lejos, el mar se funde con el cielo del horizonte: sin la línea
