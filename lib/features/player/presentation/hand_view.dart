@@ -1049,6 +1049,28 @@ class HandView {
         q;
   }
 
+  /// El brazo derecho en el golpe de trabajo (sin la manga corregida):
+  /// de la guardia al golpe según [raise], girado por el barrido [yaw] y,
+  /// de arriba abajo, cabeceado por [pitch].
+  static vm.Quaternion swingArm(double raise, double pitch, double yaw,
+      {bool overhead = false, bool tool = false}) {
+    final q = vm.Quaternion.copy(tool ? _toolGuardBase : _guardBase);
+    _slerp(
+        q,
+        overhead
+            ? (tool ? _toolStrikeDown : _armStrikeDown)
+            : (tool ? _toolStrike : _armStrike),
+        raise);
+    final turn = vm.Quaternion.axisAngle(_y, yaw);
+    return overhead
+        ? turn * vm.Quaternion.axisAngle(_x, -pitch) * q
+        : turn * q;
+  }
+
+  /// La herramienta de trabajo dentro del puño (para tests).
+  @visibleForTesting
+  static vm.Quaternion get toolInFist => _toolInFist;
+
   /// Largo visible de la hoja en la vista (u, ejes de la cámara).
   // La espada de la vista (0,113 de malla × 1,8 × handScale × 1,1, §18.26).
   static const viewBlade = 0.16 * depth;
@@ -1321,14 +1343,6 @@ class HandView {
       // cabeza arriba) al tajo (mango adelante, filo hacia la izquierda),
       // girado con el barrido. La herramienta va fija en el puño.
       final tool = _tool;
-      _q.setFrom(tool ? _toolGuardBase : _guardBase);
-      _slerp(
-          _q,
-          overhead
-              ? (tool ? _toolStrikeDown : _armStrikeDown)
-              : (tool ? _toolStrike : _armStrike),
-          raise);
-      _q2.setAxisAngle(_y, yaw);
       final inFist = tool ? _toolInFist : _itemInFist;
       _items[0].rotation = inFist;
       _thumbInside(0, 1);
@@ -1343,11 +1357,14 @@ class HandView {
         right.rotation = _q3 * _q2 * fixed;
         _items[0].rotation = fixed.conjugated() * arm * inFist;
         if (_hangs) _hang(right, eye);
-      } else if (overhead) {
-        _q3.setAxisAngle(_x, -pitch);
-        right.rotation = _q2 * _q3 * _q;
       } else {
-        right.rotation = _q2 * _q;
+        // El golpe de la herramienta, también con la manga en su cono
+        // (§18.32): sin esto, el martillo y el pico alzados llevaban el
+        // codo arriba y la manga tapaba media vista.
+        final arm = swingArm(raise, pitch, yaw, overhead: overhead, tool: tool);
+        final fixed = sleeveFix(arm) * arm;
+        right.rotation = fixed;
+        _items[0].rotation = fixed.conjugated() * arm * inFist;
       }
     }
 
