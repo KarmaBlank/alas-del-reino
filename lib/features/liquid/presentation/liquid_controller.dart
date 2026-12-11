@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter_scene/scene.dart';
@@ -6,9 +7,12 @@ import 'package:vector_math/vector_math.dart' as vm;
 import '../../../app/render_layers.dart';
 import '../../camp/data/camp_store.dart';
 import '../../camp/presentation/camp_controller.dart';
+import '../../combat/presentation/bow_photo.dart';
 import '../../coop/presentation/coop_controller.dart';
 import '../../digging/domain/dig_materials.dart';
 import '../../digging/domain/voxel_grid.dart';
+import '../../flight/presentation/follow_camera.dart';
+import '../../inventory/domain/item_catalog.dart';
 import '../../digging/presentation/dig_controller.dart';
 import '../../inventory/domain/inventory.dart';
 import '../../player/domain/traveler_body.dart';
@@ -20,6 +24,8 @@ import '../domain/bucket_rules.dart';
 import '../domain/float_sim.dart';
 import '../domain/liquid_items.dart';
 import '../domain/liquid_sim.dart';
+import 'pour_stream.dart';
+import 'wet_patches.dart';
 
 /// Lo que mira el balde: agua (de celdas o natural) o suelo con la celda
 /// de aire antes.
@@ -83,6 +89,13 @@ class LiquidController {
   final CampStore _store;
 
   final Node root = Node(name: 'agua-celdas');
+
+  /// Los chorros del balde (`water.md` §12.12).
+  late final PourStreams _streams = PourStreams(root);
+
+  /// La tierra mojada donde cayó el agua (`water.md` §12.12).
+  late final WetPatches _wet = WetPatches(root);
+  double _dripAt = 0;
 
   /// Un triángulo sin área frente a la cámara: compila el material al
   /// cargar (no al primer balde).
@@ -172,6 +185,8 @@ class LiquidController {
   /// inclina al echar (`combate.md` §18.28) y queda vacío en la mano.
   void emptied() {
     camp.pourHeld();
+    final hit = _aim();
+    if (hit != null) _pourStream(hit.at, () {});
     _swapHand(LiquidItems.balde);
   }
 
@@ -226,6 +241,7 @@ class LiquidController {
       ]);
     }
     _syncMeshes();
+    _stepStreams(dt);
     _drag(dt);
     _floatDrops(dt);
     _splashes();
@@ -273,6 +289,8 @@ class LiquidController {
   }
 
   void dispose() {
+    _streams.dispose();
+    _wet.dispose();
     if (_dirty) _save();
     camp.frameHooks.remove(_frame);
     dig.cellListeners.remove(_onCell);
@@ -659,7 +677,9 @@ class LiquidController {
   /// a tus pies. Lo que no cabe se derrama y se pierde.
   void _spill(LiquidSim s, _Aim? hit) {
     if (hit != null && hit.natural) {
-      game.waterRipples.touch(hit.at, 0.5, splash: true);
+      final at = hit.at;
+      _pourStream(
+          at, () => game.waterRipples.touch(at, 0.5, splash: true));
       return;
     }
     int cell;
@@ -677,13 +697,79 @@ class LiquidController {
               w.isWater(d) &&
               at.length < w.surfaceRadius(d))) {
         // Parado en el agua natural: vuelve a ella.
-        game.waterRipples.touch(at, 0.5, splash: true);
+        _pourStream(
+            at, () => game.waterRipples.touch(at, 0.5, splash: true));
         return;
       }
     }
-    final n = pour(cell, LiquidItems.bucket);
-    if (n > 0) coop.session?.sendGame(LiquidSim.bucketMessage(cell, n));
-    game.waterRipples.touch(at, 0.6, splash: true);
+    // Moja recién cuando el chorro llega (`water.md` §12.12): el charco
+    // nace donde cae el agua.
+    _pourStream(at, () {
+      if (!identical(_sim, s)) return;
+      final n = pour(cell, LiquidItems.bucket);
+      if (n > 0) coop.session?.sendGame(LiquidSim.bucketMessage(cell, n));
+      game.waterRipples.touch(at, 0.6, splash: true);
+      _wet.add(at, _clock);
+    });
+  }
+
+  /// El chorro de la boca del balde a [at]; [land] moja al llegar. Sin
+  /// boca a la vista (montado, nadando) moja enseguida.
+  void _pourStream(vm.Vector3 at, void Function() land) {
+    final m = camp.bucketMouth();
+    if (m == null || m.at.distanceTo(at) > 12) {
+      land();
+      return;
+    }
+    _streams.start(m.at, m.r, at, at.normalized(), onLand: land);
+  }
+
+  void _stepStreams(double dt) {
+    _photoPour();
+    if (_wet.count > 0) {
+      _wet.step(_clock,
+          surface: dig.surfaceAt,
+          wet: (p) {
+            final d = p.normalized();
+            final g = dig.surfaceAt(d);
+            return levelAt(cellAt(d * (g + 0.05))) > 0 ||
+                levelAt(cellAt(d * (g + 0.2))) > 0;
+          });
+    }
+    final mat = _material;
+    if (mat == null || _streams.count == 0) return;
+    _streams.step(dt, mat,
+        mouth: () => camp.bucketMouth()?.at,
+        hold: BowPhoto.pourTilt != null,
+        splash: (at) {
+          if (_clock - _dripAt < 0.08) return;
+          _dripAt = _clock;
+          game.waterRipples.touch(at, 0.35, splash: true);
+          camp.campView?.particles.chips(at, at.normalized(), at.normalized(),
+              color: vm.Vector3(0.75, 0.88, 1.0),
+              count: 4,
+              speed: 0.5,
+              size: 0.9);
+        });
+  }
+
+  /// `--foto-balde` (`water.md` §12.12): en los pasos «…echa» se echa de
+  /// verdad (el chorro queda a media caída para la foto); en «canal…», la
+  /// escena del canal.
+  String? _photoStep;
+  late final _PhotoScene _scene = _PhotoScene(this);
+  void _photoPour() {
+    if (!BowPhoto.bucket) return;
+    _scene.frame();
+    final n = BowPhoto.step;
+    if (n == _photoStep || BowPhoto.stepAge < 0.3) return;
+    _photoStep = n;
+    if (n == null) return;
+    _scene.enter(n);
+    if (!n.contains('echa')) return;
+    if (camp.inHand?.id != LiquidItems.baldeAgua) return;
+    final s = _sim;
+    if (s != null) _spill(s, _aim());
   }
 
   void _swapHand(String id) {
@@ -856,4 +942,89 @@ class _LiquidNode {
   final Node node;
   final double at;
   final List<vm.Vector3> feet;
+}
+
+/// Las escenas de `--foto-balde` que arman el agua (`water.md` §12.12):
+/// un canal cavado delante con un manantial en la punta y cosas que
+/// flotan y se van con la corriente. Solo para las fotos (con `--prueba`).
+class _PhotoScene {
+  _PhotoScene(this.c);
+  final LiquidController c;
+
+  vm.Vector3? _hold, _look;
+  int? _spring;
+  vm.Vector3? _springAt;
+  double _springClock = 0;
+
+  void frame() {
+    final game = c.game;
+    final rider = game.localState.rider;
+    final hold = _hold;
+    if (hold != null) {
+      rider.position.setFrom(hold);
+      rider.speed = 0;
+      rider.climb = 0;
+      rider.drift.setZero();
+    }
+    final look = _look;
+    if (look != null) {
+      // Girar hacia [look] (como `LakePhoto`); lo de arriba abajo lo pone
+      // `BowPhoto.pitch`.
+      final eye = game.cameraPosition;
+      final up = eye.normalized();
+      final f = look - eye;
+      final flat = f - up * f.dot(up);
+      if (flat.length2 > 1e-8) {
+        flat.normalize();
+        final h = game.cameraHeading;
+        final yaw = math.atan2(h.cross(flat).dot(up), h.dot(flat));
+        game.look(yaw * 0.3 / FollowCamera.sensitivity, 0);
+      }
+    }
+    // El manantial del canal: llena la zanja desde la punta.
+    final spring = _spring;
+    if (spring != null && c._clock - _springClock > 0.3) {
+      _springClock = c._clock;
+      c.pour(spring, LiquidItems.bucket);
+    }
+  }
+
+  void enter(String step) {
+    final game = c.game;
+    switch (step) {
+      case 'canal_cava':
+        _canal(game);
+      case 'canal':
+        final at = _springAt;
+        if (at != null) {
+          final up = at.normalized();
+          c.camp.dropAt(Items.palo, 1, at + up * 0.3);
+          c.camp.dropAt(Items.madera, 1, at + up * 0.5);
+        }
+    }
+  }
+
+  /// Una zanja de 6 u delante (picada como con el pico) con un pozo en la
+  /// punta, donde mana el agua.
+  void _canal(WorldGame game) {
+    final p = game.localState.rider.position.clone();
+    final up = p.normalized();
+    final f = game.cameraHeading.clone();
+    f.sub(up * f.dot(up));
+    if (f.length2 < 1e-8) return;
+    f.normalize();
+    vm.Vector3? head;
+    for (var i = 0; i <= 20; i++) {
+      final q = p + f * (1.4 + 0.3 * i);
+      final d = q.normalized();
+      final ground = c.dig.surfaceAt(d);
+      final at = d * (ground - 0.08);
+      c.dig.carveAt(at, radius: i == 0 ? 0.4 : 0.28);
+      if (i == 0) head = d * (ground - 0.15);
+    }
+    if (head == null) return;
+    _springAt = head;
+    _spring = c.cellAt(head);
+    _look = p + f * 4;
+  }
 }

@@ -484,11 +484,21 @@ abajo primero y luego por clave. Cada celda con agua:
   silencio, sin aviso ni mensaje. Que alcanza se sabe antes de sacar
   (`LiquidSim.reachable`, mira sin tocar).
 - **Lleno o vacío se ve**: el ícono de la barra tiene la boca oscura
-  (vacío) o azul con gotas (lleno). En la mano, el lleno lleva el agua
-  **a ras del borde**: un disco azul claro brillante (0,62 / 0,86 / 1,0,
-  tapa 0,78 / 0,94 / 1,0) apenas sobre la tapa del aro
-  (`ResourceMeshes.held`). Antes quedaba bajo esa tapa y no se veía
-  (2026-12-09, el dueño no notaba que estaba lleno).
+  (vacío) o azul con gotas (lleno). En la mano (1.ª y 3.ª persona) el
+  balde es **abierto** (2026-12-10, el dueño: «cuando se llena el balde…
+  tiene que también verse que está lleno»): paredes de afuera en duelas,
+  aro oscuro, paredes y fondo de adentro oscuros (vacío se lee de un
+  vistazo) y, lleno, **el agua adentro**, 0,005 bajo el borde
+  (`ResourceMeshes.bucketWaterAt`): un disco azul (borde 0,3 / 0,58 /
+  0,86, centro claro 0,62 / 0,84 / 1,0), nodo aparte (`agua-balde`) que
+  **chapotea un poco** (`BucketSlosh`): un péndulo amortiguado (1,7 Hz,
+  amortiguación 0,16, se calma en ~1 s) que queda nivelado con el mundo
+  y se ladea contra la aceleración de la mano (atan(a / g), tope 0,3
+  rad); nunca se aparta más de 0,22 rad del eje del balde (no atraviesa
+  las paredes al inclinarlo). Antes (2026-12-09) era un disco claro
+  pegado sobre la tapa opaca del aro y se veía gris. Lo prueban
+  `bucket_full_test` (caras hacia afuera y adentro, el agua cabe, el
+  chapoteo se ladea hacia atrás, se mece y se calma).
 - **En la mano** (`combate.md` §18.28, la mano es de Combate): colgado
   del asa, con la boca siempre hacia arriba en el mundo; al echar el agua
   (en el suelo o regando) se inclina hacia adelante
@@ -639,12 +649,59 @@ corriente». Dominio: `liquid/domain/float_sim.dart` (`FloatRules`,
   las flechas (`combate.md`) son de otras sesiones, y las hojas que caen
   al agua son de Clima; usan `FloatRules.step` con un `FloatBody` propio
   y `LiquidController.floatWater`.
-  La corriente de los ríos es del planeta o del clima. Foto de
-  `--foto-balde` con un canal en pendiente y un tronco arrastrado:
-  pendiente (`bow_photo.dart` es de Combate).
+  La corriente de los ríos es del planeta o del clima. La foto del
+  canal en `--foto-balde`: §12.12.
 - Pruebas: `float_sim_test.dart` (la corriente lo lleva, en agua quieta
   se mece, la piedra se hunde, la orilla lo frena, determinista).
 
+
+### 12.12 El chorro, el charco y la tierra mojada (2026-12-10, pedido del dueño)
+
+El dueño, con las fotos de 7b04e9e: el balde se inclinaba pero no caía
+agua ni quedaba charco. «El agua debería de poder tirar en cualquier
+lado… comportar como un líquido».
+
+- **Chorro** (`PourArc`, dominio; `PourStreams`, vista): al vaciar el
+  balde lleno sale un tubo de agua de la **boca que se ve** (la del balde
+  de la vista en 1.ª persona, la del cuerpo en 3.ª:
+  `CampController.bucketMouth`) hasta donde se echa. Asoma 0,14 s
+  después del clic (el balde ya pasó media inclinación), sale 0,6 s y
+  cae en una parábola (de lado parejo, de arriba abajo con s², g = 9
+  u/s²; tarda √(2 h / g) entre 0,12 y 0,6 s). La cola cae detrás: no se
+  corta de golpe. Grueso como la boca (× 0,7) arriba, 0,03 u abajo,
+  puntas afinadas. Material del agua de celdas como cascada (rayas de
+  espuma que bajan). 72 vértices, rehechos solo mientras se ve (< 1,4 s).
+- **Moja recién al llegar**: el agua entra a la simulación (o vuelve al
+  mar o al lago) cuando la punta del chorro toca, no al clic. Mientras el
+  chorro pega: gotas (`WaterRipples` con salpicón y 4 partículas azules
+  cada 0,08 s). Sin boca a la vista (montado, nadando) moja enseguida.
+- **Al mar, a un río o a un lago**: el chorro va al agua (hasta 8 u
+  desde la orilla) y salpica; siempre funciona (§12.4).
+- **En la huerta** (`granja.md` §4.4): el chorro va al cuadro que miras
+  y lo riega (5 × 5).
+- **El charco** es el de §12.2: se abre, escurre cuesta abajo y se seca
+  o se escurre en segundos.
+- **Tierra mojada** (`WetPatch`, `WetPatches`): donde cayó, el suelo
+  queda oscuro (mancha pegada al terreno, `GroundDecalMesh`, alfa 0,42,
+  tinte 0,1 / 0,12 / 0,13). Crece de 0,35 a 0,95 u en 2,5 s mientras el
+  charco se abre, sigue oscura mientras haya agua encima y se aclara en
+  25 s después (se absorbe). Entra con fundido de 0,2 s. Tope 24 manchas
+  (la más vieja se va).
+- **Coop**: el chorro y la mancha solo los ve quien echa (v1); el agua
+  viaja como siempre (`{"k":"balde"}`, al llegar el chorro).
+- **Rendimiento**: un chorro y unas manchas: < 0,05 ms de CPU, una
+  llamada de dibujo cada uno.
+- **Fotos** (`--foto-balde`): en los pasos «…echa» se echa de verdad
+  mirando un poco abajo (0,42 rad) y el chorro queda entero a media
+  caída para la foto; luego «charco» y «charco_3p» (0,6 rad abajo, con el
+  balde vacío). **Canal**: «canal_cava» pica una zanja de 6 u delante
+  (`DigController.carveAt`, 21 golpes, un pozo en la punta) y un
+  manantial echa un balde cada 0,3 s en la punta; «canal» tira un palo y
+  una madera al pozo; «canal_lleva», 3 s después, lo que flota se fue con
+  la corriente.
+- Pruebas: `pour_arc_test` (de la boca al suelo, cae cada vez más
+  parado, sale, cae entero y se corta por arriba, moja al llegar),
+  `wet_patch_test`.
 
 ## 13. Nenúfares (2026-12-09, pedido del dueño)
 

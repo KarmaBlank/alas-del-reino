@@ -407,6 +407,13 @@ class CampController implements InventoryUiModel {
   /// Al echar el agua del balde: se inclina un rato (§18.28).
   void pourHeld() => _bucket.pour();
 
+  /// La boca del balde que se ve (vista en 1.ª persona o cuerpo en 3.ª):
+  /// de ahí sale el chorro (`water.md` §12.12).
+  ({vm.Vector3 at, double r})? bucketMouth() =>
+      game.firstPersonAmount > 0.5
+          ? _hands?.hangMouthWorld()
+          : _bucket.mouthWorld();
+
   /// La mano de hechizos (`combate.md` §17.4): el color del hechizo
   /// elegido y si la Barrera está arriba. Los pone el combate.
   vm.Vector3 spellColor = vm.Vector3(0.7, 0.8, 1);
@@ -2178,6 +2185,8 @@ class CampController implements InventoryUiModel {
       _bodyWeapon?.hide();
     }
     // El balde cuelga del asa con la boca arriba (§18.28).
+    // El agua del balde lleno chapotea (`water.md` §12.4).
+    _view?.sloshBuckets(dt, _up);
     _bucket
       ..step(dt)
       ..body(t, held,

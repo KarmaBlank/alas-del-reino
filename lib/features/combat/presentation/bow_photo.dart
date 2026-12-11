@@ -50,6 +50,25 @@ abstract final class BowPhoto {
 
   static bool get on => dir != null;
 
+  /// El nombre del paso de ahora (null: no empezó o ya terminó).
+  static String? get step => _name;
+
+  /// Hace cuánto empezó el paso de ahora (s).
+  static double get stepAge => _shown < 0 ? 0 : _t - _startOf(_shown);
+
+  /// Lo que dura el paso [name] (s).
+  static double holdOf(String name) => hold;
+
+  /// Cuándo empieza el paso [i] (s desde que se abrió).
+  static double _startOf(int i) {
+    var t = warmUp;
+    final all = steps;
+    for (var k = 0; k < i && k < all.length; k++) {
+      t += holdOf(all[k].$1);
+    }
+    return t;
+  }
+
   static List<PhotoStep> get steps => bucket
       ? bucketSteps
       : ground
@@ -67,6 +86,18 @@ abstract final class BowPhoto {
   static bool get lookDown =>
       (ground && _shown >= 1) || (bucket && (_name?.contains('suelo') ?? false));
 
+  /// Con `--foto-balde`, en los pasos «…echa» y «charco…» la cámara mira
+  /// un poco abajo (rad; null: la del juego), para ver el chorro y el
+  /// charco (`water.md` §12.12).
+  static double? get pitch {
+    final n = _name;
+    if (!bucket || n == null) return null;
+    if (n.contains('echa')) return 0.42;
+    if (n.startsWith('charco')) return 0.6;
+    if (n.startsWith('canal')) return 0.5;
+    return null;
+  }
+
   /// La inclinación del balde que manda en las fotos (null: la del
   /// juego): a tope en los pasos «balde…echa» (`--foto-balde` y
   /// `--foto-armas`).
@@ -77,16 +108,25 @@ abstract final class BowPhoto {
         : null;
   }
 
-  /// `--foto-balde` (§18.28): el balde con la boca arriba al frente, lleno,
-  /// echando, en 3.ª persona y mirando al suelo (al final: la cámara se
-  /// queda abajo).
+  /// `--foto-balde` (§18.28, `water.md` §12.12): el balde con la boca
+  /// arriba al frente, lleno, echando de verdad (el chorro queda a media
+  /// caída), el charco que dejó, en 3.ª persona y mirando al suelo (al
+  /// final: la cámara se queda abajo).
   static final List<PhotoStep> bucketSteps = [
     ('inicio', LiquidItems.balde, null, null, false),
     ('balde_frente', LiquidItems.balde, null, null, false),
     ('balde_agua_frente', LiquidItems.baldeAgua, null, null, false),
     ('balde_agua_echa', LiquidItems.baldeAgua, null, null, false),
+    ('charco', LiquidItems.balde, null, null, false),
     ('balde_agua_3p', LiquidItems.baldeAgua, null, null, true),
     ('balde_agua_echa_3p', LiquidItems.baldeAgua, null, null, true),
+    ('charco_3p', LiquidItems.balde, null, null, true),
+    // El canal (`water.md` §12.12): se cava una zanja delante, un
+    // manantial la llena desde la punta y lo que se tira flota y se va con
+    // la corriente.
+    ('canal_cava', LiquidItems.balde, null, null, false),
+    ('canal', LiquidItems.balde, null, null, false),
+    ('canal_lleva', LiquidItems.balde, null, null, false),
     ('balde_agua_suelo', LiquidItems.baldeAgua, null, null, false),
     ('balde_suelo', LiquidItems.balde, null, null, false),
   ];
@@ -203,7 +243,11 @@ abstract final class BowPhoto {
     _t += dt;
     if (_t < warmUp) return;
     final all = steps;
-    final i = ((_t - warmUp) / hold).floor();
+    var i = 0;
+    for (var t = warmUp; i < all.length; i++) {
+      t += holdOf(all[i].$1);
+      if (_t < t) break;
+    }
     if (i >= all.length) {
       if (_shown != all.length) {
         _shown = all.length;
@@ -224,8 +268,9 @@ abstract final class BowPhoto {
       if (item != null) equip(item);
       thirdPerson(third);
       // La captura se saca a la mitad del paso (el cambio de cámara y
-      // el fundido ya terminaron).
-      Future<void>.delayed(const Duration(milliseconds: 1600), () {
+      // el fundido ya terminaron); en uno largo, al final.
+      final at = ((holdOf(name) - hold) * 1000).round() + 1600;
+      Future<void>.delayed(Duration(milliseconds: at), () {
         _write(name);
       });
     }

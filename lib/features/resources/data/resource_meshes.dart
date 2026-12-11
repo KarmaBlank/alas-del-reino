@@ -409,11 +409,11 @@ abstract final class ResourceMeshes {
         // Colgado del asa (`combate.md` §18.28): el puño en el origen, en
         // lo alto del asa; la boca hacia +Y y el balde debajo. La mano lo
         // gira para que la boca quede siempre arriba (`HangPose`).
-        _prism(m, Vector3(0, -bucketRim, 0), Vector3(0, -0.065, 0), 0.02, 8,
-            _wood, _bark);
-        // El aro de la boca, más oscuro.
-        _prism(m, Vector3(0, -bucketRim + 0.001, 0),
-            Vector3(0, -bucketRim - 0.004, 0), 0.0215, 8, _bark, _barkDark);
+        // Abierto (`water.md` §12.4, 2026-12-10): paredes por fuera y por
+        // dentro, fondo hondo y oscuro; el agua del lleno es un nodo
+        // aparte ([bucketWater]) que chapotea. Antes la tapa del aro era
+        // opaca y el lleno era un disco pegado encima.
+        _bucketTub(m);
         // El asa de metal: medio arco de un lado de la boca al otro.
         const n = 6;
         for (var k = 0; k < n; k++) {
@@ -424,15 +424,6 @@ abstract final class ResourceMeshes {
           }
 
           _prism(m, at(k), at(k + 1), 0.0012, 4, metal, metalDark);
-        }
-        if (id == LiquidItems.baldeAgua) {
-          // El agua a ras del borde, sobre la tapa del aro (que es
-          // opaca): azul clara y brillante, se lee lleno de un vistazo
-          // (`water.md` §12.4).
-          _prism(m, Vector3(0, -bucketRim + 0.0024, 0),
-              Vector3(0, -bucketRim + 0.0015, 0), 0.0195, 10,
-              Vector3(0.62, 0.86, 1.0), Vector3(0.5, 0.78, 0.98),
-              caps: Vector3(0.78, 0.94, 1.0));
         }
       case Items.cana:
         _prism(m, Vector3(0, 0.015, 0), Vector3(0, -0.16, 0), 0.0028, 5, _wood,
@@ -451,6 +442,73 @@ abstract final class ResourceMeshes {
             brass, brassDark);
       default:
         return null;
+    }
+    return m;
+  }
+
+  /// Del puño a la superficie del agua del balde lleno (malla de mano):
+  /// un poco bajo el borde, se ve desde casi cualquier ángulo.
+  static const bucketWaterAt = bucketRim + 0.005;
+
+  /// El radio de adentro del balde (malla de mano).
+  static const bucketInner = 0.0172;
+
+  /// El cuerpo del balde abierto: paredes de afuera (madera en duelas),
+  /// el aro oscuro de la boca, paredes de adentro y el fondo de adentro
+  /// más oscuros (se lee vacío de un vistazo) y la base.
+  static void _bucketTub(MeshArrays m) {
+    const sides = 8, ro = 0.02, ri = bucketInner, rr = 0.0215;
+    final top = -bucketRim, bottom = -0.065, floor = -0.06;
+    Vector3 ring(double r, int k, double y) {
+      final a = k * 2 * math.pi / sides;
+      return Vector3(r * math.cos(a), y, r * math.sin(a));
+    }
+
+    final inner = _bark * 0.55, innerDark = _barkDark * 0.6;
+    for (var k = 0; k < sides; k++) {
+      final k1 = (k + 1) % sides;
+      final shade = k.isEven ? _wood : _bark;
+      // Afuera.
+      m.tri(ring(ro, k, top), ring(ro, k1, bottom), ring(ro, k, bottom),
+          shade, shade, shade);
+      m.tri(ring(ro, k, top), ring(ro, k1, top), ring(ro, k1, bottom),
+          shade, shade, shade);
+      // El aro de la boca (banda de afuera y la tapa hasta adentro).
+      final ry = top + 0.001, rb = top - 0.004;
+      m.tri(ring(rr, k, ry), ring(rr, k1, rb), ring(rr, k, rb), _bark,
+          _bark, _bark);
+      m.tri(ring(rr, k, ry), ring(rr, k1, ry), ring(rr, k1, rb), _bark,
+          _bark, _bark);
+      m.tri(ring(rr, k, ry), ring(ri, k, ry), ring(ri, k1, ry), _barkDark,
+          _barkDark, _barkDark);
+      m.tri(ring(rr, k, ry), ring(ri, k1, ry), ring(rr, k1, ry), _barkDark,
+          _barkDark, _barkDark);
+      // Adentro (mirando al centro).
+      final ish = k.isEven ? inner : innerDark;
+      m.tri(ring(ri, k, ry), ring(ri, k, floor), ring(ri, k1, floor), ish,
+          ish, ish);
+      m.tri(ring(ri, k, ry), ring(ri, k1, floor), ring(ri, k1, ry), ish,
+          ish, ish);
+      // El fondo de adentro y la base.
+      m.tri(Vector3(0, floor, 0), ring(ri, k1, floor), ring(ri, k, floor),
+          innerDark, innerDark, innerDark);
+      m.tri(Vector3(0, bottom, 0), ring(ro, k, bottom), ring(ro, k1, bottom),
+          _barkDark, _barkDark, _barkDark);
+    }
+  }
+
+  /// El agua del balde lleno (`water.md` §12.4): un disco en el origen
+  /// (arriba +Y) que va en [bucketWaterAt] bajo el puño y se ladea solo
+  /// (chapoteo). Azul con un brillo claro al centro: se lee lleno.
+  static MeshArrays bucketWater() {
+    final m = MeshArrays();
+    const sides = 10, r = bucketInner - 0.0004;
+    final edge = Vector3(0.3, 0.58, 0.86), mid = Vector3(0.62, 0.84, 1.0);
+    for (var k = 0; k < sides; k++) {
+      final a0 = k * 2 * math.pi / sides, a1 = (k + 1) * 2 * math.pi / sides;
+      final p0 = Vector3(r * math.cos(a0), 0, r * math.sin(a0));
+      final p1 = Vector3(r * math.cos(a1), 0, r * math.sin(a1));
+      m.tri2(Vector3.zero(), p1, p0, mid, edge, edge);
     }
     return m;
   }

@@ -637,6 +637,8 @@ class CombatController implements DuelHost {
     if (camp.hudVisible.value) camp.hudVisible.value = false;
     // `--foto-mano`: mirando al suelo todo lo que deja la cámara (§18.27).
     if (BowPhoto.lookDown) game.look(0, 400);
+    final pitch = BowPhoto.pitch;
+    if (pitch != null) game.look(0, (pitch - game.lookPitch) * 150);
     BowPhoto.tick(
       dt,
       equip: (id) {

@@ -1095,6 +1095,18 @@ class HandView {
     return (grip, grip + dir * viewBlade);
   }
 
+  /// La boca del balde colgado en la vista (mundo) y su radio (u), para
+  /// el chorro (`water.md` §12.12); null si no cuelga nada a la vista.
+  ({vm.Vector3 at, double r})? hangMouthWorld() {
+    if (_shown < 0.5 || !_hangs || !_arms[0].visible) return null;
+    final slot = _items[0];
+    if (slot.children.isEmpty) return null;
+    final g = slot.children.first.globalTransform;
+    final at = g.transformed3(vm.Vector3(0, -ResourceMeshes.bucketRim, 0));
+    final rim = g.transformed3(vm.Vector3(0.02, -ResourceMeshes.bucketRim, 0));
+    return (at: at, r: rim.distanceTo(at));
+  }
+
   /// La hoja como se ve con la pose [w] (§18.8): las direcciones desde el
   /// ojo (ejes de la cámara: x derecha, y arriba, z adelante) de la mano
   /// y de la punta. La mano sigue la guardia más la pose (sin vaivén).

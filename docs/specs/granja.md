@@ -179,7 +179,8 @@ Las dos van en la mano derecha (herramienta, de a 1).
   huerta a tu alcance, el aviso dice «Clic  Regar la huerta con el
   balde», se marcan en verde las celdas aradas del cuadro de **5 × 5**
   (`PlotRules.bucketSquare`) y el clic las moja todas de una vez; el balde
-  queda vacío y la mano lo inclina al echar. Sin huerta en ese cuadro, el
+  queda vacío y la mano lo inclina al echar: el chorro cae al cuadro que
+  miras (`water.md` §12.12). Sin huerta en ese cuadro, el
   clic es del balde (lo vacía en el suelo). Así el balde y la regadera
   sirven los dos: la regadera rinde más (10 cargas de 3 × 3), el balde es
   un solo golpe grande. La granja muestra en su aviso lo que dice el

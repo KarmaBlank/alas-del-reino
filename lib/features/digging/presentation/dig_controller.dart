@@ -830,6 +830,12 @@ class DigController {
 
   // ── Operaciones y coop ─────────────────────────────────────────────
 
+  /// Pica una esfera de [radius] en [c] como un golpe del pico (viaja por
+  /// coop igual). Lo usan las fotos del agua (`water.md` §12.12).
+  void carveAt(vm.Vector3 c, {double radius = DigOps.carveRadius}) =>
+      _submit(DigOp.carve(c, radius: radius));
+
+
   void _submit(DigOp op) {
     final s = coop.session;
     if (s == null) {

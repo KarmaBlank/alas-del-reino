@@ -1,6 +1,7 @@
 import 'package:flutter_scene/scene.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
+import '../../resources/data/resource_meshes.dart';
 import '../domain/hang_pose.dart';
 import '../../flight/presentation/traveler_model.dart';
 
@@ -76,6 +77,17 @@ class HeldBucket {
     n
       ..rotation = elbow.conjugated() * world
       ..position = _handAt.clone();
+  }
+
+  /// La boca del balde del cuerpo (mundo) y su radio (u), para el chorro
+  /// (`water.md` §12.12); null si no cuelga del cuerpo.
+  ({vm.Vector3 at, double r})? mouthWorld() {
+    final n = _node;
+    if (n == null || _parent == null) return null;
+    final g = n.globalTransform;
+    final at = g.transformed3(vm.Vector3(0, -ResourceMeshes.bucketRim, 0));
+    final rim = g.transformed3(vm.Vector3(0.02, -ResourceMeshes.bucketRim, 0));
+    return (at: at, r: rim.distanceTo(at));
   }
 
   /// Lo quita del cuerpo (montado, 1.ª persona, otra cosa en la mano).

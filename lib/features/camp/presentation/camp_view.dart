@@ -11,6 +11,8 @@ import '../../inventory/domain/item_catalog.dart';
 import '../../mount/data/mesh_arrays.dart';
 import '../../player/domain/traveler_body.dart';
 import '../../resources/data/glow_meshes.dart';
+import '../../liquid/domain/bucket_slosh.dart';
+import '../../liquid/domain/liquid_items.dart';
 import '../../resources/data/resource_meshes.dart';
 import '../../resources/domain/chopping.dart';
 import '../../resources/domain/drop_fall.dart';
@@ -1195,10 +1197,52 @@ class CampView {
   Node? bodyItem(String id) => _bodyItems.putIfAbsent(id, () {
         final arrays = ResourceMeshes.held(id);
         if (arrays == null) return null;
-        return Node(name: 'cuerpo-$id', mesh: Mesh(_geo(arrays), _lit))
-          ..shadowCastingMode = ShadowCastingMode.off
-          ..layers = noReflection;
+        return _withBucketWater(
+            id,
+            Node(name: 'cuerpo-$id', mesh: Mesh(_geo(arrays), _lit))
+              ..shadowCastingMode = ShadowCastingMode.off
+              ..layers = noReflection);
       });
+
+  /// El agua de los baldes llenos (vista y cuerpo), con su chapoteo
+  /// (`water.md` §12.4).
+  final Map<Node, BucketSlosh> _bucketWaters = {};
+
+  Node _withBucketWater(String id, Node item) {
+    if (id != LiquidItems.baldeAgua) return item;
+    final w = Node(
+        name: 'agua-balde',
+        mesh: Mesh(_geo(ResourceMeshes.bucketWater()), _lit))
+      ..shadowCastingMode = ShadowCastingMode.off
+      ..layers = noReflection
+      ..position = vm.Vector3(0, -ResourceMeshes.bucketWaterAt, 0);
+    item.add(w);
+    _bucketWaters[w] = BucketSlosh();
+    return item;
+  }
+
+  /// Mueve el agua de los baldes llenos que se ven: chapotea con la mano
+  /// y queda casi nivelada con el mundo ([up]).
+  void sloshBuckets(double dt, vm.Vector3 up) {
+    for (final MapEntry(key: w, value: slosh) in _bucketWaters.entries) {
+      final item = w.parent;
+      if (item == null || item.parent == null) continue;
+      final g = item.globalTransform;
+      final cx = vm.Vector3(g[0], g[1], g[2]),
+          cy = vm.Vector3(g[4], g[5], g[6]),
+          cz = vm.Vector3(g[8], g[9], g[10]);
+      if (cx.length2 < 1e-14 || cy.length2 < 1e-14 || cz.length2 < 1e-14) {
+        continue;
+      }
+      cx.normalize();
+      cy.normalize();
+      cz.normalize();
+      slosh.step(dt, g.transformed3(vm.Vector3(0, -ResourceMeshes.bucketWaterAt, 0)), up);
+      final n = slosh.surfaceNormal(cy, up);
+      final local = vm.Vector3(n.dot(cx), n.dot(cy), n.dot(cz))..normalize();
+      w.rotation = vm.Quaternion.fromTwoVectors(vm.Vector3(0, 1, 0), local);
+    }
+  }
 
   /// El arco del cuerpo en 3.ª persona (`combate.md` §18.17): la madera
   /// con el agarre en el origen, la cuerda en dos tramos (cilindros de alto
@@ -1263,10 +1307,12 @@ class CampView {
   Node? heldView(String id) => _heldViews.putIfAbsent(id, () {
         final arrays = ResourceMeshes.held(id);
         if (arrays == null) return null;
-        return Node(name: 'vista-$id', mesh: Mesh(_geo(arrays), _lit))
-          ..shadowCastingMode = ShadowCastingMode.off
-          ..layers = noReflection
-          ..scale = vm.Vector3.all(TravelerBody.scale);
+        return _withBucketWater(
+            id,
+            Node(name: 'vista-$id', mesh: Mesh(_geo(arrays), _lit))
+              ..shadowCastingMode = ShadowCastingMode.off
+              ..layers = noReflection
+              ..scale = vm.Vector3.all(TravelerBody.scale));
       });
 
   void _buildTools() {
