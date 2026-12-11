@@ -56,8 +56,9 @@ abstract final class BowPhoto {
   /// Hace cuánto empezó el paso de ahora (s).
   static double get stepAge => _shown < 0 ? 0 : _t - _startOf(_shown);
 
-  /// Lo que dura el paso [name] (s).
-  static double holdOf(String name) => hold;
+  /// Lo que dura el paso [name] (s): el viaje al río espera a que cargue
+  /// el terreno de allá (`water.md` §12.13).
+  static double holdOf(String name) => name == 'rio_llega' ? 10 : hold;
 
   /// Cuándo empieza el paso [i] (s desde que se abrió).
   static double _startOf(int i) {
@@ -95,6 +96,7 @@ abstract final class BowPhoto {
     if (n.contains('echa')) return 0.42;
     if (n.startsWith('charco')) return 0.6;
     if (n.startsWith('canal')) return 0.5;
+    if (n.startsWith('rio')) return 0.35;
     return null;
   }
 
@@ -127,6 +129,11 @@ abstract final class BowPhoto {
     ('canal_cava', LiquidItems.balde, null, null, false),
     ('canal', LiquidItems.balde, null, null, false),
     ('canal_lleva', LiquidItems.balde, null, null, false),
+    // Un río de la semilla (§12.13): desde la orilla, lo que cae al agua
+    // baja con el río.
+    ('rio_llega', LiquidItems.balde, null, null, false),
+    ('rio', LiquidItems.balde, null, null, false),
+    ('rio_lleva', LiquidItems.balde, null, null, false),
     ('balde_agua_suelo', LiquidItems.baldeAgua, null, null, false),
     ('balde_suelo', LiquidItems.balde, null, null, false),
   ];

@@ -11,10 +11,12 @@ import '../../combat/presentation/bow_photo.dart';
 import '../../coop/presentation/coop_controller.dart';
 import '../../digging/domain/dig_materials.dart';
 import '../../digging/domain/voxel_grid.dart';
+import '../../flight/domain/flight_state.dart';
 import '../../flight/presentation/follow_camera.dart';
 import '../../inventory/domain/item_catalog.dart';
 import '../../digging/presentation/dig_controller.dart';
 import '../../inventory/domain/inventory.dart';
+import '../../planet/domain/river_current.dart';
 import '../../player/domain/traveler_body.dart';
 import '../../sky/domain/cloud_wake.dart';
 import '../../world/presentation/world_game.dart';
@@ -271,6 +273,13 @@ class LiquidController {
     final sim = LiquidSim(terrain)..isNear = _isNear;
     _terrain = terrain;
     _sim = sim;
+    // Los ríos de la semilla corren (`water.md` §12.13): lo que flota
+    // sigue su cauce. Si otra sesión puso su corriente, manda la suya.
+    if (naturalCurrent == null || _riverCurrent != null) {
+      final river = RiverCurrent(game.flightWorld.sampler);
+      _riverCurrent = river;
+      naturalCurrent = river.at;
+    }
     final d = _store.readJson(['mundos', '$seed', 'agua.json']);
     final s = coop.session;
     if (d != null && (s == null || s.isHost)) sim.loadJson(d);
@@ -435,6 +444,7 @@ class LiquidController {
   /// pone (el planeta o el clima); sin ella el mar, los lagos y los ríos
   /// están quietos y lo que flota solo se mece.
   vm.Vector3 Function(vm.Vector3 position)? naturalCurrent;
+  RiverCurrent? _riverCurrent;
 
   /// Los sueltos que están en el agua (por id), a paso fijo.
   final Map<int, FloatBody> _floats = {};
@@ -754,8 +764,8 @@ class LiquidController {
   }
 
   /// `--foto-balde` (`water.md` §12.12): en los pasos «…echa» se echa de
-  /// verdad (el chorro queda a media caída para la foto); en «canal…», la
-  /// escena del canal.
+  /// verdad (el chorro queda a media caída para la foto); en «canal…» y
+  /// «rio…», la escena del canal y la del río (§12.13).
   String? _photoStep;
   late final _PhotoScene _scene = _PhotoScene(this);
   void _photoPour() {
@@ -944,16 +954,17 @@ class _LiquidNode {
   final List<vm.Vector3> feet;
 }
 
-/// Las escenas de `--foto-balde` que arman el agua (`water.md` §12.12):
-/// un canal cavado delante con un manantial en la punta y cosas que
-/// flotan y se van con la corriente. Solo para las fotos (con `--prueba`).
+/// Las escenas de `--foto-balde` que arman el agua (`water.md` §12.12,
+/// §12.13): un canal cavado delante con un manantial en la punta y un río
+/// de la semilla visto desde la orilla, con cosas que flotan y se van con
+/// la corriente. Solo para las fotos (con `--prueba`).
 class _PhotoScene {
   _PhotoScene(this.c);
   final LiquidController c;
 
   vm.Vector3? _hold, _look;
   int? _spring;
-  vm.Vector3? _springAt;
+  vm.Vector3? _springAt, _river, _riverFlow;
   double _springClock = 0;
 
   void frame() {
@@ -1001,6 +1012,18 @@ class _PhotoScene {
           c.camp.dropAt(Items.palo, 1, at + up * 0.3);
           c.camp.dropAt(Items.madera, 1, at + up * 0.5);
         }
+      case 'rio_llega':
+        _spring = null;
+        _goToRiver(game);
+      case 'rio':
+        final r = _river, v = _riverFlow;
+        if (r != null && v != null) {
+          final up = r.normalized();
+          for (var k = 0; k < 3; k++) {
+            c.camp.dropAt(k.isEven ? Items.palo : Items.madera, 1,
+                r - v.normalized() * (2.5 + 1.2 * k) + up * 0.6);
+          }
+        }
     }
   }
 
@@ -1026,5 +1049,52 @@ class _PhotoScene {
     _springAt = head;
     _spring = c.cellAt(head);
     _look = p + f * 4;
+  }
+
+  /// Busca el río más cerca del inicio y se para en su orilla, mirando
+  /// el agua.
+  void _goToRiver(WorldGame game) {
+    final river = c._riverCurrent;
+    if (river == null) return;
+    final sampler = game.flightWorld.sampler;
+    final r = sampler.config.radius;
+    final start = game.localState.rider.position.normalized();
+    final helper = start.y.abs() < 0.9 ? vm.Vector3(0, 1, 0) : vm.Vector3(1, 0, 0);
+    final e1 = start.cross(helper)..normalize();
+    final e2 = start.cross(e1)..normalize();
+    for (var dist = 20.0; dist < 1500; dist += 15) {
+      final n = (dist / 6).ceil().clamp(8, 400);
+      for (var k = 0; k < n; k++) {
+        final a = 2 * math.pi * k / n;
+        final d = (start * r + (e1 * math.cos(a) + e2 * math.sin(a)) * dist)
+          ..normalize();
+        if (sampler.groundHeight(d.x, d.y, d.z) > -1.2) continue;
+        final v = river.at(d * r);
+        if (v.length2 < 0.25) continue;
+        // La orilla: de lado hasta que hay tierra seca.
+        final side = d.cross(v)..normalize();
+        vm.Vector3? bank;
+        for (var s = 0.5; s < 12; s += 0.5) {
+          final b = (d * r + side * s)..normalize();
+          if (sampler.groundHeight(b.x, b.y, b.z) > 0.25) {
+            bank = (d * r + side * (s + 1.0))..normalize();
+            break;
+          }
+        }
+        if (bank == null) continue;
+        final w = game.flightWorld;
+        final ground = math.max(w.floorRadius(bank), w.surfaceRadius(bank));
+        _hold = bank * ground;
+        final center = d * w.surfaceRadius(d);
+        _river = center;
+        _riverFlow = v;
+        _look = center + v.normalized() * 3;
+        final rider = game.localState.rider;
+        rider.mode = MotionMode.grounded;
+        final f = center - _hold!;
+        rider.forward = (f - bank * f.dot(bank))..normalize();
+        return;
+      }
+    }
   }
 }

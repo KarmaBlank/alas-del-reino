@@ -482,6 +482,10 @@ class WorldAtlas {
   hagan en un punto (descubrirlo, construir) lo guarda la feature que lo
   hace, con el `id`. En el coop todos tienen el mismo atlas; la versión
   entra en el saludo de la sala para no mezclar mundos distintos.
+- **Corriente de los ríos** (2026-12-10): `RiverCurrent` (`water.md`
+  §12.13) la saca de `climate` sin tocar el terreno: a lo largo del cero
+  de la rareza, hacia donde baja la continentalidad. Si los cauces
+  cambian (§21, ríos que bajan de lagos), `RiverCurrent` debe seguirlos.
 
 ## 15. Cómo se construye y se reparte entre isolates
 

@@ -628,9 +628,8 @@ corriente». Dominio: `liquid/domain/float_sim.dart` (`FloatRules`,
   hondura, también un charco) y si no la natural (mar, lagos, ríos); el
   fondo es lo sólido bajo las celdas o `floorRadius`. Corriente: la de
   las celdas (§12.3) y, en el agua natural,
-  `LiquidController.naturalCurrent`. Mientras nadie la ponga, el mar,
-  los lagos y los ríos están quietos (los ríos del terreno no tienen
-  pendiente ni sentido, `TerrainSampler`): lo que cae ahí se mece.
+  `LiquidController.naturalCurrent`: los ríos corren (§12.13); el mar y
+  los lagos están quietos y lo que cae ahí se mece.
 - **Entra al agua** el suelto que toca la superficie (a ≤ 0,06 u),
   mirado donde se ve (`CampView.dropShownAt`), a menos de 60 u de ti;
   salpica un poco. **Sale** cuando el agua se seca bajo él (un charco que
@@ -649,8 +648,8 @@ corriente». Dominio: `liquid/domain/float_sim.dart` (`FloatRules`,
   las flechas (`combate.md`) son de otras sesiones, y las hojas que caen
   al agua son de Clima; usan `FloatRules.step` con un `FloatBody` propio
   y `LiquidController.floatWater`.
-  La corriente de los ríos es del planeta o del clima. La foto del
-  canal en `--foto-balde`: §12.12.
+  La corriente de los ríos: §12.13. Fotos del canal y del río en
+  `--foto-balde`: §12.12.
 - Pruebas: `float_sim_test.dart` (la corriente lo lleva, en agua quieta
   se mece, la piedra se hunde, la orilla lo frena, determinista).
 
@@ -698,10 +697,42 @@ lado… comportar como un líquido».
   (`DigController.carveAt`, 21 golpes, un pozo en la punta) y un
   manantial echa un balde cada 0,3 s en la punta; «canal» tira un palo y
   una madera al pozo; «canal_lleva», 3 s después, lo que flota se fue con
-  la corriente.
+  la corriente. Luego el río (§12.13).
 - Pruebas: `pour_arc_test` (de la boca al suelo, cae cada vez más
   parado, sale, cae entero y se corta por arriba, moja al llegar),
   `wet_patch_test`.
+
+### 12.13 Los ríos corren (2026-12-10, pedido del dueño)
+
+«Que los ríos naturales tengan corriente y lo que flota siga su curso».
+Dominio: `planet/domain/river_current.dart` (`RiverCurrent`), que solo
+lee `TerrainSampler.climate` (no cambia el terreno; acordado con la
+sesión del mundo, `worldgen.md` §14).
+
+- Los cauces van por el **cero de la rareza** (`_height`): el río corre
+  a lo largo de esa línea, perpendicular a la pendiente de la rareza
+  (medida con diferencias centradas a 6 u), y **hacia donde baja la
+  continentalidad** (al mar).
+- **Rapidez** 0,9 u/s al centro del cauce, que se apaga hacia la orilla
+  (|rareza| / (ancho + 2/22), suave de 0,35 a 1). Cero en el mar y la
+  plataforma (continentalidad < 0,02) y fuera del cauce (los lagos de
+  llanura y de montaña quietos, salvo donde un río los cruza).
+- Lo engancha `LiquidController` en `naturalCurrent` al cargar el
+  planeta: **lo que flota sigue el río** (§12.11). El viajero no (nadar
+  en un río no arrastra, v1).
+- **Coste**: cinco `climate` por medida nueva (~0,1 ms); se guardan por
+  cuadrito de 1,5 u (hasta 8 192). Solo se pregunta por lo que flota.
+- **Falta**: la superficie del río todavía no muestra las vetas de la
+  corriente (es `water.fmat`, del mar); donde la continentalidad casi no
+  cambia el sentido puede invertirse a tramos y lo que flota se queda
+  quieto ahí.
+- **Fotos** (`--foto-balde`): «rio_llega» busca el río más cerca del
+  inicio y se para en su orilla mirando el agua (espera 10 s a que
+  cargue); «rio» tira tres cosas río arriba; «rio_lleva», 3 s después,
+  bajaron con el agua.
+- Pruebas: `river_current_test` (a lo largo del cauce, hacia el mar,
+  quieto en la orilla; en la semilla 42, siguiendo la corriente 30 u se
+  sigue en el río más del 80 % de los pasos; el mar sin corriente).
 
 ## 13. Nenúfares (2026-12-09, pedido del dueño)
 
