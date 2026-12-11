@@ -1067,10 +1067,13 @@ class FightZoneView {
       // `to` guarda la dirección; `t` el encogerse de la clavada. La
       // malla tiene la punta en el origen: en vuelo, en la posición; la
       // clavada entra [buried] u (la punta y un poco de astil).
-      final k = 1 - a.t.clamp(0.0, 1.0);
+      // La quieta (clavada o tirada) se dibuja [restScale] veces más
+      // grande: a tamaño real la tapaba el pasto (§18.32).
+      final rest = a.speed > 0 ? 1.0 : restScale;
+      final k = (1 - a.t.clamp(0.0, 1.0)) * rest;
       _q.setFrom(vm.Quaternion.fromTwoVectors(vm.Vector3(0, 0, 1), a.to));
       _m.setFromTranslationRotationScale(
-        a.speed > 0 ? a.from : a.from + a.to * buried,
+        a.speed > 0 ? a.from : a.from + a.to * (buried * rest),
         _q,
         vm.Vector3.all(k),
       );
@@ -1138,6 +1141,9 @@ class FightZoneView {
 
   /// Cuánto entra en lo que la clava (u, §18.17).
   static const buried = 0.04;
+
+  /// Cuánto más grande se ve la flecha quieta.
+  static const restScale = 1.5;
 
   /// Draws de este cuadro (para el presupuesto, §11).
   int get draws =>

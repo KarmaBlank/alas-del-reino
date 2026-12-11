@@ -30,15 +30,19 @@ enum PhotoAct {
 
   /// Una flecha al tronco del árbol.
   shootTree,
+
+  /// Lleva al viajero a un lugar cercano con poco pasto.
+  goLowGrass,
 }
 
 /// Un paso (`combate.md` §18.32): nombre de la captura, en 3.ª persona o
 /// no, cuánto mira hacia abajo (rad, − arriba; el árbol, si lo hay, lo
 /// mira derecho), qué se hace al empezar, a los cuántos s se captura y
-/// cuánto dura.
+/// cuánto dura. [close]: en 3.ª persona, lo más cerca posible.
 typedef ArrowPhotoStep = ({
   String name,
   bool third,
+  bool close,
   double pitch,
   PhotoAct act,
   double shotAt,
@@ -46,10 +50,11 @@ typedef ArrowPhotoStep = ({
 });
 
 ArrowPhotoStep _step(String name, double pitch, PhotoAct act, double shotAt,
-        double length, {bool third = false}) =>
+        double length, {bool third = false, bool close = false}) =>
     (
       name: name,
-      third: third,
+      third: third || close,
+      close: close,
       pitch: pitch,
       act: act,
       shotAt: shotAt,
@@ -74,14 +79,14 @@ abstract final class ArrowPhoto {
   static final List<ArrowPhotoStep> steps = [
     _step('inicio', 0, PhotoAct.none, 1.6, 3),
     // La flecha en vuelo, de perfil y cerca: se ve la flecha, no una raya.
+    // La armadura puesta, de cerca y desde atrás (§18.34).
+    _step('armadura', 0.2, PhotoAct.none, 1.2, 1.6, close: true),
     _step('tiro_frente', 0.03, PhotoAct.crossing, 0.05, 1.5),
     _step('flecha_fuego', 0.03, PhotoAct.crossingFire, 0.05, 1.5),
     // Hacia arriba: sube…
     _step('tiro_arriba', -1.2, PhotoAct.shootUp, 0.6, 2),
     // …y vuelve a caer cerca (la cámara sigue mirando arriba).
     _step('tiro_arriba_cae', -1.2, PhotoAct.none, 8.5, 10),
-    // Mirando al suelo delante: una flecha cae en la tierra y queda.
-    _step('flecha_tirada', 0.55, PhotoAct.shootGround, 1.6, 3),
     // El fuego, desde atrás y arriba: se prende el pasto delante…
     _step('fuego_prende', 0.35, PhotoAct.ignite, 1.2, 2, third: true),
     _step('fuego_crece', 0.35, PhotoAct.none, 2.5, 3, third: true),
@@ -93,6 +98,10 @@ abstract final class ArrowPhoto {
     _step('arbol', 0, PhotoAct.goTree, 2, 2.5),
     _step('flecha_clavada', 0, PhotoAct.shootTree, 1.2, 2),
     _step('arbol_arde', 0, PhotoAct.igniteTree, 3, 3.5),
+    // En la pradera el pasto alto tapaba la flecha tirada: se va a un
+    // lugar con poco pasto (playa, roca, bosque ralo) y tira ahí.
+    _step('pasto_bajo', 0.4, PhotoAct.goLowGrass, 2.5, 3),
+    _step('flecha_tirada', 0.55, PhotoAct.shootGround, 1.6, 3),
   ];
 
   static double _t = 0, _stepT = 0;
@@ -119,7 +128,7 @@ abstract final class ArrowPhoto {
     }
     if (_i >= steps.length) return;
     final step = steps[_i];
-    final (:name, act: what, :shotAt, :length, third: _, pitch: _) = step;
+    final (:name, act: what, :shotAt, :length, third: _, close: _, pitch: _) = step;
     final start = _stepT == 0;
     _guard('look', () => look(step, start));
     _stepT += dt;

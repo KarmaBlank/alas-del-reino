@@ -29,7 +29,8 @@ abstract final class SpellPhoto {
     (spell: Spells.rayo, pitch: 0.22, third: false),
     (spell: Spells.tierra, pitch: 0.15, third: false),
     (spell: Spells.curar, pitch: 0.6, third: false),
-    (spell: Spells.impulso, pitch: 0.6, third: false),
+    // En 1.ª persona el empujón se llevaba la cámara lejos de la onda.
+    (spell: Spells.impulso, pitch: 0.35, third: true),
     (spell: Spells.fuego, pitch: 0.05, third: true),
   ];
 

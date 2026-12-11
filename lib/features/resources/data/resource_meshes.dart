@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:vector_math/vector_math.dart';
 
+import '../../combat/data/arrow_mesh.dart';
 import '../../combat/domain/combat_items.dart';
 import '../../farm/domain/farm_items.dart';
 import '../../inventory/domain/item_catalog.dart';
@@ -650,6 +651,19 @@ abstract final class ResourceMeshes {
         _prism(m, Vector3(0.01, 0.011, 0), Vector3(0.055, 0.011, 0), 0.008, 8,
             Vector3(0.85, 0.68, 0.32), Vector3(0.6, 0.45, 0.2));
         return m;
+      case CombatItems.flecha:
+        // Acostada en el suelo, centrada (`combate.md` §18.32): antes
+        // caía el guijarro de respaldo y la flecha tirada no se veía.
+        return MeshArrays()..addAll(
+          ArrowMesh.build(),
+          Matrix4.translation(
+            Vector3(
+              0,
+              ArrowMesh.shaftRadius + ArrowMesh.featherHeight,
+              ArrowMesh.length / 2,
+            ),
+          ),
+        );
       case Items.cana:
         final m = MeshArrays();
         _prism(m, Vector3(-0.07, 0.006, 0), Vector3(0.07, 0.006, 0), 0.0035, 5,

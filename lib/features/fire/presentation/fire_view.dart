@@ -50,7 +50,7 @@ class FireView {
   }
 
   /// Llamas: las celdas ([FireField.maxActive]) y las flechas encendidas.
-  static const maxFlames = FireField.maxActive + 48, maxScorch = 256;
+  static const maxFlames = FireField.maxActive * 2 + 48, maxScorch = 256;
 
   /// Bocanadas de humo: una por cada celda que arde, hasta 48 (§18.32).
   static const maxSmoke = 48;
@@ -78,7 +78,8 @@ class FireView {
   final vm.Matrix4 _m = vm.Matrix4.zero();
   final vm.Quaternion _q = vm.Quaternion.identity();
   final vm.Vector4 _c = vm.Vector4.zero();
-  static final vm.Vector3 _yAxis = vm.Vector3(0, 1, 0);
+  static final vm.Vector3 _yAxis = vm.Vector3(0, 1, 0),
+      _xAxis = vm.Vector3(1, 0, 0);
 
   /// Alto y ancho de la llama de cada combustible (u; el viajero mide
   /// ~0,5 u). Algo más grandes que al principio, para que se lean entre
@@ -106,9 +107,17 @@ class FireView {
       _m.setFromTranslationRotationScale(
           c.center, _q, vm.Vector3(w * k, h * k * flick, w * k));
       _flames.setInstanceTransform(i, _m);
-      _c.setValues(1, 0.75 + 0.25 * flick, 0.7, 1);
+      final tree = c.fuel == FireFuel.tree;
+      // El árbol, más naranja: a pleno sol la llama grande se leía como
+      // un parche amarillo pálido (§7.1).
+      if (tree) {
+        _c.setValues(1, 0.5 + 0.15 * flick, 0.22, 1);
+      } else {
+        _c.setValues(1, 0.75 + 0.25 * flick, 0.7, 1);
+      }
       _flames.setInstanceColor(i, _c);
       i++;
+      if (tree) i = _treeTongues(c, k, time, i);
     }
     for (final p in arrows) {
       if (i >= maxFlames) break;
@@ -133,6 +142,44 @@ class FireView {
       _scorchAll(field);
     }
   }
+
+  /// Lenguas y chispas de un árbol que arde (§7.1): dos lenguas más
+  /// chicas a los lados del tronco, rojizas, y [treeSparks] chispas que
+  /// suben y se apagan. Todo en el mismo draw de las llamas.
+  int _treeTongues(FireCell c, double k, double time, int i) {
+    const tongues = 2;
+    final up = c.center.normalized();
+    final side = up.cross(up.x.abs() < 0.9 ? _xAxis : _yAxis)..normalize();
+    final side2 = up.cross(side)..normalize();
+    final (h, w) = size(c.fuel);
+    for (var t = 0; t < tongues && i < maxFlames; t++) {
+      final a = (c.key % 31) * 0.7 + t * math.pi;
+      final off = (side * math.cos(a) + side2 * math.sin(a)) * (w * 0.35 * k);
+      final flick = 0.75 + 0.25 * math.sin(time * 13 + t * 2.1 + c.key % 17);
+      _m.setFromTranslationRotationScale(c.center + off, _q,
+          vm.Vector3(w * 0.5 * k, h * 0.6 * k * flick, w * 0.5 * k));
+      _flames.setInstanceTransform(i, _m);
+      _c.setValues(1, 0.35 + 0.1 * flick, 0.12, 1);
+      _flames.setInstanceColor(i, _c);
+      i++;
+    }
+    for (var s = 0; s < treeSparks && i < maxFlames; s++) {
+      final phase = (time * 0.9 + s / treeSparks + (c.key % 13) / 13) % 1;
+      final a = s * 2.4 + c.key;
+      final drift = (side * math.cos(a) + side2 * math.sin(a)) *
+          (w * (0.2 + 0.5 * phase));
+      final p = c.center + up * (h * k * (0.4 + 1.1 * phase)) + drift;
+      final r = 0.05 * (1 - phase);
+      _m.setFromTranslationRotationScale(p, _q, vm.Vector3(r, r * 2, r));
+      _flames.setInstanceTransform(i, _m);
+      _c.setValues(1, 0.6, 0.15, 1);
+      _flames.setInstanceColor(i, _c);
+      i++;
+    }
+    return i;
+  }
+
+  static const treeSparks = 6;
 
   /// El humo: de cada celda que arde (hasta [maxSmoke]) sube una
   /// bocanada que crece y se desvanece, cada una con su fase.

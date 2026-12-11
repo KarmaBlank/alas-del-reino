@@ -2943,6 +2943,24 @@ no mostraban lo que nombraban.
 - La cúpula es translúcida (alfa 0,45) y no sale en curar ni en guardar,
   que caen sobre uno: tapaba toda la vista.
 
+**Pulido (pedido del orquestador, 2026-12-11).**
+- **Impulso:** una onda de aire clara: además del anillo del suelo, uno
+  de pie alrededor del cuerpo hacia donde empuja, y mientras sale
+  disparado (0,45 s) un anillo cada 0,09 s que lo sigue
+  (`_windWake`). La onda del suelo quedaba atrás y no se veía. La foto
+  del impulso es en 3.ª persona (`impulso_3p_*`).
+- **Hielo y agua:** anillo, cúpula y luz más grandes; astillas más
+  largas y gruesas; la columna de agua más brillante y de gotas mayores.
+- **La flecha quieta** (clavada o tirada) se dibuja ×1,5 y las plumas
+  son más claras y altas: a tamaño real el pasto la tapaba.
+- **Arreglo:** la flecha que cae en tierra queda como objeto suelto y se
+  dibujaba con el guijarro de respaldo. Ahora es una flecha acostada
+  (`ResourceMeshes.item`, `dropped_arrow_test`).
+- **Fotos:** `armadura` (3.ª persona lo más cerca, §18.34); la flecha
+  clavada a 1,7 u del árbol; `pasto_bajo` lleva al viajero al lugar más
+  ralo a ≤ 64 u (playa, roca, meseta) y ahí sale `flecha_tirada`,
+  mirando al punto donde cae.
+
 ### 18.33 La carga del hechizo se ve en coop (2026-12-10)
 
 - Mientras cargas, mandas `f7carga` cada 0,2 s con el hechizo y la

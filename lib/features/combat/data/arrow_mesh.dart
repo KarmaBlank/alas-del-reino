@@ -14,13 +14,14 @@ abstract final class ArrowMesh {
   static const length = 0.2;
   static const shaftRadius = 0.0035;
   static const headLength = 0.026, headRadius = 0.0075;
-  static const featherLength = 0.05, featherHeight = 0.011;
+  static const featherLength = 0.05, featherHeight = 0.015;
 
   static final Vector3 shaft = Vector3(0.8, 0.64, 0.4),
       shaftDark = Vector3(0.62, 0.47, 0.28),
       head = Vector3(0.46, 0.48, 0.53),
       headDark = Vector3(0.3, 0.31, 0.35),
-      feather = Vector3(0.88, 0.27, 0.21);
+      // Clara y saturada: se lee clavada entre el pasto (§18.32).
+      feather = Vector3(1.0, 0.4, 0.28);
 
   static MeshArrays build({double scale = 1}) {
     final m = MeshArrays();

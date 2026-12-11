@@ -23,6 +23,7 @@ import '../../villages/domain/duel.dart';
 import '../../farm/domain/farm_items.dart';
 import '../../inventory/domain/item_catalog.dart';
 import '../../planet/domain/biome.dart';
+import '../../vegetation/data/grass_patch_builder.dart' show grassiness;
 import '../../liquid/domain/liquid_items.dart';
 import '../../mount/domain/ride.dart';
 import '../../flight/domain/flight_state.dart';
@@ -773,11 +774,10 @@ class CombatController implements DuelHost {
           game
             ..zoom(-40)
             ..zoom(-1);
-          // 3.ª persona, desde atrás y arriba, a ~3 u.
+          // 3.ª persona, desde atrás y arriba, a ~3 u (o lo más cerca).
           if (step.third) {
-            game
-              ..zoom(1)
-              ..zoom(8);
+            game.zoom(1);
+            if (!step.close) game.zoom(8);
           }
         }
         // Cada cuadro, para que la cámara no vuelva sola detrás.
@@ -808,7 +808,10 @@ class CombatController implements DuelHost {
           case PhotoAct.shootUp:
             _shoot(1);
           case PhotoAct.shootGround:
-            shootAt(groundAhead(1.6), 0.3);
+            // La cámara mira justo donde cae (la flecha tirada).
+            final g = groundAhead(1.6);
+            _photoTree = g;
+            shootAt(g, 0.5);
           case PhotoAct.ignite:
             // Tres puntos en abanico, lejos de piedras y troncos: el
             // pasto prende en cada uno y se nota desde atrás.
@@ -839,6 +842,10 @@ class CombatController implements DuelHost {
               final lit = igniteAt?.call(t) ?? false;
               ArrowPhoto.note('árbol prendido $lit');
             }
+          case PhotoAct.goLowGrass:
+            _photoTree = null;
+            final spot = _lowGrassSpot();
+            if (spot != null) game.carry(spot - _myPos);
           case PhotoAct.none:
             break;
         }
@@ -918,6 +925,38 @@ class CombatController implements DuelHost {
   /// Lleva al viajero a 2,5 u del tronco más cercano (a ≤ 80 u) y
   /// devuelve el punto del tronco a la altura de los ojos. null si no hay
   /// árbol.
+  /// Un lugar a ≤ 64 u con poco pasto (§18.32): playa, roca o bosque
+  /// ralo; en la pradera el pasto alto tapa la flecha tirada. Null si no
+  /// hay nada más bajo que las colinas.
+  vm.Vector3? _lowGrassSpot() {
+    final me = _myPos;
+    final (e1, e2) = _basis(me.normalized());
+    final w = game.flightWorld;
+    vm.Vector3? best;
+    var bestScore = 0.36;
+    Biome? bestBiome;
+    for (var r = 8.0; r <= 64 && bestScore > 0; r += 8) {
+      for (var k = 0; k < 12; k++) {
+        final a = k * math.pi / 6;
+        final d = (me + (e1 * math.cos(a) + e2 * math.sin(a)) * r)
+          ..normalize();
+        if (w.isWater(d) && w.seaRadius >= w.surfaceRadius(d)) continue;
+        final b = w.sampler.sample(d.x, d.y, d.z).biome;
+        if (b == Biome.deepSea || b == Biome.shallowSea) continue;
+        final g = grassiness[b];
+        final score = g == null ? 0.0 : g.density * g.height;
+        if (score < bestScore) {
+          bestScore = score;
+          best = d;
+          bestBiome = b;
+        }
+      }
+    }
+    ArrowPhoto.note('pasto bajo: ${bestBiome?.name ?? 'no hallado'}');
+    final d = best;
+    return d == null ? null : d * (w.surfaceRadius(d) + 0.05);
+  }
+
   vm.Vector3? _photoGoTree() {
     final me = _myPos;
     // De hoja ancha si hay: las ramas bajas del pino tapan la flecha.
@@ -935,7 +974,8 @@ class CombatController implements DuelHost {
     away -= tu * away.dot(tu);
     if (away.length2 < 1e-6) away = _basis(tu).$1;
     away.normalize();
-    final spotDir = (base + away * 2.5)..normalize();
+    // A 1,7 u: más cerca, la flecha clavada se lee (§18.32).
+    final spotDir = (base + away * 1.7)..normalize();
     final spot = spotDir * (w.surfaceRadius(spotDir) + 0.05);
     game.carry(spot - me);
     return base + tu * 0.45;
@@ -2005,6 +2045,7 @@ class CombatController implements DuelHost {
       if (SpellPhoto.on) _spellPhotoTick(dt);
     }
     dt = PhotoHold.pass(dt);
+    _windWake(dt);
     game
       ..walkScale = _riding ? 1 : walkFactor
       ..fallScale = equipment.fallFactor;
@@ -3288,6 +3329,8 @@ class CombatController implements DuelHost {
           ..climb = Spells.launchUp
           ..speed = Spells.launchAhead;
         view.burst(_myPos, color, big: true);
+        _windLeft = windWakeTime;
+        _windEvery = 0;
       case Spells.pasoFugaz:
         ok = _blink(up);
       case Spells.caidaLenta:
@@ -3417,6 +3460,26 @@ class CombatController implements DuelHost {
     view.gather(at, spellColor(_chosen), n: n);
   }
 
+  /// La estela del impulso (§18.32): mientras sale disparado, cada
+  /// 0,09 s un anillo de aire claro alrededor del cuerpo, de frente a
+  /// donde va. La onda del suelo quedaba atrás y no se veía.
+  void _windWake(double dt) {
+    if (_windLeft <= 0) return;
+    _windLeft -= dt;
+    _windEvery -= dt;
+    if (_windEvery > 0) return;
+    _windEvery = 0.09;
+    final up = _myPos.normalized();
+    view.ring(_myPos + up * 0.45, _flatLook(up, _lookDir()),
+        vm.Vector3(1.9, 2.1, 2.3),
+        radius: 0.55, time: 0.4);
+  }
+
+  double _windLeft = 0, _windEvery = 0;
+
+  /// Cuánto dura la estela del impulso (s).
+  static const windWakeTime = 0.45;
+
   /// El impacto de [s] en [at] (§18.31, §18.32): el anillo, la cúpula
   /// del color, la forma de su elemento y una luz breve.
   void _spellImpact(vm.Vector3 at, SpellDef s) {
@@ -3455,36 +3518,36 @@ class CombatController implements DuelHost {
           ..spikes(
             at,
             up,
-            vm.Vector3(0.8, 1.1, 1.35),
+            vm.Vector3(1.1, 1.5, 1.9),
             n: look.extra,
-            length: 0.55,
+            length: 0.8,
             life: 1.1,
-            size: 0.045,
+            size: 0.065,
           )
           ..streaks(
             at,
             up,
-            vm.Vector3(1.2, 1.4, 1.6),
+            vm.Vector3(1.5, 1.75, 2.0),
             n: n,
-            speed: 2,
-            lift: 0.4,
+            speed: 2.4,
+            lift: 0.5,
             fall: 3,
-            life: 0.6,
-            size: 0.025,
+            life: 0.7,
+            size: 0.035,
             stretch: 2.5,
           );
       case SpellShape.water:
-        // Una columna que salpica y cae en gotas.
+        // Una columna que salpica y cae en gotas, clara y brillante.
         view.streaks(
           at,
           up,
-          core,
+          vm.Vector3(0.95, 1.5, 2.1),
           n: n,
-          speed: 3.4,
+          speed: 3.8,
           lift: 2.2,
           fall: 8,
           life: 0.9,
-          size: 0.035,
+          size: 0.05,
           stretch: 2.5,
         );
       case SpellShape.zap:
@@ -3514,24 +3577,40 @@ class CombatController implements DuelHost {
         view.rise(at, up, color,
             n: n, spread: 0.3, speed: 1.3, life: 1.2, size: 0.04);
       case SpellShape.wind:
-        // Un remolino: dos anillos y rachas que suben girando.
+        // Una onda de aire clara: dos anillos blancos que se abren (uno
+        // achatado, alzado), otro de pie alrededor del cuerpo hacia donde
+        // empuja y rachas que suben girando.
         view
+          ..ring(
+            at + up * 0.9,
+            _aimDir(),
+            vm.Vector3(1.6, 1.75, 1.9),
+            radius: look.ring * 0.5,
+            time: look.ringTime,
+          )
           ..ring(
             at,
             up,
-            vm.Vector3(1.3, 1.45, 1.55),
+            vm.Vector3(2.0, 2.2, 2.4),
             radius: look.ring * 0.6,
             time: look.ringTime * 0.7,
+          )
+          ..ring(
+            at + up * 0.25,
+            up,
+            vm.Vector3(1.7, 1.9, 2.1),
+            radius: look.ring * 1.2,
+            time: look.ringTime * 1.1,
           )
           ..streaks(
             at,
             up,
-            vm.Vector3(1.3, 1.45, 1.55),
+            vm.Vector3(1.8, 2.0, 2.2),
             n: n,
-            speed: 2.4,
-            lift: 1.2,
-            life: 0.5,
-            size: 0.025,
+            speed: 2.8,
+            lift: 1.4,
+            life: 0.6,
+            size: 0.035,
             stretch: 4,
           );
     }

@@ -117,6 +117,10 @@ Se apoya en:
   suelta **carbón** (2–4, más si era alto). Rebrota como uno talado.
 - Viaja en el coop (`quemado`) y se guarda con el mundo (clave `q`).
 - `tree_burn_test`.
+- **El árbol arde naranja (2026-12-11):** la llama grande sola se leía
+  como un parche amarillo pálido. Ahora es naranja, con dos lenguas
+  rojizas a los lados del tronco y 6 chispas que suben y se apagan. Va
+  en el mismo draw de las llamas (tope `FireField.maxActive × 2 + 48`).
 
 ## 6. Coop (el dueño: «que se vea igual en coop», 2026-12-09)
 
