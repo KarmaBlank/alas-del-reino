@@ -123,4 +123,57 @@ void main() {
       }
     });
   }
+
+  // Salto alto como el del juego (~2 patas, 0,9 s): el lomo no se empina.
+  // Antes la cabeza subía con las patas recogidas y el cuerpo se paraba
+  // como un canguro (hasta 69° el Ciervo de cedro).
+  for (final run in [false, true]) {
+    test(
+      'salta alto ${run ? 'corriendo' : 'quieta'}: el lomo no se empina',
+      () {
+        for (final s in legged) {
+          final g = CreatureGenome(s, 2);
+          final b = CreatureBody(
+            g,
+            position: Vector3.zero(),
+            ground: LocalGround(),
+          );
+          final speed = run ? 2.5 * g.legLength : 0.0;
+          void drive() {
+            b.desiredVelocity.setValues(0, 0, speed);
+            b.lookTarget = b.headPosition + Vector3(0, 0, 5);
+          }
+
+          // Inclinación de la cabeza a la cola respecto del suelo (°).
+          double pitch() {
+            final d = b.spine.point(0) - b.spine.point(b.spine.count - 1);
+            return math.atan2(d.y, math.sqrt(d.x * d.x + d.z * d.z)) *
+                180 /
+                math.pi;
+          }
+
+          for (var i = 0; i < 120; i++) {
+            drive();
+            b.step(_dt);
+          }
+          final rest = pitch();
+          const air = 0.9;
+          final top = 2 * g.legLength;
+          var worst = 0.0;
+          for (var i = 0; i < (air / _dt).round() + 60; i++) {
+            final t = i * _dt;
+            b.lift = t < air ? 4 * top * (t / air) * (1 - t / air) : 0;
+            drive();
+            b.step(_dt);
+            worst = math.max(worst, (pitch() - rest).abs());
+          }
+          // Las monturas, casi planas; las chicas de columna corta exageran
+          // cualquier diferencia de altura.
+          final mount =
+              s.mount == MountKind.land || s.mount == MountKind.amphibious;
+          expect(worst, lessThan(mount ? 12 : 20), reason: s.name);
+        }
+      },
+    );
+  }
 }

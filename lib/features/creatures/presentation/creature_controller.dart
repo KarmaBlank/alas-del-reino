@@ -1633,7 +1633,10 @@ class CreatureController {
     final c = _companion;
     if (c != null && !c.leaving) toggleCompanion();
     if (game.birdOut) game.storeBird();
-    party.choose(i, Terrain.deepWater);
+    // En la orilla cualquiera puede estar. Con agua honda, una de tierra
+    // no se elegía y V sacaba la última de antes (salía el Nuevefaroles
+    // guardado en vez de la pedida, `criaturas.md` §4.3.2).
+    party.choose(i, Terrain.shallowWater);
     party
       ..outIndex = null
       ..birdLast = false;

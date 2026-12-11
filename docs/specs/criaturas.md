@@ -404,6 +404,25 @@ Lo ponen el jinete que saltó (`_seatRider`) y el saltito de destrabarse
     repone en `absorbTime` = 0,35 s.
   - En el aire y al aterrizar el lomo no se apoya en las patas
     recogidas, sino en el suelo.
+  - La cabeza baja la mitad que el lomo (`landHead` = 0,5). Sin bajar,
+    el cuerpo cabeceaba hacia arriba al aterrizar (el Onagro hasta 26°);
+    bajando igual, la nariz se clavaba (el Tapir hasta 22°). Con la
+    mitad, ninguna montura pasa de 10,3°.
+- **Sin encabritarse** (2026-12-11, prueba del orquestador: «se para
+  casi vertical, como canguro»): la cabeza buscaba su altura sobre los
+  pies (`_feetHeight`) y, con las patas recogidas, subía media pata
+  mientras el lomo se apoyaba en el suelo. El cuerpo se empinaba hasta
+  54° (Nuevefaroles) y 69° (Ciervo de cedro). En el aire de un salto, la
+  cabeza también se mide sobre el suelo: ahora el lomo se inclina como
+  mucho 5,5° en el aire.
+- **Corriendo cuesta arriba salta igual** (2026-12-11): en la ladera del
+  lago el salto corriendo subía 0,18 u contra 1,79 u quieto. En el llano
+  la física salta igual corriendo que quieta. Cuesta arriba, al despegar
+  se perdía lo que subía por la cuesta, y el suelo subía debajo del
+  salto (con pendiente 0,7, 0,26 u en vez de 1,54). Ahora al despegar se
+  conserva el 80 % de esa subida (`FlightPhysics._slopeClimb`; cuesta
+  abajo no resta; tope: la rapidez). Con pendiente 0,4 y 0,7 salta entre
+  0,95 y 1,35 veces lo de quieta. Vale también a pie (`flight.md`).
 - Volando y nadando no hay salto de patas: las voladoras ya recogen las
   suyas, y las acuáticas no tienen.
 - **Test** (`creature_jump_test.dart`), en todas las de patas que no son
@@ -414,12 +433,27 @@ Lo ponen el jinete que saltó (`_seatRider`) y el saltito de destrabarse
   - Al aterrizar, el lomo baja (salvo las de vientre a ras, que no
     tienen dónde) y las patas apoyadas quedan en el suelo.
   - No hay NaN.
+  - Con un salto alto como el del juego (2 patas en 0,9 s), el lomo no
+    se inclina más de 12° en las monturas, ni más de 20° en las chicas de
+    columna corta.
+- **Test** (`slope_jump_test.dart`): Carnero, Jaguar y Ciervo, corriendo
+  en el llano y cuesta arriba (0,4 y 0,7), saltan entre 0,95 y 1,35
+  veces lo de quietas; a pie, cuesta abajo, al menos el 90 % del llano.
 - **Fotos** (`--foto-salto <carpeta> [--jinete 40,46,21]`, `RiderPhoto`):
-  montado en tierra junto al lago, salta quieto y después corriendo, de
-  espaldas al agua. En cada instante (despegue, subiendo, arriba,
-  cayendo, aterriza) el mundo se para 1,2 s, como el parón de un golpe
-  (`slowTime`), y sale la foto de lado. En `medidas.txt`: el alto del
-  salto, cuánto bajó el lomo al aterrizar y si hubo NaN.
+  - Busca un llano cerca: 32 u en línea recta sin agua, con la tierra a
+    ±0,4 u de la del principio, también 3 u a cada lado.
+  - Ahí monta la especie pedida y comprueba que es ella. `debugSummon`
+    elegía la nueva como si estuviera en agua honda: una de tierra no se
+    elegía y V sacaba la guardada de antes (salía siempre el
+    Nuevefaroles del jugador 7).
+  - Salta quieta y después corriendo por ese rumbo.
+  - En cada instante (despegue, subiendo, arriba, cayendo, aterriza) el
+    mundo se para 1,2 s, como el parón de un golpe (`slowTime`), y sale
+    la foto de lado. El reloj del salto no cuenta lo parado.
+  - La cámara va de lado, a 6 + 3,5 × tamaño u, mirando a media altura
+    del salto: entra entera.
+  - En `medidas.txt`: el alto del salto, cuánto bajó el lomo al
+    aterrizar y si hubo NaN.
 
 #### 4.3.1 Hombros proporcionales (2026-12-07, pedido del dueño)
 

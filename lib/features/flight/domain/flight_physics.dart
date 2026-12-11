@@ -621,7 +621,7 @@ class FlightPhysics {
         ..mode = MotionMode.falling
         ..hop = true
         ..sliding = false
-        ..climb = lift
+        ..climb = lift + _slopeClimb(s)
         ..lift = 0
         ..flapPower = 0
         ..inWater = false;
@@ -634,6 +634,21 @@ class FlightPhysics {
       ..climb = lift
       ..inWater = false
       ..speed = math.max(s.speed, tuning.minAirSpeed);
+  }
+
+  /// Lo que subía por la cuesta al despegar (u/s): corriendo cuesta
+  /// arriba se conserva, así el salto se aleja del suelo como en el llano
+  /// (antes en una ladera de 35° subía 0,26 u en vez de 1,5,
+  /// `criaturas.md` §4.3.2). Cuesta abajo no resta; tope a la rapidez.
+  double _slopeClimb(FlightState s) {
+    final v = s.speed;
+    if (v <= 0 || s.inWater) return 0;
+    const ahead = 0.5;
+    final here = s.position.normalized();
+    final next = (s.position + s.forward * ahead).normalized();
+    final rise =
+        (world.surfaceRadius(next) - world.surfaceRadius(here)) / ahead;
+    return (0.8 * rise * v).clamp(0.0, v);
   }
 
   void _air(FlightState s, FlightInput input, bool pressed, double dt) {

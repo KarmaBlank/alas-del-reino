@@ -84,6 +84,21 @@ class RiderPhoto {
           game.zoom(40);
           return true;
         }
+        if (jumpMode) {
+          // El salto, en el llano: 32 u sin agua y sin desnivel.
+          final flat = _flatRun(w, r.position);
+          if (flat == null) return _fail('Sin llano de 32 u a < 600 u.');
+          _flat = flat.$1;
+          _runDir = flat.$2;
+          _log(
+            'Llano a ${flat.$1.distanceTo(r.position).toStringAsFixed(0)} u '
+            'del inicio; desnivel de ${flat.$3.toStringAsFixed(2)} u en '
+            '32 u.',
+          );
+          _phase = 1;
+          _at = _clock;
+          return true;
+        }
         final deep = _deepWater(w, r.position, 3);
         if (deep == null) return _fail('Sin agua honda a < 1500 u.');
         final land = _nearestLand(w, deep, 300);
@@ -103,6 +118,19 @@ class RiderPhoto {
         if (_clock - _at < 0.5) return true;
         final sp = _sp;
         final water = sp.mount == MountKind.water;
+        if (jumpMode) {
+          final up = _flat!.normalized();
+          r
+            ..position = up * (w.surfaceRadius(up) + 0.3)
+            ..forward = _runDir!.clone()
+            ..speed = 0
+            ..mode = MotionMode.grounded
+            ..inWater = false;
+          _summon(cc, sp);
+          _phase = 2;
+          _at = _clock;
+          return true;
+        }
         final up = _land!.normalized();
         var toWater = _deep! - _land!;
         toWater -= up * toWater.dot(up);
@@ -117,13 +145,7 @@ class RiderPhoto {
           ..mode = MotionMode.grounded
           // V la saca según el medio del jinete: ya en el agua.
           ..inWater = water;
-        // Con el grupo lleno (el guardado), la nueva iría al establo y V
-        // sacaría otra (`--prueba` no guarda).
-        if (cc.party.party.length >= CompanionParty.size) {
-          cc.party.party.removeLast();
-        }
-        cc.party.add(Companion(genome: CreatureGenome(sp, 1), name: sp.name));
-        cc.debugSummon(cc.party.party.length - 1);
+        _summon(cc, sp);
         _log(
           '— ${sp.name} (#${sp.number}, ${sp.mount.name}): '
           '${water ? 'nadando' : 'en tierra'}, la saco con V.',
@@ -135,6 +157,12 @@ class RiderPhoto {
         if (_clock - _at < 3) return true;
         cc.debugMount();
         if (!cc.riding) return _fail('No se pudo montar a ${_sp.name}.');
+        // La de verdad: antes salía la guardada de antes (el Nuevefaroles).
+        final got = cc.debugRidden?.genome.species;
+        if (got?.number != _sp.number) {
+          return _fail('Montó a ${got?.name} en vez de ${_sp.name}.');
+        }
+        _log('Montado en ${got!.name} (#${got.number}).');
         _phase = jumpMode ? 40 : (idleSeconds > 0 ? 30 : 3);
         _at = _clock;
       case 3:
@@ -440,24 +468,20 @@ class RiderPhoto {
     final run = _jumpRun == 1;
     final name = '${_slug(_sp.name)}_${run ? 'corriendo' : 'quieta'}';
     _measure(cc, r);
-    if (_runDir == null) {
-      // Corre de espaldas al agua, por tierra.
-      var away = _land! - _deep!;
-      away -= up * away.dot(up);
-      _runDir = away.normalized();
-    }
-    // La cámara de lado, a la altura del suelo bajo el jinete.
-    final f = run
-        ? _runDir!
-        : ((r.forward - up * r.forward.dot(up))..normalize());
+    // Por el llano, en el rumbo que se midió.
+    var f = _runDir! - up * _runDir!.dot(up);
+    f = f.normalized();
+    // La cámara de lado y lejos: entra entera, con el salto (~2 u) y la
+    // cola. Mira a media altura del salto, sobre el suelo bajo el jinete.
     final side = up.cross(f)..normalize();
     final ground = r.position - up * (air + seat);
-    final d = 2.2 + 1.6 * b.genome.size;
-    _eye = ground + side * d + up * (0.5 + 0.6 * b.genome.size) - f * 0.4;
-    _look = ground + up * (0.6 * b.genome.size + 0.3);
+    final size = b.genome.size;
+    final d = 6 + 3.5 * size;
+    _eye = ground + side * d + up * (1.2 + 0.6 * size) - f * 0.6;
+    _look = ground + up * (1.0 + 0.5 * size);
     if (_clock < _freezeUntil) return true;
     // Quieta, un paso casi nulo: [debugJump] solo cuenta con [debugWalk].
-    game.debugWalk = run ? _runDir : f * 0.001;
+    game.debugWalk = run ? f : f * 0.001;
     void freeze(String what) {
       if (!_jumpShots.add(what)) return;
       game.slowTime(1.2, 0);
@@ -523,7 +547,6 @@ class RiderPhoto {
       return true;
     }
     _jumpRun = 0;
-    _runDir = null;
     _eye = _look = null;
     game.followOverride(null, null, 0);
     cc.tryMount();
@@ -532,6 +555,55 @@ class RiderPhoto {
   }
 
   double? _landAt;
+
+  /// `--foto-salto`: el llano donde salta.
+  vm.Vector3? _flat;
+
+  /// Saca con V a [sp], nueva en el grupo.
+  void _summon(CreatureController cc, SpeciesDef sp) {
+    // Con el grupo lleno (el guardado), la nueva iría al establo y V
+    // sacaría otra (`--prueba` no guarda).
+    if (cc.party.party.length >= CompanionParty.size) {
+      cc.party.party.removeLast();
+    }
+    cc.party.add(Companion(genome: CreatureGenome(sp, 1), name: sp.name));
+    cc.debugSummon(cc.party.party.length - 1);
+  }
+
+  /// Un llano cerca de [from] (anillos de 8 u hasta 600 u): 32 u en línea
+  /// recta sin agua, con la tierra a ±0,4 u de la del principio, 3 u a
+  /// cada lado. Devuelve el principio, el rumbo y el desnivel.
+  (vm.Vector3, vm.Vector3, double)? _flatRun(FlightWorld w, vm.Vector3 from) {
+    final up0 = from.normalized();
+    final t0 = _tangent(up0), b0 = up0.cross(t0)..normalize();
+    for (var rad = 0.0; rad < 600; rad += 8) {
+      final n = math.max(1, (2 * math.pi * rad / 8).ceil());
+      for (var k = 0; k < n; k++) {
+        final a = 2 * math.pi * k / n;
+        final p = from + t0 * (rad * math.cos(a)) + b0 * (rad * math.sin(a));
+        final up = p.normalized();
+        if (w.isWater(up)) continue;
+        final h0 = w.surfaceRadius(up);
+        final t = _tangent(up), b = up.cross(t)..normalize();
+        for (var j = 0; j < 8; j++) {
+          final c = 2 * math.pi * j / 8;
+          final dir = t * math.cos(c) + b * math.sin(c);
+          final side = up.cross(dir)..normalize();
+          var worst = 0.0;
+          for (var x = 0.0; x <= 32 && worst <= 0.4; x += 2) {
+            for (final y in [-3.0, 0.0, 3.0]) {
+              final q = (up * h0 + dir * x + side * y).normalized();
+              worst = w.isWater(q)
+                  ? 99
+                  : math.max(worst, (w.surfaceRadius(q) - h0).abs());
+            }
+          }
+          if (worst <= 0.4) return (up * h0, dir, worst);
+        }
+      }
+    }
+    return null;
+  }
 
   /// Alto del lomo (eslabón del medio) sobre el suelo.
   static double _back(CreatureBody b) {

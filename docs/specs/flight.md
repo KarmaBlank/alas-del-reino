@@ -252,6 +252,16 @@ fijo (1/60 s). Números en `flight/domain/foot_momentum.dart`, pruebas en
 - **Pendiente**: la espalda no se curva (el modelo no tiene columna), así
   que la bolita es más grande que la de una persona de verdad.
 
+## Saltar cuesta arriba (2026-12-11)
+
+Al saltar sin alas (a pie o montado), se conserva el 80 % de lo que se
+subía por la cuesta (`FlightPhysics._slopeClimb`): la cuesta medida
+0,5 u adelante × la rapidez, entre 0 y la rapidez. Antes el salto
+siempre iba hacia arriba como en el llano, y el suelo subía debajo de él:
+corriendo montado por una ladera de 35° subía 0,26 u en vez de 1,54.
+Cuesta abajo no resta. Pruebas en `slope_jump_test.dart`
+(`criaturas.md` §4.3.2).
+
 ## Deslizarse con C (2026-12-09, pedido del dueño)
 
 «Si vas corriendo y te agachas con la C, que te empieces a deslizar… si

@@ -614,6 +614,9 @@ class CreatureBody {
   /// Lo que tarda el impulso: las traseras siguen en el suelo (s).
   static const pushTime = 0.12;
 
+  /// Cuánto del peso del aterrizaje baja la cabeza (del que baja el lomo).
+  static const landHead = 0.5;
+
   /// Lo que dura el peso del aterrizaje (s).
   static const absorbTime = 0.35;
   bool _wanted = false;
@@ -966,7 +969,9 @@ class CreatureBody {
               (1 - lower - tiredness * 0.12 - (_windup > 0 ? 0.04 : 0)) +
           spine.radii[0] * 0.5 -
           (gesture == BodyGesture.eat ? _standHeight * 0.55 : 0) -
-          _stepDip();
+          _stepDip() -
+          // Al aterrizar el pecho carga algo del peso del lomo (§4.3.2).
+          landHead * _landDip * _standHeight;
       final h = ground.heightOf(head.x, head.y, head.z) - spine.groundFix[0];
       // Nadando: la cabeza afuera del agua, sin buscar el fondo (§18.2),
       // pero el cuello a lo más a [neckAfloat] sobre el lomo que flota
@@ -1585,7 +1590,10 @@ class CreatureBody {
       _sPole = Vector3.zero();
 
   double _feetHeight() {
-    if (feet.isEmpty) return 0;
+    // En el aire de un salto (§4.3.2), sobre el suelo y no sobre las
+    // patas recogidas: si no, la cabeza subía con ellas y el cuerpo se
+    // empinaba como un canguro (hasta 69°).
+    if (feet.isEmpty || _leapT >= 0) return 0;
     var s = 0.0;
     for (final f in feet) {
       final p = f.planted;
