@@ -579,6 +579,22 @@ oscura tapaba la izquierda.
    vista de manos, sin tocar la pesca (la manivela ya está en
    `WildView.reel`).
 
+#### 4.2.13 La caña que se lee peleando montado (2026-12-11)
+
+En la foto de la pelea montada (`--foto-tension` 10) la caña casi no se
+veía. La cámara de la criatura va más lejos y la caña, a la altura de a
+pie, quedaba detrás del jinete visto desde atrás. El sedal, de un
+píxel, no se leía sobre el agua.
+
+- **La caña alta**: montado, el hombro sube
+  `CastGuide.mountedLift` = 0,6 rad más. La caña queda sobre la cabeza.
+- **Más gruesos**: sedal y punta doblada × `mountedLine` = 1,8.
+- **La cámara sobre el hombro, entera**: `fishingShoulder` =
+  `mountedShoulder` = 1,0 (a pie 0,6).
+- Medido en `--foto-tension` 10 (`tension_v5`): hombro 1,60 rad (antes
+  1,02), punta a 0,50 u del jinete. El sedal se lee de la mano al corcho,
+  con el jinete a un lado del cuadro.
+
 ### 4.3 Peces (`fish_catalog.dart`)
 
 | Pez | Agua | Rareza | cm | Nota |

@@ -903,7 +903,9 @@ class WildController {
     _rodAim.step(fishing, dt, _clock);
     // Con la línea afuera en 3.ª persona, sobre el hombro (§4.2.12):
     // detrás, el cartel y la barra de la pelea tapaban el cuerpo.
-    game.fishingShoulder = hold && fishing.active && !first ? 0.6 : 0;
+    game.fishingShoulder = hold && fishing.active && !first
+        ? (game.onSwimMount ? CastGuide.mountedShoulder : 0.6)
+        : 0;
     // La cámara se va un poco hacia el lado al que jalas (§4.2.10).
     game.cameraPull(hold ? _rodAim.camYaw : 0, hold ? _rodAim.camRoll : 0);
     final viewTip = _placeRodView(first && hold);
@@ -1323,9 +1325,13 @@ class WildController {
     final t = game.traveler;
     final k = _rodAimWeight3;
     final lift = _rodAim.elevation - RodAim.restElevation;
+    // Montado (§4.2.13): la caña alta, sobre la cabeza; a la altura de
+    // siempre quedaba detrás del jinete visto desde atrás.
+    final mounted = game.onSwimMount ? CastGuide.mountedLift : 0.0;
     final shoulder = vm.Quaternion.axisAngle(
             vm.Vector3(0, 1, 0), (_rodAim.side - RodAim.centerBias) * k) *
-        vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0), (-1.0 - 0.4 * lift) * k);
+        vm.Quaternion.axisAngle(
+            vm.Vector3(1, 0, 0), (-1.0 - 0.4 * lift - mounted) * k);
     t.shoulders[0].rotation = shoulder;
     t.elbows[0].rotation =
         vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0), -0.9 * k);
@@ -1748,8 +1754,10 @@ class WildController {
         ..setFrom(_tmp)
         ..addScaled(_bobber.normalized(), 0.03 * k);
       water.stretch(_tmp, _tmp2, 0.003 * k, 0xf4f0e6);
+      // Montado, la cámara va más lejos: sedal y punta más gruesos.
+      final thick = game.onSwimMount ? CastGuide.mountedLine : 1.0;
       double width(vm.Vector3 at) =>
-          math.max(0.0012, 0.0009 * at.distanceTo(eye));
+          math.max(0.0012, 0.0009 * at.distanceTo(eye)) * thick;
       // Punta doblada: 3 tramos que se curvan del palo hacia el sedal,
       // 0,9·tensión rad en total.
       _lineDir
@@ -1770,7 +1778,7 @@ class WildController {
         _tmp
           ..setFrom(_tmp2)
           ..addScaled(_seg, 0.03);
-        water.stretch(_tmp2, _tmp, 0.0025 - 0.0005 * i, 0x6b4a2a);
+        water.stretch(_tmp2, _tmp, (0.0025 - 0.0005 * i) * thick, 0x6b4a2a);
         _tmp2.setFrom(_tmp);
       }
       _lineFrom.setFrom(_tmp2);

@@ -179,4 +179,12 @@ void main() {
     expect(can(diving: true), isFalse);
     expect(can(water: false), isFalse);
   });
+
+  test('peleando montado la caña se lee: más alta, más gruesa y la cámara '
+      'más al hombro que a pie (§4.2.13)', () {
+    expect(CastGuide.mountedLift, inInclusiveRange(0.3, 0.8));
+    expect(CastGuide.mountedLine, greaterThan(1.0));
+    expect(CastGuide.mountedShoulder, greaterThan(0.6));
+    expect(CastGuide.mountedShoulder, lessThanOrEqualTo(1.0));
+  });
 }

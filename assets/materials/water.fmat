@@ -413,6 +413,45 @@ fragment {
     return vec4(texture(planar_reflection, uv).rgb, inside);
   }
 
+  // Desde abajo (`water.md` §6.2.1.2): lo que hay sobre el agua en la
+  // dirección en que sale el rayo al aire (la orilla, los árboles, el
+  // ave), buscado en la imagen ya dibujada. 10 pasos que crecen ×1,55
+  // (1,2 … 65 u); cuenta como choque si lo dibujado está justo detrás
+  // del punto del rayo (grosor 60 % de lo recorrido). Devuelve en .a cuánto
+  // confiar (0: el cielo calculado).
+  vec4 AboveWater(vec3 rd_air, highp float base_depth, float fog_k) {
+    if (frag_info.scene_inputs.x < 0.5 || frag_info.scene_inputs.y < 0.5) {
+      return vec4(0.0);
+    }
+    highp vec2 suv = GetScreenUv();
+    highp float along = dot(rd_air, frag_info.camera_forward.xyz);
+    highp float t = 0.8;
+    for (int i = 0; i < 10; i++) {
+      t *= 1.55;
+      highp float want = base_depth + along * t;
+      if (want < 0.3) break;
+      highp vec2 uv = ProjectWorldOffsetToScreenUv(rd_air * t);
+      vec2 room = min(uv, 1.0 - uv);
+      if (min(room.x, room.y) < 0.0) break;
+      highp float got = GetSceneDepth(uv - suv);
+      if (got < want && got > want - 0.6 * t && got > base_depth + 0.3) {
+        float edge = smoothstep(0.0, 0.06, min(room.x, room.y));
+        vec3 c = GetSceneColor(uv - suv);
+        // Lo dibujado trae la niebla del agua de todo el camino (la
+        // cámara está abajo), también del tramo por el aire: se le quita
+        // (aire claro) y la del tramo bajo el agua la pone la superficie.
+        // Muy lejos ya no queda nada que recuperar: se apaga.
+        if (fog_k > 0.0) {
+          float e = exp(-fog_k * length(rd_air * t - v_viewvector));
+          c = max((c - fog.color.rgb * (1.0 - e)) / max(e, 0.04), vec3(0.0));
+          edge *= smoothstep(0.04, 0.12, e);
+        }
+        return vec4(c, edge);
+      }
+    }
+    return vec4(0.0);
+  }
+
   // --- Ruido idéntico a CloudField / clouds.fmat ------------------------
   highp float CloudHash(highp vec3 p) {
     p = fract(p * 0.1031);
@@ -550,10 +589,16 @@ fragment {
           (pow(sd, 700.0) * 2.5 + pow(sd, 60.0) * 0.35) * sun_up * day;
       // El agua tiñe lo que se ve a través (verde azulado, suave).
       vec3 through = sky_air * vec3(0.78, 0.95, 0.97) * (0.2 + 0.8 * day);
+      // La orilla, los árboles y el ave, doblados por las olas (§6.2.1.2):
+      // ya traen su luz y su niebla; solo el tinte del agua.
+      float fog_k = fog.params0.y > 0.5 ? fog.params1.x : 0.0;
+      if (window > 0.01) {
+        vec4 above = AboveWater(rd_air, surface_depth, fog_k);
+        through = mix(through, above.rgb * vec3(0.8, 0.95, 0.97), above.a);
+      }
       // La niebla del motor (exponencial, después de este shader) apaga
       // la superficie igual que el fondo: se le devuelve parte de lo que
       // le quita, así la ventana sigue siendo lo más claro mirando arriba.
-      float fog_k = fog.params0.y > 0.5 ? fog.params1.x : 0.0;
       through *= min(exp(fog_k * dist * 0.75), 8.0);
       vec3 mirror = material_params.deep_color * light * 0.55;
       // Las crestas de la reflexión total, apenas más claras.

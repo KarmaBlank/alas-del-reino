@@ -62,6 +62,11 @@ abstract final class CastGuide {
           required double depth}) =>
       onFoot && grounded && (!inWater || depth <= wadeMaxDepth);
 
+  /// Pelea montada legible (`pesca_y_cocina.md` §4.2.13): la caña sube
+  /// [mountedLift] rad más (sobre la cabeza), sedal y punta ×[mountedLine]
+  /// y la cámara del todo sobre el hombro ([mountedShoulder]).
+  static const mountedLift = 0.6, mountedLine = 1.8, mountedShoulder = 1.0;
+
   /// Montado en una de agua (§4.2.11): se empieza a pescar con ella
   /// quieta o lenta (≤ [mountSlow] u/s) en la superficie; con la línea
   /// afuera se tolera hasta [mountKeep] (el vaivén), y más rápido o

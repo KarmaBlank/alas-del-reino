@@ -254,6 +254,40 @@ la niebla; (3) las nubes casi no se veían.
   en la cara de atrás. Fotos a 1, 5 y 10 u: techo claro que ondula, sol y
   nubes en la ventana, borde roto, sin lente ni pared azul.
 
+#### 6.2.1.2 La orilla, los árboles y el ave doblados (2026-12-11)
+
+En la ventana de Snell se veían solo el cielo, las nubes y el sol
+(calculados). Ahora también **lo que hay sobre el agua**: la orilla, los
+árboles, el ave, el viajero de arriba. El rayo que sale al aire
+(`rd_air`, ya doblado por la marejada y los rizos) se busca en la imagen
+ya dibujada (`AboveWater`, como un reflejo de pantalla). Son 10 pasos
+que crecen × 1,55 (de 1,2 a ~65 u). Hay choque si lo dibujado está justo
+detrás del punto del rayo (grosor: 60 % de lo recorrido) y más allá de
+la superficie. Con 7 pasos × 1,9 y grosor 40 %, la orilla salía en
+manchas sueltas. Si no hay choque, queda el cielo calculado.
+
+- **Sin la niebla del agua en el tramo de aire**: con la cámara abajo,
+  el motor nubla lo dibujado con la niebla del agua (0,17/u) en todo el
+  camino, también por el aire. Así la orilla a 15 u salía azul como el
+  fondo y no se veía nada (primeras fotos). Se le quita esa niebla:
+  `(c − color·(1 − e)) / e`, con `e = exp(−densidad · distancia)`. Si
+  `e` < 0,04–0,12, se apaga (ya no queda qué recuperar). La del tramo
+  bajo el agua la pone la superficie, como al cielo. Después se tiñe
+  con el agua (0,8; 0,95; 0,97).
+- Se apaga en los bordes de la pantalla (6 %): fuera de la imagen no
+  hay nada que leer y el cielo calculado lo reemplaza.
+- Corre solo dentro de la ventana (`window` > 0,01) y en la cara de
+  atrás.
+- Por ahora solo en el mar y los ríos (`water.fmat`). Los lagos
+  (`lake.fmat`) no leen la imagen dibujada (solo el espejo plano):
+  queda para después.
+- Fotos: `--foto-nado` 16 (a 2,5 u de hondo, a 6 u de la tierra,
+  mirando a la orilla) y 17 (lo mismo, más arriba).
+- **Costo** (release, raster medio, RTX 5070): mirando arriba a 3 u
+  1,20 ms (antes 1,09), a 5 u 1,09, a 10 u 1,11; la orilla 1,08;
+  flotando 1,01. Fotos en `nado_v8`: la orilla verde doblada por los
+  rizos en la ventana.
+
 ## 7. Rendimiento
 
 Dentro de 3 ms de GPU (incluye volver a dibujar la escena para el

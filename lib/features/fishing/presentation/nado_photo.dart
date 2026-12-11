@@ -353,7 +353,8 @@ class NadoPhoto {
         // mirando arriba.
         final views = _depthViews;
         if (_step >= views.length) {
-          _phase = 12;
+          _phase = 13;
+          _step = 0;
           _at = _clock;
           return true;
         }
@@ -404,6 +405,50 @@ class NadoPhoto {
           if (v.measure) _logMs('raster ${v.name}');
           _step++;
           _at = _clock;
+        }
+      case 13:
+        // La orilla vista desde abajo (`water.md` §6.2.1.2): a 2,5 u de
+        // hondo y ~6 u de la tierra, mirando a la orilla (16) y más
+        // arriba (17): la tierra, los árboles y el ave, doblados.
+        if (_shore == null) {
+          final s = _shoreWater(w, rider.position);
+          if (s == null) {
+            _log('Sin orilla con agua de 3 u: sin vistas de la orilla.');
+            _phase = 12;
+            _at = _clock;
+            return true;
+          }
+          _shore = s;
+          _log('Orilla: agua de ${(w.surfaceRadius(s.$1) - w.floorRadius(s.$1)).toStringAsFixed(1)} u, '
+              'tierra a 6 u.');
+        }
+        final (d, o) = _shore!;
+        final up = d;
+        final surface = w.surfaceRadius(d);
+        rider.position.setFrom(d * (surface - 2.8));
+        rider
+          ..speed = 0
+          ..climb = 0
+          ..mode = MotionMode.diving;
+        wild.breath.left = wild.breath.max;
+        if (game.firstPersonAmount > 0.01) game.zoom(40);
+        final steep = _step == 0 ? 1.5 : 5.0;
+        _eye = d * (surface - 2.5) - o * 1.5;
+        _look = d * surface + o * 6 + up * steep;
+        final t = _clock - _at;
+        final name =
+            _step == 0 ? '16_orilla_desde_abajo' : '17_orilla_desde_abajo_arriba';
+        if (t > 2.5 && _ms == null && _step == 0) _ms = [];
+        if (t > 2.2) _shot(name);
+        if (t > (_step == 0 ? 6.5 : 3.2)) {
+          if (_step == 0) _logMs('raster $name');
+          _step++;
+          _at = _clock;
+          if (_step > 1) {
+            _eye = _look = null;
+            game.followOverride(null, null, 0);
+            _phase = 12;
+          }
         }
       case 12:
         // El mismo raster en la superficie, flotando y mirando al frente.
@@ -543,6 +588,35 @@ class NadoPhoto {
     sum.sub(up * sum.dot(up));
     if (sum.length2 < 1e-10) return null;
     return sum..normalize();
+  }
+
+  (vm.Vector3, vm.Vector3)? _shore;
+
+  /// Agua de 2,6–6 u de hondo con tierra a 6 u hacia algún lado: la
+  /// dirección (unitaria) del punto y hacia dónde queda la tierra.
+  (vm.Vector3, vm.Vector3)? _shoreWater(FlightWorld w, vm.Vector3 from) {
+    final up = from.normalized();
+    final t = _tangent(up), b = up.cross(t)..normalize();
+    for (var r = 0.0; r < 1500; r += 6) {
+      final n = math.max(1, (2 * math.pi * r / 6).ceil());
+      for (var k = 0; k < n; k++) {
+        final a = 2 * math.pi * k / n;
+        final p = (from + t * (r * math.cos(a)) + b * (r * math.sin(a)))
+            .normalized();
+        if (!w.isWater(p)) continue;
+        final deep = w.surfaceRadius(p) - w.floorRadius(p);
+        if (deep < 2.6 || deep > 6) continue;
+        final pt = _tangent(p), pb = p.cross(pt)..normalize();
+        for (var j = 0; j < 8; j++) {
+          final aa = 2 * math.pi * j / 8;
+          final o = (pt * math.cos(aa) + pb * math.sin(aa))..normalize();
+          final land = (p * w.surfaceRadius(p) + o * 6).normalized();
+          final near = (p * w.surfaceRadius(p) + o * 3).normalized();
+          if (!w.isWater(land) && w.isWater(near)) return (p, o);
+        }
+      }
+    }
+    return null;
   }
 
   /// El punto de agua con ≥ [depth] u de hondo (y hondo a 6 u a los
