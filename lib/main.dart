@@ -196,6 +196,20 @@ Future<void> main(List<String> args) async {
     TestMode.on = true;
     DomaPhoto.start();
   }
+  // `--foto-salto <carpeta> [--jinete 40,46,21]`: montado, salta quieto y
+  // corriendo; el mundo se congela en cada instante del salto para la foto
+  // de lado (`criaturas.md` §4.3.2).
+  final salto = args.indexOf('--foto-salto');
+  if (salto >= 0 && salto + 1 < args.length) {
+    DomaPhoto.dir = args[salto + 1];
+    final only = args.indexOf('--jinete');
+    DomaPhoto.riders = only >= 0 && only + 1 < args.length
+        ? [for (final n in args[only + 1].split(',')) int.parse(n.trim())]
+        : [40, 46, 21];
+    RiderPhoto.jumpMode = true;
+    TestMode.on = true;
+    DomaPhoto.start();
+  }
   // `--foto-nado <carpeta>`: flotar, bucear a pie, el oxígeno y el pez a
   // mano (`pesca_y_cocina.md` §5.2–§5.5, §11).
   final nado = args.indexOf('--foto-nado');

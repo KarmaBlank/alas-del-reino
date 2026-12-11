@@ -378,6 +378,49 @@ el viajero, `flight.md`, `Gait`):
   - Al galope, las de cuatro patas pasan tiempo con las cuatro en el
     aire.
 
+#### 4.3.2 Salto con su propia animación (2026-12-10, pedido del dueño)
+
+El dueño: «cuando salta sigue con la animación de correr… animación de
+salto. Todos los animales». Antes, al saltar montado, la criatura
+entera subía rígida con las patas en pose de correr. Ahora el que la
+lleva pone `CreatureBody.lift`: cuánto va lo dibujado sobre su apoyo.
+Lo ponen el jinete que saltó (`_seatRider`) y el saltito de destrabarse
+(`_hopOffset`). El cuerpo acomoda las patas:
+
+- **Impulso**: al despegar, las traseras siguen en el suelo
+  `pushTime` = 0,12 s (en lo dibujado, empujan) y las delanteras se
+  recogen enseguida. En las de dos patas empujan las dos. Empujan desde
+  el suelo bajo donde estaban: corriendo, alguna iba en el aire de su
+  paso y antes se quedaba colgada ahí (el Cangrejo-concha).
+- **Subiendo**: patas recogidas bajo el vientre. Las delanteras van
+  hacia atrás y las traseras hacia adelante, a media altura de la
+  cadera (como mucho media pata).
+- **Cayendo**: se estiran hacia el suelo que viene, hasta casi rectas.
+  Las delanteras, un poco adelante.
+- **Aterrizaje**:
+  - Las patas bajan al suelo en un instante, primero las delanteras
+    (0,05 s; las traseras, 0,09 s).
+  - El lomo carga el peso: baja hasta 0,18 × la altura de pie y se
+    repone en `absorbTime` = 0,35 s.
+  - En el aire y al aterrizar el lomo no se apoya en las patas
+    recogidas, sino en el suelo.
+- Volando y nadando no hay salto de patas: las voladoras ya recogen las
+  suyas, y las acuáticas no tienen.
+- **Test** (`creature_jump_test.dart`), en todas las de patas que no son
+  aves ni acuáticas, quietas y corriendo, con un salto de 0,7 s tan alto
+  como media pata:
+  - Al despegar, una trasera sigue en el suelo dibujado.
+  - Subiendo, todos los pies van más arriba que de pie.
+  - Al aterrizar, el lomo baja (salvo las de vientre a ras, que no
+    tienen dónde) y las patas apoyadas quedan en el suelo.
+  - No hay NaN.
+- **Fotos** (`--foto-salto <carpeta> [--jinete 40,46,21]`, `RiderPhoto`):
+  montado en tierra junto al lago, salta quieto y después corriendo, de
+  espaldas al agua. En cada instante (despegue, subiendo, arriba,
+  cayendo, aterriza) el mundo se para 1,2 s, como el parón de un golpe
+  (`slowTime`), y sale la foto de lado. En `medidas.txt`: el alto del
+  salto, cuánto bajó el lomo al aterrizar y si hubo NaN.
+
 #### 4.3.1 Hombros proporcionales (2026-12-07, pedido del dueño)
 
 Antes las delanteras colgaban de un eslabón fijo (el 25 % de la

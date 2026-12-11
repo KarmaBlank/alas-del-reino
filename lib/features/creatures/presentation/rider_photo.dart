@@ -7,6 +7,7 @@ import '../../camp/presentation/camp_controller.dart';
 import '../../flight/domain/flight_state.dart';
 import '../../flight/domain/flight_world.dart';
 import '../../sky/presentation/cloud_renderer.dart';
+import '../domain/body/creature_body.dart';
 import '../domain/companion.dart';
 import '../domain/creature_family.dart';
 import '../domain/creature_genome.dart';
@@ -34,6 +35,11 @@ class RiderPhoto {
   /// `--foto-montura-quieta`: en vez del recorrido, montada y sin tocar
   /// nada estos segundos (0: apagado), con fotos cada 30 s.
   static double idleSeconds = 0;
+
+  /// `--foto-salto` (§4.3.2): en vez del recorrido, montada salta quieta
+  /// y luego corriendo; el mundo se congela un instante al despegar,
+  /// subiendo, arriba, cayendo y al aterrizar, para la foto de lado.
+  static bool jumpMode = false;
 
   double _clock = 0, _at = 0;
   int _phase = 0, _index = 0;
@@ -129,7 +135,7 @@ class RiderPhoto {
         if (_clock - _at < 3) return true;
         cc.debugMount();
         if (!cc.riding) return _fail('No se pudo montar a ${_sp.name}.');
-        _phase = idleSeconds > 0 ? 30 : 3;
+        _phase = jumpMode ? 40 : (idleSeconds > 0 ? 30 : 3);
         _at = _clock;
       case 3:
         // Quieta: atrás, de lado y en 3/4.
@@ -303,6 +309,8 @@ class RiderPhoto {
         }
       case 30:
         return _idle(cc, r, w);
+      case 40:
+        return _jump(cc, r, w);
     }
     return true;
   }
@@ -408,6 +416,127 @@ class RiderPhoto {
     _phase = 5;
     _at = _clock;
     return true;
+  }
+
+  /// Salto en curso (§4.3.2): 0 quieta, 1 corriendo.
+  int _jumpRun = 0;
+  double _jumpAt = -1, _leapAt = -1, _peakAir = 0, _lastAir = 0;
+  double _restBack = 0, _lowBack = double.infinity, _freezeUntil = 0;
+  vm.Vector3? _runDir;
+  final Set<String> _jumpShots = {};
+
+  /// Montada: 2 s quieta, salta; luego corre 2,5 s y salta corriendo. En
+  /// cada instante del salto el mundo se para 1,2 s (como el parón de un
+  /// golpe) y sale la foto de lado; anota el alto del salto, lo que baja
+  /// el lomo al aterrizar y si hubo NaN.
+  bool _jump(CreatureController cc, FlightState r, FlightWorld w) {
+    final b = cc.debugRidden;
+    if (b == null) return _fail('Se bajó de ${_sp.name}.');
+    final game = cc.game;
+    final up = r.position.normalized();
+    final seat = MountTuning.saddleHeight(b.genome);
+    final air = r.position.length - (w.surfaceRadius(up) + seat);
+    final t = _clock - _at;
+    final run = _jumpRun == 1;
+    final name = '${_slug(_sp.name)}_${run ? 'corriendo' : 'quieta'}';
+    _measure(cc, r);
+    if (_runDir == null) {
+      // Corre de espaldas al agua, por tierra.
+      var away = _land! - _deep!;
+      away -= up * away.dot(up);
+      _runDir = away.normalized();
+    }
+    // La cámara de lado, a la altura del suelo bajo el jinete.
+    final f = run
+        ? _runDir!
+        : ((r.forward - up * r.forward.dot(up))..normalize());
+    final side = up.cross(f)..normalize();
+    final ground = r.position - up * (air + seat);
+    final d = 2.2 + 1.6 * b.genome.size;
+    _eye = ground + side * d + up * (0.5 + 0.6 * b.genome.size) - f * 0.4;
+    _look = ground + up * (0.6 * b.genome.size + 0.3);
+    if (_clock < _freezeUntil) return true;
+    // Quieta, un paso casi nulo: [debugJump] solo cuenta con [debugWalk].
+    game.debugWalk = run ? _runDir : f * 0.001;
+    void freeze(String what) {
+      if (!_jumpShots.add(what)) return;
+      game.slowTime(1.2, 0);
+      _freezeUntil = _clock + 1.2;
+      // El reloj del salto no cuenta lo congelado.
+      _jumpAt += 1.2;
+      if (_leapAt >= 0) _leapAt += 1.2;
+      if (_landAt != null) _landAt = _landAt! + 1.2;
+      _shot('${name}_$what');
+      _log(
+        '  $what: jinete a ${air.toStringAsFixed(2)} u del suelo, '
+        'cuerpo.lift ${b.lift.toStringAsFixed(2)} u, '
+        'v=${r.speed.toStringAsFixed(2)}.',
+      );
+    }
+
+    if (_jumpAt < 0) {
+      if (t > 1 && t < 1.6) _restBack = _back(b);
+      if (t < (run ? 2.5 : 2)) return true;
+      _jumpAt = t;
+      _peakAir = _lastAir = 0;
+      _leapAt = -1;
+      _lowBack = double.infinity;
+      _jumpShots.clear();
+      game.debugJump = true;
+      _log('— ${_sp.name}: salta ${run ? 'corriendo' : 'quieta'}.');
+      return true;
+    }
+    if (t > _jumpAt + 0.15) game.debugJump = false;
+    if (b.leaping && _leapAt < 0) _leapAt = t;
+    if (_leapAt >= 0) {
+      final lt = t - _leapAt;
+      _peakAir = math.max(_peakAir, air);
+      if (b.leaping) {
+        if (lt >= 0.05) freeze('1_despegue');
+        if (lt >= 0.18 && air > _lastAir) freeze('2_subiendo');
+        if (air < _lastAir - 1e-4 && _peakAir > 0.05) freeze('3_arriba');
+        if (air < _lastAir && air < 0.6 * _peakAir) freeze('4_cayendo');
+      } else {
+        _lowBack = math.min(_lowBack, _back(b));
+        if (!_jumpShots.contains('5_aterriza') && lt > 0) {
+          _landAt ??= t;
+          if (t - _landAt! >= 0.08) freeze('5_aterriza');
+        }
+      }
+    }
+    _lastAir = air;
+    if (t < _jumpAt + 3.5) return true;
+    game.debugWalk = null;
+    _log(
+      '  Resumen: salto de ${_peakAir.toStringAsFixed(2)} u '
+      '(${(_peakAir / b.genome.legLength).toStringAsFixed(2)} patas); el '
+      'lomo bajó ${(_restBack - _lowBack).toStringAsFixed(2)} u al '
+      'aterrizar (de pie a ${_restBack.toStringAsFixed(2)} u); '
+      'fotos ${_jumpShots.length}/5${_leapAt < 0 ? ', ¡no saltó!' : ''}'
+      '${_nan ? ', ¡NaN!' : ''}.',
+    );
+    _jumpAt = -1;
+    _landAt = null;
+    _at = _clock;
+    if (!run) {
+      _jumpRun = 1;
+      return true;
+    }
+    _jumpRun = 0;
+    _runDir = null;
+    _eye = _look = null;
+    game.followOverride(null, null, 0);
+    cc.tryMount();
+    _phase = 5;
+    return true;
+  }
+
+  double? _landAt;
+
+  /// Alto del lomo (eslabón del medio) sobre el suelo.
+  static double _back(CreatureBody b) {
+    final m = b.spine.point(b.spine.count ~/ 2);
+    return b.ground.heightOf(m.x, m.y, m.z);
   }
 
   double _wait = 0, _waitLog = 0;

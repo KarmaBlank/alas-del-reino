@@ -1962,6 +1962,8 @@ class CreatureController {
         ? math.sin(t / 0.55 * math.pi)
         : 0.6 * math.sin((t - 0.55) / 0.45 * math.pi);
     final h = arc * 0.5 * l.genome.size;
+    // Con las patas del salto (§4.3.2); al terminar, aterriza.
+    l.body.lift = l.hop > 0 ? h : 0;
     final up = l.body.center.normalized();
     final f = l.shown;
     for (var o = 0; o + 2 < f.length; o += 12) {
@@ -2227,6 +2229,8 @@ class CreatureController {
     final w = game.flightWorld;
     final seat = MountTuning.saddleHeight(l.genome);
     final air = rider.position.length - (w.surfaceRadius(up) + seat);
+    // El cuerpo acomoda las patas del salto (§4.3.2) el próximo paso.
+    b.lift = l.genome.species.aquatic ? 0 : math.max(0.0, air);
     if (air > 0.005 && !l.genome.species.aquatic) {
       for (var o = 0; o + 2 < f.length; o += 12) {
         f[o] += up.x * air;

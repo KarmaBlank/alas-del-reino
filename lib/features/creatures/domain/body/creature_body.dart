@@ -598,6 +598,24 @@ class CreatureBody {
 
   /// Anticipación: un instante agachada antes de arrancar desde quieta.
   double _windup = 0;
+
+  /// Salto (§4.3.2): cuánto va el cuerpo dibujado sobre su apoyo (u). Lo
+  /// pone quien la lleva (el jinete que saltó, el saltito de destrabarse)
+  /// y lo suma a lo dibujado; el cuerpo solo acomoda las patas: impulso
+  /// con las traseras, recogidas en el aire, estiradas al caer y el peso
+  /// que amortigua al aterrizar.
+  double lift = 0;
+  double _liftPrev = 0, _leapT = -1, _absorb = 0, _liftV = 0;
+  final List<Vector3> _push = [];
+
+  /// Si va en el aire de un salto.
+  bool get leaping => _leapT >= 0;
+
+  /// Lo que tarda el impulso: las traseras siguen en el suelo (s).
+  static const pushTime = 0.12;
+
+  /// Lo que dura el peso del aterrizaje (s).
+  static const absorbTime = 0.35;
   bool _wanted = false;
 
   /// Inclinación hacia dentro de la curva (rad, + hacia la derecha).
@@ -1070,9 +1088,38 @@ class CreatureBody {
       t.step(dt, ground, windX: wind.x, windY: wind.y, windZ: wind.z);
     }
 
+    // ── Salto (§4.3.2) ────────────────────────────────────────────────
+    final leapNow =
+        !airborne &&
+        !_swimming &&
+        feet.isNotEmpty &&
+        this.lift > 0.04 * math.max(0.3, genome.size);
+    _liftV = dt > 0 ? (this.lift - _liftPrev) / dt : 0;
+    _liftPrev = this.lift;
+    if (leapNow && _leapT < 0) {
+      _leapT = 0;
+      // Empujan desde el suelo bajo donde estaban (corriendo, alguna iba
+      // en el aire de su paso).
+      _push
+        ..clear()
+        ..addAll([
+          for (final f in feet)
+            f.position -
+                up * ground.heightOf(f.position.x, f.position.y, f.position.z),
+        ]);
+    } else if (leapNow) {
+      _leapT += dt;
+    } else if (_leapT >= 0) {
+      _leapT = -1;
+      _land(up);
+    }
+    _absorb = math.max(0.0, _absorb - dt / absorbTime);
+
     // ── Patas ─────────────────────────────────────────────────────────
     final pl = planner;
-    if (pl != null) {
+    if (pl != null && _leapT >= 0) {
+      _tuckLegs(dt, up);
+    } else if (pl != null) {
       final fwd = _forward;
       final ideal = _ideal;
       // Volando o nadando, las patas no galopan: el adelanto de siempre.
@@ -1455,6 +1502,63 @@ class CreatureBody {
 
   /// Cadera u hombro de [leg], escrito en [out] (sin Vector3 nuevos):
   /// entre dos eslabones de la columna, al ancho del pecho o del anca.
+  /// Si [leg] es delantera (en las de dos patas, ninguna: empujan las
+  /// dos).
+  bool _front(int leg) => feet.length > 2 && leg < feet.length ~/ 2;
+
+  /// En el aire de un salto (§4.3.2). Al despegar, las traseras empujan
+  /// desde el suelo ([pushTime]); las delanteras se recogen enseguida.
+  /// Subiendo, todas recogidas bajo el cuerpo; cayendo, se estiran hacia
+  /// el suelo que viene (lo dibujado va [lift] más arriba).
+  void _tuckLegs(double dt, Vector3 up) {
+    final fwd = _forward;
+    final leg = genome.legLength;
+    final k = math.min(1.0, 14 * dt);
+    for (var l = 0; l < feet.length; l++) {
+      final f = feet[l];
+      if (!_front(l) && _leapT < pushTime && l < _push.length) {
+        // Empuja: en lo dibujado el pie sigue donde estaba.
+        f.snap(_push[l] - up * lift);
+        continue;
+      }
+      final hip = _hip(l, up, fwd, _sHip);
+      final want = hip.clone();
+      final h = ground.heightOf(hip.x, hip.y, hip.z);
+      if (_liftV < 0) {
+        // Cae: la pata busca el suelo, hasta casi estirada.
+        want.addScaled(up, -math.min(h + lift, leg * 0.95));
+        want.addScaled(fwd, (_front(l) ? 0.2 : -0.05) * leg);
+      } else {
+        // Sube: recogidas, las delanteras hacia atrás y las traseras
+        // hacia adelante, bajo el vientre.
+        // A media altura de la cadera (la de pie ya va doblada).
+        want.addScaled(up, -math.min(leg * 0.5, h * 0.4));
+        want.addScaled(fwd, (_front(l) ? -0.25 : 0.25) * leg);
+      }
+      final p = f.position;
+      f.snap(p + (want - p) * k);
+    }
+  }
+
+  /// Aterriza (§4.3.2): las patas bajan al suelo en un instante (primero
+  /// las delanteras) y el cuerpo carga el peso.
+  void _land(Vector3 up) {
+    _absorb = 1;
+    final fwd = _forward;
+    for (var l = 0; l < feet.length; l++) {
+      final hip = _hip(l, up, fwd, _sHip);
+      final h = ground.heightOf(hip.x, hip.y, hip.z);
+      final at = hip - up * h + velocity * 0.05;
+      final q = footQuery;
+      feet[l].lift(q == null ? at : q(at), _front(l) ? 0.05 : 0.09, 0);
+    }
+  }
+
+  /// Cuánto baja el cuerpo por el aterrizaje (0–1 × la altura de pie):
+  /// carga el peso y se repone.
+  double get _landDip =>
+      0.18 * math.sin(math.pi * (1 - _absorb)) * (_absorb > 0 ? 1 : 0);
+
   Vector3 _hip(int leg, Vector3 up, Vector3 fwd, Vector3 out) {
     final at = _hipAt[leg];
     final i = at.floor().clamp(0, spine.count - 1);
@@ -1516,8 +1620,12 @@ class CreatureBody {
     final n = spine.count;
     double avg(int from, int to) {
       var s = 0.0, c = 0;
+      // En el aire de un salto (§4.3.2) el cuerpo no se apoya en las
+      // patas recogidas; al aterrizar, en donde van a pisar.
+      if (_leapT >= 0) return 0;
       for (var l = from; l < to && l < feet.length; l++) {
-        final p = feet[l].planted;
+        final f = feet[l];
+        final p = f.swinging && _absorb > 0 ? f.to : f.planted;
         s += ground.heightOf(p.x, p.y, p.z);
         c++;
       }
@@ -1536,12 +1644,15 @@ class CreatureBody {
       final base = frontH + (hindH - frontH) * t;
       // Peso: al arrancar el anca baja y el pecho sube; al frenar, al
       // revés (lo marca [_surge]).
-      final surge = -_surge * 0.09 * _standHeight * (2 * t - 1);
+      final surge =
+          -_surge * 0.09 * _standHeight * (2 * t - 1) - _landDip * _standHeight;
       // Nadando (§18.2): el lomo flota a ras del agua.
       final target = _swimming
           ? ground.waterHeight - spine.radii[i] * floatSink
           : base +
-                _standHeight * (1 - lower(t) - tiredness * 0.12) * (1 - 0.1 * t) +
+                _standHeight *
+                    (1 - lower(t) - tiredness * 0.12) *
+                    (1 - 0.1 * t) +
                 surge;
       final o = i * 3;
       final h = spine.heightAt(ground, i);
