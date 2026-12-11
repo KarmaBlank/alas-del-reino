@@ -51,13 +51,14 @@ class FloraPhoto {
   ResourceNode? _willow, _other, _glow;
   LilyPad? _pad;
   String? _lastShot;
+  WorldGame? _game;
 
   static int _speciesOf(PlantKind k) => k.index + 1;
 
   bool _tick(double dt) {
     final camp = CampController.live;
     if (camp == null) return true;
-    final game = camp.game;
+    final game = _game = camp.game;
     if (!game.loadTimes.containsKey('shaders')) return true;
     _clock += dt;
     if (!_hooked) {
@@ -340,10 +341,26 @@ class FloraPhoto {
   static vm.Vector3 _away(ResourceNode n) =>
       n.up.cross(_side(n)).normalized();
 
+  /// Anuncia la captura y anota desde dónde se sacó de verdad: la
+  /// cámara del cuadro y su distancia al objetivo (para comprobar que el
+  /// viajero se movió y que mira lo que debe).
   void _shot(String name) {
     if (_lastShot == name) return;
     _lastShot = name;
     _write('estado.txt', name);
+    final game = _game, look = _look;
+    if (game == null || look == null) return;
+    final cam = game.cameraPosition;
+    final to = (look - cam)..normalize();
+    // Hacia dónde mira: el rumbo inclinado por el cabeceo (positivo,
+    // hacia abajo; el mismo convenio que [_aimAt]).
+    final up = cam.normalized();
+    final p = game.lookPitch;
+    final ahead = (game.cameraHeading * math.cos(p) - up * math.sin(p))
+      ..normalize();
+    _log('$name: cámara a ${cam.distanceTo(look).toStringAsFixed(1)} u del '
+        'objetivo, desvío ${(math.acos(to.dot(ahead).clamp(-1.0, 1.0)) * 180 / math.pi).toStringAsFixed(0)}°, '
+        'viajero a ${game.localState.rider.position.distanceTo(look).toStringAsFixed(1)} u.');
   }
 
   void _log(String text) => _write('medidas.txt', '$text\n', append: true);
