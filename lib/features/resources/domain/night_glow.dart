@@ -19,10 +19,15 @@ enum GlowSpecies {
 
   /// Hongo de cueva (§21.4): como el de luz pero azul y siempre encendido
   /// (en la cueva siempre es de noche).
-  caveMushroom;
+  caveMushroom,
+
+  /// Flor de cueva (`picar.md` §15.3): corola violeta, alrededor de la
+  /// poza de las cavernas; siempre encendida.
+  caveFlower;
 
   /// Brilla también de día.
-  bool get alwaysOn => this == GlowSpecies.caveMushroom;
+  bool get alwaysOn =>
+      this == GlowSpecies.caveMushroom || this == GlowSpecies.caveFlower;
 
   /// El color del brillo (lineal), a pleno de noche.
   Vector3 get glow => switch (this) {
@@ -30,6 +35,7 @@ enum GlowSpecies {
         GlowSpecies.flower => Vector3(0.35, 1.0, 0.8),
         GlowSpecies.fern => Vector3(0.45, 1.0, 0.45),
         GlowSpecies.caveMushroom => Vector3(0.3, 0.6, 1.0),
+        GlowSpecies.caveFlower => Vector3(0.78, 0.42, 1.0),
       };
 
   String get label => switch (this) {
@@ -37,6 +43,7 @@ enum GlowSpecies {
         GlowSpecies.flower => 'Flor de luna',
         GlowSpecies.fern => 'Helecho de luz',
         GlowSpecies.caveMushroom => 'Hongo de cueva',
+        GlowSpecies.caveFlower => 'Flor de cueva',
       };
 
   static GlowSpecies of(int species) =>

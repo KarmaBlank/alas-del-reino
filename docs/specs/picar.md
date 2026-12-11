@@ -659,14 +659,27 @@ La sala del fondo de cada cueva (§13) es una **caverna**:
   de cueva (`scenery_v2.md` §21.4), la sala se ve aunque no lleves
   antorcha.
 - **Luz.** Cada sala con flores a menos de 25 u suma una luz puntual
-  azul violácea de alcance 5 u en su centro (de las 8 locales que hay).
+  azul violácea de alcance 5 u en la parte baja de la sala (pide su
+  lugar entre las 4 luces locales, `camp.lightHooks`).
 - **Lo picado manda.** Si el jugador picó dentro de la sala, la poza y
-  la cascada se van (con fundido de 0,6 s) y las flores en un hueco no
-  salen.
+  la cascada se van (se encogen en 0,6 s) y no vuelven mientras la sala
+  siga cargada; las flores en un hueco no salen.
 - **Determinismo y coop.** Todo sale de la cueva (semilla y región): nada
   se guarda ni se manda.
-- **Rendimiento.** Se arma a menos de 60 u y se suelta a 75 u: como
-  mucho 2 draws más (pozas y cascadas fusionadas por material).
-- **Prueba:** `--foto-cueva <carpeta>` va a la sala más cercana con poza
-  y saca `caverna.png` (agua, cascada y flores) y `picar_abajo.png`
-  (picando bajo los pies hasta abrir una bolsa).
+- **Rendimiento.** Se arma a menos de 60 u (una sala por medio
+  segundo) y se suelta a 75 u: 2 draws por sala con poza (la poza y la
+  cascada con su niebla), con 1–2 salas a la vez cerca. Las flores van
+  en el mismo instanciado que las otras plantas de luz.
+- **Código.** `digging/domain/cavern_decor.dart` (poza, cascada y
+  flores de una sala), `digging/data/cavern_meshes.dart` (las mallas),
+  `digging/presentation/cavern_view.dart` (dibujo, fundido y luz) y
+  `resources/data/cave_glow.dart` (las flores como plantas de luz).
+- **Pruebas** (`test/features/digging/cavernas_test.dart`): igual por
+  sala; 60–80 % con poza; 6–10 flores, todas en el piso y adentro; la
+  cascada baja, queda adentro y termina en la poza; 13–27 % de las
+  esferas del túnel con flor; ids únicos; picar la sala la seca.
+- **Foto:** `--foto-cueva <carpeta>` va a la sala más cercana con poza
+  (si no hay, viaja de a 150 u) y saca `caverna` (agua, cascada y
+  flores); después, en la superficie, cava un pozo de 2 u de ancho hasta
+  asomar una mena y lo mira desde arriba (`picar_abajo`). Escribe lo
+  medido en `foto_cueva.txt`.

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:vector_math/vector_math.dart';
 
+import '../../digging/domain/cavern_decor.dart';
 import '../../digging/domain/dig_ops.dart';
 import '../domain/night_glow.dart';
 import '../domain/resource_nodes.dart';
@@ -18,6 +19,9 @@ abstract final class CaveGlow {
   /// Esferas del túnel con un racimo.
   static const odds = 0.3;
 
+  /// Esferas del túnel con una flor de cueva (`picar.md` §15.3).
+  static const flowerOdds = 0.2;
+
   /// Los hongos de [natural] (las esferas de las cuevas cercanas, en
   /// orden), sin las de [open] ni donde [carved] (lo que se picó) ya no
   /// deja piso.
@@ -31,6 +35,7 @@ abstract final class CaveGlow {
     final out = <ResourceNode>[];
     for (final op in natural) {
       if (open.contains(op)) continue;
+      _flowers(op, holes, out);
       final c = op.center;
       final rng = math.Random(_hash(c));
       if (rng.nextDouble() >= odds) continue;
@@ -61,6 +66,42 @@ abstract final class CaveGlow {
       ));
     }
     return out;
+  }
+
+  /// Las flores de cueva de [op] (§15.3): las de la sala, alrededor de
+  /// la poza; en el túnel, una en 1 de cada 5 esferas.
+  static void _flowers(DigOp op, List<DigOp> holes, List<ResourceNode> out) {
+    final c = op.center;
+    final List<({Vector3 at, Vector3 up})> spots;
+    if (CavernDecor.isHall(op)) {
+      spots = CavernDecor.of(op).flowers;
+    } else {
+      final rng = math.Random(_hash(c) ^ 0x5F3759DF);
+      if (rng.nextDouble() >= flowerOdds) return;
+      final up = c.normalized();
+      final (e1, e2) = CavernDecor.axes(up);
+      final a = rng.nextDouble() * 2 * math.pi;
+      final d = op.radius * 0.5 * rng.nextDouble();
+      final down = math.sqrt(op.radius * op.radius - d * d);
+      final at = c + (e1 * math.cos(a) + e2 * math.sin(a)) * d -
+          up * (down * 0.98);
+      spots = [(at: at, up: (c - at)..normalize())];
+    }
+    for (final (k, s) in spots.indexed) {
+      if (_inHole(s.at, op, holes)) continue;
+      final (face, u, v) = SmallNodeField.faceOf(s.at.normalized());
+      const cells = 1 << 19;
+      final i = ((u + 1) / 2 * cells).floor(), j = ((v + 1) / 2 * cells).floor();
+      out.add(ResourceNode(
+        id: NodeIds.pack(face, level, i, j, 1 + k % 7, NodeKind.glowPlant.index),
+        kind: NodeKind.glowPlant,
+        base: s.at,
+        up: s.up,
+        species: GlowSpecies.caveFlower.index,
+        height: 0.26,
+        scale: 0.9 + 0.4 * ((i + j) % 5) / 4,
+      ));
+    }
   }
 
   static bool _inHole(Vector3 p, DigOp own, List<DigOp> holes) {

@@ -404,6 +404,7 @@ class _WorldPageState extends State<WorldPage> {
       MapPhoto.dir != null ||
       LakePhoto.dir != null ||
       StationController.photoDir != null ||
+      DigController.cavePhotoDir != null ||
       CoopController.autoCreate ||
       CoopController.autoJoin != null ||
       TrailerDirector.on);

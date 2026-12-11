@@ -933,6 +933,10 @@ tierra: en las cuevas (`picar.md` §13) crece una cuarta especie.
   conecta `world_page`); se recalculan cuando cambian.
 - Pruebas en `night_glow_test.dart`: piso de verdad, nunca en la boca,
   ids únicos, iguales en otro orden, lo picado se los lleva.
+- **Flor de cueva** (`GlowSpecies.caveFlower`, 2026-12-11): la quinta
+  especie, violeta y siempre encendida, en el piso de las salas y en 1
+  de cada 5 esferas del túnel (`picar.md` §15.3). Mismas reglas de
+  piso, hueco e ids (celdas 1–7 de la capa; los hongos usan la 0).
 
 ### 21.5 Fotos de prueba (`--foto-flora <carpeta>`)
 

@@ -156,9 +156,14 @@ void main() {
     test('en el piso de verdad, nunca en la boca ni flotando', () {
       final plants = CaveGlow.plants(tunnel, open: mouth);
       expect(plants, isNotEmpty);
-      expect(plants.length, lessThan(tunnel.length * 0.5));
+      // Racimos de hongos y, desde `picar.md` §15.3, flores de cueva.
+      final mushrooms = plants
+          .where((n) => GlowSpecies.of(n.species) == GlowSpecies.caveMushroom);
+      expect(mushrooms, isNotEmpty);
+      expect(mushrooms.length, lessThan(tunnel.length * 0.5));
       for (final n in plants) {
-        expect(GlowSpecies.of(n.species), GlowSpecies.caveMushroom);
+        expect(GlowSpecies.of(n.species),
+            anyOf(GlowSpecies.caveMushroom, GlowSpecies.caveFlower));
         expect(n.kind, NodeKind.glowPlant);
         // Sobre el borde de alguna esfera, no adentro de otra.
         var inside = 0, onEdge = 0;
@@ -192,9 +197,9 @@ void main() {
     });
 
     test('brillan de día', () {
-      expect(GlowSpecies.caveMushroom.alwaysOn, isTrue);
+      const cave = {GlowSpecies.caveMushroom, GlowSpecies.caveFlower};
       for (final s in GlowSpecies.values) {
-        if (s != GlowSpecies.caveMushroom) expect(s.alwaysOn, isFalse);
+        expect(s.alwaysOn, cave.contains(s), reason: s.name);
       }
     });
   });

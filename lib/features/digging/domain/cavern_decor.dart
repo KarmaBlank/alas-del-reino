@@ -1,0 +1,121 @@
+import 'dart:math' as math;
+
+import 'package:vector_math/vector_math.dart';
+
+import 'dig_caves.dart';
+import 'dig_ops.dart';
+
+/// Lo que adorna la sala del fondo de una cueva (`picar.md` §15.3): la
+/// poza, la cascada y dónde van las flores de cueva. Sale solo de la
+/// esfera de la sala (que sale de la semilla): igual en todas las PCs,
+/// sin guardar nada. Dart puro.
+class CavernDecor {
+  CavernDecor._(this.hall, this.pool, this.fall, this.fallWidth, this.flowers);
+
+  /// La esfera de la sala.
+  final DigOp hall;
+
+  /// La poza: centro (a [poolLevel] sobre el piso) y radio; null si la
+  /// sala no tiene.
+  final ({Vector3 center, double radius})? pool;
+
+  /// La cascada: de arriba (en la pared) hasta la poza; vacía si no hay.
+  final List<Vector3> fall;
+  final double fallWidth;
+
+  /// Dónde va cada flor de cueva (su pie, sobre el piso de la sala) y
+  /// hacia dónde mira (hacia el centro de la sala).
+  final List<({Vector3 at, Vector3 up})> flowers;
+
+  /// Una esfera más grande que esto es una sala (los túneles llegan a
+  /// [DigCaves.maxRadius]; la sala más chica, 1,2 × 1,7 = 2,04).
+  static const hallFrom = 1.95;
+
+  /// Salas con poza.
+  static const poolOdds = 0.7;
+
+  /// La poza, sobre el piso de la sala (u).
+  static const poolLevel = 0.3;
+
+  /// Flores por sala.
+  static const minFlowers = 6, maxFlowers = 10;
+
+  /// Si [op] es la sala de una cueva.
+  static bool isHall(DigOp op) =>
+      op.kind == DigOpKind.carve && op.radius > hallFrom;
+
+  /// El adorno de la sala [hall].
+  static CavernDecor of(DigOp hall) {
+    final r = math.Random(hashOf(hall.center));
+    final c = hall.center;
+    final big = hall.radius;
+    final up = c.normalized();
+    final (e1, e2) = axes(up);
+    final bottom = c - up * big;
+    double wall(double h) => math.sqrt(math.max(0.0, 2 * big * h - h * h));
+    final hasPool = r.nextDouble() < poolOdds;
+    ({Vector3 center, double radius})? pool;
+    final fall = <Vector3>[];
+    var width = 0.0;
+    if (hasPool) {
+      pool = (center: bottom + up * poolLevel, radius: wall(poolLevel) * 1.04);
+      // La cascada nace en la pared a 1,6 del radio sobre el piso y baja
+      // pegada a ella (un poco adentro) hasta la poza.
+      final a = r.nextDouble() * 2 * math.pi;
+      final out = e1 * math.cos(a) + e2 * math.sin(a);
+      width = 0.5 + 0.3 * r.nextDouble();
+      const rows = 14;
+      final top = big * 1.6;
+      for (var i = 0; i <= rows; i++) {
+        final h = top + (poolLevel - top) * (i / rows);
+        final across = math.min(big * 0.8, wall(h)) * 0.9;
+        fall.add(bottom + up * h + out * across);
+      }
+    }
+    // Las flores: en el piso, alrededor de la poza (fuera del agua).
+    final n = minFlowers + r.nextInt(maxFlowers - minFlowers + 1);
+    final flowers = <({Vector3 at, Vector3 up})>[];
+    final inner = pool == null ? big * 0.2 : pool.radius * 1.1;
+    final outer = big * 0.8;
+    for (var k = 0; k < n; k++) {
+      final a = r.nextDouble() * 2 * math.pi;
+      final rho = inner + (outer - inner) * r.nextDouble();
+      final h = big - math.sqrt(math.max(0.0, big * big - rho * rho));
+      final onWall =
+          bottom + up * h + (e1 * math.cos(a) + e2 * math.sin(a)) * rho;
+      // Apenas hacia adentro (que el pie no quede en la piedra).
+      final at = onWall + (c - onWall) * 0.02;
+      flowers.add((at: at, up: (c - at)..normalize()));
+    }
+    return CavernDecor._(hall, pool, fall, width, flowers);
+  }
+
+  /// Dos ejes tangentes a [up].
+  static (Vector3, Vector3) axes(Vector3 up) {
+    final helper = up.y.abs() < 0.9 ? Vector3(0, 1, 0) : Vector3(1, 0, 0);
+    final e1 = up.cross(helper)..normalize();
+    final e2 = up.cross(e1)..normalize();
+    return (e1, e2);
+  }
+
+  /// Semilla de una esfera: su centro a 1 cm (no depende del orden).
+  static int hashOf(Vector3 c) {
+    var h = 0x51ED270B;
+    for (final x in [c.x, c.y, c.z]) {
+      h = (h * 31 + (x * 100).round()) & 0x3FFFFFFF;
+    }
+    return h;
+  }
+
+  /// Si alguna operación de [carved] (lo que picó o sumó el jugador)
+  /// toca la sala: su agua se va (§15.3).
+  bool touchedBy(Iterable<DigOp> carved) {
+    for (final o in carved) {
+      final reach = o.radius + hall.radius;
+      if (o.center.distanceToSquared(hall.center) < reach * reach) {
+        return true;
+      }
+    }
+    return false;
+  }
+}

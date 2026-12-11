@@ -273,6 +273,13 @@ Future<void> main(List<String> args) async {
     }
     TestMode.on = true;
   }
+  // `--foto-cueva <carpeta>`: una caverna con poza, cascada y flores, y
+  // un pozo hacia abajo que da con mena (`picar.md` §15.3).
+  final cave = args.indexOf('--foto-cueva');
+  if (cave >= 0 && cave + 1 < args.length) {
+    DigController.cavePhotoDir = args[cave + 1];
+    TestMode.on = true;
+  }
   // `--prueba-lomo`: la prueba del lomo de los titanes al cargar
   // (`colosales.md` §12.6.2), a `prueba_lomo.txt`.
   if (args.contains('--prueba-lomo')) {

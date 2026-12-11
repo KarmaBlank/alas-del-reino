@@ -15,6 +15,7 @@ abstract final class GlowMeshes {
         GlowSpecies.mushroom => _mushrooms(),
         GlowSpecies.caveMushroom => _mushrooms(cave: true),
         GlowSpecies.flower => _flower(),
+        GlowSpecies.caveFlower => _flower(cave: true),
         GlowSpecies.fern => _fern(),
       };
 
@@ -51,9 +52,11 @@ abstract final class GlowMeshes {
   }
 
   /// Flor de luna: tallo con dos hojas y una corola de 5 pétalos.
-  static ({MeshArrays body, MeshArrays glow}) _flower() {
+  /// [cave]: la flor de cueva (`picar.md` §15.3), más alta, de 6
+  /// pétalos violetas.
+  static ({MeshArrays body, MeshArrays glow}) _flower({bool cave = false}) {
     final body = MeshArrays(), glow = MeshArrays();
-    const h = 0.2;
+    final h = cave ? 0.26 : 0.2;
     _prism(body, Vector3.zero(), Vector3(0.01, h, 0), 0.008, 4, _leaf);
     for (final s in [-1.0, 1.0]) {
       final root = Vector3(0, 0.05, 0);
@@ -61,12 +64,15 @@ abstract final class GlowMeshes {
           _leaf, _leafDark, _leaf);
     }
     final c = Vector3(0.01, h, 0);
-    final petal = Vector3(0.82, 0.95, 0.88), heart = Vector3(0.95, 0.95, 0.7);
-    for (var i = 0; i < 5; i++) {
-      final t = i * 2 * math.pi / 5;
+    final petal = cave ? Vector3(0.86, 0.66, 0.98) : Vector3(0.82, 0.95, 0.88);
+    final heart = cave ? Vector3(0.98, 0.9, 1.0) : Vector3(0.95, 0.95, 0.7);
+    final petals = cave ? 6 : 5;
+    final reach = cave ? 0.085 : 0.07;
+    for (var i = 0; i < petals; i++) {
+      final t = i * 2 * math.pi / petals;
       final d = Vector3(math.cos(t), 0, math.sin(t));
       final side = Vector3(-d.z, 0, d.x);
-      final tip = c + d * 0.07 + Vector3(0, 0.035, 0);
+      final tip = c + d * reach + Vector3(0, 0.035, 0);
       glow.tri2(c, tip + side * 0.025, tip - side * 0.025, heart, petal, petal);
     }
     return (body: body, glow: glow);

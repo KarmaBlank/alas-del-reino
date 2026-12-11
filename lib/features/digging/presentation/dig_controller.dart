@@ -25,12 +25,15 @@ import '../data/dig_base.dart';
 import '../data/dig_cave_job.dart';
 import '../data/dig_chunk_mesher.dart';
 import '../data/dig_meshes.dart';
+import '../domain/cavern_decor.dart';
 import '../domain/dig_caves.dart';
 import '../domain/dig_materials.dart';
 import '../domain/dig_ops.dart';
 import '../domain/dig_ores.dart';
 import '../domain/voxel_grid.dart';
+import 'cavern_view.dart';
 
+part 'cavern_photo_run.dart';
 part 'dig_probe_run.dart';
 
 /// Lo que devuelve [DigController.raycast]: el punto de la superficie que
@@ -83,7 +86,9 @@ class DigController {
     root
       ..add(_ghost)
       ..add(_levelGhost)
-      ..add(particles.root);
+      ..add(particles.root)
+      ..add(caverns.root);
+    camp.lightHooks.add((l) => caverns.lights(l, game.cameraPosition));
     particles.root.layers = RenderLayers.clouds;
     game.scene.add(root);
 
@@ -127,6 +132,10 @@ class DigController {
   /// `--prueba-aplanar [carpeta]` (`picar.md` §12).
   static bool probe = false;
   static String? probeDir;
+
+  /// `--foto-cueva <carpeta>` (§15.3): la caverna y el pozo con mena.
+  static String? cavePhotoDir;
+  _CavernPhotoRun? _cavePhoto;
   _DigProbeRun? _probeRun;
 
   /// Para la prueba: fundar una base en un punto (su id) y arar la huerta
@@ -188,6 +197,9 @@ class DigController {
   }
 
   final Node root = Node(name: 'picar');
+
+  /// Poza, cascada y luz de las cavernas (§15.3).
+  final CavernView caverns = CavernView();
   final ParticleSystem particles = ParticleSystem();
   late final PhysicallyBasedMaterial _toolMat;
   late final UnlitMaterial _ghostMat, _levelMat;
@@ -238,7 +250,10 @@ class DigController {
       }
     }
     if (probe) (_probeRun ??= _DigProbeRun(this)).tick(dt);
+    if (cavePhotoDir != null) (_cavePhoto ??= _CavernPhotoRun(this)).tick(dt);
     _updateCaves();
+    final o = _ops;
+    if (o != null) caverns.update(dt, o, game.cameraPosition);
     _updateCover();
     _syncChunks();
     _updateHoles();
