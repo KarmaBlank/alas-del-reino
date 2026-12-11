@@ -1,6 +1,10 @@
+import 'dart:io';
 import 'dart:math' as math;
+
 import 'package:flutter_scene/scene.dart';
 import 'package:vector_math/vector_math.dart' as vm;
+
+import '../../sky/domain/night_look.dart';
 
 import '../../sky/domain/day_cycle.dart';
 
@@ -100,6 +104,12 @@ class SkyRig {
   /// Color de la luz de luna (fría, azulada).
   static final vm.Vector3 moonColor = vm.Vector3(0.62, 0.74, 1.0);
 
+  /// Intensidad de la luz de la luna (`lighting.md`, «Noche más oscura»).
+  /// `WL_LUNA=<número>` la cambia para comparar en las fotos.
+  static final double moonIntensity =
+      double.tryParse(Platform.environment['WL_LUNA'] ?? '') ??
+      NightLook.moonIntensity;
+
   /// Dirección hacia la luna: siempre llena, del lado contrario al sol.
   vm.Vector3 get moonDirection => -sunDirection;
 
@@ -184,7 +194,8 @@ class SkyRig {
         // marcadas; el cielo solo rellena.
         // Se apaga del todo antes de pasarle la luz a la luna (si no,
         // la luz saltaba de 0,1 a 0,45 al cambiar de dirección).
-        ..intensity = 5.8 *
+        ..intensity =
+            5.8 *
             daylight *
             _smoothstep(0.02, 0.1, daylight) *
             (1 - 0.72 * grey) *
@@ -197,8 +208,8 @@ class SkyRig {
       sunColor = moonColor.clone();
       _light
         ..direction = sunDirection
-        // La mitad que antes (`lighting.md`, «Noche más oscura»).
-        ..intensity = 0.85 * moonlight * (1 - 0.8 * grey) * (1 - cover)
+        // `lighting.md`, «Noche más oscura»: 1,7 → 0,85 → 0,4.
+        ..intensity = moonIntensity * moonlight * (1 - 0.8 * grey) * (1 - cover)
         ..color = sunColor
         ..castsShadow = false;
     }

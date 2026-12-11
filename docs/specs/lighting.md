@@ -537,3 +537,47 @@ el disco escalen con la fase: nueva ×0,5, llena ×1,15.
 **Fotos**: `--foto-cielo` saca también `noche_prado` y `noche_antorcha`,
 la misma vista desde atrás del viajero, sin y con la antorcha
 (`CampController.photoTorch`).
+
+### Segunda vuelta (2026-12-11, con fotos en release)
+
+Las fotos de la primera vuelta mostraron el prado casi igual que antes:
+bajar la luna de 0,85 a 0,4 movió el pasto cercano de (66; 92; 0) a
+(64; 89; 0) en sRGB. Lo que aclaraba la noche era la exposición
+(0,92 de noche) y el relleno del cielo, no la luna.
+
+| | Primera vuelta | Ahora (`NightLook`) |
+|---|---|---|
+| Luz de luna | 0,85 · moonlight | 0,4 · moonlight |
+| Exposición de noche | (0,72 + 0,2 · night) | lo mismo · (1 − 0,5 · moonlight) |
+
+- La exposición baja con `moonlight` (0 en el crepúsculo, 1 con la luna
+  alta): el atardecer y la hora azul no cambian, y no hay salto.
+- Medido en `noche_prado` / `noche_antorcha` (1280×720, Alta):
+  - pasto cercano sin antorcha: (64; 89; 0) → (19–31; 38–49; 0);
+  - con antorcha: (80; 100; 0);
+  - el cielo queda azul profundo con estrellas;
+  - las rocas grandes y las siluetas se siguen leyendo.
+- La antorcha no cambia (`FireLook` 7,5): con el prado a un tercio, su
+  charco ya hace falta para ver.
+- `WL_LUNA` y `WL_NOCHE` cambian los dos números para comparar en fotos.
+- Costo: 0 (dos multiplicaciones por cuadro). GPU medida igual que antes
+  (noche ~3,4–3,9 ms en la RTX 5070, ~13–15 ms estimados en una
+  GTX 1060).
+
+**Fotos (`--foto-cielo`)**:
+- El reloj de las vistas corre desde que terminó la carga
+  (`WorldGame.planetLoading`), no desde que abrió la ventana.
+- Cada vista queda quieta 1,2 s después de pedir la foto. Antes la
+  captura de afuera llegaba tarde y salía la vista siguiente.
+
+**Sol (pendiente del dueño)**: el disco existe (0,6°, ×3,2), pero mirando
+al sol se lee poco:
+- con bloom y rayos, el centro da 249 y el cielo a 40 px, 237;
+- sin bloom ni rayos (prueba), 248 contra 220. Ahí se ve el puntito,
+  pero la neblina del cielo lo sigue rodeando de blanco;
+- angostar el resplandor del cielo (`sunSharpness` 600 → 2000) no
+  cambió nada: no es eso.
+
+Para que se lea como «un circulito» hay que bajar los rayos y el bloom
+mirando al sol, o la neblina cerca del disco. Es una decisión de
+aspecto: se deja para que el dueño elija mirando las fotos.

@@ -34,6 +34,12 @@ class SkyPhoto {
   double _hour = 0;
   List<double>? _ms;
 
+  /// Tiempo que la vista se queda quieta después de pedir la foto (s): la
+  /// captura de afuera llega ~0,2 s tarde, y si la vista siguiente ya
+  /// había cambiado la hora o la antorcha, salía en la foto anterior.
+  static const hold = 1.2;
+  double _holding = 0;
+
   /// (nombre, hora inicial, altura del sol buscada o null, mirar a).
   static const _views = <(String, double, double?, String)>[
     ('sol_manana', 9.5, null, 'sol'),
@@ -50,6 +56,9 @@ class SkyPhoto {
 
   void tick(double dt) {
     if (_done) return;
+    // El reloj corre desde que terminó la carga: con la carga lenta, la
+    // primera foto salía en la pantalla de carga.
+    if (game.planetLoading) return;
     _clock += dt;
     if (!_hooked) {
       _hooked = true;
@@ -65,8 +74,18 @@ class SkyPhoto {
         }
       };
     }
-    if (_clock < 25) return;
+    if (_clock < 12) return;
     if (_view >= _views.length) return;
+    if (_holding > 0) {
+      _holding -= dt;
+      if (_holding > 0) return;
+      _view++;
+      _since = 0;
+      if (_view >= _views.length) {
+        Future<void>.delayed(const Duration(seconds: 2), _finish);
+      }
+      return;
+    }
     final (name, startHour, target, aim) = _views[_view];
     final up = game.localState.active.position.normalized();
     if (_since == 0) {
@@ -106,11 +125,7 @@ class SkyPhoto {
     if (!settle) return;
     _log(name, h);
     _write(name);
-    _view++;
-    _since = 0;
-    if (_view >= _views.length) {
-      Future<void>.delayed(const Duration(seconds: 2), _finish);
-    }
+    _holding = hold;
   }
 
   bool _searchDone(double h, double target) => h <= target + 0.004;

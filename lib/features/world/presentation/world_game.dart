@@ -10,6 +10,7 @@ import '../../../core/session/test_mode.dart';
 import '../../flight/domain/flight_input.dart';
 import '../../flight/domain/fixed_step.dart';
 import '../../flight/domain/flight_physics.dart';
+import '../../sky/domain/night_look.dart';
 import '../../sky/domain/air_haze.dart';
 import '../../flight/domain/flight_state.dart';
 import '../../mount/domain/bird.dart';
@@ -665,6 +666,15 @@ class WorldGame {
   }
 
   bool _loadingPlanet = false;
+
+  /// Cuánto queda de la exposición con la luna alta (`NightLook`).
+  /// `WL_NOCHE=<número>` la cambia para comparar en las fotos.
+  static final double nightExposure =
+      double.tryParse(Platform.environment['WL_NOCHE'] ?? '') ??
+          NightLook.exposureKeep;
+
+  /// Si todavía carga el planeta (las fotos esperan a que termine).
+  bool get planetLoading => _loadingPlanet || _config == null;
 
   /// Qué está haciendo la carga ahora (para la pantalla de carga).
   final ValueNotifier<String> loadStage =
@@ -2552,8 +2562,12 @@ class WorldGame {
     // De noche, más exposición y más cielo: la noche se lee (Ghibli).
     final night = 1 - day;
     // Bajo el agua (`water.md` §6.1), un poco más oscuro.
+    // Con la luna ya alta, la mitad (`lighting.md`, «Noche más oscura»,
+    // segunda vuelta): la luz de la luna casi no movía el prado; lo
+    // aclaraban la exposición y el relleno del cielo.
     final exposure =
         (0.72 + 0.3 * golden + 0.2 * night) *
+            NightLook.exposureScale(_sky.moonlight, keep: nightExposure) *
             (1 - UnderwaterLook.dimAt(_underDepth) * under);
     if (_differs(scene.exposure, exposure)) scene.exposure = exposure;
     // El cielo rellena mucho menos que el sol: se nota de dónde viene la luz.
