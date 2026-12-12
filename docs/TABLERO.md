@@ -197,3 +197,14 @@ nuevas · 13. Música.
   (fase 12).
 - En coop, la estela del ave solo la ve quien la lleva; falta mandarla a
   los demás.
+
+## Para el dueño (2026-12-12): v0.5.1 publicada
+
+- Publicada: https://github.com/KarmaBlank/alas-del-reino/releases/tag/v0.5.1
+- Verificado en el juego (fotos en las notas): caverna con poza, cascada,
+  flores y columnas (cueva_v26); arco con tensión 1,3 / 31 / 79 u
+  (combate_v19); bayas y pez dan corazones sin golpear (comida_clic_227a126);
+  casa de ladrillo de 62 piezas a 60 FPS y aldeano que se muda (recluta_v3).
+- Pendiente: borde de la poza como disco; casas de aldea torcidas en
+  laderas; cielo nocturno de día en algunas fotos; tirón al entrar a zona
+  nueva; montado + comida no probado en el juego.
