@@ -208,3 +208,20 @@ nuevas · 13. Música.
 - Pendiente: borde de la poza como disco; casas de aldea torcidas en
   laderas; cielo nocturno de día en algunas fotos; tirón al entrar a zona
   nueva; montado + comida no probado en el juego.
+
+## Para el dueño (2026-12-12, tarde): v0.5.2 publicada
+
+https://github.com/KarmaBlank/alas-del-reino/releases/tag/v0.5.2
+
+Verificado en release (este PC):
+- Carga sin «No responde»: ventana de carga propia en otro hilo, 60 FPS, peor espera 45 ms.
+- Carga rápida: caché de shaders en disco + 160 shaders horneados en el instalador. Segundo arranque ~10 s (antes ~58 s).
+- Tirones tras salto de cámara: caverna 82–111 → 36–42 ms; recorrido 21–23 ms.
+- Orilla de la poza fundida; casas en ladera sobre zócalo con escalones (60 FPS).
+
+Pendiente:
+- Primer arranque en una GPU de otra marca: puede seguir en ~1 min.
+- Cuadros sueltos de 34–42 ms tras un salto (armar criatura, GC).
+- Árboles lejanos (impostores en 8 mallas) no revisados a ojo con bosque lejano en cuadro.
+- Humo de chimenea que parece piedras flotando (Aldeas).
+- Al publicar: release.ps1 -PantallaLock <ruta>; la prueba atlas_test «< 0,2 ms» falla con la máquina cargada.
