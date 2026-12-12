@@ -785,7 +785,9 @@ La sala del fondo de cada cueva (§13) es una **caverna**:
   (6–36°), mirando 12–36° hacia abajo con la orilla cercana de la poza
   al pie del cuadro; anota cuántos descarta y por qué. En una sala de
   3,6 u de alto, con 50° de alto de cámara, arriba entra la pared de
-  enfrente y no el techo.
+  enfrente y no el techo. Aprobada así con `cueva_v26` (2026-12-12).
+  **Pendiente de pulir:** el borde de la poza se lee como un disco
+  cortado contra la roca.
 - **Rendimiento.** Se arma a menos de 60 u (una sala por medio
   segundo) y se suelta a 75 u: 2 draws por sala con poza (la poza y la
   cascada con su niebla), con 1–2 salas a la vez cerca. Las flores van
