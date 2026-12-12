@@ -33,6 +33,12 @@ enum PhotoAct {
 
   /// Lleva al viajero a un lugar cercano con poco pasto.
   goLowGrass,
+
+  /// `ALAS_ALCANCE=1` (`combate.md` §5): mantiene el clic izquierdo de
+  /// verdad hasta 0,2 / 0,6 / 1 de tensión y suelta.
+  draw02,
+  draw06,
+  draw10,
 }
 
 /// Un paso (`combate.md` §18.32): nombre de la captura, en 3.ª persona o
@@ -76,7 +82,23 @@ abstract final class ArrowPhoto {
   /// Espera a que cargue el mundo (s).
   static const warmUp = 14.0;
 
-  static final List<ArrowPhotoStep> steps = [
+  /// Con `ALAS_ALCANCE=1`, solo el alcance del arco (`combate.md` §5):
+  /// tres tiros horizontales por el camino real del clic, y `notas.txt`
+  /// anota la tensión de cada uno y a cuánto cayó.
+  static final List<ArrowPhotoStep> steps =
+      Platform.environment['ALAS_ALCANCE'] == '1' ? _range : _all;
+
+  static final List<ArrowPhotoStep> _range = [
+    _step('pasto_bajo', 0.4, PhotoAct.goLowGrass, 2.5, 3),
+    for (final (name, act) in const [
+      ('alcance_02', PhotoAct.draw02),
+      ('alcance_06', PhotoAct.draw06),
+      ('alcance_10', PhotoAct.draw10),
+    ])
+      _step(name, 0, act, 2.4, 4.5, third: true),
+  ];
+
+  static final List<ArrowPhotoStep> _all = [
     _step('inicio', 0, PhotoAct.none, 1.6, 3),
     // La flecha en vuelo, de perfil y cerca: se ve la flecha, no una raya.
     // La armadura puesta, de cerca y desde atrás (§18.34).
@@ -86,7 +108,7 @@ abstract final class ArrowPhoto {
     // Hacia arriba: sube…
     _step('tiro_arriba', -1.2, PhotoAct.shootUp, 0.6, 2),
     // …y vuelve a caer cerca (la cámara sigue mirando arriba).
-    _step('tiro_arriba_cae', -1.2, PhotoAct.none, 8.5, 10),
+    _step('tiro_arriba_cae', -1.2, PhotoAct.none, 13.6, 15),
     // El fuego, desde atrás y arriba: se prende el pasto delante…
     _step('fuego_prende', 0.35, PhotoAct.ignite, 1.2, 2, third: true),
     _step('fuego_crece', 0.35, PhotoAct.none, 2.5, 3, third: true),

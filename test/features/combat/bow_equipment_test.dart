@@ -55,7 +55,7 @@ void main() {
       final f = ArrowFlight();
       final from = Vector3(0, r + 1.5, 0);
       f.shoot(from, Vector3(0, 0, 1), 1);
-      expect(ArrowFlight.speedFor(1), 36);
+      expect(ArrowFlight.speedFor(1), 50);
       ArrowHit? ground;
       for (var i = 0; i < 300 && ground == null; i++) {
         final hits = f.step(dt, ground: (_) => r);
@@ -63,8 +63,8 @@ void main() {
       }
       expect(ground, isNotNull);
       expect(ground!.key, isNull);
-      // Con 1,5 u de alto y gravedad 7 cae a unos 23 u.
-      expect(ground.at.z, inInclusiveRange(15, 30));
+      // Con 1,5 u de alto, gravedad 7 y 50 u/s cae a unos 33 u.
+      expect(ground.at.z, inInclusiveRange(25, 40));
     });
 
     test('toca a una criatura en su camino (sin atravesarla)', () {

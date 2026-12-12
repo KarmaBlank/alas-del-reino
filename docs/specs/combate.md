@@ -469,8 +469,8 @@ Para probar todo esto sin buscar una pelea:
 - Clic derecho mientras tensas: **cancela** sin gastar flecha.
 - Tensando caminas al 55 % y la mira se cierra con la tensión.
 - **La flecha vuela con física** a paso fijo (`ArrowFlight`):
-  - salida: `10 + 26 × tensión` u/s (tope 36) hacia donde miras, desde
-    los ojos;
+  - salida: `8 + 42 × tensión²` u/s (0,2 → 9,7; 0,6 → 23; 1 → 50)
+    hacia donde miras (§5.0), desde los ojos;
   - gravedad **7 u/s²** (más suave que la real, para que se pueda
     apuntar a ojo);
   - vive **4 s** o hasta tocar el suelo (se clava y se desvanece en
@@ -479,6 +479,40 @@ Para probar todo esto sin buscar una pelea:
     tamaño) de su centro.
 - **Daño**: `3 + 11 × tensión` (tope 14). Quiebre 1,5. Una flecha a
   tope **tambalea** 0,3 s.
+
+### 5.0 La tensión se siente (dueño, 2026-12-12)
+
+**Bug:** «la flecha siempre sale a la misma fuerza sin importar la
+tensión del arco». La tensión sí llegaba al tiro (clic → `BowDraw.step`
+→ `_shoot` → `ArrowFlight.shoot`), pero:
+
+- la flecha salía **derecho a la mira**, sin compensar la caída;
+- desde la altura de la mano, un tiro casi horizontal toca el suelo a los
+  **~0,7 s sea cual sea la velocidad** (lo fija la altura, no la
+  salida). Las tres tensiones caían a la vez, pocas u más acá o más
+  allá. Ni a tope llegaba a lo apuntado: todas se veían caídas.
+
+**Ahora** (`ArrowFlight.aimFor`, `speedFor`):
+
+- **Salida cuadrática**: `8 + 42 × tensión²` u/s. El último tramo de
+  la tensión es el que la hace llegar.
+- **A tope compensa la caída**: se levanta lo justo (el arco bajo de la
+  balística) para caer en la mira. Sale larga y recta: < 4° sobre la
+  línea a 40 u.
+- **Floja no compensa**: sale derecho a la mira y cae corta.
+  La compensación va con tensión² (0,2 → 4 %, 0,6 → 36 %, 1 → toda).
+- Una mira en el suelo a 40 u, desde 1,5 u de alto (test
+  `arrow_physics_test`): a tope cae a ~40; a 0,6, entre 15 y 32; a 0,2,
+  a menos de la mitad que a 0,6. Sin compensar, ni a tope pasaba de 32.
+- **Vida 16 s** (antes 12): a 50 u/s la vertical sube ~179 u y tarda
+  ~14 s en volver. `ArrowWater.samples` 6 (antes 4): a 50 u/s sigue
+  mirando cada ≤ 0,15 u.
+- La tensión, 0,8 s a tope, y el daño no cambian (el equilibrio de
+  estilos sigue igual). Se ve en el arco (la cuerda y la pose,
+  `WeaponPose.bow`) y en el HUD (la barra de tensión, dorada a tope).
+- `--foto-flecha` con `ALAS_ALCANCE=1`: tres tiros horizontales por el
+  clic de verdad (0,2 / 0,6 / 1) y `notas.txt` anota la tensión, la
+  salida y a cuánto cae cada uno.
 - **Fuera de una pelea**, una flecha que toca a una salvaje **abre la
   pelea** (primer golpe, §2). A la fauna de caza la caza
   (`pesca_y_cocina.md`).
@@ -2748,12 +2782,12 @@ hacia arriba completamente, la línea sigue saliendo de frente».
   (`CombatController._aimDir`, la columna adelante de la cámara). Hacia
   arriba sale hacia arriba.
 - **Balística, a paso fijo.**
-  - **Física:** como antes, salida de 10 + 26 × tensión (tope 36 u/s) y
+  - **Física:** salida de 8 + 42 × tensión² (tope 50 u/s, §5.0) y
     gravedad 7 u/s² hacia el centro del planeta.
-  - **Vida de 12 s** (antes 4 s): tirada vertical sube ~92 u, se frena
-    y vuelve a caer cerca de donde salió.
-  - **Alcance:** a 45° y tensión plena llega a ~185 u; con menos
-    tensión, menos lejos.
+  - **Vida de 16 s** (antes 4 s, luego 12): tirada vertical sube ~179 u,
+    se frena y vuelve a caer cerca de donde salió.
+  - **Alcance:** a 45° y tensión plena llega a ~357 u; con menos
+    tensión, mucho menos.
   - **Orientación:** sigue su velocidad (ya lo hacía).
 - **Estela corta**: lo de 0,03 s, tope 0,9 u y más fina. Ahora se ve la
   flecha, no una raya.

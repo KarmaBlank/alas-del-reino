@@ -187,9 +187,9 @@ typedef ArrowSolid = ({double t, ArrowSurface surface});
 
 /// El agua de celdas en el tramo de un paso de la flecha (§18.30).
 abstract final class ArrowWater {
-  /// Puntos que se miran en cada tramo (a 36 u/s y 60 pasos por segundo,
-  /// cada 0,15 u: no se salta una capa de agua).
-  static const samples = 4;
+  /// Puntos que se miran en cada tramo (a 50 u/s y 60 pasos por segundo,
+  /// cada 0,14 u: no se salta una capa de agua).
+  static const samples = 6;
 
   /// La fracción del tramo [from]–[to] donde entra en el agua (null: no
   /// entra, o ya estaba adentro al empezar).
@@ -212,12 +212,12 @@ abstract final class ArrowWater {
 /// Un fuego que prende las flechas que pasan (`fuego.md` §5).
 typedef ArrowFire = ({Vector3 center, double radius});
 
-/// Las flechas en vuelo con su física (§5, §18.30): salida 10 + 26 ×
-/// tensión (tope 36), gravedad 7 u/s² hacia el centro del planeta y 12 s
+/// Las flechas en vuelo con su física (§5, §18.30): salida 8 + 42 ×
+/// tensión² (tope 50), gravedad 7 u/s² hacia el centro del planeta y 16 s
 /// de vida (tirada hacia arriba sube, se frena y vuelve a caer); tocan una
 /// criatura si su recorrido del paso pasa a menos de su radio.
 class ArrowFlight {
-  static const gravity = 7.0, life = 12.0, maxArrows = 48;
+  static const gravity = 7.0, life = 16.0, maxArrows = 48;
 
   /// Clavada en una criatura (§17.3).
   static const creatureStuckLife = 3.0;
@@ -304,7 +304,43 @@ class ArrowFlight {
     }
   }
 
-  static double speedFor(double draw) => math.min(36, 10 + 26 * draw);
+  /// Salida de una flecha (§5): 8 + 42 × tensión² (0,2 → 9,7; 0,6 → 23;
+  /// 1 → 50 u/s). Cuadrática: floja cae a pocos metros; el último tramo
+  /// de la tensión es el que la hace llegar lejos y recta.
+  static double speedFor(double draw) {
+    final d = draw.clamp(0.0, 1.0);
+    return 8 + 42 * d * d;
+  }
+
+  /// Hacia dónde sale una flecha de [from] que apunta a [target] (§5.0):
+  /// a tope se levanta lo justo para que la caída la deje en la mira
+  /// (larga y recta); floja sale derecho a la mira y cae antes. La
+  /// compensación va con tensión² (0,2 → 4 %, 0,6 → 36 %, 1 → toda).
+  /// [gravityScale] como en [shoot].
+  static Vector3 aimFor(
+    Vector3 from,
+    Vector3 target,
+    double draw, {
+    double gravityScale = 1,
+  }) {
+    final up = from.normalized();
+    final to = target - from;
+    final y = to.dot(up);
+    final flat = to - up * y;
+    final x = flat.length;
+    if (x < 1e-3) return to.normalized();
+    final v = speedFor(draw), g = gravity * gravityScale;
+    final direct = math.atan2(y, x);
+    // El arco bajo que pasa por el blanco; si no alcanza, el de más
+    // alcance (45°).
+    final v2 = v * v;
+    final disc = v2 * v2 - g * (g * x * x + 2 * y * v2);
+    final ballistic =
+        disc < 0 ? math.pi / 4 : math.atan((v2 - math.sqrt(disc)) / (g * x));
+    final k = draw.clamp(0.0, 1.0);
+    final angle = direct + (ballistic - direct) * k * k;
+    return (flat / x) * math.cos(angle) + up * math.sin(angle);
+  }
 
   /// Daño de una flecha (§5): 3 + 11 × tensión, tope 14.
   static double damageFor(double draw) => math.min(14, 3 + 11 * draw);

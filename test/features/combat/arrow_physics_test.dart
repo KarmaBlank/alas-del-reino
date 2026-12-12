@@ -8,7 +8,7 @@ void main() {
   const r = 1000.0, dt = 1 / 60;
   double ground(Vector3 _) => r;
 
-  /// Vuela hasta tocar algo (o 15 s); devuelve el primer golpe.
+  /// Vuela hasta tocar algo (o 20 s); devuelve el primer golpe.
   ArrowHit? fly(
     ArrowFlight f, {
     ArrowSurface Function(Vector3 dir)? kind,
@@ -17,7 +17,7 @@ void main() {
     List<ArrowFire> fires = const [],
     void Function(Arrow a)? watch,
   }) {
-    for (var i = 0; i < 15 * 60; i++) {
+    for (var i = 0; i < 20 * 60; i++) {
       if (watch != null && f.arrows.isNotEmpty) watch(f.arrows.first);
       final hits = f.step(dt,
           ground: ground,
@@ -38,9 +38,9 @@ void main() {
     final hit = fly(f, watch: (a) {
       top = a.position.y > top ? a.position.y : top;
     });
-    expect(hit, isNotNull, reason: 'vuelve al suelo antes de 12 s');
-    // v² / 2g = 36² / 14 ≈ 92 u de alto.
-    expect(top - from.y, closeTo(92.6, 2));
+    expect(hit, isNotNull, reason: 'vuelve al suelo antes de 16 s');
+    // v² / 2g = 50² / 14 ≈ 179 u de alto.
+    expect(top - from.y, closeTo(178.6, 3));
     // Cae casi donde salió.
     expect(Vector2(hit!.at.x, hit.at.z).length, lessThan(1));
   });
@@ -55,8 +55,35 @@ void main() {
     final weak = range(0.2), mid = range(0.6), full = range(1);
     expect(weak, lessThan(mid));
     expect(mid, lessThan(full));
-    // A 45° con 36 u/s: ~ v²/g = 185 u.
-    expect(full, closeTo(186, 6));
+    // A 45° con 50 u/s: ~ v²/g = 357 u.
+    expect(full, closeTo(357, 10));
+  });
+
+  // El dueño (2026-12-12): «la flecha siempre sale a la misma fuerza». Salía
+  // derecho a la mira: a la altura de la mano todas caían en ~0,7 s, y ni
+  // a tope llegaba a lo apuntado (§5).
+  test('a tope llega a la mira y recta; floja cae corta', () {
+    final from = Vector3(0, r + 1.5, 0);
+    // En el suelo (el planeta de prueba es curvo).
+    final mark = Vector3(0, r, 40).normalized() * r;
+    double land(double draw, {bool aimed = true}) {
+      final dir = aimed
+          ? ArrowFlight.aimFor(from, mark, draw)
+          : ((mark - from)..normalize());
+      final f = ArrowFlight()..shoot(from, dir, draw);
+      return fly(f)!.at.z;
+    }
+
+    final weak = land(0.2), mid = land(0.6), full = land(1);
+    expect(full, closeTo(40, 2));
+    expect(mid, inInclusiveRange(15, 32));
+    expect(weak, lessThan(mid / 2));
+    // Antes: sin compensar la caída, ni a tope llegaba.
+    expect(land(1, aimed: false), lessThan(32));
+    // A tope casi no sube: se lee recta (< 4° sobre la línea a la mira).
+    final dir = ArrowFlight.aimFor(from, mark, 1);
+    final line = (mark - from)..normalize();
+    expect(dir.angleTo(line), lessThan(0.07));
   });
 
   test('en madera se clava, se queda y se recoge', () {
@@ -148,7 +175,7 @@ void main() {
     // Agua de celdas a partir de z = 6, hasta 0,5 u sobre el suelo.
     bool wet(Vector3 p) => p.z >= 6 && p.length < r + 0.5;
     final f = ArrowFlight()
-      ..shoot(Vector3(0, r + 0.45, 0), Vector3(0, 0, 1), 0.3);
+      ..shoot(Vector3(0, r + 0.45, 0), Vector3(0, 0, 1), 0.5);
     final hit = fly(f, solid: (a, b) {
       final t = ArrowWater.firstWet(a, b, wet);
       return t == null ? null : (t: t, surface: ArrowSurface.water);
@@ -164,6 +191,6 @@ void main() {
     expect(
         ArrowWater.firstWet(
             Vector3.zero(), Vector3(0, 0, 1), (p) => p.z > 0.6),
-        0.75);
+        closeTo(4 / ArrowWater.samples, 1e-9));
   });
 }

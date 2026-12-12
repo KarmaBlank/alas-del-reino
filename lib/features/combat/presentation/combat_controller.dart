@@ -275,6 +275,11 @@ class CombatController implements DuelHost {
   /// Un clic que ningún paso fijo vio todavía (§4.6): apretar y soltar en
   /// el mismo cuadro igual golpea.
   bool _attackTap = false;
+
+  /// Los tiros de alcance de `--foto-flecha` (§5): cuánto falta para
+  /// soltar el clic (< 0: nada) y desde dónde se tiró.
+  double _rangeHold = -1;
+  vm.Vector3? _rangeFrom;
   final List<String> _log = [];
 
   /// Flecha → salvaje que se miraba al soltarla (fuera de una pelea).
@@ -709,6 +714,11 @@ class CombatController implements DuelHost {
   /// lo que queda donde cae y el fuego, cada toma encuadrando lo suyo.
   void _arrowPhotoTick(double dt) {
     if (camp.hudVisible.value) camp.hudVisible.value = false;
+    // El clic de los tiros de alcance (§5): suelta al llegar a la tensión.
+    if (_rangeHold >= 0) {
+      _rangeHold -= dt;
+      if (_rangeHold < 0) release(0);
+    }
     vm.Vector3 groundAhead(double k) {
       final d = (_myPos + _lookDir() * k)..normalize();
       return d * game.flightWorld.surfaceRadius(d);
@@ -842,6 +852,18 @@ class CombatController implements DuelHost {
               final lit = igniteAt?.call(t) ?? false;
               ArrowPhoto.note('árbol prendido $lit');
             }
+          case PhotoAct.draw02 || PhotoAct.draw06 || PhotoAct.draw10:
+            // El clic de verdad (use → bow.step → _shoot), como el
+            // jugador: aprieta y suelta al llegar a la tensión.
+            final d = switch (a) {
+              PhotoAct.draw02 => 0.2,
+              PhotoAct.draw06 => 0.6,
+              _ => 1.0,
+            };
+            _rangeFrom = _myPos.clone();
+            _rangeHold = d * BowDraw.fullTime + 0.01;
+            ArrowPhoto.note('aprieta para $d (${_rangeHold.toStringAsFixed(2)} s)');
+            use();
           case PhotoAct.goLowGrass:
             _photoTree = null;
             final spot = _lowGrassSpot();
@@ -2837,11 +2859,13 @@ class CombatController implements DuelHost {
       final ray = (from - eye)..normalize();
       from = eye + ray * (shotStart / math.max(0.3, ray.dot(look)));
     }
+    // A tope compensa la caída y llega a la mira; floja cae antes (§5).
+    final gravityScale = equipment.hawkEye ? 0.5 : 1.0;
     final a = arrows.shoot(
       from,
-      (aimAt - from)..normalize(),
+      ArrowFlight.aimFor(from, aimAt, draw, gravityScale: gravityScale),
       draw,
-      gravityScale: equipment.hawkEye ? 0.5 : 1,
+      gravityScale: gravityScale,
     );
     // Cayendo, la flecha hereda tu caída (§17.10.2) y su acierto es un
     // tiro en el aire.
@@ -2852,6 +2876,10 @@ class CombatController implements DuelHost {
     final target = creatures.aimedWild(eye, look, 80);
     if (target != null) _arrowAim[a.id] = target;
     _sendArrow(a);
+    if (ArrowPhoto.on) {
+      ArrowPhoto.note('suelta: tensión ${draw.toStringAsFixed(2)}, '
+          '${a.velocity.length.toStringAsFixed(1)} u/s');
+    }
     GameSounds.combat(SfxKind.bowString, pitch: 0.85 + 0.3 * draw);
     _arrowTargets = _targetsForArrows();
   }
@@ -3075,6 +3103,13 @@ class CombatController implements DuelHost {
   void _arrowHit(ArrowHit h) {
     _arrowAim.remove(h.arrow.id);
     final key = h.key;
+    if (_rangeFrom case final from? when h.arrow.owner.isEmpty) {
+      final up = from.normalized();
+      final to = h.at - from;
+      final flat = (to - up * to.dot(up)).length;
+      ArrowPhoto.note('cae a ${flat.toStringAsFixed(1)} u '
+          '(tensión ${h.arrow.draw.toStringAsFixed(2)}, ${key ?? h.surface?.name})');
+    }
     if (key == null) {
       _airShots.remove(h.arrow.id);
       _arrowWorld(h);
