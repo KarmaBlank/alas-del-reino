@@ -492,7 +492,41 @@ tensión del arco». La tensión sí llegaba al tiro (clic → `BowDraw.step`
   salida). Las tres tensiones caían a la vez, pocas u más acá o más
   allá. Ni a tope llegaba a lo apuntado: todas se veían caídas.
 
-**Ahora** (`ArrowFlight.aimFor`, `speedFor`):
+**La causa de verdad** (medida en el juego, `--foto-flecha` con
+`ALAS_ALCANCE=1`, 2026-12-12; lo de arriba se dedujo con una mano a
+1,5 u y no era la escala real):
+
+- el viajero mide ~0,5 u y la flecha sale a ~0,3 u del suelo;
+- la cámara de 3.ª persona mira **6–12° abajo** por encuadre, y en 1.ª
+  cualquier loma corta la vista;
+- la mira (`_aimReach`) tocaba el piso a **~2 u delante del viajero** y
+  la flecha iba ahí. 0,2 / 0,6 / 1 caían a **1,1 / 1,6 / 1,7 u**.
+
+**Arreglo** (`ArrowFlight.aimPoint`, `aimGroundMin` = 12 u): si la mira
+solo toca suelo a menos de 12 u del viajero (sin una criatura ni un
+muñeco en el rayo), la flecha sale por el rumbo de la vista, **en
+horizontal** (o hacia arriba si miras arriba), apuntando a 60 u. Así la
+tensión decide hasta dónde llega. Una criatura en la mira, o un suelo a
+12 u o más, siguen siendo el blanco.
+
+**Medido en el juego** (3.ª persona, suelo parejo, clic de verdad):
+
+| Tensión | Salida | Antes | Ahora |
+|---|---|---|---|
+| 0,2 | 10,2 u/s | 1,1 u | **1,3 u** |
+| 0,6 | 24,4 u/s | 1,6 u | **31,4 u** |
+| 1 | 50 u/s | 1,7 u | **79 u** (1.ª persona: 76 u) |
+
+Fotos en `combate_v19\alcance_arreglo`:
+
+- `alcance_02` / `_06` / `_10`: los tres tiros;
+- `tensando_3p` y `tensando_1p`: la barra «Arco» del HUD a media tensión
+  y el arco tenso;
+- `tenso_tope_1p`: lo mismo a tope.
+
+`notas.txt` anota por tiro la mira, las alturas y dónde cae.
+
+**Además** (`ArrowFlight.aimFor`, `speedFor`):
 
 - **Salida cuadrática**: `8 + 42 × tensión²` u/s. El último tramo de
   la tensión es el que la hace llegar.

@@ -85,8 +85,8 @@ abstract final class ArrowPhoto {
   /// Con `ALAS_ALCANCE=1`, solo el alcance del arco (`combate.md` §5):
   /// tres tiros horizontales por el camino real del clic, y `notas.txt`
   /// anota la tensión de cada uno y a cuánto cayó.
-  static final List<ArrowPhotoStep> steps =
-      Platform.environment['ALAS_ALCANCE'] == '1' ? _range : _all;
+  static final bool range = Platform.environment['ALAS_ALCANCE'] == '1';
+  static final List<ArrowPhotoStep> steps = range ? _range : _all;
 
   static final List<ArrowPhotoStep> _range = [
     _step('pasto_bajo', 0.4, PhotoAct.goLowGrass, 2.5, 3),
@@ -95,7 +95,15 @@ abstract final class ArrowPhoto {
       ('alcance_06', PhotoAct.draw06),
       ('alcance_10', PhotoAct.draw10),
     ])
-      _step(name, 0, act, 2.4, 4.5, third: true),
+      // Un poco hacia arriba (−0,1 rad): la mira no toca la loma de
+      // delante y se mide el alcance libre.
+      _step(name, -0.1, act, 2.4, 4.5, third: true),
+    // A media tensión, con el HUD (la barra) y el arco tenso: la captura
+    // cae a los 0,45 s del clic, todavía apretado.
+    _step('tensando_3p', 0, PhotoAct.draw10, 0.45, 3.5, third: true),
+    _step('tensando_1p', 0, PhotoAct.draw10, 0.45, 3.5),
+    // A tope: a los 0,78 s, justo antes de soltar.
+    _step('tenso_tope_1p', 0, PhotoAct.draw10, 0.78, 3.5),
   ];
 
   static final List<ArrowPhotoStep> _all = [

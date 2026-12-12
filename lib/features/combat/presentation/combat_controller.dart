@@ -723,7 +723,10 @@ class CombatController implements DuelHost {
   /// `--foto-flecha` (§18.30, §18.32, `fuego.md`): la flecha con física,
   /// lo que queda donde cae y el fuego, cada toma encuadrando lo suyo.
   void _arrowPhotoTick(double dt) {
-    if (camp.hudVisible.value) camp.hudVisible.value = false;
+    // Los tiros de alcance muestran el HUD (la barra de tensión, §5.0).
+    if (camp.hudVisible.value != ArrowPhoto.range) {
+      camp.hudVisible.value = ArrowPhoto.range;
+    }
     // El clic de los tiros de alcance (§5): suelta al llegar a la tensión.
     if (_rangeHold >= 0) {
       _rangeHold -= dt;
@@ -878,11 +881,39 @@ class CombatController implements DuelHost {
             _photoTree = null;
             final spot = _lowGrassSpot();
             if (spot != null) game.carry(spot - _myPos);
+            if (ArrowPhoto.range && spot != null) {
+              _photoHeading = _flattestHeading(spot);
+            }
           case PhotoAct.none:
             break;
         }
       },
     );
+  }
+
+  /// Para los tiros de alcance (§5.0): de 16 rumbos, el de suelo más
+  /// parejo hasta 40 u (el mayor desnivel respecto de [at], el menor).
+  vm.Vector3 _flattestHeading(vm.Vector3 at) {
+    final up = at.normalized();
+    final (a, b) = _basis(up);
+    final h0 = game.flightWorld.surfaceRadius(up);
+    var best = a;
+    var bestRise = double.infinity;
+    for (var i = 0; i < 16; i++) {
+      final t = i * math.pi / 8;
+      final dir = a * math.cos(t) + b * math.sin(t);
+      var rise = 0.0;
+      for (var k = 4.0; k <= 40; k += 4) {
+        final d = (at + dir * k)..normalize();
+        rise = math.max(rise, (game.flightWorld.surfaceRadius(d) - h0).abs());
+      }
+      if (rise < bestRise) {
+        bestRise = rise;
+        best = dir;
+      }
+    }
+    ArrowPhoto.note('rumbo más parejo: ${bestRise.toStringAsFixed(1)} u de desnivel en 40 u');
+    return best;
   }
 
   /// El rumbo de 16 con menos estorbo en los primeros 7 u (sin piedras ni
@@ -2858,7 +2889,17 @@ class CombatController implements DuelHost {
     // Sale de la flecha que se ve en el arco (no del centro de la
     // cámara, donde tapaba la pantalla un cuadro) y va a lo que marca la
     // mira: el primer blanco o suelo del rayo de la vista (§18.17).
-    final aimAt = eye + look * _aimReach(eye, look);
+    // Si la mira solo toca el piso cerca (encuadre), sale hacia adelante
+    // y la tensión decide el alcance (§5.0).
+    final hit = _aimHit(eye, look);
+    final aimAt = ArrowFlight.aimPoint(
+      eye: eye,
+      look: look,
+      player: _myPos,
+      reach: hit.reach,
+      target: hit.target,
+      maxReach: aimReachMax,
+    );
     var from = camp.visibleArrowTip;
     if (from == null) {
       from = eye + look * 0.3;
@@ -2887,8 +2928,18 @@ class CombatController implements DuelHost {
     if (target != null) _arrowAim[a.id] = target;
     _sendArrow(a);
     if (ArrowPhoto.on) {
+      final sr = game.flightWorld.surfaceRadius;
+      double over(vm.Vector3 p) => p.length - sr(p.normalized());
       ArrowPhoto.note('suelta: tensión ${draw.toStringAsFixed(2)}, '
-          '${a.velocity.length.toStringAsFixed(1)} u/s');
+          '${a.velocity.length.toStringAsFixed(1)} u/s; mira a '
+          '${eye.distanceTo(aimAt).toStringAsFixed(1)} u; ojo '
+          '${over(eye).toStringAsFixed(2)}, pies ${over(_myPos).toStringAsFixed(2)}, '
+          'salida ${over(from).toStringAsFixed(2)} u sobre el suelo; '
+          'ojo→salida ${eye.distanceTo(from).toStringAsFixed(2)} u; '
+          'mira ${(math.asin(look.dot(eye.normalized())) * 180 / math.pi).toStringAsFixed(1)}° '
+          'sobre la horizontal; rayo sobre el suelo a 1/2/4/8 u: '
+          '${[1.0, 2.0, 4.0, 8.0].map((k) => over(eye + look * k).toStringAsFixed(2)).join(' / ')}; '
+          'blancos ${_targetsForArrows().length}');
     }
     GameSounds.combat(SfxKind.bowString, pitch: 0.85 + 0.3 * draw);
     _arrowTargets = _targetsForArrows();
@@ -3080,22 +3131,32 @@ class CombatController implements DuelHost {
 
   /// Hasta dónde llega la mira (u): el primer blanco de flecha o el suelo
   /// que cruza el rayo de [eye] por [look]; si nada, [aimReachMax].
-  double _aimReach(vm.Vector3 eye, vm.Vector3 look) {
+  double _aimReach(vm.Vector3 eye, vm.Vector3 look) =>
+      _aimHit(eye, look).reach;
+
+  /// Como [_aimReach], y si lo que toca es un blanco (no el suelo).
+  ({double reach, bool target}) _aimHit(vm.Vector3 eye, vm.Vector3 look) {
     var best = aimReachMax;
+    var target = false;
     for (final t in _targetsForArrows()) {
       final k = (t.center - eye).dot(look);
       if (k <= 0.5 || k - t.radius >= best) continue;
       final miss = (eye + look * k).distanceTo(t.center);
       if (miss > t.radius) continue;
-      best = math.min(
-          best, k - math.sqrt(t.radius * t.radius - miss * miss));
+      final near = k - math.sqrt(t.radius * t.radius - miss * miss);
+      if (near < best) {
+        best = near;
+        target = true;
+      }
     }
     final ground = game.flightWorld.surfaceRadius;
     for (var k = 1.0; k < best; k += 0.5) {
       final p = eye + look * k;
-      if (p.length <= ground(p.normalized())) return k;
+      if (p.length <= ground(p.normalized())) {
+        return (reach: k, target: false);
+      }
     }
-    return math.max(best, 1.0);
+    return (reach: math.max(best, 1.0), target: target);
   }
 
   static const aimReachMax = 60.0;
@@ -3117,7 +3178,8 @@ class CombatController implements DuelHost {
       final up = from.normalized();
       final to = h.at - from;
       final flat = (to - up * to.dot(up)).length;
-      ArrowPhoto.note('cae a ${flat.toStringAsFixed(1)} u '
+      ArrowPhoto.note('cae a ${flat.toStringAsFixed(1)} u, '
+          '${to.dot(up).toStringAsFixed(1)} u de desnivel '
           '(tensión ${h.arrow.draw.toStringAsFixed(2)}, ${key ?? h.surface?.name})');
     }
     if (key == null) {
