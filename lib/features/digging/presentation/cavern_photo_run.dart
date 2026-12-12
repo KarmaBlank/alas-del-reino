@@ -32,6 +32,16 @@ class _CavernPhotoRun {
   int _hits = 0;
   ({vm.Vector3 at, DigMaterial ore, double depth, double ring})? _site;
 
+  /// Hora pendiente (`picar.md` §15.3): la captura de afuera llega
+  /// ~0,2 s después de pedirla. Si la hora cambiaba en el mismo cuadro,
+  /// la foto de día salía con el cielo de noche (el cielo cambia de golpe;
+  /// la luz del suelo, suavizada, todavía de día).
+  ({double at, double value})? _hour;
+  static const shotHold = 1.2;
+
+  void _hourLater(double value) =>
+      _hour = (at: _clock + shotHold, value: value);
+
   String get _dir => DigController.cavePhotoDir ?? Directory.current.path;
 
   void tick(double dt) {
@@ -51,6 +61,11 @@ class _CavernPhotoRun {
         c.game.followOverride(eye, (look - eye)..normalize(), 1);
       };
     }
+    final hour = _hour;
+    if (hour != null && _clock >= hour.at) {
+      _hour = null;
+      c.game.setHour(hour.value);
+    }
     final t = _clock - _at;
     switch (_phase) {
       case 0:
@@ -67,7 +82,7 @@ class _CavernPhotoRun {
       case 1:
         if (t > 8) {
           _shot('dia_antes');
-          c.game.setHour(23);
+          _hourLater(23);
           _next();
         }
       case 2:
@@ -119,7 +134,7 @@ class _CavernPhotoRun {
       case 7:
         if (t > 8) {
           _shot('dia_despues');
-          c.game.setHour(23);
+          _hourLater(23);
           _next();
         }
       case 8:

@@ -846,7 +846,10 @@ La sala del fondo de cada cueva (§13) es una **caverna**:
   malla al sacar `caverna` (12 s después de llegar). Vuelve arriba,
   repite las de la superficie (`superficie_dia_despues`,
   `superficie_noche_despues`) y compara la exposición y el cielo con las
-  de antes. Después, en la superficie, cava un pozo de 2 u de ancho hasta
+  de antes. Después de cada foto de día la vista queda quieta 1,2 s antes de
+  pasar a las 23 h: la captura de afuera llega ~0,2 s tarde, y si la hora
+  cambiaba en el mismo cuadro la foto de día salía con el cielo de noche
+  (el cielo cambia de golpe; la luz del suelo, suavizada, seguía de día). Después, en la superficie, cava un pozo de 2 u de ancho hasta
   asomar una mena, 3 golpes por cuadro, y lo mira desde arriba
   (`picar_abajo`). Mide los cuadros con reloj real al entrar (12 s),
   quieto (3 s) y al cavar: media, peor y cuántos pasan 17,2 ms. Escribe lo
