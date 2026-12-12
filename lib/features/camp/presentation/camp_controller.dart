@@ -275,6 +275,10 @@ class CampController implements InventoryUiModel {
   DigOps Function()? caveOps;
   int _caveOpsVersion = -1;
   List<ResourceNode> _caveGlow = const [];
+
+  /// Cuánto tardó el último armado de las plantas de cueva (µs) y cuántas
+  /// veces corrió (la foto de la cueva lo anota, `picar.md` §5).
+  int lastCaveGlowUs = 0, caveGlowCount = 0;
   SceneryTreeSource? _treesV2;
 
   /// Para la escenografía: sube con cada cambio del mundo y, mientras
@@ -878,9 +882,12 @@ class CampController implements InventoryUiModel {
     final cavesChanged = caves != null && caves.version != _caveOpsVersion;
     if (cavesChanged) {
       _caveOpsVersion = caves.version;
+      final sw = Stopwatch()..start();
       _caveGlow = CaveGlow.plants(caves.natural,
           open: {for (final o in caves.natural) if (caves.isOpen(o)) o},
           carved: caves.done);
+      lastCaveGlowUs = sw.elapsedMicroseconds;
+      caveGlowCount++;
     }
     if (!moved &&
         !cavesChanged &&

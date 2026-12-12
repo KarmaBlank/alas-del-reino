@@ -1073,10 +1073,13 @@ class CreatureController {
       if (mirrorWilds) {
         _dropStaleNet();
       } else {
+        final sw = Stopwatch()..start();
         _updatePopulation(me, phase);
+        worstPopulationUs = math.max(worstPopulationUs, sw.elapsedMicroseconds);
       }
     }
 
+    _drainSpawns(cam);
     final sighting = _sighting();
     // La cara del jugador: lo que miran los ojos (una vez por cuadro).
     _gazeAt
@@ -1183,6 +1186,7 @@ class CreatureController {
       l.model?.dispose();
     }
     _live.clear();
+    _spawnQueue.clear();
     _seed = seed;
     _world = FlightCreatureWorld(game.flightWorld);
     _population = WildPopulation(SpawnTable(seed));
@@ -1256,7 +1260,10 @@ class CreatureController {
         if (l.planId == id && l.drive == null) l.leaving = true;
       }
     }
-    final cam = game.cameraPosition;
+    if (leaving.isNotEmpty) {
+      final gone = leaving.toSet();
+      _spawnQueue.removeWhere((q) => gone.contains(q.planId));
+    }
     for (final plan in added) {
       final n = plan.species.plan == BodyPlan.fish
           ? math.min(plan.groupSize, 8)
@@ -1264,20 +1271,53 @@ class CreatureController {
       for (var i = 0; i < n; i++) {
         final key = '${plan.id}:$i';
         if (_tamed.contains(key) || _live.containsKey(key)) continue;
+        if (_spawnQueue.any((q) => q.key == key)) continue;
         final genome = CreatureGenome(plan.species, plan.seed + i * 7919);
         final spot = _spawnSpot(plan, i, genome);
         if (spot == null) continue;
-        final far = spot.distanceTo(cam) > lodB;
-        _live[key] = _makeLive(
-          key,
-          genome,
-          spot,
-          reduced: far,
-          planId: plan.id,
-        );
+        _spawnQueue.add(
+            (key: key, genome: genome, spot: spot, planId: plan.id));
       }
     }
   }
+
+  /// Las criaturas por aparecer: se arman de a poco ([_drainSpawns]). Al
+  /// llegar a un lugar nuevo se armaban todas en un cuadro (27–29 ms,
+  /// medido con la foto de la cueva, `picar.md` §5).
+  final List<({String key, CreatureGenome genome, vm.Vector3 spot, int planId})>
+      _spawnQueue = [];
+
+  /// Tiempo por cuadro para armar criaturas de [_spawnQueue] (ms): al
+  /// menos una por cuadro.
+  static const spawnBudgetMs = 3.0;
+
+  void _drainSpawns(vm.Vector3 cam) {
+    if (_spawnQueue.isEmpty) return;
+    final sw = Stopwatch()..start();
+    var made = 0;
+    while (_spawnQueue.isNotEmpty &&
+        (made == 0 || sw.elapsedMicroseconds < spawnBudgetMs * 1000)) {
+      final q = _spawnQueue.removeAt(0);
+      if (_tamed.contains(q.key) || _live.containsKey(q.key)) continue;
+      final one = Stopwatch()..start();
+      _live[q.key] = _makeLive(
+        q.key,
+        q.genome,
+        q.spot,
+        reduced: q.spot.distanceTo(cam) > lodB,
+        planId: q.planId,
+      );
+      worstSpawnUs = math.max(worstSpawnUs, one.elapsedMicroseconds);
+      made++;
+    }
+  }
+
+  /// La criatura más cara de armar desde que se puso en 0 (µs; la foto
+  /// de la cueva lo anota, `picar.md` §5).
+  int worstSpawnUs = 0;
+
+  /// El repoblado más caro (cada 2 s) desde que se puso en 0 (µs).
+  int worstPopulationUs = 0;
 
   vm.Vector3? _spawnSpot(SpawnPlan plan, int i, CreatureGenome g) {
     final world = _world!;

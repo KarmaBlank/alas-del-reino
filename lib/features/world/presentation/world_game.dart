@@ -1505,8 +1505,21 @@ class WorldGame {
         setHour(22);
       }
     }
+    // Lo del último cuadro, para las pruebas que anotan sus cuadros lentos
+    // (`picar.md` §5): las partes, el tick y el render del anterior.
+    lastLaps
+      ..clear()
+      ..addAll(_frameLaps)
+      ..['tick'] = ms;
+    if (scene.renderStats.latest case final r?) {
+      lastLaps['render'] = r.cpuMicros / 1000;
+      lastLaps['#builds'] = r.counters.pipelineBuilds.toDouble();
+    }
     _frameLaps.clear();
   }
+
+  /// Las partes del último cuadro (ms; ver [lastLaps] arriba).
+  final Map<String, double> lastLaps = {};
 
   double _worstTick = 0; // TEMPORAL
   // TEMPORAL: lo peor de cada parte del cuadro en el último medio segundo.

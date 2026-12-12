@@ -88,9 +88,25 @@ class FlightCreatureWorld implements CreatureWorld {
     );
   }
 
+  /// El hábitat por dirección (a ~3 u): el repoblado pregunta lo mismo
+  /// cada 2 s por cada casilla cercana y costaba 15–31 ms en un cuadro
+  /// (medido con la foto de la cueva, `picar.md` §5).
+  final Map<(int, int, int), Habitat?> _habitats = {};
+
   @override
   Habitat? habitatAt(Vector3 p) {
     final d = p.normalized();
+    final key = (
+      (d.x * 4096).round(),
+      (d.y * 4096).round(),
+      (d.z * 4096).round(),
+    );
+    if (_habitats.containsKey(key)) return _habitats[key];
+    if (_habitats.length > 20000) _habitats.clear();
+    return _habitats[key] = _habitatNow(d);
+  }
+
+  Habitat? _habitatNow(Vector3 d) {
     final floor = world.floorRadius(d);
     final sea = world.seaRadius;
     if (world.isWater(d)) {

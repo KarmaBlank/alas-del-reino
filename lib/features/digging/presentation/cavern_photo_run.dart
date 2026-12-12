@@ -44,10 +44,43 @@ class _CavernPhotoRun {
 
   String get _dir => DigController.cavePhotoDir ?? Directory.current.path;
 
+  /// Los tiempos de Flutter de cada cuadro (build en el hilo de UI y
+  /// raster en el de la GPU) del tramo en curso.
+  final List<FrameTiming> _timings = [];
+
+  /// El peor build y raster del tramo y cuántos pasan 33 ms; lo vacía.
+  String _threads() {
+    if (_timings.isEmpty) return '';
+    double ms(Duration d) => d.inMicroseconds / 1000;
+    final build = _timings.map((t) => ms(t.buildDuration)).reduce(math.max);
+    final raster = _timings.map((t) => ms(t.rasterDuration)).reduce(math.max);
+    final total = _timings.map((t) => ms(t.totalSpan)).reduce(math.max);
+    final slowB = _timings.where((t) => ms(t.buildDuration) > 33).length;
+    final slowR = _timings.where((t) => ms(t.rasterDuration) > 33).length;
+    final n = _timings.length;
+    _timings.clear();
+    final cc = CreatureController.live;
+    final spawn = cc == null ? 0.0 : cc.worstSpawnUs / 1000;
+    final popMs = cc == null ? 0.0 : cc.worstPopulationUs / 1000;
+    cc?.worstSpawnUs = 0;
+    cc?.worstPopulationUs = 0;
+    final fight = CombatController.live;
+    final fightMs = fight == null ? 0.0 : fight.worstFrameUs / 1000;
+    fight?.worstFrameUs = 0;
+    return '       Hilos ($n cuadros): peor build '
+        '${build.toStringAsFixed(1)} ms ($slowB sobre 33), peor raster '
+        '${raster.toStringAsFixed(1)} ms ($slowR sobre 33), peor total '
+        '${total.toStringAsFixed(1)} ms; la criatura más cara de armar, '
+        '${spawn.toStringAsFixed(1)} ms; el repoblado más caro, '
+        '${popMs.toStringAsFixed(1)} ms; el cuadro de combate más caro, '
+        '${fightMs.toStringAsFixed(1)} ms';
+  }
+
   void tick(double dt) {
     _clock += dt;
     if (!_hooked) {
       _hooked = true;
+      SchedulerBinding.instance.addTimingsCallback(_timings.addAll);
       if (Platform.environment['ALAS_ALCANCE_VIEJO'] == '1') {
         DigOps.legacyReach = true;
         _lines.add('ojo    Alcance viejo (ALAS_ALCANCE_VIEJO=1): para comparar');
@@ -113,13 +146,17 @@ class _CavernPhotoRun {
         }
         _decor = d;
         _enter(d);
+        _timings.clear();
         _next();
       case 5:
         // Que se mallen los trozos de la cueva (~70 alrededor de la sala)
         // y salgan las flores.
         _entering.add(dt);
+        _slowIn(_entering, 'al entrar a la caverna', _enterLines);
         if (t > 12) {
           _lines.add(_entering.report());
+          _lines.addAll(_enterLines);
+          _lines.add(_threads());
           _lines.add(_meshed(_decor!.hall));
           _write('estado.txt', 'caverna');
           _next();
@@ -148,14 +185,20 @@ class _CavernPhotoRun {
           _eye = _look = null;
           c.game.followOverride(null, null, 0);
           _lines.add(_sameSurface());
+          _timings.clear();
           _next();
         }
       case 10:
         if (t < 3) {
-          if (t > 0.5) _still.add(dt);
+          if (t > 0.5) {
+            _still.add(dt);
+            _slowIn(_still, 'quieto en la superficie', _stillLines);
+          }
           return;
         }
         _lines.add(_still.report());
+        _lines.addAll(_stillLines);
+          _lines.add(_threads());
         if (!_shaft()) {
           _lines.add('falla  Ningún pozo de 4 u cerca dio con mena');
           _end();
@@ -186,9 +229,99 @@ class _CavernPhotoRun {
           _next();
         }
       case 13:
-        if (t > 2) _end();
+        if (t > 2) {
+          // El recorrido (`picar.md` §5): de la superficie, parejo, a
+          // través de regiones nuevas con cuevas.
+          final up = c._me.normalized();
+          final (_, e2) = CavernDecor.axes(up);
+          _walkFrom = c._me.clone();
+          _walkDir = e2;
+          _walkSets = c.setCavesCount;
+          _walkGlows = c.camp.caveGlowCount;
+          _timings.clear();
+          _next();
+        }
+      case 14:
+        _walking.add(dt);
+        _walkSlow();
+        if (t >= walkTime) {
+          _lines.add(_walking.report());
+          _lines.add(_threads());
+          _lines.add('       Recorrido: cuevas puestas '
+              '${c.setCavesCount - _walkSets} veces (peor '
+              '${(_worstSet / 1000).toStringAsFixed(1)} ms), plantas de cueva '
+              '${c.camp.caveGlowCount - _walkGlows} veces (peor '
+              '${(_worstGlow / 1000).toStringAsFixed(1)} ms)');
+          _lines.addAll(_walkLines);
+          _end();
+          return;
+        }
+        final up = _walkFrom!.normalized();
+        final to = up * c._radius + _walkDir! * (walkSpeed * t);
+        _put(to);
     }
   }
+
+  /// El recorrido: [walkTime] s a [walkSpeed] u/s (corriendo rápido o
+  /// planeando bajo), cada cuadro anotado.
+  static const walkTime = 40.0, walkSpeed = 12.0;
+  final _walking = _Frames('al recorrer 480 u a 12 u/s (40 s)');
+  vm.Vector3? _walkFrom, _walkDir;
+  int _walkSets = 0, _walkGlows = 0, _seenSets = 0, _seenGlows = 0;
+  int _worstSet = 0, _worstGlow = 0;
+  final List<String> _walkLines = [];
+
+  /// Si el cuadro que acaba de terminar en [f] pasó 33 ms, anota cuánto
+  /// fue de cada parte (hasta 12 por tramo): las de picar, las cuevas
+  /// puestas, las plantas de cueva y los trozos mostrados en ese cuadro.
+  void _slowIn(_Frames f, String what, List<String> out) {
+    final sets = c.setCavesCount, glows = c.camp.caveGlowCount;
+    final setNow = sets != _seenSets, glowNow = glows != _seenGlows;
+    final shows = c.showCount - _seenShows, showMs = (c.showUs - _seenShowUs) / 1000;
+    _seenSets = sets;
+    _seenGlows = glows;
+    _seenShows = c.showCount;
+    _seenShowUs = c.showUs;
+    if (setNow) _worstSet = math.max(_worstSet, c.lastSetCavesUs);
+    if (glowNow) _worstGlow = math.max(_worstGlow, c.camp.lastCaveGlowUs);
+    final ms = f.lastMs;
+    if (ms < 33 || out.length >= 12) return;
+    final laps = c.lastLaps.entries
+        .where((e) => e.value > 1000)
+        .map((e) => '${e.key} ${(e.value / 1000).toStringAsFixed(0)}')
+        .join(', ');
+    final dig = c.lastLaps.values.fold<int>(0, (a, b) => a + b) / 1000;
+    final extra = (setNow ? c.lastSetCavesUs / 1000 : 0) +
+        (glowNow ? c.camp.lastCaveGlowUs / 1000 : 0) +
+        showMs;
+    out.add('ojo    Cuadro de ${ms.toStringAsFixed(0)} ms $what '
+        '(${_clock.toStringAsFixed(1)} s)'
+        '${laps.isEmpty ? '' : ': $laps ms'}'
+        '${setNow ? '; cuevas puestas ${(c.lastSetCavesUs / 1000).toStringAsFixed(0)} ms' : ''}'
+        '${glowNow ? '; plantas de cueva ${(c.camp.lastCaveGlowUs / 1000).toStringAsFixed(0)} ms' : ''}'
+        '${shows > 0 ? '; $shows trozos mostrados ${showMs.toStringAsFixed(0)} ms' : ''}'
+        '; fuera de picar ${(ms - dig - extra).toStringAsFixed(0)} ms'
+        ' [juego: ${_gameLaps()}]');
+  }
+
+  int _seenShows = 0, _seenShowUs = 0;
+
+  /// Las partes del cuadro del juego de más de 2 ms, el tick, el render y
+  /// las compilaciones de pipeline.
+  String _gameLaps() {
+    final l = c.game.lastLaps;
+    final parts = [
+      for (final e in l.entries)
+        if (e.key == '#builds'
+            ? e.value > 0
+            : (!e.key.startsWith('#') && (e.value > 2 || e.key == 'tick')))
+          '${e.key} ${e.value.toStringAsFixed(e.key.startsWith('#') ? 0 : 1)}',
+    ];
+    return parts.join(', ');
+  }
+  final List<String> _enterLines = [], _stillLines = [];
+
+  void _walkSlow() => _slowIn(_walking, 'al recorrer', _walkLines);
 
   /// La luz de la superficie en cada foto (exposición y cielo).
   final Map<String, (double, double)> _surfaceLight = {};
