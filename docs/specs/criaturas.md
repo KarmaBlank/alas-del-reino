@@ -2048,7 +2048,13 @@ subió a 0,74–0,97 ms p95 (antes 0,36). Meta: ≤ 0,5 ms p95. Reglas:
 - **Aparecer de a poco**: las que el repoblado agrega van a una cola y se
   arman al menos 1 por cuadro, con 3 ms de presupuesto
   (`spawnBudgetMs`); antes se armaban todas en el mismo cuadro al llegar
-  a un lugar nuevo.
+  a un lugar nuevo. En el cuadro del repoblado no se arma ninguna.
+- **Repoblado sin lo lejano** (2026-12-12): de las 875 ranuras del cubo
+  de celdas (5 × 5 × 5 × 7), ~4 de cada 5 caen a más de 450 u y se
+  descartaban después de mirar su hábitat. `SpawnTable.slot` recibe
+  `near` y las corta antes, y las especies candidatas por (hábitat,
+  hora, cultura) quedan en memoria. Mismo resultado (prueba en
+  `rules_test.dart`); tras un salto el repoblado bajó de 12–15 a ~5 ms.
 - Prueba: `body_cost_test.dart` (reparto de pasos y p95 del cuerpo con
   la selección de LOD real: 30 criaturas variadas, ~16 pasos por cuadro,
   ~0,3 ms p95 en el JIT de pruebas).

@@ -358,6 +358,7 @@ class SceneryRenderer {
     }
     // Al cargar todo de una vez (todavía no se ve el mundo).
     _pump(1 << 30, camera);
+    _impostors.flush(all: true);
   }
 
   void update({
@@ -405,6 +406,8 @@ class SceneryRenderer {
       }
     }
     _pump(_putBudget, camera);
+    // De a una malla de impostores por cuadro (`scenery_v2.md` §23).
+    _impostors.flush();
     _sinceCheck += dt;
     if (_building || _sinceCheck < 0.3) return;
     _sinceCheck = 0;

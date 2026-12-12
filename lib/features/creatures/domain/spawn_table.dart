@@ -91,7 +91,19 @@ class SpawnTable {
     Habitat habitat,
     DayPhase phase, [
     CultureId? culture,
-  ]) {
+  ]) =>
+      // Recorría el códice entero en cada ranura (cientos por repoblado).
+      _candidates[(habitat, phase, culture)] ??=
+          List.unmodifiable(_candidatesNow(habitat, phase, culture));
+
+  static final Map<(Habitat, DayPhase, CultureId?), List<(SpeciesDef, double)>>
+      _candidates = {};
+
+  static List<(SpeciesDef, double)> _candidatesNow(
+    Habitat habitat,
+    DayPhase phase,
+    CultureId? culture,
+  ) {
     final out = <(SpeciesDef, double)>[];
     for (final s in codexSpecies) {
       if (!s.implemented || s.plan == BodyPlan.bird) continue;
@@ -114,6 +126,8 @@ class SpawnTable {
 
   /// Lo que hay en la ranura [slot] de la celda (o null si está vacía).
   /// [habitatAt] dice el hábitat en un punto (null: nada vive ahí).
+  /// [near]: si se da y dice que no a la posición, null sin mirar el
+  /// hábitat (lo caro); el resto de la ranura no cambia.
   SpawnPlan? slot(
     int cx,
     int cy,
@@ -123,6 +137,7 @@ class SpawnTable {
     DayPhase phase,
     Habitat? Function(Vector3 p) habitatAt, {
     CultureId? Function(Vector3 p)? cultureAt,
+    bool Function(Vector3 p)? near,
   }) {
     final key = cellKey(cx, cy, cz);
     final seed = mixSeed(planetSeed, key, slot, cycle);
@@ -133,6 +148,7 @@ class SpawnTable {
       (cy + r.nextDouble()) * cellSize,
       (cz + r.nextDouble()) * cellSize,
     );
+    if (near != null && !near(pos)) return null;
     final habitat = habitatAt(pos);
     if (habitat == null) return null;
     var options = candidates(habitat, phase, cultureAt?.call(pos));
@@ -309,6 +325,10 @@ class WildPopulation {
       if (keep) wanted[starter.id] = (starter, d);
     }
     final reach = (activateRadius / SpawnTable.cellSize).ceil();
+    // De las 875 ranuras del cubo de celdas, ~4 de cada 5 caen a más de
+    // [deactivateRadius] y se descartaban después de mirar su hábitat
+    // (12–20 ms al llegar a un lugar nuevo, `criaturas.md` §10).
+    bool near(Vector3 pos) => _nearest(pos, players) < deactivateRadius;
     for (final p in players) {
       final (cx, cy, cz) = SpawnTable.cellOf(p);
       for (var dx = -reach; dx <= reach; dx++) {
@@ -318,6 +338,7 @@ class WildPopulation {
               final plan = table.slot(
                 cx + dx, cy + dy, cz + dz, s, cycle, phase, habitatAt,
                 cultureAt: cultureAt,
+                near: near,
               );
               if (plan == null || spent.contains(plan.id)) continue;
               final d = _nearest(plan.position, players);

@@ -16,22 +16,36 @@ import 'instance_layer.dart' show sceneryMatrix, sceneryScratch;
 /// con su imagen del atlas (`impostor.fmat`), de los 110–125 u (donde
 /// sale el árbol simple, [treeOutStart]–[treeOutEnd]) hasta los 820–900 u.
 ///
-/// **Una sola** [InstancedMesh] para todos (§13: cada malla es un dibujo
-/// por pase), sin recorte por instancia (son decenas de miles y cada una
+/// **Pocas** [InstancedMesh] para todos (§13: cada malla es un dibujo por
+/// pase), sin recorte por instancia (son decenas de miles y cada una
 /// cuesta dos triángulos) y sin sombra. Los parches se agregan y se
 /// quitan de a uno (las últimas instancias pasan a los lugares libres),
 /// sin rearmar la malla.
+///
+/// Repartidos en [buckets] mallas por parche (§23): el motor rehace los
+/// datos de **todas** las instancias de una malla cuando cambia una sola,
+/// y con una única malla de ~55 000 eso costaba 10–15 ms en cada cuadro
+/// en que entraba o salía un parche (al llegar a un lugar nuevo, decenas
+/// de cuadros seguidos).
 class ImpostorLayer {
-  ImpostorLayer._(this.material, this._tiles, MeshGeometry geometry)
-    : _mesh = _AlwaysVisibleMesh(geometry, material) {
-    root.add(
-      Node(name: 'impostors')
-        ..addComponent(InstancedMeshComponent(_mesh))
-        // De canto al sol, la sombra de un cuadro sería una raya; la
-        // sombra lejana ya la da la copa oscura de la imagen.
-        ..shadowCastingMode = ShadowCastingMode.off,
-    );
+  ImpostorLayer._(this.material, this._tiles, MeshGeometry geometry) {
+    for (var i = 0; i < buckets; i++) {
+      final b = _Bucket(_AlwaysVisibleMesh(geometry, material));
+      _buckets.add(b);
+      root.add(
+        Node(name: 'impostors-$i')
+          ..addComponent(InstancedMeshComponent(b.mesh))
+          // De canto al sol, la sombra de un cuadro sería una raya; la
+          // sombra lejana ya la da la copa oscura de la imagen.
+          ..shadowCastingMode = ShadowCastingMode.off,
+      );
+    }
   }
+
+  /// Cuántas mallas (dibujos por pase) se reparten los parches: con 8,
+  /// un parche que cambia rehace ~1/8 de las instancias (~1–2 ms en el
+  /// peor caso) y se pagan 7 dibujos más por pase.
+  static const buckets = 8;
 
   /// [atlas]: los impostores de los prototipos de árbol, en orden (el
   /// prototipo es el índice de su cuadro).
@@ -83,7 +97,7 @@ class ImpostorLayer {
   }
 
   final PreprocessedMaterial material;
-  final _AlwaysVisibleMesh _mesh;
+  final List<_Bucket> _buckets = [];
 
   /// Por prototipo: radio, esquina (uv) y centro de la esfera.
   final List<Float32List> _tiles;
@@ -91,44 +105,67 @@ class ImpostorLayer {
 
   final Map<PatchKey, ({Float32List records, Int64List ids, double born})>
       _patches = {};
-
-  /// De qué parche es cada instancia (en el orden de la malla), y su
-  /// registro y escala: al moverla se rearma de ahí (sin guardar una
-  /// matriz ni una lista por instancia).
-  final List<PatchKey> _owner = [];
-  final List<int> _offOf = [];
-  final List<double> _scaleOf = [];
-
-  /// Dónde está cada instancia de cada parche.
-  final Map<PatchKey, List<int>> _where = {};
   final Float32List _attrs = Float32List(12);
 
-  int get count => _mesh.instanceCount;
+  int get count => _buckets.fold(0, (n, b) => n + b.mesh.instanceCount);
+
+  /// Las instancias de cada malla (para las pruebas y `debugStats`).
+  List<int> get bucketCounts =>
+      [for (final b in _buckets) b.mesh.instanceCount];
 
   bool contains(PatchKey key) => _patches.containsKey(key);
 
   Iterable<PatchKey> get keys => _patches.keys;
 
+  _Bucket _bucketOf(PatchKey key) => _buckets[key.hashCode % buckets];
+
+  /// Los cambios se anotan y llegan a las mallas en [flush], de a una
+  /// malla por cuadro: si en un cuadro entraban parches de todas, se
+  /// rehacían todas (~55 000 instancias) igual que con una sola.
   void put(PatchKey key, Float32List records, Int64List ids,
       {required double born, SceneryPresence? presence}) {
-    _drop(key);
     _patches[key] = (records: records, ids: ids, born: born);
-    _add(key, presence);
+    _bucketOf(key).pending[key] = presence;
   }
 
   void remove(PatchKey key) {
-    if (_patches.remove(key) != null) _drop(key);
+    if (_patches.remove(key) != null) _bucketOf(key).pending[key] = null;
   }
 
   /// Vuelve a preguntar qué queda en pie en [key].
   void refresh(PatchKey key, SceneryPresence? presence) {
     if (!_patches.containsKey(key)) return;
-    _drop(key);
-    _add(key, presence);
+    _bucketOf(key).pending[key] = presence;
   }
+
+  int _turn = 0;
+
+  /// Lleva a su malla los cambios pendientes de una sola malla (la
+  /// siguiente que tenga); una vez por cuadro. [all]: todas (al cargar).
+  void flush({bool all = false}) {
+    for (var i = 0; i < buckets; i++) {
+      final b = _buckets[(_turn + i) % buckets];
+      if (b.pending.isEmpty) continue;
+      final work = Map.of(b.pending);
+      b.pending.clear();
+      for (final e in work.entries) {
+        _drop(e.key);
+        if (_patches.containsKey(e.key)) _add(e.key, e.value);
+      }
+      if (!all) {
+        _turn = (_turn + i + 1) % buckets;
+        return;
+      }
+    }
+  }
+
+  /// Si quedan cambios sin llevar a las mallas.
+  bool get pending => _buckets.any((b) => b.pending.isNotEmpty);
 
   void _add(PatchKey key, SceneryPresence? presence) {
     final p = _patches[key]!;
+    final b = _bucketOf(key);
+    b.shown[key] = (records: p.records, born: p.born);
     final r = p.records;
     for (var i = 0; i < p.ids.length; i++) {
       final off = i * recordStride;
@@ -136,49 +173,74 @@ class ImpostorLayer {
       if (proto >= _tiles.length) continue;
       final k = presence?.scaleOf(p.ids[i]) ?? 1.0;
       if (k <= 0) continue;
-      final slot = _mesh.addInstance(sceneryMatrix(r, off, k, sceneryScratch));
-      _owner.add(key);
-      _offOf.add(off);
-      _scaleOf.add(k);
-      _setAttributes(slot, p.records, off, p.born);
-      (_where[key] ??= []).add(slot);
+      final slot = b.mesh.addInstance(sceneryMatrix(r, off, k, sceneryScratch));
+      b.owner.add(key);
+      b.offOf.add(off);
+      b.scaleOf.add(k);
+      _setAttributes(b, slot, p.records, off, p.born);
+      (b.where[key] ??= []).add(slot);
     }
   }
 
-  /// Quita las instancias de [key]: las últimas pasan a sus lugares.
+  /// Quita las instancias de [key]: las últimas de su malla pasan a sus
+  /// lugares.
   void _drop(PatchKey key) {
-    final mine = _where.remove(key);
+    final b = _bucketOf(key);
+    b.shown.remove(key);
+    final mine = b.where.remove(key);
     if (mine == null) return;
     mine.sort();
     for (final slot in mine.reversed) {
-      final last = _owner.length - 1;
+      final last = b.owner.length - 1;
       if (slot != last) {
-        final moved = _where[_owner[last]]!;
+        final moved = b.where[b.owner[last]]!;
         moved[moved.indexOf(last)] = slot;
-        final owner = _owner[slot] = _owner[last];
-        final off = _offOf[slot] = _offOf[last];
-        final k = _scaleOf[slot] = _scaleOf[last];
-        // La que se mueve nunca es de [key]: su dueño sigue cargado.
-        final rec = _records(owner);
-        _mesh.setInstanceTransform(
+        final owner = b.owner[slot] = b.owner[last];
+        final off = b.offOf[slot] = b.offOf[last];
+        final k = b.scaleOf[slot] = b.scaleOf[last];
+        // La que se mueve nunca es de [key]: su dueño sigue en la malla.
+        final rec = b.shown[owner]!;
+        b.mesh.setInstanceTransform(
             slot, sceneryMatrix(rec.records, off, k, sceneryScratch));
-        _setAttributes(slot, rec.records, off, rec.born);
+        _setAttributes(b, slot, rec.records, off, rec.born);
       }
-      _mesh.removeInstanceAt(last);
-      _owner.removeLast();
-      _offOf.removeLast();
-      _scaleOf.removeLast();
+      b.mesh.removeInstanceAt(last);
+      b.owner.removeLast();
+      b.offOf.removeLast();
+      b.scaleOf.removeLast();
     }
   }
 }
 
-extension on ImpostorLayer {
-  ({Float32List records, double born}) _records(PatchKey key) {
-    final p = _patches[key]!;
-    return (records: p.records, born: p.born);
-  }
+/// Una de las mallas de [ImpostorLayer] y lo que sabe de sus instancias.
+class _Bucket {
+  _Bucket(this.mesh);
 
-  void _setAttributes(int slot, Float32List r, int off, double born) {
+  final _AlwaysVisibleMesh mesh;
+
+  /// De qué parche es cada instancia (en el orden de la malla), y su
+  /// registro y escala: al moverla se rearma de ahí (sin guardar una
+  /// matriz ni una lista por instancia).
+  final List<PatchKey> owner = [];
+  final List<int> offOf = [];
+  final List<double> scaleOf = [];
+
+  /// Dónde está cada instancia de cada parche.
+  final Map<PatchKey, List<int>> where = {};
+
+  /// Los parches que están en la malla, con lo que se usó para ponerlos
+  /// (el de [ImpostorLayer] puede ir adelantado mientras hay cambios
+  /// pendientes).
+  final Map<PatchKey, ({Float32List records, double born})> shown = {};
+
+  /// Cambios por llevar a la malla: parche → presencia (lo saca si ya no
+  /// está en la capa).
+  final Map<PatchKey, SceneryPresence?> pending = {};
+}
+
+extension on ImpostorLayer {
+  void _setAttributes(
+      _Bucket b, int slot, Float32List r, int off, double born) {
     final t = _tiles[prototypeOf(r, off)];
     _attrs
       ..[0] = born
@@ -193,7 +255,7 @@ extension on ImpostorLayer {
       ..[9] = t[4]
       ..[10] = t[5]
       ..[11] = 0;
-    _mesh.setInstanceAttributes(slot, _attrs);
+    b.mesh.setInstanceAttributes(slot, _attrs);
   }
 }
 

@@ -94,6 +94,7 @@ class DigController {
       ..add(particles.root)
       ..add(caverns.root);
     camp.lightHooks.add((l) => caverns.lights(l, game.cameraPosition));
+    caverns.warmInto(game.warmUpExtras);
     particles.root.layers = RenderLayers.clouds;
     game.scene.add(root);
 
@@ -355,6 +356,7 @@ class DigController {
   void dispose() {
     if (_dirty) _save();
     camp.frameHooks.remove(_frame);
+    game.warmUpExtras.removeWhere(caverns.warmNodes.contains);
     if (identical(SceneryRenderer.groundCut, _cut)) {
       SceneryRenderer.groundCut = null;
     }

@@ -180,6 +180,43 @@ void main() {
       );
     });
 
+    test('el repoblado no mira el hábitat de lo lejano y da lo mismo '
+        'que contar todas las ranuras', () {
+      var looked = 0;
+      Habitat? counted(Vector3 p) {
+        looked++;
+        return Habitat.forest;
+      }
+
+      final player = Vector3(300, -200, 100);
+      final pop = WildPopulation(SpawnTable(11));
+      final (added, _) =
+          pop.update([player], 0, DayPhase.day, counted);
+      // Las 875 ranuras del cubo de celdas, sin filtro.
+      final table = SpawnTable(11);
+      final (cx, cy, cz) = SpawnTable.cellOf(player);
+      final all = <int, (SpawnPlan, double)>{};
+      for (var dx = -2; dx <= 2; dx++) {
+        for (var dy = -2; dy <= 2; dy++) {
+          for (var dz = -2; dz <= 2; dz++) {
+            for (var s = 0; s < SpawnTable.slotsPerCell; s++) {
+              final plan = table.slot(cx + dx, cy + dy, cz + dz, s, 0,
+                  DayPhase.day, (_) => Habitat.forest);
+              if (plan == null) continue;
+              final d = plan.position.distanceTo(player);
+              if (d < WildPopulation.activateRadius) all[plan.id] = (plan, d);
+            }
+          }
+        }
+      }
+      final want = (all.values.toList()..sort((a, b) => a.$2.compareTo(b.$2)))
+          .take(WildPopulation.maxActive)
+          .map((w) => w.$1.id)
+          .toSet();
+      expect(added.map((p) => p.id).toSet(), want);
+      expect(looked, lessThan(875 * 0.4));
+    });
+
     test('una domada no vuelve a salir', () {
       final pop = WildPopulation(SpawnTable(7));
       pop.update([Vector3.zero()], 0, DayPhase.night, forest);
