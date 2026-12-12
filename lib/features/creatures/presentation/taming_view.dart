@@ -166,12 +166,13 @@ class TameIntroCard extends StatelessWidget {
                 ),
                 SizedBox(height: UiSpace.sm * k),
                 const UiKeyHint(
-                  keyLabel: 'J',
-                  action: 'Dale su comida favorita (la ves en el Códice)',
+                  keyLabel: 'Clic',
+                  action:
+                      'Con bayas o un pez en la mano, cerca, se lo das (lo que le encanta sale en el Códice, J)',
                 ),
                 SizedBox(height: UiSpace.sm * k),
                 const UiKeyHint(
-                  keyLabel: 'Clic',
+                  keyLabel: 'Arma',
                   action: 'Si te ataca, véncela',
                 ),
                 SizedBox(height: UiSpace.lg * k),

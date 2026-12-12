@@ -2458,8 +2458,8 @@ class CreatureController {
   String _tameHint(_Live l) {
     final wet = l.genome.species.aquatic || game.localState.rider.inWater;
     return wet
-        ? 'Nada despacio a su lado · dale un pez'
-        : 'Agáchate (C) cerca · dale bayas o un pez';
+        ? 'Nada despacio a su lado · pez en la mano y clic'
+        : 'Agáchate (C) cerca · bayas o pez en la mano y clic';
   }
 
   void _say(String line, {String? detail}) {

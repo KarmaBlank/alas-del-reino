@@ -1134,8 +1134,8 @@ Ahora:
   como quieto en tierra.
 - **La pista**: a < 8 u del borde de su cuerpo, sin que huya ni te
   advierta, sobre la salvaje salen sus corazones (vacíos si aún no
-  confía) y qué hacer: «Nada despacio a su lado · dale un pez» (acuática
-  o tú en el agua) o «Agáchate (C) cerca · dale bayas o un pez» (en
+  confía) y qué hacer: «Nada despacio a su lado · pez en la mano y clic» (acuática
+  o tú en el agua) o «Agáchate (C) cerca · bayas o pez en la mano y clic» (en
   tierra). Con 3 corazones, «Mantén H», como siempre. El aviso del Códice
   al conocer una acuática dice lo mismo.
   Además, las etiquetas de las criaturas casi no se veían: pasaban la
@@ -2575,8 +2575,8 @@ vean**. Todo con los tokens y componentes de `ui.md` (R1–R11).
   - Título: «Así se gana a una criatura».
   - Tres caminos, uno por línea, con su tecla (`UiKeyHint`):
     - `C` «Agáchate cerca y quédate tranquilo».
-    - `J` «Dale su comida favorita (la ves en el Códice)».
-    - `Clic` «Si te ataca, véncela».
+    - `Clic` «Con bayas o un pez en la mano, cerca, se lo das (lo que le encanta sale en el Códice, J)». (Antes decía `J`, que abre el Códice: corregido 2026-12-12 por queja del dueño.)
+    - `Arma` «Si te ataca, véncela».
   - Al pie: «Con 3 ♥, mantén H: es tuya».
 - Dura **12 s**, con fundido de entrada y salida (`UiMotion`). No sale
   montado en el ave ni peleando.
