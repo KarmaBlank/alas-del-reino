@@ -806,11 +806,32 @@ La sala del fondo de cada cueva (§13) es una **caverna**:
   armaban todas en un cuadro (ahora en cola, ≥ 1 por cuadro con 3 ms
   de presupuesto, `CreatureController._drainSpawns`) y el repoblado de
   cada 2 s preguntaba el hábitat de todas las ranuras cercanas (15–31
-  ms; ahora con caché por dirección en `FlightCreatureWorld`). El
-  resto del tiempo de los cuadros lentos tras un salto es del hilo de UI
-  fuera del tick y del render (el raster no pasa de 15 ms): mallas que
-  llegan de los isolates (terreno, escenario, criaturas) o el GC; falta
-  un perfil con timeline para repartirlo.
+  ms; ahora con caché por dirección en `FlightCreatureWorld`).
+- **El tirón tras un salto de cámara** (44–110 ms, 2026-12-12). Con
+  un perfil en modo profile (timeline del VM y muestras de CPU) se
+  repartió en tres causas:
+  1. **El shader de la poza y la cascada** se compilaba al ver la
+     primera caverna (~55 ms en un cuadro, dentro del pase de escena):
+     solo salen bajo tierra y no estaban en el precalentado de la
+     pantalla de carga. Ahora `CavernView.warmInto` pone un triángulo
+     sin área de cada material en `WorldGame.warmUpExtras`.
+  2. **Los impostores**: flutter_scene rehace las matrices de *todas*
+     las instancias de una malla instanciada cuando cambia una, y los
+     árboles lejanos eran una sola malla de ~55 000. Tras un salto
+     cambiaba en ~60 cuadros seguidos (10–15 ms cada uno, fuera de los
+     pases con nombre). Ahora van en 8 mallas por parche y los cambios
+     llegan a una sola malla por cuadro (`scenery_v2.md` §23).
+  3. **El repoblado de criaturas** (12–15 ms tras un salto): ya no mira
+     el hábitat de las ranuras lejanas y no se arma ninguna criatura en
+     su mismo cuadro (`criaturas.md` §10).
+
+  Release, la misma prueba, peor cuadro (ms) antes (24f6980, 2
+  corridas) → después: entrar a la caverna 82 / 111 → 36 / 42; quieto
+  tras el salto 60 / 56 → 33 / 38; recorrido 22 / 22 → 21 / 23. Lo que
+  queda pasa de 33 ms por un solo vsync perdido (build ≤ 28 ms quieto):
+  el paso del escenario (hasta 8 ms al llenar), armar una criatura
+  (4–9 ms, al menos una por cuadro) y alguna recolección de basura
+  vieja (3–11 ms).
 - **Rendimiento.** Se arma a menos de 60 u (una sala por medio
   segundo) y se suelta a 75 u: 2 draws por sala con poza (la poza y la
   cascada con su niebla), con 1–2 salas a la vez cerca. Las flores van

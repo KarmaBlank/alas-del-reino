@@ -305,7 +305,7 @@ en la escena, ≤ 30 en sombra, ≤ 8 en el reflejo del agua**.
   nivel 1.
 - **Impostores: una sola malla** para todos, que el motor nunca recorta
   (caja infinita), sin sombra y en el reflejo. Los parches se agregan y
-  se quitan de a uno sin rearmarla.
+  se quitan de a uno sin rearmarla. (Desde §23, 8 mallas.)
 - **Una malla sin instancias sale de la escena** (no cuesta dibujos).
 - Lo que queda fuera del reflejo usa la capa `RenderLayers.clouds` (la
   que el espejo no mira, como las criaturas).
@@ -974,3 +974,27 @@ eran solo tarjetas, y las cortinas, tiras planas de agujas corridas un
 - Todo es hoja (`SurfaceMark.leaves`): el viento, el estallido de la
   copa al talar (`recursos.md` §5.11.1), el fundido del LOD y la huella
   del impostor (que se rehornea solo) siguen igual.
+
+## 23. Impostores en 8 mallas, de a una por cuadro (2026-12-12)
+
+El tirón tras un salto de cámara (`picar.md` §15.3), medido con el
+timeline y las muestras de CPU del modo profile: en los cuadros lentos,
+un tercio del tiempo era `InstancedMeshComponent.refreshRenderItem`.
+flutter_scene rehace la matriz y la caja de **todas** las instancias de
+una malla instanciada cuando cambia una sola. Los impostores eran una
+malla de ~55 000, y tras un salto entraban y salían parches en ~60
+cuadros seguidos (10–15 ms cada uno, fuera de los pases con nombre).
+
+- `ImpostorLayer` reparte los parches en **8 mallas** (`buckets`, por
+  el hash de `PatchKey`): un parche que cambia rehace ~1/8.
+- `put`, `remove` y `refresh` solo anotan; `flush()` lleva a su malla
+  los cambios de **una sola** malla por cuadro, por turnos (lo llama
+  `SceneryRenderer.update` tras `_pump`). Si no, varios parches en un
+  cuadro tocaban las 8 y se rehacían igual todas. Al cargar,
+  `flush(all: true)` lo lleva todo de una vez.
+- Cada malla recuerda lo que tiene puesto (`shown`); al quitar un parche
+  rearma desde ahí la instancia que se mueve al hueco, aunque la capa
+  ya vaya adelantada.
+- Costo: 7 dibujos más por pase en que salen (escena y reflejo, sin
+  sombra). Un parche nuevo puede tardar hasta 8 cuadros (~0,13 s) en
+  salir, con su fundido de siempre.

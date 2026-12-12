@@ -1068,6 +1068,7 @@ class CreatureController {
 
     // Población: se recalcula cada 2 s (no cada cuadro).
     _popAcc += dt;
+    var repopulated = false;
     if (_popAcc > 2) {
       _popAcc = 0;
       if (mirrorWilds) {
@@ -1076,10 +1077,13 @@ class CreatureController {
         final sw = Stopwatch()..start();
         _updatePopulation(me, phase);
         worstPopulationUs = math.max(worstPopulationUs, sw.elapsedMicroseconds);
+        repopulated = true;
       }
     }
 
-    _drainSpawns(cam);
+    // En el cuadro del repoblado no se arma ninguna: sumadas daban
+    // 12–21 ms en un cuadro tras un salto (`criaturas.md` §10).
+    if (!repopulated) _drainSpawns(cam);
     final sighting = _sighting();
     // La cara del jugador: lo que miran los ojos (una vez por cuadro).
     _gazeAt

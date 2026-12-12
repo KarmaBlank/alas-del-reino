@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:flutter_scene/scene.dart' hide ParticleSystem;
 import 'package:vector_math/vector_math.dart' as vm;
@@ -20,6 +21,7 @@ class CavernView {
     loadFmatMaterial('assets/materials/cave_pool.fmat').then((m) {
       m.parameters.setVec3('glow', vm.Vector3(0.55, 0.5, 1));
       _pool = m;
+      _warm('caverna-poza-calentar', m);
     });
     loadFmatMaterial('assets/materials/waterfall.fmat').then((m) {
       // En la cueva no hay sol: luz azul tenue de arriba.
@@ -28,7 +30,37 @@ class CavernView {
         ..setVec3('sun_color', vm.Vector3(0.62, 0.78, 0.95))
         ..setVec3('shade_color', vm.Vector3(0.36, 0.42, 0.62));
       _fall = m;
+      _warm('caverna-cascada-calentar', m);
     });
+  }
+
+  /// Los nodos para precompilar en la pantalla de carga (`warmUpExtras`
+  /// del juego, `picar.md` §15.3): la poza y la cascada solo salen bajo
+  /// tierra y su shader se compilaba al entrar a la primera caverna (un
+  /// cuadro de ~55 ms).
+  final List<Node> warmNodes = [];
+  List<Node>? _warmInto;
+
+  /// Que los nodos de precompilar vayan (ya y al cargar cada material) a
+  /// [extras].
+  void warmInto(List<Node> extras) {
+    _warmInto = extras..addAll(warmNodes);
+  }
+
+  void _warm(String name, PreprocessedMaterial m) {
+    // Un triángulo sin área con los mismos atributos que las mallas de
+    // verdad (mismo pipeline).
+    final tri = CavernMesh(
+      vm.Vector3.zero(),
+      Float32List(9),
+      Float32List.fromList([0, 1, 0, 0, 1, 0, 0, 1, 0]),
+      Float32List(12),
+      Float32List(6),
+      Uint32List.fromList([0, 1, 2]),
+    );
+    final node = _Hall._node(name, tri, m);
+    warmNodes.add(node);
+    _warmInto?.add(node);
   }
 
   static const buildRange = 60.0, dropRange = 75.0;
