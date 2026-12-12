@@ -45,7 +45,8 @@ class Building {
     required this.floor,
     required this.windows,
     this.color = 0,
-  });
+    double? door,
+  }) : door = door ?? floor;
 
   final BuildingKind kind;
   final double u, v, yaw;
@@ -57,6 +58,10 @@ class Building {
 
   /// Color del toldo o del estandarte (0: el de la cultura).
   final int color;
+
+  /// Altura del suelo delante de la puerta: si queda más abajo que el
+  /// piso, la casa lleva escalones de piedra (§14.11).
+  final double door;
 
   /// El mismo edificio en «unidades de modelo» (÷ [k] alrededor del piso):
   /// el armador de mallas lo dibuja así y su marco lo vuelve a agrandar
@@ -75,6 +80,7 @@ class Building {
           floor: floor,
           windows: windows,
           color: color,
+          door: floor - (floor - door) / k,
         );
 
   /// El mismo edificio con otro uso.
@@ -90,6 +96,7 @@ class Building {
     floor: floor,
     windows: windows,
     color: color,
+    door: door,
   );
 }
 

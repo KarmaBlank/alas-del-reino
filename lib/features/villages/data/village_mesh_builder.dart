@@ -102,11 +102,32 @@ class VillageMeshBuilder {
 
   // ---------------------------------------------------------------------
 
+  /// Escalones de piedra delante de la puerta cuando el suelo de enfrente
+  /// queda más abajo que el piso (§14.11): uno cada ≤ 0,06 (en medidas
+  /// de modelo; × k en el mundo, ~0,15 u), hasta 8.
+  void _steps(_Frame fr, Building b, double from, double floor, Vector3 stone,
+      _Builder out) {
+    final drop = floor - b.door;
+    if (drop < 0.05) return;
+    final n = math.min(8, (drop / 0.06).ceil());
+    final rise = drop / (n + 1);
+    const run = 0.05, half = 0.075;
+    final bottom = b.door - 0.06;
+    for (var i = 0; i < n; i++) {
+      final a0 = from + i * run;
+      out.box(fr, a0 + run / 2, 0, run / 2, half, bottom,
+          floor - (i + 1) * rise, stone);
+    }
+  }
+
   void _house(_Frame fr, Building b, Culture c, double tone, _Builder out,
       _Builder glow, math.Random rng) {
     final wall = _rgb(c.wall, tone), roof = _rgb(c.roof, tone);
     final trim = _rgb(c.trim, tone);
-    final plinth = _mix(_rgb(0x8a8478, tone), wall, 0.3);
+    // Zócalo de piedra (§14.11): gris piedra, apenas del tono de la pared,
+    // con una hilada de remate más oscura bajo el piso.
+    final plinth = _mix(_rgb(0x8f8a80, tone), wall, 0.12);
+    final course = _mix(_rgb(0x6c675f, tone), plinth, 0.3);
     final big = b.kind == BuildingKind.masterHall;
     final hd = b.depth / 2, hw = b.width / 2;
     var floor = b.floor;
@@ -119,7 +140,9 @@ class VillageMeshBuilder {
       }
       out.box(fr, 0, 0, hd + 0.04, hw + 0.04, floor - 0.04, floor, trim);
     } else {
-      out.box(fr, 0, 0, hd + 0.03, hw + 0.03, b.base, floor, plinth);
+      out.box(fr, 0, 0, hd + 0.03, hw + 0.03, b.base, floor - 0.025, plinth);
+      out.box(fr, 0, 0, hd + 0.045, hw + 0.045, floor - 0.025, floor, course);
+      _steps(fr, b, hd + 0.045, floor, plinth, out);
     }
     final top = floor + b.height;
     out.box(fr, 0, 0, hd, hw, floor, top, wall);

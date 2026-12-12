@@ -163,6 +163,21 @@ void main() {
     }
   });
 
+  test('casas en ladera: zócalo hundido y escalones (§14.11)', () {
+    var stepped = 0;
+    for (final v in world.villages) {
+      for (final b in v.buildings.where((b) => b.kind == BuildingKind.house)) {
+        expect(b.door, lessThanOrEqualTo(b.floor + 1e-9));
+        expect(b.floor - b.base, greaterThanOrEqualTo(0.35 * v.scale - 1e-9));
+        final s = b.scaledDown(v.scale);
+        expect(s.door, lessThanOrEqualTo(s.floor + 1e-9));
+        if (b.floor - b.door >= 0.05 * v.scale) stepped++;
+      }
+    }
+    // En el mundo de prueba hay casas en ladera con escalones.
+    expect(stepped, greaterThan(10));
+  });
+
   test('la malla sale en trozos que suman lo mismo (§14.6)', () {
     final b = VillageMeshBuilder(config.radius);
     final city = scattered().firstWhere((v) => v.kind == VillageKind.metropolis);

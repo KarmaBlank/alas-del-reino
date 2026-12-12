@@ -15,6 +15,7 @@ import 'features/digging/presentation/dig_controller.dart';
 import 'features/farm/presentation/recruit_probe.dart';
 import 'features/camp/presentation/flora_photo.dart';
 import 'features/camp/presentation/piedra_photo.dart';
+import 'features/villages/presentation/casas_photo.dart';
 import 'features/fishing/presentation/nado_photo.dart';
 import 'features/fishing/presentation/tension_photo.dart';
 import 'features/flight/presentation/correr_photo.dart';
@@ -271,6 +272,13 @@ Future<void> main(List<String> args) async {
     if (yard + 1 < args.length && !args[yard + 1].startsWith('--')) {
       BuildingController.probeDir = args[yard + 1];
     }
+    TestMode.on = true;
+  }
+  // `--foto-casas <carpeta>`: 3 casas en ladera de frente y de lado, con
+  // FPS (`aldeas_y_liga.md` §14.11).
+  final casas = args.indexOf('--foto-casas');
+  if (casas >= 0 && casas + 1 < args.length) {
+    CasasPhoto.dir = args[casas + 1];
     TestMode.on = true;
   }
   // `--prueba-recluta <carpeta>`: invita a un aldeano a la base de punta a

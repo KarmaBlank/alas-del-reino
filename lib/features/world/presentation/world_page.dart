@@ -45,6 +45,7 @@ import '../../loop/presentation/loop_hud.dart';
 import '../../camp/presentation/camp_controller.dart';
 import '../../camp/presentation/flora_photo.dart';
 import '../../camp/presentation/piedra_photo.dart';
+import '../../villages/presentation/casas_photo.dart';
 import '../../fishing/presentation/nado_photo.dart';
 import '../../fishing/presentation/tension_photo.dart';
 import '../../flight/presentation/correr_photo.dart';
@@ -408,6 +409,7 @@ class _WorldPageState extends State<WorldPage> {
       LakePhoto.dir != null ||
       StationController.photoDir != null ||
       RecruitProbe.dir != null ||
+      CasasPhoto.dir != null ||
       DigController.cavePhotoDir != null ||
       CoopController.autoCreate ||
       CoopController.autoJoin != null ||
@@ -790,6 +792,20 @@ class _WorldPageState extends State<WorldPage> {
       ..isRecruited = _farm.isRecruited;
     // `--prueba-recluta`: el reclutamiento de punta a punta, con la cámara
     // después de la de la obra (`aldeas_y_liga.md` §15.7).
+    // `--foto-casas`: casas en ladera de frente y de lado (§14.11).
+    if (CasasPhoto.dir != null) {
+      final photo = CasasPhoto(game: _game, villages: _villages);
+      var hooked = false;
+      _camp.frameHooks.add((_) {
+        if (hooked) return;
+        hooked = true;
+        final previous = _game.onBuildFrame;
+        _game.onBuildFrame = (dt) {
+          previous?.call(dt);
+          photo.frame(dt);
+        };
+      });
+    }
     if (RecruitProbe.dir != null) {
       final probe = RecruitProbe(
         game: _game,

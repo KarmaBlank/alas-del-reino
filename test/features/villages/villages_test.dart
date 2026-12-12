@@ -135,10 +135,11 @@ void main() {
           expect(b.base, lessThanOrEqualTo(h), reason: 'el zócalo flota');
           expect(b.floor, greaterThanOrEqualTo(h - 1e-6));
         }
-        // Zócalo 0,15 y piso 0,02 sobre el suelo, × la escala (§14.10). La
+        // Zócalo 0,3 bajo el suelo y piso 0,05 sobre él, × la escala
+        // (§14.10, §14.11). La
         // muralla y sus torres aceptan más pendiente (0,6).
         final steep = b.kind == BuildingKind.wall || b.kind == BuildingKind.tower;
-        expect((b.floor - b.base - 0.17 * v.scale) / math.sqrt(b.width * b.width + b.depth * b.depth),
+        expect((b.floor - b.base - 0.35 * v.scale) / math.sqrt(b.width * b.width + b.depth * b.depth),
             lessThanOrEqualTo((steep ? 0.6 : VillagePlanner.maxSlope) + 1e-6));
         count++;
       }

@@ -762,3 +762,26 @@ por paso en `estado.txt`: `recluta_1_aldeano`, `recluta_2_falta_amistad`,
 «fin». Primera corrida en `--release` (2026-12-11): 9 bien y 0 fallas;
 Cairach, comerciante de una aldea a 2 800 u, se mudó y tejió en el
 telar.
+
+### 14.11 Casas en ladera (pedido del 2026-12-12)
+
+En la prueba las casas de una aldea en ladera se veían torcidas y con
+huecos. Las casas siempre van **verticales** (su marco sigue la
+vertical del planeta); el desnivel lo tapa la piedra:
+
+- **Zócalo de piedra**: el suelo se mide en 9 puntos (esquinas, medios
+  de cada lado y centro, 0,05 × k más afuera que la pared). El zócalo
+  baja hasta 0,3 × k bajo el punto más bajo y el piso queda 0,05 × k
+  sobre el más alto, así el facetado del terreno no lo deja flotar ni
+  entierra la pared. Es gris piedra (apenas del tono de la pared) con
+  una **hilada de remate** más oscura bajo el piso.
+- **Escalones**: si el suelo delante de la puerta (`Building.door`,
+  medido a 0,35 × k de la pared) queda ≥ 0,05 × k bajo el piso, salen
+  escalones de piedra hasta el suelo: uno cada ≤ 0,15 u, hasta 8.
+- La pendiente máxima de las casas sigue en 0,35. Las torres de la
+  plaza aceptan 0,6, como la muralla (con el muestreo fino, 1 de cada 5
+  pueblos se quedaba sin torre).
+- Sin draws nuevos: zócalo, remate y escalones van en la malla sólida.
+- Foto: `--foto-casas <carpeta>` busca el asentamiento cercano con más
+  desnivel bajo 3 casas y saca cada una de frente y de lado, con FPS y
+  raster en `medidas.txt`.

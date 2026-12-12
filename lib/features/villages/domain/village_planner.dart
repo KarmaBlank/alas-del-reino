@@ -902,22 +902,25 @@ class VillagePlanner {
       if (plazaOk ? hits(u, v, rad) : !free(u, v, rad)) return null;
       final cy = math.cos(yaw), sy = math.sin(yaw);
       var lo = double.infinity, hi = -double.infinity;
-      for (final (a, b) in const [
-        (-1.0, -1.0),
-        (1.0, -1.0),
-        (1.0, 1.0),
-        (-1.0, 1.0),
-        (0.0, 0.0),
-      ]) {
-        final lu = a * d / 2, lv = b * w / 2;
-        final pu = u + lu * cy - lv * sy, pv = v + lu * sy + lv * cy;
-        final p = at(pu, pv);
-        if (wet(p)) return null;
-        final g = ground(p);
-        lo = math.min(lo, g);
-        hi = math.max(hi, g);
+      // El suelo bajo todo el zócalo (esquinas, medios de cada lado y el
+      // centro, un poco más afuera que la pared), §14.11: en ladera el
+      // zócalo de piedra tapa el desnivel sin huecos ni paredes enterradas.
+      final hd = d / 2 + 0.05 * k, hw = w / 2 + 0.05 * k;
+      for (final a in const [-1.0, 0.0, 1.0]) {
+        for (final b in const [-1.0, 0.0, 1.0]) {
+          final lu = a * hd, lv = b * hw;
+          final pu = u + lu * cy - lv * sy, pv = v + lu * sy + lv * cy;
+          final p = at(pu, pv);
+          if (wet(p)) return null;
+          final g = ground(p);
+          lo = math.min(lo, g);
+          hi = math.max(hi, g);
+        }
       }
       if ((hi - lo) / math.sqrt(w * w + d * d) > slope) return null;
+      // Delante de la puerta (+f), donde van los escalones.
+      final du = d / 2 + 0.35 * k;
+      final door = ground(at(u + du * cy, v + du * sy));
       if (register) circles.add((u, v, rad));
       return Building(
         kind: bk,
@@ -927,10 +930,13 @@ class VillagePlanner {
         width: w,
         depth: d,
         height: ht,
-        base: lo - 0.15 * k,
-        floor: hi + 0.02 * k,
+        // Hundido bajo lo más bajo y apenas sobre lo más alto: el facetado
+        // del terreno no lo deja flotar ni lo entierra.
+        base: lo - 0.3 * k,
+        floor: hi + 0.05 * k,
         windows: 1 + rng.nextInt(3),
         color: color,
+        door: math.min(door, hi + 0.05 * k),
       );
     }
 
@@ -1153,7 +1159,9 @@ class VillagePlanner {
         final (u, v) = xy(c * (plazaR + 0.6 * k), c * (plazaR + 0.6 * k));
         put(placeAt(BuildingKind.tower, u, v, math.atan2(-v, -u), 0.8 * scale,
             0.8 * scale, size(2.5, 4) * scale,
-            color: culture.cloth[t % culture.cloth.length], plazaOk: true));
+            color: culture.cloth[t % culture.cloth.length],
+            // Torre de piedra: aguanta ladera como la muralla (§14.11).
+            slope: 0.6, plazaOk: true));
       }
       // Calles: el pueblo, una; la ciudad, tres a lo largo y tres de costado.
       final lines = <(bool, double, double)>[]; // (a lo largo, desvío, medio largo)
