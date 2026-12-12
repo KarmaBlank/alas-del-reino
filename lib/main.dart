@@ -65,6 +65,7 @@ import 'features/world/presentation/world_game.dart';
 /// semillas, cebo, una fogata al lado y una criatura domada, en un
 /// guardado aparte que se borra en cada arranque (`guia.md` §6).
 Future<void> main(List<String> args) async {
+  NativeLoading.markStart();
   TestMode.on = args.contains('--prueba');
   // `--choques`: dibuja las formas sólidas cercanas (`granja.md` §6.1).
   ObstacleDebugView.on = args.contains('--choques');
@@ -456,6 +457,10 @@ Future<void> main(List<String> args) async {
   final hour = args.indexOf('--hora');
   if (hour >= 0 && hour + 1 < args.length) {
     WorldGame.startHour = double.tryParse(args[hour + 1]);
+  }
+  final times = args.indexOf('--tiempos-carga');
+  if (times >= 0 && times + 1 < args.length) {
+    NativeLoading.timesPath = args[times + 1];
   }
   final voxelLab = args.contains('--parcela');
   runApp(AlasDelReinoApp(voxelLab: voxelLab));

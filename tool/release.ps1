@@ -11,7 +11,10 @@
   2. Escribe la versión en pubspec.yaml (`version: X.Y.Z+N`) y en
      lib/app/app_version.dart.
   3. flutter analyze + flutter test (salvo -SkipChecks).
-  4. flutter build windows --release
+  4. flutter build windows --release, y el caché de shaders: abre el
+     juego recién armado una vez (`--solo-carga`, ~1 min) para que los
+     shaders compilados vayan en data\shaders (rendimiento.md §7.0.2).
+     Con -PantallaLock <archivo>, espera a que no exista y lo toma.
   5. Copia las DLL de Visual C++ a dist\runtime y compila
      installer\alas_del_reino.iss con Inno Setup 6.
   6. Escribe dist\AlasDelReino-Setup-X.Y.Z.exe.sha256.
@@ -32,6 +35,8 @@ param(
   [string]$NotesFile = '',
   [switch]$DryRun,
   [switch]$SkipChecks,
+  [switch]$SkipShaderCache,
+  [string]$PantallaLock = '',
   [string]$FlutterBin = 'C:\tools\flutter\bin'
 )
 
@@ -135,6 +140,47 @@ Run $Flutter @('build', 'windows', '--release',
   '--build-name', $Version, '--build-number', "$build")
 $bundle = Join-Path $Root 'build\windows\x64\runner\Release'
 if (-not (Test-Path (Join-Path $bundle 'alas_del_reino.exe'))) { Fail "No está el exe en $bundle" }
+
+# --- 3b. Caché de shaders -----------------------------------------------------
+# El juego compila ~50 s de shaders (D3DCompile) en cada PC; el caché
+# armado acá hace que el primer arranque no compile en GPU que generen el
+# mismo HLSL (rendimiento.md §7.0.2). Sin aciertos, compila como siempre.
+$shaders = Join-Path $bundle 'data\shaders'
+Remove-Item -Recurse -Force $shaders -ErrorAction SilentlyContinue
+if (-not $SkipShaderCache) {
+  Step 'Caché de shaders (abre el juego una vez, ~1 min)'
+  if ($PantallaLock) {
+    while ((Test-Path $PantallaLock) -or (Get-Process alas_del_reino -ErrorAction SilentlyContinue)) {
+      Write-Host 'Espero: hay otro juego abierto o pantalla.lock tomado...'
+      Start-Sleep -Seconds 10
+    }
+    "release.ps1 (caché de shaders) $(Get-Date -Format s)" | Set-Content $PantallaLock -Encoding utf8
+  }
+  try {
+    $work = Join-Path $env:TEMP 'alas_release_shaders'
+    New-Item -ItemType Directory -Force $work, $shaders | Out-Null
+    Start-Process -FilePath $buildExe -WorkingDirectory $work -ArgumentList @(
+      '--prueba', '--jugador', '9', '--solo-carga', '--cache-shaders-en', $shaders) | Out-Null
+    # `--prueba` se relanza en un sandbox: espera al hijo (mismo exe).
+    $deadline = (Get-Date).AddMinutes(10)
+    $quiet = 0
+    while ($quiet -lt 3) {
+      Start-Sleep -Seconds 1
+      $alive = Get-Process alas_del_reino -ErrorAction SilentlyContinue |
+        Where-Object { $_.Path -eq $buildExe }
+      if ($alive) { $quiet = 0 } else { $quiet++ }
+      if ((Get-Date) -gt $deadline) {
+        $alive | Stop-Process -Force
+        Fail 'El juego no terminó de cargar en 10 min (caché de shaders).'
+      }
+    }
+  } finally {
+    if ($PantallaLock) { Remove-Item $PantallaLock -ErrorAction SilentlyContinue }
+  }
+  $n = @(Get-ChildItem $shaders -Filter *.bin).Count
+  if ($n -lt 20) { Fail "El caché de shaders quedó con $n archivos (¿el juego no cargó?)." }
+  Write-Host "$n shaders en $shaders"
+}
 
 # --- 4. DLL de Visual C++ ---------------------------------------------------
 Step 'DLL de Visual C++ (junto al juego)'

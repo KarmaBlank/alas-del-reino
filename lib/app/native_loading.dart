@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/scheduler.dart';
@@ -15,6 +16,16 @@ abstract final class NativeLoading {
   static bool _ready = false;
   static String? _last;
 
+  /// `--tiempos-carga <archivo>`: al avisar «listo» se anotan en
+  /// `<archivo>.etapas.json` los ms de cada etapa de la carga, más la
+  /// espera de cuadros tranquilos (`calma`) y el total desde que arrancó
+  /// Dart (`total_dart`).
+  static String? timesPath;
+  static final Stopwatch _sinceStart = Stopwatch();
+
+  /// Desde dónde cuenta `total_dart` (llamar al empezar `main`).
+  static void markStart() => _sinceStart.start();
+
   /// El texto de la etapa que muestra la ventana de carga.
   static void stage(String text) {
     if (_ready || text == _last) return;
@@ -30,6 +41,7 @@ abstract final class NativeLoading {
     int calm = 10,
     int calmMs = 40,
     Duration maxWait = const Duration(seconds: 6),
+    Map<String, int>? loadTimes,
   }) async {
     if (_ready) return;
     _ready = true;
@@ -41,6 +53,18 @@ abstract final class NativeLoading {
       await SchedulerBinding.instance.endOfFrame;
       inARow = frame.elapsedMilliseconds < calmMs ? inARow + 1 : 0;
       frame.reset();
+    }
+    final path = timesPath;
+    if (path != null) {
+      try {
+        File('$path.etapas.json').writeAsStringSync(jsonEncode({
+          ...?loadTimes,
+          'calma': total.elapsedMilliseconds,
+          'total_dart': _sinceStart.elapsedMilliseconds,
+        }));
+      } on FileSystemException {
+        // Solo para medir.
+      }
     }
     await _call('listo');
   }

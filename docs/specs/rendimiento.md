@@ -261,6 +261,60 @@ Ojo al medir: capturar la pantalla mientras tanto (la sonda lo hacía cada 2 s) 
 un cuadro al compositor y aparecen cuadros sueltos de ~35 ms; sin capturas, 0 cuadros
 de más de 33 ms en 3427.
 
+### 7.0.2 Caché de shaders en disco (v0.5.2)
+
+Desglose de la carga en release (`--tiempos-carga`, que también anota
+`<archivo>.etapas.json` con los ms de cada etapa y `.shaders.json` con
+el caché). La tabla de la §7.0 (~15 s en cada arranque) era vieja: hoy
+los shaders son ~50 s **en cada arranque**, no solo el primero.
+
+| ms | antes, 1.º | antes, 2.º | después, 1.º | después, 2.º |
+|---|---|---|---|---|
+| atlas | 178 | 11 | 163 | 14 |
+| terreno | 2614 | 2235 | 2240 | 2422 |
+| pasto | 703 | 597 | 572 | 611 |
+| escenografía (impostores) | 2772 | 1359 | 2448 | 1413 |
+| **shaders** | **51 105** | **49 877** | 2558 | 2452 |
+| calma (cuadros tranquilos antes de mostrar) | 1886 | 1909 | 732 | 457 |
+| **hasta poder jugar** (desde que se abre el exe) | **61,3 s** | **57,6 s** | **10,6 s** | **9,0 s** |
+
+«1.º»: carpeta nueva (caché del driver en frío) y cachés de atlas,
+impostores y shaders borrados. «Después, 1.º» es con el caché que viene
+con el juego; en una GPU donde no acierta, el 1.º sigue en ~61 s y el
+2.º baja a ~9 s. La animación de carga siguió a 60 FPS sin cuadros de
+más de 33 ms y sin «No responde» en todas.
+
+El 95 % de los shaders era `D3DCompile` (HLSL → DXBC, en la CPU): ANGLE
+traduce cada programa a HLSL y lo compila con d3dcompiler_47.dll cada vez.
+El motor no guarda nada entre aperturas, y ANGLE viene dentro de
+flutter_windows.dll sin exportar EGL (no se le puede dar un blob cache).
+
+- **El runner pone un caché delante de `D3DCompile`**
+  (`windows/runner/shader_cache.cpp`): ANGLE busca la función con
+  `GetProcAddress`, y la importación de `GetProcAddress` de
+  flutter_windows.dll se cambia por una que entrega una `D3DCompile` con
+  caché. Clave: el HLSL entero, definiciones, punto de entrada, perfil y
+  opciones (se comparan completos, no solo el hash): si cambia un shader,
+  el motor o la GPU, simplemente no acierta y compila. Queda en
+  `%LOCALAPPDATA%\alas_del_reino\shaders` (~4,5 MB, 165 archivos).
+- **El juego trae su caché** (`data\shaders`, solo lectura): el paso 3b
+  de `tool/release.ps1` abre el juego recién armado una vez
+  (`--solo-carga --cache-shaders-en data\shaders`, ~1 min; con
+  `-PantallaLock` espera el lock) y el instalador lo incluye. En una GPU
+  que genera el mismo HLSL (medido en esta PC: 241 de 248 aciertos),
+  el primer arranque tampoco compila. Las de otro fabricante pueden
+  generar otro HLSL (ANGLE cambia el código según la GPU): ahí el primer
+  arranque compila como antes y el segundo ya usa el caché del usuario.
+- Opciones: `--sin-cache-shaders` (como antes, para comparar) y
+  `--cache-shaders-en <carpeta>` (solo esa carpeta, sin otro caché).
+- Lo que queda en los ~2,5 s de shaders es el driver (DXBC → GPU) y
+  crear los pipelines. El resto de la carga (terreno, impostores, pasto)
+  ya iba en isolates.
+- Pendiente: en una GPU donde el caché del juego no acierta, el primer
+  arranque sigue en ~1 min. Se podría compilar en paralelo (`D3DCompile`
+  usa un solo núcleo y ANGLE pide de a uno), pero haría falta saber el
+  HLSL de antemano.
+
 ## 7.1 Principios (pedido del dueño: «como Nintendo»)
 
 - **No calcular lo que no se ve**: el reflejo plano solo cuando hay agua

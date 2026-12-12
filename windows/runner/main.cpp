@@ -7,6 +7,7 @@
 #include "flutter_window.h"
 #include "loading_window.h"
 #include "resource.h"
+#include "shader_cache.h"
 #include "utils.h"
 
 int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
@@ -31,16 +32,42 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   // con `--sin-ventana-carga` (como antes, para comparar).
   // `--tiempos-carga <archivo>`: el tiempo de cada cuadro de su animación.
   bool loading_window = true;
+  bool shader_cache = true;
   std::wstring loading_log;
+  std::wstring shader_dir;
   for (size_t i = 0; i < command_line_arguments.size(); i++) {
     const std::string& a = command_line_arguments[i];
     if (a == "--sin-ventana-carga") loading_window = false;
+    if (a == "--sin-cache-shaders") shader_cache = false;
+    // Para `tool/release.ps1`: guarda los shaders en esta carpeta (la
+    // `data\shaders` del juego que se publica) y no usa otro caché.
+    if (a == "--cache-shaders-en" && i + 1 < command_line_arguments.size()) {
+      shader_dir = Utf16FromUtf8(command_line_arguments[i + 1]);
+    }
     if (a == "--tiempos-carga" && i + 1 < command_line_arguments.size()) {
       loading_log = Utf16FromUtf8(command_line_arguments[i + 1]);
     }
   }
 
   project.set_dart_entrypoint_arguments(std::move(command_line_arguments));
+
+  // Los shaders compilados quedan en disco entre aperturas
+  // (`rendimiento.md` §7.0.2), salvo con `--sin-cache-shaders`. Primero el
+  // caché del usuario, después el que viene con el juego.
+  wchar_t local[MAX_PATH];
+  wchar_t exe[MAX_PATH];
+  ::GetModuleFileNameW(nullptr, exe, MAX_PATH);
+  std::wstring shipped(exe);
+  shipped = shipped.substr(0, shipped.find_last_of(L'\\')) + L"\\data\\shaders";
+  const std::wstring stats =
+      loading_log.empty() ? std::wstring() : loading_log + L".shaders.json";
+  if (shader_cache && !shader_dir.empty()) {
+    ShaderCache::Install(shader_dir, std::wstring(), stats);
+  } else if (shader_cache &&
+             ::GetEnvironmentVariableW(L"LOCALAPPDATA", local, MAX_PATH) > 0) {
+    ShaderCache::Install(std::wstring(local) + L"\\alas_del_reino\\shaders",
+                         shipped, stats);
+  }
 
   FlutterWindow window(project);
   window.set_wait_for_ready(loading_window);

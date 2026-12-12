@@ -296,6 +296,7 @@ void Run(RECT rect) {
   g_hwnd = hwnd;
 
   double last = Now(state);
+  bool first = true;
   bool running = true;
   while (running) {
     MSG m;
@@ -321,7 +322,10 @@ void Run(RECT rect) {
     // Al ritmo del monitor (DwmFlush espera la próxima composición).
     if (FAILED(::DwmFlush())) ::Sleep(15);
     const double now = Now(state);
-    state.frames.push_back((now - last) * 1000);
+    // El primer intervalo es la ventana abriéndose (la animación de
+    // Windows al mostrarla), no un cuadro de la animación: no cuenta.
+    if (!first) state.frames.push_back((now - last) * 1000);
+    first = false;
     last = now;
   }
   g_hwnd = nullptr;

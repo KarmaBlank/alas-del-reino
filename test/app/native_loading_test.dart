@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:alas_del_reino/app/native_loading.dart';
@@ -29,11 +30,20 @@ void main() {
     NativeLoading.stage('Levantando montañas…');
     NativeLoading.stage('Levantando montañas…');
     NativeLoading.stage('Sembrando el pasto…');
-    final done = NativeLoading.ready(calm: 2);
+    // `--tiempos-carga`: las etapas de la carga quedan en un JSON.
+    final dir = Directory.systemTemp.createTempSync('carga');
+    NativeLoading.timesPath = '${dir.path}/tiempos.json';
+    final done = NativeLoading.ready(calm: 2, loadTimes: {'terreno': 7});
     for (var i = 0; i < 4; i++) {
       await tester.pump();
     }
-    await done;
+    await tester.runAsync(() => done);
+    final times = jsonDecode(
+            File('${dir.path}/tiempos.json.etapas.json').readAsStringSync())
+        as Map<String, dynamic>;
+    expect(times['terreno'], 7);
+    expect(times, contains('calma'));
+    dir.deleteSync(recursive: true);
     await NativeLoading.ready();
     NativeLoading.stage('Tarde: ya cargó');
     await tester.pump();

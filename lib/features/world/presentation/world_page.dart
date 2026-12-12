@@ -874,7 +874,7 @@ class _WorldPageState extends State<WorldPage> {
       if (mounted) setState(() => _ready = true);
       // Cargó: la ventana del juego aparece y la de carga se funde
       // (`rendimiento.md` §7.0.1).
-      await NativeLoading.ready();
+      await NativeLoading.ready(loadTimes: _game.loadTimes);
       if (CoopController.autoCreate) await _coop.createRoom();
       final join = CoopController.autoJoin;
       if (join != null) await _coop.joinRoom(join);
