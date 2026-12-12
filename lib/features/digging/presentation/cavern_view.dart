@@ -98,7 +98,8 @@ class CavernView {
         continue;
       }
       if (d > buildRange || built >= 1) continue;
-      final decor = CavernDecor.of(op);
+      final decor = CavernDecor.of(op,
+          entrance: CavernDecor.entranceOf(ops.natural, op));
       if (decor.pool == null && decor.flowers.isEmpty) continue;
       if (decor.touchedBy(ops.done)) _dry.add(op);
       built++;
@@ -111,19 +112,25 @@ class CavernView {
     }
   }
 
-  /// La luz de las salas cercanas (azul violeta, 1,8 × el radio de la
-  /// sala y al menos 5 u), entre las 4
+  /// La luz de las salas cercanas (azul violeta, 2,2 × el radio de la
+  /// sala y al menos 5 u, sobre la poza), entre las 4
   /// locales (`camp.lightHooks`).
   void lights(LocalLightPicker lights, vm.Vector3 camera) {
     for (final h in _halls.values) {
       final c = h.decor.hall;
       if (c.center.distanceTo(camera) > lightRange) continue;
       final up = c.center.normalized();
+      // Sobre la poza, a media altura (la cascada y el agua se ven
+      // encendidas); sin poza, en la parte baja.
+      final pool = h.decor.pool;
+      final at = pool != null
+          ? pool.center + up * (c.radius * 0.45)
+          : c.center - up * (c.radius * 0.35);
       lights.ask(h)
-        ..position.setFrom(c.center - up * (c.radius * 0.35))
-        ..range = math.max(5.0, c.radius * 1.8)
-        ..color.setValues(0.55, 0.5, 1)
-        ..intensity = 1.8;
+        ..position.setFrom(at)
+        ..range = math.max(5.0, c.radius * 2.2)
+        ..color.setValues(0.68, 0.62, 1)
+        ..intensity = 3.4;
     }
   }
 }

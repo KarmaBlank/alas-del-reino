@@ -20,12 +20,25 @@ class _CavernPhotoRun {
   CavernDecor? _decor;
   final List<String> _lines = [];
 
+  /// Los cuadros al entrar a la caverna (mientras se mallan sus trozos),
+  /// quieto en la superficie y al cavar el pozo (`picar.md` §5).
+  final _entering = _Frames('al entrar a la caverna (12 s)'),
+      _still = _Frames('quieto en la superficie (3 s)'),
+      _digging = _Frames('al cavar el pozo (3 golpes por cuadro)');
+  Iterator<int>? _steps;
+  int _hits = 0;
+  ({vm.Vector3 at, DigMaterial ore, double depth, double ring})? _site;
+
   String get _dir => DigController.cavePhotoDir ?? Directory.current.path;
 
   void tick(double dt) {
     _clock += dt;
     if (!_hooked) {
       _hooked = true;
+      if (Platform.environment['ALAS_ALCANCE_VIEJO'] == '1') {
+        DigOps.legacyReach = true;
+        _lines.add('ojo    Alcance viejo (ALAS_ALCANCE_VIEJO=1): para comparar');
+      }
       final previous = c.game.onBuildFrame;
       c.game.onBuildFrame = (dt) {
         previous?.call(dt);
@@ -65,7 +78,9 @@ class _CavernPhotoRun {
       case 2:
         // Que se mallen los trozos de la cueva (~70 alrededor de la sala)
         // y salgan las flores.
+        _entering.add(dt);
         if (t > 12) {
+          _lines.add(_entering.report());
           _lines.add(_meshed(_decor!.hall));
           _write('estado.txt', 'caverna');
           _next();
@@ -78,7 +93,11 @@ class _CavernPhotoRun {
           _next();
         }
       case 4:
-        if (t < 3) return;
+        if (t < 3) {
+          if (t > 0.5) _still.add(dt);
+          return;
+        }
+        _lines.add(_still.report());
         if (!_shaft()) {
           _lines.add('falla  Ningún pozo de 4 u cerca dio con mena');
           _end();
@@ -86,11 +105,25 @@ class _CavernPhotoRun {
         }
         _next();
       case 5:
+        // De a 3 golpes por cuadro (un jugador da ~3 por segundo: esto es
+        // 60 veces más), midiendo cada cuadro.
+        _digging.add(dt);
+        for (var k = 0; k < 3; k++) {
+          if (_steps!.moveNext()) {
+            _hits = _steps!.current;
+            continue;
+          }
+          _lines.add(_digging.report());
+          _shaftDone();
+          _next();
+          break;
+        }
+      case 6:
         if (t > 6) {
           _write('estado.txt', 'picar_abajo');
           _next();
         }
-      case 6:
+      case 7:
         if (t > 2) _end();
     }
   }
@@ -109,7 +142,8 @@ class _CavernPhotoRun {
       if (!CavernDecor.isHall(op)) continue;
       final d = op.center.distanceTo(me);
       if (d >= bestD) continue;
-      final decor = CavernDecor.of(op);
+      final decor = CavernDecor.of(op,
+          entrance: CavernDecor.entranceOf(c._ops!.natural, op));
       if (decor.pool == null) continue;
       best = decor;
       bestD = d;
@@ -144,18 +178,19 @@ class _CavernPhotoRun {
     final top = d.fall.first, foot = d.fall.last;
     final toFall = (foot - hall.center)..sub(up * (foot - hall.center).dot(up));
     toFall.normalize();
-    final look = foot + (top - foot) * 0.3;
+    final look = foot + (top - foot) * 0.16;
     vm.Vector3? eye;
     var how = '';
-    final tunnel = _tunnelDir(d);
+    final tunnel =
+        CavernDecor.entranceOf(c._ops?.natural ?? const <DigOp>[], d.hall);
     if (tunnel != null) {
-      for (var s = 1.0; s >= 0.35 && eye == null; s -= 0.05) {
+      for (var s = 1.2; s >= 0.35 && eye == null; s -= 0.05) {
         final q = hall.center + tunnel * (big * s);
         if (!_air(q)) continue;
         final dir = q.normalized();
         final floor = _floorBelow(dir, q.length);
         final e = dir * (floor + _eyeHeight);
-        if (_clear(e, 0.25)) {
+        if (_clear(e, 0.35)) {
           eye = e;
           how = 'entrada del túnel, a ${(s * big).toStringAsFixed(1)} u del '
               'eje y ${_eyeHeight.toStringAsFixed(2)} u sobre el piso';
@@ -182,36 +217,21 @@ class _CavernPhotoRun {
       'radio ${d.pool!.radius.toStringAsFixed(1)} u',
     );
     _lines.add(_ahead(eye, look));
-    // El viajero un paso adelante y a un costado de la cámara.
+    // El viajero adelante y apenas al costado: en el tercio de abajo del
+    // cuadro, da la escala de la sala.
     final fwd = (look - eye)..sub(up * (look - eye).dot(up));
     fwd.normalize();
     final side = up.cross(fwd)..normalize();
-    final stand = (eye + fwd * 0.9 + side * 0.45).normalized();
+    final stand = (eye + fwd * 1.8 + side * 0.35).normalized();
     final floor = _floorBelow(stand, eye.length);
     final want = stand * (floor + TravelerBody.feetBelowCenter + 0.02);
     c.game.carry(want - c.game.localState.rider.position);
   }
 
-  /// Ojos del viajero sobre el piso (u).
-  static const _eyeHeight = 0.3;
-
-  /// Hacia dónde (horizontal, desde el centro de la sala) entra el túnel:
-  /// la primera esfera del túnel antes de la sala que queda fuera de ella.
-  vm.Vector3? _tunnelDir(CavernDecor d) {
-    final ops = c._ops?.natural ?? const <DigOp>[];
-    final i = ops.indexOf(d.hall);
-    final up = d.hall.center.normalized();
-    for (var k = i - 1; k >= 0 && k >= i - 40; k--) {
-      final o = ops[k];
-      if (CavernDecor.isHall(o)) break;
-      if (o.center.distanceTo(d.hall.center) < d.hall.radius + 0.3) continue;
-      final dir = o.center - d.hall.center;
-      dir.sub(up * dir.dot(up));
-      if (dir.length2 < 1e-6) return null;
-      return dir..normalize();
-    }
-    return null;
-  }
+  /// La cámara sobre el piso (u): la de tercera persona del juego, un
+  /// poco arriba y detrás del viajero (a 0,3 u, la de sus ojos, el borde
+  /// de la poza tapaba el pie de la cascada y no se veía el techo).
+  static const _eyeHeight = 1.3;
 
   /// Qué hay en el primer metro delante de la cámara y si algo tapa la
   /// vista hasta la cascada.
@@ -296,27 +316,31 @@ class _CavernPhotoRun {
         if (hit == null) continue;
         final (ore, depth) = hit;
         _put(at);
-        var hits = 0;
-        for (final (x, z) in offsets) {
-          final d = (at * c._radius + e1 * x + e2 * z).normalized();
-          hits += _digTo(d, depth);
-        }
-        final base = c._baseAtDir(at);
-        final floor = c.surfaceAt(at);
-        _lines.add(
-          'bien   Pozo a ${(ring * 3.0).toStringAsFixed(0)} u: '
-          '$hits golpes, fondo a ${(base - floor).toStringAsFixed(2)} u, '
-          'mena ${ore.name} a ${depth.toStringAsFixed(2)} u',
-        );
-        // Parado en el fondo, la cámara arriba al borde mirando adentro.
-        final want = at * (floor + TravelerBody.feetBelowCenter + 0.02);
-        c.game.carry(want - c.game.localState.rider.position);
-        _eye = at * (base + 1.6) + e1 * 1.5 + e2 * 0.4;
-        _look = at * (floor + 0.15);
+        _site = (at: at, ore: ore, depth: depth, ring: ring * 3.0);
+        _steps = _digSteps(at, e1, e2, offsets, depth).iterator;
         return true;
       }
     }
     return false;
+  }
+
+  /// El pozo ya cavado: lo anota y mira desde arriba.
+  void _shaftDone() {
+    final s = _site!;
+    final at = s.at;
+    final (e1, e2) = CavernDecor.axes(at);
+    final base = c._baseAtDir(at);
+    final floor = c.surfaceAt(at);
+    _lines.add(
+      'bien   Pozo a ${s.ring.toStringAsFixed(0)} u: '
+      '$_hits golpes, fondo a ${(base - floor).toStringAsFixed(2)} u, '
+      'mena ${s.ore.name} a ${s.depth.toStringAsFixed(2)} u',
+    );
+    // Parado en el fondo, la cámara arriba al borde mirando adentro.
+    final want = at * (floor + TravelerBody.feetBelowCenter + 0.02);
+    c.game.carry(want - c.game.localState.rider.position);
+    _eye = at * (base + 1.6) + e1 * 1.5 + e2 * 0.4;
+    _look = at * (floor + 0.15);
   }
 
   /// La primera mena bajo [at] en el pozo (≤ 4 u), con su hondura.
@@ -342,26 +366,31 @@ class _CavernPhotoRun {
     return null;
   }
 
-  /// Cava la columna [d] hasta [depth] u o hasta asomar una mena: de a
-  /// 0,15 u, saltando lo que ya abrió la columna de al lado.
-  int _digTo(vm.Vector3 d, double depth) {
-    final base = c._baseAtDir(d);
+  /// Los golpes del pozo, de a uno: cada columna hasta [depth] u o hasta
+  /// asomar una mena, de a 0,15 u, saltando lo ya abierto (cuenta los
+  /// golpes dados).
+  Iterable<int> _digSteps(vm.Vector3 at, vm.Vector3 e1, vm.Vector3 e2,
+      List<(double, double)> offsets, double depth) sync* {
     var n = 0;
-    for (var dep = 0.1; dep <= depth - 0.1; dep += 0.15) {
-      final center = d * (base - dep);
-      final m = c._materialAtPoint(center);
-      if (m == DigMaterial.copper ||
-          m == DigMaterial.iron ||
-          m == DigMaterial.crystal) {
-        break;
-      }
-      if (m == DigMaterial.air) continue;
-      if (c.digAt(center,
-              power: 20, at: center + d * 0.1, toInventory: false) != null) {
-        n++;
+    for (final (x, z) in offsets) {
+      final d = (at * c._radius + e1 * x + e2 * z).normalized();
+      final base = c._baseAtDir(d);
+      for (var dep = 0.1; dep <= depth - 0.1; dep += 0.15) {
+        final center = d * (base - dep);
+        if (_air(center)) continue;
+        final m = c._materialAtPoint(center);
+        if (m == DigMaterial.copper ||
+            m == DigMaterial.iron ||
+            m == DigMaterial.crystal) {
+          break;
+        }
+        if (c.digAt(center,
+                power: 20, at: center + d * 0.1, toInventory: false) !=
+            null) {
+          yield ++n;
+        }
       }
     }
-    return n;
   }
 
   void _put(vm.Vector3 to) {
@@ -384,5 +413,34 @@ class _CavernPhotoRun {
       Directory(_dir).createSync(recursive: true);
       File('$_dir${Platform.pathSeparator}$name').writeAsStringSync(text);
     } catch (_) {}
+  }
+}
+
+/// Los cuadros de un tramo de la prueba (reloj real): media y peor.
+class _Frames {
+  _Frames(this.name);
+
+  final String name;
+  final List<double> _dts = [];
+  final Stopwatch _sw = Stopwatch();
+
+  /// Un cuadro más: el tiempo real desde el anterior (no el dt del juego,
+  /// que puede venir recortado).
+  void add(double _) {
+    if (_sw.isRunning) _dts.add(_sw.elapsedMicroseconds / 1e6);
+    _sw
+      ..reset()
+      ..start();
+  }
+
+  String report() {
+    if (_dts.isEmpty) return 'ojo    Cuadros $name: ninguno';
+    final total = _dts.reduce((a, b) => a + b);
+    final worst = _dts.reduce(math.max) * 1000;
+    final slow = _dts.where((d) => d > 1 / 58).length;
+    final fps = _dts.length / total;
+    return '${fps >= 58 && worst < 34 ? 'bien ' : 'ojo  '}  Cuadros $name: '
+        '${_dts.length}, ${fps.toStringAsFixed(1)} FPS de media, peor '
+        '${worst.toStringAsFixed(1)} ms, $slow sobre 17,2 ms';
   }
 }

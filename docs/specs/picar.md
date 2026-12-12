@@ -309,7 +309,16 @@ se re-malla desde la densidad modificada:
   el medio de la sala** (las «masas oscuras redondas» de la foto de la
   caverna). Lo mismo en las celdas que toca una operación
   (`DigController._cellsOf`). `columnWidth` queda para lo que solo
-  necesita el orden de magnitud (el agua).
+  necesita el orden de magnitud (el agua). Del cuadrado de trozos que
+  alcanza, `DigOps.chunksNear` deja solo los que la esfera toca de
+  verdad (su columna más cercana a menos de ese alcance: un círculo, no
+  el cuadrado entero). **Costo medido** (`--foto-cueva`, misma caverna,
+  reloj real; `ALAS_ALCANCE_VIEJO=1` vuelve al alcance de antes para
+  comparar): al entrar, 59,1 FPS y peor 89 ms (antes 58,2 y 134 ms); al
+  cavar un pozo a 3 golpes por cuadro, 56,3 FPS y peor 28 ms (antes 41,2
+  y 52 ms): mallar los trozos que faltaban no pega. El tirón al entrar
+  (80–130 ms con los dos alcances) es de llegar a una zona nueva y
+  queda pendiente.
 - Se dibujan con **el mismo material del terreno** (`terrain.fmat`):
   mismas facetas, luz, niebla y cel. Sin operaciones cerca, la
   superficie de un trozo es exactamente la del parche (la base es su
@@ -674,14 +683,17 @@ La sala del fondo de cada cueva (§13) es una **caverna**:
   salen del pie de la cascada y su espuma.
 - **Cascada.** Toda sala con poza tiene una cascada que **cae a plomo
   desde una grieta del techo** (nace 0,3 u adentro de la roca) hasta la
-  poza, a 0,58 R del eje (adentro de la poza, cerca de su orilla): **~1,6
+  poza, a 0,58 R del eje (adentro de la poza, cerca de su orilla), **del
+  lado de enfrente de la entrada del túnel** (±0,6 rad al azar;
+  `CavernDecor.entranceOf`): al entrar se la ve de frente, con la sala
+  por medio (antes caía donde tocara, a veces junto a la entrada): **~1,6
   R de caída** (4,8–7,2 u, nunca menos de 2 u), **0,9–1,4 u** de ancho
   (`waterfall.fmat`, el de las cascadas de los puntos de interés, a 0,7
   de luz; bajo techo de roca su luz es la de la cueva: azul tenue).
-  **Tiene forma:** sale angosta de la grieta (0,55 × el ancho) y se abre
-  al caer hasta 1,5 × abajo; dos láminas curvas de 5 columnas (la de
+  **Tiene forma:** sale angosta de la grieta (0,5 × el ancho) y se abre
+  al caer hasta 1,8 × abajo; dos láminas curvas de 5 columnas (la de
   atrás, 0,7 × más angosta y 0,14 u detrás, con las bandas corridas, le
-  da cuerpo); cada borde se corre al azar hasta ±0,14 × el ancho por fila
+  da cuerpo); cada borde se corre al azar hasta ±0,24 × el ancho por fila
   (suavizado); abajo la lámina se adelanta (el agua se abre). Al pie, 3
   tarjetas cruzadas de niebla del ancho de abajo y **7 salpicaduras**
   (puffs de 0,18–0,34 × el ancho en un anillo de 0,55–1 × el ancho, a
@@ -698,16 +710,21 @@ La sala del fondo de cada cueva (§13) es una **caverna**:
   de cueva (`scenery_v2.md` §21.4), la sala se ve aunque no lleves
   antorcha.
 - **Luz.** Cada sala con flores a menos de 25 u suma una luz puntual
-  azul violácea de alcance 1,8 R (al menos 5 u) en la parte baja de la
-  sala (pide su
+  azul violácea (0,68; 0,62; 1) de intensidad 3,4 y alcance 2,2 R (al
+  menos 5 u), 0,45 R sobre la poza (sin poza, 0,35 R bajo el centro).
+  Bajo techo de roca el relleno del cielo queda en 26 % (antes 12 %) y
+  la exposición sube 35 %: los ojos acostumbrados. Con la luz de antes
+  las paredes salían casi negras (pide su
   lugar entre las 4 luces locales, `camp.lightHooks`).
 - **Lo picado manda.** Si el jugador picó dentro de la sala, la poza y
   la cascada se van (se encogen en 0,6 s) y no vuelven mientras la sala
   siga cargada; las flores en un hueco no salen.
 - **Menas en la pared.** Dentro de las cuevas la mena asoma en **puntos
-  chicos incrustados**: se pinta 1 de cada ~3 vértices de 0,15 u
-  (`DigOres.wallSpeck`, `wallSpeckShare` 0,3) y el resto es piedra con un
-  dejo de su color (`wallTint` 0,14). Antes una bolsa (§15.2) cortada por
+  chicos incrustados**: se pinta 1 de cada 10 vértices de 0,15 u
+  (`DigOres.wallSpeck`, `wallSpeckShare` 0,1) y el resto es piedra con un
+  dejo de su color (`wallTint` 0,14). **La piedra de la pared varía de
+  tono** por celda de 0,3 u (× 0,75–1,25, apenas más tibia o más fría,
+  `DigOres.wallShade`): se lee como roca y no como un gris liso. Antes una bolsa (§15.2) cortada por
   la pared era un parche plano de hasta 1,8 u, naranja, rojo o celeste.
   Solo cambia el color de la malla: al picar sale la misma mena.
 - **Determinismo y coop.** Todo sale de la cueva (semilla y región): nada
@@ -732,8 +749,9 @@ La sala del fondo de cada cueva (§13) es una **caverna**:
   cuevas con sala, más del 60 % de 3 u o más, ninguna más de 4,5 u y el
   techo de las amplias a 0,6 × el radio del túnel bajo el suelo. La
   cascada: abajo más del doble de ancha que arriba, borde que no crece
-  parejo, 3 nieblas y 7 salpicaduras; la mena de la pared, 27–33 % de
-  puntos y no en manchas. En `caverna_malla_test.dart`, una caverna real
+  parejo, 3 nieblas y 7 salpicaduras; la mena de la pared, 7–13 % de
+  puntos y no en manchas; el tono de la piedra, igual en todas las PCs y
+  entre 0,75 y 1,25; la cascada cae enfrente de la entrada del túnel. En `caverna_malla_test.dart`, una caverna real
   (semilla 42) mallada como en el juego: desde 3 puntos de la sala, 112
   rayos cada uno, ninguno pasa por un hueco ni choca con una cara antes
   que la piedra de la densidad (sin el arreglo de §5 fallaban 4), y el
@@ -741,13 +759,19 @@ La sala del fondo de cada cueva (§13) es una **caverna**:
 - **Foto:** `--foto-cueva <carpeta>` va a la sala más cercana con poza
   (si no hay, viaja de a 150 u), pone la cámara **en el borde de la sala
   por donde entra el túnel** (la primera esfera del túnel fuera de la
-  sala da la dirección), a la altura de los ojos del viajero (0,3 u sobre
-  el piso, la primera superficie de abajo, no el suelo de encima), lo más
-  afuera que haya aire (0,25 u libres alrededor), mirando a 0,3 de la
-  caída desde la poza; el viajero, un paso adelante y al costado. Sin
+  sala da la dirección), a la altura de la cámara de tercera persona
+  (1,3 u sobre el piso, la primera superficie de abajo, no el suelo de
+  encima; a 0,3 u, la de los ojos, el borde de la poza tapaba el pie de
+  la cascada), lo más afuera que haya aire (0,35 u libres alrededor),
+  mirando a 0,16 de la caída desde la poza; el viajero 1,8 u adelante,
+  en el tercio de abajo, da la escala. Con `--calidad alta` fija (si la
+  calidad automática baja la resolución, la foto engaña). Sin
   entrada, del otro lado de la cascada lo más atrás que deje la piedra.
   Anota en el log cómo quedó la cámara, qué hay en el primer metro
   delante (y si algo tapa la vista hasta la cascada) y cuántos trozos de
-  la sala ya tienen malla al sacar `caverna` (12 s después de llegar); después, en la superficie, cava un pozo de 2 u de ancho hasta
-  asomar una mena y lo mira desde arriba (`picar_abajo`). Escribe lo
+  la sala ya tienen malla al sacar `caverna` (12 s después de llegar);
+  después, en la superficie, cava un pozo de 2 u de ancho hasta asomar
+  una mena, 3 golpes por cuadro, y lo mira desde arriba
+  (`picar_abajo`). Mide los cuadros con reloj real al entrar (12 s),
+  quieto (3 s) y al cavar: media, peor y cuántos pasan 17,2 ms. Escribe lo
   medido en `foto_cueva.txt`.

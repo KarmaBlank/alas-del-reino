@@ -157,6 +157,49 @@ void main() {
     expect(both / pairs, lessThan(0.5));
   });
 
+  test('la piedra de la pared varía de tono, igual en todas las PCs', () {
+    final r = math.Random(9);
+    var lo = 9.0, hi = 0.0;
+    for (var k = 0; k < 2000; k++) {
+      final x = r.nextDouble() * 30, z = r.nextDouble() * 30;
+      final (a, b, c) = DigOres.wallShade(x, 12495, z);
+      expect(DigOres.wallShade(x, 12495, z), (a, b, c));
+      lo = math.min(lo, b);
+      hi = math.max(hi, b);
+      expect(a, closeTo(b, 0.11));
+      expect(c, closeTo(b, 0.11));
+    }
+    expect(lo, lessThan(0.8));
+    expect(hi, greaterThan(1.2));
+  });
+
+  test('la cascada cae enfrente de la entrada del túnel', () {
+    for (final h in halls(60)) {
+      final up = h.center.normalized();
+      final (e1, e2) = CavernDecor.axes(up);
+      final entrance = (e1 * 0.6 + e2 * 0.8)..normalize();
+      // El túnel: una esfera fuera de la sala hacia la entrada, y otra
+      // adentro (se salta).
+      final natural = [
+        DigOp.carve(h.center + entrance * (h.radius + 1.5), radius: 1.4),
+        DigOp.carve(h.center + entrance * (h.radius * 0.5), radius: 1.4),
+        h,
+      ];
+      final got = CavernDecor.entranceOf(natural, h)!;
+      expect(got.dot(entrance), closeTo(1, 1e-3));
+      final d = CavernDecor.of(h, entrance: got);
+      final plain = CavernDecor.of(h);
+      // Las flores no cambian.
+      expect(d.flowers.map((f) => f.at.x), plain.flowers.map((f) => f.at.x));
+      if (d.pool == null) continue;
+      final f = d.fall.last - h.center;
+      f.sub(up * f.dot(up));
+      f.normalize();
+      expect(f.dot(-entrance),
+          greaterThan(math.cos(CavernDecor.fallSpread) - 1e-3));
+    }
+  });
+
   test('picar la sala seca su agua', () {
     final h = halls(1).first;
     final d = CavernDecor.of(h);

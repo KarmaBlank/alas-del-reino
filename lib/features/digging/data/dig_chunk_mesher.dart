@@ -247,6 +247,13 @@ DigChunkMesh buildDigChunk(
       cg = sg + (cg - sg) * k;
       cb = sb + (cb - sb) * k;
     }
+    // Y la piedra de la pared varía de tono: se lee como roca (§15.3).
+    if (cave && dug > 0 && m0 == DigMaterial.stone) {
+      final (kr, kg, kb) = DigOres.wallShade(w.x, w.y, w.z);
+      cr *= kr;
+      cg *= kg;
+      cb *= kb;
+    }
     col
       ..[k * 4] = cr
       ..[k * 4 + 1] = cg

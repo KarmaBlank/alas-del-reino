@@ -56,8 +56,34 @@ class CavernDecor {
   static bool isHall(DigOp op) =>
       op.kind == DigOpKind.carve && op.radius > hallFrom;
 
-  /// El adorno de la sala [hall].
-  static CavernDecor of(DigOp hall) {
+  /// Cuánto se aparta la cascada (rad, a cada lado) de quedar justo
+  /// enfrente de la entrada.
+  static const fallSpread = 0.6;
+
+  /// Hacia dónde entra el túnel a la sala [hall] (horizontal, desde su
+  /// centro): la primera esfera del túnel antes de la sala, en [natural]
+  /// (las esferas de las cuevas en orden), que queda fuera de ella. Null
+  /// si no se halla.
+  static Vector3? entranceOf(List<DigOp> natural, DigOp hall) {
+    final i = natural.indexOf(hall);
+    if (i < 0) return null;
+    final up = hall.center.normalized();
+    for (var k = i - 1; k >= 0 && k >= i - 40; k--) {
+      final o = natural[k];
+      if (isHall(o)) break;
+      if (o.center.distanceTo(hall.center) < hall.radius + 0.3) continue;
+      final dir = o.center - hall.center;
+      dir.sub(up * dir.dot(up));
+      if (dir.length2 < 1e-6) return null;
+      return dir..normalize();
+    }
+    return null;
+  }
+
+  /// El adorno de la sala [hall]. Con [entrance] (de [entranceOf]) la
+  /// cascada cae enfrente de la entrada (± [fallSpread]): se la ve al
+  /// entrar, al otro lado de la sala. Las flores no dependen de ella.
+  static CavernDecor of(DigOp hall, {Vector3? entrance}) {
     final r = math.Random(hashOf(hall.center));
     final c = hall.center;
     final big = hall.radius;
@@ -75,7 +101,13 @@ class CavernDecor {
       // La cascada cae a plomo desde una grieta del techo hasta la poza,
       // cerca de su orilla (en una sala de 4 u, ~6,6 u de caída).
       final a = r.nextDouble() * 2 * math.pi;
-      final out = e1 * math.cos(a) + e2 * math.sin(a);
+      var out = e1 * math.cos(a) + e2 * math.sin(a);
+      if (entrance != null) {
+        // Enfrente de la entrada, corrida al azar hasta ± fallSpread.
+        final b = math.atan2(-entrance.dot(e2), -entrance.dot(e1)) +
+            (a / math.pi - 1) * fallSpread;
+        out = e1 * math.cos(b) + e2 * math.sin(b);
+      }
       width = minFallWidth + (maxFallWidth - minFallWidth) * r.nextDouble();
       const rows = 14;
       final across = fallAcross * big;

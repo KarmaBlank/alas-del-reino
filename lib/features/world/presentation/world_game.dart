@@ -2600,13 +2600,16 @@ class WorldGame {
     final exposure =
         (0.72 + 0.3 * golden + 0.2 * night) *
             NightLook.exposureScale(_sky.moonlight, keep: nightExposure) *
-            (1 - UnderwaterLook.dimAt(_underDepth) * under);
+            (1 - UnderwaterLook.dimAt(_underDepth) * under) *
+            // Bajo roca, ojos acostumbrados: la pared se lee como roca
+            // (`picar.md` §15.3, 2026-12-11).
+            (1 + 0.35 * _cover);
     if (_differs(scene.exposure, exposure)) scene.exposure = exposure;
     // El cielo rellena mucho menos que el sol: se nota de dónde viene la luz.
     // De noche menos que antes (`lighting.md`, «Noche más oscura»): que la
     // antorcha tenga sentido.
     final env = (0.38 + 0.15 * golden + 0.12 * night + 1.6 * flash) *
-        (1 - 0.88 * _cover);
+        (1 - 0.74 * _cover);
     if (_differs(scene.environmentIntensity, env)) {
       scene.environmentIntensity = env;
     }

@@ -57,11 +57,13 @@ fragment {
                    sin(q.y * 3.4 + sin(q.x * 2.1 - t * 0.6) * 1.6));
     ca = pow(ca, 3.0);
     // Clara en la orilla (poco hondo), un turquesa suave al medio.
-    vec3 shallow = vec3(0.62, 0.86, 0.88);
-    vec3 deep = vec3(0.20, 0.52, 0.60);
+    vec3 shallow = vec3(0.28, 0.52, 0.58);
+    vec3 deep = vec3(0.08, 0.26, 0.34);
     vec3 col = mix(deep, shallow, smoothstep(0.15, 1.0, pool_rho));
-    col += vec3(0.7, 0.95, 1.0) * ca * 0.45;
-    col += material_params.glow * (0.22 + 0.05 * w + 0.55 * fres);
+    col += vec3(0.7, 0.95, 1.0) * ca * 0.3;
+    // De canto refleja la sala (oscura, violeta), no se blanquea.
+    col = mix(col, material_params.glow * 0.35, 0.55 * fres);
+    col += material_params.glow * (0.16 + 0.05 * w);
     col += vec3(0.9, 0.96, 1.0) * ring * 0.3;
     // Destellos chicos que titilan.
     float sp = sin(q.x * 13.0 + t * 2.1) * sin(q.y * 11.0 - t * 1.7) *
@@ -73,7 +75,7 @@ fragment {
                  (0.65 + 0.35 * sin(t * 6.0 + df * 12.0));
     col = mix(col, vec3(0.95, 0.97, 1.0), foam * 0.75);
     // Transparente de frente (se ve el fondo), más espejo de canto.
-    float alpha = mix(0.42, 0.85, fres);
+    float alpha = mix(0.3, 0.8, fres);
     alpha = max(alpha, foam * 0.85);
     alpha = max(alpha, ring * 0.5);
     // La orilla se funde con la piedra.

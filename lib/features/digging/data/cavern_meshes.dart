@@ -96,10 +96,10 @@ abstract final class CavernMeshes {
 
   /// La cascada es más angosta arriba (sale de la grieta) y se abre al
   /// caer: × el ancho, arriba y abajo.
-  static const fallTopWidth = 0.55, fallFootWidth = 1.5;
+  static const fallTopWidth = 0.5, fallFootWidth = 1.8;
 
   /// Lo que se corre al azar cada borde, por fila (× el ancho).
-  static const fallEdgeJitter = 0.14;
+  static const fallEdgeJitter = 0.24;
 
   /// Nubes de niebla y salpicaduras al pie.
   static const mistCards = 3, splashes = 7;

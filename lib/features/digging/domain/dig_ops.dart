@@ -269,23 +269,36 @@ class DigOps {
   int _reach(DigOp op) {
     final c = op.center;
     final col = VoxelGrid.columnAt(c / c.length);
+    // Solo para comparar en la foto de la cueva (`picar.md` §5): el
+    // alcance de antes, con el ancho nominal.
+    if (legacyReach) {
+      return (op.radius / VoxelGrid.columnWidth(planetRadius)).ceil() + 2;
+    }
     // El ancho de ahí, un 10 % menos (la esfera cruza columnas algo más
     // angostas hacia la esquina de la cara).
     final w = VoxelGrid.localColumnWidth(col, planetRadius) * 0.9;
     return (op.radius / w).ceil() + 2;
   }
 
-  /// Los trozos cuyo cuadro de columnas cae a ≤ [m] columnas de la
-  /// columna [c] (misma cara).
+  /// El alcance de antes de 2026-12-11 (ancho de columna nominal, que
+  /// deja trozos de las salas sin mallar). Solo para medir y comparar.
+  static bool legacyReach = false;
+
+  /// Los trozos (misma cara) con alguna columna a ≤ [m] columnas de la
+  /// columna [c]: el círculo que toca la esfera, no el cuadrado entero
+  /// (en una sala de 4 u, ~1/5 menos trozos que mallar).
   static Set<int> chunksNear(int c, int m) {
     final face = VoxelGrid.faceOfColumn(c);
     final i = VoxelGrid.iOf(c), j = VoxelGrid.jOf(c);
     const n = VoxelGrid.chunk, last = VoxelGrid.cells - 1;
     final ci0 = (i - m).clamp(0, last) ~/ n, ci1 = (i + m).clamp(0, last) ~/ n;
     final cj0 = (j - m).clamp(0, last) ~/ n, cj1 = (j + m).clamp(0, last) ~/ n;
+    int gap(int x, int a) => x < a * n ? a * n - x : math.max(0, x - (a * n + n - 1));
     return {
       for (var a = ci0; a <= ci1; a++)
-        for (var b = cj0; b <= cj1; b++) VoxelGrid.chunkKey(face, a, b),
+        for (var b = cj0; b <= cj1; b++)
+          if (gap(i, a) * gap(i, a) + gap(j, b) * gap(j, b) <= m * m)
+            VoxelGrid.chunkKey(face, a, b),
     };
   }
 
