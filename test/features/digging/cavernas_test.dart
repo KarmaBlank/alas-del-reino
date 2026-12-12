@@ -12,8 +12,10 @@ import 'package:vector_math/vector_math.dart';
 
 /// Cavernas con agua, cascada y flores (`picar.md` §15.3).
 void main() {
+  /// Salas como las del juego: elipsoides aplanados de 2–6 u de ancho.
   List<DigOp> halls(int n) {
     final r = math.Random(3);
+    final wide = [for (var k = 0; k < n; k++) 2.04 + r.nextDouble() * 3.96];
     return [
       for (var k = 0; k < n; k++)
         DigOp.carve(
@@ -23,7 +25,8 @@ void main() {
                 r.nextDouble() - 0.5,
               ).normalized() *
               (12500 - 6),
-          radius: 2.04 + r.nextDouble() * 2.46,
+          radius: wide[k],
+          rise: DigCaves.riseFor(wide[k]),
         ),
     ];
   }
@@ -48,7 +51,7 @@ void main() {
       // Alguna cúpula sube el techo (desigual).
       expect(
           carves.any((o) =>
-              (o.center - h.center).dot(up) + o.radius > h.radius * 1.02),
+              (o.center - h.center).dot(up) + o.radius > h.rise * 1.02),
           isTrue);
       if (adds.isNotEmpty) columns++;
       final d = CavernDecor.of(h, entrance: entrance, shape: shape);
@@ -61,7 +64,8 @@ void main() {
       }
       if (d.fall.isNotEmpty) {
         // La grieta de arriba, en la roca: fuera de la sala y de su forma.
-        expect(d.fall.first.distanceTo(h.center), greaterThan(h.radius));
+        expect(h.carveDistance(d.fall.first.x, d.fall.first.y,
+            d.fall.first.z), greaterThan(0));
         for (final o in carves) {
           expect(d.fall.first.distanceTo(o.center), greaterThan(o.radius));
         }
@@ -90,10 +94,11 @@ void main() {
       final d = CavernDecor.of(h);
       expect(d.flowers.length, inInclusiveRange(6, 10));
       for (final f in d.flowers) {
-        // En el piso: adentro de la esfera, cerca del borde de abajo.
-        final dist = f.at.distanceTo(h.center);
-        expect(dist, lessThan(h.radius));
-        expect(dist, greaterThan(h.radius * 0.9));
+        // En el piso: adentro de la sala, pegada a su pared de abajo.
+        final dist = h.carveDistance(f.at.x, f.at.y, f.at.z);
+        expect(dist, lessThan(0));
+        expect(dist, greaterThan(-0.1 * h.rise));
+        expect((f.at - h.center).dot(h.center.normalized()), lessThan(0));
         expect(f.up.dot(h.center.normalized()), greaterThan(0.5));
       }
       final p = d.pool;
@@ -102,18 +107,20 @@ void main() {
         continue;
       }
       pools++;
-      final bottom = h.center - h.center.normalized() * h.radius;
+      final bottom = h.center - h.center.normalized() * h.rise;
       expect(
         p.center.distanceTo(bottom),
-        closeTo(CavernDecor.poolLevel * h.radius, 1e-3),
+        closeTo(CavernDecor.poolLevel * h.rise, 1e-3),
       );
       // La cascada cae a plomo (cada punto más abajo que el anterior)
       // desde una grieta del techo (el primero, en la roca), por el aire
       // de la sala, y termina adentro de la poza.
-      expect(d.fall.first.distanceTo(h.center), greaterThan(h.radius));
+      final f0 = d.fall.first;
+      expect(h.carveDistance(f0.x, f0.y, f0.z), greaterThan(0));
       var inRock = 0;
       for (var i = 1; i < d.fall.length; i++) {
-        if (d.fall[i].distanceTo(h.center) >= h.radius) inRock++;
+        final q = d.fall[i];
+        if (h.carveDistance(q.x, q.y, q.z) >= 0) inRock++;
         expect(d.fall[i].length, lessThan(d.fall[i - 1].length));
       }
       expect(inRock, lessThanOrEqualTo(1));
@@ -121,7 +128,7 @@ void main() {
       expect(d.fall.last.distanceTo(p.center), lessThan(p.radius * 0.95));
       expect(
         d.fall.first.distanceTo(d.fall.last),
-        greaterThan(math.max(2.0, 1.4 * h.radius)),
+        greaterThan(math.max(2.0, 1.4 * h.rise)),
       );
       expect(d.fallWidth, inInclusiveRange(0.9, 1.4));
       // Las mallas salen y no tienen índices fuera de rango.

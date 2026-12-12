@@ -47,7 +47,8 @@ void main() {
         // Las columnas de la caverna suman roca: no cavan.
         if (op.kind == DigOpKind.add) continue;
         final d = op.center.normalized();
-        final bottom = op.center.length - op.radius;
+        // La caverna es un elipsoide aplanado: su fondo, a su medio alto.
+        final bottom = op.center.length - op.rise;
         expect(ground(d) - bottom, lessThanOrEqualTo(DigOps.maxDepth + 1e-6),
             reason: 'fondo bajo la roca dura en ${c.region}');
         expect(bottom, greaterThanOrEqualTo(sea + DigCaves.seaGap - 1e-6));
@@ -73,7 +74,10 @@ void main() {
       // encima.
       if ((h.radius - r * DigCaves.chamberScale).abs() < 1e-9) continue;
       final g = ground(h.center.normalized());
-      expect(g - (h.center.length + h.radius), greaterThan(0.6 * r - 0.01)); // float32 a 12 500 u
+      expect(g - (h.center.length + h.rise), greaterThan(0.6 * r - 0.01)); // float32 a 12 500 u
+      // Más ancha que alta, hasta hallRise de medio alto.
+      expect(h.rise, lessThanOrEqualTo(DigCaves.hallRise + 1e-9));
+      expect(h.rise, lessThanOrEqualTo(h.radius + 1e-9));
     }
   });
 
@@ -198,5 +202,29 @@ void main() {
     final top = DigOps.surfaceBelow(dens, g + 3.6, g - 13)!;
     expect(DigOps.roofCover(g, top, mid.center.length),
         greaterThan(0.5));
+  });
+
+  test('la caverna aplanada: elipsoide de pared exacta, la esfera igual',
+      () {
+    final c = Vector3(0, sea - 6, 0);
+    final hall = DigOp.carve(c, radius: 6, rise: 4);
+    expect(hall.flattened, isTrue);
+    expect(hall.rise, closeTo(4, 1e-9));
+    // La pared: a 6 u de lado y a 4 u arriba y abajo.
+    expect(hall.carveDistance(6, sea - 6, 0).abs(), lessThan(1e-6));
+    expect(hall.carveDistance(0, sea - 2, 0).abs(), lessThan(1e-6));
+    expect(hall.carveDistance(0, sea - 10, 0).abs(), lessThan(1e-6));
+    // A 5 u arriba ya es piedra (una esfera de 6 la cavaba).
+    expect(hall.apply(1.0, 0, sea - 1, 0, sea - 1), greaterThan(0));
+    expect(hall.apply(1.0, 0, sea - 3, 0, sea - 3), lessThan(0));
+    expect(hall.drop(0), closeTo(4, 1e-9));
+    expect(hall.drop(6), closeTo(0, 1e-9));
+    // Va y vuelve igual (al isolate de la malla).
+    expect(DigOp.fromList(hall.toList()), hall);
+    // Lo picado por el jugador sigue siendo esfera (plane 0).
+    final hit = DigOp.carve(c, radius: 0.25);
+    expect(hit.flattened, isFalse);
+    expect(hit.plane, 0);
+    expect(hit.carveDistance(0, sea - 5.75, 0).abs(), lessThan(1e-6));
   });
 }

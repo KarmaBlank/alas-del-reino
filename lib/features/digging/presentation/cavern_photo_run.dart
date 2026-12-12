@@ -261,7 +261,8 @@ class _CavernPhotoRun {
     if (best != null) {
       _lines.add(
         'bien   Caverna con poza a ${bestD.toStringAsFixed(0)} u '
-        '(sala de radio ${best.hall.radius.toStringAsFixed(2)} u, '
+        '(sala de ${best.hall.radius.toStringAsFixed(2)} u de ancho y '
+        '${best.hall.rise.toStringAsFixed(2)} de alto, '
         '${best.flowers.length} flores, cascada de '
         '${best.fallWidth.toStringAsFixed(2)} u) tras $_trips viajes',
       );
@@ -288,9 +289,18 @@ class _CavernPhotoRun {
     final top = d.fall.first, foot = d.fall.last;
     final toFall = (foot - hall.center)..sub(up * (foot - hall.center).dot(up));
     toFall.normalize();
-    final look = foot + (top - foot) * 0.45;
+    var look = foot + (top - foot) * 0.45;
     vm.Vector3? eye;
     var how = '';
+    // Primero desde un borde de la sala, alto, mirando en diagonal hacia
+    // abajo a la poza: entera abajo, la cascada a un costado y el techo
+    // o un lóbulo arriba (pedido del orquestador tras cueva_v21).
+    final edge = _edgeEye(d, toFall);
+    if (edge != null) {
+      eye = edge.$1;
+      look = edge.$2;
+      how = edge.$3;
+    }
     final tunnel =
         CavernDecor.entranceOf(c._ops?.natural ?? const <DigOp>[], d.hall);
     // Primero, la esfera del túnel desde la que se ve la cascada sin
@@ -300,7 +310,7 @@ class _CavernPhotoRun {
     final natural = c._ops?.natural ?? const <DigOp>[];
     final at = natural.indexOf(hall);
     var miss = double.infinity;
-    for (var k = at - 1; k >= 0 && k >= at - 40; k--) {
+    for (var k = at - 1; eye == null && k >= 0 && k >= at - 40; k--) {
       final o = natural[k];
       if (CavernDecor.isHall(o)) break;
       final ou = o.center.normalized();
@@ -348,7 +358,8 @@ class _CavernPhotoRun {
     if (how.isEmpty) how = 'de respaldo, sin aire libre alrededor';
     _eye = eye;
     // La cascada en un tercio del cuadro (16° al costado), mirando a la
-    // mitad de su caída: la poza abajo y el techo arriba.
+    // mitad de su caída: la poza abajo y el techo arriba. Desde el borde
+    // ya mira a la poza, con la cascada a un costado: sin giro.
     final eyeUp = eye.normalized();
     final toLook = look - eye;
     final rise = toLook.dot(eyeUp);
@@ -356,10 +367,22 @@ class _CavernPhotoRun {
     final reach = h.length;
     h.normalize();
     final across = eyeUp.cross(h)..normalize();
-    const yaw = 16 * math.pi / 180;
+    final yaw = edge != null ? 0.0 : 16 * math.pi / 180;
     _look = eye +
         (h * math.cos(yaw) + across * math.sin(yaw)) * reach +
         eyeUp * rise;
+    if (edge != null) {
+      // Dónde cae la cascada en el cuadro (grados al costado del centro;
+      // el borde está a ±40°) y cuánto baja la mirada.
+      final f = (foot - eye)..sub(eyeUp * (foot - eye).dot(eyeUp));
+      final side = math.atan2(f.dot(across), f.dot(h)) * 180 / math.pi;
+      final down = math.atan2(-rise, reach) * 180 / math.pi;
+      _lines.add(
+        '${side.abs() > 8 && side.abs() < 36 ? 'bien ' : 'ojo  '}  '
+        'Desde el borde: la cascada a ${side.toStringAsFixed(0)}° del '
+        'centro, mirando ${down.toStringAsFixed(0)}° hacia abajo',
+      );
+    }
     final wide = d.fallWidth * CavernMeshes.fallFootWidth;
     final share = wide / (2 * reach * math.tan(_hFov / 2));
     _lines.add(
@@ -368,7 +391,7 @@ class _CavernPhotoRun {
       '(${wide.toStringAsFixed(1)} u abajo, a ${reach.toStringAsFixed(1)} u)',
     );
     _lines.add(
-      '${how.startsWith('entrada') ? 'bien ' : 'ojo  '}  Cámara: $how; '
+      '${how.startsWith('entrada') || how.startsWith('borde') || how.startsWith('boca') ? 'bien ' : 'ojo  '}  Cámara: $how; '
       'cascada de ${top.distanceTo(foot).toStringAsFixed(1)} u, poza de '
       'radio ${d.pool!.radius.toStringAsFixed(1)} u',
     );
@@ -382,6 +405,117 @@ class _CavernPhotoRun {
     final floor = _floorBelow(stand, eye.length);
     final want = stand * (floor + TravelerBody.feetBelowCenter + 0.02);
     c.game.carry(want - c.game.localState.rider.position);
+  }
+
+  /// La cámara desde un borde de la sala [d] (o la boca del túnel que
+  /// entra a ella): lo más alta y lejos de la poza que deje la pared,
+  /// corrida de quedar enfrente de la cascada para que caiga a un costado
+  /// del cuadro. Mira hacia la poza con la inclinación justa para que su
+  /// orilla cercana quede al pie del cuadro (25° de medio alto), entre 12°
+  /// y 36° hacia abajo: el techo o la pared de enfrente entra arriba. Con
+  /// aire alrededor y vista libre a la poza y a la cascada. Anota en
+  /// [_lines] cuántos puntos probó y por qué los descartó.
+  (vm.Vector3, vm.Vector3, String)? _edgeEye(CavernDecor d, vm.Vector3 toFall) {
+    final hall = d.hall, pool = d.pool;
+    if (pool == null) return null;
+    final hc = hall.center, up = hc.normalized();
+    final big = hall.radius, tall = hall.rise;
+    final across = up.cross(toFall)..normalize();
+    final foot = d.fall.last, top = d.fall.first;
+    final mid = foot + (top - foot) * 0.3;
+    final aim = pool.center + (mid - pool.center) * 0.3;
+    // Los puntos: anillos de la sala (hasta dentro de los lóbulos) y las
+    // esferas del túnel de la entrada.
+    final spots = <(vm.Vector3, String)>[];
+    for (var deg = 20.0; deg <= 160.0; deg += 15) {
+      for (final sign in const [1.0, -1.0]) {
+        final a = math.pi + sign * (180 - deg) * math.pi / 180;
+        final dir = toFall * math.cos(a) + across * math.sin(a);
+        for (final f in const [1.2, 1.1, 1.0, 0.9, 0.8, 0.7, 0.6]) {
+          for (final hf in const [0.6, 0.45, 0.3, 0.15, 0.0, -0.15, -0.3]) {
+            spots.add((
+              hc + dir * (f * big) + up * (hf * tall),
+              'borde de la sala, a ${(f * big).toStringAsFixed(1)} u del eje '
+                  'y ${(hf * tall).toStringAsFixed(1)} u sobre el centro, '
+                  '${(180 - deg).toStringAsFixed(0)}° de la cascada',
+            ));
+          }
+        }
+      }
+    }
+    final natural = c._ops?.natural ?? const <DigOp>[];
+    final at = natural.indexOf(hall);
+    for (var k = at - 1; k >= 0 && k >= at - 16; k--) {
+      final o = natural[k];
+      if (CavernDecor.isHall(o)) break;
+      final ou = o.center.normalized();
+      for (final f in const [0.6, 0.4, 0.2, 0.0]) {
+        spots.add((
+          o.center + ou * (o.radius * f),
+          'boca del túnel, ${at - k} esferas atrás',
+        ));
+      }
+    }
+    (vm.Vector3, vm.Vector3, String)? best;
+    var bestScore = -double.infinity;
+    var rock = 0, blind = 0, steep = 0, side = 0, edgeOn = 0;
+    for (final (e, how) in spots) {
+      if (!_clear(e, 0.3)) {
+        rock++;
+        continue;
+      }
+      if (!_seen(e, aim) || !_seen(e, mid)) {
+        blind++;
+        continue;
+      }
+      final toAim = aim - e;
+      final hz = (toAim - up * toAim.dot(up))..normalize();
+      // La orilla cercana de la poza, al pie del cuadro.
+      final near = pool.center - hz * (pool.radius * 0.95);
+      final dn = near - e;
+      final nearDown =
+          math.atan2(-dn.dot(up), (dn - up * dn.dot(up)).length) * 180 / math.pi;
+      final pitch = math.max(12.0, nearDown - 23);
+      if (pitch > 36) {
+        steep++;
+        continue;
+      }
+      // La cascada a un costado del cuadro (no al medio ni afuera).
+      final sd = up.cross(hz)..normalize();
+      final fv = (foot - e)..sub(up * (foot - e).dot(up));
+      final yaw = math.atan2(fv.dot(sd), fv.dot(hz)).abs() * 180 / math.pi;
+      if (yaw < 6 || yaw > 36) {
+        side++;
+        continue;
+      }
+      // La cascada de frente (su lámina mira al centro de la sala): de
+      // canto se veía como una hoja fina.
+      final toEye = (e - foot)..sub(up * (e - foot).dot(up));
+      final face = (hc - foot)..sub(up * (hc - foot).dot(up));
+      if (toEye.normalized().dot(face.normalized()) < math.cos(math.pi * 50 / 180)) {
+        edgeOn++;
+        continue;
+      }
+      final fits = pool.radius < e.distanceTo(pool.center) * 0.75;
+      // Menos inclinación: el techo o la pared de enfrente entra arriba.
+      final score = (fits ? 10.0 : 0.0) +
+          e.distanceTo(aim) * 0.5 +
+          (e - hc).dot(up) * 0.3 -
+          (pitch - 14).abs() / 5 -
+          (yaw - 20).abs() / 15;
+      if (score <= bestScore) continue;
+      bestScore = score;
+      final p = pitch * math.pi / 180;
+      best = (
+        e,
+        e + (hz * math.cos(p) - up * math.sin(p)) * 6,
+        '$how${fits ? '' : ' (la poza no cabe entera)'}',
+      );
+    }
+    _lines.add('       Borde: ${spots.length} puntos; en piedra $rock, sin '
+        'vista $blind, muy empinados $steep, cascada fuera de lado $side, '
+        'cascada de canto $edgeOn');
+    return best;
   }
 
   /// La cámara sobre el piso (u), la más alta que quepa: atrás, en el

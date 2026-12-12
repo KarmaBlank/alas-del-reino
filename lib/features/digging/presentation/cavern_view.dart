@@ -125,8 +125,8 @@ class CavernView {
       // encendidas); sin poza, en la parte baja.
       final pool = h.decor.pool;
       final at = pool != null
-          ? pool.center + up * (c.radius * 0.45)
-          : c.center - up * (c.radius * 0.35);
+          ? pool.center + up * (c.rise * 0.45)
+          : c.center - up * (c.rise * 0.35);
       lights.ask(h)
         ..position.setFrom(at)
         ..range = math.max(5.0, c.radius * 2.2)

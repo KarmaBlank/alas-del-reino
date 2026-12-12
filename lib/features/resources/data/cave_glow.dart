@@ -54,7 +54,8 @@ abstract final class CaveGlow {
       final a = rng.nextDouble() * 2 * math.pi;
       final d = op.radius * 0.35 * rng.nextDouble();
       final side = e1 * (math.cos(a) * d) + e2 * (math.sin(a) * d);
-      final down = math.sqrt(op.radius * op.radius - d * d);
+      // La caverna es un elipsoide aplanado (§15.3): su piso, más arriba.
+      final down = op.drop(d);
       final floor = c + side - up * (down * 0.98);
       // Piso de verdad: no dentro del hueco de otra esfera.
       if (_inHole(floor, op, holes)) continue;
@@ -90,7 +91,7 @@ abstract final class CaveGlow {
       final (e1, e2) = CavernDecor.axes(up);
       final a = rng.nextDouble() * 2 * math.pi;
       final d = op.radius * 0.5 * rng.nextDouble();
-      final down = math.sqrt(op.radius * op.radius - d * d);
+      final down = op.drop(d);
       final at = c + (e1 * math.cos(a) + e2 * math.sin(a)) * d -
           up * (down * 0.98);
       spots = [(at: at, up: (c - at)..normalize())];
@@ -115,9 +116,8 @@ abstract final class CaveGlow {
   static bool _inHole(Vector3 p, DigOp own, List<DigOp> holes) {
     for (final h in holes) {
       if (identical(h, own)) continue;
-      final r = h.radius - 0.08;
-      if (r <= 0) continue;
-      if (p.distanceToSquared(h.center) < r * r) return true;
+      if (h.radius <= 0.08) continue;
+      if (h.carveDistance(p.x, p.y, p.z) < -0.08) return true;
     }
     return false;
   }

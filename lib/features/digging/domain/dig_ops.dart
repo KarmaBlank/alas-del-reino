@@ -27,16 +27,23 @@ class DigOp {
       DigOp(DigOpKind.dig, c.x, c.y, c.z, radius, amount,
           material: DigMaterial.air);
 
-  /// Un golpe del pico (§2): saca la esfera de radio [radius].
-  factory DigOp.carve(Vector3 c, {double radius = DigOps.carveRadius}) => DigOp(
-    DigOpKind.carve,
-    c.x,
-    c.y,
-    c.z,
-    radius,
-    0,
-    material: DigMaterial.air,
-  );
+  /// Un golpe del pico (§2): saca la esfera de radio [radius]. Con
+  /// [rise] (< [radius]) saca un elipsoide aplanado: [radius] a lo ancho
+  /// y [rise] de alto (a lo largo del «arriba» de su centro); va en
+  /// [plane] como la proporción rise / radius (las cavernas, §15.3; lo
+  /// del jugador, 0: esfera).
+  factory DigOp.carve(Vector3 c,
+          {double radius = DigOps.carveRadius, double? rise}) =>
+      DigOp(
+        DigOpKind.carve,
+        c.x,
+        c.y,
+        c.z,
+        radius,
+        0,
+        material: DigMaterial.air,
+        plane: rise == null || rise >= radius ? 0 : rise / radius,
+      );
 
   /// Sumar [m] donde miras.
   factory DigOp.add(Vector3 c, DigMaterial m,
@@ -61,6 +68,36 @@ class DigOp {
 
   Vector3 get center => Vector3(x, y, z);
 
+  /// Si es un elipsoide aplanado (un [carve] con [plane] en (0, 1)).
+  bool get flattened => kind == DigOpKind.carve && plane > 0 && plane < 1;
+
+  /// Medio alto del hueco: [radius] o, aplanado, radius × plane.
+  double get rise => flattened ? radius * plane : radius;
+
+  /// Cuánto baja (o sube) la pared desde el centro a la distancia
+  /// horizontal [rho] del eje: √(R² − ρ²) en la esfera.
+  double drop(double rho) {
+    final q = rho / radius;
+    return rise * math.sqrt(math.max(0.0, 1 - q * q));
+  }
+
+  /// Distancia con signo al hueco de un [carve] (> 0 afuera). Aplanado,
+  /// la aproximación de un elipsoide (k0 (k0 − 1) / k1): exacta en la
+  /// pared, que es lo que mira la malla.
+  double carveDistance(double px, double py, double pz) {
+    final dx = px - x, dy = py - y, dz = pz - z;
+    final d2 = dx * dx + dy * dy + dz * dz;
+    if (!flattened) return math.sqrt(d2) - radius;
+    final n = math.sqrt(x * x + y * y + z * z);
+    final v = (dx * x + dy * y + dz * z) / n;
+    final h2 = math.max(0.0, d2 - v * v);
+    final a2 = radius * radius, b = radius * plane, b2 = b * b;
+    final k0 = math.sqrt(h2 / a2 + v * v / b2);
+    final k1 = math.sqrt(h2 / (a2 * a2) + v * v / (b2 * b2));
+    if (k1 < 1e-12) return -b;
+    return k0 * (k0 - 1) / k1;
+  }
+
   /// Peso de la esfera en (px, py, pz): `(1 − (d/R)²)²`, 0 afuera.
   /// Aplanar usa una meseta (1 en la mitad de adentro, `picar.md` §2).
   double weight(double px, double py, double pz) {
@@ -83,9 +120,11 @@ class DigOp {
       // con la menor. Un poco más allá del radio también, para que la
       // malla corte el borde donde va.
       final dx = px - x, dy = py - y, dz = pz - z;
-      final d = math.sqrt(dx * dx + dy * dy + dz * dz);
-      if (d >= radius + VoxelGrid.layer) return f;
-      return math.min(f, d - radius);
+      final d2 = dx * dx + dy * dy + dz * dz;
+      final reach = radius + VoxelGrid.layer;
+      if (d2 >= reach * reach) return f;
+      if (!flattened) return math.min(f, math.sqrt(d2) - radius);
+      return math.min(f, carveDistance(px, py, pz));
     }
     final w = weight(px, py, pz);
     if (w == 0) return f;
@@ -612,7 +651,10 @@ class DigOps {
         // La pared del golpe (en el borde el peso ya es 0) es cavada.
         final dx = px - o.x, dy = py - o.y, dz = pz - o.z;
         final r = o.radius + 0.1;
-        if (dx * dx + dy * dy + dz * dz <= r * r) dug = 1;
+        if (dx * dx + dy * dy + dz * dz <= r * r &&
+            (!o.flattened || o.carveDistance(px, py, pz) <= 0.1)) {
+          dug = 1;
+        }
         continue;
       }
       final w = o.weight(px, py, pz);

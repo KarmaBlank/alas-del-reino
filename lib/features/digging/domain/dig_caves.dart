@@ -57,14 +57,15 @@ abstract final class DigCaves {
   /// La sala del fondo: radio × este factor si no cabe la grande.
   static const chamberScale = 1.7;
 
-  /// La caverna amplia (`picar.md` §15.3): radio × este factor (3–4,5 u),
-  /// achicada hasta [chamberScale] para que quepa entre la roca dura y un
-  /// techo de 0,6 R bajo el suelo más bajo de encima.
-  static const hallScale = 2.5;
+  /// La caverna (`picar.md` §15.3): un elipsoide aplanado de hasta
+  /// [hallWant] de ancho (radio, u), achicado de a [hallStep] hasta
+  /// [chamberScale] × el túnel para que quepa entre la roca dura y un
+  /// techo de 0,6 r bajo el suelo de encima. El dueño pidió cavernas
+  /// (2026-12-12): más anchas que altas, sin bajar la roca dura.
+  static const hallWant = 6.0, hallStep = 0.25;
 
-  /// La caverna se busca de al menos este radio (u) donde quepa entre la
-  /// roca dura y el techo (`picar.md` §15.3: el dueño pidió cavernas).
-  static const hallWant = 5.4;
+  /// Medio alto de la caverna (u): 0,68 × el ancho entre estos dos.
+  static const hallRise = 4.0, hallMinRise = 2.4;
 
   /// Sobre el nivel del mar: el fondo a más de esto (u).
   static const seaGap = 1.5;
@@ -140,23 +141,27 @@ abstract final class DigCaves {
         ops);
     final chamberC = main.$1;
     final cLen = chamberC.length;
-    // La caverna amplia: tan grande como quepa (hasta hallScale) con el
-    // techo a 0,6 R bajo el suelo de encima y el fondo sobre la roca dura
-    // y el mar, medidos en el centro y en 16 puntos alrededor.
-    // Primero la grande (hallWant); si no cabe, la de 2,5 × el túnel (con
-    // los puntos medidos más cerca, cabe más seguido): la mayor de las dos.
-    final wide = _hallFit(chamberC, main.$2, radius, ground, sea, hallWant);
-    final usual = _hallFit(
-        chamberC, main.$2, radius, ground, sea, radius * hallScale);
-    final fit = wide == null || (usual != null && usual.$1 > wide.$1)
-        ? usual
-        : wide;
+    // La caverna amplia (`picar.md` §15.3): un elipsoide aplanado, tan
+    // ancho como quepa (de hallWant hacia abajo, de a hallStep) con su
+    // alto (riseFor) entre un techo a 0,6 r bajo el suelo de encima y el
+    // fondo sobre la roca dura y el mar, medidos en el centro y en 16
+    // puntos alrededor.
     var chamber = chamberC;
     var chamberR = radius * chamberScale;
-    if (fit != null && fit.$1 >= chamberR) {
-      chamberR = fit.$1;
-      chamber = chamberC.normalized() * cLen.clamp(fit.$2, fit.$3);
-      final hall = DigOp.carve(chamber, radius: chamberR);
+    (double, double, double, double)? fit;
+    for (var a = hallWant; a >= chamberR - 1e-9; a -= hallStep) {
+      final b = riseFor(a);
+      final span = _hallFit(chamberC, main.$2, radius, ground, sea, a, b);
+      if (span != null) {
+        fit = (a, b, span.$1, span.$2);
+        break;
+      }
+    }
+    if (fit != null) {
+      final (a, b, lo, hi) = fit;
+      chamberR = a;
+      chamber = chamberC.normalized() * cLen.clamp(lo, hi);
+      final hall = DigOp.carve(chamber, radius: a, rise: b);
       ops
         ..add(hall)
         ..addAll(hallShape(hall, -main.$2));
@@ -280,66 +285,50 @@ abstract final class DigCaves {
     return high;
   }
 
-  /// La caverna más grande (hasta [hallScale] × [r]) que cabe en [c]:
-  /// su radio y entre qué radios del planeta puede ir su centro, o null si
-  /// no cabe ninguna. En cada punto a una distancia f·R del eje (f = 0,
-  /// 0,7 y 1) la esfera sube y baja √(1 − f²)·R: su techo, a 0,6 [r] bajo
-  /// el suelo de ese punto; su fondo, sobre la roca dura y el mar.
-  static (double, double, double)? _hallFit(Vector3 c, Vector3 heading,
-      double r, double Function(Vector3) ground, double sea, double wantR) {
+  /// Medio alto de una caverna de [a] de ancho (`picar.md` §15.3): más
+  /// ancha que alta, 0,68 × [a], entre [hallMinRise] y [hallRise] (y
+  /// nunca más que [a]).
+  static double riseFor(double a) =>
+      math.min(a, (0.68 * a).clamp(hallMinRise, hallRise));
+
+  /// Si la caverna de [a] de ancho y [b] de medio alto cabe en [c]: entre
+  /// qué radios del planeta puede ir su centro, o null. En cada punto a
+  /// f·[a] del eje (f = 0, 0,7 y 1) el elipsoide sube y baja √(1 − f²)·[b]:
+  /// su techo, a 0,6 [r] bajo el suelo de ese punto; su fondo, sobre la
+  /// roca dura y el mar.
+  static (double, double)? _hallFit(Vector3 c, Vector3 heading, double r,
+      double Function(Vector3) ground, double sea, double a, double b) {
     final up = c.normalized();
     final side = up.cross(heading)..normalize();
-    // (suelo, k = √(1 − f²)) de cada punto.
-    final pts = <(double, double)>[(ground(up), 1.0)];
+    var hi = ground(up) - 0.6 * r - b;
+    var lo = math.max(ground(up) - DigOps.maxDepth + 0.2 + b, sea + seaGap + b);
     for (final f in const [0.7, 1.0]) {
-      final k = math.sqrt(1 - f * f);
+      final k = math.sqrt(1 - f * f) * b;
       for (var j = 0; j < 8; j++) {
-        final a = j * math.pi / 4;
-        final o = heading * math.cos(a) + side * math.sin(a);
-        pts.add((ground((c + o * (f * wantR)).normalized()), k));
+        final t = j * math.pi / 4;
+        final o = heading * math.cos(t) + side * math.sin(t);
+        final g = ground((c + o * (f * a)).normalized());
+        hi = math.min(hi, g - 0.6 * r - k);
+        lo = math.max(lo, g - DigOps.maxDepth + 0.2 + k);
       }
+      if (lo > hi) return null;
     }
-    // Techo: centro ≤ suelo − 0,6 r − k R. Fondo: centro ≥ suelo −
-    // roca dura + 0,2 + k R, y centro ≥ mar + seaGap + R.
-    final roofs = [for (final (g, k) in pts) (g - 0.6 * r, k)];
-    final floors = [
-      for (final (g, k) in pts) (g - DigOps.maxDepth + 0.2, k),
-      (sea + seaGap, 1.0),
-    ];
-    var best = wantR;
-    for (final (a, ka) in roofs) {
-      for (final (b, kb) in floors) {
-        final k = ka + kb;
-        if (k <= 0) {
-          if (b > a) return null;
-          continue;
-        }
-        best = math.min(best, (a - b) / k);
-      }
-    }
-    if (best <= 0) return null;
-    var lo = -double.infinity, hi = double.infinity;
-    for (final (a, k) in roofs) {
-      hi = math.min(hi, a - k * best);
-    }
-    for (final (b, k) in floors) {
-      lo = math.max(lo, b + k * best);
-    }
-    if (lo > hi + 1e-9) return null;
-    return (best, lo, math.max(lo, hi));
+    return (lo, hi);
   }
 
   /// Lo que deja la caverna [hall] irregular (`picar.md` §15.3): una
-  /// esfera sola se leía perfecta. Lóbulos que abren la pared hacia afuera
-  /// (4–6, de 0,4 R hasta 1,9 u, a 0,8 R del eje y de −0,05 a +0,25 R de
-  /// alto: no tocan el piso de las flores), cúpulas en el techo (2–3, de
-  /// 0,38 R hasta 1,9 u, a 0,72–0,85 R de alto) y 1–2 columnas de roca
-  /// (sumas apiladas cada 0,6 u del piso al techo a 0,8 R del eje: gordas
+  /// esfera sola se leía perfecta. Con R el ancho y H el medio alto:
+  /// lóbulos que abren la pared hacia afuera (4–6, de 0,4 H hasta 1,9 u, a
+  /// 0,8 R del eje y de −0,05 a +0,25 H de alto: no tocan el piso de las
+  /// flores), cúpulas en el techo (2–3, de 0,32 H hasta 1,9 u, a 0,7–0,8 H
+  /// de alto) y 1–2 columnas de roca (sumas apiladas cada 0,6 u del piso
+  /// al techo a 0,8 R del eje: gordas
   /// donde tocan la roca y finas al medio). Nada de eso cerca de la
   /// cascada (la de [CavernDecor.fallOut], enfrente de [entrance]) ni las
   /// columnas delante de la entrada. Igual en todas las PCs.
   static List<DigOp> hallShape(DigOp hall, Vector3 entrance) {
-    final big = hall.radius;
+    // A lo ancho y de alto (la caverna es un elipsoide aplanado).
+    final big = hall.radius, tall = hall.rise;
     final c = hall.center;
     final up = c.normalized();
     final (e1, e2) = CavernDecor.axes(up);
@@ -350,12 +339,12 @@ abstract final class DigCaves {
     double gap(Vector3 a, Vector3 b) => math.acos(a.dot(b).clamp(-1.0, 1.0));
     bool nearFall(Vector3 d, double min) => fall != null && gap(d, fall) < min;
     final out = <DigOp>[];
-    final small = math.min(hallLobeMax, 0.4 * big);
+    final small = math.min(hallLobeMax, 0.4 * tall);
     final lobes = 4 + rnd.nextInt(3);
     final turn = rnd.nextDouble() * 2 * math.pi;
     for (var k = 0; k < lobes; k++) {
       final a = turn + (k + 0.3 * rnd.nextDouble()) * 2 * math.pi / lobes;
-      final h = (-0.05 + 0.3 * rnd.nextDouble()) * big;
+      final h = (-0.05 + 0.3 * rnd.nextDouble()) * tall;
       if (nearFall(dir(a), 0.7)) continue;
       out.add(DigOp.carve(c + dir(a) * (0.8 * big) + up * h,
           radius: small * (0.8 + 0.2 * rnd.nextDouble())));
@@ -364,18 +353,18 @@ abstract final class DigCaves {
     for (var k = 0; k < domes; k++) {
       var a = rnd.nextDouble() * 2 * math.pi;
       final rho = (0.15 + 0.3 * rnd.nextDouble()) * big;
-      final h = (0.72 + 0.13 * rnd.nextDouble()) * big;
+      final h = (0.7 + 0.1 * rnd.nextDouble()) * tall;
       // Del lado de la cascada no: al otro lado (su grieta sigue en roca).
       if (nearFall(dir(a), 1.2)) a += math.pi;
       out.add(DigOp.carve(c + dir(a) * rho + up * h,
-          radius: math.min(hallLobeMax, 0.38 * big)));
+          radius: math.min(hallLobeMax, 0.32 * tall)));
     }
     final columns = 1 + rnd.nextInt(2);
     for (var k = 0, tries = 0; k < columns && tries < 12; tries++) {
       final d = dir(rnd.nextDouble() * 2 * math.pi);
       if (nearFall(d, 0.9) || gap(d, flat) < 0.8) continue;
       final foot = c + d * (columnAcross * big);
-      final reach = math.sqrt(1 - columnAcross * columnAcross) * big;
+      final reach = hall.drop(columnAcross * big);
       for (var h = -reach; h <= reach + 1e-9; h += 0.6) {
         out.add(DigOp(DigOpKind.add, foot.x + up.x * h, foot.y + up.y * h,
             foot.z + up.z * h, columnRadius, columnAmount,

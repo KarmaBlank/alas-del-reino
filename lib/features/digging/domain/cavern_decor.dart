@@ -34,13 +34,15 @@ class CavernDecor {
   /// Salas con poza.
   static const poolOdds = 0.7;
 
-  /// La poza, sobre el piso de la sala: × el radio (en una sala de 4 u,
-  /// 0,88 u de hondo al medio y 2,5 u de radio).
-  static const poolLevel = 0.22;
+  /// La poza, sobre el piso de la sala: × el medio alto (en una sala de
+  /// 6 × 4 u, 0,4 u de hondo al medio y 2,6 u de radio: ~0,44 del ancho;
+  /// con 0,22 llenaba dos tercios del piso y desde la orilla de la sala
+  /// no se la veía entera).
+  static const poolLevel = 0.1;
 
-  /// La cascada cae del techo a esta distancia del eje (× el radio):
+  /// La cascada cae del techo a esta distancia del eje (× el ancho):
   /// adentro de la poza, cerca de su orilla.
-  static const fallAcross = 0.58;
+  static const fallAcross = 0.36;
 
   /// Lo que la cascada nace adentro de la roca del techo (u): sale de
   /// una grieta.
@@ -120,17 +122,19 @@ class CavernDecor {
       {Vector3? entrance, List<DigOp> shape = const []}) {
     final r = math.Random(hashOf(hall.center));
     final c = hall.center;
-    final big = hall.radius;
+    // A lo ancho y de alto: la caverna es un elipsoide aplanado.
+    final big = hall.radius, tall = hall.rise;
     final up = c.normalized();
     final (e1, e2) = axes(up);
-    final bottom = c - up * big;
-    double wall(double h) => math.sqrt(math.max(0.0, 2 * big * h - h * h));
+    final bottom = c - up * tall;
+    double wall(double h) =>
+        big / tall * math.sqrt(math.max(0.0, 2 * tall * h - h * h));
     final hasPool = r.nextDouble() < poolOdds;
     ({Vector3 center, double radius})? pool;
     final fall = <Vector3>[];
     var width = 0.0;
     if (hasPool) {
-      final level = poolLevel * big;
+      final level = poolLevel * tall;
       pool = (center: bottom + up * level, radius: wall(level) * 1.04);
       // La cascada cae a plomo desde una grieta del techo hasta la poza,
       // cerca de su orilla (en una sala de 4 u, ~6,6 u de caída).
@@ -138,8 +142,7 @@ class CavernDecor {
       width = minFallWidth + (maxFallWidth - minFallWidth) * r.nextDouble();
       const rows = 14;
       final across = fallAcross * big;
-      final top =
-          big + math.sqrt(big * big - across * across) + fallTuck;
+      final top = tall + hall.drop(across) + fallTuck;
       for (var i = 0; i <= rows; i++) {
         final h = top + (level - top) * (i / rows);
         fall.add(bottom + up * h + out * across);
@@ -158,7 +161,7 @@ class CavernDecor {
     for (var k = 0, tries = 0; k < n && tries < n * 4; tries++) {
       final a = r.nextDouble() * 2 * math.pi;
       final rho = inner + (outer - inner) * r.nextDouble();
-      final h = big - math.sqrt(math.max(0.0, big * big - rho * rho));
+      final h = tall - hall.drop(rho);
       final onWall =
           bottom + up * h + (e1 * math.cos(a) + e2 * math.sin(a)) * rho;
       // Apenas hacia adentro (que el pie no quede en la piedra).
@@ -166,7 +169,12 @@ class CavernDecor {
       if (columns.any((o) => o.center.distanceTo(at) < o.radius + 0.3)) {
         continue;
       }
-      flowers.add((at: at, up: (c - at)..normalize()));
+      // Derecha sobre la pared (su normal hacia adentro): en la caverna
+      // aplanada, hacia el centro quedaba muy tumbada en la orilla.
+      final rel = at - c;
+      final v = rel.dot(up);
+      final out = (rel - up * v) / (big * big) + up * (v / (tall * tall));
+      flowers.add((at: at, up: -out..normalize()));
       k++;
     }
     return CavernDecor._(hall, pool, fall, width, flowers);
@@ -193,10 +201,7 @@ class CavernDecor {
   /// toca la sala: su agua se va (§15.3).
   bool touchedBy(Iterable<DigOp> carved) {
     for (final o in carved) {
-      final reach = o.radius + hall.radius;
-      if (o.center.distanceToSquared(hall.center) < reach * reach) {
-        return true;
-      }
+      if (hall.carveDistance(o.x, o.y, o.z) < o.radius) return true;
     }
     return false;
   }

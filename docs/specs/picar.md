@@ -663,24 +663,29 @@ redondas que salen de la semilla y se ven de golpe al abrir la pared.
 
 La sala del fondo de cada cueva (§13) es una **caverna**:
 
-- **Amplia** (2026-12-11, la foto con la sala de 3 u se veía
-  apretada). La esfera de la sala mide **2,5 ×** el radio del túnel
-  (**3–4,5 u**), tan grande como quepa: el techo a 0,6 × el radio del
-  túnel bajo el suelo de encima y el fondo sobre la roca dura y el mar,
-  medidos en el centro y en 16 puntos alrededor (a 0,7 y 1 × el radio,
-  donde la esfera sube y baja √(1 − f²) · R). Si no cabe ni la de 1,7 ×,
-  queda la sala chica de antes (o ninguna). En las lomas de prueba, más
-  del 60 % de las salas mide 3 u o más. **Desde 2026-12-12 se busca
-  primero una de 5,4 u** (`hallWant`, el dueño pidió cavernas) y queda
-  la mayor de las dos que quepan. El tope es la roca dura (12 u bajo el
-  suelo): una sala de 5 u solo cabe bajo suelo casi llano, así que en
-  las lomas sale 3,9–4,3 u (en 18 viajes de la foto no hubo ninguna de
-  5 u con poza); los lóbulos la estiran a lo ancho hasta ~0,8 R + 1,9 u.
+- **Amplia y aplanada** (2026-12-12; el orquestador, por el dueño:
+  «más anchas que altas, sin bajar la roca dura ni gastar más
+  memoria»). La sala es un **elipsoide aplanado**: hasta **6 u de
+  ancho** (radio, `hallWant`) con un medio alto de 0,68 × el ancho
+  entre 2,4 y **4 u** (`DigCaves.riseFor`; nunca más alto que ancho). Se
+  prueba de 6 u hacia abajo de a 0,25 u (`hallStep`) y queda la primera
+  que cabe: el techo a 0,6 × el radio del túnel bajo el suelo de encima
+  y el fondo sobre la roca dura (12 u) y el mar, medidos en el centro y
+  en 16 puntos alrededor (a 0,7 y 1 × el ancho, donde el elipsoide sube
+  y baja √(1 − f²) × el medio alto). Si no cabe ni la de 1,7 × el
+  túnel, queda la sala chica de antes (o ninguna). Es una op de pico
+  más (`DigOp.carve(…, rise:)`): la proporción va en `plane` (0 =
+  esfera, lo del jugador); la pared es la de un elipsoide
+  (`DigOp.carveDistance`, exacta en la pared) y nada se guarda ni se
+  manda distinto. Antes, una esfera de 2,5 × el túnel (3–4,5 u): una de
+  5 u solo cabía bajo suelo casi llano. En las lomas de prueba hay
+  salas de 5 u o más; la de la foto mide 5,25 × 3,57 u.
 - **Irregular** (2026-12-12, una esfera sola se leía perfecta;
   `DigCaves.hallShape`): **4–6 lóbulos** que abren la pared hacia afuera
-  (esferas de 0,4 R, hasta 1,9 u, a 0,8 R del eje y de −0,05 a +0,25 R
-  de alto: no tocan el piso de las flores), **2–3 cúpulas** que hacen el
-  techo desigual (0,38 R hasta 1,9 u, a 0,72–0,85 R de alto) y **1–2
+  (con R el ancho y H el medio alto: esferas de 0,4 H, hasta 1,9 u, a
+  0,8 R del eje y de −0,05 a +0,25 H de alto: no tocan el piso de las
+  flores), **2–3 cúpulas** que hacen el techo desigual (0,32 H hasta 1,9
+  u, a 0,7–0,8 H de alto) y **1–2
   columnas** de roca (sumas de piedra de 0,9 u apiladas cada 0,6 u del
   piso al techo, a 0,8 R del eje: gruesas donde tocan la roca y finas al
   medio). Nada de eso tapa la cascada ni la grieta del techo, y las
@@ -689,9 +694,11 @@ La sala del fondo de cada cueva (§13) es una **caverna**:
   afuera (`Stone(…, layers)` en `terrain.fmat`): se leían como anillos
   concéntricos. Lo sumado de las columnas va con el mismo alfa 0,55.
 - **Poza.** En el **70 %** de las salas, agua quieta en el fondo: un
-  disco a **0,22 × R** sobre el piso de la sala (0,9 u de hondo al medio
-  en una sala de 4 u), del ancho de la esfera a esa altura (~0,65 R; el
-  borde se funde con la roca). Agua clara y casi incolora como la del
+  disco a **0,1 × el medio alto** sobre el piso de la sala (0,4 u de
+  hondo al medio en una de 6 × 4 u), del ancho de la sala a esa altura
+  (~0,44 × el ancho; el borde se funde con la roca). Con 0,22 llenaba
+  dos tercios del piso y desde la orilla de la sala no se la veía
+  entera. Agua clara y casi incolora como la del
   resto del juego, pero con luz propia (`cave_pool.fmat`, sin
   iluminación: la de `liquid.fmat` es lit y en la cueva sin sol se veía
   como un disco azul marino): turquesa suave al medio y clara en la
@@ -700,11 +707,12 @@ La sala del fondo de cada cueva (§13) es una **caverna**:
   salen del pie de la cascada y su espuma.
 - **Cascada.** Toda sala con poza tiene una cascada que **cae a plomo
   desde una grieta del techo** (nace 0,3 u adentro de la roca) hasta la
-  poza, a 0,58 R del eje (adentro de la poza, cerca de su orilla), **del
+  poza, a 0,36 × el ancho del eje (adentro de la poza, cerca de su
+  orilla), **del
   lado de enfrente de la entrada del túnel** (±0,6 rad al azar;
   `CavernDecor.entranceOf`): al entrar se la ve de frente, con la sala
-  por medio (antes caía donde tocara, a veces junto a la entrada): **~1,6
-  R de caída** (4,8–7,2 u, nunca menos de 2 u), **0,9–1,4 u** de ancho
+  por medio (antes caía donde tocara, a veces junto a la entrada): **~1,8 ×
+  el medio alto de caída** (4,3–7,2 u, nunca menos de 2 u), **0,9–1,4 u** de ancho
   (`waterfall.fmat`, el de las cascadas de los puntos de interés, a 0,7
   de luz; bajo techo de roca su luz es la de la cueva: azul tenue).
   **Tiene forma:** sale angosta de la grieta (0,5 × el ancho) y se abre
@@ -770,6 +778,14 @@ La sala del fondo de cada cueva (§13) es una **caverna**:
   jugador quieto en la superficie, sin cavar: fue la máquina (otro
   proceso), no el picar. La medición queda puesta para atraparlo si
   vuelve.
+- **La foto** (`--foto-cueva`): busca primero una sala de 5 u o más
+  con poza (18 viajes) y mira desde el borde de la sala (o la boca del
+  túnel): ~1000 puntos probados, con aire alrededor, vista a la poza y
+  a la cascada, la cascada de frente (±50°) y a un costado del cuadro
+  (6–36°), mirando 12–36° hacia abajo con la orilla cercana de la poza
+  al pie del cuadro; anota cuántos descarta y por qué. En una sala de
+  3,6 u de alto, con 50° de alto de cámara, arriba entra la pared de
+  enfrente y no el techo.
 - **Rendimiento.** Se arma a menos de 60 u (una sala por medio
   segundo) y se suelta a 75 u: 2 draws por sala con poza (la poza y la
   cascada con su niebla), con 1–2 salas a la vez cerca. Las flores van
@@ -788,7 +804,8 @@ La sala del fondo de cada cueva (§13) es una **caverna**:
   túnel con flor; ids únicos; picar la sala la seca; la flor de cueva con
   halo < 0,5 y brillo > 1. En `cuevas_test.dart`: al menos 6 de cada 10
   cuevas con sala, más del 60 % de 3 u o más, alguna de 5 u o más,
-  ninguna más de 5,4 u y el
+  ninguna más de 6 u de ancho ni de 4 u de medio alto ni más alta que
+  ancha, y el
   techo de las amplias a 0,6 × el radio del túnel bajo el suelo. La
   cascada: abajo más del doble de ancha que arriba, borde que no crece
   parejo, 3 nieblas y 7 salpicaduras; la mena de la pared, ~1 % del
@@ -796,8 +813,12 @@ La sala del fondo de cada cueva (§13) es una **caverna**:
   vértices o menos y 0,08–0,5 por u²; el tono de la piedra, igual en todas las PCs y
   entre 0,75 y 1,25; la cascada cae enfrente de la entrada del túnel; la
   caverna no es una esfera (3 o más lóbulos y cúpulas, alguna cúpula
-  sobre 1,02 R, columnas en más de 100 de 120 salas que no cortan la
-  cascada, su grieta ni las flores). En `caverna_malla_test.dart`, una caverna real
+  sobre 1,02 × el medio alto, columnas en más de 100 de 120 salas que no cortan la
+  cascada, su grieta ni las flores; las salas de las pruebas son
+  elipsoides como los del juego, y las flores quedan pegadas a su pared
+  y derechas sobre ella); el elipsoide tiene la pared exacta a 6 u de
+  lado y 4 u arriba y abajo, va y vuelve igual por `toList`, y el golpe
+  del jugador sigue siendo esfera. En `caverna_malla_test.dart`, una caverna real
   (semilla 42) mallada como en el juego: desde 3 puntos de la sala, 112
   rayos cada uno, ninguno pasa por un hueco ni choca con una cara antes
   que la piedra de la densidad (sin el arreglo de §5 fallaban 4), y el
