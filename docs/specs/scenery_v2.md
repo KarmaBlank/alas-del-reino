@@ -936,7 +936,9 @@ tierra: en las cuevas (`picar.md` §13) crece una cuarta especie.
 - **Flor de cueva** (`GlowSpecies.caveFlower`, 2026-12-11): la quinta
   especie, violeta y siempre encendida, en el piso de las salas y en 1
   de cada 5 esferas del túnel (`picar.md` §15.3). Mismas reglas de
-  piso, hueco e ids (celdas 1–7 de la capa; los hongos usan la 0).
+  piso, hueco e ids (celdas 1–7 de la capa; los hongos usan la 0). La
+  flor misma brilla (1,6 ×) y su halo es apenas un resplandor (0,3 × el
+  tamaño, 0,6 × la opacidad; `GlowSpecies.halo` y `bright`).
 
 ### 21.5 Fotos de prueba (`--foto-flora <carpeta>`)
 

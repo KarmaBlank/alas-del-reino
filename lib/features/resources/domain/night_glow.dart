@@ -38,6 +38,13 @@ enum GlowSpecies {
         GlowSpecies.caveFlower => Vector3(0.78, 0.42, 1.0),
       };
 
+  /// Tamaño del halo y del charco de luz (× el de siempre). La flor de
+  /// cueva brilla ella misma y su halo es apenas un resplandor (§15.3).
+  double get halo => this == GlowSpecies.caveFlower ? 0.3 : 1.0;
+
+  /// Cuánto brilla la planta misma (× el de siempre).
+  double get bright => this == GlowSpecies.caveFlower ? 1.6 : 1.0;
+
   String get label => switch (this) {
         GlowSpecies.mushroom => 'Hongo de luz',
         GlowSpecies.flower => 'Flor de luna',

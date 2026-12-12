@@ -52,6 +52,26 @@ void main() {
     }
   });
 
+  test('la caverna del fondo es amplia (picar.md §15.3)', () {
+    final halls = [
+      for (final c in caves)
+        for (final op in c.ops)
+          if (op.radius > DigCaves.maxRadius) (op, c.ops.first.radius),
+    ];
+    expect(halls.length, greaterThanOrEqualTo(caves.length * 0.6));
+    final big = halls.where((h) => h.$1.radius >= 3).length;
+    expect(big / halls.length, greaterThan(0.6));
+    for (final (h, r) in halls) {
+      expect(h.radius,
+          lessThanOrEqualTo(DigCaves.maxRadius * DigCaves.hallScale + 1e-9));
+      // La amplia (no la chica de respaldo): el techo, bajo el suelo de
+      // encima.
+      if ((h.radius - r * DigCaves.chamberScale).abs() < 1e-9) continue;
+      final g = ground(h.center.normalized());
+      expect(g - (h.center.length + h.radius), greaterThan(0.6 * r - 0.01)); // float32 a 12 500 u
+    }
+  });
+
   test('la boca abre la ladera y el túnel es continuo', () {
     for (final c in caves) {
       final first = c.ops.first;

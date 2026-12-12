@@ -129,25 +129,78 @@ class _CavernPhotoRun {
     _put(to);
   }
 
-  /// Al piso de la sala, frente a la poza; la cámara del otro lado,
-  /// mirando la cascada.
+  /// El viajero al piso de la sala, a un costado de la poza; la cámara
+  /// del otro lado de la cascada, lo más atrás que deje el aire de verdad
+  /// (la piedra a más de [_clearance] u), mirando la caída entera.
   void _enter(CavernDecor d) {
     final hall = d.hall;
+    final big = hall.radius;
     final up = hall.center.normalized();
-    final bottom = hall.center - up * hall.radius;
-    final fallMid = d.fall[d.fall.length ~/ 2];
-    final toFall = (fallMid - hall.center)
-      ..sub(up * (fallMid - hall.center).dot(up));
+    final top = d.fall.first, foot = d.fall.last;
+    final toFall = (foot - hall.center)..sub(up * (foot - hall.center).dot(up));
     toFall.normalize();
-    final pool = d.pool!;
-    final stand = bottom - toFall * (pool.radius + 0.35);
-    final s = c.surfaceAt(stand.normalized());
-    final want = stand.normalized() * (s + TravelerBody.feetBelowCenter + 0.02);
+    final side = up.cross(toFall)..normalize();
+    vm.Vector3? eye;
+    var back = 0.0;
+    for (var s = 0.85; s >= 0.2; s -= 0.05) {
+      final e = hall.center - toFall * (big * s) - up * (big * 0.05);
+      if (_clear(e)) {
+        eye = e;
+        back = s;
+        break;
+      }
+    }
+    eye ??= hall.center - toFall * (big * 0.3);
+    _eye = eye;
+    // Un poco bajo la mitad de la caída: entran la poza y la grieta.
+    _look = foot + (top - foot) * 0.32;
+    _lines.add(
+      '${back > 0 ? 'bien ' : 'ojo  '}  Cámara a ${(back * big).toStringAsFixed(1)} u '
+      'del eje (piedra a más de $_clearance u), cascada de '
+      '${top.distanceTo(foot).toStringAsFixed(1)} u, poza de radio '
+      '${d.pool!.radius.toStringAsFixed(1)} u',
+    );
+    // El viajero, en el piso fuera de la poza, a un costado (da la escala).
+    final a = 1.2;
+    final out = (toFall * -math.cos(a) + side * math.sin(a))..normalize();
+    final stand = (hall.center + out * (big * 0.74)).normalized();
+    final floor = _floorBelow(stand, hall.center.length);
+    final want = stand * (floor + TravelerBody.feetBelowCenter + 0.02);
     c.game.carry(want - c.game.localState.rider.position);
-    _eye =
-        hall.center - toFall * (hall.radius * 0.78) + up * (hall.radius * 0.1);
-    _look =
-        pool.center + toFall * (pool.radius * 0.4) + up * (hall.radius * 0.45);
+  }
+
+  static const _clearance = 0.9;
+
+  /// Si [p] es aire y también a [_clearance] u en las 6 direcciones.
+  bool _clear(vm.Vector3 p) {
+    if (!_air(p)) return false;
+    final up = p.normalized();
+    final (e1, e2) = CavernDecor.axes(up);
+    for (final o in [up, -up, e1, -e1, e2, -e2]) {
+      if (!_air(p + o * _clearance)) return false;
+    }
+    return true;
+  }
+
+  /// Aire de verdad en [p]: la densidad (el material no lo dice: en lo
+  /// picado sigue dando el de la capa).
+  bool _air(vm.Vector3 p) {
+    final f = VoxelGrid.faceUv(p.normalized());
+    final base = c._b.radiusAt(f.face, f.u, f.v);
+    final list = c._opsOf(VoxelGrid.chunkAtUv(f.face, f.u, f.v));
+    return DigOps.densityWith(base, p.x, p.y, p.z, list) < 0;
+  }
+
+  /// El piso bajo [from] (radio) en la dirección [d]: la primera
+  /// superficie de abajo (no la del suelo de encima de la cueva).
+  double _floorBelow(vm.Vector3 d, double from) {
+    final f = VoxelGrid.faceUv(d);
+    final base = c._b.radiusAt(f.face, f.u, f.v);
+    final list = c._opsOf(VoxelGrid.chunkAtUv(f.face, f.u, f.v));
+    double dens(double r) =>
+        DigOps.densityWith(base, d.x * r, d.y * r, d.z * r, list);
+    return DigOps.surfaceBelow(dens, from, base - DigOps.maxDepth - 0.6) ??
+        from;
   }
 
   /// Busca cerca un lugar donde un pozo de 2 u de ancho y ≤ 4 u de hondo

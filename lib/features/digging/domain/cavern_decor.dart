@@ -34,8 +34,20 @@ class CavernDecor {
   /// Salas con poza.
   static const poolOdds = 0.7;
 
-  /// La poza, sobre el piso de la sala (u).
-  static const poolLevel = 0.3;
+  /// La poza, sobre el piso de la sala: × el radio (en una sala de 4 u,
+  /// 0,88 u de hondo al medio y 2,5 u de radio).
+  static const poolLevel = 0.22;
+
+  /// La cascada cae del techo a esta distancia del eje (× el radio):
+  /// adentro de la poza, cerca de su orilla.
+  static const fallAcross = 0.58;
+
+  /// Lo que la cascada nace adentro de la roca del techo (u): sale de
+  /// una grieta.
+  static const fallTuck = 0.3;
+
+  /// Ancho de la cascada (u).
+  static const minFallWidth = 0.9, maxFallWidth = 1.4;
 
   /// Flores por sala.
   static const minFlowers = 6, maxFlowers = 10;
@@ -58,17 +70,19 @@ class CavernDecor {
     final fall = <Vector3>[];
     var width = 0.0;
     if (hasPool) {
-      pool = (center: bottom + up * poolLevel, radius: wall(poolLevel) * 1.04);
-      // La cascada nace en la pared a 1,6 del radio sobre el piso y baja
-      // pegada a ella (un poco adentro) hasta la poza.
+      final level = poolLevel * big;
+      pool = (center: bottom + up * level, radius: wall(level) * 1.04);
+      // La cascada cae a plomo desde una grieta del techo hasta la poza,
+      // cerca de su orilla (en una sala de 4 u, ~6,6 u de caída).
       final a = r.nextDouble() * 2 * math.pi;
       final out = e1 * math.cos(a) + e2 * math.sin(a);
-      width = 0.5 + 0.3 * r.nextDouble();
+      width = minFallWidth + (maxFallWidth - minFallWidth) * r.nextDouble();
       const rows = 14;
-      final top = big * 1.6;
+      final across = fallAcross * big;
+      final top =
+          big + math.sqrt(big * big - across * across) + fallTuck;
       for (var i = 0; i <= rows; i++) {
-        final h = top + (poolLevel - top) * (i / rows);
-        final across = math.min(big * 0.8, wall(h)) * 0.9;
+        final h = top + (level - top) * (i / rows);
         fall.add(bottom + up * h + out * across);
       }
     }
@@ -76,7 +90,7 @@ class CavernDecor {
     final n = minFlowers + r.nextInt(maxFlowers - minFlowers + 1);
     final flowers = <({Vector3 at, Vector3 up})>[];
     final inner = pool == null ? big * 0.2 : pool.radius * 1.1;
-    final outer = big * 0.8;
+    final outer = big * 0.84;
     for (var k = 0; k < n; k++) {
       final a = r.nextDouble() * 2 * math.pi;
       final rho = inner + (outer - inner) * r.nextDouble();

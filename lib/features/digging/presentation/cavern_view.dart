@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_scene/scene.dart' hide ParticleSystem;
 import 'package:vector_math/vector_math.dart' as vm;
 
@@ -13,14 +15,16 @@ import '../domain/dig_ops.dart';
 /// jugador pica la sala, el agua se encoge en [fadeTime] s y no vuelve.
 class CavernView {
   CavernView() {
-    loadFmatMaterial('assets/materials/liquid.fmat').then((m) {
-      m.parameters.setVec4('tint', vm.Vector4(0.32, 0.62, 0.7, 1));
+    // Agua clara con luz propia (`cave_pool.fmat`): la de `liquid.fmat`
+    // es lit y en la cueva sin sol se veía azul marino.
+    loadFmatMaterial('assets/materials/cave_pool.fmat').then((m) {
+      m.parameters.setVec3('glow', vm.Vector3(0.55, 0.5, 1));
       _pool = m;
     });
     loadFmatMaterial('assets/materials/waterfall.fmat').then((m) {
       // En la cueva no hay sol: luz azul tenue de arriba.
       m.parameters
-        ..setFloat('daylight', 0.55)
+        ..setFloat('daylight', 0.7)
         ..setVec3('sun_color', vm.Vector3(0.62, 0.78, 0.95))
         ..setVec3('shade_color', vm.Vector3(0.36, 0.42, 0.62));
       _fall = m;
@@ -50,7 +54,9 @@ class CavernView {
     _clock += dt;
     final pool = _pool, fall = _fall;
     if (pool == null || fall == null) return;
-    pool.parameters.setFloat('time', _clock % 1000);
+    pool.parameters
+      ..setFloat('time', _clock % 1000)
+      ..setVec3('camera', camera);
     fall.parameters
       ..setFloat('time', _clock % 1000)
       ..setVec3('sun_dir', camera.normalized());
@@ -105,7 +111,8 @@ class CavernView {
     }
   }
 
-  /// La luz de las salas cercanas (azul violeta, 5 u), entre las 4
+  /// La luz de las salas cercanas (azul violeta, 1,8 × el radio de la
+  /// sala y al menos 5 u), entre las 4
   /// locales (`camp.lightHooks`).
   void lights(LocalLightPicker lights, vm.Vector3 camera) {
     for (final h in _halls.values) {
@@ -114,9 +121,9 @@ class CavernView {
       final up = c.center.normalized();
       lights.ask(h)
         ..position.setFrom(c.center - up * (c.radius * 0.35))
-        ..range = 5
+        ..range = math.max(5.0, c.radius * 1.8)
         ..color.setValues(0.55, 0.5, 1)
-        ..intensity = 1.6;
+        ..intensity = 1.8;
     }
   }
 }

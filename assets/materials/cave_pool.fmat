@@ -1,0 +1,82 @@
+// La poza de las cavernas (`picar.md` §15.3): agua clara y casi incolora,
+// como la del resto del juego, pero con luz propia (en la cueva no hay
+// sol y el agua lit se veía como un disco azul marino). Se ve el fondo de
+// frente y, de canto, el reflejo de la luz azul violeta de la sala; por
+// encima corren ondas finas, cáusticas que tiemblan, anillos que salen del
+// pie de la cascada y su espuma. Sin luz de verdad: barato.
+//
+// La malla (`CavernMeshes.pool`): uv = el punto en el plano de la poza
+// (u); color r = radio / 8, g y b = el pie de la cascada (/ 16 + ½),
+// a = distancia al centro / radio.
+material {
+  name: "CavePool",
+  shading_model: unlit,
+  blending: alpha,
+  culling: none,
+  depth_write: false,
+  parameters: [
+    { type: float, name: time, default: 0 },
+    { type: vec3, name: camera, default: [0, 0, 0] },
+    // La luz de la sala (la de las flores).
+    { type: vec3, name: glow, default: [0.55, 0.5, 1.0] },
+    // 0–1: con agua (se seca al picar la sala).
+    { type: float, name: fade, default: 1 },
+  ],
+  varyings: [
+    { type: vec2, name: pool_uv },
+    { type: vec2, name: pool_foot },
+    { type: float, name: pool_rho },
+  ],
+}
+
+vertex {
+  void Vertex(inout VertexInputs vertex) {
+    pool_uv = vertex.uv;
+    pool_foot = (vertex.color.gb - 0.5) * 16.0;
+    pool_rho = vertex.color.a;
+  }
+}
+
+fragment {
+  void Surface(inout MaterialInputs material) {
+    float t = material_params.time;
+    vec2 q = pool_uv;
+    highp vec3 wp = GetWorldPosition();
+    vec3 up = normalize(wp);
+    vec3 v = normalize(material_params.camera - wp);
+    float facing = clamp(abs(dot(up, v)), 0.0, 1.0);
+    float fres = pow(1.0 - facing, 3.0);
+    // Ondas finas (solo luminosidad).
+    float w = sin(q.x * 5.3 + t * 1.1) + sin(q.y * 6.1 - t * 0.9) +
+              sin((q.x + q.y) * 4.2 + t * 1.4);
+    // Anillos que salen del pie de la cascada.
+    float df = length(q - pool_foot);
+    float ring = max(sin(df * 8.0 - t * 4.5), 0.0) * exp(-df * 0.7);
+    // Cáusticas: la red de luz que tiembla en el fondo.
+    float ca = abs(sin(q.x * 3.1 + sin(q.y * 2.3 + t * 0.7) * 1.6) *
+                   sin(q.y * 3.4 + sin(q.x * 2.1 - t * 0.6) * 1.6));
+    ca = pow(ca, 3.0);
+    // Clara en la orilla (poco hondo), un turquesa suave al medio.
+    vec3 shallow = vec3(0.62, 0.86, 0.88);
+    vec3 deep = vec3(0.20, 0.52, 0.60);
+    vec3 col = mix(deep, shallow, smoothstep(0.15, 1.0, pool_rho));
+    col += vec3(0.7, 0.95, 1.0) * ca * 0.45;
+    col += material_params.glow * (0.22 + 0.05 * w + 0.55 * fres);
+    col += vec3(0.9, 0.96, 1.0) * ring * 0.3;
+    // Destellos chicos que titilan.
+    float sp = sin(q.x * 13.0 + t * 2.1) * sin(q.y * 11.0 - t * 1.7) *
+               sin((q.x - q.y) * 9.0 + t * 2.9);
+    col += vec3(1.0) * smoothstep(0.82, 0.98, sp) * 0.6;
+    // Espuma al pie de la cascada.
+    float foam = (1.0 - smoothstep(0.0, 0.9, df)) *
+                 (0.65 + 0.35 * sin(t * 6.0 + df * 12.0));
+    col = mix(col, vec3(0.95, 0.97, 1.0), foam * 0.75);
+    // Transparente de frente (se ve el fondo), más espejo de canto.
+    float alpha = mix(0.42, 0.85, fres);
+    alpha = max(alpha, foam * 0.85);
+    alpha = max(alpha, ring * 0.5);
+    // La orilla se funde con la piedra.
+    alpha *= 1.0 - smoothstep(0.9, 1.0, pool_rho);
+    material.base_color = vec4(col, alpha * material_params.fade);
+  }
+}

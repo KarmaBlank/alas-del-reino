@@ -24,37 +24,69 @@ class CavernMesh {
 
 /// Las mallas de la poza y la cascada de una caverna (`picar.md` §15.3).
 abstract final class CavernMeshes {
-  /// La cascada de la caverna es corta: las bandas de `waterfall.fmat`
-  /// (pensadas para cascadas de decenas de u) corren así a buen ritmo.
-  static const fallUvScale = 9.0;
+  /// La cascada de la caverna mide unas pocas u (4–8): las bandas de
+  /// `waterfall.fmat` (pensadas para cascadas de decenas de u) corren así
+  /// a buen ritmo.
+  static const fallUvScale = 6.0;
 
-  /// La poza: un disco de 24 lados, tapa de `liquid.fmat` (color de
-  /// vértice gris = sin corriente; alfa 1 = tapa).
+  /// Lados y anillos del disco de la poza.
+  static const poolSides = 32, poolRings = 4;
+
+  /// La poza: un disco de [poolSides] lados y [poolRings] anillos para
+  /// `cave_pool.fmat`. uv = el punto en el plano de la poza (u); color: r
+  /// = radio / 8, g y b = el pie de la cascada en el plano (/ 8 × ½ + ½),
+  /// a = distancia al centro / radio (0 al medio, 1 en la orilla).
   static CavernMesh pool(CavernDecor d) {
     final p = d.pool!;
     final up = p.center.normalized();
     final (e1, e2) = CavernDecor.axes(up);
-    const sides = 24;
-    final pos = <double>[0, 0, 0], nor = <double>[up.x, up.y, up.z];
-    for (var i = 0; i < sides; i++) {
-      final a = i * 2 * math.pi / sides;
-      final v = (e1 * math.cos(a) + e2 * math.sin(a)) * p.radius;
+    var fx = 0.0, fz = 0.0;
+    if (d.fall.isNotEmpty) {
+      final f = d.fall.last - p.center;
+      fx = f.dot(e1);
+      fz = f.dot(e2);
+    }
+    final pos = <double>[], nor = <double>[], col = <double>[], uv = <double>[];
+    void vertex(double x, double z) {
+      final v = e1 * x + e2 * z;
       pos.addAll([v.x, v.y, v.z]);
       nor.addAll([up.x, up.y, up.z]);
+      col.addAll([
+        p.radius / 8,
+        fx / 16 + 0.5,
+        fz / 16 + 0.5,
+        math.sqrt(x * x + z * z) / p.radius,
+      ]);
+      uv.addAll([x, z]);
+    }
+
+    vertex(0, 0);
+    for (var k = 1; k <= poolRings; k++) {
+      final rho = p.radius * k / poolRings;
+      for (var i = 0; i < poolSides; i++) {
+        final a = i * 2 * math.pi / poolSides;
+        vertex(math.cos(a) * rho, math.sin(a) * rho);
+      }
     }
     final idx = <int>[];
-    for (var i = 0; i < sides; i++) {
-      idx.addAll([0, 1 + i, 1 + (i + 1) % sides]);
+    int at(int ring, int i) =>
+        ring == 0 ? 0 : 1 + (ring - 1) * poolSides + i % poolSides;
+    for (var i = 0; i < poolSides; i++) {
+      idx.addAll([0, at(1, i), at(1, i + 1)]);
     }
-    final n = sides + 1;
+    for (var k = 1; k < poolRings; k++) {
+      for (var i = 0; i < poolSides; i++) {
+        final a = at(k, i), b = at(k, i + 1);
+        final c = at(k + 1, i + 1), e = at(k + 1, i);
+        idx.addAll([a, e, c, a, c, b]);
+      }
+    }
     return CavernMesh(
       p.center,
       Float32List.fromList(pos),
       Float32List.fromList(nor),
-      Float32List.fromList([
-        for (var i = 0; i < n; i++) ...[0.5, 0.5, 0.5, 1],
-      ]),
-      Float32List(n * 2),
+      Float32List.fromList(col),
+      Float32List.fromList(uv),
       Uint32List.fromList(idx),
     );
   }

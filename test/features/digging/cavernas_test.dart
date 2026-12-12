@@ -19,7 +19,7 @@ void main() {
                         r.nextDouble() - 0.5)
                     .normalized() *
                 (12500 - 6),
-            radius: 2.04 + r.nextDouble() * 1.02),
+            radius: 2.04 + r.nextDouble() * 2.46),
     ];
   }
 
@@ -52,17 +52,22 @@ void main() {
       pools++;
       final bottom = h.center - h.center.normalized() * h.radius;
       expect(p.center.distanceTo(bottom),
-          closeTo(CavernDecor.poolLevel, 1e-3));
-      // La cascada baja (cada punto más abajo que el anterior), adentro
-      // de la sala, y termina en la poza.
-      for (var i = 0; i < d.fall.length; i++) {
-        expect(d.fall[i].distanceTo(h.center), lessThan(h.radius));
-        if (i > 0) {
-          expect(d.fall[i].length, lessThan(d.fall[i - 1].length));
-        }
+          closeTo(CavernDecor.poolLevel * h.radius, 1e-3));
+      // La cascada cae a plomo (cada punto más abajo que el anterior)
+      // desde una grieta del techo (el primero, en la roca), por el aire
+      // de la sala, y termina adentro de la poza.
+      expect(d.fall.first.distanceTo(h.center), greaterThan(h.radius));
+      var inRock = 0;
+      for (var i = 1; i < d.fall.length; i++) {
+        if (d.fall[i].distanceTo(h.center) >= h.radius) inRock++;
+        expect(d.fall[i].length, lessThan(d.fall[i - 1].length));
       }
+      expect(inRock, lessThanOrEqualTo(1));
       expect(d.fall.last.length, closeTo(p.center.length, 1e-3));
-      expect(d.fallWidth, inInclusiveRange(0.5, 0.8));
+      expect(d.fall.last.distanceTo(p.center), lessThan(p.radius * 0.95));
+      expect(d.fall.first.distanceTo(d.fall.last),
+          greaterThan(math.max(2.0, 1.4 * h.radius)));
+      expect(d.fallWidth, inInclusiveRange(0.9, 1.4));
       // Las mallas salen y no tienen índices fuera de rango.
       for (final m in [CavernMeshes.pool(d), CavernMeshes.fall(d)]) {
         final n = m.positions.length ~/ 3;
@@ -102,8 +107,11 @@ void main() {
     expect(d.touchedBy([DigOp.carve(h.center + Vector3(0, 0, 20))]), isFalse);
   });
 
-  test('la flor de cueva brilla siempre, violeta', () {
+  test('la flor de cueva brilla siempre, violeta, con halo chico', () {
     expect(GlowSpecies.caveFlower.alwaysOn, isTrue);
+    expect(GlowSpecies.caveFlower.halo, lessThan(0.5));
+    expect(GlowSpecies.caveFlower.bright, greaterThan(1));
+    expect(GlowSpecies.caveMushroom.halo, 1);
     expect(GlowSpecies.caveFlower.label, 'Flor de cueva');
     final g = GlowSpecies.caveFlower.glow;
     expect(g.z, greaterThan(g.y));

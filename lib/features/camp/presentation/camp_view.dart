@@ -369,7 +369,7 @@ class CampView {
       (s.alwaysOn ? _cavePools : _glowPools).add(
           n.id,
           vm.Matrix4.compose(n.base + n.up * 0.02, _orient(n.up, 0),
-              vm.Vector3.all(1.1 * n.scale)),
+              vm.Vector3.all(1.1 * n.scale * math.max(s.halo, 0.6))),
           color: vm.Vector4(g.x, g.y, g.z, 1));
     }
   }
@@ -403,7 +403,7 @@ class CampView {
       _glowBody[s]!.fade(_now);
       _glowTop[s]!.fade(_now);
       final e = s.glow *
-          (2.2 * (s.alwaysOn ? 1.0 : k) * GlowPlants.pulse(s, _now));
+          (2.2 * s.bright * (s.alwaysOn ? 1.0 : k) * GlowPlants.pulse(s, _now));
       _glowMat[s]!.emissiveFactor = vm.Vector4(e.x, e.y, e.z, 1);
     }
     final pools = quality != QualityMode.low && k > 0.01;
@@ -455,10 +455,13 @@ class CampView {
         ..scale(0.16 * n.scale)
         ..add(n.base);
       final d = _glowAt.distanceTo(_cam);
-      _billboard(_glowAt, (0.5 + 0.035 * d) * n.scale);
+      _billboard(_glowAt, (0.5 + 0.035 * d) * n.scale * s.halo);
       final g = s.glow;
-      // Lejos, algo más opaco (el disco es más chico en pantalla).
-      final a = kk * (0.7 + 0.25 * (d / haloRange).clamp(0.0, 1.0));
+      // Lejos, algo más opaco (el disco es más chico en pantalla); el
+      // resplandor chico (halo < 1) va más tenue.
+      final a = kk *
+          (0.7 + 0.25 * (d / haloRange).clamp(0.0, 1.0)) *
+          (s.halo < 1 ? 0.6 : 1.0);
       _flyC.setValues(g.x, g.y, g.z, a);
       _glowHalos.mesh
         ..setInstanceTransform(i, _flyM)

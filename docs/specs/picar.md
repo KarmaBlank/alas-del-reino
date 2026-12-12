@@ -518,7 +518,7 @@ cualquiera.
   tierra caben de pie), de 40–90 u de largo, con esferas cada 0,75 R
   (pared tallada, no lisa), rumbo horizontal con giros suaves, y bajada
   de a lo sumo 0,45 del paso (~24°) hasta una hondura de 3,5–9 u bajo el
-  suelo natural. Al fondo, una sala de radio 1,7 R. A veces (0,45) una
+  suelo natural. Al fondo, una sala de radio hasta 2,5 R (la caverna, §15.3; 1,7 R si no cabe más). A veces (0,45) una
   rama desde la mitad, de 0,4 del largo.
 - **Límites.** Ninguna esfera baja de la roca dura (§3.1) medida en la
   columna más alta sobre ella (centro y 4 puntos a 0,7 R): en una ladera
@@ -643,23 +643,44 @@ redondas que salen de la semilla y se ven de golpe al abrir la pared.
 
 La sala del fondo de cada cueva (§13) es una **caverna**:
 
+- **Amplia** (2026-12-11, la foto con la sala de 3 u se veía
+  apretada). La esfera de la sala mide **2,5 ×** el radio del túnel
+  (**3–4,5 u**), tan grande como quepa: el techo a 0,6 × el radio del
+  túnel bajo el suelo de encima y el fondo sobre la roca dura y el mar,
+  medidos en el centro y en 16 puntos alrededor (a 0,7 y 1 × el radio,
+  donde la esfera sube y baja √(1 − f²) · R). Si no cabe ni la de 1,7 ×,
+  queda la sala chica de antes (o ninguna). En las lomas de prueba, más
+  del 60 % de las salas mide 3 u o más.
 - **Poza.** En el **70 %** de las salas, agua quieta en el fondo: un
-  disco a **0,3 u** sobre el piso de la sala, del ancho de la esfera a
-  esa altura (el borde se mete en la roca). Se dibuja con el agua de
-  celdas (`liquid.fmat`, tinte verde azulado).
-- **Cascada.** Toda sala con poza tiene una cascada: una cinta de
-  **0,5–0,8 u** de ancho que nace en la pared a 1,6 del radio sobre el
-  piso y baja pegada a la pared hasta la poza, con la niebla al pie
-  (`waterfall.fmat`, el de las cascadas de los puntos de interés). Bajo
-  techo de roca su luz es la de la cueva: azul tenue.
+  disco a **0,22 × R** sobre el piso de la sala (0,9 u de hondo al medio
+  en una sala de 4 u), del ancho de la esfera a esa altura (~0,65 R; el
+  borde se funde con la roca). Agua clara y casi incolora como la del
+  resto del juego, pero con luz propia (`cave_pool.fmat`, sin
+  iluminación: la de `liquid.fmat` es lit y en la cueva sin sol se veía
+  como un disco azul marino): turquesa suave al medio y clara en la
+  orilla, transparente de frente y reflejo de la luz violeta de canto,
+  ondas finas, cáusticas que tiemblan, destellos chicos, anillos que
+  salen del pie de la cascada y su espuma.
+- **Cascada.** Toda sala con poza tiene una cascada que **cae a plomo
+  desde una grieta del techo** (nace 0,3 u adentro de la roca) hasta la
+  poza, a 0,58 R del eje (adentro de la poza, cerca de su orilla): **~1,6
+  R de caída** (4,8–7,2 u, nunca menos de 2 u), **0,9–1,4 u** de ancho,
+  más ancha abajo, con la niebla al pie (`waterfall.fmat`, el de las
+  cascadas de los puntos de interés, a 0,7 de luz). Bajo techo de roca su
+  luz es la de la cueva: azul tenue.
 - **Flores de cueva.** Una cuarta planta que brilla siempre
   (`GlowSpecies.caveFlower`, «Flor de cueva»), violeta: **6–10** en el
-  piso de cada sala, alrededor de la poza, más **1 de cada 5** esferas
-  del túnel. Se recogen como las otras (1 brote de luz). Con los hongos
+  piso de cada sala, alrededor de la poza (entre 1,1 × su radio y 0,84
+  R), más **1 de cada 5** esferas del túnel. Se recogen como las otras
+  (1 brote de luz). **La flor misma brilla** (pétalos anchos, 1,6 × el
+  brillo de las otras plantas de luz) y su halo es apenas un resplandor:
+  0,3 × el tamaño del de las otras y 0,6 × su opacidad; el charco de luz
+  en el piso, 0,6 × (`GlowSpecies.halo` y `bright`). Con los hongos
   de cueva (`scenery_v2.md` §21.4), la sala se ve aunque no lleves
   antorcha.
 - **Luz.** Cada sala con flores a menos de 25 u suma una luz puntual
-  azul violácea de alcance 5 u en la parte baja de la sala (pide su
+  azul violácea de alcance 1,8 R (al menos 5 u) en la parte baja de la
+  sala (pide su
   lugar entre las 4 luces locales, `camp.lightHooks`).
 - **Lo picado manda.** Si el jugador picó dentro de la sala, la poza y
   la cascada se van (se encogen en 0,6 s) y no vuelven mientras la sala
@@ -672,14 +693,24 @@ La sala del fondo de cada cueva (§13) es una **caverna**:
   en el mismo instanciado que las otras plantas de luz.
 - **Código.** `digging/domain/cavern_decor.dart` (poza, cascada y
   flores de una sala), `digging/data/cavern_meshes.dart` (las mallas),
-  `digging/presentation/cavern_view.dart` (dibujo, fundido y luz) y
-  `resources/data/cave_glow.dart` (las flores como plantas de luz).
+  `digging/presentation/cavern_view.dart` (dibujo, fundido y luz),
+  `assets/materials/cave_pool.fmat` (el agua), `resources/data/
+  cave_glow.dart` (las flores como plantas de luz) y `DigCaves._hallFit`
+  (el tamaño de la sala).
 - **Pruebas** (`test/features/digging/cavernas_test.dart`): igual por
   sala; 60–80 % con poza; 6–10 flores, todas en el piso y adentro; la
-  cascada baja, queda adentro y termina en la poza; 13–27 % de las
-  esferas del túnel con flor; ids únicos; picar la sala la seca.
+  cascada nace en la roca del techo, baja a plomo por el aire de la sala
+  (a lo sumo 1 punto más en la roca), cae más de máx(2 u, 1,4 R), mide
+  0,9–1,4 u y termina adentro de la poza; 13–27 % de las esferas del
+  túnel con flor; ids únicos; picar la sala la seca; la flor de cueva con
+  halo < 0,5 y brillo > 1. En `cuevas_test.dart`: al menos 6 de cada 10
+  cuevas con sala, más del 60 % de 3 u o más, ninguna más de 4,5 u y el
+  techo de las amplias a 0,6 × el radio del túnel bajo el suelo.
 - **Foto:** `--foto-cueva <carpeta>` va a la sala más cercana con poza
-  (si no hay, viaja de a 150 u) y saca `caverna` (agua, cascada y
-  flores); después, en la superficie, cava un pozo de 2 u de ancho hasta
+  (si no hay, viaja de a 150 u), deja al viajero en el piso de la sala
+  (la primera superficie bajo el centro, no el suelo de encima) a un
+  costado de la poza, pone la cámara del otro lado de la cascada lo más
+  atrás que deje la piedra (aire de verdad a 0,9 u en 6 direcciones) y
+  saca `caverna` (agua, cascada y flores); después, en la superficie, cava un pozo de 2 u de ancho hasta
   asomar una mena y lo mira desde arriba (`picar_abajo`). Escribe lo
   medido en `foto_cueva.txt`.

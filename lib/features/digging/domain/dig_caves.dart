@@ -52,8 +52,13 @@ abstract final class DigCaves {
   /// nunca más hondo que la roca dura ([DigOps.maxDepth]).
   static const minDepth = 3.5, maxDepth = 9.0;
 
-  /// La sala del fondo: radio × este factor.
+  /// La sala del fondo: radio × este factor si no cabe la grande.
   static const chamberScale = 1.7;
+
+  /// La caverna amplia (`picar.md` §15.3): radio × este factor (3–4,5 u),
+  /// achicada hasta [chamberScale] para que quepa entre la roca dura y un
+  /// techo de 0,6 R bajo el suelo más bajo de encima.
+  static const hallScale = 2.5;
 
   /// Sobre el nivel del mar: el fondo a más de esto (u).
   static const seaGap = 1.5;
@@ -128,18 +133,29 @@ abstract final class DigCaves {
     final main = _worm(rnd, start, uphill, radius, length, target, ground, sea,
         ops);
     final chamberC = main.$1;
-    final chamberR = radius * chamberScale;
-    // La sala del fondo, si cabe sobre la roca dura y el mar.
-    final cg = _highGround(chamberC, main.$2, chamberR, ground);
     final cLen = chamberC.length;
-    final cBottom = cLen - chamberR;
-    final lift = math.max(0.0,
-        math.max((cg - DigOps.maxDepth + 0.2) - cBottom, sea + seaGap - cBottom));
-    final chamber = chamberC.normalized() * (cLen + lift);
-    if (cg - (chamber.length + chamberR) < 0.6 * radius) {
-      // Muy cerca del suelo: sin sala (abriría un cráter).
-    } else {
+    // La caverna amplia: tan grande como quepa (hasta hallScale) con el
+    // techo a 0,6 R bajo el suelo de encima y el fondo sobre la roca dura
+    // y el mar, medidos en el centro y en 16 puntos alrededor.
+    final fit = _hallFit(chamberC, main.$2, radius, ground, sea);
+    var chamber = chamberC;
+    var chamberR = radius * chamberScale;
+    if (fit != null && fit.$1 >= chamberR) {
+      chamberR = fit.$1;
+      chamber = chamberC.normalized() * cLen.clamp(fit.$2, fit.$3);
       ops.add(DigOp.carve(chamber, radius: chamberR));
+    } else {
+      // La sala chica de antes, si cabe sobre la roca dura y el mar.
+      final cg = _highGround(chamberC, main.$2, chamberR, ground);
+      final cBottom = cLen - chamberR;
+      final lift = math.max(0.0, math.max(
+          (cg - DigOps.maxDepth + 0.2) - cBottom, sea + seaGap - cBottom));
+      chamber = chamberC.normalized() * (cLen + lift);
+      if (cg - (chamber.length + chamberR) < 0.6 * radius) {
+        // Muy cerca del suelo: sin sala (abriría un cráter).
+      } else {
+        ops.add(DigOp.carve(chamber, radius: chamberR));
+      }
     }
     // Una rama, a veces, desde la mitad.
     if (rnd.next() < 0.45 && ops.length > 8) {
@@ -246,6 +262,56 @@ abstract final class DigCaves {
       high = math.max(high, ground((c + o * (0.7 * r)).normalized()));
     }
     return high;
+  }
+
+  /// La caverna más grande (hasta [hallScale] × [r]) que cabe en [c]:
+  /// su radio y entre qué radios del planeta puede ir su centro, o null si
+  /// no cabe ninguna. En cada punto a una distancia f·R del eje (f = 0,
+  /// 0,7 y 1) la esfera sube y baja √(1 − f²)·R: su techo, a 0,6 [r] bajo
+  /// el suelo de ese punto; su fondo, sobre la roca dura y el mar.
+  static (double, double, double)? _hallFit(Vector3 c, Vector3 heading,
+      double r, double Function(Vector3) ground, double sea) {
+    final wantR = r * hallScale;
+    final up = c.normalized();
+    final side = up.cross(heading)..normalize();
+    // (suelo, k = √(1 − f²)) de cada punto.
+    final pts = <(double, double)>[(ground(up), 1.0)];
+    for (final f in const [0.7, 1.0]) {
+      final k = math.sqrt(1 - f * f);
+      for (var j = 0; j < 8; j++) {
+        final a = j * math.pi / 4;
+        final o = heading * math.cos(a) + side * math.sin(a);
+        pts.add((ground((c + o * (f * wantR)).normalized()), k));
+      }
+    }
+    // Techo: centro ≤ suelo − 0,6 r − k R. Fondo: centro ≥ suelo −
+    // roca dura + 0,2 + k R, y centro ≥ mar + seaGap + R.
+    final roofs = [for (final (g, k) in pts) (g - 0.6 * r, k)];
+    final floors = [
+      for (final (g, k) in pts) (g - DigOps.maxDepth + 0.2, k),
+      (sea + seaGap, 1.0),
+    ];
+    var best = wantR;
+    for (final (a, ka) in roofs) {
+      for (final (b, kb) in floors) {
+        final k = ka + kb;
+        if (k <= 0) {
+          if (b > a) return null;
+          continue;
+        }
+        best = math.min(best, (a - b) / k);
+      }
+    }
+    if (best <= 0) return null;
+    var lo = -double.infinity, hi = double.infinity;
+    for (final (a, k) in roofs) {
+      hi = math.min(hi, a - k * best);
+    }
+    for (final (b, k) in floors) {
+      lo = math.max(lo, b + k * best);
+    }
+    if (lo > hi + 1e-9) return null;
+    return (best, lo, math.max(lo, hi));
   }
 
   static (Vector3, Vector3) _axes(Vector3 up) {
