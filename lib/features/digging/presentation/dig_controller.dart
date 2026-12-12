@@ -893,7 +893,9 @@ class DigController {
     final col = VoxelGrid.columnAt(c / len);
     final face = VoxelGrid.faceOfColumn(col);
     final i = VoxelGrid.iOf(col), j = VoxelGrid.jOf(col);
-    final m = (op.radius / VoxelGrid.columnWidth(_radius)).ceil() + 1;
+    final m =
+        (op.radius / (VoxelGrid.localColumnWidth(col, _radius) * 0.9)).ceil() +
+            1;
     final l0 = VoxelGrid.layerAt(_radius, len - op.radius);
     final l1 = VoxelGrid.layerAt(_radius, len + op.radius);
     for (var dj = -m; dj <= m; dj++) {

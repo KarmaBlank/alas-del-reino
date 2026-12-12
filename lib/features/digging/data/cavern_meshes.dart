@@ -91,13 +91,31 @@ abstract final class CavernMeshes {
     );
   }
 
-  /// La cascada: una cinta de 3 columnas por la pared y, al pie, dos
-  /// tarjetas cruzadas de niebla (color.g = 1, como `waterfall.fmat`).
+  /// Columnas de cada lámina de la cascada.
+  static const fallColumns = 5;
+
+  /// La cascada es más angosta arriba (sale de la grieta) y se abre al
+  /// caer: × el ancho, arriba y abajo.
+  static const fallTopWidth = 0.55, fallFootWidth = 1.5;
+
+  /// Lo que se corre al azar cada borde, por fila (× el ancho).
+  static const fallEdgeJitter = 0.14;
+
+  /// Nubes de niebla y salpicaduras al pie.
+  static const mistCards = 3, splashes = 7;
+
+  /// La cascada: dos láminas curvas (la de atrás más angosta, para que
+  /// tenga cuerpo) que se abren al caer, con el borde irregular; al pie,
+  /// [mistCards] tarjetas cruzadas de niebla y [splashes] salpicaduras
+  /// chicas en un anillo (color.g = 1, como `waterfall.fmat`; color.b =
+  /// la fase de cada una).
   static CavernMesh fall(CavernDecor d) {
     final pts = d.fall;
     final foot = pts.last;
     final up = foot.normalized();
     final hall = d.hall.center;
+    final rnd = math.Random(CavernDecor.hashOf(hall) ^ 0x5A17);
+    final w = d.fallWidth;
     final pos = <double>[], nor = <double>[], col = <double>[], uv = <double>[];
     final idx = <int>[];
     var count = 0;
@@ -110,45 +128,64 @@ abstract final class CavernMeshes {
       count++;
     }
 
-    var along = 0.0;
-    final rows = <int>[];
+    // Hacia el centro de la sala (la cara que se ve).
+    final inward = (hall - foot)..sub(up * (hall - foot).dot(up));
+    if (inward.length2 < 1e-8) inward.setFrom(CavernDecor.axes(up).$1);
+    inward.normalize();
+    final side = inward.cross(up)..normalize();
+    // El borde de cada lado, corrido al azar y suavizado entre filas.
+    final left = <double>[], right = <double>[];
+    var l = 0.0, r = 0.0;
     for (var i = 0; i < pts.length; i++) {
-      final c = pts[i];
-      if (i > 0) along += (c - pts[i - 1]).length;
-      // Hacia el centro de la sala (la cara que se ve).
-      final inward = (hall - c)..sub(up * (hall - c).dot(up));
-      if (inward.length2 < 1e-8) inward.setFrom(CavernDecor.axes(up).$1);
-      inward.normalize();
-      final side = inward.cross(up)..normalize();
-      final f = i / (pts.length - 1);
-      final half = d.fallWidth * 0.5 * (0.85 + 0.3 * f);
-      rows.add(count);
-      for (var k = 0; k < 3; k++) {
-        final across = k / 2;
-        final bulge = k == 1 ? 0.06 : 0.0;
-        vertex(
-          c + side * ((across - 0.5) * 2 * half) + inward * bulge,
-          inward,
-          0,
-          0,
-          across,
-          along * fallUvScale,
-        );
+      l = l * 0.5 + (rnd.nextDouble() * 2 - 1) * fallEdgeJitter * 0.5;
+      r = r * 0.5 + (rnd.nextDouble() * 2 - 1) * fallEdgeJitter * 0.5;
+      left.add(i == 0 ? 0 : l);
+      right.add(i == 0 ? 0 : r);
+    }
+    for (final (sheet, scale, back, vShift) in const [
+      (0, 1.0, 0.0, 0.0),
+      (1, 0.7, 0.14, 3.7),
+    ]) {
+      var along = 0.0;
+      final rows = <int>[];
+      for (var i = 0; i < pts.length; i++) {
+        final c = pts[i];
+        if (i > 0) along += (c - pts[i - 1]).length;
+        final f = i / (pts.length - 1);
+        final half = w *
+            0.5 *
+            scale *
+            (fallTopWidth + (fallFootWidth - fallTopWidth) * math.pow(f, 0.8));
+        // Abajo la lámina se adelanta un poco (el agua se abre al caer).
+        final spill = inward * (0.22 * f * f - back);
+        rows.add(count);
+        for (var k = 0; k < fallColumns; k++) {
+          final across = k / (fallColumns - 1);
+          final edge = sheet == 0
+              ? (k == 0 ? -left[i] : (k == fallColumns - 1 ? right[i] : 0.0))
+              : 0.0;
+          final x = (across - 0.5) * 2 * half + edge * w;
+          // Curva: el medio, más adelante que los bordes.
+          final bulge = 0.1 * w * math.sin(across * math.pi);
+          vertex(
+            c + side * x + inward * bulge + spill,
+            inward,
+            0,
+            0,
+            across,
+            (along + vShift) * fallUvScale,
+          );
+        }
+      }
+      for (var i = 0; i < rows.length - 1; i++) {
+        for (var k = 0; k < fallColumns - 1; k++) {
+          final a = rows[i] + k, b = rows[i] + k + 1;
+          final c = rows[i + 1] + k + 1, e = rows[i + 1] + k;
+          idx.addAll([a, b, c, a, c, e]);
+        }
       }
     }
-    for (var i = 0; i < rows.length - 1; i++) {
-      for (var k = 0; k < 2; k++) {
-        final a = rows[i] + k, b = rows[i] + k + 1;
-        final c = rows[i + 1] + k + 1, e = rows[i + 1] + k;
-        idx.addAll([a, b, c, a, c, e]);
-      }
-    }
-    // Niebla al pie.
-    final size = d.fallWidth * 1.4;
-    final center = foot + up * (size * 0.3);
-    final (t1, _) = CavernDecor.axes(up);
-    for (var k = 0; k < 2; k++) {
-      final s = Quaternion.axisAngle(up, k * math.pi / 2).rotated(t1);
+    void card(Vector3 center, Vector3 s, double size, double seed) {
       final first = count;
       for (final (u, v) in const [
         (0.0, 0.0),
@@ -160,12 +197,30 @@ abstract final class CavernMeshes {
           center + s * ((u - 0.5) * 2 * size) + up * ((v - 0.5) * size),
           up,
           1,
-          k / 2,
+          seed,
           u,
           v,
         );
       }
       idx.addAll([first, first + 1, first + 2, first, first + 2, first + 3]);
+    }
+
+    // Niebla al pie: tarjetas cruzadas, del ancho de la cascada abajo.
+    final size = w * fallFootWidth * 0.95;
+    final (t1, _) = CavernDecor.axes(up);
+    for (var k = 0; k < mistCards; k++) {
+      final s = Quaternion.axisAngle(up, k * math.pi / mistCards).rotated(t1);
+      card(foot + up * (size * 0.3), s, size, k / mistCards);
+    }
+    // Salpicaduras: puffs chicos en un anillo, a distintas alturas.
+    for (var k = 0; k < splashes; k++) {
+      final a = (k + rnd.nextDouble() * 0.6) * 2 * math.pi / splashes;
+      final out = side * math.cos(a) + inward * math.sin(a);
+      final ring = w * (0.55 + 0.45 * rnd.nextDouble());
+      final puff = w * (0.18 + 0.16 * rnd.nextDouble());
+      final lift = w * (0.05 + 0.5 * rnd.nextDouble());
+      final face = up.cross(out)..normalize();
+      card(foot + out * ring + up * lift, face, puff, rnd.nextDouble());
     }
     return CavernMesh(
       foot,

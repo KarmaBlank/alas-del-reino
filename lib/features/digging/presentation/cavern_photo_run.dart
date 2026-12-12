@@ -1,8 +1,9 @@
 part of 'dig_controller.dart';
 
 /// `--foto-cueva <carpeta>` (`picar.md` §15.3): con `--prueba`, busca la
-/// caverna con poza más cercana (si no hay, viaja de a 150 u), se para en
-/// su piso y mira la cascada (`caverna`); después, en la superficie, cava
+/// caverna con poza más cercana (si no hay, viaja de a 150 u) y la mira
+/// desde la entrada del túnel, a la altura de los ojos, con la cascada y
+/// la poza en el cuadro (`caverna`); después, en la superficie, cava
 /// un pozo de 2 u de ancho hasta dar con una mena y lo mira desde arriba
 /// (`picar_abajo`). Como las otras pruebas: escribe cada nombre en
 /// `estado.txt` para que un script de afuera saque la foto, «fin» al
@@ -62,8 +63,10 @@ class _CavernPhotoRun {
         _enter(d);
         _next();
       case 2:
-        // Que se mallen los trozos de la cueva y salgan las flores.
-        if (t > 8) {
+        // Que se mallen los trozos de la cueva (~70 alrededor de la sala)
+        // y salgan las flores.
+        if (t > 12) {
+          _lines.add(_meshed(_decor!.hall));
           _write('estado.txt', 'caverna');
           _next();
         }
@@ -129,9 +132,11 @@ class _CavernPhotoRun {
     _put(to);
   }
 
-  /// El viajero al piso de la sala, a un costado de la poza; la cámara
-  /// del otro lado de la cascada, lo más atrás que deje el aire de verdad
-  /// (la piedra a más de [_clearance] u), mirando la caída entera.
+  /// La cámara en el borde de la sala, por donde entra el túnel, a la
+  /// altura de los ojos del viajero, mirando la cascada con la poza en
+  /// el cuadro; el viajero al lado (da la escala). Si no se halla la
+  /// entrada, del otro lado de la cascada, lo más atrás que deje la
+  /// piedra. Anota qué hay en el primer metro delante de la cámara.
   void _enter(CavernDecor d) {
     final hall = d.hall;
     final big = hall.radius;
@@ -139,45 +144,111 @@ class _CavernPhotoRun {
     final top = d.fall.first, foot = d.fall.last;
     final toFall = (foot - hall.center)..sub(up * (foot - hall.center).dot(up));
     toFall.normalize();
-    final side = up.cross(toFall)..normalize();
+    final look = foot + (top - foot) * 0.3;
     vm.Vector3? eye;
-    var back = 0.0;
-    for (var s = 0.85; s >= 0.2; s -= 0.05) {
-      final e = hall.center - toFall * (big * s) - up * (big * 0.05);
-      if (_clear(e)) {
-        eye = e;
-        back = s;
-        break;
+    var how = '';
+    final tunnel = _tunnelDir(d);
+    if (tunnel != null) {
+      for (var s = 1.0; s >= 0.35 && eye == null; s -= 0.05) {
+        final q = hall.center + tunnel * (big * s);
+        if (!_air(q)) continue;
+        final dir = q.normalized();
+        final floor = _floorBelow(dir, q.length);
+        final e = dir * (floor + _eyeHeight);
+        if (_clear(e, 0.25)) {
+          eye = e;
+          how = 'entrada del túnel, a ${(s * big).toStringAsFixed(1)} u del '
+              'eje y ${_eyeHeight.toStringAsFixed(2)} u sobre el piso';
+        }
+      }
+    }
+    if (eye == null) {
+      for (var s = 0.85; s >= 0.2 && eye == null; s -= 0.05) {
+        final e = hall.center - toFall * (big * s) - up * (big * 0.05);
+        if (_clear(e, _clearance)) {
+          eye = e;
+          how = 'sin entrada: del otro lado, a ${(s * big).toStringAsFixed(1)} '
+              'u del eje';
+        }
       }
     }
     eye ??= hall.center - toFall * (big * 0.3);
+    if (how.isEmpty) how = 'de respaldo, sin aire libre alrededor';
     _eye = eye;
-    // Un poco bajo la mitad de la caída: entran la poza y la grieta.
-    _look = foot + (top - foot) * 0.32;
+    _look = look;
     _lines.add(
-      '${back > 0 ? 'bien ' : 'ojo  '}  Cámara a ${(back * big).toStringAsFixed(1)} u '
-      'del eje (piedra a más de $_clearance u), cascada de '
-      '${top.distanceTo(foot).toStringAsFixed(1)} u, poza de radio '
-      '${d.pool!.radius.toStringAsFixed(1)} u',
+      '${how.startsWith('entrada') ? 'bien ' : 'ojo  '}  Cámara: $how; '
+      'cascada de ${top.distanceTo(foot).toStringAsFixed(1)} u, poza de '
+      'radio ${d.pool!.radius.toStringAsFixed(1)} u',
     );
-    // El viajero, en el piso fuera de la poza, a un costado (da la escala).
-    final a = 1.2;
-    final out = (toFall * -math.cos(a) + side * math.sin(a))..normalize();
-    final stand = (hall.center + out * (big * 0.74)).normalized();
-    final floor = _floorBelow(stand, hall.center.length);
+    _lines.add(_ahead(eye, look));
+    // El viajero un paso adelante y a un costado de la cámara.
+    final fwd = (look - eye)..sub(up * (look - eye).dot(up));
+    fwd.normalize();
+    final side = up.cross(fwd)..normalize();
+    final stand = (eye + fwd * 0.9 + side * 0.45).normalized();
+    final floor = _floorBelow(stand, eye.length);
     final want = stand * (floor + TravelerBody.feetBelowCenter + 0.02);
     c.game.carry(want - c.game.localState.rider.position);
   }
 
+  /// Ojos del viajero sobre el piso (u).
+  static const _eyeHeight = 0.3;
+
+  /// Hacia dónde (horizontal, desde el centro de la sala) entra el túnel:
+  /// la primera esfera del túnel antes de la sala que queda fuera de ella.
+  vm.Vector3? _tunnelDir(CavernDecor d) {
+    final ops = c._ops?.natural ?? const <DigOp>[];
+    final i = ops.indexOf(d.hall);
+    final up = d.hall.center.normalized();
+    for (var k = i - 1; k >= 0 && k >= i - 40; k--) {
+      final o = ops[k];
+      if (CavernDecor.isHall(o)) break;
+      if (o.center.distanceTo(d.hall.center) < d.hall.radius + 0.3) continue;
+      final dir = o.center - d.hall.center;
+      dir.sub(up * dir.dot(up));
+      if (dir.length2 < 1e-6) return null;
+      return dir..normalize();
+    }
+    return null;
+  }
+
+  /// Qué hay en el primer metro delante de la cámara y si algo tapa la
+  /// vista hasta la cascada.
+  String _ahead(vm.Vector3 eye, vm.Vector3 look) {
+    final d = (look - eye)..normalize();
+    final reach = eye.distanceTo(look);
+    for (var t = 0.05; t < reach; t += 0.05) {
+      final p = eye + d * t;
+      if (_air(p)) continue;
+      final m = c._materialAtPoint(p).name;
+      return t <= 1
+          ? 'ojo    En el primer metro: $m a ${t.toStringAsFixed(2)} u '
+                '(tapa la vista)'
+          : 'ojo    El primer metro libre, pero $m a ${t.toStringAsFixed(1)} '
+                'u tapa la cascada (a ${reach.toStringAsFixed(1)} u)';
+    }
+    return 'bien   El primer metro y la vista hasta la cascada '
+        '(${reach.toStringAsFixed(1)} u): aire';
+  }
+
+  /// Cuántos trozos de la sala ya tienen su malla.
+  String _meshed(DigOp hall) {
+    final ks = c.ops.touched(hall);
+    final done = ks.where((k) => c._chunks[k]?.node != null).length;
+    return '${done == ks.length ? 'bien ' : 'ojo  '}  Trozos de la sala '
+        'mallados: $done de ${ks.length}';
+  }
+
   static const _clearance = 0.9;
 
-  /// Si [p] es aire y también a [_clearance] u en las 6 direcciones.
-  bool _clear(vm.Vector3 p) {
+  /// Si [p] es aire y también a [gap] u en las 6 direcciones.
+  bool _clear(vm.Vector3 p, double gap) {
     if (!_air(p)) return false;
     final up = p.normalized();
     final (e1, e2) = CavernDecor.axes(up);
     for (final o in [up, -up, e1, -e1, e2, -e2]) {
-      if (!_air(p + o * _clearance)) return false;
+      if (!_air(p + o * gap)) return false;
     }
     return true;
   }

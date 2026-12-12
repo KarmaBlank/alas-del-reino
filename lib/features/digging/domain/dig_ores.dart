@@ -156,6 +156,24 @@ abstract final class DigOres {
     return at(seed, x, y, z, depth, cave: cave) ?? m;
   }
 
+  /// En la pared de una cueva (`picar.md` §15.3) la mena asoma en puntos
+  /// chicos incrustados: se pinta solo esta parte de sus vértices (uno de
+  /// cada ~3, de 0,15 u); el resto, piedra con un dejo de su color
+  /// ([wallTint]). Antes una bolsa cortada por la pared era un parche
+  /// plano de hasta 1,8 u. Lo que da al picarla no cambia.
+  static const wallSpeckShare = 0.3, wallTint = 0.14;
+
+  /// Si el punto (x, y, z) de la pared de una cueva muestra la mena: una
+  /// tirada por celda de 0,15 u (igual en todas las PCs).
+  static bool wallSpeck(double x, double y, double z) {
+    var h = 0x2545F491;
+    for (final v in [x, y, z]) {
+      h = (h ^ (v / 0.15).floor()) * 0x9E3779B1 & 0x3FFFFFFF;
+      h ^= h >> 13;
+    }
+    return (h & 0xFFFF) / 0x10000 < wallSpeckShare;
+  }
+
   /// Cuánto de la piedra es mena en una muestra (para pruebas y ajustes).
   static double share(int seed, DigMaterial m, double depth,
       {int samples = 4000}) {

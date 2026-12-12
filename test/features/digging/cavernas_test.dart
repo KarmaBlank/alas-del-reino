@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:alas_del_reino/features/digging/data/cavern_meshes.dart';
 import 'package:alas_del_reino/features/digging/domain/cavern_decor.dart';
 import 'package:alas_del_reino/features/digging/domain/dig_ops.dart';
+import 'package:alas_del_reino/features/digging/domain/dig_ores.dart';
 import 'package:alas_del_reino/features/resources/data/cave_glow.dart';
 import 'package:alas_del_reino/features/resources/domain/night_glow.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -97,6 +98,63 @@ void main() {
     expect(flowers / tunnel.length, inInclusiveRange(0.13, 0.27));
     // Ids únicos (los hongos y las flores no chocan).
     expect(plants.map((p) => p.id).toSet().length, plants.length);
+  });
+
+  test('la cascada se abre al caer, con borde irregular y salpicaduras', () {
+    var checked = 0;
+    for (final h in halls(40)) {
+      final d = CavernDecor.of(h);
+      if (d.pool == null) continue;
+      checked++;
+      final m = CavernMeshes.fall(d);
+      final cols = CavernMeshes.fallColumns, rows = d.fall.length;
+      Vector3 at(int i) =>
+          Vector3(m.positions[i * 3], m.positions[i * 3 + 1],
+              m.positions[i * 3 + 2]);
+      double width(int row) =>
+          at(row * cols).distanceTo(at(row * cols + cols - 1));
+      // Abajo más del doble de ancha que arriba.
+      expect(width(rows - 1), greaterThan(width(0) * 2));
+      // El borde no es una recta: el ancho no crece parejo fila a fila.
+      final steps = <double>[];
+      for (var i = 1; i < rows; i++) {
+        steps.add(width(i) - width(i - 1));
+      }
+      final mean = steps.reduce((a, b) => a + b) / steps.length;
+      final spread = steps.map((s) => (s - mean).abs()).reduce(math.max);
+      expect(spread, greaterThan(0.02));
+      // Niebla y salpicaduras (color.g = 1) al pie.
+      var puffs = 0;
+      for (var i = 0; i < m.colors.length ~/ 4; i++) {
+        if (m.colors[i * 4 + 1] == 1) puffs++;
+      }
+      expect(puffs,
+          (CavernMeshes.mistCards + CavernMeshes.splashes) * 4);
+    }
+    expect(checked, greaterThan(15));
+  });
+
+  test('en la pared de la cueva la mena asoma en puntos chicos', () {
+    final r = math.Random(5);
+    var shown = 0;
+    const n = 20000;
+    for (var k = 0; k < n; k++) {
+      final x = r.nextDouble() * 50, y = 12500 + r.nextDouble() * 10,
+          z = r.nextDouble() * 50;
+      final a = DigOres.wallSpeck(x, y, z);
+      expect(DigOres.wallSpeck(x, y, z), a);
+      if (a) shown++;
+    }
+    expect(shown / n, closeTo(DigOres.wallSpeckShare, 0.03));
+    // Puntos de una celda (0,15 u): los vecinos no van todos juntos.
+    var pairs = 0, both = 0;
+    for (var k = 0; k < 4000; k++) {
+      final x = r.nextDouble() * 50, z = r.nextDouble() * 50;
+      if (!DigOres.wallSpeck(x, 12505, z)) continue;
+      pairs++;
+      if (DigOres.wallSpeck(x + 0.15, 12505, z)) both++;
+    }
+    expect(both / pairs, lessThan(0.5));
   });
 
   test('picar la sala seca su agua', () {

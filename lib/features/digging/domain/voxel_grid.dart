@@ -180,4 +180,18 @@ abstract final class VoxelGrid {
   /// Ancho aproximado de una columna (u) en un planeta de [radius].
   static double columnWidth(double radius) =>
       radius * math.pi / 2 * cellSize;
+
+  /// Ancho de verdad de la columna [c] (u) en un planeta de [radius]: el
+  /// menor de sus dos lados, medido. [columnWidth] lo pasa ~2 veces (0,30
+  /// contra 0,11–0,19 u: más angostas hacia las esquinas de la cara), así
+  /// que para saber cuántas columnas toca una esfera se usa este
+  /// (`picar.md` §5; si no, una sala de cueva dejaba trozos sin re-mallar).
+  static double localColumnWidth(int c, double radius) {
+    final face = faceOfColumn(c);
+    final u = edge(iOf(c)) + cellSize / 2, v = edge(jOf(c)) + cellSize / 2;
+    final p = direction(face, u, v);
+    final a = direction(face, u + cellSize, v).distanceTo(p);
+    final b = direction(face, u, v + cellSize).distanceTo(p);
+    return math.min(a, b) * radius;
+  }
 }

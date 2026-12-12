@@ -299,6 +299,17 @@ se re-malla desde la densidad modificada:
   borde, se mallan con **surface nets** sobre la densidad (puntos cada
   0,15 u de costado y de alto) en un **isolate**: el hilo principal solo
   sube la malla (0 tirones).
+- **Cuántas columnas toca una esfera** (2026-12-11): radio / el ancho
+  **de verdad** de la columna donde está su centro (el menor de sus dos
+  lados, medido: `VoxelGrid.localColumnWidth`, −10 %), más 2. Antes se
+  dividía por `columnWidth` (0,30 u), que pasa ~2 veces el ancho real
+  (0,11–0,19 u, más angostas hacia las esquinas de la cara): una sala de
+  cueva de 4 u dejaba trozos suyos sin re-mallar y sin vecino, y sus
+  bordes, pegados al suelo natural, bajaban como **cortinas oscuras por
+  el medio de la sala** (las «masas oscuras redondas» de la foto de la
+  caverna). Lo mismo en las celdas que toca una operación
+  (`DigController._cellsOf`). `columnWidth` queda para lo que solo
+  necesita el orden de magnitud (el agua).
 - Se dibujan con **el mismo material del terreno** (`terrain.fmat`):
   mismas facetas, luz, niebla y cel. Sin operaciones cerca, la
   superficie de un trozo es exactamente la del parche (la base es su
@@ -664,10 +675,18 @@ La sala del fondo de cada cueva (§13) es una **caverna**:
 - **Cascada.** Toda sala con poza tiene una cascada que **cae a plomo
   desde una grieta del techo** (nace 0,3 u adentro de la roca) hasta la
   poza, a 0,58 R del eje (adentro de la poza, cerca de su orilla): **~1,6
-  R de caída** (4,8–7,2 u, nunca menos de 2 u), **0,9–1,4 u** de ancho,
-  más ancha abajo, con la niebla al pie (`waterfall.fmat`, el de las
-  cascadas de los puntos de interés, a 0,7 de luz). Bajo techo de roca su
-  luz es la de la cueva: azul tenue.
+  R de caída** (4,8–7,2 u, nunca menos de 2 u), **0,9–1,4 u** de ancho
+  (`waterfall.fmat`, el de las cascadas de los puntos de interés, a 0,7
+  de luz; bajo techo de roca su luz es la de la cueva: azul tenue).
+  **Tiene forma:** sale angosta de la grieta (0,55 × el ancho) y se abre
+  al caer hasta 1,5 × abajo; dos láminas curvas de 5 columnas (la de
+  atrás, 0,7 × más angosta y 0,14 u detrás, con las bandas corridas, le
+  da cuerpo); cada borde se corre al azar hasta ±0,14 × el ancho por fila
+  (suavizado); abajo la lámina se adelanta (el agua se abre). Al pie, 3
+  tarjetas cruzadas de niebla del ancho de abajo y **7 salpicaduras**
+  (puffs de 0,18–0,34 × el ancho en un anillo de 0,55–1 × el ancho, a
+  distintas alturas); en la poza, espuma de 1,3 u alrededor del pie,
+  rota en manchas que titilan, y los anillos.
 - **Flores de cueva.** Una cuarta planta que brilla siempre
   (`GlowSpecies.caveFlower`, «Flor de cueva»), violeta: **6–10** en el
   piso de cada sala, alrededor de la poza (entre 1,1 × su radio y 0,84
@@ -685,6 +704,12 @@ La sala del fondo de cada cueva (§13) es una **caverna**:
 - **Lo picado manda.** Si el jugador picó dentro de la sala, la poza y
   la cascada se van (se encogen en 0,6 s) y no vuelven mientras la sala
   siga cargada; las flores en un hueco no salen.
+- **Menas en la pared.** Dentro de las cuevas la mena asoma en **puntos
+  chicos incrustados**: se pinta 1 de cada ~3 vértices de 0,15 u
+  (`DigOres.wallSpeck`, `wallSpeckShare` 0,3) y el resto es piedra con un
+  dejo de su color (`wallTint` 0,14). Antes una bolsa (§15.2) cortada por
+  la pared era un parche plano de hasta 1,8 u, naranja, rojo o celeste.
+  Solo cambia el color de la malla: al picar sale la misma mena.
 - **Determinismo y coop.** Todo sale de la cueva (semilla y región): nada
   se guarda ni se manda.
 - **Rendimiento.** Se arma a menos de 60 u (una sala por medio
@@ -705,12 +730,24 @@ La sala del fondo de cada cueva (§13) es una **caverna**:
   túnel con flor; ids únicos; picar la sala la seca; la flor de cueva con
   halo < 0,5 y brillo > 1. En `cuevas_test.dart`: al menos 6 de cada 10
   cuevas con sala, más del 60 % de 3 u o más, ninguna más de 4,5 u y el
-  techo de las amplias a 0,6 × el radio del túnel bajo el suelo.
+  techo de las amplias a 0,6 × el radio del túnel bajo el suelo. La
+  cascada: abajo más del doble de ancha que arriba, borde que no crece
+  parejo, 3 nieblas y 7 salpicaduras; la mena de la pared, 27–33 % de
+  puntos y no en manchas. En `caverna_malla_test.dart`, una caverna real
+  (semilla 42) mallada como en el juego: desde 3 puntos de la sala, 112
+  rayos cada uno, ninguno pasa por un hueco ni choca con una cara antes
+  que la piedra de la densidad (sin el arreglo de §5 fallaban 4), y el
+  ancho local de columna, 0,1–0,2 u en toda la cara.
 - **Foto:** `--foto-cueva <carpeta>` va a la sala más cercana con poza
-  (si no hay, viaja de a 150 u), deja al viajero en el piso de la sala
-  (la primera superficie bajo el centro, no el suelo de encima) a un
-  costado de la poza, pone la cámara del otro lado de la cascada lo más
-  atrás que deje la piedra (aire de verdad a 0,9 u en 6 direcciones) y
-  saca `caverna` (agua, cascada y flores); después, en la superficie, cava un pozo de 2 u de ancho hasta
+  (si no hay, viaja de a 150 u), pone la cámara **en el borde de la sala
+  por donde entra el túnel** (la primera esfera del túnel fuera de la
+  sala da la dirección), a la altura de los ojos del viajero (0,3 u sobre
+  el piso, la primera superficie de abajo, no el suelo de encima), lo más
+  afuera que haya aire (0,25 u libres alrededor), mirando a 0,3 de la
+  caída desde la poza; el viajero, un paso adelante y al costado. Sin
+  entrada, del otro lado de la cascada lo más atrás que deje la piedra.
+  Anota en el log cómo quedó la cámara, qué hay en el primer metro
+  delante (y si algo tapa la vista hasta la cascada) y cuántos trozos de
+  la sala ya tienen malla al sacar `caverna` (12 s después de llegar); después, en la superficie, cava un pozo de 2 u de ancho hasta
   asomar una mena y lo mira desde arriba (`picar_abajo`). Escribe lo
   medido en `foto_cueva.txt`.

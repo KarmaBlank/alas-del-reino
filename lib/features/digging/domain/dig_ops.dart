@@ -266,8 +266,14 @@ class DigOps {
 
   /// Columnas que alcanza la esfera de [op] desde su columna (con
   /// holgura de 2).
-  int _reach(DigOp op) =>
-      (op.radius / VoxelGrid.columnWidth(planetRadius)).ceil() + 2;
+  int _reach(DigOp op) {
+    final c = op.center;
+    final col = VoxelGrid.columnAt(c / c.length);
+    // El ancho de ahí, un 10 % menos (la esfera cruza columnas algo más
+    // angostas hacia la esquina de la cara).
+    final w = VoxelGrid.localColumnWidth(col, planetRadius) * 0.9;
+    return (op.radius / w).ceil() + 2;
+  }
 
   /// Los trozos cuyo cuadro de columnas cae a ≤ [m] columnas de la
   /// columna [c] (misma cara).

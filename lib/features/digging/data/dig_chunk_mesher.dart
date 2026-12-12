@@ -237,7 +237,16 @@ DigChunkMesh buildDigChunk(
     // Las vetas de la piedra (§14), en el punto de la superficie.
     final m = DigOres.refine(seed, m0, added, w.x, w.y, w.z, -above,
         cave: cave ? 1 : 0);
-    final (cr, cg, cb) = _color(m, g.color, above, added, dug);
+    var (cr, cg, cb) = _color(m, g.color, above, added, dug);
+    // En la pared de una cueva la mena asoma en puntos chicos (§15.3):
+    // fuera de ellos, piedra con un dejo de su color.
+    if (cave && dug > 0 && m != m0 && !DigOres.wallSpeck(w.x, w.y, w.z)) {
+      final (sr, sg, sb) = _color(m0, g.color, above, added, dug);
+      const k = DigOres.wallTint;
+      cr = sr + (cr - sr) * k;
+      cg = sg + (cg - sg) * k;
+      cb = sb + (cb - sb) * k;
+    }
     col
       ..[k * 4] = cr
       ..[k * 4 + 1] = cg
