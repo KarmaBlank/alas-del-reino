@@ -21,6 +21,7 @@ import '../../creatures/domain/creature_genome.dart';
 import '../../creatures/presentation/creature_controller.dart';
 import '../../villages/domain/duel.dart';
 import '../../farm/domain/farm_items.dart';
+import '../../fishing/domain/fish_catalog.dart';
 import '../../inventory/domain/item_catalog.dart';
 import '../../planet/domain/biome.dart';
 import '../../vegetation/data/grass_patch_builder.dart' show grassiness;
@@ -497,6 +498,15 @@ class CombatController implements DuelHost {
         _mine == null) {
       _takeOff();
       return true;
+    }
+    // Bayas o pez en la mano y fuera de pelea: el clic se lo da a la
+    // criatura de al lado (`criaturas.md` §17.10), nunca le pega. Antes
+    // la pelea tomaba el clic si había una salvaje cerca (queja del
+    // dueño 2026-12-12).
+    if (_mine == null &&
+        held != null &&
+        (held == Items.baya || FishCatalog.isFish(held))) {
+      return false;
     }
     if (_mountFights) {
       final reach = _basicReach + 1;

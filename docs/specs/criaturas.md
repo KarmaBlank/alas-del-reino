@@ -2575,7 +2575,7 @@ vean**. Todo con los tokens y componentes de `ui.md` (R1–R11).
   - Título: «Así se gana a una criatura».
   - Tres caminos, uno por línea, con su tecla (`UiKeyHint`):
     - `C` «Agáchate cerca y quédate tranquilo».
-    - `Clic` «Con bayas o un pez en la mano, cerca, se lo das (lo que le encanta sale en el Códice, J)». (Antes decía `J`, que abre el Códice: corregido 2026-12-12 por queja del dueño.)
+    - `Clic` «Con bayas o un pez en la mano, cerca, se lo das (lo que le encanta sale en el Códice, J)». (Antes decía `J`, que abre el Códice: corregido 2026-12-12 por queja del dueño.) Fuera de pelea, con bayas o pez en la mano el clic nunca golpea, ni a pie, ni nadando, ni montado: va a dar la comida.
     - `Arma` «Si te ataca, véncela».
   - Al pie: «Con 3 ♥, mantén H: es tuya».
 - Dura **12 s**, con fundido de entrada y salida (`UiMotion`). No sale
