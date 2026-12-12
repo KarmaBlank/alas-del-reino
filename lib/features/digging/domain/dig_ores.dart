@@ -20,8 +20,14 @@ abstract final class DigOres {
   /// La mena en (x, y, z) del mundo, a [depth] u bajo el suelo natural,
   /// donde la roca es piedra; null si es piedra lisa. [cave] (0..1) suma
   /// riqueza cerca de una cueva.
-  static DigMaterial? at(int seed, double x, double y, double z,
-      double depth, {double cave = 0}) {
+  static DigMaterial? at(
+    int seed,
+    double x,
+    double y,
+    double z,
+    double depth, {
+    double cave = 0,
+  }) {
     if (depth < minDepth) return null;
     // Las bolsas (§15.2): las que garantizan menas en cada trozo.
     final pocket = pocketAt(seed, x, y, z, depth);
@@ -66,8 +72,13 @@ abstract final class DigOres {
   /// hondura del centro, que da [depthOf] (u bajo el suelo natural). Sin
   /// mena (arriba o la tirada vacía) no se devuelve.
   static List<({double x, double y, double z, double r, DigMaterial ore})>
-      pocketsOf(int seed, int i, int j, int k,
-          double Function(double x, double y, double z) depthOf) {
+  pocketsOf(
+    int seed,
+    int i,
+    int j,
+    int k,
+    double Function(double x, double y, double z) depthOf,
+  ) {
     final out = <({double x, double y, double z, double r, DigMaterial ore})>[];
     for (var n = 0; n < pocketsPerCell; n++) {
       double h(int salt) => _hash(seed + 7001 + n * 13 + salt, i, j, k);
@@ -97,7 +108,12 @@ abstract final class DigOres {
   /// el suelo natural; null si ninguna. La hondura del centro de cada
   /// bolsa se toma de la del punto (la diferencia de radios).
   static DigMaterial? pocketAt(
-      int seed, double x, double y, double z, double depth) {
+    int seed,
+    double x,
+    double y,
+    double z,
+    double depth,
+  ) {
     final len = math.sqrt(x * x + y * y + z * z);
     double depthOf(double cx, double cy, double cz) =>
         depth + len - math.sqrt(cx * cx + cy * cy + cz * cz);
@@ -139,7 +155,8 @@ abstract final class DigOres {
 
   /// En [0, 1), igual en todas las máquinas (enteros de 32 bits).
   static double _hash(int seed, int x, int y, int z) {
-    var h = (seed * 374761393 + x * 668265263 + y * 2147483647 + z * 1274126177) &
+    var h =
+        (seed * 374761393 + x * 668265263 + y * 2147483647 + z * 1274126177) &
         0xFFFFFFFF;
     h = ((h ^ (h >> 13)) * 1274126177) & 0xFFFFFFFF;
     h = (h ^ (h >> 16)) & 0xFFFFFFFF;
@@ -149,19 +166,29 @@ abstract final class DigOres {
   /// Lo que hay de verdad en (x, y, z) a [depth] u bajo el suelo natural
   /// si el perfil dice [m]: la piedra natural (no la sumada, [added]) puede
   /// ser mena; lo demás queda igual.
-  static DigMaterial refine(int seed, DigMaterial m, bool added, double x,
-      double y, double z, double depth,
-      {double cave = 0}) {
+  static DigMaterial refine(
+    int seed,
+    DigMaterial m,
+    bool added,
+    double x,
+    double y,
+    double z,
+    double depth, {
+    double cave = 0,
+  }) {
     if (m != DigMaterial.stone || added) return m;
     return at(seed, x, y, z, depth, cave: cave) ?? m;
   }
 
-  /// En la pared de una cueva (`picar.md` §15.3) la mena asoma en puntos
-  /// chicos incrustados: se pinta solo esta parte de sus vértices (uno de
-  /// cada 10, de 0,15 u); el resto, piedra con un dejo de su color
-  /// ([wallTint]). Antes una bolsa cortada por la pared era un parche
-  /// plano de hasta 1,8 u. Lo que da al picarla no cambia.
-  static const wallSpeckShare = 0.1, wallTint = 0.14;
+  /// En la pared de una cueva (`picar.md` §15.3) la mena asoma en
+  /// **puntos aislados y escasos**: uno posible por celda de
+  /// [wallSpeckCell] u (en [wallSpeckOdds] de ellas), en un lugar al azar
+  /// del medio de la celda; se pinta la mena a menos de [wallSpeckRadius]
+  /// de ese lugar (1–3 vértices) y el resto es piedra lisa. Dos puntos
+  /// quedan a 0,5 u o más. Antes una bolsa cortada por la pared era un
+  /// parche de hasta 1,8 u, y después franjas de vértices sueltos a lo
+  /// largo de la veta. Lo que da al picarla no cambia.
+  static const wallSpeckCell = 0.9, wallSpeckRadius = 0.14, wallSpeckOdds = 0.7;
 
   /// La piedra de la pared de una cueva varía de tono por celda de 0,3 u
   /// (× 0,75–1,25, un poco más tibia o más fría): se lee como roca
@@ -177,24 +204,41 @@ abstract final class DigOres {
     return (k * (1 + 0.08 * warm), k, k * (1 - 0.08 * warm));
   }
 
-  /// Si el punto (x, y, z) de la pared de una cueva muestra la mena: una
-  /// tirada por celda de 0,15 u (igual en todas las PCs).
+  /// Si el punto (x, y, z) de la pared de una cueva muestra la mena
+  /// (igual en todas las PCs).
   static bool wallSpeck(double x, double y, double z) {
+    const cell = wallSpeckCell;
+    final i = (x / cell).floor(),
+        j = (y / cell).floor(),
+        k = (z / cell).floor();
     var h = 0x2545F491;
-    for (final v in [x, y, z]) {
-      h = (h ^ (v / 0.15).floor()) * 0x9E3779B1 & 0x3FFFFFFF;
+    for (final v in [i, j, k]) {
+      h = (h ^ v) * 0x9E3779B1 & 0x3FFFFFFF;
       h ^= h >> 13;
     }
-    return (h & 0xFFFF) / 0x10000 < wallSpeckShare;
+    if ((h & 0xFF) / 256 >= wallSpeckOdds) return false;
+    // El lugar del punto: en el medio de la celda (0,25–0,65 de cada
+    // lado), así dos puntos nunca quedan a menos de 0,5 u.
+    double at(int c, int bits) =>
+        (c + 0.25 + 0.4 * (bits & 0x3FF) / 1023) * cell;
+    final dx = x - at(i, h >> 8), dy = y - at(j, h >> 18);
+    h = h * 0x85EBCA6B & 0x3FFFFFFF;
+    final dz = z - at(k, h >> 7);
+    return dx * dx + dy * dy + dz * dz < wallSpeckRadius * wallSpeckRadius;
   }
 
   /// Cuánto de la piedra es mena en una muestra (para pruebas y ajustes).
-  static double share(int seed, DigMaterial m, double depth,
-      {int samples = 4000}) {
+  static double share(
+    int seed,
+    DigMaterial m,
+    double depth, {
+    int samples = 4000,
+  }) {
     var n = 0;
     final r = math.Random(seed);
     for (var k = 0; k < samples; k++) {
-      final x = r.nextDouble() * 400, y = 12500 + r.nextDouble() * 40,
+      final x = r.nextDouble() * 400,
+          y = 12500 + r.nextDouble() * 40,
           z = r.nextDouble() * 400;
       if (at(seed, x, y, z, depth) == m) n++;
     }

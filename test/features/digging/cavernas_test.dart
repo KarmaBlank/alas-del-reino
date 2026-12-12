@@ -16,11 +16,14 @@ void main() {
     return [
       for (var k = 0; k < n; k++)
         DigOp.carve(
-            Vector3(r.nextDouble() - 0.5, r.nextDouble() - 0.5,
-                        r.nextDouble() - 0.5)
-                    .normalized() *
-                (12500 - 6),
-            radius: 2.04 + r.nextDouble() * 2.46),
+          Vector3(
+                r.nextDouble() - 0.5,
+                r.nextDouble() - 0.5,
+                r.nextDouble() - 0.5,
+              ).normalized() *
+              (12500 - 6),
+          radius: 2.04 + r.nextDouble() * 2.46,
+        ),
     ];
   }
 
@@ -52,8 +55,10 @@ void main() {
       }
       pools++;
       final bottom = h.center - h.center.normalized() * h.radius;
-      expect(p.center.distanceTo(bottom),
-          closeTo(CavernDecor.poolLevel * h.radius, 1e-3));
+      expect(
+        p.center.distanceTo(bottom),
+        closeTo(CavernDecor.poolLevel * h.radius, 1e-3),
+      );
       // La cascada cae a plomo (cada punto más abajo que el anterior)
       // desde una grieta del techo (el primero, en la roca), por el aire
       // de la sala, y termina adentro de la poza.
@@ -66,8 +71,10 @@ void main() {
       expect(inRock, lessThanOrEqualTo(1));
       expect(d.fall.last.length, closeTo(p.center.length, 1e-3));
       expect(d.fall.last.distanceTo(p.center), lessThan(p.radius * 0.95));
-      expect(d.fall.first.distanceTo(d.fall.last),
-          greaterThan(math.max(2.0, 1.4 * h.radius)));
+      expect(
+        d.fall.first.distanceTo(d.fall.last),
+        greaterThan(math.max(2.0, 1.4 * h.radius)),
+      );
       expect(d.fallWidth, inInclusiveRange(0.9, 1.4));
       // Las mallas salen y no tienen índices fuera de rango.
       for (final m in [CavernMeshes.pool(d), CavernMeshes.fall(d)]) {
@@ -84,11 +91,14 @@ void main() {
     final tunnel = [
       for (var k = 0; k < 400; k++)
         DigOp.carve(
-            Vector3(r.nextDouble() - 0.5, r.nextDouble() - 0.5,
-                        r.nextDouble() - 0.5)
-                    .normalized() *
-                (12500 - 5),
-            radius: 1.2 + r.nextDouble() * 0.6),
+          Vector3(
+                r.nextDouble() - 0.5,
+                r.nextDouble() - 0.5,
+                r.nextDouble() - 0.5,
+              ).normalized() *
+              (12500 - 5),
+          radius: 1.2 + r.nextDouble() * 0.6,
+        ),
     ];
     expect(tunnel.any(CavernDecor.isHall), isFalse);
     final plants = CaveGlow.plants(tunnel, open: const {}, carved: const []);
@@ -108,9 +118,11 @@ void main() {
       checked++;
       final m = CavernMeshes.fall(d);
       final cols = CavernMeshes.fallColumns, rows = d.fall.length;
-      Vector3 at(int i) =>
-          Vector3(m.positions[i * 3], m.positions[i * 3 + 1],
-              m.positions[i * 3 + 2]);
+      Vector3 at(int i) => Vector3(
+        m.positions[i * 3],
+        m.positions[i * 3 + 1],
+        m.positions[i * 3 + 2],
+      );
       double width(int row) =>
           at(row * cols).distanceTo(at(row * cols + cols - 1));
       // Abajo más del doble de ancha que arriba.
@@ -128,33 +140,71 @@ void main() {
       for (var i = 0; i < m.colors.length ~/ 4; i++) {
         if (m.colors[i * 4 + 1] == 1) puffs++;
       }
-      expect(puffs,
-          (CavernMeshes.mistCards + CavernMeshes.splashes) * 4);
+      expect(puffs, (CavernMeshes.mistCards + CavernMeshes.splashes) * 4);
     }
     expect(checked, greaterThan(15));
   });
 
-  test('en la pared de la cueva la mena asoma en puntos chicos', () {
+  test('en la pared de la cueva la mena asoma en puntos aislados', () {
     final r = math.Random(5);
     var shown = 0;
-    const n = 20000;
+    const n = 40000;
     for (var k = 0; k < n; k++) {
-      final x = r.nextDouble() * 50, y = 12500 + r.nextDouble() * 10,
+      final x = r.nextDouble() * 50,
+          y = 12500 + r.nextDouble() * 10,
           z = r.nextDouble() * 50;
       final a = DigOres.wallSpeck(x, y, z);
       expect(DigOres.wallSpeck(x, y, z), a);
       if (a) shown++;
     }
-    expect(shown / n, closeTo(DigOres.wallSpeckShare, 0.03));
-    // Puntos de una celda (0,15 u): los vecinos no van todos juntos.
-    var pairs = 0, both = 0;
-    for (var k = 0; k < 4000; k++) {
-      final x = r.nextDouble() * 50, z = r.nextDouble() * 50;
-      if (!DigOres.wallSpeck(x, 12505, z)) continue;
-      pairs++;
-      if (DigOres.wallSpeck(x + 0.15, 12505, z)) both++;
+    // Escasos: ~1 % del volumen (una esfera de 0,14 u en 7 de cada 10
+    // celdas de 0,9 u).
+    expect(shown / n, inInclusiveRange(0.006, 0.02));
+    // En una pared plana con vértices cada 0,15 u: manchitas de 1–5
+    // vértices, nunca franjas, y separadas.
+    const step = 0.15, side = 200;
+    final on = List.generate(
+      side,
+      (i) => List.generate(
+        side,
+        (j) => DigOres.wallSpeck(i * step, 12503.3, j * step),
+      ),
+    );
+    final seen = List.generate(side, (_) => List.filled(side, false));
+    var spots = 0, biggest = 0;
+    for (var i = 0; i < side; i++) {
+      for (var j = 0; j < side; j++) {
+        if (!on[i][j] || seen[i][j]) continue;
+        spots++;
+        var size = 0;
+        final stack = [(i, j)];
+        seen[i][j] = true;
+        while (stack.isNotEmpty) {
+          final (a, b) = stack.removeLast();
+          size++;
+          for (final (da, db) in [
+            (1, 0),
+            (-1, 0),
+            (0, 1),
+            (0, -1),
+            (1, 1),
+            (1, -1),
+            (-1, 1),
+            (-1, -1),
+          ]) {
+            final p = a + da, q = b + db;
+            if (p < 0 || q < 0 || p >= side || q >= side) continue;
+            if (!on[p][q] || seen[p][q]) continue;
+            seen[p][q] = true;
+            stack.add((p, q));
+          }
+        }
+        biggest = math.max(biggest, size);
+      }
     }
-    expect(both / pairs, lessThan(0.5));
+    final area = (side * step) * (side * step);
+    expect(biggest, lessThanOrEqualTo(5));
+    expect(spots / area, inInclusiveRange(0.08, 0.5));
   });
 
   test('la piedra de la pared varía de tono, igual en todas las PCs', () {
@@ -195,16 +245,20 @@ void main() {
       final f = d.fall.last - h.center;
       f.sub(up * f.dot(up));
       f.normalize();
-      expect(f.dot(-entrance),
-          greaterThan(math.cos(CavernDecor.fallSpread) - 1e-3));
+      expect(
+        f.dot(-entrance),
+        greaterThan(math.cos(CavernDecor.fallSpread) - 1e-3),
+      );
     }
   });
 
   test('picar la sala seca su agua', () {
     final h = halls(1).first;
     final d = CavernDecor.of(h);
-    expect(d.touchedBy([DigOp.carve(h.center * 1.0 + Vector3(0, 0, 0))]),
-        isTrue);
+    expect(
+      d.touchedBy([DigOp.carve(h.center * 1.0 + Vector3(0, 0, 0))]),
+      isTrue,
+    );
     expect(d.touchedBy([DigOp.carve(h.center + Vector3(0, 0, 20))]), isFalse);
   });
 

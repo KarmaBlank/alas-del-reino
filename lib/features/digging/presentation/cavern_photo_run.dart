@@ -1,9 +1,12 @@
 part of 'dig_controller.dart';
 
-/// `--foto-cueva <carpeta>` (`picar.md` §15.3): con `--prueba`, busca la
-/// caverna con poza más cercana (si no hay, viaja de a 150 u) y la mira
-/// desde la entrada del túnel, a la altura de los ojos, con la cascada y
-/// la poza en el cuadro (`caverna`); después, en la superficie, cava
+/// `--foto-cueva <carpeta>` (`picar.md` §15.3): con `--prueba`, saca la
+/// superficie de día y de noche (`superficie_dia_antes`,
+/// `superficie_noche_antes`), busca la caverna con poza más cercana (si no
+/// hay, viaja de a 150 u) y la mira desde el túnel, a ~7,5 u de la
+/// cascada, con la cascada en un tercio y la poza en el cuadro
+/// (`caverna`); vuelve arriba y repite las de la superficie (`_despues`,
+/// comparando la luz); después cava
 /// un pozo de 2 u de ancho hasta dar con una mena y lo mira desde arriba
 /// (`picar_abajo`). Como las otras pruebas: escribe cada nombre en
 /// `estado.txt` para que un script de afuera saque la foto, «fin» al
@@ -57,8 +60,29 @@ class _CavernPhotoRun {
           return;
         }
         _home ??= c._me.clone();
+        _surfaceView();
         _next();
+      // La superficie de día y de noche, antes de bajar: la luz bajo roca
+      // (`picar.md` §15.3) no debe cambiarla.
       case 1:
+        if (t > 8) {
+          _shot('dia_antes');
+          c.game.setHour(23);
+          _next();
+        }
+      case 2:
+        if (t > 8) {
+          _shot('noche_antes');
+          _next();
+        }
+      case 3:
+        if (t > 1.5) {
+          c.game.setHour(11);
+          _eye = _look = null;
+          c.game.followOverride(null, null, 0);
+          _next();
+        }
+      case 4:
         // Que las cuevas cercanas se armen (tardan ~1 s en otro hilo).
         if (t < 4) return;
         final d = _nearestPool();
@@ -75,7 +99,7 @@ class _CavernPhotoRun {
         _decor = d;
         _enter(d);
         _next();
-      case 2:
+      case 5:
         // Que se mallen los trozos de la cueva (~70 alrededor de la sala)
         // y salgan las flores.
         _entering.add(dt);
@@ -85,14 +109,33 @@ class _CavernPhotoRun {
           _write('estado.txt', 'caverna');
           _next();
         }
-      case 3:
+      case 6:
         if (t > 2) {
-          _eye = _look = null;
-          c.game.followOverride(null, null, 0);
           _put(_home!.normalized());
+          _surfaceView();
           _next();
         }
-      case 4:
+      // Y de vuelta arriba (que se vaya la luz de la cueva): igual.
+      case 7:
+        if (t > 8) {
+          _shot('dia_despues');
+          c.game.setHour(23);
+          _next();
+        }
+      case 8:
+        if (t > 8) {
+          _shot('noche_despues');
+          _next();
+        }
+      case 9:
+        if (t > 1.5) {
+          c.game.setHour(11);
+          _eye = _look = null;
+          c.game.followOverride(null, null, 0);
+          _lines.add(_sameSurface());
+          _next();
+        }
+      case 10:
         if (t < 3) {
           if (t > 0.5) _still.add(dt);
           return;
@@ -104,7 +147,7 @@ class _CavernPhotoRun {
           return;
         }
         _next();
-      case 5:
+      case 11:
         // De a 3 golpes por cuadro (un jugador da ~3 por segundo: esto es
         // 60 veces más), midiendo cada cuadro.
         _digging.add(dt);
@@ -118,14 +161,52 @@ class _CavernPhotoRun {
           _next();
           break;
         }
-      case 6:
+      case 12:
         if (t > 6) {
           _write('estado.txt', 'picar_abajo');
           _next();
         }
-      case 7:
+      case 13:
         if (t > 2) _end();
     }
+  }
+
+  /// La luz de la superficie en cada foto (exposición y cielo).
+  final Map<String, (double, double)> _surfaceLight = {};
+
+  /// La cámara en la superficie, de costado sobre el lugar de partida,
+  /// mirando el prado (a las 11; las de noche, a las 23).
+  void _surfaceView() {
+    final home = _home!.normalized();
+    final (e1, e2) = CavernDecor.axes(home);
+    final eye = (home * c._radius + e1 * 2.5 + e2 * 0.5).normalized();
+    _eye = eye * (c.surfaceAt(eye) + 1.2);
+    _look = home * (c.surfaceAt(home) + 0.6) - e1 * 3.0;
+    c.game.setHour(11);
+  }
+
+  void _shot(String when) {
+    final sc = c.game.scene;
+    _surfaceLight[when] = (sc.exposure, sc.environmentIntensity);
+    _lines.add('       Superficie $when: hora '
+        '${c.game.hour.value.toStringAsFixed(1)}');
+    _write('estado.txt', 'superficie_$when');
+  }
+
+  /// Si la superficie quedó igual antes y después de la cueva.
+  String _sameSurface() {
+    final out = <String>[];
+    var same = true;
+    for (final when in ['dia', 'noche']) {
+      final a = _surfaceLight['${when}_antes'], b = _surfaceLight['${when}_despues'];
+      if (a == null || b == null) return 'falla  Faltan fotos de la superficie';
+      same &= (a.$1 - b.$1).abs() < 0.005 && (a.$2 - b.$2).abs() < 0.005;
+      out.add('$when: exposición ${a.$1.toStringAsFixed(3)} → '
+          '${b.$1.toStringAsFixed(3)}, cielo ${a.$2.toStringAsFixed(3)} → '
+          '${b.$2.toStringAsFixed(3)}');
+    }
+    return '${same ? 'bien ' : 'falla'}  Superficie antes y después de la '
+        'cueva: ${out.join('; ')}';
   }
 
   void _next() {
@@ -178,22 +259,49 @@ class _CavernPhotoRun {
     final top = d.fall.first, foot = d.fall.last;
     final toFall = (foot - hall.center)..sub(up * (foot - hall.center).dot(up));
     toFall.normalize();
-    final look = foot + (top - foot) * 0.16;
+    final look = foot + (top - foot) * 0.45;
     vm.Vector3? eye;
     var how = '';
     final tunnel =
         CavernDecor.entranceOf(c._ops?.natural ?? const <DigOp>[], d.hall);
-    if (tunnel != null) {
-      for (var s = 1.2; s >= 0.35 && eye == null; s -= 0.05) {
+    // Primero, la esfera del túnel desde la que se ve la cascada sin
+    // piedra por medio más cerca de [_photoReach] u (con 50° de alto y la
+    // sala de ~8 u, de más cerca la cascada llena el cuadro; de más lejos
+    // el túnel la enmarca chiquita).
+    final natural = c._ops?.natural ?? const <DigOp>[];
+    final at = natural.indexOf(hall);
+    var miss = double.infinity;
+    for (var k = at - 1; k >= 0 && k >= at - 40; k--) {
+      final o = natural[k];
+      if (CavernDecor.isHall(o)) break;
+      final ou = o.center.normalized();
+      for (final f in const [0.45, 0.25, 0.05]) {
+        final e = o.center + ou * (o.radius * f);
+        final off = (e.distanceTo(look) - _photoReach).abs();
+        if (off >= miss || !_clear(e, 0.25) || !_seen(e, look)) continue;
+        miss = off;
+        eye = e;
+        how = 'entrada del túnel, a ${e.distanceTo(hall.center).toStringAsFixed(1)} '
+            'u del centro de la sala, ${(at - k)} esferas atrás';
+        break;
+      }
+    }
+    if (tunnel != null && eye == null) {
+      // Lo más atrás que se pueda, ya adentro del túnel (con 50° de alto
+      // y la sala de ~8 u, de más cerca la cascada llena el cuadro), y lo
+      // más alto que deje su techo.
+      for (var s = 2.4; s >= 0.35 && eye == null; s -= 0.05) {
         final q = hall.center + tunnel * (big * s);
         if (!_air(q)) continue;
         final dir = q.normalized();
         final floor = _floorBelow(dir, q.length);
-        final e = dir * (floor + _eyeHeight);
-        if (_clear(e, 0.35)) {
+        for (final lift in _eyeHeights) {
+          final e = dir * (floor + lift);
+          if (!_clear(e, 0.25)) continue;
           eye = e;
           how = 'entrada del túnel, a ${(s * big).toStringAsFixed(1)} u del '
-              'eje y ${_eyeHeight.toStringAsFixed(2)} u sobre el piso';
+              'eje y ${lift.toStringAsFixed(2)} u sobre el piso';
+          break;
         }
       }
     }
@@ -210,7 +318,26 @@ class _CavernPhotoRun {
     eye ??= hall.center - toFall * (big * 0.3);
     if (how.isEmpty) how = 'de respaldo, sin aire libre alrededor';
     _eye = eye;
-    _look = look;
+    // La cascada en un tercio del cuadro (16° al costado), mirando a la
+    // mitad de su caída: la poza abajo y el techo arriba.
+    final eyeUp = eye.normalized();
+    final toLook = look - eye;
+    final rise = toLook.dot(eyeUp);
+    final h = toLook - eyeUp * rise;
+    final reach = h.length;
+    h.normalize();
+    final across = eyeUp.cross(h)..normalize();
+    const yaw = 16 * math.pi / 180;
+    _look = eye +
+        (h * math.cos(yaw) + across * math.sin(yaw)) * reach +
+        eyeUp * rise;
+    final wide = d.fallWidth * CavernMeshes.fallFootWidth;
+    final share = wide / (2 * reach * math.tan(_hFov / 2));
+    _lines.add(
+      '${share <= 0.26 ? 'bien ' : 'ojo  '}  La cascada ocupa '
+      '${(share * 100).toStringAsFixed(0)} % del ancho del cuadro '
+      '(${wide.toStringAsFixed(1)} u abajo, a ${reach.toStringAsFixed(1)} u)',
+    );
     _lines.add(
       '${how.startsWith('entrada') ? 'bien ' : 'ojo  '}  Cámara: $how; '
       'cascada de ${top.distanceTo(foot).toStringAsFixed(1)} u, poza de '
@@ -228,10 +355,21 @@ class _CavernPhotoRun {
     c.game.carry(want - c.game.localState.rider.position);
   }
 
-  /// La cámara sobre el piso (u): la de tercera persona del juego, un
-  /// poco arriba y detrás del viajero (a 0,3 u, la de sus ojos, el borde
-  /// de la poza tapaba el pie de la cascada y no se veía el techo).
-  static const _eyeHeight = 1.3;
+  /// La cámara sobre el piso (u), la más alta que quepa: atrás, en el
+  /// túnel, para ver la sala (a 0,3 u, la de los ojos, el borde de la
+  /// poza tapaba el pie de la cascada; a 1,3 u la poza llenaba la mitad
+  /// de abajo y no se veía el techo).
+  static const _eyeHeights = [2.0, 1.6, 1.2, 0.9, 0.6];
+
+  /// Si de [from] a [to] es todo aire (cada 0,1 u).
+  bool _seen(vm.Vector3 from, vm.Vector3 to) {
+    final d = to - from;
+    final n = (d.length / 0.1).ceil();
+    for (var k = 1; k < n; k++) {
+      if (!_air(from + d * (k / n))) return false;
+    }
+    return true;
+  }
 
   /// Qué hay en el primer metro delante de la cámara y si algo tapa la
   /// vista hasta la cascada.
@@ -261,6 +399,13 @@ class _CavernPhotoRun {
   }
 
   static const _clearance = 0.9;
+
+  /// La distancia buscada de la cámara a la cascada (u).
+  static const _photoReach = 7.5;
+
+  /// El campo de visión horizontal de la cámara (50° de alto, 16:9 menos
+  /// la barra: ~81°).
+  static const _hFov = 81 * math.pi / 180;
 
   /// Si [p] es aire y también a [gap] u en las 6 direcciones.
   bool _clear(vm.Vector3 p, double gap) {

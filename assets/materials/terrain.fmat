@@ -448,6 +448,9 @@ fragment {
     vec3 up_here = normalize(GetWorldPosition());
     vec3 albedo;
     float wet = 0.0;
+    // Pared de cueva (alfa 0,55, `picar.md` §15.3): piedra con caras
+    // bien marcadas aunque no le dé el sol.
+    float cave_wall = 0.0;
     if (vc.a > 0.8) {
       albedo = Carpet(vc.rgb, length(v));
       // Suelo mojado: más oscuro y algo más brillante (`clima.md` §10.6).
@@ -467,10 +470,13 @@ fragment {
       float near = 1.0 - smoothstep(25.0, 70.0, length(v));
       // Piedra tallada: caras planas (como las losas de la referencia), no
       // un huevo liso; encima, el relieve de vetas y grietas.
-      n = normalize(mix(n, flat_n, 0.75));
-      n = Bump(n, v, StoneHeight(q, up_here), 0.25 * near);
+      cave_wall = 1.0 - smoothstep(0.56, 0.59, vc.a);
+      n = normalize(mix(n, flat_n, 0.75 + 0.25 * cave_wall));
+      // En la cueva, sin relieve ni grietas pintadas: con la luz de frente
+      // se veían como gusanos oscuros; las caras planas ya la tallan.
+      n = Bump(n, v, StoneHeight(q, up_here), 0.25 * near * (1.0 - cave_wall));
       if (dot(n, v) > 0.0) n = -n;
-      albedo = Stone(vc.rgb, q, up_here, n, length(v));
+      albedo = Stone(vc.rgb, q, up_here, n, length(v) + 90.0 * cave_wall);
       albedo = mix(albedo, vc.rgb * 0.85, material_params.cel_flat * 0.7);
     } else {
       albedo = Bark(vc.rgb, pattern_position, up_here);
@@ -559,6 +565,10 @@ fragment {
     // velo neutro para que la sombra conserve el color propio (una roca
     // en sombra es gris azulada, no negra).
     vec3 fill = albedo * (ambient * (0.46 - 0.32 * lit) + vec3(0.08) * (1.0 - lit));
+    // En la cueva no hay sol que marque las caras: cada faceta se aclara
+    // u oscurece según mira hacia el ojo (como una linterna), y la roca
+    // se lee tallada.
+    fill *= mix(1.0, 0.45 + 0.85 * max(dot(n, normalize(-v)), 0.0), cave_wall);
     // Borde de luz en los contornos (colinas y crestas recortadas contra
     // el cielo), más fuerte del lado del sol.
     vec3 to_eye = normalize(-v);

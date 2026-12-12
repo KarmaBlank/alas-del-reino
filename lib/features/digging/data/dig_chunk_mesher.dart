@@ -238,14 +238,10 @@ DigChunkMesh buildDigChunk(
     final m = DigOres.refine(seed, m0, added, w.x, w.y, w.z, -above,
         cave: cave ? 1 : 0);
     var (cr, cg, cb) = _color(m, g.color, above, added, dug);
-    // En la pared de una cueva la mena asoma en puntos chicos (§15.3):
-    // fuera de ellos, piedra con un dejo de su color.
+    // En la pared de una cueva la mena asoma en puntos aislados (§15.3):
+    // fuera de ellos, piedra.
     if (cave && dug > 0 && m != m0 && !DigOres.wallSpeck(w.x, w.y, w.z)) {
-      final (sr, sg, sb) = _color(m0, g.color, above, added, dug);
-      const k = DigOres.wallTint;
-      cr = sr + (cr - sr) * k;
-      cg = sg + (cg - sg) * k;
-      cb = sb + (cb - sb) * k;
+      (cr, cg, cb) = _color(m0, g.color, above, added, dug);
     }
     // Y la piedra de la pared varía de tono: se lee como roca (§15.3).
     if (cave && dug > 0 && m0 == DigMaterial.stone) {
@@ -258,7 +254,11 @@ DigChunkMesh buildDigChunk(
       ..[k * 4] = cr
       ..[k * 4 + 1] = cg
       ..[k * 4 + 2] = cb
-      ..[k * 4 + 3] = 1;
+      // La pared de una cueva va por la piedra tallada de `terrain.fmat`
+      // (alfa 0,55; las rocas de la escenografía van con 0,6): caras
+      // planas que se marcan aun sin sol, vetas y grietas; con el alfa 1
+      // del suelo se veía lisa (§15.3).
+      ..[k * 4 + 3] = cave && dug >= 0.25 ? 0.55 : 1;
     uv
       ..[k * 2] = 0
       ..[k * 2 + 1] = 10; // terreno sin copas (`scenery_v2.md` §19)

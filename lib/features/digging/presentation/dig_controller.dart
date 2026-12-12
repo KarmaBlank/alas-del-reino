@@ -21,6 +21,7 @@ import '../../resources/presentation/particles.dart';
 import '../../scenery/domain/scenery_presence.dart';
 import '../../scenery/presentation/scenery_renderer.dart';
 import '../../world/presentation/world_game.dart';
+import '../data/cavern_meshes.dart';
 import '../data/dig_base.dart';
 import '../data/dig_cave_job.dart';
 import '../data/dig_chunk_mesher.dart';
