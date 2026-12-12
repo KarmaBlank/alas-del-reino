@@ -786,8 +786,31 @@ La sala del fondo de cada cueva (§13) es una **caverna**:
   al pie del cuadro; anota cuántos descarta y por qué. En una sala de
   3,6 u de alto, con 50° de alto de cámara, arriba entra la pared de
   enfrente y no el techo. Aprobada así con `cueva_v26` (2026-12-12).
-  **Pendiente de pulir:** el borde de la poza se lee como un disco
-  cortado contra la roca.
+- **La orilla de la poza** (2026-12-12, tras v0.5.1: «se ve como un
+  disco recortado»): el disco llega a 1,1 × donde el agua toca la roca
+  (`CavernDecor.poolReach`) y `cave_pool.fmat` lo adelgaza hasta nada
+  en una franja de 0,3 del radio que termina en 0,77–0,91 del radio,
+  según una orilla torcida (tres senos de 3, 5 y 11 vueltas con fase por
+  sala): el corte con la piedra queda casi transparente y lo poco hondo,
+  más claro. Antes se fundía en el último 10 % y se leía el círculo.
+- **El tirón al llegar a un lugar nuevo** (80–130 ms tras v0.5.1). La
+  foto mide ahora también al entrar a la caverna, quieto en la
+  superficie y en un recorrido de 40 s a 12 u/s: cada cuadro de más de
+  33 ms con las partes de picar, las cuevas puestas, las plantas de
+  cueva, los trozos mostrados y las del cuadro del juego
+  (`WorldGame.lastLaps`: tick, render, compilaciones de pipeline), y por
+  tramo el peor build y raster de Flutter, la criatura más cara de
+  armar, el repoblado más caro y el cuadro de combate más caro. **Las
+  cuevas no lo causan:** ponerlas tarda ≤ 1 ms, sus plantas ≤ 0,7 ms y
+  los trozos mostrados < 1 ms. Lo causaban las criaturas: al llegar se
+  armaban todas en un cuadro (ahora en cola, ≥ 1 por cuadro con 3 ms
+  de presupuesto, `CreatureController._drainSpawns`) y el repoblado de
+  cada 2 s preguntaba el hábitat de todas las ranuras cercanas (15–31
+  ms; ahora con caché por dirección en `FlightCreatureWorld`). El
+  resto del tiempo de los cuadros lentos tras un salto es del hilo de UI
+  fuera del tick y del render (el raster no pasa de 15 ms): mallas que
+  llegan de los isolates (terreno, escenario, criaturas) o el GC; falta
+  un perfil con timeline para repartirlo.
 - **Rendimiento.** Se arma a menos de 60 u (una sala por medio
   segundo) y se suelta a 75 u: 2 draws por sala con poza (la poza y la
   cascada con su niebla), con 1–2 salas a la vez cerca. Las flores van

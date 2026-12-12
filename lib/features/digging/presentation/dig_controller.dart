@@ -1,7 +1,9 @@
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:ui' show FrameTiming;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:flutter_scene/scene.dart' hide ParticleSystem;
 import 'package:vector_math/vector_math.dart' as vm;
 
@@ -10,7 +12,9 @@ import '../../audio/domain/sfx_rules.dart' show SfxKind;
 import '../../audio/presentation/game_sounds.dart';
 import '../../camp/data/camp_store.dart';
 import '../../camp/presentation/camp_controller.dart';
+import '../../combat/presentation/combat_controller.dart';
 import '../../coop/presentation/coop_controller.dart';
+import '../../creatures/presentation/creature_controller.dart';
 import '../../flight/domain/flight_state.dart';
 import '../../inventory/domain/inventory.dart';
 import '../../inventory/domain/item_catalog.dart';
@@ -1125,7 +1129,18 @@ class DigController {
     });
   }
 
+  /// Cuánto tardó el último [_setCaves] (µs) y cuántas veces corrió: la
+  /// foto de la cueva los anota al recorrer (`picar.md` §5).
+  int lastSetCavesUs = 0, setCavesCount = 0;
+
   void _setCaves(Set<(int, int, int)> regions) {
+    final sw = Stopwatch()..start();
+    _setCavesNow(regions);
+    lastSetCavesUs = sw.elapsedMicroseconds;
+    setCavesCount++;
+  }
+
+  void _setCavesNow(Set<(int, int, int)> regions) {
     _caveRegions = regions;
     // En orden de región: igual en todas las máquinas.
     final sorted = regions.toList()
@@ -1321,7 +1336,18 @@ class DigController {
         (has(a, b + 1) ? DigSides.highJ : 0);
   }
 
+  /// Trozos mostrados y su tiempo (µs) acumulados: la foto de la cueva
+  /// mira cuánto suben en un cuadro lento (`picar.md` §5).
+  int showCount = 0, showUs = 0;
+
   void _show(_Chunk c, DigChunkMesh m) {
+    final sw = Stopwatch()..start();
+    _showNow(c, m);
+    showUs += sw.elapsedMicroseconds;
+    showCount++;
+  }
+
+  void _showNow(_Chunk c, DigChunkMesh m) {
     final material = game.terrain?.material;
     if (material == null) {
       c.stale = true;

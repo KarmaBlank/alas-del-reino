@@ -2041,7 +2041,14 @@ subió a 0,74–0,97 ms p95 (antes 0,36). Meta: ≤ 0,5 ms p95. Reglas:
   quietos no se tocan; como mucho **un** rearmado de malla de cría por
   segundo (si a otra le toca, espera al siguiente).
 - El hábitat (bioma y cultura) se pide solo al repoblar (cada 2 s) y
-  queda en caché por punto: nada por cuadro.
+  queda en caché por punto: nada por cuadro. Desde 2026-12-12 también el
+  hábitat entero (suelo, agua, altura; antes solo bioma y cultura): el
+  repoblado costaba 15–31 ms en un cuadro (`picar.md` §15.3, el tirón al
+  llegar a un lugar nuevo).
+- **Aparecer de a poco**: las que el repoblado agrega van a una cola y se
+  arman al menos 1 por cuadro, con 3 ms de presupuesto
+  (`spawnBudgetMs`); antes se armaban todas en el mismo cuadro al llegar
+  a un lugar nuevo.
 - Prueba: `body_cost_test.dart` (reparto de pasos y p95 del cuerpo con
   la selección de LOD real: 30 criaturas variadas, ~16 pasos por cuadro,
   ~0,3 ms p95 en el JIT de pruebas).

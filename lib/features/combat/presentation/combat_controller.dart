@@ -113,7 +113,10 @@ class CombatController implements DuelHost {
     final previous = game.onCreatureFrame;
     game.onCreatureFrame = (dt) {
       previous?.call(dt);
+      final sw = Stopwatch()..start();
       _frame(dt);
+      final us = sw.elapsedMicroseconds;
+      if (us > worstFrameUs) worstFrameUs = us;
     };
     final prevGame = coop.onGame;
     coop.onGame = (from, data) {
@@ -130,6 +133,10 @@ class CombatController implements DuelHost {
     camp.worldExtra('flechas', save: _lodgedJson, load: _loadLodged);
     _load();
   }
+
+  /// El cuadro de combate más caro desde que se puso en 0 (µs; la foto
+  /// de la cueva lo anota, `picar.md` §5).
+  int worstFrameUs = 0;
 
   final WorldGame game;
   final CoopController coop;

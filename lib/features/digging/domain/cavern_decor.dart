@@ -40,6 +40,11 @@ class CavernDecor {
   /// no se la veía entera).
   static const poolLevel = 0.1;
 
+  /// El disco de la poza llega a esto × donde el agua toca la roca: la
+  /// orilla se funde antes (`cave_pool.fmat`) y el corte con la piedra
+  /// queda casi transparente (con 1,04 se leía un disco recortado).
+  static const poolReach = 1.1;
+
   /// La cascada cae del techo a esta distancia del eje (× el ancho):
   /// adentro de la poza, cerca de su orilla.
   static const fallAcross = 0.36;
@@ -135,7 +140,7 @@ class CavernDecor {
     var width = 0.0;
     if (hasPool) {
       final level = poolLevel * tall;
-      pool = (center: bottom + up * level, radius: wall(level) * 1.04);
+      pool = (center: bottom + up * level, radius: wall(level) * poolReach);
       // La cascada cae a plomo desde una grieta del techo hasta la poza,
       // cerca de su orilla (en una sala de 4 u, ~6,6 u de caída).
       final out = _out(r.nextDouble() * 2 * math.pi, e1, e2, entrance);

@@ -7,7 +7,8 @@
 //
 // La malla (`CavernMeshes.pool`): uv = el punto en el plano de la poza
 // (u); color r = radio / 8, g y b = el pie de la cascada (/ 16 + ½),
-// a = distancia al centro / radio.
+// a = distancia al centro / radio. El disco sigue un 10 % bajo la roca
+// (CavernDecor.poolReach): la orilla se funde antes.
 material {
   name: "CavePool",
   shading_model: unlit,
@@ -26,6 +27,7 @@ material {
     { type: vec2, name: pool_uv },
     { type: vec2, name: pool_foot },
     { type: float, name: pool_rho },
+    { type: float, name: pool_r },
   ],
 }
 
@@ -34,6 +36,7 @@ vertex {
     pool_uv = vertex.uv;
     pool_foot = (vertex.color.gb - 0.5) * 16.0;
     pool_rho = vertex.color.a;
+    pool_r = vertex.color.r * 8.0;
   }
 }
 
@@ -78,8 +81,22 @@ fragment {
     float alpha = mix(0.3, 0.8, fres);
     alpha = max(alpha, foam * 0.85);
     alpha = max(alpha, ring * 0.5);
-    // La orilla se funde con la piedra.
-    alpha *= 1.0 - smoothstep(0.9, 1.0, pool_rho);
+    // La orilla se funde con la piedra (`picar.md` §15.3): el agua se
+    // adelgaza hasta nada en una franja ancha, con la orilla torcida (no
+    // un círculo) y antes de tocar la roca; el disco sigue un poco bajo
+    // la piedra, así el corte con la roca queda casi transparente. Antes
+    // se fundía en el último 10 % y se leía como un disco recortado.
+    float ang = atan(q.y, q.x);
+    float seed = pool_r * 7.3;
+    float wob = 0.5 * sin(3.0 * ang + seed) +
+                0.3 * sin(5.0 * ang + seed * 1.7) +
+                0.2 * sin(11.0 * ang + seed * 2.3);
+    float rr = length(q) / max(pool_r, 0.01);
+    float shore = 0.84 + 0.07 * wob;
+    float thin = smoothstep(shore - 0.3, shore, rr);
+    alpha *= 1.0 - thin;
+    // Lo poco hondo, más claro (se ve la roca debajo).
+    col = mix(col, shallow * 1.4, thin * 0.5);
     material.base_color = vec4(col, alpha * material_params.fade);
   }
 }
