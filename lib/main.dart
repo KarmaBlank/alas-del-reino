@@ -1,8 +1,10 @@
+import 'dart:async' show unawaited;
 import 'dart:io' show exit;
 
 import 'package:flutter/widgets.dart';
 
 import 'app/app.dart';
+import 'app/native_loading.dart';
 import 'core/session/paused_features.dart';
 import 'core/session/test_mode.dart';
 import 'core/session/test_sandbox.dart';
@@ -455,5 +457,9 @@ Future<void> main(List<String> args) async {
   if (hour >= 0 && hour + 1 < args.length) {
     WorldGame.startHour = double.tryParse(args[hour + 1]);
   }
-  runApp(AlasDelReinoApp(voxelLab: args.contains('--parcela')));
+  final voxelLab = args.contains('--parcela');
+  runApp(AlasDelReinoApp(voxelLab: voxelLab));
+  // `--parcela` no carga el planeta: muestra su ventana enseguida (la de
+  // carga del runner espera el aviso, `rendimiento.md` §7.0.1).
+  if (voxelLab) unawaited(NativeLoading.ready());
 }

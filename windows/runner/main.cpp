@@ -2,7 +2,11 @@
 #include <flutter/flutter_view_controller.h>
 #include <windows.h>
 
+#include <string>
+
 #include "flutter_window.h"
+#include "loading_window.h"
+#include "resource.h"
 #include "utils.h"
 
 int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
@@ -23,10 +27,23 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
 
   std::vector<std::string> command_line_arguments =
       GetCommandLineArguments();
+  // La ventana de carga en su propio hilo (`rendimiento.md` §7.0.1), salvo
+  // con `--sin-ventana-carga` (como antes, para comparar).
+  // `--tiempos-carga <archivo>`: el tiempo de cada cuadro de su animación.
+  bool loading_window = true;
+  std::wstring loading_log;
+  for (size_t i = 0; i < command_line_arguments.size(); i++) {
+    const std::string& a = command_line_arguments[i];
+    if (a == "--sin-ventana-carga") loading_window = false;
+    if (a == "--tiempos-carga" && i + 1 < command_line_arguments.size()) {
+      loading_log = Utf16FromUtf8(command_line_arguments[i + 1]);
+    }
+  }
 
   project.set_dart_entrypoint_arguments(std::move(command_line_arguments));
 
   FlutterWindow window(project);
+  window.set_wait_for_ready(loading_window);
   Win32Window::Point origin(10, 10);
   // Compilaciones de prueba (el exe corre desde `build\windows\`): abren en
   // un monitor que no sea el principal, si hay, para no tapar al dueño. El
@@ -54,6 +71,14 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   Win32Window::Size size(1280, 720);
   if (!window.Create(L"Worldloom", origin, size)) {
     return EXIT_FAILURE;
+  }
+  if (loading_window) {
+    RECT rect;
+    ::GetWindowRect(window.GetHandle(), &rect);
+    LoadingWindow::Start(
+        rect, L"Worldloom",
+        ::LoadIcon(::GetModuleHandle(nullptr), MAKEINTRESOURCE(IDI_APP_ICON)),
+        loading_log);
   }
   window.SetQuitOnClose(true);
 

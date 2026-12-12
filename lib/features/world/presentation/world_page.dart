@@ -10,6 +10,7 @@ import 'package:flutter_scene/scene.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
+import '../../../app/native_loading.dart';
 import '../../../core/ui/ui_components.dart';
 import '../../../core/ui/ui_tokens.dart';
 import '../../colossi/domain/protected_zones.dart';
@@ -855,7 +856,12 @@ class _WorldPageState extends State<WorldPage> {
     _start();
   }
 
+  /// La etapa de la carga, también a la ventana de carga del runner.
+  void _sendStage() => NativeLoading.stage(_game.loadStage.value);
+
   Future<void> _start() async {
+    _game.loadStage.addListener(_sendStage);
+    _sendStage();
     try {
       await _game.init();
       await _game.loadPlanet(const PlanetConfig(seed: 42));
@@ -864,7 +870,11 @@ class _WorldPageState extends State<WorldPage> {
         File('perf_carga.json').writeAsStringSync(jsonEncode(_game.loadTimes));
         exit(0);
       }
+      _game.loadStage.removeListener(_sendStage);
       if (mounted) setState(() => _ready = true);
+      // Cargó: la ventana del juego aparece y la de carga se funde
+      // (`rendimiento.md` §7.0.1).
+      await NativeLoading.ready();
       if (CoopController.autoCreate) await _coop.createRoom();
       final join = CoopController.autoJoin;
       if (join != null) await _coop.joinRoom(join);
@@ -874,6 +884,7 @@ class _WorldPageState extends State<WorldPage> {
       }
     } catch (e, st) {
       if (mounted) setState(() => _error = '$e\n$st');
+      await NativeLoading.ready();
     }
   }
 

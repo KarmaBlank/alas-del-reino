@@ -814,7 +814,8 @@ class WorldGame {
     await _landmarks?.load(_cameraPosition);
     _loadStep('puntos de interes');
     loadStage.value =
-        'Preparando los gráficos…\n(cada vez que se abre el juego, ~15 s)';
+        'Preparando los gráficos…\n(tarda menos de un minuto; la primera vez, '
+        'un poco más)';
     _thermals = thermals;
     thermals.root.visible = mode.value == ViewMode.flight;
     scene

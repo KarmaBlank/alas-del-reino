@@ -206,6 +206,61 @@ Segunda ronda (v0.1.12):
   - pedir al motor un caché de programas de ANGLE (blob cache) entre
     aperturas.
 
+### 7.0.1 La ventana de carga en su propio hilo (v0.5.2)
+
+El dueño vio «(No responde)» al abrir la v0.5.1. En Windows, Flutter
+corre Dart y el bucle de mensajes de la ventana en **el mismo hilo**, y
+un solo shader no se puede partir: compilado en frío (primera vez
+después de instalar o actualizar) el del terreno tarda varios segundos
+seguidos. Pasados ~5 s sin atender mensajes, Windows reemplaza la
+ventana por un fantasma «No responde». Medido en frío (`--solo-carga`,
+carpeta nueva y cachés de atlas e impostores borrados), la ventana dejó
+de responder 7,3 s, 6,7 s, 8,7 s y 10,8 s seguidos, y la animación de
+carga quedaba congelada todo ese rato.
+
+Lo que el dueño pidió: la animación de carga fluida **siempre**
+(60 FPS, peor cuadro < 33 ms) y nunca «No responde». Como la
+compilación no se puede sacar del hilo de Flutter, lo que sale es la
+animación:
+
+- **El runner abre una ventana de carga nativa** (`windows/runner/
+  loading_window.cpp`) en **su propio hilo**, con su propio bucle de
+  mensajes, dibujada con GDI+ al ritmo del monitor (`DwmFlush`) y con
+  prioridad alta: el título y unos hilos de telar que ondulan con una
+  lanzadera que los cruza. El fondo (cielo, título) se arma una vez por
+  tamaño, y la etapa solo al cambiar; cada cuadro dibuja solo los hilos.
+- **La ventana del juego queda oculta** mientras carga (una ventana
+  oculta no se marca «No responde»). Flutter sigue dibujando en ella, así
+  que el precalentamiento de shaders funciona igual.
+- Dart habla con el runner por el canal `worldloom/carga`
+  (`lib/app/native_loading.dart`): `etapa` (el texto de `loadStage`) y
+  `listo`. Antes de `listo` espera, todavía oculto, 10 cuadros seguidos
+  de menos de 40 ms (hasta 6 s como mucho): los primeros cuadros de la
+  escena compilan lo que faltaba.
+- Con `listo`, la ventana del juego aparece justo debajo de la de carga
+  y en su lugar (si la movieron), y la de carga se funde en 0,35 s.
+  También avisa ante un error de carga, y enseguida con `--parcela`. Si
+  el aviso nunca llega, el juego se muestra solo a los 5 min.
+- Cerrar la ventana de carga cierra el juego (no hay nada que guardar
+  todavía).
+- `--sin-ventana-carga`: como antes, para comparar.
+  `--tiempos-carga <archivo>`: anota el tiempo de cada cuadro de la
+  animación (JSON) para medirla.
+
+Medido en frío con la sonda (`SendMessageTimeout` a la ventana visible
+cada pocos ms, `IsHungAppWindow` cada 0,1 s), en release:
+
+| | antes (v0.5.1) | después |
+|---|---|---|
+| ventana «No responde» | 4 tramos, hasta 10,8 s | nunca |
+| peor espera de la ventana visible | 10 767 ms | 31 ms |
+| animación de carga | congelada en cada shader | 60,0 FPS, peor cuadro 25 ms |
+| carga hasta jugar | ~58 s | ~59 s (igual: lo que cambia es que nunca se traba) |
+
+Ojo al medir: capturar la pantalla mientras tanto (la sonda lo hacía cada 2 s) le cuesta
+un cuadro al compositor y aparecen cuadros sueltos de ~35 ms; sin capturas, 0 cuadros
+de más de 33 ms en 3427.
+
 ## 7.1 Principios (pedido del dueño: «como Nintendo»)
 
 - **No calcular lo que no se ve**: el reflejo plano solo cuando hay agua
