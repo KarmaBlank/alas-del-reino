@@ -2616,6 +2616,12 @@ vean**. Todo con los tokens y componentes de `ui.md` (R1–R11).
   bayas». El aviso de «Códice: conoces …» ya la dice.
 - Al darle la favorita, además del aviso de arriba, flota sobre ella un
   **«¡Le encanta!»** grande (título, 26 px) 1,8 s, con fundido.
+- **A quién va la comida** (`FoodClick`, 2026-12-12): a la salvaje más
+  cercana a < 8 u del borde de su cuerpo. A pie, la compañera de afuera
+  se la lleva solo si está a < 3 u y más cerca que la salvaje (§17.4).
+  **Montado** en la compañera, la comida va a la salvaje si hay alguna a
+  tiro; la montura la come solo si no hay ninguna (antes, como la
+  montura siempre está a < 3 u del jinete, se la comía ella).
 
 ### 17.10.5 Acariciar
 
@@ -2638,6 +2644,13 @@ vean**. Todo con los tokens y componentes de `ui.md` (R1–R11).
   tierra; fotos del aviso, de los corazones subiendo, de cuando te mira,
   de cuando se aparta, de acariciarla, de darle la favorita («¡Le
   encanta!»), del Códice con la favorita y de domarla con H.
+- `food_click_test.dart`: bayas o pez en la mano fuera de pelea → el
+  clic da de comer (en pelea sigue siendo de la pelea); a quién va a
+  pie, nadando junto a una acuática y montado; y que sube la confianza.
+- `--foto-comida-clic <carpeta>`: el clic de verdad (combate y luego la
+  mano, como la página): bayas al Colafarol a pie en un llano y un pez a
+  una acuática nadando a su lado; mide la confianza antes y después, que
+  no empiece pelea y que se gaste una.
 
 ## 18. Criaturas y agua (Aprobado, 2026-12-07)
 

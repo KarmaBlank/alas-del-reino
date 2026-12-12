@@ -12,6 +12,7 @@ import '../../cooking/domain/cooking.dart';
 import '../../coop/presentation/coop_controller.dart';
 import '../../creatures/domain/creature_family.dart' show Food;
 import '../../creatures/domain/creature_genome.dart' show mixSeed;
+import '../../creatures/domain/food_click.dart';
 import '../../creatures/domain/sight_line.dart';
 import '../../fishing/domain/breath.dart';
 import '../../fishing/domain/cast_guide.dart';
@@ -380,10 +381,8 @@ class WildController {
       return true;
     }
     // Pez crudo o bayas: si hay una criatura salvaje cerca, se le da.
-    if ((FishCatalog.isFish(hand.id) || hand.id == Items.baya) &&
-        (offerToCreature?.call(
-                hand.id == Items.baya ? Food.berries : Food.fish) ??
-            false)) {
+    final food = FoodClick.of(hand.id);
+    if (food != null && (offerToCreature?.call(food) ?? false)) {
       camp.spend({hand.id: 1});
       return true;
     }

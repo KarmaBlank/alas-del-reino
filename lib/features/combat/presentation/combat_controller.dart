@@ -21,7 +21,7 @@ import '../../creatures/domain/creature_genome.dart';
 import '../../creatures/presentation/creature_controller.dart';
 import '../../villages/domain/duel.dart';
 import '../../farm/domain/farm_items.dart';
-import '../../fishing/domain/fish_catalog.dart';
+import '../../creatures/domain/food_click.dart';
 import '../../inventory/domain/item_catalog.dart';
 import '../../planet/domain/biome.dart';
 import '../../vegetation/data/grass_patch_builder.dart' show grassiness;
@@ -109,6 +109,7 @@ class _Fight {
 /// engancha al cuadro de las criaturas.
 class CombatController implements DuelHost {
   CombatController(this.game, this.coop, this.creatures, this.camp) {
+    live = this;
     final previous = game.onCreatureFrame;
     game.onCreatureFrame = (dt) {
       previous?.call(dt);
@@ -308,6 +309,9 @@ class CombatController implements DuelHost {
   /// Metas de los cuerpos en pelea (una por criatura, se reusan).
   final Map<String, CombatDrive> _drives = {};
 
+  /// El de la partida (para las fotos con `--prueba`).
+  static CombatController? live;
+
   /// `--medir`: sin peleas (§2), para medir siempre lo mismo.
   static bool get _peaceful => WorldGame.autopilot;
 
@@ -503,11 +507,7 @@ class CombatController implements DuelHost {
     // criatura de al lado (`criaturas.md` §17.10), nunca le pega. Antes
     // la pelea tomaba el clic si había una salvaje cerca (queja del
     // dueño 2026-12-12).
-    if (_mine == null &&
-        held != null &&
-        (held == Items.baya || FishCatalog.isFish(held))) {
-      return false;
-    }
+    if (FoodClick.feeds(held, inFight: _mine != null)) return false;
     if (_mountFights) {
       final reach = _basicReach + 1;
       if (_mine == null && _candidates(_mountPos, reach).isEmpty) {

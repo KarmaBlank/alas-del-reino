@@ -59,6 +59,7 @@ import '../../combat/presentation/arrow_photo.dart';
 import '../../combat/presentation/bow_photo.dart';
 import '../../combat/presentation/spell_photo.dart';
 import '../../combat/presentation/combat_controller.dart';
+import '../../combat/presentation/comida_clic_photo.dart';
 import '../../combat/presentation/combat_hud.dart';
 import '../../villages/presentation/village_controller.dart';
 import '../../villages/presentation/village_view.dart';
@@ -394,6 +395,7 @@ class _WorldPageState extends State<WorldPage> {
       RockPhoto.dir != null ||
       TalaPhoto.dir != null ||
       DomaPhoto.dir != null ||
+      ComidaClicPhoto.on != null ||
       PiedraPhoto.dir != null ||
       FloraPhoto.dir != null ||
       NadoPhoto.dir != null ||

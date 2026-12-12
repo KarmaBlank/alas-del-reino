@@ -25,6 +25,7 @@ import '../domain/companion_wheel.dart';
 import '../domain/creature_brain.dart';
 import '../domain/air_bubble.dart';
 import '../domain/creature_family.dart';
+import '../domain/food_click.dart';
 import '../domain/creature_flight.dart';
 import '../domain/creature_genome.dart';
 import '../../../core/session/test_mode.dart';
@@ -891,23 +892,22 @@ class CreatureController {
   /// una baya, una fruta o un pez. Devuelve si alguna la comió.
   bool offerFood(Food food) {
     final me = game.localState.rider.position;
-    _Live? best;
-    var bd = TrustRules.feedReach;
-    for (final l in _live.values) {
-      if (l.leaving) continue;
-      final d = _gapTo(l, me);
-      if (d < bd) {
-        bd = d;
-        best = l;
-      }
-    }
-    // La compañera de afuera, si está más cerca (§17.4).
+    final wilds = [
+      for (final l in _live.values)
+        if (!l.leaving) l,
+    ];
+    // La compañera de afuera, si está más cerca (§17.4); montado es la
+    // montura y la salvaje va primero (§17.10.4).
     final pal = _companion;
     final mine = party.out;
-    if (pal != null &&
-        mine != null &&
-        !pal.leaving &&
-        pal.body.center.distanceTo(me) < math.min(bd, 3.0)) {
+    final palOut = pal != null && mine != null && !pal.leaving;
+    final pick = FoodClick.target(
+      [for (final l in wilds) _gapTo(l, me)],
+      companionDistance: palOut ? pal.body.center.distanceTo(me) : null,
+      riding: _riding,
+    );
+    final best = pick == null || pick < 0 ? null : wilds[pick];
+    if (pick == -1 && palOut) {
       final gain = BondRules.feed(mine, food, sinceLast: _clock - _palFedAt);
       if (gain <= 0) return false;
       _palFedAt = _clock;

@@ -33,6 +33,7 @@ import 'features/scenery/presentation/obstacle_debug_view.dart';
 import 'features/scenery/presentation/rock_photo.dart';
 import 'features/scenery/presentation/slab_photo.dart';
 import 'features/sky/presentation/cloud_photo.dart';
+import 'features/combat/presentation/comida_clic_photo.dart';
 import 'features/sky/presentation/cloud_renderer.dart';
 import 'features/weather/presentation/wind_photo.dart';
 import 'features/sky/presentation/sky_photo.dart';
@@ -221,6 +222,14 @@ Future<void> main(List<String> args) async {
     DomaClaraPhoto.on = true;
     TestMode.on = true;
     DomaPhoto.start();
+  }
+  // `--foto-comida-clic <carpeta>`: bayas en tierra y un pez nadando con el
+  // clic de verdad; sube la confianza y no hay pelea (§17.10.4).
+  final comida = args.indexOf('--foto-comida-clic');
+  if (comida >= 0 && comida + 1 < args.length) {
+    ComidaClicPhoto.on = args[comida + 1];
+    TestMode.on = true;
+    ComidaClicPhoto.start();
   }
   // `--foto-nado <carpeta>`: flotar, bucear a pie, el oxígeno y el pez a
   // mano (`pesca_y_cocina.md` §5.2–§5.5, §11).
