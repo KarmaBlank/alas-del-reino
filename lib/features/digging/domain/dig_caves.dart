@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:vector_math/vector_math.dart';
 
+import 'cavern_decor.dart';
+import 'dig_materials.dart';
 import 'dig_ops.dart';
 import 'voxel_grid.dart';
 
@@ -59,6 +61,10 @@ abstract final class DigCaves {
   /// achicada hasta [chamberScale] para que quepa entre la roca dura y un
   /// techo de 0,6 R bajo el suelo más bajo de encima.
   static const hallScale = 2.5;
+
+  /// La caverna se busca de al menos este radio (u) donde quepa entre la
+  /// roca dura y el techo (`picar.md` §15.3: el dueño pidió cavernas).
+  static const hallWant = 5.4;
 
   /// Sobre el nivel del mar: el fondo a más de esto (u).
   static const seaGap = 1.5;
@@ -137,13 +143,23 @@ abstract final class DigCaves {
     // La caverna amplia: tan grande como quepa (hasta hallScale) con el
     // techo a 0,6 R bajo el suelo de encima y el fondo sobre la roca dura
     // y el mar, medidos en el centro y en 16 puntos alrededor.
-    final fit = _hallFit(chamberC, main.$2, radius, ground, sea);
+    // Primero la grande (hallWant); si no cabe, la de 2,5 × el túnel (con
+    // los puntos medidos más cerca, cabe más seguido): la mayor de las dos.
+    final wide = _hallFit(chamberC, main.$2, radius, ground, sea, hallWant);
+    final usual = _hallFit(
+        chamberC, main.$2, radius, ground, sea, radius * hallScale);
+    final fit = wide == null || (usual != null && usual.$1 > wide.$1)
+        ? usual
+        : wide;
     var chamber = chamberC;
     var chamberR = radius * chamberScale;
     if (fit != null && fit.$1 >= chamberR) {
       chamberR = fit.$1;
       chamber = chamberC.normalized() * cLen.clamp(fit.$2, fit.$3);
-      ops.add(DigOp.carve(chamber, radius: chamberR));
+      final hall = DigOp.carve(chamber, radius: chamberR);
+      ops
+        ..add(hall)
+        ..addAll(hallShape(hall, -main.$2));
     } else {
       // La sala chica de antes, si cabe sobre la roca dura y el mar.
       final cg = _highGround(chamberC, main.$2, chamberR, ground);
@@ -270,8 +286,7 @@ abstract final class DigCaves {
   /// 0,7 y 1) la esfera sube y baja √(1 − f²)·R: su techo, a 0,6 [r] bajo
   /// el suelo de ese punto; su fondo, sobre la roca dura y el mar.
   static (double, double, double)? _hallFit(Vector3 c, Vector3 heading,
-      double r, double Function(Vector3) ground, double sea) {
-    final wantR = r * hallScale;
+      double r, double Function(Vector3) ground, double sea, double wantR) {
     final up = c.normalized();
     final side = up.cross(heading)..normalize();
     // (suelo, k = √(1 − f²)) de cada punto.
@@ -313,6 +328,71 @@ abstract final class DigCaves {
     if (lo > hi + 1e-9) return null;
     return (best, lo, math.max(lo, hi));
   }
+
+  /// Lo que deja la caverna [hall] irregular (`picar.md` §15.3): una
+  /// esfera sola se leía perfecta. Lóbulos que abren la pared hacia afuera
+  /// (4–6, de 0,4 R hasta 1,9 u, a 0,8 R del eje y de −0,05 a +0,25 R de
+  /// alto: no tocan el piso de las flores), cúpulas en el techo (2–3, de
+  /// 0,38 R hasta 1,9 u, a 0,72–0,85 R de alto) y 1–2 columnas de roca
+  /// (sumas apiladas cada 0,6 u del piso al techo a 0,8 R del eje: gordas
+  /// donde tocan la roca y finas al medio). Nada de eso cerca de la
+  /// cascada (la de [CavernDecor.fallOut], enfrente de [entrance]) ni las
+  /// columnas delante de la entrada. Igual en todas las PCs.
+  static List<DigOp> hallShape(DigOp hall, Vector3 entrance) {
+    final big = hall.radius;
+    final c = hall.center;
+    final up = c.normalized();
+    final (e1, e2) = CavernDecor.axes(up);
+    final flat = (entrance - up * entrance.dot(up))..normalize();
+    final fall = CavernDecor.fallOut(hall, entrance: flat);
+    final rnd = math.Random(CavernDecor.hashOf(c) ^ 0x5DEECE66D);
+    Vector3 dir(double a) => e1 * math.cos(a) + e2 * math.sin(a);
+    double gap(Vector3 a, Vector3 b) => math.acos(a.dot(b).clamp(-1.0, 1.0));
+    bool nearFall(Vector3 d, double min) => fall != null && gap(d, fall) < min;
+    final out = <DigOp>[];
+    final small = math.min(hallLobeMax, 0.4 * big);
+    final lobes = 4 + rnd.nextInt(3);
+    final turn = rnd.nextDouble() * 2 * math.pi;
+    for (var k = 0; k < lobes; k++) {
+      final a = turn + (k + 0.3 * rnd.nextDouble()) * 2 * math.pi / lobes;
+      final h = (-0.05 + 0.3 * rnd.nextDouble()) * big;
+      if (nearFall(dir(a), 0.7)) continue;
+      out.add(DigOp.carve(c + dir(a) * (0.8 * big) + up * h,
+          radius: small * (0.8 + 0.2 * rnd.nextDouble())));
+    }
+    final domes = 2 + rnd.nextInt(2);
+    for (var k = 0; k < domes; k++) {
+      var a = rnd.nextDouble() * 2 * math.pi;
+      final rho = (0.15 + 0.3 * rnd.nextDouble()) * big;
+      final h = (0.72 + 0.13 * rnd.nextDouble()) * big;
+      // Del lado de la cascada no: al otro lado (su grieta sigue en roca).
+      if (nearFall(dir(a), 1.2)) a += math.pi;
+      out.add(DigOp.carve(c + dir(a) * rho + up * h,
+          radius: math.min(hallLobeMax, 0.38 * big)));
+    }
+    final columns = 1 + rnd.nextInt(2);
+    for (var k = 0, tries = 0; k < columns && tries < 12; tries++) {
+      final d = dir(rnd.nextDouble() * 2 * math.pi);
+      if (nearFall(d, 0.9) || gap(d, flat) < 0.8) continue;
+      final foot = c + d * (columnAcross * big);
+      final reach = math.sqrt(1 - columnAcross * columnAcross) * big;
+      for (var h = -reach; h <= reach + 1e-9; h += 0.6) {
+        out.add(DigOp(DigOpKind.add, foot.x + up.x * h, foot.y + up.y * h,
+            foot.z + up.z * h, columnRadius, columnAmount,
+            material: DigMaterial.stone));
+      }
+      k++;
+    }
+    return out;
+  }
+
+  /// Lóbulos y cúpulas de la caverna: nunca más que esto (u), así no se
+  /// confunden con una sala ([CavernDecor.hallFrom]).
+  static const hallLobeMax = 1.9;
+
+  /// Columnas: a esta fracción del radio desde el eje, de sumas de este
+  /// radio (u) y esta fuerza.
+  static const columnAcross = 0.8, columnRadius = 0.9, columnAmount = 10.0;
 
   static (Vector3, Vector3) _axes(Vector3 up) {
     final ref = up.y.abs() < 0.9 ? Vector3(0, 1, 0) : Vector3(1, 0, 0);

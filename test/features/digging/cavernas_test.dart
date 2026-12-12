@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:alas_del_reino/features/digging/data/cavern_meshes.dart';
 import 'package:alas_del_reino/features/digging/domain/cavern_decor.dart';
+import 'package:alas_del_reino/features/digging/domain/dig_caves.dart';
 import 'package:alas_del_reino/features/digging/domain/dig_ops.dart';
 import 'package:alas_del_reino/features/digging/domain/dig_ores.dart';
 import 'package:alas_del_reino/features/resources/data/cave_glow.dart';
@@ -26,6 +27,53 @@ void main() {
         ),
     ];
   }
+
+  test('la caverna no es una esfera: lóbulos, techo desigual y columnas '
+      'que no tapan la cascada ni pisan flores', () {
+    var columns = 0;
+    for (final h in halls(120)) {
+      final up = h.center.normalized();
+      final (e1, _) = CavernDecor.axes(up);
+      final entrance = e1;
+      final shape = DigCaves.hallShape(h, entrance);
+      expect(DigCaves.hallShape(h, entrance).length, shape.length);
+      final carves = shape.where((o) => o.kind == DigOpKind.carve).toList();
+      final adds = shape.where((o) => o.kind == DigOpKind.add).toList();
+      // Al menos 3 lóbulos o cúpulas, ninguno confundible con una sala.
+      expect(carves.length, greaterThanOrEqualTo(3));
+      for (final o in carves) {
+        expect(CavernDecor.isHall(o), isFalse);
+        expect(o.center.distanceTo(h.center), lessThan(h.radius * 1.4));
+      }
+      // Alguna cúpula sube el techo (desigual).
+      expect(
+          carves.any((o) =>
+              (o.center - h.center).dot(up) + o.radius > h.radius * 1.02),
+          isTrue);
+      if (adds.isNotEmpty) columns++;
+      final d = CavernDecor.of(h, entrance: entrance, shape: shape);
+      // La cascada cae por aire de la sala: ni en un lóbulo que la corte
+      // (salvo arriba, en la grieta) ni en una columna.
+      for (final p in d.fall.skip(2)) {
+        for (final o in adds) {
+          expect(p.distanceTo(o.center), greaterThan(o.radius * 0.8));
+        }
+      }
+      if (d.fall.isNotEmpty) {
+        // La grieta de arriba, en la roca: fuera de la sala y de su forma.
+        expect(d.fall.first.distanceTo(h.center), greaterThan(h.radius));
+        for (final o in carves) {
+          expect(d.fall.first.distanceTo(o.center), greaterThan(o.radius));
+        }
+      }
+      for (final f in d.flowers) {
+        for (final o in adds) {
+          expect(f.at.distanceTo(o.center), greaterThan(o.radius));
+        }
+      }
+    }
+    expect(columns, greaterThan(100));
+  });
 
   test('igual por semilla (el centro de la sala)', () {
     final h = halls(1).first;

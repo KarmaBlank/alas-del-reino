@@ -83,7 +83,41 @@ class CavernDecor {
   /// El adorno de la sala [hall]. Con [entrance] (de [entranceOf]) la
   /// cascada cae enfrente de la entrada (± [fallSpread]): se la ve al
   /// entrar, al otro lado de la sala. Las flores no dependen de ella.
-  static CavernDecor of(DigOp hall, {Vector3? entrance}) {
+  /// Hacia dónde cae la cascada de [hall] desde el eje (horizontal), o
+  /// null si la sala no tiene poza: lo mismo que usa [of], para que la
+  /// forma de la sala ([DigCaves.hallShape]) no la tape.
+  static Vector3? fallOut(DigOp hall, {Vector3? entrance}) {
+    final r = math.Random(hashOf(hall.center));
+    if (r.nextDouble() >= poolOdds) return null;
+    final (e1, e2) = axes(hall.center.normalized());
+    return _out(r.nextDouble() * 2 * math.pi, e1, e2, entrance);
+  }
+
+  static Vector3 _out(double a, Vector3 e1, Vector3 e2, Vector3? entrance) {
+    if (entrance == null) return e1 * math.cos(a) + e2 * math.sin(a);
+    // Enfrente de la entrada, corrida al azar hasta ± fallSpread.
+    final b = math.atan2(-entrance.dot(e2), -entrance.dot(e1)) +
+        (a / math.pi - 1) * fallSpread;
+    return e1 * math.cos(b) + e2 * math.sin(b);
+  }
+
+  /// Las operaciones de la forma de [hall] ([DigCaves.hallShape]): las que
+  /// le siguen en [natural] cerca de ella.
+  static List<DigOp> shapeOf(List<DigOp> natural, DigOp hall) {
+    final i = natural.indexOf(hall);
+    final out = <DigOp>[];
+    if (i < 0) return out;
+    final near = hall.radius * 1.4;
+    for (var k = i + 1; k < natural.length; k++) {
+      final o = natural[k];
+      if (isHall(o) || o.center.distanceTo(hall.center) > near) break;
+      out.add(o);
+    }
+    return out;
+  }
+
+  static CavernDecor of(DigOp hall,
+      {Vector3? entrance, List<DigOp> shape = const []}) {
     final r = math.Random(hashOf(hall.center));
     final c = hall.center;
     final big = hall.radius;
@@ -100,14 +134,7 @@ class CavernDecor {
       pool = (center: bottom + up * level, radius: wall(level) * 1.04);
       // La cascada cae a plomo desde una grieta del techo hasta la poza,
       // cerca de su orilla (en una sala de 4 u, ~6,6 u de caída).
-      final a = r.nextDouble() * 2 * math.pi;
-      var out = e1 * math.cos(a) + e2 * math.sin(a);
-      if (entrance != null) {
-        // Enfrente de la entrada, corrida al azar hasta ± fallSpread.
-        final b = math.atan2(-entrance.dot(e2), -entrance.dot(e1)) +
-            (a / math.pi - 1) * fallSpread;
-        out = e1 * math.cos(b) + e2 * math.sin(b);
-      }
+      final out = _out(r.nextDouble() * 2 * math.pi, e1, e2, entrance);
       width = minFallWidth + (maxFallWidth - minFallWidth) * r.nextDouble();
       const rows = 14;
       final across = fallAcross * big;
@@ -123,7 +150,12 @@ class CavernDecor {
     final flowers = <({Vector3 at, Vector3 up})>[];
     final inner = pool == null ? big * 0.2 : pool.radius * 1.1;
     final outer = big * 0.84;
-    for (var k = 0; k < n; k++) {
+    // Las columnas de la sala (sumas): ninguna flor adentro.
+    final columns = [
+      for (final o in shape)
+        if (o.kind == DigOpKind.add) o,
+    ];
+    for (var k = 0, tries = 0; k < n && tries < n * 4; tries++) {
       final a = r.nextDouble() * 2 * math.pi;
       final rho = inner + (outer - inner) * r.nextDouble();
       final h = big - math.sqrt(math.max(0.0, big * big - rho * rho));
@@ -131,7 +163,11 @@ class CavernDecor {
           bottom + up * h + (e1 * math.cos(a) + e2 * math.sin(a)) * rho;
       // Apenas hacia adentro (que el pie no quede en la piedra).
       final at = onWall + (c - onWall) * 0.02;
+      if (columns.any((o) => o.center.distanceTo(at) < o.radius + 0.3)) {
+        continue;
+      }
       flowers.add((at: at, up: (c - at)..normalize()));
+      k++;
     }
     return CavernDecor._(hall, pool, fall, width, flowers);
   }

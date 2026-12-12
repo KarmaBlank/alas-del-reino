@@ -252,24 +252,46 @@ class DigController {
     }
     if (probe) (_probeRun ??= _DigProbeRun(this)).tick(dt);
     if (cavePhotoDir != null) (_cavePhoto ??= _CavernPhotoRun(this)).tick(dt);
+    // Con la foto de la cueva se mide cada parte del cuadro (§5): si uno
+    // tarda, el log dice cuál.
+    final laps = cavePhotoDir == null ? null : (lastLaps..clear());
+    final sw = laps == null ? null : (Stopwatch()..start());
+    void lap(String name) {
+      if (sw == null) return;
+      laps![name] = sw.elapsedMicroseconds;
+      sw.reset();
+    }
+
     _updateCaves();
+    lap('cuevas');
     final o = _ops;
     if (o != null) caverns.update(dt, o, game.cameraPosition);
+    lap('cavernas');
     _updateCover();
+    lap('techo');
     _syncChunks();
+    lap('trozos');
     _updateHoles();
+    lap('hoyos');
     if (_grassDirty) {
       _grassDirty = false;
       game.grassTiles?.refreshHidden();
     }
+    lap('pasto');
     _stepGhost();
     _stepLevel();
     particles.update(dt, game.cameraPosition);
+    lap('resto');
     if (_dirty && _clock - _saveAt > 10) {
       _saveAt = _clock;
       _save();
     }
+    lap('guardar');
   }
+
+  /// Lo que tardó cada parte del último cuadro (µs; solo con la foto de
+  /// la cueva).
+  final Map<String, int> lastLaps = {};
 
   void _loadPlanet(int seed) {
     if (_seed != null && _dirty) _save();

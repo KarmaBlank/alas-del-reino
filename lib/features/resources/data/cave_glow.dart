@@ -33,9 +33,16 @@ abstract final class CaveGlow {
         if (o.kind == DigOpKind.dig || o.kind == DigOpKind.carve) o,
     ];
     final out = <ResourceNode>[];
+    // La forma de cada caverna (lóbulos, cúpulas y columnas, §15.3) no
+    // lleva plantas propias: sus esferas no tienen piso (o son roca).
+    final shapes = <DigOp, List<DigOp>>{
+      for (final h in natural)
+        if (CavernDecor.isHall(h)) h: CavernDecor.shapeOf(natural, h),
+    };
+    final shaped = {for (final s in shapes.values) ...s};
     for (final op in natural) {
-      if (open.contains(op)) continue;
-      _flowers(op, holes, out);
+      if (open.contains(op) || shaped.contains(op)) continue;
+      _flowers(op, holes, out, shapes[op] ?? const []);
       final c = op.center;
       final rng = math.Random(_hash(c));
       if (rng.nextDouble() >= odds) continue;
@@ -70,11 +77,12 @@ abstract final class CaveGlow {
 
   /// Las flores de cueva de [op] (§15.3): las de la sala, alrededor de
   /// la poza; en el túnel, una en 1 de cada 5 esferas.
-  static void _flowers(DigOp op, List<DigOp> holes, List<ResourceNode> out) {
+  static void _flowers(DigOp op, List<DigOp> holes, List<ResourceNode> out,
+      List<DigOp> shape) {
     final c = op.center;
     final List<({Vector3 at, Vector3 up})> spots;
     if (CavernDecor.isHall(op)) {
-      spots = CavernDecor.of(op).flowers;
+      spots = CavernDecor.of(op, shape: shape).flowers;
     } else {
       final rng = math.Random(_hash(c) ^ 0x5F3759DF);
       if (rng.nextDouble() >= flowerOdds) return;

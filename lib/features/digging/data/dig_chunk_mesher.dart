@@ -258,7 +258,7 @@ DigChunkMesh buildDigChunk(
       // (alfa 0,55; las rocas de la escenografía van con 0,6): caras
       // planas que se marcan aun sin sol, vetas y grietas; con el alfa 1
       // del suelo se veía lisa (§15.3).
-      ..[k * 4 + 3] = cave && dug >= 0.25 ? 0.55 : 1;
+      ..[k * 4 + 3] = cave && (dug >= 0.25 || added) ? 0.55 : 1;
     uv
       ..[k * 2] = 0
       ..[k * 2 + 1] = 10; // terreno sin copas (`scenery_v2.md` §19)

@@ -117,7 +117,9 @@ class DigOp {
     final k = v[0].toInt(), m = v[6].toInt();
     if (k < 0 || k >= DigOpKind.values.length) return null;
     if (m < 0 || m >= DigMaterial.values.length) return null;
-    if (!(v[4] > 0 && v[4] < 5)) return null;
+    // Las cavernas (`picar.md` §15.3) pasan por acá hacia el isolate y
+    // miden hasta ~5,4 u; lo del jugador, mucho menos.
+    if (!(v[4] > 0 && v[4] < 8)) return null;
     return DigOp(DigOpKind.values[k], v[1], v[2], v[3], v[4], v[5],
         material: DigMaterial.values[m], plane: v[7]);
   }

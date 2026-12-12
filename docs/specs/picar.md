@@ -670,7 +670,24 @@ La sala del fondo de cada cueva (§13) es una **caverna**:
   medidos en el centro y en 16 puntos alrededor (a 0,7 y 1 × el radio,
   donde la esfera sube y baja √(1 − f²) · R). Si no cabe ni la de 1,7 ×,
   queda la sala chica de antes (o ninguna). En las lomas de prueba, más
-  del 60 % de las salas mide 3 u o más.
+  del 60 % de las salas mide 3 u o más. **Desde 2026-12-12 se busca
+  primero una de 5,4 u** (`hallWant`, el dueño pidió cavernas) y queda
+  la mayor de las dos que quepan. El tope es la roca dura (12 u bajo el
+  suelo): una sala de 5 u solo cabe bajo suelo casi llano, así que en
+  las lomas sale 3,9–4,3 u (en 18 viajes de la foto no hubo ninguna de
+  5 u con poza); los lóbulos la estiran a lo ancho hasta ~0,8 R + 1,9 u.
+- **Irregular** (2026-12-12, una esfera sola se leía perfecta;
+  `DigCaves.hallShape`): **4–6 lóbulos** que abren la pared hacia afuera
+  (esferas de 0,4 R, hasta 1,9 u, a 0,8 R del eje y de −0,05 a +0,25 R
+  de alto: no tocan el piso de las flores), **2–3 cúpulas** que hacen el
+  techo desigual (0,38 R hasta 1,9 u, a 0,72–0,85 R de alto) y **1–2
+  columnas** de roca (sumas de piedra de 0,9 u apiladas cada 0,6 u del
+  piso al techo, a 0,8 R del eje: gruesas donde tocan la roca y finas al
+  medio). Nada de eso tapa la cascada ni la grieta del techo, y las
+  columnas no van delante de la entrada; las flores las esquivan. La
+  pared de la cueva va **sin las bandas de estratos** de la piedra de
+  afuera (`Stone(…, layers)` en `terrain.fmat`): se leían como anillos
+  concéntricos. Lo sumado de las columnas va con el mismo alfa 0,55.
 - **Poza.** En el **70 %** de las salas, agua quieta en el fondo: un
   disco a **0,22 × R** sobre el piso de la sala (0,9 u de hondo al medio
   en una sala de 4 u), del ancho de la esfera a esa altura (~0,65 R; el
@@ -744,6 +761,15 @@ La sala del fondo de cada cueva (§13) es una **caverna**:
   Solo cambia el color de la malla: al picar sale la misma mena.
 - **Determinismo y coop.** Todo sale de la cueva (semilla y región): nada
   se guarda ni se manda.
+- **El tirón de 1,8 s al cavar** (foto v19, 2026-12-11): la foto ahora
+  mide cada parte del cuadro (cuevas, cavernas, techo, trozos, hoyos,
+  pasto, resto y guardado) y anota los cuadros de más de 50 ms al cavar
+  con el desglose (`ojo Cuadro de X ms al cavar …`). Con la misma
+  semilla, la misma cueva y los mismos 261 golpes, v20 y v21 dieron
+  peor cuadro de 26 y 28 ms. En v19 también hubo uno de 206 ms con el
+  jugador quieto en la superficie, sin cavar: fue la máquina (otro
+  proceso), no el picar. La medición queda puesta para atraparlo si
+  vuelve.
 - **Rendimiento.** Se arma a menos de 60 u (una sala por medio
   segundo) y se suelta a 75 u: 2 draws por sala con poza (la poza y la
   cascada con su niebla), con 1–2 salas a la vez cerca. Las flores van
@@ -761,13 +787,17 @@ La sala del fondo de cada cueva (§13) es una **caverna**:
   0,9–1,4 u y termina adentro de la poza; 13–27 % de las esferas del
   túnel con flor; ids únicos; picar la sala la seca; la flor de cueva con
   halo < 0,5 y brillo > 1. En `cuevas_test.dart`: al menos 6 de cada 10
-  cuevas con sala, más del 60 % de 3 u o más, ninguna más de 4,5 u y el
+  cuevas con sala, más del 60 % de 3 u o más, alguna de 5 u o más,
+  ninguna más de 5,4 u y el
   techo de las amplias a 0,6 × el radio del túnel bajo el suelo. La
   cascada: abajo más del doble de ancha que arriba, borde que no crece
   parejo, 3 nieblas y 7 salpicaduras; la mena de la pared, ~1 % del
   volumen y, en una pared plana con vértices cada 0,15 u, manchitas de 5
   vértices o menos y 0,08–0,5 por u²; el tono de la piedra, igual en todas las PCs y
-  entre 0,75 y 1,25; la cascada cae enfrente de la entrada del túnel. En `caverna_malla_test.dart`, una caverna real
+  entre 0,75 y 1,25; la cascada cae enfrente de la entrada del túnel; la
+  caverna no es una esfera (3 o más lóbulos y cúpulas, alguna cúpula
+  sobre 1,02 R, columnas en más de 100 de 120 salas que no cortan la
+  cascada, su grieta ni las flores). En `caverna_malla_test.dart`, una caverna real
   (semilla 42) mallada como en el juego: desde 3 puntos de la sala, 112
   rayos cada uno, ninguno pasa por un hueco ni choca con una cara antes
   que la piedra de la densidad (sin el arreglo de §5 fallaban 4), y el

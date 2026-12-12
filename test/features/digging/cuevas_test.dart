@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:alas_del_reino/features/digging/domain/cavern_decor.dart';
 import 'package:alas_del_reino/features/digging/domain/dig_caves.dart';
 import 'package:alas_del_reino/features/digging/domain/dig_ops.dart';
 import 'package:alas_del_reino/features/digging/domain/voxel_grid.dart';
@@ -43,6 +44,8 @@ void main() {
     for (final c in caves) {
       expect(c.ops.length, greaterThan(20));
       for (final op in c.ops) {
+        // Las columnas de la caverna suman roca: no cavan.
+        if (op.kind == DigOpKind.add) continue;
         final d = op.center.normalized();
         final bottom = op.center.length - op.radius;
         expect(ground(d) - bottom, lessThanOrEqualTo(DigOps.maxDepth + 1e-6),
@@ -56,14 +59,16 @@ void main() {
     final halls = [
       for (final c in caves)
         for (final op in c.ops)
-          if (op.radius > DigCaves.maxRadius) (op, c.ops.first.radius),
+          if (CavernDecor.isHall(op)) (op, c.ops.first.radius),
     ];
     expect(halls.length, greaterThanOrEqualTo(caves.length * 0.6));
     final big = halls.where((h) => h.$1.radius >= 3).length;
     expect(big / halls.length, greaterThan(0.6));
+    // Donde cabe, de 5 u o más (el dueño pidió cavernas).
+    final huge = halls.where((h) => h.$1.radius >= 5).length;
+    expect(huge, greaterThan(0));
     for (final (h, r) in halls) {
-      expect(h.radius,
-          lessThanOrEqualTo(DigCaves.maxRadius * DigCaves.hallScale + 1e-9));
+      expect(h.radius, lessThanOrEqualTo(DigCaves.hallWant + 1e-9));
       // La amplia (no la chica de respaldo): el techo, bajo el suelo de
       // encima.
       if ((h.radius - r * DigCaves.chamberScale).abs() < 1e-9) continue;
@@ -80,8 +85,17 @@ void main() {
       expect(first.center.length + first.radius, greaterThan(g));
       // Cada esfera toca la anterior (salvo donde nace la rama).
       var breaks = 0;
-      for (var k = 1; k < c.ops.length; k++) {
-        final a = c.ops[k - 1], b = c.ops[k];
+      // Sin la forma de la caverna (lóbulos, cúpulas y columnas).
+      final shape = {
+        for (final h in c.ops.where(CavernDecor.isHall))
+          ...CavernDecor.shapeOf(c.ops, h),
+      };
+      final tube = [
+        for (final o in c.ops)
+          if (!shape.contains(o)) o,
+      ];
+      for (var k = 1; k < tube.length; k++) {
+        final a = tube[k - 1], b = tube[k];
         if (a.center.distanceTo(b.center) > (a.radius + b.radius) * 0.9) {
           breaks++;
         }
@@ -175,7 +189,8 @@ void main() {
     expect(DigOps.roofCover(100, 100, 96), 1);
     // En la cueva de verdad, a media hondura.
     final c = caves.first;
-    final mid = c.ops[c.ops.length ~/ 2];
+    final hallAt = c.ops.indexWhere(CavernDecor.isHall);
+    final mid = c.ops[(hallAt > 0 ? hallAt : c.ops.length) ~/ 2];
     final d = mid.center.normalized();
     final g = ground(d);
     double dens(double r) =>

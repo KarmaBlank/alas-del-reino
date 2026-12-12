@@ -87,7 +87,7 @@ class _CavernPhotoRun {
         if (t < 4) return;
         final d = _nearestPool();
         if (d == null) {
-          if (++_trips > 14) {
+          if (++_trips > 24) {
             _lines.add('falla  Ninguna caverna con poza en $_trips viajes');
             _end();
             return;
@@ -151,16 +151,20 @@ class _CavernPhotoRun {
         // De a 3 golpes por cuadro (un jugador da ~3 por segundo: esto es
         // 60 veces más), midiendo cada cuadro.
         _digging.add(dt);
+        _slowFrame();
+        final hitClock = Stopwatch()..start();
         for (var k = 0; k < 3; k++) {
           if (_steps!.moveNext()) {
             _hits = _steps!.current;
             continue;
           }
           _lines.add(_digging.report());
+          _lines.addAll(_slow);
           _shaftDone();
           _next();
           break;
         }
+        _hitUs = hitClock.elapsedMicroseconds;
       case 12:
         if (t > 6) {
           _write('estado.txt', 'picar_abajo');
@@ -209,22 +213,47 @@ class _CavernPhotoRun {
         'cueva: ${out.join('; ')}';
   }
 
+  /// Los cuadros lentos al cavar, con en qué se fue el tiempo.
+  final List<String> _slow = [];
+  int _hitUs = 0;
+
+  /// Si el cuadro que acaba de terminar pasó 50 ms, anota cuánto fue de
+  /// los golpes y de cada parte de picar; lo que falta es del resto del
+  /// juego (dibujo, otras partes).
+  void _slowFrame() {
+    final ms = _digging.lastMs;
+    if (ms < 50 || _slow.length >= 8) return;
+    final laps = c.lastLaps.entries
+        .where((e) => e.value > 1000)
+        .map((e) => '${e.key} ${(e.value / 1000).toStringAsFixed(0)}')
+        .join(', ');
+    final dig = (_hitUs + c.lastLaps.values.fold(0, (a, b) => a + b)) / 1000;
+    _slow.add('ojo    Cuadro de ${ms.toStringAsFixed(0)} ms al cavar (golpe '
+        '$_hits): golpes ${(_hitUs / 1000).toStringAsFixed(0)} ms'
+        '${laps.isEmpty ? '' : ', $laps ms'}; fuera de picar '
+        '${(ms - dig).toStringAsFixed(0)} ms');
+  }
+
   void _next() {
     _phase++;
     _at = _clock;
   }
 
-  /// La sala con poza más cercana entre las cuevas cargadas.
+  /// La sala con poza más cercana entre las cuevas cargadas; en los
+  /// primeros 18 viajes, solo las de radio ≥ 5 u (las grandes, `picar.md`
+  /// §15.3), para que la foto muestre una de esas si las hay.
   CavernDecor? _nearestPool() {
+    final minR = _trips < 18 ? 5.0 : 0.0;
     final me = c._me;
     CavernDecor? best;
     var bestD = double.infinity;
     for (final op in c._ops?.natural ?? const <DigOp>[]) {
-      if (!CavernDecor.isHall(op)) continue;
+      if (!CavernDecor.isHall(op) || op.radius < minR) continue;
       final d = op.center.distanceTo(me);
       if (d >= bestD) continue;
       final decor = CavernDecor.of(op,
-          entrance: CavernDecor.entranceOf(c._ops!.natural, op));
+          entrance: CavernDecor.entranceOf(c._ops!.natural, op),
+          shape: CavernDecor.shapeOf(c._ops!.natural, op));
       if (decor.pool == null) continue;
       best = decor;
       bestD = d;
@@ -577,6 +606,9 @@ class _Frames {
       ..reset()
       ..start();
   }
+
+  /// El último cuadro (ms).
+  double get lastMs => _dts.isEmpty ? 0 : _dts.last * 1000;
 
   String report() {
     if (_dts.isEmpty) return 'ojo    Cuadros $name: ninguno';

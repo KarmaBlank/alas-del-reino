@@ -301,7 +301,9 @@ fragment {
     return normalize(abs(det) * n - grad * strength);
   }
 
-  vec3 Stone(vec3 albedo, vec3 q, vec3 up, vec3 n, float dist) {
+  // [layers]: cuánto se ven las vetas a lo largo del «arriba» (0 en la
+  // cueva: en una sala redonda salían como anillos concéntricos).
+  vec3 Stone(vec3 albedo, vec3 q, vec3 up, vec3 n, float dist, float layers) {
     float near = 1.0 - smoothstep(30.0, 90.0, dist);
     float big = CarpetNoise(q * 0.9, 4096.0);
     float band = sin(dot(q, up) * 9.0 + big * 5.0);
@@ -310,7 +312,7 @@ fragment {
     // Gris azulado con manchas cálidas y vetas claras; grietas oscuras.
     vec3 c = albedo * (0.82 + 0.36 * big);
     // Vetas cálidas y claras (como la piedra pintada de la referencia).
-    c = mix(c, c * vec3(1.3, 1.18, 0.95), smoothstep(0.2, 0.9, band));
+    c = mix(c, c * vec3(1.3, 1.18, 0.95), smoothstep(0.2, 0.9, band) * layers);
     c = mix(c, vec3(0.5, 0.48, 0.36), lichen * 0.3);
     c *= 1.0 - smoothstep(0.93, 0.995, crack) * 0.3 * near;
     // Arriba, donde da el cielo, más clara y cálida (piedra al sol).
@@ -476,7 +478,8 @@ fragment {
       // se veían como gusanos oscuros; las caras planas ya la tallan.
       n = Bump(n, v, StoneHeight(q, up_here), 0.25 * near * (1.0 - cave_wall));
       if (dot(n, v) > 0.0) n = -n;
-      albedo = Stone(vc.rgb, q, up_here, n, length(v) + 90.0 * cave_wall);
+      albedo = Stone(vc.rgb, q, up_here, n, length(v) + 90.0 * cave_wall,
+                     1.0 - cave_wall);
       albedo = mix(albedo, vc.rgb * 0.85, material_params.cel_flat * 0.7);
     } else {
       albedo = Bark(vc.rgb, pattern_position, up_here);

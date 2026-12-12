@@ -99,7 +99,8 @@ class CavernView {
       }
       if (d > buildRange || built >= 1) continue;
       final decor = CavernDecor.of(op,
-          entrance: CavernDecor.entranceOf(ops.natural, op));
+          entrance: CavernDecor.entranceOf(ops.natural, op),
+          shape: CavernDecor.shapeOf(ops.natural, op));
       if (decor.pool == null && decor.flowers.isEmpty) continue;
       if (decor.touchedBy(ops.done)) _dry.add(op);
       built++;
