@@ -170,8 +170,14 @@ class TalaPhoto {
           _at = _clock;
         }
       case 5:
-        if (_clock - _at > 1.5) _shot('golpe_2_muesca');
-        if (_clock - _at > 3.5) {
+        if (_clock - _at > 1.5 && _clock - _at < 2.5) {
+          _shot('golpe_2_muesca');
+        }
+        // Desde detrás del viajero, para ver de qué lado del tronco
+        // quedó (el filo barre de derecha a izquierda: a la derecha).
+        if (_clock - _at > 2.5) _overShoulder(camp);
+        if (_clock - _at > 3.6) _shot('muesca_desde_viajero');
+        if (_clock - _at > 4.5) {
           _eye = _look = null;
           game.followOverride(null, null, 0);
           _phase = 6;
@@ -270,12 +276,193 @@ class TalaPhoto {
         if (_clock - _at > 2) {
           _eye = _look = null;
           game.followOverride(null, null, 0);
-          _write('estado.txt', 'fin');
           _log('Árbol ${_felledId ?? '-'} talado.');
+          // El cuerpo contra lo caído (§5.15): el tronco entero.
+          if (_startPush(camp, short: false)) {
+            _phase = 16;
+          } else {
+            _write('estado.txt', 'fin');
+            return false;
+          }
+          _at = _clock;
+        }
+      case 16:
+        if (_pushTick(camp, 'contra_tronco')) {
+          // Partirlo a hachazos hasta que haya leña: parado una vez a su
+          // lado (no cada cuadro: el teletransporte lo dejaba en el aire)
+          // y mirando su medio.
+          _phase = 17;
+          _at = _clock;
+          // La pose de ahora: el empujón lo corrió.
+          _pushLog = camp.logPoses
+                  .where((l) => l.id == _pushLogId)
+                  .firstOrNull ??
+              _pushLog;
+          _standAtLog(camp, _pushLog!, 0.35);
+          final eyeH =
+              TravelerBody.feetBelowCenter + TravelerBody.eyeAboveCenter();
+          final want = math.atan2(
+            eyeH - _pushLog!.radius,
+            _pushLog!.radius + 0.35,
+          );
+          game.look(0, (want - game.lookPitch) / FollowCamera.sensitivity);
+        }
+      case 17:
+        final wood = camp.logPoses.where((l) => l.short).toList();
+        if (wood.isNotEmpty) {
+          if (_startPush(camp, short: true)) {
+            _phase = 18;
+            _at = _clock;
+            return true;
+          }
+        }
+        if (_clock - _at > 60) {
+          _log('No salió leña en 60 s.');
+          _write('estado.txt', 'fin');
+          return false;
+        }
+        // La vista hacia el tronco (girar el cuerpo no gira la cámara).
+        if (_clock - _at < 0.5) {
+          final l = _pushLog!;
+          _aimAt(camp, l.center - camp.game.localState.rider.position);
+        } else {
+          camp.use();
+        }
+        if (!_woodDbg && _clock - _at > 3) {
+          _woodDbg = true;
+          _log('Partiendo: aviso «${camp.prompt.value ?? '-'}».');
+        }
+      case 18:
+        if (_pushTick(camp, 'contra_lena')) {
+          _write('estado.txt', 'fin');
           return false;
         }
     }
     return true;
+  }
+
+  // ── El cuerpo contra los troncos (§5.15) ─────────────────────────────
+
+  int? _pushLogId;
+  ({
+    int id,
+    bool short,
+    vm.Vector3 center,
+    vm.Vector3 axis,
+    double length,
+    double radius,
+  })?
+  _pushLog;
+  vm.Vector3? _pushStart, _pushDir;
+  double _minGap = double.infinity;
+  bool _pushShot = false, _woodDbg = false;
+
+  /// Elige el tronco (o la leña) más cercano a la base del árbol y para
+  /// al viajero a 0,9 u de su medio, de costado, para caminar contra él.
+  bool _startPush(CampController camp, {required bool short}) {
+    final t = _tree!;
+    final logs = camp.logPoses.where((l) => l.short == short).toList()
+      ..sort(
+        (a, b) =>
+            a.center.distanceTo(t.base).compareTo(b.center.distanceTo(t.base)),
+      );
+    if (logs.isEmpty) {
+      _log('No hay ${short ? 'leña' : 'tronco'} para empujar.');
+      return false;
+    }
+    final l = logs.first;
+    final up0 = l.center.normalized();
+    _log('${short ? 'Leña' : 'Tronco'} ${l.id}: a '
+        '${l.center.distanceTo(t.base).toStringAsFixed(2)} u del pie del '
+        'árbol, a ${(l.center.length - camp.game.flightWorld.surfaceRadius(up0)).toStringAsFixed(2)} '
+        'u del suelo (${logs.length} así).');
+    _pushLog = l;
+    _pushLogId = l.id;
+    _pushStart = l.center.clone();
+    _minGap = double.infinity;
+    _pushShot = false;
+    _standAtLog(camp, l, short ? 0.45 : 0.9);
+    final up = l.center.normalized();
+    final side = up.cross(l.axis).normalized();
+    final me = camp.game.localState.rider.position;
+    _pushDir = (side * (side.dot(l.center - me) >= 0 ? 1.0 : -1.0));
+    return true;
+  }
+
+  /// Parado de costado al tronco [l], a [away] u de su medio, mirándolo.
+  void _standAtLog(
+    CampController camp,
+    ({
+      int id,
+      bool short,
+      vm.Vector3 center,
+      vm.Vector3 axis,
+      double length,
+      double radius,
+    })
+    l,
+    double away,
+  ) {
+    final game = camp.game;
+    final rider = game.localState.rider;
+    final up = l.center.normalized();
+    final side = up.cross(l.axis).normalized();
+    final at = l.center + side * (l.radius + away);
+    final u = at.normalized();
+    rider.position.setFrom(u * (game.flightWorld.surfaceRadius(u) + 0.12));
+    rider.forward = -side;
+    rider.speed = 0;
+    rider.mode = MotionMode.grounded;
+  }
+
+  /// Camina 2,5 s contra el tronco (con la física de verdad, `debugWalk`)
+  /// y anota cuánto se metió el cuerpo y cuánto se movió el tronco.
+  bool _pushTick(CampController camp, String shot) {
+    final game = camp.game;
+    final id = _pushLogId!;
+    final now = camp.logPoses.where((l) => l.id == id).firstOrNull;
+    if (now == null) {
+      game.debugWalk = null;
+      _log('El tronco $id ya no está.');
+      return true;
+    }
+    final me = game.localState.rider.position;
+    final k = (me - now.center)
+        .dot(now.axis)
+        .clamp(-now.length / 2, now.length / 2);
+    final gap = me.distanceTo(now.center + now.axis * k) - now.radius;
+    if (_clock - _at > 0.6) _minGap = math.min(_minGap, gap);
+    final t = _clock - _at;
+    game.debugWalk = t < 3.0 ? _pushDir : null;
+    if (t > 1.0 && t < 3.0) {
+      // De costado y un poco de arriba, para ver el cuerpo pegado.
+      final up = now.center.normalized();
+      _eye =
+          now.center +
+          now.axis * (now.length * 0.5 + 1.6) +
+          up * 0.9 -
+          _pushDir! * 0.6;
+      _look = (me + now.center) / 2;
+    }
+    if (!_pushShot && t > 2.4) {
+      _pushShot = true;
+      _shot(shot);
+    }
+    if (t > 4.5) {
+      game.debugWalk = null;
+      _eye = _look = null;
+      game.followOverride(null, null, 0);
+      _log(
+        '${now.short ? 'Leña' : 'Tronco'} ${now.length.toStringAsFixed(2)} u '
+        '× r ${now.radius.toStringAsFixed(2)}: caminando contra él 2,4 s, '
+        'el cuerpo quedó a ${_minGap.toStringAsFixed(3)} u de su '
+        'superficie como mucho (radio del cuerpo 0,15: < 0 lo '
+        'atravesaría); el tronco se movió '
+        '${now.center.distanceTo(_pushStart!).toStringAsFixed(2)} u.',
+      );
+      return true;
+    }
+    return false;
   }
 
   String? _lastShot;
@@ -322,11 +509,14 @@ class TalaPhoto {
     rider.mode = MotionMode.grounded;
   }
 
-  void _aim(CampController camp) {
+  void _aim(CampController camp) => _aimAt(camp, _toward!);
+
+  /// Gira la vista (no solo el cuerpo) hacia [dir].
+  void _aimAt(CampController camp, vm.Vector3 dir) {
     final game = camp.game;
     final up = game.localState.rider.position.normalized();
     final h = game.cameraHeading;
-    var want = _toward! - up * _toward!.dot(up);
+    var want = dir - up * dir.dot(up);
     if (h.length2 < 1e-8 || want.length2 < 1e-8) return;
     want = want.normalized();
     final angle = math.atan2(h.cross(want).dot(up), h.dot(want));
@@ -349,6 +539,19 @@ class TalaPhoto {
     final side = SceneryRenderer.current?.cuts.notchSide(t.id) ?? -_toward!;
     _eye = cut + side * (r + 0.4) + t.up * 0.12;
     _look = cut + side * (r * 0.3);
+  }
+
+  /// Por encima del hombro del viajero, mirando la altura del corte.
+  void _overShoulder(CampController camp) {
+    final t = _tree!;
+    final rider = camp.game.localState.rider;
+    final me = rider.position;
+    final up = me.normalized();
+    final cut = t.base + t.up * _cutY;
+    final back = (cut - me)..sub(up * (cut - me).dot(up));
+    back.normalize();
+    _eye = me - back * 0.9 + up * 0.35;
+    _look = cut;
   }
 
   /// De costado y lejos, para que quepa el árbol que cae (cae hacia

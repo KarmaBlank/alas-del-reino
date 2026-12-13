@@ -3098,12 +3098,21 @@ flecha y lo demás.
 
 | Mira a | Muesca y corte | Lado del contacto | Muesca dibujada | Viajero |
 |---|---|---|---|---|
-| 0,45 u | 0,43 u | 153° | 125° | 92° |
-| 0,10 u | 0,08 u | 153° | 126° | 92° |
+| 0,45 u | 0,43 u | 153° (mal: espejado) | 125° | 92° |
+| 0,10 u | 0,08 u | 153° (mal: espejado) | 126° | 92° |
+| 0,30 u (corregido) | 0,24 u | 52° | 52° | 113° |
+| 0,30 u (corregido, otro árbol) | 0,28 u | 32° | −43° | 92° |
 
-  - En las dos tomas, la hoja tocó con el barrido a 29°, a los 0,317 s.
-  - La muesca dibujada queda corrida ~33° hacia el lado por donde entra
-    el filo: el tallado la ubica entre dos raíces (`recursos.md` §5.11).
+  - La hoja tocó con el barrido a 29°, a los 0,317 s.
+  - **Arreglo del lado (2026-12-13, dueño):** la derecha de la hoja era
+    `adelante × arriba`, o sea la izquierda. Ahora es `arriba × adelante`,
+    como la cámara y `_bladeWorld`. El contacto queda 60° a la **derecha**
+    del viajero (los ángulos crecen hacia la izquierda), donde entra el
+    filo que barre de derecha a izquierda. Antes quedaba 61° a la
+    izquierda. Foto: `combate_v20/tala_choque5/muesca_desde_viajero_zoom.png`.
+  - La muesca dibujada va en el contacto si ahí no hay raíces (52° → 52°).
+    En un árbol con la base llena de raíces, se corre al hueco libre más
+    cercano, del mismo lado (32° → −43°; `recursos.md` §5.14).
   - Raster de la caída: 1,2 ms (p95 1,7).
 - **Tests**: `test/features/resources/tool_blade_test.dart`.
   - Pega a la altura de la hoja y del lado derecho.

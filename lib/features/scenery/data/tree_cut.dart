@@ -97,6 +97,9 @@ abstract final class TreeCutter {
       // Cada triángulo: hacia dónde sale (las raíces, y las cortas que
       // quedaron soldadas al fuste y lo abultan).
       final mid = (p[0] + p[1] + p[2]) / 3.0;
+      // Solo lo que llega cerca de la altura del corte: una raíz que se
+      // abre más abajo no tapa la V (2026-12-13).
+      if ((mid.y - y).abs() > rough.radius) continue;
       final key = (mid.x * 50).round() * 100000 + (mid.z * 50).round();
       rootSum[key] = mid;
     }
@@ -118,23 +121,47 @@ abstract final class TreeCutter {
     if (dirs.length >= 2) {
       dirs.sort();
       final a0 = math.atan2(want.z, want.x);
-      // El hueco más ancho entre raíces del lado de los golpes (a menos
-      // de 90°); si no hay, el más ancho de todos.
-      var best = a0, bestScore = -double.infinity;
+      // Lo más cerca posible de donde entró el filo, en un hueco entre
+      // raíces con 25° de aire a cada lado, o en medio de uno de 45° o más
+      // (antes: el hueco más ancho a menos de 90°, y la muesca se iba casi
+      // detrás del tronco; dueño, 2026-12-13). Sin hueco así, el más ancho
+      // del lado de los golpes.
+      const margin = 25 * math.pi / 180;
+      const minGap = 45 * math.pi / 180;
+      double wrap(double a) {
+        var o = a % (2 * math.pi);
+        if (o > math.pi) o -= 2 * math.pi;
+        return o;
+      }
+
+      double? best;
+      var bestOff = double.infinity;
+      var wide = a0, wideScore = -double.infinity;
       for (var i = 0; i < dirs.length; i++) {
         final from = dirs[i];
         var to = dirs[(i + 1) % dirs.length];
         if (to <= from) to += 2 * math.pi;
         final mid = (from + to) / 2;
-        var off = (mid - a0) % (2 * math.pi);
-        if (off > math.pi) off -= 2 * math.pi;
-        final score = (to - from) - (off.abs() > math.pi / 2 ? 10 : 0);
-        if (score > bestScore) {
-          bestScore = score;
-          best = mid;
+        final score =
+            (to - from) - (wrap(mid - a0).abs() > math.pi / 2 ? 10 : 0);
+        if (score > wideScore) {
+          wideScore = score;
+          wide = mid;
+        }
+        final lo = from + margin, hi = to - margin;
+        // Un hueco angosto (pero donde la V entra) sirve por su medio.
+        if (hi < lo && to - from < minGap) continue;
+        // a0 llevado a la vuelta del hueco y recortado a sus bordes.
+        final a = from + ((a0 - from) % (2 * math.pi));
+        final c = hi < lo ? mid : a.clamp(lo, hi);
+        final off = wrap(c - a0).abs();
+        if (off < bestOff) {
+          bestOff = off;
+          best = c;
         }
       }
-      want = Vector3(math.cos(best), 0, math.sin(best));
+      final pick = best != null && bestOff <= math.pi / 2 ? best : wide;
+      want = Vector3(math.cos(pick), 0, math.sin(pick));
     }
     return (center: c, radius: r, side: want);
   }

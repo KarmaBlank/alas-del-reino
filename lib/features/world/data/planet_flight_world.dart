@@ -125,7 +125,15 @@ class PlanetFlightWorld implements FlightWorld {
   @override
   double updraft(Vector3 position) => thermals.lift(position);
 
+  /// Lo que se mueve y también ataja el cuerpo: los troncos caídos y la
+  /// leña (`recursos.md` §5.15). Lo pone el campamento.
+  Vector3? Function(Vector3 position, double radius)? movablePush;
+
   @override
-  Vector3? obstaclePush(Vector3 position, double radius) =>
-      obstacles.push(position, radius);
+  Vector3? obstaclePush(Vector3 position, double radius) {
+    final fixed = obstacles.push(position, radius);
+    final moving = movablePush?.call(position, radius);
+    if (moving == null) return fixed;
+    return fixed == null ? moving : fixed + moving;
+  }
 }

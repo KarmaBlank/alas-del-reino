@@ -7,7 +7,8 @@ import 'package:vector_math/vector_math.dart';
 /// `recursos.md` §5.14, `combate.md` §19: la hoja del hacha es un volumen
 /// que sigue el barrido de la animación y pega solo donde toca.
 void main() {
-  // Pies en el origen, mirando a +z; la derecha del viajero es −x.
+  // Pies en el origen, mirando a +z; la derecha del viajero es +x
+  // (arriba × adelante, como la cámara).
   final center = Vector3(0, TravelerBody.feetBelowCenter, 0);
   final up = Vector3(0, 1, 0), forward = Vector3(0, 0, 1);
   ChopBlade blade(double height) =>
@@ -24,18 +25,18 @@ void main() {
     expect(a.z, closeTo(ChopBlade.inner, 1e-6));
     expect(b.z, closeTo(ChopBlade.outer, 1e-6));
     expect(a.y, closeTo(0.3, 1e-6), reason: 'a la altura de la hoja');
-    // Con barrido + la hoja está a la derecha (−x).
-    expect(blade(0.3).segment(0.5).$2.x, lessThan(0));
+    // Con barrido + la hoja está a la derecha (+x).
+    expect(blade(0.3).segment(0.5).$2.x, greaterThan(0));
   });
 
   test('pega en el tronco del frente, a la altura y del lado del filo', () {
     final h = blade(0.35).sweepTo(from, to, trunk(0, 0.55))!;
     // A la altura de la hoja sobre la base.
     expect(h.along, closeTo(0.35, 1e-6));
-    // La hoja viene de la derecha: entra por el lado derecho (−x) del
+    // La hoja viene de la derecha: entra por el lado derecho (+x) del
     // tronco, no por el que mira al viajero.
     final side = h.point - Vector3(0, h.point.y, 0.55);
-    expect(side.x, lessThan(0));
+    expect(side.x, greaterThan(0));
     expect(side.length, closeTo(0.06, 1e-3));
     // Toca antes de llegar al frente (barrido > 0).
     expect(h.sweep, greaterThan(0));
@@ -51,7 +52,7 @@ void main() {
   test('lejos, detrás o por debajo de la hoja no pega', () {
     expect(blade(0.3).sweepTo(from, to, trunk(0, 0.95)), isNull,
         reason: 'fuera del alcance del filo');
-    expect(blade(0.3).sweepTo(from, to, trunk(0.2, -0.5)), isNull,
+    expect(blade(0.3).sweepTo(from, to, trunk(-0.2, -0.5)), isNull,
         reason: 'detrás');
     // Una mata de 0,15 u con la hoja a 0,3 u: pasa por encima.
     final grass = (a: Vector3(0, 0, 0.5), b: Vector3(0, 0.15, 0.5), radius: 0.08);
@@ -63,7 +64,7 @@ void main() {
       () {
     // Todo el tajo en un solo paso: de +70° a −70°. Un tronco fino
     // (radio 0,02) a la izquierda del frente.
-    final thin = trunk(0.2, 0.55, r: 0.02);
+    final thin = trunk(-0.2, 0.55, r: 0.02);
     final b = blade(0.3);
     final swept = b.sweepTo(from, to, thin);
     expect(swept, isNotNull);
@@ -74,8 +75,8 @@ void main() {
 
   test('de dos troncos, pega primero en el que la hoja encuentra antes', () {
     final b = blade(0.3);
-    final right = b.sweepTo(from, to, trunk(-0.35, 0.45))!;
-    final left = b.sweepTo(from, to, trunk(0.35, 0.45))!;
+    final right = b.sweepTo(from, to, trunk(0.35, 0.45))!;
+    final left = b.sweepTo(from, to, trunk(-0.35, 0.45))!;
     expect(right.k, lessThan(left.k));
   });
 

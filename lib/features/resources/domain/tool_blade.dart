@@ -49,7 +49,10 @@ class ChopBlade {
     required this.height,
   }) : up = up.normalized(),
        forward = _flat(forward, up.normalized()) {
-    right = this.forward.cross(this.up)..normalize();
+    // Como la cámara y el combate (`HandView`, `_bladeWorld`): derecha =
+    // arriba × adelante. Al revés quedaba espejado y la muesca salía a la
+    // izquierda (dueño, 2026-12-13).
+    right = this.up.cross(this.forward)..normalize();
   }
 
   /// Centro del cuerpo físico del viajero.

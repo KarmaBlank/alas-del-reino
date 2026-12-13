@@ -140,7 +140,9 @@ class _Ground implements LogGround {
     if (len < 1e-6) return null;
     final above = len - world.surfaceRadius(p / len);
     if (above > FallingLog.obstacleHeight) return null;
-    return world.obstaclePush(p, r);
+    // Solo lo fijo: los troncos no chocan entre sí ni consigo mismos
+    // (`movablePush`, §5.15).
+    return world.obstacles.push(p, r);
   }
 }
 
@@ -478,6 +480,76 @@ class CampController implements InventoryUiModel {
   // Troncos que caen (física a paso fijo, §5.4).
   final Map<int, FallingLog> _sims = {};
   double _logAcc = 0;
+
+  /// Los troncos que empujó el viajero (§5.15): al quedar quietos, quien
+  /// los empujó manda la pose nueva.
+  final Set<int> _pushedLogs = {};
+
+  /// El radio del cuerpo del viajero a pie (`FlightTuning.bodyRadius`).
+  static const _bodyRadius = 0.15;
+
+  late final vm.Vector3? Function(vm.Vector3, double) _logPushFn = _logPush;
+
+  /// La pose de un tronco: la de su física si la tiene, si no la guardada.
+  (vm.Vector3, vm.Vector3) _logPose(LogRecord l) {
+    final s = _sims[l.id];
+    return s == null ? (l.center, l.axis) : (s.center, s.axis);
+  }
+
+  /// Los troncos y la leña también atajan el cuerpo (§5.15): cuánto sacar
+  /// una esfera [p]/[r] de todos los que toca.
+  vm.Vector3? _logPush(vm.Vector3 p, double r) {
+    vm.Vector3? out;
+    for (final l in _world.logs.values) {
+      final (c, a) = _logPose(l);
+      if (c.distanceToSquared(p) > math.pow(l.length / 2 + l.radius + r, 2)) {
+        continue;
+      }
+      final push = FallingLog.capsulePush(p, r, c, a, l.length, l.radius);
+      if (push != null) out = out == null ? push : out + push;
+    }
+    return out;
+  }
+
+  /// A paso fijo: el viajero que camina contra un tronco lo empuja un
+  /// poco (§5.15); lo liviano (la leña) se mueve, un tronco entero casi
+  /// nada.
+  void _shoveLogs() {
+    if (!_onFoot) return;
+    final rider = game.localState.rider;
+    final vel = rider.forward * rider.speed + rider.drift;
+    if (vel.length2 < 1e-6) return;
+    const reach = _bodyRadius + 0.02;
+    for (final l in _world.logs.values) {
+      final (c, a) = _logPose(l);
+      if (c.distanceToSquared(_pos) >
+          math.pow(l.length / 2 + l.radius + reach, 2)) {
+        continue;
+      }
+      final push = FallingLog.capsulePush(
+        _pos,
+        reach,
+        c,
+        a,
+        l.length,
+        l.radius,
+      );
+      if (push == null || push.length2 < 1e-12) continue;
+      final n = push.normalized();
+      if (vel.dot(n) >= 0) continue; // no va hacia el tronco
+      final ax = a.normalized();
+      final at = c + ax * (_pos - c).dot(ax).clamp(-l.length / 2, l.length / 2);
+      final sim = _sims[l.id] ??= FallingLog.lying(
+        center: c.clone(),
+        axis: a.clone(),
+        length: l.length,
+        radius: l.radius,
+      );
+      sim.shove(at, n, vel);
+      _pushedLogs.add(l.id);
+      _logSent.remove(l.id);
+    }
+  }
   final Set<int> _logSent = {};
 
   // Sueltos que vuelan hacia el jugador.
@@ -705,6 +777,9 @@ class CampController implements InventoryUiModel {
   }
 
   void dispose() {
+    if (identical(game.flightWorld.movablePush, _logPushFn)) {
+      game.flightWorld.movablePush = null;
+    }
     if (_playerDirty) _savePlayer();
     if (_worldDirty) _saveWorld();
     _detachTools();
@@ -2108,10 +2183,12 @@ class CampController implements InventoryUiModel {
       }
     }
 
+    game.flightWorld.movablePush = _logPushFn;
     _logAcc = math.min(_logAcc + dt, 0.1);
     const step = 1 / 120;
     while (_logAcc >= step) {
       _logAcc -= step;
+      _shoveLogs();
       for (final s in _sims.values) {
         s.step(step, ground);
       }
@@ -2132,7 +2209,12 @@ class CampController implements InventoryUiModel {
           ..leaves(tip, 0.4, tip.normalized(), 40);
       }
       // Quieto: el anfitrión fija la pose para todos.
-      if (s.asleep && !l.settled && _authorityHere && _logSent.add(l.id)) {
+      // Empujado por el viajero (§5.15): lo manda quien lo empujó.
+      final pushed = _pushedLogs.contains(l.id);
+      if (s.asleep &&
+          (pushed || (!l.settled && _authorityHere)) &&
+          _logSent.add(l.id)) {
+        _pushedLogs.remove(l.id);
         _request({
           'k': 'tronco',
           'l': l.id,
@@ -2842,6 +2924,30 @@ class CampController implements InventoryUiModel {
   /// Los objetos sueltos del mundo: la corriente del agua de celdas los
   /// arrastra (`water.md` §12.3).
   Map<int, DropRecord> get drops => _world.drops;
+
+  /// Los troncos y la leña con la pose que se ve (§5.15; para las
+  /// pruebas).
+  List<
+    ({
+      int id,
+      bool short,
+      vm.Vector3 center,
+      vm.Vector3 axis,
+      double length,
+      double radius,
+    })
+  >
+  get logPoses => [
+    for (final l in _world.logs.values)
+      (
+        id: l.id,
+        short: l.short,
+        center: _logPose(l).$1.clone(),
+        axis: _logPose(l).$2.normalized(),
+        length: l.length,
+        radius: l.radius,
+      ),
+  ];
   PlacedRecord? placedById(int id) => _world.placed[id];
 
   /// La fogata donde estás sentado (null: ninguna).
