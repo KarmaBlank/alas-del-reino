@@ -746,6 +746,22 @@ a originar desde donde le está pegando el hacha.»
 - El pico (`picar.md` §6) y la espada (`combate.md`) siguen con sus
   propias reglas de impacto.
 
+### 5.14 La hoja del hacha como volumen (2026-12-13, Combate v2)
+
+El tajo de §5.13 era un **área**: un arco horizontal de ±75° evaluado
+una sola vez en el impacto. Ahora la hoja es un **volumen** que sigue la
+animación y se barre a paso fijo (`ChopBlade`,
+`resources/domain/tool_blade.dart`; detalle en `combate.md` §19).
+
+- Pega a lo primero que **toca de verdad**. Si un tronco queda a la
+  derecha, la hoja lo encuentra antes de llegar al frente; si está fuera
+  del alcance del filo (0,72 u del eje), no lo toca.
+- La **muesca** nace a la altura de la hoja (la que pone la mira,
+  §5.13) y **del lado del tronco donde entró el filo**.
+- El tajo avanza a paso fijo (`CombatStep`, 1/60 s) y la mano se queda
+  donde tocó.
+- El arco de `ToolSweep` queda solo para el aviso «Clic Talar» (ayuda).
+
 ## 6. Objetos sueltos (en el suelo)
 
 - Lo que suelta un árbol, lo que no cabe en la mochila y lo que tiras

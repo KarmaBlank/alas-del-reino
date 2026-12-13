@@ -12,6 +12,7 @@ import '../../player/domain/traveler_body.dart';
 import '../../resources/data/scenery_tree_source.dart';
 import '../../resources/domain/chop_swing.dart';
 import '../../resources/domain/resource_nodes.dart';
+import '../../resources/domain/world_authority.dart' show angleAround;
 import '../../scenery/data/plant_generator.dart';
 import '../../scenery/presentation/scenery_renderer.dart';
 import 'camp_controller.dart';
@@ -77,6 +78,8 @@ class TalaPhoto {
     _clock += dt;
     if (!_hooked) {
       _hooked = true;
+      // Cada tajo que conecta (§5.14): qué, a qué altura y de qué lado.
+      CampController.hitLog = _log;
       SchedulerBinding.instance.addTimingsCallback(_onTimings);
       final previous = game.onBuildFrame;
       game.onBuildFrame = (dt) {
@@ -155,6 +158,7 @@ class TalaPhoto {
               'la muesca quedó a '
               '${camp.cutHeightOf(_tree!.id)?.toStringAsFixed(2) ?? '-'} u '
               'sobre la base.');
+          _logSide(camp);
           _shot('golpe_2');
           _phase = 4;
           _at = _clock;
@@ -275,6 +279,27 @@ class TalaPhoto {
   }
 
   String? _lastShot;
+
+  /// De qué lado del tronco quedó la muesca (§5.14) y desde dónde mira el
+  /// viajero: la hoja viene de su derecha, así que la muesca queda
+  /// corrida hacia ese lado.
+  void _logSide(CampController camp) {
+    final t = _tree!;
+    final side = SceneryRenderer.current?.cuts.notchSide(t.id);
+    if (side == null) return;
+    final me = camp.game.localState.rider.position;
+    double deg(vm.Vector3 p) => angleAround(t.base, t.up, p) * 180 / math.pi;
+    final notch = deg(t.base + side), from = deg(me);
+    var off = notch - from;
+    while (off > 180) {
+      off -= 360;
+    }
+    while (off < -180) {
+      off += 360;
+    }
+    _log('Muesca hacia ${notch.toStringAsFixed(0)}°; el viajero está a '
+        '${from.toStringAsFixed(0)}° (corrida ${off.toStringAsFixed(0)}°).');
+  }
 
   void _shot(String name) {
     if (_lastShot == name) return;

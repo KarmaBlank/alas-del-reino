@@ -10,6 +10,7 @@ import '../../../core/session/test_mode.dart';
 import '../../audio/domain/sfx_rules.dart' show SfxKind;
 import '../../audio/presentation/game_sounds.dart';
 import '../../combat/domain/combat_items.dart';
+import '../../combat/domain/fixed_step.dart';
 import '../../combat/domain/weapon_pose.dart';
 import '../../combat/domain/weapons.dart';
 import '../../combat/presentation/body_weapon.dart';
@@ -32,6 +33,7 @@ import '../../resources/data/scenery_tree_source.dart';
 import '../../resources/data/cave_glow.dart';
 import '../../resources/data/small_node_field.dart';
 import '../../resources/domain/chop_swing.dart';
+import '../../resources/domain/tool_blade.dart';
 import '../../resources/domain/tool_sweep.dart';
 import '../../resources/domain/chopping.dart';
 import '../../stations/domain/metal_items.dart';
@@ -110,6 +112,10 @@ class _Target {
 
   /// Altura del golpe sobre la base (la da el barrido de la hoja, §5.13).
   double? hitHeight;
+
+  /// Lo tocó la hoja del hacha (`recursos.md` §5.14): [point] es donde
+  /// entró el filo, en la superficie; ahí se abre la muesca.
+  bool byBlade = false;
 
   bool same(_Target? o) => o != null && o.kind == kind && o.id == id;
 }
@@ -385,6 +391,17 @@ class CampController implements InventoryUiModel {
   /// `primera_persona.md`).
   bool _swingLanded = false;
   final ChopPose _chop = ChopPose();
+
+  /// El tajo avanza a paso fijo (`recursos.md` §5.14, nunca por cuadro):
+  /// la hoja se barre de un paso al siguiente.
+  final CombatStep _swingStep = CombatStep();
+
+  /// Cuándo tocó la hoja (s del tajo): ahí se queda y rebota.
+  double _swingHitAt = ChopSwing.impactAt;
+
+  /// La altura de la hoja sobre los pies, fijada al empezar el tajo por la
+  /// mira (§5.13): la usan la hoja y el brazo en 3.ª persona.
+  double _bladeHeight = TravelerBody.chopHeight;
 
   /// Las manos a la vista en 1.ª persona (`primera_persona.md` §4).
   HandView? _hands;
@@ -1339,6 +1356,12 @@ class CampController implements InventoryUiModel {
       _swingT = 0;
       _swingHit = false;
       _swingLanded = false;
+      _swingHitAt = ChopSwing.impactAt;
+      // La altura de la hoja: donde la mira cruza lo que apuntas (el
+      // tronco); sin nada a la vista, al alcance del filo (§5.13, §5.14).
+      final aim = _bladeAim();
+      _bladeHeight = aim.heightAt(
+          _target?.point ?? _pos + aim.forward * (ChopBlade.outer * 0.8));
       _swingTarget = _target;
       return;
     }
@@ -1356,8 +1379,35 @@ class CampController implements InventoryUiModel {
   }
 
   void _updateSwing(double dt) {
-    if (_swingT < 0) return;
+    if (_swingT < 0) {
+      _swingStep.take(dt); // sin acumular tiempo de antes del tajo
+      return;
+    }
+    for (var n = _swingStep.take(dt); n > 0 && _swingT >= 0; n--) {
+      _stepSwing(CombatStep.dt);
+    }
+  }
+
+  /// Un paso fijo del tajo.
+  void _stepSwing(double dt) {
+    final t0 = _swingT;
     _swingT += dt * (_swingTool?.speed ?? 1);
+    // El hacha: la hoja barre lo del mundo mientras corta (§5.14), del
+    // ángulo del paso anterior al de este.
+    if (_swingTool == null &&
+        !_swingLanded &&
+        _swingT > ChopSwing.cutFrom &&
+        t0 < ChopSwing.cutTo) {
+      final a = math.max(t0, ChopSwing.cutFrom);
+      final b = math.min(_swingT, ChopSwing.cutTo);
+      if (_bladeSweep(a, b) case (final target, final at)?) {
+        _swingLanded = true;
+        _swingHit = true;
+        _swingHitAt = at;
+        _hit(target);
+        game.cameraKick(-0.035, 0.02);
+      }
+    }
     if (!_swingHit && _swingT >= _impactAt) {
       _swingHit = true;
       final t = _swingTarget;
@@ -1396,10 +1446,6 @@ class CampController implements InventoryUiModel {
       } else if (onSwingImpact?.call(_strikePoint()) ?? false) {
         // Le pegó a un animal (fase 8).
         _swingLanded = true;
-      } else if (_sweep() case final s?) {
-        // La hoja tocó algo (§5.13): cuenta, salga o no el aviso.
-        _swingLanded = true;
-        _hit(s);
       } else if (t != null && t.same(_target) && _hitByAim(t)) {
         _swingLanded = true;
         _hit(t);
@@ -1428,6 +1474,114 @@ class CampController implements InventoryUiModel {
       _pos + _up * TravelerBody.chestAboveCenter,
       ahead: TravelerBody.strikeForward,
     );
+  }
+
+  /// La hoja del hacha como volumen (§5.14): barre del tajo a [t0] s al
+  /// de [t1] s contra los volúmenes de lo cercano (troncos en pie,
+  /// arbustos, matas, tocones y troncos caídos) y devuelve lo primero que
+  /// toca y cuándo. La altura de la hoja la da la mira (§5.13).
+  (_Target, double)? _bladeSweep(double t0, double t1) {
+    final blade = ChopBlade(
+      center: _pos,
+      up: _up,
+      forward: _bladeAim().forward,
+      height: _bladeHeight,
+    );
+    final s0 = ChopSwing.sweepAt(t0), s1 = ChopSwing.sweepAt(t1);
+    BladeHit? best;
+    _Target Function(BladeHit h)? make;
+    void offer(BladeTarget v, _Target Function(BladeHit h) build) {
+      final h = blade.sweepTo(s0, s1, v);
+      if (h == null || (best != null && h.k >= best!.k)) return;
+      best = h;
+      make = build;
+    }
+
+    const r = ChopBlade.outer + 0.5;
+    _treeGrid.near(_pos, r + 0.5, (n) {
+      if (!_trees.containsKey(n.id)) return;
+      if (n.kind == NodeKind.tree) {
+        if (!_world.treeStanding(n.id, _age)) return;
+        final rad = n.trunkRadius * n.scale;
+        offer((a: n.base, b: n.base + n.up.normalized() * n.height, radius: rad),
+            (h) => _Target.node(n, h.point, rad)..hitHeight = h.along);
+      } else if (n.kind == NodeKind.bush) {
+        if (_world.presenceOf(n.id, _age).show != NodeShow.present) return;
+        final rad = n.pickRadius * 0.8;
+        offer(
+            (a: n.base, b: n.base + n.up.normalized() * n.height, radius: rad),
+            (h) => _Target.node(n, h.point, n.pickRadius)..hitHeight = h.along);
+      }
+    });
+    _smallGrid.near(_pos, r, (n) {
+      if (n.kind != NodeKind.tallGrass || !_small.containsKey(n.id)) return;
+      if (_world.presenceOf(n.id, _age).show != NodeShow.present) return;
+      offer(
+          (
+            a: n.base,
+            b: n.base + n.up.normalized() * (n.height * n.scale),
+            radius: 0.08,
+          ),
+          (h) => _Target.node(n, h.point, 0.08)..hitHeight = h.along);
+    });
+    for (final id in _nearStumps) {
+      final fl = _world.felled[id];
+      if (fl == null || fl.base.distanceTo(_pos) > r) continue;
+      if (_world.presenceOf(id, _age).show != NodeShow.stump) continue;
+      offer((a: fl.base, b: fl.base + fl.up * fl.cutHeight, radius: fl.radius),
+          (h) => _Target.stump(id, fl, h.point, fl.radius));
+    }
+    for (final l in _world.logs.values) {
+      if (l.center.distanceTo(_pos) > l.length / 2 + r) continue;
+      final sim = _sims[l.id];
+      final c = sim?.center ?? l.center, ax = sim?.axis ?? l.axis;
+      final half = ax.normalized() * (l.length / 2);
+      offer((a: c - half, b: c + half, radius: l.radius),
+          (h) => _Target.log(l, h.point, l.radius));
+    }
+    final h = best, build = make;
+    if (h == null || build == null) return null;
+    final target = build(h)..byBlade = true;
+    final at = t0 + (t1 - t0) * h.k;
+    final line = '[tajo] ${target.kind.name} ${target.id} '
+        'altura ${h.along.toStringAsFixed(2)} '
+        'lado ${(_sideOf(target) * 180 / math.pi).toStringAsFixed(0)}° '
+        'barrido ${(h.sweep * 180 / math.pi).toStringAsFixed(0)}° '
+        'en ${at.toStringAsFixed(3)} s';
+    debugPrint(line);
+    hitLog?.call(line);
+    return (target, at);
+  }
+
+  /// Hacia dónde va el tajo y a qué altura lo pone la mira (§5.13): la
+  /// vista desde los ojos del viajero; de frente (F3), el cuerpo.
+  ToolSweep _bladeAim() {
+    final m = game.cameraNode.globalTransform;
+    final look = vm.Vector3(m[8], m[9], m[10]);
+    final facing = cameraFacing || look.length2 < 1e-12;
+    if (!facing) look.normalize();
+    return ToolSweep(
+      center: _pos,
+      up: _up,
+      forward: facing ? _fwd : look,
+      eye: facing ? null : _pos + _up * TravelerBody.eyeAboveCenter(),
+      look: facing ? null : look,
+    );
+  }
+
+  /// Cuánto sube (+) o baja el brazo para que el hacha vaya a la altura
+  /// de la hoja (§5.14), desde el hombro a ~0,5 u.
+  double get _bladeTilt => math.atan2(
+      _bladeHeight -
+          (TravelerBody.chestAboveCenter + TravelerBody.feetBelowCenter),
+      0.5);
+
+  /// El lado del golpe alrededor del tronco (§5.14): donde entró el filo
+  /// si lo tocó la hoja; si no, desde donde está el viajero.
+  double _sideOf(_Target t) {
+    final n = t.node;
+    if (n == null) return 0;
+    return angleAround(n.base, n.up, t.byBlade ? t.point : _pos);
   }
 
   /// Lo que la hoja del hacha toca en su barrido (§5.13): árboles en pie,
@@ -1547,11 +1701,16 @@ class CampController implements InventoryUiModel {
           _hitRock(t, n, out);
           return;
         }
-        // En un árbol, las astillas salen de la muesca, no de donde miras.
+        // En un árbol, las astillas salen de la muesca, no de donde miras;
+        // con la hoja (§5.14), del punto donde entró el filo.
+        final axis = n.base + n.up * (t.hitHeight ?? n.hitHeight);
+        if (n.kind == NodeKind.tree && t.byBlade) {
+          final side = t.point - axis;
+          side.sub(_up * side.dot(_up));
+          if (side.length2 > 1e-8) out.setFrom(side.normalized());
+        }
         final chipAt = n.kind == NodeKind.tree
-            ? n.base +
-                n.up * (t.hitHeight ?? n.hitHeight) +
-                out * (n.trunkRadius * n.scale)
+            ? (t.byBlade ? t.point : axis + out * (n.trunkRadius * n.scale))
             : t.point;
         view.particles.chips(chipAt, out, _up,
             color: n.kind == NodeKind.tree ? null : vm.Vector3(0.35, 0.5, 0.22));
@@ -1569,7 +1728,8 @@ class CampController implements InventoryUiModel {
           'k': 'golpe',
           'n': n.id,
           'node': nodeJson(n),
-          'a': angleAround(n.base, n.up, _pos),
+          // Del lado donde entró el filo (§5.14).
+          'a': _sideOf(t),
           'd': _power,
           // Donde pegó la hoja: ahí nace la muesca (§5.13).
           if (t.hitHeight != null) 'y': t.hitHeight,
@@ -2183,15 +2343,15 @@ class CampController implements InventoryUiModel {
         // Tajo horizontal (`primera_persona.md` §5.1): el brazo sube al
         // frente y barre de derecha a izquierda (en el modelo, +X es la
         // izquierda); el torso acompaña el giro.
-        ChopSwing.pose(_swingT, _swingLanded, _chop);
+        ChopSwing.pose(_swingT, _swingLanded, _chop, hitAt: _swingHitAt);
         t.shoulders[0].rotation = tool != null && tool.overhead
             // Golpe de arriba abajo (el pico, `picar.md` §6): el brazo
             // sube por encima de la cabeza y baja al frente.
             ? vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0),
                 -(math.pi / 2 + 0.9 * _chop.sweep) * _chop.raise - 0.2)
             : vm.Quaternion.axisAngle(vm.Vector3(0, 1, 0), -_chop.sweep) *
-                vm.Quaternion.axisAngle(
-                    vm.Vector3(1, 0, 0), -math.pi / 2 * _chop.raise - 0.2);
+                vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0),
+                    -(math.pi / 2 + _bladeTilt) * _chop.raise - 0.2);
         t.elbows[0].rotation =
             vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0), -0.25);
         t.torso.rotation = vm.Quaternion.axisAngle(
@@ -2323,6 +2483,7 @@ class CampController implements InventoryUiModel {
             // Con `--foto-armas`, el golpe del guion (§18.23).
             swingT: BowPhoto.swingT ?? _swingT,
             swingHit: _swingLanded,
+            swingHitAt: _swingHitAt,
             fovY: game.fovY);
       game.handsTucked = hands.tuckAway(_handSolid) < 1;
     }
@@ -2670,6 +2831,7 @@ class CampController implements InventoryUiModel {
     _swingT = 0;
     _swingHit = true;
     _swingLanded = true;
+    _swingHitAt = ChopSwing.impactAt;
     _swingTarget = null;
     return true;
   }

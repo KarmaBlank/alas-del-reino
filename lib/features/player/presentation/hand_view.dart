@@ -1203,6 +1203,7 @@ class HandView {
     bool grounded = true,
     double swingT = -1,
     bool swingHit = false,
+    double swingHitAt = ChopSwing.impactAt,
     double fovY = designFov,
   }) {
     // Cámara: derecha, arriba, adelante (el motor mira por −Z de la
@@ -1309,7 +1310,7 @@ class HandView {
     final grabRight = _grabT >= 0 && _grabHand == 0;
     right.visible = _shownRight != null || rightBare || grabRight;
     if (right.visible) {
-      ChopSwing.pose(swingT, swingHit, _chop);
+      ChopSwing.pose(swingT, swingHit, _chop, hitAt: swingHitAt);
       final active = swingT >= 0;
       final sweep = active ? _chop.sweep : ChopSwing.guard;
       final raise = active ? _chop.raise : 0.0;
