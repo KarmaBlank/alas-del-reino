@@ -277,6 +277,55 @@ Lista que dio el dueño al ver v0.5.2. Se trabaja de a 2 sesiones como máximo.
 Referencia de la noche: `referencia_noche_botw.png` en las notas
 compartidas.
 
+### Estado al amanecer del 2026-12-14: los 20 puntos en main
+
+Todos los puntos se juntaron en `origin/main`. Cada uno se probó en el
+juego, con fotos en las notas de las sesiones, y pasa la suite
+completa. Lo que hice sin preguntarte va abajo, para que me digas
+«cambia» o «queda».
+
+**Para revisar en la mañana (decisiones y propuestas):**
+- **Noche (4)**: es verde azulada y se lee mejor, pero sigue más oscura
+  que tus capturas de BotW. Propuesta: aclararla un poco más si la ves
+  muy negra. No hay foto del reflejo de la luna en el agua.
+- **Nubes (4)**: quedó un solo render. Subiendo recto no se vieron
+  cortes; si al volar los sigues viendo, avísame.
+- **Agua (13)**: la espuma ahora son hilachas finas y la marejada tiene
+  más relieve. Los lagos de montaña quedan en espejo. Sin barcos.
+- **Sonidos de agua (16)**: sintetizados por nosotros y medidos en
+  grabación, pero **nadie los escuchó con parlantes**. Escúchalos.
+- **Peces (14)**: las sombras son más grandes que en la realidad para
+  que se lean desde la orilla. Falta una criatura del Códice que pesque
+  (Criaturas).
+- **Sedal (15)**: donde cruza un banco de arena sube un poco porque se
+  apoya en él.
+- **Pescado en la mano (6)**: en 1.ª persona se ve grande y claro.
+- **Semillas (20)**: crecen en 3 etapas con fundido. En las fotos de las
+  etapas la cámara quedó dentro de la copa; míralo en el juego.
+- **Cuevas (8)**: hay una red por región con bocas en laderas, túneles,
+  cavernas con hongos que alumbran y pozo con rayo de sol, a 60 FPS.
+  Para revisar:
+  - las paredes son muy claras, casi lilas;
+  - el túnel muestra «anillos» de las esferas;
+  - la mena en la pared casi no se lee (`wallSpeckRadius` 0,14).
+  Propuesta: oscurecer la roca, suavizar los anillos y agrandar las
+  menas.
+- **Pueblos (9 y 18)**: casas de piezas con puerta que se abre, interior
+  con cama, mesa, cofre y farol, aldeanos que entran, y plaza con pozo y
+  huertas, a 60 FPS. Para revisar:
+  - las casas quedan bajas y alargadas (2 celdas de fondo);
+  - adentro es estrecho.
+  Propuesta: casas de 3 de fondo y pared más alta, más «cabaña».
+- **Caídas (10)**: de 26,5 m quedas con 35 de 100 de vida; de 40 m
+  mueres. Con R junto a la fogata fijas dónde reapareces.
+- **Viento (17)**: estaba roto. La ola del pasto daba ~0 en la esfera.
+  Ahora corren olas por la pradera, las copas se mecen y hay hilos de
+  ráfaga.
+- **Sin verificar con foto**: la luz de criaturas que brillan, las
+  criaturas sobre el titán en partida real, y la captura del Códice
+  «Se monta».
+- **Sin juntar**: la rama `ui/casillas-equipo` (3d3b9b6) no tiene fotos.
+
 ## Para el dueño (2026-12-12, tarde): v0.5.2 publicada
 
 https://github.com/KarmaBlank/alas-del-reino/releases/tag/v0.5.2
