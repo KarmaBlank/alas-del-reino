@@ -753,6 +753,30 @@ arriba (la pose de nado lo echaba 63° adelante).
 - La pose de buceo está en §5.4.1.
 - La física la prueba `swim_dive_test.dart` (§11).
 
+### 5.6 Bucear montado, que se entienda (2026-12-13, TABLERO 3)
+
+Pedido: «que se pueda bucear montado en una criatura acuática y que eso
+quede claro en el juego». Bucear ya funcionaba: con una de agua, mantener
+C en la superficie bucea con el jinete encima (`criaturas.md` §18.1,
+`mount.md` §18.4), con la burbuja de aire (§18.6) y sin gastar oxígeno.
+Lo que faltaba es que se supiera. Ahora lo dice la pantalla, abajo, con
+el mismo aviso de «E  Agarrar» (`DiveHint`, `dive_hint.dart`):
+
+- **Flotando** montado en una de agua: «Mantén C  Bucear con tu
+  criatura», hasta que buceas 3 veces en la partida.
+- **Al hundirte**: los primeros 5 s de esos buceos, «Suelta C: sube sola
+  · Espacio  Brazada».
+- **La primera vez** que te hundes montado, un aviso arriba: «Tu
+  criatura te envuelve en una burbuja: respiras bajo el agua».
+- La pesca y el pez a mano van primero: si hay caña o pez, ese aviso.
+- La ficha de la criatura ya decía «Te lleva nadando y buceando;
+  respiras montado» (`companion_sheet.dart`); no cambia.
+- No toca `world_page.dart` (el cartel de controles del ave): el aviso
+  va por `camp.prompt`, como los de la pesca.
+- **Pruebas**: `dive_hint_test.dart` (flotando lo dice; a pie, en tierra
+  o en una que no bucea, nada; el aire una sola vez; tras 3 buceos ya no).
+  Foto: `--foto-tension` `12_montado_avanza` y `13_montado_buceando`.
+
 ### 5.4.1 La animación de nadar (2026-12-09, pedido del dueño)
 
 El dueño: «se ve horrible nadar». Antes la pose era una brazada de pecho

@@ -15,6 +15,7 @@ import '../../creatures/domain/creature_family.dart' show Food;
 import '../../creatures/domain/creature_genome.dart' show mixSeed;
 import '../../creatures/domain/food_click.dart';
 import '../../creatures/domain/sight_line.dart';
+import '../../fishing/domain/dive_hint.dart';
 import '../../fishing/domain/fishing_line.dart';
 import '../../fishing/domain/breath.dart';
 import '../../fishing/domain/cast_guide.dart';
@@ -271,7 +272,7 @@ class WildController {
     _updateUnderwater(dt);
     _findHandFish();
     _draw();
-    _updateHud();
+    _updateHud(dt);
 
     if (_dirty && _authorityHere && _clock - _saveAt > 20) {
       _saveAt = _clock;
@@ -1868,6 +1869,7 @@ class WildController {
   }
 
   final FishingLine _rope = FishingLine();
+  final DiveHint _diveHint = DiveHint();
   double _lineClock = 0;
   final vm.Vector3 _side = vm.Vector3.zero();
   final vm.Vector3 _lineDir = vm.Vector3.zero(),
@@ -2042,7 +2044,7 @@ class WildController {
         'jala a la ${right ? 'izquierda (A)' : 'derecha (D)'}';
   }
 
-  void _updateHud() {
+  void _updateHud(double dt) {
     final fight = fishing.fighting;
     lowPrompt.value = _rodInHand && _canFish && !camp.busy;
     hud.lowPrompt = lowPrompt.value;
@@ -2082,6 +2084,11 @@ class WildController {
           '${_effectName(a.kind)} · ${(a.left / 60).ceil()} min',
       ];
     }
+    final rider = game.localState.rider;
+    final dive = _diveHint.update(dt,
+        swimMount: game.onSwimMount,
+        inWater: rider.inWater,
+        diving: rider.isDiving);
     // El aviso de lo que se puede hacer (encima del de la fase 3).
     if (_rodInHand && _canFish && !camp.busy) {
       camp.prompt.value = switch (fishing.phase) {
@@ -2100,7 +2107,11 @@ class WildController {
       camp.prompt.value = _speed > FishSchool.scareSpeed
           ? 'Nada despacio para agarrarlo'
           : 'E  Agarrar ${_handSchool!.def.name.toLowerCase()}';
+    } else if (dive.prompt case final text? when !camp.busy) {
+      // Bucear montado (§5.6): que se sepa que se puede.
+      camp.prompt.value = text;
     }
+    if (dive.toast case final text?) camp.say(text);
     hudTick.value++;
   }
 
