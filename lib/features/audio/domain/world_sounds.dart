@@ -153,6 +153,54 @@ class SplashGate {
   }
 }
 
+/// Las brazadas al nadar (§10.11): el viajero, el ave o la montura en el
+/// agua y moviéndose. Una cada [interval] s (± 15 % al azar), más
+/// seguido cuanto más rápido y más espaciado si el cuerpo es grande.
+class SwimStrokes {
+  SwimStrokes({int seed = 3}) : _rng = math.Random(seed);
+
+  /// Rapidez mínima para bracear (u/s): quieto en el agua no suena.
+  static const minSpeed = 0.25;
+
+  /// La primera brazada al empezar a nadar llega a los [firstAt] s.
+  static const firstAt = 0.35;
+
+  final math.Random _rng;
+  double _wait = firstAt;
+
+  /// Segundos entre brazadas a [speed] u/s; [size] 0 el viajero, si no
+  /// el tamaño del ave o la montura.
+  static double interval(double speed, double size) {
+    final base = (1.7 - 0.3 * speed).clamp(0.95, 1.7);
+    return base * (size > 0 ? math.sqrt(size).clamp(1.0, 1.6) : 1.0);
+  }
+
+  /// El tono de la brazada: 1 el viajero; más grave cuanto más grande.
+  static double pitchFor(double size) =>
+      size > 0 ? (1 / math.pow(size, 0.35)).clamp(0.6, 1.0).toDouble() : 1.0;
+
+  /// Avanza [dt]; la brazada si toca, si no null. [swimming]: en el agua
+  /// (no buceando); [speed] en u/s.
+  SfxEvent? step(double dt,
+      {required bool swimming,
+      required double speed,
+      double size = 0,
+      double pan = 0.5}) {
+    if (!swimming || speed < minSpeed) {
+      _wait = firstAt;
+      return null;
+    }
+    _wait -= dt;
+    if (_wait > 0) return null;
+    _wait = interval(speed, size) * (0.85 + 0.3 * _rng.nextDouble());
+    // La fuerza depende de la rapidez, nunca del tamaño.
+    return SfxEvent(SfxKind.swim,
+        gain: 0.7 + 0.3 * (speed / 3).clamp(0.0, 1.0),
+        pitch: pitchFor(size),
+        pan: pan);
+  }
+}
+
 /// El grito del ave cuando la llamas (§10.9.1): contesta a los 0,3 s;
 /// de lejos se oye apagado, pero se oye (viene de la niebla).
 SfxEvent birdCall({required double distance, double pan = 0.5}) => SfxEvent(
@@ -178,8 +226,8 @@ SfxEvent? splash({
   final big = entering
       ? (0.3 + down.abs() / 12).clamp(0.3, 1.0)
       : 0.18;
+  // Un cuerpo grande suena más grave, no más fuerte (§10.11).
   final gain = (entering ? 0.55 + 0.5 * big : 0.4) *
-      math.min(1.4, math.sqrt(s)) *
       hearAt(distance, half: 15);
   if (gain < 0.02) return null;
   return SfxEvent(

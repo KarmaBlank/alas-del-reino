@@ -69,16 +69,28 @@ class _Voice {
     final p = e.pan.clamp(0.0, 1.0) * math.pi / 2;
     _gl = math.cos(p);
     _gr = math.sin(p);
-    // Variación de cada paso: ±15 % de tono y fuerza (§10.2).
+    // Variación de cada paso: ±15 % de tono y fuerza (§10.2). El agua
+    // varía más (§10.11): tono 0,82–1,22 y fuerza 0,65–1,05, para que
+    // ningún plip ni brazada se repita; el chapuzón, ±10 %.
+    final wet = (e.kind == SfxKind.step && e.surface == Surface.water) ||
+        e.kind == SfxKind.swim;
     final vary = e.kind == SfxKind.step || e.kind == SfxKind.brush;
-    _pitch = e.pitch * (vary ? 0.85 + 0.3 * _n.unit() : 1);
-    _gain = e.gain * (vary ? 0.85 + 0.3 * _n.unit() : 1);
+    final (dp, dg) = wet
+        ? (0.4, 0.4)
+        : vary
+            ? (0.3, 0.3)
+            : e.kind == SfxKind.splash
+                ? (0.2, 0.2)
+                : (0.0, 0.0);
+    _pitch = e.pitch * (1 - dp * (wet ? 0.45 : 0.5) + dp * _n.unit());
+    _gain = e.gain * (1 - dg * (wet ? 0.875 : 0.5) + dg * _n.unit());
     _length = switch (e.kind) {
       SfxKind.step => switch (e.surface) {
           Surface.rock => 0.15,
-          Surface.water => 0.5,
+          Surface.water => 0.3,
           _ => 0.35,
         },
+      SfxKind.swim => 1.1 / _pitch.clamp(0.7, 1.4),
       SfxKind.brush => 0.3,
       SfxKind.whoosh => math.max(0.5, e.length),
       SfxKind.pickup => 0.8,
@@ -139,9 +151,11 @@ class _Voice {
       SfxKind.flap => _Band(1300 * p1, q: 0.55),
       SfxKind.glide => _Band(900 * p1, q: 0.9),
       SfxKind.splash => _Band(600 * p1, q: 0.8),
+      // El remolino de la brazada, grave.
+      SfxKind.swim => _Band(420 * p1, q: 1.4),
       SfxKind.lineCast => _Band(2600 * p1, q: 1.6),
-      SfxKind.bobberPlop => _Band(1800 * p1, q: 0.9),
-      SfxKind.fishPlop => _Band(2600 * p1, q: 1.1),
+      SfxKind.bobberPlop => _Band(1100 * p1, q: 0.9),
+      SfxKind.fishPlop => _Band(1400 * p1, q: 1.1),
       SfxKind.birdCall => _Band(3200 * p1, q: 1.0),
       _ => _Band(300),
     };
@@ -149,6 +163,7 @@ class _Voice {
       SfxKind.step => _Low(switch (e.surface) {
           Surface.sand => 900 * p1,
           Surface.snow => 450 * p1,
+          Surface.water => 650 * p1,
           _ => 500 * p1,
         }),
       SfxKind.colossus => _Low(120 + 500 * e.bright),
@@ -157,6 +172,15 @@ class _Voice {
       SfxKind.spellFire => _Low(1200 * p1),
       SfxKind.spellEarth => _Low(260 * p1),
       SfxKind.splash => _Low(300 + 300 * e.bright),
+      SfxKind.swim => _Low(240 * p1),
+      _ => _Low(8000),
+    };
+    // Segundo polo del agua (§10.11): el golpecito del plip y el
+    // murmullo de la brazada sin agudos; el chapuzón entero, apagado.
+    _lp2 = switch (e.kind) {
+      SfxKind.step => _Low(650 * p1),
+      SfxKind.swim => _Low(240 * p1),
+      SfxKind.splash => _Low((1500 + 700 * e.bright) * p1),
       _ => _Low(8000),
     };
     if (e.kind == SfxKind.splash) {
@@ -171,7 +195,20 @@ class _Voice {
       }
     }
     if (e.kind == SfxKind.step && e.surface == Surface.water) {
-      _bubble = 550 + 500 * _n.unit();
+      // La gota del plip y, la mitad de las veces, una gotita después.
+      _bubble = 300 + 220 * _n.unit();
+      _dripAt = _n.unit() < 0.5 ? 0.07 + 0.05 * _n.unit() : -1;
+    }
+    if (e.kind == SfxKind.swim) {
+      // Una o dos burbujas graves en medio de la brazada.
+      final n = 1 + (_n.unit() * 2).floor();
+      for (var k = 0; k < n; k++) {
+        _bubbles.add((
+          at: _length * (0.2 + 0.45 * _n.unit()),
+          hz: (170 + 130 * _n.unit()) * p1,
+          amp: 0.5 + 0.5 * _n.unit(),
+        ));
+      }
     }
   }
 
@@ -182,13 +219,16 @@ class _Voice {
   bool done = false;
   late final double _gl, _gr, _pitch, _gain, _length;
   late final _Band _b1;
-  late final _Low _lp;
-  double _ph = 0, _ph2 = 0, _bubble = 0, _gate = 1;
+  late final _Low _lp, _lp2;
+  double _ph = 0, _ph2 = 0, _bubble = 0, _gate = 1, _dripAt = -1;
   final List<({double at, double hz, double amp})> _bubbles = [];
 
   /// Nivel de cada tipo frente al ambiente (~−30 dBFS) y a la música
   /// (−27): los pasos y el roce, sutiles (pico ≈ −22 dBFS al 100 %).
   double get _level => switch (e.kind) {
+        // El plip del agua (§10.11) ≈ −38 dBFS de pico, 12 dB bajo el
+        // chapoteo de antes.
+        SfxKind.step when e.surface == Surface.water => 0.2 * _plipLevel,
         SfxKind.step => 0.2,
         SfxKind.brush => 0.2,
         SfxKind.whoosh => 0.5,
@@ -218,15 +258,19 @@ class _Voice {
         SfxKind.flap => 0.085,
         SfxKind.glide => 0.093,
         SfxKind.birdCall => 0.75,
-        SfxKind.splash => 0.6,
+        // El agua, más sutil (§10.11, pedido del dueño): el chapuzón
+        // −12 a −14 dB (antes 0,6), el corcho −6 (antes 0,4) y el pez −9 (antes
+        // 0,26), que sigue asomando sobre la orilla (también −11 dB).
+        SfxKind.splash => 0.18,
         SfxKind.lineCast => 0.8,
-        SfxKind.bobberPlop => 0.4,
-        // Chill, pero que asome sobre el agua de la orilla (en el juego,
-        // con 0,16 quedaba apenas 2–6 dB arriba): ≈ −22 dBFS encima, bajo
-        // el corcho (−20); el chico ≈ −29.
-        SfxKind.fishPlop => 0.26,
+        SfxKind.bobberPlop => 0.2,
+        SfxKind.fishPlop => 0.1,
         SfxKind.heartUp => 0.55,
+        SfxKind.swim => _swimLevel,
       };
+
+  /// Calibración del plip y de la brazada (§10.11; ver `sfx_test`).
+  static const _plipLevel = 0.37, _swimLevel = 0.018;
 
   void render(Float64List l, Float64List r, int frames, double volume) {
     var i = 0;
@@ -263,8 +307,6 @@ class _Voice {
     switch (e.kind) {
       case SfxKind.whoosh:
         _b1.tune(350 + 900 * math.sin(math.pi * (t / _length).clamp(0.0, 1.0)));
-      case SfxKind.step when e.surface == Surface.water:
-        _b1.tune((600 + 1600 * math.min(1.0, t / 0.15)) * _pitch);
       case SfxKind.swish:
         // Sube de 600 a 2 400 Hz: el filo cortando el aire.
         _b1.tune((600 + 1800 * (t / _length).clamp(0.0, 1.0)) * _pitch);
@@ -288,8 +330,9 @@ class _Voice {
             _pitch);
         _gate = 0.75 + 0.25 * math.sin(_twoPi * 11 * t + 1.3 * math.sin(_twoPi * 3 * t));
       case SfxKind.splash:
-        // El agua que salta: el ruido sube de grave a brillante.
-        _b1.tune((450 + 2200 * math.min(1.0, t / (0.12 + 0.1 * e.bright))) *
+        // El agua que salta: el ruido sube de grave a ~1,3 kHz (antes
+        // a 2,6: siseaba, §10.11).
+        _b1.tune((450 + 850 * math.min(1.0, t / (0.12 + 0.1 * e.bright))) *
             _pitch);
       case SfxKind.lineCast:
         // El carrete suelta sedal cada vez más despacio: el zumbido se
@@ -311,9 +354,66 @@ class _Voice {
     return math.sin(_twoPi * _ph);
   }
 
+  /// Sube suave de 0 a 1 en [a] s (medio coseno): ningún ataque pica.
+  static double _rise(double t, double a) {
+    if (t >= a) return 1;
+    final s = math.sin(math.pi / 2 * t / a);
+    return s * s;
+  }
+
+  /// El pie en el agua (§10.11): «plip», una gota redonda que sube de
+  /// tono (la burbuja que se cierra), un golpecito de agua muy apagado
+  /// (ruido por dos polos de ~650 Hz) y, a veces, una gotita después.
+  /// Sin siseo: nada pasa de ~2 kHz.
+  double _plip(double t, double w) {
+    _ph += _bubble * _pitch * (1 + 3.5 * t) / musicRate;
+    final drop = math.sin(_twoPi * _ph) * _rise(t, 0.005) * math.exp(-t / 0.045);
+    final body =
+        _lp2.run(_lp.run(w)) * _rise(t, 0.008) * math.exp(-t / 0.035) * 3;
+    var drip = 0.0;
+    final t2 = t - _dripAt;
+    if (_dripAt > 0 && t2 > 0) {
+      _ph2 += _bubble * 1.45 * _pitch * (1 + 3 * t2) / musicRate;
+      drip = math.sin(_twoPi * _ph2) * _rise(t2, 0.004) * math.exp(-t2 / 0.025) *
+          0.3;
+    }
+    // Se apaga del todo al final (sin corte).
+    final tail = _rise(_length - t, 0.04);
+    return (drop * 0.55 + body * 0.5 + drip) * tail * 0.6;
+  }
+
+  /// Una brazada (§10.11): el agua que se empuja, un murmullo grave
+  /// (ruido por dos polos de ~240 Hz y un remolino de ~420 Hz) que sube
+  /// en un tercio y se va despacio, con una o dos burbujas graves.
+  double _stroke(double t, double w) {
+    final k = (t / _length).clamp(0.0, 1.0);
+    final double env;
+    if (k < 0.3) {
+      final s = math.sin(math.pi / 2 * k / 0.3);
+      env = s * s;
+    } else {
+      final c = math.cos(math.pi / 2 * (k - 0.3) / 0.7);
+      env = c * c;
+    }
+    final rumble = _lp2.run(_lp.run(w)) * 6;
+    final swirl = _b1.run(w) * 0.35;
+    var bubbles = 0.0;
+    for (final b in _bubbles) {
+      final bt = t - b.at;
+      if (bt < 0 || bt > 0.2) continue;
+      bubbles += math.sin(_twoPi * b.hz * (1 + 2.5 * bt) * bt) *
+          _rise(bt, 0.006) *
+          math.exp(-bt / 0.045) *
+          b.amp;
+    }
+    return ((rumble + swirl) * env + bubbles * 0.35) * _rise(_length - t, 0.05);
+  }
+
   double _sample(double t) {
     final w = _n.next();
     switch (e.kind) {
+      case SfxKind.step when e.surface == Surface.water:
+        return _plip(t, w);
       case SfxKind.step:
         // Golpe del pie: seno grave que cae.
         final thump = _sin(80 * _pitch * (1 + 0.6 * math.exp(-t * 60))) *
@@ -331,11 +431,7 @@ class _Voice {
             final env = t < 0.02 ? t / 0.02 : math.exp(-(t - 0.02) / 0.07);
             return _lp.run(w) * env * 1.1 + thump * 0.15;
           case Surface.water:
-            final env = (t < 0.01 ? t / 0.01 : 1) * math.exp(-t / 0.12);
-            final bubble = math.sin(_twoPi * _bubble * (1 + 2 * t) * t) *
-                math.exp(-math.pow((t - 0.1) / 0.025, 2)) *
-                0.25;
-            return _b1.run(w) * env * 0.8 + bubble + thump * 0.15;
+            return 0; // El plip, arriba.
           case Surface.snow:
             final env = (t < 0.015 ? t / 0.015 : 1) * math.exp(-t / 0.1);
             return _b1.run(w) * _gate * env * 0.6 +
@@ -536,7 +632,11 @@ class _Voice {
               math.exp(-bt / 0.03) *
               b.amp;
         }
-        return (spray * 0.9 + body + thud * 0.5 + bubbles * 0.18) * 0.5;
+        // Todo por un pasabajos de ~1,5–2,2 kHz: agua, no siseo.
+        return _lp2.run((spray * 0.9 + body + thud * 0.5 + bubbles * 0.18) *
+            0.5);
+      case SfxKind.swim:
+        return _stroke(t, w);
       case SfxKind.lineCast:
         // El silbido de la caña al principio y el zumbido del sedal que
         // sale del carrete.

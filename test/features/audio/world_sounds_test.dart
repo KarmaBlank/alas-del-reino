@@ -243,7 +243,8 @@ void main() {
       final (ps, _) = play(small);
       expect(rb, greaterThan(1e-4));
       expect(pb, lessThan(cork), reason: 'chill: bajo el corcho');
-      expect(db(pb), inInclusiveRange(-30, -20.5));
+      // §10.11: 9 dB más bajo que antes (era −30…−20,5).
+      expect(db(pb), inInclusiveRange(-38, -28));
       expect(ps, lessThan(pb * 0.7), reason: 'la sombra que sube, finita');
     });
   });

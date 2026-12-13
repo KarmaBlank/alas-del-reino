@@ -138,8 +138,13 @@ class AmbientSynth {
   static const windGain = 0.14;
   static const leavesGain = 0.065;
 
-  /// El agua (§9.6): suave, por debajo de las hojas (rms ≈ −50 dBFS el lago, −46 el mar; picos ≈ −31).
-  static const waterGain = 0.075;
+  /// El agua (§9.6, §10.11): un lamido suave, muy por debajo de la música
+  /// y de las hojas (rms ≈ −62 dBFS el lago, −57 el mar; picos ≈ −43).
+  /// Antes 0,075 (−51 y −45): al dueño le sonaba fuerte y feo.
+  static const waterGain = 0.021;
+
+  /// Pasabajos de un polo del agua (Hz): sin agudos (§10.11).
+  static const waterLowpass = 1100.0;
 
   /// Fundidos (s) de los niveles (§9.2).
   static const fade = 1.5;
@@ -154,6 +159,9 @@ class AmbientSynth {
   final _washA = _Svf()..q = 0.8, _washB = _Svf()..q = 0.8;
   final _fizz = _Svf()..q = 1.2;
   double _hpL = 0, _hpR = 0, _lpL = 0, _lpR = 0, _lpCoef = 1;
+  double _wlL = 0, _wlR = 0;
+  static final double _waterK =
+      1 - math.exp(-2 * math.pi * waterLowpass / musicRate);
 
   /// Niveles actuales (siguen a los buscados).
   double wind = 0, gust = 0, leaves = 0, muffle = 0, water = 0, surf = 0;
@@ -201,9 +209,9 @@ class AmbientSynth {
       // El agua: dos olas que se cruzan. Lago: más aguda y corta (~900
       // Hz); mar: más grave y larga (~380 Hz) con el siseo de la espuma.
       final ea = _lapA.step(n, surf), eb = _lapB.step(n, surf);
-      _washA.tune((900 - 520 * surf) * (0.85 + 0.3 * ea));
-      _washB.tune((980 - 560 * surf) * (0.85 + 0.3 * eb));
-      _fizz.tune(2400 + 600 * ea);
+      _washA.tune((620 - 320 * surf) * (0.85 + 0.3 * ea));
+      _washB.tune((680 - 360 * surf) * (0.85 + 0.3 * eb));
+      _fizz.tune(1500 + 400 * ea);
       final wa = water * waterGain * ea, wb = water * waterGain * eb;
       final la = 1 - _lapA.pan, ra = _lapA.pan;
       final lb = 1 - _lapB.pan, rb = _lapB.pan;
@@ -220,9 +228,11 @@ class AmbientSynth {
         var sr = _bandR.band(pr) * w + _leafR.band(wr - _hpR) * lf;
         if (water > 1e-4) {
           final a = _washA.band(pl) * wa, b = _washB.band(pr) * wb;
-          final f = _fizz.band(wl - _hpL) * (wa + wb) * 0.35 * surf;
-          sl += a * la + b * lb + f;
-          sr += a * ra + b * rb + f;
+          final f = _fizz.band(wl - _hpL) * (wa + wb) * 0.12 * surf;
+          _wlL += (a * la + b * lb + f - _wlL) * _waterK;
+          _wlR += (a * ra + b * rb + f - _wlR) * _waterK;
+          sl += _wlL;
+          sr += _wlR;
         }
         _lpL += (sl - _lpL) * _lpCoef;
         _lpR += (sr - _lpR) * _lpCoef;
