@@ -284,6 +284,11 @@ class WorldGame {
   double underground = 0;
   double _cover = 0;
 
+  /// [underground] con su fundido (0..1): cuánto techo de roca hay sobre
+  /// la cámara ahora. Las luces locales lo usan como «está oscuro aquí»
+  /// (`lighting.md`, «Luz de verdad»).
+  double get cover => _cover;
+
   /// La cámara bajo el agua (`water.md` §6.2): cuánto (0..1, con su
   /// fundido), a qué hondura (u) y el radio de la superficie sobre ella.
   double get underwaterAmount => _smooth01(_underFog);

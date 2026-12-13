@@ -39,8 +39,14 @@ class Insect {
 class Insects {
   Insects(int seed) : _rand = math.Random(seed);
 
-  static const maxButterflies = 14, maxFireflies = 40;
-  static const butterflyRange = 14.0, fireflyRange = 16.0;
+  /// Luciérnagas: pocas y sueltas por un área amplia (pedido del dueño,
+  /// 2026-12-13; antes 40 a ≤ 16 u). La luz de verdad la dan los
+  /// enjambres (`lighting.md`, «Luz de verdad»); estas brillan solas.
+  static const maxButterflies = 14, maxFireflies = 12;
+  static const butterflyRange = 14.0, fireflyRange = 22.0;
+
+  /// Cuánto se alejan de donde nacieron (u).
+  static const fireflyRoam = 2.4;
 
   static const _wings = [0xf2c94c, 0xf2f0e8, 0xe58a3a, 0x7fb3e0, 0xd27ab8];
 
@@ -224,12 +230,16 @@ class Insects {
   }
 
   /// Flota lento a poca altura y parpadea: deriva en curvas suaves
-  /// (≤ 0,9 u) alrededor de donde nació, sin lógica propia.
+  /// (≤ [fireflyRoam] u) alrededor de donde nació, sin lógica propia.
   void _stepFirefly(Insect f, double dt) {
     _fadeStep(f, dt);
     final t = _clock + f.phase;
-    final a = math.sin(t * 0.23 + f.seed) * 0.9;
-    final b = math.sin(t * 0.31 + f.seed * 2) * 0.9;
+    final a = (math.sin(t * 0.17 + f.seed) * 0.7 +
+            math.sin(t * 0.41 + f.seed * 3) * 0.3) *
+        fireflyRoam;
+    final b = (math.sin(t * 0.21 + f.seed * 2) * 0.7 +
+            math.sin(t * 0.37 + f.seed * 5) * 0.3) *
+        fireflyRoam;
     final h = f.height + 0.2 * math.sin(t * 0.8 + f.seed);
     final p = f.position
       ..setFrom(f.anchor)

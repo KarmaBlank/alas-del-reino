@@ -677,6 +677,12 @@ class _WorldPageState extends State<WorldPage> {
           ])
       ..stationRequest = stations.requestFromHelper;
     stations.onDone = _farm.stationDone;
+    // Las criaturas que brillan alumbran (`lighting.md`, «Luz de verdad»).
+    _camp.lightHooks.add((lights) {
+      if (!CampController.legacyLights) {
+        _creatures.glowLights(lights, _camp.darkness);
+      }
+    });
     _camp.lightHooks.add((lights) {
       for (final (id, at, rate) in stations.kilnLights) {
         lights.ask('horno:$id')

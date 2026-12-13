@@ -20,6 +20,7 @@ class _CavernPhotoRun {
   int _phase = 0, _trips = 0;
   bool _hooked = false;
   vm.Vector3? _eye, _look, _home;
+  bool _plantsFramed = false, _plantsShot = false;
   CavernDecor? _decor;
   final List<String> _lines = [];
 
@@ -158,11 +159,32 @@ class _CavernPhotoRun {
           _lines.addAll(_enterLines);
           _lines.add(_threads());
           _lines.add(_meshed(_decor!.hall));
+          _lines.add(
+              '       Luces locales: ${CampController.live?.localLightsLine}');
           _write('estado.txt', 'caverna');
           _next();
         }
       case 6:
-        if (t > 2) {
+        // Las plantas de cueva y lo que alumbran (`lighting.md`, «Luz de
+        // verdad»): de cerca, desde el lado de la cámara.
+        if (t < 2) return;
+        final glow = CampController.live?.nearestGlowLight;
+        if (glow != null && !_plantsFramed) {
+          _plantsFramed = true;
+          final cam = c.game.cameraPosition;
+          final up = glow.normalized();
+          final away = cam - glow;
+          away.sub(up * away.dot(up));
+          final far = away.length;
+          if (far > 1e-3) away.scale(math.min(2.6, far * 0.8) / far);
+          _eye = glow + away + up * 0.8;
+          _look = glow - up * 0.35;
+        }
+        if (_plantsFramed && !_plantsShot && t > 5) {
+          _plantsShot = true;
+          _write('estado.txt', 'caverna_plantas');
+        }
+        if (t > 6.5) {
           _put(_home!.normalized());
           _surfaceView();
           _next();

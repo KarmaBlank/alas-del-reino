@@ -13,11 +13,17 @@ class LocalLightRequest {
   final Vector3 color;
   double intensity;
 
+  /// Peso para elegirla entre las demás (null: su [intensity]). Lo que
+  /// parpadea (luciérnagas) da un peso parejo: así no entra y sale del
+  /// grupo con cada destello (`lighting.md`, «Luz de verdad»).
+  double? weight;
+
   void setFrom(LocalLightRequest o) {
     position.setFrom(o.position);
     range = o.range;
     color.setFrom(o.color);
     intensity = o.intensity;
+    weight = o.weight;
   }
 }
 
@@ -35,14 +41,22 @@ class LocalLightSlot {
   double get shownIntensity => light.intensity * fade;
 }
 
-/// Elige hasta [maxLights] luces (§9.2): las de mayor intensidad /
-/// distancia² a la cámara. Cada una entra y sale con fundido de
+/// Elige hasta [limit] luces (§9.2; `lighting.md`, «Luz de verdad»):
+/// las de mayor peso (su intensidad) / distancia² a la cámara. Cada una entra y sale con fundido de
 /// [fadeTime]; una que deja de pedirse se apaga con fundido en su último
 /// lugar. Sin ordenar listas ni reservar memoria en cada cuadro: las
-/// mejores 4 salen de una pasada. Dart puro.
+/// mejores salen de una pasada. Dart puro.
 class LocalLightPicker {
-  static const maxLights = 4;
+  /// Tope absoluto (Alta) y el de siempre (Baja).
+  static const maxLights = 12, defaultLimit = 4;
   static const fadeTime = 0.5;
+
+  int _limit = defaultLimit;
+
+  /// Cuántas a la vez (según la calidad, 1..[maxLights]). Si baja, las
+  /// que sobran se apagan con fundido.
+  int get limit => _limit;
+  set limit(int v) => _limit = v.clamp(1, maxLights);
 
   // Lo pedido este cuadro: claves y pedidos reusados, [_n] en uso.
   final List<Object> _keys = [];
@@ -54,7 +68,7 @@ class LocalLightPicker {
   final List<double> _topScore = List.filled(maxLights, 0);
   int _topN = 0;
 
-  /// Los lugares ocupados (a lo sumo [maxLights]).
+  /// Los lugares ocupados (a lo sumo [limit]).
   final List<LocalLightSlot> slots = [];
 
   /// El pedido de [key] para este cuadro, para llenarlo en su lugar (el
@@ -68,7 +82,7 @@ class LocalLightPicker {
     } else {
       _keys[_n] = key;
     }
-    return _asked[_n++];
+    return _asked[_n++]..weight = null;
   }
 
   /// Pide la luz [key] este cuadro (copia [light]).
@@ -90,25 +104,28 @@ class LocalLightPicker {
 
   /// Avanza [dt] con la cámara en [camera] y olvida lo pedido.
   void step(double dt, Vector3 camera) {
-    // Las mejores [maxLights], de una pasada.
+    // Las mejores [limit], de una pasada.
+    final cap = _limit;
     _topN = 0;
     for (var i = 0; i < _n; i++) {
       final l = _asked[i];
-      final sc =
-          l.intensity / math.max(l.position.distanceToSquared(camera), 1e-4);
+      final w = l.weight ?? l.intensity;
+      if (w <= 0) continue;
+      final sc = w /
+          math.max(l.position.distanceToSquared(camera), 1e-4);
       var at = _topN;
       while (at > 0 && _topScore[at - 1] < sc) {
         at--;
       }
-      if (at >= maxLights) continue;
-      final last = math.min(_topN, maxLights - 1);
+      if (at >= cap) continue;
+      final last = math.min(_topN, cap - 1);
       for (var k = last; k > at; k--) {
         _top[k] = _top[k - 1];
         _topScore[k] = _topScore[k - 1];
       }
       _top[at] = i;
       _topScore[at] = sc;
-      if (_topN < maxLights) _topN++;
+      if (_topN < cap) _topN++;
     }
     final rate = dt / fadeTime;
     for (var k = slots.length - 1; k >= 0; k--) {
@@ -121,7 +138,7 @@ class LocalLightPicker {
       if (s.fade <= 0 && !top) slots.removeAt(k);
     }
     for (var t = 0; t < _topN; t++) {
-      if (slots.length >= maxLights) break;
+      if (slots.length >= cap) break;
       final key = _keys[_top[t]];
       var has = false;
       for (final s in slots) {

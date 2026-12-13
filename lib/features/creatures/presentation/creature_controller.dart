@@ -29,6 +29,7 @@ import '../domain/food_click.dart';
 import '../domain/creature_flight.dart';
 import '../domain/creature_genome.dart';
 import '../../../core/session/test_mode.dart';
+import '../../camp/domain/local_lights.dart';
 import '../../camp/domain/test_kit.dart';
 import '../domain/creature_lod.dart';
 import '../domain/eggs.dart';
@@ -661,6 +662,31 @@ class CreatureController {
     absorb: absorb,
     color: l.genome.species.palette.glow ?? l.genome.species.palette.base,
   );
+
+  /// Las criaturas que brillan (`palette.glow`) alumbran de verdad el
+  /// suelo, las paredes y lo que tienen cerca (`lighting.md`, «Luz de
+  /// verdad»): una luz en el centro del cuerpo, más fuerte cuanto más
+  /// oscuro ([dark]: noche o cueva, 0..1) y más grande la criatura. Entran
+  /// en el presupuesto de luces como las demás, con su fundido.
+  void glowLights(LocalLightPicker lights, double dark) {
+    final cam = game.cameraPosition;
+    for (final l in _live.values) {
+      final g = l.genome.palette.glow;
+      if (g == null || l.model == null || l.fade <= 0.01) continue;
+      if (l.body.center.distanceToSquared(cam) > glowLightRange2) continue;
+      final size = l.genome.size.clamp(0.3, 2.0);
+      final k = (0.3 + 2.4 * dark) * (0.7 + 0.5 * math.min(size, 1.5));
+      lights.ask(l)
+        ..position.setFrom(l.body.center)
+        ..range = 2.5 + 3 * size
+        ..color.setValues(
+            ((g >> 16) & 255) / 255, ((g >> 8) & 255) / 255, (g & 255) / 255)
+        ..intensity = k * l.fade;
+    }
+  }
+
+  /// Más lejos que esto (u²), su luz no se pide.
+  static const glowLightRange2 = 45.0 * 45.0;
 
   /// E cerca de la compañera montable: sube; montado, baja. Devuelve false
   /// si no hizo nada (entonces E es del ave).

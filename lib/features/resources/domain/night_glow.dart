@@ -118,7 +118,7 @@ class FireflySwarm {
         anchor +
             _e1 * (math.cos(a) * r) +
             _e2 * (math.sin(a) * r) +
-            up * (0.2 + 0.6 * _rng.nextDouble()),
+            up * (low + 0.1 + (high - low - 0.2) * _rng.nextDouble()),
         phase: _rng.nextDouble() * 10,
         period: 2.2 + 2.4 * _rng.nextDouble(),
         seed: _rng.nextInt(1 << 30),
@@ -132,8 +132,31 @@ class FireflySwarm {
   late final Vector3 _e1, _e2;
   final List<Firefly> flies = [];
 
-  /// Radio del enjambre en el suelo y su franja de alto.
-  static const radius = 1.3, low = 0.08, high = 0.6;
+  /// Radio del enjambre en el suelo y su franja de alto. Pocas y por un
+  /// área amplia (pedido del dueño, 2026-12-13: «menos luciérnagas, que
+  /// se muevan por un área más amplia»; antes 1,3 u y 6–15 por enjambre).
+  static const radius = 3.6, low = 0.1, high = 0.9;
+
+  /// Cuántas tiene un enjambre según la tirada [roll] (0..1): 3 a 6.
+  static int countFor(double roll) => 3 + (roll * 4).floor().clamp(0, 3);
+
+  /// El centro de lo que alumbra ahora y cuánto (suma de los brillos):
+  /// para su luz de verdad (`lighting.md`, «Luz de verdad»).
+  double glowCenter(Vector3 out) {
+    out.setZero();
+    var sum = 0.0;
+    for (final f in flies) {
+      final b = brightness(f);
+      out.addScaled(f.position, b);
+      sum += b;
+    }
+    if (sum > 1e-6) {
+      out.scale(1 / sum);
+    } else {
+      out.setFrom(anchor);
+    }
+    return sum;
+  }
 
   /// A menos de esto del viajero, se apartan.
   static const shy = 0.5;
@@ -162,9 +185,9 @@ class FireflySwarm {
     final wz = math.cos(t * 1.1 + f.seed % 5) + 0.5 * math.cos(t * 2.3);
     final wy = math.sin(t * 0.9 + f.seed % 3) * 0.5;
     f.velocity
-      ..addScaled(_e1, wx * 0.25 * step)
-      ..addScaled(_e2, wz * 0.25 * step)
-      ..addScaled(up, wy * 0.2 * step);
+      ..addScaled(_e1, wx * 0.45 * step)
+      ..addScaled(_e2, wz * 0.45 * step)
+      ..addScaled(up, wy * 0.25 * step);
     // Vuelve hacia el enjambre si se aleja.
     _d
       ..setFrom(f.position)
@@ -172,9 +195,9 @@ class FireflySwarm {
     final h = _d.dot(up);
     final flat = _d - up * h;
     final out = flat.length;
-    if (out > radius) f.velocity.addScaled(flat, -(out - radius) * 0.8 * step / out);
-    if (h < low) f.velocity.addScaled(up, (low - h) * 2 * step);
-    if (h > high) f.velocity.addScaled(up, -(h - high) * 2 * step);
+    if (out > radius) f.velocity.addScaled(flat, -(out - radius) * 1.2 * step / out);
+    if (h < low) f.velocity.addScaled(up, (low - h) * 5 * step);
+    if (h > high) f.velocity.addScaled(up, -(h - high) * 5 * step);
     // Se apartan del viajero.
     _d
       ..setFrom(f.position)
@@ -183,10 +206,11 @@ class FireflySwarm {
     if (dt < shy && dt > 1e-6) {
       f.velocity.addScaled(_d, (shy - dt) * 6 * step / dt);
     }
-    // Lentas: hasta 0,5 u/s (más, solo al huir).
-    f.velocity.scale(0.985);
+    // Tranquilas: hasta 0,8 u/s, para recorrer el área (más, solo al
+    // huir).
+    f.velocity.scale(0.99);
     final sp = f.velocity.length;
-    final top = dt < shy ? 1.4 : 0.5;
+    final top = dt < shy ? 1.4 : 0.8;
     if (sp > top) f.velocity.scale(top / sp);
     f.position.addScaled(f.velocity, step);
   }

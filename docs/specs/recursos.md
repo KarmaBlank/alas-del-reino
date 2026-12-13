@@ -1161,8 +1161,10 @@ charcos de luz (discos pegados al suelo) de la antorcha y las fogatas.
   de uniformes propio: el motor ya las reparte por objeto (las descarta
   donde no llegan) y así alumbran también al **viajero, el ave y las
   criaturas** (materiales PBR) sin tocar sus materiales.
-- Hasta **4 luces** a la vez (`LocalLightPicker`): las de mayor
-  `intensidad / distancia²` a la cámara. Cuando una entra o sale del
+- Hasta **4 luces** a la vez en Baja, 8 en Media y 12 en Alta
+  (`LocalLightPicker`, desde 2026-12-13 con las plantas de luz, los
+  enjambres y las criaturas que brillan: `lighting.md`, «Luz de
+  verdad»): las de mayor `peso / distancia²` a la cámara. Cuando una entra o sale del
   grupo, su intensidad hace **fundido** de 0,5 s; si se apaga (guardar
   la antorcha), se apaga con fundido en su lugar.
 - En los materiales del mundo (terreno, pasto, pasto en losas, follaje,
@@ -1179,8 +1181,8 @@ charcos de luz (discos pegados al suelo) de la antorcha y las fogatas.
 - **Números**: antorcha alcance 6 u, intensidad 5 de noche y 2,5 de día;
   fogata alcance 8 u, 7 de noche y 3 de día (el sol de día es 5,8 y la
   luna 1,7). Entre día y noche se mezcla con el factor de noche.
-  Cuevas: cuando haya un dato de «está oscuro aquí», la intensidad de
-  noche.
+  Cuevas: con techo de roca (`WorldGame.cover`) alumbran como de noche
+  (`CampController.darkness`, 2026-12-13).
 - Sin sombras de estas luces (mapa cúbico: fuera del presupuesto). La
   sombra del viajero con la antorcha es la falsa de §7.3.
 - Presupuesto: ≤ 0,3 ms de GPU en Alta (lo mide el dueño en release).
