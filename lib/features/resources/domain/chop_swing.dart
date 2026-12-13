@@ -21,6 +21,10 @@ abstract final class ChopSwing {
   static const duration = 0.65, impactAt = 0.33;
   static const _loadEnd = 0.25, _slashEnd = 0.35;
 
+  /// Mientras la hoja corta (`recursos.md` §5.14): del fin de la carga al
+  /// fin del tajo que sigue de largo. Solo ahí puede tocar algo.
+  static const cutFrom = _loadEnd, cutTo = _slashEnd;
+
   /// Hacia atrás a la derecha en la carga (70°).
   static const back = 70 * math.pi / 180;
 
@@ -38,20 +42,32 @@ abstract final class ChopSwing {
     return x * x * (3 - 2 * x);
   }
 
+  /// El barrido a los [t] s si no pega nada (la hoja que corta).
+  static double sweepAt(double t) {
+    final p = ChopPose();
+    pose(t, false, p);
+    return p.sweep;
+  }
+
   /// La pose a los [t] s del golpe; [hit]: pegó (rebota) o falló (sigue
-  /// el barrido). Fuera de 0..[duration], la guardia.
-  static void pose(double t, bool hit, ChopPose out) {
+  /// el barrido). [hitAt]: cuándo tocó la hoja (`recursos.md` §5.14; se
+  /// queda donde tocó y rebota desde ahí). Fuera de 0..[duration], la
+  /// guardia.
+  static void pose(double t, bool hit, ChopPose out, {double hitAt = impactAt}) {
     double sweep;
     if (t <= 0 || t >= duration) {
       sweep = guard;
     } else if (t < _loadEnd) {
       sweep = guard + (back - guard) * _smooth(t / _loadEnd);
-    } else if (hit && t >= impactAt) {
-      // Se clava en el tronco (0) y rebota un 15 % hacia atrás antes de
-      // volver a la guardia.
-      final k = (t - impactAt) / (duration - impactAt);
-      sweep = guard * _smooth(k) + 0.15 * back * math.sin(math.pi * k) *
-          (1 - k);
+    } else if (hit && t >= hitAt) {
+      // Se clava donde tocó y rebota un 15 % hacia atrás antes de volver
+      // a la guardia.
+      final at = sweepAt(hitAt.clamp(_loadEnd, _slashEnd).toDouble());
+      final k = (t - hitAt) / (duration - hitAt);
+      final s = _smooth(k);
+      sweep = at * (1 - s) +
+          guard * s +
+          0.15 * back * math.sin(math.pi * k) * (1 - k);
     } else if (t < _slashEnd) {
       final u = (t - _loadEnd) / (_slashEnd - _loadEnd);
       sweep = back + (_end - back) * _ease3(u);

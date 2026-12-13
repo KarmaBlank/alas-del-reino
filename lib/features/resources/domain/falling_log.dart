@@ -81,6 +81,70 @@ class FallingLog {
 
   bool get asleep => phase == LogPhase.asleep;
 
+  // ── El cuerpo del viajero contra el tronco (`recursos.md` §5.15) ──
+
+  /// Cuánto sacar una esfera [p]/[r] (el cuerpo del viajero) de la
+  /// cápsula del tronco ([center], [axis], [length], [radius]); null si
+  /// no la toca.
+  static Vector3? capsulePush(
+    Vector3 p,
+    double r,
+    Vector3 center,
+    Vector3 axis,
+    double length,
+    double radius,
+  ) {
+    final a = axis.normalized();
+    final k = (p - center).dot(a).clamp(-length / 2, length / 2);
+    final q = center + a * k;
+    final gap = p - q;
+    final d = gap.length;
+    final reach = r + radius;
+    if (d >= reach) return null;
+    if (d < 1e-6) {
+      // En el eje: hacia afuera del planeta.
+      return p.normalized() * reach;
+    }
+    return gap * ((reach - d) / d);
+  }
+
+  /// La «masa» de un trozo de leña (largo × radio²): hasta esta, el cuerpo
+  /// lo empuja con todo (la leña del juego mide ~0,9 × 0,3); más pesado,
+  /// menos, con el cuadrado de la razón: un tronco entero, poco.
+  static const shoveMass = 0.9 * 0.3 * 0.3;
+
+  /// Qué parte de la velocidad del cuerpo hacia el tronco le pasa.
+  static const shoveGain = 0.5;
+
+  /// Lo más rápido que un empujón lo hace ir (u/s).
+  static const maxShove = 1.2;
+
+  /// Cuánto le cuesta moverse: largo × radio².
+  double get mass => length * radius * radius;
+
+  /// El viajero camina contra el tronco a [bodyVel] (u/s) y lo toca en
+  /// [at], con [n] del tronco hacia el cuerpo: lo empuja un poco, de lado
+  /// (en el plano del suelo) y más cuanto más liviano. Lo despierta.
+  void shove(Vector3 at, Vector3 n, Vector3 bodyVel) {
+    final up = center.normalized();
+    final into = -bodyVel.dot(n);
+    if (into <= 0) return;
+    final push = -n - up * (-n).dot(up);
+    if (push.length2 < 1e-10) return;
+    push.normalize();
+    // Al cuadrado: un tronco entero (×4,6 la leña) apenas se corre.
+    final k = math.pow((shoveMass / mass).clamp(0.0, 1.0), 2).toDouble();
+    final want = math.min(maxShove, into * shoveGain * k);
+    final now = velocity.dot(push);
+    if (now >= want) return;
+    final dv = push * (want - now);
+    velocity += dv;
+    // Empujado lejos del centro, además gira.
+    spin += (at - center).cross(dv) * (0.5 / _inertia);
+    if (phase == LogPhase.asleep) phase = LogPhase.rigid;
+    _still = 0;
+  }
+
   double get _inertia => length * length / 12 + radius * radius / 4;
 
   void wake() {
@@ -168,11 +232,19 @@ class FallingLog {
       }
     }
     if (touched) spin.scale(math.pow(0.35, dt).toDouble());
+    // Casi quieto en el suelo, el roce de rodar apaga el temblor del giro
+    // (los tres puntos de apoyo se lo pasaban de uno a otro y no se dormía,
+    // §5.15).
+    if (touched && velocity.length < 0.15) {
+      spin.scale(math.pow(0.01, dt).toDouble());
+    }
     if (!landed && touched) {
       landed = true;
       landedNow = true;
     }
-    if (velocity.length < 0.05 && spin.length < 0.05) {
+    // Apoyado, un giro de < 0,15 rad/s es el balanceo sobre el apoyo (a
+    // 0,09 u de radio, ~1 cm/s): ya está quieto (§5.15).
+    if (velocity.length < 0.05 && spin.length < (touched ? 0.15 : 0.05)) {
       _still += dt;
       if (_still >= 0.5 && tooSteep(center, a)) {
         // Apoyado de punta: un empujón hacia donde ya se inclina.

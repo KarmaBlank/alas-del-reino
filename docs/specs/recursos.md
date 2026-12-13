@@ -746,6 +746,75 @@ a originar desde donde le está pegando el hacha.»
 - El pico (`picar.md` §6) y la espada (`combate.md`) siguen con sus
   propias reglas de impacto.
 
+### 5.14 La hoja del hacha como volumen (2026-12-13, Combate v2)
+
+El tajo de §5.13 era un **área**: un arco horizontal de ±75° evaluado
+una sola vez en el impacto. Ahora la hoja es un **volumen** que sigue la
+animación y se barre a paso fijo (`ChopBlade`,
+`resources/domain/tool_blade.dart`; detalle en `combate.md` §19).
+
+- Pega a lo primero que **toca de verdad**. Si un tronco queda a la
+  derecha, la hoja lo encuentra antes de llegar al frente; si está fuera
+  del alcance del filo (0,72 u del eje), no lo toca.
+- La **muesca** nace a la altura de la hoja (la que pone la mira,
+  §5.13) y **del lado del tronco donde entró el filo**.
+- El tajo avanza a paso fijo (`CombatStep`, 1/60 s) y la mano se queda
+  donde tocó.
+- El arco de `ToolSweep` queda solo para el aviso «Clic Talar» (ayuda).
+- **El lado** (corregido el 2026-12-13, pedido del dueño): el filo barre
+  de derecha a izquierda y la derecha es `arriba × adelante`, como la
+  cámara. La hoja la tenía espejada y la muesca salía del lado izquierdo.
+- **La muesca, en el punto donde entró el filo**: el tallado (§5.11) la
+  pone lo más cerca posible del contacto. Usa un hueco entre raíces con
+  25° de aire a cada lado o, si no hay, el medio de un hueco de 45° o más.
+  Antes buscaba el hueco más ancho a menos de 90°, y la muesca se iba casi
+  detrás del tronco. En los árboles de prueba, la distancia media entre la
+  muesca y el contacto pasó de 37–50° a 13–36°.
+
+### 5.15 El cuerpo contra los troncos caídos y la leña (2026-12-13, pedido del dueño)
+
+«El tronco que cae y los trozos que se vuelven leña deben chocar con el
+cuerpo del jugador… que se puedan empujar un poco al caminar contra
+ellos.»
+
+- **No se atraviesan.** Cada tronco y cada trozo de leña es una cápsula
+  (su eje, su largo, su radio) y ataja la esfera del cuerpo (0,15 u)
+  igual que una roca (`PlanetFlightWorld.movablePush`, en la misma
+  cuenta que `obstaclePush`). Vale caído, rodando o cayendo: la cápsula
+  usa la pose de su física si la tiene.
+- **Se empujan un poco.** A paso fijo (1/120 s, el de los troncos), si
+  el viajero a pie camina hacia un tronco que toca, le pasa la mitad de
+  su velocidad hacia el tronco, de lado (en el plano del suelo) y con un
+  tope de 1,2 u/s. Lo pesado se mueve menos: el empujón se escala por
+  el cuadrado de la razón de «masas» (largo × radio²) frente a la de un
+  trozo de leña del juego (0,9 × 0,3²). Un tronco entero se corre poco. El tronco se despierta, rueda y se
+  vuelve a dormir quieto (`FallingLog.shove`).
+- **Los troncos no se chocan a sí mismos**: su suelo sigue usando solo
+  las rocas y los troncos en pie.
+- **Coop:** quien lo empujó manda la pose nueva al quedar quieto (el
+  pedido `tronco` de siempre).
+- **Dormirse:** un trozo apoyado que solo se balancea (giro < 0,15 rad/s)
+  ya cuenta como quieto. Si el giro casi se apaga, el roce lo frena del
+  todo. Antes, los tres puntos de apoyo se pasaban el giro y la leña
+  empujada no se dormía nunca.
+- **Tests:** `test/features/resources/log_body_test.dart`.
+  - El cuerpo no lo atraviesa.
+  - La leña se empuja (> 0,3 u en 1 s, más lento que el paso).
+  - Un tronco entero se mueve < 0,3 u y menos de la mitad que la leña.
+  - Si el cuerpo va para otro lado, no lo empuja.
+  - Empujado, se vuelve a dormir en el suelo.
+- **Medido en el juego** (`--foto-tala`: tras talar, el viajero camina
+  2,4 s de costado contra el tronco; después lo parte y camina contra la
+  leña; `combate_v20/tala_choque9`):
+
+| Qué | Tamaño | Cuánto quedó el cuerpo de su superficie | Cuánto se movió |
+|---|---|---|---|
+| Tronco entero | 2,48 × r 0,33 | ≥ 0,149 u (cuerpo 0,15) | 0,30 u |
+| Leña | 1,19 × r 0,33 | ≥ 0,156 u | 0,91 u |
+| Tronco entero (otro árbol, antes del cuadrado) | 2,90 × r 0,36 | ≥ 0,144 u | 0,60 u |
+
+  El cuerpo nunca entra: queda a un radio de la superficie y empuja.
+
 ## 6. Objetos sueltos (en el suelo)
 
 - Lo que suelta un árbol, lo que no cabe en la mochila y lo que tiras

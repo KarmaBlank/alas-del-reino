@@ -106,6 +106,23 @@ void main() {
         expect(b.side.dot(want), greaterThan(0));
       });
 
+      test('la V queda cerca de donde entró el filo, no detrás', () {
+        // El dueño (2026-12-13): la muesca se abre donde pega el hacha; el
+        // hueco más ancho entre raíces la llevaba casi al otro lado.
+        var sum = 0.0, worst = 0.0;
+        for (var i = 0; i < 12; i++) {
+          final a = i * math.pi / 6;
+          final want = Vector3(math.cos(a), 0, math.sin(a));
+          final b = TreeCutter.bite(m, y, r, want)!;
+          final off = math.acos(b.side.dot(want).clamp(-1.0, 1.0));
+          sum += off;
+          worst = math.max(worst, off);
+        }
+        expect(worst, lessThanOrEqualTo(math.pi / 2 + 1e-6));
+        // Con raíces muy juntas (robles, pinos) el hueco libre queda lejos.
+        expect(sum / 12, lessThan(40 * math.pi / 180));
+      });
+
       test('al caer se parte por la arista: tocón, madera y hojas', () {
         final cut = TreeCutter.notch(m, notch);
         final parts = TreeCutter.fell(cut, notch);

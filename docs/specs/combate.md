@@ -3046,3 +3046,79 @@ no mostraban lo que nombraban.
 - **Coop:** `f7equipo` con armadura y complemento al cambiar y cada 4 s;
   cada avatar remoto se viste igual.
 - `gear_look_test`.
+
+## 19. Golpes por volumen (Combate v2, pedido del dueño 2026-12-13)
+
+«El filo del hacha tiene su volumen y pega solo donde toca»; al talar,
+el corte se abre donde entró el filo, y lo mismo para pelear con espada,
+flecha y lo demás.
+
+- **Todo golpe es un volumen que se barre a paso fijo** (1/60 s, nunca
+  por cuadro). Entre un paso y el siguiente se prueba el camino
+  completo, para que un golpe rápido no atraviese el blanco. Nada de
+  áreas.
+- **Espada, mandoble, bastón y puños** (§18.8, §18.12): ya iban así. La
+  hoja visible, extendida a su alcance, se barre en 4 subpasos
+  (`BladeSweep`, `HitParts.sweep`) contra las esferas del cuerpo de cada
+  criatura (cabeza, torso, patas, cola). El golpe cae en el punto de la
+  hoja que tocó.
+- **Flecha** (§5, §18.30): ya iba así. Cada paso es un segmento que se
+  prueba contra las esferas de las criaturas, los troncos y las piedras
+  (`obstacles.firstAlong`) y el agua; se clava donde lo cruza.
+- **Hacha (nuevo, `recursos.md` §5.14)**: el tajo ya no es el arco de
+  ±75° que se evaluaba una sola vez en el impacto (`ToolSweep`).
+  - La hoja es una **cápsula** (`ChopBlade`, `resources/domain/tool_blade.dart`):
+    radial al cuerpo, de 0,3 a 0,72 u del eje, 0,05 u de medio grosor.
+    Sigue el barrido de la animación (`ChopSwing.sweepAt`), de atrás a
+    la derecha hacia la izquierda.
+  - Solo corta mientras barre (`ChopSwing.cutFrom`–`cutTo`, 0,25–0,35 s
+    del tajo). Cada paso fijo se barre del ángulo anterior al de ahora,
+    en subpasos de ≤ 0,06 rad (4 cm en la punta).
+  - Le pega a los volúmenes de lo que hay: troncos en pie (cápsula de la
+    base a la copa), arbustos, matas, tocones y troncos caídos. Gana lo
+    que la hoja encuentra primero.
+  - **La altura de la hoja la fija la mira al empezar el tajo**, donde la
+    vista cruza lo que apuntas (§5.13). El brazo de 3.ª persona sube o
+    baja hasta esa altura.
+  - **La muesca se abre a la altura y del lado donde entró el filo**: la
+    altura, en el eje del tronco; el lado, el ángulo del punto de
+    contacto (`'a'` del pedido `golpe`), ya no el lado desde donde mira
+    el viajero. Las astillas salen de ese punto.
+  - **La animación se queda donde tocó** (`ChopSwing.pose(hitAt:)`) y
+    rebota desde ahí. Antes se clavaba siempre al frente.
+  - Lo de los animales y la granja (`onSwingImpact`) y lo chico del suelo
+    por la mira siguen en el impacto, si la hoja no tocó nada antes. El
+    pico y las herramientas de otros sistemas tienen sus reglas
+    (`picar.md` §6).
+- **Costo**: la hoja del hacha se prueba solo 6 pasos por tajo, contra lo
+  que hay a < 1,7 u. Son unas decenas de pruebas segmento-segmento: nada
+  frente al presupuesto de lógica (§13).
+- **Medido en el juego** (`--foto-tala` con `--foto-tala-altura`,
+  1.ª persona, `combate_v20`):
+
+| Mira a | Muesca y corte | Lado del contacto | Muesca dibujada | Viajero |
+|---|---|---|---|---|
+| 0,45 u | 0,43 u | 153° (mal: espejado) | 125° | 92° |
+| 0,10 u | 0,08 u | 153° (mal: espejado) | 126° | 92° |
+| 0,30 u (corregido) | 0,24 u | 52° | 52° | 113° |
+| 0,30 u (corregido, otro árbol) | 0,28 u | 32° | −43° | 92° |
+
+  - La hoja tocó con el barrido a 29°, a los 0,317 s.
+  - **Arreglo del lado (2026-12-13, dueño):** la derecha de la hoja era
+    `adelante × arriba`, o sea la izquierda. Ahora es `arriba × adelante`,
+    como la cámara y `_bladeWorld`. El contacto queda 60° a la **derecha**
+    del viajero (los ángulos crecen hacia la izquierda), donde entra el
+    filo que barre de derecha a izquierda. Antes quedaba 61° a la
+    izquierda. Foto: `combate_v20/tala_choque5/muesca_desde_viajero_zoom.png`.
+  - La muesca dibujada va en el contacto si ahí no hay raíces (52° → 52°).
+    En un árbol con la base llena de raíces, se corre al hueco libre más
+    cercano, del mismo lado (32° → −43°; `recursos.md` §5.14).
+  - Raster de la caída: 1,2 ms (p95 1,7).
+- **Tests**: `test/features/resources/tool_blade_test.dart`.
+  - Pega a la altura de la hoja y del lado derecho.
+  - Lejos, detrás o por encima de una mata, no pega.
+  - Un tajo entero en un solo paso no atraviesa un tronco fino de 0,02 u
+    (sin el barrido, las puntas del paso no lo ven).
+  - De dos troncos, pega primero el que encuentra antes.
+  - La animación se queda donde tocó.
+
