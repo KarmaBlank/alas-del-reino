@@ -114,6 +114,16 @@ class BirdModel {
 
   /// 0 en el suelo, 1 volando (suave).
   double _air = 0;
+
+  /// Altura sobre el suelo (u), si el mundo la da: bajando cerca del
+  /// suelo las patas se estiran antes de tocar.
+  double? altitude;
+
+  /// 1 recogidas hacia atrás, 0 abajo.
+  double _legTuck = 0;
+
+  /// Balanceo de las patas por la inercia (resorte amortiguado).
+  final WingSpring _legSway = WingSpring(stiffness: 60, damping: 0.5);
   double _clock = 0;
 
   /// El aire barre las alas hacia atrás en picada (`mount.md` §4).
@@ -172,13 +182,26 @@ class BirdModel {
     final breath = math.sin(_clock * (grounded ? 1.6 : 3.2));
     _body.scale = vm.Vector3(1, 1 + 0.02 * breath, 1);
 
-    // Patas: abajo en el suelo, recogidas hacia atrás al volar; pasitos.
+    // Patas (`criaturas.md` §4.3.3): abajo en el suelo, con pasitos; al
+    // despegar se recogen hacia atrás (~0,3 s) y en vuelo quedan quietas,
+    // con un balanceo de pocos grados por la inercia del aleteo y del
+    // alabeo. Bajando cerca del suelo se estiran hacia él antes de tocar.
     final stepping =
         grounded && (_gesture == _Gesture.step || s.speed.abs() > 0.2);
     final stride = stepping ? math.sin(_clock * 8) * 0.3 : 0.0;
+    final alt = altitude;
+    final sink = math.max(0.0, -s.velocity.dot(s.up));
+    final reach = !grounded && alt != null && alt < 0.6 + sink * 0.4;
+    final tuckWant = grounded || reach ? 0.0 : 1.0;
+    _legTuck += (tuckWant - _legTuck) * (1 - math.exp(-10 * dt));
+    _legSway.step((s.lift / 3.5).clamp(0.0, 1.0) * 0.5 + s.bank * 0.3, dt);
+    final sway = (_legSway.value * 0.06 * _air).clamp(-0.04, 0.04);
     for (var i = 0; i < 2; i++) {
       final swing = i == 0 ? stride : -stride;
-      _legs[i].rotation = vm.Quaternion.axisAngle(_x, 1.3 * _air + swing);
+      _legs[i].rotation = vm.Quaternion.axisAngle(
+        _x,
+        1.3 * _legTuck + (reach ? 0.2 : 0) * _air + swing + sway,
+      );
     }
 
     // Cola: se abre al subir o frenar, se inclina con el alabeo.

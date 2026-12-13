@@ -1207,7 +1207,10 @@ class CreatureBody {
     final pl = planner;
     if (pl != null && _leapT >= 0) {
       _tuckLegs(dt, up);
+    } else if (pl != null && airborne) {
+      _flyLegs(dt, up);
     } else if (pl != null) {
+      _airLegs = false;
       final fwd = _forward;
       final ideal = _ideal;
       // Volando o nadando, las patas no galopan: el adelanto de siempre.
@@ -1629,6 +1632,136 @@ class CreatureBody {
   /// Si [leg] es delantera (en las de dos patas, ninguna: empujan las
   /// dos).
   bool _front(int leg) => feet.length > 2 && leg < feet.length ~/ 2;
+
+  // ── Patas en el aire (§4.3.3) ────────────────────────────────────────
+  /// Cuánto tardan en recogerse al despegar (y en estirarse al bajar).
+  static const legTuckTime = 0.3;
+
+  /// Cuánto antes de tocar el suelo se estiran hacia él.
+  static const legReachTime = 0.4;
+
+  /// Tope del balanceo por la inercia (rad, ~2,3° a cada lado).
+  static const legSwayMax = 0.04;
+
+  bool _airLegs = false;
+  final List<Vector3> _airLeg = [];
+  final Vector3 _swayAng = Vector3.zero(),
+      _swayVel = Vector3.zero(),
+      _prevVel = Vector3.zero(),
+      _aFwd = Vector3.zero(),
+      _aUp = Vector3.zero(),
+      _aRight = Vector3.zero(),
+      _aWant = Vector3.zero(),
+      _aAcc = Vector3.zero(),
+      _aFoot = Vector3.zero();
+
+  /// Si las patas van recogidas o estirándose para aterrizar.
+  bool get reachingGround => _reaching;
+  bool _reaching = false;
+
+  /// Ejes del cuerpo en vuelo: adelante (con la nariz arriba o abajo),
+  /// derecha y arriba del cuerpo.
+  void _airAxes(Vector3 up) {
+    _aFwd.setFrom(_forward);
+    if (_aFwd.length2 < 1e-8) _aFwd.setValues(1, 0, 0);
+    _aFwd.normalize();
+    up.crossInto(_aFwd, _aRight);
+    if (_aRight.length2 < 1e-8) _aRight.setValues(0, 0, 1);
+    _aRight.normalize();
+    _aFwd.crossInto(_aRight, _aUp);
+    _aUp.normalize();
+  }
+
+  /// Ángulo (rad) de la pata [leg] en el plano adelante–arriba del cuerpo,
+  /// de la cadera al pie: 0 = recta hacia abajo, positivo hacia adelante.
+  double legPitch(int leg) {
+    final up = ground.normal;
+    _airAxes(up);
+    final hip = _hip(leg, up, _forward, _sHip);
+    final d = feet[leg].position - hip;
+    return math.atan2(d.dot(_aFwd), -d.dot(_aUp));
+  }
+
+  /// Volando (también el ave que planea o la que salta lejos): las patas
+  /// no hacen el paso. Al despegar se recogen en [legTuckTime]: las de
+  /// adelante dobladas bajo el pecho, las de atrás estiradas hacia atrás
+  /// (un caballo que salta, un ave con las patas recogidas). En vuelo solo
+  /// se balancean unos grados con la inercia del aleteo y de los giros
+  /// (resorte amortiguado). Cerca del suelo, bajando, se estiran hacia él
+  /// [legReachTime] antes de tocar; al posarse, `_landFeet` las apoya y
+  /// retoman el paso.
+  void _flyLegs(double dt, Vector3 up) {
+    _airAxes(up);
+    final leg = genome.legLength;
+    if (!_airLegs) {
+      _airLegs = true;
+      _airLeg.clear();
+      for (var l = 0; l < feet.length; l++) {
+        final d = feet[l].position - _hip(l, up, _forward, _sHip);
+        _airLeg.add(Vector3(d.dot(_aFwd), d.dot(_aRight), d.dot(_aUp)));
+      }
+      _prevVel.setFrom(velocity);
+      _swayAng.setZero();
+      _swayVel.setZero();
+    }
+    // Inercia: lo que acelera el cuerpo empuja las patas al revés, con un
+    // resorte amortiguado y un tope de pocos grados.
+    if (dt > 0) {
+      final ax = _aAcc
+        ..setFrom(velocity)
+        ..sub(_prevVel)
+        ..scale(1 / dt);
+      // Adelante/atrás (cabeceo de las patas) y de costado (giros).
+      final wantPitch = (-ax.dot(_aFwd) - 0.5 * ax.dot(_aUp)) * 0.006;
+      final wantRoll = -ax.dot(_aRight) * 0.006;
+      const k = 70.0, c = 9.0;
+      _swayVel
+        ..x += (k * (wantPitch - _swayAng.x) - c * _swayVel.x) * dt
+        ..y += (k * (wantRoll - _swayAng.y) - c * _swayVel.y) * dt;
+      _swayAng
+        ..x = (_swayAng.x + _swayVel.x * dt).clamp(-legSwayMax, legSwayMax)
+        ..y = (_swayAng.y + _swayVel.y * dt).clamp(-legSwayMax, legSwayMax);
+    }
+    _prevVel.setFrom(velocity);
+    // ¿Toca el suelo en menos de [legReachTime]?
+    final hip0 = _hip(0, up, _forward, _sHip);
+    final h0 = ground.heightOf(hip0.x, hip0.y, hip0.z);
+    final sink = math.max(0.0, -velocity.dot(up));
+    _reaching = h0 < leg * 1.05 + sink * legReachTime;
+    final rate = 1 - math.exp(-3 * dt / legTuckTime);
+    for (var l = 0; l < feet.length; l++) {
+      final front = _front(l);
+      if (_reaching) {
+        // Estiradas hacia el suelo, algo adelante: listas para correr.
+        _aWant.setValues((front ? 0.2 : 0.05) * leg, 0, -0.95 * leg);
+      } else if (front) {
+        // Dobladas bajo el pecho.
+        _aWant.setValues(-0.12 * leg, 0, -0.42 * leg);
+      } else {
+        // Estiradas hacia atrás.
+        _aWant.setValues(-0.72 * leg, 0, -0.45 * leg);
+      }
+      final o = _airLeg[l];
+      o.x += (_aWant.x - o.x) * rate;
+      o.y += (_aWant.y - o.y) * rate;
+      o.z += (_aWant.z - o.z) * rate;
+      // Balanceo: gira la pata unos grados alrededor de la cadera.
+      final a = _swayAng.x, b = _swayAng.y;
+      final ca = math.cos(a), sa = math.sin(a);
+      final fx = o.x * ca + o.z * sa, fz = -o.x * sa + o.z * ca;
+      final cb = math.cos(b), sb = math.sin(b);
+      final ry = o.y * cb + fz * sb, rz = -o.y * sb + fz * cb;
+      final p = _aFoot
+        ..setFrom(_hip(l, up, _forward, _sHip))
+        ..addScaled(_aFwd, fx)
+        ..addScaled(_aRight, ry)
+        ..addScaled(_aUp, rz);
+      // Volando bajo, no se meten en el suelo (§4.7.1).
+      final hi = ground.heightOf(p.x, p.y, p.z);
+      if (hi < airFootClear) p.addScaled(up, airFootClear - hi);
+      feet[l].snap(p);
+    }
+  }
 
   /// En el aire de un salto (§4.3.2). Al despegar, las traseras empujan
   /// desde el suelo ([pushTime]); las delanteras se recogen enseguida.

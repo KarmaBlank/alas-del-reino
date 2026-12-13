@@ -455,6 +455,38 @@ Lo ponen el jinete que saltó (`_seatRider`) y el saltito de destrabarse
   - En `medidas.txt`: el alto del salto, cuánto bajó el lomo al
     aterrizar y si hubo NaN.
 
+#### 4.3.3 Patas quietas en el aire (2026-12-13, pedido del dueño)
+
+> «En el aire que no se muevan las patas de las criaturas, o muy poco.»
+
+Vale para todas: las que vuelan (montadas o en la pelea), el ave del
+jugador y las que planean o saltan.
+
+- **Sin paso**: en el aire las patas no hacen el ciclo de caminar ni el
+  de galope (`CreatureBody._flyLegs`; el planificador de pasos no corre).
+- **Recogido al despegar**, en ~0,3 s (`legTuckTime`): las de adelante
+  dobladas bajo el pecho (≈ −15° desde la vertical), las de atrás
+  estiradas hacia atrás (≈ −57°), como un caballo que salta o un ave con
+  las patas recogidas. Las de dos patas, como las de atrás. La pose va
+  en los ejes del cuerpo: si la nariz sube o baja, las patas la siguen.
+- **En vuelo** solo se balancean con la inercia: la aceleración del
+  cuerpo (aleteo, arranque, giros) mueve un resorte amortiguado con tope
+  de 0,04 rad (~2,3°) a cada lado (`legSwayMax`).
+- **Al aterrizar**: si toca el suelo en menos de 0,4 s
+  (`legReachTime`: la cadera más baja que el largo de la pata más lo que
+  baja en 0,4 s), se estiran hacia el suelo, algo adelante. Al posarse,
+  `_landFeet` las apoya una por una y retoman el paso.
+- El salto (§4.3.2) ya recogía las patas; no cambia.
+- **El ave del jugador** (`BirdModel`): recogidas hacia atrás en ~0,3 s,
+  balanceo de pocos grados por el aleteo y el alabeo, y bajando a menos
+  de 0,6 u + 0,4 s de caída del suelo se estiran hacia él.
+- **Prueba** (`air_legs_test.dart`): volando 8 s con arranque, aleteo
+  (sube y baja a 1 Hz) y un giro, pasado el recogido la pata se mueve
+  ≤ 5° (mide ~3–4°; antes, con el paso, daba vueltas enteras). Las de
+  atrás quedan a menos de −35°; al bajar se estiran antes de tocar.
+- **Fotos**: `despues_patas_pesada_de_lado` y `despues_patas_ave_de_lado`
+  (`--foto-voladoras`).
+
 #### 4.3.1 Hombros proporcionales (2026-12-07, pedido del dueño)
 
 Antes las delanteras colgaban de un eslabón fijo (el 25 % de la

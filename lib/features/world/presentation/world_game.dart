@@ -1999,8 +1999,10 @@ class WorldGame {
       }
       _traveler.handSplashes.clear();
       // Con la cámara pegada a la cola, la cola se recoge (`mount.md`).
+      final bp = _view.bird.body.position, bd = bp.normalized();
       _bird
         ..camera = _cameraPosition
+        ..altitude = bp.length - _world.surfaceRadius(bd)
         ..update(_view.bird, step);
       // Con `--foto-arco`/`--foto-armas` el ave no sale en las fotos
       // (`combate.md` §18.24): tapaba la 3.ª persona.

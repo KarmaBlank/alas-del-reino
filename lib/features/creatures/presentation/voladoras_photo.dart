@@ -293,6 +293,39 @@ class VoladorasPhoto {
           '${r.speed.toStringAsFixed(1)} u/s): radio '
           '${radius.toStringAsFixed(1)} u.',
         );
+        // Patas en el aire (§4.3.3): recto y aleteando, de lado.
+        game.scriptInput = (_) =>
+            FlightInput(pitch: 0.1, action: (_clock * 1.2) % 1 < 0.1);
+        _next(15);
+      case 15:
+        _sideCam(r.position, r.forward, 6 + 3 * size);
+        if (t > 3) _shot('${tag}_patas_pesada_de_lado');
+        if (t < 3.6) return true;
+        game.scriptInput = null;
+        _stand(w, r, _spot!, _dir!);
+        _eye = null;
+        _next(16);
+      case 16:
+        if (t < 2) return true;
+        if (cc.riding) {
+          cc.tryMount();
+          return true;
+        }
+        if (t < 2.6) return true;
+        cc.toggleCompanion();
+        _next(17);
+      case 17:
+        if (t < 2) return true;
+        final up = _spot!.normalized();
+        game.placeForRace(up * (w.surfaceRadius(up) + 30), _dir!);
+        game.scriptInput = (_) =>
+            FlightInput(pitch: 0.1, action: (_clock * 2) % 1 < 0.1);
+        _next(18);
+      case 18:
+        final b = game.localState.bird.body;
+        _sideCam(b.position, b.forward, 4);
+        if (t > 3) _shot('${tag}_patas_ave_de_lado');
+        if (t < 3.6) return true;
         game.scriptInput = null;
         _eye = null;
         _next(9);
@@ -311,6 +344,15 @@ class VoladorasPhoto {
         return false;
     }
     return true;
+  }
+
+  /// Cámara de lado a [dist] u de [at], a la misma altura.
+  void _sideCam(vm.Vector3 at, vm.Vector3 forward, double dist) {
+    final up = at.normalized();
+    final f = (forward - up * forward.dot(up))..normalize();
+    final side = up.cross(f)..normalize();
+    _eye = at + side * dist + up * 0.3;
+    _look = at.clone();
   }
 
   void _next(int phase) {
