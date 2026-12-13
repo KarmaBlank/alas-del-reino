@@ -349,6 +349,26 @@ Dos clases:
   - Test (`atlas_test.dart`) sobre los ~410 lagos de la semilla 42: en
     120 rumbos, el suelo en el borde del disco (0,995 r) y hasta 1,3 r
     nunca queda bajo el nivel del agua.
+- **Sin hoyos en el fondo** (corregido el 2026-12-13; el dueño: «hay
+  lagos con hoyos; al nadar encima la criatura medio cae, se levanta en
+  vertical o explota en polígonos»):
+  - El fondo de un lago nunca baja de **0,3 u sobre el mar**
+    (`WorldAtlas.lakeDepth`: la hondura `b`, recortada). En la semilla
+    42, 22 pozas al pie de cascadas junto a la costa bajaban hasta
+    −1,3 u. Bajo cero el terreno y la física las tomaban por **mar**: el
+    agua de la física quedaba 1–2 u bajo el disco dibujado (el «hoyo»,
+    donde además se veía el agua del mar), y con oleaje.
+  - La física pone el lago **antes** que el mar y que lo picado
+    (`PlanetFlightWorld._natural` e `isWater`): sobre cualquier fondo más
+    bajo que su nivel manda el agua. Antes, cerca de un túnel o de un hoyo
+    junto a la orilla (`voxelGround`), el agua desaparecía.
+  - Donde se tocan dos discos (la poza y el lago de arriba),
+    `lakeLevel` da el **más alto**: es el agua que se ve encima. Antes
+    mandaba el primero de la lista.
+  - Test (`atlas_test.dart`): en todos los lagos, cada 1 u del disco, la
+    superficie de la física coincide con el nivel donde hay agua, el
+    fondo queda sobre el mar y entre dos puntos de agua vecinos la
+    superficie no salta.
 - **Sin escalones en la franja de fundido**: el relieve chico que vuelve
   encima de un modificador se mezcla según cuánto levantó el atlas el
   suelo. Mezcla entre el de la altura original y el de la altura nueva,

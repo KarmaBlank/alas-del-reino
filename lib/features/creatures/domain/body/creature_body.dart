@@ -1352,6 +1352,42 @@ class CreatureBody {
     }
   }
 
+  /// Como [carry], pero cada punto se corre lo que diga [at] en él: un
+  /// lomo que avanza **y gira** (`colosales.md` §12.6.4). Con un solo
+  /// [carry] (el del centro) la criatura no giraba con el titán, se
+  /// reacomodaba en sus patas y resbalaba de a poco (~19 cm en 2 min con
+  /// una vuelta de 70°).
+  void carryEach(Vector3 Function(Vector3 p) at) {
+    for (final c in [spine, ...tails]) {
+      c.shiftEach(at);
+    }
+    for (final f in feet) {
+      f.shift(at(f.planted));
+    }
+    // Gira con el lomo: el rumbo y sus referencias, también.
+    final c = center;
+    final dc = at(c);
+    for (final f in [_forward, _prevForward, _headRef, velocity]) {
+      if (f.length2 < 1e-12) continue;
+      final len = f.length;
+      final tip = c + f / len;
+      final moved = tip + at(tip) - (c + dc);
+      f.setFrom(moved.normalized() * len);
+    }
+    ground.point.add(at(ground.point));
+    final p = Vector3.zero();
+    for (var o = 0; o + 2 < frames.length; o += 12) {
+      p.setValues(frames[o], frames[o + 1], frames[o + 2]);
+      final d = at(p);
+      frames[o] += d.x;
+      frames[o + 1] += d.y;
+      frames[o + 2] += d.z;
+      _prevFrames[o] += d.x;
+      _prevFrames[o + 1] += d.y;
+      _prevFrames[o + 2] += d.z;
+    }
+  }
+
   void teleport(Vector3 to) {
     final delta = to - center;
     for (final c in [spine, ...tails]) {

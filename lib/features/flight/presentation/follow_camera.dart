@@ -23,6 +23,10 @@ class FollowCamera {
 
   /// Se reemplaza al cambiar de planeta.
   FlightWorld world;
+
+  /// Cuerpos grandes que la cámara no atraviesa (el caparazón de un
+  /// titán, `colosales.md` §9.1), además del suelo y los obstáculos.
+  bool Function(vm.Vector3 p)? solidAt;
   late final Node node;
   late final CameraComponent component;
   late final PerspectiveProjection _projection;
@@ -410,7 +414,8 @@ class FollowCamera {
       final free = CameraClearance.reachFine(pivot, eye, (p) {
         final d = p.normalized();
         return p.length < world.surfaceRadius(d) + 0.05 ||
-            world.obstaclePush(p, r) != null;
+            world.obstaclePush(p, r) != null ||
+            (solidAt?.call(p) ?? false);
       });
       _clearK = CameraClearance.follow(_clearK, free, dt);
       if (_clearK < 1) eye.setFrom(pivot + (eye - pivot) * _clearK);

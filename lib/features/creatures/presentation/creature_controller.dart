@@ -134,7 +134,7 @@ class CreatureController {
     _bubbleView = AirBubbleView(game);
     game
       ..onCreatureFrame = _frame
-      ..onCarried = _carried
+      ..onDecksMoved = _decksMoved
       ..creatureTags = _tags
       ..heartTags = _heartTags;
   }
@@ -264,7 +264,7 @@ class CreatureController {
     _nestView.dispose();
     game
       ..onCreatureFrame = null
-      ..onCarried = null
+      ..onDecksMoved = null
       ..creatureTags = null
       ..heartTags = null;
   }
@@ -1012,22 +1012,20 @@ class CreatureController {
     _say('¡${c.genome.species.name} te recogió!', detail: 'E baja');
   }
 
-  /// El lomo de un titán llevó al viajero [delta]: la compañera que está
-  /// parada en ese mismo piso va con él (§7.1.1). Montada ya va con el
-  /// jinete.
-  void _carried(vm.Vector3 delta) {
-    final c = _companion;
-    if (c == null || c.leaving || _riding) return;
-    if (delta.length > 5) return; // un salto de lugar, no el lomo
-    final w = game.flightWorld;
-    final at = c.body.center;
-    final d = at.normalized();
-    final top = w.raised(d);
-    if (top == null) return;
-    // Parada en él: su centro a menos de su alto (más un margen) del piso.
-    final h = at.length - top;
-    if (h < -0.5 || h > c.genome.size * 2 + 1) return;
-    c.body.carry(delta);
+  /// Los lomos de los titanes avanzaron un paso (`colosales.md`
+  /// §12.6.4): cada criatura parada en uno va con él, con el movimiento
+  /// del lomo en SU punto. Antes la compañera recibía el paso del viajero,
+  /// y solo si él iba encima: al girar el titán resbalaba, y sin él se
+  /// quedaba atrás y temblaba. Montada ya va con el jinete.
+  void _decksMoved(vm.Vector3? Function(vm.Vector3 p, double above) motion) {
+    for (final l in _live.values) {
+      if (l.leaving) continue;
+      if (identical(l, _companion) && _riding) continue;
+      final m = motion(l.body.center, l.genome.size * 2 + 1);
+      if (m == null || m.length2 <= 1e-12) continue;
+      // Cada punto con el movimiento del lomo en él: también gira.
+      l.body.carryEach((p) => motion(p, 1e9) ?? m);
+    }
   }
 
   /// La que estaba afuera en la partida guardada (sale al cargar).

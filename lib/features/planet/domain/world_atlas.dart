@@ -336,13 +336,18 @@ class WorldAtlas {
     final end = _cellStart[c + 1];
     if (_cellStart[c] == end) return null;
     final ls = _live.landmarks;
+    // Donde se tocan dos (la poza al pie de una cascada y el lago de
+    // arriba), el más alto: es el agua que se ve encima. Antes mandaba el
+    // primero de la lista.
+    double? level;
     for (var k = _cellStart[c]; k < end; k++) {
       final i = _cellIds[k];
       final l = ls[i] ?? landmark(i);
       if (l.kind != LandmarkKind.mountainLake) continue;
-      if (_dist(x, y, z, l.x, l.y, l.z) < l.radius) return l.a;
+      if (_dist(x, y, z, l.x, l.y, l.z) >= l.radius) continue;
+      if (level == null || l.a > level) level = l.a;
     }
-    return null;
+    return level;
   }
 
   /// Cuánto apagar el relieve chico en (x, y, z), de 0 a 1: el fondo y el
@@ -451,7 +456,8 @@ class WorldAtlas {
           final double inside;
           if (dist <= r) {
             final q = dist / r;
-            inside = level - l.b + (l.b + lip) * q * q;
+            final deep = lakeDepth(l);
+            inside = level - deep + (deep + lip) * q * q;
           } else {
             final t = math.min((dist - r) / (shoreEnd - r), 1.0);
             inside = level + lip + (top - lip) * t;
@@ -515,7 +521,8 @@ class WorldAtlas {
       final double floor;
       if (dist <= r) {
         final q = dist / r;
-        floor = l.a - l.b + (l.b + lip) * q * q;
+        final deep = lakeDepth(l);
+        floor = l.a - deep + (deep + lip) * q * q;
       } else {
         floor = l.a + lip - math.max(0.0, dist - edge) * 4;
       }
@@ -526,6 +533,17 @@ class WorldAtlas {
 
   /// Cuánto queda la orilla sobre el agua en el radio del lago: 0,8 u, y
   /// 0,4 u del lado de la salida de la cascada (§13.3).
+  /// Hondura del lago (`worldgen.md` §13.3): [Landmark.b], pero el fondo
+  /// nunca baja de [lakeFloorAboveSea] sobre el mar. Una poza baja al pie
+  /// de una cascada junto a la costa llegaba a −1,3 u: bajo cero el
+  /// terreno y la física la tomaban por mar, y el agua se «hundía» en el
+  /// hoyo (lo que nadaba se caía y volvía a subir).
+  static double lakeDepth(Landmark l) =>
+      math.max(0.0, math.min(l.b, l.a - lakeFloorAboveSea));
+
+  /// Lo mínimo que el fondo de un lago queda sobre el nivel del mar (u).
+  static const lakeFloorAboveSea = 0.3;
+
   double _lip(Landmark l, double x, double y, double z, double dist) {
     if (l.d <= 0) return 0.8;
     return 0.8 - 0.4 * _smooth(0.9, 0.99, _towards(l, x, y, z, dist));

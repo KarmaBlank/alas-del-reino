@@ -270,6 +270,27 @@ class VerletChain {
   }
 
   /// Mueve toda la cadena (sin velocidad), al teletransportar el cuerpo.
+  /// Como [shift], pero cada eslabón se corre lo que diga [at] en su
+  /// punto (un lomo que avanza y gira, `colosales.md` §12.6.4).
+  void shiftEach(Vector3 Function(Vector3 p) at) {
+    final p = Vector3.zero();
+    for (var i = 0; i < count; i++) {
+      p.setValues(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]);
+      final d = at(p);
+      pos[i * 3] += d.x;
+      prev[i * 3] += d.x;
+      pos[i * 3 + 1] += d.y;
+      prev[i * 3 + 1] += d.y;
+      pos[i * 3 + 2] += d.z;
+      prev[i * 3 + 2] += d.z;
+      if (i == 0) {
+        _rootPrev[0] += d.x;
+        _rootPrev[1] += d.y;
+        _rootPrev[2] += d.z;
+      }
+    }
+  }
+
   void shift(double dx, double dy, double dz) {
     for (var i = 0; i < count; i++) {
       pos[i * 3] += dx;

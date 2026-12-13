@@ -72,6 +72,21 @@ class ColossusCollider {
 
   /// Altura del lomo (marco del cuerpo, ya escalada) bajo (x, z), o null
   /// fuera de lo caminable.
+  /// Si [p] (en el mundo) queda dentro del caparazón: bajo el lomo
+  /// dibujado (más [skin]) y sobre el fondo del vientre (los elipsoides de
+  /// [obstacles] bajan hasta 0,2 × el borde). Para la cámara: al bajarse
+  /// del lomo no había nada sólido arriba del borde y la cámara se metía
+  /// en el cuerpo (pedido del dueño, 2026-12-13).
+  bool insideShell(Vector3 p) {
+    final pose = _pose;
+    if (pose == null) return false;
+    final s = _s;
+    final l = pose.toLocal(p);
+    final top = kind.shellTop(l.x / s, l.z / s);
+    if (top == null) return false;
+    return l.y < top * s + skin && l.y > 0.2 * kind.rimY * s;
+  }
+
   double? deckHeight(double x, double z) {
     final s = _s;
     if (kind.radial(x / s, z / s) > walkable) return null;
@@ -196,6 +211,24 @@ class ColossusCollider {
 
   /// Dónde queda [p] si va parado en el lomo y el colosal pasó de [from] a
   /// la pose de ahora (se mueve con él, sin resbalar).
+  /// Cuánto se movió en el último paso el punto del lomo bajo [p], si [p]
+  /// estaba parado en él (en la pose [from]: hasta 0,5 u bajo el lomo y
+  /// [above] u sobre él); null si no. Es el movimiento rígido del cuerpo
+  /// (avance, giro y vaivén) en ESE punto: a una criatura lejos del
+  /// viajero no le sirve el paso de él (al girar el titán resbalaba de a
+  /// r·Δθ por paso; `colosales.md` §12.6.4).
+  Vector3? deckMotion(Vector3 p, ColossusPose from, {double above = 3}) {
+    final now = _pose;
+    if (now == null) return null;
+    final l = from.toLocal(p);
+    final s = _s;
+    final top = kind.shellTop(l.x / s, l.z / s);
+    if (top == null) return null;
+    final over = l.y - (top * s + skin);
+    if (over < -0.5 || over > above) return null;
+    return now.toWorld(l) - p;
+  }
+
   Vector3 carry(Vector3 p, ColossusPose from) {
     final now = _pose;
     if (now == null) return p.clone();

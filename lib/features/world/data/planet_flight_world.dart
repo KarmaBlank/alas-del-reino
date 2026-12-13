@@ -46,15 +46,48 @@ class PlanetFlightWorld implements FlightWorld {
   /// natural. Lo pone el controlador del picado.
   double? Function(Vector3 unitDirection)? voxelGround;
 
+  /// Las paredes de lo picado (`picar.md` §6): cuánto mover una esfera
+  /// para sacarla de la roca de un túnel, o null. Lo pone el controlador
+  /// del picado. Sin esto un túnel no tenía paredes: el viajero subía
+  /// por la curva del piso hasta salir del túnel.
+  Vector3? Function(Vector3 position, double radius)? voxelPush;
+
   /// Agua de celdas (`water.md` §12.5): el radio de su superficie en esa
   /// dirección si es honda para nadar, o null. Lo pone el controlador del
   /// agua líquida.
   double? Function(Vector3 unitDirection)? liquidSurface;
 
+  /// Cuerpos grandes que la cámara no atraviesa (`colosales.md` §9.1):
+  /// cada uno dice si un punto queda adentro. Los pone el controlador de
+  /// colosales mientras el titán está cerca (vayas encima o no).
+  final Map<Object, bool Function(Vector3 p)> cameraSolids = {};
+
+  /// Si [p] queda dentro de alguno de [cameraSolids].
+  bool cameraSolid(Vector3 p) {
+    for (final f in cameraSolids.values) {
+      if (f(p)) return true;
+    }
+    return false;
+  }
+
+  /// Los lomos de los titanes cercanos (`colosales.md` §12.6.4), estén
+  /// o no el viajero encima: solo para [raised] (las criaturas). [deck]
+  /// sigue siendo el del viajero.
+  final Map<Object, double? Function(Vector3 unitDirection)> decks = {};
+
   /// Lo que se pisa encima del terreno en [d] (el lomo de un titán, el
   /// pedestal de un santuario), o null: para las criaturas, que caminan
-  /// sobre el piso de verdad (`criaturas.md` §7.1.1).
-  double? raised(Vector3 d) => _raised(d);
+  /// sobre el piso de verdad (`criaturas.md` §7.1.1). Antes el lomo solo
+  /// estaba mientras el viajero iba encima: sin él la criatura caía al
+  /// terreno de abajo, dentro del titán.
+  double? raised(Vector3 d) {
+    var top = _raised(d);
+    for (final f in decks.values) {
+      final h = f(d);
+      if (h != null && (top == null || h > top)) top = h;
+    }
+    return top;
+  }
 
   /// Lo más alto de [deck] y [floors] en [d], o null.
   double? _raised(Vector3 d) {
@@ -86,16 +119,18 @@ class PlanetFlightWorld implements FlightWorld {
   }
 
   double _natural(Vector3 d) {
-    if (voxelGround?.call(d) case final v?) return v;
+    final v = voxelGround?.call(d);
     final e = sampler.elevation(d.x, d.y, d.z);
     final r = sampler.config.radius;
-    if (e > 0) {
-      final h = e * sampler.config.maxElevation;
-      // Lago de montaña (`worldgen.md` §13.3): el agua está a su nivel.
-      final lake = sampler.lakeLevel(d.x, d.y, d.z);
-      if (lake != null && h < lake) return r + lake;
-      return r + h;
-    }
+    // El fondo: lo picado o puesto, o el terreno natural.
+    final floor = v ?? r + e * sampler.config.maxElevation;
+    // Lago de montaña (`worldgen.md` §13.3): el agua está a su nivel sobre
+    // cualquier fondo más bajo, también uno picado. Antes lo picado iba
+    // primero: cerca de un túnel o de un hoyo junto a la orilla el agua
+    // desaparecía y lo que nadaba se caía al fondo y volvía a subir.
+    final lake = sampler.lakeLevel(d.x, d.y, d.z);
+    if (lake != null && floor < r + lake) return r + lake;
+    if (e > 0 || floor > r) return floor;
     // Lo que toca el agua la hace ondular (`water.md` §11): lo que flota
     // se mece al pasar el anillo.
     final ripple = waves.ripples.active.isEmpty
@@ -117,15 +152,23 @@ class PlanetFlightWorld implements FlightWorld {
     if (_raised(d) case final top? when top > _ground(d)) return false;
     if (liquidSurface?.call(d) != null) return true;
     final e = sampler.elevation(d.x, d.y, d.z);
-    if (e <= 0) return true;
+    final r = sampler.config.radius;
+    final v = voxelGround?.call(d);
+    final floor = v ?? r + e * sampler.config.maxElevation;
+    // Lo mismo que [_natural]: agua donde su nivel queda sobre el fondo.
     final lake = sampler.lakeLevel(d.x, d.y, d.z);
-    return lake != null && e * sampler.config.maxElevation < lake;
+    if (lake != null && floor < r + lake) return true;
+    return e <= 0 && floor <= r;
   }
 
   @override
   double updraft(Vector3 position) => thermals.lift(position);
 
   @override
-  Vector3? obstaclePush(Vector3 position, double radius) =>
-      obstacles.push(position, radius);
+  Vector3? obstaclePush(Vector3 position, double radius) {
+    final a = obstacles.push(position, radius);
+    final b = voxelPush?.call(position, radius);
+    if (a == null) return b;
+    return b == null ? a : a + b;
+  }
 }
