@@ -2,7 +2,7 @@
 
 Un solo lugar para ver todo el trabajo en curso. Lo mantiene la sesión
 principal: cada vez que una sesión termina algo, se actualiza aquí.
-Última actualización: 2026-12-11.
+Última actualización: 2026-12-13.
 
 ## Cómo se trabaja
 
@@ -208,6 +208,42 @@ nuevas · 13. Música.
 - Pendiente: borde de la poza como disco; casas de aldea torcidas en
   laderas; cielo nocturno de día en algunas fotos; tirón al entrar a zona
   nueva; montado + comida no probado en el juego.
+
+## Lista del dueño (2026-12-13): lo que sigue, en orden
+
+Lista que dio el dueño al ver v0.5.2. Se trabaja de a 2 sesiones como máximo.
+
+1. **Golpes por hitbox real** (Combate): el filo del hacha, la espada o
+   la flecha tienen su volumen y pegan solo donde tocan. Al talar, el
+   corte se abre en el punto del tronco donde entró el filo. Lo mismo
+   sirve para pelear. Se acaba el «pega todo lo que está cerca».
+2. **Fallos de choque** (Mundo): lagos con hoyos en el fondo (las
+   criaturas se paran en vertical o explotan en polígonos); al pegarse
+   al borde de un túnel te sube a la superficie; la cámara entra al
+   titán al bajarse de su lomo.
+3. **Luz de verdad** (Clima + Árboles): luciérnagas, plantas y
+   criaturas que brillan deben iluminar lo de alrededor, sobre todo en
+   las cuevas. Menos luciérnagas y que vuelen en un área más amplia.
+4. **Noche como Breath of the Wild** (Clima): cielo verde azulado, luna
+   con halo, el paisaje legible y frío, neblina en los valles y la luna
+   reflejada en el agua. Nubes que se cortan al subir volando; dejar
+   solo el render de nubes actual y quitar el otro.
+5. **Criaturas** (Criaturas): proporciones creíbles (patas que aguanten
+   el cuerpo), cabeza y columna con límites de giro, y que se vea claro
+   cuáles se pueden montar.
+6. **Doma** (UI + Criaturas): el cartel de cómo domar se cierra con X o
+   «Entendido», o solo al rato; la baya o el pescado se ven en la mano
+   para dárselos al animal.
+7. **Agua** (Pesca v2): bajo el agua, la superficie casi transparente
+   (ver el árbol de afuera, con poca distorsión); bucear con criaturas.
+8. **Cuevas tipo Minecraft** (Recursos): generador 3D de verdad con
+   cavernas grandes, túneles largos y ramificados, y lagos y cascadas
+   adentro, en vez de los túneles de ahora.
+9. **Pueblos de verdad** (Pueblos): ya se generan bien; ahora se rehacen
+   para que se vean como pueblos de verdad.
+
+Referencia de la noche: `referencia_noche_botw.png` en las notas
+compartidas.
 
 ## Para el dueño (2026-12-12, tarde): v0.5.2 publicada
 
