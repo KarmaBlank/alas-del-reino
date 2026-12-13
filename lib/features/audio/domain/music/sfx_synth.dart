@@ -107,6 +107,7 @@ class _Voice {
       SfxKind.splash => 0.35 + 0.55 * e.bright,
       SfxKind.lineCast => 0.6,
       SfxKind.bobberPlop => 0.32,
+      SfxKind.fishPlop => 0.2,
       SfxKind.heartUp => 1.0,
     };
     final p1 = _pitch;
@@ -140,6 +141,7 @@ class _Voice {
       SfxKind.splash => _Band(600 * p1, q: 0.8),
       SfxKind.lineCast => _Band(2600 * p1, q: 1.6),
       SfxKind.bobberPlop => _Band(1800 * p1, q: 0.9),
+      SfxKind.fishPlop => _Band(2600 * p1, q: 1.1),
       SfxKind.birdCall => _Band(3200 * p1, q: 1.0),
       _ => _Band(300),
     };
@@ -219,6 +221,10 @@ class _Voice {
         SfxKind.splash => 0.6,
         SfxKind.lineCast => 0.8,
         SfxKind.bobberPlop => 0.4,
+        // Chill, pero que asome sobre el agua de la orilla (en el juego,
+        // con 0,16 quedaba apenas 2–6 dB arriba): ≈ −22 dBFS encima, bajo
+        // el corcho (−20); el chico ≈ −29.
+        SfxKind.fishPlop => 0.26,
         SfxKind.heartUp => 0.55,
       };
 
@@ -552,6 +558,25 @@ class _Voice {
             math.exp(-math.pow((t - 0.08) / 0.02, 2).toDouble()) *
             0.25;
         return (plop * 0.9 + drip * 0.5 + ring) * 0.45;
+      case SfxKind.fishPlop:
+        // Una gota que entra: un seno que sube de tono (la cavidad que se
+        // cierra), un rocío finito y, en los grandes, una gotita que
+        // vuelve a caer a los 70 ms. Ataque de 3 ms: nada pica.
+        final size = e.bright.clamp(0.0, 1.0);
+        final base = (520 - 220 * size) * _pitch;
+        final drop = math.sin(_twoPi * base * (1 + 9 * t) * t) *
+            (t < 0.003 ? t / 0.003 : 1) *
+            math.exp(-t / (0.025 + 0.03 * size));
+        final mist = _b1.run(w) * math.exp(-t / (0.02 + 0.05 * size)) * size;
+        final t2 = t - 0.07;
+        final drip = t2 > 0
+            ? math.sin(_twoPi * base * 1.8 * (1 + 6 * t2) * t2) *
+                (t2 < 0.003 ? t2 / 0.003 : 1) *
+                math.exp(-t2 / 0.02) *
+                0.35 *
+                size
+            : 0.0;
+        return (drop * 0.8 + mist * 0.4 + drip) * 0.5;
       case SfxKind.heartUp:
         // Dos notas de campanita, sol y re, suaves y largas: la 2.ª a los
         // 0,12 s; ataque de 12 ms para que no piquen.

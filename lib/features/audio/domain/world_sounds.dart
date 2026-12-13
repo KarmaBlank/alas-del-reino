@@ -191,6 +191,24 @@ SfxEvent? splash({
   );
 }
 
+/// El «plop» de un pez (§10.9.5): [size] 0,3 la sombra que sube, ~0,8
+/// el pez que sale, 1 el que cae. Se oye a la mitad a 12 u (los saltos
+/// que se ven van de 6 a 25 u) y nada a más de ~60 u; [pitch] lo varía cada vez. null si no suena.
+SfxEvent? fishPlop({
+  required double size,
+  required double distance,
+  double pan = 0.5,
+  double pitch = 1,
+}) {
+  final s = size.clamp(0.1, 1.0);
+  final gain = (0.35 + 0.65 * s) * hearAt(distance, half: 12);
+  // Las sombras que suben (chicas) solo cerca: lejos eran un goteo
+  // constante (41 plops en 33 s), poco chill.
+  if (gain < 0.04 || (s < 0.5 && gain < 0.2)) return null;
+  return SfxEvent(SfxKind.fishPlop,
+      gain: gain, pan: pan, pitch: pitch, bright: s);
+}
+
 /// De qué lado suena algo en [toSource] (dirección desde la cámara)
 /// con la cámara mirando a [look] y [up] arriba: 0 izquierda, 1 derecha.
 /// Todos son (x, y, z).

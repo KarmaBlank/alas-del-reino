@@ -479,6 +479,9 @@ class Splash {
 class FishJumps {
   FishJumps(int seed) : _rand = math.Random(seed);
 
+  /// Cada salpicadura (para su «plop», `audio.md` §10.9.5).
+  void Function(Vector3 at, double size)? onSplash;
+
   final math.Random _rand;
   final List<FishJump> jumps = List.generate(3, (_) => FishJump());
   final List<Splash> splashes = List.generate(6, (_) => Splash());
@@ -538,6 +541,7 @@ class FishJumps {
   /// Una salpicadura en [at] (también la usa la pesca,
   /// `pesca_y_cocina.md` §4.2.3); si no hay libre, reusa la más vieja.
   void splash(Vector3 at, Vector3 up, double size) {
+    onSplash?.call(at, size);
     final s = splashes.where((s) => !s.active).firstOrNull ??
         (splashes.toList()..sort((a, b) => b.t.compareTo(a.t))).first;
     s

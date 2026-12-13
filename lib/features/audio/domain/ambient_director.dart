@@ -13,6 +13,8 @@ class AmbientContext {
     this.breeze = 0,
     this.windBase = 0,
     this.underwater = 0,
+    this.water = 0,
+    this.sea = 0,
   });
 
   /// Alto del viajero (o su ave) sobre el suelo, en u.
@@ -39,6 +41,14 @@ class AmbientContext {
   /// Cuánto está la cámara bajo el agua (0..1, con su fundido; `water.md`
   /// §6.2).
   final double underwater;
+
+  /// Cuánta agua hay cerca (0 nada, 1 rodeado; `audio.md` §9.6): la
+  /// fracción de puntos con agua a 2, 5 y 10 u, los cercanos pesan más.
+  final double water;
+
+  /// Cuánto es mar abierto el agua de al lado (0 lago o río, 1 mar con
+  /// marejada; `TerrainSampler.swell`).
+  final double sea;
 }
 
 /// Niveles buscados de las capas (0..1); el isolate los sigue con
@@ -49,6 +59,8 @@ class AmbientLevels {
     this.gust = 0,
     this.leaves = 0,
     this.muffle = 0,
+    this.water = 0,
+    this.surf = 0,
   });
 
   /// Volumen del viento.
@@ -63,12 +75,25 @@ class AmbientLevels {
   /// Cuánto apaga la nube (0 aire limpio, 1 dentro de una espesa).
   final double muffle;
 
-  List<double> toList() => [wind, gust, leaves, muffle];
+  /// Volumen del agua que lame la orilla (§9.6).
+  final double water;
+
+  /// Cómo suena esa agua: 0 lago (golpecitos cortos), 1 mar (olas largas
+  /// que van y vienen).
+  final double surf;
+
+  List<double> toList() => [wind, gust, leaves, muffle, water, surf];
 
   static AmbientLevels fromList(List<Object?> v) {
     double at(int i) =>
         i < v.length && v[i] is num ? (v[i] as num).toDouble().clamp(0.0, 1.0) : 0;
-    return AmbientLevels(wind: at(0), gust: at(1), leaves: at(2), muffle: at(3));
+    return AmbientLevels(
+        wind: at(0),
+        gust: at(1),
+        leaves: at(2),
+        muffle: at(3),
+        water: at(4),
+        surf: at(5));
   }
 
   /// Ninguna capa cambió más que [eps].
@@ -133,7 +158,22 @@ abstract final class AmbientDirector {
             (1 - _clamp01(c.heightAboveGround / leavesBelow)) *
             (1 - under)
         : 0.0;
+    // El agua (§9.6): cerca de la orilla y abajo; se va del todo a 25 u
+    // de alto. Con viento del clima, algo más (olas más vivas). Bajo el
+    // agua se oye a la mitad (y apagada por [muffle]).
+    final near = _clamp01(c.water);
+    final low = 1 - _smooth(4, 25, c.heightAboveGround);
+    final water = _clamp01(near *
+        low *
+        (0.55 + 0.45 * _clamp01(c.sea)) *
+        (1 + 0.3 * base) *
+        (1 - 0.5 * under));
     return AmbientLevels(
-        wind: wind, gust: _clamp01(gust), leaves: leaves, muffle: muffle);
+        wind: wind,
+        gust: _clamp01(gust),
+        leaves: leaves,
+        muffle: muffle,
+        water: water,
+        surf: _clamp01(c.sea));
   }
 }

@@ -6,6 +6,7 @@ import 'package:vector_math/vector_math.dart' as vm;
 
 import '../../audio/domain/sfx_rules.dart' show SfxKind;
 import '../../audio/presentation/game_sounds.dart';
+import '../../audio/domain/world_sounds.dart' as sounds;
 import '../../camp/data/camp_store.dart';
 import '../../camp/presentation/camp_controller.dart';
 import '../../cooking/domain/cooking.dart';
@@ -297,7 +298,11 @@ class WildController {
           WildSpawner.cellRoll(seed, _grid!.cellOf(d))),
     );
     // Un pez que sube a picar deja un anillo en el agua (§13.2.1).
-    _ambient!.onRise = (at) => game.waterRipples.touch(at, 0.18);
+    _ambient!.onRise = (at) {
+      game.waterRipples.touch(at, 0.18);
+      _plop(at, 0.3);
+    };
+    _ambient!.jumps.onSplash = _plop;
     _live.clear();
     _cellSpawns.clear();
     _schools.clear();
@@ -1838,6 +1843,30 @@ class WildController {
   }
 
   static const _fightScale = 2.75;
+  final math.Random _plopPitch = math.Random(0x91);
+
+  /// El «plop» de un pez (`audio.md` §10.9.5), con su lado y distancia.
+  void _plop(vm.Vector3 at, double size) {
+    final cam = game.cameraPosition;
+    final to = at - cam;
+    final look = game.cameraLook;
+    final up = cam.normalized();
+    final ev = sounds.fishPlop(
+      size: size,
+      distance: to.length,
+      pan: sounds.panFor((x: to.x, y: to.y, z: to.z),
+          (x: look.x, y: look.y, z: look.z), (x: up.x, y: up.y, z: up.z)),
+      pitch: 0.85 + 0.35 * _plopPitch.nextDouble(),
+    );
+    if (ev == null) return;
+    GameSounds.play(ev);
+    final log = _ambient?.plops;
+    if (log != null) {
+      if (log.length >= 64) log.removeAt(0);
+      log.add((DateTime.now(), size, ev.gain));
+    }
+  }
+
   final FishingLine _rope = FishingLine();
   double _lineClock = 0;
   final vm.Vector3 _side = vm.Vector3.zero();

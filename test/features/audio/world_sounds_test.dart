@@ -233,5 +233,33 @@ void main() {
         expect(rms, greaterThan(1e-4), reason: e.kind.name);
       }
     });
+
+    test('el plop del pez (§10.9.5): suave, más bajo que el corcho', () {
+      double db(double x) => 20 * math.log(x) / math.ln10;
+      final (cork, _) = play(const SfxEvent(SfxKind.bobberPlop, gain: 0.8));
+      final big = fishPlop(size: 1, distance: 0)!;
+      final small = fishPlop(size: 0.3, distance: 0)!;
+      final (pb, rb) = play(big);
+      final (ps, _) = play(small);
+      expect(rb, greaterThan(1e-4));
+      expect(pb, lessThan(cork), reason: 'chill: bajo el corcho');
+      expect(db(pb), inInclusiveRange(-30, -20.5));
+      expect(ps, lessThan(pb * 0.7), reason: 'la sombra que sube, finita');
+    });
+  });
+
+  group('peces a la vista (§10.9.5)', () {
+    test('el plop se oye cerca y casi nada lejos', () {
+      final near = fishPlop(size: 1, distance: 2)!;
+      final mid = fishPlop(size: 1, distance: 14)!;
+      expect(near.kind, SfxKind.fishPlop);
+      expect(mid.gain, lessThan(near.gain * 0.6));
+      expect(fishPlop(size: 1, distance: 70), isNull);
+      expect(fishPlop(size: 0.3, distance: 2)!.gain, lessThan(near.gain));
+      // La sombra que sube, solo cerca.
+      expect(fishPlop(size: 0.3, distance: 18), isNull);
+      expect(fishPlop(size: 0.3, distance: 8), isNotNull);
+      expect(fishPlop(size: 1, distance: 18), isNotNull);
+    });
   });
 }

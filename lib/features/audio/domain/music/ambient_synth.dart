@@ -88,6 +88,38 @@ class _Drift {
   }
 }
 
+/// Una ola que lame la orilla (§9.6): sube, se queda y se va, cada
+/// tanto, de un lado distinto.
+class _Lap {
+  _Lap(int seed) : _w = _White(seed);
+
+  final _White _w;
+  double t = 1e9, next = 0, attack = 0.3, decay = 1, peak = 0, pan = 0.5;
+
+  double _rand() => (_w.next() + 1) / 2;
+
+  /// Avanza [n] muestras; [surf] 0 lago, 1 mar. Devuelve la envolvente.
+  double step(int n, double surf) {
+    final dt = n / musicRate;
+    t += dt;
+    next -= dt;
+    if (next <= 0) {
+      // Lago: golpecitos cada 1,4–3 s; mar: olas cada 5–8 s.
+      next = (1.4 + 1.6 * _rand()) * (1 - surf) + (5 + 3 * _rand()) * surf;
+      attack = 0.18 + 0.15 * _rand() + surf * (0.9 + 0.6 * _rand());
+      decay = 0.5 + 0.4 * _rand() + surf * (1.6 + 1.2 * _rand());
+      peak = 0.55 + 0.45 * _rand();
+      pan = 0.2 + 0.6 * _rand();
+      t = 0;
+    }
+    if (t < attack) {
+      final s = math.sin(math.pi / 2 * t / attack);
+      return peak * s * s;
+    }
+    return peak * math.exp(-(t - attack) / decay);
+  }
+}
+
 class AmbientSynth {
   AmbientSynth({int seed = 7})
       : _pinkL = _Pink(seed * 3 + 1),
@@ -95,7 +127,9 @@ class AmbientSynth {
         _whiteL = _White(seed * 7 + 3),
         _whiteR = _White(seed * 11 + 4),
         _gusts = _Drift(seed * 13 + 5, 4, 10),
-        _flutter = _Drift(seed * 17 + 6, 0.06, 0.16);
+        _flutter = _Drift(seed * 17 + 6, 0.06, 0.16),
+        _lapA = _Lap(seed * 19 + 7),
+        _lapB = _Lap(seed * 23 + 8)..next = 0.9;
 
   /// Muestras entre recálculos de filtros (≈ 1,5 ms).
   static const _block = 64;
@@ -103,6 +137,9 @@ class AmbientSynth {
   /// Ganancias de calibración: a pleno viento ronda −33 dBFS (§9.5).
   static const windGain = 0.14;
   static const leavesGain = 0.065;
+
+  /// El agua (§9.6): suave, por debajo de las hojas (rms ≈ −50 dBFS el lago, −46 el mar; picos ≈ −31).
+  static const waterGain = 0.075;
 
   /// Fundidos (s) de los niveles (§9.2).
   static const fade = 1.5;
@@ -113,10 +150,13 @@ class AmbientSynth {
   final _Drift _gusts, _flutter;
   final _bandL = _Svf(), _bandR = _Svf();
   final _leafL = _Svf()..q = 1.6, _leafR = _Svf()..q = 1.6;
+  final _Lap _lapA, _lapB;
+  final _washA = _Svf()..q = 0.8, _washB = _Svf()..q = 0.8;
+  final _fizz = _Svf()..q = 1.2;
   double _hpL = 0, _hpR = 0, _lpL = 0, _lpR = 0, _lpCoef = 1;
 
   /// Niveles actuales (siguen a los buscados).
-  double wind = 0, gust = 0, leaves = 0, muffle = 0;
+  double wind = 0, gust = 0, leaves = 0, muffle = 0, water = 0, surf = 0;
 
   /// Volumen del ambiente en Ajustes (0..1).
   double volume = 0.6;
@@ -129,7 +169,12 @@ class AmbientSynth {
 
   /// Nada suena ni va a sonar.
   bool get silent =>
-      wind < 1e-4 && leaves < 1e-4 && target.wind <= 0 && target.leaves <= 0;
+      wind < 1e-4 &&
+      leaves < 1e-4 &&
+      water < 1e-4 &&
+      target.wind <= 0 &&
+      target.leaves <= 0 &&
+      target.water <= 0;
 
   /// Suma [frames] muestras del ambiente en [l] y [r] (× [volume]).
   void render(Float64List l, Float64List r, int frames) {
@@ -153,6 +198,15 @@ class AmbientSynth {
       final cut = 8000 * math.pow(600 / 8000, muffle);
       _lpCoef = 1 - math.exp(-2 * math.pi * cut / musicRate);
       final rustle = (0.3 + 0.7 * fl) * (0.5 + 0.5 * g);
+      // El agua: dos olas que se cruzan. Lago: más aguda y corta (~900
+      // Hz); mar: más grave y larga (~380 Hz) con el siseo de la espuma.
+      final ea = _lapA.step(n, surf), eb = _lapB.step(n, surf);
+      _washA.tune((900 - 520 * surf) * (0.85 + 0.3 * ea));
+      _washB.tune((980 - 560 * surf) * (0.85 + 0.3 * eb));
+      _fizz.tune(2400 + 600 * ea);
+      final wa = water * waterGain * ea, wb = water * waterGain * eb;
+      final la = 1 - _lapA.pan, ra = _lapA.pan;
+      final lb = 1 - _lapB.pan, rb = _lapB.pan;
       for (var i = i0; i < i0 + n; i++) {
         _step();
         final w = wind * swell * windGain;
@@ -161,8 +215,15 @@ class AmbientSynth {
         final wl = _whiteL.next(), wr = _whiteR.next();
         _hpL += (wl - _hpL) * 0.2;
         _hpR += (wr - _hpR) * 0.2;
-        final sl = _bandL.band(_pinkL.next()) * w + _leafL.band(wl - _hpL) * lf;
-        final sr = _bandR.band(_pinkR.next()) * w + _leafR.band(wr - _hpR) * lf;
+        final pl = _pinkL.next(), pr = _pinkR.next();
+        var sl = _bandL.band(pl) * w + _leafL.band(wl - _hpL) * lf;
+        var sr = _bandR.band(pr) * w + _leafR.band(wr - _hpR) * lf;
+        if (water > 1e-4) {
+          final a = _washA.band(pl) * wa, b = _washB.band(pr) * wb;
+          final f = _fizz.band(wl - _hpL) * (wa + wb) * 0.35 * surf;
+          sl += a * la + b * lb + f;
+          sr += a * ra + b * rb + f;
+        }
         _lpL += (sl - _lpL) * _lpCoef;
         _lpR += (sr - _lpR) * _lpCoef;
         l[i] += _lpL * v;
@@ -177,6 +238,8 @@ class AmbientSynth {
     gust += (t.gust - gust) * _k;
     leaves += (t.leaves - leaves) * _k;
     muffle += (t.muffle - muffle) * _kCloud;
+    water += (t.water - water) * _k;
+    surf += (t.surf - surf) * _k;
   }
 
   void _follow(int frames) {
@@ -187,5 +250,7 @@ class AmbientSynth {
     gust = t.gust + (gust - t.gust) * a;
     leaves = t.leaves + (leaves - t.leaves) * a;
     muffle = t.muffle + (muffle - t.muffle) * b;
+    water = t.water + (water - t.water) * a;
+    surf = t.surf + (surf - t.surf) * a;
   }
 }

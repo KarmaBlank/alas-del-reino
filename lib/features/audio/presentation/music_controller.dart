@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'package:vector_math/vector_math.dart' as vm;
 
 import '../../loop/domain/shrine_field.dart';
+import '../../world/data/planet_flight_world.dart';
 import '../../planet/domain/biome.dart';
 import '../../sky/domain/breeze.dart';
 import '../../world/presentation/world_game.dart';
@@ -288,6 +289,7 @@ class MusicController {
         biome == Biome.coldForest ||
         biome == Biome.swamp;
     final height = pos.length - ground;
+    final (water, sea) = _waterAround(world, pos);
     final wind = _wind(pos);
     final music = MusicContext(
       daylight: game.daylight,
@@ -309,7 +311,42 @@ class MusicController {
         breeze: wind.gust,
         windBase: wind.base,
         underwater: game.underwaterAmount,
+        water: water,
+        sea: sea,
       ),
     );
+  }
+
+  /// Cuánta agua hay cerca (§9.6): 8 rumbos a 2, 5 y 10 u (los cercanos
+  /// pesan más), más el punto mismo. Cada ½ s: 25 preguntas, barato.
+  /// También cuánto es mar (la marejada más alta en los puntos con agua:
+  /// parado en la arena, la del punto mismo es casi 0).
+  static (double, double) _waterAround(PlanetFlightWorld w, vm.Vector3 pos) {
+    final up = pos.normalized();
+    final t = (up.x.abs() < 0.9 ? vm.Vector3(1, 0, 0) : vm.Vector3(0, 0, 1))
+        .cross(up)
+      ..normalize();
+    final b = up.cross(t)..normalize();
+    final r = pos.length;
+    var got = 0.0, all = 1.0, sea = 0.0;
+    void probe(vm.Vector3 d, double weight) {
+      if (!w.isWater(d)) return;
+      got += weight;
+      sea = math.max(sea, w.sampler.swell(d.x, d.y, d.z));
+    }
+
+    probe(up, 1);
+    const rings = [(2.0, 1.0), (5.0, 0.7), (10.0, 0.4)];
+    for (final (dist, weight) in rings) {
+      for (var k = 0; k < 8; k++) {
+        final a = k * math.pi / 4;
+        final p = (pos + t * (dist * math.cos(a)) + b * (dist * math.sin(a)))
+          ..scale(1 / r);
+        p.normalize();
+        probe(p, weight);
+        all += weight;
+      }
+    }
+    return ((got / all * 1.4).clamp(0.0, 1.0), sea);
   }
 }
