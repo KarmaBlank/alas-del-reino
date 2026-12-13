@@ -10,6 +10,8 @@ enum GearSlot { saddle, bags, amulet }
 abstract final class GearItems {
   static const silla = 'silla_montura';
   static const alforjas = 'alforjas';
+  /// El amuleto de brío (antes «de saciedad»: las monturas ya no tienen
+  /// hambre, `loop_criaturas.md` §4.3). Mismo id por las partidas.
   static const amuletoSaciedad = 'amuleto_saciedad';
   static const amuletoAliento = 'amuleto_aliento';
   static const amuletoPlaneo = 'amuleto_planeo';
@@ -24,13 +26,13 @@ abstract final class GearItems {
       };
 }
 
-/// Lo que cambia el equipo puesto. Los lee la estamina y el hambre de la
-/// montura cuando existan (§1); las casillas ya valen.
+/// Lo que cambia el equipo puesto. Los lee la estamina de la montura
+/// (`loop_criaturas.md` §4.2) y las casillas.
 class GearEffects {
   const GearEffects({
     this.sprintCost = 1,
     this.extraSlots = 0,
-    this.hungerRate = 1,
+    this.staminaRegen = 1,
     this.maxStamina = 1,
     this.glideSink = 1,
   });
@@ -39,8 +41,8 @@ class GearEffects {
   final double sprintCost;
   final int extraSlots;
 
-  /// Multiplica lo que baja la saciedad (amuleto: 0,75).
-  final double hungerRate;
+  /// Multiplica la recarga de la estamina (amuleto de brío: 1,25).
+  final double staminaRegen;
 
   /// Multiplica la estamina máxima (amuleto: 1,2).
   final double maxStamina;
@@ -129,7 +131,7 @@ class MountGear {
     if (hasBags) out.add('$openSlots casillas más');
     switch (worn[GearSlot.amulet]) {
       case GearItems.amuletoSaciedad:
-        out.add('hambre 25 % más lenta');
+        out.add('recarga la estamina 25 % más rápido');
       case GearItems.amuletoAliento:
         out.add('20 % más de aliento');
       case GearItems.amuletoPlaneo:
@@ -141,7 +143,8 @@ class MountGear {
   GearEffects get effects => GearEffects(
         sprintCost: worn.containsKey(GearSlot.saddle) ? 0.85 : 1,
         extraSlots: hasBags ? openSlots : 0,
-        hungerRate: worn[GearSlot.amulet] == GearItems.amuletoSaciedad ? 0.75 : 1,
+        staminaRegen:
+            worn[GearSlot.amulet] == GearItems.amuletoSaciedad ? 1.25 : 1,
         maxStamina: worn[GearSlot.amulet] == GearItems.amuletoAliento ? 1.2 : 1,
         glideSink: worn[GearSlot.amulet] == GearItems.amuletoPlaneo ? 0.8 : 1,
       );

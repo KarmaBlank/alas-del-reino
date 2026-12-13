@@ -18,7 +18,7 @@ abstract final class BuildingItems {
     const ItemDef(GearItems.silla, 'Silla de montura', ItemKind.material,
         stack: 1),
     const ItemDef(GearItems.alforjas, 'Alforjas', ItemKind.material, stack: 1),
-    const ItemDef(GearItems.amuletoSaciedad, 'Amuleto de saciedad',
+    const ItemDef(GearItems.amuletoSaciedad, 'Amuleto de brío',
         ItemKind.material, stack: 1),
     const ItemDef(GearItems.amuletoAliento, 'Amuleto de aliento',
         ItemKind.material, stack: 1),

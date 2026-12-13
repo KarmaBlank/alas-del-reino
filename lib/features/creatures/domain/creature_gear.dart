@@ -53,7 +53,7 @@ abstract final class CreatureGear {
       sillaJuncos,
       'Silla de juncos',
       CreatureSlot.saddle,
-      'La saciedad baja 25 % más lento',
+      'Recarga la estamina 25 % más rápido',
     ),
     GearItem(
       testeraCorteza,

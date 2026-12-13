@@ -1991,14 +1991,22 @@ class CreatureBody {
   void _stepWings(double dt) {
     final rel = speed / math.max(0.2, genome.legLength);
     var want = rel > 1.8 ? 0.8 : (rel > 0.8 ? 0.35 : 0.05);
-    if (gesture == BodyGesture.shake || airborne) want = 1;
+    if (gesture == BodyGesture.shake || airborne || gliding) want = 1;
     _wingOpen += (want - _wingOpen) * (1 - math.exp(-4 * dt));
-    _wingPhase += dt * (1.2 + 3 * _wingOpen);
+    _wingGlide += ((gliding ? 1.0 : 0.0) - _wingGlide) * (1 - math.exp(-5 * dt));
+    _wingPhase += dt * (1.2 + 3 * _wingOpen) * (1 - 0.8 * _wingGlide);
   }
 
-  /// Ancho de un ala (u), de la raíz a la punta.
+  /// Montada planeando (`criaturas.md` §17.13): las alas abiertas y casi
+  /// quietas, sosteniendo el planeo. Lo prende quien la monta.
+  bool gliding = false;
+  double _wingGlide = 0;
+
+  /// Ancho de un ala (u), de la raíz a la punta. Las cuadrúpedas que
+  /// planean o vuelan (§17.13) tienen alas que sostendrían su cuerpo: antes
+  /// eran 0,85 × el tamaño («alas chiquitas» que no servían de nada).
   double get wingSpan =>
-      genome.size * (genome.species.plan == BodyPlan.biped ? 1.1 : 0.85);
+      genome.size * (genome.species.plan == BodyPlan.biped ? 1.1 : 1.3);
 
   /// Alas de plumas (§16.3): plegadas sobre el lomo respiran; al trotar
   /// se entreabren, al galopar baten despacio y al sacudirse se abren.
@@ -2017,7 +2025,10 @@ class CreatureBody {
     final right = _wR;
     up.crossInto(fwd, right).normalize();
     final r = spine.radii[at];
-    final flap = math.sin(_wingPhase * 2 * math.pi) * 0.45 * _wingOpen;
+    final flap = math.sin(_wingPhase * 2 * math.pi) *
+        0.45 *
+        _wingOpen *
+        (1 - 0.85 * _wingGlide);
     final breath = math.sin(_breath * 1.3) * 0.03;
     final span = wingSpan;
     final ang = 0.15 + flap;

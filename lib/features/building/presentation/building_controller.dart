@@ -23,6 +23,7 @@ import '../../inventory/domain/item_catalog.dart';
 import '../../inventory/domain/recipes.dart';
 import '../../loop/data/progress_store.dart';
 import '../../mount/data/mesh_arrays.dart' as mount;
+import '../../mount/domain/mount_stamina.dart';
 import '../../scenery/data/mesh_arrays.dart';
 import '../../scenery/domain/scenery_obstacles.dart';
 import '../../player/domain/traveler_body.dart';
@@ -322,6 +323,10 @@ class BuildingController implements ChestHost {
     if (seed == null) return;
     if (seed != _seed) _loadPlanet(seed);
     _clock += dt;
+    // Lo que el equipo del ave cambia de su estamina (§4.2).
+    final fx = gear.effects;
+    game.birdStaminaGear = StaminaGear(
+        max: fx.maxStamina, cost: fx.sprintCost, regen: fx.staminaRegen);
     _watchSession();
     final rider = game.localState.rider;
     _pos.setFrom(rider.position);

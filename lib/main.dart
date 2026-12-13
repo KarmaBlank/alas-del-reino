@@ -10,6 +10,7 @@ import 'core/session/test_mode.dart';
 import 'core/session/test_sandbox.dart';
 import 'features/creatures/presentation/doma_photo.dart';
 import 'features/creatures/presentation/doma_clara_photo.dart';
+import 'features/creatures/presentation/monturas_photo.dart';
 import 'features/creatures/presentation/rider_photo.dart';
 import 'features/building/presentation/building_controller.dart';
 import 'features/stations/presentation/station_controller.dart';
@@ -232,6 +233,15 @@ Future<void> main(List<String> args) async {
     DomaClaraPhoto.on = true;
     TestMode.on = true;
     DomaPhoto.start();
+  }
+  // `--foto-monturas <carpeta>`: domar con su comida, el Códice con la
+  // pista y la estamina de la montura (`loop_criaturas.md` §4.2).
+  final monturas = args.indexOf('--foto-monturas');
+  if (monturas >= 0 && monturas + 1 < args.length) {
+    MonturasPhoto.on = args[monturas + 1];
+    MonturasPhoto.alas = args.contains('--alas');
+    TestMode.on = true;
+    MonturasPhoto.start();
   }
   // `--foto-cuerpos <carpeta>`: 12 criaturas de lado y de tres cuartos,
   // para la hoja de proporciones (`criaturas.md` §19.5).

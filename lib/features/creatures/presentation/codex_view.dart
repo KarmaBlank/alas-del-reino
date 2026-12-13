@@ -4,6 +4,7 @@ import '../../../core/ui/ui_components.dart';
 import '../../../core/ui/ui_tokens.dart';
 import '../domain/codex.dart';
 import '../domain/creature_family.dart';
+import '../domain/tame_diet.dart';
 import 'creature_controller.dart';
 import 'creature_menu_view.dart';
 
@@ -201,10 +202,13 @@ class CodexView extends StatelessWidget {
       if (!unknown) Codex.rideLabel(s),
       if (level.index >= CodexLevel.known.index) ...[
         s.elements.map(_element).join(' / '),
-        // Conocerla ya dice qué le encanta (§17.10.4).
-        'Le encanta: ${_food(s.favorite)}',
+        // Conocerla ya dice qué le encanta (§17.10.4); la rara, el
+        // cultivo o el pez exacto (§17.12).
+        'Le encanta: ${TameDiet.favoriteLabel(s)}',
         _temper(s.temperament),
       ],
+      // Vista y aún sin conocer: la pista de lo que le gusta (§17.12).
+      if (level == CodexLevel.seen) TameDiet.hint(s),
       // Pista de montura y dónde vive, aun sin verla (§8.2.1).
       ...Codex.hints(s),
       if (e.rareSeen) '✦ viste la rara',
@@ -278,7 +282,6 @@ class CodexView extends StatelessWidget {
     CreatureElement.light => 'Luz',
   };
 
-  static String _food(Food f) => Codex.foodLabel(f);
 
   static String _temper(Temperament t) => switch (t) {
     Temperament.shy => 'Tímida',
