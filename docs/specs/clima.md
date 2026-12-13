@@ -433,6 +433,11 @@ de lluvia» de los juegos).
     borde, lo que tenga encima la cámara (`shelter_cover`).
   - Marco: `shelter_axis1/2` (w de axis1 = lado del mapa),
     `shelter_origin`, `shelter_up`.
+- Lo picado (`DigController.rainRoofFor`): donde se picó o se puso, la
+  superficie de arriba. Sin nada picado, el suelo natural cuenta como
+  techo solo si la cámara está más de 2 u debajo de él (en una caverna de
+  ruido de `cuevas_v2.md`, que no tiene operaciones, llovía adentro); al
+  aire libre no (el suelo interpolado en un valle taparía gotas).
 - Árboles: todavía no tapan (era opcional y más leve). Se puede sumar
   como otra fuente que tape solo una parte de las gotas bajo la copa.
 - Sonido: hoy no hay sonido de lluvia ni de trueno (`audio.md` no los
@@ -455,7 +460,8 @@ vértice de gota.
 boca, afuera sí, y la cortina se funde (sube pareja, con valores
 intermedios); adentro de una casa de piezas (losas con `WalkSurfaces`) no
 llueve y encima del techo y afuera sí; el mapa se arma de a filas; un
-byte guarda el alto con ~3 cm.
+byte guarda el alto con ~3 cm. `lluvia_cueva_test.dart`: dentro de una
+caverna sin picar no hay gotas; al aire libre el suelo natural no tapa.
 
 **Fotos** (`WL_CLIMA=tormenta ALAS_FOTO_LLUVIA=1`; `WL_SIN_TECHOS=1`
 apaga el mapa para comparar y `WL_GOTAS_FUERTES=1` triplica la opacidad

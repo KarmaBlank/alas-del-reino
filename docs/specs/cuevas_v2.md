@@ -157,6 +157,11 @@ viajan la semilla y las operaciones. Picar dentro de una caverna re-malla
 la sección (o las secciones) que toca. La roca dura (80 u) sigue sin poder
 picarse.
 
+**Lluvia** (`clima.md` §10.11): una caverna de ruido no tiene operaciones,
+así que el techo de lluvia «solo lo picado» la dejaba al aire y llovía
+adentro. Sin nada picado, el suelo natural cuenta como techo cuando la
+cámara está más de 2 u debajo de él (`DigController.rainRoofFor`).
+
 ## 7. Lo que se ve
 
 - **Roca más oscura y natural.** La piedra de la pared de cueva (de las
@@ -270,6 +275,7 @@ Manchas de 3–12 vértices, ~4 % del volumen. El cristal brilla un poco.
 - Las bocas bajan: más de 40 % de las redes tienen bajada, termina en un
   hueco del ruido bajo 14 u y la red sigue siendo una sola pieza.
 - Acuíferos con nivel propio (parte 2).
+- Dentro de una caverna sin picar no llueve (`lluvia_cueva_test.dart`).
 - Picar sigue funcionando: una operación sobre una caverna cambia la
   densidad y re-malla.
 - Las secciones vecinas comparten la costura (sin rendija), a resolución

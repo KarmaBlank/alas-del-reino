@@ -523,9 +523,33 @@ class DigController {
   /// natural, que no tapa nada.
   double? _rainRoof(vm.Vector3 d) {
     final f = VoxelGrid.faceUv(d);
-    if (_opsOf(VoxelGrid.chunkAtUv(f.face, f.u, f.v)).isEmpty) return null;
-    return surfaceAt(d);
+    return rainRoofFor(
+      hasOps: _opsOf(VoxelGrid.chunkAtUv(f.face, f.u, f.v)).isNotEmpty,
+      ground: _b.radiusAt(f.face, f.u, f.v),
+      camera: game.cameraPosition.length,
+      surface: () => surfaceAt(d),
+    );
   }
+
+  /// El techo de lluvia de una columna (`clima.md` §10.11,
+  /// `cuevas_v2.md` §6). Con lo picado, la superficie de arriba
+  /// ([surface]). Sin nada picado, el suelo natural ([ground]) solo si
+  /// la cámara está más de [rainUnder] u debajo de él: en una caverna de
+  /// ruido (sin operaciones) llovía adentro. Al aire libre, null (si no,
+  /// el suelo interpolado en las columnas de un valle tapaba las gotas).
+  static double? rainRoofFor({
+    required bool hasOps,
+    required double ground,
+    required double camera,
+    required double Function() surface,
+  }) {
+    if (hasOps) return surface();
+    return camera < ground - rainUnder ? ground : null;
+  }
+
+  /// Cuánto bajo el suelo natural tiene que estar la cámara para que una
+  /// columna sin picar cuente como techo.
+  static const rainUnder = 2.0;
 
   /// La capa de arriba del suelo en la dirección [dir], la que queda a la
   /// vista: lo sumado, lo aplanado (tierra en el pasto), la pared de un
