@@ -15,7 +15,8 @@ class VillagerPose {
   /// Llegó a su trabajo y trabaja (se agacha y se alza, §14.4).
   bool working = false;
 
-  /// De noche está en su casa: no se dibuja.
+  /// De noche está en su casa: no se dibuja (salvo en una casa de piezas,
+  /// §16.6).
   bool visible = true;
 }
 
@@ -68,8 +69,9 @@ class Routine {
       out.working = true;
     }
     out.moving = !arrived;
-    // Llegó a casa de noche: adentro.
-    out.visible = !(leg == 2 && arrived);
+    // Llegó a casa de noche: adentro. En una casa de piezas se lo sigue
+    // viendo, junto a su lecho (§16.6).
+    out.visible = p.indoors || !(leg == 2 && arrived);
   }
 
   /// Largo de un camino (u, v, h por punto), en el plano.

@@ -375,6 +375,9 @@ class WorldGame {
 
   double get firstPersonAmount => _followCamera.firstPersonAmount;
 
+  /// 1.ª o 3.ª persona a pie (para los guiones de fotos, como F3).
+  set firstPersonView(bool on) => _followCamera.firstPerson = on;
+
   /// Cuánto mira abajo (+) o arriba (−) la cámara (rad).
   double get lookPitch => _followCamera.lookPitch;
 

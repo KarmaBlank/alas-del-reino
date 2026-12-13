@@ -15,6 +15,7 @@ import '../../creatures/domain/creature_family.dart';
 import '../../creatures/domain/creature_genome.dart';
 import '../../creatures/presentation/creature_controller.dart';
 import '../../creatures/presentation/creature_model.dart';
+import '../../camp/domain/local_lights.dart';
 import '../../interaction/domain/interact_target.dart';
 import '../../inventory/domain/inventory.dart';
 import '../../inventory/domain/item_catalog.dart';
@@ -26,6 +27,7 @@ import '../data/person_mesh.dart';
 import '../data/smoke_mesh.dart';
 import '../data/village_mesh_builder.dart';
 import '../data/village_store.dart';
+import 'folk_towns.dart';
 import '../domain/chatter.dart';
 import '../domain/culture.dart';
 import '../domain/duel.dart';
@@ -145,8 +147,17 @@ class VillageController {
   final Node _root = Node(name: 'aldeas');
   bool _rootAdded = false;
 
+  /// Las casas de piezas (§16).
+  late final FolkTowns folk = FolkTowns(game);
+
+  /// Luz de verdad de los faroles de las casas y la calle (§16.5): la pide
+  /// el campamento cada cuadro (`CampController.lightHooks`).
+  void houseLights(LocalLightPicker lights) =>
+      folk.lights(lights, _nightness());
+
   void dispose() {
     _save();
+    folk.dispose();
     SceneryClearings.put(_clearingOwner, const []);
     game.scene.remove(_root);
     game
@@ -187,6 +198,10 @@ class VillageController {
     }
     _uploadPart();
     _animatePeople(dt);
+    // Las puertas se abren al paso de los aldeanos que se ven (§16.3).
+    folk.update(dt, _me,
+        _people.where((s) => s.visible && s.fade > 0).map((s) => s.at),
+        _nightness());
     _animateSmoke();
     _stepLegends(dt);
     _windows.emissiveFactor = _windowGlow();
@@ -247,6 +262,9 @@ class VillageController {
   void _clearScene() {
     for (final n in _villageNodes.values) {
       if (n != null) _root.remove(n);
+    }
+    for (final id in _villageNodes.keys) {
+      folk.drop(id);
     }
     _villageNodes.clear();
     _parts.clear();
@@ -339,6 +357,7 @@ class VillageController {
     for (final id in gone) {
       final n = _villageNodes.remove(id);
       if (n != null) _root.remove(n);
+      folk.drop(id);
     }
   }
 
@@ -359,6 +378,7 @@ class VillageController {
       final node = Node(name: 'aldea-${v.id}');
       _villageNodes[v.id] = node;
       _root.add(node);
+      folk.load(v, _reachOf(v));
       for (final part in parts) {
         _parts.add((node, part));
       }

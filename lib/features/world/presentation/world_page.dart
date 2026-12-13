@@ -47,6 +47,7 @@ import '../../camp/presentation/camp_controller.dart';
 import '../../camp/presentation/flora_photo.dart';
 import '../../camp/presentation/piedra_photo.dart';
 import '../../villages/presentation/casas_photo.dart';
+import '../../villages/presentation/pueblo_photo.dart';
 import '../../fishing/presentation/nado_photo.dart';
 import '../../fishing/presentation/tension_photo.dart';
 import '../../flight/presentation/correr_photo.dart';
@@ -417,6 +418,7 @@ class _WorldPageState extends State<WorldPage> {
       StationController.photoDir != null ||
       RecruitProbe.dir != null ||
       CasasPhoto.dir != null ||
+      PuebloPhoto.dir != null ||
       DigController.cavePhotoDir != null ||
       CoopController.autoCreate ||
       CoopController.autoJoin != null ||
@@ -689,6 +691,8 @@ class _WorldPageState extends State<WorldPage> {
         _creatures.glowLights(lights, _camp.darkness);
       }
     });
+    // Los faroles de las casas y calles de los pueblos (§16.5).
+    _camp.lightHooks.add(_villages.houseLights);
     _camp.lightHooks.add((lights) {
       for (final (id, at, rate) in stations.kilnLights) {
         lights.ask('horno:$id')
@@ -808,6 +812,20 @@ class _WorldPageState extends State<WorldPage> {
     // `--foto-casas`: casas en ladera de frente y de lado (§14.11).
     if (CasasPhoto.dir != null) {
       final photo = CasasPhoto(game: _game, villages: _villages);
+      var hooked = false;
+      _camp.frameHooks.add((_) {
+        if (hooked) return;
+        hooked = true;
+        final previous = _game.onBuildFrame;
+        _game.onBuildFrame = (dt) {
+          previous?.call(dt);
+          photo.frame(dt);
+        };
+      });
+    }
+    // `--foto-pueblo`: el pueblo de piezas, por dentro y por fuera (§16.9).
+    if (PuebloPhoto.dir != null) {
+      final photo = PuebloPhoto(game: _game, villages: _villages);
       var hooked = false;
       _camp.frameHooks.add((_) {
         if (hooked) return;

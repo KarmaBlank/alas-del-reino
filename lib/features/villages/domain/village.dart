@@ -3,8 +3,11 @@ import 'dart:typed_data';
 
 import 'package:vector_math/vector_math.dart';
 
+import '../../building/domain/pieces.dart';
+
 import 'culture.dart';
 import 'duel.dart';
+import 'folk_house.dart';
 
 /// Aldea, la ciudad de la liga o el campamento de un entrenador solo (en
 /// una pista o arena, sin casas) (`aldeas_y_liga.md` §4). Los
@@ -156,7 +159,12 @@ class Villager {
     this.folk = -1,
     this.night = false,
     this.patrol,
+    this.indoors = false,
   });
+
+  /// Su casa es de piezas (§16.6): [home] queda adentro, junto al lecho,
+  /// y ahí se lo sigue viendo de noche.
+  final bool indoors;
 
   /// Sereno: trabaja de noche (su horario va corrido 12 h, §14.4).
   final bool night;
@@ -215,7 +223,17 @@ class Village {
     this.scale = 1,
     this.streets = const [],
     this.streetWidth = 0,
+    this.plans = const [],
   }) : rumors = rumors ?? [];
+
+  /// Lo armado con piezas de construcción (§16): las casas (con
+  /// [FolkPlan.house]), la plaza del pozo, las vallas de las huertas y
+  /// los faroles de la calle.
+  final List<FolkPlan> plans;
+
+  /// La plaza del centro es la del pozo, de piezas (§16.2).
+  bool get wellPlaza => plans.any((p) => p.building < 0 &&
+      p.pieces.any((x) => x.type == Pieces.muroBajo));
 
   /// Escala del lugar respecto de las medidas de modelo (§14.10): las
   /// aldeas del mundo usan [VillageScale.k]; el pueblo del lomo, 1.

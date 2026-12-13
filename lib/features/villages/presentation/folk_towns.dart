@@ -1,0 +1,340 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:vector_math/vector_math.dart' as vm;
+
+import '../../building/domain/base_grid.dart';
+import '../../camp/domain/local_lights.dart';
+import '../../flight/domain/flight_state.dart';
+import '../../player/domain/traveler_body.dart';
+import '../../world/presentation/world_game.dart';
+import '../data/folk_records.dart';
+import '../domain/folk_house.dart';
+import '../domain/village.dart';
+import 'folk_house_view.dart';
+
+/// Las casas de piezas de los asentamientos cercanos en el juego
+/// (`aldeas_y_liga.md` §16): las dibuja, abre sus puertas, las hace
+/// chocar y pisar, no deja que la cámara atraviese sus techos y pide la
+/// luz de sus faroles. La lleva el controlador de aldeas.
+class FolkTowns {
+  FolkTowns(this.game);
+
+  final WorldGame game;
+  FolkHouseView? _view;
+  bool _creating = false, _disposed = false;
+  final Map<int, _Town> _towns = {};
+
+  /// Planos por subir (de a pocos por cuadro: llegar a una ciudad no da
+  /// un tirón).
+  final List<(_Town, int)> _pending = [];
+
+  /// A esta distancia (u) de la cámara la casa carga la pieza entera.
+  static const nearReach = 150.0;
+
+  /// Choques y pisos: a esta distancia del viajero.
+  static const solidReach = 40.0;
+
+  /// Las puertas se mueven hasta aquí del viajero (se ve a los aldeanos
+  /// entrar desde lejos).
+  static const doorReach = 70.0;
+
+  /// Faroles que piden luz: a esta distancia de la cámara.
+  static const lightReach = 60.0;
+
+  /// Cuánto tarda la hoja en abrirse (s, §16.3). La foto de la puerta la
+  /// hace más lenta para pescarla a medio abrir.
+  static double doorTime = 0.45;
+
+  static const _floorKey = 'casas-aldea';
+  static const _roofKey = 'techos-aldea';
+
+  double _scanAt = 0, _clock = 0;
+  bool _lit = false;
+  final Set<FolkBuilt> _solid = {};
+  final List<FolkBuilt> _roofs = [];
+
+  int get townsLoaded => _towns.length;
+  int get housesLoaded => _towns.values.fold(0, (n, t) => n + t.loaded);
+  int get liveMeshes => _view?.liveMeshes ?? 0;
+
+  /// Lo que se dibuja ya cargado de [villageId] (para las fotos).
+  Iterable<FolkBuilt> builtOf(int villageId) =>
+      _towns[villageId]?.built.take(_towns[villageId]!.loaded) ?? const [];
+
+  void dispose() {
+    _disposed = true;
+    for (final id in _towns.keys.toList()) {
+      drop(id);
+    }
+    game.flightWorld.floors.remove(_floorKey);
+    game.flightWorld.cameraSolids.remove(_roofKey);
+    _view?.dispose();
+  }
+
+  /// Carga las piezas de [v] (se ven hasta [reach] u de la cámara, con
+  /// fundido en los últimos 200 u).
+  void load(Village v, double reach) {
+    if (v.plans.isEmpty || _towns.containsKey(v.id)) return;
+    final r = game.config!.radius;
+    final t = _Town(v, [
+      for (final (i, p) in v.plans.indexed) FolkBuilt(v, i, p, r),
+    ], reach);
+    _towns[v.id] = t;
+    for (var i = 0; i < t.built.length; i++) {
+      _pending.add((t, i));
+    }
+  }
+
+  void drop(int villageId) {
+    final t = _towns.remove(villageId);
+    if (t == null) return;
+    _pending.removeWhere((e) => identical(e.$1, t));
+    for (final b in t.built) {
+      _view?.remove(_key(b));
+      _view?.remove(_leafKey(b));
+      if (_solid.remove(b)) game.flightWorld.obstacles.remove(_solidKey(b));
+    }
+    _roofs.removeWhere((b) => identical(b.village, t.village));
+  }
+
+  static Object _key(FolkBuilt b) => ('casa-aldea', b.village.id, b.index);
+  static Object _leafKey(FolkBuilt b) => ('hoja-aldea', b.village.id, b.index);
+  static Object _solidKey(FolkBuilt b) =>
+      ('choque-aldea', b.village.id, b.index);
+
+  /// Un cuadro: [me] el viajero; [walkers], dónde están los aldeanos que
+  /// se ven (abren las puertas); [night] 0 de día, 1 de noche.
+  void update(double dt, vm.Vector3 me, Iterable<vm.Vector3> walkers,
+      double night) {
+    _clock += dt;
+    final view = _view;
+    if (view == null) {
+      if (!_creating && _towns.isNotEmpty) {
+        _creating = true;
+        unawaited(FolkHouseView.create(game.scene,
+                shareLook: game.shareSceneryLook)
+            .then((v) {
+          if (_disposed) {
+            v.dispose();
+            return;
+          }
+          _view = v;
+        }));
+      }
+      return;
+    }
+    view.update(dt);
+    final cam = game.cameraPosition;
+    // De a 3 planos por cuadro.
+    for (var k = 0; k < 3 && _pending.isNotEmpty; k++) {
+      final (t, i) = _pending.removeAt(0);
+      _put(view, t, t.built[i], cam, born: view.clock);
+      t.loaded++;
+    }
+    final lit = night > 0.5;
+    if (lit != _lit) {
+      _lit = lit;
+      for (final t in _towns.values) {
+        for (final b in t.built.take(t.loaded)) {
+          _put(view, t, b, cam, born: t.born[b.index]);
+        }
+      }
+    }
+    if (_clock >= _scanAt) {
+      _scanAt = _clock + 0.25;
+      _scan(view, cam, me);
+    }
+    _doors(view, dt, me, walkers);
+    _floors();
+  }
+
+  void _put(FolkHouseView view, _Town t, FolkBuilt b, vm.Vector3 cam,
+      {required double born}) {
+    t.born[b.index] = born;
+    final near = b.base.center.distanceTo(cam) < nearReach;
+    t.near[b.index] = near;
+    final fadeEnd = t.reach, fadeStart = math.max(0.0, t.reach - 200);
+    // Un tono parejo por casa (0,94..1,06): no salen todas iguales.
+    final tone = 0.94 + 0.12 * ((b.index * 0.618034) % 1.0);
+    final r = b.records(
+        fadeStart: fadeStart, fadeEnd: fadeEnd, lit: _lit, tone: tone);
+    view.put(_key(b), r.records, r.count, born: born, near: near);
+    if (b.door != null) {
+      view.put(_leafKey(b),
+          b.leafRecord(fadeStart: fadeStart, fadeEnd: fadeEnd), 1,
+          born: born, near: near);
+    }
+  }
+
+  void _scan(FolkHouseView view, vm.Vector3 cam, vm.Vector3 me) {
+    _roofs.clear();
+    for (final t in _towns.values) {
+      for (final b in t.built.take(t.loaded)) {
+        final d = b.base.center.distanceTo(cam);
+        final was = t.near[b.index];
+        final near = was ? d < nearReach + 10 : d < nearReach - 10;
+        if (near != was) {
+          t.near[b.index] = near;
+          view.setNear(_key(b), near);
+          if (b.door != null) view.setNear(_leafKey(b), near);
+        }
+        // Choques (§16.4): las piezas cercanas al viajero.
+        final dm = b.base.center.distanceTo(me) - b.reach;
+        final solid = dm < solidReach;
+        if (solid && !_solid.contains(b)) {
+          _solid.add(b);
+          _putSolid(b);
+        } else if (!solid && dm > solidReach + 5 && _solid.remove(b)) {
+          game.flightWorld.obstacles.remove(_solidKey(b));
+        }
+        if (b.house != null && dm < 20) _roofs.add(b);
+      }
+    }
+    final w = game.flightWorld;
+    if (_roofs.isEmpty) {
+      w.cameraSolids.remove(_roofKey);
+    } else {
+      w.cameraSolids[_roofKey] = (p) {
+        for (final b in _roofs) {
+          if (b.inRoof(p)) return true;
+        }
+        return false;
+      };
+    }
+  }
+
+  void _putSolid(FolkBuilt b) {
+    final f = b.base.frame;
+    game.flightWorld.obstacles
+        .put(_solidKey(b), b.solids((x, z) => _terrainH(f, x, z)));
+  }
+
+  /// El alto del terreno (sin las piezas) en (x, z) del marco [f].
+  double _terrainH(BaseFrame f, double x, double z) {
+    final d = f.toWorld(x, z).normalized();
+    return f.toLocal(d * game.flightWorld.floorRadius(d)).h;
+  }
+
+  /// Las puertas (§16.3): se abren con alguien cerca del umbral.
+  void _doors(FolkHouseView view, double dt, vm.Vector3 me,
+      Iterable<vm.Vector3> walkers) {
+    const reach2 = FolkHouses.doorReach * FolkHouses.doorReach;
+    for (final t in _towns.values) {
+      for (final b in t.built.take(t.loaded)) {
+        final at = b.doorAt;
+        if (at == null) continue;
+        if (at.distanceToSquared(me) > doorReach * doorReach &&
+            b.open == 0) {
+          continue;
+        }
+        var want = at.distanceToSquared(me) < reach2;
+        if (!want) {
+          for (final p in walkers) {
+            if (p.distanceToSquared(at) < reach2) {
+              want = true;
+              break;
+            }
+          }
+        }
+        final target = want ? 1.0 : 0.0;
+        if (b.open == target) continue;
+        final step = dt / doorTime;
+        b.open = want
+            ? math.min(1.0, b.open + step)
+            : math.max(0.0, b.open - step);
+        final fadeEnd = t.reach, fadeStart = math.max(0.0, t.reach - 200);
+        view.put(_leafKey(b),
+            b.leafRecord(fadeStart: fadeStart, fadeEnd: fadeEnd), 1,
+            born: t.born[b.index], near: t.near[b.index]);
+        // Choca la hoja mientras no esté casi abierta.
+        final open = b.open > 0.6;
+        if (open != b.solidOpen) {
+          b.solidOpen = open;
+          if (_solid.contains(b)) _putSolid(b);
+        }
+      }
+    }
+  }
+
+  /// El piso de la casa donde está el viajero (§16.4), como las obras.
+  void _floors() {
+    final floors = game.flightWorld.floors;
+    final state = game.localState;
+    final mounted = state.mounted;
+    final body = mounted ? state.bird.body : state.rider;
+    final at = body.position;
+    FolkBuilt? inside;
+    for (final b in _solid) {
+      if (b.over(at, margin: 0.3)) {
+        inside = b;
+        break;
+      }
+    }
+    if (inside == null) {
+      floors.remove(_floorKey);
+      return;
+    }
+    final w = inside.walk;
+    final f = inside.base.frame;
+    final me = f.toLocal(at);
+    final feet = me.h -
+        (mounted
+            ? state.bird.genome.groundOffset
+            : TravelerBody.feetBelowCenter);
+    final r = at.length;
+    // Saltando bajo el techo, la cabeza da contra él y se vuelve a caer.
+    final rider = state.rider;
+    if (!mounted && rider.mode != MotionMode.grounded) {
+      final most = w.headroom(me.x, me.z, feet);
+      if (most != null && feet > most) {
+        game.carry(-at.normalized() * (feet - most));
+        rider.climb = math.min(rider.climb, 0);
+      }
+    }
+    floors[_floorKey] = (d) {
+      final l = f.toLocal(d * r);
+      final top = w.floorAt(l.x, l.z, feet);
+      if (top == null) return null;
+      return f.toWorld(l.x, l.z, top).length;
+    };
+  }
+
+  /// Luz de verdad de los faroles cercanos (§16.5).
+  void lights(LocalLightPicker lights, double night) {
+    if (night < 0.02 || _view == null) return;
+    final cam = game.cameraPosition;
+    for (final t in _towns.values) {
+      for (final b in t.built.take(t.loaded)) {
+        if (b.base.center.distanceTo(cam) > lightReach + b.reach) continue;
+        final house = b.house != null;
+        final lamps = b.lampsWorld;
+        for (var k = 0; k < lamps.length; k++) {
+          final p = lamps[k];
+          if (p.distanceToSquared(cam) > lightReach * lightReach) continue;
+          final flicker = 0.92 +
+              0.08 * math.sin(_clock * 5.3 + p.x * 1.7) *
+                  math.sin(_clock * 3.1 + p.z);
+          lights.ask(('farol-aldea', b.village.id, b.index, k))
+            ..position.setFrom(p)
+            ..range = house ? 3.5 : 5.0
+            ..color.setValues(1, 0.66, 0.34)
+            ..intensity = (house ? 2.2 : 2.6) * night * flicker
+            ..weight = (house ? 2.2 : 2.6) * night;
+        }
+      }
+    }
+  }
+}
+
+class _Town {
+  _Town(this.village, this.built, this.reach)
+      : near = List.filled(built.length, false),
+        born = List.filled(built.length, 0);
+  final Village village;
+  final List<FolkBuilt> built;
+  final double reach;
+  final List<bool> near;
+  final List<double> born;
+  int loaded = 0;
+}

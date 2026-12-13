@@ -18,6 +18,7 @@ import 'features/farm/presentation/recruit_probe.dart';
 import 'features/camp/presentation/flora_photo.dart';
 import 'features/camp/presentation/piedra_photo.dart';
 import 'features/villages/presentation/casas_photo.dart';
+import 'features/villages/presentation/pueblo_photo.dart';
 import 'features/fishing/presentation/nado_photo.dart';
 import 'features/fishing/presentation/tension_photo.dart';
 import 'features/flight/presentation/correr_photo.dart';
@@ -320,6 +321,13 @@ Future<void> main(List<String> args) async {
   final casas = args.indexOf('--foto-casas');
   if (casas >= 0 && casas + 1 < args.length) {
     CasasPhoto.dir = args[casas + 1];
+    TestMode.on = true;
+  }
+  // `--foto-pueblo <carpeta>`: el pueblo de piezas, la plaza, una puerta,
+  // el interior y un aldeano entrando (`aldeas_y_liga.md` §16.9).
+  final pueblo = args.indexOf('--foto-pueblo');
+  if (pueblo >= 0 && pueblo + 1 < args.length) {
+    PuebloPhoto.dir = args[pueblo + 1];
     TestMode.on = true;
   }
   // `--prueba-recluta <carpeta>`: invita a un aldeano a la base de punta a

@@ -3,7 +3,9 @@ import 'dart:typed_data';
 
 import 'package:vector_math/vector_math.dart';
 
+import '../../building/domain/pieces.dart';
 import '../domain/culture.dart';
+import '../domain/folk_house.dart';
 import '../domain/village.dart';
 
 /// Una malla en arreglos planos (cruza isolates sin copias de objetos).
@@ -60,7 +62,14 @@ class VillageMeshBuilder {
     // arma «chico» y su marco lo agranda × k desde su piso (§14.10).
     final k = v.scale;
     _streets(v, culture, solid);
-    for (final world in v.buildings) {
+    // Las casas de piezas las dibuja la capa de construcción (§16.7);
+    // aquí, solo el brillo de sus ventanas.
+    final pieceBuilt = {
+      for (final p in v.plans)
+        if (p.building >= 0) p.building,
+    };
+    for (final (index, world) in v.buildings.indexed) {
+      if (pieceBuilt.contains(index)) continue;
       if (solid._count >= maxVertices) cut();
       final up = v.at(world.u, world.v, planetRadius);
       final origin = up * planetRadius;
@@ -88,7 +97,12 @@ class VillageMeshBuilder {
           _house(frame, b, culture, tone, solid, glow, rng);
       }
     }
-    if (v.kind != VillageKind.camp && v.kind != VillageKind.ruin) {
+    for (final plan in v.plans) {
+      if (plan.house != null) _planWindows(v, plan, glow);
+    }
+    if (v.kind != VillageKind.camp &&
+        v.kind != VillageKind.ruin &&
+        !v.wellPlaza) {
       final up = v.direction;
       var f = e1 - up * e1.dot(up);
       f.normalize();
@@ -101,6 +115,33 @@ class VillageMeshBuilder {
   }
 
   // ---------------------------------------------------------------------
+
+  static const _windowPieces = {
+    Pieces.ventana,
+    Pieces.ventanaLadrillo,
+    Pieces.ventanaSillar,
+    Pieces.ventanaRedonda,
+  };
+
+  /// El brillo cálido detrás de cada ventana de una casa de piezas
+  /// (§16.5): un cuadro apenas adentro de la pared, mirando afuera.
+  void _planWindows(Village v, FolkPlan plan, _Builder glow) {
+    final f = plan.frame(v, planetRadius);
+    const inset = 0.07, hw = 0.15, hh = 0.14, mid = 0.43;
+    final warm = Vector3(1.0, 0.78, 0.42);
+    for (final p in plan.pieces) {
+      if (!_windowPieces.contains(p.type)) continue;
+      // Corre a lo largo de x (giro 0 o π) o de z.
+      final along = math.cos(p.yaw).abs() > 0.5;
+      final nx = along ? 0.0 : p.x.sign, nz = along ? p.z.sign : 0.0;
+      final cx = p.x - nx * inset, cz = p.z - nz * inset, cy = p.h + mid;
+      final tx = along ? 1.0 : 0.0, tz = along ? 0.0 : 1.0;
+      Vector3 at(double a, double b) =>
+          f.toWorld(cx + tx * a, cz + tz * a, cy + b);
+      glow.face([at(-hw, -hh), at(hw, -hh), at(hw, hh), at(-hw, hh)],
+          f.east * nx + f.north * nz, warm);
+    }
+  }
 
   /// Escalones de piedra delante de la puerta cuando el suelo de enfrente
   /// queda más abajo que el piso (§14.11): uno cada ≤ 0,06 (en medidas

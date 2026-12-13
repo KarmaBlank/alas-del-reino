@@ -183,7 +183,8 @@ void main() {
       expect(pose.u, closeTo(p.work.x, 1e-4));
       expect(pose.v, closeTo(p.work.y, 1e-4));
       Routine.pose(p, 2 + p.shift, 60, pose, pace: Routine.speed * v.scale);
-      expect(pose.visible, isFalse);
+      // En una casa de piezas se lo sigue viendo, adentro (§16.6).
+      expect(pose.visible, p.indoors);
       expect(pose.u, closeTo(p.home.x, 1e-4));
       Routine.pose(p, 20.5 + p.shift, 60, pose, pace: Routine.speed * v.scale);
       expect(pose.u, closeTo(p.plaza.x, 1e-4));

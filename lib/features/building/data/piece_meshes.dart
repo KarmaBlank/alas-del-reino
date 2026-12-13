@@ -434,8 +434,16 @@ abstract final class PieceMeshes {
 
   /// Dónde va la hoja en el marco de la pieza (modelo): cerrada, en el
   /// hueco; abierta, girada hacia adentro (−z).
-  static Matrix4 leafPose(String id, {required bool open}) {
-    final a = open ? 1.45 : 0.0;
+  static Matrix4 leafPose(String id, {required bool open}) =>
+      leafPoseAt(id, open ? leafOpen : 0.0);
+
+  /// Cuánto gira la hoja abierta (radianes).
+  static const leafOpen = 1.45;
+
+  /// La hoja girada [a] radianes (0 cerrada, [leafOpen] abierta): para
+  /// la que se abre de a poco (las casas de aldea, `aldeas_y_liga.md`
+  /// §16.3).
+  static Matrix4 leafPoseAt(String id, double a) {
     if (id == Pieces.puertaRedonda) {
       const r = v2RoundDoorRadius, cy = v2RoundDoorCenter;
       return Matrix4.translationValues(-r, cy, 0)
