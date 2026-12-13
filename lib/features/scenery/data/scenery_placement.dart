@@ -77,6 +77,32 @@ PlantMeasures measureAllPlants(int seed) => [
     for (var v = 0; v < plantVariantsOf(k); v++) measurePlant(k, seed, v),
 ];
 
+/// Un árbol plantado (`recursos.md` §5.16): su registro, igual que uno
+/// del mundo (especie [kind], variante, tamaño, tono y estirado salen de
+/// [seed]), y sus formas sólidas (tronco y copa). [grow]: fracción del
+/// árbol entero (el arbolito es más chico; sin formas sólidas).
+({Float32List record, Float32List solids}) plantedTreeRecord(
+  PlantMeasures measures,
+  PlantKind kind,
+  Vector3 base,
+  Vector3 up,
+  double yaw,
+  int seed, {
+  double grow = 1,
+}) {
+  final rng = math.Random(seed);
+  final variant = rng.nextInt(plantVariantsOf(kind));
+  final scale = (0.8 + 0.4 * rng.nextDouble()) * grow;
+  final out = <double>[], solid = <double>[];
+  _addPlant(out, solid, measures, kind, variant, base, up, yaw, scale,
+      rng.nextInt(1 << 30),
+      near: grow >= 1, sway: 1, outStart: treeOutStart, outEnd: treeOutEnd);
+  return (
+    record: Float32List.fromList(out),
+    solids: Float32List.fromList(solid),
+  );
+}
+
 /// Reparte el parche [key]. [near]: también el sotobosque y las formas
 /// sólidas.
 SceneryPatch placeScenery(

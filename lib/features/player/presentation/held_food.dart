@@ -5,6 +5,7 @@ import 'package:vector_math/vector_math.dart' as vm;
 
 import '../../creatures/domain/food_click.dart';
 import '../../flight/presentation/traveler_model.dart';
+import '../../resources/domain/planted_trees.dart';
 
 /// Bayas o un pez en la mano del cuerpo en 3.ª persona
 /// (`primera_persona.md` §12.2): en la mano derecha, con el antebrazo un
@@ -29,7 +30,9 @@ class HeldFood {
   static const offerTilt = 0.4;
 
   /// Si [id] se le puede dar a una criatura y se ve en la mano.
-  static bool shows(String? id) => FoodClick.of(id) != null;
+  /// También una semilla de árbol (`recursos.md` §5.16): se lleva igual.
+  static bool shows(String? id) =>
+      FoodClick.of(id) != null || TreeSeeds.speciesOf(id) != null;
 
   /// Con comida [id] en la mano (y [show]), la pone en la mano derecha de
   /// [t] y adelanta el brazo; si no, la quita.

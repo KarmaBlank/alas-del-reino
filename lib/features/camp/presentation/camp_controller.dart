@@ -44,6 +44,7 @@ import '../../resources/domain/drop_magnet.dart';
 import '../../resources/domain/falling_log.dart';
 import '../../resources/domain/glow_lights.dart';
 import '../../resources/domain/night_glow.dart';
+import '../../resources/domain/planted_trees.dart';
 import '../../resources/domain/resource_nodes.dart';
 import '../../resources/domain/world_authority.dart';
 import '../../resources/domain/world_changes.dart';
@@ -59,6 +60,7 @@ import '../data/camp_store.dart';
 import '../domain/local_lights.dart';
 import '../domain/night.dart';
 import '../domain/respawn.dart';
+import 'planted_trees_view.dart';
 import '../domain/test_kit.dart';
 import '../../interaction/domain/aim_dot.dart';
 import '../../interaction/domain/interact_rule.dart';
@@ -683,6 +685,11 @@ class CampController implements InventoryUiModel {
     _detachTools();
     _view?.dispose();
     _view = CampView(game.scene, game.flightWorld.surfaceRadius);
+    // Los árboles plantados (`recursos.md` §5.16).
+    _planted?.dispose();
+    _planted = PlantedTreesView(
+        game.flightWorld.sampler.config.seed, () => _world);
+    _view!.root.add(_planted!.root);
     _field = SmallNodeField(game.flightWorld.sampler);
     _lilies?.dispose();
     _lilies = LilyPadLayer(game.scene, LilyPadField(_field!));
@@ -694,6 +701,7 @@ class CampController implements InventoryUiModel {
             n.kind == NodeKind.tallGrass || n.kind == NodeKind.bush) ??
         false;
     _treesV2 = SceneryTreeSource(game.flightWorld.sampler);
+    _treeSources = MergedNodeSource([_treesV2!, _planted!]);
     SceneryRenderer.presence = _presence;
     SceneryRenderer.berryPresence = _berryPresence;
     _resetWorld();
@@ -792,6 +800,7 @@ class CampController implements InventoryUiModel {
     if (_playerDirty) _savePlayer();
     if (_worldDirty) _saveWorld();
     _detachTools();
+    _planted?.dispose();
     _view?.dispose();
     _lilies?.dispose();
     _outline?.dispose();
@@ -861,6 +870,8 @@ class CampController implements InventoryUiModel {
     _night = Night.factor(_cycle, _up, game.worldTime);
 
     _updatePresence();
+    final planted = _planted;
+    if (planted != null) view.syncSprouts(planted.update(_age, _pos));
     _scan();
     _pickT -= dt;
     if (!gate.any || open.value || _sleepT >= 0) {
@@ -931,7 +942,12 @@ class CampController implements InventoryUiModel {
 
   static const _showRadius = 25.0;
 
-  ResourceNodeSource get _treeSource => _treesV2!;
+  ResourceNodeSource get _treeSource => _treeSources!;
+
+  /// Los árboles del mundo y los plantados (§5.16).
+  MergedNodeSource? _treeSources;
+  int _scanPlantRev = 0;
+  PlantedTreesView? _planted;
 
   void _updatePresence() {
     _updateBerries();
@@ -994,7 +1010,8 @@ class CampController implements InventoryUiModel {
         !cavesChanged &&
         _scanWorldRev == _world.revision &&
         _scanFieldRev == field.revision &&
-        _scanTreeRev == _treesV2!.revision) {
+        _scanTreeRev == _treesV2!.revision &&
+        _scanPlantRev == (_planted?.revision ?? 0)) {
       return;
     }
     _scanClock = _clock;
@@ -1006,6 +1023,7 @@ class CampController implements InventoryUiModel {
     _scanWorldRev = _world.revision;
     _scanFieldRev = field.revision;
     _scanTreeRev = _treesV2!.revision;
+    _scanPlantRev = _planted?.revision ?? 0;
 
     _small.clear();
     for (final n in field.near(_pos, _showRadius)) {
@@ -1409,7 +1427,11 @@ class CampController implements InventoryUiModel {
       _grounded &&
       !open.value &&
       _inHand != null &&
-      _inHand!.def.kind == ItemKind.placeable;
+      (_inHand!.def.kind == ItemKind.placeable || _seedInHand);
+
+  /// Una semilla de árbol en la mano: se planta como se coloca una pieza
+  /// (§5.16).
+  bool get _seedInHand => TreeSeeds.speciesOf(_inHand?.id) != null;
 
   /// Clic izquierdo / RT: usar lo de la mano (§4.3).
   void use() {
@@ -1984,7 +2006,7 @@ class CampController implements InventoryUiModel {
     } else {
       _crouchT = 0;
       _pickFrom['n${t.id}'] = t.point.clone();
-      _request({'k': 'tomar', 'n': t.id, 'node': nodeJson(t.node!)});
+      _request(_takeRequest(t.node!));
     }
   }
 
@@ -2006,7 +2028,7 @@ class CampController implements InventoryUiModel {
           return;
         }
         _pickFrom['n${n.id}'] = t.point.clone();
-        _request({'k': 'tomar', 'n': n.id, 'node': nodeJson(n)});
+        _request(_takeRequest(n));
       case _TargetKind.drop:
         _crouchT = 0;
         _pickDrop(t.drop!);
@@ -2023,6 +2045,24 @@ class CampController implements InventoryUiModel {
       case _TargetKind.log:
         if (!_axeInHand) _toast('Necesitas un hacha');
     }
+  }
+
+  /// Pedido de tomar [n]. Una rama bajo la copa de un árbol en pie lleva
+  /// su especie (`bajo`): a veces trae su semilla (§5.16).
+  Map<String, Object?> _takeRequest(ResourceNode n) {
+    int? under;
+    if (n.kind == NodeKind.branch) {
+      var best = TreeSeeds.crownReach;
+      for (final t in _trees.values) {
+        if (t.kind != NodeKind.tree) continue;
+        final d = t.base.distanceTo(n.base);
+        if (d < best && _world.treeStanding(t.id, _age)) {
+          best = d;
+          under = t.species;
+        }
+      }
+    }
+    return {'k': 'tomar', 'n': n.id, 'node': nodeJson(n), 'bajo': ?under};
   }
 
   void _pickDrop(DropRecord d, [vm.Vector3? shownAt]) {
@@ -2059,6 +2099,84 @@ class CampController implements InventoryUiModel {
     }
     _setRespawn(t.placed!);
     return true;
+  }
+
+  /// El brote o arbolito plantado más cerca de [at] (a menos de 0,6 u) y
+  /// al alcance [reach] de [me], o null (§5.16).
+  PlantedTree? saplingAt(vm.Vector3 at, vm.Vector3 me, double reach) {
+    PlantedTree? best;
+    var bestD = 0.6;
+    for (final t in _world.planted.values) {
+      if (t.isAdult(_age)) continue;
+      final d = t.position.distanceTo(at);
+      if (d < bestD && t.position.distanceTo(me) <= reach + 0.6) {
+        bestD = d;
+        best = t;
+      }
+    }
+    return best;
+  }
+
+  /// Riega el plantado [id] (una carga de la regadera la gasta quien
+  /// llama). False si ya no está o ya es árbol.
+  bool waterSapling(int id) {
+    final t = _world.planted[id];
+    if (t == null || t.isAdult(_age)) return false;
+    _request({'k': 'regarArbol', 'i': id});
+    final up = t.position.normalized();
+    _view?.particles.chips(t.position + up * 0.12, t.up.cross(up.x.abs() < 0.9
+        ? vm.Vector3(1, 0, 0)
+        : vm.Vector3(0, 0, 1))..normalize(), up,
+        color: vm.Vector3(0.6, 0.8, 1.0));
+    return true;
+  }
+
+  // ── Fotos de las semillas (`--foto-semillas`, §5.16) ───────────────
+
+  /// Pone [n] de [id] en la última casilla de la barra y la elige.
+  void debugHold(String id, int n) {
+    const slot = Inventory.hotbarSize - 1;
+    inventory.slots[slot] = ItemStack(id, n);
+    inventory.revision++;
+    selected.value = slot;
+    _invChanged();
+  }
+
+  /// Adelanta el reloj del mundo [seconds] (como dormir, solo).
+  void debugAdvanceAge(double seconds) => _age += seconds;
+
+  /// Un hachazo al árbol [id] (como el golpe de la hoja, §5.13), si está
+  /// cerca. False si no hay tal árbol.
+  bool debugChop(int id) {
+    final n = _trees[id];
+    if (n == null) return false;
+    _request({
+      'k': 'golpe',
+      'n': id,
+      'a': angleAround(n.base, n.up, _pos),
+      'd': 1.0,
+      'node': nodeJson(n),
+    });
+    return true;
+  }
+
+  /// El árbol [id] está en pie (no talado ni brote).
+  bool treeStandingDebug(int id) =>
+      _world.treeStanding(id, _age) &&
+      _world.presenceOf(id, _age).show == NodeShow.present;
+
+  /// Lo plantado en este mundo.
+  Iterable<PlantedTree> get planted => _world.planted.values;
+
+  /// Las semillas sueltas en el suelo (id del objeto → cuántas).
+  Map<String, int> get seedDrops {
+    final out = <String, int>{};
+    for (final d in _world.drops.values) {
+      if (TreeSeeds.speciesOf(d.item) != null) {
+        out[d.item] = (out[d.item] ?? 0) + d.count;
+      }
+    }
+    return out;
   }
 
   /// La fogata o lecho donde reaparecerías (null: el prado inicial).
@@ -2297,6 +2415,15 @@ class CampController implements InventoryUiModel {
     for (final p in _world.placed.values) {
       if (p.position.distanceTo(at) < PlaceRules.minGap) ok = false;
     }
+    if (_seedInHand) {
+      // Lejos de otros plantados y de las piezas (§5.16).
+      for (final t in _world.planted.values) {
+        if (t.position.distanceTo(at) < PlantTuning.minGap) ok = false;
+      }
+      for (final p in _world.placed.values) {
+        if (p.position.distanceTo(at) < PlantTuning.minGap) ok = false;
+      }
+    }
     if (game.flightWorld.obstaclePush(at + n * 0.05, 0.08) != null) ok = false;
     if (placeBlocked?.call(at) ?? false) ok = false;
     final yaw = _yawToward(n) + _placeYaw;
@@ -2333,6 +2460,21 @@ class CampController implements InventoryUiModel {
     if (at == null || type == null) return;
     if (!_ghostOk) {
       _toast('Aquí no se puede');
+      return;
+    }
+    if (_seedInHand) {
+      if (_world.planted.length >= PlantTuning.maxPerWorld) {
+        _toast('Ya hay demasiados árboles plantados');
+        return;
+      }
+      final n = _normalAt(at);
+      _request({
+        'k': 'plantar',
+        'o': type,
+        'p': vecJson(at),
+        'u': vecJson(n),
+        'g': _yawToward(n) + _placeYaw,
+      });
       return;
     }
     final cap = WorldChanges.capOf(type);
@@ -2764,9 +2906,13 @@ class CampController implements InventoryUiModel {
     } else if (_sittingAt != null) {
       text = 'E  Levantarte';
     } else if (_placing) {
-      text = _ghostOk
-          ? 'Clic  Colocar ${_inHand!.def.name}  ·  Rueda  Girar'
-          : 'No se puede colocar aquí';
+      text = _seedInHand
+          ? (_ghostOk
+              ? 'Clic  Plantar ${_inHand!.def.name}'
+              : 'No se puede plantar aquí')
+          : _ghostOk
+              ? 'Clic  Colocar ${_inHand!.def.name}  ·  Rueda  Girar'
+              : 'No se puede colocar aquí';
     } else if (t != null) {
       text = _promptFor(t);
     } else {
@@ -2910,7 +3056,7 @@ class CampController implements InventoryUiModel {
       _presenceRev++;
     }
     _worldDirty = true;
-    if (c['k'] == 'colocado' && c['j'] == _me) {
+    if ((c['k'] == 'colocado' || c['k'] == 'plantado') && c['j'] == _me) {
       inventory.remove(c['o'] as String, 1);
       _invChanged();
       _view?.particles.dust(vecFromJson(c['p']), vecFromJson(c['u']));

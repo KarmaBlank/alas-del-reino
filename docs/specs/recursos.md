@@ -815,6 +815,69 @@ ellos.»
 
   El cuerpo nunca entra: queda a un radio de la superficie y empuja.
 
+### 5.16 Semillas de árbol y plantar (2026-12-13, pedido del dueño, punto 20)
+
+Pedido: «al talar un árbol, o al juntar del suelo bajo la copa, a veces
+te llevás semillas de su especie… se plantan; un brote que crece por
+etapas (brote → arbolito → árbol) con fundido; el adulto se tala igual
+y vuelve a dar madera y semillas».
+
+- **Una semilla por especie de árbol** que ya existe (`scenery_v2.md`
+  §2), objeto de material de 50 por casilla:
+
+  | Árbol | Objeto (id) | Nombre |
+  |---|---|---|
+  | Árbol alto del bosque | `nuez_bosque` | Nuez del bosque |
+  | Roble | `bellota` | Bellota |
+  | Pino de pisos | `pina` | Piña |
+  | Abedul | `samara_abedul` | Sámara de abedul |
+  | Sauce | `amento_sauce` | Amento de sauce |
+
+  No empiezan con `semilla_` (esas son de la huerta, `construccion.md`
+  §10, y no se siembran en aradas).
+- **De dónde salen** (las tira quien decide, §10.2):
+  - **Al talar**: la mitad de las veces el árbol caído suelta **1–2**
+    semillas de su especie entre las hojas de la copa (§5.4, sueltos).
+  - **Bajo la copa**: al recoger una rama del suelo a menos de 3 u de un
+    árbol en pie, 1 de cada 5 veces te llevas también 1 semilla de ese
+    árbol (el más cercano).
+- **Plantar**: con la semilla en la mano se ve el fantasma del brote
+  como al colocar una fogata (§7.4); **clic** la planta (gasta una). No
+  en agua, ni en pendiente fuerte, ni a menos de **1,5 u** de otro árbol
+  plantado, de una pieza o de algo sólido. Tope: **200 por mundo**.
+- **Crece por etapas** (Dart puro, `resources/domain/planted_trees.dart`):
+  - **Brote** (hasta el 25 %): dos hojitas, 0,12 u.
+  - **Arbolito** (25 %–100 %): el mismo árbol de su especie al 25 %, que
+    sube despacio al 55 %.
+  - **Árbol** (100 %): tamaño entero, con la variedad de tamaño, tono y
+    estirado de los del mundo (sale de su id).
+  - **Sin cortes de golpe**: entre una etapa y otra la escala pasa en un
+    tramo corto con suavizado (el brote se achica mientras el arbolito
+    nace; el arbolito sube al árbol entero), como el rebrote (§5.6).
+- **Tiempos**: hacen falta **1200 s «de crecer»** (20 min reales). Regado
+  crece a ritmo 1; seco, a **0,4** (≈ 50 min, dos días de juego). Nunca
+  se seca ni se muere (chill).
+- **Regar**: con la **regadera** (`granja.md` §4.4) mirando un brote o
+  arbolito a tu alcance, **clic** lo moja (una carga): queda mojado
+  **240 s**, como una celda de la huerta. El aviso dice «Clic  Regar
+  brote · n/10».
+- **Crece aunque te vayas**: el crecimiento **sale de la hora de
+  plantar y de los ratos regados** (como la huerta), no de un estado
+  que avance cuadro a cuadro: al volver está donde debe, igual en todas
+  las PCs, y dormir lo adelanta.
+- **El adulto es un árbol más**: es un nodo de árbol (§3) con id propio
+  (`PlantedIds`, fuera del rango de la escenografía), choca como los del
+  mundo (tronco y copa), se dibuja con **la misma malla** (mismo vaivén
+  del viento) y se tala igual: muesca, caída, tronco, madera, tocón,
+  rebrote (§5.3–5.6) y vuelve a soltar semillas. Brote y arbolito **no**
+  se talan.
+- **Coop**: pedido `plantar` (objeto, punto, arriba, giro) y `regarArbol`
+  (id) → cambios `plantado` y `arbolRegado`. Se guarda en `cambios.json`
+  (`plantados`).
+- **Fotos**: `--foto-semillas` (con `--prueba`): la semilla en la mano,
+  el brote recién plantado, las etapas (el reloj del mundo adelantado)
+  y el adulto talado.
+
 ## 6. Objetos sueltos (en el suelo)
 
 - Lo que suelta un árbol, lo que no cabe en la mochila y lo que tiras

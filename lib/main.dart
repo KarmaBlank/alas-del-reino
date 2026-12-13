@@ -37,6 +37,7 @@ import 'features/scenery/presentation/rock_photo.dart';
 import 'features/scenery/presentation/slab_photo.dart';
 import 'features/sky/presentation/cloud_photo.dart';
 import 'features/combat/presentation/comida_clic_photo.dart';
+import 'features/camp/presentation/semillas_photo.dart';
 import 'features/player/presentation/caida_photo.dart';
 import 'features/player/presentation/mano_photo.dart';
 import 'features/creatures/presentation/cuerpos_photo.dart';
@@ -255,6 +256,14 @@ Future<void> main(List<String> args) async {
     CaidaPhoto.on = args[caida + 1];
     TestMode.on = true;
     CaidaPhoto.start();
+  }
+  // `--foto-semillas <carpeta>`: plantar una bellota, sus etapas y talar
+  // el adulto (`recursos.md` §5.16).
+  final semillas = args.indexOf('--foto-semillas');
+  if (semillas >= 0 && semillas + 1 < args.length) {
+    SemillasPhoto.on = args[semillas + 1];
+    TestMode.on = true;
+    SemillasPhoto.start();
   }
   // `--foto-comida-clic <carpeta>`: bayas en tierra y un pez nadando con el
   // clic de verdad; sube la confianza y no hay pelea (§17.10.4).

@@ -32,6 +32,10 @@ class TreeCutView {
 
   final Map<int, _Cut> _cuts = {};
 
+  /// La malla de detalle del prototipo [proto] (null si no es árbol): la
+  /// usan también los árboles plantados (`recursos.md` §5.16).
+  MeshArrays? meshOf(int proto) => _meshOf(proto);
+
   /// Sube cuando cambia [hidden] (la escenografía vuelve a filtrar).
   int revision = 0;
 

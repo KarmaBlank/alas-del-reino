@@ -7,6 +7,7 @@ import '../../farm/domain/farm_items.dart';
 import '../../fishing/domain/fish_catalog.dart';
 import '../../liquid/domain/liquid_items.dart';
 import '../../map/domain/map_items.dart';
+import '../../resources/domain/planted_trees.dart';
 import '../../stations/domain/metal_items.dart';
 
 /// Qué tipo de objeto es (`recursos.md` §4.1).
@@ -91,6 +92,9 @@ abstract final class Items {
     const ItemDef(pluma, 'Pluma', ItemKind.material),
     const ItemDef(concha, 'Concha', ItemKind.material),
     const ItemDef(huevo, 'Huevo silvestre', ItemKind.food, stack: 20),
+    // Semillas de árbol (`recursos.md` §5.16).
+    for (final (id, name) in TreeSeeds.bySpecies)
+      ItemDef(id, name, ItemKind.material),
     for (final f in FishCatalog.all)
       ItemDef(f.itemId, f.name, ItemKind.food, stack: 20),
     // Fase 9 (`construccion.md` §7, §8, §10).

@@ -62,6 +62,7 @@ import '../../combat/presentation/bow_photo.dart';
 import '../../combat/presentation/spell_photo.dart';
 import '../../combat/presentation/combat_controller.dart';
 import '../../combat/presentation/comida_clic_photo.dart';
+import '../../camp/presentation/semillas_photo.dart';
 import '../../player/presentation/caida_photo.dart';
 import '../../player/presentation/mano_photo.dart';
 import '../../combat/presentation/combat_hud.dart';
@@ -402,6 +403,7 @@ class _WorldPageState extends State<WorldPage> {
       ComidaClicPhoto.on != null ||
       ManoPhoto.on != null ||
       CaidaPhoto.on != null ||
+      SemillasPhoto.on != null ||
       PiedraPhoto.dir != null ||
       FloraPhoto.dir != null ||
       NadoPhoto.dir != null ||
