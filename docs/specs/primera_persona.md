@@ -139,8 +139,9 @@ aire de cada paso de carrera, en un salto o nadando caía al zoom.
   vista al pasar a 3.ª, no desaparecen de golpe).
 - **Mano derecha**: lo que está en la casilla elegida de la barra. Hacha,
   caña o lo que traiga su propio modelo de vista (el combate puede poner
-  el arma, `combate.md`, con `HandView.rightItem`). Con algo sin modelo
-  (comida, un objeto para colocar) la mano va vacía y cerrada, baja.
+  el arma, `combate.md`, con `HandView.rightItem`). Las bayas y los
+  peces se ven en la mano (§12.2). Con algo sin modelo (un objeto para
+  colocar, otra comida) la mano va vacía y cerrada, baja.
   Con la mano vacía no se ve (aparece al recoger: baja hacia el objeto).
 - **Mano izquierda**: la antorcha si está prendida (§7.3 de recursos); si
   no, no se ve. Con la derecha libre, la antorcha va **abajo a la
@@ -201,10 +202,10 @@ aire de cada paso de carrera, en un salto o nadando caía al zoom.
     alabea ± 0,035 rad; más grande al correr (× 1,8).
   - Inercia: al girar la vista, las manos se quedan atrás (resorte, hasta
     0,1 rad, también al mirar arriba o abajo) y vuelven.
-  - En el aire, suben un poco (brazos para equilibrar). Al **saltar** la
-    mano se queda abajo y al **caer** sube (hasta 18 mm, según la
-    velocidad con que sube o baja la cámara, con un resorte que rebota
-    apenas); al aterrizar, un golpe hacia abajo que se apaga en 0,2 s.
+  - En el aire y deslizando, **quieta** (§12.1, 2026-12-13): sin paso,
+    sin subir ni atrasarse al saltar o caer (antes subía 2 cm y se
+    atrasaba hasta 18 mm). Al aterrizar, un golpe hacia abajo de 12 mm
+    que se apaga en 0,2 s.
   - Las distancias son a la escala de antes; en la vista van × 1,35
     como todo el brazo.
   - Cambiar de casilla: la mano baja fuera de la vista (0,15 s), cambia el
@@ -355,3 +356,40 @@ el lado de los cubitos arrancados.
 Al recoger, en 1.ª persona la mano libre se estira, se abre y se cierra
 cuando el objeto le llega volando (`recursos.md` §5.9, `GrabGesture`,
 `HandView.grab`). `HandView.grabAt` es a dónde vuela lo recogido.
+
+## 12. Mano quieta y comida en la mano (2026-12-13, pedido del dueño)
+
+Estado: Aprobado (pedido del dueño; detalles decididos por la sesión
+mientras duerme, anotados aquí).
+
+### 12.1 Mano quieta al saltar y al deslizarte
+
+- El ocho del paso (§4) es **solo con los pies en el suelo y sin
+  deslizar**. Al saltar, caer o deslizarte (`FlightState.sliding`) el
+  paso se apaga con un resorte de 0,08 s (no se corta de golpe) y la
+  mano queda quieta: sin ocho, sin alabeo.
+- Tampoco se atrasa al subir o caer ni sube «para equilibrar» (lo que
+  hacía antes en el aire): era lo que se leía como «a lo loco». Queda la
+  respiración (3 mm) y la inercia al girar la vista (la mueve el
+  jugador).
+- Al aterrizar el golpe hacia abajo es más chico: 12 mm (antes 25) y se
+  apaga en 0,2 s.
+- Lo comprueba `hand_sway_test.dart`: saltando o deslizándose a toda
+  carrera, la mano no se mueve más de 4 mm.
+
+### 12.2 Bayas y peces en la mano
+
+- Con bayas (`Items.baya`) o un pez (`pez_*`) en la casilla elegida se
+  ven **en la mano derecha**, en 1.ª y en 3.ª persona, para que se
+  entienda que se le pueden dar a una criatura (`criaturas.md` §17.10.4).
+- Mallas facetadas en `ResourceMeshes.held` (así la vista las toma
+  sola):
+  - **Bayas**: un racimo de tres bayas rojas con un tallo y una hoja.
+  - **Pez**: cuerpo en rombo de 6 lados, aleta de cola y ojo, del color
+    de su especie (`FishDef.color`), con la panza más clara. Se lleva
+    agarrado de la cabeza, de lado, con la cola en V al frente (agarrado
+    del medio, en la vista se leía como un cristal).
+- En 3.ª persona van en la mano derecha del cuerpo (`HeldFood`), con el
+  antebrazo un poco al frente, como quien ofrece algo. No a caballo de
+  otra cosa: se quitan montado en el ave, nadando o con otra cosa en la
+  mano.

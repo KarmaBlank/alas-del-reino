@@ -37,6 +37,7 @@ import 'features/scenery/presentation/rock_photo.dart';
 import 'features/scenery/presentation/slab_photo.dart';
 import 'features/sky/presentation/cloud_photo.dart';
 import 'features/combat/presentation/comida_clic_photo.dart';
+import 'features/player/presentation/mano_photo.dart';
 import 'features/creatures/presentation/cuerpos_photo.dart';
 import 'features/sky/presentation/cloud_renderer.dart';
 import 'features/weather/presentation/wind_photo.dart';
@@ -236,6 +237,15 @@ Future<void> main(List<String> args) async {
     CuerposPhoto.on = true;
     TestMode.on = true;
     DomaPhoto.start();
+  }
+  // `--foto-mano-quieta <carpeta>`: bayas y pez en la mano, el aviso de
+  // doma con su botón y la mano quieta al saltar (`primera_persona.md`
+  // §12).
+  final mano = args.indexOf('--foto-mano-quieta');
+  if (mano >= 0 && mano + 1 < args.length) {
+    ManoPhoto.on = args[mano + 1];
+    TestMode.on = true;
+    ManoPhoto.start();
   }
   // `--foto-comida-clic <carpeta>`: bayas en tierra y un pez nadando con el
   // clic de verdad; sube la confianza y no hay pelea (§17.10.4).

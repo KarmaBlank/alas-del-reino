@@ -151,8 +151,17 @@ class CreatureController {
   final ValueNotifier<bool> tameIntro = ValueNotifier(false);
   double _introUntil = 0;
 
-  /// Cuánto dura el aviso de cómo se doma (s).
-  static const introTime = 12.0;
+  /// Cuánto dura el aviso de cómo se doma (s), si no lo cierras antes.
+  static const introTime = 10.0;
+
+  /// Cierra el aviso de cómo se doma («Entendido», la X o Enter). True si
+  /// estaba a la vista.
+  bool closeTameIntro() {
+    if (!tameIntro.value) return false;
+    tameIntro.value = false;
+    _introUntil = _clock;
+    return true;
+  }
 
   /// Ya le fue bien (subió un corazón, comió o la acariciaste): el aviso
   /// se va en 1,5 s y deja ver los corazones (§17.10.1).

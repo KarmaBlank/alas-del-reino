@@ -145,11 +145,18 @@ class _HeartsPainter extends CustomPainter {
 }
 
 /// El aviso grande de la primera vez (`criaturas.md` §17.10.1): los tres
-/// caminos, cada uno con su tecla.
+/// caminos, cada uno con su tecla; se cierra solo, con «Entendido»
+/// (Enter) o con la X.
 class TameIntroCard extends StatelessWidget {
-  const TameIntroCard({super.key, required this.show});
+  const TameIntroCard({super.key, required this.show, this.onClose});
 
   final ValueNotifier<bool> show;
+
+  /// Lo cierra (el botón y la X; la tecla la atiende la página).
+  final VoidCallback? onClose;
+
+  /// La tecla que lo cierra, como se escribe en el botón.
+  static const closeKey = 'Enter';
 
   @override
   Widget build(BuildContext context) {
@@ -158,38 +165,113 @@ class TameIntroCard extends StatelessWidget {
       valueListenable: show,
       builder: (context, visible, _) => Align(
         alignment: const Alignment(0, -0.38),
-        child: UiFade(
-          visible: visible,
-          child: UiCard(
-            highlight: 1,
-            padding: EdgeInsets.all(UiSpace.xl * k),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Así se gana a una criatura', style: UiText.title(k)),
-                SizedBox(height: UiSpace.lg * k),
-                const UiKeyHint(
-                  keyLabel: 'C',
-                  action: 'Agáchate cerca y quédate tranquilo',
-                ),
-                SizedBox(height: UiSpace.sm * k),
-                const UiKeyHint(
-                  keyLabel: 'Clic',
-                  action: 'Con bayas o un pez en la mano, cerca, se lo das (lo que le encanta sale en el Códice, J)',
-                ),
-                SizedBox(height: UiSpace.sm * k),
-                const UiKeyHint(
-                  keyLabel: 'Arma',
-                  action: 'Si te ataca, véncela',
-                ),
-                SizedBox(height: UiSpace.lg * k),
-                Text('Con 3 ♥, mantén H: es tuya', style: UiText.subtitle(k)),
-              ],
+        child: IgnorePointer(
+          // Oculto no tapa clics; fuera de la tarjeta, nunca (Align solo
+          // prueba a su hijo).
+          ignoring: !visible,
+          child: UiFade(
+            visible: visible,
+            child: UiCard(
+              highlight: 1,
+              padding: EdgeInsets.all(UiSpace.xl * k),
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  _body(k),
+                  Positioned(
+                    top: -UiSpace.md * k,
+                    right: -UiSpace.md * k,
+                    child: _CloseX(k: k, onTap: onClose),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
       ),
     );
   }
+
+  Widget _body(double k) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text('Así se gana a una criatura', style: UiText.title(k)),
+      SizedBox(height: UiSpace.lg * k),
+      const UiKeyHint(
+        keyLabel: 'C',
+        action: 'Agáchate cerca y quédate tranquilo',
+      ),
+      SizedBox(height: UiSpace.sm * k),
+      const UiKeyHint(
+        keyLabel: 'Clic',
+        action: 'Con bayas o un pez en la mano, cerca, se lo das (lo que le encanta sale en el Códice, J)',
+      ),
+      SizedBox(height: UiSpace.sm * k),
+      const UiKeyHint(keyLabel: 'Arma', action: 'Si te ataca, véncela'),
+      SizedBox(height: UiSpace.lg * k),
+      Text('Con 3 ♥, mantén H: es tuya', style: UiText.subtitle(k)),
+      SizedBox(height: UiSpace.lg * k),
+      Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          UiButton(label: 'Entendido', primary: true, onTap: onClose),
+          SizedBox(width: UiSpace.sm * k),
+          const UiKey(closeKey),
+        ],
+      ),
+    ],
+  );
+}
+
+/// La X de arriba a la derecha del aviso: un círculo de papel con la
+/// cruz de tinta.
+class _CloseX extends StatelessWidget {
+  const _CloseX({required this.k, this.onTap});
+
+  final double k;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = 26 * k;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          width: s,
+          height: s,
+          decoration: BoxDecoration(
+            color: UiColors.paperSolid,
+            shape: BoxShape.circle,
+            border: Border.all(color: UiColors.ink, width: 1.4 * k),
+          ),
+          child: CustomPaint(painter: _CrossPainter(1.6 * k)),
+        ),
+      ),
+    );
+  }
+}
+
+/// La cruz de la X: dos trazos de tinta.
+class _CrossPainter extends CustomPainter {
+  _CrossPainter(this.width);
+
+  final double width;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = Paint()
+      ..color = UiColors.ink
+      ..strokeWidth = width
+      ..strokeCap = StrokeCap.round;
+    final a = size.shortestSide * 0.32, c = size.center(Offset.zero);
+    canvas
+      ..drawLine(c + Offset(-a, -a), c + Offset(a, a), p)
+      ..drawLine(c + Offset(a, -a), c + Offset(-a, a), p);
+  }
+
+  @override
+  bool shouldRepaint(_CrossPainter old) => old.width != width;
 }

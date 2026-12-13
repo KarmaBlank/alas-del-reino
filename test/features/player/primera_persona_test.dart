@@ -134,38 +134,64 @@ void main() {
       expect(h.swapping, isFalse);
     });
 
-    test('al saltar la mano se queda abajo, al caer sube; luego vuelve', () {
-      final h = HandSway();
-      for (var i = 0; i < 12; i++) {
-        h.step(1 / 60, grounded: false, climb: 3);
+    test('saltando, cayendo o deslizando la mano queda quieta (§12.1)', () {
+      // A toda carrera, primero pisando (se mueve) y luego en el aire o
+      // deslizando: pasado el resorte, la mano no se mueve más de 4 mm.
+      for (final (grounded, sliding) in [(false, false), (true, true)]) {
+        final h = HandSway();
+        var gait = 0.0;
+        for (var i = 0; i < 60; i++) {
+          gait += 1 / 60 * 2 * math.pi * 2;
+          h.step(1 / 60, gait: gait, walk: 1, run: 1);
+        }
+        // 0,25 s: tres veces el resorte de [HandSway.stillTime].
+        for (var i = 0; i < 15; i++) {
+          gait += 1 / 60 * 2 * math.pi * 2;
+          h.step(
+            1 / 60,
+            gait: gait,
+            walk: 1,
+            run: 1,
+            grounded: grounded,
+            sliding: sliding,
+            climb: 6,
+          );
+        }
+        var lo = double.infinity, hi = -double.infinity;
+        var maxX = 0.0, maxRoll = 0.0;
+        for (var i = 0; i < 60; i++) {
+          gait += 1 / 60 * 2 * math.pi * 2;
+          h.step(
+            1 / 60,
+            gait: gait,
+            walk: 1,
+            run: 1,
+            grounded: grounded,
+            sliding: sliding,
+            climb: grounded ? 0 : 6 - i * 0.2,
+          );
+          lo = math.min(lo, h.y);
+          hi = math.max(hi, h.y);
+          maxX = math.max(maxX, h.x.abs());
+          maxRoll = math.max(maxRoll, h.roll.abs());
+        }
+        final what = sliding ? 'deslizando' : 'en el aire';
+        expect(hi - lo, lessThan(0.008), reason: '$what: alto');
+        expect(maxX, lessThan(0.004), reason: '$what: de lado');
+        expect(maxRoll, lessThan(0.01), reason: '$what: alabeo');
       }
-      final jumping = h.y;
-      final rest = HandSway();
-      for (var i = 0; i < 12; i++) {
-        rest.step(1 / 60, grounded: false);
-      }
-      expect(jumping, lessThan(rest.y - 0.008));
-      final f = HandSway();
-      for (var i = 0; i < 12; i++) {
-        f.step(1 / 60, grounded: false, climb: -6);
-      }
-      expect(f.y, greaterThan(rest.y + 0.008));
-      expect(f.y - rest.y, lessThan(HandSway.maxClimb * 1.3));
-      for (var i = 0; i < 120; i++) {
-        f.step(1 / 60);
-      }
-      expect(f.y.abs(), lessThan(0.005));
     });
 
-    test('al aterrizar las manos bajan un poco y vuelven', () {
+    test('al aterrizar la mano baja apenas y vuelve', () {
       final h = HandSway();
       for (var i = 0; i < 60; i++) {
         h.step(1 / 60, grounded: false);
       }
       final inAir = h.y;
-      expect(inAir, greaterThan(0.01));
+      expect(inAir.abs(), lessThan(0.004), reason: 'en el aire no sube');
       h.step(1 / 60);
       expect(h.y, lessThan(inAir));
+      expect(inAir - h.y, lessThanOrEqualTo(HandSway.landDip + 0.001));
       for (var i = 0; i < 120; i++) {
         h.step(1 / 60);
       }
