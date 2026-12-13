@@ -41,8 +41,9 @@ class WindWisps {
   }
 
   /// Por debajo de esta brisa es calma, y en calma solo esta parte de
-  /// los hilos que tocaba nacer nace.
-  static const calmBelow = 0.15, calmChance = 0.06;
+  /// los hilos que tocaba nacer nace (0,06 hasta 2026-12-13: en calma
+  /// casi nunca se veía uno; `clima.md` §11.7).
+  static const calmBelow = 0.15, calmChance = 0.075;
 
   /// Cuánto dura un hilo y cuánto espera hasta el siguiente.
   double _newLife() => 2.6 + _rng.nextDouble() * 1.8;

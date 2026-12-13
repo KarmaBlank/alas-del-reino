@@ -83,7 +83,7 @@ vertex {
                    (1.0 - smoothstep(head - 0.12, head, s));
     float mid = clamp((s - tail) / 0.3, 0.0, 1.0);
     float taper = sin(3.14159 * mid);
-    p += across * lateral * 0.005 * taper;
+    p += across * lateral * 0.0065 * taper;
     // Ni el principio ni el final del camino se ven de golpe.
     float ends = smoothstep(0.0, 0.15, s) * (1.0 - smoothstep(0.85, 1.0, s));
     float life = clamp(age, 0.0, 1.0);
@@ -91,7 +91,7 @@ vertex {
     // Se desvanece de cerca, para que no tape la cámara, y de lejos, para
     // que no queden hilos de un píxel cruzando el pasto.
     float dist = length(to_camera);
-    float near = smoothstep(0.4, 1.2, dist) * (1.0 - smoothstep(6.0, 10.0, dist));
+    float near = smoothstep(0.4, 1.2, dist) * (1.0 - smoothstep(8.0, 14.0, dist));
     wisp_alpha = inside * ends * show * near * material_params.strength;
     vertex.world_position = p;
   }
@@ -99,6 +99,7 @@ vertex {
 
 fragment {
   void Surface(inout MaterialInputs material) {
-    material.base_color = vec4(vec3(1.0, 1.0, 0.97), wisp_alpha * 0.22);
+    // (0,22 hasta 2026-12-13: no se veían; `clima.md` §11.7.)
+    material.base_color = vec4(vec3(1.0, 1.0, 0.97), wisp_alpha * 0.32);
   }
 }

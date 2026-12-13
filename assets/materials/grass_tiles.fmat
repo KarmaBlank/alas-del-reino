@@ -60,6 +60,11 @@ material {
     { type: vec4, name: gust_peak, default: [0, 0, 0, 0] },
     { type: vec4, name: gust_offset, default: [0, 0, 0, 0] },
     { type: vec4, name: gust_half_width, default: [1, 1, 1, 1] },
+    // Olas de la brisa (§11.7, `WindUniforms`): rumbo en el suelo (w:
+    // amplitud), costado y fases en la cámara.
+    { type: vec4, name: wave_axis, default: [1, 0, 0, 0.45] },
+    { type: vec4, name: wave_side, default: [0, 0, 1, 0] },
+    { type: vec4, name: wave_phase, default: [0, 0, 0, 0] },
     // Hacia dónde sopla (mundo; se proyecta al suelo de cada mata).
     { type: vec3, name: wind, default: [1.0, 0.0, 0.35] },
     { type: vec3, name: camera, default: [0, 0, 0] },
@@ -224,6 +229,21 @@ vertex {
     return g;
   }
 
+  // Las olas de la brisa (`clima.md` §11.7): la misma cuenta que
+  // `WindWaves.valueAt`, relativa a la cámara (`gust_origin`) con las
+  // fases que acumula Dart. 0..1.
+  float BreezeWave(highp vec3 wp) {
+    highp vec3 rel = wp - material_params.gust_origin.xyz;
+    float along = dot(rel, material_params.wave_axis.xyz);
+    float across = dot(rel, material_params.wave_side.xyz);
+    vec4 ph = material_params.wave_phase;
+    float bend = sin(0.078 * across + ph.z) * 1.6;
+    float band = sin(0.3 * along + ph.x + bend);
+    float crest = smoothstep(-0.1, 1.0, band);
+    float swell = 0.5 + 0.5 * sin(0.057 * along + ph.y + 0.5 * bend);
+    return crest * crest * (0.35 + 0.65 * swell);
+  }
+
   void Vertex(inout VertexInputs vertex) {
     highp vec3 ax = vertex.model_transform[0].xyz;
     vec3 up = normalize(vertex.model_transform[1].xyz);
@@ -367,15 +387,13 @@ vertex {
     pos = ground + (pos - ground) * scale;
     highp vec3 wp = pos;
 
-    // Viento: ondas que recorren el prado más un temblor fino.
-    highp float along = dot(wp, w);
-    float wave = 0.5 + 0.5 * sin(along * 0.35 - material_params.time * 1.4 +
-                                 sin(dot(wp, vec3(0.11, 0.09, 0.13))) * 1.2);
-    float swell = 0.5 + 0.5 * sin(along * 0.07 + dot(wp, vec3(0.05, 0.04, 0.06)) -
-                                  material_params.time * 0.45);
-    float gust = wave * (0.55 + 0.45 * swell);
+    // Viento (`clima.md` §11.7): las olas de la brisa corren por el prado
+    // a favor del viento, siempre (en calma, más suaves). Antes la ola se
+    // medía con `dot(wp, w)`, que en la esfera da ~0 en todas partes (w es
+    // tangente ahí mismo): todo el prado se movía a la vez, 1–3 cm.
+    float gust = BreezeWave(wp) * material_params.wave_axis.w;
     float height = length(wp) - material_params.ground_radius;
-    float breeze = 0.8 + 0.6 * smoothstep(5.0, 120.0, height);
+    float breeze = 0.85 + 0.4 * smoothstep(5.0, 120.0, height);
     float flutter = sin(material_params.time * 5.0 +
                         dot(wp, vec3(13.1, 11.7, 9.3)));
     vec3 side_w = normalize(cross(up, w));
@@ -383,11 +401,14 @@ vertex {
     // el prado; la ráfaga que pasa lo agacha de golpe, con una ola que
     // corre con el frente, y lo aclara (el brillo de `sway`).
     float g = GustAt(wp);
-    breeze *= 0.7 + 0.9 * material_params.gust_side.w;
+    breeze *= 0.8 + 0.5 * material_params.gust_side.w;
     float roll = 0.75 + 0.25 * sin(dot(wp - material_params.gust_origin.xyz,
                                        w) * 1.3 - material_params.time * 6.0);
-    vec3 offset = (w * (0.018 + 0.03 * gust + 0.09 * g * roll) +
-                   side_w * 0.006 * flutter * (1.0 + 0.4 * g)) * breeze;
+    // Cuánto se dobla, en partes de su altura: la ola la tumba un tercio y
+    // la ráfaga hasta la mitad más.
+    float w_lean = (0.06 + 0.34 * gust + 0.5 * g * roll) * breeze;
+    vec3 offset = w * (squash_h * w_lean) +
+                  side_w * (0.006 * flutter * (1.0 + 0.4 * g) * breeze);
     sway = min(gust + 1.2 * g * roll, 1.6) * tip;
     tip_v = tip;
     blade_normal = bend;
@@ -422,8 +443,8 @@ vertex {
       offset += out_dir * wash * (0.07 + 0.02 * sin(material_params.time * 12.0 - near * 6.0));
       squash = max(0.65 * wash, 0.55 * bent);
     }
-    // La ráfaga también la agacha un poco.
-    squash = max(squash, 0.08 * gust * breeze);
+    // Doblada, la punta baja (no se estira).
+    squash = max(squash, min(0.5 * w_lean * w_lean, 0.45));
     // La nieve la tapa: agachada y blanca (`clima.md` §10.8).
     vec4 sn = material_params.snow;
     if (sn.x > 0.001) {
@@ -528,7 +549,8 @@ fragment {
 
   void Surface(inout MaterialInputs material) {
     // Las puntas que dobla la ola se aclaran: se ve la ráfaga correr.
-    vec3 albedo = grass_color * (1.0 + 0.12 * sway);
+    // (Más claras que antes, ×0,22: la ola se ve pasar de lejos, §11.7.)
+    vec3 albedo = grass_color * (1.0 + 0.22 * sway);
     // Bajo las nubes, como el terreno.
     float shade = CloudShadow(GetWorldPosition());
     material.base_color = vec4(albedo * (1.0 - 0.5 * shade), 1.0);

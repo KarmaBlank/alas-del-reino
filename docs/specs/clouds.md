@@ -304,6 +304,11 @@ calma, cada vez que a un hilo le tocaba nacer solo nace con 6 % de
 probabilidad (si no, vuelve a probar en 1–3 s): queda uno suelto cada
 varios segundos. Así lo que se ve y el viento que se oye llegan juntos.
 
+**Que se vean (2026-12-13, `clima.md` §11.7)**: en calma, 7,5 % (antes
+6 %: uno cada ~3 s); alfa 0,32 (antes 0,22), ancho ×1,3 y se borran
+entre 8 y 14 u (antes 6–10). Siguen cortos y curvos, sin cruzar el
+pasto como rayas.
+
 ## 10. Look acuarela (2026-12-03)
 
 Para que las nubes peguen con la pradera pintada:

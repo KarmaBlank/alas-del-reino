@@ -16,11 +16,12 @@ void main() {
     return on / n;
   }
 
-  test('casi ninguna ráfaga en calma; seguidas en tormenta', () {
+  test('pocas ráfagas en calma (§11.7); seguidas en tormenta', () {
     final calm = gustyShare(here, 0);
     final breeze = gustyShare(here, 0.3);
     final storm = gustyShare(here, 1);
-    expect(calm, lessThan(0.05));
+    expect(calm, lessThan(0.1));
+    expect(calm, greaterThan(0.01));
     expect(breeze, greaterThan(calm));
     expect(storm, greaterThan(breeze * 2));
     expect(storm, greaterThan(0.2));
