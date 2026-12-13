@@ -28,8 +28,10 @@ import '../../inventory/domain/recipes.dart';
 import '../../inventory/presentation/icon_atlas.dart';
 import '../../inventory/presentation/inventory_ui.dart';
 import '../../player/domain/traveler_body.dart';
+import '../../player/domain/hand_sway.dart';
 import '../../player/presentation/hand_view.dart';
 import '../../player/presentation/held_bucket.dart';
+import '../../player/presentation/held_food.dart';
 import '../../resources/data/scenery_tree_source.dart';
 import '../../resources/data/cave_glow.dart';
 import '../../resources/data/small_node_field.dart';
@@ -421,6 +423,9 @@ class CampController implements InventoryUiModel {
   /// null si no se ve.
   (vm.Vector3, vm.Vector3)? get visibleBlade => _hands?.bladeWorld();
 
+  /// El vaivén de la mano de 1.ª persona (fotos, `--foto-mano-quieta`).
+  HandSway? get debugHandSway => _hands?.sway;
+
   /// La punta de la flecha que se ve en el arco (`combate.md` §18.17): la
   /// de la vista en 1.ª persona o la del cuerpo en 3.ª; null si no hay.
   vm.Vector3? get visibleArrowTip =>
@@ -435,6 +440,9 @@ class CampController implements InventoryUiModel {
 
   /// El balde colgado del asa (`combate.md` §18.28).
   late final HeldBucket _bucket = HeldBucket((id) => _view?.bodyItem(id));
+
+  /// Bayas o pez en la mano del cuerpo (`primera_persona.md` §12.2).
+  late final HeldFood _food = HeldFood((id) => _view?.bodyItem(id));
 
   /// Al echar el agua del balde: se inclina un rato (§18.28).
   void pourHeld() => _bucket.pour();
@@ -2511,6 +2519,15 @@ class CampController implements InventoryUiModel {
               _lyingOn == null,
           up: _up,
           fwd: _fwd);
+    // Bayas o pez en la mano, para dárselos a una criatura (§12.2).
+    _food.body(t, held,
+        show: _onFoot &&
+            !swim &&
+            !first &&
+            _swingT < 0 &&
+            tool == null &&
+            _sittingAt == null &&
+            _lyingOn == null);
     // La antorcha siempre derecha, con la llama arriba (§7.3): se ubica en
     // el mundo y se pasa al espacio del codo, sea cual sea la pose.
     if (view.torchInHand.visible) _uprightTorch(view, t);
@@ -2565,6 +2582,8 @@ class CampController implements InventoryUiModel {
             walk: _onFoot ? (speed / 2.2).clamp(0.0, 1.0) : 0,
             run: _onFoot ? ((speed - 2.2) / 2).clamp(0.0, 1.0) : 0,
             grounded: rider.isGrounded,
+            // Deslizando con C, la mano quieta (`primera_persona.md` §12.1).
+            sliding: _onFoot && rider.sliding,
             // Con `--foto-armas`, el golpe del guion (§18.23).
             swingT: BowPhoto.swingT ?? _swingT,
             swingHit: _swingLanded,

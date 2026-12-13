@@ -2591,8 +2591,13 @@ vean**. Todo con los tokens y componentes de `ui.md` (R1–R11).
     - `Clic` «Con bayas o un pez en la mano, cerca, se lo das (lo que le encanta sale en el Códice, J)». (Antes decía `J`, que abre el Códice: corregido 2026-12-12 por queja del dueño.) Fuera de pelea, con bayas o pez en la mano el clic nunca golpea, ni a pie, ni nadando, ni montado: va a dar la comida.
     - `Arma` «Si te ataca, véncela».
   - Al pie: «Con 3 ♥, mantén H: es tuya».
-- Dura **12 s**, con fundido de entrada y salida (`UiMotion`). No sale
-  montado en el ave ni peleando.
+- Dura **10 s**, con fundido de entrada y salida (`UiMotion`), o hasta
+  que lo cierras (2026-12-13, el dueño: «se queda mucho tiempo»): abajo
+  a la derecha un botón **«Entendido»** con su tecla (`Enter`, en el
+  mando *confirmar*) y una **X** en la esquina de arriba. Con el mouse
+  libre se pueden pulsar los dos; con el mouse capturado (jugando) el
+  clic es de la mano, así que la tecla es el camino. Lo que pase
+  primero. No sale montado en el ave ni peleando.
 - Una vez por jugador: `Codex.tameIntroSeen` se guarda con el Códice
   (`'i'`).
 

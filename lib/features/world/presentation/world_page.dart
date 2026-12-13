@@ -62,6 +62,7 @@ import '../../combat/presentation/bow_photo.dart';
 import '../../combat/presentation/spell_photo.dart';
 import '../../combat/presentation/combat_controller.dart';
 import '../../combat/presentation/comida_clic_photo.dart';
+import '../../player/presentation/mano_photo.dart';
 import '../../combat/presentation/combat_hud.dart';
 import '../../villages/presentation/village_controller.dart';
 import '../../villages/presentation/village_view.dart';
@@ -398,6 +399,7 @@ class _WorldPageState extends State<WorldPage> {
       TalaPhoto.dir != null ||
       DomaPhoto.dir != null ||
       ComidaClicPhoto.on != null ||
+      ManoPhoto.on != null ||
       PiedraPhoto.dir != null ||
       FloraPhoto.dir != null ||
       NadoPhoto.dir != null ||
@@ -976,6 +978,12 @@ class _WorldPageState extends State<WorldPage> {
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.escape && _guide.closeControls()) {
+      return KeyEventResult.handled;
+    }
+    // «Entendido» del aviso de cómo se doma (`criaturas.md` §17.10.1).
+    if ((key == LogicalKeyboardKey.enter ||
+            key == LogicalKeyboardKey.numpadEnter) &&
+        _creatures.closeTameIntro()) {
       return KeyEventResult.handled;
     }
     // Esc deja de mirar por el catalejo (`mapa_y_marcas.md` §6.2).
@@ -1592,8 +1600,9 @@ class _WorldPageState extends State<WorldPage> {
             // Cómo se doma, la primera vez (`criaturas.md` §17.10.1).
             if (mode == ViewMode.flight)
               Positioned.fill(
-                child: IgnorePointer(
-                  child: TameIntroCard(show: _creatures.tameIntro),
+                child: TameIntroCard(
+                  show: _creatures.tameIntro,
+                  onClose: _creatures.closeTameIntro,
                 ),
               ),
             // La meta del claro de práctica, siempre a la vista (§2.1).

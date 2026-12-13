@@ -1201,6 +1201,7 @@ class HandView {
     double walk = 0,
     double run = 0,
     bool grounded = true,
+    bool sliding = false,
     double swingT = -1,
     bool swingHit = false,
     double swingHitAt = ChopSwing.impactAt,
@@ -1265,6 +1266,7 @@ class HandView {
         walk: walk,
         run: run,
         grounded: grounded,
+        sliding: sliding,
         yawRate: yawRate,
         pitchRate: pitchRate,
         climb: climb);

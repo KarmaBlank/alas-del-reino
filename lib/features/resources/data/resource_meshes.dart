@@ -5,6 +5,7 @@ import 'package:vector_math/vector_math.dart';
 import '../../combat/data/arrow_mesh.dart';
 import '../../combat/domain/combat_items.dart';
 import '../../farm/domain/farm_items.dart';
+import '../../fishing/domain/fish_catalog.dart';
 import '../../inventory/domain/item_catalog.dart';
 import '../../liquid/domain/liquid_items.dart';
 import '../../map/domain/map_items.dart';
@@ -441,10 +442,102 @@ abstract final class ResourceMeshes {
             brass, brassDark);
         _prism(m, Vector3(0, -0.036, 0), Vector3(0, -0.044, 0), 0.0115, 8,
             brass, brassDark);
+      case Items.baya:
+        heldBerries(m);
       default:
-        return null;
+        final fish = FishCatalog.byItem(id);
+        if (fish == null) return null;
+        heldFish(m, fish.color);
     }
     return m;
+  }
+
+  /// Las bayas en la mano (`primera_persona.md` §12.2): racimo de tres
+  /// sobre el puño, con tallo y hoja. Como lo empuñado, «arriba» es −Y.
+  static void heldBerries(MeshArrays m) {
+    final red = Vector3(0.72, 0.1, 0.16), redDark = Vector3(0.5, 0.06, 0.1);
+    final leaf = Vector3(0.3, 0.55, 0.22), leafDark = Vector3(0.2, 0.38, 0.15);
+    _prism(m, Vector3(0, 0.004, 0), Vector3(0, -0.026, 0), 0.0012, 4, leaf,
+        leafDark);
+    for (final (c, r) in [
+      (Vector3(-0.007, -0.012, 0.003), 0.0075),
+      (Vector3(0.007, -0.014, -0.002), 0.007),
+      (Vector3(0.0, -0.024, 0.004), 0.0068),
+    ]) {
+      _lathe(m, c, [(-1.0, 0.0), (-0.55, 0.85), (0.2, 1.0), (0.8, 0.6), (1.0, 0.0)],
+          r, r, r, red, redDark);
+    }
+    // La hoja: un rombo plano junto al tallo.
+    final a = Vector3(0, -0.026, 0), tip = Vector3(0.016, -0.036, 0.002);
+    final s1 = Vector3(0.007, -0.027, 0.0055), s2 = Vector3(0.009, -0.035, -0.004);
+    m.tri(a, s1, tip, leaf, leaf, leaf);
+    m.tri(a, tip, s1, leafDark, leafDark, leafDark);
+    m.tri(a, tip, s2, leaf, leaf, leaf);
+    m.tri(a, s2, tip, leafDark, leafDark, leafDark);
+  }
+
+  /// Un pez en la mano (`primera_persona.md` §12.2): cuerpo en rombo de
+  /// 6 lados, de lado (la cara mira ±Z, como la hoja de la espada),
+  /// agarrado de la cabeza (+Y, en el puño) con la cola al frente (−Y):
+  /// la aleta de la cola es lo que lo hace leer como pez. [rgb]: el lomo
+  /// de la especie (`FishDef.color`); la panza, más clara.
+  static void heldFish(MeshArrays m, int rgb) {
+    final back = Vector3(((rgb >> 16) & 0xff) / 255, ((rgb >> 8) & 0xff) / 255,
+        (rgb & 0xff) / 255);
+    final belly = back + (Vector3.all(1) - back) * 0.25;
+    _lathe(m, Vector3(0, -0.028, 0), [
+      (-1.0, 0.22), // nace la cola
+      (-0.45, 0.7),
+      (0.2, 1.0),
+      (0.7, 0.62),
+      (1.0, 0.0), // hocico
+    ], 0.03, 0.011, 0.0042, back, belly);
+    // La cola: abanico en V, de los dos lados.
+    final tc = back * 0.85;
+    final root = Vector3(0, -0.056, 0);
+    final t1 = Vector3(0.013, -0.08, 0), t2 = Vector3(-0.013, -0.08, 0);
+    final notch = Vector3(0, -0.071, 0);
+    for (final (a, b) in [(t1, notch), (notch, t2)]) {
+      m.tri(root, a, b, tc, tc, tc);
+      m.tri(root, b, a, tc, tc, tc);
+    }
+    // La aleta del lomo.
+    final f0 = Vector3(0.0095, -0.018, 0), f1 = Vector3(0.0075, -0.04, 0);
+    final f2 = Vector3(0.017, -0.034, 0);
+    m.tri(f0, f1, f2, tc, tc, tc);
+    m.tri(f0, f2, f1, tc, tc, tc);
+    // Los ojos, de los dos lados, cerca del hocico.
+    final eye = Vector3(0.05, 0.05, 0.06);
+    for (final z in [-1.0, 1.0]) {
+      _box(m, Vector3(0.0015, -0.007, z > 0 ? 0.0024 : -0.0036),
+          Vector3(0.0045, -0.004, z > 0 ? 0.0036 : -0.0024), eye);
+    }
+  }
+
+  /// Un cuerpo de revolución facetado (6 lados) alrededor de Y, centrado
+  /// en [c]: [profile] son pares (y de −1 a 1, radio de 0 a 1); mide
+  /// [halfLen] de largo a cada lado, [rx] de ancho en X y [rz] en Z. Las
+  /// caras de +X llevan [top] y las de −X [low].
+  static void _lathe(MeshArrays m, Vector3 c, List<(double, double)> profile,
+      double halfLen, double rx, double rz, Vector3 top, Vector3 low) {
+    const sides = 6;
+    Vector3 at(int i, int k) {
+      final (y, r) = profile[i];
+      final a = k * 2 * math.pi / sides;
+      return c + Vector3(math.cos(a) * r * rx, y * halfLen, math.sin(a) * r * rz);
+    }
+
+    for (var i = 0; i + 1 < profile.length; i++) {
+      for (var k = 0; k < sides; k++) {
+        final k2 = (k + 1) % sides;
+        final mid = math.cos((k + 0.5) * 2 * math.pi / sides);
+        final col = (top * (0.5 + 0.5 * mid) + low * (0.5 - 0.5 * mid)) *
+            (i.isEven ? 1.0 : 0.92);
+        final a = at(i, k), b = at(i, k2), d = at(i + 1, k), e = at(i + 1, k2);
+        m.tri(a, d, b, col, col, col);
+        m.tri(b, d, e, col, col, col);
+      }
+    }
   }
 
   /// Del puño a la superficie del agua del balde lleno (malla de mano):
