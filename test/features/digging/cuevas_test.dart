@@ -52,8 +52,12 @@ void main() {
         final d = op.center.normalized();
         // La caverna es un elipsoide aplanado: su fondo, a su medio alto.
         final bottom = op.center.length - op.rise;
-        expect(ground(d) - bottom, lessThanOrEqualTo(DigOps.maxDepth + 1e-6),
-            reason: 'fondo bajo la roca dura en ${c.region}');
+        // Las redes no bajan del piso de antes (la roca dura de 12 u):
+        // con las cuevas v2 la roca dura está a 80 u y solo la bajada pasa
+        // (`cuevas_v2.md` §4).
+        expect(ground(d) - bottom,
+            lessThanOrEqualTo(DigCaves.networkFloor + 1e-6),
+            reason: 'fondo bajo el piso de las redes en ${c.region}');
         expect(bottom, greaterThanOrEqualTo(sea + DigCaves.seaGap - 1e-6));
       }
     }
@@ -124,7 +128,7 @@ void main() {
         for (final o in holes) {
           final g = real(o.center.normalized());
           expect(g - (o.center.length - o.rise),
-              lessThanOrEqualTo(DigOps.maxDepth + 0.01));
+              lessThanOrEqualTo(DigCaves.networkFloor + 0.01));
           expect(o.center.length - o.rise,
               greaterThanOrEqualTo(sea + DigCaves.seaGap - 0.01));
         }

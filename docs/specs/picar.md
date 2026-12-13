@@ -164,8 +164,9 @@ construcción (los bloques siguen siendo el cimiento de las piezas,
 - **Cavar y sumar la misma esfera se anulan** (es una suma). Un golpe de
   pico (`carve`) no se anula así: rearmar un hoyo es rellenarlo con
   montones o aplanarlo con la azada.
-- Hondura máxima: **12 u** bajo la superficie natural (el fondo posible
-  de las cuevas, `terrain_voxels.md` §3; hasta el 2026-12-09 era 2,1 u).
+- Hondura máxima: **80 u** bajo la superficie natural desde las cuevas v2
+  (`cuevas_v2.md` §2; antes 12 u, el fondo posible de las cuevas,
+  `terrain_voxels.md` §3; hasta el 2026-12-09 era 2,1 u).
   El terreno hundido (§5) está a 12,3 u. Más abajo es «roca dura». Hasta 3 u por
   encima para los montículos.
 - No se cava ni se suma donde hay agua (mar o lago: «Aquí hay agua»).
@@ -246,9 +247,11 @@ construcción (los bloques siguen siendo el cimiento de las piezas,
   de hierro y racimos de cristal que se ven en la pared del hoyo. La
   ayudante que mina (`granja.md` §9) sigue siendo la otra forma de
   juntar pedernal y cristal.
-- **Roca dura**: a **12 u** bajo el suelo natural no se cava más
-  (`DigOps.maxDepth` = `VoxelGrid.maxDepth` capas: 80 × 0,15 u). El
-  último golpe sube su esfera lo justo para que el fondo quede en 12 u
+- **Roca dura**: a **80 u** bajo el suelo natural no se cava más
+  (`DigOps.maxDepth` = `CaveField.bottom`, `cuevas_v2.md` §2; antes 12 u,
+  `VoxelGrid.maxDepth` capas: 80 × 0,15 u, que sigue siendo lo que se
+  hunde el terreno). El
+  último golpe sube su esfera lo justo para que el fondo quede en 80 u
   (`DigOps.carveAt`); con el fondo ahí, el
   golpe suena sordo (el «tock» grave de la piedra), saltan lascas grises
   y abajo dice «Roca dura: no se puede cavar más hondo». Aplanar tampoco
@@ -532,7 +535,7 @@ rellenado (u³) y lo que entró y salió de la mochila, la diferencia de
 alturas que queda en el cuadro (≤ 0,05 u), la capa de arriba en 9 puntos
 (tierra), cuántas celdas de la huerta se pueden arar (todas las del
 cuadro); lo que dio el pozo capa por capa (tierra arriba, piedra abajo,
-pedernal) y a qué hondura llegó la roca dura (12 u ± 0,1); el largo
+pedernal) y a qué hondura llegó la roca dura (80 u ± 0,1); el largo
 del túnel, aire en su eje y techo sólido encima; y lo que se movió el
 viajero y la cámara parados en el hoyo (≤ 1 mm por cuadro), con «bien»
 o «falla» en cada línea.
@@ -773,10 +776,11 @@ La sala del fondo de cada cueva (§13) es una **caverna**:
   la cascada se van (se encogen en 0,6 s) y no vuelven mientras la sala
   siga cargada; las flores en un hueco no salen.
 - **Menas en la pared.** Dentro de las cuevas la mena asoma en **puntos
-  aislados y escasos**: un punto posible por celda de 0,9 u (en 7 de cada
-  10), en un lugar al azar del medio de la celda (0,25–0,65 de cada
-  lado: dos puntos quedan a 0,5 u o más); se pinta la mena a menos de
-  0,14 u de él (1–5 vértices) y el resto es piedra lisa
+  aislados y escasos**: un punto posible por celda de 1 u (en 7 de cada
+  10), en un lugar al azar del medio de la celda (0,35–0,65 de cada
+  lado: dos puntos quedan a 0,7 u o más); se pinta la mena a menos de
+  0,24 u de él (3–12 vértices; antes 0,14 u en celdas de 0,9 u, que de
+  lejos no se leían, `cuevas_v2.md` §9) y el resto es piedra lisa
   (`DigOres.wallSpeck`). Antes se pintaba 1 de cada 3–10 vértices de la
   bolsa y el resto llevaba un dejo de su color: se leían franjas largas a
   lo largo de la veta y manchas celestes de cristal. **La piedra de la
@@ -967,7 +971,9 @@ Pasos de 0,75 R. El rumbo gira hacia la meta (0,15 del ángulo) más un
 vagar suave (ruido que se acumula, 0,8 de memoria), y el vagar se calma
 al llegar (a menos de 25 u). El radio respira (0,85–1,0 R). La hondura va
 hacia la de la meta, como mucho 0,45 del paso por paso. Nunca bajo la
-roca dura (12 u bajo el suelo natural), ni bajo el mar + `seaGap`, ni con
+piso de las redes (12 u bajo el suelo natural, `DigCaves.networkFloor`; la
+roca dura de antes: con las cuevas v2 solo la bajada pasa de ahí,
+`cuevas_v2.md` §4), ni bajo el mar + `seaGap`, ni con
 el techo a menos de 1,5 R del suelo (salvo los primeros pasos de una
 boca). Si salta más de 1,2 pasos se rellena el hueco. A 5 u de la meta va
 derecho. Abandona tras `largo/paso × 2,5 + 30` pasos. En tierra baja

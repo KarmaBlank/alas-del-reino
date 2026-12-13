@@ -272,6 +272,19 @@ class WorldGame {
   double underground = 0;
   double _cover = 0;
 
+  /// Hondo en las cuevas de ruido (`cuevas_v2.md` §5): 0 cerca del suelo,
+  /// 1 a más de 14 u bajo él. Lo pone el pico; con él la neblina se vuelve
+  /// oscura y cierra la vista donde terminan las secciones cargadas.
+  double deepCave = 0;
+  double _deep = 0;
+
+  /// El color de esa neblina (y de la cáscara que tapa el cielo).
+  static final caveFogColor = vm.Vector3(0.010, 0.012, 0.018);
+
+  /// Dónde empieza y cuánto espesa la neblina de la cueva: a 20 u tapa
+  /// ~90 %.
+  static const caveFogStart = 7.0, caveFogDensity = 0.18;
+
   /// [underground] con su fundido (0..1): cuánto techo de roca hay sobre
   /// la cámara ahora. Las luces locales lo usan como «está oscuro aquí»
   /// (`lighting.md`, «Luz de verdad»).
@@ -2753,10 +2766,18 @@ class WorldGame {
                 CloudVeil.density(_cloudFog) * cloud) *
             (1 - under) +
         UnderwaterLook.fogDensityAt(_underDepth) * under;
-    final open = (1 - cloud) * (1 - under);
+    // Hondo en la cueva: neblina casi negra que cierra la vista.
+    _deep += (deepCave - _deep) * rate;
+    final deep = _deep < 1e-3 ? 0.0 : _deep;
+    final open = (1 - cloud) * (1 - under) * (1 - deep);
     final fog = scene.fog;
-    if (fog.color.distanceTo(color) > 1e-3) fog.color.setFrom(color);
-    if (_differs(fog.density, density, 1e-6)) fog.density = density;
+    final fogColor =
+        deep > 0 ? color * (1 - deep) + caveFogColor * deep : color;
+    final fogDensity = density * (1 - deep) + caveFogDensity * deep;
+    if (fog.color.distanceTo(fogColor) > 1e-3) fog.color.setFrom(fogColor);
+    if (_differs(fog.density, fogDensity, 1e-6)) fog.density = fogDensity;
+    final fogStart = caveFogStart * deep;
+    if (_differs(fog.start, fogStart)) fog.start = fogStart;
     // Hacia el sol la neblina se enciende (aire dorado de contraluz).
     final sky = 0.25 * open;
     if (_differs(fog.skyColorInfluence, sky)) fog.skyColorInfluence = sky;

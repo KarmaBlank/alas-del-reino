@@ -1,0 +1,272 @@
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+import 'package:flutter_scene/noise.dart';
+
+/// Las cuevas v2 (`cuevas_v2.md` §3): queso, espagueti y fideos como un
+/// campo 3D que sale solo de la semilla. Dart puro: lo mismo en el hilo
+/// del juego y en los isolates.
+///
+/// [air] > 0 es hueco (en u, aproximadamente la distancia a la roca); la
+/// densidad del suelo queda `min(suelo − |p|, −air)` y después se aplican
+/// las operaciones del jugador.
+///
+/// El ruido se evalúa en los vértices de una rejilla cartesiana global de
+/// [step] u y se mezcla con un B-spline cuadrático: la mezcla *es* la
+/// definición (la malla, la física y las pruebas leen el mismo campo).
+class CaveField {
+  CaveField(this.seed, this.sea) {
+    FastNoiseLite n(int k, double wavelength, {int octaves = 1}) =>
+        FastNoiseLite(seed: seed * 131 + 7919 * k)
+          ..noiseType = NoiseType.openSimplex2
+          ..fractalType = octaves > 1 ? FractalType.fbm : FractalType.none
+          ..octaves = octaves
+          ..frequency = 1 / wavelength;
+    _cheese = n(1, cheeseWave, octaves: 2);
+    _region = n(2, regionWave);
+    _spA = n(3, spaghettiWave);
+    _spB = n(4, spaghettiWave);
+    _spW = n(5, 60);
+    _noA = n(6, noodleWave);
+    _noB = n(7, noodleWave);
+    _noGate = n(8, 90);
+    _rough = n(9, roughWave);
+  }
+
+  /// El de esta semilla y este mar (uno por isolate).
+  static CaveField of(int seed, double sea) {
+    final c = _last;
+    if (c != null && c.seed == seed && c.sea == sea) return c;
+    return _last = CaveField(seed, sea);
+  }
+
+  static CaveField? _last;
+
+  final int seed;
+
+  /// Radio del nivel del mar (u).
+  final double sea;
+
+  // ── Forma (§2, §3) ─────────────────────────────────────────────────
+
+  /// La rejilla de muestras (u).
+  static const step = 0.6;
+
+  /// Las cuevas empiezan a [top] u bajo el suelo natural (fundido hasta
+  /// [topFull]) y se cierran antes de la roca dura ([bottomFull] a
+  /// [bottom]).
+  static const top = 14.0, topFull = 20.0, bottomFull = 74.0, bottom = 80.0;
+
+  /// Ondas (u) del queso, de la zona que cambia su umbral, del espagueti y
+  /// de los fideos.
+  static const cheeseWave = 48.0, regionWave = 300.0;
+  static const spaghettiWave = 40.0, noodleWave = 14.0;
+
+  /// Aplastado vertical (más anchas que altas): la frecuencia radial se
+  /// multiplica por esto.
+  static const cheeseSquash = 1.6, spaghettiSquash = 1.3;
+
+  /// Gradiente medio del ruido de una octava (y de dos) a frecuencia 1:
+  /// para pasar el valor a «u de distancia» (medido, `cave_field_test`).
+  static const _grad1 = 2.87, _grad2 = 2.7;
+
+  /// Umbral del queso: hueco donde el ruido pasa `cheeseCut − 0,16·zona`.
+  static const cheeseCut = 0.32;
+
+  /// Grosor del espagueti y de los fideos (en valor de ruido).
+  static const spaghettiWidth = 0.10, noodleWidth = 0.11;
+
+  /// Lo más hueco que cuenta [air] (u): más adentro no importa.
+  static const maxAir = 6.0;
+
+  /// Aspereza de la roca: un ruido corto que corre la pared hasta
+  /// [roughAmp] u. Sin él un espagueti era un tubo perfecto y, con las
+  /// caras planas de la malla, se leía con anillos (`cuevas_v2.md` §7).
+  static const roughWave = 3.5, roughAmp = 0.3;
+
+  late final FastNoiseLite _cheese, _region, _spA, _spB, _spW;
+  late final FastNoiseLite _noA, _noB, _noGate, _rough;
+
+  /// Valores crudos por vértice de la rejilla.
+  static const raw = 9;
+
+  /// Los [raw] valores crudos en el punto (x, y, z) (un vértice de la
+  /// rejilla), en [out] desde [o].
+  void sample(double x, double y, double z, Float64List out, int o) {
+    final len = math.sqrt(x * x + y * y + z * z);
+    final ux = x / len, uy = y / len, uz = z / len;
+    final h = len - sea;
+    // Coordenadas aplastadas en lo radial: el punto sobre la esfera del mar
+    // más la altura escalada (tangencialmente casi igual que el real).
+    final rc = sea + h * cheeseSquash, rs = sea + h * spaghettiSquash;
+    out[o] = _cheese.getNoise3(ux * rc, uy * rc, uz * rc);
+    out[o + 1] = _region.getNoise3(x, y, z);
+    out[o + 2] = _spA.getNoise3(ux * rs, uy * rs, uz * rs);
+    out[o + 3] = _spB.getNoise3(ux * rs, uy * rs, uz * rs);
+    out[o + 4] = _spW.getNoise3(x, y, z);
+    out[o + 5] = _noA.getNoise3(x, y, z);
+    out[o + 6] = _noB.getNoise3(x, y, z);
+    out[o + 7] = _noGate.getNoise3(x, y, z);
+    out[o + 8] = _rough.getNoise3(x, y, z);
+  }
+
+  /// El hueco (u, > 0 hueco) con los valores crudos [v] (desde [o]) ya
+  /// interpolados, a [depth] u bajo el suelo natural que está a [ground]
+  /// (un radio).
+  double airFrom(Float64List v, int o, double depth, double ground) {
+    final mask = _mask(depth, ground);
+    if (mask <= 0) return -maxAir * 2;
+    // Queso.
+    final cut = cheeseCut - 0.16 * v[o + 1];
+    var a = (v[o] - cut) * (cheeseWave / _grad2);
+    // Espagueti.
+    final sw = spaghettiWidth * (0.8 + 0.35 * v[o + 4]);
+    final sa = v[o + 2], sb = v[o + 3];
+    a = math.max(
+        a, (sw - math.sqrt(sa * sa + sb * sb)) * (spaghettiWave / _grad1));
+    // Fideos, solo en algunas zonas.
+    final g = v[o + 7];
+    if (g > 0.05) {
+      final nw = noodleWidth * _smooth(0.05, 0.35, g);
+      final na = v[o + 5], nb = v[o + 6];
+      a = math.max(
+          a, (nw - math.sqrt(na * na + nb * nb)) * (noodleWave / _grad1));
+    }
+    a = math.min(a + roughAmp * v[o + 8], maxAir);
+    return a - (1 - mask) * maxAir * 2;
+  }
+
+  /// 1 donde puede haber cuevas, 0 donde no (la hondura y la costa).
+  double _mask(double depth, double ground) {
+    if (depth <= top || depth >= bottom) return 0;
+    final coast = _smooth(sea + 2, sea + 6, ground);
+    if (coast <= 0) return 0;
+    return coast *
+        _smooth(top, topFull, depth) *
+        (1 - _smooth(bottomFull, bottom, depth));
+  }
+
+  static double _smooth(double e0, double e1, double x) {
+    final t = ((x - e0) / (e1 - e0)).clamp(0.0, 1.0);
+    return t * t * (3 - 2 * t);
+  }
+
+  /// Si a [depth] u bajo el suelo (que está a [ground]) puede haber cueva.
+  bool possible(double depth, double ground) => _mask(depth, ground) > 0;
+
+  // ── Un punto (física) ──────────────────────────────────────────────
+
+  final Map<int, Float64List> _cache = {};
+  final Float64List _tmp = Float64List(raw);
+
+  static int _key(int i, int j, int k) =>
+      ((i + (1 << 16)) << 34) | ((j + (1 << 16)) << 17) | (k + (1 << 16));
+
+  Float64List _corner(int i, int j, int k) {
+    final key = _key(i, j, k);
+    final hit = _cache[key];
+    if (hit != null) return hit;
+    if (_cache.length > 50000) _cache.clear();
+    final out = Float64List(raw);
+    sample(i * step, j * step, k * step, out, 0);
+    return _cache[key] = out;
+  }
+
+  /// El hueco en (x, y, z) con el suelo natural a [ground] (un radio).
+  /// Los valores de la rejilla se mezclan con un B-spline cuadrático (27
+  /// vértices): sin los quiebres de la mezcla lineal en cada plano de la
+  /// rejilla, que en un túnel se leían como anillos (`cuevas_v2.md` §3).
+  double air(double x, double y, double z, double ground) {
+    final len = math.sqrt(x * x + y * y + z * z);
+    final depth = ground - len;
+    if (_mask(depth, ground) <= 0) return -maxAir * 2;
+    final (i, wx) = spline(x / step);
+    final (j, wy) = spline(y / step);
+    final (k, wz) = spline(z / step);
+    final t = _tmp..fillRange(0, raw, 0);
+    for (var c = 0; c < 27; c++) {
+      final di = c % 3, dj = (c ~/ 3) % 3, dk = c ~/ 9;
+      final w = wx[di] * wy[dj] * wz[dk];
+      if (w == 0) continue;
+      final v = _corner(i + di - 1, j + dj - 1, k + dk - 1);
+      for (var r = 0; r < raw; r++) {
+        t[r] += v[r] * w;
+      }
+    }
+    return airFrom(t, 0, depth, ground);
+  }
+
+  /// El vértice del medio y los 3 pesos del B-spline cuadrático en [f] (en
+  /// pasos de la rejilla): vértices medio − 1, medio y medio + 1.
+  static (int, List<double>) spline(double f) {
+    final i = f.round();
+    final t = f - i + 0.5;
+    final u = 1 - t;
+    return (i, [0.5 * u * u, 0.5 + t * u, 0.5 * t * t]);
+  }
+
+  /// La densidad del suelo con cuevas en (x, y, z) (> 0 sólido), antes de
+  /// las operaciones del jugador.
+  double density(double x, double y, double z, double ground) {
+    final len = math.sqrt(x * x + y * y + z * z);
+    final f = ground - len;
+    if (f < top) return f;
+    return math.min(f, -air(x, y, z, ground));
+  }
+}
+
+/// La rejilla de [CaveField] precalculada en una caja (para mallar en el
+/// isolate): los vértices de (i0, j0, k0) a (i0 + ni, …), [CaveField.raw]
+/// valores cada uno.
+class CaveLattice {
+  CaveLattice(this.field, double minX, double minY, double minZ, double maxX,
+      double maxY, double maxZ)
+      : i0 = (minX / CaveField.step).round() - 1,
+        j0 = (minY / CaveField.step).round() - 1,
+        k0 = (minZ / CaveField.step).round() - 1,
+        ni = (maxX / CaveField.step).round() - (minX / CaveField.step).round() + 3,
+        nj = (maxY / CaveField.step).round() - (minY / CaveField.step).round() + 3,
+        nk = (maxZ / CaveField.step).round() - (minZ / CaveField.step).round() + 3 {
+    values = Float64List(ni * nj * nk * CaveField.raw);
+    for (var k = 0; k < nk; k++) {
+      for (var j = 0; j < nj; j++) {
+        for (var i = 0; i < ni; i++) {
+          field.sample((i0 + i) * CaveField.step, (j0 + j) * CaveField.step,
+              (k0 + k) * CaveField.step, values, _at(i, j, k));
+        }
+      }
+    }
+  }
+
+  final CaveField field;
+  final int i0, j0, k0, ni, nj, nk;
+  late final Float64List values;
+  final Float64List _t = Float64List(CaveField.raw);
+
+  int _at(int i, int j, int k) => ((k * nj + j) * ni + i) * CaveField.raw;
+
+  /// El hueco en (x, y, z) (dentro de la caja) con el suelo a [ground].
+  double air(double x, double y, double z, double ground) {
+    final len = math.sqrt(x * x + y * y + z * z);
+    final depth = ground - len;
+    if (!field.possible(depth, ground)) return -CaveField.maxAir * 2;
+    final (i, wx) = CaveField.spline(x / CaveField.step);
+    final (j, wy) = CaveField.spline(y / CaveField.step);
+    final (k, wz) = CaveField.spline(z / CaveField.step);
+    final a = (i - 1 - i0).clamp(0, ni - 3),
+        b = (j - 1 - j0).clamp(0, nj - 3),
+        c0 = (k - 1 - k0).clamp(0, nk - 3);
+    final t = _t..fillRange(0, CaveField.raw, 0);
+    final v = values;
+    for (var c = 0; c < 27; c++) {
+      final di = c % 3, dj = (c ~/ 3) % 3, dk = c ~/ 9;
+      final w = wx[di] * wy[dj] * wz[dk];
+      if (w == 0) continue;
+      final o = _at(a + di, b + dj, c0 + dk);
+      for (var r = 0; r < CaveField.raw; r++) {
+        t[r] += v[o + r] * w;
+      }
+    }
+    return field.airFrom(t, 0, depth, ground);
+  }
+}

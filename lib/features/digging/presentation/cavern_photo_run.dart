@@ -726,7 +726,7 @@ class _CavernPhotoRun {
   /// Cuántos trozos de la sala ya tienen su malla.
   String _meshed(DigOp hall) {
     final ks = c.ops.touched(hall);
-    final done = ks.where((k) => c._chunks[k]?.node != null).length;
+    final done = ks.where(c.chunkMeshed).length;
     return '${done == ks.length ? 'bien ' : 'ojo  '}  Trozos de la sala '
         'mallados: $done de ${ks.length}';
   }
@@ -906,6 +906,14 @@ class _Frames {
   /// que puede venir recortado).
   void add(double _) {
     if (_sw.isRunning) _dts.add(_sw.elapsedMicroseconds / 1e6);
+    _sw
+      ..reset()
+      ..start();
+  }
+
+  /// Vuelve a medir desde ahora (sin contar lo que pasó desde el último
+  /// cuadro, p. ej. una búsqueda de la prueba).
+  void restart() {
     _sw
       ..reset()
       ..start();

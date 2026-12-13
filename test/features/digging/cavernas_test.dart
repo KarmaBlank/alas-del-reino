@@ -213,10 +213,10 @@ void main() {
       expect(DigOres.wallSpeck(x, y, z), a);
       if (a) shown++;
     }
-    // Escasos: ~1 % del volumen (una esfera de 0,14 u en 7 de cada 10
-    // celdas de 0,9 u).
-    expect(shown / n, inInclusiveRange(0.006, 0.02));
-    // En una pared plana con vértices cada 0,15 u: manchitas de 1–5
+    // Escasos: ~4 % del volumen (una esfera de 0,24 u en 7 de cada 10
+    // celdas de 1 u, `cuevas_v2.md` §9).
+    expect(shown / n, inInclusiveRange(0.025, 0.06));
+    // En una pared plana con vértices cada 0,15 u: manchas de 1–12
     // vértices, nunca franjas, y separadas.
     const step = 0.15, side = 200;
     final on = List.generate(
@@ -259,7 +259,7 @@ void main() {
       }
     }
     final area = (side * step) * (side * step);
-    expect(biggest, lessThanOrEqualTo(5));
+    expect(biggest, lessThanOrEqualTo(12));
     expect(spots / area, inInclusiveRange(0.08, 0.5));
   });
 
