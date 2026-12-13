@@ -250,7 +250,24 @@ Lista que dio el dueño al ver v0.5.2. Se trabaja de a 2 sesiones como máximo.
     del brazo y la herramienta es solo para caminar y correr.
 12. **Criaturas y ave sobre un titán**: tiemblan o resbalan; deben
     quedarse firmes como ya se queda el jugador (va con Mundo).
-13. **Agua y pesca**: el dueño manda un video de referencia.
+13. **Agua que se mueve como líquido** (Pesca v2): los reflejos y el
+    color de ahora gustan; falta el movimiento. Referencia
+    (`referencia_agua_oleaje.png`): oleaje que rueda en olas largas,
+    espuma blanca en vetas sobre las crestas, estirada con la ola, y la
+    cresta que se vuelve turquesa translúcida con el sol, azul hondo en
+    el valle. En lagos, lo mismo pero más calmo. Sin barcos.
+14. **Peces a la vista** (Pesca v2 + Criaturas): antes de lanzar se ven
+    sombras y ondas, y alguno salta de vez en cuando. Las criaturas los
+    cazan, como parte del ecosistema. La pelea del pez saltando ya gusta.
+15. **Sedal que se comporta como cuerda**: se comba flojo y se tensa
+    cuando el pez jala o cuando lo recoges cansado.
+16. **Sonidos de agua** suaves y cozy (CC0 o propios).
+17. **Viento que se ve**: se oye, pero no se ven las ráfagas (líneas
+    blancas) ni el pasto, los árboles o los arbustos moviéndose. Revisar
+    si se rompió.
+18. **Casas de los aldeanos con interior**: hechas con las piezas del
+    sistema de construcción, con puerta para entrar e interior que se
+    puede usar, como en Minecraft. Va con el rework de pueblos.
 
 Referencia de la noche: `referencia_noche_botw.png` en las notas
 compartidas.
