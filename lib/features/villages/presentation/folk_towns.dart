@@ -70,10 +70,7 @@ class FolkTowns {
     game.flightWorld.floors.remove(_floorKey);
     game.flightWorld.cameraSolids.remove(_roofKey);
     final g = game.grassTiles;
-    if (g != null && identical(g.hiddenAt, _grassHook)) {
-      g.hiddenAt = _grassPrev;
-      g.refreshHidden();
-    }
+    if (g != null && g.hiders.remove(_grassHook)) g.refreshHidden();
     _view?.dispose();
   }
 
@@ -308,19 +305,18 @@ class FolkTowns {
 
   // ── Sin pasto adentro (§16.4) ─────────────────────────────────────
 
-  bool Function(vm.Vector3)? _grassPrev;
   late final bool Function(vm.Vector3) _grassHook = _grassHidden;
   int _grassKey = -1;
 
-  /// Encadena las casas al escondite de teselas de hierba (como la
-  /// granja); se mira de nuevo solo cuando cambian las casas cargadas.
+  /// Suma las casas a los escondites de teselas de hierba (sin
+  /// encadenarse con la granja ni el pico, que reponen el suyo); se mira
+  /// de nuevo solo cuando cambian las casas cargadas.
   void _hookGrass() {
     final g = game.grassTiles;
     if (g == null) return;
     var dirty = false;
-    if (!identical(g.hiddenAt, _grassHook)) {
-      _grassPrev = g.hiddenAt;
-      g.hiddenAt = _grassHook;
+    if (!g.hiders.contains(_grassHook)) {
+      g.hiders.add(_grassHook);
       dirty = true;
     }
     final key = Object.hashAll([
@@ -334,7 +330,6 @@ class FolkTowns {
   }
 
   bool _grassHidden(vm.Vector3 center) {
-    if (_grassPrev?.call(center) ?? false) return true;
     for (final t in _towns.values) {
       final v = t.village;
       if (v.direction.dot(center) * center.length <= 0) continue;

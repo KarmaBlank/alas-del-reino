@@ -82,6 +82,11 @@ class GrassTilesRenderer {
   /// centro de la tesela.
   bool Function(vm.Vector3 center)? hiddenAt;
 
+  /// Otros escondites que se suman a [hiddenAt] sin encadenarse (las
+  /// casas de las aldeas, `aldeas_y_liga.md` §16.2). Quien agrega uno
+  /// llama a [refreshHidden] cuando cambia lo que esconde.
+  final List<bool Function(vm.Vector3 center)> hiders = [];
+
   /// Hoyos de picar que se recortan brizna a brizna (`picar.md` §1):
   /// centro y radio sin hierba (hasta 16) y una esfera que los contiene.
   List<vm.Vector4> bare = const [];
@@ -104,11 +109,15 @@ class GrassTilesRenderer {
   /// La transformación de la tesela, o una vacía si está escondida.
   vm.Matrix4 _transformOf(Float32List d) {
     final hide = hiddenAt;
-    if (hide != null) {
+    if (hide != null || hiders.isNotEmpty) {
       // Centro: origen + mitad de cada lado (columnas 0 y 2 = medio lado).
       _center.setValues(d[12] + d[0] + d[8], d[13] + d[1] + d[9],
           d[14] + d[2] + d[10]);
-      if (hide(_center)) return _collapsed..setFrom(buriedGrassTransform(d));
+      var hidden = hide != null && hide(_center);
+      for (var i = 0; !hidden && i < hiders.length; i++) {
+        hidden = hiders[i](_center);
+      }
+      if (hidden) return _collapsed..setFrom(buriedGrassTransform(d));
     }
     return vm.Matrix4.fromFloat32List(Float32List.sublistView(d, 0, 16));
   }
