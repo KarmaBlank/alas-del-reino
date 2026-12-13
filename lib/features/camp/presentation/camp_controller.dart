@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -37,6 +38,7 @@ import '../../resources/domain/chopping.dart';
 import '../../stations/domain/metal_items.dart';
 import '../../resources/domain/drop_magnet.dart';
 import '../../resources/domain/falling_log.dart';
+import '../../resources/domain/glow_lights.dart';
 import '../../resources/domain/night_glow.dart';
 import '../../resources/domain/resource_nodes.dart';
 import '../../resources/domain/world_authority.dart';
@@ -46,6 +48,7 @@ import '../../scenery/presentation/scenery_renderer.dart';
 import '../../sky/domain/day_cycle.dart';
 import '../../world/data/planet_flight_world.dart';
 import '../../world/presentation/world_game.dart';
+import '../../world/domain/render_quality.dart';
 import '../../vegetation/data/lily_pad_field.dart';
 import '../../vegetation/presentation/lily_pad_layer.dart';
 import '../data/camp_store.dart';
@@ -2375,11 +2378,31 @@ class CampController implements InventoryUiModel {
   /// un hechizo, `combate.md` §18.31): se llaman cada cuadro.
   final List<void Function(LocalLightPicker lights)> lightHooks = [];
 
+  /// `WL_LUZ_VIEJA=1`: las luces de antes (4, sin plantas, enjambres ni
+  /// criaturas), para comparar fotos y FPS con el mismo exe.
+  static final legacyLights = Platform.environment['WL_LUZ_VIEJA'] == '1';
+
+  /// Luces a la vez según la calidad (`lighting.md`, «Luz de verdad»).
+  static int lightsFor(QualityMode q) => switch (q) {
+        QualityMode.low => LocalLightPicker.defaultLimit,
+        QualityMode.medium => 8,
+        _ => LocalLightPicker.maxLights,
+      };
+
+  /// Qué tan oscuro está donde mira la cámara (0..1): la noche o el techo
+  /// de roca de una cueva, lo que sea más.
+  double get darkness => math.max(_night, game.cover);
+
   void _updateLights(double dt) {
     final view = _view;
     if (view == null) return;
     final cam = game.cameraPosition;
-    double byHour(double day, double night) => day + (night - day) * _night;
+    final quality = game.qualityMode.value;
+    _lightPicker.limit =
+        legacyLights ? LocalLightPicker.defaultLimit : lightsFor(quality);
+    // En la cueva, la antorcha y la fogata alumbran como de noche (§9.2).
+    final dark = legacyLights ? _night : darkness;
+    double byHour(double day, double night) => day + (night - day) * dark;
     final flame = _torchFlameAt;
     if (flame != null) {
       _lightPicker.ask('antorcha')
@@ -2399,6 +2422,9 @@ class CampController implements InventoryUiModel {
         ..color.setValues(1, 0.58, 0.26)
         ..intensity = byHour(FireLook.fireDay, FireLook.fireNight) *
             FireLook.flicker(_clock + p.position.x);
+    }
+    if (!legacyLights) {
+      view.glowLights(_lightPicker, GlowPlants.strength(_night), quality);
     }
     for (final h in lightHooks) {
       h(_lightPicker);
@@ -2728,6 +2754,29 @@ class CampController implements InventoryUiModel {
 
   void useUp() => onUseUp?.call();
   double get nightFactor => _night;
+
+  /// Para las fotos: el grupo de plantas de luz más notorio desde la
+  /// cámara (fuerza / distancia²; con o sin luces nuevas), o null.
+  vm.Vector3? get nearestGlowLight {
+    final cam = game.cameraPosition;
+    vm.Vector3? best;
+    var score = 0.0;
+    for (final c in _view?.glowClusters ?? const <GlowCluster>[]) {
+      final p = c.position;
+      final k = c.intensity / math.max(p.distanceToSquared(cam), 0.5);
+      if (k > score) {
+        score = k;
+        best = p;
+      }
+    }
+    return best?.clone();
+  }
+
+  /// Para las fotos: luces locales encendidas ahora y sus nombres.
+  String get localLightsLine => '${_lightPicker.slots.length} luces: ${[
+        for (final l in _lightPicker.slots)
+          '${l.key.runtimeType}(${l.shownIntensity.toStringAsFixed(2)})'
+      ].join(', ')}';
   CampView? get campView => _view;
   ItemStack? get inHand => _inHand;
   bool get groundedOnFoot => _grounded;

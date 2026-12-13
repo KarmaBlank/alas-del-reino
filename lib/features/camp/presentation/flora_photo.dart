@@ -194,6 +194,9 @@ class FloraPhoto {
         if (t < 5) {
           // De cerca (4 u), a la altura de los ojos.
           _frame(game, 'n_cerca', _spotAt(game, g, 0, 4) + g.up * 0.55, mid);
+          if (t > 4.5 && _lastShot != 'noche_planta') {
+            _log('Luces locales: ${camp.localLightsLine}');
+          }
           if (t > 4.5) _shot('noche_planta');
         } else if (t < 9) {
           _frame(game, 'n_lejos', _spotAt(game, g, 0, 20) + g.up * 1.2, mid);

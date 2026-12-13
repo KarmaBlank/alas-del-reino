@@ -97,7 +97,7 @@ void main() {
         for (final f in s.flies) {
           final d = f.position - s.anchor;
           final h = d.y;
-          expect(h, inInclusiveRange(0.0, 1.0));
+          expect(h, inInclusiveRange(0.0, FireflySwarm.high + 0.3));
           expect(Vector2(d.x, d.z).length, lessThan(FireflySwarm.radius + 0.6));
         }
       }

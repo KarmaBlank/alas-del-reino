@@ -16,6 +16,7 @@ import '../../liquid/domain/liquid_items.dart';
 import '../../resources/data/resource_meshes.dart';
 import '../../resources/domain/chopping.dart';
 import '../../resources/domain/drop_fall.dart';
+import '../../resources/domain/glow_lights.dart';
 import '../../resources/domain/night_glow.dart';
 import '../../resources/domain/notch_voxels.dart';
 import '../../resources/domain/pickup_feedback.dart';
@@ -290,11 +291,20 @@ class CampView {
   /// Enjambres a la vez según la calidad (Baja: ninguno).
   static int swarmsFor(QualityMode q) => switch (q) {
         QualityMode.low => 0,
-        QualityMode.medium => 5,
-        _ => 9,
+        QualityMode.medium => 3,
+        _ => 5,
       };
 
-  static const _fliesMax = 9 * 15;
+  static const _fliesMax = 5 * 6;
+
+  /// Las plantas de luz cercanas agrupadas en luces de verdad
+  /// (`lighting.md`, «Luz de verdad»); se arman al cambiar lo cercano.
+  List<GlowCluster> _glowClusters = const [];
+  final Map<int, GlowLightKey> _glowKeys = {};
+
+  /// Cada enjambre activo: el centro de lo que alumbra y cuánto.
+  final Map<int, (vm.Vector3, double)> _swarmGlow = {};
+  final Map<int, SwarmLightKey> _swarmKeys = {};
 
   void _buildGlow() {
     _glowBody = {};
@@ -371,6 +381,52 @@ class CampView {
           vm.Matrix4.compose(n.base + n.up * 0.02, _orient(n.up, 0),
               vm.Vector3.all(1.1 * n.scale * math.max(s.halo, 0.6))),
           color: vm.Vector4(g.x, g.y, g.z, 1));
+    }
+    _glowClusters = GlowLights.cluster([
+      for (final n in want.values)
+        if (n.kind == NodeKind.glowPlant)
+          (
+            id: n.id,
+            base: n.base,
+            up: n.up,
+            species: GlowSpecies.of(n.species),
+            scale: n.scale,
+          ),
+    ]);
+    _glowKeys.removeWhere(
+        (id, _) => !_glowClusters.any((c) => c.key == id));
+  }
+
+  /// Los grupos de plantas de luz cercanos (para las fotos).
+  List<GlowCluster> get glowClusters => _glowClusters;
+
+  /// Pide las luces de verdad de las plantas de luz (agrupadas) y de los
+  /// enjambres de luciérnagas (`lighting.md`, «Luz de verdad»). [k]: el
+  /// brillo de noche de las plantas de la superficie (las de cueva
+  /// siempre); [quality] Baja: solo las de cueva.
+  void glowLights(LocalLightPicker lights, double k, QualityMode quality) {
+    for (final c in _glowClusters) {
+      final kk = c.alwaysOn ? 1.0 : (quality == QualityMode.low ? 0.0 : k);
+      if (kk < 0.01) continue;
+      final pulse = 0.92 + 0.08 * math.sin(_now * 0.7 + c.key % 13);
+      lights.ask(_glowKeys[c.key] ??= GlowLightKey(c.key))
+        ..position.setFrom(c.position)
+        ..range = c.range
+        ..color.setFrom(c.color)
+        ..intensity = c.intensity * kk * pulse
+        ..weight = c.intensity * kk;
+    }
+    if (!_flies.node.visible) return;
+    for (final e in _swarmGlow.entries) {
+      final sw = _swarms[e.key];
+      if (sw == null) continue;
+      final (at, sum) = e.value;
+      lights.ask(_swarmKeys[e.key] ??= SwarmLightKey(e.key))
+        ..position.setFrom(at)
+        ..range = 4.5
+        ..color.setValues(1.0, 0.8, 0.38)
+        ..intensity = (0.6 + 1.2 * sum) * _flyNight
+        ..weight = (0.6 + 0.25 * sw.count) * _flyNight;
     }
   }
 
@@ -470,6 +526,8 @@ class CampView {
     _glowHalos.node.visible = any;
   }
 
+  double _flyNight = 0;
+
   void _updateFlies(double dt, vm.Vector3 traveler, double k, int maxSwarms) {
     if (k < 0.02 || maxSwarms == 0) {
       if (_flies.node.visible) {
@@ -477,6 +535,7 @@ class CampView {
         _flyHalos.node.visible = false;
         _swarms.clear();
         _activeSwarms.clear();
+        _swarmGlow.clear();
       }
       return;
     }
@@ -495,11 +554,14 @@ class CampView {
       _swarms.removeWhere((id, _) => !_activeSwarms.contains(id));
       for (final id in _activeSwarms) {
         final (at, up) = _swarmSpots[id]!;
-        // De 6 a 15 por enjambre (tirada del id).
+        // De 3 a 6 por enjambre (tirada del id).
         _swarms[id] ??= FireflySwarm(at.clone(), up.clone(), id & 0x3FFFFFFF,
-            count: 6 + (rollOf(id, 17) * 10).floor().clamp(0, 9));
+            count: FireflySwarm.countFor(rollOf(id, 17)));
       }
+      _swarmGlow.removeWhere((id, _) => !_swarms.containsKey(id));
+      _swarmKeys.removeWhere((id, _) => !_swarms.containsKey(id));
     }
+    _flyNight = k;
     _flies.node.visible = true;
     _flyHalos.node.visible = true;
     var slot = 0;
@@ -507,6 +569,9 @@ class CampView {
       final sw = _swarms[id];
       if (sw == null) continue;
       sw.advance(dt, traveler);
+      final glow = _swarmGlow[id];
+      final at = glow?.$1 ?? vm.Vector3.zero();
+      _swarmGlow[id] = (at, sw.glowCenter(at));
       for (final f in sw.flies) {
         if (slot >= _fliesMax) break;
         final b = sw.brightness(f) * k;
@@ -1676,4 +1741,24 @@ class _Decal {
     material.baseColorFactor = vm.Vector4(tint.x, tint.y, tint.z, _shown);
     node.visible = _at != null && _shown > 0.003;
   }
+}
+
+/// Clave de la luz de un grupo de plantas de luz (su menor id).
+final class GlowLightKey {
+  const GlowLightKey(this.id);
+  final int id;
+  @override
+  bool operator ==(Object other) => other is GlowLightKey && other.id == id;
+  @override
+  int get hashCode => Object.hash('planta-luz', id);
+}
+
+/// Clave de la luz de un enjambre de luciérnagas (el id de su lugar).
+final class SwarmLightKey {
+  const SwarmLightKey(this.id);
+  final int id;
+  @override
+  bool operator ==(Object other) => other is SwarmLightKey && other.id == id;
+  @override
+  int get hashCode => Object.hash('enjambre', id);
 }

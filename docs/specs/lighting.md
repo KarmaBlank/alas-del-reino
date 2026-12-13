@@ -581,3 +581,115 @@ al sol se lee poco:
 Para que se lea como «un circulito» hay que bajar los rayos y el bloom
 mirando al sol, o la neblina cerca del disco. Es una decisión de
 aspecto: se deja para que el dueño elija mirando las fotos.
+
+## Luz de verdad (2026-12-13, pedido del dueño; Borrador hasta que vea las fotos)
+
+Pedido (punto 3 de `docs/TABLERO.md`):
+
+- las luciérnagas, las plantas y las criaturas que brillan eran círculos
+  brillantes que no alumbraban nada alrededor;
+- en las cuevas había muchas plantas luminosas y la cueva seguía oscura.
+
+Se quiere que esas fuentes iluminen el suelo, las paredes y las
+criaturas cercanas, sobre todo en cuevas y de noche. También menos
+luciérnagas, que recorran un área más amplia.
+
+El dueño dormía; lo de abajo lo decidió Clima y queda en Borrador.
+
+**Cómo, sin pasarse de los 60 FPS**:
+- Son las mismas luces de verdad de la antorcha (`recursos.md` §9.2):
+  `PointLight` del motor, elegidas por `LocalLightPicker`, con fundido
+  de 0,5 s al entrar o salir. Nada aparece de golpe.
+- El motor reparte las luces por celdas de la vista (froxels,
+  `punctualLightClustering`). Cada píxel solo paga las luces que lo
+  alcanzan, y estas tienen poco alcance (3,5–6 u).
+- **Presupuesto por calidad**:
+
+  | Calidad | Luces a la vez |
+  |---|---|
+  | Baja | 4 (como antes; sin luces de plantas de la superficie ni enjambres) |
+  | Media | 8 |
+  | Alta / automática | 12 |
+
+  Si la calidad baja, las luces que sobran se apagan con fundido.
+- **Peso**: se eligen por `peso / distancia²` a la cámara. El peso es la
+  intensidad, salvo lo que parpadea: un enjambre usa un peso parejo
+  (según cuántas luciérnagas tiene y la noche). Así no entra y sale del
+  grupo con cada destello.
+- **Agrupadas** (`GlowLights.cluster`, Dart puro):
+  - las plantas de luz a menos de 2,2 u del centro de un grupo se suman
+    a él;
+  - el grupo es una luz en su centro, 0,3 u sobre el suelo;
+  - el color es el promedio de las plantas; el alcance va de 3,5 u
+    (sola) a 6 u (4 o más);
+  - la intensidad es la de una planta × √(suma de tamaños), entre 0,6 y
+    2,2 veces;
+  - las de cueva no se juntan con las de la superficie;
+  - se arman solo cuando cambia lo cercano, no cada cuadro.
+- **El resto** (lo que no entra en el presupuesto) sigue como antes:
+  - emisivo con bloom;
+  - el halo de frente;
+  - el charco falso pegado al suelo, que es la luz falsa barata.
+
+**Números**:
+
+| Fuente | Intensidad | Alcance | Color |
+|---|---|---|---|
+| Planta de la superficie (de noche, con su fundido del atardecer) | 3,0 | | su especie |
+| Planta de cueva (siempre) | 3,5 | | su especie |
+| Enjambre de luciérnagas | (0,6 + 1,2 × brillo sumado) × noche | 4,5 u | cálido |
+| Criatura que brilla (`palette.glow`) | (0,3 + 2,4 × oscuro) × (0,7 + 0,5 × tamaño) | 2,5 + 3 × tamaño | su brillo |
+| Antorcha / fogata (sin cambio) | 5 / 7 de noche | 6 / 8 u | |
+| Sala de cueva (sin cambio) | 3,4 | | |
+
+- El enjambre está en el centro de lo que brilla en ese momento: la luz
+  se mueve y late con ellas.
+- La criatura que brilla tiene la luz en el centro del cuerpo. El
+  cuerpo no se alumbra a sí mismo: su cara mira hacia afuera.
+- **«Está oscuro aquí»**: `CampController.darkness` = el mayor entre la
+  noche y el techo de roca (`WorldGame.cover`, con su fundido). La
+  antorcha y la fogata usan ese valor en vez de la noche sola. En la
+  cueva, de día, alumbran como de noche: era lo pendiente de §9.2.
+
+**Luciérnagas**:
+
+| | Antes | Ahora |
+|---|---|---|
+| Enjambres a la vez (Media / Alta) | 5 / 9 | 3 / 5 |
+| Luciérnagas por enjambre | 6–15 | 3–6 |
+| Radio del enjambre | 1,3 u | 3,6 u |
+| Alto sobre el suelo | 0,08–0,6 u | 0,1–0,9 u |
+| Velocidad máxima | 0,5 u/s | 0,8 u/s |
+| Sueltas (`Insects`) | 40 a ≤ 16 u | 12 a ≤ 22 u, cada una se aleja hasta 2,4 u |
+
+- En total, en Alta, unas 22 en enjambres en vez de unas 90.
+- Las luciérnagas sueltas no tienen luz propia (son pocas y
+  desparramadas): brillan solas con el bloom.
+
+**Sin sombras** de estas luces, como la antorcha.
+
+**Fotos** (2026-12-13, release, Alta, mismo exe; el «antes» con
+`WL_LUZ_VIEJA=1`):
+- `--foto-cueva` tiene una vista nueva, `caverna_plantas`: mira de cerca
+  el grupo de plantas de cueva más notorio desde la cámara, desde el
+  lado de la cámara.
+  - Antes: solo el halo.
+  - Ahora: el techo y la cornisa alrededor quedan teñidos de azul.
+  - En la caverna había 11 luces: 10 grupos de plantas y la sala.
+- `--foto-flora`, `noche_planta`: alrededor de la flor de luna, el pasto
+  verde; donde están los enjambres, manchas cálidas. 7 luces.
+- Las dos fotos anotan en su log qué luces locales estaban encendidas
+  (`CampController.localLightsLine`).
+
+**Costo medido**:
+
+| `--foto-cueva` | Antes | Ahora |
+|---|---|---|
+| Entrar a la caverna (FPS de media / peor cuadro) | 59,0–59,4 / 45–48 ms | 60,0 / 39 ms |
+| Cavar | 59,1 | 60,0 |
+| Recorrer 480 u | 60,9 | 60,7 |
+
+- El peor cuadro al entrar viene del armado del escenario y de las
+  criaturas, antes y después: no de las luces.
+- GPU en la noche de `--foto-flora` (nvidia-smi): no se ve diferencia
+  por encima del ruido de la medición, ~1,3–3 ms en la RTX 5070.
