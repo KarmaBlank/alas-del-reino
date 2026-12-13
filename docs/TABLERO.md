@@ -277,6 +277,71 @@ Lista que dio el dueño al ver v0.5.2. Se trabaja de a 2 sesiones como máximo.
 Referencia de la noche: `referencia_noche_botw.png` en las notas
 compartidas.
 
+### Lo que sigue (dueño, 2026-12-13 por la tarde)
+
+Regla para todo el juego: **inmersivo y cozy**. Cada actividad se hace
+con las manos en el mundo, como la pesca y el arco, no desde un menú.
+
+En curso:
+- **Cuevas v2** (Recursos), como Caves & Cliffs:
+  - cavernas «queso» con pilares, túneles «espagueti», «fideos» y
+    acuíferos;
+  - roca dura a ~80–100 u.
+- **Lluvia bajo techo** (Pesca v2): no llueve dentro de túneles, cuevas
+  ni casas.
+
+En fila, por orden:
+1. **Montañas v2** (Mundo): al estilo 1.18, con continentes, erosión,
+   picos y valles, y acantilados. Hoy «se ven horribles». Usa la
+   densidad 3D de las cuevas v2.
+2. **Cocina inmersiva** (Pesca):
+   - brocheta que giras sobre la fogata y se dora (crudo, dorado,
+     perfecto, quemado);
+   - olla donde echas los ingredientes a mano y revuelves;
+   - el punto justo da el plato «fino».
+3. **Comida que sirve.** El dueño aprobó las 5:
+   - **Monturas sin hambre.** La estamina solo mueve el boost de Shift
+     (tierra, agua y aire). Sin estamina avanzan a velocidad normal. La
+     comida recarga la estamina o la sube por un rato.
+   - **Domar con comida específica.** Las criaturas raras piden
+     cultivos o peces raros.
+   - **Platos para pelear.** El efecto dura varios minutos y vale en
+     cualquier pelea, porque en el mundo abierto no se «entra» a una
+     zona.
+   - **Trueque con los aldeanos.** Cosecha y pescado por semillas raras,
+     equipo de montura y recetas, más encargos.
+   - **Colección.** Páginas de peces y cultivos en el Códice.
+4. **Caza inmersiva**:
+   - animales que te ven, te oyen y te huelen con el viento;
+   - rastros para seguir;
+   - acecho agachado;
+   - trampas;
+   - cazar cuerpo a cuerpo, además del arco.
+5. **Minar y construir**, inmersivos y cozy.
+6. **Casa inmersiva** (Pueblos):
+   - la puerta se abre con la mano;
+   - hogar donde se cocina;
+   - cama donde te acuestas y ves pasar la noche;
+   - cofres con tapa;
+   - lluvia que se oye en el techo;
+   - velas que enciendes tú.
+7. **Titanes** (Mundo + Criaturas):
+   - **Piedra de mando.** Al usarla, la cámara se aleja hasta ver el
+     planeta, centrada en ti. Haces zoom, ves lo que hay en el mapa y
+     marcas a dónde ir. El titán gira y se encamina allá.
+   - **Su lomo se genera igual que la tierra.** Puede tener bosque,
+     laguna o un cerro con su cueva. Hay animales si el ecosistema lo
+     permite. Los lomos serían más grandes.
+   - **Un pueblo encima significa que el titán ya está domado.** El
+     pueblo lo venera. Si te llevas mal con esa gente, no te reciben,
+     pero el titán no te ataca.
+   - **Domar al titán**, con una relación que se construye.
+   - **Para analizar: titanes salvajes y hostiles.** No te dejan subir
+     hasta que los calmes o los venzas. Tienen vida encima, pero nunca
+     un pueblo. Propuesta cozy: calmarlos en vez de matarlos. Subes y
+     curas lo que les duele (espinas, parásitos, cristales) mientras se
+     sacuden. Así se cumple la regla de que nadie muere.
+
 ### Estado al amanecer del 2026-12-14: los 20 puntos en main
 
 Todos los puntos se juntaron en `origin/main`. Cada uno se probó en el
