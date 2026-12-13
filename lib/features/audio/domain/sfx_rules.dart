@@ -54,6 +54,10 @@ enum SfxKind {
   // corcho.
   lineCast,
   bobberPlop,
+  // Los peces a la vista (§10.9.5): un «plop» chico de agua cuando un
+  // pez salta o vuelve a caer, o una sombra sube (más finito). [bright]
+  // es el tamaño (0,3 la sombra que sube, 1 el pez que cae).
+  fishPlop,
   // La doma (`criaturas.md` §17.10.2): sube un corazón, dos notas suaves.
   heartUp,
 }

@@ -76,7 +76,35 @@ void main() {
       const a = AmbientLevels(wind: 0.5, gust: 0.4, leaves: 0.3, muffle: 0.2);
       final b = AmbientLevels.fromList(a.toList());
       expect(b.near(a, 1e-12), isTrue);
-      expect(AmbientLevels.fromList(const [2, -1, 'x']).toList(), [1, 0, 0, 0]);
+      expect(AmbientLevels.fromList(const [2, -1, 'x']).toList(), [1, 0, 0, 0, 0, 0]);
+    });
+  });
+
+  group('agua (§9.6)', () {
+    AmbientLevels lv(AmbientContext c) => AmbientDirector.levels(c);
+
+    test('suena cerca del agua, nada lejos ni en lo alto', () {
+      expect(lv(const AmbientContext()).water, 0);
+      final shore = lv(const AmbientContext(water: 0.6));
+      expect(shore.water, greaterThan(0.25));
+      expect(lv(const AmbientContext(water: 0.6, heightAboveGround: 30)).water,
+          0);
+      expect(lv(const AmbientContext(water: 0.6, sea: 1)).water,
+          greaterThan(shore.water));
+      expect(lv(const AmbientContext(water: 0.6, underwater: 1)).water,
+          lessThan(shore.water));
+    });
+
+    test('el mar suena a mar; el lago, a lago', () {
+      expect(lv(const AmbientContext(water: 1, sea: 1)).surf, 1);
+      expect(lv(const AmbientContext(water: 1)).surf, 0);
+    });
+
+    test('los niveles viajan al isolate con el agua', () {
+      const a = AmbientLevels(wind: 0.2, water: 0.7, surf: 0.4);
+      final b = AmbientLevels.fromList(a.toList());
+      expect(b.water, closeTo(0.7, 1e-9));
+      expect(b.surf, closeTo(0.4, 1e-9));
     });
   });
 
@@ -106,6 +134,27 @@ void main() {
       // Pleno viento con hojas: entre −40 y −30 dBFS (§9.5).
       final db = 20 * math.log(rms) / math.ln10;
       expect(db, inInclusiveRange(-40, -30));
+    });
+
+    test('el agua suena suave, bajo el viento pleno, y va y viene', () {
+      for (final surf in [0.0, 1.0]) {
+        final a = AmbientSynth()
+          ..volume = 1
+          ..target = AmbientLevels(water: 1, surf: surf);
+        render(a, 6);
+        // De a 0,5 s: tiene que haber olas y calmas.
+        final rmsByPart = <double>[];
+        for (var k = 0; k < 24; k++) {
+          final (_, rms, jump) = render(a, 0.5);
+          expect(jump, lessThan(0.05));
+          rmsByPart.add(rms);
+        }
+        final loud = rmsByPart.reduce(math.max);
+        final quiet = rmsByPart.reduce(math.min);
+        final db = 20 * math.log(loud) / math.ln10;
+        expect(db, inInclusiveRange(-52, -32), reason: 'surf $surf');
+        expect(quiet, lessThan(loud * 0.6), reason: 'va y viene, surf $surf');
+      }
     });
 
     test('los cambios van en rampa: sin cortes', () {

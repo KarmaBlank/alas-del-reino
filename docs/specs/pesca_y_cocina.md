@@ -502,8 +502,8 @@ Números en `RodAim` (`rod_aim.dart`), pruebas en `rod_aim_test.dart`.
   tensión (suavizada, 6/s); desde tensión 0,7 tiembla, hasta ±0,12 en el
   tope.
 - **El sedal**: recto cuando el pez tira (corre: 0,45 + 0,55 × tensión) o
-  cuando recoges (≥ 0,6); cuelga cuando descansa (0,5 × tensión). Lo que
-  cuelga: 0,04 × largo × (1 − tenso).
+  cuando recoges (≥ 0,6; al pez cansado, 1); cuelga cuando descansa (0,5 ×
+  tensión). Desde el 2026-12-13 es una cuerda (§4.2.14).
 - **El cuerpo** (3.ª persona): el tronco gira hasta 0,35 rad e inclina
   hasta 0,12 rad hacia el lado al que jalas, × (0,4 + 0,6 × tensión), sin
   moverse del sitio.
@@ -594,6 +594,36 @@ píxel, no se leía sobre el agua.
 - Medido en `--foto-tension` 10 (`tension_v5`): hombro 1,60 rad (antes
   1,02), punta a 0,50 u del jinete. El sedal se lee de la mano al corcho,
   con el jinete a un lado del cuadro.
+
+#### 4.2.14 El sedal como cuerda (2026-12-13, TABLERO 15)
+
+«Que cuelgue flojo con su curva y se tense recto cuando el pez jala o
+cuando lo recoges cansado. Que la tensión se note.» Antes era una parábola
+de 0,04 × largo: casi no se veía. Ahora es una cuerda de verdad
+(`FishingLine`, `fishing_line.dart`; pruebas en `fishing_line_test.dart`).
+
+- **Cuerda**: 24 tramos con peso (Verlet a paso fijo de 1/120 s, nunca
+  atado al cuadro), 8 vueltas para los largos, frenado 4 % por paso,
+  gravedad 2,6 u/s² (liviana). Atada a la punta doblada de la caña y al
+  corcho; mientras vuela el corcho va recta.
+- **Largo**: la distancia × (1 + holgura); la holgura va de 0,1 (tenso
+  0) a 0,002 (tenso 1) con (1 − tenso)². Por encima de 0,9 se endereza
+  del todo (con pocas vueltas quedaba panza).
+- **Flota**: lo que toca el agua (o la orilla) se queda 4 mm encima,
+  sobre las olas de verdad (`surfaceRadius`, una vez por punto y cuadro).
+  Con el radio del corcho para todo, el agua que sube la tapaba a
+  pedazos y se veía quebrada. El suelo bajo la cuerda se alisa (2
+  pasadas de 1-2-1): sobre la orilla facetada copiaba cada faceta en
+  zigzag. Probé rigidez (cada punto hacia el medio de sus vecinos): no
+  alisaba y le quitaba la curva; quedó afuera.
+- **La tensión se nota**: desde tenso 0,75 vibra de lado, una onda que
+  corre por la cuerda (hasta 6 mm, 0 en las puntas); sobre 0,85 de
+  tensión se pone rojiza como antes. Recoger al pez cansado lo trae recto
+  del todo (tenso 1).
+- La caña, el cuerpo y la cámara no cambian (§4.2.10).
+- **Fotos**: `--foto-tension` tiene la vista `0_sedal_flojo` (pez
+  cansado, tensión 0,1) y anota cuánto cuelga en cada vista: 0,1–0,3 u
+  con poca tensión y 3–5 mm a tope (sedal_v3, 2026-12-13).
 
 ### 4.3 Peces (`fish_catalog.dart`)
 
@@ -722,6 +752,30 @@ arriba (la pose de nado lo echaba 63° adelante).
   el pecho, la cámara queda arriba; buceando, abajo.
 - La pose de buceo está en §5.4.1.
 - La física la prueba `swim_dive_test.dart` (§11).
+
+### 5.6 Bucear montado, que se entienda (2026-12-13, TABLERO 3)
+
+Pedido: «que se pueda bucear montado en una criatura acuática y que eso
+quede claro en el juego». Bucear ya funcionaba: con una de agua, mantener
+C en la superficie bucea con el jinete encima (`criaturas.md` §18.1,
+`mount.md` §18.4), con la burbuja de aire (§18.6) y sin gastar oxígeno.
+Lo que faltaba es que se supiera. Ahora lo dice la pantalla, abajo, con
+el mismo aviso de «E  Agarrar» (`DiveHint`, `dive_hint.dart`):
+
+- **Flotando** montado en una de agua: «Mantén C  Bucear con tu
+  criatura», hasta que buceas 3 veces en la partida.
+- **Al hundirte**: los primeros 5 s de esos buceos, «Suelta C: sube sola
+  · Espacio  Brazada».
+- **La primera vez** que te hundes montado, un aviso arriba: «Tu
+  criatura te envuelve en una burbuja: respiras bajo el agua».
+- La pesca y el pez a mano van primero: si hay caña o pez, ese aviso.
+- La ficha de la criatura ya decía «Te lleva nadando y buceando;
+  respiras montado» (`companion_sheet.dart`); no cambia.
+- No toca `world_page.dart` (el cartel de controles del ave): el aviso
+  va por `camp.prompt`, como los de la pesca.
+- **Pruebas**: `dive_hint_test.dart` (flotando lo dice; a pie, en tierra
+  o en una que no bucea, nada; el aire una sola vez; tras 3 buceos ya no).
+  Foto: `--foto-tension` `12_montado_avanza` y `13_montado_buceando`.
 
 ### 5.4.1 La animación de nadar (2026-12-09, pedido del dueño)
 

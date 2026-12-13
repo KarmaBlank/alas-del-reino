@@ -11,6 +11,7 @@ import '../../camp/presentation/camp_controller.dart';
 import '../../flight/domain/flight_state.dart';
 import '../../flight/domain/flight_world.dart';
 import '../../flight/presentation/follow_camera.dart';
+import '../../audio/presentation/music_controller.dart';
 import '../../planet/domain/terrain_sampler.dart';
 import '../../wildlife/presentation/wild_ambient.dart';
 import '../../wildlife/presentation/wild_controller.dart';
@@ -35,6 +36,11 @@ class NadoPhoto {
 
   static void start() {
     if (dir == null || _run != null) return;
+    // El audio no suena (la prueba va en silencio): se graba en
+    // `agua.wav`, sin música, del oleaje al final de los peces, para medir
+    // el agua y los plops (`audio.md` §9.6, §10.9.5). No toca los ajustes.
+    MusicController.capture = true;
+    MusicController.volume = 0;
     final run = _run = NadoPhoto._();
     var last = DateTime.now();
     Timer.periodic(const Duration(milliseconds: 16), (t) {
@@ -57,7 +63,48 @@ class NadoPhoto {
   int _tries = 0;
   bool _logged = false;
 
+  bool _recording = false;
+
+  void _record(bool on, String where) {
+    if (on && !_recording) {
+      _recording = true;
+      _recAt = _clock;
+      _recWall = DateTime.now();
+      MusicController.startRecording();
+    }
+    if (!_recording) return;
+    _log('audio: $where desde ${(_clock - _recAt).toStringAsFixed(1)} s.');
+    if (!on) {
+      final t0 = _recWall;
+      if (t0 != null) {
+        final got = WildAmbient.live?.plops.where((p) => p.$1.isAfter(t0)) ??
+            const <(DateTime, double, double)>[];
+        final list = got
+            .map((p) =>
+                '${(p.$1.difference(t0).inMilliseconds / 1000).toStringAsFixed(2)} s '
+                '(tamaño ${p.$2.toStringAsFixed(1)}, ganancia ${p.$3.toStringAsFixed(2)})')
+            .join('; ');
+        _log('audio: ${got.length} plops: $list');
+      }
+      _recording = false;
+      MusicController.stopRecording();
+      final path = '$dir${Platform.pathSeparator}agua.wav';
+      MusicController.saveRecording(path)
+          .then((ok) => _log('audio: agua.wav ${ok ? 'guardado' : 'NO se guardó'}.'));
+    }
+  }
+
+  double _recAt = 0;
+  DateTime? _recWall;
+  int _lastPhase = -1;
+
   bool _tick(double dt) {
+    if (_phase != _lastPhase) {
+      if (_phase == 14) _record(true, 'mar abierto');
+      if (_phase == 15) _record(true, 'orilla con peces');
+      if (_phase == 12) _record(false, 'fin');
+      _lastPhase = _phase;
+    }
     final camp = CampController.live;
     final wild = WildController.live;
     if (camp == null || wild == null) return true;

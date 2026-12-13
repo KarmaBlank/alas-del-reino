@@ -6,6 +6,7 @@ import 'package:vector_math/vector_math.dart' as vm;
 
 import '../../audio/domain/sfx_rules.dart' show SfxKind;
 import '../../audio/presentation/game_sounds.dart';
+import '../../audio/domain/world_sounds.dart' as sounds;
 import '../../camp/data/camp_store.dart';
 import '../../camp/presentation/camp_controller.dart';
 import '../../cooking/domain/cooking.dart';
@@ -14,6 +15,8 @@ import '../../creatures/domain/creature_family.dart' show Food;
 import '../../creatures/domain/creature_genome.dart' show mixSeed;
 import '../../creatures/domain/food_click.dart';
 import '../../creatures/domain/sight_line.dart';
+import '../../fishing/domain/dive_hint.dart';
+import '../../fishing/domain/fishing_line.dart';
 import '../../fishing/domain/breath.dart';
 import '../../fishing/domain/cast_guide.dart';
 import '../../flight/domain/flight_input.dart';
@@ -269,7 +272,7 @@ class WildController {
     _updateUnderwater(dt);
     _findHandFish();
     _draw();
-    _updateHud();
+    _updateHud(dt);
 
     if (_dirty && _authorityHere && _clock - _saveAt > 20) {
       _saveAt = _clock;
@@ -296,7 +299,11 @@ class WildController {
           WildSpawner.cellRoll(seed, _grid!.cellOf(d))),
     );
     // Un pez que sube a picar deja un anillo en el agua (§13.2.1).
-    _ambient!.onRise = (at) => game.waterRipples.touch(at, 0.18);
+    _ambient!.onRise = (at) {
+      game.waterRipples.touch(at, 0.18);
+      _plop(at, 0.3);
+    };
+    _ambient!.jumps.onSplash = _plop;
     _live.clear();
     _cellSpawns.clear();
     _schools.clear();
@@ -845,6 +852,12 @@ class WildController {
   /// tensión (sin romper el sedal) cada cuadro. null: lo normal.
   double? debugPull, debugTension;
 
+  /// Cuánto cuelga el sedal bajo la recta (u), para las fotos.
+  double get debugLineSag => _rope.sagBelow(_up);
+
+  /// Para `--foto-tension`: el ánimo del pez fijo (null: corre).
+  FishMood? debugMood;
+
   /// Lo que se ve de la tensión ahora (para medir en las fotos).
   RodAim get debugRodAim => _rodAim;
 
@@ -899,7 +912,7 @@ class WildController {
         ..steerKeys(dp)
         ..tension = dtn
         ..breakHold = 0
-        ..mood = FishMood.run;
+        ..mood = debugMood ?? FishMood.run;
     }
     _rodAim.step(fishing, dt, _clock);
     // Con la línea afuera en 3.ª persona, sobre el hombro (§4.2.12):
@@ -1783,25 +1796,30 @@ class WildController {
         _tmp2.setFrom(_tmp);
       }
       _lineFrom.setFrom(_tmp2);
-      // Sedal: curva colgante (catenaria aproximada): recto cuando el pez
-      // tira o recoges, cuelga cuando descansa (§4.2.10); recto mientras
-      // vuela el corcho.
-      const segs = 14;
-      final len = _lineFrom.distanceTo(_bobber);
-      final sag = fishing.phase == FishPhase.flying
-          ? 0.0
-          : 0.04 * len * (1 - _rodAim.taut);
+      // Sedal: una cuerda (§4.2.14): cuelga floja y flota donde toca el
+      // agua, se pone recta cuando el pez tira o recoges, y vibra cerca
+      // del tope. Recta mientras vuela el corcho.
       final rgb = fishing.fighting && fishing.tension > 0.85
           ? 0xf0b0a0
           : 0xe8e4da;
-      _tmp2.setFrom(_lineFrom);
-      for (var i = 1; i <= segs; i++) {
-        final t = i / segs;
+      final dt = (_clock - _lineClock).clamp(0.0, 0.1);
+      _lineClock = _clock;
+      if (fishing.phase == FishPhase.flying) {
+        _rope.reset(_lineFrom, _bobber);
+      } else {
+        _rope.update(dt, _lineFrom, _bobber, _up,
+            game.flightWorld.surfaceRadius, _rodAim.taut, _clock);
+      }
+      _side
+        ..setFrom(_lineDir)
+        ..crossInto(_up, _side);
+      if (_side.length2 > 1e-12) _side.normalize();
+      final pts = _rope.points;
+      _tmp2.setFrom(pts.first);
+      for (var i = 1; i < pts.length; i++) {
         _tmp
-          ..setFrom(_lineFrom)
-          ..scale(1 - t)
-          ..addScaled(_bobber, t)
-          ..addScaled(_up, -4 * t * (1 - t) * sag);
+          ..setFrom(pts[i])
+          ..addScaled(_side, _rope.humAt(i));
         water.stretch(_tmp2, _tmp, width(_tmp), rgb);
         _tmp2.setFrom(_tmp);
       }
@@ -1826,6 +1844,34 @@ class WildController {
   }
 
   static const _fightScale = 2.75;
+  final math.Random _plopPitch = math.Random(0x91);
+
+  /// El «plop» de un pez (`audio.md` §10.9.5), con su lado y distancia.
+  void _plop(vm.Vector3 at, double size) {
+    final cam = game.cameraPosition;
+    final to = at - cam;
+    final look = game.cameraLook;
+    final up = cam.normalized();
+    final ev = sounds.fishPlop(
+      size: size,
+      distance: to.length,
+      pan: sounds.panFor((x: to.x, y: to.y, z: to.z),
+          (x: look.x, y: look.y, z: look.z), (x: up.x, y: up.y, z: up.z)),
+      pitch: 0.85 + 0.35 * _plopPitch.nextDouble(),
+    );
+    if (ev == null) return;
+    GameSounds.play(ev);
+    final log = _ambient?.plops;
+    if (log != null) {
+      if (log.length >= 64) log.removeAt(0);
+      log.add((DateTime.now(), size, ev.gain));
+    }
+  }
+
+  final FishingLine _rope = FishingLine();
+  final DiveHint _diveHint = DiveHint();
+  double _lineClock = 0;
+  final vm.Vector3 _side = vm.Vector3.zero();
   final vm.Vector3 _lineDir = vm.Vector3.zero(),
       _lineFrom = vm.Vector3.zero(),
       _seg = vm.Vector3.zero(),
@@ -1998,7 +2044,7 @@ class WildController {
         'jala a la ${right ? 'izquierda (A)' : 'derecha (D)'}';
   }
 
-  void _updateHud() {
+  void _updateHud(double dt) {
     final fight = fishing.fighting;
     lowPrompt.value = _rodInHand && _canFish && !camp.busy;
     hud.lowPrompt = lowPrompt.value;
@@ -2038,6 +2084,11 @@ class WildController {
           '${_effectName(a.kind)} · ${(a.left / 60).ceil()} min',
       ];
     }
+    final rider = game.localState.rider;
+    final dive = _diveHint.update(dt,
+        swimMount: game.onSwimMount,
+        inWater: rider.inWater,
+        diving: rider.isDiving);
     // El aviso de lo que se puede hacer (encima del de la fase 3).
     if (_rodInHand && _canFish && !camp.busy) {
       camp.prompt.value = switch (fishing.phase) {
@@ -2056,7 +2107,11 @@ class WildController {
       camp.prompt.value = _speed > FishSchool.scareSpeed
           ? 'Nada despacio para agarrarlo'
           : 'E  Agarrar ${_handSchool!.def.name.toLowerCase()}';
+    } else if (dive.prompt case final text? when !camp.busy) {
+      // Bucear montado (§5.6): que se sepa que se puede.
+      camp.prompt.value = text;
     }
+    if (dive.toast case final text?) camp.say(text);
     hudTick.value++;
   }
 

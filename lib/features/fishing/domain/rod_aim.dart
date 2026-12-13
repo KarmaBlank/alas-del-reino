@@ -109,7 +109,9 @@ class RodAim {
     if (!g.fighting) return 0;
     final pulling = g.mood == FishMood.run;
     var t = pulling ? 0.45 + 0.55 * g.tension : 0.5 * g.tension;
-    if (g.reeling) t = math.max(t, 0.6);
+    // Recoger: tenso; recoger al pez cansado lo trae recto del todo
+    // (§4.2.14).
+    if (g.reeling) t = math.max(t, g.mood == FishMood.tired ? 1.0 : 0.6);
     return t.clamp(0.0, 1.0);
   }
 

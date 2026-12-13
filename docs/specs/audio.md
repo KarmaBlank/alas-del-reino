@@ -354,6 +354,41 @@ que ser un poco más sutil». Cuenta como aprobado; manda sobre §9.1 y
   y ráfagas internas más hondas (`+0,2·base`): con tormenta, un fondo
   presente pero siempre bajo la música.
 
+### 9.6 El agua: orilla, lago y mar (2026-12-13, TABLERO 16)
+
+Pedido: sonidos de agua «suaves, chill, cozy: orilla, chapoteo, salto
+del pez. Solo CC0 o hechos por nosotros». Todo sintetizado aquí, como el
+viento: no hay archivos. Las capas «Olas» y «Agua tranquila» de §2 eran
+plan; ahora suenan.
+
+- **Cuánta agua** (`AmbientContext.water`): cada ½ s, 8 rumbos a 2, 5 y
+  10 u del viajero (pesos 1; 0,7; 0,4) y el punto mismo; la fracción con
+  agua × 1,4 (tope 1). En la orilla ≈ 0,5–1; tierra adentro, 0.
+- **Mar o lago** (`sea`): la marejada (`TerrainSampler.swell`) más alta
+  entre los puntos con agua (parado en la arena, la del punto mismo es
+  casi 0).
+- **Volumen** (`AmbientLevels.water`, Dart puro): agua cerca × (0,55 +
+  0,45 × mar) × (1 + 0,3 × viento del clima); se va de 4 a 25 u de alto
+  y bajo el agua queda a la mitad (y apagada por el pasabajos de siempre).
+- **Cómo suena** (`AmbientSynth`, dos olas que se cruzan, cada una de
+  un lado al azar entre 20 y 80 %):
+  - Lago (`surf` 0): golpecitos cada 1,4–3 s, sube en 0,2–0,3 s y se va
+    en 0,5–0,9 s; ruido rosa por un pasabanda de ~900 Hz.
+  - Mar (`surf` 1): olas cada 5–8 s, suben en 1,1–1,7 s y se van en 2–3
+    s; pasabanda de ~380 Hz más el siseo de la espuma (~2,4 kHz).
+  - Ganancia 0,075: rms ≈ −50 dBFS el lago y −46 el mar, picos ≈ −31
+    (con 0,09 tapaba los plops: medido en el juego, `agua.wav`).
+    Por debajo del viento pleno (−33…−40) y de la música (−27): se oye
+    entre frases, no tapa nada.
+- **Chapoteo**: el de entrar y salir del agua y el pisar en lo bajito ya
+  existían (§10.9.2, §10.2) y ya eran suaves; no cambian.
+- Los niveles viajan al isolate con los del viento (6 números) y tienen
+  el mismo fundido de 1,5 s.
+- **Pruebas** (`ambient_test.dart`): suena cerca del agua y nada lejos
+  ni a 30 u de alto; el mar más que el lago; bajo el agua, menos; ida y
+  vuelta por mensaje; la síntesis queda entre −52 y −32 dBFS, va y viene
+  (la parte más baja < 60 % de la más alta) y sin cortes.
+
 ## 10. Efectos y música más sutil (2026-12-07)
 
 Estado: **Aprobado** (pedido del dueño del 2026-12-07; lo que dijo
@@ -575,6 +610,34 @@ despegue −32,5 dBFS; en crucero lo ruidoso queda entre −38 y −49 dBFS
 (los golpes al volver a subir, ~−42). Los únicos picos por encima de −30
 caen justo en el ataque de las notas del piano (13–19, 41, 49–52 y 61 s,
 hasta −14 dBFS): son la música, no el ave.
+
+#### 10.9.5 Los peces a la vista (2026-12-13, TABLERO 16)
+
+Un «plop» chico de agua (`fishPlop`, sintetizado) con cada salpicadura
+del ambiente (`FishJumps.onSplash`): el pez que salta (0,8) y vuelve a
+caer (1), los saltos y coletazos de la pelea (0,3–1) y el pato que
+atrapa una sombra (0,7). Cuando una sombra sube a la superficie, uno
+finito (0,3).
+
+- Sonido: un seno que sube de tono (la gota que entra, 300–450 Hz ×
+  tono), un rocío fino (pasabanda 2,6 kHz) y, en los grandes, una
+  gotita que vuelve a caer a los 70 ms. Ataque de 3 ms; 0,2 s.
+- Nivel: ≈ −22 dBFS el grande encima y −29 el chico, bajo el corcho
+  (−20). Se oye a la mitad a 12 u (los saltos que se ven van de 6 a 25
+  u) y nada a más de ~60 u (`world_sounds.dart` `fishPlop`); las sombras
+  que suben, solo a ≤ ~16 u (lejos eran un goteo sin parar: 41 plops en
+  33 s).
+- **Medido en el juego** (`--foto-nado` graba `agua.wav` sin sonar, sin
+  música, del oleaje al final de los peces; `medidas.txt` anota cada
+  plop con su hora): con el nivel de antes (0,16, ½ a 8 u) asomaban
+  apenas 2–6 dB sobre el agua de la orilla. Con 0,26 el pico queda ≈ −30
+  dBFS, 4–6 dB sobre los picos del fondo (agua y viento, rms ≈ −45):
+  sutil, como se pidió; el alcance a 12 u le suma ~4 dB a los saltos de
+  10–15 u. El tono varía al azar (× 0,85–1,2)
+  para que no suene igual dos veces. Se panea con la mirada.
+- La pelea no cambia; solo se oye.
+- **Pruebas** (`world_sounds_test.dart`): suena, sin NaN, más bajo que
+  el corcho, el chico menos que el grande, y lejos no suena.
 
 ### 10.10 Pruebas
 

@@ -53,6 +53,10 @@ class WildAmbient {
   /// La de la partida que se ve (para `--foto-doma`).
   static WildAmbient? live;
 
+  /// Los «plop» mandados al audio (hora, tamaño, ganancia), para las
+  /// pruebas (`audio.md` §10.9.5). Guarda los últimos 64.
+  final List<(DateTime, double, double)> plops = [];
+
   /// Dónde están los patos vivos (para `--foto-doma`).
   List<vm.Vector3> get duckSpots => [
         for (final g in _ducks.values)

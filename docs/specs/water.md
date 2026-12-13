@@ -1013,20 +1013,30 @@ todo esto se suma solo en el mar y cerca de la cámara.
   cresta.
 - **Cresta y valle**: la altura de la marejada en el punto, sobre la
   mitad de la suma de amplitudes, da 0 en el valle y 1 en la cresta. El
-  agua de abajo va × 0,8 en el valle y × 1,06 en la cresta. En el
+  agua de abajo va × 0,56 en el valle (ver Relieve) y × 1,06 en la cresta. En el
   último 40 % de la cresta se mezcla hasta un 40 % de turquesa
   (0,12; 0,62; 0,56) con luz: × 0,45 de lado y × 1 mirando hacia el
   sol (la luz que la atraviesa).
-- **Espuma en vetas**: ruido de nubes estirado con la ola, 0,55 por u a
-  lo largo de la primera marejada y 2,6 por u a lo ancho. Corre con la
-  ola (0,25 u/s), en el plano tangente bajo la cámara (uno por cuadro;
+- **Espuma en vetas**: ruido de nubes estirado con la ola (dirección de
+  la primera marejada). Corre con la
+  ola (0,3 u/s), en el plano tangente bajo la cámara (uno por cuadro;
   con ejes fijos del mundo, en partes del planeta la ola apunta casi
-  hacia arriba y salía una red de rulos). Es ruido «en cresta» (1 donde
-  el ruido cruza 0,5): líneas finas; con un umbral sobre el ruido salían
-  manchas redondas. Umbral 0,975 en el valle y 0,935 en la cresta, donde
-  además pesan × 4: casi todas están en la cresta y se deshacen al
-  bajar. Tormenta, 0,03 menos. En lagos y bahías, +0,025 y × 0,35:
-  raras y finas. Espuma al 60 %: blanca pero suave.
+  hacia arriba y salía una red de rulos). Segunda vuelta (2026-12-13,
+  comparando la hoja con la referencia del dueño): **hilachas**, muchas
+  vetas chicas y quebradas por todo el mar, no pocas anchas con lazos.
+  - Ruido «en cresta» (1 donde el ruido cruza 0,5): líneas finas; con
+    un umbral sobre el ruido salían manchas redondas.
+  - Frecuencia alta (0,6 a lo largo de la ola, 5 a lo ancho): cortas y
+    sin lazos grandes cerca de la cámara.
+  - Otro ruido (1,6) las corta en pedazos.
+  - Umbral 0,955 en el valle y 0,895 en la cresta, donde además pesan
+    × 3: más en la cresta, se deshacen al bajar. Lejos (8–60 u) el
+    umbral baja 0,03 y la línea se ensancha: más densas y sin titilar.
+    Se apagan de 90 a 200 u. Tormenta, 0,03 menos.
+  - En lagos y bahías, +0,025 y × 0,35: raras y finas. Espuma al 70 %.
+- **Relieve**: el valle baja a × 0,56 (antes 0,8) y la cara de la ola
+  que da la espalda al sol, hasta × 0,75 más: a contraluz se lee el
+  volumen. La cresta sigue turquesa.
 - **Olas que se leen**: aun en mar abierto (`swell` 1) las marejadas de
   23–61 u son muy suaves y el mar se veía liso. En el dibujo su
   pendiente pesa × 1,6 en el mar; la física sigue igual. Se apaga de 45 a 150 u (más lejos titilaría).
