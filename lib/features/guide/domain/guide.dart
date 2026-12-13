@@ -67,7 +67,8 @@ final List<GuideStep> guideSteps = [
   GuideStep(
     'camina',
     'Camina y mira',
-    'Da unos pasos por el mundo.',
+    'Da unos pasos por el mundo. Ojo: las caídas altas lastiman. Si te '
+        'quedas sin vida vuelves a la fogata que fijaste (R junto a ella).',
     'WASD caminar · Shift correr · Espacio saltar · clic: mirar con el mouse',
     (s) => s.walked >= 15,
   ),
@@ -136,8 +137,8 @@ final List<GuideStep> guideSteps = [
     'fogata',
     'Arma y pon una fogata',
     'Abre el inventario y arma una fogata (5 piedras y 3 maderas). '
-        'Ponla con la fogata en la mano. Ahí reapareces.',
-    'Tab inventario · 1–8 elegir en la barra · clic poner',
+        'Ponla con la fogata en la mano y fíjala: ahí reapareces.',
+    'Tab inventario · 1–8 elegir en la barra · clic poner · R fijar reaparición',
     (s) => s.campfirePlaced,
   ),
   GuideStep(

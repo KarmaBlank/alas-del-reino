@@ -471,8 +471,6 @@ class CampController implements InventoryUiModel {
 
   // Sentado junto al fuego / acostado.
   int? _sittingAt, _lyingOn;
-  double _restT = 0;
-  bool _restSet = false;
   final SleepVote _votes = SleepVote();
   double _sleepT = -1;
   double _sleepTo = 0;
@@ -2044,9 +2042,28 @@ class CampController implements InventoryUiModel {
 
   void _sit(PlacedRecord p) {
     _sittingAt = p.id;
-    _restT = 0;
-    _restSet = false;
   }
+
+  /// R mirando una fogata: la fija como punto de reaparición, con el
+  /// aviso de confirmación (`recursos.md` §9.4). False si no miras una.
+  bool fixRespawnHere() {
+    final t = _target;
+    if (t == null ||
+        t.kind != _TargetKind.placed ||
+        t.placed!.type != Items.fogata) {
+      return false;
+    }
+    if (_respawn.isCurrent(t.placed!.id, _world.placed.containsKey)) {
+      _toast('Ya reapareces aquí');
+      return true;
+    }
+    _setRespawn(t.placed!);
+    return true;
+  }
+
+  /// La fogata o lecho donde reaparecerías (null: el prado inicial).
+  RespawnSpot? get respawnSpot =>
+      _respawn.current(_world.placed.containsKey);
 
   void _lie(PlacedRecord p) {
     _lyingOn = p.id;
@@ -2071,7 +2088,9 @@ class CampController implements InventoryUiModel {
     if (_respawn.isCurrent(p.id, _world.placed.containsKey)) return;
     _respawn.set(RespawnSpot(p.id, p.type, p.position, p.up));
     _store.saveRespawn(seed, _respawn.toJson());
-    _toast('Reaparecerás aquí');
+    _toast(p.type == Items.fogata
+        ? 'Reaparecerás aquí  ·  si te quedas sin vida vuelves a esta fogata'
+        : 'Reaparecerás aquí');
   }
 
   void _updateRest(double dt) {
@@ -2081,12 +2100,8 @@ class CampController implements InventoryUiModel {
       if (p == null || p.position.distanceTo(_pos) > 2 || !_grounded) {
         _sittingAt = null;
       } else {
-        _restT += dt;
         game.health.step(dt * 2); // 3× más rápido (el juego ya suma 1×)
-        if (!_restSet && _restT >= 3) {
-          _restSet = true;
-          _setRespawn(p);
-        }
+        // Descansar ya no fija la reaparición: se fija con R (§9.4).
       }
     }
     if (lie != null && !_world.placed.containsKey(lie)) _standUp();
@@ -2823,7 +2838,12 @@ class CampController implements InventoryUiModel {
             '${d.count > 1 ? ' ×${d.count}' : ''}';
       case _TargetKind.placed:
         return switch (t.placed!.type) {
-          Items.fogata => 'E  Descansar  ·  Mantén E  Desarmar',
+          // R la fija como reaparición (`recursos.md` §9.4); si ya lo es,
+          // no se ofrece.
+          Items.fogata =>
+            _respawn.isCurrent(t.placed!.id, _world.placed.containsKey)
+                ? 'E  Descansar  ·  Mantén E  Desarmar'
+                : 'E  Descansar  ·  R  Fijar reaparición  ·  Mantén E  Desarmar',
           Items.lecho => 'E  Acostarte  ·  Mantén E  Desarmar',
           Items.trampa => 'E  Revisar trampa  ·  Mantén E  Desarmar',
           _ => 'Mantén E  Desarmar',

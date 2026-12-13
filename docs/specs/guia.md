@@ -28,7 +28,7 @@ que se hace a pie y con esa montura; el ave y el vuelo, después.
 
 | # | Paso | Se cumple cuando |
 |---|---|---|
-| 1 | Camina y mira (WASD, clic para el mouse) | caminaste 15 u a pie |
+| 1 | Camina y mira (WASD, clic para el mouse). Dice también: «Ojo: las caídas altas lastiman. Si te quedas sin vida vuelves a la fogata que fijaste» (2026-12-13, `loop_criaturas.md` §14.1) | caminaste 15 u a pie |
 | 2 | Aprende a pelear: el circuito del claro de práctica (`tutorial_combate.md`; la tarjeta muestra sus 6 subpasos) | lo terminaste o lo saltaste (F2), o es un guardado de antes del circuito |
 | 3 | Despierta un santuario (corre por sus 3 puertas de luz; los de cerca del inicio son de tierra, `coop_loop.md` §4.1) | 1 santuario despierto |
 | 4 | Encuentra una criatura (la montura de cerca del inicio; J abre el Códice) | 1 especie vista |
@@ -36,7 +36,7 @@ que se hace a pie y con esa montura; el ave y el vuelo, después.
 | 6 | Móntala (E) | 3 s montado en una criatura, o ya volaste |
 | 7 | Haz un hacha: palos (E), fibra de la hierba alta (mantén E) y pedernal entre los guijarros; ármala en el inventario (3 palos, 2 pedernales, 2 fibras) | tienes un hacha, o ya juntaste madera o tienes la fogata |
 | 7b | Tala un árbol y junta piedra (hacha en la mano, clic al tronco; E recoge guijarros) | 3 de madera y 5 de piedra, o ya tienes la fogata |
-| 8 | Arma y pon una fogata (Tab inventario, clic para ponerla) | hay una fogata puesta |
+| 8 | Arma y pon una fogata (Tab inventario, clic para ponerla); R mirándola la fija como tu reaparición (`recursos.md` §9.4) | hay una fogata puesta |
 | 9 | Doma el ave de su nido (3 bayas, E junto a ella) | el ave es tuya, o ya volaste |
 | 10 | Monta el ave y vuela (E, Espacio aletea) | 4 s en el aire montado |
 | 11 | Junta plumas doradas (vuela a través de ellas) | 3 plumas |

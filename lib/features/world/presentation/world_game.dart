@@ -1396,11 +1396,31 @@ class WorldGame {
   /// Cuánto duele una caída (`combate.md` §6: el manto de plumas, ×0,5).
   double fallScale = 1;
 
-  /// Daño por caída alta y recuperación, un paso fijo a la vez (§14.1).
+  /// Cuánto se cae a pie (§14.1).
+  final FallMeter fallMeter = FallMeter();
+
+  /// Lo que cayó en el último aterrizaje a pie (u), para las fotos.
+  double lastFallDrop = 0;
+
+  /// Daño por caída alta y recuperación, un paso fijo a la vez (§14.1):
+  /// la altura caída a pie, desde lo más alto de la caída.
   void _stepHealth(double dt) {
     final rider = _sim.rider;
-    if (!_sim.mounted && rider.impact > 0 && _deathT < 0) {
-      final fall = Health.fallDamage(rider.impact, health.tuning) * fallScale;
+    final drop = fallMeter.step(
+      radius: rider.position.length,
+      falling: rider.isFalling,
+      landed: rider.impact > 0,
+      // Montado (ave o criatura), planeando, buceando o en el agua: no
+      // duele y la cuenta vuelve a empezar.
+      safe: _sim.mounted ||
+          _onCreature ||
+          rider.mode == MotionMode.airborne ||
+          rider.mode == MotionMode.diving ||
+          rider.inWater,
+    );
+    if (drop > 0) lastFallDrop = drop;
+    if (drop > 0 && _deathT < 0) {
+      final fall = Health.fallDamage(drop, health.tuning) * fallScale;
       if (health.hurt(fall)) {
         _deathT = 0;
       }

@@ -62,6 +62,7 @@ import '../../combat/presentation/bow_photo.dart';
 import '../../combat/presentation/spell_photo.dart';
 import '../../combat/presentation/combat_controller.dart';
 import '../../combat/presentation/comida_clic_photo.dart';
+import '../../player/presentation/caida_photo.dart';
 import '../../player/presentation/mano_photo.dart';
 import '../../combat/presentation/combat_hud.dart';
 import '../../villages/presentation/village_controller.dart';
@@ -400,6 +401,7 @@ class _WorldPageState extends State<WorldPage> {
       DomaPhoto.dir != null ||
       ComidaClicPhoto.on != null ||
       ManoPhoto.on != null ||
+      CaidaPhoto.on != null ||
       PiedraPhoto.dir != null ||
       FloraPhoto.dir != null ||
       NadoPhoto.dir != null ||
@@ -1171,6 +1173,10 @@ class _WorldPageState extends State<WorldPage> {
     if (key == LogicalKeyboardKey.keyT) {
       // T: antorcha; Mayús + T adelanta una hora (prueba).
       shift ? _game.advanceHours(1) : _camp.toggleTorch();
+      return KeyEventResult.handled;
+    }
+    // Mirando una fogata, R la fija como reaparición (`recursos.md` §9.4).
+    if (key == LogicalKeyboardKey.keyR && !shift && _camp.fixRespawnHere()) {
       return KeyEventResult.handled;
     }
     // Con bastón o varita, R elige hechizo (Mayús+R el anterior,

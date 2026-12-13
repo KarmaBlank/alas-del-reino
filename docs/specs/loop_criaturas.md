@@ -739,19 +739,36 @@ viento).
 - El jugador tiene **vida** (100), que se ve solo cuando baja (un arco
   suave junto a la mira). Se recupera sola: tras 5 s sin daño sube
   10 por segundo. Algunos platos aceleran la recuperación.
-- **Daño por caída, solo en caídas altas**: no hay daño si aterriza a
-  menos de 14 u/s (más o menos una caída de 10 u). De 14 a 30 u/s el
-  daño crece de 0 a 100. Abrir las alas de luz, caer al agua, que te
-  atrape tu ave o caer sobre una montura no hace daño. Una caída normal
-  de un salto o de una loma nunca duele.
+- **Daño por caída, solo en caídas altas** (revisado el 2026-12-13,
+  pedido del dueño: «caídas de ~20–30 m»). Se mide la **altura que
+  caíste a pie**: desde el punto más alto de la caída hasta donde
+  aterrizas (en u, × 8,5 m por u, la escala del viajero de `coop.md`):
+  - hasta **20 m** (2,35 u): nada;
+  - de 20 a **30 m** (3,53 u): crece en línea recta de 0 a 100 (25 m
+    quita la mitad);
+  - más de 30 m: quita la vida entera.
+  - Antes se medía la rapidez al aterrizar (14–30 u/s), pero la caída
+    libre a pie llega a 12 u/s como mucho: casi nunca dolía.
+  - **No duele**: caer al agua (amortigua: cualquier agua, también la
+    baja), montado en el ave o en una criatura, en vuelo o planeando
+    con las alas de luz. Abrir las alas o montar a medio caer **vuelve
+    a empezar la cuenta** desde ahí; un salto o una loma nunca llegan a
+    20 m.
+  - Lo cuenta `FallMeter` (`player/domain/health.dart`), Dart puro, un
+    paso fijo de la física a la vez (`_stepHealth`): no depende de los
+    FPS.
 - **Otras fuentes de daño**: técnicas que te alcanzan en una zona de
   pelea (§6.6) y criaturas nocturnas que te atacan sin compañera
   (§9.6). Nada más (sin fuego que queme, sin ahogarse: al acabarse el
   aliento subes solo).
 - **Sin vida**: fundido a blanco suave y **despiertas en tu punto de
-  reaparición** (§9.6) con tu ave al lado. **No pierdes nada**: ni
+  reaparición** (§9.6, `recursos.md` §9.4: la última fogata fijada o
+  el último lecho; si no hay, el prado inicial) con tu ave al lado. **No pierdes nada**: ni
   inventario ni criaturas (recomendación chill; ver pregunta 9 de §20).
   Si estabas en una pelea, sales de ella y tu compañera vuelve contigo.
+- **Se explica al empezar**: el primer paso de «Primeros pasos»
+  (`guia.md`, «Camina y mira») dice que las caídas altas lastiman y que
+  las fogatas fijan dónde vuelves (R junto a una).
 
 ## 15. Coop: cómo se maneja todo
 
