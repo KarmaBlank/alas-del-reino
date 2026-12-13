@@ -1,7 +1,9 @@
 # Cuevas v2: queso, espagueti y fideos (estilo Caves & Cliffs)
 
 **Estado:** Aprobado por el dueño el 2026-12-13 («dale con todo», por el
-orquestador). Reemplaza la forma de las cuevas de `picar.md` §13 y §16; lo
+orquestador). **v2.1** (2026-12-13, pedido del dueño: «son túneles y son
+muy estrechos; mira cómo lo hace Minecraft»): bocas grandes, barrancos,
+queso en pisos con pilares, espagueti ancho y domain warp (§3, §4, §13). Reemplaza la forma de las cuevas de `picar.md` §13 y §16; lo
 demás de `picar.md` (picar, guardar, compartir, física) sigue igual.
 
 ## 1. Qué pidió el dueño
@@ -28,8 +30,10 @@ pide túneles de ~2,4 u de alto. Con eso:
 |---|---|---|
 | Roca dura (fondo) | ~130 bloques bajo la superficie | **80 u** bajo el suelo natural |
 | Techo de las cuevas de ruido | — | empiezan a **14 u** (fundido hasta 20 u) |
-| Caverna «queso» | 30–80 bloques | 15–45 u de ancho, 6–20 u de alto, con pilares |
-| Túnel «espagueti» | 3–6 bloques | 2,4–4 u de diámetro (entra una montura) |
+| Caverna «queso» | 30–80 bloques | 15–45 u de ancho, hasta 25–40 u de alto, en pisos, con pilares |
+| Túnel «espagueti» | 5–10 bloques | **3–6 u** de ancho (v2.1; antes 2,4–4) |
+| Boca grande (v2.1) | entradas anchas en laderas | túnel de 4,8–7 u hasta una sala de 21–28 u |
+| Barranco (v2.1) | grietas de los carvers | 4–10 u de ancho, 30–60 u de hondo, 45–130 u de largo |
 | «Fideo» | 1–2 bloques | 0,9–1,3 u (a pie; agachado en lo angosto) |
 
 Entre 14 y 80 u caben 3–4 pisos de cuevas.
@@ -44,15 +48,25 @@ densidad(p) = min(suelo(p) − |p|,  −aire(p))   ← luego las operaciones del
 aire(p)     = máscara(p) · max(queso(p), espagueti(p), fideos(p))   (> 0 = hueco, en u aprox.)
 ```
 
-- **Queso.** Ruido 3D fbm (2 octavas) de longitud de onda 48 u, aplastado
-  en lo vertical (×1,6 de frecuencia: más anchas que altas). Hueco donde
-  pasa un umbral; el resto del ruido deja **pilares** naturales. Un ruido
-  lento (300 u) cambia el umbral: hay zonas con cavernas grandes y zonas
-  macizas.
+- **Queso.** Ruido 3D fbm (2 octavas) de longitud de onda 56 u, parejo en
+  las tres direcciones (v2.1; antes ×1,6 en la vertical: no pasaban de
+  ~20 u de alto). Hueco donde pasa `cheeseCut` 0,12 (antes 0,32) menos
+  0,10 × un ruido lento de 300 u (zonas con más y con menos).
+  - **Capas** (v2.1, el `cave_layer` de Minecraft): un ruido de 70 u en el
+    plano y 17,5 u en la vertical (×4); el queso pierde `28 · capa²` u.
+    Donde la capa pasa por 0 (hojas casi horizontales) el queso queda
+    entero: salones anchos con piso y techo, en pisos, en vez de burbujas.
+  - **Pilares** (v2.1): un ruido de 9 u en el plano y ~41 u en la
+    vertical vuelve a poner roca donde pasa 0,42 (más arriba donde el
+    ruido de zona de 110 u es bajo; nada donde es negativo).
+- **Domain warp** (v2.1): el queso y el espagueti se muestrean en el punto
+  corrido hasta 4,5 u por tres ruidos de 34 u: las formas dejan de leerse
+  como «ruido».
 - **Espagueti.** Dos ruidos 3D `a`, `b` (onda 40 u): túnel donde
   `√(a² + b²)` es casi 0 (la intersección de dos superficies = una curva).
-  El grosor respira con un tercer ruido. Se conectan entre sí y con el
-  queso solos.
+  Grosor 0,165 (v2.1; antes 0,10) que respira ±30 % con un tercer ruido:
+  **3–6 u de ancho**. Con la aspereza (±0,4 u) no es un tubo. Se conectan
+  entre sí y con el queso solos.
 - **Fideos.** Lo mismo con onda 14 u, más finos y más seguidos.
 - **Máscara.**
   - Por hondura `h = suelo − |p|`: 0 hasta 14 u, sube suave hasta 20 u,
@@ -83,7 +97,65 @@ física.
 ## 4. Entradas
 
 Las cuevas de ruido **no rompen la superficie** (la máscara es 0 arriba de
-14 u): el pasto nunca queda agujereado. Se entra por:
+14 u): el pasto nunca queda agujereado por el ruido. Lo que abre el suelo
+son esferas de pico naturales (como §16): así el terreno de alturas se
+hunde, el pasto se corta, la lluvia, la física y el guardado andan igual.
+
+**v2.1: bocas grandes y barrancos** (`DigCaves.bigOf`, con otra serie de
+números al azar que la red de §16, que así no cambia; van en el mismo
+`DigCave` de la región):
+
+- **Bocas grandes.** La región (~400 u) se parte en 2 × 2 celdas; cada
+  una tiene una boca con 0,9: la ladera más empinada de 12 puntos (en lo
+  llano, una rampa para cualquier lado), a más de 12 u sobre el mar. De
+  ahí un túnel de esferas de **2,4–3,5 u de radio** (4,8–7 u de ancho)
+  entra a la loma y baja (el gusano de §16) hasta una **sala grande** a
+  18 u en el plano: un elipsoide de 11–14 u de radio (22–28 u de ancho)
+  y ~6,5 u de medio alto, con el techo a 4 u bajo el suelo en todo su
+  ancho, con su forma (lóbulos, cúpulas y 1–2 columnas) y su adorno (poza,
+  cascada, hongos). Si no cabe, más baja (nunca de menos de 21 u de
+  ancho); si el túnel da más de 32 u de camino, no hay boca. Desde la
+  sala, una bajada de 2,2 u de radio al hueco del ruido más cercano
+  (`descentGoal`). Con la semilla 42: ~1,9 bocas por región, camino
+  mediano 21 u.
+- **Barrancos.** Con 0,6 por región, en el punto más alto de 6 del medio
+  (a más de 25 u sobre el mar): una grieta de **4–10 u** de ancho arriba,
+  **30–60 u** de hondo al medio (menos en las puntas y nunca a menos de
+  2 u del mar) y 45–90 u de largo (serpentea un poco). Por estación (cada
+  0,6 del ancho) se apilan esferas desde el suelo (medio afuera) hasta el
+  fondo, más angostas abajo (60 % menos) y corridas a los costados en
+  cada capa: la pared queda áspera. Corta las cuevas de ruido: desde el
+  aire se ve el queso en las paredes. Con la semilla 42, en 1 de cada 4
+  regiones (los demás caen en tierra baja).
+- Las esferas de las bocas grandes y los barrancos son **de paso**
+  (fuerza `DigCaves.passage` = 1): pasan de `CavernDecor.hallFrom` pero no
+  son salas (sin poza ni cascada propias).
+- **Ningún lugar a más de ~300 u de una boca grande**: en un bloque de
+  6 × 6 regiones de la semilla 42, el 99,7 % de la tierra (p95: ~200 u).
+- La red de §16 pasa a ser lo menor: `networkChance` 0,9 → 0,5.
+- En el fondo de un barranco la neblina oscura y la cáscara no se
+  prenden (`deepCave` × el techo de roca de `coverAt`): se ve el cielo.
+
+**Autómatas celulares y mapa global** (nota del dueño: «nuestro mundo no
+es infinito: es un planeta finito»). Lo pensado, con números:
+
+- *Mapa global:* ya lo es, en la práctica. Las regiones de §16 son una
+  rejilla fija del planeta entero (6 × 48 × 48), y cada una arma sus
+  bocas y su barranco solo con la semilla y el suelo natural. Eso
+  garantiza la regla de las 300 u por construcción (medido: 99,7 %), sin
+  precalcular nada al nacer el mundo: se arma por isolate cuando el
+  viajero se acerca (~22 ms por región).
+- *Autómatas para la forma:* no por ahora. La física, la búsqueda del
+  suelo, la lluvia y el mallado leen la densidad en cualquier punto, al
+  instante. Un autómata de k pasos pide k celdas de margen y tener la
+  zona calculada antes de leerla: ~50 mil celdas × 5 pasos × 26 vecinos
+  ≈ 6,5 M operaciones por sección, más un caché compartido entre los
+  hilos. El umbral de ruido con capas, pilares y warp ya da las cifras
+  pedidas (§13). Encajan mejor en lo que no choca: musgo y hongos que se
+  extienden, charcos, estalactitas y coladas. Eso queda para la parte de
+  decoración, después de los acuíferos.
+
+Además (lo de antes):
 
 - Las **bocas guiadas** de §16, con una **bajada**: desde la caverna del
   medio de la red sale un túnel más (radio 1,5 u, entra una montura) hacia
@@ -111,8 +183,8 @@ hasta el aire. Con 80 u de cuevas eso no alcanza. Ahora:
   de su rango como antes; el terreno de alturas se hunde debajo cuando
   está la sección de la superficie.
 - Las **cuevas** piden secciones alrededor del viajero **cuando está a
-  más de 3 u bajo el suelo**: un disco de **26 u** y de **−22 a +22 u** en
-  la vertical (nunca arriba de 14 u bajo el suelo). La lista se rehace
+  más de 3 u bajo el suelo**: un disco de **20 u** y de **−16 a +18 u** en
+  la vertical (v2.1; antes 26 u y ±22 u) (nunca arriba de 14 u bajo el suelo). La lista se rehace
   solo si el viajero se movió 1,5 u (cuesta unos ms). Las vacías (todo
   roca) se descartan en un isolate con la rejilla (muestras cada 1,2 u,
   margen 1,8 u) y se recuerdan.
@@ -128,13 +200,45 @@ hasta el aire. Con 80 u de cuevas eso no alcanza. Ahora:
   superpone y la tapa. Para eso la de media lleva un punto más de cada
   lado, y se re-malla cuando aparece una vecina entera. Los puntos de hongos se buscan en una columna fina,
   aparte: son los mismos a cualquier resolución.
+- **Cono de la vista** (v2.1): con más hueco hay muchas más secciones con
+  malla (~2000 cargadas). Cada cuadro, una sección se dibuja solo si su
+  esfera (5,2 u) toca el cono de la cámara (la diagonal de la pantalla
+  16:9 más 0,2 rad de margen) o está a menos de 5,2 u. Hondo en la cueva
+  vale para todas; afuera, solo para las de cueva (las picadas dan sombra
+  a lo que se ve). Se rehace si la cámara se movió 0,2 u, giró más de
+  ~1,8° o se mostró una sección nueva.
+- **Lotes** (v2.1): una sección solo de cueva, cuando termina de entrar
+  con el fundido, se junta con sus vecinas en un lote de 4 × 4 trozos ×
+  2 secciones (~10 × 10 × 19 u): una malla (`mergeDigMeshes`), un draw.
+  Su nodo suelto sale de la escena. Si se re-malla o se suelta, sale del
+  lote y el lote se rehace (a lo sumo 2 por cuadro, el segundo solo si
+  el primero costó menos de 1,5 ms). El cono y la cáscara se miran por
+  lote (su centro y su alcance). Lo picado sigue suelto (cambia seguido
+  y da sombra). Caminando por la caverna: de ~445 draws a ~240, de los
+  que la cueva es ~30–40.
+- **Oclusión por conectividad** (v2.1, como el recorte de cuevas de
+  Minecraft): el isolate, al mallar, inunda el aire de la sección y
+  guarda qué lados se unen por aire (`DigLinks`, 36 bits: lado a × lado
+  b; sin mallar, todo). Hondo en la cueva, al rehacer el recorte, una
+  búsqueda a lo ancho desde la sección de la cámara cruza a la vecina
+  solo si el lado por el que entró se une con el de salida, nunca en
+  contra de una dirección ya tomada y solo hacia secciones dentro del
+  cono y la cáscara. Una sección sin datos es aire si toca el suelo o
+  está encima, roca si no. Se dibuja lo alcanzado (un lote, si alcanzó
+  alguna de las suyas). En el borde de una cara del cubo no hay vecinas:
+  ahí no se aplica (queda el cono). Los hongos, flores y halos de las
+  secciones no alcanzadas tampoco se arman (§7). Solo el dibujo: la
+  física, el suelo y los hongos (para recoger) siguen igual. Caminando:
+  ~240 alcanzadas de ~1800 secciones de cueva, 28 lotes dibujados de 117
+  (37 sin la oclusión).
 - Las secciones de cueva **no dan sombra** del sol (están bajo 14 u de
   roca): dibujarlas en cada cascada de sombra costaba la mitad del cuadro.
 - De cada trabajo, las secciones de cueva se muestran de a **2 por
   cuadro** (subir 12 mallas juntas trababa ~45 ms); lo picado, enseguida.
 - **Cáscara y neblina.** Hondo en la cueva (de 10 a 14 u bajo el suelo,
   `WorldGame.deepCave`), la neblina se vuelve casi negra (empieza a 9 u,
-  tapa la mitad a 20 u: §7) y una esfera oscura de **24 u** alrededor de la
+  tapa la mitad a 20 u: §7) y una esfera oscura de **18 u** (v2.1; antes
+  24) alrededor de la
   cámara (sin luz, de las dos caras) tapa el cielo y la superficie: desde
   abajo el terreno de alturas no se dibuja, y más allá de lo cargado se
   veía el cielo.
@@ -164,6 +268,10 @@ cámara está más de 2 u debajo de él (`DigController.rainRoofFor`).
 
 ## 7. Lo que se ve
 
+- **Sin el mar adentro** (v2.1): las cavernas bajan del nivel del mar
+  tierra adentro (secas, como en Minecraft, hasta los acuíferos) y la
+  superficie del mar se veía como un techo de agua. Hondo en la cueva
+  (`WorldGame._deep` > 0,5) no se dibuja el mar.
 - **Roca más oscura y natural.** La piedra de la pared de cueva (de las
   redes y del ruido) se multiplica por `caveRockShade` (0,62; 0,64; 0,70):
   gris frío oscuro con el «tono de pared» de §15.3, en vez de lila clara.
@@ -185,8 +293,8 @@ cámara está más de 2 u debajo de él (`DigController.rainRoofFor`).
   cielo sobre el piso y de los halos de los hongos sumados. Hondo en la
   cueva: el relleno del cielo baja a 0,07 (`caveSkyCut` 0,93: viene de arriba, aclaraba el piso y dejaba el techo negro), el bloom a
   0,55, el halo del hongo de cueva a la mitad, y la neblina casi negra
-  (0,004; 0,005; 0,008) empieza a 9 u con densidad 0,07: a 20 u tapa la
-  mitad. La roca la marcan los hongos y la antorcha.
+  (0,004; 0,005; 0,008) empieza a 9 u con densidad 0,09 (v2.1; antes
+  0,07, con la cáscara a 18 u): a ~17 u tapa la mitad. La roca la marcan los hongos y la antorcha.
   Pero el lavado principal venía de otros dos lados, que se vieron
   apagándolos de a uno en las fotos:
   - **las luces reales de los hongos**: hasta 12 grupos de intensidad
@@ -200,8 +308,9 @@ cámara está más de 2 u debajo de él (`DigController.rainRoofFor`).
   en los **puntos de piso** de cada sección. El isolate los busca en la
   densidad **sin lo picado** (no se mueven al picar): una columna al azar
   por celda de 8 × 8 columnas (1,2 u), cada piso que la cruza (roca abajo,
-  ≥ 8 capas de hueco arriba, a más de 15 u bajo el suelo) con
-  probabilidad 0,4; viajan en `DigChunkMesh.spots`. El pico arma con ellos
+  ≥ 8 capas de hueco arriba y 2 de roca abajo, a más de 15 u bajo el
+  suelo) con probabilidad 0,25 (los techos, 0,2; v2.1: con más piso,
+  0,4 y 0,35 costaban ~9 ms del cuadro caminando); viajan en `DigChunkMesh.spots`. El pico arma con ellos
   la lista `CampController.noiseGlow` (1 de cada 5, flor de cueva), a lo
   sumo cada 0,5 s.
 - **Rayo de sol** por los pozos, como §16.3.
@@ -259,6 +368,24 @@ Manchas de 3–12 vértices, ~4 % del volumen. El cristal brilla un poco.
   mediana es 16,7): por eso `foto_v2.txt` cuenta también sobre 20 y 25
   ms y da la mediana, el p90 y el p98. Los pocos picos caen cuando llega
   una malla del isolate.
+- **v2.1** (pedido: caminando, p98 ≤ 22 ms y peor bajo 33 ms). Con
+  ~25 % de hueco hay el doble de secciones con malla (~2000 cargadas, 1
+  millón de triángulos). Medidas en release, esta PC, con la CPU libre
+  de las otras sesiones salvo donde se dice:
+
+  | Paso | Caminando | Draws | Notas |
+  |---|---|---|---|
+  | Antes (alcance 26 u, cáscara 24 u, cono) | 31 FPS, p98 60 ms, peor 193 ms | 445 | render 20 ms, tick 10 ms; raster 2,5 ms |
+  | Alcance 20 u, cáscara 18 u, menos hongos | 53 FPS, mediana 17 ms, p98 37,6 ms, peor 95 ms | 380 | |
+  | + lotes | **56,5 FPS, mediana 16,6, p90 26, p98 33,5 ms, peor 101 ms** | 240 | un `flutter_tester` ajeno corriendo |
+  | + oclusión (y hongos por alcance) | 40 FPS, p98 68 ms (sin la oclusión, en la misma corrida: 37,5 FPS, p98 80 ms) | 235 | contaminada: otro `flutter_tester` y el isolate a 22 ms (14 limpio); el salto de la superficie, que no usa la oclusión, bajó de 57,7 a 47,9 FPS |
+
+  Lo que queda: la cueva ya son ~30 draws de ~235; el resto es el
+  paisaje, las criaturas y el campamento. Los picos vienen del tick
+  (~11 ms en los cuadros lentos, «recursos» 4,5–6 ms) y de la llegada
+  de mallas (la mayoría llega en cuadros lentos), no del dibujo. **No
+  se llegó a p98 ≤ 22 ms**: a 0,7 de resolución da p98 27 ms y peor
+  29 ms.
 
 ## 11. Pruebas
 
@@ -274,6 +401,23 @@ Manchas de 3–12 vértices, ~4 % del volumen. El cristal brilla un poco.
 - Lo que la ocupación descarta no tiene cueva.
 - Las bocas bajan: más de 40 % de las redes tienen bajada, termina en un
   hueco del ruido bajo 14 u y la red sigue siendo una sola pieza.
+- **v2.1** (`cuevas_v21_test.dart`), con el suelo parejo a 40 u sobre el
+  mar y las semillas 42 y 7:
+  - la fracción hueca entre 20 y 70 u queda entre 20 y 30 %;
+  - los fideos son menos del 10 % del hueco y el queso más de la mitad;
+  - la mediana del ancho de paso (la cuerda horizontal más corta de 4
+    rumbos) es de 3 u o más;
+  - la mediana del ancho del espagueti está entre 3 y 6,5 u;
+  - hay corridas verticales de hueco de 25 u o más.
+  Con la semilla 42, en 6 × 6 regiones:
+  - las bocas grandes son deterministas;
+  - desde cada boca hay una caverna de más de 20 u de ancho (medida con
+    las esferas y el ruido) a menos de 40 u de camino, con techo de 4 u;
+  - la boca abre la ladera, abocinada;
+  - las esferas de paso no son salas;
+  - más del 97 % de la tierra queda a menos de 300 u de una boca grande;
+  - los barrancos miden 4–10 u de ancho, la mayoría llega a 30 u de
+    hondo, y abren el suelo.
 - Acuíferos con nivel propio (parte 2).
 - Dentro de una caverna sin picar no llueve (`lluvia_cueva_test.dart`).
 - Picar sigue funcionando: una operación sobre una caverna cambia la
@@ -299,6 +443,18 @@ la caverna; `foto_v2.txt` dice la media, el peor cuadro, el reparto
 (sobre 17,2, 20 y 25 ms; mediana, p90 y p98), los cuadros lentos con lo
 que tardó cada parte y el mallado en el isolate. Caminando, además: tick,
 render y draws por cuadro, los hilos del motor (build y raster) y cuántas
-mallas llegaron; y el mismo paseo a 0,7 de resolución y sin halos (si el
-cuadro es de la GPU, ahí baja). `ALAS_SIN_LUZ_HONGOS=1` apaga las luces
+mallas llegaron; y el mismo paseo a 0,7 de resolución (si el cuadro es
+de la GPU, ahí baja) y sin la oclusión por conectividad, con las
+secciones alcanzadas y los lotes dibujados con y sin ella.
+
+v2.1 suma: `caverna_pilares_1a` (primera persona en la caverna más
+ancha, a 0,8 u del piso), `caverna_montura_3a` (tercera persona con el
+ave al lado: se la llama si está descansando), `queso_amplio` (la
+caverna de lejos, pisos y pilares), `espagueti_ancho` (el espagueti de
+3–6 u, a lo largo), `boca_grande` (la boca grande de más pendiente a
+menos de 500 u, desde afuera en la ladera) y `barranco_aire` (un
+barranco desde 38 u sobre el suelo). Las lejanas esperan 16 s a que
+cargue. Cada foto anota las secciones cargadas y las que se ven.
+Fotos y números de v2.1: `cuevas_v2/v21d` a `v21g` en las notas de la
+sesión. `ALAS_SIN_LUZ_HONGOS=1` apaga las luces
 de las plantas (para ver qué ilumina qué).

@@ -215,6 +215,9 @@ class WorldGame {
 
   late final OrbitCameraController orbit;
   bool _underwater = false;
+
+  /// El mar apagado para medir (`WL_SIN` con «mar»).
+  bool _seaOff = false;
   CloudField? _cloudField;
   CloudRenderer? _clouds;
   bool _cloudsOff = false, _cloudsShown = true;
@@ -287,7 +290,7 @@ class WorldGame {
   /// Dónde empieza y cuánto espesa la neblina de la cueva: corta y casi
   /// negra; a 20 u tapa la mitad, así el techo y los pilares se leen
   /// donde los toca una luz (`cuevas_v2.md` §7).
-  static const caveFogStart = 9.0, caveFogDensity = 0.07;
+  static const caveFogStart = 9.0, caveFogDensity = 0.09;
 
   /// [underground] con su fundido (0..1): cuánto techo de roca hay sobre
   /// la cámara ahora. Las luces locales lo usan como «está oscuro aquí»
@@ -860,7 +863,10 @@ class WorldGame {
       _cloudsOff = true;
       _clouds!.visible = false;
     }
-    if (off.contains('mar')) _ocean!.root.visible = false;
+    if (off.contains('mar')) {
+      _seaOff = true;
+      _ocean!.root.visible = false;
+    }
     _loadStep('shaders');
   }
 
@@ -2109,6 +2115,13 @@ class WorldGame {
     _touchWater(step);
     _sky.update(_flight.up, _time);
     _lap('cielo');
+    // Hondo en la cueva no se dibuja el mar: las cavernas de las cuevas
+    // v2.1 bajan del nivel del mar tierra adentro y su superficie se veía
+    // como un techo de agua (`cuevas_v2.md` §7).
+    final sea = !_seaOff && _deep < 0.5;
+    if (_ocean != null && _ocean!.root.visible != sea) {
+      _ocean!.root.visible = sea;
+    }
     _ocean?.update(
       _time,
       _cameraPosition,

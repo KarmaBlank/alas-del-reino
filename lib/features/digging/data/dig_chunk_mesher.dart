@@ -22,6 +22,74 @@ abstract final class DigSides {
   static const low = 16, high = 32;
 }
 
+/// Las uniones por aire entre los 6 lados de una sección (`cuevas_v2.md`
+/// §5): el bit `a * 6 + b` (y el `b * 6 + a`) dice que del lado a se llega
+/// al b sin cruzar roca. Los lados, en el orden de [DigSides]: 0 lowI,
+/// 1 highI, 2 lowJ, 3 highJ, 4 abajo, 5 arriba.
+abstract final class DigLinks {
+  /// Toda de aire (o sin saber todavía): todo se une con todo.
+  static const all = (1 << 36) - 1;
+
+  /// Toda de roca: nada se une.
+  static const none = 0;
+
+  static bool joins(int links, int a, int b) => (links >> (a * 6 + b)) & 1 != 0;
+
+  /// Las uniones de una rejilla de densidad ([f], roca > 0) en la caja de
+  /// puntos [p0]..[p1] × [q0]..[q1] × [l0]..[l1] (inclusive) de una rejilla
+  /// de [np] × [np] puntos por capa: relleno por inundación de cada bolsa
+  /// de aire y, por bolsa, los lados que toca.
+  static int of(Float64List f, int np, int p0, int p1, int q0, int q1,
+      int l0, int l1) {
+    final w = p1 - p0 + 1, h = q1 - q0 + 1, d = l1 - l0 + 1;
+    final seen = Uint8List(w * h * d);
+    final stack = Int32List(w * h * d);
+    var links = 0;
+    for (var start = 0; start < w * h * d; start++) {
+      if (seen[start] != 0) continue;
+      final sp = start % w, sq = (start ~/ w) % h, sl = start ~/ (w * h);
+      if (f[((l0 + sl) * np + q0 + sq) * np + p0 + sp] > 0) {
+        seen[start] = 1;
+        continue;
+      }
+      var sides = 0, top = 0;
+      stack[top++] = start;
+      seen[start] = 1;
+      while (top > 0) {
+        final k = stack[--top];
+        final p = k % w, q = (k ~/ w) % h, l = k ~/ (w * h);
+        if (p == 0) sides |= 1;
+        if (p == w - 1) sides |= 2;
+        if (q == 0) sides |= 4;
+        if (q == h - 1) sides |= 8;
+        if (l == 0) sides |= 16;
+        if (l == d - 1) sides |= 32;
+        void visit(int pp, int qq, int ll) {
+          final kk = (ll * h + qq) * w + pp;
+          if (seen[kk] != 0) return;
+          seen[kk] = 1;
+          if (f[((l0 + ll) * np + q0 + qq) * np + p0 + pp] > 0) return;
+          stack[top++] = kk;
+        }
+
+        if (p > 0) visit(p - 1, q, l);
+        if (p < w - 1) visit(p + 1, q, l);
+        if (q > 0) visit(p, q - 1, l);
+        if (q < h - 1) visit(p, q + 1, l);
+        if (l > 0) visit(p, q, l - 1);
+        if (l < d - 1) visit(p, q, l + 1);
+      }
+      for (var a = 0; a < 6; a++) {
+        if (sides & (1 << a) == 0) continue;
+        for (var b = 0; b < 6; b++) {
+          if (sides & (1 << b) != 0) links |= 1 << (a * 6 + b);
+        }
+      }
+    }
+    return links;
+  }
+}
+
 /// Lo que sube la malla re-mallada sobre el parche para no pelear en
 /// profundidad (`picar.md` §5). Los vértices del borde del conjunto (los
 /// que se llevan a la línea del borde) no suben: así tocan el parche en
@@ -40,13 +108,20 @@ const digLift = 0.008;
 class DigChunkMesh {
   DigChunkMesh(this.chunk, this.origin, this.positions, this.normals,
       this.colors, this.uvs, this.indices,
-      {this.touches = 0, this.buildUs = 0, Float32List? spots})
+      {this.touches = 0,
+      this.buildUs = 0,
+      Float32List? spots,
+      this.links = DigLinks.all})
       : spots = spots ?? Float32List(0);
   final int chunk;
   final Vector3 origin;
   final Float32List positions, normals, colors, uvs;
   final Uint32List indices;
   final int touches;
+
+  /// Qué lados se unen por aire dentro de la sección ([DigLinks]): para la
+  /// oclusión por conectividad (`cuevas_v2.md` §5).
+  final int links;
 
   /// Lo que tardó en el isolate (µs).
   final int buildUs;
@@ -252,9 +327,10 @@ DigChunkMesh buildDigSection(DigBase base, CaveField? field, int key,
   final lo = radius + l0 * VoxelGrid.layer;
   final hi = lo + (nl - 1) * layer;
 
-  DigChunkMesh empty() => DigChunkMesh(key, Vector3.zero(), Float32List(0),
-      Float32List(0), Float32List(0), Float32List(0), Uint32List(0),
-      buildUs: watch.elapsedMicroseconds);
+  DigChunkMesh empty([int links = DigLinks.none]) => DigChunkMesh(
+      key, Vector3.zero(), Float32List(0), Float32List(0), Float32List(0),
+      Float32List(0), Uint32List(0),
+      buildUs: watch.elapsedMicroseconds, links: links);
 
   // Suelo natural en cada punto de costado.
   final b = Float64List(np * np);
@@ -285,7 +361,9 @@ DigChunkMesh buildDigSection(DigBase base, CaveField? field, int key,
       break;
     }
   }
-  if (!surface && !caves && !touchedByOps) return empty();
+  if (!surface && !caves && !touchedByOps) {
+    return empty(lo > maxB ? DigLinks.all : DigLinks.none);
+  }
   // Bajo la roca dura no hay nada que mallar.
   if (hi < minB - DigOps.maxDepth - 0.6) return empty();
 
@@ -346,7 +424,11 @@ DigChunkMesh buildDigSection(DigBase base, CaveField? field, int key,
       }
     }
   }
-  if (pos0 == 0 || neg0 == 0) return empty();
+  if (pos0 == 0) return empty(DigLinks.all);
+  if (neg0 == 0) return empty();
+  // Los puntos propios de la sección: sin el borde (ni el faldón).
+  final links = DigLinks.of(
+      f, np, 1 + pad, pad + n, 1 + pad, pad + n, 1 + pad, pad + sl);
 
   // Un vértice por celda que cruza la superficie, en (p, q, l) fraccional.
   final nc = np - 1; // celdas: 0..16 (la k va del punto k al k+1)
@@ -599,7 +681,7 @@ DigChunkMesh buildDigSection(DigBase base, CaveField? field, int key,
   }
   dropLooseTriangles(idx, vc, vcell, nc,
       layers: vlayer, ncl: ncl, border: 1 + pad);
-  if (idx.isEmpty) return empty();
+  if (idx.isEmpty) return empty(links);
   for (var k = 0; k < vc; k++) {
     final v = nacc[k];
     if (snappedV[k] == 1) {
@@ -621,7 +703,10 @@ DigChunkMesh buildDigSection(DigBase base, CaveField? field, int key,
       : _caveSpots(seed, base, face, i0, j0, lattice, section);
   return DigChunkMesh(
       key, origin, pos, nor, col, uv, Uint32List.fromList(idx),
-      touches: touches, buildUs: watch.elapsedMicroseconds, spots: spots);
+      touches: touches,
+      buildUs: watch.elapsedMicroseconds,
+      spots: spots,
+      links: links);
 }
 
 /// Cuánto se corre al azar la pared de una cueva de ruido en cada punto
@@ -636,7 +721,9 @@ const spotFloor = 0.0, spotCeiling = 1.0;
 const spotCell = 8;
 
 /// Probabilidad de un punto en cada piso (y techo) que cruza esa columna.
-const spotFloorOdds = 0.4, spotCeilingOdds = 0.35;
+// v2.1: con más hueco hay mucho más piso; antes 0,4 y 0,35 (los hongos
+// costaban ~9 ms del cuadro caminando).
+const spotFloorOdds = 0.25, spotCeilingOdds = 0.2;
 
 /// Hueco mínimo sobre un piso (y bajo un techo) para que cuente (capas).
 const spotRoom = 8;
@@ -644,8 +731,9 @@ const spotRoom = 8;
 /// Los pisos y techos de las cuevas de ruido en las columnas propias de la
 /// sección ([nat]: la densidad sin lo picado). Una columna al azar por
 /// celda de [spotCell] × [spotCell]; en ella, cada cruce roca→hueco hacia
-/// arriba (piso) o hueco→roca (techo) con [spotRoom] capas de hueco, más
-/// hondo que [CaveField.top] + 1 u, con su probabilidad.
+/// arriba (piso) o hueco→roca (techo) con [spotRoom] capas de hueco y dos
+/// de roca detrás, más hondo que [CaveField.top] + 1 u, con su
+/// probabilidad.
 Float32List? _caveSpots(
   int seed,
   DigBase base,
@@ -685,6 +773,10 @@ Float32List? _caveSpots(
         final floor = below > 0 && here <= 0;
         final ceiling = below <= 0 && here > 0;
         if (!floor && !ceiling) continue;
+        // Roca de al menos dos capas detrás (no una laja de papel).
+        if (floor ? l < 2 || nat[l - 2] <= 0 : l + 1 >= nl || nat[l + 1] <= 0) {
+          continue;
+        }
         final r = lo + (l - 1 + below / (below - here)) * layer;
         if (br - r < CaveField.top + 1) continue;
         // Hueco suficiente del lado de la cueva.

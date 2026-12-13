@@ -392,7 +392,7 @@ void main() {
     var nets = 0, down = 0;
     for (var a = 10; a < 40; a += 4) {
       for (var b = 10; b < 40; b += 4) {
-        final c = DigCaves.caveOf(42, (0, a, b), wetGround, sea, field: field);
+        final c = DigCaves.networkOf(42, (0, a, b), wetGround, sea, field: field);
         if (c == null) continue;
         nets++;
         if (c.descents.isEmpty) continue;

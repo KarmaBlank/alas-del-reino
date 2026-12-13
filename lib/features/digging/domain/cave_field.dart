@@ -31,6 +31,12 @@ class CaveField {
     _noB = n(7, noodleWave);
     _noGate = n(8, 90);
     _rough = n(9, roughWave);
+    _layer = n(10, layerWave);
+    _pillar = n(11, pillarWave);
+    _pillarGate = n(12, 110);
+    _warpX = n(13, warpWave);
+    _warpY = n(14, warpWave);
+    _warpZ = n(15, warpWave);
   }
 
   /// El de esta semilla y este mar (uno por isolate).
@@ -59,22 +65,41 @@ class CaveField {
 
   /// Ondas (u) del queso, de la zona que cambia su umbral, del espagueti y
   /// de los fideos.
-  static const cheeseWave = 48.0, regionWave = 300.0;
+  static const cheeseWave = 56.0, regionWave = 300.0;
   static const spaghettiWave = 40.0, noodleWave = 14.0;
 
-  /// Aplastado vertical (más anchas que altas): la frecuencia radial se
-  /// multiplica por esto.
-  static const cheeseSquash = 1.6, spaghettiSquash = 1.3;
+  /// Aplastado vertical: la frecuencia radial se multiplica por esto. El
+  /// queso, parejo (v2.1: cavernas de hasta 25–30 u de alto; lo de «más
+  /// anchas que altas» lo dan las capas); el espagueti, más ancho que alto.
+  static const cheeseSquash = 1.0, spaghettiSquash = 1.3;
+
+  /// Las capas (`cuevas_v2.md` §3, v2.1): un ruido de onda [layerWave] en
+  /// el plano y [layerWave] / [layerSquash] en la vertical; el queso pierde
+  /// `layerAmp · capa²` u de hueco. Donde la capa pasa por 0 (hojas casi
+  /// horizontales) el queso queda entero: salones anchos, con piso y techo,
+  /// en vez de burbujas.
+  static const layerWave = 70.0, layerSquash = 4.0, layerAmp = 28.0;
+
+  /// Pilares: un ruido fino en el plano ([pillarWave]) y largo en la
+  /// vertical (× [pillarSquash] de frecuencia) vuelve a poner roca en el
+  /// queso donde pasa [pillarCut], solo en las zonas de un ruido lento.
+  static const pillarWave = 9.0, pillarSquash = 0.22, pillarCut = 0.42;
+
+  /// Deformación del dominio (domain warp) del queso y del espagueti: las
+  /// coordenadas se corren hasta [warpAmp] u con un ruido de onda
+  /// [warpWave]; así no se lee «ruido».
+  static const warpWave = 34.0, warpAmp = 4.5;
 
   /// Gradiente medio del ruido de una octava (y de dos) a frecuencia 1:
   /// para pasar el valor a «u de distancia» (medido, `cave_field_test`).
   static const _grad1 = 2.87, _grad2 = 2.7;
 
-  /// Umbral del queso: hueco donde el ruido pasa `cheeseCut − 0,16·zona`.
-  static const cheeseCut = 0.32;
+  /// Umbral del queso: hueco donde el ruido pasa `cheeseCut − 0,10·zona`.
+  static const cheeseCut = 0.12, regionShift = 0.10;
 
-  /// Grosor del espagueti y de los fideos (en valor de ruido).
-  static const spaghettiWidth = 0.10, noodleWidth = 0.11;
+  /// Grosor del espagueti y de los fideos (en valor de ruido): el
+  /// espagueti, de 3 a 6 u de ancho (v2.1).
+  static const spaghettiWidth = 0.165, noodleWidth = 0.11;
 
   /// Lo más hueco que cuenta [air] (u): más adentro no importa.
   static const maxAir = 6.0;
@@ -82,13 +107,15 @@ class CaveField {
   /// Aspereza de la roca: un ruido corto que corre la pared hasta
   /// [roughAmp] u. Sin él un espagueti era un tubo perfecto y, con las
   /// caras planas de la malla, se leía con anillos (`cuevas_v2.md` §7).
-  static const roughWave = 3.5, roughAmp = 0.3;
+  static const roughWave = 3.5, roughAmp = 0.4;
 
   late final FastNoiseLite _cheese, _region, _spA, _spB, _spW;
   late final FastNoiseLite _noA, _noB, _noGate, _rough;
+  late final FastNoiseLite _layer, _pillar, _pillarGate;
+  late final FastNoiseLite _warpX, _warpY, _warpZ;
 
   /// Valores crudos por vértice de la rejilla.
-  static const raw = 9;
+  static const raw = 12;
 
   /// Los [raw] valores crudos en el punto (x, y, z) (un vértice de la
   /// rejilla), en [out] desde [o].
@@ -98,16 +125,27 @@ class CaveField {
     final h = len - sea;
     // Coordenadas aplastadas en lo radial: el punto sobre la esfera del mar
     // más la altura escalada (tangencialmente casi igual que el real).
-    final rc = sea + h * cheeseSquash, rs = sea + h * spaghettiSquash;
-    out[o] = _cheese.getNoise3(ux * rc, uy * rc, uz * rc);
+    final rl = sea + h * layerSquash, rp = sea + h * pillarSquash;
+    // El queso y el espagueti, en el punto corrido (domain warp).
+    final wx = x + warpAmp * _warpX.getNoise3(x, y, z);
+    final wy = y + warpAmp * _warpY.getNoise3(x, y, z);
+    final wz = z + warpAmp * _warpZ.getNoise3(x, y, z);
+    final wl = math.sqrt(wx * wx + wy * wy + wz * wz);
+    final vx = wx / wl, vy = wy / wl, vz = wz / wl;
+    final wh = wl - sea;
+    final rc = sea + wh * cheeseSquash, rs = sea + wh * spaghettiSquash;
+    out[o] = _cheese.getNoise3(vx * rc, vy * rc, vz * rc);
     out[o + 1] = _region.getNoise3(x, y, z);
-    out[o + 2] = _spA.getNoise3(ux * rs, uy * rs, uz * rs);
-    out[o + 3] = _spB.getNoise3(ux * rs, uy * rs, uz * rs);
+    out[o + 2] = _spA.getNoise3(vx * rs, vy * rs, vz * rs);
+    out[o + 3] = _spB.getNoise3(vx * rs, vy * rs, vz * rs);
     out[o + 4] = _spW.getNoise3(x, y, z);
     out[o + 5] = _noA.getNoise3(x, y, z);
     out[o + 6] = _noB.getNoise3(x, y, z);
     out[o + 7] = _noGate.getNoise3(x, y, z);
     out[o + 8] = _rough.getNoise3(x, y, z);
+    out[o + 9] = _layer.getNoise3(ux * rl, uy * rl, uz * rl);
+    out[o + 10] = _pillar.getNoise3(ux * rp, uy * rp, uz * rp);
+    out[o + 11] = _pillarGate.getNoise3(x, y, z);
   }
 
   /// El hueco (u, > 0 hueco) con los valores crudos [v] (desde [o]) ya
@@ -116,25 +154,44 @@ class CaveField {
   double airFrom(Float64List v, int o, double depth, double ground) {
     final mask = _mask(depth, ground);
     if (mask <= 0) return -maxAir * 2;
-    // Queso.
-    final cut = cheeseCut - 0.16 * v[o + 1];
-    var a = (v[o] - cut) * (cheeseWave / _grad2);
+    // Queso, partido en capas y con pilares.
+    final cut = cheeseCut - regionShift * v[o + 1];
+    final l = v[o + 9];
+    var cheese = (v[o] - cut) * (cheeseWave / _grad2) - layerAmp * l * l;
+    final pg = v[o + 11];
+    if (pg > 0) {
+      final pc = pillarCut + 0.35 * (1 - _smooth(0, 0.4, pg));
+      cheese = math.min(cheese, (pc - v[o + 10]) * (pillarWave / _grad1));
+    }
     // Espagueti.
-    final sw = spaghettiWidth * (0.8 + 0.35 * v[o + 4]);
+    final sw = spaghettiWidth * (1 + 0.3 * v[o + 4]);
     final sa = v[o + 2], sb = v[o + 3];
-    a = math.max(
-        a, (sw - math.sqrt(sa * sa + sb * sb)) * (spaghettiWave / _grad1));
+    final spaghetti =
+        (sw - math.sqrt(sa * sa + sb * sb)) * (spaghettiWave / _grad1);
+    var a = math.max(cheese, spaghetti);
     // Fideos, solo en algunas zonas.
+    var noodle = -maxAir * 2;
     final g = v[o + 7];
     if (g > 0.05) {
       final nw = noodleWidth * _smooth(0.05, 0.35, g);
       final na = v[o + 5], nb = v[o + 6];
-      a = math.max(
-          a, (nw - math.sqrt(na * na + nb * nb)) * (noodleWave / _grad1));
+      noodle = (nw - math.sqrt(na * na + nb * nb)) * (noodleWave / _grad1);
+      a = math.max(a, noodle);
     }
+    lastTerm = a <= 0
+        ? 0
+        : a == cheese
+            ? 1
+            : a == spaghetti
+                ? 2
+                : 3;
     a = math.min(a + roughAmp * v[o + 8], maxAir);
     return a - (1 - mask) * maxAir * 2;
   }
+
+  /// Qué término mandó en el último [airFrom] (para medir, `cuevas_v2.md`
+  /// §11): 0 roca, 1 queso, 2 espagueti, 3 fideos.
+  int lastTerm = 0;
 
   /// 1 donde puede haber cuevas, 0 donde no (la hondura y la costa).
   double _mask(double depth, double ground) {

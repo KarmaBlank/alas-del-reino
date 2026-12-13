@@ -59,9 +59,10 @@ class CavernDecor {
   /// Flores por sala.
   static const minFlowers = 6, maxFlowers = 10;
 
-  /// Si [op] es la sala de una cueva.
+  /// Si [op] es la sala de una cueva (las esferas de paso de las bocas
+  /// grandes y los barrancos, con fuerza [DigCaves.passage], no).
   static bool isHall(DigOp op) =>
-      op.kind == DigOpKind.carve && op.radius > hallFrom;
+      op.kind == DigOpKind.carve && op.radius > hallFrom && op.amount == 0;
 
   /// Cuánto se aparta la cascada (rad, a cada lado) de quedar justo
   /// enfrente de la entrada.

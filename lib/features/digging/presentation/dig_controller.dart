@@ -12,7 +12,6 @@ import '../../audio/domain/sfx_rules.dart' show SfxKind;
 import '../../audio/presentation/game_sounds.dart';
 import '../../camp/data/camp_store.dart';
 import '../../camp/presentation/camp_controller.dart';
-import '../../camp/presentation/camp_view.dart';
 import '../../combat/presentation/combat_controller.dart';
 import '../../coop/presentation/coop_controller.dart';
 import '../../creatures/presentation/creature_controller.dart';
@@ -300,6 +299,7 @@ class DigController {
     _syncChunks();
     lap('trozos');
     _stepFades(dt);
+    _stepBatches();
     lap('fundidos');
     _updateHoles();
     lap('hoyos');
@@ -338,6 +338,13 @@ class DigController {
     _fadingOut.clear();
     _fadeStage.clear();
     _toShow.clear();
+    for (final b in _batches.values) {
+      if (b.node != null) root.remove(b.node!);
+    }
+    _batches.clear();
+    _dirtyBatches.clear();
+    _reached = null;
+    _fadeKey.clear();
     _glowDirty = true;
     _caveSecsFrom = null;
     _secs.clear();
@@ -1291,14 +1298,16 @@ class DigController {
     final len = cam.length;
     final depth = len < 1 ? 0.0 : _baseAtDir(cam / len) - len;
     final t = ((depth - (CaveField.top - 4)) / 4).clamp(0.0, 1.0);
-    game.deepCave = t * t * (3 - 2 * t);
+    // Solo con roca encima: en el fondo de un barranco (v2.1) se ve el
+    // cielo.
+    game.deepCave = t * t * (3 - 2 * t) * game.underground;
   }
 
   /// Radio de la cáscara oscura alrededor de la cámara hondo en la cueva:
   /// tapa el cielo y la superficie (que desde abajo no se dibujan) más
   /// allá de las secciones cargadas ([caveSecRange]); la neblina de la
   /// cueva (`WorldGame.caveFogColor`) la funde con la roca.
-  static const shellRadius = 24.0;
+  static const shellRadius = 18.0;
 
   Node? _shell;
 
@@ -1306,7 +1315,10 @@ class DigController {
     final on = game.deepCave > 0.02;
     var shell = _shell;
     if (shell == null) {
-      if (!on) return;
+      if (!on) {
+        _cullBehindShell(false);
+        return;
+      }
       final c = WorldGame.caveFogColor;
       final mat = UnlitMaterial()
         ..baseColorFactor = vm.Vector4(c.x, c.y, c.z, 1)
@@ -1329,25 +1341,140 @@ class DigController {
   /// medio metro o la cáscara cambió.
   void _cullBehindShell(bool on) {
     final cam = game.cameraPosition;
+    final look = game.cameraLook;
     if (on == _culledOn &&
         _culledAt != null &&
-        _culledAt!.distanceToSquared(cam) < 0.25 &&
-        _secs.length == _culledCount) {
+        _culledAt!.distanceToSquared(cam) < 0.04 &&
+        _culledLook.dot(look) > 0.9995 &&
+        _secs.length == _culledCount &&
+        showCount == _culledShows) {
       return;
     }
+    _culledShows = showCount;
     _culledOn = on;
     _culledAt = cam.clone();
+    _culledLook.setFrom(look);
     _culledCount = _secs.length;
     // La sección más lejos de su centro: medio lado y media altura.
-    const reach = 5.2, far = shellRadius + reach;
+    const reach = 5.2;
+    // El cono de la vista (v2.1, `cuevas_v2.md` §5): la diagonal de la
+    // pantalla (16:9) más un margen; una sección entra si su esfera toca
+    // el cono.
+    final half = math.atan(math.tan(game.fovY / 2) * 2.05) + coneMargin;
+    final cosHalf = math.cos(half), sinHalf = math.sin(half);
+    bool visible(vm.Vector3 c, double r, bool cone) {
+      final d2 = c.distanceToSquared(cam);
+      final out = shellRadius + r;
+      if (on && d2 >= out * out) return false;
+      if (!cone || d2 <= r * r) return true;
+      final dx = c.x - cam.x, dy = c.y - cam.y, dz = c.z - cam.z;
+      final along = dx * look.x + dy * look.y + dz * look.z;
+      // Distancia de la esfera al cono: dentro si toca.
+      final across = math.sqrt(math.max(0.0, d2 - along * along));
+      return along * sinHalf + r > across * cosHalf - 1e-9;
+    }
+
+    // Bajo tierra, además, solo lo que se alcanza por aire desde la cámara
+    // (la oclusión por conectividad, `cuevas_v2.md` §5).
+    final reached = on && occlusion
+        ? _reachFrom(cam, (c) => visible(c, reach, true))
+        : null;
+    lastReached = reached?.length ?? -1;
+    // Los hongos y sus halos, solo los de lo alcanzado (se rehacen a lo
+    // sumo cada 0,5 s): sin dibujar ni girar cada cuadro los de detrás de
+    // la roca.
+    if (!_sameReach(reached)) {
+      _reached = reached;
+      _glowDirty = true;
+    }
     for (final e in _secs.entries) {
-      final node = e.value.node;
+      final sec = e.value;
+      final node = sec.node;
+      if (node == null || sec.inBatch) continue;
+      final c = sec.center ??= _sectionCenter(e.key);
+      // Afuera solo las de cueva (las picadas dan sombra a lo de adelante).
+      final show = visible(c, reach, on || !sec.byOps) &&
+          (reached == null || reached.contains(e.key));
+      if (node.visible != show) node.visible = show;
+    }
+    for (final b in _batches.values) {
+      final node = b.node;
       if (node == null) continue;
-      final c = e.value.center ??= _sectionCenter(e.key);
-      final show = !on || c.distanceToSquared(cam) < far * far;
+      final show = visible(b.center, b.reach, true) &&
+          (reached == null || b.members.any(reached.contains));
       if (node.visible != show) node.visible = show;
     }
   }
+
+  /// Lo alcanzado por la última búsqueda (null: sin oclusión).
+  Set<int>? _reached;
+
+  bool _sameReach(Set<int>? r) {
+    final old = _reached;
+    if (old == null || r == null) return old == r;
+    return old.length == r.length && old.containsAll(r);
+  }
+
+  /// La oclusión por conectividad (se apaga para medir).
+  static bool occlusion = true;
+
+  /// Cuántas secciones alcanzó la última búsqueda (−1: no se hizo).
+  int lastReached = -1;
+
+  /// Las secciones que se ven por aire desde la cámara (`cuevas_v2.md`
+  /// §5): una búsqueda a lo ancho desde la suya que cruza de una a otra
+  /// solo si el lado por el que entró se une por aire con el de salida,
+  /// nunca en contra de una dirección ya tomada (así no rodea la roca
+  /// para volver) y solo hacia secciones dentro de [inView]. null si llega
+  /// al borde de una cara del cubo (ahí no hay vecinas: se dibuja todo lo
+  /// del cono).
+  Set<int>? _reachFrom(vm.Vector3 cam, bool Function(vm.Vector3) inView) {
+    final len = cam.length;
+    if (len < 1) return null;
+    final f = VoxelGrid.faceUv(cam / len);
+    final start = VoxelGrid.sectionKey(
+        VoxelGrid.chunkAtUv(f.face, f.u, f.v),
+        VoxelGrid.sectionOfLayer(VoxelGrid.layerAt(_radius, len)));
+    final reached = <int>{start};
+    final keys = <int>[start], entered = <int>[-1], dirs = <int>[0];
+    for (var i = 0; i < keys.length; i++) {
+      final key = keys[i], from = entered[i], went = dirs[i];
+      final links = _linksOf(key);
+      for (var side = 0; side < 6; side++) {
+        if (went & (1 << (side ^ 1)) != 0) continue;
+        if (from >= 0 && !DigLinks.joins(links, from, side)) continue;
+        final near = _neighborKeys(key, touches: 1 << side);
+        if (near.isEmpty) return null;
+        final next = near.first;
+        if (reached.contains(next)) continue;
+        final c = _secs[next]?.center ?? _sectionCenter(next);
+        if (!inView(c)) continue;
+        reached.add(next);
+        keys.add(next);
+        entered.add(side ^ 1);
+        dirs.add(went | (1 << side));
+      }
+    }
+    return reached;
+  }
+
+  /// Las uniones de [key]: las de su malla; sin sección, aire si toca el
+  /// suelo o está por encima (ahí dibuja el terreno), roca si no.
+  int _linksOf(int key) {
+    final sec = _secs[key];
+    if (sec != null) return sec.built ? sec.links : DigLinks.all;
+    final c = _sectionCenter(key);
+    final len = c.length;
+    const half = VoxelGrid.sectionLayers * VoxelGrid.layer / 2;
+    return len + half + 1 > _baseAtDir(c / len) ? DigLinks.all : DigLinks.none;
+  }
+
+  /// Margen del cono de la vista (rad): girar la cámara rápido no deja ver
+  /// un hueco antes del recálculo del cuadro siguiente.
+  static const coneMargin = 0.2;
+
+  final vm.Vector3 _culledLook = vm.Vector3(0, 0, 1);
+  int _culledShows = -1;
 
   vm.Vector3? _culledAt;
   bool _culledOn = false;
@@ -1437,7 +1564,13 @@ class DigController {
     if (sec.byOps || sec.byCave) return;
     _secs.remove(key);
     if (sec.spots.isNotEmpty) _glowDirty = true;
-    if (sec.node != null) _fadeOut(sec.node!);
+    // En su lote: sale de él (está al borde del alcance, tras la cáscara o
+    // la neblina).
+    if (sec.inBatch) {
+      _leaveBatch(key, sec);
+    } else if (sec.node != null) {
+      _fadeOut(sec.node!);
+    }
   }
 
   void _syncChunks() {
@@ -1626,7 +1759,7 @@ class DigController {
 
   /// Alcance de las secciones de cueva: en el plano y hacia abajo y arriba
   /// del viajero (u). Se sueltan [caveSecKeep] u más lejos.
-  static const caveSecRange = 26.0, caveSecDown = 22.0, caveSecUp = 22.0;
+  static const caveSecRange = 20.0, caveSecDown = 16.0, caveSecUp = 18.0;
   static const caveSecKeep = 12.0;
 
   /// Hondura (u bajo el suelo natural) desde la que se cargan.
@@ -1864,8 +1997,10 @@ class DigController {
     _glowDirty = false;
     _glowAt = _clock;
     final out = <ResourceNode>[];
-    for (final sec in _secs.values) {
-      final s = sec.spots;
+    final reached = _reached;
+    for (final e in _secs.entries) {
+      if (reached != null && !reached.contains(e.key)) continue;
+      final s = e.value.spots;
       for (var k = 0; k + 3 < s.length; k += 4) {
         if (s[k + 3] != spotFloor) continue;
         final at = vm.Vector3(s[k], s[k + 1], s[k + 2]);
@@ -1936,9 +2071,13 @@ class DigController {
     final wasReady = c.built;
     c.built = true;
     c.tris = m.triangleCount;
+    c.links = m.links;
     if (c.spots.isNotEmpty || m.spots.isNotEmpty) _glowDirty = true;
     c.spots = m.spots;
     if (c.byCave && m.touches != 0) _flood(key, m.touches);
+    // Se rehízo: sale de su lote (vuelve con la malla nueva).
+    if (c.inBatch) _leaveBatch(key, c);
+    c.mesh = !c.byOps && !m.isEmpty ? m : null;
     if (m.isEmpty) {
       if (c.node != null) _fadeOut(c.node!);
       c.node = null;
@@ -1967,15 +2106,141 @@ class DigController {
       // Que el recorte de la cáscara la vea el próximo cuadro.
       _culledCount = -1;
       if (old != null) {
-        root.remove(old);
+        if (old.parent != null) root.remove(old);
       } else {
         _fadeIn(node, material);
+      }
+      // A su lote cuando termina de entrar (o ya, si no hay fundido).
+      if (c.mesh != null) {
+        if (_fadingIn.containsKey(node)) {
+          _fadeKey[node] = key;
+        } else {
+          _joinBatch(key, c);
+        }
       }
     }
     if (!wasReady && c.byOps) {
       game.terrain?.setSinks(_meshedChunks());
     }
     _groundCache.clear();
+  }
+
+  // ── Lotes de secciones de cueva (`cuevas_v2.md` §5) ─────────────────
+
+  final Map<(int, int, int, int), _Batch> _batches = {};
+  final Set<(int, int, int, int)> _dirtyBatches = {};
+  final Map<Node, int> _fadeKey = {};
+
+  /// Lotes rehechos por cuadro (juntar ~30 mallas cuesta ~1 ms).
+  static const batchesPerFrame = 2;
+
+  /// Cuántos lotes hay y cuántos se ven (para medir).
+  int get batchCount => _batches.length;
+  int get batchesShown =>
+      _batches.values.where((b) => b.node?.visible ?? false).length;
+
+  static (int, int, int, int) _batchOf(int key) {
+    final k = VoxelGrid.chunkOfSection(key);
+    return (
+      VoxelGrid.faceOfChunk(k),
+      VoxelGrid.ciOf(k) >> 2,
+      VoxelGrid.cjOf(k) >> 2,
+      VoxelGrid.sectionIndex(key) >> 1,
+    );
+  }
+
+  void _joinBatch(int key, _Section c) {
+    if (c.inBatch || c.byOps || c.mesh == null || c.node == null) return;
+    final bk = _batchOf(key);
+    (_batches[bk] ??= _Batch()).members.add(key);
+    c.inBatch = true;
+    _dirtyBatches.add(bk);
+  }
+
+  void _leaveBatch(int key, _Section c) {
+    c.inBatch = false;
+    final bk = _batchOf(key);
+    final b = _batches[bk];
+    if (b == null) return;
+    b.members.remove(key);
+    _dirtyBatches.add(bk);
+  }
+
+  /// Rehace hasta [batchesPerFrame] lotes cambiados: una malla con las de
+  /// sus secciones; los nodos sueltos de ellas salen de la escena.
+  void _stepBatches() {
+    if (_dirtyBatches.isEmpty) return;
+    final material = game.terrain?.material;
+    if (material == null) return;
+    var n = 0;
+    final sw = Stopwatch()..start();
+    for (final bk in _dirtyBatches.toList()) {
+      // A lo sumo [batchesPerFrame], y el segundo solo si el primero costó
+      // menos de 1,5 ms (los picos del cuadro venían de las mallas).
+      if (n >= batchesPerFrame || (n > 0 && sw.elapsedMicroseconds > 1500)) {
+        break;
+      }
+      _dirtyBatches.remove(bk);
+      n++;
+      final b = _batches[bk];
+      if (b == null) continue;
+      final parts = <DigChunkMesh>[];
+      final keep = <int>[];
+      for (final key in b.members) {
+        final c = _secs[key];
+        final m = c?.mesh;
+        if (c == null || m == null || !c.inBatch) continue;
+        parts.add(m);
+        keep.add(key);
+      }
+      b.members
+        ..clear()
+        ..addAll(keep);
+      final old = b.node;
+      if (parts.isEmpty) {
+        if (old != null) root.remove(old);
+        _batches.remove(bk);
+        continue;
+      }
+      final m = mergeDigMeshes(0, parts);
+      final node = Node(
+        name: 'lote-cueva',
+        mesh: Mesh(
+            MeshGeometry.fromArrays(
+              positions: m.positions,
+              normals: m.normals,
+              colors: m.colors,
+              texCoords: m.uvs,
+              indices: m.indices,
+              retainCpuData: false,
+            ),
+            material),
+      )
+        ..position = m.origin
+        ..shadowCastingMode = ShadowCastingMode.off;
+      root.add(node);
+      if (old != null) root.remove(old);
+      b.node = node;
+      // Centro y alcance para el cono.
+      final center = vm.Vector3.zero();
+      for (final key in keep) {
+        center.add(_secs[key]!.center ??= _sectionCenter(key));
+      }
+      center.scale(1 / keep.length);
+      var reach = 0.0;
+      for (final key in keep) {
+        reach = math.max(reach, _secs[key]!.center!.distanceTo(center));
+      }
+      b
+        ..center = center
+        ..reach = reach + 5.2;
+      // Los sueltos, fuera (el lote ya los dibuja).
+      for (final key in keep) {
+        final sn = _secs[key]!.node;
+        if (sn != null && sn.parent != null) root.remove(sn);
+      }
+      _culledCount = -1;
+    }
   }
 
   // ── Fundido de las secciones (`cuevas_v2.md` §5) ───────────────────
@@ -2048,6 +2313,9 @@ class DigController {
         node.mesh = Mesh(geo, shared);
         _fadingIn.remove(node);
         _fadeStage.remove(node);
+        final key = _fadeKey.remove(node);
+        final sec = key == null ? null : _secs[key];
+        if (sec != null && identical(sec.node, node)) _joinBatch(key!, sec);
       } else {
         // Cambiar la malla solo al pasar de escalón (8 en 0,5 s).
         if (_fadeStage[node] != m.hashCode) {
@@ -2302,6 +2570,18 @@ class _Chunk {
 
 /// Una sección re-mallada (`cuevas_v2.md` §5): la piden las operaciones
 /// ([byOps]) o las cuevas cerca del viajero ([byCave]).
+/// Un lote de secciones de cueva vecinas (4 × 4 columnas × 2 secciones,
+/// `cuevas_v2.md` §5): una sola malla, un solo draw.
+class _Batch {
+  final Set<int> members = {};
+  Node? node;
+  bool dirty = false;
+
+  /// Centro y alcance (u) de sus secciones, para el cono de la vista.
+  vm.Vector3 center = vm.Vector3.zero();
+  double reach = 0;
+}
+
 class _Section {
   Node? node;
   bool stale = true, building = false, built = false;
@@ -2319,6 +2599,15 @@ class _Section {
 
   /// Su centro (no cambia; se calcula una vez).
   vm.Vector3? center;
+
+  /// La malla en la CPU de una sección solo de cueva (para juntarla en su
+  /// lote, `cuevas_v2.md` §5) y si ya está en él (su nodo, fuera de la
+  /// escena).
+  DigChunkMesh? mesh;
+  bool inBatch = false;
+
+  /// Qué lados se unen por aire ([DigLinks]; todos hasta que se malla).
+  int links = DigLinks.all;
 
   void mark() {
     stale = true;
