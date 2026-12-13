@@ -50,12 +50,13 @@ class FlightInput {
     bool? action,
     bool? dodge,
     bool? descend,
+    bool? boost,
   }) =>
       FlightInput(
         turn: turn,
         pitch: pitch,
         action: action ?? this.action,
-        boost: boost,
+        boost: boost ?? this.boost,
         walk: walk ?? this.walk,
         interact: interact ?? this.interact,
         dodge: dodge ?? this.dodge,

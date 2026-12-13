@@ -68,6 +68,9 @@ abstract final class Items {
   static const concha = 'concha';
   static const huevo = 'huevo';
 
+  /// La olla de piedra para la fogata (`pesca_y_cocina.md` §6.4).
+  static const olla = 'olla';
+
   static final List<ItemDef> all = [
     const ItemDef(madera, 'Madera', ItemKind.material),
     const ItemDef(palo, 'Palo', ItemKind.material),
@@ -92,6 +95,7 @@ abstract final class Items {
     const ItemDef(pluma, 'Pluma', ItemKind.material),
     const ItemDef(concha, 'Concha', ItemKind.material),
     const ItemDef(huevo, 'Huevo silvestre', ItemKind.food, stack: 20),
+    const ItemDef(olla, 'Olla de piedra', ItemKind.tool, stack: 1),
     // Semillas de árbol (`recursos.md` §5.16).
     for (final (id, name) in TreeSeeds.bySpecies)
       ItemDef(id, name, ItemKind.material),
@@ -115,6 +119,7 @@ abstract final class Items {
     for (final d in Dishes.all) ...[
       ItemDef(d.id, d.name, ItemKind.food, stack: 10),
       ItemDef(d.fineId, '${d.name} (fino)', ItemKind.food, stack: 10),
+      ItemDef(d.burntId, '${d.name} (quemado)', ItemKind.food, stack: 10),
     ],
   ];
 

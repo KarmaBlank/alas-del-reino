@@ -7,10 +7,14 @@ import 'creature_family.dart';
 /// Dart puro.
 abstract final class CreatureFlight {
   /// Vuelan las de alas con patas (grifo, león y toro alados, caballo
-  /// alado, esfinge, peri…); la serpiente emplumada nada en el aire a su
-  /// modo y la manta tiene su propio nado.
+  /// alado, esfinge, peri…) y la serpiente emplumada (`criaturas.md`
+  /// §17.13: toda ala sirve; antes quedaba en el suelo con alas). La manta
+  /// tiene su propio nado.
   static bool canFly(SpeciesDef s) =>
-      s.wings && (s.plan == BodyPlan.quadruped || s.plan == BodyPlan.biped);
+      s.wings &&
+      (s.plan == BodyPlan.quadruped ||
+          s.plan == BodyPlan.biped ||
+          s.plan == BodyPlan.serpent);
 
   /// Despega si su meta queda a más de esto sobre el suelo (u).
   static const takeOff = 1.5;

@@ -38,6 +38,23 @@ abstract final class MountTuning {
   /// Lo que queda entre el lomo y la cadera del viajero (montura, ropa).
   static const seatGap = 0.015;
 
+  /// Nadando (`criaturas.md` §7.3.10): el lomo sobre el agua cuando una de
+  /// patas flota (`CreatureBody.floatSink`: la columna va 0,35 × el radio
+  /// bajo el agua, el lomo es la columna más el radio).
+  static double afloatSaddle(CreatureGenome g) {
+    final r = g.spineRadii();
+    final back = r[r.length ~/ 2];
+    return back * (1 - CreatureBody.floatSink) + seatGap;
+  }
+
+  /// Lo hondo desde lo que el jinete deja de ir por el fondo y flota con
+  /// ella (§7.3.10): la silla de pie menos la silla flotando. Así el
+  /// jinete va siempre pegado al lomo: vadeando, sobre el fondo; nadando,
+  /// a flor de agua (antes iba sobre el agua con la altura de pie y,
+  /// con la montura caminando por el fondo, quedaba flotando arriba).
+  static double swimDepth(CreatureGenome g) =>
+      math.max(0.0, saddleHeight(g) - afloatSaddle(g));
+
   /// Monturas que no saltan (`criaturas.md` §7.3.2): pesadas, de patas
   /// muy cortas o de cuerpo de foca. Número del Códice.
   static const noJump = <int>{
@@ -94,6 +111,14 @@ abstract final class MountTuning {
 
   static const shoreMargin = 1.5;
 
+  /// Las de tierra con alas planean montadas (`criaturas.md` §17.13):
+  /// toda ala tiene una función que se ve.
+  static bool glides(SpeciesDef s) => s.wings && s.mount == MountKind.land;
+
+  /// Planeando: lo más que baja (u/s) y hacia qué rapidez va adelante.
+  static const glideSink = 2.5;
+  static double glideSpeed(CreatureGenome g) => airTop * 0.5 * _rapidity(g);
+
   /// Hasta qué hondura vadea una de tierra (u): el largo de sus patas.
   /// Más honda, el agua es un muro (§7.3.8).
   static double wadeDepth(CreatureGenome g) => math.max(0.2, g.legLength);
@@ -127,6 +152,10 @@ abstract final class MountTuning {
           eyeHeight: 0.125,
           // No nada (§7.3.8): el agua más honda que sus patas es un muro.
           wadeDepth: wadeDepth(g),
+          // Vadeando, el jinete va con ella por el fondo (§7.3.10).
+          swimDepth: swimDepth(g),
+          glideSink: glides(g.species) ? glideSink : 0,
+          glideSpeed: glides(g.species) ? glideSpeed(g) : 0,
           shoreReach: chestReach(g),
         );
       case MountKind.water:
@@ -182,6 +211,9 @@ abstract final class MountTuning {
           // No bucea (§7.3.8): su cuerpo de patas nada a ras del agua y,
           // con C, solo bajaba el jinete. C no hace nada.
           surfaceDive: false,
+          // Vadea por el fondo y, hondo, flota con el lomo a flor de agua
+          // y el jinete encima, con las piernas mojadas (§7.3.10).
+          swimDepth: swimDepth(g),
           faceTurnRate: math.min(3, faceTurn(g)),
           groundResponse: response(g),
           groundBrake: brake(g),

@@ -7,6 +7,8 @@ import 'package:vector_math/vector_math.dart' as vm;
 import '../../interaction/domain/interact_target.dart';
 import '../../planet/domain/water_ripples.dart';
 import '../../mount/domain/ride.dart';
+import '../../mount/domain/mount_stamina.dart';
+import '../domain/companion_boosts.dart';
 import '../../planet/domain/world_atlas.dart';
 import '../../world/presentation/world_game.dart';
 import '../domain/mount_camera.dart';
@@ -41,6 +43,7 @@ import '../domain/mount_tuning.dart';
 import '../domain/summon_spot.dart';
 import '../../player/domain/traveler_body.dart';
 import '../domain/sight_line.dart';
+import '../domain/tame_diet.dart';
 import '../domain/trust.dart';
 import '../../audio/domain/sfx_rules.dart' show SfxEvent, SfxKind;
 import '../../audio/presentation/game_sounds.dart';
@@ -137,7 +140,17 @@ class CreatureController {
       ..onCreatureFrame = _frame
       ..onDecksMoved = _decksMoved
       ..creatureTags = _tags
-      ..heartTags = _heartTags;
+      ..heartTags = _heartTags
+      ..companionAte = _ateDish;
+  }
+
+  /// Le diste un plato (`pesca_y_cocina.md` §6.5): lo come mirándote.
+  void _ateDish() {
+    final pal = _companion;
+    if (pal == null || pal.leaving) return;
+    pal.body
+      ..gesture = BodyGesture.eat
+      ..lookTarget = game.localState.rider.position.clone();
   }
 
   final WorldGame game;
@@ -850,6 +863,7 @@ class CreatureController {
     c?.body
       ?..accelScale = 1
       ..ridden = false
+      ..gliding = false
       ..faceTarget = null;
     // Se aparta a tu costado (`combate.md` §9.2): si no, el jinete queda
     // dentro de su cuerpo y la cámara no ve nada.
@@ -924,8 +938,9 @@ class CreatureController {
 
   /// Da comida a la salvaje más cercana (§6.1): en la mano a < 2 u o
   /// lanzada a < 8 u. Para que el inventario de la fase 3 la llame al usar
-  /// una baya, una fruta o un pez. Devuelve si alguna la comió.
-  bool offerFood(Food food) {
+  /// una baya, una fruta o un pez. Devuelve si alguna la comió. Con
+  /// [item] (el objeto de la mano) las raras piden el suyo (§17.12).
+  bool offerFood(Food food, [String? item]) {
     final me = game.localState.rider.position;
     final wilds = [
       for (final l in _live.values)
@@ -946,6 +961,8 @@ class CreatureController {
       final gain = BondRules.feed(mine, food, sinceLast: _clock - _palFedAt);
       if (gain <= 0) return false;
       _palFedAt = _clock;
+      // Montada, también es un bocado para su estamina (§4.2).
+      if (_riding) game.mountStamina.eat();
       pal.body
         ..gesture = BodyGesture.eat
         ..lookTarget = me;
@@ -960,18 +977,28 @@ class CreatureController {
     }
     if (best == null) return false;
     final s = best.genome.species;
+    final taste = item == null
+        ? (food == s.favorite ? Taste.loved : Taste.liked)
+        : TameDiet.taste(s, item);
+    if (taste == Taste.refused) {
+      // La rara la huele y no la quiere: no suma ni gasta (§17.12).
+      best.body.lookTarget = me;
+      _say('${s.name} la huele y no la quiere', detail: TameDiet.hint(s));
+      return false;
+    }
     final gain = TrustRules.feed(
       best.trust,
       food,
       s.favorite,
       calmWindow: best.brain.state == BrainState.calm,
+      loved: taste == Taste.loved,
     );
     if (gain <= 0) return false;
     best.brain.state = BrainState.graze;
     best.body
       ..gesture = BodyGesture.eat
       ..lookTarget = me;
-    final fav = food == s.favorite;
+    final fav = taste == Taste.loved;
     // «¡Le encanta!» grande sobre ella (§17.10.4).
     if (fav) best.lovedUntil = _clock + 1.8;
     _introDone();
@@ -1083,6 +1110,13 @@ class CreatureController {
     if (seed == null) return;
     if (_seed != seed) _load(seed);
     _clock += dt;
+    // Lo que la montada cambia de la estamina (§4.2): su vida y su silla.
+    final ridden = party.out;
+    if (ridden != null) {
+      final b = CompanionBoosts.of(ridden);
+      game.creatureStaminaGear =
+          StaminaGear(max: b.stamina, regen: b.staminaRegen);
+    }
     if (hud.value != null && _clock > _hudUntil) hud.value = null;
     if (tameIntro.value && _clock > _introUntil) tameIntro.value = false;
     _wheelFrame(dt);
@@ -1153,6 +1187,11 @@ class CreatureController {
       _companion!.model?.dispose();
       _companion = null;
     }
+    // Para darle un plato (`pesca_y_cocina.md` §6.5).
+    final pal = _companion;
+    final palOut = pal != null && !pal.leaving && !_riding;
+    game.companionAt = palOut ? pal.body.center : null;
+    game.companionName = party.out?.name;
     _tickBond(dt, me);
     _eggFrame(dt, me);
     _bubbleFrame(dt);
@@ -1792,7 +1831,7 @@ class CreatureController {
       _say(
         'Códice: conoces ${l.genome.species.name}',
         detail:
-            'Le encanta: ${Codex.foodLabel(l.genome.species.favorite)} · '
+            'Le encanta: ${TameDiet.favoriteLabel(l.genome.species)} · '
             '${l.genome.species.rideable ? 'Se monta' : 'No se monta'}',
       );
       _saveNow();
@@ -2414,8 +2453,14 @@ class CreatureController {
       aquatic && a.forward.length2 > 1e-8 ? a.forward.normalized() : fwd,
     );
     if (!aquatic) err.sub(up * err.dot(up));
-    if ((target - want).length > 3) {
-      b.teleport(target + (b.center - want));
+    // Lejos (más de 3 u), se la salta bajo el jinete. Las de patas, solo
+    // en planta: por el aire (un salto, o planeando desde un risco,
+    // §17.13) el cuerpo sigue en el suelo y se dibuja subido en
+    // `_seatRider`; saltarla al aire la dibujaba el doble de alto.
+    final gap = target - want;
+    if (!aquatic) gap.sub(up * gap.dot(up));
+    if (gap.length > 3) {
+      b.teleport(b.center + gap);
       return;
     }
     // Pegando montada (`combate.md` §9.1): el cuerpo se adelanta y la
@@ -2438,6 +2483,9 @@ class CreatureController {
     b.lookTarget = b.headPosition + fwd * 5;
     if (hit != null) b.lookTarget!.addScaled(up, -hit.dip * 5);
     b.gesture = BodyGesture.stand;
+    // Cayendo de verdad, la de alas abre las alas y planea (§17.13).
+    b.gliding =
+        MountTuning.glides(l.genome.species) && a.isFalling && !a.hop;
     // El rebote de los pasos ya va en la silla (§7.3.1).
     game.creatureBob = 0;
   }
@@ -2556,11 +2604,20 @@ class CreatureController {
   List<HeartTag> _heartTags() => List.of(_hearts);
 
   /// Cómo se gana su confianza (§6.1.1): en el agua no hay agacharse.
+  /// La comida: la que le gusta si ya la sabes; la rara, «su comida» (la
+  /// pista está en el Códice, §17.12).
   String _tameHint(_Live l) {
-    final wet = l.genome.species.aquatic || game.localState.rider.inWater;
+    final s = l.genome.species;
+    final wet = s.aquatic || game.localState.rider.inWater;
+    final known = codex.entry(s.number).favoriteKnown;
+    final food = known
+        ? TameDiet.favoriteLabel(s).toLowerCase()
+        : TameDiet.isRare(s)
+            ? 'su comida (pista en el Códice)'
+            : (wet ? 'pez' : 'bayas o pez');
     return wet
-        ? 'Nada despacio a su lado · pez en la mano y clic'
-        : 'Agáchate (C) cerca · bayas o pez en la mano y clic';
+        ? 'Nada despacio a su lado · $food en la mano y clic'
+        : 'Agáchate (C) cerca · $food en la mano y clic';
   }
 
   void _say(String line, {String? detail}) {

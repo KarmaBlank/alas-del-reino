@@ -1827,6 +1827,43 @@ Si fuera acuática y terrestre, sale del agua y me sigue».
   vas por tierra pasando el radio, no antes ni sobre agua. La terrestre,
   si cruzas agua lejos de ella. Las mixtas, nunca.
 
+#### 7.3.10 El jinete siempre pegado al lomo en el agua (2026-12-13, pedido del dueño)
+
+El dueño, jugando: montado, al entrar al agua «la criatura baja (se
+hunde o camina por el fondo) y el jinete queda arriba, flotando separado
+del lomo». La física llevaba al jinete a la superficie del agua más la
+altura de la silla de pie. El cuerpo vadeaba por el fondo o, en agua
+honda, flotaba con el lomo a ras. El jinete quedaba unas 0,85 × las
+patas por encima.
+
+**Qué hace cada medio en el agua** (tabla de §7.3.6):
+
+| Medio | Agua baja (hasta sus patas) | Agua honda |
+|---|---|---|
+| Aire (`air`, aves) | no se posa: alza el vuelo (`mount.md` §18.2) | igual |
+| Tierra (`land`) | **vadea** por el fondo; el jinete va con ella, más abajo que en seco | **no entra**: es un muro (§7.3.8). Si cae en ella (de un risco), nada a flor de agua como la anfibia hasta salir |
+| Agua (`water`) | no sale a tierra | nada y bucea, la silla en el cuello (§7.3.6) |
+| Agua y tierra (`amphibious`) | vadea por el fondo | **nada en la superficie**: el lomo a flor de agua, el jinete encima con las piernas mojadas; no bucea |
+
+Nadie «te baja en la orilla»: la de tierra se frena en el muro y bajas
+con E, como en tierra.
+
+**El anclaje** (`MountTuning.swimDepth`, `FlightTuning.swimDepth`):
+- El jinete baja con el agua lo mismo que el cuerpo. En agua baja va
+  sobre el fondo (la silla de pie). En agua honda, a
+  `afloatSaddle` = el radio del lomo × (1 − `floatSink`) sobre el agua.
+- `swimDepth` es la silla de pie menos la silla flotando: la hondura
+  desde la que el jinete deja de ir por el fondo. Coincide con la del
+  cuerpo, que nada cuando el agua pasa su altura de pie + 0,3 × el
+  radio (`CreatureBody.swimAbove`).
+- El asiento (§7.3.1) corrige lo que falta, hasta 0,6 × el tamaño.
+- **Prueba** (`rider_anchor_test.dart`): para cada montura de patas,
+  con el cuerpo de verdad y la física montada, la distancia de la silla
+  al jinete no pasa de la de tierra (+ 4 % del tamaño) en seco,
+  vadeando y nadando. Sin el arreglo fallan 33 de las 34 pruebas.
+- **Fotos**: Caballo del lago nadando y Caballo alado vadeando, en 3.ª
+  persona, el jinete sobre el lomo.
+
 ### 7.4 Cambiar de montura sin bajarse
 
 - **La rueda** (mantener V, a pie o montado): el ave arriba y las
@@ -2640,6 +2677,92 @@ vean**. Todo con los tokens y componentes de `ui.md` (R1–R11).
   **Montado** en la compañera, la comida va a la salvaje si hay alguna a
   tiro; la montura la come solo si no hay ninguna (antes, como la
   montura siempre está a < 3 u del jinete, se la comía ella).
+
+### 17.12 Domar con su comida (2026-12-13, pedido y aprobado por el dueño)
+
+Regla del juego: inmersivo y cozy. Se doma **con la comida en la mano**,
+acercándote despacio (agachado suma, §6.1), con el clic de §17.10.4:
+nada de menú.
+
+- **Qué comida es cada cosa** (`TameDiet.foodOf`):
+  - bayas: baya, arándano de sombra, frutilla de rocío;
+  - frutas y verduras: calabaza del sendero, nabo del claro, papa de
+    piedra, cebolla de cobre;
+  - semillas y granos: trigo dorado (las semillas para sembrar **no**:
+    en la mano siembran);
+  - hongos: trufa, seta del reloj;
+  - hojas tiernas (lo que piden las de algas): helecho dulce;
+  - néctar (lo que piden las de miel): flor de cristal, flor rúnica,
+    rosa del Reloj Quieto;
+  - peces: cualquier pez.
+- **Comunes**: aceptan cualquier comida; la de su tipo favorito suma 1
+  corazón (+20), otra +5 (§17.2).
+- **Raras** (13 especies, tabla de abajo): piden **un cultivo o un pez
+  raro concreto**. Esa comida suma +20 (y ×4 en su ventana de calma,
+  como siempre). Cualquier otra la **huele y no la quiere**: no suma
+  nada, no se gasta y no cuenta los 10 s; avisa «La huele y no la
+  quiere» con la pista.
+- **Pista en el Códice**: apenas la **viste** (antes de conocerla), la
+  ficha dice qué le gusta en palabras del mundo («Le gustan los peces
+  dorados de los ríos»). Al conocerla o verla comer, el nombre exacto
+  («Le encanta: Carpa dorada»).
+
+| N.º | Especie | Pide | Pista |
+|---|---|---|---|
+| 2 | Fénix de cintas | frutilla de rocío | las frutas rojas que piden rocío |
+| 4 | Garuda | atún real | los peces grandes de mar abierto |
+| 15 | Nuevefaroles | trigo dorado | el grano dorado de la huerta |
+| 25 | Manta del velo | lenguado | los peces chatos de las bahías |
+| 38 | Reno de aurora | arándano de sombra | las bayas azules que crecen a la sombra |
+| 42 | Oso de escarcha | pez farol | los peces de agua fría y honda, los que brillan |
+| 68 | Caballo alado | trigo dorado | el grano dorado de la huerta |
+| 70 | Grifo | atún real | los peces grandes de mar abierto |
+| 112 | Elefante blanco | calabaza del sendero | las calabazas grandes de la huerta |
+| 116 | Nāga del templo | pez luna de río | los peces que pican de noche en los ríos |
+| 124 | Carpa-dragón | carpa dorada | los peces dorados de los ríos |
+| 130 | Qilin | flor de cristal | las flores que brillan como hielo |
+| 134 | León alado | atún real | los peces grandes de mar abierto |
+
+- Pruebas (`tame_diet_test.dart`): cada rara pide su comida (la otra no
+  suma ni gasta); las comunes aceptan su tipo con +20; ninguna semilla
+  de sembrar cuenta como comida; cada rara tiene pista y la ficha la
+  muestra antes de conocerla.
+
+### 17.13 Cada parte del cuerpo sirve (2026-12-13, pedido del dueño)
+
+El dueño, del Caballo alado: «el alado» tiene alas chiquitas, no vuela y
+es feo. ¿Por qué tiene alas, biológicamente? **Regla nueva:** cada parte
+del cuerpo tiene una función que se ve en el juego. Alas significa que
+vuela o al menos planea (saltar desde alto y bajar planeando). Si
+tuviera alas y nadara, pasarían a aletas o membranas. Si no sirven, se
+sacan.
+
+**Revisión de los 151** (lista en las notas, `anatomia_coherente.md`):
+- Tienen alas 11 sin ser aves (las aves y la manta ya vuelan o nadan
+  con ellas). Las cuadrúpedas y bípedas ya volaban en la pelea
+  (`CreatureFlight`, `combate.md` §18.19).
+- **Planean montadas** las 5 monturas de tierra con alas (Esfinge menor,
+  Caballo alado, Grifo, León alado, Toro alado; `MountTuning.glides`).
+  Pasado un salto (cayendo más de ~2,6 u, cuando la bajada pasa
+  `diveFromSink`), abren las alas:
+  - bajan a lo más 2,5 u/s (`glideSink`; con W, 2,5 veces más rápido);
+  - van adelante a 0,5 × 22 u/s × su rapidez (`glideSpeed`);
+  - un salto en el llano no planea.
+  Las alas se abren del todo y casi no baten (`CreatureBody.gliding`).
+  Desde 25 u, el Caballo alado avanzó 95 u en 9,7 s.
+- **Vuela** también la Serpiente emplumada (`CreatureFlight.canFly`):
+  tenía alas y se quedaba en el suelo.
+- **Alas más grandes**: las de cuadrúpedas pasan de 0,85 a 1,3 × el
+  tamaño (`CreatureBody.wingSpan`), lo que sostendría el cuerpo.
+- Ninguna con alas nada; no hizo falta pasar alas a aletas.
+- **Montada por el aire**, el cuerpo sigue en el suelo y se dibuja subido
+  (§7.3.2). Lejos del jinete se la salta bajo él solo en planta: saltarla
+  al aire la dibujaba el doble de alto.
+- **Prueba** (`functional_anatomy_test.dart`):
+  - toda criatura con alas vuela o planea;
+  - cada una que planea baja ≤ 2,6 u/s desde 30 u y llega 3 veces más
+    lejos que una sin alas;
+  - un salto en el llano no planea.
 
 ### 17.10.5 Acariciar
 

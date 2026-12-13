@@ -376,11 +376,11 @@ plan; ahora suenan.
     en 0,5–0,9 s; ruido rosa por un pasabanda de ~900 Hz.
   - Mar (`surf` 1): olas cada 5–8 s, suben en 1,1–1,7 s y se van en 2–3
     s; pasabanda de ~380 Hz más el siseo de la espuma (~2,4 kHz).
-  - Ganancia 0,075: rms ≈ −50 dBFS el lago y −46 el mar, picos ≈ −31
+  - Ganancia 0,075 (desde §10.11, 0,021: −11 dB, más grave y solo cerca): rms ≈ −50 dBFS el lago y −46 el mar, picos ≈ −31
     (con 0,09 tapaba los plops: medido en el juego, `agua.wav`).
     Por debajo del viento pleno (−33…−40) y de la música (−27): se oye
     entre frases, no tapa nada.
-- **Chapoteo**: el de entrar y salir del agua y el pisar en lo bajito ya
+- **Chapoteo** (rehecho en §10.11: plip, brazada y chapuzón más bajos): el de entrar y salir del agua y el pisar en lo bajito ya
   existían (§10.9.2, §10.2) y ya eran suaves; no cambian.
 - Los niveles viajan al isolate con los del viento (6 números) y tienen
   el mismo fundido de 1,5 s.
@@ -638,6 +638,97 @@ finito (0,3).
 - La pelea no cambia; solo se oye.
 - **Pruebas** (`world_sounds_test.dart`): suena, sin NaN, más bajo que
   el corcho, el chico menos que el grande, y lejos no suena.
+- Desde §10.11, 9 dB más bajo (0,1) y el rocío a 1,4 kHz: ≈ −31 dBFS
+  el grande.
+
+### 10.11 Agua más sutil (2026-12-13)
+
+Pedido del dueño, jugando: «ese sonido de agua es muy feo; sonidos de
+agua más sutiles». Todo sigue sintetizado y propio (nada grabado); lo
+que no sonara a agua suave preferimos que no suene.
+
+- **Volumen**: todo el agua baja 10–14 dB y queda muy por debajo del
+  piano (−33 dBFS RMS en la mezcla del juego). En la escena de prueba
+  (abajo), el agua pasó de −47,3 a −58,4 dBFS RMS y de −24,4 a −38,4 de
+  pico, ya con las brazadas nuevas; el piano no cambia.
+- **Pisar en lo bajito** (`step` sobre agua): antes, ruido por un
+  pasabanda que subía de 600 a 2 200 Hz (siseo) y una burbuja. Ahora un
+  **plip**: una gota (seno de 300–520 Hz × tono que sube un poco, la
+  burbuja que se cierra), un golpecito de agua (ruido por dos polos de
+  ~650 Hz) y, la mitad de las veces, una gotita a los 70–120 ms. Ataques
+  de 4–8 ms con medio coseno y cola que se apaga del todo: sin clics.
+  0,3 s.
+- **Nadar** (`swim`, nuevo; antes no sonaba nada): una **brazada**, un
+  murmullo grave (ruido por dos polos de ~240 Hz y un remolino de ~420
+  Hz) que sube en un tercio y se va despacio, con una o dos burbujas
+  graves (170–300 Hz). ~1,1 s. Suena cada `1,7 − 0,3 × rapidez` s (entre
+  0,95 y 1,7, ± 15 % al azar), solo en el agua, moviéndose (> 0,25 u/s)
+  y sin bucear; la primera a los 0,35 s. Vale para el viajero, el ave y
+  la montura (`SwimStrokes`, `world_sounds.dart`; la llama
+  `music_controller`).
+- **Lo grande suena más grave, no más fuerte**: la brazada baja el tono
+  a `1 / tamaño^0,35` (entre 0,6 y 1) y se espacia `√tamaño` (hasta
+  × 1,6); su fuerza depende solo de la rapidez. El chapuzón ya no sube
+  con el tamaño (antes × √tamaño, hasta 1,4) y sigue más grave
+  (`1 / tamaño^¼`). Las patas de la montura en el agua baja ya bajaban
+  de tono con el tamaño (§10.2).
+- **Chapuzón**: −12 a −14 dB (nivel 0,6 → 0,18); el rocío sube solo
+  hasta ~1,3 kHz (antes 2,6) y todo pasa por un pasabajos de 1,5–2,2
+  kHz × tono.
+- **Orilla y lago** (§9.6): −11 dB (`waterGain` 0,075 → 0,021), más
+  grave (lago ~620 Hz, mar ~300 Hz; antes 900 y 380), la espuma del mar
+  a 1,5 kHz y a un tercio, y un pasabajos de 1,1 kHz. **Solo cerca**: el
+  «cuánta agua» entra con la potencia 1,5 (en la orilla misma igual; con
+  media agua alrededor, a un tercio).
+- **Pesca**: el corcho −6 dB (0,4 → 0,2, salpicadura a 1,1 kHz) y el pez
+  −9 dB (§10.9.5); se siguen oyendo sobre la orilla, que bajó 11.
+- **Variación**: cada plip y cada brazada cambian de tono (× 0,82–1,22)
+  y de fuerza (× 0,65–1,05); el chapuzón, ± 10 %. La gotita del plip y
+  las burbujas de la brazada caen a destiempo.
+
+**Topes** (dBFS, un solo sonido con el volumen al 100 %; en el juego el
+Ambiente va al 60 %, −4,4 dB más; el peor de 24 al azar):
+
+| Sonido | Pico ≤ | RMS ≤ | Antes (pico / RMS) |
+|---|---|---|---|
+| Plip del viajero | −35 | −47 | −25,5 / −41,8 |
+| Plip de la montura (tamaño 1,6) | −39 | −52 | −32 / −48,6 |
+| Brazada | −36 | −51 | (no había) |
+| Chapuzón al entrar | −31 | −46 | −20,7 / −36,7 |
+| Chapuzón al caer de alto | −22 | −39 | −13,3 / −31 |
+| Chapuzón al salir | −37 | −52 | −27,7 / −42,5 |
+| Pez grande | −28 | −40 | −21,9 / −34,2 |
+| Corcho | −22 | −36 | −18 / −32,9 |
+| Orilla, lago (RMS de 17 s) | −38 | −60 | −31,3 / −50,8 |
+| Orilla, mar | −38 | −55 | −28,1 / −44,8 |
+
+Y que suene a agua suave: el plip, casi nada sobre 3 kHz (< 2 % de la
+energía) y centroide < 900 Hz; la brazada, < 1 % sobre 2 kHz y
+centroide < 450 Hz; el chapuzón, < 2 % sobre 4 kHz; la orilla, < 1 %
+sobre 3 kHz. Sin clics: ningún salto entre muestras mayor al 15 % del
+pico (10 % la brazada y la orilla).
+
+**Escena de prueba** (`tool/agua_mezcla.dart`, sin abrir el juego: el
+mismo mezclador, piano de día, volúmenes al 60 %). 20 s: 7 caminando en
+lo bajito, 6 nadando (chapuzón al entrar y al salir), 4 con una montura
+de tamaño 1,6 vadeando y 3 nadando. Escribe el WAV con música, el de
+solo agua y el pico y RMS por tramo:
+
+| Tramo | Agua antes (pico / RMS) | Agua ahora | Piano RMS |
+|---|---|---|---|
+| Caminando en lo bajito | −27,1 / −44,6 | −38,4 / −57,2 | −33,3 |
+| Nadando | −24,4 / −50,2 | −39,3 / −59,7 | −33,6 |
+| Montura vadeando | −31,5 / −47,8 | −41,6 / −58,5 | (entre frases) |
+| Montura nadando | −38,7 / −56,8 | −43,7 / −59,3 | (entre frases) |
+| 20 s | −24,4 / −47,3 | −38,4 / −58,4 | −35,3 |
+
+**Pruebas** (`agua_sutil_test.dart`): cada sonido bajo su tope 24 veces
+al azar; la orilla bajo −60/−55 RMS y audible (> −75); el plip, la
+brazada, el chapuzón y la orilla sin agudos ni clics; plip, brazada y
+chapuzón nunca iguales (> 1,5 dB y > 40 Hz de diferencia entre el más
+alto y el más bajo); la brazada y el chapuzón de lo grande, más graves y
+no más fuertes; las brazadas, ~1 cada 1,3 s nadando y ninguna quieto,
+buceando o fuera del agua.
 
 ### 10.10 Pruebas
 

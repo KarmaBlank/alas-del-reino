@@ -10,6 +10,7 @@ import '../../audio/domain/world_sounds.dart' as sounds;
 import '../../camp/data/camp_store.dart';
 import '../../camp/presentation/camp_controller.dart';
 import '../../cooking/domain/cooking.dart';
+import '../../cooking/presentation/cooking_controller.dart';
 import '../../coop/presentation/coop_controller.dart';
 import '../../creatures/domain/creature_family.dart' show Food;
 import '../../creatures/domain/creature_genome.dart' show mixSeed;
@@ -37,6 +38,7 @@ import '../domain/game_animals.dart';
 import '../domain/pond_life.dart' show WaterGround;
 import '../domain/surface_cells.dart';
 import '../domain/wild_spawner.dart';
+import '../../mount/domain/mount_stamina.dart';
 import 'wild_ambient.dart';
 import 'wild_view.dart';
 
@@ -139,12 +141,17 @@ class WildController {
       ..onCancel = _onCancel
       ..onSwingImpact = _onSwing
       ..onPlacedTap = _onTrap
-      ..onInteractFirst = _onInteractFirst;
+      ..onInteractFirst = _onInteractFirst
+      // La rueda gira la brocheta o revuelve la olla (§6.3, §6.4).
+      ..onWheelFirst = cooking.wheel
+      ..promptFirst = cooking.prompt;
     final previous = coop.onGame;
     coop.onGame = (from, data) {
       if (!_onGame(from, data)) previous?.call(from, data);
     };
-    buffs.loadJson(_store.readJson(['comidas.json'])?['activas']);
+    final meals = _store.readJson(['comidas.json']);
+    buffs.loadJson(meals?['activas']);
+    game.creatureMeals.loadJson(meals?['criaturas']);
   }
 
   final WorldGame game;
@@ -155,10 +162,13 @@ class WildController {
   /// Dar comida a una criatura salvaje cerca (fase 5,
   /// `CreatureController.offerFood`): devuelve true si alguna la comió.
   /// Lo conecta la página.
-  bool Function(Food food)? offerToCreature;
+  bool Function(Food food, String item)? offerToCreature;
 
   final WildState state = WildState();
   final MealBuffs buffs = MealBuffs();
+
+  /// Cocinar con las manos en la fogata (§6.3, §6.4).
+  late final CookingController cooking = CookingController(game, camp);
   final Breath breath = Breath();
   late final FishingMinigame fishing = FishingMinigame(_rand.nextDouble);
   final WildHud hud = WildHud();
@@ -227,7 +237,10 @@ class WildController {
       ..onSwingImpact = null
       ..onPlacedTap = null
       ..onInteractFirst = null
+      ..onWheelFirst = null
+      ..promptFirst = null
       ..nightSight = false;
+    cooking.dispose();
     _detachRod();
     _view?.dispose();
     hudTick.dispose();
@@ -273,6 +286,7 @@ class WildController {
     _findHandFish();
     _draw();
     _updateHud(dt);
+    cooking.frame(dt);
 
     if (_dirty && _authorityHere && _clock - _saveAt > 20) {
       _saveAt = _clock;
@@ -355,8 +369,10 @@ class WildController {
   }
 
   void _updateMeals(double dt) {
-    final before = buffs.revision;
+    final creatures = game.creatureMeals;
+    final before = buffs.revision + creatures.revision;
     buffs.step(dt);
+    creatures.step(dt);
     camp.nightSight = buffs.nightSight;
     // Vida 2× más rápido: se suma lo que falta a la recuperación normal.
     final h = game.health;
@@ -367,50 +383,123 @@ class WildController {
       h.value = math.min(h.tuning.max,
           h.value + h.tuning.regenRate * (buffs.regenMultiplier - 1) * dt);
     }
-    if (buffs.revision != before || _clock - _mealsSaveAt > 30) {
-      if (buffs.active.isNotEmpty || buffs.revision != before) {
-        _mealsSaveAt = _clock;
-        _store.writeJson(
-            ['comidas.json'], {'version': 1, 'activas': buffs.toJson()});
-      }
+    final now = buffs.revision + creatures.revision;
+    final any = buffs.active.isNotEmpty ||
+        creatures.mount.active.isNotEmpty ||
+        creatures.companion.active.isNotEmpty;
+    if (now != before || (any && _clock - _mealsSaveAt > 30)) {
+      _mealsSaveAt = _clock;
+      _store.writeJson(['comidas.json'], {
+        'version': 2,
+        'activas': buffs.toJson(),
+        'criaturas': creatures.toJson(),
+      });
     }
   }
 
+  /// Clic con un plato (§6.5): montado se lo das a la montura; a pie,
+  /// frente a tu compañera, a ella; si no, te lo comes.
   bool _eat(ItemStack hand) {
     final dish = Dishes.ofItem(hand.id);
     if (dish != null) {
       if (camp.inventory.count(hand.id) <= 0) return true;
+      final (def, grade) = dish;
+      final riding = game.localState.mounted || game.onCreature;
+      final pal = game.companionAt;
+      final toPal = !riding &&
+          pal != null &&
+          pal.distanceTo(_pos) < feedReach &&
+          _facing(pal) > 0.5;
+      if (riding || toPal) {
+        final who = riding ? game.creatureMeals.mount : game.creatureMeals.companion;
+        camp.spend({hand.id: 1});
+        final got = who.eat(def, grade: grade, creature: true);
+        final name = riding
+            ? (game.onCreature ? (game.companionName ?? 'Tu montura') : 'Tu ave')
+            : (game.companionName ?? 'Tu compañera');
+        camp.say('$name come ${Items.of(hand.id).name.toLowerCase()}');
+        for (final e in got) {
+          camp.say(_effectLine(e.kind, e.amount * Dishes.factor(grade)));
+        }
+        if (!riding) game.companionAte?.call();
+        // Un bocado recarga la estamina de la montura (§4.2).
+        if (riding) game.mountStamina.eat();
+        return true;
+      }
+      if (def.player.isEmpty) {
+        camp.say('Es para tus criaturas: dáselo a tu compañera o montado');
+        return true;
+      }
       camp.spend({hand.id: 1});
-      final mounted = game.localState.mounted;
-      buffs.eat(dish.$1, fine: dish.$2, mounted: mounted);
+      buffs.eat(def, grade: grade);
       camp.say('Ñam: ${Items.of(hand.id).name}');
-      for (final e in dish.$1.effects) {
-        if (_isPlayerEffect(e.kind)) camp.say(_effectName(e.kind));
+      for (final e in def.player) {
+        camp.say(_effectName(e.kind));
       }
       return true;
     }
-    // Pez crudo o bayas: si hay una criatura salvaje cerca, se le da.
+    // Pez, bayas o cosecha: si hay una criatura salvaje cerca, se le da.
     final food = FoodClick.of(hand.id);
-    if (food != null && (offerToCreature?.call(food) ?? false)) {
+    if (food != null && (offerToCreature?.call(food, hand.id) ?? false)) {
       camp.spend({hand.id: 1});
+      return true;
+    }
+    // Montado y sin salvaje a tiro: un bocado para tu montura (§4.2).
+    if (food != null &&
+        (game.localState.mounted || game.onCreature) &&
+        !_mountAteRecently()) {
+      camp.spend({hand.id: 1});
+      game.mountStamina.eat();
+      final name = game.onCreature
+          ? (game.companionName ?? 'Tu montura')
+          : 'Tu ave';
+      camp.say('$name come ${Items.of(hand.id).name.toLowerCase()}  ·  '
+          'estamina +${MountStamina.bite.round()}');
       return true;
     }
     return false;
   }
 
-  static bool _isPlayerEffect(MealEffectKind k) =>
-      k == MealEffectKind.regen ||
-      k == MealEffectKind.breath ||
-      k == MealEffectKind.nightSight;
+  double _mountAteAt = -1e9;
+
+  /// Un bocado por segundo a la montura (no se vacía el bolsillo con un
+  /// clic sostenido).
+  bool _mountAteRecently() {
+    if (_clock - _mountAteAt < 1) return true;
+    _mountAteAt = _clock;
+    return false;
+  }
+
+  /// Hasta dónde se le da un plato a la compañera (u).
+  static const feedReach = 0.9;
+
+  /// Cuánto mira la cámara hacia [at] (1 de frente).
+  double _facing(vm.Vector3 at) {
+    final d = at - game.cameraPosition;
+    if (d.length2 < 1e-10) return 1;
+    return d.normalized().dot(game.cameraLook);
+  }
 
   static String _effectName(MealEffectKind k) => switch (k) {
         MealEffectKind.regen => 'Vida más rápido',
         MealEffectKind.breath => 'Oxígeno ×2',
         MealEffectKind.nightSight => 'Ves mejor de noche',
-        MealEffectKind.mountStamina => 'Montura: más estamina',
-        MealEffectKind.companionEndurance => 'Compañera: más aguante',
-        MealEffectKind.companionStrength => 'Compañera: más fuerza',
+        MealEffectKind.stamina => 'Más estamina',
+        MealEffectKind.speed => 'Más rápida',
+        MealEffectKind.strength => 'Más ataque',
+        MealEffectKind.endurance => 'Más aguante',
       };
+
+  static String _effectLine(MealEffectKind k, double amount) {
+    final pct = '+${(amount * 100).round()} %';
+    return switch (k) {
+      MealEffectKind.stamina => 'Estamina $pct',
+      MealEffectKind.speed => 'Velocidad $pct',
+      MealEffectKind.strength => 'Ataque $pct',
+      MealEffectKind.endurance => 'Aguante $pct',
+      _ => _effectName(k),
+    };
+  }
 
   // ── Oxígeno (§5.3) ─────────────────────────────────────────────────
 
@@ -739,6 +828,7 @@ class WildController {
   }
 
   bool _onUse(ItemStack? hand) {
+    if (cooking.use(hand)) return true;
     if (hand == null) return false;
     if (hand.id == Items.cana) {
       if (!_canFish) {
@@ -766,7 +856,7 @@ class WildController {
   }
 
   bool _onCancel() {
-    if (!fishing.active) return false;
+    if (!fishing.active) return cooking.cancel();
     // En la picada los dos clics clavan (§4.2.6).
     if (fishing.phase == FishPhase.bite) {
       _hookFish();
@@ -1644,6 +1734,7 @@ class WildController {
   }
 
   bool _onInteractFirst() {
+    if (cooking.interact()) return true;
     final rider = game.localState.rider;
     if (!rider.isDiving || game.localState.mounted) return false;
     _findHandFish();
@@ -2073,15 +2164,28 @@ class WildController {
       ..charge = fishing.phase == FishPhase.charging ? fishing.power : -1
       ..breath = breath.fraction
       ..breathAlpha = breath.shown;
-    // Efectos (texto solo cuando cambia el minuto).
+    // Efectos (texto solo cuando cambia el minuto): los tuyos y los de
+    // tus criaturas (§6.5).
+    final cm = game.creatureMeals;
+    String line(ActiveMeal a, String who) {
+      final time = '${(a.left / 60).ceil()} min';
+      return a.amount > 0
+          ? '$who${_effectLine(a.kind, a.amount)} · $time'
+          : '$who${_effectName(a.kind)} · $time';
+    }
+
     final key = [
-      for (final a in buffs.active) '${a.kind.index}:${(a.left / 60).ceil()}',
+      for (final a in buffs.active) 'j${a.kind.index}:${(a.left / 60).ceil()}',
+      for (final a in cm.mount.active) 'm${a.kind.index}:${(a.left / 60).ceil()}',
+      for (final a in cm.companion.active)
+        'c${a.kind.index}:${(a.left / 60).ceil()}',
     ].join(',');
     if (key != _mealsKey) {
       _mealsKey = key;
       hud.meals = [
-        for (final a in buffs.active)
-          '${_effectName(a.kind)} · ${(a.left / 60).ceil()} min',
+        for (final a in buffs.active) line(a, ''),
+        for (final a in cm.mount.active) line(a, 'Montura: '),
+        for (final a in cm.companion.active) line(a, 'Compañera: '),
       ];
     }
     final rider = game.localState.rider;

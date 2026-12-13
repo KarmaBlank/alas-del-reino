@@ -826,37 +826,155 @@ juegos chill (aventura abierta, *Sky*), sin copiar ninguna animación.
   del crol, los ojos quedaban en la línea del agua: media vista
   adentro y, con olas, entraba y salía de la niebla turquesa.
 
-## 6. Cocina
+## 6. Cocina (aprobado por el dueño el 2026-12-13)
 
-### 6.1 Platos (estación: fogata, a < 2 u)
+Cocinar es una acción física, como pescar: nada de recetas en un menú.
+Los platos **no se fabrican** en el panel de crafteo (solo la olla).
+Todo pasa en la fogata, a pie y a < 0,42 u de ella. Cada fogata tiene
+lugar para **una** cosa: un palo o la olla.
 
-| Plato | Ingredientes | Jugador | Montura | Compañera |
+### 6.1 Platos
+
+| Plato | Cómo | Ingredientes | Jugador | Criatura (montura o compañera) |
 |---|---|---|---|---|
-| Pescado asado | pez ×1 | vida 2× más rápido, 180 s | saciedad +30 | — |
-| Brocheta de caza | carne ×1, palo ×1 | vida 2× más rápido, 180 s | saciedad +30 | — |
-| Sopa del pescador | pez ×2, hoja ×2 | aliento ×2, 300 s | — | — |
-| Guiso del cazador | carne ×2, baya ×3 | vida 2× más rápido, 300 s | estamina máx. +20 %, 300 s | aguante +15 % |
-| Caldo de hueso | hueso ×2, hoja ×2 | — | — | fuerza +15 % |
-| Tortilla silvestre | huevo ×2, baya ×1 | ver de noche, 300 s | — | — |
+| Pescado asado | palo | pez ×1 | vida 2× más rápido, 180 s | estamina +25 %, 180 s |
+| Brocheta de caza | palo | carne ×1 | vida 2× más rápido, 180 s | fuerza +15 %, 180 s |
+| Sopa del pescador | olla | pez ×2, hoja ×2 | oxígeno ×2, 300 s | rapidez +10 %, estamina +15 %, 300 s |
+| Guiso del cazador | olla | carne ×2, baya ×3 | vida 2× más rápido, 300 s | estamina +25 %, aguante +15 %, 300 s |
+| Caldo de hueso | olla | hueso ×2, hoja ×2 | — | fuerza +15 %, aguante +10 %, 300 s |
+| Tortilla silvestre | olla | huevo ×2, baya ×1 | ver de noche, 300 s | rapidez +15 %, 300 s |
 
-- «pez» acepta cualquier pez; se gastan primero los más comunes.
-- **Fino** (§2.6): si se usó un pez raro o mejor, o la tortilla (lleva
-  huevo). Dura 1,5× más y los números de montura y compañera suben 1,5×.
-- **Comer**: clic con el plato en la mano. El mismo efecto no se suma:
-  se renueva al mayor tiempo. Hasta **3 efectos** a la vez; un cuarto
-  reemplaza al más viejo.
+- «pez» acepta cualquier pez.
+- **Punto**:
+  - **fino** (`_fino`): dura y rinde **1,5×**;
+  - **normal**: rinde 1×;
+  - **quemado** (`_quemado`): se come igual, pero rinde **0,5×** y dura la mitad.
+  - Lo crudo no se puede sacar: vuelve al inventario.
+- **Comer**: clic con el plato en la mano.
+  - El mismo efecto no se suma: se renueva al mayor tiempo.
+  - Hasta **4 efectos** a la vez por quien come; uno más reemplaza al más viejo.
 - **Ver de noche**: un halo de luz suave alrededor del jugador (como el
-  charco de la antorcha, más ancho y más tenue) mientras dura y es de
-  noche.
-- Lista de efectos activos con su tiempo bajo la barra de herramientas.
+  charco de la antorcha, más ancho y más tenue) mientras dura y es de noche.
+- Bajo la barra de herramientas, la lista de efectos activos con su
+  tiempo, con líneas «Montura: …» y «Compañera: …».
 
-### 6.2 Para el resto del juego
+### 6.2 Olla
 
-`MealBuffs` (dominio) guarda los efectos activos del jugador y expone
-`mountSatiety` (lo que da al comer montado), `mountStaminaBonus`,
-`companionEndurance` y `companionStrength`. Las fases 1 y 6 los leen.
-Comer un plato **montado** aplica la parte de montura a la montura (se
-anota en `MealBuffs.pendingMountSatiety` hasta que la fase 1 la lea).
+- Item `olla` («Olla de piedra», herramienta, apila 1): piedra ×5, en la
+  mano, pestaña Cocina.
+- Se aprende al tener carne, hueso, huevo o un pez.
+- Con la olla en la mano, clic junto a la fogata la cuelga del trípode.
+- Clic derecho con la olla vacía la descuelga.
+- Si se apaga la fogata, la olla vuelve al inventario.
+
+### 6.3 El palo (brocheta, 1.ª persona)
+
+- **Clic** con un pez o carne en la mano: lo ensarta en un palo (gasta un
+  `palo`) y lo pone sobre dos horquetas encima del fuego.
+- **Girar**: la rueda del mouse gira π/4 por paso, y **E** gira un cuarto de vuelta.
+  - El giro es suave, a 7 rad/s.
+  - Se ve la manivela del palo.
+- **Cocción por lado** (`Skewer`, dominio):
+  - La pieza tiene 8 caras.
+  - Cada cara se cocina a ritmo `0,18 + 0,82·max(0, cos θ)^1,5`, donde θ es lo que la cara se aparta del fuego.
+  - A 1 por cara de frente, cada 8 s.
+  - La cara de abajo se cocina más.
+- **Color** por cara:
+  - crudo (rosado o gris perla) → **dorándose** (desde 0,45) → **en su punto** (0,85–1,35, dorado) → **quemado** (desde 1,55, negro).
+  - El aviso dice el estado de la pieza: el de la cara menos hecha, o «quemado» si alguna se quemó.
+- **Punto al sacar** (clic):
+  - quemado si alguna cara llegó a 1,55;
+  - crudo si alguna está bajo 0,6 (no sale);
+  - **fino** si todas están entre 0,85 y 1,35;
+  - si no, normal.
+  - Girando un cuarto cada ~1,2 s, el fino dura de ~19 a ~25 s y se quema a ~29 s. Hasta ~3,5 s sin girar al principio todavía deja sacarlo fino; 5 s, ya no.
+- **Clic derecho**: lo saca del fuego. Si está crudo, devuelve la pieza.
+- **Efectos** (solo a < 25 u):
+  - **chisporroteo** que crece con la cocción;
+  - **humo** suave (oscuro al quemarse);
+  - **gotas de grasa** ámbar que caen y, al llegar a las brasas, dan una **chispa** con un siseo suave (el sonido del fuego, bajito).
+
+### 6.4 La olla (sopas y guisos)
+
+- **Clic** con un ingrediente en la mano (pez, hoja, carne, baya, hueso,
+  huevo):
+  - se echa **de a uno** y se lo ve caer a la olla (0,45 s, con «plop» y salpicadura);
+  - cada uno enfría un poco (−0,15 de cocción);
+  - entran hasta 8.
+- **Revolver**: la rueda o la E. El cucharón gira y los trozos dan vueltas.
+- **Cocción** (`StewPot`, dominio):
+  - llega a 1 en ~18 s de fuego;
+  - **en su punto** de 1 a 1,4;
+  - **pasada** desde 1,9 (se quema).
+- **Se pega**:
+  - si pasan más de 7 s sin revolver, se va pegando a 0,08/s;
+  - revolver lo despega un poco;
+  - pegado ≥ 0,5 la quema.
+- **Receta**: la mayor que los ingredientes completan.
+  - Lo que sobra no la arruina, pero impide el fino.
+  - El aviso dice qué falta.
+- **Color y vapor**:
+  - el agua pasa del gris del agua al color del plato;
+  - se oscurece al pegarse o pasarse;
+  - el vapor sube con la cocción.
+- **Punto al servir** (clic con la mano vacía o sin ingrediente):
+  - crudo antes de 1 (no sirve);
+  - quemado si se pegó (≥ 0,5) o se pasó;
+  - **fino** con cocción ≤ 1,4, pegado ≤ 0,12 y sin sobrantes;
+  - si no, normal.
+
+### 6.5 Darle de comer a las criaturas
+
+- **Montado** (ave o criatura), clic con el plato: lo come la
+  **montura**.
+- **A pie**, con la compañera afuera a < 0,9 u y mirándola: lo come la
+  **compañera** (hace el gesto de comer y mira al jugador).
+- Si no, lo come el jugador.
+  - Un plato sin efecto para el jugador avisa que es para las criaturas.
+- Las monturas **no tienen hambre** (decisión del dueño).
+- `CreatureMeals` (dominio) guarda los efectos de montura y de compañera aparte del jugador:
+  - **Rapidez**:
+    - escala la carrera a pie de la montura (`FlightPhysics.runScale`);
+    - escala el impulso y la punta del ave (`boostScale`, `topSpeedScale`);
+    - escala el nado con impulso;
+    - solo mientras se va montado.
+  - **Estamina**: `CreatureMeals.mountStaminaBonus` sube N % la máxima y la recarga del Shift de la montura (`MountStamina`, `loop_criaturas.md` §4.2).
+    - Darle un plato a la montura también recarga 30 de golpe (bocado).
+    - Sin estamina, la montura anda a la rapidez normal.
+  - **Fuerza / aguante** en combate (`FightMeal`):
+    - el golpe de la criatura × (1 + fuerza);
+    - el daño que recibe × (1 − min(0,5, aguante));
+    - la de la montura si está montada, la de la compañera si no.
+- **Coop**:
+  - Las fogatas con palo u olla son **locales**: no se sincronizan.
+  - Los efectos de criatura para el combate viajan con `f6comida` {m: [montura fuerza, montura aguante, compañera fuerza, compañera aguante]}. El invitado los manda al cambiar o cada 10 s; el anfitrión los usa en la pelea.
+- Guardado: `comidas.json` {version 2, activas, criaturas {montura, compania}}.
+
+### 6.6 Trueque con los aldeanos
+
+- Cada **comerciante** suma dos ofertas que salen de su id (siempre las mismas para él), con los usos por día de §7 de `aldeas_y_liga.md`:
+  - **cosecha común** ×4–6 → una **semilla rara o épica**;
+  - **pez común** ×3–5 → **equipo de montura** (silla, alforjas, amuleto de aliento o de planeo).
+- Medio de los **vecinos y comerciantes** tienen además un **encargo de comida**:
+  - «Tráeme N truchas» (3–6 de un pez común o de una cosecha común);
+  - paga equipo de montura (pez) o una semilla rara (cosecha), más la amistad de un encargo.
+  - No reemplaza su encargo de siempre.
+- Las recetas siguen llegando de los sabios (§7 de `aldeas_y_liga.md`).
+
+### 6.7 `--foto-cocina <carpeta>`
+
+Con `--prueba`, en un llano pone una fogata y cocina con las mismas entradas del jugador:
+
+1. **Trucha en el palo**:
+   - sin girar (abajo dorada, arriba cruda);
+   - media vuelta;
+   - girando con la rueda hasta el punto;
+   - la saca fina.
+2. **Carne** que se deja quemar.
+3. **Olla**: la cuelga, echa trucha, sardina y dos hojas, revuelve hasta el vapor y sirve.
+4. **Montura**: monta una criatura de tierra, le da un guiso fino (el efecto queda en el HUD) y corre con impulso.
+
+Cada vista va a `estado.txt`. Las caras de la pieza, el punto y los FPS van a `medidas.txt`.
 
 ## 7. Objetos nuevos
 
@@ -868,11 +986,13 @@ anota en `MealBuffs.pendingMountSatiety` hasta que la fase 1 la lea).
 | `cuero`, `hueso`, `pluma`, `concha` | | material | 50 |
 | `huevo` | Huevo silvestre | comida | 20 |
 | `pez_<id>` (9) | | comida | 20 |
-| `pescado_asado`, `brocheta`, `sopa_pescador`, `guiso_cazador`, `caldo_hueso`, `tortilla` (+ `_fino`) | | comida | 10 |
+| `pescado_asado`, `brocheta`, `sopa_pescador`, `guiso_cazador`, `caldo_hueso`, `tortilla` (+ `_fino`, `_quemado`) | | comida | 10 |
+| `olla` | Olla de piedra | herramienta | 1 |
 
 Recetas nuevas: caña y trampa (pestaña Herramientas, se aprenden con la
-cuerda), platos (pestaña **Cocina**, se aprenden al tener su
-ingrediente principal: pez, carne, hueso o huevo).
+cuerda), la olla (pestaña **Cocina**, se aprende al tener pez, carne,
+hueso o huevo). Los platos ya no son recetas: se cocinan en la fogata
+(§6).
 
 ## 8. Controles
 
@@ -887,7 +1007,10 @@ ingrediente principal: pez, carne, hueso o huevo).
 | Subir buceando | mantener Espacio | mantener el de saltar |
 | Agarrar un pez buceando (con uno a mano) | E | X |
 | Revisar la trampa | E (mantener: desarmar) | X |
-| Comer un plato | clic con el plato en la mano | RT |
+| Ensartar / echar a la olla / sacar o servir | clic junto a la fogata | RT |
+| Girar el palo / revolver | rueda o E | X |
+| Quitar el palo / descolgar la olla vacía | clic derecho | B |
+| Comer o dar un plato | clic con el plato en la mano | RT |
 
 ## 9. Guardado y coop
 
@@ -956,9 +1079,16 @@ Tope de la fase 8: **≤ 15 draws más en ScenePass**, instanciado, y
 - Fauna: mismas celdas dan los mismos animales; cerca de base hay menos;
   reaparición a los 600 s; huir aleja; botín por especie.
 - Trampas: se llenan a los 240 s (480 cerca de base), se rearman.
-- Cocina: recetas con «pez» gastan primero los comunes; fino con pez
-  raro; efectos se renuevan sin sumarse; tope de 3; guardado ida y
-  vuelta.
+- Cocina (`cocina_inmersiva_test.dart`, §6): el palo cocina más la cara
+  que mira al fuego; crudo → dorándose → en su punto → quemado; sin
+  girar se quema abajo y queda crudo arriba; girando parejo sale fino
+  entre 12 y 22 s y después se quema; la olla da su receta y lo que
+  falta; revolver da fino y no revolver se pega y quema; color y vapor
+  cambian; los efectos de montura y compañera van aparte, el fino rinde
+  1,5× y el quemado 0,5×; la montura corre más rápido con el plato; la
+  fuerza y el aguante cambian el golpe y el daño en la pelea; el
+  trueque de cosecha y pesca y el encargo «tráeme N». Los platos no se
+  fabrican; solo la olla.
 - Oxígeno (§5.3): baja bajo el agua, se llena arriba en 3 s, doble con
   la sopa, no baja montado; vacío duele 4/s y no antes.
 - Boids: el cardumen no se separa de su casa; huye del nadador rápido.

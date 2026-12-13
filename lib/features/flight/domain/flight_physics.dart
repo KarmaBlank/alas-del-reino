@@ -68,6 +68,8 @@ class FlightTuning {
     this.dodgeSideways = false,
     this.chestReach = 0,
     this.swimDepth = 0,
+    this.glideSink = 0,
+    this.glideSpeed = 0,
     this.freeSwim = false,
     this.swimSpeed = 1.4,
     this.swimBoostSpeed = 2.2,
@@ -181,6 +183,12 @@ class FlightTuning {
   /// te quedas nadando en la superficie).
   final double diveMinSink;
 
+  /// Monturas de tierra con alas (`criaturas.md` §17.13): en una caída de
+  /// verdad (más que un salto, ~2,6 u) abren las alas y bajan planeando a
+  /// lo más [glideSink] u/s, hacia [glideSpeed] u/s adelante. Con W
+  /// bajan más rápido. 0: no planea.
+  final double glideSink, glideSpeed;
+
   /// Rapidez a la que tiende el buceo, el freno del agua y el tope.
   final double swimCruise, waterDrag, waterMaxSpeed;
 
@@ -289,6 +297,10 @@ class FlightPhysics {
   /// Plumas de luz (`coop_loop.md` §5): cuánto rinde el impulso y cuánto
   /// sube la rapidez máxima con impulso (1 = sin plumas).
   double boostScale = 1, topSpeedScale = 1;
+
+  /// La comida de la montura (`pesca_y_cocina.md` §6.5): × la carrera y
+  /// el nado con boost (1 sin efecto).
+  double runScale = 1;
   final FlightTuning tuning;
 
   /// Clima (`clima.md` §10.9), lo pone el juego cada cuadro:
@@ -427,12 +439,14 @@ class FlightPhysics {
         _yaw(s, angle.clamp(-most, most));
         // Mientras gira mucho, avanza menos (no patina de lado).
         final facing = math.max(0.0, math.cos(angle));
-        target = amount * facing * (input.boost ? t.runSpeed : t.walkSpeed);
+        target = amount *
+            facing *
+            (input.boost ? t.runSpeed * runScale : t.walkSpeed);
       }
     } else {
       _yaw(s, input.turn * t.groundTurnRate * dt);
       target = input.pitch >= 0
-          ? input.pitch * (input.boost ? t.runSpeed : t.walkSpeed)
+          ? input.pitch * (input.boost ? t.runSpeed * runScale : t.walkSpeed)
           : input.pitch * t.walkSpeed * 0.6;
     }
     if (mom && target > 0 && !s.inWater) {
@@ -771,10 +785,16 @@ class FlightPhysics {
     // apretada se iba de cabeza (y la cámara miraba al suelo). Un salto o
     // un escalón nunca pasan de ~[jumpLift] de bajada.
     final falling = -s.climb > t.diveFromSink;
-    final dive = falling && input.pitch > 0.3;
-    final brake = falling && input.pitch < -0.3;
+    // Con alas (§17.13): pasada la bajada de un salto, planea hasta el
+    // suelo (`hop` se apaga al empezar a caer de verdad y no vuelve).
+    if (falling) s.hop = false;
+    final glide = t.glideSink > 0 && !s.hop;
+    final dive = !glide && falling && input.pitch > 0.3;
+    final brake = !glide && falling && input.pitch < -0.3;
     s.updraft = 0;
-    final terminal = dive
+    final terminal = glide
+        ? t.glideSink * (input.pitch > 0.3 ? 2.5 : 1)
+        : dive
         ? t.diveTerminal
         : (brake ? t.brakeTerminal : t.skydiveTerminal);
     // Gravedad contra el aire (arrastre ∝ v²): se llega solo a la
@@ -786,11 +806,15 @@ class FlightPhysics {
     s.climb += accel * dt;
     // Saltando o bajando un escalón a pie, casi toda la rapidez se
     // conserva (§ «Momentum a pie»); la caída de verdad frena como antes.
-    if (falling) s.hop = false;
     final hop = t.footMomentum && s.hop;
-    s.speed += -s.speed *
-        (dive ? 0.15 : (hop ? FootMomentum.hopDrag : t.fallDrag)) *
-        dt;
+    if (glide) {
+      // Planeando, las alas llevan hacia adelante.
+      s.speed += (t.glideSpeed - s.speed) * _ease(1.5, dt);
+    } else {
+      s.speed += -s.speed *
+          (dive ? 0.15 : (hop ? FootMomentum.hopDrag : t.fallDrag)) *
+          dt;
+    }
     if (t.footMomentum) {
       s.drift.scale(math.exp(-(hop ? 0.8 : t.fallDrag) * dt));
     }
@@ -945,7 +969,8 @@ class FlightPhysics {
     final w = input.walk;
     final moving = w != null && w.length2 > 0.0025;
     if (moving) {
-      want.addScaled(w, input.boost ? t.swimBoostSpeed : t.swimSpeed);
+      want.addScaled(
+          w, input.boost ? t.swimBoostSpeed * runScale : t.swimSpeed);
     }
     var vertical = 0.0;
     if (input.descend) vertical -= t.swimVertical;

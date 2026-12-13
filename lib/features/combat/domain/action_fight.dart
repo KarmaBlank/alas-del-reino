@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:vector_math/vector_math.dart';
 
+import '../../cooking/domain/cooking.dart';
 import '../../creatures/domain/creature_family.dart';
 import 'body_contact.dart';
 import 'combatant.dart';
@@ -482,6 +483,14 @@ class ActionFight {
 
   final Map<String, Fighter> fighters = {};
   final Map<String, FightPlayer> players = {};
+
+  /// Lo que comieron las criaturas de cada jugador (`pesca_y_cocina.md`
+  /// §6.5): ataque y aguante, por dueño. Vale en cualquier pelea que
+  /// surja mientras dure; lo pone el controlador (y el coop, `f6comida`).
+  Map<String, FightMeal> meals = {};
+
+  FightMeal _mealOf(Fighter f) =>
+      f.wild ? FightMeal.none : (meals[f.owner] ?? FightMeal.none);
   final List<FightEvent> events = [];
   FightResult? result;
   double time = 0;
@@ -740,6 +749,8 @@ class ActionFight {
   /// Quita [amount] de aguante a [f]; suma atención a [source].
   void _damage(Fighter f, double amount, {required String source}) {
     if (f.tired || amount <= 0) return;
+    // La comida le da aguante (`pesca_y_cocina.md` §6.5).
+    amount *= _mealOf(f).takenScale(ridden: f.ridden);
     // Montada, el jinete la cubre (§9.2): una parte, con tope por golpe.
     if (!f.wild && f.ridden) {
       amount = MountGuard.taken(amount, f.c.maxHp.toDouble());
@@ -960,6 +971,7 @@ class ActionFight {
     }
     if (to.broken > 0 || to.stagger > 0) mult *= 1.5;
     if (from.vigor > 0) mult *= Spells.vigorDamage;
+    mult *= _mealOf(from).damageScale(ridden: from.ridden);
     if (reaction == Reaction.storm || reaction == Reaction.bake) mult *= 1.5;
     final p = (t?.power ?? 1) * power;
     final dmg = math

@@ -60,6 +60,9 @@ enum SfxKind {
   fishPlop,
   // La doma (`criaturas.md` §17.10.2): sube un corazón, dos notas suaves.
   heartUp,
+  // Nadar (§10.11): una brazada, un murmullo grave y lento. El tono
+  // baja con el tamaño (una montura grande, más grave; no más fuerte).
+  swim,
 }
 
 /// Un efecto para el isolate (se manda como lista).

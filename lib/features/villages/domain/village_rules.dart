@@ -152,8 +152,10 @@ class VillageRules {
   }
 
   /// Estado del encargo de [who] (offered si no lo aceptó todavía).
-  static QuestStatus questStatus(Villager who, VillageProgress p) {
-    final q = who.quest;
+  /// [quest]: otro encargo suyo (el de comida, `pesca_y_cocina.md` §6.6).
+  static QuestStatus questStatus(Villager who, VillageProgress p,
+      {QuestDef? quest}) {
+    final q = quest ?? who.quest;
     if (q == null) return QuestStatus.done;
     return p.quests[q.id] ?? QuestStatus.offered;
   }
@@ -168,8 +170,8 @@ class VillageRules {
     return 'Quiero ver una criatura de la familia ${q.family}';
   }
 
-  static void accept(Villager who, VillageProgress p) {
-    final q = who.quest;
+  static void accept(Villager who, VillageProgress p, {QuestDef? quest}) {
+    final q = quest ?? who.quest;
     if (q == null || p.quests.containsKey(q.id)) return;
     p.quests[q.id] = QuestStatus.accepted;
   }
@@ -181,9 +183,10 @@ class VillageRules {
     Villager who,
     VillageProgress p,
     Inventory inv,
-    (int, String)? companion,
-  ) {
-    final q = who.quest;
+    (int, String)? companion, {
+    QuestDef? quest,
+  }) {
+    final q = quest ?? who.quest;
     if (q == null || p.quests[q.id] != QuestStatus.accepted) return null;
     if (q.isShow) {
       if (companion == null) return null;
