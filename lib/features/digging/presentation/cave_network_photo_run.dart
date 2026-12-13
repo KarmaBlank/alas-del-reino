@@ -17,6 +17,11 @@ class _NetworkPhotoRun {
   /// Si se pidió esta prueba en vez de la de la caverna.
   static final wanted = Platform.environment['ALAS_FOTO_RED'] == '1';
 
+  /// `ALAS_FOTO_LLUVIA=1` (con `WL_CLIMA=lluvia`, `clima.md` §10.11): solo
+  /// la boca desde afuera y desde adentro del túnel, mirando la lluvia de
+  /// afuera.
+  static final rainShots = Platform.environment['ALAS_FOTO_LLUVIA'] == '1';
+
   double _clock = 0, _at = 0;
   int _phase = 0, _trips = 0, _shot = 0;
   bool _hooked = false;
@@ -115,6 +120,8 @@ class _NetworkPhotoRun {
         if (t > wait && t - dt <= wait) {
           _lines.add('       Luces locales en ${s.name}: '
               '${CampController.live?.localLightsLine}');
+          _lines.add('       ${s.name}: ${c.game.fps.value.toStringAsFixed(0)} '
+              'FPS · techos de lluvia ${ShelterUniforms.takeCost()}');
           _write('estado.txt', s.name);
         }
         if (t > wait + 1.5) {
@@ -203,6 +210,36 @@ class _NetworkPhotoRun {
         above: e - inward * 6 - side * 2,
         hour: 11,
       ));
+    }
+
+    // Lluvia (§10.11): desde adentro del túnel, a ~2 u de la boca, con
+    // roca encima, mirando afuera.
+    if (rainShots) {
+      final e = cave.entrances.first;
+      final i = nearest(e);
+      final up = e.normalized();
+      for (var k = i + 1; k < ops.length; k++) {
+        final o = ops[k];
+        final eye = o.center - up * (o.radius * 0.25);
+        final roof = c.surfaceAt(eye.normalized()) - eye.length;
+        // Cerca de la boca: la caja de gotas mide 3,5 u de radio y se
+        // apaga desde 2,5 u; más lejos no se vería la cortina de afuera.
+        if (eye.distanceTo(e) < 1.0 || roof < 0.7) continue;
+        final out = flat(e - eye, up)..normalize();
+        _lines.add('       Lluvia: la cámara a '
+            '${eye.distanceTo(e).toStringAsFixed(1)} u de la boca, con '
+            '${roof.toStringAsFixed(1)} u de roca encima');
+        _plan.add((
+          name: 'lluvia_tunel_boca',
+          eye: eye,
+          look: e + out * 2.0 - up * 0.1,
+          lamp: eye + up * 0.25,
+          above: surface(o.center),
+          hour: 11,
+        ));
+        break;
+      }
+      return;
     }
 
     bool farFromHalls(DigOp o, double gap) => cave.halls

@@ -7,6 +7,8 @@ import 'package:vector_math/vector_math.dart' as vm;
 
 import '../../flight/domain/flight_state.dart';
 import '../../player/domain/traveler_body.dart';
+import '../../weather/domain/rain_shelter.dart';
+import '../../weather/presentation/shelter_uniforms.dart';
 import '../../world/presentation/world_game.dart';
 import '../data/folk_records.dart';
 import '../domain/folk_house.dart';
@@ -39,7 +41,20 @@ class PuebloPhoto {
   final List<double> _ms = [];
   final List<double> _fps = [];
 
-  static const _shots = [
+  /// `ALAS_FOTO_LLUVIA=1` (con `WL_CLIMA=lluvia`, `clima.md` §10.11): al
+  /// aire libre, desde adentro de la casa mirando por la puerta, y adentro
+  /// en 3.ª persona; de día.
+  static final _rain = Platform.environment['ALAS_FOTO_LLUVIA'] == '1';
+
+  static List<String> get _shots => _rain ? _rainShots : _townShots;
+
+  static const _rainShots = [
+    'lluvia_aire_libre',
+    'lluvia_casa_puerta',
+    'lluvia_casa_3a',
+  ];
+
+  static const _townShots = [
     'pueblo_lejos',
     'plaza',
     'puerta_abriendose',
@@ -176,6 +191,31 @@ class PuebloPhoto {
     final hs = plan.house!;
     vm.Vector3 world(double x, double z, double h) => f.toWorld(x, z, h);
     switch (name) {
+      case 'lluvia_aire_libre':
+        // Afuera, frente a la casa (la lluvia al aire, para comparar).
+        // Al salir por la puerta, mirando afuera (el mismo lugar que mira
+        // lluvia_casa_puerta).
+        final o = hs.outside;
+        _standAt(f.toWorld(o.x, o.z - 1.0, o.h));
+        _eye = world(o.x, o.z - 1.0, 0.45);
+        _look = world(o.x, o.z - 4.5, 0.3);
+      case 'lluvia_casa_puerta':
+        // Adentro, pasada la puerta, mirando afuera por ella.
+        FolkTowns.doorTime = 0.45;
+        final t = hs.threshold, o = hs.outside;
+        _standAt(f.toWorld(t.x, t.z + 0.55, 0));
+        _eye = world(t.x, t.z + 0.75, 0.42);
+        _look = world(o.x, o.z - 2.5, 0.3);
+      case 'lluvia_casa_3a':
+        _eye = _look = null;
+        game.followOverride(null, null, 0);
+        game.firstPersonView = false;
+        final st = hs.stand;
+        _standAt(f.toWorld(st.x, st.z - 0.1, 0));
+        final rider = game.localState.rider;
+        final toDoor = world(hs.threshold.x, hs.threshold.z, 0) -
+            world(st.x, st.z, 0);
+        if (toDoor.length2 > 1e-6) rider.forward.setFrom(toDoor.normalized());
       case 'pueblo_lejos':
         final (e1, e2) = v.basis;
         final up = v.direction;
@@ -262,10 +302,24 @@ class PuebloPhoto {
         '${avg.toStringAsFixed(2)} ms (peor '
         '${ms.isEmpty ? 0 : ms.last.toStringAsFixed(1)}) · casas cargadas '
         '${villages.folk.housesLoaded} · mallas ${villages.folk.liveMeshes} · '
-        'hora ${game.hour.value.toStringAsFixed(1)}');
+        'hora ${game.hour.value.toStringAsFixed(1)} · techos de lluvia '
+        '${ShelterUniforms.takeCost()}${_rainLine()}');
     _ms.clear();
     _fps.clear();
     _write('estado.txt', name);
+  }
+
+  /// La lluvia y el mapa de techos ahora (para las fotos de §10.11).
+  String _rainLine() {
+    final w = game.weather;
+    if (w == null) return '';
+    final sh = w.shelterUniforms.shelter;
+    final cam = game.cameraPosition;
+    final roofs = sh.map.where((v) => v > RainShelter.encode(0)).length;
+    return ' · lluvia ${w.now.rain.toStringAsFixed(2)} · techo sobre la '
+        'cámara ${w.shelterUniforms.cameraCover.toStringAsFixed(2)} · '
+        'columnas con techo $roofs/${sh.map.length} · gota 1 u arriba '
+        '${sh.openAt(cam + cam.normalized()).toStringAsFixed(2)}';
   }
 
   String? _said;
