@@ -166,7 +166,20 @@ void main() {
   test('casas en ladera: zócalo hundido y escalones (§14.11)', () {
     var stepped = 0;
     for (final v in world.villages) {
-      for (final b in v.buildings.where((b) => b.kind == BuildingKind.house)) {
+      // Las casas de piezas se asientan como un plano del jugador (§16.1,
+      // `folk_house_test.dart`): su escalera de entrada cuenta aquí.
+      final pieceBuilt = {
+        for (final p in v.plans)
+          if (p.house != null) p.building: p,
+      };
+      for (final (i, b) in v.buildings.indexed) {
+        if (b.kind != BuildingKind.house) continue;
+        if (pieceBuilt[i] case final plan?) {
+          if (plan.pieces.any((x) => x.type == 'escalera' && x.h < 0)) {
+            stepped++;
+          }
+          continue;
+        }
         expect(b.door, lessThanOrEqualTo(b.floor + 1e-9));
         expect(b.floor - b.base, greaterThanOrEqualTo(0.35 * v.scale - 1e-9));
         final s = b.scaledDown(v.scale);
@@ -264,7 +277,9 @@ void main() {
     expect(pose.visible, isTrue);
     expect(pose.moving, isTrue, reason: 'da vueltas a la plaza');
     Routine.pose(watch, 13, sph, pose); // a mediodía duerme
-    expect(pose.visible, isFalse);
+    // En su casa de piezas se lo ve adentro (§16.6).
+    expect(pose.visible, watch.indoors);
+    expect(pose.u, closeTo(watch.home.x, 1e-4));
     final worker = town.people.firstWhere(
       (p) => p.role == VillagerRole.neighbor && !p.night,
     );

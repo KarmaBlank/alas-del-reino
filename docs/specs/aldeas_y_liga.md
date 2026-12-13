@@ -785,3 +785,165 @@ vertical del planeta); el desnivel lo tapa la piedra:
 - Foto: `--foto-casas <carpeta>` busca el asentamiento cercano con más
   desnivel bajo 3 casas y saca cada una de frente y de lado, con FPS y
   raster en `medidas.txt`.
+
+## 16. Pueblos de verdad y casas con interior (pedido del dueño 2026-12-13, puntos 9 y 18; Borrador hasta que vea las fotos)
+
+Pedido (`docs/TABLERO.md`, lista del 2026-12-13):
+
+- **9**: los pueblos ya se generan bien; ahora se rehacen para que se
+  vean como pueblos de verdad: calles, plaza, un pozo en el centro,
+  huertas; vivos y acogedores, estilo Ghibli/Europa, bien apoyados en el
+  terreno (nada flota ni se entierra).
+- **18**: casas de los aldeanos en las que se entra como en Minecraft,
+  **armadas con las mismas piezas del sistema de construcción**
+  (`construccion.md` §5). «Nada de modelos aparte». Puerta que se abre;
+  adentro lecho, mesa, cofre y luz cálida; el aldeano entra y sale
+  según la hora.
+
+### 16.1 La casa (`FolkHouses`, `villages/domain/folk_house.dart`, Dart puro)
+
+- Cada edificio `house` de un asentamiento con gente (aldea, ciudad de
+  la liga, caserío, pueblo y ciudad) es un **plano de piezas** del
+  catálogo de construcción (`Pieces.all`, sin piezas nuevas) en el marco
+  de la casa (`BaseFrame`, vertical como las obras del jugador). El
+  lecho de paja (`Items.lecho`) es el del campamento.
+- **Medidas** en celdas de la grilla (0,7 u, nivel 0,735 u): **fondo 2**
+  (el techo a dos aguas es de una celda por faldón, §9.1 de
+  construcción) y **ancho 3, 4 o 5**. Las casas de pueblo y ciudad de
+  ancho 4 tienen a veces (35 %) **dos pisos**: escalera adentro, piso
+  alto de tablas y el techo encima.
+- **Frente**: la pared del lado de la calle (o de la plaza) lleva la
+  puerta al medio (ancho impar) o en la segunda celda (par) y ventanas;
+  atrás, ventanas alternadas con pared; los costados son hastiales.
+- **Estilo por cultura** (pares de pared y techo que ya existen):
+
+  | Estilo | Pared, ventana, puerta | Hastial y techo | Suelo | Culturas (techo de la cultura) |
+  |---|---|---|---|---|
+  | Madera | pared, ventana, puerta | hastial de madera, techo de paja | suelo de madera | a dos aguas, cadera, pagoda, palafito |
+  | Ladrillo | pared y ventana de ladrillo, puerta | hastial de ladrillo, tejas | suelo de ladrillo | cúpula |
+  | Sillar | pared y ventana de sillar, puerta | hastial de ladrillo, tejas | suelo de sillar | plano |
+  | Adobe | pared de adobe, ventana y puerta redondas | hastial de madera, techo de paja | suelo de madera | cono |
+
+  Una de cada cinco casas toma el estilo vecino (Madera ↔ Ladrillo,
+  Sillar ↔ Adobe): el pueblo no sale todo igual.
+- **Adentro**, contra la pared del fondo (la entrada y una celda junto a
+  ella quedan libres para pasar):
+  - el **lecho de paja** (× 2,45: mide 0,59 u, del tamaño del viajero);
+  - **mesa** y **banco**;
+  - **cofre**;
+  - **farol** en un rincón: de noche alumbra con **luz de verdad**
+    (§16.5).
+  En la casa de dos pisos el lecho y el farol van arriba y la mesa,
+  abajo.
+- **Asiento en el terreno**: el mismo de los planos del jugador
+  (`PlanSeat`, construcción §9.2): el piso va 0,02 u sobre el punto más
+  alto de la huella (nada lo atraviesa); bajo cada celda donde el suelo
+  queda más de 0,12 u abajo, **cimiento** de bloques de piedra hasta el
+  terreno; si la puerta queda más de 0,15 u sobre el suelo de afuera,
+  **escalera** de entrada (con cimiento). Si pide más de 2 bloques, la
+  casa no va ahí y el planificador prueba otro lugar.
+- **Determinismo**: todo sale de la semilla (un generador propio por
+  casa, `seed × 7919 + aldea × 104729 + casa`); no se guarda nada.
+
+### 16.2 El pueblo (`VillagePlanner._layout`)
+
+- Las casas usan las medidas de la grilla (ancho = celdas × 0,7, fondo
+  1,4 u) y miran a la calle o a la plaza como antes.
+- **Plaza del pozo** en el centro de caseríos, pueblos y ciudades: el
+  plano «Plaza del pozo» de construcción (losas, pozo de muro bajo,
+  cuatro columnas, faroles y bancos), asentado igual que una casa. La
+  pieza de la cultura (tótem, obelisco, menhir) queda en las aldeas de
+  la liga.
+- La plaza no se asienta con `PlanSeat`: cada pieza apoya en su propio
+  suelo (el borde del pozo en el más bajo de sus puntas, hundido 0,03 u),
+  así no flota en las lomas.
+- **Faroles** a lo largo de las calles, cada ~6 u, alternando los lados.
+- **Huertas** con **valla de tablas** (con portón) alrededor, en los
+  caseríos (1–2) y en los pueblos (1–2, detrás de las casas). Sus
+  vecinos trabajan ahí.
+- Calles, mercado, sabio, torres y muralla, como en §14.10. Entre casa y
+  casa de una calle queda un pasillo de 0,3–0,6 × k (0,7–1,5 u): cada
+  casa se lee sola, nada de hileras pegadas.
+- Adentro de la planta de cada casa no crece pasto (se esconden las
+  teselas de hierba cuyo centro cae en la planta + 0,25 u).
+
+### 16.3 La puerta
+
+- Es la `puerta` (o `puerta_redonda`) de construcción, con su hoja
+  (§7.3 de construcción). Se **abre sola** cuando el viajero o un
+  aldeano llega a menos de 1,1 u del umbral y se cierra cuando no queda
+  nadie: gira hacia adentro en 0,45 s con aceleración suave.
+- Cerrada, la hoja choca (las mismas cápsulas de `PieceRecords.solids`).
+
+### 16.4 Choques, pisos y cámara
+
+- Las piezas de las casas (y de la plaza y las vallas) a menos de 40 u
+  del viajero chocan como las de una obra: `PieceRecords.solids` en
+  `flightWorld.obstacles` (paredes, marcos de puerta, hoja cerrada,
+  muebles, cimiento).
+- El piso de adentro (y la escalera de entrada y la de dos pisos) se
+  pisa con `WalkSurfaces` (`flightWorld.floors`), con el golpe de
+  cabeza contra el techo al saltar, como en las obras.
+- **Cámara**: no atraviesa paredes (ya mira `obstaclePush`) ni el techo:
+  el volumen entre el alto de pared y la cumbrera de cada casa cercana
+  es sólido para la cámara (`flightWorld.cameraSolids`). En 3.ª persona
+  adentro, la cámara se acerca al viajero.
+- Mesa, banco y cofre chocan como en construcción; el farol y el lecho
+  no (se pasa por encima del lecho).
+
+### 16.5 Luz cálida
+
+- De noche (y al atardecer) el farol de cada casa a menos de 60 u pide
+  una **luz de verdad** (`LocalLightPicker`, `lighting.md`): naranja
+  cálido (1, 0,66, 0,34), alcance 3,5 u, intensidad 2,2 con un parpadeo
+  suave; entra y sale con el fundido de 0,5 s del elector. Los faroles
+  de la calle piden la suya (alcance 5 u, intensidad 2,6). El elector se
+  queda con las mejores según la calidad (4, 8 o 12).
+- La pieza del farol, de noche, se aclara × 1,5 (como en las obras).
+- Las ventanas brillan de noche como antes (cuadros cálidos detrás del
+  vidrio), así el pueblo se ve habitado de lejos.
+
+### 16.6 El aldeano entra y sale
+
+- Su casa (`Villager.home`) es un punto **adentro**, junto al lecho. Sus
+  caminos pasan por la puerta: casa → umbral → afuera → trabajo a la
+  mañana; plaza → afuera → umbral → adentro a la noche
+  (`Villager.indoors`).
+- Adentro **se sigue viendo** (antes desaparecía en su casa): se lo ve
+  por la puerta y las ventanas, de pie junto al lecho.
+- Las horas son las de §6 (`Routine`); la puerta se abre a su paso.
+
+### 16.7 Dibujo y presupuesto
+
+- Las piezas se dibujan con sus mallas de construcción en una capa
+  instanciada propia (`FolkHouseView`, el material `scenery.fmat`
+  enganchado a la luz del mundo): **dos niveles** (la pieza entera y su
+  malla simple de ≤ 12 triángulos, `PieceMeshes.lod`) que se funden
+  entre 60 y 80 u de la cámara; sombra solo el nivel cercano.
+- Las casas a más de 150 u cargan solo el nivel simple. Cada
+  asentamiento se desvanece entre su alcance − 200 u y su alcance.
+  Todo entra con el fundido de 0,5 s del material: nada aparece de golpe.
+- Un dibujo por tipo de pieza y nivel (no por casa): un pueblo usa
+  ~25 tipos.
+- Meta: 60 FPS en Baja con un pueblo de 14 casas a la vista (medido en
+  release, en `medidas.txt` de la foto).
+
+### 16.8 Pruebas (`test/features/villages/folk_house_test.dart`)
+
+- Toda pieza de una casa es de `Pieces.all` (o el lecho).
+- No flota ni se entierra: en lomas de hasta 0,35, el piso queda sobre
+  el terreno en toda la huella y cada celda del piso que queda más de
+  0,12 u sobre el suelo tiene cimiento hasta él.
+- Se entra sin trabarse: con la física de verdad (`probeWalk`) el
+  viajero camina desde la calle, sube la escalera de entrada si la hay,
+  cruza la puerta abierta y llega al lecho; con la puerta cerrada no
+  pasa.
+- La hoja abierta queda adentro de la casa.
+- El mismo plano y la misma semilla dan las mismas casas.
+
+### 16.9 Fotos (`--foto-pueblo <carpeta>`)
+
+Busca el pueblo más cercano con casas y saca: el pueblo de lejos, la
+plaza, una puerta abriéndose, el interior en 1.ª y en 3.ª persona y un
+aldeano entrando a su casa al anochecer. Anota FPS y raster en
+`medidas.txt`.
