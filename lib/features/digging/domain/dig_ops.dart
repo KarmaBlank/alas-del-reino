@@ -253,7 +253,10 @@ class DigOps {
   /// de las bocas (las únicas que llegan a la hierba).
   final List<DigOp> _natural = [];
   final Set<DigOp> _naturalSet = {}, _open = {};
-  final Map<int, List<int>> _naturalByChunk = {};
+  /// Trozo → índices de las cuevas que lo tocan, por partes (una por red,
+  /// `picar.md` §16): (dónde empieza en [_natural], su índice). Las redes
+  /// llegan indexadas del isolate y se usan tal cual.
+  final List<({int start, Map<int, List<int>> chunks})> _naturalParts = [];
 
   /// Sube con cada cambio (para cachés).
   int version = 0;
@@ -273,8 +276,12 @@ class DigOps {
   bool isOpen(DigOp op) => _open.contains(op);
 
   /// Reemplaza las de las cuevas (§13): [ops] en orden y, de ellas, las
-  /// que abren el suelo ([open]).
-  void setNatural(Iterable<DigOp> ops, {Set<DigOp> open = const {}}) {
+  /// que abren el suelo ([open]). [parts], si viene, es el índice por
+  /// trozo de cada tramo de [ops] (una red de cuevas cada uno, armado fuera
+  /// del hilo del juego, [indexByChunk]); si no, se arma aquí.
+  void setNatural(Iterable<DigOp> ops,
+      {Set<DigOp> open = const {},
+      List<({int start, Map<int, List<int>> chunks})>? parts}) {
     _natural
       ..clear()
       ..addAll(ops);
@@ -284,11 +291,11 @@ class DigOps {
     _open
       ..clear()
       ..addAll(open.where(_naturalSet.contains));
-    _naturalByChunk.clear();
-    for (var i = 0; i < _natural.length; i++) {
-      for (final k in touched(_natural[i])) {
-        (_naturalByChunk[k] ??= []).add(i);
-      }
+    _naturalParts.clear();
+    if (parts != null) {
+      _naturalParts.addAll(parts);
+    } else if (_natural.isNotEmpty) {
+      _naturalParts.add((start: 0, chunks: indexByChunk(_natural)));
     }
     version++;
   }
@@ -360,14 +367,25 @@ class DigOps {
     return chunksNear(VoxelGrid.columnAt(c / len), _reach(op) + margin);
   }
 
+  /// Trozo → índices (en [ops]) de las que lo tocan.
+  Map<int, List<int>> indexByChunk(List<DigOp> ops) {
+    final out = <int, List<int>>{};
+    for (var i = 0; i < ops.length; i++) {
+      for (final k in touched(ops[i])) {
+        (out[k] ??= []).add(i);
+      }
+    }
+    return out;
+  }
+
   /// Las operaciones (en orden) que cambian la densidad en el trozo
   /// [chunk].
   List<DigOp> opsFor(int chunk) {
-    final nat = _naturalByChunk[chunk];
     final idx = _byChunk[chunk];
     return [
-      if (nat != null)
-        for (final i in nat) _natural[i],
+      for (final p in _naturalParts)
+        if (p.chunks[chunk] case final nat?)
+          for (final i in nat) _natural[p.start + i],
       if (idx != null)
         for (final i in idx) _done[i],
       for (final p in _pending)
@@ -377,7 +395,7 @@ class DigOps {
 
   /// Trozos con alguna operación (numerada o pendiente).
   Set<int> get chunks => {
-        ..._naturalByChunk.keys,
+        for (final p in _naturalParts) ...p.chunks.keys,
         ..._byChunk.keys,
         for (final p in _pending) ...touched(p.$2),
       };
@@ -436,7 +454,7 @@ class DigOps {
     _natural.clear();
     _naturalSet.clear();
     _open.clear();
-    _naturalByChunk.clear();
+    _naturalParts.clear();
     version++;
   }
 

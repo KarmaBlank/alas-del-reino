@@ -539,6 +539,11 @@ o «falla» en cada línea.
 
 ## 13. Cuevas (2026-12-10)
 
+> **Reemplazada en la forma por §16 (2026-12-13):** cada región trae ahora
+> una red de túneles, no un gusano suelto. Lo que sigue vale para cómo se
+> dibujan, se chocan y se pican (operaciones naturales de la semilla, sin
+> guardar ni mandar); «Dónde» y «Forma» quedan como historia.
+
 El dueño: «cavar dentro de las cuevas voxel». Las cuevas son
 **operaciones de pico que salen de la semilla** (`DigCaves`,
 `dig_caves.dart`), no un campo de densidad aparte: un gusano de esferas
@@ -916,3 +921,109 @@ La sala del fondo de cada cueva (§13) es una **caverna**:
   (`picar_abajo`). Mide los cuadros con reloj real al entrar (12 s),
   quieto (3 s) y al cavar: media, peor y cuántos pasan 17,2 ms. Escribe lo
   medido en `foto_cueva.txt`.
+
+## 16. Red de cuevas (2026-12-13)
+
+El dueño (punto 8 de su lista): «una red de cuevas debajo del terreno:
+túneles que serpentean, cámaras grandes, bifurcaciones, entradas
+naturales en laderas y algún pozo vertical. Nada de cuevas sueltas
+aisladas». Sigue siendo lo de §13: operaciones [DigOpKind.carve] que
+salen de la semilla (`DigCaves.caveOf`, `dig_caves.dart`), armadas en un
+isolate (`buildDigCaves`) para las regiones a menos de `caveRange` u, sin
+guardar ni mandar. Cambia la forma.
+
+### 16.1 La red de una región
+
+En cada región (48 × 48 por cara), con probabilidad `networkChance` 0,9:
+
+- **Centro.** La caverna principal va bajo el punto más alto de 8 cerca
+  del medio de la región (suelo > mar + 9 u). Las cavernas se ajustan al
+  lugar (`fitHall`): se prueba el ancho buscado y se achica hasta que el
+  techo quede bajo roca y el piso sobre la roca dura; si no cabe ni la
+  más chica, la sala vieja (1,7 R).
+- **Bocas.** 1 o 2 (0,55 de dos): la ladera más empinada de 10 puntos a
+  45–115 u del centro, con el suelo a mar + 1,35 R o más. De la boca sale
+  un **gusano guiado** hasta la puerta de la caverna. Si no llega (la
+  tierra baja del todo al mar), se borra entero: nada de cuevas sueltas.
+- **Túneles laterales.** 2–3, de 45–90 u, a cavernas menores (3,5–5,5 u
+  de ancho buscado). Salen desde adentro de la caverna principal (a 0,35
+  del ancho de la puerta), así quedan unidos.
+- **Bifurcaciones.** 0,65 de cada lateral abre un ramal desde su mitad:
+  0,4 cierra un anillo hasta la caverna siguiente, el resto es un callejón
+  (a veces con una salita de 3 u). Cada bifurcación queda anotada
+  (`junctions`: dónde, rumbo del principal, rumbo del ramal).
+- **Enlaces con las vecinas.** Con 0,4 por borde (simétrico, mismo
+  punto de los dos lados, `linkPoint`; solo dentro de la misma cara) un
+  túnel de radio 1,5 llega a un punto del borde a 5 u bajo el suelo: dos
+  regiones vecinas que lo sacan se juntan ahí.
+- **Pozo vertical.** 0,7 (y siempre, si ninguna boca llegó): desde una
+  caverna sube un tiro de radio 1,0–1,3 u hasta asomar al aire. Por ahí
+  entra **un rayo de sol** (§16.3).
+- Sin bocas ni pozo, no hay red.
+
+### 16.2 El gusano guiado
+
+Pasos de 0,75 R. El rumbo gira hacia la meta (0,15 del ángulo) más un
+vagar suave (ruido que se acumula, 0,8 de memoria), y el vagar se calma
+al llegar (a menos de 25 u). El radio respira (0,85–1,0 R). La hondura va
+hacia la de la meta, como mucho 0,45 del paso por paso. Nunca bajo la
+roca dura (12 u bajo el suelo natural), ni bajo el mar + `seaGap`, ni con
+el techo a menos de 1,5 R del suelo (salvo los primeros pasos de una
+boca). Si salta más de 1,2 pasos se rellena el hueco. A 5 u de la meta va
+derecho. Abandona tras `largo/paso × 2,5 + 30` pasos. En tierra baja
+(suelo < mar + seaGap + 2,5 R) se corta: la red no se mete bajo el mar.
+
+### 16.3 Lo que se ve
+
+- **Hongos que alumbran en las cavernas.** `CaveGlow` pone en cada
+  caverna 3–5 grupos de 3 hongos a 0,3–0,75 del ancho, fuera de la poza y
+  de lo picado. `GlowLights` los vuelve luces reales (4, 8 o 12 según la
+  calidad, con fundido, §15.3).
+- **Charcos.** Las pozas de §15.3, en cada caverna aplanada.
+- **Rayo de sol por el pozo** (`CavernView`): un cilindro cálido sin
+  tapas (`beam.fmat`, alfa 0,07: más se ve como una columna de niebla)
+  del pie del pozo hasta arriba, y una luz cálida de 3,2 (alcance 6 u) en
+  el pie, por la luz del día. Se arma a menos de 60 u y se suelta más
+  lejos con fundido del ancho (nada aparece de golpe).
+- **Menas en las paredes:** como §15.3 (puntos aislados); no reaparecen
+  (son operaciones como cualquier otra).
+
+### 16.4 Rendimiento
+
+Una red son ~700 esferas (hasta ~1700). Para que el hilo del juego no
+lo note:
+
+- **El índice por trozo se arma en el isolate** (`DigOps.indexByChunk`,
+  `DigCave.byChunk`) y `setNatural(…, parts:)` lo usa tal cual: poner las
+  cuevas bajó de ~16 ms a ~1 ms.
+- **`CaveGlow.plants` es incremental:** guarda las plantas por esfera
+  (`_memo`) y solo calcula las nuevas, con una grilla de 4 u para los
+  huecos (antes era N², 42 ms).
+- **Trozos:** `DigOps.chunks` arma el conjunto entero, así que se pide una
+  vez por pasada; y de los trozos pendientes se toman los 2 más cercanos
+  sin ordenar todos (el centro de cada trozo se guarda). Esto sacaba
+  50–80 ms por cuadro tras cada salto de cámara.
+- Medido en release (calidad alta, fotos con saltos de cámara cada 7 s):
+  59,4 FPS de media, peor build 50–57 ms en 4–7 de ~3000 cuadros (justo
+  al saltar). Caminando no hay saltos.
+
+### 16.5 Pruebas
+
+`test/features/digging/cuevas_test.dart`: hay redes en ~0,9 de las
+regiones; cada red está **conectada** (unión de esferas que se tocan);
+bocas y pozos **llegan a la superficie**; hay cavernas anchas,
+bifurcaciones, pozos y túneles largos; dos vecinas se juntan en el mismo
+punto del borde; es **determinista** (misma semilla, mismas esferas); en
+terreno real (semilla 42) ninguna red partida, nada bajo la roca dura ni
+bajo el mar. `cavernas_test.dart`: cada caverna tiene grupos de hongos que
+alumbran.
+
+### 16.6 Fotos: `ALAS_FOTO_RED=1` con `--foto-cueva <carpeta>`
+
+`_NetworkPhotoRun` (`cave_network_photo_run.dart`) busca la red cargada
+más cercana con bocas, bifurcación y una caverna de 4 u o más (si no,
+viaja 150 u, hasta 25 veces) y saca `entrada_ladera`, `tunel`,
+`caverna_hongos`, `mena_pared`, `bifurcacion` y `pozo_rayo`. Cada vista
+se elige con la línea de mira despejada (muestreando la densidad cada
+0,1 u). Escribe `foto_red.txt` con la red, lo medido y los cuadros lentos
+desglosados.

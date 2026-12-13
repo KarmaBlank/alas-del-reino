@@ -7,25 +7,66 @@ import 'dig_materials.dart';
 import 'dig_ops.dart';
 import 'voxel_grid.dart';
 
-/// Una cueva (`picar.md` §13): un gusano de esferas picadas que entra por
-/// la ladera de una loma y baja hasta unos metros bajo el suelo.
+/// La red de cuevas de una región (`picar.md` §13 y §16): túneles de
+/// esferas picadas que serpentean entre cavernas, con bocas en las
+/// laderas, bifurcaciones, pozos que suben a la superficie y enlaces con
+/// las redes vecinas.
 class DigCave {
   const DigCave(this.region, this.ops, this.mouth, this.chamber,
-      {this.open = const {}});
+      {this.open = const {},
+      this.entrances = const [],
+      this.halls = const [],
+      this.junctions = const [],
+      this.shafts = const [],
+      this.links = const [],
+      this.byChunk});
+
+  /// La misma red con su índice por trozo (lo arma el isolate, `picar.md`
+  /// §16).
+  DigCave withIndex(Map<int, List<int>> byChunk) => DigCave(
+      region, ops, mouth, chamber,
+      open: open,
+      entrances: entrances,
+      halls: halls,
+      junctions: junctions,
+      shafts: shafts,
+      links: links,
+      byChunk: byChunk);
 
   /// La región que la tiene (cara, a, b).
   final (int, int, int) region;
 
-  /// Sus esferas, en orden desde la boca.
+  /// Sus esferas, en orden (cada túnel sale de algo ya picado).
   final List<DigOp> ops;
 
-  /// El centro de la boca (sobre la ladera) y el de la sala del fondo.
+  /// La primera boca (o la del pozo si no hay) y el centro de la caverna
+  /// del medio.
   final Vector3 mouth, chamber;
 
   /// Las esferas que llegan a menos de [DigOps.bareMargin] del suelo
-  /// natural: las de la boca, que quitan hierba, matas y piedras chicas y
-  /// se ven de lejos. Las demás van enterradas.
+  /// natural: las de las bocas y los pozos, que quitan hierba, matas y
+  /// piedras chicas y se ven de lejos. Las demás van enterradas.
   final Set<DigOp> open;
+
+  /// Las bocas en las laderas (la primera esfera de cada una).
+  final List<Vector3> entrances;
+
+  /// Las cavernas: la del medio primero.
+  final List<DigOp> halls;
+
+  /// Las bifurcaciones: dónde nace la rama, hacia dónde sigue el túnel y
+  /// hacia dónde va la rama (horizontales).
+  final List<({Vector3 at, Vector3 main, Vector3 branch})> junctions;
+
+  /// Los pozos: su boca en la superficie, su pie en la caverna y su radio.
+  final List<({Vector3 top, Vector3 foot, double radius})> shafts;
+
+  /// Los puntos donde un túnel se junta con la red vecina.
+  final List<Vector3> links;
+
+  /// Trozo → índices (en [ops]) de las esferas que lo tocan, si ya se
+  /// calculó fuera del hilo del juego ([DigOps.indexByChunk]).
+  final Map<int, List<int>>? byChunk;
 }
 
 /// Las cuevas del planeta (`picar.md` §13): deterministas por semilla,
@@ -36,9 +77,6 @@ class DigCave {
 abstract final class DigCaves {
   /// Regiones por lado de cada cara del cubo (~400 u a radio 12 500).
   static const regions = 48;
-
-  /// Probabilidad de que una región con lomas tenga cueva.
-  static const chance = 0.45;
 
   /// Pendiente mínima de la ladera de la boca (≈ 14°).
   static const minSlope = 0.25;
@@ -95,108 +133,244 @@ abstract final class DigCaves {
     return out;
   }
 
-  /// La cueva de la región [region], o null si no tiene. [ground] da el
-  /// radio del suelo natural en una dirección (unitaria); [sea], el radio
-  /// del nivel del mar.
+  /// Regiones con red (las demás quedan sin cuevas: mar, costa o nada).
+  static const networkChance = 0.9;
+
+  /// Enlaces con la región vecina (por borde, en la misma cara): la
+  /// probabilidad, la hondura del punto de encuentro bajo el suelo y el
+  /// radio del túnel (igual de los dos lados, así se juntan).
+  static const linkChance = 0.4, linkDepth = 5.0, linkRadius = 1.5;
+
+  /// Probabilidad de un pozo que sube de una caverna a la superficie (por
+  /// el que entra un rayo de luz). Si ninguna boca llegó, hay pozo igual.
+  static const shaftChance = 0.7;
+
+  /// Radio de un pozo (u).
+  static const shaftMin = 1.0, shaftMax = 1.3;
+
+  /// La red de la región [region], o null si no tiene (`picar.md` §16).
+  /// [ground] da el radio del suelo natural en una dirección (unitaria);
+  /// [sea], el radio del nivel del mar.
+  ///
+  /// Una caverna en el medio (el punto más alto de 8, para que quepa);
+  /// 1–2 túneles desde bocas en las laderas hasta ella; 2–3 túneles a
+  /// cavernas más chicas, con ramas (algunas cierran un anillo con otra
+  /// caverna); enlaces con las regiones vecinas por puntos que las dos
+  /// calculan igual; y a veces un pozo vertical. Todo nace de algo ya
+  /// picado: la red queda conectada.
   static DigCave? caveOf(int seed, (int, int, int) region,
       double Function(Vector3 dir) ground, double sea) {
     final (face, a, b) = region;
     final rnd = _Rand(seed, face, a, b);
-    if (rnd.next() > chance) return null;
+    if (rnd.next() > networkChance) return null;
     const w = 2 / regions;
-    // La boca: la ladera más empinada de 10 puntos de la región (sin
-    // costa ni fondo de mar).
-    Vector3? mouthDir;
-    Vector3? uphill;
-    var best = minSlope;
-    for (var k = 0; k < 10; k++) {
-      final u = -1 + (a + 0.15 + 0.7 * rnd.next()) * w;
-      final v = -1 + (b + 0.15 + 0.7 * rnd.next()) * w;
+    // El medio: el punto más alto de 8 cerca del centro de la región.
+    Vector3? hubDir;
+    var hubG = sea + 9.0;
+    for (var k = 0; k < 8; k++) {
+      final u = -1 + (a + 0.3 + 0.4 * rnd.next()) * w;
+      final v = -1 + (b + 0.3 + 0.4 * rnd.next()) * w;
       final d = VoxelGrid.direction(face, u, v);
       final g = ground(d);
-      if (g < sea + 3) continue;
-      final (e, n) = _axes(d);
-      const s = 1.5;
-      final gx = (ground(_move(d, g, e, s)) - ground(_move(d, g, e, -s))) /
-          (2 * s);
-      final gz = (ground(_move(d, g, n, s)) - ground(_move(d, g, n, -s))) /
-          (2 * s);
-      final slope = math.sqrt(gx * gx + gz * gz);
-      if (slope <= best) continue;
-      best = slope;
-      mouthDir = d;
-      uphill = (e * gx + n * gz)..normalize();
+      if (g <= hubG) continue;
+      hubG = g;
+      hubDir = d;
     }
-    if (mouthDir == null || uphill == null) return null;
-
+    if (hubDir == null) return null;
+    final net = _Net(rnd, ground, sea);
     final radius = minRadius + (maxRadius - minRadius) * rnd.next();
-    final length = minLength + (maxLength - minLength) * rnd.next();
-    final target =
-        math.min(minDepth + (maxDepth - minDepth) * rnd.next(), _deepest(radius));
-    final ops = <DigOp>[];
-    // La primera esfera, medio enterrada en la ladera: abre la boca.
-    final g0 = ground(mouthDir);
-    final start = mouthDir * (g0 - radius * 0.35);
-    final main = _worm(rnd, start, uphill, radius, length, target, ground, sea,
-        ops);
-    final chamberC = main.$1;
-    final cLen = chamberC.length;
-    // La caverna amplia (`picar.md` §15.3): un elipsoide aplanado, tan
-    // ancho como quepa (de hallWant hacia abajo, de a hallStep) con su
-    // alto (riseFor) entre un techo a 0,6 r bajo el suelo de encima y el
-    // fondo sobre la roca dura y el mar, medidos en el centro y en 16
-    // puntos alrededor.
-    var chamber = chamberC;
-    var chamberR = radius * chamberScale;
-    (double, double, double, double)? fit;
-    for (var a = hallWant; a >= chamberR - 1e-9; a -= hallStep) {
-      final b = riseFor(a);
-      final span = _hallFit(chamberC, main.$2, radius, ground, sea, a, b);
-      if (span != null) {
-        fit = (a, b, span.$1, span.$2);
-        break;
+    final target = math.min(
+        minDepth + (maxDepth - minDepth) * rnd.next(), _deepest(radius));
+    final (e, n) = _axes(hubDir);
+    Vector3 around(Vector3 from, double dist, double ang) =>
+        (from * ground(from) + (e * math.cos(ang) + n * math.sin(ang)) * dist)
+            .normalized();
+    final hubAt = hubDir * math.max(hubG - target, sea + seaGap + radius);
+    final hub = net.fitHall(hubAt, e, radius, hallWant);
+    if (hub == null) return null;
+
+    // Las bocas: la ladera más empinada de 10 puntos a 45–115 u del medio,
+    // la segunda del otro lado. Cada túnel entra a la loma y gira hacia la
+    // caverna.
+    final entrances = <Vector3>[];
+    final mouths = rnd.next() < 0.55 ? 2 : 1;
+    final ang0 = rnd.next() * 2 * math.pi;
+    var reached = false;
+    for (var k = 0; k < mouths; k++) {
+      Vector3? mouthDir, uphill;
+      var best = -1.0;
+      for (var j = 0; j < 10; j++) {
+        final ang = ang0 + k * math.pi + (rnd.next() - 0.5) * 1.6;
+        final d = around(hubDir, 45 + 70 * rnd.next(), ang);
+        final g = ground(d);
+        // La primera esfera, medio enterrada, sobre el mar.
+        if (g < sea + seaGap + 1.35 * radius || g < sea + 3) continue;
+        final (de, dn) = _axes(d);
+        const s = 1.5;
+        final gx = (ground(_move(d, g, de, s)) - ground(_move(d, g, de, -s))) /
+            (2 * s);
+        final gz = (ground(_move(d, g, dn, s)) - ground(_move(d, g, dn, -s))) /
+            (2 * s);
+        final slope = math.sqrt(gx * gx + gz * gz);
+        if (slope <= best) continue;
+        best = slope;
+        mouthDir = d;
+        final up = de * gx + dn * gz;
+        // En lo llano, derecho hacia la caverna.
+        uphill = slope > 1e-6
+            ? (up..normalize())
+            : (net.flat(hubAt - d, d)..normalize());
       }
-    }
-    if (fit != null) {
-      final (a, b, lo, hi) = fit;
-      chamberR = a;
-      chamber = chamberC.normalized() * cLen.clamp(lo, hi);
-      final hall = DigOp.carve(chamber, radius: a, rise: b);
-      ops
-        ..add(hall)
-        ..addAll(hallShape(hall, -main.$2));
-    } else {
-      // La sala chica de antes, si cabe sobre la roca dura y el mar.
-      final cg = _highGround(chamberC, main.$2, chamberR, ground);
-      final cBottom = cLen - chamberR;
-      final lift = math.max(0.0, math.max(
-          (cg - DigOps.maxDepth + 0.2) - cBottom, sea + seaGap - cBottom));
-      chamber = chamberC.normalized() * (cLen + lift);
-      if (cg - (chamber.length + chamberR) < 0.6 * radius) {
-        // Muy cerca del suelo: sin sala (abriría un cráter).
+      if (mouthDir == null || uphill == null) continue;
+      final start = mouthDir * (ground(mouthDir) - radius * 0.35);
+      final from = net.ops.length;
+      final end = net.guide(start, uphill, radius, net.door(hub, radius),
+          mouth: true);
+      if (end == null) {
+        // Dio con agua antes de llegar: sería una cueva suelta. Se borra.
+        net.ops.removeRange(from, net.ops.length);
       } else {
-        ops.add(DigOp.carve(chamber, radius: chamberR));
+        entrances.add(start);
+        reached = true;
+      }
+      // La caverna, después del primer túnel que llega (su entrada).
+      if (end != null && net.halls.isEmpty) net.addHall(hub, end.$2);
+    }
+    if (net.halls.isEmpty) net.addHall(hub, e);
+
+    // Túneles a cavernas más chicas.
+    final sides = <(DigOp, int, int)>[];
+    final count = 2 + (rnd.next() < 0.5 ? 1 : 0);
+    final turn = rnd.next() * 2 * math.pi;
+    for (var k = 0; k < count; k++) {
+      final ang = turn + (k + 0.25 * rnd.next()) * 2 * math.pi / count;
+      final d = around(hub.center.normalized(), 45 + 45 * rnd.next(), ang);
+      final g = ground(d);
+      if (g < sea + 8) continue;
+      final r = radius * (0.85 + 0.15 * rnd.next());
+      final depth = (target + (rnd.next() - 0.5) * 3)
+          .clamp(minDepth, _deepest(r));
+      final at = d * math.max(g - depth, sea + seaGap + r);
+      final heading = net.flat(at - hub.center, d)..normalize();
+      final room = net.fitHall(at, heading, r, 3.5 + 2 * rnd.next());
+      final from = net.inside(hub, heading, r);
+      final first = net.ops.length;
+      final end = net.guide(from, heading, r,
+          room == null ? at : net.door(room, r));
+      if (end == null) continue;
+      final last = net.ops.length;
+      if (room != null) {
+        net.addHall(room, end.$2);
+        sides.add((room, first, last));
+      } else {
+        sides.add((DigOp.carve(at, radius: r), first, last));
       }
     }
-    // Una rama, a veces, desde la mitad.
-    if (rnd.next() < 0.45 && ops.length > 8) {
-      final from = ops[ops.length ~/ 2].center;
-      final side = (from.normalized().cross(main.$2))..normalize();
-      final dir = (main.$2 + side * (rnd.next() < 0.5 ? 1.2 : -1.2))
+
+    // Ramas desde la mitad de esos túneles: un callejón (a veces con una
+    // sala chica) o un anillo hasta la caverna de al lado.
+    final junctions = <({Vector3 at, Vector3 main, Vector3 branch})>[];
+    for (var k = 0; k < sides.length; k++) {
+      final (_, first, last) = sides[k];
+      if (last - first < 16 || rnd.next() >= 0.65) continue;
+      final mid = first + (last - first) ~/ 2;
+      final at = net.ops[mid].center;
+      final up = at.normalized();
+      final main = net.flat(net.ops[mid + 1].center - net.ops[mid - 1].center,
+          up)
         ..normalize();
-      _worm(rnd, from, dir, radius * 0.85, length * 0.4, target, ground, sea,
-          ops);
+      final side = up.cross(main)..normalize();
+      final dir = (main + side * (rnd.next() < 0.5 ? 1.3 : -1.3))..normalize();
+      final r = net.ops[mid].radius * 0.85;
+      final other = sides.length > 1 ? sides[(k + 1) % sides.length].$1 : null;
+      final ring = other != null && rnd.next() < 0.4;
+      Vector3 goal;
+      DigOp? room;
+      if (ring) {
+        goal = CavernDecor.isHall(other) ? net.door(other, r) : other.center;
+      } else {
+        final d = (at + dir * (25 + 25 * rnd.next())).normalized();
+        final g = ground(d);
+        if (g < sea + 8) continue;
+        final depth = ground(up) - at.length;
+        goal = d * math.max(g - depth, sea + seaGap + r);
+        if (rnd.next() < 0.35) {
+          room = net.fitHall(goal, dir, r, 3.0);
+          if (room != null) goal = net.door(room, r);
+        }
+      }
+      final end = net.guide(at, dir, r, goal);
+      if (end == null) continue;
+      junctions.add((at: at.clone(), main: main, branch: dir));
+      if (room != null) net.addHall(room, end.$2);
     }
+
+    // Enlaces con las redes vecinas: un punto en el borde común que las
+    // dos regiones calculan igual (solo dentro de la cara).
+    final links = <Vector3>[];
+    for (final (da, db) in const [(1, 0), (-1, 0), (0, 1), (0, -1)]) {
+      final link = linkPoint(seed, face, a, b, da, db, ground, sea);
+      if (link == null) continue;
+      final heading = net.flat(link - hub.center, link.normalized())
+        ..normalize();
+      final end = net.guide(net.inside(hub, heading, linkRadius), heading,
+          linkRadius, link,
+          exact: true);
+      if (end != null) links.add(link);
+    }
+
+    // Un pozo vertical desde el techo de una caverna hasta el pasto.
+    final shafts = <({Vector3 top, Vector3 foot, double radius})>[];
+    if (rnd.next() < shaftChance || !reached) {
+      final halls = net.halls;
+      final h = halls[(rnd.next() * halls.length).floor() % halls.length];
+      final s = net.shaft(h, rnd.next() * 2 * math.pi,
+          shaftMin + (shaftMax - shaftMin) * rnd.next());
+      if (s != null) shafts.add(s);
+    }
+
+    final ops = net.ops;
     final open = {
       for (final o in ops)
-        if (ground(o.center.normalized()) - o.center.length <
-            o.radius + DigOps.bareMargin)
+        if (o.kind == DigOpKind.carve &&
+            ground(o.center.normalized()) - o.center.length <
+                o.radius + DigOps.bareMargin)
           o,
     };
-    return DigCave(region, ops, start, chamber, open: open);
+    if (entrances.isEmpty && shafts.isEmpty) return null;
+    return DigCave(region, ops,
+        entrances.isNotEmpty ? entrances.first : shafts.first.top, hub.center,
+        open: open,
+        entrances: entrances,
+        halls: net.halls,
+        junctions: junctions,
+        shafts: shafts,
+        links: links);
   }
 
-  /// Las cuevas de las regiones a menos de [range] u de [p].
+  /// El punto donde la red de ([face], [a], [b]) se junta con la de al lado
+  /// ([da], [db]), o null si ese borde no tiene enlace. Las dos regiones
+  /// lo calculan igual: sale de la semilla y del borde.
+  static Vector3? linkPoint(int seed, int face, int a, int b, int da, int db,
+      double Function(Vector3 dir) ground, double sea) {
+    final na = a + da, nb = b + db;
+    if (na < 0 || nb < 0 || na >= regions || nb >= regions) return null;
+    // El borde, con un número que no depende de qué lado lo mira.
+    final ea = da == 0 ? 2 * a : a + na + 1, eb = db == 0 ? 2 * b : b + nb + 1;
+    final rnd = _Rand(seed ^ 0x2B5A1E37, face, ea, eb);
+    if (rnd.next() >= linkChance) return null;
+    const w = 2 / regions;
+    final t = 0.25 + 0.5 * rnd.next();
+    final u = da == 0 ? -1 + (a + t) * w : -1 + math.max(a, na) * w;
+    final v = db == 0 ? -1 + (b + t) * w : -1 + math.max(b, nb) * w;
+    final d = VoxelGrid.direction(face, u, v);
+    final g = ground(d);
+    final at = g - linkDepth;
+    if (at - linkRadius < sea + seaGap || g < sea + 3) return null;
+    return d * at;
+  }
+
+  /// Las redes de las regiones a menos de [range] u de [p].
   static List<DigCave> near(int seed, Vector3 p, double range,
       double Function(Vector3 dir) ground, double sea) => [
         for (final r in regionsNear(p, range)) ?caveOf(seed, r, ground, sea),
@@ -207,69 +381,6 @@ abstract final class DigCaves {
   /// El centro más hondo para una esfera de radio [r]: su fondo, sobre la
   /// roca dura.
   static double _deepest(double r) => DigOps.maxDepth - 0.3 - r;
-
-  /// Avanza un gusano desde [start] en la dirección [dir] (horizontal),
-  /// agrega sus esferas a [ops] y devuelve dónde terminó y hacia dónde
-  /// iba.
-  static (Vector3, Vector3) _worm(
-      _Rand rnd,
-      Vector3 start,
-      Vector3 dir,
-      double radius,
-      double length,
-      double target,
-      double Function(Vector3 dir) ground,
-      double sea,
-      List<DigOp> ops) {
-    // Esferas a 0,75 R: la pared queda con ondas de ~0,07 R (se ve
-    // tallada, no lisa) y una cueva son ~70 operaciones.
-    final step = radius * 0.75;
-    var p = start.clone();
-    var heading = dir.clone();
-    var turn = 0.0;
-    var walked = 0.0;
-    var moved = true;
-    while (walked < length) {
-      if (moved) ops.add(DigOp.carve(p, radius: radius));
-      moved = true;
-      final up = p.normalized();
-      // Rumbo: horizontal, con un giro suave al azar.
-      turn = turn * 0.8 + (rnd.next() - 0.5) * 0.35;
-      heading = (heading - up * heading.dot(up))..normalize();
-      final side = up.cross(heading)..normalize();
-      heading = (heading * math.cos(turn) + side * math.sin(turn))
-        ..normalize();
-      var next = p + heading * step;
-      // Hondura: hacia [target] bajo el suelo de ahí, de a lo sumo 0,45
-      // del paso (una rampa de ~24°); nunca bajo la roca dura ni el mar.
-      // Cerca de la boca, el techo puede quedar a menos de 1,5 R.
-      final nd = next.normalized();
-      final g = ground(nd);
-      if (g < sea + 3) {
-        // Costa o mar adelante: da la vuelta.
-        heading.negate();
-        walked += step;
-        moved = false;
-        continue;
-      }
-      final depth = g - next.length;
-      final want = target.clamp(minDepth * 0.5, _deepest(radius));
-      final dz = (want - depth).clamp(-0.45 * step, 0.45 * step);
-      var len = next.length - dz;
-      // La roca dura se mide en cada columna: en una ladera el fondo de la
-      // esfera, bajo el lado alto, está más hondo que bajo el centro.
-      len = math.max(len, _highGround(next, heading, radius, ground) -
-          _deepest(radius));
-      len = math.max(len, sea + seaGap + radius);
-      // Más adentro, el techo nunca a menos de media R del suelo: no se
-      // abre.
-      if (ops.length > 4) len = math.min(len, g - radius * 1.5);
-      next = nd * len;
-      p = next;
-      walked += step;
-    }
-    return (p, heading);
-  }
 
   /// El suelo natural más alto sobre la esfera en [c] de radio [r] (el
   /// del centro y el de 4 puntos a 0,7 R a los costados): donde el fondo
@@ -392,6 +503,190 @@ abstract final class DigCaves {
 
   static Vector3 _move(Vector3 d, double r, Vector3 axis, double s) =>
       (d * r + axis * s)..normalize();
+}
+
+/// Lo que va armando una red (`picar.md` §16): sus esferas en orden y sus
+/// cavernas.
+class _Net {
+  _Net(this.rnd, this.ground, this.sea);
+
+  final _Rand rnd;
+  final double Function(Vector3 dir) ground;
+  final double sea;
+  final List<DigOp> ops = [];
+  final List<DigOp> halls = [];
+
+  /// [v] sin su parte a lo largo de [up] (horizontal ahí).
+  Vector3 flat(Vector3 v, Vector3 up) {
+    final u = up.normalized();
+    return v - u * v.dot(u);
+  }
+
+  /// La caverna más ancha (de [want] hacia abajo) que cabe en [c] (`picar.md`
+  /// §15.3), o la sala chica de antes, o null si ni esa cabe.
+  DigOp? fitHall(Vector3 c, Vector3 heading, double r, double want) {
+    final small = r * DigCaves.chamberScale;
+    for (var a = want; a >= small - 1e-9; a -= DigCaves.hallStep) {
+      final b = DigCaves.riseFor(a);
+      final span = DigCaves._hallFit(c, heading, r, ground, sea, a, b);
+      if (span != null) {
+        return DigOp.carve(c.normalized() * c.length.clamp(span.$1, span.$2),
+            radius: a, rise: b);
+      }
+    }
+    final cg = DigCaves._highGround(c, heading, small, ground);
+    final bottom = c.length - small;
+    final lift = math.max(
+        0.0,
+        math.max((cg - DigOps.maxDepth + 0.2) - bottom,
+            sea + DigCaves.seaGap - bottom));
+    final at = c.normalized() * (c.length + lift);
+    // Muy cerca del suelo: sin sala (abriría un cráter).
+    if (cg - (at.length + small) < 0.6 * r) return null;
+    return DigOp.carve(at, radius: small);
+  }
+
+  /// Por dónde entra un túnel de radio [r] a [hall]: abajo del centro,
+  /// sin que la esfera pase el fondo de la sala.
+  Vector3 door(DigOp hall, double r) {
+    final up = hall.center.normalized();
+    final down = (hall.rise - r - 0.15).clamp(0.0, 0.4 * hall.rise);
+    return hall.center - up * down;
+  }
+
+  /// Un punto adentro de [hall], hacia [heading], a la altura de [door]:
+  /// de ahí sale un túnel. Cerca del centro (a 0,35 del ancho): más
+  /// afuera, ajustarlo a la roca dura lo podía sacar de la sala.
+  Vector3 inside(DigOp hall, Vector3 heading, double r) =>
+      door(hall, r) + heading * (0.35 * hall.radius);
+
+  /// Pone la caverna [hall] (y su forma, si es amplia) después del túnel
+  /// que llega con rumbo [arrive].
+  void addHall(DigOp hall, Vector3 arrive) {
+    ops.add(hall);
+    halls.add(hall);
+    if (hall.flattened) ops.addAll(DigCaves.hallShape(hall, -arrive));
+  }
+
+  /// Un túnel de radio [r] desde [start] con rumbo [heading] hasta [goal]:
+  /// serpentea (un giro suave al azar), dobla de a poco hacia la meta y
+  /// baja o sube de a lo sumo 0,45 del paso (~24°) hasta su hondura. Nunca
+  /// bajo la roca dura ni el mar, y el techo a ≥ 1,5 R del suelo (salvo en
+  /// las primeras 4 esferas de una boca, [mouth]). A 5 u de la meta va
+  /// derecho y termina en ella (justo en ella si [exact]: el punto de un
+  /// enlace, que las dos redes comparten). Devuelve la meta y el rumbo con
+  /// que llegó, o null si dio con costa o agua (queda un callejón).
+  (Vector3, Vector3)? guide(
+      Vector3 start, Vector3 heading, double r, Vector3 goal,
+      {bool mouth = false, bool exact = false}) {
+    final step = r * 0.75;
+    final deepest = DigCaves._deepest(r);
+    final goalDepth = (ground(goal.normalized()) - goal.length)
+        .clamp(DigCaves.minDepth * 0.5, deepest);
+    var p = start.clone();
+    var h = flat(heading, p)..normalize();
+    // Sale de una caverna o de otro túnel: sin pasar la roca dura ni el
+    // mar (la boca sí queda donde está, medio enterrada en la ladera).
+    if (!mouth) {
+      var len = p.length;
+      len = math.max(len, DigCaves._highGround(p, h, r, ground) - deepest);
+      len = math.max(len, sea + DigCaves.seaGap + r);
+      p.scale(len / p.length);
+    }
+    var wander = 0.0, swell = rnd.next();
+    final far = flat(goal - start, start).length;
+    final most = (far / step * 2.5).ceil() + 30;
+    for (var n = 0; n < most; n++) {
+      // El ancho varía suave (0,85–1 × r): esferas iguales se leían como
+      // anillos de un resorte. Los límites se miden con r, el mayor.
+      swell = swell * 0.7 + rnd.next() * 0.3;
+      ops.add(DigOp.carve(p, radius: r * (0.85 + 0.15 * swell)));
+      final up = p.normalized();
+      final to = flat(goal - p, up);
+      final dist = to.length;
+      h = flat(h, up)..normalize();
+      if (dist < 5) {
+        _straight(p, goal, h, r, exact: exact);
+        return (goal.clone(), h);
+      }
+      final side = up.cross(h)..normalize();
+      to.scale(1 / dist);
+      final ang = math.atan2(to.dot(side), to.dot(h));
+      // Serpentea lejos de la meta y se calma al llegar.
+      wander = wander * 0.8 + (rnd.next() - 0.5) * 0.35;
+      final calm = (dist / 25).clamp(0.0, 1.0);
+      final turn = (ang * 0.15 + wander * calm).clamp(-0.3, 0.3);
+      h = (h * math.cos(turn) + side * math.sin(turn))..normalize();
+      final next = p + h * step;
+      final nd = next.normalized();
+      final g = ground(nd);
+      // Costa, agua o tierra tan baja que el techo y el mar no dejan lugar
+      // para el túnel: ahí termina (la boca, en sus primeras esferas, solo
+      // pide 3 u sobre el mar).
+      final low = mouth && n <= 4
+          ? sea + 3
+          : sea + DigCaves.seaGap + 2.5 * r;
+      if (g < low) return null;
+      final dz = (goalDepth - (g - next.length)).clamp(-0.45 * step, 0.45 * step);
+      var len = next.length - dz;
+      len = math.max(len, DigCaves._highGround(next, h, r, ground) - deepest);
+      len = math.max(len, sea + DigCaves.seaGap + r);
+      if (!mouth || n > 4) len = math.min(len, g - r * 1.5);
+      final q = nd * len;
+      // Bajo un barranco el techo empuja la esfera muy abajo (o la roca
+      // dura muy arriba): se rellena el salto para que el túnel siga.
+      final gap = q.distanceTo(p);
+      if (gap > 1.2 * step) {
+        final k = (gap / step).ceil();
+        for (var i = 1; i < k; i++) {
+          ops.add(DigOp.carve(p + (q - p) * (i / k), radius: r));
+        }
+      }
+      p = q;
+    }
+    return null;
+  }
+
+  /// Esferas derecho de [from] a [goal], sin pasar la roca dura ni el mar
+  /// (la última, justo en [goal] si [exact]).
+  void _straight(Vector3 from, Vector3 goal, Vector3 h, double r,
+      {bool exact = false}) {
+    final step = r * 0.75;
+    final n = math.max(1, (from.distanceTo(goal) / step).ceil());
+    final deepest = DigCaves._deepest(r);
+    for (var i = 1; i <= n; i++) {
+      final q = from + (goal - from) * (i / n);
+      if (i < n || !exact) {
+        var len = q.length;
+        len = math.max(len, DigCaves._highGround(q, h, r, ground) - deepest);
+        len = math.max(len, sea + DigCaves.seaGap + r);
+        q.scale(len / q.length);
+      }
+      ops.add(DigOp.carve(q, radius: r));
+    }
+  }
+
+  /// Un pozo de radio [rs] desde el techo de [hall] (a 0,35 de su ancho,
+  /// hacia [ang]) derecho hasta el pasto, o null si arriba hay agua.
+  ({Vector3 top, Vector3 foot, double radius})? shaft(
+      DigOp hall, double ang, double rs) {
+    final up = hall.center.normalized();
+    final (e1, e2) = CavernDecor.axes(up);
+    final rho = 0.35 * hall.radius;
+    final d = (hall.center + (e1 * math.cos(ang) + e2 * math.sin(ang)) * rho)
+        .normalized();
+    final g = ground(d);
+    if (g < sea + 3) return null;
+    final foot = hall.center.length - hall.drop(rho);
+    // Hasta que la última esfera quede con el centro sobre el pasto: la
+    // boca, abierta del todo.
+    for (var len = hall.center.length + 0.5 * hall.rise;
+        len < g + 0.3 + 0.8 * rs;
+        len += 0.8 * rs) {
+      ops.add(DigOp.carve(d * len, radius: rs));
+    }
+    return (top: d * g, foot: d * foot, radius: rs);
+  }
 }
 
 /// Números al azar deterministas por (semilla, región): un splitmix64

@@ -2,6 +2,7 @@ import 'package:vector_math/vector_math.dart';
 
 import '../../planet/domain/planet_config.dart';
 import '../domain/dig_caves.dart';
+import '../domain/dig_ops.dart';
 import '../domain/voxel_grid.dart';
 import 'dig_base.dart';
 
@@ -25,7 +26,14 @@ List<DigCave?> buildDigCaves(DigCaveJob job) {
     return g.wet ? sea : g.radius;
   }
 
+  // El índice por trozo, aquí y no en el hilo del juego: una red son
+  // ~700 esferas (`picar.md` §16) y armarlo allá costaba ~15 ms.
+  final ops = DigOps(sea);
   return [
-    for (final r in job.regions) DigCaves.caveOf(job.seed, r, ground, sea),
+    for (final r in job.regions)
+      if (DigCaves.caveOf(job.seed, r, ground, sea) case final c?)
+        c.withIndex(ops.indexByChunk(c.ops))
+      else
+        null,
   ];
 }
