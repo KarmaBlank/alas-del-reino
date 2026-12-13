@@ -10,6 +10,7 @@ import '../../../core/session/test_mode.dart';
 import '../../flight/domain/flight_input.dart';
 import '../../flight/domain/fixed_step.dart';
 import '../../flight/domain/flight_physics.dart';
+import '../../sky/domain/cloud_veil.dart';
 import '../../sky/domain/night_look.dart';
 import '../../sky/domain/air_haze.dart';
 import '../../flight/domain/flight_state.dart';
@@ -235,20 +236,6 @@ class WorldGame {
   final ValueNotifier<bool> grassV2 = ValueNotifier(true);
   void toggleGrass() => grassV2.value = !grassV2.value;
 
-  /// F9 (`clouds.md` §8.1): nubes a media resolución o las de siempre, en
-  /// el mismo cuadro, para compararlas. Null hasta que se usa la tecla.
-  final ValueNotifier<String?> cloudsLabel = ValueNotifier(null);
-  void toggleCloudResolution() {
-    final clouds = _clouds;
-    if (clouds == null) return;
-    if (!clouds.hasHalfResolution) {
-      cloudsLabel.value = 'nubes completas (sin pase ½)';
-      return;
-    }
-    clouds.halfResolution = !clouds.halfResolution;
-    cloudsLabel.value =
-        clouds.halfResolution ? 'nubes ½ resolución' : 'nubes completas';
-  }
   SceneryRenderer? _scenery;
   RockPhoto? _rockPhoto;
   CloudPhoto? _cloudPhoto;
@@ -2253,9 +2240,9 @@ class WorldGame {
         _nightFill * (1 - _sky.daylight);
   }
 
-  // La mitad que antes (`lighting.md`, «Noche más oscura»).
-  static final _nightFill = vm.Vector3(0.042, 0.062, 0.13);
-  static final _nightBounce = vm.Vector3(0.015, 0.02, 0.03);
+  // Verde azulados (`lighting.md`, «Noche como BotW»; antes azul marino).
+  static final _nightFill = NightLook.fill;
+  static final _nightBounce = NightLook.bounce;
 
   /// Detalle del terreno al volar (multiplica a qué distancia se parten
   /// los parches): más alto, montañas lejanas más definidas.
@@ -2604,7 +2591,12 @@ class WorldGame {
     final flying = mode.value == ViewMode.flight;
     final rate = dt <= 0 ? 1.0 : math.min(1.0, dt * 5);
     // La niebla de nube entra y sale suave (antes iba en 4 escalones).
-    _cloudFog += ((flying ? _cloudInside : 0.0) - _cloudFog) * rate;
+    // Más lenta que lo demás (`clouds.md` §14): cruzando los bollos con
+    // huecos la densidad en la cámara va y viene, y con el ritmo de antes
+    // (0,2 s) el paisaje y las nubes de alrededor se apagaban y volvían
+    // por partes al subir volando.
+    final fogRate = dt <= 0 ? 1.0 : math.min(1.0, dt * CloudVeil.rate);
+    _cloudFog += ((flying ? _cloudInside : 0.0) - _cloudFog) * fogRate;
     final cloud = _smooth01(_cloudFog / 0.25);
     // Bajo el agua, también en una transición corta (antes de golpe).
     _underFog += ((flying && _underwater ? 1.0 : 0.0) - _underFog) * rate;
@@ -2693,7 +2685,10 @@ class WorldGame {
     var air = _sky.skyHorizon * 0.45 +
         (vm.Vector3(0.5, 0.78, 0.55) * (1 - golden) +
                 vm.Vector3(0.6, 0.66, 0.9) * golden) *
-            (0.55 * day);
+            (0.55 * day) +
+        // De noche, neblina azul verdosa en lo lejano y lo bajo
+        // (`lighting.md`, «Noche como BotW»).
+        NightLook.hazeColor * _sky.moonlight;
     if (gloom > 0) {
       air += (vm.Vector3(0.42, 0.46, 0.5) * (0.15 + 0.85 * day) - air) *
           (0.7 * gloom);
@@ -2711,10 +2706,13 @@ class WorldGame {
     // neblina con la altura de la cámara y mirando hacia arriba (`lighting.md`,
     // «Neblina que baja con la altura»).
     final thin = flying ? _airThin() : 1.0;
-    final density = ((0.0007 + 0.0005 * golden + 0.0016 * rain) *
+    final density = ((0.0007 +
+                            0.0005 * golden +
+                            0.0016 * rain +
+                            NightLook.hazeDensity * _sky.moonlight) *
                         thin *
                         (1 - cloud) +
-                (0.002 + 0.01 * _cloudFog) * cloud) *
+                CloudVeil.density(_cloudFog) * cloud) *
             (1 - under) +
         UnderwaterLook.fogDensityAt(_underDepth) * under;
     final open = (1 - cloud) * (1 - under);

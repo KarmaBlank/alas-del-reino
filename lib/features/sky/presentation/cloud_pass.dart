@@ -24,8 +24,7 @@ import 'package:flutter_scene/src/scene_encoder.dart' show resolvePipeline;
 class CloudPass extends CustomRenderPass {
   CloudPass._(this._raymarch, this._composite);
 
-  /// Carga los shaders; null si no están (entonces se usa el material
-  /// `clouds.fmat` de siempre, a resolución completa).
+  /// Carga los shaders; null si no están (entonces no hay nubes).
   static Future<CloudPass?> load() async {
     try {
       final library = await public_gpu.loadShaderLibraryAsync(
@@ -80,11 +79,10 @@ class CloudPass extends CustomRenderPass {
   @override
   Set<RenderInput> get inputs => const {RenderInput.depth};
 
-  /// Si el pase falló al dibujar: queda apagado para siempre y
-  /// [onFailed] avisa para volver al material de siempre (las nubes nunca
-  /// deben tumbar el juego).
+  /// Si el pase falló al dibujar: queda apagado para siempre (sin nubes;
+  /// las nubes nunca deben tumbar el juego) y deja el error en
+  /// `nubes_error.txt`.
   bool failed = false;
-  void Function()? onFailed;
 
   @override
   void execute(RenderPassContext context) {
@@ -97,7 +95,6 @@ class CloudPass extends CustomRenderPass {
       try {
         File('nubes_error.txt').writeAsStringSync('$e\n$st');
       } catch (_) {}
-      onFailed?.call();
     }
   }
 

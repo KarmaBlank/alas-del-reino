@@ -356,6 +356,15 @@ fragment {
     vec3 col = mix(material_params.shallow_color * day, seen, k);
     float spec = pow(max(dot(refl, material_params.sun_dir), 0.0), 240.0);
     col += vec3(1.0, 0.95, 0.85) * spec * 2.5 * material_params.daylight;
+    // La luna en el agua (`lighting.md`, «Noche como BotW»): siempre del
+    // lado contrario al sol; un brillo fuerte y un camino ancho que los
+    // rizos rompen.
+    vec3 moon = -normalize(material_params.sun_dir);
+    float moon_up = smoothstep(0.02, 0.2, dot(moon, up));
+    float md = max(dot(refl, moon), 0.0);
+    col += vec3(0.75, 0.92, 1.0) *
+        (pow(md, 900.0) * 6.0 + pow(md, 70.0) * 0.45 + pow(md, 12.0) * 0.06) *
+        moon_up * (1.0 - material_params.daylight);
     col = mix(col, vec3(0.92, 0.95, 0.97) * day, touch_foam);
     return vec4(col, max(mix(0.62, 0.97, k), touch_foam));
   }

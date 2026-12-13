@@ -4,7 +4,7 @@ import 'package:vector_math/vector_math.dart';
 
 /// La capa de nubes del planeta (`clouds.md`).
 ///
-/// Es la **misma** función que dibuja `assets/materials/clouds.fmat`: aquí
+/// Es la **misma** función que dibuja `shaders/clouds_raymarch.frag`: aquí
 /// se usa para saber si la cámara está dentro de una nube (niebla blanca,
 /// sonido amortiguado) y para los tests. Si cambias una, cambia la otra.
 ///

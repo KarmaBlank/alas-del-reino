@@ -45,7 +45,7 @@ class CelStyle {
   /// Nubes cálidas: sol dorado y sombra azul.
   static double cloudWarm = 0.7;
 
-  /// Lo que recibe el shader de nubes (`paint` de `clouds.fmat`).
+  /// Lo que recibe el shader de nubes (`paint` del pase de nubes, `shaders/clouds_raymarch.frag`).
   static vm.Vector4 get cloudParams => vm.Vector4(cloudSoft, cloudWarm, 0, 0);
 
   /// Vuelve todo a los valores con los que se diseñó el juego.

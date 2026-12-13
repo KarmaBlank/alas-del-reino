@@ -693,3 +693,36 @@ El dueño dormía; lo de abajo lo decidió Clima y queda en Borrador.
   criaturas, antes y después: no de las luces.
 - GPU en la noche de `--foto-flora` (nvidia-smi): no se ve diferencia
   por encima del ruido de la medición, ~1,3–3 ms en la RTX 5070.
+
+## Noche como BotW (2026-12-13, pedido del dueño; Borrador hasta que vea las fotos)
+
+El dueño: «la noche está un poco rara», con capturas de referencia de
+*Breath of the Wild*. La nuestra salía azul marino arriba y negra abajo.
+La referencia: cielo verde azulado oscuro con estrellas, luna chica con
+un halo grande y suave, pasto y lomas en verde frío que se leen,
+siluetas contra un cielo más claro que el suelo, neblina azulada en los
+valles y la luna reflejada en el agua. Los números viven en
+`NightLook` (dominio, con pruebas):
+
+| | Antes | Ahora |
+|---|---|---|
+| Cielo arriba | (0,012; 0,03; 0,085) | (0,010; 0,040; 0,055) |
+| Horizonte | (0,05; 0,09; 0,17) | (0,060; 0,150; 0,160) |
+| Abajo | (0,03; 0,05; 0,09) | (0,035; 0,080; 0,085) |
+| Color de la luna | (0,62; 0,74; 1) | (0,66; 0,86; 0,94) |
+| Intensidad de la luna | 0,4 | 0,65 |
+| Exposición con luna alta | ×0,5 | ×0,62 |
+| Relleno del cielo | (0,042; 0,062; 0,13) | (0,065; 0,14; 0,13) |
+| Rebote del suelo | (0,015; 0,02; 0,03) | (0,03; 0,055; 0,045) |
+| Neblina | la del día, azul marino | + (0,05; 0,12; 0,13) y +0,0009 de densidad con la luna |
+
+- **Luna**: disco de 0,026 rad (antes 0,038) y halo más ancho y suave,
+  color teal claro (`clouds_raymarch.frag`).
+- **Luna en el agua**: `water.fmat` y `lake.fmat` suman un brillo de luna
+  (del lado contrario al sol): un punto fuerte, un camino ancho y un
+  velo suave, solo de noche. Con la luna alta (medianoche) se ve mirando
+  hacia abajo; se luce más con la luna baja.
+- La antorcha sigue siendo la luz cálida que destaca.
+- Raster en las fotos (release, 1264×681): 1,1–1,3 ms antes y después.
+  Fotos: `side-session-notes/…/noche_botw/cielo_*`, `lagos_*` y
+  `comparar_noche.png`.

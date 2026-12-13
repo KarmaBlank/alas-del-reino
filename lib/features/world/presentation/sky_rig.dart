@@ -101,8 +101,8 @@ class SkyRig {
   /// sol (y la luna) se apagan con él.
   double cover = 0;
 
-  /// Color de la luz de luna (fría, azulada).
-  static final vm.Vector3 moonColor = vm.Vector3(0.62, 0.74, 1.0);
+  /// Color de la luz de luna (fría, algo cian: `NightLook.moonColor`).
+  static final vm.Vector3 moonColor = NightLook.moonColor;
 
   /// Intensidad de la luz de la luna (`lighting.md`, «Noche más oscura»).
   /// `WL_LUNA=<número>` la cambia para comparar en las fotos.
@@ -138,11 +138,12 @@ class SkyRig {
     horizon: vm.Vector3(0.95, 0.55, 0.32),
     ground: vm.Vector3(0.55, 0.40, 0.36),
   );
-  // Noche azul profunda (Ghibli), no negra: se lee el paisaje.
+  // Noche verde azulada (`lighting.md`, «Noche como BotW»), no negra: el
+  // cielo más claro que el suelo y el paisaje se lee.
   static final _night = _SkyPalette(
-    zenith: vm.Vector3(0.012, 0.03, 0.085),
-    horizon: vm.Vector3(0.05, 0.09, 0.17),
-    ground: vm.Vector3(0.03, 0.05, 0.09),
+    zenith: NightLook.skyZenith,
+    horizon: NightLook.skyHorizon,
+    ground: NightLook.skyGround,
   );
 
   /// Mueve el sol a la hora de [time] y orienta el cielo para quien está

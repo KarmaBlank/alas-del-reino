@@ -695,9 +695,11 @@ void main() {
       vec3 md = normalize(cl.moon_dir.xyz);
       // Ángulo (radianes) entre el rayo y el centro de la luna.
       float ang = sqrt(max(2.0 * (1.0 - dot(dir, md)), 0.0));
-      const float kMoonR = 0.038; // ~2,2°: grande, como en las películas
-      float disk = 1.0 - smoothstep(kMoonR * 0.9, kMoonR, ang);
-      float halo = exp(-ang * 16.0) * 0.32 + exp(-ang * 4.0) * 0.06;
+      // Chica y con un halo grande y suave (`lighting.md`, «Noche como
+      // BotW»; antes 0,038 rad con el halo apretado).
+      const float kMoonR = 0.026; // ~1,5°
+      float disk = 1.0 - smoothstep(kMoonR * 0.88, kMoonR, ang);
+      float halo = exp(-ang * 9.0) * 0.3 + exp(-ang * 2.5) * 0.09;
       vec3 face = vec3(0.0);
       if (disk > 0.0) {
         vec3 ax = normalize(cross(md, abs(md.y) < 0.9 ? vec3(0.0, 1.0, 0.0)
@@ -712,7 +714,7 @@ void main() {
         face = vec3(1.0, 0.97, 0.9) * (0.78 + 0.22 * limb) *
             (1.0 - 0.2 * maria) * 2.2;
       }
-      vec3 halo_col = vec3(0.45, 0.6, 1.0) * 1.3;
+      vec3 halo_col = vec3(0.5, 0.8, 0.88) * 1.3;
       float moon_a = max(disk, halo) * glow;
       vec3 moon_col = mix(halo_col, face, disk);
       // Lo que dejan pasar las nubes.
