@@ -9,7 +9,9 @@ import '../../cooking/domain/cooking.dart';
 import '../../flight/domain/flight_state.dart';
 import '../../flight/domain/flight_world.dart';
 import '../../world/presentation/world_game.dart';
+import '../domain/companion.dart';
 import '../domain/creature_family.dart';
+import '../domain/creature_genome.dart';
 import '../domain/tame_diet.dart';
 import '../domain/trust.dart';
 import 'creature_controller.dart';
@@ -31,6 +33,11 @@ class MonturasPhoto {
 
   static const species = 68;
 
+  /// `--alas` (`criaturas.md` §17.13): en vez de la doma, montado en el
+  /// Caballo alado quieto (las alas nuevas) y luego cayendo desde 25 u
+  /// sobre el llano: abre las alas y baja planeando.
+  static bool alas = false;
+
   static void start() {
     final d = on;
     if (d == null) return;
@@ -40,8 +47,119 @@ class MonturasPhoto {
       final now = DateTime.now();
       final dt = now.difference(last).inMicroseconds / 1e6;
       last = now;
-      if (!run._tick(dt.clamp(0.0, 0.1))) t.cancel();
+      final step = dt.clamp(0.0, 0.1);
+      if (!(alas ? run._tickAlas(step) : run._tick(step))) t.cancel();
     });
+  }
+
+  double _maxSink = 0, _glideFrom = 0;
+  vm.Vector3? _launch;
+  bool _sawGlide = false;
+
+  bool _tickAlas(double dt) {
+    _wait += dt;
+    final cc = CreatureController.live;
+    if (cc == null) return _waiting('sin controladores');
+    final game = cc.game;
+    if (!game.loadTimes.containsKey('shaders')) {
+      return _waiting('sombreadores sin cargar');
+    }
+    _clock += dt;
+    if (_hook == null || !identical(game.onBuildFrame, _hook)) {
+      final previous = game.onBuildFrame;
+      _hook = (dt) {
+        previous?.call(dt);
+        if (_eye != null) {
+          game.followOverride(_eye, (_look! - _eye!)..normalize(), 1);
+        } else {
+          game.followOverride(null, null, 0);
+        }
+      };
+      game.onBuildFrame = _hook;
+    }
+    final w = game.flightWorld;
+    final r = game.localState.rider;
+    final t = _clock - _at;
+    if (_clock > 14) _fps.add(game.fps.value);
+    switch (_phase) {
+      case 0:
+        if (_clock < 12) return true;
+        if (game.localState.mounted) return _waiting('montado en el ave');
+        if (game.firstPersonAmount > 0.01) {
+          game.zoom(40);
+          return true;
+        }
+        final flat = _flatSpot(w, r.position);
+        if (flat == null) return _fail('Sin llano a < 600 u.');
+        _spot = flat.$1;
+        _dir = flat.$2;
+        _stand(w, r, _spot!, _dir!);
+        final party = cc.party.party;
+        if (party.length >= CompanionParty.size) party.removeLast();
+        cc.party.add(Companion(genome: CreatureGenome(_sp, 1), name: _sp.name));
+        cc.debugSummon(party.length - 1);
+        _next(1);
+      case 1:
+        if (t < 3) return true;
+        cc.debugMount();
+        if (!cc.riding) {
+          if (t > 8) return _fail('No se pudo montar.');
+          return true;
+        }
+        _next(2);
+      case 2:
+        // Quieto, de lado: las alas plegadas, del largo del cuerpo.
+        final up = r.position.normalized();
+        final f = (_dir! - up * _dir!.dot(up))..normalize();
+        final side = up.cross(f)..normalize();
+        _eye = r.position + side * 5 - f * 1.5 + up * 1.4;
+        _look = r.position - up * 0.4;
+        if (t > 2) _shot('08_caballo_alado_quieto');
+        if (t < 3) return true;
+        // Desde 25 u (como saltar de un risco alto), corriendo.
+        _launch = r.position.clone();
+        _glideFrom = 25;
+        r
+          ..position = r.position + up * _glideFrom
+          ..mode = MotionMode.falling
+          ..hop = true
+          ..climb = 0
+          ..speed = 10;
+        _next(3);
+      case 3:
+        _drive(game, r, boost: false);
+        final up = r.position.normalized();
+        final f = (r.forward - up * r.forward.dot(up))..normalize();
+        final side = up.cross(f)..normalize();
+        _eye = r.position + side * 4.5 - f * 3 + up * 0.6;
+        _look = r.position + f * 1.5;
+        if (t > 1.5 && r.isFalling) _maxSink = math.max(_maxSink, -r.climb);
+        _sawGlide = _sawGlide || (cc.debugCompanion?.gliding ?? false);
+        if (t > 2.5) _shot('09_planea_alas_abiertas');
+        if (r.isFalling && t < 30) return true;
+        final a = _launch!.normalized(), b = r.position.normalized();
+        _log(
+          'Desde ${_glideFrom.round()} u: baja a lo más '
+          '${_maxSink.toStringAsFixed(2)} u/s, avanza '
+          '${(a.angleTo(b) * r.position.length).toStringAsFixed(1)} u en '
+          '${t.toStringAsFixed(1)} s; alas abiertas: $_sawGlide.',
+        );
+        _next(4);
+      case 4:
+        _drive(game, r, boost: false, stop: true);
+        if (t < 1.5) return true;
+        final s = [..._fps]..sort();
+        final avg = _fps.isEmpty
+            ? 0
+            : _fps.reduce((a, b) => a + b) / _fps.length;
+        _log(
+          'FPS: promedio ${avg.toStringAsFixed(1)}, '
+          'el 5 % más bajo ${s.isEmpty ? 0 : s[s.length ~/ 20].toStringAsFixed(1)}.',
+        );
+        _write('estado.txt', 'fin');
+        return false;
+    }
+    return true;
   }
 
   double _clock = 0, _at = 0, _wait = 0, _waitLog = 0;

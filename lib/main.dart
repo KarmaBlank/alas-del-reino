@@ -239,6 +239,7 @@ Future<void> main(List<String> args) async {
   final monturas = args.indexOf('--foto-monturas');
   if (monturas >= 0 && monturas + 1 < args.length) {
     MonturasPhoto.on = args[monturas + 1];
+    MonturasPhoto.alas = args.contains('--alas');
     TestMode.on = true;
     MonturasPhoto.start();
   }

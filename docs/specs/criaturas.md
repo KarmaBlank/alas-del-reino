@@ -1827,6 +1827,43 @@ Si fuera acuática y terrestre, sale del agua y me sigue».
   vas por tierra pasando el radio, no antes ni sobre agua. La terrestre,
   si cruzas agua lejos de ella. Las mixtas, nunca.
 
+#### 7.3.10 El jinete siempre pegado al lomo en el agua (2026-12-13, pedido del dueño)
+
+El dueño, jugando: montado, al entrar al agua «la criatura baja (se
+hunde o camina por el fondo) y el jinete queda arriba, flotando separado
+del lomo». La física llevaba al jinete a la superficie del agua más la
+altura de la silla de pie. El cuerpo vadeaba por el fondo o, en agua
+honda, flotaba con el lomo a ras. El jinete quedaba unas 0,85 × las
+patas por encima.
+
+**Qué hace cada medio en el agua** (tabla de §7.3.6):
+
+| Medio | Agua baja (hasta sus patas) | Agua honda |
+|---|---|---|
+| Aire (`air`, aves) | no se posa: alza el vuelo (`mount.md` §18.2) | igual |
+| Tierra (`land`) | **vadea** por el fondo; el jinete va con ella, más abajo que en seco | **no entra**: es un muro (§7.3.8). Si cae en ella (de un risco), nada a flor de agua como la anfibia hasta salir |
+| Agua (`water`) | no sale a tierra | nada y bucea, la silla en el cuello (§7.3.6) |
+| Agua y tierra (`amphibious`) | vadea por el fondo | **nada en la superficie**: el lomo a flor de agua, el jinete encima con las piernas mojadas; no bucea |
+
+Nadie «te baja en la orilla»: la de tierra se frena en el muro y bajas
+con E, como en tierra.
+
+**El anclaje** (`MountTuning.swimDepth`, `FlightTuning.swimDepth`):
+- El jinete baja con el agua lo mismo que el cuerpo. En agua baja va
+  sobre el fondo (la silla de pie). En agua honda, a
+  `afloatSaddle` = el radio del lomo × (1 − `floatSink`) sobre el agua.
+- `swimDepth` es la silla de pie menos la silla flotando: la hondura
+  desde la que el jinete deja de ir por el fondo. Coincide con la del
+  cuerpo, que nada cuando el agua pasa su altura de pie + 0,3 × el
+  radio (`CreatureBody.swimAbove`).
+- El asiento (§7.3.1) corrige lo que falta, hasta 0,6 × el tamaño.
+- **Prueba** (`rider_anchor_test.dart`): para cada montura de patas,
+  con el cuerpo de verdad y la física montada, la distancia de la silla
+  al jinete no pasa de la de tierra (+ 4 % del tamaño) en seco,
+  vadeando y nadando. Sin el arreglo fallan 33 de las 34 pruebas.
+- **Fotos**: Caballo del lago nadando y Caballo alado vadeando, en 3.ª
+  persona, el jinete sobre el lomo.
+
 ### 7.4 Cambiar de montura sin bajarse
 
 - **La rueda** (mantener V, a pie o montado): el ave arriba y las
@@ -2690,6 +2727,42 @@ nada de menú.
   suma ni gasta); las comunes aceptan su tipo con +20; ninguna semilla
   de sembrar cuenta como comida; cada rara tiene pista y la ficha la
   muestra antes de conocerla.
+
+### 17.13 Cada parte del cuerpo sirve (2026-12-13, pedido del dueño)
+
+El dueño, del Caballo alado: «el alado» tiene alas chiquitas, no vuela y
+es feo. ¿Por qué tiene alas, biológicamente? **Regla nueva:** cada parte
+del cuerpo tiene una función que se ve en el juego. Alas significa que
+vuela o al menos planea (saltar desde alto y bajar planeando). Si
+tuviera alas y nadara, pasarían a aletas o membranas. Si no sirven, se
+sacan.
+
+**Revisión de los 151** (lista en las notas, `anatomia_coherente.md`):
+- Tienen alas 11 sin ser aves (las aves y la manta ya vuelan o nadan
+  con ellas). Las cuadrúpedas y bípedas ya volaban en la pelea
+  (`CreatureFlight`, `combate.md` §18.19).
+- **Planean montadas** las 5 monturas de tierra con alas (Esfinge menor,
+  Caballo alado, Grifo, León alado, Toro alado; `MountTuning.glides`).
+  Pasado un salto (cayendo más de ~2,6 u, cuando la bajada pasa
+  `diveFromSink`), abren las alas:
+  - bajan a lo más 2,5 u/s (`glideSink`; con W, 2,5 veces más rápido);
+  - van adelante a 0,5 × 22 u/s × su rapidez (`glideSpeed`);
+  - un salto en el llano no planea.
+  Las alas se abren del todo y casi no baten (`CreatureBody.gliding`).
+  Desde 25 u, el Caballo alado avanzó 95 u en 9,7 s.
+- **Vuela** también la Serpiente emplumada (`CreatureFlight.canFly`):
+  tenía alas y se quedaba en el suelo.
+- **Alas más grandes**: las de cuadrúpedas pasan de 0,85 a 1,3 × el
+  tamaño (`CreatureBody.wingSpan`), lo que sostendría el cuerpo.
+- Ninguna con alas nada; no hizo falta pasar alas a aletas.
+- **Montada por el aire**, el cuerpo sigue en el suelo y se dibuja subido
+  (§7.3.2). Lejos del jinete se la salta bajo él solo en planta: saltarla
+  al aire la dibujaba el doble de alto.
+- **Prueba** (`functional_anatomy_test.dart`):
+  - toda criatura con alas vuela o planea;
+  - cada una que planea baja ≤ 2,6 u/s desde 30 u y llega 3 veces más
+    lejos que una sin alas;
+  - un salto en el llano no planea.
 
 ### 17.10.5 Acariciar
 

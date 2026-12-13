@@ -863,6 +863,7 @@ class CreatureController {
     c?.body
       ?..accelScale = 1
       ..ridden = false
+      ..gliding = false
       ..faceTarget = null;
     // Se aparta a tu costado (`combate.md` §9.2): si no, el jinete queda
     // dentro de su cuerpo y la cámara no ve nada.
@@ -2452,8 +2453,14 @@ class CreatureController {
       aquatic && a.forward.length2 > 1e-8 ? a.forward.normalized() : fwd,
     );
     if (!aquatic) err.sub(up * err.dot(up));
-    if ((target - want).length > 3) {
-      b.teleport(target + (b.center - want));
+    // Lejos (más de 3 u), se la salta bajo el jinete. Las de patas, solo
+    // en planta: por el aire (un salto, o planeando desde un risco,
+    // §17.13) el cuerpo sigue en el suelo y se dibuja subido en
+    // `_seatRider`; saltarla al aire la dibujaba el doble de alto.
+    final gap = target - want;
+    if (!aquatic) gap.sub(up * gap.dot(up));
+    if (gap.length > 3) {
+      b.teleport(b.center + gap);
       return;
     }
     // Pegando montada (`combate.md` §9.1): el cuerpo se adelanta y la
@@ -2476,6 +2483,9 @@ class CreatureController {
     b.lookTarget = b.headPosition + fwd * 5;
     if (hit != null) b.lookTarget!.addScaled(up, -hit.dip * 5);
     b.gesture = BodyGesture.stand;
+    // Cayendo de verdad, la de alas abre las alas y planea (§17.13).
+    b.gliding =
+        MountTuning.glides(l.genome.species) && a.isFalling && !a.hop;
     // El rebote de los pasos ya va en la silla (§7.3.1).
     game.creatureBob = 0;
   }

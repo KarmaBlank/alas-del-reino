@@ -8,12 +8,13 @@ import 'package:flutter_test/flutter_test.dart';
 
 /// `combate.md` §18.19: las salvajes con alas pelean en el aire.
 void main() {
-  test('vuelan las de alas con patas; las demás no', () {
+  test('vuelan las de alas; las demás no', () {
     final grifo = speciesByNumber(70)!, leon = speciesByNumber(134)!;
     expect(CreatureFlight.canFly(grifo), isTrue);
     expect(CreatureFlight.canFly(leon), isTrue);
-    // La serpiente emplumada tiene alas pero no vuela así.
-    expect(CreatureFlight.canFly(speciesByNumber(49)!), isFalse);
+    // La serpiente emplumada también (`criaturas.md` §17.13: toda ala
+    // sirve; antes tenía alas y no volaba).
+    expect(CreatureFlight.canFly(speciesByNumber(49)!), isTrue);
     for (final s in codexSpecies) {
       if (!s.wings) expect(CreatureFlight.canFly(s), isFalse, reason: s.name);
     }
