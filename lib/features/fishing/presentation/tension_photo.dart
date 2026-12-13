@@ -47,6 +47,8 @@ class TensionPhoto {
 
   /// Las vistas de la pelea: (nombre, jalar, tensión, 1.ª persona).
   static const _views = [
+    // El sedal flojo (§4.2.14): el pez descansa, poca tensión.
+    ('0_sedal_flojo', 0.0, 0.1, false),
     ('1_izquierda_baja', -1.0, 0.25, false),
     ('2_centro_baja', 0.0, 0.25, false),
     ('3_derecha_baja', 1.0, 0.25, false),
@@ -137,7 +139,8 @@ class TensionPhoto {
         // El cruce empieza a la derecha (lo dejó la vista anterior).
         wild
           ..debugPull = pull
-          ..debugTension = tension;
+          ..debugTension = tension
+          ..debugMood = name.startsWith('0_') ? FishMood.tired : null;
         final t = _clock - _at;
         if (first && game.firstPersonAmount < 0.5) {
           game.zoom(-40);
@@ -361,6 +364,7 @@ class TensionPhoto {
   void _measure(String name, WildController wild) {
     final a = wild.debugRodAim;
     String f(double v) => v.toStringAsFixed(3);
+    _log('$name: sedal cuelga ${f(wild.debugLineSag)} u.');
     _log('$name: lado ${f(a.lean)}, tensión ${f(a.strain)}, sedal tenso '
         '${f(a.taut)}, doblez ${f(a.bend(_clock))}, tronco giro '
         '${f(a.torsoYaw)} incl ${f(a.torsoRoll)}, cámara giro '

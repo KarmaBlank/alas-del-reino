@@ -139,6 +139,9 @@ void main() {
       g.mood = FishMood.tired;
       expect(settle(g, 0).taut, lessThan(0.3));
       g.press();
+      // Recoger al pez cansado lo trae recto del todo (§4.2.14).
+      expect(RodAim.tautTarget(g), 1.0);
+      g.mood = FishMood.run;
       expect(RodAim.tautTarget(g), greaterThanOrEqualTo(0.6));
     });
 

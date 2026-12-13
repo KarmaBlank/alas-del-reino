@@ -14,6 +14,7 @@ import '../../creatures/domain/creature_family.dart' show Food;
 import '../../creatures/domain/creature_genome.dart' show mixSeed;
 import '../../creatures/domain/food_click.dart';
 import '../../creatures/domain/sight_line.dart';
+import '../../fishing/domain/fishing_line.dart';
 import '../../fishing/domain/breath.dart';
 import '../../fishing/domain/cast_guide.dart';
 import '../../flight/domain/flight_input.dart';
@@ -845,6 +846,12 @@ class WildController {
   /// tensión (sin romper el sedal) cada cuadro. null: lo normal.
   double? debugPull, debugTension;
 
+  /// Cuánto cuelga el sedal bajo la recta (u), para las fotos.
+  double get debugLineSag => _rope.sagBelow(_up);
+
+  /// Para `--foto-tension`: el ánimo del pez fijo (null: corre).
+  FishMood? debugMood;
+
   /// Lo que se ve de la tensión ahora (para medir en las fotos).
   RodAim get debugRodAim => _rodAim;
 
@@ -899,7 +906,7 @@ class WildController {
         ..steerKeys(dp)
         ..tension = dtn
         ..breakHold = 0
-        ..mood = FishMood.run;
+        ..mood = debugMood ?? FishMood.run;
     }
     _rodAim.step(fishing, dt, _clock);
     // Con la línea afuera en 3.ª persona, sobre el hombro (§4.2.12):
@@ -1783,25 +1790,30 @@ class WildController {
         _tmp2.setFrom(_tmp);
       }
       _lineFrom.setFrom(_tmp2);
-      // Sedal: curva colgante (catenaria aproximada): recto cuando el pez
-      // tira o recoges, cuelga cuando descansa (§4.2.10); recto mientras
-      // vuela el corcho.
-      const segs = 14;
-      final len = _lineFrom.distanceTo(_bobber);
-      final sag = fishing.phase == FishPhase.flying
-          ? 0.0
-          : 0.04 * len * (1 - _rodAim.taut);
+      // Sedal: una cuerda (§4.2.14): cuelga floja y flota donde toca el
+      // agua, se pone recta cuando el pez tira o recoges, y vibra cerca
+      // del tope. Recta mientras vuela el corcho.
       final rgb = fishing.fighting && fishing.tension > 0.85
           ? 0xf0b0a0
           : 0xe8e4da;
-      _tmp2.setFrom(_lineFrom);
-      for (var i = 1; i <= segs; i++) {
-        final t = i / segs;
+      final dt = (_clock - _lineClock).clamp(0.0, 0.1);
+      _lineClock = _clock;
+      if (fishing.phase == FishPhase.flying) {
+        _rope.reset(_lineFrom, _bobber);
+      } else {
+        _rope.update(dt, _lineFrom, _bobber, _up,
+            game.flightWorld.surfaceRadius, _rodAim.taut, _clock);
+      }
+      _side
+        ..setFrom(_lineDir)
+        ..crossInto(_up, _side);
+      if (_side.length2 > 1e-12) _side.normalize();
+      final pts = _rope.points;
+      _tmp2.setFrom(pts.first);
+      for (var i = 1; i < pts.length; i++) {
         _tmp
-          ..setFrom(_lineFrom)
-          ..scale(1 - t)
-          ..addScaled(_bobber, t)
-          ..addScaled(_up, -4 * t * (1 - t) * sag);
+          ..setFrom(pts[i])
+          ..addScaled(_side, _rope.humAt(i));
         water.stretch(_tmp2, _tmp, width(_tmp), rgb);
         _tmp2.setFrom(_tmp);
       }
@@ -1826,6 +1838,9 @@ class WildController {
   }
 
   static const _fightScale = 2.75;
+  final FishingLine _rope = FishingLine();
+  double _lineClock = 0;
+  final vm.Vector3 _side = vm.Vector3.zero();
   final vm.Vector3 _lineDir = vm.Vector3.zero(),
       _lineFrom = vm.Vector3.zero(),
       _seg = vm.Vector3.zero(),
