@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'body_fit.dart';
 import 'creature_family.dart';
 
 /// Mezcla de enteros de 32 bits, igual en cualquier máquina (no depende de
@@ -142,13 +143,35 @@ class CreatureGenome {
   /// Largo de la columna (u), de la nariz a la base de la cola.
   double get spineLength => size * species.bodyLength * lengthScale;
 
-  /// Largo total de una pata (muslo + pierna).
-  double get legLength => size * species.legLength * legScale;
+  /// Largo total de una pata (muslo + pierna), ya con las proporciones
+  /// creíbles (§19.2).
+  double get legLength => _rawLegLength * fit.legFactor;
+
+  double get _rawLegLength => size * species.legLength * legScale;
+
+  /// Radio de la pata (u), el de la malla del muslo y la canilla: sostiene
+  /// el peso del torso (§19.2).
+  double get legRadius => fit.legRadius;
+
+  /// Proporciones creíbles (§19.2): cuánto se alargan las patas, se afina
+  /// el torso y engordan las patas.
+  late final BodyFit fit = BodyFit.of(
+    species,
+    radii: _rawSpineRadii(),
+    spineLength: spineLength,
+    legLength: _rawLegLength,
+  );
 
   double get tailLength => size * species.tailLength * tailScale;
 
-  /// Radio de cada eslabón de la columna, interpolando el perfil (§2.3).
+  /// Radio de cada eslabón de la columna, interpolando el perfil (§2.3),
+  /// con el torso que las patas aguantan (§19.2).
   List<double> spineRadii() {
+    final k = fit.girthFactor;
+    return [for (final r in _rawSpineRadii()) r * k];
+  }
+
+  List<double> _rawSpineRadii() {
     final n = species.spineCount;
     final p = species.spineProfile;
     return [

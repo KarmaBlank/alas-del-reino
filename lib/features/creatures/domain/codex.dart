@@ -137,6 +137,16 @@ class Codex {
     ];
   }
 
+  /// Si se monta, en una línea con forma y texto (§19.4): «✓ Se monta:
+  /// tierra» o «No se monta».
+  static String rideLabel(SpeciesDef s) => switch (s.mount) {
+    MountKind.none => 'No se monta',
+    MountKind.land => '✓ Se monta: tierra',
+    MountKind.air => '✓ Se monta: aire',
+    MountKind.water => '✓ Se monta: agua',
+    MountKind.amphibious => '✓ Se monta: agua y tierra',
+  };
+
   /// La comida, en palabras del jugador (§17.10.4).
   static String foodLabel(Food f) => switch (f) {
     Food.berries => 'bayas',

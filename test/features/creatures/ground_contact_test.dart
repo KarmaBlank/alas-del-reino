@@ -126,7 +126,9 @@ double flee(
     body.step(dt);
     // Como el controlador (§4.7): quieta, los pies buscan el suelo real.
     if (body.speed < 0.2) body.settleFeet();
-    if (t > 0.3) {
+    // Desde 0,5 s: a 15 Hz la cola todavía cae de la pose inicial al
+    // arrancar (con las patas de §19.2 el cuerpo queda más alto).
+    if (t > 0.5) {
       final d = sink(body);
       if (d > worst) {
         worst = d;

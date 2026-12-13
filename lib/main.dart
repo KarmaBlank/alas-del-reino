@@ -37,6 +37,7 @@ import 'features/scenery/presentation/rock_photo.dart';
 import 'features/scenery/presentation/slab_photo.dart';
 import 'features/sky/presentation/cloud_photo.dart';
 import 'features/combat/presentation/comida_clic_photo.dart';
+import 'features/creatures/presentation/cuerpos_photo.dart';
 import 'features/sky/presentation/cloud_renderer.dart';
 import 'features/weather/presentation/wind_photo.dart';
 import 'features/sky/presentation/sky_photo.dart';
@@ -224,6 +225,15 @@ Future<void> main(List<String> args) async {
   if (clara >= 0 && clara + 1 < args.length) {
     DomaPhoto.dir = args[clara + 1];
     DomaClaraPhoto.on = true;
+    TestMode.on = true;
+    DomaPhoto.start();
+  }
+  // `--foto-cuerpos <carpeta>`: 12 criaturas de lado y de tres cuartos,
+  // para la hoja de proporciones (`criaturas.md` §19.5).
+  final cuerpos = args.indexOf('--foto-cuerpos');
+  if (cuerpos >= 0 && cuerpos + 1 < args.length) {
+    DomaPhoto.dir = args[cuerpos + 1];
+    CuerposPhoto.on = true;
     TestMode.on = true;
     DomaPhoto.start();
   }

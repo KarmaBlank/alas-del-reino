@@ -1782,7 +1782,9 @@ class CreatureController {
       // Conocerla ya dice qué le encanta (§17.10.4).
       _say(
         'Códice: conoces ${l.genome.species.name}',
-        detail: 'Le encanta: ${Codex.foodLabel(l.genome.species.favorite)}',
+        detail:
+            'Le encanta: ${Codex.foodLabel(l.genome.species.favorite)} · '
+            '${l.genome.species.rideable ? 'Se monta' : 'No se monta'}',
       );
       _saveNow();
     }
@@ -1799,6 +1801,18 @@ class CreatureController {
     final key = 'prueba:$seed';
     _live[key] = _makeLive(key, CreatureGenome(s, seed), spot, reduced: false);
     return key;
+  }
+
+  /// Solo fotos: el cuerpo de la salvaje [key] (null si ya no está).
+  CreatureBody? debugBody(String key) => _live[key]?.body;
+
+  /// Solo fotos: quita ya la salvaje [key], sin fundido.
+  void debugRemoveWild(String key) {
+    final l = _live[key];
+    if (l == null) return;
+    l
+      ..leaving = true
+      ..fade = 0;
   }
 
   /// Solo fotos: la confianza de la salvaje [key] (0–100).
@@ -1915,8 +1929,16 @@ class CreatureController {
       absorbed ? 'Absorbiste a ${s.name}' : '${s.name} es tu compañera',
       detail: milestone != null
           ? '¡$milestone especies vinculadas en el Códice!'
-          : 'V la saca o la guarda · X la llama',
+          : 'V la saca o la guarda · X la llama · ${_rideNote(best)}',
     );
+  }
+
+  /// Si se monta la recién domada (§19.4).
+  static String _rideNote(_Live l) {
+    if (!l.genome.species.rideable) return 'No se monta';
+    return l.genome.rideable
+        ? 'Se monta: acércate y E'
+        : 'Se podrá montar de adulta';
   }
 
   // ── Huevos y crías (§16.5) ──────────────────────────────────────────
@@ -2513,6 +2535,8 @@ class CreatureController {
         far: far,
         loved: _clock < l.lovedUntil ? (l.lovedUntil - _clock) / 1.8 : 0,
         hint: label,
+        // Si se monta, debajo de los corazones (§19.4).
+        ride: Codex.rideLabel(l.genome.species),
       ));
     }
     return out;

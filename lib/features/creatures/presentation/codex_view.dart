@@ -197,6 +197,8 @@ class CodexView extends StatelessWidget {
     final unknown = level == CodexLevel.unknown;
     final bonded = level == CodexLevel.bonded;
     final details = <String>[
+      // Si se monta, apenas la viste (§19.4).
+      if (!unknown) Codex.rideLabel(s),
       if (level.index >= CodexLevel.known.index) ...[
         s.elements.map(_element).join(' / '),
         // Conocerla ya dice qué le encanta (§17.10.4).
@@ -205,7 +207,6 @@ class CodexView extends StatelessWidget {
       ],
       // Pista de montura y dónde vive, aun sin verla (§8.2.1).
       ...Codex.hints(s),
-      if (bonded && s.rideable) 'Se monta',
       if (e.rareSeen) '✦ viste la rara',
     ];
     return Container(

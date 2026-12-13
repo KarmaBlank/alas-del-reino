@@ -16,6 +16,7 @@ import '../domain/creature_family.dart';
 import '../domain/trust.dart';
 import 'air_bubble_view.dart';
 import 'creature_controller.dart';
+import 'cuerpos_photo.dart';
 import 'doma_clara_photo.dart';
 import 'rider_photo.dart';
 
@@ -46,13 +47,18 @@ class DomaPhoto {
     final run = _run = DomaPhoto._();
     final rider = riders == null ? null : RiderPhoto(dir!, riders!);
     final clara = DomaClaraPhoto.on ? DomaClaraPhoto(dir!) : null;
+    final cuerpos = CuerposPhoto.on ? CuerposPhoto(dir!) : null;
     var last = DateTime.now();
     Timer.periodic(const Duration(milliseconds: 16), (t) {
       final now = DateTime.now();
       final dt = now.difference(last).inMicroseconds / 1e6;
       last = now;
       final step = dt.clamp(0.0, 0.1);
-      final going = clara?.tick(step) ?? rider?.tick(step) ?? run._tick(step);
+      final going =
+          cuerpos?.tick(step) ??
+          clara?.tick(step) ??
+          rider?.tick(step) ??
+          run._tick(step);
       if (!going) t.cancel();
     });
   }
@@ -456,7 +462,11 @@ class DomaPhoto {
             'Contra la orilla: a ${d.toStringAsFixed(1)} u del punto de '
             'tierra, rapidez ${r.speed.toStringAsFixed(2)} u/s, '
             '${_out == 0 ? 'nunca salió del agua' : 'SALIÓ $_out cuadros'}, '
-            'cabeza ${head == 1 ? 'en el agua' : head == 0 ? 'EN TIERRA' : '?'}.',
+            'cabeza ${head == 1
+                ? 'en el agua'
+                : head == 0
+                ? 'EN TIERRA'
+                : '?'}.',
           );
           _slideFrom = r.position.clone();
           _phase = 18;

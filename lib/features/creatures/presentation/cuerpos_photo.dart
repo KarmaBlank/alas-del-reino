@@ -1,0 +1,275 @@
+import 'dart:io';
+import 'dart:math' as math;
+
+import 'package:vector_math/vector_math.dart' as vm;
+
+import '../../flight/domain/flight_state.dart';
+import '../../flight/domain/flight_world.dart';
+import '../domain/body/creature_body.dart';
+import '../domain/creature_family.dart';
+import 'creature_controller.dart';
+
+/// `--foto-cuerpos <carpeta>` (`criaturas.md` §19.5): en un llano, una
+/// por una, 12 criaturas variadas de lado y de tres cuartos, a la misma
+/// escala relativa (la cámara se aleja según su tamaño). Sirve para la
+/// hoja de antes y después de las proporciones. Cada vista va a
+/// `estado.txt` y lo medido (largo y grosor de pata, radio del torso) a
+/// `medidas.txt`.
+class CuerposPhoto {
+  CuerposPhoto(this.dir);
+
+  final String dir;
+
+  /// Encendido por `main.dart`.
+  static bool on = false;
+
+  /// Variadas: grandes y chicas, bípeda, de caparazón, de muchas
+  /// vértebras y montables.
+  static const species = [
+    42, // Oso de escarcha
+    65, // Hipopótamo de loto
+    63, // Guardián del juncal
+    112, // Elefante blanco
+    46, // Jaguar de jade
+    68, // Caballo alado
+    102, // Tortuga gigante
+    82, // Selkie
+    108, // Mangosta de cobre
+    86, // Nutria del arroyo
+    52, // Mono del alba (bípeda)
+    13, // Colafarol
+  ];
+
+  double _clock = 0, _at = 0;
+  int _phase = 0, _i = 0;
+  vm.Vector3? _eye, _look, _spot, _dir;
+  void Function(double dt)? _hook;
+  String? _key;
+
+  bool tick(double dt) {
+    if (_phase == 9) return false;
+    final cc = CreatureController.live;
+    if (cc == null) return true;
+    final game = cc.game;
+    if (!game.loadTimes.containsKey('shaders')) return true;
+    _clock += dt;
+    if (_hook == null || !identical(game.onBuildFrame, _hook)) {
+      final previous = game.onBuildFrame;
+      _hook = (dt) {
+        previous?.call(dt);
+        if (_eye != null) {
+          game.followOverride(_eye, (_look! - _eye!)..normalize(), 1);
+        }
+      };
+      game.onBuildFrame = _hook;
+    }
+    final w = game.flightWorld;
+    final r = game.localState.rider;
+    switch (_phase) {
+      case 0:
+        if (_clock < 12) return true;
+        if (game.localState.mounted) return true;
+        if (game.firstPersonAmount > 0.01) {
+          game.zoom(40);
+          return true;
+        }
+        final flat = _flatSpot(w, r.position);
+        if (flat == null) {
+          _log('Sin llano a < 600 u.');
+          _write('estado.txt', 'fin');
+          return false;
+        }
+        _spot = flat.$1;
+        _dir = flat.$2;
+        _phase = 1;
+        _at = _clock;
+      case 1:
+        // El viajero lejos (a 25 u, de espaldas): no la asusta.
+        _stand(w, r, _spot! - _dir! * 25, _dir!);
+        if (_clock - _at < 1) return true;
+        final s = codexSpecies.firstWhere((x) => x.number == species[_i]);
+        final up = _spot!.normalized();
+        _key = cc.debugSpawnWild(s, up * w.surfaceRadius(up), seed: 900 + _i);
+        _phase = 2;
+        _at = _clock;
+      case 2:
+        _stand(w, r, _spot! - _dir! * 25, _dir!);
+        final b = cc.debugBody(_key!);
+        if (b == null) {
+          _log('${species[_i]}: se fue.');
+          _next(cc);
+          return true;
+        }
+        final view = _clock - _at < 3.2 ? 0 : 1;
+        _frame(b, view);
+        final s = b.genome.species;
+        final name = '${s.number.toString().padLeft(3, '0')}_${_slug(s.name)}';
+        if (_clock - _at > 2.4 && view == 0) _shot('${name}_lado');
+        if (_clock - _at > 5.0) _shot('${name}_tres_cuartos');
+        if (_clock - _at < 5.6) return true;
+        _measure(b);
+        _next(cc);
+      case 5:
+        // Cuáles se montan (§19.4): una montable a 2,5 u del viajero, con
+        // sus corazones y la línea de debajo; luego el Códice.
+        _stand(w, r, _spot!, _dir!);
+        if (_key == null) {
+          final s = codexSpecies.firstWhere((x) => x.number == 87);
+          final at = (_spot! + _dir! * 2.5).normalized();
+          _key = cc.debugSpawnWild(s, at * w.surfaceRadius(at), seed: 950);
+          cc.debugSetTrust(_key!, 30);
+        }
+        final b = cc.debugBody(_key!);
+        if (b != null) {
+          final up = _spot!.normalized();
+          final side = up.cross(_dir!)..normalize();
+          _eye = _spot! + up * 1.6 - _dir! * 2.2 + side * 1.2;
+          _look = b.center + up * 0.5;
+        }
+        if (_clock - _at > 3) _shot('zz_se_monta_corazones');
+        if (_clock - _at < 3.5) return true;
+        cc.toggleCodex();
+        _phase = 6;
+        _at = _clock;
+      case 6:
+        if (_clock - _at > 1.2) _shot('zz_codice');
+        if (_clock - _at < 2) return true;
+        cc.toggleCodex();
+        _log('Fin.');
+        _write('estado.txt', 'fin');
+        _phase = 9;
+    }
+    return true;
+  }
+
+  void _next(CreatureController cc) {
+    if (_key != null) cc.debugRemoveWild(_key!);
+    _key = null;
+    _i++;
+    if (_i >= species.length) {
+      _phase = 5;
+      _at = _clock;
+      return;
+    }
+    _phase = 1;
+    _at = _clock;
+  }
+
+  void _measure(CreatureBody b) {
+    final g = b.genome;
+    final radii = b.spine.radii;
+    var big = 0.0;
+    for (final x in radii) {
+      big = math.max(big, x);
+    }
+    final w = g.legRadius;
+    _log(
+      '${g.species.name} (#${g.species.number}): tamaño '
+      '${g.size.toStringAsFixed(2)}, pata ${g.legLength.toStringAsFixed(2)} '
+      'u, grosor ${w.toStringAsFixed(3)} u, torso ${big.toStringAsFixed(2)} '
+      'u (pata/torso ${(g.legLength / big).toStringAsFixed(2)}, '
+      'grosor/torso ${(w / big).toStringAsFixed(2)}).',
+    );
+  }
+
+  /// Cámara de lado (0) o de tres cuartos por delante (1), a una
+  /// distancia según el largo del cuerpo.
+  void _frame(CreatureBody b, int view) {
+    final c = b.center;
+    final up = c.normalized();
+    var fwd = b.forward - up * b.forward.dot(up);
+    if (fwd.length2 < 1e-8) fwd = _dir!.clone();
+    fwd.normalize();
+    final side = up.cross(fwd)..normalize();
+    final g = b.genome;
+    final reach = math.max(
+      g.spineLength + g.tailLength * 0.5,
+      g.legLength * 2.2,
+    );
+    final d = 1.2 + 1.5 * reach;
+    final h = g.legLength * 0.7;
+    final toEye = view == 0 ? side : (side + fwd * 1.1)
+      ..normalize();
+    _eye = c + toEye * d + up * (h + 0.15 * d);
+    _look = c + up * (h * 0.1);
+  }
+
+  void _stand(FlightWorld w, FlightState r, vm.Vector3 at, vm.Vector3 dir) {
+    final up = at.normalized();
+    final f = dir - up * dir.dot(up);
+    r
+      ..position = up * (w.surfaceRadius(up) + 0.3)
+      ..forward = f.normalized()
+      ..speed = 0
+      ..mode = MotionMode.grounded
+      ..inWater = false;
+  }
+
+  /// Un llano cerca de [from]: 14 u sin agua y con la tierra a ±0,3 u.
+  (vm.Vector3, vm.Vector3)? _flatSpot(FlightWorld w, vm.Vector3 from) {
+    final up0 = from.normalized();
+    final t0 = _tangent(up0), b0 = up0.cross(t0)..normalize();
+    for (var rad = 0.0; rad < 600; rad += 8) {
+      final n = math.max(1, (2 * math.pi * rad / 8).ceil());
+      for (var k = 0; k < n; k++) {
+        final a = 2 * math.pi * k / n;
+        final p = from + t0 * (rad * math.cos(a)) + b0 * (rad * math.sin(a));
+        final up = p.normalized();
+        if (w.isWater(up)) continue;
+        final h0 = w.surfaceRadius(up);
+        final t = _tangent(up), b = up.cross(t)..normalize();
+        for (var j = 0; j < 8; j++) {
+          final c = 2 * math.pi * j / 8;
+          final dir = t * math.cos(c) + b * math.sin(c);
+          final side = up.cross(dir)..normalize();
+          var worst = 0.0;
+          for (var x = -26.0; x <= 14 && worst <= 0.35; x += 2) {
+            for (final y in [-8.0, 0.0, 8.0]) {
+              final q = (up * h0 + dir * x + side * y).normalized();
+              worst = w.isWater(q)
+                  ? 99
+                  : math.max(worst, (w.surfaceRadius(q) - h0).abs());
+            }
+          }
+          if (worst <= 0.35) return (up * h0, dir);
+        }
+      }
+    }
+    return null;
+  }
+
+  static vm.Vector3 _tangent(vm.Vector3 up) =>
+      up.cross(up.y.abs() < 0.9 ? vm.Vector3(0, 1, 0) : vm.Vector3(1, 0, 0))
+        ..normalize();
+
+  static String _slug(String name) => name
+      .toLowerCase()
+      .replaceAll(RegExp('[áà]'), 'a')
+      .replaceAll(RegExp('[éè]'), 'e')
+      .replaceAll(RegExp('[íì]'), 'i')
+      .replaceAll(RegExp('[óò]'), 'o')
+      .replaceAll(RegExp('[úù]'), 'u')
+      .replaceAll('ñ', 'n')
+      .replaceAll(RegExp('[^a-z0-9]+'), '_');
+
+  String? _lastShot;
+
+  void _shot(String name) {
+    if (_lastShot == name) return;
+    _lastShot = name;
+    _write('estado.txt', name);
+  }
+
+  void _log(String text) => _write('medidas.txt', '$text\n', append: true);
+
+  void _write(String file, String text, {bool append = false}) {
+    try {
+      File('$dir${Platform.pathSeparator}$file').writeAsStringSync(
+        text,
+        mode: append ? FileMode.append : FileMode.write,
+      );
+    } on FileSystemException {
+      // Sin carpeta.
+    }
+  }
+}

@@ -1258,7 +1258,7 @@ class CreatureMesh {
       final shin = thigh + 1;
       final hip = _framePos(thigh), knee = _framePos(shin);
       final foot = body.feet[l].planted;
-      final w = genome.legLength * genome.species.legThickness / 0.8 * 1.2;
+      final w = genome.legRadius;
       final upper = _base, lower = _mixC(_base, sock, 0.6);
       final kneeC = _mixC(upper, lower, 0.4);
       // Muslo con músculo (abombado al medio) y canilla que se afina.

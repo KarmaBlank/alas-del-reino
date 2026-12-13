@@ -2767,3 +2767,103 @@ burbuja bien transparente, bien transparente».
   `medidas.txt`): raster medio con y sin la burbuja.
 - Pruebas: `air_bubble_test.dart` (envuelve columna y jinete, fundido de
   entrada y salida, el radio no salta).
+
+## 19. Cuerpos creíbles y cuáles se montan (Aprobado, 2026-12-13, pedido del dueño)
+
+Pedido del dueño (punto 5 del tablero): casi todas las criaturas tienen el
+cuerpo muy grande y las patas tan chicas que no podrían sostenerlo;
+algunas giran la cabeza 360° y la columna se mueve «muy a lo loco»; y no
+queda claro cuáles se montan. Todo sigue procedural, con física y
+fórmulas. El dueño dormía: las cifras las decidí yo y quedan aquí.
+
+### 19.1 Lo medido antes (Códice entero, 109 con patas)
+
+- Radio de la pata ÷ radio del torso: 0,09–0,2 en casi todas las
+  grandes (Selkie 0,09, Guardián del juncal 0,13, felinos 0,16–0,19).
+  Un caballo real ronda 0,25–0,3 y un elefante 0,4.
+- Pata más corta que el radio del torso en 20 especies (osos,
+  hipopótamo, tortugas, jabalí, selkies): de pie, el vientre tocaba el
+  suelo.
+- Bípedas: las caderas iban en el último eslabón, detrás del centro de
+  masa.
+- Cabeza respecto de la cadera, en planta, con giros bruscos: hasta
+  159° (Mangosta y Selkie cachorro, 9 eslabones); los felinos de 7
+  eslabones, 117–127°. Un eslabón llegó a doblar 71° (tope 26°).
+- Nadadoras: la cabeza llegaba a 163° de la cola aunque el cuerpo apenas
+  doblara. El marco de la cabeza seguía la mirada pedida, no el cuello.
+
+### 19.2 Proporciones (`BodyFit`, dominio, lo usa el genoma)
+
+Masa del torso V = Σ π·rᵢ²·tramo (u³); cada pata carga V ÷ patas.
+
+1. **Patas que levantan el cuerpo.** Largo de pata L ≥ 1,3 × el radio
+   más ancho del anca y del pecho (de pie queda ≥ 0,1 R de aire bajo el
+   vientre); con caparazón, 1,1. Si falta, la mitad se corrige alargando
+   las patas y la otra mitad afinando el torso (√ del factor a cada
+   lado).
+2. **Grosor alométrico.** La sección de la pata sostiene el peso:
+   r_pata ≥ √(0,16 · V ÷ (patas · π)). Sale sola la alometría: al doble
+   de tamaño la pata engorda 2,8 veces (r ∝ tamaño^1,5); las chicas
+   quedan finas, las grandes gruesas. Nunca se adelgaza una pata que ya
+   era más gruesa.
+3. **Torso que las patas aguantan.** El grosor tiene tope: 0,45 R del
+   torso y 0,28 L. Si lo necesario pasa el tope, se afina el torso hasta
+   que alcance.
+4. **Patas bajo el centro de masa.** Bípedas: la cadera va en el centro
+   de masa del torso (pesado por r²), no al final de la columna.
+   Cuadrúpedas: el centro de masa queda entre hombros y caderas, con al
+   menos un 10 % del tramo de margen a cada lado.
+
+La malla usa el radio de `BodyFit` para muslo y canilla; la física, el
+largo nuevo (altura de pie, paso, IK).
+
+### 19.3 Giros con tope por articulación
+
+- **Cabeza contra el cuello:** a lo más 80° (con patas), 60°
+  (serpientes) y 40° (peces, mantas, pulpos) respecto del tramo del
+  cuello. Se aplica al dibujar la cabeza: es el tope final, pase lo que
+  pase con la meta.
+- **Cabeza contra la cadera (con patas):** a lo más 110° en planta. Si
+  la columna ya está doblada, la cabeza gira menos.
+- **Columna que dobla poco a poco:** cada eslabón dobla a lo más
+  1,6 × (tope total ÷ tramos), nunca más de 26°. Con más de 6
+  eslabones, la columna se endurece: el enderezado sube en proporción a
+  los eslabones (Selkie, Nutria, Mangosta, Filoviento).
+- **Peces, mantas y pulpos:** la columna dobla a lo más 100° en total
+  (antes, media vuelta). Las serpientes siguen pudiendo enroscarse.
+
+### 19.4 Cuáles se montan
+
+- **Códice:** cada ficha vista dice «⇧ Se monta: tierra» (aire, agua o
+  anfibia) o «✕ No se monta», con forma y texto, no solo color (R5).
+  Sale apenas la viste.
+- **Al conocerla** (aviso «Códice: conoces …»): «Le encanta: bayas ·
+  Se monta» o «· No se monta».
+- **Sobre los corazones** al acercarte: una línea chica «Se monta» o
+  «No se monta» debajo de los corazones.
+- **Al domarla:** «X es tu compañera», con «Se monta: acércate y E» o
+  «No se monta» (cría: «Se podrá montar de adulta»).
+
+### 19.5 Pruebas y fotos
+
+- `body_fit_test.dart`, sobre el Códice entero: L ≥ 1,3 R (1,1 con
+  caparazón), radio de pata ≥ el necesario y ≤ los topes, centro de masa
+  entre las patas, bípedas con la cadera bajo el centro de masa, nunca
+  más delgada que antes.
+- `head_limits_test.dart`: 40 s de giros bruscos por especie (con patas
+  en seco, nadadoras en agua honda): cabeza contra cuello y contra
+  cadera dentro del tope, ningún eslabón pasa 1,2 × su tope.
+- `--foto-cuerpos <carpeta>`: hoja de fotos de lado de 12 criaturas
+  variadas, antes y después.
+
+### 19.6 Decisiones de la implementación (2026-12-13)
+
+- Los hombros se adelantan por el centro de masa, pero nunca delante de
+  `headRadius × 1,2` (siguen detrás de la cabeza, §4.3.1). En 29
+  especies cabezonas y de cuerpo corto ese tope gana: su centro de masa
+  queda a menos del 10 % de los hombros (nunca más de un 5 % delante).
+- La cola sale del último anillo, que ahora es más fino: con patas más
+  largas cae más al arrancar. La prueba de contacto (§4.7.1) mide desde
+  0,5 s de carrera; desde ahí el peor caso es 0,019 u (antes 0,012 u).
+- «✓ Se monta: …» lleva forma y texto, no solo color; «No se monta»
+  va sin ícono. El aviso de conocida dice «· Se monta / · No se monta».
