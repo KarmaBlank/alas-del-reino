@@ -2,6 +2,8 @@
 /// §9.1). Dart puro: lo prueba `flutter test`.
 library;
 
+import 'dart:math' as math;
+
 /// Lo que el ambiente mira del juego.
 class AmbientContext {
   const AmbientContext({
@@ -161,7 +163,9 @@ abstract final class AmbientDirector {
     // El agua (§9.6): cerca de la orilla y abajo; se va del todo a 25 u
     // de alto. Con viento del clima, algo más (olas más vivas). Bajo el
     // agua se oye a la mitad (y apagada por [muffle]).
-    final near = _clamp01(c.water);
+    // Solo cerca (§10.11): con la potencia 1,5, en la orilla misma
+    // (≈ 1) igual; a media agua alrededor (0,5), a un tercio.
+    final near = math.pow(_clamp01(c.water), 1.5).toDouble();
     final low = 1 - _smooth(4, 25, c.heightAboveGround);
     final water = _clamp01(near *
         low *

@@ -152,7 +152,8 @@ void main() {
         final loud = rmsByPart.reduce(math.max);
         final quiet = rmsByPart.reduce(math.min);
         final db = 20 * math.log(loud) / math.ln10;
-        expect(db, inInclusiveRange(-52, -32), reason: 'surf $surf');
+        // §10.11: 11 dB más bajo que antes (era −52…−32).
+        expect(db, inInclusiveRange(-64, -44), reason: 'surf $surf');
         expect(quiet, lessThan(loud * 0.6), reason: 'va y viene, surf $surf');
       }
     });

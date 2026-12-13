@@ -14,6 +14,7 @@ import '../data/music_settings_store.dart';
 import '../domain/ambient_director.dart';
 import '../domain/music_director.dart';
 import '../domain/sfx_rules.dart';
+import '../domain/world_sounds.dart' show SwimStrokes;
 import 'game_sounds.dart';
 
 /// La música del mundo (`audio.md` §8, §8.8): cada 0,5 s mira dónde
@@ -43,6 +44,7 @@ class MusicController {
   static double? _ambientVolume;
   AmbientLevels? _lastAmbient;
   final StepClock _steps = StepClock();
+  final SwimStrokes _swim = SwimStrokes();
 
   /// Roce al deslizarse (`flight.md` «Deslizarse con C»).
   double _slideRub = 0;
@@ -167,6 +169,16 @@ class MusicController {
       } else if (_steps.advance(dt, cycles, moving: moving && !sliding) > 0) {
         _footstep(body.position, mounted: s.mounted);
       }
+      // Nadando (§10.11): una brazada grave y lenta cada tanto, del
+      // viajero, del ave o de la montura (más grave si es grande, no más
+      // fuerte). Buceando, nada: abajo todo va apagado.
+      final stroke = _swim.step(dt,
+          swimming: body.inWater && !body.isDiving,
+          speed: speed,
+          size: game.onCreature
+              ? game.creatureSize
+              : (s.mounted ? 1.6 : 0));
+      if (stroke != null) playSfx(stroke);
       // Deslizando: un roce suave y seguido, más fuerte con la rapidez.
       _slideRub -= dt;
       if (sliding && _slideRub <= 0) {
