@@ -268,6 +268,11 @@ Lista que dio el dueño al ver v0.5.2. Se trabaja de a 2 sesiones como máximo.
 18. **Casas de los aldeanos con interior**: hechas con las piezas del
     sistema de construcción, con puerta para entrar e interior que se
     puede usar, como en Minecraft. Va con el rework de pueblos.
+19. **Tronco caído sólido** (con Combate, junto a la tala): el tronco
+    que cae y los trozos para leña chocan con el cuerpo; no se
+    atraviesan y se pueden empujar.
+20. **Semillas de árbol**: al talar (o de los árboles) se obtienen
+    semillas para plantar árboles nuevos.
 
 Referencia de la noche: `referencia_noche_botw.png` en las notas
 compartidas.
