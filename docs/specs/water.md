@@ -288,6 +288,32 @@ manchas sueltas. Si no hay choque, queda el cielo calculado.
   flotando 1,01. Fotos en `nado_v8`: la orilla verde doblada por los
   rizos en la ventana.
 
+#### 6.2.1.3 Cuarta versión: casi transparente (2026-12-13, TABLERO 7)
+
+El dueño: mirando hacia arriba, la superficie se veía «rara». Quiere verla
+casi transparente: si miras un árbol desde abajo, que se vea el árbol con
+poca distorsión. La versión 6.2.1.2 buscaba lo de arriba en la dirección
+doblada. Con la ventana de Snell real (49°), la orilla salía aplastada
+contra el borde y en manchas.
+
+- **Se lee derecho**: dentro de la ventana se muestra la imagen que está
+  detrás de la superficie (`ThroughSurface`), corrida solo por la
+  inclinación chica de la superficie (× 0,5 u en pantalla). Ya no hay
+  búsqueda por pasos.
+- **Dobla poco**: la marejada pesa × 0,4 y los rizos × 0,45 (antes × 1 y
+  × 1). Los rizos siguen rompiendo el borde de la ventana.
+- **Ventana más abierta**: índice 1,1 en vez de 1,33. El borde queda a
+  ~65° de la vertical (antes 49°), así una orilla o un árbol a media
+  altura caen dentro. Decisión artística (lo pidió el dueño): menos
+  física, más legible.
+- **Sin la niebla del agua en el tramo de aire**: igual que en 6.2.1.2,
+  con `e` desde 0,02 (fundido 0,02–0,06). Más lejos, o el cielo (que
+  no tiene nada detrás), manda el cielo calculado de siempre: nubes y
+  sol.
+- Tinte más suave (0,86; 0,97; 0,98). Afuera de la ventana, la
+  reflexión total de siempre.
+- Fotos: `--foto-nado` 16 y 17 (la orilla desde abajo).
+
 ## 7. Rendimiento
 
 Dentro de 3 ms de GPU (incluye volver a dibujar la escena para el
@@ -966,3 +992,49 @@ del tráiler v2 (agua quieta al nivel del mar con monte y bosque) y mide
 4 s en calma con lo nuevo, el agua de antes y con viento. Fotos
 `mar_espejo_calma`, `mar_antes`, `mar_espejo_viento`. Presupuesto:
 **≤ 0,5 ms** de GPU en una GTX 1060 sobre el agua de antes.
+
+## 15. Oleaje que se mueve como líquido (2026-12-13, TABLERO 13)
+
+Pedido del dueño con una hoja de cuadros de referencia
+(`referencia_agua_oleaje.png`, en las notas del orquestador): olas
+largas que ruedan, espuma blanca en vetas sobre las crestas, estirada
+con la ola, y la cresta turquesa translúcida al sol con el valle azul
+hondo. **Los reflejos y el color de siempre no se tocan** (le encantan):
+todo esto se suma solo en el mar y cerca de la cámara.
+
+- **Olas más altas**: las cuatro marejadas largas suben de 0,22 / 0,18 /
+  0,16 / 0,135 a 0,28 / 0,23 / 0,19 / 0,15 u (`SeaWaves.calm`). Son las
+  mismas ondas Gerstner en Dart (flotar) y en el vértice. Con tormenta
+  plena siguen bajo 2,5 u (test).
+- **Dónde**: casi todo el mar cerca de la costa tiene poco oleaje
+  (`swell` < 0,3; el 1 es solo el mar abierto). Con 0,12 el dibujo ya va
+  entero: las olas son chicas, pero se ven igual. En lagos y ríos
+  (`swell` 0) va la versión calma: pocas vetas finas al 30 % y sin
+  cresta.
+- **Cresta y valle**: la altura de la marejada en el punto, sobre la
+  mitad de la suma de amplitudes, da 0 en el valle y 1 en la cresta. El
+  agua de abajo va × 0,8 en el valle y × 1,06 en la cresta. En el
+  último 40 % de la cresta se mezcla hasta un 40 % de turquesa
+  (0,12; 0,62; 0,56) con luz: × 0,45 de lado y × 1 mirando hacia el
+  sol (la luz que la atraviesa).
+- **Espuma en vetas**: ruido de nubes estirado con la ola, 0,55 por u a
+  lo largo de la primera marejada y 2,6 por u a lo ancho. Corre con la
+  ola (0,25 u/s), en el plano tangente bajo la cámara (uno por cuadro;
+  con ejes fijos del mundo, en partes del planeta la ola apunta casi
+  hacia arriba y salía una red de rulos). Es ruido «en cresta» (1 donde
+  el ruido cruza 0,5): líneas finas; con un umbral sobre el ruido salían
+  manchas redondas. Umbral 0,975 en el valle y 0,935 en la cresta, donde
+  además pesan × 4: casi todas están en la cresta y se deshacen al
+  bajar. Tormenta, 0,03 menos. En lagos y bahías, +0,025 y × 0,35:
+  raras y finas. Espuma al 60 %: blanca pero suave.
+- **Olas que se leen**: aun en mar abierto (`swell` 1) las marejadas de
+  23–61 u son muy suaves y el mar se veía liso. En el dibujo su
+  pendiente pesa × 1,6 en el mar; la física sigue igual. Se apaga de 45 a 150 u (más lejos titilaría).
+- **Lagos**: «lo mismo pero calmo». No tienen marejada (`swell` 0) y
+  siguen como espejo, con el picado suave de siempre. Solo pocas vetas
+  finas al 30 % y sin cresta. Los lagos de montaña (`lake.fmat`) no
+  cambian: su espejo es lo que más le gusta al dueño.
+- **Sin barcos.**
+- **Fotos**: `--foto-nado` 18_oleaje_1–6 (hoja de cuadros cada 0,5 s,
+  desde 2,5 u sobre el mar hondo) y 19_oleaje_contra_el_sol.
+

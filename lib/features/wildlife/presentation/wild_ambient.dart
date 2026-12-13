@@ -44,6 +44,8 @@ class WildAmbient {
     required this.seaRadius,
     required this.habitatAt,
   })  : jumps = FishJumps(seed ^ 0x1e),
+        shadows = FishShadows(seed ^ 0x5ad),
+        _rand = math.Random(seed ^ 0x7a1),
         insects = Insects(seed ^ 0x1f5) {
     live = this;
   }
@@ -92,6 +94,22 @@ class WildAmbient {
 
   final FishJumps jumps;
   final Insects insects;
+
+  /// Los peces a la vista bajo el agua (§13.2.1).
+  final FishShadows shadows;
+
+  /// Un pez sube a picar en este punto de la superficie (lo pone
+  /// `WildController`: un anillo de verdad en el agua).
+  void Function(vm.Vector3 at)? onRise;
+
+  final math.Random _rand;
+  double _huntT = 0;
+
+  /// Para medir en `--foto-nado`: patos cazando ahora, peces comidos,
+  /// saltos y anillos desde el arranque.
+  int eatenCount = 0, jumpCount = 0, riseCount = 0;
+  int get huntingDucks => _ducks.values
+      .fold(0, (n, g) => n + g.ducks.where((d) => d.prey != null).length);
 
   static const flockRange = 30.0, duckRange = 30.0, jumpMin = 6.0,
       jumpMax = 25.0;
@@ -192,8 +210,55 @@ class WildAmbient {
     // Más saltos al amanecer y al atardecer.
     final dusk = (1 - (fr.night - 0.5).abs() * 2).clamp(0.0, 1.0);
     _jumpAround.setFrom(fr.player);
+    shadows.step(dt, fr.player, _shadowAt, ground, _rise);
+    _hunt(dt);
     jumps.step(dt, _jumpAt, dusk);
     insects.step(dt, fr.player, fr.night, ground, _insectAt);
+  }
+
+  late final void Function(vm.Vector3) _rise = _onRise;
+  void _onRise(vm.Vector3 at) {
+    riseCount++;
+    onRise?.call(at);
+  }
+
+  /// Los patos cazan (§13.2.1): cada segundo, uno que nada tranquilo y
+  /// ve una sombra a < 3 u va por ella (40 %); al zambullirse encima, el
+  /// pez se va con una salpicadura.
+  void _hunt(double dt) {
+    _huntT -= dt;
+    final look = _huntT <= 0;
+    if (look) _huntT = 1;
+    for (final g in _ducks.values) {
+      if (g.leaving) continue;
+      for (final d in g.ducks) {
+        if (d.caught) {
+          d.caught = false;
+          final f = shadows.nearest(d.position, 0.6);
+          if (f != null) {
+            f.eaten = true;
+            eatenCount++;
+            _tmp
+              ..setFrom(d.position)
+              ..normalize();
+            jumps.splash(d.position, _tmp, 0.7);
+          }
+          continue;
+        }
+        final p = d.prey;
+        if (p != null) {
+          // El pez se fue (comido o lejos): deja de cazar.
+          if (!shadows.fish.any((f) =>
+              identical(f.position, p) && f.active && !f.eaten)) {
+            d.prey = null;
+          }
+          continue;
+        }
+        if (!look || d.state != DuckState.paddle || d.fade < 1) continue;
+        final f = shadows.nearest(d.position, 3);
+        if (f != null && _rand.nextDouble() < 0.4) d.prey = f.position;
+      }
+    }
   }
 
   /// El grupo está lejos del jugador y del ave y ninguno vuela.
@@ -302,17 +367,39 @@ class WildAmbient {
   // Funciones guardadas: sin cierres nuevos en cada cuadro.
   final vm.Vector3 _jumpAround = vm.Vector3.zero();
   late final vm.Vector3? Function(math.Random) _jumpAt = _jumpNearPlayer;
-  vm.Vector3? _jumpNearPlayer(math.Random r) => _jumpPoint(_jumpAround, r);
+  // La mitad de los saltos sale de una sombra que se ve (§13.2.1).
+  vm.Vector3? _jumpNearPlayer(math.Random r) {
+    final p = _jumpFrom(r);
+    if (p != null) jumpCount++;
+    return p;
+  }
+
+  vm.Vector3? _jumpFrom(math.Random r) {
+    if (r.nextDouble() < 0.5) {
+      final live = shadows.fish.where((f) => f.active && !f.eaten && f.fade >= 1);
+      if (live.isNotEmpty) {
+        final f = live.elementAt(r.nextInt(live.length));
+        final up = f.position.normalized();
+        return up..scale(ground.surfaceRadius(up));
+      }
+    }
+    return _jumpPoint(_jumpAround, r);
+  }
+
+  late final vm.Vector3? Function(math.Random) _shadowAt = _shadowNearPlayer;
+  vm.Vector3? _shadowNearPlayer(math.Random r) => _jumpPoint(_jumpAround, r,
+      min: FishShadows.minRange, max: FishShadows.maxRange);
   late final vm.Vector3? Function(vm.Vector3, double, double, bool)
       _insectAt = _insectPoint;
 
-  vm.Vector3? _jumpPoint(vm.Vector3 player, math.Random r) {
+  vm.Vector3? _jumpPoint(vm.Vector3 player, math.Random r,
+      {double min = jumpMin, double max = jumpMax}) {
     final up = player.normalized();
     _anyTangent(up, _r);
     up.crossInto(_r, _f);
     for (var tries = 0; tries < 4; tries++) {
       final a = r.nextDouble() * 2 * math.pi;
-      final d = jumpMin + (jumpMax - jumpMin) * r.nextDouble();
+      final d = min + (max - min) * r.nextDouble();
       final p = player.clone()
         ..addScaled(_r, math.cos(a) * d)
         ..addScaled(_f, math.sin(a) * d)
@@ -418,6 +505,23 @@ class WildAmbient {
         final p = _poses[i];
         water.part(p, b.position, _r, _u, _f, k,
             p.slot == 0 ? b.color : 0x2e2620, 1);
+      }
+    }
+
+    // Las sombras: el mismo pez del cardumen, oscuro, bajo el agua; el
+    // agua las tiñe y las tuerce como al fondo.
+    for (final sh in shadows.fish) {
+      if (!sh.active || sh.fade <= 0.001) continue;
+      _u
+        ..setFrom(sh.position)
+        ..normalize();
+      _f.setFrom(sh.heading);
+      _f.crossInto(_u, _r);
+      _r.negate();
+      AnimalRig.fishPose(sh.length, sh.phase, 0.5, _poses);
+      final k = _smooth(sh.fade);
+      for (var i = 0; i < 3; i++) {
+        water.part(_poses[i], sh.position, _r, _u, _f, k, 0x22303a, 1);
       }
     }
 

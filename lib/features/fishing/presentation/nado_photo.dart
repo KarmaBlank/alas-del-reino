@@ -11,6 +11,8 @@ import '../../camp/presentation/camp_controller.dart';
 import '../../flight/domain/flight_state.dart';
 import '../../flight/domain/flight_world.dart';
 import '../../flight/presentation/follow_camera.dart';
+import '../../planet/domain/terrain_sampler.dart';
+import '../../wildlife/presentation/wild_ambient.dart';
 import '../../wildlife/presentation/wild_controller.dart';
 import '../../world/presentation/world_game.dart';
 import '../domain/breath.dart';
@@ -75,6 +77,12 @@ class NadoPhoto {
         }
       };
       game.onBuildFrame = _hook;
+    }
+    // Cielo despejado: con lluvia el mar refleja el gris y no se ve el
+    // oleaje (`water.md` §15).
+    if (!_clear) {
+      _clear = true;
+      game.weather?.force(0, game.worldTime - 60);
     }
     final w = game.flightWorld;
     final rider = game.localState.rider;
@@ -414,7 +422,8 @@ class NadoPhoto {
           final s = _shoreWater(w, rider.position);
           if (s == null) {
             _log('Sin orilla con agua de 3 u: sin vistas de la orilla.');
-            _phase = 12;
+            _phase = 14;
+            _step = 0;
             _at = _clock;
             return true;
           }
@@ -441,6 +450,97 @@ class NadoPhoto {
         if (t > 2.5 && _ms == null && _step == 0) _ms = [];
         if (t > 2.2) _shot(name);
         if (t > (_step == 0 ? 6.5 : 3.2)) {
+          if (_step == 0) _logMs('raster $name');
+          _step++;
+          _at = _clock;
+          if (_step > 1) {
+            _phase = 14;
+            _step = 0;
+          }
+        }
+      case 14:
+        // El oleaje (`water.md` §15): desde 2,5 u sobre el mar abierto
+        // (oleaje ≥ 0,5; si no hay a ≤ 4000 u, el agua honda de antes),
+        // una hoja de 6 cuadros cada 0,7 s mirando al horizonte (18_*),
+        // uno contra el sol (19) y uno de cerca.
+        if (_sea == null) {
+          final sampler = w.sampler;
+          _sea = _openSea(w, sampler, rider.position) ?? _deepDir!;
+          final s = _sea!;
+          _log('Oleaje: marejada ${sampler.swell(s.x, s.y, s.z).toStringAsFixed(2)} '
+              'a ${(s * w.surfaceRadius(s)).distanceTo(rider.position).toStringAsFixed(0)} u; '
+              'en el agua honda de las otras vistas '
+              '${sampler.swell(_deepDir!.x, _deepDir!.y, _deepDir!.z).toStringAsFixed(2)}.');
+        }
+        final d = _sea!;
+        final surface = w.surfaceRadius(d);
+        rider.position.setFrom(d * (surface + 0.12));
+        rider
+          ..mode = MotionMode.grounded
+          ..speed = 0
+          ..climb = 0;
+        final side = _tangent(d);
+        final sun = game.sunDirection.clone()..addScaled(d, -game.sunDirection.dot(d));
+        final toSun = sun.length2 > 1e-6 ? sun.normalized() : side;
+        final along = _step < 6 ? side : toSun;
+        final close = _step == 7;
+        _eye = d * (surface + (close ? 1.2 : 2.5)) - along * 3;
+        _look = d * (surface - 0.5) + along * (close ? 6 : 14);
+        final t = _clock - _at;
+        if (_step == 0 && t > 2.5 && _ms == null) _ms = [];
+        final name = _step < 6
+            ? '18_oleaje_${_step + 1}'
+            : _step == 6
+                ? '19_oleaje_contra_el_sol'
+                : '19_oleaje_de_cerca';
+        if (t > (_step == 0 ? 2.2 : (_step >= 6 ? 1.5 : 0.7))) {
+          _shot(name);
+          if (_step == 0 && t < 6.5) return true;
+          if (_step == 0) _logMs('raster oleaje');
+          _step++;
+          _at = _clock;
+          if (_step > 7) {
+            _phase = 15;
+            _step = 0;
+          }
+        }
+      case 15:
+        // Los peces a la vista antes de lanzar (`pesca_y_cocina.md`
+        // §13.2.1): desde 2,2 u sobre la orilla, mirando al agua; 9 s para
+        // que salgan las sombras (20) y 10 s más (21).
+        if (_shore == null) {
+          _eye = _look = null;
+          game.followOverride(null, null, 0);
+          _phase = 12;
+          _at = _clock;
+          return true;
+        }
+        final (d, o) = _shore!;
+        final surface = w.surfaceRadius(d);
+        rider.position.setFrom(d * (surface + 0.12));
+        rider
+          ..mode = MotionMode.grounded
+          ..speed = 0
+          ..climb = 0;
+        _eye = d * (surface + 1.6) + o * 1.0;
+        _look = d * surface - o * 4;
+        final t = _clock - _at;
+        if (_step == 0 && t > 4 && _ms == null) _ms = [];
+        final wait = _step == 0 ? 9.0 : 10.0;
+        if (t > wait) {
+          final name = _step == 0 ? '20_peces_a_la_vista' : '21_peces_mas_tarde';
+          _shot(name);
+          if (t < wait + 0.6) return true;
+          final amb = WildAmbient.live;
+          final sh = amb?.shadows.fish.where((f) => f.active).length ?? 0;
+          final near = amb?.shadows.fish
+                  .where((f) => f.active && f.position.distanceTo(_eye!) < 12)
+                  .length ??
+              0;
+          _log('$name: sombras $sh (a < 12 u de la cámara $near), '
+              'patos cazando ${amb?.huntingDucks ?? 0}, '
+              'comidos ${amb?.eatenCount ?? 0}, saltos ${amb?.jumpCount ?? 0}, '
+              'anillos ${amb?.riseCount ?? 0}.');
           if (_step == 0) _logMs('raster $name');
           _step++;
           _at = _clock;
@@ -473,7 +573,7 @@ class NadoPhoto {
     return true;
   }
 
-  bool _fishLogged = false, _refillLogged = false;
+  bool _fishLogged = false, _refillLogged = false, _clear = false;
 
   vm.Vector3? _deepDir;
   bool _timed = false;
@@ -591,6 +691,23 @@ class NadoPhoto {
   }
 
   (vm.Vector3, vm.Vector3)? _shore;
+  vm.Vector3? _sea;
+
+  /// El mar abierto (marejada ≥ 0,5) más cerca de [from], a ≤ 4000 u.
+  vm.Vector3? _openSea(FlightWorld w, TerrainSampler s, vm.Vector3 from) {
+    final up = from.normalized();
+    final t = _tangent(up), b = up.cross(t)..normalize();
+    for (var r = 0.0; r < 4000; r += 40) {
+      final n = math.max(1, (2 * math.pi * r / 40).ceil());
+      for (var k = 0; k < n; k++) {
+        final a = 2 * math.pi * k / n;
+        final p = (from + t * (r * math.cos(a)) + b * (r * math.sin(a)))
+            .normalized();
+        if (s.swell(p.x, p.y, p.z) >= 0.5 && w.isWater(p)) return p;
+      }
+    }
+    return null;
+  }
 
   /// Agua de 2,6–6 u de hondo con tierra a 6 u hacia algún lado: la
   /// dirección (unitaria) del punto y hacia dónde queda la tierra.

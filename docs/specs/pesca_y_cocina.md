@@ -1022,6 +1022,33 @@ sincroniza: cada máquina ve la suya.
 - Todo entra y sale con fundido (nada de golpe): aparecer, irse de
   rango, el amanecer y el anochecer.
 
+#### 13.2.1 Peces a la vista antes de lanzar (2026-12-13, TABLERO 14)
+
+El dueño quiere ver peces antes de lanzar: sombras bajo el agua, ondas
+en la superficie, alguno que salta, y que alguna criatura los cace. La
+pelea del pez que salta ya le gusta: no se toca.
+
+- **Sombras** (`FishShadows`): hasta 6 peces a 4–18 u del jugador, en
+  agua dulce y bahía (las mismas aguas que los saltos), a 0,2–0,35 u
+  bajo la superficie. Miden 0,14–0,24 u, más que de verdad, como el pez
+  de la pelea: con 0,07–0,14 eran puntitos desde la orilla. Nadan a 0,25 u/s y deambulan a
+  ≤ 2,5 u de su casa. Se dibujan como el pez del cardumen, oscuros
+  (0x22303a): el agua los tiñe y los tuerce como al fondo. Entran y
+  salen con fundido: aparecen cada 0,6–1,6 s, y lejos de 26 u se van.
+- **Que se vean en agua honda**: el agua apagaba lo de abajo según la
+  hondura del fondo. Ahora lo que está a ≥ 0,6 u por encima del fondo
+  se apaga según su propia hondura (`water.fmat`).
+- **Ondas**: cada 5–13 s una sombra sube a picar y deja un anillo de
+  verdad en el agua (`WaterRipples.touch`, fuerza 0,18).
+- **Saltos**: los de §13.2; la mitad sale ahora de una sombra que se ve.
+- **Cazadores**: los patos. Cada segundo, uno que nada tranquilo y ve
+  una sombra a < 3 u va por ella (40 %). Nada más rápido (0,5 u/s), se
+  zambulle encima y el pez se va con una salpicadura. No hace falta
+  criatura nueva: los patos ya viven en las mismas aguas.
+  Pendiente con Criaturas: alguna criatura del Códice que pesque.
+- Fotos: `--foto-nado` 20_peces_a_la_vista y 21_peces_mas_tarde, con
+  cuántas sombras, patos cazando, comidos, saltos y anillos.
+
 ### 13.3 Reacciones al jugador y al ave
 
 - **Amenazas**: el viajero a pie y el ave. El ave asusta más: su alerta

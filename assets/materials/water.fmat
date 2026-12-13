@@ -223,8 +223,11 @@ fragment {
     AddWave(p, material_params.wave_dir5, material_params.wave_par5, h, grad);
     AddWave(p, material_params.wave_dir6, material_params.wave_par6, h, grad);
     AddWave(p, material_params.wave_dir7, material_params.wave_par7, h, grad);
-    // Lejos, plana (como en el vértice): refleja el cielo parejo.
-    grad *= swell_amount * (1.0 - smoothstep(70.0, 260.0, dist));
+    // Lejos, plana (como en el vértice): refleja el cielo parejo. En mar
+    // abierto la pendiente pesa × 1,6 en el dibujo (`water.md` §15): las
+    // olas largas son suaves y no se leían; la física no cambia.
+    grad *= swell_amount * (1.0 + 0.6 * smoothstep(0.0, 0.12, swell_amount)) *
+        (1.0 - smoothstep(70.0, 260.0, dist));
     // Solo tres ondas suaves de detalle, largas y bajitas: el agua se ve
     // limpia y lisa (estilo dibujado), no cuadriculada por mil ondas finas.
     AddChop(p, normalize(vec3(0.3, 0.9, -0.2)), 5.3, 0.045, 2.2, 0.0, dist, grad);
@@ -413,43 +416,28 @@ fragment {
     return vec4(texture(planar_reflection, uv).rgb, inside);
   }
 
-  // Desde abajo (`water.md` §6.2.1.2): lo que hay sobre el agua en la
-  // dirección en que sale el rayo al aire (la orilla, los árboles, el
-  // ave), buscado en la imagen ya dibujada. 10 pasos que crecen ×1,55
-  // (1,2 … 65 u); cuenta como choque si lo dibujado está justo detrás
-  // del punto del rayo (grosor 60 % de lo recorrido). Devuelve en .a cuánto
-  // confiar (0: el cielo calculado).
-  vec4 AboveWater(vec3 rd_air, highp float base_depth, float fog_k) {
+  // Desde abajo, casi transparente (`water.md` §6.2.1.3): lo que está
+  // detrás de la superficie en la imagen ya dibujada (la orilla, un
+  // árbol, el ave), apenas corrido por los rizos ([shift]). Con la cámara
+  // abajo, el motor lo nubló con la niebla del agua todo el camino,
+  // también por el aire: se le quita, `(c − color·(1 − e)) / e`. Muy
+  // lejos (e < 0,02–0,06) ya no queda qué recuperar y manda el cielo
+  // calculado. .a: cuánto confiar en lo leído.
+  vec4 ThroughSurface(highp vec2 shift, highp float base_depth, float fog_k,
+                      highp float dist) {
     if (frag_info.scene_inputs.x < 0.5 || frag_info.scene_inputs.y < 0.5) {
       return vec4(0.0);
     }
-    highp vec2 suv = GetScreenUv();
-    highp float along = dot(rd_air, frag_info.camera_forward.xyz);
-    highp float t = 0.8;
-    for (int i = 0; i < 10; i++) {
-      t *= 1.55;
-      highp float want = base_depth + along * t;
-      if (want < 0.3) break;
-      highp vec2 uv = ProjectWorldOffsetToScreenUv(rd_air * t);
-      vec2 room = min(uv, 1.0 - uv);
-      if (min(room.x, room.y) < 0.0) break;
-      highp float got = GetSceneDepth(uv - suv);
-      if (got < want && got > want - 0.6 * t && got > base_depth + 0.3) {
-        float edge = smoothstep(0.0, 0.06, min(room.x, room.y));
-        vec3 c = GetSceneColor(uv - suv);
-        // Lo dibujado trae la niebla del agua de todo el camino (la
-        // cámara está abajo), también del tramo por el aire: se le quita
-        // (aire claro) y la del tramo bajo el agua la pone la superficie.
-        // Muy lejos ya no queda nada que recuperar: se apaga.
-        if (fog_k > 0.0) {
-          float e = exp(-fog_k * length(rd_air * t - v_viewvector));
-          c = max((c - fog.color.rgb * (1.0 - e)) / max(e, 0.04), vec3(0.0));
-          edge *= smoothstep(0.04, 0.12, e);
-        }
-        return vec4(c, edge);
-      }
+    highp float got = GetSceneDepth(shift);
+    if (got < base_depth) {
+      shift = vec2(0.0);
+      got = GetSceneDepth(shift);
     }
-    return vec4(0.0);
+    highp float far = got * dist / max(base_depth, 0.001);
+    float e = fog_k > 0.0 ? exp(-fog_k * far) : 1.0;
+    vec3 c = GetSceneColor(shift);
+    c = max((c - fog.color.rgb * (1.0 - e)) / max(e, 0.02), vec3(0.0));
+    return vec4(c, smoothstep(0.02, 0.06, e));
   }
 
   // --- Ruido idéntico a CloudField / clouds.fmat ------------------------
@@ -563,12 +551,15 @@ fragment {
       // rizos; afuera, reflexión total: el agua honda, más oscura.
       // La segunda versión tenía el borde liso y el cielo apagado por la
       // niebla: se veía una lente azul gigante («horrible»).
+      // Cuarta versión (§6.2.1.3, «casi transparente»): la superficie dobla
+      // poco (marejada × 1, rizos × 0,45) y la ventana se abre a ~65°
+      // (índice 1,1): mirando un árbol desde abajo se ve el árbol.
       vec3 inward = -up;
       vec3 swell_tilt = (n - inward * dot(n, inward)) * 2.5;
       vec3 fine = UnderRipples(GetWorldPosition(), up, dist);
-      vec3 nw = normalize(inward + swell_tilt - fine);
+      vec3 nw = normalize(inward + swell_tilt * 0.4 - fine * 0.45);
       vec3 d_up = -v;
-      vec3 out_dir = refract(d_up, nw, 1.33);
+      vec3 out_dir = refract(d_up, nw, 1.1);
       float k_out = dot(out_dir, out_dir);
       vec3 rd_air = k_out > 0.0 ? normalize(out_dir) : up;
       float rise_air = clamp(dot(rd_air, up), 0.0, 1.0);
@@ -589,12 +580,17 @@ fragment {
           (pow(sd, 700.0) * 2.5 + pow(sd, 60.0) * 0.35) * sun_up * day;
       // El agua tiñe lo que se ve a través (verde azulado, suave).
       vec3 through = sky_air * vec3(0.78, 0.95, 0.97) * (0.2 + 0.8 * day);
-      // La orilla, los árboles y el ave, doblados por las olas (§6.2.1.2):
-      // ya traen su luz y su niebla; solo el tinte del agua.
+      // Lo que hay arriba (la orilla, los árboles, el ave), derecho y
+      // apenas ondulado: la imagen detrás de la superficie, corrida por
+      // la misma inclinación chica (antes se buscaba en la dirección
+      // doblada y salía aplastado contra el borde de la ventana).
       float fog_k = fog.params0.y > 0.5 ? fog.params1.x : 0.0;
       if (window > 0.01) {
-        vec4 above = AboveWater(rd_air, surface_depth, fog_k);
-        through = mix(through, above.rgb * vec3(0.8, 0.95, 0.97), above.a);
+        vec3 bend = nw - inward * dot(nw, inward);
+        highp vec2 wob = ProjectWorldOffsetToScreenUv(bend * 0.5) - GetScreenUv();
+        wob *= smoothstep(0.0, 0.08, min(room.x, room.y));
+        vec4 above = ThroughSurface(wob, surface_depth, fog_k, dist);
+        through = mix(through, above.rgb * vec3(0.86, 0.97, 0.98), above.a);
       }
       // La niebla del motor (exponencial, después de este shader) apaga
       // la superficie igual que el fondo: se le devuelve parte de lo que
@@ -626,7 +622,13 @@ fragment {
     // (poca profundidad, cerca) sigue cristalina.
     // Con lagos más hondos, el fondo de arena se apaga antes: si no, el
     // agua se veía lechosa.
-    see *= exp(-floor_v * 0.35) * (1.0 - smoothstep(60.0, 220.0, dist));
+    // Lo que nada cerca de la superficie (las sombras de los peces,
+    // `pesca_y_cocina.md` §13.2.1) se apaga según su propia hondura, no
+    // la del fondo: si no, a 5 u de hondo no se veían. Solo si está bien
+    // por encima del fondo (el búfer cambia con el detalle del terreno).
+    float body = clamp((floor_v - vertical - 0.6) / 0.6, 0.0, 1.0);
+    see *= exp(-mix(floor_v, vertical, body) * 0.35) *
+        (1.0 - smoothstep(60.0, 220.0, dist));
     // El fondo se ve teñido de turquesa (estilo Nintendo), no arena
     // amarilla: el agua le quita rojo y le suma su color.
     // Teñido fuerte: la arena clara a través del agua la hacía blanquecina.
@@ -734,6 +736,54 @@ fragment {
         CloudNoise(cap_p * 2.3 + vec3(5.2)) * 0.35;
     float caps = whitecap * smoothstep(0.55, 0.7, breakup2 + whitecap * 0.2);
     foam = max(foam, caps * 0.8);
+
+    // Oleaje como líquido (§15, la hoja de cuadros del dueño): solo en el
+    // mar y cerca. La cresta se vuelve turquesa translúcida (más mirando
+    // hacia el sol), el valle queda azul hondo, y hay espuma en vetas
+    // estiradas con la ola: más y más anchas en la cresta, se deshacen
+    // al bajar. El color y los reflejos de siempre no cambian en calma.
+    float amp = material_params.wave_par0.x + material_params.wave_par1.x +
+        material_params.wave_par2.x + material_params.wave_par3.x +
+        material_params.wave_par4.x + material_params.wave_par5.x +
+        material_params.wave_par6.x + material_params.wave_par7.x;
+    // Casi todo el mar cerca de la costa tiene poco oleaje (`swell` <
+    // 0,3): con llegar a 0,12 ya va entero (las olas son chicas, pero el
+    // dibujo es el mismo). Lagos y ríos (`swell` 0): la versión calma,
+    // pocas vetas finas al 30 % y sin cresta.
+    float open_sea = smoothstep(0.0, 0.12, swell_amount);
+    float near = 1.0 - smoothstep(120.0, 300.0, dist);
+    float sea = open_sea * near;
+    float lift = clamp(crest_h / max(amp * swell_amount * 0.5, 0.001), -1.0, 1.0);
+    float crest01 = 0.5 + 0.5 * lift;
+    below *= mix(1.0, mix(0.8, 1.06, crest01), sea);
+    float toward_sun = pow(max(dot(-v, sun), 0.0), 2.0);
+    vec3 glow = vec3(0.12, 0.62, 0.56) * light * (0.45 + 0.55 * toward_sun);
+    below = mix(below, glow, smoothstep(0.62, 1.0, crest01) * 0.4 * sea);
+    // Ejes en el plano tangente bajo la cámara (uno por cuadro): la
+    // dirección de la primera marejada proyectada ahí. Con la tangente de
+    // cada punto, dot(posición, tangente) da 0 y no salía nada; con ejes
+    // fijos del mundo, en partes del planeta la ola apunta casi hacia
+    // arriba y las vetas salían como una red de rulos sin dirección.
+    vec3 cup = normalize(frag_info.camera_position.xyz);
+    vec3 wdir = material_params.wave_dir0.xyz - cup * dot(material_params.wave_dir0.xyz, cup);
+    wdir = dot(wdir, wdir) > 1e-6 ? normalize(wdir)
+                                  : normalize(cross(cup, vec3(0.0, 0.0, 1.0)));
+    vec3 wside = cross(cup, wdir);
+    highp vec3 sp = vec3(dot(wp, wdir) * 0.22 - material_params.time * 0.25,
+                         dot(wp, wside) * 2.4, material_params.time * 0.06);
+    float sn = CloudNoise(sp) * 0.75 +
+        CloudNoise(sp * vec3(2.1, 1.9, 1.0) + vec3(3.7)) * 0.25;
+    // Vetas, no manchas: el ruido «en cresta» (1 donde cruza 0,5) dibuja
+    // líneas finas; con un umbral sobre el ruido salían manchas redondas.
+    // Casi solo en la cresta; en lagos y bahías, raras y finas.
+    float ridge = 1.0 - abs(sn - 0.5) * 2.0;
+    float on_crest = smoothstep(0.4, 0.85, crest01);
+    float thr = 0.975 - 0.04 * on_crest - 0.03 * storm_sea +
+        0.025 * (1.0 - open_sea);
+    float streak = smoothstep(thr, thr + 0.012, ridge) *
+        (1.0 - smoothstep(35.0, 120.0, dist)) *
+        mix(0.25, 1.0, on_crest) * mix(0.35, 1.0, open_sea);
+    foam = max(foam, streak * 0.6);
 
     vec3 color = (below + sss) * (1.0 - kf) + reflection + vec3(glint) +
         moon_glint;

@@ -60,6 +60,14 @@ class Duck {
   /// paleo (fase) y giro (rad/s).
   double height = 0, dabbleK = 0, sleepK = 0, paddle = 0, turnRate = 0;
 
+  /// Un pez a la vista que caza (`pesca_y_cocina.md` §13.2.1): nada
+  /// hacia él y se zambulle encima. La misma instancia que mueve el pez,
+  /// así lo sigue. null: nada lo tienta.
+  Vector3? prey;
+
+  /// Se zambulló sobre [prey] (lo lee y lo apaga quien lo puso).
+  bool caught = false;
+
   /// Alas (resorte), fase del aleteo y cuánto bate.
   final SmallSpring wing = SmallSpring(700, 0.4);
   double flap = 0, beat = 0;
@@ -104,6 +112,21 @@ class Duck {
           if (_stateT <= 0) {
             state = DuckState.paddle;
             _dabbleIn = 6 + _rand.nextDouble() * 9;
+          }
+        } else if (prey != null) {
+          // Caza: más rápido hacia el pez y, encima, se zambulle.
+          _want
+            ..setFrom(prey!)
+            ..sub(position);
+          _want.addScaled(_up, -_want.dot(_up));
+          if (_want.length < 0.18) {
+            state = DuckState.dabble;
+            _stateT = 1.5;
+            caught = true;
+            prey = null;
+          } else {
+            speed = _ease(speed, 0.5, 2, dt);
+            _turnToward(_want, 3, dt);
           }
         } else {
           _dabbleIn -= dt;
@@ -275,6 +298,147 @@ class Duck {
 
   static double _ease(double v, double to, double rate, double dt) =>
       v + (to - v) * (1 - math.exp(-rate * dt));
+}
+
+/// Un pez que se ve desde arriba (§13.2.1): una sombra que nada despacio
+/// bajo la superficie, cerca de su casa.
+class ShadowFish {
+  final Vector3 position = Vector3.zero(),
+      heading = Vector3(1, 0, 0),
+      home = Vector3.zero();
+  double fade = 0, phase = 0, length = 0.1, depth = 0.35, riseIn = 4;
+  bool active = false, eaten = false;
+  double _surface = 0, _probeT = 0, _wander = 0;
+}
+
+/// Los peces a la vista antes de lanzar (`pesca_y_cocina.md` §13.2.1):
+/// hasta [count] sombras a 4–18 u del jugador, a 0,2–0,35 u bajo el
+/// agua; cada 5–13 s una sube a picar y deja un anillo ([onRise]). Se
+/// van con fundido lejos del jugador o si un pato se los come.
+class FishShadows {
+  FishShadows(int seed) : _rand = math.Random(seed);
+
+  static const count = 6, minRange = 4.0, maxRange = 18.0, leave = 26.0;
+
+  /// Qué tan lejos de su casa nada (u).
+  static const roam = 2.5;
+
+  final math.Random _rand;
+  final List<ShadowFish> fish = List.generate(count, (_) => ShadowFish());
+  double _spawnIn = 0.5;
+  final Vector3 _tmp = Vector3.zero(), _up = Vector3.zero();
+
+  /// [pick]: un punto de la superficie a 4–18 u del jugador (agua donde
+  /// hay peces) o null; [onRise]: dónde sube uno a picar (la superficie).
+  void step(double dt, Vector3 player, Vector3? Function(math.Random r) pick,
+      WaterGround g, void Function(Vector3 at)? onRise) {
+    _spawnIn -= dt;
+    for (final f in fish) {
+      if (!f.active) {
+        if (_spawnIn > 0) continue;
+        _spawnIn = 0.6 + _rand.nextDouble();
+        final p = pick(_rand);
+        if (p == null) continue;
+        f
+          ..active = true
+          ..eaten = false
+          ..fade = 0
+          ..phase = _rand.nextDouble() * 6
+          // Más grandes que de verdad, como el pez de la pelea: se leen
+          // desde la orilla (con 0,07–0,14 eran puntitos).
+          ..length = 0.14 + 0.1 * _rand.nextDouble()
+          ..depth = 0.2 + 0.15 * _rand.nextDouble()
+          ..riseIn = 2 + 8 * _rand.nextDouble()
+          .._surface = p.length
+          .._wander = _rand.nextDouble() * 6;
+        f.home.setFrom(p);
+        f.position.setFrom(p);
+        _up
+          ..setFrom(p)
+          ..normalize();
+        f.position.scale((f._surface - f.depth) / f._surface);
+        _anyTangent(_up, f.heading);
+        continue;
+      }
+      if (f.eaten || f.position.distanceTo(player) > leave) {
+        f.fade -= dt / (f.eaten ? 0.4 : 1.0);
+        if (f.fade <= 0) f.active = false;
+        continue;
+      }
+      f.fade = math.min(1, f.fade + dt / 1.2);
+      _swim(f, dt, g);
+      f.riseIn -= dt;
+      if (f.riseIn <= 0) {
+        f.riseIn = 5 + 8 * _rand.nextDouble();
+        _tmp
+          ..setFrom(f.position)
+          ..normalize()
+          ..scale(f._surface);
+        onRise?.call(_tmp);
+      }
+    }
+  }
+
+  /// La sombra viva más cerca de [p] a menos de [within] u, o null.
+  ShadowFish? nearest(Vector3 p, double within) {
+    ShadowFish? best;
+    var bd = within;
+    for (final f in fish) {
+      if (!f.active || f.eaten || f.fade < 0.5) continue;
+      final d = f.position.distanceTo(p);
+      if (d < bd) {
+        bd = d;
+        best = f;
+      }
+    }
+    return best;
+  }
+
+  void _swim(ShadowFish f, double dt, WaterGround g) {
+    _up
+      ..setFrom(f.position)
+      ..normalize();
+    f.phase += dt * 5;
+    f._wander += dt * 0.7;
+    // Deambula: gira suave a un lado y al otro; lejos de casa, vuelve.
+    _up.crossInto(f.heading, _tmp);
+    f.heading.addScaled(_tmp, math.sin(f._wander) * 0.6 * dt);
+    _tmp
+      ..setFrom(f.home)
+      ..sub(f.position);
+    _tmp.addScaled(_up, -_tmp.dot(_up));
+    if (_tmp.length > roam) {
+      _tmp.normalize();
+      f.heading.addScaled(_tmp, 1.5 * dt);
+    }
+    f.heading.addScaled(_up, -f.heading.dot(_up));
+    if (f.heading.length2 < 1e-12) _anyTangent(_up, f.heading);
+    f.heading.normalize();
+    // El agua se consulta a 4 Hz: a 0,25 u/s no llega a la orilla.
+    f._probeT -= dt;
+    if (f._probeT <= 0) {
+      f._probeT = 0.25;
+      _tmp
+        ..setFrom(f.position)
+        ..addScaled(f.heading, 0.4)
+        ..normalize();
+      if (!g.isWater(_tmp)) f.heading.negate();
+      _tmp
+        ..setFrom(f.position)
+        ..normalize();
+      final r = g.surfaceRadius(_tmp);
+      if (r.isFinite && r > 0) f._surface = r;
+    }
+    f.position.addScaled(f.heading, 0.25 * dt);
+    final len = f.position.length;
+    if (len > 0) f.position.scale((f._surface - f.depth) / len);
+  }
+
+  static void _anyTangent(Vector3 up, Vector3 out) {
+    up.crossInto(
+        up.x.abs() < 0.9 ? Vector3(1, 0, 0) : Vector3(0, 0, 1), out);
+    out.normalize();
+  }
 }
 
 /// Un salto de pez (§13.2): un arco sobre el agua.
