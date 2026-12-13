@@ -242,6 +242,16 @@ Lista que dio el dueño al ver v0.5.2. Se trabaja de a 2 sesiones como máximo.
 9. **Pueblos de verdad** (Pueblos): ya se generan bien; ahora se rehacen
    para que se vean como pueblos de verdad.
 
+10. **Caídas y reaparecer** (Mundo/Pulido): caer a pie desde unos
+    20–30 m quita vida y puede matar. Reapareces en la última fogata
+    que fijaste («Fijar punto de reaparición aquí» al acercarte) o, si
+    no hay, en el inicio. Se le explica al jugador al empezar.
+11. **Mano quieta en 1.ª persona al saltar o deslizarse**: el vaivén
+    del brazo y la herramienta es solo para caminar y correr.
+12. **Criaturas y ave sobre un titán**: tiemblan o resbalan; deben
+    quedarse firmes como ya se queda el jugador (va con Mundo).
+13. **Agua y pesca**: el dueño manda un video de referencia.
+
 Referencia de la noche: `referencia_noche_botw.png` en las notas
 compartidas.
 
