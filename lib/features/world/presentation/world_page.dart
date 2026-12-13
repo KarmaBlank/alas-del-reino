@@ -49,6 +49,7 @@ import '../../camp/presentation/piedra_photo.dart';
 import '../../villages/presentation/casas_photo.dart';
 import '../../villages/presentation/pueblo_photo.dart';
 import '../../fishing/presentation/nado_photo.dart';
+import '../../cooking/presentation/cocina_photo.dart';
 import '../../fishing/presentation/tension_photo.dart';
 import '../../flight/presentation/correr_photo.dart';
 import '../../camp/presentation/tala_photo.dart';
@@ -410,6 +411,7 @@ class _WorldPageState extends State<WorldPage> {
       NadoPhoto.dir != null ||
       CorrerPhoto.dir != null ||
       TensionPhoto.dir != null ||
+      CocinaPhoto.on != null ||
       CloudPhoto.dir != null ||
       WindPhoto.dir != null ||
       SkyPhoto.dir != null ||

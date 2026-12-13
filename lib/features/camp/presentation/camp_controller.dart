@@ -2927,6 +2927,9 @@ class CampController implements InventoryUiModel {
           null,
       };
     }
+    if (_sleepT < 0 && _lyingOn == null && _sittingAt == null && !_placing) {
+      text = promptFirst?.call() ?? text;
+    }
     // Lo de la casilla elegida va sobre la barra un momento (no aquí).
     if (slotHint.value != null && (!_onFoot || _clock > _slotHintUntil)) {
       slotHint.value = null;
@@ -3202,6 +3205,13 @@ class CampController implements InventoryUiModel {
   /// E antes que todo lo demás (agarrar un pez buceando).
   bool Function()? onInteractFirst;
 
+  /// Rueda antes que la barra (girar la brocheta, revolver la olla).
+  bool Function(double steps)? onWheelFirst;
+
+  /// El aviso de otro sistema que manda sobre el de aquí (la cocina en
+  /// la fogata, `pesca_y_cocina.md` §6): null, el de siempre.
+  String? Function()? promptFirst;
+
   /// Halo para ver de noche (un plato).
   bool nightSight = false;
 
@@ -3344,6 +3354,8 @@ class CampController implements InventoryUiModel {
   /// true si la usó.
   bool wheel(double steps) {
     if (!_onFoot || open.value || steps == 0) return false;
+    // Cocinando, gira la brocheta o revuelve (`pesca_y_cocina.md` §6.3).
+    if (onWheelFirst?.call(steps) ?? false) return true;
     if (_placing) {
       rotatePlacing(steps.sign);
       return true;

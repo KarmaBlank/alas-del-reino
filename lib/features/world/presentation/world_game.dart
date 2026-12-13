@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_scene/scene.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
+import '../../cooking/domain/cooking.dart';
 import '../../coop/domain/world_clock_sync.dart';
 import '../../../core/session/test_mode.dart';
 import '../../flight/domain/flight_input.dart';
@@ -437,6 +438,18 @@ class WorldGame {
 
   /// Lo que dan las plumas al ave (`FlightProgress`).
   double boostScale = 1, topSpeedScale = 1;
+
+  /// Lo que comieron tu montura y tu compañera (`pesca_y_cocina.md`
+  /// §6.5): la rapidez montada la lee aquí; la pelea y, cuando exista, la
+  /// estamina de las monturas, también.
+  final CreatureMeals creatureMeals = CreatureMeals();
+
+  /// Dónde está tu compañera de afuera (null: no hay o la montas) y su
+  /// nombre; lo pone la fase de criaturas cada cuadro. [companionAte] la
+  /// hace comer (gesto) cuando le das un plato.
+  vm.Vector3? companionAt;
+  String? companionName;
+  void Function()? companionAte;
 
   /// El mundo para consultar el suelo (plumas, santuarios).
   PlanetFlightWorld get flightWorld => _world;
@@ -1942,9 +1955,14 @@ class WorldGame {
       _lap('mapa');
       _guard('musica', onMusicFrame, step);
       _lap('musica');
+      // La comida de la montura (§6.5) solo vale montado.
+      final meal = localState.mounted || _onCreature
+          ? creatureMeals.mountSpeedScale
+          : 1.0;
       _ride.flyer
-        ..boostScale = boostScale
-        ..topSpeedScale = topSpeedScale;
+        ..boostScale = boostScale * meal
+        ..topSpeedScale = topSpeedScale * meal
+        ..runScale = meal;
       _publishMarks();
       // Rayitas de viento a toda velocidad (solo volando).
       final speed01 = _flight.isGrounded

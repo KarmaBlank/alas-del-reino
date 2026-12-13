@@ -289,6 +289,10 @@ class FlightPhysics {
   /// Plumas de luz (`coop_loop.md` §5): cuánto rinde el impulso y cuánto
   /// sube la rapidez máxima con impulso (1 = sin plumas).
   double boostScale = 1, topSpeedScale = 1;
+
+  /// La comida de la montura (`pesca_y_cocina.md` §6.5): × la carrera y
+  /// el nado con boost (1 sin efecto).
+  double runScale = 1;
   final FlightTuning tuning;
 
   /// Clima (`clima.md` §10.9), lo pone el juego cada cuadro:
@@ -427,12 +431,14 @@ class FlightPhysics {
         _yaw(s, angle.clamp(-most, most));
         // Mientras gira mucho, avanza menos (no patina de lado).
         final facing = math.max(0.0, math.cos(angle));
-        target = amount * facing * (input.boost ? t.runSpeed : t.walkSpeed);
+        target = amount *
+            facing *
+            (input.boost ? t.runSpeed * runScale : t.walkSpeed);
       }
     } else {
       _yaw(s, input.turn * t.groundTurnRate * dt);
       target = input.pitch >= 0
-          ? input.pitch * (input.boost ? t.runSpeed : t.walkSpeed)
+          ? input.pitch * (input.boost ? t.runSpeed * runScale : t.walkSpeed)
           : input.pitch * t.walkSpeed * 0.6;
     }
     if (mom && target > 0 && !s.inWater) {
@@ -945,7 +951,8 @@ class FlightPhysics {
     final w = input.walk;
     final moving = w != null && w.length2 > 0.0025;
     if (moving) {
-      want.addScaled(w, input.boost ? t.swimBoostSpeed : t.swimSpeed);
+      want.addScaled(
+          w, input.boost ? t.swimBoostSpeed * runScale : t.swimSpeed);
     }
     var vertical = 0.0;
     if (input.descend) vertical -= t.swimVertical;

@@ -369,58 +369,59 @@ void main() {
   });
 
   group('cocina (§6)', () {
-    test('#pez gasta primero los comunes; con un raro sale fino', () {
-      final inv = Inventory()
-        ..add('pez_trucha', 1)
-        ..add('pez_carpa_dorada', 1);
-      final r = Recipes.byId('pescado_asado')!;
-      expect(Crafting.canCraft(r, inv, nearCampfire: false), isFalse);
-      Crafting.craft(r, inv, nearCampfire: true);
-      expect(inv.count('pez_trucha'), 0);
-      expect(inv.count('pez_carpa_dorada'), 1);
-      expect(inv.count('pescado_asado'), 1);
-      Crafting.craft(r, inv, nearCampfire: true);
-      expect(inv.count('pescado_asado_fino'), 1);
+    test('los platos no se fabrican en el panel: solo la olla', () {
+      for (final d in Dishes.all) {
+        expect(Recipes.byId(d.id), isNull, reason: d.id);
+      }
+      final olla = Recipes.byId(Items.olla)!;
+      expect(olla.ingredients, {Items.piedra: 5});
+      final inv = Inventory()..add(Items.piedra, 5);
+      Crafting.craft(olla, inv, nearCampfire: false);
+      expect(inv.count(Items.olla), 1);
     });
 
-    test('se aprende al recoger un pez cualquiera', () {
+    test('se aprende la olla al recoger un pez cualquiera', () {
       final c = Crafting();
       final fresh = c.learnFrom('pez_sardina').map((r) => r.id);
-      expect(fresh, containsAll(['pescado_asado', 'sopa_pescador']));
+      expect(fresh, contains(Items.olla));
       expect(c.learnFrom(Items.cuerda).map((r) => r.id),
           containsAll([Items.cana, Items.trampa]));
     });
 
-    test('efectos: no se suman, se renuevan; tope de 3; guardado', () {
+    test('efectos: no se suman, se renuevan; tope; guardado', () {
       final b = MealBuffs();
       final (asado, _) = Dishes.ofItem('pescado_asado')!;
       final (sopa, _) = Dishes.ofItem('sopa_pescador')!;
       final (tortilla, _) = Dishes.ofItem('tortilla')!;
-      final (caldo, _) = Dishes.ofItem('caldo_hueso')!;
+      final (guiso, _) = Dishes.ofItem('guiso_cazador')!;
       b.eat(asado);
       b.step(100);
-      b.eat(asado, fine: true);
+      b.eat(asado, grade: DishGrade.fine);
       expect(b.active.length, 1);
       expect(b.active.first.left, 270);
       expect(b.regenMultiplier, 2);
       b
         ..eat(sopa)
         ..eat(tortilla)
-        ..eat(caldo);
-      expect(b.active.length, MealBuffs.maxActive);
-      expect(b.has(MealEffectKind.regen), isFalse);
-      expect(b.companionStrength, closeTo(0.15, 1e-9));
+        ..eat(guiso);
+      expect(b.active.length, 3);
       final back = MealBuffs()..loadJson(b.toJson());
       expect(back.active.map((a) => a.kind), b.active.map((a) => a.kind));
       b.step(1000);
       expect(b.active, isEmpty);
     });
 
-    test('comer montado deja saciedad para la montura', () {
+    test('a una criatura le da lo de criatura; quemado rinde la mitad', () {
       final b = MealBuffs();
-      final (brocheta, _) = Dishes.ofItem('brocheta')!;
-      b.eat(brocheta, mounted: true);
-      expect(b.pendingMountSatiety, 30);
+      final (guiso, _) = Dishes.ofItem('guiso_cazador')!;
+      b.eat(guiso, creature: true);
+      expect(b.has(MealEffectKind.regen), isFalse);
+      expect(b.stamina, closeTo(0.25, 1e-9));
+      expect(b.endurance, closeTo(0.15, 1e-9));
+      final q = MealBuffs()..eat(guiso, grade: DishGrade.burnt, creature: true);
+      expect(q.stamina, closeTo(0.125, 1e-9));
+      expect(q.active.first.left, 150);
+      expect(Dishes.ofItem('guiso_cazador_quemado')!.$2, DishGrade.burnt);
     });
 
     test('todos los objetos nuevos existen en el catálogo', () {
@@ -428,7 +429,8 @@ void main() {
         Items.cana, Items.trampa, Items.carne, Items.cuero, Items.hueso,
         Items.pluma, Items.concha, Items.huevo,
         for (final f in FishCatalog.all) f.itemId,
-        for (final d in Dishes.all) ...[d.id, d.fineId],
+        for (final d in Dishes.all) ...[d.id, d.fineId, d.burntId],
+        Items.olla,
       ]) {
         expect(Items.isKnown(id), isTrue, reason: id);
       }

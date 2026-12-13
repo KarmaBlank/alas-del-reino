@@ -12,6 +12,7 @@ import '../../audio/presentation/game_sounds.dart';
 import '../../camp/domain/local_lights.dart';
 import '../../flight/presentation/follow_camera.dart';
 import '../../camp/presentation/camp_controller.dart';
+import '../../cooking/domain/cooking.dart';
 import '../../coop/presentation/coop_controller.dart';
 import '../../creatures/domain/body/creature_body.dart';
 import '../../creatures/domain/companion.dart';
@@ -2104,6 +2105,34 @@ class CombatController implements DuelHost {
 
   // ── Cuadro ───────────────────────────────────────────────────────────
 
+  /// Lo que comieron las criaturas de cada jugador (`pesca_y_cocina.md`
+  /// §6.5); lo leen todas las peleas.
+  final Map<String, FightMeal> _meals = {};
+  FightMeal _mealSent = FightMeal.none;
+  double _mealSentAt = -100;
+
+  /// Pone lo mío en todas las peleas; el invitado se lo manda al
+  /// anfitrión cuando cambia (y cada 10 s mientras dure).
+  void _shareMeals() {
+    final mine = FightMeal.of(game.creatureMeals);
+    if (mine.isNone) {
+      _meals.remove(_me);
+    } else {
+      _meals[_me] = mine;
+    }
+    for (final f in _fights.values) {
+      f.fight.meals = _meals;
+    }
+    final s = coop.session;
+    if (s == null || s.isHost) return;
+    final changed = mine != _mealSent;
+    if (changed || (!mine.isNone && _clock - _mealSentAt > 10)) {
+      _mealSent = mine;
+      _mealSentAt = _clock;
+      s.sendGame({'k': 'f6comida', 'm': mine.toJson()});
+    }
+  }
+
   void _frame(double dt) {
     if (game.planetSeed == null) return;
     _clock += dt;
@@ -2115,6 +2144,7 @@ class CombatController implements DuelHost {
       if (SpellPhoto.on) _spellPhotoTick(dt);
     }
     dt = PhotoHold.pass(dt);
+    _shareMeals();
     _windWake(dt);
     game
       ..walkScale = _riding ? 1 : walkFactor
@@ -4813,6 +4843,14 @@ class CombatController implements DuelHost {
     Map<String, Object?>? map(String key) =>
         (d[key] as Map?)?.cast<String, Object?>();
     switch (k) {
+      case 'f6comida':
+        if (!s.isHost) return true;
+        final m = FightMeal.fromJson(d['m']);
+        if (m.isNone) {
+          _meals.remove(who);
+        } else {
+          _meals[who] = m;
+        }
       case 'f7carga':
         remoteCharges.apply(from, d, _clock);
       case 'f7equipo':
