@@ -169,6 +169,17 @@ class FolkBuilt {
     return l.x.abs() < hs.halfWidth + 0.1 && l.z.abs() < hs.halfDepth + 0.15;
   }
 
+  /// Si [p] (mundo, sobre el suelo) cae en la planta de la casa: ahí no
+  /// crece pasto que atraviese el piso (§16.4).
+  bool floorCovers(Vector3 p) {
+    final hs = plan.house;
+    if (hs == null) return false;
+    final l = base.frame.toLocal(p);
+    return l.x.abs() < hs.halfWidth + 0.25 &&
+        l.z.abs() < hs.halfDepth + 0.25 &&
+        l.h.abs() < 3;
+  }
+
   /// Si [p] (mundo) está sobre la huella de la casa (con [margin]).
   bool over(Vector3 p, {double margin = 0}) {
     final hs = plan.house;

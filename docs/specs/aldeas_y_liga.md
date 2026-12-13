@@ -861,7 +861,11 @@ Pedido (`docs/TABLERO.md`, lista del 2026-12-13):
 - **Huertas** con **valla de tablas** (con portón) alrededor, en los
   caseríos (1–2) y en los pueblos (1–2, detrás de las casas). Sus
   vecinos trabajan ahí.
-- Calles, mercado, sabio, torres y muralla, como en §14.10.
+- Calles, mercado, sabio, torres y muralla, como en §14.10. Entre casa y
+  casa de una calle queda un pasillo de 0,3–0,6 × k (0,7–1,5 u): cada
+  casa se lee sola, nada de hileras pegadas.
+- Adentro de la planta de cada casa no crece pasto (se esconden las
+  teselas de hierba cuyo centro cae en la planta + 0,25 u).
 
 ### 16.3 La puerta
 

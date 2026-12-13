@@ -1245,7 +1245,8 @@ class VillagePlanner {
             final w = wc * cell, d = 2 * cell;
             final a = t + w / 2;
             final n = off + sideSign * (streetW / 2 + 0.15 * k + d / 2);
-            t += w + size(0.12, 0.4) * k;
+            // Un pasillo entre casa y casa (§16.2): cada una se lee sola.
+            t += w + size(0.3, 0.6) * k;
             // Ni en la plaza ni en los cruces.
             final pa = along ? a : n, pn = along ? n : a;
             if (pa.abs() < plazaR + 0.6 * k && pn.abs() < plazaR + 0.6 * k) {

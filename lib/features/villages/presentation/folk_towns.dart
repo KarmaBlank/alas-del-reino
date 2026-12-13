@@ -69,6 +69,11 @@ class FolkTowns {
     }
     game.flightWorld.floors.remove(_floorKey);
     game.flightWorld.cameraSolids.remove(_roofKey);
+    final g = game.grassTiles;
+    if (g != null && identical(g.hiddenAt, _grassHook)) {
+      g.hiddenAt = _grassPrev;
+      g.refreshHidden();
+    }
     _view?.dispose();
   }
 
@@ -144,6 +149,7 @@ class FolkTowns {
     if (_clock >= _scanAt) {
       _scanAt = _clock + 0.25;
       _scan(view, cam, me);
+      _hookGrass();
     }
     _doors(view, dt, me, walkers);
     _floors();
@@ -298,6 +304,47 @@ class FolkTowns {
       if (top == null) return null;
       return f.toWorld(l.x, l.z, top).length;
     };
+  }
+
+  // ── Sin pasto adentro (§16.4) ─────────────────────────────────────
+
+  bool Function(vm.Vector3)? _grassPrev;
+  late final bool Function(vm.Vector3) _grassHook = _grassHidden;
+  int _grassKey = -1;
+
+  /// Encadena las casas al escondite de teselas de hierba (como la
+  /// granja); se mira de nuevo solo cuando cambian las casas cargadas.
+  void _hookGrass() {
+    final g = game.grassTiles;
+    if (g == null) return;
+    var dirty = false;
+    if (!identical(g.hiddenAt, _grassHook)) {
+      _grassPrev = g.hiddenAt;
+      g.hiddenAt = _grassHook;
+      dirty = true;
+    }
+    final key = Object.hashAll([
+      for (final t in _towns.values) Object.hash(t.village.id, t.loaded),
+    ]);
+    if (key != _grassKey) {
+      _grassKey = key;
+      dirty = true;
+    }
+    if (dirty) g.refreshHidden();
+  }
+
+  bool _grassHidden(vm.Vector3 center) {
+    if (_grassPrev?.call(center) ?? false) return true;
+    for (final t in _towns.values) {
+      final v = t.village;
+      if (v.direction.dot(center) * center.length <= 0) continue;
+      for (final b in t.built.take(t.loaded)) {
+        if (b.house == null) continue;
+        if (b.base.center.distanceToSquared(center) > 64) continue;
+        if (b.floorCovers(center)) return true;
+      }
+    }
+    return false;
   }
 
   /// Luz de verdad de los faroles cercanos (§16.5).

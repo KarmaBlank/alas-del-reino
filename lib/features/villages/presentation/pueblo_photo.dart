@@ -81,7 +81,7 @@ class PuebloPhoto {
         final name = _shots[shot];
         if (t < 0.05) _setup(name);
         final wait = switch (name) {
-          'puerta_abriendose' => 1.6,
+          'puerta_abriendose' => 2.4,
           'aldeano_entrando' => 4.0,
           'pueblo_lejos' => 4.0,
           _ => 3.0,
@@ -187,7 +187,7 @@ class PuebloPhoto {
         final up = v.direction;
         final (e1, e2) = v.basis;
         final center = up * (r + v.ground);
-        _eye = center + (e1 * 0.7 - e2 * 0.7).normalized() * 7.5 + up * 2.4;
+        _eye = center + (e1 * 0.7 - e2 * 0.7).normalized() * 11 + up * 4.5;
         _look = center + up * 0.4;
       case 'puerta_abriendose':
         FolkTowns.doorTime = 4;
@@ -201,7 +201,9 @@ class PuebloPhoto {
         game.setHour(21.8);
         final t = hs.threshold;
         // Adentro, pasada la puerta, a la altura de los ojos.
-        final inX = t.x, inZ = t.z + 0.35;
+        // A un lado del dueño (que está en su lugar, junto a la puerta).
+        final side = hs.bed.x > t.x ? -0.45 : 0.45;
+        final inX = t.x + side, inZ = t.z + 0.3;
         _standAt(f.toWorld(inX, inZ, 0));
         _eye = world(inX, inZ, 0.42);
         _look = world(hs.bed.x, hs.bed.z, hs.bed.h + 0.1);
