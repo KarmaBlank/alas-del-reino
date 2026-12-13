@@ -47,6 +47,7 @@ const List<(String, List<(String, String)>)> controlSections = [
       ('E', 'recoger · interactuar'),
       ('Mantener E', 'arrancar, desarmar, descansar'),
       ('T o clic', 'prender / guardar la antorcha'),
+      ('R mirando una fogata', 'fijar ahí tu reaparición'),
       ('En el inventario: Q / R', 'tirar / ordenar'),
       ('En el inventario: /', 'buscar'),
       ('En el inventario: Mayús + clic', 'pasar entre barra y mochila'),

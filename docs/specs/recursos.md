@@ -1007,9 +1007,9 @@ del agua.
 - **Luz local**: radio 10 u, más cálida y titilante.
 - **Descansar**: mantener **E 1 s** junto a ella (< 2 u) sienta al
   viajero (piernas cruzadas, manos al fuego, procedural). Sentado:
-  recupera vida 3× más rápido y, a los **3 s**, la fogata pasa a ser tu
-  **punto de reaparición** (aviso suave «Reaparecerás aquí»). Cualquier
-  movimiento lo levanta.
+  recupera vida 3× más rápido. Cualquier movimiento lo levanta. (Hasta
+  el 2026-12-13, a los 3 s la fogata pasaba a ser tu punto de
+  reaparición; ahora se fija con R, §9.4.)
 - **Menú de la fogata** (E corto): «Descansar», «Fijar reaparición
   aquí», «Prender antorcha», «Desarmar». Cocinar e incubar llegan en
   otras fases.
@@ -1209,8 +1209,15 @@ charcos de luz (discos pegados al suelo) de la antorcha y las fogatas.
 
 ### 9.4 Punto de reaparición
 
-- Es **el último** de: el lecho donde te acostaste, la fogata donde
-  descansaste o la que fijaste con «Fijar reaparición aquí».
+- Es **el último** de: el lecho donde te acostaste o la fogata que
+  fijaste con «Fijar reaparición aquí».
+- **Fijar** (2026-12-13, pedido del dueño): mirando una fogata (el
+  aviso de la mira), **R** la fija. El aviso de la fogata dice
+  «E  Descansar  ·  R  Fijar reaparición  ·  Mantén E  Desarmar»; si ya
+  es tu punto, la R no sale (los avisos solo muestran acciones con tecla,
+  `ui.md` §12). Al fijarla sale arriba la confirmación «Reaparecerás aquí
+  · si te quedas sin vida vuelves a esta fogata». Descansar ya no la fija sola
+  (antes, a los 3 s sentado): así manda la que elegiste.
 - Si esa fogata o lecho se desarma (o lo desarma un amigo), vuelve al
   anterior que siga en pie; si no queda ninguno, al prado inicial.
   Se guarda la lista de los últimos 5.

@@ -37,6 +37,7 @@ import 'features/scenery/presentation/rock_photo.dart';
 import 'features/scenery/presentation/slab_photo.dart';
 import 'features/sky/presentation/cloud_photo.dart';
 import 'features/combat/presentation/comida_clic_photo.dart';
+import 'features/player/presentation/caida_photo.dart';
 import 'features/player/presentation/mano_photo.dart';
 import 'features/creatures/presentation/cuerpos_photo.dart';
 import 'features/sky/presentation/cloud_renderer.dart';
@@ -246,6 +247,14 @@ Future<void> main(List<String> args) async {
     ManoPhoto.on = args[mano + 1];
     TestMode.on = true;
     ManoPhoto.start();
+  }
+  // `--foto-caida <carpeta>`: fijar la fogata con R, caer 25 m y reaparecer
+  // en la fogata (`loop_criaturas.md` §14.1).
+  final caida = args.indexOf('--foto-caida');
+  if (caida >= 0 && caida + 1 < args.length) {
+    CaidaPhoto.on = args[caida + 1];
+    TestMode.on = true;
+    CaidaPhoto.start();
   }
   // `--foto-comida-clic <carpeta>`: bayas en tierra y un pez nadando con el
   // clic de verdad; sube la confianza y no hay pelea (§17.10.4).

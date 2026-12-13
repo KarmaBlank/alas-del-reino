@@ -3,16 +3,19 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   group('Daño por caída (loop_criaturas.md §14.1)', () {
+    // En u caídas; × 8,5 m por u (`fall_meter_test.dart` tiene el resto).
     test('una caída normal no duele', () {
-      expect(Health.fallDamage(3.2), 0); // un salto
-      expect(Health.fallDamage(12), 0); // la caída libre abierta
-      expect(Health.fallDamage(14), 0);
+      expect(Health.fallDamage(0.3), 0); // un salto
+      expect(Health.fallDamage(1.5), 0); // una loma
+      expect(Health.fallDamage(20 / HealthTuning.metersPerUnit), 0);
     });
 
     test('crece en línea recta y llega a la vida entera', () {
-      expect(Health.fallDamage(22), closeTo(50, 1e-9));
-      expect(Health.fallDamage(30), 100);
-      expect(Health.fallDamage(45), 100);
+      expect(Health.fallDamage(25 / HealthTuning.metersPerUnit),
+          closeTo(50, 1e-9));
+      expect(Health.fallDamage(30 / HealthTuning.metersPerUnit),
+          closeTo(100, 1e-9));
+      expect(Health.fallDamage(10), 100);
     });
   });
 
