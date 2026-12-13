@@ -116,13 +116,25 @@ hasta el aire. Con 80 u de cuevas eso no alcanza. Ahora:
   solo si el viajero se movió 1,5 u (cuesta unos ms). Las vacías (todo
   roca) se descartan en un isolate con la rejilla (muestras cada 1,2 u,
   margen 1,8 u) y se recuerdan.
+- **Media resolución.** Una sección solo de cueva (sin lo picado ni al
+  lado de lo picado) se malla con puntos cada 2 columnas y 2 capas
+  (0,3 u): ~4 veces menos triángulos (la revisión del 2026-12-13 contó
+  836 mil cargados en la caverna). Sus puntos caen en la misma rejilla
+  que los de sus vecinas de media, así no hay rendija entre ellas. Al
+  picar una sección, ella y sus 6 vecinas pasan a resolución entera (se
+  re-mallan). Entre una de media y una entera sí quedaba rendija (la
+  foto del espagueti mostraba agujeros negros): la de media se estira
+  una celda (0,3 u) dentro de la vecina entera, un **faldón** que se
+  superpone y la tapa. Para eso la de media lleva un punto más de cada
+  lado, y se re-malla cuando aparece una vecina entera. Los puntos de hongos se buscan en una columna fina,
+  aparte: son los mismos a cualquier resolución.
 - Las secciones de cueva **no dan sombra** del sol (están bajo 14 u de
   roca): dibujarlas en cada cascada de sombra costaba la mitad del cuadro.
 - De cada trabajo, las secciones de cueva se muestran de a **2 por
   cuadro** (subir 12 mallas juntas trababa ~45 ms); lo picado, enseguida.
 - **Cáscara y neblina.** Hondo en la cueva (de 10 a 14 u bajo el suelo,
-  `WorldGame.deepCave`), la neblina se vuelve casi negra (empieza a 7 u,
-  tapa ~90 % a 20 u) y una esfera oscura de **20 u** alrededor de la
+  `WorldGame.deepCave`), la neblina se vuelve casi negra (empieza a 9 u,
+  tapa la mitad a 20 u: §7) y una esfera oscura de **24 u** alrededor de la
   cámara (sin luz, de las dos caras) tapa el cielo y la superficie: desde
   abajo el terreno de alturas no se dibuja, y más allá de lo cargado se
   veía el cielo.
@@ -154,7 +166,31 @@ picarse.
   un espagueti era un tubo perfecto y con las caras planas de la malla se
   leía con anillos: el campo suma una **aspereza** (`roughWave` 3,5 u,
   `roughAmp` ±0,3 u, un noveno valor de la rejilla) que corre la pared.
-  (Los túneles de §16 siguen siendo esferas.)
+  Con eso los anillos se seguían leyendo: la rejilla cortaba el tubo
+  igual columna tras columna. Ahora el ruido de cada punto de la rejilla
+  se muestrea en un lugar corrido al azar hasta ±`caveJitter` × 0,15 u
+  (0,3: ±0,045 u) en las tres direcciones, con un hash del punto global:
+  las secciones vecinas (y las de la otra resolución) ven lo mismo en la
+  costura. Correr los vértices ya hechos volteaba el 8 % de los
+  triángulos (se veían negros); así quedan 0,5–0,8 % (0,2–0,3 % sin
+  nada), con ~2 % más de triángulos. (Los túneles de §16 siguen
+  siendo esferas.)
+- **Luz de cueva** (revisión del 2026-12-13: «un sueño blanco», no se
+  veían ni el techo ni los pilares). El azul lavado venía del relleno del
+  cielo sobre el piso y de los halos de los hongos sumados. Hondo en la
+  cueva: el relleno del cielo baja a 0,07 (`caveSkyCut` 0,93: viene de arriba, aclaraba el piso y dejaba el techo negro), el bloom a
+  0,55, el halo del hongo de cueva a la mitad, y la neblina casi negra
+  (0,004; 0,005; 0,008) empieza a 9 u con densidad 0,07: a 20 u tapa la
+  mitad. La roca la marcan los hongos y la antorcha.
+  Pero el lavado principal venía de otros dos lados, que se vieron
+  apagándolos de a uno en las fotos:
+  - **las luces reales de los hongos**: hasta 12 grupos de intensidad
+    3,5 × hasta 2,2, con alcance 6 u. `GlowLights.caveIntensity` bajó a
+    **1,6** (un grupo es media antorcha);
+  - **el relleno del cielo de `terrain.fmat`** (`fill_color` y
+    `bounce_color`, que van como emisivo y no pasan por
+    `environmentIntensity`): hondo en la cueva se cambian por un gris
+    oscuro (`WorldGame.caveFill` 0,12; 0,13; 0,16 y `caveBounce` 0,07; 0,065; 0,06: el techo y los pilares se leen apenas).
 - **Hongos y flores con luz real** (4/8/12 luces, como los de las redes):
   en los **puntos de piso** de cada sección. El isolate los busca en la
   densidad **sin lo picado** (no se mueven al picar): una columna al azar
@@ -197,6 +233,27 @@ Manchas de 3–12 vértices, ~4 % del volumen. El cristal brilla un poco.
   (decenas de consultas por cuadro, con caché).
 - Se mide en release con fotos (§12): media, peor cuadro y cuántos pasan
   de 17,2 ms; y el tiempo de mallado de una sección en el isolate.
+- **Revisión del 2026-12-13** (pidió: caminando, menos del 2 % de cuadros
+  sobre 17,2 ms y el peor bajo 25 ms). Lo que se encontró y se hizo:
+  - El cuadro lento no era la GPU: a 0,7 de resolución y sin halos daba
+    lo mismo, y el hilo de raster tarda ~1,5 ms. Era el hilo del juego
+    (mediana 14 ms de 16,7), con ~9 ms de dibujo de 636 draws.
+  - **Media resolución** (§5): de 836 mil a ~450 mil triángulos cargados.
+  - **Recorte de la cáscara**: lo que queda entero más allá de la cáscara
+    (24 u + 5,2 u de media sección) no se dibuja; de 636 a ~450 draws.
+  - **Bordes de la media resolución**: las celdas de más afuera (enteras
+    en la vecina) marcaban «toca el borde» y traían vecinas vacías.
+  - La medida de caminar empieza cuando ya se cargó la caverna (antes
+    empezaba justo después de la última foto, a 760 u: medía una recarga
+    entera, que es el salto) y va corriendo a hasta 6,4 u/s (antes 12,6).
+- Resultado (release, esta PC, no en una GTX 1060): caminando 10 s,
+  **60,4 FPS, peor 26–35 ms, 2–4 cuadros sobre 25 ms y ~22 sobre 20 ms
+  (~4 %)**; mediana 16,7 ms, p90 18 ms, p98 21 ms. Saltando de la
+  superficie a la caverna: 60,1 FPS, peor 23–26 ms. Que ~25 % pase de
+  17,2 ms es el reloj del juego bailando alrededor de 16,7 ms (la
+  mediana es 16,7): por eso `foto_v2.txt` cuenta también sobre 20 y 25
+  ms y da la mediana, el p90 y el p98. Los pocos picos caen cuando llega
+  una malla del isolate.
 
 ## 11. Pruebas
 
@@ -215,17 +272,27 @@ Manchas de 3–12 vértices, ~4 % del volumen. El cristal brilla un poco.
 - Acuíferos con nivel propio (parte 2).
 - Picar sigue funcionando: una operación sobre una caverna cambia la
   densidad y re-malla.
-- Las secciones vecinas comparten la costura (sin rendija).
+- Las secciones vecinas comparten la costura (sin rendija), a resolución
+  entera y a media; los puntos de hongos son los mismos a las dos.
+- La media resolución tiene ~4 veces menos triángulos y la misma forma.
+- Entre resoluciones, el faldón de la media llega a cada vértice de la
+  costura de la entera.
 
 ## 12. Fotos: `ALAS_FOTO_V2=1` con `--foto-cueva <carpeta>`
 
 Busca cerca la caverna queso más ancha (puntos con hueco ≥ 5,9 u entre
 24 y 66 u de hondo; la más ancha de las 60 más cercanas) y deja al
 viajero en su piso, así se cargan las secciones como al jugar. Fotos:
-`caverna_queso` (vista amplia desde un costado), `tunel_espagueti` (hueco
+`caverna_queso` (vista amplia desde un costado), `caverna_techo` (desde
+el piso, mirando hacia arriba: el techo y los pilares), `tunel_espagueti` (hueco
 de espagueti con queso macizo, que no sea de una red de §16, mirando a lo
 largo del eje), `mena_pared` (la pared de la caverna con más puntos de
 mena), `entrada` (una boca con bajada, desde afuera) y, en la parte 2,
 el lago. Después camina 10 s por la caverna y salta de la superficie a
-la caverna; `foto_v2.txt` dice la media, el peor cuadro, los cuadros
-lentos con lo que tardó cada parte y el mallado en el isolate.
+la caverna; `foto_v2.txt` dice la media, el peor cuadro, el reparto
+(sobre 17,2, 20 y 25 ms; mediana, p90 y p98), los cuadros lentos con lo
+que tardó cada parte y el mallado en el isolate. Caminando, además: tick,
+render y draws por cuadro, los hilos del motor (build y raster) y cuántas
+mallas llegaron; y el mismo paseo a 0,7 de resolución y sin halos (si el
+cuadro es de la GPU, ahí baja). `ALAS_SIN_LUZ_HONGOS=1` apaga las luces
+de las plantas (para ver qué ilumina qué).

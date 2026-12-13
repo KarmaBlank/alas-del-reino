@@ -322,7 +322,10 @@ void main() {
     expect(GlowSpecies.caveFlower.alwaysOn, isTrue);
     expect(GlowSpecies.caveFlower.halo, lessThan(0.5));
     expect(GlowSpecies.caveFlower.bright, greaterThan(1));
-    expect(GlowSpecies.caveMushroom.halo, 1);
+    // El hongo de cueva, halo a la mitad (`cuevas_v2.md` §7); la flor, menos.
+    expect(GlowSpecies.caveMushroom.halo, 0.5);
+    expect(
+        GlowSpecies.caveFlower.halo, lessThan(GlowSpecies.caveMushroom.halo));
     expect(GlowSpecies.caveFlower.label, 'Flor de cueva');
     final g = GlowSpecies.caveFlower.glow;
     expect(g.z, greaterThan(g.y));

@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -302,6 +303,12 @@ class CampView {
   final Map<int, ResourceNode> _haloNodes = {};
   static const haloRange = 40.0;
 
+  /// Para medir (`cuevas_v2.md` §12): sin halos; sin las luces de las
+  /// plantas (`ALAS_SIN_LUZ_HONGOS=1`).
+  static bool debugNoHalos = false;
+  static bool debugNoGlowLights =
+      Platform.environment['ALAS_SIN_LUZ_HONGOS'] == '1';
+
   /// Donde puede haber un enjambre (ids de las matas y las plantas de
   /// luz cercanas que lo tienen), y los enjambres vivos.
   final Map<int, (vm.Vector3, vm.Vector3)> _swarmSpots = {};
@@ -426,6 +433,7 @@ class CampView {
   /// brillo de noche de las plantas de la superficie (las de cueva
   /// siempre); [quality] Baja: solo las de cueva.
   void glowLights(LocalLightPicker lights, double k, QualityMode quality) {
+    if (debugNoGlowLights) return;
     for (final c in _glowClusters) {
       final kk = c.alwaysOn ? 1.0 : (quality == QualityMode.low ? 0.0 : k);
       if (kk < 0.01) continue;
@@ -511,7 +519,7 @@ class CampView {
   /// El halo de cada planta de luz: un disco suave de frente, que crece
   /// un poco con la distancia para que se vea a 15–30 u (§21.1).
   void _updateHalos(double k) {
-    if (_haloNodes.isEmpty) {
+    if (_haloNodes.isEmpty || debugNoHalos) {
       _glowHalos.node.visible = false;
       return;
     }

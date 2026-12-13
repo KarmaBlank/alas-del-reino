@@ -279,11 +279,15 @@ class WorldGame {
   double _deep = 0;
 
   /// El color de esa neblina (y de la cáscara que tapa el cielo).
-  static final caveFogColor = vm.Vector3(0.010, 0.012, 0.018);
+  static final caveFogColor = vm.Vector3(0.004, 0.005, 0.008);
 
-  /// Dónde empieza y cuánto espesa la neblina de la cueva: a 20 u tapa
-  /// ~90 %.
-  static const caveFogStart = 7.0, caveFogDensity = 0.18;
+  /// Cuánto del relleno del cielo se quita hondo en la cueva.
+  static const caveSkyCut = 0.93;
+
+  /// Dónde empieza y cuánto espesa la neblina de la cueva: corta y casi
+  /// negra; a 20 u tapa la mitad, así el techo y los pilares se leen
+  /// donde los toca una luz (`cuevas_v2.md` §7).
+  static const caveFogStart = 9.0, caveFogDensity = 0.07;
 
   /// [underground] con su fundido (0..1): cuánto techo de roca hay sobre
   /// la cámara ahora. Las luces locales lo usan como «está oscuro aquí»
@@ -1572,6 +1576,7 @@ class WorldGame {
     if (scene.renderStats.latest case final r?) {
       lastLaps['render'] = r.cpuMicros / 1000;
       lastLaps['#builds'] = r.counters.pipelineBuilds.toDouble();
+      lastLaps['#draws'] = r.counters.draws.toDouble();
     }
     _frameLaps.clear();
   }
@@ -2276,20 +2281,36 @@ class WorldGame {
   // dorada y luminosa: todo el prado brilla con el sol bajo).
   // De noche, un rebote frío y tenue de la luna (`lighting.md`, «Noche con
   // luna»).
-  vm.Vector3 get _bounceColor =>
+  vm.Vector3 get _bounceColor => _inCave(
       (vm.Vector3(0.34, 0.36, 0.17)
             ..multiply(_sky.sunColor)
             ..scale(_sky.daylight * (1 + 0.9 * _sky.goldenHour))) +
-      _nightBounce * _sky.moonlight;
+          _nightBounce * _sky.moonlight,
+      caveBounce);
 
   // De noche el cielo casi no rellena: se suma un azul de luna para que lo
   // que no da la luz quede azul oscuro, nunca negro.
   vm.Vector3 get _fillColor {
     final g = _sky.goldenHour;
-    return (_sky.skyTop * (1 - 0.45 * g) + vm.Vector3(0.95, 0.68, 0.45) * (0.45 * g)) *
-            (0.15 + 0.85 * _sky.daylight) +
-        _nightFill * (1 - _sky.daylight);
+    return _inCave(
+        (_sky.skyTop * (1 - 0.45 * g) +
+                    vm.Vector3(0.95, 0.68, 0.45) * (0.45 * g)) *
+                (0.15 + 0.85 * _sky.daylight) +
+            _nightFill * (1 - _sky.daylight),
+        caveFill);
   }
+
+  /// Hondo en la cueva, el relleno del cielo del terreno (que va como
+  /// emisivo, aparte de [Scene.environmentIntensity]) pasa a uno gris
+  /// oscuro: con el del cielo el piso de la caverna se veía celeste
+  /// pálido de día (`cuevas_v2.md` §7).
+  vm.Vector3 _inCave(vm.Vector3 sky, vm.Vector3 cave) =>
+      _deep <= 0 ? sky : sky * (1 - _deep) + cave * _deep;
+
+  /// El relleno de la roca hondo en la cueva: apenas se lee la forma; la
+  /// marcan los hongos y la antorcha.
+  static final caveFill = vm.Vector3(0.26, 0.28, 0.34),
+      caveBounce = vm.Vector3(0.27, 0.26, 0.25);
 
   // Verde azulados (`lighting.md`, «Noche como BotW»; antes azul marino).
   static final _nightFill = NightLook.fill;
@@ -2686,8 +2707,12 @@ class WorldGame {
     // El cielo rellena mucho menos que el sol: se nota de dónde viene la luz.
     // De noche menos que antes (`lighting.md`, «Noche más oscura»): que la
     // antorcha tenga sentido.
+    // Hondo en la cueva, casi sin cielo: el relleno azul del cielo lavaba
+    // la roca de celeste pálido; la marcan los hongos y la antorcha
+    // (`cuevas_v2.md` §7).
     final env = (0.38 + 0.15 * golden + 0.12 * night + 1.6 * flash) *
-        (1 - 0.74 * _cover);
+        (1 - 0.74 * _cover) *
+        (1 - caveSkyCut * _deep);
     if (_differs(scene.environmentIntensity, env)) {
       scene.environmentIntensity = env;
     }
@@ -2712,7 +2737,9 @@ class WorldGame {
     if (_differs(post.vignette.intensity, vignette)) {
       post.vignette.intensity = vignette;
     }
-    final bloom = 0.35 + 0.15 * golden;
+    // En la cueva, menos resplandor: los halos de los hongos se sumaban
+    // en un velo lechoso.
+    final bloom = (0.35 + 0.15 * golden) * (1 - 0.45 * _deep);
     if (_differs(post.bloom.intensity, bloom)) post.bloom.intensity = bloom;
     final flare = 0.18 * sunUp;
     if (_differs(post.bloom.lensFlare.intensity, flare)) {

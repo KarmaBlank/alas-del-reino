@@ -66,7 +66,16 @@ class DigChunkMesh {
 typedef DigChunkJob = ({
   PlanetConfig config,
   bool caves,
-  List<({int section, int sides, List<List<num>> ops, bool cave})> chunks,
+  List<
+          ({
+            int section,
+            int sides,
+            List<List<num>> ops,
+            bool cave,
+            int stride,
+            int skirt
+          })>
+      chunks,
 });
 
 /// Corre en un isolate: re-malla las secciones del trabajo.
@@ -84,7 +93,9 @@ List<DigChunkMesh> buildDigChunks(DigChunkJob job) {
             for (final o in c.ops) ?DigOp.fromList(o),
           ],
           c.sides,
-          cave: c.cave),
+          cave: c.cave,
+          stride: c.stride,
+          skirt: c.skirt),
   ];
 }
 
@@ -206,26 +217,39 @@ DigChunkMesh mergeDigMeshes(int chunk, List<DigChunkMesh> parts) {
 ///
 /// [field]: las cuevas de ruido (null: solo el suelo y las operaciones).
 /// [cave]: el trozo tiene una cueva (las menas son más ricas, §14).
+/// [stride]: 2 malla a media resolución (puntos cada 2 columnas y 2 capas,
+/// 0,3 u): las secciones solo de cueva (`cuevas_v2.md` §5), con 4 veces
+/// menos triángulos. Sus puntos caen en la misma rejilla que los de las
+/// vecinas de media resolución (columnas y capas pares desde el borde).
+/// [skirt]: los lados ([DigSides]) donde la vecina es de resolución
+/// entera: ahí la malla de media se estira una celda dentro de la vecina
+/// (un faldón que tapa la rendija entre resoluciones).
 DigChunkMesh buildDigSection(DigBase base, CaveField? field, int key,
     List<DigOp> ops, int sides,
-    {bool cave = false}) {
+    {bool cave = false, int stride = 1, int skirt = 0}) {
   final watch = Stopwatch()..start();
   final chunk = VoxelGrid.chunkOfSection(key);
   final section = VoxelGrid.sectionIndex(key);
   final seed = base.sampler.config.seed;
   final radius = base.planetRadius;
-  const n = VoxelGrid.chunk, np = n + 2; // puntos: −1..16
-  const sl = VoxelGrid.sectionLayers;
-  const layer = VoxelGrid.layer;
+  final st = stride;
+  // A media resolución, un punto más de cada lado (para el faldón).
+  final pad = st > 1 ? 1 : 0;
+  const full = VoxelGrid.chunk;
+  final n = full ~/ st;
+  final np = n + 2 + 2 * pad; // puntos: −1..16 (de a st columnas)
+  final sl = VoxelGrid.sectionLayers ~/ st;
+  final layer = VoxelGrid.layer * st;
   final face = VoxelGrid.faceOfChunk(chunk);
-  final i0 = VoxelGrid.ciOf(chunk) * n, j0 = VoxelGrid.cjOf(chunk) * n;
+  final i0 = VoxelGrid.ciOf(chunk) * full, j0 = VoxelGrid.cjOf(chunk) * full;
   const cs = VoxelGrid.cellSize;
-  double uP(int p) => VoxelGrid.edge(i0 + p - 1) + cs / 2;
-  double vP(int q) => VoxelGrid.edge(j0 + q - 1) + cs / 2;
-  // Puntos radiales: de la capa L0 − 1 a L0 + 64 (66 puntos).
-  final l0 = section * sl - 1;
-  const nl = sl + 2;
-  final lo = radius + l0 * layer;
+  double uP(int p) => VoxelGrid.edge(i0 + (p - 1 - pad) * st) + cs / 2;
+  double vP(int q) => VoxelGrid.edge(j0 + (q - 1 - pad) * st) + cs / 2;
+  // Puntos radiales: de la capa L0 − st a L0 + 64 (66 puntos; 34 a media
+  // resolución, más el faldón).
+  final l0 = section * VoxelGrid.sectionLayers - st * (1 + pad);
+  final nl = sl + 2 + 2 * pad;
+  final lo = radius + l0 * VoxelGrid.layer;
   final hi = lo + (nl - 1) * layer;
 
   DigChunkMesh empty() => DigChunkMesh(key, Vector3.zero(), Float32List(0),
@@ -289,8 +313,6 @@ DigChunkMesh buildDigSection(DigBase base, CaveField? field, int key,
         y1 + 0.1, z1 + 0.1);
   }
   final f = Float64List(np * np * nl);
-  // Sin lo picado (para los puntos de piso y techo), solo si hace falta.
-  final nat = lattice != null && ops.isNotEmpty ? Float64List(np * np * nl) : f;
   int fi(int p, int q, int l) => (l * np + q) * np + p;
   var pos0 = 0, neg0 = 0;
   for (var q = 0; q < np; q++) {
@@ -301,9 +323,19 @@ DigChunkMesh buildDigSection(DigBase base, CaveField? field, int key,
         final x = d.x * r, y = d.y * r, z = d.z * r;
         var v = br - r;
         if (lattice != null && v > CaveField.top) {
-          v = math.min(v, -lattice.air(x, y, z, br));
+          // La pared de ruido se muestrea en un punto corrido al azar hasta
+          // [caveJitter] × la celda: un tubo cortado por la rejilla repetía
+          // las mismas caras columna tras columna y se leía con anillos
+          // (`cuevas_v2.md` §7). Del punto global: las secciones vecinas
+          // (y las de la otra resolución) ven lo mismo en la costura.
+          final h = _spotHash((face << 24) ^ (i0 + (p - 1 - pad) * st),
+              j0 + (q - 1 - pad) * st, l0 + l * st, 0x51ED);
+          final amp = 2 * caveJitter * VoxelGrid.layer;
+          final jx = ((h & 0x3FF) / 1023 - 0.5) * amp,
+              jy = (((h >> 10) & 0x3FF) / 1023 - 0.5) * amp,
+              jz = (((h >> 20) & 0x3FF) / 1023 - 0.5) * amp;
+          v = math.min(v, -lattice.air(x + jx, y + jy, z + jz, br));
         }
-        if (!identical(nat, f)) nat[fi(p, q, l)] = v;
         if (ops.isNotEmpty) v = DigOps.applyAll(v, x, y, z, r, ops);
         f[fi(p, q, l)] = v;
         if (v > 0) {
@@ -317,8 +349,8 @@ DigChunkMesh buildDigSection(DigBase base, CaveField? field, int key,
   if (pos0 == 0 || neg0 == 0) return empty();
 
   // Un vértice por celda que cruza la superficie, en (p, q, l) fraccional.
-  const nc = np - 1; // celdas: 0..16 (la k va del punto k al k+1)
-  const ncl = nl - 1;
+  final nc = np - 1; // celdas: 0..16 (la k va del punto k al k+1)
+  final ncl = nl - 1;
   final vIndex = Int32List(nc * nc * ncl)..fillRange(0, nc * nc * ncl, -1);
   int ci(int p, int q, int l) => (l * nc + q) * nc + p;
   final vp = <double>[]; // p, q, l fraccionales
@@ -369,25 +401,26 @@ DigChunkMesh buildDigSection(DigBase base, CaveField? field, int key,
   // suelo natural (las paredes de las cuevas, no: esas las cierra la
   // sección vecina).
   final vc = vp.length ~/ 3;
-  final center = VoxelGrid.direction(face, VoxelGrid.edge(i0 + n ~/ 2),
-      VoxelGrid.edge(j0 + n ~/ 2));
+  final center = VoxelGrid.direction(face, VoxelGrid.edge(i0 + full ~/ 2),
+      VoxelGrid.edge(j0 + full ~/ 2));
   // El origen, en una rejilla de [originGrid] u: los trozos vecinos
   // comparten el mismo (casi siempre) y cada uno es exacto en float32, así
   // la costura entre trozos no abre rendijas de redondeo (líneas negras).
   final c0 = center *
-      base.radiusAt(face, VoxelGrid.edge(i0 + n ~/ 2), VoxelGrid.edge(j0 + n ~/ 2));
+      base.radiusAt(
+          face, VoxelGrid.edge(i0 + full ~/ 2), VoxelGrid.edge(j0 + full ~/ 2));
   double snap(double x) => (x / originGrid).roundToDouble() * originGrid;
   final origin = Vector3(snap(c0.x), snap(c0.y), snap(c0.z));
   final snappedV = Uint8List(vc);
   final pos = Float32List(vc * 3), nor = Float32List(vc * 3);
   final col = Float32List(vc * 4), uv = Float32List(vc * 2);
   final world = List<Vector3>.filled(vc, Vector3.zero());
-  final uEdge0 = VoxelGrid.edge(i0), uEdge1 = VoxelGrid.edge(i0 + n);
-  final vEdge0 = VoxelGrid.edge(j0), vEdge1 = VoxelGrid.edge(j0 + n);
+  final uEdge0 = VoxelGrid.edge(i0), uEdge1 = VoxelGrid.edge(i0 + full);
+  final vEdge0 = VoxelGrid.edge(j0), vEdge1 = VoxelGrid.edge(j0 + full);
   var touches = 0;
   for (var k = 0; k < vc; k++) {
     final fp = vp[k * 3], fq = vp[k * 3 + 1], fl = vp[k * 3 + 2];
-    var u = uP(0) + fp * cs, v = vP(0) + fq * cs;
+    var u = uP(0) + fp * cs * st, v = vP(0) + fq * cs * st;
     var r = lo + fl * layer;
     var snapped = false;
     final cellP = vcell[k * 2], cellQ = vcell[k * 2 + 1];
@@ -397,29 +430,32 @@ DigChunkMesh buildDigSection(DigBase base, CaveField? field, int key,
     // parche del costado.
     final nearGround = r > g0 - 1.0;
     if (nearGround) {
-      if (cellP <= 0 && sides & DigSides.lowI == 0) {
+      if (cellP <= pad && sides & DigSides.lowI == 0) {
         u = uEdge0;
         snapped = true;
-      } else if (cellP >= nc - 1 && sides & DigSides.highI == 0) {
+      } else if (cellP >= nc - 1 - pad && sides & DigSides.highI == 0) {
         u = uEdge1;
         snapped = true;
       }
-      if (cellQ <= 0 && sides & DigSides.lowJ == 0) {
+      if (cellQ <= pad && sides & DigSides.lowJ == 0) {
         v = vEdge0;
         snapped = true;
-      } else if (cellQ >= nc - 1 && sides & DigSides.highJ == 0) {
+      } else if (cellQ >= nc - 1 - pad && sides & DigSides.highJ == 0) {
         v = vEdge1;
         snapped = true;
       }
     }
     if (!snapped) {
-      if (cellP <= 0) touches |= DigSides.lowI;
-      if (cellP >= nc - 1) touches |= DigSides.highI;
-      if (cellQ <= 0) touches |= DigSides.lowJ;
-      if (cellQ >= nc - 1) touches |= DigSides.highJ;
+      // Solo la celda que cruza el borde: las de más afuera (el punto de
+      // más de la media resolución) están enteras en la vecina, y
+      // marcarlas traía vecinas vacías (`cuevas_v2.md` §5).
+      if (cellP == pad) touches |= DigSides.lowI;
+      if (cellP == nc - 1 - pad) touches |= DigSides.highI;
+      if (cellQ == pad) touches |= DigSides.lowJ;
+      if (cellQ == nc - 1 - pad) touches |= DigSides.highJ;
     }
-    if (cellL <= 0) touches |= DigSides.low;
-    if (cellL >= ncl - 1) touches |= DigSides.high;
+    if (cellL == pad) touches |= DigSides.low;
+    if (cellL == ncl - 1 - pad) touches |= DigSides.high;
     final g = base.at(face, u, v);
     if (snapped) {
       r = g.radius;
@@ -516,10 +552,16 @@ DigChunkMesh buildDigSection(DigBase base, CaveField? field, int key,
 
   Vector3 pointAt(int p, int q, int l) => dirs[q * np + p] * (lo + l * layer);
 
-  // Las aristas propias: capas 1..64 (la 0 y la 65 son de las vecinas).
-  for (var l = 1; l < nl - 1; l++) {
-    for (var q = 1; q <= n; q++) {
-      for (var p = 1; p <= n; p++) {
+  // Las aristas propias: capas 1..64 (la 0 y la 65 son de las vecinas);
+  // con faldón, también la primera fila de la vecina de ese lado.
+  int from(int side) => 1 + pad - (skirt & side != 0 ? 1 : 0);
+  int to(int side, int last) => last + pad + (skirt & side != 0 ? 1 : 0);
+  final pFrom = from(DigSides.lowI), pTo = to(DigSides.highI, n);
+  final qFrom = from(DigSides.lowJ), qTo = to(DigSides.highJ, n);
+  final lFrom = from(DigSides.low), lTo = to(DigSides.high, sl);
+  for (var l = lFrom; l <= lTo; l++) {
+    for (var q = qFrom; q <= qTo; q++) {
+      for (var p = pFrom; p <= pTo; p++) {
         final f0 = f[fi(p, q, l)];
         // Radial: (p, q, l)–(p, q, l+1).
         final f1 = f[fi(p, q, l + 1)];
@@ -555,7 +597,8 @@ DigChunkMesh buildDigSection(DigBase base, CaveField? field, int key,
       }
     }
   }
-  dropLooseTriangles(idx, vc, vcell, nc, layers: vlayer, ncl: ncl);
+  dropLooseTriangles(idx, vc, vcell, nc,
+      layers: vlayer, ncl: ncl, border: 1 + pad);
   if (idx.isEmpty) return empty();
   for (var k = 0; k < vc; k++) {
     final v = nacc[k];
@@ -575,11 +618,15 @@ DigChunkMesh buildDigSection(DigBase base, CaveField? field, int key,
   }
   final spots = lattice == null
       ? null
-      : _caveSpots(seed, face, i0, j0, dirs, b, nat, lo, np, nl);
+      : _caveSpots(seed, base, face, i0, j0, lattice, section);
   return DigChunkMesh(
       key, origin, pos, nor, col, uv, Uint32List.fromList(idx),
       touches: touches, buildUs: watch.elapsedMicroseconds, spots: spots);
 }
+
+/// Cuánto se corre al azar la pared de una cueva de ruido en cada punto
+/// de la rejilla (× el lado de la celda fina, 0,15 u).
+const caveJitter = 0.3;
 
 /// Tipos de [DigChunkMesh.spots].
 const spotFloor = 0.0, spotCeiling = 1.0;
@@ -599,20 +646,42 @@ const spotRoom = 8;
 /// celda de [spotCell] × [spotCell]; en ella, cada cruce roca→hueco hacia
 /// arriba (piso) o hueco→roca (techo) con [spotRoom] capas de hueco, más
 /// hondo que [CaveField.top] + 1 u, con su probabilidad.
-Float32List? _caveSpots(int seed, int face, int i0, int j0,
-    List<Vector3> dirs, Float64List b, Float64List nat, double lo, int np,
-    int nl) {
+Float32List? _caveSpots(
+  int seed,
+  DigBase base,
+  int face,
+  int i0,
+  int j0,
+  CaveLattice lattice,
+  int section,
+) {
   const n = VoxelGrid.chunk, layer = VoxelGrid.layer;
+  const nl = VoxelGrid.sectionLayers + 2;
+  const cs = VoxelGrid.cellSize;
+  final lo =
+      base.planetRadius + (section * VoxelGrid.sectionLayers - 1) * layer;
   final out = <double>[];
-  int fi(int p, int q, int l) => (l * np + q) * np + p;
+  final nat = Float64List(nl);
   for (var ci = 0; ci < n; ci += spotCell) {
     for (var cj = 0; cj < n; cj += spotCell) {
       final gi = i0 + ci, gj = j0 + cj;
       var h = _spotHash(seed, face, gi, gj);
-      final p = 1 + ci + (h & 7), q = 1 + cj + ((h >> 3) & 7);
-      final d = dirs[q * np + p], br = b[q * np + p];
+      // Una columna fina de la celda: igual a cualquier resolución de la
+      // malla (los hongos no saltan al pasar de media a entera).
+      final u = VoxelGrid.edge(gi + (h & 7)) + cs / 2;
+      final v = VoxelGrid.edge(gj + ((h >> 3) & 7)) + cs / 2;
+      final d = VoxelGrid.direction(face, u, v);
+      final br = base.radiusAt(face, u, v);
+      for (var l = 0; l < nl; l++) {
+        final r = lo + l * layer;
+        var f = br - r;
+        if (f > CaveField.top) {
+          f = math.min(f, -lattice.air(d.x * r, d.y * r, d.z * r, br));
+        }
+        nat[l] = f;
+      }
       for (var l = 1; l < nl - 1; l++) {
-        final below = nat[fi(p, q, l - 1)], here = nat[fi(p, q, l)];
+        final below = nat[l - 1], here = nat[l];
         final floor = below > 0 && here <= 0;
         final ceiling = below <= 0 && here > 0;
         if (!floor && !ceiling) continue;
@@ -621,11 +690,11 @@ Float32List? _caveSpots(int seed, int face, int i0, int j0,
         // Hueco suficiente del lado de la cueva.
         var room = 0;
         if (floor) {
-          for (var k = l; k < nl && nat[fi(p, q, k)] <= 0; k++) {
+          for (var k = l; k < nl && nat[k] <= 0; k++) {
             room++;
           }
         } else {
-          for (var k = l - 1; k >= 0 && nat[fi(p, q, k)] <= 0; k--) {
+          for (var k = l - 1; k >= 0 && nat[k] <= 0; k--) {
             room++;
           }
         }
@@ -669,7 +738,7 @@ const looseMaxTriangles = 24;
 /// [layers] (con [ncl] capas de celdas): las capas de cada vértice; las
 /// del borde de arriba y de abajo de una sección también son borde.
 void dropLooseTriangles(List<int> idx, int vc, List<int> vcell, int nc,
-    {List<int>? layers, int ncl = 0}) {
+    {List<int>? layers, int ncl = 0, int border = 1}) {
   final parent = List<int>.generate(vc, (k) => k);
   int find(int a) {
     while (parent[a] != a) {
@@ -694,9 +763,13 @@ void dropLooseTriangles(List<int> idx, int vc, List<int> vcell, int nc,
   }
   for (var k = 0; k < vc; k++) {
     final p = vcell[k * 2], q = vcell[k * 2 + 1];
-    if (p <= 1 || q <= 1 || p >= nc - 2 || q >= nc - 2) {
+    if (p <= border ||
+        q <= border ||
+        p >= nc - 1 - border ||
+        q >= nc - 1 - border) {
       edge.add(find(k));
-    } else if (layers != null && (layers[k] <= 1 || layers[k] >= ncl - 2)) {
+    } else if (layers != null &&
+        (layers[k] <= border || layers[k] >= ncl - 1 - border)) {
       edge.add(find(k));
     }
   }

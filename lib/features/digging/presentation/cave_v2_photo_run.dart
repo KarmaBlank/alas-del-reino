@@ -3,7 +3,7 @@ part of 'dig_controller.dart';
 /// `--foto-cueva <carpeta>` con `ALAS_FOTO_V2=1` (`cuevas_v2.md` §12):
 /// busca cerca la caverna «queso» más ancha, deja al viajero en su piso
 /// (así se cargan las secciones como al jugar) y saca `caverna_queso`
-/// (vista amplia), `tunel_espagueti`, `mena_pared` y `entrada` (una boca
+/// (vista amplia), `caverna_techo` (mirando arriba), `tunel_espagueti`, `mena_pared` y `entrada` (una boca
 /// con bajada, desde afuera). Después camina 10 s por la caverna y salta
 /// de la superficie a la cueva, midiendo los cuadros. Escribe cada nombre
 /// en `estado.txt` para que un script de afuera saque la foto, «fin» al
@@ -31,6 +31,84 @@ class _CaveV2PhotoRun {
       })> _plan = [];
   final _frames = _Frames('durante las fotos');
   final _walkFrames = _Frames('caminando por la caverna');
+  final _walkLow = _Frames('caminando a 0,7 de resolución (5 s)');
+  final _walkNoHalo = _Frames('caminando sin halos (5 s)');
+
+  /// Caminando: la suma de tick, render y draws de todos los cuadros y de
+  /// los de más de 20 ms (¿qué los hace lentos?).
+  final _lapSum = <String, double>{}, _lapSlow = <String, double>{};
+  int _lapN = 0, _lapSlowN = 0;
+
+  int _walkT0 = 0, _lastBuilds = 0, _arrivals = 0, _arrivalsSlow = 0;
+  int _rebuilds0 = 0, _empty0 = 0;
+  double? _walkStart;
+  int _quietBuilds = -1;
+  double _quietAt = 0;
+
+  /// Los hilos del motor caminando: build (hilo del juego), raster y el
+  /// total de cada cuadro, en medianas y p90.
+  String _walkThreads(List<FrameTiming> ts) {
+    if (ts.isEmpty) return '       Hilos caminando: sin datos';
+    double ms(Duration d) => d.inMicroseconds / 1000;
+    String q(List<double> v, double f) {
+      v.sort();
+      return v[((v.length - 1) * f).round()].toStringAsFixed(1);
+    }
+
+    final b = [for (final t in ts) ms(t.buildDuration)];
+    final r = [for (final t in ts) ms(t.rasterDuration)];
+    final tot = [for (final t in ts) ms(t.totalSpan)];
+    final bs = b.where((x) => x > 14).length;
+    return '       Hilos caminando (${ts.length}): build mediana ${q([...b], 0.5)}, '
+        'p90 ${q([...b], 0.9)}, $bs sobre 14 ms; raster mediana '
+        '${q([...r], 0.5)}, p90 ${q([...r], 0.9)}; total mediana '
+        '${q([...tot], 0.5)}, p90 ${q([...tot], 0.9)} ms. Mallas llegadas: '
+        '$_arrivals ($_arrivalsSlow en cuadros de más de 20 ms; '
+        '${c.sectionRebuilds - _rebuilds0} re-malladas, '
+        '${c.sectionEmpty - _empty0} vacías)';
+  }
+
+  void _walkLaps(double dt) {
+    final l = c.game.lastLaps;
+    final slow = dt > 0.020;
+    final got = c.sectionBuilds - _lastBuilds;
+    _lastBuilds = c.sectionBuilds;
+    if (_lapN > 0) {
+      _arrivals += got;
+      if (slow) _arrivalsSlow += got;
+    }
+    _lapN++;
+    if (slow) _lapSlowN++;
+    for (final k in ['tick', 'render', '#draws']) {
+      final v = l[k] ?? 0;
+      _lapSum[k] = (_lapSum[k] ?? 0) + v;
+      if (slow) _lapSlow[k] = (_lapSlow[k] ?? 0) + v;
+    }
+    for (final e in l.entries) {
+      if (e.key.startsWith('#') || e.key == 'tick' || e.key == 'render') {
+        continue;
+      }
+      if (slow) _lapSlow[e.key] = (_lapSlow[e.key] ?? 0) + e.value;
+    }
+  }
+
+  String _walkLapsLine() {
+    String avg(Map<String, double> m, int n, String k) =>
+        n == 0 ? '-' : ((m[k] ?? 0) / n).toStringAsFixed(1);
+    final parts = (_lapSlow.entries
+            .where((e) => !{'tick', 'render', '#draws'}.contains(e.key))
+            .toList()
+          ..sort((a, b) => b.value.compareTo(a.value)))
+        .take(5)
+        .map((e) => '${e.key} ${(e.value / math.max(_lapSlowN, 1)).toStringAsFixed(1)}')
+        .join(', ');
+    return '       Caminando, media por cuadro: tick ${avg(_lapSum, _lapN, 'tick')}'
+        ' ms, render ${avg(_lapSum, _lapN, 'render')} ms, '
+        '${avg(_lapSum, _lapN, '#draws')} draws; en los de más de 20 ms '
+        '($_lapSlowN): tick ${avg(_lapSlow, _lapSlowN, 'tick')}, render '
+        '${avg(_lapSlow, _lapSlowN, 'render')}, '
+        '${avg(_lapSlow, _lapSlowN, '#draws')} draws ($parts)';
+  }
   final _jumpFrames = _Frames('al saltar de la superficie a la cueva');
   final List<FrameTiming> _timings = [];
   vm.Vector3? _center, _floor, _across;
@@ -118,18 +196,57 @@ class _CaveV2PhotoRun {
         }
       case 3:
         // Caminar 10 s por el piso de la caverna, ida y vuelta, con la
-        // cámara detrás del viajero.
+        // cámara detrás del viajero: corriendo (hasta 6,4 u/s), después de
+        // que se cargó todo (la última foto fue a 760 u: recargar la
+        // caverna es el salto, que se mide aparte en la fase 4).
         final floor = _floor!, across = _across!;
         final up = floor.normalized();
-        final s = math.sin(t * 0.6) * _width * 0.35;
+        if (_walkStart == null) {
+          if (c.sectionBuilds != _quietBuilds) {
+            _quietBuilds = c.sectionBuilds;
+            _quietAt = t;
+          }
+          if ((t > 2 && t - _quietAt > 1) || t > 20) {
+            _walkStart = t;
+            _lines.add('       Antes de caminar, ${t.toStringAsFixed(1)} s '
+                'cargando la caverna');
+          }
+        }
+        final w = _walkStart == null ? 0.0 : t - _walkStart!;
+        final s = math.sin(w * 0.3) * _width * 0.35;
         final at = _floorAt(floor + across * s) ?? floor;
         _carry(at);
         _eye = at + up * 1.6 - across * 3;
         _look = at + across * 4 + up * 0.8;
         _lamp = at + up * 1.2;
-        if (t > 1) _walkFrames.add(dt);
-        if (t > 11) {
+        if (_walkStart != null && w > 1 && w <= 11) {
+          _walkFrames.add(dt);
+          _walkLaps(dt);
+        }
+        // Después, el mismo paseo a 0,7 de resolución (¿es el relleno de
+        // la GPU?) y sin los halos de los hongos.
+        if (_walkStart != null && w > 1 && w - dt <= 1) {
+          _walkT0 = _timings.length;
+          _rebuilds0 = c.sectionRebuilds;
+          _empty0 = c.sectionEmpty;
+        }
+        if (_walkStart != null && w > 11 && w - dt <= 11) {
           _lines.add(_walkFrames.report());
+          _lines.add(_walkLapsLine());
+          _lines.add(_walkThreads(_timings.sublist(
+              math.min(_walkT0, _timings.length))));
+          c.game.renderScale.value = 0.7;
+        }
+        if (_walkStart != null && w > 12 && w <= 17) _walkLow.add(dt);
+        if (_walkStart != null && w > 17 && w - dt <= 17) {
+          _lines.add(_walkLow.report());
+          c.game.renderScale.value = 1;
+          CampView.debugNoHalos = true;
+        }
+        if (_walkStart != null && w > 18 && w <= 23) _walkNoHalo.add(dt);
+        if (_walkStart != null && w > 23) {
+          CampView.debugNoHalos = false;
+          _lines.add(_walkNoHalo.report());
           _next();
         }
       case 4:
@@ -263,6 +380,16 @@ class _CaveV2PhotoRun {
       look: standA + across * 10 + up * 0.5,
       lamp: standA + up * 1.3,
       stand: standA,
+    ));
+    // 1b. El techo y los pilares: desde el piso, mirando hacia arriba y
+    // a lo ancho (revisión del 2026-12-13: que se lean).
+    final standB = _floorAt(center) ?? floor;
+    _plan.add((
+      name: 'caverna_techo',
+      eye: standB - across * 6 + up * 1.8,
+      look: standB + across * 6 + up * 9,
+      lamp: standB + up * 1.3,
+      stand: standB,
     ));
     // 2. Un túnel espagueti: hueco del espagueti, macizo el queso, a menos
     // de 80 u; mirando a lo largo del túnel.

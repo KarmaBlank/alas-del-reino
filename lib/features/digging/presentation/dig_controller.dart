@@ -12,6 +12,7 @@ import '../../audio/domain/sfx_rules.dart' show SfxKind;
 import '../../audio/presentation/game_sounds.dart';
 import '../../camp/data/camp_store.dart';
 import '../../camp/presentation/camp_controller.dart';
+import '../../camp/presentation/camp_view.dart';
 import '../../combat/presentation/combat_controller.dart';
 import '../../coop/presentation/coop_controller.dart';
 import '../../creatures/presentation/creature_controller.dart';
@@ -1273,7 +1274,7 @@ class DigController {
   /// tapa el cielo y la superficie (que desde abajo no se dibujan) más
   /// allá de las secciones cargadas ([caveSecRange]); la neblina de la
   /// cueva (`WorldGame.caveFogColor`) la funde con la roca.
-  static const shellRadius = 20.0;
+  static const shellRadius = 24.0;
 
   Node? _shell;
 
@@ -1295,7 +1296,38 @@ class DigController {
     }
     shell.visible = on;
     if (on) shell.position = game.cameraPosition;
+    _cullBehindShell(on);
   }
+
+  /// Con la cáscara puesta, lo que queda entero más allá de ella no se ve:
+  /// esas secciones no se dibujan (eran la mitad de los draws caminando
+  /// por la caverna, `cuevas_v2.md` §5). Se rehace si la cámara se movió
+  /// medio metro o la cáscara cambió.
+  void _cullBehindShell(bool on) {
+    final cam = game.cameraPosition;
+    if (on == _culledOn &&
+        _culledAt != null &&
+        _culledAt!.distanceToSquared(cam) < 0.25 &&
+        _secs.length == _culledCount) {
+      return;
+    }
+    _culledOn = on;
+    _culledAt = cam.clone();
+    _culledCount = _secs.length;
+    // La sección más lejos de su centro: medio lado y media altura.
+    const reach = 5.2, far = shellRadius + reach;
+    for (final e in _secs.entries) {
+      final node = e.value.node;
+      if (node == null) continue;
+      final c = e.value.center ??= _sectionCenter(e.key);
+      final show = !on || c.distanceToSquared(cam) < far * far;
+      if (node.visible != show) node.visible = show;
+    }
+  }
+
+  vm.Vector3? _culledAt;
+  bool _culledOn = false;
+  int _culledCount = -1;
 
   /// Cuánto techo de roca hay sobre [p] (0..1, §13).
   double coverAt(vm.Vector3 p) {
@@ -1358,8 +1390,20 @@ class DigController {
     }
     for (final key in want) {
       final sec = _secs[key] ??= _Section();
+      final was = sec.byOps;
       sec.byOps = true;
       sec.mark();
+      // Las vecinas de media resolución pasan a entera, y las de media
+      // que quedan al lado se re-mallan con faldón (`cuevas_v2.md` §5).
+      if (!was) {
+        for (final nk in _neighborKeys(key)) {
+          _secs[nk]?.mark();
+          for (final nk2 in _neighborKeys(nk)) {
+            final ns = _secs[nk2];
+            if (ns != null && ns.stride == 2) ns.mark();
+          }
+        }
+      }
     }
     c.secs = want;
     c.dirty = false;
@@ -1427,6 +1471,16 @@ class DigController {
       e.value.building = true;
       e.value.stale = false;
       revs[e.key] = e.value.rev;
+      // Una de resolución entera que aparece al lado de una de media ya
+      // hecha: esa se re-malla con faldón (`cuevas_v2.md` §5).
+      if (!e.value.built && _strideOf(e.key, e.value) == 1) {
+        for (final nk in _neighborKeys(e.key)) {
+          final ns = _secs[nk];
+          if (ns != null && ns.built && ns.stride == 2 && !ns.building) {
+            ns.mark();
+          }
+        }
+      }
     }
     _building++;
     final seed = _seed;
@@ -1444,6 +1498,8 @@ class DigController {
               for (final o in _opsOf(VoxelGrid.chunkOfSection(e.key))) o.toList()
             ],
             cave: _hasCave(VoxelGrid.chunkOfSection(e.key)),
+            stride: e.value.stride = _strideOf(e.key, e.value),
+            skirt: e.value.stride == 2 ? _skirtOf(e.key) : 0,
           ),
       ],
     );
@@ -1457,6 +1513,8 @@ class DigController {
         if (c.rev != revs[m.chunk]) c.stale = true;
         lastSectionUs = m.buildUs;
         sectionBuilds++;
+        if (c.built) sectionRebuilds++;
+        if (m.isEmpty) sectionEmpty++;
         // Lo picado, enseguida; las de cueva, de a [showPerFrame] por
         // cuadro (subir muchas mallas juntas trababa el cuadro).
         if (c.byOps || m.isEmpty) {
@@ -1477,6 +1535,10 @@ class DigController {
 
   /// Lo que tardó la última sección en el isolate (µs) y cuántas van.
   int lastSectionUs = 0, sectionBuilds = 0;
+
+  /// De esas, cuántas ya tenían malla (re-mallado) y cuántas salieron
+  /// vacías (para medir, `cuevas_v2.md` §12).
+  int sectionRebuilds = 0, sectionEmpty = 0;
 
   void _updateDesired() {
     final me = _me;
@@ -1658,36 +1720,71 @@ class DigController {
   /// Si una sección de cueva llega a un costado, la vecina también hace
   /// falta (si no, la cueva quedaría abierta al vacío).
   void _flood(int key, int touches) {
-    final chunk = VoxelGrid.chunkOfSection(key);
-    final s = VoxelGrid.sectionIndex(key);
-    final face = VoxelGrid.faceOfChunk(chunk);
-    final ci = VoxelGrid.ciOf(chunk), cj = VoxelGrid.cjOf(chunk);
-    const last = VoxelGrid.chunks - 1;
     final me = _me;
-    void add(int k) {
-      if (_secs.containsKey(k)) return;
+    final near = _neighborKeys(key, touches: touches);
+    for (final k in near) {
+      if (_secs.containsKey(k)) continue;
       final c = _sectionCenter(k);
-      if (c.distanceTo(me) > caveSecRange + caveSecKeep - 2) return;
+      if (c.distanceTo(me) > caveSecRange + caveSecKeep - 2) continue;
       _secs[k] = _Section()
         ..byCave = true
         ..center = c;
       _occ[k] = true;
     }
+  }
 
-    if (touches & DigSides.lowI != 0 && ci > 0) {
-      add(VoxelGrid.sectionKey(VoxelGrid.chunkKey(face, ci - 1, cj), s));
+  /// Las secciones vecinas de [key] (las 6, o solo las de los lados de
+  /// [touches]).
+  List<int> _neighborKeys(int key, {int touches = 0x3F}) {
+    final chunk = VoxelGrid.chunkOfSection(key);
+    final s = VoxelGrid.sectionIndex(key);
+    final face = VoxelGrid.faceOfChunk(chunk);
+    final ci = VoxelGrid.ciOf(chunk), cj = VoxelGrid.cjOf(chunk);
+    const last = VoxelGrid.chunks - 1;
+    return [
+      if (touches & DigSides.lowI != 0 && ci > 0)
+        VoxelGrid.sectionKey(VoxelGrid.chunkKey(face, ci - 1, cj), s),
+      if (touches & DigSides.highI != 0 && ci < last)
+        VoxelGrid.sectionKey(VoxelGrid.chunkKey(face, ci + 1, cj), s),
+      if (touches & DigSides.lowJ != 0 && cj > 0)
+        VoxelGrid.sectionKey(VoxelGrid.chunkKey(face, ci, cj - 1), s),
+      if (touches & DigSides.highJ != 0 && cj < last)
+        VoxelGrid.sectionKey(VoxelGrid.chunkKey(face, ci, cj + 1), s),
+      if (touches & DigSides.low != 0) VoxelGrid.sectionKey(chunk, s - 1),
+      if (touches & DigSides.high != 0) VoxelGrid.sectionKey(chunk, s + 1),
+    ];
+  }
+
+  /// Los lados de [key] (de media resolución) donde la vecina es de
+  /// resolución entera: ahí va el faldón (`cuevas_v2.md` §5).
+  int _skirtOf(int key) {
+    const sides = [
+      DigSides.lowI,
+      DigSides.highI,
+      DigSides.lowJ,
+      DigSides.highJ,
+      DigSides.low,
+      DigSides.high,
+    ];
+    var skirt = 0;
+    for (final side in sides) {
+      final near = _neighborKeys(key, touches: side);
+      if (near.isEmpty) continue;
+      final ns = _secs[near.first];
+      if (ns != null && _strideOf(near.first, ns) == 1) skirt |= side;
     }
-    if (touches & DigSides.highI != 0 && ci < last) {
-      add(VoxelGrid.sectionKey(VoxelGrid.chunkKey(face, ci + 1, cj), s));
+    return skirt;
+  }
+
+  /// La resolución de la malla de [sec] (`cuevas_v2.md` §5): media (2)
+  /// para las secciones solo de cueva; entera (1) con lo picado o junto a
+  /// lo picado (así no se abre rendija entre resoluciones donde se pica).
+  int _strideOf(int key, _Section sec) {
+    if (sec.byOps) return 1;
+    for (final nk in _neighborKeys(key)) {
+      if (_secs[nk]?.byOps ?? false) return 1;
     }
-    if (touches & DigSides.lowJ != 0 && cj > 0) {
-      add(VoxelGrid.sectionKey(VoxelGrid.chunkKey(face, ci, cj - 1), s));
-    }
-    if (touches & DigSides.highJ != 0 && cj < last) {
-      add(VoxelGrid.sectionKey(VoxelGrid.chunkKey(face, ci, cj + 1), s));
-    }
-    if (touches & DigSides.low != 0) add(VoxelGrid.sectionKey(chunk, s - 1));
-    if (touches & DigSides.high != 0) add(VoxelGrid.sectionKey(chunk, s + 1));
+    return 2;
   }
 
   vm.Vector3 _sectionCenter(int key) {
@@ -1843,6 +1940,8 @@ class DigController {
       final old = c.node;
       c.node = node;
       root.add(node);
+      // Que el recorte de la cáscara la vea el próximo cuadro.
+      _culledCount = -1;
       if (old != null) {
         root.remove(old);
       } else {
@@ -2187,6 +2286,9 @@ class _Section {
 
   /// Triángulos de su malla.
   int tris = 0;
+
+  /// Con qué resolución se mandó a mallar (1 entera, 2 media).
+  int stride = 1;
 
   /// Sus puntos de piso y de techo (`DigChunkMesh.spots`).
   Float32List spots = Float32List(0);
