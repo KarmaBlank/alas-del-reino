@@ -184,11 +184,13 @@ abstract final class DigOres {
   /// **puntos aislados y escasos**: uno posible por celda de
   /// [wallSpeckCell] u (en [wallSpeckOdds] de ellas), en un lugar al azar
   /// del medio de la celda; se pinta la mena a menos de [wallSpeckRadius]
-  /// de ese lugar (1–3 vértices) y el resto es piedra lisa. Dos puntos
-  /// quedan a 0,5 u o más. Antes una bolsa cortada por la pared era un
+  /// de ese lugar (3–9 vértices) y el resto es piedra lisa. Dos puntos
+  /// quedan a 0,7 u o más (entre sus bordes, más de una diagonal de la
+  /// malla: nunca se juntan). Antes una bolsa cortada por la pared era un
   /// parche de hasta 1,8 u, y después franjas de vértices sueltos a lo
-  /// largo de la veta. Lo que da al picarla no cambia.
-  static const wallSpeckCell = 0.9, wallSpeckRadius = 0.14, wallSpeckOdds = 0.7;
+  /// largo de la veta; con radio 0,14 se perdían de lejos (`cuevas_v2.md`
+  /// §9). Lo que da al picarla no cambia.
+  static const wallSpeckCell = 1.0, wallSpeckRadius = 0.24, wallSpeckOdds = 0.7;
 
   /// La piedra de la pared de una cueva varía de tono por celda de 0,3 u
   /// (× 0,75–1,25, un poco más tibia o más fría): se lee como roca
@@ -217,10 +219,10 @@ abstract final class DigOres {
       h ^= h >> 13;
     }
     if ((h & 0xFF) / 256 >= wallSpeckOdds) return false;
-    // El lugar del punto: en el medio de la celda (0,25–0,65 de cada
-    // lado), así dos puntos nunca quedan a menos de 0,5 u.
+    // El lugar del punto: en el medio de la celda (0,35–0,65 de cada
+    // lado), así dos puntos nunca quedan a menos de 0,7 u.
     double at(int c, int bits) =>
-        (c + 0.25 + 0.4 * (bits & 0x3FF) / 1023) * cell;
+        (c + 0.35 + 0.3 * (bits & 0x3FF) / 1023) * cell;
     final dx = x - at(i, h >> 8), dy = y - at(j, h >> 18);
     h = h * 0x85EBCA6B & 0x3FFFFFFF;
     final dz = z - at(k, h >> 7);

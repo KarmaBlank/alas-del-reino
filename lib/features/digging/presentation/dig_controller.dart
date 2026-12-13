@@ -12,6 +12,7 @@ import '../../audio/domain/sfx_rules.dart' show SfxKind;
 import '../../audio/presentation/game_sounds.dart';
 import '../../camp/data/camp_store.dart';
 import '../../camp/presentation/camp_controller.dart';
+import '../../camp/presentation/camp_view.dart';
 import '../../combat/presentation/combat_controller.dart';
 import '../../coop/presentation/coop_controller.dart';
 import '../../creatures/presentation/creature_controller.dart';
@@ -22,6 +23,8 @@ import '../../mount/data/mesh_arrays.dart';
 import '../../planet/domain/biome.dart';
 import '../../player/domain/traveler_body.dart';
 import '../../resources/data/cave_glow.dart';
+import '../../resources/data/small_node_field.dart';
+import '../../resources/domain/resource_nodes.dart';
 import '../../resources/domain/night_glow.dart';
 import '../../resources/presentation/particles.dart';
 import '../../scenery/domain/scenery_presence.dart';
@@ -33,6 +36,7 @@ import '../data/dig_base.dart';
 import '../data/dig_cave_job.dart';
 import '../data/dig_chunk_mesher.dart';
 import '../data/dig_meshes.dart';
+import '../domain/cave_field.dart';
 import '../domain/cavern_decor.dart';
 import '../domain/dig_caves.dart';
 import '../domain/dig_materials.dart';
@@ -42,6 +46,7 @@ import '../domain/voxel_grid.dart';
 import 'cavern_view.dart';
 
 part 'cave_network_photo_run.dart';
+part 'cave_v2_photo_run.dart';
 part 'cavern_photo_run.dart';
 part 'dig_probe_run.dart';
 
@@ -147,6 +152,7 @@ class DigController {
   static String? cavePhotoDir;
   _CavernPhotoRun? _cavePhoto;
   _NetworkPhotoRun? _netPhoto;
+  _CaveV2PhotoRun? _v2Photo;
   _DigProbeRun? _probeRun;
 
   /// Para la prueba: fundar una base en un punto (su id) y arar la huerta
@@ -263,7 +269,10 @@ class DigController {
     if (probe) (_probeRun ??= _DigProbeRun(this)).tick(dt);
     if (cavePhotoDir != null) {
       // Con ALAS_FOTO_RED=1, las fotos de la red de cuevas (§16).
-      if (_NetworkPhotoRun.wanted) {
+      if (_CaveV2PhotoRun.wanted) {
+        // Con ALAS_FOTO_V2=1, las cuevas de ruido (`cuevas_v2.md` §12).
+        (_v2Photo ??= _CaveV2PhotoRun(this)).tick(dt);
+      } else if (_NetworkPhotoRun.wanted) {
         (_netPhoto ??= _NetworkPhotoRun(this)).tick(dt);
       } else {
         (_cavePhoto ??= _CavernPhotoRun(this)).tick(dt);
@@ -290,6 +299,8 @@ class DigController {
     lap('techo');
     _syncChunks();
     lap('trozos');
+    _stepFades(dt);
+    lap('fundidos');
     _updateHoles();
     lap('hoyos');
     if (_grassDirty) {
@@ -317,9 +328,21 @@ class DigController {
     _seed = seed;
     _base = DigBase(game.flightWorld.sampler);
     _ops = DigOps(_radius);
-    for (final c in _chunks.values) {
+    for (final c in _secs.values) {
       if (c.node != null) root.remove(c.node!);
     }
+    for (final n in [..._fadingIn.keys, ..._fadingOut.keys]) {
+      root.remove(n);
+    }
+    _fadingIn.clear();
+    _fadingOut.clear();
+    _fadeStage.clear();
+    _toShow.clear();
+    _glowDirty = true;
+    _caveSecsFrom = null;
+    _secs.clear();
+    _occ.clear();
+    _field = CaveField.of(seed, _radius);
     _chunks.clear();
     _wanted.clear();
     _damage.clear();
@@ -434,15 +457,24 @@ class DigController {
     return _opsCache[chunk] ??= o.opsFor(chunk);
   }
 
-  /// La densidad en [p] (> 0 sólido), con la cara y (u, v) de su
-  /// dirección si ya se saben.
+  /// Las cuevas de ruido de esta semilla (`cuevas_v2.md` §3).
+  CaveField? _field;
+
+  /// La densidad en [p] (> 0 sólido), con las cuevas de ruido.
   double _density(vm.Vector3 p) {
     final len = p.length;
     final f = VoxelGrid.faceUv(p / len);
     final br = _b.radiusAt(f.face, f.u, f.v);
     final list = _opsOf(VoxelGrid.chunkAtUv(f.face, f.u, f.v));
-    if (list.isEmpty) return br - len;
-    return DigOps.densityWith(br, p.x, p.y, p.z, list);
+    if (list.isEmpty && br - len < CaveField.top) return br - len;
+    return DigOps.densityWith(br, p.x, p.y, p.z, list, caves: _field);
+  }
+
+  /// Si [p] está en la capa de las cuevas de ruido (más de
+  /// [CaveField.top] − 2 u bajo el suelo natural).
+  bool _inCaveLayer(vm.Vector3 p) {
+    final len = p.length;
+    return _baseAtDir(p / len) - len > CaveField.top - 2;
   }
 
   /// Qué hay en [p] (`picar.md` §3): lo cubierto o el perfil del lugar,
@@ -475,8 +507,9 @@ class DigController {
     final base = _b.radiusAt(f.face, f.u, f.v);
     final list = _opsOf(VoxelGrid.chunkAtUv(f.face, f.u, f.v));
     if (list.isEmpty) return base;
-    double dens(double r) =>
-        DigOps.densityWith(base, d.x * r, d.y * r, d.z * r, list);
+    double dens(double r) => DigOps.densityWith(
+        base, d.x * r, d.y * r, d.z * r, list,
+        caves: _field);
     return DigOps.surfaceBelow(dens, base + 3.6, base - maxDepth - 0.6) ??
         base;
   }
@@ -490,9 +523,33 @@ class DigController {
   /// natural, que no tapa nada.
   double? _rainRoof(vm.Vector3 d) {
     final f = VoxelGrid.faceUv(d);
-    if (_opsOf(VoxelGrid.chunkAtUv(f.face, f.u, f.v)).isEmpty) return null;
-    return surfaceAt(d);
+    return rainRoofFor(
+      hasOps: _opsOf(VoxelGrid.chunkAtUv(f.face, f.u, f.v)).isNotEmpty,
+      ground: _b.radiusAt(f.face, f.u, f.v),
+      camera: game.cameraPosition.length,
+      surface: () => surfaceAt(d),
+    );
   }
+
+  /// El techo de lluvia de una columna (`clima.md` §10.11,
+  /// `cuevas_v2.md` §6). Con lo picado, la superficie de arriba
+  /// ([surface]). Sin nada picado, el suelo natural ([ground]) solo si
+  /// la cámara está más de [rainUnder] u debajo de él: en una caverna de
+  /// ruido (sin operaciones) llovía adentro. Al aire libre, null (si no,
+  /// el suelo interpolado en las columnas de un valle tapaba las gotas).
+  static double? rainRoofFor({
+    required bool hasOps,
+    required double ground,
+    required double camera,
+    required double Function() surface,
+  }) {
+    if (hasOps) return surface();
+    return camera < ground - rainUnder ? ground : null;
+  }
+
+  /// Cuánto bajo el suelo natural tiene que estar la cámara para que una
+  /// columna sin picar cuente como techo.
+  static const rainUnder = 2.0;
 
   /// La capa de arriba del suelo en la dirección [dir], la que queda a la
   /// vista: lo sumado, lo aplanado (tierra en el pasto), la pared de un
@@ -1224,10 +1281,77 @@ class DigController {
   /// encima (no en un pozo abierto). De 0 a 1 en los primeros 2,5 u.
   /// 4 veces por segundo; `WorldGame` lo suaviza.
   void _updateCover() {
+    _stepShell();
     if (_clock - _coverAt < 0.25) return;
     _coverAt = _clock;
-    game.underground = coverAt(game.cameraPosition);
+    final cam = game.cameraPosition;
+    game.underground = coverAt(cam);
+    // Hondo en las cuevas de ruido: la neblina oscura y la cáscara
+    // (`cuevas_v2.md` §5).
+    final len = cam.length;
+    final depth = len < 1 ? 0.0 : _baseAtDir(cam / len) - len;
+    final t = ((depth - (CaveField.top - 4)) / 4).clamp(0.0, 1.0);
+    game.deepCave = t * t * (3 - 2 * t);
   }
+
+  /// Radio de la cáscara oscura alrededor de la cámara hondo en la cueva:
+  /// tapa el cielo y la superficie (que desde abajo no se dibujan) más
+  /// allá de las secciones cargadas ([caveSecRange]); la neblina de la
+  /// cueva (`WorldGame.caveFogColor`) la funde con la roca.
+  static const shellRadius = 24.0;
+
+  Node? _shell;
+
+  void _stepShell() {
+    final on = game.deepCave > 0.02;
+    var shell = _shell;
+    if (shell == null) {
+      if (!on) return;
+      final c = WorldGame.caveFogColor;
+      final mat = UnlitMaterial()
+        ..baseColorFactor = vm.Vector4(c.x, c.y, c.z, 1)
+        ..doubleSided = true;
+      shell = _shell = Node(
+        name: 'cascara-cueva',
+        mesh: Mesh(
+            SphereGeometry(radius: shellRadius, segments: 24, rings: 12), mat),
+      )..shadowCastingMode = ShadowCastingMode.off;
+      root.add(shell);
+    }
+    shell.visible = on;
+    if (on) shell.position = game.cameraPosition;
+    _cullBehindShell(on);
+  }
+
+  /// Con la cáscara puesta, lo que queda entero más allá de ella no se ve:
+  /// esas secciones no se dibujan (eran la mitad de los draws caminando
+  /// por la caverna, `cuevas_v2.md` §5). Se rehace si la cámara se movió
+  /// medio metro o la cáscara cambió.
+  void _cullBehindShell(bool on) {
+    final cam = game.cameraPosition;
+    if (on == _culledOn &&
+        _culledAt != null &&
+        _culledAt!.distanceToSquared(cam) < 0.25 &&
+        _secs.length == _culledCount) {
+      return;
+    }
+    _culledOn = on;
+    _culledAt = cam.clone();
+    _culledCount = _secs.length;
+    // La sección más lejos de su centro: medio lado y media altura.
+    const reach = 5.2, far = shellRadius + reach;
+    for (final e in _secs.entries) {
+      final node = e.value.node;
+      if (node == null) continue;
+      final c = e.value.center ??= _sectionCenter(e.key);
+      final show = !on || c.distanceToSquared(cam) < far * far;
+      if (node.visible != show) node.visible = show;
+    }
+  }
+
+  vm.Vector3? _culledAt;
+  bool _culledOn = false;
+  int _culledCount = -1;
 
   /// Cuánto techo de roca hay sobre [p] (0..1, §13).
   double coverAt(vm.Vector3 p) {
@@ -1254,58 +1378,152 @@ class DigController {
   double _desiredAt = -10;
   int _building = 0;
 
+  /// Las secciones (`cuevas_v2.md` §5): las de las columnas picadas y las
+  /// de las cuevas de ruido alrededor del viajero bajo tierra.
+  final Map<int, _Section> _secs = {};
+
+  /// Los trozos con operaciones listos (todas sus secciones malladas): bajo
+  /// ellos se hunde el terreno de alturas.
   Set<int> _meshedChunks() => {
         for (final e in _chunks.entries)
-          if (e.value.node != null) e.key,
+          if (_chunkReady(e.value)) e.key,
       };
+
+  bool _chunkReady(_Chunk c) =>
+      c.secs.isNotEmpty && c.secs.every((k) => _secs[k]?.built ?? false);
+
+  /// Si el trozo [k] ya tiene su malla (todas sus secciones).
+  bool chunkMeshed(int k) {
+    final c = _chunks[k];
+    return c != null && _chunkReady(c);
+  }
+
+  /// Rehace la lista de secciones del trozo picado [k] (su rango cambió).
+  void _refreshChunk(int k, _Chunk c) {
+    final r = digRangeOf(_b, k, _opsOf(k));
+    final want = {
+      for (final s in sectionsBetween(_radius, r.lo, r.hi))
+        VoxelGrid.sectionKey(k, s),
+    };
+    for (final key in c.secs) {
+      if (want.contains(key)) continue;
+      final sec = _secs[key];
+      if (sec == null) continue;
+      sec.byOps = false;
+      _maybeDrop(key, sec);
+    }
+    for (final key in want) {
+      final sec = _secs[key] ??= _Section();
+      final was = sec.byOps;
+      sec.byOps = true;
+      sec.mark();
+      // Las vecinas de media resolución pasan a entera, y las de media
+      // que quedan al lado se re-mallan con faldón (`cuevas_v2.md` §5).
+      if (!was) {
+        for (final nk in _neighborKeys(key)) {
+          _secs[nk]?.mark();
+          for (final nk2 in _neighborKeys(nk)) {
+            final ns = _secs[nk2];
+            if (ns != null && ns.stride == 2) ns.mark();
+          }
+        }
+      }
+    }
+    c.secs = want;
+    c.dirty = false;
+  }
+
+  void _maybeDrop(int key, _Section sec) {
+    if (sec.byOps || sec.byCave) return;
+    _secs.remove(key);
+    if (sec.spots.isNotEmpty) _glowDirty = true;
+    if (sec.node != null) _fadeOut(sec.node!);
+  }
 
   void _syncChunks() {
     if (_clock - _desiredAt > 0.5) {
       _desiredAt = _clock;
       _updateDesired();
     }
-    // Hasta 2 trabajos a la vez, de a 2 trozos.
+    for (final e in _chunks.entries) {
+      if (e.value.dirty) _refreshChunk(e.key, e.value);
+    }
+    _showQueued();
+    _updateGlow();
+    final swSecs = cavePhotoDir == null ? null : (Stopwatch()..start());
+    _updateCaveSecs();
+    if (swSecs != null) lastLaps['secciones'] = swSecs.elapsedMicroseconds;
+    // Hasta 2 trabajos a la vez; cada uno con las secciones pendientes más
+    // cercanas (sin ordenar todas: pueden ser cientos).
     final terrain = game.terrain, config = game.config;
     if (terrain == null || config == null || _building >= 2) return;
     final me = _me;
-    // Los 2 más cercanos, sin ordenar todos: con la red de cuevas (§16)
-    // quedan cientos pendientes y ordenarlos (con el centro de cada uno
-    // calculado en cada comparación) costaba 6–17 ms por cuadro.
-    MapEntry<int, _Chunk>? first, second;
-    var d1 = double.infinity, d2 = double.infinity;
-    for (final e in _chunks.entries) {
+    const batch = 6;
+    final pick = <MapEntry<int, _Section>>[];
+    final dist = <double>[];
+    for (final e in _secs.entries) {
       final c = e.value;
       if (!c.stale || c.building) continue;
-      final d = (c.center ??= _chunkCenter(e.key)).distanceToSquared(me);
-      if (d < d1) {
-        second = first;
-        d2 = d1;
-        first = e;
-        d1 = d;
-      } else if (d < d2) {
-        second = e;
-        d2 = d;
+      final d = (c.center ??= _sectionCenter(e.key)).distanceToSquared(me);
+      if (pick.length < batch) {
+        pick.add(e);
+        dist.add(d);
+        continue;
+      }
+      var worst = 0;
+      for (var i = 1; i < dist.length; i++) {
+        if (dist[i] > dist[worst]) worst = i;
+      }
+      if (d < dist[worst]) {
+        pick[worst] = e;
+        dist[worst] = d;
       }
     }
-    if (first == null) return;
-    final batch = [first, ?second];
+    if (pick.isEmpty) return;
+    // Las de las columnas picadas, de a 2 (que se vea el picado enseguida);
+    // las de las cuevas, de a [batch].
+    if (pick.any((e) => e.value.byOps)) {
+      final ordered = [
+        for (var i = 0; i < pick.length; i++) (pick[i], dist[i]),
+      ]..sort((x, y) => x.$2.compareTo(y.$2));
+      pick
+        ..clear()
+        ..addAll(ordered.take(2).map((x) => x.$1));
+    }
     final revs = <int, int>{};
-    for (final e in batch) {
+    for (final e in pick) {
       e.value.building = true;
       e.value.stale = false;
       revs[e.key] = e.value.rev;
+      // Una de resolución entera que aparece al lado de una de media ya
+      // hecha: esa se re-malla con faldón (`cuevas_v2.md` §5).
+      if (!e.value.built && _strideOf(e.key, e.value) == 1) {
+        for (final nk in _neighborKeys(e.key)) {
+          final ns = _secs[nk];
+          if (ns != null && ns.built && ns.stride == 2 && !ns.building) {
+            ns.mark();
+          }
+        }
+      }
     }
     _building++;
     final seed = _seed;
     final DigChunkJob job = (
       config: config,
+      caves: true,
       chunks: [
-        for (final e in batch)
+        for (final e in pick)
           (
-            chunk: e.key,
-            sides: _sides(e.key),
-            ops: [for (final o in _opsOf(e.key)) o.toList()],
-            cave: _hasCave(e.key),
+            section: e.key,
+            sides: e.value.byOps
+                ? _sides(VoxelGrid.chunkOfSection(e.key))
+                : DigSides.lowI | DigSides.highI | DigSides.lowJ | DigSides.highJ,
+            ops: [
+              for (final o in _opsOf(VoxelGrid.chunkOfSection(e.key))) o.toList()
+            ],
+            cave: _hasCave(VoxelGrid.chunkOfSection(e.key)),
+            stride: e.value.stride = _strideOf(e.key, e.value),
+            skirt: e.value.stride == 2 ? _skirtOf(e.key) : 0,
           ),
       ],
     );
@@ -1313,21 +1531,38 @@ class DigController {
       _building--;
       if (seed != _seed) return;
       for (final m in meshes) {
-        final c = _chunks[m.chunk];
+        final c = _secs[m.chunk];
         if (c == null) continue;
         c.building = false;
         if (c.rev != revs[m.chunk]) c.stale = true;
-        _show(c, m);
+        lastSectionUs = m.buildUs;
+        sectionBuilds++;
+        if (c.built) sectionRebuilds++;
+        if (m.isEmpty) sectionEmpty++;
+        // Lo picado, enseguida; las de cueva, de a [showPerFrame] por
+        // cuadro (subir muchas mallas juntas trababa el cuadro).
+        if (c.byOps || m.isEmpty) {
+          _show(m.chunk, c, m);
+        } else {
+          _toShow.add((m.chunk, m));
+        }
       }
     }, onError: (Object e) {
       _building--;
-      for (final e in batch) {
+      for (final e in pick) {
         e.value
           ..building = false
           ..stale = true;
       }
     });
   }
+
+  /// Lo que tardó la última sección en el isolate (µs) y cuántas van.
+  int lastSectionUs = 0, sectionBuilds = 0;
+
+  /// De esas, cuántas ya tenían malla (re-mallado) y cuántas salieron
+  /// vacías (para medir, `cuevas_v2.md` §12).
+  int sectionRebuilds = 0, sectionEmpty = 0;
 
   void _updateDesired() {
     final me = _me;
@@ -1363,17 +1598,228 @@ class DigController {
         continue;
       }
       final c = _chunks.remove(k)!;
-      if (c.node != null) root.remove(c.node!);
+      for (final key in c.secs) {
+        final sec = _secs[key];
+        if (sec == null) continue;
+        sec.byOps = false;
+        _maybeDrop(key, sec);
+      }
       changed = true;
     }
     if (changed) {
       // Cambian los vecinos: los bordes se rehacen.
       for (final e in _chunks.entries) {
-        if (e.value.sides != _sides(e.key)) e.value.mark();
+        final c = e.value;
+        final sides = _sides(e.key);
+        if (c.sides == sides) continue;
+        c.sides = sides;
+        for (final key in c.secs) {
+          _secs[key]?.mark();
+        }
       }
       game.terrain?.setSinks(_meshedChunks());
       _groundCache.clear();
     }
+  }
+
+  // ── Cuevas de ruido: secciones alrededor del viajero (`cuevas_v2.md` §5)
+
+  /// Alcance de las secciones de cueva: en el plano y hacia abajo y arriba
+  /// del viajero (u). Se sueltan [caveSecKeep] u más lejos.
+  static const caveSecRange = 26.0, caveSecDown = 22.0, caveSecUp = 22.0;
+  static const caveSecKeep = 12.0;
+
+  /// Hondura (u bajo el suelo natural) desde la que se cargan.
+  static const caveSecDepth = 3.0;
+
+  /// Sección → si puede tener cueva (lo dice un isolate con la rejilla
+  /// gruesa; no cambia con la semilla).
+  final Map<int, bool> _occ = {};
+  bool _occBusy = false;
+  double _caveSecsAt = -10;
+  vm.Vector3? _caveSecsFrom;
+
+  /// Dónde cargar cuevas: el viajero si está bajo tierra.
+  vm.Vector3? _caveAnchor() {
+    final me = _me;
+    final len = me.length;
+    if (len < 1) return null;
+    final g = _baseAtDir(me / len);
+    if (g - len < caveSecDepth) return null;
+    return me;
+  }
+
+  void _updateCaveSecs() {
+    if (_clock - _caveSecsAt < 0.5) return;
+    final config = game.config;
+    if (config == null) return;
+    final anchor = _caveAnchor();
+    // Solo si el viajero se movió (o llegó la ocupación): rehacer la lista
+    // cuesta varios ms.
+    final from = _caveSecsFrom;
+    if (_caveSecsAt >= 0 &&
+        ((anchor == null && from == null) ||
+            (anchor != null && from != null && anchor.distanceTo(from) < 1.5))) {
+      return;
+    }
+    _caveSecsAt = _clock;
+    _caveSecsFrom = anchor?.clone();
+    final want = <int>{};
+    final unknown = <int>[];
+    if (anchor != null) {
+      final len = anchor.length;
+      final up = anchor / len;
+      final (e1, e2) = CavernDecor.axes(up);
+      final seen = <int>{};
+      // El suelo del viajero para todas las columnas, con margen: pedir el
+      // de cada una costaba decenas de ms tras un salto (el caché del
+      // terreno, frío). Lo que sobre lo descarta la ocupación (la máscara).
+      final g0 = _baseAtDir(up);
+      const slack = 10.0;
+      final lo = math.max(len - caveSecDown, g0 - CaveField.bottom - slack);
+      final hi = math.min(len + caveSecUp, g0 - CaveField.top + 1.5 + slack);
+      final band =
+          hi <= lo ? const <int>[] : sectionsBetween(_radius, lo, hi).toList();
+      const step = 2.0;
+      const n = caveSecRange ~/ step;
+      for (var a = -n; a <= n; a++) {
+        for (var b = -n; b <= n; b++) {
+          if (a * a + b * b > n * n) continue;
+          final d = (anchor + e1 * (a * step) + e2 * (b * step)).normalized();
+          final f = VoxelGrid.faceUv(d);
+          final k = VoxelGrid.chunkAtUv(f.face, f.u, f.v);
+          if (!seen.add(k)) continue;
+          for (final s in band) {
+            final key = VoxelGrid.sectionKey(k, s);
+            final o = _occ[key];
+            if (o == null) {
+              unknown.add(key);
+            } else if (o) {
+              want.add(key);
+            }
+          }
+        }
+      }
+    }
+    for (final key in want) {
+      final sec = _secs[key] ??= _Section();
+      if (!sec.byCave) {
+        sec.byCave = true;
+        if (!sec.built) sec.stale = true;
+      }
+    }
+    // Las que ya no hacen falta (con margen: no se sueltan y se piden al
+    // ir y venir).
+    final me = _me;
+    final far = caveSecRange + caveSecKeep;
+    for (final e in _secs.entries.toList()) {
+      final sec = e.value;
+      if (!sec.byCave || want.contains(e.key)) continue;
+      final c = sec.center ??= _sectionCenter(e.key);
+      if (anchor != null && c.distanceTo(me) < far) continue;
+      sec.byCave = false;
+      _maybeDrop(e.key, sec);
+    }
+    if (unknown.isNotEmpty && !_occBusy) {
+      // La distancia de cada una, una sola vez (el centro cuesta).
+      final d = {for (final k in unknown) k: _sectionCenter(k).distanceToSquared(me)};
+      unknown.sort((x, y) => d[x]!.compareTo(d[y]!));
+      final ask = unknown.take(600).toList();
+      _occBusy = true;
+      final seed = _seed;
+      compute(caveOccupancy, (config: config, keys: ask)).then((r) {
+        _occBusy = false;
+        if (seed != _seed) return;
+        for (var i = 0; i < ask.length; i++) {
+          _occ[ask[i]] = r[i];
+        }
+        if (_occ.length > 60000) _occ.clear();
+        _caveSecsAt = -10;
+      }, onError: (Object e) {
+        _occBusy = false;
+      });
+    }
+  }
+
+  /// Si una sección de cueva llega a un costado, la vecina también hace
+  /// falta (si no, la cueva quedaría abierta al vacío).
+  void _flood(int key, int touches) {
+    final me = _me;
+    final near = _neighborKeys(key, touches: touches);
+    for (final k in near) {
+      if (_secs.containsKey(k)) continue;
+      final c = _sectionCenter(k);
+      if (c.distanceTo(me) > caveSecRange + caveSecKeep - 2) continue;
+      _secs[k] = _Section()
+        ..byCave = true
+        ..center = c;
+      _occ[k] = true;
+    }
+  }
+
+  /// Las secciones vecinas de [key] (las 6, o solo las de los lados de
+  /// [touches]).
+  List<int> _neighborKeys(int key, {int touches = 0x3F}) {
+    final chunk = VoxelGrid.chunkOfSection(key);
+    final s = VoxelGrid.sectionIndex(key);
+    final face = VoxelGrid.faceOfChunk(chunk);
+    final ci = VoxelGrid.ciOf(chunk), cj = VoxelGrid.cjOf(chunk);
+    const last = VoxelGrid.chunks - 1;
+    return [
+      if (touches & DigSides.lowI != 0 && ci > 0)
+        VoxelGrid.sectionKey(VoxelGrid.chunkKey(face, ci - 1, cj), s),
+      if (touches & DigSides.highI != 0 && ci < last)
+        VoxelGrid.sectionKey(VoxelGrid.chunkKey(face, ci + 1, cj), s),
+      if (touches & DigSides.lowJ != 0 && cj > 0)
+        VoxelGrid.sectionKey(VoxelGrid.chunkKey(face, ci, cj - 1), s),
+      if (touches & DigSides.highJ != 0 && cj < last)
+        VoxelGrid.sectionKey(VoxelGrid.chunkKey(face, ci, cj + 1), s),
+      if (touches & DigSides.low != 0) VoxelGrid.sectionKey(chunk, s - 1),
+      if (touches & DigSides.high != 0) VoxelGrid.sectionKey(chunk, s + 1),
+    ];
+  }
+
+  /// Los lados de [key] (de media resolución) donde la vecina es de
+  /// resolución entera: ahí va el faldón (`cuevas_v2.md` §5).
+  int _skirtOf(int key) {
+    const sides = [
+      DigSides.lowI,
+      DigSides.highI,
+      DigSides.lowJ,
+      DigSides.highJ,
+      DigSides.low,
+      DigSides.high,
+    ];
+    var skirt = 0;
+    for (final side in sides) {
+      final near = _neighborKeys(key, touches: side);
+      if (near.isEmpty) continue;
+      final ns = _secs[near.first];
+      if (ns != null && _strideOf(near.first, ns) == 1) skirt |= side;
+    }
+    return skirt;
+  }
+
+  /// La resolución de la malla de [sec] (`cuevas_v2.md` §5): media (2)
+  /// para las secciones solo de cueva; entera (1) con lo picado o junto a
+  /// lo picado (así no se abre rendija entre resoluciones donde se pica).
+  int _strideOf(int key, _Section sec) {
+    if (sec.byOps) return 1;
+    for (final nk in _neighborKeys(key)) {
+      if (_secs[nk]?.byOps ?? false) return 1;
+    }
+    return 2;
+  }
+
+  vm.Vector3 _sectionCenter(int key) {
+    final k = VoxelGrid.chunkOfSection(key);
+    final s = VoxelGrid.sectionIndex(key);
+    final face = VoxelGrid.faceOfChunk(k);
+    const w = 2 / VoxelGrid.chunks;
+    final d = VoxelGrid.direction(face, -1 + (VoxelGrid.ciOf(k) + 0.5) * w,
+        -1 + (VoxelGrid.cjOf(k) + 0.5) * w);
+    return d *
+        (_radius + (s + 0.5) * VoxelGrid.sectionLayers * VoxelGrid.layer);
   }
 
   /// Si en el trozo [k] solo hay cuevas enterradas (esos se sueltan a
@@ -1405,41 +1851,229 @@ class DigController {
   /// mira cuánto suben en un cuadro lento (`picar.md` §5).
   int showCount = 0, showUs = 0;
 
-  void _show(_Chunk c, DigChunkMesh m) {
+  // ── Hongos de las cuevas de ruido (`cuevas_v2.md` §7) ──────────────
+
+  bool _glowDirty = false;
+  double _glowAt = -10;
+
+  /// Hongos y flores de cueva en los puntos de piso de las secciones
+  /// cargadas (con luz de verdad, como los de las redes): se rehacen a lo
+  /// sumo cada 0,5 s.
+  void _updateGlow() {
+    if (!_glowDirty || _clock - _glowAt < 0.5) return;
+    _glowDirty = false;
+    _glowAt = _clock;
+    final out = <ResourceNode>[];
+    for (final sec in _secs.values) {
+      final s = sec.spots;
+      for (var k = 0; k + 3 < s.length; k += 4) {
+        if (s[k + 3] != spotFloor) continue;
+        final at = vm.Vector3(s[k], s[k + 1], s[k + 2]);
+        final up = at.normalized();
+        final (face, u, v) = SmallNodeField.faceOf(up);
+        const cells = 1 << 19;
+        final i = ((u + 1) / 2 * cells).floor(),
+            j = ((v + 1) / 2 * cells).floor();
+        // De la posición: igual en todas las PCs.
+        final h = (i * 73856093 ^ j * 19349663) & 0xFFFF;
+        final flower = h % 5 == 0;
+        out.add(ResourceNode(
+          id: NodeIds.pack(face, CaveGlow.level, i, j, 0,
+              NodeKind.glowPlant.index),
+          kind: NodeKind.glowPlant,
+          base: at,
+          up: up,
+          species: flower
+              ? GlowSpecies.caveFlower.index
+              : GlowSpecies.caveMushroom.index,
+          height: 0.2,
+          scale: 0.9 + 0.5 * (h >> 8) / 255,
+        ));
+      }
+    }
+    camp.noiseGlow = out;
+    camp.noiseGlowVersion++;
+  }
+
+  /// Los puntos de techo de las secciones cargadas (`cuevas_v2.md` §7):
+  /// el lugar de las estalactitas, cuando las haya.
+  List<vm.Vector3> get ceilingSpots => [
+        for (final sec in _secs.values)
+          for (var k = 0; k + 3 < sec.spots.length; k += 4)
+            if (sec.spots[k + 3] == spotCeiling)
+              vm.Vector3(sec.spots[k], sec.spots[k + 1], sec.spots[k + 2]),
+      ];
+
+  /// Cuántas secciones de cueva nuevas se muestran por cuadro.
+  static const showPerFrame = 2;
+
+  final List<(int, DigChunkMesh)> _toShow = [];
+
+  void _showQueued() {
+    var n = 0;
+    while (_toShow.isNotEmpty && n < showPerFrame) {
+      final (key, m) = _toShow.removeAt(0);
+      final c = _secs[key];
+      if (c == null || c.stale || c.building) continue;
+      _show(key, c, m);
+      n++;
+    }
+  }
+
+  void _show(int key, _Section c, DigChunkMesh m) {
     final sw = Stopwatch()..start();
-    _showNow(c, m);
+    _showNow(key, c, m);
     showUs += sw.elapsedMicroseconds;
     showCount++;
   }
 
-  void _showNow(_Chunk c, DigChunkMesh m) {
+  void _showNow(int key, _Section c, DigChunkMesh m) {
     final material = game.terrain?.material;
     if (material == null) {
       c.stale = true;
       return;
     }
-    c.sides = _sides(m.chunk);
-    final node = Node(
-      name: 'trozo-picado',
-      mesh: Mesh(
-          MeshGeometry.fromArrays(
-            positions: m.positions,
-            normals: m.normals,
-            colors: m.colors,
-            texCoords: m.uvs,
-            indices: m.indices,
-            retainCpuData: false,
-          ),
-          material),
-    )..position = m.origin;
-    final first = c.node == null;
-    if (c.node != null) root.remove(c.node!);
-    c.node = node;
-    root.add(node);
-    if (first) {
+    final wasReady = c.built;
+    c.built = true;
+    c.tris = m.triangleCount;
+    if (c.spots.isNotEmpty || m.spots.isNotEmpty) _glowDirty = true;
+    c.spots = m.spots;
+    if (c.byCave && m.touches != 0) _flood(key, m.touches);
+    if (m.isEmpty) {
+      if (c.node != null) _fadeOut(c.node!);
+      c.node = null;
+    } else {
+      final node = Node(
+        name: 'trozo-picado',
+        mesh: Mesh(
+            MeshGeometry.fromArrays(
+              positions: m.positions,
+              normals: m.normals,
+              colors: m.colors,
+              texCoords: m.uvs,
+              indices: m.indices,
+              retainCpuData: false,
+            ),
+            material),
+      )..position = m.origin;
+      // Bajo 14 u de roca, la sombra del sol no la ve nadie: sin sombra se
+      // ahorra dibujarla en cada cascada.
+      if (!c.byOps) node.shadowCastingMode = ShadowCastingMode.off;
+      // Lo que se rehace (se picó) cambia en el lugar; lo nuevo entra con
+      // fundido (`cuevas_v2.md` §5).
+      final old = c.node;
+      c.node = node;
+      root.add(node);
+      // Que el recorte de la cáscara la vea el próximo cuadro.
+      _culledCount = -1;
+      if (old != null) {
+        root.remove(old);
+      } else {
+        _fadeIn(node, material);
+      }
+    }
+    if (!wasReady && c.byOps) {
       game.terrain?.setSinks(_meshedChunks());
     }
     _groundCache.clear();
+  }
+
+  // ── Fundido de las secciones (`cuevas_v2.md` §5) ───────────────────
+
+  /// Lo que dura el fundido de entrada y de salida (s).
+  static const fadeTime = 0.5;
+
+  /// Los materiales de cobertura: `terrain.fmat` con `fade_cover` = k/8.
+  final List<PreprocessedMaterial> _fadeMats = [];
+  bool _fadeLoading = false;
+  final Map<Node, double> _fadingIn = {}, _fadingOut = {};
+  final Map<Node, int> _fadeStage = {};
+
+  void _fadeIn(Node node, Material shared) {
+    if (_fadeMats.isEmpty) {
+      _loadFadeMats();
+      return;
+    }
+    _fadingIn[node] = 0;
+    node.mesh = Mesh(node.mesh!.primitives.first.geometry, _fadeMats.first);
+  }
+
+  void _fadeOut(Node node) {
+    if (_fadeMats.isEmpty || node.mesh == null) {
+      root.remove(node);
+      return;
+    }
+    _fadingIn.remove(node);
+    _fadingOut[node] = 0;
+  }
+
+  Future<void> _loadFadeMats() async {
+    if (_fadeLoading) return;
+    _fadeLoading = true;
+    final out = <PreprocessedMaterial>[];
+    for (var k = 1; k < 8; k++) {
+      final m = await loadFmatMaterial('assets/materials/terrain.fmat');
+      out.add(m);
+    }
+    _fadeMats.addAll(out);
+  }
+
+  /// Avanza los fundidos y copia el estado del material del terreno a los
+  /// de cobertura (cada cuadro, solo si alguno se usa).
+  void _stepFades(double dt) {
+    if (_fadingIn.isEmpty && _fadingOut.isEmpty) return;
+    final shared = game.terrain?.material;
+    if (shared == null || _fadeMats.isEmpty) return;
+    for (var k = 0; k < _fadeMats.length; k++) {
+      _fadeMats[k].parameters
+        ..copyStateFrom(shared.parameters)
+        ..setFloat('fade_cover', (k + 1) / 8);
+    }
+    PreprocessedMaterial? at(double t) {
+      final k = (t * 8).floor() - 1;
+      if (k >= _fadeMats.length) return null;
+      return _fadeMats[k.clamp(0, _fadeMats.length - 1)];
+    }
+
+    for (final e in _fadingIn.entries.toList()) {
+      final node = e.key;
+      final t = e.value + dt / fadeTime;
+      final geo = node.mesh?.primitives.first.geometry;
+      if (geo == null || node.parent == null) {
+        _fadingIn.remove(node);
+        continue;
+      }
+      final m = t >= 1 ? null : at(t);
+      if (m == null) {
+        node.mesh = Mesh(geo, shared);
+        _fadingIn.remove(node);
+        _fadeStage.remove(node);
+      } else {
+        // Cambiar la malla solo al pasar de escalón (8 en 0,5 s).
+        if (_fadeStage[node] != m.hashCode) {
+          _fadeStage[node] = m.hashCode;
+          node.mesh = Mesh(geo, m);
+        }
+        _fadingIn[node] = t;
+      }
+    }
+    for (final e in _fadingOut.entries.toList()) {
+      final node = e.key;
+      final t = e.value + dt / fadeTime;
+      final geo = node.mesh?.primitives.first.geometry;
+      if (geo == null || t >= 1) {
+        root.remove(node);
+        _fadingOut.remove(node);
+        _fadeStage.remove(node);
+        continue;
+      }
+      final m = at(1 - t) ?? _fadeMats.first;
+      if (_fadeStage[node] != m.hashCode) {
+        _fadeStage[node] = m.hashCode;
+        node.mesh = Mesh(geo, m);
+      }
+      _fadingOut[node] = t;
+    }
   }
 
   vm.Vector3 _chunkCenter(int k) {
@@ -1501,9 +2135,10 @@ class DigController {
     // roca: el suelo se queda a la altura de los pies y la pared
     // ([_push]) no deja pasar.
     final buriedHere = nearMe && _underground(me);
-    // Rápido: alguna operación cerca de esta dirección.
-    var near = false;
-    for (final op in _desiredOps()) {
+    // Rápido: alguna operación cerca de esta dirección (o el viajero en la
+    // capa de las cuevas de ruido, `cuevas_v2.md` §3).
+    var near = nearMe && _inCaveLayer(me);
+    for (final op in near ? const <DigOp>[] : _desiredOps()) {
       final (:along, :lat2) = DigOps.offAxis(op.x, op.y, op.z, d);
       if (along <= 0) continue;
       final reach = op.radius + 0.05;
@@ -1515,7 +2150,13 @@ class DigController {
     if (!near) return buriedHere ? feet : null;
     final f = VoxelGrid.faceUv(d);
     final chunk = VoxelGrid.chunkAtUv(f.face, f.u, f.v);
-    if (_chunks[chunk]?.node == null) return buriedHere ? feet : null;
+    final secFeet = VoxelGrid.sectionKey(
+        chunk,
+        VoxelGrid.sectionOfLayer(
+            ((math.min(feet, _b.radiusAt(f.face, f.u, f.v)) - _radius) /
+                    VoxelGrid.layer)
+                .floor()));
+    if (!(_secs[secFeet]?.built ?? false)) return buriedHere ? feet : null;
     // Cerca del viajero: el suelo bajo sus pies (túneles); lejos, el de
     // más arriba.
     final base = _b.radiusAt(f.face, f.u, f.v);
@@ -1529,8 +2170,9 @@ class DigController {
     if (_groundCache.containsKey(key)) return _groundCache[key];
     if (_groundCache.length > 4096) _groundCache.clear();
     final list = _opsOf(chunk);
-    double dens(double r) =>
-        DigOps.densityWith(base, d.x * r, d.y * r, d.z * r, list);
+    double dens(double r) => DigOps.densityWith(
+        base, d.x * r, d.y * r, d.z * r, list,
+        caves: _field);
     final floor = base - maxDepth - 0.6;
     final out = buriedHere
         ? DigOps.tunnelGround(dens, feet, floor, inRock: _densityAt(me) > 0)
@@ -1551,7 +2193,7 @@ class DigController {
     final f = VoxelGrid.faceUv(p / len);
     final base = _b.radiusAt(f.face, f.u, f.v);
     final list = _opsOf(VoxelGrid.chunkAtUv(f.face, f.u, f.v));
-    return DigOps.densityWith(base, p.x, p.y, p.z, list);
+    return DigOps.densityWith(base, p.x, p.y, p.z, list, caves: _field);
   }
 
   /// Las paredes de un túnel (`picar.md` §6, [DigOps.wallPush]); solo
@@ -1561,8 +2203,8 @@ class DigController {
     final o = _ops;
     if (o == null || o.isEmpty || _chunks.isEmpty) return null;
     if (!_underground(center)) return null;
-    var near = false;
-    for (final op in _desiredOps()) {
+    var near = _inCaveLayer(center);
+    for (final op in near ? const <DigOp>[] : _desiredOps()) {
       final reach = op.radius + radius + 1;
       final dx = op.x - center.x, dy = op.y - center.y, dz = op.z - center.z;
       if (dx * dx + dy * dy + dz * dz < reach * reach) {
@@ -1645,11 +2287,37 @@ class _GroundCut implements SceneryGroundCut {
 }
 
 class _Chunk {
-  Node? node;
-  bool stale = true, building = false;
-  int rev = 0, sides = -1;
+  /// Sus secciones (`cuevas_v2.md` §5).
+  Set<int> secs = const {};
+
+  /// Su rango cambió (se picó): rehacer [secs] y marcarlas.
+  bool dirty = true;
+  int sides = -1;
 
   /// Su centro sobre el suelo (no cambia; se calcula una vez).
+  vm.Vector3? center;
+
+  void mark() => dirty = true;
+}
+
+/// Una sección re-mallada (`cuevas_v2.md` §5): la piden las operaciones
+/// ([byOps]) o las cuevas cerca del viajero ([byCave]).
+class _Section {
+  Node? node;
+  bool stale = true, building = false, built = false;
+  bool byOps = false, byCave = false;
+  int rev = 0;
+
+  /// Triángulos de su malla.
+  int tris = 0;
+
+  /// Con qué resolución se mandó a mallar (1 entera, 2 media).
+  int stride = 1;
+
+  /// Sus puntos de piso y de techo (`DigChunkMesh.spots`).
+  Float32List spots = Float32List(0);
+
+  /// Su centro (no cambia; se calcula una vez).
   vm.Vector3? center;
 
   void mark() {

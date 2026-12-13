@@ -1,0 +1,656 @@
+part of 'dig_controller.dart';
+
+/// `--foto-cueva <carpeta>` con `ALAS_FOTO_V2=1` (`cuevas_v2.md` §12):
+/// busca cerca la caverna «queso» más ancha, deja al viajero en su piso
+/// (así se cargan las secciones como al jugar) y saca `caverna_queso`
+/// (vista amplia), `caverna_techo` (mirando arriba), `tunel_espagueti`, `mena_pared` y `entrada` (una boca
+/// con bajada, desde afuera). Después camina 10 s por la caverna y salta
+/// de la superficie a la cueva, midiendo los cuadros. Escribe cada nombre
+/// en `estado.txt` para que un script de afuera saque la foto, «fin» al
+/// final, y lo medido en `foto_v2.txt`.
+class _CaveV2PhotoRun {
+  _CaveV2PhotoRun(this.c);
+
+  final DigController c;
+
+  /// Si se pidió esta prueba.
+  static final wanted = Platform.environment['ALAS_FOTO_V2'] == '1';
+
+  double _clock = 0, _at = 0;
+  int _phase = 0, _shot = 0;
+  bool _hooked = false;
+  vm.Vector3? _eye, _look, _lamp;
+  final List<String> _lines = [];
+  final List<
+      ({
+        String name,
+        vm.Vector3 eye,
+        vm.Vector3 look,
+        vm.Vector3? lamp,
+        vm.Vector3 stand,
+      })> _plan = [];
+  final _frames = _Frames('durante las fotos');
+  final _walkFrames = _Frames('caminando por la caverna');
+  final _walkLow = _Frames('caminando a 0,7 de resolución (5 s)');
+  final _walkNoHalo = _Frames('caminando sin halos (5 s)');
+
+  /// Caminando: la suma de tick, render y draws de todos los cuadros y de
+  /// los de más de 20 ms (¿qué los hace lentos?).
+  final _lapSum = <String, double>{}, _lapSlow = <String, double>{};
+  int _lapN = 0, _lapSlowN = 0;
+
+  int _walkT0 = 0, _lastBuilds = 0, _arrivals = 0, _arrivalsSlow = 0;
+  int _rebuilds0 = 0, _empty0 = 0;
+  double? _walkStart;
+  int _quietBuilds = -1;
+  double _quietAt = 0;
+
+  /// Los hilos del motor caminando: build (hilo del juego), raster y el
+  /// total de cada cuadro, en medianas y p90.
+  String _walkThreads(List<FrameTiming> ts) {
+    if (ts.isEmpty) return '       Hilos caminando: sin datos';
+    double ms(Duration d) => d.inMicroseconds / 1000;
+    String q(List<double> v, double f) {
+      v.sort();
+      return v[((v.length - 1) * f).round()].toStringAsFixed(1);
+    }
+
+    final b = [for (final t in ts) ms(t.buildDuration)];
+    final r = [for (final t in ts) ms(t.rasterDuration)];
+    final tot = [for (final t in ts) ms(t.totalSpan)];
+    final bs = b.where((x) => x > 14).length;
+    return '       Hilos caminando (${ts.length}): build mediana ${q([...b], 0.5)}, '
+        'p90 ${q([...b], 0.9)}, $bs sobre 14 ms; raster mediana '
+        '${q([...r], 0.5)}, p90 ${q([...r], 0.9)}; total mediana '
+        '${q([...tot], 0.5)}, p90 ${q([...tot], 0.9)} ms. Mallas llegadas: '
+        '$_arrivals ($_arrivalsSlow en cuadros de más de 20 ms; '
+        '${c.sectionRebuilds - _rebuilds0} re-malladas, '
+        '${c.sectionEmpty - _empty0} vacías)';
+  }
+
+  void _walkLaps(double dt) {
+    final l = c.game.lastLaps;
+    final slow = dt > 0.020;
+    final got = c.sectionBuilds - _lastBuilds;
+    _lastBuilds = c.sectionBuilds;
+    if (_lapN > 0) {
+      _arrivals += got;
+      if (slow) _arrivalsSlow += got;
+    }
+    _lapN++;
+    if (slow) _lapSlowN++;
+    for (final k in ['tick', 'render', '#draws']) {
+      final v = l[k] ?? 0;
+      _lapSum[k] = (_lapSum[k] ?? 0) + v;
+      if (slow) _lapSlow[k] = (_lapSlow[k] ?? 0) + v;
+    }
+    for (final e in l.entries) {
+      if (e.key.startsWith('#') || e.key == 'tick' || e.key == 'render') {
+        continue;
+      }
+      if (slow) _lapSlow[e.key] = (_lapSlow[e.key] ?? 0) + e.value;
+    }
+  }
+
+  String _walkLapsLine() {
+    String avg(Map<String, double> m, int n, String k) =>
+        n == 0 ? '-' : ((m[k] ?? 0) / n).toStringAsFixed(1);
+    final parts = (_lapSlow.entries
+            .where((e) => !{'tick', 'render', '#draws'}.contains(e.key))
+            .toList()
+          ..sort((a, b) => b.value.compareTo(a.value)))
+        .take(5)
+        .map((e) => '${e.key} ${(e.value / math.max(_lapSlowN, 1)).toStringAsFixed(1)}')
+        .join(', ');
+    return '       Caminando, media por cuadro: tick ${avg(_lapSum, _lapN, 'tick')}'
+        ' ms, render ${avg(_lapSum, _lapN, 'render')} ms, '
+        '${avg(_lapSum, _lapN, '#draws')} draws; en los de más de 20 ms '
+        '($_lapSlowN): tick ${avg(_lapSlow, _lapSlowN, 'tick')}, render '
+        '${avg(_lapSlow, _lapSlowN, 'render')}, '
+        '${avg(_lapSlow, _lapSlowN, '#draws')} draws ($parts)';
+  }
+  final _jumpFrames = _Frames('al saltar de la superficie a la cueva');
+  final List<FrameTiming> _timings = [];
+  vm.Vector3? _center, _floor, _across;
+  double _width = 0;
+
+  String get _dir => DigController.cavePhotoDir ?? Directory.current.path;
+
+  CaveField get _f => c._field!;
+
+  void tick(double dt) {
+    _clock += dt;
+    if (!_hooked) {
+      _hooked = true;
+      SchedulerBinding.instance.addTimingsCallback(_timings.addAll);
+      final previous = c.game.onBuildFrame;
+      c.game.onBuildFrame = (dt) {
+        previous?.call(dt);
+        final eye = _eye, look = _look;
+        if (eye == null || look == null) return;
+        if (c.game.firstPersonAmount > 0.5) c.game.zoom(1);
+        c.game.followOverride(eye, (look - eye)..normalize(), 1);
+      };
+      // La antorcha del viajero, en la cámara.
+      c.camp.lightHooks.add((l) {
+        final lamp = _lamp;
+        if (lamp == null) return;
+        l.ask(this)
+          ..position.setFrom(lamp)
+          ..range = 8
+          ..color.setValues(1, 0.62, 0.3)
+          ..intensity = 4.5;
+      });
+    }
+    final t = _clock - _at;
+    _slow(dt);
+    switch (_phase) {
+      case 0:
+        if (_clock < 20 ||
+            c.game.localState.mounted ||
+            c.game.localState.rider.mode != MotionMode.grounded ||
+            c._field == null) {
+          return;
+        }
+        c.game.setHour(11);
+        _next();
+      case 1:
+        if (t < 3) return;
+        final sw = Stopwatch()..start();
+        if (!_findCavern()) {
+          _lines.add('falla  Ninguna caverna grande a 150 u');
+          _end();
+          return;
+        }
+        _lines.add('       Búsqueda de la caverna: ${sw.elapsedMilliseconds} ms');
+        _planShots();
+        _timings.clear();
+        // Lo que tardó la búsqueda no es un cuadro del juego.
+        _all.restart();
+        _frames.restart();
+        _next();
+      case 2:
+        _frames.add(dt);
+        if (_shot >= _plan.length) {
+          _lines.add(_frames.report());
+          _next();
+          return;
+        }
+        final s = _plan[_shot];
+        // El viajero se queda ahí (la física no lo saca mientras se arma).
+        if (t < 3) _carry(s.stand);
+        if (t < 0.05) {
+          _eye = s.eye;
+          _look = s.look;
+          _lamp = s.lamp;
+          return;
+        }
+        final wait = _shot == 0 ? 14.0 : 8.0;
+        if (t > wait && t - dt <= wait) {
+          _lines.add('       ${s.name}: ${_sectionsLine()}');
+          _write('estado.txt', s.name);
+        }
+        if (t > wait + 1.5) {
+          _shot++;
+          _at = _clock;
+        }
+      case 3:
+        // Caminar 10 s por el piso de la caverna, ida y vuelta, con la
+        // cámara detrás del viajero: corriendo (hasta 6,4 u/s), después de
+        // que se cargó todo (la última foto fue a 760 u: recargar la
+        // caverna es el salto, que se mide aparte en la fase 4).
+        final floor = _floor!, across = _across!;
+        final up = floor.normalized();
+        if (_walkStart == null) {
+          if (c.sectionBuilds != _quietBuilds) {
+            _quietBuilds = c.sectionBuilds;
+            _quietAt = t;
+          }
+          if ((t > 2 && t - _quietAt > 1) || t > 20) {
+            _walkStart = t;
+            _lines.add('       Antes de caminar, ${t.toStringAsFixed(1)} s '
+                'cargando la caverna');
+          }
+        }
+        final w = _walkStart == null ? 0.0 : t - _walkStart!;
+        final s = math.sin(w * 0.3) * _width * 0.35;
+        final at = _floorAt(floor + across * s) ?? floor;
+        _carry(at);
+        _eye = at + up * 1.6 - across * 3;
+        _look = at + across * 4 + up * 0.8;
+        _lamp = at + up * 1.2;
+        if (_walkStart != null && w > 1 && w <= 11) {
+          _walkFrames.add(dt);
+          _walkLaps(dt);
+        }
+        // Después, el mismo paseo a 0,7 de resolución (¿es el relleno de
+        // la GPU?) y sin los halos de los hongos.
+        if (_walkStart != null && w > 1 && w - dt <= 1) {
+          _walkT0 = _timings.length;
+          _rebuilds0 = c.sectionRebuilds;
+          _empty0 = c.sectionEmpty;
+        }
+        if (_walkStart != null && w > 11 && w - dt <= 11) {
+          _lines.add(_walkFrames.report());
+          _lines.add(_walkLapsLine());
+          _lines.add(_walkThreads(_timings.sublist(
+              math.min(_walkT0, _timings.length))));
+          c.game.renderScale.value = 0.7;
+        }
+        if (_walkStart != null && w > 12 && w <= 17) _walkLow.add(dt);
+        if (_walkStart != null && w > 17 && w - dt <= 17) {
+          _lines.add(_walkLow.report());
+          c.game.renderScale.value = 1;
+          CampView.debugNoHalos = true;
+        }
+        if (_walkStart != null && w > 18 && w <= 23) _walkNoHalo.add(dt);
+        if (_walkStart != null && w > 23) {
+          CampView.debugNoHalos = false;
+          _lines.add(_walkNoHalo.report());
+          _next();
+        }
+      case 4:
+        // Salto: a la superficie 5 s, y de golpe a la caverna.
+        final up = _floor!.normalized();
+        if (t < 0.05) {
+          _eye = null;
+          _look = null;
+          _lamp = null;
+          c.game.followOverride(null, null, 0);
+          _put(up);
+          return;
+        }
+        if (t > 5 && t - dt <= 5) _carry(_floor!);
+        if (t > 5) _jumpFrames.add(dt);
+        if (t > 12) {
+          _lines.add(_jumpFrames.report());
+          _lines.add(_threads());
+          _lines.add('       Secciones: ${c.sectionBuilds} malladas (la última '
+              '${(c.lastSectionUs / 1000).toStringAsFixed(1)} ms en el isolate)');
+          _end();
+        }
+    }
+  }
+
+  String _sectionsLine() {
+    var cave = 0, ops = 0, meshed = 0, tris = 0;
+    for (final s in c._secs.values) {
+      if (s.byCave) cave++;
+      if (s.byOps) ops++;
+      if (s.node != null) {
+        meshed++;
+        tris += s.tris;
+      }
+    }
+    return '$cave secciones de cueva, $ops de picado, $meshed con malla '
+        '(${(tris / 1000).toStringAsFixed(0)} mil triángulos)';
+  }
+
+  // ── Dónde ──────────────────────────────────────────────────────────
+
+  double _ground(vm.Vector3 d) => c._baseAtDir(d.normalized());
+
+  double _air(vm.Vector3 p) => _f.air(p.x, p.y, p.z, _ground(p));
+
+  bool _solid(vm.Vector3 p) => c._density(p) > 0;
+
+  /// El piso bajo [p] (de la densidad), o null.
+  vm.Vector3? _floorAt(vm.Vector3 p) {
+    final up = p.normalized();
+    if (_solid(p)) return null;
+    for (var s = 0.0; s < 30; s += 0.1) {
+      final q = p - up * s;
+      if (_solid(q)) return q + up * 0.05;
+    }
+    return null;
+  }
+
+  /// Lo que se camina en el plano desde [p] hacia [dir] hasta la roca.
+  double _run(vm.Vector3 p, vm.Vector3 dir, double most) {
+    for (var s = 0.0; s < most; s += 0.5) {
+      if (_solid(p + dir * s)) return s;
+    }
+    return most;
+  }
+
+  bool _findCavern() {
+    final me = c._me;
+    final up = me.normalized();
+    final (e1, e2) = CavernDecor.axes(up);
+    final cand = <vm.Vector3>[];
+    for (var a = -24; a <= 24; a++) {
+      for (var b = -24; b <= 24; b++) {
+        final d = (up * c._radius + e1 * (a * 5.0) + e2 * (b * 5.0))
+            .normalized();
+        final g = _ground(d);
+        for (var depth = 24.0; depth <= 66; depth += 4) {
+          final p = d * (g - depth);
+          if (_air(p) >= 5.9) cand.add(p);
+        }
+      }
+    }
+    if (cand.isEmpty) return false;
+    // La más ancha de las 60 más cercanas.
+    cand.sort((x, y) =>
+        x.distanceToSquared(me).compareTo(y.distanceToSquared(me)));
+    var best = -1.0;
+    for (final p in cand.take(60)) {
+      final u = p.normalized();
+      final (a1, a2) = CavernDecor.axes(u);
+      for (var k = 0; k < 4; k++) {
+        final ang = k * math.pi / 4;
+        final dir = a1 * math.cos(ang) + a2 * math.sin(ang);
+        final w = _run(p, dir, 40) + _run(p, -dir, 40);
+        if (w <= best) continue;
+        best = w;
+        // El medio de la corrida.
+        final shift = (_run(p, dir, 40) - _run(p, -dir, 40)) / 2;
+        _center = p + dir * shift;
+        _across = dir;
+      }
+    }
+    _width = best;
+    _floor = _floorAt(_center!);
+    if (_floor == null) return false;
+    final height = _center!.length - _floor!.length;
+    var roof = 0.0;
+    for (var s = 0.0; s < 30; s += 0.2) {
+      if (_solid(_center! + _center!.normalized() * s)) {
+        roof = s;
+        break;
+      }
+    }
+    _lines.add('bien   Caverna: ${best.toStringAsFixed(0)} u de ancho, '
+        '${(height + roof).toStringAsFixed(0)} u de alto, a '
+        '${(_ground(_center!) - _floor!.length).toStringAsFixed(0)} u bajo el '
+        'suelo, a ${_center!.distanceTo(me).toStringAsFixed(0)} u');
+    return true;
+  }
+
+  void _planShots() {
+    final center = _center!, floor = _floor!, across = _across!;
+    final up = center.normalized();
+    // 1. La caverna a lo largo: el viajero a 12 u del medio (se ve la
+    // escala) y la cámara 5 u detrás y 3,5 u arriba, mirando hacia el
+    // medio (la neblina de la cueva cierra a ~20 u, `cuevas_v2.md` §5).
+    final standA = _floorAt(center - across * 12) ?? floor;
+    _plan.add((
+      name: 'caverna_queso',
+      eye: standA - across * 5 + up * 3.5,
+      look: standA + across * 10 + up * 0.5,
+      lamp: standA + up * 1.3,
+      stand: standA,
+    ));
+    // 1b. El techo y los pilares: desde el piso, mirando hacia arriba y
+    // a lo ancho (revisión del 2026-12-13: que se lean).
+    final standB = _floorAt(center) ?? floor;
+    _plan.add((
+      name: 'caverna_techo',
+      eye: standB - across * 6 + up * 1.8,
+      look: standB + across * 6 + up * 9,
+      lamp: standB + up * 1.3,
+      stand: standB,
+    ));
+    // 2. Un túnel espagueti: hueco del espagueti, macizo el queso, a menos
+    // de 80 u; mirando a lo largo del túnel.
+    final (e1, e2) = CavernDecor.axes(up);
+    vm.Vector3? tube, axis;
+    var bestD = double.infinity;
+    final raw = Float64List(CaveField.raw);
+    for (var a = -16; a <= 16 && tube == null; a++) {
+      for (var b = -16; b <= 16; b++) {
+        final d = (center + e1 * (a * 5.0) + e2 * (b * 5.0)).normalized();
+        final g = _ground(d);
+        for (var depth = 22.0; depth <= 60; depth += 2) {
+          final p = d * (g - depth);
+          _f.sample(p.x, p.y, p.z, raw, 0);
+          final sa = raw[2], sb = raw[3];
+          final spag = (0.1 - math.sqrt(sa * sa + sb * sb)) * 14;
+          final cheese = (raw[0] - CaveField.cheeseCut) * 17;
+          if (spag < 0.6 || cheese > -3) continue;
+          if (_solid(p)) continue;
+          // Que no sea un túnel de una red de gusanos (`picar.md` §16):
+          // esos tienen sus anillos.
+          if (_inNetwork(p)) continue;
+          final dist = p.distanceTo(center);
+          if (dist >= bestD) continue;
+          // El eje: perpendicular a los gradientes de los dos ruidos.
+          vm.Vector3 grad(int k) {
+            const e = 0.3;
+            final o = Float64List(CaveField.raw);
+            double at(vm.Vector3 q) {
+              _f.sample(q.x, q.y, q.z, o, 0);
+              return o[k];
+            }
+
+            return vm.Vector3(
+              at(p + vm.Vector3(e, 0, 0)) - at(p - vm.Vector3(e, 0, 0)),
+              at(p + vm.Vector3(0, e, 0)) - at(p - vm.Vector3(0, e, 0)),
+              at(p + vm.Vector3(0, 0, e)) - at(p - vm.Vector3(0, 0, e)),
+            );
+          }
+
+          final ax = grad(2).cross(grad(3));
+          if (ax.length2 < 1e-12) continue;
+          ax.normalize();
+          if (_run(p, ax, 8) < 6 || _run(p, -ax, 4) < 2.5) continue;
+          bestD = dist;
+          tube = p;
+          axis = ax;
+        }
+      }
+    }
+    if (tube != null) {
+      final standB = _floorAt(tube) ?? tube;
+      _plan.add((
+        name: 'tunel_espagueti',
+        eye: tube - axis! * 2.0,
+        look: tube + axis * 6.0,
+        lamp: tube - axis * 1.5,
+        stand: standB,
+      ));
+      _lines.add('bien   Túnel espagueti a ${bestD.toStringAsFixed(0)} u de la caverna');
+    } else {
+      _lines.add('ojo    Sin túnel espagueti despejado cerca');
+    }
+    // 3. Una mena en la pared de la caverna, a la altura del viajero:
+    // rayos desde 1,2 u sobre el piso hasta la roca; la pared con más
+    // vértices de mena (cristal 5, cobre 2, hierro 1) en 1,2 × 1,2 u.
+    final low = floor + up * 1.2;
+    ({vm.Vector3 at, vm.Vector3 dir, int n, DigMaterial m})? ore;
+    for (var k = 0; k < 96; k++) {
+      final ang = k * math.pi * 2 / 96;
+      for (final tilt in [-0.15, 0.0, 0.15]) {
+        final dir = (e1 * math.cos(ang) + e2 * math.sin(ang) + up * tilt)
+          ..normalize();
+        final s = _run(low, dir, 40);
+        if (s < 3.5) continue;
+        final wall = low + dir * (s - 0.05);
+        final (w1, w2) = CavernDecor.axes(dir);
+        var n = 0;
+        DigMaterial? m;
+        for (var i = -4; i <= 4; i++) {
+          for (var j = -4; j <= 4; j++) {
+            final q = wall + w1 * (i * 0.15) + w2 * (j * 0.15);
+            final mm = c._materialAtPoint(q + dir * 0.1);
+            if (!DigOres.wallSpeck(q.x, q.y, q.z)) continue;
+            final w = switch (mm) {
+              DigMaterial.crystal => 5,
+              DigMaterial.copper => 2,
+              DigMaterial.iron => 1,
+              _ => 0,
+            };
+            if (w == 0) continue;
+            n += w;
+            m = mm;
+          }
+        }
+        if (n == 0 || (ore != null && n <= ore.n)) continue;
+        ore = (at: wall, dir: dir, n: n, m: m!);
+      }
+    }
+    if (ore != null) {
+      // El viajero a 1,2 u de la pared (la cámara enfoca en él) y la
+      // cámara detrás, un poco más alta.
+      final flat = (ore.dir - up * ore.dir.dot(up))..normalize();
+      final stand = _floorAt(ore.at - flat * 1.2) ?? floor;
+      final eye = ore.at - flat * 3.4 + up * 0.5;
+      _plan.add((
+        name: 'mena_pared',
+        eye: eye,
+        look: ore.at,
+        lamp: stand + up * 1.3 - flat * 0.3,
+        stand: stand,
+      ));
+      _lines.add('bien   Mena en la pared: ${ore.m.name} (puntaje ${ore.n})');
+    } else {
+      _lines.add('ojo    Ninguna mena a la vista en la pared de la caverna');
+    }
+    // 4. Una boca con bajada, desde afuera: de las redes cargadas o, si no
+    // hay, de las regiones de alrededor (es la misma cuenta que hace el
+    // isolate).
+    DigCave? best;
+    var bd = double.infinity;
+    final f = VoxelGrid.faceUv(c._me.normalized());
+    final ra = ((f.u + 1) / 2 * DigCaves.regions).floor();
+    final rb = ((f.v + 1) / 2 * DigCaves.regions).floor();
+    final sea = c._radius;
+    double wet(vm.Vector3 d) {
+      final q = VoxelGrid.faceUv(d);
+      final g = c._b.at(q.face, q.u, q.v);
+      return g.wet ? sea : g.radius;
+    }
+
+    final around = <DigCave?>[
+      ...c._caves.values,
+      for (var da = -2; da <= 2; da++)
+        for (var db = -2; db <= 2; db++)
+          DigCaves.caveOf(c._seed ?? 0, (f.face, ra + da, rb + db), wet, sea,
+              field: _f),
+    ];
+    for (final cave in around) {
+      if (cave == null || cave.descents.isEmpty || cave.entrances.isEmpty) {
+        continue;
+      }
+      final d = cave.entrances.first.distanceTo(c._me);
+      if (d < bd) {
+        bd = d;
+        best = cave;
+      }
+    }
+    if (best != null) {
+      final e = best.entrances.first;
+      final u = e.normalized();
+      final inward = (best.chamber - e)..sub(u * (best.chamber - e).dot(u));
+      inward.normalize();
+      final sideDir = u.cross(inward)..normalize();
+      final spot = (e - inward * 7 + sideDir * 1.5).normalized();
+      final eye = spot * (c.surfaceAt(spot) + 2.6);
+      _plan.add((
+        name: 'entrada',
+        eye: eye,
+        look: e - u * 0.3,
+        lamp: null,
+        stand: spot * c.surfaceAt(spot),
+      ));
+      _lines.add('bien   Boca con bajada a ${bd.toStringAsFixed(0)} u '
+          '(la bajada llega a ${(_ground(best.descents.first) - best.descents.first.length).toStringAsFixed(0)} u)');
+    } else {
+      _lines.add('ojo    Ninguna boca con bajada cargada');
+    }
+  }
+
+  // ── Herramientas ───────────────────────────────────────────────────
+
+  /// Si [p] está en lo picado por una red de cuevas.
+  bool _inNetwork(vm.Vector3 p) {
+    final f = VoxelGrid.faceUv(p.normalized());
+    for (final o in c._opsOf(VoxelGrid.chunkAtUv(f.face, f.u, f.v))) {
+      if (o.kind != DigOpKind.carve) continue;
+      if (o.center.distanceTo(p) < o.radius + 1.0) return true;
+    }
+    return false;
+  }
+
+  final List<String> _slowLines = [];
+  final _all = _Frames('todos');
+  int _slowPhase = -1, _slowInPhase = 0;
+  int _seenShows = 0, _seenShowUs = 0;
+
+  /// Cada cuadro lento (> 33 ms), con lo que tardó cada parte.
+  void _slow(double dt) {
+    _all.add(dt);
+    final shows = c.showCount - _seenShows;
+    final showMs = (c.showUs - _seenShowUs) / 1000;
+    _seenShows = c.showCount;
+    _seenShowUs = c.showUs;
+    final ms = _all.lastMs;
+    if (_phase != _slowPhase) {
+      _slowPhase = _phase;
+      _slowInPhase = 0;
+    }
+    if (ms < 33 || _slowInPhase >= 15 || _phase < 2) return;
+    _slowInPhase++;
+    final laps = c.lastLaps.entries
+        .where((e) => e.value > 1000)
+        .map((e) => '${e.key} ${(e.value / 1000).toStringAsFixed(0)}')
+        .join(', ');
+    final game = [
+      for (final e in c.game.lastLaps.entries)
+        if (e.key == '#builds'
+            ? e.value > 0
+            : (!e.key.startsWith('#') && (e.value > 2 || e.key == 'tick')))
+          '${e.key} ${e.value.toStringAsFixed(e.key.startsWith('#') ? 0 : 1)}',
+    ].join(', ');
+    _slowLines.add('ojo    Cuadro de ${ms.toStringAsFixed(0)} ms (fase $_phase, '
+        '${(_clock - _at).toStringAsFixed(1)} s)'
+        '${laps.isEmpty ? '' : ': picar $laps ms'}'
+        '${shows > 0 ? '; $shows secciones mostradas ${showMs.toStringAsFixed(0)} ms' : ''}'
+        ' [juego: $game]');
+  }
+
+  String _threads() {
+    if (_timings.isEmpty) return '';
+    double ms(Duration d) => d.inMicroseconds / 1000;
+    final build = _timings.map((t) => ms(t.buildDuration)).reduce(math.max);
+    final raster = _timings.map((t) => ms(t.rasterDuration)).reduce(math.max);
+    final slow = _timings.where((t) => ms(t.buildDuration) > 33).length;
+    final n = _timings.length;
+    _timings.clear();
+    return '       Hilos ($n cuadros): peor build ${build.toStringAsFixed(1)} '
+        'ms ($slow sobre 33), peor raster ${raster.toStringAsFixed(1)} ms';
+  }
+
+  void _next() {
+    _phase++;
+    _at = _clock;
+  }
+
+  /// Lleva al viajero a [to] (con los pies ahí).
+  void _carry(vm.Vector3 to) {
+    final want = to + to.normalized() * (TravelerBody.feetBelowCenter + 0.05);
+    c.game.carry(want - c.game.localState.rider.position);
+  }
+
+  void _put(vm.Vector3 to) {
+    final d = to.normalized();
+    final want = d * (c.surfaceAt(d) + TravelerBody.feetBelowCenter + 0.02);
+    c.game.carry(want - c.game.localState.rider.position);
+  }
+
+  void _end() {
+    _write('foto_v2.txt',
+        'Foto de las cuevas v2\n${_lines.join('\n')}\n${_slowLines.join('\n')}\n');
+    _eye = _look = _lamp = null;
+    c.game.followOverride(null, null, 0);
+    _write('estado.txt', 'fin');
+    _phase = 99;
+  }
+
+  void _write(String name, String text) {
+    try {
+      Directory(_dir).createSync(recursive: true);
+      File('$_dir${Platform.pathSeparator}$name').writeAsStringSync(text);
+    } catch (_) {}
+  }
+}

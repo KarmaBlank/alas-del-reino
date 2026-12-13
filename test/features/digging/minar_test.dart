@@ -32,11 +32,11 @@ void main() {
     )!;
   }
 
-  test('un pozo ahonda parejo hasta la roca dura, justo a 12 u', () {
+  test('un pozo ahonda parejo hasta la roca dura, justo a 80 u', () {
     final ops = <DigOp>[];
     final steps = <double>[];
     double? hard;
-    for (var k = 0; k < 60; k++) {
+    for (var k = 0; k < 400; k++) {
       final s = surface(0, 0, ops);
       final center = point(0, 0, s - 0.08);
       final op = DigOps.carveAt(center, radius);
@@ -53,13 +53,14 @@ void main() {
     for (final d in steps.take(steps.length - 1)) {
       expect(d, closeTo(0.08 + DigOps.carveRadius, 0.02));
     }
-    expect(DigOps.maxDepth, closeTo(12, 1e-9));
-    expect(steps.length, lessThanOrEqualTo(38));
+    // La roca dura bajó de 12 a 80 u con las cuevas v2 (`cuevas_v2.md` §2).
+    expect(DigOps.maxDepth, closeTo(80, 1e-9));
+    expect(steps.length, lessThanOrEqualTo(250));
     // El suelo del pozo hondo se encuentra sin marchar de a 0,05 u los
-    // 12 u de aire (`surfaceBelow` baja según la distancia).
+    // 80 u de aire (`surfaceBelow` baja según la distancia).
     calls = 0;
     expect(surface(0, 0, ops), closeTo(radius - DigOps.maxDepth, 0.02));
-    expect(calls, lessThan(120));
+    expect(calls, lessThan(900));
   });
 
   test('la resta suave de antes se estancaba (por eso el golpe nuevo)', () {

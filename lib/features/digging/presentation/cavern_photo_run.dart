@@ -726,7 +726,7 @@ class _CavernPhotoRun {
   /// Cuántos trozos de la sala ya tienen su malla.
   String _meshed(DigOp hall) {
     final ks = c.ops.touched(hall);
-    final done = ks.where((k) => c._chunks[k]?.node != null).length;
+    final done = ks.where(c.chunkMeshed).length;
     return '${done == ks.length ? 'bien ' : 'ojo  '}  Trozos de la sala '
         'mallados: $done de ${ks.length}';
   }
@@ -911,6 +911,14 @@ class _Frames {
       ..start();
   }
 
+  /// Vuelve a medir desde ahora (sin contar lo que pasó desde el último
+  /// cuadro, p. ej. una búsqueda de la prueba).
+  void restart() {
+    _sw
+      ..reset()
+      ..start();
+  }
+
   /// El último cuadro (ms).
   double get lastMs => _dts.isEmpty ? 0 : _dts.last * 1000;
 
@@ -920,8 +928,17 @@ class _Frames {
     final worst = _dts.reduce(math.max) * 1000;
     final slow = _dts.where((d) => d > 1 / 58).length;
     final fps = _dts.length / total;
+    // El reparto: si pasan de 17,2 ms por poco (el reloj del juego
+    // baila alrededor de 16,7) o son tirones de verdad.
+    final sorted = [..._dts]..sort();
+    String pct(double q) =>
+        (sorted[((sorted.length - 1) * q).round()] * 1000).toStringAsFixed(1);
+    final over20 = _dts.where((d) => d > 0.020).length;
+    final over25 = _dts.where((d) => d > 0.025).length;
     return '${fps >= 58 && worst < 34 ? 'bien ' : 'ojo  '}  Cuadros $name: '
         '${_dts.length}, ${fps.toStringAsFixed(1)} FPS de media, peor '
-        '${worst.toStringAsFixed(1)} ms, $slow sobre 17,2 ms';
+        '${worst.toStringAsFixed(1)} ms, $slow sobre 17,2 ms '
+        '($over20 sobre 20, $over25 sobre 25; mediana ${pct(0.5)}, '
+        'p90 ${pct(0.9)}, p98 ${pct(0.98)} ms)';
   }
 }

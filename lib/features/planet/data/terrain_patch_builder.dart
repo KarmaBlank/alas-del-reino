@@ -179,6 +179,11 @@ MeshArrays buildTerrainPatch(TerrainSampler sampler, PatchKey key, int res,
         z: pz,
         seed: sampler.config.seed,
       ));
+      // Hundido bajo un trozo picado: alfa 0, el shader no lo dibuja
+      // (`cuevas_v2.md` §5).
+      if (sunk[(j + 1) * side + i + 1] == 1) {
+        colors[(j * (res + 1) + i) * 4 + 3] = 0;
+      }
     }
   }
 

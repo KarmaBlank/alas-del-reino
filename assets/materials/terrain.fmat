@@ -34,6 +34,10 @@ material {
     // Acuarela (`pulido_visual.md` §2.3): x bandas que respiran, y borde
     // de pigmento, z papel y granulado, w color que sangra en la sombra.
     { type: vec4, name: cel_wc, default: [0.6, 0.6, 0.5, 0.5] },
+    // Cobertura del fundido de una sección de cueva que entra o sale
+    // (`cuevas_v2.md` §5): 1 = entera; menos = se disuelve con el dither
+    // de `lod_fade.glsl`.
+    { type: float, name: fade_cover, default: 1.0 },
     // Posición de la cámara en el mundo (se actualiza cada cuadro).
     { type: vec3, name: camera, default: [0, 0, 0] },
     // 1 = caras planas (terreno facetado); menos = más redondeado (rocas
@@ -478,7 +482,21 @@ fragment {
       if (dot(soft, v) > 0.0) soft = -soft;
       n = normalize(mix(soft, n, material_params.facet));
     }
+    if (material_params.fade_cover < 0.999) {
+      highp float dither = fract(52.9829189 *
+          fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+      if (dither >= material_params.fade_cover) {
+        material.base_color = vec4(0.0);
+        discard;
+      }
+    }
     vec4 vc = GetVertexColor();
+    // Lo hundido bajo un trozo picado (alfa 0, `cuevas_v2.md` §5): no se
+    // dibuja. Así el parche hundido nunca corta un túnel hondo.
+    if (vc.a < 0.2) {
+      material.base_color = vec4(0.0);
+      discard;
+    }
     vec3 up_here = normalize(GetWorldPosition());
     vec3 albedo;
     float wet = 0.0;

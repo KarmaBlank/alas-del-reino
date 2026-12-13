@@ -34,13 +34,27 @@ abstract final class VoxelGrid {
   static const minLayer = -1024;
   static const layerCount = 4096;
 
-  /// Hasta cuántas capas bajo la superficie natural se puede picar
-  /// (12 u: el fondo de las cuevas, `picar.md` §3.1; antes 14 capas, 2,1 u).
+  /// Capas que se hunde el terreno de alturas bajo un trozo picado (12 u,
+  /// lo que era la roca dura de `picar.md` §3.1). La roca dura ahora está
+  /// a 80 u (`cuevas_v2.md` §2, [DigOps.maxDepth]); el hundido no baja
+  /// más: las cuevas de ruido empiezan a 14 u y así nunca lo ven.
   static const maxDepth = 80;
 
-  /// Cuánto se hunde el terreno de alturas bajo un trozo de voxels (u):
-  /// más que lo que se puede picar, para que nunca se vea.
+  /// Cuánto se hunde el terreno de alturas bajo un trozo de voxels (u).
   static const sink = (maxDepth + 2) * layer;
+
+  // ── Secciones (`cuevas_v2.md` §5) ──────────────────────────────────
+
+  /// Capas por sección: un trozo de 16 × 16 columnas × 64 capas (9,6 u).
+  static const sectionLayers = 64;
+
+  /// La sección que contiene la capa [l].
+  static int sectionOfLayer(int l) => (l / sectionLayers).floor();
+
+  /// Clave de la sección [s] del trozo [chunk] (s de −16 a 47).
+  static int sectionKey(int chunk, int s) => ((s + 32) << 29) | chunk;
+  static int chunkOfSection(int key) => key & ((1 << 29) - 1);
+  static int sectionIndex(int key) => (key >> 29) - 32;
 
   /// Ancho de una columna en coordenadas de cara (−1..1).
   static const cellSize = 2 / cells;

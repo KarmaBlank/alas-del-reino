@@ -636,7 +636,7 @@ El dueño dormía; lo de abajo lo decidió Clima y queda en Borrador.
 | Fuente | Intensidad | Alcance | Color |
 |---|---|---|---|
 | Planta de la superficie (de noche, con su fundido del atardecer) | 3,0 | | su especie |
-| Planta de cueva (siempre) | 3,5 | | su especie |
+| Planta de cueva (siempre) | 1,6 (antes 3,5: lavaba la caverna, `cuevas_v2.md` §7) | | su especie |
 | Enjambre de luciérnagas | (0,6 + 1,2 × brillo sumado) × noche | 4,5 u | cálido |
 | Criatura que brilla (`palette.glow`) | (0,3 + 2,4 × oscuro) × (0,7 + 0,5 × tamaño) | 2,5 + 3 × tamaño | su brillo |
 | Antorcha / fogata (sin cambio) | 5 / 7 de noche | 6 / 8 u | |

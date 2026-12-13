@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:vector_math/vector_math.dart';
 
 import 'dig_materials.dart';
+import 'cave_field.dart';
 import 'voxel_grid.dart';
 
 /// Qué hace una operación (`picar.md` §2). El índice es el código que se
@@ -210,8 +211,9 @@ class DigOps {
     return (along: along, lat2: lx * lx + ly * ly + lz * lz);
   }
 
-  /// La roca dura (§3.1): hondura máxima bajo el suelo natural.
-  static const maxDepth = VoxelGrid.maxDepth * VoxelGrid.layer;
+  /// La roca dura (§3.1): hondura máxima bajo el suelo natural. 80 u con
+  /// las cuevas v2 (`cuevas_v2.md` §2; antes 12 u).
+  static const maxDepth = CaveField.bottom;
 
   /// El golpe del pico apuntado a [center] (0,08 u adentro de lo que
   /// miras) con el suelo natural a [natural] (un radio). Cerca de la roca
@@ -557,10 +559,27 @@ class DigOps {
 
   /// La densidad en (px, py, pz) con la superficie natural a [base] (un
   /// radio) y las operaciones [ops] en orden: > 0 sólido.
+  ///
+  /// [caves]: las cuevas de ruido (`cuevas_v2.md` §3), debajo de las
+  /// operaciones.
   static double densityWith(
-      double base, double px, double py, double pz, Iterable<DigOp> ops) {
+      double base, double px, double py, double pz, Iterable<DigOp> ops,
+      {CaveField? caves}) {
     final len = math.sqrt(px * px + py * py + pz * pz);
     var f = base - len;
+    if (caves != null && f > CaveField.top) {
+      f = math.min(f, -caves.air(px, py, pz, base));
+    }
+    for (final o in ops) {
+      f = o.apply(f, px, py, pz, len);
+    }
+    return f;
+  }
+
+  /// Las operaciones [ops] sobre la densidad [f] en (px, py, pz), que está
+  /// a [len] del centro.
+  static double applyAll(double f, double px, double py, double pz,
+      double len, Iterable<DigOp> ops) {
     for (final o in ops) {
       f = o.apply(f, px, py, pz, len);
     }

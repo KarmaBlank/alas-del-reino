@@ -54,8 +54,10 @@ abstract final class GlowLights {
   static const radius = 2.2;
 
   /// Intensidad de una planta sola: de la superficie (de noche) y de
-  /// cueva (siempre). La antorcha de noche es 5 con alcance 6.
-  static const nightIntensity = 3.0, caveIntensity = 3.5;
+  /// cueva (siempre). La antorcha de noche es 5 con alcance 6. La de cueva
+  /// bajó de 3,5 a 1,6: en una caverna llena de hongos, 12 grupos de hasta
+  /// 7,7 lavaban todo el piso de celeste pálido (`cuevas_v2.md` §7).
+  static const nightIntensity = 3.0, caveIntensity = 1.6;
 
   /// Altura de la luz sobre el suelo (u): alumbra el piso alrededor sin
   /// quemar la planta.

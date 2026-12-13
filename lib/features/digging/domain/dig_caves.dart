@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:vector_math/vector_math.dart';
 
+import 'cave_field.dart';
 import 'cavern_decor.dart';
 import 'dig_materials.dart';
 import 'dig_ops.dart';
@@ -19,6 +20,7 @@ class DigCave {
       this.junctions = const [],
       this.shafts = const [],
       this.links = const [],
+      this.descents = const [],
       this.byChunk});
 
   /// La misma red con su índice por trozo (lo arma el isolate, `picar.md`
@@ -31,6 +33,7 @@ class DigCave {
       junctions: junctions,
       shafts: shafts,
       links: links,
+      descents: descents,
       byChunk: byChunk);
 
   /// La región que la tiene (cara, a, b).
@@ -64,6 +67,9 @@ class DigCave {
   /// Los puntos donde un túnel se junta con la red vecina.
   final List<Vector3> links;
 
+  /// Dónde terminan las bajadas a las cuevas de ruido (`cuevas_v2.md` §4).
+  final List<Vector3> descents;
+
   /// Trozo → índices (en [ops]) de las esferas que lo tocan, si ya se
   /// calculó fuera del hilo del juego ([DigOps.indexByChunk]).
   final Map<int, List<int>>? byChunk;
@@ -89,7 +95,7 @@ abstract final class DigCaves {
   static const minLength = 40.0, maxLength = 90.0;
 
   /// Hondura del centro del túnel bajo el suelo natural (u), y el fondo
-  /// nunca más hondo que la roca dura ([DigOps.maxDepth]).
+  /// nunca más hondo que el piso de las redes ([networkFloor]).
   static const minDepth = 3.5, maxDepth = 9.0;
 
   /// La sala del fondo: radio × este factor si no cabe la grande.
@@ -158,8 +164,12 @@ abstract final class DigCaves {
   /// caverna); enlaces con las regiones vecinas por puntos que las dos
   /// calculan igual; y a veces un pozo vertical. Todo nace de algo ya
   /// picado: la red queda conectada.
+  ///
+  /// [field]: las cuevas de ruido (`cuevas_v2.md` §4): con ellas, una
+  /// bajada desde la caverna del medio hasta el hueco más cercano.
   static DigCave? caveOf(int seed, (int, int, int) region,
-      double Function(Vector3 dir) ground, double sea) {
+      double Function(Vector3 dir) ground, double sea,
+      {CaveField? field}) {
     final (face, a, b) = region;
     final rnd = _Rand(seed, face, a, b);
     if (rnd.next() > networkChance) return null;
@@ -329,6 +339,27 @@ abstract final class DigCaves {
       if (s != null) shafts.add(s);
     }
 
+    // La bajada a las cuevas de ruido (`cuevas_v2.md` §4): de la caverna
+    // del medio al hueco más cercano que se alcance con la pendiente del
+    // gusano. Al final, para no cambiar lo de antes.
+    final descents = <Vector3>[];
+    if (field != null) {
+      final goal = descentGoal(field, hub, ground, sea, e, n);
+      if (goal != null) {
+        final heading = net.flat(goal - hub.center, goal.normalized())
+          ..normalize();
+        final from = net.ops.length;
+        final end = net.guide(net.inside(hub, heading, descentRadius),
+            heading, descentRadius, goal,
+            exact: true, deep: CaveField.bottomFull);
+        if (end == null) {
+          net.ops.removeRange(from, net.ops.length);
+        } else {
+          descents.add(goal);
+        }
+      }
+    }
+
     final ops = net.ops;
     final open = {
       for (final o in ops)
@@ -345,7 +376,45 @@ abstract final class DigCaves {
         halls: net.halls,
         junctions: junctions,
         shafts: shafts,
-        links: links);
+        links: links,
+        descents: descents);
+  }
+
+  /// Radio del túnel de la bajada (entra una montura).
+  static const descentRadius = 1.5;
+
+  /// Lo más lejos (en el plano) que se busca el hueco de la bajada (u).
+  static const descentReach = 60.0;
+
+  /// Dónde termina la bajada desde [hub]: el hueco de las cuevas de ruido
+  /// más cercano (en el plano) que el gusano alcanza con su pendiente
+  /// (baja como mucho 0,35 u por u). null si no hay ninguno.
+  static Vector3? descentGoal(CaveField field, DigOp hub,
+      double Function(Vector3 dir) ground, double sea, Vector3 e, Vector3 n) {
+    final up = hub.center.normalized();
+    final hubDepth = ground(up) - hub.center.length;
+    for (var dist = 24.0; dist <= descentReach; dist += 6) {
+      Vector3? best;
+      var bestAir = 1.2;
+      for (var k = 0; k < 16; k++) {
+        final ang = k * math.pi / 8;
+        final dir = (hub.center + (e * math.cos(ang) + n * math.sin(ang)) * dist)
+            .normalized();
+        final g = ground(dir);
+        final most = math.min(hubDepth + dist * 0.35, CaveField.bottomFull);
+        for (var depth = CaveField.topFull; depth <= most; depth += 2) {
+          final p = dir * (g - depth);
+          if (p.length < sea + seaGap + descentRadius + 0.5) break;
+          final a = field.air(p.x, p.y, p.z, g);
+          if (a > bestAir) {
+            bestAir = a;
+            best = p;
+          }
+        }
+      }
+      if (best != null) return best;
+    }
+    return null;
   }
 
   /// El punto donde la red de ([face], [a], [b]) se junta con la de al lado
@@ -380,7 +449,12 @@ abstract final class DigCaves {
 
   /// El centro más hondo para una esfera de radio [r]: su fondo, sobre la
   /// roca dura.
-  static double _deepest(double r) => DigOps.maxDepth - 0.3 - r;
+  static double _deepest(double r) => networkFloor - 0.3 - r;
+
+  /// El piso de las redes de túneles (u bajo el suelo natural): la roca
+  /// dura de antes de las cuevas v2. Con la roca dura a 80 u
+  /// (`cuevas_v2.md` §2) las redes no cambian; solo la bajada pasa de acá.
+  static const networkFloor = 12.0;
 
   /// El suelo natural más alto sobre la esfera en [c] de radio [r] (el
   /// del centro y el de 4 puntos a 0,7 R a los costados): donde el fondo
@@ -412,7 +486,7 @@ abstract final class DigCaves {
     final up = c.normalized();
     final side = up.cross(heading)..normalize();
     var hi = ground(up) - 0.6 * r - b;
-    var lo = math.max(ground(up) - DigOps.maxDepth + 0.2 + b, sea + seaGap + b);
+    var lo = math.max(ground(up) - networkFloor + 0.2 + b, sea + seaGap + b);
     for (final f in const [0.7, 1.0]) {
       final k = math.sqrt(1 - f * f) * b;
       for (var j = 0; j < 8; j++) {
@@ -420,7 +494,7 @@ abstract final class DigCaves {
         final o = heading * math.cos(t) + side * math.sin(t);
         final g = ground((c + o * (f * a)).normalized());
         hi = math.min(hi, g - 0.6 * r - k);
-        lo = math.max(lo, g - DigOps.maxDepth + 0.2 + k);
+        lo = math.max(lo, g - networkFloor + 0.2 + k);
       }
       if (lo > hi) return null;
     }
@@ -538,7 +612,7 @@ class _Net {
     final bottom = c.length - small;
     final lift = math.max(
         0.0,
-        math.max((cg - DigOps.maxDepth + 0.2) - bottom,
+        math.max((cg - DigCaves.networkFloor + 0.2) - bottom,
             sea + DigCaves.seaGap - bottom));
     final at = c.normalized() * (c.length + lift);
     // Muy cerca del suelo: sin sala (abriría un cráter).
@@ -578,9 +652,10 @@ class _Net {
   /// que llegó, o null si dio con costa o agua (queda un callejón).
   (Vector3, Vector3)? guide(
       Vector3 start, Vector3 heading, double r, Vector3 goal,
-      {bool mouth = false, bool exact = false}) {
+      {bool mouth = false, bool exact = false, double? deep}) {
     final step = r * 0.75;
-    final deepest = DigCaves._deepest(r);
+    // [deep]: hasta dónde puede bajar (la bajada a las cuevas de ruido).
+    final deepest = deep ?? DigCaves._deepest(r);
     final goalDepth = (ground(goal.normalized()) - goal.length)
         .clamp(DigCaves.minDepth * 0.5, deepest);
     var p = start.clone();
@@ -606,7 +681,7 @@ class _Net {
       final dist = to.length;
       h = flat(h, up)..normalize();
       if (dist < 5) {
-        _straight(p, goal, h, r, exact: exact);
+        _straight(p, goal, h, r, exact: exact, deep: deep);
         return (goal.clone(), h);
       }
       final side = up.cross(h)..normalize();
@@ -650,10 +725,10 @@ class _Net {
   /// Esferas derecho de [from] a [goal], sin pasar la roca dura ni el mar
   /// (la última, justo en [goal] si [exact]).
   void _straight(Vector3 from, Vector3 goal, Vector3 h, double r,
-      {bool exact = false}) {
+      {bool exact = false, double? deep}) {
     final step = r * 0.75;
     final n = math.max(1, (from.distanceTo(goal) / step).ceil());
-    final deepest = DigCaves._deepest(r);
+    final deepest = deep ?? DigCaves._deepest(r);
     for (var i = 1; i <= n; i++) {
       final q = from + (goal - from) * (i / n);
       if (i < n || !exact) {

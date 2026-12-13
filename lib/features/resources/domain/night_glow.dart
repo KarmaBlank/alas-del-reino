@@ -40,7 +40,13 @@ enum GlowSpecies {
 
   /// Tamaño del halo y del charco de luz (× el de siempre). La flor de
   /// cueva brilla ella misma y su halo es apenas un resplandor (§15.3).
-  double get halo => this == GlowSpecies.caveFlower ? 0.3 : 1.0;
+  /// El hongo de cueva, a la mitad: decenas de halos juntos hacían un velo
+  /// lechoso sobre la caverna (`cuevas_v2.md` §7).
+  double get halo => switch (this) {
+        GlowSpecies.caveFlower => 0.3,
+        GlowSpecies.caveMushroom => 0.5,
+        _ => 1.0,
+      };
 
   /// Cuánto brilla la planta misma (× el de siempre).
   double get bright => this == GlowSpecies.caveFlower ? 1.6 : 1.0;

@@ -273,6 +273,23 @@ class WorldGame {
   double underground = 0;
   double _cover = 0;
 
+  /// Hondo en las cuevas de ruido (`cuevas_v2.md` §5): 0 cerca del suelo,
+  /// 1 a más de 14 u bajo él. Lo pone el pico; con él la neblina se vuelve
+  /// oscura y cierra la vista donde terminan las secciones cargadas.
+  double deepCave = 0;
+  double _deep = 0;
+
+  /// El color de esa neblina (y de la cáscara que tapa el cielo).
+  static final caveFogColor = vm.Vector3(0.004, 0.005, 0.008);
+
+  /// Cuánto del relleno del cielo se quita hondo en la cueva.
+  static const caveSkyCut = 0.93;
+
+  /// Dónde empieza y cuánto espesa la neblina de la cueva: corta y casi
+  /// negra; a 20 u tapa la mitad, así el techo y los pilares se leen
+  /// donde los toca una luz (`cuevas_v2.md` §7).
+  static const caveFogStart = 9.0, caveFogDensity = 0.07;
+
   /// [underground] con su fundido (0..1): cuánto techo de roca hay sobre
   /// la cámara ahora. Las luces locales lo usan como «está oscuro aquí»
   /// (`lighting.md`, «Luz de verdad»).
@@ -1572,6 +1589,7 @@ class WorldGame {
     if (scene.renderStats.latest case final r?) {
       lastLaps['render'] = r.cpuMicros / 1000;
       lastLaps['#builds'] = r.counters.pipelineBuilds.toDouble();
+      lastLaps['#draws'] = r.counters.draws.toDouble();
     }
     _frameLaps.clear();
   }
@@ -2281,20 +2299,36 @@ class WorldGame {
   // dorada y luminosa: todo el prado brilla con el sol bajo).
   // De noche, un rebote frío y tenue de la luna (`lighting.md`, «Noche con
   // luna»).
-  vm.Vector3 get _bounceColor =>
+  vm.Vector3 get _bounceColor => _inCave(
       (vm.Vector3(0.34, 0.36, 0.17)
             ..multiply(_sky.sunColor)
             ..scale(_sky.daylight * (1 + 0.9 * _sky.goldenHour))) +
-      _nightBounce * _sky.moonlight;
+          _nightBounce * _sky.moonlight,
+      caveBounce);
 
   // De noche el cielo casi no rellena: se suma un azul de luna para que lo
   // que no da la luz quede azul oscuro, nunca negro.
   vm.Vector3 get _fillColor {
     final g = _sky.goldenHour;
-    return (_sky.skyTop * (1 - 0.45 * g) + vm.Vector3(0.95, 0.68, 0.45) * (0.45 * g)) *
-            (0.15 + 0.85 * _sky.daylight) +
-        _nightFill * (1 - _sky.daylight);
+    return _inCave(
+        (_sky.skyTop * (1 - 0.45 * g) +
+                    vm.Vector3(0.95, 0.68, 0.45) * (0.45 * g)) *
+                (0.15 + 0.85 * _sky.daylight) +
+            _nightFill * (1 - _sky.daylight),
+        caveFill);
   }
+
+  /// Hondo en la cueva, el relleno del cielo del terreno (que va como
+  /// emisivo, aparte de [Scene.environmentIntensity]) pasa a uno gris
+  /// oscuro: con el del cielo el piso de la caverna se veía celeste
+  /// pálido de día (`cuevas_v2.md` §7).
+  vm.Vector3 _inCave(vm.Vector3 sky, vm.Vector3 cave) =>
+      _deep <= 0 ? sky : sky * (1 - _deep) + cave * _deep;
+
+  /// El relleno de la roca hondo en la cueva: apenas se lee la forma; la
+  /// marcan los hongos y la antorcha.
+  static final caveFill = vm.Vector3(0.26, 0.28, 0.34),
+      caveBounce = vm.Vector3(0.27, 0.26, 0.25);
 
   // Verde azulados (`lighting.md`, «Noche como BotW»; antes azul marino).
   static final _nightFill = NightLook.fill;
@@ -2691,8 +2725,12 @@ class WorldGame {
     // El cielo rellena mucho menos que el sol: se nota de dónde viene la luz.
     // De noche menos que antes (`lighting.md`, «Noche más oscura»): que la
     // antorcha tenga sentido.
+    // Hondo en la cueva, casi sin cielo: el relleno azul del cielo lavaba
+    // la roca de celeste pálido; la marcan los hongos y la antorcha
+    // (`cuevas_v2.md` §7).
     final env = (0.38 + 0.15 * golden + 0.12 * night + 1.6 * flash) *
-        (1 - 0.74 * _cover);
+        (1 - 0.74 * _cover) *
+        (1 - caveSkyCut * _deep);
     if (_differs(scene.environmentIntensity, env)) {
       scene.environmentIntensity = env;
     }
@@ -2717,7 +2755,9 @@ class WorldGame {
     if (_differs(post.vignette.intensity, vignette)) {
       post.vignette.intensity = vignette;
     }
-    final bloom = 0.35 + 0.15 * golden;
+    // En la cueva, menos resplandor: los halos de los hongos se sumaban
+    // en un velo lechoso.
+    final bloom = (0.35 + 0.15 * golden) * (1 - 0.45 * _deep);
     if (_differs(post.bloom.intensity, bloom)) post.bloom.intensity = bloom;
     final flare = 0.18 * sunUp;
     if (_differs(post.bloom.lensFlare.intensity, flare)) {
@@ -2771,10 +2811,18 @@ class WorldGame {
                 CloudVeil.density(_cloudFog) * cloud) *
             (1 - under) +
         UnderwaterLook.fogDensityAt(_underDepth) * under;
-    final open = (1 - cloud) * (1 - under);
+    // Hondo en la cueva: neblina casi negra que cierra la vista.
+    _deep += (deepCave - _deep) * rate;
+    final deep = _deep < 1e-3 ? 0.0 : _deep;
+    final open = (1 - cloud) * (1 - under) * (1 - deep);
     final fog = scene.fog;
-    if (fog.color.distanceTo(color) > 1e-3) fog.color.setFrom(color);
-    if (_differs(fog.density, density, 1e-6)) fog.density = density;
+    final fogColor =
+        deep > 0 ? color * (1 - deep) + caveFogColor * deep : color;
+    final fogDensity = density * (1 - deep) + caveFogDensity * deep;
+    if (fog.color.distanceTo(fogColor) > 1e-3) fog.color.setFrom(fogColor);
+    if (_differs(fog.density, fogDensity, 1e-6)) fog.density = fogDensity;
+    final fogStart = caveFogStart * deep;
+    if (_differs(fog.start, fogStart)) fog.start = fogStart;
     // Hacia el sol la neblina se enciende (aire dorado de contraluz).
     final sky = 0.25 * open;
     if (_differs(fog.skyColorInfluence, sky)) fog.skyColorInfluence = sky;

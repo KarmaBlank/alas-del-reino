@@ -291,6 +291,13 @@ class CampController implements InventoryUiModel {
   int _caveOpsVersion = -1;
   List<ResourceNode> _caveGlow = const [];
 
+  /// Los hongos de las cuevas de ruido (`cuevas_v2.md` §7): los pone el
+  /// pico con las secciones que tiene cargadas; [noiseGlowVersion] cambia
+  /// cuando cambian.
+  List<ResourceNode> noiseGlow = const [];
+  int noiseGlowVersion = 0;
+  int _noiseGlowSeen = -1;
+
   /// Cuánto tardó el último armado de las plantas de cueva (µs) y cuántas
   /// veces corrió (la foto de la cueva lo anota, `picar.md` §5).
   int lastCaveGlowUs = 0, caveGlowCount = 0;
@@ -1006,8 +1013,11 @@ class CampController implements InventoryUiModel {
       lastCaveGlowUs = sw.elapsedMicroseconds;
       caveGlowCount++;
     }
+    final noiseChanged = noiseGlowVersion != _noiseGlowSeen;
+    _noiseGlowSeen = noiseGlowVersion;
     if (!moved &&
         !cavesChanged &&
+        !noiseChanged &&
         _scanWorldRev == _world.revision &&
         _scanFieldRev == field.revision &&
         _scanTreeRev == _treesV2!.revision &&
@@ -1031,7 +1041,7 @@ class CampController implements InventoryUiModel {
         _small[n.id] = n;
       }
     }
-    for (final n in _caveGlow) {
+    for (final n in [..._caveGlow, ...noiseGlow]) {
       if (n.base.distanceToSquared(_pos) <= _showRadius * _showRadius &&
           _world.presenceOf(n.id, _age).show == NodeShow.present) {
         _small[n.id] = n;
@@ -1044,6 +1054,7 @@ class CampController implements InventoryUiModel {
       for (final n in [
         ...field.near(_pos, CampView.haloRange),
         ..._caveGlow,
+        ...noiseGlow,
       ])
         if (n.kind == NodeKind.glowPlant &&
             n.base.distanceToSquared(_pos) <= glowR2 &&
