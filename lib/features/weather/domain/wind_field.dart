@@ -124,8 +124,10 @@ abstract final class WindField {
   }();
 
   /// Probabilidad de que un tramo traiga ráfaga con fondo [base].
+  /// En calma, una de cada ~5 (antes 0,07: una cada ~3 min, y el dueño
+  /// no veía ráfagas; `clima.md` §11.7).
   static double chance(double base) =>
-      0.07 + 0.83 * _smooth(0.1, 0.9, base);
+      0.18 + 0.74 * _smooth(0.1, 0.9, base);
 
   /// Fuerza de fondo en [p] con el clima [w] de ahí, al tiempo [time].
   static double baseAt(WeatherSample w, Vector3 p, double time,

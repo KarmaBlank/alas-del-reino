@@ -595,3 +595,88 @@ antes en el prado (GTX 1060, Media). **Sin medir todavía.**
   `rafaga_antes`, `rafaga_llega`, `rafaga_cumbre`, `rafaga_pasa` y
   `rafaga_despues`, y anota la ráfaga y los ms de raster en
   `medidas.txt`.
+- Después (§11.7): `pradera_NN` (16 cuadros cada 0,5 s, el prado de
+  costado al viento: las olas cruzan la foto), `arbol_NN` (12, el árbol
+  de ≥ 5 u más cercano, de costado) e `hilos_NN` (16, junto al viajero).
+  La cámara de las fotos sale de 1.ª persona sola y se vuelve a enganchar
+  si otro sistema le cambia el gancho.
+
+### 11.7 El viento que se ve (2026-12-13, TABLERO 17)
+
+El dueño: «no veo ráfagas, el pasto y los árboles no se mecen; capaz
+está roto». Pedido: el pasto en olas que corren con el viento, las copas
+y ramas balanceándose suave, y de vez en cuando líneas de ráfaga sutiles
+a favor del clima.
+
+**Diagnóstico** (todo llegaba a los shaders; no había bandera apagada):
+- **Las olas del pasto no corrían.** `grass_tiles.fmat` medía la ola con
+  `dot(wp, w)`, con `w` el viento hecho tangente en la misma brizna. En
+  la esfera `wp` apunta hacia arriba ahí, así que daba ~0 en todo el
+  prado: no había ola que viajara, todo se movía a la vez. (Lo mismo en
+  `grass.fmat`, el pasto viejo que solo sale con la tecla de prueba; no
+  se toca.)
+- **Todo era chico en valor fijo.** La brisa movía la punta de la brizna
+  1–3 cm (briznas de 14–34 cm). La ráfaga, hasta 9 cm × la ráfaga: 2–3 cm
+  en calma. Las copas: `h²·0,06` con `h = y/10`, 5–12 cm en la punta de
+  un árbol de 9–14 u; las matas, < 1 mm.
+- **Ráfagas raras.** En calma (casi la mitad del tiempo) venía una cada
+  ~3 min (probabilidad 0,07 por tramo de 12 s).
+- **Hilos de viento** casi invisibles: alfa 0,22 y solo hasta 6–10 u; en
+  calma nacía uno cada ~4 s.
+- Medido en el juego, antes (calma, `viento_v0_calma`): entre cuadros
+  cambia el 12,5 % de los píxeles del pasto cercano y el 2,4 % del prado
+  a media distancia.
+
+**Las olas de la brisa** (`weather/domain/wind_waves.dart`, Dart puro):
+- Bandas que corren a favor del viento a 5 u/s, cada ~21 u, que suben y
+  bajan con una marejada de ~110 u y se tuercen de costado (cada ~80 u):
+  no son rayas rectas. Valor 0..1 (`WindWaves.valueAt`; `BreezeWave` en
+  los shaders, la misma cuenta).
+- Siempre corren; con el viento de fondo se notan más:
+  `0,45 + 0,55·suave(0; 0,6; fondo)`. La frecuencia es fija (§11.3.1).
+- **Relativas a la cámara**: en el planeta el rumbo del suelo cambia de
+  un lugar a otro y la GPU no tiene precisión para `dot(posición,
+  rumbo)` a 12 500 u. Se miden sobre el rumbo del suelo de la cámara, y
+  la fase de la cámara se acumula en Dart (doble) mientras se mueve:
+  un punto fijo no salta al caminar (prueba).
+- Viajan en `WindUniforms` (3 `vec4` más: `wave_axis` con la amplitud
+  en w, `wave_side`, `wave_phase`) al pasto y a la escenografía.
+
+**Pasto** (`grass_tiles.fmat`):
+- Se dobla en partes de su altura: `0,06 + 0,34·ola + 0,5·ráfaga`
+  (× 0,85–1,25 por la altura del lugar y × 0,8–1,3 por el fondo). La
+  punta baja `½·doblez²` para no estirarse.
+- La ola aclara las puntas (×0,22, antes ×0,12): de lejos se ve la banda
+  clara pasar por el prado, como en BotW.
+
+**Árboles y matas** (`scenery.fmat`):
+- El vaivén crece con la planta: `y^1,5·0,0035 + 0,12·y²/(1+y²)` (y la
+  altura en la planta). Un árbol de 12 u se mece ~0,15–0,3 u en la punta;
+  una mata de 0,7 u, ~1–3 cm.
+- La ola que pasa por su pie inclina la copa (`1,3·ola`, más la ráfaga
+  como antes).
+- Se apaga entre 60 y 100 u: las copas planas de lejos (desde 110 u) no
+  se mecen y el relevo no salta (LOD con fundido).
+
+**Ráfagas**: en calma, una de cada ~5 tramos (0,18; antes 0,07): una por
+minuto más o menos donde estás. Con brisa y tormenta casi igual que
+antes.
+
+**Hilos de viento** (`clouds.md` §9): en calma nace uno cada ~3 s
+(0,075; antes 0,06), un poco más visibles (alfa 0,32, ancho ×1,3) y
+hasta 8–14 u. Con ráfaga, como antes. Van a favor del viento del clima.
+
+**Rendimiento**: por vértice de pasto y de planta, unos senos más (sin
+texturas). En `--foto-rafaga` (release): raster 1,2–1,9 ms, igual que
+antes (1,3–1,9); HUD 60–62 FPS.
+
+**Medido en el juego** (píxeles que cambian entre cuadros, 0,6 s):
+- Calma, pasto cercano: 12,5 % antes → 25,7 %; prado a media distancia:
+  2,4 % → 28,6 % (`viento_v0_calma`, `viento_v1_calma`).
+- Ventoso con ráfaga: 36–40 % (`viento_v2`, `seq_NN`). La copa de un
+  árbol de 7,6 u: 13 % (antes no se movía).
+
+**Pruebas**: `wind_waves_test.dart` (corre a ~5 u/s a favor del viento;
+cambia de un lugar a otro; caminando, un punto fijo no salta; en calma
+también corre) y `wind_field_test.dart` (pocas ráfagas en calma, entre 1
+y 10 % del tiempo).

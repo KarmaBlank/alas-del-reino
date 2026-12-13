@@ -2,6 +2,7 @@ import 'package:flutter_scene/scene.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
 import '../domain/wind_field.dart';
+import '../domain/wind_waves.dart';
 
 /// Las ráfagas cercanas para los shaders (`clima.md` §11.3): hasta
 /// [maxFronts] frentes de [WindField] alrededor de la cámara, ya pasados a
@@ -32,6 +33,14 @@ class WindUniforms {
   final vm.Vector4 offset = vm.Vector4.zero();
   final vm.Vector4 halfWidth = vm.Vector4.all(1);
 
+  /// Las olas de la brisa (§11.7): xyz el rumbo en el suelo de la cámara,
+  /// w la amplitud con el fondo de ahí; y las fases en la cámara
+  /// (principal, marejada, costado) con el costado en `wave_side`.
+  final WindWaves waves = WindWaves();
+  final vm.Vector4 waveAxis = vm.Vector4(1, 0, 0, 0.45);
+  final vm.Vector4 waveSide = vm.Vector4(0, 0, 1, 0);
+  final vm.Vector4 wavePhase = vm.Vector4.zero();
+
   /// Sube cada vez que cambian (para no reescribir los materiales).
   int version = 0;
   final Expando<int> _applied = Expando();
@@ -44,6 +53,11 @@ class WindUniforms {
     axis.setValues(dir.x, dir.y, dir.z, 1 / WindField.frontSpeed);
     side.setValues(ax.x, ax.y, ax.z, base);
     origin.setValues(camera.x, camera.y, camera.z, WindField.sidePeriod);
+    waves.advance(camera, time, dir);
+    final wa = waves.axis, ws = waves.side;
+    waveAxis.setValues(wa.x, wa.y, wa.z, WindWaves.amplitude(base));
+    waveSide.setValues(ws.x, ws.y, ws.z, 0);
+    wavePhase.setValues(waves.phase1, waves.phase2, waves.phase3, 0);
     final tau = WindField.frontTime(camera, time);
     final sideHere = camera.dot(ax);
     final fronts = WindField.frontsNear(camera, time, base,
@@ -74,6 +88,9 @@ class WindUniforms {
       ..setVec4('gust_inv_length', invLength)
       ..setVec4('gust_peak', peak)
       ..setVec4('gust_offset', offset)
-      ..setVec4('gust_half_width', halfWidth);
+      ..setVec4('gust_half_width', halfWidth)
+      ..setVec4('wave_axis', waveAxis)
+      ..setVec4('wave_side', waveSide)
+      ..setVec4('wave_phase', wavePhase);
   }
 }

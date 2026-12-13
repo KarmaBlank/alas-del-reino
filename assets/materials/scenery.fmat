@@ -89,6 +89,11 @@ material {
     { type: vec4, name: gust_peak, default: [0, 0, 0, 0] },
     { type: vec4, name: gust_offset, default: [0, 0, 0, 0] },
     { type: vec4, name: gust_half_width, default: [1, 1, 1, 1] },
+    // Olas de la brisa (§11.7, `WindUniforms`): rumbo en el suelo (w:
+    // amplitud), costado y fases en la cámara.
+    { type: vec4, name: wave_axis, default: [1, 0, 0, 0.45] },
+    { type: vec4, name: wave_side, default: [0, 0, 1, 0] },
+    { type: vec4, name: wave_phase, default: [0, 0, 0, 0] },
   ],
   instance_attributes: [
     { type: vec4, name: fade },
@@ -147,6 +152,21 @@ vertex {
   }
 
 
+  // Las olas de la brisa (`clima.md` §11.7): la misma cuenta que
+  // `WindWaves.valueAt`, relativa a la cámara (`gust_origin`) con las
+  // fases que acumula Dart. 0..1.
+  float BreezeWave(highp vec3 wp) {
+    highp vec3 rel = wp - material_params.gust_origin.xyz;
+    float along = dot(rel, material_params.wave_axis.xyz);
+    float across = dot(rel, material_params.wave_side.xyz);
+    vec4 ph = material_params.wave_phase;
+    float bend = sin(0.078 * across + ph.z) * 1.6;
+    float band = sin(0.3 * along + ph.x + bend);
+    float crest = smoothstep(-0.1, 1.0, band);
+    float swell = 0.5 + 0.5 * sin(0.057 * along + ph.y + 0.5 * bend);
+    return crest * crest * (0.35 + 0.65 * swell);
+  }
+
   void Vertex(inout VertexInputs vertex) {
     vec4 f = instance_fade;
     highp vec3 origin = vertex.model_transform[3].xyz;
@@ -184,10 +204,18 @@ vertex {
     } else if (instance_moss.w > 0.0) {
       // Viento: vaivén lento con una fase por planta; lo de arriba se
       // mueve, el pie no (cuadrático en la altura dentro de la planta).
-      float h = max(vertex.position.y, 0.0) * 0.1;
+      // Proporcional a la planta (`clima.md` §11.7): y^1,5. Antes era
+      // h²·0,06 con h = y/10: 5–12 cm en la punta de un árbol de 12 u, no
+      // se veía. Se apaga antes de las copas planas de lejos (110 u), que
+      // no se mecen: el relevo no salta.
+      float y = max(vertex.position.y, 0.0);
+      float near_sway = 1.0 - smoothstep(60.0, 100.0, d);
       float phase = fract(sin(dot(origin, vec3(0.013, 0.017, 0.011))) * 43758.5);
       float t = material_params.time * 1.1 + phase * 6.2831;
-      float bend = instance_moss.w * h * h * 0.06;
+      // (Más el término de las matas y helechos: < 1 u, sin él no se
+      // movían ni un milímetro.)
+      float bend = instance_moss.w * near_sway *
+          (y * sqrt(y) * 0.0035 + 0.12 * y * y / (1.0 + y * y));
       vec3 side = vec3(sin(t) + 0.35 * sin(t * 2.3 + 1.0), 0.0,
                        0.6 * cos(t * 0.8 + phase * 3.0));
       // Viento del clima (`clima.md` §11.3.1): con más viento el vaivén
@@ -205,7 +233,11 @@ vertex {
           up_o * dot(material_params.gust_axis.xyz, up_o);
       ww = normalize(ww + vec3(1e-5));
       float scale_m = length(vertex.model_transform[0].xyz);
-      float push = 0.5 * base_w + 2.2 * g * (0.85 + 0.15 * sin(t * 0.7));
+      // La ola de la brisa que mece el pasto también inclina la copa
+      // cuando pasa por su pie (§11.7).
+      float wv = BreezeWave(origin) * material_params.wave_axis.w;
+      float push = 0.5 * base_w + 1.3 * wv +
+          2.2 * g * (0.85 + 0.15 * sin(t * 0.7));
       vertex.world_position += ww * (bend * scale_m * push);
       // Las hojas además tiemblan un poco, cada racimo a su ritmo fijo;
       // con la ráfaga apenas un poco más.
