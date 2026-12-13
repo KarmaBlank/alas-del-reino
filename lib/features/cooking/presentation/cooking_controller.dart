@@ -184,7 +184,7 @@ class CookingController {
   void _potFx(_Station s, StewPot pot, double dt, ParticleSystem particles) {
     if (pot.isEmpty) return;
     final up = s.fire.up;
-    s.steamT += dt * (1 + 6 * pot.steam);
+    s.steamT += dt * (2 + 14 * pot.steam);
     if (s.steamT >= 1) {
       s.steamT = 0;
       final a = _clock * 2.1;

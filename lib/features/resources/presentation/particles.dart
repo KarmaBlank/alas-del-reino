@@ -313,16 +313,16 @@ class ParticleSystem {
     final p = _take(true)
       ..alive = true
       ..age = 0
-      ..life = 1.4 + _rng.nextDouble() * 0.8
-      ..size = 0.008 + _rng.nextDouble() * 0.004
+      ..life = 1.8 + _rng.nextDouble() * 1.0
+      ..size = 0.012 + _rng.nextDouble() * 0.006
       ..gravity = -0.18
       ..drag = 0.9
-      ..grow = 1.8
+      ..grow = 2.6
       ..spin = (_rng.nextDouble() - 0.5) * 1.5;
     p.pos.setFrom(at + _randUnit() * 0.006);
     p.vel.setFrom(up * 0.05 + _randUnit() * 0.01);
     final g = 0.95 - 0.7 * dark;
-    p.color.setValues(g, g, g * 1.02, (0.22 + 0.13 * dark) * strength);
+    p.color.setValues(g, g, g * 1.02, (0.4 + 0.15 * dark) * strength);
   }
 
   /// Vapor de la antorcha al bucear.

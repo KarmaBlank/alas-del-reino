@@ -291,10 +291,21 @@ class CocinaPhoto {
       case 12:
         if (t < 2.5) return true;
         final fine = Dishes.byId('guiso_cazador')!.fineId;
-        camp.inventory.add(fine, 1);
+        // La mochila de prueba viene llena: se hace lugar con lo que
+        // sobró de cocinar.
+        final inv = camp.inventory;
+        for (final id in [Items.palo, Items.hoja, 'brocheta_quemado']) {
+          if (inv.roomFor(fine) > 0) break;
+          inv.remove(id, inv.count(id));
+        }
+        inv.add(fine, 1);
         _hold(camp, fine);
         final before = game.creatureMeals.mount.active.length;
+        _log('Antes de dar: mano ${camp.inHand?.id}, montado ave '
+            '${game.localState.mounted}, criatura ${game.onCreature}, '
+            'campo ocupado ${camp.busy}.');
         camp.use();
+        _log('Avisos: ${camp.toasts.value.join(' | ')}.');
         final m = game.creatureMeals;
         _log('Plato a la montura: ${m.mount.active.length - before} efectos; '
             'estamina +${(m.mountStaminaBonus * 100).round()} %, aguante '
