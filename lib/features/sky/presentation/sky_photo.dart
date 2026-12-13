@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/scheduler.dart';
@@ -41,7 +42,7 @@ class SkyPhoto {
   double _holding = 0;
 
   /// (nombre, hora inicial, altura del sol buscada o null, mirar a).
-  static const _views = <(String, double, double?, String)>[
+  static const _sky = <(String, double, double?, String)>[
     ('sol_manana', 9.5, null, 'sol'),
     ('sol_atardecer', 16.5, 0.05, 'sol'),
     ('sol_ocaso', 16.5, 0.0, 'sol'),
@@ -49,7 +50,40 @@ class SkyPhoto {
     ('noche_luna', 23.5, null, 'luna'),
     ('noche_prado', 23.5, null, 'viajero'),
     ('noche_antorcha', 23.5, null, 'antorcha'),
+    ('noche_valle', 23.5, null, 'valle'),
   ];
+
+  /// `WL_CIELO=subida`: en vez del cielo, la cámara sube derecho desde el
+  /// suelo hasta pasar la capa de nubes (`clouds.md` §14), una foto por
+  /// escalón, mirando al horizonte del lado contrario al sol.
+  static final climb = Platform.environment['WL_CIELO'] == 'subida';
+
+  /// `WL_CIELO=vuelo`: la misma subida pero seguida, como volando (sube
+  /// 12 u/s y avanza 10 u/s), con una foto cada 0,6 s: lo que se corta
+  /// en movimiento se ve de una foto a la siguiente.
+  static final flight = Platform.environment['WL_CIELO'] == 'vuelo';
+  double _flyT = -1, _flyShot = 0;
+  bool _flyDone = false;
+  int _flyN = 0;
+  vm.Vector3? _flyFrom;
+  static const climbSteps = 24;
+  static final _views = climb
+      ? [
+          for (var i = 0; i < climbSteps; i++)
+            ('subida_${i.toString().padLeft(2, '0')}', 11.0, null, 'subida'),
+        ]
+      : _sky;
+
+  /// Alto de la cámara en el escalón [i] de la subida: de 2 u sobre el
+  /// suelo hasta 60 u sobre el tope de la capa.
+  double _climbHeight(int i, double ground) {
+    final f = game.cloudField;
+    final top = (f?.outerRadius ?? ground + 200) + 60;
+    final k = i / (climbSteps - 1);
+    return ground + 2 + (top - ground - 2) * k;
+  }
+
+  vm.Vector3? _climbDir;
 
   /// Ojo para mirar al viajero desde atrás y arriba (null: desde él).
   vm.Vector3? _eye;
@@ -75,6 +109,10 @@ class SkyPhoto {
       };
     }
     if (_clock < 12) return;
+    if (flight) {
+      _flightTick(dt);
+      return;
+    }
     if (_view >= _views.length) return;
     if (_holding > 0) {
       _holding -= dt;
@@ -104,7 +142,25 @@ class SkyPhoto {
     final pos = game.localState.active.position;
     final onPlayer = aim == 'viajero' || aim == 'antorcha';
     CampController.photoTorch = onPlayer ? aim == 'antorcha' : null;
-    if (onPlayer) {
+    if (aim == 'subida') {
+      // Del lado contrario al sol, apenas bajo el horizonte; el mismo
+      // rumbo en toda la subida.
+      final dir = _climbDir ??= () {
+        var away = -sun - up * (-sun).dot(up);
+        if (away.length2 < 1e-6) away = vm.Vector3(1, 0, 0) - up * up.x;
+        return away.normalized();
+      }();
+      _eye = up * _climbHeight(_view, pos.length);
+      _look = (dir - up * 0.12).normalized();
+    } else if (aim == 'valle') {
+      // Desde 20 u de alto hacia la luna, algo hacia abajo: lomas y
+      // árboles recortados contra el cielo y la neblina en lo bajo.
+      var toMoon = -sun - up * (-sun).dot(up);
+      if (toMoon.length2 < 1e-6) toMoon = vm.Vector3(1, 0, 0) - up * up.x;
+      toMoon.normalize();
+      _eye = pos + up * 20;
+      _look = (toMoon - up * 0.15).normalized();
+    } else if (onPlayer) {
       // Atrás y arriba del viajero, del lado contrario a la luna: el
       // prado iluminado solo por la luna (o por la antorcha).
       var back = sun - up * sun.dot(up);
@@ -126,6 +182,41 @@ class SkyPhoto {
     _log(name, h);
     _write(name);
     _holding = hold;
+  }
+
+  void _flightTick(double dt) {
+    if (_flyDone) return;
+    final pos = game.localState.active.position;
+    final up = (_flyFrom ?? pos).normalized();
+    if (_flyT < 0) {
+      game.setHour(11);
+      _flyFrom = pos.clone();
+      _flyT = 0;
+      _ms = [];
+    }
+    _flyT += dt;
+    final sun = game.sunDirection.normalized();
+    final dir = _climbDir ??= () {
+      var away = -sun - up * (-sun).dot(up);
+      if (away.length2 < 1e-6) away = vm.Vector3(1, 0, 0) - up * up.x;
+      return away.normalized();
+    }();
+    // 3 s quieto abajo (que cargue), después la subida.
+    final t = (_flyT - 3).clamp(0.0, 1e9);
+    final top = (game.cloudField?.outerRadius ?? pos.length + 200) + 80;
+    final h = math.min(_flyFrom!.length + 2 + 12 * t, top);
+    final ahead = _flyFrom!.normalized() + dir * (10 * t / pos.length);
+    _eye = ahead.normalized() * h;
+    _look = (dir - up * 0.12).normalized();
+    if (_flyT > 3 && _flyT - _flyShot >= 0.6) {
+      _flyShot = _flyT;
+      _write('vuelo_${(_flyN++).toString().padLeft(2, '0')}');
+    }
+    if (h >= top && _flyT > 6) {
+      _log('vuelo', 0);
+      _flyDone = true;
+      Future<void>.delayed(const Duration(seconds: 2), _finish);
+    }
   }
 
   bool _searchDone(double h, double target) => h <= target + 0.004;

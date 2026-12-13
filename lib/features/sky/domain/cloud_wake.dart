@@ -13,7 +13,7 @@ typedef CloudMover = ({Object id, Vector3 position, double size});
 typedef WakeSegment = ({Vector4 a, Vector4 b, double size});
 
 /// Las estelas de todo lo que vuela por la capa de nubes (`clouds.md`
-/// §4.1). Es la misma cuenta que `Carve()` en `clouds.fmat`: si cambias
+/// §4.1). Es la misma cuenta que `Carve()` en `shaders/clouds_raymarch.frag`: si cambias
 /// una, cambia la otra.
 ///
 /// Cada PC la arma con las posiciones que ve (las suyas y las que le

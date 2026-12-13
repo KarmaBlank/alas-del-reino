@@ -674,6 +674,14 @@ fragment {
     // El halo ancho (pow 60) hacía una mancha blanca grande y blanda que
     // se veía grasosa: ahora más chico y tenue.
     float glint = (pow(nh, 900.0) * 10.0 + pow(nh, 220.0) * 0.06) * sun_up;
+    // La luna en el mar (`lighting.md`, «Noche como BotW»): del lado
+    // contrario al sol, fría, con un camino ancho sobre las olas.
+    vec3 moon = -sun;
+    float moon_up = smoothstep(0.02, 0.2, dot(up, moon));
+    float nm = max(dot(n, normalize(v + moon)), 0.0);
+    vec3 moon_glint = vec3(0.75, 0.92, 1.0) *
+        (pow(nm, 900.0) * 6.0 + pow(nm, 80.0) * 0.35 + pow(nm, 16.0) * 0.04) *
+        moon_up * (1.0 - day);
 
     // Luz que atraviesa las crestas de las olas cuando miras hacia el sol:
     // el agua se ve verde-turquesa y viva en vez de plástica.
@@ -727,7 +735,8 @@ fragment {
     float caps = whitecap * smoothstep(0.55, 0.7, breakup2 + whitecap * 0.2);
     foam = max(foam, caps * 0.8);
 
-    vec3 color = (below + sss) * (1.0 - kf) + reflection + vec3(glint);
+    vec3 color = (below + sss) * (1.0 - kf) + reflection + vec3(glint) +
+        moon_glint;
     color = mix(color, clouds.rgb, cloud_mirror);
     color = mix(color, light * 0.95, foam * 0.85);
     // Muy lejos, el mar se funde con el cielo del horizonte: sin la línea

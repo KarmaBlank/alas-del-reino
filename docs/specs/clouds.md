@@ -203,7 +203,8 @@ lo que se abarata es el cálculo del volumen.
      OpenGL no enlaza el programa y el dibujo falla. Si el pase falla
      igual, se apaga solo, vuelve la esfera y deja el error en
      `nubes_error.txt` (las nubes nunca tumban el juego).
-   - **F9** alterna media resolución / completas para comparar.
+   - **F9** alterna media resolución / completas para comparar
+     (quitada en §14).
 4. **Medido** (RTX 5070, Media, ms de GPU media por cuadro; reportes
    `docs/perf/2026-12-06-media-nubes-paso1.md` y `-paso2.md`):
 
@@ -417,3 +418,37 @@ una densidad que cayera a cero: era el corte duro contra el suelo.
   buscaba a 1000 u entre 80 y 160 u y no encontró ninguna.)
 - La capa alta desde el lomo de la Manta: `--foto-titanes` (`colosales.md`
   §12.7) con y sin `--sin-capa-alta`.
+
+## 14. Un solo render y subir sin cortes (2026-12-13, pedido del dueño; Borrador hasta que vea las fotos)
+
+El dueño: las nubes «se cortan, desaparecen y reaparecen por partes» al
+subir volando; el render actual le gusta («así debería quedar»): dejar
+solo ese y quitar el otro.
+
+- **Un solo render**: el pase de media resolución (`CloudPass`,
+  `shaders/clouds_raymarch.frag` + `clouds_composite.frag`). Se quitaron
+  la esfera con `assets/materials/clouds.fmat` (el respaldo de §8.1) y la
+  tecla **F9** que alternaba entre los dos (también de la guía de
+  controles). Lo que §§8.1–13 dicen de `clouds.fmat` queda como historia.
+  Si el pase no carga o falla al dibujar: **sin nubes** y el error en
+  `nubes_error.txt` (las nubes nunca tumban el juego). Decisión mía con
+  el dueño durmiendo: preferí eso a mantener un segundo render que se ve
+  distinto.
+- **Velo dentro de la nube** (`CloudVeil`, dominio): la neblina blanca
+  que tapa el paisaje con la cámara dentro de una nube entraba y salía en
+  ~0,2 s y era espesa (0,012: a 300 u un gris plano). Cruzando bollos con
+  huecos, la densidad en la cámara va y viene, y la vista entera se
+  apagaba y volvía por partes. Ahora ritmo 1,5/s (~0,7 s) y densidad
+  0,0015 + 0,0035 × nube: el volumen lo pone el pase de nubes; el velo
+  solo suaviza.
+- **Medida** (`WL_CIELO=vuelo` con `--foto-cielo`: sube 12 u/s y avanza
+  10 u/s desde el suelo hasta encima de la capa, una foto cada 0,6 s;
+  `WL_CIELO=subida` hace 24 fotos quietas a alturas fijas). En la subida
+  recta de las fotos no apareció un corte de golpe ni antes ni después:
+  la diferencia entre fotos seguidas es pareja (la mayor, al salir de la
+  capa, es el paisaje que aparece). Lo que el dueño vio por partes encaja
+  con el velo rápido al cruzar bollos y con el cambio de render; si
+  vuelve a verse, falta capturarlo en vuelo libre con el ave.
+- Raster de nubes: 1,31 ms antes, 1,43 ms después (p95 1,85 → 2,0; ruido
+  de medida, no cambió el shader del vuelo). Fotos:
+  `side-session-notes/…/noche_botw/vuelo_antes|vuelo_despues`.
