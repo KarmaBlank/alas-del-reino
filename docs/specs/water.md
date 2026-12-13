@@ -1013,12 +1013,12 @@ todo esto se suma solo en el mar y cerca de la cámara.
   cresta.
 - **Cresta y valle**: la altura de la marejada en el punto, sobre la
   mitad de la suma de amplitudes, da 0 en el valle y 1 en la cresta. El
-  agua de abajo va × 0,8 en el valle y × 1,06 en la cresta. En el
+  agua de abajo va × 0,56 en el valle (ver Relieve) y × 1,06 en la cresta. En el
   último 40 % de la cresta se mezcla hasta un 40 % de turquesa
   (0,12; 0,62; 0,56) con luz: × 0,45 de lado y × 1 mirando hacia el
   sol (la luz que la atraviesa).
-- **Espuma en vetas**: ruido de nubes estirado con la ola, 0,55 por u a
-  lo largo de la primera marejada y 2,6 por u a lo ancho. Corre con la
+- **Espuma en vetas**: ruido de nubes estirado con la ola (dirección de
+  la primera marejada). Corre con la
   ola (0,3 u/s), en el plano tangente bajo la cámara (uno por cuadro;
   con ejes fijos del mundo, en partes del planeta la ola apunta casi
   hacia arriba y salía una red de rulos). Segunda vuelta (2026-12-13,
