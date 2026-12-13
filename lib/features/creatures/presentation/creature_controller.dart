@@ -7,6 +7,8 @@ import 'package:vector_math/vector_math.dart' as vm;
 import '../../interaction/domain/interact_target.dart';
 import '../../planet/domain/water_ripples.dart';
 import '../../mount/domain/ride.dart';
+import '../../mount/domain/mount_stamina.dart';
+import '../domain/companion_boosts.dart';
 import '../../planet/domain/world_atlas.dart';
 import '../../world/presentation/world_game.dart';
 import '../domain/mount_camera.dart';
@@ -41,6 +43,7 @@ import '../domain/mount_tuning.dart';
 import '../domain/summon_spot.dart';
 import '../../player/domain/traveler_body.dart';
 import '../domain/sight_line.dart';
+import '../domain/tame_diet.dart';
 import '../domain/trust.dart';
 import '../../audio/domain/sfx_rules.dart' show SfxEvent, SfxKind;
 import '../../audio/presentation/game_sounds.dart';
@@ -934,8 +937,9 @@ class CreatureController {
 
   /// Da comida a la salvaje más cercana (§6.1): en la mano a < 2 u o
   /// lanzada a < 8 u. Para que el inventario de la fase 3 la llame al usar
-  /// una baya, una fruta o un pez. Devuelve si alguna la comió.
-  bool offerFood(Food food) {
+  /// una baya, una fruta o un pez. Devuelve si alguna la comió. Con
+  /// [item] (el objeto de la mano) las raras piden el suyo (§17.12).
+  bool offerFood(Food food, [String? item]) {
     final me = game.localState.rider.position;
     final wilds = [
       for (final l in _live.values)
@@ -956,6 +960,8 @@ class CreatureController {
       final gain = BondRules.feed(mine, food, sinceLast: _clock - _palFedAt);
       if (gain <= 0) return false;
       _palFedAt = _clock;
+      // Montada, también es un bocado para su estamina (§4.2).
+      if (_riding) game.mountStamina.eat();
       pal.body
         ..gesture = BodyGesture.eat
         ..lookTarget = me;
@@ -970,18 +976,28 @@ class CreatureController {
     }
     if (best == null) return false;
     final s = best.genome.species;
+    final taste = item == null
+        ? (food == s.favorite ? Taste.loved : Taste.liked)
+        : TameDiet.taste(s, item);
+    if (taste == Taste.refused) {
+      // La rara la huele y no la quiere: no suma ni gasta (§17.12).
+      best.body.lookTarget = me;
+      _say('${s.name} la huele y no la quiere', detail: TameDiet.hint(s));
+      return false;
+    }
     final gain = TrustRules.feed(
       best.trust,
       food,
       s.favorite,
       calmWindow: best.brain.state == BrainState.calm,
+      loved: taste == Taste.loved,
     );
     if (gain <= 0) return false;
     best.brain.state = BrainState.graze;
     best.body
       ..gesture = BodyGesture.eat
       ..lookTarget = me;
-    final fav = food == s.favorite;
+    final fav = taste == Taste.loved;
     // «¡Le encanta!» grande sobre ella (§17.10.4).
     if (fav) best.lovedUntil = _clock + 1.8;
     _introDone();
@@ -1093,6 +1109,13 @@ class CreatureController {
     if (seed == null) return;
     if (_seed != seed) _load(seed);
     _clock += dt;
+    // Lo que la montada cambia de la estamina (§4.2): su vida y su silla.
+    final ridden = party.out;
+    if (ridden != null) {
+      final b = CompanionBoosts.of(ridden);
+      game.creatureStaminaGear =
+          StaminaGear(max: b.stamina, regen: b.staminaRegen);
+    }
     if (hud.value != null && _clock > _hudUntil) hud.value = null;
     if (tameIntro.value && _clock > _introUntil) tameIntro.value = false;
     _wheelFrame(dt);
@@ -1807,7 +1830,7 @@ class CreatureController {
       _say(
         'Códice: conoces ${l.genome.species.name}',
         detail:
-            'Le encanta: ${Codex.foodLabel(l.genome.species.favorite)} · '
+            'Le encanta: ${TameDiet.favoriteLabel(l.genome.species)} · '
             '${l.genome.species.rideable ? 'Se monta' : 'No se monta'}',
       );
       _saveNow();
@@ -2571,11 +2594,20 @@ class CreatureController {
   List<HeartTag> _heartTags() => List.of(_hearts);
 
   /// Cómo se gana su confianza (§6.1.1): en el agua no hay agacharse.
+  /// La comida: la que le gusta si ya la sabes; la rara, «su comida» (la
+  /// pista está en el Códice, §17.12).
   String _tameHint(_Live l) {
-    final wet = l.genome.species.aquatic || game.localState.rider.inWater;
+    final s = l.genome.species;
+    final wet = s.aquatic || game.localState.rider.inWater;
+    final known = codex.entry(s.number).favoriteKnown;
+    final food = known
+        ? TameDiet.favoriteLabel(s).toLowerCase()
+        : TameDiet.isRare(s)
+            ? 'su comida (pista en el Códice)'
+            : (wet ? 'pez' : 'bayas o pez');
     return wet
-        ? 'Nada despacio a su lado · pez en la mano y clic'
-        : 'Agáchate (C) cerca · bayas o pez en la mano y clic';
+        ? 'Nada despacio a su lado · $food en la mano y clic'
+        : 'Agáchate (C) cerca · $food en la mano y clic';
   }
 
   void _say(String line, {String? detail}) {

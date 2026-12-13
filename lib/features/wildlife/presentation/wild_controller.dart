@@ -38,6 +38,7 @@ import '../domain/game_animals.dart';
 import '../domain/pond_life.dart' show WaterGround;
 import '../domain/surface_cells.dart';
 import '../domain/wild_spawner.dart';
+import '../../mount/domain/mount_stamina.dart';
 import 'wild_ambient.dart';
 import 'wild_view.dart';
 
@@ -161,7 +162,7 @@ class WildController {
   /// Dar comida a una criatura salvaje cerca (fase 5,
   /// `CreatureController.offerFood`): devuelve true si alguna la comió.
   /// Lo conecta la página.
-  bool Function(Food food)? offerToCreature;
+  bool Function(Food food, String item)? offerToCreature;
 
   final WildState state = WildState();
   final MealBuffs buffs = MealBuffs();
@@ -421,6 +422,8 @@ class WildController {
           camp.say(_effectLine(e.kind, e.amount * Dishes.factor(grade)));
         }
         if (!riding) game.companionAte?.call();
+        // Un bocado recarga la estamina de la montura (§4.2).
+        if (riding) game.mountStamina.eat();
         return true;
       }
       if (def.player.isEmpty) {
@@ -435,12 +438,35 @@ class WildController {
       }
       return true;
     }
-    // Pez crudo o bayas: si hay una criatura salvaje cerca, se le da.
+    // Pez, bayas o cosecha: si hay una criatura salvaje cerca, se le da.
     final food = FoodClick.of(hand.id);
-    if (food != null && (offerToCreature?.call(food) ?? false)) {
+    if (food != null && (offerToCreature?.call(food, hand.id) ?? false)) {
       camp.spend({hand.id: 1});
       return true;
     }
+    // Montado y sin salvaje a tiro: un bocado para tu montura (§4.2).
+    if (food != null &&
+        (game.localState.mounted || game.onCreature) &&
+        !_mountAteRecently()) {
+      camp.spend({hand.id: 1});
+      game.mountStamina.eat();
+      final name = game.onCreature
+          ? (game.companionName ?? 'Tu montura')
+          : 'Tu ave';
+      camp.say('$name come ${Items.of(hand.id).name.toLowerCase()}  ·  '
+          'estamina +${MountStamina.bite.round()}');
+      return true;
+    }
+    return false;
+  }
+
+  double _mountAteAt = -1e9;
+
+  /// Un bocado por segundo a la montura (no se vacía el bolsillo con un
+  /// clic sostenido).
+  bool _mountAteRecently() {
+    if (_clock - _mountAteAt < 1) return true;
+    _mountAteAt = _clock;
     return false;
   }
 

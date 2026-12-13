@@ -14,7 +14,6 @@ class Companion {
     required this.genome,
     required this.name,
     this.level = 1,
-    this.satiety = 100,
     this.xp = 0,
     this.age,
     this.hatched = false,
@@ -94,9 +93,6 @@ class Companion {
   String name;
   int level;
 
-  /// Saciedad de montura (0–100, §4.3 del paraguas).
-  double satiety;
-
   /// Experiencia de pelea (`combate.md` §6.4): sube de nivel con 20 ×
   /// nivel.
   int xp;
@@ -165,7 +161,6 @@ class Companion {
     's': genome.seed,
     'name': name,
     'lv': level,
-    'sat': satiety,
     'xp': xp,
     'age': ?age,
     if (hatched) 'h': 1,
@@ -186,7 +181,8 @@ class Companion {
       ),
       name: j['name'] as String? ?? '',
       level: (j['lv'] as num?)?.toInt() ?? 1,
-      satiety: (j['sat'] as num?)?.toDouble() ?? 100,
+      // 'sat' (saciedad) de partidas viejas se ignora: las monturas ya no
+      // tienen hambre (`loop_criaturas.md` §4.3).
       xp: (j['xp'] as num?)?.toInt() ?? 0,
       age: age,
       hatched: hatched,
@@ -222,9 +218,6 @@ abstract final class BondRules {
   /// +1 cada 2 min afuera o montada.
   static const perSecondOut = 1 / 120;
 
-  /// Saciedad que repone la comida.
-  static const favoriteSatiety = 30.0, otherSatiety = 15.0;
-
   /// Cada cuánto vale darle de comer (s).
   static const foodCooldown = 10.0;
 
@@ -238,10 +231,6 @@ abstract final class BondRules {
     final fav = given == c.species.favorite;
     final gain = fav ? favoriteFood : otherFood;
     _add(c, gain);
-    c.satiety = (c.satiety + (fav ? favoriteSatiety : otherSatiety)).clamp(
-      0.0,
-      100.0,
-    );
     return gain;
   }
 

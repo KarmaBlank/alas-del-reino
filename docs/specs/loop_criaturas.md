@@ -27,8 +27,8 @@ Cambios de la v2 (segundo mensaje del dueño):
   y ocurre en una **zona de pelea** que se genera en el mundo, al estilo
   *Baldur's Gate 3*: dentro todo afecta, fuera nada (§6).
 - Cómo funciona todo en **coop** (§6.6, §15).
-- El hambre es **de las monturas** y solo quita el sprint (volar, correr
-  o nadar) (§4.3).
+- ~~El hambre es de las monturas~~: quitada el 2026-12-13; la estamina
+  solo mueve el boost (§4.2–4.3).
 - **Criaturas acuáticas**, monturas que nadan, monturas terrestres que
   casi no avanzan en el agua y peleas en el agua (§4.4, §6.4, §7).
 - **Bestiario de 151 criaturas** procedurales, cada familia de una
@@ -138,37 +138,52 @@ Todo lo de esta sección vale para **cualquier montura**: aves
 - Reemplaza la progresión de alas actual (`FlightAbilities`): los niveles
   pasan a ser las etapas del ave.
 
-### 4.2 Estamina
+### 4.2 Estamina (v2, 2026-12-13, pedido y aprobado por el dueño)
 
-- Barra de **estamina** (0–100) de la montura en el HUD (arco discreto
-  alrededor de la mira, que desaparece cuando está llena).
-- El **sprint** gasta 25/s: impulso al volar, galope al correr, nado
-  rápido al nadar. Cada **aleteo** gasta 8.
-- Se recupera sin sprint (6/s), parada o posada (20/s) y, las aves,
-  dentro de una corriente térmica (15/s).
-- **Sin estamina**: no hay sprint ni aleteo. El ave **solo planea**; la
-  terrestre trota; la acuática nada despacio. Velocidad de crucero al
-  80 %. Se ve cansada (aleteo más lento, cabeza baja; sale de la
-  animación procedural, no de una pose fija). Se recupera sola: nunca se
-  cae ni se pierde.
-- Valores iniciales; se afinan jugando. Pichón: 100; joven: 140; adulta:
-  180.
+Reemplaza la versión de la fase 1 (crucero al 80 %, aleteo que gasta,
+recuperación distinta posada o en térmica), que nunca se programó.
 
-### 4.3 Hambre de las monturas
+- La estamina **solo mueve el boost de Shift** de la montura: impulso
+  al volar, galope al correr, nado rápido al nadar. Vale igual para el
+  ave y para las criaturas de tierra, agua y anfibias.
+- **Sin estamina la montura avanza a su velocidad normal**, solo que sin
+  boost. Nunca se frena por debajo de lo normal, nunca se cae ni se
+  pierde.
+- Números (`MountStamina`, dominio, a paso fijo):
+  - máxima **100** × equipo × (1 + comida);
+  - el boost gasta **25/s** × equipo, solo mientras de verdad avanza
+    (volando siempre; en tierra o agua, con dirección puesta);
+  - se recarga sola a **14/s** × equipo × (1 + comida), **0,6 s** después
+    de soltar Shift;
+  - al vaciarse, el boost vuelve recién con **20** (sin tartamudeo de
+    Shift a medio llenar).
+  - Equipo: el amuleto de aliento da máxima ×1,2 y la silla del ave
+    gasta ×0,85; la silla de cuero de la criatura, máxima ×1,15, y su
+    stat de vida la sube como dice `criaturas.md` §17.6; la silla de
+    juncos y el amuleto de brío recargan ×1,25.
+- **Comida** (`pesca_y_cocina.md` §6.5): con el efecto «estamina +N %»
+  de un plato, la máxima y la recarga suben N % mientras dure. Un
+  **bocado** (cualquier comida que la montura come: bayas, pez, cosecha
+  o plato) recarga de golpe **30**. Al terminar el efecto la máxima
+  vuelve sola; si sobraba, baja con un fundido de 1 s.
+- **Barra**: arco a la **derecha de la mira** (la vida va a la
+  izquierda), visible **mientras montas** (con fundido al montar y al
+  bajar). Algo más ancho que el de la vida (84 px, con borde oscuro
+  suave): montado, la cabeza de la montura queda detrás de la mira. Verde salvia; con el efecto de comida se dibuja dorado y el
+  arco se alarga en proporción a la máxima (hasta +50 %). Vacía y
+  recargando, parpadea suave hasta llegar a 20.
+- La estamina es de quien monta (cada jugador la suya, local): no viaja
+  en el coop.
 
-- Cada montura tiene **saciedad** (0–100). **Solo baja mientras la
-  usas** montada (4 por minuto; 8 por minuto en sprint). Las que no usas
-  no tienen hambre.
-- **Con hambre** (< 20): **no hay sprint**, ni volando, ni corriendo, ni
-  nadando, y el crucero baja al 80 % (no se suma con la falta de
-  estamina: el tope es 80 %). Un ícono de comida parpadea suave en el HUD
-  y la montura lo «pide» (gira la cabeza hacia el jugador).
-- **Nunca** hay daño ni muerte por hambre. La solución también puede ser
-  cambiar de montura (§5.1).
-- Comida: bayas (arbustos), frutas (árboles), peces (§11), semillas,
-  platos de la fogata. Cada comida da saciedad distinta; la favorita de
-  su especie da más y algo de estamina. Se da desde el inventario (F
-  cerca) o se lanza.
+### 4.3 Hambre de las monturas: **quitada** (2026-12-13)
+
+- Las monturas **no tienen hambre** ni saciedad (decisión del dueño). La
+  comida sirve para la estamina (§4.2), para domar (`criaturas.md`
+  §17.12) y para pelear.
+- El amuleto de saciedad pasa a ser el **amuleto de brío** (mismo
+  objeto guardado): la estamina se recarga 25 % más rápido. La silla de
+  juncos de las criaturas, igual.
+- Las partidas viejas que guardaban la saciedad la ignoran al cargar.
 
 ### 4.4 Agua
 

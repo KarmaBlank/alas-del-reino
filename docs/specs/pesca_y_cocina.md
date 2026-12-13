@@ -938,8 +938,8 @@ lugar para **una** cosa: un palo o la olla.
     - escala el impulso y la punta del ave (`boostScale`, `topSpeedScale`);
     - escala el nado con impulso;
     - solo mientras se va montado.
-  - **Estamina**: `CreatureMeals.mountStaminaBonus` deja listo el +N % para el Shift de la montura.
-    - Hoy no hay estamina de montura: la conectan las criaturas.
+  - **Estamina**: `CreatureMeals.mountStaminaBonus` sube N % la máxima y la recarga del Shift de la montura (`MountStamina`, `loop_criaturas.md` §4.2).
+    - Darle un plato a la montura también recarga 30 de golpe (bocado).
     - Sin estamina, la montura anda a la rapidez normal.
   - **Fuerza / aguante** en combate (`FightMeal`):
     - el golpe de la criatura × (1 + fuerza);

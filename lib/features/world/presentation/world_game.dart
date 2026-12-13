@@ -18,6 +18,7 @@ import '../../flight/domain/flight_state.dart';
 import '../../mount/domain/bird.dart';
 import '../../mount/domain/bird_genome.dart';
 import '../../mount/domain/ride.dart';
+import '../../mount/domain/mount_stamina.dart';
 import '../../mount/presentation/bird_model.dart';
 import '../../player/domain/health.dart';
 import '../../player/domain/crouch.dart';
@@ -461,6 +462,18 @@ class WorldGame {
   /// estamina de las monturas, también.
   final CreatureMeals creatureMeals = CreatureMeals();
 
+  /// La estamina de la montura (`loop_criaturas.md` §4.2): solo mueve el
+  /// boost de Shift; sin ella se va a la velocidad normal.
+  final MountStamina mountStamina = MountStamina();
+
+  /// Lo que el equipo cambia de la estamina: el del ave lo pone la
+  /// construcción; el de la criatura montada, las criaturas.
+  StaminaGear birdStaminaGear = StaminaGear.none;
+  StaminaGear creatureStaminaGear = StaminaGear.none;
+
+  /// Para el arco de la derecha de la mira (null: no se monta).
+  final ValueNotifier<MountStaminaHud?> mountStaminaHud = ValueNotifier(null);
+
   /// Dónde está tu compañera de afuera (null: no hay o la montas) y su
   /// nombre; lo pone la fase de criaturas cada cuadro. [companionAte] la
   /// hace comer (gesto) cuando le das un plato.
@@ -687,6 +700,40 @@ class WorldGame {
 
   /// Ctrl (o LT): esquivar en el siguiente paso de la física.
   bool _dodgeLatch = false;
+
+  /// Un paso de la estamina de la montura. Devuelve el boost que vale.
+  bool _stepMountStamina(double dt, FlightInput input, vm.Vector3? walk) {
+    final riding = _sim.mounted || _onCreature;
+    if (!riding) return input.boost;
+    final body = _sim.active;
+    final moving = walk != null
+        ? walk.length2 > 0.04
+        : (!body.isGrounded || input.pitch.abs() > 0.1);
+    final ok = mountStamina.step(
+      dt,
+      wantsBoost: input.boost && moving,
+      mealBonus: creatureMeals.mountStaminaBonus,
+      gear: _onCreature ? creatureStaminaGear : birdStaminaGear,
+    );
+    return input.boost && (ok || !moving);
+  }
+
+  void _publishMountStamina() {
+    final riding = _sim.mounted || _onCreature;
+    if (!riding) {
+      if (mountStaminaHud.value != null) mountStaminaHud.value = null;
+      return;
+    }
+    final s = mountStamina;
+    // Redondeado: el arco se redibuja solo si cambia a la vista.
+    final hud = MountStaminaHud(
+      fraction: (s.fraction * 200).round() / 200,
+      arcScale: (s.arcScale * 100).round() / 100,
+      buffed: creatureMeals.mountStaminaBonus > 0,
+      exhausted: s.exhausted,
+    );
+    if (hud != mountStaminaHud.value) mountStaminaHud.value = hud;
+  }
 
   /// La vida del jugador (`loop_criaturas.md` §14.1).
   final Health health = Health();
@@ -1847,9 +1894,13 @@ class WorldGame {
               distance: at.distanceTo(_cameraPosition), pan: _panTo(at)));
         }
         _ride.aimed = _interactAimed || birdDemo;
+        // El boost montado gasta estamina; sin ella, no hay boost y la
+        // montura va a su velocidad normal (§4.2).
+        final boost = _stepMountStamina(_clock.step, input, walk);
         _ride.step(
           _sim,
           input.copyWith(
+            boost: boost,
             walk: walk,
             action: input.action || _actionLatch,
             interact: _interactLatch,
@@ -1873,6 +1924,7 @@ class WorldGame {
         _stepHealth(_clock.step);
       }
       _stepDeath(step);
+      _publishMountStamina();
       _view.setLerp(_simPrev, _sim, _clock.alpha);
       _lap('fisica');
       final rider = _view.rider;

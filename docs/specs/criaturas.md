@@ -2641,6 +2641,56 @@ vean**. Todo con los tokens y componentes de `ui.md` (R1–R11).
   tiro; la montura la come solo si no hay ninguna (antes, como la
   montura siempre está a < 3 u del jinete, se la comía ella).
 
+### 17.12 Domar con su comida (2026-12-13, pedido y aprobado por el dueño)
+
+Regla del juego: inmersivo y cozy. Se doma **con la comida en la mano**,
+acercándote despacio (agachado suma, §6.1), con el clic de §17.10.4:
+nada de menú.
+
+- **Qué comida es cada cosa** (`TameDiet.foodOf`):
+  - bayas: baya, arándano de sombra, frutilla de rocío;
+  - frutas y verduras: calabaza del sendero, nabo del claro, papa de
+    piedra, cebolla de cobre;
+  - semillas y granos: trigo dorado (las semillas para sembrar **no**:
+    en la mano siembran);
+  - hongos: trufa, seta del reloj;
+  - hojas tiernas (lo que piden las de algas): helecho dulce;
+  - néctar (lo que piden las de miel): flor de cristal, flor rúnica,
+    rosa del Reloj Quieto;
+  - peces: cualquier pez.
+- **Comunes**: aceptan cualquier comida; la de su tipo favorito suma 1
+  corazón (+20), otra +5 (§17.2).
+- **Raras** (13 especies, tabla de abajo): piden **un cultivo o un pez
+  raro concreto**. Esa comida suma +20 (y ×4 en su ventana de calma,
+  como siempre). Cualquier otra la **huele y no la quiere**: no suma
+  nada, no se gasta y no cuenta los 10 s; avisa «La huele y no la
+  quiere» con la pista.
+- **Pista en el Códice**: apenas la **viste** (antes de conocerla), la
+  ficha dice qué le gusta en palabras del mundo («Le gustan los peces
+  dorados de los ríos»). Al conocerla o verla comer, el nombre exacto
+  («Le encanta: Carpa dorada»).
+
+| N.º | Especie | Pide | Pista |
+|---|---|---|---|
+| 2 | Fénix de cintas | frutilla de rocío | las frutas rojas que piden rocío |
+| 4 | Garuda | atún real | los peces grandes de mar abierto |
+| 15 | Nuevefaroles | trigo dorado | el grano dorado de la huerta |
+| 25 | Manta del velo | lenguado | los peces chatos de las bahías |
+| 38 | Reno de aurora | arándano de sombra | las bayas azules que crecen a la sombra |
+| 42 | Oso de escarcha | pez farol | los peces de agua fría y honda, los que brillan |
+| 68 | Caballo alado | trigo dorado | el grano dorado de la huerta |
+| 70 | Grifo | atún real | los peces grandes de mar abierto |
+| 112 | Elefante blanco | calabaza del sendero | las calabazas grandes de la huerta |
+| 116 | Nāga del templo | pez luna de río | los peces que pican de noche en los ríos |
+| 124 | Carpa-dragón | carpa dorada | los peces dorados de los ríos |
+| 130 | Qilin | flor de cristal | las flores que brillan como hielo |
+| 134 | León alado | atún real | los peces grandes de mar abierto |
+
+- Pruebas (`tame_diet_test.dart`): cada rara pide su comida (la otra no
+  suma ni gasta); las comunes aceptan su tipo con +20; ninguna semilla
+  de sembrar cuenta como comida; cada rara tiene pista y la ficha la
+  muestra antes de conocerla.
+
 ### 17.10.5 Acariciar
 
 - Con **1 ♥ o más**, a ≤ 1,5 u del borde de su cuerpo y sin que huya,

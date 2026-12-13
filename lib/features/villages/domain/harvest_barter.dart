@@ -28,8 +28,7 @@ abstract final class HarvestBarter {
       if (f.rarity == FishRarity.common) f.itemId,
   ];
 
-  /// Equipo de montura que dan (sin el de saciedad: las monturas no
-  /// tienen hambre).
+  /// Equipo de montura que dan.
   static const gear = [
     GearItems.silla,
     GearItems.alforjas,

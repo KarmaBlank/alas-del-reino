@@ -12,7 +12,7 @@ class CompanionBoosts {
     this.damageTaken = 1,
     this.speed = 1,
     this.stamina = 1,
-    this.satietyDrain = 1,
+    this.staminaRegen = 1,
     this.abilityCharge = 1,
     this.recovery = 1,
   });
@@ -32,8 +32,8 @@ class CompanionBoosts {
   /// Estamina máxima de montura.
   final double stamina;
 
-  /// Cuánto baja la saciedad.
-  final double satietyDrain;
+  /// × de la recarga de la estamina montada (silla de juncos: 1,25).
+  final double staminaRegen;
 
   /// Carga de la habilidad que sueltas (Q).
   final double abilityCharge;
@@ -63,7 +63,7 @@ class CompanionBoosts {
       damageTaken: taken,
       speed: speed,
       stamina: (1 + k * rv) * (saddle == CreatureGear.sillaCuero ? 1.15 : 1),
-      satietyDrain: saddle == CreatureGear.sillaJuncos ? 0.75 : 1,
+      staminaRegen: saddle == CreatureGear.sillaJuncos ? 1.25 : 1,
       abilityCharge: (1 + k * rq) * (charm == CreatureGear.cascabel ? 1.2 : 1),
       recovery: charm == CreatureGear.semillaViva ? 2 : 1,
     );

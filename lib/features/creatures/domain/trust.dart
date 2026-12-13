@@ -214,10 +214,13 @@ abstract final class TrustRules {
     Food given,
     Food favorite, {
     bool calmWindow = false,
+    bool? loved,
   }) {
     if (s._foodCooldown > 0) return 0;
+    // [loved]: la comida que pide (`TameDiet.taste`, §17.12); si no, la
+    // del tipo favorito.
     final gain =
-        (given == favorite ? favoriteGain : otherFoodGain) *
+        ((loved ?? given == favorite) ? favoriteGain : otherFoodGain) *
         (calmWindow ? 4 : 1);
     _add(s, gain);
     s._foodCooldown = foodCooldown;

@@ -1,6 +1,5 @@
-import '../../fishing/domain/fish_catalog.dart';
-import '../../inventory/domain/item_catalog.dart';
 import 'creature_family.dart';
+import 'tame_diet.dart';
 import 'trust.dart';
 
 /// Dar de comer con el clic (`criaturas.md` §17.10.4): con bayas o pez en
@@ -11,13 +10,9 @@ abstract final class FoodClick {
   /// y más cerca que la salvaje (§17.4).
   static const companionReach = 3.0;
 
-  /// La comida que se le puede dar a una criatura con [held] en la mano.
-  static Food? of(String? held) {
-    if (held == null) return null;
-    if (held == Items.baya) return Food.berries;
-    if (FishCatalog.isFish(held)) return Food.fish;
-    return null;
-  }
+  /// La comida que se le puede dar a una criatura con [held] en la mano
+  /// (bayas, peces, cosecha: `TameDiet.foodOf`, §17.12).
+  static Food? of(String? held) => TameDiet.foodOf(held);
 
   /// Si el clic es para dar de comer y no de la pelea: comida en la mano
   /// y sin pelea en curso ([inFight]). Montado o nadando da igual.

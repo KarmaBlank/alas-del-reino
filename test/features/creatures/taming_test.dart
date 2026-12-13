@@ -110,9 +110,8 @@ void main() {
     });
 
     test('comida, pelea y tiempo suben el vínculo; nunca pasa de 100', () {
-      final c = pal(rideable, bond: 60)..satiety = 10;
+      final c = pal(rideable, bond: 60);
       expect(BondRules.feed(c, rideable.favorite), BondRules.favoriteFood);
-      expect(c.satiety, 40);
       expect(BondRules.feed(c, rideable.favorite, sinceLast: 2), 0);
       c.gainXp(10);
       expect(c.bond, closeTo(60 + 4 + 3, 1e-9));

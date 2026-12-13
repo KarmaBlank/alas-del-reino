@@ -21,6 +21,7 @@ import '../../colossi/presentation/titan_panel.dart';
 import '../../../app/app_version.dart';
 import '../../coop/presentation/coop_controller.dart';
 import '../../mount/domain/bird_genome.dart';
+import '../../mount/domain/mount_stamina.dart';
 import '../../mount/domain/ride.dart' show BirdStatus;
 import '../../coop/presentation/coop_panels.dart';
 import '../../map/domain/map_marks.dart';
@@ -66,6 +67,7 @@ import '../../combat/presentation/combat_controller.dart';
 import '../../combat/presentation/comida_clic_photo.dart';
 import '../../camp/presentation/semillas_photo.dart';
 import '../../player/presentation/caida_photo.dart';
+import '../../creatures/presentation/monturas_photo.dart';
 import '../../player/presentation/mano_photo.dart';
 import '../../combat/presentation/combat_hud.dart';
 import '../../villages/presentation/village_controller.dart';
@@ -405,6 +407,7 @@ class _WorldPageState extends State<WorldPage> {
       ComidaClicPhoto.on != null ||
       ManoPhoto.on != null ||
       CaidaPhoto.on != null ||
+      MonturasPhoto.on != null ||
       SemillasPhoto.on != null ||
       PiedraPhoto.dir != null ||
       FloraPhoto.dir != null ||
@@ -1672,6 +1675,14 @@ class _WorldPageState extends State<WorldPage> {
                   child: _HealthArc(fraction: _game.healthFraction),
                 ),
               ),
+            // Estamina de la montura a la derecha de la mira, mientras se
+            // monta (`loop_criaturas.md` §4.2).
+            if (mode == ViewMode.flight)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: _StaminaArc(hud: _game.mountStaminaHud),
+                ),
+              ),
             // Blanco al quedarse sin vida y reaparecer.
             Positioned.fill(
               child: IgnorePointer(
@@ -2617,6 +2628,112 @@ class _ArcPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_ArcPainter old) => old.fraction != fraction;
+}
+
+/// El arco de la estamina de la montura (§4.2): a la derecha de la mira,
+/// visible mientras se monta; dorado y más largo con comida; vacío,
+/// parpadea suave.
+class _StaminaArc extends StatefulWidget {
+  const _StaminaArc({required this.hud});
+
+  final ValueListenable<MountStaminaHud?> hud;
+
+  @override
+  State<_StaminaArc> createState() => _StaminaArcState();
+}
+
+class _StaminaArcState extends State<_StaminaArc>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _blink = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 900),
+  );
+
+  /// El último que se vio, para seguir dibujándolo mientras se desvanece.
+  MountStaminaHud _last = const MountStaminaHud(
+      fraction: 1, arcScale: 1, buffed: false, exhausted: false);
+
+  @override
+  void dispose() {
+    _blink.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return RepaintBoundary(
+      child: ValueListenableBuilder<MountStaminaHud?>(
+        valueListenable: widget.hud,
+        builder: (context, h, _) {
+          if (h != null) _last = h;
+          final blink = h != null && h.exhausted;
+          if (blink && !_blink.isAnimating) {
+            _blink.repeat(reverse: true);
+          } else if (!blink && _blink.isAnimating) {
+            _blink.stop();
+            _blink.value = 0;
+          }
+          return AnimatedOpacity(
+            opacity: h == null ? 0 : 1,
+            duration: const Duration(milliseconds: 500),
+            child: Center(
+              child: AnimatedBuilder(
+                animation: _blink,
+                builder: (context, _) => CustomPaint(
+                  // Más ancho que la vida: montado, la cabeza de la montura
+                  // queda detrás de la mira y el arco chico se perdía.
+                  size: const Size(84, 84),
+                  painter: _StaminaPainter(_last, 1 - 0.6 * _blink.value),
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _StaminaPainter extends CustomPainter {
+  _StaminaPainter(this.hud, this.alpha);
+
+  final MountStaminaHud hud;
+  final double alpha;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    // Del lado derecho, centrado a la altura de la mira; se llena de abajo
+    // hacia arriba, como la vida a la izquierda.
+    final sweep = math.pi * 0.8 * hud.arcScale;
+    final bottom = sweep / 2;
+    // Borde oscuro suave: se lee sobre el pasto claro y el cielo.
+    final edge = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 7
+      ..strokeCap = StrokeCap.round
+      ..color = const Color(0x40202818);
+    canvas.drawArc(rect, bottom, -sweep, false, edge);
+    final back = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 4
+      ..strokeCap = StrokeCap.round
+      ..color = const Color(0x66FFFFFF);
+    canvas.drawArc(rect, bottom, -sweep, false, back);
+    final base = hud.buffed ? const Color(0xFFF2C14E) : const Color(0xFF9ED68F);
+    final fill = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = hud.buffed ? 5 : 4
+      ..strokeCap = StrokeCap.round
+      ..color = base.withValues(alpha: alpha.clamp(0.0, 1.0));
+    if (hud.fraction > 0) {
+      canvas.drawArc(rect, bottom, -sweep * hud.fraction, false, fill);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_StaminaPainter old) =>
+      old.hud != hud || old.alpha != alpha;
 }
 
 /// La estación de la cola como la conoce la granja (la mesa de cantero no
