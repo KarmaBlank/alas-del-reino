@@ -60,6 +60,15 @@ class HeartRow extends StatelessWidget {
             size: Size(s * Hearts.max + gap * (Hearts.max - 1), s * 1.8),
             painter: _HeartsPainter(tag, s, gap),
           ),
+          // Si se monta, chico y debajo (§19.4).
+          if (tag.ride case final ride?)
+            Text(
+              ride,
+              style: UiText.detail(
+                k,
+                color: UiColors.onWorld,
+              ).copyWith(shadows: UiShadows.text),
+            ),
         ],
       ),
     );
@@ -167,8 +176,7 @@ class TameIntroCard extends StatelessWidget {
                 SizedBox(height: UiSpace.sm * k),
                 const UiKeyHint(
                   keyLabel: 'Clic',
-                  action:
-                      'Con bayas o un pez en la mano, cerca, se lo das (lo que le encanta sale en el Códice, J)',
+                  action: 'Con bayas o un pez en la mano, cerca, se lo das (lo que le encanta sale en el Códice, J)',
                 ),
                 SizedBox(height: UiSpace.sm * k),
                 const UiKeyHint(

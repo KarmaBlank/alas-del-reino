@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:vector_math/vector_math.dart';
 
 import '../../../../core/math/head_aim.dart';
+import '../body_fit.dart';
 import '../creature_family.dart';
 import '../creature_genome.dart';
 import 'leg_ik.dart';
@@ -67,16 +68,22 @@ class CreatureBody {
     if (reduced) n = math.max(3, (n + 1) ~/ 2);
     final radii = _resample(genome.spineRadii(), n);
     final segLen = genome.spineLength / math.max(1, n - 1);
+    // Con patas, la columna entera (cuello incluido) dobla a lo más
+    // [legBodyBend] (§4.2.1): nunca se enrosca, tenga los eslabones que
+    // tenga. Las serpientes se pueden enroscar; peces, mantas y pulpos
+    // doblan a lo más lo mismo que una con patas (§19.3).
+    final totalBend = _legged || sp.plan != BodyPlan.serpent
+        ? legBodyBend
+        : math.pi;
+    // Con muchos eslabones, la columna se endurece (§19.3).
+    final stiff = math.max(1.0, (n - 1) / 5);
     spine = VerletChain(
       segmentLengths: List.filled(n - 1, segLen),
       radii: radii,
-      maxBend: _isSwimmer ? 0.5 : 0.45,
-      // Con patas, la columna entera (cuello incluido) dobla a lo más
-      // [legBodyBend] (§4.2.1): nunca se enrosca, tenga los eslabones que
-      // tenga. Sin patas (serpientes, peces), libre.
-      maxTotalBend: _legged ? legBodyBend : math.pi,
+      maxBend: linkBend(n, totalBend, _isSwimmer ? 0.5 : 0.45),
+      maxTotalBend: totalBend,
       drag: 0.08,
-      straighten: _isSwimmer ? 0.05 : 0.12,
+      straighten: (_isSwimmer ? 0.05 : 0.12) * stiff,
       buoyancy: _isSwimmer ? 1.0 : 2.0,
     );
     _standHeight = _legged ? genome.legLength * 0.85 : radii[n ~/ 2];
@@ -132,10 +139,24 @@ class CreatureBody {
       );
       // Hombros detrás de la cabeza y el cuello (§4.3.1): antes iban a un
       // eslabón fijo (el 25 % de la columna) y quedaban pegados al anca.
-      final front = legs == 4
-          ? shoulderAt(genome, n, radii[0] * 1.15 * genome.headScale)
+      // La bípeda, con la cadera bajo el centro de masa (§19.2).
+      final hind = legs == 2
+          ? BodyFit.bipedHips(radii)
           : (n - 1).toDouble();
-      final hind = (n - 1).toDouble();
+      // Los hombros, con el centro de masa entre ellos y la cadera
+      // (§19.2): si queda encima de los hombros, van más adelante.
+      final headR = radii[0] * 1.15 * genome.headScale;
+      final len = genome.spineLength;
+      final front = legs == 4
+          ? BodyFit.shouldersFor(
+              shoulderAt(genome, n, headR),
+              BodyFit.massCenter(radii),
+              hind,
+              minFront: len <= 0
+                  ? 0
+                  : math.min(headR * 1.2, len * 0.42) / len * (n - 1),
+            )
+          : hind;
       final chest = legs == 4 ? _widest(radii, 0, n ~/ 2 + 1) : radii.last;
       final haunch = _widest(radii, n ~/ 2, n);
       for (var l = 0; l < legs; l++) {
@@ -737,6 +758,67 @@ class CreatureBody {
   /// Lo más que dobla la columna de una con patas, de la cabeza a la
   /// cadera (rad, §4.2.1): ~100°.
   static const legBodyBend = 100 * math.pi / 180;
+
+  /// Topes de la cabeza al dibujarla (§19.3): contra su cuello (con
+  /// patas, serpientes, peces y mantas) y contra la cadera (con patas,
+  /// en planta).
+  static const headToNeckLegged = 80 * math.pi / 180,
+      headToNeckSerpent = 60 * math.pi / 180,
+      headToNeckSwimmer = 40 * math.pi / 180,
+      headToHips = 110 * math.pi / 180;
+
+  /// Lo más que dobla un eslabón (rad): nunca más de 26°, y repartido
+  /// para que la columna doble poco a poco (§19.3).
+  static double linkBend(int n, double total, double cap) =>
+      math.min(cap, 1.6 * total / math.max(1, n - 1));
+
+  /// Tope de la cabeza contra el cuello de esta especie (rad).
+  late final double headToNeck = _legged
+      ? headToNeckLegged
+      : (genome.species.plan == BodyPlan.serpent
+            ? headToNeckSerpent
+            : headToNeckSwimmer);
+
+  /// Deja [look] dentro de los topes de §19.3: primero contra la cadera
+  /// (girando sobre [up]) y al final contra el cuello, que manda.
+  void _limitHead(Vector3 look, Vector3 up) {
+    final n = spine.count;
+    if (n < 2) return;
+    final p = spine.pos;
+    if (_legged && n >= 3) {
+      final k = (n - 1) * 3, m = (n - 2) * 3;
+      final hips = _tangentKeep(
+        Vector3(p[m] - p[k], p[m + 1] - p[k + 1], p[m + 2] - p[k + 2]),
+        up,
+      );
+      final flat = _tangentKeep(look, up);
+      if (hips.length2 > 1e-10 && flat.length2 > 1e-10) {
+        hips.normalize();
+        flat.normalize();
+        final yaw = math.atan2(up.dot(hips.cross(flat)), hips.dot(flat));
+        if (yaw.abs() > headToHips) {
+          _rotAbout(look, up, yaw.sign * headToHips - yaw);
+        }
+      }
+    }
+    final neck = Vector3(
+      _neckHead.x - p[3],
+      _neckHead.y - p[4],
+      _neckHead.z - p[5],
+    );
+    if (neck.length2 < 1e-10) return;
+    neck.normalize();
+    final c = look.dot(neck).clamp(-1.0, 1.0);
+    final ang = math.acos(c);
+    if (ang <= headToNeck) return;
+    var axis = neck.cross(look);
+    if (axis.length2 < 1e-10) axis = up.cross(neck);
+    if (axis.length2 < 1e-10) return;
+    axis.normalize();
+    look.setFrom(neck);
+    _rotAbout(look, axis, headToNeck);
+    look.normalize();
+  }
 
   /// Grosor del lomo en la silla (u): para abrir las piernas del jinete.
   double get saddleGirth {
@@ -1816,6 +1898,7 @@ class CreatureBody {
       ..addScaled(right0, shake)
       ..addScaled(up, -dip / math.max(1e-6, _standHeight) * 0.5);
     lookFwd.normalize();
+    _limitHead(lookFwd, up);
     final headUp = _banked(up, right0, _bank * 0.5);
     _frame(out, j++, p, lookFwd, headUp, fallbackRight: right0);
     _headP.setFrom(p);

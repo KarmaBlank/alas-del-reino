@@ -99,6 +99,7 @@ typedef HeartTag = ({
   double far,
   double loved,
   String? hint,
+  String? ride,
 });
 
 /// Un nombre flotante: dónde y qué dice; [far] de 0 (cerca) a 1 (lejos).
