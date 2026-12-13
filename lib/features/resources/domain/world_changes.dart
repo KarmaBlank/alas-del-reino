@@ -5,6 +5,7 @@ import 'package:vector_math/vector_math.dart';
 import '../../inventory/domain/item_catalog.dart';
 import 'chopping.dart';
 import 'falling_log.dart';
+import 'planted_trees.dart';
 import 'resource_nodes.dart';
 
 /// Un árbol derribado: lo que queda (tocón) y lo que hace falta para el
@@ -111,6 +112,9 @@ class WorldChanges implements NodeStateView {
   final Map<int, DropRecord> drops = {};
   final Map<int, PlacedRecord> placed = {};
 
+  /// Árboles de semilla (§5.16), por id ([PlantedIds]).
+  final Map<int, PlantedTree> planted = {};
+
   /// El próximo id para troncos, sueltos y piezas (lo usa el anfitrión).
   int nextId = 1;
 
@@ -197,8 +201,11 @@ class WorldChanges implements NodeStateView {
     return t == null || worldTime - t >= ChopTuning.smallRegrow;
   }
 
-  /// Se puede golpear el árbol [id] (está, o creció más de la mitad).
+  /// Se puede golpear el árbol [id] (está, o creció más de la mitad). Un
+  /// plantado, solo de adulto (§5.16).
   bool treeStanding(int id, double worldTime) {
+    final t = planted[id];
+    if (t != null && !t.isAdult(worldTime)) return false;
     final p = presenceOf(id, worldTime);
     return p.show == NodeShow.present ||
         (p.show == NodeShow.growing && p.growth > 0.5);
@@ -328,6 +335,20 @@ class WorldChanges implements NodeStateView {
       case 'desarmado':
         final p = placed.remove(_int(c['i']));
         if (p != null && c['j'] == me) gain(c['o']);
+      case 'plantado':
+        final t = PlantedTree(
+          id: _int(c['i']),
+          kind: _int(c['e']),
+          position: _v(c['p']),
+          up: _v(c['u']),
+          yaw: _d(c['g']),
+          plantedAt: now,
+          author: (c['j'] as String?) ?? '',
+        );
+        planted[t.id] = t;
+        _bump(t.id - PlantedIds.base);
+      case 'arbolRegado':
+        planted[_int(c['i'])]?.water(now);
     }
     // Lo que se suelta junto con otro cambio (la copa al caer, la madera
     // de un tronco, el tocón roto).
@@ -438,6 +459,7 @@ class WorldChanges implements NodeStateView {
               'j': p.author,
             },
         ],
+        'plantados': [for (final t in planted.values) t.toJson()],
       };
 
   void loadJson(Map<String, Object?> m) {
@@ -450,6 +472,7 @@ class WorldChanges implements NodeStateView {
     logs.clear();
     drops.clear();
     placed.clear();
+    planted.clear();
     seq = _int(m['seq']);
     nextId = math.max(1, _int(m['next']));
     for (final e in ((m['golpes'] as Map?) ?? const {}).entries) {
@@ -515,6 +538,11 @@ class WorldChanges implements NodeStateView {
       placed[id] = PlacedRecord(id, r['o'] as String, _v(r['p']), _v(r['u']),
           _d(r['g']), (r['j'] as String?) ?? '');
       _bump(id);
+    }
+    for (final t in (m['plantados'] as List?) ?? const []) {
+      final p = PlantedTree.fromJson((t as Map).cast());
+      planted[p.id] = p;
+      _bump(p.id - PlantedIds.base);
     }
     revision++;
   }

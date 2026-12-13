@@ -4,6 +4,7 @@ import 'package:vector_math/vector_math.dart';
 
 import '../../inventory/domain/item_catalog.dart';
 import 'chopping.dart';
+import 'planted_trees.dart';
 import 'resource_nodes.dart';
 import 'world_changes.dart';
 
@@ -75,6 +76,13 @@ class WorldAuthority {
         _hitNode(req, now, who, emit);
       case 'tomar':
         _take(req, now, who, emit);
+      case 'plantar':
+        _plant(req, who, emit);
+      case 'regarArbol':
+        final t = world.planted[_int(req['i'])];
+        if (t != null && !t.isAdult(now)) {
+          emit({'k': 'arbolRegado', 'i': t.id});
+        }
       case 'golpeTronco':
         _hitLog(req, now, emit);
       case 'quemar':
@@ -222,6 +230,11 @@ class WorldAuthority {
     final center = base + up * (cut + length / 2);
     final crown = base + fall * (height * 0.7) + up * 0.1;
     final y = Yields.crown(rollOf(id, 1), pine);
+    // Semillas de su especie, a veces (§5.16); cambia con cada caída.
+    final seed = TreeSeeds.itemOf(TreeSeeds.kindOfNode(_int(node['sp'])));
+    final seeds = seed == null
+        ? 0
+        : TreeSeeds.onFell(rollOf(id, 11 + (now * 10).round()));
     emit({
       'k': 'caida',
       'n': id,
@@ -240,6 +253,7 @@ class WorldAuthority {
         _drop(Items.hoja, y.leaves, crown),
         _drop(Items.palo, y.sticks, crown + fall * 0.4),
         if (y.resin > 0) _drop(Items.resina, y.resin, crown - fall * 0.4),
+        if (seeds > 0) _drop(seed!, seeds, crown + fall * 0.2),
       ],
     });
   }
@@ -306,7 +320,42 @@ class WorldAuthority {
       _ => const {},
     };
     if (items.isEmpty) return;
+    // Una rama bajo la copa de un árbol: a veces, también su semilla
+    // (§5.16). `bajo`: la especie del árbol (la de `ResourceNode`).
+    final under = req['bajo'];
+    if (kind == NodeKind.branch && under is num) {
+      final seed = TreeSeeds.itemOf(TreeSeeds.kindOfNode(under.toInt()));
+      if (seed != null &&
+          TreeSeeds.underCrown(rollOf(id, 13 + (now / ChopTuning.day).floor()))) {
+        items[seed] = 1;
+      }
+    }
     emit({'k': 'tomado', 'n': id, 'j': who, 'o': items});
+  }
+
+  /// Plantar una semilla de árbol (§5.16).
+  void _plant(Map<String, Object?> req, String who,
+      void Function(Map<String, Object?>) emit) {
+    final kind = TreeSeeds.speciesOf(req['o'] as String?);
+    if (kind == null) return;
+    if (world.planted.length >= PlantTuning.maxPerWorld) return;
+    final p = vecFromJson(req['p']);
+    for (final t in world.planted.values) {
+      if (t.position.distanceTo(p) < PlantTuning.minGap) return;
+    }
+    for (final o in world.placed.values) {
+      if (o.position.distanceTo(p) < PlantTuning.minGap) return;
+    }
+    emit({
+      'k': 'plantado',
+      'i': PlantedIds.of(_newId()),
+      'e': kind,
+      'o': req['o'],
+      'p': req['p'],
+      'u': req['u'],
+      'g': req['g'],
+      'j': who,
+    });
   }
 
   /// Lo que suelta un arbusto al sacudirlo (§5.7): 1–2 palos (2–3 el de

@@ -20,6 +20,7 @@ import '../../resources/domain/glow_lights.dart';
 import '../../resources/domain/night_glow.dart';
 import '../../resources/domain/notch_voxels.dart';
 import '../../resources/domain/pickup_feedback.dart';
+import '../../resources/domain/planted_trees.dart';
 import '../../resources/domain/resource_nodes.dart';
 import '../../resources/domain/world_authority.dart';
 import '../../resources/domain/world_changes.dart';
@@ -190,6 +191,7 @@ class CampView {
     _fires = _Layer(_geo(ResourceMeshes.campfire()), _lit, shadow: true);
     _beds = _Layer(_geo(ResourceMeshes.bed()), _lit, shadow: true);
     _traps = _Layer(_geo(ResourceMeshes.trap()), _lit);
+    _sprouts = _Layer(_geo(ResourceMeshes.sprout()), _lit);
     final poolMat = UnlitMaterial()
       ..alphaMode = AlphaMode.blend
       ..baseColorFactor = vm.Vector4(1, 1, 1, 1);
@@ -210,6 +212,7 @@ class CampView {
       _fires,
       _beds,
       _traps,
+      _sprouts,
       _pools,
     ]) {
       root.add(l.node);
@@ -230,6 +233,24 @@ class CampView {
   late final PhysicallyBasedMaterial _lit;
   late final Map<NodeKind, _Layer> _small;
   late final _Layer _logs, _notches, _voxels, _fires, _beds, _traps, _pools;
+
+  /// Los brotes de los árboles plantados (`recursos.md` §5.16).
+  late final _Layer _sprouts;
+
+  /// Deja dibujados exactamente estos brotes (id → matriz, con su tamaño
+  /// ya puesto): los que siguen solo se mueven.
+  void syncSprouts(Map<int, vm.Matrix4> want) {
+    for (final id in _sprouts.ids.toList()) {
+      if (!want.containsKey(id)) _sprouts.remove(id);
+    }
+    want.forEach((id, m) {
+      if (_sprouts.has(id)) {
+        _sprouts.move(id, m);
+      } else {
+        _sprouts.add(id, m);
+      }
+    });
+  }
   final Map<String, _Layer> _drops = {};
   final Map<int, String> _dropItem = {};
 
@@ -1431,7 +1452,9 @@ class CampView {
       if (_ghost != null) root.remove(_ghost!);
       final mesh = type == Items.fogata
           ? ResourceMeshes.campfire()
-          : ResourceMeshes.bed();
+          : TreeSeeds.speciesOf(type) != null
+              ? ResourceMeshes.sprout()
+              : ResourceMeshes.bed();
       _ghost = Node(
           name: 'fantasma',
           mesh: Mesh(_geo(mesh), ok ? _ghostGood : _ghostBad))
@@ -1443,7 +1466,10 @@ class CampView {
     }
     _ghost!
       ..position = at
-      ..rotation = _orient(up, yaw);
+      ..rotation = _orient(up, yaw)
+      ..scale = vm.Vector3.all(TreeSeeds.speciesOf(type) != null
+          ? ResourceMeshes.sproutScale
+          : 1);
   }
 
   // ── Cuadro ─────────────────────────────────────────────────────────

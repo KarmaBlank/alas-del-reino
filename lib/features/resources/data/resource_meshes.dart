@@ -10,6 +10,7 @@ import '../../inventory/domain/item_catalog.dart';
 import '../../liquid/domain/liquid_items.dart';
 import '../../map/domain/map_items.dart';
 import '../../mount/data/mesh_arrays.dart';
+import '../domain/planted_trees.dart';
 
 /// Mallas procedurales de la fase 3 (`recursos.md` §5–7), facetadas y con
 /// color por vértice. Todas miden en unidades del mundo (el viajero mide
@@ -444,11 +445,105 @@ abstract final class ResourceMeshes {
             brass, brassDark);
       case Items.baya:
         heldBerries(m);
+      case _ when TreeSeeds.speciesOf(id) != null:
+        heldSeed(m, TreeSeeds.speciesOf(id)!);
       default:
         final fish = FishCatalog.byItem(id);
         if (fish == null) return null;
         heldFish(m, fish.color);
     }
+    return m;
+  }
+
+  /// Una semilla de árbol en la mano (`recursos.md` §5.16), con «arriba»
+  /// en −Y como lo empuñado: bellota con su capuchón, piña con escamas,
+  /// sámara o amento alargados, nuez redonda. [kind]: especie
+  /// (`PlantKind`).
+  static void heldSeed(MeshArrays m, int kind) {
+    final brown = Vector3(0.55, 0.36, 0.18), brownDark = Vector3(0.38, 0.24, 0.12);
+    final cap = Vector3(0.42, 0.33, 0.2), capDark = Vector3(0.3, 0.23, 0.13);
+    switch (kind) {
+      case 1: // bellota
+        _lathe(m, Vector3(0, -0.02, 0),
+            [(-1.0, 0.0), (-0.6, 0.8), (0.1, 1.0), (0.6, 0.85), (1.0, 0.0)],
+            0.014, 0.009, 0.009, brown, brownDark);
+        _lathe(m, Vector3(0, -0.008, 0),
+            [(-1.0, 0.0), (-0.4, 1.0), (0.6, 1.05), (1.0, 0.2)],
+            0.006, 0.0105, 0.0105, cap, capDark);
+        _prism(m, Vector3(0, -0.003, 0), Vector3(0, 0.004, 0), 0.0014, 4,
+            capDark, capDark);
+      case 2: // piña
+        final scale = Vector3(0.5, 0.33, 0.17), scaleDark = Vector3(0.34, 0.21, 0.1);
+        _lathe(m, Vector3(0, -0.024, 0),
+            [(-1.0, 0.0), (-0.7, 0.75), (-0.1, 1.0), (0.5, 0.8), (1.0, 0.0)],
+            0.022, 0.011, 0.011, scale, scaleDark);
+        for (var k = 0; k < 8; k++) {
+          final a = k * math.pi / 4 + (k.isEven ? 0 : 0.4);
+          final y = -0.012 - 0.003 * k;
+          final o = Vector3(math.cos(a) * 0.011, y, math.sin(a) * 0.011);
+          _prism(m, o, o * 1.35 + Vector3(0, -0.004, 0), 0.0026, 3, scale,
+              scaleDark);
+        }
+      case 3: // sámara de abedul: semilla con dos alas
+        final wing = Vector3(0.82, 0.72, 0.5), wingDark = Vector3(0.66, 0.55, 0.36);
+        _lathe(m, Vector3(0, -0.016, 0),
+            [(-1.0, 0.0), (0.0, 1.0), (1.0, 0.0)], 0.008, 0.004, 0.004,
+            brown, brownDark);
+        for (final x in [-1.0, 1.0]) {
+          final a = Vector3(0, -0.009, 0), b = Vector3(0, -0.023, 0);
+          final tip = Vector3(0.017 * x, -0.018, 0.001);
+          final top = Vector3(0.012 * x, -0.008, 0.001);
+          m.tri(a, top, tip, wing, wing, wing);
+          m.tri(a, tip, top, wingDark, wingDark, wingDark);
+          m.tri(a, tip, b, wing, wing, wing);
+          m.tri(a, b, tip, wingDark, wingDark, wingDark);
+        }
+      case 4: // amento de sauce: alargado y lanudo
+        final fluff = Vector3(0.86, 0.84, 0.66), fluffDark = Vector3(0.7, 0.68, 0.5);
+        _lathe(m, Vector3(0, -0.026, 0),
+            [(-1.0, 0.0), (-0.7, 0.85), (0.5, 1.0), (1.0, 0.0)],
+            0.024, 0.006, 0.006, fluff, fluffDark);
+        _prism(m, Vector3(0, -0.002, 0), Vector3(0, 0.004, 0), 0.0013, 4,
+            brownDark, brownDark);
+      default: // nuez del bosque
+        _lathe(m, Vector3(0, -0.016, 0),
+            [(-1.0, 0.0), (-0.5, 0.9), (0.3, 1.0), (0.8, 0.7), (1.0, 0.0)],
+            0.013, 0.011, 0.011, brown * 1.1, brownDark);
+    }
+  }
+
+  /// Brote recién plantado (`recursos.md` §5.16): tallito con dos hojas y
+  /// una más chica arriba, sobre un poco de tierra removida. Mide ~0,12 u
+  /// (se dibuja a [sproutScale]).
+  /// Tamaño al que se dibuja el brote (~0,22 u): se ve sobre el pasto.
+  static const sproutScale = 1.9;
+
+  static MeshArrays sprout() {
+    final m = MeshArrays();
+    final soil = Vector3(0.36, 0.26, 0.16), soilDark = Vector3(0.26, 0.18, 0.11);
+    final stem = Vector3(0.42, 0.6, 0.25), stemDark = Vector3(0.3, 0.44, 0.18);
+    final leaf = Vector3(0.38, 0.68, 0.26), leafDark = Vector3(0.26, 0.5, 0.18);
+    // Montoncito de tierra.
+    _lathe(m, Vector3(0, 0.004, 0), [(-1.0, 1.0), (0.0, 0.8), (1.0, 0.0)],
+        0.006, 0.045, 0.045, soil, soilDark);
+    _prism(m, Vector3(0, 0.005, 0), Vector3(0.004, 0.1, 0), 0.0035, 5, stem,
+        stemDark);
+    void blade(Vector3 base, Vector3 tip, Vector3 side) {
+      final mid = (base + tip) * 0.5;
+      final a = mid + side, b = mid - side;
+      final lift = Vector3(0, 0.006, 0);
+      m.tri(base, a + lift, tip, leaf, leaf, leaf);
+      m.tri(base, tip, a + lift, leafDark, leafDark, leafDark);
+      m.tri(base, tip, b + lift, leaf, leaf, leaf);
+      m.tri(base, b + lift, tip, leafDark, leafDark, leafDark);
+    }
+
+    final top = Vector3(0.004, 0.1, 0);
+    blade(Vector3(0.002, 0.06, 0), Vector3(0.05, 0.085, 0.01),
+        Vector3(0, 0, 0.013));
+    blade(Vector3(0.002, 0.06, 0), Vector3(-0.045, 0.08, -0.012),
+        Vector3(0, 0, 0.012));
+    blade(top, top + Vector3(0.01, 0.03, 0.02), Vector3(0.009, 0, -0.004));
     return m;
   }
 

@@ -23,6 +23,7 @@ import '../../digging/domain/dig_materials.dart';
 import '../../fishing/domain/fish_catalog.dart';
 import '../../interaction/domain/interact_target.dart';
 import '../../liquid/domain/liquid_items.dart';
+import '../../resources/domain/planted_trees.dart';
 import '../../inventory/domain/inventory.dart';
 import '../../inventory/domain/item_catalog.dart';
 import '../../mount/data/mesh_arrays.dart';
@@ -375,9 +376,14 @@ class FarmController {
     return null;
   }
 
+  /// El brote o arbolito plantado que se riega con la regadera
+  /// (`recursos.md` §5.16).
+  int? _aimSapling;
+
   void _aim() {
     _aimed = null;
     _aimWater = false;
+    _aimSapling = null;
     if (!camp.freeOnFoot || game.localState.mounted) {
       _setHint(_isBucket ? bucketHint?.call() : null);
       _view?.showCells(const [], 0);
@@ -388,6 +394,19 @@ class FarmController {
     final tool = _tool;
     final handId = camp.inHand?.id;
     if (tool == null && handId != null && _aimHand(handId, hit)) return;
+    // Un árbol plantado que aún crece, mirado con la regadera (§5.16).
+    if (tool == _Tool.can && hit != null && !hit.water) {
+      final t = camp.saplingAt(hit.at, _pos, PlotRules.reach);
+      if (t != null) {
+        _aimSapling = t.id;
+        _setHint(_can > 0
+            ? 'Clic  Regar ${t.stage(camp.worldAge) == TreeStage.sprout ? 'brote' : 'arbolito'}'
+                '  ·  $_can/${PlotRules.canCharges}'
+            : null);
+        _view?.showCells(const [], 0);
+        return;
+      }
+    }
     if (hit == null || hit.at.distanceTo(_pos) > PlotRules.reach) {
       _setHint(_isBucket ? bucketHint?.call() : null);
       _view?.showCells(const [], 0);
@@ -1010,6 +1029,15 @@ class FarmController {
     }
     if (id != null && FarmAnimals.ofItem(id) != null) {
       _release(id);
+      return true;
+    }
+    final sapling = _aimSapling;
+    if (_tool == _Tool.can && sapling != null) {
+      // Vacía, el clic no hace nada (en silencio, `ui.md` R11).
+      if (_can > 0 && camp.waterSapling(sapling)) {
+        _can--;
+        _savePlayer();
+      }
       return true;
     }
     final a = _aimed;

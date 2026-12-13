@@ -96,6 +96,14 @@ class SceneryRenderer {
   /// §5.11).
   static SceneryRenderer? current;
 
+  /// Los registros de los árboles plantados (`recursos.md` §5.16): así la
+  /// tala los corta con su propia malla, igual que a los del mundo. Lo
+  /// pone el campamento.
+  static Float32List? Function(int id)? plantedRecords;
+
+  /// Medidas de las variantes de este mundo (alto, tronco, copa).
+  PlantMeasures get measures => _measures;
+
   /// Los árboles que se talan, con su propia malla cortada.
   late final TreeCutView cuts;
   int _cutsRevision = 0;
@@ -112,6 +120,8 @@ class SceneryRenderer {
 
   /// El registro del árbol [id] (cargado cerca), o null.
   Float32List? plantRecord(int id) {
+    final planted = plantedRecords?.call(id);
+    if (planted != null) return planted;
     for (final b in _built.values) {
       if (!b.near) continue;
       final ids = b.data.plantIds;

@@ -14,6 +14,7 @@ import '../../farm/domain/farm_items.dart';
 import '../../liquid/domain/liquid_items.dart';
 import '../../stations/domain/metal_items.dart';
 import '../../map/domain/map_items.dart';
+import '../../resources/domain/planted_trees.dart';
 import '../domain/item_catalog.dart';
 
 /// Íconos de los objetos (`recursos.md` §8.4): se dibujan **una vez** al
@@ -166,6 +167,53 @@ class IconAtlas {
   static const _metal = Color(0xFF9AA2AE), _metalDark = Color(0xFF6E7684);
 
   /// Herramientas, armas y lo de la granja y el agua (antes salían «?»).
+  /// Semillas de árbol (`recursos.md` §5.16): bellota con capuchón, piña
+  /// de escamas, sámara con dos alas, amento lanudo, nuez redonda.
+  static bool _treeSeed(Canvas c, String id) {
+    final kind = TreeSeeds.speciesOf(id);
+    if (kind == null) return false;
+    const brown = Color(0xFF8C5A2C), dark = Color(0xFF5E3A1C);
+    switch (kind) {
+      case 1: // bellota
+        _shape(c, _circle(const Offset(32, 38), 13, 12), brown, shade: dark);
+        _shape(c, [
+          const Offset(16, 30), const Offset(20, 20), const Offset(32, 16),
+          const Offset(44, 20), const Offset(48, 30),
+        ], const Color(0xFF6B5330), shade: const Color(0xFF4A391F));
+        _shape(c, [const Offset(30, 16), const Offset(31, 8),
+            const Offset(34, 8), const Offset(34, 16)], dark);
+      case 2: // piña
+        for (var row = 0; row < 5; row++) {
+          final y = 14.0 + row * 9;
+          final w = 7.0 + (row < 3 ? row * 3 : (4 - row) * 3 + 3);
+          for (final x in [32 - w * 0.6, 32 + w * 0.6]) {
+            _shape(c, _circle(Offset(x, y), 6, 6), const Color(0xFF7E5228),
+                shade: const Color(0xFF55361A));
+          }
+        }
+      case 3: // sámara
+        _shape(c, [const Offset(8, 22), const Offset(30, 30),
+            const Offset(30, 38), const Offset(10, 40)], const Color(0xFFD8C08A),
+            shade: const Color(0xFFB59D68));
+        _shape(c, [const Offset(56, 22), const Offset(34, 30),
+            const Offset(34, 38), const Offset(54, 40)], const Color(0xFFD8C08A),
+            shade: const Color(0xFFB59D68));
+        _shape(c, _circle(const Offset(32, 34), 6, 8), brown, shade: dark);
+      case 4: // amento
+        _shape(c, [const Offset(26, 10), const Offset(38, 10),
+            const Offset(40, 52), const Offset(32, 58), const Offset(24, 52)],
+            const Color(0xFFE6E0B8), shade: const Color(0xFFBDB68A));
+        _shape(c, [const Offset(30, 4), const Offset(34, 4),
+            const Offset(34, 11), const Offset(30, 11)], dark);
+      default: // nuez
+        _shape(c, _circle(const Offset(32, 34), 16, 12, 1), const Color(0xFFA06A34),
+            shade: dark);
+        _shape(c, [const Offset(31, 18), const Offset(33, 18),
+            const Offset(33, 50), const Offset(31, 50)], dark);
+    }
+    return true;
+  }
+
   static bool _drawTool(Canvas c, String id) {
     switch (id) {
       // El metal y la tela (`estaciones.md` §2).
@@ -355,6 +403,7 @@ class IconAtlas {
 
   static void _draw(Canvas c, String id) {
     if (BuildingIcons.draw(c, id)) return;
+    if (_treeSeed(c, id)) return;
     if (_drawTool(c, id)) return;
     final fishDef = FishCatalog.byItem(id);
     if (fishDef != null) {
