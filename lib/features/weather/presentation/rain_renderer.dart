@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -7,6 +8,7 @@ import 'package:vector_math/vector_math.dart' as vm;
 import '../../../app/render_layers.dart';
 import '../../sky/domain/cloud_field.dart';
 import '../domain/rain_box.dart';
+import 'shelter_uniforms.dart';
 
 /// Lluvia y nieve alrededor de la cámara (`clima.md` §10.3): una sola malla
 /// fija de [drops] rectángulos que mueve `rain.fmat`. Una llamada de
@@ -64,6 +66,11 @@ class RainRenderer {
     return RainRenderer._(material, node);
   }
 
+  /// `WL_GOTAS_FUERTES=1`: gotas opacas, solo para revisar en fotos
+  /// dónde caen (`clima.md` §10.11).
+  static final bool _strong =
+      Platform.environment['WL_GOTAS_FUERTES'] == '1';
+
   final PreprocessedMaterial _material;
   final RainBox _box = RainBox();
 
@@ -79,6 +86,7 @@ class RainRenderer {
   /// clima), [color] la luz que reciben las gotas (cielo), [hidden] la
   /// apaga (bajo el agua).
   void update({
+    ShelterUniforms? shelter,
     required double dt,
     required double time,
     required vm.Vector3 camera,
@@ -101,6 +109,8 @@ class RainRenderer {
     _lastCamera.setFrom(camera);
     _hasLast = true;
     if (!on) return;
+    // Bajo techo no caen (`clima.md` §10.11).
+    shelter?.applyTo(_material);
     final up = camera.normalized();
     final snowy = amount > 0 ? snow / amount : 0.0;
     final fall = RainBox.rainFall +
@@ -123,8 +133,10 @@ class RainRenderer {
       ..setVec3('velocity', rel)
       ..setVec4(
           'params', vm.Vector4(box, shown, snowy, RainBox.streak(rel.length)))
-      ..setVec4('tint',
-          vm.Vector4(color.x, color.y, color.z, 0.22 + 0.2 * amount))
+      ..setVec4(
+          'tint',
+          vm.Vector4(color.x, color.y, color.z,
+              math.min(1.0, (0.22 + 0.2 * amount) * (_strong ? 3 : 1))))
       ..setFloat('time', time);
   }
 }

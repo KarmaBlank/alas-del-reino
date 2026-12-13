@@ -17,6 +17,7 @@ import '../domain/weather_tracker.dart';
 import '../domain/wind_field.dart';
 import 'lightning_renderer.dart';
 import 'rain_renderer.dart';
+import 'shelter_uniforms.dart';
 import 'snow_uniforms.dart';
 import 'wind_uniforms.dart';
 
@@ -99,6 +100,14 @@ class WeatherRig {
 
   /// Huellas en la nieve cerca de la cámara (`clima.md` §10.8).
   final SnowTrails trails = SnowTrails();
+
+  /// `WL_SIN_TECHOS=1`: sin el mapa de techos (para comparar en las
+  /// fotos, §10.11).
+  static final bool _noRoofs = Platform.environment['WL_SIN_TECHOS'] == '1';
+
+  /// El mapa de techos de la lluvia (§10.11) para `rain.fmat` y
+  /// `terrain.fmat`.
+  final ShelterUniforms shelterUniforms = ShelterUniforms();
 
   /// Los uniformes de nieve y huellas para `terrain.fmat`.
   final SnowUniforms snowUniforms = SnowUniforms();
@@ -185,15 +194,15 @@ class WeatherRig {
 
   /// Avanza el clima: la cámara en [camera] y el reloj del mundo en
   /// [time]. [light] es la luz del cielo que reciben las gotas;
-  /// [underwater] y [sheltered] (en una cueva o bajo techo, §10.10)
-  /// apagan la lluvia.
+  /// [underwater] apaga la lluvia; [roofAt] da el techo de cada columna
+  /// (§10.11: bajo él no caen gotas ni salpica el suelo).
   WeatherSample update(
     double dt,
     vm.Vector3 camera,
     double time, {
     vm.Vector3? light,
     bool underwater = false,
-    bool sheltered = false,
+    double? Function(vm.Vector3 dir)? roofAt,
   }) {
     final altitude = camera.length - baseClouds.seaRadius;
     final w = tracker.update(dt, camera, time, altitude: altitude);
@@ -206,7 +215,14 @@ class WeatherRig {
             gust: WindField.gustAt(camera, time, fixed, seed: seed),
           );
     windUniforms.pack(camera, time, wind.base, seed: seed);
+    final hidden = underwater ||
+        altitude > baseClouds.bottom - lowerBy * w.cloudLower + 25;
+    // El mapa de techos solo mientras cae algo (§10.11).
+    if (!hidden && math.max(w.rain, w.snow) > 0.01 && !_noRoofs) {
+      shelterUniforms.update(camera, roofAt);
+    }
     _rain?.update(
+      shelter: _noRoofs ? null : shelterUniforms,
       dt: dt,
       time: time,
       camera: camera,
@@ -217,10 +233,7 @@ class WeatherRig {
       color: (light ?? _grey) * 0.9 + _grey * 0.15,
       // Muy por encima de la base de las nubes ya no llueve (la lluvia
       // cae desde ahí).
-      hidden:
-          underwater ||
-          sheltered ||
-          altitude > baseClouds.bottom - lowerBy * w.cloudLower + 25,
+      hidden: hidden,
     );
     _updateLightning(dt, camera, time, altitude, w);
     return w;

@@ -71,6 +71,17 @@ material {
     // Nieve (`clima.md` §10.8): x = nieve fresca (0..1), y = cota desde la
     // que nieva (u sobre el mar), z = radio del mar, w = nieve que cae.
     { type: vec4, name: weather_snow, default: [0, 100000, 12500, 0] },
+    // Techos de la lluvia (`clima.md` §10.11): un byte por columna con el
+    // alto de lo sólido más alto encima (−w..+w u sobre shelter_origin, a
+    // lo largo de shelter_up); 0 = nada. shelter_axis1/2: los ejes del
+    // mapa (w de axis1 = su lado en u, w de axis2 = el alto de un byte).
+    { type: sampler2D, name: shelter_map, hint: default_black },
+    { type: vec4, name: shelter_axis1, default: [1, 0, 0, 12] },
+    { type: vec4, name: shelter_axis2, default: [0, 0, 1, 4] },
+    { type: vec3, name: shelter_origin, default: [0, 0, 0] },
+    { type: vec3, name: shelter_up, default: [0, 1, 0] },
+    // Cuánto techo hay sobre la cámara (más allá del borde del mapa).
+    { type: float, name: shelter_cover, default: 0 },
     // Huellas en la nieve: caja (centro relativo a pattern_origin, radio;
     // 0 = ninguna) y 16 tramos: a = (inicio, medio ancho), b = (fin,
     // frescura 0..1; 0 = vacío). Relativos a pattern_origin.
@@ -359,6 +370,27 @@ fragment {
     return tilt;
   }
 
+  // Techos de la lluvia (`clima.md` §10.11): el alto del techo (u,
+  // relativo a shelter_origin) en uv del mapa.
+  float ShelterRoof(vec2 uv) {
+    float r = material_params.shelter_axis2.w;
+    return texture(shelter_map, uv).r * 2.0 * r - r;
+  }
+
+  // Cuánto le llueve al suelo en p (0 bajo techo, 1 al aire): dentro del
+  // mapa, si el techo de su columna está claramente encima; afuera, lo
+  // que tenga encima la cámara.
+  float ShelterOpenGround(highp vec3 p) {
+    highp vec3 d = p - material_params.shelter_origin;
+    float span = material_params.shelter_axis1.w;
+    vec2 uv = vec2(dot(d, material_params.shelter_axis1.xyz),
+                   dot(d, material_params.shelter_axis2.xyz)) / span + 0.5;
+    float h = dot(d, material_params.shelter_up);
+    float inside = 1.0 - smoothstep(0.12, 0.4, ShelterRoof(uv) - h);
+    float edge = smoothstep(0.4, 0.48, max(abs(uv.x - 0.5), abs(uv.y - 0.5)));
+    return mix(inside, 1.0 - material_params.shelter_cover, edge);
+  }
+
   // Salpicaduras de la lluvia en el suelo (`clima.md` §10.10): en celdas
   // de 0,22 u, una corona chica que se abre y se apaga en 0,14 s. Más
   // celdas con más lluvia.
@@ -516,7 +548,8 @@ fragment {
     float rain_now = material_params.weather_wet.y;
     if (rain_now > 0.02 && vc.a > 0.45 && length(v) < 18.0) {
       float sp = RainSplash(pattern_position, up_here, rain_now) *
-                 (1.0 - puddle_amount) * (1.0 - smoothstep(10.0, 18.0, length(v)));
+                 (1.0 - puddle_amount) * (1.0 - smoothstep(10.0, 18.0, length(v))) *
+                 ShelterOpenGround(GetWorldPosition());
       albedo = mix(albedo, vec3(0.78, 0.84, 0.9), sp * 0.55);
     }
     // Nieve (`clima.md` §10.8): la fresca cubre lo poco empinado sobre la

@@ -218,7 +218,7 @@ lleva su porqué.
   nubes: el espejo del agua no la refleja.
 - Se apaga bajo el agua y a más de 25 u sobre la base de las nubes.
   Se precompila en la carga (`warmUpExtras`): el motor salta lo oculto.
-- Salpicaduras en el suelo y no llover en cuevas ni bajo techo: §10.10.
+- Salpicaduras en el suelo y no llover en cuevas ni bajo techo: §10.10–10.11.
 
 ### 10.4 Tormenta y rayos (fase 4)
 
@@ -386,16 +386,85 @@ celdas, sin `touch`).
   de 0,22 u, una corona chica que se abre y se apaga en 0,14 s, más
   celdas con más lluvia. Solo en terreno y piedra, fuera de los charcos
   (ahí van los anillos) y a < 18 u.
-- **Bajo techo no llueve**: `WorldGame.shelters` es un mapa de
-  funciones «¿tiene algo encima este punto?». El juego lo pregunta con
-  la cámara cada 0,25 s; si alguna dice que sí, la lluvia se apaga.
-  - Cuevas: lo pone el agua de celdas (`LiquidController`, que ya tiene
-    el terreno de cubitos): 40 capas (6 u) hacia arriba, cualquier
-    cubito sólido (terreno sin picar o puesto).
-  - **Pendiente** (sesión de la construcción): registrar
-    `game.shelters['techos'] = (p) => …` con los techos de las bases.
-- Es por cámara: bajo un alero, tampoco se ve la lluvia de afuera. Es lo
-  barato; si se nota, se cambia por una caja de lluvia recortada.
+- **Bajo techo no llueve**: ver §10.11 (reemplaza el «¿la cámara tiene
+  algo encima?» de esta sección, que apagaba toda la lluvia de golpe y no
+  veía los techos de las casas).
+
+### 10.11 Techos de la lluvia por columna (2026-12-13, pedido del dueño)
+
+Pedido: «la lluvia atraviesa los techos: dentro de un túnel o cueva y
+adentro de las casas nuevas de los pueblos sigue cayendo agua».
+
+**Diagnóstico.** La lluvia es una caja de 7 u de 6000 gotas que sigue a
+la cámara (`rain.fmat`, §10.3); el shader no sabe nada del mundo. Lo único
+que la tapaba era §10.10: un sí/no por cámara, cada 0,25 s, que solo
+registraba el agua de celdas (cubitos sólidos hasta 6 u arriba). Las casas
+de los pueblos y las obras nunca se registraron (quedó «pendiente»), y
+aun donde andaba no podía dejar la cortina afuera en la boca de un túnel:
+apagaba todo o nada.
+
+**Diseño: un mapa de techos chico alrededor de la cámara** (la «sombra
+de lluvia» de los juegos).
+
+- `RainShelter` (Dart puro): 16 × 16 columnas de 0,5 u (8 u de lado,
+  cubre la caja de gotas de ±3,5 u y el fundido de 0,3 u), en un marco
+  tangente con origen en la cámara. Cada columna guarda en **un byte** el
+  alto de lo sólido más alto que tiene encima, relativo a la cámara, en
+  ±4 u (~3 cm por paso; 0 = nada). Lo que pasa de +4 tapa toda la caja.
+- Se arma **de a 3 filas por cuadro** (48 columnas; un mapa nuevo cada 6
+  cuadros, ~0,1 s); si la cámara salta más de 3 u, entero de una vez.
+  Solo mientras llueve o nieva. Al terminar, los techos que quedan **sobre
+  la cámara** se ensanchan una columna: el fundido cae afuera del alero o
+  de la boca, no adentro (el suelo no se ensancha: en una ladera taparía
+  gotas).
+- GPU (`ShelterUniforms`), solo cuando hay un mapa nuevo:
+  - `rain.fmat` (gotas y copos: la nieve también queda afuera): el mapa
+    en **64 vec4 de uniformes** (`shelter_q0..63`, 4 columnas por vec4) y
+    se mira **en el vértice**, por gota: cuatro muestras a 0,3 u
+    alrededor del centro de la gota, cada una con un fundido vertical
+    corto; la cortina de la boca del túnel y la del borde del techo se
+    funden en ~0,8 u en vez de cortarse. Un árbol de comparaciones elige
+    el vec4 (sin `switch`). **Con una textura (sampler) el material de la
+    lluvia dejaba de dibujarse entero** (probado: ni con colores de
+    depuración opacos); en uniformes anda.
+  - `terrain.fmat` (salpicaduras, `ShelterOpenGround`): una textura r8
+    de 16 × 16 (ahí el sampler anda). Dentro del mapa no salpica donde
+    el techo de la columna queda 0,12–0,4 u sobre el suelo; más allá del
+    borde, lo que tenga encima la cámara (`shelter_cover`).
+  - Marco: `shelter_axis1/2` (w de axis1 = lado del mapa),
+    `shelter_origin`, `shelter_up`.
+- Árboles: todavía no tapan (era opcional y más leve). Se puede sumar
+  como otra fuente que tape solo una parte de las gotas bajo la copa.
+- Sonido: hoy no hay sonido de lluvia ni de trueno (`audio.md` no los
+  tiene; `ThunderCue` no lo lee nadie). Cuando se haga, `shelter_cover`
+  (`WeatherRig.shelterUniforms.cameraCover`, 0..1) dice cuánto apagarlo.
+
+**Costo** (release, medido en las fotos de esta PC): armar
+el mapa 42–100 µs por cuadro de media (peor 1–5 ms al saltar la cámara
+de una foto a otra y rearmarlo entero); 60 FPS en todas las vistas con
+lluvia (casa, túnel, aire libre). En la GPU: 16 lecturas de uniformes por
+vértice de gota.
+
+- `WorldGame.setHour` vuelve a aplicar `WL_CLIMA`: si el reloj iba para
+  atrás, el clima forzado quedaba en el futuro y en las fotos no llovía.
+- Medido en las fotos: con f834009 en `interior_1a_persona` llueve
+  adentro de la casa; con esto, en `lluvia_casa_puerta` el cuarto queda
+  sin gotas y afuera sigue lloviendo.
+
+**Pruebas** (`rain_shelter_test.dart`): en un túnel no hay gotas; en la
+boca, afuera sí, y la cortina se funde (sube pareja, con valores
+intermedios); adentro de una casa de piezas (losas con `WalkSurfaces`) no
+llueve y encima del techo y afuera sí; el mapa se arma de a filas; un
+byte guarda el alto con ~3 cm.
+
+**Fotos** (`WL_CLIMA=tormenta ALAS_FOTO_LLUVIA=1`; `WL_SIN_TECHOS=1`
+apaga el mapa para comparar y `WL_GOTAS_FUERTES=1` triplica la opacidad
+de las gotas para verlas en una captura):
+- `--foto-pueblo`: `lluvia_aire_libre` (al salir, mirando afuera), `lluvia_casa_puerta` (desde
+  adentro mirando por la puerta) y `lluvia_casa_3a`.
+- `--foto-cueva` con `ALAS_FOTO_RED=1`: `entrada_ladera` (afuera) y
+  `lluvia_tunel_boca` (a ≥ 1 u adentro con roca encima, mirando afuera
+  por la boca: más lejos la caja de gotas ya no llega afuera).
 
 ## 11. Viento de verdad (2026-12-09, pedido del dueño; Borrador hasta que vea las fotos)
 

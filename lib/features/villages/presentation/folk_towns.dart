@@ -69,6 +69,7 @@ class FolkTowns {
     }
     game.flightWorld.floors.remove(_floorKey);
     game.flightWorld.cameraSolids.remove(_roofKey);
+    game.rainRoofs.remove(_roofKey);
     final g = game.grassTiles;
     if (g != null && g.hiders.remove(_grassHook)) g.refreshHidden();
     _view?.dispose();
@@ -197,7 +198,17 @@ class FolkTowns {
     final w = game.flightWorld;
     if (_roofs.isEmpty) {
       w.cameraSolids.remove(_roofKey);
+      game.rainRoofs.remove(_roofKey);
     } else {
+      // Bajo el techo no llueve (`clima.md` §10.11).
+      game.rainRoofs[_roofKey] = (d) {
+        double? top;
+        for (final b in _roofs) {
+          final t = b.roofTop(d);
+          if (t != null && (top == null || t > top)) top = t;
+        }
+        return top;
+      };
       w.cameraSolids[_roofKey] = (p) {
         for (final b in _roofs) {
           if (b.inRoof(p)) return true;

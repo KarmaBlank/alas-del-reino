@@ -26,6 +26,7 @@ import '../../resources/domain/night_glow.dart';
 import '../../resources/presentation/particles.dart';
 import '../../scenery/domain/scenery_presence.dart';
 import '../../scenery/presentation/scenery_renderer.dart';
+import '../../weather/presentation/shelter_uniforms.dart';
 import '../../world/presentation/world_game.dart';
 import '../data/cavern_meshes.dart';
 import '../data/dig_base.dart';
@@ -375,6 +376,9 @@ class DigController {
     }
     camp.swingTools.remove(DigItems.pico);
     _pickInHand.parent?.remove(_pickInHand);
+    if (identical(game.rainRoofs[_rainKey], _rainRoofFn)) {
+      game.rainRoofs.remove(_rainKey);
+    }
     if (identical(game.flightWorld.voxelGround, _groundFn)) {
       game.flightWorld.voxelGround = null;
     }
@@ -397,6 +401,7 @@ class DigController {
       w.voxelGround = _groundFn;
       w.voxelPush = _pushFn;
     }
+    game.rainRoofs[_rainKey] = _rainRoofFn;
     final t = game.terrain;
     if (t != null && !identical(t, _terrainOf)) {
       _terrainOf = t;
@@ -474,6 +479,19 @@ class DigController {
         DigOps.densityWith(base, d.x * r, d.y * r, d.z * r, list);
     return DigOps.surfaceBelow(dens, base + 3.6, base - maxDepth - 0.6) ??
         base;
+  }
+
+  static const _rainKey = 'picado';
+  late final double? Function(vm.Vector3) _rainRoofFn = _rainRoof;
+
+  /// Lo sólido más alto sobre la columna [d] para la lluvia (`clima.md`
+  /// §10.11): la superficie de arriba donde algo se picó o se puso (el
+  /// suelo sobre un túnel o una cueva, un saliente); null en el suelo
+  /// natural, que no tapa nada.
+  double? _rainRoof(vm.Vector3 d) {
+    final f = VoxelGrid.faceUv(d);
+    if (_opsOf(VoxelGrid.chunkAtUv(f.face, f.u, f.v)).isEmpty) return null;
+    return surfaceAt(d);
   }
 
   /// La capa de arriba del suelo en la dirección [dir], la que queda a la

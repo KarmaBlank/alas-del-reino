@@ -29,6 +29,80 @@ material {
     // rgb: color, a: opacidad.
     { type: vec4, name: tint, default: [0.7, 0.75, 0.8, 0.35] },
     { type: float, name: time, default: 0 },
+    // Techos de la lluvia (`clima.md` §10.11): el mapa de 16 × 16
+    // columnas alrededor de la cámara con el alto (u, relativo a
+    // shelter_origin, a lo largo de shelter_up) de lo sólido más alto
+    // encima; −4 = nada. Va en uniformes (shelter_q0..63, 4 columnas por
+    // vec4, fila por fila): con una textura el material dejaba de
+    // dibujarse. shelter_axis1/2: los ejes del mapa (w de axis1 = su lado).
+    { type: vec4, name: shelter_axis1, default: [1, 0, 0, 8] },
+    { type: vec4, name: shelter_axis2, default: [0, 0, 1, 4] },
+    { type: vec3, name: shelter_origin, default: [0, 0, 0] },
+    { type: vec3, name: shelter_up, default: [0, 1, 0] },
+    { type: vec4, name: shelter_q0, default: [-4, -4, -4, -4] },
+    { type: vec4, name: shelter_q1, default: [-4, -4, -4, -4] },
+    { type: vec4, name: shelter_q2, default: [-4, -4, -4, -4] },
+    { type: vec4, name: shelter_q3, default: [-4, -4, -4, -4] },
+    { type: vec4, name: shelter_q4, default: [-4, -4, -4, -4] },
+    { type: vec4, name: shelter_q5, default: [-4, -4, -4, -4] },
+    { type: vec4, name: shelter_q6, default: [-4, -4, -4, -4] },
+    { type: vec4, name: shelter_q7, default: [-4, -4, -4, -4] },
+    { type: vec4, name: shelter_q8, default: [-4, -4, -4, -4] },
+    { type: vec4, name: shelter_q9, default: [-4, -4, -4, -4] },
+    { type: vec4, name: shelter_q10, default: [-4, -4, -4, -4] },
+    { type: vec4, name: shelter_q11, default: [-4, -4, -4, -4] },
+    { type: vec4, name: shelter_q12, default: [-4, -4, -4, -4] },
+    { type: vec4, name: shelter_q13, default: [-4, -4, -4, -4] },
+    { type: vec4, name: shelter_q14, default: [-4, -4, -4, -4] },
+    { type: vec4, name: shelter_q15, default: [-4, -4, -4, -4] },
+    { type: vec4, name: shelter_q16, default: [-4, -4, -4, -4] },
+    { type: vec4, name: shelter_q17, default: [-4, -4, -4, -4] },
+    { type: vec4, name: shelter_q18, default: [-4, -4, -4, -4] },
+    { type: vec4, name: shelter_q19, default: [-4, -4, -4, -4] },
+    { type: vec4, name: shelter_q20, default: [-4, -4, -4, -4] },
+    { type: vec4, name: shelter_q21, default: [-4, -4, -4, -4] },
+    { type: vec4, name: shelter_q22, default: [-4, -4, -4, -4] },
+    { type: vec4, name: shelter_q23, default: [-4, -4, -4, -4] },
+    { type: vec4, name: shelter_q24, default: [-4, -4, -4, -4] },
+    { type: vec4, name: shelter_q25, default: [-4, -4, -4, -4] },
+    { type: vec4, name: shelter_q26, default: [-4, -4, -4, -4] },
+    { type: vec4, name: shelter_q27, default: [-4, -4, -4, -4] },
+    { type: vec4, name: shelter_q28, default: [-4, -4, -4, -4] },
+    { type: vec4, name: shelter_q29, default: [-4, -4, -4, -4] },
+    { type: vec4, name: shelter_q30, default: [-4, -4, -4, -4] },
+    { type: vec4, name: shelter_q31, default: [-4, -4, -4, -4] },
+    { type: vec4, name: shelter_q32, default: [-4, -4, -4, -4] },
+    { type: vec4, name: shelter_q33, default: [-4, -4, -4, -4] },
+    { type: vec4, name: shelter_q34, default: [-4, -4, -4, -4] },
+    { type: vec4, name: shelter_q35, default: [-4, -4, -4, -4] },
+    { type: vec4, name: shelter_q36, default: [-4, -4, -4, -4] },
+    { type: vec4, name: shelter_q37, default: [-4, -4, -4, -4] },
+    { type: vec4, name: shelter_q38, default: [-4, -4, -4, -4] },
+    { type: vec4, name: shelter_q39, default: [-4, -4, -4, -4] },
+    { type: vec4, name: shelter_q40, default: [-4, -4, -4, -4] },
+    { type: vec4, name: shelter_q41, default: [-4, -4, -4, -4] },
+    { type: vec4, name: shelter_q42, default: [-4, -4, -4, -4] },
+    { type: vec4, name: shelter_q43, default: [-4, -4, -4, -4] },
+    { type: vec4, name: shelter_q44, default: [-4, -4, -4, -4] },
+    { type: vec4, name: shelter_q45, default: [-4, -4, -4, -4] },
+    { type: vec4, name: shelter_q46, default: [-4, -4, -4, -4] },
+    { type: vec4, name: shelter_q47, default: [-4, -4, -4, -4] },
+    { type: vec4, name: shelter_q48, default: [-4, -4, -4, -4] },
+    { type: vec4, name: shelter_q49, default: [-4, -4, -4, -4] },
+    { type: vec4, name: shelter_q50, default: [-4, -4, -4, -4] },
+    { type: vec4, name: shelter_q51, default: [-4, -4, -4, -4] },
+    { type: vec4, name: shelter_q52, default: [-4, -4, -4, -4] },
+    { type: vec4, name: shelter_q53, default: [-4, -4, -4, -4] },
+    { type: vec4, name: shelter_q54, default: [-4, -4, -4, -4] },
+    { type: vec4, name: shelter_q55, default: [-4, -4, -4, -4] },
+    { type: vec4, name: shelter_q56, default: [-4, -4, -4, -4] },
+    { type: vec4, name: shelter_q57, default: [-4, -4, -4, -4] },
+    { type: vec4, name: shelter_q58, default: [-4, -4, -4, -4] },
+    { type: vec4, name: shelter_q59, default: [-4, -4, -4, -4] },
+    { type: vec4, name: shelter_q60, default: [-4, -4, -4, -4] },
+    { type: vec4, name: shelter_q61, default: [-4, -4, -4, -4] },
+    { type: vec4, name: shelter_q62, default: [-4, -4, -4, -4] },
+    { type: vec4, name: shelter_q63, default: [-4, -4, -4, -4] },
   ],
   varyings: [
     { type: float, name: rain_alpha },
@@ -37,6 +111,241 @@ material {
 }
 
 vertex {
+  // Los techos de la lluvia (`clima.md` §10.11). Un árbol de
+  // comparaciones en vez de `switch` (anda también en GLSL ES 1.0).
+  vec4 ShelterQuad(float k) {
+    if (k < 31.5) {
+      if (k < 15.5) {
+        if (k < 7.5) {
+          if (k < 3.5) {
+            if (k < 1.5) {
+              if (k < 0.5) {
+                return material_params.shelter_q0;
+              }
+              return material_params.shelter_q1;
+            }
+            if (k < 2.5) {
+              return material_params.shelter_q2;
+            }
+            return material_params.shelter_q3;
+          }
+          if (k < 5.5) {
+            if (k < 4.5) {
+              return material_params.shelter_q4;
+            }
+            return material_params.shelter_q5;
+          }
+          if (k < 6.5) {
+            return material_params.shelter_q6;
+          }
+          return material_params.shelter_q7;
+        }
+        if (k < 11.5) {
+          if (k < 9.5) {
+            if (k < 8.5) {
+              return material_params.shelter_q8;
+            }
+            return material_params.shelter_q9;
+          }
+          if (k < 10.5) {
+            return material_params.shelter_q10;
+          }
+          return material_params.shelter_q11;
+        }
+        if (k < 13.5) {
+          if (k < 12.5) {
+            return material_params.shelter_q12;
+          }
+          return material_params.shelter_q13;
+        }
+        if (k < 14.5) {
+          return material_params.shelter_q14;
+        }
+        return material_params.shelter_q15;
+      }
+      if (k < 23.5) {
+        if (k < 19.5) {
+          if (k < 17.5) {
+            if (k < 16.5) {
+              return material_params.shelter_q16;
+            }
+            return material_params.shelter_q17;
+          }
+          if (k < 18.5) {
+            return material_params.shelter_q18;
+          }
+          return material_params.shelter_q19;
+        }
+        if (k < 21.5) {
+          if (k < 20.5) {
+            return material_params.shelter_q20;
+          }
+          return material_params.shelter_q21;
+        }
+        if (k < 22.5) {
+          return material_params.shelter_q22;
+        }
+        return material_params.shelter_q23;
+      }
+      if (k < 27.5) {
+        if (k < 25.5) {
+          if (k < 24.5) {
+            return material_params.shelter_q24;
+          }
+          return material_params.shelter_q25;
+        }
+        if (k < 26.5) {
+          return material_params.shelter_q26;
+        }
+        return material_params.shelter_q27;
+      }
+      if (k < 29.5) {
+        if (k < 28.5) {
+          return material_params.shelter_q28;
+        }
+        return material_params.shelter_q29;
+      }
+      if (k < 30.5) {
+        return material_params.shelter_q30;
+      }
+      return material_params.shelter_q31;
+    }
+    if (k < 47.5) {
+      if (k < 39.5) {
+        if (k < 35.5) {
+          if (k < 33.5) {
+            if (k < 32.5) {
+              return material_params.shelter_q32;
+            }
+            return material_params.shelter_q33;
+          }
+          if (k < 34.5) {
+            return material_params.shelter_q34;
+          }
+          return material_params.shelter_q35;
+        }
+        if (k < 37.5) {
+          if (k < 36.5) {
+            return material_params.shelter_q36;
+          }
+          return material_params.shelter_q37;
+        }
+        if (k < 38.5) {
+          return material_params.shelter_q38;
+        }
+        return material_params.shelter_q39;
+      }
+      if (k < 43.5) {
+        if (k < 41.5) {
+          if (k < 40.5) {
+            return material_params.shelter_q40;
+          }
+          return material_params.shelter_q41;
+        }
+        if (k < 42.5) {
+          return material_params.shelter_q42;
+        }
+        return material_params.shelter_q43;
+      }
+      if (k < 45.5) {
+        if (k < 44.5) {
+          return material_params.shelter_q44;
+        }
+        return material_params.shelter_q45;
+      }
+      if (k < 46.5) {
+        return material_params.shelter_q46;
+      }
+      return material_params.shelter_q47;
+    }
+    if (k < 55.5) {
+      if (k < 51.5) {
+        if (k < 49.5) {
+          if (k < 48.5) {
+            return material_params.shelter_q48;
+          }
+          return material_params.shelter_q49;
+        }
+        if (k < 50.5) {
+          return material_params.shelter_q50;
+        }
+        return material_params.shelter_q51;
+      }
+      if (k < 53.5) {
+        if (k < 52.5) {
+          return material_params.shelter_q52;
+        }
+        return material_params.shelter_q53;
+      }
+      if (k < 54.5) {
+        return material_params.shelter_q54;
+      }
+      return material_params.shelter_q55;
+    }
+    if (k < 59.5) {
+      if (k < 57.5) {
+        if (k < 56.5) {
+          return material_params.shelter_q56;
+        }
+        return material_params.shelter_q57;
+      }
+      if (k < 58.5) {
+        return material_params.shelter_q58;
+      }
+      return material_params.shelter_q59;
+    }
+    if (k < 61.5) {
+      if (k < 60.5) {
+        return material_params.shelter_q60;
+      }
+      return material_params.shelter_q61;
+    }
+    if (k < 62.5) {
+      return material_params.shelter_q62;
+    }
+    return material_params.shelter_q63;
+  }
+
+  float ShelterCell(float i, float j) {
+    i = clamp(i, 0.0, 15.0);
+    j = clamp(j, 0.0, 15.0);
+    float qi = floor(i / 4.0 + 0.01);
+    vec4 q = ShelterQuad(j * 4.0 + qi);
+    float c = i - qi * 4.0;
+    return c < 1.5 ? (c < 0.5 ? q.x : q.y) : (c < 2.5 ? q.z : q.w);
+  }
+
+  // El techo (u) en g, en columnas desde la esquina del mapa (la columna
+  // i tiene su centro en i + 0,5), interpolado entre columnas.
+  float ShelterRoof(vec2 g) {
+    vec2 f = g - 0.5;
+    vec2 b = floor(f);
+    vec2 t = f - b;
+    float a = mix(ShelterCell(b.x, b.y), ShelterCell(b.x + 1.0, b.y), t.x);
+    float c = mix(ShelterCell(b.x, b.y + 1.0),
+                  ShelterCell(b.x + 1.0, b.y + 1.0), t.x);
+    return mix(a, c, t.y);
+  }
+
+  // Cuánto se ve una gota en d = p − shelter_origin (0 bajo techo, 1 al
+  // aire): cuatro muestras a 0,3 u alrededor (como `RainShelter.openAt`),
+  // así la cortina de la boca de un túnel o del borde de un techo se
+  // funde en vez de cortarse.
+  float ShelterOpen(highp vec3 d) {
+    float span = material_params.shelter_axis1.w;
+    float cell = span / 16.0;
+    vec2 g = (vec2(dot(d, material_params.shelter_axis1.xyz),
+                   dot(d, material_params.shelter_axis2.xyz)) + 0.5 * span) /
+             cell;
+    float h = dot(d, material_params.shelter_up);
+    float o = 0.3 / cell;
+    float s = smoothstep(-0.05, 0.25, h - ShelterRoof(g + vec2(o, o))) +
+              smoothstep(-0.05, 0.25, h - ShelterRoof(g + vec2(-o, o))) +
+              smoothstep(-0.05, 0.25, h - ShelterRoof(g + vec2(o, -o))) +
+              smoothstep(-0.05, 0.25, h - ShelterRoof(g + vec2(-o, -o)));
+    return 0.25 * s;
+  }
+
   void Vertex(inout VertexInputs vertex) {
     float box = material_params.params.x;
     float snow = material_params.params.z;
@@ -73,7 +382,12 @@ vertex {
     // de la cámara (no tapan la vista).
     float fade = (1.0 - smoothstep(0.36 * box, 0.5 * box, dist)) *
                  smoothstep(0.12, 0.45, dist);
-    rain_alpha = show * fade;
+    // Bajo techo no caen (`clima.md` §10.11): se mira el centro de la gota.
+    float open = show * fade > 0.0
+        ? ShelterOpen(material_params.center + rel -
+                      material_params.shelter_origin)
+        : 0.0;
+    rain_alpha = show * fade * open;
     rain_uv = vec2(vertex.color.r, vertex.color.g);
     vertex.world_position = p;
   }

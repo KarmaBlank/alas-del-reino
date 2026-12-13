@@ -546,12 +546,21 @@ class WorldGame {
   /// las posiciones que ya recibe; no se manda nada nuevo.
   Iterable<CloudMover> Function()? cloudMovers;
 
-  /// Techos y cuevas (`clima.md` §10.10): cada feature pone el suyo (el
-  /// picado, la construcción); true si [p] tiene algo encima. Bajo techo no
-  /// llueve.
-  final Map<Object, bool Function(vm.Vector3 p)> shelters = {};
-  bool _sheltered = false;
-  double _shelterWait = 0;
+  /// Techos para la lluvia (`clima.md` §10.11): cada feature pone el suyo
+  /// (el picado, la construcción, los pueblos). Para una dirección desde
+  /// el centro del planeta, el radio de lo sólido más alto de esa columna
+  /// (null: nada). Bajo eso no caen gotas ni salpica el suelo.
+  final Map<Object, double? Function(vm.Vector3 dir)> rainRoofs = {};
+
+  /// Lo más alto de todos los [rainRoofs] en la columna [dir].
+  double? rainRoofAt(vm.Vector3 dir) {
+    double? top;
+    for (final f in rainRoofs.values) {
+      final t = f(dir);
+      if (t != null && (top == null || t > top)) top = t;
+    }
+    return top;
+  }
 
   /// Los anillos de [waterRipples] para los lagos y el agua de celdas
   /// (`water.md` §11): se arman una vez por cuadro.
@@ -1215,6 +1224,10 @@ class WorldGame {
     if (_config == null) return;
     _time = _cycle.secondsForLocalHour(_flight.up, _time, value);
     hour.value = value;
+    // El reloj puede ir para atrás: el clima forzado (`WL_CLIMA`) vuelve a
+    // empezar desde la hora nueva (si no, quedaba en el futuro y no
+    // llovía en las fotos).
+    _weather?.applyEnvironment(_time);
   }
   int _autoFrame = 0;
   double _autoClock = 0;
@@ -2134,9 +2147,13 @@ class WorldGame {
         origin: patternOriginOf(_cameraPosition),
         walkers: walkers);
     final terrain = _terrain;
-    if (terrain != null) weather.snowUniforms.applyTo(terrain.material);
+    if (terrain != null) {
+      weather.snowUniforms.applyTo(terrain.material);
+      weather.shelterUniforms.applyTo(terrain.material);
+    }
     for (final m in _sharedLook) {
       weather.snowUniforms.applyTo(m);
+      weather.shelterUniforms.applyTo(m);
     }
     _grassTiles?.setSnow(weather.now.snowCover, weather.now.snowLine);
     // Viento del clima (`clima.md` §11.3): ráfagas en el pasto y la
@@ -2169,13 +2186,10 @@ class WorldGame {
     _landmarks?.setRipples(rippleUniforms);
     final weather = _weather;
     if (weather == null) return;
-    _shelterWait -= step;
-    if (_shelterWait <= 0) {
-      _shelterWait = 0.25;
-      _sheltered = shelters.values.any((f) => f(_cameraPosition));
-    }
     weather.update(step, _cameraPosition, _time,
-        light: _fillColor, underwater: _underwater, sheltered: _sheltered);
+        light: _fillColor,
+        underwater: _underwater,
+        roofAt: rainRoofs.isEmpty ? null : rainRoofAt);
     _updateSnowAndGusts(weather);
     _sky.gloom = weather.now.gloom;
     // Olas de tormenta (las mismas en el dibujo y al flotar).

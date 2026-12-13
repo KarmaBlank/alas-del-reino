@@ -305,6 +305,7 @@ class BuildingController implements ChestHost {
     camp.swingTools.remove(BuildMaterials.martillo);
     _hammerNode?.parent?.remove(_hammerNode!);
     game.flightWorld.floors.remove(_floorKey);
+    game.rainRoofs.remove(_rainKey);
     for (final n in [active, revision, hint, panel, fade, selected, catalog]) {
       n.dispose();
     }
@@ -344,6 +345,7 @@ class BuildingController implements ChestHost {
       catalog.value = false;
     }
     _updateFloors(dt);
+    _updateRainRoof();
     _updateTravel(dt);
     _updateHelp();
     _syncView(dt);
@@ -879,6 +881,44 @@ class BuildingController implements ChestHost {
       if (climbed != null && (top == null || climbed > top)) top = climbed;
       if (top == null) return null;
       return f.toWorld(l.x, l.z, top).length;
+    };
+  }
+
+  static const _rainKey = ('obra', 'lluvia');
+  int _rainBase = -1, _rainRev = -1;
+  WalkSurfaces? _rainWalk;
+
+  /// Los techos y pisos altos de la base donde está la cámara: bajo ellos
+  /// no llueve (`clima.md` §10.11). Lo más alto que se pisa en cada
+  /// columna (un techo, un piso alto, un bloque) es el techo de la lluvia.
+  void _updateRainRoof() {
+    final roofs = game.rainRoofs;
+    final cam = game.cameraPosition;
+    final b = _state.baseAt(cam, extra: 6);
+    if (b == null) {
+      roofs.remove(_rainKey);
+      return;
+    }
+    if (_rainWalk == null || _rainBase != b.id || _rainRev != _state.revision) {
+      _rainBase = b.id;
+      _rainRev = _state.revision;
+      _rainWalk = WalkSurfaces([
+        for (final p in _state.piecesOf(b.id))
+          if (p.def.walk != WalkShape.none && !p.def.isPath)
+            (id: p.id, x: p.x, z: p.z, h: p.h, yaw: p.yaw, shape: p.def.walk),
+      ]);
+    }
+    final w = _rainWalk!;
+    if (w.isEmpty) {
+      roofs.remove(_rainKey);
+      return;
+    }
+    final f = b.frame;
+    final r = f.center.length;
+    roofs[_rainKey] = (d) {
+      final l = f.toLocal(d * r);
+      final top = w.floorAt(l.x, l.z, double.infinity);
+      return top == null ? null : f.toWorld(l.x, l.z, top).length;
     };
   }
 

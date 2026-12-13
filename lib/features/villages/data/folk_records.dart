@@ -169,6 +169,23 @@ class FolkBuilt {
     return l.x.abs() < hs.halfWidth + 0.1 && l.z.abs() < hs.halfDepth + 0.15;
   }
 
+  /// El radio de lo más alto del techo sobre la columna [dir] (una
+  /// dirección desde el centro del planeta), o null si la columna no pasa
+  /// por la huella de la casa: bajo eso no llueve (`clima.md` §10.11). Se
+  /// toma la cumbrera en toda la huella (de afuera solo se pierden unas
+  /// gotas justo encima del faldón).
+  double? roofTop(Vector3 dir) {
+    final hs = plan.house;
+    if (hs == null) return null;
+    final l = base.frame.toLocal(dir * base.center.length);
+    if (l.x.abs() > hs.halfWidth + 0.1 || l.z.abs() > hs.halfDepth + 0.15) {
+      return null;
+    }
+    return base.frame
+        .toWorld(l.x, l.z, hs.wallTop + FolkHouses.roofRise)
+        .length;
+  }
+
   /// Si [p] (mundo, sobre el suelo) cae en la planta de la casa: ahí no
   /// crece pasto que atraviese el piso (§16.4).
   bool floorCovers(Vector3 p) {
