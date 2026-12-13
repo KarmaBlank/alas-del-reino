@@ -216,6 +216,16 @@ class IconAtlas {
 
   static bool _drawTool(Canvas c, String id) {
     switch (id) {
+      // La olla de piedra (`pesca_y_cocina.md` §6.4).
+      case Items.olla:
+        _stick(c, const Offset(14, 20), const Offset(50, 20), 2.5,
+            const Color(0xFF55504A));
+        _shape(c, [const Offset(10, 24), const Offset(54, 24),
+            const Offset(48, 52), const Offset(16, 52)],
+            const Color(0xFF8A847C), shade: const Color(0xFF625D56));
+        _shape(c, [const Offset(12, 24), const Offset(52, 24),
+            const Offset(50, 29), const Offset(14, 29)],
+            const Color(0xFF3E3A35));
       // El metal y la tela (`estaciones.md` §2).
       case MetalItems.menaCobre || MetalItems.menaHierro:
         final fleck = id == MetalItems.menaCobre
@@ -412,15 +422,11 @@ class IconAtlas {
     }
     final dish = Dishes.ofItem(id);
     if (dish != null) {
-      final col = switch (dish.$1.id) {
-        'pescado_asado' => const Color(0xFFC98B4E),
-        'brocheta' => const Color(0xFF8E4A32),
-        'sopa_pescador' => const Color(0xFFB7C99A),
-        'guiso_cazador' => const Color(0xFF9C4F3A),
-        'caldo_hueso' => const Color(0xFFE2C98E),
-        _ => const Color(0xFFF2CF5A),
-      };
-      _dish(c, col, fine: dish.$2);
+      var col = Color(dish.$1.color);
+      if (dish.$2 == DishGrade.burnt) {
+        col = Color.lerp(col, const Color(0xFF2A1E16), 0.6)!;
+      }
+      _dish(c, col, fine: dish.$2 == DishGrade.fine);
       return;
     }
     switch (id) {

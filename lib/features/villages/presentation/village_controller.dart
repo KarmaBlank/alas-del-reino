@@ -39,6 +39,7 @@ import '../domain/routine.dart';
 import '../domain/village.dart';
 import '../domain/village_planner.dart';
 import '../domain/village_progress.dart';
+import '../domain/harvest_barter.dart';
 import '../domain/village_rules.dart';
 import '../../../core/session/paused_features.dart';
 
@@ -1266,6 +1267,21 @@ class VillageController {
           opts.add(_Option('(más ofertas con más confianza)',
               () => _open(s, message: 'Vuelve a charlar otro día')));
         }
+        // Cosecha y pesca por semillas raras y equipo de montura
+        // (`pesca_y_cocina.md` §6.6).
+        for (final o in HarvestBarter.offers(p)) {
+          opts.add(_Option(
+            'Trueque: ${o.label} (quedan ${VillageRules.usesLeft(o, _progress, day)})',
+            () {
+              final why = VillageRules.tradeBlocked(o, _progress, inv, day);
+              if (why == null) {
+                VillageRules.trade(o, p, _progress, inv, day);
+                _changed();
+              }
+              _open(s, message: why ?? 'Hecho: recibes ${Items.of(o.get).name} ×${o.getCount}');
+            },
+          ));
+        }
       case VillagerRole.sage:
         final w = _world;
         if (w != null && w.chronicles.isNotEmpty) {
@@ -1336,6 +1352,28 @@ class VillageController {
       } else if (st == QuestStatus.accepted) {
         opts.add(_Option('Entregar: $text', () {
           final out = VillageRules.turnIn(p, _progress, inv, _companion());
+          if (out != null) _changed();
+          _open(s, message: out == null ? 'Todavía no: $text' : 'Gracias. Recibes $out');
+        }));
+      }
+    }
+    // Encargo de comida («tráeme 5 truchas», §6.6).
+    final food = HarvestBarter.quest(p.id);
+    if (food != null &&
+        (p.role == VillagerRole.neighbor || p.role == VillagerRole.trader)) {
+      final st = VillageRules.questStatus(p, _progress, quest: food);
+      final text = VillageRules.questText(food);
+      final reward = Items.of(food.rewardItem).name.toLowerCase();
+      if (st == QuestStatus.offered) {
+        opts.add(_Option('Encargo: $text (da $reward)', () {
+          VillageRules.accept(p, _progress, quest: food);
+          _changed();
+          _open(s, message: 'Aceptaste: $text');
+        }));
+      } else if (st == QuestStatus.accepted) {
+        opts.add(_Option('Entregar: $text', () {
+          final out =
+              VillageRules.turnIn(p, _progress, inv, null, quest: food);
           if (out != null) _changed();
           _open(s, message: out == null ? 'Todavía no: $text' : 'Gracias. Recibes $out');
         }));

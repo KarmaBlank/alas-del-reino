@@ -196,9 +196,7 @@ class Crafting {
         nearCampfire: nearCampfire, nearWorkbench: nearWorkbench)) {
       return null;
     }
-    // `#pez` gasta primero los peces más comunes; un plato sale fino si
-    // se usó uno raro o mejor (`pesca_y_cocina.md` §2.6).
-    var fine = false;
+    // `#pez` gasta primero los peces más comunes.
     for (final e in r.ingredients.entries) {
       var need = e.value;
       for (final id in membersOf(e.key)) {
@@ -208,14 +206,8 @@ class Crafting {
         if (take == 0) continue;
         inv.remove(id, take);
         need -= take;
-        final f = FishCatalog.byItem(id);
-        if (f != null && f.rarity != FishRarity.common) fine = true;
       }
     }
-    final dish = Dishes.ofItem(r.result);
-    final result = dish != null && (fine || dish.$1.alwaysFine)
-        ? dish.$1.fineId
-        : r.result;
-    return inv.add(result, r.count);
+    return inv.add(r.result, r.count);
   }
 }

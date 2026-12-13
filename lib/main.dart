@@ -21,6 +21,7 @@ import 'features/villages/presentation/casas_photo.dart';
 import 'features/villages/presentation/pueblo_photo.dart';
 import 'features/fishing/presentation/nado_photo.dart';
 import 'features/fishing/presentation/tension_photo.dart';
+import 'features/cooking/presentation/cocina_photo.dart';
 import 'features/flight/presentation/correr_photo.dart';
 import 'features/camp/presentation/tala_photo.dart';
 import 'features/colossi/presentation/colossus_controller.dart';
@@ -292,6 +293,14 @@ Future<void> main(List<String> args) async {
   }
   // `--foto-tension <carpeta>`: la caña con tensión a cada lado, el cruce
   // y la 1.ª persona (`pesca_y_cocina.md` §4.2.10).
+  // `--foto-cocina <carpeta>`: la brocheta, la olla y el plato a la
+  // montura (`pesca_y_cocina.md` §6.7).
+  final cocina = args.indexOf('--foto-cocina');
+  if (cocina >= 0 && cocina + 1 < args.length) {
+    CocinaPhoto.on = args[cocina + 1];
+    TestMode.on = true;
+    CocinaPhoto.start();
+  }
   final tension = args.indexOf('--foto-tension');
   if (tension >= 0 && tension + 1 < args.length) {
     TensionPhoto.dir = args[tension + 1];

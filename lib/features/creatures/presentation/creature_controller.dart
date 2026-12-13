@@ -137,7 +137,17 @@ class CreatureController {
       ..onCreatureFrame = _frame
       ..onDecksMoved = _decksMoved
       ..creatureTags = _tags
-      ..heartTags = _heartTags;
+      ..heartTags = _heartTags
+      ..companionAte = _ateDish;
+  }
+
+  /// Le diste un plato (`pesca_y_cocina.md` §6.5): lo come mirándote.
+  void _ateDish() {
+    final pal = _companion;
+    if (pal == null || pal.leaving) return;
+    pal.body
+      ..gesture = BodyGesture.eat
+      ..lookTarget = game.localState.rider.position.clone();
   }
 
   final WorldGame game;
@@ -1153,6 +1163,11 @@ class CreatureController {
       _companion!.model?.dispose();
       _companion = null;
     }
+    // Para darle un plato (`pesca_y_cocina.md` §6.5).
+    final pal = _companion;
+    final palOut = pal != null && !pal.leaving && !_riding;
+    game.companionAt = palOut ? pal.body.center : null;
+    game.companionName = party.out?.name;
     _tickBond(dt, me);
     _eggFrame(dt, me);
     _bubbleFrame(dt);

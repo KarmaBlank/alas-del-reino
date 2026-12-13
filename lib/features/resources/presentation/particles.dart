@@ -288,6 +288,43 @@ class ParticleSystem {
     p.color.setValues(0.55, 0.55, 0.58, 0.16);
   }
 
+  /// Una gota de grasa que cae de la brocheta al fuego
+  /// (`pesca_y_cocina.md` §6.3). Sólida, dorada, cae rápido.
+  void drip(vm.Vector3 at, vm.Vector3 up) {
+    final p = _take(false)
+      ..alive = true
+      ..age = 0
+      ..life = 0.3
+      ..size = 0.0022
+      ..gravity = 0.9
+      ..drag = 0
+      ..grow = 0
+      ..spin = 0;
+    p.pos.setFrom(at);
+    p.vel.setFrom(up * -0.05);
+    p.color.setValues(0.95, 0.72, 0.28, 1);
+  }
+
+  /// Una bocanada de vapor de la olla o de humo de lo que se cocina
+  /// (`pesca_y_cocina.md` §6.3, §6.4). [dark] 0 vapor blanco, 1 humo de
+  /// quemado; [strength] 0..1 su opacidad.
+  void vapor(vm.Vector3 at, vm.Vector3 up,
+      {double strength = 1, double dark = 0}) {
+    final p = _take(true)
+      ..alive = true
+      ..age = 0
+      ..life = 1.4 + _rng.nextDouble() * 0.8
+      ..size = 0.008 + _rng.nextDouble() * 0.004
+      ..gravity = -0.18
+      ..drag = 0.9
+      ..grow = 1.8
+      ..spin = (_rng.nextDouble() - 0.5) * 1.5;
+    p.pos.setFrom(at + _randUnit() * 0.006);
+    p.vel.setFrom(up * 0.05 + _randUnit() * 0.01);
+    final g = 0.95 - 0.7 * dark;
+    p.color.setValues(g, g, g * 1.02, (0.22 + 0.13 * dark) * strength);
+  }
+
   /// Vapor de la antorcha al bucear.
   void steam(vm.Vector3 at, vm.Vector3 up) {
     for (var k = 0; k < 12; k++) {
