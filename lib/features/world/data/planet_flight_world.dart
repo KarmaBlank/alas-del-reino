@@ -70,10 +70,24 @@ class PlanetFlightWorld implements FlightWorld {
     return false;
   }
 
+  /// Los lomos de los titanes cercanos (`colosales.md` §12.6.4), estén
+  /// o no el viajero encima: solo para [raised] (las criaturas). [deck]
+  /// sigue siendo el del viajero.
+  final Map<Object, double? Function(Vector3 unitDirection)> decks = {};
+
   /// Lo que se pisa encima del terreno en [d] (el lomo de un titán, el
   /// pedestal de un santuario), o null: para las criaturas, que caminan
-  /// sobre el piso de verdad (`criaturas.md` §7.1.1).
-  double? raised(Vector3 d) => _raised(d);
+  /// sobre el piso de verdad (`criaturas.md` §7.1.1). Antes el lomo solo
+  /// estaba mientras el viajero iba encima: sin él la criatura caía al
+  /// terreno de abajo, dentro del titán.
+  double? raised(Vector3 d) {
+    var top = _raised(d);
+    for (final f in decks.values) {
+      final h = f(d);
+      if (h != null && (top == null || h > top)) top = h;
+    }
+    return top;
+  }
 
   /// Lo más alto de [deck] y [floors] en [d], o null.
   double? _raised(Vector3 d) {

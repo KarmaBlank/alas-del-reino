@@ -251,6 +251,7 @@ class ColossusController {
       l.town?.dispose();
       game.flightWorld.obstacles.remove(('coloso', l.id));
       game.flightWorld.cameraSolids.remove(('coloso', l.id));
+      game.flightWorld.decks.remove(('coloso', l.id));
     }
     _live.clear();
     _rite = null;
@@ -376,6 +377,7 @@ class ColossusController {
     _hearRumors(me);
     _ride(riding, me);
     _carryBird(riding);
+    game.onDecksMoved?.call(_deckMotion);
     _stepQuake(dt);
     _stepRite(dt, me);
     _stepPanel(me);
@@ -405,10 +407,14 @@ class ColossusController {
       }
       // La cámara no se mete en el caparazón (§9.1), vayas encima o no.
       game.flightWorld.cameraSolids[key] = l.collider.insideShell;
+      // Las criaturas pisan el lomo aunque el viajero no vaya encima
+      // (§12.6.4).
+      game.flightWorld.decks[key] = l.collider.deckRadius;
       l.solid = true;
     } else if (l.solid) {
       obstacles.remove(key);
       game.flightWorld.cameraSolids.remove(key);
+      game.flightWorld.decks.remove(key);
       l.solid = false;
     }
   }
@@ -486,6 +492,19 @@ class ColossusController {
   void _carryBird(_Live? riding) {
     final s = game.localState;
     if (s.mounted) return;
+    // Su ancla (donde se posa o espera), si cae en un lomo: va con él
+    // (§12.6.4). Hasta 150 u sobre él: se posa bajando.
+    final anchor = s.bird.anchor;
+    if (anchor.length2 > 1) {
+      for (final l in _live) {
+        final from = l.before;
+        if (l.coasting || from == null || !l.solid) continue;
+        final m = l.collider.deckMotion(anchor, from, above: 150);
+        if (m == null) continue;
+        if (m.length2 > 1e-12 && m.length < 5) game.carryBirdAnchor(m);
+        break;
+      }
+    }
     final bird = s.bird.body.position;
     for (final l in _live) {
       final from = l.before, pose = l.collider.pose;
@@ -503,6 +522,17 @@ class ColossusController {
       if (delta.length2 > 1e-10 && delta.length < 5) game.carryBird(delta);
       return;
     }
+  }
+
+  /// Cuánto se movió en este paso el lomo bajo [p] (§12.6.4), o null.
+  vm.Vector3? _deckMotion(vm.Vector3 p, double above) {
+    for (final l in _live) {
+      final from = l.before;
+      if (l.coasting || from == null || !l.solid) continue;
+      final m = l.collider.deckMotion(p, from, above: above);
+      if (m != null) return m.length < 5 ? m : null;
+    }
+    return null;
   }
 
   /// Aparta al ave posada junto a la piedra de [l] (no tapa el panel).

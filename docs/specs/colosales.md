@@ -873,6 +873,49 @@ sube y baja), así que temblaban contra el lomo.
   de la cámara (1 px ≈ 4 mm a 3 u). Bajarlo más pediría pasar el estado y
   el dibujo a coordenadas relativas al titán (no hace falta).
 
+### 12.6.4 Criaturas y ave firmes en el lomo (dueño, 2026-12-13)
+
+«Las criaturas y el ave, al subirse a un titán, tiemblan o resbalan
+mucho. El jugador ya se queda firme». Causas:
+
+- La compañera solo se movía con el **paso del viajero** (`onCarried`) y
+  solo si él iba en el lomo. Ese paso es el movimiento del lomo en el
+  punto del viajero: lejos de él, cuando el titán gira, el lomo se mueve
+  distinto (r·Δθ) y ella resbalaba. Sin el viajero encima no la llevaba
+  nadie: se quedaba atrás y se caía por el caparazón.
+- El piso de las criaturas (`raised`) tenía el lomo solo mientras el
+  viajero iba encima (`deck`): sin él, buscaban el terreno de abajo,
+  dentro del titán, y temblaban entre los dos.
+- El ave sin jinete iba con el lomo, pero su **ancla** (donde se posa o
+  espera) no: al posarse perseguía un punto que el lomo dejaba atrás.
+
+Arreglo:
+
+- Cada paso de los titanes, `WorldGame.onDecksMoved` da a las criaturas
+  `deckMotion(p)`: cuánto se movió el punto del lomo bajo `p` (null si `p`
+  no va parado en un lomo, hasta 2 × su tamaño + 1 u encima). Cada
+  criatura afuera (compañera o no, montada no) se corre con
+  `CreatureBody.carryEach`: **cada eslabón y cada pie con el movimiento
+  del lomo en su punto**, y su rumbo gira con el lomo. Vaya el viajero
+  encima o no.
+- `PlanetFlightWorld.decks`: los lomos de los titanes cercanos (los que
+  tienen sus formas sólidas puestas) son piso para las criaturas
+  (`raised`), estén o no el viajero encima.
+- El ancla del ave se corre con el lomo si cae en él (hasta 150 u encima,
+  porque se posa bajando).
+- **Prueba** (`titan_deck_creature_test`): tres criaturas de tierra
+  quietas en el lomo de la tortuga mientras dobla 70°, 118 s.
+
+  | Regla | Cuánto se mueve sobre el lomo | Temblor (2.ª dif., máx.) |
+  |---|---|---|
+  | Antes, con el viajero encima | ~125 u | 137–160 mm |
+  | Antes, sin el viajero | 430–450 u (se queda atrás) | — |
+  | Ahora | 4–18 cm en 2 min (~1 mm/s) | 3–5 mm |
+  | Titán quieto (referencia) | ≤ 1 mm | — |
+
+  Lo que queda es la criatura reacomodándose en sus patas mientras el
+  lomo se mece: a ~1 mm/s no se ve.
+
 ### 12.7 Pruebas
 
 `--foto-titanes <carpeta>` (con `--prueba`): a los 25 s pasa solo por
