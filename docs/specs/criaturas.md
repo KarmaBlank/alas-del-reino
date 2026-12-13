@@ -1845,6 +1845,9 @@ patas por encima.
 | Agua (`water`) | no sale a tierra | nada y bucea, la silla en el cuello (§7.3.6) |
 | Agua y tierra (`amphibious`) | vadea por el fondo | **nada en la superficie**: el lomo a flor de agua, el jinete encima con las piernas mojadas; no bucea |
 
+Las 5 de tierra con alas (§17.13.1) también pueden posarse en el agua
+desde el aire: flotan y nadan como la anfibia, y Espacio despega.
+
 Nadie «te baja en la orilla»: la de tierra se frena en el muro y bajas
 con E, como en tierra.
 
@@ -2733,36 +2736,111 @@ nada de menú.
 El dueño, del Caballo alado: «el alado» tiene alas chiquitas, no vuela y
 es feo. ¿Por qué tiene alas, biológicamente? **Regla nueva:** cada parte
 del cuerpo tiene una función que se ve en el juego. Alas significa que
-vuela o al menos planea (saltar desde alto y bajar planeando). Si
-tuviera alas y nadara, pasarían a aletas o membranas. Si no sirven, se
-sacan.
+vuela o al menos planea. Si tuviera alas y nadara, pasarían a aletas o
+membranas. Si no sirven, se sacan.
 
 **Revisión de los 151** (lista en las notas, `anatomia_coherente.md`):
 - Tienen alas 11 sin ser aves (las aves y la manta ya vuelan o nadan
   con ellas). Las cuadrúpedas y bípedas ya volaban en la pelea
   (`CreatureFlight`, `combate.md` §18.19).
-- **Planean montadas** las 5 monturas de tierra con alas (Esfinge menor,
-  Caballo alado, Grifo, León alado, Toro alado; `MountTuning.glides`).
-  Pasado un salto (cayendo más de ~2,6 u, cuando la bajada pasa
-  `diveFromSink`), abren las alas:
-  - bajan a lo más 2,5 u/s (`glideSink`; con W, 2,5 veces más rápido);
-  - van adelante a 0,5 × 22 u/s × su rapidez (`glideSpeed`);
-  - un salto en el llano no planea.
-  Las alas se abren del todo y casi no baten (`CreatureBody.gliding`).
-  Desde 25 u, el Caballo alado avanzó 95 u en 9,7 s.
+- **Vuelan montadas** las 5 monturas de tierra con alas (Esfinge menor,
+  Caballo alado, Grifo, León alado, Toro alado; `MountTuning.flies`):
+  §17.13.1. (Del 2026-12-13 a la mañana solo planeaban; el dueño pidió
+  que vuelen alto como las aves.)
 - **Vuela** también la Serpiente emplumada (`CreatureFlight.canFly`):
   tenía alas y se quedaba en el suelo.
-- **Alas más grandes**: las de cuadrúpedas pasan de 0,85 a 1,3 × el
-  tamaño (`CreatureBody.wingSpan`), lo que sostendría el cuerpo.
 - Ninguna con alas nada; no hizo falta pasar alas a aletas.
-- **Montada por el aire**, el cuerpo sigue en el suelo y se dibuja subido
-  (§7.3.2). Lejos del jinete se la salta bajo él solo en planta: saltarla
-  al aire la dibujaba el doble de alto.
-- **Prueba** (`functional_anatomy_test.dart`):
-  - toda criatura con alas vuela o planea;
-  - cada una que planea baja ≤ 2,6 u/s desde 30 u y llega 3 veces más
-    lejos que una sin alas;
-  - un salto en el llano no planea.
+
+#### 17.13.1 Voladoras pesadas (2026-12-13, pedido del dueño)
+
+El dueño: «¿anatómicamente tiene sentido que tenga alas según su
+cuerpo? Esas alas no lo levantarían». Y: «que también vuelen alto; lo
+que cambia es que las aves son más ágiles». Referencia: el
+*Quetzalcoatlus*, ~250 kg con ~10–11 m de envergadura.
+
+**Anatomía** (`CreatureBody`, `CreatureMesh._featherWings`):
+- **Ala de tres tramos** por lado, como la de un ave: brazo, antebrazo
+  y mano (raíz, codo y muñeca). Del largo del ala, el brazo es 0,28, el
+  antebrazo 0,30 y la mano con las primarias 0,42.
+- **Largo**: cada ala mide 1,45 × el largo del cuerpo (la columna, de
+  la nariz a la cola). Abiertas, de punta a punta, miden 3,7–3,8 veces
+  el largo del cuerpo (prueba: ≥ 2,5).
+- **Plumas a la vista**: coberteras sobre el brazo, secundarias a lo
+  largo del antebrazo y primarias en abanico desde la muñeca, por las
+  dos caras. Nada de tablas ni peines.
+- **Color propio**: las alas van del color del cuerpo hacia el de las
+  marcas, las puntas con las marcas y las plumas largas alternan el
+  tono. Plegadas se distinguen del cuerpo (el Caballo alado blanco las
+  tiene crema dorado).
+- **Plegadas como un manto**: el brazo va hacia atrás por el costado,
+  el antebrazo vuelve hacia adelante y las primarias van hacia atrás,
+  del hombro a pasada la silla. Plegadas, las plumas se encogen una
+  sobre otra (el ancho del ala baja al 18 %, el abanico de la mano al
+  45 %): un haz angosto, no una tabla. La cara del ala mira afuera,
+  pegada al flanco, por debajo de los pies del jinete: no estorba al
+  caminar ni lo atraviesa.
+- **Cuerpo de volador**: el pecho (mitad delantera del torso) es un
+  15 % más ancho, una quilla para los músculos del ala; el anca, un
+  20 % más angosta; las patas, un 25 % más finas (huesos livianos).
+  Las crías (Grifillo, Cachorro alado) no cambian.
+- **Aleteo con peso**: aletazos lentos y potentes, ~1 por segundo al
+  despegar o subir. La bajada es rápida y la subida lenta, y la mano
+  va retrasada (como un látigo). Planeando, abiertas y casi quietas. El
+  aleteo sigue al empuje de la física (`FlightState.lift`), no a un
+  reloj aparte.
+
+**Vuelo montado** (`MountTuning.forGenome`, `MountTuning.abilities`).
+Vuelan con la física del viajero en modo aire (`FlightPhysics` con
+`canFly`), sin techo, como el ave (`birdAbilities`). Lo que cambia es
+la agilidad:
+
+| | Ave (`BirdGenome.tuning`) | Voladora pesada |
+|---|---|---|
+| Crucero (u/s) | 6 + tamaño | 8 + tamaño |
+| Tope con Shift (u/s) | 22 + 3 × tamaño | 20 + 3 × tamaño |
+| Aceleración con Shift (u/s²) | 6 | 3 |
+| Giro (rad/s) | 1,5 / √tamaño | 0,8 / √tamaño |
+| Rapidez mínima (u/s) | 2,5 | 4 |
+| Picada (nariz abajo) | 63° | 40° |
+| Cabeceo (resorte, 1/s) | 3 | 1,4 |
+| Aleteo: subida, llegada, caída | 3,8; 8; 1,5 | 4,6; 3; 0,8 |
+| Un aletazo nuevo | cuando quieras | cuando el anterior bajó del 35 % |
+
+- **Despegue** (Espacio en el suelo): el primer aletazo rinde
+  `flapLift × (0,5 + 0,5 × carrera)`, con carrera = la rapidez sobre
+  0,6 × su galope (`takeoffRun`). Por debajo de su rapidez de
+  sustentación (`stallSpeed`, 9 + tamaño u/s) se hunde hasta 3 u/s
+  más (`stallSink`). Cada aletazo empuja 1,5 u/s adelante
+  (`flapThrust`). Al galope despega con 2 aletazos; parada, con 3;
+  parada y con uno solo, vuelve al suelo.
+- **Aterrizaje corriendo**: al tocar el suelo conserva la rapidez
+  (hasta su galope) y frena con su peso (§7.3.4).
+- **Techo**: el mismo de las aves, ninguno. Prueba: las 5 suben a
+  más de 220 u sobre el suelo, por encima de los picos más altos
+  (`planet.md`, ~170 u).
+- **Estamina**: Shift en el aire gasta como en tierra (§4.2 del
+  paraguas, `MountStamina`); sin estamina vuela a su crucero.
+- **Agua**: no se zambulle. Si se posa en el agua, flota y nada como
+  en §7.3.10; Espacio despega.
+- **E en el aire**: saltas y caes como del ave (`mount.md` §6); ella
+  baja planeando y se posa (`combate.md` §18.19).
+- **El cuerpo vuela con el jinete**: en el aire el cuerpo va en 3D
+  bajo la silla (`CreatureBody.airborne`), con las patas recogidas, el
+  lomo inclinado con la curva y las alas batiendo. En el suelo vuelve a
+  ir a pie. Lejos del jinete (más de 3 u), se la salta bajo él en 3D.
+
+**Pruebas** (`heavy_flyer_test.dart`):
+- radio de giro mínimo: el de una pesada es más de 1,8 veces el de un
+  ave de tamaño parecido;
+- las 5 llegan a más de 220 u sobre el suelo;
+- las alas plegadas no atraviesan al jinete (las piernas a horcajadas
+  de §7.3.7 contra el ala con sus plumas);
+- la envergadura de cada una es ≥ 2,5 × el largo del cuerpo;
+- despegue: parada, un aletazo no basta y tres sí; al galope, dos.
+
+**Fotos** (notas, `monturas_estamina/voladoras/`): cada una antes y
+después, quieta y con las alas abiertas; el despegue en cuadros; un
+giro comparado con el del ave; los FPS.
 
 ### 17.10.5 Acariciar
 

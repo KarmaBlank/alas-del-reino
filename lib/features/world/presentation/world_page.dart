@@ -68,6 +68,7 @@ import '../../combat/presentation/comida_clic_photo.dart';
 import '../../camp/presentation/semillas_photo.dart';
 import '../../player/presentation/caida_photo.dart';
 import '../../creatures/presentation/monturas_photo.dart';
+import '../../creatures/presentation/voladoras_photo.dart';
 import '../../player/presentation/mano_photo.dart';
 import '../../combat/presentation/combat_hud.dart';
 import '../../villages/presentation/village_controller.dart';
@@ -408,6 +409,7 @@ class _WorldPageState extends State<WorldPage> {
       ManoPhoto.on != null ||
       CaidaPhoto.on != null ||
       MonturasPhoto.on != null ||
+      VoladorasPhoto.on != null ||
       SemillasPhoto.on != null ||
       PiedraPhoto.dir != null ||
       FloraPhoto.dir != null ||

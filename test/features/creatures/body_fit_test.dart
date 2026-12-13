@@ -32,6 +32,7 @@ void main() {
         final need = BodyFit.needed(
           BodyFit.volume(radii, g.spineLength),
           s.legCount,
+          density: BodyFit.density(s),
         );
         final cap = math.min(
           BodyFit.maxToTorso * torso,

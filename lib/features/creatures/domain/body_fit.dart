@@ -50,9 +50,17 @@ class BodyFit {
     return v;
   }
 
-  /// Radio de pata que sostiene [volume] repartido en [legs] patas.
-  static double needed(double volume, int legs) =>
-      legs <= 0 ? 0 : math.sqrt(support * volume / (legs * math.pi));
+  /// Radio de pata que sostiene [volume] repartido en [legs] patas, con
+  /// el cuerpo de [density] (1 lo común, [density] de la especie).
+  static double needed(double volume, int legs, {double density = 1}) =>
+      legs <= 0
+          ? 0
+          : math.sqrt(support * density * volume / (legs * math.pi));
+
+  /// Lo que pesa el cuerpo por volumen: las que vuelan montadas tienen
+  /// huesos livianos (`criaturas.md` §17.13.1) y sus patas quedan un 25 %
+  /// más finas (0,75² = 0,56).
+  static double density(SpeciesDef s) => s.fliesMounted ? 0.56 : 1;
 
   /// La corrección para una especie con estos valores crudos: radios del
   /// torso [radii] (u), largo de columna y de pata (u).
@@ -87,7 +95,7 @@ class BodyFit {
     final raw = rawLegRadius(leg, s.legThickness);
     // 2 y 3. Grosor que sostiene; si el tope por largo de pata no alcanza,
     // se afina el torso (lo necesario crece con el grosor del torso).
-    var need = needed(v0 * girthF * girthF, legs);
+    var need = needed(v0 * girthF * girthF, legs, density: density(s));
     final legCap = maxToLeg * leg;
     if (need > legCap && need > 0) {
       girthF *= legCap / need;

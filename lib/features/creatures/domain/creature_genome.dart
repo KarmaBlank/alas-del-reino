@@ -174,15 +174,30 @@ class CreatureGenome {
   List<double> _rawSpineRadii() {
     final n = species.spineCount;
     final p = species.spineProfile;
+    final flier = species.fliesMounted;
     return [
       for (var i = 0; i < n; i++)
         () {
           final t = n == 1 ? 0.0 : i / (n - 1) * (p.length - 1);
           final k = t.floor().clamp(0, p.length - 2);
           final f = t - k;
-          return (p[k] * (1 - f) + p[k + 1] * f) * size * girthScale * 0.5;
+          final r = (p[k] * (1 - f) + p[k + 1] * f) * size * girthScale * 0.5;
+          return flier ? r * flierGirth(n == 1 ? 0 : i / (n - 1)) : r;
         }(),
     ];
+  }
+
+  /// Cuerpo de volador (`criaturas.md` §17.13.1): el pecho (la mitad
+  /// delantera del torso, [along] de 0 cabeza a 1 cola) un 15 % más ancho
+  /// para los músculos del ala; el anca, un 20 % más angosta.
+  static double flierGirth(double along) {
+    double smooth(double a, double b, double x) {
+      final t = ((x - a) / (b - a)).clamp(0.0, 1.0);
+      return t * t * (3 - 2 * t);
+    }
+
+    final chest = smooth(0.1, 0.25, along) * (1 - smooth(0.4, 0.55, along));
+    return 1 + 0.15 * chest - 0.2 * smooth(0.5, 0.8, along);
   }
 
   /// Bytes que identifican al individuo: número del Códice y semilla.

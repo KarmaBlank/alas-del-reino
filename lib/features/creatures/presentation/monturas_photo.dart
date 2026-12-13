@@ -33,9 +33,9 @@ class MonturasPhoto {
 
   static const species = 68;
 
-  /// `--alas` (`criaturas.md` §17.13): en vez de la doma, montado en el
-  /// Caballo alado quieto (las alas nuevas) y luego cayendo desde 25 u
-  /// sobre el llano: abre las alas y baja planeando.
+  /// `--alas` (`criaturas.md` §17.13.1): en vez de la doma, montado en el
+  /// Caballo alado quieto (las alas plegadas) y luego en el aire a 25 u
+  /// sobre el llano: vuela sin teclas, planeando, hasta posarse.
   static bool alas = false;
 
   static void start() {
@@ -121,8 +121,7 @@ class MonturasPhoto {
         _glideFrom = 25;
         r
           ..position = r.position + up * _glideFrom
-          ..mode = MotionMode.falling
-          ..hop = true
+          ..mode = MotionMode.airborne
           ..climb = 0
           ..speed = 10;
         _next(3);
@@ -133,10 +132,12 @@ class MonturasPhoto {
         final side = up.cross(f)..normalize();
         _eye = r.position + side * 4.5 - f * 3 + up * 0.6;
         _look = r.position + f * 1.5;
-        if (t > 1.5 && r.isFalling) _maxSink = math.max(_maxSink, -r.climb);
-        _sawGlide = _sawGlide || (cc.debugCompanion?.gliding ?? false);
+        if (t > 1.5 && !r.isGrounded) {
+          _maxSink = math.max(_maxSink, -r.climb);
+        }
+        _sawGlide = _sawGlide || (cc.debugCompanion?.airborne ?? false);
         if (t > 2.5) _shot('09_planea_alas_abiertas');
-        if (r.isFalling && t < 30) return true;
+        if (!r.isGrounded && t < 30) return true;
         final a = _launch!.normalized(), b = r.position.normalized();
         _log(
           'Desde ${_glideFrom.round()} u: baja a lo más '

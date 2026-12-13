@@ -185,12 +185,13 @@ class CreatureBody {
       }
     }
 
-    // Alas de plumas (§16.3): raíz y punta por lado, después de las de
-    // manta y antes de las orejas.
+    // Alas de plumas (§16.3, `criaturas.md` §17.13.1): hombro, codo y
+    // muñeca por lado, después de las de manta y antes de las orejas.
     if (sp.wings && sp.plan != BodyPlan.manta) {
       for (final side in [-1, 1]) {
-        joints.add(JointDef(JointKind.wing, index: 1, side: side));
-        joints.add(JointDef(JointKind.wing, index: 2, side: side));
+        for (var i = 1; i <= 3; i++) {
+          joints.add(JointDef(JointKind.wing, index: i, side: side));
+        }
       }
     }
 
@@ -1984,32 +1985,183 @@ class CreatureBody {
     if (j + 2 <= joints.length) _writeEyes(out, j);
   }
 
-  /// Cuánto abre las alas de plumas (0 plegadas, 1 abiertas) y su fase de
-  /// batido.
-  double _wingOpen = 0, _wingPhase = 0;
+  /// Cuánto abre las alas de plumas (0 plegadas, 1 abiertas), su fase de
+  /// batido y la fuerza del batido de ahora (0 quietas, 1 a tope).
+  double _wingOpen = 0, _wingPhase = 0, _flapAmp = 0;
+
+  /// La fuerza del batido la da quien la monta volando (`criaturas.md`
+  /// §17.13.1): el empuje de la física sobre el aletazo (0 planeando, 1
+  /// recién aleteó). −1: la suya (sola en el aire, 0,7).
+  double flapDrive = -1;
 
   void _stepWings(double dt) {
     final rel = speed / math.max(0.2, genome.legLength);
     var want = rel > 1.8 ? 0.8 : (rel > 0.8 ? 0.35 : 0.05);
-    if (gesture == BodyGesture.shake || airborne || gliding) want = 1;
-    _wingOpen += (want - _wingOpen) * (1 - math.exp(-4 * dt));
-    _wingGlide += ((gliding ? 1.0 : 0.0) - _wingGlide) * (1 - math.exp(-5 * dt));
-    _wingPhase += dt * (1.2 + 3 * _wingOpen) * (1 - 0.8 * _wingGlide);
+    // Montada en el suelo, plegadas: no le pegan al jinete (§17.13.1).
+    if (ridden) want = 0;
+    if (gesture == BodyGesture.shake || airborne) want = 1;
+    final heavy = genome.species.fliesMounted;
+    _wingOpen += (want - _wingOpen) * (1 - math.exp(-(heavy ? 3 : 4) * dt));
+    final drive = flapDrive >= 0 ? flapDrive : (airborne ? 0.7 : 0.25);
+    _flapAmp += (drive - _flapAmp) * (1 - math.exp(-4 * dt));
+    // Las pesadas, aletazos lentos (~1 por segundo batiendo fuerte); las
+    // chicas, rápidos como siempre.
+    _wingPhase += dt * (heavy ? 0.3 + 0.9 * _flapAmp : 1.2 + 3 * _wingOpen);
   }
 
-  /// Montada planeando (`criaturas.md` §17.13): las alas abiertas y casi
-  /// quietas, sosteniendo el planeo. Lo prende quien la monta.
-  bool gliding = false;
-  double _wingGlide = 0;
+  /// Largo de un ala (u), del hombro a la punta de las primarias. Las
+  /// monturas que vuelan (§17.13.1) tienen alas que levantarían su peso:
+  /// 1,45 × el largo del cuerpo (envergadura ~3 ×, como el
+  /// *Quetzalcoatlus*). Las demás, del tamaño de siempre.
+  double get wingSpan => genome.species.fliesMounted
+      ? 1.45 * genome.spineLength
+      : genome.size * (genome.species.plan == BodyPlan.biped ? 1.1 : 1.3);
 
-  /// Ancho de un ala (u), de la raíz a la punta. Las cuadrúpedas que
-  /// planean o vuelan (§17.13) tienen alas que sostendrían su cuerpo: antes
-  /// eran 0,85 × el tamaño («alas chiquitas» que no servían de nada).
-  double get wingSpan =>
-      genome.size * (genome.species.plan == BodyPlan.biped ? 1.1 : 1.3);
+  /// Tramos del ala (× [wingSpan]): brazo y antebrazo; la mano con las
+  /// primarias es el resto.
+  static const armShare = 0.28, foreShare = 0.30;
 
-  /// Alas de plumas (§16.3): plegadas sobre el lomo respiran; al trotar
-  /// se entreabren, al galopar baten despacio y al sacudirse se abren.
+  /// El ala (§17.13.1) en los marcos de sus tres articulaciones: cada
+  /// vértice es (tramo 0 brazo, 1 antebrazo, 2 mano; a lo largo del
+  /// tramo; hacia el borde de atrás), en u para un ala de [span] u. Lo
+  /// usan la malla y la prueba de que plegada no atraviesa al jinete.
+  /// [WingTri.shade]: 0 cobertera, 1 secundaria, 2 primaria.
+  static List<WingTri> wingLayout(double span, {bool reduced = false}) {
+    final a = armShare * span, f = foreShare * span;
+    final cR = 0.22 * span, cE = 0.26 * span, cW = 0.2 * span;
+    final out = <WingTri>[];
+    void quad(
+      int seg,
+      (double, double) p0,
+      (double, double) p1,
+      (double, double) p2,
+      (double, double) p3,
+      int shade, [
+      int k = 0,
+    ]) {
+      out
+        ..add(
+          WingTri(
+            [(seg, p0.$1, p0.$2), (seg, p1.$1, p1.$2), (seg, p2.$1, p2.$2)],
+            shade,
+            k,
+          ),
+        )
+        ..add(
+          WingTri(
+            [(seg, p0.$1, p0.$2), (seg, p2.$1, p2.$2), (seg, p3.$1, p3.$2)],
+            shade,
+            k,
+          ),
+        );
+    }
+
+    // Brazo: coberteras del hombro al codo, todo el ancho.
+    quad(0, (0, 0), (a, 0), (a, cE), (0, cR), 0);
+    // Antebrazo: coberteras adelante y secundarias atrás, encimadas, con
+    // las puntas sueltas (el borde de atrás dentado).
+    quad(1, (0, 0), (f, 0), (f, 0.5 * cW), (0, 0.5 * cE), 0);
+    final n2 = reduced ? 4 : 7;
+    for (var k = 0; k < n2; k++) {
+      final z0 = f * k / n2, z1 = f * math.min(1.0, (k + 1.3) / n2);
+      double chord(double z) => cE + (cW - cE) * (z / f);
+      final zt = (z0 + z1) * 0.5;
+      quad(
+        1,
+        (z0, 0.35 * chord(z0)),
+        (z1, 0.35 * chord(z1)),
+        (z1 - 0.012 * span, chord(z1)),
+        (z0 + 0.012 * span, chord(z0) + 0.02 * span),
+        1,
+        k,
+      );
+      out.add(
+        WingTri(
+          [
+            (1, z1 - 0.012 * span, chord(z1)),
+            (1, zt, chord(zt) + 0.045 * span),
+            (1, z0 + 0.012 * span, chord(z0) + 0.02 * span),
+          ],
+          1,
+          k,
+        ),
+      );
+    }
+    // Mano: coberteras y primarias en abanico, las de afuera largas.
+    quad(
+      2,
+      (0, 0),
+      (0.13 * span, 0),
+      (0.07 * span, 0.15 * span),
+      (0, 0.9 * cW),
+      0,
+    );
+    final n3 = reduced ? 4 : 7;
+    for (var k = 0; k < n3; k++) {
+      final t = k / (n3 - 1);
+      final zb = (0.12 * (1 - t) + 0.01) * span;
+      final xb = (0.02 + 0.15 * t) * span;
+      final zt = 0.42 * (1 - 0.4 * t) * span;
+      final xt = (0.03 + 0.22 * t) * span;
+      final wb = 0.035 * span, wt = 0.024 * span;
+      // Perpendicular a la pluma, en el plano del ala.
+      final dz = zt - zb, dx = xt - xb;
+      final l = math.sqrt(dz * dz + dx * dx);
+      final nz = -dx / l, nx = dz / l;
+      quad(
+        2,
+        (zb - nz * wb, xb - nx * wb),
+        (zb + nz * wb, xb + nx * wb),
+        (zt + nz * wt, xt + nx * wt),
+        (zt - nz * wt, xt - nx * wt),
+        2,
+        k,
+      );
+      out.add(
+        WingTri(
+          [
+            (2, zt + nz * wt, xt + nx * wt),
+            (2, zt + dz / l * wt * 1.6, xt + dx / l * wt * 1.6),
+            (2, zt - nz * wt, xt - nx * wt),
+          ],
+          2,
+          k,
+        ),
+      );
+    }
+    return out;
+  }
+
+  /// Los triángulos del ala de [side] (−1 izquierda, 1 derecha) en los
+  /// marcos [f] (los del cuerpo o los dibujados), en el mundo.
+  List<(Vector3, Vector3, Vector3)> wingTriangles(int side, Float64List f) {
+    final ids = [
+      for (var k = 0; k < joints.length; k++)
+        if (joints[k].kind == JointKind.wing && joints[k].side == side) k,
+    ];
+    if (ids.length < 3) return const [];
+    Vector3 at((int, double, double) v) {
+      final o = ids[v.$1] * 12, x = v.$3 * side, z = v.$2;
+      return Vector3(
+        f[o] + f[o + 3] * x + f[o + 9] * z,
+        f[o + 1] + f[o + 4] * x + f[o + 10] * z,
+        f[o + 2] + f[o + 5] * x + f[o + 11] * z,
+      );
+    }
+
+    return [
+      for (final t in wingLayout(wingSpan, reduced: reduced))
+        (at(t.v[0]), at(t.v[1]), at(t.v[2])),
+    ];
+  }
+
+  /// Lo más ancho del torso (u): plegadas, las alas van por afuera.
+  late final double _torsoR = spine.radii.fold(0.0, math.max);
+
+  /// Alas de plumas (§16.3, §17.13.1). Plegadas, como un manto sobre el
+  /// flanco: el brazo atrás y abajo, el antebrazo adelante y la mano
+  /// atrás hasta la grupa, la cara afuera y por debajo de los pies del
+  /// jinete. Abiertas, hacia el lado; batiendo, la mano retrasada.
   int _writeWings(Float64List out, int j, Vector3 up) {
     final sp = genome.species;
     final n = spine.count;
@@ -2025,57 +2177,122 @@ class CreatureBody {
     final right = _wR;
     up.crossInto(fwd, right).normalize();
     final r = spine.radii[at];
-    final flap = math.sin(_wingPhase * 2 * math.pi) *
-        0.45 *
-        _wingOpen *
-        (1 - 0.85 * _wingGlide);
-    final breath = math.sin(_breath * 1.3) * 0.03;
+    final o = _wingOpen;
+    final heavy = sp.fliesMounted;
+    final amp = heavy ? (0.06 + 0.7 * _flapAmp) * o : 0.45 * o;
+    // La bajada más rápida que la subida.
+    double beat(double lag) {
+      final p = (_wingPhase - lag) * 2 * math.pi;
+      return math.sin(p + 0.45 * math.sin(p));
+    }
+
+    final breath = math.sin(_breath * 1.3) * 0.02;
     final span = wingSpan;
-    final ang = 0.15 + flap;
+    final a = armShare * span, fl = foreShare * span;
+    final big = math.max(r, _torsoR);
+    const rootUp = 25 * math.pi / 180, elbowUp = 8 * math.pi / 180;
     for (var e = 0; e < 2; e++) {
       final side = e == 0 ? -1.0 : 1.0;
+      final out1 = _wOut
+        ..setFrom(right)
+        ..scale(side);
+      // Hombro: abierta, sobre la cruz; plegada, al costado del hombro.
       final root = _wRoot
         ..setFrom(c)
-        ..addScaled(right, side * r * 0.55)
-        ..addScaled(up, r * 0.75);
-      // Plegada: hacia atrás sobre el lomo; abierta: hacia el lado.
-      final folded = _wFold
-        ..setFrom(fwd)
-        ..negate()
-        ..addScaled(right, side * 0.25)
-        ..addScaled(up, 0.12 + breath)
-        ..normalize();
-      final open = _wOpen
-        ..setZero()
-        ..addScaled(right, side * math.cos(ang))
-        ..addScaled(up, math.sin(ang))
-        ..normalize();
-      final dir = _wDir
-        ..setZero()
-        ..addScaled(folded, 1 - _wingOpen)
-        ..addScaled(open, _wingOpen)
-        ..normalize();
-      _frame(out, j++, root, dir, up, fallbackRight: right);
+        ..addScaled(out1, (0.55 * o + 1.02 * math.cos(rootUp) * (1 - o)) * r)
+        ..addScaled(up, (0.75 * o + math.sin(rootUp) * (1 - o)) * r);
+      // Plegada: el codo atrás, por afuera del flanco y algo abajo.
+      final lat = big * 1.1 * math.cos(elbowUp) - r * 1.02 * math.cos(rootUp);
+      final dv = big * math.sin(elbowUp) - r * math.sin(rootUp) + breath * r;
+      final back = math.sqrt(math.max(0.0, a * a - lat * lat - dv * dv));
+      final arm = _dir(_wA, fwd, -back, out1, lat, up, dv);
+      final fore = _dir(_wB, fwd, 1, out1, 0.05, up, -0.08);
+      final hand = _dir(_wC, fwd, -1, out1, 0.06, up, -0.1);
+      final t1 = 0.12 + amp * beat(0), t2 = 0.12 + amp * 1.05 * beat(0.06);
+      final t3 = 0.08 + amp * 1.2 * beat(0.14);
+      _blend(arm, _open(_wD, out1, up, fwd, t1, 0.18), o);
+      _blend(fore, _open(_wD, out1, up, fwd, t2, 0.04), o);
+      _blend(hand, _open(_wD, out1, up, fwd, t3, -0.22), o);
+      // La cara del ala: abierta, arriba; plegada, afuera (las plumas
+      // cuelgan hacia el vientre).
+      final faceIn = _wE
+        ..setFrom(out1)
+        ..scale(-(1 - o))
+        ..addScaled(up, o);
+      final faceOut = _wG
+        ..setFrom(out1)
+        ..scale(1 - o)
+        ..addScaled(up, o);
+      // Plegadas, las plumas se encogen una sobre otra (el ancho del ala
+      // baja): un haz angosto con las primarias atrás, no una tabla.
+      final narrow = 0.18 + 0.82 * o, fan = 0.45 + 0.55 * o;
+      _frame(out, j++, root, arm, faceIn.normalized(),
+          scaleX: narrow, fallbackRight: right);
       final elbow = _wElbow
         ..setFrom(root)
-        ..addScaled(dir, span * 0.45);
-      final tipDir = _wTip
-        ..setFrom(dir)
-        ..addScaled(up, -0.25 * _wingOpen)
-        ..addScaled(fwd, -0.15 * _wingOpen)
-        ..normalize();
-      _frame(out, j++, elbow, tipDir, up, fallbackRight: right);
+        ..addScaled(arm, a);
+      _frame(out, j++, elbow, fore, faceOut.normalized(),
+          scaleX: narrow, fallbackRight: right);
+      final wrist = _wTip
+        ..setFrom(elbow)
+        ..addScaled(fore, fl);
+      _frame(out, j++, wrist, hand, faceIn.normalized(),
+          scaleX: fan, fallbackRight: right);
     }
     return j;
+  }
+
+  /// [into] = adelante × [f] + afuera × [s] + arriba × [u], unitario.
+  static Vector3 _dir(
+    Vector3 into,
+    Vector3 fwd,
+    double f,
+    Vector3 out,
+    double s,
+    Vector3 up,
+    double u,
+  ) => into
+    ..setZero()
+    ..addScaled(fwd, f)
+    ..addScaled(out, s)
+    ..addScaled(up, u)
+    ..normalize();
+
+  /// Un tramo abierto: hacia afuera, alzado [angle] rad y barrido [sweep]
+  /// hacia adelante (− atrás).
+  static Vector3 _open(
+    Vector3 into,
+    Vector3 out,
+    Vector3 up,
+    Vector3 fwd,
+    double angle,
+    double sweep,
+  ) => into
+    ..setZero()
+    ..addScaled(out, math.cos(angle))
+    ..addScaled(up, math.sin(angle))
+    ..addScaled(fwd, sweep)
+    ..normalize();
+
+  /// [folded] pasa a ser la mezcla con [open] según [o] (unitario).
+  static void _blend(Vector3 folded, Vector3 open, double o) {
+    folded
+      ..scale(1 - o)
+      ..addScaled(open, o)
+      ..normalize();
   }
 
   // Sin basura en el paso fijo (alas).
   final Vector3 _wF = Vector3.zero(),
       _wR = Vector3.zero(),
+      _wOut = Vector3.zero(),
       _wRoot = Vector3.zero(),
-      _wFold = Vector3.zero(),
-      _wOpen = Vector3.zero(),
-      _wDir = Vector3.zero(),
+      _wA = Vector3.zero(),
+      _wB = Vector3.zero(),
+      _wC = Vector3.zero(),
+      _wD = Vector3.zero(),
+      _wE = Vector3.zero(),
+      _wG = Vector3.zero(),
       _wElbow = Vector3.zero(),
       _wTip = Vector3.zero();
 
@@ -2311,6 +2528,7 @@ class CreatureBody {
     Vector3 fwd,
     Vector3 up, {
     double scaleY = 1,
+    double scaleX = 1,
     Vector3? fallbackRight,
   }) {
     var x = up.cross(fwd);
@@ -2324,9 +2542,9 @@ class CreatureBody {
     out[o] = p.x;
     out[o + 1] = p.y;
     out[o + 2] = p.z;
-    out[o + 3] = x.x;
-    out[o + 4] = x.y;
-    out[o + 5] = x.z;
+    out[o + 3] = x.x * scaleX;
+    out[o + 4] = x.y * scaleX;
+    out[o + 5] = x.z * scaleX;
     out[o + 6] = y.x * scaleY;
     out[o + 7] = y.y * scaleY;
     out[o + 8] = y.z * scaleY;
@@ -2580,4 +2798,13 @@ class CreatureBody {
         }(),
     ];
   }
+}
+
+/// Un triángulo del ala (`criaturas.md` §17.13.1): tres vértices (tramo,
+/// a lo largo, hacia atrás) en u, su tono (0 cobertera, 1 secundaria, 2
+/// primaria) y qué pluma es (para alternar el tono).
+class WingTri {
+  const WingTri(this.v, this.shade, [this.feather = 0]);
+  final List<(int, double, double)> v;
+  final int shade, feather;
 }

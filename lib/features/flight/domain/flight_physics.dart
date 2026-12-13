@@ -68,8 +68,11 @@ class FlightTuning {
     this.dodgeSideways = false,
     this.chestReach = 0,
     this.swimDepth = 0,
-    this.glideSink = 0,
-    this.glideSpeed = 0,
+    this.takeoffRun = 0,
+    this.stallSpeed = 0,
+    this.stallSink = 0,
+    this.flapThrust = 0,
+    this.flapReady = 1,
     this.freeSwim = false,
     this.swimSpeed = 1.4,
     this.swimBoostSpeed = 2.2,
@@ -183,11 +186,18 @@ class FlightTuning {
   /// te quedas nadando en la superficie).
   final double diveMinSink;
 
-  /// Monturas de tierra con alas (`criaturas.md` §17.13): en una caída de
-  /// verdad (más que un salto, ~2,6 u) abren las alas y bajan planeando a
-  /// lo más [glideSink] u/s, hacia [glideSpeed] u/s adelante. Con W
-  /// bajan más rápido. 0: no planea.
-  final double glideSink, glideSpeed;
+  /// Voladoras pesadas (`criaturas.md` §17.13.1), con [canFly]:
+  /// - [takeoffRun]: rapidez (u/s) con la que el despegue rinde entero;
+  ///   el primer aletazo da `flapLift × (0,5 + 0,5 × rapidez /
+  ///   takeoffRun)` y no sube la rapidez a [minAirSpeed]. 0: el
+  ///   despegue de siempre (el ave).
+  /// - [stallSpeed], [stallSink]: por debajo de esa rapidez las alas no
+  ///   la sostienen y se hunde hasta [stallSink] u/s más (parada, del
+  ///   todo).
+  /// - [flapThrust]: cuánto empuja adelante cada aletazo (u/s).
+  /// - [flapReady]: un aletazo nuevo solo cuando el anterior bajó de
+  ///   esta fracción de `flapLift` (1: cuando quieras).
+  final double takeoffRun, stallSpeed, stallSink, flapThrust, flapReady;
 
   /// Rapidez a la que tiende el buceo, el freno del agua y el tope.
   final double swimCruise, waterDrag, waterMaxSpeed;
@@ -641,6 +651,21 @@ class FlightPhysics {
         ..inWater = false;
       return;
     }
+    final run = tuning.takeoffRun;
+    if (run > 0 && lift > 0) {
+      // Pesada (§17.13.1): el primer aletazo rinde con la carrera, sin
+      // rapidez regalada; la sustentación se gana aleteando.
+      final k = 0.5 + 0.5 * (s.speed / run).clamp(0.0, 1.0);
+      final flap = abilities.flapLift * k;
+      s
+        ..mode = MotionMode.airborne
+        ..lift = 0
+        ..flapPower = flap
+        ..climb = flap * 0.5
+        ..inWater = false
+        ..speed = math.max(s.speed, tuning.minAirSpeed) + tuning.flapThrust;
+      return;
+    }
     s
       ..mode = MotionMode.airborne
       ..lift = lift
@@ -691,9 +716,13 @@ class FlightPhysics {
 
     // Aletear: un impulso por carga. Cerca del techo rinde menos y, en el
     // techo, no gasta (para no castigar).
-    if (pressed && s.charges >= 1 && ceiling > 0.05) {
+    if (pressed &&
+        s.charges >= 1 &&
+        ceiling > 0.05 &&
+        s.flapPower <= t.flapReady * a.flapLift) {
       s.flapPower = math.max(s.flapPower, a.flapLift * ceiling);
       s.charges -= 1;
+      s.speed += t.flapThrust;
     }
     s.flapPower *= math.exp(-t.liftDecay * dt);
     s.lift += (s.flapPower - s.lift) * _ease(t.flapAttack, dt);
@@ -704,6 +733,10 @@ class FlightPhysics {
 
     var vertical =
         s.speed * math.sin(s.pitchAngle) - a.glideSink + s.lift + s.updraft;
+    // Pesada lenta (§17.13.1): las alas no la sostienen.
+    if (s.speed < t.stallSpeed) {
+      vertical -= t.stallSink * (1 - s.speed / t.stallSpeed);
+    }
     if (altitudeOf(s) > a.ceiling) vertical -= t.aboveCeilingSink;
     s.climb += (vertical - s.climb) * _ease(t.verticalResponse, dt);
     final horizontal = s.speed * math.cos(s.pitchAngle);
@@ -785,16 +818,10 @@ class FlightPhysics {
     // apretada se iba de cabeza (y la cámara miraba al suelo). Un salto o
     // un escalón nunca pasan de ~[jumpLift] de bajada.
     final falling = -s.climb > t.diveFromSink;
-    // Con alas (§17.13): pasada la bajada de un salto, planea hasta el
-    // suelo (`hop` se apaga al empezar a caer de verdad y no vuelve).
-    if (falling) s.hop = false;
-    final glide = t.glideSink > 0 && !s.hop;
-    final dive = !glide && falling && input.pitch > 0.3;
-    final brake = !glide && falling && input.pitch < -0.3;
+    final dive = falling && input.pitch > 0.3;
+    final brake = falling && input.pitch < -0.3;
     s.updraft = 0;
-    final terminal = glide
-        ? t.glideSink * (input.pitch > 0.3 ? 2.5 : 1)
-        : dive
+    final terminal = dive
         ? t.diveTerminal
         : (brake ? t.brakeTerminal : t.skydiveTerminal);
     // Gravedad contra el aire (arrastre ∝ v²): se llega solo a la
@@ -806,15 +833,11 @@ class FlightPhysics {
     s.climb += accel * dt;
     // Saltando o bajando un escalón a pie, casi toda la rapidez se
     // conserva (§ «Momentum a pie»); la caída de verdad frena como antes.
+    if (falling) s.hop = false;
     final hop = t.footMomentum && s.hop;
-    if (glide) {
-      // Planeando, las alas llevan hacia adelante.
-      s.speed += (t.glideSpeed - s.speed) * _ease(1.5, dt);
-    } else {
-      s.speed += -s.speed *
-          (dive ? 0.15 : (hop ? FootMomentum.hopDrag : t.fallDrag)) *
-          dt;
-    }
+    s.speed += -s.speed *
+        (dive ? 0.15 : (hop ? FootMomentum.hopDrag : t.fallDrag)) *
+        dt;
     if (t.footMomentum) {
       s.drift.scale(math.exp(-(hop ? 0.8 : t.fallDrag) * dt));
     }

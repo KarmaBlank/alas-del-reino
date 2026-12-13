@@ -517,45 +517,40 @@ class CreatureMesh {
     }
   }
 
-  /// Alas de plumas: un panel de la raíz al codo y plumas largas del codo a
-  /// la punta (las dos caras), pegados a las articulaciones del ala.
+  /// Alas de plumas (`criaturas.md` §17.13.1): coberteras en el brazo,
+  /// secundarias a lo largo del antebrazo y primarias en abanico desde la
+  /// muñeca, por las dos caras ([CreatureBody.wingLayout]). Del color del
+  /// cuerpo hacia el de las marcas, las puntas con las marcas y las plumas
+  /// largas alternando el tono: plegadas se distinguen del cuerpo.
   void _featherWings(List<JointDef> joints) {
-    final feather = _mixC(_base, _white, 0.35);
-    final tipC = _mixC(_marks, _white, 0.15);
-    final span = body.wingSpan;
+    final covert = _mixC(_base, _marks, 0.45);
+    final second = _mixC(_base, _marks, 0.6);
+    final primary = _mixC(_base, _marks, 0.8);
+    final tipC = _mixC(_marks, _white, 0.1);
+    final layout = CreatureBody.wingLayout(body.wingSpan, reduced: reduced);
     for (final side in [-1, 1]) {
       final ids = [
         for (var k = 0; k < joints.length; k++)
           if (joints[k].kind == JointKind.wing && joints[k].side == side) k,
       ];
-      if (ids.length < 2) continue;
-      final root = ids[0], elbow = ids[1];
-      // En el marco del ala: z a lo largo, x hacia el borde de atrás (con
-      // el lado, para que las dos alas queden iguales).
-      Vector3 at(int j, double z, double x) => _local(j, x * side, 0, z);
-      final chord = span * 0.42;
-      final p0 = at(root, 0, 0), p1 = at(elbow, 0, 0);
-      final q0 = at(root, span * 0.05, chord * 0.7);
-      final q1 = at(elbow, 0, chord);
-      main.tri2(p0, p1, q1, feather, root, elbow, elbow);
-      main.tri2(p0, q1, q0, feather * 0.95, root, elbow, root);
-      // Plumas primarias: del codo hacia la punta, abiertas en abanico.
-      final count = reduced ? 3 : 6;
-      for (var f = 0; f < count; f++) {
-        final t = f / (count - 1);
-        final len = span * (0.55 - 0.2 * t);
-        final baseZ = span * 0.02;
-        final b0 = at(elbow, baseZ, chord * t);
-        final b1 = at(elbow, baseZ, chord * (t + 0.9 / count));
-        final tip = at(elbow, len, chord * (t * 1.25 + 0.05));
+      if (ids.length < 3) continue;
+      Vector3 at((int, double, double) v) =>
+          _local(ids[v.$1], v.$3 * side, 0, v.$2);
+      for (final t in layout) {
+        final alt = t.feather.isEven ? 1.0 : 0.88;
+        final col = switch (t.shade) {
+          0 => covert,
+          1 => second * alt,
+          _ => _mixC(primary, tipC, 0.35 + 0.4 * (t.feather % 3) / 2) * alt,
+        };
         main.tri2(
-          b0,
-          tip,
-          b1,
-          _mixC(feather, tipC, 0.4 + 0.6 * t),
-          elbow,
-          elbow,
-          elbow,
+          at(t.v[0]),
+          at(t.v[1]),
+          at(t.v[2]),
+          col,
+          ids[t.v[0].$1],
+          ids[t.v[1].$1],
+          ids[t.v[2].$1],
         );
       }
     }

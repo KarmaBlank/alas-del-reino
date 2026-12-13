@@ -11,6 +11,7 @@ import 'core/session/test_sandbox.dart';
 import 'features/creatures/presentation/doma_photo.dart';
 import 'features/creatures/presentation/doma_clara_photo.dart';
 import 'features/creatures/presentation/monturas_photo.dart';
+import 'features/creatures/presentation/voladoras_photo.dart';
 import 'features/creatures/presentation/rider_photo.dart';
 import 'features/building/presentation/building_controller.dart';
 import 'features/stations/presentation/station_controller.dart';
@@ -242,6 +243,15 @@ Future<void> main(List<String> args) async {
     MonturasPhoto.alas = args.contains('--alas');
     TestMode.on = true;
     MonturasPhoto.start();
+  }
+  // `--foto-voladoras <carpeta> <etiqueta>`: las 5 monturas aladas
+  // quietas y con las alas abiertas (`criaturas.md` §17.13).
+  final voladoras = args.indexOf('--foto-voladoras');
+  if (voladoras >= 0 && voladoras + 1 < args.length) {
+    VoladorasPhoto.on = args[voladoras + 1];
+    if (voladoras + 2 < args.length) VoladorasPhoto.label = args[voladoras + 2];
+    TestMode.on = true;
+    VoladorasPhoto.start();
   }
   // `--foto-cuerpos <carpeta>`: 12 criaturas de lado y de tres cuartos,
   // para la hoja de proporciones (`criaturas.md` §19.5).

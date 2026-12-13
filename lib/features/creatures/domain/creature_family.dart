@@ -215,6 +215,10 @@ class SpeciesDef {
   final int? adult;
 
   bool get rideable => mount != MountKind.none;
+
+  /// Montura de tierra con alas: vuela montada (`criaturas.md` §17.13.1)
+  /// y tiene cuerpo de volador (pecho ancho, anca y patas livianas).
+  bool get fliesMounted => wings && mount == MountKind.land;
   bool get aquatic =>
       plan == BodyPlan.fish ||
       plan == BodyPlan.manta ||

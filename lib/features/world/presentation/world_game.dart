@@ -8,6 +8,7 @@ import 'package:vector_math/vector_math.dart' as vm;
 import '../../cooking/domain/cooking.dart';
 import '../../coop/domain/world_clock_sync.dart';
 import '../../../core/session/test_mode.dart';
+import '../../flight/domain/flight_abilities.dart';
 import '../../flight/domain/flight_input.dart';
 import '../../flight/domain/fixed_step.dart';
 import '../../flight/domain/flight_physics.dart';
@@ -1066,8 +1067,18 @@ class WorldGame {
 
   /// Montado en una criatura de tierra o agua (`criaturas.md` §7.3): el
   /// viajero usa los números de la montura (null: vuelve a pie).
-  void setCreatureMount(FlightTuning? tuning) {
-    _ride.setWalkerTuning(tuning);
+  void setCreatureMount(FlightTuning? tuning, {FlightAbilities? wings}) {
+    _ride.setWalkerTuning(tuning, wings: wings);
+    // Bajarse volando (`criaturas.md` §17.13.1): sin alas, se cae como
+    // al saltar del ave (`mount.md` §6).
+    final r = _sim.rider;
+    if (tuning == null && r.mode == MotionMode.airborne) {
+      r
+        ..mode = MotionMode.falling
+        ..hop = false
+        ..lift = 0
+        ..flapPower = 0;
+    }
     _onCreature = tuning != null;
     // Las de agua bucean con el jinete encima (`criaturas.md` §18.1).
     _onSwimMount = tuning?.surfaceDive ?? false;
@@ -1852,7 +1863,7 @@ class WorldGame {
         var pitch = input.pitch;
         var turn = input.turn;
         if (FollowCamera.steerByCamera &&
-            _sim.mounted &&
+            (_sim.mounted || _onCreature) &&
             heading.length2 > 0.5) {
           final up = body.up;
           final fwd = body.forward - up * body.forward.dot(up);

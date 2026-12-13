@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:vector_math/vector_math.dart';
 
+import '../../flight/domain/flight_abilities.dart';
 import '../../flight/domain/flight_input.dart';
 import '../../flight/domain/flight_physics.dart';
 import '../../flight/domain/flight_state.dart';
@@ -113,12 +114,14 @@ class Ride {
   FlightPhysics walker;
 
   /// Pone los números de una montura de tierra o agua al viajero (null:
-  /// vuelve a ser el viajero a pie). `criaturas.md` §7.3.
-  void setWalkerTuning(FlightTuning? tuning) {
+  /// vuelve a ser el viajero a pie). `criaturas.md` §7.3. Con [wings]
+  /// (las monturas de tierra con alas, §17.13.1) vuela: despega con
+  /// Espacio y aletea como el ave, con sus números.
+  void setWalkerTuning(FlightTuning? tuning, {FlightAbilities? wings}) {
     walker = FlightPhysics(
       world: walker.world,
-      abilities: walkerAbilities,
-      canFly: false,
+      abilities: wings ?? walkerAbilities,
+      canFly: tuning != null && wings != null,
       tuning: tuning ?? FlightTuning.traveler,
     );
   }
