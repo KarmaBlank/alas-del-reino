@@ -32,7 +32,36 @@ class CavernView {
       _fall = m;
       _warm('caverna-cascada-calentar', m);
     });
+    // El rayo de sol de los pozos (`picar.md` §16): la columna de luz de
+    // los santuarios, cálida y tenue, con motas que suben.
+    loadFmatMaterial('assets/materials/beam.fmat').then((m) {
+      m.parameters.setVec4('tint', vm.Vector4(1, 0.86, 0.58, 0));
+      _beam = m;
+      final node = Node(
+          name: 'pozo-rayo-calentar', mesh: Mesh(_beamGeometry, m))
+        ..scale = vm.Vector3.all(1e-4);
+      warmNodes.add(node);
+      _warmInto?.add(node);
+    });
   }
+
+  /// Un cilindro abierto de radio 1 y alto 1 (de −0,5 a 0,5 en Y).
+  static final _beamGeometry = CylinderGeometry(
+      bottomRadius: 1,
+      topRadius: 1,
+      height: 1,
+      radialSegments: 14,
+      bottomCap: false,
+      topCap: false);
+
+  /// Los pozos de las redes cercanas (`picar.md` §16): por cada uno, un
+  /// rayo de sol del pasto al piso de la caverna y una luz cálida donde
+  /// pega. Los pone quien arma las cuevas.
+  List<({vm.Vector3 top, vm.Vector3 foot, double radius})> shafts = const [];
+
+  /// Opacidad del rayo a pleno día y su luz en el piso.
+  /// (Con 0,2 y el ancho del pozo se leía como una columna de niebla.)
+  static const beamAlpha = 0.07, beamLight = 3.2, beamLightRange = 6.0;
 
   /// Los nodos para precompilar en la pantalla de carga (`warmUpExtras`
   /// del juego, `picar.md` §15.3): la poza y la cascada solo salen bajo
@@ -70,7 +99,9 @@ class CavernView {
   static const lightRange = 25.0;
 
   final Node root = Node(name: 'cavernas');
-  PreprocessedMaterial? _pool, _fall;
+  PreprocessedMaterial? _pool, _fall, _beam;
+  final Map<vm.Vector3, _Beam> _beams = {};
+  double _day = 1;
 
   final Map<DigOp, _Hall> _halls = {};
 
@@ -82,8 +113,12 @@ class CavernView {
   /// Las salas armadas (para la foto y las pruebas).
   Iterable<CavernDecor> get halls => _halls.values.map((h) => h.decor);
 
-  void update(double dt, DigOps ops, vm.Vector3 camera) {
+  /// [day]: cuánto sol hay (0 de noche, 1 de día): el rayo se apaga de
+  /// noche.
+  void update(double dt, DigOps ops, vm.Vector3 camera, {double day = 1}) {
     _clock += dt;
+    _day = day;
+    _updateBeams(dt, camera);
     final pool = _pool, fall = _fall;
     if (pool == null || fall == null) return;
     pool.parameters
@@ -145,10 +180,48 @@ class CavernView {
     }
   }
 
+  /// Los rayos de los pozos a menos de [buildRange] u; se sueltan pasando
+  /// [dropRange]. Entran y salen con fundido (crecen de ancho).
+  void _updateBeams(double dt, vm.Vector3 camera) {
+    final m = _beam;
+    if (m == null) return;
+    m.parameters
+      ..setFloat('time', _clock % 1000)
+      ..setVec3('camera', camera)
+      ..setVec4('tint', vm.Vector4(1, 0.86, 0.58, beamAlpha * _day));
+    for (final s in shafts) {
+      if (_beams.containsKey(s.top)) continue;
+      if (s.foot.distanceTo(camera) > buildRange) continue;
+      final b = _Beam(s.top, s.foot, s.radius * 0.5, m);
+      _beams[s.top] = b;
+      root.add(b.node);
+    }
+    final keep = {for (final s in shafts) s.top};
+    for (final e in _beams.entries.toList()) {
+      final b = e.value;
+      final far = b.foot.distanceTo(camera) > dropRange || !keep.contains(e.key);
+      b.step(dt / fadeTime, out: far);
+      if (far && b.fade <= 0) {
+        root.remove(b.node);
+        _beams.remove(e.key);
+      }
+    }
+  }
+
   /// La luz de las salas cercanas (azul violeta, 2,2 × el radio de la
   /// sala y al menos 5 u, sobre la poza), entre las 4
-  /// locales (`camp.lightHooks`).
+  /// locales (`camp.lightHooks`), y la del sol de los pozos donde pega.
   void lights(LocalLightPicker lights, vm.Vector3 camera) {
+    if (_day > 0.02) {
+      for (final b in _beams.values) {
+        if (b.foot.distanceTo(camera) > lightRange) continue;
+        lights.ask(b)
+          ..position.setFrom(b.foot + b.foot.normalized() * 0.6)
+          ..range = beamLightRange
+          ..color.setValues(1, 0.9, 0.72)
+          ..intensity = beamLight * _day * b.fade;
+      }
+    }
     for (final h in _halls.values) {
       final c = h.decor.hall;
       if (c.center.distanceTo(camera) > lightRange) continue;
@@ -225,5 +298,38 @@ class _Hall {
   void detach(Node root) {
     if (_poolNode != null) root.remove(_poolNode!);
     if (_fallNode != null) root.remove(_fallNode!);
+  }
+}
+
+/// El rayo de sol de un pozo (`picar.md` §16): un cilindro de [top] (el
+/// pasto) a [foot] (el piso de la caverna).
+class _Beam {
+  _Beam(this.top, this.foot, double radius, PreprocessedMaterial m)
+      : _radius = radius,
+        node = Node(name: 'pozo-rayo', mesh: Mesh(CavernView._beamGeometry, m))
+          ..shadowCastingMode = ShadowCastingMode.off
+          ..layers = RenderLayers.clouds {
+    final up = top - foot;
+    final len = up.length;
+    up.scale(1 / len);
+    node
+      ..position = foot + up * (len * 0.5)
+      ..rotation = vm.Quaternion.fromTwoVectors(vm.Vector3(0, 1, 0), up)
+      ..scale = vm.Vector3(0, len, 0);
+    _len = len;
+  }
+
+  final vm.Vector3 top, foot;
+  final Node node;
+  final double _radius;
+  late final double _len;
+
+  /// 0..1: al nacer crece de ancho y al irse se angosta.
+  double fade = 0;
+
+  void step(double k, {required bool out}) {
+    fade = (fade + (out ? -k : k)).clamp(0.0, 1.0);
+    final w = _radius * fade;
+    node.scale = vm.Vector3(w, _len, w);
   }
 }

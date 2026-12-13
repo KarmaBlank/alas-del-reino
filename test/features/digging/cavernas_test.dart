@@ -6,6 +6,7 @@ import 'package:alas_del_reino/features/digging/domain/dig_caves.dart';
 import 'package:alas_del_reino/features/digging/domain/dig_ops.dart';
 import 'package:alas_del_reino/features/digging/domain/dig_ores.dart';
 import 'package:alas_del_reino/features/resources/data/cave_glow.dart';
+import 'package:alas_del_reino/features/resources/domain/glow_lights.dart';
 import 'package:alas_del_reino/features/resources/domain/night_glow.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vector_math/vector_math.dart';
@@ -325,5 +326,39 @@ void main() {
     expect(GlowSpecies.caveFlower.label, 'Flor de cueva');
     final g = GlowSpecies.caveFlower.glow;
     expect(g.z, greaterThan(g.y));
+  });
+
+  test('cada caverna tiene racimos de hongos que alumbran (picar.md §16)',
+      () {
+    final hs = halls(30);
+    final plants = CaveGlow.plants(hs);
+    var lit = 0;
+    for (final h in hs) {
+      final mine = [
+        for (final p in plants)
+          if (p.species == GlowSpecies.caveMushroom.index &&
+              p.base.distanceTo(h.center) < h.radius + 0.5)
+            p,
+      ];
+      // Sobre el piso de la sala.
+      for (final p in mine) {
+        expect(h.carveDistance(p.base.x, p.base.y, p.base.z).abs(),
+            lessThan(0.15));
+      }
+      final clusters = GlowLights.cluster([
+        for (final p in mine)
+          (
+            id: p.id,
+            base: p.base,
+            up: p.up,
+            species: GlowSpecies.of(p.species),
+            scale: p.scale,
+          ),
+      ]);
+      // Cada racimo, una luz de cueva (siempre encendida).
+      expect(clusters.every((c) => c.alwaysOn), isTrue);
+      if (clusters.length >= 2) lit++;
+    }
+    expect(lit, greaterThanOrEqualTo(hs.length * 0.8));
   });
 }

@@ -21,6 +21,8 @@ import '../../inventory/domain/item_catalog.dart';
 import '../../mount/data/mesh_arrays.dart';
 import '../../planet/domain/biome.dart';
 import '../../player/domain/traveler_body.dart';
+import '../../resources/data/cave_glow.dart';
+import '../../resources/domain/night_glow.dart';
 import '../../resources/presentation/particles.dart';
 import '../../scenery/domain/scenery_presence.dart';
 import '../../scenery/presentation/scenery_renderer.dart';
@@ -38,6 +40,7 @@ import '../domain/dig_ores.dart';
 import '../domain/voxel_grid.dart';
 import 'cavern_view.dart';
 
+part 'cave_network_photo_run.dart';
 part 'cavern_photo_run.dart';
 part 'dig_probe_run.dart';
 
@@ -142,6 +145,7 @@ class DigController {
   /// `--foto-cueva <carpeta>` (§15.3): la caverna y el pozo con mena.
   static String? cavePhotoDir;
   _CavernPhotoRun? _cavePhoto;
+  _NetworkPhotoRun? _netPhoto;
   _DigProbeRun? _probeRun;
 
   /// Para la prueba: fundar una base en un punto (su id) y arar la huerta
@@ -256,7 +260,14 @@ class DigController {
       }
     }
     if (probe) (_probeRun ??= _DigProbeRun(this)).tick(dt);
-    if (cavePhotoDir != null) (_cavePhoto ??= _CavernPhotoRun(this)).tick(dt);
+    if (cavePhotoDir != null) {
+      // Con ALAS_FOTO_RED=1, las fotos de la red de cuevas (§16).
+      if (_NetworkPhotoRun.wanted) {
+        (_netPhoto ??= _NetworkPhotoRun(this)).tick(dt);
+      } else {
+        (_cavePhoto ??= _CavernPhotoRun(this)).tick(dt);
+      }
+    }
     // Con la foto de la cueva se mide cada parte del cuadro (§5): si uno
     // tarda, el log dice cuál.
     final laps = cavePhotoDir == null ? null : (lastLaps..clear());
@@ -270,7 +281,9 @@ class DigController {
     _updateCaves();
     lap('cuevas');
     final o = _ops;
-    if (o != null) caverns.update(dt, o, game.cameraPosition);
+    if (o != null) {
+      caverns.update(dt, o, game.cameraPosition, day: game.daylight);
+    }
     lap('cavernas');
     _updateCover();
     lap('techo');
@@ -1158,20 +1171,30 @@ class DigController {
               : a.$3 - b.$3);
     final list = <DigOp>[];
     final open = <DigOp>{};
+    final parts = <({int start, Map<int, List<int>> chunks})>[];
     for (final r in sorted) {
       final c = _caves[r];
       if (c == null) continue;
+      parts.add((
+        start: list.length,
+        chunks: c.byChunk ?? ops.indexByChunk(c.ops),
+      ));
       list.addAll(c.ops);
       open.addAll(c.open);
     }
+    caverns.shafts = [
+      for (final r in sorted) ...?_caves[r]?.shafts,
+    ];
     final o = ops;
     if (listEquals(list, o.natural)) return;
-    o.setNatural(list, open: open);
+    // Cada red llega indexada por trozo del isolate (`picar.md` §16): una
+    // son ~700 esferas y armar el índice aquí costaba ~15 ms.
+    o.setNatural(list, open: open, parts: parts);
     _groundCache.clear();
     _grassDirty = true;
     _desiredAt = -10;
-    for (final op in list) {
-      for (final k in o.touched(op)) {
+    for (final p in parts) {
+      for (final k in p.chunks.keys) {
         _chunks[k]?.mark();
       }
     }
@@ -1226,16 +1249,28 @@ class DigController {
     // Hasta 2 trabajos a la vez, de a 2 trozos.
     final terrain = game.terrain, config = game.config;
     if (terrain == null || config == null || _building >= 2) return;
-    final ready = [
-      for (final e in _chunks.entries)
-        if (e.value.stale && !e.value.building) e,
-    ];
-    if (ready.isEmpty) return;
     final me = _me;
-    ready.sort((a, b) => _chunkCenter(a.key)
-        .distanceTo(me)
-        .compareTo(_chunkCenter(b.key).distanceTo(me)));
-    final batch = ready.take(2).toList();
+    // Los 2 más cercanos, sin ordenar todos: con la red de cuevas (§16)
+    // quedan cientos pendientes y ordenarlos (con el centro de cada uno
+    // calculado en cada comparación) costaba 6–17 ms por cuadro.
+    MapEntry<int, _Chunk>? first, second;
+    var d1 = double.infinity, d2 = double.infinity;
+    for (final e in _chunks.entries) {
+      final c = e.value;
+      if (!c.stale || c.building) continue;
+      final d = (c.center ??= _chunkCenter(e.key)).distanceToSquared(me);
+      if (d < d1) {
+        second = first;
+        d2 = d1;
+        first = e;
+        d1 = d;
+      } else if (d < d2) {
+        second = e;
+        d2 = d;
+      }
+    }
+    if (first == null) return;
+    final batch = [first, ?second];
     final revs = <int, int>{};
     for (final e in batch) {
       e.value.building = true;
@@ -1289,18 +1324,23 @@ class DigController {
     for (final k in _wanted.keys) {
       if (_chunkCenter(k).distanceTo(me) < _drawRange) want.add(k);
     }
-    if (_shownCache.length > 8192) _shownCache.clear();
+    // Una red de cuevas son ~700 esferas por región (§16): con 8192 el
+    // caché se vaciaba a cada rato.
+    if (_shownCache.length > 32768) _shownCache.clear();
     var changed = false;
     for (final k in want) {
       if (_chunks.containsKey(k)) continue;
       _chunks[k] = _Chunk();
       changed = true;
     }
+    // Una vez: [DigOps.chunks] arma el conjunto entero en cada llamada
+    // (con la red, ~6000 trozos por cada trozo mostrado: 50–80 ms).
+    final withOps = ops.chunks;
     for (final k in _chunks.keys.toList()) {
       if (want.contains(k)) continue;
-      final dist = _chunkCenter(k).distanceTo(me);
+      final dist = (_chunks[k]!.center ??= _chunkCenter(k)).distanceTo(me);
       if (dist < _dropRange &&
-          ops.chunks.contains(k) &&
+          withOps.contains(k) &&
           (dist < caveDrawRange + 15 || !_onlyBuried(k))) {
         continue;
       }
@@ -1590,6 +1630,9 @@ class _Chunk {
   Node? node;
   bool stale = true, building = false;
   int rev = 0, sides = -1;
+
+  /// Su centro sobre el suelo (no cambia; se calcula una vez).
+  vm.Vector3? center;
 
   void mark() {
     stale = true;

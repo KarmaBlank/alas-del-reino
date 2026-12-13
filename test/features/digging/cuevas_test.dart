@@ -1,15 +1,17 @@
 import 'dart:math' as math;
 
+import 'package:alas_del_reino/features/digging/data/dig_base.dart';
 import 'package:alas_del_reino/features/digging/domain/cavern_decor.dart';
 import 'package:alas_del_reino/features/digging/domain/dig_caves.dart';
 import 'package:alas_del_reino/features/digging/domain/dig_ops.dart';
 import 'package:alas_del_reino/features/digging/domain/voxel_grid.dart';
+import 'package:alas_del_reino/features/planet/domain/planet_config.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vector_math/vector_math.dart';
 
-/// Las cuevas (`picar.md` §13): gusanos de esferas picadas, iguales en
-/// todas las máquinas por semilla, que entran por una ladera y nunca pasan
-/// la roca dura ni bajan al mar.
+/// Las cuevas (`picar.md` §13 y §16): una red de túneles de esferas
+/// picadas por región, igual en todas las máquinas por semilla, conectada,
+/// con bocas en las laderas, y que nunca pasa la roca dura ni baja al mar.
 void main() {
   const sea = 12500.0;
 
@@ -28,8 +30,9 @@ void main() {
 
   final caves = sample(7);
 
-  test('hay cuevas, y la misma semilla arma las mismas', () {
-    expect(caves.length, inInclusiveRange(10, 54));
+  test('casi toda región con lomas tiene su red, y la misma semilla arma '
+      'las mismas', () {
+    expect(caves.length, inInclusiveRange(45, 64));
     final again = sample(7);
     expect(again.length, caves.length);
     for (var k = 0; k < caves.length; k++) {
@@ -56,7 +59,7 @@ void main() {
     }
   });
 
-  test('la caverna del fondo es amplia (picar.md §15.3)', () {
+  test('las cavernas son amplias (picar.md §15.3)', () {
     final halls = [
       for (final c in caves)
         for (final op in c.ops)
@@ -68,49 +71,147 @@ void main() {
     // Donde cabe, de 5 u o más (el dueño pidió cavernas).
     final huge = halls.where((h) => h.$1.radius >= 5).length;
     expect(huge, greaterThan(0));
-    for (final (h, r) in halls) {
+    for (final (h, _) in halls) {
       expect(h.radius, lessThanOrEqualTo(DigCaves.hallWant + 1e-9));
       // La amplia (no la chica de respaldo): el techo, bajo el suelo de
       // encima.
-      if ((h.radius - r * DigCaves.chamberScale).abs() < 1e-9) continue;
+      if (!h.flattened) continue;
       final g = ground(h.center.normalized());
-      expect(g - (h.center.length + h.rise), greaterThan(0.6 * r - 0.01)); // float32 a 12 500 u
+      // (Con el radio del túnel que llega: los de los costados son hasta
+      // 0,85 × el del medio, y las ramas 0,85 × una esfera que ya puede
+      // ser 0,85 × el suyo.)
+      expect(g - (h.center.length + h.rise),
+          greaterThan(0.6 * DigCaves.minRadius * 0.85 * 0.85 * 0.85 - 0.01)); // float32 a 12 500 u
       // Más ancha que alta, hasta hallRise de medio alto.
       expect(h.rise, lessThanOrEqualTo(DigCaves.hallRise + 1e-9));
       expect(h.rise, lessThanOrEqualTo(h.radius + 1e-9));
     }
   });
 
-  test('la boca abre la ladera y el túnel es continuo', () {
+  test('la red está conectada: cada hueco toca a los demás', () {
     for (final c in caves) {
-      final first = c.ops.first;
-      final g = ground(first.center.normalized());
-      // La primera esfera asoma sobre el suelo: hay boca.
-      expect(first.center.length + first.radius, greaterThan(g));
-      // Cada esfera toca la anterior (salvo donde nace la rama).
-      var breaks = 0;
-      // Sin la forma de la caverna (lóbulos, cúpulas y columnas).
-      final shape = {
-        for (final h in c.ops.where(CavernDecor.isHall))
-          ...CavernDecor.shapeOf(c.ops, h),
-      };
-      final tube = [
+      final holes = [
         for (final o in c.ops)
-          if (!shape.contains(o)) o,
+          if (o.kind == DigOpKind.carve) o,
       ];
-      for (var k = 1; k < tube.length; k++) {
-        final a = tube[k - 1], b = tube[k];
-        if (a.center.distanceTo(b.center) > (a.radius + b.radius) * 0.9) {
-          breaks++;
+      expect(components(holes), 1, reason: 'red partida en ${c.region}');
+    }
+  });
+
+  test('con el terreno de verdad (semilla 42) la red también queda '
+      'conectada y sin pasar la roca dura', () {
+    const config = PlanetConfig(seed: 42);
+    final base = DigBase.of(config);
+    final sea = config.radius;
+    double real(Vector3 d) {
+      final f = VoxelGrid.faceUv(d);
+      final g = base.at(f.face, f.u, f.v);
+      return g.wet ? sea : g.radius;
+    }
+
+    var n = 0;
+    for (var a = 10; a < 40; a += 3) {
+      for (var b = 10; b < 40; b += 3) {
+        final c = DigCaves.caveOf(42, (0, a, b), real, sea);
+        if (c == null) continue;
+        n++;
+        final holes = [
+          for (final o in c.ops)
+            if (o.kind == DigOpKind.carve) o,
+        ];
+        expect(components(holes), 1, reason: 'red partida en ${c.region}');
+        expect(c.entrances.length + c.shafts.length, greaterThan(0));
+        for (final o in holes) {
+          final g = real(o.center.normalized());
+          expect(g - (o.center.length - o.rise),
+              lessThanOrEqualTo(DigOps.maxDepth + 0.01));
+          expect(o.center.length - o.rise,
+              greaterThanOrEqualTo(sea + DigCaves.seaGap - 0.01));
         }
       }
-      expect(breaks, lessThanOrEqualTo(2), reason: '${c.region}');
     }
+    expect(n, greaterThan(25));
+  });
+
+  test('cada red tiene bocas en la superficie, en las laderas', () {
+    var slopes = 0;
+    for (final c in caves) {
+      expect(c.entrances.length + c.shafts.length, greaterThan(0));
+      expect(c.open, isNotEmpty);
+      for (final e in c.entrances) {
+        // La primera esfera de la boca asoma sobre el suelo.
+        final op = c.ops.firstWhere((o) => o.center.distanceTo(e) < 1e-6);
+        expect(op.center.length + op.radius,
+            greaterThan(ground(e.normalized())));
+        slopes++;
+      }
+      for (final s in c.shafts) {
+        // El pozo sale arriba del pasto.
+        final top = c.ops.where((o) =>
+            o.radius == s.radius &&
+            o.center.normalized().distanceTo(s.top.normalized()) < 1e-6);
+        expect(top.map((o) => o.center.length).reduce(math.max),
+            greaterThan(ground(s.top.normalized()) + 0.3));
+      }
+    }
+    expect(slopes, greaterThanOrEqualTo(caves.length));
+  });
+
+  test('hay cavernas, bifurcaciones, pozos y túneles largos', () {
+    final halls = caves.fold(0, (n, c) => n + c.halls.length);
+    final forks = caves.fold(0, (n, c) => n + c.junctions.length);
+    final shafts = caves.fold(0, (n, c) => n + c.shafts.length);
+    expect(halls / caves.length, greaterThanOrEqualTo(2.5));
+    expect(forks / caves.length, greaterThanOrEqualTo(0.6));
+    expect(shafts / caves.length, inInclusiveRange(0.3, 1.0));
+    for (final c in caves) {
+      // Un túnel de punta a punta: más de 150 u de esferas.
+      final tube = c.ops.where((o) => o.kind == DigOpKind.carve && !o.flattened);
+      expect(tube.length * DigCaves.minRadius * 0.75, greaterThan(150));
+      expect(c.halls.first.center, c.chamber);
+    }
+  });
+
+  test('las redes vecinas se juntan en el mismo punto del borde', () {
+    final byRegion = {for (final c in caves) c.region: c};
+    var shared = 0;
+    for (final c in caves) {
+      final (f, a, b) = c.region;
+      for (final (da, db) in const [(1, 0), (0, 1)]) {
+        final p = DigCaves.linkPoint(7, f, a, b, da, db, ground, sea);
+        final q = DigCaves.linkPoint(7, f, a + da, b + db, -da, -db, ground, sea);
+        expect(p == null, q == null);
+        if (p == null) continue;
+        expect(p.distanceTo(q!), lessThan(1e-9));
+        final other = byRegion[(f, a + da, b + db)];
+        if (other == null) continue;
+        if (!c.links.contains(p) || !other.links.contains(p)) continue;
+        // Las dos llegan con una esfera justo ahí: un solo túnel.
+        final mine = c.ops.where((o) => o.center.distanceTo(p) < 1e-6);
+        final theirs = other.ops.where((o) => o.center.distanceTo(p) < 1e-6);
+        expect(mine, isNotEmpty);
+        expect(theirs, isNotEmpty);
+        expect(components([...c.ops, ...other.ops].where(
+            (o) => o.kind == DigOpKind.carve).toList()), 1);
+        shared++;
+      }
+    }
+    expect(shared, greaterThan(0));
   });
 
   test('adentro se camina y se pica: aire en el túnel, piedra a 12 u', () {
     for (final c in caves.take(5)) {
-      final mid = c.ops[c.ops.length ~/ 3];
+      // Una esfera de túnel lejos de las cavernas (sus columnas suman roca).
+      final tube = [
+        for (final o in c.ops)
+          if (o.kind == DigOpKind.carve &&
+              !o.flattened &&
+              !c.open.contains(o) &&
+              c.halls.every((h) =>
+                  h.center.distanceTo(o.center) > h.radius + o.radius + 2))
+            o,
+      ];
+      final mid = tube[tube.length ~/ 3];
       final d = mid.center.normalized();
       final g = ground(d);
       final ops = c.ops;
@@ -227,4 +328,34 @@ void main() {
     expect(hit.plane, 0);
     expect(hit.carveDistance(0, sea - 5.75, 0).abs(), lessThan(1e-6));
   });
+}
+
+/// Cuántos grupos de huecos que se tocan hay en [holes].
+int components(List<DigOp> holes) {
+  final parent = List<int>.generate(holes.length, (i) => i);
+  int find(int i) {
+    while (parent[i] != i) {
+      parent[i] = parent[parent[i]];
+      i = parent[i];
+    }
+    return i;
+  }
+
+  for (var i = 0; i < holes.length; i++) {
+    final a = holes[i];
+    for (var j = i + 1; j < holes.length; j++) {
+      final b = holes[j];
+      final reach = a.radius + b.radius;
+      if ((a.x - b.x).abs() > reach ||
+          (a.y - b.y).abs() > reach ||
+          (a.z - b.z).abs() > reach) {
+        continue;
+      }
+      // El centro de una, adentro de la otra crecida un 90 % de la suya.
+      final c = a.carveDistance(b.x, b.y, b.z) < 0.9 * b.rise ||
+          b.carveDistance(a.x, a.y, a.z) < 0.9 * a.rise;
+      if (c) parent[find(i)] = find(j);
+    }
+  }
+  return {for (var i = 0; i < holes.length; i++) find(i)}.length;
 }
