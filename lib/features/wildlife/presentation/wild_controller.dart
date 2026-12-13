@@ -295,6 +295,8 @@ class WildController {
       habitatAt: (d) => Animals.habitatAt(w.floorRadius(d) - w.seaRadius,
           WildSpawner.cellRoll(seed, _grid!.cellOf(d))),
     );
+    // Un pez que sube a picar deja un anillo en el agua (§13.2.1).
+    _ambient!.onRise = (at) => game.waterRipples.touch(at, 0.18);
     _live.clear();
     _cellSpawns.clear();
     _schools.clear();
