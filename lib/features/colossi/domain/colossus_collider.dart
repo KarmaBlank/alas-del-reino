@@ -72,6 +72,21 @@ class ColossusCollider {
 
   /// Altura del lomo (marco del cuerpo, ya escalada) bajo (x, z), o null
   /// fuera de lo caminable.
+  /// Si [p] (en el mundo) queda dentro del caparazón: bajo el lomo
+  /// dibujado (más [skin]) y sobre el fondo del vientre (los elipsoides de
+  /// [obstacles] bajan hasta 0,2 × el borde). Para la cámara: al bajarse
+  /// del lomo no había nada sólido arriba del borde y la cámara se metía
+  /// en el cuerpo (pedido del dueño, 2026-12-13).
+  bool insideShell(Vector3 p) {
+    final pose = _pose;
+    if (pose == null) return false;
+    final s = _s;
+    final l = pose.toLocal(p);
+    final top = kind.shellTop(l.x / s, l.z / s);
+    if (top == null) return false;
+    return l.y < top * s + skin && l.y > 0.2 * kind.rimY * s;
+  }
+
   double? deckHeight(double x, double z) {
     final s = _s;
     if (kind.radial(x / s, z / s) > walkable) return null;

@@ -7,6 +7,7 @@ import 'package:alas_del_reino/features/planet/domain/terrain_sampler.dart';
 import 'package:alas_del_reino/features/planet/domain/world_atlas.dart';
 import 'package:alas_del_reino/features/planet/domain/worldgen/atlas_builder.dart';
 import 'package:alas_del_reino/features/planet/domain/worldgen/continents.dart';
+import 'package:alas_del_reino/features/world/data/planet_flight_world.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vector_math/vector_math.dart';
 
@@ -485,6 +486,53 @@ void main() {
 
   // `worldgen.md` §13.3: el agua nunca flota (el dueño vio en el tráiler
   // un lago «flotando», como una losa con canto, 2026-12-10).
+  test('sin hoyos en los lagos: la física ve el agua donde se dibuja', () {
+    // `worldgen.md` §13.3 (2026-12-13): el fondo bajo el mar caía al caso
+    // del mar y el agua de la física quedaba 1–2 u bajo el disco.
+    final sampler = TerrainSampler(config.withAtlas(atlas));
+    final world = PlanetFlightWorld(sampler);
+    final r0 = config.radius;
+    var lakes = 0;
+    final bad = <String>[];
+    for (final l in atlas.landmarks) {
+      if (l.kind != LandmarkKind.mountainLake) continue;
+      lakes++;
+      final c = l.direction.normalized();
+      final helper = c.y.abs() < 0.9 ? Vector3(0, 1, 0) : Vector3(1, 0, 0);
+      final e1 = c.cross(helper)..normalize();
+      final e2 = c.cross(e1)..normalize();
+      var low = 0, holes = 0, jumps = 0;
+      final n = (l.radius * 2).ceil();
+      final lim = l.radius * 0.99;
+      for (var i = 0; i <= n; i++) {
+        double? prev;
+        for (var j = 0; j <= n; j++) {
+          final u = -l.radius + i, v = -l.radius + j;
+          if (u * u + v * v > lim * lim) {
+            prev = null;
+            continue;
+          }
+          final d = (c + (e1 * u + e2 * v) / r0)..normalize();
+          final floor = sampler.elevation(d.x, d.y, d.z) * config.maxElevation;
+          final surf = world.surfaceRadius(d) - r0;
+          if (floor <= 0) low++;
+          if (floor < l.a - 0.05 && (surf - l.a).abs() > 0.05) holes++;
+          final wet = world.isWater(d);
+          if (prev != null && wet && (surf - prev).abs() > 0.3) jumps++;
+          prev = wet ? surf : null;
+        }
+      }
+      if (low + holes + jumps > 0 && bad.length < 10) {
+        bad.add(
+          'lago ${atlas.landmarks.indexOf(l)}: fondo bajo el mar $low, '
+          'hoyos $holes, saltos $jumps',
+        );
+      }
+    }
+    expect(lakes, greaterThan(300));
+    expect(bad, isEmpty);
+  }, timeout: const Timeout(Duration(minutes: 3)));
+
   test('ningún lago flota: la orilla rodea el agua y sin escalones', () {
     final sampler = TerrainSampler(config.withAtlas(atlas));
     final bare = TerrainSampler(config);

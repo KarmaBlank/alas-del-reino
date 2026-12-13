@@ -235,6 +235,15 @@ más grandes», «que tiemble un poquito, no tanto»).
   - Quien va parado en el lomo (≤ 3 u sobre él) **se mueve con el
     colosal** (avance y giro), sin resbalar.
   - Se llega volando (el ave aterriza en el lomo como en el suelo).
+- **La cámara choca con el caparazón** (2026-12-13; el dueño: «al
+  bajarme del lomo la cámara atraviesa el cuerpo y se ve por dentro»).
+  El lomo solo es suelo mientras vas encima, y los elipsoides del
+  choque quedan bajo el borde. Así, abajo, la cámara no veía nada
+  sólido arriba del borde. Ahora, mientras el colosal es sólido (≤ 1500
+  u), su caparazón está en `PlanetFlightWorld.cameraSolids`
+  (`ColossusCollider.insideShell`: bajo el lomo dibujado y sobre 0,2 ×
+  el borde). La cámara de 3.ª persona se acerca al viajero hasta el
+  borde del caparazón, como con una roca. Test: `titan_camera_test`.
 - **La plaza** (solo la tortuga): lo alto del caparazón queda **plano**
   hasta el 55 % de su radio, a 182 u (× 1,25 = 228 u). Es una elipse de
   ~84 × 116 u, con losas claras y un borde de piedras. Es donde nace el

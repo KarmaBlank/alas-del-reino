@@ -373,6 +373,24 @@ se re-malla desde la densidad modificada:
   debajo de sus pies** (hasta 0,35 u más arriba, para subir escalones);
   lejos de él, la de más arriba. (`FlightWorld` solo pregunta por
   dirección; un techo no se choca todavía, §10.)
+- **Paredes del túnel** (2026-12-13; el dueño: «al pegarme al borde del
+  túnel me teletransporta arriba»). Antes el túnel no tenía paredes: el
+  piso curvo se subía de a poco y, al salir del alcance de sus esferas,
+  el suelo era el de afuera (la superficie, 3–9 u arriba). Ahora, bajo
+  tierra (los pies a más de 0,3 u bajo el suelo natural):
+  - Al lado del viajero **nunca** vale el suelo de afuera: donde no hay
+    picado, o el trozo aún no tiene malla, es roca y el suelo queda a la
+    altura de sus pies.
+  - Si ya hay roca a un escalón (0,35 u) sobre sus pies, es pared: el
+    suelo no sube (`DigOps.tunnelGround`). Solo si su propio centro
+    quedó en la roca se lo saca hacia arriba, como antes.
+  - La pared empuja de costado (`DigOps.wallPush`, por
+    `PlanetFlightWorld.voxelPush` en `obstaclePush`): el gradiente de la
+    densidad, medido un radio sobre el centro. Así el piso (hasta ~56°)
+    no empuja y quieto en la cuesta del túnel no se resbala.
+  - Test: `tunel_pared_test` camina 5 s contra la pared (90°, 60°,
+    30°) y queda dentro del tubo. Con la regla vieja sale arriba.
+    Quieto en la cuesta, < 0,1 mm por paso.
 - **Qué direcciones tienen suelo picado**: las que pasan a menos de
   R + 0,05 u del centro de alguna operación. La distancia al eje se
   saca restando vectores en `double` (`DigOps.offAxis`), no con

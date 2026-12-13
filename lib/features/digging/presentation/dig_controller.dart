@@ -365,6 +365,9 @@ class DigController {
     if (identical(game.flightWorld.voxelGround, _groundFn)) {
       game.flightWorld.voxelGround = null;
     }
+    if (identical(game.flightWorld.voxelPush, _pushFn)) {
+      game.flightWorld.voxelPush = null;
+    }
     game.scene.remove(root);
   }
 
@@ -372,12 +375,14 @@ class DigController {
 
   Object? _worldOf, _terrainOf, _grassOf;
   late final double? Function(vm.Vector3) _groundFn = _ground;
+  late final vm.Vector3? Function(vm.Vector3, double) _pushFn = _push;
 
   void _hookWorld() {
     final w = game.flightWorld;
     if (!identical(w, _worldOf)) {
       _worldOf = w;
       w.voxelGround = _groundFn;
+      w.voxelPush = _pushFn;
     }
     final t = game.terrain;
     if (t != null && !identical(t, _terrainOf)) {
@@ -1426,6 +1431,18 @@ class DigController {
     final o = _ops;
     if (o == null || o.isEmpty || _chunks.isEmpty) return null;
     final r0 = _radius;
+    final me = _me;
+    final meLen = me.length;
+    final (along: mAlong, lat2: mLat2) = DigOps.offAxis(me.x, me.y, me.z, d);
+    final feet = meLen - TravelerBody.feetBelowCenter;
+    final nearMe = mLat2 < 1.0 && mAlong > 0;
+    // Bajo tierra (en un túnel), al lado del viajero nunca vale el suelo
+    // de afuera: sería subirlo de golpe a la superficie (pedido del
+    // dueño, 2026-12-13: «al pegarme al borde del túnel me teletransporta
+    // arriba»). Donde no hay picado, o el trozo aún no tiene malla, es
+    // roca: el suelo se queda a la altura de los pies y la pared
+    // ([_push]) no deja pasar.
+    final buriedHere = nearMe && _underground(me);
     // Rápido: alguna operación cerca de esta dirección.
     var near = false;
     for (final op in _desiredOps()) {
@@ -1437,18 +1454,14 @@ class DigController {
         break;
       }
     }
-    if (!near) return null;
+    if (!near) return buriedHere ? feet : null;
     final f = VoxelGrid.faceUv(d);
     final chunk = VoxelGrid.chunkAtUv(f.face, f.u, f.v);
-    if (_chunks[chunk]?.node == null) return null;
+    if (_chunks[chunk]?.node == null) return buriedHere ? feet : null;
     // Cerca del viajero: el suelo bajo sus pies (túneles); lejos, el de
     // más arriba.
-    final me = _me;
-    final meLen = me.length;
-    final (along: mAlong, lat2: mLat2) = DigOps.offAxis(me.x, me.y, me.z, d);
-    final feet = meLen - TravelerBody.feetBelowCenter;
     final base = _b.radiusAt(f.face, f.u, f.v);
-    final from = mLat2 < 1.0 && mAlong > 0 ? feet + 0.35 : base + 3.6;
+    final from = nearMe ? feet + 0.35 : base + 3.6;
     final key = (
       (d.x * r0 / 0.01).round(),
       (d.y * r0 / 0.01).round(),
@@ -1460,9 +1473,47 @@ class DigController {
     final list = _opsOf(chunk);
     double dens(double r) =>
         DigOps.densityWith(base, d.x * r, d.y * r, d.z * r, list);
-    final out = DigOps.surfaceBelow(dens, from, base - maxDepth - 0.6);
+    final floor = base - maxDepth - 0.6;
+    final out = buriedHere
+        ? DigOps.tunnelGround(dens, feet, floor, inRock: _densityAt(me) > 0)
+        : DigOps.surfaceBelow(dens, from, floor);
     _groundCache[key] = out;
     return out;
+  }
+
+  /// Si [p] está bajo tierra: más de 0,3 u bajo el suelo natural.
+  bool _underground(vm.Vector3 p) {
+    final len = p.length;
+    return len - TravelerBody.feetBelowCenter < _baseAtDir(p / len) - 0.3;
+  }
+
+  /// La densidad picada en [p] (> 0 sólido).
+  double _densityAt(vm.Vector3 p) {
+    final len = p.length;
+    final f = VoxelGrid.faceUv(p / len);
+    final base = _b.radiusAt(f.face, f.u, f.v);
+    final list = _opsOf(VoxelGrid.chunkAtUv(f.face, f.u, f.v));
+    return DigOps.densityWith(base, p.x, p.y, p.z, list);
+  }
+
+  /// Las paredes de un túnel (`picar.md` §6, [DigOps.wallPush]); solo
+  /// bajo tierra (en lo picado a cielo abierto manda el suelo, como
+  /// antes).
+  vm.Vector3? _push(vm.Vector3 center, double radius) {
+    final o = _ops;
+    if (o == null || o.isEmpty || _chunks.isEmpty) return null;
+    if (!_underground(center)) return null;
+    var near = false;
+    for (final op in _desiredOps()) {
+      final reach = op.radius + radius + 1;
+      final dx = op.x - center.x, dy = op.y - center.y, dz = op.z - center.z;
+      if (dx * dx + dy * dy + dz * dz < reach * reach) {
+        near = true;
+        break;
+      }
+    }
+    if (!near) return null;
+    return DigOps.wallPush(_densityAt, center, radius);
   }
 
   List<DigOp> _nearOps = const [];

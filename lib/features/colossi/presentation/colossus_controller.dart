@@ -250,6 +250,7 @@ class ColossusController {
       l.stone.dispose();
       l.town?.dispose();
       game.flightWorld.obstacles.remove(('coloso', l.id));
+      game.flightWorld.cameraSolids.remove(('coloso', l.id));
     }
     _live.clear();
     _rite = null;
@@ -402,9 +403,12 @@ class ColossusController {
         town.obstacles(pose, out);
         obstacles.put(key, Float32List.fromList(out));
       }
+      // La cámara no se mete en el caparazón (§9.1), vayas encima o no.
+      game.flightWorld.cameraSolids[key] = l.collider.insideShell;
       l.solid = true;
     } else if (l.solid) {
       obstacles.remove(key);
+      game.flightWorld.cameraSolids.remove(key);
       l.solid = false;
     }
   }

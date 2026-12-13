@@ -553,6 +553,44 @@ class DigOps {
   /// con [density] (> 0 sólido) en función del radio: marcha de 0,05 u
   /// hacia abajo hasta [floor] y bisección. Si [from] ya está en sólido,
   /// sube hasta salir (máx. 1 u). null si no hay suelo (`picar.md` §6).
+  /// El suelo para el viajero bajo tierra (`picar.md` §6), en una
+  /// dirección a menos de 1 u de él: la primera superficie bajo sus pies
+  /// + 0,35 u (un escalón). Si ahí ya hay roca es una pared del túnel: el
+  /// suelo se queda en [feet] (antes se subía por ella hasta 1 u por
+  /// cuadro y, al salir del alcance del túnel, aparecía arriba en la
+  /// superficie). Solo si su propio centro quedó en la roca ([inRock]) se
+  /// lo saca hacia arriba como antes.
+  static double? tunnelGround(double Function(double r) density, double feet,
+      double floor, {required bool inRock}) {
+    final from = feet + 0.35;
+    if (!inRock && density(from) > 0) return feet;
+    return surfaceBelow(density, from, floor);
+  }
+
+  /// Las paredes de un túnel (`picar.md` §6): cuánto mover una esfera de
+  /// radio [radius] en [center] para que no entre en la roca, o null.
+  /// La esfera se mide un radio más arriba: así el piso (hasta ~56°) no
+  /// empuja y quien está quieto en una cuesta del túnel no resbala; solo
+  /// la pared y el techo. La densidad en el aire es casi la distancia a lo
+  /// sólido: se empuja por su gradiente lo que falte para [radius], hasta
+  /// 0,3 u por paso. La física quita lo vertical: queda la pared.
+  static Vector3? wallPush(
+      double Function(Vector3 p) density, Vector3 center, double radius) {
+    final p = center + center.normalized() * radius;
+    final d0 = density(p);
+    if (d0 < -radius) return null;
+    const e = 0.05;
+    final ex = Vector3(e, 0, 0), ey = Vector3(0, e, 0), ez = Vector3(0, 0, e);
+    final g = Vector3(
+      density(p + ex) - density(p - ex),
+      density(p + ey) - density(p - ey),
+      density(p + ez) - density(p - ez),
+    );
+    if (g.length2 < 1e-12) return null;
+    g.normalize();
+    return g * -math.min(radius + d0, 0.3);
+  }
+
   static double? surfaceBelow(
       double Function(double r) density, double from, double floor) {
     const step = 0.05;

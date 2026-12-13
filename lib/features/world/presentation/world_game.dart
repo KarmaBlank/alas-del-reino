@@ -2752,7 +2752,9 @@ class WorldGame {
       ..addComponent(orbit);
     scene.add(_orbitNode);
 
-    _followCamera = FollowCamera(world: _world, far: 4000);
+    _followCamera = FollowCamera(world: _world, far: 4000)
+      // El caparazón de un titán tapa (`colosales.md` §9.1).
+      ..solidAt = (p) => _world.cameraSolid(p);
     scene.add(_followCamera.node);
   }
 }
