@@ -1,3 +1,4 @@
+import 'codex_research.dart';
 import 'creature_family.dart';
 
 /// Nivel de una entrada del Códice (§8.1). Nunca baja.
@@ -12,6 +13,7 @@ class CodexEntryProgress {
     this.favoriteKnown = false,
     this.rareSeen = false,
     this.bondedCount = 0,
+    this.tasks = 0,
   });
 
   CodexLevel level;
@@ -22,6 +24,12 @@ class CodexEntryProgress {
   bool favoriteKnown, rareSeen;
   int bondedCount;
 
+  /// Las tareas de investigación hechas, un bit por [CodexTask]
+  /// (`codice_v2.md` §1).
+  int tasks;
+
+  bool done(CodexTask t) => tasks & (1 << t.index) != 0;
+
   Map<String, Object?> toJson() => {
     'l': level.index,
     if (firstSeenAt != null) 'at': firstSeenAt,
@@ -29,6 +37,7 @@ class CodexEntryProgress {
     'f': favoriteKnown,
     'r': rareSeen,
     'b': bondedCount,
+    if (tasks != 0) 't': tasks,
   };
 
   factory CodexEntryProgress.fromJson(Map<String, Object?> j) =>
@@ -41,6 +50,7 @@ class CodexEntryProgress {
         favoriteKnown: j['f'] == true,
         rareSeen: j['r'] == true,
         bondedCount: (j['b'] as num?)?.toInt() ?? 0,
+        tasks: (j['t'] as num?)?.toInt() ?? 0,
       );
 }
 
@@ -110,6 +120,79 @@ class Codex {
     return milestones.contains(n) ? n : null;
   }
 
+  // ── Investigación (`codice_v2.md` §1–§2) ───────────────────────────
+
+  /// Los hitos de investigación ya cobrados (sus puntos).
+  final Set<int> claimed = {};
+
+  /// Puntos de investigación: una por tarea hecha.
+  int get points {
+    var n = 0;
+    for (final e in _entries.entries) {
+      final s = speciesByNumber(e.key);
+      if (s == null) continue;
+      for (final t in CodexResearch.tasksOf(s)) {
+        if (e.value.done(t)) n++;
+      }
+    }
+    return n;
+  }
+
+  /// Todas sus tareas hechas.
+  bool studied(int number) {
+    final s = speciesByNumber(number);
+    final e = _entries[number];
+    if (s == null || e == null) return false;
+    final ts = CodexResearch.tasksOf(s);
+    return ts.isNotEmpty && ts.every(e.done);
+  }
+
+  int get studiedCount => _entries.keys.where(studied).length;
+
+  /// Cumple la tarea [t] de la especie [number]. Null si no la tiene o ya
+  /// estaba hecha. Vincularla también la marca vista.
+  TaskDone? completeTask(int number, CodexTask t) {
+    final s = speciesByNumber(number);
+    if (s == null || !CodexResearch.tasksOf(s).contains(t)) return null;
+    final e = _entries.putIfAbsent(number, CodexEntryProgress.new);
+    if (e.done(t)) return null;
+    e.tasks |= 1 << t.index;
+    if (e.level == CodexLevel.unknown) e.level = CodexLevel.seen;
+    return (
+      species: s,
+      task: t,
+      studied: studied(number),
+      milestones: claimDue(),
+    );
+  }
+
+  /// Partida de antes de las tareas: lo vinculado ya cumple «vincularla»
+  /// (`codice_v2.md` §5). No cobra hitos ([claimDue] los cobra).
+  void backfill() {
+    for (final e in _entries.entries) {
+      final s = speciesByNumber(e.key);
+      if (s == null || e.value.level != CodexLevel.bonded) continue;
+      if (CodexResearch.tasksOf(s).contains(CodexTask.bond)) {
+        e.value.tasks |= 1 << CodexTask.bond.index;
+      }
+    }
+  }
+
+  /// Cobra los hitos que ya alcanzó y no cobró, en orden (también al
+  /// cargar una partida de antes).
+  List<ResearchMilestone> claimDue() {
+    final p = points;
+    final out = <ResearchMilestone>[];
+    for (final m in CodexResearch.milestones) {
+      if (p >= m.points && claimed.add(m.points)) out.add(m);
+    }
+    return out;
+  }
+
+  bool hasReward(ResearchReward r) => CodexResearch.milestones.any(
+    (m) => m.reward == r && claimed.contains(m.points),
+  );
+
   /// Qué se muestra de una entrada (§8.2): «???» si está reservada.
   static String displayName(SpeciesDef s, CodexLevel level) =>
       !s.implemented || level == CodexLevel.unknown ? '???' : s.name;
@@ -174,11 +257,15 @@ class Codex {
   Map<String, Object?> toJson() => {
     'v': 1,
     if (tameIntroSeen) 'i': true,
+    if (claimed.isNotEmpty) 'h': (claimed.toList()..sort()),
     'e': {for (final e in _entries.entries) '${e.key}': e.value.toJson()},
   };
 
   factory Codex.fromJson(Map<String, Object?> j) {
     final c = Codex()..tameIntroSeen = j['i'] == true;
+    for (final h in (j['h'] as List?) ?? const []) {
+      c.claimed.add((h as num).toInt());
+    }
     final m = (j['e'] as Map?) ?? const {};
     for (final e in m.entries) {
       c._entries[int.parse(e.key as String)] = CodexEntryProgress.fromJson(

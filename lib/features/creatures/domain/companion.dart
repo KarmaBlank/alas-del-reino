@@ -76,6 +76,7 @@ class Companion {
         next ?? species,
         genome.seed,
         rareOdds: genome.rareOdds,
+        coat: genome.coat,
       );
       return true;
     }
@@ -87,8 +88,22 @@ class Companion {
       genome.seed,
       growth: step,
       rareOdds: genome.rareOdds,
+      coat: genome.coat,
     );
     return true;
+  }
+
+  /// Lleva el pelaje raro (`codice_v2.md` §2): se pone y se quita.
+  bool get coat => genome.coat;
+  set coat(bool on) {
+    if (on == genome.coat) return;
+    genome = CreatureGenome(
+      species,
+      genome.seed,
+      growth: genome.growth,
+      rareOdds: genome.rareOdds,
+      coat: on,
+    );
   }
   String name;
   int level;
@@ -164,6 +179,7 @@ class Companion {
     'xp': xp,
     'age': ?age,
     if (hatched) 'h': 1,
+    if (coat) 'p': 1,
     'bond': bond,
     'up': upgrades.toJson(),
     'gear': gear.toJson(),
@@ -178,6 +194,7 @@ class Companion {
         (j['s'] as num).toInt(),
         growth: age == null ? 1 : Growth.step(age),
         rareOdds: hatched ? Growth.rareChance : rareChance,
+        coat: j['p'] != null,
       ),
       name: j['name'] as String? ?? '',
       level: (j['lv'] as num?)?.toInt() ?? 1,

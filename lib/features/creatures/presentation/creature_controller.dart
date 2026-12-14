@@ -20,6 +20,7 @@ import '../data/creature_store.dart';
 import '../data/creature_world_adapter.dart';
 import '../domain/body/creature_body.dart';
 import '../domain/codex.dart';
+import '../domain/codex_research.dart';
 import '../domain/companion.dart';
 import '../domain/companion_reach.dart';
 import '../domain/companion_sheet.dart';
@@ -187,6 +188,34 @@ class CreatureController {
   /// de 1.ª persona, §17.10.5).
   void Function()? onPet;
 
+  /// Se cumplió una tarea del Códice (`codice_v2.md` §1): el mundo avisa
+  /// y entrega los premios de los hitos (§2).
+  void Function(TaskDone done)? onResearch;
+
+  /// Se alcanzó un hito de investigación: el mundo entrega el premio
+  /// (§2). Al cargar una partida, los que faltaban llegan a los 4 s.
+  void Function(ResearchMilestone m)? onMilestone;
+  List<ResearchMilestone> _dueOnLoad = const [];
+  double _dueAt = 0;
+
+  /// Sube con cada tarea cumplida (para las pistas y el Diario).
+  final research = ValueNotifier<int>(0);
+
+  /// Cumple la tarea [t] de la especie [number] (§1). Nada si ya estaba.
+  void researchTask(int number, CodexTask t) {
+    final d = codex.completeTask(number, t);
+    if (d == null) return;
+    research.value++;
+    _saveNow();
+    onResearch?.call(d);
+    for (final m in d.milestones) {
+      onMilestone?.call(m);
+    }
+  }
+
+  /// La luz de ahora (0 día, 1 noche) para la tarea de verla (§1).
+  double _nightNow = 0;
+
   /// El Códice abierto (tecla J) y su contenido.
   final ValueNotifier<bool> codexOpen = ValueNotifier(false);
 
@@ -200,6 +229,10 @@ class CreatureController {
 
   WildPopulation? _population;
   FlightCreatureWorld? _world;
+
+  /// Hábitat y continente en un punto (para las pistas, `codice_v2.md`
+  /// §3); null antes del planeta.
+  FlightCreatureWorld? get creatureWorld => _world;
   int? _seed;
   final Map<String, _Live> _live = {};
   _Live? _companion;
@@ -305,7 +338,8 @@ class CreatureController {
     codexOpen.value = !codexOpen.value;
   }
 
-  /// Página del libro: 0 Tus criaturas, 1 Códice.
+  /// Página del libro: 0 Tus criaturas, 1 Códice, 2 Diario del planeta
+  /// (`codice_v2.md` §4).
   final ValueNotifier<int> codexPage = ValueNotifier(0);
   bool _pageChosen = false;
 
@@ -315,7 +349,7 @@ class CreatureController {
   /// Q / E con el libro abierto: página anterior o siguiente.
   void turnPage(int delta) {
     _pageChosen = true;
-    codexPage.value = (codexPage.value + delta).clamp(0, 1);
+    codexPage.value = (codexPage.value + delta).clamp(0, 2);
   }
 
   /// ← / → con el libro abierto: criatura anterior o siguiente.
@@ -349,6 +383,38 @@ class CreatureController {
       _saveNow();
     }
     return ok;
+  }
+
+  /// T con el libro abierto en «Tus criaturas»: pone o quita el pelaje
+  /// raro a la elegida (premio del Códice, `codice_v2.md` §2). Devuelve
+  /// si el libro usó la tecla.
+  bool toggleCoat() {
+    if (!codexOpen.value || codexPage.value != 0 || party.party.isEmpty) {
+      return false;
+    }
+    final i = menuIndex.value.clamp(0, party.party.length - 1);
+    final c = party.party[i];
+    if (!codex.hasReward(ResearchReward.rareCoat)) {
+      _say('El pelaje raro se gana en el Códice',
+          detail: 'Investiga especies: hito de 45 puntos');
+      return true;
+    }
+    if (c.genome.rare) {
+      _say('${c.name} ya es de la variante rara');
+      return true;
+    }
+    c.coat = !c.coat;
+    final live = _companion;
+    if (party.outIndex == i && live != null && !live.leaving && !_riding) {
+      final pos = live.body.center.clone();
+      _retireCompanion();
+      _companion = _makeLive('compañera', c.genome, pos, reduced: false)
+        ..brain.state = BrainState.follow;
+    }
+    menuTick.value++;
+    _saveNow();
+    _say(c.coat ? '${c.name} luce el pelaje raro' : '${c.name} vuelve a su pelaje');
+    return true;
   }
 
   /// Las fichas del grupo para el menú (`criaturas.md` §17.9).
@@ -849,6 +915,7 @@ class CreatureController {
       'Vas en ${c.genome.species.name}',
       detail: 'E baja · V cambia de montura',
     );
+    researchTask(c.genome.species.number, CodexTask.ride);
   }
 
   void _dismount() {
@@ -974,6 +1041,9 @@ class CreatureController {
         detail: 'Vínculo ${mine.heartsLabel}',
       );
       _saveNow();
+      if (food == mine.species.favorite) {
+        researchTask(mine.species.number, CodexTask.favorite);
+      }
       return true;
     }
     if (best == null) return false;
@@ -1011,6 +1081,7 @@ class CreatureController {
           ? '${'♥' * h} · Mantén H para domarla'
           : '${'♥' * h}${'♡' * (Hearts.max - h)} · Te sigue',
     );
+    if (fav) researchTask(s.number, CodexTask.favorite);
     return true;
   }
 
@@ -1111,6 +1182,15 @@ class CreatureController {
     if (seed == null) return;
     if (_seed != seed) _load(seed);
     _clock += dt;
+    if (_dueOnLoad.isNotEmpty && _clock >= _dueAt) {
+      final due = _dueOnLoad;
+      _dueOnLoad = const [];
+      research.value++;
+      _saveNow();
+      for (final m in due) {
+        onMilestone?.call(m);
+      }
+    }
     // Lo que la montada cambia de la estamina (§4.2): su vida y su silla.
     final ridden = party.out;
     if (ridden != null) {
@@ -1130,6 +1210,7 @@ class CreatureController {
     final me = game.localState.rider.position;
     final cam = game.cameraPosition;
     final night = _nightness(game.hour.value);
+    _nightNow = night;
     final phase = night > 0.75
         ? DayPhase.night
         : (night > 0.25 ? DayPhase.dusk : DayPhase.day);
@@ -1277,7 +1358,10 @@ class CreatureController {
     _starter = null;
     _starterDone = false;
     final (c, p, t) = _store.load(seed);
-    codex = c;
+    codex = c..backfill();
+    // Lo que una partida de antes ya ganó (`codice_v2.md` §2).
+    _dueOnLoad = codex.claimDue();
+    _dueAt = _clock + 4;
     // La que estaba afuera al guardar vuelve a salir junto a ti (§7.1.1)
     // en cuanto haya dónde.
     _pendingOut = p.outIndex;
@@ -1819,6 +1903,10 @@ class CreatureController {
         _say('Códice: viste ${l.genome.species.name}', detail: '#${_num(n)}');
         _saveNow();
       }
+      // Tareas de verla (§1): una vez por segundo de mirarla, no por cuadro.
+      if (l.seenFor >= 1 && (l.seenFor - dt).floor() != l.seenFor.floor()) {
+        _sightTasks(l);
+      }
     }
     // La primera salvaje a la vista y cerca: el aviso grande de cómo se
     // doma, una vez por jugador (§17.10.1).
@@ -1843,6 +1931,23 @@ class CreatureController {
             '${l.genome.species.rideable ? 'Se monta' : 'No se monta'}',
       );
       _saveNow();
+    }
+  }
+
+  void _sightTasks(_Live l) {
+    final s = l.genome.species;
+    final e = codex.entry(s.number);
+    if (!e.done(CodexTask.sight) &&
+        CodexResearch.sightCounts(
+          s,
+          habitat: _world?.habitatAt(l.body.center),
+          nightness: _nightNow,
+        )) {
+      researchTask(s.number, CodexTask.sight);
+    }
+    // Una cría salvaje (una etapa que crece hacia otra).
+    if (s.adult != null && !e.done(CodexTask.egg)) {
+      researchTask(s.number, CodexTask.egg);
     }
   }
 
@@ -1987,6 +2092,7 @@ class CreatureController {
           ? '¡$milestone especies vinculadas en el Códice!'
           : 'V la saca o la guarda · X la llama · ${_rideNote(best)}',
     );
+    researchTask(s.number, CodexTask.bond);
   }
 
   /// Si se monta la recién domada (§19.4).
@@ -2064,6 +2170,13 @@ class CreatureController {
     ];
     final keep = {for (final n in _nests) n.id};
     _nestGround.removeWhere((id, _) => !keep.contains(id));
+    // Ver un huevo en su nido (`codice_v2.md` §1, tarea 5).
+    for (final n in _nests) {
+      final at = _nestGround[n.id]?.$1 ?? n.direction * atlas.radius;
+      if (at.distanceTo(me) < 20) {
+        researchTask(n.egg.def.number, CodexTask.egg);
+      }
+    }
   }
 
   /// El suelo del nido (punto y normal), o null si cae al agua.
@@ -2161,6 +2274,7 @@ class CreatureController {
     ];
     codex.markSeen(sp.number);
     _saveNow();
+    researchTask(sp.number, CodexTask.egg);
     _say(
       'Llevas un huevo de ${sp.name}',
       detail: 'Incúbalo en un nido incubador o junto a una fogata',
@@ -2226,6 +2340,8 @@ class CreatureController {
           ? '¡Es de la variante rara!'
           : 'Ya está en tu grupo · crece contigo',
     );
+    researchTask(c.species.number, CodexTask.bond);
+    researchTask(c.species.number, CodexTask.egg);
   }
 
   /// Dos saltitos en [hopTime] s: sube todo el cuerpo y cae.
@@ -2267,7 +2383,10 @@ class CreatureController {
       final before = c.species.number;
       if (!c.grow(dt)) continue;
       changed = true;
-      if (c.species.number != before) codex.markBonded(c.species.number);
+      if (c.species.number != before) {
+        codex.markBonded(c.species.number);
+        researchTask(c.species.number, CodexTask.bond);
+      }
     }
     for (var i = 0; i < party.party.length; i++) {
       final c = party.party[i];
@@ -2277,6 +2396,7 @@ class CreatureController {
       changed = true;
       if (c.species.number != before) {
         codex.markBonded(c.species.number);
+        researchTask(c.species.number, CodexTask.bond);
         _say(
           '${c.name} creció: ahora es ${c.species.name}',
           detail: c.canRide ? 'Ya se puede montar' : null,

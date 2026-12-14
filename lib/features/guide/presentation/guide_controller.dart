@@ -28,6 +28,9 @@ class GuideController {
     required this.snapshot,
     this.ridingCreature,
   }) {
+    // Partida nueva: primero el mensaje de inicio (`loop_criaturas.md`
+    // §3), 12 s o hasta que camines.
+    if (_guide.index == 0 && !_guide.hidden) _welcomeFor = welcomeTime;
     _publish();
     _timer = Timer.periodic(const Duration(milliseconds: 250), (_) => _tick());
   }
@@ -54,11 +57,19 @@ class GuideController {
   double _walked = 0, _flown = 0, _ridden = 0;
   double _doneFor = 0;
 
+  /// Cuánto le queda al mensaje de inicio (`loop_criaturas.md` §3).
+  double _welcomeFor = 0;
+  static const welcomeTime = 12.0;
+
   /// El aviso del circuito (terminado o saltado) y cuánto le queda.
   CourseCard? _note;
   double _noteFor = 0;
 
   bool get hidden => _guide.hidden;
+
+  /// Ya terminó los 13 pasos (las pistas del Códice toman su lugar,
+  /// `codice_v2.md` §3).
+  bool get finished => _guide.finished;
 
   /// El circuito de combate (`tutorial_combate.md`): el armero y el claro
   /// le cuentan lo que haces.
@@ -147,6 +158,11 @@ class GuideController {
     if (_guide.inCourse && course.tick(dt)) courseChanged();
     final bars = _guide.inCourse && course.step == CourseStep.bars;
     if (highlightBars.value != bars) highlightBars.value = bars;
+    if (_welcomeFor > 0) {
+      _welcomeFor -= dt;
+      if (_walked > 2) _welcomeFor = 0;
+      if (_welcomeFor <= 0) _publish();
+    }
     if (_doneFor > 0) {
       _doneFor -= dt;
       if (_doneFor <= 0) _publish();
@@ -175,6 +191,17 @@ class GuideController {
       );
     } else if (_guide.hidden) {
       view.value = null;
+    } else if (_welcomeFor > 0) {
+      view.value = (
+        number: 0,
+        total: n,
+        title: 'Este mundo es tuyo. Explora libremente.',
+        body: 'Nada es obligatorio. La guía te enseña lo básico; '
+            'después, el Códice te da pistas de qué buscar.',
+        keys: 'WASD caminar · ratón mirar · F1 controles',
+        done: true,
+        header: 'Worldloom',
+      );
     } else if (_doneFor > 0) {
       view.value = (
         number: n,

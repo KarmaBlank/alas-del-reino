@@ -3,6 +3,9 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/ui/ui_components.dart';
 import '../../../core/ui/ui_tokens.dart';
 import '../domain/codex.dart';
+import '../domain/codex_research.dart';
+import '../domain/planet_diary.dart';
+import 'planet_diary_view.dart';
 import '../domain/creature_family.dart';
 import '../domain/tame_diet.dart';
 import 'creature_controller.dart';
@@ -48,8 +51,17 @@ class CreatureHudView extends StatelessWidget {
 /// Solo se arma al abrirlo (no cuesta nada cerrado, §21.5 del paraguas).
 /// El dibujo de cada criatura llega en una versión siguiente.
 class CodexView extends StatelessWidget {
-  const CodexView({super.key, required this.controller, this.trinket});
+  const CodexView({
+    super.key,
+    required this.controller,
+    this.trinket,
+    this.diary,
+  });
   final CreatureController controller;
+
+  /// La página «Diario» del planeta (`codice_v2.md` §4); se pide solo
+  /// con esa página abierta.
+  final PlanetDiaryData Function()? diary;
 
   /// El complemento que lleva el jugador (`combate.md` §6.2).
   final String? Function()? trinket;
@@ -62,6 +74,7 @@ class CodexView extends StatelessWidget {
       controller.menuIndex,
       controller.menuRow,
       controller.menuTick,
+      controller.research,
     ]),
     // Panel modal del sistema (`ui.md` R10): entra y sale con fundido.
     // Cerrado no se arma (no cuesta nada, §21.5 del paraguas).
@@ -95,6 +108,10 @@ class CodexView extends StatelessWidget {
               SizedBox(width: UiSpace.sm * k),
               UiChip(label: 'Códice', selected: page == 1),
               SizedBox(width: UiSpace.sm * k),
+              if (diary != null) ...[
+                UiChip(label: 'Diario', selected: page == 2),
+                SizedBox(width: UiSpace.sm * k),
+              ],
               const UiKey('E'),
             ],
           ),
@@ -111,6 +128,12 @@ class CodexView extends StatelessWidget {
                       row: controller.menuRow.value,
                       stable: controller.party.stable.length,
                       trinket: trinket?.call(),
+                    )
+                  : page == 2 && diary != null
+                  ? PlanetDiaryPage(
+                      key: const ValueKey('diario'),
+                      data: diary!(),
+                      codex: controller.codex,
                     )
                   : KeyedSubtree(
                       key: const ValueKey('codice'),
@@ -146,6 +169,8 @@ class CodexView extends StatelessWidget {
           '${codex.countAtLeast(CodexLevel.seen)} vistas de ${Codex.total}',
           style: UiText.detail(k),
         ),
+        // Investigación (`codice_v2.md` §1–§2): puntos y el próximo hito.
+        Text(_researchLine(codex), style: UiText.detail(k, color: UiColors.moss)),
         SizedBox(height: UiSpace.md * k),
         Flexible(
           child: ListView(
@@ -212,7 +237,12 @@ class CodexView extends StatelessWidget {
       // Pista de montura y dónde vive, aun sin verla (§8.2.1).
       ...Codex.hints(s),
       if (e.rareSeen) '✦ viste la rara',
+      // Sus tareas (`codice_v2.md` §1): ✓ hecha, ○ por hacer.
+      if (!unknown)
+        for (final t in CodexResearch.tasksOf(s))
+          '${e.done(t) ? '✓' : '○'} ${CodexResearch.label(s, t)}',
     ];
+    final studied = codex.studied(s.number);
     return Container(
       width: 210 * k,
       constraints: BoxConstraints(minHeight: 64 * k),
@@ -265,11 +295,21 @@ class CodexView extends StatelessWidget {
             ],
           ),
           for (final d in details) Text(d, style: UiText.detail(k)),
-          if (bonded)
-            Text('Vinculada', style: UiText.detail(k, color: UiColors.moss)),
+          if (bonded || studied)
+            Text(
+              [if (studied) '★ Estudiada', if (bonded) 'Vinculada'].join(' · '),
+              style: UiText.detail(k, color: UiColors.moss),
+            ),
         ],
       ),
     );
+  }
+
+  /// «12 puntos de investigación · 2 estudiadas · próximo: 20 → …».
+  static String _researchLine(Codex c) {
+    final next = CodexResearch.next(c.claimed);
+    return '${c.points} puntos de investigación · ${c.studiedCount} estudiadas'
+        '${next == null ? ' · todos los hitos cobrados' : ' · a los ${next.points}: ${CodexResearch.rewardLabel(next.reward)}'}';
   }
 
   static String _element(CreatureElement e) => switch (e) {

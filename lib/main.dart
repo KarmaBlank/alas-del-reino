@@ -12,6 +12,7 @@ import 'core/session/paused_features.dart';
 import 'core/session/test_mode.dart';
 import 'core/session/test_sandbox.dart';
 import 'features/inventory/presentation/recipe_photo.dart';
+import 'features/creatures/presentation/codice_photo.dart';
 import 'features/creatures/presentation/doma_photo.dart';
 import 'features/creatures/presentation/doma_clara_photo.dart';
 import 'features/creatures/presentation/monturas_photo.dart';
@@ -329,6 +330,13 @@ Future<void> main(List<String> args) async {
     TensionPhoto.dir = args[tension + 1];
     TestMode.on = true;
     TensionPhoto.start();
+  }
+  // `--foto-codice <carpeta>`: pistas, Códice y Diario (`codice_v2.md`).
+  final codiceShot = args.indexOf('--foto-codice');
+  if (codiceShot >= 0 && codiceShot + 1 < args.length) {
+    CodicePhoto.dir = args[codiceShot + 1];
+    TestMode.on = true;
+    CodicePhoto.start();
   }
   // `--foto-recetas <carpeta>`: la mochila con la lista de recetas, sin
   // buscar y buscando (`inventario.md` §2.1).

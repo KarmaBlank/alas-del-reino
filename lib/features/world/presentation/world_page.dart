@@ -61,6 +61,9 @@ import '../../inventory/presentation/inventory_ui.dart';
 import '../../creatures/presentation/doma_photo.dart';
 import '../../creatures/presentation/companion_wheel_view.dart';
 import '../../creatures/presentation/codex_view.dart';
+import '../../creatures/presentation/codex_hints_controller.dart';
+import '../../creatures/presentation/codex_hints_view.dart';
+import '../../creatures/presentation/codice_photo.dart';
 import '../../creatures/presentation/taming_view.dart';
 import '../../creatures/presentation/creature_controller.dart';
 import '../../combat/presentation/arrow_photo.dart';
@@ -94,6 +97,7 @@ import '../../wildlife/presentation/wild_hud.dart';
 import '../../audio/presentation/game_sounds.dart';
 import '../../audio/presentation/music_controller.dart';
 import '../../building/domain/build_state.dart';
+import '../../building/domain/mount_gear.dart' show GearItems;
 import '../../building/presentation/building_controller.dart';
 import '../../building/presentation/build_catalog.dart';
 import '../../building/presentation/building_ui.dart';
@@ -107,6 +111,12 @@ import '../../fire/presentation/fire_controller.dart';
 import '../../scenery/presentation/obstacle_debug_view.dart';
 import '../../farm/presentation/farm_ui.dart';
 import '../../creatures/domain/codex.dart';
+import '../../creatures/domain/codex_research.dart';
+import '../../creatures/domain/codex_hints.dart';
+import '../../creatures/domain/creature_family.dart' show speciesByNumber;
+import '../../villages/domain/village.dart' show Village, VillageKind;
+import '../../creatures/domain/planet_diary.dart';
+import '../../map/domain/map_grid.dart' show MapGrid;
 import '../../guide/domain/guide.dart';
 import '../../guide/presentation/guide_controller.dart';
 import '../../guide/presentation/guide_views.dart';
@@ -185,7 +195,118 @@ class _WorldPageState extends State<WorldPage> {
   late final CreatureController _creatures = CreatureController(_game)
     ..onMagic = _creatureMagic
     // Acariciar: la mano se estira (`criaturas.md` §17.10.5).
-    ..onPet = _camp.handTouch;
+    ..onPet = _camp.handTouch
+    ..onResearch = _researchDone
+    ..onMilestone = _researchMilestone;
+
+  /// Una tarea del Códice cumplida (`codice_v2.md` §1.2): aviso arriba.
+  void _researchDone(TaskDone d) {
+    final s = d.species;
+    _camp.say('Códice · ${s.name}: ${CodexResearch.doneLine(s, d.task)} (+1)');
+    if (d.studied) _camp.say('${s.name} estudiada ★');
+  }
+
+  /// Las pistas cercanas del Códice (`codice_v2.md` §3): en el lugar de
+  /// la guía cuando ya terminó.
+  late final CodexHintsController _hints = CodexHintsController(
+    creatures: _creatures,
+    me: () => _game.planetSeed == null
+        ? null
+        : _game.localState.active.position,
+    enabled: () =>
+        (_guide.finished && !_guide.hidden) || CodicePhoto.dir != null,
+    places: _hintPlaces,
+    legends: _hintLegends,
+    seed: () => _game.planetSeed,
+  );
+
+  /// La página «Diario» del libro (`codice_v2.md` §4).
+  PlanetDiaryData _diary() {
+    final seed = _game.planetSeed ?? 0;
+    final survey = _hints.survey;
+    final world = _villages.world;
+    final progress = _villages.progress;
+    final towns = [
+      for (final v in world?.villages ?? const <Village>[])
+        if (v.kind != VillageKind.camp) v.id,
+    ];
+    final me = _game.localState.active.position;
+    final homes = _creatures.codex.hasReward(ResearchReward.legendHint)
+        ? [
+            for (final h in _hintLegends())
+              '${h.text} ${CodexHints.bearingName(me, h.at)} '
+                  '(${CodexHints.distanceLabel(h.at.distanceTo(me))})',
+          ]
+        : const <String>[];
+    return (
+      seed: seed,
+      name: PlanetNames.of(seed),
+      possible: survey?.possible,
+      surveyProgress: survey?.progress ?? 0,
+      exploredCells: _map.explored.value,
+      totalCells: 6 * MapGrid.n * MapGrid.n,
+      shrinesAwake: _loop.shrineCount,
+      villagesVisited: towns.where(progress.visited.contains).length,
+      villagesTotal: towns.length,
+      legendsSeen: progress.legendSeen.length,
+      legendsDefeated: progress.legendDefeated.length,
+      legendsTotal: world?.legendHomes.length ?? 0,
+      legendHomes: homes,
+    );
+  }
+
+  /// Santuarios dormidos y aldeas sin visitar a ≤ 3000 u (§3).
+  List<HintPlace> _hintPlaces(vm.Vector3 me) {
+    final out = <HintPlace>[
+      for (final at in _loop.dormantShrinesNear(me, 3000))
+        (text: 'Un santuario dormido', at: at),
+    ];
+    final world = _villages.world, config = _game.config;
+    if (world != null && config != null) {
+      final r = config.radius;
+      for (final v in world.near(me, 3000, r)) {
+        if (v.kind == VillageKind.camp ||
+            _villages.progress.visited.contains(v.id)) {
+          continue;
+        }
+        out.add((
+          text: 'Un ${v.kindLabel} sin visitar',
+          at: v.direction * (r + v.ground),
+        ));
+      }
+    }
+    return out;
+  }
+
+  /// Las moradas de los legendarios sin vencer (con su hito, §2).
+  List<HintPlace> _hintLegends() {
+    final world = _villages.world, config = _game.config;
+    if (world == null || config == null) return const [];
+    return [
+      for (final h in world.legendHomes)
+        if (!_villages.progress.legendDefeated.contains(h.number))
+          (
+            text: '${speciesByNumber(h.number)?.name ?? 'Un legendario'} vive',
+            at: h.direction.normalized() * config.radius,
+          ),
+    ];
+  }
+
+  /// El premio de un hito de investigación (`codice_v2.md` §2).
+  void _researchMilestone(ResearchMilestone m) {
+    final why = 'Códice: ${m.points} puntos';
+    switch (m.reward) {
+      case ResearchReward.feathers5:
+        _loop.grantFeathers(5, why);
+      case ResearchReward.feathers10:
+        _loop.grantFeathers(10, why);
+      case ResearchReward.amuletRecipes:
+        _camp.say(why);
+        _camp.learnRecipes(GearItems.amulets);
+      case ResearchReward.rareCoat || ResearchReward.legendHint:
+        _camp.say('$why · ${CodexResearch.rewardLabel(m.reward)}');
+    }
+  }
 
   /// La magia de guardar, domar o invocar (`criaturas.md` §7.1.1), con
   /// las partículas de la fase 3.
@@ -426,6 +547,7 @@ class _WorldPageState extends State<WorldPage> {
       LakePhoto.dir != null ||
       StationController.photoDir != null ||
       RecipePhoto.dir != null ||
+      CodicePhoto.dir != null ||
       RecruitProbe.dir != null ||
       CasasPhoto.dir != null ||
       PuebloPhoto.dir != null ||
@@ -623,6 +745,7 @@ class _WorldPageState extends State<WorldPage> {
     _loop.dispose();
     _practice.dispose();
     _guide.dispose();
+    _hints.dispose();
     _menu.dispose();
     _combat.dispose();
     _creatures.dispose();
@@ -653,6 +776,11 @@ class _WorldPageState extends State<WorldPage> {
   @override
   void initState() {
     super.initState();
+    if (CodicePhoto.dir != null) {
+      CodicePhoto.creatures = _creatures;
+      CodicePhoto.hints = _hints;
+      CodicePhoto.ready = () => _game.loadTimes.containsKey('shaders');
+    }
     final saved = CameraSettingsStore.loadSensitivity();
     if (saved != null) FollowCamera.sensitivity = saved;
     final fov = CameraSettingsStore.loadFirstPersonFov();
@@ -887,7 +1015,12 @@ class _WorldPageState extends State<WorldPage> {
     // El minimapa no marca nada que no hayas marcado tú
     // (`mapa_y_marcas.md` §2): ni santuarios, ni titanes, ni aldeas;
     // solo la meta del tutorial mientras su paso está activo.
-    _coop.extraBlips = _practice.radarBlips;
+    // Y, con la guía terminada, la primera pista del Códice
+    // (`codice_v2.md` §3).
+    _coop.extraBlips = () => [
+          ..._practice.radarBlips(),
+          ..._hints.radarBlips(),
+        ];
     // El viajero nuevo aparece mirando al claro (`tutorial_combate.md`
     // §2.1); la marca ◇ sobre la pieza va en [PracticeMarks].
     _game.spawnLookAt = _practice.spawnLookAt;
@@ -994,6 +1127,7 @@ class _WorldPageState extends State<WorldPage> {
     }
     if (key == LogicalKeyboardKey.f2) {
       _guide.toggleHidden();
+      _hints.refresh();
       return KeyEventResult.handled;
     }
     // F4: panel de desarrollo (`ui.md` §13.4).
@@ -1067,6 +1201,10 @@ class _WorldPageState extends State<WorldPage> {
       if (key == LogicalKeyboardKey.enter ||
           key == LogicalKeyboardKey.numpadEnter) {
         _creatures.raiseSelected();
+        return KeyEventResult.handled;
+      }
+      // T: pelaje raro de la elegida (`codice_v2.md` §2).
+      if (key == LogicalKeyboardKey.keyT && _creatures.toggleCoat()) {
         return KeyEventResult.handled;
       }
     }
@@ -1921,6 +2059,7 @@ class _WorldPageState extends State<WorldPage> {
                 child: CodexView(
                   controller: _creatures,
                   trinket: () => _combat.equipment.trinket,
+                  diary: _diary,
                 ),
               ),
             ),
@@ -1949,7 +2088,15 @@ class _WorldPageState extends State<WorldPage> {
                                   visible: !_map.isOpen.value && !_map.spying,
                                   child: child!,
                                 ),
-                                child: GuideCard(guide: _guide),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.end,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (CodicePhoto.dir == null)
+                                      GuideCard(guide: _guide),
+                                    CodexHintsCard(hints: _hints),
+                                  ],
+                                ),
                               ),
                       ),
                     ),
@@ -2019,7 +2166,10 @@ class _WorldPageState extends State<WorldPage> {
                     setQuality: _game.setQualityMode,
                   ),
                   guideHidden: () => _guide.hidden,
-                  onToggleGuide: _guide.toggleHidden,
+                  onToggleGuide: () {
+                    _guide.toggleHidden();
+                    _hints.refresh();
+                  },
                   onShowControls: () {
                     _menu.close();
                     if (!_guide.controlsOpen.value) _guide.toggleControls();

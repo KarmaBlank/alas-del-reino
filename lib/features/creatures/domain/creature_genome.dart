@@ -39,6 +39,7 @@ class CreatureGenome {
     required this.statPotentials,
     required this.growth,
     required this.rareOdds,
+    this.coat = false,
   });
 
   /// [growth] (0,4–1): tamaño de cría (§16.5); [rareOdds], la
@@ -48,6 +49,7 @@ class CreatureGenome {
     int seed, {
     double growth = 1,
     double rareOdds = rareChance,
+    bool coat = false,
   }) {
     final r = math.Random(mixSeed(species.number, seed, 0x5eed));
     double vary(double amount) => 1 + (r.nextDouble() * 2 - 1) * amount;
@@ -74,6 +76,7 @@ class CreatureGenome {
       statPotentials: species.rideable ? stats : const [],
       growth: growth,
       rareOdds: rareOdds,
+      coat: coat,
     );
   }
 
@@ -94,6 +97,11 @@ class CreatureGenome {
 
   final Temperament temperament;
   final bool rare;
+
+  /// Luce el pelaje raro sin serlo (premio del Códice, `codice_v2.md`
+  /// §2). No cambia [rare] (el Códice y el coop siguen viendo la de
+  /// verdad).
+  final bool coat;
 
   /// Cuánto creció (0,4–1; 1 = adulta). [size] ya lo incluye.
   final double growth;
@@ -117,7 +125,7 @@ class CreatureGenome {
   final List<int> statPotentials;
 
   CreaturePalette get palette {
-    if (!rare) return species.palette;
+    if (!rare && !coat) return species.palette;
     return species.rarePalette ?? _derivedRare(species.palette);
   }
 

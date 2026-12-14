@@ -80,6 +80,13 @@ class LoopController {
   int get featherCount => _progress.feathers.length;
   int get shrineCount => _progress.shrines.length;
 
+  /// Los santuarios dormidos a menos de [reach] de [p] (para las pistas
+  /// del Códice, `codice_v2.md` §3).
+  List<vm.Vector3> dormantShrinesNear(vm.Vector3 p, double reach) => [
+        for (final s in _shrines?.near(p, reach) ?? const <Shrine>[])
+          if (!_progress.shrines.contains(s.id)) s.position,
+      ];
+
   vm.Vector3? _last;
   double _scanAt = -1, _shrineScanAt = -1;
 
@@ -639,6 +646,18 @@ class LoopController {
             ? 'Nivel de vuelo ${flight.level}'
             : 'Su circuito queda abierto: cruza su rayo volando para correr',
         levelUp: true);
+  }
+
+  /// Plumas de regalo para el ave (premio del Códice, `codice_v2.md`
+  /// §2): suben su nivel de vuelo como las de un santuario.
+  void grantFeathers(int n, String why) {
+    _progress.bonus += n;
+    _save();
+    final before = flight.level;
+    _applyLevel();
+    _say('$why: +$n plumas',
+        detail: flight.level > before ? 'Nivel de vuelo ${flight.level}' : null,
+        levelUp: flight.level > before);
   }
 
   /// La salida del santuario despierto más cercano (a menos de

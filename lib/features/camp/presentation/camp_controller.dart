@@ -3157,6 +3157,20 @@ class CampController implements InventoryUiModel {
   /// Un aviso corto abajo (lo usa también la fase 9).
   void say(String text) => _toast(text);
 
+  /// Enseña recetas por su id (premio del Códice, `codice_v2.md` §2).
+  /// Avisa las nuevas y devuelve cuántas eran nuevas.
+  int learnRecipes(Iterable<String> ids) {
+    var n = 0;
+    for (final id in ids) {
+      final r = Recipes.byId(id);
+      if (r == null || !_crafting.known.add(id)) continue;
+      _toast('Receta nueva: ${Items.of(r.result).name}');
+      n++;
+    }
+    if (n > 0) _playerDirty = true;
+    return n;
+  }
+
   /// Un golpe de trabajo en una estación (`estaciones.md` §3): el mismo
   /// vaivén del hacha, sin pegarle a nada. false si ya estaba golpeando
   /// o no está de pie.
