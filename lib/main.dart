@@ -266,6 +266,14 @@ Future<void> main(List<String> args) async {
     CuerposPhoto.on = true;
     CuerposPhoto.trot = args.contains('--trote');
     // `--foto-cuerpos-especies 79,72,38`: otras especies que las de la hoja.
+    // `--foto-planetas 20261214,777001`: las generadas de cada semilla
+    // (`fauna_por_planeta.md` §6).
+    final planets = args.indexOf('--foto-planetas');
+    if (planets >= 0 && planets + 1 < args.length) {
+      CuerposPhoto.planetSeeds = [
+        for (final s in args[planets + 1].split(',')) int.parse(s),
+      ];
+    }
     final pick = args.indexOf('--foto-cuerpos-especies');
     if (pick >= 0 && pick + 1 < args.length) {
       CuerposPhoto.species = [

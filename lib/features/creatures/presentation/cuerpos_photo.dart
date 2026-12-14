@@ -7,6 +7,7 @@ import '../../flight/domain/flight_state.dart';
 import '../../flight/domain/flight_world.dart';
 import '../domain/body/creature_body.dart';
 import '../domain/creature_family.dart';
+import '../domain/planet_species.dart';
 import 'creature_controller.dart';
 
 /// `--foto-cuerpos <carpeta>` (`criaturas.md` §19.5): en un llano, una
@@ -33,6 +34,24 @@ class CuerposPhoto {
 
   /// Variadas: grandes y chicas, bípeda, de caparazón, de muchas
   /// vértebras y montables.
+  /// `--foto-planetas 20261214,777001` (`fauna_por_planeta.md` §6): las
+  /// especies generadas de cada semilla (`PlanetSpecies.sampler`) en
+  /// fila, de lado; después una por una, de lado y de tres cuartos.
+  static List<int> planetSeeds = const [];
+
+  /// Las generadas (null: las del Códice de [species]).
+  List<SpeciesDef>? _defs;
+  int _seedI = 0;
+  final List<String> _row = [];
+  double _rowLength = 0;
+
+  int get _count => _defs?.length ?? species.length;
+
+  static List<SpeciesDef> generated(int seed) => [
+    for (var i = 0; i < PlanetSpecies.sampler.length; i++)
+      PlanetSpecies.make(seed, i + 1, PlanetSpecies.sampler[i]),
+  ];
+
   static List<int> species = const [
     42, // Oso de escarcha
     65, // Hipopótamo de loto
@@ -89,13 +108,15 @@ class CuerposPhoto {
         }
         _spot = flat.$1;
         _dir = flat.$2;
-        _phase = 1;
+        _phase = planetSeeds.isEmpty ? 1 : 20;
         _at = _clock;
       case 1:
         // El viajero lejos (a 25 u, de espaldas): no la asusta.
         _stand(w, r, _spot! - _dir! * 25, _dir!);
         if (_clock - _at < 1) return true;
-        final s = codexSpecies.firstWhere((x) => x.number == species[_i]);
+        final s =
+            _defs?[_i] ??
+            codexSpecies.firstWhere((x) => x.number == species[_i]);
         final up = _spot!.normalized();
         _key = cc.debugSpawnWild(s, up * w.surfaceRadius(up), seed: 900 + _i);
         // De pie y quieta, mirando adelante: así se juzga la silueta
@@ -108,14 +129,16 @@ class CuerposPhoto {
         _stand(w, r, _spot! - _dir! * 25, _dir!);
         final b = cc.debugBody(_key!);
         if (b == null) {
-          _log('${species[_i]}: se fue.');
+          _log('$_i: se fue.');
           _next(cc);
           return true;
         }
         final view = trot || _clock - _at < 3.2 ? 0 : 1;
         _frame(b, view);
         final s = b.genome.species;
-        final name = '${s.number.toString().padLeft(3, '0')}_${_slug(s.name)}';
+        final name = _defs != null
+            ? 'p${_i ~/ PlanetSpecies.sampler.length + 1}_${s.number}_${_slug(s.name)}'
+            : '${s.number.toString().padLeft(3, '0')}_${_slug(s.name)}';
         if (trot) {
           final t = _clock - _at - 2.0;
           final k = (t / trotEvery).floor();
@@ -129,6 +152,72 @@ class CuerposPhoto {
         if (_clock - _at < 5.6) return true;
         _measure(b);
         _next(cc);
+      case 20:
+        // La fila de un planeta (§6): de lado, todas mirando igual.
+        final seed = planetSeeds[_seedI];
+        final defs = generated(seed);
+        final up = _spot!.normalized();
+        final side = up.cross(_dir!)..normalize();
+        // El viajero lejos, al fondo de la fila.
+        _stand(w, r, _spot! + _dir! * 45, _dir!);
+        final reach = [
+          for (final d in defs)
+            d.maxSize * (d.bodyLength + 0.6 * d.tailLength) + 0.6,
+        ];
+        _rowLength = reach.fold(0.0, (a, b) => a + b);
+        var x = -_rowLength / 2;
+        _row.clear();
+        for (var i = 0; i < defs.length; i++) {
+          x += reach[i] / 2;
+          final p = (_spot! + _dir! * x + side * 0.0).normalized();
+          final key = cc.debugSpawnWild(
+            defs[i],
+            p * w.surfaceRadius(p),
+            seed: 1000 + _seedI * 20 + i,
+            heading: _dir,
+          );
+          cc.debugHold(key);
+          _row.add(key);
+          x += reach[i] / 2;
+          _log(
+            'Planeta $seed · ${defs[i].name} — ${defs[i].mythIdea} '
+            '(${defs[i].plan.name}, pata ${defs[i].legLength.toStringAsFixed(2)}, '
+            'tamaño ${defs[i].maxSize.toStringAsFixed(2)})',
+          );
+        }
+        _phase = 21;
+        _at = _clock;
+      case 21:
+        final seed = planetSeeds[_seedI];
+        _stand(w, r, _spot! + _dir! * 45, _dir!);
+        final up = _spot!.normalized();
+        final side = up.cross(_dir!)..normalize();
+        final t = _clock - _at;
+        // Toda la fila y luego cada mitad, más cerca.
+        final part = t < 4 ? 0 : (t < 6.5 ? 1 : 2);
+        final span = part == 0 ? _rowLength : _rowLength / 2;
+        final c = _spot! +
+            _dir! * (part == 0 ? 0 : (part == 1 ? -1 : 1) * _rowLength / 4);
+        final d = 1.5 + span * 0.62;
+        _eye = c + side * d + up * (0.6 + span * 0.08);
+        _look = c + up * 0.45;
+        if (t > 3.3 && part == 0) _shot('planeta${_seedI + 1}_${seed}_fila');
+        if (t > 5.8 && part == 1) _shot('planeta${_seedI + 1}_${seed}_mitad1');
+        if (t > 8.3) _shot('planeta${_seedI + 1}_${seed}_mitad2');
+        if (t < 8.9) return true;
+        for (final k in _row) {
+          cc.debugRemoveWild(k);
+        }
+        _row.clear();
+        _seedI++;
+        if (_seedI < planetSeeds.length) {
+          _phase = 20;
+        } else {
+          _defs = [for (final s in planetSeeds) ...generated(s)];
+          _i = 0;
+          _phase = 1;
+        }
+        _at = _clock;
       case 5:
         // Cuáles se montan (§19.4): una montable a 2,5 u del viajero, con
         // sus corazones y la línea de debajo; luego el Códice.
@@ -166,8 +255,8 @@ class CuerposPhoto {
     if (_key != null) cc.debugRemoveWild(_key!);
     _key = null;
     _i++;
-    if (_i >= species.length) {
-      if (trot) {
+    if (_i >= _count) {
+      if (trot || _defs != null) {
         _write('estado.txt', 'fin');
         _phase = 9;
         return;

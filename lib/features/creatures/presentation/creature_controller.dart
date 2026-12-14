@@ -1561,11 +1561,12 @@ class CreatureController {
     vm.Vector3 spot, {
     required bool reduced,
     int? planId,
+    vm.Vector3? heading,
   }) {
     final world = _world!;
     final ground = world.localGround(spot);
     final up = ground.normal;
-    var heading = up.cross(vm.Vector3(0, 1, 0));
+    heading ??= up.cross(vm.Vector3(0, 1, 0));
     if (heading.length2 < 1e-6) heading = up.cross(vm.Vector3(1, 0, 0));
     final body =
         CreatureBody(
@@ -1603,13 +1604,9 @@ class CreatureController {
       ..brainAcc = phase * 0.1
       ..groundAcc = phase * 0.1;
     final glow = genome.palette.glow ?? genome.palette.marks;
-    CreatureMeshData.buildAsync(
-      genome.species.number,
-      genome.seed,
-      reduced,
-      genome.growth,
-      genome.rareOdds,
-    ).then((data) {
+    // Del genoma, no del número: las especies por planeta
+    // (`fauna_por_planeta.md` §6) no están en el Códice fijo.
+    CreatureMeshData.ofAsync(genome, reduced).then((data) {
       if (live.leaving && live.fade <= 0) return;
       final model = CreatureModel(
         data,
@@ -1991,9 +1988,20 @@ class CreatureController {
 
   /// Solo con `--prueba`: una salvaje de [s] en [spot] (la acuática, a
   /// media agua). Devuelve su clave.
-  String debugSpawnWild(SpeciesDef s, vm.Vector3 spot, {int seed = 4242}) {
+  String debugSpawnWild(
+    SpeciesDef s,
+    vm.Vector3 spot, {
+    int seed = 4242,
+    vm.Vector3? heading,
+  }) {
     final key = 'prueba:$seed';
-    _live[key] = _makeLive(key, CreatureGenome(s, seed), spot, reduced: false);
+    _live[key] = _makeLive(
+      key,
+      CreatureGenome(s, seed),
+      spot,
+      reduced: false,
+      heading: heading,
+    );
     return key;
   }
 

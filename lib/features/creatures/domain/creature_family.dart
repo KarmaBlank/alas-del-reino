@@ -141,6 +141,7 @@ class SpeciesDef {
     this.neckLength = 0.25,
     this.snout = 0.3,
     this.ears = EarStyle.pointed,
+    this.earSize = 1,
     this.whiskers = 0,
     this.finCount = 0,
     this.palette = const CreaturePalette(
@@ -206,6 +207,10 @@ class SpeciesDef {
 
   final double neckLength, snout;
   final EarStyle ears;
+
+  /// × del largo de las orejas (las del desierto, grandes:
+  /// `fauna_por_planeta.md` §6).
+  final double earSize;
   final int whiskers, finCount;
 
   final CreaturePalette palette;

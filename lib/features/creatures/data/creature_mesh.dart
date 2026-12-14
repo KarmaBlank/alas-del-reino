@@ -245,15 +245,13 @@ class CreatureMesh {
 
     if (!reduced) {
       switch (_cover) {
-        // Los de pezuña, pelo corto: la silueta limpia y facetada se lee
-        // mejor que las lascas (`fauna_por_planeta.md` §6).
-        case _Cover.fur when body.hoofed:
+        // Pelo corto en todas (`fauna_por_planeta.md` §6, F3b): la
+        // silueta limpia y facetada se lee mejor que las lascas en púas.
+        case _Cover.fur:
           break;
         // Plumas: el cuerpo liso, las alas plegadas encima.
         case _Cover.feathers:
           _foldedWings(n);
-        case _Cover.fur:
-          _furOn(rings, length: 0.5, tip: _mixC(_base, _white, 0.22));
         case _Cover.leaves:
           _furOn(rings, length: 0.75, tip: _marks);
         case _Cover.scales:
@@ -271,7 +269,9 @@ class CreatureMesh {
     // Silueta de la fase 10 (§16.3).
     if (sp.horns != HornStyle.none) _horns(headJ);
     if (sp.mane == ManeStyle.mane) {
-      body.hoofed ? _crestMane(rings) : _mane(rings);
+      // Cresta continua en todo cuadrúpedo (F3b): las lascas de la crin
+      // vieja se leían como púas (`fauna_por_planeta.md` §6).
+      sp.plan == BodyPlan.quadruped ? _crestMane(rings) : _mane(rings);
     }
     if (sp.mane == ManeStyle.spikes) _spikes(rings);
     if (sp.wings && sp.plan != BodyPlan.manta) _featherWings(joints);
@@ -653,12 +653,13 @@ class CreatureMesh {
         final (sx, dy) = _ungulate(s, up, r, _heavy, _hump);
         x *= sx;
         y = y * 1.1 + dy;
-        // Lana: un volumen redondo sobre torso y cuello (§6).
-        if (_wool) {
-          final k = _woolPuff(s);
-          x *= k;
-          y *= k;
-        }
+      }
+      // Lana: un volumen redondo sobre torso y cuello (§6), con pezuña o
+      // no (las del frío por planeta).
+      if (_wool) {
+        final k = _woolPuff(s);
+        x *= k;
+        y *= k;
       }
       pts.add(_local(i, x, y, 0));
       cols.add(_skinV(s, up, a));
@@ -678,7 +679,8 @@ class CreatureMesh {
   late final double _hump = genome.species.hump ?? _heavy;
 
   late final bool _wool =
-      body.hoofed && genome.species.coat == CoatStyle.wool;
+      genome.species.plan == BodyPlan.quadruped &&
+      genome.species.coat == CoatStyle.wool;
 
   /// Cuánto se infla la lana a lo largo del lomo: nada en la cabeza, todo
   /// del cuello a la grupa.
@@ -1301,7 +1303,7 @@ class CreatureMesh {
         EarStyle.droopy => r * 0.95,
         EarStyle.flop => r * 0.9,
         EarStyle.none => 0.0,
-      };
+      } * sp.earSize;
       Vector3 onSkull(double x, double y, double z) {
         final d = Vector3(x, y, z)..normalize();
         return Vector3(
@@ -1411,9 +1413,7 @@ class CreatureMesh {
     final sides = reduced ? 5 : 8;
     // Los de pezuña, cola lisa (solo la borla si la tiene, §6).
     final fur =
-        !reduced &&
-        !body.hoofed &&
-        (_cover == _Cover.fur || _cover == _Cover.leaves);
+        !reduced && !body.hoofed && _cover == _Cover.leaves;
     for (var t = 0; t < sp.tailCount; t++) {
       final ids = [
         for (var k = 0; k < joints.length; k++)
