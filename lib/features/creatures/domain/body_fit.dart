@@ -29,6 +29,11 @@ class BodyFit {
   /// bajo el vientre); con caparazón, más bajo.
   static const minLegToTorso = 1.3, minLegToTorsoShell = 1.1;
 
+  /// Los de pezuña (`fauna_por_planeta.md` §6): patas largas y torso
+  /// hondo pero no de barril; la corrección va sobre todo al torso
+  /// ([hoofLegShare] de la razón a la pata, el resto al torso).
+  static const minLegToTorsoHoof = 4.0, hoofLegShare = 0.3;
+
   /// Cuánta sección hace falta por volumen cargado: r² ≥ k·V/(patas·π).
   static const support = 0.16;
 
@@ -76,12 +81,16 @@ class BodyFit {
     }
     final v0 = volume(radii, spineLength);
     // 1. Que las patas levanten el cuerpo: mitad patas, mitad torso.
-    final k = s.shell ? minLegToTorsoShell : minLegToTorso;
+    final hoof = s.foot == FootStyle.hoof;
+    final k = hoof
+        ? minLegToTorsoHoof
+        : (s.shell ? minLegToTorsoShell : minLegToTorso);
+    final share = hoof ? hoofLegShare : 0.5;
     var legF = 1.0, girthF = 1.0;
     if (legLength < k * torso && legLength > 0) {
       final f = k * torso / legLength;
-      legF = math.sqrt(f);
-      girthF = 1 / math.sqrt(f);
+      legF = math.pow(f, share).toDouble();
+      girthF = 1 / math.pow(f, 1 - share).toDouble();
     }
     final leg = legLength * legF;
     final raw = rawLegRadius(leg, s.legThickness);

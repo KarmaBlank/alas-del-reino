@@ -235,6 +235,10 @@ class CreatureMesh {
 
     if (!reduced) {
       switch (_cover) {
+        // Los de pezuña, pelo corto: la silueta limpia y facetada se lee
+        // mejor que las lascas (`fauna_por_planeta.md` §6).
+        case _Cover.fur when body.hoofed:
+          break;
         case _Cover.fur:
           _furOn(rings, length: 0.5, tip: _mixC(_base, _white, 0.22));
         case _Cover.leaves:
@@ -597,16 +601,16 @@ class CreatureMesh {
     }
 
     final top = math.max(0.0, up), low = math.max(0.0, -up);
-    final neck = bump(0.08, 0.14);
-    final chest = bump(0.3, 0.14);
+    final neck = bump(0.16, 0.12);
+    final chest = bump(0.4, 0.12);
     final flank = bump(0.72, 0.12);
-    final rump = bump(0.86, 0.1);
-    final width = 1 - 0.2 * chest - 0.25 * neck + 0.05 * rump;
+    final rump = bump(0.9, 0.1);
+    // El cuello es fino: el ancho y el alto se achican.
+    final thin = 1 - 0.4 * neck;
+    final width = (1 - 0.25 * chest + 0.05 * rump) * thin;
     final dy = r *
-        (top * (0.1 * bump(0.26, 0.08) + 0.07 * rump) +
-            // El cuello sube: sale del alto del pecho, no del medio.
-            neck * (0.3 - 0.25 * low) -
-            low * (0.22 * chest - 0.2 * flank));
+        (top * (0.12 * bump(0.38, 0.08) + 0.07 * rump - 0.4 * neck) +
+            low * (0.4 * neck - 0.25 * chest + 0.2 * flank));
     return (width, dy);
   }
 
@@ -654,12 +658,30 @@ class CreatureMesh {
   /// Color de piel por vértice: degradé suave lomo → flancos → vientre,
   /// el lomo un poco más oscuro y el patrón de la especie (§2.3).
   Vector3 _skinV(double s, double up, double around) {
+    if (body.hoofed) return _zoneV(s, up, around);
     final belly = ((0.25 - up) / 0.7).clamp(0.0, 1.0);
     final soft = belly * belly * (3 - 2 * belly);
     var c = _mixC(_base, _belly, soft);
     c = c * (1 - 0.12 * math.pow(math.max(0.0, up), 3).toDouble());
     // La cara y el pecho, un poco más claros.
     if (s < 0.2) c = _mixC(c, _belly, (0.2 - s) * 0.6);
+    if (_marked(s, up, around)) c = _mixC(c, _marks, 0.9);
+    return c;
+  }
+
+  /// Color por zonas de los de pezuña, en tonos planos (estilo low-poly,
+  /// `fauna_por_planeta.md` §6): lomo un poco más oscuro, flancos del
+  /// color base, vientre y garganta claros. Sin degradés: cada zona es un
+  /// tono, y el borde cae entre facetas.
+  Vector3 _zoneV(double s, double up, double around) {
+    Vector3 c;
+    if (up < -0.35 || (s < 0.3 && up < 0.05)) {
+      c = _belly;
+    } else if (up > 0.7) {
+      c = _base * 0.86;
+    } else {
+      c = _base;
+    }
     if (_marked(s, up, around)) c = _mixC(c, _marks, 0.9);
     return c;
   }
@@ -900,7 +922,12 @@ class CreatureMesh {
     final s = genome.size;
     Vector3 place(Vector3 p) => _local(j, p.x, p.y, p.z);
     final skullC = Vector3(0, r * 0.08, 0);
-    final skullR = Vector3(r * 0.92, r * 0.86, r * 1.0);
+    // Herbívoro de pezuña: cráneo más chico y hocico largo, cuadrado y
+    // que baja (`fauna_por_planeta.md` §6).
+    final graze = body.hoofed;
+    final skullR = graze
+        ? Vector3(r * 0.8, r * 0.82, r * 0.92)
+        : Vector3(r * 0.92, r * 0.86, r * 1.0);
     final shrine = sp.pattern == SkinPattern.shrineMarks;
     _ellipsoid(
       skullC,
@@ -917,12 +944,15 @@ class CreatureMesh {
     );
 
     // Hocico: anillos que se afinan hasta la nariz.
-    final snoutLen = math.max(r * 0.6, sp.snout * s * 0.5);
+    final snoutLen = graze
+        ? math.max(r * 1.1, sp.snout * s * 0.7)
+        : math.max(r * 0.6, sp.snout * s * 0.5);
     final sides = reduced ? 5 : 8;
     double zAt(double t) => r * 0.7 + (r * 0.3 + snoutLen) * t;
     List<Vector3> ring(double t) {
-      final w = r * (0.55 - 0.25 * t), h = r * (0.45 - 0.2 * t);
-      final y = -r * (0.05 + 0.12 * t);
+      final w = graze ? r * (0.5 - 0.12 * t) : r * (0.55 - 0.25 * t);
+      final h = graze ? r * (0.46 - 0.12 * t) : r * (0.45 - 0.2 * t);
+      final y = graze ? -r * (0.1 + 0.32 * t) : -r * (0.05 + 0.12 * t);
       return [
         for (var k = 0; k < sides; k++)
           _local(
@@ -934,8 +964,11 @@ class CreatureMesh {
       ];
     }
 
-    Vector3 snoutCol(int k) =>
-        _skinV(0.0, math.cos(k / sides * 2 * math.pi), 0);
+    // El hocico del herbívoro, un tono más oscuro.
+    Vector3 snoutCol(int k) {
+      final c = _skinV(0.0, math.cos(k / sides * 2 * math.pi), 0);
+      return graze ? _mixC(c, _dark, 0.3) : c;
+    }
     final steps = reduced ? 1 : 3;
     var prev = ring(0);
     for (var q = 1; q <= steps; q++) {

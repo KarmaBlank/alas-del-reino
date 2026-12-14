@@ -258,6 +258,27 @@ class CreatureBody {
 
   final Vector3 _sHock = Vector3.zero();
 
+  /// Cuánto sube la cabeza sobre el lomo por el cuello (u), en los de
+  /// pezuña (`fauna_por_planeta.md` §6): el cuello sale en arco de la
+  /// cruz, a 0,35 + 0,9 × cuello rad de la horizontal. 0 en los demás.
+  late final double neckLift = () {
+    if (!hoofed || _hipAt.isEmpty) return 0.0;
+    final len = genome.spineLength;
+    final n = spine.count;
+    final run = _hipAt.first / math.max(1, n - 1) * len;
+    final a = 0.35 + 0.9 * genome.species.neckLength.clamp(0.0, 0.6);
+    return run * math.sin(a);
+  }();
+
+  double _neckS = -1;
+
+  /// El cuello ahora: baja al comer y a medias echada.
+  double get _neckLiftNow => switch (gesture) {
+    BodyGesture.eat => 0.0,
+    BodyGesture.sleep || BodyGesture.sit => neckLift * 0.5,
+    _ => neckLift,
+  };
+
   /// Índice (con decimales) del hombro en una columna de [n] eslabones:
   /// detrás de la cabeza (radio [headR]) y del cuello de la especie, entre
   /// el 20 y el 42 % del largo.
@@ -1853,19 +1874,36 @@ class CreatureBody {
 
     final p = Vector3.zero(), a = Vector3.zero(), b = Vector3.zero();
     var s = 0.0;
+    // El cuello sube en arco desde la cruz (`fauna_por_planeta.md` §6):
+    // solo en lo dibujado; la columna de la física sigue igual (silla,
+    // saltos y giros no cambian).
+    _neckS = _neckS < 0 ? _neckLiftNow : _neckS + (_neckLiftNow - _neckS) * 0.08;
+    final shoulder = _hipAt.isEmpty ? 0.0 : _hipAt.first;
+    double neckAt(int i) {
+      if (_neckS == 0 || i >= shoulder) return 0;
+      final t = 1 - i / shoulder;
+      return _neckS * t * (2 - t);
+    }
+
     for (var i = 0; i < n; i++) {
       p.setValues(spine.pos[i * 3], spine.pos[i * 3 + 1], spine.pos[i * 3 + 2]);
+      p.addScaled(up, neckAt(i));
       if (i > 0) s += spine.lengths[i - 1];
       // Adelante: hacia el eslabón anterior (la cabeza).
       if (i == 0) {
         a.setFrom(p);
-        b.setValues(spine.pos[3], spine.pos[4], spine.pos[5]);
+        b
+          ..setValues(spine.pos[3], spine.pos[4], spine.pos[5])
+          ..addScaled(up, neckAt(1));
       } else {
-        a.setValues(
-          spine.pos[(i - 1) * 3],
-          spine.pos[(i - 1) * 3 + 1],
-          spine.pos[(i - 1) * 3 + 2],
-        );
+        a
+          ..setValues(
+            spine.pos[(i - 1) * 3],
+            spine.pos[(i - 1) * 3 + 1],
+            spine.pos[(i - 1) * 3 + 2],
+          )
+          // El torso (desde la cruz) no se inclina por el cuello.
+          ..addScaled(up, i < shoulder ? neckAt(i - 1) : 0);
         b.setFrom(p);
       }
       final fwd = (a - b)..normalize();
@@ -1875,7 +1913,9 @@ class CreatureBody {
       if (i == 0 && n > 1) {
         final ny = _aim.neckYaw;
         if (ny != 0) {
-          _sNeck.setValues(spine.pos[3], spine.pos[4], spine.pos[5]);
+          _sNeck
+            ..setValues(spine.pos[3], spine.pos[4], spine.pos[5])
+            ..addScaled(up, neckAt(1));
           _rotAbout(p..sub(_sNeck), up, ny);
           p.add(_sNeck);
           _rotAbout(fwd, up, ny);

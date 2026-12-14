@@ -52,6 +52,7 @@ import 'features/camp/presentation/semillas_photo.dart';
 import 'features/player/presentation/caida_photo.dart';
 import 'features/player/presentation/mano_photo.dart';
 import 'features/creatures/presentation/cuerpos_photo.dart';
+import 'features/creatures/presentation/creature_model.dart';
 import 'features/sky/presentation/cloud_renderer.dart';
 import 'features/weather/presentation/wind_photo.dart';
 import 'features/sky/presentation/sky_photo.dart';
@@ -257,6 +258,8 @@ Future<void> main(List<String> args) async {
   if (cuerpos >= 0 && cuerpos + 1 < args.length) {
     DomaPhoto.dir = args[cuerpos + 1];
     CuerposPhoto.on = true;
+    // `--silueta`: las criaturas en negro plano (juzgar el contorno).
+    if (args.contains('--silueta')) CreatureModel.silhouette = true;
     // `--foto-cuerpos-especies 79,72,38`: otras especies que las de la hoja.
     final pick = args.indexOf('--foto-cuerpos-especies');
     if (pick >= 0 && pick + 1 < args.length) {

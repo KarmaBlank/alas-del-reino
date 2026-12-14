@@ -309,6 +309,30 @@ ganado pasan a usarlo con un perfil de parámetros propio.
   - vientre recogido al flanco;
   - grupa.
 
+**(a2) Silueta que se lee en negro plano** (prueba: `--silueta` pinta las
+criaturas en negro; la foto de lado va a la altura del lomo):
+- Proporciones de pezuña (`BodyFit`): la pata mide al menos 4 radios del
+  torso. La corrección va 30 % a alargar la pata y 70 % a afinar el
+  torso: nada de barriles.
+- La columna de los de pezuña es 1,35 veces más larga: lleva cuello y
+  cabeza, y el torso queda tan largo como alta la cruz.
+- La grupa queda llena, a 0,85 del radio del pecho: la cola nace de ella.
+- El cuello sube en arco desde la cruz:
+  - `neckLift` = tramo del cuello × sen(0,35 + 0,9 × cuello);
+  - es solo de lo dibujado (silla, saltos y giros no cambian);
+  - al pastar baja a 0 y la cabeza llega al suelo;
+  - echada o sentada, a la mitad.
+- Cuello fino (0,6 del ancho), pecho hondo y angosto.
+- Pelo corto: sin lascas en los de pezuña. Mechones solo donde un animal
+  real los tiene.
+- Cabeza de herbívoro: cráneo chico y hocico largo y cuadrado que baja,
+  un tono más oscuro.
+- Color por zonas, en tonos planos:
+  - lomo, 0,86 del color base;
+  - flancos, del color base;
+  - vientre y garganta, claros;
+  - patas que oscurecen hacia la pezuña.
+
 ## 7. Titanes por planeta
 
 - Se generan con el mismo generador de §6, en escala titán, con 4 a 6

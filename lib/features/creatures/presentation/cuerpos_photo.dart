@@ -90,6 +90,9 @@ class CuerposPhoto {
         final s = codexSpecies.firstWhere((x) => x.number == species[_i]);
         final up = _spot!.normalized();
         _key = cc.debugSpawnWild(s, up * w.surfaceRadius(up), seed: 900 + _i);
+        // De pie y quieta, mirando adelante: así se juzga la silueta
+        // (`fauna_por_planeta.md` §6).
+        cc.debugHold(_key!);
         _phase = 2;
         _at = _clock;
       case 2:
@@ -190,7 +193,8 @@ class CuerposPhoto {
     final h = g.legLength * 0.7;
     final toEye = view == 0 ? side : (side + fwd * 1.1)
       ..normalize();
-    _eye = c + toEye * d + up * (h + 0.15 * d);
+    // De lado, a la altura del lomo (para juzgar la silueta, §6).
+    _eye = c + toEye * d + up * (view == 0 ? h * 0.6 : h + 0.15 * d);
     _look = c + up * (h * 0.1);
   }
 

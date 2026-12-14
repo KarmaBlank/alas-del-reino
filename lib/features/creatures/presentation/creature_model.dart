@@ -58,6 +58,10 @@ class CreatureMeshData {
 /// (1 llamada de dibujo, 2 si brilla) y un nodo por articulación. Cada
 /// cuadro se le pasan los marcos que calcula su cuerpo procedural.
 class CreatureModel {
+  /// Modo de prueba (`--silueta`): todo en negro plano, para juzgar el
+  /// contorno (`fauna_por_planeta.md` §6).
+  static bool silhouette = false;
+
   CreatureModel(this.data, {required vm.Vector3 glowColor}) {
     final skin = Skin();
     for (var j = 0; j < data.jointCount; j++) {
@@ -80,6 +84,15 @@ class CreatureModel {
       ..emissiveFactor =
           vm.Vector4(glowColor.x * 0.9, glowColor.y * 0.9, glowColor.z * 0.9, 1)
       ..roughnessFactor = 0.5;
+    if (silhouette) {
+      for (final m in [body, glow]) {
+        m
+          ..baseColorFactor = vm.Vector4(0, 0, 0, 1)
+          ..vertexColorWeight = 0
+          ..emissiveFactor = vm.Vector4(0, 0, 0, 1)
+          ..roughnessFactor = 1;
+      }
+    }
     for (final (verts, idx, material) in [
       (data.main, data.mainIdx, body),
       (data.glow, data.glowIdx, glow),
@@ -112,7 +125,7 @@ class CreatureModel {
   /// El destello de un golpe (`combate.md` §4.6.1): [k] 0–1 suma un
   /// brillo del color ([r], [g], [b]) a toda la malla. 0 lo apaga.
   void flash(double k, double r, double g, double b) {
-    if (k == _flashShown && k == 0) return;
+    if (silhouette || k == _flashShown && k == 0) return;
     _flashShown = k;
     _body.emissiveFactor = vm.Vector4(
       0.03 + r * k,

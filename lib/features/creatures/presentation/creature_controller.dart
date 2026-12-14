@@ -97,6 +97,11 @@ class _Live {
 
   /// Ya se posó al menos una vez (las lejanas se posan solo al dar paso).
   bool posed = false;
+
+  /// Solo fotos: quieta, de pie, mirando adelante (sin cerebro). Con
+  /// [walk] > 0 camina derecho a esa rapidez (u/s).
+  bool hold = false;
+  double walk = 0;
   double brainAcc = 0, groundAcc = 0, seenFor = 0;
 
   /// Su estela y sus chapuzones en el agua (§18.4, `water.md` §11.2).
@@ -1674,7 +1679,12 @@ class CreatureController {
     // Cerebro a 10 Hz (lejos, a 1 Hz).
     final brainHz = isCompanion ? 10.0 : CreatureLod.brainHz(dist);
     l.brainAcc += dt;
-    if (l.drive != null) {
+    if (l.hold) {
+      l.body
+        ..gazeTarget = null
+        ..gesture = BodyGesture.stand
+        ..desiredVelocity.setFrom(l.body.forward * l.walk);
+    } else if (l.drive != null) {
       _applyDrive(l);
     } else if (l.body.airborne) {
       _glideDown(l);
@@ -1966,6 +1976,16 @@ class CreatureController {
 
   /// Solo fotos: el cuerpo de la salvaje [key] (null si ya no está).
   CreatureBody? debugBody(String key) => _live[key]?.body;
+
+  /// Solo fotos: la salvaje [key] quieta y de pie, o caminando derecho a
+  /// [walk] u/s (sin cerebro).
+  void debugHold(String key, {double walk = 0}) {
+    final l = _live[key];
+    if (l == null) return;
+    l
+      ..hold = true
+      ..walk = walk;
+  }
 
   /// Solo fotos: quita ya la salvaje [key], sin fundido.
   void debugRemoveWild(String key) {
