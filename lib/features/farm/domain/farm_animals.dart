@@ -43,6 +43,11 @@ class FarmSpecies {
     return '${FarmAnimals.planetName(codex.seed, this)} ($role)';
   }
 
+  /// El nombre del animal cargado en un planeta generado: «Tavua
+  /// (gallina) dormida».
+  String get sleepingName =>
+      '$name ${role == 'cerdo' || role == 'venado' ? 'dormido' : 'dormida'}';
+
   /// El rol en una palabra (vaca, oveja, cerdo, gallina…).
   String get role => switch (id) {
     'uro' => 'vaca',

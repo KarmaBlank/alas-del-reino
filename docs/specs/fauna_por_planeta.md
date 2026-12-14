@@ -610,8 +610,21 @@ criaturas en negro; la foto de lado va a la altura del lomo):
 
 **Ganado** (`FarmSpecies.name`): en un planeta generado lleva el nombre
 de la semilla y el rol entre paréntesis («Tavua (vaca)»). El id, el
-ícono, la comida y lo que da no cambian. Los objetos «… (dormida)»
-siguen con el nombre del rol.
+ícono, la comida y lo que da no cambian. El animal cargado en el
+inventario también: «Tavua (gallina) dormida» (`Items.of`; el cerdo y el
+venado, «dormido»). En modo clásico, los nombres de siempre.
+
+**Libro del Códice** (`PlanetCodex.sections`): nunca muestra una sección
+vacía.
+- En modo clásico, por familia y cultura, como siempre.
+- En un planeta generado, por bioma × rol, en el orden en que se arma:
+  «Pradera · monturas», «Pradera · compañeras»… «Bahía y mar · fauna».
+
+**Relleno del agua**: las acuáticas y las de patas que nadan suben el
+emisivo del cuerpo (0,03 → ~0,10, frío) con fundido de ~0,5 s.
+- El agua devuelve luz desde abajo, así el lado en sombra de una manta ya
+  no queda negro.
+- Es un uniforme del material: no muestrea el suelo ni agrega pases.
 
 **Arreglo**: la comida de la montura (§6.5 de cocina) ahora también
 acelera a las monturas de tierra y agua (`runScale` del caminante);

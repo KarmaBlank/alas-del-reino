@@ -94,6 +94,9 @@ class _Live {
   /// El destello de un golpe (`combate.md` §4.6.1): lo que queda (s), lo
   /// que dura y su color.
   double flashLeft = 0, flashTime = 0.08;
+
+  /// Cuánto está en el agua (0–1, suavizado): el relleno frío.
+  double wet = 0;
   bool flashWarm = false;
 
   /// Ya se posó al menos una vez (las lejanas se posan solo al dar paso).
@@ -1789,6 +1792,12 @@ class CreatureController {
           _cameraInside(l, game.cameraPosition);
       final visible = l.fade > 0 && !l.cameraInside;
       model.root.visible = visible;
+      // Relleno frío del agua (`fauna_por_planeta.md` §6.2), suave.
+      // Sin muestrear el suelo: las acuáticas viven en el agua y las de
+      // patas dicen si nadan.
+      final wetNow = l.body.genome.species.aquatic || l.body.swimming;
+      l.wet += ((wetNow ? 1.0 : 0.0) - l.wet) * math.min(1, dt * 2);
+      if (visible) model.wetFill(l.wet);
       // El destello de un golpe se apaga con fundido (§4.6.1).
       if (l.flashLeft > 0) {
         l.flashLeft = math.max(0, l.flashLeft - dt);

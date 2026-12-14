@@ -7,6 +7,7 @@ import '../domain/codex_research.dart';
 import '../domain/planet_diary.dart';
 import 'planet_diary_view.dart';
 import '../domain/creature_family.dart';
+import '../domain/planet_codex.dart';
 import '../domain/tame_diet.dart';
 import 'creature_controller.dart';
 import 'creature_menu_view.dart';
@@ -176,14 +177,15 @@ class CodexView extends StatelessWidget {
           child: ListView(
             shrinkWrap: true,
             children: [
-              for (final f in CreatureFamilyId.values) ...[
-                _familyTitle(f, codex, k),
+              // Por familia en modo clásico; por bioma y rol en un planeta
+              // generado (`fauna_por_planeta.md` §6.2). Nunca vacías.
+              for (final sec in PlanetCodex.active.sections()) ...[
+                _sectionTitle(sec, codex, k),
                 Wrap(
                   spacing: UiSpace.sm * k,
                   runSpacing: UiSpace.sm * k,
                   children: [
-                    for (final s in codexSpecies.where((s) => s.family == f))
-                      _cell(s, codex, k),
+                    for (final s in sec.species) _cell(s, codex, k),
                   ],
                 ),
                 SizedBox(height: UiSpace.lg * k),
@@ -195,9 +197,9 @@ class CodexView extends StatelessWidget {
     );
   }
 
-  /// Título de familia con su progreso («3 / 12 vistas»).
-  Widget _familyTitle(CreatureFamilyId f, Codex codex, double k) {
-    final all = codexSpecies.where((s) => s.family == f).toList();
+  /// Título de la sección con su progreso («3 / 12 vistas»).
+  Widget _sectionTitle(CodexSection sec, Codex codex, double k) {
+    final all = sec.species;
     final seen = all
         .where((s) => codex.levelOf(s.number).index >= CodexLevel.seen.index)
         .length;
@@ -205,7 +207,7 @@ class CodexView extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.baseline,
       textBaseline: TextBaseline.alphabetic,
       children: [
-        Expanded(child: UiSectionTitle('${f.label} · ${f.culture}')),
+        Expanded(child: UiSectionTitle(sec.title)),
         Padding(
           padding: EdgeInsets.only(left: UiSpace.sm * k),
           child: Text('$seen / ${all.length}', style: UiText.detail(k)),

@@ -14,6 +14,13 @@ enum CodexMode {
   planet,
 }
 
+/// Una sección del libro del Códice: su título y sus especies.
+class CodexSection {
+  const CodexSection(this.title, this.species);
+  final String title;
+  final List<SpeciesDef> species;
+}
+
 /// El Códice de un planeta: sus 143 especies (#001–#143) y sus 8
 /// legendarios (#144–#151). Dart puro y determinista: la misma semilla da
 /// el mismo Códice en cualquier máquina (el coop solo comparte la semilla
@@ -117,6 +124,56 @@ class PlanetCodex {
       List.unmodifiable(_legends(seed)),
     );
   }
+
+  /// Las secciones del libro del Códice (§6.2), sin ninguna vacía:
+  /// - en modo clásico, las familias de siempre («Zorros… · Japón»);
+  /// - en un planeta generado, bioma × rol («Pradera · monturas»), que es
+  ///   como se arma su Códice.
+  List<CodexSection> sections() {
+    if (isClassic) {
+      return [
+        for (final f in CreatureFamilyId.values)
+          if (species.any((s) => s.family == f))
+            CodexSection('${f.label} · ${f.culture}', [
+              for (final s in species)
+                if (s.family == f) s,
+            ]),
+      ];
+    }
+    final ns = niches(seed);
+    final out = <CodexSection>[];
+    for (final (b, _) in _plan) {
+      for (final role in NicheRole.values) {
+        final list = [
+          for (var i = 0; i < species.length && i < ns.length; i++)
+            if (_sameBiome(ns[i].biome, b) && ns[i].role == role) species[i],
+        ];
+        if (list.isEmpty) continue;
+        out.add(CodexSection('${biomeTitle(b)} · ${roleTitle(role)}', list));
+      }
+    }
+    return out;
+  }
+
+  static bool _sameBiome(Habitat a, Habitat b) =>
+      a == b || (b == Habitat.bay && a == Habitat.shallowSea);
+
+  static String biomeTitle(Habitat h) => switch (h) {
+    Habitat.meadow => 'Pradera',
+    Habitat.forest => 'Bosque',
+    Habitat.dryland => 'Meseta seca',
+    Habitat.frost => 'Tundra',
+    Habitat.wetland => 'Pantano',
+    Habitat.rocky => 'Roquedal',
+    Habitat.peaks => 'Cumbres',
+    Habitat.bay || Habitat.shallowSea => 'Bahía y mar',
+  };
+
+  static String roleTitle(NicheRole r) => switch (r) {
+    NicheRole.mount => 'monturas',
+    NicheRole.companion => 'compañeras',
+    NicheRole.fauna => 'fauna',
+  };
 
   /// Los 8 legendarios (§6): reglas más estrictas que las comunes.
   /// - Tamaño de 2,6 a 3,2 (las monturas comunes llegan a 2,1).

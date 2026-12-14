@@ -13,6 +13,7 @@ import 'package:alas_del_reino/features/creatures/domain/planet_codex.dart';
 import 'package:alas_del_reino/features/creatures/domain/planet_names.dart';
 import 'package:alas_del_reino/features/creatures/domain/spawn_table.dart';
 import 'package:alas_del_reino/features/farm/domain/farm_animals.dart';
+import 'package:alas_del_reino/features/inventory/domain/item_catalog.dart';
 import 'package:alas_del_reino/features/villages/domain/legendaries.dart';
 import 'package:alas_del_reino/features/wildlife/domain/game_animals.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -228,7 +229,45 @@ void main() {
     });
   });
 
+  group('libro del Códice (§6.2)', () {
+    test('clásico: por familia, sin secciones vacías', () {
+      final secs = PlanetCodex.classic.sections();
+      expect(secs.every((s) => s.species.isNotEmpty), isTrue);
+      expect(secs.expand((s) => s.species).length, classicSpecies.length);
+      expect(secs.first.title, contains('·'));
+    });
+
+    test('generado: por bioma y rol, todas las ranuras, ninguna vacía', () {
+      for (final seed in seeds) {
+        final c = PlanetCodex.generate(seed);
+        final secs = c.sections();
+        expect(secs.every((s) => s.species.isNotEmpty), isTrue);
+        final shown = [for (final s in secs) ...s.species];
+        expect(shown, hasLength(143));
+        expect(shown.toSet(), hasLength(143));
+        expect(secs.first.title, 'Pradera · monturas');
+        expect(secs.map((s) => s.title), contains('Bahía y mar · monturas'));
+        for (final s in secs) {
+          expect(s.title, isNot(contains('Japón')));
+        }
+      }
+    });
+  });
+
   group('ganado (§6): nombre del planeta, rol de siempre', () {
+    test('el animal cargado: «Tavua (gallina) dormida»', () {
+      final item = FarmAnimals.hen.item;
+      expect(Items.of(item).name, 'Gallina de monte (dormida)');
+      PlanetCodex.use(777001, CodexMode.planet);
+      final name = Items.of(item).name;
+      expect(name, '${FarmAnimals.hen.name} dormida');
+      expect(name, endsWith(' (gallina) dormida'));
+      expect(Items.of(FarmAnimals.pig.item).name, endsWith('(cerdo) dormido'));
+      expect(Items.of(item).stack, 1);
+      // Los demás objetos no cambian.
+      expect(Items.of('madera').name, 'Madera');
+    });
+
     test('«Nombre (vaca)» en un planeta generado', () {
       expect(FarmAnimals.aurochs.name, Animals.aurochs.name);
       PlanetCodex.use(777001, CodexMode.planet);
