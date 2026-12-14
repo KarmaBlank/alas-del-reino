@@ -121,8 +121,9 @@ Float32List oceanSwell(
   return out;
 }
 
-/// Profundidad del fondo bajo cada vértice del casquete (en u, 0 en tierra
-/// y como mucho [maxDepth]). El agua toma de aquí su color (turquesa en lo
+/// Profundidad del fondo bajo cada vértice del casquete (en u, como mucho
+/// [maxDepth]; negativa en tierra, hasta −[maxDepth]: el agua no se dibuja
+/// bajo tierra, `water.md` §16). El agua toma de aquí su color (turquesa en lo
 /// bajo, azul hondo en lo hondo): leída del búfer de profundidad, cambiaba
 /// de golpe cuando el terreno sumergido cambiaba de detalle y se veían
 /// manchas oscuras que se prendían y apagaban.
@@ -142,7 +143,7 @@ Float32List oceanFloorDepth(
     final wz = frame[2] * lx + frame[6] * ly + frame[10] * lz + frame[14];
     final len = math.sqrt(wx * wx + wy * wy + wz * wz);
     final e = sampler.elevation(wx / len, wy / len, wz / len);
-    out[i] = (-e * sampler.config.maxElevation).clamp(0.0, maxDepth);
+    out[i] = (-e * sampler.config.maxElevation).clamp(-maxDepth, maxDepth);
   }
   return out;
 }

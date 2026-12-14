@@ -110,6 +110,8 @@ material {
   varyings: [
     { type: float, name: swell_amount },
     { type: float, name: seabed_depth },
+    // El fondo sin recortar: negativo en tierra (`water.md` §16).
+    { type: float, name: land_depth },
   ],
 }
 
@@ -164,11 +166,15 @@ vertex {
     slide *= calm;
     // Solo en el mar (en lagos y ríos el oleaje es 0) y cerca de la cámara;
     // con tormenta, mucho más alta.
-    h += Breaker(seabed, material_params.time) * smoothstep(0.0, 0.02, swell) *
+    // Recortado a 0 como antes: en la costa el fondo va de 0 (no de −10)
+    // a lo del agua, y la ola que rompe y el color quedan donde estaban.
+    float bed = max(seabed, 0.0);
+    h += Breaker(bed, material_params.time) * smoothstep(0.0, 0.02, swell) *
         (1.0 - smoothstep(60.0, 180.0, distance(p, material_params.camera_pos))) *
         (0.08 + 0.5 * material_params.sea_weather.x);
     swell_amount = swell;
-    seabed_depth = seabed;
+    seabed_depth = bed;
+    land_depth = seabed;
     vertex.world_position = p + up * h + slide;
     vertex.world_normal = normalize(up - (grad - up * dot(grad, up)));
   }
@@ -337,6 +343,12 @@ fragment {
   }
 
   void Surface(inout MaterialInputs material) {
+    // Bajo tierra no hay mar (`water.md` §16): el casquete pasa también
+    // bajo la tierra firme, y por una boca de cueva o un barranco que baja
+    // del nivel del mar se veía su superficie. Con −10 u (la tierra ya
+    // bien arriba del mar) la costa queda igual aunque el fondo se
+    // interpole entre vértices.
+    if (land_depth < -10.0) discard;
     highp vec3 p = GetWorldPosition();
     vec3 up = normalize(p);
     vec3 n = WaterNormal(p, up, length(v_viewvector));
