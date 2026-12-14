@@ -169,8 +169,17 @@ abstract final class RockBreaker {
 
   /// La piedra con una lasca por cada lado de [sides] (horizontales, en
   /// su marco), en orden.
-  static RockSolid chipped(RockSolid s, List<Vector3> sides) {
+  static RockSolid chipped(RockSolid s, List<Vector3> sides) =>
+      chip(s, sides).solid;
+
+  /// Como [chipped], y además los planos de los cortes que se hicieron
+  /// (nx, ny, nz, d en el marco de la variante, ancho 1; lo de adentro es
+  /// `n·p ≤ d`): el choque de la piedra picada es el de la variante más
+  /// estos planos (`RockHull`, es convexa), así sigue a lo que queda.
+  static ({RockSolid solid, Float32List planes}) chip(
+      RockSolid s, List<Vector3> sides) {
     var out = s;
+    final planes = <double>[];
     for (final side in sides) {
       final flat = Vector3(side.x, 0, side.z);
       if (flat.length2 < 1e-10) continue;
@@ -178,10 +187,14 @@ abstract final class RockBreaker {
       final n = (flat * math.cos(chipTilt) + Vector3(0, math.sin(chipTilt), 0))
         ..normalize();
       final hi = out.reach(n), lo = -out.reach(-n);
-      final cut = out.clip(n, hi - (hi - lo) * chipShare);
-      if (!cut.isEmpty) out = cut;
+      final d = hi - (hi - lo) * chipShare;
+      final cut = out.clip(n, d);
+      if (!cut.isEmpty) {
+        out = cut;
+        planes.addAll([n.x, n.y, n.z, d]);
+      }
     }
-    return out;
+    return (solid: out, planes: Float32List.fromList(planes));
   }
 
   /// La piedra partida en 4 con dos cortes verticales por su centro,

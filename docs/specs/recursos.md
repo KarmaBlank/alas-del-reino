@@ -680,6 +680,22 @@ tala (§5.11): se pica la misma piedra.
    cercana al inicio con los mismos clics que el jugador y deja en
    `estado.txt` las vistas antes, a medio picar, partiéndose y con el
    botín; los ms de raster de la rotura van a `medidas.txt`.
+10. **El choque sigue a lo que queda** (2026-12-13, bug del dueño: «se
+    va achicando, pero el choque no; no deja acercarse para seguir
+    picando»). La piedra picada sigue siendo convexa: es la variante
+    cortada por los planos del pico. `RockBreaker.chip` devuelve esos
+    planos (en el marco de la variante, ancho 1) junto con la forma;
+    `RockBreakView` los anota en `SceneryObstacles.rockCuts[id]` y
+    `RockHull.push` los suma a los de la variante (vale para el viajero,
+    la cámara y las flechas: todos pasan por `obstaclePush`). Al
+    partirse, vacío: los pedazos no chocan y no queda choque fantasma;
+    cuando la piedra ya no está, sale del choque con su presencia. Los
+    parches guardan el id de cada forma para esto. Como la forma sale del
+    estado de los golpes (el mismo en coop y en el guardado), al unirse o
+    al cargar el choque es el de la piedra ya picada. Prueba
+    (`piedra_choque_test`): 6 golpes de un lado en cada variante; tras
+    cada uno el viajero (0,2 u) llega a 0,04 u de la cara nueva, la cara
+    sigue chocando y nada empuja desde lo que se llevó el pico.
 
 Presupuesto: una piedra picada es 1 dibujo (≤ 120 triángulos); al
 partirse, 4 dibujos durante ~5 s. Cortar cuesta < 0,5 ms por golpe;
