@@ -102,6 +102,7 @@ import '../../building/presentation/building_controller.dart';
 import '../../building/presentation/build_catalog.dart';
 import '../../building/presentation/building_ui.dart';
 import '../../stations/presentation/station_controller.dart';
+import '../../stations/domain/tool_tiers.dart';
 import '../../stations/presentation/station_panel.dart';
 import '../../digging/domain/dig_materials.dart';
 import '../../farm/domain/farm_items.dart';
@@ -296,10 +297,14 @@ class _WorldPageState extends State<WorldPage> {
   void _researchMilestone(ResearchMilestone m) {
     final why = 'Códice: ${m.points} puntos';
     switch (m.reward) {
-      case ResearchReward.feathers5:
-        _loop.grantFeathers(5, why);
-      case ResearchReward.feathers10:
-        _loop.grantFeathers(10, why);
+      // Herramientas de tier ya hechas (`progresion_y_automatizacion.md`
+      // §2.2): sirven sin ave ni montura.
+      case ResearchReward.copperPick:
+        _camp.say('$why · ${CodexResearch.rewardLabel(m.reward)}');
+        _camp.receive({ToolTiers.picoCobre: 1});
+      case ResearchReward.ironFarmTools:
+        _camp.say('$why · ${CodexResearch.rewardLabel(m.reward)}');
+        _camp.receive({ToolTiers.azadaHierro: 1, ToolTiers.regaderaHierro: 1});
       case ResearchReward.amuletRecipes:
         _camp.say(why);
         _camp.learnRecipes(GearItems.amulets);

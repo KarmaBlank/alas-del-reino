@@ -9,12 +9,14 @@ enum CodexTask { sight, favorite, bond, ride, egg, fight }
 /// Cómo hay que verla para la tarea 1 (§1).
 enum SightKind { habitat, night, dusk }
 
-/// Los premios de los hitos de investigación (§2).
+/// Los premios de los hitos de investigación (§2). Ninguno supone que
+/// el jugador tiene ave (dueño, 2026-12-14): antes los de 5 y 80 eran
+/// plumas para el ave.
 enum ResearchReward {
-  feathers5,
+  copperPick,
   amuletRecipes,
   rareCoat,
-  feathers10,
+  ironFarmTools,
   legendHint,
 }
 
@@ -27,10 +29,10 @@ abstract final class CodexResearch {
 
   /// Hitos por puntos de investigación, en orden (§2).
   static const List<ResearchMilestone> milestones = [
-    (points: 5, reward: ResearchReward.feathers5),
+    (points: 5, reward: ResearchReward.copperPick),
     (points: 20, reward: ResearchReward.amuletRecipes),
     (points: 45, reward: ResearchReward.rareCoat),
-    (points: 80, reward: ResearchReward.feathers10),
+    (points: 80, reward: ResearchReward.ironFarmTools),
     (points: 130, reward: ResearchReward.legendHint),
   ];
 
@@ -113,11 +115,11 @@ abstract final class CodexResearch {
 
   /// Lo que da un hito, en una línea.
   static String rewardLabel(ResearchReward r) => switch (r) {
-    ResearchReward.feathers5 => '+5 plumas para tu ave',
+    ResearchReward.copperPick => 'Un pico de cobre: ya pica hierro',
     ResearchReward.amuletRecipes => 'Recetas de los amuletos de montura',
     ResearchReward.rareCoat =>
       'Pelaje raro: T en «Tus criaturas» lo pone y lo quita',
-    ResearchReward.feathers10 => '+10 plumas para tu ave',
+    ResearchReward.ironFarmTools => 'Azada y regadera de hierro',
     ResearchReward.legendHint =>
       'Pista de los legendarios: el Diario dice dónde viven',
   };

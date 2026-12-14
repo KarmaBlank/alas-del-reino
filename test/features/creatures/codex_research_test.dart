@@ -154,6 +154,15 @@ void main() {
       expect(back.hasReward(ResearchReward.rareCoat), isFalse);
     });
 
+    // Nada supone que tienes ave (dueño, 2026-12-14).
+    test('ningún premio es solo para el ave', () {
+      for (final m in CodexResearch.milestones) {
+        final label = CodexResearch.rewardLabel(m.reward).toLowerCase();
+        expect(label, isNot(contains(' ave')), reason: label);
+        expect(label, isNot(contains('pluma')), reason: label);
+      }
+    });
+
     test('próximo hito', () {
       expect(CodexResearch.next({})!.points, 5);
       expect(CodexResearch.next({5, 20})!.reward, ResearchReward.rareCoat);
