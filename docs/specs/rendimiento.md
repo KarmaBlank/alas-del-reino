@@ -127,7 +127,9 @@ profundidad, escena, reflejo).
 
 **Terreno en parches de 4³.** Antes cada parche dibujado juntaba 4² del
 árbol (`mergeLevels = 2`); ahora junta 4³.
-- Es la misma malla con un cuarto de dibujos: de ~75 parches a ~12.
+- ~~Es la misma malla con un cuarto de dibujos~~: no lo era. El LOD
+  medía la distancia al centro del parche grande y el terreno se quedaba
+  tosco; corregido en §4.8.
 - Las mallas pasan a 257² vértices, con índices de 32 bits.
 - La reserva de parches guardados se achica igual (700 → 175, de a 10),
   para no gastar 4× memoria.
@@ -302,6 +304,42 @@ Con las partes de cada cuadro volcadas a un TSV (build de diagnóstico,
   cuadro de más en vuelo no suma latencia mientras la GPU llegue. La
   ablación de pases que se pensaba hacer no hizo falta: la GPU no era
   la que se atrasaba.
+
+### 4.8 Regresión visual de los parches de 4³ (2026-12-14)
+
+- **Qué se veía** (fotos de `cuevas_v2`, desde m28): el barranco tapado
+  por terreno verde desde el aire, la boca grande con suelo adentro del
+  arco y manchas oscuras en escalera en las laderas.
+- **Causa**: `TerrainLod` parte un parche si la cámara está a menos de
+  `splitFactor` × su tamaño de su **centro**. Con los parches juntados
+  (`mergeLevels`), un parche grande hace de 4^m chicos, pero la distancia
+  se medía al centro del grande. Encima de un borde, la cámara quedaba
+  «lejos» y no se partía. Con 4³ el terreno se quedaba en ~12 parches de
+  nivel 1–2 con vértices cada ~38 u (con 4² pasaba lo mismo, más suave).
+  Lo hundido bajo lo picado necesita vértices finos (todo su alrededor
+  dentro de los trozos), así que casi nada se hundía y la superficie
+  original tapaba bocas y barrancos. Los escalones eran el borde de los
+  trozos donde sí se hundía.
+- **Arreglo**: `TerrainLod.merge`. Se parte si la cámara está cerca de
+  **cualquiera** de los 4^m trozos que junta el parche, como el árbol sin
+  juntar. Una prueba fija que bajo la cámara quede el nivel más fino con
+  4² y 4³. También se cierra una carrera: un parche armado en un isolate
+  mientras cambiaban los hundidos entraba con los viejos y nadie lo
+  rehacía (`TerrainRenderer._checkSinks`).
+- Fotos con `--foto-cueva` (`rend_vuelo/fix_final` contra `fix_m3`):
+  barranco abierto como en m27, la boca grande con su túnel, la entrada
+  sin escalones.
+- Medido con `--medir`, 3 corridas alternadas, mediana:
+
+  | | p95 | p99 | máx. | low1 | salteados | presentados/s | parches (a la vista) |
+  |---|---|---|---|---|---|---|---|
+  | main (1c31c43) | 18,2 | 22,3 | 30,5 | 41,4 | 0 % | 60,2 | 12 (6) |
+  | arreglo | 18,8 | 22,8 | 34,4 | 40,2 | 0 % | 60,3 | 68 (24) |
+
+  El terreno con su detalle de verdad cuesta ~0,5 ms de p95. Parte de
+  lo que se le atribuyó a los parches de 4³ en §4.5 era terreno tosco.
+  Pendiente si hace falta: menos parches sin perder detalle (p. ej.
+  juntar solo los lejanos).
 
 ## 5. Modelo de la GPU (`gpu_model.dart`)
 

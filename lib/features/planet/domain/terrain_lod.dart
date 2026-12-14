@@ -88,6 +88,7 @@ class TerrainLod {
     required this.maxLevel,
     this.splitFactor = 2.2,
     this.maxElevation = 0,
+    this.merge = 0,
   });
 
   final double radius;
@@ -97,6 +98,16 @@ class TerrainLod {
   /// Altura máxima del terreno: una montaña más allá del horizonte del mar
   /// todavía puede asomarse, así que el horizonte se alarga con esto.
   final double maxElevation;
+
+  /// Cuántos niveles del árbol junta cada parche (`rendimiento.md` §4.5):
+  /// un parche de nivel L hace de los 4^[merge] de nivel L + [merge]. Se
+  /// parte si la cámara está cerca de CUALQUIERA de ellos, como hacía el
+  /// árbol sin juntar. Antes se medía al centro del parche grande: con
+  /// [merge] = 3 la cámara quedaba «lejos» del centro aunque estuviera
+  /// encima y el terreno se quedaba en ~12 parches de nivel 1–2, con
+  /// vértices cada ~38 u (sin hundirse bajo lo picado: tapaba barrancos
+  /// y bocas; §4.8).
+  final int merge;
 
   /// Tamaño aproximado en el mundo de un parche de ese nivel.
   double worldSize(int level) => radius * (math.pi / 2) / (1 << level);
@@ -116,7 +127,7 @@ class TerrainLod {
         math.acos(radius / top);
     void visit(PatchKey k) {
       final center = k.centerDirection * radius;
-      final near = camera.distanceTo(center) < factor * worldSize(k.level);
+      final near = _near(k, center, camera, factor * worldSize(k.level));
       // Un parche que queda entero detrás del horizonte no se ve: no vale
       // la pena darle más detalle.
       final reach = worldSize(k.level) / radius * 0.8;
@@ -133,5 +144,26 @@ class TerrainLod {
       visit(PatchKey(f, 0, 0, 0));
     }
     return out;
+  }
+
+  /// La cámara está a menos de [reach] del centro de alguno de los
+  /// 4^[merge] trozos que junta [k] ([center] es el de [k]).
+  bool _near(PatchKey k, Vector3 center, Vector3 camera, double reach) {
+    final d = camera.distanceTo(center);
+    if (merge == 0 || d < reach) return d < reach;
+    // Ni la esquina más lejana llega: la mitad de la diagonal, con el
+    // estiramiento del cubo a la esfera (hasta ~1,3 veces en el centro
+    // de una cara), queda por debajo del tamaño entero.
+    if (d - worldSize(k.level) > reach) return false;
+    final n = 1 << merge;
+    final step = k.size / n;
+    for (var j = 0; j < n; j++) {
+      for (var i = 0; i < n; i++) {
+        final c =
+            k.direction(k.u0 + (i + 0.5) * step, k.v0 + (j + 0.5) * step);
+        if (camera.distanceTo(c * radius) < reach) return true;
+      }
+    }
+    return false;
   }
 }
