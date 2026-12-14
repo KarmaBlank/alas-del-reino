@@ -341,6 +341,41 @@ Con las partes de cada cuadro volcadas a un TSV (build de diagnóstico,
   Pendiente si hace falta: menos parches sin perder detalle (p. ej.
   juntar solo los lejanos).
 
+### 4.9 Ritmo de los cuadros: de dónde sale el vaivén (ronda 5, 2026-12-14)
+
+Meta nueva, para todo el juego (vuelo, caverna, superficie): intervalo
+p95 ≤ 17,5 ms y p99 ≤ 20 ms, y ningún cuadro de más de 25 ms en 600.
+Reemplaza la meta de la caverna de `cuevas_v2.md` §13.
+
+- **Cómo se mide** (`FrameCadence`, `frame_cadence.dart`): con los
+  `FrameTiming` del motor. Se comparan el intervalo del tick (reloj de
+  pared, lo que se medía hasta ahora), el intervalo entre vsyncs, el
+  intervalo entre fines de raster (lo más cerca de la presentación que
+  da Flutter) y la espera del vsync al build. También cuánto duran el
+  build (el hilo del juego: tick y lo que flutter_scene graba de cada
+  pase) y el raster. Cada uno sale con histograma (cortes 15, 17,2,
+  17,5, 20, 25 y 34 ms). Salen en `--foto-cueva` (caverna y superficie)
+  y en `perf_medicion.json` (`cadencia`).
+- **Primera medición** (rama `ritmo-cuadros`, desde 3c89764, calidad alta,
+  RTX 5070 + Ryzen 5 5600):
+
+  | | vsync p95 | fin de raster p95/p99 | vsync→build p50/p99 | build p50/p95/p99 | raster p50 |
+  |---|---|---|---|---|---|
+  | caverna (600) | 16,7 (0 sobre 25) | 24,3 / 28,7 | 0,7 / 8,6 | 11,7 / 18,1 / 21,8 | 1,5 |
+  | superficie | 16,7 (34 de 33,3) | 24,8 / 31,1 | 1,6 / 18,6 | 14,5 / 22,0 / 26,7 | 1,4 |
+  | vuelo (`--medir`) | 33,3 (958 de 8385) | 29,6 / 37,3 | 1,4 / 29,8 | 14,0 / 28,1 / 35,4 | 2,0 |
+
+- **Conclusión**: no es el ritmo. El vsync llega parejo desde DWM (en
+  la caverna los 607 intervalos dan 16,7). El build arranca enseguida
+  (0,7 ms de mediana; la cola es el build anterior que se pasó). La GPU
+  sobra (raster de 1,5–2 ms con 2 en vuelo, §4.7). Lo que se pasa de
+  16,7 es el **hilo del juego**: tick + grabar los pases. En la caverna
+  su mediana entra (11,7), pero el 22 % de los cuadros pasa de 14 ms y
+  el p95 es 18,1. Por eso se alternan intervalos cortos y largos. Con
+  esto, arrancar justo después del vsync, marcar el paso con el reloj
+  del vsync o cambiar los cuadros en vuelo no pueden bajar el p95. Lo
+  que queda es achicar y emparejar el build (§4.9.1).
+
 ## 5. Modelo de la GPU (`gpu_model.dart`)
 
 Flutter GPU no da consultas de tiempo de la GPU; se estima:
