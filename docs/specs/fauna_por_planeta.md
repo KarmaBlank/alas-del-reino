@@ -223,6 +223,75 @@ granja da los mejores efectos.
   - Si no tienes voladora, se guardan.
   - Los premios del Códice dicen «para tus voladoras».
 
+### 5.1 Cómo quedó (F2, hecho)
+
+- **Código.** `creatures/domain/gear.dart`:
+  - `Gear` (silla, alforjas, `amulets[2]`, el inventario de las alforjas);
+  - `GearPiece` con `GearFit` (`any`, `flyer`, `swimmer`, `species`);
+  - `GearBody.of(especie)` y `GearBody.bird`;
+  - `GearEffects`, que se multiplican pieza a pieza.
+- **Dónde vive.** El ave lo guarda en `jugador_construccion.json`
+  (`equipo`); cada compañera, en su `gear`.
+- **Reglas.**
+  - El amuleto va al primer hueco libre; con los dos llenos, cambia el
+    primero.
+  - Dos amuletos iguales no se ponen (no suman).
+  - La silla solo va en las que se montan.
+  - Las alforjas con cosas no se sacan.
+- **Partidas viejas.** `Gear.loadJson` lee los dos formatos de antes:
+  - el del ave (`puesto.amulet`) pasa al amuleto 1;
+  - el de compañera (`saddle`, `armor`, `charm`) pasa a la silla, el
+    amuleto 1 y el amuleto 2.
+- **Catálogo (mía).**
+
+| Pieza | Ranura | Para | Efecto | Dónde |
+|---|---|---|---|---|
+| Silla de montura | silla | las que se montan | impulso −15 % estamina | mesa |
+| Silla de cuero | silla | las que se montan | estamina +15 % | mesa |
+| Silla de viaje | silla | las que se montan | rapidez montada +8 % | telar |
+| Silla de juncos | silla | las que se montan | recarga +25 % | telar |
+| Arnés de vuelo | silla | voladoras (vuelan o planean) | impulso −10 %, cae 15 % menos planeando | mesa |
+| Alforjas | alforjas | cualquiera | 10 casillas (+4 con la de carga) | telar |
+| Amuleto de brío / aliento | amuleto | cualquiera | recarga +25 % / estamina +20 % | mesa |
+| Amuleto de planeo | amuleto | voladoras | cae 20 % menos planeando | mesa |
+| Aletas | amuleto | acuáticas y anfibias | nada +15 % | mesa |
+| Testera de corteza / Peto de escamas | amuleto | cualquiera | daño −10 % / daño −20 % y rapidez −5 % | mesa |
+| Cascabel / Cinta roja / Semilla viva | amuleto | cualquiera | habilidad +20 % / técnicas +10 % / aguante ×2 | mesa o telar |
+| Yugo de bronce | silla | solo Toro de bronce (72) | daño −15 %, estamina +10 % | al estudiarla |
+| Bridas de nube | silla | solo Caballo alado (68) | impulso −20 %, cae 30 % menos | al estudiarla |
+| Velo de marea | amuleto | solo Manta del velo (25) | nada +25 % | al estudiarla |
+
+- **Piezas de compañera.** Las de `criaturas.md` §17.7 ya existían en
+  código, pero no como objetos. Ahora son objetos y tienen receta.
+- **Las raras.** Se dan una vez, al estudiar la especie en el Códice
+  (★).
+- **G.** Abre «Equipo de tu criatura · nombre» con la montada:
+  - el ave, si vas en ella;
+  - la compañera, si la montas.
+  - A pie, abre la más cercana entre tu ave y tu compañera de afuera.
+  - Sin ninguna cerca, dice «Acércate a tu criatura».
+  - Las alforjas abiertas dicen de quién son.
+- **Brisa.** `FlightProgress` sigue con los mismos umbrales (10, 30, 60,
+  100 plumas). Cada nivel:
+  - sube el impulso y su tope en el ave;
+  - sube la rapidez planeando en cualquier montura con alas
+    (`topSpeedScale` en `glideSpeed`).
+  - Los avisos dicen «¡Brisa N!» y «para tus voladoras».
+  - Sin voladora: «Se guarda para cuando tengas una voladora».
+- **Equipo que antes no hacía nada.** El amuleto de planeo y las
+  aletas ahora actúan en la física:
+  - `FlightPhysics.glideScale`, sobre lo que cae planeando en vuelo y
+    en las que planean;
+  - `swimScale`, sobre el nado de la montada.
+- **HUD.** La píldora de la rueda es igual para todas:
+  - «Montas a Fénix carmesí»;
+  - «Afuera: X»;
+  - «Sin criatura» si no tienes ave.
+- **Pendiente (fuera de F2).** Hoy ninguna voladora del Códice se monta
+  (`MountKind.air` no tiene física de montura), así que «cualquier
+  voladora» es el ave y las de tierra con alas que planean. Cuando se
+  monten las aéreas, la brisa ya les llega por `creatureFlies`.
+
 ## 6. Especies por planeta (el cambio grande)
 
 **Generador de especie.** Una especie del planeta sale de:

@@ -13,6 +13,7 @@ import 'core/session/test_mode.dart';
 import 'core/session/test_sandbox.dart';
 import 'features/inventory/presentation/recipe_photo.dart';
 import 'features/stations/presentation/tiers_photo.dart';
+import 'features/building/presentation/gear_photo.dart';
 import 'features/wildlife/presentation/fauna_photo.dart';
 import 'features/wildlife/presentation/fauna_bodies.dart';
 import 'features/wildlife/presentation/herd_bench.dart';
@@ -381,6 +382,14 @@ Future<void> main(List<String> args) async {
     FaunaPhoto.trot = args.contains('--trote');
     TestMode.on = true;
     FaunaPhoto.start();
+  }
+  // `--foto-equipo <carpeta>`: «Equipo de tu criatura» con el ave y con
+  // la compañera (`fauna_por_planeta.md` §5).
+  final gearShot = args.indexOf('--foto-equipo');
+  if (gearShot >= 0 && gearShot + 1 < args.length) {
+    GearPhoto.dir = args[gearShot + 1];
+    TestMode.on = true;
+    GearPhoto.start();
   }
   final tiersShot = args.indexOf('--foto-tiers');
   if (tiersShot >= 0 && tiersShot + 1 < args.length) {

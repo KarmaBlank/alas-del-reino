@@ -1,5 +1,5 @@
 import 'package:alas_del_reino/features/building/domain/build_state.dart';
-import 'package:alas_del_reino/features/building/domain/mount_gear.dart';
+import 'package:alas_del_reino/features/creatures/domain/gear.dart';
 import 'package:alas_del_reino/features/building/domain/plants.dart';
 import 'package:alas_del_reino/features/creatures/domain/creature_family.dart';
 import 'package:alas_del_reino/features/farm/domain/farm_authority.dart';
@@ -140,12 +140,12 @@ void main() {
 
   group('afuera contigo (§9.2)', () {
     test('la de carga abre 4 casillas en las alforjas', () {
-      final g = MountGear()..equip(GearItems.alforjas);
-      expect(g.openSlots, MountGear.bagSlots);
+      final g = Gear()..equip(GearItems.alforjas, GearBody.bird);
+      expect(g.openSlots, Gear.bagSlots);
       // 10 casillas de 99 piedras como mucho; con carga, 14.
       final cap = Items.of('piedra').stack;
-      expect(g.bagRoom('piedra'), MountGear.bagSlots * cap);
-      expect(g.putInBags('piedra', 99999), MountGear.bagSlots * cap);
+      expect(g.bagRoom('piedra'), Gear.bagSlots * cap);
+      expect(g.putInBags('piedra', 99999), Gear.bagSlots * cap);
       expect(g.bagRoom('piedra'), 0);
       g.carrier = true;
       expect(g.effects.extraSlots, 14);
@@ -156,7 +156,7 @@ void main() {
       expect(g.shownSlots, 11);
       expect(g.bagRoom('hoja'), 0);
       expect(g.bagRoom('palo'), Items.of('palo').stack - 3);
-      final copy = MountGear()..loadJson(g.toJson());
+      final copy = Gear()..loadJson(g.toJson());
       expect(copy.bags.count('palo'), 3);
     });
 

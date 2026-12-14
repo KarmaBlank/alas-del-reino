@@ -97,13 +97,14 @@ import '../../wildlife/presentation/wild_hud.dart';
 import '../../audio/presentation/game_sounds.dart';
 import '../../audio/presentation/music_controller.dart';
 import '../../building/domain/build_state.dart';
-import '../../building/domain/mount_gear.dart' show GearItems;
+import '../../creatures/domain/gear.dart' show GearBody, GearItems;
 import '../../building/presentation/building_controller.dart';
 import '../../building/presentation/build_catalog.dart';
 import '../../building/presentation/building_ui.dart';
 import '../../stations/presentation/station_controller.dart';
 import '../../stations/domain/tool_tiers.dart';
 import '../../stations/presentation/tiers_photo.dart';
+import '../../building/presentation/gear_photo.dart';
 import '../../wildlife/presentation/fauna_photo.dart';
 import '../../stations/presentation/station_panel.dart';
 import '../../digging/domain/dig_materials.dart';
@@ -177,7 +178,11 @@ class _WorldPageState extends State<WorldPage> {
     say: (t) => _camp.say(t),
   );
   // Después de las carreras: encadena su escucha de eventos de la sala.
-  late final LoopController _loop = LoopController(_game, _coop, race: _race);
+  late final LoopController _loop = LoopController(_game, _coop, race: _race)
+    // La brisa es de cualquier voladora (`fauna_por_planeta.md` §5).
+    ..hasFlyer = () =>
+        _creatures.hasBird ||
+        _creatures.party.party.any((c) => GearBody.of(c.species).flies);
 
   /// Recursos, inventario, fogata y noche (`recursos.md`).
   late final CampController _camp = CampController(_game, _coop);
@@ -206,7 +211,15 @@ class _WorldPageState extends State<WorldPage> {
   void _researchDone(TaskDone d) {
     final s = d.species;
     _camp.say('Códice · ${s.name}: ${CodexResearch.doneLine(s, d.task)} (+1)');
-    if (d.studied) _camp.say('${s.name} estudiada ★');
+    if (d.studied) {
+      _camp.say('${s.name} estudiada ★');
+      // Su pieza rara de equipo, si tiene (`fauna_por_planeta.md` §5).
+      final p = GearItems.forSpecies(s.number);
+      if (p != null) {
+        _camp.say('Equipo raro: ${p.name}, solo para ${s.name}');
+        _camp.receive({p.id: 1});
+      }
+    }
   }
 
   /// Las pistas cercanas del Códice (`codice_v2.md` §3): en el lugar de
@@ -556,6 +569,7 @@ class _WorldPageState extends State<WorldPage> {
       RecipePhoto.dir != null ||
       TiersPhoto.dir != null ||
       FaunaPhoto.on != null ||
+      GearPhoto.dir != null ||
       CodicePhoto.dir != null ||
       RecruitProbe.dir != null ||
       CasasPhoto.dir != null ||
@@ -1498,7 +1512,7 @@ class _WorldPageState extends State<WorldPage> {
       openPanel();
       return true;
     }
-    if (key == LogicalKeyboardKey.keyG && b.nearBird) {
+    if (key == LogicalKeyboardKey.keyG && b.nearCreature) {
       b.openGear();
       openPanel();
       return true;

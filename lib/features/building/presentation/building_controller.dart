@@ -43,7 +43,7 @@ import '../domain/build_authority.dart';
 import '../domain/build_grid.dart';
 import '../domain/build_materials.dart';
 import '../domain/build_state.dart';
-import '../domain/mount_gear.dart';
+import '../../creatures/domain/gear.dart';
 import '../domain/pieces.dart';
 import '../domain/plants.dart';
 import '../domain/stable_help.dart';
@@ -95,6 +95,7 @@ class BuildingController implements ChestHost {
   BuildingController(this.game, this.coop, this.camp, this.creatures,
       {BuildingStore? store})
       : _store = store ?? BuildingStore() {
+    live = this;
     game.onBuildFrame = _frame;
     final previousSpawn = game.spawnSpot;
     game.spawnSpot = () => _travelTo ?? previousSpawn?.call();
@@ -169,7 +170,7 @@ class BuildingController implements ChestHost {
   Object? _sessionSeen;
   bool _gotWorld = false;
 
-  final MountGear gear = MountGear();
+  final Gear gear = Gear();
 
   /// En qué base está tu establo, por semilla.
   final Map<int, int> _stableBase = {};
@@ -327,6 +328,7 @@ class BuildingController implements ChestHost {
     final fx = gear.effects;
     game.birdStaminaGear = StaminaGear(
         max: fx.maxStamina, cost: fx.sprintCost, regen: fx.staminaRegen);
+    game.birdGlideScale = fx.glideSink;
     _watchSession();
     final rider = game.localState.rider;
     _pos.setFrom(rider.position);
@@ -991,7 +993,7 @@ class BuildingController implements ChestHost {
       if (t != null && !t.startsWith('E  ')) text = t;
     }
     if (text == null && _canTravelHere() != null) text = 'Y  Viaje rápido';
-    if (text == null && _nearBird()) text = 'G  Equipo del ave';
+    if (text == null && nearCreature) text = 'G  Equipo de tu criatura';
     if (hint.value != text) hint.value = text;
   }
 
@@ -1180,12 +1182,12 @@ class BuildingController implements ChestHost {
 
   Inventory? get openChest => switch (panel.value) {
         BuildPanel.chest => _chestOpen == null ? null : _state.chests[_chestOpen],
-        BuildPanel.bags => gear.bags,
+        BuildPanel.bags => shownGear.bags,
         _ => null,
       };
 
   String get openChestName =>
-      panel.value == BuildPanel.bags ? 'Alforjas del ave' : 'Cofre';
+      panel.value == BuildPanel.bags ? 'Alforjas de $shownName' : 'Cofre';
 
   /// Clic en la casilla [i] del cofre o las alforjas: a la mochila.
   @override
@@ -1196,7 +1198,7 @@ class BuildingController implements ChestHost {
     if (panel.value == BuildPanel.bags) {
       final left = inventory.add(s.id, s.count);
       c.remove(s.id, s.count - left);
-      _playerDirty = true;
+      _gearChanged();
       camp.receive(const {});
       revision.value++;
       return;
@@ -1219,11 +1221,10 @@ class BuildingController implements ChestHost {
     if (panel.value == BuildPanel.bags) {
       // Las alforjas: 4 casillas más con una compañera de carga
       // (`granja.md` §9.2).
-      final room = gear.putInBags(s.id, s.count);
+      final room = shownGear.putInBags(s.id, s.count);
       if (room <= 0) return;
       camp.spend({s.id: room});
-      _playerDirty = true;
-      revision.value++;
+      _gearChanged();
       return;
     }
     final pending = _pendingDeposit[s.id] ?? 0;
@@ -1382,34 +1383,89 @@ class BuildingController implements ChestHost {
     }
   }
 
-  // ── Equipo del ave (§8) ────────────────────────────────────────────
+  // ── Equipo de tu criatura (`fauna_por_planeta.md` §5) ─────────────
 
-  bool _nearBird() {
+  /// A quién le abrió G el equipo: null el ave; si no, la compañera.
+  Companion? _gearOf;
+
+  /// El equipo que muestra el panel: el del ave o el de la compañera.
+  Gear get shownGear => _gearOf?.gear ?? gear;
+
+  /// Para qué cuerpo es lo que se pone ahora.
+  GearBody get shownBody =>
+      _gearOf == null ? GearBody.bird : GearBody.of(_gearOf!.species);
+
+  /// El nombre de la criatura del panel.
+  String get shownName => _gearOf?.name ?? game.birdTitle;
+
+  /// A quién le abriría G el equipo ahora (§5): la montada; si no, la
+  /// más cercana a mano entre tu ave y tu compañera de afuera. `bird`:
+  /// es el ave; null: nadie cerca.
+  ({bool bird, Companion? pal})? _gearTarget() {
+    final pal = creatures.party.out;
+    final at = creatures.companionAt;
+    if (creatures.riding && pal != null) return (bird: false, pal: pal);
     final s = game.localState;
-    if (s.mounted) return false;
-    return s.bird.body.position.distanceTo(_pos) <
-        2 + s.bird.genome.size;
+    final hasBird = creatures.hasBird;
+    if (s.mounted && hasBird) return (bird: true, pal: null);
+    var best = double.infinity;
+    ({bool bird, Companion? pal})? out;
+    if (hasBird) {
+      final d = s.bird.body.position.distanceTo(_pos);
+      if (d < 2 + s.bird.genome.size) {
+        best = d;
+        out = (bird: true, pal: null);
+      }
+    }
+    if (pal != null && at != null) {
+      final d = at.$1.distanceTo(_pos);
+      if (d < 2 + 2 * at.$2 && d < best) out = (bird: false, pal: pal);
+    }
+    return out;
   }
 
-  /// A pie, junto a tu ave (G abre su equipo).
-  bool get nearBird => _nearBird();
+  /// Hay una criatura a mano para G.
+  bool get nearCreature => _gearTarget() != null;
 
-  /// G: abre el equipo del ave (a pie y cerca de ella).
+  /// G: abre «Equipo de tu criatura» con la montada o la más cercana.
   void openGear() {
     if (panel.value == BuildPanel.gear || panel.value == BuildPanel.bags) {
       closePanel();
       return;
     }
-    if (!_nearBird()) {
-      camp.say('Acércate a tu ave');
+    final t = _gearTarget();
+    if (t == null) {
+      camp.say('Acércate a tu criatura');
       return;
     }
+    _gearOf = t.pal;
     panel.value = BuildPanel.gear;
     revision.value++;
   }
 
+  /// El de la partida que se ve (para `--foto-equipo`).
+  static BuildingController? live;
+
+  /// Solo `--foto-equipo`: abre el equipo de [pal] (null: el ave) sin
+  /// mirar la distancia.
+  void debugOpenGear(Companion? pal) {
+    _gearOf = pal;
+    panel.value = BuildPanel.gear;
+    revision.value++;
+  }
+
+  /// Cambió el equipo del panel: guarda al dueño que toque.
+  void _gearChanged() {
+    if (_gearOf == null) {
+      _playerDirty = true;
+    } else {
+      creatures.saveSoon();
+    }
+    revision.value++;
+  }
+
   void openBags() {
-    if (!gear.hasBags) return;
+    if (!shownGear.hasBags) return;
     panel.value = BuildPanel.bags;
     revision.value++;
   }
@@ -1418,26 +1474,36 @@ class BuildingController implements ChestHost {
   void equipFromSlot(int i) {
     final s = inventory.slots[i];
     if (s == null) return;
-    final r = gear.equip(s.id);
-    if (!r.ok) return;
+    final r = shownGear.equip(s.id, shownBody);
+    if (!r.ok) {
+      final p = GearItems.byId(s.id);
+      camp.say(switch (r.why) {
+        GearRefusal.duplicate => 'Ya lleva ese amuleto',
+        GearRefusal.doesNotFit when p?.slot == GearSlot.saddle &&
+            !shownBody.rideable =>
+          'No se monta: no lleva silla',
+        GearRefusal.doesNotFit => 'No le va: ${p?.forWhom ?? ''}',
+        _ => 'Eso no se pone',
+      });
+      return;
+    }
     camp.spend({s.id: 1});
     final prev = r.previous;
     if (prev != null) camp.receive({prev: 1});
-    _playerDirty = true;
-    revision.value++;
+    _gearChanged();
   }
 
-  void unequip(GearSlot slot) {
-    final id = gear.unequip(slot);
+  void unequip(GearSlot slot, [int index = 0]) {
+    final g = shownGear;
+    final id = g.unequip(slot, index);
     if (id == null) {
-      if (slot == GearSlot.bags && gear.hasBags) {
+      if (slot == GearSlot.bags && g.hasBags) {
         camp.say('Vacía las alforjas primero');
       }
       return;
     }
     camp.receive({id: 1});
-    _playerDirty = true;
-    revision.value++;
+    _gearChanged();
   }
 
   static final Map<String, vm.Vector4> _amuletColor = {
@@ -1460,7 +1526,7 @@ class BuildingController implements ChestHost {
     final rot = vm.Quaternion.fromRotation(vm.Matrix3.columns(right, up, fwd));
     final near = b.position.distanceTo(game.cameraPosition) < 60;
     for (final e in view.gear.entries) {
-      final worn = gear.worn[e.key];
+      final worn = gear.worn(e.key);
       final n = e.value;
       n.visible = worn != null && near;
       if (!n.visible) continue;

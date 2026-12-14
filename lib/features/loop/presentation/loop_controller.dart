@@ -76,6 +76,10 @@ class LoopController {
   PlanetProgress _progress = PlanetProgress();
   FlightProgress get flight => FlightProgress(_progress.total);
 
+  /// Si tienes alguna criatura que vuela o planea (`fauna_por_planeta.md`
+  /// §5). Sin ella, la brisa se guarda para cuando la tengas.
+  bool Function() hasFlyer = () => true;
+
   /// Plumas juntadas y santuarios despiertos en este mundo (`guia.md`).
   int get featherCount => _progress.feathers.length;
   int get shrineCount => _progress.shrines.length;
@@ -256,8 +260,8 @@ class LoopController {
     final f = flight;
     final next = f.toNext;
     return next == 0
-        ? 'Plumas ${_progress.total} · nivel ${f.level} (máximo)'
-        : 'Plumas ${_progress.total} · nivel ${f.level} · faltan $next';
+        ? 'Plumas ${_progress.total} · brisa ${f.level} (máxima)'
+        : 'Plumas ${_progress.total} · brisa ${f.level} · faltan $next';
   }
 
   // ── Plumas ─────────────────────────────────────────────────────────
@@ -322,10 +326,12 @@ class LoopController {
       final after = flight.level;
       if (after > before) {
         _applyLevel();
-        _say('¡Nivel de vuelo $after!',
-            detail: after == 2
-                ? 'Tu ave deja una estela y el impulso (Shift) rinde más'
-                : 'Más impulso y una estela nueva',
+        _say('¡Brisa $after!',
+            detail: !hasFlyer()
+                ? 'Se guarda para cuando tengas una voladora'
+                : after == 2
+                ? 'Tus voladoras dejan estela y el impulso (Shift) rinde más'
+                : 'Más impulso y una estela nueva para tus voladoras',
             levelUp: true);
       } else {
         _say(_countLine);
@@ -643,20 +649,20 @@ class LoopController {
     _applyLevel();
     _say('¡Santuario despierto! +5 plumas',
         detail: flight.level > before
-            ? 'Nivel de vuelo ${flight.level}'
+            ? 'Brisa ${flight.level} para tus voladoras'
             : 'Su circuito queda abierto: cruza su rayo volando para correr',
         levelUp: true);
   }
 
-  /// Plumas de regalo para el ave (premio del Códice, `codice_v2.md`
-  /// §2): suben su nivel de vuelo como las de un santuario.
+  /// Plumas de regalo (premio, `codice_v2.md` §2): suben la brisa de tus
+  /// voladoras como las de un santuario (`fauna_por_planeta.md` §5).
   void grantFeathers(int n, String why) {
     _progress.bonus += n;
     _save();
     final before = flight.level;
     _applyLevel();
-    _say('$why: +$n plumas',
-        detail: flight.level > before ? 'Nivel de vuelo ${flight.level}' : null,
+    _say('$why: +$n plumas para tus voladoras',
+        detail: flight.level > before ? 'Brisa ${flight.level}' : null,
         levelUp: flight.level > before);
   }
 

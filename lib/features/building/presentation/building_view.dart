@@ -11,7 +11,7 @@ import '../../scenery/presentation/instance_layer.dart';
 import '../data/piece_meshes.dart';
 import '../data/piece_records.dart';
 import '../data/plan_meshes.dart';
-import '../domain/mount_gear.dart';
+import '../../creatures/domain/gear.dart';
 import '../domain/pieces.dart';
 
 /// Cómo se ve una malla de planos (§9.2, §9.3).

@@ -487,8 +487,16 @@ class WorldGame {
   /// Lo que la cámara tenía a pie antes de montar (para volver al bajar).
   final _rideCamera = RideCameraMode();
 
-  /// Lo que dan las plumas al ave (`FlightProgress`).
+  /// La brisa de las plumas (`fauna_por_planeta.md` §5): sube el vuelo
+  /// de cualquier montura voladora (el ave, y las que planean).
   double boostScale = 1, topSpeedScale = 1;
+
+  /// El equipo del ave y el de la montada (§5) que no es estamina: × de
+  /// lo que cae planeando y × del nado. Los ponen la obra y las criaturas.
+  double birdGlideScale = 1, creatureGlideScale = 1, creatureSwimScale = 1;
+
+  /// La montada vuela o planea (la brisa también la sube).
+  bool creatureFlies = false;
 
   /// Lo que comieron tu montura y tu compañera (`pesca_y_cocina.md`
   /// §6.5): la rapidez montada la lee aquí; la pelea y, cuando exista, la
@@ -1085,6 +1093,13 @@ class WorldGame {
   /// La envergadura del ave (u): F6 montado pone la salvaje fuera de las
   /// alas (`combate.md` §9.2).
   double get birdWingspan => _view.bird.genome.wingspan;
+
+  /// El nombre corto del ave, como el de cualquier criatura
+  /// (`fauna_por_planeta.md` §5): «Fénix carmesí».
+  String get birdTitle {
+    final n = _view.bird.genome.palette.name;
+    return n.isEmpty ? 'Ave' : '${n[0].toUpperCase()}${n.substring(1)}';
+  }
 
   /// Nombre de la paleta del ave (para el HUD).
   String get birdName {
@@ -2165,7 +2180,12 @@ class WorldGame {
       _ride.flyer
         ..boostScale = boostScale * meal
         ..topSpeedScale = topSpeedScale * meal
-        ..runScale = meal;
+        ..runScale = meal
+        ..glideScale = birdGlideScale;
+      _ride.walker
+        ..topSpeedScale = _onCreature && creatureFlies ? topSpeedScale : 1
+        ..glideScale = _onCreature ? creatureGlideScale : 1
+        ..swimScale = _onCreature ? creatureSwimScale : 1;
       _publishMarks();
       // Rayitas de viento a toda velocidad (solo volando).
       final speed01 = _flight.isGrounded

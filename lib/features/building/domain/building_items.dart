@@ -1,6 +1,6 @@
 import '../../inventory/domain/item_catalog.dart';
 import '../../inventory/domain/recipes.dart';
-import 'mount_gear.dart';
+import '../../creatures/domain/gear.dart';
 import 'plants.dart';
 import 'travel.dart';
 
@@ -15,15 +15,9 @@ abstract final class BuildingItems {
     const ItemDef(cristal, 'Cristal', ItemKind.material),
     const ItemDef(TravelRules.crystal, 'Cristal de viaje', ItemKind.material,
         stack: 20),
-    const ItemDef(GearItems.silla, 'Silla de montura', ItemKind.material,
-        stack: 1),
-    const ItemDef(GearItems.alforjas, 'Alforjas', ItemKind.material, stack: 1),
-    const ItemDef(GearItems.amuletoSaciedad, 'Amuleto de brío',
-        ItemKind.material, stack: 1),
-    const ItemDef(GearItems.amuletoAliento, 'Amuleto de aliento',
-        ItemKind.material, stack: 1),
-    const ItemDef(GearItems.amuletoPlaneo, 'Amuleto de planeo',
-        ItemKind.material, stack: 1),
+    // El equipo de cualquier criatura (`fauna_por_planeta.md` §5).
+    for (final g in GearItems.all)
+      ItemDef(g.id, g.name, ItemKind.material, stack: 1),
     for (final p in Plants.all) ...[
       ItemDef(p.seed, _seedName(p), ItemKind.material),
       ItemDef(p.crop, p.name, ItemKind.food),
@@ -81,6 +75,77 @@ abstract final class BuildingItems {
       result: GearItems.amuletoPlaneo,
       ingredients: {'resina': 2, cristal: 1, 'hoja': 6},
       learnedBy: {cristal},
+      group: RecipeGroup.mounts,
+      station: Station.workbench,
+    ),
+    // Por tipo de cuerpo y las de compañera (`fauna_por_planeta.md` §5).
+    Recipe(
+      result: GearItems.arnesVuelo,
+      ingredients: {'cuero': 3, 'cuerda': 4, pluma: 4},
+      learnedBy: {'cuero'},
+      group: RecipeGroup.mounts,
+      station: Station.workbench,
+    ),
+    Recipe(
+      result: GearItems.aletas,
+      ingredients: {'cuero': 2, 'concha': 4, 'resina': 2},
+      learnedBy: {'concha'},
+      group: RecipeGroup.mounts,
+      station: Station.workbench,
+    ),
+    Recipe(
+      result: GearItems.sillaCuero,
+      ingredients: {'cuero': 4, 'cuerda': 2, 'madera': 2},
+      learnedBy: {'cuero'},
+      group: RecipeGroup.mounts,
+      station: Station.workbench,
+    ),
+    Recipe(
+      result: GearItems.sillaViaje,
+      ingredients: {'cuero': 3, 'lana': 4, 'cuerda': 2},
+      learnedBy: {'lana'},
+      group: RecipeGroup.mounts,
+      station: Station.loom,
+    ),
+    Recipe(
+      result: GearItems.sillaJuncos,
+      ingredients: {'cana': 8, 'fibra': 6, 'cuerda': 2},
+      learnedBy: {'cana'},
+      group: RecipeGroup.mounts,
+      station: Station.loom,
+    ),
+    Recipe(
+      result: GearItems.testeraCorteza,
+      ingredients: {'madera': 6, 'resina': 3, 'cuerda': 2},
+      learnedBy: {'resina'},
+      group: RecipeGroup.mounts,
+      station: Station.workbench,
+    ),
+    Recipe(
+      result: GearItems.petoEscamas,
+      ingredients: {'escama': 6, 'cuero': 2, 'cuerda': 2},
+      learnedBy: {'escama'},
+      group: RecipeGroup.mounts,
+      station: Station.workbench,
+    ),
+    Recipe(
+      result: GearItems.cascabel,
+      ingredients: {'concha': 2, cristal: 1, 'cuerda': 1},
+      learnedBy: {cristal},
+      group: RecipeGroup.mounts,
+      station: Station.workbench,
+    ),
+    Recipe(
+      result: GearItems.cintaRoja,
+      ingredients: {'lana': 3, 'baya': 6},
+      learnedBy: {'lana'},
+      group: RecipeGroup.mounts,
+      station: Station.loom,
+    ),
+    Recipe(
+      result: GearItems.semillaViva,
+      ingredients: {'brote': 2, 'resina': 2, cristal: 1},
+      learnedBy: {'brote'},
       group: RecipeGroup.mounts,
       station: Station.workbench,
     ),

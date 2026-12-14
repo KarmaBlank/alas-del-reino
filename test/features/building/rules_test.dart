@@ -1,7 +1,7 @@
 import 'package:alas_del_reino/features/building/data/piece_records.dart';
 import 'package:alas_del_reino/features/building/domain/build_state.dart';
 import 'package:alas_del_reino/features/building/domain/building_items.dart';
-import 'package:alas_del_reino/features/building/domain/mount_gear.dart';
+import 'package:alas_del_reino/features/creatures/domain/gear.dart';
 import 'package:alas_del_reino/features/building/domain/pieces.dart';
 import 'package:alas_del_reino/features/building/domain/plants.dart';
 import 'package:alas_del_reino/features/building/domain/stable_help.dart';
@@ -104,23 +104,28 @@ void main() {
     });
   });
 
-  group('Equipo del ave (§8)', () {
-    test('poner, cambiar y sacar', () {
-      final g = MountGear();
-      expect(g.equip('madera').ok, isFalse);
-      expect(g.equip(GearItems.amuletoAliento).previous, isNull);
-      expect(g.equip(GearItems.amuletoPlaneo).previous,
-          GearItems.amuletoAliento);
+  group('Equipo del ave (§8, `fauna_por_planeta.md` §5)', () {
+    test('poner, cambiar y sacar; dos amuletos', () {
+      final g = Gear();
+      const b = GearBody.bird;
+      expect(g.equip('madera', b).ok, isFalse);
+      expect(g.equip(GearItems.amuletoAliento, b).previous, isNull);
+      // El segundo va al otro hueco: los dos suman.
+      expect(g.equip(GearItems.amuletoPlaneo, b).previous, isNull);
       expect(g.effects.glideSink, lessThan(1));
-      expect(g.unequip(GearSlot.amulet), GearItems.amuletoPlaneo);
+      expect(g.effects.maxStamina, closeTo(1.2, 1e-9));
+      // Con los dos llenos, cambia el primero.
+      expect(g.equip(GearItems.amuletoSaciedad, b).previous,
+          GearItems.amuletoAliento);
+      expect(g.unequip(GearSlot.amulet, 1), GearItems.amuletoPlaneo);
     });
 
     test('alforjas con cosas no se sacan; ida y vuelta por JSON', () {
-      final g = MountGear()..equip(GearItems.alforjas);
-      expect(g.effects.extraSlots, MountGear.bagSlots);
+      final g = Gear()..equip(GearItems.alforjas, GearBody.bird);
+      expect(g.effects.extraSlots, Gear.bagSlots);
       g.bags.add('madera', 4);
       expect(g.unequip(GearSlot.bags), isNull);
-      final copy = MountGear()..loadJson(g.toJson());
+      final copy = Gear()..loadJson(g.toJson());
       expect(copy.hasBags, isTrue);
       expect(copy.bags.count('madera'), 4);
     });
@@ -128,9 +133,15 @@ void main() {
     test('las recetas de la mesa de trabajo piden la mesa', () {
       expect(BuildingItems.recipes, isNotEmpty);
       for (final r in BuildingItems.recipes) {
-        // Las alforjas se tejen en el telar (`estaciones.md` §2).
+        // Lo de tela se teje en el telar (`estaciones.md` §2).
+        const woven = {
+          GearItems.alforjas,
+          GearItems.sillaViaje,
+          GearItems.sillaJuncos,
+          GearItems.cintaRoja,
+        };
         expect(r.station,
-            r.result == GearItems.alforjas ? Station.loom : Station.workbench);
+            woven.contains(r.result) ? Station.loom : Station.workbench);
         expect(Recipes.all, contains(r));
       }
     });
