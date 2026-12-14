@@ -81,6 +81,20 @@ class PerfMeasurement {
     return false;
   }
 
+  /// Por rama de la escena: lo más que hubo de mallas visibles, de las
+  /// que dan sombra y de instancias (`WorldGame` lo llena cada 5 s).
+  final Map<String, Map<String, int>> census = {};
+
+  /// Suma un censo: se queda con el máximo de cada número.
+  void addCensus(Map<String, Map<String, int>> now) {
+    for (final e in now.entries) {
+      final m = census[e.key] ??= {};
+      for (final v in e.value.entries) {
+        if (v.value > (m[v.key] ?? 0)) m[v.key] = v.value;
+      }
+    }
+  }
+
   void _finish(double renderScale) {
     _done = true;
     SchedulerBinding.instance.removeTimingsCallback(_onTimings);
@@ -93,6 +107,9 @@ class PerfMeasurement {
       'alto': view.physicalSize.height.round(),
       'cpu_nucleos': Platform.numberOfProcessors,
       'carga_ms': loadTimes,
+      // Mallas visibles por rama de la escena (lo más que hubo): cuántos
+      // dibujos pone cada sistema (`rendimiento.md` §4.4).
+      'mallas': census,
     });
     File('perf_medicion.json')
         .writeAsStringSync(const JsonEncoder.withIndent(' ').convert(json));

@@ -158,6 +158,25 @@ class TravelerModel {
     }
 
     root = Node(name: 'traveler')..add(_torso);
+
+    // Mide ~0,2 u: de sombra bastan tronco, cabeza y piernas. Cada malla
+    // que da sombra es un dibujo más por cascada (`rendimiento.md` §4.4).
+    final keep = <Node>{
+      ..._torso.children.take(2),
+      ..._head.children,
+      for (final h in _hips) h.children.first,
+      for (final k in _knees) k.children.first,
+    };
+    void quiet(Node n) {
+      if (n.mesh != null && !keep.contains(n)) {
+        n.shadowCastingMode = ShadowCastingMode.off;
+      }
+      for (final c in n.children) {
+        quiet(c);
+      }
+    }
+
+    quiet(root);
   }
 
   late final PhysicallyBasedMaterial _gearMat, _trimMat;

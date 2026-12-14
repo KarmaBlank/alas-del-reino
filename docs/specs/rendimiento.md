@@ -94,6 +94,30 @@ Meta del dueño: todo el juego a 60 FPS, `--medir` a 1080p con **p95 ≤
   de 600 instancias por cuadro (`_redo`). Antes se rehacían todos los
   parches a 300 u en un cuadro: 40–56 ms.
 
+**Censo de mallas.** `--medir` guarda en `mallas`, por rama de la
+escena, lo más que hubo de mallas visibles, de las que dan sombra y de
+instancias (cada 5 s). Cada malla es un dibujo por pase: escena,
+profundidad, reflejo y, si da sombra, uno por cascada en la que cae.
+En Windows (GLES) cada dibujo cuesta ~20–30 µs del hilo principal.
+
+**Sombras de los personajes.**
+- El viajero (~0,2 u) da sombra solo con tronco, cabeza y piernas: 7
+  mallas de 20.
+- El ave montura da sombra solo con el cuerpo, sin el brillo ni las
+  cintas: 10 de 26.
+- Medido a 1080p con la máquina quieta:
+  - dibujos de sombra (p95 del vuelo bajo de día): 481 → 255;
+  - pase de sombras: 3,7 → 2,3 ms;
+  - total: p95 21,8 → 18,2 y p99 29,4 → 23,8.
+- Parte de esa mejora del total puede ser ruido: entre corridas con
+  otra compilación en paralelo, el render varió ±3 ms.
+
+**Lo que queda.** Los cuadros de más de 33 ms vienen de
+`DigOps.bareAt`, que rehace su índice entero con cada `version` (al
+sumarse las bocas de cueva en vuelo). Lo paga el primero que pregunta:
+`recursos`, `escenario:cortes` o `escenario:bayas`. Lo arregla
+Recursos.
+
 ## 5. Modelo de la GPU (`gpu_model.dart`)
 
 Flutter GPU no da consultas de tiempo de la GPU; se estima:

@@ -37,13 +37,20 @@ class BirdModel {
       ..emissiveFactor = vm.Vector4(tip.x * 0.55, tip.y * 0.55, tip.z * 0.55, 1)
       ..roughnessFactor = 0.6;
 
-    Node partNode(String name, BirdPart part) {
+    // Sombra solo del cuerpo, no del brillo ni de las cintas: cada malla
+    // que da sombra es un dibujo más por cascada (`rendimiento.md` §4.4).
+    Node partNode(String name, BirdPart part, {bool shadow = true}) {
       final node = Node(name: name)
         ..position = part.pivot
         ..rotation = part.rest;
       for (final (arrays, material) in [(part.main, body), (part.glow, glow)]) {
         if (arrays.triangleCount == 0) continue;
-        node.add(Node(mesh: Mesh(_geometry(arrays), material)));
+        node.add(
+          Node(mesh: Mesh(_geometry(arrays), material))
+            ..shadowCastingMode = shadow && identical(material, body)
+                ? ShadowCastingMode.on
+                : ShadowCastingMode.off,
+        );
       }
       return node;
     }
@@ -59,7 +66,7 @@ class BirdModel {
       var parent = _tail;
       final nodes = <Node>[];
       for (final part in chain) {
-        final node = partNode('bird-ribbon', part);
+        final node = partNode('bird-ribbon', part, shadow: false);
         parent.add(node);
         parent = node;
         nodes.add(node);

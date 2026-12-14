@@ -1621,6 +1621,10 @@ class WorldGame {
     if (ms > _worstTick) _worstTick = ms;
     if (measureQuality case final q? when autopilot) {
       final m = _measure ??= PerfMeasurement(q, loadTimes: loadTimes);
+      if ((_autoClock / 5).floor() != (_censusAt / 5).floor()) {
+        _censusAt = _autoClock;
+        m.addCensus(_census());
+      }
       SubLaps.sink ??= (name, ms) =>
           _frameLaps[name] = (_frameLaps[name] ?? 0) + ms;
       // [dt] es el hueco que terminó al empezar este tick: lo llenó el
@@ -1683,6 +1687,38 @@ class WorldGame {
   final Map<String, double> lastLaps = {};
 
   double _worstTick = 0; // TEMPORAL
+  double _censusAt = 0;
+
+  /// Mallas visibles por rama de la escena (para `--medir`): cuántas,
+  /// cuántas dan sombra y cuántas instancias.
+  Map<String, Map<String, int>> _census() {
+    final out = <String, Map<String, int>>{};
+    void walk(Node n, Map<String, int> into) {
+      if (!n.visible) return;
+      final mesh = n.mesh;
+      final inst = n.getComponent<InstancedMeshComponent>();
+      final draws = (mesh?.primitives.length ?? 0) + (inst == null ? 0 : 1);
+      if (draws > 0) {
+        into['mallas'] = (into['mallas'] ?? 0) + draws;
+        if (n.shadowCastingMode != ShadowCastingMode.off) {
+          into['sombra'] = (into['sombra'] ?? 0) + draws;
+        }
+        if (inst != null) {
+          into['instancias'] =
+              (into['instancias'] ?? 0) + inst.instancedMesh.instanceCount;
+        }
+      }
+      for (final c in n.children) {
+        walk(c, into);
+      }
+    }
+
+    for (final top in scene.root.children) {
+      final name = top.name.isEmpty ? '(sin nombre)' : top.name;
+      walk(top, out[name] ??= {});
+    }
+    return out;
+  }
   // TEMPORAL: lo peor de cada parte del cuadro en el último medio segundo.
   final _lapWatch = Stopwatch();
   final Map<String, double> _laps = {};
