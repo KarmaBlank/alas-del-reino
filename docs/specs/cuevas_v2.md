@@ -729,3 +729,100 @@ cargue. Cada foto anota las secciones cargadas y las que se ven.
 Fotos y números de v2.1: `cuevas_v2/v21d` a `v21g` en las notas de la
 sesión. `ALAS_SIN_LUZ_HONGOS=1` apaga las luces
 de las plantas (para ver qué ilumina qué).
+
+## 13. v3: luz horneada (como Minecraft)
+
+Pedido del dueño (2026-12-14): «repiensa cómo hacer de manera trivial el
+arreglo sin que cueste nada… lo hizo Minecraft en Java… usemos
+matemáticas, la mayor optimización posible». Plan del orquestador en las
+notas (`cuevas_v3/PLAN.md`). Reemplaza lo de la rama `boca-look` salvo el
+arreglo del alfa (§13.5).
+
+### 13.1 La rejilla de luz
+
+- Una rejilla de celdas cúbicas de **2 u** alineada al mundo (x, y, z
+  del planeta): la misma celda para todas las secciones, así las
+  costuras coinciden.
+- Cada sección la hornea en su isolate al mallar, en una caja = la caja
+  de la sección más un margen de **6 celdas** (12 u) de cada lado.
+- La densidad natural de cada celda (suelo y cuevas de ruido, ~8 µs) se
+  guarda por trabajo de mallado (`withLightCells`): las secciones de un
+  trabajo están juntas y sus cajas se pisan casi enteras. Lo picado se
+  suma aparte en cada sección.
+- Una celda es **aire** si la densidad en su centro (suelo, cuevas de
+  ruido y operaciones) es ≤ 0; si no, roca.
+- **Luz de cielo** (0–15): 15 en las celdas de aire sobre el suelo
+  natural (a cielo abierto). La luz entera baja derecho sin perder (un
+  pozo o un barranco abierto, iluminado hasta el fondo); a los costados
+  se propaga por las 6 vecinas de aire bajando **3 por celda** (llega a
+  ~10 u): un llenado por anchura (BFS), como el autómata de Minecraft.
+  «Abajo» es el eje de la rejilla que más apunta al centro del planeta.
+- **Luz de bloque** (0–15): los puntos de cueva (hongos, §13.3) emiten
+  **12** y se propaga igual (4 celdas, ~8 u). La toma el máximo con la de cielo en el
+  shader (es cálida).
+- Las celdas de roca toman la mayor de sus vecinas de aire (para que la
+  interpolación junto a la pared no oscurezca).
+- **En cada vértice**: la luz interpolada (trilineal) en su posición; y
+  el **AO**: la fracción de aire de la rejilla, interpolada en la
+  posición corrida 0,75 u por la normal (rincones y grietas, oscuros).
+- Fuera de la caja no se ve: una luz que llega desde más allá de 12 u
+  por un camino que sale de la caja no cuenta (la diferencia en la
+  costura es chica: la luz muere a ~10 u).
+- Una operación del jugador en otro trozo no está en la lista de esta
+  sección: un pozo picado a menos de 10 u ilumina esta sección recién
+  cuando se re-malla.
+- **Costo** (prueba, sin AOT, 36 secciones de cueva seguidas): mallar
+  21,8 → 34,8 ms por sección con la luz (en el isolate, no en el
+  cuadro).
+
+### 13.2 El canal del vértice
+
+- `uv.x` = cielo (0–15) + 16 × bloque (0–15) + AO (0–0,99): enteros
+  hasta 255 exactos en float32 y el AO en la parte fraccional.
+- `uv.y` = 0 en lo horneado (la alfombra de copas no se pinta: pide
+  `uv.y` > 9,5).
+- Picar re-hornea solo las secciones que se re-mallan (las que toca la
+  operación y sus vecinas, ya marcadas); como la luz sale de la densidad,
+  re-hornear da lo mismo que hornear de cero.
+
+### 13.3 Puntos de cueva (hongos) en la rejilla de luz
+
+- Un punto es una celda de aire de la rejilla con roca debajo (piso) o
+  encima (techo) y aire del otro lado, a más de `CaveField.top` + 1 u
+  bajo el suelo natural, con la densidad natural (picar no los mueve),
+  por un hash de la celda: 0,69 de piso y 0,56 de techo por celda de
+  4 u² (la misma cantidad por área que antes, 0,25 y 0,2 por 1,44 u²).
+- Su lugar exacto: la superficie a lo largo de la vertical en esa celda
+  (bisección de la densidad).
+- Es de la sección que tiene el centro de la celda (sin repetir); las
+  vecinas lo ven igual para su luz de bloque.
+
+### 13.4 El shader de cueva
+
+- Roca de cueva (alfa 0,55): `albedo × curva(luz) × AO`, tinte cálido.
+  Sin sol, sin luz del cielo, sin cel, sin sombras, sin SSAO, sin
+  triplanar ni vetas: un global `baked` apaga el sol en `Light()`; la
+  antorcha (luz local) sigue alumbrando.
+- `albedo`: gris tibio de Raygeas con ±8 % por un hash de la celda de
+  0,9 u del mundo; las caras que miran arriba algo más claras, las de
+  abajo más oscuras (como las caras de Minecraft), con la normal suave.
+- Un piso de luz mínimo (0,12) para que nunca sea negro del todo.
+
+### 13.5 El alfa (de `boca-look`)
+
+La roca al aire de bocas y barrancos va con alfa **0,57** (antes 0,66) y
+se funde con la de cueva (0,55): con 0,66, un triángulo entre las dos
+pasaba por el alfa de la piedra de la escenografía (0,6), con grietas y
+vetas onduladas (los «remolinos azules»).
+
+### 13.6 Fuera de los pases caros
+
+Las mallas de cueva no proyectan sombra ni entran al reflejo del agua;
+la roca al aire de bocas y barrancos recibe el sol con la luz de cielo
+horneada como ambiente.
+
+### 13.7 Bocas sin caño
+
+Sin el generador de tubo barrido: una boca es donde las cuevas de ruido
+(queso o espagueti) cruzan la superficie, donde un ruido de «entradas»
+lo permite (como Minecraft 1.18). (Detalle al hacerlo.)
