@@ -27,6 +27,18 @@ class FollowCamera {
   /// Cuerpos grandes que la cámara no atraviesa (el caparazón de un
   /// titán, `colosales.md` §9.1), además del suelo y los obstáculos.
   bool Function(vm.Vector3 p)? solidAt;
+
+  /// El viajero bajo tierra (en un túnel o una cueva, `cuevas_v2.md` §7):
+  /// la cámara no se sube al suelo de afuera (lo veía a través del techo);
+  /// la frena lo sólido de [solidAt] (la densidad de la cueva).
+  bool Function()? buried;
+
+  /// Brazo libre bajo el que, bajo tierra, la vista pasa por encima del
+  /// hombro (techo bajo, sin lugar detrás).
+  static const crampedArm = 0.5;
+
+  /// Bajo tierra, el brazo se mira cada esto (u) como mucho.
+  static const buriedStep = 0.15;
   late final Node node;
   late final CameraComponent component;
   late final PerspectiveProjection _projection;
@@ -340,9 +352,12 @@ class FollowCamera {
     }
     var desired = anchor + back;
     // Sobre el hombro al apuntar (§17.9): solo en 3.ª persona.
+    final isBuried = buried?.call() ?? false;
+    final cramped = isBuried && _clearK < crampedArm ? 1.0 : 0.0;
     final aim = facing
         ? 0.0
-        : math.max(shoulderAim, fishingShoulder).clamp(0.0, 1.0);
+        : math.max(math.max(shoulderAim, fishingShoulder), cramped)
+            .clamp(0.0, 1.0);
     _shoulder += (aim * (1 - firstPersonAmount) - _shoulder) *
         (1 - math.exp(-10 * dt));
     final shoulderShift = vm.Vector3.zero();
@@ -392,7 +407,7 @@ class FollowCamera {
     double minAt(vm.Vector3 d) =>
         (s.isDiving ? world.floorRadius(d) : world.surfaceRadius(d)) + 0.25;
     final minR = minAt(dir);
-    if (eye.length < minR) {
+    if (!isBuried && eye.length < minR) {
       // Primero se acerca al viajero por la línea de vista (como chocar
       // con la loma): al pie de un barranco, subirla en vertical la
       // dejaba en la cima, lejos y alta, sin ver al viajero ni la caña
@@ -413,10 +428,10 @@ class FollowCamera {
       final r = cameraRadius * size;
       final free = CameraClearance.reachFine(pivot, eye, (p) {
         final d = p.normalized();
-        return p.length < world.surfaceRadius(d) + 0.05 ||
+        return (!isBuried && p.length < world.surfaceRadius(d) + 0.05) ||
             world.obstaclePush(p, r) != null ||
             (solidAt?.call(p) ?? false);
-      });
+      }, maxStep: isBuried ? buriedStep : null);
       _clearK = CameraClearance.follow(_clearK, free, dt);
       if (_clearK < 1) eye.setFrom(pivot + (eye - pivot) * _clearK);
     } else {

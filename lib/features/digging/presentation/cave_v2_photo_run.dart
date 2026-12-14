@@ -40,6 +40,9 @@ class _CaveV2PhotoRun {
   /// La espera de la foto de ahora: mallas vistas y desde cuándo quieto.
   int _shotBuilds = -1;
   bool _discarded = false;
+
+  /// Las fotos con la cámara de 3.ª del juego (sin [_eye]).
+  final _freeCam = <int>{};
   double _shotQuiet = 0, _shotWait = 0;
 
   /// Caminando: la suma de tick, render y draws de todos los cuadros y de
@@ -207,9 +210,17 @@ class _CaveV2PhotoRun {
           }
         }
         if (t < 0.05) {
-          _eye = s.eye;
-          _look = s.look;
+          final free = _freeCam.contains(_shot);
+          final wasFree = _shot > 0 && _freeCam.contains(_shot - 1);
+          if (wasFree) c.game.look(-260, 320);
+          _eye = free ? null : s.eye;
+          _look = free ? null : s.look;
           _lamp = s.lamp;
+          if (free) {
+            c.game.followOverride(null, null, 0);
+            // Mouse a un costado y arriba: la cámara baja y mira al techo.
+            c.game.look(260, -320);
+          }
           return;
         }
         // Lejos de la foto anterior (otra región): más tiempo para armar
@@ -517,6 +528,17 @@ class _CaveV2PhotoRun {
         stand: standB,
       ));
       _lines.add('bien   Túnel espagueti a ${bestD.toStringAsFixed(0)} u de la caverna');
+      // La cámara de 3.ª de verdad (sin la fija de las fotos), mirando
+      // arriba y de costado: no se tiene que ver el cielo ni el afuera a
+      // través del techo (`cuevas_v2.md` §7).
+      _plan.add((
+        name: 'tunel_3a_arriba',
+        eye: tube,
+        look: tube + axis * 8.0,
+        lamp: tube + up * 0.5,
+        stand: standB,
+      ));
+      _freeCam.add(_plan.length - 1);
     } else {
       _lines.add('ojo    Sin túnel espagueti despejado cerca');
     }

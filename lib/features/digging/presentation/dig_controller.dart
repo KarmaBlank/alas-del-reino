@@ -413,6 +413,10 @@ class DigController {
     if (identical(game.rainRoofs[_rainKey], _rainRoofFn)) {
       game.rainRoofs.remove(_rainKey);
     }
+    if (identical(game.flightWorld.cameraSolids[_rainKey], _camSolidFn)) {
+      game.flightWorld.cameraSolids.remove(_rainKey);
+    }
+    if (identical(game.cameraBuried, _buriedFn)) game.cameraBuried = null;
     if (identical(game.flightWorld.voxelGround, _groundFn)) {
       game.flightWorld.voxelGround = null;
     }
@@ -433,9 +437,11 @@ class DigController {
     if (!identical(w, _worldOf)) {
       _worldOf = w;
       w.voxelGround = _groundFn;
+      w.cameraSolids[_rainKey] = _camSolidFn;
       w.voxelPush = _pushFn;
     }
     game.rainRoofs[_rainKey] = _rainRoofFn;
+    game.cameraBuried = _buriedFn;
     final t = game.terrain;
     if (t != null && !identical(t, _terrainOf)) {
       _terrainOf = t;
@@ -526,6 +532,30 @@ class DigController {
   }
 
   static const _rainKey = 'picado';
+
+  // ── La cámara (`cuevas_v2.md` §7) ──────────────────────────────────
+
+  /// Cuánto aire deja la cámara entre ella y la roca (u): con el plano
+  /// cercano a ~0,1 u, más cerca un techo fino se cortaba y se veía el
+  /// cielo.
+  static const cameraClearance = 0.35;
+
+  late final bool Function(vm.Vector3) _camSolidFn = cameraSolidAt;
+  late final bool Function() _buriedFn = _travelerBuried;
+
+  bool _travelerBuried() => _underground(_me);
+
+  /// Si la cámara en [p] queda dentro de la roca (o a menos de
+  /// [cameraClearance]): la densidad completa (lo picado y las cuevas de
+  /// ruido), la misma de la física. Arriba del suelo natural, nada (lo
+  /// puesto encima lo frenan los obstáculos).
+  bool cameraSolidAt(vm.Vector3 p) {
+    if (_seed == null) return false;
+    final len = p.length;
+    if (len < 1) return false;
+    if (len > _baseAtDir(p / len) + 4) return false;
+    return _density(p) > -cameraClearance;
+  }
   late final double? Function(vm.Vector3) _rainRoofFn = _rainRoof;
 
   /// Lo sólido más alto sobre la columna [d] para la lluvia (`clima.md`

@@ -348,6 +348,29 @@ cámara está más de 2 u debajo de él (`DigController.rainRoofFor`).
   cuadros pesados por CPU le bajaban la escala del render. Hondo en la
   cueva (`deepCave` > 0,5) la escala queda en 1; al salir vuelve la que
   tenía (`WorldGame._caveScaleHeld`).
+- **La cámara no atraviesa la roca** (pedido del dueño, v2.1: «en un
+  túnel podías ver a través del techo»). La causa: la altura mínima de
+  la cámara de 3.ª era el suelo de afuera (`surfaceRadius`), que en las
+  cuevas de ruido es la superficie; sin lugar, subía el ojo en vertical
+  hasta arriba del techo. Ahora:
+  - con el viajero bajo tierra (`WorldGame.cameraBuried`, lo pone el
+    pico) no se aplican ni esa altura mínima ni el choque con el suelo de
+    afuera;
+  - el brazo jinete → cámara choca con la **densidad completa** (lo
+    picado y las cuevas de ruido, la misma de la física):
+    `DigController.cameraSolidAt`, en `FlightWorld.cameraSolids` (ahí
+    ya estaban los caparazones de los titanes y los techos de las casas;
+    rocas y troncos van por `obstaclePush`). Es sólido a menos de
+    0,35 u de la roca (`cameraClearance`), así el plano cercano no corta
+    un techo fino;
+  - bajo tierra el brazo se mira cada 0,15 u (`FollowCamera.buriedStep`;
+    con 8 muestras una pared fina cabía entre dos), se acerca al
+    instante y se aleja suave, como antes;
+  - con menos de la mitad del brazo libre (`crampedArm`), la vista pasa
+    por encima del hombro, más cerca (la misma del arco, suavizada).
+  - Prueba (`camara_cueva_test`): en túneles de ~3 u y en techos bajos de
+    la semilla 42, 8 rumbos × 3 alturas, el brazo nunca cruza densidad
+    > 0 (mirado cada 0,05 u).
 - **Hongos y flores con luz real** (4/8/12 luces, como los de las redes):
   en los **puntos de piso** de cada sección. El isolate los busca en la
   densidad **sin lo picado** (no se mueven al picar): una columna al azar
@@ -375,7 +398,13 @@ alcanza para lagos y evita agua colgando entre dos capas.
 - **Diques.** Donde dos celdas vecinas tienen niveles distintos, a menos
   de 1,5 u del borde (`damWidth`) hay roca hasta el más alto de los dos
   más 0,5 u (`CaveField.dammed`, en el campo y en la rejilla): el agua no
-  se pasa de una celda a otra. Con niveles iguales no hace falta.
+  se pasa de una celda a otra. Con niveles iguales no hace falta. La
+  pared es una **distancia con signo** (por arriba o por el costado) y
+  recorta el aire hasta 6 u afuera (`damReach`): sin escalón en la
+  orilla (antes el aire saltaba de +1,4 a −44 en un punto, y la cámara
+  que pasaba paralela la cruzaba). La celda vecina del otro lado de una
+  arista del cubo se busca por la dirección 3D (antes, un índice fuera de
+  la cara daba un nivel inventado y un dique de un solo lado).
 - **La superficie** (`DigWater`, `_waterOf` en el isolate): un cuadro por
   celda de la sección cuyas 4 esquinas comparten nivel, con el nivel en
   las capas de la sección, más de 16 u (`aquiferDry`) bajo el suelo y

@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter_scene/noise.dart';
 import 'package:vector_math/vector_math.dart';
 
+import '../../planet/domain/terrain_lod.dart' show cubeFaces;
 import 'voxel_grid.dart';
 
 /// Las cuevas v2 (`cuevas_v2.md` §3): queso, espagueti y fideos como un
@@ -276,6 +277,10 @@ class CaveField {
   /// alta quedaría colgando sobre el hueco de la baja).
   static const damWidth = 1.5;
 
+  /// Hasta dónde, fuera del dique, el aire se recorta a la distancia a él
+  /// (u): más allá el hueco del ruido casi nunca pasa de esto.
+  static const damReach = 6.0;
+
   late final int _aquifers = (math.pi / 2 * sea / aquiferCell).round();
 
   /// El nivel de la celda (i, j) de la cara [face] (un radio), o −∞.
@@ -295,7 +300,7 @@ class CaveField {
   }
 
   double _qx = double.nan, _qy = 0, _qz = 0;
-  double _qLevel = 0, _qDam = 0;
+  double _qLevel = 0, _qDam = 0, _qEdge = 0;
 
   /// El nivel y el dique de la dirección de (x, y, z) (el último se
   /// recuerda: al mallar se pregunta capa por capa en la misma columna).
@@ -318,18 +323,51 @@ class CaveField {
     var dam = double.negativeInfinity;
     // El borde de la celda, en u (aproximado: la celda mide ~aquiferCell).
     final du = (cu - i) * aquiferCell, dv = (cv - j) * aquiferCell;
-    void side(bool near, int ni, int nj) {
-      if (!near) return;
-      final other = _levelOf(f.face, ni, nj);
-      if (other != level) dam = math.max(dam, math.max(other, level));
+    // La celda vecina, por la dirección 3D a una celda de distancia: en la
+    // arista del cubo cae en la otra cara (antes se pedía un índice fuera
+    // de la cara, un nivel inventado, y el dique quedaba de un solo lado:
+    // una pared de grosor cero que la cámara y el mallado no veían).
+    final step = 2.0 / _aquifers;
+    final face = cubeFaces[f.face];
+    // Lo que falta para salir de la franja del dique (u): la roca crece
+    // desde 0 en su orilla, sin saltos (una pared que aparecía de golpe la
+    // cámara la cruzaba al pasar paralela, `cuevas_v2.md` §7).
+    var edge = double.negativeInfinity;
+    void side(double into, int si, int sj) {
+      // Hasta [damReach] afuera de la franja: ahí el aire se recorta a la
+      // distancia a la pared (unión continua, sin escalón en la orilla).
+      if (into <= -damReach) return;
+      final ni = i + si, nj = j + sj;
+      if (ni >= 0 && nj >= 0 && ni < _aquifers && nj < _aquifers) {
+        final other = _levelOf(f.face, ni, nj);
+        if (other != level) {
+          dam = math.max(dam, math.max(other, level));
+          edge = math.max(edge, into);
+        }
+        return;
+      }
+      final su = si.toDouble(), sv = sj.toDouble();
+      final n = Vector3(
+        face.n.x + (f.u + su * step) * face.a.x + (f.v + sv * step) * face.b.x,
+        face.n.y + (f.u + su * step) * face.a.y + (f.v + sv * step) * face.b.y,
+        face.n.z + (f.u + su * step) * face.a.z + (f.v + sv * step) * face.b.z,
+      )..normalize();
+      final g = VoxelGrid.faceUv(n);
+      final other = _levelOf(g.face, ((g.u + 1) / 2 * _aquifers).floor(),
+          ((g.v + 1) / 2 * _aquifers).floor());
+      if (other != level) {
+        dam = math.max(dam, math.max(other, level));
+        edge = math.max(edge, into);
+      }
     }
 
-    side(du < damWidth, i - 1, j);
-    side(aquiferCell - du < damWidth, i + 1, j);
-    side(dv < damWidth, i, j - 1);
-    side(aquiferCell - dv < damWidth, i, j + 1);
+    side(damWidth - du, -1, 0);
+    side(damWidth - (aquiferCell - du), 1, 0);
+    side(damWidth - dv, 0, -1);
+    side(damWidth - (aquiferCell - dv), 0, 1);
     _qLevel = level;
     _qDam = dam;
+    _qEdge = edge;
   }
 
   /// El nivel del agua en la dirección de (x, y, z) (un radio; −∞ sin
@@ -346,9 +384,13 @@ class CaveField {
   double dammed(double air, double x, double y, double z, double len) {
     if (air <= 0) return air;
     _aquifer(x, y, z, len);
+    if (_qEdge == double.negativeInfinity) return air;
     final top = _qDam + 0.5;
-    if (len >= top) return air;
-    return math.min(air, len - top);
+    if (len - top >= damReach) return air;
+    // La pared como distancia con signo (> 0 adentro): por arriba o por el
+    // costado, lo que más cerca quede de salir. El aire nunca pasa de lo
+    // que falta para llegar a ella.
+    return math.min(air, -math.min(top - len, _qEdge));
   }
 
   /// El vértice del medio y los 3 pesos del B-spline cuadrático en [f] (en

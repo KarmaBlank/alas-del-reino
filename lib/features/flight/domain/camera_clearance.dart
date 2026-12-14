@@ -32,17 +32,25 @@ abstract final class CameraClearance {
   /// bisección, y deja [margin] del brazo antes. Con [reach] el resultado
   /// saltaba de a 1/8 del brazo y, en un hoyo (el suelo detrás del
   /// viajero), la cámara temblaba de un salto al otro cada cuadro.
+  ///
+  /// [maxStep] (u): si se da, más muestras para que ninguna quede a más
+  /// de eso de la otra (bajo tierra una pared fina de cueva cabía entre
+  /// dos de las 8, `cuevas_v2.md` §7).
   static double reachFine(
     Vector3 pivot,
     Vector3 eye,
     bool Function(Vector3 p) blocked, {
     double margin = 0.5 / samples,
+    double? maxStep,
   }) {
     final arm = eye - pivot;
-    for (var i = 1; i <= samples; i++) {
-      final k = i / samples;
+    final n = maxStep == null
+        ? samples
+        : math.max(samples, (arm.length / maxStep).ceil());
+    for (var i = 1; i <= n; i++) {
+      final k = i / n;
       if (!blocked(pivot + arm * k)) continue;
-      var free = (i - 1) / samples, hit = k;
+      var free = (i - 1) / n, hit = k;
       for (var n = 0; n < 8; n++) {
         final m = (free + hit) / 2;
         if (blocked(pivot + arm * m)) {

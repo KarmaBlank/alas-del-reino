@@ -284,6 +284,11 @@ class WorldGame {
   /// 1 a más de 14 u bajo él. Lo pone el pico; con él la neblina se vuelve
   /// oscura y cierra la vista donde terminan las secciones cargadas.
   double deepCave = 0;
+
+  /// Si el viajero va bajo tierra (lo pone el pico): la cámara de 3.ª no
+  /// se sube al suelo de afuera y la frena la densidad de la cueva
+  /// (`cuevas_v2.md` §7).
+  bool Function()? cameraBuried;
   double _deep = 0;
 
   /// El color de esa neblina (y de la cáscara que tapa el cielo).
@@ -2957,7 +2962,9 @@ class WorldGame {
 
     _followCamera = FollowCamera(world: _world, far: 4000)
       // El caparazón de un titán tapa (`colosales.md` §9.1).
-      ..solidAt = (p) => _world.cameraSolid(p);
+      ..solidAt = ((p) => _world.cameraSolid(p))
+      // Bajo tierra la frena la cueva, no el suelo de afuera.
+      ..buried = () => cameraBuried?.call() ?? false;
     scene.add(_followCamera.node);
   }
 }
