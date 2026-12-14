@@ -15,6 +15,26 @@ principal: cada vez que una sesión termina algo, se actualiza aquí.
 - El dueño prueba cuando algo está listo y manda sus notas a la sesión
   principal. Ella las reparte.
 
+## Para el dueño (2026-12-14): v0.5.3 publicada
+
+Rendimiento medido en release a 1080p en pantalla completa (RTX 5070):
+`--medir` con cuadro típico de 16,7 ms, p95 17,7–18,8 ms, 0 % de cuadros
+salteados y 60 presentados/s. Caverna a 60 FPS; superficie junto a
+bocas y barrancos a ~60 FPS (p95 ~21 ms).
+
+Pendiente, en este orden:
+1. **Look de las cuevas** (rama `boca-look`, b07cc90, sin mezclar): la
+   boca grande todavía se lee como un caño o remolino, con un tinte azul
+   y bandas concéntricas que vienen de la luz. El remolino de vetas ya
+   tiene arreglo en esa rama. Falta dirección de arte: roca estilo
+   Raygeas, cálida y facetada.
+2. Rendimiento fino: superficie junto a bocas con p95 ~21 ms y caverna
+   ~19,5 ms (meta 17,5 / 20). Se puede volver a juntar solo los parches
+   de terreno lejanos (~0,5 ms).
+3. Cola anterior: voladoras-pesadas (c19d517, patas quietas en el aire,
+   sin revisar), árboles y rocas Raygeas, sombras de nubes, montañas v2,
+   caza, minería y construcción, casa, titanes.
+
 ## Para el dueño (2026-12-11): v0.5.0 publicada
 
 Instalador `AlasDelReino-Setup-0.5.0.exe` en
