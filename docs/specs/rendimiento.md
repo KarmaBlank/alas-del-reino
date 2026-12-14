@@ -118,6 +118,43 @@ sumarse las bocas de cueva en vuelo). Lo paga el primero que pregunta:
 `recursos`, `escenario:cortes` o `escenario:bayas`. Lo arregla
 Recursos.
 
+### 4.5 Ronda 2: menos dibujos (2026-12-14)
+
+El tick ya es chico, así que lo que sostiene el p95 es el render en CPU.
+En Windows (GLES) cada dibujo cuesta ~25–30 µs del hilo principal por
+pase, y un mismo objeto se dibuja hasta en 5 pases (sombras por cascada,
+profundidad, escena, reflejo).
+
+**Terreno en parches de 4³.** Antes cada parche dibujado juntaba 4² del
+árbol (`mergeLevels = 2`); ahora junta 4³.
+- Es la misma malla con un cuarto de dibujos: de ~75 parches a ~12.
+- Las mallas pasan a 257² vértices, con índices de 32 bits.
+- La reserva de parches guardados se achica igual (700 → 175, de a 10),
+  para no gastar 4× memoria.
+- Medido con `--medir` a 1080p (base `m27` de main):
+
+  | | p95 | p99 | máx. | low1 |
+  |---|---|---|---|---|
+  | base (m27) | 20,3 | 24,9 | 73 | 33,1 |
+  | parches de 4³, corrida 1 | 19,8 | 24,3 | 54 | 36,9 |
+  | parches de 4³, corrida 2 | 18,3 | 23,3 | 30,9 | 39,3 |
+
+**Probado y descartado.**
+- Sin recorte por instancia en el nivel 1 de la escenografía, para
+  usar el búfer guardado en la GPU: p95 25,9. Entran dibujos que antes
+  se recortaban enteros (622 → 714) y la GPU trabaja más.
+- 3 cascadas en vez de 4: el pase de sombras no baja (2,3 → 2,4 ms).
+
+**Pausas «fuera».** Los cuadros lentos con `fuera` grande y render
+≈ 1 ms son cuadros que el motor *paced*: la GPU iba 2 cuadros
+atrasada y se mostró la imagen anterior. No son GC:
+- el GC del grupo de isolates da ~4.200 scavenges de ~2 ms en 156 s
+  (los `compute` comparten el heap con el hilo principal);
+- las recolecciones en tiempo ocioso son de 8–14 ms;
+- ninguna llega a 30 ms.
+No se compilan shaders después de la carga (`PendingProgram::Compile`
+solo al inicio).
+
 ## 5. Modelo de la GPU (`gpu_model.dart`)
 
 Flutter GPU no da consultas de tiempo de la GPU; se estima:

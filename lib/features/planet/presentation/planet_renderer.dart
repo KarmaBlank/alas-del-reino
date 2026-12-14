@@ -33,12 +33,13 @@ class TerrainRenderer {
         maxElevation: config.maxElevation,
       );
 
-  /// Cada parche dibujado junta 4 del árbol original (`rendimiento.md`
-  /// §7): un nivel menos y el doble de resolución dan la misma malla, con
-  /// un cuarto de draw calls. Cada parche se dibujaba 4 veces por cuadro
-  /// (sombras, profundidad, escena, reflejo) y armar esos ~800 draws en
-  /// Dart era el cuello de botella de la CPU.
-  static const mergeLevels = 2;
+  /// Cada parche dibujado junta 4^[mergeLevels] del árbol original
+  /// (`rendimiento.md` §7 y §4.5): cada nivel menos con el doble de
+  /// resolución da la misma malla con un cuarto de draw calls. Cada
+  /// parche se dibuja hasta 5 veces por cuadro (sombras, profundidad,
+  /// escena, reflejo) y en Windows (GLES) cada dibujo cuesta CPU del hilo
+  /// principal. Con 3 (antes 2) se ven ~12 parches en vez de ~75.
+  static const mergeLevels = 3;
 
   static Future<TerrainRenderer> create(PlanetConfig config) async {
     final material = await loadFmatMaterial('assets/materials/terrain.fmat');
@@ -132,11 +133,11 @@ class TerrainRenderer {
   /// era un tope de 500 en total, pero solo lo visible ya son ~800: cada
   /// revisión tiraba los ~400 de reserva de golpe (tirón de ~50 ms) y al
   /// dar la vuelta había que rehacerlos todos.
-  static const _maxSpare = 700;
+  static const _maxSpare = 700 >> (2 * (mergeLevels - 2));
 
   /// Cuántos se sueltan como mucho por revisión (5 por segundo): de a
   /// poco, sin tirones.
-  static const _evictStep = 40;
+  static const _evictStep = 40 >> (2 * (mergeLevels - 2));
   static const _batch = mergeLevels >= 2 ? 2 : 24 >> (2 * mergeLevels);
 
   /// Prepara el terreno visto desde [camera] y espera a tenerlo completo.
