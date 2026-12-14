@@ -22,6 +22,9 @@ const _kinds = [
   AnimalKind.boar,
 ];
 
+/// Aves de corral (paso (d)).
+const _birds = [AnimalKind.hen, AnimalKind.pheasant];
+
 CreatureBody _body(AnimalKind k) => CreatureBody(
   CreatureGenome(FaunaSpecies.of(k)!, FaunaSpecies.meshSeed),
   position: Vector3.zero(),
@@ -66,9 +69,53 @@ void main() {
     });
   });
 
+  group('Aves de corral', () {
+    test('bípedas, pata de ave de tres huesos y el lomo a su altura', () {
+      for (final k in _birds) {
+        final b = _body(k);
+        for (var i = 0; i < 120; i++) {
+          b.step(1 / 60);
+        }
+        expect(b.genome.species.plan, BodyPlan.biped, reason: k.name);
+        expect(b.taloned, isTrue, reason: k.name);
+        expect(b.feet.length, 2, reason: k.name);
+        expect(
+          b.joints.where((j) => j.kind == JointKind.cannon).length,
+          2,
+          reason: k.name,
+        );
+        final at = b.legAnchors.first.round();
+        final top = b.spine.point(at).y + b.spine.radii[at];
+        expect(
+          top,
+          closeTo(FaunaSpecies.withers(k), FaunaSpecies.withers(k) * 0.2),
+          reason: k.name,
+        );
+        // El cuello sube: la cabeza más alta que el lomo.
+        expect(b.neckLift, greaterThan(0), reason: k.name);
+      }
+    });
+
+    test('al caminar alterna los pies: nunca los dos en el aire', () {
+      for (final k in _birds) {
+        final b = _body(k);
+        final g = b.genome;
+        var both = 0, steps = 0;
+        for (var i = 0; i < 600; i++) {
+          b.desiredVelocity.setValues(0, 0, 0.5 * g.legLength);
+          b.step(1 / 60);
+          if (i < 60) continue;
+          if (b.feet.every((f) => f.swinging)) both++;
+          steps++;
+        }
+        expect(both / steps, lessThan(0.05), reason: k.name);
+      }
+    });
+  });
+
   group('Marchas', () {
     test('los pies apoyados no patinan', () {
-      for (final k in _kinds) {
+      for (final k in [..._kinds, ..._birds]) {
         final b = _body(k);
         final g = b.genome;
         // Paso, trote y galope: en largos de pata por segundo (leg_ik).

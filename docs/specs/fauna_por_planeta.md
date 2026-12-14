@@ -413,6 +413,31 @@ criaturas en negro; la foto de lado va a la altura del lomo):
   - El p95 no sube: los cuadros quedan en el vsync (16,7 ms).
   - Instanciar los lejanos no hace falta por ahora.
 
+**(d) Aves de corral** (gallina y faisán) sobre el mismo cuerpo:
+- `FootStyle.talon`: bípeda con la pata de tres huesos de los de pezuña.
+  - El muslo y la pierna llevan plumas.
+  - La caña es amarilla y escamosa y termina en cuatro dedos: tres
+    adelante, abiertos, y uno atrás.
+- **Cuerpo:** las caderas van en el centro de masa. Lo de adelante sube
+  con el cuello (`neckLift`, como en los de pezuña): el cuerpo se
+  inclina y la cabeza queda sobre el pecho.
+- **Cabeza:** pico en lugar de hocico.
+  - La gallina tiene cresta de tres lóbulos y barbilla roja
+    (`SpeciesDef.comb`).
+  - El faisán tiene la cabeza y el cuello oscuros.
+- **Plumas** (`_Cover.feathers`): el cuerpo es liso, con las alas
+  plegadas como un óvalo chato a cada lado.
+  - Cola de abanico (`TailTip.fan`): siete plumas planas que salen del
+    final del lomo.
+  - Si la cola es corta (gallina), se para; si es larga (faisán), sigue
+    el lomo.
+- **Altura del lomo:** gallina 0,085 u, faisán 0,075 u.
+- **Pruebas:**
+  - dos patas con caña;
+  - el lomo a ±20 % de su altura;
+  - los pies apoyados no patinan;
+  - al caminar nunca están los dos pies en el aire.
+
 ## 7. Titanes por planeta
 
 - Se generan con el mismo generador de §6, en escala titán, con 4 a 6

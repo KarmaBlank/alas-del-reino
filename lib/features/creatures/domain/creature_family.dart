@@ -47,7 +47,9 @@ enum MountKind { none, air, land, water, amphibious }
 
 enum GroupStyle { solitary, pair, pack, school }
 
-enum TailTip { plain, lantern, tuft, fin }
+/// [fan]: abanico de plumas (alto y corto en la gallina, largo en el
+/// faisán).
+enum TailTip { plain, lantern, tuft, fin, fan }
 
 /// [flop]: caídas hacia adelante, sobre los ojos (cerdo).
 enum EarStyle { none, pointed, round, droopy, flop }
@@ -61,7 +63,9 @@ enum SnoutTip { plain, disc }
 
 /// El pie (`fauna_por_planeta.md` §6, F3a): almohadilla con dedos, o
 /// pezuña con la pata de tres huesos (muslo, pierna con corvejón y caña).
-enum FootStyle { paw, hoof }
+/// [talon]: ave de corral (gallina, faisán): bípeda, pata de tres huesos
+/// con la caña escamosa y cuatro dedos, pico y plumas.
+enum FootStyle { paw, hoof, talon }
 
 /// Patrón de la piel; los dos últimos son motivos de cultura (§2.4).
 enum SkinPattern { gradient, stripes, spots, rings, shrineMarks, zigzagBands }
@@ -167,6 +171,7 @@ class SpeciesDef {
     this.snoutTip = SnoutTip.plain,
     this.tusks = false,
     this.hump,
+    this.comb = false,
   });
 
   /// Número fijo del Códice (#001–#151).
@@ -241,6 +246,9 @@ class SpeciesDef {
 
   /// Giba en la cruz (0–1); null: sale de la pesadez (`BodyFit`).
   final double? hump;
+
+  /// Cresta y barbilla rojas (gallina).
+  final bool comb;
 
   bool get rideable => mount != MountKind.none;
   bool get aquatic =>

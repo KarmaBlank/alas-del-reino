@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 
+import 'package:vector_math/vector_math.dart';
+
 import '../../creatures/domain/creature_family.dart';
 import '../../creatures/domain/creature_genome.dart';
 import '../../creatures/domain/body/creature_body.dart';
@@ -22,7 +24,7 @@ abstract final class FaunaSpecies {
   static const meshSeed = 1;
 
   /// La especie del cuerpo de [kind], o null si ese animal sigue con el
-  /// dibujo simple (cangrejo, conejo; las aves van en el paso (d)).
+  /// dibujo simple (cangrejo, conejo).
   static SpeciesDef? of(AnimalKind kind) => _cache[kind] ??= _make(kind);
 
   static final Map<AnimalKind, SpeciesDef?> _cache = {};
@@ -35,6 +37,9 @@ abstract final class FaunaSpecies {
     AnimalKind.goat => 0.2,
     AnimalKind.pig => 0.22,
     AnimalKind.boar => 0.25,
+    // Aves: el lomo (gallina ~30 cm, faisán ~25 cm).
+    AnimalKind.hen => 0.085,
+    AnimalKind.pheasant => 0.075,
     _ => 0,
   };
 
@@ -47,10 +52,24 @@ abstract final class FaunaSpecies {
     for (final r in probe.spineRadii()) {
       chest = math.max(chest, r);
     }
-    final stand = base.foot == FootStyle.hoof ? CreatureBody.hoofStand : 0.85;
+    final stand = base.foot == FootStyle.paw ? 0.85 : CreatureBody.hoofStand;
     final at1 = probe.legLength * stand + chest;
     final size = withers(kind) / at1;
-    return _shape(kind, size: size);
+    final first = _shape(kind, size: size);
+    if (first == null || first.foot != FootStyle.talon) return first;
+    // Ave: el pecho sube con el cuello y la cadera queda al centro; la
+    // estimación no alcanza. Se mide el cuerpo asentado y se corrige.
+    final b = CreatureBody(
+      CreatureGenome(first, meshSeed),
+      position: Vector3.zero(),
+    );
+    for (var i = 0; i < 60; i++) {
+      b.step(1 / 60);
+    }
+    final at = b.legAnchors.first.round();
+    final top = b.spine.point(at).y + b.spine.radii[at];
+    if (top <= 0) return first;
+    return _shape(kind, size: size * withers(kind) / top);
   }
 
   static SpeciesDef? _shape(AnimalKind kind, {double size = 1}) {
@@ -73,11 +92,13 @@ abstract final class FaunaSpecies {
       bool tusks = false,
       double? hump,
       ManeStyle mane = ManeStyle.none,
+      bool bird = false,
+      bool comb = false,
     }) => SpeciesDef(
       number: firstNumber + i,
       name: name,
       family: CreatureFamilyId.moss,
-      plan: BodyPlan.quadruped,
+      plan: bird ? BodyPlan.biped : BodyPlan.quadruped,
       elements: const [CreatureElement.earth],
       minSize: size,
       maxSize: size,
@@ -93,7 +114,8 @@ abstract final class FaunaSpecies {
       snout: snout,
       ears: ears,
       horns: horns,
-      foot: FootStyle.hoof,
+      foot: bird ? FootStyle.talon : FootStyle.hoof,
+      comb: comb,
       coat: coat,
       snoutTip: snoutTip,
       tusks: tusks,
@@ -185,6 +207,37 @@ abstract final class FaunaSpecies {
         tusks: true,
         hump: 0.8,
         colors: (0x5b4636, 0x7a6352, 0x2e241c),
+      ),
+      // Aves de corral (paso (d)): bípedas, pico, alas plegadas y cola de
+      // abanico; el cuerpo se inclina hacia adelante y el cuello sube.
+      AnimalKind.hen => hoof(
+        'Gallina',
+        bird: true,
+        comb: true,
+        profile: const [0.36, 0.9, 0.85, 0.5],
+        bodyLength: 1.25,
+        legs: 0.9,
+        neck: 0.35,
+        snout: 0,
+        thickness: 0.06,
+        tail: 0.55,
+        tip: TailTip.fan,
+        ears: EarStyle.none,
+        colors: (0xf2ece0, 0xfaf6ee, 0xc9893a),
+      ),
+      AnimalKind.pheasant => hoof(
+        'Faisán',
+        bird: true,
+        profile: const [0.34, 0.85, 0.75, 0.4],
+        bodyLength: 1.3,
+        legs: 0.85,
+        neck: 0.38,
+        snout: 0,
+        thickness: 0.05,
+        tail: 2.0,
+        tip: TailTip.fan,
+        ears: EarStyle.none,
+        colors: (0xb4552f, 0xd9a070, 0x2f6b55),
       ),
       _ => null,
     };

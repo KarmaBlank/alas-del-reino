@@ -45,6 +45,7 @@ class FaunaPhoto {
     Animals.boar,
     Animals.hen,
     Animals.rabbit,
+    Animals.pheasant,
   ];
 
   double _clock = 0, _at = 0;

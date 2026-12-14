@@ -89,7 +89,7 @@ class CreatureBody {
     // Los de pezuña, de pie con las patas casi rectas, en columna
     // (`fauna_por_planeta.md` §6).
     _standHeight = _legged
-        ? genome.legLength * (hoofed ? hoofStand : 0.85)
+        ? genome.legLength * (threeBone ? hoofStand : 0.85)
         : radii[n ~/ 2];
     final head = pos0 + up * (_standHeight + radii[0] * 0.5);
     spine.layOut(head, -fwd);
@@ -178,7 +178,7 @@ class CreatureBody {
         joints.add(JointDef(JointKind.thigh, chain: l, side: side));
         joints.add(JointDef(JointKind.shin, chain: l, side: side));
         // La pata de pezuña suma la caña (`fauna_por_planeta.md` §6).
-        if (hoofed) {
+        if (threeBone) {
           joints.add(JointDef(JointKind.cannon, chain: l, side: side));
         }
       }
@@ -250,6 +250,12 @@ class CreatureBody {
   /// Si las patas son de pezuña (tres huesos, `fauna_por_planeta.md` §6).
   bool get hoofed => genome.species.foot == FootStyle.hoof;
 
+  /// Ave de corral (gallina, faisán): bípeda con pata de ave.
+  bool get taloned => genome.species.foot == FootStyle.talon;
+
+  /// Pata de tres huesos (muslo, pierna, caña): pezuña y ave.
+  bool get threeBone => hoofed || taloned;
+
   /// Altura del lomo de pie de los de pezuña, en largos de pata: la cadera
   /// al corvejón queda al 95 % de muslo + pierna.
   static const hoofStand = 0.97;
@@ -273,11 +279,13 @@ class CreatureBody {
   /// pezuña (`fauna_por_planeta.md` §6): el cuello sale en arco de la
   /// cruz, a 0,35 + 0,9 × cuello rad de la horizontal. 0 en los demás.
   late final double neckLift = () {
-    if (!hoofed || _hipAt.isEmpty) return 0.0;
+    if (!threeBone || _hipAt.isEmpty) return 0.0;
     final len = genome.spineLength;
     final n = spine.count;
     final run = _hipAt.first / math.max(1, n - 1) * len;
-    final a = 0.35 + 0.9 * genome.species.neckLength.clamp(0.0, 0.6);
+    final neck = genome.species.neckLength.clamp(0.0, 0.6);
+    // El ave levanta el pecho con el cuello: menos ángulo, o queda parada.
+    final a = taloned ? 0.1 + 0.5 * neck : 0.35 + 0.9 * neck;
     return run * math.sin(a);
   }();
 
@@ -2002,13 +2010,13 @@ class CreatureBody {
     for (var l = 0; l < feet.length; l++) {
       final hip = _hip(l, up, _forward, _sHip);
       final hoof = feet[l].position;
-      final (su, sl, sc) = legShares(hoofed);
+      final (su, sl, sc) = legShares(threeBone);
       final upper = genome.legLength * su, lower = genome.legLength * sl;
       // La caña: casi vertical apoyada y plegada hacia atrás al levantar
       // el pie (la pezuña se da vuelta). El resto (dos huesos) va de la
       // cadera al corvejón.
       final Vector3 foot;
-      if (hoofed) {
+      if (threeBone) {
         final a = cannonAngle(feet[l].swingProgress);
         foot = _sHock
           ..setFrom(hoof)
@@ -2044,7 +2052,7 @@ class CreatureBody {
       if (kh < minK) knee.addScaled(up, minK - kh);
       _boneFrame(out, j++, hip, knee, _forward);
       _boneFrame(out, j++, knee, foot, _forward);
-      if (hoofed) _boneFrame(out, j++, foot, hoof, _forward);
+      if (threeBone) _boneFrame(out, j++, foot, hoof, _forward);
     }
 
     // Alas de manta: ola de adelante hacia atrás (§4.4).

@@ -201,6 +201,7 @@ class CreatureMesh {
         _Cover.shell,
       // Caparazón (§16.3): tortugas, escarabajos, armadillos, kappas.
       _ when sp.shell => _Cover.shell,
+      _ when sp.foot == FootStyle.talon => _Cover.feathers,
       BodyPlan.biped => _Cover.leaves,
       _ => _Cover.fur,
     };
@@ -248,6 +249,9 @@ class CreatureMesh {
         // mejor que las lascas (`fauna_por_planeta.md` §6).
         case _Cover.fur when body.hoofed:
           break;
+        // Plumas: el cuerpo liso, las alas plegadas encima.
+        case _Cover.feathers:
+          _foldedWings(n);
         case _Cover.fur:
           _furOn(rings, length: 0.5, tip: _mixC(_base, _white, 0.22));
         case _Cover.leaves:
@@ -776,7 +780,7 @@ class CreatureMesh {
   /// Color de piel por vértice: degradé suave lomo → flancos → vientre,
   /// el lomo un poco más oscuro y el patrón de la especie (§2.3).
   Vector3 _skinV(double s, double up, double around) {
-    if (body.hoofed) return _zoneV(s, up, around);
+    if (body.threeBone) return _zoneV(s, up, around);
     final belly = ((0.25 - up) / 0.7).clamp(0.0, 1.0);
     final soft = belly * belly * (3 - 2 * belly);
     var c = _mixC(_base, _belly, soft);
@@ -794,6 +798,8 @@ class CreatureMesh {
   Vector3 _zoneV(double s, double up, double around) {
     // La lana es de un tono (el claro); la cara, oscura.
     if (_wool) return s < 0.06 ? _marks : _mixC(_base, _belly, 0.3);
+    // Faisán (ave sin cresta): la cabeza y el cuello oscuros.
+    if (body.taloned && !genome.species.comb && s < 0.16) return _marks;
     // Jabalí: la línea del lomo oscura (en vez de crin de láminas).
     if (genome.species.tusks && up > 0.8 && s > 0.1) return _mixC(_base, _dark, 0.5);
     Vector3 c;
@@ -1047,6 +1053,7 @@ class CreatureMesh {
     // Herbívoro de pezuña: cráneo más chico y hocico largo, cuadrado y
     // que baja (`fauna_por_planeta.md` §6).
     final graze = body.hoofed;
+    final bird = body.taloned;
     final skullR = graze
         ? Vector3(r * 0.74, r * 0.8, r * 0.95)
         : Vector3(r * 0.92, r * 0.86, r * 1.0);
@@ -1095,113 +1102,117 @@ class CreatureMesh {
       final c = _skinV(0.0, math.cos(k / sides * 2 * math.pi), 0);
       return graze ? _mixC(c, _dark, 0.3) : c;
     }
-    final steps = reduced ? 1 : 3;
-    var prev = ring(0);
-    for (var q = 1; q <= steps; q++) {
-      final next = ring(q / steps);
-      final axis = _local(j, 0, -r * 0.1, zAt((q - 0.5) / steps));
+    if (bird) {
+      _beak(j, r, place, skullC, skullR);
+    } else {
+      final steps = reduced ? 1 : 3;
+      var prev = ring(0);
+      for (var q = 1; q <= steps; q++) {
+        final next = ring(q / steps);
+        final axis = _local(j, 0, -r * 0.1, zAt((q - 0.5) / steps));
+        for (var k = 0; k < sides; k++) {
+          final k1 = (k + 1) % sides;
+          final out = (prev[k] + prev[k1] + next[k] + next[k1]) * 0.25 - axis;
+          _triFacing(
+            prev[k],
+            prev[k1],
+            next[k1],
+            snoutCol(k),
+            snoutCol(k1),
+            snoutCol(k1),
+            j,
+            out,
+          );
+          _triFacing(
+            prev[k],
+            next[k1],
+            next[k],
+            snoutCol(k),
+            snoutCol(k1),
+            snoutCol(k),
+            j,
+            out,
+          );
+        }
+        prev = next;
+      }
+      final tipZ = zAt(1);
+      final tip = _local(j, 0, -r * 0.15, tipZ + r * 0.06);
+      final behind = _local(j, 0, -r * 0.15, tipZ - r * 0.2);
       for (var k = 0; k < sides; k++) {
         final k1 = (k + 1) % sides;
-        final out = (prev[k] + prev[k1] + next[k] + next[k1]) * 0.25 - axis;
         _triFacing(
           prev[k],
           prev[k1],
-          next[k1],
+          tip,
           snoutCol(k),
           snoutCol(k1),
-          snoutCol(k1),
+          _belly,
           j,
-          out,
-        );
-        _triFacing(
-          prev[k],
-          next[k1],
-          next[k],
-          snoutCol(k),
-          snoutCol(k1),
-          snoutCol(k),
-          j,
-          out,
+          (prev[k] + prev[k1] + tip) / 3 - behind,
         );
       }
-      prev = next;
-    }
-    final tipZ = zAt(1);
-    final tip = _local(j, 0, -r * 0.15, tipZ + r * 0.06);
-    final behind = _local(j, 0, -r * 0.15, tipZ - r * 0.2);
-    for (var k = 0; k < sides; k++) {
-      final k1 = (k + 1) % sides;
-      _triFacing(
-        prev[k],
-        prev[k1],
-        tip,
-        snoutCol(k),
-        snoutCol(k1),
-        _belly,
-        j,
-        (prev[k] + prev[k1] + tip) / 3 - behind,
-      );
-    }
-    if (sp.snoutTip == SnoutTip.disc) {
-      // Disco chato del cerdo (§6): un tronco corto y ancho, rosado, con
-      // la cara de adelante plana.
-      final rr = r * 0.34;
-      final y0 = -r * 0.42;
-      _frustum(
-        _local(j, 0, y0, tipZ - r * 0.1),
-        _local(j, 0, y0, tipZ + r * 0.06),
-        rr * 0.9,
-        rr,
-        _mixC(_belly, Vector3(0.9, 0.55, 0.55), 0.4),
-        j,
-      );
-    }
-    if (sp.tusks) {
-      // Colmillos: salen de la boca y se curvan hacia arriba y atrás.
-      final ivory = _mixC(_white, _base, 0.15);
-      for (final side in [-1.0, 1.0]) {
-        _thinTube(
-          [
-            _local(j, side * r * 0.3, -r * 0.5, tipZ - r * 0.35),
-            _local(j, side * r * 0.42, -r * 0.2, tipZ - r * 0.25),
-            _local(j, side * r * 0.45, r * 0.05, tipZ - r * 0.4),
-          ],
-          [r * 0.07, r * 0.05, r * 0.015],
+      if (sp.snoutTip == SnoutTip.disc) {
+        // Disco chato del cerdo (§6): un tronco corto y ancho, rosado, con
+        // la cara de adelante plana.
+        final rr = r * 0.34;
+        final y0 = -r * 0.42;
+        _frustum(
+          _local(j, 0, y0, tipZ - r * 0.1),
+          _local(j, 0, y0, tipZ + r * 0.06),
+          rr * 0.9,
+          rr,
+          _mixC(_belly, Vector3(0.9, 0.55, 0.55), 0.4),
           j,
-          ivory,
-          _white,
         );
       }
-    }
-    // Nariz: una almohadilla oscura con un brillo arriba.
-    final noseCol = _mixC(_dark, _base, 0.15);
-    if (sp.snoutTip != SnoutTip.disc) {
-      _ellipsoid(
-        Vector3(0, -r * 0.06, tipZ),
-        Vector3(r * 0.17, r * 0.11, r * 0.1),
-        (d) => _mixC(noseCol, _white, d.y > 0.6 && d.z > 0.2 ? 0.25 : 0),
-        j,
-        place: place,
-        segs: reduced ? 4 : 6,
-        rows: reduced ? 2 : 4,
-      );
-    }
-    if (!reduced) {
-      // Boca: una línea oscura a cada lado, de la nariz a la mejilla.
-      for (final side in [-1.0, 1.0]) {
-        final a = _local(j, side * r * 0.12, -r * 0.3, tipZ - r * 0.05);
-        final b = _local(j, side * r * 0.47, -r * 0.33, r * 0.75);
-        final c = _local(j, side * r * 0.47, -r * 0.26, r * 0.78);
-        _triFacing(
-          a,
-          b,
-          c,
-          noseCol,
-          noseCol,
-          noseCol,
+      if (sp.tusks) {
+        // Colmillos: salen de la boca y se curvan hacia arriba y atrás.
+        final ivory = _mixC(_white, _base, 0.15);
+        for (final side in [-1.0, 1.0]) {
+          _thinTube(
+            [
+              _local(j, side * r * 0.3, -r * 0.5, tipZ - r * 0.35),
+              _local(j, side * r * 0.42, -r * 0.2, tipZ - r * 0.25),
+              _local(j, side * r * 0.45, r * 0.05, tipZ - r * 0.4),
+            ],
+            [r * 0.07, r * 0.05, r * 0.015],
+            j,
+            ivory,
+            _white,
+          );
+        }
+      }
+      // Nariz: una almohadilla oscura con un brillo arriba.
+      final noseCol = _mixC(_dark, _base, 0.15);
+      if (sp.snoutTip != SnoutTip.disc) {
+        _ellipsoid(
+          Vector3(0, -r * 0.06, tipZ),
+          Vector3(r * 0.17, r * 0.11, r * 0.1),
+          (d) => _mixC(noseCol, _white, d.y > 0.6 && d.z > 0.2 ? 0.25 : 0),
           j,
-          _local(j, side, -0.2, 0.3) - _framePos(j),
+          place: place,
+          segs: reduced ? 4 : 6,
+          rows: reduced ? 2 : 4,
         );
+      }
+      if (!reduced) {
+        // Boca: una línea oscura a cada lado, de la nariz a la mejilla.
+        for (final side in [-1.0, 1.0]) {
+          final a = _local(j, side * r * 0.12, -r * 0.3, tipZ - r * 0.05);
+          final b = _local(j, side * r * 0.47, -r * 0.33, r * 0.75);
+          final c = _local(j, side * r * 0.47, -r * 0.26, r * 0.78);
+          _triFacing(
+            a,
+            b,
+            c,
+            noseCol,
+            noseCol,
+            noseCol,
+            j,
+            _local(j, side, -0.2, 0.3) - _framePos(j),
+          );
+        }
       }
     }
 
@@ -1377,7 +1388,9 @@ class CreatureMesh {
 
     // Marcas que brillan (zorros de farol, guardián): una gota en la
     // frente, pegada al cráneo.
-    if (genome.palette.glow != null && sp.plan != BodyPlan.biped) {
+    if (bird) {
+      // Ave de corral: sin brillo.
+    } else if (genome.palette.glow != null && sp.plan != BodyPlan.biped) {
       final d = Vector3(0, 0.78, 0.62)..normalize();
       final p = Vector3(
         skullC.x,
@@ -1407,6 +1420,10 @@ class CreatureMesh {
           if (joints[k].kind == JointKind.tail && joints[k].chain == t) k,
       ];
       if (ids.isEmpty) continue;
+      if (sp.tailTip == TailTip.fan) {
+        _fanTail(ids, n);
+        continue;
+      }
       final rings = <_Ring>[
         _tailRing(n - 1, body.spine.radii[n - 1] * 0.55, sides, 0),
       ];
@@ -1503,7 +1520,7 @@ class CreatureMesh {
       final hip = _framePos(thigh), knee = _framePos(shin);
       final foot = body.feet[l].planted;
       final w = genome.legRadius;
-      if (body.hoofed) {
+      if (body.threeBone) {
         _hoofLeg(l, thigh, hip, knee, sock);
         continue;
       }
@@ -1565,7 +1582,10 @@ class CreatureMesh {
     final front = body.feet.length == 4 && l < 2;
     // Con lana, las patas finas y oscuras (§6).
     final upper = _wool ? _mixC(_marks, _base, 0.25) : _base;
-    final lower = _wool ? _marks : _mixC(_base, sock, 0.5);
+    // Ave: el muslo y la pierna con plumas (del color del cuerpo).
+    final lower = _wool
+        ? _marks
+        : (body.taloned ? _base : _mixC(_base, sock, 0.5));
     final kneeC = _mixC(upper, lower, 0.4);
     // Muslo: ancho arriba (el anca o la paleta), se afina a la rodilla.
     // Nunca más de la mitad del torso ahí: si no, de lado el muslo es una
@@ -1591,6 +1611,10 @@ class CreatureMesh {
     if (!reduced) _sphere(knee, w * 0.8, kneeC, shin, segs: 6, rows: 3);
     // Corvejón: un nudo marcado.
     _sphere(hock, w * 0.52, lower, cannon, segs: reduced ? 5 : 6, rows: 3);
+    if (body.taloned) {
+      _birdFoot(hock, hoof, w, cannon);
+      return;
+    }
     // Caña fina hasta el menudillo, un poco sobre la pezuña.
     final fet = hoof + Vector3(0, w * 0.75, w * 0.05);
     _limbTube(
@@ -1616,6 +1640,142 @@ class CreatureMesh {
         horn,
         cannon,
       );
+    }
+  }
+
+  /// Amarillo de pico y patas de ave.
+  static final Vector3 _horny = Vector3(0.85, 0.62, 0.22);
+
+  /// Caña escamosa fina del corvejón al suelo y cuatro dedos: tres hacia
+  /// adelante abiertos y uno atrás (`fauna_por_planeta.md` §6, (d)).
+  void _birdFoot(Vector3 hock, Vector3 foot, double w, int j) {
+    final ankle = foot + Vector3(0, w * 0.35, 0);
+    _limbTube(
+      [hock, _mixC(hock, ankle, 0.5), ankle],
+      [w * 0.36, w * 0.3, w * 0.3],
+      [_horny, _horny, _horny],
+      j,
+      j,
+    );
+    final toe = w * 5.5;
+    final dark = _mixC(_horny, _dark, 0.3);
+    for (final a in [-0.6, 0.0, 0.6, math.pi]) {
+      final len = a == math.pi ? toe * 0.5 : toe;
+      final tip =
+          ankle + Vector3(math.sin(a) * len, -w * 0.3, math.cos(a) * len);
+      _thinTube(
+        [ankle, _mixC(ankle, tip, 0.5), tip],
+        [w * 0.22, w * 0.18, w * 0.08],
+        j,
+        _horny,
+        dark,
+      );
+    }
+  }
+
+  /// Pico (y la cresta y la barbilla de la gallina) en lugar de hocico.
+  void _beak(
+    int j,
+    double r,
+    Vector3 Function(Vector3) place,
+    Vector3 skullC,
+    Vector3 skullR,
+  ) {
+    final sp = genome.species;
+    final z0 = skullC.z + skullR.z * 0.8;
+    final base = Vector3(0, -r * 0.12, z0);
+    final tip = Vector3(0, -r * 0.32, z0 + r * 0.75);
+    // Dos mitades (arriba y abajo) para que de lado se lea el pico.
+    _thinTube(
+      [place(base), place(_mixC(base, tip, 0.5)), place(tip)],
+      [r * 0.3, r * 0.17, r * 0.02],
+      j,
+      _horny,
+      _mixC(_horny, _dark, 0.35),
+    );
+    if (!sp.comb) return;
+    final red = Vector3(0.78, 0.12, 0.1);
+    // Cresta: tres lóbulos en fila sobre el cráneo.
+    for (var k = 0; k < 3; k++) {
+      final z = skullC.z + skullR.z * (0.35 - 0.35 * k);
+      final y = skullC.y + skullR.y * (0.95 + (k == 1 ? 0.15 : 0.05));
+      _ellipsoid(
+        Vector3(0, y, z),
+        Vector3(r * 0.1, r * 0.26, r * 0.2),
+        (d) => red * (0.85 + 0.15 * d.y),
+        j,
+        place: place,
+        segs: reduced ? 4 : 6,
+        rows: 3,
+      );
+    }
+    // Barbilla: cuelga bajo el pico.
+    _ellipsoid(
+      Vector3(0, -r * 0.6, z0 + r * 0.05),
+      Vector3(r * 0.12, r * 0.24, r * 0.14),
+      (d) => red * (0.8 + 0.2 * d.y),
+      j,
+      place: place,
+      segs: reduced ? 4 : 6,
+      rows: 3,
+    );
+  }
+
+  /// Alas plegadas: un óvalo chato a cada lado del cuerpo, del hombro a
+  /// la grupa, un tono más oscuro con la punta hacia atrás.
+  void _foldedWings(int n) {
+    final m = (n - 1) ~/ 2;
+    final R = body.spine.radii[m];
+    final edge = _mixC(_base, _marks, 0.55);
+    for (final side in [-1.0, 1.0]) {
+      _ellipsoid(
+        Vector3(side * R * 0.78, R * 0.12, -R * 0.2),
+        Vector3(R * 0.28, R * 0.62, R * 1.25),
+        (d) => _mixC(_base, edge, (0.5 - 0.5 * d.z).clamp(0.0, 1.0)),
+        m,
+        place: (p) => _local(m, p.x, p.y, p.z),
+        segs: 8,
+        rows: 5,
+      );
+    }
+  }
+
+  /// Cola de abanico: plumas planas que nacen del final del lomo. Corta,
+  /// se para hacia arriba (gallina); larga, sigue el lomo (faisán).
+  void _fanTail(List<int> ids, int n) {
+    final sp = genome.species;
+    final base = _framePos(n - 1);
+    // En reposo el mundo es Y arriba: atrás es el lomo, aplanado.
+    final up = Vector3(0, 1, 0);
+    final back = base - _framePos(math.max(0, n - 2));
+    back.y = 0;
+    if (back.length2 < 1e-12) back.setValues(0, 0, -1);
+    back.normalize();
+    final side = up.cross(back)..normalize();
+    final len = math.max(genome.tailLength, body.spine.radii[n - 1] * 3);
+    // Ángulo sobre el lomo: alto si la cola es corta.
+    final a = (1.4 - 0.6 * sp.tailLength).clamp(0.15, 1.2);
+    final dir = (back * math.cos(a) + up * math.sin(a))..normalize();
+    final perp = dir.cross(side)..normalize();
+    final count = reduced ? 3 : 7;
+    final spread = sp.tailLength > 0.6 ? 0.08 : 0.32;
+    final dark = _mixC(_marks, _dark, 0.2);
+    for (var k = 0; k < count; k++) {
+      final o = count == 1 ? 0.0 : k / (count - 1) * 2 - 1;
+      final l = len * (1 - 0.25 * o.abs());
+      final tip = base + dir * l + perp * (o * l * spread);
+      final mid = _mixC(base, tip, 0.55);
+      final wv = side * (l * (sp.tailLength > 0.6 ? 0.07 : 0.14));
+      final pv = perp * (l * 0.1 * (1 - o.abs() * 0.5));
+      final a1 = mid + pv, a2 = mid - pv;
+      final c0 = _mixC(_base, _marks, 0.4), c1 = _mixC(_marks, dark, 0.5);
+      final jt = ids.first;
+      for (final s in [-1.0, 1.0]) {
+        final out = side * s;
+        final off = wv * (0.04 * s);
+        _triFacing(base + off, a1 + off, tip + off, c0, c0, c1, jt, out);
+        _triFacing(base + off, tip + off, a2 + off, c0, c1, c0, jt, out);
+      }
     }
   }
 
@@ -1767,7 +1927,7 @@ class CreatureMesh {
 }
 
 /// Cómo va cubierta una criatura (`criaturas.md` §4.6).
-enum _Cover { fur, scales, shell, leaves }
+enum _Cover { fur, scales, shell, leaves, feathers }
 
 /// Un anillo de la malla: puntos, color por punto, «arriba» de cada uno
 /// (−1 vientre, 1 lomo), su articulación, centro y radio.
