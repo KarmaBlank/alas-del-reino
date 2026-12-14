@@ -350,6 +350,9 @@ class DigController {
 
   void _loadPlanet(int seed) {
     _ghosts.clear();
+    _dugAt.clear();
+    _waitBatch.clear();
+    _urgentBatches.clear();
     if (_seed != null && _dirty) _save();
     _seed = seed;
     _base = DigBase(game.flightWorld.sampler);
@@ -1065,6 +1068,7 @@ class DigController {
   void _changed(DigOp op) {
     for (final k in ops.touched(op)) {
       _chunks[k]?.mark();
+      _dugAt[k] = _clock;
     }
     _groundCache.clear();
     _desiredAt = -10;
@@ -1654,10 +1658,9 @@ class DigController {
   /// resolución, y hasta dónde vuelven a entera (u, con margen para que no
   /// salten de una a otra).
   /// Con 26–34 u, ir y venir delante de una boca re-mallaba ~870
-  /// secciones en 24 s. Con 18–28 u el barranco bajaba de 1,3 a 0,84
-  /// millones de triángulos, pero el p95 por la superficie no cambió
-  /// (26 ms, no es la GPU en esta PC) y volvían ~630 re-malladas en 24 s
-  /// (2026-12-14, r2_a/r2_b): queda en 24–40 u.
+  /// secciones en 24 s. Con 18–28 u o 16–30 u el barranco bajaba de 1,3
+  /// a ~0,85 millones de triángulos, pero volvían 530–630 re-malladas en
+  /// 24 s y el p95 por la superficie no mejoró (2026-12-14): 24–40 u.
   static const lodFar = 40.0, lodNear = 24.0;
 
   /// Cambia la resolución de las secciones de picado de las cuevas
@@ -2350,7 +2353,10 @@ class DigController {
     if (c.inBatch) _leaveBatch(key, c);
     c.natural = c.byOps &&
         _opsOf(VoxelGrid.chunkOfSection(key)).every(ops.isNatural);
-    c.mesh = (!c.byOps || c.natural) && !m.isEmpty ? m : null;
+    // Todas guardan su malla para su lote: lo picado entra cuando su trozo
+    // lleva [quietToBatch] s sin picarse (rendimiento, 2026-12-14: 104
+    // mallas sueltas volando bajo, ~25–30 µs por draw y pase en GLES).
+    c.mesh = !m.isEmpty ? m : null;
     if (m.isEmpty) {
       if (c.node != null) _fadeOut(c.node!);
       c.node = null;
@@ -2500,11 +2506,26 @@ class DigController {
     }();
   }
 
+  /// Cuándo se picó cada trozo por última vez (reloj de [_clock]).
+  final Map<int, double> _dugAt = {};
+
+  /// Lo picado que espera a que su trozo se aquiete para entrar a un lote.
+  final Set<int> _waitBatch = {};
+  double _waitBatchAt = 0;
+
+  /// Segundos sin picar un trozo para que sus secciones vayan a un lote.
+  static const quietToBatch = 4.0;
+
   void _joinBatch(int key, _Section c) {
-    if (c.inBatch || (c.byOps && !c.natural) || c.mesh == null ||
-        c.node == null) {
-      return;
+    if (c.inBatch || c.mesh == null || c.node == null) return;
+    if (c.byOps && !c.natural) {
+      final at = _dugAt[VoxelGrid.chunkOfSection(key)];
+      if (at != null && _clock - at < quietToBatch) {
+        _waitBatch.add(key);
+        return;
+      }
     }
+    _waitBatch.remove(key);
     final bk = _batchOf(key, c);
     (_batches[bk] ??= _Batch()).members.add(key);
     c.inBatch = true;
@@ -2518,20 +2539,41 @@ class DigController {
     if (b == null) return;
     b.members.remove(key);
     _dirtyBatches.add(bk);
+    final at = _dugAt[VoxelGrid.chunkOfSection(key)];
+    if (at != null && _clock - at < quietToBatch) _urgentBatches.add(bk);
   }
+
+  final Set<(int, int, int, int)> _urgentBatches = {};
 
   /// Rehace hasta [batchesPerFrame] lotes cambiados: una malla con las de
   /// sus secciones; los nodos sueltos de ellas salen de la escena.
   void _stepBatches() {
+    // Una vez por segundo, lo picado que ya se aquietó entra a su lote.
+    if (_waitBatch.isNotEmpty && _clock - _waitBatchAt > 1) {
+      _waitBatchAt = _clock;
+      for (final key in _waitBatch.toList()) {
+        final c = _secs[key];
+        if (c == null || c.node == null || _fadingIn.containsKey(c.node)) {
+          if (c == null || c.node == null) _waitBatch.remove(key);
+          continue;
+        }
+        _joinBatch(key, c);
+      }
+    }
     if (_dirtyBatches.isEmpty) return;
     final material = game.terrain?.material;
     if (material == null) return;
     var n = 0;
     final sw = Stopwatch()..start();
-    for (final bk in _dirtyBatches.toList()) {
+    // Primero los lotes de donde se acaba de picar (si no, el lote viejo
+    // tapa el hoyo nuevo unos cuadros), sin presupuesto.
+    final urgent = _urgentBatches.where(_dirtyBatches.contains).toList();
+    _urgentBatches.clear();
+    for (final bk in [...urgent, ..._dirtyBatches.where((b) => !urgent.contains(b))]) {
       // A lo sumo [batchesPerFrame], y el segundo solo si el primero costó
       // menos de 1,5 ms (los picos del cuadro venían de las mallas).
-      if (n >= batchesPerFrame || (n > 0 && sw.elapsedMicroseconds > 1500)) {
+      if (!urgent.contains(bk) &&
+          (n >= batchesPerFrame || (n > 0 && sw.elapsedMicroseconds > 1500))) {
         break;
       }
       _dirtyBatches.remove(bk);

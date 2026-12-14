@@ -598,6 +598,19 @@ Manchas de 3–12 vértices, ~4 % del volumen. El cristal brilla un poco.
     picar (`picar:trozos`…).
   - Animales: los lejanos, en su propia tanda cada 3 cuadros
     (`pesca_y_cocina.md`, ritmo por distancia).
+  - **Lotes también para lo picado**: las secciones del jugador guardan
+    su malla y entran a su lote cuando su trozo lleva `quietToBatch` 4 s
+    sin picarse; al picar salen, y su lote se rehace primero (si no, el
+    lote viejo tapa el hoyo). Volando bajo quedaban 104 mallas sueltas.
+  - **Trabajadores de larga vida** (2 isolates con puertos en vez de un
+    `compute` por trabajo): probado y quitado. Por la superficie daba lo
+    mejor (p95 25,5, p99 29,6 ms), pero la caverna empeoraba en las dos
+    corridas (p95 20 → 22–24 ms): probablemente porque las mallas vuelven
+    copiadas por el puerto y no sin copia como con `Isolate.exit`. Para
+    volver a intentarlo, con `TransferableTypedData`.
+  - **LOD**: con 16–30 u (menos triángulos, por la GPU atrasada que vio
+    Criaturas) el p95 por la superficie no mejoró y volvían ~530
+    re-malladas: queda en 24–40 u.
 
   | Medida | Antes (m27) | Después |
   |---|---|---|
