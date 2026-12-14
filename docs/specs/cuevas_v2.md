@@ -643,6 +643,10 @@ Manchas de 3–12 vértices, ~4 % del volumen. El cristal brilla un poco.
     su sombra es estática (`shadowStatic`: va al caché del motor; cada
     lote rehecho es un nodo nuevo). Las sueltas siguen dinámicas (su
     fundido cambia el material) y son pocas: lo quieto entra a su lote.
+    Censo de Criaturas en --medir: draws de sombra p95 270 → 126 (vuelo
+    bajo) y 261 → 158 (picada); cuadros sin dibujar casi igual (15 → 13 %,
+    24 → 21 %): cerca del suelo la GPU se queda corta por píxel, no por
+    draws (`rendimiento.md` §4.6.1).
     Sus lotes son de 8 × 8 columnas (4 veces menos draws); la clave del
     lote se guarda al entrar.
   - **Hundidos del terreno**: cada sección de cueva nueva cambiaba el
