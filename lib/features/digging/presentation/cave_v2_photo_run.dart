@@ -298,6 +298,7 @@ class _CaveV2PhotoRun {
         }
         if (t > wait && t - dt <= wait) {
           _lines.add('       ${s.name}: ${_sectionsLine()}');
+          _lines.add('       ${s.name}, draws: ${_drawsLine()}');
           _write('estado.txt', s.name);
         }
         if (t > wait + 1.5) {
@@ -452,6 +453,45 @@ class _CaveV2PhotoRun {
         '(${c.game.cameraPosition.distanceTo(c._me).toStringAsFixed(1)} u del viajero), '
         '${c.game.localState.rider.mode.name}, ocupación '
         '${c._occ.length}${c._occBusy ? ' (pidiendo)' : ''}';
+  }
+
+  /// Lo que se manda a dibujar, por raíz de la escena (cuevas-cull):
+  /// mallas visibles y cuántas quedan enteras fuera de la cáscara de
+  /// [DigController.shellRadius] (las que se podrían no mandar).
+  String _drawsLine() {
+    final cam = c.game.cameraPosition;
+    final out = <String, (int, int)>{};
+    void walk(Node n, String root) {
+      if (!n.visible) return;
+      final draws = (n.mesh?.primitives.length ?? 0) +
+          n.getComponents<InstancedMeshComponent>().length;
+      if (draws > 0) {
+        final b = n.combinedWorldBounds;
+        var outside = false;
+        if (b != null) {
+          final q = vm.Vector3.copy(cam)..clamp(b.min, b.max);
+          outside = q.distanceTo(cam) > DigController.shellRadius;
+        }
+        final (all, far) = out[root] ?? (0, 0);
+        out[root] = (all + draws, far + (outside ? draws : 0));
+      }
+      for (final ch in n.children) {
+        walk(ch, root);
+      }
+    }
+
+    for (final top in c.game.scene.root.children) {
+      walk(top, top.name);
+    }
+    final list = out.entries.toList()
+      ..sort((a, b) => b.value.$1.compareTo(a.value.$1));
+    final total = list.fold(0, (t, e) => t + e.value.$1);
+    final far = list.fold(0, (t, e) => t + e.value.$2);
+    final top = list
+        .take(10)
+        .map((e) => '${e.key} ${e.value.$1}/${e.value.$2}')
+        .join(', ');
+    return '$total ($far fuera de la cáscara): $top';
   }
 
   // ── Dónde ──────────────────────────────────────────────────────────

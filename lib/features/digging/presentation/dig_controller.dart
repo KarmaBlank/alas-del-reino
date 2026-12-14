@@ -1483,7 +1483,21 @@ class DigController {
     shell.visible = on;
     if (on) shell.position = game.cameraPosition;
     _cullBehindShell(on);
+    // Lo de la superficie entero tras la cáscara, sin mandar a dibujar
+    // (`cuevas_v2.md` §13.9): cada cuadro con la cáscara puesta (los
+    // parches cambian), una vez al sacarla.
+    if (!keepSurfaceBehindShell && (on || _surfaceCulled)) {
+      _surfaceCulled = on;
+      game.terrain?.cullOutside(on ? game.cameraPosition : null, shellRadius);
+    }
   }
+
+  bool _surfaceCulled = false;
+
+  /// Para comparar (`ALAS_SIN_CULL=1`): la superficie tras la cáscara se
+  /// manda a dibujar como antes.
+  static final keepSurfaceBehindShell =
+      Platform.environment['ALAS_SIN_CULL'] == '1';
 
   /// Con la cáscara puesta, lo que queda entero más allá de ella no se ve:
   /// esas secciones no se dibujan (eran la mitad de los draws caminando
