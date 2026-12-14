@@ -84,9 +84,29 @@ class PerfMeasurement {
   /// Por rama de la escena: lo más que hubo de mallas visibles, de las
   /// que dan sombra y de instancias (`WorldGame` lo llena cada 5 s).
   final Map<String, Map<String, int>> census = {};
+  final Map<String, Map<String, int>> _censusSum = {};
+  int _censusCount = 0;
+
+  /// La media de cada número del censo.
+  Map<String, Map<String, double>> get censusMean => {
+        for (final e in _censusSum.entries)
+          e.key: {
+            for (final v in e.value.entries)
+              v.key: (v.value / (_censusCount == 0 ? 1 : _censusCount) * 10)
+                      .roundToDouble() /
+                  10,
+          },
+      };
 
   /// Suma un censo: se queda con el máximo de cada número.
   void addCensus(Map<String, Map<String, int>> now) {
+    _censusCount++;
+    for (final e in now.entries) {
+      final sum = _censusSum[e.key] ??= {};
+      for (final v in e.value.entries) {
+        sum[v.key] = (sum[v.key] ?? 0) + v.value;
+      }
+    }
     for (final e in now.entries) {
       final m = census[e.key] ??= {};
       for (final v in e.value.entries) {
@@ -110,6 +130,7 @@ class PerfMeasurement {
       // Mallas visibles por rama de la escena (lo más que hubo): cuántos
       // dibujos pone cada sistema (`rendimiento.md` §4.4).
       'mallas': census,
+      'mallas_media': censusMean,
     });
     File('perf_medicion.json')
         .writeAsStringSync(const JsonEncoder.withIndent(' ').convert(json));

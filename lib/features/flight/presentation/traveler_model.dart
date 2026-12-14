@@ -1,6 +1,17 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 
+import 'package:flutter_scene/gpu.dart' as gpu;
 import 'package:flutter_scene/scene.dart';
+// Las primitivas como arreglos (para hornearlas en la malla con skinning).
+// ignore: implementation_imports
+import 'package:flutter_scene/src/geometry/primitives.dart'
+    show
+        PrimitiveArrays,
+        buildCapsuleArrays,
+        buildCuboidArrays,
+        buildSphereArrays,
+        buildTorusArrays;
 import 'package:vector_math/vector_math.dart' as vm;
 
 import '../../combat/domain/gear_look.dart';
@@ -39,12 +50,32 @@ class TravelerModel {
     final boots = mat(0.36, 0.22, 0.12);
     final scarf = mat(0.86, 0.3, 0.22);
 
-    Mesh capsule(double r, double h, Material m) =>
-        Mesh(CapsuleGeometry(radius: r, height: h, radialSegments: 8, capRings: 3), m);
-    Mesh sphere(double r, Material m) =>
-        Mesh(SphereGeometry(radius: r, segments: 10, rings: 7), m);
-    Mesh box(double x, double y, double z, Material m) =>
-        Mesh(CuboidGeometry(vm.Vector3(x, y, z)), m);
+    // La ropa y el cuerpo se hornean en una malla con skinning (ver el
+    // final); lo puesto, que cambia de color, queda en mallas aparte.
+    final arraysOf = <Mesh, PrimitiveArrays>{};
+    Mesh capsule(double r, double h, Material m) {
+      final mesh = Mesh(CapsuleGeometry(radius: r, height: h, radialSegments: 8, capRings: 3), m);
+      arraysOf[mesh] = buildCapsuleArrays(radius: r, height: h, radialSegments: 8, capRings: 3);
+      return mesh;
+    }
+    Mesh sphere(double r, Material m) {
+      final mesh = Mesh(SphereGeometry(radius: r, segments: 10, rings: 7), m);
+      arraysOf[mesh] = buildSphereArrays(radius: r, segments: 10, rings: 7);
+      return mesh;
+    }
+    Mesh torus(double r, double t, int radial, int tubular, Material m) {
+      final mesh = Mesh(
+          TorusGeometry(radius: r, tubeRadius: t, radialSegments: radial, tubularSegments: tubular),
+          m);
+      arraysOf[mesh] = buildTorusArrays(
+          radius: r, tubeRadius: t, radialSegments: radial, tubularSegments: tubular);
+      return mesh;
+    }
+    Mesh box(double x, double y, double z, Material m) {
+      final mesh = Mesh(CuboidGeometry(vm.Vector3(x, y, z)), m);
+      arraysOf[mesh] = buildCuboidArrays(vm.Vector3(x, y, z));
+      return mesh;
+    }
 
     // Tronco: pelvis, pecho, bufanda.
     _torso = Node(name: 'torso')
@@ -53,10 +84,7 @@ class TravelerModel {
       ..add(Node(mesh: capsule(0.03, 0.04, tunic))
         ..position = vm.Vector3(0, 0.045, 0)
         ..scale = vm.Vector3(1.1, 1, 0.8))
-      ..add(Node(mesh: Mesh(
-            TorusGeometry(radius: 0.022, tubeRadius: 0.008, radialSegments: 6, tubularSegments: 10),
-            scarf,
-          ))
+      ..add(Node(mesh: torus(0.022, 0.008, 6, 10, scarf))
         ..position = vm.Vector3(0, 0.086, 0)
         ..rotation = vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0), math.pi / 2));
 
@@ -159,24 +187,141 @@ class TravelerModel {
 
     root = Node(name: 'traveler')..add(_torso);
 
-    // Mide ~0,2 u: de sombra bastan tronco, cabeza y piernas. Cada malla
-    // que da sombra es un dibujo más por cascada (`rendimiento.md` §4.4).
-    final keep = <Node>{
-      ..._torso.children.take(2),
-      ..._head.children,
-      for (final h in _hips) h.children.first,
-      for (final k in _knees) k.children.first,
-    };
-    void quiet(Node n) {
-      if (n.mesh != null && !keep.contains(n)) {
-        n.shadowCastingMode = ShadowCastingMode.off;
+    // Skinning (`rendimiento.md` §4.5): cada pieza del cuerpo se hornea
+    // en una sola malla, atada a su articulación (el nodo del que
+    // colgaba), que la animación sigue moviendo igual. 1 dibujo por pase
+    // en vez de ~20. Los colores planos de cada pieza van por vértice y
+    // su luz propia (12 % del color) en una paleta de 8 × 1.
+    final palette = [skin, hair, tunic, pants, boots, scarf];
+    final joints = <Node>[];
+    final pieces = <(Node, PrimitiveArrays, int, int)>[];
+    void collect(Node n) {
+      for (final c in [...n.children]) {
+        final mesh = c.mesh;
+        final arrays = mesh == null ? null : arraysOf[mesh];
+        final color = mesh == null
+            ? -1
+            : palette.indexOf(mesh.primitives.first.material as PhysicallyBasedMaterial);
+        if (arrays != null && color >= 0 && c.children.isEmpty) {
+          var j = joints.indexOf(n);
+          if (j < 0) {
+            j = joints.length;
+            joints.add(n);
+          }
+          pieces.add((c, arrays, j, color));
+          n.remove(c);
+        } else {
+          collect(c);
+        }
       }
+    }
+
+    collect(root);
+    final bones = Skin();
+    for (final j in joints) {
+      bones.joints.add(j);
+      bones.inverseBindMatrices.add(vm.Matrix4.inverted(j.globalTransform));
+    }
+    final texels = Uint8List(8 * 4);
+    for (var i = 0; i < palette.length; i++) {
+      final c = palette[i].baseColorFactor;
+      for (var k = 0; k < 3; k++) {
+        texels[i * 4 + k] = (_linearToSrgb(c[k]) * 255).round();
+      }
+      texels[i * 4 + 3] = 255;
+    }
+    final glow = PhysicallyBasedMaterial()
+      ..baseColorFactor = vm.Vector4(1, 1, 1, 1)
+      ..vertexColorWeight = 1
+      ..emissiveFactor = vm.Vector4(0.12, 0.12, 0.12, 1)
+      ..emissiveTexture = Texture2D.fromPixels(texels, 8, 1,
+          content: TextureContent.data,
+          sampling: const TextureSampling(
+            mipmaps: false,
+            minFilter: gpu.MinMagFilter.nearest,
+            magFilter: gpu.MinMagFilter.nearest,
+            addressMode: gpu.SamplerAddressMode.clampToEdge,
+          ))
+      ..roughnessFactor = 0.85;
+    root.add(Node(name: 'traveler-skin')
+      ..mesh = Mesh(_skinned(pieces, bones, palette), glow)
+      ..skin = bones);
+    // Lo puesto no da sombra (como antes).
+    void quiet(Node n) {
+      if (n.mesh != null) n.shadowCastingMode = ShadowCastingMode.off;
       for (final c in n.children) {
         quiet(c);
       }
     }
 
-    quiet(root);
+    quiet(_torso);
+  }
+
+  /// Lineal a sRGB (la inversa de la que usa el sombreador).
+  static double _linearToSrgb(double c) => c <= 0.0031308
+      ? c * 12.92
+      : 1.055 * math.pow(c, 1 / 2.4) - 0.055;
+
+  /// Las piezas en una malla con skinning: cada vértice pasa al marco de
+  /// la raíz (el reposo de su articulación) y va entero a ella. Formato de
+  /// `SkinnedGeometry` (26 floats: posición, normal, uv, uv1, color,
+  /// tangente, articulaciones, pesos).
+  static SkinnedGeometry _skinned(
+    List<(Node, PrimitiveArrays, int, int)> pieces,
+    Skin bones,
+    List<PhysicallyBasedMaterial> palette,
+  ) {
+    var count = 0;
+    for (final (_, a, _, _) in pieces) {
+      count += a.positions.length ~/ 3;
+    }
+    final out = Float32List(count * 26);
+    final idx = <int>[];
+    var base = 0;
+    final v = vm.Vector3.zero();
+    for (final (node, a, j, color) in pieces) {
+      final m = vm.Matrix4.inverted(bones.inverseBindMatrices[j])
+        ..multiply(node.localTransform);
+      final normal = m.getNormalMatrix();
+      final rgb = palette[color].baseColorFactor;
+      final n = a.positions.length ~/ 3;
+      for (var k = 0; k < n; k++) {
+        final o = (base + k) * 26;
+        v.setValues(a.positions[k * 3], a.positions[k * 3 + 1], a.positions[k * 3 + 2]);
+        m.transform3(v);
+        out[o] = v.x;
+        out[o + 1] = v.y;
+        out[o + 2] = v.z;
+        final nn = a.normals!;
+        v.setValues(nn[k * 3], nn[k * 3 + 1], nn[k * 3 + 2]);
+        normal.transform(v);
+        v.normalize();
+        out[o + 3] = v.x;
+        out[o + 4] = v.y;
+        out[o + 5] = v.z;
+        out[o + 6] = (color + 0.5) / 8;
+        out[o + 7] = 0.5;
+        out[o + 10] = rgb.x;
+        out[o + 11] = rgb.y;
+        out[o + 12] = rgb.z;
+        out[o + 13] = 1;
+        out[o + 14] = 1; // tangente cualquiera (sin mapas de normales)
+        out[o + 17] = 1;
+        out[o + 18] = j.toDouble();
+        out[o + 22] = 1; // un solo peso
+      }
+      for (final i in a.indices) {
+        idx.add(base + i);
+      }
+      base += n;
+    }
+    return SkinnedGeometry()
+      ..uploadVertexData(
+        out,
+        count,
+        count < 65536 ? Uint16List.fromList(idx) : Uint32List.fromList(idx),
+        indexType: count < 65536 ? gpu.IndexType.int16 : gpu.IndexType.int32,
+      );
   }
 
   late final PhysicallyBasedMaterial _gearMat, _trimMat;

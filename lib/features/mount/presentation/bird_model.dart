@@ -1,11 +1,12 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 
+import 'package:flutter_scene/gpu.dart' as gpu;
 import 'package:flutter_scene/scene.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
 import '../../flight/domain/flight_state.dart';
 import '../data/bird_mesh.dart';
-import '../data/mesh_arrays.dart';
 import '../domain/bird.dart';
 import '../domain/bird_genome.dart';
 import 'wing_spring.dart';
@@ -37,21 +38,16 @@ class BirdModel {
       ..emissiveFactor = vm.Vector4(tip.x * 0.55, tip.y * 0.55, tip.z * 0.55, 1)
       ..roughnessFactor = 0.6;
 
-    // Sombra solo del cuerpo, no del brillo ni de las cintas: cada malla
-    // que da sombra es un dibujo más por cascada (`rendimiento.md` §4.4).
-    Node partNode(String name, BirdPart part, {bool shadow = true}) {
+    // Cada parte es una articulación (un nodo sin malla que la animación
+    // mueve como siempre); todas las partes van en una sola malla con
+    // skinning, más otra para lo que brilla: 2 dibujos por pase en vez
+    // de ~26 (`rendimiento.md` §4.5).
+    final parts = <(Node, BirdPart)>[];
+    Node partNode(String name, BirdPart part) {
       final node = Node(name: name)
         ..position = part.pivot
         ..rotation = part.rest;
-      for (final (arrays, material) in [(part.main, body), (part.glow, glow)]) {
-        if (arrays.triangleCount == 0) continue;
-        node.add(
-          Node(mesh: Mesh(_geometry(arrays), material))
-            ..shadowCastingMode = shadow && identical(material, body)
-                ? ShadowCastingMode.on
-                : ShadowCastingMode.off,
-        );
-      }
+      parts.add((node, part));
       return node;
     }
 
@@ -66,7 +62,7 @@ class BirdModel {
       var parent = _tail;
       final nodes = <Node>[];
       for (final part in chain) {
-        final node = partNode('bird-ribbon', part, shadow: false);
+        final node = partNode('bird-ribbon', part);
         parent.add(node);
         parent = node;
         nodes.add(node);
@@ -89,18 +85,89 @@ class BirdModel {
     for (final n in [..._arms, ..._legs]) {
       root.add(n);
     }
+
+    // Reposo: cada articulación respecto de la raíz (todavía sin padre).
+    final skin = Skin();
+    for (final (node, _) in parts) {
+      final rest = node.globalTransform.clone();
+      skin.joints.add(node);
+      skin.inverseBindMatrices.add(vm.Matrix4.inverted(rest));
+    }
+    // El cuerpo da sombra; el brillo no (como antes).
+    for (final (glowing, material, shadow) in [
+      (false, body, ShadowCastingMode.on),
+      (true, glow, ShadowCastingMode.off),
+    ]) {
+      final geometry = _skinned(parts, skin, glowing);
+      if (geometry == null) continue;
+      root.add(Node(name: glowing ? 'bird-glow' : 'bird-skin')
+        ..mesh = Mesh(geometry, material)
+        ..skin = skin
+        ..shadowCastingMode = shadow);
+    }
+  }
+
+  /// Las partes ([glowing]: lo que brilla) en una malla con skinning: los
+  /// vértices pasan al marco de la raíz (el reposo de su articulación) y
+  /// cada uno va entero a la suya. Intercalados como los quiere
+  /// `SkinnedGeometry` (26 floats: posición, normal, uv, uv1, color,
+  /// tangente, articulaciones, pesos).
+  static SkinnedGeometry? _skinned(
+      List<(Node, BirdPart)> parts, Skin skin, bool glowing) {
+    var count = 0;
+    for (final (_, part) in parts) {
+      count += (glowing ? part.glow : part.main).positions.length ~/ 3;
+    }
+    if (count == 0) return null;
+    final out = Float32List(count * 26);
+    final idx = <int>[];
+    var base = 0;
+    for (var j = 0; j < parts.length; j++) {
+      final arrays = glowing ? parts[j].$2.glow : parts[j].$2.main;
+      final pos = arrays.positions, nor = arrays.normals, col = arrays.colors;
+      final n = pos.length ~/ 3;
+      if (n == 0) continue;
+      final rest = vm.Matrix4.inverted(skin.inverseBindMatrices[j]);
+      final normal = rest.getNormalMatrix();
+      final v = vm.Vector3.zero();
+      for (var k = 0; k < n; k++) {
+        final o = (base + k) * 26;
+        v.setValues(pos[k * 3], pos[k * 3 + 1], pos[k * 3 + 2]);
+        rest.transform3(v);
+        out[o] = v.x;
+        out[o + 1] = v.y;
+        out[o + 2] = v.z;
+        v.setValues(nor[k * 3], nor[k * 3 + 1], nor[k * 3 + 2]);
+        normal.transform(v);
+        v.normalize();
+        out[o + 3] = v.x;
+        out[o + 4] = v.y;
+        out[o + 5] = v.z;
+        out[o + 10] = col[k * 4];
+        out[o + 11] = col[k * 4 + 1];
+        out[o + 12] = col[k * 4 + 2];
+        out[o + 13] = col[k * 4 + 3];
+        out[o + 14] = 1; // tangente cualquiera (sin mapas de normales)
+        out[o + 17] = 1;
+        out[o + 18] = j.toDouble();
+        out[o + 22] = 1; // un solo peso
+      }
+      for (final i in arrays.indices) {
+        idx.add(base + i);
+      }
+      base += n;
+    }
+    return SkinnedGeometry()
+      ..uploadVertexData(
+        out,
+        count,
+        count < 65536 ? Uint16List.fromList(idx) : Uint32List.fromList(idx),
+        indexType: count < 65536 ? gpu.IndexType.int16 : gpu.IndexType.int32,
+      );
   }
 
   final BirdGenome genome;
 
-  static MeshGeometry _geometry(MeshArrays m) => MeshGeometry.fromArrays(
-    positions: m.positions,
-    normals: m.normals,
-    colors: m.colors,
-    indices: m.indices,
-    bounds: m.bounds,
-    retainCpuData: false,
-  );
 
   late final Node root;
   late final Node _body, _neck, _head, _tail;
@@ -243,8 +310,9 @@ class BirdModel {
       tailTarget = math.min(tailTarget, 0.4 + 0.6 * target);
       final f = _ribbonFade[j] += (target - _ribbonFade[j]) * follow;
       final first = chain.first;
-      first.visible = f > 0.02;
-      first.scale = vm.Vector3.all(math.max(f, 0.02));
+      // Con skinning el nodo escondido no esconde la malla: la cinta se
+      // achica hasta casi nada.
+      first.scale = vm.Vector3.all(f > 0.02 ? f : 1e-4);
     }
     // La cola se acorta (no desaparece): hasta un 40 % de su largo.
     _tailFade += (tailTarget - _tailFade) * follow;
