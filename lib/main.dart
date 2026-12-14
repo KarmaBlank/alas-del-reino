@@ -17,6 +17,7 @@ import 'features/building/presentation/gear_photo.dart';
 import 'features/wildlife/presentation/fauna_photo.dart';
 import 'features/wildlife/presentation/fauna_bodies.dart';
 import 'features/wildlife/presentation/herd_bench.dart';
+import 'features/creatures/domain/planet_codex.dart';
 import 'features/creatures/presentation/codice_photo.dart';
 import 'features/creatures/presentation/doma_photo.dart';
 import 'features/creatures/presentation/doma_clara_photo.dart';
@@ -266,6 +267,14 @@ Future<void> main(List<String> args) async {
     CuerposPhoto.on = true;
     CuerposPhoto.trot = args.contains('--trote');
     // `--foto-cuerpos-especies 79,72,38`: otras especies que las de la hoja.
+    // `--foto-planetas 20261214,777001`: las generadas de cada semilla
+    // (`fauna_por_planeta.md` §6).
+    final planets = args.indexOf('--foto-planetas');
+    if (planets >= 0 && planets + 1 < args.length) {
+      CuerposPhoto.planetSeeds = [
+        for (final s in args[planets + 1].split(',')) int.parse(s),
+      ];
+    }
     final pick = args.indexOf('--foto-cuerpos-especies');
     if (pick >= 0 && pick + 1 < args.length) {
       CuerposPhoto.species = [
@@ -576,6 +585,12 @@ Future<void> main(List<String> args) async {
   WorldGame.autopilot = args.contains('--prueba-vuelo');
   WorldGame.perfLog = args.contains('--registro');
   WorldGame.loadOnly = args.contains('--solo-carga');
+  final codice = args.indexOf('--codice');
+  if (codice >= 0 && codice + 1 < args.length) {
+    WorldGame.codexOverride = args[codice + 1] == 'planeta'
+        ? CodexMode.planet
+        : CodexMode.classic;
+  }
   final slice = args.indexOf('--precalentar');
   if (slice >= 0 && slice + 1 < args.length) {
     WorldGame.warmUpSliceUs = int.tryParse(args[slice + 1]) ?? 1;

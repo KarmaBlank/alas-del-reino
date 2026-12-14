@@ -537,6 +537,91 @@ criaturas en negro; la foto de lado va a la altura del lomo):
   - 4 cuadros separados 0,35 s;
   - ciervo, uro, oveja, cerdo y gallina, y las criaturas que se pidan.
 
+### 6.2 F3b: especies, nombres y Códice por planeta (hecho, 2026-12-14)
+
+**Generador** (`PlanetSpecies.make(semilla, ranura, nicho)`, Dart puro):
+- El nicho es bioma × reino (tierra, agua, aire) × rol (montura,
+  compañera, fauna).
+- El **gusto del planeta** (`PlanetFaunaStyle`, solo de la semilla) es lo
+  que comparten todas sus especies:
+  - 2–3 tonos base armónicos (análogos, a veces uno opuesto suave);
+  - saturación de acuarela (de 0,12 a 0,68: Ghibli/BotW, nunca neón);
+  - las tendencias de cuernos, cuello, patas, masa, cola, dibujos,
+    orejas, crin, bigotes y bípedas.
+  - El bioma solo tira un 30 % del tono y da la luz.
+- Reglas del bioma:
+  - frío: más masa, lana y orejas chicas;
+  - desierto: patas largas y orejas de 1,6 a 2,2;
+  - pradera, cumbres y roca: más pezuña y cuernos;
+  - agua: planes nadadores (manta, serpiente de mar, cuadrúpedo de
+    aletas), siempre de tamaño ≥ 0,9.
+- **Aladas**: cuadrúpedas con alas de envergadura 1,55 × tamaño.
+  - Plegadas: hacia atrás, apoyadas en el flanco, el borde de atrás
+    caído 0,4 hacia el cuerpo, así se leen de lado.
+  - Abiertas al planear.
+  - Las primarias son anchas y solapadas: el ala se lee llena, no como
+    varillas.
+- **Pelo corto en todas**: sin lascas en púas (el jaguar de jade también).
+  La crin de los cuadrúpedos es la cresta continua; la lana también va
+  sin pezuña.
+
+**Nombres** (`Phonotactics`):
+- Cada región (frío y cumbres, seco y roca, bosque y pantano, pradera,
+  mar) tiene sus sílabas, sacadas de la semilla.
+- Filtro de pronunciación (`Phonotactics.pronounceable`):
+  - 2 o 3 sílabas;
+  - nunca 3 consonantes ni 3 vocales seguidas, ni una vocal doble;
+  - a lo más un par de consonantes juntas;
+  - nada de diptongo seguido de dos consonantes («Theithdei» no pasa).
+- Nunca el de un animal real (`RealAnimals`, listas en español e inglés).
+- Debajo, el descriptor por rol, bioma y rasgo: «montura de tundra,
+  pelaje denso».
+
+**El Códice del planeta** (`PlanetCodex`):
+- 143 especies (#001–#143), ordenadas por bioma:
+  - pradera 20, bosque 20, meseta seca 18, tundra 18, pantano 16,
+    roquedal 16, cumbres 17 (la mitad vuela), bahía y mar 18;
+  - en cada bioma, ~20 % monturas, ~30 % compañeras y el resto fauna.
+- 8 legendarios (#144–#151), con reglas más estrictas:
+  - tamaño de 2,6 a 3,2;
+  - un aura suave (oro, jade, cielo o rosa);
+  - la condición de su ranura es la del modo clásico (luna llena,
+    melodía…), así las aldeas y los sabios no cambian.
+- `codexSpecies`, `legends` y `speciesByNumber` leen el Códice activo:
+  la aparición, el Códice v2 (tareas e hitos, que salen de los datos de
+  la especie), los huevos, las arenas y el Diario lo usan sin cambios.
+- Los cachés (candidatos de aparición, tareas, huevos) se rehacen cuando
+  cambia el Códice (`PlanetCodex.generation`).
+- En un planeta generado la familia no pesa por continente: el bioma ya
+  decide dónde vive, y la cultura solo pone los nombres.
+- **Peces fuera**: ninguna especie generada es un pez, así que tampoco
+  aparece la «Carpa dorada». El modo clásico queda como estaba.
+
+**Modo clásico**:
+- `criaturas.json` guarda `"modo"` por semilla.
+- Una partida que ya existía sin modo sigue con el Códice fijo, con sus
+  compañeras y números. Una semilla sin partida genera el suyo.
+- `--codice clasico|planeta` lo fuerza. En la caja de prueba
+  (`WORLDLOOM_PRUEBA`) va el clásico por defecto, así las fotos de
+  especies por número siguen igual.
+- Coop: el anfitrión manda `"codice"` en la bienvenida y el invitado
+  carga ese modo. Un anfitrión de antes no lo manda, y entonces vale el
+  clásico.
+
+**Ganado** (`FarmSpecies.name`): en un planeta generado lleva el nombre
+de la semilla y el rol entre paréntesis («Tavua (vaca)»). El id, el
+ícono, la comida y lo que da no cambian. Los objetos «… (dormida)»
+siguen con el nombre del rol.
+
+**Arreglo**: la comida de la montura (§6.5 de cocina) ahora también
+acelera a las monturas de tierra y agua (`runScale` del caminante);
+antes solo llegaba al ave.
+
+**Fotos**: `--foto-cuerpos <dir> --foto-planetas s1,s2`.
+- Por cada planeta, una fila de lado con su muestra (sin las acuáticas).
+- Cada especie de cerca, más las alas abiertas de las aladas.
+- Las acuáticas van en el agua, con la cámara sobre la superficie.
+
 ## 7. Titanes por planeta
 
 - Se generan con el mismo generador de §6, en escala titán, con 4 a 6

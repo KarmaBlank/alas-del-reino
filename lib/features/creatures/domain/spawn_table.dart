@@ -7,6 +7,7 @@ import 'creature_family.dart';
 import 'creature_flight.dart';
 import 'creature_genome.dart';
 import 'creature_regions.dart';
+import 'planet_codex.dart';
 
 /// Hora del día para la tabla de aparición.
 enum DayPhase { day, dusk, night }
@@ -93,11 +94,22 @@ class SpawnTable {
     CultureId? culture,
   ]) =>
       // Recorría el códice entero en cada ranura (cientos por repoblado).
-      _candidates[(habitat, phase, culture)] ??=
+      // El caché vale para el Códice activo (§6: cambia por planeta).
+      _fresh()[(habitat, phase, culture)] ??=
           List.unmodifiable(_candidatesNow(habitat, phase, culture));
 
   static final Map<(Habitat, DayPhase, CultureId?), List<(SpeciesDef, double)>>
       _candidates = {};
+  static int _codexGen = -1;
+
+  static Map<(Habitat, DayPhase, CultureId?), List<(SpeciesDef, double)>>
+  _fresh() {
+    if (_codexGen != PlanetCodex.generation) {
+      _candidates.clear();
+      _codexGen = PlanetCodex.generation;
+    }
+    return _candidates;
+  }
 
   static List<(SpeciesDef, double)> _candidatesNow(
     Habitat habitat,
@@ -118,7 +130,11 @@ class SpawnTable {
       };
       // Las grandes y montables son más raras.
       final rarity = s.rideable ? 0.35 : 1.0;
-      final home = CreatureRegions.weight(s.family, culture);
+      // En un planeta generado el bioma ya decide dónde vive; la cultura
+      // solo pone los nombres (§6).
+      final home = PlanetCodex.active.isClassic
+          ? CreatureRegions.weight(s.family, culture)
+          : 1.0;
       if (w > 0) out.add((s, w * rarity * home));
     }
     return out;

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import '../../../app/app_version.dart';
+import '../../creatures/domain/planet_codex.dart';
 import '../../mount/domain/ride.dart';
 import 'coop_link.dart';
 import 'player_snapshot.dart';
@@ -44,6 +45,10 @@ class CoopSession {
 
   /// Semilla del planeta de la sala (la del anfitrión).
   int planetSeed = 0;
+
+  /// El modo del Códice de la sala (el del anfitrión,
+  /// `fauna_por_planeta.md` §6): con la semilla, el mismo Códice en todos.
+  CodexMode codexMode = CodexMode.planet;
 
   /// Los demás jugadores, por id.
   final Map<int, RemotePlayer> players = {};
@@ -322,6 +327,7 @@ class CoopSession {
       't': 'bienvenido',
       'id': id,
       'semilla': planetSeed,
+      'codice': PlanetCodex.active.isClassic ? 'clasico' : 'planeta',
       'tiempo': worldTime?.call() ?? 0,
       'jugadores': [
         {'id': localId, 'nombre': localName, 'ave': _birdSeed},
@@ -364,6 +370,8 @@ class CoopSession {
   void _welcome(Map<String, Object?> m) {
     localId = _int(m['id']);
     planetSeed = _int(m['semilla']);
+    // Un anfitrión de antes no lo manda: su Códice era el fijo.
+    codexMode = m['codice'] == 'planeta' ? CodexMode.planet : CodexMode.classic;
     final list = m['jugadores'];
     if (list is List) {
       for (final p in list.whereType<Map<Object?, Object?>>()) {

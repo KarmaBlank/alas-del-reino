@@ -1,6 +1,7 @@
 import 'codex.dart';
 import 'creature_family.dart';
 import 'eggs.dart';
+import 'planet_codex.dart';
 
 /// Las tareas cortas de cada especie (`codice_v2.md` §1). El índice es
 /// el bit que se guarda: no reordenar.
@@ -36,21 +37,35 @@ abstract final class CodexResearch {
     (points: 130, reward: ResearchReward.legendHint),
   ];
 
-  static final Set<int> _eggLine = {
-    for (final s in EggNests.hatchable) s.number,
-    for (final s in codexSpecies)
-      if (s.adult != null) s.number,
-  };
+  static Set<int> _eggLine = const {};
+  static int _codexGen = -1;
+
+  /// Los cachés valen para el Códice activo (§6: cambia por planeta).
+  static void _fresh() {
+    if (_codexGen == PlanetCodex.generation) return;
+    _codexGen = PlanetCodex.generation;
+    _cache.clear();
+    _eggLine = {
+      for (final s in EggNests.hatchable) s.number,
+      for (final s in codexSpecies)
+        if (s.adult != null) s.number,
+    };
+  }
 
   /// Si la especie tiene huevo o etapa de cría (tarea 5).
-  static bool hasEggOrYoung(SpeciesDef s) => _eggLine.contains(s.number);
+  static bool hasEggOrYoung(SpeciesDef s) {
+    _fresh();
+    return _eggLine.contains(s.number);
+  }
 
   static final Map<int, List<CodexTask>> _cache = {};
 
   /// Las tareas de [s] en el orden de §1, de 3 a 5. Vacío para los
   /// legendarios y lo que todavía no existe en el juego.
-  static List<CodexTask> tasksOf(SpeciesDef s) =>
-      _cache[s.number] ??= _build(s);
+  static List<CodexTask> tasksOf(SpeciesDef s) {
+    _fresh();
+    return _cache[s.number] ??= _build(s);
+  }
 
   static List<CodexTask> _build(SpeciesDef s) {
     if (!s.implemented || s.number > codexSpecies.length) return const [];

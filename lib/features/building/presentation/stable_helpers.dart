@@ -117,9 +117,8 @@ class StableWalkers {
     );
     final w = _Walker(c, body)..think = r.nextDouble();
     final glow = c.genome.palette.glow ?? c.genome.palette.marks;
-    CreatureMeshData.buildAsync(c.species.number, c.genome.seed, true,
-            c.genome.growth, c.genome.rareOdds)
-        .then((data) {
+    // Del genoma (`fauna_por_planeta.md` §6: especies por planeta).
+    CreatureMeshData.ofAsync(c.genome, true).then((data) {
       if (w.leaving && w.fade <= 0) return;
       final m = CreatureModel(
         data,

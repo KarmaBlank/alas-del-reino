@@ -245,15 +245,13 @@ class CreatureMesh {
 
     if (!reduced) {
       switch (_cover) {
-        // Los de pezuña, pelo corto: la silueta limpia y facetada se lee
-        // mejor que las lascas (`fauna_por_planeta.md` §6).
-        case _Cover.fur when body.hoofed:
+        // Pelo corto en todas (`fauna_por_planeta.md` §6, F3b): la
+        // silueta limpia y facetada se lee mejor que las lascas en púas.
+        case _Cover.fur:
           break;
         // Plumas: el cuerpo liso, las alas plegadas encima.
         case _Cover.feathers:
           _foldedWings(n);
-        case _Cover.fur:
-          _furOn(rings, length: 0.5, tip: _mixC(_base, _white, 0.22));
         case _Cover.leaves:
           _furOn(rings, length: 0.75, tip: _marks);
         case _Cover.scales:
@@ -271,7 +269,9 @@ class CreatureMesh {
     // Silueta de la fase 10 (§16.3).
     if (sp.horns != HornStyle.none) _horns(headJ);
     if (sp.mane == ManeStyle.mane) {
-      body.hoofed ? _crestMane(rings) : _mane(rings);
+      // Cresta continua en todo cuadrúpedo (F3b): las lascas de la crin
+      // vieja se leían como púas (`fauna_por_planeta.md` §6).
+      sp.plan == BodyPlan.quadruped ? _crestMane(rings) : _mane(rings);
     }
     if (sp.mane == ManeStyle.spikes) _spikes(rings);
     if (sp.wings && sp.plan != BodyPlan.manta) _featherWings(joints);
@@ -305,7 +305,13 @@ class CreatureMesh {
 
     // Aletas (peces y guardián): velas sobre el lomo con pliegue central.
     if (sp.finCount > 0) {
-      final tipC = _mixC(_marks, _white, 0.25);
+      // En mantas y serpientes el lomo es ancho: la vela, más baja y del
+      // color del cuerpo hacia las marcas (antes eran velas negras
+      // enormes, `fauna_por_planeta.md` §6).
+      final broad = sp.plan == BodyPlan.manta || sp.plan == BodyPlan.serpent;
+      final tall = broad ? 1.0 : 2.4;
+      final finC = broad ? _mixC(_mixC(_base, _marks, 0.3), _white, 0.2) : _marks;
+      final tipC = _mixC(finC, _white, 0.25);
       for (var f = 0; f < sp.finCount; f++) {
         final i = sp.plan == BodyPlan.fish
             ? (f == 0 ? n ~/ 2 : n - 1)
@@ -314,12 +320,12 @@ class CreatureMesh {
         final r = body.spine.radii[i];
         final a = _local(i, 0, r * 0.8, r * 0.6);
         final b = _local(i, 0, r * 0.8, -r * 1.2);
-        final c = _local(i1, 0, r * 2.4, -r * 0.4);
+        final c = _local(i1, 0, r * tall, -r * 0.4);
         final m = (a + b) * 0.5 + _local(i, r * 0.05, 0, 0) - _framePos(i);
-        main.tri(a, m, c, _marks, _marks * 0.85, tipC, i, i, i1);
-        main.tri(a, c, m, _marks * 0.8, tipC * 0.8, _marks * 0.7, i, i1, i);
-        main.tri(m, b, c, _marks * 0.85, _marks, tipC, i, i, i1);
-        main.tri(m, c, b, _marks * 0.7, tipC * 0.8, _marks * 0.8, i, i1, i);
+        main.tri(a, m, c, finC, finC * 0.85, tipC, i, i, i1);
+        main.tri(a, c, m, finC * 0.8, tipC * 0.8, finC * 0.7, i, i1, i);
+        main.tri(m, b, c, finC * 0.85, finC, tipC, i, i, i1);
+        main.tri(m, c, b, finC * 0.7, tipC * 0.8, finC * 0.8, i, i1, i);
       }
       if (sp.plan == BodyPlan.fish) {
         // Cola de pez: dos lóbulos.
@@ -615,24 +621,21 @@ class CreatureMesh {
       final q1 = at(elbow, 0, chord);
       main.tri2(p0, p1, q1, feather, root, elbow, elbow);
       main.tri2(p0, q1, q0, feather * 0.95, root, elbow, root);
-      // Plumas primarias: del codo hacia la punta, abiertas en abanico.
-      final count = reduced ? 3 : 6;
+      // Plumas primarias: del codo hacia la punta, anchas y solapadas para
+      // que el ala se lea llena en la silueta (§6), no como varillas.
+      final count = reduced ? 3 : 5;
       for (var f = 0; f < count; f++) {
         final t = f / (count - 1);
-        final len = span * (0.55 - 0.2 * t);
+        final w = 1.4 / count;
+        final len = span * (0.6 - 0.22 * t);
         final baseZ = span * 0.02;
-        final b0 = at(elbow, baseZ, chord * t);
-        final b1 = at(elbow, baseZ, chord * (t + 0.9 / count));
-        final tip = at(elbow, len, chord * (t * 1.25 + 0.05));
-        main.tri2(
-          b0,
-          tip,
-          b1,
-          _mixC(feather, tipC, 0.4 + 0.6 * t),
-          elbow,
-          elbow,
-          elbow,
-        );
+        final b0 = at(elbow, baseZ, chord * t * (1 - w));
+        final b1 = at(elbow, baseZ, chord * (t * (1 - w) + w));
+        final t0 = at(elbow, len, chord * (t * 1.1));
+        final t1 = at(elbow, len * 0.92, chord * (t * 1.1 + w * 1.1));
+        final c = _mixC(feather, tipC, 0.4 + 0.6 * t);
+        main.tri2(b0, t0, b1, c, elbow, elbow, elbow);
+        main.tri2(b1, t0, t1, c * 0.96, elbow, elbow, elbow);
       }
     }
   }
@@ -653,12 +656,13 @@ class CreatureMesh {
         final (sx, dy) = _ungulate(s, up, r, _heavy, _hump);
         x *= sx;
         y = y * 1.1 + dy;
-        // Lana: un volumen redondo sobre torso y cuello (§6).
-        if (_wool) {
-          final k = _woolPuff(s);
-          x *= k;
-          y *= k;
-        }
+      }
+      // Lana: un volumen redondo sobre torso y cuello (§6), con pezuña o
+      // no (las del frío por planeta).
+      if (_wool) {
+        final k = _woolPuff(s);
+        x *= k;
+        y *= k;
       }
       pts.add(_local(i, x, y, 0));
       cols.add(_skinV(s, up, a));
@@ -678,7 +682,8 @@ class CreatureMesh {
   late final double _hump = genome.species.hump ?? _heavy;
 
   late final bool _wool =
-      body.hoofed && genome.species.coat == CoatStyle.wool;
+      genome.species.plan == BodyPlan.quadruped &&
+      genome.species.coat == CoatStyle.wool;
 
   /// Cuánto se infla la lana a lo largo del lomo: nada en la cabeza, todo
   /// del cuello a la grupa.
@@ -1301,7 +1306,7 @@ class CreatureMesh {
         EarStyle.droopy => r * 0.95,
         EarStyle.flop => r * 0.9,
         EarStyle.none => 0.0,
-      };
+      } * sp.earSize;
       Vector3 onSkull(double x, double y, double z) {
         final d = Vector3(x, y, z)..normalize();
         return Vector3(
@@ -1411,9 +1416,7 @@ class CreatureMesh {
     final sides = reduced ? 5 : 8;
     // Los de pezuña, cola lisa (solo la borla si la tiene, §6).
     final fur =
-        !reduced &&
-        !body.hoofed &&
-        (_cover == _Cover.fur || _cover == _Cover.leaves);
+        !reduced && !body.hoofed && _cover == _Cover.leaves;
     for (var t = 0; t < sp.tailCount; t++) {
       final ids = [
         for (var k = 0; k < joints.length; k++)
