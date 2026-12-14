@@ -39,6 +39,22 @@ class FlutterWindow : public Win32Window {
   bool shown_ = false;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> load_channel_;
 
+  // Pantalla (`ui.md` §13.3): ventana, pantalla completa sin bordes o
+  // ventana maximizada, pedida por Dart en el canal `worldloom/pantalla`.
+  enum class Mode { kWindow, kFullscreen, kMaximized };
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
+      display_channel_;
+  Mode mode_ = Mode::kWindow;     // la pedida
+  Mode applied_ = Mode::kWindow;  // la que tiene la ventana
+  WINDOWPLACEMENT saved_placement_ = {sizeof(WINDOWPLACEMENT)};
+  bool have_saved_ = false;
+
+  // Lleva la ventana a [mode_] (si ya se ve; si no, al mostrarse).
+  void ApplyMode();
+
+  // En pantalla completa: cubre el monitor donde está la ventana.
+  void FitMonitor();
+
   // Muestra la ventana del juego y funde la de carga (una vez).
   void Reveal();
 };

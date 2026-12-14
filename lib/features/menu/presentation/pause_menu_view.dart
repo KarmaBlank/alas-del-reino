@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/app_version.dart';
+import '../../../core/display/display_controller.dart';
+import '../../../core/display/display_mode.dart';
 import '../../../core/ui/ui_components.dart';
 import '../../../core/ui/ui_tokens.dart';
 import '../../audio/presentation/music_controller.dart';
@@ -335,6 +337,7 @@ class _OptionsState extends State<_Options> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: switch (tab) {
                   OptionsTab.graphics => _graphics(k),
+                  OptionsTab.display => _display(k),
                   OptionsTab.sound => _sound(k),
                   OptionsTab.controls => _controls(k),
                   OptionsTab.accessibility => _accessibility(k),
@@ -396,6 +399,41 @@ class _OptionsState extends State<_Options> {
           ],
         ),
       );
+
+  /// Pantalla (`ui.md` §13.3): las tres formas, la elegida resaltada.
+  /// Alt+Enter cambia entre pantalla completa y la ventana de antes.
+  List<Widget> _display(double k) {
+    final d = DisplayController.live;
+    return [
+      UiSectionTitle('Pantalla'),
+      if (d == null)
+        _label(k, 'No disponible aquí.')
+      else
+        ValueListenableBuilder<DisplayMode>(
+          valueListenable: d.mode,
+          builder: (context, mode, _) => Padding(
+            padding: EdgeInsets.only(top: UiSpace.sm * k),
+            child: Wrap(
+              spacing: UiSpace.sm * k,
+              runSpacing: UiSpace.xs * k,
+              children: [
+                for (final m in DisplayMode.values)
+                  UiChip(
+                    label: m.label,
+                    selected: m == mode,
+                    onTap: () => d.set(m),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      _label(
+        k,
+        'Alt+Enter',
+        'Entra y sale de pantalla completa. Se recuerda entre partidas.',
+      ),
+    ];
+  }
 
   List<Widget> _graphics(double k) {
     final g = widget.graphics;
