@@ -283,6 +283,191 @@ mar, nadador de aletas con patas. Se quita el duplicado «Carpa dorada».
 - Los planetas nuevos usan el generador.
 - Las compañeras ya vinculadas conservan su especie.
 
+### 6.1 F3a: cuerpos y animación (en curso, 2026-12-14)
+
+**Un solo generador:** el de las criaturas (`CreatureBody` +
+`CreatureMesh` + `CreatureModel`, con skinning), extendido. La fauna y el
+ganado pasan a usarlo con un perfil de parámetros propio.
+
+**(a) Pata de pezuña y silueta:**
+- `SpeciesDef.foot`: `paw` (como antes) o `hoof`. Van con pezuña los
+  arquetipos cérvido, bovino, equino y camélido.
+- La pata de pezuña tiene tres huesos: muslo 0,40, pierna 0,34 y caña
+  0,26 del largo.
+  - La caña va casi vertical apoyada (0,12 rad hacia atrás) y se pliega
+    hasta 1,2 rad a mitad del paso: la pezuña se da vuelta.
+  - La IK de dos huesos resuelve la cadera → corvejón.
+  - La rodilla trasera dobla hacia adelante y el corvejón queda atrás.
+  - La articulación nueva es `JointKind.cannon`, después de la pierna.
+- Malla de la pata: muslo ancho que nace del anca o la paleta, pierna que
+  se afina al corvejón, caña fina, menudillo y pezuña partida (dos
+  troncos de 6 caras, oscuros).
+- Silueta del torso (solo pezuña):
+  - el cuello sale alto del pecho;
+  - pecho hondo y angosto, con quilla;
+  - cruz marcada;
+  - vientre recogido al flanco;
+  - grupa.
+
+**(a2) Silueta que se lee en negro plano** (prueba: `--silueta` pinta las
+criaturas en negro; la foto de lado va a la altura del lomo):
+- Proporciones de pezuña (`BodyFit`): la pata mide al menos 4 radios del
+  torso. La corrección va 30 % a alargar la pata y 70 % a afinar el
+  torso: nada de barriles.
+- La columna de los de pezuña es 1,35 veces más larga: lleva cuello y
+  cabeza, y el torso queda tan largo como alta la cruz.
+- La grupa queda llena, a 0,85 del radio del pecho: la cola nace de ella.
+- El cuello sube en arco desde la cruz:
+  - `neckLift` = tramo del cuello × sen(0,35 + 0,9 × cuello);
+  - es solo de lo dibujado (silla, saltos y giros no cambian);
+  - al pastar baja a 0 y la cabeza llega al suelo;
+  - echada o sentada, a la mitad.
+- Cuello fino (0,6 del ancho), pecho hondo y angosto.
+- Pelo corto: sin lascas en los de pezuña. Mechones solo donde un animal
+  real los tiene.
+- Cabeza de herbívoro: cráneo chico y hocico largo y cuadrado que baja,
+  un tono más oscuro.
+- Color por zonas, en tonos planos:
+  - lomo, 0,86 del color base;
+  - flancos, del color base;
+  - vientre y garganta, claros;
+  - patas que oscurecen hacia la pezuña.
+
+**(a3) Postura y masa:**
+- De pie, el lomo va a 0,97 del largo de pata y sin bajar hacia la grupa:
+  patas casi rectas, en columna bajo el cuerpo, y lomo horizontal.
+- La cabeza es una cuña:
+  - el hocico nace del ancho del cráneo y se afina;
+  - la frente sigue en línea;
+  - va un poco gacha (`hoofNod` 0,25), así la unión con el cuello queda
+    en ángulo.
+- Torso con curva: dos anillos intermedios por eslabón, con la silueta
+  evaluada en su lugar. El vientre sube a la ingle y el pecho baja entre
+  las manos.
+- Pesadez (`BodyFit.heaviness`, de 0 a 1, sale del cuello corto). Es
+  continua, para que sirva también a las especies por semilla:
+  - pata ≥ (4 − 2,2 × pesadez) radios del torso, y la pata se alarga
+    poco;
+  - giba en la cruz, papada y pecho ancho;
+  - patas hasta 1,6 veces más gruesas;
+  - los cuernos curvos salen de lado y se curvan hacia arriba y adelante
+    (toro).
+- La crin de pezuña es una cresta continua de la nuca a la cruz. La cola
+  es lisa: solo lleva la borla si la tiene.
+- La borla de pezuña es un mechón macizo y facetado que cae. La giba y la
+  papada del pesado son volumen del anillo: el cuello del pesado no se
+  afina, así que no quedan láminas. Los anillos de pezuña tienen 16
+  lados.
+
+**(b) La fauna sobre este cuerpo:**
+- `FaunaSpecies` (`wildlife/domain`) da un `SpeciesDef` fuera del Códice
+  (número ≥ 900) para cada animal de pezuña:
+  - ciervo, uro, oveja, cabra, cerdo y jabalí;
+  - lleva plan, perfil del lomo, largo, cuello, patas, cola, cabeza,
+    cuernos y paleta;
+  - el tamaño sale de la altura a la cruz real junto al viajero (0,486 u
+    = 1,75 m): ciervo 0,33, uro 0,44, oveja 0,21, cabra 0,20, cerdo 0,22
+    y jabalí 0,25 u.
+- El cangrejo y el conejo siguen con el dibujo simple. Las aves de corral
+  van en el paso (d).
+- El cerebro no cambia: `AnimalAgent` en la caza y la fauna de granja, y
+  el caminante en los corrales.
+- `FaunaInput` es lo que el cuerpo lee cada cuadro: posición, rumbo,
+  rapidez, gesto, fundido y muerte.
+- `FaunaBridge.drive` pasa eso al `CreatureBody`:
+  - velocidad = rumbo × rapidez, más 3/s × lo que se atrasa;
+  - si se atrasa más de 1,5 u, se corre de golpe;
+  - gestos: comer (quieto con la cabeza gacha), echado (duerme o murió) y
+    de pie.
+- `FaunaBodies` (presentación):
+  - da cuerpo a los 20 más cercanos dentro de 30 u (los suelta a 34 u);
+  - una malla por especie, armada en un isolate (F3b la varía por
+    semilla);
+  - paso fijo de 60 Hz a menos de 12 u, 30 Hz a menos de 22 u y 15 Hz
+    más lejos;
+  - sombra solo a menos de 12 u, a lo más 6;
+  - el dibujo simple y el cuerpo se cruzan con un fundido de 0,5 s.
+- Hay una instancia para la fauna salvaje y otra para el ganado (la
+  fauna de granja y los corrales).
+
+**(b2) Arquetipos del ganado** (revisión de las fotos de b):
+- **Muslo:** a lo más la mitad del radio del torso; si no, de lado es una
+  plancha que tapa el vientre.
+- **Lana** (`CoatStyle.wool`, la oveja): un volumen redondo (+35 %) que
+  cubre el torso y el cuello, de un solo tono; la cara y las patas son
+  finas y oscuras.
+- **Barril** (cerdo y jabalí, pesadez > 0,7): la pata mide más o menos
+  el radio del torso (`BodyFit`: k baja 0,8 más), el torso es corto y no
+  hay cuello.
+  - Cerdo: el hocico termina en un disco chato rosado
+    (`SnoutTip.disc`) y las orejas caen hacia adelante
+    (`EarStyle.flop`).
+  - Jabalí: giba en la cruz (`hump`), la línea del lomo oscura y
+    colmillos (`tusks`).
+  - La giba y la papada se declaran por especie (`hump`); si no, salen
+    de la pesadez.
+- **Medición del rebaño** (`--rebano <carpeta>`; con `--sin-cuerpos`, la
+  comparación): 20 animales sueltos a 3–9 u del viajero, 25 s.
+  - 2026-12-14, release, Alta: p95 de 17,24 y 17,74 ms sin cuerpos, y de
+    17,47 y 17,73 ms con los 20 cuerpos.
+  - El p95 no sube: los cuadros quedan en el vsync (16,7 ms).
+  - Instanciar los lejanos no hace falta por ahora.
+
+**(d) Aves de corral** (gallina y faisán) sobre el mismo cuerpo:
+- `FootStyle.talon`: bípeda con la pata de tres huesos de los de pezuña.
+  - El muslo y la pierna llevan plumas.
+  - La caña es amarilla y escamosa y termina en cuatro dedos: tres
+    adelante, abiertos, y uno atrás.
+- **Cuerpo:** las caderas van en el centro de masa. Lo de adelante sube
+  con el cuello (`neckLift`, como en los de pezuña): el cuerpo se
+  inclina y la cabeza queda sobre el pecho.
+- **Cabeza:** pico en lugar de hocico.
+  - La gallina tiene cresta de tres lóbulos y barbilla roja
+    (`SpeciesDef.comb`).
+  - El faisán tiene la cabeza y el cuello oscuros.
+- **Plumas** (`_Cover.feathers`): el cuerpo es liso, con las alas
+  plegadas como un óvalo chato a cada lado.
+  - Cola de abanico (`TailTip.fan`): siete plumas planas que salen del
+    final del lomo.
+  - Si la cola es corta (gallina), se para; si es larga (faisán), sigue
+    el lomo.
+- **Altura del lomo:** gallina 0,085 u, faisán 0,075 u.
+- **Pruebas:**
+  - dos patas con caña;
+  - el lomo a ±20 % de su altura;
+  - los pies apoyados no patinan;
+  - al caminar nunca están los dos pies en el aire.
+
+**Antes de mezclar F3a** (revisión del orquestador):
+- **Caja de golpe** (`FaunaHitbox`): sale del cuerpo tal como se dibuja,
+  no del dibujo simple.
+  - Una esfera por eslabón del lomo y otra entre cada par: cuello
+    levantado y cabeza incluidos, con su radio.
+  - Dos esferas por hueso de cada pata, con un mínimo del 12 % del largo
+    de pata (también se le pega a la caña).
+  - Todo con un 15 % de margen.
+  - Valen para la flecha (caza y granja) y para el hacha. Sin cuerpo a la
+    vista, vale la del dibujo simple (`AnimalHitbox`).
+  - Prueba: cubren cabeza, cruz, grupa y pezuñas, y no el aire sobre el
+    lomo.
+- **Jaula:** lo atrapado que cabe (largo ≤ 0,2: la gallina) va echado
+  con su cuerpo. Lo grande sigue achicado con el dibujo simple.
+- **Muerte** (`BodyGesture.die`): se echa como al dormir, y el dibujo
+  entero, patas incluidas, gira 1,4 rad en 0,8 s sobre una línea en el
+  suelo al costado.
+  - Queda de lado, junto al suelo y sin nada bajo tierra.
+  - No se levanta. La física queda echada.
+- **Oveja esquilada:** el mismo esqueleto y la malla sin lana
+  (`FaunaSpecies.shornOf`, `FaunaInput.shorn`).
+  - Al esquilarla o al crecerle la lana cambia solo la malla, sin
+    fundido.
+- **(e) Fotos en movimiento** (`--trote`, junto con `--foto-fauna` o
+  `--foto-cuerpos`):
+  - al trote, a 1,3 largos de pata por segundo;
+  - cámara de lado que lo sigue;
+  - 4 cuadros separados 0,35 s;
+  - ciervo, uro, oveja, cerdo y gallina, y las criaturas que se pidan.
+
 ## 7. Titanes por planeta
 
 - Se generan con el mismo generador de §6, en escala titán, con 4 a 6

@@ -35,12 +35,15 @@ import '../../world/data/planet_flight_world.dart';
 import '../../world/presentation/world_game.dart';
 import '../domain/animal_agent.dart';
 import '../domain/animal_hitbox.dart';
+import '../domain/fauna_hitbox.dart';
 import '../domain/animal_rig.dart';
+import '../domain/fauna_bridge.dart';
 import '../domain/game_animals.dart';
 import '../domain/pond_life.dart' show WaterGround;
 import '../domain/surface_cells.dart';
 import '../domain/wild_spawner.dart';
 import '../../mount/domain/mount_stamina.dart';
+import 'fauna_bodies.dart';
 import 'wild_ambient.dart';
 import 'wild_view.dart';
 
@@ -73,6 +76,9 @@ class _Live {
   /// dio un paso este cuadro (solo entonces se rehace la pose).
   double pending = 0;
   bool stepped = true;
+
+  /// Lo que su cuerpo de esqueleto lee cada cuadro (F3a).
+  late final FaunaInput input = FaunaInput(agent.id, agent.def.kind);
 
   /// Si está en la tanda de los lejanos ([WildView.landFar]).
   bool inFar = false;
@@ -190,6 +196,13 @@ class WildController {
 
   final math.Random _rand = math.Random();
   WildView? _view;
+
+  /// Cuerpos con esqueleto de la fauna cercana (`fauna_por_planeta.md`
+  /// §6, F3a); el resto, con el dibujo simple.
+  FaunaBodies? _bodies;
+
+  /// Solo pruebas y fotos: los cuerpos de la fauna.
+  FaunaBodies? get faunaBodies => _bodies;
   SurfaceGrid? _grid;
   _Ground? _ground;
   int? _seed;
@@ -255,6 +268,7 @@ class WildController {
     cooking.dispose();
     _detachRod();
     _view?.dispose();
+    _bodies?.dispose();
     hudTick.dispose();
     lowPrompt.dispose();
   }
@@ -296,6 +310,14 @@ class WildController {
     _updateSchools(dt);
     _updateUnderwater(dt);
     _findHandFish();
+    _bodies?.update(
+      dt,
+      [
+        for (final l in _live.values)
+          if (!l.leaving) FaunaBridge.fromAgent(l.agent, l.input),
+      ],
+      game.cameraPosition,
+    );
     _draw();
     _updateHud(dt);
     cooking.frame(dt);
@@ -310,8 +332,10 @@ class WildController {
     if (_seed != null) _save();
     _seed = seed;
     _view?.dispose();
+    _bodies?.dispose();
     _detachRod();
     _view = WildView(game.scene);
+    _bodies = FaunaBodies(game.scene, game.flightWorld);
     _attachRod();
     final w = game.flightWorld;
     _grid = SurfaceGrid(w.seaRadius);
@@ -710,7 +734,11 @@ class WildController {
       _tmp
         ..setFrom(a.position)
         ..addScaled(a.position.normalized(), a.def.length * a.size * 0.3);
-      final d = _tmp.distanceTo(at);
+      // Con cuerpo de esqueleto, la distancia a su torso y sus patas.
+      final spheres = _bodies?.hitSpheres(a.id);
+      final d = spheres == null
+          ? _tmp.distanceTo(at)
+          : FaunaHitbox.distance(spheres, at) + a.def.length * a.size * 0.6;
       if (d <= reach && d < bd) {
         bd = d;
         best = l;
@@ -730,9 +758,12 @@ class WildController {
               !l.leaving &&
               !l.agent.hidden &&
               l.agent.position.distanceTo(near) < 70)
-            for (final (c, r) in AnimalHitbox.spheres(l.agent.def,
-                l.agent.def.length * l.agent.size, l.agent.position,
-                l.agent.heading))
+            // Con cuerpo de esqueleto, el torso y las patas reales
+            // (`fauna_por_planeta.md` §6); si no, el dibujo simple.
+            for (final (c, r) in _bodies?.hitSpheres(l.agent.id) ??
+                AnimalHitbox.spheres(l.agent.def,
+                    l.agent.def.length * l.agent.size, l.agent.position,
+                    l.agent.heading))
               (key: 'caza:${l.agent.id}', center: c, radius: r),
       ];
 
@@ -988,7 +1019,7 @@ class WildController {
   /// Pone un [def] quieto, de pie, en [at] mirando a [heading] (para las
   /// fotos de tamaño, `fauna_por_planeta.md` §8.2). Devuelve su id.
   int debugPlace(AnimalDef def, vm.Vector3 at, vm.Vector3 heading,
-      {int id = 990001}) {
+      {int id = 990001, bool frozen = true}) {
     debugRemove(id);
     final grid = _grid!;
     final w = game.flightWorld;
@@ -1001,13 +1032,17 @@ class WildController {
     a.fade = 1;
     final l = _Live(a, AnimalSpawn(id: id, def: def, cell: grid.cellOf(d),
         fu: 0.5, fv: 0.5, size: 1, shade: 1, seed: id))
-      ..frozen = true;
+      ..frozen = frozen;
     for (var i = 0; i < AnimalRig.count(def.kind); i++) {
       l.poses.add(PartPose());
     }
     _live[id] = l;
     return id;
   }
+
+  /// Solo fotos: el cerebro de uno puesto con [debugPlace] (para moverlo
+  /// a mano).
+  AnimalAgent? debugAgent(int id) => _live[id]?.agent;
 
   /// Quita uno puesto con [debugPlace].
   void debugRemove(int id) {
@@ -1863,7 +1898,8 @@ class WildController {
     if (farFrame) farBatch.begin();
     for (final l in _live.values) {
       final a = l.agent;
-      final k = _fadeK(a);
+      // Con cuerpo de esqueleto, el dibujo simple se funde hacia afuera.
+      final k = _fadeK(a) * (1 - (_bodies?.shownOf(a.id) ?? 0));
       if (k <= 0.001) {
         if (farFrame) l.inFar = false;
         continue;

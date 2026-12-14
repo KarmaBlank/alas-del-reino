@@ -25,6 +25,7 @@ class _Arch {
     this.ears = EarStyle.pointed,
     this.whiskers = 0,
     this.finCount = 0,
+    this.foot = FootStyle.paw,
   });
   final BodyPlan plan;
   final int spineCount;
@@ -36,6 +37,7 @@ class _Arch {
   final double neckLength, snout;
   final EarStyle ears;
   final int whiskers, finCount;
+  final FootStyle foot;
 }
 
 const _canine = _Arch(
@@ -64,6 +66,7 @@ const _feline = _Arch(
 );
 const _cervid = _Arch(
   BodyPlan.quadruped,
+  foot: FootStyle.hoof,
   spineProfile: [0.4, 0.72, 0.68, 0.3],
   legLength: 0.95,
   legThickness: 0.06,
@@ -75,6 +78,7 @@ const _cervid = _Arch(
 );
 const _bovine = _Arch(
   BodyPlan.quadruped,
+  foot: FootStyle.hoof,
   spineProfile: [0.7, 1.0, 0.9, 0.45],
   legLength: 0.6,
   legThickness: 0.13,
@@ -88,6 +92,7 @@ const _bovine = _Arch(
 );
 const _equine = _Arch(
   BodyPlan.quadruped,
+  foot: FootStyle.hoof,
   spineProfile: [0.5, 0.85, 0.8, 0.4],
   bodyLength: 1.05,
   legLength: 0.95,
@@ -166,6 +171,7 @@ const _tortoise = _Arch(
 );
 const _camelid = _Arch(
   BodyPlan.quadruped,
+  foot: FootStyle.hoof,
   spineProfile: [0.4, 0.8, 0.75, 0.35],
   legLength: 0.95,
   legThickness: 0.08,
@@ -319,6 +325,7 @@ SpeciesDef _sp(
   ears: ears ?? a.ears,
   whiskers: whiskers ?? a.whiskers,
   finCount: fins ?? a.finCount,
+  foot: a.foot,
   palette: CreaturePalette(
     base: colors.$1,
     belly: colors.$2,

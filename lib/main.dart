@@ -14,6 +14,8 @@ import 'core/session/test_sandbox.dart';
 import 'features/inventory/presentation/recipe_photo.dart';
 import 'features/stations/presentation/tiers_photo.dart';
 import 'features/wildlife/presentation/fauna_photo.dart';
+import 'features/wildlife/presentation/fauna_bodies.dart';
+import 'features/wildlife/presentation/herd_bench.dart';
 import 'features/creatures/presentation/codice_photo.dart';
 import 'features/creatures/presentation/doma_photo.dart';
 import 'features/creatures/presentation/doma_clara_photo.dart';
@@ -52,6 +54,7 @@ import 'features/camp/presentation/semillas_photo.dart';
 import 'features/player/presentation/caida_photo.dart';
 import 'features/player/presentation/mano_photo.dart';
 import 'features/creatures/presentation/cuerpos_photo.dart';
+import 'features/creatures/presentation/creature_model.dart';
 import 'features/sky/presentation/cloud_renderer.dart';
 import 'features/weather/presentation/wind_photo.dart';
 import 'features/sky/presentation/sky_photo.dart';
@@ -251,12 +254,23 @@ Future<void> main(List<String> args) async {
     TestMode.on = true;
     MonturasPhoto.start();
   }
+  // `--silueta`: las criaturas y la fauna en negro plano (juzgar el
+  // contorno, `fauna_por_planeta.md` §6).
+  if (args.contains('--silueta')) CreatureModel.silhouette = true;
   // `--foto-cuerpos <carpeta>`: 12 criaturas de lado y de tres cuartos,
   // para la hoja de proporciones (`criaturas.md` §19.5).
   final cuerpos = args.indexOf('--foto-cuerpos');
   if (cuerpos >= 0 && cuerpos + 1 < args.length) {
     DomaPhoto.dir = args[cuerpos + 1];
     CuerposPhoto.on = true;
+    CuerposPhoto.trot = args.contains('--trote');
+    // `--foto-cuerpos-especies 79,72,38`: otras especies que las de la hoja.
+    final pick = args.indexOf('--foto-cuerpos-especies');
+    if (pick >= 0 && pick + 1 < args.length) {
+      CuerposPhoto.species = [
+        for (final s in args[pick + 1].split(',')) int.parse(s.trim()),
+      ];
+    }
     TestMode.on = true;
     DomaPhoto.start();
   }
@@ -352,9 +366,19 @@ Future<void> main(List<String> args) async {
   // barra de saciedad (`progresion_y_automatizacion.md` §2.2, §3.1).
   // `--foto-fauna <carpeta>`: cada animal de lado junto al viajero
   // (`fauna_por_planeta.md` §8.2).
+  // `--rebano <carpeta>`: 20 animales sueltos a la vista, mide los
+  // cuadros (`fauna_por_planeta.md` §6); `--sin-cuerpos`, sin esqueleto.
+  FaunaBodies.off = args.contains('--sin-cuerpos');
+  final herd = args.indexOf('--rebano');
+  if (herd >= 0 && herd + 1 < args.length) {
+    HerdBench.on = args[herd + 1];
+    TestMode.on = true;
+    HerdBench.start();
+  }
   final faunaShot = args.indexOf('--foto-fauna');
   if (faunaShot >= 0 && faunaShot + 1 < args.length) {
     FaunaPhoto.on = args[faunaShot + 1];
+    FaunaPhoto.trot = args.contains('--trote');
     TestMode.on = true;
     FaunaPhoto.start();
   }

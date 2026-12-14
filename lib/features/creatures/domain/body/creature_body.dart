@@ -11,7 +11,7 @@ import 'leg_ik.dart';
 import 'verlet_chain.dart';
 
 /// Qué parte del cuerpo mueve una articulación (para armar la malla).
-enum JointKind { spine, head, tail, thigh, shin, wing, ear, eye }
+enum JointKind { spine, head, tail, thigh, shin, cannon, wing, ear, eye }
 
 /// Una articulación del esqueleto: qué es y de qué cadena.
 class JointDef {
@@ -26,7 +26,9 @@ class JointDef {
 }
 
 /// Gestos (`criaturas.md` §4.5): metas para el mismo cuerpo, no clips.
-enum BodyGesture { stand, eat, sit, sleep, shake }
+/// [die]: se echa y cae de lado (la fauna cazada, `fauna_por_planeta.md`
+/// §6); no se levanta.
+enum BodyGesture { stand, eat, sit, sleep, shake, die }
 
 /// Devuelve el punto del terreno bajo [p] (para elegir un apoyo, §4.7).
 typedef FootGroundQuery = Vector3 Function(Vector3 p);
@@ -86,7 +88,11 @@ class CreatureBody {
       straighten: (_isSwimmer ? 0.05 : 0.12) * stiff,
       buoyancy: _isSwimmer ? 1.0 : 2.0,
     );
-    _standHeight = _legged ? genome.legLength * 0.85 : radii[n ~/ 2];
+    // Los de pezuña, de pie con las patas casi rectas, en columna
+    // (`fauna_por_planeta.md` §6).
+    _standHeight = _legged
+        ? genome.legLength * (threeBone ? hoofStand : 0.85)
+        : radii[n ~/ 2];
     final head = pos0 + up * (_standHeight + radii[0] * 0.5);
     spine.layOut(head, -fwd);
 
@@ -173,6 +179,10 @@ class CreatureBody {
         feet.add(FootState(foot));
         joints.add(JointDef(JointKind.thigh, chain: l, side: side));
         joints.add(JointDef(JointKind.shin, chain: l, side: side));
+        // La pata de pezuña suma la caña (`fauna_por_planeta.md` §6).
+        if (threeBone) {
+          joints.add(JointDef(JointKind.cannon, chain: l, side: side));
+        }
       }
     }
 
@@ -238,6 +248,58 @@ class CreatureBody {
   /// Separación de los hombros y de las caderas (× el radio más ancho
   /// del pecho o del anca).
   static const shoulderWidth = 0.85, hipWidth = 0.8;
+
+  /// Si las patas son de pezuña (tres huesos, `fauna_por_planeta.md` §6).
+  bool get hoofed => genome.species.foot == FootStyle.hoof;
+
+  /// Ave de corral (gallina, faisán): bípeda con pata de ave.
+  bool get taloned => genome.species.foot == FootStyle.talon;
+
+  /// Pata de tres huesos (muslo, pierna, caña): pezuña y ave.
+  bool get threeBone => hoofed || taloned;
+
+  /// Altura del lomo de pie de los de pezuña, en largos de pata: la cadera
+  /// al corvejón queda al 95 % de muslo + pierna.
+  static const hoofStand = 0.97;
+
+  /// Cuánto baja la nariz de los de pezuña (≈ 14°).
+  static const hoofNod = 0.25;
+
+  /// Partes del largo de la pata: muslo, pierna y caña. La de almohadilla
+  /// no tiene caña.
+  static (double, double, double) legShares(bool hoof) =>
+      hoof ? (0.4, 0.34, 0.26) : (0.52, 0.48, 0.0);
+
+  /// Ángulo de la caña con la vertical (rad, hacia atrás) según el avance
+  /// del paso ([swing] 0–1): 0,12 apoyada y hasta 1,2 a mitad del paso.
+  static double cannonAngle(double swing) =>
+      0.12 + 1.08 * math.sin(math.pi * swing.clamp(0.0, 1.0));
+
+  final Vector3 _sHock = Vector3.zero();
+
+  /// Cuánto sube la cabeza sobre el lomo por el cuello (u), en los de
+  /// pezuña (`fauna_por_planeta.md` §6): el cuello sale en arco de la
+  /// cruz, a 0,35 + 0,9 × cuello rad de la horizontal. 0 en los demás.
+  late final double neckLift = () {
+    if (!threeBone || _hipAt.isEmpty) return 0.0;
+    final len = genome.spineLength;
+    final n = spine.count;
+    final run = _hipAt.first / math.max(1, n - 1) * len;
+    final neck = genome.species.neckLength.clamp(0.0, 0.6);
+    // El ave levanta el pecho con el cuello: menos ángulo, o queda parada.
+    final a = taloned ? 0.1 + 0.5 * neck : 0.35 + 0.9 * neck;
+    return run * math.sin(a);
+  }();
+
+  double _neckS = -1;
+
+  /// El cuello ahora: baja al comer y a medias echada.
+  double get _neckLiftNow => switch (gesture) {
+    BodyGesture.eat => 0.0,
+    BodyGesture.sleep || BodyGesture.sit => neckLift * 0.5,
+    BodyGesture.die => 0.0,
+    _ => neckLift,
+  };
 
   /// Índice (con decimales) del hombro en una columna de [n] eslabones:
   /// detrás de la cabeza (radio [headR]) y del cuello de la especie, entre
@@ -1042,7 +1104,7 @@ class CreatureBody {
       final ground0 = _feetHeight();
       final lower = switch (gesture) {
         BodyGesture.sit => 0.25,
-        BodyGesture.sleep => 0.6,
+        BodyGesture.sleep || BodyGesture.die => 0.6,
         _ => 0.0,
       };
       final targetH =
@@ -1233,7 +1295,8 @@ class CreatureBody {
           if (hi < airFootClear) p.addScaled(up, airFootClear - hi);
         }
       }
-      final stepping = gesture != BodyGesture.sleep;
+      final stepping =
+          gesture != BodyGesture.sleep && gesture != BodyGesture.die;
       if (stepping) {
         pl.update(
           dt,
@@ -1323,6 +1386,8 @@ class CreatureBody {
     // El cabeceo al pisar, suavizado (si no, la cabeza salta al levantar
     // una pata).
     _dipS += (_stepDip() - _dipS) * math.min(1.0, 10 * dt);
+    final fallTo = gesture == BodyGesture.die ? 1.0 : 0.0;
+    _fallen += (fallTo - _fallen).clamp(-dt / 0.8, dt / 0.8);
     if (gesture == BodyGesture.shake) {
       _shake += dt;
       if (_shake > 0.6) {
@@ -1402,7 +1467,9 @@ class CreatureBody {
       if (d <= tol) continue;
       // Muy lejos (el terreno recién cargó) o dormida (sus patas no dan
       // pasos): se apoya de una.
-      if (d > _standHeight * 2 || gesture == BodyGesture.sleep) {
+      if (d > _standHeight * 2 ||
+          gesture == BodyGesture.sleep ||
+          gesture == BodyGesture.die) {
         f.snap(real);
       } else {
         f.lift(real, 0.25, math.min(d, _standHeight * 0.3));
@@ -1761,7 +1828,7 @@ class CreatureBody {
     final frontH = avg(0, 2), hindH = feet.length > 2 ? avg(2, 4) : frontH;
     final lower = switch (gesture) {
       BodyGesture.sit => (double t) => 0.5 * t,
-      BodyGesture.sleep => (double t) => 0.75,
+      BodyGesture.sleep || BodyGesture.die => (double t) => 0.75,
       _ => (double t) => 0.0,
     };
     final k = math.min(1.0, 20 * dt);
@@ -1778,7 +1845,7 @@ class CreatureBody {
           : base +
                 _standHeight *
                     (1 - lower(t) - tiredness * 0.12) *
-                    (1 - 0.1 * t) +
+                    (1 - (hoofed ? 0.0 : 0.1) * t) +
                 surge;
       final o = i * 3;
       final h = spine.heightAt(ground, i);
@@ -1834,19 +1901,36 @@ class CreatureBody {
 
     final p = Vector3.zero(), a = Vector3.zero(), b = Vector3.zero();
     var s = 0.0;
+    // El cuello sube en arco desde la cruz (`fauna_por_planeta.md` §6):
+    // solo en lo dibujado; la columna de la física sigue igual (silla,
+    // saltos y giros no cambian).
+    _neckS = _neckS < 0 ? _neckLiftNow : _neckS + (_neckLiftNow - _neckS) * 0.08;
+    final shoulder = _hipAt.isEmpty ? 0.0 : _hipAt.first;
+    double neckAt(int i) {
+      if (_neckS == 0 || i >= shoulder) return 0;
+      final t = 1 - i / shoulder;
+      return _neckS * t * (2 - t);
+    }
+
     for (var i = 0; i < n; i++) {
       p.setValues(spine.pos[i * 3], spine.pos[i * 3 + 1], spine.pos[i * 3 + 2]);
+      p.addScaled(up, neckAt(i));
       if (i > 0) s += spine.lengths[i - 1];
       // Adelante: hacia el eslabón anterior (la cabeza).
       if (i == 0) {
         a.setFrom(p);
-        b.setValues(spine.pos[3], spine.pos[4], spine.pos[5]);
+        b
+          ..setValues(spine.pos[3], spine.pos[4], spine.pos[5])
+          ..addScaled(up, neckAt(1));
       } else {
-        a.setValues(
-          spine.pos[(i - 1) * 3],
-          spine.pos[(i - 1) * 3 + 1],
-          spine.pos[(i - 1) * 3 + 2],
-        );
+        a
+          ..setValues(
+            spine.pos[(i - 1) * 3],
+            spine.pos[(i - 1) * 3 + 1],
+            spine.pos[(i - 1) * 3 + 2],
+          )
+          // El torso (desde la cruz) no se inclina por el cuello.
+          ..addScaled(up, i < shoulder ? neckAt(i - 1) : 0);
         b.setFrom(p);
       }
       final fwd = (a - b)..normalize();
@@ -1856,7 +1940,9 @@ class CreatureBody {
       if (i == 0 && n > 1) {
         final ny = _aim.neckYaw;
         if (ny != 0) {
-          _sNeck.setValues(spine.pos[3], spine.pos[4], spine.pos[5]);
+          _sNeck
+            ..setValues(spine.pos[3], spine.pos[4], spine.pos[5])
+            ..addScaled(up, neckAt(1));
           _rotAbout(p..sub(_sNeck), up, ny);
           p.add(_sNeck);
           _rotAbout(fwd, up, ny);
@@ -1899,6 +1985,13 @@ class CreatureBody {
       ..addScaled(up, -dip / math.max(1e-6, _standHeight) * 0.5);
     lookFwd.normalize();
     _limitHead(lookFwd, up);
+    // Los de pezuña llevan la cabeza un poco gacha: la unión con el
+    // cuello queda en ángulo, no en línea (`fauna_por_planeta.md` §6).
+    if (hoofed && gesture != BodyGesture.eat) {
+      lookFwd
+        ..addScaled(up, -hoofNod)
+        ..normalize();
+    }
     final headUp = _banked(up, right0, _bank * 0.5);
     _frame(out, j++, p, lookFwd, headUp, fallbackRight: right0);
     _headP.setFrom(p);
@@ -1920,11 +2013,26 @@ class CreatureBody {
       }
     }
 
-    // Patas: muslo en la cadera, pierna en la rodilla.
+    // Patas: muslo en la cadera, pierna en la rodilla (y caña en el
+    // corvejón, la de pezuña).
     for (var l = 0; l < feet.length; l++) {
       final hip = _hip(l, up, _forward, _sHip);
-      final foot = feet[l].position;
-      final upper = genome.legLength * 0.52, lower = genome.legLength * 0.48;
+      final hoof = feet[l].position;
+      final (su, sl, sc) = legShares(threeBone);
+      final upper = genome.legLength * su, lower = genome.legLength * sl;
+      // La caña: casi vertical apoyada y plegada hacia atrás al levantar
+      // el pie (la pezuña se da vuelta). El resto (dos huesos) va de la
+      // cadera al corvejón.
+      final Vector3 foot;
+      if (threeBone) {
+        final a = cannonAngle(feet[l].swingProgress);
+        foot = _sHock
+          ..setFrom(hoof)
+          ..addScaled(up, genome.legLength * sc * math.cos(a))
+          ..addScaled(_forward, -genome.legLength * sc * math.sin(a));
+      } else {
+        foot = hoof;
+      }
       // Delanteras doblan hacia atrás; traseras hacia adelante (§4.3).
       final isFront = feet.length == 4 && l < 2;
       // El polo se toma en el plano de la pata (perpendicular a la
@@ -1952,6 +2060,7 @@ class CreatureBody {
       if (kh < minK) knee.addScaled(up, minK - kh);
       _boneFrame(out, j++, hip, knee, _forward);
       _boneFrame(out, j++, knee, foot, _forward);
+      if (threeBone) _boneFrame(out, j++, foot, hoof, _forward);
     }
 
     // Alas de manta: ola de adelante hacia atrás (§4.4).
@@ -1982,6 +2091,53 @@ class CreatureBody {
       j += 2;
     }
     if (j + 2 <= joints.length) _writeEyes(out, j);
+    if (_fallen > 0) _rollOver(out, up, right0);
+  }
+
+  /// Cuánto cayó de lado (0–1): sube con [BodyGesture.die].
+  double _fallen = 0;
+
+  /// Ángulo de la caída de lado (rad): casi acostado del todo.
+  static const fallAngle = 1.4;
+
+  /// Muerta: el cuerpo entero (patas incluidas) gira sobre su costado
+  /// alrededor de una línea en el suelo, al lado del lomo. Solo el dibujo;
+  /// la física queda echada (como dormida).
+  void _rollOver(Float64List out, Vector3 up, Vector3 right) {
+    final e = _fallen * _fallen * (3 - 2 * _fallen);
+    final ang = fallAngle * e;
+    final c = spine.point(spine.count ~/ 2);
+    final h = ground.heightOf(c.x, c.y, c.z);
+    var r = 0.0;
+    for (final x in spine.radii) {
+      r = math.max(r, x);
+    }
+    // El eje: en el suelo, bajo el costado hacia el que cae (el giro
+    // lleva el lomo hacia −right).
+    final pivot = c.clone()
+      ..addScaled(up, -h)
+      ..addScaled(right, -r);
+    final axis = _forward.clone()..normalize();
+    final q = Quaternion.axisAngle(axis, -ang);
+    final v = Vector3.zero();
+    for (var j = 0; j < joints.length; j++) {
+      final o = j * 12;
+      v
+        ..setValues(out[o], out[o + 1], out[o + 2])
+        ..sub(pivot);
+      q.rotate(v);
+      v.add(pivot);
+      out[o] = v.x;
+      out[o + 1] = v.y;
+      out[o + 2] = v.z;
+      for (var k = 3; k < 12; k += 3) {
+        v.setValues(out[o + k], out[o + k + 1], out[o + k + 2]);
+        q.rotate(v);
+        out[o + k] = v.x;
+        out[o + k + 1] = v.y;
+        out[o + k + 2] = v.z;
+      }
+    }
   }
 
   /// Cuánto abre las alas de plumas (0 plegadas, 1 abiertas) y su fase de
@@ -2210,7 +2366,7 @@ class CreatureBody {
     }
     // Dormida, cerrados; comiendo, entornados; cansada, caídos.
     final rest = switch (gesture) {
-      BodyGesture.sleep => 0.05,
+      BodyGesture.sleep || BodyGesture.die => 0.05,
       BodyGesture.eat => 0.55,
       _ => 1.0 - 0.4 * tiredness,
     };

@@ -6,6 +6,7 @@ import '../../building/domain/base_grid.dart';
 import '../../building/domain/build_state.dart';
 import '../../flight/domain/flight_world.dart';
 import '../../wildlife/domain/animal_rig.dart';
+import '../../wildlife/domain/fauna_bridge.dart';
 import '../domain/farm_state.dart';
 import '../domain/pens.dart';
 import 'farm_bodies.dart';
@@ -27,6 +28,15 @@ class PenBody {
 
   /// Dónde se dibujó por última vez (para la E).
   final vm.Vector3 at = vm.Vector3.zero();
+
+  /// Lo que lee su cuerpo de esqueleto (`fauna_por_planeta.md` §6). Los
+  /// de corral van con su propio número (no chocan con los salvajes).
+  late final FaunaInput input = FaunaInput(
+    penIdBase + animal.id,
+    animal.species.def.kind,
+  );
+
+  static const penIdBase = 1 << 24;
 }
 
 /// Los animales de los corrales cercanos (`granja.md` §6, §11): pasean a
@@ -99,7 +109,14 @@ class FarmPens {
   }
 
   /// Dibuja los animales de los corrales a la vista.
-  void draw(FarmBodies out, BuildState build, vm.Vector3 camera, double now) {
+  void draw(
+    FarmBodies out,
+    BuildState build,
+    vm.Vector3 camera,
+    double now, {
+    double Function(int id)? shownOf,
+    List<FaunaInput>? inputs,
+  }) {
     final alpha = _acc / PenWalker.step;
     for (final e in bodies.entries) {
       final piece = build.pieces[e.key];
@@ -119,7 +136,27 @@ class FarmPens {
         final at = d * world.floorRadius(d);
         b.at.setFrom(at);
         if (at.distanceTo(camera) > drawRange) continue;
-        final k0 = b.fade;
+        if (inputs != null && !b.leaving) {
+          final dir = f.direction(piece.yaw + heading);
+          inputs.add(
+            b.input
+              ..position.setFrom(at)
+              ..heading.setFrom(dir)
+              ..speed = w.speed
+              ..gesture = FaunaBridge.gestureOf(
+                dead: false,
+                sleep: w.sleepK,
+                speed: w.speed,
+                headDown: w.move == PenMove.graze ? 1 : 0.2,
+              )
+              ..fade = b.fade
+              // La oveja se ve esquilada hasta que vuelve a tener lana (§8).
+              ..shorn = b.animal.species.id == 'oveja' &&
+                  b.animal.adult(now) &&
+                  ProductRules.ready(b.animal, now) == 0,
+          );
+        }
+        final k0 = b.fade * (1 - (shownOf?.call(b.input.id) ?? 0));
         final k = k0 * k0 * (3 - 2 * k0);
         if (k <= 0.001) continue;
         final def = b.animal.species.def;

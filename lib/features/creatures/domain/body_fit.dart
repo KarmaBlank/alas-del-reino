@@ -29,11 +29,21 @@ class BodyFit {
   /// bajo el vientre); con caparazón, más bajo.
   static const minLegToTorso = 1.3, minLegToTorsoShell = 1.1;
 
+  /// Los de pezuña (`fauna_por_planeta.md` §6): patas largas y torso
+  /// hondo pero no de barril; la corrección va sobre todo al torso
+  /// ([hoofLegShare] de la razón a la pata, el resto al torso).
+  static const minLegToTorsoHoof = 4.0, hoofLegShare = 0.3;
+
   /// Cuánta sección hace falta por volumen cargado: r² ≥ k·V/(patas·π).
   static const support = 0.16;
 
   /// Topes del grosor: en radios del torso y en largos de pata.
   static const maxToTorso = 0.45, maxToLeg = 0.28;
+
+  /// Cuán pesado es un animal de pezuña (0–1): cuello corto, cuerpo de
+  /// toro. Da torso más hondo, giba y papada (`fauna_por_planeta.md` §6).
+  static double heaviness(SpeciesDef s) =>
+      ((0.32 - s.neckLength) / 0.2).clamp(0.0, 1.0);
 
   /// Radio de la pata sin corregir (la fórmula de siempre).
   static double rawLegRadius(double legLength, double thickness) =>
@@ -76,12 +86,22 @@ class BodyFit {
     }
     final v0 = volume(radii, spineLength);
     // 1. Que las patas levanten el cuerpo: mitad patas, mitad torso.
-    final k = s.shell ? minLegToTorsoShell : minLegToTorso;
+    final hoof = s.foot == FootStyle.hoof;
+    final k = hoof
+        // Los sin cuello (cerdo, jabalí: pesadez > 0,7) son un barril sobre
+        // patas muy cortas: pata ~ radio del torso (`fauna_por_planeta.md`
+        // §6). El toro (≤ 0,7) no cambia.
+        ? minLegToTorsoHoof -
+              2.2 * heaviness(s) -
+              ((heaviness(s) - 0.7) / 0.3).clamp(0.0, 1.0) * 0.8
+        : (s.shell ? minLegToTorsoShell : minLegToTorso);
+    // El pesado (toro) conserva las patas cortas: se afina más el torso.
+    final share = hoof ? hoofLegShare * (1 - 0.7 * heaviness(s)) : 0.5;
     var legF = 1.0, girthF = 1.0;
     if (legLength < k * torso && legLength > 0) {
       final f = k * torso / legLength;
-      legF = math.sqrt(f);
-      girthF = 1 / math.sqrt(f);
+      legF = math.pow(f, share).toDouble();
+      girthF = 1 / math.pow(f, 1 - share).toDouble();
     }
     final leg = legLength * legF;
     final raw = rawLegRadius(leg, s.legThickness);

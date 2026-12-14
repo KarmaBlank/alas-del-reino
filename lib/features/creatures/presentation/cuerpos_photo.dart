@@ -23,9 +23,17 @@ class CuerposPhoto {
   /// Encendido por `main.dart`.
   static bool on = false;
 
+  /// `--trote`: en vez de quieta, al trote (1,3 largos de pata por
+  /// segundo), con 4 cuadros de lado separados 0,35 s
+  /// (`fauna_por_planeta.md` §6, (e)).
+  static bool trot = false;
+
+  /// Separación de los cuadros al trote (s).
+  static const trotEvery = 0.35;
+
   /// Variadas: grandes y chicas, bípeda, de caparazón, de muchas
   /// vértebras y montables.
-  static const species = [
+  static List<int> species = const [
     42, // Oso de escarcha
     65, // Hipopótamo de loto
     63, // Guardián del juncal
@@ -90,6 +98,10 @@ class CuerposPhoto {
         final s = codexSpecies.firstWhere((x) => x.number == species[_i]);
         final up = _spot!.normalized();
         _key = cc.debugSpawnWild(s, up * w.surfaceRadius(up), seed: 900 + _i);
+        // De pie y quieta, mirando adelante: así se juzga la silueta
+        // (`fauna_por_planeta.md` §6).
+        final leg = cc.debugBody(_key!)?.genome.legLength ?? 0;
+        cc.debugHold(_key!, walk: trot ? leg * 1.3 : 0);
         _phase = 2;
         _at = _clock;
       case 2:
@@ -100,10 +112,18 @@ class CuerposPhoto {
           _next(cc);
           return true;
         }
-        final view = _clock - _at < 3.2 ? 0 : 1;
+        final view = trot || _clock - _at < 3.2 ? 0 : 1;
         _frame(b, view);
         final s = b.genome.species;
         final name = '${s.number.toString().padLeft(3, '0')}_${_slug(s.name)}';
+        if (trot) {
+          final t = _clock - _at - 2.0;
+          final k = (t / trotEvery).floor();
+          if (t >= 0 && k < 4) _shot('${name}_trote_${k + 1}');
+          if (t < 4 * trotEvery + 0.3) return true;
+          _next(cc);
+          return true;
+        }
         if (_clock - _at > 2.4 && view == 0) _shot('${name}_lado');
         if (_clock - _at > 5.0) _shot('${name}_tres_cuartos');
         if (_clock - _at < 5.6) return true;
@@ -147,6 +167,11 @@ class CuerposPhoto {
     _key = null;
     _i++;
     if (_i >= species.length) {
+      if (trot) {
+        _write('estado.txt', 'fin');
+        _phase = 9;
+        return;
+      }
       _phase = 5;
       _at = _clock;
       return;
@@ -190,7 +215,8 @@ class CuerposPhoto {
     final h = g.legLength * 0.7;
     final toEye = view == 0 ? side : (side + fwd * 1.1)
       ..normalize();
-    _eye = c + toEye * d + up * (h + 0.15 * d);
+    // De lado, a la altura del lomo (para juzgar la silueta, §6).
+    _eye = c + toEye * d + up * (view == 0 ? h * 0.6 : h + 0.15 * d);
     _look = c + up * (h * 0.1);
   }
 

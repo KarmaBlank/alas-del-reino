@@ -149,7 +149,16 @@ class CreatureGenome {
   }
 
   /// Largo de la columna (u), de la nariz a la base de la cola.
-  double get spineLength => size * species.bodyLength * lengthScale;
+  double get spineLength =>
+      size *
+      species.bodyLength *
+      lengthScale *
+      // Los de pezuña: la columna lleva cuello y cabeza, y el torso tiene
+      // que ser tan largo como alta la cruz (`fauna_por_planeta.md` §6).
+      (species.foot == FootStyle.hoof ? hoofLength : 1);
+
+  /// Cuánto más larga la columna de los de pezuña.
+  static const hoofLength = 1.35;
 
   /// Largo total de una pata (muslo + pierna), ya con las proporciones
   /// creíbles (§19.2).
@@ -180,6 +189,25 @@ class CreatureGenome {
   }
 
   List<double> _rawSpineRadii() {
+    final raw = _profileRadii();
+    if (species.foot != FootStyle.hoof || raw.length < 3) return raw;
+    // Los de pezuña: grupa llena, casi tan alta como el pecho; la cola
+    // nace de ella, no del torso que se afina (`fauna_por_planeta.md` §6).
+    var big = 0.0;
+    for (final r in raw) {
+      big = math.max(big, r);
+    }
+    final half = raw.length ~/ 2;
+    return [
+      for (var i = 0; i < raw.length; i++)
+        i < half ? raw[i] : math.max(raw[i], big * hoofRump),
+    ];
+  }
+
+  /// La grupa de los de pezuña, en radios del pecho.
+  static const hoofRump = 0.85;
+
+  List<double> _profileRadii() {
     final n = species.spineCount;
     final p = species.spineProfile;
     return [
