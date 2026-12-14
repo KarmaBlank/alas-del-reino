@@ -155,6 +155,36 @@ atrasada y se mostró la imagen anterior. No son GC:
 No se compilan shaders después de la carga (`PendingProgram::Compile`
 solo al inicio).
 
+**Censo de lo que cae en la vista.** `--medir` guarda, además del
+máximo, la media de mallas por raíz y cuántas caen en la vista de la
+cámara (`mallas_media`, campo `vista`). Media en vista: casas de aldea
+31, escenografía 29, ave 21,5, viajero 20, criatura 9,9, terreno 6,2,
+aldeas 3,3, santuario 1,9, picado 0,8. Juntar aldeas y santuario
+ahorraría ~5 dibujos por pase; las casas ya son instancias por pieza
+(con su fundido de LOD). Por eso se fue primero a los personajes.
+
+**Skinning del ave y del viajero.** La animación sigue siendo
+procedural: cada parte del cuerpo es una articulación (el mismo nodo de
+antes, que las fórmulas siguen moviendo) y la GPU solo deforma.
+- Ave: todas las partes en una malla `SkinnedGeometry` (y otra para lo
+  que brilla, si el ave tiene). Las cintas de la cola que se esconden
+  por cercanía a la cámara se achican hasta casi nada (un nodo
+  escondido ya no esconde su malla).
+- Viajero: las piezas de cuerpo y ropa se hornean en una malla. Los
+  colores planos van por vértice y su luz propia (12 % del color) en
+  una paleta de 8 × 1 que lee la textura emisiva. Lo puesto (peto,
+  hombreras, cinturón, capa, dije) cambia de color y sigue en mallas
+  aparte.
+- La malla entera da sombra (1 dibujo por cascada; antes, 8 piezas).
+- Mismo look: fotos lado a lado con `--foto-ave` (ave posada, viajero
+  en 3.ª y 1.ª persona, de día y de noche).
+- Medido con `--medir` a 1080p, misma build salvo el skinning:
+
+  | | p95 | p99 | máx. | low1 | dibujos (día, vuelo bajo) |
+  |---|---|---|---|---|---|
+  | sin skinning | 19,3 | 25,4 | 44,7 | 35,8 | 570 |
+  | con skinning | 17,7 | 20,8 | 38,0 | 41,6 | 399 |
+
 ## 5. Modelo de la GPU (`gpu_model.dart`)
 
 Flutter GPU no da consultas de tiempo de la GPU; se estima:

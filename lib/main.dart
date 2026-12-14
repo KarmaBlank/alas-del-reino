@@ -28,6 +28,7 @@ import 'features/fishing/presentation/nado_photo.dart';
 import 'features/fishing/presentation/tension_photo.dart';
 import 'features/cooking/presentation/cocina_photo.dart';
 import 'features/flight/presentation/correr_photo.dart';
+import 'features/mount/presentation/bird_photo.dart';
 import 'features/camp/presentation/tala_photo.dart';
 import 'features/colossi/presentation/colossus_controller.dart';
 import 'features/colossi/presentation/colossus_view.dart';
@@ -296,6 +297,14 @@ Future<void> main(List<String> args) async {
     NadoPhoto.dir = args[nado + 1];
     TestMode.on = true;
     NadoPhoto.start();
+  }
+  // `--foto-ave <carpeta>`: el ave posada y el viajero en 3.ª y 1.ª
+  // persona, de día y de noche (`rendimiento.md` §4.5).
+  final ave = args.indexOf('--foto-ave');
+  if (ave >= 0 && ave + 1 < args.length) {
+    BirdPhoto.dir = args[ave + 1];
+    TestMode.on = true;
+    BirdPhoto.start();
   }
   // `--foto-correr <carpeta>`: arrancar, girar, saltar, frenar y rodar a
   // pie con inercia (`flight.md` «Momentum a pie»).

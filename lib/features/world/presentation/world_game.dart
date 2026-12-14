@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'dart:io';
+import 'dart:ui' show Size;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_scene/scene.dart';
@@ -1693,6 +1694,7 @@ class WorldGame {
   /// cuántas dan sombra y cuántas instancias.
   Map<String, Map<String, int>> _census() {
     final out = <String, Map<String, int>>{};
+    final cam = scene.camera;
     void walk(Node n, Map<String, int> into) {
       if (!n.visible) return;
       final mesh = n.mesh;
@@ -1700,6 +1702,10 @@ class WorldGame {
       final draws = (mesh?.primitives.length ?? 0) + (inst == null ? 0 : 1);
       if (draws > 0) {
         into['mallas'] = (into['mallas'] ?? 0) + draws;
+        // Las que caen en la vista (las que dibuja la escena).
+        if (cam != null && n.isVisibleTo(cam, const Size(1920, 1080))) {
+          into['vista'] = (into['vista'] ?? 0) + draws;
+        }
         if (n.shadowCastingMode != ShadowCastingMode.off) {
           into['sombra'] = (into['sombra'] ?? 0) + draws;
         }
