@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
 import '../../../app/native_loading.dart';
+import '../../../core/ui/typing_guard.dart';
 import '../../../core/ui/ui_components.dart';
 import '../../../core/ui/ui_tokens.dart';
 import '../../colossi/domain/protected_zones.dart';
@@ -935,15 +936,9 @@ class _WorldPageState extends State<WorldPage> {
   }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
-    final typing = FocusManager.instance.primaryFocus;
-    // El foco de un campo de texto es el Focus de adentro de su
-    // EditableText: se busca hacia arriba.
-    final typingCtx = typing?.context;
-    if (typing != null &&
-        typing != _focus &&
-        typingCtx != null &&
-        (typingCtx.widget is EditableText ||
-            typingCtx.findAncestorWidgetOfExactType<EditableText>() != null)) {
+    // Escribiendo en un campo (buscador, sala…): nada llega al juego.
+    final typing = TypingGuard.typingIn(except: _focus);
+    if (typing != null) {
       if (event is KeyDownEvent &&
           event.logicalKey == LogicalKeyboardKey.escape) {
         typing.unfocus();
