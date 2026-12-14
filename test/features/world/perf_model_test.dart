@@ -60,6 +60,22 @@ void main() {
     });
   });
 
+  test('cuadros salteados y tasa presentada (rendimiento.md §4.7)', () {
+    final r = PerfRecorder();
+    for (var i = 0; i < 10; i++) {
+      r.add(PerfFrame(
+        wallMs: i,
+        frameMs: 100,
+        scenario: 'a',
+        laps: {'#salteado': i.isEven ? 1 : 0},
+      ));
+    }
+    r.add(const PerfFrame(wallMs: 10, frameMs: 1000, scenario: 'b'));
+    expect(r.presented('a'), {'salteados_pct': 50.0, 'presentados_por_s': 5.0});
+    expect(r.presented('b'), {'salteados_pct': 0.0, 'presentados_por_s': 1.0});
+    expect(r.toJson()['presentado'], isA<Map<String, double>>());
+  });
+
   group('modelo de GPU (rendimiento.md §5)', () {
     test('normaliza al reloj máximo', () {
       // 60 % de uso a media velocidad = 30 % del trabajo a tope.

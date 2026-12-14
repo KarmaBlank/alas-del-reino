@@ -163,9 +163,29 @@ class PerfRecorder {
   Iterable<PerfFrame> _of(String? s) =>
       s == null ? frames : frames.where((f) => f.scenario == s);
 
+  /// Lo que de verdad llega a la pantalla en [s] (null: todo): el % de
+  /// cuadros que no dibujaron (se volvió a presentar la imagen anterior)
+  /// y los cuadros nuevos por segundo (`rendimiento.md` §4.7).
+  Map<String, double> presented([String? s]) {
+    var n = 0, skipped = 0;
+    var ms = 0.0;
+    for (final f in _of(s)) {
+      n++;
+      ms += f.frameMs;
+      if ((f.laps['#salteado'] ?? 0) > 0) skipped++;
+    }
+    if (n == 0) return {'salteados_pct': 0, 'presentados_por_s': 0};
+    return {
+      'salteados_pct': (skipped / n * 1000).roundToDouble() / 10,
+      'presentados_por_s':
+          ms == 0 ? 0 : ((n - skipped) / (ms / 1000) * 10).roundToDouble() / 10,
+    };
+  }
+
   Map<String, Object> toJson({Map<String, Object> meta = const {}}) => {
         ...meta,
         'total': frameSummary().toJson(),
+        'presentado': presented(),
         'tick': tickSummary().toJson(),
         'flutter_build': PerfSummary.of(buildMs).toJson(),
         'flutter_raster': PerfSummary.of(rasterMs).toJson(),
@@ -194,6 +214,7 @@ class PerfRecorder {
             {
               'nombre': s,
               'cuadro': frameSummary(s).toJson(),
+              'presentado': presented(s),
               'tick': tickSummary(s).toJson(),
               'laps_p95': lapP95(s),
               'tramos': [

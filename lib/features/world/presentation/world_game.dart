@@ -115,7 +115,20 @@ typedef NameTag = ({vm.Vector3 at, String name, double far});
 /// Es una clase Dart normal (no un widget) para que la lógica del juego no
 /// dependa del árbol de Flutter; la página solo la muestra y le pasa input.
 class WorldGame {
-  final Scene scene = Scene();
+  /// En Windows (GLES), 2 cuadros en vuelo en vez de 1: con 1, flutter_scene
+  /// daba por «atrasada» a la GPU hasta que el aviso de que terminó volvía
+  /// al hilo principal, y si el cuadro pesado se pasaba del vsync el
+  /// siguiente no se dibujaba (7–30 % salteados con la GPU libre;
+  /// `rendimiento.md` §4.7). `WL_VUELO` lo cambia para medir.
+  final Scene scene = _newScene();
+
+  static Scene _newScene() {
+    final scene = Scene();
+    final inFlight = int.tryParse(Platform.environment['WL_VUELO'] ?? '') ??
+        (Platform.isWindows ? 2 : null);
+    if (inFlight != null) scene.maxGpuFramesInFlight = inFlight;
+    return scene;
+  }
 
   /// Lo que la UI necesita redibujar sin reconstruir la escena.
   final ValueNotifier<ViewMode> mode = ValueNotifier(ViewMode.flight);
@@ -1657,6 +1670,12 @@ class WorldGame {
           }
         }
       }
+      // Si el render anterior no dibujó: flutter_scene volvió a presentar
+      // la imagen de antes (`maxGpuFramesInFlight`). La métrica del cuadro
+      // no lo ve (`rendimiento.md` §4.7).
+      final paced = scene.pacedFrameCount;
+      _frameLaps['#salteado'] = paced > _pacedSeen ? 1 : 0;
+      _pacedSeen = paced;
       // Lo que no fue ni tick ni render (otros eventos del hilo, GC,
       // widgets, esperar el vsync).
       _frameLaps['fuera'] = math.max(
@@ -1689,6 +1708,7 @@ class WorldGame {
 
   double _worstTick = 0; // TEMPORAL
   double _censusAt = 0;
+  int _pacedSeen = 0;
 
   /// Mallas visibles por rama de la escena (para `--medir`): cuántas,
   /// cuántas dan sombra y cuántas instancias.
