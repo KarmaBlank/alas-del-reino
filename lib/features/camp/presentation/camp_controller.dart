@@ -7,6 +7,7 @@ import 'package:flutter_scene/scene.dart' show Node;
 import 'package:vector_math/vector_math.dart' as vm;
 
 import '../../../core/math/node_rotation.dart';
+import '../../../core/perf/sub_laps.dart';
 import '../../../core/session/test_mode.dart';
 import '../../audio/domain/sfx_rules.dart' show SfxKind;
 import '../../audio/presentation/game_sounds.dart';
@@ -890,10 +891,14 @@ class CampController implements InventoryUiModel {
     }
     _night = Night.factor(_cycle, _up, game.worldTime);
 
+    // Las partes de «recursos» en `--medir` (rendimiento, 2026-12-14).
+    SubLaps.start();
     _updatePresence();
+    SubLaps.mark('recursos:presencia');
     final planted = _planted;
     if (planted != null) view.syncSprouts(planted.update(_age, _pos));
     _scan();
+    SubLaps.mark('recursos:barrido');
     _pickT -= dt;
     if (!gate.any || open.value || _sleepT >= 0) {
       _clearFocus();
@@ -922,8 +927,10 @@ class CampController implements InventoryUiModel {
         point: focus?.point,
         radius: focus?.radius ?? 0.1,
         camera: game.cameraPosition);
+    SubLaps.mark('recursos:acciones');
     for (final h in frameHooks) {
       h(dt);
+      SubLaps.mark('recursos:${frameHookNames[h] ?? 'otros'}');
     }
 
     // Lo recogido vuela a la mano de la vista o, en 3.ª, al pecho.
@@ -942,6 +949,7 @@ class CampController implements InventoryUiModel {
     _lilies?.update(dt, game.cameraPosition, _pos,
         (p) => game.waterRipples.height(p, game.worldTime));
     _updateLights(dt);
+    SubLaps.mark('recursos:vista');
 
     // Guardados (no en cada cuadro).
     if (_playerDirty && _clock - _playerSaveAt > 5) {
@@ -3215,6 +3223,10 @@ class CampController implements InventoryUiModel {
 
   /// Cada cuadro, después de lo de la fase 3.
   final List<void Function(double dt)> frameHooks = [];
+
+  /// El nombre de cada gancho en las partes de `--medir` (los que no lo
+  /// tienen salen como «recursos:otros»).
+  final Map<void Function(double dt), String> frameHookNames = {};
 
   /// Clic: true si la fase 8 lo usó (caña, platos, dar de comer).
   bool Function(ItemStack? hand)? onUse;

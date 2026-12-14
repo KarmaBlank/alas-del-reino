@@ -1,3 +1,4 @@
+import 'dart:collection';
 import 'dart:math' as math;
 
 import 'package:vector_math/vector_math.dart';
@@ -254,7 +255,11 @@ class DigOps {
   /// aplican antes que todas y no se guardan ni se mandan. [_open]: las
   /// de las bocas (las únicas que llegan a la hierba).
   final List<DigOp> _natural = [];
-  final Set<DigOp> _naturalSet = {}, _open = {};
+  // Por identidad: son siempre los mismos objetos (los de cada red de
+  // cuevas), y el hash de 8 campos de [DigOp] hacía que armar el conjunto
+  // de ~25 000 costara 8–12 ms cada vez que llegaba una región
+  // (rendimiento, 2026-12-14).
+  final Set<DigOp> _naturalSet = HashSet.identity(), _open = HashSet.identity();
   /// Trozo → índices de las cuevas que lo tocan, por partes (una por red,
   /// `picar.md` §16): (dónde empieza en [_natural], su índice). Las redes
   /// llegan indexadas del isolate y se usan tal cual.
@@ -292,7 +297,7 @@ class DigOps {
     _naturalSet
       ..clear()
       ..addAll(_natural);
-    final was = _open.toSet();
+    final was = HashSet<DigOp>.identity()..addAll(_open);
     _open
       ..clear()
       ..addAll(open.where(_naturalSet.contains));
@@ -326,6 +331,14 @@ class DigOps {
 
   /// Todas en el orden en que se aplican: las cuevas, las numeradas y
   /// las pendientes.
+  /// Las del jugador (numeradas y pendientes), sin las de las cuevas.
+  Iterable<DigOp> get placed sync* {
+    yield* _done;
+    for (final p in _pending) {
+      yield p.$2;
+    }
+  }
+
   Iterable<DigOp> get all sync* {
     yield* _natural;
     yield* _done;
@@ -418,11 +431,22 @@ class DigOps {
   }
 
   /// Trozos con alguna operación (numerada o pendiente).
-  Set<int> get chunks => {
+  ///
+  /// Se arma una vez por [version] (eran 2–4 ms por llamada).
+  Set<int> get chunks {
+    if (_chunksVersion != version) {
+      _chunksVersion = version;
+      _chunksCache = {
         for (final p in _naturalParts) ...p.chunks.keys,
         ..._byChunk.keys,
         for (final p in _pending) ...touched(p.$2),
       };
+    }
+    return _chunksCache;
+  }
+
+  int _chunksVersion = -1;
+  Set<int> _chunksCache = const {};
 
   // ── Agregar ───────────────────────────────────────────────────────
 
@@ -499,7 +523,7 @@ class DigOps {
   static const bareMargin = 0.9;
 
   /// Lado de las celdas del índice de [bareAt].
-  static const _bareCell = 1.0;
+  static const _bareCell = 3.0;
 
   final Map<(int, int, int), List<DigOp>> _bare = {};
 

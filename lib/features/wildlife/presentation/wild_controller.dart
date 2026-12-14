@@ -71,6 +71,9 @@ class _Live {
   double pending = 0;
   bool stepped = true;
 
+  /// Si está en la tanda de los lejanos ([WildView.landFar]).
+  bool inFar = false;
+
   /// Si algo tapa la vista al jugador (§13.3.1) y cuándo se vuelve a ver.
   bool playerHidden = false;
   double sightIn = 0;
@@ -138,6 +141,7 @@ class WildController {
     final prevUse = camp.onUse;
     camp
       ..frameHooks.add(_frame)
+      ..frameHookNames[_frame] = 'caza'
       ..onUse = ((hand) => _onUse(hand) || (prevUse?.call(hand) ?? false))
       ..onUseUp = _onUseUp
       ..onCancel = _onCancel
@@ -596,6 +600,16 @@ class WildController {
 
   /// Más allá de 18 u los animales van a medio ritmo (§13.6).
   static const _halfRateRange2 = 18.0 * 18.0;
+  static const _farEvery = 3;
+
+  bool _far(_Live l) {
+    final a = l.agent;
+    return !l.leaving &&
+        !a.hidden &&
+        a.state != AnimalState.flee &&
+        !a.dead &&
+        a.position.distanceToSquared(_pos) > _halfRateRange2;
+  }
   int _frameNo = 0;
 
   void _updateAnimals(double dt) {
@@ -624,13 +638,12 @@ class WildController {
         // Lo cazó otro jugador.
         a.hit(99);
       }
-      // Lejos y sin huir: un paso cada 2 cuadros con el tiempo junto,
-      // escalonados por id para repartir el costo.
+      // Lejos y sin huir: un paso cada [_farEvery] cuadros con el tiempo
+      // junto, todos en el mismo cuadro: así su tanda ([WildView.landFar])
+      // se toca solo ese cuadro (rendimiento, 2026-12-14: re-empacar las
+      // tandas de los animales cada cuadro era ~9 % del hilo).
       l.pending += dt;
-      if (a.state != AnimalState.flee &&
-          !a.dead &&
-          a.position.distanceToSquared(_pos) > _halfRateRange2 &&
-          ((_frameNo + a.id) & 1) == 1) {
+      if (_far(l) && _frameNo % _farEvery != 0) {
         l.stepped = false;
         continue;
       }
@@ -1803,10 +1816,22 @@ class WildController {
   void _draw() {
     final view = _view!;
     final land = view.land..begin();
+    // Los lejanos y del todo visibles van a su tanda, que se rehace solo
+    // en el cuadro en que dan su paso; los demás, a la de cada cuadro.
+    final farFrame = _frameNo % _farEvery == 0;
+    final farBatch = view.landFar;
+    if (farFrame) farBatch.begin();
     for (final l in _live.values) {
       final a = l.agent;
       final k = _fadeK(a);
-      if (k <= 0.001) continue;
+      if (k <= 0.001) {
+        if (farFrame) l.inFar = false;
+        continue;
+      }
+      final far = k >= 0.999 && _far(l);
+      if (far && !farFrame && l.inFar) continue;
+      final into = far && farFrame ? farBatch : land;
+      if (farFrame) l.inFar = far;
       final len = a.def.length * a.size;
       if (l.stepped) {
         AnimalRig.pose(a.def,
@@ -1836,8 +1861,9 @@ class WildController {
           speed: a.speed, gait: a.gait, turnRate: a.turnRate);
       _tilt(tilt.roll, tilt.pitch);
       _lieDown(a.dyingT);
-      _drawBody(land, l.poses, a.position, a.def, k, l.spawn.shade);
+      _drawBody(into, l.poses, a.position, a.def, k, l.spawn.shade);
     }
+    if (farFrame) farBatch.end();
     _drawTraps(land);
     final water = view.water..begin();
     final glow = view.glow..begin();

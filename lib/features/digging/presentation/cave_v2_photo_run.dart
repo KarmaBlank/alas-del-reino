@@ -367,10 +367,15 @@ class _CaveV2PhotoRun {
         if (k == 0 && w > 6 && w - dt <= 6) _surfT0 = _timings.length;
         final at = (from + along * (math.sin(w * 0.35) * 14)).normalized();
         _put(at);
-        // (Un cuadro de más de 1 s es la carga del salto de lugar.)
-        if (w > 6 && dt < 1) {
+        // Los cuadros de los primeros 6 s (el salto de lugar y la carga)
+        // no cuentan: [_Frames] mide el tiempo real entre cuadros, y sin
+        // `restart` el hueco del primer paseo al segundo (6 s) contaba como
+        // un cuadro (el «congelón de 6 s» de m27 era eso).
+        if (w > 6) {
           _surfFrames.add(dt);
           _walkLaps(dt);
+        } else {
+          _surfFrames.restart();
         }
     }
   }
