@@ -108,6 +108,26 @@ class PerfRecorder {
   PerfSummary tickSummary([String? scenario]) =>
       PerfSummary.of(_of(scenario).map((f) => f.tickMs));
 
+  /// Percentil [q] de cada lap (de todos los cuadros; un lap que no
+  /// corrió en un cuadro cuenta 0).
+  Map<String, double> lapQuantile(double q) {
+    final by = <String, List<double>>{};
+    for (final f in frames) {
+      for (final e in f.laps.entries) {
+        if (e.key.startsWith('#')) continue;
+        (by[e.key] ??= []).add(e.value);
+      }
+    }
+    return {
+      for (final e in by.entries)
+        e.key: percentile(
+          (e.value..addAll(List.filled(frames.length - e.value.length, 0)))
+            ..sort(),
+          q,
+        ),
+    };
+  }
+
   /// p95 de cada lap del escenario.
   Map<String, double> lapP95([String? scenario]) {
     final by = <String, List<double>>{};
@@ -149,6 +169,10 @@ class PerfRecorder {
         'tick': tickSummary().toJson(),
         'flutter_build': PerfSummary.of(buildMs).toJson(),
         'flutter_raster': PerfSummary.of(rasterMs).toJson(),
+        // Cada parte en todo el recorrido: p99 y máximo (`rendimiento.md`
+        // §4.4).
+        'laps_p99': lapQuantile(0.99),
+        'laps_max': lapQuantile(1),
         // Los cuadros más lentos con todo su detalle (para cazar picos).
         'peores': [
           for (final f in (List.of(frames)

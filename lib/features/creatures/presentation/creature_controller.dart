@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
+import '../../../core/perf/sub_laps.dart';
 import '../../interaction/domain/interact_target.dart';
 import '../../planet/domain/water_ripples.dart';
 import '../../mount/domain/ride.dart';
@@ -1134,6 +1135,7 @@ class CreatureController {
         : (night > 0.25 ? DayPhase.dusk : DayPhase.day);
 
     // Población: se recalcula cada 2 s (no cada cuadro).
+    SubLaps.start();
     _popAcc += dt;
     var repopulated = false;
     if (_popAcc > 2) {
@@ -1150,7 +1152,9 @@ class CreatureController {
 
     // En el cuadro del repoblado no se arma ninguna: sumadas daban
     // 12–21 ms en un cuadro tras un salto (`criaturas.md` §10).
+    SubLaps.mark('criaturas:poblar');
     if (!repopulated) _drainSpawns(cam);
+    SubLaps.mark('criaturas:armar');
     final sighting = _sighting();
     // La cara del jugador: lo que miran los ojos (una vez por cuadro).
     _gazeAt
@@ -1159,9 +1163,11 @@ class CreatureController {
       ..scale(0.12)
       ..add(me);
     _selectDrawn(cam);
+    SubLaps.mark('criaturas:elegir');
     for (final l in _live.values) {
       _tickLive(l, dt, cam, me, sighting, night);
     }
+    SubLaps.mark('criaturas:salvajes');
     final comp = _companion;
     if (comp != null) _tickLive(comp, dt, cam, me, sighting, night);
     _pickupTick(me);
@@ -1192,9 +1198,11 @@ class CreatureController {
     final palOut = pal != null && !pal.leaving && !_riding;
     game.companionAt = palOut ? pal.body.center : null;
     game.companionName = party.out?.name;
+    SubLaps.mark('criaturas:propias');
     _tickBond(dt, me);
     _eggFrame(dt, me);
     _bubbleFrame(dt);
+    SubLaps.mark('criaturas:resto');
   }
 
   // ── Burbuja de aire al bucear montado (§18.6) ──────────────────────

@@ -65,6 +65,35 @@ Ryzen 2600X jugaba a 10 FPS antes de `render_quality.md`.
   tiempo de cuadro solo dice si **no** llegamos; el margen se mide con
   el tick de CPU y el uso de GPU.
 
+### 4.4 Partes del cuadro y a quién culpar (2026-12-14, meta 60 FPS)
+
+Meta del dueño: todo el juego a 60 FPS, `--medir` a 1080p con **p95 ≤
+17,5 ms, p99 ≤ 20 ms y ningún cuadro > 33 ms** después de la carga.
+
+- **El hueco va con el cuadro que lo causó.** `dt` es el tiempo que
+  terminó al empezar el tick: lo llenó el cuadro anterior (su tick, su
+  render y lo que corrió entre medio). Antes se anotaba con las partes
+  del tick siguiente y los peores cuadros salían con «tick 2 ms» y 80 ms
+  de total. Ahora cada cuadro medido lleva el tick y las partes del
+  anterior; `render` ya era el del anterior (`renderStats.latest`).
+- **`fuera`** = hueco − tick − render: otros eventos del hilo (lo que
+  vuelve de un isolate, timers), GC y la espera del vsync. Solo dice
+  algo en los cuadros lentos.
+- **Sub-partes** (`core/perf/sub_laps.dart`, `SubLaps.mark`): un sistema
+  marca sus tramos (`aldeas:subir`, `criaturas:salvajes`,
+  `escenario:rehacer`…) y suman a las partes del cuadro. Sin `--medir`
+  no hacen nada.
+- En el JSON, además: `laps_p99` y `laps_max` de cada parte en todo el
+  recorrido (un cuadro en el que la parte no corrió cuenta 0).
+- El render en Windows (GLES) es **CPU del hilo principal**: a 1264×681
+  cuesta lo mismo que a 1080p (medido el 2026-12-14), así que la
+  resolución no explica la caída; la explican los tirones de partes y la
+  cantidad de draws.
+- **Escenografía**: rehacer un parche (otro nivel de detalle o cambió lo
+  que queda en pie) va a una cola, el más cercano primero, con un tope
+  de 600 instancias por cuadro (`_redo`). Antes se rehacían todos los
+  parches a 300 u en un cuadro: 40–56 ms.
+
 ## 5. Modelo de la GPU (`gpu_model.dart`)
 
 Flutter GPU no da consultas de tiempo de la GPU; se estima:

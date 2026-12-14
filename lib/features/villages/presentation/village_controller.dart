@@ -6,6 +6,7 @@ import 'package:flutter_scene/scene.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
 import '../../../app/render_layers.dart';
+import '../../../core/perf/sub_laps.dart';
 import '../../../core/session/test_mode.dart';
 import '../../creatures/data/creature_mesh.dart';
 import '../../creatures/data/creature_world_adapter.dart';
@@ -184,21 +185,28 @@ class VillageController {
       _rootAdded = true;
     }
     _clock += dt;
+    SubLaps.start();
     if (_clock >= _scanAt) {
       _scanAt = _clock + 0.5;
       _scanVillages(world);
+      SubLaps.mark('aldeas:aldeas');
       _scanPeople(world);
+      SubLaps.mark('aldeas:gente');
       _scanInvite();
       _scanSmoke(world);
       _scanArrival(world);
       _scanChatter(world);
+      SubLaps.mark('aldeas:otros');
     }
     if (_clock >= _legendAt) {
       _legendAt = _clock + 1;
       _scanLegends(world);
+      SubLaps.mark('aldeas:leyendas');
     }
     _uploadPart();
+    SubLaps.mark('aldeas:subir');
     _animatePeople(dt);
+    SubLaps.mark('aldeas:animar');
     // Las puertas se abren al paso de los aldeanos que se ven (§16.3).
     folk.update(dt, _me,
         _people.where((s) => s.visible && s.fade > 0).map((s) => s.at),
