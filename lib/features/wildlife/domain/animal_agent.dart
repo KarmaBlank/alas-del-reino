@@ -421,6 +421,11 @@ class AnimalAgent {
     _enter(AnimalState.flee, t);
   }
 
+  /// Tope de lo rápido que sigue a [lead], en partes de su huida: 0,7
+  /// con comida; atado con el lazo, 1 (sigue a la montura,
+  /// `fauna_por_planeta.md` §3).
+  double leadPace = 0.7;
+
   /// Sigue a [lead] (`granja.md` §5.4): camina detrás, a 0,5 u más su
   /// largo. false si no hay a quién seguir (o duerme).
   bool _followLead(double dt) {
@@ -434,7 +439,7 @@ class AnimalAgent {
     final keep = 0.5 + def.length * size;
     if (gap > keep) {
       if (state != AnimalState.walk) _enter(AnimalState.walk, 1);
-      final want = math.min(def.fleeSpeed * 0.7,
+      final want = math.min(def.fleeSpeed * leadPace,
           def.walkSpeed * size * (1 + 2 * (gap - keep)));
       speed = _ease(speed, want, 5, dt);
       _turnToward(_want, 5, dt);

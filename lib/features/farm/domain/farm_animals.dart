@@ -11,7 +11,8 @@ import 'farm_items.dart';
 /// Una especie de granja (`granja.md` §5.1): el cuerpo y la vida salen de
 /// la fauna ([def]); aquí lo de la granja.
 class FarmSpecies {
-  const FarmSpecies(this.id, this.def, this.foods, this.product, this.every);
+  const FarmSpecies(this.id, this.def, this.foods, this.product, this.every,
+      {this.extra, this.extraEvery = 0});
 
   /// Id estable (`gallina`, `oveja`…): guardado, sala y objeto cargado.
   final String id;
@@ -20,9 +21,15 @@ class FarmSpecies {
   /// Lo que come: atrae, enamora y hace crecer a la cría.
   final Set<String> foods;
 
-  /// Lo que da (objeto) y cada cuántos segundos del mundo.
+  /// Lo que da (objeto) y cada cuántos segundos del mundo. Vacío: no da
+  /// nada vivo (el ciervo, que se cría por carne y cuero).
   final String product;
   final double every;
+
+  /// Un segundo producto vivo y su ritmo (las plumas de la gallina,
+  /// `fauna_por_planeta.md` §3).
+  final String? extra;
+  final double extraEvery;
 
   String get name => def.name;
 
@@ -36,16 +43,29 @@ class FarmSpecies {
 }
 
 abstract final class FarmAnimals {
+  // Lo que come cada rol (`fauna_por_planeta.md` §3): la «hierba» es la
+  // fibra que se junta del pasto.
   static const hen = FarmSpecies('gallina', Animals.hen,
-      {'trigo_dorado', '*semilla'}, 'huevo', 300);
+      {'trigo_dorado', '*semilla'}, 'huevo', 300,
+      extra: 'pluma', extraEvery: 450);
   static const sheep = FarmSpecies('oveja', Animals.sheep,
-      {'trigo_dorado', 'helecho_dulce'}, FarmItems.lana, 600);
+      {'trigo_dorado', 'helecho_dulce', 'fibra'}, FarmItems.lana, 600);
   static const goat = FarmSpecies('cabra', Animals.goat,
       {'helecho_dulce', 'hoja'}, FarmItems.leche, 480);
   static const pig = FarmSpecies('cerdo', Animals.pig,
-      {'papa_piedra', 'calabaza_sendero', 'baya'}, FarmItems.trufa, 900);
+      {'papa_piedra', 'nabo_claro', 'calabaza_sendero', 'baya'},
+      FarmItems.trufa, 900);
 
-  static const all = [hen, sheep, goat, pig];
+  /// La vaca (§3): el uro se captura y da leche viva.
+  static const aurochs = FarmSpecies('uro', Animals.aurochs,
+      {'trigo_dorado', 'fibra'}, FarmItems.leche, 420);
+
+  /// El venado (§3): no da nada vivo; se cría por carne y cuero.
+  static const deer = FarmSpecies('ciervo', Animals.deer,
+      {'hoja', 'baya'}, '', 0);
+
+  /// El orden es el del guardado de antes más los nuevos al final.
+  static const all = [hen, sheep, goat, pig, aurochs, deer];
 
   static final Map<String, FarmSpecies> _byId = {for (final s in all) s.id: s};
 
@@ -61,7 +81,8 @@ abstract final class FarmAnimals {
   static List<FarmSpecies> livingIn(AnimalHabitat h) =>
       [for (final s in all) if (s.def.habitats.contains(h)) s];
 
-  /// Botín al cazarlo (§5.3).
+  /// Botín al cazarlo (§5.3) o al faenarlo en el corral
+  /// (`fauna_por_planeta.md` §3).
   static Map<String, int> loot(FarmSpecies s) => {...s.def.loot};
 }
 
@@ -135,6 +156,13 @@ abstract final class FarmSpawner {
         ),
     ];
   }
+}
+
+/// El lazo (`fauna_por_planeta.md` §3): se ata a ≤ [reach] u y se suelta
+/// solo si el animal queda a más de [snapReach] u (se enganchó o la
+/// montura fue de más). Al corral entra como con comida, sin gastar nada.
+abstract final class Lasso {
+  static const reach = 1.4, snapReach = 14.0;
 }
 
 /// Atraer con comida (§5.4 a). Por animal; Dart puro.

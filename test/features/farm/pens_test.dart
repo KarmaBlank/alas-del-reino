@@ -233,12 +233,14 @@ void main() {
       expect(ProductRules.of(pen, 299), isEmpty);
       expect(host.decide({'k': 'recoger', 'pen': 20}, now: 299, who: 'yo'),
           isNull);
-      expect(ProductRules.of(pen, 650), {'huevo': 2, 'lana': 1});
-      expect(ProductRules.of(pen, 10000), {'huevo': 3, 'lana': 3});
+      // La gallina da también plumas viva (`fauna_por_planeta.md` §3).
+      expect(ProductRules.of(pen, 650), {'huevo': 2, 'pluma': 1, 'lana': 1});
+      expect(ProductRules.of(pen, 10000),
+          {'huevo': 3, 'pluma': 3, 'lana': 3});
       final fx = state.apply(
           host.decide({'k': 'recoger', 'pen': 20}, now: 650, who: 'yo')!,
           me: 'yo');
-      expect(fx.gained, {'huevo': 2, 'lana': 1});
+      expect(fx.gained, {'huevo': 2, 'pluma': 1, 'lana': 1});
       expect(ProductRules.of(pen, 700), isEmpty);
       expect(ProductRules.ready(pen[0], 950), 1);
       final baby = PenAnimal(id: 99, species: FarmAnimals.hen, seed: 1,

@@ -18,6 +18,10 @@ abstract final class PenRules {
   /// Hasta dónde pasean adentro (a ≥ 0,15 u de la cerca).
   static const roam = half - 0.15;
 
+  /// Lo que se mantiene F para faenar (s, `fauna_por_planeta.md` §3) y a
+  /// cuánto del animal.
+  static const butcherSec = 1.2, butcherReach = 1.2;
+
   /// Animales por corral (adultos y crías) y corrales por base.
   static const capacity = 8;
   static const perBase = 4;
@@ -59,20 +63,37 @@ abstract final class BreedRules {
 abstract final class ProductRules {
   static const maxStored = 3;
 
-  /// Cuántos productos tiene listos [a] a la hora [now] (0 si es cría).
-  static int ready(PenAnimal a, double now) {
-    if (!a.adult(now)) return 0;
+  /// Cuántos productos tiene listos [a] a la hora [now] (0 si es cría o
+  /// si no da nada vivo).
+  static int ready(PenAnimal a, double now) =>
+      _count(a, now, a.species.product, a.species.every);
+
+  static int _count(PenAnimal a, double now, String? item, double every) {
+    if (item == null || item.isEmpty || every <= 0 || !a.adult(now)) return 0;
     final from = math.max(a.since, a.adultAt);
-    final n = ((now - from) / a.species.every).floor();
+    final n = ((now - from) / every).floor();
     return n.clamp(0, maxStored);
+  }
+
+  /// Todo lo listo de [a]: el producto y el segundo (las plumas de la
+  /// gallina, `fauna_por_planeta.md` §3).
+  static Map<String, int> lootOf(PenAnimal a, double now) {
+    final s = a.species;
+    final n = ready(a, now);
+    final x = _count(a, now, s.extra, s.extraEvery);
+    return {
+      if (n > 0) s.product: n,
+      if (x > 0) s.extra!: x,
+    };
   }
 
   /// Lo listo de todo un corral: producto → cantidad.
   static Map<String, int> of(Iterable<PenAnimal> all, double now) {
     final out = <String, int>{};
     for (final a in all) {
-      final n = ready(a, now);
-      if (n > 0) out[a.species.product] = (out[a.species.product] ?? 0) + n;
+      for (final e in lootOf(a, now).entries) {
+        out[e.key] = (out[e.key] ?? 0) + e.value;
+      }
     }
     return out;
   }

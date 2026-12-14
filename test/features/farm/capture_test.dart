@@ -19,18 +19,25 @@ class _Flat implements AnimalGround {
 
 void main() {
   group('especies', () {
-    test('cuatro, con producto, comida y cuerpo', () {
+    test('seis, con producto, comida y cuerpo', () {
       expect(FarmAnimals.all.map((s) => s.id),
-          ['gallina', 'oveja', 'cabra', 'cerdo']);
+          ['gallina', 'oveja', 'cabra', 'cerdo', 'uro', 'ciervo']);
       for (final s in FarmAnimals.all) {
-        expect(Items.isKnown(s.product), isTrue, reason: s.product);
+        // El ciervo no da nada vivo (`fauna_por_planeta.md` §3).
+        if (s.product.isNotEmpty) {
+          expect(Items.isKnown(s.product), isTrue, reason: s.product);
+        }
         expect(Items.isKnown(s.item), isTrue, reason: s.item);
         expect(Items.of(s.item).stack, 1);
-        expect(s.def.hits, 1);
+        final wild = s == FarmAnimals.aurochs || s == FarmAnimals.deer;
+        if (!wild) expect(s.def.hits, 1);
         expect(AnimalRig.count(s.def.kind), greaterThan(6));
         expect(Animals.of(s.def.kind), same(s.def));
-        // No salen como caza.
-        expect(Animals.all.contains(s.def), isFalse);
+        // Los de corral no salen como caza; el uro y el ciervo sí (§3:
+        // los salvajes se capturan).
+        if (s != FarmAnimals.aurochs && s != FarmAnimals.deer) {
+          expect(Animals.all.contains(s.def), isFalse);
+        }
       }
       expect(FarmAnimals.hen.eats('semilla_nabo_claro'), isTrue);
       expect(FarmAnimals.hen.eats('trigo_dorado'), isTrue);

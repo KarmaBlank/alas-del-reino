@@ -12,6 +12,9 @@ abstract final class FarmItems {
   static const leche = 'leche';
   static const trufa = 'trufa';
 
+  /// El lazo (`fauna_por_planeta.md` §3): atas a un animal y lo llevas.
+  static const lazo = 'lazo_ganado';
+
   /// Un animal de granja cargado (`animal_<especie>`), de a 1.
   static String animal(String species) => 'animal_$species';
 
@@ -22,10 +25,12 @@ abstract final class FarmItems {
   /// Nombres de los animales cargados (los pone `FarmAnimals`, sin
   /// depender de él: «Gallina (dormida)»).
   static const _animalNames = {
-    'gallina': 'Gallina de monte',
-    'oveja': 'Oveja de pradera',
-    'cabra': 'Cabra de risco',
-    'cerdo': 'Cerdo trufero',
+    'gallina': 'Gallina de monte (dormida)',
+    'oveja': 'Oveja de pradera (dormida)',
+    'cabra': 'Cabra de risco (dormida)',
+    'cerdo': 'Cerdo trufero (dormido)',
+    'uro': 'Uro (dormido)',
+    'ciervo': 'Ciervo (dormido)',
   };
 
   static final List<ItemDef> all = [
@@ -36,9 +41,9 @@ abstract final class FarmItems {
     const ItemDef(lana, 'Lana', ItemKind.material),
     const ItemDef(leche, 'Leche', ItemKind.food, stack: 20),
     const ItemDef(trufa, 'Trufa', ItemKind.food, stack: 20),
+    const ItemDef(lazo, 'Lazo', ItemKind.tool),
     for (final e in _animalNames.entries)
-      ItemDef(animal(e.key), '${e.value} (dormida)', ItemKind.material,
-          stack: 1),
+      ItemDef(animal(e.key), e.value, ItemKind.material, stack: 1),
   ];
 
   static const List<Recipe> recipes = [
@@ -52,6 +57,12 @@ abstract final class FarmItems {
       result: regadera,
       ingredients: {'madera': 3, 'resina': 1, 'cuerda': 1},
       learnedBy: {'resina'},
+      group: RecipeGroup.tools,
+    ),
+    Recipe(
+      result: lazo,
+      ingredients: {'cuerda': 1, 'fibra': 2},
+      learnedBy: {'cuerda'},
       group: RecipeGroup.tools,
     ),
     Recipe(

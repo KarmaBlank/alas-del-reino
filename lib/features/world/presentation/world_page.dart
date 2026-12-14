@@ -1124,6 +1124,11 @@ class _WorldPageState extends State<WorldPage> {
       _camp.interactUp();
       return KeyEventResult.ignored;
     }
+    // F se suelta: deja de faenar (`fauna_por_planeta.md` §3).
+    if (event is KeyUpEvent && event.logicalKey == LogicalKeyboardKey.keyF) {
+      _farm.butcherUp();
+      return KeyEventResult.ignored;
+    }
     if (event is! KeyDownEvent || _showStart) return KeyEventResult.ignored;
     final key = event.logicalKey;
     final shift = HardwareKeyboard.instance.isShiftPressed;
@@ -1380,7 +1385,9 @@ class _WorldPageState extends State<WorldPage> {
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.keyF) {
-      _race.slap();
+      // Junto a un animal adulto del corral, mantener F lo faena
+      // (`fauna_por_planeta.md` §3); si no, lo de siempre.
+      if (!_farm.butcherDown()) _race.slap();
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.controlLeft ||

@@ -31,6 +31,10 @@ class FarmWildLive {
   final List<PartPose> poses;
   final Lure lure = Lure();
 
+  /// Atado con el lazo (`fauna_por_planeta.md` §3): te sigue sin comida,
+  /// también montado, hasta que lo sueltas o se aleja de más.
+  bool tied = false;
+
   /// Posición del paso fijo anterior (para dibujar entre pasos).
   final vm.Vector3 prev;
 
@@ -121,6 +125,7 @@ class FarmWild {
   void update(double dt, vm.Vector3 player, double speed, String? food,
       double night) {
     _clock += dt;
+    snapped = null;
     _cellsT -= dt;
     if (_cellsAt == null || _cellsAt!.distanceTo(player) > 4 || _cellsT <= 0) {
       _cellsAt = player.clone();
@@ -147,9 +152,14 @@ class FarmWild {
         if (far && (_tick + a.id).isOdd) continue;
         final h = far ? step * 2 : step;
         l.prev.setFrom(a.position);
-        final follows =
-            !a.dead && l.lure.step(h, dist, speed, l.species.eats(food));
+        if (l.tied && (a.dead || dist > Lasso.snapReach)) {
+          l.tied = false;
+          (snapped ??= []).add(a.id);
+        }
+        final follows = !a.dead &&
+            (l.tied || l.lure.step(h, dist, speed, l.species.eats(food)));
         a.lead = follows ? player : null;
+        a.leadPace = l.tied ? 1.0 : 0.7;
         a.step(h, player, speed, _ground, night: night);
         if (!a.dead) _collide(a);
         if (a.dead && a.dyingT > 1.0) (gone ??= []).add(a.id);
@@ -173,6 +183,13 @@ class FarmWild {
       ..normalize()
       ..scale(len);
   }
+
+  /// Los que se soltaron del lazo este cuadro (para avisar).
+  List<int>? snapped;
+
+  /// Los atados con el lazo.
+  Iterable<FarmWildLive> get tied =>
+      live.values.where((l) => l.tied && !l.leaving);
 
   /// Los que te siguen ahora.
   Iterable<FarmWildLive> get followers =>

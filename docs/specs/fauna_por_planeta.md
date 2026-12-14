@@ -99,6 +99,49 @@ reglas `BreedRules` se mantienen.
 **Faenar.** En el corral, «mantén F: faenar» suelta su botín. Es una
 acción tranquila: no hay sangre, el animal se desvanece como al cazarlo.
 
+### 3.1 F1: lo que quedó hecho (2026-12-14)
+
+**Especies de granja:**
+- `FarmAnimals.all` suma el **uro** (`uro`) y el **ciervo** (`ciervo`),
+  al final de la lista para no romper los guardados.
+- También salen en el campo como manada capturable, por el
+  `FarmSpawner`, que reparte su cuota entre más especies. Los de caza
+  (`WildController`) siguen aparte.
+
+**Producción viva:**
+- El uro da leche cada 420 s.
+- El ciervo no da nada vivo: su producto es «vacío».
+- La gallina suma **plumas** cada 450 s como segundo producto
+  (`FarmSpecies.extra`); se recogen junto con los huevos
+  (`ProductRules.lootOf`).
+
+**Comida.** «Hierba» es la fibra del pasto:
+- Uro: trigo y fibra.
+- Oveja: trigo, helecho dulce y fibra.
+- Cerdo: papa, nabo (la zanahoria del mundo), calabaza y baya.
+- Ciervo: hoja y baya.
+
+**Lazo** (`lazo_ganado`; el id `lazo` ya era el «Lazo de vínculo» del
+combate):
+- Se hace **a mano** con 1 cuerda y 2 de fibra.
+- Con el lazo en la mano, **E** junto a un animal (≤ 1,4 u) lo ata o lo
+  suelta.
+- Atado, te sigue sin comida y sin límite de tiempo, también si vas
+  montado, hasta su velocidad de huida.
+- Se suelta solo si queda a más de 14 u.
+- Al entrar a un corral, entra como con cebo (`encerrar`, `f` = lazo),
+  sin gastar nada y aunque no coma lo que llevas.
+
+**Faenar:**
+- Junto a un adulto del corral (≤ 1,2 u), **mantener F 1,2 s** pide
+  `faenar`.
+- La autoridad emite `faenado` con el botín de caza de la especie.
+- El animal sale del corral y se desvanece; el botín cae donde estaba y
+  solo lo recibe quien faenó.
+- La cría no se faena.
+- Si no hay animal cerca, F hace lo de siempre.
+- La etiqueta de E lo anuncia: «E  Cargar X  ·  Mantén F  Faenar».
+
 **Nombres por planeta.** Cada planeta llama a sus animales con un nombre
 propio, pero siempre con la pista del rol: «Ombra (vaca)». El rol manda
 sobre el icono, la comida y la producción.
