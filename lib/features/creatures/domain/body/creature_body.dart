@@ -11,7 +11,7 @@ import 'leg_ik.dart';
 import 'verlet_chain.dart';
 
 /// Qué parte del cuerpo mueve una articulación (para armar la malla).
-enum JointKind { spine, head, tail, thigh, shin, wing, ear, eye }
+enum JointKind { spine, head, tail, thigh, shin, cannon, wing, ear, eye }
 
 /// Una articulación del esqueleto: qué es y de qué cadena.
 class JointDef {
@@ -173,6 +173,10 @@ class CreatureBody {
         feet.add(FootState(foot));
         joints.add(JointDef(JointKind.thigh, chain: l, side: side));
         joints.add(JointDef(JointKind.shin, chain: l, side: side));
+        // La pata de pezuña suma la caña (`fauna_por_planeta.md` §6).
+        if (hoofed) {
+          joints.add(JointDef(JointKind.cannon, chain: l, side: side));
+        }
       }
     }
 
@@ -238,6 +242,21 @@ class CreatureBody {
   /// Separación de los hombros y de las caderas (× el radio más ancho
   /// del pecho o del anca).
   static const shoulderWidth = 0.85, hipWidth = 0.8;
+
+  /// Si las patas son de pezuña (tres huesos, `fauna_por_planeta.md` §6).
+  bool get hoofed => genome.species.foot == FootStyle.hoof;
+
+  /// Partes del largo de la pata: muslo, pierna y caña. La de almohadilla
+  /// no tiene caña.
+  static (double, double, double) legShares(bool hoof) =>
+      hoof ? (0.4, 0.34, 0.26) : (0.52, 0.48, 0.0);
+
+  /// Ángulo de la caña con la vertical (rad, hacia atrás) según el avance
+  /// del paso ([swing] 0–1): 0,12 apoyada y hasta 1,2 a mitad del paso.
+  static double cannonAngle(double swing) =>
+      0.12 + 1.08 * math.sin(math.pi * swing.clamp(0.0, 1.0));
+
+  final Vector3 _sHock = Vector3.zero();
 
   /// Índice (con decimales) del hombro en una columna de [n] eslabones:
   /// detrás de la cabeza (radio [headR]) y del cuello de la especie, entre
@@ -1920,11 +1939,26 @@ class CreatureBody {
       }
     }
 
-    // Patas: muslo en la cadera, pierna en la rodilla.
+    // Patas: muslo en la cadera, pierna en la rodilla (y caña en el
+    // corvejón, la de pezuña).
     for (var l = 0; l < feet.length; l++) {
       final hip = _hip(l, up, _forward, _sHip);
-      final foot = feet[l].position;
-      final upper = genome.legLength * 0.52, lower = genome.legLength * 0.48;
+      final hoof = feet[l].position;
+      final (su, sl, sc) = legShares(hoofed);
+      final upper = genome.legLength * su, lower = genome.legLength * sl;
+      // La caña: casi vertical apoyada y plegada hacia atrás al levantar
+      // el pie (la pezuña se da vuelta). El resto (dos huesos) va de la
+      // cadera al corvejón.
+      final Vector3 foot;
+      if (hoofed) {
+        final a = cannonAngle(feet[l].swingProgress);
+        foot = _sHock
+          ..setFrom(hoof)
+          ..addScaled(up, genome.legLength * sc * math.cos(a))
+          ..addScaled(_forward, -genome.legLength * sc * math.sin(a));
+      } else {
+        foot = hoof;
+      }
       // Delanteras doblan hacia atrás; traseras hacia adelante (§4.3).
       final isFront = feet.length == 4 && l < 2;
       // El polo se toma en el plano de la pata (perpendicular a la
@@ -1952,6 +1986,7 @@ class CreatureBody {
       if (kh < minK) knee.addScaled(up, minK - kh);
       _boneFrame(out, j++, hip, knee, _forward);
       _boneFrame(out, j++, knee, foot, _forward);
+      if (hoofed) _boneFrame(out, j++, foot, hoof, _forward);
     }
 
     // Alas de manta: ola de adelante hacia atrás (§4.4).

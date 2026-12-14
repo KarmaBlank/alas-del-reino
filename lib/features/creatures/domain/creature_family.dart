@@ -51,6 +51,10 @@ enum TailTip { plain, lantern, tuft, fin }
 
 enum EarStyle { none, pointed, round, droopy }
 
+/// El pie (`fauna_por_planeta.md` §6, F3a): almohadilla con dedos, o
+/// pezuña con la pata de tres huesos (muslo, pierna con corvejón y caña).
+enum FootStyle { paw, hoof }
+
 /// Patrón de la piel; los dos últimos son motivos de cultura (§2.4).
 enum SkinPattern { gradient, stripes, spots, rings, shrineMarks, zigzagBands }
 
@@ -150,6 +154,7 @@ class SpeciesDef {
     this.wings = false,
     this.bounds = false,
     this.adult,
+    this.foot = FootStyle.paw,
   });
 
   /// Número fijo del Códice (#001–#151).
@@ -213,6 +218,9 @@ class SpeciesDef {
 
   /// La etapa siguiente en el Códice (la cría crece hacia ella, §16.5).
   final int? adult;
+
+  /// Almohadilla o pezuña (con caña y corvejón).
+  final FootStyle foot;
 
   bool get rideable => mount != MountKind.none;
   bool get aquatic =>

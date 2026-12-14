@@ -25,7 +25,7 @@ class CuerposPhoto {
 
   /// Variadas: grandes y chicas, bípeda, de caparazón, de muchas
   /// vértebras y montables.
-  static const species = [
+  static List<int> species = const [
     42, // Oso de escarcha
     65, // Hipopótamo de loto
     63, // Guardián del juncal

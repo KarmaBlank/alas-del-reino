@@ -257,6 +257,13 @@ Future<void> main(List<String> args) async {
   if (cuerpos >= 0 && cuerpos + 1 < args.length) {
     DomaPhoto.dir = args[cuerpos + 1];
     CuerposPhoto.on = true;
+    // `--foto-cuerpos-especies 79,72,38`: otras especies que las de la hoja.
+    final pick = args.indexOf('--foto-cuerpos-especies');
+    if (pick >= 0 && pick + 1 < args.length) {
+      CuerposPhoto.species = [
+        for (final s in args[pick + 1].split(',')) int.parse(s.trim()),
+      ];
+    }
     TestMode.on = true;
     DomaPhoto.start();
   }

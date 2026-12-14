@@ -283,6 +283,32 @@ mar, nadador de aletas con patas. Se quita el duplicado «Carpa dorada».
 - Los planetas nuevos usan el generador.
 - Las compañeras ya vinculadas conservan su especie.
 
+### 6.1 F3a: cuerpos y animación (en curso, 2026-12-14)
+
+**Un solo generador:** el de las criaturas (`CreatureBody` +
+`CreatureMesh` + `CreatureModel`, con skinning), extendido. La fauna y el
+ganado pasan a usarlo con un perfil de parámetros propio.
+
+**(a) Pata de pezuña y silueta:**
+- `SpeciesDef.foot`: `paw` (como antes) o `hoof`. Van con pezuña los
+  arquetipos cérvido, bovino, equino y camélido.
+- La pata de pezuña tiene tres huesos: muslo 0,40, pierna 0,34 y caña
+  0,26 del largo.
+  - La caña va casi vertical apoyada (0,12 rad hacia atrás) y se pliega
+    hasta 1,2 rad a mitad del paso: la pezuña se da vuelta.
+  - La IK de dos huesos resuelve la cadera → corvejón.
+  - La rodilla trasera dobla hacia adelante y el corvejón queda atrás.
+  - La articulación nueva es `JointKind.cannon`, después de la pierna.
+- Malla de la pata: muslo ancho que nace del anca o la paleta, pierna que
+  se afina al corvejón, caña fina, menudillo y pezuña partida (dos
+  troncos de 6 caras, oscuros).
+- Silueta del torso (solo pezuña):
+  - el cuello sale alto del pecho;
+  - pecho hondo y angosto, con quilla;
+  - cruz marcada;
+  - vientre recogido al flanco;
+  - grupa.
+
 ## 7. Titanes por planeta
 
 - Se generan con el mismo generador de §6, en escala titán, con 4 a 6

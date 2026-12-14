@@ -569,14 +569,45 @@ class CreatureMesh {
       final a = k / _sides * 2 * math.pi;
       final up = math.cos(a);
       // Vientre un poco más chato y una cresta suave en el lomo.
-      final y =
+      var y =
           up * r * flat * (up < 0 ? 0.9 : 1.0) +
           r * 0.07 * math.pow(math.max(0.0, up), 6).toDouble();
-      pts.add(_local(i, math.sin(a) * r, y, 0));
+      var x = math.sin(a) * r;
+      if (body.hoofed) {
+        final (sx, dy) = _ungulate(s, up, r);
+        x *= sx;
+        y = y * 1.1 + dy;
+      }
+      pts.add(_local(i, x, y, 0));
       cols.add(_skinV(s, up, a));
       ups.add(up);
     }
     return _Ring(pts, cols, ups, i, _framePos(i), r);
+  }
+
+  /// Silueta de animal de pezuña (`fauna_por_planeta.md` §6) a lo largo
+  /// del lomo ([s] 0 cabeza → 1 cola): cuello que sale alto del pecho,
+  /// pecho hondo y angosto con quilla, cruz, vientre recogido al flanco y
+  /// grupa. Devuelve el ancho relativo y cuánto correr el punto en
+  /// altura (u), según si es lomo ([up] > 0) o vientre.
+  static (double, double) _ungulate(double s, double up, double r) {
+    double bump(double c, double w) {
+      final t = (s - c) / w;
+      return math.exp(-t * t);
+    }
+
+    final top = math.max(0.0, up), low = math.max(0.0, -up);
+    final neck = bump(0.08, 0.14);
+    final chest = bump(0.3, 0.14);
+    final flank = bump(0.72, 0.12);
+    final rump = bump(0.86, 0.1);
+    final width = 1 - 0.2 * chest - 0.25 * neck + 0.05 * rump;
+    final dy = r *
+        (top * (0.1 * bump(0.26, 0.08) + 0.07 * rump) +
+            // El cuello sube: sale del alto del pecho, no del medio.
+            neck * (0.3 - 0.25 * low) -
+            low * (0.22 * chest - 0.2 * flank));
+    return (width, dy);
   }
 
   /// Anillo entre dos: el promedio, un poco hacia afuera (redondea).
@@ -1259,6 +1290,10 @@ class CreatureMesh {
       final hip = _framePos(thigh), knee = _framePos(shin);
       final foot = body.feet[l].planted;
       final w = genome.legRadius;
+      if (body.hoofed) {
+        _hoofLeg(l, thigh, hip, knee, sock);
+        continue;
+      }
       final upper = _base, lower = _mixC(_base, sock, 0.6);
       final kneeC = _mixC(upper, lower, 0.4);
       // Muslo con músculo (abombado al medio) y canilla que se afina.
@@ -1302,6 +1337,95 @@ class CreatureMesh {
         _triFacing(c1, c2, ct, claw, claw, cc, shin, Vector3(1, 1, 0.3));
         _triFacing(c2, c0, ct, claw, claw, cc, shin, Vector3(-1, 1, 0.3));
       }
+    }
+  }
+
+  /// Pata de pezuña (`fauna_por_planeta.md` §6): muslo con músculo que
+  /// nace del cuerpo, pierna que se afina hasta el corvejón, caña fina,
+  /// menudillo y pezuña partida, oscura y facetada.
+  void _hoofLeg(int l, int thigh, Vector3 hip, Vector3 knee, Vector3 sock) {
+    final shin = thigh + 1, cannon = thigh + 2;
+    final hock = _framePos(cannon);
+    final hoof = body.feet[l].planted;
+    final w = genome.legRadius;
+    final front = body.feet.length == 4 && l < 2;
+    final upper = _base, lower = _mixC(_base, sock, 0.5);
+    final kneeC = _mixC(upper, lower, 0.4);
+    // Muslo: ancho arriba (el anca o la paleta), se afina a la rodilla.
+    final top = front ? 1.55 : 1.9;
+    _limbTube(
+      [hip + Vector3(0, w * 0.4, 0), _mixC(hip, knee, 0.4), knee],
+      [w * top, w * (top * 0.85), w * 0.8],
+      [upper, upper * 0.97, kneeC],
+      thigh,
+      thigh,
+    );
+    // Pierna (gaskin o antebrazo): del grosor de la rodilla al corvejón.
+    _limbTube(
+      [knee, _mixC(knee, hock, 0.45), hock],
+      [w * 0.78, w * 0.62, w * 0.5],
+      [kneeC, lower, lower],
+      shin,
+      shin,
+    );
+    if (!reduced) _sphere(knee, w * 0.8, kneeC, shin, segs: 6, rows: 3);
+    // Corvejón: un nudo marcado.
+    _sphere(hock, w * 0.52, lower, cannon, segs: reduced ? 5 : 6, rows: 3);
+    // Caña fina hasta el menudillo, un poco sobre la pezuña.
+    final fet = hoof + Vector3(0, w * 0.75, w * 0.05);
+    _limbTube(
+      [hock, _mixC(hock, fet, 0.5), fet],
+      [w * 0.42, w * 0.36, w * 0.4],
+      [lower, _mixC(lower, sock, 0.5), sock],
+      cannon,
+      cannon,
+    );
+    if (!reduced) _sphere(fet, w * 0.44, sock, cannon, segs: 6, rows: 3);
+    // Pezuña: tronco de pirámide de 6 caras, más ancho abajo y adelante,
+    // partida al medio (dos dedos) si no es reducida.
+    final horn = _mixC(_dark, Vector3(0.18, 0.14, 0.1), 0.5);
+    final halves = reduced ? [0.0] : [-0.5, 0.5];
+    for (final x in halves) {
+      final c = hoof + Vector3(x * w * 0.36, 0, w * 0.12);
+      final s = reduced ? 1.0 : 0.55;
+      _frustum(
+        c + Vector3(0, w * 0.5, -w * 0.08),
+        c + Vector3(0, w * 0.02, w * 0.08),
+        w * 0.38 * s + w * 0.1,
+        w * 0.55 * s + w * 0.12,
+        horn,
+        cannon,
+      );
+    }
+  }
+
+  /// Tronco de pirámide de 6 caras de [a] (arriba) a [b] (abajo), con tapa
+  /// abajo y arriba.
+  void _frustum(
+    Vector3 a,
+    Vector3 b,
+    double ra,
+    double rb,
+    Vector3 col,
+    int j,
+  ) {
+    const n = 6;
+    Vector3 at(Vector3 c, double r, int k) => c +
+        Vector3(math.cos(k / n * 2 * math.pi) * r, 0,
+            math.sin(k / n * 2 * math.pi) * r);
+    for (var k = 0; k < n; k++) {
+      final k1 = (k + 1) % n;
+      final shade = 0.85 + 0.15 * math.cos(k / n * 2 * math.pi);
+      final c = col * shade;
+      final p0 = at(a, ra, k), p1 = at(a, ra, k1);
+      final q0 = at(b, rb, k), q1 = at(b, rb, k1);
+      _triFacing(p0, q0, p1, c, c, c, j,
+          (p0 + p1 + q0 + q1) * 0.25 - (a + b) * 0.5);
+      _triFacing(p1, q0, q1, c, c, c, j,
+          (p0 + p1 + q0 + q1) * 0.25 - (a + b) * 0.5);
+      _triFacing(a, p0, p1, c, c, c, j, Vector3(0, 1, 0));
+      _triFacing(b, q1, q0, col * 0.6, col * 0.6, col * 0.6, j,
+          Vector3(0, -1, 0));
     }
   }
 

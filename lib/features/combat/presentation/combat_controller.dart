@@ -2802,7 +2802,8 @@ class CombatController implements DuelHost {
         (
           part: switch (j) {
             JointKind.head => BodyPart.head,
-            JointKind.thigh || JointKind.shin => BodyPart.leg,
+            JointKind.thigh || JointKind.shin || JointKind.cannon =>
+              BodyPart.leg,
             JointKind.tail => BodyPart.tail,
             _ => BodyPart.torso,
           },
