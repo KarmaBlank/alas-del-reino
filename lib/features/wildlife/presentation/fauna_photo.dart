@@ -7,6 +7,8 @@ import 'package:vector_math/vector_math.dart' as vm;
 import '../../flight/domain/flight_state.dart';
 import '../../flight/domain/flight_world.dart';
 import '../../world/presentation/world_game.dart';
+import '../../creatures/domain/creature_genome.dart';
+import '../domain/fauna_species.dart';
 import '../domain/game_animals.dart';
 import 'wild_controller.dart';
 
@@ -53,6 +55,21 @@ class FaunaPhoto {
   vm.Vector3? _eye, _look, _spot, _dir;
   void Function(double dt)? _hook;
 
+  /// `--trote` (`fauna_por_planeta.md` §6, (e)): cada animal al trote
+  /// (1,3 largos de pata por segundo), la cámara de lado siguiéndolo, y 4
+  /// cuadros separados 0,35 s.
+  static bool trot = false;
+
+  static const trotAnimals = [
+    Animals.deer,
+    Animals.aurochs,
+    Animals.sheep,
+    Animals.pig,
+    Animals.hen,
+  ];
+
+  List<AnimalDef> get _list => trot ? trotAnimals : animals;
+
   /// Un paso; false al terminar.
   bool tick(double dt) {
     if (_phase == 9) return false;
@@ -62,6 +79,7 @@ class FaunaPhoto {
     if (!game.loadTimes.containsKey('shaders')) return true;
     _clock += dt;
     _hookCamera(game);
+    if (trot && _phase >= 1 && _phase <= 2) return _trot(wild, dt);
     final w = game.flightWorld;
     final r = game.localState.rider;
     switch (_phase) {
@@ -111,6 +129,51 @@ class FaunaPhoto {
         _write('estado.txt', 'fin');
         _phase = 9;
     }
+    return true;
+  }
+
+  vm.Vector3? _pos;
+
+  bool _trot(WildController wild, double dt) {
+    final game = wild.game;
+    final w = game.flightWorld;
+    final r = game.localState.rider;
+    final def = _list[_i];
+    final up0 = _spot!.normalized();
+    // El viajero atrás y a un lado: no lo asusta ni tapa.
+    _stand(w, r, _spot! - _dir! * 6, _dir!);
+    if (_phase == 1) {
+      _pos = _spot!.clone();
+      wild.debugPlace(def, _pos!, _dir!);
+      _phase = 2;
+      _at = _clock;
+    }
+    final a = wild.debugAgent(990001);
+    if (a == null) return true;
+    final s = FaunaSpecies.of(def.kind);
+    final leg = s == null ? def.length * 0.4 : CreatureGenome(s, 1).legLength;
+    final v = leg * 1.3;
+    // Arranca de a poco (un segundo) y sigue derecho por el llano.
+    final t = _clock - _at;
+    final speed = v * (t / 1.0).clamp(0.0, 1.0);
+    final p = (_pos! + _dir! * (speed * dt)).normalized();
+    _pos = p * w.floorRadius(p);
+    a.position.setFrom(_pos!);
+    a.heading.setFrom(_dir!);
+    a.speed = speed;
+    final side = up0.cross(_dir!)..normalize();
+    final d = 0.35 + def.length * 3.2;
+    _look = _pos! + up0 * (def.length * 0.45);
+    _eye = _look! + side * d + up0 * 0.03;
+    final k = ((t - 2.5) / 0.35).floor();
+    if (t >= 2.5 && k < 4) {
+      _write('estado.txt', '${_i + 1}_${_slug(def.name)}_trote_${k + 1}');
+    }
+    if (t < 2.5 + 4 * 0.35 + 0.3) return true;
+    wild.debugRemove(990001);
+    _i++;
+    _phase = _i < _list.length ? 1 : 3;
+    _at = _clock;
     return true;
   }
 

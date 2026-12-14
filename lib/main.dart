@@ -263,6 +263,7 @@ Future<void> main(List<String> args) async {
   if (cuerpos >= 0 && cuerpos + 1 < args.length) {
     DomaPhoto.dir = args[cuerpos + 1];
     CuerposPhoto.on = true;
+    CuerposPhoto.trot = args.contains('--trote');
     // `--foto-cuerpos-especies 79,72,38`: otras especies que las de la hoja.
     final pick = args.indexOf('--foto-cuerpos-especies');
     if (pick >= 0 && pick + 1 < args.length) {
@@ -377,6 +378,7 @@ Future<void> main(List<String> args) async {
   final faunaShot = args.indexOf('--foto-fauna');
   if (faunaShot >= 0 && faunaShot + 1 < args.length) {
     FaunaPhoto.on = args[faunaShot + 1];
+    FaunaPhoto.trot = args.contains('--trote');
     TestMode.on = true;
     FaunaPhoto.start();
   }

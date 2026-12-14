@@ -1040,6 +1040,10 @@ class WildController {
     return id;
   }
 
+  /// Solo fotos: el cerebro de uno puesto con [debugPlace] (para moverlo
+  /// a mano).
+  AnimalAgent? debugAgent(int id) => _live[id]?.agent;
+
   /// Quita uno puesto con [debugPlace].
   void debugRemove(int id) {
     _live.remove(id);

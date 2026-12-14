@@ -461,6 +461,12 @@ criaturas en negro; la foto de lado va a la altura del lomo):
   (`FaunaSpecies.shornOf`, `FaunaInput.shorn`).
   - Al esquilarla o al crecerle la lana cambia solo la malla, sin
     fundido.
+- **(e) Fotos en movimiento** (`--trote`, junto con `--foto-fauna` o
+  `--foto-cuerpos`):
+  - al trote, a 1,3 largos de pata por segundo;
+  - cámara de lado que lo sigue;
+  - 4 cuadros separados 0,35 s;
+  - ciervo, uro, oveja, cerdo y gallina, y las criaturas que se pidan.
 
 ## 7. Titanes por planeta
 

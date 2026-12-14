@@ -23,6 +23,14 @@ class CuerposPhoto {
   /// Encendido por `main.dart`.
   static bool on = false;
 
+  /// `--trote`: en vez de quieta, al trote (1,3 largos de pata por
+  /// segundo), con 4 cuadros de lado separados 0,35 s
+  /// (`fauna_por_planeta.md` §6, (e)).
+  static bool trot = false;
+
+  /// Separación de los cuadros al trote (s).
+  static const trotEvery = 0.35;
+
   /// Variadas: grandes y chicas, bípeda, de caparazón, de muchas
   /// vértebras y montables.
   static List<int> species = const [
@@ -92,7 +100,8 @@ class CuerposPhoto {
         _key = cc.debugSpawnWild(s, up * w.surfaceRadius(up), seed: 900 + _i);
         // De pie y quieta, mirando adelante: así se juzga la silueta
         // (`fauna_por_planeta.md` §6).
-        cc.debugHold(_key!);
+        final leg = cc.debugBody(_key!)?.genome.legLength ?? 0;
+        cc.debugHold(_key!, walk: trot ? leg * 1.3 : 0);
         _phase = 2;
         _at = _clock;
       case 2:
@@ -103,10 +112,18 @@ class CuerposPhoto {
           _next(cc);
           return true;
         }
-        final view = _clock - _at < 3.2 ? 0 : 1;
+        final view = trot || _clock - _at < 3.2 ? 0 : 1;
         _frame(b, view);
         final s = b.genome.species;
         final name = '${s.number.toString().padLeft(3, '0')}_${_slug(s.name)}';
+        if (trot) {
+          final t = _clock - _at - 2.0;
+          final k = (t / trotEvery).floor();
+          if (t >= 0 && k < 4) _shot('${name}_trote_${k + 1}');
+          if (t < 4 * trotEvery + 0.3) return true;
+          _next(cc);
+          return true;
+        }
         if (_clock - _at > 2.4 && view == 0) _shot('${name}_lado');
         if (_clock - _at > 5.0) _shot('${name}_tres_cuartos');
         if (_clock - _at < 5.6) return true;
@@ -150,6 +167,11 @@ class CuerposPhoto {
     _key = null;
     _i++;
     if (_i >= species.length) {
+      if (trot) {
+        _write('estado.txt', 'fin');
+        _phase = 9;
+        return;
+      }
       _phase = 5;
       _at = _clock;
       return;
