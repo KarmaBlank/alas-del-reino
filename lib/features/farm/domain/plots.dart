@@ -127,11 +127,14 @@ abstract final class PlotRules {
 
   /// El rectángulo de la azada de [a] a [b], recortado a [rectMax] de
   /// lado desde [a] (la esquina donde empezó el arrastre).
-  static List<(int, int)> rect((int, int) a, (int, int) b) {
+  /// [max]: el lado máximo (la azada lo pide según su tier,
+  /// `progresion_y_automatizacion.md` §2.1).
+  static List<(int, int)> rect((int, int) a, (int, int) b,
+      {int max = rectMax}) {
     int clampTo(int from, int to) {
       final d = to - from;
-      if (d.abs() < rectMax) return to;
-      return from + d.sign * (rectMax - 1);
+      if (d.abs() < max) return to;
+      return from + d.sign * (max - 1);
     }
 
     final bi = clampTo(a.$1, b.$1), bj = clampTo(a.$2, b.$2);

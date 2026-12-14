@@ -4,6 +4,7 @@ import 'package:vector_math/vector_math.dart';
 
 import '../../building/domain/build_state.dart';
 import '../../inventory/domain/recipes.dart';
+import 'fuel.dart';
 
 /// Números y tablas de las estaciones (`estaciones.md`).
 abstract final class StationRules {
@@ -145,6 +146,10 @@ class StationQueue {
   /// Quién atiende ahora (no se guarda).
   final Set<String> workers = {};
 
+  /// El calor que sobró del último combustible (`Fuel`): lo usa la unidad
+  /// siguiente.
+  double heat = 0;
+
   bool get idle => orders.isEmpty && unit == null;
 
   /// Qué tan rápido avanza (0: nadie atiende).
@@ -168,6 +173,7 @@ class StationQueue {
         'p': [for (final o in orders) o.toJson()],
         if (unit != null) 'u': unit!.toJson(),
         if (tray.isNotEmpty) 'b': tray,
+        if (heat > 0) 'h': heat,
         if (live && workers.isNotEmpty) 'w': workers.toList(),
       };
 }
@@ -295,10 +301,14 @@ class StationState {
       o.keep != null && haveOf(build, q, o) >= o.keep!;
 
   /// Cómo pagar una unidad de [o]: primero su adelanto, lo que falte de
-  /// los cofres de la base (del más viejo al más nuevo). null si no
-  /// alcanza.
-  static ({Map<String, int> paid, Map<int, Map<String, int>> chests})?
-      planUnit(BuildState build, StationQueue q, StationOrder o) {
+  /// los cofres de la base (del más viejo al más nuevo), y el combustible
+  /// que pida (`Fuel`) con el mismo orden. null si no alcanza. [heat]: el
+  /// calor que queda en la estación después.
+  static ({
+    Map<String, int> paid,
+    Map<int, Map<String, int>> chests,
+    double heat,
+  })? planUnit(BuildState build, StationQueue q, StationOrder o) {
     final r = o.def;
     final p = build.pieces[q.id];
     if (r == null || p == null || satisfied(build, q, o)) return null;
@@ -319,7 +329,49 @@ class StationState {
       }
       if (need > 0) return null;
     }
-    return (paid: paid, chests: fromChests);
+    // El combustible (`progresion_y_automatizacion.md` §2): primero el
+    // calor que sobró, después lo adelantado y los cofres.
+    final want = Fuel.needOf(r);
+    var heat = q.heat;
+    if (want > 0 && heat < want - 1e-9) {
+      final have = <String, int>{
+        for (final f in Fuel.values.keys)
+          f: math.max(0, (o.paid[f] ?? 0) - (paid[f] ?? 0)),
+      };
+      final fromPaid = Fuel.cover(want - heat, have);
+      if (fromPaid != null) {
+        for (final e in fromPaid.take.entries) {
+          paid[e.key] = (paid[e.key] ?? 0) + e.value;
+        }
+        heat += fromPaid.heat;
+      } else {
+        // Lo adelantado entero y el resto de los cofres.
+        for (final e in have.entries) {
+          if (e.value <= 0) continue;
+          paid[e.key] = (paid[e.key] ?? 0) + e.value;
+          heat += Fuel.valueOf(e.key) * e.value;
+        }
+        for (final (id, c) in chests) {
+          if (heat >= want - 1e-9) break;
+          final left = <String, int>{
+            for (final f in Fuel.values.keys)
+              f: c.count(f) - (fromChests[id]?[f] ?? 0),
+          };
+          final got = Fuel.cover(want - heat, left);
+          final take = got?.take ?? {
+            for (final e in left.entries)
+              if (e.value > 0) e.key: e.value,
+          };
+          for (final e in take.entries) {
+            final m = fromChests[id] ??= {};
+            m[e.key] = (m[e.key] ?? 0) + e.value;
+            heat += Fuel.valueOf(e.key) * e.value;
+          }
+        }
+        if (heat < want - 1e-9) return null;
+      }
+    }
+    return (paid: paid, chests: fromChests, heat: heat - want);
   }
 
   /// Si el pedido [o] se puede empezar ya (para «Faltan materiales»).
@@ -399,6 +451,7 @@ class StationState {
         }
         final sec = _d(c['sec']);
         q.unit = StationUnit(o.id, sec, sec, used);
+        if (c['h'] case final num h) q.heat = h.toDouble();
       case 'est_hecho':
         final q = queues[id];
         if (q == null) break;
@@ -481,6 +534,7 @@ class StationState {
       }
       q.unit = StationUnit.fromJson(e['u']);
       q.tray.addAll(_items(e['b']));
+      q.heat = _d(e['h']);
       for (final w in (e['w'] as List?) ?? const []) {
         if (w is String) q.workers.add(w);
       }

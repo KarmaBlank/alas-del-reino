@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import '../../building/domain/build_state.dart';
 import '../../inventory/domain/recipes.dart';
+import 'fuel.dart';
 import 'station_state.dart';
 
 /// Quien decide las colas (`estaciones.md` §5): el anfitrión, o uno mismo
@@ -58,6 +59,13 @@ class StationAuthority {
           for (final e in r.ingredients.entries) {
             final give = math.min(_int(m[e.key]), e.value * n);
             if (give > 0) inv[e.key] = give;
+          }
+          // Y el combustible que pide (`Fuel`), nunca más de lo justo.
+          final fuel = Fuel.advance(r, n, {
+            for (final e in m.entries) '${e.key}': _int(e.value),
+          });
+          for (final e in fuel.entries) {
+            inv[e.key] = (inv[e.key] ?? 0) + e.value;
           }
         }
         emit({
@@ -119,6 +127,7 @@ class StationAuthority {
           'o': o.id,
           'sec': StationRules.secondsOf(o.def!),
           if (plan.paid.isNotEmpty) 'pago': plan.paid,
+          'h': plan.heat,
           if (plan.chests.isNotEmpty)
             'cofres': {
               for (final e in plan.chests.entries) '${e.key}': e.value,

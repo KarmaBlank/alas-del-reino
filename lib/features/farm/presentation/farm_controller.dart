@@ -35,6 +35,7 @@ import '../../wildlife/domain/animal_rig.dart';
 import '../../wildlife/domain/game_animals.dart';
 import '../data/farm_meshes.dart';
 import '../data/tool_meshes.dart';
+import '../../stations/domain/tool_tiers.dart';
 import '../domain/farm_animals.dart';
 import '../domain/farm_authority.dart';
 import '../domain/farm_hands.dart';
@@ -107,6 +108,12 @@ class FarmController {
     for (final (id, mesh, overhead) in [
       (FarmItems.azada, FarmToolMeshes.hoe(), true),
       (FarmItems.regadera, FarmToolMeshes.wateringCan(), false),
+      // Los tiers de cobre y hierro (`progresion_y_automatizacion.md`
+      // §2.1): la misma forma.
+      (ToolTiers.azadaCobre, FarmToolMeshes.hoe(), true),
+      (ToolTiers.azadaHierro, FarmToolMeshes.hoe(), true),
+      (ToolTiers.regaderaCobre, FarmToolMeshes.wateringCan(), false),
+      (ToolTiers.regaderaHierro, FarmToolMeshes.wateringCan(), false),
     ]) {
       final geo = _geo(mesh);
       final inHand = Node(name: id, mesh: Mesh(geo, mat))
@@ -176,6 +183,16 @@ class FarmController {
   /// Cargas de la regadera (del jugador).
   int _can = PlotRules.canCharges;
 
+  /// Cargas y cuadro de la regadera en la mano (§2.1 de progresión).
+  int get _canMax => ToolTiers.canCharges(camp.inHand?.id);
+  List<(int, int)> _canSquare((int, int) c) =>
+      ToolTiers.square(c, ToolTiers.canSide(camp.inHand?.id));
+
+  /// El rectángulo de la azada en la mano (su tier pone el lado máximo).
+  List<(int, int)> _hoeRect((int, int) a, (int, int) b) => a == b
+      ? ToolTiers.hoeStamp(camp.inHand?.id, a)
+      : PlotRules.rect(a, b, max: ToolTiers.hoeRectMax(camp.inHand?.id));
+
   FarmState get state => _state;
   String get _me => '${coop.session?.localId ?? 0}';
   bool get _authorityHere => coop.session == null || coop.session!.isHost;
@@ -196,7 +213,7 @@ class FarmController {
       if (k != null && e.value is String) _tasks[k] = e.value as String;
     }
     _can = ((d?['regadera'] as num?)?.toInt() ?? PlotRules.canCharges)
-        .clamp(0, PlotRules.canCharges);
+        .clamp(0, ToolTiers.canCharges(ToolTiers.regaderaHierro));
   }
 
   void _savePlayer() =>
@@ -253,9 +270,11 @@ class FarmController {
     _bodies?.dispose();
     _handsView?.dispose();
     _crafting?.dispose();
-    camp.swingTools
-      ..remove(FarmItems.azada)
-      ..remove(FarmItems.regadera);
+    for (final t in ToolTiers.all) {
+      if (t.kind == ToolKind.hoe || t.kind == ToolKind.can) {
+        camp.swingTools.remove(t.id);
+      }
+    }
     for (final n in _toolNodes) {
       n.parent?.remove(n);
     }
@@ -372,8 +391,8 @@ class FarmController {
   _Tool? get _tool {
     final id = camp.inHand?.id;
     if (id == null) return null;
-    if (id == FarmItems.azada) return _Tool.hoe;
-    if (id == FarmItems.regadera) return _Tool.can;
+    if (ToolTiers.isKind(id, ToolKind.hoe)) return _Tool.hoe;
+    if (ToolTiers.isKind(id, ToolKind.can)) return _Tool.can;
     if (id == LiquidItems.baldeAgua) return _Tool.bucket;
     if (Plants.ofSeed(id) != null) return _Tool.seed;
     return null;
@@ -404,7 +423,7 @@ class FarmController {
         _aimSapling = t.id;
         _setHint(_can > 0
             ? 'Clic  Regar ${t.stage(camp.worldAge) == TreeStage.sprout ? 'brote' : 'arbolito'}'
-                '  ·  $_can/${PlotRules.canCharges}'
+                '  ·  ${math.min(_can, _canMax)}/$_canMax'
             : null);
         _view?.showCells(const [], 0);
         return;
@@ -422,7 +441,7 @@ class FarmController {
     }
     if (hit.water) {
       _aimWater = hit.at.distanceTo(_pos) < PlotRules.refillReach;
-      _setHint(tool == _Tool.can && _aimWater && _can < PlotRules.canCharges
+      _setHint(tool == _Tool.can && _aimWater && _can < _canMax
           ? 'Clic  Llenar la regadera'
           : null);
       _view?.showCells(const [], 0);
@@ -450,8 +469,8 @@ class FarmController {
     switch (tool) {
       case _Tool.hoe:
         final cells = _anchor != null && _anchor!.base == base.id
-            ? PlotRules.rect((_anchor!.i, _anchor!.j), (i, j))
-            : [(i, j)];
+            ? _hoeRect((_anchor!.i, _anchor!.j), (i, j))
+            : ToolTiers.hoeStamp(camp.inHand?.id, (i, j));
         final ok = _tillable(base, cells);
         final n = ok.values.where((v) => v).length;
         final room = PlotRules.maxPerBase - _state.tilledIn(base.id);
@@ -516,11 +535,11 @@ class FarmController {
             : 'Clic  Regar la huerta con el balde');
         _showCells(wet, base, (k) => true);
       case _Tool.can:
-        final sq = PlotRules.waterSquare((i, j));
+        final sq = _canSquare((i, j));
         final any = sq.any((c) => _state.plot(base.id, c.$1, c.$2) != null);
         // Solo la acción posible, con su tecla (`ui.md` R11).
         _setHint(_can > 0 && any
-            ? 'Clic  Regar  ·  $_can/${PlotRules.canCharges}'
+            ? 'Clic  Regar  ·  ${math.min(_can, _canMax)}/$_canMax'
             : null);
         // Solo se marcan las celdas aradas del cuadro: sobre el pasto
         // salían placas naranjas que se leían como cuadros beige (§4.4).
@@ -1114,8 +1133,12 @@ class FarmController {
     final b = build().bases[a.base];
     if (b == null) return;
     final cells = end != null && end.base == a.base
-        ? PlotRules.rect((a.i, a.j), (end.i, end.j))
-        : [(a.i, a.j)];
+        ? (tool == _Tool.hoe
+            ? _hoeRect((a.i, a.j), (end.i, end.j))
+            : PlotRules.rect((a.i, a.j), (end.i, end.j)))
+        : (tool == _Tool.hoe
+            ? ToolTiers.hoeStamp(camp.inHand?.id, (a.i, a.j))
+            : [(a.i, a.j)]);
     if (tool == _Tool.hoe && _tool == _Tool.hoe) {
       final ok = _tillable(b, cells);
       final keys = [for (final e in ok.entries) if (e.value) e.key];
@@ -1190,8 +1213,9 @@ class FarmController {
     _canHeld = true;
     // Vacía, el clic no hace nada (en silencio, `ui.md` R11).
     if (_can <= 0) return;
+    _can = math.min(_can, _canMax);
     final keys = [
-      for (final (i, j) in PlotRules.waterSquare((a.i, a.j)))
+      for (final (i, j) in _canSquare((a.i, a.j)))
         if (_state.plot(a.base, i, j) != null) PlotRules.key(i, j),
     ];
     _lastWatered = a;
@@ -1224,8 +1248,8 @@ class FarmController {
 
   void _refill() {
     // Ya llena: nada que decir (`ui.md` R11); solo avisa al llenarse.
-    if (_can >= PlotRules.canCharges) return;
-    _can = PlotRules.canCharges;
+    if (_can >= _canMax) return;
+    _can = _canMax;
     _savePlayer();
     camp.say('Regadera llena');
   }
@@ -2202,8 +2226,8 @@ class FarmController {
     if (_rainT > 0) return;
     _rainT = PlotRules.rainEvery;
     // La regadera se llena sola bajo la lluvia.
-    if (rain(_pos) >= PlotRules.rainMin && _can < PlotRules.canCharges) {
-      _can = PlotRules.canCharges;
+    if (rain(_pos) >= PlotRules.rainMin && _can < _canMax) {
+      _can = _canMax;
       _savePlayer();
     }
     if (!_authorityHere) return;

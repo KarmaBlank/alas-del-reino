@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'package:vector_math/vector_math.dart';
 
-import '../../farm/domain/farm_items.dart';
+import '../../stations/domain/tool_tiers.dart';
 import 'base_grid.dart';
 import 'build_materials.dart';
 import 'build_state.dart';
@@ -36,7 +36,8 @@ abstract final class BaseBorder {
   /// El anillo del suelo se ve con la herramienta de obra en la mano: el
   /// martillo (también con un plano elegido) o la azada.
   static bool showsRing(String? inHand) =>
-      inHand == BuildMaterials.martillo || inHand == FarmItems.azada;
+      inHand == BuildMaterials.martillo ||
+      ToolTiers.isKind(inHand, ToolKind.hoe);
 
   /// El punto del borde en el rumbo [angle] (radianes desde el este de la
   /// base, hacia el norte), sobre el suelo: [ground] da el radio del suelo

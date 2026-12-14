@@ -87,6 +87,8 @@ class IconAtlas {
     return p;
   }
 
+  static const _copper = Color(0xFFC27A48), _copperDark = Color(0xFF8E5530);
+
   static void _shape(Canvas c, List<Offset> pts, Color fill, {Color? shade}) {
     final path = _wobbly(pts);
     c.drawPath(path, _fill(fill));
@@ -289,6 +291,45 @@ class IconAtlas {
         _stick(c, const Offset(42, 46), const Offset(58, 24), 2.6,
             const Color(0xFF7BAE9A));
         _shape(c, _circle(const Offset(28, 18), 9, 8), const Color(0x00000000));
+      // Tiers de la fase A (`progresion_y_automatizacion.md` §2.1): la
+      // misma forma, con el color del material.
+      case MetalItems.hachaRoca:
+        _stick(c, const Offset(16, 56), const Offset(42, 10), 3.5, _woodCol);
+        _shape(c, [const Offset(30, 10), const Offset(54, 8), const Offset(56, 30),
+            const Offset(36, 24)], const Color(0xFF8C8478),
+            shade: const Color(0xFF6A635A));
+      case MetalItems.hachaCobre:
+        _stick(c, const Offset(16, 56), const Offset(42, 10), 3.5, _woodCol);
+        _shape(c, [const Offset(30, 10), const Offset(54, 6), const Offset(58, 32),
+            const Offset(36, 24)], _copper, shade: _copperDark);
+      case MetalItems.picoCobre:
+        _stick(c, const Offset(18, 58), const Offset(36, 14), 3.5, _woodCol);
+        _shape(c, [const Offset(8, 22), const Offset(34, 6), const Offset(60, 22),
+            const Offset(36, 15)], _copper, shade: _copperDark);
+      case MetalItems.azadaCobre || MetalItems.azadaHierro:
+        _stick(c, const Offset(14, 58), const Offset(44, 12), 3.2, _woodCol);
+        _shape(c, [const Offset(40, 8), const Offset(56, 12), const Offset(54, 30),
+            const Offset(46, 24)],
+            id == MetalItems.azadaCobre ? _copper : const Color(0xFFA8B2C0),
+            shade: id == MetalItems.azadaCobre
+                ? _copperDark
+                : const Color(0xFF6E7888));
+      case MetalItems.regaderaCobre || MetalItems.regaderaHierro:
+        final col = id == MetalItems.regaderaCobre
+            ? _copper
+            : const Color(0xFFA8B2C0);
+        final dark = id == MetalItems.regaderaCobre
+            ? _copperDark
+            : const Color(0xFF6E7888);
+        _shape(c, [const Offset(14, 26), const Offset(42, 26), const Offset(42, 54),
+            const Offset(14, 54)], col, shade: dark);
+        _stick(c, const Offset(42, 46), const Offset(58, 24), 2.6, col);
+      case MetalItems.carbonMineral:
+        _shape(c, [const Offset(10, 44), const Offset(18, 18), const Offset(42, 12),
+            const Offset(54, 34), const Offset(40, 54)],
+            const Color(0xFF1E1F24), shade: const Color(0xFF101114));
+        c.drawLine(const Offset(22, 22), const Offset(38, 18),
+            Paint()..color = const Color(0xFF7A8090)..strokeWidth = 2);
       case CombatItems.espada:
         _shape(c, [const Offset(44, 6), const Offset(52, 12), const Offset(26, 40),
             const Offset(20, 34)], _metal, shade: _metalDark);

@@ -31,6 +31,7 @@ class Recipe {
     this.station = Station.hand,
     this.key,
     this.seconds,
+    this.fuel,
   });
 
   final String result;
@@ -51,6 +52,10 @@ class Recipe {
   /// Segundos por unidad en su estación (`estaciones.md` §2); null: lo
   /// de la estación.
   final double? seconds;
+
+  /// Calor por unidad (`progresion_y_automatizacion.md` §2); null: el de
+  /// la estación (1 en el horno, `Fuel.needOf`).
+  final double? fuel;
 }
 
 /// Las recetas de la fase 3 (§7.1) y de la fase 8 (`pesca_y_cocina.md`

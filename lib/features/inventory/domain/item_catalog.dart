@@ -79,11 +79,13 @@ abstract final class Items {
     const ItemDef(piedra, 'Piedra', ItemKind.material),
     const ItemDef(pedernal, 'Pedernal', ItemKind.material),
     const ItemDef(resina, 'Resina', ItemKind.material),
-    const ItemDef(carbon, 'Carbón', ItemKind.material),
+    const ItemDef(carbon, 'Carbón vegetal', ItemKind.material),
     const ItemDef(broteLuz, 'Brote de luz', ItemKind.material),
     const ItemDef(cuerda, 'Cuerda', ItemKind.material),
     const ItemDef(baya, 'Bayas', ItemKind.food),
-    const ItemDef(hacha, 'Hacha de piedra', ItemKind.tool),
+    // La primera, de pedernal (tier 0); la de piedra es `hacha_roca`
+    // (`progresion_y_automatizacion.md` §2.1).
+    const ItemDef(hacha, 'Hacha de pedernal', ItemKind.tool),
     const ItemDef(antorcha, 'Antorcha', ItemKind.light),
     const ItemDef(fogata, 'Fogata', ItemKind.placeable),
     const ItemDef(lecho, 'Lecho', ItemKind.placeable),

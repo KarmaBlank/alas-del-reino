@@ -32,6 +32,10 @@ enum DigMaterial {
   copper,
   iron,
   crystal,
+
+  /// Carbón de piedra: vetas negras en la roca
+  /// (`progresion_y_automatizacion.md` §2). Código 11.
+  coal,
 }
 
 /// Lo que se recoge y lo que se pone (`picar.md` §3).
@@ -47,6 +51,7 @@ abstract final class DigItems {
   static const menaCobre = 'mena_cobre';
   static const menaHierro = 'mena_hierro';
   static const cristal = BuildingItems.cristal;
+  static const carbonMineral = 'carbon_mineral';
 
   static final List<ItemDef> all = [
     const ItemDef(pico, 'Pico de piedra', ItemKind.tool),
@@ -93,6 +98,7 @@ abstract final class DigRules {
         DigMaterial.crystal => 3,
         DigMaterial.copper => 4,
         DigMaterial.iron => 5,
+        DigMaterial.coal => 3,
       };
 
   /// Piedra o mena: suena a piedra, no se ara, sale al picar hondo.
@@ -100,7 +106,8 @@ abstract final class DigRules {
       m == DigMaterial.stone ||
       m == DigMaterial.copper ||
       m == DigMaterial.iron ||
-      m == DigMaterial.crystal;
+      m == DigMaterial.crystal ||
+      m == DigMaterial.coal;
 
   /// Lo que da al romperse (un objeto).
   static String? yieldOf(DigMaterial m) => switch (m) {
@@ -114,6 +121,7 @@ abstract final class DigRules {
         DigMaterial.copper => DigItems.menaCobre,
         DigMaterial.iron => DigItems.menaHierro,
         DigMaterial.crystal => DigItems.cristal,
+        DigMaterial.coal => DigItems.carbonMineral,
       };
 
   /// La capa de arriba **como se ve** (`granja.md` §4.2): el bioma no
@@ -233,6 +241,8 @@ abstract final class DigRules {
         DigMaterial.copper => (0.62, 0.30, 0.12),
         DigMaterial.iron => (0.40, 0.14, 0.08),
         DigMaterial.crystal => (0.55, 0.80, 0.95),
+        // El carbón, casi negro con un brillo frío.
+        DigMaterial.coal => (0.06, 0.06, 0.07),
         DigMaterial.air => (0, 0, 0),
       };
 }
