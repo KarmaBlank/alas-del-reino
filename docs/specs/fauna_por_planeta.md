@@ -671,18 +671,49 @@ antes solo llegaba al ave.
 - **Silueta**: el andar (`ColossusWalker`) y el choque toman las medidas
   de la forma; el paso crece con el largo de la pata (`legScale`) y la
   velocidad baja (`speedScale` 0,5–1): los de patas largas dan zancadas
-  largas y lentas. La decoración del lomo y la paleta base salen del
-  esqueleto (`look`), con el tono del planeta girado ±0,12.
+  largas y lentas. La paleta base sale del esqueleto (`look`), con el
+  tono del planeta girado ±0,12.
+- **El lomo depende del esqueleto** (revisión 2026-12-14: «casi todo se
+  leía como tortuga»). Solo el caparazón lleva la cúpula de placas con
+  borde dentado; en los otros el cuerpo llena hasta el borde del lomo y
+  se lee el torso:
+  - *carga un bosque*: lomo largo y chato (`backPower` 5: `(1 − u^p)^½`)
+    con terrazas de roca y pelaje abajo; patas de columna bajo la cadera
+    (rodilla hacia adelante, `kneeOut`), cuello alto (`neckPitch` ~49°),
+    hocico de piel y astas de rama;
+  - *serpiente de montaña*: largo y angosto (largo/ancho > 2,5), nueve
+    segmentos que angostan el lomo (`widthAt`), bandas y surcos en cada
+    unión, crestas en fila por el lomo, el cuello y la cola;
+  - *excavador*: bajo y largo, placas en hilera que se montan (pangolín),
+    cabeza baja con hocico de pala y cuerno, garras enormes adelante;
+  - *cangrejo isla*: tres patas por lado que suben por encima de la
+    plaza y bajan al agua, y dos pinzas al frente;
+  - *caracola*: la plaza más ancha (0,55) y, atrás, una espiral en hélice
+    de ~1,2 alturas del lomo fuera del agua; labio carnoso, cabeza con
+    ojos en tallo y ocho tentáculos sobre el agua;
+  - *ballena de nubes*: cuerpo hondo, fusiforme, cabeza roma, aletas
+    pectorales largas y aleta de cola horizontal; sin patas de atrás;
+  - *raya del cielo*: un ala en rombo de cada lado, rígida con el cuerpo
+    (planea; el cuerpo se mece e inclina al girar), cola de látigo, sin
+    patas.
+- La altura del lomo es la misma función para el choque y la malla
+  (`profile`, `radial`, `domeAt`); hay prueba de que coinciden.
+- **Los voladores** del planeta vuelan a ~200 u sobre el mar (bajo la
+  capa alta; los de siempre siguen a 450) con la panza clara y un relleno
+  de cielo (emisivo azulado): no se ven negros a contraluz.
 - **Nombre**: con la fonotáctica del planeta (§6), filtro de
   pronunciación incluido.
 - **Rendimiento**: una malla por forma, armada en un isolate como antes
   (las formas viajan al isolate con el trabajo); los LOD y el fundido no
   cambian.
-- **Pendiente** (tras la revisión de fotos): que la caracola asome más
-  del agua, y un bioma que influya en qué esqueletos hay.
+- **Pendiente**: que el bioma influya en qué esqueletos hay; que la
+  raya bata las alas (hoy planea).
 - Fotos: `--foto-titanes <dir> --foto-titanes-planeta [--titanes-semilla
-  N]`: cada titán del planeta de lejos, de cerca y de frente, a las 11
-  donde está.
+  N]`: cada titán del planeta de lejos, entero (de tres cuartos, a ~1,6
+  alturas) y de perfil a 560 u (la misma distancia para todos: la hoja
+  de perfiles compara siluetas a escala). Sin paneles ni manos, a las 11
+  donde está, nubes bajas casi despejadas y sin capa alta; la cámara
+  busca un rumbo sin terreno en medio.
 
 ## 8. Bugs de la fauna (primero, son rápidos)
 

@@ -727,8 +727,15 @@ class ColossusController {
             start: start,
             scale: kind.scale,
             dims: kind.dims,
+            flyHeight: kind.form.flyHeight ?? ColossusFloater.skyHeight,
           );
-    final view = ColossusView(mesh, skyShadow: kind.realm == TitanRealm.cielo);
+    final view = ColossusView(
+      mesh,
+      skyShadow: kind.realm == TitanRealm.cielo,
+      skyFill: kind.realm == TitanRealm.cielo && kind.form.generated
+          ? vm.Vector3(0.09, 0.11, 0.14)
+          : null,
+    );
     final live = _Live(id, _live.length, kind, w, view);
     // Lo sólido de encima del lomo (§12.6.2).
     live.collider.props = mesh.props;
@@ -1220,8 +1227,8 @@ class ColossusController {
         for (final r in TitanRealm.values)
           for (final k in ColossusKind.of(r)) ...[
             ('${k.name}_lejos', k, 'lejos2'),
-            ('${k.name}_cerca', k, 'cerca'),
-            ('${k.name}_frente', k, 'frente'),
+            ('${k.name}_entero', k, 'entero'),
+            ('${k.name}_perfil', k, 'perfil'),
           ],
       ];
 
@@ -1346,6 +1353,19 @@ class ColossusController {
     }
   }
 
+  /// Las cámaras ya elegidas de la vista de ahora.
+  final Map<String, vm.Vector3> _photoEyes = {};
+
+  /// Si de [eye] a [at] no hay terreno en medio.
+  bool _clearSight(vm.Vector3 eye, vm.Vector3 at) {
+    for (var i = 1; i < 24; i++) {
+      final p = eye + (at - eye) * (i / 24);
+      final floor = game.flightWorld.floorRadius(p.normalized());
+      if (p.length < floor + 4) return false;
+    }
+    return true;
+  }
+
   void _photoNote(String text) {
     final dir = photoDir;
     if (dir == null) return;
@@ -1378,6 +1398,7 @@ class ColossusController {
     _pasoEye = null;
     final (_, kind, what) = _photos[_photo];
     _photoWhat = what;
+    _photoEyes.clear();
     _photoOf = null;
     for (final l in _live) {
       if (l.kind == kind) {
@@ -1438,33 +1459,49 @@ class ColossusController {
     final c = w.center;
     final up = w.direction;
     switch (_photoWhat) {
-      case 'lejos2' || 'cerca' || 'frente':
-        // De lejos (900 u de costado), de cerca (de costado, a media
-        // altura) y de frente en diagonal: siempre sobre el suelo.
-        final k = l.kind;
-        final big = math.max(k.shellW, k.shellL) * k.scale;
-        final (side, ahead, lift) = switch (_photoWhat) {
-          'lejos2' => (720.0, 220.0, k.height * 0.4),
-          'cerca' => (big * 0.85 + 30, 30.0, k.height * 0.3),
-          _ => (big * 0.6 + 30, big * 0.95 + 40, k.height * 0.35),
-        };
-        final flat = c + w.right * side + w.forward * ahead;
-        final g = flat.normalized();
-        final floor = math.max(game.flightWorld.floorRadius(g), _radius);
-        vm.Vector3 eye, aim;
-        if (k.realm == TitanRealm.mar) {
-          // Los de mar asoman solo de la plaza para arriba: la cámara
-          // sobre el agua, mirando lo que asoma.
-          final shown = (k.topY - k.plazaY) * k.scale + 10;
-          eye = g * (_radius + 25 + shown * 0.6);
-          aim = up * (_radius + shown * 0.35) +
-              (c - up * c.dot(up));
-        } else {
-          // Bajo la capa de nubes (empieza a 350 u del mar) si se puede.
-          final cap = math.max(floor + 15, _radius + 300);
-          eye = g * (c.length + lift).clamp(floor + 15, cap);
-          aim = c + up * (k.height * 0.35);
-        }
+      case 'lejos2' || 'entero' || 'perfil':
+        // De lejos (720 u); entero (de tres cuartos, todo el titán en
+        // cuadro, a ~1,8 alturas o más si es largo); de perfil, a la misma
+        // distancia para todos (la hoja compara siluetas a escala).
+        final k = l.kind, f = k.form, d = k.dims;
+        final h = k.height;
+        final long = (k.shellL * 2 + d.neck + d.head + d.tail) * k.scale;
+        final span = f.archetype == TitanArchetype.skyRay && f.generated
+            ? k.shellW * 2.15 * 2 * k.scale
+            : k.shellW * 2 * k.scale;
+        final extent = math.max(long, span);
+        // Los de mar: lo que asoma es bajo; más cerca.
+        final dist0 = k.realm == TitanRealm.mar
+            ? 0.55 * extent
+            : math.max(1.6 * h, 0.62 * extent);
+        final mid = c + up * (h * 0.4);
+        // Los de mar: se mira lo que asoma del agua.
+        final aim = k.realm == TitanRealm.mar
+            ? up * (_radius + 25) + (c - up * c.dot(up))
+            : mid;
+        // El rumbo pedido y, si el terreno tapa, otros alrededor (fija
+        // por vista: no salta cuadro a cuadro).
+        final eye = _photoEyes[_photoWhat] ??= () {
+          final (dist, lift, angles) = switch (_photoWhat) {
+            'lejos2' => (900.0, h * 0.7, [0.3, 1.0, -0.4, 2.2, 3.4, 4.4]),
+            'entero' => (dist0, h * 0.3, [0.72, 2.4, -0.72, 3.9, 1.57]),
+            _ => (560.0, 20.0, [0.0, math.pi]),
+          };
+          for (final extra in [0.0, 80.0, 200.0]) {
+            for (final a in angles) {
+              final side = w.right * math.cos(a) + w.forward * math.sin(a);
+              var e = aim + side * dist + up * (lift + extra);
+              final g = e.normalized();
+              final floor = math.max(game.flightWorld.floorRadius(g), _radius);
+              if (e.length < floor + 15) e = g * (floor + 15);
+              if (_clearSight(e, aim)) return e;
+            }
+          }
+          // Todo tapado: desde arriba, mirando hacia abajo.
+          final side = w.right * math.cos(angles.first) +
+              w.forward * math.sin(angles.first);
+          return aim + side * (dist * 0.7) + up * (dist * 0.7 + lift);
+        }();
         game.followOverride(eye, (aim - eye)..normalize(), 1);
       case '300':
         final eye = c + w.right * 300 + w.forward * 120 + up * 40;

@@ -194,8 +194,16 @@ enum ColossusKind {
   /// Alto del caparazón (0–1 sobre el borde) a la fracción radial [u]:
   /// cúpula, o cono con [cone].
   double profile(double u) {
-    final dome = math.sqrt(math.max(0.0, 1 - u * u));
+    final dome = _round(u);
     return cone == 0 ? dome : dome * (1 - cone) + (1 - u) * cone;
+  }
+
+  /// La cúpula (`backPower` 2) o un lomo más chato de costados empinados
+  /// (`fauna_por_planeta.md` §7.1).
+  double _round(double u) {
+    final p = form.backPower;
+    final uu = p == 2 ? u * u : math.pow(u.abs(), p).toDouble();
+    return math.sqrt(math.max(0.0, 1 - uu));
   }
 
   /// Altura de la plaza (marco del cuerpo, escala 1).
@@ -232,8 +240,10 @@ enum ColossusKind {
 
   /// Fracción radial del caparazón (0 en el centro, 1 en el borde) del
   /// punto (x, z) del marco del cuerpo a escala 1.
-  double radial(double x, double z) =>
-      math.sqrt((x / shellW) * (x / shellW) + (z / shellL) * (z / shellL));
+  double radial(double x, double z) {
+    final w = shellW * form.widthAt(z);
+    return math.sqrt((x / w) * (x / w) + (z / shellL) * (z / shellL));
+  }
 
   /// Altura del lomo en (x, z), a escala 1: la cúpula, aplanada en la
   /// plaza. null fuera del caparazón.
@@ -248,13 +258,18 @@ enum ColossusKind {
   /// la cima, [phi] alrededor (0 adelante). [bump] la agranda.
   Vector3 domeAt(double theta, double phi, [double bump = 0]) {
     final s = math.sin(theta);
-    final c = math.cos(theta);
+    var c = math.cos(theta);
+    // Lomo chato (§7.1): la misma altura que [profile] sobre el borde.
+    if (c >= 0 && form.backPower != 2) c = _round(s);
     // El cono, solo sobre el borde (lo de abajo sigue la cúpula).
     final h = cone == 0 || c < 0 ? c : c * (1 - cone) + (1 - s) * cone;
+    final z = (shellL + bump) * s * math.cos(phi);
     return Vector3(
-      (shellW + bump) * s * math.sin(phi),
+      (shellW * form.widthAt(z * shellL / (shellL + bump)) + bump) *
+          s *
+          math.sin(phi),
       rimY + (topY - rimY + bump) * h,
-      (shellL + bump) * s * math.cos(phi),
+      z,
     );
   }
 }

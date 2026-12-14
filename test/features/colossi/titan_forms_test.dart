@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:alas_del_reino/features/colossi/domain/colossus_kinds.dart';
 import 'package:alas_del_reino/features/colossi/domain/colossus_plan.dart';
 import 'package:alas_del_reino/features/colossi/domain/colossus_walker.dart';
@@ -87,6 +89,67 @@ void main() {
         expect(rest.every((v) => v.isFinite), isTrue, reason: f.name);
         // Patas más largas, zancada más larga (y el mismo ritmo pesado).
         expect(f.dims.legScale, greaterThan(0.3));
+      }
+    }
+  });
+
+  test('el lomo que se camina es el que se dibuja (lomos chatos y '
+      'segmentados)', () {
+    for (final seed in [1, 2, 3, 777001, 20261214]) {
+      TitanForms.use(seed, classic: false);
+      for (final k in TitanForms.active!.keys) {
+        for (var th = 0.1; th < 1.2; th += 0.13) {
+          for (var ph = 0.0; ph < 6.2; ph += 0.7) {
+            final p = k.domeAt(th, ph);
+            final u = k.radial(p.x, p.z);
+            expect(u, closeTo(math.sin(th), 1e-4), reason: k.label);
+            if (u >= 1 || u <= k.plaza) continue;
+            expect(
+              k.shellTop(p.x, p.z),
+              closeTo(p.y, 1e-3),
+              reason: '${k.label} θ $th φ $ph',
+            );
+          }
+        }
+      }
+    }
+  });
+
+  test('modo clásico: cuello, rodillas y lomo de siempre', () {
+    expect(ColossusDims.classic.neckPitch, 0.34);
+    expect(ColossusDims.classic.kneeOut, 1);
+    for (final k in ColossusKind.values) {
+      final f = k.form;
+      expect(f.generated, isFalse);
+      expect(f.backPower, 2);
+      expect(f.segments, 0);
+      expect(f.flyHeight, isNull);
+      expect(f.widthAt(37), 1);
+    }
+  });
+
+  test('cada esqueleto con su lomo y su postura (no todos tortugas)', () {
+    for (var seed = 1; seed <= 80; seed++) {
+      for (final f in TitanForms.generate(seed).values) {
+        switch (f.archetype) {
+          case TitanArchetype.forestBearer:
+            // Patas de columna bajo la cadera, cuello alto, lomo chato.
+            expect(f.dims.kneeOut, lessThan(0.5));
+            expect(f.dims.footX, lessThan(f.dims.hipX * 1.2));
+            expect(f.dims.neckPitch, greaterThan(0.6));
+            expect(f.backPower, greaterThan(3));
+          case TitanArchetype.mountainSerpent:
+            expect(f.segments, greaterThan(4));
+            expect(f.shellL / f.shellW, greaterThan(2.5));
+          case TitanArchetype.digger:
+            expect(f.dims.neckPitch, lessThan(0.2));
+          case TitanArchetype.cloudWhale || TitanArchetype.skyRay:
+            // Bajo las nubes altas.
+            expect(f.flyHeight, inInclusiveRange(150, 300));
+          case TitanArchetype.conch:
+            expect(f.plaza, greaterThan(0.5));
+          default:
+        }
       }
     }
   });

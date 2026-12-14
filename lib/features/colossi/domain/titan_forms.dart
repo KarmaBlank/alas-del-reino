@@ -24,6 +24,8 @@ class ColossusDims {
     this.tailBaseY = 62,
     this.tailBaseZ = -158,
     this.tail = 46,
+    this.neckPitch = 0.34,
+    this.kneeOut = 1,
   });
 
   static const classic = ColossusDims();
@@ -46,6 +48,13 @@ class ColossusDims {
   /// Base de la cola (y, z) y su largo.
   final double tailBaseY, tailBaseZ, tail;
 
+  /// Cuánto sube el cuello (rad; ~20° el de siempre).
+  final double neckPitch;
+
+  /// Hacia dónde dobla la rodilla: 1 afuera (tortuga, lagarto); 0 hacia
+  /// adelante (patas de columna).
+  final double kneeOut;
+
   Vector3 get neckBase => Vector3(0, neckBaseY, neckBaseZ);
   Vector3 get tailBase => Vector3(0, tailBaseY, tailBaseZ);
 
@@ -67,7 +76,9 @@ class ColossusDims {
       other.head == head &&
       other.tailBaseY == tailBaseY &&
       other.tailBaseZ == tailBaseZ &&
-      other.tail == tail;
+      other.tail == tail &&
+      other.neckPitch == neckPitch &&
+      other.kneeOut == kneeOut;
 
   @override
   int get hashCode => Object.hash(
@@ -84,6 +95,8 @@ class ColossusDims {
     tailBaseY,
     tailBaseZ,
     tail,
+    neckPitch,
+    kneeOut,
   );
 }
 
@@ -144,6 +157,11 @@ class TitanForm {
     this.hueShift = 0,
     this.saturation = 1,
     this.speedScale = 1,
+    this.generated = false,
+    this.backPower = 2,
+    this.segments = 0,
+    this.segmentAmp = 0,
+    this.flyHeight,
   });
 
   /// La ranura (el valor del enum: guardado, red e id).
@@ -166,6 +184,30 @@ class TitanForm {
 
   /// Rapidez respecto de la de siempre (los pesados, más lentos).
   final double speedScale;
+
+  /// Si salió de la semilla (false: la de siempre, modo clásico). Solo
+  /// las generadas cambian el lomo según el esqueleto (§7.1).
+  final bool generated;
+
+  /// Forma del lomo de costado: 2 cúpula; más, lomo chato de costados
+  /// empinados (`(1 − u^p)^½`).
+  final double backPower;
+
+  /// Segmentos a lo largo (la serpiente): el ancho se angosta [segments]
+  /// veces en ±[segmentAmp] (0: sin segmentos).
+  final int segments;
+  final double segmentAmp;
+
+  /// Alto de vuelo sobre el mar (null: el de siempre).
+  final double? flyHeight;
+
+  /// Factor del ancho del lomo en [z] (escala 1): con segmentos, se
+  /// angosta en cada unión.
+  double widthAt(double z) {
+    if (segments == 0) return 1;
+    final t = z / shellL; // -1..1
+    return 1 - segmentAmp * (0.5 - 0.5 * math.cos(t * segments * math.pi));
+  }
 
   /// El rol en palabras, debajo del nombre.
   String get descriptor => 'titán ${archetype.label}';
@@ -309,42 +351,59 @@ abstract final class TitanForms {
     const c = ColossusDims.classic;
     var w = base.shellW * j(0.08), l = base.shellL * j(0.08);
     var rim = base.rimY, top = base.topY * j(0.06);
-    var cone = base.cone;
+    var cone = base.cone, plaza = base.plaza;
     var leg = 1.0, hip = 1.0, spread = 1.0, neck = 1.0, head = 1.0;
-    var tail = 1.0, speed = 1.0;
+    var tail = 1.0, speed = 1.0, power = 2.0, amp = 0.0;
+    var pitch = 0.34, knee = 1.0, under = false;
+    var segments = 0;
+    double? fly;
     switch (a) {
       case TitanArchetype.shell:
         break;
       case TitanArchetype.forestBearer:
-        // Patas de columna altas: el bosque va muy arriba.
-        leg = 1.7 * j(0.08);
+        // Patas de columna altas: el bosque va muy arriba, sobre un lomo
+        // alargado y chato (sin cúpula), con cuello y hombros.
+        leg = 1.75 * j(0.08);
         hip = leg;
-        spread = 0.82;
-        neck = 1.4;
-        top = rim + (top - rim) * 0.7;
+        under = true;
+        neck = 1.7;
+        head = 1.2;
+        w *= 0.72;
+        l *= 1.3;
+        top = rim + (top - rim) * 0.42;
+        power = 5;
+        pitch = 0.85;
+        knee = 0.2;
         speed = 0.85;
       case TitanArchetype.mountainSerpent:
         // Largo, angosto y bajo: patas cortas y cola de montaña.
-        w *= 0.72;
-        l *= 1.35;
-        leg = 0.62;
-        hip = 0.62;
+        w *= 0.6;
+        l *= 1.6;
+        leg = 0.55;
+        hip = 0.55;
         spread = 1.25;
         neck = 1.6;
         head = 1.1;
         tail = 3.2 * j(0.1);
-        top = rim + (top - rim) * 0.75;
+        top = rim + (top - rim) * 0.7;
+        power = 2.8;
+        segments = 9;
+        amp = 0.22;
+        pitch = 0.5;
       case TitanArchetype.digger:
-        // Bajo y ancho, sin cuello y con una cabeza de pala.
-        w *= 1.12;
-        l *= 0.9;
+        // Bajo y largo (pangolín, topo), sin cuello, cabeza de pala y
+        // placas en hilera.
+        w *= 0.95;
+        l *= 1.2;
         leg = 0.72;
         hip = 0.72;
         spread = 1.3;
         neck = 0.35;
         head = 1.55;
-        tail = 0.6;
-        top = rim + (top - rim) * 0.8;
+        tail = 1.1;
+        top = rim + (top - rim) * 0.75;
+        power = 2.4;
+        pitch = 0.08;
         speed = 0.8;
       case TitanArchetype.islandCrab:
         w *= 1.25;
@@ -354,12 +413,27 @@ abstract final class TitanForms {
         tail = 0.35;
         spread = 1.45;
       case TitanArchetype.conch:
+        // La espiral sale de la plaza (más ancha): ya no se corta el cono.
         cone = math.max(cone, 0.7) * j(0.1);
+        plaza = 0.55;
       case TitanArchetype.cloudWhale:
-        l *= 1.15 * j(0.06);
-        tail = 1.9 * j(0.1);
+        // Fusiforme: largo, sin cuello, cabeza roma y cola con aleta.
+        l *= 1.2 * j(0.06);
+        w *= 0.85;
+        neck = 0.25;
+        head = 1.9;
+        tail = 2.2 * j(0.1);
+        power = 2.2;
+        fly = 200;
       case TitanArchetype.skyRay:
-        w *= j(0.08);
+        // Un ala chata enorme: lomo bajo, sin patas, cola de látigo.
+        w *= 1.1 * j(0.08);
+        top = rim + (top - rim) * 0.6;
+        neck = 0.2;
+        head = 0.7;
+        tail = 2.6;
+        power = 4;
+        fly = 200;
     }
     final dy = c.hipHeight * (hip - 1);
     final lk = l / base.shellL;
@@ -367,7 +441,10 @@ abstract final class TitanForms {
       hipHeight: c.hipHeight * hip,
       hipX: c.hipX * (w / base.shellW),
       hipZ: c.hipZ * lk,
-      footX: c.footX * (w / base.shellW) * spread,
+      // Patas de columna: el pie bajo la cadera.
+      footX: under
+          ? c.hipX * (w / base.shellW) * 1.05
+          : c.footX * (w / base.shellW) * spread,
       upper: c.upper * leg,
       lower: c.lower * leg,
       neckBaseY: c.neckBaseY + dy,
@@ -377,6 +454,8 @@ abstract final class TitanForms {
       tailBaseY: c.tailBaseY + dy,
       tailBaseZ: c.tailBaseZ * lk,
       tail: c.tail * tail,
+      neckPitch: pitch,
+      kneeOut: knee,
     );
     final region = switch (slot.realm) {
       TitanRealm.tierra => 1,
@@ -393,7 +472,7 @@ abstract final class TitanForms {
       shellL: l,
       rimY: rim + dy,
       topY: top + dy,
-      plaza: base.plaza,
+      plaza: plaza,
       cone: cone,
       // Los nadadores de patas (el cangrejo) caminan por el fondo.
       fins: slot.realm != TitanRealm.tierra && a != TitanArchetype.islandCrab,
@@ -401,6 +480,11 @@ abstract final class TitanForms {
       hueShift: hue + (r.nextDouble() * 2 - 1) * 0.03,
       saturation: sat,
       speedScale: speed,
+      generated: true,
+      backPower: power,
+      segments: segments,
+      segmentAmp: amp,
+      flyHeight: fly,
     );
   }
 }

@@ -465,7 +465,7 @@ class ColossusWalker {
         0.05 * math.sin(2 * math.pi * 2 * phase) - _bob * 0.01 + 0.03 * look;
     final s = dims.neckBase * scale;
     _local(s.x, s.y, s.z, _a);
-    _dirInBody(yaw, 0.34 + nod, _b); // ~20° arriba
+    _dirInBody(yaw, dims.neckPitch + nod, _b); // ~20° arriba (el de siempre)
     _frameAlong(ColossusShape.neckJ, _a, _b);
     _c
       ..setFrom(_a)
@@ -492,8 +492,12 @@ class ColossusWalker {
       );
       _c
         ..setFrom(_right)
-        ..scale(sd)
+        ..scale(sd * dims.kneeOut)
         ..addScaled(_up, 0.5);
+      // Patas de columna (§7.1): la rodilla dobla hacia adelante.
+      if (dims.kneeOut < 1) {
+        _c.addScaled(_f, (1 - dims.kneeOut) * ColossusShape.front(k));
+      }
       solveTwoBone(
         _a,
         _feet[k],
@@ -646,7 +650,12 @@ class ColossusFloater extends ColossusWalker {
     super.start,
     super.scale,
     super.dims,
+    this.flyHeight = skyHeight,
   });
+
+  /// Alto de vuelo sobre el mar ([skyHeight] en modo clásico; los del
+  /// planeta, más bajo, bajo las nubes: `fauna_por_planeta.md` §7.1).
+  final double flyHeight;
 
   final bool flies;
   final double seaRadius, waterY;
@@ -669,7 +678,7 @@ class ColossusFloater extends ColossusWalker {
   /// Radio que quiere el origen del cuerpo en [d].
   double _targetAlt(Vector3 d) => flies
       // Con margen para el vaivén (sube y baja ~6 u).
-      ? math.max(seaRadius + skyHeight, ground(d) + skyClear + 12 * scale)
+      ? math.max(seaRadius + flyHeight, ground(d) + skyClear + 12 * scale)
       : seaRadius - waterY;
 
   @override
