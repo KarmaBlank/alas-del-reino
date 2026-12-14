@@ -229,6 +229,10 @@ class CreatureController {
 
   WildPopulation? _population;
   FlightCreatureWorld? _world;
+
+  /// Hábitat y continente en un punto (para las pistas, `codice_v2.md`
+  /// §3); null antes del planeta.
+  FlightCreatureWorld? get creatureWorld => _world;
   int? _seed;
   final Map<String, _Live> _live = {};
   _Live? _companion;
@@ -334,7 +338,8 @@ class CreatureController {
     codexOpen.value = !codexOpen.value;
   }
 
-  /// Página del libro: 0 Tus criaturas, 1 Códice.
+  /// Página del libro: 0 Tus criaturas, 1 Códice, 2 Diario del planeta
+  /// (`codice_v2.md` §4).
   final ValueNotifier<int> codexPage = ValueNotifier(0);
   bool _pageChosen = false;
 
@@ -344,7 +349,7 @@ class CreatureController {
   /// Q / E con el libro abierto: página anterior o siguiente.
   void turnPage(int delta) {
     _pageChosen = true;
-    codexPage.value = (codexPage.value + delta).clamp(0, 1);
+    codexPage.value = (codexPage.value + delta).clamp(0, 2);
   }
 
   /// ← / → con el libro abierto: criatura anterior o siguiente.

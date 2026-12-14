@@ -60,6 +60,10 @@ class GuideController {
 
   bool get hidden => _guide.hidden;
 
+  /// Ya terminó los 13 pasos (las pistas del Códice toman su lugar,
+  /// `codice_v2.md` §3).
+  bool get finished => _guide.finished;
+
   /// El circuito de combate (`tutorial_combate.md`): el armero y el claro
   /// le cuentan lo que haces.
   CombatCourse get course => _guide.course;

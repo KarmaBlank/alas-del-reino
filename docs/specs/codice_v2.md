@@ -101,9 +101,16 @@ del jugador. Nada obligatorio, no se cumplen ni se tachan: se renuevan.
 - **Lugar**: el santuario o la aldea sin visitar más cercano («Un
   santuario dormido al norte, ~700 u»).
 - Con el hito de 130 puntos, una de las 3 es el legendario más cercano.
-- Se recalculan cada 5 s fuera del cuadro (un `Timer`, como la guía) y
-  solo cambia el `ValueNotifier` si cambia el texto. **Nada se rearma
-  por cuadro.**
+- Se recalculan cada 5 s fuera del cuadro (un `Timer` de 1 s, como la
+  guía), o enseguida al cumplir una tarea, y solo cambia el
+  `ValueNotifier` si cambia el texto. **Nada se rearma por cuadro.**
+- Lugares: santuarios dormidos y aldeas, pueblos o ciudades sin visitar
+  a ≤ 3000 u. Legendarios: los no vencidos, en todo el planeta.
+- Tareas: de las tuyas (grupo) primero, en este orden: favorita,
+  montarla, pelear, verla; si no, de las vistas sin estudiar, la que
+  viste por primera vez más cerca: verla, favorita, vincularla.
+- Rumbos: 8 (norte = +Y del planeta, como el mapa); distancias
+  redondeadas a la centena.
 - **F2** las oculta, igual que la guía (el mismo «oculta» guardado).
 - Una marca opcional en el minimapa para la primera pista (un rombo, como
   el santuario); el mapa grande no cambia.
@@ -117,8 +124,11 @@ Tercera página del libro de la J (Q/E: «Tus criaturas», «Códice»,
   el mismo para la misma semilla) y la semilla.
 - **Especies de este planeta**: vistas / posibles. «Posibles» son las que
   `SpawnTable.candidates` puede dar con los hábitats y continentes de
-  esta semilla, más las que salen de huevos de esas.
-- **Explorado**: % del mapa pintado (`MapController.explored`).
+  esta semilla, sus etapas (cría y adulta) y las aves de esos hábitats.
+  Los hábitats se muestrean con 1024 puntos (espiral de Fibonacci), 24
+  por segundo fuera del cuadro (~43 s); mientras, dice «calculando…».
+- **Explorado**: % del mapa pintado (`MapController.explored` sobre
+  6 × 512² celdas; con dos decimales mientras es poco).
 - **Santuarios** despertados, **aldeas** visitadas / total, y los
   **legendarios** vistos / vencidos (con su morada solo tras el hito de
   130).
@@ -143,7 +153,9 @@ Tercera página del libro de la J (Q/E: «Tus criaturas», «Códice»,
   comer, domar, montar, ganar); ver de noche o en el hábitat va en el
   mismo paso de `_codexTick` (1 vez por criatura visible).
 - Pistas: ≤ 1 ms cada 5 s, fuera del cuadro.
-- Diario: se arma solo con el libro abierto en esa página.
+- Diario: se arma solo con el libro abierto en esa página (una foto al
+  abrirla; no se refresca mientras está abierta).
+- El muestreo del Diario: 24 puntos por segundo (~1 ms) hasta terminar.
 - Se mide con `--medir` y el lock: sin cambio de p95 ni de cuadros
   salteados.
 

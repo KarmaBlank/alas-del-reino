@@ -4,6 +4,8 @@ import '../../../core/ui/ui_components.dart';
 import '../../../core/ui/ui_tokens.dart';
 import '../domain/codex.dart';
 import '../domain/codex_research.dart';
+import '../domain/planet_diary.dart';
+import 'planet_diary_view.dart';
 import '../domain/creature_family.dart';
 import '../domain/tame_diet.dart';
 import 'creature_controller.dart';
@@ -49,8 +51,17 @@ class CreatureHudView extends StatelessWidget {
 /// Solo se arma al abrirlo (no cuesta nada cerrado, §21.5 del paraguas).
 /// El dibujo de cada criatura llega en una versión siguiente.
 class CodexView extends StatelessWidget {
-  const CodexView({super.key, required this.controller, this.trinket});
+  const CodexView({
+    super.key,
+    required this.controller,
+    this.trinket,
+    this.diary,
+  });
   final CreatureController controller;
+
+  /// La página «Diario» del planeta (`codice_v2.md` §4); se pide solo
+  /// con esa página abierta.
+  final PlanetDiaryData Function()? diary;
 
   /// El complemento que lleva el jugador (`combate.md` §6.2).
   final String? Function()? trinket;
@@ -97,6 +108,10 @@ class CodexView extends StatelessWidget {
               SizedBox(width: UiSpace.sm * k),
               UiChip(label: 'Códice', selected: page == 1),
               SizedBox(width: UiSpace.sm * k),
+              if (diary != null) ...[
+                UiChip(label: 'Diario', selected: page == 2),
+                SizedBox(width: UiSpace.sm * k),
+              ],
               const UiKey('E'),
             ],
           ),
@@ -113,6 +128,12 @@ class CodexView extends StatelessWidget {
                       row: controller.menuRow.value,
                       stable: controller.party.stable.length,
                       trinket: trinket?.call(),
+                    )
+                  : page == 2 && diary != null
+                  ? PlanetDiaryPage(
+                      key: const ValueKey('diario'),
+                      data: diary!(),
+                      codex: controller.codex,
                     )
                   : KeyedSubtree(
                       key: const ValueKey('codice'),
