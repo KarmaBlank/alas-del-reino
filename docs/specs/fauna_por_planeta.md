@@ -390,6 +390,29 @@ criaturas en negro; la foto de lado va a la altura del lomo):
 - Hay una instancia para la fauna salvaje y otra para el ganado (la
   fauna de granja y los corrales).
 
+**(b2) Arquetipos del ganado** (revisión de las fotos de b):
+- **Muslo:** a lo más la mitad del radio del torso; si no, de lado es una
+  plancha que tapa el vientre.
+- **Lana** (`CoatStyle.wool`, la oveja): un volumen redondo (+35 %) que
+  cubre el torso y el cuello, de un solo tono; la cara y las patas son
+  finas y oscuras.
+- **Barril** (cerdo y jabalí, pesadez > 0,7): la pata mide más o menos
+  el radio del torso (`BodyFit`: k baja 0,8 más), el torso es corto y no
+  hay cuello.
+  - Cerdo: el hocico termina en un disco chato rosado
+    (`SnoutTip.disc`) y las orejas caen hacia adelante
+    (`EarStyle.flop`).
+  - Jabalí: giba en la cruz (`hump`), la línea del lomo oscura y
+    colmillos (`tusks`).
+  - La giba y la papada se declaran por especie (`hump`); si no, salen
+    de la pesadez.
+- **Medición del rebaño** (`--rebano <carpeta>`; con `--sin-cuerpos`, la
+  comparación): 20 animales sueltos a 3–9 u del viajero, 25 s.
+  - 2026-12-14, release, Alta: p95 de 17,24 y 17,74 ms sin cuerpos, y de
+    17,47 y 17,73 ms con los 20 cuerpos.
+  - El p95 no sube: los cuadros quedan en el vsync (16,7 ms).
+  - Instanciar los lejanos no hace falta por ahora.
+
 ## 7. Titanes por planeta
 
 - Se generan con el mismo generador de §6, en escala titán, con 4 a 6

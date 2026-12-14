@@ -32,6 +32,9 @@ class FaunaBodies {
 
   /// Cuántos cuerpos y hasta dónde (u).
   static const maxBodies = 20;
+
+  /// `--sin-cuerpos`: todos con el dibujo simple (la medición A/B).
+  static bool off = false;
   static const reach = 30.0, leaveReach = 34.0;
 
   /// Sombra solo de cerca (y a lo más [maxShadows]).
@@ -63,7 +66,7 @@ class FaunaBodies {
     }
     near.sort((x, y) => x.$1.compareTo(y.$1));
     final want = <int>{};
-    for (var i = 0; i < near.length && i < maxBodies; i++) {
+    for (var i = 0; i < near.length && i < (off ? 0 : maxBodies); i++) {
       want.add(near[i].$2.id);
     }
     var shadows = 0;

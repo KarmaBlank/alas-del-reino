@@ -125,7 +125,22 @@ class FaunaPhoto {
     game.onBuildFrame = _hook;
   }
 
-  void _stand(FlightWorld w, FlightState r, vm.Vector3 at, vm.Vector3 dir) {
+  static void stand(
+    FlightWorld w,
+    FlightState r,
+    vm.Vector3 at,
+    vm.Vector3 dir,
+  ) => _standAt(w, r, at, dir);
+
+  void _stand(FlightWorld w, FlightState r, vm.Vector3 at, vm.Vector3 dir) =>
+      _standAt(w, r, at, dir);
+
+  static void _standAt(
+    FlightWorld w,
+    FlightState r,
+    vm.Vector3 at,
+    vm.Vector3 dir,
+  ) {
     final up = at.normalized();
     final f = dir - up * dir.dot(up);
     r
@@ -137,7 +152,17 @@ class FaunaPhoto {
   }
 
   /// Un llano cerca de [from]: 6 u sin agua y con la tierra a ±0,08 u.
-  (vm.Vector3, vm.Vector3)? _flatSpot(FlightWorld w, vm.Vector3 from) {
+  /// Un llano cerca de [from] (también para `--rebano`).
+  static (vm.Vector3, vm.Vector3)? flatSpot(FlightWorld w, vm.Vector3 from) =>
+      _flatSpotOf(w, from);
+
+  (vm.Vector3, vm.Vector3)? _flatSpot(FlightWorld w, vm.Vector3 from) =>
+      _flatSpotOf(w, from);
+
+  static (vm.Vector3, vm.Vector3)? _flatSpotOf(
+    FlightWorld w,
+    vm.Vector3 from,
+  ) {
     final up0 = from.normalized();
     final t0 = _tangent(up0), b0 = up0.cross(t0)..normalize();
     for (var rad = 0.0; rad < 600; rad += 4) {

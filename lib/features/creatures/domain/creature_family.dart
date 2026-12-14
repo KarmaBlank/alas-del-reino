@@ -49,7 +49,15 @@ enum GroupStyle { solitary, pair, pack, school }
 
 enum TailTip { plain, lantern, tuft, fin }
 
-enum EarStyle { none, pointed, round, droopy }
+/// [flop]: caídas hacia adelante, sobre los ojos (cerdo).
+enum EarStyle { none, pointed, round, droopy, flop }
+
+/// Pelaje de los de pezuña (`fauna_por_planeta.md` §6): corto o lana (un
+/// volumen redondo que cubre torso y cuello; cara y patas oscuras).
+enum CoatStyle { short, wool }
+
+/// Punta del hocico: lisa o disco chato (cerdo, jabalí).
+enum SnoutTip { plain, disc }
 
 /// El pie (`fauna_por_planeta.md` §6, F3a): almohadilla con dedos, o
 /// pezuña con la pata de tres huesos (muslo, pierna con corvejón y caña).
@@ -155,6 +163,10 @@ class SpeciesDef {
     this.bounds = false,
     this.adult,
     this.foot = FootStyle.paw,
+    this.coat = CoatStyle.short,
+    this.snoutTip = SnoutTip.plain,
+    this.tusks = false,
+    this.hump,
   });
 
   /// Número fijo del Códice (#001–#151).
@@ -221,6 +233,14 @@ class SpeciesDef {
 
   /// Almohadilla o pezuña (con caña y corvejón).
   final FootStyle foot;
+  final CoatStyle coat;
+  final SnoutTip snoutTip;
+
+  /// Colmillos que salen de la boca hacia arriba (jabalí).
+  final bool tusks;
+
+  /// Giba en la cruz (0–1); null: sale de la pesadez (`BodyFit`).
+  final double? hump;
 
   bool get rideable => mount != MountKind.none;
   bool get aquatic =>

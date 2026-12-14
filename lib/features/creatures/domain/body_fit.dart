@@ -88,7 +88,12 @@ class BodyFit {
     // 1. Que las patas levanten el cuerpo: mitad patas, mitad torso.
     final hoof = s.foot == FootStyle.hoof;
     final k = hoof
-        ? minLegToTorsoHoof - 2.2 * heaviness(s)
+        // Los sin cuello (cerdo, jabalí: pesadez > 0,7) son un barril sobre
+        // patas muy cortas: pata ~ radio del torso (`fauna_por_planeta.md`
+        // §6). El toro (≤ 0,7) no cambia.
+        ? minLegToTorsoHoof -
+              2.2 * heaviness(s) -
+              ((heaviness(s) - 0.7) / 0.3).clamp(0.0, 1.0) * 0.8
         : (s.shell ? minLegToTorsoShell : minLegToTorso);
     // El pesado (toro) conserva las patas cortas: se afina más el torso.
     final share = hoof ? hoofLegShare * (1 - 0.7 * heaviness(s)) : 0.5;

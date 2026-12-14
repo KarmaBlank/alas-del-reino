@@ -1011,7 +1011,7 @@ class WildController {
   /// Pone un [def] quieto, de pie, en [at] mirando a [heading] (para las
   /// fotos de tamaño, `fauna_por_planeta.md` §8.2). Devuelve su id.
   int debugPlace(AnimalDef def, vm.Vector3 at, vm.Vector3 heading,
-      {int id = 990001}) {
+      {int id = 990001, bool frozen = true}) {
     debugRemove(id);
     final grid = _grid!;
     final w = game.flightWorld;
@@ -1024,7 +1024,7 @@ class WildController {
     a.fade = 1;
     final l = _Live(a, AnimalSpawn(id: id, def: def, cell: grid.cellOf(d),
         fu: 0.5, fv: 0.5, size: 1, shade: 1, seed: id))
-      ..frozen = true;
+      ..frozen = frozen;
     for (var i = 0; i < AnimalRig.count(def.kind); i++) {
       l.poses.add(PartPose());
     }

@@ -14,6 +14,8 @@ import 'core/session/test_sandbox.dart';
 import 'features/inventory/presentation/recipe_photo.dart';
 import 'features/stations/presentation/tiers_photo.dart';
 import 'features/wildlife/presentation/fauna_photo.dart';
+import 'features/wildlife/presentation/fauna_bodies.dart';
+import 'features/wildlife/presentation/herd_bench.dart';
 import 'features/creatures/presentation/codice_photo.dart';
 import 'features/creatures/presentation/doma_photo.dart';
 import 'features/creatures/presentation/doma_clara_photo.dart';
@@ -363,6 +365,15 @@ Future<void> main(List<String> args) async {
   // barra de saciedad (`progresion_y_automatizacion.md` §2.2, §3.1).
   // `--foto-fauna <carpeta>`: cada animal de lado junto al viajero
   // (`fauna_por_planeta.md` §8.2).
+  // `--rebano <carpeta>`: 20 animales sueltos a la vista, mide los
+  // cuadros (`fauna_por_planeta.md` §6); `--sin-cuerpos`, sin esqueleto.
+  FaunaBodies.off = args.contains('--sin-cuerpos');
+  final herd = args.indexOf('--rebano');
+  if (herd >= 0 && herd + 1 < args.length) {
+    HerdBench.on = args[herd + 1];
+    TestMode.on = true;
+    HerdBench.start();
+  }
   final faunaShot = args.indexOf('--foto-fauna');
   if (faunaShot >= 0 && faunaShot + 1 < args.length) {
     FaunaPhoto.on = args[faunaShot + 1];

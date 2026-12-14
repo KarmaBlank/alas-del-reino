@@ -646,9 +646,15 @@ class CreatureMesh {
           r * 0.07 * math.pow(math.max(0.0, up), 6).toDouble();
       var x = math.sin(a) * r;
       if (body.hoofed) {
-        final (sx, dy) = _ungulate(s, up, r, _heavy);
+        final (sx, dy) = _ungulate(s, up, r, _heavy, _hump);
         x *= sx;
         y = y * 1.1 + dy;
+        // Lana: un volumen redondo sobre torso y cuello (§6).
+        if (_wool) {
+          final k = _woolPuff(s);
+          x *= k;
+          y *= k;
+        }
       }
       pts.add(_local(i, x, y, 0));
       cols.add(_skinV(s, up, a));
@@ -664,11 +670,23 @@ class CreatureMesh {
   /// altura (u), según si es lomo ([up] > 0) o vientre.
   late final double _heavy = BodyFit.heaviness(genome.species);
 
+  /// Giba y papada (0–1): la de la especie o la de su pesadez.
+  late final double _hump = genome.species.hump ?? _heavy;
+
+  late final bool _wool =
+      body.hoofed && genome.species.coat == CoatStyle.wool;
+
+  /// Cuánto se infla la lana a lo largo del lomo: nada en la cabeza, todo
+  /// del cuello a la grupa.
+  static double _woolPuff(double s) =>
+      1 + 0.35 * ((s - 0.05) / 0.15).clamp(0.0, 1.0);
+
   static (double, double) _ungulate(
     double s,
     double up,
     double r,
     double heavy,
+    double hump,
   ) {
     double bump(double c, double w) {
       final t = (s - c) / w;
@@ -687,14 +705,14 @@ class CreatureMesh {
     final width = (1 - (0.25 - 0.4 * heavy) * chest + 0.05 * rump) * thin;
     final dy = r *
         (top *
-                ((0.12 + 0.22 * heavy) * bump(0.36, 0.16) +
+                ((0.12 + 0.22 * hump) * bump(0.36, 0.16) +
                     0.07 * rump -
                     0.4 * neck) +
             // Papada del pesado: cuelga bajo el cuello y el pecho.
             low *
-                (0.4 * neck * (1 - heavy) -
+                (0.4 * neck * (1 - hump) -
                     0.35 * chest -
-                    0.22 * heavy * bump(0.28, 0.16) +
+                    0.22 * hump * bump(0.28, 0.16) +
                     0.4 * flank));
     return (width, dy);
   }
@@ -774,6 +792,10 @@ class CreatureMesh {
   /// color base, vientre y garganta claros. Sin degradés: cada zona es un
   /// tono, y el borde cae entre facetas.
   Vector3 _zoneV(double s, double up, double around) {
+    // La lana es de un tono (el claro); la cara, oscura.
+    if (_wool) return s < 0.06 ? _marks : _mixC(_base, _belly, 0.3);
+    // Jabalí: la línea del lomo oscura (en vez de crin de láminas).
+    if (genome.species.tusks && up > 0.8 && s > 0.1) return _mixC(_base, _dark, 0.5);
     Vector3 c;
     if (up < -0.35 || (s < 0.3 && up < 0.05)) {
       c = _belly;
@@ -1120,17 +1142,50 @@ class CreatureMesh {
         (prev[k] + prev[k1] + tip) / 3 - behind,
       );
     }
+    if (sp.snoutTip == SnoutTip.disc) {
+      // Disco chato del cerdo (§6): un tronco corto y ancho, rosado, con
+      // la cara de adelante plana.
+      final rr = r * 0.34;
+      final y0 = -r * 0.42;
+      _frustum(
+        _local(j, 0, y0, tipZ - r * 0.1),
+        _local(j, 0, y0, tipZ + r * 0.06),
+        rr * 0.9,
+        rr,
+        _mixC(_belly, Vector3(0.9, 0.55, 0.55), 0.4),
+        j,
+      );
+    }
+    if (sp.tusks) {
+      // Colmillos: salen de la boca y se curvan hacia arriba y atrás.
+      final ivory = _mixC(_white, _base, 0.15);
+      for (final side in [-1.0, 1.0]) {
+        _thinTube(
+          [
+            _local(j, side * r * 0.3, -r * 0.5, tipZ - r * 0.35),
+            _local(j, side * r * 0.42, -r * 0.2, tipZ - r * 0.25),
+            _local(j, side * r * 0.45, r * 0.05, tipZ - r * 0.4),
+          ],
+          [r * 0.07, r * 0.05, r * 0.015],
+          j,
+          ivory,
+          _white,
+        );
+      }
+    }
     // Nariz: una almohadilla oscura con un brillo arriba.
     final noseCol = _mixC(_dark, _base, 0.15);
-    _ellipsoid(
-      Vector3(0, -r * 0.06, tipZ),
-      Vector3(r * 0.17, r * 0.11, r * 0.1),
-      (d) => _mixC(noseCol, _white, d.y > 0.6 && d.z > 0.2 ? 0.25 : 0),
-      j,
-      place: place,
-      segs: reduced ? 4 : 6,
-      rows: reduced ? 2 : 4,
-    );
+    if (sp.snoutTip != SnoutTip.disc) {
+      _ellipsoid(
+        Vector3(0, -r * 0.06, tipZ),
+        Vector3(r * 0.17, r * 0.11, r * 0.1),
+        (d) => _mixC(noseCol, _white, d.y > 0.6 && d.z > 0.2 ? 0.25 : 0),
+        j,
+        place: place,
+        segs: reduced ? 4 : 6,
+        rows: reduced ? 2 : 4,
+      );
+    }
     if (!reduced) {
       // Boca: una línea oscura a cada lado, de la nariz a la mejilla.
       for (final side in [-1.0, 1.0]) {
@@ -1233,6 +1288,7 @@ class CreatureMesh {
         EarStyle.pointed => r * 1.5,
         EarStyle.round => r * 0.75,
         EarStyle.droopy => r * 0.95,
+        EarStyle.flop => r * 0.9,
         EarStyle.none => 0.0,
       };
       Vector3 onSkull(double x, double y, double z) {
@@ -1253,9 +1309,12 @@ class CreatureMesh {
         final b = onSkull(side * 0.45, 0.8, -0.4);
         final o = onSkull(side * 0.75, 0.6, -0.1);
         final base = (f + b + o) / 3;
-        final tipL = sp.ears == EarStyle.droopy
-            ? base + Vector3(side * h * 0.9, -h * 0.55, -h * 0.1)
-            : base + Vector3(side * h * 0.3, h, -h * 0.25);
+        final tipL = switch (sp.ears) {
+          EarStyle.droopy => base + Vector3(side * h * 0.9, -h * 0.55, -h * 0.1),
+          // Caídas hacia adelante, sobre los ojos.
+          EarStyle.flop => base + Vector3(side * h * 0.6, h * 0.3, h * 0.8),
+          _ => base + Vector3(side * h * 0.3, h, -h * 0.25),
+        };
         final pf = place(f), pb = place(b), po = place(o), pt = place(tipL);
         final mid = place(base);
         // Cada oreja en su articulación (con resorte, `CreatureBody`).
@@ -1504,13 +1563,19 @@ class CreatureMesh {
     // Los pesados, patas gruesas (§6).
     final w = genome.legRadius * (1 + 0.6 * _heavy);
     final front = body.feet.length == 4 && l < 2;
-    final upper = _base, lower = _mixC(_base, sock, 0.5);
+    // Con lana, las patas finas y oscuras (§6).
+    final upper = _wool ? _mixC(_marks, _base, 0.25) : _base;
+    final lower = _wool ? _marks : _mixC(_base, sock, 0.5);
     final kneeC = _mixC(upper, lower, 0.4);
     // Muslo: ancho arriba (el anca o la paleta), se afina a la rodilla.
-    final top = front ? 1.55 : 1.9;
+    // Nunca más de la mitad del torso ahí: si no, de lado el muslo es una
+    // plancha que tapa el vientre (§6).
+    final r = body.spine.radii;
+    final torso = r[body.legAnchors[l].round().clamp(0, r.length - 1)];
+    final top = math.min(w * (front ? 1.55 : 1.9), torso * 0.5);
     _limbTube(
       [hip + Vector3(0, w * 0.4, 0), _mixC(hip, knee, 0.4), knee],
-      [w * top, w * (top * 0.85), w * 0.8],
+      [top, math.max(w * 0.8, top * 0.8), w * 0.8],
       [upper, upper * 0.97, kneeC],
       thigh,
       thigh,
