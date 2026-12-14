@@ -15,7 +15,14 @@ import '../data/colossus_mesh.dart';
 /// lejos, liviana y sin sombra) que se funden por distancia, y una tanda
 /// instanciada de polvo. ≤ 4 llamadas de dibujo; casi siempre 1.
 class ColossusView {
-  ColossusView(this.data, {bool skyShadow = false}) {
+  ColossusView(this.data, {bool skyShadow = false, vm.Vector3? skyFill}) {
+    // Relleno de cielo (`fauna_por_planeta.md` §7.1): los voladores del
+    // planeta no se ven negros a contraluz.
+    if (skyFill != null) {
+      for (final m in [_nearMat, _farMat]) {
+        m.emissiveFactor = vm.Vector4(skyFill.x, skyFill.y, skyFill.z, 1);
+      }
+    }
     final skin = Skin();
     for (var j = 0; j < data.rest.length ~/ 12; j++) {
       final node = Node(name: 'colosal-j$j');

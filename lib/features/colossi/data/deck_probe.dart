@@ -230,7 +230,10 @@ class DeckProbe {
   /// Corre todas las especies y arma el texto de `prueba_lomo.txt`.
   static String reportAll({double seconds = 240}) {
     final out = StringBuffer();
-    for (final k in ColossusKind.values) {
+    // Las del planeta (`fauna_por_planeta.md` §7).
+    for (final k in [
+      for (final r in TitanRealm.values) ...ColossusKind.of(r),
+    ]) {
       out.writeln(run(k, seconds: seconds).summary);
     }
     return out.toString();

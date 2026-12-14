@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'app/app.dart';
 import 'app/native_loading.dart';
 import 'core/display/display_controller.dart';
+import 'features/weather/presentation/weather_rig.dart';
 import 'features/world/presentation/display_probe.dart';
 import 'features/flight/data/camera_settings_store.dart';
 import 'core/session/paused_features.dart';
@@ -137,6 +138,9 @@ Future<void> main(List<String> args) async {
   final titans = args.indexOf('--foto-titanes');
   if (titans >= 0 && titans + 1 < args.length) {
     ColossusController.photoDir = args[titans + 1];
+    ColossusController.planetPhotos = args.contains('--foto-titanes-planeta');
+    // Cielo despejado: se juzgan siluetas (`fauna_por_planeta.md` §7.1).
+    if (ColossusController.planetPhotos) WeatherRig.photoCoverage = 0.04;
     TestMode.on = true;
   }
   // `--foto-rocas <carpeta>`: vistas fijas de las piedras cerca del
@@ -556,7 +560,8 @@ Future<void> main(List<String> args) async {
   CloudRenderer.stars = !args.contains('--sin-estrellas');
   // `--sin-capa-alta` / `--nubes-corte-duro`: las nubes de antes, sin la
   // capa alta o cortadas contra los cerros (`clouds.md` §12–13; comparar).
-  CloudRenderer.highLayer = !args.contains('--sin-capa-alta');
+  CloudRenderer.highLayer =
+      !args.contains('--sin-capa-alta') && !ColossusController.planetPhotos;
   CloudRenderer.softContact = !args.contains('--nubes-corte-duro');
   // `--sombra-titan-vieja`: la sombra del titán del cielo como antes
   // (comparar, `colosales.md` §12.3).
@@ -585,6 +590,10 @@ Future<void> main(List<String> args) async {
   WorldGame.autopilot = args.contains('--prueba-vuelo');
   WorldGame.perfLog = args.contains('--registro');
   WorldGame.loadOnly = args.contains('--solo-carga');
+  final titanSeed = args.indexOf('--titanes-semilla');
+  if (titanSeed >= 0 && titanSeed + 1 < args.length) {
+    WorldGame.titanSeedOverride = int.tryParse(args[titanSeed + 1]);
+  }
   final codice = args.indexOf('--codice');
   if (codice >= 0 && codice + 1 < args.length) {
     WorldGame.codexOverride = args[codice + 1] == 'planeta'

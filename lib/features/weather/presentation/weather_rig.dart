@@ -358,9 +358,13 @@ class WeatherRig {
 
   /// La capa de nubes para el clima de ahora, o null si casi no cambió
   /// desde la última (así los materiales se tocan solo cada tanto).
+  /// Cobertura fija de la capa baja (null: la del clima). Solo para fotos
+  /// que piden el cielo despejado (`fauna_por_planeta.md` §7.1).
+  static double? photoCoverage;
+
   CloudField? cloudsChanged() {
     final w = now;
-    final coverage = w.cloudCover;
+    final coverage = photoCoverage ?? w.cloudCover;
     final bottom = baseClouds.bottom - lowerBy * w.cloudLower;
     final last = _lastClouds;
     if (last != null &&

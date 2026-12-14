@@ -5,6 +5,7 @@ import 'package:vector_math/vector_math.dart';
 
 import '../../creatures/domain/body/leg_ik.dart';
 import 'colossus_pathfinder.dart';
+import 'titan_forms.dart';
 
 /// El radio del suelo en una dirección unitaria (el planeta lo da).
 typedef ColossusGround = double Function(Vector3 unitDirection);
@@ -65,6 +66,7 @@ class ColossusWalker {
     this.speed = 3,
     double start = 0,
     this.scale = 1,
+    this.dims = ColossusDims.classic,
   }) : distance = start {
     _dir.setFrom(route.at(distance));
     _tangentAt(distance, _fwd);
@@ -104,7 +106,12 @@ class ColossusWalker {
   /// `colosales.md` §9.4). Todo el cuerpo crece igual: medidas, paso y
   /// los ejes de los marcos (la malla con *skinning* crece con ellos).
   final double scale;
-  double get _stride => stride * scale;
+
+  /// Las medidas del esqueleto (`fauna_por_planeta.md` §7: cada titán del
+  /// planeta las suyas). El paso crece con el largo de la pata: los de
+  /// patas largas van con zancadas largas y lentas.
+  final ColossusDims dims;
+  double get _stride => stride * scale * dims.legScale;
 
   /// Rapidez de crucero (u/s) y la de ahora (arranca y frena despacio).
   final double speed;
@@ -228,7 +235,7 @@ class ColossusWalker {
     _right.normalize();
     _origin
       ..setFrom(_dir)
-      ..scale(ground(_dir) + scale * ColossusShape.hipHeight);
+      ..scale(ground(_dir) + scale * dims.hipHeight);
   }
 
   void _step(double dt) {
@@ -317,10 +324,10 @@ class ColossusWalker {
     _d.normalize();
     out
       ..setFrom(p * ground(p))
-      ..addScaled(_d, ColossusShape.side(leg) * (scale * ColossusShape.footX))
+      ..addScaled(_d, ColossusShape.side(leg) * (scale * dims.footX))
       ..addScaled(
         _b,
-        ColossusShape.front(leg) * (scale * ColossusShape.hipZ) + ahead,
+        ColossusShape.front(leg) * (scale * dims.hipZ) + ahead,
       );
     // Al suelo de verdad en ese lugar.
     _e
@@ -429,7 +436,7 @@ class ColossusWalker {
     final sway = math.sin(2 * math.pi * (travel / _stride)) * 1.5 * scale;
     _origin
       ..setFrom(_dir * r)
-      ..addScaled(_up, (scale * ColossusShape.hipHeight) + _bob)
+      ..addScaled(_up, (scale * dims.hipHeight) + _bob)
       ..addScaled(_right, sway);
     _writeFrames();
   }
@@ -442,7 +449,7 @@ class ColossusWalker {
     out
       ..setFrom(_origin)
       ..addScaled(_right, x)
-      ..addScaled(_up, y - (scale * ColossusShape.hipHeight))
+      ..addScaled(_up, y - (scale * dims.hipHeight))
       ..addScaled(_f, z);
   }
 
@@ -456,17 +463,17 @@ class ColossusWalker {
     final yaw = (_yawRate * 6).clamp(-0.25, 0.25) + look;
     final nod =
         0.05 * math.sin(2 * math.pi * 2 * phase) - _bob * 0.01 + 0.03 * look;
-    final s = ColossusShape.neckBase * scale;
+    final s = dims.neckBase * scale;
     _local(s.x, s.y, s.z, _a);
-    _dirInBody(yaw, 0.34 + nod, _b); // ~20° arriba
+    _dirInBody(yaw, dims.neckPitch + nod, _b); // ~20° arriba (el de siempre)
     _frameAlong(ColossusShape.neckJ, _a, _b);
     _c
       ..setFrom(_a)
-      ..addScaled(_b, (scale * ColossusShape.neck));
+      ..addScaled(_b, (scale * dims.neck));
     _dirInBody(yaw * 1.4, 0.05 - nod * 1.5, _b);
     _frameAlong(ColossusShape.headJ, _c, _b);
     // Cola: atrás y abajo; sigue el giro con retraso y se mece.
-    final t = ColossusShape.tailBase * scale;
+    final t = dims.tailBase * scale;
     _local(t.x, t.y, t.z, _a);
     final tailYaw =
         math.pi +
@@ -478,20 +485,24 @@ class ColossusWalker {
     for (var k = 0; k < 4; k++) {
       final sd = ColossusShape.side(k);
       _local(
-        sd * (scale * ColossusShape.hipX),
-        (scale * ColossusShape.hipHeight),
-        ColossusShape.front(k) * (scale * ColossusShape.hipZ),
+        sd * (scale * dims.hipX),
+        (scale * dims.hipHeight),
+        ColossusShape.front(k) * (scale * dims.hipZ),
         _a,
       );
       _c
         ..setFrom(_right)
-        ..scale(sd)
+        ..scale(sd * dims.kneeOut)
         ..addScaled(_up, 0.5);
+      // Patas de columna (§7.1): la rodilla dobla hacia adelante.
+      if (dims.kneeOut < 1) {
+        _c.addScaled(_f, (1 - dims.kneeOut) * ColossusShape.front(k));
+      }
       solveTwoBone(
         _a,
         _feet[k],
-        (scale * ColossusShape.upper),
-        (scale * ColossusShape.lower),
+        (scale * dims.upper),
+        (scale * dims.lower),
         _c,
         _knees[k],
       );
@@ -580,7 +591,12 @@ class ColossusWalker {
 
   /// Los marcos de reposo (de pie, en suelo plano, cuerpo en el origen
   /// con el suelo en y = 0): la malla se arma en este marco.
-  static Float64List restFrames() {
+  static Float64List restFrames([ColossusDims dims = ColossusDims.classic]) =>
+      _rests[dims] ??= _restFrames(dims);
+
+  static final Map<ColossusDims, Float64List> _rests = {};
+
+  static Float64List _restFrames(ColossusDims dims) {
     // Una ruta recta y larga sobre una esfera enorme: casi un plano.
     // (1e5: los Vector3 son de 32 bits; la curva cae < 0,1 u en el cuerpo.)
     const big = 1e5;
@@ -588,7 +604,7 @@ class ColossusWalker {
       Vector3(0, 1, 0),
       (Vector3(0, 1, 1e-3)..normalize()),
     ], big);
-    final w = ColossusWalker(route, (_) => big);
+    final w = ColossusWalker(route, (_) => big, dims: dims);
     // Todas las patas apoyadas bajo la cadera, para el reposo.
     for (var k = 0; k < 4; k++) {
       w._footHome(k, 0, 0, w._feet[k]);
@@ -633,7 +649,13 @@ class ColossusFloater extends ColossusWalker {
     super.speed,
     super.start,
     super.scale,
+    super.dims,
+    this.flyHeight = skyHeight,
   });
+
+  /// Alto de vuelo sobre el mar ([skyHeight] en modo clásico; los del
+  /// planeta, más bajo, bajo las nubes: `fauna_por_planeta.md` §7.1).
+  final double flyHeight;
 
   final bool flies;
   final double seaRadius, waterY;
@@ -656,7 +678,7 @@ class ColossusFloater extends ColossusWalker {
   /// Radio que quiere el origen del cuerpo en [d].
   double _targetAlt(Vector3 d) => flies
       // Con margen para el vaivén (sube y baja ~6 u).
-      ? math.max(seaRadius + skyHeight, ground(d) + skyClear + 12 * scale)
+      ? math.max(seaRadius + flyHeight, ground(d) + skyClear + 12 * scale)
       : seaRadius - waterY;
 
   @override
@@ -675,7 +697,7 @@ class ColossusFloater extends ColossusWalker {
     _right.normalize();
     _origin
       ..setFrom(_dir)
-      ..scale(_alt + scale * ColossusShape.hipHeight);
+      ..scale(_alt + scale * dims.hipHeight);
   }
 
   @override
@@ -718,18 +740,18 @@ class ColossusFloater extends ColossusWalker {
     _origin
       ..setFrom(_dir)
       ..scale(_alt + bob)
-      ..addScaled(_up, scale * ColossusShape.hipHeight);
+      ..addScaled(_up, scale * dims.hipHeight);
     // Aletas: reman (mar, 10 s) o baten (cielo, 14 s); las de adelante
     // y las de atrás, en contra.
     final cycle = flies ? 14.0 : 10.0;
-    final reach = (ColossusShape.upper + ColossusShape.lower) * scale * 0.92;
+    final reach = (dims.upper + dims.lower) * scale * 0.92;
     for (var k = 0; k < 4; k++) {
       final sd = ColossusShape.side(k), fr = ColossusShape.front(k);
       final p = 2 * math.pi * _time / cycle + (fr > 0 ? 0 : math.pi * 0.6);
       _local(
-        sd * (scale * ColossusShape.hipX),
-        scale * ColossusShape.hipHeight,
-        fr * (scale * ColossusShape.hipZ),
+        sd * (scale * dims.hipX),
+        scale * dims.hipHeight,
+        fr * (scale * dims.hipZ),
         _a,
       );
       // Dirección de la aleta en el cuerpo: (afuera, arriba, adelante).

@@ -580,8 +580,12 @@ class _WorldPageState extends State<WorldPage> {
       TrailerDirector.on);
 
   /// El tráiler (`trailer.md` §1): solo el mundo, sin HUD ni avisos.
+  // Las fotos de titanes por planeta, también sin paneles
+  // (`fauna_por_planeta.md` §7.1).
   List<Widget> _trailerScene(List<Widget> all) =>
-      TrailerDirector.on ? all.take(1).toList() : all;
+      TrailerDirector.on || ColossusController.planetPhotos
+          ? all.take(1).toList()
+          : all;
 
   /// El menú de pausa de Esc (`ui.md` §13).
   final PauseMenuController _menu = PauseMenuController();
@@ -1050,7 +1054,10 @@ class _WorldPageState extends State<WorldPage> {
     // Sin manos en la pantalla de inicio (el juego corre detrás, pero no
     // estás jugando) ni en la vista de obra (cámara libre, B):
     // `primera_persona.md` §4.
-    _camp.hideHands = () => _showStart || _building.active.value;
+    _camp.hideHands = () =>
+        _showStart ||
+        _building.active.value ||
+        ColossusController.planetPhotos;
     _guide.view; // primeros pasos (`guia.md`)
     _map.isOpen.addListener(_onMapOpen); // el mapa (`mapa_y_marcas.md`)
     _start();

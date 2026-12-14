@@ -15,7 +15,7 @@ class ColossusPose {
 
   /// La pose de [w] ahora (copia: no cambia cuando [w] camina).
   factory ColossusPose.of(ColossusWalker w) => ColossusPose(
-    w.center - w.up * (w.scale * ColossusShape.hipHeight),
+    w.center - w.up * (w.scale * w.dims.hipHeight),
     w.right.clone(),
     w.up.clone(),
     w.forward.clone(),
@@ -66,7 +66,7 @@ class ColossusCollider {
   Float32List props = Float32List(0);
   static const propStride = 9;
 
-  static final Float64List _rest = ColossusWalker.restFrames();
+  Float64List get _rest => ColossusWalker.restFrames(kind.dims);
 
   double get _s => kind.scale;
 
@@ -158,7 +158,7 @@ class ColossusCollider {
     );
     final base = on(nj, 0, 0, 0);
     if (inside(root, base, 32, 31) ||
-        inside(base, on(nj, 0, 0, ColossusShape.neck), 31, 23)) {
+        inside(base, on(nj, 0, 0, kind.dims.neck), 31, 23)) {
       return true;
     }
     // La cabeza por tramos (anchos de `colossus_mesh.dart`).
@@ -166,8 +166,8 @@ class ColossusCollider {
     const wide = [22.0, 22.0, 18.0, 13.0, 6.0];
     for (var q = 0; q + 1 < at.length; q++) {
       if (inside(
-        on(hj, 0, 2, at[q] * ColossusShape.head),
-        on(hj, 0, 2, at[q + 1] * ColossusShape.head),
+        on(hj, 0, 2, at[q] * kind.dims.head),
+        on(hj, 0, 2, at[q + 1] * kind.dims.head),
         wide[q],
         wide[q + 1],
       )) {
@@ -281,14 +281,14 @@ class ColossusCollider {
     for (var k = 0; k < 4; k++) {
       final th = ColossusShape.thigh(k), sh = th + 1;
       bone(at(th), at(sh), 26 * s);
-      bone(at(sh), at(sh) + axis(sh, 1) * (ColossusShape.lower * s), 28 * s);
+      bone(at(sh), at(sh) + axis(sh, 1) * (kind.dims.lower * s), 28 * s);
     }
     // Cuello y cabeza (por su Z), cola.
     final nj = ColossusShape.neckJ, hj = ColossusShape.headJ;
-    bone(at(nj), at(nj) + axis(nj, 2) * (ColossusShape.neck * s), 26 * s);
-    bone(at(hj), at(hj) + axis(hj, 2) * (ColossusShape.head * s), 24 * s);
+    bone(at(nj), at(nj) + axis(nj, 2) * (kind.dims.neck * s), 26 * s);
+    bone(at(hj), at(hj) + axis(hj, 2) * (kind.dims.head * s), 24 * s);
     final tj = ColossusShape.tailJ;
-    bone(at(tj), at(tj) + axis(tj, 2) * (ColossusShape.tail * s), 15 * s);
+    bone(at(tj), at(tj) + axis(tj, 2) * (kind.dims.tail * s), 15 * s);
     // La piedra del lomo (`titan_stone_mesh.dart`: 3,5 u, radio 0,75).
     Obstacle(
       pose.toWorld(kind.stone) + pose.up * 1.75,
@@ -317,7 +317,7 @@ class ColossusCollider {
 
   /// Un punto ([w] = 1) o una dirección ([w] = 0) del marco de reposo de
   /// la articulación [j] llevado al de ahora ([f], los marcos del cuerpo).
-  static Vector3 _skin(Float64List f, int j, double x, double y, double z,
+  Vector3 _skin(Float64List f, int j, double x, double y, double z,
       double w) {
     final o = j * 12;
     final r = _rest;

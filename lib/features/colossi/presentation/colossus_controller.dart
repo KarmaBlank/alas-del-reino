@@ -27,6 +27,7 @@ import '../data/colossus_town_mesh.dart';
 import '../data/titan_store.dart';
 import '../domain/colossus_collider.dart';
 import '../domain/colossus_kinds.dart';
+import '../domain/titan_forms.dart';
 import '../domain/colossus_pathfinder.dart';
 import '../domain/colossus_plan.dart';
 import '../domain/colossus_steer.dart';
@@ -692,7 +693,8 @@ class ColossusController {
 
   /// Las mallas, una por especie (§12.5): las comparten todos los de esa
   /// especie.
-  final Map<ColossusKind, Future<ColossusMeshData>> _meshes = {};
+  // Por forma: cada planeta generado tiene las suyas (§7).
+  final Map<TitanForm, Future<ColossusMeshData>> _meshes = {};
 
   /// Pone a andar el titán [id] ([kind]) por [route] desde [start]: de
   /// tierra camina; de mar nada y de cielo vuela (§12.3).
@@ -703,16 +705,17 @@ class ColossusController {
     int seed, {
     double start = 0,
   }) async {
-    final mesh = await _meshes.putIfAbsent(kind, () => _meshAsync(kind));
+    final mesh = await _meshes.putIfAbsent(kind.form, () => _meshAsync(kind));
     if (_seed != seed || _liveOf(id) != null) return null;
     final ground = game.flightWorld.floorRadius;
     final w = kind.realm == TitanRealm.tierra
         ? ColossusWalker(
             route,
             ground,
-            speed: ColossusPlan.speed,
+            speed: ColossusPlan.speed * kind.form.speedScale,
             start: start,
             scale: kind.scale,
+            dims: kind.dims,
           )
         : ColossusFloater(
             route,
@@ -720,11 +723,19 @@ class ColossusController {
             flies: kind.realm == TitanRealm.cielo,
             seaRadius: _radius,
             waterY: kind.plazaY * kind.scale - 5,
-            speed: ColossusPlan.speed,
+            speed: ColossusPlan.speed * kind.form.speedScale,
             start: start,
             scale: kind.scale,
+            dims: kind.dims,
+            flyHeight: kind.form.flyHeight ?? ColossusFloater.skyHeight,
           );
-    final view = ColossusView(mesh, skyShadow: kind.realm == TitanRealm.cielo);
+    final view = ColossusView(
+      mesh,
+      skyShadow: kind.realm == TitanRealm.cielo,
+      skyFill: kind.realm == TitanRealm.cielo && kind.form.generated
+          ? vm.Vector3(0.09, 0.11, 0.14)
+          : null,
+    );
     final live = _Live(id, _live.length, kind, w, view);
     // Lo sólido de encima del lomo (§12.6.2).
     live.collider.props = mesh.props;
@@ -888,7 +899,7 @@ class ColossusController {
       l.coasting = false;
     }
     // La plaza (el suelo del cuerpo está a la altura de la cadera abajo).
-    final lift = (k.plazaY - ColossusShape.hipHeight) * k.scale;
+    final lift = (k.plazaY - k.dims.hipHeight) * k.scale;
     final plaza = w.center + w.up * lift;
     if (s.mounted) {
       final side = k.halfWidth + 60;
@@ -1012,7 +1023,11 @@ class ColossusController {
     if (!deckProbe || _deckProbeStarted) return;
     _deckProbeStarted = true;
     say?.call('Prueba del lomo: corriendo…');
-    Isolate.run(DeckProbe.reportAll).then((text) {
+    final forms = TitanForms.active;
+    Isolate.run(() {
+      TitanForms.active = forms;
+      return DeckProbe.reportAll();
+    }).then((text) {
       final dir = photoDir ?? Directory.current.path;
       File('$dir${Platform.pathSeparator}prueba_lomo.txt').writeAsStringSync(
         text,
@@ -1198,8 +1213,26 @@ class ColossusController {
       ..add('  cámara/lomo, temblor (2.ª dif.): ${stats(jerk(e))}');
   }
 
+  /// `--foto-titanes-planeta`: en vez de las vistas fijas, cada titán del
+  /// planeta de lejos, de cerca y en su lomo (`fauna_por_planeta.md` §7).
+  static bool planetPhotos = false;
+
   /// Las vistas: nombre, especie y qué hacer.
-  static const _photos = [
+  static List<(String, ColossusKind, String)> get _photos =>
+      planetPhotos ? _planetPhotos() : _classicPhotos;
+
+  static List<(String, ColossusKind, String)>? _planetList;
+  static List<(String, ColossusKind, String)> _planetPhotos() =>
+      _planetList ??= [
+        for (final r in TitanRealm.values)
+          for (final k in ColossusKind.of(r)) ...[
+            ('${k.name}_lejos', k, 'lejos2'),
+            ('${k.name}_entero', k, 'entero'),
+            ('${k.name}_perfil', k, 'perfil'),
+          ],
+      ];
+
+  static const _classicPhotos = [
     ('manta_lomo', ColossusKind.manta, 'lomo'),
     ('manta_lomo_atras', ColossusKind.manta, 'atras'),
     ('manta_lomo_lado', ColossusKind.manta, 'lado'),
@@ -1264,6 +1297,13 @@ class ColossusController {
     if (!_photoShot && t > 5) {
       _photoShot = true;
       _photoLog(_photos[_photo].$1);
+      final pl = _photoOf;
+      if (planetPhotos && pl != null) {
+        final c = pl.walker.center;
+        _photoNote('  ${pl.id}: a ${c.distanceTo(game.localState.active.position).toStringAsFixed(0)} u del viajero, '
+            'centro ${(c.length - _radius).toStringAsFixed(0)} u sobre el mar, '
+            'coasting ${pl.coasting}, visible ${pl.view.root.visible}');
+      }
       _photoWrite(_photos[_photo].$1);
     } else if (t > 7) {
       _photo++;
@@ -1313,6 +1353,30 @@ class ColossusController {
     }
   }
 
+  /// Las cámaras ya elegidas de la vista de ahora.
+  final Map<String, vm.Vector3> _photoEyes = {};
+
+  /// Si de [eye] a [at] no hay terreno en medio.
+  bool _clearSight(vm.Vector3 eye, vm.Vector3 at) {
+    for (var i = 1; i < 24; i++) {
+      final p = eye + (at - eye) * (i / 24);
+      final floor = game.flightWorld.floorRadius(p.normalized());
+      if (p.length < floor + 4) return false;
+    }
+    return true;
+  }
+
+  void _photoNote(String text) {
+    final dir = photoDir;
+    if (dir == null) return;
+    try {
+      File('$dir${Platform.pathSeparator}medidas.txt')
+          .writeAsStringSync('$text\n', mode: FileMode.append);
+    } on FileSystemException {
+      // Sin carpeta.
+    }
+  }
+
   void _photoWrite(String text) {
     final dir = photoDir;
     if (dir == null) return;
@@ -1334,6 +1398,7 @@ class ColossusController {
     _pasoEye = null;
     final (_, kind, what) = _photos[_photo];
     _photoWhat = what;
+    _photoEyes.clear();
     _photoOf = null;
     for (final l in _live) {
       if (l.kind == kind) {
@@ -1342,17 +1407,24 @@ class ColossusController {
       }
     }
     final l = _photoOf;
-    if (l == null) return;
+    if (l == null) {
+      _photoNote('sin titán vivo de ${kind.name}; vivos: '
+          '${[for (final x in _live) x.id].join(', ')}');
+      return;
+    }
     final w = l.walker, k = l.kind;
     if (l.coasting) {
       w.update(0);
       l.collider.update(w);
       l.coasting = false;
     }
+    // Las del planeta: el viajero en su lomo (lo que está a > 3800 u de
+    // él no se dibuja), la cámara afuera (§7).
     if (what == 'lomo' ||
         what == 'borde' ||
         what == 'atras' ||
-        what == 'lado') {
+        what == 'lado' ||
+        what == 'lejos2') {
       final pose = l.collider.pose!;
       // Lomo: junto a la piedra mirando adelante; borde: al 85 % del
       // ancho, mirando afuera.
@@ -1373,6 +1445,8 @@ class ColossusController {
       game.carry(delta);
       game.carryBird(delta + pose.right * -8);
       _solid(l, true);
+      // De día donde está el titán (las del planeta, §7).
+      if (planetPhotos) game.setHour(11);
     }
   }
 
@@ -1385,6 +1459,50 @@ class ColossusController {
     final c = w.center;
     final up = w.direction;
     switch (_photoWhat) {
+      case 'lejos2' || 'entero' || 'perfil':
+        // De lejos (720 u); entero (de tres cuartos, todo el titán en
+        // cuadro, a ~1,8 alturas o más si es largo); de perfil, a la misma
+        // distancia para todos (la hoja compara siluetas a escala).
+        final k = l.kind, f = k.form, d = k.dims;
+        final h = k.height;
+        final long = (k.shellL * 2 + d.neck + d.head + d.tail) * k.scale;
+        final span = f.archetype == TitanArchetype.skyRay && f.generated
+            ? k.shellW * 2.15 * 2 * k.scale
+            : k.shellW * 2 * k.scale;
+        final extent = math.max(long, span);
+        // Los de mar: lo que asoma es bajo; más cerca.
+        final dist0 = k.realm == TitanRealm.mar
+            ? 0.55 * extent
+            : math.max(1.6 * h, 0.62 * extent);
+        final mid = c + up * (h * 0.4);
+        // Los de mar: se mira lo que asoma del agua.
+        final aim = k.realm == TitanRealm.mar
+            ? up * (_radius + 25) + (c - up * c.dot(up))
+            : mid;
+        // El rumbo pedido y, si el terreno tapa, otros alrededor (fija
+        // por vista: no salta cuadro a cuadro).
+        final eye = _photoEyes[_photoWhat] ??= () {
+          final (dist, lift, angles) = switch (_photoWhat) {
+            'lejos2' => (900.0, h * 0.7, [0.3, 1.0, -0.4, 2.2, 3.4, 4.4]),
+            'entero' => (dist0, h * 0.3, [0.72, 2.4, -0.72, 3.9, 1.57]),
+            _ => (560.0, 20.0, [0.0, math.pi]),
+          };
+          for (final extra in [0.0, 80.0, 200.0]) {
+            for (final a in angles) {
+              final side = w.right * math.cos(a) + w.forward * math.sin(a);
+              var e = aim + side * dist + up * (lift + extra);
+              final g = e.normalized();
+              final floor = math.max(game.flightWorld.floorRadius(g), _radius);
+              if (e.length < floor + 15) e = g * (floor + 15);
+              if (_clearSight(e, aim)) return e;
+            }
+          }
+          // Todo tapado: desde arriba, mirando hacia abajo.
+          final side = w.right * math.cos(angles.first) +
+              w.forward * math.sin(angles.first);
+          return aim + side * (dist * 0.7) + up * (dist * 0.7 + lift);
+        }();
+        game.followOverride(eye, (aim - eye)..normalize(), 1);
       case '300':
         final eye = c + w.right * 300 + w.forward * 120 + up * 40;
         game.followOverride(eye, (c - eye)..normalize(), 1);
@@ -2013,16 +2131,33 @@ class ColossusController {
 }
 
 // Fuera de la clase: los cierres no deben capturar el controlador.
-Future<(TerrainCostMap, ColossusRoute?, List<TitanPlan>)> _all(PlanetConfig config, List<ProtectedZone> zones, vm.Vector3 viewer) =>
-    Isolate.run(() => ColossusPlan.all(config, zones, viewer));
+// Los isolates no ven las formas del planeta: viajan con el trabajo
+// (`fauna_por_planeta.md` §7).
+Future<(TerrainCostMap, ColossusRoute?, List<TitanPlan>)> _all(PlanetConfig config, List<ProtectedZone> zones, vm.Vector3 viewer) {
+  final forms = TitanForms.active;
+  return Isolate.run(() {
+    TitanForms.active = forms;
+    return ColossusPlan.all(config, zones, viewer);
+  });
+}
 
 Future<ColossusRoute?> _solve(
   TerrainCostMap map,
   (int, vm.Vector3, vm.Vector3?, int, int, ColossusGait) job,
 ) => Isolate.run(() => solvePlanJob(map, job));
 
-Future<ColossusMeshData> _meshAsync(ColossusKind kind) =>
-    Isolate.run(() => ColossusMeshData.build(kind));
+Future<ColossusMeshData> _meshAsync(ColossusKind kind) {
+  final forms = TitanForms.active;
+  return Isolate.run(() {
+    TitanForms.active = forms;
+    return ColossusMeshData.build(kind);
+  });
+}
 
-Future<VillageMeshes?> _townMeshAsync(ColossusKind kind, int seed) =>
-    Isolate.run(() => ColossusTownMesh.build(kind, seed));
+Future<VillageMeshes?> _townMeshAsync(ColossusKind kind, int seed) {
+  final forms = TitanForms.active;
+  return Isolate.run(() {
+    TitanForms.active = forms;
+    return ColossusTownMesh.build(kind, seed);
+  });
+}
