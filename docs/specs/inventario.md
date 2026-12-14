@@ -74,6 +74,12 @@ de cada estación.
   (pista y pulgar), un **fundido** de papel arriba o abajo cuando hay más
   receta de ese lado, y se mueve con la **rueda**, **arrastrando** la
   lista con el mouse o arrastrando la barra.
+- **Alto**: en la mochila la columna de crafteo mide lo mismo que la
+  grilla y la lista llega hasta el fondo del panel (sin receta elegida,
+  10–12 recetas a la vista a 1080p; con una elegida, su ficha va abajo).
+  Filas compactas (ícono 28, nombre en una línea) y todo por `UiScale`.
+  Prueba: `test/features/inventory/crafting_layout_test.dart` (720p,
+  1080p y 1440p).
 - Código: `inventory/domain/recipe_search.dart` (`RecipeSearch`, Dart
   puro, usa `StorageQuery.fold`), `inventory/presentation/recipe_list.dart`
   (`RecipeSearchField`, `HintedScrollList`), `core/ui/typing_guard.dart`;

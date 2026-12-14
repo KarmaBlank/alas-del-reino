@@ -312,6 +312,9 @@ class _InventoryPanelState extends State<InventoryPanel> {
 
   static const _cols = 8;
 
+  /// Ancho de la columna de crafteo (por [uiScale]).
+  static const craftingWidth = 330.0;
+
   @override
   void initState() {
     super.initState();
@@ -469,13 +472,27 @@ class _InventoryPanelState extends State<InventoryPanel> {
                   border: Border.all(color: UiColors.inkSoft, width: 1.6 * k),
                   boxShadow: UiShadows.card(k),
                 ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                // El crafteo mide lo mismo que la mochila: su lista llega
+                // hasta el fondo del panel (`inventario.md` §2.1). La
+                // mochila da el alto; el crafteo se pone encima de su lugar.
+                child: Stack(
                   children: [
-                    _grid(k),
-                    SizedBox(width: UiSpace.xl * k),
-                    _crafting(k),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _grid(k),
+                        SizedBox(width: UiSpace.xl * k),
+                        SizedBox(width: craftingWidth * k),
+                      ],
+                    ),
+                    Positioned(
+                      top: 0,
+                      bottom: 0,
+                      right: 0,
+                      width: craftingWidth * k,
+                      child: _crafting(k),
+                    ),
                   ],
                 ),
               ),
@@ -621,10 +638,10 @@ class _InventoryPanelState extends State<InventoryPanel> {
           RecipeGroup.travel => 'Viaje',
         };
     return SizedBox(
-      width: 330 * k,
+      key: const ValueKey('crafteo'),
+      width: craftingWidth * k,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
         children: [
           Text('Crafteo', style: UiText.title(k)),
           SizedBox(height: UiSpace.sm * k),
@@ -649,9 +666,11 @@ class _InventoryPanelState extends State<InventoryPanel> {
             RecipeSearchField(controller: _recipeQuery),
             SizedBox(height: UiSpace.sm * k),
           ],
-          SizedBox(
-            height: 210 * k,
+          // Lo que queda hasta el fondo (10–12 recetas a 1080p sin una
+          // elegida); nunca menos de dos.
+          Expanded(
             child: HintedScrollList(
+              key: const ValueKey('lista-recetas'),
               itemCount: recipes.length,
               empty: known.isEmpty
                   ? const SizedBox.shrink()
@@ -664,14 +683,17 @@ class _InventoryPanelState extends State<InventoryPanel> {
                         nearCampfire: m.nearCampfire(),
                         nearWorkbench: m.nearWorkbench());
                 final focused = _focus == 1000 + i;
+                // Filas compactas: 10–12 a la vista a 1080p (§2.1).
                 return GestureDetector(
+                  key: ValueKey('receta-$i'),
                   onTap: () => setState(() {
                     _recipe = r;
                     _focus = 1000 + i;
                   }),
                   child: Container(
-                    margin: EdgeInsets.only(bottom: UiSpace.xs * k),
-                    padding: EdgeInsets.all(5 * k),
+                    margin: EdgeInsets.only(bottom: 2 * k),
+                    padding: EdgeInsets.symmetric(
+                        horizontal: 5 * k, vertical: 3 * k),
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(UiRadius.md * k),
                       color: r == chosen
@@ -686,10 +708,12 @@ class _InventoryPanelState extends State<InventoryPanel> {
                           width: 2 * k),
                     ),
                     child: Row(children: [
-                      ItemIcon(r.result, size: 34 * k),
+                      ItemIcon(r.result, size: 28 * k),
                       SizedBox(width: 8 * k),
                       Expanded(
                         child: Text(Items.of(r.result).name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: UiText.body(k,
                                 color: ok ? UiColors.ink : UiColors.missing)),
                       ),
@@ -699,7 +723,10 @@ class _InventoryPanelState extends State<InventoryPanel> {
               },
             ),
           ),
-          if (chosen != null) _detail(chosen, k),
+          if (chosen != null) ...[
+            SizedBox(height: UiSpace.sm * k),
+            _detail(chosen, k),
+          ],
         ],
       ),
     );
