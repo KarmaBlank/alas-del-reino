@@ -78,6 +78,7 @@ class TerrainRenderer {
     final changed = chunks.difference(_sinks).union(_sinks.difference(chunks));
     _sinks = Set.of(chunks);
     if (changed.isEmpty) return;
+    sinkChanges++;
     for (final k in _cache.keys) {
       if (_touches(k, changed)) _dirty.add(k);
     }
@@ -107,6 +108,7 @@ class TerrainRenderer {
     try {
       final built = await compute(
           _buildPatches, (config: config, keys: keys, sinks: _sinks));
+      final sw = Stopwatch()..start();
       for (var i = 0; i < keys.length; i++) {
         final old = _cache[keys[i]];
         final node = _patchNode(built[i]);
@@ -116,10 +118,19 @@ class TerrainRenderer {
           root.add(node);
         }
       }
+      rebuiltPatches += keys.length;
+      rebuildApplyMs += sw.elapsedMicroseconds / 1000;
     } finally {
       _building = false;
     }
   }
+
+  /// Para medir (la foto de las cuevas, `cuevas_v2.md` §12): parches
+  /// rehechos por cambiar los hundidos ([setSinks]) y lo que costó
+  /// ponerlos (ms, fuera del tick). Los vacía quien los lee.
+  static int rebuiltPatches = 0;
+  static double rebuildApplyMs = 0;
+  static int sinkChanges = 0;
 
   // TEMPORAL: registro del vuelo de prueba.
   String get debugStats => 'terr=${_cache.length}/${_shown.length}';

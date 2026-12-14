@@ -79,8 +79,40 @@ class _CaveV2PhotoRun {
         '${c.sectionEmpty - _empty0} vacías)';
   }
 
+  /// El cuadro anterior, que espera el render que le toca (ver
+  /// [_walkLaps]).
+  (double, Map<String, double>)? _walkPend;
+
   void _walkLaps(double dt) {
-    final l = c.game.lastLaps;
+    // [dt] es el hueco que llenó el cuadro anterior: su tick está en
+    // `lastLaps`, pero el render de `lastLaps` es el de un cuadro antes (las
+    // estadísticas del render llegan al cuadro siguiente). Así que cada
+    // hueco se anota con su tick ahora y su render en la llamada que viene
+    // (Criaturas, 2026-12-14: antes «los lentos» eran el cuadro liviano de
+    // después).
+    final g = c.game.lastLaps;
+    final pend = _walkPend;
+    if (pend != null) {
+      pend.$2['render'] = g['render'] ?? 0;
+      pend.$2['#draws'] = g['#draws'] ?? 0;
+      _walkLapsOf(pend.$1, pend.$2);
+    }
+    // Lo del juego y lo que pasa fuera del tick: aplicar mallas del picado
+    // y rehacer parches del terreno por los hundidos.
+    final l = {...g, ...c.applyLaps}
+      ..remove('render')
+      ..remove('#draws');
+    l['terreno fuera'] = TerrainRenderer.rebuildApplyMs;
+    l['#parches'] = TerrainRenderer.rebuiltPatches.toDouble();
+    l['#hundidos'] = TerrainRenderer.sinkChanges.toDouble();
+    c.applyLaps.clear();
+    TerrainRenderer.rebuildApplyMs = 0;
+    TerrainRenderer.rebuiltPatches = 0;
+    TerrainRenderer.sinkChanges = 0;
+    _walkPend = (dt, l);
+  }
+
+  void _walkLapsOf(double dt, Map<String, double> l) {
     final slow = dt > 0.020;
     final got = c.sectionBuilds - _lastBuilds;
     _lastBuilds = c.sectionBuilds;
@@ -90,7 +122,10 @@ class _CaveV2PhotoRun {
     }
     _lapN++;
     if (slow) _lapSlowN++;
-    for (final k in ['tick', 'render', '#draws']) {
+    for (final k in [
+      'tick', 'render', '#draws', 'aplicar', 'aplicar fuera', '#mallas',
+      '#vacias', '#KB', 'terreno fuera', '#parches', '#hundidos', '#lod',
+    ]) {
       final v = l[k] ?? 0;
       _lapSum[k] = (_lapSum[k] ?? 0) + v;
       if (slow) _lapSlow[k] = (_lapSlow[k] ?? 0) + v;
@@ -118,7 +153,17 @@ class _CaveV2PhotoRun {
         '${avg(_lapSum, _lapN, '#draws')} draws; en los de más de 20 ms '
         '($_lapSlowN): tick ${avg(_lapSlow, _lapSlowN, 'tick')}, render '
         '${avg(_lapSlow, _lapSlowN, 'render')}, '
-        '${avg(_lapSlow, _lapSlowN, '#draws')} draws ($parts)';
+        '${avg(_lapSlow, _lapSlowN, '#draws')} draws ($parts)\n'
+        '       Aplicar mallas, media por cuadro (en los lentos): dentro '
+        '${avg(_lapSum, _lapN, 'aplicar')} (${avg(_lapSlow, _lapSlowN, 'aplicar')}) ms, '
+        'fuera ${avg(_lapSum, _lapN, 'aplicar fuera')} (${avg(_lapSlow, _lapSlowN, 'aplicar fuera')}) ms; '
+        'en total ${(_lapSum['#mallas'] ?? 0).round()} mallas, '
+        '${(_lapSum['#vacias'] ?? 0).round()} vacías, '
+        '${(_lapSum['#lod'] ?? 0).round()} cambios de resolución, '
+        '${((_lapSum['#KB'] ?? 0) / 1024).toStringAsFixed(1)} MB. Terreno por '
+        'los hundidos: ${(_lapSum['#hundidos'] ?? 0).round()} cambios, '
+        '${(_lapSum['#parches'] ?? 0).round()} parches, '
+        '${avg(_lapSum, _lapN, 'terreno fuera')} (${avg(_lapSlow, _lapSlowN, 'terreno fuera')}) ms por cuadro';
   }
   final _jumpFrames = _Frames('al saltar de la superficie a la cueva');
 
@@ -358,6 +403,7 @@ class _CaveV2PhotoRun {
         if (t < 0.05) {
           // Lo de la superficie, aparte de lo de la caverna.
           _lapSum.clear();
+          _walkPend = null;
           _lapSlow.clear();
           _lapN = 0;
           _lapSlowN = 0;
