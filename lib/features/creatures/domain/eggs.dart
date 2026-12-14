@@ -6,6 +6,7 @@ import '../../villages/domain/culture.dart';
 import 'creature_family.dart';
 import 'creature_genome.dart';
 import 'creature_regions.dart';
+import 'planet_codex.dart';
 
 /// Un huevo: la especie (siempre la primera etapa de su línea) y la
 /// semilla del individuo que va a nacer (`criaturas.md` §16.5).
@@ -50,7 +51,18 @@ abstract final class EggNests {
   /// Las especies que salen de un huevo: la primera etapa de cada línea
   /// (las que crecen hacia otra y nadie crece hacia ellas) y las que no
   /// tienen etapas.
-  static final List<SpeciesDef> hatchable = () {
+  static List<SpeciesDef> get hatchable {
+    if (_hatchGen != PlanetCodex.generation) {
+      _hatchable = _hatchableNow();
+      _hatchGen = PlanetCodex.generation;
+    }
+    return _hatchable;
+  }
+
+  static List<SpeciesDef> _hatchable = const [];
+  static int _hatchGen = -1;
+
+  static List<SpeciesDef> _hatchableNow() {
     final grownInto = {
       for (final s in codexSpecies)
         if (s.adult != null) s.adult!,
@@ -63,7 +75,7 @@ abstract final class EggNests {
             s.maxSize < 2.2)
           s,
     ];
-  }();
+  }
 
   static int cycleAt(double worldSeconds) =>
       (worldSeconds / cycleSeconds).floor();
@@ -115,7 +127,9 @@ abstract final class EggNests {
     final options = <(SpeciesDef, double)>[];
     for (final s in hatchable) {
       if (!s.habitats.contains(habitat)) continue;
-      final w = CreatureRegions.weight(s.family, c);
+      final w = PlanetCodex.active.isClassic
+          ? CreatureRegions.weight(s.family, c)
+          : 1.0;
       options.add((s, w));
       total += w;
     }

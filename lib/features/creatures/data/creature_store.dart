@@ -3,11 +3,14 @@ import 'dart:io';
 
 import '../domain/codex.dart';
 import '../domain/companion.dart';
+import '../domain/planet_codex.dart';
 
 /// Partida de criaturas del jugador (`criaturas.md` §9.3), por planeta,
 /// en `%APPDATA%\alas_del_reino\criaturas.json`:
 /// `{"<semilla>": {"codice": {...}, "grupo": {...}, "domadas": [ids]}}`,
-/// más `"huevos"` con los huevos (`criaturas.md` §16.5).
+/// más `"huevos"` con los huevos (`criaturas.md` §16.5) y `"modo"`:
+/// `"planeta"` si su Códice es el generado (`fauna_por_planeta.md` §6).
+/// Una partida sin `"modo"` es de antes: sigue en modo clásico.
 /// Si no se puede leer o escribir, sigue sin quejarse.
 class CreatureStore {
   CreatureStore({File? file}) : _override = file;
@@ -31,6 +34,14 @@ class CreatureStore {
     } catch (_) {
       return {};
     }
+  }
+
+  /// El modo del Códice de [seed]: clásico si la partida ya existía sin
+  /// modo; generado si es nueva o ya lo era.
+  CodexMode modeOf(int seed) {
+    final m = _readAll()['$seed'];
+    if (m is! Map) return CodexMode.planet;
+    return m['modo'] == 'planeta' ? CodexMode.planet : CodexMode.classic;
   }
 
   (Codex, CompanionParty, Set<String>) load(int seed) {
@@ -79,6 +90,7 @@ class CreatureStore {
           'grupo': party.toJson(),
           'domadas': tamed.toList()..sort(),
           'huevos': ?eggs,
+          'modo': PlanetCodex.active.isClassic ? 'clasico' : 'planeta',
         };
       f.parent.createSync(recursive: true);
       f.writeAsStringSync(jsonEncode(all));

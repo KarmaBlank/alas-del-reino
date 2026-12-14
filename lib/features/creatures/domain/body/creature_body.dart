@@ -2162,7 +2162,7 @@ class CreatureBody {
   /// planean o vuelan (§17.13) tienen alas que sostendrían su cuerpo: antes
   /// eran 0,85 × el tamaño («alas chiquitas» que no servían de nada).
   double get wingSpan =>
-      genome.size * (genome.species.plan == BodyPlan.biped ? 1.1 : 1.3);
+      genome.size * (genome.species.plan == BodyPlan.biped ? 1.1 : 1.55);
 
   /// Alas de plumas (§16.3): plegadas sobre el lomo respiran; al trotar
   /// se entreabren, al galopar baten despacio y al sacudirse se abren.
@@ -2192,14 +2192,15 @@ class CreatureBody {
       final side = e == 0 ? -1.0 : 1.0;
       final root = _wRoot
         ..setFrom(c)
-        ..addScaled(right, side * r * 0.55)
-        ..addScaled(up, r * 0.75);
-      // Plegada: hacia atrás sobre el lomo; abierta: hacia el lado.
+        ..addScaled(right, side * r * 0.7)
+        ..addScaled(up, r * 0.7);
+      // Plegada: hacia atrás, apoyada en el flanco como la de un ave (se
+      // lee de lado, `fauna_por_planeta.md` §6); abierta: hacia el lado.
       final folded = _wFold
         ..setFrom(fwd)
         ..negate()
-        ..addScaled(right, side * 0.25)
-        ..addScaled(up, 0.12 + breath)
+        ..addScaled(right, side * 0.3)
+        ..addScaled(up, 0.05 + breath)
         ..normalize();
       final open = _wOpen
         ..setZero()
@@ -2211,7 +2212,13 @@ class CreatureBody {
         ..addScaled(folded, 1 - _wingOpen)
         ..addScaled(open, _wingOpen)
         ..normalize();
-      _frame(out, j++, root, dir, up, fallbackRight: right);
+      // El borde de atrás del ala: plegada cae por el flanco (la «arriba»
+      // del marco mira hacia el cuerpo), abierta queda horizontal.
+      final ref = _wRef
+        ..setFrom(up)
+        ..addScaled(right, -side * 0.4 * (1 - _wingOpen))
+        ..normalize();
+      _frame(out, j++, root, dir, ref, fallbackRight: right);
       final elbow = _wElbow
         ..setFrom(root)
         ..addScaled(dir, span * 0.45);
@@ -2220,7 +2227,7 @@ class CreatureBody {
         ..addScaled(up, -0.25 * _wingOpen)
         ..addScaled(fwd, -0.15 * _wingOpen)
         ..normalize();
-      _frame(out, j++, elbow, tipDir, up, fallbackRight: right);
+      _frame(out, j++, elbow, tipDir, ref, fallbackRight: right);
     }
     return j;
   }
@@ -2232,6 +2239,7 @@ class CreatureBody {
       _wFold = Vector3.zero(),
       _wOpen = Vector3.zero(),
       _wDir = Vector3.zero(),
+      _wRef = Vector3.zero(),
       _wElbow = Vector3.zero(),
       _wTip = Vector3.zero();
 

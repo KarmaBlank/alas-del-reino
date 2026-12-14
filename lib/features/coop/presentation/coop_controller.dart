@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
 import '../../world/presentation/world_game.dart';
+import '../../creatures/domain/planet_codex.dart';
 import '../data/firebase_config.dart';
 import '../data/firestore_rest_signaling.dart';
 import '../data/local_udp_transport.dart';
@@ -149,8 +150,10 @@ class CoopController {
         birdSeed: game.birdSeed,
       );
       // El planeta de la sala (la semilla del anfitrión).
-      if (game.config!.seed != s.planetSeed) {
+      if (game.config!.seed != s.planetSeed ||
+          PlanetCodex.active.mode != s.codexMode) {
         _set(busy: 'Cargando el planeta de la sala…');
+        game.nextCodexMode = s.codexMode;
         await game.loadPlanet(game.config!.copyWith(seed: s.planetSeed));
       }
       // Cada uno aparece al lado del anterior y con su propia ave.

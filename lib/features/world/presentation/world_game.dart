@@ -10,6 +10,9 @@ import '../../../core/perf/sub_laps.dart';
 import '../../cooking/domain/cooking.dart';
 import '../../coop/domain/world_clock_sync.dart';
 import '../../../core/session/test_mode.dart';
+import '../../../core/session/test_sandbox.dart';
+import '../../creatures/data/creature_store.dart';
+import '../../creatures/domain/planet_codex.dart';
 import '../../flight/domain/flight_input.dart';
 import '../../flight/domain/fixed_step.dart';
 import '../../flight/domain/flight_physics.dart';
@@ -848,6 +851,17 @@ class WorldGame {
   }
 
   Future<void> _loadPlanet(PlanetConfig config) async {
+    // El Códice del planeta (`fauna_por_planeta.md` §6), antes que nada
+    // mire las especies: el de la sala, el que pide `--codice`, o el de
+    // la partida (clásico si ya existía sin modo; generado si es nuevo).
+    final codexMode =
+        nextCodexMode ??
+        codexOverride ??
+        (TestSandbox.isolated
+            ? CodexMode.classic
+            : CreatureStore().modeOf(config.seed));
+    nextCodexMode = null;
+    PlanetCodex.use(config.seed, codexMode);
     loadTimes.clear();
     _loadWatch
       ..reset()
@@ -1329,6 +1343,14 @@ class WorldGame {
   /// `--solo-carga`: carga el planeta, escribe `perf_carga.json` y se
   /// cierra (para medir la carga sin volar).
   static bool loadOnly = false;
+
+  /// `--codice clasico|planeta`: fuerza el modo del Códice (las fotos
+  /// corren en la caja de prueba, que por defecto usa el clásico).
+  static CodexMode? codexOverride;
+
+  /// El modo del Códice de la próxima carga (lo pone el coop: el del
+  /// anfitrión).
+  CodexMode? nextCodexMode;
 
   /// `--precalentar N`: tope en µs de cada tanda del precalentamiento de
   /// shaders (negativo: todo de un golpe). Con casi cero, el motor compila
@@ -2182,8 +2204,13 @@ class WorldGame {
         ..topSpeedScale = topSpeedScale * meal
         ..runScale = meal
         ..glideScale = birdGlideScale;
+      // La comida también vale en las monturas de tierra y agua
+      // (`fauna_por_planeta.md` §6): antes solo llegaba al ave.
+      final creatureMeal = _onCreature ? meal : 1.0;
       _ride.walker
-        ..topSpeedScale = _onCreature && creatureFlies ? topSpeedScale : 1
+        ..topSpeedScale =
+            _onCreature && creatureFlies ? topSpeedScale * creatureMeal : 1
+        ..runScale = creatureMeal
         ..glideScale = _onCreature ? creatureGlideScale : 1
         ..swimScale = _onCreature ? creatureSwimScale : 1;
       _publishMarks();

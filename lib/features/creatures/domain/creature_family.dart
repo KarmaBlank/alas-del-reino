@@ -1,9 +1,11 @@
-/// Familias y especies del Códice (`criaturas.md` §2–3). Son datos fijos:
-/// iguales en todos los mundos. Agregar una especie es agregar una fila.
+/// Familias y especies del Códice (`criaturas.md` §2–3). La lista fija
+/// ([classicSpecies]) es la del «modo clásico»; los planetas nuevos
+/// generan la suya (`fauna_por_planeta.md` §6, [PlanetCodex]).
 library;
 
 import '../../villages/domain/legendaries.dart';
 import 'codex_phase10.dart';
+import 'planet_codex.dart';
 
 /// Plano de cuerpo (`criaturas.md` §2.2): decide qué cadenas tiene el
 /// esqueleto y cómo se mueve.
@@ -286,7 +288,12 @@ const _whiteFox = CreaturePalette(
 
 /// Las especies del Códice: las de la fase 5 (`implemented`) y las
 /// reservadas (§3.1). Ordenadas por número.
-final List<SpeciesDef> codexSpecies = [
+/// El Códice del planeta cargado: el fijo en modo clásico o el generado
+/// por la semilla (`fauna_por_planeta.md` §6).
+List<SpeciesDef> get codexSpecies => PlanetCodex.active.species;
+
+/// El Códice fijo de siempre (#001–#143): el del «modo clásico».
+final List<SpeciesDef> classicSpecies = [
   // ── Familia 1: Aves míticas (#001–#011) ─────────────────────────────
   SpeciesDef(
     number: 1,
@@ -777,7 +784,7 @@ SpeciesDef? speciesByNumber(int number) {
   for (final s in codexSpecies) {
     if (s.number == number) return s;
   }
-  // Los legendarios (#144–#151) viven en la fase 11 (aldeas).
+  // Los legendarios (#144–#151): fase 11 o los del planeta.
   for (final l in legends) {
     if (l.number == number) return l.species;
   }

@@ -111,14 +111,33 @@ class CuerposPhoto {
         _phase = planetSeeds.isEmpty ? 1 : 20;
         _at = _clock;
       case 1:
-        // El viajero lejos (a 25 u, de espaldas): no la asusta.
-        _stand(w, r, _spot! - _dir! * 25, _dir!);
-        if (_clock - _at < 1) return true;
         final s =
             _defs?[_i] ??
             codexSpecies.firstWhere((x) => x.number == species[_i]);
-        final up = _spot!.normalized();
-        _key = cc.debugSpawnWild(s, up * w.surfaceRadius(up), seed: 900 + _i);
+        // Las acuáticas, en el agua (§6): el viajero en la orilla.
+        _wetNow = _wetOf(s) ? (_shoreFound ??= _shore(w, _spot!)) : null;
+        _standFor(w, r);
+        if (_clock - _at < 1) return true;
+        final wet = _wetNow;
+        if (wet != null) {
+          final up = wet.$2.normalized();
+          final depth = w.surfaceRadius(up) - w.floorRadius(up);
+          // Casi a flor de agua: el lomo asoma y se ve desde la orilla.
+          final sink = math.min(depth * 0.3, 0.15 * s.maxSize);
+          _key = cc.debugSpawnWild(
+            s,
+            up * (w.surfaceRadius(up) - sink),
+            seed: 900 + _i,
+            heading: _dir,
+          );
+        } else {
+          final up = _spot!.normalized();
+          _key = cc.debugSpawnWild(
+            s,
+            up * w.surfaceRadius(up),
+            seed: 900 + _i,
+          );
+        }
         // De pie y quieta, mirando adelante: así se juzga la silueta
         // (`fauna_por_planeta.md` §6).
         final leg = cc.debugBody(_key!)?.genome.legLength ?? 0;
@@ -126,7 +145,7 @@ class CuerposPhoto {
         _phase = 2;
         _at = _clock;
       case 2:
-        _stand(w, r, _spot! - _dir! * 25, _dir!);
+        _standFor(w, r);
         final b = cc.debugBody(_key!);
         if (b == null) {
           _log('$_i: se fue.');
@@ -148,14 +167,23 @@ class CuerposPhoto {
           return true;
         }
         if (_clock - _at > 2.4 && view == 0) _shot('${name}_lado');
-        if (_clock - _at > 5.0) _shot('${name}_tres_cuartos');
+        if (_clock - _at > 5.0 && _clock - _at < 5.6) {
+          _shot('${name}_tres_cuartos');
+        }
+        // Las aladas, también con las alas abiertas de planear (§6).
+        if (s.wings && s.plan != BodyPlan.manta) {
+          if (_clock - _at > 5.6) b.gliding = true;
+          if (_clock - _at > 7.4) _shot('${name}_alas_abiertas');
+          if (_clock - _at < 8.0) return true;
+          b.gliding = false;
+        }
         if (_clock - _at < 5.6) return true;
         _measure(b);
         _next(cc);
       case 20:
         // La fila de un planeta (§6): de lado, todas mirando igual.
         final seed = planetSeeds[_seedI];
-        final defs = generated(seed);
+        final defs = generated(seed).where((d) => !_wetOf(d)).toList();
         final up = _spot!.normalized();
         final side = up.cross(_dir!)..normalize();
         // El viajero lejos, al fondo de la fila.
@@ -251,6 +279,47 @@ class CuerposPhoto {
     return true;
   }
 
+  /// La de ahora va en el agua: (orilla, agua).
+  (vm.Vector3, vm.Vector3)? _wetNow, _shoreFound;
+
+  static bool _wetOf(SpeciesDef s) =>
+      s.aquatic || s.mount == MountKind.water;
+
+  void _standFor(FlightWorld w, FlightState r) {
+    final wet = _wetNow;
+    if (wet == null) {
+      _stand(w, r, _spot! - _dir! * 25, _dir!);
+    } else {
+      _stand(w, r, wet.$1, wet.$2 - wet.$1);
+    }
+  }
+
+  /// Una orilla cerca de [from]: tierra con agua honda (≥ 2,5 u) a 12 u.
+  (vm.Vector3, vm.Vector3)? _shore(FlightWorld w, vm.Vector3 from) {
+    final up0 = from.normalized();
+    final t0 = _tangent(up0), b0 = up0.cross(t0)..normalize();
+    for (var rad = 0.0; rad < 1500; rad += 12) {
+      final n = math.max(1, (2 * math.pi * rad / 12).ceil());
+      for (var k = 0; k < n; k++) {
+        final a = 2 * math.pi * k / n;
+        final p = from + t0 * (rad * math.cos(a)) + b0 * (rad * math.sin(a));
+        final up = p.normalized();
+        if (w.isWater(up)) continue;
+        final t = _tangent(up), b = up.cross(t)..normalize();
+        final land = up * w.surfaceRadius(up);
+        for (var j = 0; j < 8; j++) {
+          final c = 2 * math.pi * j / 8;
+          final q = (land + (t * math.cos(c) + b * math.sin(c)) * 12)
+              .normalized();
+          if (!w.isWater(q)) continue;
+          if (w.surfaceRadius(q) - w.floorRadius(q) < 2.5) continue;
+          return (land, q * w.surfaceRadius(q));
+        }
+      }
+    }
+    return null;
+  }
+
   void _next(CreatureController cc) {
     if (_key != null) cc.debugRemoveWild(_key!);
     _key = null;
@@ -307,6 +376,11 @@ class CuerposPhoto {
     // De lado, a la altura del lomo (para juzgar la silueta, §6).
     _eye = c + toEye * d + up * (view == 0 ? h * 0.6 : h + 0.15 * d);
     _look = c + up * (h * 0.1);
+    // En el agua, la cámara siempre arriba de la superficie, mirando
+    // hacia abajo al lomo que asoma.
+    if (_wetNow != null) {
+      _eye = c + toEye * d + up * (0.6 + 0.45 * d);
+    }
   }
 
   void _stand(FlightWorld w, FlightState r, vm.Vector3 at, vm.Vector3 dir) {

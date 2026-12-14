@@ -24,6 +24,7 @@ class PlanetFaunaStyle {
   PlanetFaunaStyle._({
     required this.hueShift,
     required this.saturation,
+    required this.baseHues,
     required this.horns,
     required this.hornKind,
     required this.neck,
@@ -53,7 +54,8 @@ class PlanetFaunaStyle {
       ..shuffle(r);
     return PlanetFaunaStyle._(
       hueShift: around(0.22),
-      saturation: 0.8 + 0.9 * r.nextDouble(),
+      saturation: 0.55 + 0.35 * r.nextDouble(),
+      baseHues: _harmony(r),
       horns: r.nextDouble(),
       hornKind: [
         HornStyle.curved,
@@ -77,6 +79,19 @@ class PlanetFaunaStyle {
 
   /// Giro del tono de todas sus especies (vueltas) y su saturación.
   final double hueShift, saturation;
+
+  /// Los 2–3 tonos base del planeta (vueltas), armónicos entre sí.
+  final List<double> baseHues;
+
+  static List<double> _harmony(math.Random r) {
+    final h0 = r.nextDouble();
+    final step = 0.06 + 0.1 * r.nextDouble();
+    final n = 2 + r.nextInt(2);
+    // Análogos, y a veces uno opuesto suave.
+    final out = [for (var i = 0; i < n; i++) (h0 + step * i) % 1.0];
+    if (r.nextDouble() < 0.35) out[n - 1] = (h0 + 0.5) % 1.0;
+    return out;
+  }
 
   /// Cuánto le gustan los cuernos (0–1) y de qué tipo.
   final double horns;
@@ -182,6 +197,8 @@ abstract final class PlanetSpecies {
         } *
         (cold ? 1.12 : 1) *
         (plan == BodyPlan.serpent ? 1.4 : 1);
+    // Las acuáticas domables son nadadoras grandes, no peces (§6).
+    final swimSize = swimmer ? math.max(size, u(0.9, 1.3)) : size;
 
     // ── Cola, cabeza, orejas ──
     final tailLength =
@@ -256,8 +273,8 @@ abstract final class PlanetSpecies {
       family: _family(b),
       plan: plan,
       elements: _elements(b, r),
-      minSize: size * 0.88,
-      maxSize: size * 1.12,
+      minSize: swimSize * 0.88,
+      maxSize: swimSize * 1.12,
       spineCount: spineCount,
       spineProfile: profile,
       bodyLength: plan == BodyPlan.serpent ? u(1.8, 2.6) : u(0.85, 1.3),
@@ -287,14 +304,17 @@ abstract final class PlanetSpecies {
           : swimmer
           ? MountKind.water
           : MountKind.land,
-      habitats: [b],
+      // Las serpientes de agua viven en la bahía y el mar (nadan).
+      habitats: swimmer && plan == BodyPlan.serpent
+          ? const [Habitat.bay, Habitat.shallowSea]
+          : (chance(0.35) ? [b, _neighbor(b)] : [b]),
       horns: horns,
       mane: mane,
       wings: wings,
       foot: hoof ? FootStyle.hoof : FootStyle.paw,
       coat: coat,
     );
-    return _withMyth(def, niche);
+    return copy(def, mythIdea: describe(def, niche));
   }
 
   /// El descriptor que va debajo del nombre (§6): «montura de pradera,
@@ -340,15 +360,27 @@ abstract final class PlanetSpecies {
     return '$role $where, $trait';
   }
 
-  static SpeciesDef _withMyth(SpeciesDef s, Niche n) => SpeciesDef(
-    number: s.number,
+  /// Una copia de [s] con lo que cambie (los legendarios, §6).
+  static SpeciesDef copy(
+    SpeciesDef s, {
+    int? number,
+    String? mythIdea,
+    double? minSize,
+    double? maxSize,
+    CreaturePalette? palette,
+    Temperament? temperament,
+    ActiveTime? active,
+    GroupStyle? group,
+    List<Habitat>? habitats,
+  }) => SpeciesDef(
+    number: number ?? s.number,
     name: s.name,
     family: s.family,
     plan: s.plan,
     elements: s.elements,
-    mythIdea: describe(s, n),
-    minSize: s.minSize,
-    maxSize: s.maxSize,
+    mythIdea: mythIdea ?? s.mythIdea,
+    minSize: minSize ?? s.minSize,
+    maxSize: maxSize ?? s.maxSize,
     spineCount: s.spineCount,
     spineProfile: s.spineProfile,
     bodyLength: s.bodyLength,
@@ -365,22 +397,35 @@ abstract final class PlanetSpecies {
     earSize: s.earSize,
     whiskers: s.whiskers,
     finCount: s.finCount,
-    palette: s.palette,
+    palette: palette ?? s.palette,
     pattern: s.pattern,
-    temperament: s.temperament,
-    active: s.active,
-    group: s.group,
+    temperament: temperament ?? s.temperament,
+    active: active ?? s.active,
+    group: group ?? s.group,
     groupMin: s.groupMin,
     groupMax: s.groupMax,
     favorite: s.favorite,
     mount: s.mount,
-    habitats: s.habitats,
+    habitats: habitats ?? s.habitats,
     horns: s.horns,
     mane: s.mane,
     wings: s.wings,
     foot: s.foot,
     coat: s.coat,
   );
+
+  /// Un bioma vecino donde también se la ve.
+  static Habitat _neighbor(Habitat h) => switch (h) {
+    Habitat.frost => Habitat.peaks,
+    Habitat.peaks => Habitat.rocky,
+    Habitat.rocky => Habitat.dryland,
+    Habitat.dryland => Habitat.meadow,
+    Habitat.meadow => Habitat.forest,
+    Habitat.forest => Habitat.wetland,
+    Habitat.wetland => Habitat.meadow,
+    Habitat.bay => Habitat.wetland,
+    Habitat.shallowSea => Habitat.bay,
+  };
 
   static CreatureFamilyId _family(Habitat h) => switch (h) {
     Habitat.frost => CreatureFamilyId.frost,
@@ -433,11 +478,15 @@ abstract final class PlanetSpecies {
     Habitat h,
     PlanetFaunaStyle st,
   ) {
+    // La paleta del planeta (§6): 2–3 tonos base armónicos; el bioma
+    // solo tira un poco del tono y da la luz. Saturación de acuarela,
+    // nunca neón (Ghibli/BotW).
     final (h0, s0, v0) = _biomeHsv(h);
     double j(double a) => (r.nextDouble() * 2 - 1) * a;
-    final hue = (h0 + st.hueShift + j(0.05)) % 1.0;
-    final sat = (s0 * st.saturation + j(0.08)).clamp(0.03, 0.85);
-    final val = (v0 + j(0.12)).clamp(0.2, 0.95);
+    final planetHue = st.baseHues[r.nextInt(st.baseHues.length)];
+    final hue = (_lerpHue(planetHue, h0, 0.3) + j(0.02)) % 1.0;
+    final sat = (st.saturation * (0.45 + s0) + j(0.05)).clamp(0.12, 0.68);
+    final val = (v0 + j(0.08)).clamp(0.3, 0.92);
     final base = _hsv(hue, sat, val);
     final belly = _hsv(hue, sat * 0.4, math.min(1, val + 0.3));
     final marks = _hsv((hue + st.markHue * 0.3) % 1.0, sat * 1.1, val * 0.45);
@@ -447,6 +496,13 @@ abstract final class PlanetSpecies {
       marks: marks,
       eye: _hsv((hue + 0.5) % 1.0, 0.6, 0.25),
     );
+  }
+
+  /// Mezcla de tonos por el camino corto del círculo.
+  static double _lerpHue(double a, double b, double t) {
+    var d = (b - a) % 1.0;
+    if (d > 0.5) d -= 1;
+    return (a + d * t) % 1.0;
   }
 
   static int _hsv(double h, double s, double v) {

@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:vector_math/vector_math.dart';
 
 import '../../creatures/domain/creature_genome.dart' show mixSeed;
+import '../../creatures/domain/planet_codex.dart';
+import '../../creatures/domain/planet_names.dart' show Phonotactics;
 import '../../wildlife/domain/game_animals.dart';
 import '../../wildlife/domain/surface_cells.dart';
 import '../../wildlife/domain/wild_spawner.dart';
@@ -31,7 +33,22 @@ class FarmSpecies {
   final String? extra;
   final double extraEvery;
 
-  String get name => def.name;
+  /// El nombre que se muestra. En un planeta generado
+  /// (`fauna_por_planeta.md` §6), el de la semilla con el rol entre
+  /// paréntesis: «Tavua (vaca)». El rol sigue mandando en el ícono, la
+  /// comida y lo que da; el id no cambia (guardado y sala).
+  String get name {
+    final codex = PlanetCodex.active;
+    if (codex.isClassic) return def.name;
+    return '${FarmAnimals.planetName(codex.seed, this)} ($role)';
+  }
+
+  /// El rol en una palabra (vaca, oveja, cerdo, gallina…).
+  String get role => switch (id) {
+    'uro' => 'vaca',
+    'ciervo' => 'venado',
+    _ => id,
+  };
 
   /// El objeto del animal cargado («dormido»).
   String get item => FarmItems.animal(id);
@@ -70,6 +87,15 @@ abstract final class FarmAnimals {
   static final Map<String, FarmSpecies> _byId = {for (final s in all) s.id: s};
 
   static FarmSpecies? of(String id) => _byId[id];
+
+  static final Map<(int, String), String> _names = {};
+
+  /// El nombre propio del ganado de [s] en el planeta [seed] (§6): con
+  /// las sílabas de la pradera, nunca el de un animal real.
+  static String planetName(int seed, FarmSpecies s) =>
+      _names[(seed, s.id)] ??= Phonotactics.of(seed, 3).name(
+        math.Random(mixSeed(seed, 0xfa53 + all.indexOf(s) * 7919)),
+      );
 
   /// La especie de un objeto cargado (`animal_oveja`), o null.
   static FarmSpecies? ofItem(String item) {

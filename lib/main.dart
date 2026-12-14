@@ -17,6 +17,7 @@ import 'features/building/presentation/gear_photo.dart';
 import 'features/wildlife/presentation/fauna_photo.dart';
 import 'features/wildlife/presentation/fauna_bodies.dart';
 import 'features/wildlife/presentation/herd_bench.dart';
+import 'features/creatures/domain/planet_codex.dart';
 import 'features/creatures/presentation/codice_photo.dart';
 import 'features/creatures/presentation/doma_photo.dart';
 import 'features/creatures/presentation/doma_clara_photo.dart';
@@ -584,6 +585,12 @@ Future<void> main(List<String> args) async {
   WorldGame.autopilot = args.contains('--prueba-vuelo');
   WorldGame.perfLog = args.contains('--registro');
   WorldGame.loadOnly = args.contains('--solo-carga');
+  final codice = args.indexOf('--codice');
+  if (codice >= 0 && codice + 1 < args.length) {
+    WorldGame.codexOverride = args[codice + 1] == 'planeta'
+        ? CodexMode.planet
+        : CodexMode.classic;
+  }
   final slice = args.indexOf('--precalentar');
   if (slice >= 0 && slice + 1 < args.length) {
     WorldGame.warmUpSliceUs = int.tryParse(args[slice + 1]) ?? 1;

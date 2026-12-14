@@ -42,8 +42,7 @@ class Phonotactics {
   ];
   static const _allCodas = ['n', 'l', 'r', 's', 'm', 'x', 'k', 'th'];
   static const _allEndings = [
-    '', '', 'a', 'o', 'i', 'ra', 'ki', 'na', 'tl', 'ri', 'ul', 'en', 'is', //
-    'ar', 'oa', 'eth',
+    '', '', '', 'a', 'o', 'i', 'n', 'r', 'l', 's', //
   ];
 
   /// La de la región [region] del planeta [planetSeed].
@@ -73,7 +72,7 @@ class Phonotactics {
 
   /// Un nombre nuevo con [r]. Nunca el de un animal real.
   String name(math.Random r) {
-    for (var tries = 0; tries < 40; tries++) {
+    for (var tries = 0; tries < 300; tries++) {
       final n = minSyllables + r.nextInt(maxSyllables - minSyllables + 1);
       final b = StringBuffer();
       for (var i = 0; i < n; i++) {
@@ -106,11 +105,28 @@ class Phonotactics {
       if (RegExp('[^aeiouc]h').hasMatch(s.replaceAll(RegExp('th|sh'), 'T'))) {
         continue;
       }
-      if (s.length < 4 || s.length > 11) continue;
+      if (s.length < 4 || s.length > 10) continue;
+      if (!pronounceable(s)) continue;
       if (RealAnimals.matches(s)) continue;
       return '${s[0].toUpperCase()}${s.substring(1)}';
     }
     return 'Sinnombre';
+  }
+
+  /// El filtro de pronunciación (`fauna_por_planeta.md` §6): 2 o 3
+  /// sílabas, nunca más de 2 consonantes seguidas ni 3 vocales, y a lo más
+  /// un par de consonantes juntas (las sílabas cerradas no se siguen).
+  static bool pronounceable(String name) {
+    final s = name.toLowerCase();
+    if (RegExp('[^aeiou]{3,}').hasMatch(s)) return false;
+    if (RegExp('[aeiou]{3,}').hasMatch(s)) return false;
+    if (RegExp('([aeiou])\\1').hasMatch(s)) return false;
+    final syllables = RegExp('[aeiou]+').allMatches(s).length;
+    if (syllables < 2 || syllables > 3) return false;
+    if (RegExp('[^aeiou]{2}').allMatches(s).length > 1) return false;
+    // Diptongo y consonante doble juntos se traban («Theithdei»).
+    if (RegExp('[aeiou]{2}[^aeiou]{2}').hasMatch(s)) return false;
+    return true;
   }
 
   static bool _isVowel(int c) => 'aeiou'.codeUnits.contains(c);

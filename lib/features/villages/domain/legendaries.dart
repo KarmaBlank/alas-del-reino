@@ -1,6 +1,7 @@
 import 'package:vector_math/vector_math.dart';
 
 import '../../creatures/domain/creature_family.dart';
+import '../../creatures/domain/planet_codex.dart';
 
 /// Ciclo de la luna: 8 días del mundo, llena el día 4 de cada ciclo
 /// (`aldeas_y_liga.md` §9.1).
@@ -115,7 +116,12 @@ const _glowGold = 0xffe6a0, _glowJade = 0x9affc0, _glowSky = 0xa0d8ff;
 
 /// Los 8 legendarios (#144–#151, `loop_criaturas.md` §7.5). Nombres e
 /// ideas inventados, inspirados en mitos.
-final List<Legend> legends = [
+/// Los del planeta cargado (`fauna_por_planeta.md` §6): los fijos en
+/// modo clásico o los 8 generados por la semilla.
+List<Legend> get legends => PlanetCodex.active.legends;
+
+/// Los 8 fijos del modo clásico.
+final List<Legend> classicLegends = [
   const Legend(
     SpeciesDef(
       number: 144,
