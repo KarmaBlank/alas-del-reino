@@ -51,9 +51,12 @@ class Obstacle {
 
 Vector3? _push(Vector3 p, double r, double cx, double cy, double cz,
     double ux, double uy, double uz, double radius, double half,
-    double squash, List<Float32List> hulls) {
+    double squash, List<Float32List> hulls, [Float32List? cuts]) {
   if (squash < 0) {
-    return RockHull.push(p, r, cx, cy, cz, ux, uy, uz, radius, squash, hulls);
+    // Partida: ya no hay piedra (los pedazos no chocan).
+    if (cuts != null && cuts.isEmpty) return null;
+    return RockHull.push(
+        p, r, cx, cy, cz, ux, uy, uz, radius, squash, hulls, cuts);
   }
   final dx = p.x - cx, dy = p.y - cy, dz = p.z - cz;
   final along = dx * ux + dy * uy + dz * uz;
@@ -79,8 +82,22 @@ Vector3? _push(Vector3 p, double r, double cx, double cy, double cz,
 /// Todas las formas sólidas cargadas, por parche. La escenografía agrega
 /// las de los parches cercanos y las quita cuando los olvida.
 class SceneryObstacles {
-  final Map<Object, ({Vector3 center, double reach, Float32List data})>
-  _patches = {};
+  final Map<Object,
+          ({Vector3 center, double reach, Float32List data, Int64List? ids})>
+      _patches = {};
+
+  /// Las piedras picadas (`recursos.md` §5.12), por id: los planos de los
+  /// cortes del pico (se suman a los de su variante; el choque sigue a lo
+  /// que queda) o vacío si se partió (no choca más). Lo pone la vista de
+  /// las piedras picadas con la misma forma que dibuja, que sale del
+  /// estado compartido (coop) y guardado: al cargar, igual.
+  final Map<int, Float32List> rockCuts = {};
+
+  Float32List? _cutsOf(Int64List? ids, Float32List f, int i) {
+    if (rockCuts.isEmpty || ids == null || f[i + 8] >= 0) return null;
+    final k = i ~/ Obstacle.stride;
+    return k < ids.length ? rockCuts[ids[k]] : null;
+  }
 
   int get patchCount => _patches.length;
 
@@ -92,7 +109,9 @@ class SceneryObstacles {
 
   /// Guarda las formas de un parche (una esfera que las envuelve a todas
   /// se calcula aquí, para descartar parches lejanos rápido).
-  void put(Object key, Float32List data) {
+  ///
+  /// [ids]: el id de cada forma (para los cortes de [rockCuts]).
+  void put(Object key, Float32List data, [Int64List? ids]) {
     if (data.length < Obstacle.stride) {
       _patches.remove(key);
       return;
@@ -109,7 +128,7 @@ class SceneryObstacles {
           data[i + 6] + data[i + 7];
       reach = math.max(reach, d);
     }
-    _patches[key] = (center: center, reach: reach, data: data);
+    _patches[key] = (center: center, reach: reach, data: data, ids: ids);
   }
 
   void remove(Object key) => _patches.remove(key);
@@ -144,7 +163,8 @@ class SceneryObstacles {
         final f = patch.data;
         for (var i = 0; i + Obstacle.stride <= f.length; i += Obstacle.stride) {
           final s = _push(at, r, f[i], f[i + 1], f[i + 2], f[i + 3], f[i + 4],
-              f[i + 5], f[i + 6], f[i + 7], f[i + 8], rockHulls);
+              f[i + 5], f[i + 6], f[i + 7], f[i + 8], rockHulls,
+              _cutsOf(patch.ids, f, i));
           if (s == null) continue;
           at = at + s;
           step = (step ?? Vector3.zero())..add(s);
@@ -191,7 +211,8 @@ class SceneryObstacles {
             ..scale(t)
             ..add(a);
           final hit = _push(p, r, f[i], f[i + 1], f[i + 2], f[i + 3],
-              f[i + 4], f[i + 5], f[i + 6], f[i + 7], f[i + 8], rockHulls);
+              f[i + 4], f[i + 5], f[i + 6], f[i + 7], f[i + 8], rockHulls,
+              _cutsOf(patch.ids, f, i));
           if (hit == null) continue;
           best = (t: t, key: e.key, rock: RockHull.isRock(f[i + 8]));
           break;
@@ -211,7 +232,8 @@ class SceneryObstacles {
       final f = patch.data;
       for (var i = 0; i + Obstacle.stride <= f.length; i += Obstacle.stride) {
         final hit = _push(p, r, f[i], f[i + 1], f[i + 2], f[i + 3], f[i + 4],
-            f[i + 5], f[i + 6], f[i + 7], f[i + 8], rockHulls);
+            f[i + 5], f[i + 6], f[i + 7], f[i + 8], rockHulls,
+            _cutsOf(patch.ids, f, i));
         if (hit != null) return (key: e.key, rock: RockHull.isRock(f[i + 8]));
       }
     }

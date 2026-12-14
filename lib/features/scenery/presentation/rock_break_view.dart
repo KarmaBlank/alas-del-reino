@@ -30,6 +30,10 @@ class RockBreakView {
 
   final Map<int, _Rock> _rocks = {};
 
+  /// Donde se anotan los cortes de cada piedra para el choque (los planos
+  /// del pico, o vacío si se partió): `SceneryObstacles.rockCuts`.
+  Map<int, Float32List>? solidCuts;
+
   /// Sube cuando cambia [hides] (la escenografía vuelve a filtrar).
   int revision = 0;
 
@@ -54,9 +58,11 @@ class RockBreakView {
     if (c.shards != null) return true;
     if (c.chips == sidesWorld.length && c.whole != null) return true;
     final local = [for (final s in sidesWorld) c.toLocal(s)];
+    final cut = RockBreaker.chip(c.full, local);
     c
-      ..solid = RockBreaker.chipped(c.full, local)
+      ..solid = cut.solid
       ..chips = sidesWorld.length;
+    solidCuts?[id] = cut.planes;
     c.whole?.dispose(root);
     c.whole = SceneryPiece(material, c.solid.mesh, c.record, root, 'piedra',
         shadowLods: const {});
@@ -76,6 +82,8 @@ class RockBreakView {
     }
     c.whole?.dispose(root);
     c.whole = null;
+    // Partida: los pedazos no chocan, la piedra ya no está.
+    solidCuts?[id] = Float32List(0);
     // El giro de los cortes sale del id (el mismo en todas las PCs).
     final angle = ((id * 2654435761) & 0xFFFF) / 0xFFFF * math.pi;
     final parts = RockBreaker.shatter(c.solid, angle);
@@ -145,6 +153,7 @@ class RockBreakView {
   /// entera, o ya no está).
   void forget(int id) {
     final c = _rocks.remove(id);
+    solidCuts?.remove(id);
     if (c == null) return;
     c.whole?.dispose(root);
     for (final s in c.shards ?? const <_Shard>[]) {

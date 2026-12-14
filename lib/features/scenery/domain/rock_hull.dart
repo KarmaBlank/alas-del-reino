@@ -50,6 +50,9 @@ abstract final class RockHull {
   /// de planos [planes] (nx, ny, nz, d por plano, en el marco de la
   /// variante, ancho 1), o null si no la toca.
   ///
+  /// [extra]: más planos (los cortes del pico, `recursos.md` §5.12), en el
+  /// mismo marco: la piedra picada es la variante ∩ esos medios espacios.
+  ///
   /// Toca si está a menos de [r] por dentro de **todos** los planos (en
   /// las aristas eso es un poco más que la distancia real: la piedra se
   /// ve igual y el choque queda del lado seguro). Sale por la cara más
@@ -65,8 +68,9 @@ abstract final class RockHull {
     double uz,
     double width,
     double squash,
-    List<Float32List> hulls,
-  ) {
+    List<Float32List> hulls, [
+    Float32List? extra,
+  ]) {
     final dx = p.x - gx, dy = p.y - gy, dz = p.z - gz;
     final reach = width * (1 + reachBeyondWidth) + r;
     if (dx * dx + dy * dy + dz * dz > reach * reach) return null;
@@ -83,20 +87,24 @@ abstract final class RockHull {
     final rl = r * inv;
     var best = double.negativeInfinity;
     var bi = -1;
-    for (var i = 0; i + 3 < planes.length; i += 4) {
-      final s = planes[i] * lx + planes[i + 1] * ly + planes[i + 2] * lz -
-          planes[i + 3];
-      if (s >= rl) return null;
-      // La base no empuja (sacaría hacia abajo, bajo tierra).
-      if (planes[i + 1] < -0.5) continue;
-      if (s > best) {
-        best = s;
-        bi = i;
+    Float32List? bp;
+    for (final list in [planes, ?extra]) {
+      for (var i = 0; i + 3 < list.length; i += 4) {
+        final s =
+            list[i] * lx + list[i + 1] * ly + list[i + 2] * lz - list[i + 3];
+        if (s >= rl) return null;
+        // La base no empuja (sacaría hacia abajo, bajo tierra).
+        if (list[i + 1] < -0.5) continue;
+        if (s > best) {
+          best = s;
+          bi = i;
+          bp = list;
+        }
       }
     }
-    if (bi < 0) return null;
+    if (bi < 0 || bp == null) return null;
     final k = (rl - best) * width;
-    final nx = planes[bi], ny = planes[bi + 1], nz = planes[bi + 2];
+    final nx = bp[bi], ny = bp[bi + 1], nz = bp[bi + 2];
     return Vector3(
       (x.x * nx + ux * ny + z.x * nz) * k,
       (x.y * nx + uy * ny + z.y * nz) * k,

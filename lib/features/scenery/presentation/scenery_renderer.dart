@@ -59,7 +59,9 @@ class SceneryRenderer {
       plantRecord,
     );
     // El pico en la misma piedra (`recursos.md` §5.12).
-    breaks = RockBreakView(cutMaterial, config.seed, rockRecord);
+    breaks = RockBreakView(cutMaterial, config.seed, rockRecord)
+      // El choque de la piedra picada sigue a lo que queda.
+      ..solidCuts = obstacles.rockCuts;
     current = this;
     root
       ..add(_rocks.root)
@@ -575,7 +577,7 @@ class SceneryRenderer {
           spent += data.plantCount;
         default:
           if (b.near && _distance(k, camera) <= _solidOut) {
-            obstacles.put(k, _solids(data));
+            _putSolids(k, data);
             _solid.add(k);
           }
       }
@@ -590,17 +592,23 @@ class SceneryRenderer {
     return PatchTier.far;
   }
 
-  /// Las formas sólidas de lo que sigue en pie.
-  Float32List _solids(SceneryPatch data) {
+  /// Las formas sólidas de lo que sigue en pie, con su id (el de cada
+  /// piedra lleva los cortes del pico, `SceneryObstacles.rockCuts`).
+  void _putSolids(Object k, SceneryPatch data) {
     final p = presence;
-    if (p == null) return data.obstacles;
+    if (p == null) {
+      obstacles.put(k, data.obstacles, data.obstacleIds);
+      return;
+    }
     final out = <double>[];
+    final ids = <int>[];
     const st = Obstacle.stride;
     for (var i = 0; i < data.obstacleIds.length; i++) {
       if (p.scaleOf(data.obstacleIds[i]) <= 0) continue;
       out.addAll(data.obstacles.sublist(i * st, (i + 1) * st));
+      ids.add(data.obstacleIds[i]);
     }
-    return Float32List.fromList(out);
+    obstacles.put(k, Float32List.fromList(out), Int64List.fromList(ids));
   }
 
   /// Lo picado cambia cerca del viajero: solo se rehacen las matas y
@@ -625,7 +633,7 @@ class SceneryRenderer {
         l.refresh(k, shown);
       }
       _impostors.refresh(k, shown);
-      if (_solid.contains(k)) obstacles.put(k, _solids(_built[k]!.data));
+      if (_solid.contains(k)) _putSolids(k, _built[k]!.data);
     }
   }
 
