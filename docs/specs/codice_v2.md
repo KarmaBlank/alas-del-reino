@@ -147,6 +147,13 @@ Tercera página del libro de la J (Q/E: «Tus criaturas», «Códice»,
 - Determinista: las tareas salen de la especie; las pistas, de la
   semilla, la posición y lo hecho.
 
+## 5b. Mensaje de inicio
+
+En una partida nueva (guía en el paso 1, sin ocultar), la tarjeta de la
+guía dice primero «Este mundo es tuyo. Explora libremente.» con las
+teclas básicas (`loop_criaturas.md` §3), 12 s o hasta caminar 2 u; luego
+sigue la guía.
+
 ## 6. Rendimiento
 
 - Tareas: unas comparaciones en eventos que ya existen (ver, dar de

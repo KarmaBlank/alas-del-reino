@@ -18,6 +18,12 @@ tiene dos partes:
 
 ## 2. Pasos
 
+Antes del paso 1, en una partida nueva, la tarjeta muestra el mensaje de
+inicio de `loop_criaturas.md` §3: «Este mundo es tuyo. Explora
+libremente.» con las teclas básicas, 12 s o hasta que camines 2 u
+(`codice_v2.md` §5b). Al terminar la guía, la tarjeta pasa a ser las
+pistas del Códice (`codice_v2.md` §3).
+
 Los pasos se cumplen en orden. Si ya cumpliste uno (por ejemplo, ya
 tienes criaturas de otra partida), la guía lo salta sola.
 
