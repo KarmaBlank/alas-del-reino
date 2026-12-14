@@ -103,6 +103,7 @@ import '../../building/presentation/build_catalog.dart';
 import '../../building/presentation/building_ui.dart';
 import '../../stations/presentation/station_controller.dart';
 import '../../stations/domain/tool_tiers.dart';
+import '../../stations/presentation/tiers_photo.dart';
 import '../../stations/presentation/station_panel.dart';
 import '../../digging/domain/dig_materials.dart';
 import '../../farm/domain/farm_items.dart';
@@ -552,6 +553,7 @@ class _WorldPageState extends State<WorldPage> {
       LakePhoto.dir != null ||
       StationController.photoDir != null ||
       RecipePhoto.dir != null ||
+      TiersPhoto.dir != null ||
       CodicePhoto.dir != null ||
       RecruitProbe.dir != null ||
       CasasPhoto.dir != null ||
