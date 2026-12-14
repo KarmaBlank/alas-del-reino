@@ -176,6 +176,33 @@ Los 12 cultivos de `plants.dart` se ordenan así:
 los platos con cultivos llenan más que la carne sola. La comida de
 granja da los mejores efectos.
 
+### 4.1 F1: lo que quedó hecho (2026-12-14)
+
+**Harina:** 2 de trigo en la mesa (`workbench`).
+
+**Al palo**, se gira como la carne; crudo, cada uno tiene su color:
+- **Pan de palo**: harina. El agua se omite: no hay un «agua» que se
+  pueda echar sin balde, y el pan de palo es masa al fuego.
+- **Papa asada**: papa.
+- **Calabaza asada**: calabaza.
+
+**En la olla:**
+
+| Plato | Ingredientes |
+|---|---|
+| Guiso de verduras | papa + nabo + cebolla |
+| Estofado | carne + papa + nabo |
+| Sopa de calabaza | 2 calabazas |
+| Pastel de frutilla | harina + huevo + leche + 2 frutillas |
+
+- A la olla se puede echar todo lo que pida alguna receta de olla.
+- El aviso de «lo que falta» busca la receta más cercana; con una carne
+  sola, ahora es el estofado.
+
+**Saciedad.** Un plato con algún cultivo (o harina) llena **×1,5**
+(`Dishes.fill`), además del factor de cómo salió.
+
+
 ## 5. Equipo para cualquier criatura
 
 - Un solo sistema `Gear` por criatura, sea montura o compañera, con 4

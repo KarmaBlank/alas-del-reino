@@ -440,7 +440,8 @@ class WildController {
       camp.spend({hand.id: 1});
       buffs.eat(def, grade: grade);
       // Lo cocinado llena más (`progresion_y_automatizacion.md` §3.1).
-      game.hunger.eatDish(Dishes.factor(grade));
+      // Con cultivos llena más (`fauna_por_planeta.md` §4).
+      game.hunger.eatDish(Dishes.fill(def, grade));
       camp.say('Ñam: ${Items.of(hand.id).name}');
       for (final e in def.player) {
         camp.say(_effectName(e.kind));

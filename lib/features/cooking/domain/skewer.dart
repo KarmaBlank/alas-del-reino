@@ -122,8 +122,19 @@ class Skewer {
 
   /// Color de una cara con cocción [c] ([fish]: carne blanca de pez;
   /// si no, carne roja). RGB 0..1.
-  static (double, double, double) colorOf(double c, {required bool fish}) {
-    final raw = fish ? (0.78, 0.72, 0.70) : (0.78, 0.36, 0.36);
+  static (double, double, double) colorOf(double c,
+      {required bool fish, int? rawColor}) {
+    // Crudo: el pez claro, la carne rosada; un cultivo, su propio color
+    // (`fauna_por_planeta.md` §4).
+    final raw = rawColor != null
+        ? (
+            ((rawColor >> 16) & 0xff) / 255,
+            ((rawColor >> 8) & 0xff) / 255,
+            (rawColor & 0xff) / 255,
+          )
+        : fish
+            ? (0.78, 0.72, 0.70)
+            : (0.78, 0.36, 0.36);
     const golden = (0.86, 0.62, 0.30);
     const perfect = (0.62, 0.36, 0.14);
     const burnt = (0.10, 0.07, 0.05);

@@ -27,5 +27,13 @@ abstract final class Fase8Recipes {
       learnedBy: {Items.carne, Items.hueso, Items.huevo, Dishes.fishTag},
       group: RecipeGroup.cooking,
     ),
+    // La harina (`fauna_por_planeta.md` §4): trigo molido en la mesa.
+    const Recipe(
+      result: Dishes.harina,
+      ingredients: {'trigo_dorado': 2},
+      learnedBy: {'trigo_dorado'},
+      group: RecipeGroup.cooking,
+      station: Station.workbench,
+    ),
   ];
 }

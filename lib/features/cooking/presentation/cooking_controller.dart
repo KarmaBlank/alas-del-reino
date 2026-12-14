@@ -280,7 +280,9 @@ class CookingController {
   // ── Brocheta ──────────────────────────────────────────────────────
 
   static bool _skewerFood(String id) =>
-      id == Items.carne || FishCatalog.isFish(id);
+      id == Items.carne ||
+      FishCatalog.isFish(id) ||
+      Dishes.forSkewer(id, isFish: false) != null;
 
   bool _skewerOn(_Station s, String food) {
     if (camp.inventory.count(Items.palo) <= 0) {
@@ -292,7 +294,8 @@ class CookingController {
     camp.spend({food: 1, Items.palo: 1});
     _keep(s);
     final sk = Skewer(food, dish);
-    final v = SkewerView(fish: FishCatalog.isFish(food));
+    final v = SkewerView(
+        fish: FishCatalog.isFish(food), rawColor: Dishes.rawColorOf(food));
     s
       ..skewer = sk
       ..skewerView = v;
@@ -329,12 +332,7 @@ class CookingController {
   // ── Olla ──────────────────────────────────────────────────────────
 
   static bool _potIngredient(String id) =>
-      FishCatalog.isFish(id) ||
-      id == Items.hoja ||
-      id == Items.carne ||
-      id == Items.baya ||
-      id == Items.hueso ||
-      id == Items.huevo;
+      FishCatalog.isFish(id) || Dishes.potIngredient(id);
 
   bool _hangPot(_Station s) {
     camp.spend({Items.olla: 1});
@@ -470,7 +468,8 @@ class CookingController {
     final s = _keep(_stations[fire.id] ?? _Station(fire));
     _clearSkewer(s);
     final dish = Dishes.forSkewer(food, isFish: FishCatalog.isFish(food))!;
-    final v = SkewerView(fish: FishCatalog.isFish(food));
+    final v = SkewerView(
+        fish: FishCatalog.isFish(food), rawColor: Dishes.rawColorOf(food));
     s
       ..skewer = Skewer(food, dish)
       ..skewerView = v;
