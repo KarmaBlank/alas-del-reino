@@ -212,12 +212,14 @@ class WildView {
       ..vertexColorWeight = 1
       ..roughnessFactor = 0.9;
     land = PartBatch(geo, mat, shadow: true);
+    landFar = PartBatch(geo, mat, shadow: true);
     water = PartBatch(geo, mat, shadow: false);
     // Luciérnagas (§13.2): sin luz, brillan solas con el bloom.
     final glowMat = UnlitMaterial()..vertexColorWeight = 1;
     glow = PartBatch(geo, glowMat, shadow: false);
     root
       ..add(land.node)
+      ..add(landFar.node)
       ..add(water.node)
       ..add(glow.node);
     // La caña: la misma malla, estirada (una vara fina de ~0,13 u).
@@ -266,7 +268,10 @@ class WildView {
     ..roughnessFactor = 0.8;
 
   final Node root = Node(name: 'fase8-raiz');
-  late final PartBatch land, water, glow;
+  /// [land] se rehace cada cuadro (los cercanos, trampas, aves chicas);
+  /// [landFar], los animales lejanos, solo cada 3 cuadros
+  /// (`WildController`).
+  late final PartBatch land, landFar, water, glow;
   late final Node rodInHand, rodTip, rodView, reel;
 
   void dispose() => root.parent?.remove(root);

@@ -73,6 +73,7 @@ class FarmController {
       {CampStore? store})
       : _store = store ?? CampStore() {
     camp.frameHooks.add(_frame);
+    camp.frameHookNames[_frame] = 'granja';
     final use = camp.onUse, up = camp.onUseUp, cancel = camp.onCancel;
     final swing = camp.onSwingImpact;
     camp

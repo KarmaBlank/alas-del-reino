@@ -571,6 +571,60 @@ Manchas de 3–12 vértices, ~4 % del volumen. El cristal brilla un poco.
   «criaturas» (hasta 29 ms) y «pasto» (la colocación, 44 ms) en cuadros
   sueltos.
 
+- **Rendimiento, ronda 2 (2026-12-14, rama `rend-picar2`)**, mismas
+  condiciones; antes = main a75faed (m27 del orquestador):
+  - El «congelón de 6 s» por la superficie era de la medición: [_Frames]
+    mide el tiempo real entre cuadros y el hueco entre el primer paseo y
+    el segundo (6 s de carga del salto) contaba como un cuadro. Ahora los
+    primeros 6 s de cada paseo reinician la cuenta.
+  - **Re-malladas sin picar**: al cambiar las regiones de cuevas se
+    marcaban todos los trozos de todas las regiones, y cada trozo marcado
+    re-mallaba todas sus secciones. Ahora solo los trozos de las regiones
+    que entran o salen, y un trozo cuyas operaciones no cambiaron (su
+    huella, `_Chunk.sig`) no re-malla sus secciones: 711 → 254 en 24 s.
+  - **Llegada de mallas**: las secciones de las cuevas generadas (bocas y
+    barrancos son de picado) se mostraban todas apenas llegaban del
+    isolate, fuera del cuadro medido. Ahora van a la cola, las más
+    cercanas primero, a lo sumo 3 y 30 000 triángulos por cuadro; lo
+    picado por el jugador y las vacías, enseguida. Las regiones de cuevas
+    que llegan se aplican dentro del cuadro (`_cavesReady`), no en el
+    `then`.
+  - `setNatural`: los conjuntos de las cuevas son por identidad (el hash
+    de 8 campos de 25 000 operaciones costaba 8–12 ms); `DigOps.chunks`
+    se arma una vez por versión; «deseados» recorre las cuevas región por
+    región sin crear vectores; por trozo se guarda si es todo de cuevas.
+  - `--medir` muestra las partes de «recursos» (`recursos:picar`,
+    `recursos:caza`, `recursos:granja`, `recursos:barrido`…) y las de
+    picar (`picar:trozos`…).
+  - Animales: los lejanos, en su propia tanda cada 3 cuadros
+    (`pesca_y_cocina.md`, ritmo por distancia).
+  - **Lotes también para lo picado**: las secciones del jugador guardan
+    su malla y entran a su lote cuando su trozo lleva `quietToBatch` 4 s
+    sin picarse; al picar salen, y su lote se rehace primero (si no, el
+    lote viejo tapa el hoyo). Volando bajo quedaban 104 mallas sueltas.
+  - **Trabajadores de larga vida** (2 isolates con puertos en vez de un
+    `compute` por trabajo): probado y quitado. Por la superficie daba lo
+    mejor (p95 25,5, p99 29,6 ms), pero la caverna empeoraba en las dos
+    corridas (p95 20 → 22–24 ms): probablemente porque las mallas vuelven
+    copiadas por el puerto y no sin copia como con `Isolate.exit`. Para
+    volver a intentarlo, con `TransferableTypedData`.
+  - **LOD**: con 16–30 u (menos triángulos, por la GPU atrasada que vio
+    Criaturas) el p95 por la superficie no mejoró y volvían ~530
+    re-malladas: queda en 24–40 u.
+
+  | Medida | Antes (m27) | Después |
+  |---|---|---|
+  | Superficie, boca y barranco | p95 27,5, p99 30,9, peor 6018 ms (medición), 711 re-malladas | p95 26,1–26,4, p99 28,9–29,6, peor 35 ms, 254 re-malladas |
+  | Caverna caminando | p95 20,8, p99 23,2, peor 35 ms | p95 19,9–20,1, p99 22,3–22,5, peor 24–28 ms |
+  | `--medir`, total | p95 20,3, p99 24,9, peor 73 ms | p95 19,8–20,3, p99 24,3–25,9, peor 33–34,5 ms |
+  | `--medir`, «recursos» | picos de 22–34 ms | p99 4,1–4,4, peor 8,7–10,4 ms |
+
+  Lo que falta por la superficie no es del tick: en los cuadros de más de
+  20 ms el tick es 4 ms y el render 3,6, y el resto del hilo de la UI
+  (p90 23,6 ms) queda fuera de lo medido («fuera» p99 15 ms en
+  `--medir`). Hace falta un perfil de CPU de ese paseo para saber si es
+  GC, crear isolates (`compute` crea uno por tarea) o el motor.
+
 ## 11. Pruebas
 
 - Determinista: la misma semilla da el mismo campo y las mismas mallas.

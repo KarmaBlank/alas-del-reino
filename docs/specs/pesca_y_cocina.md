@@ -1323,8 +1323,12 @@ otro):
   patas ni pico (piezas de detalle), con fundido de escala de 1 u.
 - Sin `Vector3` ni matrices nuevas por cuadro en los bucles calientes.
 - **Ritmo por distancia**: a > 18 u los animales de caza que no huyen
-  dan un paso cada 2 cuadros (con el tiempo junto, escalonados por id) y
-  solo entonces rehacen la pose; a > 15 u del jugador y del ave, las
+  dan un paso cada 3 cuadros, todos en el mismo cuadro (con el tiempo
+  junto), y solo entonces rehacen la pose; los del todo visibles van a su
+  propia tanda (`WildView.landFar`), que se toca solo ese cuadro: el
+  motor re-empaca una tanda entera cuando cambia una pieza, y re-empacar
+  todos los animales cada cuadro era ~9 % del hilo (rendimiento,
+  2026-12-14). `PartBatch` tampoco toca las piezas que no se movieron; a > 15 u del jugador y del ave, las
   bandadas posadas y los patos que no vuelan, igual.
 - **Consultas al suelo** (cada una es ruido completo, ~3–4 µs en JIT):
   animales a 5 Hz cerca o huyendo y 2,5 Hz lejos (> 12 u); patos a 5 Hz
