@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_scene/scene.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
+import '../../../core/perf/sub_laps.dart';
 import '../../planet/domain/planet_config.dart';
 import '../../planet/domain/terrain_lod.dart';
 import '../../planet/domain/terrain_sampler.dart';
@@ -269,6 +270,16 @@ class SceneryRenderer {
   /// de un parche por cuadro, aunque se pase).
   static const _putBudget = 450;
 
+  /// Parches por rehacer (otro nivel de detalle, o cambió lo que queda en
+  /// pie): de a poco, con [_redoBudget] instancias por cuadro, el más
+  /// cercano primero. Antes se rehacían todos en un cuadro: 40–46 ms al
+  /// cambiar la presencia o al pasar muchos de nivel (`rendimiento.md`
+  /// §4.4).
+  final Map<PatchKey, bool> _redo = {};
+
+  /// Instancias por cuadro que se rehacen (al menos un parche).
+  static const _redoBudget = 600;
+
   int _presenceRevision = -1;
   bool _building = false;
   double _sinceCheck = 0;
@@ -396,6 +407,7 @@ class SceneryRenderer {
       );
       m.parameters.setFloat('clock', _clock);
     }
+    SubLaps.mark('escenario:luz');
     final p = presence;
     final cut = groundCut;
     final cutChanged = cut != null && cut.revision != _cutRevision;
@@ -408,6 +420,7 @@ class SceneryRenderer {
     } else if (cutChanged) {
       _applyCut(camera);
     }
+    SubLaps.mark('escenario:cortes');
     // La fruta sacudida o que vuelve (`recursos.md` §5.7.1).
     final berry = berryPresence;
     _berries.alsoScale = berry;
@@ -417,13 +430,19 @@ class SceneryRenderer {
         if (_distance(k, camera) <= _cutReach) _berries.refresh(k, _shown);
       }
     }
+    SubLaps.mark('escenario:bayas');
+    _drainRedo(_redoBudget, camera);
+    SubLaps.mark('escenario:rehacer');
     _pump(_putBudget, camera);
+    SubLaps.mark('escenario:poner');
     // De a una malla de impostores por cuadro (`scenery_v2.md` §23).
     _impostors.flush();
+    SubLaps.mark('escenario:impostores');
     _sinceCheck += dt;
     if (_building || _sinceCheck < 0.3) return;
     _sinceCheck = 0;
     _refresh(_wanted(camera), camera);
+    SubLaps.mark('escenario:pedir');
   }
 
   double _distance(PatchKey k, vm.Vector3 camera) =>
@@ -521,10 +540,9 @@ class SceneryRenderer {
         _put(k, camera);
         continue;
       }
-      final tier = _tiers[k] = _tier(_tiers[k], d);
-      for (final l in _layers) {
-        l.setTier(k, tier, _shown);
-      }
+      final was = _tiers[k];
+      final tier = _tiers[k] = _tier(was, d);
+      if (tier != was) _redo.putIfAbsent(k, () => false);
       if (d > _solidOut && _solid.remove(k)) obstacles.remove(k);
     }
     _trim();
@@ -628,12 +646,37 @@ class SceneryRenderer {
   void _applyPresence(vm.Vector3 camera) {
     for (final k in _born.keys) {
       if (_distance(k, camera) > _presenceReach) continue;
+      _redo[k] = true;
+    }
+  }
+
+  /// Rehace parches de [_redo] hasta gastar [budget] instancias, el más
+  /// cercano primero.
+  void _drainRedo(int budget, vm.Vector3 camera) {
+    if (_redo.isEmpty) return;
+    final order = _redo.keys.toList()
+      ..sort((a, b) => _distance(a, camera).compareTo(_distance(b, camera)));
+    var spent = 0;
+    for (final k in order) {
+      if (spent >= budget) break;
+      final presence = _redo.remove(k)!;
+      final b = _built[k];
+      // Ya no se muestra o todavía no se puso: nada que rehacer.
+      if (b == null || !_born.containsKey(k)) continue;
       final shown = _shown;
+      final tier = _tiers[k] ?? PatchTier.far;
       for (final l in _layers) {
-        l.refresh(k, shown);
+        l.setTier(k, tier, shown);
+        if (presence) l.refresh(k, shown);
       }
-      _impostors.refresh(k, shown);
-      if (_solid.contains(k)) _putSolids(k, _built[k]!.data);
+      final data = b.data;
+      if (presence) {
+        _impostors.refresh(k, shown);
+        if (_solid.contains(k)) _putSolids(k, data);
+      }
+      spent += data.rockCount +
+          data.plantCount * (presence ? 3 : 2) +
+          data.understoryCount * 2;
     }
   }
 

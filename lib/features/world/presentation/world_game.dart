@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_scene/scene.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
+import '../../../core/perf/sub_laps.dart';
 import '../../cooking/domain/cooking.dart';
 import '../../coop/domain/world_clock_sync.dart';
 import '../../../core/session/test_mode.dart';
@@ -1620,6 +1621,25 @@ class WorldGame {
     if (ms > _worstTick) _worstTick = ms;
     if (measureQuality case final q? when autopilot) {
       final m = _measure ??= PerfMeasurement(q, loadTimes: loadTimes);
+      if ((_autoClock / 5).floor() != (_censusAt / 5).floor()) {
+        _censusAt = _autoClock;
+        m.addCensus(_census());
+      }
+      SubLaps.sink ??= (name, ms) =>
+          _frameLaps[name] = (_frameLaps[name] ?? 0) + ms;
+      // [dt] es el hueco que terminó al empezar este tick: lo llenó el
+      // cuadro ANTERIOR (su tick, su render y lo que corrió entre medio).
+      // Antes se anotaba con las partes de este tick y el culpable de un
+      // tirón no salía (`rendimiento.md` §4.4).
+      final now = _frameLaps;
+      _frameLaps = _prevLaps..clear();
+      _frameLaps.addAll(_prevTickLaps);
+      _prevTickLaps
+        ..clear()
+        ..addAll(now);
+      _prevLaps = now;
+      final prevTick = _prevTickMs;
+      _prevTickMs = ms;
       // Lo que costó en la CPU dibujar el cuadro anterior (flutter_scene
       // lo cronometra por pase) y cuántos draw calls hizo.
       if (scene.renderStats.latest case final r?) {
@@ -1636,10 +1656,14 @@ class WorldGame {
           }
         }
       }
+      // Lo que no fue ni tick ni render (otros eventos del hilo, GC,
+      // widgets, esperar el vsync).
+      _frameLaps['fuera'] = math.max(
+          0, dt * 1000 - prevTick - (_frameLaps['render'] ?? 0));
       if (m.frame(
           clock: _autoClock,
           frameMs: dt * 1000,
-          tickMs: ms,
+          tickMs: prevTick,
           laps: _frameLaps,
           renderScale: renderScale.value)) {
         setHour(22);
@@ -1663,12 +1687,47 @@ class WorldGame {
   final Map<String, double> lastLaps = {};
 
   double _worstTick = 0; // TEMPORAL
+  double _censusAt = 0;
+
+  /// Mallas visibles por rama de la escena (para `--medir`): cuántas,
+  /// cuántas dan sombra y cuántas instancias.
+  Map<String, Map<String, int>> _census() {
+    final out = <String, Map<String, int>>{};
+    void walk(Node n, Map<String, int> into) {
+      if (!n.visible) return;
+      final mesh = n.mesh;
+      final inst = n.getComponent<InstancedMeshComponent>();
+      final draws = (mesh?.primitives.length ?? 0) + (inst == null ? 0 : 1);
+      if (draws > 0) {
+        into['mallas'] = (into['mallas'] ?? 0) + draws;
+        if (n.shadowCastingMode != ShadowCastingMode.off) {
+          into['sombra'] = (into['sombra'] ?? 0) + draws;
+        }
+        if (inst != null) {
+          into['instancias'] =
+              (into['instancias'] ?? 0) + inst.instancedMesh.instanceCount;
+        }
+      }
+      for (final c in n.children) {
+        walk(c, into);
+      }
+    }
+
+    for (final top in scene.root.children) {
+      final name = top.name.isEmpty ? '(sin nombre)' : top.name;
+      walk(top, out[name] ??= {});
+    }
+    return out;
+  }
   // TEMPORAL: lo peor de cada parte del cuadro en el último medio segundo.
   final _lapWatch = Stopwatch();
   final Map<String, double> _laps = {};
 
   /// Lo de este cuadro (para `--medir`).
-  final Map<String, double> _frameLaps = {};
+  Map<String, double> _frameLaps = {};
+  Map<String, double> _prevLaps = {};
+  final Map<String, double> _prevTickLaps = {};
+  double _prevTickMs = 0;
   void _lap(String name) {
     final ms = _lapWatch.elapsedMicroseconds / 1000;
     _lapWatch.reset();
@@ -2132,6 +2191,7 @@ class WorldGame {
       _underSent.setFrom(uw);
     }
     _lap('terreno');
+    SubLaps.start();
     _scenery?.update(
       camera: _cameraPosition,
       dt: step,
@@ -2162,6 +2222,7 @@ class WorldGame {
         time: _time,
       );
     }
+    SubLaps.mark('escenario:resto');
     // El espejo de los lagos: fuera de Calidad Baja (`water.md` §14).
     _landmarks?.mirrorAllowed =
         qualityMode.value != QualityMode.low && !lakeMirrorOff;
@@ -2188,6 +2249,7 @@ class WorldGame {
       cloudShade: _sky.skyBottom * 0.75,
       wind: _weather?.now.wind ?? 0,
     );
+    SubLaps.mark('escenario:hitos');
     _lap('escenario');
     _updateGrass(step);
     _lap('pasto');
