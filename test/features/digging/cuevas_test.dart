@@ -286,6 +286,55 @@ void main() {
     expect(o.natural, isEmpty);
   });
 
+  test('el índice del pasto se arma por partes: igual que de cero y sin '
+      'tirones al llegar cuevas (rendimiento, 2026-12-14)', () {
+    final o = DigOps(sea);
+    final rnd = math.Random(3);
+    // Puntos de prueba alrededor de las bocas y de lo picado.
+    final probes = <Vector3>[];
+    for (final c in caves.take(4)) {
+      for (final m in c.open.take(20)) {
+        for (var i = 0; i < 6; i++) {
+          probes.add(m.center +
+              Vector3(rnd.nextDouble() - 0.5, rnd.nextDouble() - 0.5,
+                      rnd.nextDouble() - 0.5) *
+                  (m.radius * 3));
+        }
+      }
+    }
+    final mine = DigOp.carve(caves.first.open.first.center + Vector3(0, 0.5, 0));
+    List<bool> answers() => [for (final p in probes) o.bareAt(p)];
+    List<bool> fresh() {
+      o.rebuildBare();
+      return answers();
+    }
+
+    // Armado una vez, después solo lo que entra o sale.
+    o.setNatural(caves[0].ops, open: caves[0].open);
+    answers();
+    var worst = 0;
+    for (var n = 1; n <= 4; n++) {
+      final ops = [for (final c in caves.take(n)) ...c.ops];
+      final open = {for (final c in caves.take(n)) ...c.open};
+      final changed = o.setNatural(ops, open: open);
+      expect(changed.length, caves[n - 1].open.length - (n == 1 ? caves[0].open.length : 0));
+      final sw = Stopwatch()..start();
+      final inc = answers();
+      worst = math.max(worst, sw.elapsedMicroseconds);
+      expect(inc, fresh());
+    }
+    o.push(mine);
+    o.pushPending('a-1', DigOp.carve(probes.first));
+    expect(answers(), fresh());
+    // Al confirmarse, la pendiente sale del índice y entra la numerada.
+    o.confirm(1, DigOp.carve(probes.first), id: 'a-1');
+    expect(answers(), fresh());
+    // Se van las cuevas: sus bocas salen.
+    o.setNatural(caves[1].ops, open: caves[1].open);
+    expect(answers(), fresh());
+    expect(worst, lessThan(20000));
+  });
+
   test('bajo techo de roca oscurece; en un pozo abierto no', () {
     // Al aire y apenas bajo el suelo: nada.
     expect(DigOps.roofCover(100, 100, 101), 0);

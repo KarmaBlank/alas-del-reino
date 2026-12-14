@@ -308,8 +308,18 @@ class DigController {
     if (_grassDirty) {
       _grassDirty = false;
       _grassCuts.clear();
+      _grassNear.clear();
       // Se reparte en cuadros (`GrassTilesRenderer.hiddenBudgetUs`).
       game.grassTiles?.refreshHidden();
+    } else if (_grassNear.isNotEmpty) {
+      // Solo las teselas cerca de lo que cambió.
+      for (final s in _grassNear) {
+        for (final k in ops.touched(DigOp(DigOpKind.dig, s.x, s.y, s.z, s.w, 0))) {
+          _grassCuts.remove(k);
+        }
+      }
+      game.grassTiles?.refreshHidden(near: _grassNear.toList());
+      _grassNear.clear();
     }
     lap('pasto');
     _stepGhost();
@@ -334,18 +344,18 @@ class DigController {
     _base = DigBase(game.flightWorld.sampler);
     _ops = DigOps(_radius);
     for (final c in _secs.values) {
-      if (c.node != null) root.remove(c.node!);
+      if (c.node != null) _detach(c.node!);
       if (c.water != null) root.remove(c.water!);
     }
     for (final n in [..._fadingIn.keys, ..._fadingOut.keys]) {
-      root.remove(n);
+      _detach(n);
     }
     _fadingIn.clear();
     _fadingOut.clear();
     _fadeStage.clear();
     _toShow.clear();
     for (final b in _batches.values) {
-      if (b.node != null) root.remove(b.node!);
+      if (b.node != null) _detach(b.node!);
     }
     _batches.clear();
     _dirtyBatches.clear();
@@ -1042,7 +1052,7 @@ class DigController {
     }
     _groundCache.clear();
     _desiredAt = -10;
-    _grassDirty = true;
+    _grassAround(op);
     for (final f in groundListeners) {
       f(op);
     }
@@ -1282,9 +1292,8 @@ class DigController {
   }
 
   void _setCavesNow(Set<(int, int, int)> regions) {
+    final before = _caveRegions;
     _caveRegions = regions;
-    // Las bocas y barrancos nuevos cortan el pasto (v2.1).
-    _grassDirty = true;
     // En orden de región: igual en todas las máquinas.
     final sorted = regions.toList()
       ..sort((a, b) => a.$1 != b.$1
@@ -1314,7 +1323,13 @@ class DigController {
     // son ~700 esferas y armar el índice aquí costaba ~15 ms.
     o.setNatural(list, open: open, parts: parts);
     _groundCache.clear();
-    _grassDirty = true;
+    // Las bocas y barrancos nuevos cortan el pasto (v2.1): solo alrededor
+    // de las de las regiones que entraron, y que llegan al suelo.
+    for (final r in regions.difference(before)) {
+      for (final op in _caves[r]?.open ?? const <DigOp>{}) {
+        _grassAround(op);
+      }
+    }
     _desiredAt = -10;
     for (final p in parts) {
       for (final k in p.chunks.keys) {
@@ -2279,7 +2294,7 @@ class DigController {
       // Que el recorte de la cáscara la vea el próximo cuadro.
       _culledCount = -1;
       if (old != null) {
-        if (old.parent != null) root.remove(old);
+        _detach(old);
       } else {
         _fadeIn(node, material);
       }
@@ -2309,7 +2324,7 @@ class DigController {
   void _setWater(_Section c, DigWater? w) {
     final old = c.water;
     c.water = null;
-    if (old != null) root.remove(old);
+    if (old != null) _detach(old);
     if (w == null) return;
     final mat = _waterMat;
     if (mat == null) {
@@ -2452,7 +2467,7 @@ class DigController {
         ..addAll(keep);
       final old = b.node;
       if (parts.isEmpty) {
-        if (old != null) root.remove(old);
+        if (old != null) _detach(old);
         _batches.remove(bk);
         continue;
       }
@@ -2479,7 +2494,7 @@ class DigController {
         node.shadowCastingMode = ShadowCastingMode.off;
       }
       root.add(node);
-      if (old != null) root.remove(old);
+      if (old != null) _detach(old);
       b.node = node;
       // Centro y alcance para el cono.
       final center = vm.Vector3.zero();
@@ -2525,7 +2540,7 @@ class DigController {
 
   void _fadeOut(Node node) {
     if (_fadeMats.isEmpty || node.mesh == null) {
-      root.remove(node);
+      _detach(node);
       return;
     }
     _fadingIn.remove(node);
@@ -2590,7 +2605,7 @@ class DigController {
       final t = e.value + dt / fadeTime;
       final geo = node.mesh?.primitives.first.geometry;
       if (geo == null || t >= 1) {
-        root.remove(node);
+        _detach(node);
         _fadingOut.remove(node);
         _fadeStage.remove(node);
         continue;
@@ -2602,6 +2617,13 @@ class DigController {
       }
       _fadingOut[node] = t;
     }
+  }
+
+  /// Saca [n] de la escena si sigue colgado de [root] (un nodo que se
+  /// iba desvaneciendo y además se reemplazó se sacaba dos veces: «Child
+  /// is not attached to this node» en `_stepFades`).
+  void _detach(Node n) {
+    if (identical(n.parent, root)) root.remove(n);
   }
 
   /// La dirección del centro del trozo [k] (unitaria, sin el suelo).
@@ -2633,6 +2655,13 @@ class DigController {
   /// cuatro puntos a 2,5 u.
   final Map<int, List<DigOp>> _grassCuts = {};
 
+  /// Lo que cambió desde el último cuadro para el pasto (esferas: centro
+  /// y radio con margen); [_grassDirty] es mirarlo todo.
+  final List<vm.Vector4> _grassNear = [];
+
+  void _grassAround(DigOp o) =>
+      _grassNear.add(vm.Vector4(o.x, o.y, o.z, o.radius + DigOps.bareMargin + 2.5));
+
   bool _caveCutsGrass(vm.Vector3 center) {
     final len = center.length;
     if (len < 1) return false;
@@ -2641,9 +2670,12 @@ class DigController {
     final k = VoxelGrid.chunkAtUv(f.face, f.u, f.v);
     // Las de cada trozo, una vez (se vacía al cambiar lo picado o las del
     // shader): armarla por tesela era la mitad del costo.
+    // De las cuevas, solo las que abren el suelo ([DigOps.isOpen]): las
+    // enterradas no cortan pasto y eran cientos por trozo.
+    final o = ops;
     final cut = _grassCuts[k] ??= [
-      for (final o in _opsOf(k))
-        if (!_inShader.contains(o)) o
+      for (final op in _opsOf(k))
+        if (!_inShader.contains(op) && (!o.isNatural(op) || o.isOpen(op))) op
     ];
     if (cut.isEmpty) return false;
     final (e1, e2) = CavernDecor.axes(up);
@@ -2676,9 +2708,13 @@ class DigController {
       ..bareBound = h.bound;
     final set = near.toSet();
     if (set.length != _inShader.length || !set.containsAll(_inShader)) {
+      for (final o in set.difference(_inShader)) {
+        _grassAround(o);
+      }
+      for (final o in _inShader.difference(set)) {
+        _grassAround(o);
+      }
       _inShader = set;
-      _grassCuts.clear();
-      _grassDirty = true;
     }
   }
 
@@ -2703,9 +2739,15 @@ class DigController {
     // ([_push]) no deja pasar.
     final buriedHere = nearMe && _underground(me);
     // Rápido: alguna operación cerca de esta dirección (o el viajero en la
-    // capa de las cuevas de ruido, `cuevas_v2.md` §3).
+    // capa de las cuevas de ruido, `cuevas_v2.md` §3). Solo las del trozo
+    // de [d] (en caché): recorrer todas las cercanas por cada consulta
+    // era 4–5 % del hilo volando (rendimiento, 2026-12-14).
     var near = nearMe && _inCaveLayer(me);
-    for (final op in near ? const <DigOp>[] : _desiredOps()) {
+    final f = VoxelGrid.faceUv(d);
+    final chunk = VoxelGrid.chunkAtUv(f.face, f.u, f.v);
+    final list = _opsOf(chunk);
+    if (!near && list.isEmpty) return buriedHere ? feet : null;
+    for (final op in near ? const <DigOp>[] : list) {
       final (:along, :lat2) = DigOps.offAxis(op.x, op.y, op.z, d);
       if (along <= 0) continue;
       final reach = op.radius + 0.05;
@@ -2715,8 +2757,6 @@ class DigController {
       }
     }
     if (!near) return buriedHere ? feet : null;
-    final f = VoxelGrid.faceUv(d);
-    final chunk = VoxelGrid.chunkAtUv(f.face, f.u, f.v);
     final secFeet = VoxelGrid.sectionKey(
         chunk,
         VoxelGrid.sectionOfLayer(
@@ -2736,7 +2776,6 @@ class DigController {
     );
     if (_groundCache.containsKey(key)) return _groundCache[key];
     if (_groundCache.length > 4096) _groundCache.clear();
-    final list = _opsOf(chunk);
     double dens(double r) => DigOps.densityWith(
         base, d.x * r, d.y * r, d.z * r, list,
         caves: _field);

@@ -538,6 +538,22 @@ Manchas de 3–12 vértices, ~4 % del volumen. El cristal brilla un poco.
     más de 40 u van a media resolución (vuelven a entera a menos de 24 u;
     re-malladas en el lugar, las vecinas de media con faldón solo al
     volver a entera). Un barranco tenía 1,3 millones de triángulos.
+  - **Volando** (datos de Criaturas, `--medir` y muestreo de CPU):
+    - `DigOps.bareAt`: cada `version++` (cuevas que llegan) rehacía su
+      índice entero sobre todas las operaciones (40–77 ms). Ahora se arma
+      una vez y después solo entran o salen las operaciones que cambian
+      (`_bareAdd`/`_bareRemove`; `setNatural` devuelve las bocas que
+      cambiaron).
+    - El pasto vuelve a mirar solo las teselas cerca de lo que cambió
+      (`refreshHidden(near:)`: lo picado, las bocas nuevas, los hoyos que
+      entran o salen del shader); todo, solo al cargar. Para cortar pasto
+      solo cuentan las bocas de las cuevas, no las enterradas.
+    - `PartBatch` (animales): una pieza que no se movió no se toca; si no
+      se mueve ninguna, el motor no re-empaca la tanda.
+    - `_ground`: mira solo las operaciones del trozo de la dirección (en
+      caché), no todas las cercanas.
+    - `_stepFades`: sacar un nodo que ya no colgaba de la escena tiraba
+      «Child is not attached to this node» (`_detach`).
   - La foto suma p95 y p99 y un paseo por la superficie delante de la boca
     grande y por el borde del barranco (fase 5, 12 s cada uno).
 

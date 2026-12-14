@@ -97,15 +97,45 @@ class GrassTilesRenderer {
   /// eran cuadros de 20–80 ms (rendimiento, 2026-12-14). Se reparte en
   /// cuadros, a lo sumo [hiddenBudgetUs] por cuadro, de la más cercana a
   /// la más lejana; si cambia otra vez a medias, vuelve a empezar.
-  void refreshHidden() {
+  ///
+  /// Con [near] (esferas: centro xyz y radio w) mira solo las teselas
+  /// que caen en alguna y las suma a lo que falta: volando llegaban cuevas
+  /// o cambiaban los hoyos del shader casi cada cuadro y volver a mirarlas
+  /// todas era ~10 % del hilo (rendimiento, 2026-12-14).
+  void refreshHidden({List<vm.Vector4>? near}) {
+    if (near != null && near.isEmpty) return;
     // Por anillo (el 0 es el más cercano): ordenar miles por distancia
     // costaba 20 ms.
     final byRing = List.generate(_rings.length, (_) => <int>[]);
     for (final e in _placed.entries) {
+      if (near != null) {
+        final d = _data[e.key];
+        if (d == null || !_inAny(d, near)) continue;
+      }
       byRing[e.value.ring].add(e.key);
     }
-    _hidQueue = [for (final r in byRing) ...r];
-    _hidAt = 0;
+    final ids = [for (final r in byRing) ...r];
+    final q = _hidQueue;
+    if (near != null && q != null) {
+      q.addAll(ids);
+    } else if (near == null || ids.isNotEmpty) {
+      _hidQueue = ids;
+      _hidAt = 0;
+    }
+  }
+
+  /// Media diagonal de una tesela, de sobra.
+  static const _tileReach = 1.5;
+
+  static bool _inAny(Float32List d, List<vm.Vector4> near) {
+    final x = d[12] + d[0] + d[8], y = d[13] + d[1] + d[9];
+    final z = d[14] + d[2] + d[10];
+    for (final s in near) {
+      final dx = x - s.x, dy = y - s.y, dz = z - s.z;
+      final r = s.w + _tileReach;
+      if (dx * dx + dy * dy + dz * dz < r * r) return true;
+    }
+    return false;
   }
 
   /// Lo que se mira por cuadro al rehacer lo escondido (µs).
